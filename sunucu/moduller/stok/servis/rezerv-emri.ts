@@ -349,7 +349,8 @@ async function duranEksisi(db: Db, x: StatuPayi | undefined): Promise<{ pay: big
 export const emrinDuranEksisi = async (db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<{ pay: bigint; duranEksi: bigint } | null> =>
   duranEksisi(db, (await emirPaylari(db, [malzemeId]))?.toplamlar.find((y) => y.statuId === statuId && y.uretimEmriId === uretimEmriId));
 // 5092: bölünmüş işte bir emrin, ailenin (üstü, kolları, kardeşleri) duran parçasından alabileceği: kendi payı ve hiçbir üyeye düşmeyen artan.
-// Aile dışındaki boş parça buna girmez. Bölünmemiş işte null.
+// Aile dışındaki boş parça buna girmez. Hatalı ayrılan parçanın kolunda reddin düşürdüğü ayrılan da kolundur: red ana emrindir, kararla serbest kalan
+// parça paylaşımda ana emre düşer; sayılmazsa kabul edilenin yerine red parça alınırdı. Bölünmemiş işte null.
 export async function aileSiniri(db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<bigint | null> {
   const { uyeler } = await emirAilesi(db, [uretimEmriId]);
   if (uyeler.length < 2) return null;
@@ -362,7 +363,13 @@ export async function aileSiniri(db: Db, malzemeId: number, statuId: number, ure
     satirlar.set(k, (satirlar.get(k) ?? 0n) + binde(n.net));
   }
   const artan = [...satirlar.values()].reduce((t, x) => (x > 0n ? t + x : t), 0n) - paylar.reduce((t, x) => t + x.pay, 0n);
-  return (kendi === null ? 0n : kendi.pay - kendi.duranEksi) + (artan > 0n ? artan : 0n);
+  return (kendi === null ? 0n : kendi.pay - kendi.duranEksi) + await hataliKoldaDusen(db, malzemeId, statuId, uretimEmriId, uyeler) + (artan > 0n ? artan : 0n);
+}
+async function hataliKoldaDusen(db: Db, malzemeId: number, statuId: number, uretimEmriId: number, uyeler: readonly number[]): Promise<bigint> {
+  if ((await hataliKolKokleri(db, [uretimEmriId])).length === 0) return 0n;
+  const kayitli = (await sorgular.rezerveler(db, [malzemeId])).filter((r) => r.statuId === statuId && uyeler.includes(r.uretimEmriId) && binde(r.miktar) > 0n);
+  const ayrilan = (l: readonly Rezerv[]): bigint => l.reduce((t, r) => (r.uretimEmriId === uretimEmriId ? t + binde(r.miktar) : t), 0n);
+  return ayrilan(kayitli) - ayrilan(await kullanilabilirRezervler(db, kayitli));
 }
 // 4985: eksinin artan parçayı gizlediği lotsuz satırlarda, gizlenen de sayılınca açık emirlerin orada duran (yola çıkmamış) payı.
 export async function gizliSatirlarinAcikPayi(db: Db, malzemeler: readonly number[], gizliler: readonly GizliSatir[], defter: ArtanDefteri): Promise<(y: Pick<GizliSatir, 'malzemeId' | 'konumId' | 'statuId'>) => bigint> {
