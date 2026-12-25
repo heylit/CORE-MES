@@ -81,7 +81,7 @@ export interface IsimIstemi {
 // İşim ekranının malzeme tarafı (4868). Terminal tek kez çağırır: üç bölümü istediği yere koyar, `pencere`yi bir kez çizer, okutulan kodu `okut`a
 // verir. `acik`: bir onay kutusu açık; o sırada okutulan etiket yeni kutu açmaz.
 export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi): {
-  okut: (kod: string) => Promise<OkutmaCevabi>; siradaki: SiradakiMalzeme; yap: (e: MalzemeEylemi) => void; tazele: () => void; malzeme: ReactNode; gonder: ReactNode; diger: ReactNode; pencere: ReactNode; acik: boolean; kapat: () => void;
+  okut: (kod: string) => Promise<OkutmaCevabi>; siradaki: SiradakiMalzeme; yap: (e: MalzemeEylemi) => void; tazele: () => void; digerSayisi: number | null; malzeme: ReactNode; gonder: ReactNode; diger: ReactNode; pencere: ReactNode; acik: boolean; kapat: () => void;
 } {
   const okuma = useOkuma(istasyonKodu, uretimEmriId, opNo);
   const { istasyonId, kutu, gorunum } = okuma;
@@ -252,6 +252,8 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
     siradaki: okuma.hal !== 'var' ? { hal: okuma.hal === 'kapsam-disi' ? 'yetki-yok' : okuma.hal }
       : eski ? { hal: 'bekliyor' } : { hal: 'var', isler: isler.map((x) => ({ eylem: x.eylem, n: x.parcalar.length, metin: malzemeIsiMetni(x) })) },
     yap: (e) => { const x = isler.find((y) => y.eylem === e); if (x && !teslim.acik && !kontrol.acik) { bas(x.parcalar); tazele(); } }, tazele,
+    // "Diğer" bölümünde bekleyen satırlar; liste okunamadıysa null.
+    digerSayisi: okuma.hal === 'var' ? okuma.gorunum.belirsiz.length + okuma.gorunum.oteki.length + okuma.gorunum.artan.length : null,
     malzeme: govde((g) => <Malzeme girdiler={g.girdiler} girdisiz={g.girdisiz} isVar={uretimEmriId !== null} bas={bas} kapali={eski} />),
     gonder: govde((g) => <Gonder parcalar={g.gonder} isVar={uretimEmriId !== null} bas={bas} kapali={eski} />),
     // Okunamadıysa nedeni yukarıdaki bölümde yazar.

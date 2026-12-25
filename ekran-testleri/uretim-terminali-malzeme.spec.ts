@@ -151,4 +151,38 @@ test.describe('işin malzemesi', () => {
     expect(await gorunmeyen(page, '.tc-ay1-kabukta .tc-ay1-ust > *:not(.tc-ay1-bosluk)')).toEqual([]);
     expect(await gorunmeyen(page, '.tc-ik-alan > *')).toEqual([]);
   });
+
+  test('yazı %130: görünüm en üstten açılır; dik tablette görev hangi malzeme olduğunu yazar', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name === 'g1280', 'genişte görünüm panelde açılır');
+    await yazi130(page);
+    await terminal(page);
+    await ac('/uretim-terminali');
+    const simdi = page.locator('.tc-ay1-simdi');
+    await expect(simdi).toContainText('Malzeme geldi', { timeout: 20_000 });
+    await page.locator('.tc-ay1-gorunum').evaluate((e) => { e.scrollTop = 40; });
+    if (bilgi.project.name === 'g768') await expect(simdi.getByText('ORN çubuk Ø50, 22 adet')).toBeVisible();
+    await page.getByRole('navigation', { name: 'İş adımları' }).getByRole('button', { name: /^Malzeme/ }).click();
+    await expect(page.locator('.tc-ay1-malzeme .tc-isim-satir').first()).toBeVisible();
+    expect(await page.locator('.tc-ay1-gorunum').evaluate((e) => e.scrollTop)).toBe(0);
+  });
+
+  test('iş yokken Malzeme düğmesi bekleyen sayısını yazar', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name === 'g1280', 'genişte düğme alt sıradadır');
+    await terminal(page);
+    await page.route(/\/api\/arkon\/belgeler\/(pkgs|results)(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [] } }));
+    await ac('/uretim-terminali');
+    await page.getByRole('button', { name: 'Malzeme (2)' }).click({ timeout: 20_000 });
+    await expect(page.locator('.tc-isim-satir')).toHaveCount(2);
+  });
+
+  test('1280x800, panel açık: hedef dolunca "işi bitir" yazısı tuşundan taşmaz', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
+    await terminal(page, { target: 4 });
+    await ac('/uretim-terminali');
+    const tus = page.locator('.tc-ay1-tuslar[data-hedef-doldu] > .tc-orb').first();
+    await expect(tus).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.tc-ay1-yan')).toBeVisible();
+    expect(await tus.evaluate((e) => { const k = e.getBoundingClientRect(); return [...e.querySelectorAll<HTMLElement>('.tc-orb-yuz, .tc-orb-etiket, .tc-orb-ipucu')].filter((c) => c.offsetParent !== null)
+      .filter((c) => { const r = c.getBoundingClientRect(); return r.top < k.top - 0.5 || r.bottom > k.bottom + 0.5; }).map((c) => c.className); })).toEqual([]);
+  });
 });

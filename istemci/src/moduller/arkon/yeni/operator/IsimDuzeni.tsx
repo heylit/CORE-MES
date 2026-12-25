@@ -1,4 +1,4 @@
-import { Simge } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { useIsMalzemeDurumu, useIstasyonSepetiSayilari } from '../../../stok/disari.ts';
 import { isAdimlari, type IsAdimi } from './kurallar.ts';
 import './isim-duzeni.css';
@@ -26,6 +26,11 @@ export function AdimSeridi({ istasyon, emirId, urunKodu, girdi, ac }: {
       ))}
     </nav>
   );
+}
+
+// İş yokken Malzeme görünümünü açar; istasyonda bekleyen varsa sayısını yazar. Okunamayan (null) sayı yazılmaz.
+export function IssizMalzeme({ bekleyen, ac }: { bekleyen: number | null; ac: () => void }) {
+  return <div className="tc-ay1-ust-dugmeler"><Dugme simge="layers" onClick={ac}>{bekleyen ? `Malzeme (${String(bekleyen)})` : 'Malzeme'}</Dugme></div>;
 }
 
 // `is`: görünüm ekranda bakılan değil çalışan işinse hangi iş olduğu.

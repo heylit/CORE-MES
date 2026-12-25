@@ -228,6 +228,10 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     const liste = await istek('planlama_proje', 'GET', '/hatali-parcalar?acik=1');
     assert.equal(liste.durum, 200, JSON.stringify(liste.govde));
     const acik = hataliListeCevabi.parse(liste.govde).kayitlar.find((k) => k.id === h.kayitId);
+    // 4870: terminaldeki kişi yalnız bir emrin kayıtlarını okur; bütün liste kapalıdır.
+    const emrinki = await istek('operator', 'GET', `/hatali-parcalar?emirId=${String(id)}`);
+    assert.deepEqual([emrinki.durum, hataliListeCevabi.parse(emrinki.govde).kayitlar.map((k) => k.id)], [200, [h.kayitId]]);
+    for (const yol of ['/hatali-parcalar', '/hatali-parcalar?acik=1']) assert.equal((await istek('operator', 'GET', yol)).durum, 403, yol);
     assert.deepEqual([acik?.adet, acik?.hurdaNedeni.kod, acik?.isEmri.opNo, acik?.kisi.id, acik?.karar], [2, 'HP-TK', 20, op().id, null]);
 
     await red(tx((db) => hataliKarariVer(db, op(), h.kayitId, { karar: 'rework', not: null, ncrKimlik: null })), 'Bu işlem için yetkiniz yok.');

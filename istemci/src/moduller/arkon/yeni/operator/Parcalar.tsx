@@ -21,6 +21,7 @@ import { useSimdi } from '../veri/baglam.ts';
 import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, hedefiSifirMi, sabitDugmeler, tonDurumu, type DurumDugmesi } from './kurallar.ts';
 import type { Cagri, Gorev, GorevEylemi, Is } from './tipler.ts';
 import { gorevKimligi } from './simdi.ts';
+import type { SiraNedeni } from './sira-nedeni.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
 
 // Operatör ekranının parçaları (bilesenler.ts Queue, EtkinKart, Dial, Orbs; operator-parcalar.ts TaskCard, PlanBanner, TopluPanel,
@@ -293,9 +294,10 @@ export function IsYeri({ yer }: { yer: IsYeriBilgisi }) {
   );
 }
 
-export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, yer }: {
+export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, yer, nedenler }: {
   isler: readonly Is[]; aktif: number; sec: (i: number) => void; siradaki: string | undefined; onde: string | null;
   kartlar: readonly RefakatKarti[]; kartla: ((i: number, k: RefakatKarti) => void) | null; yer?: (i: number) => IsYeriBilgisi;
+  nedenler?: ReadonlyMap<Is, SiraNedeni>;
 }) {
   const { acik, biten } = bitenleriAyir(isler);
   const kart = ([o, i]: [Is, number]) => {
@@ -303,6 +305,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     const at = adimTuru(o.pkg);
     const pe = parcaEtiketi(o.pkg);
     const eksi = o.state !== 'done' ? eksiBakiye(o.pkg) : null;
+    const neden = nedenler?.get(o), ilk = siraAnahtari(o) === siradaki;
     const dugme = (
       <button key={siraAnahtari(o)} type="button" className="tc-ay1-is" data-durum={durumRengi(o.state)} aria-pressed={i === aktif} onClick={() => sec(i)}>
         <MiniHalka oran={o.target > 0 ? o.good / o.target : 0} />
@@ -315,11 +318,12 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
             {[o.op, o.pkg?.partNo, o.pkg?.proje, o.empty ? null : `${sayi(o.good)} / ${sayi(o.target)} adet`, o.due ? `Termin ${o.due}` : null]
               .filter((x): x is string => !!x).map((x) => <span key={x}>{x}</span>)}
           </span>
+          {neden ? <span className="tc-ay1-is-neden" data-ilk={ilk ? '' : undefined}>{ilk ? neden.uzun : neden.kisa}</span> : null}
           {pe ? <span className="tc-ay1-adimtur"><span className="tc-ay1-etiket">{pe}</span></span> : null}
           {at ? <span className="tc-ay1-adimtur"><span className="tc-ay1-etiket">{at.etiket}</span>{at.aciklama ? <span className="tc-ay1-soluk">{at.aciklama}</span> : null}</span> : null}
           <span className="tc-ay1-is-rozetler">
             <span className="tc-ay1-cip" data-durum={durumRengi(o.state)}><i aria-hidden="true" />{durumAdi(o.state)}</span>
-            {siraAnahtari(o) === siradaki ? <span className="tc-ay1-cip" data-durum="bitti"><i aria-hidden="true" />{hazirlikMetni(o) === null ? 'Sıradaki' : `Sıradaki · hazırlık ${hazirlikMetni(o)!}`}</span> : null}
+            {ilk ? <span className="tc-ay1-cip" data-durum="bitti"><i aria-hidden="true" />{hazirlikMetni(o) === null ? 'Sıradaki' : `Sıradaki · hazırlık ${hazirlikMetni(o)!}`}</span> : null}
             {siraAnahtari(o) === onde ? <span className="tc-ay1-cip" data-durum="ayar"><i aria-hidden="true" />Öne alındı</span> : null}
             {eksi !== null ? <span className="tc-ay1-cip" data-durum="durdu"><i aria-hidden="true" />{eksiBakiyeMetni(eksi)}</span> : null}
             {o.state !== 'done' && eksikleGonderildi(o.pkg) ? <span className="tc-ay1-cip" data-durum="ayar"><i aria-hidden="true" />Eksikle gönderildi</span> : null}

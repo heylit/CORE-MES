@@ -11,6 +11,7 @@ const boy = (w: number, h = 780) => {
 const cevir = (w: number, h: number) => { act(() => { boy(w, h); window.dispatchEvent(new Event('resize')); }); };
 beforeEach(() => { boy(1280, 800); });
 afterEach(() => {
+  listeKapisi = undefined;
   cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear();
   Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
 });
@@ -46,6 +47,7 @@ const ac = (paketler: ReturnType<typeof paket>[], ilk: object = {}, stok: Record
   const asil = globalThis.fetch;
   vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
     const yol = new URL(String(adres), 'http://x').pathname.replace(/^\/api/, '');
+    if (yol === '/arkon/belgeler/pkgs') await listeKapisi;
     const c = { ...STOK, ...stok }[yol];
     if (c === undefined || (istek?.method ?? 'GET') !== 'GET') return asil(adres, istek);
     return c === 'bozuk' ? new Response(JSON.stringify({ kod: 'HATA', mesaj: 'x' }), { status: 500 }) : new Response(JSON.stringify(c), { status: 200 });
@@ -54,6 +56,8 @@ const ac = (paketler: ReturnType<typeof paket>[], ilk: object = {}, stok: Record
   return istekler;
 };
 const uzun = { timeout: 10000 } as const;
+// İş listesinin geç geldiği ağ: kapı açılana dek paketler cevaplanmaz.
+let listeKapisi: Promise<void> | undefined;
 const panel = (ad: string) => screen.findByRole('complementary', { name: ad }, uzun);
 const ritim = (ad: string) => within(screen.getByRole('navigation', { name: 'Açılır sekmeler' })).getByRole('button', { name: new RegExp(`^${ad}`) });
 const yazmalar = (l: Istek[]) => l.filter((i) => i.yontem === 'POST' && i.yol.startsWith('/stok/'));
@@ -118,6 +122,26 @@ describe('geniş ekranda Malzeme ve Gönder sağdaki paneldedir (M1, M2)', () =>
     expect(await screen.findByRole('heading', { name: 'Malzeme' }, uzun)).toBeTruthy();
   }, 40000);
 
+  it('5062: iş listesi gelmeden basılan görünüm liste gelince açık kalır, sonra yine işe bağlıdır', async () => {
+    let gelsin = () => undefined as void;
+    listeKapisi = new Promise((c) => { gelsin = c; });
+    ac([paket(61), paket(62)]);
+    await screen.findByRole('navigation', { name: 'Açılır sekmeler' }, uzun);
+    fireEvent.click(ritim('Bildirim'));
+    await panel('Bildirim');
+    expect(document.body.textContent).not.toContain('Deneme parça 61');
+    await act(async () => { gelsin(); await listeKapisi; });
+    const aktif = await screen.findByRole('button', { name: /^Aktif iş: Deneme parça 61/ }, uzun);
+    expect(screen.getByRole('complementary', { name: 'Bildirim' })).toBeTruthy();
+    fireEvent.click(aktif);
+    const pencere = within(await screen.findByRole('dialog', { name: /^İş ayrıntısı/ }, uzun));
+    fireEvent.click(pencere.getByRole('tab', { name: /^İşler/ }));
+    fireEvent.click((await pencere.findAllByText(/UE-DENEME-62/, undefined, uzun))[0]!);
+    fireEvent.click(pencere.getByRole('button', { name: /Bu işe geç/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Devam etsin, geç' }, uzun));
+    await panel('Sıradaki');
+  }, 40000);
+
   it('iş değişince panel eski işin Malzeme\'sinde kalmaz; yeniden açılınca yeni işin girdisi yazar (M4)', async () => {
     ac([paket(61), paket(62)]);
     const aktif = await screen.findByRole('button', { name: /^Aktif iş: Deneme parça 61/ }, uzun);
@@ -171,7 +195,8 @@ describe('telefonda Malzeme ve Gönder İşim\'in içindedir (M1, M4)', () => {
     for (const [w, h] of [[360, 780], [1280, 800]] as const) {
       boy(w, h);
       ac([]);
-      fireEvent.click(await screen.findByRole('button', { name: 'Malzeme' }, uzun));
+      // Telefonda düğme bekleyen satır sayısını da yazar.
+      fireEvent.click(await screen.findByRole('button', { name: w === 360 ? 'Malzeme (1)' : 'Malzeme' }, uzun));
       expect(await screen.findByText('Başlamış iş yok.', undefined, uzun)).toBeTruthy();
       expect(within(screen.getByRole('region', { name: 'Diğer' })).getByText('Örnek mil')).toBeTruthy();
       cleanup(); window.localStorage.clear(); window.sessionStorage.clear();
