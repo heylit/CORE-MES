@@ -2546,36 +2546,45 @@ export async function logoProjeKoduYaz(db: Db, tur: LogoSiraTuru, id: number, ko
 }
 
 export interface LogoProjeSatiri {
-  id: number; logo_kayit_no: string; no: string; surum_no: number | null; siparis_id: number | null; proje_id: number | null; bilinen: string | null; son_istek: Date | null;
-  hata: string | null;
+  id: number; logo_kayit_no: string; no: string; kod: string; bilinen: string | null; son_istek: Date | null; hata: string | null;
 }
-const GONDERIME_ACIK = `g.durum = 'gonderildi' AND g.logo_kayit_no IS NOT NULL AND g.logo_proje_gonderiliyor IS NULL
+// Kodu yazılabilir satırlar, projesiyle. Teklif: Logo'ya gitmiş, siparişe dönmemiş, son sürüm (4636 B3). Sipariş (5126): CORE'un gönderdiği ve süren.
+// Logo'daki projesi bilinmeyen sipariş (iki sütun da boş: bu kuraldan önce gitmiş) ve Logo'dan alınan sipariş gelmez: Logo'da açılmış ya da
+// eski siparişe kendiliğinden yazılmaz. Kapanan sipariş her turda yeniden okunmaz.
+const PROJE_BELGESI: Record<LogoSiraTuru, { tablolar: string; kosul: string }> = {
+  teklif: {
+    tablolar: 'siparisler_logo_gonderim g JOIN siparisler_teklif b ON b.id = g.teklif_id',
+    kosul: `g.tur = 'teklif' AND b.durum <> 'siparis' AND b.proje_id IS NOT NULL
+        AND g.surum_no = (SELECT max(v.surum_no) FROM siparisler_teklif_surumu v WHERE v.teklif_id = g.teklif_id)`,
+  },
+  siparis: {
+    tablolar: 'siparisler_logo_gonderim g JOIN siparisler_siparis b ON b.id = g.siparis_id',
+    kosul: `g.tur = 'siparis' AND b.durum NOT IN ('iptal', 'kapandi') AND NOT g.logodan_alindi
+        AND (g.logo_proje_kodu IS NOT NULL OR g.logo_proje_bekleme IS NOT NULL)`,
+  },
+};
+const GONDERIME_ACIK = `g.durum = 'gonderildi' AND g.logo_kayit_no ~ '^[1-9][0-9]*$' AND g.logo_proje_gonderiliyor IS NULL
         AND (g.logo_proje_sonraki IS NULL OR g.logo_proje_sonraki <= $1)`;
-// 4636 B3: Logo'ya gitmiş, siparişe dönmemiş teklifin son sürüm satırı, başlığında projesi olan; gönderimde olmayan ve beklemesi dolmuş.
-// Kilitle verilirse satırlar kilitlenir, başka turun kilitlediği atlanır.
-export function logoTeklifProjeSatirlari(db: Db, simdi: Date, kilitle: boolean): Promise<LogoProjeSatiri[]> {
-  return db.sorgu<LogoProjeSatiri>(
-    `SELECT g.id, g.logo_kayit_no, t.no, g.surum_no, g.siparis_id, t.proje_id, g.logo_proje_kodu AS bilinen, g.logo_proje_istek AS son_istek, g.logo_proje_hata AS hata
-       FROM siparisler_logo_gonderim g
-       JOIN siparisler_teklif t ON t.id = g.teklif_id
-      WHERE g.tur = 'teklif' AND ${GONDERIME_ACIK} AND t.durum <> 'siparis' AND t.proje_id IS NOT NULL
-        AND g.surum_no = (SELECT max(v.surum_no) FROM siparisler_teklif_surumu v WHERE v.teklif_id = g.teklif_id)
-      ORDER BY g.id${kilitle ? ' FOR UPDATE OF g SKIP LOCKED' : ''}`,
-    [simdi],
-  );
+
+// Kodu sorulacak projeler, tekrarsız. Başlığında projesi olmayan sipariş kendi numarasıyla gelir (projesini Projeler bilir).
+export interface LogoProjeAdayi { projeId: number | null; siparisId: number | null }
+export function logoProjeAdaylari(db: Db, tur: LogoSiraTuru, simdi: Date): Promise<LogoProjeAdayi[]> {
+  return db.sorgu<LogoProjeAdayi>(
+    `SELECT DISTINCT b.proje_id AS "projeId", CASE WHEN b.proje_id IS NULL THEN b.id END AS "siparisId"
+       FROM ${PROJE_BELGESI[tur].tablolar} WHERE ${PROJE_BELGESI[tur].kosul} AND ${GONDERIME_ACIK}`, [simdi]);
 }
-// 5126: CORE'un gönderdiği sipariş. Logo'daki projesi bilinmeyen satır (iki sütun da boş: bu kuraldan önce gitmiş) ve Logo'dan alınan
-// sipariş gelmez: Logo'da açılmış ya da eski siparişe kendiliğinden yazılmaz.
-export function logoSiparisProjeSatirlari(db: Db, simdi: Date, kilitle: boolean): Promise<LogoProjeSatiri[]> {
+// Yalnız Logo'daki kodu verilen koddan farklı satırlar kilitlenir; başka turun kilitlediği atlanır. Eşleme anahtarı proje, başlıkta proje
+// yoksa eksi sipariş numarasıdır.
+export function logoProjeYazilacaklar(
+  db: Db, tur: LogoSiraTuru, simdi: Date, kodlar: readonly (LogoProjeAdayi & { kod: string })[], sinir: number,
+): Promise<LogoProjeSatiri[]> {
   return db.sorgu<LogoProjeSatiri>(
-    `SELECT g.id, g.logo_kayit_no, s.no, g.surum_no, g.siparis_id, s.proje_id, g.logo_proje_kodu AS bilinen, g.logo_proje_istek AS son_istek, g.logo_proje_hata AS hata
-       FROM siparisler_logo_gonderim g
-       JOIN siparisler_siparis s ON s.id = g.siparis_id
-      WHERE g.tur = 'siparis' AND ${GONDERIME_ACIK} AND s.durum <> 'iptal' AND NOT g.logodan_alindi
-        AND (g.logo_proje_kodu IS NOT NULL OR g.logo_proje_bekleme IS NOT NULL)
-      ORDER BY g.id${kilitle ? ' FOR UPDATE OF g SKIP LOCKED' : ''}`,
-    [simdi],
-  );
+    `SELECT g.id, g.logo_kayit_no, b.no, k.kod, g.logo_proje_kodu AS bilinen, g.logo_proje_istek AS son_istek, g.logo_proje_hata AS hata
+       FROM ${PROJE_BELGESI[tur].tablolar}
+       JOIN unnest($2::int[], $3::text[]) AS k (anahtar, kod) ON k.anahtar = COALESCE(b.proje_id, -b.id)
+      WHERE ${PROJE_BELGESI[tur].kosul} AND ${GONDERIME_ACIK} AND g.logo_proje_kodu IS DISTINCT FROM k.kod
+      ORDER BY g.id LIMIT $4 FOR UPDATE OF g SKIP LOCKED`,
+    [simdi, kodlar.map((k) => k.projeId ?? -(k.siparisId ?? 0)), kodlar.map((k) => k.kod), sinir]);
 }
 
 export async function logoProjeGonderiliyor(db: Db, tur: LogoSiraTuru, id: number, kod: string): Promise<void> {

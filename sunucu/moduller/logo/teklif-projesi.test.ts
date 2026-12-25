@@ -14,6 +14,7 @@ import {
   logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek,
   logoyaGidecekProjeler, teklifLogoProjeKodu, teklifProjeBeklemesi,
 } from '../siparisler/disari.ts';
+import type { LogoProjeHedefi } from '../siparisler/disari.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
 import type { KopruIstemcisi } from './kopru.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
@@ -295,17 +296,17 @@ describe('4636 B: teklifin projesi Logo\'ya (gerçek PostgreSQL)', () => {
       await ortam.sahip.sorgu("UPDATE siparisler_logo_gonderim SET durum = 'gonderildi', logo_kayit_no = $2, gonderildi = now() WHERE id = $1", [t.sira, String(9000 + i)]);
       idler.add(t.sira);
     }
-    const hedef = () => Promise.resolve('ORN.TB13');
+    const hedef: LogoProjeHedefi = (adaylar) => Promise.resolve(adaylar.map((a) => ({ ...a, kod: 'ORN.TB13' })));
     const [a, b] = await ortam.vt.tx(async (dbA) => {
-      const ilk = await logoyaGidecekProjeler(dbA, 'teklif', sonra(100), hedef, { sinir: 20 });
-      const ikinci = await ortam.vt.tx((dbB) => logoyaGidecekProjeler(dbB, 'teklif', sonra(100), hedef, { sinir: 20 }));
+      const ilk = await logoyaGidecekProjeler(dbA, 'teklif', sonra(100), hedef, 20);
+      const ikinci = await ortam.vt.tx((dbB) => logoyaGidecekProjeler(dbB, 'teklif', sonra(100), hedef, 20));
       return [ilk, ikinci];
     });
     assert.equal(a.length, 20, 'ilk ayırma sınırda durur');
     assert.deepEqual(a.filter((x) => b.some((y) => y.id === x.id)), [], 'kilitli satır ikinci ayırmaya girmez');
     const alinan = new Set([...a, ...b].map((x) => x.id));
     for (let tur = 0; tur < 5; tur += 1) {
-      const c = await ortam.vt.tx((db) => logoyaGidecekProjeler(db, 'teklif', sonra(101), hedef, { sinir: 20 }));
+      const c = await ortam.vt.tx((db) => logoyaGidecekProjeler(db, 'teklif', sonra(101), hedef, 20));
       if (c.length === 0) break;
       for (const x of c) { assert.equal(alinan.has(x.id), false, 'iki kez alınmaz'); alinan.add(x.id); }
     }

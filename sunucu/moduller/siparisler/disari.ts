@@ -69,7 +69,7 @@ export type { MotorGirdisi as TeklifDenemeGirdisi, MotorSonucu as TeklifDenemeSo
 export {
   logoSiraBasliklari, logoSiraBelgeleri, logoSiralari, logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, logoyaGidecekTeklifDurumlari, teklifDurumuIstegi, teklifDurumuLogoSonucu, teklifProjeBeklemesi, teklifLogoProjeKodu, logoyaGidecekProjeler, logoProjesiIstegi, logoProjesiSonucu, siparisProjeBeklemesi, siparisLogoProjeKodu, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek,
 } from './logo-gonderim.ts';
-export type { SiparislerLogoSiparisi, SiparislerLogoSonucu, SiparislerLogoTeklifi, SiparislerTeklifDurumu, SiparislerLogoProjesi, LogoProjeHedefi } from './logo-gonderim.ts';
+export type { SiparislerLogoSiparisi, SiparislerLogoSonucu, SiparislerLogoTeklifi, SiparislerTeklifDurumu, SiparislerLogoProjesi, LogoProjeAdayi, LogoProjeHedefi } from './logo-gonderim.ts';
 // 3360-2 a: Logo'ya elle bağlama ve bağı kaldırma (Logo modülü çağırır; yetki onun ucunda).
 export { logoBaglamaSirasi, logoSirasiniGeriAl, logoSiparisTeklifSiralari } from './logo-gonderim.ts';
 // 4635: Logo'daki halin CORE'la karşılaştırılması (Logo modülü çağırır; yetki onun ucunda).

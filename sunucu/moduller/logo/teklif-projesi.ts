@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Db } from '#cekirdek/db.ts';
 import { isBekliyor, type IsBekliyor } from '#cekirdek/zamanlayici.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
-import { projeGetir, siparisinProjeleri } from '../projeler/disari.ts';
+import { projeKodAdlari, siparisProjeBaglari } from '../projeler/disari.ts';
 import { logoyaGidecekProjeler, logoProjesiIstegi, logoProjesiSonucu, type LogoProjeHedefi, type SiparislerLogoProjesi } from '../siparisler/disari.ts';
 import type { KopruIstemcisi } from './kopru.ts';
 import { PROJE_AYARI, PROJE_KODU_EN_COK, satisSiparisiProjesi } from './kurallar.ts';
@@ -22,14 +22,6 @@ export const TEKLIF_PROJESI_KAPALI = 'Logo\'ya teklif ve sipariş proje kodu yaz
 // R2: yardımcıya giden kod proje kodu kuralına uyar (boş değil, en çok PROJE_KODU_EN_COK, denetim karakteri yok).
 const projeKodu = z.string().trim().min(1).max(PROJE_KODU_EN_COK).regex(/^[^\p{Cc}]+$/u);
 
-// Projenin Logo'da açılmış kodu; Logo'da değilse null (o teklif bu turda atlanır).
-async function logodakiKod(db: Db, projeId: number): Promise<string | null> {
-  if ((await s.logodakiProjeler(db, [projeId])).length === 0) return null;
-  const p = await projeGetir(db, projeId);
-  const k = projeKodu.safeParse(p?.kod);
-  return k.success ? k.data : null;
-}
-
 export async function teklifProjesiTuru(vt: TxAcan, kopru: KopruIstemcisi | null, simdi: Date): Promise<IsBekliyor | undefined> {
   const acik = await vt.tx(async (db) => (await sistemAyariOku(db, 'logo.baglanti')) === true && (await sistemAyariOku(db, 'logo.satis-gonderimi')) === true
     && (await sistemAyariOku(db, PROJE_AYARI)) === true);
@@ -37,16 +29,29 @@ export async function teklifProjesiTuru(vt: TxAcan, kopru: KopruIstemcisi | null
   if (kopru === null) return isBekliyor('Logo bağlantı bilgileri sunucuda tanımlı değil.');
   for (const tur of ['teklif', 'siparis'] as const) {
     // Ayırma tek transaction'da, sınır ayırmanın içinde (4636 A-1 kalıbı): işaretlenen her satır bu turda gönderilir.
-    const gidecekler = await vt.tx((db) => logoyaGidecekProjeler(db, tur, simdi, belgeninKodu(db), { sinir: TEKLIF_PROJESI_TUR_SINIRI }));
+    const gidecekler = await vt.tx((db) => logoyaGidecekProjeler(db, tur, simdi, logodakiKodlar(db), TEKLIF_PROJESI_TUR_SINIRI));
     for (const g of gidecekler) await birBelge(vt, kopru, tur, g, simdi);
   }
   return undefined;
 }
 
-// Siparişin projesi gönderirken seçilenle aynı kuralla bulunur (başlık, yoksa tek bağlı proje).
-const belgeninKodu = (db: Db): LogoProjeHedefi => async ({ projeId, siparisId }) => {
-  const id = projeId === null && siparisId !== null ? satisSiparisiProjesi(null, await siparisinProjeleri(db, siparisId)) : projeId;
-  return id === null ? null : logodakiKod(db, id);
+// Belgelerin projesinin Logo'da açılmış kodu; Logo'da olmayan dönmez (belge bu turda atlanır). Siparişin projesi gönderirken seçilenle aynı
+// kuralla bulunur (başlık, yoksa tek bağlı proje).
+const logodakiKodlar = (db: Db): LogoProjeHedefi => async (adaylar) => {
+  const baglar = new Map<number, { id: number }[]>();
+  for (const b of await siparisProjeBaglari(db, adaylar.flatMap((a) => (a.projeId === null && a.siparisId !== null ? [a.siparisId] : [])))) {
+    baglar.set(b.siparisId, [...(baglar.get(b.siparisId) ?? []), { id: b.projeId }]);
+  }
+  const projeli = adaylar.flatMap((a) => {
+    const projeId = a.projeId ?? satisSiparisiProjesi(null, baglar.get(a.siparisId ?? 0) ?? []);
+    return projeId === null ? [] : [{ a, projeId }];
+  });
+  const acik = (await s.logodakiProjeler(db, [...new Set(projeli.map((x) => x.projeId))])).map((x) => x.belgeNo);
+  const kodlar = await projeKodAdlari(db, acik);
+  return projeli.flatMap(({ a, projeId }) => {
+    const k = projeKodu.safeParse(kodlar.get(projeId)?.kod);
+    return k.success ? [{ ...a, kod: k.data }] : [];
+  });
 };
 
 async function birBelge(vt: TxAcan, kopru: KopruIstemcisi, tur: 'teklif' | 'siparis', g: SiparislerLogoProjesi, simdi: Date): Promise<void> {

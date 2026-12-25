@@ -1104,7 +1104,7 @@ export interface SatisKaynagi {
   siparisSonucu(db: Db, id: number, sonuc: SiparisLogoSonucu): Promise<void>;
   // 5126: sipariş sırasının proje beklemesi ve Logo'daki siparişin proje kodu (projesiz gittiyse null; kod sonradan yazılır).
   siparisProjeBeklemesi?(db: Db, id: number, simdi: Date): Promise<Date>;
-  siparisProjeKodu?(db: Db, id: number, kod: string | null, simdi: Date): Promise<void>;
+  siparisProjeKodu?(db: Db, id: number, kod: string | null): Promise<void>;
 }
 
 export interface SatisTurOrtami extends TurOrtami {
@@ -1192,9 +1192,14 @@ async function satisHazirla(db: Db, o: SatisTurOrtami): Promise<TurSonucu | Kopr
   const siparis = await niyetliAcmaTuru(db, o, {
     belge: 'siparisler-siparisi', kuyruk: siparisKuyrugu,
     logoYeri: () => logoYeriOku(kopru, 'siparis'),
-    govde: async (t) => (t.teklifsiz != null
-      ? teklifsizSatisSiparisiGovdesi(await logoKoduyla(db, t), { cariKodu: (await firmaKodlari(t.teklifsiz.firmaId)).cari })
-      : satisSiparisiGovdesi(t)),
+    // 5126: bekleme anı istekten önce yazılır (ilk an korunur). Kodu sonradan yazılacak siparişi, projesi bilinmeyen eski siparişten bu ayırır;
+    // cevabı kaybolup elle bağlanan sipariş de böylece bilinir.
+    govde: async (t) => {
+      await o.kaynak.siparisProjeBeklemesi?.(db, t.id, o.saat());
+      return t.teklifsiz != null
+        ? teklifsizSatisSiparisiGovdesi(await logoKoduyla(db, t), { cariKodu: (await firmaKodlari(t.teklifsiz.firmaId)).cari })
+        : satisSiparisiGovdesi(t);
+    },
     projeId: async (t) => {
       if (t.siparisId == null) return null;
       return satisSiparisiProjesi((await siparisAyrintisi(db, t.siparisId)).proje?.id ?? null, await siparisinProjeleri(db, t.siparisId));
@@ -1211,7 +1216,7 @@ async function satisHazirla(db: Db, o: SatisTurOrtami): Promise<TurSonucu | Kopr
     },
     bildir: async (yazDb, t, x) => {
       await o.kaynak.siparisSonucu(yazDb, t.id, x);
-      if ('kayitNo' in x && siparisKodlari.has(t.id)) await o.kaynak.siparisProjeKodu?.(yazDb, t.id, siparisKodlari.get(t.id) ?? null, o.saat());
+      if ('kayitNo' in x && siparisKodlari.has(t.id)) await o.kaynak.siparisProjeKodu?.(yazDb, t.id, siparisKodlari.get(t.id) ?? null);
     },
     elleEngeli: (t) => satisElleEngeli(db, { tur: 'siparis', teklifKayitNo: t.teklifKayitNo }),
   });
