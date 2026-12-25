@@ -47,12 +47,28 @@ describe('5072 bölünmüş işte yuvarlama eksiği (gerçek PostgreSQL)', () =>
     await kalaniSay(x.id, ADET);
     await denkMi(x);
   });
-  test('hammadde elle verilmiş, 2 + 2 + 5 parti', async () => {
+  // Elle verilenin karşıladığı kısım gerçek eksik sanılmaz.
+  for (const elle of ['5', '15']) for (const bol of [[2, 2, 5], Array.from({ length: ADET }, () => 1)]) test(`hammaddenin ${elle} kg'ı elle verilmiş, ${bol.join(' + ')} parti`, async () => {
     const x = await kur({ birAdet: '1.6666', stok: '15' });
-    await verildi(x, '15');
-    const p = await dagit(x.id, [2, 2, 5]);
-    for (const [i, e] of p.entries()) await kalaniSay(e, [2, 2, 5][i]!);
+    await verildi(x, elle);
+    const p = await dagit(x.id, bol);
+    for (const op of [10, 20, 30]) for (const [i, e] of p.entries()) await say(e, bol[i]!, 0, op);
     await denkMi(x);
+  });
+  test('hammaddenin 5 kg\'ı elle verilmiş, son partinin bir parçası ikinci adımda hurda', async () => {
+    const x = await kur({ birAdet: '1.6666', stok: '15' });
+    await verildi(x, '5');
+    const p = await dagit(x.id, [2, 2, 5]);
+    for (const [i, e] of p.entries()) await say(e, [2, 2, 5][i]!, 0, 10);
+    for (const [i, e] of p.entries()) await say(e, [2, 2, 4][i]!, i === 2 ? 1 : 0, 20);
+    for (const [i, e] of p.entries()) await say(e, [2, 2, 4][i]!, 0, 30);
+    await denkMi(x);
+  });
+  test('5 kg elle verilmiş, 0,001 kg gerçek eksik görünür', async () => {
+    const x = await kur({ birAdet: '1.6666', stok: '14.999' });
+    await verildi(x, '5');
+    const p = await dagit(x.id, [2, 2, 5]);
+    await assert.rejects(async () => { for (const [i, e] of p.entries()) await say(e, [2, 2, 5][i]!, 0, 10); }, /eksik/);
   });
   test('hurda ayrı yuvarlanır: bölünmemiş işte 7 sağlam 2 hurda, dağıtılmış işte her partide 1 hurda', async () => {
     const x = await kur({ birAdet: '1.6666', stok: '15' });
