@@ -278,6 +278,27 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
     } finally { ciktisiz(); d.ym = eskiYm; }
   });
 
+  test('siparişten çıkış stok satırını beklerken fasona gidecek parça sayılırsa eksik ona yüklenmez', async () => {
+    const eskiYm = d.ym;
+    d.ym = await ortam.kart('yarimamul');
+    adimCiktisiCozucusuKaydet(async (_db, g) => (g.malzemeNo === d.urun && g.opNo === 10 ? d.ym : null));
+    try {
+      const e = await ortam.emir({ firma: await firma(), gkksiz: true });
+      const operator = await kisi('operator');
+      await o().vt.tx((db) => emirBaslat(db, operator, e.id));
+      await olur(istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: d.ym, miktar: '3', konumId: await oda() }] }));
+      let cikis: ReturnType<typeof siparisCikisi> | undefined;
+      await o().vt.tx(async (db) => {
+        await emirSayim(db, operator, e.id, sayimGovdesi.parse({ tur: 'saglam', adet: 4 }), { ilkParca: 'gerekmez' });
+        await db.sorgu('SELECT 1 FROM stok_bakiye WHERE malzeme_id = $1 ORDER BY id FOR UPDATE', [d.ym]);
+        cikis = siparisCikisi(d.ym, 5);
+        await kilitteBekleyenler(o().sahip, (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid, 1);
+      });
+      const c = await cikis!;
+      assert.deepEqual([c.durum, /4 adet fasona gidecek/.test(c.govde.mesaj ?? '')], [409, true], JSON.stringify(c.govde));
+    } finally { ciktisiz(); d.ym = eskiYm; }
+  });
+
   test('madde 28: aynı satırdan aynı anda iki sevk fasona gidecek parçayı almaz; biri reddedilir', async () => {
     const f = await firma();
     const alan = await alanAc();
@@ -440,6 +461,22 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
     }
   });
 
+  test('bir emrin sevki birkaç yerdeki satırları kimlik sırasıyla bekler; beklerken sonrakini tutmaz', async () => {
+    const e = await uretilen({ firma: await firma(), rota: 'girdisiz' }, 6, 0);
+    await gonder(e, 6);
+    await bitmis(e, 4, e.ist.konum);
+    await tasi(e, await alanAc(), 2);
+    const [ilk, son] = (await o().sahip.sorgu<{ id: string }>('SELECT id FROM stok_bakiye WHERE parti_id = $1 AND miktar > 0 AND konum_id IN (SELECT id FROM stok_konum WHERE firma_id IS NULL) ORDER BY id', [e.parti])).map((x) => x.id);
+    let sonuc: Promise<string[]> | undefined;
+    await o().sahip.tx(async (db) => {
+      await db.sorgu('SELECT 1 FROM stok_bakiye WHERE id = $1 FOR UPDATE', [ilk]);
+      sonuc = sevk(e, 4);
+      await kilitteBekleyenler(o().sahip, (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid, 1);
+      assert.equal((await db.sorgu('SELECT 1 FROM stok_bakiye WHERE id = $1 FOR UPDATE NOWAIT', [son])).length, 1);
+    });
+    assert.deepEqual(await sonuc, []);
+  });
+
   test('gönderim ile müşteri sevki birkaç yerden aynı anda alırken kilitlenmez', async () => {
     const f = await firma();
     await o().sahip.sorgu('CREATE FUNCTION orn_bekle() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_sleep(0.15); RETURN NEW; END $f$');
@@ -456,5 +493,29 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
       } finally { await o().sahip.sorgu('DROP TRIGGER orn_bekle ON stok_bakiye'); }
       assert.deepEqual([await yerde(e, { konum: alan }, e.parti), await yerde(e, { firma: f }, e.parti)], [{}, { serbest: 6 }]);
     }
+  });
+
+  for (const oteki of ['gönderim', 'sevk'] as const) test(`iki emirli sevk ile başka işin ${oteki}i aynı ürünü aynı anda alırken kilitlenmez`, async () => {
+    const f = await firma();
+    const [e, e2] = [await uretilen({ firma: f, rota: 'girdisiz' }, 6, 0), await uretilen({ firma: f, rota: 'girdisiz' }, 6, 0)];
+    await bitmis(e, 3, e.ist.konum);
+    await bitmis(e2, 3, e2.ist.konum);
+    const biten = async (): Promise<Emir> => {
+      const x = await uretilen({ firma: f, rota: 'girdisiz' }, 6, 0);
+      await gonder(x, 6);
+      await bitmis(x, 4, x.ist.konum);
+      return x;
+    };
+    const [b, b2] = [await biten(), await biten()];
+    const ikili = (...emirler: Emir[]) => o().vt.tx((db) => urunSevkiYansit(db, {
+      onceki: 'planlandi', yeni: 'tamamlandi', kisiId: kisiler.get('yonetici')!, satirlar: emirler.map((x) => ({ isId: 700000 + (n += 1), uretimEmriId: x.id, adet: '3.0000', firmaId: null })),
+    }));
+    await o().sahip.sorgu('CREATE OR REPLACE FUNCTION orn_bekle() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_sleep(0.3); RETURN NEW; END $f$');
+    await o().sahip.sorgu('CREATE TRIGGER orn_bekle AFTER UPDATE ON stok_bakiye FOR EACH ROW EXECUTE FUNCTION orn_bekle()');
+    try {
+      const ilk = ikili(b, e);
+      await new Promise((r) => { setTimeout(r, 120); });
+      assert.deepEqual((await Promise.all([ilk, oteki === 'sevk' ? ikili(b2, e2) : gonder(e2, 6).then(() => [])])), [[], []]);
+    } finally { await o().sahip.sorgu('DROP TRIGGER orn_bekle ON stok_bakiye'); }
   });
 });

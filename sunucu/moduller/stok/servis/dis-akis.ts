@@ -1259,6 +1259,8 @@ async function sevkSeciminiYaz(
   const { malzemeId, hedef, aciklama } = d;
   let red = 0n, eksi = 0n;
   const hareketIdler: number[] = [];
+  // Satırlar öncelik sırasıyla yazılır (alan önce); fason gönderimi ürünün satırlarını kimlik sırasıyla kilitlediğinden hepsi önce aynı sırayla alınır.
+  await siraliKilitle(db, ...secim.flatMap((b) => [b.konumId, hedef].map((konumId) => ({ malzemeId, konumId, partiId: b.partiId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu }))));
   for (const b of secim) {
     if (b.kaliteDurumu === 'red') red += b.alinan;
     const anahtar = { malzemeId, partiId: b.partiId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu };
@@ -1291,6 +1293,15 @@ export async function urunSevkiYansit(db: Db, olay: UrunSevkiOlayi): Promise<str
   const kisiId = olay.kisiId;
   // Fason gönderimi önce emri, sonra stoğu kilitler; hareket de emre başvurur. İşin bütün emirleri ilk stok satırından önce, kimlik sırasıyla alınır.
   for (const id of [...new Set(olay.satirlar.map((s) => s.uretimEmriId))].sort((x, y) => x - y)) await emriStoktanOnceKilitle(db, id);
+  // Fason payı ürünün bütün satırlarını kilitler: birden çok emirde ilk emrin satırı tutulurken ötekinin payı beklenmesin.
+  if (olay.satirlar.length > 1) {
+    const haller: { malzemeId: number; statuId: number | null }[] = [];
+    for (const s of olay.satirlar) {
+      const malzemeId = (await uretimEmriOzeti(db, s.uretimEmriId))?.malzemeNo ?? null;
+      if (malzemeId !== null) for (const b of await sorgular.emrinSevkBakiyeleri(db, malzemeId, s.uretimEmriId)) haller.push({ malzemeId, statuId: b.statuId });
+    }
+    await sorgular.parcaSatirlariniKilitle(db, haller, null);
+  }
   for (const s of olay.satirlar) {
     const emir = await uretimEmriOzeti(db, s.uretimEmriId);
     if (!emir || emir.malzemeNo === null) continue;
