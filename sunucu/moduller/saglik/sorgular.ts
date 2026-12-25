@@ -264,24 +264,6 @@ export async function vtSuAnOku(db: Db): Promise<VtSuAn | null> {
 }
 
 // ---- Ekran hataları (3668 C) ----
-export interface EkranHatasiYazisi { parmakIzi: string; sayfa: string; hata: string; yigin: string | null; surum: string | null; kisiId: number }
-// Tablonun şişmesin diye en çok bu kadar ayrı hata tutulur; doluyken yeni hata satırı açılmaz, var olanın sayacı artar.
-export const EKRAN_HATASI_EN_COK_SATIR = 2000;
-
-export async function ekranHatasiYaz(db: Db, h: EkranHatasiYazisi): Promise<void> {
-  await db.sorgu(
-    `INSERT INTO saglik_ekran_hatasi (parmak_izi, sayfa, hata, yigin, surum, kisiler, son_kisi_id)
-     SELECT $1, $2, $3, $4, $5, ARRAY[$6::int], $6::int
-      WHERE (SELECT count(*) FROM saglik_ekran_hatasi) < $7
-        OR EXISTS (SELECT 1 FROM saglik_ekran_hatasi WHERE parmak_izi = $1)
-     ON CONFLICT (parmak_izi) DO UPDATE SET
-       kez = saglik_ekran_hatasi.kez + 1, son_an = now(), surum = EXCLUDED.surum, son_kisi_id = EXCLUDED.son_kisi_id,
-       kisiler = CASE WHEN $6::int = ANY (saglik_ekran_hatasi.kisiler) OR cardinality(saglik_ekran_hatasi.kisiler) >= 50
-                      THEN saglik_ekran_hatasi.kisiler ELSE array_append(saglik_ekran_hatasi.kisiler, $6::int) END`,
-    [h.parmakIzi, h.sayfa, h.hata, h.yigin, h.surum, h.kisiId, EKRAN_HATASI_EN_COK_SATIR],
-  );
-}
-
 export interface EkranHatasiHam {
   id: number; hata: string; sayfa: string; yigin: string | null; surum: string | null; kez: number; kisiSayisi: number;
   sonKisiId: number | null; ilkAn: Date; sonAn: Date;

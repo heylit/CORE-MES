@@ -1,0 +1,84 @@
+/* Satış siparişleri (tc-yps-): liste, takvim ve ayrıntı paneli. Sayfa kalıbı ortak/sayfa/sayfa.css'tedir. */
+.tc-yps-tablo { inline-size: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--yari-2); }
+.tc-yps-tablo :is(th, td) { padding: var(--b-2) var(--b-3); text-align: start; vertical-align: middle; border-block-end: 1px solid var(--edge); }
+.tc-yps-tablo thead th { font-size: var(--yazi-s); font-weight: 600; color: var(--muted); white-space: nowrap; }
+.tc-yps-tablo td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tc-yps-tablo [data-sayi] { text-align: end; }
+.tc-yps-tablo td[data-dikkat] { white-space: normal; font-size: var(--yazi-s); }
+.tc-yps-tablo tr:last-child :is(th, td) { border-block-end: 0; }
+.tc-yps-tablo thead tr:last-child th { border-block-end: 1px solid var(--edge); }
+/* Uzun düğme ve durum iki satıra iner: genişlik sipariş adı ile Dikkat yazısına kalır. */
+.tc-yps-tablo td[data-eylem] > * { text-align: center; max-inline-size: calc(var(--dokunma) * 3.25); white-space: normal; }
+.tc-yps-tablo thead th[data-dikkat] { inline-size: 40%; }
+.tc-yps-tablo td:first-child { min-inline-size: calc(var(--dokunma) * 2.75); }
+.tc-yps-tablo td:first-child > * { max-inline-size: calc(var(--dokunma) * 2.25); white-space: normal; }
+.tc-yps-tablo td[data-eylem] { text-align: end; }
+.tc-yps-tablo tbody tr { cursor: pointer; block-size: var(--dokunma-ana); }
+.tc-yps-tablo tbody tr:hover { background: color-mix(in srgb, var(--hazard) 5%, transparent); }
+.tc-yps-tablo tbody tr[data-acik] { background: color-mix(in srgb, var(--hazard) 12%, transparent); }
+.tc-yps-tablo tbody th { font-weight: 400; min-inline-size: 180px; }
+.tc-yps-tablo tbody th button { display: block; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-align: start; cursor: pointer; }
+.tc-yps-tablo small { display: block; color: var(--muted); font-size: var(--yazi-s); }
+.tc-yps-tablo small:is(.tc-yps-mus, .tc-yps-dar) { color: var(--ink); }
+.tc-yps-tablo small.tc-yps-dar { display: none; font-weight: 600; }
+.tc-yps-gizli { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Ayrıntı açıkken satırın düğmesi panelde, iş emrinin bölümündedir. */
+.tc-yp[data-panel] .tc-yps-tablo [data-eylem] { display: none; }
+
+.tc-yps-not { display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma); padding: 0 var(--b-3); border: 0; border-radius: var(--yari-2); background: color-mix(in srgb, var(--stop) 8%, transparent); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.tc-yps-not svg { color: var(--stop); }
+.tc-yps-not b { color: var(--hazard); }
+.tc-yps-eski { margin: 0; padding-block: var(--b-3); font-size: var(--yazi-s); }
+.tc-yps-eski a { color: var(--ink); font-weight: 600; text-decoration: underline; }
+
+.tc-yps-takvim { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--b-2); }
+.tc-yps-takvim section { display: grid; align-content: start; gap: var(--b-1); min-block-size: calc(var(--dokunma) * 2.5); min-inline-size: 0; padding: var(--b-2); border: 1px solid var(--edge); border-radius: var(--yari-1); background: var(--panel); }
+.tc-yps-takvim section[data-bugun] { border-color: var(--hazard); }
+.tc-yps-takvim h3 { display: flex; justify-content: space-between; margin: 0; font-size: var(--yazi-s); font-weight: 600; }
+.tc-yps-takvim button { display: grid; min-block-size: var(--dokunma); min-inline-size: 0; padding: var(--b-1) var(--b-2); border: 0; border-inline-start: 3px solid var(--edge); border-radius: var(--b-1); background: color-mix(in srgb, var(--muted) 8%, transparent); color: inherit; font: inherit; font-size: var(--yazi-s); text-align: start; cursor: pointer; }
+.tc-yps-takvim button :is(b, span) { overflow-wrap: anywhere; }
+.tc-yps-takvim button span { color: var(--muted); }
+.tc-yps-takvim button[data-ton='tamam'] { border-color: var(--run); background: color-mix(in srgb, var(--run) 8%, transparent); }
+.tc-yps-takvim button[data-ton='hata'] { border-color: var(--stop); background: color-mix(in srgb, var(--stop) 10%, transparent); }
+.tc-yps-takvim button[data-ton='uyari'] { border-color: var(--hold); background: color-mix(in srgb, var(--hold) 10%, transparent); }
+.tc-yps-takvim button[data-acik] { outline: 2px solid var(--hazard); }
+
+.tc-yps-durum { font-size: var(--yazi-xl); font-weight: 800; }
+.tc-yps-durum[data-ton='hata'] { color: var(--stop); }
+.tc-yps-durum[data-ton='uyari'] { color: var(--hold); }
+.tc-yps-durum[data-ton='tamam'] { color: var(--run); }
+.tc-yps-uzat { display: flex; gap: var(--b-2); font-size: var(--yazi-s); }
+.tc-yps-emir { border-block-start: 1px solid var(--edge); }
+.tc-yps-emir > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); min-block-size: var(--dokunma); cursor: pointer; }
+.tc-yps-emir > summary::before { content: '›'; font-weight: 700; }
+.tc-yps-emir[open] > summary::before { rotate: 90deg; }
+.tc-yps-emir > summary b { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.tc-yps-emir > summary small { flex: 1 0 100%; color: var(--muted); font-size: var(--yazi-s); }
+.tc-yps-emir-ic { display: grid; gap: var(--b-3); padding-block-end: var(--b-3); }
+.tc-yps-nedenler { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; font-weight: 600; }
+.tc-yps-fason { display: grid; justify-items: start; gap: var(--b-2); }
+.tc-yps-fason .tc-alan { inline-size: 100%; }
+
+/* Dikkat sütununa yer kalmayınca yazısı siparişin adının altına iner. */
+@container (max-width: 900px) {
+  .tc-yps-tablo [data-dikkat], .tc-yps-tablo [data-sayi] { display: none; }
+  .tc-yps-tablo small.tc-yps-dar { display: block; }
+  .tc-yps-tablo :is(th, td) { padding-inline: var(--b-2); }
+  .tc-yps-tablo thead th { white-space: normal; }
+  .tc-yps-tablo tbody th { min-inline-size: 0; }
+  .tc-yps-takvim { grid-template-columns: minmax(0, 1fr); }
+  .tc-yps-takvim section { min-block-size: 0; }
+  .tc-yps-takvim section:not(:has(button)) { display: none; }
+}
+@media (max-width: 767px) {
+  .tc-yps-tablo, .tc-yps-tablo tbody { display: grid; gap: var(--b-2); border: 0; background: none; }
+  .tc-yps-tablo thead { display: none; }
+  .tc-yps-tablo tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); block-size: auto; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel); }
+  .tc-yps-tablo :is(tbody th, td) { padding: 0; border: 0; }
+  .tc-yps-tablo tbody th { order: -1; inline-size: 100%; }
+  .tc-yps-tablo td[data-ad]::before { content: attr(data-ad) ' '; color: var(--muted); font-size: var(--yazi-s); }
+  .tc-yps-tablo td[data-eylem] { inline-size: auto; margin-inline-start: auto; }
+  .tc-yps-tablo td[data-eylem]:empty { display: none; }
+  .tc-yps-tablo td:first-child { min-inline-size: 0; }
+  .tc-yps-tablo :is(td[data-eylem], td:first-child) > * { max-inline-size: none; white-space: nowrap; }
+}

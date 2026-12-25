@@ -16,7 +16,8 @@ import { CIHAZ_CEREZI, ISTASYON_BOSTA_SN, profilSayfalariHatasi, profilUygula } 
 
 // Kart #1358 (1339 a, 1341 a, 1347 a, 1356 a): yetki rol ile cihaz profilinin kesişimidir. Kişi ve cihaz adları uydurmadır.
 const PAROLA = 'dogru-parola-1';
-const TELEFON_SAYFALARI = ['sayfa.uretim-terminali', 'sayfa.kuyruk', 'sayfa.stok'];
+const ISTASYON_SAYFALARI = ['sayfa.uretim-terminali', 'sayfa.kuyruk', 'sayfa.stok'];
+const TELEFON_SAYFALARI = [...ISTASYON_SAYFALARI, 'sayfa.formlar'];
 
 describe('cihaz profili, saf kurallar', () => {
   const kisi = { id: 1, ad: 'Deneme', islemler: ['sayfa.finans', 'sayfa.stok', 'stok.giris'] } as never;
@@ -106,10 +107,10 @@ describe('cihaz profili (gerçek PostgreSQL)', () => {
   });
   after(async () => { await ortam?.kaldir(); });
 
-  test('göç: kayıtsız cihaz Tam başlar; istasyon ve telefon üç sayfayla gelir', async () => {
+  test('göç: kayıtsız cihaz Tam başlar; istasyon üç sayfayla, telefon ayrıca Formlar ve Belgeler ile gelir (4886)', async () => {
     const { profiller: liste, ayar } = await profiller(null);
     assert.equal(ayar.kayitsizProfil, 'tam');
-    assert.deepEqual(liste.map((p) => [p.kod, p.sayfalar]), [['tam', null], ['istasyon', TELEFON_SAYFALARI], ['telefon', TELEFON_SAYFALARI]]);
+    assert.deepEqual(liste.map((p) => [p.kod, p.sayfalar]), [['tam', null], ['istasyon', ISTASYON_SAYFALARI], ['telefon', TELEFON_SAYFALARI]]);
     const kisi = await ben(null);
     assert.equal(kisi?.cihazProfili, 'tam');
     assert.ok(kisi?.islemler.includes('sayfa.finans'));

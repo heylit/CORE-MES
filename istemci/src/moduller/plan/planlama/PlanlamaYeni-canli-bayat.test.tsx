@@ -36,7 +36,7 @@ describe('PlanlamaYeni canlı plan bayat işareti', () => {
   it('bayat cevapta şeridin ikinci satırı eskidiğini söyler ve olayları açar', async () => {
     sunucuKur(YONETICI, [PLANLI]);
     surumKur(BAYAT);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     expect(await screen.findByText(/Canlı plan son canlıya almadan sonra eskidi/, {}, { timeout: 10000 })).toBeTruthy();
     expect(document.querySelector('.tc-py-ds')?.getAttribute('data-durum')).toBe('eski');
     fireEvent.click(screen.getByRole('button', { name: 'Olaylar' }));
@@ -45,13 +45,13 @@ describe('PlanlamaYeni canlı plan bayat işareti', () => {
 
   it('alan yoksa ya da bayat değilse ikinci satır çıkmaz', async () => {
     sunucuKur(YONETICI, [PLANLI]);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     await screen.findByRole('region', { name: 'Değişiklik akışı' }, { timeout: 10000 });
     expect(canliSatiri()).toBeNull();
     cleanup(); vi.unstubAllGlobals();
     sunucuKur(YONETICI, [PLANLI]);
     surumKur({ ...BAYAT, bayat: { ...BAYAT.bayat!, bayat: false, sayilar: { 'emir-bitti': 0, 'fason-donusu': 0, durus: 0, 'rota-degisti': 0, 'adim-bitti': 0, 'emir-iptal': 0, 'satin-alma-termini': 0, 'fason-termini': 0, 'vardiya-duzeni': 0 }, olaylar: [] } });
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     await screen.findByRole('region', { name: 'Değişiklik akışı' }, { timeout: 10000 });
     expect(canliSatiri()).toBeNull();
   }, 20000);

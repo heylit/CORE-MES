@@ -38,8 +38,8 @@ describe('PlanlamaYeni', () => {
 
   it('görünüm adresle açılır, adres eski ekranın anahtarıdır; /plan/plan eski bağlantı olarak motoru açar', async () => {
     sunucuKur(YONETICI);
-    ac('/plan/sevkiyat');
-    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('sevkiyat'); }, { timeout: 10000 });
+    ac('/plan/ayarlar');
+    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('ayarlar'); }, { timeout: 10000 });
     cleanup(); vi.unstubAllGlobals();
     sunucuKur(YONETICI);
     ac('/plan/plan');
@@ -64,7 +64,7 @@ describe('PlanlamaYeni', () => {
 
   it('plan şeridi motor dışındaki her sayfanın üstündedir; ekran sekmesi taşımaz, motorda tek şerit vardır (497/10 a, 3308-2 a)', async () => {
     sunucuKur(YONETICI);
-    ac('/plan/ysiparis');
+    ac('/plan/malzeme');
     const cubuk = await screen.findByRole('toolbar', { name: 'Plan çubuğu' }, { timeout: 10000 });
     for (const ad of ['Motor', 'Stüdyo', 'Veri', 'Geçmiş']) expect(within(cubuk).queryByRole('button', { name: ad })).toBeNull();
     cleanup(); vi.unstubAllGlobals();
@@ -74,7 +74,7 @@ describe('PlanlamaYeni', () => {
     expect(screen.getAllByRole('toolbar', { name: 'Plan çubuğu' })).toHaveLength(1);
   }, 20000);
 
-  it('4246: Siparişler, Malzeme ve Maliyet sekmeli maddedir; eski adres yeni sekmesini açar, sekme adresi değiştirir', async () => {
+  it('4246: Malzeme ve Maliyet sekmeli maddedir; eski adres yeni sekmesini açar, sekme adresi değiştirir', async () => {
     for (const eski of ['ysiparis', 'sevkiyat', 'malzplan', 'terminler', 'maliyet', 'giderler', 'denge']) expect(MENU.map((m) => m.anahtar as string)).not.toContain(eski);
     sunucuKur(YONETICI);
     ac('/plan/terminler');
@@ -94,7 +94,7 @@ describe('PlanlamaYeni', () => {
 
   // 4246: Plan Kokpit'te kurulur; boş sayfalardaki "Planı kur" salt okunur Motor'a değil Kokpit'e gider.
   it("4246: Siparişler, Terminler ve Termin ve kâr'da Planı kur Kokpit'i açar", async () => {
-    for (const [adres, parca] of [['/plan/siparisler', 'ysiparis'], ['/plan/malzeme?bolum=terminler', 'terminler'], ['/plan/maliyetler?bolum=denge', 'denge']] as const) {
+    for (const [adres, parca] of [['/plan/siparisler?eski=ysiparis', 'ysiparis'], ['/plan/malzeme?bolum=terminler', 'terminler'], ['/plan/maliyetler?bolum=denge', 'denge']] as const) {
       sunucuKur(YONETICI);
       ac(adres);
       const kap_ = await waitFor(() => { const e = document.querySelector<HTMLElement>(`[data-parca="${parca}"]`); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
@@ -121,6 +121,25 @@ describe('PlanlamaYeni', () => {
     fireEvent.click(within(sekmeler).getByRole('tab', { name: /Yıllık plan/ }));
     await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('yillik'); });
   }, 30000);
+
+  it('5121: eski sipariş adresleri Satış siparişleri sayfasına gider; eski ekranlar yalnız "Eski görünüm" adresinde açılır', async () => {
+    for (const [eski, basili] of [['/plan/ysiparis', 'Liste'], ['/plan/sevkiyat', 'Takvim'], ['/plan/siparisler?bolum=sevkiyat', 'Takvim'], ['/plan/siparisler?bolum=ysiparis', 'Liste']] as const) {
+      sunucuKur(YONETICI, [CALISMA_KAYDI]);
+      ac(eski);
+      const gecis = await screen.findByRole('group', { name: 'Görünüm' }, { timeout: 10000 });
+      expect(within(gecis).getByRole('button', { name: basili }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByTestId('adres').textContent).toBe('/plan/siparisler');
+      expect(kap()?.getAttribute('data-gorunum')).toBe('siparisler');
+      // Planın durumu sayfanın kendi başlığındadır; üstüne plan çubuğu ve değişiklik şeridi konmaz.
+      expect(screen.queryByRole('toolbar', { name: 'Plan çubuğu' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Değişiklik akışı' })).toBeNull();
+      cleanup(); vi.unstubAllGlobals();
+    }
+    sunucuKur(YONETICI, [CALISMA_KAYDI]);
+    ac('/plan/siparisler?eski=sevkiyat');
+    fireEvent.click(await screen.findByRole('link', { name: 'Yeni Satış siparişleri sayfasına dön' }, { timeout: 10000 }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Satış siparişleri' }, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
 
   it('bilinmeyen görünüm adresi kök görünüme döner', async () => {
     sunucuKur(YONETICI);

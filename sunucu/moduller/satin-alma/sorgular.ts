@@ -2115,10 +2115,12 @@ export function kartKopyalariToplu(db: Db, talepIdleri: readonly string[]): Prom
 // 4216 A: dagilim eksiğin emir kırılımıdır (plan yazar); eski satırda boştur.
 export interface PlanEmirPayi { emirId: number; emirNo: string; miktar: number; gerekenTarih: string }
 export interface PlanIhtiyaciSatiri {
-  malzemeNo: number; miktar: string; gerekenTarih: string; emirler: string[]; dagilim: PlanEmirPayi[]; stokBilinmiyor: boolean;
+  malzemeNo: number; miktar: string; gerekenTarih: string; emirler: string[]; dagilim: PlanEmirPayi[]; stokBilinmiyor: boolean; hazirParca?: number;
 }
 export interface PlanIhtiyaciYazimi {
   malzemeNo: number; miktar: number; gerekenTarih: string; emirler: readonly string[]; dagilim?: readonly PlanEmirPayi[]; stokBilinmiyor: boolean;
+  // 5151: yalnız okunurken gösterilir, tabloya yazılmaz.
+  hazirParca?: number;
 }
 export async function planIhtiyaclariYaz(db: Db, l: readonly PlanIhtiyaciYazimi[]): Promise<void> {
   const nolar = l.map((x) => x.malzemeNo);

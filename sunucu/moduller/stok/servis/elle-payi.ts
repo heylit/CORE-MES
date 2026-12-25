@@ -408,7 +408,12 @@ export async function havuzMahsubu(
     ...(geri ? { kaynakEmirId: z.uretimEmriId, hedefEmirId: x.emirId } : { kaynakEmirId: x.emirId, hedefEmirId: z.uretimEmriId }),
   })));
   if (yon === 'geri') {
-    const mahsup = havuzGeriPayi({ q, kota: d.kota, cekilen: d.cekilen, sayilanOnce: d.sayilan + q });
+    // 5106: bölünmüş işte kota öteki üyelerin payını da sayar, fazlanın eksisi kotanın içinde görünür. Geri almada önce o eksi kapanır.
+    const eksi = havuz === null || !(mirastan || z.cocuklu) ? 0n
+      : (await sorgular.emirlerinAcikEksileri(db, { emirler: [z.uretimEmriId], malzemeId, statuId: havuz, teslimId: null })).reduce((t, x) => (x.cikis === null ? t : t + binde(x.miktar)), 0n)
+        + (bu.hedef === 'tuketim' || bu.hedef === havuz ? 0n : binde(await sorgular.emrinEksiCevirmesi(db, { uretimEmriId: z.uretimEmriId, malzemeId, konumId: null, kaynakStatuId: havuz, hedefStatuId: bu.hedef })));
+    const kota = enAzi(d.kota, d.cekilen - enAzi(eksi, sifirdan(d.cekilen)));
+    const mahsup = havuzGeriPayi({ q, kota, cekilen: d.cekilen, sayilanOnce: d.sayilan + q });
     if (mirastan && mahsup > 0n) {
       const alinan = await ustlerdenAlinan(db, z, havuz);
       await yaz(siraylaAl(mahsup, z.saglayanlar.map((emirId) => ({ emirId, olan: alinan.get(emirId) ?? 0n })).reverse()), true);
@@ -417,10 +422,39 @@ export async function havuzMahsubu(
   }
   const sayilanOnce = d.sayilan - q;
   const ustte = mirastan ? await usttekiKullanilmayan(db, z, havuz, y.malzemeId, false) : [];
-  const mahsup = havuzPayi({ q, kota: d.kota, cekilen: d.cekilen, elleGecen: d.gecen + ustte.reduce((t, x) => t + x.olan, 0n), sayilanOnce });
+  const elleGecen = d.gecen + ustte.reduce((t, x) => t + x.olan, 0n);
+  const hesap = { q, kota: d.kota, cekilen: d.cekilen, elleGecen, sayilanOnce };
+  const mahsup = enAzi(havuzPayi(hesap), await fazlaninSiniri(db, z, havuz, y.malzemeId, hesap));
   const kendi = sifirdan(d.gecen - sifirdan(sayilanOnce - d.cekilen));
   if (mahsup > kendi) await yaz(siraylaAl(mahsup - kendi, ustte), false);
   return mahsup;
+}
+// Emrin bu havuzdan kendi adediyle çekeceği toplam; havuzdan çeken adım yoksa 0.
+async function havuzIhtiyaci(db: Db, z: ElleZinciri, havuz: number): Promise<bigint> {
+  const a = z.adimlar.find((x) => x.zincirde && x.kaynak === havuz && x.hedef !== havuz);
+  return a === undefined ? 0n : parcaMiktari(z, a, await uretilecek(db, z.uretimEmriId));
+}
+// 5106: bölünmüş işte payından fazla sayanın elle verilenden alabileceği: kendi payından kalan ve ailede kimsenin beklemediği. Payı kadar sayan
+// kesilmez. Sınır yoksa fazlayı sayan durmaz, eksik son sayan haklı işte çıkardı. Başkasının beklediği: adedi eksi saydığı eksi onun adına
+// ayrılmış stok. Hatalı parça kolu yeni malzeme istemez. Kök emrin elle havuzu kilidi alınmıştır, aile o kilitle sıradadır.
+async function fazlaninSiniri(db: Db, z: ElleZinciri, havuz: number | null, urunNo: number, h: { q: bigint; kota: bigint; cekilen: bigint; elleGecen: bigint; sayilanOnce: bigint }): Promise<bigint> {
+  if (havuz === null || (z.miras?.havuz !== havuz && !z.cocuklu)) return h.q;
+  const hakki = enAzi(h.q, sifirdan(await havuzIhtiyaci(db, z, havuz) - h.sayilanOnce));
+  if (hakki === h.q) return h.q;
+  const aile = (await bolunmeAileleri(db, [z.uretimEmriId], true)).filter((u) => !u.iptal && !z.birim.includes(u.id)).map((u) => u.id);
+  const durumlar = await emirDurumlari(db, aile);
+  const ayrilanlar = await acikRezerveler(db, z.malzemeId, havuz);
+  let beklenen = 0n;
+  for (const id of aile) {
+    if (!(ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(id) ?? '')) continue;
+    const o = await zinciriKur(db, id, urunNo, { malzemeId: z.malzemeId, kilitle: false, yalnizOku: true, ...dalEki(z) });
+    if (o === null) continue;
+    const kendi = o.miras?.havuz === havuz ? mirasElle(o, havuz) : 0n;
+    beklenen += sifirdan(await havuzIhtiyaci(db, o, havuz) - enCok(havuzSayilani(o, havuz), kendi) - (ayrilanlar.get(id) ?? 0n));
+  }
+  const stoktan = enAzi(h.q, sifirdan(h.kota - h.cekilen));
+  const bos = sifirdan(h.elleGecen - sifirdan(h.sayilanOnce - h.cekilen)) - beklenen;
+  return enCok(sifirdan(hakki - stoktan), bos);
 }
 async function ustlerdenAlinan(db: Db, z: ElleZinciri, havuz: number): Promise<Map<number, bigint>> {
   const sonuc = new Map<number, bigint>();

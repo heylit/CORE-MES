@@ -18,7 +18,7 @@ import { gorulenDeger } from './gorulen.ts';
 import { KaydedilmemisKorumasi, useAyrilma, useKaydedilmemis } from './kaydedilmemis.tsx';
 import { BaglantiHazirligi } from './BaglantiHazirligi.tsx';
 import { PostaHesaplari } from './BelgeEpostasi.tsx';
-import { EpostaAyarlari } from './EpostaAyarlari.tsx';
+import { EpostaAyarlari, type EpostaBolumu } from './EpostaAyarlari.tsx';
 import { GORUNUM_ANAHTARLARI, GorunumAyarlari } from './GorunumAyarlari.tsx';
 import { Guncelleme } from './Guncelleme.tsx';
 import { NumaraKurallari } from './NumaraKurallari.tsx';
@@ -521,11 +521,11 @@ const SEKMELER: readonly Sekme<SayfaSekmesi>[] = [
 ];
 
 // Bildirim Merkezi > Ayarlar > E-posta (3405-4 a): gönderim ayarları bu modülün ayar listesidir, ekran oradan açılır.
-export function EpostaSayfasi() {
+export function EpostaSayfasi({ bolum }: { bolum: EpostaBolumu }) {
   return (
     <div className="tc-ayar-sayfa">
       <KaydedilmemisKorumasi adreseBagli>
-        <EpostaAyarlari gonderimAyarlari={(ek) => <AyarListesi baslik="Gönderim ayarları" kategori="eposta" ek={ek} />}
+        <EpostaAyarlari bolum={bolum} gonderimAyarlari={(ek) => <AyarListesi baslik="Gönderim ayarları" kategori="eposta" ek={ek} />}
           belgeAyarlari={(ek) => <AyarListesi baslik="Belge e-postası" kategori="belge-eposta" ek={ek} />} />
       </KaydedilmemisKorumasi>
     </div>

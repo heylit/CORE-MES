@@ -83,6 +83,8 @@ export interface TabloAraci<S> {
   gorunumKaydet?: () => void;
   // 4714: satır seçimini ekran çiziyorsa (alt satırları seçilen tablo) seçimi açan öğe aynı menüdedir; araç satırına düğme girmez.
   topluSec?: () => void;
+  // 4867: ekranın kendi araçları; telefonda ayrı düğme satırı açmasın diye aynı menüde durur.
+  secenekler?: readonly { anahtar: string; baslik: string; simge: SimgeAdi; sec: () => void }[];
 }
 
 export interface TabloGrupSecenegi<S> {
@@ -294,10 +296,10 @@ const YOGUNLUK_SECENEKLERI: readonly [Yogunluk | null, string][] = [[null, 'Ciha
 
 // 4133: araç satırının sağında tek 3 nokta "Tablo seçenekleri": CSV indirme, satır aralığı, gruplama ve sütunlar.
 // `gorunum` verilmemiş tabloda yalnız CSV çıkar.
-function TabloSecenekleri<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grupSec, gorunum, csv, gorunumKaydet, topluSec }: {
+function TabloSecenekleri<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grupSec, gorunum, csv, gorunumKaydet, topluSec, secenekler = [] }: {
   sutunlar: readonly Sutun<S>[]; gizli: ReadonlySet<string>; gizle: (anahtar: string, gizli: boolean) => void;
   gruplar: readonly TabloGrupSecenegi<S>[]; grupSecili: string; grupSec: (secim: string) => void;
-  gorunum: boolean; csv?: { pasif: boolean; indir: () => void } | undefined; gorunumKaydet?: (() => void) | undefined; topluSec?: (() => void) | undefined;
+  gorunum: boolean; csv?: { pasif: boolean; indir: () => void } | undefined; gorunumKaydet?: (() => void) | undefined; topluSec?: (() => void) | undefined; secenekler?: TabloAraci<S>['secenekler'];
 }) {
   const [yogunluk, yogunlukYaz] = useYogunluk();
   const kok = useRef<HTMLDetailsElement>(null);
@@ -327,6 +329,7 @@ function TabloSecenekleri<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grup
         {gorunumKaydet && (
           <Dugme simge="plus" onClick={() => { gorunumKaydet(); acikYaz(false); }}>Görünümü kaydet</Dugme>
         )}
+        {secenekler.map((x) => <Dugme key={x.anahtar} simge={x.simge} onClick={() => { x.sec(); acikYaz(false); }}>{x.baslik}</Dugme>)}
         {csv && (
           <Dugme simge="download" disabled={csv.pasif} onClick={() => { csv.indir(); acikYaz(false); }}>CSV dışa aktar</Dugme>
         )}
@@ -434,7 +437,7 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
   grupSecili: string; grupSec: (secim: string) => void; grupSecilir: boolean;
   suzgec?: TabloSutunSuzgeci; suzgecPenceresi: boolean;
 }) {
-  const { arama, suzgec, csv, sag, sol, gorunum, gorunumKaydet, topluSec } = arac;
+  const { arama, suzgec, csv, sag, sol, gorunum, gorunumKaydet, topluSec, secenekler } = arac;
   const aktarilan = csv?.satirlar ?? satirlar;
   return (
     <>
@@ -451,14 +454,14 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
       {suzgec && suzgec.secenekler.length > 0 && (
         <FiltreCipleri etiket={suzgec.etiket} secenekler={suzgec.secenekler} secili={suzgec.secili} sec={suzgec.sec} />
       )}
-      {(csv || sag || gorunum || gorunumKaydet || topluSec || (sutunSuzgeci && suzgecPenceresi)) && (
+      {(csv || sag || gorunum || gorunumKaydet || topluSec || secenekler || (sutunSuzgeci && suzgecPenceresi)) && (
         <div className="tc-tablo-arac-sag">
           {sag}
           {sutunSuzgeci && suzgecPenceresi && <SuzgecPenceresi sutunlar={sutunlar} sz={sutunSuzgeci} />}
-          {(gorunum || csv || gorunumKaydet || topluSec) && (
+          {(gorunum || csv || gorunumKaydet || topluSec || secenekler) && (
             <TabloSecenekleri
               sutunlar={sutunlar} gizli={gizli} gizle={gizle} gruplar={gorunum && grupSecilir ? (gorunum.gruplar ?? []) : []}
-              grupSecili={grupSecili} grupSec={grupSec} gorunum={gorunum !== undefined} gorunumKaydet={gorunumKaydet} topluSec={topluSec}
+              grupSecili={grupSecili} grupSec={grupSec} gorunum={gorunum !== undefined} gorunumKaydet={gorunumKaydet} topluSec={topluSec} secenekler={secenekler}
               csv={csv && {
                 pasif: aktarilan.length === 0,
                 indir: csv.indir ?? (() => {

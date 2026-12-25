@@ -11,7 +11,7 @@ import {
   talepLogoyaGonderilmeyecek,
 } from '../satin-alma/disari.ts';
 import {
-  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek, teklifProjeBeklemesi, teklifLogoProjeKodu,
+  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek, teklifProjeBeklemesi, teklifLogoProjeKodu, siparisProjeBeklemesi, siparisLogoProjeKodu,
 } from '../siparisler/disari.ts';
 import { emirlerinMalzemeFisleri, logoIcinMalzemeFisleri, malzemeFisiDegisiklikleri } from '../stok/disari.ts';
 import { emirlerinProjeleri } from '../uretim-emirleri/disari.ts';
@@ -255,6 +255,8 @@ export const isler = [
     teklifGonderilmeyecek: satisTeklifiLogoyaGonderilmeyecek,
     siparisGidecekler: logoyaGidecekSatisSiparisleri,
     siparisSonucu: satisSiparisiLogoSonucu,
+    siparisProjeBeklemesi,
+    siparisProjeKodu: siparisLogoProjeKodu,
   }),
   projeIsi(projeKaynagi),
   malzemeFisiIsi(stokMalzemeFisiKaynagi({ degisiklikler: malzemeFisiDegisiklikleri, fisler: logoIcinMalzemeFisleri, emirFisleri: emirlerinMalzemeFisleri, emirProjeleri: emirlerinProjeleri })),
@@ -284,7 +286,7 @@ export const isler = [
   isTanimi({ ad: 'logo-senkron', aralikMs: OTOMATIK_ALMA_UYANMA_MS, txDisi: (vt) => sirali(() => zamanliOtomatikAlma(vt, ortamKoprusu)) }),
   // 4636 A: teklif kabul, ret ve kabul geri almanın Logo'daki onay durumu; varsayılan kapalı, köprüye öteki işlerle aynı sıradan gider.
   isTanimi({ ad: 'logo-teklif-durumu', aralikMs: TEKLIF_DURUMU_ARALIGI_MS, txDisi: (vt) => sirali(() => teklifDurumuTuru(vt, ortamKoprusu, new Date())) }),
-  isTanimi({ ad: 'logo-teklif-projesi', aralikMs: TEKLIF_PROJESI_ARALIGI_MS, txDisi: (vt) => sirali(() => teklifProjesiTuru(vt, ortamKoprusu, new Date())) }),
+  isTanimi({ ad: 'logo-teklif-projesi', aralikMs: TEKLIF_PROJESI_ARALIGI_MS, txDisi: (vt) => sirali(() => teklifProjesiTuru(vt, ortamKoprusu, () => new Date())) }),
   // D7: Logo'da açılmış siparişin düzeltmesi; istek ancak TMIV2_LOGO_SIPARIS_DUZELTME=acik ve "Logo bağlantısı" açıkken çıkar.
   kopruIsi('logo-dis-siparis-duzeltme', IS_ARALIGI_MS, (vt) => disDuzeltmeTuru(vt, disDuzeltmeIsOrtami())),
 ];

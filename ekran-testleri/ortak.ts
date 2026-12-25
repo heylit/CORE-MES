@@ -36,6 +36,22 @@ export async function kontroluOnayla(page: Page): Promise<void> {
   await kontrolKutusu(page).locator('.tc-pencere-alt').getByRole('button').last().click();
 }
 
+// Üretim Terminali'nde işin en alttaki adım şeridi. Malzeme görünümünü "et" adımı her zaman açar; "al" tek teslim varken onay sorar.
+export const isAdimi = (page: Page, id: 'al' | 'hazirlik' | 'uretim' | 'et'): Locator => page.locator(`.tc-akis [data-adim="${id}"]`);
+export async function malzemeAc(page: Page): Promise<Locator> {
+  await isAdimi(page, 'et').click({ timeout: 15_000 });
+  const gorunum = page.locator('.tc-ay1-malzeme').filter({ visible: true });
+  await gorunum.waitFor();
+  return gorunum;
+}
+export async function malzemeKapat(page: Page): Promise<void> {
+  // Panelin sığmadığı pencerede görünüm şeridi de örten penceredir.
+  const pencere = page.getByRole('dialog').filter({ visible: true });
+  if (await pencere.count() > 0) await pencere.last().getByRole('button', { name: 'Kapat', exact: true }).first().click();
+  await isAdimi(page, 'uretim').click();
+  await page.locator('.tc-ay1-malzeme').waitFor({ state: 'hidden' });
+}
+
 // Sayfa açılırken biriken sorunlar: konsol hatası, 4xx/5xx API cevabı ve GET dışı API isteği.
 export interface Ag {
   hatalar: string[];

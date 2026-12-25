@@ -9,6 +9,8 @@
   }
   .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu > * { flex: 1; }
   .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu :is(.tc-dugme, button) { min-block-size: var(--dokunma-ana); box-shadow: var(--shadow); }
+  /* Kapalı düğme saydamdır; altından kayan yazı okunmasın diye kutunun zemini vardır. */
+  .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu:has(:disabled) { background: var(--bg); }
   /* Pencere alt gezinmeyi örter: onun payı bırakılmaz. Düğme pencerenin dibinde dolu şerittedir; alanların üstünde asılı kalmaz. */
   .tc-pencere .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu {
     inset-inline: 0; inset-block-end: 0;

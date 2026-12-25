@@ -22,7 +22,7 @@ import { hesapSuresiMs } from './hesap-suresi.ts';
 import { kurlar } from '../finans/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { ADIM_DURUMU_OKUMA_ISLEMLERI, dagitilmamisTakvimler, emirlerinProjeleri, emirlerinSonDurumu, planAcikEmirleri, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
+import { ADIM_DURUMU_OKUMA_ISLEMLERI, dagitilmamisTakvimler, emirlerinProjeleri, emirlerinSonDurumu, emirSiparisBaglari, planAcikEmirleri, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { calismaTakvimleri, isMerkeziKisiPaylari, makinePlanliDuruslari, planDuzenleri } from '../vardiya/disari.ts';
 import { bakimAraliklariOku } from './bakim/servis.ts';
@@ -42,7 +42,7 @@ import {
 import { type Gorunum, ayrintiyiSuz, maliyetiGeriKoy, maliyetsizCalisma } from './maliyet-gizleme.ts';
 import { satinAlmaCalismasi } from './satin-alma-gorunumu.ts';
 import { emirTutari, satirKuru } from './kurallar.ts';
-import { aqlNumuneleri, calisanAdimlar, canliOzeti, gelirAdetleriOku, istekBellegi, okumaBellegiyle, motorNumaralariOku, planFinansmanOrani, planGenelGiderSaatBasi, planlanacakIsler, acikEkAdimlar, TAKVIM_GUN, type PlanGenelGideri } from './servis.ts';
+import { aqlNumuneleri, calisanAdimlar, canliOzeti, gelirAdetleriOku, istekBellegi, okumaBellegiyle, motorNumaralariOku, planFinansmanOrani, planGenelGiderSaatBasi, planlanacakIsler, acikEkAdimlar, TAKVIM_GUN, tutarAdedi, type PlanGenelGideri } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { teklifDenemesi, type DenemeSonucu, type TeklifTaslagi } from './teklif-denemesi.ts';
 
@@ -188,7 +188,7 @@ async function planlamaKaynagiKur(db: Db, kullanici: Kullanici): Promise<DurumCe
     calisanAdimlar: emirKayitlari === null ? null : calisanAdimlariCevir(await calisanAdimlar(db), emirKayitlari, durum.adimAdetleri ?? {}),
     settings: ayarCevir(await sorgular.ayarOku(db, null)),
     planCanli: await canliOzeti(db),
-    siparisBaglari: await siparisBaglari(db, kullanici),
+    siparisBaglari: await siparisBaglari(db, kullanici, emirKayitlari?.map((e) => e.id) ?? null),
     sonDurumlar: await sonDurumlar(db, kullanici, emirKayitlari?.map((e) => e.id) ?? null),
     emirProjeleri: await emirProjeleri(db, emirKayitlari?.map((e) => e.id) ?? null),
   };
@@ -212,14 +212,12 @@ export async function emirProjeleri(db: Db, emirIdleri: readonly number[] | null
 
 // 3297-5 a: Kokpit kartları müşteri siparişine göre toplanır. Bağ yalnız gruplama içindir: motorun okuduğu `ek`e girmez (kişiye göre değişen
 // ad plan girdisini değiştirmesin), veri sürümünü artırmaz. Sipariş no, müşteri adı ve kalem sırası yalnız siparişi okuyabilene gelir;
-// okuyamayan kişi yalnız hangi emirlerin aynı siparişte olduğunu görür. Siparişe bağlı olmayan emir listede yoktur.
+// okuyamayan kişi yalnız hangi emirlerin aynı siparişte olduğunu görür. Siparişe bağlı olmayan emir listede yoktur. Bağ adıma bakmaz (5121):
+// kaynaktaki her emirde gelir, kalan adımı yalnız fason olan emir siparişsiz görünmesin.
 const SIPARIS_OKUMA: readonly Islem[] = ['siparisler.oku'];
-export async function siparisBaglari(db: Db, kullanici: Kullanici): Promise<DurumCevabi['siparisBaglari']> {
-  if (!yetkiliMi(kullanici, KAYNAK_OKUMA.emir)) return null;
-  const emirler = new Map<number, number>();
-  for (const i of await planlanacakIsler(db, { taslakDahil: true })) {
-    if (i.siparisSatiriId != null && !emirler.has(i.uretimEmriId)) emirler.set(i.uretimEmriId, i.siparisSatiriId);
-  }
+export async function siparisBaglari(db: Db, kullanici: Kullanici, emirIdleri: readonly number[] | null): Promise<DurumCevabi['siparisBaglari']> {
+  if (emirIdleri === null || !yetkiliMi(kullanici, KAYNAK_OKUMA.emir)) return null;
+  const emirler = new Map((await emirSiparisBaglari(db, emirIdleri)).map((e) => [e.id, e.siparisSatiriId]));
   const satirlar = await siparisSatiriOzetleri(db, [...emirler.values()]);
   const takvimler = await dagitilmamisTakvimler(db, [...emirler.keys()]);
   const okur = yetkiliMi(kullanici, SIPARIS_OKUMA);
@@ -390,13 +388,13 @@ async function siparisBedelleri(db: Db, kullanici: Kullanici): Promise<Record<st
   if (!yetkiliMi(kullanici, SIPARIS_FIYATI_OKUMA)) return Object.fromEntries([...emirler.keys()].map((id) => [String(id), BEDELSIZ]));
   const satirlar = await siparisSatiriOzetleri(db, [...emirler.values()].flatMap((e) => (e.siparisSatiriId === null ? [] : [e.siparisSatiriId])));
   const kur = new Map([...await kurlar(db, tesisGunu(Date.now()))].map(([pb, k]) => [pb, Number(k.kur)]));
-  // 4370 D2: emrin geliri kalemdeki gelir payıyla (PM-36a, en ilerideki emirden); kalemi aşan emrin fazlası gelir taşımaz.
+  // 4370 D2: emrin geliri kalemdeki gelir payıyla (PM-36a, en ilerideki emirden); kalemi aşan emrin fazlası, eksik kapatmayan telafi ve rework gelir taşımaz (5146).
   const gelirler = await gelirAdetleriOku(db, [...satirlar.keys()]);
   const sayi = (x: string | null): number | null => (x == null ? null : Number(x));
   return Object.fromEntries([...emirler].map(([id, e]) => {
     const satir = e.siparisSatiriId === null ? null : satirlar.get(e.siparisSatiriId) ?? null;
     if (satir === null) return [String(id), BEDELSIZ];
-    const tutar = sayi(emirTutari(satir, gelirler.get(id) ?? e.adet));
+    const tutar = sayi(emirTutari(satir, tutarAdedi(gelirler, id, e.adet)));
     const k = satirKuru({ paraBirimi: satir.paraBirimi, kur: kur.get(satir.paraBirimi) ?? null });
     return [String(id), { gelir: tutar === null || k === null ? null : tutar * k, cezaOran: sayi(satir.cezaOraniGun), cezaTavan: sayi(satir.cezaTavaniOrani) }];
   }));

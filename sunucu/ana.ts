@@ -6,7 +6,7 @@ import { bekleyenGocler } from '#cekirdek/goc.ts';
 import { cokusRaporunuKur } from '#cekirdek/cokus-raporu.ts';
 import { varsayilanGunlukDizini } from '#cekirdek/gunluk-dosyasi.ts';
 import { surenIstekYaziciKur } from '#cekirdek/suren-istekler-dosyasi.ts';
-import { acilisKancalariniCalistir, kapanisIsiKur, yakalanmamisRetiDinle } from '#cekirdek/surec.ts';
+import { acilisKancalariniCalistir, kapanisIsiKur, kapanisKancalariniCalistir, yakalanmamisRetiDinle } from '#cekirdek/surec.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { isHavuzuBoyutu, modulIsleriniKesfet, zamanlayiciKur } from '#cekirdek/zamanlayici.ts';
 import { kablola } from './kablolama.ts';
@@ -43,6 +43,7 @@ try {
 }
 // Süren iş turu en çok bu kadar beklenir; sonra uygulama ve havuz kapanır.
 const KAPANIS_IS_BEKLEMESI_MS = 10_000;
+const KAPANIS_KANCA_BEKLEMESI_MS = 5000;
 // Kendi isteğiyle kapanışta (yeniden başlatma) kapanış takılırsa süreç yine biter; yeniden açan bekçidir.
 const KAPANIS_ZORLA_MS = 30_000;
 // Günlükleyici uygulamayla doğar, uygulama veritabanını ister: bildirim uygulama kurulunca bağlanır.
@@ -88,6 +89,7 @@ try {
       await zamanlayici.durdur(KAPANIS_IS_BEKLEMESI_MS);
       await arayuz?.kapat();
       await app.close();
+      if (isVt !== null) await kapanisKancalariniCalistir({ vt: isVt, gunluk: app.log }, KAPANIS_KANCA_BEKLEMESI_MS);
       await isVt?.kapat();
       await vt.kapat();
     } catch (hata) {

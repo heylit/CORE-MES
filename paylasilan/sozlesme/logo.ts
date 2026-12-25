@@ -443,6 +443,8 @@ export const logoRozetCevabi = z.object({
     elle: z.boolean(),
     // 4635: yalnız "logoda" olan satış siparişi ve teklifte; null Logo'daki hali bilinmiyor.
     logodaki: logodakiDurumSemasi.nullable().optional(),
+    // 5126: Logo'daki satış siparişi ve teklifinin proje kodu CORE'dakinden geride. sorun: kod yazılamadı ya da yazıldığı bilinmiyor, kişi bakar.
+    projeNotu: z.object({ metin: z.string(), sorun: z.boolean() }).optional(),
   })),
 });
 export type LogoRozetCevabi = z.output<typeof logoRozetCevabi>;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { isEmriKaynagiYaz } from '../uretim-emirleri/disari.ts';
+import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { emirSayim, isEmriKaynagiYaz, operatorTerminaliyle, sayimKanaliyla } from '../uretim-emirleri/disari.ts';
 import { lotReddiOrtami } from './lot-reddi-ortak.test.ts';
 
 // 5109, 5116: bölünmüş işte reddedilen parça ailenindir. Reddin adına yazıldığı kol payını sağlamdan aldıysa red kalan üyenindir; payından fazla
@@ -93,6 +94,119 @@ describe('stok: parçası taşınmış kolun reddi (gerçek PostgreSQL)', { time
       await say(e[ad], kalan[ad]);
       if ('fazla' in d && d.fazla === ad) await assert.rejects(say(e[ad], 1), /yetmiyor|ayrılı/);
     }
+    for (const ad of d.sira) assert.equal(await alinan(e[ad].id), kalan[ad], `${ad} yalnız kendi payını alır`);
+  });
+});
+
+// 5137, 5144: ana emrin adıyla kolların parçası da durur; yine de başka istasyona kendi adıyla getirdiği sağlam onundur ve lotuyla sayılır.
+describe('stok: parçası taşınmış ana emir (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
+  const { alinan, ekle, hm, isiKur, istasyon, kisi, o, ret, say, statu, tasi } = ortam('stok_bolunmus_red_ana_tasima');
+  const lotsuzSatir = async (): Promise<number> => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NULL AND miktar <> 0', [hm()]))!.n;
+  for (const d of [
+    { tasima: 2, red: 4, sira: ['ust', 'kol', 'kardes', 'b'] }, { tasima: 4, red: 1, sira: ['ust', 'kol', 'kardes', 'b'] }, { tasima: 4, red: 4, sira: ['ust', 'b', 'kardes', 'kol'] },
+    { tasima: 4, red: 2, sira: ['b', 'ust', 'kol', 'kardes'], fazla: true }, { tasima: 4, red: 0, sira: ['ust', 'kol', 'b', 'kardes'] }, { tasima: 2, red: 0, sira: ['kardes', 'ust', 'b', 'kol'] },
+  ] as const) test(`ana emrin ${d.tasima} parçası taşınır, eski istasyonda adına ${d.red} ret; sayım ${d.sira.join(', ')}${'fazla' in d ? '; ana emir 1 fazla sayar' : ''}`, async () => {
+    const yeni = await istasyon('talasli');
+    const e = await isiKur({ ust: yeni });
+    const kalan: Record<Ad, number> = { ...PAY, ust: d.tasima };
+    await tasi(e.ust, d.tasima, e.b.kal, yeni);
+    if (d.red > 0) assert.equal(await ret({ ...e.ust, kal: e.b.kal }, d.red), String(d.red));
+    for (const ad of d.sira) {
+      await say(e[ad], kalan[ad]);
+      if ('fazla' in d && ad === 'ust') await assert.rejects(say(e.ust, 1), /yetmiyor|ayrılı/);
+    }
+    for (const ad of d.sira) assert.equal(await alinan(e[ad].id), kalan[ad], `${ad} yalnız kendi payını, lotuyla alır`);
+    assert.equal(await lotsuzSatir(), 0, 'lotsuz satır kalmaz');
+  });
+
+  test('kollar önce sayar, ana emir parçasını iki teslimde taşır; azaltılan sayım aynı lota döner', async () => {
+    const yeni = await istasyon('talasli');
+    const e = await isiKur({ ust: yeni });
+    await tasi(e.ust, 2, e.b.kal, yeni);
+    await tasi(e.ust, 2, e.b.kal, yeni);
+    for (const ad of ['kol', 'kardes', 'b', 'ust'] as const) await say(e[ad], PAY[ad]);
+    const yonetici = await kisi('yonetici');
+    await o().vt.tx((db) => emirSayim(db, yonetici, e.ust.id, sayimGovdesi.parse({ tur: 'saglam', adet: -1 }), { ilkParca: 'gerekmez' }));
+    const lotta = async (op: number) => (await o().vt.tek<{ m: number }>(
+      'SELECT COALESCE(sum(miktar), 0)::float AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3 AND parti_id IS NOT NULL', [hm(), yeni.konum, statu.get(op)]))!.m;
+    assert.deepEqual([await lotta(10), await lotta(20), await lotsuzSatir()], [1, 3, 0]);
+  });
+
+  for (const d of [{ kol: 'aynı', red: 0 }, { kol: 'aynı', red: 1 }, { kol: 'üçüncü', red: 0 }, { kol: 'üçüncü', red: 1 }] as const) test(`kolun adımı ${d.kol} yeni istasyonda, parçası eskide, ${d.red} ret; ana emir önce sayar`, async () => {
+    const yeni = await istasyon('talasli');
+    const kolunYeri = d.kol === 'aynı' ? yeni : await istasyon('talasli');
+    const e = await isiKur({ ust: yeni, kol: kolunYeri });
+    await tasi(e.ust, 4, e.b.kal, yeni);
+    if (d.red > 0) assert.equal(await ret({ ...e.ust, kal: e.b.kal }, d.red), String(d.red));
+    await say(e.ust, 4);
+    const kalan = PAY.kol - d.red;
+    await tasi(e.kol, kalan, e.b.kal, kolunYeri);
+    for (const [ad, adet] of [['kol', kalan], ['kardes', 2], ['b', 5]] as const) await say(e[ad], adet);
+    for (const [ad, adet] of [['ust', 4], ['kol', kalan], ['kardes', 2], ['b', 5]] as const) assert.equal(await alinan(e[ad].id), adet, `${ad} yalnız kendi payını, lotuyla alır`);
+    assert.equal(await lotsuzSatir(), 0, 'lotsuz satır kalmaz');
+  });
+
+  for (const { kol, tasima } of [{ kol: 'kardes', tasima: 1 }, { kol: 'kol', tasima: 2 }] as const) test(`ana emir ${tasima} parçasını, ${kol} bütün parçasını aynı yeni istasyona taşır; öteki kol eskide kalır`, async () => {
+    const yeni = await istasyon('talasli');
+    const e = await isiKur({ ust: yeni, [kol]: yeni });
+    await tasi(e.ust, tasima, e.b.kal, yeni);
+    await tasi(e[kol], PAY[kol], e.b.kal, yeni);
+    for (const [ad, adet] of [[kol, PAY[kol]], ['ust', tasima], [kol === 'kol' ? 'kardes' : 'kol', PAY[kol === 'kol' ? 'kardes' : 'kol']], ['b', 5]] as const) {
+      await say(e[ad], adet);
+      assert.equal(await alinan(e[ad].id), adet, `${ad} yalnız kendi payını, lotuyla alır`);
+    }
+    assert.equal(await lotsuzSatir(), 0, 'lotsuz satır kalmaz');
+  });
+
+  test('kolun sonraki adımı ana emrin parçasını taşıdığı istasyondadır; ana emir yine kendi parçasını lotuyla sayar', async () => {
+    const yeni = await istasyon('talasli');
+    const e = await isiKur({ ust: yeni });
+    const op90 = await ekle(`INSERT INTO uretim_emirleri_is_emri OVERRIDING SYSTEM VALUE SELECT (jsonb_populate_record(i, jsonb_build_object('id', nextval(pg_get_serial_sequence('uretim_emirleri_is_emri', 'id')), 'sira', i.sira + 1, 'op_no', 80, 'durum', 'bekliyor', 'baslama', null, 'bitis', null))).*
+      FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1 AND i.op_no = 20 RETURNING id`, [e.kol.id]);
+    await o().vt.tx(async (db) => isEmriKaynagiYaz(db, await kisi('yonetici'), op90, { tur: 'makine', id: yeni.makine }));
+    await tasi(e.ust, 4, e.b.kal, yeni);
+    for (const ad of ['ust', 'kol', 'b', 'kardes'] as const) await say(e[ad], PAY[ad]);
+    for (const ad of ['ust', 'kol', 'b', 'kardes'] as const) assert.equal(await alinan(e[ad].id), PAY[ad], `${ad} yalnız kendi payını, lotuyla alır`);
+    assert.equal(await lotsuzSatir(), 0, 'lotsuz satır kalmaz');
+  });
+
+  test('terminalde "Malzeme istasyonda yok" Durdurur iken ana emir taşıdığı parçayı uyarısız sayar', async () => {
+    await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.terminal-malzeme-yok', '\"durdur\"', $1)", [(await kisi('yonetici')).id]);
+    const yeni = await istasyon('talasli');
+    const e = await isiKur({ ust: yeni });
+    await tasi(e.ust, 4, e.b.kal, yeni);
+    const operator = await kisi('operator');
+    const c = await o().vt.tx((db) => operatorTerminaliyle(db, () => sayimKanaliyla(db, 'terminal', () => emirSayim(db, operator, e.ust.id, sayimGovdesi.parse({ tur: 'saglam', adet: 4 }), { ilkParca: 'gerekmez' }))));
+    assert.equal(c.uyari, null);
+    assert.equal(await alinan(e.ust.id), 4);
+  });
+
+  test('ana emir taşıdığı parçayı geri getirir ve üçüncü istasyona götürür', async () => {
+    const [yeni, uc] = [await istasyon('talasli'), await istasyon('talasli')];
+    const e = await isiKur({ ust: uc });
+    await tasi(e.ust, 4, e.b.kal, yeni);
+    await tasi(e.ust, 1, yeni, e.b.kal);
+    await tasi(e.ust, 3, yeni, uc);
+    for (const [ad, adet] of [['ust', 3], ['kol', 4], ['b', 5], ['kardes', 2]] as const) {
+      await say(e[ad], adet);
+      assert.equal(await alinan(e[ad].id), adet, `${ad} yalnız kendi payını, lotuyla alır`);
+    }
+    assert.equal(await lotsuzSatir(), 0, 'lotsuz satır kalmaz');
+  });
+});
+
+// 5137: ret, ana emrin taşındığı yerdedir; eski istasyondaki sağlam kollarındır (hepsi oraya ana emrin adıyla gelmiştir), kol durmaz.
+describe('stok: ana emrin taşındığı yerde ret (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
+  const { alinan, isiKur, istasyon, ret, say, tasi } = ortam('stok_bolunmus_red_yeni_yer');
+  for (const d of [
+    { tasima: 2, red: 2, sira: ['ust', 'kol', 'kardes', 'b'] }, { tasima: 4, red: 2, sira: ['kol', 'kardes', 'ust', 'b'] }, { tasima: 4, red: 1, sira: ['b', 'kardes', 'kol', 'ust'] },
+  ] as const) test(`ana emrin ${d.tasima} parçası taşınır, yeni istasyonda ${d.red} ret; sayım ${d.sira.join(', ')}`, async () => {
+    const yeni = await istasyon('talasli');
+    const e = await isiKur({ ust: yeni });
+    const kalan: Record<Ad, number> = { ...PAY, ust: d.tasima - d.red };
+    await tasi(e.ust, d.tasima, e.b.kal, yeni);
+    assert.equal(await ret(e.ust, d.red), String(d.red));
+    for (const ad of d.sira) if (kalan[ad] > 0) await say(e[ad], kalan[ad]);
     for (const ad of d.sira) assert.equal(await alinan(e[ad].id), kalan[ad], `${ad} yalnız kendi payını alır`);
   });
 });

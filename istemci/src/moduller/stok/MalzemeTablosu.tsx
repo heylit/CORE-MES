@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { MalzemeStokSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, IsaretKutusu, Pencere, Rozet, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, IsaretKutusu, Pencere, Rozet, Secim, useTelefon, type RozetTonu, type Sutun, type TabloAraci } from '../../ortak/arayuz/index.ts';
 import { ondalik } from '../../ortak/veri/csv.ts';
 import { DURUM_ETIKETI, MALZEME_TURU, birimliMiktar, miktarMetni, zamanMetni } from './gorunum.ts';
 
@@ -40,19 +40,49 @@ export function useSutunSecimi() {
   return { gizli, degistir };
 }
 
-export function SutunSecici({ gizli, degistir }: ReturnType<typeof useSutunSecimi>) {
-  const [acik, acikYaz] = useState(false);
+// Telefonda satır karttır: kart yalnız bu alanları çizer, sütun seçimi de yalnız onları sorar (ötekiler kartta bir şey değiştirmezdi).
+const KARTTAKILER: ReadonlySet<string> = new Set<GizlenebilirSutun>(['serbest', 'durum', 'konum']);
+
+export function SutunPenceresi({ gizli, degistir, kapat }: ReturnType<typeof useSutunSecimi> & { kapat: () => void }) {
+  const telefon = useTelefon();
   return (
+    <Pencere acik kapat={kapat} baslik={telefon ? 'Kartta görünenler' : 'Görünen sütunlar'} tur="yan">
+      <div className="tc-stok-sutun-secimi">
+        {GIZLENEBILIR.filter((s) => !telefon || KARTTAKILER.has(s.anahtar)).map((s) => (
+          <IsaretKutusu key={s.anahtar} etiket={s.baslik} checked={!gizli.has(s.anahtar)} onChange={() => degistir(s.anahtar)} />
+        ))}
+        <p className="tc-stok-not">Malzeme ve işlemler hep görünür. Seçim bu tarayıcıda saklanır.</p>
+      </div>
+    </Pencere>
+  );
+}
+
+// Araç satırının sağı. Telefonda araçlar ilk kaydı ekranın altına itiyordu: tablonun kendi "..." menüsüne girerler (`secenekler`).
+// Hücre boşluğunu büyüten Rahat kartta işe yaramadığı için orada yoktur.
+export function useListeAraclari(secim: ReturnType<typeof useSutunSecimi>, ek: {
+  rahat?: { acik: boolean; degistir: () => void };
+  sayfaBoyu?: { deger: number; secenekler: readonly number[]; degistir: (boy: number) => void };
+} = {}): { arac: Pick<TabloAraci<never>, 'sag' | 'secenekler'>; pencere: ReactNode } {
+  const [acik, acikYaz] = useState(false);
+  const telefon = useTelefon();
+  const { rahat, sayfaBoyu } = ek;
+  const pencere = acik && <SutunPenceresi {...secim} kapat={() => acikYaz(false)} />;
+  if (telefon) {
+    return { pencere, arac: { secenekler: [
+      { anahtar: 'sutunlar', baslik: 'Kartta görünenler', simge: 'grid', sec: () => acikYaz(true) },
+      ...(sayfaBoyu?.secenekler ?? []).filter((b) => b !== sayfaBoyu?.deger).map((b) => ({
+        anahtar: `boy-${b}`, baslik: `Sayfada ${b} kayıt göster`, simge: 'list' as const, sec: () => sayfaBoyu?.degistir(b),
+      })),
+    ] } };
+  }
+  return { pencere, arac: { sag: (
     <>
       <Dugme simge="grid" aria-expanded={acik} onClick={() => acikYaz(true)}>Sütunlar</Dugme>
-      <Pencere acik={acik} kapat={() => acikYaz(false)} baslik="Görünen sütunlar" tur="yan">
-        <div className="tc-stok-sutun-secimi">
-          {GIZLENEBILIR.map((s) => <IsaretKutusu key={s.anahtar} etiket={s.baslik} checked={!gizli.has(s.anahtar)} onChange={() => degistir(s.anahtar)} />)}
-          <p className="tc-stok-not">Malzeme ve işlemler hep görünür. Seçim bu tarayıcıda saklanır.</p>
-        </div>
-      </Pencere>
+      {rahat && <Dugme simge="expand" aria-pressed={rahat.acik} onClick={rahat.degistir}>Rahat</Dugme>}
+      {sayfaBoyu && <Secim etiket="Sayfa boyu" value={String(sayfaBoyu.deger)} onChange={(e) => sayfaBoyu.degistir(Number(e.target.value))}
+        secenekler={sayfaBoyu.secenekler.map((b) => ({ deger: String(b), baslik: String(b) }))} />}
     </>
-  );
+  ) } };
 }
 
 const sayiHucresi = (m: string, soluk = Number(m) === 0) => <span className={soluk ? 'tc-stok-soluk' : undefined}>{miktarMetni(m)}</span>;
@@ -67,13 +97,13 @@ export function malzemeSutunlari<S extends MalzemeStokSatiri>(secenek: { gizli: 
       <span className="tc-stok-ad"><strong>{m.ad ?? `Kart ${m.malzemeId}`}</strong>
         <span>Kart no {m.malzemeId}{m.konumSayisi > 0 ? ` · ${m.konumSayisi} konum` : ''}</span></span>
     ) },
-    { anahtar: 'serbest', gizlenir: 'serbest', kartta: true, baslik: 'Serbest', hizala: 'sag', sirala: true, csv: (m) => ondalik(m.serbest), hucre: (m) => (
+    { anahtar: 'serbest', gizlenir: 'serbest', baslik: 'Serbest', hizala: 'sag', sirala: true, csv: (m) => ondalik(m.serbest), hucre: (m) => (
       <strong className={`tc-stok-buyuk-miktar ${m.durum === 'eksi' ? 'tc-stok-eksi' : m.durum === 'kritik' ? 'tc-stok-uyari-yazi' : ''}`}>{birimliMiktar(m.serbest, m.birim)}</strong>
     ) },
     { anahtar: 'toplam', gizlenir: 'toplam', baslik: 'Toplam', hizala: 'sag', mono: true, sirala: true, csv: (m) => ondalik(m.toplam), hucre: (m) => miktarMetni(m.toplam) },
     { anahtar: 'birim', gizlenir: 'birim', baslik: 'Birim', hucre: (m) => m.birim },
     { anahtar: 'durum', gizlenir: 'durum', baslik: 'Durum', csv: (m) => DURUM_ETIKETI[m.durum].etiket, hucre: (m) => <Rozet ton={DURUM_ETIKETI[m.durum].ton}>{DURUM_ETIKETI[m.durum].etiket}</Rozet> },
-    { anahtar: 'konum', gizlenir: 'konum', kartta: true, baslik: 'Konumlar', csv: (m) => m.konumlar.map((k) => k.kod).join(' '), hucre: (m) => (m.konumlar.length === 0 ? null : (
+    { anahtar: 'konum', gizlenir: 'konum', baslik: 'Konumlar', csv: (m) => m.konumlar.map((k) => k.kod).join(' '), hucre: (m) => (m.konumlar.length === 0 ? null : (
       <span className="tc-stok-etiketler">
         {m.konumlar.map((k) => (
           <span key={k.kod} className="tc-stok-etiket">{k.katNo !== null && <span className={`tc-stok-kat tc-stok-kat-${((k.katNo - 1) % 6) + 1}`} />}{k.kod}</span>
@@ -97,5 +127,5 @@ export function malzemeSutunlari<S extends MalzemeStokSatiri>(secenek: { gizli: 
     { anahtar: 'kart', gizlenir: 'kart', baslik: 'Kart durumu', csv: (m) => (m.kartDurumu ? KART_DURUMU[m.kartDurumu].etiket : null), hucre: (m) => (!m.kartDurumu ? null : <Rozet ton={KART_DURUMU[m.kartDurumu].ton}>{KART_DURUMU[m.kartDurumu].etiket}</Rozet>) },
     { anahtar: 'eylem', baslik: 'İşlemler', sabit: 'sag', csv: false, hucre: eylem },
   ];
-  return tum.filter((s) => s.gizlenir === undefined || !gizli.has(s.gizlenir)).map(({ gizlenir: _g, ...s }) => s);
+  return tum.filter((s) => s.gizlenir === undefined || !gizli.has(s.gizlenir)).map(({ gizlenir, ...s }) => (gizlenir !== undefined && KARTTAKILER.has(gizlenir) ? { ...s, kartta: true } : s));
 }

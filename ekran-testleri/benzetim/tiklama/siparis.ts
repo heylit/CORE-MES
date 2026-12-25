@@ -23,8 +23,8 @@ export class Siparis {
     await bekleGorunsun('Yeni satış siparişi', this.sayfa.getByLabel('Müşteri *'), 30_000);
     await this.listedenSec('Müşteri *', a.firmaAd);
     await yaz('Termin *', this.sayfa.getByLabel('Termin *'), a.termin);
-    await this.listedenSec('Kalem 1 malzeme kartı *', a.malzemeKod);
-    await yaz('Kalem 1 miktar *', this.sayfa.getByLabel('Kalem 1 miktar *'), String(a.adet));
+    await this.listedenSec('Kalem 1 malzeme kodu *', a.malzemeKod);
+    await yaz('Kalem 1 miktar', this.sayfa.getByLabel(/^Kalem 1 miktar/), String(a.adet));
     await yaz('Kalem 1 birim fiyat', this.sayfa.getByLabel('Kalem 1 birim fiyat'), String(a.fiyat));
     return kimlik(await yazmayiBekle('Taslak aç', this.sayfa, /\/siparisler\/ekle$/, () => tikla('Taslak aç', dugme(this.sayfa, 'Taslak aç'))), 'Taslak aç');
   }
@@ -50,10 +50,11 @@ export class Siparis {
       const n = /^-?[\d.]+/.exec(h)?.[0];
       return n === undefined ? null : Number(n.replace(/\./g, ''));
     });
+    // Büyük harf ayırt edilir: "Teslimat ve fatura tamam" kapanış önerisi akıştaki "Fatura Tamam" ile karışmaz.
     const metin = (await this.sayfa.locator('main').innerText()).replace(/\s+/g, ' ');
     return {
       sevkEdilen, kalan,
-      tutar: tutarOku('Genel toplam', /Genel toplam ([\d.,]+)/.exec(metin)?.[1]), fatura: /Fatura (Tamam|Kesilmedi|\d+ \/ \d+)/i.exec(metin)?.[1] ?? 'okunamadı',
+      tutar: tutarOku('Genel toplam', /Genel toplam ([\d.,]+)/.exec(metin)?.[1]), fatura: /Fatura (Tamam|Kesilmedi|\d+ \/ \d+)/.exec(metin)?.[1] ?? 'okunamadı',
     };
   }
 }

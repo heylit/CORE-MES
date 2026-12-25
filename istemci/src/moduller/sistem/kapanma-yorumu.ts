@@ -71,7 +71,7 @@ export function kapanmaOzeti(k: Pick<KapanmaAyrintisi, 'kapandiAn' | 'kapaliSn' 
 // Adres: `?sistem=<sekme>&kayit=<no>` ve günlük süzgeci. Bilinmeyen sekme Özet'tir (kullanıcı yanlış adresle boş ekran görmez).
 const YUK_DONEMLERI: readonly YukDonemi[] = ['1s', '24s'];
 const EKRAN_DONEMLERI: readonly EkranHatasiDonemi[] = ['24s', '7g', '90g'];
-export const SEKMELER = ['ozet', 'suan', 'kapanmalar', 'gunluk', 'yuk', 'dis', 'ekran', 'veritabani', 'olculer'] as const;
+export const SEKMELER = ['ozet', 'suan', 'kapanmalar', 'gunluk', 'yuk', 'dis', 'sorunlar', 'veritabani', 'olculer'] as const;
 export type SekmeAnahtari = (typeof SEKMELER)[number];
 
 export interface GunlukSuzgeci {
@@ -90,7 +90,8 @@ export interface IzlemeAdresi {
   suzgec: Partial<GunlukSuzgeci>;
   // Yalnız Yük sekmesinde ve adreste varsa; yoksa varsayılan dönem (24 saat) kullanılır.
   donem?: YukDonemi;
-  // Ekran hataları sekmesinin dönemi (adreste `donem`); seçili hata `kayit`ta.
+  // Sorunlar sekmesinde: Sorunlar listesinden önceki ekran hatası kayıtları (adreste `eski=1`) ve dönemi; seçili kayıt `kayit`ta.
+  eski?: true;
   ekranDonem?: EkranHatasiDonemi;
 }
 
@@ -99,6 +100,8 @@ const DUZEYLER: readonly string[] = ['bilgi', 'uyari', 'hata', 'olumcul'];
 export function adresiCoz(p: URLSearchParams): IzlemeAdresi | null {
   const s = p.get('sistem');
   if (s === null) return null;
+  // Eski bağlantı: numarası eski kaydındır, yeni listede başka sorunu açmasın.
+  if (s === 'ekran') return { sekme: 'sorunlar', kayit: null, suzgec: {} };
   const sekme = (SEKMELER as readonly string[]).includes(s) ? s as SekmeAnahtari : 'ozet';
   const kayit = Number(p.get('kayit'));
   const duzey = p.get('duzey');
@@ -111,19 +114,25 @@ export function adresiCoz(p: URLSearchParams): IzlemeAdresi | null {
   const donem = p.get('donem');
   const yon: IzlemeAdresi = { sekme, kayit: Number.isInteger(kayit) && kayit > 0 ? kayit : null, suzgec };
   if (sekme === 'yuk' && donem !== null && (YUK_DONEMLERI as readonly string[]).includes(donem)) yon.donem = donem as YukDonemi;
-  if (sekme === 'ekran' && donem !== null && (EKRAN_DONEMLERI as readonly string[]).includes(donem)) yon.ekranDonem = donem as EkranHatasiDonemi;
+  if (sekme === 'sorunlar' && p.get('eski') === '1') {
+    yon.eski = true;
+    if (donem !== null && (EKRAN_DONEMLERI as readonly string[]).includes(donem)) yon.ekranDonem = donem as EkranHatasiDonemi;
+  }
   return yon;
 }
 
 // Pencere açıkken adrese yazılacak parametreler; kapalıyken (null) bu parametreler adresten kalkar.
 export function adresiYaz(p: URLSearchParams, a: IzlemeAdresi | null): URLSearchParams {
   const yeni = new URLSearchParams(p);
-  for (const k of ['sistem', 'kayit', 'donem', 'gun', 'baslangic', 'bitis', 'duzey', 'uc', 'kisi', 'hata']) yeni.delete(k);
+  for (const k of ['sistem', 'kayit', 'eski', 'donem', 'gun', 'baslangic', 'bitis', 'duzey', 'uc', 'kisi', 'hata']) yeni.delete(k);
   if (a === null) return yeni;
   yeni.set('sistem', a.sekme);
   if (a.sekme === 'yuk' && a.donem !== undefined) yeni.set('donem', a.donem);
-  if (a.sekme === 'ekran' && a.ekranDonem !== undefined) yeni.set('donem', a.ekranDonem);
-  if ((a.sekme === 'kapanmalar' || a.sekme === 'ekran') && a.kayit !== null) yeni.set('kayit', String(a.kayit));
+  if (a.sekme === 'sorunlar' && a.eski === true) {
+    yeni.set('eski', '1');
+    if (a.ekranDonem !== undefined) yeni.set('donem', a.ekranDonem);
+  }
+  if ((a.sekme === 'kapanmalar' || a.sekme === 'sorunlar') && a.kayit !== null) yeni.set('kayit', String(a.kayit));
   if (a.sekme === 'gunluk') for (const [k, v] of Object.entries(a.suzgec)) if (v !== '' && v !== undefined) yeni.set(k, v);
   return yeni;
 }

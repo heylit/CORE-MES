@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { MalzemeSiralamaAlani, MalzemelerCevabi, MalzemeStokSatiri, PanelCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Kart, Menu, Pencere, Secim, Sekmeler, tabloCsvSatirlari, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Menu, Pencere, Sekmeler, tabloCsvSatirlari, useBildirim } from '../../ortak/arayuz/index.ts';
 import { StokKontrol } from './StokKontrol.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
@@ -16,7 +16,7 @@ import { TurListesi } from './TurListesi.tsx';
 import { SahipsizStatulu } from './SahipsizStatulu.tsx';
 import { DefterFarklari } from './DefterFarklari.tsx';
 import { BaslangicStogu } from './BaslangicStogu.tsx';
-import { GIZLENEBILIR, SutunSecici, malzemeSutunlari, useSutunSecimi, type GizlenebilirSutun } from './MalzemeTablosu.tsx';
+import { GIZLENEBILIR, malzemeSutunlari, useListeAraclari, useSutunSecimi, type GizlenebilirSutun } from './MalzemeTablosu.tsx';
 import { StokIzgarasi, type StokGorunumleri } from './StokIzgarasi.tsx';
 import { HizliIslem, SatirEylemleri, type HizliIslemTuru } from './HizliIslem.tsx';
 import { SayfaBasi, hataMetni, useIslem } from './ortak.tsx';
@@ -82,6 +82,10 @@ function MalzemeListesi({ bolumSec }: { bolumSec: () => void }) {
   const [hizli, setHizli] = useState<{ m: MalzemeStokSatiri; tur: HizliIslemTuru } | null>(null);
   const [rahat, rahatYaz] = useState(false);
   const secim = useSutunSecimi();
+  const araclar = useListeAraclari(secim, {
+    rahat: { acik: rahat, degistir: () => rahatYaz(!rahat) },
+    sayfaBoyu: { deger: liste.sayfaBoyu ?? SAYFA_BOYLARI[0], secenekler: SAYFA_BOYLARI, degistir: liste.sayfaBoyuDegistir },
+  });
   useEffect(() => { const t = setTimeout(() => { if (arama !== liste.suzgecler.metin) liste.suzgecDegistir({ metin: arama }); }, 300); return () => clearTimeout(t); }, [arama]);
   const l = useQuery({ enabled: ozel === null, queryKey: anahtarlar.liste('malzemeler', liste.sorgu), queryFn: () => api.get<MalzemelerCevabi>(`/stok/malzemeler${sorguMetni(liste.sorgu)}`) });
   const p = useQuery({ queryKey: [...anahtarlar.hepsi, 'panel'], queryFn: () => api.get<PanelCevabi>('/stok/panel') });
@@ -142,23 +146,19 @@ function MalzemeListesi({ bolumSec }: { bolumSec: () => void }) {
       <MalzemeSekmeleri secili="" metin={arama} />
       {ozel === 'sahipsiz' ? <SahipsizStatulu gorunumler={gorunumler} /> : ozel === 'defter' ? <DefterFarklari gorunumler={gorunumler} /> : <Kart>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
-          <StokIzgarasi anahtar="stok:malzemeler" sayfali csvYok etiket="Malzeme stokları" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}
+          <StokIzgarasi anahtar="stok:malzemeler" kip="kayit" sayfali csvYok etiket="Malzeme stokları" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}
             satirSec={(m) => { void yonlendir(`/stok/malzemeler/${m.malzemeId}`); }} bosMesaj={kartlar ? 'Malzeme kartı yok; kartı Malzemeler sayfasında açın.' : 'Bu süzgece uyan malzeme yok. Stoğu olmayan kartlar Bütün kartlar süzgecinde.'}
             {...(kartlar ? {} : { siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir })} toplu={{ eylemler: topluEylemler }}
             gizle={(a) => { if (GIZLENEBILIR.some((g) => g.anahtar === a) && !secim.gizli.has(a)) secim.degistir(a as GizlenebilirSutun); }}
             gorunumler={gorunumler}
             arac={{
               arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Ad, stok kodu, statü, konum kodu, parti no ya da kart numarası' },
-              sag: <>
-                <SutunSecici {...secim} />
-                <Dugme simge="expand" aria-pressed={rahat} onClick={() => rahatYaz(!rahat)}>Rahat</Dugme>
-                <Secim etiket="Sayfa boyu" value={String(liste.sayfaBoyu ?? SAYFA_BOYLARI[0])} onChange={(e) => liste.sayfaBoyuDegistir(Number(e.target.value))}
-                  secenekler={SAYFA_BOYLARI.map((b) => ({ deger: String(b), baslik: String(b) }))} />
-              </>,
+              ...araclar.arac,
             }}
             {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir } } : {})} />
         )}
       </Kart>}
+      {araclar.pencere}
       {hizli && <HizliIslem tur={hizli.tur} m={hizli.m} kapat={() => setHizli(null)} />}
       {baslangic && <Pencere acik kapat={() => baslangicAc(false)} baslik="Başlangıç stoğu" tur="yan" genis><BaslangicStogu /></Pencere>}
     </section>

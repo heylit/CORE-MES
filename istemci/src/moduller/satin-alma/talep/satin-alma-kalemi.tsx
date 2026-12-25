@@ -5,8 +5,10 @@ import type { PurchaseRequest, RequestItem } from '../merkez/tipler.ts';
 
 type Kalem = Talebim['kalemler'][number];
 
-const fasonMetni = (f: NonNullable<RequestItem['fason']>): string =>
-  [f.emirNo, [f.opNo === null ? null : `Op ${String(f.opNo)}`, f.adim].filter(Boolean).join(' '), f.firmaAdi].filter(Boolean).join(', ') || 'iş emri bağlı';
+type Fason = NonNullable<RequestItem['fason']>;
+// Sunucunun talep edene yazdığı biçimle aynı ayırıcı: aynı adım talep ve teklif sayfasında aynı okunur.
+export const fasonAdimiYaz = (f: Fason): string => [f.emirNo, f.opNo === null ? null : `Op ${String(f.opNo)}`, f.adim].filter(Boolean).join(' · ');
+const fasonMetni = (f: Fason): string => [fasonAdimiYaz(f), f.firmaAdi].filter(Boolean).join(' · ') || 'iş emri bağlı';
 
 /** Başkasının talebinde sunucu kalemin notunu, işlenen malzemesini ve fason adımını listeye koymaz; satın alma bunları merkezin kaydından görür. */
 export function satinAlmaKalemleri(kalemler: readonly Kalem[], r: PurchaseRequest | null): readonly Kalem[] {

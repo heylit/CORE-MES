@@ -169,7 +169,7 @@ describe('3571 çizimi Çizim Merkezi ve Ortak Dosyalar\'dan seçmek', () => {
     const istekler = sunucu({ kisi: KISI(['satin-alma.talep-ac', 'sayfa.cizimler']) });
     sar(<TalepAc />);
     const serit = screen.getByRole('region', { name: 'Kalemler' });
-    expect(within(serit).getByRole('button', { name: 'Çizim ekle' })).toBeTruthy();
+    expect(within(serit).getByRole('button', { name: 'Çizime git' })).toBeTruthy();
     expect(istekler.some((i) => i.yol.startsWith('/satin-alma-cizim-secici/cizimler'))).toBe(false);
     const kutu = screen.getByRole('combobox', { name: 'Malzeme' });
     fireEvent.focus(kutu);
@@ -178,7 +178,7 @@ describe('3571 çizimi Çizim Merkezi ve Ortak Dosyalar\'dan seçmek', () => {
     fireEvent.keyDown(kutu, { key: 'Enter' });
     expect(await within(serit).findByRole('button', { name: '2 çizim önerisi' })).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'ORN-flans: ekle' }));
-    expect(within(serit).getByRole('button', { name: '1 çizim eklendi' })).toBeTruthy();
+    expect(within(serit).getByRole('button', { name: '1 çizim eklendi · 1 çizim önerisi' })).toBeTruthy();
   });
 
   it('Ortak Dosyalar seçicisi: klasör, PDF olmayan seçilemez, dar klasör uyarısı, seçilen eklenir', async () => {

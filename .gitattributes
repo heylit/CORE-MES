@@ -20,6 +20,10 @@ UYUM-BORCU.md merge=union
 # Ortak arayuz disari dosyasi yalniz export satiriyla buyur ve 48 saatte 11 PR'da degisti (4243): iki dalin ekledigi satirlar
 # catismadan ikisi de kalir. Ayni satiri iki dal degistirirse ikisi de yazilir; cift export tip denetiminde kirmizi verir.
 istemci/src/ortak/arayuz/index.ts merge=union
+# Stok kural tablosu satir eklenerek buyur, her pakette sonunda catisiyordu (5155). Ayni satiri iki dal degistirirse o satir ve
+# bitisigi eski sozuyle de kalabilir; birlestiren yinelenen numarayi bulup teke indirir (DEP-25 ve Kural bilinen iki yinelemedir):
+#   grep -oE '^\| [^ |]+' sunucu/moduller/stok/KURAL-TEST.md | sort | uniq -d
+sunucu/moduller/stok/KURAL-TEST.md merge=union
 
 # Test robotu canli paketine girmez (ADR 0019): paket `git archive` ile cikar.
 ekran-testleri/benzetim/ export-ignore

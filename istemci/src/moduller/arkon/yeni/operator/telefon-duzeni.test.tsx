@@ -57,7 +57,7 @@ describe('4294 telefon uygulama düzeni', () => {
     expect(await screen.findByRole('button', { name: /^Aktif iş: Deneme parça/ }, { timeout: 10000 })).toBeTruthy();
     expect((await screen.findAllByText(/UE-TEL-1/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
     const adlar = gezinme().getAllByRole('button').map((b) => b.textContent);
-    expect(adlar).toEqual(['İşim', 'Resim ve ölçü', 'Sıradaki', 'Bildirim']);
+    expect(adlar).toEqual(['İşim', 'Resim', 'Sıradaki', 'Bildirim']);
     expect(gezinme().getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'page').map((b) => b.textContent)).toEqual(['İşim']);
     expect(mini()).toBeNull();
   }, 40000);
@@ -529,7 +529,7 @@ describe('4773 önizlemede düğmelerin yazdığı iş', () => {
   const smartes = (kaynak: object) => ({ ...A, id: 'tel-4773-smartes', tmi: { emirId: 76, isEmriId: 760, ...kaynak } });
   it.each([
     ['üretim kaydı yapamayan rol', A, [perms('page.op')], TESIS, false],
-    ['üretimi SmartES\'ten gelen iş', smartes({ sayimKaynagi: 'smartes', uretimKaynagi: 'smartes' }), [], TESIS, false],
+    ['üretimi SmartES\'ten gelen iş (düğme yok, iş akışı var)', smartes({ sayimKaynagi: 'smartes', uretimKaynagi: 'smartes' }), [], TESIS, true],
     ['yalnız sayımı SmartES\'ten gelen iş', smartes({ sayimKaynagi: 'smartes' }), [], TESIS, true],
     ['kalite istasyonu (alttaki düğme çubuğu yok)', A, [], istasyon('kalite'), false],
   ] as const)('%s', async (_ad, is, ek, tesis, var_) => {
@@ -566,15 +566,17 @@ describe('4773 önizlemede düğmelerin yazdığı iş', () => {
     expect(satir()).toBeNull();
   }, 40000);
 
-  // Bitmiş işte geniş düğme "Sıradaki İş"tir: işi değiştirir, yazmaz. Eksik bitmiş CORE işinde Devam et yazar.
+  // Bitmiş işte geniş düğme "Sıradaki İş"tir: işi değiştirir, yazmaz. Eksik bitmiş CORE işinde Devam et yazar. Yazan düğme olmasa da alttaki
+  // iş akışı ekrandaki işindir; satır bunu söyler.
   it.each([['tam bitmiş', 10, false], ['eksik bitmiş', 4, true]] as const)('%s iş ekrandayken', async (_ad, iyi, var_) => {
     const [x, y] = [A, B].map((p, i) => ({ ...p, id: `tel-4773-biten-${String(iyi)}-${String(i)}`, tmi: { emirId: 77, isEmriId: 770 + i } }));
     kur([x!, y!], [], { results: [sonuc(x!, 'done', iyi), sonuc(y!, 'done', 10)] });
     await onizle(y!);
     expect(eylemler().queryByRole('button', { name: 'Devam et' }) !== null).toBe(var_);
-    expect(satir() !== null).toBe(var_);
+    const yazi = () => satir()?.querySelector('.tc-ik-yazilan-ad')?.textContent;
+    expect(yazi()).toBe(`${var_ ? 'Düğmeler bu işe yazar' : 'Adımlar bu işin'}: Deneme flanş`);
     await sekme('Resim ve ölçü');
-    expect(satir(), 'çubukta yazan düğme yok').toBeNull();
+    expect(yazi(), 'çubukta yazan düğme yok').toBe('Adımlar bu işin: Deneme flanş');
   }, 40000);
 
   it('geniş ekranda satır yok', async () => {

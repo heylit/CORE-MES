@@ -7,7 +7,7 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 // menüsünden açılır, adresi `/plan/plan` kalır (planlama/gorunumler.ts menü dışı görünüm).
 // Sekmeli maddeler (3038 Kapasite, 4246): aynı işi gören ya da aynı yetkiyi isteyen eski sayfalar tek maddenin sekmeleridir; sekme anahtarı
 // eski sayfanın anahtarıdır, eski adres o sekmeyi açar (planlama/gorunumler.ts). İlk sekme maddenin kendi yoludur. Maliyet sekmeleri aynı
-// yetkidedir, ayrı maddede kalır.
+// yetkidedir, ayrı maddede kalır. Satış siparişleri (5121) sekmesizdir: alt maddeleri sayfanın iki görünümüdür, genel arama onları bulur.
 export const PLAN_SAYFALARI = [
   { yol: '/plan', islem: 'sayfa.plan', baslik: 'Planlama', simge: 'dash', grup: 'Planlama', sira: 10 },
 ] as const satisfies readonly SayfaTanimi[];
@@ -19,9 +19,9 @@ export const PLAN_IKINCI_MENU = {
   gruplar: [
     { maddeler: [
       { anahtar: 'kokpit', baslik: 'Kokpit', yol: '/plan', simge: 'target', islem: 'plan.planlama-oku' },
-      { anahtar: 'siparisler', baslik: 'Siparişler', yol: '/plan/siparisler', simge: 'list', islem: 'plan.planlama-oku', bolumler: [
-        { anahtar: 'ysiparis', baslik: 'Termin riski', yol: '/plan/siparisler', simge: 'list' },
-        { anahtar: 'sevkiyat', baslik: 'Sevk takvimi', yol: '/plan/siparisler?bolum=sevkiyat', simge: 'truck' },
+      { anahtar: 'siparisler', baslik: 'Satış siparişleri', yol: '/plan/siparisler', simge: 'list', islem: 'plan.planlama-oku', bolumler: [
+        { anahtar: 'siparis-listesi', baslik: 'Sipariş listesi', yol: '/plan/siparisler', simge: 'list' },
+        { anahtar: 'siparis-takvimi', baslik: 'Sipariş takvimi', yol: '/plan/siparisler?bakis=takvim', simge: 'clock' },
       ] },
       { anahtar: 'malzeme', baslik: 'Malzeme', yol: '/plan/malzeme', simge: 'box', islem: 'plan.planlama-oku', bolumler: [
         { anahtar: 'malzplan', baslik: 'İhtiyaç ve satın alma', yol: '/plan/malzeme', simge: 'box' },

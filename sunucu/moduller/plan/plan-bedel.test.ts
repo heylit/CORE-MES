@@ -224,7 +224,12 @@ describe('plan (gerçek PostgreSQL): öncelik, bedel ve maliyet', () => {
     });
     const p = await taslaktaOner(c.yonetici);
     try {
-      assert.ok(p.gostergeler.maliyetTl! > 24_000, `geçen termin cezalı: ${String(p.gostergeler.maliyetTl)}`);
+      const cezali = p.gostergeler.maliyetTl!;
+      assert.ok(cezali > 24_000, `geçen termin cezalı: ${String(cezali)}`);
+      // 5146: rework emri siparişten ayrıca gelir almaz, cezası da işlemez; geciktiği saatin taban bedeli kendi adediyle sürer.
+      await ortam!.sahip.tx((db) => db.sorgu("UPDATE uretim_emri SET emir_turu = 'rework' WHERE id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1)", [b]));
+      const rework = (await planOku(p.taslak!.id, c.yonetici)).gostergeler.maliyetTl!;
+      assert.ok(rework > 0 && rework < cezali - 24_000, `rework: ${String(rework)}, asıl: ${String(cezali)}`);
     } finally {
       await tamam(c.yonetici, 'POST', `/plan/senaryolar/${p.taslak!.id}/vazgec`, { surum: p.taslak!.surum });
       // Geciken cezalı satır sonraki testlerin TL toplamına girmesin.

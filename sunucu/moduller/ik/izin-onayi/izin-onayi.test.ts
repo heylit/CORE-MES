@@ -150,6 +150,9 @@ describe('izin talebinin üç onayı (gerçek PostgreSQL, gerçek giriş)', () =
     await kaydet('ik1', 'izinler', { ...g, baslangic: yeniTarih, bitis: yeniTarih });
     assert.equal((await onayi('ik1', 'l_degis'))?.sirada, 1);
     assert.deepEqual(await acikBildirim('l_degis'), [kim.sor]);
+    // Sıradaki imzacı karar vermedi: kapanan görevinde onay yazmaz.
+    assert.deepEqual(await vt().sorgu("SELECT karar_sonucu AS sonuc, karar_veren_kisi_id AS veren FROM bildirim_kaydi WHERE tekil_anahtar = 'ik.izin-onay-bekliyor:l_degis' AND kisi_id = $1", [kim.gmy]),
+      [{ sonuc: null, veren: null }]);
     const haber = await vt().sorgu<{ kisi_id: number }>("SELECT kisi_id FROM bildirim_kaydi WHERE tekil_anahtar = 'ik.izin-degisti:l_degis'");
     assert.deepEqual(haber.map((h) => h.kisi_id), [kim.cal]);
     await kaydet('ik1', 'izinler', g);

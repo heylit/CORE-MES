@@ -127,15 +127,19 @@ export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null):
       AND ($1::int[] IS NOT NULL OR EXISTS (SELECT 1 FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
             WHERE b.parti_id = s.parti_id AND k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND b.miktar > 0))
     ORDER BY m.zaman, s.id`, [idler]);
-// 4890: satın alınıp gelmiş, giriş kontrolünde karar bekleyen miktar, malzeme başına. Lotun bakiyesi bir kez sayılır (aynı lota iki kabul
+// 4890: satın alınıp gelmiş, giriş kontrolünde karar bekleyen miktar, malzeme ve parça revizyonu başına. Lotun bakiyesi bir kez sayılır (aynı lota iki kabul
 // yazılabilir); tür süzgeci satın alınmayan girişi (iade) dışarıda tutar.
 const KABULDE_BEKLER = (turler: string): string => `EXISTS (SELECT 1 FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
                    WHERE s.parti_id = b.parti_id AND m.tur = ANY(${turler}) AND ${GKK_SATIRI}
                      AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id))`;
-export const girisKontroluBekleyenToplamlari = (db: Db, turler: readonly string[]): Promise<{ malzemeId: number; bekleyen: string }[]> => db.sorgu(
-  `SELECT b.malzeme_id AS "malzemeId", sum(b.miktar)::text AS bekleyen FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
-    WHERE k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND b.statu_id IS NULL AND b.miktar > 0 AND ${KABULDE_BEKLER('$1::text[]')}
-    GROUP BY b.malzeme_id`, [turler]);
+export const girisKontroluBekleyenToplamlari = (
+  db: Db, malzemeIdler: readonly number[], turler: readonly string[],
+): Promise<{ malzemeId: number; revizyon: string | null; bekleyen: string }[]> => db.sorgu(
+  `SELECT b.malzeme_id AS "malzemeId", p.parca_revizyonu AS revizyon, sum(b.miktar)::text AS bekleyen
+     FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
+    WHERE b.malzeme_id = ANY($1::int[]) AND k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND b.statu_id IS NULL AND b.miktar > 0
+      AND ${KABULDE_BEKLER('$2::text[]')}
+    GROUP BY b.malzeme_id, p.parca_revizyonu`, [malzemeIdler, turler]);
 // 4889: işlerin fasonda, fasona yoldaki ve fasondan dönüp karantinada duran hâlsiz malzemesinin yer ve lot başına neti (kurallar disaridakiMalzeme).
 // Sahibi hareketin emri, yoksa lotun emridir. Karantinalar tek yerdir (konumId 0); oraya yalnız dışarıdan ya da fason adımının mal kabulüyle gelen
 // yazılır, içeride ayrılan yazılmaz. Müşteriye sevkin yoldaki adımları girmez. Geri alınan hareket ile geri alması birlikte dışarıdadır.

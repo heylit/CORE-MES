@@ -84,12 +84,11 @@
 .tc-stok-tp-elle { display: flex; align-items: flex-end; gap: var(--b-2); padding-inline-end: var(--b-1); }
 .tc-stok-tp-elle .tc-alan { max-inline-size: 9rem; }
 .tc-stok-tp-sonuc > .tc-simge { flex: none; color: var(--run); }
-/* İstek listesi: istek no ile Teslim et aynı yapışık hücrede; dar ekranda düğme no'nun altına iner. */
+/* İstek listesi: geniş ekranda istek no ile Teslim et aynı yapışık hücrede; telefonda kartın başlığında seçim ve no, altında tam en düğme. */
 .tc-stok-istek-hucre { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); }
 .tc-stok-istek-hucre .tc-stok-dugmeler { flex-wrap: nowrap; gap: var(--b-1); }
-/* Dar ekranda yapışık kimlik hücresi yarım menüyle sınırlıdır; düğmeler sığsın diye bu hücre içeriği kadar açılır; no üstte tek satır, düğmeler altında. */
-@media (max-width: 767px) {
-  .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sol:has(.tc-stok-istek-hucre) { max-inline-size: none; }
-  .tc-stok-istek-hucre { flex-direction: column; align-items: flex-start; }
-  .tc-stok-istek-hucre .mono { white-space: nowrap; }
-}
+.tc-stok-istek-sec { display: inline-flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma); cursor: pointer; }
+.tc-stok-istek-islem { flex: 1; min-inline-size: 0; }
+.tc-stok-istek-islem .tc-stok-dugmeler { flex-wrap: nowrap; }
+.tc-stok-istek-islem .tc-stok-dugmeler > .tc-dugme { min-block-size: var(--dokunma); }
+.tc-stok-istek-islem .tc-stok-dugmeler > .tc-dugme:first-child { flex: 1; }

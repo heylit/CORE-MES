@@ -414,7 +414,7 @@ export async function siparisSatirlarininGelirEmirleri(db: Db, satirIdleri: read
   for (const r of await satirlarinGelirEmirleriOku(db, tekil)) sonuc.get(r.satirId)?.push({ emirId: r.emirId, durum: r.durum, adet: Number(r.adet), saglam: r.saglam, baslama: r.baslama, bitis: r.bitis });
   return sonuc;
 }
-export interface GelirTelafisi { kaynakEmirId: number; durum: string; adet: number; saglam: number | null }
+export interface GelirTelafisi { emirId: number; kaynakEmirId: number; durum: string; adet: number; saglam: number | null }
 export async function siparisSatirlarininGelirTelafileri(db: Db, satirIdleri: readonly number[]): Promise<Map<number, GelirTelafisi[]>> {
   const sonuc = new Map<number, GelirTelafisi[]>();
   if (satirIdleri.length === 0) return sonuc;
@@ -812,7 +812,7 @@ export const isEmriKontrolListesi = isEmri.isEmriKontrolListesi;
 export const projeninIsEmirleri = isEmri.projeninIsEmirleri;
 // Emrin projesi (664): kimlik başına proje kimliği, tek sorgu; projesiz emir haritada yoktur.
 export { emirlerinProjeleri } from './emir-projeleri/sorgular.ts';
-export { planAcikEmirleri } from './sorgular.ts';
+export { emirSiparisBaglari, planAcikEmirleri } from './sorgular.ts';
 export const isEmriSureleri = isEmri.isEmriSureleri;
 export type { IsEmriSuresi, ProjeIsEmri } from './is-emri-servis.ts';
 export type { RotasizIsEmri } from './is-emri-servis.ts';

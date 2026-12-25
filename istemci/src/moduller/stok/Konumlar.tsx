@@ -15,7 +15,7 @@ import './stok.css';
 const SUTUNLAR: Sutun<KonumListeSatiri>[] = [
   { anahtar: 'kod', baslik: 'Kod', mono: true, sirala: true, sabit: 'sol', hucre: (k) => k.kod },
   { anahtar: 'tur', baslik: 'Tür', sirala: true, hucre: (k) => KONUM_ETIKETI[k.tur] },
-  { anahtar: 'ad', baslik: 'Ad', sirala: true, kes: true, hucre: (k) => k.ad ?? '—' },
+  { anahtar: 'ad', kartta: true, baslik: 'Ad', sirala: true, kes: true, hucre: (k) => k.ad ?? '—' },
   { anahtar: 'depo', baslik: 'Depo', hucre: (k) => k.depoKod },
   { anahtar: 'harita', baslik: 'Haritada', hucre: (k) => (k.haritaGozId !== null || k.haritaAlanId !== null ? 'Bağlı' : 'Yok') },
   { anahtar: 'satir', baslik: 'Dolu satır', sirala: true, hizala: 'sag', hucre: (k) => k.satirSayisi },
@@ -53,8 +53,8 @@ export function Konumlar() {
   const l = useQuery({ queryKey: anahtarlar.liste('konumlar', liste.sorgu), queryFn: () => api.get<KonumlarCevabi>(`/stok/konumlar${sorguMetni(liste.sorgu)}`) });
   const sutunlar: Sutun<KonumListeSatiri>[] = [
     ...SUTUNLAR.filter((x) => x.anahtar === 'kod' || x.anahtar === 'tur' || x.anahtar === 'ad'),
-    { anahtar: 'yer', baslik: 'Yer', kirilmaz: true, hucre: (k) => k.yer ?? (k.tur === 'fason' ? 'Firma kutusu' : <Rozet ton="uyari">Haritada yok</Rozet>) },
-    { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, hucre: (k) => (k.ilkMalzemeAd === null ? '—' : `${k.ilkMalzemeAd}${k.malzemeSayisi > 1 ? ` +${k.malzemeSayisi - 1}` : ''}`) },
+    { anahtar: 'yer', kartta: true, baslik: 'Yer', kirilmaz: true, hucre: (k) => k.yer ?? (k.tur === 'fason' ? 'Firma kutusu' : <Rozet ton="uyari">Haritada yok</Rozet>) },
+    { anahtar: 'malzeme', kartta: true, baslik: 'Malzeme', kes: true, hucre: (k) => (k.ilkMalzemeAd === null ? '—' : `${k.ilkMalzemeAd}${k.malzemeSayisi > 1 ? ` +${k.malzemeSayisi - 1}` : ''}`) },
     ...SUTUNLAR.filter((x) => x.anahtar === 'satir' || x.anahtar === 'sayim'),
     { anahtar: 'etiket', baslik: '', sabit: 'sag', hucre: (k) => <EtiketMerkeziDugmesi tur="konum" simge="scan" ad={`${k.kod} etiketi`} idler={[k.id]}>Etiket</EtiketMerkeziDugmesi> },
   ];
@@ -63,7 +63,7 @@ export function Konumlar() {
     <>
       <Kart>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
-          <StokIzgarasi anahtar="stok:konumlar" sayfali etiket="Konumlar" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(k) => k.id} mesgul={l.isPending}
+          <StokIzgarasi anahtar="stok:konumlar" kip="kayit" sayfali etiket="Konumlar" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(k) => k.id} mesgul={l.isPending}
             satirSec={(k) => { void yonlendir(`/stok/konumlar/${k.id}`); }} siralama={liste.siralama} siralamaDegistir={liste.siralamaDegistir} bosMesaj="Bu görünümde konum yok."
             arac={{ arama: { deger: arama, degistir: setArama, etiket: 'Konum ara', yerTutucu: 'Konum kodu ya da adı' }, sag: <>{tanimlar && liste.suzgecler.tur === 'fason' && <Dugme simge="plus" onClick={() => setAc(true)}>Fason kutusu aç</Dugme>}{liste.suzgecler.tur === 'raf_gozu'
               ? <EtiketMerkeziDugmesi tur="konum" simge="scan" idler={async () => (await api.get<KonumlarCevabi>('/stok/konumlar?tur=raf_gozu&sayfaBoyu=200')).satirlar.map((g) => g.id)}>Bütün raf gözü etiketleri</EtiketMerkeziDugmesi>

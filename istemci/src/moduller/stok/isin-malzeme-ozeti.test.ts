@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import type { IsMalzemeleriCevabi, IstasyonSepetleriCevabi, IstasyonSepetiSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { isinMalzemeOzeti } from './isin-malzeme-ozeti.ts';
+
+// 5114: iş akışının okuduğu özet. Adlar uydurmadır; ürün kodu ORN-PRC, iş 42, istasyon 7.
+const satir = (o: Partial<IstasyonSepetiSatiri> = {}) => ({
+  malzemeId: 8, kod: 'ORN-PRC', ad: 'ORN gövde', partiId: null, partiEtiketi: null, statuId: null, miktar: '3.000', yolda: '0', uretimEmriId: 42, getiren: null, gelis: null,
+  koken: 'uretim', sonraki: { istasyonId: 9, kod: 'ORN-FRZ', ad: 'ORN Freze', opNo: 20 }, sonrakiYok: null, sonrakiAdim: null, kaliteDurumu: 'serbest', ...o,
+}) as unknown as IstasyonSepetiSatiri;
+const yoldaki = (malzemeId: number, kod: string, miktar: string) => ({ id: malzemeId, no: `TS-${String(malzemeId)}`, malzemeId, kod, malzemeAd: kod, miktar });
+const girdi = (o: object = {}) => ({ malzemeId: 7, kod: 'ORN-HM', ad: 'ORN çubuk', birim: 'adet', birAdet: '1', gereken: '30.000', istasyonda: '30.000', emreVerilen: '0', yolda: '0', eksik: false, tasinan: false, yerler: [], istek: null, ...o });
+const ozet = (d: { cikan?: IstasyonSepetiSatiri[]; bekleyen?: IstasyonSepetiSatiri[]; yolda?: object[]; edilen?: object[] } = {}, malzemeler: object[] = [girdi()]) => isinMalzemeOzeti(
+  { isler: malzemeler.length === 0 ? [] : [{ uretimEmriId: 42, emirNo: 'UE-ORN-42', opNo: 10, adimAd: 'Torna', calisiyor: true, siradaki: true, kalanAdet: 30, malzemeler }] } as unknown as IsMalzemeleriCevabi,
+  { istasyon: { id: 7, kod: 'IST-7', ad: 'x' }, gelen: { bekleyen: d.bekleyen ?? [], yolda: d.yolda ?? [] }, cikan: d.cikan ?? [], edilen: d.edilen ?? [] } as unknown as IstasyonSepetleriCevabi, 7, 42, null, 'ORN-PRC');
+
+describe('işin malzeme özeti (5114)', () => {
+  it('her çıkan satırı tek yerde sayılır: hazır, fason, aynı istasyon, yeri belirsiz, kalitede', () => {
+    const o = ozet({ cikan: [
+      satir({ miktar: '3.000' }), satir({ miktar: '2.000', sonraki: null, sonrakiYok: 'son-adim' }), satir({ miktar: '4.000', sonraki: null, sonrakiYok: 'fason' }),
+      satir({ miktar: '5.000', sonraki: null, sonrakiYok: 'ayni-istasyon' }), satir({ miktar: '6.000', sonraki: null, sonrakiYok: 'rota-disi' }), satir({ miktar: '7.000', sonraki: null, sonrakiYok: null }),
+      satir({ miktar: '8.000', kaliteDurumu: 'karar_bekliyor' }), satir({ miktar: '1.000', kaliteDurumu: 'red' }),
+    ] });
+    expect([o.hazir, o.fason, o.burada, o.belirsiz, o.kalite].map((p) => [p.satir, p.adet])).toEqual([[2, 5], [1, 4], [1, 5], [2, 13], [2, 9]]);
+  });
+  it('teslim alınıp burada duran girdi ve sıfırlanmış satır üretilen parça değildir', () => {
+    const o = ozet({ cikan: [satir({ koken: 'teslim' }), satir({ miktar: '0.000' })] });
+    expect([o.hazir, o.fason, o.burada, o.belirsiz, o.kalite].map((p) => p.satir)).toEqual([0, 0, 0, 0, 0]);
+  });
+  it('adede çevrilemeyen satır varken adet bilinmez, sıfır yazılmaz', () => {
+    const o = ozet({ cikan: [satir({ miktar: '3.000' }), satir({ malzemeId: 99, kod: 'ORN-KG', miktar: '2.500' })] });
+    expect(o.hazir).toEqual({ satir: 2, adet: null });
+  });
+  it('gelen: bekleyen ve yoldaki aynı malzemeyse toplanır; ayrı malzemelerin adedi toplanmaz', () => {
+    expect(ozet({ bekleyen: [satir({ miktar: '10.000' })], yolda: [yoldaki(8, 'ORN-PRC', '20.000')] }).gelen).toEqual({ satir: 2, adet: 30 });
+    expect(ozet({ yolda: [yoldaki(7, 'ORN-HM', '30.000'), yoldaki(8, 'ORN-PRC', '30.000')] }).gelen).toEqual({ satir: 2, adet: null });
+    expect(ozet().gelen).toEqual({ satir: 0, adet: 0 });
+  });
+  it('elde ve eksik kalan işe göredir; hesaplanamayan girdi null kalır, girdisiz adım 0 girdidir', () => {
+    expect((({ girdi: g, elde, eksik }) => [g, elde, eksik])(ozet({}, [girdi({ istasyonda: '12.000' })]))).toEqual([1, 12, 18]);
+    expect((({ girdi: g, elde, eksik }) => [g, elde, eksik])(ozet({}, [girdi({ birAdet: '0' })]))).toEqual([1, null, null]);
+    expect((({ girdi: g, elde, eksik }) => [g, elde, eksik])(ozet({}, []))).toEqual([0, null, null]);
+  });
+  it('aynı istasyondaki iki adımda girdi, elde ve istek yalnız ekrandaki adımındır', () => {
+    const istek = { id: 5, no: 'MI-5', durum: 'acik', yoldaTeslim: null };
+    const adim = (opNo: number, calisiyor: boolean, g: object) => ({ uretimEmriId: 42, emirNo: 'UE-ORN-42', opNo, adimAd: 'x', calisiyor, siradaki: calisiyor, kalanAdet: 30, malzemeler: [g] });
+    const c = { isler: [adim(10, true, girdi()), adim(20, false, girdi({ malzemeId: 8, istasyonda: '0.000', istek }))] } as unknown as IsMalzemeleriCevabi;
+    const d = { istasyon: { id: 7, kod: 'IST-7', ad: 'x' }, gelen: { bekleyen: [], yolda: [] }, cikan: [], edilen: [] } as unknown as IstasyonSepetleriCevabi;
+    const oku = (opNo: number | null) => { const o = isinMalzemeOzeti(c, d, 7, 42, opNo, null); return [o.girdi, o.elde, o.eksik, o.bekleyen]; };
+    expect([oku(10), oku(20), oku(null)]).toEqual([[1, 30, 0, null], [1, 0, 30, 'istendi'], [2, 30, 0, 'istendi']]);
+  });
+  it('istenmemiş eksik varken "istendi" denmez; hepsi istenmişse istendi, hepsi yoldaysa yolda', () => {
+    const eksik = girdi({ istasyonda: '0.000' }), istek = { id: 5, no: 'MI-5', durum: 'acik', yoldaTeslim: null };
+    expect(ozet({}, [eksik]).bekleyen).toBeNull();
+    expect(ozet({}, [{ ...eksik, istek }, { ...eksik, malzemeId: 6 }]).bekleyen).toBeNull();
+    expect(ozet({}, [{ ...eksik, istek }]).bekleyen).toBe('istendi');
+    expect(ozet({}, [{ ...eksik, yolda: '30.000' }]).bekleyen).toBe('yolda');
+  });
+});

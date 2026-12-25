@@ -5,11 +5,11 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
-import { urunAgaci, yururluktekiRevizyonId } from '../rota/disari.ts';
+import { revizyonParalelOplari, urunAgaci, yururluktekiRevizyonId } from '../rota/disari.ts';
 import { malzemeGelisTarihleri } from '../satin-alma/disari.ts';
-import { artanIhtiyacParcalari, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
-import { acikEmirCiktilari, acikEmirKimlikleri, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
-import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type HazirLot, type LotAdayEmri, type MrpGirdisi, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
+import { artanIhtiyacParcalari, girisKontroluBekleyenleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
+import { acikEmirCiktilari, acikEmirKimlikleri, emirAdimlari, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, emirlerinParalelOplari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type HazirLot, type LotAdayEmri, type MrpGirdisi, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
 
 // Stok ve satın almanın kendi okuma uçlarındaki işlemler (stok/uclar.ts OKUMA, satin-alma/uclar.ts).
@@ -23,18 +23,11 @@ export async function uretimArzlariOku(db: Db, malzemeNolar: readonly number[], 
 }
 
 // 1542 a: açılacak ürünün ağacı bu miktarla okunur, birim başına yaprak miktarına çevrilir. 4498 D1: ara yarı mamulün açık emri
-// (doğrudan ihtiyaç değilse; doğrudansa arzı doğrudan netlemede düşer) karşıladığı payı aşağı açtırmaz (arzliAgacYapraklari).
-export async function arzliAgaclar(
-  db: Db, acilacak: ReadonlyMap<number, number>, dogrudan: ReadonlySet<number>, yerler: readonly { isEmriId: number; bitis: Date }[],
-): Promise<Map<number, Map<number, number>>> {
-  return (await lotluAgaclar(db, acilacak, dogrudan, yerler)).agaclar;
-}
-
+// (doğrudan ihtiyaç değilse; doğrudansa arzı doğrudan netlemede düşer) karşıladığı payı aşağı açtırmaz (lotluAgacYapraklari).
 // 4620 D7d2b (9 a): ağaçta da sahipsiz lot düşer (açılan ürün ve ara YM düğümü); lot kalanı ağaçlar arasında paylaşılır (arzKalan gibi).
-// Lotsuz çağrı (canlı plan ihtiyacı) bugünkü açılımdır.
 export async function lotluAgaclar(
   db: Db, acilacak: ReadonlyMap<number, number>, dogrudan: ReadonlySet<number>, yerler: readonly { isEmriId: number; bitis: Date }[],
-  lotlar: readonly AgacLotu[] = [],
+  lotlar: readonly AgacLotu[],
 ): Promise<{ agaclar: Map<number, Map<number, number>>; agacLotlari: Map<number, AgacLotlari> }> {
   const agaclar = new Map<number, { miktar: number; revizyonId: number | null; dugumler: AgacDugumuOzeti[] }>();
   // Risk D7d2b 1: ağaçlar ürün no sırasıyla açılır; arz ve lot kalanı bu sırayla paylaşılır (belirli sıra).
@@ -72,7 +65,13 @@ export async function lotluAgaclar(
 // Risk 3: sahipsiz lot listesi MRP turunda bir kez okunur; emre atama (D7d2a) ve ağaç (D7d2b) aynı listeyi görür.
 export async function sahipsizLotlariOku(db: Db, stokGorunur: boolean): Promise<SahipsizLot[]> {
   if (!stokGorunur) return [];
-  return [...(await sahipsizUretimLotlari(db)).lotlar, ...await artanIhtiyacParcalari(db)].map((l) => ({
+  const lotlar = [...(await sahipsizUretimLotlari(db)).lotlar, ...await artanIhtiyacParcalari(db)];
+  if (lotlar.length === 0) return [];
+  // 5151: dallı rotada lotun geçtiği adımlar op numarasından çıkmaz. Rota revizyonuna ve lotun kendi emrine bakılır (kopyası düzenlenmiş olabilir).
+  const rotada = await revizyonParalelOplari(db, lotlar.flatMap((l) => (l.rotaRevizyonuId === null ? [] : [l.rotaRevizyonuId])));
+  const emirde = emirlerinParalelOplari(await emirAdimlari(db, lotlar.map((l) => l.uretimEmriId)));
+  return lotlar.map((l) => ({
+    dalda: l.sonOpNo !== null && [l.rotaRevizyonuId === null ? undefined : rotada.get(l.rotaRevizyonuId), emirde.get(l.uretimEmriId)].some((s) => s?.has(l.sonOpNo!) === true),
     id: l.id, lotNo: l.lotNo, urunMalzemeNo: l.urunMalzemeNo, rotaRevizyonuId: l.rotaRevizyonuId, mamulRevizyonu: l.mamulRevizyonu,
     sonOpNo: l.sonOpNo, belirsiz: l.belirsiz, adet: l.adet, kalite: l.kalite, engel: lotMrpEngeli(l.engel, l.statulu),
   }));
@@ -81,15 +80,35 @@ export async function hazirLotlariOku(db: Db, emirIdler: readonly number[], lotl
   if (lotlar.length === 0) return [];
   const urunler = new Set(lotlar.map((l) => l.urunMalzemeNo));
   const adaylar: LotAdayEmri[] = [];
-  for (const id of emirIdler) {
-    const e = await uretimEmriOzeti(db, id);
-    if (e === null || e.malzemeNo === null || !urunler.has(e.malzemeNo)) continue;
+  for (const e of (await uretimEmriOzetleri(db, emirIdler)).values()) {
+    if (e.malzemeNo === null || !urunler.has(e.malzemeNo)) continue;
     adaylar.push({
       id: e.id, no: e.emirNo, malzemeNo: e.malzemeNo, adet: e.adet, teslim: e.teslim,
       rotaRevizyonuId: e.kaynakRotaRevizyonId, parcaRevizyonu: e.parcaRevizyonKodu, ustKayit: e.ustKayit,
     });
   }
   return lotAtamalari(lotlar, adaylar);
+}
+
+// 4620 D7d1 (8 a, Risk 3): mamul ve yarı mamulün sayılan serbesti ve dışarıdaki malzemesi tek yerde yürürlükteki revizyona göre ayarlanır;
+// MRP raporu ve satın almanın plan ihtiyacı (5151) aynı sayıyı görür. Türü verilmeyen kartta revizyon ayrılmaz. girisBekleyen: girişte karar
+// bekleyen de alınmış sayılır (4890; yalnız plan ihtiyacı). Yetki denetlemez.
+export async function revizyonluStoklar(db: Db, nolar: number[], turler: ReadonlyMap<number, { tur: string | null }>, girisBekleyen: boolean) {
+  const durumlar = await malzemeStokDurumlari(db, nolar);
+  const revizyonlu = new Set(nolar.filter((no) => revizyonluTurMu(turler.get(no)?.tur)));
+  const kirilim = await serbestRevizyonlari(db, [...revizyonlu].filter((no) => durumlar.has(no)));
+  // Serbesti olan kartın yürürlükteki revizyonu kırılımda okundu; yalnız serbesti hiç olmayan için ayrıca sorulur.
+  const yururlukte = async (idler: readonly number[]) => new Map([...kirilim].flatMap(([no, r]) => (r.yururlukte === null ? [] : [[no, r.yururlukte] as const]))
+    .concat([...await yururlukteParcaRevizyonlari(db, idler.filter((no) => revizyonlu.has(no) && !kirilim.has(no)))]));
+  const disarida = await islerinDisaridakiMalzemesi(db, nolar, { yururlukte, kabuldeBekleyenHaric: girisBekleyen });
+  const bekleyen = girisBekleyen ? await girisKontroluBekleyenleri(db, nolar, yururlukte) : new Map<number, string>();
+  const revizyonlar = new Map<number, SerbestRevizyonOzeti>();
+  const stoklar = new Map([...durumlar].map(([no, x]) => {
+    const r = revizyonluSerbest(turler.get(no)?.tur, x.serbest, kirilim.get(no));
+    if (r.revizyon !== null) revizyonlar.set(no, r.revizyon);
+    return [no, { ...x, serbest: r.serbest }] as const;
+  }));
+  return { stoklar, revizyonlar, disarida, bekleyen };
 }
 
 // 1472 M1 (1522 a): açık emirlerin malzeme ihtiyacı, brüt ve net; yalnız okur, patlatma kaydı yazmaz (ürün ağacı bellekte açılır).
@@ -118,23 +137,14 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
     uretimArzlari: await uretimArzlariOku(db, dogrudan, yerler),
     hazirLotlar: await hazirLotlariOku(db, emirler.map((e) => e.id), sahipsiz),
   };
-  // 4620 D7d1 (8 a, Risk 3): mamul ve yarı mamulün sayılan serbesti burada, tek yerde ayarlanır; açılım, netleme ve emniyet payı aynı sayıyı görür.
   const revizyonlar = new Map<number, SerbestRevizyonOzeti>();
   const disarida = new Map<number, string>();
   const stokOku = async (nolar: number[], turler: ReadonlyMap<number, { tur: string | null }> = new Map()) => {
     if (!stokGorunur) return new Map<number, { serbest: string; kritikSeviye: string | null }>();
-    const durumlar = await malzemeStokDurumlari(db, nolar);
-    const revizyonlu = nolar.filter((no) => durumlar.has(no) && revizyonluTurMu(turler.get(no)?.tur));
-    const kirilim = await serbestRevizyonlari(db, revizyonlu);
-    // Serbesti olan kartın yürürlükteki revizyonu kırılımda okundu; yalnız serbesti hiç olmayan için ayrıca sorulur.
-    const yururlukte = async (idler: readonly number[]) => new Map([...kirilim].flatMap(([no, r]) => (r.yururlukte === null ? [] : [[no, r.yururlukte] as const]))
-      .concat([...await yururlukteParcaRevizyonlari(db, idler.filter((no) => revizyonlu.includes(no) && !kirilim.has(no)))]));
-    for (const [no, m] of await islerinDisaridakiMalzemesi(db, nolar, { yururlukte })) disarida.set(no, m);
-    return new Map([...durumlar].map(([no, x]) => {
-      const r = revizyonluSerbest(turler.get(no)?.tur, x.serbest, kirilim.get(no));
-      if (r.revizyon !== null) revizyonlar.set(no, r.revizyon);
-      return [no, { ...x, serbest: r.serbest }] as const;
-    }));
+    const o = await revizyonluStoklar(db, nolar, turler, false);
+    for (const [no, m] of o.disarida) disarida.set(no, m);
+    for (const [no, r] of o.revizyonlar) revizyonlar.set(no, r);
+    return o.stoklar;
   };
   const gelisOku = async (nolar: number[]) => new Map([...(await malzemeGelisTarihleri(db, nolar))].map(([no, l]) => [no, l.map((x) => ({ tarih: x.tarih, miktar: x.miktar }))]));
   const stoklar = new Map(await stokOku(dogrudan, kartlar));

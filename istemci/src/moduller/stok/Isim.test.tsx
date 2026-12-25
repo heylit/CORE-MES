@@ -33,7 +33,7 @@ function Terminal() {
   isSec = setEmir;
   const x = useIsim({ istasyonKodu: 'IST-3', uretimEmriId: emir, opNo: 20, bitti });
   ekran = x;
-  return <><section aria-label="Malzeme">{x.malzeme}</section><section aria-label="Gönder">{x.gonder}</section><section aria-label="Diğer">{x.diger}</section>{x.pencere}</>;
+  return <><section aria-label="Malzeme">{x.malzeme}</section><section aria-label="Teslim et">{x.gonder}</section><section aria-label="Diğer">{x.diger}</section>{x.pencere}</>;
 }
 type Yollar = Parameters<typeof sunucuKur>[1];
 async function kur(ek: Yollar = {}, kisi = OPERATOR, bekle = 'İşin malzemesi'): Promise<Istek[]> {
@@ -101,7 +101,7 @@ describe('4868 İşim ekranı', () => {
   it('biten parça emriyle sonraki istasyona gider; sayı azalır, fazlası engellenir', async () => {
     sepet = [s({ kaliteDurumu: 'sartli' })];
     const i = await kur();
-    bas(/^Gönder/, 'Gönder');
+    bas(/^Teslim et/, 'Teslim et');
     const kutu = await kontrolKutusu();
     expect(kutu.textContent).toContain('Taşlama');
     fireEvent.change(within(kutu).getByRole('textbox', { name: 'Giden adet' }), { target: { value: '13' } });
@@ -109,7 +109,7 @@ describe('4868 İşim ekranı', () => {
     fireEvent.click(within(kutu).getByRole('button', { name: 'Önce satırı tamamla' }));
     expect(yazilan(i)).toEqual([]);
     fireEvent.change(within(kutu).getByRole('textbox', { name: 'Giden adet' }), { target: { value: '5' } });
-    await onayla('Gönder ve etiket bas');
+    await onayla('Teslim et ve etiket bas');
     await kapandi();
     expect(yazilan(i)).toEqual([['/stok/teslimler/gonder', { malzemeId: 9, miktar: '5', partiId: 5, statuId: 2, kaynak: { istasyonId: 3 }, hedef: { istasyonId: 4 }, not: null, uretimEmriId: 1, kaliteDurumu: 'sartli' }]]);
   });
@@ -117,11 +117,11 @@ describe('4868 İşim ekranı', () => {
   it('son adımda depo birden çoksa yer seçilmeden gönderilmez', async () => {
     sepet = [s({ sonraki: null, sonrakiYok: 'son-adim' })]; depolar = [...depolar, { id: 901, kod: 'ORN-DEPO-2', ad: 'Depo 2' }];
     const i = await kur();
-    bas(/^Gönder/, 'Gönder');
+    bas(/^Teslim et/, 'Teslim et');
     const kutu = await kontrolKutusu();
     expect(kutu.textContent).toContain('Nereye gideceğini seç.');
     await sec('Teslim yeri', 'k:901', within(kutu));
-    await onayla('Gönder ve etiket bas');
+    await onayla('Teslim et ve etiket bas');
     await kapandi();
     expect(yazilan(i)[0]![1]).toMatchObject({ hedef: { konumId: 901 }, uretimEmriId: 1 });
   });
@@ -129,15 +129,15 @@ describe('4868 İşim ekranı', () => {
   it('karar bekleyen, red ve fason satırında düğme yok, nedeni yazar', async () => {
     sepet = [s({ kaliteDurumu: 'karar_bekliyor' }), s({ kaliteDurumu: 'red' }), s({ statuId: 3, sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'Kaplama' } })];
     await kur();
-    const b = bolge('Gönder');
+    const b = bolge('Teslim et');
     expect(within(b).queryAllByRole('button')).toEqual([]);
-    for (const x of ['Kalite karar verince gönderilir', 'Kalite ayırdı, gönderilmez', 'OP 30 Kaplama']) expect(b.textContent).toContain(x);
+    for (const x of ['Kalite karar verince teslim edilir', 'Kalite ayırdı, teslim edilmez', 'OP 30 Kaplama']) expect(b.textContent).toContain(x);
   });
 
   it('artan hammadde yalnız depoya geri verilir ve emirsiz gider', async () => {
     sepet = [s({ koken: 'teslim', uretimEmriId: 8, statuId: null })];
     const i = await kur();
-    expect(within(bolge('Diğer')).queryByRole('button', { name: /^Gönder/ })).toBeNull();
+    expect(within(bolge('Diğer')).queryByRole('button', { name: /^Teslim et/ })).toBeNull();
     bas(/^Geri ver/, 'Diğer');
     expect((await kontrolKutusu()).textContent).toContain('Depo');
     await onayla('Geri ver ve etiket bas');
@@ -186,16 +186,16 @@ describe('4868 İşim ekranı', () => {
   it('vazgeçilen kutunun sayısı ve yeri sonraki kutuya kalmaz', async () => {
     sepet = [s()];
     const i = await kur();
-    bas(/^Gönder/, 'Gönder');
+    bas(/^Teslim et/, 'Teslim et');
     let kutu = await kontrolKutusu();
     fireEvent.change(within(kutu).getByRole('textbox', { name: 'Giden adet' }), { target: { value: '5' } });
     await sec('Teslim yeri', 'i:5', within(kutu));
     fireEvent.click(within(kutu).getByRole('button', { name: 'Vazgeç' }));
     await kapandi();
-    bas(/^Gönder/, 'Gönder');
+    bas(/^Teslim et/, 'Teslim et');
     kutu = await kontrolKutusu();
     expect((within(kutu).getByRole('textbox', { name: 'Giden adet' }) as HTMLInputElement).value).toBe('12');
-    await onayla('Gönder ve etiket bas');
+    await onayla('Teslim et ve etiket bas');
     await kapandi();
     expect(yazilan(i)[0]![1]).toMatchObject({ miktar: '12.000', hedef: { istasyonId: 4 } });
   });
@@ -205,15 +205,15 @@ describe('4868 İşim ekranı', () => {
     const gonder = { 'POST /stok/teslimler/gonder': () => { no += 1; return json(200, { teslim: t(no) }); } };
     sepet = [s(), s({ partiId: 6 })];
     await kur(gonder);
-    bas('Sonraki istasyona gönder (2)', 'Gönder');
-    await onayla('Gönder ve etiket bas (2)');
+    bas('Sonraki istasyona teslim et (2)', 'Teslim et');
+    await onayla('Teslim et ve etiket bas (2)');
     await kapandi();
-    expect(await screen.findByText(/2 satır gönderildi\. Teslim açıldı · TS-61, TS-62;/)).toBeTruthy();
+    expect(await screen.findByText(/2 satır teslim edildi\. Teslim açıldı · TS-61, TS-62;/)).toBeTruthy();
     cleanup();
     sepet = [s()];
     await kur(gonder);
-    bas(/^Gönder/, 'Gönder');
-    await onayla('Gönder ve etiket bas');
+    bas(/^Teslim et/, 'Teslim et');
+    await onayla('Teslim et ve etiket bas');
     await kapandi();
     expect(await screen.findByText(/^Teslim açıldı · TS-63;/)).toBeTruthy();
   });
@@ -222,11 +222,11 @@ describe('4868 İşim ekranı', () => {
     sepet = [s()];
     const kisi = { ...OPERATOR };
     const i = await kur({}, kisi);
-    bas(/^Gönder/, 'Gönder');
+    bas(/^Teslim et/, 'Teslim et');
     await kontrolKutusu();
     act(() => { ekran!.kapat(); });
     await kapandi();
-    bas(/^Gönder/, 'Gönder');
+    bas(/^Teslim et/, 'Teslim et');
     await kontrolKutusu();
     kisi.id = 10;
     act(() => { window.dispatchEvent(new Event(OTURUM_BITTI)); });
@@ -261,11 +261,11 @@ describe('4868 İşim ekranı', () => {
   it('çok satırlı kutuda istenmeyen satır listeden çıkar ve yazılmaz; tek satırda düğme yok', async () => {
     sepet = [s(), s({ partiId: 6 }), s({ partiId: 7, sonraki: null, sonrakiYok: 'son-adim' })];
     const i = await kur();
-    bas('Sonraki istasyona gönder (2)', 'Gönder');
+    bas('Sonraki istasyona teslim et (2)', 'Teslim et');
     const kutu = await kontrolKutusu();
     fireEvent.click(within(kutu).getAllByRole('button', { name: 'Örnek mil: Listeden çıkar' })[0]!);
     expect(within(kutu).queryByRole('button', { name: /Listeden çıkar/ })).toBeNull();
-    await onayla('Gönder ve etiket bas');
+    await onayla('Teslim et ve etiket bas');
     await kapandi();
     expect(yazilan(i).map((x) => (x[1] as { partiId: number }).partiId)).toEqual([6]);
     cleanup();
@@ -286,7 +286,7 @@ describe('4868 İşim ekranı', () => {
   it('gönderirken hedef istasyonun etiketi yalnız oraya gideni kaydeder, kalan kutuda durur; EVET başka yere gideni onaylamaz', async () => {
     sepet = [s(), s({ malzemeId: 10, ad: 'Örnek kapak', partiId: 6, sonraki: { istasyonId: 5, kod: 'IST-5', ad: 'Montaj', opNo: 30 } })];
     const i = await kur({ ...YER(4, 'Taşlama'), ...YER(3, 'Freze 3') });
-    bas('Sonraki istasyona gönder (2)', 'Gönder');
+    bas('Sonraki istasyona teslim et (2)', 'Teslim et');
     const kutu = await kontrolKutusu();
     expect(await okutTon('CMD:EVET')).toBe('hata');
     expect(kutu.textContent).toContain('EVET kartı yeri göstermez. Taşlama, Montaj etiketini okut');
@@ -302,7 +302,7 @@ describe('4868 İşim ekranı', () => {
   it('kutu açıkken okutulan parça aynı yere gidiyorsa listeye girer, başka yere giden ve bu işin olmayan girmez', async () => {
     sepet = [s(), s({ malzemeId: 10, ad: 'Örnek kapak', partiId: 6 }), s({ malzemeId: 11, ad: 'Örnek pim', partiId: 7, sonraki: { istasyonId: 5, kod: 'IST-5', ad: 'Montaj', opNo: 30 } })];
     const i = await kur({ ...YER(4, 'Taşlama'), ...MALZEME('LOT:ORN-6', 10, 6), ...MALZEME('LOT:ORN-7', 11, 7), ...MALZEME('MLZ:99', 99, null) });
-    bas('Gönder: Örnek mil, 12 adet', 'Gönder');
+    bas('Teslim et: Örnek mil, 12 adet', 'Teslim et');
     const kutu = await kontrolKutusu();
     expect(await okutTon('LOT:ORN-7')).toBe('hata');
     expect(kutu.textContent).toContain('Örnek pim listeye girmedi: Montaj yerine gidiyor.');
@@ -313,13 +313,13 @@ describe('4868 İşim ekranı', () => {
     expect(await okutTon('LOC:IST-4')).toBe('tamam');
     await kapandi();
     expect(yazilan(i).map((x) => x[1])).toMatchObject([{ malzemeId: 9 }, { malzemeId: 10 }]);
-    await screen.findByText(/2 satır gönderildi/);
+    await screen.findByText(/2 satır teslim edildi/);
   });
 
   it('okutulan parça iki satırda duruyorsa (kalitesi ayrı) biri seçilmez, satırdan seçilmesi istenir', async () => {
     sepet = [s(), s({ malzemeId: 10, ad: 'Örnek kapak', partiId: 6 }), s({ malzemeId: 10, ad: 'Örnek kapak', partiId: 6, kaliteDurumu: 'sartli' })];
     await kur(MALZEME('LOT:ORN-6', 10, 6));
-    bas('Gönder: Örnek mil, 12 adet', 'Gönder');
+    bas('Teslim et: Örnek mil, 12 adet', 'Teslim et');
     const kutu = await kontrolKutusu();
     expect(await okutTon('LOT:ORN-6')).toBe('uyari');
     expect([within(kutu).getAllByRole('listitem').length, kutu.textContent]).toEqual([1, expect.stringContaining('birden çok satırda duruyor')]);
@@ -329,13 +329,13 @@ describe('4868 İşim ekranı', () => {
     let coz: () => void = () => undefined;
     sepet = [s()];
     const i = await kur({ 'GET /stok/teslim-kutusu/kod-coz?kod=LOC%3AIST-4': () => new Promise((r) => { coz = () => { r(json(200, { tur: 'yer', yer: { ...uc(4), tur: 'istasyon' }, satirlar: null })); }; }) });
-    bas(/^Gönder/, 'Gönder');
+    bas(/^Teslim et/, 'Teslim et');
     await kontrolKutusu();
     let c: Promise<unknown> = Promise.resolve();
     await act(async () => { c = ekran!.okut('LOC:IST-4'); await new Promise((r) => { setTimeout(r, 5); }); });
     await onayla('Vazgeç');
     await kapandi();
-    bas(/^Gönder/, 'Gönder');
+    bas(/^Teslim et/, 'Teslim et');
     await kontrolKutusu();
     await act(async () => { coz(); await c; });
     expect([yazilan(i), ekran!.acik]).toEqual([[], true]);
@@ -373,7 +373,7 @@ describe('4868 İşim ekranı', () => {
   it('kutu açıkken okutulan etiket yeni kutu açmaz; iş değişince kutu kayıtsız kapanır', async () => {
     gelenler = [t(1)]; sepet = [s()];
     const i = await kur();
-    bas(/^Gönder/, 'Gönder');
+    bas(/^Teslim et/, 'Teslim et');
     await kontrolKutusu();
     let c: unknown;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
@@ -395,7 +395,7 @@ describe('4868 İşim ekranı', () => {
   it('okunamayınca satır ve sayı yazılmaz, sıradaki iş "okunamadı"; yetkisizde ve kapsam dışında nedeni yazar', async () => {
     sepet = [s()];
     await kur({ 'GET /stok/teslim-kutusu/is-malzemeleri?istasyonId=3': () => json(500, { kod: 'HATA', mesaj: 'x' }) }, OPERATOR, '');
-    await waitFor(() => { expect(bolge('Gönder').textContent).toContain('Malzeme okunamadı'); });
+    await waitFor(() => { expect(bolge('Teslim et').textContent).toContain('Malzeme okunamadı'); });
     expect([ekran!.siradaki, screen.queryByText('Örnek mil')]).toEqual([{ hal: 'okunamadi' }, null]);
     cleanup();
     await kur({}, { ...OPERATOR, islemler: [] }, '');
@@ -426,7 +426,7 @@ describe('4868 İşim ekranı', () => {
     expect(within(await kontrolKutusu()).getAllByRole('listitem')).toHaveLength(2);
     act(() => { ekran!.yap('iste'); });
     expect(within(await kontrolKutusu()).getAllByRole('listitem'), 'açık kutunun üstüne ikincisi açılmaz').toHaveLength(2);
-    await onayla(/^Gönder ve etiket bas/);
+    await onayla(/^Teslim et ve etiket bas/);
     await kapandi();
     expect(yazilan(i)).toHaveLength(2);
   });
@@ -440,7 +440,7 @@ describe('4868 İşim ekranı', () => {
       const bekle = new Promise<void>((r) => { birak = r; });
       const i = await kur({ 'POST /stok/teslimler/gonder': () => bekle.then(cevap) });
       act(() => { ekran!.yap('gonder'); });
-      await onayla(/^Gönder ve etiket bas/);
+      await onayla(/^Teslim et ve etiket bas/);
       await waitFor(() => { expect(yazilan(i)).toHaveLength(1); });
       act(() => { isSec(2); });
       await act(async () => { birak(); await Promise.resolve(); });
@@ -466,11 +466,11 @@ describe('4868 İşim ekranı', () => {
     await onayla('Teslim al');
     await kapandi();
     expect(ekran!.siradaki).toEqual({ hal: 'bekliyor' });
-    expect((dugme(/^Gönder: Örnek mil, 10 adet/, 'Gönder') as HTMLButtonElement).disabled).toBe(true);
+    expect((dugme(/^Teslim et: Örnek mil, 10 adet/, 'Teslim et') as HTMLButtonElement).disabled).toBe(true);
     act(() => { ekran!.yap('gonder'); });
     expect(screen.queryByRole('list', { name: 'Kontrol et' })).toBeNull();
     await act(async () => { birak(); await Promise.resolve(); });
-    await waitFor(() => { expect((dugme(/^Gönder: Örnek mil, 6 adet/, 'Gönder') as HTMLButtonElement).disabled).toBe(false); });
+    await waitFor(() => { expect((dugme(/^Teslim et: Örnek mil, 6 adet/, 'Teslim et') as HTMLButtonElement).disabled).toBe(false); });
   });
 
   it('görevden açılan kutu eski sayıyla göndermez: sayı yeniden okunur, değiştiyse kutu söyler (4698)', async () => {
@@ -480,7 +480,7 @@ describe('4868 İşim ekranı', () => {
     act(() => { ekran!.yap('gonder'); });
     await screen.findByText(/Sayı değişti: şimdi 18\b/);
     await onayla('Yeni hâlini göster');
-    await onayla('Gönder ve etiket bas');
+    await onayla('Teslim et ve etiket bas');
     await kapandi();
     expect(yazilan(i).map((x) => (x[1] as { miktar: string }).miktar)).toEqual(['18.000']);
   });
@@ -489,26 +489,26 @@ describe('4868 İşim ekranı', () => {
     const MONTAJ = { istasyonId: 5, kod: 'IST-5', ad: 'Montaj', opNo: 30 };
     sepet = [s(), s({ malzemeId: 10, ad: 'Örnek kapak', partiId: 6, sonraki: MONTAJ }), s({ malzemeId: 11, ad: 'Örnek pim', partiId: 7, sonraki: MONTAJ })];
     const i = await kur({ ...YER(4, 'Taşlama'), ...YER(5, 'Montaj') });
-    bas('Sonraki istasyona gönder (3)', 'Gönder');
+    bas('Sonraki istasyona teslim et (3)', 'Teslim et');
     expect((await kontrolKutusu()).closest('[role=dialog]')!.textContent).toContain('yalnız oraya gidenler kaydedilir');
     expect(await okutTon('LOC:IST-4')).toBe('tamam');
     expect(await okutTon('LOC:IST-5')).toBe('tamam');
     await kapandi();
     expect(yazilan(i).map((x) => (x[1] as { malzemeId: number }).malzemeId)).toEqual([9, 10, 11]);
-    expect(await screen.findByText(/2 satır gönderildi/), 'kalan ikisi tek iletiyle').toBeTruthy();
+    expect(await screen.findByText(/2 satır teslim edildi/), 'kalan ikisi tek iletiyle').toBeTruthy();
   });
 
   it('madde 18: cevabı kaybolan gönderim başka kutuya okutularak eklenince de eski kimliğiyle gider', async () => {
     let kopuk = true;
     sepet = [s(), s({ malzemeId: 10, ad: 'Örnek kapak', partiId: 6 })];
     const i = await kur({ ...YER(4, 'Taşlama'), ...MALZEME('LOT:ORN-6', 10, 6), 'POST /stok/teslimler/gonder': () => (kopuk ? Promise.reject(new TypeError('ağ')) : json(200, { teslim: t(51) })) });
-    bas(/^Gönder: Örnek kapak/, 'Gönder');
+    bas(/^Teslim et: Örnek kapak/, 'Teslim et');
     await kontrolKutusu();
     expect(await okutTon('LOC:IST-4')).toBe('hata');
     fireEvent.click(within(await kontrolKutusu()).getByText('Kapat'));
     await kapandi();
     kopuk = false;
-    bas(/^Gönder: Örnek mil/, 'Gönder');
+    bas(/^Teslim et: Örnek mil/, 'Teslim et');
     await kontrolKutusu();
     expect(await okutTon('LOT:ORN-6')).toBe('tamam');
     expect(await okutTon('LOC:IST-4')).toBe('tamam');

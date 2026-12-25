@@ -5,7 +5,9 @@ import { uc } from '#cekirdek/uc.ts';
 import { isDurumlari } from '#cekirdek/zamanlayici.ts';
 import type { IsDurumu } from '#cekirdek/zamanlayici.ts';
 import { varsayilanGunlukDizini } from '#cekirdek/gunluk-dosyasi.ts';
-import { bulunamadi } from '#cekirdek/hata.ts';
+import { bulunamadi, yetkiYok } from '#cekirdek/hata.ts';
+import { islemVarMi } from '#cekirdek/yetki.ts';
+import { sorunAyrintisiSemasi, sorunDurumGovdesi, sorunNotGovdesi, sorunParametresi, sorunlarCevabi, sorunlarSorgusu } from '#paylasilan/sozlesme/sorun.ts';
 import { ayrintiCevabi, denemeKopyasiCevabi, disBaglantilarCevabi, ekranAcilisGovdesi, ekranAcilisYazildiCevabi, ekranHatalariCevabi, ekranHatalariSorgusu, ekranHatasiGovdesi, ekranHatasiYazildiCevabi, veritabaniCevabi, gunlukCevabi, gunlukSorgusu, kapanmaAyrintisiSemasi, kapanmaParametresi, kapanmalarCevabi, metriklerCevabi, olculerCevabi, saatOzetiSemasi, saatlikCevabi, saatlikSorgusu, saglikCevabi, suAnCevabi, yukCevabi, yukSorgusu } from '#paylasilan/sozlesme/saglik.ts';
 import type { SaatOzeti } from '#paylasilan/sozlesme/saglik.ts';
 import { disBaglantilar, SUREC_DIS_BAGLANTI_KAYNAGI } from './dis-baglanti.ts';
@@ -19,6 +21,9 @@ import { YOKLAMA_SURE_SINIRI_MS, saatlikBaslangic } from './kurallar.ts';
 import { metrikSaatleriOku } from './sorgular.ts';
 import { SUREC_SU_AN_KAYNAGI, SU_AN_UCU_ADRESI, suAnTopla } from './su-an.ts';
 import type { SuAnKaynagi } from './su-an.ts';
+import type { CalisanSurum } from './sorun/kurallar.ts';
+import { surecKuyrugu, type SorunKuyrugu } from './sorun/kuyruk.ts';
+import { sorunAyrintisi, sorunDurumuYaz, sorunNotuYaz, sorunlarListesi, surecYazici } from './sorun/servis.ts';
 import { surecYuku } from './yuk.ts';
 import type { YukToplayici } from './yuk.ts';
 import type { YedekBilgisi } from './kurallar.ts';
@@ -53,6 +58,11 @@ export interface SaglikKaynagi {
   suAn?: Omit<SuAnKaynagi, 'acilis'>;
   yuk?: Pick<YukToplayici, 'oku' | 'sunucuAcilis'>;
   disBaglanti?: DisBaglantiKaynagi;
+  // Sorun kuyruğu ve çalışan sürüm (5110); verilmezse süreçtekiler.
+  sorunKuyrugu?: SorunKuyrugu;
+  calisanSurum?: () => CalisanSurum;
+  // Sorun uçlarının saati; verilmezse gerçek saat.
+  simdi?: () => Date;
 }
 
 async function surecDiskDizinleri(db: Db): Promise<DiskDizinleri> {
@@ -66,6 +76,8 @@ const SUREC_KAYNAGI: SaglikKaynagi = {
 
 // Süre sınırı parametredir ki test kısa bir sınırla asılı veritabanını sınayabilsin.
 export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi = SUREC_KAYNAGI) {
+  const simdi = kaynak.simdi ?? (() => new Date());
+  const kuyruk = kaynak.sorunKuyrugu ?? surecKuyrugu;
   const gitOkuyucu = onbellekliOkuyucu(kaynak.gitOku);
   const olayDongusu = olayDongusuOlceri();
   const otomatikAcilisOku = kaynak.gorevSorgula === undefined ? undefined : onbellekliOtomatikAcilis(kaynak.gorevSorgula);
@@ -143,7 +155,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       }),
     }),
     // Ekran hataları (3668 C): her oturum kendi ekranının hatasını bildirir (kişi oturumdan alınır); okumak ayrıntı işlemini ister.
-    // İstemci aynı hatayı dakikada en çok bir kez yollar; sunucu kişi başına dakikada 20 istekle sınırlar ve aynı hatayı tek satırda sayar.
+    // İstemci aynı hatayı dakikada en çok bir kez yollar; sunucu kişi başına dakikada 20 istekle sınırlar; kayıt kuyruktan yazılır (sorun/kuyruk.ts).
     // Denetim gövdesizdir: kalıcı defter bu uçtan şişmez (3668 C, Risk S1).
     uc({
       yontem: 'POST',
@@ -153,8 +165,8 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       denetim: 'govdesiz',
       govde: ekranHatasiGovdesi,
       cevap: ekranHatasiYazildiCevabi,
-      isle: async ({ db, kullanici, govde }) => {
-        await ekranHatasiKaydet(db, kullanici.id, govde);
+      isle: ({ kullanici, govde }) => {
+        ekranHatasiKaydet(kullanici.id, govde, kuyruk);
         return { kaydedildi: true as const };
       },
     }),
@@ -165,6 +177,48 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       sorgu: ekranHatalariSorgusu,
       cevap: ekranHatalariCevabi,
       isle: ({ db, sorgu }) => ekranHatalariListesi(db, sorgu.donem, new Date()),
+    }),
+    // Sorunlar (5110): ekran ve sunucu hatası, takılma, kapanma ve düşen iş tek listede, durumuyla.
+    uc({
+      yontem: 'GET',
+      yol: '/saglik/sorunlar',
+      yetki: 'saglik.ayrinti-oku',
+      sorgu: sorunlarSorgusu,
+      cevap: sorunlarCevabi,
+      isle: ({ db, sorgu }) => sorunlarListesi(db, sorgu, simdi(), kuyruk),
+    }),
+    uc({
+      yontem: 'GET',
+      yol: '/saglik/sorunlar/:id',
+      yetki: 'saglik.ayrinti-oku',
+      parametre: sorunParametresi,
+      cevap: sorunAyrintisiSemasi,
+      isle: ({ db, parametre }) => sorunAyrintisi(db, parametre.id, simdi()),
+    }),
+    // Cevap örnekleri de taşır: yazan kişinin okuma işlemi de aranır.
+    uc({
+      yontem: 'POST',
+      yol: '/saglik/sorunlar/:id/durum',
+      yetki: 'guvenlik.yonet',
+      parametre: sorunParametresi,
+      govde: sorunDurumGovdesi,
+      cevap: sorunAyrintisiSemasi,
+      isle: ({ db, kullanici, parametre, govde }) => {
+        if (!islemVarMi(kullanici, 'saglik.ayrinti-oku')) throw yetkiYok();
+        return sorunDurumuYaz(db, parametre.id, govde, kullanici.id, simdi(), (kaynak.calisanSurum ?? (() => surecYazici.calisan()))());
+      },
+    }),
+    uc({
+      yontem: 'POST',
+      yol: '/saglik/sorunlar/:id/not',
+      yetki: 'guvenlik.yonet',
+      parametre: sorunParametresi,
+      govde: sorunNotGovdesi,
+      cevap: sorunAyrintisiSemasi,
+      isle: ({ db, kullanici, parametre, govde }) => {
+        if (!islemVarMi(kullanici, 'saglik.ayrinti-oku')) throw yetkiYok();
+        return sorunNotuYaz(db, parametre.id, govde, simdi());
+      },
     }),
     // Ölçüler (4625): ekran açılış süresi, son 7 gün rota başına. Zamanında biten iş emri plan modülündedir.
     uc({

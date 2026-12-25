@@ -242,6 +242,8 @@ function sadeGorunum(menu: IkinciMenuTanimi | null, acik: boolean): IkinciMenuTa
 
 // Telefonda tek maddelik şeridi çizilmeyen sayfalar: başlıkları kendi ekranlarındadır, şerit yalnız işi aşağı iter.
 const TELEFONDA_SERITSIZ: ReadonlySet<string> = new Set(['/uretim-terminali', '/kuyruk']);
+// 4875 a: tek maddesi olan kişide şeridi hiçbir genişlikte çizilmeyen sayfalar; gidilecek başka madde yoktur, sekmeler sayfanın kendisindedir.
+const TEK_MADDEDE_SERITSIZ: ReadonlySet<string> = new Set(['/bildirim-merkezi']);
 
 // Firma adı (kabuk.kurum-adi) kabuğa buradan gelir; sekme başlığı "<Firma> CORE" olur, girilmemişse yalnız "CORE".
 // Kurulu uygulamanın adı (PWA) kurulumda sabitlenir; o yalnız CORE kalır.
@@ -469,6 +471,8 @@ export function Kabuk({
 
   // Tam ekran yalnız çerçeveli sayfadadır ve hatırlanmaz: sayfa değişince kapanır.
   const cerceveli = ikinci?.cerceveli === true;
+  const tekMadde = ikinci !== null && menuMaddeleri(ikinci).length === 1;
+  const seritsiz = ikinci !== null && tekMadde && TEK_MADDEDE_SERITSIZ.has(ikinci.kok);
   const kapaliAdres = yolKapaliMi(konum.pathname, kapali);
   const tamEkranAcik = tamEkran && cerceveli;
   const telefon = useTelefon();
@@ -525,8 +529,8 @@ export function Kabuk({
       <div
         ref={kok}
         className="tc-kabuk"
-        data-ikinci={ikinci ? '' : undefined}
-        data-ikinci-tek={ikinci && TELEFONDA_SERITSIZ.has(ikinci.kok) && menuMaddeleri(ikinci).length === 1 ? '' : undefined}
+        data-ikinci={ikinci && !seritsiz ? '' : undefined}
+        data-ikinci-tek={ikinci && tekMadde && TELEFONDA_SERITSIZ.has(ikinci.kok) ? '' : undefined}
         data-ust-yuva={ustYuvaSayisi > 0 ? '' : undefined}
         data-alt-menusuz={altMenusuzSayisi > 0 ? '' : undefined}
         data-cerceveli={cerceveli ? '' : undefined}
@@ -680,7 +684,7 @@ export function Kabuk({
 
         {/* Yeni ekran menünün maddelerini kendi sekmesi olarak çizer; şerit yalnız çizilmez, menü açık kalır: çerçeveli düzen,
             tam ekran ve sayaçlar kökün menüsünden gelmeye devam eder. */}
-        {ikinci && !yeniEkranAdresiMi(konum.pathname) && (
+        {ikinci && !seritsiz && !yeniEkranAdresiMi(konum.pathname) && (
           <IkinciMenu menu={ikinci} adres={konum.pathname} sayaclar={sayaclar} />
         )}
 

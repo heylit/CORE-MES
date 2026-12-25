@@ -122,6 +122,12 @@ export function siparisProjeleri(db: Db, siparisId: number): Promise<ProjeSatiri
   );
 }
 
+export function siparisProjeBaglari(db: Db, siparisIdler: readonly number[]): Promise<{ siparisId: number; projeId: number }[]> {
+  return db.sorgu<{ siparisId: number; projeId: number }>(
+    'SELECT siparis_id AS "siparisId", proje_id AS "projeId" FROM projeler_proje_siparis WHERE siparis_id = ANY($1::int[]) ORDER BY proje_id', [siparisIdler],
+  );
+}
+
 export interface KilitliProje {
   firma_id: number | null; firma_kodu: string | null; siparis_id: number | null; butce_tutari: string | null; butce_para_birimi: string | null; durum: string;
 }

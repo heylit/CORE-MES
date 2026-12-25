@@ -1398,6 +1398,8 @@ const planOnTalepSemasi = z.object({
   dagilim: z.array(z.object({ emirId: z.number().int(), emirNo: z.string(), miktar: z.number(), gerekenTarih: z.string() })).optional(),
   stokBilinmiyor: z.boolean(),
   hesap: z.object({ eksik: z.number(), siparis: z.number(), talep: z.number(), yoksayilan: z.number() }),
+  // 5151: eksik bulunmadan düşülen, bitmiş işten kalan hazır parça adedi (işe verilmesi Planlama onayı bekler); düşen yoksa gelmez.
+  hazirParca: z.number().optional(),
 });
 // 3429-3 F3: onaylı satış siparişinin "Satın al" kalemi, talebe bağlanmamışsa (iptal edilen talepteki bağ sayılmaz). Miktar kalemin, birim
 // kartın stok birimi; gereken tarih boştur (kalem plana girmez), müşteri termini

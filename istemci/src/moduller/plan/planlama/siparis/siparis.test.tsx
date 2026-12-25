@@ -31,7 +31,7 @@ describe('P2 Siparişler', () => {
   it('yönetici siparişi açar; elle çarpan ve tutar formu yoktur, termin yerinde pasif, kayda yazma gitmez (reddedilen)', async () => {
     const govdeler: unknown[] = [];
     const istekler = sunucuKur(YONETICI, KAYIT, { govdeler });
-    ac('/plan/ysiparis');
+    ac('/plan/siparisler?eski=ysiparis');
     await parca('ysiparis');
     s1Ac();
     const acilim = acilimAl();
@@ -49,7 +49,7 @@ describe('P2 Siparişler', () => {
     const deger = structuredClone(CALISMA_DEGERI);
     (deger.D.siparisler as Record<string, unknown>[]).push(...[31, 32, 33, 34, 35, 36].map((id) => ({ id: String(id), urun: 'U1', adet: 400, termin: '2099-01-01 17:00', havuz: true })));
     sunucuKur({ ...YONETICI, islemler: [...YONETICI.islemler, 'sayfa.uretim-emirleri' as Islem] }, [{ ...KAYIT[0]!, deger }]);
-    ac('/plan/ysiparis');
+    ac('/plan/siparisler?eski=ysiparis');
     await parca('ysiparis');
     const liste = screen.getByRole('heading', { name: 'Planda olmayan siparişler (6)' }).closest('section')!;
     expect(liste.compareDocumentPosition(screen.getByRole('region', { name: 'Isı haritası' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -60,7 +60,7 @@ describe('P2 Siparişler', () => {
 
   it('Esc açılımı kapatır, odak hücreye döner', async () => {
     sunucuKur(YONETICI, KAYIT);
-    ac('/plan/ysiparis');
+    ac('/plan/siparisler?eski=ysiparis');
     await parca('ysiparis');
     const hucre = screen.getAllByRole('button', { name: /^S1, / })[0]!;
     fireEvent.click(hucre);
@@ -72,7 +72,7 @@ describe('P2 Siparişler', () => {
 
   it('Kapat düğmesiyle kapanınca da odak hücreye döner', async () => {
     sunucuKur(YONETICI, KAYIT);
-    ac('/plan/ysiparis');
+    ac('/plan/siparisler?eski=ysiparis');
     await parca('ysiparis');
     const hucre = screen.getAllByRole('button', { name: /^S1, / })[0]!;
     fireEvent.click(hucre);
@@ -85,7 +85,7 @@ describe('P2 Siparişler', () => {
 
   it("plan yazmayan kişi form açamaz: termin yerinde pasif, Kokpit'te seçeneği Kokpit'i sipariş seçili açar (4246); kâr kartı kilitli (reddedilen)", async () => {
     sunucuKur(MALIYETSIZ, KAYIT);
-    ac('/plan/ysiparis');
+    ac('/plan/siparisler?eski=ysiparis');
     await parca('ysiparis');
     s1Ac();
     expect(screen.queryByRole('form')).toBeNull();
@@ -100,7 +100,7 @@ describe('P2 Siparişler', () => {
 
   it('sunucu kayıt yazmayı vermiyorsa (ben.yazabilir false) yönetici de form görmez', async () => {
     sunucuKur(YONETICI, KAYIT, { yazabilir: false });
-    ac('/plan/ysiparis');
+    ac('/plan/siparisler?eski=ysiparis');
     await parca('ysiparis');
     s1Ac();
     expect(within(acilimAl()).queryByRole('form')).toBeNull();
@@ -109,7 +109,7 @@ describe('P2 Siparişler', () => {
   it('motor gereken araçlar yerinde pasif, değerlendirme düğmeyle istenir (açılışta istek gitmez); kâr tablosunda tutar yazılır', async () => {
     const govdeler: unknown[] = [];
     const istekler = sunucuKur(YONETICI, KAYIT, { govdeler });
-    ac('/plan/ysiparis');
+    ac('/plan/siparisler?eski=ysiparis');
     await parca('ysiparis');
     tumAc();
     // Parti bölme altındaki not motor notu değildir: bölme Üretim emirlerinde yapılır, etkisi burada ölçülür (1980). Kâr tablosu yazar (2053-2 a).
@@ -137,7 +137,7 @@ describe('P2 kâr tablosu (2053-2 a)', () => {
     Object.assign(deger.D.tezgahlar[0]!, { ucret: 10_000 }); Object.assign(deger.D.fasoncular[0]!, { fiyat: 1 }); deger.plan.ops['S1.a2'].m = '@F1';
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, [{ ...KAYIT[0]!, deger }], { govdeler });
-    ac('/plan/ysiparis');
+    ac('/plan/siparisler?eski=ysiparis');
     await parca('ysiparis');
     tumAc();
     const tablo = screen.getByRole('table', { name: 'Siparişler: maliyet ve kâr' });
@@ -162,7 +162,7 @@ describe('P2 kâr tablosu (2053-2 a)', () => {
     const bos = structuredClone(deger); Object.assign(bos.D.siparisler[0]!, { gelir: null });
     const g2: unknown[] = [];
     sunucuKur(YONETICI, [{ ...KAYIT[0]!, deger: bos }], { govdeler: g2 });
-    ac('/plan/ysiparis');
+    ac('/plan/siparisler?eski=ysiparis');
     await parca('ysiparis');
     tumAc();
     fireEvent.click(dugme('Fiyatsızlara önerilen fiyatı yaz'));
@@ -177,7 +177,7 @@ describe('P2 örtüşme kartı (486/2 a)', () => {
     Object.assign(deger.D.siparisler[1]!, { ortus: true });
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, [{ ...KAYIT[0]!, deger }], { govdeler });
-    ac('/plan/ysiparis');
+    ac('/plan/siparisler?eski=ysiparis');
     await parca('ysiparis');
     tumAc();
     const kapat = dugme('S2 örtüşmesini kapat');

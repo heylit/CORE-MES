@@ -35,13 +35,12 @@ export function EkranHatalariSekmesi({ donem, donemYaz, secili, sec, simdi = Dat
       <>
         {q.data.satirlar.length === 0 ? (
           <div role="status">
-            <p>Bu dönemde ekran hatası yok.</p>
-            <p className="tc-sistem-soluk">Hata bildirimi açık; {q.data.sonBildirim === null ? 'bugüne kadar hiç bildirim gelmedi' : `son bildirim ${gunluSaat(q.data.sonBildirim, simdi)}`}. Dış izleyici oturumlarından ve dakikada 20'den çok gönderen ekranlardan bildirim gelmeyebilir.</p>
+            <p>Bu dönemde eski ekran hatası yok.</p>
           </div>
         )
           : <>
-            <div className="tc-izleme-genis"><Tablo etiket="Ekran hataları" sutunlar={sutunlar} satirlar={q.data.satirlar} satirAnahtari={(h) => String(h.id)} /></div>
-            <div className="tc-izleme-dar"><Kompakt etiket="Ekran hataları" satirlar={q.data.satirlar.map((h) => ({
+            <div className="tc-izleme-genis"><Tablo etiket="Eski ekran hataları" sutunlar={sutunlar} satirlar={q.data.satirlar} satirAnahtari={(h) => String(h.id)} /></div>
+            <div className="tc-izleme-dar"><Kompakt etiket="Eski ekran hataları" satirlar={q.data.satirlar.map((h) => ({
               anahtar: String(h.id), baslik: h.hata, ozet: [['Sayfa', h.sayfa], ['Kez', SAYI.format(h.kez)], ['Kişi sayısı', h.kisiSayisi], ['Son', gunluSaat(h.sonAn, simdi)], ['Sürüm', h.surum ?? '—']],
               secili: secili === h.id, eylem: ayrintiDugmesi(h),
             }))} /></div>
@@ -67,7 +66,6 @@ export function EkranHatalariSekmesi({ donem, donemYaz, secili, sec, simdi = Dat
       <div className="tc-sistem-aralik" role="group" aria-label="Dönem">
         {DONEMLER.map((p) => <button key={p.anahtar} type="button" aria-pressed={p.anahtar === donem} onClick={() => { donemYaz(p.anahtar); }}>{p.baslik}</button>)}
       </div>
-      <p className="tc-sistem-soluk">Aynı hata gruplanır; her ekran aynı hatayı dakikada en çok bir kez gönderir. Sayfa adresinden sorgu ve parça atılır. 90 gün saklanır; en çok 2.000 ayrı hata tutulur, dolunca yeni hata eklenmez.</p>
       {govde}
     </div>
   );

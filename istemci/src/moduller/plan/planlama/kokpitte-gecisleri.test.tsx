@@ -38,7 +38,7 @@ const verilenSiparis = () => casus.mock.calls.at(-1)?.[1];
 describe("4246 Kokpit geçişleri", () => {
   it("Siparişler: açılımdaki S1 Kokpit'te seçeneği Kokpit'i S1 seçili açar", async () => {
     sunucuKur(YONETICI, siparisKaydi());
-    ac('/plan/ysiparis');
+    ac('/plan/siparisler?eski=ysiparis');
     await parca('ysiparis');
     fireEvent.click(screen.getAllByRole('button', { name: /^S1, / })[0]!);
     fireEvent.click(screen.getByRole('button', { name: /^S1 Kokpit'te/ }));
@@ -50,7 +50,7 @@ describe("4246 Kokpit geçişleri", () => {
     const deger = structuredClone(CALISMA_DEGERI);
     deger.dataVer = deger.plan.dataVer + 1;
     sunucuKur(YONETICI, siparisKaydi(deger));
-    ac('/plan/ysiparis');
+    ac('/plan/siparisler?eski=ysiparis');
     const kap = await parca('ysiparis');
     fireEvent.click(within(kap).getByRole('button', { name: "Planı Kokpit'te güncelle" }));
     expect(casus).toHaveBeenCalledTimes(1);

@@ -1,5 +1,5 @@
 import type { Islem } from '#paylasilan/islemler.ts';
-import type { IkinciMenuMaddesi, IkinciMenuTanimi } from '#paylasilan/sayfa-tanimi.ts';
+import { telefondaKapaliMi, type IkinciMenuMaddesi, type IkinciMenuTanimi } from '#paylasilan/sayfa-tanimi.ts';
 import { IKINCI_MENULER, SAYFALAR, TUM_IKINCI_MENULER, kokIslemleri, maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
 
@@ -28,6 +28,10 @@ export function ikinciMenuyuSuz(tanim: IkinciMenu, islemler: readonly string[]):
     .filter((g) => g.maddeler.length > 0);
   return gruplar.length === 0 ? null : { ...tanim, gruplar };
 }
+
+// Telefon profilinde açılmayan maddeler (`telefondaAcik`) menüde de yoktur.
+export const TELEFON_MENU_TANIMLARI: readonly IkinciMenu[] = IKINCI_MENU_TANIMLARI
+  .map((t) => ({ ...t, gruplar: t.gruplar.map((g) => ({ ...g, maddeler: g.maddeler.filter((m) => !telefondaKapaliMi(SAYFALAR, m.yol)) })).filter((g) => g.maddeler.length > 0) }));
 
 // Sayfanın menüsü: kullanıcı sayfayı görmüyorsa ya da hiçbir maddesini göremiyorsa menü açılmaz.
 export function acikIkinciMenu(

@@ -200,3 +200,17 @@
 .tc-eposta-olay-basi { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-eposta-olay-onizleme { position: static; min-height: calc(var(--dokunma) * 16); }
 .tc-eposta-olay-cerceve { width: 100%; height: calc(var(--dokunma) * 16); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel); }
+/* 4875 a: bildirim ayarları tek düzey liste; dar ekranda tek seçim. */
+.tc-bildirim-ayarlari { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.tc-bildirim-ayarlari > .tc-ayar-bolum { min-inline-size: 0; }
+.tc-bildirim-ayar-listesi { display: none; }
+@media (min-width: 1024px) {
+  .tc-bildirim-ayarlari { grid-template-columns: calc(var(--dokunma) * 5) minmax(0, 1fr); }
+  .tc-bildirim-ayar-listesi { display: grid; gap: var(--b-2); }
+  .tc-bildirim-ayar-secimi { display: none; }
+}
+.tc-bildirim-ayar-grubu { margin: 0; padding: var(--b-2) var(--b-3) var(--b-1); color: var(--muted); font-size: var(--yazi-s); font-weight: 600; }
+.tc-bildirim-ayar-maddesi { display: flex; align-items: center; gap: var(--b-2); inline-size: 100%; min-block-size: var(--dokunma); padding: 0 var(--b-3); border: 0; border-radius: var(--yari-1); background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.tc-bildirim-ayar-maddesi:hover { background: var(--panel2); }
+.tc-bildirim-ayar-maddesi[aria-current="page"] { background: var(--secili-zemin); color: var(--secili-yazi); }
+.tc-bildirim-ayar-maddesi:focus-visible { outline: 2px solid var(--hazard); outline-offset: -2px; }

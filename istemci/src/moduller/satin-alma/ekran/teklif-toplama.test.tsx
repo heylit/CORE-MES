@@ -102,6 +102,19 @@ describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
     expect(kart.textContent).not.toContain('ORN Firma');
   });
 
+  it('5124: çizim sayısı talebe götürür; telefonda kalemler kapalı gelir', () => {
+    kur(talep({ cizimSayisi: 2 }));
+    const { unmount } = ciz();
+    const kart = () => screen.getByRole('region', { name: 'Talep ve kalem bilgisi' });
+    expect(within(kart()).getByRole('link', { name: '2 çizim' }).getAttribute('href')).toMatch(/^\/satin-alma\/talepler\?talep=./);
+    expect(kart().querySelectorAll('details')).toHaveLength(1);
+    unmount();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 479px)', media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    ciz();
+    expect([...kart().querySelectorAll('details')].map((x) => x.open)).toEqual([true, false]);
+    vi.unstubAllGlobals();
+  });
+
   it('5125: malzeme talebinde hizmet sütunları ve boş bilgiler çizilmez', () => {
     kur(talep());
     ciz();

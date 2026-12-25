@@ -52,7 +52,7 @@ function kur(tmiEk: Record<string, unknown> = {}) {
     if (yol === '/stok/teslim-kutusu/is-malzemeleri') return cevap({ isler: [] });
     if (yol === '/stok/teslim-kutusu/istasyon-sepetleri') {
       istekler.push({ yontem: 'GET', yol, govde: null });
-      const parca = { malzemeId: 9, kod: 'DN-1', ad: 'Deneme parça', birim: 'adet', partiId: null, statuId: null, miktar: String(h.saglam), koken: 'uretim', sonraki: null };
+      const parca = { malzemeId: 9, kod: 'DN-1', ad: 'Deneme parça', birim: 'adet', partiId: null, statuId: null, miktar: String(h.saglam), koken: 'uretim', sonraki: null, sonrakiYok: 'son-adim' };
       return cevap({ istasyon: { id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }, gelen: { bekleyen: [], yolda: h.yolda.filter((t) => String(t.uretimEmriId) === new URL(adres, 'http://tmi.yerel').searchParams.get('uretimEmriId')) }, cikan: h.saglam > 0 ? [parca] : [], edilen: [] });
     }
     if (h.kopuk && yol === '/arkon/kayitlar/counts/ekle') throw new TypeError('Failed to fetch');
@@ -315,7 +315,7 @@ describe('4721 sayımdan sonra çıkan sepet', () => {
   const sepetOkumasi = (l: Istek[]) => l.filter((i) => i.yol === '/stok/teslim-kutusu/istasyon-sepetleri').length;
   // Sepet kendiliğinden dakikada bir okunur; aşağıdaki beklemeler ondan çok kısadır.
   const KISA = { timeout: 6000 };
-  const bekliyor = (n: number) => waitFor(() => { expect(screen.getAllByRole('button', { name: new RegExp(`^Teslim et: .*bekliyor ${n}(,|$)`) }).length).toBeGreaterThan(0); }, KISA);
+  const bekliyor = (n: number) => waitFor(() => { expect(document.querySelector('.tc-akis [data-adim="et"]')?.textContent).toContain(n === 0 ? 'Parça yok' : `${String(n)} `); }, KISA);
   const calisan = async () => {
     const k = kur();
     k.h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 0, scrap: 0, state: 'running' };

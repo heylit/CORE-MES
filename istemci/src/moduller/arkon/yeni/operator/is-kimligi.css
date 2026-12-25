@@ -94,8 +94,6 @@
 @media (max-width: 899px) {
   .tc-ay1-genis > .tc-ik:not([data-bos]) > .tc-ik-bas { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "parca durum" "alan alan"; row-gap: var(--b-2); align-items: start; }
   .tc-ay1-genis > .tc-ay1-ritim .tc-ay1-daha-dugme { display: flex; }
-  /* Altı sütunlu tablo yarım ekrana sığmaz; özet satırı aynı listeyi pencerede açar. */
-  .tc-ay1-genis .tc-ay1-f-sol .tc-ay1-bekleyen-tablo { display: none; }
   .tc-ay1-genis > nav.tc-ay1-ritim button { position: relative; flex-direction: column; gap: 0; padding: var(--b-1); font-size: var(--yazi-xs); }
   .tc-ay1-genis > nav.tc-ay1-ritim button em { position: absolute; inset-block-start: var(--b-1); inset-inline-end: var(--b-1); }
   .tc-ay1-genis .tc-ay1-f-sag > .tc-ay1-tuslar { flex: 1 1 auto; }

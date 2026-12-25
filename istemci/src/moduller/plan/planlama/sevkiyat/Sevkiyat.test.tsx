@@ -31,7 +31,7 @@ describe('P6 Sevk takvimi', () => {
   saatiSabitle(() => calisma);
   it('Liste açılır: sipariş başına tek satır, geç satır üstte ve işaretli, sevk edilen en altta; çipler süzer, arama müşteride de arar; yalnız okur (izinli)', async () => {
     const istekler = sunucuKur(YONETICI, kayitlar(calisma) as never);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     const tablo = await screen.findByRole('table', { name: 'Siparişler' }, { timeout: 10000 });
     expect(screen.getByRole('heading', { name: 'Sevk takvimi', level: 2 })).toBeTruthy();
     expect(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Liste' }).getAttribute('aria-pressed')).toBe('true');
@@ -65,7 +65,7 @@ describe('P6 Sevk takvimi', () => {
 
   it('satır açılımı: bitiş akışı (plan geçmişi), sevk kaydı ve son adım; ikinci basış kapatır; "Kokpit\'te gör" siparişi seçip Kokpit sayfasını açar (3537 a)', async () => {
     const istekler = sunucuKur(YONETICI, kayitlar(calisma) as never);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     await screen.findByRole('table', { name: 'Siparişler' }, { timeout: 10000 });
     const s1 = screen.getByRole('button', { name: /^S1 ayrıntısı$/ });
     fireEvent.click(s1);
@@ -90,7 +90,7 @@ describe('P6 Sevk takvimi', () => {
 
   it('Sipariş × gün görünümü bugünkü ısı haritasıdır: durum satırı, sipariş × gün ızgarası; hücre açılımı neden ve bilgiyle açılır (kilit metni yok), Esc kapatır; Kokpit seçeneği Kokpit\'i açar', async () => {
     const istekler = sunucuKur(YONETICI, kayitlar(calisma) as never);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     await screen.findByRole('table', { name: 'Siparişler' }, { timeout: 10000 });
     gorunum('Sipariş × gün');
     expect(localStorage.getItem('tmi.sevkiyat.gorunum')).toBe('takvim');
@@ -114,7 +114,7 @@ describe('P6 Sevk takvimi', () => {
 
   it('Grafik görünümü dönem özeti ve bitiş akışıdır; dönem, ölçü ve gösterim seçimi özeti değiştirir; son görünüm hatırlanır', async () => {
     sunucuKur(YONETICI, kayitlar(calisma) as never);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     await screen.findByRole('table', { name: 'Siparişler' }, { timeout: 10000 });
     gorunum('Grafik');
     expect(screen.getByRole('heading', { name: 'Sevkiyat özeti' })).toBeTruthy();
@@ -131,14 +131,14 @@ describe('P6 Sevk takvimi', () => {
     expect(localStorage.getItem('tmi.sevkiyat.donem')).toBe('ay');
     // Yeniden açılışta son görünüm ve dönem gelir.
     cleanup();
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     expect(await screen.findByRole('heading', { name: 'Sevkiyat özeti' }, { timeout: 10000 })).toBeTruthy();
     expect(within(screen.getByRole('group', { name: 'Dönem' })).getByRole('button', { name: 'Ay' }).getAttribute('aria-pressed')).toBe('true');
   }, 20000);
 
   it('dönem seçici liste başlıklarını belirler', async () => {
     sunucuKur(YONETICI, kayitlar(calisma) as never);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     await screen.findByRole('table', { name: 'Siparişler' }, { timeout: 10000 });
     fireEvent.click(within(screen.getByRole('group', { name: 'Dönem' })).getByRole('button', { name: 'Ay' }));
     expect(screen.getByText('Sevk edildi', { selector: 'b' })).toBeTruthy();
@@ -150,7 +150,7 @@ describe('P6 Sevk takvimi', () => {
     localStorage.setItem('tmi.sevkiyat.gorunum', 'takvim');
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('767') || q.includes('1023'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
     sunucuKur(YONETICI, kayitlar(calisma) as never);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     const tablo = await screen.findByRole('table', { name: 'Siparişler' }, { timeout: 10000 });
     expect(tablo.closest('.tc-tablo-kap')?.getAttribute('data-kip')).toBe('kart');
     expect(within(screen.getByRole('group', { name: 'Görünüm' })).queryByRole('button', { name: 'Sipariş × gün' })).toBeNull();
@@ -165,7 +165,7 @@ describe('P6 Sevk takvimi', () => {
   it('tablette (1024 altı, 768 üstü) Yer ve Adet açılıma iner, satır eylemi simge düğmedir ve kap odaklanabilir bölgedir; Termin Plan bitişinin altında, Fark satırda kalır', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('1023'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
     sunucuKur(YONETICI, kayitlar(calisma) as never);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     const tablo = await screen.findByRole('table', { name: 'Siparişler' }, { timeout: 10000 });
     const basliklar = [...tablo.querySelectorAll('th')].map((th) => th.textContent);
     expect(basliklar).not.toContain('Termin');
@@ -183,27 +183,27 @@ describe('P6 Sevk takvimi', () => {
 
   it('plan kurulmamışsa ya da çalışma yoksa yalnız uyarı çıkar; çip, arama ve görünüm seçici çizilmez', async () => {
     sunucuKur(MALIYETSIZ, kayitlar({ ...calisma, plan: null }) as never);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     expect(await screen.findByText('Önce plan kurulmalı.', {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Durum süzgeci' })).toBeNull();
     expect(screen.queryByRole('searchbox', { name: 'Ara' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Görünüm' })).toBeNull();
     cleanup(); vi.unstubAllGlobals();
     sunucuKur(YONETICI);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     expect(await screen.findByText('Önce plan kurulmalı.', {}, { timeout: 10000 })).toBeTruthy();
   }, 20000);
 
   it('planlama okuması olmayan kişi görünümü açamaz (reddedilen)', async () => {
     sunucuKur(PLANLAMASIZ, kayitlar(calisma) as never);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     expect(await screen.findByText('Planlama sayfalarını görme yetkiniz yok.', {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByText('S1')).toBeNull();
   }, 20000);
 
   it('Dağılım görünümü: takvim günü ve matris hücresi siparişleri açar; termini o gün olan da listelenir; yalnız okur', async () => {
     const istekler = sunucuKur(YONETICI, kayitlar(calisma) as never);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     await screen.findByRole('table', { name: 'Siparişler' }, { timeout: 10000 });
     gorunum('Dağılım');
     expect(localStorage.getItem('tmi.sevkiyat.gorunum')).toBe('dagilim');
@@ -240,7 +240,7 @@ describe('P6 Sevk takvimi', () => {
     // Plan başlangıcı 02.03; gerçek saat 05.03 08:00 (saat 80). S2'nin plan bitişi 03.03 (saat 26): bugünden önce, sevk yok -> gecikmiş.
     vi.setSystemTime(planAni({ D: calisma.D, simdi: 80 }));
     sunucuKur(YONETICI, kayitlar(calisma) as never);
-    ac('/plan/sevkiyat');
+    ac('/plan/siparisler?eski=sevkiyat');
     await screen.findByRole('table', { name: 'Siparişler' }, { timeout: 10000 });
     gorunum('Dağılım');
     expect(screen.getByRole('button', { name: /^Gecikmiş \(1\)$/ })).toBeTruthy();

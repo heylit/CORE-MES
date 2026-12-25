@@ -139,6 +139,43 @@ describe('plan kaynak okuması: sipariş bedeli (gerçek PostgreSQL, 1460 a, 146
     await ortam!.sahip.tx((db) => db.sorgu("UPDATE uretim_emri SET durum = 'basladi', baslama = now() WHERE id = $1", [Number(eb)]));
     assert.deepEqual(await gelirler(), [0, 1000]);
   });
+  test('5146: telafi ve rework siparişten ikinci kez gelir almaz; telafi yalnız biten kaynağın eksiğini taşır, toplam kalem tutarını aşmaz', async () => {
+    // Satır 10 adet × 100; kaynak 10, telafi 3, rework 2 adet aynı satırda.
+    const acilan = [(await isEmirleriAc([yeniAdim()], 10, '2030-04-10'))[0]!, (await isEmirleriAc([yeniAdim()], 3, '2030-04-10'))[0]!, (await isEmirleriAc([yeniAdim()], 2, '2030-04-10'))[0]!];
+    const [kaynak, telafi, rework] = await ortam!.sahip.tx(async (db) => {
+      const firma = (await db.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Müşteri 5146', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+      const siparis = (await db.tek<{ id: number }>(`INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, para_birimi, kdv_orani, gecikme_ceza_orani, ceza_tavani_orani, olusturan_id, onaylayan_id, onay_zamani)
+        VALUES ('SS-2030-5146', 'onayli', $1, current_date, current_date + 30, 'TRY', 20, 0.5, 8, $2, $2, now()) RETURNING id`, [firma, yoneticiId]))!.id;
+      const emirler: { id: number; malzeme_no: number }[] = [];
+      for (const i of acilan) emirler.push((await db.tek<{ id: number; malzeme_no: number }>('SELECT e.id, e.malzeme_no FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id WHERE i.id = $1', [i]))!);
+      const satir = (await db.tek<{ id: number }>('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 10, 100) RETURNING id', [siparis, emirler[0]!.malzeme_no]))!.id;
+      const [k, t, r] = emirler.map((e) => e.id) as [number, number, number];
+      await db.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $1 WHERE id = ANY($2::int[])', [satir, [k, t, r]]);
+      await db.sorgu("UPDATE uretim_emri SET emir_turu = 'telafi', telafi_kaynak_emir_id = $2 WHERE id = $1", [t, k]);
+      await db.sorgu("UPDATE uretim_emri SET emir_turu = 'rework' WHERE id = $1", [r]);
+      return [k, t, r] as const;
+    });
+    const gelirler = async () => {
+      const g = ((await ortam!.vt.tx((db) => kaynakOku(db, okuyucu(true)))).ek as { siparisBedelleri: Record<string, { gelir: number | null; cezaOran: number | null }> }).siparisBedelleri;
+      assert.equal(g[String(telafi)]?.cezaOran, 0.5);
+      return [kaynak, telafi, rework].map((id) => g[String(id)]?.gelir);
+    };
+    assert.deepEqual(await gelirler(), [1000, 0, 0], 'kaynak açık: gelir kaynakta');
+    // Alt parça kolu (adedi parça, mamulü üst emrin adedinde) da ayrıca gelir almaz.
+    const { emir_turu: tur } = (await ortam!.sahip.tek<{ emir_turu: string }>('SELECT emir_turu FROM uretim_emri WHERE id = $1', [kaynak]))!;
+    await ortam!.sahip.sorgu('UPDATE uretim_emri SET emir_turu = $3, ust_emir_id = $2, bolunme_sira = 1, parca_emir_id = $2, parca_carpani = 2 WHERE id = $1', [rework, kaynak, tur]);
+    // Kalemde boş yer varken de: 20'lik kalemin 10'u kaynaktadır, kolun adedi kalanı doldurmaz.
+    const satirMiktari = (m: number) => ortam!.sahip.sorgu('UPDATE siparisler_siparis_satiri SET miktar = $2 WHERE id = (SELECT siparis_satiri_id FROM uretim_emri WHERE id = $1)', [kaynak, m]);
+    await satirMiktari(20);
+    assert.deepEqual(await gelirler(), [1000, 0, 0], 'alt parça kolu');
+    await satirMiktari(10);
+    // Kaynak 8 sağlamla biter ve plandan düşer: eksik 2 adedin geliri telafidedir (telafi 3 adet, fazlası gelir taşımaz).
+    await ortam!.sahip.tx(async (db) => {
+      await db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - interval '2 hours', bitis = now() - interval '1 hour', saglam_adet = 8 WHERE id = $1", [acilan[0]]);
+      await db.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now() - interval '2 hours', bitis = now(), saglam_adet = 8 WHERE id = $1", [kaynak]);
+    });
+    assert.deepEqual(await gelirler(), [undefined, 200, 0]);
+  });
   test('5143: kalan adımı yalnız fason olan emrin tutarı ve cezası da güncel siparişten; kapanan emir listeden düşer', async () => {
     const [tezgah, fason] = (await isEmirleriAc([yeniAdim(), yeniAdim({ ad: 'Deneme ikinci' })], 10, '2030-04-10')) as [number, number];
     const { emir, satir } = await ortam!.sahip.tx(async (db) => {

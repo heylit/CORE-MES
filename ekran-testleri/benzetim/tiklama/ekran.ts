@@ -27,6 +27,16 @@ const BASILI_TUTMA_MS = 1_600;
 
 export interface Cihaz { sayfa: Page; baglam: BrowserContext; hatalar: string[] }
 
+// Sunucunun 5xx cevabı kusurdur. Tek istisna: "meşgul" (503) denen istek ekranın yeniden sormasıyla sonuçlanırsa silinir; kişi hata görmemiştir.
+export function sunucuHatasiYaz(hatalar: string[], c: Response): void {
+  const yol = new URL(c.url()).pathname, kimlik = c.request().headers()['istek-kimligi'];
+  if (!yol.includes('/api/')) return;
+  const mesgul = `503 ${c.request().method()} ${yol}${kimlik === undefined ? '' : ` (istek ${kimlik})`}`;
+  if (c.status() >= 500) { hatalar.push(c.status() === 503 ? mesgul : `${String(c.status())} ${c.request().method()} ${yol}`); return; }
+  if (kimlik === undefined) return;
+  for (let i = hatalar.indexOf(mesgul); i >= 0; i = hatalar.indexOf(mesgul)) hatalar.splice(i, 1);
+}
+
 export async function cihazAc(tarayici: Browser, hesap: Hesap, secenek: { istasyon?: string } & BrowserContextOptions = {}): Promise<Cihaz> {
   const { istasyon, ...ek } = secenek;
   const dosya = oturumDosyasi(hesap);
@@ -45,7 +55,7 @@ export async function cihazAc(tarayici: Browser, hesap: Hesap, secenek: { istasy
   sayfa.setDefaultTimeout(BULMA_SURESI);
   const hatalar: string[] = [];
   sayfa.on('pageerror', (h) => { hatalar.push(`sayfa: ${h.message.slice(0, 200)}`); });
-  sayfa.on('response', (c) => { if (c.status() >= 500 && c.url().includes('/api/')) hatalar.push(`${String(c.status())} ${c.request().method()} ${new URL(c.url()).pathname}`); });
+  sayfa.on('response', (c) => { sunucuHatasiYaz(hatalar, c); });
   return { sayfa, baglam, hatalar };
 }
 
@@ -138,10 +148,10 @@ export async function listedenSec(sayfa: Page, ne: string, metinler: readonly (s
 // "Bana gelen" listesinde kapalı satırın düğmesi satırın bütün teslimlerini alır ("Al, 2 malzeme"); açık satırda her kartın kendi düğmesi vardır.
 export const AL_DUGMESI = /^Teslim al, |: Al(, \d+ malzeme)?$/;
 
-// Stok yer değiştirmeden önce ekran bir kez sorar ("Gönderiyor musun?", "Teslim alıyor musun?", 4868); operatör özeti görüp onaylar.
+// Stok yer değiştirmeden önce ekran bir kez sorar ("Teslim ediyor musun?", "Teslim alıyor musun?", 4868); operatör özeti görüp onaylar.
 // Soruyu bilmeyen eski sürümde pencere çıkmaz, senaryo orada da koşar (E1).
 export async function teslimiOnayla(sayfa: Page): Promise<void> {
-  const p = sayfa.getByRole('dialog', { name: /^(Gönderiyor|Teslim alıyor) musun\?$/ });
+  const p = sayfa.getByRole('dialog', { name: /^(Gönderiyor|Teslim ediyor|Teslim alıyor) musun\?$/ });
   if (!await p.waitFor({ state: 'visible', timeout: 2_000 }).then(() => true, () => false)) return;
   await tikla('Teslim onayı', p.getByRole('button', { name: /^(?!Vazgeç$|Kapat$)/ }).last());
 }
@@ -158,6 +168,21 @@ const mesaj = (metin: string): string => {
   try { return String((JSON.parse(metin) as { mesaj?: unknown }).mesaj ?? metin).slice(0, 300); } catch { return metin.slice(0, 300); }
 };
 
+// Ekran cevap alamadığı isteği aynı istek kimliğiyle yeniden sorar; ilk istek hâlâ sürüyorsa ara cevap 503'tür. Kişinin gördüğü son
+// cevaptır, karar da onundur. Yavaşlık gizlenmez: koşu çıktısına yazılır. Ekran yeniden sormazsa 503 son cevaptır ve adımı düşürür.
+const YENIDEN_SORMA_SURESI = 12_000;
+export async function sonCevap(ne: string, sayfa: Pick<Page, 'waitForResponse'>, ilk: Response, sure = YENIDEN_SORMA_SURESI): Promise<Response> {
+  const kimlik = ilk.request().headers()['istek-kimligi'];
+  let c = ilk;
+  while (c.status() === 503 && kimlik !== undefined) {
+    const sonraki = await sayfa.waitForResponse((x) => x.request().headers()['istek-kimligi'] === kimlik, { timeout: sure }).catch(() => null);
+    if (sonraki === null) break;
+    console.log(`YAVAŞ · ${ne} · ${new URL(c.url()).pathname} meşgul dedi, ekran yeniden sordu: ${String(sonraki.status())}`);
+    c = sonraki;
+  }
+  return c;
+}
+
 // Tıklamanın sunucuya yazdığı istek: ret uygulamanın cevabıdır ve senaryoyu düşürür. 404 uç adının değiştiğini gösterir (E1).
 // `soruyaDonen` red, ekranda onay penceresi açar ve çağıranın işidir.
 export async function yazmayiBekle(ne: string, sayfa: Page, yol: RegExp, is: () => Promise<void>, soruyaDonen: (red: unknown) => boolean = () => false): Promise<unknown> {
@@ -166,8 +191,9 @@ export async function yazmayiBekle(ne: string, sayfa: Page, yol: RegExp, is: () 
     .then((c) => { gelen = c; }, () => { /* aşağıda sorulur */ });
   await is();
   await bekleyen;
-  const c = gelen as Response | null;
-  if (c === null) throw new IstekGitmedi(`"${ne}" sunucuya istek göndermedi (${String(yol)})`);
+  const ilk = gelen as Response | null;
+  if (ilk === null) throw new IstekGitmedi(`"${ne}" sunucuya istek göndermedi (${String(yol)})`);
+  const c = await sonCevap(ne, sayfa, ilk);
   const metin = await c.text().catch(() => '');
   if (c.status() === 404) throw new EskimisSenaryo(`"${ne}": ${new URL(c.url()).pathname} yok (404)`);
   if (!c.ok()) throw new SayiHatasi(ne, 'kabul edilir', `${String(c.status())}: ${mesaj(metin)}`);

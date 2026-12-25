@@ -87,18 +87,21 @@ export class EmirSayfasi {
     await yazmayiBekle('Plana al', this.sayfa, /\/plana-al$/, () => tikla('Plana al', dugme(this.sayfa, 'Plana al')));
   }
 
-  // Üretim Terminali Hazırlık: her operasyon kendi satırından gönderilir; eksik hazırlık uyarısı geçilir.
+  // Üretim tablosunun Hazırlık sütunları: emrin işleri birlikte seçilip gönderilir; eksik hazırlık uyarısı geçilir. Sonuç, işler sırayla
+  // yazıldıktan sonra "N iş terminale gönderildi" diye söylenir.
   async terminaleGonder(emirNo: string, oplar: readonly number[]): Promise<void> {
-    await sayfaAc(this.sayfa, '/arkon/hazirlik');
-    for (const op of oplar) {
-      await yazmayiBekle(`Op ${String(op)} terminale gönder`, this.sayfa, /\/arkon\/belgeler\/pkgs\/.+\/yaz$/, async () => {
-        await tikla(`Op ${String(op)} terminale gönder`, dugme(this.sayfa, `${emirNo} Op ${String(op)} terminale gönder`), 30_000);
-        const p = await bekleGorunsun('Terminale gönder penceresi', this.sayfa.getByRole('dialog'));
-        // Tek uyarıda "Hepsini işaretle" çıkmaz; ilk kutu her iki hâlde de hepsini kapsar.
-        await varsaTikla(p.getByRole('checkbox').first());
-        await tikla('Gönder', p.getByRole('button', { name: /^\d+ işi gönder$/i }));
-      });
-    }
+    const s = this.sayfa;
+    const gonder = new RegExp(`^${String(oplar.length)} işi gönder$`);
+    await sayfaAc(s, '/arkon/uretim?bolum=tablo&sutunlar=hazirlik');
+    await tikla('Tablo seçenekleri', s.locator('summary[aria-label="Tablo seçenekleri"]'), 30_000);
+    await tikla('Toplu seç', dugme(s, 'Toplu seç'));
+    for (const op of oplar) await tikla(`Op ${String(op)} seçimi`, s.getByRole('checkbox', { name: `Seç: ${emirNo} OP ${String(op)}`, exact: true }), 30_000);
+    await tikla('Seçilenleri gönder', dugme(s.getByRole('toolbar', { name: 'Seçilen işler' }), gonder));
+    const p = await bekleGorunsun('Terminale gönder penceresi', s.getByRole('dialog', { name: /^Terminale gönder/ }), 30_000);
+    // Tek uyarıda "Hepsini işaretle" çıkmaz; ilk kutu her iki hâlde de hepsini kapsar.
+    await varsaTikla(p.getByRole('checkbox').first());
+    await yazmayiBekle('Terminale gönder', s, /\/arkon\/belgeler\/pkgs\/.+\/yaz$/, () => tikla('Gönder', dugme(p, gonder)));
+    await bekleGorunsun(`${String(oplar.length)} iş terminale gönderildi`, s.getByText(new RegExp(`^${String(oplar.length)} iş terminale gönderildi`)), 30_000);
   }
 
   // `ayrilma` ve `birlesme` rotadaki sıra numarasıdır (1, 2, 3). Açılan kol emrinin kimliği döner.

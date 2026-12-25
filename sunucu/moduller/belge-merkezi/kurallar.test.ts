@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { BELGE_TURLERI } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { AdayBelge, AdayRevizyon } from './kurallar.ts';
 import {
-  ILETILER, IZINLI_DOSYA_TURLERI, anahtarMetni, kartRevizyonu, kucukResimSec, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, silmeReddi, turevReddi, yayinReddi,
+  ILETILER, IZINLI_DOSYA_TURLERI, anahtarMetni, kartRevizyonu, kucukResimSec, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, satirOnizlemesi, silmeReddi, turevReddi, yayinReddi,
 } from './kurallar.ts';
 
 test('CZ-04 revizyon harfi sıradan türer: A..Z, sonra AA, AB; sıfır ve eksi reddedilir', () => {
@@ -11,6 +11,14 @@ test('CZ-04 revizyon harfi sıradan türer: A..Z, sonra AA, AB; sıfır ve eksi 
   assert.throws(() => revizyonHarfi(0));
   assert.throws(() => revizyonHarfi(-1));
   assert.throws(() => revizyonHarfi(1.5));
+});
+
+test('CZ-28 (4854) satır önizlemesi yayındaki revizyonundur, yayında yoksa son taslağın; o revizyonun resmi yoksa hiç', () => {
+  const kareli = new Set([1, 2]);
+  assert.deepEqual(satirOnizlemesi({ yayindakiRevizyonId: 1, sonRevizyonId: 2 }, kareli), { revizyonId: 1, taslak: false });
+  assert.deepEqual(satirOnizlemesi({ yayindakiRevizyonId: null, sonRevizyonId: 2 }, kareli), { revizyonId: 2, taslak: true });
+  assert.equal(satirOnizlemesi({ yayindakiRevizyonId: 3, sonRevizyonId: 2 }, kareli), null);
+  assert.equal(satirOnizlemesi({ yayindakiRevizyonId: null, sonRevizyonId: 3 }, kareli), null);
 });
 
 test('CZ-05 yayındaki revizyon yeniden yayınlanmaz; taslak ve eski yayınlanır', () => {

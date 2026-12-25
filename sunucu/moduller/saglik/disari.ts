@@ -14,6 +14,10 @@ export type { DisKopyaKaydi } from '#paylasilan/sozlesme/saglik.ts';
 
 // Önceki kapanışın kaydı (kart 3668): kablolama.ts açılış kancası olarak kaydeder.
 export { kapanmaAcilisKancasi } from './kapanma.ts';
+// Sorunlar (5110): çekirdeğin bildirdiği hatalar kuyruğa girer, kapanışta bekleyen yazılır.
+// Kurulum paketi içerdiği commit'leri bu dosyada taşır: araç yazar, sorun kaydı okur.
+export { COMMIT_LISTESI_DOSYASI, commitListesiCoz } from './sorun/kurallar.ts';
+export { isHatasiniKuyrugaEkle, sorunKapanisKancasi, sunucuHatasiniKuyrugaEkle } from './sorun/servis.ts';
 
 // Şu an ve dış bağlantılar ekranının okumaları (3668 B): başka modüllerin durumunu `kablolama.ts` bu kayıtlarla bağlar.
 export { oturumSayisiOkuyucusuKaydet, planHesapOkuyucusuKaydet } from './su-an.ts';

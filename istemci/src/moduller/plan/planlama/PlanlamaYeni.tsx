@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { PlanlamaYazGovdesi } from '#paylasilan/sozlesme/planlama.ts';
 import type { YazCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { PlanlamaCalismasiCevabi } from '#paylasilan/sozlesme/planlama.ts';
@@ -9,7 +9,7 @@ import { tekrarKorumaliGonder } from '../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { PLANLAMA_ISLEMI } from '../planlama-menusu.ts';
 import {
-  ACILIS, ACILIS_OLCEGI, KOK, altEkranAdresi, BOS_SECIM, GORUNUM_KAYITLARI, gorunumAcik, eskiEkranAdresi, gorunumAdresi, gorunumOku, bolumMu, bolumluSayfaMi, bolumOku, menuGorunumu, PlanSeridi,
+  ACILIS, ACILIS_OLCEGI, KOK, altEkranAdresi, BOS_SECIM, GORUNUM_KAYITLARI, gorunumAcik, eskiEkranAdresi, gorunumAdresi, gorunumOku, bolumMu, bolumluSayfaMi, bolumOku, menuGorunumu, eskiSiparisEkraniMi, siparisYonlendirmesi, PlanSeridi,
   OlayAcBaglami, OlayPenceresi, TAHTA, type DonemOlcegi, type PlanlamaAltEkrani, type PlanlamaGorunumu, type PlanlamaOlcegi, type PlanlamaSecimi, type PlanOlayTuru,
 } from './gorunumler.ts';
 import { CalismaYazici } from './kayit.ts';
@@ -39,6 +39,7 @@ function PlanlamaEkrani() {
   const { gorunum: parca } = useParams<{ gorunum?: string }>();
   const git = useNavigate();
   const [sorgu] = useSearchParams();
+  const { hash } = useLocation();
   const kullanici = oturum.data;
   const girebilir = kullanici?.islemler.includes(PLANLAMA_ISLEMI) ?? false;
   const { durum, yenile, tazele } = usePlanlamaDeposu(girebilir);
@@ -148,12 +149,17 @@ function PlanlamaEkrani() {
   if (durum.tur === 'yukleniyor' || yetki === null) return <div className="tc-py-durum"><DurumKutusu durum="yukleniyor" /></div>;
 
   if (gorunum === null) return <Navigate to={KOK} replace />;
+  const siparis = siparisYonlendirmesi(parca, sorgu);
+  if (siparis !== null) return <Navigate to={`${siparis}${hash}`} replace />;
   // Eski sayfa adresleri bölümlü sayfanın bölümüne yönlenir (Kapasite 3038, 4246).
   if (bolumMu(parca)) return <Navigate to={gorunumAdresi(parca)} replace />;
   const kayitlar = GORUNUM_KAYITLARI.filter((k) => gorunumAcik(k.anahtar, yetki));
   const etkin = kayitlar.find((k) => k.anahtar === menuGorunumu(gorunum));
   // Kapta görünümün kendi adı durur; bölümlü sayfada açık bölümün adı (eski sayfa testleri ve stilleri bölüm adını okur).
-  const kapAdi = bolumluSayfaMi(gorunum) ? bolumOku(gorunum, sorgu) : gorunum;
+  const eskiSiparis = gorunum === 'siparisler' ? sorgu.get('eski') : null;
+  const kapAdi = bolumluSayfaMi(gorunum) ? bolumOku(gorunum, sorgu) : eskiSiparisEkraniMi(eskiSiparis) ? eskiSiparis : gorunum;
+  // Yeni düzenin sayfası (5121) planın durumunu ve bekleyen değişiklikleri kendi başlığında yazar; üstüne şerit konmaz.
+  const yeniDuzen = kapAdi === 'siparisler';
   const gec = (g: PlanlamaGorunumu): void => { void git(gorunumAdresi(g)); };
   // Motor'un eski iç ekranları (3308-2 a): Veri ve Geçmiş, Veri sayfasına gider; Bugünün kararları ve Nasıl hesaplandı kalktı, Motor açılır.
   const eski = gorunum === 'plan' ? eskiEkranAdresi(sorgu) : null;
@@ -163,7 +169,7 @@ function PlanlamaEkrani() {
   const calismaYok = durum.depo.calisma === null && yetki.calismaYazabilir;
   const canliBayat = ((b) => (b?.sayilar && b.olaylar ? { ...b, sayilar: b.sayilar, olaylar: b.olaylar } : null))(durum.depo.planSurumu?.bayat);
   // Kokpit'te ve Motor'da bekleyen değişiklikler ve eskiten olaylar plan şeridindeki tek listededir (3317 a); ayrı satır çizilmez.
-  const serit = calisma !== null && calisma.plan !== null && gorunum !== 'kokpit' && gorunum !== 'plan';
+  const serit = calisma !== null && calisma.plan !== null && gorunum !== 'kokpit' && gorunum !== 'plan' && !yeniDuzen;
   // Üst alan tek satırdır (2320 S1 d): düzenleyen, değişiklik ve çalışma açma şeritleri aynı kapta alt alta.
   const ust = serit || calismaYok || duzenleyen !== null;
 
@@ -171,7 +177,7 @@ function PlanlamaEkrani() {
     <div className="tc-py" data-gorunum={kapAdi} data-calisma-yok={calismaYok ? '' : undefined} data-serit={ust ? '' : undefined}>
       {ust && (
         <div className="tc-py-ust">
-          {duzenleyen && <DuzenleyenSeridi d={duzenleyen} yenile={yazTazele} />}
+          {duzenleyen && !(yeniDuzen && calismaYok) && <DuzenleyenSeridi d={duzenleyen} yenile={yazTazele} />}
           {serit && <DegisiklikSeridi calisma={calisma} dis={disSatir} canli={canliBayat} />}
           {calismaYok && (
             <div className="tc-py-calisma-yok" role="status">
@@ -188,7 +194,7 @@ function PlanlamaEkrani() {
           ? <div className="tc-py-durum"><DurumKutusu durum="hata" mesaj="Bu sayfayı görme yetkiniz yok." /></div>
           : (
             <>
-              {gorunum !== 'plan' && (
+              {gorunum !== 'plan' && !yeniDuzen && (
                 <Suspense fallback={null}>
                   <PlanSeridi
                     depo={durum.depo} calisma={calisma} komut={yazici} yetki={yetki} git={gec} yenile={yazTazele}

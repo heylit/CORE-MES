@@ -736,12 +736,20 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     expect(cagrilar.find((c) => c.yol === '/satin-alma-on-talepleri/yoksay')!.govde).toEqual({ kaynak: 'fason', isEmriId: 501, neden: 'Başka talepte var: ST-2026-009' });
   });
 
+  it('5151: ihtiyaçtan düşülen hazır parça satırda adediyle yazar', async () => {
+    onListe = { onTalepler: [{ ...PLAN_TALEBI, hazirParca: 6 }], yoksayilanlar: [] };
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    expect(await screen.findByText('6 hazır parça düşüldü; Planlama onayı bekliyor')).toBeTruthy();
+  });
+
   it('898 a Dal 2: plan ihtiyacı hesabıyla görünür; talebe çevirince malzeme kartı ve kalan miktarla dolar; yoksayma malzemeyle gider', async () => {
     onListe = { onTalepler: [PLAN_TALEBI], yoksayilanlar: [] };
     const cagrilar = sunucuKur();
     sar(<TaleplerimSayfasi />);
     expect(await screen.findByText(/Eksik 10 − açık sipariş 2 − açık talep 1,5 = 6,5 adet/)).toBeTruthy();
     expect(screen.getByText('Stok kaydı yok')).toBeTruthy();
+    expect(screen.queryByText(/hazır parça/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Yoksay' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Yoksay' }));
     await screen.findByText('Ön talep yoksayıldı.');

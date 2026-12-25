@@ -285,6 +285,10 @@ describe('KS-12: rolü ekrandan açma, düzenleme, silme (gerçek PostgreSQL, ge
     const dolduran = await acilan('Formu Dolduran');
     await s.sorgu("UPDATE formlar_sablon SET dolduran_roller = ARRAY[$1::int], onaylayan_roller = '{}' WHERE kod = 'ORN-F'", [dolduran.id]);
     beklenen(await gonder(yonetici.cerez, `/roller/${dolduran.id}/sil`), 409, 'Rol kullanımda, silinmez. Kullanıldığı yerler: Form şablonları 1.');
+    // Rolü yalnız gören olarak seçen şablon da durdurur (4893).
+    const goren = await acilan('Formu Gören');
+    await s.sorgu("UPDATE formlar_sablon SET dolduran_roller = '{}', goren_roller = ARRAY[$1::int] WHERE kod = 'ORN-F'", [goren.id]);
+    beklenen(await gonder(yonetici.cerez, `/roller/${goren.id}/sil`), 409, 'Rol kullanımda, silinmez. Kullanıldığı yerler: Form şablonları 1.');
     // Arşivlenen şablon düzenlenemez; rolü sonsuza dek kilitlemez.
     const arsivli = await acilan('Arşivde');
     await s.sorgu("UPDATE formlar_sablon SET onaylayan_roller = ARRAY[$1::int], durum = 'arsiv' WHERE kod = 'ORN-F'", [arsivli.id]);

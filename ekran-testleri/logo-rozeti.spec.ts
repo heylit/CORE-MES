@@ -107,7 +107,9 @@ test('sipariş başlığında listedekiyle aynı Logo durumu ve listede Logo sü
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   await page.screenshot({ path: test.info().outputPath('siparis-baslik.png') });
   await ac('/siparisler');
-  await expect(page.locator('.tc-logo-rozet').first()).toBeVisible();
+  // 4867: telefonda sipariş karttır; Logo durumu kartta değil, siparişin başlığındadır.
+  if (page.viewportSize()!.width >= 768) await expect(page.locator('.tc-logo-rozet').first()).toBeVisible();
+  else await expect(page.locator('.tc-tablo-kap[data-kip="kart"] tbody tr[data-satir]').first()).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   await page.screenshot({ path: test.info().outputPath('siparisler.png') });
   expect(ag.hatalar).toEqual([]);

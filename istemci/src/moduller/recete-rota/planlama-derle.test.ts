@@ -21,8 +21,10 @@ describe('planlama menüsü', () => {
     }
     // Motor ('plan') menüde değildir, Kokpit'in Diğer menüsünden açılır (4246); kanban ve stüdyo eski görünümlerdir.
     expect(islemi.has('plan')).toBe(false);
+    // Eski iki sipariş ekranının yerine Satış siparişleri geçti (5121): adresleri o maddeye yönlenir, işlemi onunkidir.
+    const yerine = (a: string): string => (a === 'ysiparis' || a === 'sevkiyat' ? 'siparisler' : a);
     for (const a of PLANLAMA_ANAHTARLARI.filter((x) => x !== 'kanban' && x !== 'studio' && x !== 'plan')) {
-      expect(islemi.get(a), a).toBe(MALIYET_ANAHTARLARI.includes(a) ? MALIYET_ISLEMI : PLANLAMA_ISLEMI);
+      expect(islemi.get(yerine(a)), a).toBe(MALIYET_ANAHTARLARI.includes(a) ? MALIYET_ISLEMI : PLANLAMA_ISLEMI);
     }
     expect([...islemi].filter(([, islem]) => islem === MALIYET_ISLEMI).map(([a]) => a).filter((a) => PLANLAMA_ANAHTARLARI.includes(a)))
       .toEqual(MALIYET_ANAHTARLARI);
