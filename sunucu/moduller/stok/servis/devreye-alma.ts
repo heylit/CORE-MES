@@ -56,16 +56,21 @@ async function kaynakSatirlari(db: Db, secilen: readonly Yer[]): Promise<Kaynak[
   return secilen.map((x) => ({ ...ad(x), malzemeId: x.malzemeId, statuId: x.statuId, miktar: bindenMetin(x.alinan) }));
 }
 
-// duran: başkasının payı düşülmeden önceki serbest miktar.
-export interface GirdiAdayi extends KaynakAdayi { duran: bigint; partiEmriId: number | null }
+// duran: başkasının payı düşülmeden önceki serbest miktar. gecmis: son kullanma tarihi geçmiş lot; yalnız gecmisler istenince döner.
+export interface GirdiAdayi extends KaynakAdayi { duran: bigint; partiEmriId: number | null; gecmis: { lotNo: string | null; sonKullanma: string } | null }
 // Kullanılabilir adaylar (tüketim sırasıyla); son kullanma tarihi geçmiş lot müdür onayı ister, önerilmez. Başka bitmiş işin
 // artanı da onay ister (4985): satırda o kadarı aday değildir.
-export async function girdiAdaylari(db: Db, g: { malzemeId: number; statuId: number | null; konumId: number; uretimEmriId: number; heryer: boolean }): Promise<GirdiAdayi[]> {
+export async function girdiAdaylari(db: Db, g: { malzemeId: number; statuId: number | null; konumId: number; uretimEmriId: number; heryer: boolean; gecmisler?: true }): Promise<GirdiAdayi[]> {
   const l = await sorgular.uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, g.konumId, g.uretimEmriId, g.heryer);
   const { partiler } = await sorgular.konumPartiEtiketleri(db, [], l.flatMap((x) => (x.partiId === null ? [] : [x.partiId])));
   const artan = await baskasininArtani(db, g.malzemeId, g.statuId, g.uretimEmriId);
-  return l.filter((x) => x.partiId === null || !sktGecmisMi(partiler.get(x.partiId)?.sonKullanma ?? null, sktBugun()))
-    .map((x) => ({ konumId: x.konumId, partiId: x.partiId, partiEmriId: x.partiEmriId, duran: binde(x.serbest), serbest: binde(x.serbest) - artan({ ...x, kaliteDurumu: 'serbest' }) })).filter((x) => x.serbest > 0n);
+  const gecmis = (partiId: number | null): GirdiAdayi['gecmis'] => {
+    const p = partiId === null ? undefined : partiler.get(partiId);
+    return p === undefined || p.sonKullanma === null || !sktGecmisMi(p.sonKullanma, sktBugun()) ? null : { lotNo: p.lotNo, sonKullanma: p.sonKullanma };
+  };
+  return l.map((x) => ({
+    konumId: x.konumId, partiId: x.partiId, partiEmriId: x.partiEmriId, duran: binde(x.serbest), serbest: binde(x.serbest) - artan({ ...x, kaliteDurumu: 'serbest' }), gecmis: gecmis(x.partiId),
+  })).filter((x) => x.serbest > 0n && (g.gecmisler === true || x.gecmis === null));
 }
 
 // Adımın verilen adet için depodan alacağı malzemeler. Pay, önceki adımdan gelen parçayı da taşır; reçetenin statüsüz girdisi depodan gelendir.
