@@ -191,6 +191,35 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.equal((kabul.json() as Yazici).adres, '127.0.0.1');
   });
 
+  test('5047: yazıcı listesinde açan ve son düzenleyen; adres değişiklik defterine yazılmaz', async () => {
+    process.env['TMIV2_ETIKET_YAZICI_AGI'] = '127.0.0.1/32';
+    const IZLI = { ...AG, ad: 'Örnek izli yazıcı' };
+    const adlari = async () => {
+      const y = ((await al(yonetici, '/etiket-merkezi/yazicilar')).json() as YazicilarCevabi).yazicilar.find((x) => x.ad === IZLI.ad);
+      return [y?.iz?.acan.ad ?? null, y?.iz?.duzenleyen?.ad ?? null];
+    };
+    const y = (await yaz(yonetici, '/etiket-merkezi/yazicilar/ac', IZLI)).json() as Yazici;
+    const acan = (await adlari())[0];
+    assert.ok(acan);
+    assert.deepEqual(await adlari(), [acan, null]);
+    const duzenle = await yaz(yonetici, `/etiket-merkezi/yazicilar/${y.id}/guncelle`, { ...IZLI, sade: true, aktif: false, surum: y.surum });
+    assert.equal(duzenle.statusCode, 200, duzenle.body);
+    assert.deepEqual(await adlari(), [acan, acan]);
+    const defter = await ortam!.sahip.sorgu<{ alanlar: Record<string, unknown> }>("SELECT alanlar FROM denetim_degisiklik WHERE tablo = 'etiket_merkezi_yazici' AND anahtar = jsonb_build_object('id', $1::int)", [y.id]);
+    assert.equal(defter.length, 2);
+    assert.equal(defter.some((d) => 'adres' in d.alanlar), false);
+    // Defter bağlanmadan önce açılmış yazıcı: düzenlenmemişse yazan açandır, düzenlenmişse açan bilinmez.
+    const eskiAdi = 'Örnek eski yazıcı';
+    await ortam!.sahip.sorgu('ALTER TABLE etiket_merkezi_yazici DISABLE TRIGGER etiket_merkezi_yazici_degisiklik');
+    const eski = (await yaz(yonetici, '/etiket-merkezi/yazicilar/ac', { ...IZLI, ad: eskiAdi })).json() as Yazici;
+    await ortam!.sahip.sorgu('ALTER TABLE etiket_merkezi_yazici ENABLE TRIGGER etiket_merkezi_yazici_degisiklik');
+    const eskiIz = async () => ((await al(yonetici, '/etiket-merkezi/yazicilar')).json() as YazicilarCevabi).yazicilar.find((x) => x.ad === eskiAdi)?.iz;
+    assert.equal((await eskiIz())?.acan.ad, acan);
+    await yaz(yonetici, `/etiket-merkezi/yazicilar/${eski.id}/guncelle`, { ...IZLI, ad: eskiAdi, aktif: false, surum: eski.surum });
+    const sonra = await eskiIz();
+    assert.deepEqual([sonra?.acan.ad ?? null, sonra?.duzenleyen?.ad], [null, acan]);
+  });
+
   test('EM-U7: doğrudan baskı ayar kapalıyken reddedilir; açıkken deneme etiketi yazıcıya gider, deftere yazılır, yineleme ikinci baskı açmaz', async () => {
     process.env['TMIV2_ETIKET_YAZICI_AGI'] = '127.0.0.1/32';
     const yazicilarim = ((await al(yonetici, '/etiket-merkezi/yazicilar')).json() as YazicilarCevabi).yazicilar;
