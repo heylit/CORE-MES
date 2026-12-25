@@ -244,6 +244,26 @@ describe('PlanlamaMotoru', () => {
     expect(git.mock.calls).toEqual([['kokpit']]);
   });
 
+  it('iş emri durumu gelmeyince plan şeridi ve Motor bunu yazar; geldiyse yazmaz (5178)', () => {
+    const serit = (depo: PlanlamaDeposu) => render(
+      <BildirimSaglayici>
+        <PlanSeridi depo={depo} calisma={ornekCalisma()} komut={null} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
+          olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={BOS_SECIM} sec={vi.fn()} gorunum="ysiparis" />
+      </BildirimSaglayici>,
+    );
+    serit(DEPO);
+    expect(screen.getByText('iş emri durumu alınamadı')).toBeTruthy();
+    cleanup();
+    serit({ durum: null, durumYetkisiz: true } as unknown as PlanlamaDeposu);
+    expect(screen.getByText('iş emirlerini görme yetkiniz yok')).toBeTruthy();
+    cleanup();
+    ac();
+    expect(screen.getByText('iş emri durumu alınamadı')).toBeTruthy();
+    cleanup();
+    serit({ durum: { emirler: { orders: [], opStatus: {} } } } as unknown as PlanlamaDeposu);
+    expect(screen.queryByText(/iş emri durumu alınamadı|görme yetkiniz yok/)).toBeNull();
+  });
+
   it('plana alınmamış sipariş her sayfanın plan şeridinde sayılır ve Siparişler listesini açar (4948)', () => {
     const git = vi.fn(), c = ornekCalisma();
     const taslaklar = [901, 902].map((id) => ({ id: String(id), urun: 'U1', adet: 5, havuz: true }));

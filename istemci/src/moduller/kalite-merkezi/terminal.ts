@@ -6,6 +6,7 @@ import type {
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KM_CIDDIYETLER as SOZLESME_CIDDIYETLERI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { HATALI_KARARLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { EkranKaynagi } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { GIRIS_ANAHTARI } from './yeni/bugun/GirisKarari.tsx';
@@ -15,7 +16,7 @@ import { alanAnahtari, dslCoz, formEksikleri, formSonucu, tabloSatirlari, type D
 import { formListesi, terminalFormlari, type ListedekiForm } from './yeni/formlar/sablonlar.ts';
 import { bugun } from './yeni/kurallar.ts';
 import type { FormKaydi } from './yeni/tipler.ts';
-import { useKmKomutu, useKmVerisi, yeniKimlik } from './yeni/veri.ts';
+import { KM_SORGU_ANAHTARI, useKmKomutu, useKmVerisi, yeniKimlik } from './yeni/veri.ts';
 import { yenisiAlani } from './yeni/giris/YenisiBeklenir.tsx';
 import { useKmYetkisi } from './yeni/yetki.ts';
 
@@ -40,6 +41,8 @@ export interface KaliteKuyrugu {
   hatali: readonly HataliBekleyeni[];
   giris: readonly GirisBekleyeni[];
   formOnayi: readonly FormKaydi[];
+  // Gelmeyen kaynağın listesi boştur ama kaydı yok demek değildir; sayısı yazılmaz.
+  kaynaklar: readonly EkranKaynagi<'ilk' | 'hatali' | 'giris' | 'form'>[];
   yukleniyor: boolean;
 }
 
@@ -49,14 +52,20 @@ export function useKaliteKuyrugu(): KaliteKuyrugu {
   const ilk = useQuery({ queryKey: ILK_PARCA_ANAHTARI, queryFn: () => api.get<KmIlkParcaBekleyenCevabi>('/kalite-merkezi/ilk-parca/bekleyenler'), refetchInterval: YOKLAMA_MS, enabled: etkin });
   const hatali = useQuery({ queryKey: HATALI_ANAHTARI, queryFn: () => api.get<KmHataliBekleyenCevabi>('/kalite-merkezi/hatali/bekleyenler'), refetchInterval: YOKLAMA_MS, enabled: etkin });
   const giris = useQuery({ queryKey: GIRIS_ANAHTARI, queryFn: () => api.get<KmGirisBekleyenCevabi>('/kalite-merkezi/giris/bekleyenler'), refetchInterval: YOKLAMA_MS, enabled: etkin });
-  const { veri } = useKmVerisi();
+  const istemci = useQueryClient();
+  const { veri, hata } = useKmVerisi();
+  const form = { data: veri, isError: veri === undefined && hata !== null, error: hata, refetch: () => istemci.invalidateQueries({ queryKey: KM_SORGU_ANAHTARI }) };
   return {
     onaylayabilir: etkin,
     ilkParca: etkin ? ilk.data?.emirler ?? [] : [],
     hatali: etkin ? hatali.data?.kayitlar ?? [] : [],
     giris: etkin ? giris.data?.kayitlar ?? [] : [],
     formOnayi: etkin ? (veri?.frm ?? []).filter((r) => r.durum === 'Onay bekliyor') : [],
-    yukleniyor: etkin && (ilk.isPending || hatali.isPending || giris.isPending || veri === undefined),
+    kaynaklar: etkin ? [
+      { anahtar: 'ilk', ad: 'İlk parça kararları', sorgu: ilk }, { anahtar: 'hatali', ad: 'Hatalı parça kararları', sorgu: hatali },
+      { anahtar: 'giris', ad: 'Giriş kararları', sorgu: giris }, { anahtar: 'form', ad: 'Form onayları', sorgu: form },
+    ] : [],
+    yukleniyor: etkin && (ilk.isPending || hatali.isPending || giris.isPending || (veri === undefined && !form.isError)),
   };
 }
 

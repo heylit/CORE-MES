@@ -1,3 +1,4 @@
+import { gelmeyenKaynaklar, type EkranKaynagi } from '../../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../../ortak/tasarim/simgeler.ts';
 import { adimEksigi, ilkParcaGerekceIster, ilkParcaOlcuOzeti, ilkParcaPeriyodikBekliyor, PERIYODIK_BEKLER, type FormAdimi, type FormIcerigi, type FormKaydi, type GirisBekleyeni, type HataliBekleyeni, type IlkParcaBekleyeni } from '../../../../kalite-merkezi/disari.ts';
 
@@ -20,6 +21,7 @@ export interface KuyrukGirdisi {
   hatali: readonly HataliBekleyeni[];
   giris: readonly GirisBekleyeni[];
   formOnayi: readonly FormKaydi[];
+  kaynaklar?: readonly EkranKaynagi<KuyrukTuru>[];
 }
 
 // Yalnız yeniden işlenen adedi kalan iade burada karar beklemez; yeniden kontrolü Kalite Merkezi'nde yazılır (4892).
@@ -32,15 +34,20 @@ export function kuyrukOgeleri(g: KuyrukGirdisi, tur: KuyrukTuru): KuyrukOgesi[] 
   return g.formOnayi.map((k) => ({ tur, anahtar: k._id, kayit: k }));
 }
 
-export const kuyrukSayisi = (g: KuyrukGirdisi, tur: KuyrukTuru): number =>
-  tur === 'ilk' ? g.ilkParca.length : tur === 'hatali' ? g.hatali.length : tur === 'giris' ? kararlikGirisler(g).length : g.formOnayi.length;
+// Listesi gelmeyen türün sayısı bilinmez (null).
+export const kuyrukSayisi = (g: KuyrukGirdisi, tur: KuyrukTuru): number | null =>
+  gelmeyenKaynaklar(g.kaynaklar ?? []).has(tur) ? null : tur === 'ilk' ? g.ilkParca.length : tur === 'hatali' ? g.hatali.length : tur === 'giris' ? kararlikGirisler(g).length : g.formOnayi.length;
 
-export const kuyrukToplami = (g: KuyrukGirdisi): number => KUYRUK_TURLERI.reduce((t, k) => t + kuyrukSayisi(g, k.tur), 0);
+export function kuyrukToplami(g: KuyrukGirdisi): number | null {
+  const sayilar = KUYRUK_TURLERI.map((k) => kuyrukSayisi(g, k.tur));
+  return sayilar.includes(null) ? null : sayilar.reduce<number>((t, n) => t + (n ?? 0), 0);
+}
 
 // Boş türde açılmasın: seçili tür boşsa sıradaki dolu tür.
 export function acilacakTur(g: KuyrukGirdisi, secili: KuyrukTuru): KuyrukTuru {
-  if (kuyrukSayisi(g, secili) > 0) return secili;
-  return KUYRUK_TURLERI.find((k) => kuyrukSayisi(g, k.tur) > 0)?.tur ?? secili;
+  const dolu = (t: KuyrukTuru) => (kuyrukSayisi(g, t) ?? 0) > 0;
+  if (dolu(secili)) return secili;
+  return KUYRUK_TURLERI.find((k) => dolu(k.tur))?.tur ?? secili;
 }
 
 export type KararTonu = 'iyi' | 'sart' | 'kotu' | 'mavi';

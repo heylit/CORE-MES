@@ -95,7 +95,7 @@ export function useIlkParcaKarari(etkin: boolean, yazabilir: boolean, ac: (e: Em
       karar={(secim, neden, gorulen) => { if (tek.al()) karar.mutate({ emir: e, secim, neden, gorulen, bitti: akis.bitti }); }}
     />
   );
-  return { emirler: liste.data?.emirler ?? [], islem, olcuRozeti, resimUyarisi: (e: Emir) => <ResimUyarisi e={e} />, panel };
+  return { liste, emirler: liste.data?.emirler ?? [], islem, olcuRozeti, resimUyarisi: (e: Emir) => <ResimUyarisi e={e} />, panel };
 }
 
 function IlkParcaPaneli({ emir: e, yazabilir, yenile, kapat, yaziliyor, karar }: {

@@ -49,10 +49,11 @@ export function KaliteGorunumu(p: {
   }, [soyle, verilenYaz]);
   const kuyruk = useKaliteKuyrugu();
   const formlar = useTerminalFormlari();
+  const kuyrukYazisi = kuyruk.yukleniyor ? 'Karar kuyruğu' : `Karar kuyruğu · ${String(kuyrukToplami(kuyruk) ?? 'alınamadı')}`;
   const [sekme, sekmeYaz] = useState<Sekme>('numune');
   const sekmeler: { s: Sekme; ad: string; simge: 'target' | 'check' | 'clipboard-check' }[] = [
     { s: 'numune', ad: 'Numune ve lot', simge: 'target' },
-    ...(kuyruk.onaylayabilir ? [{ s: 'karar' as const, ad: `Karar kuyruğu · ${String(kuyrukToplami(kuyruk))}`, simge: 'check' as const }] : []),
+    ...(kuyruk.onaylayabilir ? [{ s: 'karar' as const, ad: kuyrukYazisi, simge: 'check' as const }] : []),
     ...(formlar.yazabilir ? [{ s: 'form' as const, ad: 'Formlar', simge: 'clipboard-check' as const }] : []),
   ];
   const acik = sekmeler.some((x) => x.s === sekme) ? sekme : 'numune';

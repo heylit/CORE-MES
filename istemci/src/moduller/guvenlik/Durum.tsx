@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { Alarm, AlarmListeCevabi, AyarDenetimiCevabi, KorumaCevabi, OzetCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
-import { AcilirBolum, DurumKutusu, Simge } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, DurumKutusu, EksikKaynaklar, gelmeyenKaynaklar, Simge, type EkranKaynagi } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -152,6 +152,13 @@ export function GuvenlikDurum() {
     ...(koruma.data ? korumaKararlari(koruma.data) : []),
     ...(ayrinti ? saglikKararlari(ayrinti).map((k) => ({ ...k, alan: 'Sistem' as const, alarm: null })) : []),
   ]);
+  const kararKaynaklari: EkranKaynagi[] = [
+    { anahtar: 'alarm', ad: 'Alarmlar', sorgu: alarmlar },
+    { anahtar: 'koruma', ad: 'Korumalar', sorgu: koruma },
+    ...(saglik.ayrinti ? [{ anahtar: 'saglik', ad: 'Sistem sağlığı', sorgu: saglik.ayrinti }] : []),
+  ];
+  const kararEksik = gelmeyenKaynaklar(kararKaynaklari).size > 0;
+  const kararBekler = kararKaynaklari.some((k) => k.sorgu.data === undefined && !k.sorgu.isError);
   const toplamAlarm = alarmlar.data?.toplam ?? 0;
   const gorunmeyen = toplamAlarm - (alarmlar.data?.satirlar.length ?? 0);
   const olaylar = olayAkisi(o, ayrinti?.calismaSuresiSn ?? null, new Date());
@@ -164,9 +171,10 @@ export function GuvenlikDurum() {
         <Isik ust="Güvenlik" ton={GENEL_TONU[durum]} baslik={guvenlikBasligi(o, durum)} alt={guvenlikAltMetni(o)} />
       </div>
 
-      <Bolum baslik="Karar bekleyenler" ek={kararlar.length === 0 ? undefined : `${kararlar.length} konu · önce en önemlisi`}>
-        {alarmlar.isPending ? <DurumKutusu durum="yukleniyor" />
-          : kararlar.length === 0 ? <p className="tc-guvenlik-bos"><Simge ad="check" boyut="k" /> Karar bekleyen konu yok.</p>
+      <Bolum baslik="Karar bekleyenler" ek={kararlar.length === 0 ? undefined : kararEksik ? 'önce en önemlisi' : `${kararlar.length} konu · önce en önemlisi`}>
+        <EksikKaynaklar kaynaklar={kararKaynaklari} etkisi="Bu listede karar bekleyen konu eksik olabilir." />
+        {alarmlar.isPending || (kararlar.length === 0 && kararBekler) ? <DurumKutusu durum="yukleniyor" />
+          : kararlar.length === 0 ? !kararEksik && <p className="tc-guvenlik-bos"><Simge ad="check" boyut="k" /> Karar bekleyen konu yok.</p>
             : <div className="tc-guvenlik-kararlar">{kararlar.map((k, i) => <KararKarti key={k.anahtar} karar={k} yonetir={yonetir} incele={seciliYaz} oncelikli={i === 0} />)}</div>}
         {gorunmeyen > 0 && (
           <p className="tc-guvenlik-not">
@@ -177,7 +185,12 @@ export function GuvenlikDurum() {
       </Bolum>
 
       <Bolum baslik="Korumalar" ek="açık olanlar sizi neyden korur">
-        {koruma.isError ? <DurumKutusu durum="hata" yenile={() => { void koruma.refetch(); }} /> : <Korumalar koruma={koruma.data ?? null} ayar={ayar.data ?? null} />}
+        {koruma.isError ? <DurumKutusu durum="hata" yenile={() => { void koruma.refetch(); }} /> : (
+          <>
+            <EksikKaynaklar kaynaklar={[{ anahtar: 'ayar', ad: 'Ayar denetimi', sorgu: ayar }]} etkisi="Geri yükleme denemesi listede yok." />
+            <Korumalar koruma={koruma.data ?? null} ayar={ayar.data ?? null} />
+          </>
+        )}
       </Bolum>
 
       {saglik.ayrintiGorur && (
