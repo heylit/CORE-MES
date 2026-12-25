@@ -355,6 +355,62 @@ describe('5099 SmartES kaydına eşleme ve bağı koparma (gerçek PostgreSQL, s
     await ayar('smartes.is-emri-senkronu', false);
   });
 
+  test('koparılan kayıt yeniden eşlenince yazılmamış adet yine bekler ve "Al" ile bir kez gelir; yazılmış adet ikinci kez gelmez', async () => {
+    const [a, b, c] = [await kur(), await kur(), await kur()];
+    const bagla = (k: Kurulum, no: string, id: number) => o().vt.tx((db) => esle(db, yoneticiId, { isEmriId: k.adimId, smartesId: id, no }, ortamKur().istemci, () => new Date(simdi)));
+    kaydet(a, 3651, { uretilen: 5 });
+    const satir = kayit(a, 8651, 5);
+    kayitlar = [satir];
+    assert.equal((await esle_(a, 3651)).bekleyen, 5);
+    satir.OK = '8';
+    await oku();
+    assert.deepEqual(await sayimlar(a), [3]);
+    simdi += DK;
+    assert.equal((await kopar(a)).kapananSayim, 5);
+    // Sayım ancak adımın tezgâhından yazılır.
+    satir.MACHINE_CODE = b.makineKodu;
+    simdi += DK;
+    assert.equal((await bagla(b, a.no, 3651)).bekleyen, 5);
+    assert.deepEqual((await onaylar(8651)).map((x) => [x.adet, x.durum, x.bekleme, x.kapanma]), [[5, 'bekliyor', 'bag-oncesi', null], [3, 'yazildi', null, null]]);
+    await oku();
+    assert.deepEqual(await sayimlar(b), [], 'kişi almadan yazılmaz');
+    await al(b.emirId);
+    await al(b.emirId);
+    assert.deepEqual([await sayimlar(a), await sayimlar(b)], [[3], [5]]);
+
+    kaydet(c, 3652);
+    kayitlar = [kayit(c, 8652, 4)];
+    await esle_(c, 3652);
+    simdi += DK;
+    await kopar(c);
+    kayitlar[0]!.OK = '6';
+    await oku();
+    simdi += DK;
+    assert.equal((await esle_(c, 3652)).bekleyen, 6, 'koparıkken üretilen de eşlemeden öncedir');
+    await al(c.emirId);
+    assert.equal((await sayimlar(c)).reduce((x, y) => x + y, 0), 6);
+  });
+
+  test('CORE\'un açtığı kaydın bağı koparılıp yeniden gönderilince yazılmamış adet yine bekler', async () => {
+    const k = await kur();
+    await o().vt.tx((db) => gonderimIste(db, yoneticiId, [k.adimId], ortamKur().istemci, new Date(simdi)));
+    await gonderimTuru(o().vt, ortamKur());
+    const is = isler[0]!;
+    await ayar('smartes.sayim-yazimi', 'onayla');
+    kayitlar = [{ ...kayit(k, 8661, 4), WORKORDER_NO: is.no }];
+    await oku();
+    await ayar('smartes.is-emri-senkronu', true);
+    assert.equal((await kopar(k, is.no)).kapananSayim, 4);
+    is.pasif = true;
+    simdi += 6 * DK;
+    await aynaTuru(o().vt, ortamKur());
+    await ayar('smartes.is-emri-senkronu', false);
+    await o().vt.tx((db) => gonderimIste(db, yoneticiId, [k.adimId], ortamKur().istemci, new Date(simdi)));
+    await gonderimTuru(o().vt, ortamKur());
+    assert.equal(is.pasif, false);
+    assert.deepEqual((await onaylar(8661)).map((x) => [x.adet, x.durum, x.bekleme]), [[4, 'bekliyor', 'bag-oncesi']]);
+  });
+
   test('R2, R7: CORE\'un açtığı kaydın bağı koparılınca aynı numara açıkken Gönder kapalı, otomatik kipte de gitmez; kayıt kapanınca açılır', async () => {
     const k = await kur();
     await o().vt.tx((db) => gonderimIste(db, yoneticiId, [k.adimId], ortamKur().istemci, new Date(simdi)));
@@ -458,6 +514,12 @@ describe('5099 SmartES kaydına eşleme ve bağı koparma (gerçek PostgreSQL, s
     assert.equal((await kaliteAmbarTuru(o().vt, 'red', ortamKur())).tur, 'okundu');
     assert.deepEqual(await o().sahip.sorgu('SELECT red_id::int AS id, bekleme FROM smartes_adet_onayi WHERE red_id IN (8951, 8952) ORDER BY id'), [{ id: 8951, bekleme: 'bag-oncesi' }, { id: 8952, bekleme: null }]);
     await ayar('smartes.kalite-ambar-okumasi', false);
+    simdi += DK;
+    await kopar(k);
+    simdi += DK;
+    await esle_(k, 3901);
+    assert.deepEqual(await o().sahip.sorgu('SELECT red_id::int AS id, durum, bekleme FROM smartes_adet_onayi WHERE red_id IN (8951, 8952) ORDER BY id'),
+      [{ id: 8951, durum: 'bekliyor', bekleme: 'bag-oncesi' }, { id: 8952, durum: 'yazildi', bekleme: null }], 'koparmada kapanan hatalı yeniden eşlenince bekler, yazılmış olan gelmez');
   });
 
   test('yetki ve uçlar: emri açabilen eşler, yönetici koparır; okuyan ikisini de yapamaz', async () => {

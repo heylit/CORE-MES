@@ -98,6 +98,12 @@ export async function kuyruguKapat(db: Db, isEmriId: number, zaman: Date): Promi
     `UPDATE smartes_hareket SET durum = 'kapandi', kapanma = 'bag-koptu', hata = NULL WHERE (smartes_id, sira) IN (${ADIMIN_HAREKETLERI})`, [isEmriId]);
 }
 
+// Kayıt yeniden bağlanınca koparmada yazılmadan kapanmış adet kaybolmaz: kişi "Al" diyene dek bekler. Eksi fark ve terminal işiyle çakışan
+// adet yine kendi kararını bekler.
+export const kapananSayimlariAc = (db: Db, isEmriId: number): Promise<unknown> => db.sorgu(
+  `UPDATE smartes_adet_onayi SET durum = 'bekliyor', kapanma = NULL, karar_zamani = NULL,
+          bekleme = CASE WHEN terminal_is_emri_id IS NOT NULL THEN 'terminal-isi' WHEN adet < 0 THEN 'eksi-fark' ELSE 'bag-oncesi' END
+    WHERE id IN (SELECT o.id FROM smartes_adet_onayi o ${ONAY_KAYNAGI} ${TEK_GIDEN} WHERE o.kapanma = 'bag-koptu' AND g.is_emri_id = $1)`, [isEmriId]);
 // Eşleme anında açık duran sayımlar eşlemeden öncedir; sayaç sıfırlanması ve terminal çakışması kendi kararını bekler.
 export const oncekiSayimlariBeklet = (db: Db, isEmriId: number): Promise<unknown> => db.sorgu(
   `UPDATE smartes_adet_onayi SET durum = 'bekliyor', bekleme = 'bag-oncesi', hata = NULL

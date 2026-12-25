@@ -64,7 +64,7 @@ import * as s from './sorgular.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { acikIstekler, farkYaz, istekKapat, istekYaz } from './elle-gonderim/sorgular.ts';
 import { bagOncesiMi, bagOzeti, IKINCI_KAYIT, numaraBaskasindaIletisi } from './elle-esleme/kurallar.ts';
-import { bagHalleri, bagZamani, kopukBaglar, numarasiBaskasinda } from './elle-esleme/sorgular.ts';
+import { bagHalleri, bagZamani, kapananSayimlariAc, kopukBaglar, numarasiBaskasinda } from './elle-esleme/sorgular.ts';
 import { GONDERIM_KIPI_AYARI, elleMi, gonderimFarklari, kendiligindenKapanirMi } from './elle-gonderim/kurallar.ts';
 import { esitlemedenOnceMi, hareketKapanmasi, kapanmaNedeni } from './devralma-kurallar.ts';
 import { devreyeDurumlari } from './devreye-alma-farklari.ts';
@@ -755,6 +755,7 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     if (r.tur === 'basarili' && skalerBasariliMi(r.deger)) {
       await sonucYaz(vt, o, 'gonderim', { yaz: async (db) => {
         await s.gidenDenemesiYaz(db, { isEmriId, smartesIsEmriNo: no, zaman, sonuc: basari, vardi: gidenler.has(isEmriId) || basari.tur === 'kapandi' });
+        if (basari.tur === 'gonderildi' && !gidenler.has(isEmriId)) await kapananSayimlariAc(db, isEmriId);
         await istekKapat(db, [isEmriId], { durum: 'tamam' }, zaman);
       } });
       istekler.delete(isEmriId);

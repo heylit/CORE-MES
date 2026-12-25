@@ -17,7 +17,7 @@ import { smartesTarihi, type TabloSatiri } from '../soap.ts';
 import { aktarimSirasiAl, alimGrubuKilidi, eksikKarariYaz, sonEksikKararlari } from '../sorgular.ts';
 import { adayEngeli, adaySirasi, adayUyarilari, arananiTasir, ayniIs, bagOzeti, type EslenecekAdim } from './kurallar.ts';
 import {
-  acikKuyruk, aynadakiTekKayit, aynayiBagla, aynayiCoz, bagiSil, bagYaz, emirOlanNolar, gideniKilitle, kayitSahipleri, kuyruguKapat, olayYaz, oncekiSayimlariBeklet,
+  acikKuyruk, aynadakiTekKayit, aynayiBagla, aynayiCoz, bagiSil, bagYaz, emirOlanNolar, gideniKilitle, kapananSayimlariAc, kayitSahipleri, kuyruguKapat, olayYaz, oncekiSayimlariBeklet,
 } from './sorgular.ts';
 
 const GUN = 86_400_000;
@@ -124,6 +124,7 @@ export async function esle(db: Db, kisiId: number, g: SmartesEsleGovdesi, istemc
   await bagYaz(db, { isEmriId: g.isEmriId, no: g.no, smartesId: g.smartesId, operasyon, ozet: bagOzeti(adet), tarih: satir.isEmriTarihi, bagZamani: okumaBasi, zaman });
   await aynayiBagla(db, g.no, g.smartesId, g.isEmriId);
   await olayYaz(db, { isEmriId: g.isEmriId, tur: 'eslendi', no: g.no, smartesId: g.smartesId, operasyon, gerekce: null, kisiId, zaman });
+  await kapananSayimlariAc(db, g.isEmriId);
   await istenenSayimlariAl(db, { durum, red: [], okumaBasi, zaman });
   await oncekiSayimlariBeklet(db, g.isEmriId);
   return { emirNo: e.emirNo, opNo: e.adim.opNo, smartesNo: g.no, bekleyen: (await acikKuyruk(db, g.isEmriId)).adet };
