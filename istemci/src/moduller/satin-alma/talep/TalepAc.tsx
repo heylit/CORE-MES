@@ -9,7 +9,7 @@ import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { OneriliGirdi } from '../../../ortak/arayuz/OneriliGirdi.tsx';
 import { BELIRSIZ_MIKTAR, belirsizMiktarVar, miktarGirdisi } from '../../../ortak/veri/miktar.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
-import { CizimSecici, TalepCizimleri, cizimBagla, type SecilenCizim } from './Cizimler.tsx';
+import { CizimSecici, TalepCizimleri, cizimBagla, useCizimOnerileri, type OneriBaglari, type SecilenCizim } from './Cizimler.tsx';
 import { AlternatifKartlari, useVarsayilanIsaretler } from './AlternatifKartlari.tsx';
 import { KabulSinirlari, useKabulZarfi } from './KabulSinirlari.tsx';
 import { LogoHizmetBolumu } from './LogoHizmetBolumu.tsx';
@@ -629,6 +629,16 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const projeEmri = emirId !== '' ? emirId : (kalemler.find((x) => x.emirId !== '')?.emirId ?? '');
   const bagliEmir = (emirler.data?.emirler ?? []).find((e) => String(e.id) === projeEmri);
   const emirProjesi = bagliEmir?.proje ?? null;
+  const yeniCizim = duzenlenen === null || guncelleme;
+  const oneriBaglari: OneriBaglari = {
+    malzemeNolari: kalemler.flatMap((k) => [k.kart?.no ?? k.malzemeNo, k.uygulanan?.no ?? null]).filter((n): n is number => n !== null),
+    emirIdler: [emirId, ...kalemler.map((k) => k.emirId)].filter((x) => x !== '').map(Number),
+    projeId: projeEmri === '' && projeId !== '' ? Number(projeId) : null,
+  };
+  const oneriSayisi = useCizimOnerileri(undefined, yeniCizim ? oneriBaglari : undefined).length;
+  // Çizim bölümü kalemlerin altında, çoğu ekranda görünür alanın dışındadır.
+  const cizimBolumu = useRef<HTMLElement>(null);
+  const cizimeGit = () => { cizimBolumu.current?.scrollIntoView({ block: 'center' }); cizimBolumu.current?.focus({ preventScroll: true }); };
   const emirTermini = bagliEmir?.musteriTermini ?? null;
   // Emir seçilince elle seçilen proje bırakılır: emir kalkınca eski seçim geri gelip gönderilmesin.
   useEffect(() => { if (projeEmri !== '') projeIdYaz(''); }, [projeEmri]);
@@ -818,7 +828,10 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
           <section className="sa-talep-kalemler" aria-label="Kalemler">
           <div className="sa-talep-serit">
             <span className="sa-talep-serit-ad">Kalemler <span className="sa-talep-not">Tarih ve emir üstten gelir; kalemde değiştirilebilir.</span></span>
-            <Dugme simge="calendar" onClick={tumuneUygula} disabled={kalemler.length < 2}>Tümüne uygula</Dugme>
+            <span className="sa-talep-serit-eylem">
+              {yeniCizim && <Dugme simge="file" onClick={cizimeGit}>{cizimler.length > 0 ? `${String(cizimler.length)} çizim eklendi` : oneriSayisi > 0 ? `${String(oneriSayisi)} çizim önerisi` : 'Çizim ekle'}</Dugme>}
+              <Dugme simge="calendar" onClick={tumuneUygula} disabled={kalemler.length < 2}>Tümüne uygula</Dugme>
+            </span>
           </div>
           {tur === 'malzeme' && kalemler.length > 1 && <div className="sa-talep-serit"><TeslimleriTopla kalemSayisi={kalemler.length} plan={toplamaPlanla} uygula={toplamaUygula} /></div>}
           <KalemTablosu
@@ -846,10 +859,10 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
             {...(kalemler.length >= 50 ? {} : { ekle: { metin: 'Kalem ekle', yap: () => kalemlerYaz((l) => [...l, bosKalem({ termin: tarih, ...yeniKalemEmri })]) } })}
           />
           </section>
-          <section className="sa-talep-cizim" aria-label="Çizim">
+          <section className="sa-talep-cizim" aria-label="Çizim" ref={cizimBolumu} tabIndex={-1}>
           {duzenlenen !== null && !guncelleme
             ? <TalepCizimleri talepId={duzenlenen.id} yazabilir={duzenlenen.duzenlenebilir === true} />
-            : <CizimSecici secilen={cizimler} degistir={cizimlerYaz} malzemeNolari={kalemler.flatMap((k) => (k.kart !== null ? [k.kart.no] : k.malzemeNo !== null ? [k.malzemeNo] : []))} />}
+            : <CizimSecici secilen={cizimler} degistir={cizimlerYaz} baglar={oneriBaglari} />}
           </section>
         </div>
         {bolunenKalem !== null && (

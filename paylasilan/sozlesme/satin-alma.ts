@@ -1084,12 +1084,21 @@ export type TalepCizimiSecimi = z.output<typeof talepCizimiSecGovdesi>;
 const nolarMetni = z.string().regex(/^\d{1,9}(,\d{1,9}){0,49}$/, 'Malzeme numaraları virgülle ayrılır.');
 export const cizimSeciciSorgusu = z.object({
   ara: z.string().trim().max(80).optional(), malzeme: nolarMetni.optional(), talep: uuid.optional(),
+  emir: nolarMetni.optional(), proje: z.string().regex(/^\d{1,9}$/, 'Proje numarası sayıdır.').optional(),
 });
 export const seciciCizimiSemasi = z.object({
   belgeId: kimlik, revizyonId: kimlik, ad: z.string(), revKodu: z.string().nullable(), pdf: z.boolean(),
   malzemeNo: z.number().int().nullable(), kullanim: z.string().nullable(),
+  // Öneri kalemin kartından değil, üretim emrinin parçasından geldiyse o emrin numarası.
+  emirNo: z.string().nullable(),
 });
-export const cizimSeciciCevabi = z.object({ oneriler: z.array(seciciCizimiSemasi), bulunan: z.array(seciciCizimiSemasi) });
+// Projenin Ortak Dosyalar klasöründeki çizimler; kişinin gördüğü klasörler ve dosyanın son sürümü.
+export const projeCizimiSemasi = z.object({
+  dosyaId: kimlik, surumSirasi: kimlik, ad: z.string(), klasorYolu: z.array(z.string()), projeKodu: z.string(), dar: z.boolean(),
+});
+export const cizimSeciciCevabi = z.object({
+  oneriler: z.array(seciciCizimiSemasi), projeCizimleri: z.array(projeCizimiSemasi), bulunan: z.array(seciciCizimiSemasi),
+});
 export const seciciKlasorlerCevabi = z.object({
   klasorler: z.array(z.object({ id: kimlik, ustId: kimlik.nullable(), ad: z.string(), dar: z.boolean() })),
 });
@@ -1099,6 +1108,8 @@ export const seciciDosyalariCevabi = z.object({
   dosyalar: z.array(z.object({ dosyaId: kimlik, ad: z.string(), surumSirasi: kimlik, boyut: z.number().nonnegative(), pdf: z.boolean(), dar: z.boolean() })),
 });
 export type SeciciCizimi = z.output<typeof seciciCizimiSemasi>;
+export type ProjeCizimi = z.output<typeof projeCizimiSemasi>;
+export type CizimSeciciSorgusu = z.output<typeof cizimSeciciSorgusu>;
 export type CizimSeciciCevabi = z.output<typeof cizimSeciciCevabi>;
 export type SeciciKlasorlerCevabi = z.output<typeof seciciKlasorlerCevabi>;
 export type SeciciDosyalariCevabi = z.output<typeof seciciDosyalariCevabi>;
