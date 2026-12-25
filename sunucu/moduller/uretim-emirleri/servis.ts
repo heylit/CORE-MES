@@ -1762,6 +1762,11 @@ export async function adimSaglamVeRedleri(db: Db, isEmriIdleri: readonly number[
   return new Map((await sorgular.adimSayaclariGetir(db, isEmriIdleri)).map((x) => [x.isEmriId, { saglam: x.saglam + x.kararBekliyor, red: x.red }]));
 }
 
+// 5099: adımın dış sayaçla karşılaştırılan toplamı; hatali: hurda, ayrılan hatalı parça ve ilk parça reddi. Sayımı olmayan adım haritada yok.
+export async function adimUretilenleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; hatali: number }>> {
+  return new Map((await sorgular.adimSayaclariGetir(db, isEmriIdleri)).map((x) => [x.isEmriId, { saglam: x.saglam + x.kararBekliyor, hatali: x.hurda + x.hatali + x.red }]));
+}
+
 export interface AdimKararSayaci { isEmriId: number | null; opNo: number | null; kararBekliyor: number; red: number }
 export async function adimKararSayaclari(db: Db, idler: readonly number[]): Promise<Map<number, AdimKararSayaci[]>> {
   const sonuc = new Map<number, AdimKararSayaci[]>(idler.map((id) => [id, []]));

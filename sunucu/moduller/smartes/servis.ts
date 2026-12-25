@@ -395,7 +395,8 @@ type PencereSonucu = Exclude<OkumaSonucu, Engel>;
 // Okuma SmartES'e yazmaz: sonuç transaction'ı düşerse pencere ilerlemez, satırlar yazılmaz ve sonraki tur aynı pencereyi yeniden okur.
 async function pencereliOkuma(vt: Veritabani, o: TurOrtami, istemci: SmartesIstemcisi, sonBitis: Date | null, k: OkumaIslemleri): Promise<PencereSonucu> {
   const bellek = o.okumalar.get(k.anahtar) ?? { ardisikHata: 0, atlananSon: null };
-  const pencere = okumaPenceresi(sonBitis, o.saat(), bellek.ardisikHata, bellek.atlananSon);
+  const okumaBasi = o.saat();
+  const pencere = okumaPenceresi(sonBitis, okumaBasi, bellek.ardisikHata, bellek.atlananSon);
   const r = await k.oku(pencere);
   const zaman = o.saat();
   if (r.tur !== 'basarili') {
@@ -413,8 +414,11 @@ async function pencereliOkuma(vt: Veritabani, o: TurOrtami, istemci: SmartesIste
   // Yazılamayan satır (kimliksiz ya da veri biçimi reddi) sayılır; tur düşmez, öteki satırlar ve pencere ilerler.
   const kimliksiz = await vt.tx(async (db) => {
     if (k.aktarilan) await s.aktarimSirasiAl(db);
+    // 5099: kişinin istediği okuma bu okuma sürerken satırın yeni adedini yazmışsa eldeki adet eskidir; yazılsa aradaki fark eksi sayım olurdu.
+    const taze = k.aktarilan ? await s.sonraSayilanlar(db, r.deger.flatMap((x) => isEmriDurumuOku(x)?.smartesId ?? []), okumaBasi) : new Set<number>();
     let n = 0;
     for (const satir of r.deger) {
+      if (taze.size > 0 && taze.has(isEmriDurumuOku(satir)?.smartesId ?? 0)) continue;
       if (!(await satirYazKorumali(db, () => k.yaz(db, satir, zaman)))) n++;
     }
     await k.basarili(db, pencere.son, zaman, r.deger.length, n);
@@ -459,6 +463,26 @@ async function satirYaz(db: Db, kaynak: OkumaKaynagi, satir: Readonly<Record<str
   const k = alarmOku(satir);
   if (k) await s.alarmYaz(db, k, zaman);
   return k !== null;
+}
+
+// 5099: kişinin istediği okumanın satırları olağan okumanın yolundan yazılır. Okuma sürerken olağan okumanın yazdığı satır daha yenidir ve ezilmez:
+// eski adet geri yazılsaydı aradaki fark eksi sayım olurdu.
+export async function istenenSayimlariAl(db: Db, k: { durum: readonly TabloSatiri[]; red: readonly TabloSatiri[]; okumaBasi: Date; zaman: Date }): Promise<{ smartesIdleri: number[]; redIdleri: number[] }> {
+  await s.aktarimSirasiAl(db);
+  const yeni = await s.sonraOkunanlar(db, k.durum.flatMap((x) => isEmriDurumuOku(x)?.smartesId ?? []), k.red.flatMap((x) => redOku(x)?.smartesId ?? []), k.okumaBasi);
+  const kip = await sayimKipi(db);
+  const sonuc = { smartesIdleri: [] as number[], redIdleri: [] as number[] };
+  for (const satir of k.durum) {
+    const id = isEmriDurumuOku(satir)?.smartesId;
+    if (id === undefined) continue;
+    if (yeni.durum.has(id) || await satirYazKorumali(db, () => satirYaz(db, 'is-emri-durumu', satir, k.zaman, { gecmis: true }))) sonuc.smartesIdleri.push(id);
+  }
+  for (const satir of k.red) {
+    const r = redOku(satir);
+    if (r === null) continue;
+    if (yeni.red.has(r.smartesId) || await satirYazKorumali(db, async () => { await s.redYaz(db, r, k.zaman); await hurdaOnayinaAl(db, r, k.zaman, kip); return true; })) sonuc.redIdleri.push(r.smartesId);
+  }
+  return sonuc;
 }
 
 /* ---------------- kalite, hurda, ambar okuması (SME-20) ---------------- */
@@ -2764,6 +2788,12 @@ export async function aktarimAcilisi(db: Db): Promise<Date | null> {
 export async function aktarimAcilisiniYaz(db: Db, olay: { anahtar: string }): Promise<void> {
   if (olay.anahtar === SAYIM_AKTARIMI_AYARI) await s.aktarimAcilisiYaz(db, await sistemAyariOku(db, SAYIM_AKTARIMI_AYARI));
 }
+
+// 5099: istasyonun SmartES sayımı bugün CORE'a yazılır mı (aktarım kapalı ya da üretim terminalden sayılıyorsa yazılmaz). Makineleri farklı
+// kaynaktan üreten istasyonda karar kaydın makinesiyle verilir; burada yazılabilir sayılır.
+export const istasyonSayimiAlinirMi = async (db: Db, ie: { isEmriId: number; uretimEmriId: number; istasyonId: number }): Promise<boolean> =>
+  await aktarimAcilisi(db) !== null && (await karisikIstasyon(db, ie.istasyonId)
+    || await aktarimGecerliligi(db, ie.istasyonId, null, { id: ie.isEmriId, uretimEmriId: ie.uretimEmriId }, () => Promise.resolve(false)) !== null);
 
 // Açılıştan önce başlamış satırın izi sorulur; sonra başlayan zaten içeridedir.
 const satirIzi = (db: Db, k: { smartesId: number; baslangic: Date | null }) => async (acilis: Date): Promise<boolean> =>

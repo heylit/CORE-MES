@@ -2683,6 +2683,15 @@ export function aynaParametreleri(bas: Date, son: Date): Parametreler {
   ];
 }
 
+// 5099: emrin üretilen adetleri. SmartES hatalıyı ayrı sütunda vermez: aynı liste hatalı dahil ikinci kez okunur, fark hatalıdır.
+export function uretilenParametreleri(takipNo: string, bas: Date, son: Date, hataliDahil: boolean): Parametreler {
+  return aynaParametreleri(bas, son).map(([ad, d]) => [ad, ad === 'IncludeRejectInProducedQuantity' ? hataliDahil : ad === 'TrackingNo' ? takipNo : d]);
+}
+export function uretilenOku(s: TabloSatiri): { smartesId: number; no: string; uretilen: number | null } | null {
+  const x = aynaSatiriOku(s, new Map());
+  return x === null ? null : { smartesId: x.smartesId, no: x.no, uretilen: x.uretilen };
+}
+
 // Kimliksiz ya da numarasız satır yazılmaz (anahtar SmartES ID; eski programda numara operasyonlar arasında tekrarlar).
 export function aynaSatiriOku(s: TabloSatiri, stoklar: SmartesStoklari, projeler: SmartesProjeleri | null = new Map()): AynaSatiri | null {
   const smartesId = sayi(s, ['ID', 'WORKORDER_ID']);

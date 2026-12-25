@@ -1267,6 +1267,31 @@ export async function aktarimSirasiAl(db: Db): Promise<void> {
   await db.sorgu('SELECT 1 FROM smartes_sayim_aktarimi FOR NO KEY UPDATE');
 }
 
+// 5099: verilen andan sonra yeniden okunmuş durum ve red satırları.
+export async function sonraOkunanlar(db: Db, durum: readonly number[], red: readonly number[], an: Date): Promise<{ durum: Set<number>; red: Set<number> }> {
+  const oku = async (tablo: 'smartes_is_emri_durumu' | 'smartes_red', idler: readonly number[]) =>
+    new Set((await db.sorgu<{ id: number }>(`SELECT smartes_id::float8 AS id FROM ${tablo} WHERE smartes_id = ANY($1::bigint[]) AND son_okuma > $2`, [idler, an])).map((x) => x.id));
+  return { durum: await oku('smartes_is_emri_durumu', durum), red: await oku('smartes_red', red) };
+}
+
+// 5099: verilen andan sonra sayım farkı yazılmış durum satırları.
+export async function sonraSayilanlar(db: Db, smartesIdleri: readonly number[], an: Date): Promise<Set<number>> {
+  if (smartesIdleri.length === 0) return new Set();
+  const r = await db.sorgu<{ id: number }>('SELECT DISTINCT smartes_id::float8 AS id FROM smartes_adet_onayi WHERE smartes_id = ANY($1::bigint[]) AND olusma > $2', [smartesIdleri, an]);
+  return new Set(r.map((x) => x.id));
+}
+
+export async function ilkGonderimAni(db: Db, isEmriIdleri: readonly number[]): Promise<Date | null> {
+  return (await db.tek<{ an: Date | null }>('SELECT min(olusma) AS an FROM smartes_giden WHERE is_emri_id = ANY($1::int[])', [isEmriIdleri]))?.an ?? null;
+}
+
+// 5099: adımların bugüne dek CORE'a yazılmış SmartES adedi (sağlam ve hatalı birlikte, düzeltme işaretiyle).
+export async function yazilanAdet(db: Db, isEmriIdleri: readonly number[]): Promise<number> {
+  const r = await db.tek<{ adet: number }>(
+    `SELECT coalesce(sum(CASE WHEN x.tur = 'sayim-duzeltme' THEN -x.adet ELSE x.adet END), 0)::float8 AS adet FROM (${ONAY_SECIMI} WHERE o.durum = 'yazildi' AND ${adimKosulu('$1')}) x`, [isEmriIdleri]);
+  return r?.adet ?? 0;
+}
+
 // 4874: aktarımı daha önce başlamış satırlar (kuyruğa girmiş adedi ya da hareketi olanlar).
 export async function aktarimIziOlanlar(db: Db, smartesIdleri: readonly number[]): Promise<Set<number>> {
   if (smartesIdleri.length === 0) return new Set();

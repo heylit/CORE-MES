@@ -7,6 +7,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import type { SmartesAdimBilgisi, SmartesEmirBilgisi } from './SmartesRozeti.tsx';
+import { SayilarPenceresi } from './SmartesSayilari.tsx';
 import './smartes-islemleri.css';
 
 // 5099: iş emrini SmartES'e kişi gönderir; rozetin kendisi menünün düğmesidir.
@@ -76,25 +77,30 @@ export function useSmartesGonder(bitti: () => void = () => undefined) {
   });
 }
 
-// `opNo` verilirse menü ve pencere yalnız o adım içindir. Gönderme yetkisi olmayan kişi rozeti düğmesiz görür.
+// `opNo` verilirse menü ve pencere yalnız o adım içindir. Gönderme yetkisi olmayan kişi yalnız sayıları görür; SmartES'te iş yoksa rozet düğmesizdir.
 export function SmartesIslemMenusu({ bilgi, rozet, opNo }: { bilgi: Pick<SmartesEmirBilgisi, 'emirId' | 'adimlar'>; rozet: (acilir: boolean) => ReactNode; opNo?: number }) {
   const gonderir = useSmartesGonderir();
-  const [acik, acikYaz] = useState(false);
-  if (!gonderir) return <>{rozet(false)}</>;
+  const [acik, acikYaz] = useState<'gonder' | 'sayilar' | null>(null);
   const durumlu = bilgi.adimlar.filter((a) => a.durum !== null);
   const bagli = durumlu.some((a) => ACILMIS.includes(a.durum!));
+  if (!gonderir && !bagli) return <>{rozet(false)}</>;
   const yalnizPasif = durumlu.every((a) => a.durum === 'pasif');
   const yalnizSirada = durumlu.every((a) => a.durum === 'sirada');
-  const ogeler: MenuOgesi[] = [{
-    anahtar: 'gonder', baslik: yalnizPasif ? 'SmartES\'te yeniden aç' : bagli ? 'Değişikliği gönder' : 'SmartES\'e gönder', simge: 'upload', sec: () => { acikYaz(true); },
+  const kapat = () => { acikYaz(null); };
+  const ogeler: MenuOgesi[] = [...(gonderir ? [{
+    anahtar: 'gonder', baslik: yalnizPasif ? 'SmartES\'te yeniden aç' : bagli ? 'Değişikliği gönder' : 'SmartES\'e gönder', simge: 'upload' as const, sec: () => { acikYaz('gonder'); },
     pasif: yalnizSirada, ...(yalnizSirada ? { pasifNedeni: 'Zaten sırada, birazdan gider' } : {}),
+  }] : []), {
+    anahtar: 'sayilar', baslik: 'Üretim sayılarını göster', simge: 'download', sec: () => { acikYaz('sayilar'); },
+    pasif: !bagli, ...(bagli ? {} : { pasifNedeni: 'SmartES\'te iş emri yok' }),
   }];
   return (
     // Rozet tıklanabilir satırın içindedir: menüye basmak satırı açmaz.
     <span className="tc-smartes-islem" onClick={(o) => { o.stopPropagation(); }}>
       <Menu etiket={opNo === undefined ? 'SmartES işlemleri' : `OP ${String(opNo)} SmartES işlemleri`} simge={null} metin={rozet(true)} ogeler={ogeler}
         bilgi={<><b>SmartES</b><small>{menuOzeti(bilgi)}</small></>} />
-      {acik && <GonderPenceresi emirId={bilgi.emirId} opNo={opNo} kapat={() => { acikYaz(false); }} />}
+      {acik === 'gonder' && <GonderPenceresi emirId={bilgi.emirId} opNo={opNo} kapat={kapat} />}
+      {acik === 'sayilar' && <SayilarPenceresi emirId={bilgi.emirId} opNo={opNo} kapat={kapat} />}
     </span>
   );
 }
