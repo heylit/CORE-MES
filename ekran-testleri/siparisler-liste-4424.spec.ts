@@ -3,7 +3,7 @@ import { satisKaydiAc, type SatisListesi } from './satis-kayitlari.ts';
 
 // 4424: durum sekmeleri ve "Tablo seçenekleri" (üç nokta) tablonun tek araç satırındadır. 5045: sipariş ve teklif listesinde arama
 // kutusu bu araç satırındadır; RFQ listesinde arama sütun başlığındadır. Sekmeler sığmazsa kendi içinde kayar, üç nokta alta düşmez; sayfa yatay taşmaz.
-// Ölçü genişliğe bağlı değildir: her genişlikte aynı satır ve taşmasızlık beklenir.
+// Tek istisna telefondaki satış siparişleridir: Süzgeç düğmesi de geldiği için düğmeler sekmelerin alt satırındadır (4867).
 test.use({ hesap: 'ornek.yonetici' });
 
 const LISTELER: readonly { yol: string; tablo: string; ilk: string; tur: SatisListesi; ara?: string }[] = [
@@ -13,7 +13,7 @@ const LISTELER: readonly { yol: string; tablo: string; ilk: string; tur: SatisLi
 ];
 
 for (const l of LISTELER) {
-  test(`${l.tablo}: sekmeler ve üç nokta tek araç satırında, arama kutusu yerinde, taşma yok (4424, 5045)`, async ({ page, ag, ac }) => {
+  test(`${l.tablo}: sekmeler ve üç nokta araç satırında, arama kutusu yerinde, taşma yok (4424, 5045)`, async ({ page, ag, ac }) => {
     // Liste kendi kaydıyla açılır: boş listede tablo çizilmez, ölçü örnek veriye bağlı kalmasın.
     await satisKaydiAc(page, l.tur);
     await ac(l.yol);
@@ -25,8 +25,15 @@ for (const l of LISTELER) {
     await expect(uc).toBeVisible();
     const s = (await sekmeler.boundingBox())!;
     const u = (await uc.boundingBox())!;
-    // Aynı satır: iki kutunun dikey aralıkları örtüşür.
-    expect(Math.min(s.y + s.height, u.y + u.height) - Math.max(s.y, u.y), 'üç nokta sekmelerle aynı satırda').toBeGreaterThan(0);
+    const kartta = l.tur === 'siparis' && page.viewportSize()!.width < 768;
+    if (kartta) {
+      expect(u.y, 'üç nokta sekmelerin altında').toBeGreaterThanOrEqual(s.y + s.height);
+      const z = (await arac.getByRole('button', { name: 'Süzgeç', exact: true }).boundingBox())!;
+      expect(Math.min(z.y + z.height, u.y + u.height) - Math.max(z.y, u.y), 'Süzgeç ile üç nokta aynı satırda').toBeGreaterThan(0);
+    } else {
+      // Aynı satır: iki kutunun dikey aralıkları örtüşür.
+      expect(Math.min(s.y + s.height, u.y + u.height) - Math.max(s.y, u.y), 'üç nokta sekmelerle aynı satırda').toBeGreaterThan(0);
+    }
     expect(u.x, 'üç nokta sekmelerin sağında').toBeGreaterThanOrEqual(s.x);
     expect(await arac.evaluate((el) => el.scrollWidth - el.clientWidth), 'araç satırı taşmaz').toBeLessThanOrEqual(0);
     if (l.ara === undefined) await expect(arac.getByRole('searchbox')).toHaveCount(0);
@@ -36,7 +43,7 @@ for (const l of LISTELER) {
       expect((await kutu.boundingBox())!.width, 'arama kutusu yazılacak kadar geniş').toBeGreaterThanOrEqual(180);
     }
     // 4867: satış siparişleri telefonda karttır; sütun başlığı olmadığı için süzgeç araç satırındaki düğmeyle açılır.
-    if (l.tur === 'siparis' && page.viewportSize()!.width < 768) {
+    if (kartta) {
       await arac.getByRole('button', { name: 'Süzgeç', exact: true }).click();
       await expect(page.getByRole('dialog', { name: 'Sütun süzgeçleri' }).getByText(l.ilk, { exact: true })).toBeVisible();
     } else {

@@ -3,8 +3,9 @@
 .tc-sp-sekme-cip { display: grid; flex: 1 1 0; gap: var(--b-2); min-width: 0; }
 .tc-sp-cipler { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-4); min-width: 0; }
 .tc-sp-cipler:empty { display: none; }
-/* Telefonda iki çip kümesi ayrı satır açmaz, tek satırda birlikte kayar. */
+/* Telefonda iki çip kümesi ayrı satır açmaz, tek satırda birlikte kayar. Sekme şeridinin payı arac-cubugu.css'teki gibidir. */
 @media (max-width: 767px) {
+  .tc-sp-sekme-cip { flex-basis: calc(var(--dokunma) * 2 + 8rem); }
   .tc-sp-cipler { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
   .tc-sp-cipler > * { flex: none; }
   .tc-sp-cipler .tc-tablo-cipler { overflow: visible; padding-inline-end: 0; mask-image: none; }
