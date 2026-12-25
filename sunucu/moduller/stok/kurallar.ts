@@ -1594,6 +1594,13 @@ export const planPayi = (birim: string, hareket: number): bigint => {
   const { onBinde, payda } = birimOku(birim);
   return yuvarlamaPayi(birim, hareket) + (payda === 1n ? 0n : onBinde / 10000n + 1n);
 };
+// 5072: bölünmüş işte her iş, her işte sağlam ve hurda kendi toplamını yukarı yuvarlar; istenenlerin toplamı ihtiyacı o kadar aşar. Bu paydan
+// büyük olmayan eksik, eksik malzeme değildir. Birimi üç haneye sığan girdide pay sıfırdır.
+export const bolunmePayi = (birim: string | undefined, isSayisi: number): bigint => (birim === undefined ? 0n : yuvarlamaPayi(birim, isSayisi * 2));
+const yuvarlanan = (miktar: string, bolen?: number, oran?: GelenOrani): { birim?: string } => {
+  const birim = gelenBirimi(miktar, bolen, oran);
+  return yuvarlamaPayi(birim, 1) > 0n ? { birim } : {};
+};
 const onBindeCarp = (adetBinde: bigint, onBinde: bigint): bigint => (adetBinde * onBinde + 9999n) / 10000n;
 
 // Başlatmadan önce adımın girdileri (kart #1289): istasyonda en az bir adetlik girdi yoksa eksiktir. İstenecek, emrin bütün adedi
@@ -1649,8 +1656,9 @@ export interface ReceteGirdisi { malzemeNo: number; miktar: string; bolen?: numb
 export type PlanMirasi = MirasParca & { miktar: string; bolen?: number; oncekiIstenen: bigint };
 export interface UretimAdimPlani {
   // tasinan: önceki adımlardan gelen parça; statüsüz olsa da istasyonda ya da üretim çıkışında bulunabilir.
-  sarflar: { malzemeId: number; statuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi }[];
-  cevirme: { malzemeId: number; kaynakStatuId: number | null; hedefStatuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi } | null;
+  // birim: miktarı yuvarlanan kalemde bir adedin miktarı (bolunmePayi).
+  sarflar: { malzemeId: number; statuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi; birim?: string }[];
+  cevirme: { malzemeId: number; kaynakStatuId: number | null; hedefStatuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi; birim?: string } | null;
   // malzemeId null: emrin ürünü. statuId: birleştirmede dalların parçasından doğan ürün adımın statüsüne girer (1348 a); öteki hâllerde yok.
   giris: { malzemeId: number | null; miktar: bigint; statuId?: number | null } | null;
   // 2522 a: bu adımda daha önce sayılanın taşınan miktarı, malzeme başına (binde; adimPlaniKur ekler, dallı adımda her dalın parçası ayrı).
@@ -1673,17 +1681,17 @@ export function uretimAdimPlani(g: {
       tasinanGirdide = true;
       if (cevirmeli) continue;
     }
-    sarflar.push({ malzemeId: x.malzemeNo, statuId: null, miktar: adetMiktari(g.adet, x.miktar, x.bolen, onceki) });
+    sarflar.push({ malzemeId: x.malzemeNo, statuId: null, miktar: adetMiktari(g.adet, x.miktar, x.bolen, onceki), ...yuvarlanan(x.miktar, x.bolen) });
   }
   const tasinanMiktari = adetMiktari(g.adet, g.tasinan.miktar, g.tasinan.bolen, onceki);
   const kaynak = g.ilkAdim || g.oncekiCiktili ? null : g.oncekiStatuId;
   let cevirme: UretimAdimPlani['cevirme'] = null;
   if (cevirmeli) {
     if (kaynak !== g.statuId && (!g.ilkAdim || tasinanGirdide)) {
-      cevirme = { malzemeId: g.tasinan.malzemeNo, kaynakStatuId: kaynak, hedefStatuId: g.statuId, miktar: tasinanMiktari, ...(g.ilkAdim ? {} : { tasinan: true as const }) };
+      cevirme = { malzemeId: g.tasinan.malzemeNo, kaynakStatuId: kaynak, hedefStatuId: g.statuId, miktar: tasinanMiktari, ...yuvarlanan(g.tasinan.miktar, g.tasinan.bolen), ...(g.ilkAdim ? {} : { tasinan: true as const }) };
     }
   } else if (!g.ilkAdim) {
-    sarflar.push({ malzemeId: g.tasinan.malzemeNo, statuId: kaynak, miktar: tasinanMiktari, tasinan: true });
+    sarflar.push({ malzemeId: g.tasinan.malzemeNo, statuId: kaynak, miktar: tasinanMiktari, tasinan: true, ...yuvarlanan(g.tasinan.miktar, g.tasinan.bolen) });
   }
   const giris = g.sonAdim ? { malzemeId: g.cikti, miktar: g.adet } : g.cikti === null ? null : { malzemeId: g.cikti, miktar: g.adet };
   return { sarflar, cevirme, giris };
@@ -1820,20 +1828,20 @@ export function dalliAdimPlani(g: {
   let tasinanGirdide = false;
   for (const x of g.girdiler) {
     if (ilk && cevirmeli && !tasinanGirdide && x.malzemeNo === g.tasinan.malzemeNo) { tasinanGirdide = true; continue; }
-    sarflar.push({ malzemeId: x.malzemeNo, statuId: null, miktar: adetMiktari(g.adet, x.miktar, x.bolen, onceki) });
+    sarflar.push({ malzemeId: x.malzemeNo, statuId: null, miktar: adetMiktari(g.adet, x.miktar, x.bolen, onceki), ...yuvarlanan(x.miktar, x.bolen) });
   }
   let cevirme: UretimAdimPlani['cevirme'] = null;
   let giris: UretimAdimPlani['giris'] = cevirmeli ? null : { malzemeId: g.cikti, miktar: g.adet };
   const devam = g.kaynak === 'oncul' ? g.gelenler[0] : undefined;
   if (cevirmeli && devam !== undefined) {
     if (devam.statuId !== g.statuId) {
-      cevirme = { malzemeId: devam.malzemeId, kaynakStatuId: devam.statuId, hedefStatuId: g.statuId, miktar: birikimliMiktar(g.adet, onceki, devam.miktar, devam.bolen, devam.oran), tasinan: true, ...mirasi(devam) };
+      cevirme = { malzemeId: devam.malzemeId, kaynakStatuId: devam.statuId, hedefStatuId: g.statuId, miktar: birikimliMiktar(g.adet, onceki, devam.miktar, devam.bolen, devam.oran), tasinan: true, ...yuvarlanan(devam.miktar, devam.bolen, devam.oran), ...mirasi(devam) };
     }
     return { sarflar, cevirme, giris };
   }
-  for (const p of g.gelenler) sarflar.push({ malzemeId: p.malzemeId, statuId: p.statuId, miktar: birikimliMiktar(g.adet, onceki, p.miktar, p.bolen, p.oran), tasinan: true, ...mirasi(p) });
+  for (const p of g.gelenler) sarflar.push({ malzemeId: p.malzemeId, statuId: p.statuId, miktar: birikimliMiktar(g.adet, onceki, p.miktar, p.bolen, p.oran), tasinan: true, ...yuvarlanan(p.miktar, p.bolen, p.oran), ...mirasi(p) });
   if (cevirmeli && tasinanGirdide && g.statuId !== null) {
-    cevirme = { malzemeId: g.tasinan.malzemeNo, kaynakStatuId: null, hedefStatuId: g.statuId, miktar: adetMiktari(g.adet, g.tasinan.miktar, g.tasinan.bolen, onceki) };
+    cevirme = { malzemeId: g.tasinan.malzemeNo, kaynakStatuId: null, hedefStatuId: g.statuId, miktar: adetMiktari(g.adet, g.tasinan.miktar, g.tasinan.bolen, onceki), ...yuvarlanan(g.tasinan.miktar, g.tasinan.bolen) };
   } else if (cevirmeli && g.kaynak === 'birlesme') {
     giris = { malzemeId: g.tasinan.malzemeNo, miktar: g.adet, statuId: g.statuId };
   }
