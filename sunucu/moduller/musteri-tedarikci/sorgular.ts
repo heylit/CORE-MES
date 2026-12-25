@@ -6,7 +6,7 @@ import { icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import type { KategoriAgaciTuru } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import { FIRMA_TURLERI } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type {
-  Adres, AdresKimligi, EllePuanTuru, FaaliyetTuru, Firma, FirmaKimligi, FirmaSatiri, FirmaTuru, KarneAgirliklari, KarneBilesenSatiri, KarneOlayKaynagi,
+  Adres, AdresKimligi, BenzerFirma, EllePuanTuru, FaaliyetTuru, Firma, FirmaKimligi, FirmaSatiri, FirmaTuru, KarneAgirliklari, KarneBilesenSatiri, KarneOlayKaynagi,
   HaritaFirmasi, KarneSinifi, LotKarari, MusteriSinifi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 
@@ -76,6 +76,11 @@ export const firmaSiralamasi = (istek: { sirala?: FirmaSiralamasi | undefined; y
 
 export function firmaGetir(db: Db, id: number, kilitle = false): Promise<Firma | null> {
   return db.tek<Firma>(`SELECT ${FIRMA} FROM musteri_tedarikci_firma WHERE id = $1${kilitle ? ' FOR UPDATE' : ''}`, [id]);
+}
+
+// Ad karşılaştırması kuraldadır (kurallar.ts benzerFirmalar); pasif firma da sorulur, yeniden açmak yerine etkinleştirilir.
+export function firmaAdListesi(db: Db): Promise<BenzerFirma[]> {
+  return db.sorgu<BenzerFirma>('SELECT id, kod, ad, tur, vergi_no AS "vergiNo", il, aktif FROM musteri_tedarikci_firma ORDER BY aktif DESC, id');
 }
 
 export function firmaEkle(db: Db, k: FirmaKimligi, kisiId: number): Promise<Firma | null> {

@@ -49,6 +49,8 @@ function KalemSatiri({ k, fiyat }: { k: KalemDegisimi; fiyat: (s: Satir, taraf: 
     <>
       {e !== y && <span><span className="tc-sp-fark-eski">{e}</span>{' → '}{y}</span>}
       {eski.tanim !== yeni.tanim && <span>Tanım: <span className="tc-sp-fark-eski">{eski.tanim}</span>{' → '}{yeni.tanim}</span>}
+      {(eski.aciklama ?? '') !== (yeni.aciklama ?? '') && <span>Açıklama: <span className="tc-sp-fark-eski">{eski.aciklama ?? '—'}</span>{' → '}{yeni.aciklama ?? '—'}</span>}
+      {(eski.musteriKodu ?? '') !== (yeni.musteriKodu ?? '') && <span>Müşteri kodu: <span className="tc-sp-fark-eski">{eski.musteriKodu ?? '—'}</span>{' → '}{yeni.musteriKodu ?? '—'}</span>}
       {yerlilik(eski) !== yerlilik(yeni) && <span>Yerlilik: <span className="tc-sp-fark-eski">{yerlilik(eski)}</span>{' → '}{yerlilik(yeni)}</span>}
     </>
   );

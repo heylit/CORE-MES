@@ -56,15 +56,15 @@ describe('Yükleme sayfası (4085 a)', () => {
     const istekler = kur(DEPOCU, true);
     const arac = await screen.findByRole('region', { name: 'Kamyonet 1' });
     const duraklar = within(arac).getAllByRole('listitem');
-    // Rota sırası: iş 3 (aktarma, kalemsiz, irsaliye no yok), iş 2 (alım, irsaliye gerekmez), iş 1 (teslimat, bir kalem depoda).
+    // Rota sırası: iş 3'ün alışı (irsaliyesi bırakışta), iş 2 (alım, irsaliye gerekmez), iş 1 ile iş 3'ün bırakışı (aynı adres, tek durak; iş 3'ün no'su yok).
     expect(duraklar).toHaveLength(3);
-    expect(within(duraklar[0]!).getByText('İrsaliye no eksik')).toBeTruthy();
-    expect(within(duraklar[0]!).getByRole('button', { name: 'Durağı bitir' })).toBeTruthy();
+    expect(within(duraklar[0]!).getByText('Alım: irsaliye bırakışta')).toBeTruthy();
+    expect(within(duraklar[2]!).getByText('İrsaliye no: DENEME-1, 1 eksik')).toBeTruthy();
     expect(within(duraklar[1]!).getByText('Yola hazır')).toBeTruthy();
     expect(within(duraklar[1]!).queryByRole('button', { name: /Yüklendi|Durağı bitir/ })).toBeNull();
     expect(within(duraklar[2]!).getByText('0 / 1 kalem')).toBeTruthy();
     const ozet = screen.getByLabelText('Yükleme özeti');
-    expect(within(ozet).getByText('yüklenecek durak').previousSibling?.textContent).toBe('2');
+    expect(within(ozet).getByText('yüklenecek durak').previousSibling?.textContent).toBe('1');
     expect(within(ozet).getByText('irsaliye no eksik').previousSibling?.textContent).toBe('1');
     for (const ad of [/Planı onayla/, /Otomatik dağıt/, /Yeni iş/, /Serbest bırak|Sevke gönder/]) expect(screen.queryByRole('button', { name: ad })).toBeNull();
     fireEvent.click(within(duraklar[2]!).getByRole('button', { name: 'Yüklendi +1' }));
@@ -79,8 +79,8 @@ describe('Sevkiyat ikinci menüsü (4085 a)', () => {
   const gorunen = (islemler: readonly string[]) =>
     menuMaddeleri(ikinciMenuyuSuz(SEVKIYAT_IKINCI_MENU, islemler) ?? { ...SEVKIYAT_IKINCI_MENU, gruplar: [] }).map((m) => m.anahtar);
   it('planlama ve tanımlar sayfayı görene açık; Yükleme yalnız depo çıkışı olana', () => {
-    expect(gorunen(['sayfa.sevkiyat', 'sevkiyat.oku'])).toEqual(['tum-isler', 'gunluk', 'tek-rota', 'noktalar', 'araclar']);
-    expect(gorunen(['sayfa.sevkiyat', 'sevkiyat.oku', 'stok.cikis'])).toEqual(['tum-isler', 'gunluk', 'tek-rota', 'yukleme', 'noktalar', 'araclar']);
+    expect(gorunen(['sayfa.sevkiyat', 'sevkiyat.oku'])).toEqual(['tum-isler', 'gunluk', 'tek-rota', 'noktalar', 'araclar', 'kontrol-listesi']);
+    expect(gorunen(['sayfa.sevkiyat', 'sevkiyat.oku', 'stok.cikis'])).toEqual(['tum-isler', 'gunluk', 'tek-rota', 'yukleme', 'noktalar', 'araclar', 'kontrol-listesi']);
   });
   it('gruplar satın almadaki gibi ayrı: Planlama, Depo, Tanımlar', () => {
     expect(SEVKIYAT_IKINCI_MENU.gruplar.map((g) => g.baslik)).toEqual(['Planlama', 'Depo', 'Tanımlar']);

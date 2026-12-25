@@ -7,7 +7,7 @@
 .tc-spf-soluk { color: var(--muted); font-size: var(--yazi-xs); font-weight: 500; }
 
 /* 4423: kalemler ortak KalemTablosu'nda; burada yalnız hücre içleri (miktar ve birim, karşılık, tutar, ayrıntı notları). */
-.tc-spf-miktar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--b-2); }
+.tc-spf-miktar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--b-2); }
 .tc-spf-birim { color: var(--muted); font-size: var(--yazi-s); min-width: var(--b-6); min-height: var(--alan-boy); display: flex; align-items: center; }
 .tc-spf-birim-secim { display: block; color: inherit; min-width: 0; }
 .tc-spf-karsilik { grid-column: 1 / -1; color: var(--muted); font-size: var(--yazi-s); font-variant-numeric: tabular-nums; }

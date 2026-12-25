@@ -489,3 +489,22 @@ export function siniflandirmaFarki(
     notu: [...y.entries()].filter(([a, k]) => e.has(a) && e.get(a)!.aciklama !== k.aciklama).map(([, k]) => k),
   };
 }
+
+// Aynı firmanın ikinci kartı: büyük/küçük harf, aksan, noktalama ve sondaki şirket türü ("San. Tic. A.Ş.") farkı ad farkı sayılmaz.
+const SIRKET_EKLERI = new Set(['as', 'ltd', 'sti', 'limited', 'anonim', 'sirket', 'sirketi', 'san', 'sanayi', 'sanayii', 'tic', 'ticaret', 've', 'gmbh', 'inc', 'llc']);
+export function firmaAdiCekirdegi(ad: string): string {
+  const k = ad.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/\p{M}/gu, '').split(/[^\p{L}\p{N}]+/u).filter((x) => x !== '');
+  let son = k.length;
+  while (son > 1) {
+    if (SIRKET_EKLERI.has(k[son - 1]!)) son -= 1;
+    else if (son > 2 && k[son - 2] === 'a' && k[son - 1] === 's') son -= 2;
+    else break;
+  }
+  return k.slice(0, son).join('');
+}
+
+// Ad yalnız noktalamaysa çekirdeği boştur ve hiçbir kayda benzemez.
+export function benzerFirmalar<F extends { ad: string }>(ad: string, kayitlar: readonly F[]): F[] {
+  const cekirdek = firmaAdiCekirdegi(ad);
+  return cekirdek === '' ? [] : kayitlar.filter((f) => firmaAdiCekirdegi(f.ad) === cekirdek);
+}

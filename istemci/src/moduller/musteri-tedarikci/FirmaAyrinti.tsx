@@ -1,14 +1,15 @@
 import { useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   Adres, AdresKaldirGovdesi, Firma, FirmaAyrintiCevabi, FirmaCevabi, FirmaDurumGovdesi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import {
-  Dugme, DurumKutusu, KlasorBaglantisi, OnayPenceresi, Pencere, Rozet, Sekmeler, Simge, Tablo, useBildirim, type Sekme, type Sutun,
+  Dugme, DurumKutusu, KlasorBaglantisi, Menu, OnayPenceresi, Pencere, Rozet, Sekmeler, Simge, Tablo, useBildirim, type MenuOgesi, type Sekme, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { GecmisDugmesi } from '../denetim/disari.ts';
+import { gecmisAdresi } from '../denetim/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { AdresFormu } from './AdresFormu.tsx';
 import { FirmaKarnesi } from './FirmaKarnesi.tsx';
@@ -49,12 +50,15 @@ const KENDI_BOLUMLER: readonly Sekme<string>[] = [{ anahtar: 'kart', baslik: 'Ka
 
 interface Ozellikler {
   id: number;
+  // Az önce eklenen firmada konumsuzluğun sonucu söylenir; eski kartta noktanın elle açılıp açılmadığı burada bilinmez.
+  yeniAcildi?: boolean;
   kapat: () => void;
 }
 
-export function FirmaAyrinti({ id, kapat }: Ozellikler) {
+export function FirmaAyrinti({ id, yeniAcildi = false, kapat }: Ozellikler) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  const git = useNavigate();
   const yazabilir = useYazabilir();
   const [acik, acikYaz] = useState<Acik | null>(null);
   const [bolum, bolumYaz] = useState<string>('kart');
@@ -132,6 +136,28 @@ export function FirmaAyrinti({ id, kapat }: Ozellikler) {
   const seciliBolum = bolumler.some((b) => b.anahtar === bolum) ? bolum : 'kart';
   const EkSekme = ekSekmeler.find((s) => s.anahtar === seciliBolum)?.Ekran;
 
+  // Alt şeritte yalnız Düzenle ve Kapat durur: telefonda beş düğme ekranın dörtte birini tutuyordu.
+  const digerIslemler: MenuOgesi[] = firma === undefined ? [] : [
+    ...(yazabilir && firma.logoKayitNo === null ? [{ anahtar: 'logo', baslik: 'Logo\'ya bağla', simge: 'search' as const, sec: () => acikYaz({ tur: 'logo' }) }] : []),
+    ...(yazabilir ? [firma.aktif
+      ? { anahtar: 'pasif', baslik: 'Pasife al', simge: 'stop' as const, ton: 'tehlike' as const, pasif: durumDegistir.isPending, sec: () => acikYaz({ tur: 'pasif' }) }
+      : { anahtar: 'aktif', baslik: 'Aktif yap', simge: 'check' as const, pasif: durumDegistir.isPending, sec: () => durumDegistir.mutate({ f: firma, islem: 'aktif' }) }] : []),
+    ...(islemler.includes('denetim.oku') ? [{
+      anahtar: 'gecmis', baslik: 'Geçmiş', simge: 'clock' as const,
+      sec: () => {
+        void git(gecmisAdresi([
+          { tablo: 'musteri_tedarikci_firma', anahtar: { id: firma.id } },
+          ...adresler.map((a) => ({ tablo: 'musteri_tedarikci_adres', anahtar: { id: a.id } })),
+          // Anahtar kapsamayla eşleşir: firma_id kaldırılan satırları da getirir.
+          { tablo: 'musteri_tedarikci_firma_kategorisi', anahtar: { firma_id: firma.id } },
+          { tablo: 'musteri_tedarikci_firma_sektoru', anahtar: { firma_id: firma.id } },
+        ]));
+      },
+    }] : []),
+  ];
+  // Konumu olan firmanın sevkiyat noktasını sunucu kayıtla birlikte açar.
+  const noktasiz = yeniAcildi && firma !== undefined && firma.enlem === null && adresler.every((a) => a.enlem === null);
+
   return (
     <>
       <Pencere
@@ -142,28 +168,10 @@ export function FirmaAyrinti({ id, kapat }: Ozellikler) {
         alt={(
           <>
             {yazabilir && firma && (
-              <>
-                <Dugme simge="edit" onClick={() => acikYaz({ tur: 'firma' })}>Düzenle</Dugme>
-                {firma.logoKayitNo === null && <Dugme simge="search" onClick={() => acikYaz({ tur: 'logo' })}>Logo'ya bağla</Dugme>}
-                {firma.aktif
-                  ? <Dugme simge="stop" disabled={durumDegistir.isPending} onClick={() => acikYaz({ tur: 'pasif' })}>Pasife al</Dugme>
-                  : (
-                    <Dugme simge="check" yukleniyor={durumDegistir.isPending} onClick={() => durumDegistir.mutate({ f: firma, islem: 'aktif' })}>
-                      Aktif yap
-                    </Dugme>
-                  )}
-              </>
+              <Dugme simge="edit" onClick={() => acikYaz({ tur: 'firma' })}>Düzenle</Dugme>
             )}
             {firma && <KlasorBaglantisi tur="firma" id={firma.id} />}
-            {firma && (
-              <GecmisDugmesi kayitlar={[
-                { tablo: 'musteri_tedarikci_firma', anahtar: { id: firma.id } },
-                ...adresler.map((a) => ({ tablo: 'musteri_tedarikci_adres', anahtar: { id: a.id } })),
-                // Anahtar kapsamayla eşleşir: firma_id kaldırılan satırları da getirir.
-                { tablo: 'musteri_tedarikci_firma_kategorisi', anahtar: { firma_id: firma.id } },
-                { tablo: 'musteri_tedarikci_firma_sektoru', anahtar: { firma_id: firma.id } },
-              ]} />
-            )}
+            {digerIslemler.length > 0 && <Menu etiket="Diğer işlemler" ipucu="Diğer işlemler" ogeler={digerIslemler} />}
             <Dugme onClick={kapat}>Kapat</Dugme>
           </>
         )}
@@ -177,6 +185,17 @@ export function FirmaAyrinti({ id, kapat }: Ozellikler) {
         {firma && EkSekme && <EkSekme firmaId={firma.id} />}
         {firma && seciliBolum === 'kart' && (
           <div className="tc-mt-ayrinti">
+            {noktasiz && (
+              <p className="tc-mt-uyari" role="status">
+                <Simge ad="alert" boyut="k" />
+                <span>
+                  Koordinat girilmediği için bu firmanın sevk noktası yok; ilk sevkte ya da alımda nokta istenir.{' '}
+                  {islemler.includes('sevkiyat.tanim-yaz')
+                    ? <Link to={`/sevkiyat/noktalar?yeni=1&firma=${firma.id}`}>Sevk noktası ekle</Link>
+                    : 'Koordinat girilince nokta kendiliğinden açılır.'}
+                </span>
+              </p>
+            )}
             <div className="tc-mt-rozetler">
               <Rozet ton={firma.aktif ? 'tamam' : 'pasif'}>{firma.aktif ? 'Aktif' : 'Pasif'}</Rozet>
               <Rozet>{TUR_ETIKETI[firma.tur]}</Rozet>

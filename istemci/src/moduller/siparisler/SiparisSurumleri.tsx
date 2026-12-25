@@ -8,6 +8,7 @@ import { fiyatMetni, miktarMetni, tarihMetni, zamanMetni } from './gorunum.ts';
 const ALAN_ADI: Readonly<Record<string, string>> = {
   musteriSiparisNo: 'Müşteri sipariş no', termin: 'Termin', kdvOrani: 'KDV oranı', odemeKosulu: 'Ödeme koşulu', aciklama: 'Açıklama',
   cezaOraniGun: 'Gecikme cezası', cezaTavaniOrani: 'Ceza tavanı', odemeVadesiGun: 'Ödeme vadesi', birimFiyat: 'Birim fiyat',
+  miktar: 'Miktar', partiler: 'Partiler', takvim: 'Teslim takvimi', emir: 'Üretim emri',
 };
 
 function deger(d: SiparisRevizyonDegisikligi, v: string | null, s: SiparisAyrintisi): string {
@@ -17,6 +18,7 @@ function deger(d: SiparisRevizyonDegisikligi, v: string | null, s: SiparisAyrint
   if (d.alan === 'kdvOrani' || d.alan === 'cezaTavaniOrani') return `%${miktarMetni(v)}`;
   if (d.alan === 'cezaOraniGun') return `%${miktarMetni(v)} / gün`;
   if (d.alan === 'odemeVadesiGun') return `${v} gün`;
+  if (d.alan === 'miktar') return miktarMetni(v);
   return v;
 }
 
@@ -24,6 +26,8 @@ function deger(d: SiparisRevizyonDegisikligi, v: string | null, s: SiparisAyrint
 function degisiklikMetni(d: SiparisRevizyonDegisikligi, s: SiparisAyrintisi): string {
   const ad = `${d.kalemSira === null ? '' : `Kalem ${d.kalemSira} `}${(ALAN_ADI[d.alan] ?? d.alan).toLocaleLowerCase('tr')}`.replace(/^./, (h) => h.toLocaleUpperCase('tr'));
   if (d.fiyat && d.eski === null && d.yeni === null) return `${ad} değişti`;
+  // Emir satırı sürümün sonucudur; önceki değeri yoktur.
+  if (d.alan === 'emir') return `${ad}: ${d.yeni ?? '—'}`;
   return `${ad}: ${deger(d, d.eski, s)} → ${deger(d, d.yeni, s)}`;
 }
 
@@ -45,7 +49,7 @@ export function SiparisSurumleri({ siparis }: { siparis: SiparisAyrintisi }) {
   const liste = surumler.data.revizyonlar;
   return (
     <div className="tc-sp-yigin">
-      {liste.length > 0 && <p className="tc-sp-ipucu"><Rozet ton="bilgi">{`Rev ${liste[0]?.revNo ?? 0}`}</Rozet> Onaydan sonra fiyat, termin ve koşul değişiklikleri yeni sürümle yazılır.</p>}
+      {liste.length > 0 && <p className="tc-sp-ipucu"><Rozet ton="bilgi">{`Rev ${liste[0]?.revNo ?? 0}`}</Rozet> Onaydan sonra adet, fiyat, termin ve koşul değişiklikleri yeni sürümle yazılır.</p>}
       <ol className="tc-sp-revler">
         {liste.map((r) => (
           <li key={r.revNo} className="tc-sp-rev" aria-label={`Rev ${r.revNo}`}>

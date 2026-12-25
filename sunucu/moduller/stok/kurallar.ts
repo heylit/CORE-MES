@@ -1476,6 +1476,30 @@ export function kolEksisiUstten(netler: ReadonlyMap<number, bigint>, ustleri: (e
   }
   return m;
 }
+// 5109: emri olmayan red ya da karar bekleyen satırdan emrin alabileceği. netler: satırdaki emirler, bu kaliteye ilk giren önce; red bu kalitedeki,
+// acik serbest ve şartlıdaki neti. acik (satır): serbest ve şartlı bakiye, eksiyse eksi.
+// Netler satırı aşıyorsa fazlası başkasının harcadığı eski parçadır, ilk girenden düşer. Emirsiz hareketle (uygunsuzluk) red olan parçanın sahibi
+// yazmaz: işlerin serbestteki neti orada duranı aşıyorsa aşan kısım onlarındır ve parçası olan işlerin hepsi ona uzanabilir; kalan sahipsizdir.
+export interface RedSatiri { red: bigint; acik: bigint; netler: readonly { uretimEmriId: number; red: bigint; acik: bigint }[] }
+// aile: aynı bölünmüş işin öteki emirleri ve daha sayacakları (ayrılan). Onların adıyla duran redden, orada duran sağlamı da sayılınca beklemedikleri alınır:
+// kol kendi payını aileden aldıysa adına yazılı red kalan üyenindir.
+export function reddenAlinabilir(s: RedSatiri, emirler: readonly number[], aile: ReadonlyMap<number, bigint> = new Map()): bigint {
+  const arti = (x: bigint): bigint => (x > 0n ? x : 0n);
+  const enAz = (x: bigint, y: bigint): bigint => (x < y ? x : y);
+  let fazla = arti(s.netler.reduce((t, n) => t + arti(n.red), 0n) - s.red);
+  let [sahipli, kendi] = [0n, 0n];
+  for (const n of s.netler) {
+    const dusen = enAz(arti(n.red), fazla);
+    fazla -= dusen;
+    sahipli += arti(n.red) - dusen;
+    const bekler = emirler.includes(n.uretimEmriId) ? 0n : aile.get(n.uretimEmriId);
+    if (bekler !== undefined) kendi += arti(arti(n.red) - dusen - arti(bekler - arti(n.acik)));
+  }
+  const yazmayan = s.red - sahipli;
+  const islerin = enAz(yazmayan, arti(s.netler.reduce((t, n) => t + n.acik, 0n) - s.acik));
+  const bendeki = s.netler.reduce((t, n) => (emirler.includes(n.uretimEmriId) ? t + arti(n.acik) : t), 0n);
+  return kendi + (yazmayan - islerin) + enAz(islerin, bendeki);
+}
 export function emirsizStatuPaylari(
   satirlar: readonly { id: number; miktar: bigint; artan?: bigint }[], rezervler: readonly (EmirPayi & { eksi?: bigint })[], kendi: ReadonlyMap<number, readonly EmirPayi[]> = new Map(),
 ): Map<number, EmirPayi[]> {
@@ -2032,26 +2056,29 @@ export function kaynaklardanAl<T extends { serbest: string }>(kaynaklar: readonl
 // kullanılır (135), serbestten yalnız emrin kullanabileceği kadarı (serbestHakki) alınır. kendi (5059): işin kendi payı; hak hâlin toplamından
 // gelir ve başka işin eksisi kadar azdır, o eksi işin orada duran parçasını elinden almaz. Kendi payından alınan ortak hakkı da azaltır.
 // aileHakki (5092): bölünmüş işte emrin, ailenin emirsiz lotta duran parçasından alabileceği; fazla sayan emir stokta boş parça dururken ya da üstü
-// parçasını getirmişken ötekilerin parçasını almaz. Kimseye ayrılmamış (ortak) parça ve ailenin emirlere bölünmeyen kendi lotu buna girmez.
+// parçasını getirmişken ötekilerin parçasını almaz. Kimseye ayrılmamış (ortak) parça ve ailenin emirlere bölünmeyen kendi lotu buna girmez. kusurlu
+// (5116): aynı sınır ailenin red ve karar bekleyen parçasında; toplam: ikisinden birlikte alınabilecek.
+export interface AileHakki { serbest: bigint; kusurlu: bigint; toplam: bigint }
 export function girdiSec<T extends { serbest: string; kaliteDurumu: KaliteDurumu; kendi?: true; ortak?: true; partiEmriId?: number | null }>(
-  kaynaklar: readonly T[], istenen: bigint, serbestHakki: bigint, aileHakki: bigint | null = null,
+  kaynaklar: readonly T[], istenen: bigint, serbestHakki: bigint, aileHakki: AileHakki | null = null,
 ): (T & { miktar: bigint })[] {
   const alinan: (T & { miktar: bigint })[] = [];
   let kalan = istenen;
   let hak = serbestHakki;
-  let aile = aileHakki;
+  const aile = aileHakki === null ? null : { ...aileHakki };
   for (const k of kaynaklar) {
     if (kalan <= 0n) break;
-    const aileden = aile !== null && k.kaliteDurumu === 'serbest' && k.ortak !== true && (k.partiEmriId ?? null) === null;
+    const tur = aile === null || (k.partiEmriId ?? null) !== null ? null
+      : k.kaliteDurumu === 'serbest' ? (k.ortak === true ? null : 'serbest') : k.kaliteDurumu === 'red' || k.kaliteDurumu === 'karar_bekliyor' ? 'kusurlu' : null;
     let s = binde(k.serbest);
     if (k.kaliteDurumu === 'serbest' && k.kendi !== true && s > hak) s = hak;
-    if (aileden && s > aile!) s = aile!;
+    if (aile !== null && tur !== null) for (const sinir of [aile[tur], aile.toplam]) if (s > sinir) s = sinir;
     if (s <= 0n) continue;
     const al = s < kalan ? s : kalan;
     alinan.push({ ...k, miktar: al });
     kalan -= al;
     if (k.kaliteDurumu === 'serbest') hak = al < hak ? hak - al : 0n;
-    if (aileden) aile = aile! - al;
+    if (aile !== null && tur !== null) { aile[tur] -= al; aile.toplam -= al; }
   }
   return alinan;
 }

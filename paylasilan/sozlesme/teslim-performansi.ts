@@ -38,6 +38,8 @@ export const teslimPerformansiSatiri = z.object({
   otd: SONUC,
   inFull: SONUC,
   otif: SONUC,
+  // Kısmi teslim, termini gelmedi: üç sonuç da 'beklemede'dir ve orana girmez.
+  suruyor: z.boolean(),
   kokNeden: kokNedenSemasi.nullable(),
 });
 

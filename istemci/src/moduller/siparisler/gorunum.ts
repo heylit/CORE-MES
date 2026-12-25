@@ -31,7 +31,7 @@ export const SIPARIS_ASAMASI: Readonly<Partial<Record<SiparisAsamasi, { etiket: 
   faturalandi: { etiket: 'Faturalandı', ton: 'tamam' },
 };
 
-// 291 a: sözleşmedeki ISKONTO_ONAY_ESIGI (istemci sözleşmeden değer ithal etmez); sınırı sunucu uygular, ekran yalnız haber verir.
+// 291 a: sözleşmedeki ISKONTO_ONAY_ESIGI (istemci sözleşmeden değer ithal etmez); sınırı sunucu uygular, ekran yalnız yazar.
 export const ISKONTO_ONAY_ESIGI = 10;
 
 // SIP-4 a: sözleşmedeki para birimi listesi (satın almayla aynı); denetimi sunucu yapar. Liste öncesi kayıtta duran kod, kullanıcı
@@ -118,11 +118,15 @@ export function miktarMetni(m: string | null | undefined): string {
   return `${binlik(tam)}${kalan ? `,${kalan}` : ''}`;
 }
 
-export function paraMetni(t: string | null | undefined, paraBirimi: string): string {
+// Para birimi sütun başlığında yazıyorsa hücrede yinelenmez.
+export function tutarMetni(t: string | null | undefined): string {
   if (t === null || t === undefined) return '—';
   const [tam = '0', ondalik = ''] = t.split('.');
-  return `${binlik(tam)},${ondalik.padEnd(2, '0').slice(0, 2)} ${paraBirimi}`;
+  return `${binlik(tam)},${ondalik.padEnd(2, '0').slice(0, 2)}`;
 }
+
+export const paraMetni = (t: string | null | undefined, paraBirimi: string): string =>
+  (t === null || t === undefined ? '—' : `${tutarMetni(t)} ${paraBirimi}`);
 
 // Birim fiyat dört ondalığa kadar gider: kuruş altı kesilmez.
 export function fiyatMetni(t: string | null | undefined, paraBirimi: string): string {
@@ -166,6 +170,13 @@ export function sayiGirdisi(v: string): string {
   return t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
 }
 export const belirsizSayi = (v: string): boolean => !v.includes(',') && BELIRSIZ.test(v.trim());
+// Boş geçerlidir; harf ya da para işareti taşıyan (Excel'den gelen) metin sunucuya gitmeden işaretlenir.
+export function sayiHatasi(v: string): string | undefined {
+  if (/[^\d.,\s+-]/.test(v)) return 'Sayı okunamadı; yalnız rakam yazın.';
+  // "1,250.5" İngilizce biçimdir; Türkçe okunursa 1,2505 olur.
+  if (/,.*\./.test(v)) return 'Virgülden sonra nokta olmaz; bin iki yüz elli buçuk için 1250,5 yazın.';
+  return belirsizSayi(v) ? BELIRSIZ_SAYI : undefined;
+}
 // Sunucunun "1.000" gibi ondalık metni forma virgüllü döner; yoksa belirsiz sayı sayılıp kayıt düzenlenemez.
 export const girdiMetni = (m: string): string => miktarMetni(m).replace(/\./g, '');
 

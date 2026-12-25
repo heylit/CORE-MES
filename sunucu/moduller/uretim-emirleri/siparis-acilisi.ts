@@ -18,6 +18,7 @@ import {
   PROJE_KODU_GECERSIZ, PROJE_KODU_KULLANILIYOR, TAKVIM_ROTA_BEKLIYOR, acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri, projeKoduGecerliMi,
   projeKoduOnerisi, takvimDagitimi, takvimDagitimUyarisi, yenidenEsle, yetkiEksikIletisi, type AcilisPartisi,
 } from './siparis-acilisi-kurallar.ts';
+import { kalemdeKalanlar } from './siparis-adedi-kurallar.ts';
 
 // 3272: sipariş onaylanınca proje ve her kalem partisi için taslak emir. Rota modülü bu modülün üstündedir (ADR 0006); emrin rotası ve
 // rotadan emir açma kablolama.ts'te kaydedilen çözücüden gelir. Emir taşıyan satın alma ve stok bağları da öyle (iki modül de bunu ithal eder).
@@ -44,7 +45,7 @@ function cozuculer(): SiparisAcilisiCozuculeri {
   return cozucu;
 }
 
-const ayarAcik = (db: Db): Promise<boolean> => sistemAyariOku(db, 'uretim-emirleri.siparis-onayinda-ac');
+export const ayarAcik = (db: Db): Promise<boolean> => sistemAyariOku(db, 'uretim-emirleri.siparis-onayinda-ac');
 const URETILEBILIR: readonly string[] = ['mamul', 'yarimamul'];
 
 async function onerilenKod(db: Db, siparisNo: string): Promise<string> {
@@ -55,6 +56,11 @@ async function onerilenKod(db: Db, siparisNo: string): Promise<string> {
     kullanilan.add(aday);
   }
   throw cakisma(PROJE_KODU_KULLANILIYOR);
+}
+
+export async function uretilebilirMi(db: Db, malzemeNo: number): Promise<boolean> {
+  const m = await malzemeOzeti(db, malzemeNo);
+  return m !== null && m.onayDurumu === 'aktif' && URETILEBILIR.includes(m.tur);
 }
 
 interface Durum {
@@ -71,10 +77,7 @@ async function durumOku(db: Db, siparisId: number): Promise<Durum> {
   const aktif = projeler.filter((p) => p.durum === 'aktif');
   const proje = aktif.find((p) => p.id === siparis.proje?.id) ?? aktif[0] ?? null;
   const uretilir = new Map<number, boolean>();
-  for (const no of new Set(siparis.satirlar.map((k) => k.malzemeNo))) {
-    const m = await malzemeOzeti(db, no);
-    uretilir.set(no, m !== null && m.onayDurumu === 'aktif' && URETILEBILIR.includes(m.tur));
-  }
+  for (const no of new Set(siparis.satirlar.map((k) => k.malzemeNo))) uretilir.set(no, await uretilebilirMi(db, no));
   const partiler = acilacakPartiler(siparis.satirlar, siparis.termin, (no) => uretilir.get(no) === true);
   const emirler = await s.siparisEmirleri(db, siparis.satirlar.map((k) => k.id), projeler.map((p) => p.id));
   return { siparis, proje: proje === null ? null : { id: proje.id, kod: proje.kod, ad: proje.ad }, partiler, emirler };
@@ -142,7 +145,7 @@ export async function siparisAcilisiDurumu(db: Db, kullanici: Kullanici, siparis
 
 // 3272-2: kalemden çözülecek ya da iptal olacak (dokunulmamış) emirlerin talep ve hazırlık uyarısı; kilitleyen bağı olan emir burada yoktur.
 async function geriAlmaUyarilari(db: Db, emirler: readonly s.SiparisEmriSatiri[]): Promise<SiparisAcilisiCevabi['geriAlmaUyarilari']> {
-  const dokunulmamis = await dokunulmamisEmirler(db, emirler);
+  const dokunulmamis = await cozulecekler(db, emirler);
   if (dokunulmamis.length === 0) return [];
   const idler = dokunulmamis.map((e) => e.id);
   const { talep } = await cozuculer().emirBaglari(db, idler);
@@ -152,6 +155,23 @@ async function geriAlmaUyarilari(db: Db, emirler: readonly s.SiparisEmriSatiri[]
     return nedenler.length === 0 ? [] : [{ emirId: e.id, emirNo: e.emirNo, nedenler }];
   });
 }
+
+// Kalemin partisine siparişten taslak emir: yürürlükteki rotayla (partide elle seçilen önce gelir), rota yoksa rota bekler. Teslim kalemin
+// terminine bağlıdır.
+export interface AcilacakEmir {
+  kalemId: number; partiId: number | null; malzemeNo: number; emirTuru: EmirTuru; adet: number; rotaId: number | null; projeId: number | null;
+}
+export async function kaleminEmriniAc(db: Db, kullanici: Kullanici, p: AcilacakEmir): Promise<{ uretimEmriId: number; rotaBekliyor: boolean }> {
+  const r = cozuculer();
+  const rota = await r.turunRotasi(db, p.malzemeNo, p.emirTuru, p.rotaId);
+  const baslik = { adet: p.adet, teslim: null, oncelik: 3, taslak: true as const, projeId: p.projeId, siparisSatiriId: p.kalemId, siparisPartiId: p.partiId, emirTuru: p.emirTuru };
+  if (rota?.revizyonId == null) return { ...await rotaBekleyenEmirAc(db, kullanici, { ...baslik, malzemeNo: p.malzemeNo }), rotaBekliyor: true };
+  const { uretimEmriId } = await r.emreKopyala(db, kullanici, rota.revizyonId, baslik);
+  await s.acilisKaynagiYaz(db, uretimEmriId);
+  return { uretimEmriId, rotaBekliyor: false };
+}
+export const acilisRotasi = (db: Db, malzemeNo: number, emirTuru: EmirTuru, rotaId: number | null): Promise<SiparisAcilisiRotasi | null> =>
+  cozuculer().turunRotasi(db, malzemeNo, emirTuru, rotaId);
 
 // UE-SA-02, UE-SA-05, UE-SA-06: projesi yoksa açılır, eksik partilerin emri açılır ya da çözülmüş emir yeniden bağlanır. Onayla aynı
 // işlemdedir: bir emir açılamazsa onay da yazılmaz. Var olan proje ve emir ikinci kez açılmaz.
@@ -166,7 +186,6 @@ async function ac(
   if (d.proje !== null && eksikler.length === 0) return { projeId: d.proje.id, acilan: 0, baglanan: 0, uyarilar: [] };
   const eksik = eksikAcmaIslemleri((i) => islemVarMi(kullanici, i as Islem));
   if (eksik.length > 0) throw yetkiYok(yetkiEksikIletisi(eksik));
-  const r = cozuculer();
   let projeId = d.proje?.id ?? null;
   // 4020 c: seçilen var olan projeye sipariş eklenir (kurallar Projeler'de: aynı firma, aktif proje, onaylı sipariş).
   if (projeId === null && secilen !== undefined) projeId = (await projeyeSiparisEkle(db, kullanici, secilen, siparisId)).projeId;
@@ -195,17 +214,9 @@ async function ac(
   }
   for (const id of esle.iptal) await iptalEt(db, kullanici, id);
   for (const p of esle.ac) {
-    const rota = await r.turunRotasi(db, p.malzemeNo, p.emirTuru, p.rotaId);
     const kalemProjesi = d.siparis.satirlar.find((k) => k.id === p.kalemId)?.proje?.id ?? projeId;
-    const baslik = { adet: p.adet, teslim: null, oncelik: 3, taslak: true as const, projeId: kalemProjesi, siparisSatiriId: p.kalemId, siparisPartiId: p.partiId, emirTuru: p.emirTuru };
-    if (rota?.revizyonId == null) {
-      const { uretimEmriId } = await rotaBekleyenEmirAc(db, kullanici, { ...baslik, malzemeNo: p.malzemeNo });
-      await takvimeDagit(db, kullanici, uretimEmriId, p, true, uyarilar);
-    } else {
-      const { uretimEmriId } = await r.emreKopyala(db, kullanici, rota.revizyonId, baslik);
-      await s.acilisKaynagiYaz(db, uretimEmriId);
-      await takvimeDagit(db, kullanici, uretimEmriId, p, false, uyarilar);
-    }
+    const { uretimEmriId, rotaBekliyor } = await kaleminEmriniAc(db, kullanici, { ...p, projeId: kalemProjesi });
+    await takvimeDagit(db, kullanici, uretimEmriId, p, rotaBekliyor, uyarilar);
   }
   for (const k of d.siparis.satirlar) {
     const yeni = yeniAdet.get(k.id);
@@ -240,15 +251,21 @@ export async function dokunulmamisEmirler(db: Db, emirler: readonly s.SiparisEmr
   return adaylar.filter((e) => dokunulmamisMi({ ...e, tedarikVar: bag.tedarik.has(e.id), stokVar: bag.stok.has(e.id) }));
 }
 
-async function siparisinDokunulmamislari(db: Db, siparisId: number): Promise<s.SiparisEmriSatiri[]> {
+// Onay geri alınınca çözülecekler: partisini dokunulmuş bir emirle paylaşan dokunulmamış emir kalemde kalır (4895 K4).
+async function cozulecekler(db: Db, emirler: readonly s.SiparisEmriSatiri[]): Promise<s.SiparisEmriSatiri[]> {
+  const dokunulmamis = await dokunulmamisEmirler(db, emirler);
+  const kalan = kalemdeKalanlar(emirler, new Set(dokunulmamis.map((e) => e.id)));
+  return dokunulmamis.filter((e) => !kalan.has(e.id));
+}
+
+async function siparisinKilitliEmirleri(db: Db, siparisId: number): Promise<s.SiparisEmriSatiri[]> {
   const sp = await siparisAyrintisi(db, siparisId);
   const projeler = await siparisinProjeleri(db, siparisId);
   const emirler = await s.siparisEmirleri(db, sp.satirlar.map((k) => k.id), projeler.map((p) => p.id));
-  const kilitli = await s.siparisEmirleriKilitle(db, emirler.map((e) => e.id));
-  return dokunulmamisEmirler(db, kilitli);
+  return s.siparisEmirleriKilitle(db, emirler.map((e) => e.id));
 }
 
-async function iptalEt(db: Db, kullanici: Kullanici, id: number): Promise<void> {
+export async function iptalEt(db: Db, kullanici: Kullanici, id: number): Promise<void> {
   const [e] = await s.siparisEmirleriKilitle(db, [id]);
   if (e === undefined || e.durum !== 'taslak') return;
   await s.ustIptalYaz(db, id, e.surum);
@@ -257,13 +274,13 @@ async function iptalEt(db: Db, kullanici: Kullanici, id: number): Promise<void> 
 
 // 3272-3 a: onayı geri alınan siparişin dokunulmamış emirleri kalemden çözülür; kalem değişebilir, yeniden onayda eşine bağlanır.
 export async function siparisOnayiGeriAlindiCoz(db: Db, olay: SiparisDurumOlayi): Promise<void> {
-  const emirler = (await siparisinDokunulmamislari(db, olay.siparisId)).filter((e) => e.siparisSatiriId !== null);
+  const emirler = (await cozulecekler(db, await siparisinKilitliEmirleri(db, olay.siparisId))).filter((e) => e.siparisSatiriId !== null);
   if (emirler.length > 0) await s.kalemdenCoz(db, emirler.map((e) => e.id));
 }
 
 // 3272-3 a: iptal edilen siparişin dokunulmamış emirleri iptal olur (silinmez).
 export async function siparisIptalEdildiIptal(db: Db, olay: SiparisDurumOlayi): Promise<void> {
-  for (const e of await siparisinDokunulmamislari(db, olay.siparisId)) await iptalEt(db, olay.kullanici, e.id);
+  for (const e of await dokunulmamisEmirler(db, await siparisinKilitliEmirleri(db, olay.siparisId))) await iptalEt(db, olay.kullanici, e.id);
 }
 
 // Sipariş iptal reddi (2103 a) dokunulmamış emri saymaz; kablolama.ts bağlı emir çözücüsünde bunu süzer.

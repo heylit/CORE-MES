@@ -1,7 +1,7 @@
 // Saf iş kuralları; veritabanı ve saat yok. Kural numaraları KURAL-TEST.md'de testlerine bağlıdır.
 import type { LogoBekleyenHali, LogoEksigi, SiparisKumesi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import type { FirmaTuru } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
-import { ISKONTO_ONAY_ESIGI, TERMIN_ARALIKLARI, teklifFormuIcerikSemasi, teklifFormuKurumSemasi, teklifFormuMetniSemasi, terminYerlesimi, type TerminAraligi, type TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
+import { TERMIN_ARALIKLARI, teklifFormuIcerikSemasi, teklifFormuKurumSemasi, teklifFormuMetniSemasi, terminYerlesimi, type TerminAraligi, type TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { FormTuru, KarsilamaYolu, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuMetni } from '#paylasilan/sozlesme/siparisler.ts';
 import { BITEN_EMIR_DURUMLARI, type EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { DEGERLENDIRME_BASLIKLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts';
@@ -142,6 +142,8 @@ export const KALEM_BASKA_SIPARISIN = 'Kalem bu siparişin değil.';
 export const KILITLI_KALEM_SILINMEZ = 'Emre, satın alma talebine ya da sevk işine bağlı kalem silinemez';
 export const KILITLI_KALEM_SIRASI = 'Emre, satın alma talebine ya da sevk işine bağlı kalemin sırası değişmez';
 export const KILITLI_KALEM_DEGISMEZ = 'Emre, satın alma talebine ya da sevk işine bağlı kalemde yalnız termin değişir';
+// 4895: adet onaylı siparişte, etkisi görülüp onaylanarak değişir; taslağı onay yetkisi olmayan da düzenler.
+export const kilitliKalemAdedi = (sira: number): string => `Kalem ${sira} emre, satın alma talebine ya da sevk işine bağlı. Adedi değiştirmek için siparişi onaylayın, sonra Düzenle (yeni sürüm).`;
 const sayiAyni = (a: string | null, b: string | null): boolean => {
   const n = (m: string) => { const [t = '0', k = ''] = m.trim().split('.'); return `${BigInt(t)}.${k.replace(/0+$/, '')}`; };
   return a === null || b === null ? a === b : n(a) === n(b);
@@ -174,6 +176,7 @@ export function kilitliKalemReddi(
       && partiler.length === k.partiler.length
       && partiler.every((p, j) => p.emirTuru === k.partiler[j]?.emirTuru && sayiAyni(p.adet, k.partiler[j]?.adet ?? null)
         && (p.rotaId ?? null) === (k.partiler[j]?.rotaId ?? null));
+    if (y.malzemeNo === k.malzemeNo && !sayiAyni(y.miktar, k.miktar)) return { mesaj: kilitliKalemAdedi(k.sira), alan: `satirlar.${i}.miktar` };
     if (!ayni) return { mesaj: `${KILITLI_KALEM_DEGISMEZ} (kalem ${k.sira}).`, alan: `satirlar.${i}` };
   }
   return null;
@@ -335,12 +338,13 @@ export function duzenlemeReddi(durum: SiparisDurumu): string | null {
 }
 
 // SIP-40 (3427-4 a): onaylı sipariş "Düzenle" ile yeni sürüm alır; her sürüm gerekçe, kişi ve değişiklik listesiyle yalnız eklenir.
-// Müşteri, para birimi, sipariş tarihi, kalem sayısı, kalem malzemesi ve miktarı değişmez: emir ve plan bunlarla açılmıştır; bunlar için
-// bugünkü yol onayı geri almaktır (VARSAYIM). Fiyat, termin, açıklama ve ticari şartlar değişir.
+// Müşteri, para birimi, sipariş tarihi, kalem sayısı ve kalem malzemesi değişmez: emir ve plan bunlarla açılmıştır; bunlar için yol onayı
+// geri almaktır. Fiyat, termin, açıklama, ticari şartlar ve etkisi onaylanan adet (4895) değişir.
 export const REVIZYON_YALNIZ_ONAYLI = 'Yalnız onaylı sipariş yeni sürümle düzenlenir.';
+export const REVIZYON_KAPANMIS = 'Kapatılmış sipariş düzenlenmez. Ek adet için yeni sipariş açın.';
 export const REVIZYON_DEGISIKLIK_YOK = 'Değişiklik yok; yeni sürüm açılmadı.';
 export const REVIZYON_SABIT_ALAN = 'Onaylı siparişte bu alan değişmez; değiştirmek için önce onayı geri alın.';
-export const REVIZYON_KALEM_SABIT = 'Onaylı siparişte kalem eklenmez, silinmez; malzeme ve miktar değişmez. Değiştirmek için önce onayı geri alın.';
+export const REVIZYON_KALEM_SABIT = 'Onaylı siparişte kalem eklenmez, silinmez; malzeme değişmez. Değiştirmek için önce onayı geri alın.';
 
 // 4763 S2 (saf): bekleyen Logo belgesinin hangi sekmede ve çipte görüneceği. Belge henüz sipariş değildir, taslak ya da onaylı sayılmaz.
 export const bekleyenSekmede = (b: { hal: LogoBekleyenHali }, durum: SiparisDurumu | null, arsivde: boolean): boolean =>
@@ -364,7 +368,8 @@ export const kalemEklemeReddi = (durum: SiparisDurumu, arsivde: boolean): string
   ((durum === 'taslak' || durum === 'onayli') && !arsivde ? null : KAPANMISA_KALEM_EKLENMEZ);
 
 export function revizyonReddi(durum: SiparisDurumu, arsivde: boolean): string | null {
-  return durum === 'onayli' && !arsivde ? null : REVIZYON_YALNIZ_ONAYLI;
+  if (durum === 'onayli' && !arsivde) return null;
+  return durum === 'kapandi' ? REVIZYON_KAPANMIS : REVIZYON_YALNIZ_ONAYLI;
 }
 
 export interface RevizyonBasligi {
@@ -373,18 +378,21 @@ export interface RevizyonBasligi {
 }
 export interface RevizyonKalemi {
   id: number; sira: number; malzemeNo: number; miktar: string; birimFiyat: string | null; termin: string | null; aciklama: string | null;
+  partiler?: string | null | undefined;
+  takvim?: string | null | undefined;
 }
+// partiler ve takvim: adetleriyle yazılmış metin; tek partili (tek teslimli) ya da partisiz (takvimsiz) kalemde null (miktar satırı yeter).
 export interface RevizyonHali { baslik: RevizyonBasligi; kalemler: readonly RevizyonKalemi[] }
 export interface RevizyonGirdisi {
   baslik: RevizyonBasligi;
-  kalemler: readonly { id?: number | undefined; malzemeNo: number; miktar: string; birimFiyat: string | null; termin: string | null; aciklama: string | null }[];
+  kalemler: readonly { id?: number | undefined; malzemeNo: number; miktar: string; birimFiyat: string | null; termin: string | null; aciklama: string | null; partiler?: string | null | undefined; takvim?: string | null | undefined }[];
 }
 export interface RevizyonDegisikligi { alan: string; kalemSira: number | null; eski: string | null; yeni: string | null; fiyat: boolean }
 
 const SABIT_BASLIK = ['firmaId', 'siparisTarihi', 'paraBirimi'] as const;
-const SAYI_ALANI = new Set(['kdvOrani', 'cezaOraniGun', 'cezaTavaniOrani', 'odemeVadesiGun', 'birimFiyat']);
+const SAYI_ALANI = new Set(['kdvOrani', 'cezaOraniGun', 'cezaTavaniOrani', 'odemeVadesiGun', 'birimFiyat', 'miktar']);
 const DEGISEN_BASLIK = ['musteriSiparisNo', 'termin', 'kdvOrani', 'odemeKosulu', 'aciklama', 'cezaOraniGun', 'cezaTavaniOrani', 'odemeVadesiGun'] as const;
-const KALEM_ALANI = ['birimFiyat', 'termin', 'aciklama'] as const;
+const KALEM_ALANI = ['miktar', 'birimFiyat', 'termin', 'aciklama'] as const;
 // 3401-2 a: ceza ve vade fiyat görme yetkisinin parçasıdır; geçmişte de değeri yalnız fiyat gören okur.
 const FIYAT_BASLIK_ALANI = new Set<string>(['cezaOraniGun', 'cezaTavaniOrani', 'odemeVadesiGun']);
 const revMetni = (v: string | number | null): string | null => (v === null ? null : String(v));
@@ -398,7 +406,7 @@ export function revizyonGirdiReddi(onceki: RevizyonHali, yeni: RevizyonGirdisi):
   if (yeni.kalemler.length !== onceki.kalemler.length) return { mesaj: REVIZYON_KALEM_SABIT, alan: 'satirlar' };
   for (const [i, k] of onceki.kalemler.entries()) {
     const y = yeni.kalemler[i];
-    if (y === undefined || y.id !== k.id || y.malzemeNo !== k.malzemeNo || !sayiAyni(y.miktar, k.miktar)) {
+    if (y === undefined || y.id !== k.id || y.malzemeNo !== k.malzemeNo) {
       return { mesaj: `${REVIZYON_KALEM_SABIT} (kalem ${k.sira}).`, alan: `satirlar.${i}` };
     }
   }
@@ -417,6 +425,9 @@ export function revizyonDegisiklikleri(onceki: RevizyonHali, yeni: RevizyonGirdi
     if (y === undefined) continue;
     for (const a of KALEM_ALANI) {
       if (!alanAyni(a, k[a], y[a])) sonuc.push({ alan: a, kalemSira: k.sira, eski: k[a], yeni: y[a], fiyat: a === 'birimFiyat' });
+    }
+    for (const a of ['partiler', 'takvim'] as const) {
+      if ((k[a] ?? null) !== (y[a] ?? null)) sonuc.push({ alan: a, kalemSira: k.sira, eski: k[a] ?? null, yeni: y[a] ?? null, fiyat: false });
     }
   }
   return sonuc;
@@ -472,31 +483,23 @@ const TEKLIF_DURUM_ADI: Readonly<Record<TeklifDurumu, string>> = {
   yeni: 'yeni', 'onay-bekliyor': 'onay bekliyor', verildi: 'verildi', revizyon: 'revizyon bekliyor', kabul: 'kabul edildi', red: 'reddedildi', siparis: 'siparişe dönüştü',
 };
 const TEKLIF_KOMUT_ADI: Readonly<Record<TeklifKomutu, string>> = {
-  surum: 'yeni sürüm verilemez', duzenle: 'düzenlenemez', 'iskonto-onay': 'onaylanacak iskonto yok', 'termin-onay': 'onaylanacak termin yok', revizyon: 'revizyon istenemez', kabul: 'kabul edilemez', 'kabul-geri-al': 'geri alınacak kabul yok', red: 'reddedilemez', siparis: 'siparişe dönüştürülemez',
+  surum: 'yeni sürüm verilemez', duzenle: 'düzenlenemez', 'iskonto-onay': 'onaylanacak sürüm yok', 'termin-onay': 'onaylanacak termin yok', revizyon: 'revizyon istenemez', kabul: 'kabul edilemez', 'kabul-geri-al': 'geri alınacak kabul yok', red: 'reddedilemez', siparis: 'siparişe dönüştürülemez',
 };
 
 export function teklifHedefi(komut: TeklifKomutu): TeklifDurumu {
   return TEKLIF_GECISLERI[komut].hedef;
 }
 
-// 291 a: eşiği aşan iskontolu sürüm müşteriye gitmeden müdür onayı bekler; müdür onaylamazsa yeni sürüm ya da red verilir.
-export function iskontoOnayiGerekir(iskontoOrani: string): boolean {
-  return Number(iskontoOrani) > ISKONTO_ONAY_ESIGI;
-}
-
 // TKL-15 (63 b): iskonto ve termin onayı ayrı verilir; teklif ikisi de bitmeden müşteriye gitmez.
-export function onayHedefi(bekleyen: { iskonto: boolean; termin: boolean }): TeklifDurumu {
-  return bekleyen.iskonto || bekleyen.termin ? 'onay-bekliyor' : 'verildi';
+export function onayHedefi(bekleyen: { surum: boolean; termin: boolean }): TeklifDurumu {
+  return bekleyen.surum || bekleyen.termin ? 'onay-bekliyor' : 'verildi';
 }
-export function surumHedefi(iskontoOrani: string, terminOnayiBekler = false): TeklifDurumu {
-  return onayHedefi({ iskonto: iskontoOnayiGerekir(iskontoOrani), termin: terminOnayiBekler });
-}
-export const ONAYLANACAK_ISKONTO_YOK = 'Onaylanacak iskonto yok.';
+export const ONAYLANACAK_SURUM_YOK = 'Onay bekleyen teklif sürümü yok.';
 export const ONAYLANACAK_TERMIN_YOK = 'Plancı onayı bekleyen satış taslağı yok.';
 
-// 293 ve 273: ayar açıkken sürümü veren kişi kendi iskontosunu ya da terminini onaylayamaz; kapalıyken onay yetkisi yeter.
-export function dortGozReddi(acik: boolean, surumuVeren: number, onaylayan: number, konu: 'iskonto' | 'termin' = 'iskonto'): string | null {
-  return acik && surumuVeren === onaylayan ? `Dört göz kuralı açık: kendi verdiğiniz sürümün ${konu === 'iskonto' ? 'iskontosunu' : 'terminini'} başka bir yetkili onaylamalı.` : null;
+// 293 ve 273: ayar açıkken sürümü veren kişi kendi sürümünü ya da terminini onaylayamaz; kapalıyken onay yetkisi yeter.
+export function dortGozReddi(acik: boolean, surumuVeren: number, onaylayan: number, konu: 'surum' | 'termin' = 'surum'): string | null {
+  return acik && surumuVeren === onaylayan ? `Dört göz kuralı açık: kendi verdiğiniz ${konu === 'surum' ? 'sürümü' : 'sürümün terminini'} başka bir yetkili onaylamalı.` : null;
 }
 
 // 4636 A: Logo'ya gitmiş teklif sürümünün Logo'da olması gereken onay durumu (1 onay bekliyor, 2 onaylanmadı, 4 onaylandı; kodlar
@@ -540,17 +543,17 @@ export function kabulSonrasiPlanReddi(durum: TeklifDurumu, planTaslagiVar: boole
   return kabulSonrasiMi(durum) && planTaslagiVar ? KABUL_SONRASI_PLAN : null;
 }
 export const KABUL_ZATEN = 'Bu sürüm zaten kabul edilmiş; kabul edilen sürümden yenisi kaydedilir.';
-export const KABUL_ONAYSIZ_ISKONTO = 'Bu sürümün iskontosu onay bekliyor; önce müdür onaylamalı.';
+export const KABUL_ONAYSIZ_SON_SURUM = 'Bu sürüm onay bekliyor; önce müdür onaylamalı.';
 // İlk kabulde onaysız eski sürümün onayı artık verilemez (sonraki sürüm teklifi "verildi"ye geçirdi); onaylı sürüm kabul edilir.
-export const KABUL_ONAYSIZ_ESKI_SURUM = 'Bu sürümün iskontosu onaylanmadı; iskontosu onaylı ya da eşik altındaki bir sürümü kabul edin.';
-// Kabul edilen sürümün iskontosu onaylı olmalı, ilk kabulde de (3946: onay bekleyen eski sürüm, sonraki sürüm verilince
+export const KABUL_ONAYSIZ_ESKI_SURUM = 'Bu sürüm onaylanmadı; onaylı ya da onay gerektirmeyen bir sürümü kabul edin.';
+// Kabul edilen sürüm onay istiyorsa onaylı olmalı, ilk kabulde de (3946: onay bekleyen eski sürüm, sonraki sürüm verilince
 // teklif "verildi"ye geçse de kabul edilemez). Kabul edilmiş teklifte yeni kabul yalnız kabul edilenden sonra verilen sürüme olur.
 export function yenidenKabulReddi(
-  durum: TeklifDurumu, kabulSurumu: number | null, yeniNo: number, iskontoOnaysiz: boolean,
+  durum: TeklifDurumu, kabulSurumu: number | null, yeniNo: number, onaysiz: boolean,
 ): string | null {
   if (kabulSonrasiMi(durum) && kabulSurumu !== null && yeniNo <= kabulSurumu) return KABUL_ZATEN;
-  if (!iskontoOnaysiz) return null;
-  return kabulSonrasiMi(durum) ? KABUL_ONAYSIZ_ISKONTO : KABUL_ONAYSIZ_ESKI_SURUM;
+  if (!onaysiz) return null;
+  return kabulSonrasiMi(durum) ? KABUL_ONAYSIZ_SON_SURUM : KABUL_ONAYSIZ_ESKI_SURUM;
 }
 
 // 4687 D2: siparişe dönmüş teklifte kalemleri farklı sürüm kabul edilmez. "Siparişe uygula" siparişin kalemini sıra ve kartla eşler, miktarı
@@ -565,6 +568,7 @@ export function kabulKalemReddi(durum: TeklifDurumu, kabulKumesi: number | null,
 export interface KarsilastirilanKalem {
   malzemeNo: number | null; tanim: string; miktar: string; birim: string | null; yerlilikOrani: string | null;
   birimGirdisi: { siparisBirimiId: number; miktar: string; katsayi: string } | null;
+  aciklama: string | null; musteriKodu: string | null;
 }
 export function kalemKumesiDegisir(eski: readonly KarsilastirilanKalem[], yeni: readonly KarsilastirilanKalem[]): boolean {
   const sayi = (a: string | null, b: string | null, basamak: number) => (a === null || b === null ? a === b : olcekle(a, basamak) === olcekle(b, basamak));
@@ -572,9 +576,30 @@ export function kalemKumesiDegisir(eski: readonly KarsilastirilanKalem[], yeni: 
     : a.siparisBirimiId === b.siparisBirimiId && sayi(a.miktar, b.miktar, 3) && sayi(a.katsayi, b.katsayi, 6));
   return eski.length !== yeni.length || eski.some((e, i) => {
     const y = yeni[i];
-    return y === undefined || e.malzemeNo !== y.malzemeNo || e.tanim !== y.tanim || e.birim !== y.birim || !sayi(e.miktar, y.miktar, 3)
+    return y === undefined || e.malzemeNo !== y.malzemeNo || e.tanim !== y.tanim || e.birim !== y.birim || e.aciklama !== y.aciklama || e.musteriKodu !== y.musteriKodu || !sayi(e.miktar, y.miktar, 3)
       || !sayi(e.yerlilikOrani, y.yerlilikOrani, 2) || !birimAyni(e.birimGirdisi, y.birimGirdisi);
   });
+}
+
+// 5044: gövdede hiç gelmeyen kalem metni kayıtlı olanla tamamlanır: alanı bilmeyen açık ekran başkasının yazdığını silmesin. Kalem,
+// aynı sırada ve aynı kart ya da tanımla duruyorsa aynı kalemdir.
+export interface KalemMetinleri { aciklama: string | null; musteriKodu: string | null }
+export function kalemMetinleri(
+  k: { malzemeNo: number | null; tanim: string; aciklama?: string | null | undefined; musteriKodu?: string | null | undefined },
+  kayitli: ({ malzemeNo: number | null; tanim: string } & KalemMetinleri) | undefined,
+): KalemMetinleri {
+  const ayni = kayitli !== undefined && (kayitli.malzemeNo === null ? k.tanim === kayitli.tanim : k.malzemeNo === kayitli.malzemeNo);
+  return {
+    aciklama: k.aciklama === undefined ? (ayni ? kayitli.aciklama : null) : k.aciklama,
+    musteriKodu: k.musteriKodu === undefined ? (ayni ? kayitli.musteriKodu : null) : k.musteriKodu,
+  };
+}
+
+// 5044: sipariş kaleminde müşteri kodunun yeri yoktur; dönüşümde kaybolmasın diye açıklamaya yazılır. Kod başta durur:
+// Logo yardımcısı satır açıklamasını 250 karakterde keser.
+export function sipariseGecenAciklama(k: { aciklama?: string | null | undefined; musteriKodu?: string | null | undefined }): string | null {
+  const kod = k.musteriKodu ? `Müşteri kodu: ${k.musteriKodu}` : null;
+  return [kod, k.aciklama].filter(Boolean).join(' · ') || null;
 }
 
 // 4576 a: kabul geri alınınca teklif verilmiş duruma döner; son sürümün iskontosu onay bekliyorsa onay bekler (TKL-15).
@@ -585,8 +610,8 @@ export function kabulGeriAlmaReddi(durum: TeklifDurumu, bagliSiparis: SiparisDur
   if (gecis !== null) return gecis;
   return durum === 'siparis' && bagliSiparis !== 'iptal' ? KABUL_GERI_SIPARIS_ACIK : null;
 }
-export function kabulGeriAlmaHedefi(sonSurumIskontoBekler: boolean): TeklifDurumu {
-  return onayHedefi({ iskonto: sonSurumIskontoBekler, termin: false });
+export function kabulGeriAlmaHedefi(sonSurumBekler: boolean): TeklifDurumu {
+  return onayHedefi({ surum: sonSurumBekler, termin: false });
 }
 
 // 3637: "Siparişe uygula": teklif siparişe dönmüş olmalı, uygulanacak sürüm müşterinin kabul ettiği sürüm olmalı ve siparişte olmamalı.
@@ -669,6 +694,7 @@ export function teklifFiyatsiz(t: TeklifAyrintisi): TeklifAyrintiCevabi {
     surumler: t.surumler.map((v) => ({
       ...v, iskontoOrani: null, toplam: null, kdvTutari: null, genelToplam: null,
       fiyatlar: v.fiyatlar.map((f) => ({ satirId: f.satirId, birimFiyat: null, iskontoluFiyat: null, tutar: null, birimFiyati: null })),
+      onay: { gerekir: v.onay.gerekir, indirim: null, tutar: null },
     })),
   };
 }

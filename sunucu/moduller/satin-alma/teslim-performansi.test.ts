@@ -128,6 +128,10 @@ describe('satin-alma teslim performansı (4324 D2, gerçek PostgreSQL)', () => {
     assert.deepEqual(c.ozet, {
       otd: { evet: 2, payda: 4, oran: 0.5 }, inFull: { evet: 2, payda: 4, oran: 0.5 }, otif: { evet: 1, payda: 4, oran: 0.25 }, degerlendirilen: 4, beklemede: 1,
     });
+    // 4935 (SIP-9 a), ortak kural: rapor 08.12 iken 3. satırın (10'un 7'si geldi, termin 08.12) süresi dolmadı; sürüyor, orana girmez.
+    const once = await performans(`baslangic=2026-12-01&bitis=2026-12-31&rapor=2026-12-08&firmaId=${String(a)}`);
+    assert.deepEqual(once.satirlar.map((x) => [x.kalemSira, x.otif, x.suruyor]), [[2, 'hayir', false], [1, 'evet', false], [3, 'beklemede', true], [4, 'beklemede', false], [5, 'beklemede', false]]);
+    assert.deepEqual([once.ozet.otif, once.ozet.beklemede], [{ evet: 1, payda: 2, oran: 0.5 }, 3]);
     const ilk = c.satirlar[1]!;
     assert.equal(ilk.belgeId, s1.talep);
     assert.equal(ilk.belgeNo, 'ORN-SA-1');

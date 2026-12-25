@@ -142,12 +142,14 @@ test('Yeni teklif (3301, 3829, 4423, 4457): Teklifler sayfasında tek form; fiya
   await expect(talep.getByLabel(/^Kalem 1 birim fiyat/)).toBeVisible();
   await expect(talep.getByLabel(/^Kalem 1 tanım/)).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-  // 3301-5, 3400-1: malzemesiz kalemde ileti görünür; tanıma yazınca kartlar kutunun altında ekrandan taşmadan açılır;
+  // 3301-5, 3400-1: tanıma yazınca kartlar kutunun altında ekrandan taşmadan açılır;
   // listeden seçilince tanım isteğe bağlıdır ve kartın adı yazılır.
-  await expect(page.getByText(/Kartsız kalem: siparişe dönüşmeden malzeme seçilir/)).toBeVisible();
+  // 5044: açıklama yazılabilir kutudur; kartsızlık, kalem yazılınca altında okunur.
+  await expect(talep.getByLabel(/^Kalem 1 açıklama/)).toBeEditable();
   const tanimKutusu = page.getByRole('combobox', { name: /^Kalem 1 tanım/ });
-  // 4555: "seçmezseniz" açıklaması açılır listede değil kutunun altındadır (altta açılan Logo bölümünü örtmez).
+  // 5044: "seçmezseniz" açıklaması geniş açılır alanda, seçeneklerin altındadır; tanım yazılınca kalemin altında kural okunur.
   await tanimKutusu.fill('ab');
+  await expect(page.getByText(/Kartsız kalem: siparişe dönüşmeden malzeme seçilir/)).toBeVisible();
   await expect(page.getByText(/Seçmezseniz yazdığınız tanımla kartsız kalem olur/)).toBeVisible();
   await expect(tanimKutusu).toHaveValue('ab');
   const liste = page.getByRole('listbox', { name: /^Kalem 1 tanım/ });
@@ -175,7 +177,7 @@ test('Yeni teklif (3301, 3829, 4423, 4457): Teklifler sayfasında tek form; fiya
   await ilk.click();
   await expect(liste).toBeHidden();
   await expect(page.getByLabel(/^Kalem 1 tanım \(isteğe bağlı\)/)).not.toHaveValue('');
-  await expect(page.getByRole('button', { name: 'Kalem 1 kartını kaldır' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: /^Kalem 1 malzeme kodu/ })).not.toHaveValue('');
   expect((await tasmaOlc(page)).belge, 'malzemeli kalemde yatay taşma').toBeLessThanOrEqual(0);
   // 4457: plan denemesi yok.
   await expect(talep.getByRole('button', { name: 'Kaydet ve planda dene' })).toHaveCount(0);

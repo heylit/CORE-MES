@@ -1,6 +1,7 @@
 // Elle düzenleme: araç rotaları listesinde taşıma işlemleri. Yalnız listeyi değiştirir; kurala uygunluğu, saatleri ve
 // eksik al-bırak ucunu sunucu kaydederken denetler ve hesaplar.
-import type { GunPlaniCevabi, IsTuru, KaydetGovdesi, RotaOgesi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { aracYuku, ugramaPaletleri, type Yuk, type YukUgramasi } from '#paylasilan/sevk-yuku.ts';
+import type { GunPlaniCevabi, Is, IsTuru, KaydetGovdesi, RotaOgesi } from '#paylasilan/sozlesme/sevkiyat.ts';
 
 export type Rotalar = KaydetGovdesi['rotalar'];
 export type IsUcu = { isId: number; alis: boolean };
@@ -62,26 +63,28 @@ export const kilitDegistir = (rotalar: Rotalar, aracId: number): Rotalar => {
 // Kilitsiz araçlardaki bütün işler bekleyene döner.
 export const kilitsizleriBosalt = (rotalar: Rotalar): Rotalar => rotalar.map((r) => (r.kilitli ? r : { ...r, ogeler: [] }));
 
-// Saat hesabı yokken (harita paketi yok) araçtaki en yüksek yük sıradan çıkarılır: her seferde teslimatlar fabrikada yüklenir,
-// alış ucu ekler, teslimat ve al-bırak bırakışı düşürür; alım fabrikada boşaltılır. Sunucunun hesabıyla aynı sayım.
-export function yukTepesi(ogeler: readonly RotaOgesi[], isBul: (isId: number) => { tur: IsTuru; agirlikKilogram: string; paletSayisi: number } | undefined): { kilogram: number; palet: number } {
-  let enCokKg = 0, enCokPalet = 0;
-  const seferler: RotaOgesi[][] = [[]];
-  for (const o of ogeler) if (araDonusMu(o)) seferler.push([]); else seferler[seferler.length - 1]!.push(o);
-  for (const sefer of seferler) {
-    let kg = 0, palet = 0;
-    for (const o of sefer) {
-      const is = araDonusMu(o) ? undefined : isBul(o.isId);
-      if (is?.tur === 'teslimat') { kg += Number(is.agirlikKilogram); palet += is.paletSayisi; }
-    }
-    enCokKg = Math.max(enCokKg, kg); enCokPalet = Math.max(enCokPalet, palet);
-    for (const o of sefer) {
-      if (araDonusMu(o)) continue;
-      const is = isBul(o.isId); if (!is) continue;
-      const kat = o.alis ? 1 : is.tur === 'alim' ? 0 : -1;
-      kg += kat * Number(is.agirlikKilogram); palet += kat * is.paletSayisi;
-      enCokKg = Math.max(enCokKg, kg); enCokPalet = Math.max(enCokPalet, palet);
-    }
+// Rotanın uğramaları sefer sefer; yük kuralı (sevk-yuku.ts) bunun üstünden sayar.
+type YukluIs = Pick<Is, 'tur' | 'alisNoktasiId' | 'birakisNoktasiId' | 'agirlikKilogram' | 'paletSayisi' | 'durakPaleti'>;
+const seferUgramalari = (ogeler: readonly RotaOgesi[], isBul: (isId: number) => YukluIs | undefined) => {
+  const seferler: (YukUgramasi & { isId: number })[][] = [[]];
+  for (const o of ogeler) {
+    if (araDonusMu(o)) { seferler.push([]); continue; }
+    const is = isBul(o.isId); if (!is) continue;
+    seferler[seferler.length - 1]!.push({
+      isId: o.isId, tur: is.tur, alis: o.alis, noktaId: o.alis ? is.alisNoktasiId : is.birakisNoktasiId,
+      kilogram: is.agirlikKilogram === null ? null : Number(is.agirlikKilogram), palet: is.paletSayisi, durakPaleti: is.durakPaleti,
+    });
   }
-  return { kilogram: enCokKg, palet: enCokPalet };
+  return seferler;
+};
+// Saat hesabı yokken (harita paketi yok) araçtaki en yüksek yük sıradan çıkarılır; sunucunun hesabıyla aynı kural.
+export const yukTepesi = (ogeler: readonly RotaOgesi[], isBul: (isId: number) => YukluIs | undefined): Yuk => aracYuku(seferUgramalari(ogeler, isBul));
+// Araçlara verilmiş, ağırlığı ya da paleti bilinmeyen kalem sayısı: kapasite bunlarsız denetlenmiştir.
+export function yukuBilinmeyenler(rotalar: readonly { ogeler: readonly RotaOgesi[] }[], isBul: (isId: number) => YukluIs | undefined): number {
+  const isler = new Set<number>();
+  for (const r of rotalar) for (const sefer of seferUgramalari(r.ogeler, isBul)) {
+    const paletler = ugramaPaletleri(sefer);
+    sefer.forEach((u, i) => { if (u.kilogram === null || paletler[i] === null) isler.add(u.isId); });
+  }
+  return isler.size;
 }

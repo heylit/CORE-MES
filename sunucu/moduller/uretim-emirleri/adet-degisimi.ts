@@ -35,7 +35,12 @@ export function adetCozuculeriKaydet(c: AdetCozuculeri | null): AdetCozuculeri |
 const BAGSIZ = 'Adet değişimi bu sunucuda bağlı değil.';
 const YETKI = 'uretim-emirleri.duzenle' as const;
 
-async function durumOku(db: Db, e: UstEmirSatiri, c: AdetCozuculeri, kilit: boolean, malzemeler: readonly number[]): Promise<AdetDegisimDurumu> {
+// 4895: sipariş adedi değişince aynı koşul ve uyarılar okunur. Yetki denetlemez; yalnız siparis-adedi.ts çağırır.
+export function adetCozuculeri(): AdetCozuculeri {
+  if (cozuculer === null) throw cakisma(BAGSIZ);
+  return cozuculer;
+}
+export async function durumOku(db: Db, e: UstEmirSatiri, c: AdetCozuculeri, kilit: boolean, malzemeler: readonly number[]): Promise<AdetDegisimDurumu> {
   const adimlar = (await s.isEmirleriGetir(db, [e.id])).sort((a, b) => a.sira - b.sira);
   const ids = adimlar.map((i) => i.id);
   const sayilan = await s.islenenAdetleriGetir(db, ids);
@@ -92,13 +97,15 @@ function toplam(satirlar: readonly { malzemeNo: number; brut: string }[] | null)
 }
 
 async function uyarilar(db: Db, e: UstEmirSatiri, adet: number, c: AdetCozuculeri): Promise<string[]> {
+  if (e.siparisSatiriId === null) return bagUyarilari(db, e, adet, c);
+  const satir = (await siparisSatiriOzetleri(db, [e.siparisSatiriId])).get(e.siparisSatiriId);
+  const gelir = Number((await s.satirlarinGelirAdetleri(db, [e.siparisSatiriId]))[0]?.adet ?? 0);
+  const u = satir === undefined ? null : fazlaAcilisUyarisi(Number(satir.miktar), Math.max(gelir - e.adet, 0), adet, e.emirTuru);
+  return [...(u === null ? [] : [u]), ...await bagUyarilari(db, e, adet, c)];
+}
+
+export async function bagUyarilari(db: Db, e: UstEmirSatiri, adet: number, c: AdetCozuculeri): Promise<string[]> {
   const sonuc: string[] = [];
-  if (e.siparisSatiriId !== null) {
-    const satir = (await siparisSatiriOzetleri(db, [e.siparisSatiriId])).get(e.siparisSatiriId);
-    const gelir = Number((await s.satirlarinGelirAdetleri(db, [e.siparisSatiriId]))[0]?.adet ?? 0);
-    const u = satir === undefined ? null : fazlaAcilisUyarisi(Number(satir.miktar), Math.max(gelir - e.adet, 0), adet, e.emirTuru);
-    if (u !== null) sonuc.push(u);
-  }
   const ids = (await s.isEmirleriGetir(db, [e.id])).map((i) => i.id);
   for (const t of await c.tedarikler(db, e.id, ids)) {
     sonuc.push(t.asama === 'siparis' && t.siparisNo !== null
@@ -126,10 +133,15 @@ export async function adetDegistir(db: Db, kullanici: Kullanici, id: number, g: 
   const ihlal = adetDegisimIhlali(await durumOku(db, e, cozuculer, true, malzemeler));
   if (ihlal !== null) throw cakisma(ihlal);
   if (e.adet === g.adet) return;
-  if ((await s.adetYaz(db, id, g.adet, e.surum)) === null) throw eskiSurum();
-  await s.adetDegisimiEkle(db, { emirId: id, eski: e.adet, yeni: g.adet, neden: g.neden, kisiId: kullanici.id, an: await s.anAl(db) });
-  await emirAdediDegistiBildir(db, { uretimEmriId: id, eskiAdet: e.adet, yeniAdet: g.adet, kisiId: kullanici.id });
-  await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId: kullanici.id });
+  await adediYaz(db, e, { adet: g.adet, neden: g.neden, kisiId: kullanici.id });
+}
+
+// Kilitli ve koşulu denetlenmiş emrin adedi; yetki ve koşul denetlemez.
+export async function adediYaz(db: Db, e: { id: number; adet: number; surum: number }, g: { adet: number; neden: string; kisiId: number }): Promise<void> {
+  if ((await s.adetYaz(db, e.id, g.adet, e.surum)) === null) throw eskiSurum();
+  await s.adetDegisimiEkle(db, { emirId: e.id, eski: e.adet, yeni: g.adet, neden: g.neden, kisiId: g.kisiId, an: await s.anAl(db) });
+  await emirAdediDegistiBildir(db, { uretimEmriId: e.id, eskiAdet: e.adet, yeniAdet: g.adet, kisiId: g.kisiId });
+  await isEmirleriDegistiBildir(db, { uretimEmriId: e.id, kisiId: g.kisiId });
 }
 
 // Emrin kayıt defteri için: adet değişimleri sırayla, kişi adıyla çağıran birleştirir.

@@ -32,7 +32,7 @@ import {
   istekliTeslimEngeli, istegeKalan, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar, bolunmePayi, yuvarlamaPayi, tekSeferdekiMiktar, gelenBirimi,
   isMalzemesiYeterli, istenecekGirdi, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, oranliGirdi, type GelenOrani, type ReceteGirdisi, type MirasParca, type PlanMirasi, mirasEksigi, mirasEksigiUyarisi, parcaMirasi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
   rezerveSiniri, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, type RedKaydi, havuzAkisi, istasyondanBeklenen, statuAkisi, type ElleVerilen, type HavuzAkisi, enKotuKalite, kaliteSirasi, girdiSec, satirBasinaTek, kendiHaldenHurda, kapaliIsIletisi, gelecekHamPayi, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, KARTSIZ_BASLATMA, baslatmaKartiEngeli, baslatmaEksikUyarisi,
-  rezerveSecimi, sahipsizStatuluHesapla, refakatEtiketi, ayrilanEngeli, ayrilanSiniri, konumdakiPay, ayrilanUyarisi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli, kartFazlaNotu, kartPayliSatir,
+  rezerveSecimi, reddenAlinabilir, kolEksisiUstten, sahipsizStatuluHesapla, refakatEtiketi, ayrilanEngeli, ayrilanSiniri, konumdakiPay, ayrilanUyarisi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli, kartFazlaNotu, kartPayliSatir,
   hangiLotla, iptalKartIletisi, planaSayilirMi, EMIR_BITTI_NEDENI, BITIS_GERI_ALINDI_NEDENI, BOSTA_KALMADI_NEDENI,
 } from '../kurallar.ts';
 import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
@@ -45,7 +45,7 @@ import { baslatmaLotlari, lotAdlari } from './baslatma-karti.ts';
 import { kartKalanlari, kartPayiniDenetle, numarasizLotluKart } from './kart-payi.ts';
 import type { BakiyeHam, IstekHam, TeslimHam } from '../sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
-import { lotuEmriyle, lotunEmriniKilitle, paylaraBol } from './kol-emri.ts';
+import { emirAilesi, lotuEmriyle, lotunEmriniKilitle, paylaraBol } from './kol-emri.ts';
 import { ortuluParcalar } from './lotsuz-eksi.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
 import { gorunurUyari, malzemeYokGec, operatorUyarisiAcik, terminalMalzemeYokGecer, teslimsizBaslatmaGec, siradakiIsEmri } from '../../uretim-emirleri/disari.ts';
@@ -479,6 +479,47 @@ const emrinMi = (x: { partiEmriId: number | null; donen: boolean }, emirler: rea
 type GirdiKaynagi = Awaited<ReturnType<typeof sorgular.uretimGirdiKaynaklari>>[number];
 const payaBolunur = (statuId: number | null, x: GirdiKaynagi): boolean => statuId !== null && x.partiEmriId === null && (x.kaliteDurumu === 'serbest' || x.kaliteDurumu === 'sartli') && binde(x.serbest) > 0n;
 const hamBolunur = (statuId: number | null, x: GirdiKaynagi): boolean => statuId === null && x.partiEmriId === null && hamKullanilir(x.kaliteDurumu) && binde(x.serbest) > 0n;
+const redBolunur = (statuId: number | null, x: GirdiKaynagi): boolean =>
+  statuId !== null && x.partiEmriId === null && (x.kaliteDurumu === 'red' || x.kaliteDurumu === 'karar_bekliyor') && binde(x.serbest) > 0n;
+// 5109: başka işin red ya da karar bekleyen parçası bu emrin adayı değildir; sayım onu harcasa reddi stokta kaybolurdu. Kol geldiği emrin adıyla
+// duranı alır (ret ana emirde yazılı, parça hatalı kolda olabilir); kolunun ya da kardeşinin adıyla durandan yalnız onun beklemediğini alır.
+async function redPayiniOku(
+  db: Db, istenen: readonly { malzemeId: number; statuId: number | null; emirler: readonly number[]; kaynaklar: readonly GirdiKaynagi[] }[],
+): Promise<(malzemeId: number, statuId: number | null, emirler: readonly number[], x: GirdiKaynagi) => bigint> {
+  const [satirlar, eksililer] = [new Map<string, sorgular.RedSatiriNeti[]>(), new Set<number>()];
+  const anahtar = (malzemeId: number, statuId: number | null, x: { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu }): string => [malzemeId, statuId, x.konumId, x.partiId, x.kaliteDurumu].join(':');
+  for (const { malzemeId, statuId, kaynaklar } of istenen) {
+    const yerler = kaynaklar.filter((x) => redBolunur(statuId, x) && !satirlar.has(anahtar(malzemeId, statuId, x)));
+    if (statuId === null || yerler.length === 0) continue;
+    for (const y of yerler) satirlar.set(anahtar(malzemeId, statuId, y), []);
+    for (const n of await sorgular.redSatiriNetleri(db, malzemeId, statuId, yerler)) {
+      satirlar.get(anahtar(malzemeId, statuId, n))!.push(n);
+      if (n.uretimEmriId !== null && binde(n.red) < 0n) eksililer.add(n.uretimEmriId);
+    }
+  }
+  if (satirlar.size === 0) return (_m, _s, _e, x) => binde(x.serbest);
+  const { uyeler, ustleri } = await emirAilesi(db, [...new Set([...eksililer, ...istenen.flatMap((i) => i.emirler)])]);
+  const koku = (emir: number): number => ustleri(emir).at(-1) ?? emir;
+  // Üyenin ayrılanı bütün istasyonlardadır; başka satırda ya da yolda duran sağlamı onu karşılar.
+  const malzemeler = uyeler.length < 2 ? [] : [...new Set(istenen.map((i) => i.malzemeId))];
+  const [rezervler, saglamlar] = malzemeler.length === 0 ? [[], []] : [await sorgular.rezerveler(db, malzemeler), await sorgular.emirlerinSatirNetleri(db, malzemeler, uyeler)];
+  const bekledigi = (malzemeId: number, statuId: number | null, x: GirdiKaynagi, emir: number): bigint => {
+    const onun = (y: { malzemeId: number; statuId: number | null; uretimEmriId: number }): boolean => y.malzemeId === malzemeId && y.statuId === statuId && y.uretimEmriId === emir;
+    const baskaYerde = saglamlar.reduce((t, n) => (onun(n) && (n.konumId !== x.konumId || n.partiId !== x.partiId) ? t + binde(n.net) : t), 0n);
+    return rezervler.reduce((t, k) => (onun(k) ? t + binde(k.miktar) : t), 0n) - (baskaYerde > 0n ? baskaYerde : 0n);
+  };
+  return (malzemeId, statuId, emirler, x) => {
+    const netler = satirlar.get(anahtar(malzemeId, statuId, x))!;
+    const emirli = netler.flatMap((n) => (n.uretimEmriId === null ? [] : [{ uretimEmriId: n.uretimEmriId, red: binde(n.red), acik: binde(n.acik) }]));
+    const redler = kolEksisiUstten(new Map(emirli.map((n) => [n.uretimEmriId, n.red])), ustleri);
+    const [okunan, duran] = [binde(x.serbest), binde(netler[0]!.redBakiye)];
+    const red = duran < okunan ? duran : okunan;
+    if (red <= 0n) return 0n;
+    const kokler = new Set(emirler.map(koku));
+    return reddenAlinabilir({ red, acik: binde(netler[0]!.acikBakiye), netler: emirli.map((n) => ({ ...n, red: redler.get(n.uretimEmriId)! })) },
+      [...emirler, ...emirler.flatMap((e) => ustleri(e))], new Map(uyeler.filter((e) => kokler.has(koku(e))).map((e) => [e, bekledigi(malzemeId, statuId, x, e)])));
+  };
+}
 // emirler'in ilki emrin kendisidir. sira (4980): 0 emrin kendi payı, 1 parçasını kullanabildiği üst emrinki, 2 ayrılmamış kalan.
 type DusenKaynak = GirdiKaynagi & { buEmrin: boolean; sira: 0 | 1 | 2; kendi?: true };
 async function emreDusenKaynaklar(
@@ -486,11 +527,13 @@ async function emreDusenKaynaklar(
 ): Promise<DusenKaynak[][]> {
   const pay = await kaynakPaylari(db, istenen.flatMap(({ malzemeId, statuId, kaynaklar }) => kaynaklar.filter((x) => payaBolunur(statuId, x)).map((x) => ({ ...x, malzemeId, statuId }))), g.defter);
   const ham = await hamPaylariniOku(db, istenen.filter((i) => i.kaynaklar.some((x) => hamBolunur(i.statuId, x))), g);
+  const red = await redPayiniOku(db, istenen);
   return istenen.map(({ malzemeId, statuId, emirler, kaynaklar }) => kaynaklar.flatMap((x): DusenKaynak[] => {
     const kalan = { buEmrin: emrinMi(x, emirler), sira: emrinMi(x, emirler) ? 0 : 2, ...(x.partiEmriId !== null && x.partiEmriId === emirler[0] ? { kendi: true as const } : {}) } as const;
     const bol = (l: readonly { m: bigint; buEmrin: boolean; sira: DusenKaynak['sira']; kendi?: true }[]): DusenKaynak[] => l.flatMap(({ m, ...g }) => (m > 0n ? [{ ...x, serbest: bindenMetin(m), ...g }] : []));
     const bolme = hamBolunur(statuId, x) ? ham({ ...x, malzemeId }, emirler) : null;
     if (bolme !== null) return bol([{ m: bolme.kendi, buEmrin: true, sira: 0, kendi: true }, { m: bolme.ortak, ...kalan }]);
+    if (redBolunur(statuId, x)) return bol([{ m: red(malzemeId, statuId, emirler, x), ...kalan }]);
     if (!payaBolunur(statuId, x)) return [{ ...x, ...kalan }];
     const paylar = pay({ ...x, malzemeId, statuId });
     const topla = (sec: (emir: number | null) => boolean): bigint => paylar.filter((p) => sec(p.uretimEmriId)).reduce((t, p) => t + p.miktar, 0n);
@@ -2141,13 +2184,14 @@ async function eksikseKilitliSec(db: Db, y: UretimYazimi, malzemeId: number, sta
 }
 // 4919: bakiyeden seçilen yetmiyorsa işin istasyondaki lotsuz satırda duran, başka işin eksisi yüzünden bakiyede görünmeyen kendi parçası da
 // alınır. Satır hiç olmayabilir: o zaman kilitlenecek bakiye yoktur, eksinin kapanışıyla ortak yer kilidi alınır ve yeniden seçilir (eksi o arada
-// kapandıysa parça artık bakiyededir).
+// kapandıysa parça artık bakiyededir). 5109: görünmeyen parça sağlamdır, işin red ya da karar bekleyen parçasından önce alınır.
 async function ortuluyleTamamla(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, sec: () => Promise<SecilenGirdi[]>): Promise<SecilenGirdi[]> {
   const yer = { malzemeId, konumId: y.konumId, statuId };
   const satiri = (a: SecilenGirdi): boolean => a.konumId === y.konumId && a.partiId === null && a.kaliteDurumu === 'serbest';
+  const kusurlu = (a: SecilenGirdi): boolean => a.kaliteDurumu === 'red' || a.kaliteDurumu === 'karar_bekliyor';
   const oku = async () => {
     const secilen = await sec();
-    const [eksik, once] = [secilen.reduce((t, a) => t - a.miktar, istenen), secilen.find(satiri)];
+    const [eksik, once] = [secilen.reduce((t, a) => (kusurlu(a) ? t : t - a.miktar), istenen), secilen.find(satiri)];
     if (eksik <= 0n) return { secilen, once, kollar: [], ortulu: 0n };
     const kollar = once?.payli ?? await parcaninEmirleri(db, y.uretimEmriId, [(y.parcaninAdimi ?? y).uretimEmriId]);
     const duran = (await ortuluParcalar(db, [malzemeId]))(yer, [y.uretimEmriId, ...kollar], once?.miktar ?? 0n);
@@ -2159,7 +2203,14 @@ async function ortuluyleTamamla(db: Db, y: UretimYazimi, malzemeId: number, stat
   const { secilen, once, kollar, ortulu } = await oku();
   if (ortulu <= 0n) return secilen;
   const satir = once ?? { konumId: y.konumId, partiId: null, partiEmriId: null, donen: false, kaliteDurumu: 'serbest' as const, serbest: '0', miktar: 0n };
-  return [...secilen.filter((a) => !satiri(a)), { ...satir, miktar: satir.miktar + ortulu, payli: kollar, ortulu }];
+  let kusurluKalan = istenen - ortulu - secilen.reduce((t, a) => (kusurlu(a) ? t : t + a.miktar), 0n);
+  const oteki = secilen.filter((a) => !satiri(a)).flatMap((a) => {
+    if (!kusurlu(a)) return [a];
+    const miktar = a.miktar < kusurluKalan ? a.miktar : kusurluKalan;
+    kusurluKalan -= miktar;
+    return miktar > 0n ? [{ ...a, miktar }] : [];
+  });
+  return [...oteki, { ...satir, miktar: satir.miktar + ortulu, payli: kollar, ortulu }];
 }
 // Sağlam sarf ve hurda payı (4369) aynı yerlerden, aynı sırayla ve aynı kilitle seçer: istasyon, sonra taşınanın ek yerleri; kartın
 // partileri önce.
@@ -2230,7 +2281,7 @@ const gorunenMiktar = (a: SecilenGirdi): bigint => a.miktar - (a.ortulu ?? 0n);
 async function emrinAdaylari(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, satirlar: readonly GirdiKaynagi[], kollar: readonly number[], g: { tekIs?: boolean } = {}): Promise<DusumAdayi[]> {
   const dusen = (await emreDusenKaynaklar(db, [{ malzemeId, statuId, emirler: [y.uretimEmriId, ...kollar], kaynaklar: kartOnce(satirlar, y.kart) }], g))[0]!;
   return (await alisSirasiyla(db, malzemeId, statuId, y.uretimEmriId, dusen))
-    .map(({ buEmrin: _buEmrin, sira, ...x }) => ({ ...x, ...(sira === 2 ? { ortak: true as const } : {}), ...(payaBolunur(statuId, x) || hamBolunur(statuId, x) ? { payli: kollar } : {}) }));
+    .map(({ buEmrin: _buEmrin, sira, ...x }) => ({ ...x, ...(sira === 2 ? { ortak: true as const } : {}), ...(payaBolunur(statuId, x) || hamBolunur(statuId, x) || redBolunur(statuId, x) ? { payli: kollar } : {}) }));
 }
 // Aynı anda sayan başka emir ayrılmamış kalanı bitirmiş olabilir: satır kilitlendikten sonra pay yeniden okunur, yoksa kalan eksik öteki
 // emrin parçasından düşerdi.
