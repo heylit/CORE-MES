@@ -403,9 +403,9 @@ async function tekrarAdimi(db: Db, kayit: HataliKaydiSatiri, hedefId: number): P
 }
 
 // Hatalı adımdan sonra yalnız hatalı kayıtların kalite, rework ve tekrar adımları varsa parça rotanın sonundadır; emrin kendisinde de, üste
-// katılacağı adım olmayan kolunda da. Üste birleşecek kolun sonu değildir; parça üstte sürer.
+// katılacağı adım olmayan kolunda da. Üste birleşecek kolun sonu değildir; parça üstte sürer. Üstte yalnız hatalı parça adımı kaldıysa sürmez (5091).
 async function emirdeSonAdim(db: Db, kayit: HataliKaydiSatiri, hedef: { id: number; birlesmeOpNo: number | null }): Promise<boolean> {
-  if (hedef.birlesmeOpNo !== null) return false;
+  if (hedef.birlesmeOpNo !== null && !(await s.katildigiYerdeIsYok(db, hedef.id))) return false;
   const adimlar = await s.isEmirleriGetir(db, [kayit.uretimEmriId]);
   const hatali = adimlar.find((i) => i.id === kayit.isEmriId);
   if (hatali === undefined) return false;
