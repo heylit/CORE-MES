@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -61,6 +61,8 @@ function ac(adres: string) {
   );
 }
 
+// Hazırlık görünümünün çizimi ölçü gözler; jsdom'da yoktur. Görünümü açan her test ister.
+beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() { /* yok */ } unobserve() { /* yok */ } disconnect() { /* yok */ } }); });
 // Tanımlar penceresinin açıklığı ve Kurulum çarkının adımı modül düzeyindedir: önceki testin bıraktığı sonrakine sızmasın.
 afterEach(() => { cleanup(); closeDefs(); Object.assign(K, { active: 0, drumCur: 0, anim: {} }); vi.unstubAllGlobals(); });
 
@@ -209,7 +211,6 @@ describe('CncYeni', () => {
 
     it.each([['.tc-ck-hz-cark', {}], ['.tc-ck-hz-sahne', { shiftKey: true }], ['.tc-ck-hz-sahne', {}]])('Hazırlık program adımında tekerlekle değişen seçim gönderilir: %s', async (hedef, ek) => {
       const DURUM = 'cnc-kurulum-motoru.v1';
-      vi.stubGlobal('ResizeObserver', class { observe() { /* yok */ } unobserve() { /* yok */ } disconnect() { /* yok */ } });
       sunucuKur(YONETICI, [EMIR, { anahtar: DURUM, bicim: 'json', surum: 3, deger: { prep: { done: {}, src: 'sh', qty: 10, stk: null, cat: {}, fin: null, at: 1 } } }], { yazabilir: true, hazirlikOnaylayabilir: false });
       ac('/cnc-kurulum/yeni/hazirlik');
       await vi.waitFor(() => { expect(document.querySelector('.tc-ck-hz-cark')).toBeTruthy(); }, { timeout: 15000 });
@@ -221,7 +222,6 @@ describe('CncYeni', () => {
     }, 30000);
 
     it('yalnız hazırlık onayı olan kişide program girilmemişken Enter ve düğme dosya penceresini açmaz (4957)', async () => {
-      vi.stubGlobal('ResizeObserver', class { observe() { /* yok */ } unobserve() { /* yok */ } disconnect() { /* yok */ } });
       const kayit = { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json' as const, surum: 3, deger: { prep: { done: {}, src: '', qty: 10, stk: null, cat: {}, fin: null, at: 1 } } };
       const ackapa = async (yazabilir: boolean): Promise<number> => {
         sunucuKur(YONETICI, [EMIR, kayit], { yazabilir, hazirlikOnaylayabilir: true });
