@@ -36,6 +36,7 @@ const kur = (kendi: ReturnType<typeof adimOrnegi>[], kisi = YONETICI, kaynakAdim
   sunucuKur(kisi, {
     durum: () => json(200, durum()),
     yazmalar: {
+      'GET /rota/sablonlar': () => json(200, { sablonlar: [] }),
       'POST /rota/urunler/11/taslak-ac': () => { taslak = kendi; return json(200, { id: 72, durum: 'taslak', surum: 1 }); },
       'POST /rota/revizyonlar/72/kaydet': (g) => { kayitlar.push(g as Govde); return json(200, { id: 72, durum: 'taslak', surum: 2 }); },
     },
@@ -46,12 +47,12 @@ const bolgeAc = async () => { rrAc('/recete-rota/schema?urun=11'); return screen
 const menuden = async () => {
   const b = await bolgeAc();
   fireEvent.click(await within(b).findByRole('button', { name: 'Rota işlemleri' }, BEKLE));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Başka üründen adım al' }));
-  return screen.findByRole('dialog', { name: 'Başka üründen adım al' }, BEKLE);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Şablon ya da üründen ekle' }));
+  return screen.findByRole('dialog', { name: 'Şablon ya da üründen ekle' }, BEKLE);
 };
 const ozet = (g: Govde | undefined) => g?.adimlar.map((x) => [x.opNo, x.ayarSuresiDk, x.islemSuresiDk, x.bilesenler.map((b) => b.malzemeId)]);
 
-describe('4878 başka üründen adım al', () => {
+describe('4878 başka üründen adım alma', () => {
   it('adı benzeyen ürün seçili gelir; işaretli adımlar yürürlükteki süreleriyle sona eklenir, malzeme gelmez, tek Geri al ile döner', async () => {
     const kayitlar = kur([adimOrnegi()]);
     const p = await menuden();
@@ -60,10 +61,10 @@ describe('4878 başka üründen adım al', () => {
     expect(urunler[0]!.getAttribute('aria-checked')).toBe('true');
     // Kapalı operasyon alınmaz.
     expect(within(p).getByRole<HTMLInputElement>('checkbox', { name: /OP 20/ }).disabled).toBe(true);
-    fireEvent.click(within(p).getByRole('button', { name: '2 adımı al' }));
+    fireEvent.click(within(p).getByRole('button', { name: '2 adımı ekle' }));
     await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
     expect(ozet(kayitlar[0])).toEqual([[10, 30, 5, [12]], [null, 41, 1, []], [null, 43, 3, []]]);
-    expect(screen.queryByRole('dialog', { name: 'Başka üründen adım al' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Şablon ya da üründen ekle' })).toBeNull();
     expect((await screen.findAllByText(/MM-0014 rotasından 2 adım alındı/)).length).toBeGreaterThan(0);
     fireEvent.keyDown(screen.getByRole('group', { name: 'Yatay hat' }), { key: 'z', ctrlKey: true });
     await sessiz(100);
@@ -80,7 +81,7 @@ describe('4878 başka üründen adım al', () => {
     expect(within(p).getByRole('status').textContent).toBe('Var olan 1 adım silinir; Geri al ile döner.');
     fireEvent.click(within(p).getByRole('radio', { name: 'Başa' }));
     expect(within(p).queryByRole('status')).toBeNull();
-    fireEvent.click(within(p).getByRole('button', { name: '1 adımı al' }));
+    fireEvent.click(within(p).getByRole('button', { name: '1 adımı ekle' }));
     await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
     expect(ozet(kayitlar[0])).toEqual([[null, 41, 1, [12]], [10, 30, 5, []]]);
   }, 20000);
@@ -88,26 +89,26 @@ describe('4878 başka üründen adım al', () => {
   it('arama listeyi daraltır ve kaynağı değiştirir; uyan yoksa alma kapalıdır', async () => {
     const kayitlar = kur([adimOrnegi()]);
     const p = await menuden();
-    const ara = within(p).getByLabelText('Ürün ara');
+    const ara = within(p).getByLabelText('Şablon ya da ürün ara');
     fireEvent.change(ara, { target: { value: 'kapak' } });
-    expect(within(p).getByRole('heading', { name: 'MM-0013' })).toBeTruthy();
-    expect(within(p).getByRole('button', { name: '1 adımı al' })).toBeTruthy();
+    expect(within(p).getByRole('heading', { name: /^MM-0013/ })).toBeTruthy();
+    expect(within(p).getByRole('button', { name: '1 adımı ekle' })).toBeTruthy();
     fireEvent.change(ara, { target: { value: 'yokboyle' } });
-    expect(within(p).getByText('Aramaya uyan ürün yok.')).toBeTruthy();
-    expect(within(p).getByRole<HTMLButtonElement>('button', { name: '0 adımı al' }).disabled).toBe(true);
+    expect(within(p).getByText('Aramaya uyan yok.')).toBeTruthy();
+    expect(within(p).getByRole<HTMLButtonElement>('button', { name: '0 adımı ekle' }).disabled).toBe(true);
     await sessiz(900);
     expect(kayitlar).toHaveLength(0);
   });
 
-  it('boş rotada düğme aynı pencereyi açar: yer sorulmaz, malzemeler işaretli gelir', async () => {
+  it('boş rotada bir bölümü alınır: yer sorulmaz, malzemeler işaretli gelir, düğme adım sayısını yazar', async () => {
     const kayitlar = kur([]);
     const b = await bolgeAc();
-    fireEvent.click(await within(b).findByRole('button', { name: 'Başka üründen adım al' }, BEKLE));
-    const p = await screen.findByRole('dialog', { name: 'Başka üründen adım al' });
-    expect(within(p).queryByText('Nereye eklensin?')).toBeNull();
-    fireEvent.click(within(p).getByRole('button', { name: '2 adımı al' }));
+    const secici = await within(b).findByRole('region', { name: 'Rotaya başla' }, BEKLE);
+    expect(within(secici).queryByText('Nereye eklensin?')).toBeNull();
+    fireEvent.click(within(secici).getByRole('checkbox', { name: /OP 30/ }));
+    fireEvent.click(within(secici).getByRole('button', { name: '1 adımla başla' }));
     await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
-    expect(ozet(kayitlar[0])).toEqual([[null, 41, 1, [12]], [null, 43, 3, []]]);
+    expect(ozet(kayitlar[0])).toEqual([[null, 41, 1, [12]]]);
   });
 
   it('reddedilen: yalnız okuyanda ne menüde ne tabloda vardır', async () => {
@@ -115,9 +116,9 @@ describe('4878 başka üründen adım al', () => {
     const b = await bolgeAc();
     fireEvent.click(await within(b).findByRole('button', { name: /Akış tablosu/ }));
     await within(b).findByRole('region', { name: 'MM-0001 rotası' });
-    expect(within(b).queryByRole('button', { name: 'Başka üründen adım al' })).toBeNull();
+    expect(within(b).queryByRole('button', { name: 'Şablon ya da üründen ekle' })).toBeNull();
     fireEvent.click(within(b).getByRole('button', { name: 'Rota işlemleri' }));
-    expect(screen.queryByRole('menuitem', { name: 'Başka üründen adım al' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Şablon ya da üründen ekle' })).toBeNull();
   });
 
   it('seçili adım varken yer "Seçili adımdan sonra" gelir ve adımlar onun ardına girer', async () => {
@@ -125,10 +126,10 @@ describe('4878 başka üründen adım al', () => {
     const b = await bolgeAc();
     fireEvent.click((await within(b).findAllByRole('button', { name: /^OP 10 / }, BEKLE))[0]!);
     fireEvent.click(within(b).getByRole('button', { name: 'Rota işlemleri' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Başka üründen adım al' }));
-    const p = await screen.findByRole('dialog', { name: 'Başka üründen adım al' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Şablon ya da üründen ekle' }));
+    const p = await screen.findByRole('dialog', { name: 'Şablon ya da üründen ekle' });
     expect(within(p).getByRole<HTMLInputElement>('radio', { name: 'Seçili adımdan sonra' }).checked).toBe(true);
-    fireEvent.click(within(p).getByRole('button', { name: '2 adımı al' }));
+    fireEvent.click(within(p).getByRole('button', { name: '2 adımı ekle' }));
     await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
     expect(kayitlar[0]!.adimlar.map((x) => x.opNo)).toEqual([10, null, null, 20]);
   }, 20000);
@@ -137,10 +138,9 @@ describe('4878 başka üründen adım al', () => {
     const dalli = [adimOrnegi({ ins: [] }), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, dal: 'A', ins: [] }), adimOrnegi({ id: 'o30', seq: 30, opNo: 30, birlesen: ['A'], ins: [] })];
     const kayitlar = kur([], YONETICI, dalli);
     const b = await bolgeAc();
-    fireEvent.click(await within(b).findByRole('button', { name: 'Başka üründen adım al' }, BEKLE));
-    const p = await screen.findByRole('dialog', { name: 'Başka üründen adım al' });
+    const p = await within(b).findByRole('region', { name: 'Rotaya başla' }, BEKLE);
     fireEvent.click(within(p).getByRole('checkbox', { name: /OP 20/ }));
-    fireEvent.click(within(p).getByRole('button', { name: '2 adımı al' }));
+    fireEvent.click(within(p).getByRole('button', { name: '2 adımla başla' }));
     await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
     expect(kayitlar[0]!.adimlar.map((x) => (x as unknown as { dal: string | null; birlesen: string[] })).map((x) => [x.dal, x.birlesen])).toEqual([[null, []], [null, []]]);
   }, 20000);
@@ -163,22 +163,21 @@ describe('4878 başka üründen adım al', () => {
   it('kapalı makine ve malzeme pencerede yazar ve kayda gitmez', async () => {
     const kayitlar = kur([], YONETICI, [adimOrnegi({ machineId: '59', ins: [{ itemId: '12', qty: 2, scrap: 0 }, { itemId: '99', qty: 1, scrap: 0 }] })]);
     const b = await bolgeAc();
-    fireEvent.click(await within(b).findByRole('button', { name: 'Başka üründen adım al' }, BEKLE));
-    const p = await screen.findByRole('dialog', { name: 'Başka üründen adım al' });
+    const p = await within(b).findByRole('region', { name: 'Rotaya başla' }, BEKLE);
     expect(within(p).getByText('makine kapalı, yalnız istasyon gelir')).toBeTruthy();
     expect(within(p).getByText('1 kapalı malzeme kartı gelmez')).toBeTruthy();
-    fireEvent.click(within(p).getByRole('button', { name: '1 adımı al' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Başla' }));
     await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
     expect(kayitlar[0]!.adimlar[0]).toMatchObject({ kaynak: { tur: 'istasyon', id: 31 } });
     expect(ozet(kayitlar[0])).toEqual([[null, 30, 5, [12]]]);
   });
 
-  it('karttaki Kopyala da yürürlükteki rotayı alır; hedef ürün ve kapalı kart taşınmaz', async () => {
+  it('ürünün tamamıyla başlamak yürürlükteki rotayı kopyalar; hedef ürün ve kapalı kart taşınmaz', async () => {
     const kayitlar = kur([], YONETICI, [adimOrnegi({ setup: 41, ins: [{ itemId: '11', qty: 1, scrap: 0 }, { itemId: '12', qty: 2, scrap: 0 }, { itemId: '99', qty: 1, scrap: 0 }] })]);
     const b = await bolgeAc();
-    const kart = await within(b).findByRole('group', { name: 'Benzer ürün' }, BEKLE);
-    expect(kart.textContent).toContain('yürürlükteki rota');
-    fireEvent.click(within(kart).getByRole('button', { name: 'Kopyala' }));
+    const kart = await within(b).findByRole('region', { name: 'Rotaya başla' }, BEKLE);
+    expect(within(kart).getByRole('radio', { name: /MM-0014/ }).textContent).toContain('Rev D');
+    fireEvent.click(within(kart).getByRole('button', { name: 'Başla' }));
     await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
     expect(ozet(kayitlar[0])).toEqual([[null, 41, 5, [12]]]);
     expect(document.body.textContent).toContain('1 kapalı malzeme kartı gelmedi; tamamla ve onayla.');

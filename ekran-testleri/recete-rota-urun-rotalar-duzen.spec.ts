@@ -430,15 +430,16 @@ test('4878 baska urunden adim al', async ({ page, ac }) => {
   await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Akış tablosu' }).click();
   const satirlar = sema.locator('tr[data-adim]');
   const ilk = await satirlar.count();
-  await sema.getByRole('button', { name: 'Başka üründen adım al' }).first().click();
-  const p = page.getByRole('dialog', { name: 'Başka üründen adım al' });
-  const secimler = p.getByRole('radiogroup', { name: 'Rotası olan ürünler' }).getByRole('radio');
+  await sema.getByRole('button', { name: 'Şablon ya da üründen ekle' }).first().click();
+  const p = page.getByRole('dialog', { name: 'Şablon ya da üründen ekle' });
+  await p.getByRole('button', { name: /^Ürün rotaları/ }).click();
+  const secimler = p.getByRole('radiogroup', { name: 'Şablonlar ve ürün rotaları' }).getByRole('radio');
   // Urun satirlari ezilmez: icerik satirin icinde kalir.
   for (const x of await secimler.all()) expect(await x.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   const alinan = await p.getByRole('list').last().getByRole('checkbox', { checked: true }).count();
   await p.getByRole('list').last().getByRole('checkbox', { checked: true }).first().click();
-  await p.getByRole('button', { name: `${String(alinan - 1)} adımı al` }).click();
+  await p.getByRole('button', { name: `${String(alinan - 1)} adımı ekle` }).click();
   await expect(p).toHaveCount(0);
   await expect(satirlar).toHaveCount(ilk + alinan - 1);
 });
