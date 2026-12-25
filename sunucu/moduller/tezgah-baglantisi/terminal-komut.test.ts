@@ -380,11 +380,19 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     const s = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date('2026-04-10T08:56:05Z')));
     assert.deepEqual(s, {
       esli: true, cihazAdi: 'ORN-T01', durum: 'calisiyor', program: 'ORN-P-1-OP10.H', alarm: 'ORN-ILETI 1', tezgah: d.tezgah, terminal: d.terminal, fark: d.fark,
-      durumSn: 65, okunduSn: 5, eski: false, sonCevrimSn: 1, isEmriId, yazilabilir: true, dusulebilir: false, durus: null, smartesEmirsiz: null, smartesBaska: null,
+      durumSn: 65, okunduSn: 5, eski: false, okumaUyarisi: false, sonCevrimSn: 1, isEmriId, yazilabilir: true, dusulebilir: false, durus: null, smartesEmirsiz: null, smartesBaska: null,
     });
     const gec = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date(z('09:00'))));
     assert.equal(gec.eski, true);
     assert.equal(gec.okunduSn, 240);
+    assert.equal(gec.okumaUyarisi, false, '5113: uyarı kapalı gelir');
+    await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.uyari-tezgah-okuma-yok', 'true', min(id) FROM kisi");
+    try {
+      assert.equal((await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date(z('09:00'))))).okumaUyarisi, true, 'ayar açılınca kesik okuma söylenir');
+      assert.equal((await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date('2026-04-10T08:56:05Z')))).okumaUyarisi, false, 'okuma varken söylenmez');
+    } finally {
+      await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.uyari-tezgah-okuma-yok'");
+    }
     // Durum örneği okumayla başka durumu söylüyorsa süre bilinmez (null), uydurulmaz.
     await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', new Date(z('08:57')), 'bekliyor', sayac));
     assert.equal((await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date(z('08:58'))))).durumSn, null);

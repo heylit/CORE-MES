@@ -2134,7 +2134,7 @@ export const TERMINAL_KURALI_AYARLARI = [
   'uretim-emirleri.uyari-girdi-teslim', 'uretim-emirleri.uyari-girdi-stokta-yok', 'uretim-emirleri.uyari-parca-teslim',
   'uretim-emirleri.uyari-rotada-girdi-yok', 'uretim-emirleri.uyari-istasyonda-red', 'uretim-emirleri.uyari-girenden-fazla',
   'uretim-emirleri.uyari-parca-baska-kart', 'uretim-emirleri.uyari-baslatma-malzeme-eksik', 'uretim-emirleri.uyari-sira-disi-baslatma',
-  'uretim-emirleri.uyari-eksi-bakiye', 'uretim-emirleri.uyari-sayim-bekliyor',
+  'uretim-emirleri.uyari-eksi-bakiye', 'uretim-emirleri.uyari-sayim-bekliyor', 'uretim-emirleri.uyari-tezgah-okuma-yok',
 ] as const;
 export type TerminalKuraliAyari = (typeof TERMINAL_KURALI_AYARLARI)[number];
 // 4273: etki satırlarının kurulum varsayılanı ve bölümleri istemci de okur diye sabitler dosyasındadır.
