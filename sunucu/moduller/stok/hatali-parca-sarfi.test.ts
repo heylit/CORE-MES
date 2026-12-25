@@ -510,8 +510,8 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     const d = await istasyon();
     const y = await yonetici();
     const adimlar = await o().vt.sorgu<{ id: number; op: number }>("SELECT id, op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND durum = 'bekliyor' AND op_no < 30 ORDER BY op_no", [x.e]);
-    assert.deepEqual(adimlar.map((a) => a.op), [26, 27]);
-    for (const a of adimlar) await o().vt.tx((db) => isEmriKaynagiYaz(db, y, a.id, { tur: 'makine', id: a.op === 26 ? d.makine : x.b.makine }));
+    assert.deepEqual(adimlar.map((a) => a.op), [22, 23]);
+    for (const a of adimlar) await o().vt.tx((db) => isEmriKaynagiYaz(db, y, a.id, { tur: 'makine', id: a.op === 22 ? d.makine : x.b.makine }));
     // C'de emirsiz, OP20 hâlinde parça: rework adımının eskiden önerdiği.
     await o().sahip.sorgu(`INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, NULL, $3, 'serbest', 9, now())`,
       [x.hm, await o().vt.tx((db) => istasyonKonumuBul(db, x.c.id, 'istasyonId')), x.statu.get(20)!]);
@@ -521,9 +521,9 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.deepEqual(await malzemeler(d.id), [], 'rework adımının stoktan parçası yoktur');
     assert.deepEqual(await x.hazirMi(x.e, d.id), { hazir: true, eksikler: [] });
     const uyari = (op: number, istasyonId: number) => o().vt.tx((db) => uretimGirdiUyarisi(db, { uretimEmriId: x.e, isEmriId: adimlar.find((a) => a.op === op)!.id, istasyonId }));
-    assert.equal(await uyari(26, d.id), null);
-    assert.deepEqual(await malzemeler(x.b.id), [[27, [[true, [[x.a.id, 10, true]]]]]]);
-    assert.deepEqual(await oncekininSonrakisi(x), [[10, 27]], 'önceki istasyondaki parça tekrar adımına gider');
+    assert.equal(await uyari(22, d.id), null);
+    assert.deepEqual(await malzemeler(x.b.id), [[23, [[true, [[x.a.id, 10, true]]]]]]);
+    assert.deepEqual(await oncekininSonrakisi(x), [[10, 23]], 'önceki istasyondaki parça tekrar adımına gider');
     const durumYaz = (durum: string) => o().sahip.sorgu(`UPDATE uretim_emirleri_is_emri SET durum = '${durum}', ${durum === 'tamam' ? 'bitis = now(), saglam_adet = 0' : 'bitis = NULL, saglam_adet = NULL'} WHERE uretim_emri_id = $1 AND op_no = 20`, [x.e]);
     await durumYaz('calisiyor');
     assert.deepEqual(await oncekininSonrakisi(x), [[10, 20]], 'hatalı adım yeniden açıldıysa parça ondan geçer');
@@ -551,7 +551,7 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     await x.yap(x.e, 10);
     await x.basla(x.e);
     const h = await hatali(x.e, 10);
-    assert.deepEqual(await oncekininSonrakisi(x), [[10, 27]]);
+    assert.deepEqual(await oncekininSonrakisi(x), [[10, 23]]);
     // Bugün bu kayıt uçtan iptal edilemez (kol açılmadı); sorgu iptal kaydına bağlı kalmamalı.
     await o().sahip.sorgu('UPDATE uretim_emirleri_hatali_kaydi SET iptal_zamani = now(), iptal_kisi_id = kisi_id WHERE id = $1', [h.kayit]);
     assert.deepEqual(await oncekininSonrakisi(x), [[10, 20]]);

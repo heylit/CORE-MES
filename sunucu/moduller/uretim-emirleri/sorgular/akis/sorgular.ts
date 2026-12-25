@@ -106,13 +106,15 @@ const ASLI = (o: string) => `(CASE WHEN ${o}.tur NOT IN ('rework', 'ek') THEN ${
                    FROM asil JOIN uretim_emri e ON e.id = asil.emir_id JOIN uretim_emirleri_is_emri a ON a.uretim_emri_id = e.ust_emir_id AND a.op_no = ${o}.op_no AND a.tur = ${o}.tur
                   WHERE NOT asil.bagli AND a.sira >= e.bolunme_sira AND a.id < (SELECT min(k.id) FROM uretim_emirleri_is_emri k WHERE k.uretim_emri_id = e.id))
                SELECT asil.id FROM asil WHERE asil.bagli), ${o}.id) END)`;
-const HATALI_ADIMI = (o: string) => `EXISTS (SELECT 1 FROM (SELECT ${ASLI(o)} AS id) asli JOIN uretim_emirleri_hatali_kaydi h ON asli.id IN (h.kalite_is_emri_id, h.rework_is_emri_id))`;
 // 5083: tekrar işlenen parça yeniden hatalı ayrılırsa tekrar adımının da tekrarı olur; malzemesi ve yerine geçtiği adım en baştaki hatalı adımdır.
 const TEKRARIN_KOKU = (id: string) => `(WITH RECURSIVE t(id, derinlik) AS (
                SELECT ${id}, 0 UNION ALL SELECT hk.is_emri_id, t.derinlik + 1 FROM t JOIN uretim_emirleri_hatali_kaydi hk ON hk.tekrar_is_emri_id = t.id)
              SELECT t.id FROM t ORDER BY t.derinlik DESC, t.id LIMIT 1)`;
+// Rework adımının tekrarı da reworktür (5085): parçanın hâlini değiştirmez, yerine geçtiği adım yoktur.
+const HATALI_ADIMI = (o: string) => `EXISTS (SELECT 1 FROM (SELECT ${TEKRARIN_KOKU(ASLI(o))} AS id) asli JOIN uretim_emirleri_hatali_kaydi h ON asli.id IN (h.kalite_is_emri_id, h.rework_is_emri_id))`;
 const YERINE_OP_NO = (o: string) => `(SELECT a.op_no FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri a ON a.id = ${TEKRARIN_KOKU('h.is_emri_id')}
-               WHERE h.tekrar_is_emri_id = ${ASLI(o)} OR (h.kalite_is_emri_id = ${o}.id AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL) LIMIT 1)`;
+               WHERE (h.tekrar_is_emri_id = ${ASLI(o)} OR (h.kalite_is_emri_id = ${o}.id AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL))
+                 AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi r WHERE r.rework_is_emri_id = a.id) LIMIT 1)`;
 // 4641 D2: kolun önceki adımları, üst emirlerin bölünmeden önceki adımlarıyla başlar (iç içe kolda en üstten aşağı). Kol, parçayı üst
 // emrin o adımlarından geçmiş hâliyle alır; yoksa kolun ilk adımı rotanın ilk adımı sanılır ve hammaddeyi taşınan diye çeker (parça yerine).
 // 4641 D3: emirdeki tekrar adımı hatalı adımın yerine geçer: hatalı parça o adımdan geçmiş sayılmaz, önceki listesinde hatalı adım yoktur.
@@ -156,7 +158,7 @@ const KATILDIGI_YERDE_IS_YOK = (emir: string) => `NOT EXISTS (WITH RECURSIVE kat
                     ORDER BY s.sira DESC LIMIT 1) son ON true
                  WHERE EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = k.ust_id AND s.op_no >= k.op_no AND ${HATALI_DISI('s')})
                     OR NOT (EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = ${emir} AND s.op_no = son.op_no AND s.tur <> 'rework')
-                         OR EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri s ON s.id = h.is_emri_id
+                         OR EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri s ON s.id = ${TEKRARIN_KOKU('h.is_emri_id')}
                                      WHERE h.hedef_emir_id = ${emir} AND h.uretim_emri_id <> ${emir} AND s.op_no = son.op_no)))`;
 const SON_ADIM = (o: string) => `(NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = ${o}.uretim_emri_id AND s.sira > ${o}.sira)
               AND ${KATILDIGI_YERDE_IS_YOK(`${o}.uretim_emri_id`)})`;

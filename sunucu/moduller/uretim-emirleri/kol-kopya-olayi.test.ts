@@ -175,7 +175,7 @@ describe('uretim-emirleri iş emri kopyalandı olayı (1203 b; gerçek PostgreSQ
     await tx((db) => emirBaslat(db, op(), t.id));
     const tekrarYolu = await olaylarla(() => hatali(t.id, { isEmriId: t.adimlar[0], hurdaNedeniKodu: 'KK-TK', adet: 1 }));
     assert.equal(tekrarYolu.sonuc.durum, 200, JSON.stringify(tekrarYolu.sonuc.govde));
-    const tekrar = (await adimlari(t.id)).find((x) => x.op === 17)!;
+    const tekrar = (await adimlari(t.id)).find((x) => x.op === 13)!;
     assert.equal(tekrar.tur, 'rework');
     assert.deepEqual(tekrarYolu.olaylar.map((x) => [x.uretimEmriId, ciftler(x)]), [[t.id, [[t.adimlar[0], tekrar.id, 10, true]]]]);
   });
