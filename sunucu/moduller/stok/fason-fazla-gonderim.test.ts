@@ -256,11 +256,11 @@ describe('stok: onayla fazla gönderilen parça başka işin payından alınmaz 
     assert.equal(await gidis(await op20(x, ana), 5), yolda);
     assert.deepEqual(await yerler(x), [['firma', 'lotsuz', 55 - yolda * 5], ...(yolda > 0 ? [['istasyon', 'lotsuz', yolda * 5]] : [])]);
   });
-  test('K24: ana iş önce fason alanındaki, sonra istasyondaki (kolun fazlasının gizlediğiyle), en son depodaki parçasını gönderir', async () => {
+  for (const ilk of [1, 3]) test(`K24: ana iş önce fason alanındaki, sonra istasyondaki (kolun fazlasının gizlediğiyle), en son depodaki parçasını gönderir (ilk gidiş ${String(ilk)})`, async () => {
     const x = await isKur();
     await say(x.k.id, 9);
     const ana = x.k.id, kol = await kolAyir(ana, 2, 4), depo = await raf();
-    const alan = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ORN-ALN-K24', 'sevkiyat' FROM stok_depo ORDER BY id LIMIT 1 RETURNING id"))!.id;
+    const alan = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, $1, 'sevkiyat' FROM stok_depo ORDER BY id LIMIT 1 RETURNING id", [`ORN-ALN-K24-${String(ilk)}`]))!.id;
     assert.equal(await gidis(await op20(x, kol), 6, ONAY), 0);
     const st = (await o().sahip.tek<{ s: number }>('SELECT statu_id AS s FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id IS NOT NULL', [x.k.ham, x.k.konum]))!.s;
     for (const hedef of [alan, depo]) {
@@ -269,9 +269,9 @@ describe('stok: onayla fazla gönderilen parça başka işin payından alınmaz 
       assert.equal(c.durum, 200, c.govde.mesaj);
     }
     assert.deepEqual(await yerler(x), [['depo_zemini', 'lotsuz', 5], ['firma', 'lotsuz', 30], ['istasyon', 'lotsuz', 5], ['sevkiyat', 'lotsuz', 5]]);
-    assert.equal(await gidis(await op20(x, ana), 1), 0);
-    assert.deepEqual(await yerler(x), [['depo_zemini', 'lotsuz', 5], ['firma', 'lotsuz', 35], ['istasyon', 'lotsuz', 5]]);
-    assert.equal(await gidis(await op20(x, ana), 3), 0);
+    assert.equal(await gidis(await op20(x, ana), ilk), 0);
+    assert.deepEqual(await yerler(x), [['depo_zemini', 'lotsuz', 5], ['firma', 'lotsuz', 30 + ilk * 5], ['istasyon', 'lotsuz', 10 - ilk * 5]]);
+    assert.equal(await gidis(await op20(x, ana), 4 - ilk), 0);
     assert.deepEqual(await yerler(x), [['depo_zemini', 'lotsuz', 5], ['firma', 'lotsuz', 50], ['istasyon', 'lotsuz', -10]]);
     assert.equal(await gidis(await op20(x, ana), 1), 0);
     assert.deepEqual(await yerler(x), [['firma', 'lotsuz', 55], ['istasyon', 'lotsuz', -10]]);
