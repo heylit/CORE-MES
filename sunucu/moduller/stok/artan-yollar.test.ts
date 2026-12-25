@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { IsMalzemeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { canliPlanIhtiyaclari } from '../plan/disari.ts';
 import { artanOrtami } from './artan-ortak.test.ts';
+import { ihtiyacaVerilen } from './disari.ts';
 import * as sorgular from './sorgular.ts';
 import { hareketYaz } from './sorgular.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
@@ -87,6 +89,42 @@ describe('stok: artan parçanın öteki yolları (gerçek PostgreSQL)', { timeou
     await tx((db) => statuTasi(db, kisiler.get('yonetici')!, { malzemeId: yer.hm, partiId: l1, kaynakKonumId: ist.konum, hedefKonumId: hurda, kaynakStatuId: statu.get(10)!, hedefStatuId: statu.get(10)!, miktar: 1000n, aciklama: 'ORN' }));
     assert.deepEqual(await satir(), [[b.id, 10, 2, 2, null]]);
   });
+  // 5151 A6: X onayın verildiği iş, Y ihtiyaçta parçanın sayıldığı (erken teslimli) iş. İşler 5 adet, parça 3 adet.
+  for (const lotlu of [true, false]) test(`5151 A6: onay bekleyen ${lotlu ? 'satın alma lotundaki' : 'lotsuz'} artan ön talepten düşer; onay kendi işinde sayıyı değiştirmez`, async () => {
+    const { a, b, ist, l1 } = lotlu ? await artanli({ b: 5 }) : { ...await lotsuzArtan(5), l1: null };
+    const y = await isAc(5, ist, await lotAc(ist.konum, 1), []);
+    for (const e of [a, b, y]) await cizim(e.id, lotlu ? 'ORN-A6L' : 'ORN-A6'); // öteki denemenin işi bu parçaya aday olmasın
+    const adet = async (e: number) => (await o().vt.tek<{ adet: number }>('SELECT adet FROM uretim_emri WHERE id = $1', [e]))!.adet;
+    const teslim = (e: number, gun: string) => o().sahip.sorgu('UPDATE uretim_emri SET teslim = $2 WHERE id = $1', [e, gun]);
+    const canlida = async (...emirler: number[]) => {
+      await o().sahip.sorgu('DELETE FROM plan_yerlesimi');
+      await o().sahip.sorgu(`INSERT INTO plan_yerlesimi (is_emri_id, makine_id, baslangic, bitis, yazan_kisi_id)
+        SELECT i.id, i.makine_id, now(), now() + interval '1 hour', $2 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY($1) AND i.makine_id IS NOT NULL`, [emirler, kisiler.get('yonetici')]);
+    };
+    const hazir = async () => (await tx((db) => canliPlanIhtiyaclari(db))).find((x) => x.malzemeNo === yer.hm);
+    // Rafta ve işlerde verilmiş malzeme yok: ihtiyaç yalnız adetten ve hazır parçadan gelir.
+    await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NULL', [yer.hm]);
+    const verilen = async (e: number) => (await tx((db) => ihtiyacaVerilen(db, [e]))).reduce((t, x) => t + Number(x.miktar), 0);
+    const tam = async (e: number) => await adet(e) - await verilen(e);
+    const miktar = async () => (await hazir())?.miktar ?? 0;
+    const onayla = () => olur(ver(a.id, b.id, 3, { konum: lotlu ? ist.konum : yer.freze.konum, parti: l1 }));
+
+    await teslim(b.id, '2027-01-10');
+    await teslim(y.id, '2027-02-10');
+    await canlida(b.id);
+    const bTam = await tam(b.id);
+    assert.deepEqual([await miktar(), (await hazir())?.hazirParca], [bTam - 3, 3], '(a) X = Y, canlıda');
+    // Parça erken teslimli Y'ye sayılır; X canlıdayken tam ister, Y canlıdayken Y düşer.
+    await teslim(y.id, '2026-12-30');
+    const yTam = await tam(y.id);
+    assert.equal(await miktar(), bTam, '(b) Y canlıda değil');
+    await canlida(y.id);
+    assert.equal(await miktar(), yTam - 3, '(c) X canlıda değil');
+    await onayla();
+    assert.equal(await miktar(), yTam, '(c) parça X\'e verildi, Y yeniden ister');
+    await canlida(b.id);
+    assert.deepEqual([await miktar(), (await hazir())?.hazirParca], [bTam - 3, undefined], '(a, b) onaydan sonra X\'ten bir kez düşer');
+  });
   test('K7 operasyon: beklemeyen işe verilmez', async () => {
     const { a, b, ist, l1 } = await artanli();
     await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET op_no = 11 WHERE uretim_emri_id = $1 AND op_no = 10', [b.id]);
@@ -131,14 +169,14 @@ describe('stok: artan parçanın öteki yolları (gerçek PostgreSQL)', { timeou
     assert.deepEqual((await paylar(l, ist.konum)).map((x) => x[0]), [c.id, a.id]);
   });
   // Lotsuz hammaddeden işlenip frezeye varmış, bitmiş A'nın 3 parçası; B açıktır.
-  const lotsuzArtan = async () => {
+  const lotsuzArtan = async (bAdedi = 3) => {
     const ist = await istasyon('talasli');
     await tx(async (db) => {
       await hareketYaz(db, hareket({ malzemeId: yer.hm, partiId: null, miktar: '3', kisiId: kisiler.get('yonetici')!, tur: 'giris', girisKaynagi: 'mal_kabul', hedefKonumId: ist.konum }));
       await bakiyeDegistir(db, { malzemeId: yer.hm, konumId: ist.konum, partiId: null, statuId: null, fark: 3000n, ilkGiris: null });
     });
     const a = await isAc(3, ist, null as never);
-    const b = await isAc(3, ist, await lotAc(ist.konum, 40), []);
+    const b = await isAc(bAdedi, ist, await lotAc(ist.konum, 40), []);
     await tx((db) => statuTasi(db, kisiler.get('yonetici')!, { malzemeId: yer.hm, partiId: null, kaynakKonumId: ist.konum, hedefKonumId: yer.freze.konum, kaynakStatuId: statu.get(10)!, hedefStatuId: statu.get(10)!, miktar: 3000n, aciklama: 'ORN' }));
     await durumYaz(a.id, 'bitti');
     return { a, b, ist };

@@ -194,4 +194,30 @@ describe('işlerin fasondaki malzemesi ihtiyaç hesaplarında (4889, gerçek Pos
     };
     assert.deepEqual([await oku('B'), await oku('C')], [[0, 10, 0], [0, 0, 10]]);
   });
+
+  test('5151 A9: rafta, fasonda ya da girişte karar bekleyen eski revizyon yarı mamul satın almada da karşılamaz, hammaddesi istenir', async () => {
+    const [ham, ym, mamul] = [await kartAc('hammadde'), await kartAc('yarimamul'), await kartAc('mamul')];
+    await yururlugeAlinmisRota(ym, [yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 2, fireYuzde: 0 }] })]);
+    const rota = await yururlugeAlinmisRota(mamul, [yeniAdim({ bilesenler: [{ malzemeId: ym, miktar: 1, fireYuzde: 0 }] })]);
+    const { isEmriIdleri } = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${String(rota)}/emre-kopyala`, { projeId: durum().denemeProjeId, adet: 10, teslim: null });
+    const emir = await emri(isEmriIdleri[0]!);
+    await canliyaAl(await taslaktaOner());
+    const [raf, fason, krn] = [await konum('raf_gozu'), await konum('fason'), await konum('karantina')];
+    await sahip().sorgu('UPDATE malzeme_katalog_karti SET gkk_gerekli = true WHERE no = $1', [ym]);
+    await tamam(c.yonetici, 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: ym, miktar: '10', konumId: krn, parti: { tedarikciPartiNo: 'ORN-A9', dokumNo: null, sertifikaNo: null } }] });
+    const g = (await sahip().tek<{ konum: number; parti: number }>('SELECT konum_id AS konum, parti_id::int AS parti FROM stok_bakiye WHERE malzeme_id = $1 AND miktar > 0', [ym]))!;
+    const ihtiyac = async (parti: string | null, yururlukte: string) => {
+      await sahip().sorgu('ALTER TABLE stok_parti DISABLE TRIGGER USER');
+      await sahip().sorgu('UPDATE stok_parti SET parca_revizyonu = $2 WHERE id = $1', [g.parti, parti]);
+      await sahip().sorgu('ALTER TABLE stok_parti ENABLE TRIGGER USER');
+      parcaRevizyonuCozucusu(async (_db, idler) => new Map(idler.filter((id) => id === ym).map((id) => [id, yururlukte])));
+      try { return (await durum().ortam!.vt.tx((db) => canliPlanIhtiyaclari(db))).find((x) => x.malzemeNo === ham)?.miktar ?? 0; } finally { parcaRevizyonuCozucusu(async () => new Map()); }
+    };
+    const uc = async () => [await ihtiyac('B', 'b '), await ihtiyac(null, 'C'), await ihtiyac('B', 'C')];
+    assert.deepEqual(await uc(), [0, 0, 20], 'girişte karar bekliyor');
+    await tasi(ym, g.konum, raf, 10, null, { parti: g.parti, kalite: 'karar_bekliyor', hedefKalite: 'serbest' });
+    assert.deepEqual(await uc(), [0, 0, 20], 'rafta');
+    await tasi(ym, raf, fason, 10, emir, { parti: g.parti });
+    assert.deepEqual(await uc(), [0, 0, 20], 'fasonda');
+  });
 });

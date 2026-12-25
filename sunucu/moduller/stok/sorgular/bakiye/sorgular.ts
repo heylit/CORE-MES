@@ -153,6 +153,8 @@ export const bakiyeGetirenleri = (db: Db, idler: readonly number[]): Promise<{ i
 export const konumBakiyeleri = (db: Db, konumId: number): Promise<BakiyeHam[]> => db.sorgu(`${BAKIYE_SECIMI} WHERE b.konum_id = $1 ORDER BY b.ilk_giris, b.id`, [konumId]);
 export const malzemeBakiyeleri = (db: Db, malzemeId: number): Promise<BakiyeHam[]> =>
   db.sorgu(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 ORDER BY b.ilk_giris, b.id`, [malzemeId]);
+export const malzemelerinBakiyeleri = (db: Db, malzemeIdler: readonly number[]): Promise<BakiyeHam[]> => malzemeIdler.length === 0 ? Promise.resolve([])
+  : db.sorgu(`${BAKIYE_SECIMI} WHERE b.malzeme_id = ANY($1::int[]) ORDER BY b.ilk_giris, b.id`, [[...malzemeIdler]]);
 export const lotsuzHalliMalzemeler = async (db: Db, konumId: number): Promise<number[]> => (await db.sorgu<{ m: number }>(
   "SELECT DISTINCT malzeme_id AS m FROM stok_bakiye WHERE konum_id = $1 AND parti_id IS NULL AND statu_id IS NOT NULL AND kalite_durumu = 'serbest' ORDER BY 1", [konumId])).map((x) => x.m);
 export const serbestBakiyeler = (db: Db, malzemeId: number): Promise<BakiyeHam[]> =>

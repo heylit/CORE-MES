@@ -4,7 +4,7 @@ import { hareketlerSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { Hareket, KaliteDurumu, MalzemeIstegiAcGirdisi, MalzemeIstegiDurumu, RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
 import { calisilanLotEngeli, hurdaLotuMu, karantinaLotuMu } from './uretim-lotu-kurallar.ts';
-import { SATIN_ALINAN_KABULLER, binde, bindenMetin, planaSayilirMi, revizyonUyusmuyor, statuKirilimi, stokDurumu, stoklanirMi, type StokDurumu } from './kurallar.ts';
+import { binde, bindenMetin, planaSayilirMi, revizyonUyusmuyor, statuKirilimi, stokDurumu, stoklanirMi, type StokDurumu } from './kurallar.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinBirlesmisKollari, emirlerinKatildigi, isEmriPlanBilgileri, refakatKartiSayimlari, type KartDagilimi } from '../uretim-emirleri/disari.ts';
 import * as servis from './servis.ts';
@@ -88,8 +88,7 @@ export const iadeSikayetBagiCozucusu = (c: servis.IadeSikayetBagiCozucusu | null
 export type { IadeSatiri, IadeUygunsuzlugu, MusteriIadesiOlayi } from './servis.ts';
 // 4890: satın alınıp gelmiş, girişte kalite kararı bekleyen miktar (kart -> numeric metin); bekleyeni olmayan kart haritada yoktur. İade
 // gelişi satın alınan mal değildir, sayılmaz. Yetkiyi çağıran korur.
-export const girisKontroluBekleyenleri = async (db: Db): Promise<Map<number, string>> =>
-  new Map((await sorgular.girisKontroluBekleyenToplamlari(db, SATIN_ALINAN_KABULLER)).map((x) => [x.malzemeId, x.bekleyen]));
+export { girisKontroluBekleyenleri } from './servis/disaridaki.ts';
 // 4686: kontrol satırının mal kabul belgesi ve kontrol satırları; belge kilitlenir (belge, sonra lot). Yetkiyi çağıran korur.
 export { gkkBelgesi } from './servis/gkk-bildirimi.ts';
 // 3809: fason dönüşünün GKK'sı (karantinada karar bekleyen, fason adımı başına) ve Kalite Merkezi'nin adet kararı (serbest ve şartlı

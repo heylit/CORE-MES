@@ -1643,6 +1643,7 @@ async function planOnTalepleri(db: Db) {
       return [{
         kaynak: 'plan' as const, malzeme: { no: a.malzemeNo, kod: k.kod, ad: k.ad ?? '' }, miktar: a.miktar, birim: k.birim ?? '',
         gerekenTarih: a.gerekenTarih, emirler: a.emirler, dagilim: a.dagilim, stokBilinmiyor: a.stokBilinmiyor, hesap: a.hesap,
+        ...(a.hazirParca === undefined ? {} : { hazirParca: a.hazirParca }),
       }];
     }),
   };

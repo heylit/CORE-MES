@@ -1,6 +1,6 @@
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { esdegerStokPayi } from './esdeger-stok-kurallar.ts';
-import type { UretimArzi } from './mrp-kurallar.ts';
+import { hazirLotDusumu, type AgacLotlari, type HazirLot, type UretimArzi } from './mrp-kurallar.ts';
 
 // Plan malzeme ihtiyacı (898 a, Dal 2), saf. Canlıya alınan planın açık emirlerinden satın alınacak malzeme eksiği: emrin kalan sarfı
 // (brüt ihtiyaç eksi verilmiş net sarf) malzemeyi tüketen adımların canlı başlangıcına göre sıralanır, serbest stok en erken tüketime
@@ -31,6 +31,11 @@ export interface IhtiyacGirdisi {
   esdegerler?: ReadonlyMap<number, readonly number[]>;
   // 4498 D1: açık üretim emirlerinin kalan çıktısı (mrp-kurallar uretimArzlari); ürün stoktan sonra bununla netlenir.
   uretimArzlari?: ReadonlyMap<number, readonly UretimArzi[]>;
+  // 5151: sahipsiz lotların ve artan parçanın BÜTÜN açık emirlere ataması (MRP'nin listesi); burada olmayan emre düşen lot yok sayılır,
+  // canlıdaki emirden ikinci kez düşülmez.
+  hazirLotlar?: readonly HazirLot[];
+  // Ağaçta düşen sahipsiz lotlar (açılan ürün -> yaprak -> lotlar); miktar agaclar'da zaten düşüktür, burası yalnız hazirParca içindir.
+  agacLotlari?: ReadonlyMap<number, AgacLotlari>;
 }
 
 export interface PlanIhtiyaci {
@@ -45,6 +50,8 @@ export interface PlanIhtiyaci {
   // (sınırı aşan emirlerin payı kırılımda yoktur).
   dagilim: EmirPayi[];
   stokBilinmiyor: boolean;
+  // 5151: ihtiyacı azaltan hazır (bitmiş işten kalan) parça adedi; yoksa alan yoktur. Lot, yer ve eski iş yazılmaz: satın alan stok görmeyebilir.
+  hazirParca?: number;
 }
 export interface EmirPayi { emirId: number; emirNo: string; miktar: number; gerekenTarih: string }
 
@@ -53,8 +60,10 @@ interface Tuketim { emirId: number; emirNo: string; miktar: number; zaman: numbe
 const sayi = (m: string): number => { const n = Number(m); return Number.isFinite(n) ? n : 0; };
 const yuvarla = (n: number): number => Math.round(n * 10_000) / 10_000;
 
-// Emir başına kalan tüketimler (brüt eksi verilmiş sarf); satın alınan malzeme ve ürün ayrı toplanır.
-function tuketimleriTopla(g: Omit<IhtiyacGirdisi, 'agaclar'>): { tuketimler: Map<number, Tuketim[]>; urunler: Map<number, Tuketim[]> } {
+// Emir başına kalan tüketimler (brüt eksi verilmiş sarf eksi hazır lotun payı); satın alınan malzeme ve ürün ayrı toplanır.
+// hazir: malzemenin ihtiyacını azaltan, emre atanmış lotların adedi (lot malzemeyi birden çok adımda azaltsa da bir kez).
+function tuketimleriTopla(g: Omit<IhtiyacGirdisi, 'agaclar'>): { tuketimler: Map<number, Tuketim[]>; urunler: Map<number, Tuketim[]>; hazir: Map<number, number> } {
+  const hazir = new Map<number, number>();
   const tuketimler = new Map<number, Tuketim[]>();
   const urunler = new Map<number, Tuketim[]>();
   for (const e of g.emirler) {
@@ -67,17 +76,20 @@ function tuketimleriTopla(g: Omit<IhtiyacGirdisi, 'agaclar'>): { tuketimler: Map
       m.zaman = Math.min(m.zaman, g.baslangiclar.get(`${e.id}:${s.opNo}`) ?? Infinity);
       malzeme.set(s.malzemeNo, m);
     }
+    const lotlar = (g.hazirLotlar ?? []).filter((h) => h.emirId === e.id);
+    const dusum = hazirLotDusumu(satirlar, lotlar);
     for (const [no, m] of malzeme) {
       // Tüketen adımlarından hiçbiri canlı planda değilse ihtiyaç plandan gelmez.
       if (!Number.isFinite(m.zaman)) continue;
       const verilen = g.sarflar.filter((x) => x.emirId === e.id && x.malzemeId === no).reduce((t, x) => t + sayi(x.miktar), 0);
-      const kalan = m.brut - verilen;
+      const kalan = m.brut - verilen - (dusum.get(no) ?? 0);
+      if (m.brut - verilen > ESIK) for (const h of lotlar) if (hazirLotDusumu(satirlar, [h]).has(no)) hazir.set(no, (hazir.get(no) ?? 0) + h.dusulen);
       if (kalan <= ESIK) continue;
       const hedef = SATIN_ALINAN_TURLER.has(g.kartlar.get(no)?.tur ?? '') ? tuketimler : urunler;
       hedef.set(no, [...(hedef.get(no) ?? []), { emirId: e.id, emirNo: e.no, miktar: kalan, zaman: m.zaman }]);
     }
   }
-  return { tuketimler, urunler };
+  return { tuketimler, urunler, hazir };
 }
 
 // Serbest stok en erken tüketime düşer; sonra günü tüketim gününden sonra olmayan üretim arzı (4498 D1; tarihsiz arz düşmez, tüketimin günü
@@ -114,7 +126,8 @@ export function acilacakUrunler(g: Omit<IhtiyacGirdisi, 'agaclar'>): Map<number,
 }
 
 export function planIhtiyaclari(g: IhtiyacGirdisi): PlanIhtiyaci[] {
-  const { tuketimler, urunler } = tuketimleriTopla(g);
+  const { tuketimler, urunler, hazir } = tuketimleriTopla(g);
+  for (const l of g.agacLotlari?.values() ?? []) for (const [no, lotlar] of l.yaprak) for (const h of lotlar) hazir.set(no, (hazir.get(no) ?? 0) + h.dusulen);
   for (const [no, l] of urunler) {
     const agac = g.agaclar.get(no);
     if (agac === undefined) continue;
@@ -154,7 +167,7 @@ export function planIhtiyaclari(g: IhtiyacGirdisi): PlanIhtiyaci[] {
     if (ilk === null || yuvarla(eksik) <= 0) continue;
     const dagilim = [...paylar].map(([emirId, p]) => ({ emirId, emirNo: p.emirNo, miktar: yuvarla(p.miktar), gerekenTarih: tesisGunu(p.zaman) }))
       .filter((p) => p.miktar > 0);
-    sonuc.push({ malzemeNo: no, miktar: yuvarla(eksik), gerekenTarih: tesisGunu(ilk), emirler, dagilim, stokBilinmiyor: kayit === undefined && grupPayi <= ESIK });
+    sonuc.push({ malzemeNo: no, miktar: yuvarla(eksik), gerekenTarih: tesisGunu(ilk), emirler, dagilim, stokBilinmiyor: kayit === undefined && grupPayi <= ESIK, ...(hazir.has(no) ? { hazirParca: yuvarla(hazir.get(no)!) } : {}) });
   }
   return sonuc.sort((a, b) => a.gerekenTarih.localeCompare(b.gerekenTarih) || a.malzemeNo - b.malzemeNo);
 }
