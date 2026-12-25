@@ -264,11 +264,33 @@ describe('çıkan sepet tek başına (1337 a)', () => {
       expect(screen.queryByText(/çıkış alanına koyun/)).toBeNull();
       expect(screen.queryByRole('button', { name: 'Sevkiyat alanına götür' })).toBeNull();
     });
+    it('parça iki istasyondaysa satırın istasyonu seçili gelir; satırın yeri listede yoksa kişi seçmeden taşınmaz', async () => {
+      const benim = { konumId: 7, istasyonId: 2, ad: 'ORN Torna', malzemeId: 901, statuId: 7, dallar: [], kalan: 4, alinir: true };
+      const baska = { ...benim, konumId: 6, istasyonId: 1, ad: 'ORN Freze', kalan: 9 };
+      const ac = async (kaynaklar: unknown[]) => {
+        kur(satir(), { 'GET /stok/fason-adimlari/70/tasima': () => json(200, {
+          isEmriId: 70, emirNo: 'ORN-UE-9', opNo: 30, adim: 'Isıl işlem', firmaAd: null, alanda: 0, alanlar: [{ konumId: 90, ad: 'ORN Sevk alanı' }], kaynaklar }) });
+        fireEvent.click(await screen.findByRole('button', { name: 'Sevkiyat alanına götür' }));
+        const p = within(await screen.findByRole('dialog'));
+        const nereden = await p.findByLabelText<HTMLSelectElement>('Nereden');
+        return { nereden, adet: p.getByLabelText<HTMLInputElement>('Adet'), kapali: () => p.getByRole('button', { name: 'Sevkiyat alanına götür' }).hasAttribute('disabled') };
+      };
+      const iki = await ac([baska, benim]);
+      expect([iki.nereden.selectedOptions[0]!.textContent, iki.adet.value, iki.kapali()]).toEqual(['ORN Torna · 4 adet', '4', false]);
+      // Başka istasyon, başka malzeme ya da başka statü satırın yeri değildir.
+      for (const k of [baska, { ...benim, malzemeId: 902 }, { ...benim, statuId: 3 }]) {
+        cleanup();
+        const yok = await ac([k]);
+        expect([yok.nereden.selectedOptions[0]!.textContent, yok.adet.value, yok.kapali()]).toEqual(['Yer seçin', '', true]);
+        fireEvent.change(yok.nereden, { target: { value: yok.nereden.options[1]!.value } });
+        expect(yok.kapali()).toBe(false);
+      }
+    });
     it('operatör deponun penceresiyle götürür: kalan hazır gelir, gövde fason adımına yazılır', async () => {
       const istekler = kur(satir(), {
         'GET /stok/fason-adimlari/70/tasima': () => json(200, {
           isEmriId: 70, emirNo: 'ORN-UE-9', opNo: 30, adim: 'Isıl işlem', firmaAd: null, alanda: 0, alanlar: [{ konumId: 90, ad: 'ORN Sevk alanı' }],
-          kaynaklar: [{ konumId: 7, ad: 'ORN Torna', malzemeId: 51, statuId: null, dallar: [], kalan: 4, alinir: true }],
+          kaynaklar: [{ konumId: 7, istasyonId: 2, ad: 'ORN Torna', malzemeId: 901, statuId: 7, dallar: [], kalan: 4, alinir: true }],
         }),
         'POST /stok/fason-adimlari/70/alana-tasi': () => json(200, { teslimler: [] }),
       });

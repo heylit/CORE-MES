@@ -239,7 +239,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
   const not = sonrakiYokIletisi(x);
   const baskaYer = baskaYerIletisi(x);
   const kapali = kapaliIsNotu(x);
-  const alana = fasonIsEmri(x) !== null && <FasonAlanaGotur x={x} kilitli={kilitli} />;
+  const alana = fasonIsEmri(x) !== null && <FasonAlanaGotur istasyonId={istasyonId} x={x} kilitli={kilitli} />;
   const serbestVar = Number(x.miktar) > 0;
   const hedef = yerCoz(yer);
   const [degistir, setDegistir] = useState(false);
@@ -340,14 +340,14 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
 }
 
 // 5031: operatör gerekirse parçayı sevkiyat alanına kendi götürür; asıl yol deponundur, bu yüzden düğme ikincildir.
-function FasonAlanaGotur({ x, kilitli }: { x: IstasyonSepetiSatiri; kilitli: boolean }) {
+function FasonAlanaGotur({ istasyonId, x, kilitli }: { istasyonId: number; x: IstasyonSepetiSatiri; kilitli: boolean }) {
   const [acik, setAcik] = useState(false);
   const isEmriId = fasonIsEmri(x);
   if (isEmriId === null) return null;
   return (
     <>
       <Dugme tur="ikincil" simge="pallet" disabled={kilitli} onClick={() => { setAcik(true); }}>Sevkiyat alanına götür</Dugme>
-      {acik && <FasonTasimaPenceresi soz="götür" isEmriId={isEmriId} kapat={() => { setAcik(false); }} />}
+      {acik && <FasonTasimaPenceresi soz="götür" isEmriId={isEmriId} yer={{ istasyonId, malzemeId: x.malzemeId, statuId: x.statuId }} kapat={() => { setAcik(false); }} />}
     </>
   );
 }

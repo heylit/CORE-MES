@@ -109,7 +109,7 @@ test.describe('işin malzemesi', () => {
       if (buyuk) await yazi130(page);
       await sahteTerminal(page, {}, { gelen: false, eksik: false, cikan: [{ ...parca, sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 20, ad: 'ORN Kaplama', fason: { isEmriId: 70, cikisAlani: true } } }] });
       await page.route('**/api/stok/fason-adimlari/70/tasima', (r) => r.fulfill({ json: { isEmriId: 70, emirNo: 'ORN-UE-009908', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 3, alanlar: [{ konumId: 90, ad: 'ORN Sevk alanı' }],
-        kaynaklar: [{ konumId: 40, ad: 'ORN Torna', malzemeId: 905, statuId: 2, dallar: [], kalan: 4, alinir: true }] } }));
+        kaynaklar: [39, 40].map((konumId) => ({ konumId, istasyonId: konumId - 29, ad: konumId === 40 ? 'ORN Torna' : 'ORN Freze', malzemeId: 905, statuId: 2, dallar: [], kalan: konumId === 40 ? 4 : 9, alinir: true })) } }));
       const govdeler: unknown[] = [];
       await page.route('**/api/stok/fason-adimlari/70/alana-tasi', (r) => { govdeler.push(r.request().postDataJSON()); return r.fulfill({ json: { teslimler: [] } }); });
       await ac('/uretim-terminali');

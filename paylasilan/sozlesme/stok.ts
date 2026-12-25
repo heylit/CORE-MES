@@ -1852,11 +1852,11 @@ export type TeslimCevabi = z.output<typeof teslimCevabi>;
 
 // ---- 5031: fasona gidecek parça sevkiyat alanına ---------------------------------------------------------------------------------------
 // Kaynak, parçanın alan dışında durduğu yerdir; kalan ve alanda adettir. dallar: birleştirmede parçayı veren dalın son adımları (OP no).
-// alinir: kişi bu yerden taşıyabilir (istasyonda kapsamı, depoda stok.transfer).
+// alinir: kişi bu yerden taşıyabilir (istasyonda kapsamı, depoda stok.transfer). istasyonId: yer bir istasyonunsa; terminal kendi yerini bununla bulur.
 export const fasonTasimaCevabi = z.object({
   isEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), adim: z.string().nullable(), firmaAd: z.string().nullable(), alanda: z.number().int(),
   kaynaklar: z.array(z.object({
-    konumId: z.number().int(), ad: z.string(), malzemeId: z.number().int(), statuId: z.number().int().nullable(), dallar: z.array(z.number().int()), kalan: z.number().int(), alinir: z.boolean(),
+    konumId: z.number().int(), istasyonId: z.number().int().nullable(), ad: z.string(), malzemeId: z.number().int(), statuId: z.number().int().nullable(), dallar: z.array(z.number().int()), kalan: z.number().int(), alinir: z.boolean(),
   })),
   alanlar: z.array(z.object({ konumId: z.number().int(), ad: z.string() })),
 });

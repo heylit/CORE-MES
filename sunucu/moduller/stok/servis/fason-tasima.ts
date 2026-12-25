@@ -89,7 +89,7 @@ export async function fasonTasimaOku(db: Db, k: Kullanici, isEmriId: number): Pr
     kaynaklar: kaynaklar.map((x) => {
       const u = uclar.get(x.konumId)!;
       const alinir = u.istasyonId !== null ? kapsamdaMi(kapsam, isMerkezi.get(u.istasyonId) ?? null) : u.tur === 'ara_alan' || islemVarMi(k, 'stok.transfer');
-      return { konumId: x.konumId, ad: u.ad ?? u.kod, malzemeId: x.malzemeId, statuId: x.statuId, dallar: x.dallar, kalan: x.kalan, alinir };
+      return { konumId: x.konumId, istasyonId: u.istasyonId, ad: u.ad ?? u.kod, malzemeId: x.malzemeId, statuId: x.statuId, dallar: x.dallar, kalan: x.kalan, alinir };
     }),
     alanlar: await sevkiyatAlanlari(db),
   };

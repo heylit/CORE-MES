@@ -8,7 +8,7 @@ import { AcilirBolum, Dugme, DurumKutusu, okutmaSesi, Rozet, useBildirim, useMik
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { FasonTasimaPenceresi } from './FasonTasima.tsx';
+import { FasonTasimaPenceresi, type FasonTasimaYeri } from './FasonTasima.tsx';
 import { gelecekSepetAnahtari, istasyonSepetiAnahtari, isMalzemeleriAnahtari, TESLIM_KUTUSU, yerdenAlinacak } from './is-malzeme-durumu.ts';
 import { isimKur, malzemeIsleri, okutulanParcalar, topluya, type GirdiBasligi, type IsimGorunumu, type MalzemeEylemi, type Parca, type ParcaEylemi } from './isim-kurallar.ts';
 import { malzemeIsiMetni, parcaAdi, parcaEtiketi, parcaIsi, parcaMiktari, parcaNotu } from './isim-metinleri.ts';
@@ -104,7 +104,7 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
   const [eylem, setEylem] = useState<KutuEylemi>('gonder');
   const [sayilar, setSayilar] = useState<Readonly<Record<string, string>>>({});
   const [yerler, setYerler] = useState<Readonly<Record<string, string>>>({});
-  const [alanaGiden, setAlanaGiden] = useState<number | null>(null);
+  const [alanaGiden, setAlanaGiden] = useState<{ isEmriId: number; yer: FasonTasimaYeri } | null>(null);
   const alanaGidenRef = useRef(alanaGiden);
   alanaGidenRef.current = alanaGiden;
   const { serit, soyle } = useSerit();
@@ -213,7 +213,8 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
     }
     if (e === 'fason-alana') {
       const k = l[0]!.kaynak;
-      if (k.tur === 'sepet') setAlanaGiden(fasonIsEmri(k.x));
+      const isEmriId = k.tur === 'sepet' ? fasonIsEmri(k.x) : null;
+      if (k.tur === 'sepet' && isEmriId !== null) setAlanaGiden({ isEmriId, yer: { istasyonId: id, malzemeId: k.x.malzemeId, statuId: k.x.statuId } });
       return;
     }
     toplu.current = l.length > 1;
@@ -277,7 +278,7 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
     gonder: govde((g) => <Gonder parcalar={g.gonder} isVar={uretimEmriId !== null} bas={bas} kapali={eski} />),
     // Okunamadıysa nedeni yukarıdaki bölümde yazar.
     diger: okuma.hal === 'var' ? <Diger g={okuma.gorunum} bas={bas} kapali={eski} /> : null,
-    pencere: <>{alanaGiden !== null && <FasonTasimaPenceresi soz="götür" isEmriId={alanaGiden} kapat={() => { setAlanaGiden(null); }} />}{teslim.pencere}{kontrol.pencere}{cek.onayPenceresi}{iste.onayPenceresi}{kabulden.onayPenceresi}{gonderim.onayPenceresi}{iptal.onayPenceresi}</>,
+    pencere: <>{alanaGiden !== null && <FasonTasimaPenceresi soz="götür" {...alanaGiden} kapat={() => { setAlanaGiden(null); }} />}{teslim.pencere}{kontrol.pencere}{cek.onayPenceresi}{iste.onayPenceresi}{kabulden.onayPenceresi}{gonderim.onayPenceresi}{iptal.onayPenceresi}</>,
   };
 }
 

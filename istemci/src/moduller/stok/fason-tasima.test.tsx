@@ -7,7 +7,7 @@ import { fasonsuzKalan } from './KonumAyrinti.tsx';
 // 5031: fasona gidecek parçanın sevkiyat alanına alınması ve alan ekranının iki bölümü. Veriler uydurmadır (ORN-).
 describe('Fasona gidecek parça sevkiyat alanına', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-  const kaynak = { konumId: 7, ad: 'ORN Torna 1', malzemeId: 51, statuId: null, dallar: [], kalan: 7, alinir: true };
+  const kaynak = { konumId: 7, istasyonId: null, ad: 'ORN Torna 1', malzemeId: 51, statuId: null, dallar: [], kalan: 7, alinir: true };
   const bilgi = (o: Partial<FasonTasimaCevabi> = {}): FasonTasimaCevabi => ({
     isEmriId: 70, emirNo: 'ORN-UE-9', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 0, kaynaklar: [kaynak], alanlar: [{ konumId: 90, ad: 'ORN Sevk alanı' }], ...o,
   });
@@ -26,6 +26,25 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
     fireEvent.click(p.getByRole('button', { name: 'Sevkiyat alanına al' }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol.endsWith('/alana-tasi'))).toBe(true));
     expect(istekler.find((i) => i.yol.endsWith('/alana-tasi'))!.govde).toMatchObject({ kaynakKonumId: 7, malzemeId: 51, statuId: null, hedefKonumId: 90, adet: 3, gorulenKalan: 7 });
+  });
+
+  it('iki yerde duran parçada depo ilk yeri görür; seçilen yer liste değişince kaymaz', async () => {
+    let ilkVar = true;
+    const ikinci = { ...kaynak, konumId: 8, ad: 'ORN Torna 2', kalan: 5 };
+    const istekler = sunucuKur(MUDUR, {
+      [OKU]: () => json(200, bilgi({ kaynaklar: ilkVar ? [kaynak, ikinci, { ...kaynak, konumId: 9, ad: 'ORN Torna 3', kalan: 2 }] : [ikinci, { ...kaynak, konumId: 9, ad: 'ORN Torna 3', kalan: 2 }] })),
+      [YAZ]: () => { if (ilkVar) { ilkVar = false; return json(409, { kod: 'CAKISMA', mesaj: 'Adet değişti.' }); } return json(200, { teslimler: [] }); },
+    });
+    const p = await pencere();
+    const nereden = await p.findByLabelText<HTMLSelectElement>('Nereden');
+    expect(nereden.selectedOptions[0]!.textContent).toBe('ORN Torna 1 · 7 adet');
+    fireEvent.change(nereden, { target: { value: [...nereden.options].find((o) => o.textContent.startsWith('ORN Torna 2'))!.value } });
+    expect(p.getByLabelText<HTMLInputElement>('Adet').value).toBe('5');
+    fireEvent.click(p.getByRole('button', { name: 'Sevkiyat alanına al' }));
+    await waitFor(() => expect(p.getByLabelText<HTMLSelectElement>('Nereden').options).toHaveLength(2));
+    fireEvent.click(p.getByRole('button', { name: 'Sevkiyat alanına al' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => (i.govde as { kaynakKonumId: number }).kaynakKonumId)).toEqual([8, 8]);
   });
 
   it('başkası az önce taşıdıysa pencere açık kalır ve yeni kalanı gösterir', async () => {

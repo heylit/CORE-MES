@@ -139,7 +139,7 @@ describe('4868 İşim ekranı', () => {
     const i = await kur({
       'GET /stok/fason-adimlari/70/tasima': () => json(200, {
         isEmriId: 70, emirNo: 'ORN-UE-1', opNo: 30, adim: 'Kaplama', firmaAd: null, alanda: 0, alanlar: [{ konumId: 90, ad: 'ORN Sevk alanı' }],
-        kaynaklar: [{ konumId: 23, ad: 'Freze 3', malzemeId: 9, statuId: 2, dallar: [], kalan: 12, alinir: true }],
+        kaynaklar: [{ konumId: 21, istasyonId: 1, ad: 'Freze 1', malzemeId: 9, statuId: 2, dallar: [], kalan: 5, alinir: true }, { konumId: 23, istasyonId: 3, ad: 'Freze 3', malzemeId: 9, statuId: 2, dallar: [], kalan: 12, alinir: true }],
       }),
       'POST /stok/fason-adimlari/70/alana-tasi': () => json(200, { teslimler: [] }),
     });

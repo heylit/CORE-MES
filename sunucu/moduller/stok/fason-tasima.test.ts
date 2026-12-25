@@ -55,7 +55,7 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
       try {
         const e = await turlu(tur, f, 7);
         const ilk = await oku(e, 'operator');
-        assert.deepEqual(ilk.kaynaklar, [{ konumId: e.ist.konum, ad: ilk.kaynaklar[0]?.ad, malzemeId: e.malzeme, statuId: e.statu, dallar: [], kalan: 7, alinir: true }]);
+        assert.deepEqual(ilk.kaynaklar, [{ konumId: e.ist.konum, istasyonId: e.ist.id, ad: ilk.kaynaklar[0]?.ad, malzemeId: e.malzeme, statuId: e.statu, dallar: [], kalan: 7, alinir: true }]);
         assert.deepEqual([ilk.opNo, ilk.alanda, ilk.alanlar.some((a) => a.konumId === alan)], [20, 0, true]);
         const c = await tasi(e, alan, 3, 7, 'operator');
         assert.deepEqual([c.durum, c.govde.teslimler?.map((t) => t.durum)], [200, ['teslim']], JSON.stringify(c.govde));
@@ -115,7 +115,11 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
     const adim = async () => {
       const c = await istek<IstasyonSepetiCevabi>('operator', 'GET', `/stok/teslim-kutusu/sepet?istasyonId=${String(e.ist.id)}`);
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
-      return c.govde.satirlar.filter((x) => x.uretimEmriId === e.id && x.koken === 'uretim').map((x) => [x.sonrakiYok, x.sonrakiAdim]);
+      const satirlar = c.govde.satirlar.filter((x) => x.uretimEmriId === e.id && x.koken === 'uretim');
+      // Terminal penceresi satırın yerini kaynak listesinde bu üçüyle bulur.
+      const yerler = (await oku(e, 'operator')).kaynaklar.map((k) => [k.istasyonId, k.malzemeId, k.statuId]);
+      assert.deepEqual(yerler, satirlar.map((x) => [c.govde.istasyon.id, x.malzemeId, x.statuId]));
+      return satirlar.map((x) => [x.sonrakiYok, x.sonrakiAdim]);
     };
     const beklenen = (cikisAlani: boolean) => [['fason', { opNo: 20, ad: beklenenAd, fason: { isEmriId: e.op20, cikisAlani } }]];
     const beklenenAd = (await oku(e)).adim;
