@@ -8,7 +8,7 @@ import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 type Karar = Parameters<typeof hataliKarariVer>[3]['karar'];
 
 describe('5073 son adımda hepsi hatalı, kısmi karar, elle malzeme (gerçek PostgreSQL)', () => {
-  const { denkMi, hataliylaBitir, hataliylaKolsuz, istek, kanalSec, kim, kur, o, say, stok, tx, verildi } = hataliElleOrtami('stok_hatali_elle_son');
+  const { basla, bitir, denkMi, hataliylaBitir, hataliylaKolsuz, istek, kanalSec, kim, kur, o, say, sayimYaz, stok, tx, verildi } = hataliElleOrtami('stok_hatali_elle_son');
   const kararVer = (kayit: number, karar: Karar, beklenenAdet: number, adet?: number) => tx((db) => hataliKarariVer(db, kim('yonetici'), kayit, {
     karar, not: 'ORN not', ncrKimlik: null, beklenenAdet, ...(adet === undefined ? {} : { adet }),
   }));
@@ -91,6 +91,23 @@ describe('5073 son adımda hepsi hatalı, kısmi karar, elle malzeme (gerçek Po
         await kararVer(kalan!.kayitId, 'sartli_kabul', adet - 2);
         await kalanlariSay(k.id);
         assert.equal(await bekleyen(k.id), 0, `elle ${String(elle)}`);
+        await denkMi(k);
+      }
+    });
+
+    test('iki kez rework gören parça: ikinci tekrarın sayımı ve düzeltmesi asıl son adımındır', async () => {
+      for (const elle of [null, '10', '45']) {
+        const k = await kur();
+        if (elle !== null) await verildi(k, elle);
+        await say(k.id, 9); await say(k.id, 9);
+        await kararVer((await hataliylaKolsuz(k.id)).kayit, 'rework', 9);
+        await say(k.id, 9);
+        await kararVer((await hataliylaKolsuz(k.id)).kayit, 'rework', 9);
+        await say(k.id, 9);
+        await basla(k.id); await sayimYaz(k.id, 4); await sayimYaz(k.id, -5);
+        assert.deepEqual(Object.values(await stok(k.ham)), elle === '45' ? [] : [elle === null ? 45 : 35], `elle ${String(elle)}, sayım geri alındı`);
+        await sayimYaz(k.id, 9);
+        await bitir(k.id);
         await denkMi(k);
       }
     });
