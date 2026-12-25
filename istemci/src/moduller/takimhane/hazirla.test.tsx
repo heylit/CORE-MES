@@ -52,7 +52,8 @@ describe('Hazırla (4090-5)', () => {
     render(<EmirTakimlari liste={liste({ satirlar: yoldakiler, hazirlik: gonderilmis })} hazirla={vi.fn()} gonder={gonder} />);
     expect(screen.getByText('Tezgâha gönderildi')).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Hazırlık' })).getByText(/Gönderen ORN Depocu/)).toBeTruthy();
-    expect(screen.queryByRole('button')).toBeNull();
+    // Sütun başlığındaki sıralama düğmesi bir işlem değildir; başka düğme kalmaz.
+    expect(screen.queryAllByRole('button').filter((d) => d.closest('th') === null)).toEqual([]);
     // Gönderilen çıkış iptal edilince takım rafa döner: set yeniden hazırlanabilir.
     cleanup();
     const hazirla = vi.fn();
