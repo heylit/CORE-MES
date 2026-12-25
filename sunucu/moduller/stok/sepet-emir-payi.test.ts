@@ -853,7 +853,7 @@ export const sepetTakimi = (paket: SepetPaketi): void => void describe(`stok: is
   const ustLotunda = async (adet: number, kollar: readonly number[], lotta = adet, sahipsiz = 5): Promise<{ ana: Emir; kollar: Emir[]; lot: number }> => {
     await yeniIstasyon();
     const eski = await emir(sahipsiz, { hammadde: 40 });
-    await iptalEt(eski);
+    await sahipsizIptal(eski);
     const ana = await emir(adet, { ist: eski.ist, parti: eski.parti });
     const l: Emir[] = [];
     for (const k of kollar) l.push(await kolAyir(ana, k));
