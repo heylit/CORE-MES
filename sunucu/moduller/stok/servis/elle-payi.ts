@@ -126,8 +126,7 @@ async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMa
   const adetler = await aralikAdetleri(db, 'is_emri', [...bilgiler.keys()], '-infinity', 'infinity');
   const kararlar = [...(await adimKararSayaclari(db, birim)).values()].flat();
   const sayilan: ElleZinciri['sayilan'] = new Map();
-  const anaIs = [...bilgiler.values()].filter((b) => b.uretimEmriId === birim[0] && !b.zincirDisi);
-  const anaAdimlar = anaIs.filter((b) => !anaIs.some((a) => a.opNo === b.yerineOpNo)).sort((a, b) => a.opNo - b.opNo);
+  const anaAdimlar = [...bilgiler.values()].filter((b) => b.uretimEmriId === birim[0] && !b.zincirDisi && b.yerineOpNo === null).sort((a, b) => a.opNo - b.opNo);
   for (const [id, bilgi] of bilgiler) {
     // Katılmış kolun kalite ve rework adımı birimin adımı değildir (op numarası çakışabilir); hurdası parçanın geldiği hâldendir: sonraki adımın.
     // Hepsi hurda olan kolda sonraki adım kalmaz: ana işin, parçanın geçtiklerinden sonraki ilk adımınındır (5090).
