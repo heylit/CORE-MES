@@ -199,7 +199,11 @@ export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g
   const beslenen = new Set<number | null>([null, kaynak]);
   // Hatalı parça için adımın arkasına kalite, rework ve tekrar adımı eklenir (5073, 5086): parça o adımdan geçmemiştir, eklenenler onun geldiği
   // hâlden çeker; son adımın arkasındaysalar da parçayı son adım tüketir.
-  const eklenen = (opNo: number): boolean => { const b = kendi.find((x) => x.opNo === opNo); return b !== undefined && (b.zincirDisi || b.yerineOpNo !== null); };
+  // Dalın yolunda hatalı adımın yerini tekrarı aldıysa (tekraraTasi) tekrar asıl adımdır.
+  const eklenen = (opNo: number): boolean => {
+    const b = kendi.find((x) => x.opNo === opNo);
+    return b !== undefined && (b.zincirDisi || (b.yerineOpNo !== null && (yol === null || yolAdimlari.some((a) => a.opNo === b.yerineOpNo))));
+  };
   const sonSira = yolAdimlari.findLastIndex((a) => !eklenen(a.opNo));
   // Üste katılacak kolun son adımı rotanın son adımı değildir; bunu kolun fiilen en arkadaki adımı bilir.
   const katilacak = kendi.find((b) => b.opNo === yolAdimlari.at(-1)?.opNo)?.sonAdim === false;
