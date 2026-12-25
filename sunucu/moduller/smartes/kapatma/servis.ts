@@ -9,8 +9,8 @@ import type { SmartesIstemcisi } from '../istemci.ts';
 import { type AynaSatiri, aynaSatiriOku, ESLESMEMIS_ILETISI, eskiBicimOzetMi, ILERLEME_METODU, uretilenParametreleri } from '../kurallar.ts';
 import { baglantiDurumu, hataMetni, okumaCagrisi } from '../servis.ts';
 import { alimGrubuKilidi, gidenSatirlari } from '../sorgular.ts';
-import { pasifEngeli, silmeEngeli, silmePencereleri } from './kurallar.ts';
-import { eslenmisMi, gidenAcilisi, hareketler, kapatmaYaz, sonKapatmalar } from './sorgular.ts';
+import { BASKASINDA, pasifEngeli, silmeEngeli, silmePencereleri } from './kurallar.ts';
+import { atilmisSilme, baskasindaMi, eslenmisMi, gidenAcilisi, hareketler, kapatmaYaz, sonKapatmalar } from './sorgular.ts';
 
 const GUN = 86_400_000;
 // WorkordersList kaydı planlanan başlangıcıyla süzer: geçmişe ve geleceğe planlanmış iş de görülsün.
@@ -60,12 +60,12 @@ export async function kapatmaOnizle(db: Db, emirId: number, istemci: SmartesIste
     // Bir okuma düştüyse ötekiler de beklenmez: aynı servis.
     const okunan = istemci === null || okunamadi !== null ? null : await kayitlariOku(istemci, h.no, simdi, istemci.anlik);
     if (typeof okunan === 'string') okunamadi = okunan;
-    const hal = { kayitlar: typeof okunan === 'string' ? null : okunan, smartesId: h.smartesId };
+    const hal = { kayitlar: typeof okunan === 'string' ? null : okunan, smartesId: h.smartesId, baskasinda: await baskasindaMi(db, h) };
     const elle = await eslenmisMi(db, h);
     adimlar.push({
       isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, smartesNo: h.no, kopuk: h.kopuk, uretilen: hal.kayitlar?.length === 1 ? hal.kayitlar[0]!.uretilen : null,
       calisiyor: hareket.get(h.no)?.suren === true, pasifEngeli: pasifEngeli(hal),
-      silmeEngeli: silmeEngeli({ ...hal, isEmriId: a.isEmriId, elle, hareket: hareket.has(h.no), pencere: await omurPencereleri(db, a.isEmriId, emirId, simdi) !== null }),
+      silmeEngeli: silmeEngeli({ ...hal, isEmriId: a.isEmriId, elle, hareket: hareket.has(h.no), pencere: await omurPencereleri(db, a.isEmriId, emirId, simdi) !== null, silmeAtilmis: await atilmisSilme(db, h) !== null }),
     });
   }
   return { emirId, emirNo, okunamadi, adimlar };
@@ -91,6 +91,7 @@ export async function kapatmaIste(db: Db, kisiId: number, k: KapatmaIstegi, iste
     const h = (await hedefler(db, [isEmriId])).get(isEmriId);
     if (h === undefined) throw cakisma(`${ad}: SmartES'te işi yok.`);
     if (h.no !== no) throw cakisma(`${ad}: adım artık SmartES'teki ${h.no} kaydına bağlı; sayfayı yenileyin.`);
+    if (await baskasindaMi(db, h)) throw cakisma(`${ad}: ${BASKASINDA}.`);
     if (k.islem === 'sil' && await eslenmisMi(db, h)) throw cakisma(`${ad}: iş SmartES'te açılmış, CORE silmez; bağı koparın ya da pasife alın.`);
     if (!await kapatmaYaz(db, { isEmriId, islem: k.islem, no, gerekce: k.gerekce }, kisiId)) throw cakisma(`${ad}: SmartES'e giden bir işlem sırada; sonucunu bekleyin.`);
     satirlar.push({ emirNo: o.emirNo, opNo: o.opNo, smartesNo: no });

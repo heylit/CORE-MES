@@ -25,6 +25,18 @@ export interface SonKapatma { isEmriId: number; islem: SmartesKapatmaIslemi; dur
 export const sonKapatmalar = (db: Db, isEmriIdleri: readonly number[]): Promise<SonKapatma[]> => db.sorgu<SonKapatma>(
   `SELECT DISTINCT ON (is_emri_id) is_emri_id AS "isEmriId", islem, durum, ileti FROM smartes_istek WHERE islem <> 'gonder' AND is_emri_id = ANY($1::int[]) ORDER BY is_emri_id, id DESC`, [isEmriIdleri]);
 
+// Bu numara ya da kayıt başka bir adımın SmartES bağında mı.
+export const baskasindaMi = async (db: Pick<Db, 'tek'>, k: { isEmriId: number; no: string; smartesId: number | null }): Promise<boolean> => await db.tek(
+  'SELECT 1 FROM smartes_giden WHERE is_emri_id <> $1 AND (btrim(smartes_is_emri_no) = $2 OR smartes_id = $3) LIMIT 1', [k.isEmriId, k.no, k.smartesId]) !== null;
+
+export const numaraninKapatmasi = (db: Db, no: string): Promise<Kapatma | null> => db.tek<Kapatma>(
+  `SELECT ${ALANLAR} FROM smartes_istek WHERE durum = 'bekliyor' AND islem <> 'gonder' AND smartes_is_emri_no = $1 LIMIT 1`, [no]);
+
+// Bu numara için daha önce atılmış ve silindiği görülmemiş silme çağrısının kayıt kimliği.
+export const atilmisSilme = async (db: Db, k: { isEmriId: number; no: string }): Promise<number | null> => (await db.tek<{ id: number }>(
+  `SELECT smartes_id::float8 AS id FROM smartes_istek WHERE is_emri_id = $1 AND smartes_is_emri_no = $2 AND islem = 'sil' AND basladi IS NOT NULL AND durum <> 'tamam' ORDER BY id DESC LIMIT 1`,
+  [k.isEmriId, k.no]))?.id ?? null;
+
 // Kişinin pasife aldığı ya da sildiği ve o zamandan beri yeniden gönderilmemiş adımlar: otomatik kipte de kendiliğinden gitmez.
 export async function kapatilanlar(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, 'pasif' | 'silindi'>> {
   if (isEmriIdleri.length === 0) return new Map();

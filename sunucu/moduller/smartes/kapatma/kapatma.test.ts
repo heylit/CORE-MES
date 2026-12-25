@@ -20,7 +20,7 @@ import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc, type SahteCagri, t
 import { emirDurumlari, gonderimTuru, type TurOrtami, yeniBekleyenBellegi, yeniOkumaBellegi } from '../servis.ts';
 import { smartesTarihi } from '../soap.ts';
 import { listeYaz } from '../sorgular.ts';
-import { silmeEngeli, silmePencereleri } from './kurallar.ts';
+import { BASKASINDA, silmeEngeli, silmePencereleri } from './kurallar.ts';
 import { kapatmaDurumu, kapatmaIste, kapatmaOnizle } from './servis.ts';
 import { KAPATMA_TUR_SINIRI, kapatmaTuru } from './tur.ts';
 
@@ -32,14 +32,16 @@ const tablo = (satirlar: Satir[]) => ({ tur: 'tablo' as const, satirlar });
 
 describe('5099 SmartES kapatma: kurallar', () => {
   const kayit = { smartesId: 5, pasif: false, bitti: false, erpId: '7', uretilen: 0 };
-  const engel = (ek: object = {}, h: object = {}) => silmeEngeli({ kayitlar: [{ ...kayit, ...ek }], smartesId: null, isEmriId: 7, elle: false, hareket: false, pencere: true, ...h });
+  const engel = (ek: object = {}, h: object = {}) => silmeEngeli({ kayitlar: [{ ...kayit, ...ek }], smartesId: null, isEmriId: 7, elle: false, hareket: false, pencere: true, baskasinda: false, silmeAtilmis: false, ...h });
   test('silme yalnız CORE\'un açtığı, tek, üretimsiz ve ömrü okunabilen kayıtta açıktır', () => {
     assert.equal(engel(), null);
     const durumlar: [object, object, RegExp][] = [
       [{}, { elle: true }, /CORE silmez/], [{}, { kayitlar: null }, /okunamadı/], [{}, { kayitlar: [] }, /bulunamadı/], [{}, { kayitlar: [kayit, kayit] }, /birden çok/], [{}, { smartesId: 6 }, /değişmiş/],
-      [{ erpId: '8' }, {}, /ERP/], [{ erpId: null }, {}, /ERP/], [{ uretilen: null }, {}, /okunamadı/], [{ uretilen: 1 }, {}, /üretim kaydı/], [{}, { hareket: true }, /çalışma/], [{}, { pencere: false }, /60 günden/],
+      [{ erpId: '8' }, {}, /ERP/], [{ erpId: null }, {}, /ERP/], [{ uretilen: null }, {}, /okunamadı/], [{ uretilen: 1 }, {}, /üretim kaydı/], [{}, { hareket: true }, /çalışma/], [{}, { pencere: false }, /60 günden/], [{}, { baskasinda: true }, /başka bir adıma/],
+      [{}, { baskasinda: true, silmeAtilmis: true, kayitlar: [] }, /başka bir adıma/], [{ uretilen: 1 }, { silmeAtilmis: true }, /üretim kaydı/],
     ];
     for (const [ek, h, neden] of durumlar) assert.match(engel(ek, h) ?? '', neden);
+    assert.equal(engel({}, { silmeAtilmis: true, kayitlar: [] }), null, 'çağrısı atılmış ve artık olmayan kayıt silinmiştir');
   });
   test('pencereler ilk andan bir gün önce başlar, boşluksuz 24 saatliktir; ilk an bilinmiyor, gelecekte ya da çok eskiyse yoktur', () => {
     const simdi = new Date('2026-11-10T08:00:00Z');
@@ -122,6 +124,7 @@ describe('5099 SmartES\'te pasife alma ve silme (gerçek PostgreSQL, sahte Smart
     ISDONE: String(x.bitti), ISPASSIVE: String(x.pasif),
   });
   const esle_ = (k: Kurulum, id: number, kisi = yoneticiId) => o().vt.tx((db) => esle(db, kisi, { isEmriId: k.adimId, smartesId: id, no: k.no }, ortamKur().istemci, () => new Date(simdi)));
+  const esleNo = (k: Kurulum, id: number, no: string) => o().vt.tx((db) => esle(db, yoneticiId, { isEmriId: k.adimId, smartesId: id, no }, ortamKur().istemci, () => new Date(simdi)));
   const kopar = (k: Kurulum, no = k.no) => o().vt.tx((db) => bagiKopar(db, yoneticiId, { isEmriId: k.adimId, no, gerekce: 'ORN yanlış kayıt' }, () => new Date(simdi)));
   const rozet = async (k: Kurulum): Promise<SmartesEmirDurumlariCevabi['emirler'][number]> => (await o().vt.tx((db) => emirDurumlari(db, [k.emirId], ortamKur().istemci))).emirler[0]!;
   const hal = async (k: Kurulum) => (await o().vt.tx((db) => gonderimOnizle(db, k.emirId, ortamKur().istemci, new Date(simdi)))).adimlar[0]!;
@@ -389,6 +392,58 @@ describe('5099 SmartES\'te pasife alma ve silme (gerçek PostgreSQL, sahte Smart
     assert.deepEqual([kayitli(k), isler.length, (await rozet(k)).toplam.durum, (await sonuc(k))[1]], [undefined, 1, 'gonderilmedi', 'tamam']);
   });
 
+  test('bağı koparılıp başka adıma eşlenen kayda eski adım dokunamaz: pencere engeli yazar, istek reddedilir', async () => {
+    const [a, b] = [await gonderilmis(), await kur()];
+    await kopar(a);
+    await esleNo(b, kayitli(a)!.id, a.no);
+    const engeli = await onizle(a);
+    assert.deepEqual([engeli.pasifEngeli, engeli.silmeEngeli], [BASKASINDA, BASKASINDA]);
+    for (const islem of ['pasif', 'sil'] as const) await assert.rejects(kapat(islem, a), /başka bir adıma bağlı/);
+    await tur();
+    assert.deepEqual([kayitli(a)!.pasif, (await rozet(b)).toplam.durum], [false, 'gonderildi']);
+  });
+  test('kapatma beklerken kayıt başka adıma eşlenemez; tur okurken bağlanırsa pasife alınmaz ve silinmez', async () => {
+    for (const islem of ['pasif', 'sil'] as const) {
+      const [a, b] = [await gonderilmis(), await kur()];
+      const id = kayitli(a)!.id;
+      await kopar(a);
+      await kapat(islem, a);
+      await assert.rejects(esleNo(b, id, a.no), /sonucunu bekleyin/);
+      // Eşleme kapısı aşılmış olsa da (eski sürüm, elle yazım) tur yazmadan önce yeniden bakar.
+      await o().sahip.sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, ozet, durum, son_deneme) VALUES ($1, $2, 'x', 'gonderildi', $3)", [b.adimId, a.no, new Date(simdi)]);
+      sahte.cagrilar.length = 0;
+      await tur();
+      assert.deepEqual([kayitli(a)?.pasif, say('WorkOrdersDelete'), say('WorkOrdersCreateUpdate'), (await sonuc(a))[1], (await sonuc(a))[2]], [false, 0, 0, 'hata', BASKASINDA]);
+      await o().sahip.sorgu('DELETE FROM smartes_giden WHERE is_emri_id = $1', [b.adimId]);
+    }
+  });
+  test('sil: pasife alındıktan sonra başka adıma bağlanan kayıt silinmez', async () => {
+    const [a, b] = [await gonderilmis(), await kur()];
+    await kapat('sil', a);
+    sahte.cagriOncesi = async (c) => {
+      if (c.metot !== 'WorkOrdersCreateUpdate') return;
+      await o().sahip.sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, ozet, durum, son_deneme) VALUES ($1, $2, 'x', 'gonderildi', $3)", [b.adimId, a.no, new Date(simdi)]);
+    };
+    await tur();
+    assert.deepEqual([say('WorkOrdersDelete'), (await sonuc(a))[1], (await sonuc(a))[2]], [0, 'hata', `${BASKASINDA}; SmartES'te pasif kaldı`]);
+    await o().sahip.sorgu('DELETE FROM smartes_giden WHERE is_emri_id = $1', [b.adimId]);
+  });
+  test('sil: SmartES cevapsız kalan silmeyi sonradan işlerse yeniden istenince silindi sayılır ve Gönder yeni kayıt açar', async () => {
+    const k = await gonderilmis();
+    sahte.isleyiciler.set('WorkOrdersDelete', () => ({ tur: 'kopar' }));
+    await kapat('sil', k);
+    await tur();
+    assert.equal((await sonuc(k))[1], 'hata');
+    isler = isler.filter((x) => x.no !== k.no);
+    simdi += DK;
+    assert.equal((await onizle(k)).silmeEngeli, null);
+    await kapat('sil', k);
+    await tur();
+    assert.deepEqual([say('WorkOrdersDelete'), (await sonuc(k))[1], (await rozet(k)).toplam.durum], [1, 'tamam', 'gonderilmedi']);
+    await gonder(k);
+    await gonderTuru();
+    assert.deepEqual([kayitli(k)?.pasif, (await rozet(k)).toplam.durum], [false, 'gonderildi']);
+  });
   test('istek beklerken bağ değişirse kapatılmaz; tur sınırı aşılınca kalan sonraki turda biter', async () => {
     const k = await gonderilmis();
     await kapat('pasif', k);
