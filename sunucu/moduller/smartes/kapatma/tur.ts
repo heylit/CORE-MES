@@ -94,12 +94,12 @@ async function sil(vt: Veritabani, o: TurOrtami, istemci: SmartesIstemcisi, is: 
   };
   const okumaBasi = o.saat();
   const once = await engeliOku(pencereler ?? []);
-  if (typeof once === 'string') return olmadi(`Silinmedi: ${once}`);
+  if (typeof once === 'string') return olmadi(once);
   const hata = await pasifle(vt, o, istemci, is, once);
-  if (hata !== null) return olmadi(`Silinmedi, önce pasife alınamadı: ${hata}`);
+  if (hata !== null) return olmadi(`önce pasife alınamadı: ${hata}`);
   // İki sistemin saati ayrı olabilir: arada başlayan çalışma bir saat payla iki yana aranır.
   const sonra = await engeliOku([{ bas: new Date(okumaBasi.getTime() - SAAT), son: new Date(o.saat().getTime() + SAAT) }]);
-  if (typeof sonra === 'string' || sonra.smartesId !== once.smartesId) return olmadi(`Silinmedi: ${typeof sonra === 'string' ? sonra : 'SmartES\'teki kayıt değişmiş'}; ${PASIF_KALDI}`);
+  if (typeof sonra === 'string' || sonra.smartesId !== once.smartesId) return olmadi(`${typeof sonra === 'string' ? sonra : 'SmartES\'teki kayıt değişmiş'}; ${PASIF_KALDI}`);
   const { smartesId } = sonra;
   await vt.tx((db) => kapatmaBasladi(db, k.isEmriId, smartesId, o.saat()));
   const r = await istemci.skaler(SILME_METODU, silmeParametreleri(smartesId), { yinele: false });

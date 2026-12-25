@@ -594,6 +594,11 @@ describe('5099 SmartES kaydına eşleme ve bağı koparma (gerçek PostgreSQL, s
       ['GET', `/smartes/bag/${String(k.adimId)}`], ['POST', '/smartes/bag-kopar', { isEmriId: k.adimId, no: 'ORN', gerekce: 'ORN gerekçe' }]] as const) {
       assert.equal((await istek(yontem, yol, govde, okuyucu)).statusCode, 403, yol);
     }
+    const okuyucuRolu = (await kimlik("SELECT id FROM rol WHERE kod = 'ee_okuyucu'")).id;
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'uretim-emirleri.emir-ac')", [okuyucuRolu]);
+    const planci = await giris('ee-okuyucu');
+    assert.equal((await istek('POST', '/smartes/bag-kopar', { isEmriId: k.adimId, no: 'ORN', gerekce: 'ORN gerekçe' }, planci)).statusCode, 403, 'emri açabilen koparamaz');
+    assert.equal((await istek('POST', '/smartes/esle', { isEmriId: k.adimId, smartesId: 1, no: 'ORN' }, planci)).statusCode, 409, 'emri açabilen eşler; bağlantı kapalı');
     assert.equal((await istek('POST', '/smartes/bag-kopar', { isEmriId: k.adimId, no: 'ORN', gerekce: ' ' })).statusCode, 400, 'gerekçesiz koparılmaz');
     assert.equal((await istek('POST', '/smartes/bag-kopar', { isEmriId: k.adimId, no: 'ORN', gerekce: 'ORN gerekçe' })).statusCode, 409);
     assert.equal((await istek('GET', `/smartes/bag/999999`)).statusCode, 404);

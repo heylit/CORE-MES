@@ -8,6 +8,7 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import type { SmartesAdimBilgisi, SmartesEmirBilgisi } from './SmartesRozeti.tsx';
 import { BagKoparPenceresi, EslePenceresi } from './SmartesBagi.tsx';
+import { KapatmaPenceresi } from './SmartesKapatma.tsx';
 import { SayilarPenceresi } from './SmartesSayilari.tsx';
 import './smartes-islemleri.css';
 
@@ -15,7 +16,8 @@ import './smartes-islemleri.css';
 type Adim = SmartesGonderimOnizlemesi['adimlar'][number];
 const ONBELLEK = ['smartes'] as const;
 const GONDERME_YETKISI = 'uretim-emirleri.emir-ac';
-const KOPARMA_YETKISI = 'ayarlar.yaz';
+// Bağı koparma ve silme yöneticinindir.
+const YONETICI_YETKISI = 'ayarlar.yaz';
 const useYetki = (islem: string): boolean => (useOturum().data?.islemler as readonly string[] | undefined)?.includes(islem) === true;
 export const useSmartesGonderir = (): boolean => useYetki(GONDERME_YETKISI);
 
@@ -37,7 +39,7 @@ const ozetle = (b: Pick<SmartesEmirBilgisi, 'adimlar'>, durumlar: readonly (read
 export const gidecekOzeti = (b: Pick<SmartesEmirBilgisi, 'adimlar'>): string => ozetle(b, [['degisti', 'değişti'], ['gonderilmedi', 'gönderilmedi']]);
 const menuOzeti = (b: Pick<SmartesEmirBilgisi, 'adimlar'>): string => ozetle(b, [
   ['gonderildi', 'güncel'], ['degisti', 'değişti'], ['gonderilmedi', 'gönderilmedi'], ['sirada', 'sırada'], ['proje-bekliyor', 'proje bekliyor'], ['yeniden-denenecek', 'yeniden denenecek'],
-  ['guncelleme-bekliyor', 'güncelleme bekliyor'], ['durdu', 'durdu'], ['pasif', 'pasif'], ['kopuk', 'bağı kopuk'], ['acik-kaldi', 'SmartES\'te açık kaldı'],
+  ['guncelleme-bekliyor', 'güncelleme bekliyor'], ['durdu', 'durdu'], ['pasif', 'pasif'], ['kopuk', 'bağı kopuk'], ['acik-kaldi', 'SmartES\'te açık kaldı, pasife alın'],
 ]);
 export const gonderilmeyiBekler = (a: Pick<SmartesAdimBilgisi, 'durum'>): boolean => a.durum === 'gonderilmedi' || a.durum === 'degisti';
 
@@ -46,6 +48,8 @@ const ACILMIS: readonly SmartesRozetDurumu[] = ['gonderildi', 'degisti', 'pasif'
 // Kabul edilmemiş adım eşlenir. Duran adım ikisi de olabilir: hangisi olduğunu sunucu bilir, uymayanı nedeniyle geri çevirir.
 const ESLENIR: readonly SmartesRozetDurumu[] = ['gonderilmedi', 'kopuk', 'durdu'];
 const KOPARILIR: readonly SmartesRozetDurumu[] = [...ACILMIS, 'durdu'];
+// SmartES'te işi olan adımlar; bağı koparılmış iş de orada durur.
+const KAPATILIR: readonly SmartesRozetDurumu[] = [...KOPARILIR, 'kopuk'];
 const adimlari = (b: Pick<SmartesEmirBilgisi, 'adimlar'>, durumlar: readonly SmartesRozetDurumu[]) => b.adimlar.filter((a) => a.durum !== null && durumlar.includes(a.durum));
 
 const gonderimAnahtari = (emirId: number) => [...ONBELLEK, 'gonderim', emirId] as const;
@@ -87,8 +91,8 @@ export function useSmartesGonder(bitti: () => void = () => undefined) {
 // `opNo` verilirse menü ve pencere yalnız o adım içindir. Gönderme yetkisi olmayan kişi yalnız sayıları görür; SmartES'te iş yoksa rozet düğmesizdir.
 export function SmartesIslemMenusu({ bilgi, rozet, opNo }: { bilgi: Pick<SmartesEmirBilgisi, 'emirId' | 'adimlar'>; rozet: (acilir: boolean) => ReactNode; opNo?: number }) {
   const gonderir = useSmartesGonderir();
-  const koparir = useYetki(KOPARMA_YETKISI);
-  const [acik, acikYaz] = useState<'gonder' | 'esle' | 'sayilar' | 'kopar' | null>(null);
+  const yonetir = useYetki(YONETICI_YETKISI);
+  const [acik, acikYaz] = useState<'gonder' | 'esle' | 'sayilar' | 'pasif' | 'kopar' | 'sil' | null>(null);
   const durumlu = bilgi.adimlar.filter((a) => a.durum !== null);
   const bagli = durumlu.some((a) => ACILMIS.includes(a.durum!));
   if (!gonderir && !bagli) return <>{rozet(false)}</>;
@@ -96,20 +100,28 @@ export function SmartesIslemMenusu({ bilgi, rozet, opNo }: { bilgi: Pick<Smartes
   const hepsiKaldi = durumlu.every((a) => a.durum === 'acik-kaldi');
   const eslenen = adimlari(bilgi, ESLENIR);
   const koparilan = adimlari(bilgi, KOPARILIR);
+  const kapatilan = adimlari(bilgi, KAPATILIR);
+  const kopukVar = durumlu.some((a) => a.durum === 'kopuk');
+  const isYok = kopukVar || kapatilan.length > 0 ? null : 'SmartES\'te iş emri yok';
   const yalnizSirada = durumlu.every((a) => a.durum === 'sirada');
   const kapat = () => { acikYaz(null); };
   const ogeler: MenuOgesi[] = [...(gonderir ? [{
     anahtar: 'gonder', baslik: yalnizPasif ? 'SmartES\'te yeniden aç' : bagli ? 'Değişikliği gönder' : 'SmartES\'e gönder', simge: 'upload' as const, sec: () => { acikYaz('gonder'); },
     pasif: yalnizSirada || hepsiKaldi, ...(yalnizSirada ? { pasifNedeni: 'Zaten sırada, birazdan gider' } : hepsiKaldi ? { pasifNedeni: 'Adım CORE\'da bitti' } : {}),
-  }, {
-    anahtar: 'esle', baslik: eslenen.length > 0 && eslenen.every((a) => a.durum === 'kopuk') ? 'SmartES\'teki işle yeniden eşle' : 'SmartES\'teki işle eşle', simge: 'search' as const, sec: () => { acikYaz('esle'); },
-    pasif: eslenen.length === 0, ...(eslenen.length > 0 ? {} : { pasifNedeni: !bagli ? 'Gönderim sırada, sonucunu bekleyin' : opNo === undefined ? 'Eşlenecek adım yok' : 'Bu adım zaten bağlı' }),
   }] : []), {
     anahtar: 'sayilar', baslik: 'Üretim sayılarını göster', simge: 'download', sec: () => { acikYaz('sayilar'); },
-    pasif: !bagli, ...(bagli ? {} : { pasifNedeni: 'SmartES\'te iş emri yok' }),
-  }, ...(koparir ? [{
+    pasif: !bagli, ...(bagli ? {} : { pasifNedeni: kopukVar ? 'Bağı koparıldı' : 'SmartES\'te iş emri yok' }),
+  }, ...(gonderir ? [{
+    anahtar: 'esle', baslik: eslenen.length > 0 && eslenen.every((a) => a.durum === 'kopuk') ? 'SmartES\'teki işle yeniden eşle' : 'SmartES\'teki işle eşle', simge: 'search' as const, sec: () => { acikYaz('esle'); },
+    pasif: eslenen.length === 0, ...(eslenen.length > 0 ? {} : { pasifNedeni: !bagli ? 'Gönderim sırada, sonucunu bekleyin' : opNo === undefined ? 'Eşlenecek adım yok' : 'Bu adım zaten bağlı' }),
+  }, {
+    anahtar: 'pasif', baslik: 'SmartES\'te pasife al', simge: 'pause' as const, sec: () => { acikYaz('pasif'); },
+    pasif: isYok !== null || kapatilan.every((a) => a.durum === 'pasif'), ...(isYok !== null ? { pasifNedeni: isYok } : kapatilan.every((a) => a.durum === 'pasif') ? { pasifNedeni: 'Zaten pasif' } : {}),
+  }] : []), ...(yonetir ? [{
     anahtar: 'kopar', baslik: 'Bağı kopar', simge: 'x' as const, ton: 'tehlike' as const, sec: () => { acikYaz('kopar'); },
     pasif: koparilan.length === 0, ...(koparilan.length > 0 ? {} : { pasifNedeni: 'Bağlı adım yok' }),
+  }, {
+    anahtar: 'sil', baslik: 'SmartES\'ten sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => { acikYaz('sil'); }, pasif: isYok !== null, ...(isYok === null ? {} : { pasifNedeni: isYok }),
   }] : [])];
   return (
     // Rozet tıklanabilir satırın içindedir: menüye basmak satırı açmaz.
@@ -119,6 +131,7 @@ export function SmartesIslemMenusu({ bilgi, rozet, opNo }: { bilgi: Pick<Smartes
       {acik === 'gonder' && <GonderPenceresi emirId={bilgi.emirId} opNo={opNo} kapat={kapat} />}
       {acik === 'esle' && eslenen.length > 0 && <EslePenceresi adimlar={eslenen} kapat={kapat} />}
       {acik === 'kopar' && koparilan.length > 0 && <BagKoparPenceresi adimlar={koparilan} kapat={kapat} />}
+      {(acik === 'pasif' || acik === 'sil') && <KapatmaPenceresi islem={acik} emirId={bilgi.emirId} opNo={opNo} kapat={kapat} />}
       {acik === 'sayilar' && <SayilarPenceresi emirId={bilgi.emirId} kapat={kapat} />}
     </span>
   );

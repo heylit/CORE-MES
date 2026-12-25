@@ -56,7 +56,7 @@ describe('5099 SmartES\'te pasife alma ve silme (gerçek PostgreSQL, sahte Smart
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   let sahte: SahteSmartes;
-  let [yonetici, okuyucu] = ['', ''];
+  let [yonetici, okuyucu, planci] = ['', '', ''];
   let [yoneticiId, operatorId, projeId, tipId, merkezId, sayac] = [0, 0, 0, 0, 0, 0];
   let simdi = Date.parse('2026-11-02T08:00:00Z');
   interface IsEmri { id: number; no: string; op: string; stok: string; adet: number; uretilen: number; pasif: boolean; bitti: boolean; erp: string }
@@ -135,7 +135,11 @@ describe('5099 SmartES\'te pasife alma ve silme (gerçek PostgreSQL, sahte Smart
     const rol = (await kimlik("INSERT INTO rol (kod, ad) VALUES ('ek_okuyucu', 'ORN') RETURNING id")).id;
     await ortam.sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'sayfa.uretim-emirleri')", [rol]);
     await ortam.sahip.sorgu('UPDATE kisi_rolu SET rol_id = $2 WHERE kisi_id = $1', [okuyucuId, rol]);
-    [yonetici, okuyucu] = [await giris('ek-yonetici'), await giris('ek-okuyucu')];
+    const planciId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN plancı', kullaniciAdi: 'ek-planci', parola: PAROLA }));
+    const planciRolu = (await kimlik("INSERT INTO rol (kod, ad) VALUES ('ek_planci', 'ORN plancı') RETURNING id")).id;
+    await ortam.sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'sayfa.uretim-emirleri'), ($1, 'uretim-emirleri.emir-ac')", [planciRolu]);
+    await ortam.sahip.sorgu('UPDATE kisi_rolu SET rol_id = $2 WHERE kisi_id = $1', [planciId, planciRolu]);
+    [yonetici, okuyucu, planci] = [await giris('ek-yonetici'), await giris('ek-okuyucu'), await giris('ek-planci')];
     projeId = (await kimlik("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORNEK.1', 'ORN proje', $1) RETURNING id", [yoneticiId])).id;
     merkezId = (await tamam<{ id: number }>('POST', '/is-merkezleri', { kod: 'ORNEK', ad: 'ORN merkez' })).id;
     tipId = (await kimlik("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('OREFR', 'ORN frezeleme', 'TAL') RETURNING id")).id;
@@ -418,10 +422,12 @@ describe('5099 SmartES\'te pasife alma ve silme (gerçek PostgreSQL, sahte Smart
     for (const [y, yol, g] of [['GET', `/smartes/kapatma/${String(k.emirId)}`], ['GET', `/smartes/kapatma-durumu/${String(k.emirId)}`], ['POST', '/smartes/pasife-al', { adimlar }], ['POST', '/smartes/sil', { adimlar, gerekce: 'ORN' }]] as const) {
       assert.equal((await istek(y, yol, g, okuyucu)).statusCode, 403, yol);
     }
+    assert.equal((await istek('POST', '/smartes/sil', { adimlar, gerekce: 'ORN' }, planci)).statusCode, 403, 'emri açabilen silemez');
+    // Yetki geçer; sunucunun kendi istemcisi testte olmadığından bağlantı kapalı sayılır.
+    assert.equal((await istek('POST', '/smartes/pasife-al', { adimlar }, planci)).statusCode, 409);
     assert.equal((await istek('POST', '/smartes/sil', { adimlar })).statusCode, 400);
     assert.equal((await istek('POST', '/smartes/sil', { adimlar, gerekce: '  ' })).statusCode, 400);
     assert.equal((await istek('POST', '/smartes/pasife-al', { adimlar: [...adimlar, ...adimlar] })).statusCode, 400);
-    // Sunucunun kendi istemcisi testte yoktur: bağlantı kapalı sayılır.
     assert.equal((await istek('POST', '/smartes/sil', { adimlar, gerekce: 'ORN yanlış' })).statusCode, 409);
     const kapali = await tamam<{ okunamadi: string | null; adimlar: unknown[] }>('GET', `/smartes/kapatma/${String(k.emirId)}`);
     assert.deepEqual([kapali.okunamadi, kapali.adimlar.length], ['SmartES bağlantısı kapalı', 1]);
