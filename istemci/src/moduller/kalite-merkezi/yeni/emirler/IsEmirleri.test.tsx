@@ -64,9 +64,43 @@ describe('İş emirleri ve siparişler (592 B1 c)', () => {
     expect([...(alan.list?.options ?? [])].map((x) => x.value)).toEqual(['SP-3', 'MS-4']);
     fireEvent.change(alan, { target: { value: 'UE-1' } });
     expect(within(uretim).getByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/)).toBeTruthy();
+    expect(within(uretim).queryByText('İş emri seçildi')).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>(/^Parça no/).value).toBe('');
     fireEvent.click(await screen.findByRole('button', { name: 'Kaydet' }));
     expect((await screen.findAllByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/)).length).toBeGreaterThan(1);
     expect(kayitYazmalari(yazmalar, 'insp')).toHaveLength(0);
+  });
+
+  it('4877 D4a: engelli emre geçince önceki siparişten dolan alanlar boşalır', async () => {
+    kmAc('muayeneler', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
+    fireEvent.click(await screen.findByRole('button', { name: /Muayene kaydet/ }));
+    const alan = within(await screen.findByRole('region', { name: 'Üretimden' })).getByLabelText<HTMLInputElement>(/İş emri/);
+    const parca = screen.getByLabelText<HTMLInputElement>(/^Parça no/);
+    fireEvent.change(alan, { target: { value: 'SP-3' } });
+    expect(parca.value).toBe('P-3');
+    fireEvent.change(alan, { target: { value: 'UE-1' } });
+    expect(parca.value).toBe('');
+  });
+
+  it('4877 D4a: tek tek sor kipinde engel iş emri sorusunda yazar', async () => {
+    localStorage.setItem('kym-me', JSON.stringify({ formMode: 'tek' }));
+    kmAc('muayeneler', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
+    fireEvent.click(await screen.findByRole('button', { name: /Muayene kaydet/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Özet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^İş emri/ }));
+    const alan = screen.getByLabelText<HTMLInputElement>(/^İş emri/);
+    fireEvent.change(alan, { target: { value: 'UE-1' } });
+    expect(alan.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getAllByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/).length).toBeGreaterThan(0);
+  });
+
+  it('4877 D4a: boş izlenebilirlik üretim emrinde Ölçüm gir\'e, siparişte numaraya yöneltir', async () => {
+    for (const [no, metin] of [['UE-1', /Ölçümler "Ölçüm gir" ile/], ['SP-3', /alanına bu numarayı yazın/]] as const) {
+      kmAc('is-emirleri', MUAYENECI, {}, { emirler: EMIRLER });
+      fireEvent.click(await screen.findByText(no));
+      expect(await screen.findByText(metin)).toBeTruthy();
+      cleanup();
+    }
   });
 
   it('4060: siparişte yazana Muayene başlat formu numarayla açar; bilgisi forma dolar', async () => {

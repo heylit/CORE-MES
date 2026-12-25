@@ -13,7 +13,7 @@ function sevkHucresi(basilan: KmUygunlukSevki | null, sevkler: readonly KmUygunl
   if (basilan === null) return '—';
   const simdi = sevkler.find((s) => s.kalemId === basilan.kalemId);
   const uyari = simdi === undefined ? 'Sevk iptal edildi' : sevkAdi(simdi) === sevkAdi(basilan) ? null : 'Sevk değişti, yeniden çıkarın';
-  return <>{sevkAdi(basilan)}{uyari !== null && <> <Rozet ton="uyari">{uyari}</Rozet></>}</>;
+  return <span>{sevkAdi(basilan)}{uyari !== null && <> <Rozet ton="uyari">{uyari}</Rozet></>}</span>;
 }
 const sevkSutunu = ({ icerik: f }: KmUygunlukCevabi): Sutun<KmUygunlukCevabi['belgeler'][number]>[] => [{ anahtar: 'sevk', baslik: 'Sevk', hucre: (b) => sevkHucresi(b.sevk, f.sevkler) }];
 // Onay görülen sevke ve metne verilir; ikisinden biri değişince geçmez, kutu boşalır.
