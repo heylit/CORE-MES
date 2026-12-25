@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { Islem } from '#paylasilan/islemler.ts';
 import type { KayitAramaIstegi } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 import type { DisKaynakAyrintisi, DisKaynakBilgisi, DisKaynaklarCevabi, DisKaynakSatiri } from '#paylasilan/sozlesme/dis-kaynak.ts';
@@ -14,7 +15,7 @@ import * as sorgular from './sorgular.ts';
 import type { KaynakSatiri } from './sorgular.ts';
 
 const HAZIRLA = 'belge-merkezi.yonetim-yaz';
-type Okuyan = Pick<Kullanici, 'id' | 'islemler'>;
+type Okuyan = { id: number; islemler: readonly Islem[] };
 const KISITLAR = { belge_merkezi_dis_kaynak_numara_tek: { ileti: ILETILER.numaraDolu, alan: 'bilgi.numara' } } as const;
 const bugun = (): string => tesisGunu(new Date());
 const yolu = (id: number) => `/formlar/mevzuat/${String(id)}` as const;
