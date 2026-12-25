@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import {
   ARIZA_ESIGI, ARIZA_OLAY_KIMLIGI, BOS_DURUM, DUZELDI_OLAY_KIMLIGI, HATIRLATMA_MS, durumOku, hedefleriKur, karar, olayArgumanlari, olayMetniTemizle, sonucCoz,
-  BOS_UZAK_DURUM, UZAK_TARAYICI, agVarMi, kurumIciCoz, uzakAdres, uzakDurumOku, uzakKarar, uzakTur, uzakTuru, uzakYokla,
+  BOS_UZAK_DURUM, UZAK_TARAYICI, agVarMi, hepsiKurumIciMi, kurumIciCoz, uzakAdres, uzakDurumOku, uzakKarar, uzakTur, uzakTuru, uzakYokla,
 } from './dis-bekci.ts';
 import type { Durum, Haber, Hedef, Sonuc, UzakDurum, UzakOrtami, UzakTuru } from './dis-bekci.ts';
 
@@ -139,6 +139,8 @@ describe('uzak kip: ikinci bilgisayar', () => {
     const coz = (ad: string) => new Promise<string>((bitti) => { kurumIciCoz(ad, {}, (hata, adres) => { bitti(hata === null ? String(adres) : hata.code ?? ''); }); });
     assert.equal(await coz('203.0.113.5'), 'KURUM_DISI');
     assert.equal(await coz('10.0.0.5'), '10.0.0.5');
+    const a = (...adresler: string[]) => hepsiKurumIciMi(adresler.map((address) => ({ address })));
+    assert.deepEqual([a('10.0.0.5', '192.168.1.4'), a('10.0.0.5', '203.0.113.5'), a('203.0.113.5', '10.0.0.5'), a()], [true, false, false, false], 'karışık çözümde de çıkmaz');
   });
 
   it('bozuk durum dosyası boş durum sayılır', () => {
@@ -158,12 +160,29 @@ describe('uzak kip: ikinci bilgisayar', () => {
     });
     after(() => { sunucu.close(); rmSync(kok, { recursive: true, force: true }); });
 
-    const ortam = (ek: Partial<UzakOrtami>): UzakOrtami => ({ durumDosyasi: path.join(kok, 'alt', 'durum.json'), yokla: () => Promise.resolve(CEVAPSIZ), agVar: () => true, goster: () => Promise.resolve(), simdi: () => 0, ...ek });
+    const ortam = (ek: Partial<UzakOrtami>): UzakOrtami => ({ durumDosyasi: path.join(kok, 'alt', 'durum.json'), yokla: () => Promise.resolve(CEVAPSIZ), agVar: () => true, goster: () => Promise.resolve(), yaz: () => undefined, simdi: () => 0, ...ek });
 
     it('gerçek istek sağlık ucuna kendi adıyla gider', async () => {
       assert.deepEqual(await uzakYokla(adres), OK);
       assert.deepEqual(gelen, [UZAK_TARAYICI]);
       assert.equal((await uzakYokla(adres.replace(/:\d+\//, ':1/'))).tur, 'cevapsiz');
+    });
+
+    it('D6-1: her tur tek satır yazar; ulaşılamayan adres ilk turda nedeniyle görünür', async () => {
+      const satirlar: string[] = [];
+      const arg = ['--uzak', 'https://tmi:4101'];
+      const [yok, var_] = [ortam({ yaz: (s) => { satirlar.push(s); } }), ortam({ yaz: (s) => { satirlar.push(s); }, yokla: () => Promise.resolve(OK) })];
+      for (const o of [yok, yok, yok, yok, var_]) assert.equal(await uzakTur(arg, o), 0);
+      const metin = (i: number) => satirlar[i]?.replace(/^\S+ \[uzak bekçi\] /, '');
+      assert.deepEqual([metin(0), metin(1), metin(2)], ['yanıt yok: ECONNREFUSED, 1/3', 'yanıt yok: ECONNREFUSED, 2/3', 'yanıt yok: ECONNREFUSED, 3/3']);
+      assert.match(metin(3) ?? '', /^CORE MES sunucusu yanıt vermiyor/);
+      assert.deepEqual([metin(4), metin(5)], ['yanıt yok: ECONNREFUSED, 4. tur', 'sunucu yanıt verdi']);
+    });
+
+    it('sertifika tanınmazsa haber bilgisayarı değil sertifikayı söyler', () => {
+      const haber = (neden: string) => uzakKarar({ tur: 'sunucu', ardArda: 2, haber: null, baslangic: 0 }, 'sunucu', `Sunucu cevap vermiyor (${neden}).`, 0).haber;
+      for (const kod of ['DEPTH_ZERO_SELF_SIGNED_CERT', 'CERT_HAS_EXPIRED', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'ERR_TLS_CERT_ALTNAME_INVALID']) assert.match(haber(kod)?.baslik ?? '', /sertifikası/, kod);
+      assert.match(haber('ECONNREFUSED')?.baslik ?? '', /yanıt vermiyor/);
     });
 
     it('bildirim gösterilemezse durum ilerlemez, sonraki tur yeniden dener', async () => {

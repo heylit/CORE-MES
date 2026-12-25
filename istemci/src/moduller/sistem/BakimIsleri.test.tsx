@@ -72,6 +72,7 @@ describe('Bakım işleri', () => {
       [{ ...AYRINTI, isler: [dusen], uyarilar: [{ tur: 'is', ileti: 'İş düştü.' }, { tur: 'esik', ileti: 'Yanıt süresi sınırı geçti.' }] }, 1],
       [{ ...AYRINTI, uyarilar: yedek('Yedek kapalı: anahtar yok.', 'Yedekten geri yükleme hiç denenmedi.', 'WAL arşivi durdu.', 'Şifreli dış kopya eskidi.', 'Şifreli dış kopya alınmadı.') }, 4],
     ];
+    for (const durum of ['sustu', 'ayar-hatali', 'yokluyor', 'bilinmiyor', 'kurulu-degil'] as const) haller.push([{ ...AYRINTI, uzakBekci: { durum, son: null } }, durum === 'sustu' || durum === 'ayar-hatali' ? 1 : 0]);
     for (const [a, sayi] of haller) {
       const satirda = bakimSatirlari(a).filter((s) => s.ton === 'hata' || s.ton === 'uyari').map((s) => s.anahtar);
       expect(bakilacakBakimlar(a)).toEqual(satirda);

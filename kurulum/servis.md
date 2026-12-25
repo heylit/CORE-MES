@@ -132,7 +132,10 @@ bir sunucuyu yoklar ve 3 dakika yanıt alamazsa ekranında kişi kapatana dek du
 
 1. İkinci bilgisayara sunucudaki sürümün Node'unu kurun. Kurulum paketinin zip dosyasını bir klasöre açın (ör. `C:\TMIV2-BEKCI`).
    `.env` kopyalanmaz: bu kip onu okumaz, parola ve anahtar bu bilgisayara gitmez.
-2. Deneyin: `node araclar\dis-bekci.ts --uzak https://<sunucu adı>:4101`. Hiçbir şey yazmadan `0` ile biter. Adres, telefonların kullandığı
+2. Deneyin: `node araclar\dis-bekci.ts --uzak https://<sunucu adı>:4101`. "sunucu yanıt verdi" yazmalı. "yanıt yok: ..." yazarsa
+   adres ya da ağ yanlıştır; nedeni satırdadır, düzeltmeden 3. adıma geçmeyin. "yanıt yok: ...CERT..." yazarsa sunucu açıktır, sertifikası bu
+   bilgisayarda tanınmıyor: kurumun kök sertifikası Windows'ta yüklüyse komut `node --use-system-ca araclar\dis-bekci.ts --uzak ...` olur
+   (3. adımda da böyle yazılır). Adres, telefonların kullandığı
    adrestir; adın gösterdiği IP kurum içi değilse istek çıkmaz.
 3. Görev Zamanlayıcı: "Yalnız kullanıcı oturum açtığında çalıştır" (bildirim o kişinin ekranında çıkar), "Oturum açıldığında" tetikleyicisi, 1 dakikada
    bir yineleme, süresiz. Program `node.exe`, bağımsız değişken 2. adımdaki, başlangıç klasörü 1. adımdaki. Durdurma süresi 1 dakika.
@@ -140,7 +143,7 @@ bir sunucuyu yoklar ve 3 dakika yanıt alamazsa ekranında kişi kapatana dek du
    Merkezi > Bakım'da "Sunucu kapalı haberi" satırı son yoklamayı gösterir; bilgisayar 2 saat susarsa uyarır.
 
 Haberler: "sunucu yanıt vermiyor" (kapalı, cevapsız ya da veritabanına ulaşamıyor) ve "bu bilgisayar ağa ulaşamıyor" (kendi kablosu ya da
-kablosuz ağı kesik). Aradaki ağ cihazı kapanırsa ikisi ayrılamaz, "yanıt vermiyor" yazar. Güncelleme 3 dakikayı geçerse de haber çıkar.
+kablosuz ağı kesik). Aradaki ağ cihazı kapanırsa ya da ikinci bilgisayarda sanal ağ kartı (Hyper-V, VPN) varsa ikisi ayrılamaz, "yanıt vermiyor" yazar. Sertifika süresi dolunca haber sertifikayı söyler. Güncelleme 3 dakikayı geçerse de haber çıkar.
 Çıkış kodları: `0` tamam, `1` adres hatası, `2` bildirim gösterilemedi (sonraki turda yeniden denenir). Bildirimin görünmesi Windows'ta
 denenmedi; ilk kurulumda sunucuyu kapatıp 4 dakika bekleyerek sınanır (odak yardımı açıksa bildirim gizlenebilir).
 

@@ -9,14 +9,15 @@ export function yedekKonusu(ileti: string): 'yedek' | 'deneme' | 'arsiv' | 'dis-
 
 export const yedekOkunamadiMi = (ileti: string): boolean => ileti === 'Yedek durumu okunamadı.';
 
-export type BakimIsi = 'yedek' | 'deneme' | 'arsiv' | 'dis-kopya' | 'vt-disk' | 'yedek-disk' | 'isler';
+export type BakimIsi = 'yedek' | 'deneme' | 'arsiv' | 'dis-kopya' | 'vt-disk' | 'yedek-disk' | 'isler' | 'uzak-bekci';
 
 // Bakılması gereken bakım işleri: menüdeki sayı ile Bakım listesindeki sarı ve kırmızı satırlar aynı işleri sayar.
-export function bakilacakBakimlar(a: Pick<Ayrinti, 'uyarilar' | 'isler' | 'veritabaniDiski' | 'yedekDiski'>): BakimIsi[] {
+export function bakilacakBakimlar(a: Pick<Ayrinti, 'uyarilar' | 'isler' | 'veritabaniDiski' | 'yedekDiski' | 'uzakBekci'>): BakimIsi[] {
   const yedekler = new Set(a.uyarilar.filter((u) => u.tur === 'yedek' && !yedekOkunamadiMi(u.ileti)).map((u) => yedekKonusu(u.ileti)));
   const is = a.uyarilar.some((u) => u.tur === 'is') || a.isler.some((i) => i.sonSonuc === 'hata');
   return [
     ...(['yedek', 'deneme', 'arsiv', 'dis-kopya'] as const).filter((x) => yedekler.has(x)),
     ...(a.veritabaniDiski?.az === true ? ['vt-disk' as const] : []), ...(a.yedekDiski?.az === true ? ['yedek-disk' as const] : []), ...(is ? ['isler' as const] : []),
+    ...(a.uzakBekci?.durum === 'sustu' || a.uzakBekci?.durum === 'ayar-hatali' ? ['uzak-bekci' as const] : []),
   ];
 }

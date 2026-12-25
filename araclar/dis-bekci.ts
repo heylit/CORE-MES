@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { lookup as adCoz } from 'node:dns';
+import { lookup as adCoz, type LookupAddress } from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
 import { isIP, type LookupFunction } from 'node:net';
@@ -224,14 +224,14 @@ export function uzakAdres(argumanlar: readonly string[]): { adres: string } | { 
   return { adres: `${url.origin}/api/saglik` };
 }
 
-// Ad kurum dışındaki bir adresi gösterirse istek hiç çıkmaz.
+// Ad kurum dışındaki bir adresi de gösterirse istek hiç çıkmaz: hangisine gidileceği bilinemez.
+export const hepsiKurumIciMi = (adresler: readonly Pick<LookupAddress, 'address'>[]): boolean => adresler.length > 0 && adresler.every((a) => kurumIciMi(a.address));
 export const kurumIciCoz: LookupFunction = (ad, secenek, bitti) => {
   adCoz(ad, { ...secenek, all: true }, (hata, adresler) => {
     if (hata !== null) { bitti(hata, ''); return; }
-    const ic = adresler.filter((a) => kurumIciMi(a.address));
-    const ilk = ic[0];
-    if (ilk === undefined || ic.length !== adresler.length) { bitti(Object.assign(new Error('Adres kurum dışını gösteriyor'), { code: 'KURUM_DISI' }), ''); return; }
-    if (secenek.all === true) bitti(null, ic);
+    const ilk = adresler[0];
+    if (ilk === undefined || !hepsiKurumIciMi(adresler)) { bitti(Object.assign(new Error('Adres kurum dışını gösteriyor'), { code: 'KURUM_DISI' }), ''); return; }
+    if (secenek.all === true) bitti(null, adresler);
     else bitti(null, ilk.address, ilk.family);
   });
 };
@@ -246,10 +246,21 @@ export function uzakTuru(sonuc: Sonuc, agVar: boolean): UzakTuru {
   return sonuc.tur === 'cevapsiz' && !agVar ? 'ag' : 'sunucu';
 }
 
+const SERTIFIKA_HATASI = /\b(?:CERT_\w+|\w+_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT\w*|ERR_TLS_CERT_ALTNAME_INVALID)\b/;
 const HABER_METNI: Record<Exclude<UzakTuru, 'ok'>, (neden: string) => Haber> = {
-  sunucu: (neden) => ({ baslik: 'CORE MES sunucusu yanıt vermiyor', metin: `${neden} Güncelleme yapılmıyorsa sunucu bilgisayarının açık olduğuna bakın.` }),
+  sunucu: (neden) => (SERTIFIKA_HATASI.test(neden) ? {
+    baslik: 'CORE MES sunucusunun sertifikası tanınmıyor', metin: `${neden} Sunucu bilgisayarı açık; sertifikanın süresine ve bu bilgisayarda tanındığına bakın.`,
+  } : { baslik: 'CORE MES sunucusu yanıt vermiyor', metin: `${neden} Güncelleme yapılmıyorsa sunucu bilgisayarının açık olduğuna bakın.` }),
   ag: () => ({ baslik: 'Bu bilgisayar ağa ulaşamıyor', metin: 'CORE MES sunucusunun durumu bilinmiyor. Bu bilgisayarın ağ bağlantısına bakın.' }),
 };
+
+// Her tur tek satır yazar: elle kurarken bozuk adres ilk denemede görülür, haber ancak eşikte çıkar.
+export function turSatiri(sonuc: Sonuc, durum: UzakDurum): string {
+  if (sonuc.tur === 'ok') return 'sunucu yanıt verdi';
+  const neden = durum.tur === 'ag' ? 'bu bilgisayar ağa ulaşamıyor'
+    : sonuc.tur === 'cevapsiz' ? sonuc.neden : sonuc.tur === 'vt-yok' ? 'sunucu veritabanına ulaşamıyor (503)' : `beklenmeyen cevap (${String(sonuc.durum)})`;
+  return `yanıt yok: ${neden}, ${durum.ardArda > ARIZA_ESIGI ? `${String(durum.ardArda)}. tur` : `${String(durum.ardArda)}/${String(ARIZA_ESIGI)}`}`;
+}
 
 // Aynı arıza üst üste ARIZA_ESIGI turda görülünce bir haber, düzelince bir haber; sürerken yinelenmez.
 export function uzakKarar(onceki: UzakDurum, tur: UzakTuru, neden: string, simdi: number): { durum: UzakDurum; haber: Haber | null } {
@@ -308,9 +319,9 @@ function bildirimGoster(h: Haber): Promise<void> {
   });
 }
 
-export interface UzakOrtami { durumDosyasi: string; yokla: (adres: string) => Promise<Sonuc>; agVar: () => boolean; goster: (h: Haber) => Promise<void>; simdi: () => number }
+export interface UzakOrtami { durumDosyasi: string; yaz: (satir: string) => void; yokla: (adres: string) => Promise<Sonuc>; agVar: () => boolean; goster: (h: Haber) => Promise<void>; simdi: () => number }
 const UZAK_ORTAMI: UzakOrtami = {
-  durumDosyasi: path.join(homedir(), 'TMIV2-GUNLUK', 'uzak-bekci-durum.json'), yokla: uzakYokla, agVar: () => agVarMi(networkInterfaces()), goster: bildirimGoster, simdi: () => Date.now(),
+  durumDosyasi: path.join(homedir(), 'TMIV2-GUNLUK', 'uzak-bekci-durum.json'), yaz: (s) => { process.stdout.write(`${s}\n`); }, yokla: uzakYokla, agVar: () => agVarMi(networkInterfaces()), goster: bildirimGoster, simdi: () => Date.now(),
 };
 
 // Çıkış kodları tekTur ile aynıdır: 1 adres hatası, 2 bildirim gösterilemedi (sonraki tur yeniden dener).
@@ -323,8 +334,10 @@ export async function uzakTur(argumanlar: readonly string[], o: UzakOrtami = UZA
   const onceki = uzakDurumOku(existsSync(o.durumDosyasi) ? readFileSync(o.durumDosyasi, 'utf8') : null);
   const sonuc = await o.yokla(kurulum.adres);
   const { durum, haber } = uzakKarar(onceki, uzakTuru(sonuc, o.agVar()), sonucMetni({ ad: 'sunucu', adres: kurulum.adres }, sonuc) ?? '', o.simdi());
+  const satir = (metin: string): void => { o.yaz(`${new Date(o.simdi()).toISOString()} [uzak bekçi] ${metin}`); };
+  satir(turSatiri(sonuc, durum));
   if (haber !== null) {
-    process.stdout.write(`${new Date(o.simdi()).toISOString()} [uzak bekçi] ${haber.baslik}: ${haber.metin}\n`);
+    satir(`${haber.baslik}: ${haber.metin}`);
     try {
       await o.goster(haber);
     } catch (hata) {

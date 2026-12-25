@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import Fastify from 'fastify';
+import type { Veritabani } from '#cekirdek/db.ts';
+import { uclariKaydet } from '#cekirdek/uc.ts';
+import { hataYonetiminiKur } from '#cekirdek/uygulama.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
+import { saglikUclari } from './uclar.ts';
 import { SESSIZLIK_SINIRI_MS, UzakBekciIzi } from './uzak-bekci.ts';
 
 const BEKCI = 'TMIV2-Uzak-Bekci';
@@ -19,6 +25,19 @@ test('yalnız ayardaki adresten gelen bekçi yoklaması sayılır; aynı bilgisa
   assert.deepEqual(iz.oku(), { durum: 'bilinmiyor', son: null });
   iz.yoklandi('::ffff:10.0.0.7', BEKCI);
   assert.deepEqual(iz.oku(), { durum: 'yokluyor', son: new Date(T0).toISOString() });
+});
+
+test('sağlık ucu ikinci bilgisayarın yoklamasını kaydeder, başka bilgisayarınkini kaydetmez', async () => {
+  const { iz } = izle('10.0.0.7');
+  const vt: Veritabani = { sorgu: async <T>(): Promise<T[]> => [], tek: async <T>(): Promise<T | null> => null, tx: async (is) => is(vt), okumaTx: async (is) => is(vt), kapat: async () => undefined };
+  const app = Fastify();
+  hataYonetiminiKur(app);
+  uclariKaydet(app, saglikUclari(30, { ayarOku: () => ({ commit: null, ortam: 'test' }), gitOku: async () => null, uzakBekci: iz }), { vt, kimlik: kimlikCozucu(vt) });
+  const yokla = (remoteAddress: string) => app.inject({ method: 'GET', url: '/api/saglik', remoteAddress, headers: { 'user-agent': BEKCI } });
+  assert.equal((await yokla('10.0.0.8')).statusCode, 200);
+  assert.equal(iz.oku().durum, 'bilinmiyor');
+  await yokla('10.0.0.7');
+  assert.equal(iz.oku().durum, 'yokluyor');
 });
 
 test('2 saat ses gelmezse susmuştur; yeni açılan sunucu henüz bilmez', () => {

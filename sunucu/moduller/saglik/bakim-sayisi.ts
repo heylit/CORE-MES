@@ -4,6 +4,7 @@ import { isDurumlari } from '#cekirdek/zamanlayici.ts';
 import { bakilacakBakimlar } from '#paylasilan/bakim-isleri.ts';
 import { yedekOrtaminiKur } from '../ayarlar/disari.ts';
 import { ayrintiTopla, surecYedegi } from './servis.ts';
+import { surecUzakBekcisi } from './uzak-bekci.ts';
 
 // Menü her açık ekranda yoklanır; disk ve yedek klasörü o sıklıkta okunmaz.
 export const BAKIM_SAYISI_TAZELIGI_MS = 60_000;
@@ -20,7 +21,7 @@ export function bakimSayaci(oku: (db: Db) => Promise<number>, simdi: () => numbe
 export const bakimSayisi = bakimSayaci(async (db) => {
   const ayrinti = await ayrintiTopla(db, {
     gitOkuyucu: () => Promise.resolve(null), ortamCommit: null, ortam: ayarOku().ortam, calismaSuresiSn: Math.floor(process.uptime()), isDurumlari,
-    diskDizinleri: async () => ({ yedek: (await yedekOrtaminiKur(db)).dizin, veritabani: pgVeriDiziniOku() }), yedekOku: () => surecYedegi(db),
+    diskDizinleri: async () => ({ yedek: (await yedekOrtaminiKur(db)).dizin, veritabani: pgVeriDiziniOku() }), yedekOku: () => surecYedegi(db), uzakBekci: surecUzakBekcisi.oku(),
   });
   return bakilacakBakimlar(ayrinti).length;
 });
