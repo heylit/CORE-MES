@@ -220,9 +220,14 @@ test('4521, 4878 ilk degisiklik taslak acar, geri alinca taslak kalmaz', async (
   // 4521: 1280'de urun ile ana eylem (Onaya gonder) ayni satirdadir.
   if (genislik >= 1280) {
     const cubuk = sema.getByRole('toolbar', { name: 'Rota' });
-    const urun = await kutu(cubuk.getByRole('button', { name: 'Şemadaki ürün' }));
-    const ana = await kutu(cubuk.getByRole('button', { name: 'Onaya gönder' }));
-    expect(Math.abs(urun.y + urun.height / 2 - (ana.y + ana.height / 2))).toBeLessThanOrEqual(2);
+    // İkisi aynı anda ölçülür: taslak açılınca gelen durum satırı sayfayı kaydırır, ayrı ölçümde iki kutu farklı ana aittir.
+    const ana = await cubuk.getByRole('button', { name: 'Onaya gönder' }).elementHandle();
+    const fark = await cubuk.getByRole('button', { name: 'Şemadaki ürün' }).evaluate((u, a) => {
+      const orta = (e: Element) => { const k = e.getBoundingClientRect(); return k.y + k.height / 2; };
+      return a ? Math.abs(orta(u) - orta(a)) : null;
+    }, ana);
+    expect(fark).not.toBeNull();
+    expect(fark).toBeLessThanOrEqual(2);
   }
   await bant.getByRole('button', { name: 'Geri al' }).click();
   await expect(bant).toHaveCount(0);
