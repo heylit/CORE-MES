@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { ellePayiOrtami, type Dizi } from './elle-payi-ortak.test.ts';
 import { bekleyenEmirler, bekleyenlereDagit, emirAcildiYansit } from './servis/uretim.ts';
 import { ihtiyacaVerilen } from './servis/verilen.ts';
@@ -174,6 +175,22 @@ describe('5028 mal kabulde ayırma (gerçek PostgreSQL)', () => {
       const ayrili = (await o().sahip.tek<{ m: number }>('SELECT coalesce(sum(miktar), 0)::float8 AS m FROM stok_rezerve WHERE malzeme_id = $1', [k.ham]))!.m;
       assert.ok(ayrili <= 45, `${ne}: ${String(ayrili)}`);
     }
+  });
+
+  test('5117: sayılan işi bekleyen kabul malzemeyi kilitli tutmaz; ters malzeme sıralı iki kabul de birbirini beklemez', async () => {
+    const [k, m] = [await isle({ stok: '0', ayrilan: '35' }), await isle({ stok: '0', ayrilan: '35' })];
+    for (const x of [k, m]) await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) SELECT $1, id, 'serbest', 200, now() FROM stok_konum WHERE tur = 'kabul' ORDER BY id LIMIT 1", [x.ham]);
+    let kabuller: Promise<unknown> | undefined;
+    // Sayım önce işi, sonra malzemenin ayırma kilidini alır.
+    await tx(async (db) => {
+      await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [k.id]);
+      kabuller = Promise.all([[k.ham, m.ham], [m.ham, k.ham]].map((l) => tx((d) => bekleyenlereDagit(d, yonetici(), l))));
+      kabuller.catch(() => undefined);
+      await kilitteBekleyenler(o().sahip, (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid, 1);
+      await sorgular.rezerveKilidi(db, k.ham);
+    });
+    await kabuller;
+    assert.deepEqual([await hamAyrilan(k.ham), await hamAyrilan(m.ham)], [{ [k.id]: 45 }, { [m.id]: 45 }]);
   });
 
   test('T8: kol katıldıktan sonra bölünmemişle aynı', async () => {
