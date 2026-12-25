@@ -253,6 +253,9 @@ describe('4282 üst kayıt: kapanış, görünen durum, birleşme, sipariş aded
     await o().sahip.sorgu("UPDATE uretim_emri SET emir_turu = 'rework' WHERE id = $1", [c.govde.altEmirIdleri[1]!]);
     assert.equal(await gelirAdedi(), '10', 'rework sayılmaz');
     assert.equal(await adet(), '20', 'açılış önerisinin ölçüsü değişmez');
+    // 5069: adedi parça olan kolun mamulü üst işin adedindedir.
+    await o().sahip.sorgu('UPDATE uretim_emri SET parca_emir_id = ust_emir_id, parca_carpani = 3 WHERE ust_emir_id = $1', [eski]);
+    assert.deepEqual([await adet(), await gelirAdedi()], ['16', '6'], 'parça kolu (4) sayılmaz');
   });
 
   test('Risk p5: dağıtılmış emrin partisinden kol ayrılıp katılınca ve hatalı parça kolu açılınca sipariş satırının açık adedi değişmez', async () => {
