@@ -82,10 +82,11 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
     if (noktali) await o().sahip.sorgu("INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam, firma_id) VALUES ($1, 'fason', 40.1, 29.1, $2)", [`ORN nokta ${sira}`, id]);
     return id;
   };
+  // dalli: ilk iki operasyon ayrı dal başıdır, üçüncüsü ikisini birleştirir.
   // Şablon: m iç operasyon, h dönüşü yalnız adet ve hasar denetimiyle giren fason, f dönüşü karantinaya giren fason. sayilan: iç operasyonlarda
   // sayılan sağlam; `biten` kadar ilk operasyon bitirilir.
-  interface Kurulum { adet?: number; sablon: ('m' | 'h' | 'f')[]; sayilan?: (number | null)[]; biten?: number; firma?: number; muayene?: boolean; model?: 'eski' | 'karantina' }
-  async function kur({ adet = 100, sablon, sayilan = [], biten = 0, firma, muayene = false, model = 'karantina' }: Kurulum): Promise<{ id: number; ie: number[]; ist: (number | null)[] }> {
+  interface Kurulum { adet?: number; sablon: ('m' | 'h' | 'f')[]; sayilan?: (number | null)[]; biten?: number; firma?: number; muayene?: boolean; model?: 'eski' | 'karantina'; dalli?: boolean }
+  async function kur({ adet = 100, sablon, sayilan = [], biten = 0, firma, muayene = false, model = 'karantina', dalli = false }: Kurulum): Promise<{ id: number; ie: number[]; ist: (number | null)[] }> {
     const yerler: ({ id: number; makine: number } | null)[] = [];
     for (const t of sablon) yerler.push(t === 'm' ? await istasyon() : null);
     const isEmirleri: IsEmriGirdisi[] = [];
@@ -93,7 +94,8 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
       isEmirleri.push({
         sira: i + 1, opNo: (i + 1) * 10, ad: `ORN adım ${i + 1}`, operasyonTipiId: tip, kaynak: y === null ? { tur: 'fason', id: firma ?? await firmaAc() } : { tur: 'makine', id: y.makine },
         ayarSuresiDk: y === null ? null : '10', birimSureDk: y === null ? null : '1', terminGun: y === null ? 5 : null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null,
-        kontrolListesi: [], bilesenler: i === 0 && y !== null ? [{ malzemeNo: hm, miktar: '0.1' }] : [], ...(sablon[i] === 'h' ? { donusKontrolu: 'adet_hasar' as const } : {}),
+        kontrolListesi: [], bilesenler: (i === 0 || (dalli && i === 1)) && y !== null ? [{ malzemeNo: hm, miktar: '0.1' }] : [], ...(sablon[i] === 'h' ? { donusKontrolu: 'adet_hasar' as const } : {}),
+        ...(dalli ? { ...(i < 2 ? { dal: i === 0 ? 'A' : 'B' } : {}), onculler: i < 2 ? [] : [10, 20].map((opNo) => ({ opNo, tur: 'bekleyen' as const, devirAdedi: null })) } : {}),
         ...(muayene && y === null ? { kontrolTuru: 'kaynakta' as const, muayeneSuresiSaat: 1 } : {}),
       });
     }
@@ -102,6 +104,7 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
     const r = await o().vt.tx((db) => uretimEmriAc(db, planci, { projeId, malzemeNo: ym, adet, teslim: null, kaynakRotaRevizyonId: rev, stoktanRezerve: false, isEmirleri }));
     const [id, ie] = [r.uretimEmriId, [...r.isEmriIdleri]];
     if (yerler[0] != null) await hammaddeVer(yerler[0].id, String(adet / 5));
+    if (dalli && yerler[1] != null) await hammaddeVer(yerler[1].id, String(adet / 5));
     for (const [i, n] of sayilan.entries()) {
       if (n === null) continue;
       await o().vt.tx((db) => sayimKanaliyla(db, 'terminal', async () => {
@@ -266,6 +269,39 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
     assert.ok(k.uyarilar.includes(`OP 20: Dönüş ${sp.no} (kalan 100 adet) siparişine yazılır.`), k.uyarilar.join(' | '));
     assert.ok(k.uyarilar.some((u) => /2 .*red/.test(u)), k.uyarilar.join(' | '));
     assert.deepEqual(await teslimler(sp.id), [20]);
+  });
+
+  test('5057: dalları birleştiren fasona depo çıkışıyla ve onaylı aşımla gidilir; bir dalın parçası yerinde yoksa hiçbir iz kalmaz', async () => {
+    const kurulum = async () => {
+      const e = await kur({ adet: 10, sablon: ['m', 'm', 'f'], sayilan: [10, 10], biten: 2, dalli: true, firma: await firmaAc(true) });
+      const b = await istek<{ kalemIdleri: number[] }>('yonetici', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`fason:${String(e.ie[2]!)}`], tasima: 'firma' });
+      assert.equal(b.durum, 200, b.ham);
+      return { e, f: e.ie[2]!, cikis: `/stok/depo-sevk/${String(b.govde.kalemIdleri[0])}/cikis`, gidis: `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.ie[2]!)}/fason-gidis` };
+    };
+    const a = await kurulum();
+    const c = await istek('yonetici', 'POST', a.cikis);
+    assert.deepEqual([c.durum, (await fasonlar(a.f)).length], [200, 1], c.ham);
+    const z = await kurulum();
+    assert.equal((await istek('yonetici', 'POST', z.gidis, { adet: 12, engelOnayi: true })).durum, 200);
+    const x = await kurulum();
+    await o().sahip.sorgu('DELETE FROM stok_bakiye b USING stok_konum k WHERE k.id = b.konum_id AND k.istasyon_id = $1', [x.e.ist[1]]);
+    const once = await izler();
+    for (const [yol, g] of [[x.gidis, { adet: 10 }], [x.cikis, undefined]] as const) {
+      const r = await istek('yonetici', 'POST', yol, g);
+      assert.equal(r.durum, 409, r.ham);
+      assert.match(r.govde.mesaj ?? '', /OP 20: stokta 0 adetlik parça var\. Gidiş yazılmadı; eksik parçanın/);
+    }
+    assert.deepEqual([await izler(), await fasonlar(x.f)], [once, []]);
+  });
+
+  test('5057: tek öncüllü fasonda parça yoksa gidiş yine yazılır ve taşınamayan adet döner (4000)', async () => {
+    const e = await kur({ adet: 10, sablon: ['m', 'f'], sayilan: [10], biten: 1 });
+    const gonder = (adet: number, ek = {}) => istek<{ tasinamayan: number | null }>('yonetici', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.ie[1]!)}/fason-gidis`, { adet, ...ek });
+    assert.equal((await gonder(4)).govde.tasinamayan, 0);
+    await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE uretim_emri_id = $1', [e.id]);
+    await o().sahip.sorgu('DELETE FROM stok_bakiye b USING stok_konum k WHERE k.id = b.konum_id AND k.istasyon_id = $1', [e.ist[0]]);
+    const c = await gonder(6);
+    assert.deepEqual([c.durum, c.govde.tasinamayan, (await fasonlar(e.ie[1]!)).length], [200, 6, 2]);
   });
 
   test('T12, T12i: giden en yeniden azalır, firmada kalanın altına inmez; azalış aynı kayıttaki dönüşten önce yazılır', async () => {

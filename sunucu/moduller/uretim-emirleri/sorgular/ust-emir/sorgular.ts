@@ -57,6 +57,9 @@ export interface UstEmirSatiri {
   besledigiDugum: string | null;
   // 4298: 'eski' emirde fason arkasına kendiliğinden kontrol adımı ve aktarım; 'rota' emirde kontrol rotadan gelir, dönüş hep girişle.
   kontrolModeli: KontrolModeli;
+  // 5069: hatalı parçanın kolu: adedi parçadır ve bu emrin mamul adedinden düşülmemiştir; carpan bir mamulün parçası. Öteki emirde ikisi de null.
+  parcaEmirId: number | null;
+  parcaCarpani: number | null;
   surum: number;
 }
 
@@ -69,7 +72,8 @@ const UST = `e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS
   e.teslim_bagli AS "teslimBagli", e.siparis_parti_id AS "siparisPartiId", e.siparis_takvim_id AS "siparisTakvimId",
   e.acilis_kaynagi AS "acilisKaynagi", uretim_emri_smartes_yonetir_mi(e.acilis_kaynagi, e.smartes_yonetim) AS "smartesYonetiyor", e.rota_bekliyor AS "rotaBekliyor",
   e.parca_revizyon_kodu AS "parcaRevizyonKodu", e.parca_cizim_belge_id AS "parcaCizimBelgeId", e.parca_cizim_revizyon_id AS "parcaCizimRevizyonId", e.ust_kayit AS "ustKayit",
-  e.telafi_kaynak_emir_id AS "telafiKaynakEmirId", e.besledigi_emir_id AS "besledigiEmirId", e.besledigi_dugum AS "besledigiDugum", e.kontrol_modeli AS "kontrolModeli", e.surum`;
+  e.telafi_kaynak_emir_id AS "telafiKaynakEmirId", e.besledigi_emir_id AS "besledigiEmirId", e.besledigi_dugum AS "besledigiDugum", e.kontrol_modeli AS "kontrolModeli",
+  e.parca_emir_id AS "parcaEmirId", e.parca_carpani AS "parcaCarpani", e.surum`;
 
 // Liste iş emirli emirleri ya da arşivi verir; bugünkü adımsız (istasyonlu) emir bu listede yoktur.
 // Arşiv ve proje listesi bütün durumları verir; ana liste `hepsi` değilse yalnız açık emirleri (kart #1323).
@@ -140,6 +144,8 @@ export function acikEmirCizimleriniGetir(db: Db, belgeId: number, malzemeNolar: 
   );
 }
 
+// Hatalı parçanın kolu (5069): parçanın çıktığı emir ve o adımda bir mamulün parçası.
+export interface ParcaKolu { emirId: number; carpan: number }
 export interface UstEmirYazisi {
   parcaNo: string;
   parcaAd: string;
@@ -176,6 +182,7 @@ export interface UstEmirYazisi {
   parcaRevizyonu?: { kod: string | null; belgeId: number; revizyonId: number } | null;
   besledigiEmirId?: number | null;
   besledigiDugum?: string | null;
+  parca?: ParcaKolu | null;
 }
 
 export async function ustEmirEkle(db: Db, e: UstEmirYazisi, acanId: number): Promise<number> {
@@ -183,13 +190,13 @@ export async function ustEmirEkle(db: Db, e: UstEmirYazisi, acanId: number): Pro
     `INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no, kaynak_rota_revizyonu_id, oncelik, baslangic, teslim,
        aciklama, durum, ust_emir_id, bolunme_sira, birlesme_op_no, emir_turu, emir_no, proje_id, siparis_satiri_id, patlatma_id,
        teslim_bagli, siparis_parti_id, acilis_kaynagi, rota_bekliyor, eski_revizyon_gerekcesi, parca_revizyon_kodu, parca_cizim_belge_id, parca_cizim_revizyon_id,
-       telafi_kaynak_emir_id, besledigi_emir_id, besledigi_dugum, kontrol_modeli, smartes_no)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10::date, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33) RETURNING id`,
+       telafi_kaynak_emir_id, besledigi_emir_id, besledigi_dugum, kontrol_modeli, smartes_no, parca_emir_id, parca_carpani)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10::date, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35) RETURNING id`,
     [e.parcaNo, e.parcaAd, e.adet, e.istasyonId, acanId, e.malzemeNo, e.kaynakRotaRevizyonId, e.oncelik, e.baslangic, e.teslim, e.aciklama, e.durum,
       e.ustEmirId ?? null, e.bolunmeSira ?? null, e.birlesmeOpNo ?? null, e.emirTuru, e.emirNo ?? null, e.projeId ?? null,
       e.siparisSatiriId ?? null, e.patlatmaId ?? null, e.teslimBagli ?? false, e.siparisPartiId ?? null, e.acilisKaynagi ?? null, e.rotaBekliyor ?? false,
       e.eskiRevizyonGerekcesi ?? null, e.parcaRevizyonu?.kod ?? null, e.parcaRevizyonu?.belgeId ?? null, e.parcaRevizyonu?.revizyonId ?? null,
-      e.telafiKaynakEmirId ?? null, e.besledigiEmirId ?? null, e.besledigiDugum ?? null, e.kontrolModeli, e.smartesNo ?? null],
+      e.telafiKaynakEmirId ?? null, e.besledigiEmirId ?? null, e.besledigiDugum ?? null, e.kontrolModeli, e.smartesNo ?? null, e.parca?.emirId ?? null, e.parca?.carpan ?? null],
   );
   if (satir === null) throw new Error('Üretim emri eklenemedi.');
   return satir.id;
@@ -341,6 +348,8 @@ export interface AltPartiSatiri {
   adet: number;
   durum: EmirDurumu;
   birlesmeOpNo: number | null;
+  // 5069: adedi parça olan kol; üst emrin mamul adediyle toplanmaz.
+  parcaKolu: boolean;
 }
 
 // Verilen emirlerin bütün alt partileri (torunlar dahil); bölme ağacı derinlik sınırsızdır.
@@ -348,11 +357,11 @@ export interface AltPartiSatiri {
 export function altPartilerGetir(db: Db, idler: readonly number[]): Promise<AltPartiSatiri[]> {
   return db.sorgu<AltPartiSatiri>(
     `WITH RECURSIVE agac AS (
-       SELECT id, ust_emir_id, bolunme_sira, adet, durum, birlesme_op_no FROM uretim_emri WHERE ust_emir_id = ANY($1::int[])
+       SELECT id, ust_emir_id, bolunme_sira, adet, durum, birlesme_op_no, parca_emir_id FROM uretim_emri WHERE ust_emir_id = ANY($1::int[])
        UNION
-       SELECT e.id, e.ust_emir_id, e.bolunme_sira, e.adet, e.durum, e.birlesme_op_no FROM uretim_emri e JOIN agac a ON e.ust_emir_id = a.id
+       SELECT e.id, e.ust_emir_id, e.bolunme_sira, e.adet, e.durum, e.birlesme_op_no, e.parca_emir_id FROM uretim_emri e JOIN agac a ON e.ust_emir_id = a.id
      )
-     SELECT id, ust_emir_id AS "ustEmirId", bolunme_sira AS "bolunmeSira", adet, durum, birlesme_op_no AS "birlesmeOpNo" FROM agac ORDER BY id`,
+     SELECT id, ust_emir_id AS "ustEmirId", bolunme_sira AS "bolunmeSira", adet, durum, birlesme_op_no AS "birlesmeOpNo", parca_emir_id IS NOT NULL AS "parcaKolu" FROM agac ORDER BY id`,
     [[...idler]],
   );
 }
@@ -423,6 +432,7 @@ export interface BirlesenKolSatiri {
   adet: number;
   // Kolun son biten iş emrinin sağlamı; kol hiç adım bitirmediyse null (parçalar olduğu gibi katıldı).
   cikis: number | null;
+  parcaKolu: boolean;
 }
 
 // Bu emre katılmış kollar: elde kalan hesabı katıldıkları adıma gelen sağlamı sayar.
@@ -430,9 +440,35 @@ export const birlesenKollarGetir = (db: Db, hedefId: number): Promise<BirlesenKo
 export function emirlereBirlesenKollar(db: Db, hedefIdleri: readonly number[]): Promise<(BirlesenKolSatiri & { hedefId: number })[]> {
   return db.sorgu(
     `SELECT e.birlestigi_emir_id AS "hedefId", e.id, e.ust_emir_id AS "ustEmirId", e.bolunme_sira AS "bolunmeSira", e.birlesme_op_no AS "birlesmeOpNo", e.adet,
-            (SELECT i.saglam_adet FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum = 'tamam' ORDER BY i.sira DESC LIMIT 1) AS cikis
+            (SELECT i.saglam_adet FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum = 'tamam' ORDER BY i.sira DESC LIMIT 1) AS cikis,
+            e.parca_emir_id IS NOT NULL AS "parcaKolu"
        FROM uretim_emri e WHERE e.birlestigi_emir_id = ANY($1::int[]) ORDER BY e.id`,
     [[...hedefIdleri]],
+  );
+}
+
+// 5069: adedi parça olan hatalı kolları emir başına. kaynak: parça bu emirden ayrıldı (adımı burada yapılmadı); gelir: kol bu emre katılır.
+// Kolun son adımından ayrılan parça kardeş koldur: kaynağı kol, katılacağı yer üst emirdir. sira: hatalı adımın bu emirdeki sırası. cikan: kolun
+// getirdiği parça, katılana kadar null. Hatalı kaydı koldan sonra yazılır; o ana kadar adım kolun kopyasından okunur. Kaydı iptal edilen kolun
+// parçası emre dönmüştür, gelmez.
+export interface ParcaKoluSatiri {
+  emirId: number; id: number; kaynak: boolean; gelir: boolean; sira: number | null; birlesmeOpNo: number | null; adet: number; carpan: number; acik: boolean; cikan: number | null;
+}
+export function parcaKollariGetir(db: Db, emirIdleri: readonly number[]): Promise<ParcaKoluSatiri[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<ParcaKoluSatiri>(
+    `SELECT x.id AS "emirId", k.id, k.parca_emir_id = x.id AS kaynak, COALESCE(k.birlestigi_emir_id, k.ust_emir_id) = x.id AS gelir,
+            (SELECT a.sira FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = x.id AND a.op_no = COALESCE(h.op_no,
+              (SELECT i.op_no FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = k.id ORDER BY i.sira DESC LIMIT 1))) AS sira,
+            k.birlesme_op_no AS "birlesmeOpNo", k.adet, k.parca_carpani AS carpan, k.durum NOT IN ('iptal', 'bitti') AS acik,
+            CASE WHEN k.birlestigi_emir_id IS NOT NULL THEN COALESCE((SELECT i.saglam_adet FROM uretim_emirleri_is_emri i
+              WHERE i.uretim_emri_id = k.id AND i.durum = 'tamam' ORDER BY i.sira DESC LIMIT 1), k.adet) END AS cikan
+       FROM uretim_emri k
+       JOIN unnest($1::int[]) x(id) ON x.id IN (k.parca_emir_id, COALESCE(k.birlestigi_emir_id, k.ust_emir_id))
+       LEFT JOIN LATERAL (SELECT i.op_no, h.iptal_zamani FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
+                           WHERE h.hedef_emir_id = k.id AND h.uretim_emri_id <> k.id ORDER BY h.id LIMIT 1) h ON true
+      WHERE k.parca_emir_id IS NOT NULL AND h.iptal_zamani IS NULL ORDER BY k.id`,
+    [[...new Set(emirIdleri)]],
   );
 }
 
@@ -741,11 +777,12 @@ export function satirlarinEmirTakvimleriGetir(db: Db, satirIdleri: readonly numb
 }
 
 // Açılış önerisi: satıra bağlı bütün emirlerin adet toplamı, iptal hariç. Bölmede ana emrin adedi alt partiye geçtiği için partiler de
-// sayılır (4282 madde 7; üst kayıt 0 adetle girer). Birleşip kapanan parti iptal yazılır, adedi hedefinde sayılır.
+// sayılır (4282 madde 7; üst kayıt 0 adetle girer). Birleşip kapanan parti iptal yazılır, adedi hedefinde sayılır. Adedi parça olan kol
+// (5069) sayılmaz: mamulü üst emrin adedindedir.
 export function satirlarinAcikAdetleri(db: Db, satirIdleri: readonly number[]): Promise<{ satirId: number; adet: string }[]> {
   return db.sorgu(
     `SELECT siparis_satiri_id AS "satirId", sum(adet)::text AS adet FROM uretim_emri
-      WHERE siparis_satiri_id = ANY($1::int[]) AND durum <> 'iptal' GROUP BY siparis_satiri_id`,
+      WHERE siparis_satiri_id = ANY($1::int[]) AND durum <> 'iptal' AND parca_emir_id IS NULL GROUP BY siparis_satiri_id`,
     [[...new Set(satirIdleri)]]);
 }
 
@@ -754,7 +791,7 @@ export function satirlarinAcikAdetleri(db: Db, satirIdleri: readonly number[]): 
 export function satirlarinGelirAdetleri(db: Db, satirIdleri: readonly number[]): Promise<{ satirId: number; adet: string }[]> {
   return db.sorgu(
     `SELECT siparis_satiri_id AS "satirId", sum(adet)::text AS adet FROM uretim_emri
-      WHERE siparis_satiri_id = ANY($1::int[]) AND durum <> 'iptal' AND emir_turu NOT IN ('telafi', 'rework') GROUP BY siparis_satiri_id`,
+      WHERE siparis_satiri_id = ANY($1::int[]) AND durum <> 'iptal' AND parca_emir_id IS NULL AND emir_turu NOT IN ('telafi', 'rework') GROUP BY siparis_satiri_id`,
     [[...new Set(satirIdleri)]]);
 }
 
@@ -769,7 +806,7 @@ export function satirlarinGelirEmirleri(
   return db.sorgu(
     `SELECT e.siparis_satiri_id AS "satirId", e.id AS "emirId", e.durum, e.adet::text AS adet, ${KAPANIS_SAGLAMI('e')} AS saglam,
             e.baslama::text AS baslama, e.bitis::text AS bitis FROM uretim_emri e
-      WHERE e.siparis_satiri_id = ANY($1::int[]) AND e.durum <> 'iptal' AND e.emir_turu NOT IN ('telafi', 'rework') ORDER BY e.siparis_satiri_id, e.id`,
+      WHERE e.siparis_satiri_id = ANY($1::int[]) AND e.durum <> 'iptal' AND e.parca_emir_id IS NULL AND e.emir_turu NOT IN ('telafi', 'rework') ORDER BY e.siparis_satiri_id, e.id`,
     [[...new Set(satirIdleri)]]);
 }
 
@@ -917,7 +954,7 @@ export function acikEmirCiktilariGetir(db: Db, malzemeNolar: readonly number[]):
          SELECT i.id FROM uretim_emirleri_is_emri i
           WHERE i.uretim_emri_id = e.id AND (i.dugum IS NULL OR i.dugum = '0') AND i.durum <> 'iptal'
           ORDER BY i.sira DESC LIMIT 1) s ON true
-      WHERE e.malzeme_no = ANY($1::int[]) AND e.durum IN ('planli', 'basladi') AND NOT e.arsiv AND NOT e.ust_kayit
+      WHERE e.malzeme_no = ANY($1::int[]) AND e.durum IN ('planli', 'basladi') AND NOT e.arsiv AND NOT e.ust_kayit AND e.parca_emir_id IS NULL
       ORDER BY e.id`,
     [[...new Set(malzemeNolar)]],
   );
