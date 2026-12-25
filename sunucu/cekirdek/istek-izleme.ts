@@ -35,14 +35,14 @@ export interface SurenIstek {
   sureMs: number;
 }
 
-interface Suren { yontem: string; adres: string; kisi: () => number | null; basla: number }
+interface Suren { yontem: string; adres: string; kisi: () => number | null; basla: number; kalip: string | null }
 
 const suren = new Map<number, Suren>();
 let sonKimlik = 0;
 
-export function istekBasladi(yontem: string, adres: string, kisi: () => number | null, simdi: number = Date.now()): number {
+export function istekBasladi(yontem: string, adres: string, kisi: () => number | null, simdi: number = Date.now(), kalip: string | null = null): number {
   sonKimlik += 1;
-  suren.set(sonKimlik, { yontem, adres, kisi, basla: simdi });
+  suren.set(sonKimlik, { yontem, adres, kisi, basla: simdi, kalip });
   return sonKimlik;
 }
 
@@ -53,13 +53,20 @@ export interface BitenIstek {
   durum: number;
   sureMs: number;
   hata: string | null;
+  // Uç tanımındaki yol kalıbı (kimliksiz); eşleşen uç yoksa verilmez.
+  kalip?: string | null;
 }
 
 let sonBiten: (BitenIstek & { an: number }) | null = null;
+// Takılma anında birlikte bitenler; yalnız suçluyu bulmak için, en çok bu kadar.
+const AZAMI_SON_BITEN = 50;
+const sonBitenler: { yontem: string; kalip: string | null; sureMs: number; an: number }[] = [];
 
 export function istekBitti(kimlik: number, biten: BitenIstek, simdi: number = Date.now()): void {
   suren.delete(kimlik);
   sonBiten = { ...biten, an: simdi };
+  sonBitenler.push({ yontem: biten.yontem, kalip: biten.kalip ?? null, sureMs: biten.sureMs, an: simdi });
+  if (sonBitenler.length > AZAMI_SON_BITEN) sonBitenler.shift();
   if (biten.kisiId !== null && YAZMA_YONTEMLERI.has(biten.yontem)) tekrarKaydet(biten, simdi);
 }
 
@@ -129,6 +136,21 @@ export interface TakilmaAni {
   // Takılma anında süren istekler ve en son biten istek: takılmanın suçlusu bunlardan biridir.
   suren: SurenIstek[];
   sonBiten: (BitenIstek & { an: number }) | null;
+  // Takılmanın bağlanabildiği tek uç; birden çok aday varsa null (tahmin edilmez).
+  suphe: { yontem: string; kalip: string } | null;
+}
+
+interface Aday { yontem: string; kalip: string | null; sureMs: number }
+
+// Ana hattı tutan istek takılmanın en az yarısı kadar sürmüştür. Takılma bitince sırada bekleyenler de aynı anda cevaplanır ama
+// onlar yeni başlamıştır. Önce o sırada bitenlere, biten yoksa sürenlere bakılır; tek uç kalmıyorsa söylenmez.
+export function takilmaSuphesi(takilmaMs: number, bitenler: readonly Aday[], surenler: readonly Aday[]): TakilmaAni['suphe'] {
+  const uclar = (adaylar: readonly Aday[]): Map<string, Aday> =>
+    new Map(adaylar.filter((a) => a.sureMs >= takilmaMs / 2).map((a) => [`${a.yontem} ${a.kalip ?? ''}`, a]));
+  const biten = uclar(bitenler);
+  const adaylar = biten.size > 0 ? biten : uclar(surenler);
+  const [tek] = adaylar.values();
+  return adaylar.size === 1 && tek !== undefined && tek.kalip !== null ? { yontem: tek.yontem, kalip: tek.kalip } : null;
 }
 
 const takilmalar: TakilmaAni[] = [];
@@ -152,7 +174,12 @@ export function takilmaIzleyiciBaslat(isinmaMs: number = TAKILMA_ISINMA_MS): () 
     const gecikme = simdi - beklenen;
     beklenen = simdi + TAKILMA_OLCUM_ARALIGI_MS;
     if (gecikme < ayar.takilmaEsikMs || simdi - baslangic < isinmaMs) return;
-    takilmalar.push({ an: simdi, takilmaMs: gecikme, suren: surenIstekler(simdi), sonBiten });
+    const surenler = surenIstekler(simdi);
+    const suphe = takilmaSuphesi(
+      gecikme, sonBitenler.filter((b) => b.an >= simdi - gecikme),
+      [...suren.values()].map((s) => ({ yontem: s.yontem, kalip: s.kalip, sureMs: simdi - s.basla })),
+    );
+    takilmalar.push({ an: simdi, takilmaMs: gecikme, suren: surenler, sonBiten, suphe });
     if (takilmalar.length > AZAMI_TAKILMA) takilmalar.shift();
   }, TAKILMA_OLCUM_ARALIGI_MS);
   zamanlayici.unref();
@@ -166,6 +193,7 @@ export function izlemeyiSifirla(): void {
   seriler.clear();
   takilmalar.length = 0;
   sonBiten = null;
+  sonBitenler.length = 0;
   ayar = { ...VARSAYILAN_IZLEME_AYARI };
 }
 

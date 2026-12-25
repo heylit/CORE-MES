@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { FastifyInstance } from 'fastify';
 import { HATA_ILETISI_AZAMI, ekranAdiTemizle, ekranIstegiSay, istekBasladi, istekBitti, takilmaIzleyiciBaslat } from './istek-izleme.ts';
 import { istekKisisi } from './red-kaydi.ts';
+import { ucKalibi } from './sorun-bildirimi.ts';
 
 interface Sayac {
   sorgu: number;
@@ -120,7 +121,7 @@ export function istekOlcumunuKur(app: FastifyInstance, secenek: OlcumSecenegi = 
   app.addHook('onRequest', (istek, _yanit, bitti) => {
     const sayac: Sayac = { sorgu: 0 };
     sayaclar.set(istek, sayac);
-    izlemeKimlikleri.set(istek, istekBasladi(istek.method, istek.url.split('?', 1)[0] ?? '', () => istekKisisi(istek)));
+    izlemeKimlikleri.set(istek, istekBasladi(istek.method, istek.url.split('?', 1)[0] ?? '', () => istekKisisi(istek), Date.now(), ucKalibi(istek.routeOptions.url)));
     istekte.run(sayac, bitti);
   });
   app.addHook('onError', (istek, _yanit, hata, bitti) => {
@@ -148,7 +149,7 @@ export function istekOlcumunuKur(app: FastifyInstance, secenek: OlcumSecenegi = 
     ekranIstegiSay(ekranAdiTemizle(istek.headers['x-tc-ekran']), olcum.kisiId);
     const izlemeKimligi = izlemeKimlikleri.get(istek);
     if (izlemeKimligi !== undefined) {
-      istekBitti(izlemeKimligi, { yontem: olcum.yontem, adres: olcum.adres, kisiId: olcum.kisiId, durum: olcum.durum, sureMs, hata: hatalar.get(istek) ?? null });
+      istekBitti(izlemeKimligi, { yontem: olcum.yontem, adres: olcum.adres, kisiId: olcum.kisiId, durum: olcum.durum, sureMs, hata: hatalar.get(istek) ?? null, kalip: ucKalibi(olcum.yol ?? undefined) });
     }
     if (sureMs >= yavasMs) istek.log.warn(olcum, 'Yavaş uç');
     else istek.log.info(olcum, 'Uç süresi');

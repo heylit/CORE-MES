@@ -6,6 +6,8 @@ import { ekranAcilisTemizligi } from './ekran-acilis.ts';
 import { ekranHatasiTemizligi } from './ekran-hatasi.ts';
 import { kapanmaTemizligi } from './kapanma.ts';
 import { vtIstatistigiOku } from './sorgular.ts';
+import { SORUN_ISI } from './sorun/kurallar.ts';
+import { SORUN_YAZIM_TURU_MS, sorunTemizligi, surecYazici } from './sorun/servis.ts';
 import { surecYuku } from './yuk.ts';
 
 // Dakikalık metrik turu (kart 1660-1663): ölçer, dakikayı ve bitmiş saatin özetini yazar, süresi geçeni siler;
@@ -25,6 +27,15 @@ export const isler = [
       await ekranHatasiTemizligi(db, new Date());
       // Ekran açılış ölçüsü 90 gün (4625).
       await ekranAcilisTemizligi(db, new Date());
+      // Sorun örnekleri ve kapanmış sorunlar 90 gün (5110).
+      await sorunTemizligi(db, new Date());
     },
+  }),
+  // Kuyruktaki sorunları yazar. İş havuzunu kullanır: istek havuzu dolduğu için doğan hata o havuzdan bağlantı istemez.
+  isTanimi({
+    ad: SORUN_ISI,
+    aralikMs: SORUN_YAZIM_TURU_MS,
+    ilkGecikmeMs: 0,
+    txDisi: (vt, gunluk) => surecYazici.tur(vt, gunluk),
   }),
 ];

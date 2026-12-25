@@ -14,7 +14,8 @@ import { istekIziniKur, istekIziUret, izKarisimi } from './istek-izi.ts';
 import { cihazEngeliKapisiniKur } from './cihaz-engeli.ts';
 import { istekSiniriniKapiyaKur } from './istek-siniri.ts';
 import { istekOlcumunuKur } from './istek-olcumu.ts';
-import { adresYokKaydet, istekKisisiniIsaretle, isleyiciReddiniKaydet } from './red-kaydi.ts';
+import { adresYokKaydet, istekKisisiniIsaretle, isleyiciReddiniKaydet, istekKisisi } from './red-kaydi.ts';
+import { sunucuHatasiniBildir, ucKalibi } from './sorun-bildirimi.ts';
 import { genelAramaUcu, kaynaklariKesfet } from './kayit-aramasi.ts';
 import { surecGunlugunuKur, varsayilanGunlukDizini, type GunlukYazici } from './gunluk-dosyasi.ts';
 import { surecOlayGunlugunuKur } from './olay-gunlugu.ts';
@@ -177,10 +178,13 @@ export function hataYonetiminiKur(app: FastifyInstance, kimlik?: Kimlik): void {
     if (uyari) istek.log.warn({ err: vtHataIzi(hata) ?? hata }, uyari);
     // Cevap hangi kısıt olduğunu söylemez; ön denetimden kaçan kural yalnız buradan bulunur.
     if (kisit) istek.log.info({ kisit }, 'Kısıt ihlali');
-    if (durum >= HATA_DURUMU.SUNUCU) void yanit.header(HATA_KODU_BASLIGI, istek.id);
+    if (durum >= HATA_DURUMU.SUNUCU) {
+      void yanit.header(HATA_KODU_BASLIGI, istek.id);
+      sunucuHatasiniBildir({ hata, yontem: istek.method, uc: ucKalibi(istek.routeOptions.url), kisiId: istekKisisi(istek), istekKodu: istek.id });
+    }
     if (hata instanceof UygulamaHatasi && hata.kod === 'YETKI_YOK') {
       // Uç tanımındaki yol kalıbı yazılır (kapının yazdığıyla aynı biçim); adresteki kimlik yazılmaz.
-      const kalip = istek.routeOptions.url?.replace(/^\/api(?=\/)/, '') ?? null;
+      const kalip = ucKalibi(istek.routeOptions.url);
       isleyiciReddiniKaydet(istek, kalip, hata.message === KAPSAM_DISI_ILETISI);
     }
     return yanit.code(durum).send(govde);

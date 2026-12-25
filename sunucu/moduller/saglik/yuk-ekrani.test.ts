@@ -57,7 +57,7 @@ describe('yük kuralları (saf)', () => {
 
 describe('yük toplayıcı', () => {
   const tekrar = (sayi: number, durum: number, sonAn: number): TekrarSerisi => ({ kisiId: 12, yontem: 'POST', adres: '/plan/hesapla', sayi, hatali: durum >= 400 ? sayi - 1 : 0, cakisma: 0, sonDurum: durum, sonHata: durum >= 400 ? 'Önceki çözüm sürüyor' : null, ilkAn: sonAn - 1000, sonAn });
-  const takilma = (an: number): TakilmaAni => ({ an, takilmaMs: 640.4, suren: [{ yontem: 'POST', adres: '/plan/hesapla', kisiId: 12, sureMs: 38_040 }], sonBiten: null });
+  const takilma = (an: number): TakilmaAni => ({ an, takilmaMs: 640.4, suren: [{ yontem: 'POST', adres: '/plan/hesapla', kisiId: 12, sureMs: 38_040 }], sonBiten: null, suphe: null });
 
   function kaynakKur() {
     let an = Date.parse('2026-11-24T10:00:00.000Z');

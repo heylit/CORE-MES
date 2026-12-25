@@ -8,6 +8,7 @@ import { gunlukKur } from './gunluk.ts';
 import { istekIziUret, izIle } from './istek-izi.ts';
 import type { Gunluk, HamGunluk } from './gunluk.ts';
 import { UygulamaHatasi } from './hata.ts';
+import { isHatasiniBildir } from './sorun-bildirimi.ts';
 
 export const IS_ADI = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const EN_KISA_ARALIK_MS = 1000;
@@ -397,6 +398,7 @@ export function zamanlayiciKur({ vt, gunluk, isler, kalici = false }: Zamanlayic
       kayit.sonSonuc = 'hata';
       kayit.sonNeden = null;
       kayit.sonHata = hataOzeti(hata);
+      isHatasiniBildir({ ad: is.ad, hata });
       try {
         gunluk.error({ err: vtHataIzi(hata) ?? hata }, `Zamanlanmış iş hatası: ${is.ad}`);
       } catch {

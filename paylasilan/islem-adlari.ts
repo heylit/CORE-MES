@@ -197,7 +197,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'rota.sartname-yaz': 'İşlem şartnamesi yazma',
   'rota.sartname-yayinla': 'İşlem şartnamesi yayınlama',
   'guvenlik.oku': 'Güvenlik alarmlarını, girişleri ve oturumları görme',
-  'guvenlik.yonet': 'Güvenlik alarmını onaylama ve kapatma, oturum kapatma',
+  'guvenlik.yonet': 'Güvenlik alarmını onaylama ve kapatma, oturum kapatma, sorun kaydının durumunu değiştirme',
   'idari-isler.oku': 'İdari işleri ve bütün tesis taleplerini görme',
   'idari-isler.talep-ac': 'Kendi adına tesis talebi açma ve kendi taleplerini görme',
   'idari-isler.talep-yonet': 'Tesis talebini üstlenme, kapatma ve reddetme',
