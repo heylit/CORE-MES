@@ -302,7 +302,7 @@ test.describe('bekletme (3050 a)', () => {
 // Sabit cevap: gerçek sunucuya gidilmez (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836); istenen emir için tek eksik kalemli ihtiyaç döner, sözleşmeye karşı doğrulanır.
 const eksikliIhtiyac = (page: Page) => page.route(/\/api\/recete-rota\/malzeme-ihtiyaci\?/, (r) => {
   const emirId = Number(new URL(r.request().url()).searchParams.get('emir') ?? '2');
-  const satir = { malzemeNo: 1, kod: 'ORN-HM-01', ad: 'Örnek çubuk', birim: 'adet', brut: '10', verilen: '0', stoktan: '0', alinacak: '7', rezerve: null, satinAlma: null };
+  const satir = { malzemeNo: 1, kod: 'ORN-HM-01', ad: 'Örnek çubuk', birim: 'adet', brut: '10', verilen: '0', stoktan: '0', disaridan: '0', alinacak: '7', rezerve: null, satinAlma: null };
   return r.fulfill({ json: malzemeIhtiyaciCevabi.parse({ stokGorunur: true, satinAlmaGorunur: true, emirler: [{ emirId, hammadde: [satir], yanUrun: [], eksikler: [satir], uyarilar: [] }] }) });
 });
 
