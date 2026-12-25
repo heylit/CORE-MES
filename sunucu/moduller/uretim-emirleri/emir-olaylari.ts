@@ -15,6 +15,24 @@ export interface EmirIptalOlayi {
   kisiId: number;
 }
 
+// 5098: biten emir, adımının bitişi geri alınınca yeniden açıldı. Stok, bitişte kalkan malzeme ayırmasını boşta duran kadar geri verir.
+// 'yok': bitişte kalkan ayırma yoktu; 'eksik': bir kısmı ya da hepsi başka işe gitmiş.
+export interface EmirYenidenAcildiOlayi {
+  uretimEmriId: number;
+  kisiId: number;
+}
+export type AyirmaSonucu = 'yok' | 'tam' | 'eksik';
+type AyirmayiGeriVer = (db: Db, olay: EmirYenidenAcildiOlayi) => Promise<AyirmaSonucu>;
+let ayirmayiGeriVeren: AyirmayiGeriVer | null = null;
+// Önceki kaydı döner (testler kendi kaydını bırakır).
+export function ayirmayiGeriVerenKaydet(c: AyirmayiGeriVer | null): AyirmayiGeriVer | null {
+  const onceki = ayirmayiGeriVeren;
+  ayirmayiGeriVeren = c;
+  return onceki;
+}
+export const ayirmayiGeriVer = (db: Db, olay: EmirYenidenAcildiOlayi): Promise<AyirmaSonucu> =>
+  ayirmayiGeriVeren === null ? Promise.resolve('yok') : ayirmayiGeriVeren(db, olay);
+
 // Parti üst emre birleşti (elle birleştirme ya da planlı kolun katılması): kaynak iptale geçer, üretim hedefte sürer. Stok kaynağın
 // ayrılanını hedefe taşır; açık istekler kapanmaz. istekleriKapat: parti elle üst emrine döndü (4673); parça üstün işidir, partinin
 // malzeme isteği iptaldeki gibi düşer.
