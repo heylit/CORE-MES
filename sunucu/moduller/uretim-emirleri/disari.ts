@@ -832,6 +832,7 @@ export const emirIptalEt = isEmri.adimliIptal;
 // Stok (UE12-UE14, K-080).
 export const emirNolari = isEmri.emirNolari;
 export const isEmriOzeti = isEmri.isEmriOzeti;
+export const adimdakiAdet = isEmri.adimdakiAdet;
 // Toplu sürüm (2431): satın alma kalem bağları gibi listeler iş emri başına sorgu atmasın.
 export const isEmriOzetleri = isEmri.isEmriOzetleri;
 // 3346: SmartES gönderim rozeti; emirlerin adımları ve emrin durumu, yetki denetlemez.
