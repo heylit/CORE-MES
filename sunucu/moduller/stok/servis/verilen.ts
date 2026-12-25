@@ -16,9 +16,35 @@ export const ihtiyacaVerilen = async (db: Db, emirIdler: readonly number[]): Pro
 // çekmediği kadardır: malzemeyi çeken adımı bitmiş işte (dağıtılmış ana emir dahil) kaybolan işlenmiş parçadır, ham malzemeyi kimse çekmez.
 // Ayrılan önce okunur: arada sayılan parça iki okumada da görünür, bekleyen fazla değil az çıkar.
 export async function hamBekleyenler(db: Db, emirIdler: readonly number[], malzemeId?: number): Promise<Map<number, Map<number, bigint>>> {
+  const sonuc = new Map<number, Map<number, bigint>>();
+  for (const x of await hamIhtiyaclari(db, emirIdler, malzemeId)) {
+    const bekleyen = x.istenen - x.ayrilan;
+    if (bekleyen > 0n) sonuc.set(x.malzemeId, (sonuc.get(x.malzemeId) ?? new Map<number, bigint>()).set(x.emirId, bekleyen));
+  }
+  return sonuc;
+}
+// 5162: sayımı geri alınan malzeme, emrin henüz isteyeceği kadar ona ayrılı kalır; fazla sayılmış parçanınki serbest kalır. Yalnız bu
+// düzeltmenin artırdığı ayırma azaltılır: önceden ayrılmış olana dokunulmaz.
+export async function geriDonenAyirmayiSinirla(db: Db, emirId: number, geriAl: () => Promise<void>): Promise<void> {
+  const malzemeler = [...new Set(((await emirlerinMalzemeIhtiyaci(db, [emirId])).get(emirId) ?? []).map((x) => x.malzemeNo))];
+  const oku = async (): Promise<Map<number, bigint>> =>
+    new Map((await sorgular.rezerveler(db, malzemeler)).filter((r) => r.statuId === null && r.uretimEmriId === emirId).map((r) => [r.malzemeId, binde(r.miktar)]));
+  const once = malzemeler.length === 0 ? new Map<number, bigint>() : await oku();
+  await geriAl();
+  if (malzemeler.length === 0) return;
+  const artan = [...await oku()].map(([m, miktar]) => [m, miktar - (once.get(m) ?? 0n)] as const).filter(([, n]) => n > 0n);
+  if (artan.length === 0) return;
+  const istenen = new Map((await hamIhtiyaclari(db, [emirId])).map((x) => [x.malzemeId, x]));
+  for (const [malzemeId, n] of artan) {
+    const x = istenen.get(malzemeId);
+    const fazla = x === undefined ? 0n : x.ayrilan - (x.istenen > 0n ? x.istenen : 0n);
+    if (fazla > 0n) await sorgular.rezerveAzalt(db, { malzemeId, statuId: null, uretimEmriId: emirId, miktar: bindenMetin(fazla < n ? fazla : n) });
+  }
+}
+async function hamIhtiyaclari(db: Db, emirIdler: readonly number[], malzemeId?: number): Promise<{ emirId: number; malzemeId: number; istenen: bigint; ayrilan: bigint }[]> {
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, emirIdler);
   const malzemeler = [...new Set([...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((x) => x.malzemeNo)))].filter((m) => malzemeId === undefined || m === malzemeId);
-  const sonuc = new Map<number, Map<number, bigint>>();
+  const sonuc: { emirId: number; malzemeId: number; istenen: bigint; ayrilan: bigint }[] = [];
   if (malzemeler.length === 0) return sonuc;
   const ham = new Map((await sorgular.rezerveler(db, malzemeler)).filter((r) => r.statuId === null).map((r) => [`${String(r.uretimEmriId)}:${String(r.malzemeId)}`, binde(r.miktar)]));
   const { verilenler, acikAdimlarin } = await verilenHesabi(db, emirIdler);
@@ -30,8 +56,7 @@ export async function hamBekleyenler(db: Db, emirIdler: readonly number[], malze
       const anahtar = `${String(emirId)}:${String(m)}`;
       const kalan = gereken - (verilen.get(anahtar) ?? 0n);
       const acik = acikAdimlarin(emirId, m);
-      const bekleyen = (kalan < acik ? kalan : acik) - (ham.get(anahtar) ?? 0n);
-      if (bekleyen > 0n) sonuc.set(m, (sonuc.get(m) ?? new Map<number, bigint>()).set(emirId, bekleyen));
+      sonuc.push({ emirId, malzemeId: m, istenen: kalan < acik ? kalan : acik, ayrilan: ham.get(anahtar) ?? 0n });
     }
   }
   return sonuc;
