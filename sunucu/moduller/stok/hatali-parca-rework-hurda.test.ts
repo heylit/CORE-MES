@@ -5,7 +5,7 @@ import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 // 5097: 9 parçanın 8'i kabul edildi, 1'i rework'te. Rework ve tekrar adımında o 1 parçadan fazla hurda sayılırsa öteki parçaların malzemesi
 // düşer; sağlamdaki gibi sayım yazılır, operatör uyarılır. Veriler uydurmadır.
 describe('5097 rework adımında parçadan fazla hurda (gerçek PostgreSQL)', () => {
-  const { basla, bitir, hatali, hataliylaKolsuz, kanalSec, karar, kur, o, sayimYaz, uyarilar } = hataliElleOrtami('stok_hatali_rework_hurda');
+  const { basla, bitir, hatali, hataliylaKolsuz, kanalSec, karar, kur, o, say, sayimYaz, uyarilar } = hataliElleOrtami('stok_hatali_rework_hurda');
   before(async () => {
     kanalSec('ret');
     await o().sahip.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.uyari-girenden-fazla', 'true', (SELECT min(id) FROM kisi))
@@ -35,6 +35,15 @@ describe('5097 rework adımında parçadan fazla hurda (gerçek PostgreSQL)', ()
     await basla(id);
     await sayimYaz(id, -1);
     await sayimYaz(id, 1, 'hurda');
+    assert.deepEqual(uyarilar, []);
+  });
+
+  test('rota adımında gelenden fazla hurda uyarı vermez', async () => {
+    const k = await kur({ adimlar: [{ op: 100 }, { op: 200 }] });
+    await say(k.id, 5);
+    uyarilar.length = 0;
+    await basla(k.id);
+    await sayimYaz(k.id, 7, 'hurda');
     assert.deepEqual(uyarilar, []);
   });
 });
