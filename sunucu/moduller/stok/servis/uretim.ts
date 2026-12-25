@@ -2462,12 +2462,12 @@ async function adimSayilanlari(db: Db, emirler: readonly number[], opNo: number)
   }));
 }
 // Emirlerin bir adımda yapacağı adet (binde), emir başına; o adımı olmayan ve bütünüyle dağıtılmış emir girmez.
-async function adimHedefleri(db: Db, emirler: readonly number[], opNo: number): Promise<bigint[]> {
-  const hedefler: bigint[] = [];
+export async function adimHedefleri(db: Db, emirler: readonly number[], opNo: number): Promise<{ uretimEmriId: number; isEmriId: number; adet: bigint }[]> {
+  const hedefler: { uretimEmriId: number; isEmriId: number; adet: bigint }[] = [];
   for (const [id, b] of await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, emirler)).values()].flat())) {
     if (b.opNo !== opNo || b.zincirDisi) continue;
     const emir = await uretimEmriOzeti(db, b.uretimEmriId);
-    if (emir !== null && !emir.ustKayit) hedefler.push(BigInt(await adimdakiAdet(db, id, emir.adet)) * 1000n);
+    if (emir !== null && !emir.ustKayit) hedefler.push({ uretimEmriId: b.uretimEmriId, isEmriId: id, adet: BigInt(await adimdakiAdet(db, id, emir.adet)) * 1000n });
   }
   return hedefler;
 }
@@ -2514,7 +2514,7 @@ async function yuvarlamaDisi(
   if (eksik <= bolunmePayi(birim, sayilan) && cekilen >= tekSeferdekiMiktar(birim, sayilan.reduce((t, a) => t + a, 0n))) return 0n;
   // Tek seferde yuvarlanmış parça sonradan bölünen işlere paylaşılmış olabilir (fasona ayrı ayrı giden partiler): eksik ilk işin sayımında da çıkar.
   // Aile eksiğin gerçeğini burada görmezse sonraki partiler fasona gidemez: malzemesi planın tek seferdeki ihtiyacını karşılamalıdır.
-  const hedefler = await adimHedefleri(db, aile, opNo);
+  const hedefler = (await adimHedefleri(db, aile, opNo)).map((h) => h.adet);
   if (eksik > bolunmePayi(birim, hedefler)) return eksik;
   return toplam >= tekSeferdekiMiktar(birim, hedefler.reduce((t, a) => t + a, 0n)) ? 0n : eksik;
 }
