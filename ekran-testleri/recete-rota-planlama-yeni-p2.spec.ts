@@ -32,6 +32,8 @@ test.describe('P2 siparişler, terminler, termin ve kâr', () => {
 
   // 4246: Terminler Malzeme'nin, Termin ve kâr Maliyet'in sekmesidir; eski sipariş ekranı Satış siparişleri'nin Diğer menüsündedir (5121).
   test('şeritten, menüden ve sekmeden P2 görünümleri açılır', async ({ page, ac }) => {
+    // Çalışma açılmamış veritabanında sayfa yalnız boş hâlini gösterir, menüsü yoktur; çalışma uydurma cevapla gelir.
+    await page.route('**/api/plan/planlama-calismasi', (r) => r.fulfill({ json: { calisma: CALISMA, surum: 1 } }));
     await ac('/plan');
     const serit = page.getByRole('navigation', { name: 'Planlama menüsü' });
     await serit.getByRole('link', { name: /^Satış siparişleri/ }).click();
