@@ -28,7 +28,7 @@ export const uclar = [
     yetki: OKUMA,
     sorgu: nedenSorgusu,
     cevap: durusNedenleriCevabi,
-    isle: ({ db, sorgu }) => durusListesi(db, sorgu.yalnizAktif),
+    isle: ({ db, kullanici, sorgu }) => durusListesi(db, sorgu.yalnizAktif, kullanici.islemler.includes('sayfa.durus-nedenleri')),
   }),
   uc({
     yontem: 'POST',

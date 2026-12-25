@@ -2,6 +2,7 @@ import { kisitIhlali } from '#cekirdek/db.ts';
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import type {
   DurusNedeni, DurusNedeniGuncelleGovdesi, DurusNedeniOlusturGovdesi, DurusNedenleriCevabi,
   HurdaNedeni, HurdaNedeniGuncelleGovdesi, HurdaNedeniOlusturGovdesi, HurdaNedenleriCevabi,
@@ -53,9 +54,18 @@ export function durusNedeniGetir(db: Db, id: number): Promise<DurusNedeni | null
   return durusNedeniniOku(db, id);
 }
 
-export async function durusNedenleriCevabi(db: Db, yalnizAktif: boolean): Promise<DurusNedenleriCevabi> {
+// Açan da düzenleyen de değişiklik defterindendir; defter üst kattadır, okuyucuyu kablolama bağlar. Deftere bağlanmadan önce açılan
+// nedende açan bilinmez.
+export type NedenIziOkuyucusu = (db: Db, idler: readonly number[]) => Promise<KayitIzi[]>;
+let nedenIziOkuyucusu: NedenIziOkuyucusu | undefined;
+export function nedenIziOkuyucusuKaydet(oku: NedenIziOkuyucusu): void { nedenIziOkuyucusu = oku; }
+
+// Kişi adı yalnız neden yönetim ekranına gider; terminal ve vardiya nedeni seçerken görmez.
+export async function durusNedenleriCevabi(db: Db, yalnizAktif: boolean, izli: boolean): Promise<DurusNedenleriCevabi> {
+  const nedenler = await durusNedenleriniOku(db, yalnizAktif);
+  const izler = izli && nedenIziOkuyucusu !== undefined ? await nedenIziOkuyucusu(db, nedenler.map((n) => n.id)) : [];
   return {
-    nedenler: await durusNedenleriniOku(db, yalnizAktif),
+    nedenler: nedenler.map((n, i) => ({ ...n, iz: izler[i] })),
     onerilenKod: kodOner(DURUS_ONEKI, await durusKodlariniOku(db)),
   };
 }
@@ -86,7 +96,7 @@ export async function durusNedeniTasi(db: Db, id: number, yon: TasimaYonu): Prom
   varOlan(await durusNedeniniOku(db, id));
   const sira = yeniSira(await durusNedenleriniOku(db, false), id, yon);
   if (sira !== null) await durusSirasiniYaz(db, sira);
-  return durusNedenleriCevabi(db, false);
+  return durusNedenleriCevabi(db, false, true);
 }
 
 export async function durusNedeniGuncelle(db: Db, id: number, govde: DurusNedeniGuncelleGovdesi): Promise<DurusNedeni> {

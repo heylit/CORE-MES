@@ -14,7 +14,8 @@ const YONETICI: Kullanici = { id: 1, ad: 'Deneme Yönetici', islemler: ['durus-n
 const OPERATOR: Kullanici = { id: 2, ad: 'Deneme Operatör', islemler: ['sayfa.terminal'] };
 
 const DURUS: DurusNedeni[] = [
-  { id: 1, kod: 'D-01', ad: 'Deneme arıza', simge: null, kategori: 'plansiz', cagriEkibi: 'bakim', cagriGecikmeDk: 0, aktif: true, sira: 1, surum: 3 },
+  { id: 1, kod: 'D-01', ad: 'Deneme arıza', simge: null, kategori: 'plansiz', cagriEkibi: 'bakim', cagriGecikmeDk: 0, aktif: true, sira: 1, surum: 3,
+    iz: { acan: { ad: 'Örnek Açan', zaman: '2026-10-01T08:00:00Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-10-02T08:00:00Z' } } },
   { id: 2, kod: 'D-02', ad: 'Deneme mola', simge: null, kategori: 'planli', cagriEkibi: null, cagriGecikmeDk: null, aktif: false, sira: 2, surum: 1 },
 ];
 const HURDA: HurdaNedeni[] = [
@@ -62,6 +63,8 @@ describe('DurusNedenleri', () => {
     expect(screen.getByText('Deneme mola')).toBeTruthy();
     expect(within(screen.getByRole('table')).getByText('Pasif')).toBeTruthy();
     expect(screen.getByText('0 dk')).toBeTruthy();
+    expect(screen.getByText(/Örnek Açan/)).toBeTruthy();
+    expect(screen.getByText(/Örnek Düzenleyen/)).toBeTruthy();
     expect(screen.queryByRole('tab')).toBeNull();
   });
 

@@ -6,6 +6,7 @@ import { type EtiketAnahtarTuru, type KayitEtiketiOkuyucusu, kayitEtiketiKaydet 
 import { disKaynakEtiketleri, disKaynakKontroluEtiketleri, yonetimBelgesiEtiketleri, yonetimSurumuEtiketleri } from '../moduller/belge-merkezi/disari.ts';
 import { denetimEtiketleri as finans } from '../moduller/finans/disari.ts';
 import { denetimEtiketleri as formlar } from '../moduller/formlar/disari.ts';
+import { denetimEtiketleri as durusNedenleri } from '../moduller/durus-nedenleri/disari.ts';
 import { denetimEtiketleri as idariIsler } from '../moduller/idari-isler/disari.ts';
 import { denetimEtiketleri as kalibrasyon } from '../moduller/kalibrasyon/disari.ts';
 import { denetimEtiketleri as istasyonlar } from '../moduller/istasyonlar/disari.ts';
@@ -98,6 +99,7 @@ export function denetimBaglari(): Bag[] {
     b('rota adımı', yer('sayi', 'rota_adimi.id'), malzemeli(rota.rotaAdimiEtiketleri, rotaEkrani)),
     b('ölçü aleti', yer('sayi', 'olcu_aleti.id'), sayili(kalibrasyon.aletEtiketleri, (id) => `/kalibrasyon?alet=${String(id)}`)),
     b('alet türü', yer('sayi', 'olcu_aleti_turu.id'), sayili(kalibrasyon.aletTuruEtiketleri, sabit('/kalibrasyon/turler'))),
+    b('duruş nedeni', yer('sayi', 'durus_nedeni.id'), sayili(durusNedenleri.durusNedeniEtiketleri, sabit('/durus-nedenleri'))),
     b('araç', yer('sayi', 'idari_isler_arac.id'), sayili(idariIsler.aracEtiketleri, sabit('/idari-isler/filo'))),
     b('demirbaş', yer('sayi', 'idari_isler_demirbas.id'), sayili(idariIsler.demirbasEtiketleri, sabit('/idari-isler/zimmet'))),
     b('periyodik kontrol', yer('sayi', 'idari_isler_kontrol.id'), sayili(idariIsler.kontrolEtiketleri, sabit('/idari-isler/periyodik'))),
