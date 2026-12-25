@@ -152,6 +152,13 @@ export async function eksiyiKapat(db: Db, kisiId: number, t: Gelen, alinan: bigi
   const aciklar = new Map<number, bigint>();
   const otekiEksiler = new Map<string, bigint>();
   const dallar: Dallar = new Map();
+  // Ailede başka emrin açık eksisi ya da ayrılanı yoksa duran parçanın hepsi eksinin sahibinindir. Kapanış ayrılanı değiştirmez: bir kez okunur.
+  let ayrilanlar: number[] | null = null;
+  const otekininPayiVar = async (k: EmirEksisi): Promise<boolean> => {
+    if (kapanis.some((x) => x.birim.id !== k.birim.id && x.eksiler.length > 0)) return true;
+    ayrilanlar ??= (await sorgular.rezerveler(db, [t.malzemeId])).filter((r) => r.statuId === t.statuId && binde(r.miktar) > 0n).map((r) => r.uretimEmriId);
+    return k.aile.some((x) => x.birimId !== k.birim.id && ayrilanlar!.includes(x.emirId));
+  };
   for (const k of kapanis) for (const e of k.eksiler) {
     if (!aciklar.has(e.konumId)) aciklar.set(e.konumId, await lotsuzAcik(db, t.malzemeId, { konumId: e.konumId, statuId: t.statuId, kaliteDurumu: 'serbest' }, k.aile));
   }
@@ -160,8 +167,10 @@ export async function eksiyiKapat(db: Db, kisiId: number, t: Gelen, alinan: bigi
     const k = kilitliKalan(onceki, await emrinEksisi(db, t, onceki.uretimEmriId, onceki.birim, onceki.aile, dallar));
     const sahibi: EmirliGelen = { ...t, uretimEmriId: k.uretimEmriId };
     // 5082: üstün gelen parçası kolun yalnız duran parçasını beklediği eksisini kapatır; fazla sayılan, öteki kolların parçasıyla kapanmaz.
-    const kolunMu = k.eksiler.length > 0 && t.statuId !== null && t.uretimEmriId !== null && k.birim.id !== emrinBirimi(k.aile, t.uretimEmriId).id;
-    let sinir = kolunMu ? (await emrinDuranEksisi(db, t.malzemeId, t.statuId!, k.uretimEmriId))?.duranEksi ?? null : null;
+    // 5092: fazla sayan parçayı kendi getirse de sınır aynıdır; ailede payı olan başka emir yoksa eksisinin hepsini kapatır.
+    const kendisinin = t.uretimEmriId !== null && k.birim.id === emrinBirimi(k.aile, t.uretimEmriId).id;
+    const sinirli = k.eksiler.length > 0 && t.statuId !== null && t.uretimEmriId !== null && k.aile.length > 1 && (!kendisinin || await otekininPayiVar(k));
+    let sinir = sinirli ? (await emrinDuranEksisi(db, t.malzemeId, t.statuId!, k.uretimEmriId))?.duranEksi ?? null : null;
     for (const e of k.eksiler) {
       const acik = aciklar.get(e.konumId)!;
       const pay = eksiKapanisPayi({ miktar: [binde(e.miktar), acik, ...(sinir === null ? [] : [sinir])].reduce((x, y) => (y < x ? y : x)), teslimdenOnce: e.teslimdenOnce }, kalan);
