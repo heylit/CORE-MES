@@ -23,8 +23,9 @@ import { SayfaBasi, hataMetni, useIslem } from './ortak.tsx';
 import './stok.css';
 
 const SAYFA_BOYLARI = [50, 100, 200] as const;
-// Sözleşmedeki MALZEME_SIRALAMA_ALANLARI ile aynı (istemci paylaşılanı yalnız tip olarak ithal eder).
-const SIRALAMA_ALANLARI = ['malzeme', 'toplam', 'serbest', 'kritik', 'son'] as const satisfies readonly MalzemeSiralamaAlani[];
+// Sözleşmedeki MALZEME_SIRALAMA_ALANLARI'ndan ekranda sıralananlar (istemci paylaşılanı yalnız tip olarak ithal eder). `malzeme` yoktur:
+// sunucu onu kart numarasıyla dizer, sütun ise adı gösterir.
+const SIRALAMA_ALANLARI = ['toplam', 'serbest', 'kritik', 'son'] as const satisfies readonly MalzemeSiralamaAlani[];
 const CSV_ADI = 'stok-malzemeler';
 // 4470: eski Sahipsiz statülü ve Defter farkları sayfaları Malzemeler'in görünümüdür; kendi uçlarıyla kendi tablosunu açar.
 const OZEL_GORUNUMLER = ['sahipsiz', 'defter'] as const;
@@ -143,7 +144,7 @@ function MalzemeListesi({ bolumSec }: { bolumSec: () => void }) {
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
           <StokIzgarasi anahtar="stok:malzemeler" sayfali csvYok etiket="Malzeme stokları" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}
             satirSec={(m) => { void yonlendir(`/stok/malzemeler/${m.malzemeId}`); }} bosMesaj={kartlar ? 'Malzeme kartı yok; kartı Malzemeler sayfasında açın.' : 'Bu süzgece uyan malzeme yok. Stoğu olmayan kartlar Bütün kartlar süzgecinde.'}
-            siralama={liste.siralama} siralamaDegistir={liste.siralamaDegistir} toplu={{ eylemler: topluEylemler }}
+            {...(kartlar ? {} : { siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir })} toplu={{ eylemler: topluEylemler }}
             gizle={(a) => { if (GIZLENEBILIR.some((g) => g.anahtar === a) && !secim.gizli.has(a)) secim.degistir(a as GizlenebilirSutun); }}
             gorunumler={gorunumler}
             arac={{

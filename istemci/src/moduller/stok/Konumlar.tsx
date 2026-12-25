@@ -15,11 +15,11 @@ import './stok.css';
 const SUTUNLAR: Sutun<KonumListeSatiri>[] = [
   { anahtar: 'kod', baslik: 'Kod', mono: true, sirala: true, sabit: 'sol', hucre: (k) => k.kod },
   { anahtar: 'tur', baslik: 'Tür', sirala: true, hucre: (k) => KONUM_ETIKETI[k.tur] },
-  { anahtar: 'ad', baslik: 'Ad', kes: true, hucre: (k) => k.ad ?? '—' },
+  { anahtar: 'ad', baslik: 'Ad', sirala: true, kes: true, hucre: (k) => k.ad ?? '—' },
   { anahtar: 'depo', baslik: 'Depo', hucre: (k) => k.depoKod },
   { anahtar: 'harita', baslik: 'Haritada', hucre: (k) => (k.haritaGozId !== null || k.haritaAlanId !== null ? 'Bağlı' : 'Yok') },
-  { anahtar: 'satir', baslik: 'Dolu satır', hizala: 'sag', hucre: (k) => k.satirSayisi },
-  { anahtar: 'sayim', baslik: 'Son sayım', kirilmaz: true, hucre: (k) => zamanMetni(k.sonSayim) },
+  { anahtar: 'satir', baslik: 'Dolu satır', sirala: true, hizala: 'sag', hucre: (k) => k.satirSayisi },
+  { anahtar: 'sayim', baslik: 'Son sayım', sirala: true, kirilmaz: true, hucre: (k) => zamanMetni(k.sonSayim) },
 ];
 
 export function KonumAcPenceresi({ kapat, ilkTur = 'depo_zemini' }: { kapat: () => void; ilkTur?: (typeof ELLE_KONUM_TURLERI)[number] }) {
@@ -47,7 +47,7 @@ export function Konumlar() {
   const yonlendir = useNavigate();
   const tanimlar = useIslem('stok.konum-yaz');
   const [ac, setAc] = useState(false);
-  const liste = useListeDurumu({ suzgecler: { tur: '' as '' | (typeof KONUM_TURLERI)[number], metin: '' }, suzgecDegerleri: { tur: KONUM_TURLERI }, siralamaAlanlari: ['kod', 'tur'], adres: true });
+  const liste = useListeDurumu({ suzgecler: { tur: '' as '' | (typeof KONUM_TURLERI)[number], metin: '' }, suzgecDegerleri: { tur: KONUM_TURLERI }, siralamaAlanlari: ['kod', 'tur', 'ad', 'satir', 'sayim'], adres: true });
   const [arama, setArama] = useState(liste.suzgecler.metin);
   useEffect(() => { const t = setTimeout(() => { if (arama !== liste.suzgecler.metin) liste.suzgecDegistir({ metin: arama }); }, 300); return () => clearTimeout(t); }, [arama]);
   const l = useQuery({ queryKey: anahtarlar.liste('konumlar', liste.sorgu), queryFn: () => api.get<KonumlarCevabi>(`/stok/konumlar${sorguMetni(liste.sorgu)}`) });

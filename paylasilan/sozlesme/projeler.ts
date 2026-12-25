@@ -130,7 +130,7 @@ export const projeGuncelleGovdesi = z
   .refine(tarihSirasi, TARIH_SIRASI);
 
 export const projeListesiSorgusu = z.object({
-  ...listeSorguAlanlari(['kod', 'ad', 'baslangic']),
+  ...listeSorguAlanlari(['kod', 'kategori', 'ad', 'firma', 'firmaKodu', 'baslangic', 'bitis', 'durum']),
   ara: z.string().trim().max(80).optional(),
   durum: projeDurumuSemasi.optional(),
   statuId: z.coerce.number<number>().int().positive().max(2147483647).optional(),

@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
+import type { SiralamaIstegi } from '#cekirdek/liste.ts';
 import { AZAMI_SN, BOSTA_SN, CIHAZ_CEREZI, anahtarOzeti } from './kurallar.ts';
 import { hesapKilidiniAc, hesapKilitleri, istektekiOturumOzeti } from './servis.ts';
 import {
@@ -33,11 +34,11 @@ export function saatlikGirisDenemeleri(db: Db, saatSayisi: number): Promise<Saat
 
 export function girisDenemeleriListesi(
   db: Db,
-  sorgu: { sayfa: number; sayfaBoyu?: number | undefined; sonuc?: DenemeSonucu | undefined; ara?: string | undefined },
+  sorgu: { sayfa: number; sayfaBoyu?: number | undefined; sonuc?: DenemeSonucu | undefined; ara?: string | undefined } & SiralamaIstegi<'zaman'>,
 ): Promise<SayfaliListe<DenemeSatiri>> {
   const ara = sorgu.ara?.trim() ?? '';
   const suzgec = { sonuc: sorgu.sonuc ?? null, ara: ara === '' ? null : ara };
-  return sayfaliListe(sorgu, { say: () => denemeSay(db, suzgec), satirlar: (dilim) => denemeSatirlari(db, suzgec, dilim) });
+  return sayfaliListe(sorgu, { say: () => denemeSay(db, suzgec), satirlar: (dilim) => denemeSatirlari(db, suzgec, sorgu, dilim) });
 }
 
 // Kişi başına geçerli (kapanmamış, süresi dolmamış) oturum sayısı; oturumu olmayan kişi listede yoktur.

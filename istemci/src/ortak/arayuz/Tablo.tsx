@@ -4,7 +4,7 @@ import { csvIndir, type CsvDegeri } from '../veri/csv.ts';
 import { etkiAcik } from '../veri/etki.ts';
 import { useGizliSutunlar, useGrupSecimi, useTabloDuzeni, useYogunluk, type Yogunluk } from '../veri/tablo-tercihi.ts';
 import { sonrakiSiralama, type Siralama } from '../veri/liste-durumu.ts';
-import { Girdi } from './Alan.tsx';
+import { Girdi, Secim } from './Alan.tsx';
 import { Dugme } from './Dugme.tsx';
 import { DurumKutusu } from './DurumKutusu.tsx';
 import { FiltreCipleri, type FiltreCipi } from './FiltreCipleri.tsx';
@@ -16,8 +16,10 @@ import {
   useSutunSuruklemesi, type TabloIzgarasi, type TabloSutunSuzgeci,
 } from './tablo-izgara.tsx';
 import { Pencere } from './Pencere.tsx';
+import type { SiraDegeri } from './sira-degeri.ts';
 import { TabloYanCubuk } from './TabloYanCubuk.tsx';
 import { useTelefon } from './telefon.ts';
+import { sutunSiralanir, useYerelSiralama } from './yerel-siralama.ts';
 import './tablo.css';
 
 export interface Sutun<S> {
@@ -28,8 +30,12 @@ export interface Sutun<S> {
   mono?: boolean;
   // Tarih, kod gibi bölününce okunmayan değer: tablo kipinde tek satırda kalır, sıkışmayı diğer sütunlar karşılar.
   kirilmaz?: boolean;
-  // Sütun sıralanabilir; sıralama alanı `anahtar`dır. Tabloya `siralamaDegistir` verilmemişse etkisizdir.
+  // Sıralama alanı `anahtar`dır. Bütün satırları tarayıcıda olan tabloda değeri olan her sütun kendiliğinden sıralanır; `false` kapatır.
+  // Sıralamayı ekran ya da sunucu yapıyorsa (`siralamaDegistir`) yalnız `true` olan sütun sıralanır.
   sirala?: boolean;
+  // Sıralamada kullanılan değer; verilmezse CSV değeri, o da yoksa hücrenin yazısı. Biçimli sayı ve tarih ("1.250,5", "15.12.2026",
+  // "3 gün") kendiliğinden okunur; "Termin 3 gün geçti" gibi cümlede ya da durum sırasında verilir.
+  siraDegeri?: (satir: S) => SiraDegeri;
   // CSV'deki değeri. Verilmezse hücre metin ya da sayıysa o yazılır, değilse boş kalır; false sütunu CSV'ye almaz (eylem sütunu).
   csv?: ((satir: S) => CsvDegeri) | false;
   // Yalnız `kip="kaydir"` tabloda: sütun yatay kayarken yerinde kalır. 'sol' yalnız ilk sütunda, 'sag' yalnız son sütunda anlamlıdır.
@@ -141,8 +147,14 @@ interface Ozellikler<S> {
   bosEylem?: ReactNode;
   siralama?: Siralama | null;
   siralamaDegistir?: (siralama: Siralama | null) => void;
+  // Satır sırasının kendisi bilgidir (rota adımı, ağaç, öncelik sırası, elle dizilen liste): başlıktan sıralama çıkmaz. Sunucuda sayfalanıp sayfa çubuğu
+  // tablonun dışında duran listede de verilir: yalnız görünen sayfayı dizmek yanıltır.
+  sabitSira?: boolean;
   // Verilince tablonun altında sayfalama çizilir; satır sayısını tablo kendisi bildirir.
   sayfalama?: Omit<SayfalamaOzellikleri, 'satirSayisi'>;
+  // Liste sunucuda değil tarayıcıda sayfalanıyorsa bütün satırlar; tablo önce hepsini dizer, sonra `sayfalama` sayfasını keser.
+  // `satirlar` sıralanmamış sayfadır.
+  butunSatirlar?: readonly S[];
   // Yeni sayfa beklenirken eski satırlar yerinde kalır ve soluk görünür.
   mesgul?: boolean;
   // Verilince tablonun üstünde arama, süzgeç çipleri ve CSV düğmesi çizilir; boş listede de görünür (aramayı geri almak için).
@@ -241,6 +253,8 @@ export interface SatirEylemi<S> {
 }
 
 const ISKELET_SATIRI = 5;
+// Birkaç kartlık listede üstte sıralama alanı, kartların kendisinden çok yer tutar.
+const KARTTA_SIRALANAN_EN_AZ = 6;
 // Kaydırma eşiği ve sürüklenme sayılan en az yol; sürüklenen satıra bırakınca gelen tıklama satırı açmaz.
 const KAYDIRMA_ESIGI_PX = 48;
 const SURUKLEME_PX = 8;
@@ -563,8 +577,22 @@ function BosHucre() {
 
 const bosDeger = (d: ReactNode) => d === null || d === undefined || d === '';
 
+// Tablo yalnız sıralama simgelerinin eni yüzünden sığmıyorsa simgeler başlığın iç boşluğuna taşınır (dar-siralama.css): sıralama
+// eklenince tablo karta düşmesin ya da yana kaymaya başlamasın. Yine sığmıyorsa simgeler yerinde kalır; yalnız kayan tabloda, sağ sütunun
+// yapışmadığı 1024 altında taşınmış kalır: satırın işlem düğmeleri sıralama yüzünden daha uzağa itilmez.
+function siralamaylaSigar(kap: HTMLElement, kayar = false): boolean {
+  kap.removeAttribute('data-dar-siralama');
+  if (kap.scrollWidth <= kap.clientWidth) return true;
+  if (!kap.querySelector('thead .tc-tablo-sirala')) return false;
+  kap.setAttribute('data-dar-siralama', '');
+  if (kap.scrollWidth <= kap.clientWidth) return true;
+  if (!kayar || window.matchMedia?.('(max-width: 1023px)').matches !== true) kap.removeAttribute('data-dar-siralama');
+  return false;
+}
+
 export function Tablo<S>({
-  etiket, sutunlar: tumSutunlar, satirlar, satirAnahtari, satirSec, bosMesaj, bosEylem, siralama = null, siralamaDegistir, sayfalama, mesgul = false, arac,
+  etiket, sutunlar: tumSutunlar, satirlar: verilenSatirlar, satirAnahtari, satirSec, bosMesaj, bosEylem, siralama: verilenSiralama = null,
+  siralamaDegistir: ekranSiralar, sabitSira = false, sayfalama, butunSatirlar, mesgul = false, arac,
   yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, satirTuru, grup: verilenGrup, ayrinti, altSatirlar, acikSatir, satirOncesi, izgara,
 }: Ozellikler<S>) {
   const [katli, katliYaz] = useState<ReadonlySet<string>>(() => new Set());
@@ -577,6 +605,15 @@ export function Tablo<S>({
   const secilenGrup = grupSecenekleri.find((g) => g.anahtar === grupSecili);
   const grup: TabloGrubu<S> | undefined = verilenGrup ?? (secilenGrup
     ? { yol: secilenGrup.yol, baslik: secilenGrup.grupBasligi ?? ((yol) => yol[yol.length - 1]) } : undefined);
+  const anahtar = (satir: S) => String(satirAnahtari(satir));
+  // Sayfalı listede yalnız görünen satırları dizmek yanıltır; araya kayıt eklenen tabloda satırın yeri bilgidir.
+  const yerelSiralanir = ekranSiralar === undefined && !sabitSira && (sayfalama === undefined || butunSatirlar !== undefined) && satirOncesi === undefined;
+  const yerel = useYerelSiralama({
+    acik: yerelSiralanir, satirlar: verilenSatirlar, butunSatirlar, sutunlar: tumSutunlar, anahtar, grupYolu: grup?.yol, sayfalama,
+  });
+  const satirlar = yerel.satirlar;
+  const siralama = yerelSiralanir ? yerel.siralama : verilenSiralama;
+  const siralamaDegistir = yerelSiralanir ? yerel.degistir : ekranSiralar;
   const [acikSatirlar, acikSatirlarYaz] = useState<ReadonlySet<string>>(() => new Set());
   // İlk sütun satırın kimliğidir: kullanıcı gizleyemez, boş olsa da çizilir.
   const gorunenSutunlar = tumSutunlar.filter((s, i) => i === 0 || !(
@@ -607,7 +644,6 @@ export function Tablo<S>({
   const imzalar = useRef<Map<string, { satir: S; imza: string | null }> | null>(null);
   const topluAcik = toplu !== undefined && toplu.eylemler.length > 0 && etkiAcik('toplu-islem');
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(() => new Set());
-  const anahtar = (satir: S) => String(satirAnahtari(satir));
   const kimlik = useId();
 
   // Yalnız satır listesi değişince karşılaştırılır; aynı satır nesnesinin imzası yeniden çıkarılmaz (4387: büyük listede her çizimde
@@ -660,7 +696,7 @@ export function Tablo<S>({
       if (kartta && en === sonEn) return;
       sonEn = en;
       el.removeAttribute('data-kip');
-      const sigmiyor = el.scrollWidth > el.clientWidth;
+      const sigmiyor = !siralamaylaSigar(el);
       if (kartta) el.setAttribute('data-kip', 'kart');
       kartYaz(sigmiyor);
     };
@@ -681,6 +717,7 @@ export function Tablo<S>({
     const el = kap.current;
     if (!kaydir || !el || typeof ResizeObserver === 'undefined') return undefined;
     const olc = () => {
+      siralamaylaSigar(el, true);
       const ornekler = [...el.querySelectorAll<HTMLTableRowElement>('tbody tr[data-satir]')].slice(0, 30);
       let akar = false;
       for (const tr of ornekler) {
@@ -740,7 +777,10 @@ export function Tablo<S>({
   if (bos && !suzgecBos) return <>{ust}<DurumKutusu durum="bos" mesaj={bosMesaj}>{bosEylem}</DurumKutusu>{alt}</>;
 
   const sabitSinif = (s: Sutun<S>) => (kaydir && s.sabit ? `tc-tablo-sabit-${s.sabit}` : undefined);
-  const siralanan = siralamaDegistir ? sutunlar.filter((s) => s.sirala) : [];
+  // Tek satırlık listede dizilecek bir şey yoktur; sıralama açıkken satır teke inerse düğme kalır ki kaldırılabilsin.
+  const kendiligindenSiralanir = (yerelSiralanir && (satirlar.length > 1 || siralama !== null)) || (ekranSiralar !== undefined && izgara?.butunListe === true);
+  const siralanan = kendiligindenSiralanir ? sutunlar.filter((s) => sutunSiralanir(s, satirlar))
+    : ekranSiralar ? sutunlar.filter((s) => s.sirala) : [];
   const yon = (s: Sutun<S>) => (siralama?.alan === s.anahtar ? siralama.yon : null);
   const sirala = (s: Sutun<S>) => siralamaDegistir?.(sonrakiSiralama(siralama, s.anahtar));
   const ok = (s: Sutun<S>) => {
@@ -936,9 +976,19 @@ export function Tablo<S>({
   return (
     <>
       {ust}
-      <div ref={kap} className="tc-tablo-kap" data-olcer={kaydir ? undefined : ''} data-kaydir={kaydir ? '' : undefined} data-sabit-sol={kaydir && sutunlar.some((s) => s.sabit === 'sol') ? '' : undefined} data-kip={kart ? 'kart' : undefined} data-kompakt={kayitKarti ? '' : undefined} data-buyuk-secim={topluAcik && toplu?.buyukSecim ? '' : undefined} data-yogunluk={yogunluk ?? undefined} aria-busy={mesgul || undefined}>
+      <div ref={kap} className="tc-tablo-kap" data-olcer={kaydir ? undefined : ''} data-kaydir={kaydir ? '' : undefined} data-sabit-sol={kaydir && sutunlar.some((s) => s.sabit === 'sol') ? '' : undefined} data-kip={kart ? 'kart' : undefined} data-kompakt={kayitKarti ? '' : undefined} data-buyuk-secim={topluAcik && toplu?.buyukSecim ? '' : undefined} data-yogunluk={yogunluk ?? undefined} aria-busy={mesgul || undefined} {...(yerelSiralanir ? yerel.odak : {})}>
         {/* Kart kipinde sütun başlığı görünmez; sıralama düğmeleri kartların üstüne taşınır. */}
-        {kart && siralanan.length > 0 && (
+        {kart && siralanan.length > 0 && (yerelSiralanir ? (satirlar.length >= KARTTA_SIRALANAN_EN_AZ || siralama !== null) && (
+          <div className="tc-tablo-siralar" role="group" aria-label="Sıralama">
+            <Secim etiket="Sırala" value={siralama?.alan ?? ''} bosSecenek="Seçiniz" secenekler={siralanan.map((s) => ({ deger: s.anahtar, baslik: s.baslik }))}
+              onChange={(o) => { yerel.degistir(o.target.value === '' ? null : { alan: o.target.value, yon: 'artan' }); }} />
+            {siralama && (
+              <Dugme simge={siralama.yon === 'artan' ? 'up' : 'down'} onClick={() => { yerel.degistir({ alan: siralama.alan, yon: siralama.yon === 'artan' ? 'azalan' : 'artan' }); }}>
+                {siralama.yon === 'artan' ? 'Artan' : 'Azalan'}
+              </Dugme>
+            )}
+          </div>
+        ) : (
           <div className="tc-tablo-siralar" role="group" aria-label="Sıralama">
             {siralanan.map((s) => {
               const y = yon(s);
@@ -949,7 +999,7 @@ export function Tablo<S>({
               );
             })}
           </div>
-        )}
+        ))}
         <table className="tc-tablo" aria-label={etiket}>
           <thead>
             <tr>

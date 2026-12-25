@@ -48,7 +48,13 @@
 .tc-vr-serit-gun { stroke: var(--edge2); stroke-width: .15; }
 .tc-vr-serit-cubuk { fill: var(--hold); }
 .tc-vr-serit-simdi { stroke: var(--stop); stroke-width: .3; }
-@media (max-width: 767px) { .tc-vr-serit-satir { grid-template-columns: 1fr; } .tc-vr-serit-bas > span:first-child { display: none; } }
+@media (max-width: 767px) {
+  .tc-vr-serit-satir { grid-template-columns: minmax(0, 1fr); }
+  .tc-vr-serit-bas > span:first-child { display: none; }
+  /* Büyük yazıda yedi günün tarihi birbirine karışmasın, istasyon adı kesilmesin. */
+  .tc-vr-serit-gunler { grid-template-columns: repeat(7, minmax(0, 1fr)); font-size: var(--yazi-xs); letter-spacing: -.02em; }
+  .tc-vr-serit-ad b, .tc-vr-serit-ad small { white-space: normal; overflow-wrap: anywhere; }
+}
 .tc-vr-kullanim { justify-content: space-between; }
 .tc-dugme.tc-vr-ikon { padding: 0 var(--b-2); }
 /* Tablet ve telefonda matris satırı kart olur (tablo yan sütunla sığmaz): iş merkezi başlığı, altında yedi gün yan yana (vardiyalar alt alta), en altta hafta ve kopyala. */

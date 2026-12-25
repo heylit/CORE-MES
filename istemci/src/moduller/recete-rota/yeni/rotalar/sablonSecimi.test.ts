@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { yeniAdim, type Adim, type Malzeme, type Operasyon } from './kurallar.ts';
-import { benzerUrun, eslesenSozcuk, katalogSuresi, onerilenler, sablonAdimlari, sablonuYerlestir, type RotaSablonu } from './sablonSecimi.ts';
+import { benzerUrun, eslesenSozcuk, katalogSuresi, kaynaklariKur, kaynaklariSuz, onerilenler, sablonAdimlari, sablonuYerlestir, type RotaSablonu } from './sablonSecimi.ts';
 
 // Uydurma şablon, kart ve operasyonlar (gerçek veri değil).
 const sablon = (id: number, ad: string, ek: Partial<RotaSablonu> = {}): RotaSablonu => ({
@@ -44,6 +44,27 @@ describe('3273 a: şablon önerisi', () => {
     const adimSayisi = (id: string) => (id === '4' ? 0 : 2);
     expect(benzerUrun(hedef, adaylar, adimSayisi)?.urun.id).toBe('3');
     expect(benzerUrun(malzeme('9', 'Pul'), adaylar, adimSayisi)).toBeNull();
+  });
+});
+
+describe('5088: başlanacak kaynaklar', () => {
+  const hedef = malzeme('1', 'Mil uzun kapak');
+  const adimlari = (id: string): Adim[] => (id === '1' || id === '4' ? [] : [adim('a', 10, { opId: id === '3' ? '23' : '21', name: 'Ad' })]);
+  const kur = () => kaynaklariKur(hedef, [
+    sablon(1, 'Genel'), sablon(2, 'Mil', { oneriSozcukleri: ['MİL'] }), sablon(3, 'Çok', { kullanim: { revizyon: 5, son: null } }), sablon(4, 'Eski', { aktif: false }),
+  ], [hedef, malzeme('2', 'Pul'), malzeme('3', 'Mil uzun'), malzeme('4', 'Mil rotasız')], adimlari, (id) => op(id, { name: id === '23' ? 'Taşlama' : 'Kesim' }));
+  it('iki şablon ve bir benzer ürün önde durur; kendisi, rotasız ürün ve kalkmış şablon yoktur', () => {
+    expect(kur().map((x) => [x.anahtar, x.oneri !== null])).toEqual([['s-2', true], ['s-3', true], ['u-3', true], ['s-1', false], ['u-2', false]]);
+  });
+  it('her sözcük aranır (ad, kod, operasyon); adı uyan operasyonu uyandan önce gelir', () => {
+    const ara = (m: string, tur: 'hepsi' | 'sablon' | 'urun' = 'hepsi') => kaynaklariSuz(kur(), m, tur).map((x) => x.anahtar);
+    expect(ara('taslama')).toEqual(['u-3']);
+    expect(ara('orn-2')).toEqual(['u-2']);
+    expect(ara('uzun mil')).toEqual(['u-3']);
+    expect(ara('mil pul')).toEqual([]);
+    expect(ara('', 'urun')).toEqual(['u-3', 'u-2']);
+    const l = kaynaklariKur(hedef, [sablon(1, 'Birinci', { kullanim: { revizyon: 3, son: null } }), sablon(2, 'Kesim hattı')], [], adimlari, () => undefined);
+    expect(kaynaklariSuz(l, 'kesim', 'hepsi').map((x) => x.anahtar)).toEqual(['s-2', 's-1']);
   });
 });
 

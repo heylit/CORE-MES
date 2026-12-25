@@ -1,10 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
-import { siralamaSql } from '#cekirdek/liste.ts';
+import { adSirasi, adSirasiBirlesimi, durumSirasi, siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import { duzeltmeSatiriSemasi } from '#paylasilan/sozlesme/vardiya.ts';
-import type { DuzeltmeSatiri, PlanliDurusKapsami, PlanliDurusTekrari } from '#paylasilan/sozlesme/vardiya.ts';
+import { duzeltmeSatiriSemasi, PLANLI_DURUS_TEKRARLARI } from '#paylasilan/sozlesme/vardiya.ts';
+import type { DuzeltmeSatiri, PlanliDurusKapsami, PlanliDurusListeSorgusu, PlanliDurusTekrari } from '#paylasilan/sozlesme/vardiya.ts';
 import type { DurusTekrari, Duzeltme, IleriDegisiklik, MatrisSatiri, SakliDuzen } from './kurallar.ts';
 
 export interface VardiyaSatiri { id: number; ad: string; baslangic: string; bitis: string; aktif: boolean; surum: number }
@@ -137,21 +137,30 @@ const DURUS_SUTUNLARI = `d.id, d.baslik, d.durus_nedeni_id AS "durusNedeniId", d
   ${zamanMetni('d.baslangic')} AS baslangic, ${zamanMetni('d.bitis')} AS bitis, d.tekrar, d.gunler::int[] AS gunler,
   ${zamanMetni('d.tekrar_bitis')} AS "tekrarBitis", d.aciklama, d.aktif, d.surum, d.yazan_id AS "yazanId", ${zamanMetni('d.yazildi')} AS yazildi,
   d.kaynak_kimligi AS "kaynakKimligi"`;
-const DURUS_SUZGECI = 'FROM vardiya_planli_durus d WHERE ($1::boolean IS NOT TRUE OR d.aktif)';
+const DURUS_KOSULU = '($1::boolean IS NOT TRUE OR d.aktif)';
 
-export const DURUS_SIRALAMASI: SiralamaTanimi<'baslangic' | 'baslik'> = {
-  sutunlar: { baslangic: 'd.baslangic', baslik: 'd.baslik' },
+export type DurusSiralamasi = NonNullable<PlanliDurusListeSorgusu['sirala']>;
+export const DURUS_SIRALAMASI: SiralamaTanimi<DurusSiralamasi> = {
+  sutunlar: {
+    baslangic: 'd.baslangic', baslik: { sql: 'd.baslik', tur: 'metin' }, neden: adSirasi('neden_sirasi'), tekrar: durumSirasi('d.tekrar', PLANLI_DURUS_TEKRARLARI),
+    // Aktif önce.
+    durum: { sql: '(NOT d.aktif)', tur: 'sayi' },
+  },
   ikincil: 'd.id',
   varsayilan: { sutun: 'd.baslangic', yon: 'azalan' },
 };
 
 export async function planliDurusSay(db: Db, yalnizAktif: boolean): Promise<number> {
-  return Number((await db.tek<{ toplam: string }>(`SELECT count(*) AS toplam ${DURUS_SUZGECI}`, [yalnizAktif]))!.toplam);
+  return Number((await db.tek<{ toplam: string }>(`SELECT count(*) AS toplam FROM vardiya_planli_durus d WHERE ${DURUS_KOSULU}`, [yalnizAktif]))!.toplam);
 }
 
-export const planliDurusSatirlari = (db: Db, yalnizAktif: boolean, siralama: SiralamaIstegi<'baslangic' | 'baslik'>, dilim: Dilim): Promise<PlanliDurusSatiri[]> =>
-  db.sorgu<PlanliDurusSatiri>(`SELECT ${DURUS_SUTUNLARI} ${DURUS_SUZGECI} ORDER BY ${siralamaSql(DURUS_SIRALAMASI, siralama)} LIMIT $2 OFFSET $3`,
-    [yalnizAktif, dilim.sinir, dilim.atla]);
+// `nedenSirasi`: neden kimlikleri ekrandaki yazıya göre sıralı (sahibi durus-nedenleri); yalnız nedene göre sıralarken dolu gelir.
+export const planliDurusSatirlari = (
+  db: Db, yalnizAktif: boolean, siralama: SiralamaIstegi<DurusSiralamasi>, nedenSirasi: readonly number[], dilim: Dilim,
+): Promise<PlanliDurusSatiri[]> =>
+  db.sorgu<PlanliDurusSatiri>(`SELECT ${DURUS_SUTUNLARI} FROM vardiya_planli_durus d ${adSirasiBirlesimi('neden_sirasi', 4, 'd.durus_nedeni_id')}
+      WHERE ${DURUS_KOSULU} ORDER BY ${siralamaSql(DURUS_SIRALAMASI, siralama)} LIMIT $2 OFFSET $3`,
+    [yalnizAktif, dilim.sinir, dilim.atla, nedenSirasi]);
 
 // Arkon planlı duruş takvimi bütün kayıtları (pasifler dahil) okur.
 export const planliDuruslarinHepsi = (db: Db): Promise<PlanliDurusSatiri[]> =>

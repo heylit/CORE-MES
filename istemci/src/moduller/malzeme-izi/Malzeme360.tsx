@@ -52,7 +52,7 @@ export function MalzemeSec() {
       <div className="tc-miz-arac"><Girdi etiket="Kod ya da ad ara" value={ara} maxLength={ARAMA_SINIRI} onChange={(e) => araYaz(e.target.value)} /></div>
       {l.isError ? <YuklemeHatasi hata={l.error} yenile={() => { void l.refetch(); }} /> : (
         <Kart>
-          <Tablo etiket="Malzemeler" sutunlar={ARAMA_SUTUNLARI} satirlar={l.data?.satirlar ?? []} satirAnahtari={(m) => m.id} mesgul={l.isPending}
+          <Tablo etiket="Malzemeler" sabitSira sutunlar={ARAMA_SUTUNLARI} satirlar={l.data?.satirlar ?? []} satirAnahtari={(m) => m.id} mesgul={l.isPending}
             satirSec={(m) => { void git(`/malzeme-izi/${String(m.id)}`); }} bosMesaj="Bu aramaya uyan stoklanan malzeme yok." />
           {l.data && l.data.satirlar.length > 0 && <Sayfalama sayfa={l.data.sayfa} sayfaBoyu={l.data.sayfaBoyu} toplam={l.data.toplam} degistir={sayfaYaz} satirSayisi={l.data.satirlar.length} />}
         </Kart>

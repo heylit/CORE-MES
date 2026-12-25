@@ -1,9 +1,11 @@
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
-import type { Oge, OgeTuru, SablonIcerigi } from '#paylasilan/sozlesme/formlar.ts';
-import { type ALAN_TIPLERI, type BAGLI_KAYNAKLAR, type GIZLILIK_DERECELERI, type KAYIT_DURUMLARI, type SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import type { Oge, OgeTuru, SablonIcerigi, SablonOzeti } from '#paylasilan/sozlesme/formlar.ts';
+import { kosulDegerleri, type Hesap, type HesapKaynagi } from '#paylasilan/sozlesme/formlar-kural.ts';
+import { type ALAN_TIPLERI, type BAGLI_KAYNAKLAR, type GIZLILIK_DERECELERI, type HESAP_ISLEMLERI, type KAYIT_DURUMLARI, type SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import { LISTE_OLABILIR } from '#paylasilan/sozlesme/formlar-paket.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
-// Tasarlayıcının öğeleri: palet sırası ve adı (4102: bölüm başlığı ve imza kutuları eklendi).
+// Öğe türlerinin adı ve simgesi.
 export const OGE_BILGISI: Record<OgeTuru, { ad: string; ipucu: string; simge: SimgeAdi }> = {
   alan: { ad: 'Alan', ipucu: 'metin, sayı, tarih, seçim', simge: 'edit' },
   'bagli-alan': { ad: 'Bağlı alan', ipucu: 'firma, malzeme, kişi, iş emri', simge: 'route' },
@@ -15,27 +17,31 @@ export const OGE_BILGISI: Record<OgeTuru, { ad: string; ipucu: string; simge: Si
   ek: { ad: 'Ek', ipucu: 'dosya, fotoğraf', simge: 'camera' },
   'bolum-basligi': { ad: 'Bölüm başlığı', ipucu: '1. 2. numaralı ara başlık', simge: 'list' },
   'imza-kutulari': { ad: 'İmza kutuları', ipucu: 'hazırlayan, kontrol eden, onaylayan', simge: 'id-card' },
+  izgara: { ad: 'Izgara', ipucu: 'birleşik hücreli kâğıt tablosu', simge: 'grid' },
 };
-export const OGE_SIRASI: readonly OgeTuru[] = [
-  'bolum-basligi', 'alan', 'bagli-alan', 'kontrol-maddeleri', 'puan-tablosu', 'tablo', 'faaliyet-tablosu', 'sabit-metin', 'ek', 'imza-kutulari',
-];
 
-export const GIZLILIK_ADI: Record<(typeof GIZLILIK_DERECELERI)[number], string> = { 'tasnif-disi': 'TASNİF DIŞI', 'hizmete-ozel': 'HİZMETE ÖZEL' };
+export const GIZLILIK_ADI: Record<(typeof GIZLILIK_DERECELERI)[number], string> = { 'tasnif-disi': 'TASNİF DIŞI', 'hizmete-ozel': 'HİZMETE ÖZEL', 'sirket-ozel': 'ŞİRKETE ÖZEL' };
 
 // Kâğıttaki numara: bölüm başlığı üst sırada bir numara alır ("3"); ondan sonraki öğeler o bölümün içinde "3.1", "3.2".
 // İlk bölüm başlığından önceki öğeler düz sırayla numaralanır ve bölüm numarası onların ardından gelir, böylece numara tekrarlanmaz.
-// Sabit metin ve imza kutuları numara almaz. Ekran, doldurma ve PDF aynı numarayı buradan alır.
+// Sabit metin, imza kutuları ve ızgara numara almaz. Ekran, doldurma ve PDF aynı numarayı buradan alır.
 export function ogeNumaralari(ogeler: readonly Oge[]): (string | null)[] {
   let ust = 0;
   let bolumde = false;
   let no = 0;
   return ogeler.map((o) => {
     if (o.tur === 'bolum-basligi') { ust += 1; bolumde = true; no = 0; return String(ust); }
-    if (o.tur === 'sabit-metin' || o.tur === 'imza-kutulari') return null;
+    if (o.tur === 'sabit-metin' || o.tur === 'imza-kutulari' || o.tur === 'izgara') return null;
     if (!bolumde) { ust += 1; return String(ust); }
     no += 1;
     return `${String(ust)}.${String(no)}`;
   });
+}
+
+// Izgaralı formda bölümün adı altındaki parçalarda yinelenir; art arda gelen aynı başlık bir kez görünür (ekran okuyucu yine okur).
+export function yinelenenBasliklar(ogeler: readonly Oge[]): boolean[] {
+  const izgarali = ogeler.some((o) => o.tur === 'izgara');
+  return ogeler.map((o, i) => izgarali && (o.tur === 'izgara' || o.tur === 'sabit-metin' || o.tur === 'tablo') && ogeler[i - 1]?.baslik === o.baslik);
 }
 
 // Yarım alan (iki sütunlu düzen) yalnız alan ve bağlı alanda vardır.
@@ -50,6 +56,36 @@ export const KAYNAK_ADI: Record<(typeof BAGLI_KAYNAKLAR)[number], string> = {
 export const SUTUN_TURU_ADI: Record<(typeof SUTUN_TURLERI)[number], string> = {
   metin: 'Metin', sayi: 'Sayı', tarih: 'Tarih', nominal: 'Nominal', 'alt-tolerans': 'Alt tolerans', 'ust-tolerans': 'Üst tolerans', olculen: 'Ölçülen',
 };
+
+export const HESAP_ADI: Record<(typeof HESAP_ISLEMLERI)[number], string> = {
+  topla: 'Toplam', ortalama: 'Ortalama', cikar: 'Fark (birinci − ikinci)', carp: 'Çarpım', bol: 'Bölüm (birinci ÷ ikinci)', yuzde: 'Yüzde (birinci ÷ ikinci)',
+};
+const adi = (ogeler: readonly Oge[], anahtar: string): string => ogeler.find((o) => o.anahtar === anahtar)?.baslik ?? 'silinen alan';
+
+// Koşul ve hesap kuran, dolduran ve kâğıda bakan için aynı cümleyle yazar.
+export function kosulMetni(o: Oge, ogeler: readonly Oge[]): string | null {
+  if (o.kosul == null || o.kosul.degerler.length === 0) return null;
+  const { oge, degerler } = o.kosul;
+  const kaynak = ogeler.find((x) => x.anahtar === oge);
+  const ad = `"${adi(ogeler, oge)}"`;
+  if (kaynak?.tur === 'kontrol-maddeleri') return `Yalnız ${ad} listesinde uygun olmayan varsa`;
+  if (kaynak?.tur === 'tablo') return `Yalnız ${ad} tablosunda RED varsa`;
+  const adlar = new Map(kaynak === undefined ? [] : kosulDegerleri(kaynak).map((d) => [d.deger, d.ad]));
+  return `Yalnız ${ad} ${degerler.map((d) => adlar.get(d) ?? d).join(' ya da ')} ise`;
+}
+export function hesapMetni(h: Hesap, ogeler: readonly Oge[]): string {
+  const ad = (k: HesapKaynagi) => (k.sutun === null ? adi(ogeler, k.oge) : `${adi(ogeler, k.oge)} tablosunda ${k.sutun}`);
+  const toplam = (k: HesapKaynagi) => (k.sutun === null ? ad(k) : `${ad(k)} toplamı`);
+  const l = h.kaynaklar;
+  switch (h.islem) {
+    case 'topla': return l.map(toplam).join(' + ');
+    case 'ortalama': return `${l.map(ad).join(', ')} ortalaması`;
+    case 'cikar': return l.map(toplam).join(' − ');
+    case 'carp': return l.map(toplam).join(' × ');
+    case 'bol': return l.map(toplam).join(' ÷ ');
+    case 'yuzde': return `${l.map(toplam).join(' ÷ ')} × 100`;
+  }
+}
 
 let sayac = 0;
 // Anahtar cevabı öğeye bağlar; yeni öğeye tekil ve değişmeyen bir anahtar verilir.
@@ -68,6 +104,7 @@ export function bosOge(tur: OgeTuru): Oge {
     case 'ek': return { ...ortak, tur, enCok: 3 };
     case 'bolum-basligi': return { ...ortak, tur, baslik: 'Yeni bölüm' };
     case 'imza-kutulari': return { ...ortak, tur, baslik: 'İmzalar', roller: ['Hazırlayan', 'Kontrol eden', 'Onaylayan'] };
+    case 'izgara': return { ...ortak, tur, satir: 2, sutun: 2, hucreler: [] };
   }
 }
 
@@ -79,16 +116,17 @@ export const OLCUM_SUTUNLARI = [
 
 export function ogeOzeti(o: Oge): string {
   switch (o.tur) {
-    case 'alan': return `${ALAN_TIPI_ADI[o.tip]}${o.zorunlu ? ' · zorunlu' : ''}${o.birim ? ` · ${o.birim}` : ''}`;
+    case 'alan': return `${ALAN_TIPI_ADI[o.tip]}${o.hesap != null ? ' · hesaplanır' : o.zorunlu ? ' · zorunlu' : ''}${o.birim ? ` · ${o.birim}` : ''}`;
     case 'bagli-alan': return `${KAYNAK_ADI[o.kaynak]}${o.zorunlu ? ' · zorunlu' : ''}`;
     case 'kontrol-maddeleri': return `${String(o.maddeler.length)} madde · Uygun / Uygun değil${o.udVar ? ' / UD' : ''}`;
     case 'puan-tablosu': return `${String(o.olcutler.length)} ölçüt · 1-${String(o.olcek)}${o.esik === null ? '' : ` · eşik ${String(o.esik)}`}`;
     case 'tablo': return o.sutunlar.map((s) => s.ad).join(' · ');
     case 'faaliyet-tablosu': return 'Faaliyet · sorumlu · termin · durum';
     case 'sabit-metin': return o.metin.length > 60 ? `${o.metin.slice(0, 60)}…` : o.metin;
-    case 'ek': return `En çok ${String(o.enCok)} dosya`;
+    case 'ek': return `En çok ${String(o.enCok)} dosya${o.zorunlu === true ? ' · zorunlu' : ''}`;
     case 'bolum-basligi': return 'Ara başlık';
     case 'imza-kutulari': return o.roller.join(' · ');
+    case 'izgara': return `${String(o.satir)} satır · ${String(o.sutun)} sütun`;
   }
 }
 
@@ -97,6 +135,23 @@ export const tarihMetni = (iso: string | null): string => {
   const [y, a, g] = iso.slice(0, 10).split('-');
   return `${g ?? ''}.${a ?? ''}.${y ?? ''}`;
 };
+
+export const kucukHarf = (m: string): string => m.toLocaleLowerCase('tr');
+
+export const SABLON_DURUMU: Record<SablonOzeti['durum'], { ad: string; ton: RozetTonu; zaten: string }> = {
+  taslak: { ad: 'Taslak', ton: 'uyari', zaten: 'Zaten taslak' }, yayinda: { ad: 'Yayında', ton: 'tamam', zaten: 'Zaten yayında' }, arsiv: { ad: 'Arşivde', ton: 'pasif', zaten: 'Arşivde' },
+};
+
+export const listeOlabilir = (s: SablonOzeti): boolean => (s.tasarim?.bosHucre ?? 0) > LISTE_OLABILIR;
+
+// Topluca yayımlamada formu taslak bırakan neden; yoksa null. Revizyon tarihi uydurulmaz, kişisel bilgi onaylayansız açılmaz.
+export function yayimEngeli(s: SablonOzeti, onaylayanSecildi: boolean): string | null {
+  if (s.durum !== 'taslak' || s.tasarim === undefined) return 'Taslak değil.';
+  if (s.tasarim.asilRevNo === null || s.tasarim.asilRevTarihi === null) return 'Kâğıttaki revizyon no ya da tarihi yok; formu açıp yayımlayın.';
+  if (listeOlabilir(s)) return `Liste olabilir (${String(s.tasarim.bosHucre)} boş hücre); formu açıp yayımlayın.`;
+  if (s.tasarim.kisisel && !s.tasarim.onaylayanVar && !onaylayanSecildi) return 'Kişisel bilgi var; kim onaylar seçin.';
+  return null;
+}
 
 export const KAYIT_DURUMU: Record<(typeof KAYIT_DURUMLARI)[number], { ad: string; ton: RozetTonu }> = {
   taslak: { ad: 'Taslak', ton: 'pasif' },
@@ -160,4 +215,14 @@ export function revizyonFarki(eski: SablonIcerigi, yeni: SablonIcerigi): Revizyo
     fark.push({ tur: 'degisti', baslik: 'Öğe sırası' });
   }
   return fark;
+}
+
+export const FARK_ADI: Record<RevizyonFarki['tur'], string> = { eklendi: 'Eklendi', cikti: 'Çıkarıldı', degisti: 'Değişti' };
+const OZET_EN_COK = 500;
+// Yayımlama penceresinin "Ne değişti" önerisi. Sığmayan liste kesilmez, sayıya iner.
+export function farkOzeti(eski: SablonIcerigi, yeni: SablonIcerigi): string {
+  const fark = revizyonFarki(eski, yeni);
+  const turler = (['eklendi', 'degisti', 'cikti'] as const).map((t) => [t, fark.filter((f) => f.tur === t)] as const).filter(([, f]) => f.length > 0);
+  const uzun = turler.map(([t, f]) => `${FARK_ADI[t]}: ${f.map((x) => x.baslik).join(', ')}.`).join(' ');
+  return uzun.length <= OZET_EN_COK ? uzun : turler.map(([t, f]) => `${FARK_ADI[t]}: ${String(f.length)} alan.`).join(' ');
 }

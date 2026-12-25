@@ -1,6 +1,8 @@
 import type { Oge } from '#paylasilan/sozlesme/formlar.ts';
+import { baslangicSatirlari } from '#paylasilan/sozlesme/formlar-izgara.ts';
 import { Simge } from '../../ortak/arayuz/index.ts';
-import { ALAN_TIPI_ADI, KAYNAK_ADI, OGE_BILGISI, ogeNumaralari, yarimMi } from './gorunum.ts';
+import { ALAN_TIPI_ADI, KAYNAK_ADI, OGE_BILGISI, hesapMetni, kosulMetni, ogeNumaralari, yarimMi, yinelenenBasliklar } from './gorunum.ts';
+import { Izgara, Yaklasinca, cokHucreli } from './Izgara.tsx';
 
 // Şablonun kâğıt düzeninde salt okunur görünümü (karar 4016 a: A kâğıt düzeni): başlıktan sonra öğeler sırayla, altta imza bloğu.
 export function OgeGovdesi({ oge }: { oge: Oge }) {
@@ -32,7 +34,7 @@ export function OgeGovdesi({ oge }: { oge: Oge }) {
         <div className="tc-frm-tablo-sar">
           <table className="tc-frm-tablo">
             <thead><tr>{oge.sutunlar.map((s, i) => <th key={`${String(i)}-${s.ad}`} scope="col">{s.ad}</th>)}{oge.sutunlar.some((s) => s.tur === 'olculen') && <th scope="col">Sonuç</th>}</tr></thead>
-            <tbody><tr>{oge.sutunlar.map((s, i) => <td key={`${String(i)}-${s.ad}`} />)}{oge.sutunlar.some((s) => s.tur === 'olculen') && <td />}</tr></tbody>
+            <tbody>{baslangicSatirlari(oge).map((satir, n) => <tr key={n}>{satir.map((h, i) => <td key={i}>{h}</td>)}{oge.sutunlar.some((s) => s.tur === 'olculen') && <td />}</tr>)}</tbody>
           </table>
         </div>
       );
@@ -53,6 +55,8 @@ export function OgeGovdesi({ oge }: { oge: Oge }) {
       return null;
     case 'imza-kutulari':
       return <ImzaKutulari roller={oge.roller} />;
+    case 'izgara':
+      return <Izgara oge={oge} />;
   }
 }
 
@@ -72,19 +76,24 @@ export const ogeSinifi = (o: Oge, ek = 'tc-frm-oge'): string =>
 export function FormOgeleri({ ogeler }: { ogeler: readonly Oge[] }) {
   if (ogeler.length === 0) return <p className="tc-frm-soluk">Şablonda henüz öğe yok. Öğe ekle düğmeleriyle ekleyin.</p>;
   const numaralar = ogeNumaralari(ogeler);
+  const yinelenen = yinelenenBasliklar(ogeler);
+  const parca = cokHucreli(ogeler);
   return (
     <ol className="tc-frm-ogeler">
       {ogeler.map((o, i) => {
         const no = numaralar[i] ?? null;
+        const kosul = kosulMetni(o, ogeler);
         return (
           <li key={o.anahtar} className={ogeSinifi(o)}>
-            <h3 className="tc-frm-oge-baslik">
+            <h3 className={yinelenen[i] === true ? 'tc-gizli-etiket' : 'tc-frm-oge-baslik'}>
               {no !== null && <span className="tc-frm-no" aria-hidden="true">{no}</span>}
               {o.baslik}
-              {(o.tur === 'alan' || o.tur === 'bagli-alan') && o.zorunlu && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
+              {'zorunlu' in o && o.zorunlu === true && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
             </h3>
             {o.ipucu && <p className="tc-frm-soluk">{o.ipucu}</p>}
-            <OgeGovdesi oge={o} />
+            {kosul !== null && <p className="tc-frm-soluk">{`${kosul} görünür.`}</p>}
+            {o.tur === 'alan' && o.hesap != null && <p className="tc-frm-soluk">{`Hesaplanır: ${hesapMetni(o.hesap, ogeler)}`}</p>}
+            {parca && o.tur === 'izgara' ? <Yaklasinca satir={o.satir}><OgeGovdesi oge={o} /></Yaklasinca> : <OgeGovdesi oge={o} />}
           </li>
         );
       })}

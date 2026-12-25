@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
-import type { Dilim } from '#cekirdek/liste.ts';
-import type { EmirDurumu, EmirTuru, HataliKarari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { siralamaSql } from '#cekirdek/liste.ts';
+import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
+import type { EmirDurumu, EmirTuru, HataliKarari, KapanislarSorgusu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ARAMA, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 
 /* ---------------- hatalı parça (1034) ---------------- */
@@ -610,17 +611,29 @@ const KAPANIS_EMIR = `${KAPANIS}, e.emir_no AS "emirNo", e.parca_no AS "parcaNo"
 export function kapanisEmriBul(db: Db, id: number): Promise<KapanisEmirSatiri | null> {
   return db.tek<KapanisEmirSatiri>(`SELECT ${KAPANIS_EMIR} WHERE k.uretim_emri_id = $1`, [id]);
 }
-export function acikKapanislar(db: Db, ara: string | null): Promise<KapanisEmirSatiri[]> {
-  return db.sorgu<KapanisEmirSatiri>(`SELECT ${KAPANIS_EMIR} WHERE k.durum = 'acik' AND e.durum = 'bitti' AND ${ARAMA('1')} ORDER BY e.bitis NULLS LAST, e.id`, [ara]);
+// Açık kapanışın aşaması SQL'de bilinmez; servis onu bellekte dizer.
+type KapanisSiralamasi = Exclude<NonNullable<KapanislarSorgusu['sirala']>, 'asama'>;
+const KAPANIS_SUTUNLARI: SiralamaTanimi<KapanisSiralamasi>['sutunlar'] = {
+  emir: { sql: 'e.emir_no', tur: 'metin' }, parca: { sql: 'e.parca_ad', tur: 'metin' }, adet: { sql: 'COALESCE(e.saglam_adet, 0)', tur: 'sayi' },
+  bekleme: { sql: "CASE WHEN k.durum = 'acik' THEN now() - COALESCE(e.bitis, k.acilis) END", tur: 'sayi', bosOlabilir: true },
+};
+const ACIK_KAPANIS_SIRALAMASI: SiralamaTanimi<KapanisSiralamasi> = { sutunlar: KAPANIS_SUTUNLARI, ikincil: 'e.id', varsayilan: { sutun: 'e.bitis', yon: 'artan' } };
+const TAMAM_KAPANIS_SIRALAMASI: SiralamaTanimi<KapanisSiralamasi | 'asama'> = {
+  // Tamamlananda aşama sütunu sonucu yazar: tamamlandı, sağlamsız.
+  sutunlar: { ...KAPANIS_SUTUNLARI, asama: { sql: 'CASE WHEN COALESCE(e.saglam_adet, 0) = 0 THEN 1 ELSE 0 END', tur: 'sayi' } },
+  ikincil: 'e.id', varsayilan: { sutun: 'k.tamamlanma', yon: 'azalan' },
+};
+export function acikKapanislar(db: Db, ara: string | null, sira: SiralamaIstegi<KapanisSiralamasi> = {}): Promise<KapanisEmirSatiri[]> {
+  return db.sorgu<KapanisEmirSatiri>(`SELECT ${KAPANIS_EMIR} WHERE k.durum = 'acik' AND e.durum = 'bitti' AND ${ARAMA('1')} ORDER BY ${siralamaSql(ACIK_KAPANIS_SIRALAMASI, sira)}`, [ara]);
 }
 export async function tamamKapanisSay(db: Db, ara: string | null): Promise<number> {
   return (await db.tek<{ n: number }>(
     `SELECT count(*)::int AS n FROM uretim_emirleri_kapanis k JOIN uretim_emri e ON e.id = k.uretim_emri_id WHERE k.durum = 'tamam' AND ${ARAMA('1')}`, [ara],
   ))?.n ?? 0;
 }
-export function tamamKapanislar(db: Db, ara: string | null, d: Dilim): Promise<KapanisEmirSatiri[]> {
+export function tamamKapanislar(db: Db, ara: string | null, sira: SiralamaIstegi<KapanisSiralamasi | 'asama'>, d: Dilim): Promise<KapanisEmirSatiri[]> {
   return db.sorgu<KapanisEmirSatiri>(
-    `SELECT ${KAPANIS_EMIR} WHERE k.durum = 'tamam' AND ${ARAMA('1')} ORDER BY k.tamamlanma DESC, e.id DESC LIMIT $2 OFFSET $3`, [ara, d.sinir, d.atla],
+    `SELECT ${KAPANIS_EMIR} WHERE k.durum = 'tamam' AND ${ARAMA('1')} ORDER BY ${siralamaSql(TAMAM_KAPANIS_SIRALAMASI, sira)} LIMIT $2 OFFSET $3`, [ara, d.sinir, d.atla],
   );
 }
 
