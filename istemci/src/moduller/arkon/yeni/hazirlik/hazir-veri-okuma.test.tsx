@@ -23,8 +23,9 @@ const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1'
 describe('Hazırlık: hazır çizim verisi listeden değil tek belgeden (4214)', () => {
   it('liste hazırsız istenir; resim açılınca hazır veri tek okumayla gelir ve görüntüleyiciye verilir', async () => {
     const istekler = sunucuKur(YONETICI, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
-    arkonAc('/arkon/hazirlik');
-    const d = await screen.findByRole('region', { name: 'İş paketi' }, { timeout: 10000 });
+    arkonAc('/arkon/hazirlik/tmi-ue-8');
+    await screen.findByRole('heading', { level: 1 }, { timeout: 10000 });
+    const d = screen.getByRole('region', { name: 'İş paketi' });
     const adresler = vi.mocked(fetch).mock.calls.map(([a]) => String(a));
     expect(adresler.some((a) => /\/arkon\/belgeler\/pkgs\?hazirsiz=1$/.test(a))).toBe(true);
     fireEvent.click(within(d).getByRole('button', { name: /Çizim ve kontrol planı/ }));

@@ -1,5 +1,7 @@
 // Saf iş kuralları; veritabanı ve saat yok.
 import { cokluAyir, sayiOku } from '#paylasilan/sozlesme/formlar-olcum.ts';
+import { basiliSatirlarUyar, doldurulanHucreler, doldurulanSayisi } from '#paylasilan/sozlesme/formlar-izgara.ts';
+import { kuralSorunu, kurallariUygula } from '#paylasilan/sozlesme/formlar-kural.ts';
 import { BAGLI_TUR, type BagliKaynak } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import type { KayitBaglami, Oge, OgeCevabi, SablonIcerigi } from '#paylasilan/sozlesme/formlar.ts';
 
@@ -25,7 +27,8 @@ const bosMu = (c: OgeCevabi | undefined) =>
   c === undefined || ('deger' in c && (c.deger === null || c.deger.trim() === '')) || ('bagli' in c && c.bagli === null);
 
 // Onaya gönderirken bütün kurallar; taslak kaydederken yalnız biçim (tam = false).
-export function cevapHatalari(icerik: SablonIcerigi, cevaplar: Record<string, OgeCevabi>, tam: boolean): CevapHatasi[] {
+// `ekSayilari`: öğe anahtarı -> kayda bağlı dosya sayısı; ek cevapla gelmez.
+export function cevapHatalari(icerik: SablonIcerigi, cevaplar: Record<string, OgeCevabi>, tam: boolean, ekSayilari: ReadonlyMap<string, number> = new Map()): CevapHatasi[] {
   const hatalar: CevapHatasi[] = [];
   const ogeler = new Map<string, Oge>(icerik.ogeler.map((o) => [o.anahtar, o]));
   for (const anahtar of Object.keys(cevaplar)) {
@@ -48,12 +51,23 @@ export function cevapHatalari(icerik: SablonIcerigi, cevaplar: Record<string, Og
       hatalar.push({ anahtar, mesaj: `${oge.baslik}: puan 1-${oge.olcek} arası.` });
     } else if (oge.tur === 'tablo' && 'satirlar' in c && (c.satirlar.length > oge.satirEnCok || c.satirlar.some((s) => s.length !== oge.sutunlar.length))) {
       hatalar.push({ anahtar, mesaj: `${oge.baslik}: satır ya da sütun sayısı uymuyor.` });
+    } else if (oge.tur === 'tablo' && 'satirlar' in c && !basiliSatirlarUyar(oge, c.satirlar)) {
+      hatalar.push({ anahtar, mesaj: `${oge.baslik}: basılı satır değiştirilemez.` });
+    } else if (oge.tur === 'ek' && 'ekler' in c && c.ekler.length > 0) {
+      hatalar.push({ anahtar, mesaj: `${oge.baslik}: dosya cevapla yazılmaz.` });
+    } else if (oge.tur === 'izgara' && 'hucreler' in c) {
+      const acik = doldurulanHucreler(oge);
+      if (Object.keys(c.hucreler).some((h) => !acik.has(h))) hatalar.push({ anahtar, mesaj: `${oge.baslik}: doldurulmayan hücreye yazılamaz.` });
     }
   }
   if (!tam) return hatalar;
+  const { gizli } = kurallariUygula(icerik.ogeler, cevaplar);
   for (const oge of icerik.ogeler) {
+    // Koşulla gizlenen öğe sorulmaz; hesaplanan alanı dolduran yazamaz.
+    if (gizli.has(oge.anahtar) || (oge.tur === 'alan' && oge.hesap != null)) continue;
     const c = cevaplar[oge.anahtar];
     if ((oge.tur === 'alan' || oge.tur === 'bagli-alan') && oge.zorunlu && bosMu(c)) hatalar.push({ anahtar: oge.anahtar, mesaj: `${oge.baslik} zorunlu.` });
+    if (oge.tur === 'ek' && oge.zorunlu === true && (ekSayilari.get(oge.anahtar) ?? 0) === 0) hatalar.push({ anahtar: oge.anahtar, mesaj: `${oge.baslik}: en az bir dosya ekleyin.` });
     if (oge.tur === 'kontrol-maddeleri') {
       const m = c !== undefined && 'maddeler' in c ? c.maddeler : [];
       oge.maddeler.forEach((madde, i) => {
@@ -79,8 +93,16 @@ function cevapTuruUyar(oge: Oge, c: OgeCevabi): boolean {
     case 'tablo': return 'satirlar' in c;
     case 'faaliyet-tablosu': return 'faaliyetler' in c;
     case 'ek': return 'ekler' in c;
+    case 'izgara': return 'hucreler' in c;
     case 'sabit-metin': case 'bolum-basligi': case 'imza-kutulari': return false;
   }
+}
+
+// Ek yalnız şablonun ek öğesine bağlanır ve öğenin "en çok" sayısını aşmaz.
+export function ekReddi(icerik: SablonIcerigi, ogeAnahtari: string, bagliSayi: number): string | null {
+  const oge = icerik.ogeler.find((o) => o.anahtar === ogeAnahtari);
+  if (oge?.tur !== 'ek') return 'Bu alana dosya eklenmez.';
+  return bagliSayi >= oge.enCok ? `${oge.baslik}: en çok ${String(oge.enCok)} dosya eklenir.` : null;
 }
 
 export type KayitDurumu = 'taslak' | 'onay-bekliyor' | 'geri-gonderildi' | 'onaylandi';
@@ -89,7 +111,8 @@ export type KayitDurumu = 'taslak' | 'onay-bekliyor' | 'geri-gonderildi' | 'onay
 // Kayda bağlı açılan formda kaynağı o kaydın türü olan bağlı alanlar o kayıtla dolu gelir (iş emrinden açılan formda "İş emri").
 export function baglamCevaplari(icerik: SablonIcerigi, baglam: KayitBaglami | null): Record<string, OgeCevabi> {
   const sonuc: Record<string, OgeCevabi> = {};
-  if (baglam === null) return sonuc;
+  // Uygunsuzluğu seçen bağlı alan yoktur.
+  if (baglam === null || baglam.tur === 'ncr') return sonuc;
   for (const o of icerik.ogeler) {
     if (o.tur === 'bagli-alan' && BAGLI_TUR[o.kaynak] === baglam.tur) sonuc[o.anahtar] = { bagli: { id: baglam.id, ad: baglam.ad } };
   }
@@ -122,6 +145,35 @@ export function dolduranRolReddi(kisiRolleri: readonly number[], dolduranRoller:
   return listedeMi(kisiRolleri, dolduranRoller, yonetici) ? null : 'Bu formu doldurma yetkiniz yok.';
 }
 
+// 4893: doldurulan formu dolduran, onaylayan, onaylayabilen ve yönetici okur; şablon başka rollere ya da herkese açabilir.
+// Boş gören listesi kimseye açmaz (dolduran ve onaylayan listelerinin tersine): seçim unutulursa form kapalı kalır.
+export interface FormOkuru { kisiId: number; roller: readonly number[]; yonetici: boolean; onaylar: boolean }
+export interface SablonGorunurlugu { herkesGorur: boolean; gorenRoller: readonly number[]; onaylayanRoller: readonly number[] }
+export function sablonKayitlariniOkur(o: FormOkuru, s: SablonGorunurlugu): boolean {
+  return o.yonetici || s.herkesGorur || o.roller.some((r) => s.gorenRoller.includes(r)) || (o.onaylar && listedeMi(o.roller, s.onaylayanRoller, false));
+}
+export function kayitOkur(o: FormOkuru, s: SablonGorunurlugu, hazirlayanId: number, onaylayanId: number | null): boolean {
+  return hazirlayanId === o.kisiId || onaylayanId === o.kisiId || sablonKayitlariniOkur(o, s);
+}
+
+// Yayımlanmış formda seçim eski kayıtlara da işler: okuyabilenlere biri katılıyorsa genişlemedir. "Kim onaylar" boşken onay yetkisi
+// olan her rol okur, bu yüzden listeyi boşaltmak da genişletir. Onaylayandan görene taşınan rol de sayılır: onay yetkisi yoksa okumuyordu.
+export function okuyanGenisler(eski: SablonGorunurlugu, yeni: SablonGorunurlugu): boolean {
+  if (eski.herkesGorur) return false;
+  if (yeni.herkesGorur || yeni.gorenRoller.some((r) => !eski.gorenRoller.includes(r))) return true;
+  if (eski.onaylayanRoller.length === 0) return false;
+  return yeni.onaylayanRoller.length === 0 || yeni.onaylayanRoller.some((r) => !eski.onaylayanRoller.includes(r) && !eski.gorenRoller.includes(r));
+}
+
+export const KISISEL_ONAYLAYAN = 'Kişisel bilgili formda "Kim onaylar" seçilir; boş kalırsa doldurulan formu onay yetkisi olan bütün roller okur.';
+
+export const bosHucreSayisi = (icerik: SablonIcerigi): number => icerik.ogeler.reduce((n, o) => n + (o.tur === 'izgara' ? doldurulanSayisi(o) : 0), 0);
+
+// Paketteki bölüm uygulamadakiyle birebir değilse ne yapıldığı söylenir; birebirse null.
+export function bolumNotu(paket: { kod: string; ad: string }, bolum: { kod: string; ad: string }): string | null {
+  return paket.kod === bolum.kod && paket.ad === bolum.ad ? null : `Var olan ${bolum.kod} ${bolum.ad} bölümüne alındı.`;
+}
+
 export function doldurmaReddi(
   sablonDurumu: 'taslak' | 'yayinda' | 'arsiv', kisiRolleri: readonly number[], dolduranRoller: readonly number[], yonetici = false,
 ): string | null {
@@ -133,9 +185,11 @@ export function doldurmaReddi(
 export function sablonHatalari(icerik: SablonIcerigi): string[] {
   const hatalar: string[] = [];
   const gorulen = new Set<string>();
-  for (const oge of icerik.ogeler) {
+  for (const [sira, oge] of icerik.ogeler.entries()) {
     if (gorulen.has(oge.anahtar)) hatalar.push(`"${oge.anahtar}" anahtarı iki kez kullanılmış.`);
     gorulen.add(oge.anahtar);
+    const kural = kuralSorunu(icerik.ogeler, sira);
+    if (kural !== null) hatalar.push(`${oge.baslik}: ${kural}`);
     if (oge.tur === 'alan' && (oge.tip === 'secim' || oge.tip === 'coklu') && oge.secenekler.length === 0) hatalar.push(`${oge.baslik}: seçenek girin.`);
     if (oge.tur === 'tablo') {
       const turler = oge.sutunlar.map((s) => s.tur);

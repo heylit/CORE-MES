@@ -14,7 +14,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const BASAN: Kullanici = { id: 5, ad: 'Deneme Depocu', islemler: ['sayfa.stok', 'sayfa.etiket-merkezi', 'etiket-merkezi.bas'] };
 const GOREN: Kullanici = { id: 6, ad: 'Deneme Gören', islemler: ['sayfa.stok', 'sayfa.etiket-merkezi'] };
-const LOT = { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'lot-100x50', sablonAd: 'Lot 100x50' };
+const LOT = { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'malzeme-etiketi-100x50', sablonAd: 'Lot 100x50' };
 
 function Adres() { return <p data-testid="adres">{useLocation().pathname + useLocation().search}</p>; }
 
@@ -34,10 +34,10 @@ function ciz() {
 describe('stok etiket düğmesi, doğrudan basım', () => {
   it('varsayılan yazıcı varken Etiket Merkezi ucuna bu yazıcı ve kayıtla basar, sayfa değişmez', async () => {
     cihazYazicisiKaydet('lot', LOT);
-    const istekler = sunucuKur(BASAN, { 'POST /etiket-merkezi/sablonlar/lot-100x50/bas': () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }) });
+    const istekler = sunucuKur(BASAN, { 'POST /etiket-merkezi/sablonlar/malzeme-etiketi-100x50/bas': () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }) });
     ciz();
     fireEvent.click(await screen.findByRole('button', { name: 'Lot etiketlerini bas · Depo yazıcısı' }));
-    await waitFor(() => expect(istekler.some((i) => i.yol === '/etiket-merkezi/sablonlar/lot-100x50/bas')).toBe(true));
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/etiket-merkezi/sablonlar/malzeme-etiketi-100x50/bas')).toBe(true));
     expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ yaziciId: 3, adet: 1, kayit: { tur: 'mal-kabul', idler: [41] } });
     expect(await screen.findByText('Etiketler gönderildi: Depo yazıcısı.')).toBeTruthy();
     expect(screen.getByTestId('adres').textContent).toBe('/stok');
@@ -45,7 +45,7 @@ describe('stok etiket düğmesi, doğrudan basım', () => {
 
   it('yazıcı hata verirse ileti Etiket Merkezi\'ni gösterir (reddedilen)', async () => {
     cihazYazicisiKaydet('lot', LOT);
-    sunucuKur(BASAN, { 'POST /etiket-merkezi/sablonlar/lot-100x50/bas': () => json(200, { baskiId: 2, sonuc: 'hata', ileti: 'Yazıcıya ulaşılamadı.' }) });
+    sunucuKur(BASAN, { 'POST /etiket-merkezi/sablonlar/malzeme-etiketi-100x50/bas': () => json(200, { baskiId: 2, sonuc: 'hata', ileti: 'Yazıcıya ulaşılamadı.' }) });
     ciz();
     fireEvent.click(await screen.findByRole('button', { name: 'Lot etiketlerini bas · Depo yazıcısı' }));
     expect(await screen.findByText("Yazıcıya ulaşılamadı. Yazıcıyı kontrol edin ya da Etiket Merkezi'nden başka yazıcıya basın.")).toBeTruthy();

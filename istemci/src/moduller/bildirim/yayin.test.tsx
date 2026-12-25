@@ -182,6 +182,19 @@ describe('Hazırla ve Yayınlar', () => {
     expect(await screen.findByRole('table', { name: 'Duyurular' })).toBeTruthy();
   });
 
+  it('4814: Yayınlar yayın zamanına göre sunucuda dizilir; ikinci sayfadan birinciye döner', async () => {
+    const istekler = sunucuKur({
+      'GET /oturum': oturum(['bildirim.yayin-oku']),
+      'GET /bildirimler/yayinlar': () => json(200, { satirlar: [Y({})], toplam: 120, sayfa: 1, sayfaBoyu: 50 } satisfies BildirimYayinListeCevabi),
+    });
+    ac('/bildirim-merkezi/yayinlar');
+    const son = () => istekler.filter((i) => i.yol.startsWith('/bildirimler/yayinlar?')).at(-1)?.yol;
+    fireEvent.click(await screen.findByRole('button', { name: 'Sonraki sayfa' }));
+    await waitFor(() => expect(son()).toBe('/bildirimler/yayinlar?sayfa=2'));
+    fireEvent.click(document.querySelector('[data-sutun="zaman"] .tc-tablo-sirala')!);
+    await waitFor(() => expect(son()).toBe('/bildirimler/yayinlar?sayfa=1&sirala=zaman&yon=artan'));
+  });
+
   it('Yayınlar okunma sayılarını ve kişi listesini verir; geri çekme yalnız kendi yayınında ve onayla', async () => {
     const istekler = sunucuKur({
       'GET /oturum': oturum(['bildirim.yayinla', 'bildirim.yayin-oku']),

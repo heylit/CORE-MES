@@ -17,7 +17,7 @@ const SABLON = {
   ] },
 };
 const kayit = (yazabilir: boolean, ek: Record<string, unknown> = {}) => ({
-  id: 9051, no: 'FK-2026-9051', durum: yazabilir ? 'taslak' : 'onay-bekliyor', sablon: SABLON, cevaplar: {}, olcumSonuclari: {},
+  id: 9051, no: 'FK-2026-9051', durum: yazabilir ? 'taslak' : 'onay-bekliyor', sablon: SABLON, cevaplar: {}, olcumSonuclari: {}, ekler: {}, ekGecmisi: [],
   hazirlayan: { id: 1, ad: 'ORN-Operatör' }, olusturma: '2026-11-30T09:15:00+03:00', guncelleme: null, onaylayan: null, onayZamani: null, yazabilir,
   onaylayabilir: false, geriGonderme: null, baglam: null, surum: 1, ...ek,
 });

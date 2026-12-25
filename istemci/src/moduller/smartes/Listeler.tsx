@@ -6,6 +6,7 @@ import type {
 } from '#paylasilan/sozlesme/smartes.ts';
 import { Bant, Dugme, DurumKutusu, Kart, Pencere, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useGenis } from './genis.ts';
 import { YOK, sayiMetni, zamanMetni } from './gosterim.ts';
@@ -15,7 +16,7 @@ import './smartes.css';
 
 interface Sayfa<S> { satirlar: S[]; toplam: number | null; sayfa: number; sayfaBoyu: number }
 
-// Dört liste aynı biçimdedir: salt okunur, sunucu sırasıyla (en yeni üstte), sayfalı.
+// Dört liste aynı biçimdedir: salt okunur, sayfalı ve sunucuda sıralı (sıra seçilmezse en yeni üstte).
 // SmartES satırı CORE'da ham haliyle saklanır; listede gösterilmeyen alanlar buradan okunur.
 function TumAlanlar({ tur, id, kapat }: { tur: string; id: number; kapat: () => void }) {
   const ham = useQuery({ queryKey: anahtarlar.ham(tur, id), queryFn: () => api.get<HamKayitCevabi>(`/smartes/ham/${tur}/${id}`) });
@@ -40,6 +41,7 @@ function SayfaliListe<S, V extends Sayfa<S> = Sayfa<S>>({ ad, yol, baslik, acikl
   ust?: (veri: V) => ReactNode;
 }) {
   const [sayfa, sayfaYaz] = useState(1);
+  const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [acik, acikYaz] = useState<number | null>(null);
   // Tablette sağdaki sütunlar ekran dışında kalırdı; orada da kart kullanılır.
   const kip = useGenis() ? 'kayit' : 'uyarlanir';
@@ -52,8 +54,8 @@ function SayfaliListe<S, V extends Sayfa<S> = Sayfa<S>>({ ad, yol, baslik, acikl
     }]
     : kartli;
   const liste = useQuery({
-    queryKey: anahtarlar.liste(ad, sayfa),
-    queryFn: () => api.get<V>(`${yol}?sayfa=${sayfa}`),
+    queryKey: anahtarlar.liste(ad, sayfa, siralama),
+    queryFn: () => api.get<V>(`${yol}?sayfa=${sayfa}${siralama === null ? '' : `&sirala=${siralama.alan}&yon=${siralama.yon}`}`),
     placeholderData: keepPreviousData,
   });
   return (
@@ -71,6 +73,8 @@ function SayfaliListe<S, V extends Sayfa<S> = Sayfa<S>>({ ad, yol, baslik, acikl
             satirAnahtari={anahtar}
             bosMesaj={bos}
             mesgul={liste.isFetching}
+            siralama={siralama}
+            siralamaDegistir={(s) => { siralamaYaz(s); sayfaYaz(1); }}
             sayfalama={{ sayfa: liste.data.sayfa, sayfaBoyu: liste.data.sayfaBoyu, toplam: liste.data.toplam, degistir: sayfaYaz }}
           />
         )}
@@ -104,12 +108,12 @@ function coreHucresi(s: UretimSatiri) {
 // Birleşik hücre yalnız iki parçanın arasından kırılır; kod ya da tarih ortasından bölünmez.
 const IkiParca = ({ on, arka }: { on: string; arka: string }) => <span><span className="tc-sm-kirilmaz">{on}</span> <span className="tc-sm-kirilmaz">{arka}</span></span>;
 const URETIM_SUTUNLARI: readonly Sutun<UretimSatiri>[] = [
-  { anahtar: 'isEmriNo', baslik: 'İş emri', hucre: (s) => s.isEmriNo ?? YOK, mono: true, kirilmaz: true },
-  { anahtar: 'yer', baslik: 'İstasyon · makine', hucre: (s) => <IkiParca on={`${s.istasyonKodu ?? YOK} ·`} arka={s.makineKodu ?? YOK} />, mono: true, kartTamSatir: true, csv: (s) => `${s.istasyonKodu ?? ''} · ${s.makineKodu ?? ''}` },
-  { anahtar: 'operasyon', baslik: 'Operasyon', hucre: (s) => s.operasyonKodu ?? YOK, mono: true },
-  { anahtar: 'saglam', baslik: 'Sağlam', hucre: (s) => sayiMetni(s.saglam), hizala: 'sag', mono: true },
-  { anahtar: 'red', baslik: 'Red', hucre: (s) => sayiMetni(s.red), hizala: 'sag', mono: true },
-  { anahtar: 'zaman', baslik: 'Başlangıç – bitiş', hucre: (s) => <IkiParca on={`${zamanMetni(s.baslangic)} –`} arka={zamanMetni(s.bitis)} />, kartTamSatir: true, csv: (s) => `${zamanMetni(s.baslangic)} – ${zamanMetni(s.bitis)}` },
+  { anahtar: 'isEmriNo', baslik: 'İş emri', sirala: true, hucre: (s) => s.isEmriNo ?? YOK, mono: true, kirilmaz: true },
+  { anahtar: 'yer', baslik: 'İstasyon · makine', sirala: true, hucre: (s) => <IkiParca on={`${s.istasyonKodu ?? YOK} ·`} arka={s.makineKodu ?? YOK} />, mono: true, kartTamSatir: true, csv: (s) => `${s.istasyonKodu ?? ''} · ${s.makineKodu ?? ''}` },
+  { anahtar: 'operasyon', baslik: 'Operasyon', sirala: true, hucre: (s) => s.operasyonKodu ?? YOK, mono: true },
+  { anahtar: 'saglam', baslik: 'Sağlam', sirala: true, hucre: (s) => sayiMetni(s.saglam), hizala: 'sag', mono: true },
+  { anahtar: 'red', baslik: 'Red', sirala: true, hucre: (s) => sayiMetni(s.red), hizala: 'sag', mono: true },
+  { anahtar: 'zaman', baslik: 'Başlangıç – bitiş', sirala: true, hucre: (s) => <IkiParca on={`${zamanMetni(s.baslangic)} –`} arka={zamanMetni(s.bitis)} />, kartTamSatir: true, csv: (s) => `${zamanMetni(s.baslangic)} – ${zamanMetni(s.bitis)}` },
   { anahtar: 'onay', baslik: 'CORE’a', hucre: (s) => coreHucresi(s), csv: (s) => coreMetni(s) },
 ];
 
@@ -126,11 +130,11 @@ export const UretimSayilari = () => (
 
 type DurusSatiri = DuruslarCevabi['satirlar'][number];
 const DURUS_SUTUNLARI: readonly Sutun<DurusSatiri>[] = [
-  { anahtar: 'makine', baslik: 'Makine', hucre: (s) => s.makineKodu ?? YOK, mono: true },
-  { anahtar: 'neden', baslik: 'Neden kodu', hucre: (s) => s.nedenKodu ?? YOK, mono: true },
-  { anahtar: 'isEmriNo', baslik: 'İş emri', hucre: (s) => s.isEmriNo ?? YOK, mono: true },
-  { anahtar: 'baslangic', baslik: 'Başlangıç', hucre: (s) => zamanMetni(s.baslangic), kirilmaz: true },
-  { anahtar: 'bitis', baslik: 'Bitiş', hucre: (s) => (s.bitis === null ? <Rozet ton="uyari">Sürüyor</Rozet> : zamanMetni(s.bitis)), kirilmaz: true },
+  { anahtar: 'makine', baslik: 'Makine', sirala: true, hucre: (s) => s.makineKodu ?? YOK, mono: true },
+  { anahtar: 'neden', baslik: 'Neden kodu', sirala: true, hucre: (s) => s.nedenKodu ?? YOK, mono: true },
+  { anahtar: 'isEmriNo', baslik: 'İş emri', sirala: true, hucre: (s) => s.isEmriNo ?? YOK, mono: true },
+  { anahtar: 'baslangic', baslik: 'Başlangıç', sirala: true, hucre: (s) => zamanMetni(s.baslangic), kirilmaz: true },
+  { anahtar: 'bitis', baslik: 'Bitiş', sirala: true, hucre: (s) => (s.bitis === null ? <Rozet ton="uyari">Sürüyor</Rozet> : zamanMetni(s.bitis)), kirilmaz: true },
 ];
 
 export const Duruslar = () => (
@@ -142,11 +146,11 @@ export const Duruslar = () => (
 
 type AlarmSatiri = AlarmlarCevabi['satirlar'][number];
 const ALARM_SUTUNLARI: readonly Sutun<AlarmSatiri>[] = [
-  { anahtar: 'makine', baslik: 'Makine', hucre: (s) => s.makineKodu ?? YOK, mono: true },
-  { anahtar: 'kod', baslik: 'Alarm kodu', hucre: (s) => s.alarmKodu ?? YOK, mono: true },
-  { anahtar: 'aciklama', baslik: 'Açıklama', hucre: (s) => s.aciklama ?? YOK },
-  { anahtar: 'baslangic', baslik: 'Başlangıç', hucre: (s) => zamanMetni(s.baslangic), kirilmaz: true },
-  { anahtar: 'bitis', baslik: 'Bitiş', hucre: (s) => zamanMetni(s.bitis), kirilmaz: true },
+  { anahtar: 'makine', baslik: 'Makine', sirala: true, hucre: (s) => s.makineKodu ?? YOK, mono: true },
+  { anahtar: 'kod', baslik: 'Alarm kodu', sirala: true, hucre: (s) => s.alarmKodu ?? YOK, mono: true },
+  { anahtar: 'aciklama', baslik: 'Açıklama', sirala: true, hucre: (s) => s.aciklama ?? YOK },
+  { anahtar: 'baslangic', baslik: 'Başlangıç', sirala: true, hucre: (s) => zamanMetni(s.baslangic), kirilmaz: true },
+  { anahtar: 'bitis', baslik: 'Bitiş', sirala: true, hucre: (s) => zamanMetni(s.bitis), kirilmaz: true },
 ];
 
 export const Alarmlar = () => (
@@ -158,11 +162,11 @@ export const Alarmlar = () => (
 
 type FireSatiri = FireHareketleriCevabi['satirlar'][number];
 const FIRE_SUTUNLARI: readonly Sutun<FireSatiri>[] = [
-  { anahtar: 'isEmriNo', baslik: 'İş emri', hucre: (s) => s.isEmriNo ?? YOK, mono: true },
-  { anahtar: 'yer', baslik: 'İstasyon · makine', hucre: (s) => `${s.istasyonKodu ?? YOK} · ${s.makineKodu ?? YOK}`, mono: true },
-  { anahtar: 'neden', baslik: 'Fire adı', hucre: (s) => s.neden ?? YOK },
-  { anahtar: 'adet', baslik: 'Adet', hucre: (s) => sayiMetni(s.adet), hizala: 'sag', mono: true },
-  { anahtar: 'zaman', baslik: 'Zaman', hucre: (s) => zamanMetni(s.zaman), kirilmaz: true },
+  { anahtar: 'isEmriNo', baslik: 'İş emri', sirala: true, hucre: (s) => s.isEmriNo ?? YOK, mono: true },
+  { anahtar: 'yer', baslik: 'İstasyon · makine', sirala: true, hucre: (s) => `${s.istasyonKodu ?? YOK} · ${s.makineKodu ?? YOK}`, mono: true },
+  { anahtar: 'neden', baslik: 'Fire adı', sirala: true, hucre: (s) => s.neden ?? YOK },
+  { anahtar: 'adet', baslik: 'Adet', sirala: true, hucre: (s) => sayiMetni(s.adet), hizala: 'sag', mono: true },
+  { anahtar: 'zaman', baslik: 'Zaman', sirala: true, hucre: (s) => zamanMetni(s.zaman), kirilmaz: true },
 ];
 
 export const FireHareketleri = () => (
@@ -175,12 +179,12 @@ export const FireHareketleri = () => (
 
 type AmbarSatiri = AmbarHareketleriCevabi['satirlar'][number];
 const AMBAR_SUTUNLARI: readonly Sutun<AmbarSatiri>[] = [
-  { anahtar: 'isEmriNo', baslik: 'İş emri', hucre: (s) => s.isEmriNo ?? YOK, mono: true },
-  { anahtar: 'stokNo', baslik: 'Stok', hucre: (s) => s.stokNo ?? YOK, mono: true },
-  { anahtar: 'ambar', baslik: 'Ambar', hucre: (s) => s.ambarKodu ?? YOK, mono: true },
-  { anahtar: 'tur', baslik: 'Hareket', hucre: (s) => s.hareketTuru ?? YOK },
-  { anahtar: 'miktar', baslik: 'Miktar', hucre: (s) => sayiMetni(s.miktar), hizala: 'sag', mono: true },
-  { anahtar: 'zaman', baslik: 'Zaman', hucre: (s) => zamanMetni(s.zaman), kirilmaz: true },
+  { anahtar: 'isEmriNo', baslik: 'İş emri', sirala: true, hucre: (s) => s.isEmriNo ?? YOK, mono: true },
+  { anahtar: 'stokNo', baslik: 'Stok', sirala: true, hucre: (s) => s.stokNo ?? YOK, mono: true },
+  { anahtar: 'ambar', baslik: 'Ambar', sirala: true, hucre: (s) => s.ambarKodu ?? YOK, mono: true },
+  { anahtar: 'tur', baslik: 'Hareket', sirala: true, hucre: (s) => s.hareketTuru ?? YOK },
+  { anahtar: 'miktar', baslik: 'Miktar', sirala: true, hucre: (s) => sayiMetni(s.miktar), hizala: 'sag', mono: true },
+  { anahtar: 'zaman', baslik: 'Zaman', sirala: true, hucre: (s) => zamanMetni(s.zaman), kirilmaz: true },
 ];
 
 export const AmbarHareketleri = () => (
@@ -193,12 +197,12 @@ export const AmbarHareketleri = () => (
 
 type KaliteSatiri = KaliteOlcumleriCevabi['satirlar'][number];
 const KALITE_SUTUNLARI: readonly Sutun<KaliteSatiri>[] = [
-  { anahtar: 'isEmriNo', baslik: 'İş emri', hucre: (s) => s.isEmriNo ?? YOK, mono: true },
-  { anahtar: 'yer', baslik: 'İstasyon · makine', hucre: (s) => `${s.istasyonKodu ?? YOK} · ${s.makineKodu ?? YOK}`, mono: true },
-  { anahtar: 'olcum', baslik: 'Ölçüm', hucre: (s) => s.olcumAdi ?? YOK },
+  { anahtar: 'isEmriNo', baslik: 'İş emri', sirala: true, hucre: (s) => s.isEmriNo ?? YOK, mono: true },
+  { anahtar: 'yer', baslik: 'İstasyon · makine', sirala: true, hucre: (s) => `${s.istasyonKodu ?? YOK} · ${s.makineKodu ?? YOK}`, mono: true },
+  { anahtar: 'olcum', baslik: 'Ölçüm', sirala: true, hucre: (s) => s.olcumAdi ?? YOK },
   { anahtar: 'deger', baslik: 'Değer', hucre: (s) => s.olcumDegeri ?? YOK, hizala: 'sag', mono: true },
-  { anahtar: 'sonuc', baslik: 'Sonuç', hucre: (s) => s.sonuc ?? YOK },
-  { anahtar: 'zaman', baslik: 'Zaman', hucre: (s) => zamanMetni(s.zaman), kirilmaz: true },
+  { anahtar: 'sonuc', baslik: 'Sonuç', sirala: true, hucre: (s) => s.sonuc ?? YOK },
+  { anahtar: 'zaman', baslik: 'Zaman', sirala: true, hucre: (s) => zamanMetni(s.zaman), kirilmaz: true },
 ];
 
 export const KaliteOlcumleri = () => (

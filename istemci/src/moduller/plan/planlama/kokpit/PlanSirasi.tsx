@@ -607,7 +607,7 @@ function AdimTablosu({ e, m, zaman, yazabilir, kilitli, tasi, bolAc, bolAcik }: 
   ];
   return (
     <div className="tc-pyq-ps-adimlar">
-      <Tablo etiket={`${e.no} adımları`} kip="kayit" sutunlar={sutunlar} satirlar={l} satirAnahtari={(a) => a.id} />
+      <Tablo etiket={`${e.no} adımları`} sabitSira kip="kayit" sutunlar={sutunlar} satirlar={l} satirAnahtari={(a) => a.id} />
       <EmirBolmeBaglantilari e={e} />
     </div>
   );

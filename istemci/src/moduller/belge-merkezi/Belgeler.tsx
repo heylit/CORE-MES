@@ -36,10 +36,10 @@ const SUTUNLAR: Sutun<BelgeSatiri>[] = [
         </span>
       )),
   },
-  { anahtar: 'tur', baslik: 'Tür', hucre: (b) => TUR_ADI[b.tur] },
-  { anahtar: 'dosya', baslik: 'Dosya', mono: true, hucre: (b) => b.dosyaTuru.toUpperCase() },
+  { anahtar: 'tur', baslik: 'Tür', sirala: true, hucre: (b) => TUR_ADI[b.tur] },
+  { anahtar: 'dosya', baslik: 'Dosya', sirala: true, mono: true, hucre: (b) => b.dosyaTuru.toUpperCase() },
   {
-    anahtar: 'revizyon', baslik: 'Revizyon', kirilmaz: true,
+    anahtar: 'revizyon', baslik: 'Revizyon', sirala: true, kirilmaz: true,
     hucre: (b) => (b.yayindakiHarf === null
       ? <Rozet ton="uyari">Taslak {revKoduMetni(b.sonRevKodu)}</Rozet>
       : <span className="tc-cz-rev"><Rozet ton="tamam">{revKoduMetni(b.yayindakiRevKodu)}</Rozet>{b.sonHarf !== b.yayindakiHarf && <Rozet ton="uyari">Taslak {revKoduMetni(b.sonRevKodu)}</Rozet>}</span>),
@@ -84,7 +84,7 @@ export function Belgeler({ tur, arsiv = false, ust }: { tur?: BelgeTuru; arsiv?:
   const liste = useListeDurumu({
     suzgecler: { ara: '', kullanim: '' as KullanimSuzgeci },
     suzgecDegerleri: { kullanim: ['orijinal', ...KULLANIMLAR] },
-    siralamaAlanlari: ['ad', 'guncellendi'],
+    siralamaAlanlari: ['ad', 'tur', 'dosya', 'revizyon', 'guncellendi'],
     sayfaBoyu: 50,
     adres: true,
   });

@@ -36,7 +36,11 @@ const yazmalar = (l: Istek[], kimlikler: readonly string[]) => l.filter((i) => {
 });
 const paketYazimi = (l: Istek[], id = PAKET.id) => l.filter((i) => i.yol === `/arkon/belgeler/pkgs/${id}/yaz`).map((i) => (i.govde as { govde: Pkg }).govde);
 const ileti = (l: Istek[], tur: string) => l.some((i) => i.yol === '/arkon/iletiler' && (i.govde as { ileti?: { type?: string } } | null)?.ileti?.type === tur);
-const ekran = async () => screen.findByRole('region', { name: 'İş paketi' }, { timeout: 10000 });
+const adresi = (id: string) => `/arkon/hazirlik/${id}`;
+const ekran = async () => {
+  await screen.findByRole('heading', { level: 1 }, { timeout: 10000 });
+  return screen.getByRole('region', { name: 'İş paketi' });
+};
 
 // Çizim Merkezi uçları (köprü cevirisi: arkon/cizim-merkezi.test.ts); belge ve dosya uydurmadır, bayt sentetiktir.
 const MERKEZ_BELGESI = { id: 3, ad: 'Deneme flans', tur: 'teknik-resim', harf: 'B', tip: 'pdf', dosyaAdi: 'deneme-b.pdf', ozet: 'a'.repeat(64) };
@@ -63,13 +67,14 @@ const merkezAc = async (d: HTMLElement) => {
 };
 
 describe('A2 Hazırlık ekranı', () => {
-  it('açılışta yazmaz; paket listede ve düzenleyicide görünür; yayın operatöre gönderir', async () => {
+  it('açılışta yazmaz; paket düzenleyicide görünür, odak başlığında; yayın operatöre gönderir', async () => {
     const P = kopya('tmi-ue-31', 'IE-DENEME-31');
     const istekler = sunucuKur(YONETICI, sunucu([], P));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(P.id));
     const d = await ekran();
     expect(within(d).getByRole('heading', { name: /IE-DENEME-31/ })).toBeTruthy();
-    expect(within(screen.getByRole('table', { name: 'Hazırlık listesi' })).getByText('IE-DENEME-31')).toBeTruthy();
+    expect(document.activeElement?.tagName).toBe('H1');
+    expect(screen.queryByRole('table', { name: 'Hazırlık listesi' })).toBeNull();
     expect(yazmalar(istekler, [P.id])).toEqual([]);
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     const gonder = await within(d).findByRole('button', { name: 'Terminale gönder' });
@@ -84,10 +89,10 @@ describe('A2 Hazırlık ekranı', () => {
     expect(yayin?.readCfg).toMatchObject({ mesh: expect.any(String), ex: expect.any(Object) });
   }, 40000);
 
-  it('4244 E1: gönderimden sonra paket listesi okunurken beklenmez; sonuç hemen söylenir, liste yerinde güncellenir', async () => {
+  it('4244 E1: gönderimden sonra paket listesi okunurken beklenmez; sonuç hemen söylenir, başlık yerinde güncellenir', async () => {
     const P = kopya('tmi-ue-32', 'IE-DENEME-32');
     const istekler = sunucuKur(YONETICI, sunucu([], P));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(P.id));
     const d = await ekran();
     // Gönder tıklandıktan sonra paket listesi okuması hiç dönmez: gönderen ekran onu bekliyorsa sonuç söylenmez.
     let tut = false;
@@ -103,16 +108,15 @@ describe('A2 Hazırlık ekranı', () => {
     fireEvent.click(gonder);
     expect(await screen.findByText(/IE-DENEME-32 · Rev A operatöre gönderildi/, undefined, { timeout: 10000 })).toBeTruthy();
     expect(ileti(istekler, 'pkg')).toBe(true);
-    // Liste okuması dönmeden tablo satırı yeni durumu gösterir (yerinde güncelleme).
-    const satir = document.querySelector('tr[data-satir="p:tmi-ue-32"]');
-    expect(satir?.textContent).toMatch(/Terminalde/);
+    // Liste okuması dönmeden başlık yeni durumu gösterir (yerinde güncelleme).
+    expect(within(d).getByText(/İş paketi · v1 · terminalde/)).toBeTruthy();
   }, 40000);
 
   it('4713: eski onay ayarı açık, paket eskiden geri gönderilmiş olsa da "Terminale gönder" doğrudan gönderir', async () => {
     const P = kopya('tmi-ue-34', 'IE-DENEME-34');
     Object.assign(P, { apReq: { at: 1, by: 'ORN' }, approval: { ok: false, at: 2, by: 'ORN', note: 'ORN not' } });
     const istekler = sunucuKur(YONETICI, sunucu([{ kimlik: 'policy', surum: 1, govde: { v: { approval: true } } }], P));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(P.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     const gonder = await within(d).findByRole('button', { name: 'Terminale gönder' });
@@ -123,87 +127,33 @@ describe('A2 Hazırlık ekranı', () => {
     expect(ileti(istekler, 'pkg-approval')).toBe(false);
   }, 40000);
 
-  it('4244 E1 (Arayüz notu): yayından önce başlayıp geç dönen eski liste okuması yerinde güncellemeyi ezmez', async () => {
-    const P = kopya('tmi-ue-33', 'IE-DENEME-33');
-    sunucuKur(YONETICI, sunucu([], P));
-    arkonAc('/arkon/hazirlik');
+  it('K13: kaydedilmemiş değişiklikle "Üretim tablosu"na basınca önce değişiklik yazılır, sonra tabloya dönülür', async () => {
+    const P = kopya('tmi-ue-32b', 'IE-DENEME-32');
+    const istekler = sunucuKur(YONETICI, sunucu([], P));
+    arkonAc(adresi(P.id));
     const d = await ekran();
-    // Gerçek sunucu gibi: yazma sürümü artırır, sonraki liste okuması yeni sürümü verir. Liste okuması o anki cevapla alınır, ekrana
-    // elle sırayla bırakılır (geç dönen eski okuma).
-    let tut = false;
-    const kuyruk: (() => void)[] = [];
-    let yazilan: { surum: number; govde: unknown } | null = null;
-    let sonSurum = 0;
-    const asil = globalThis.fetch;
-    const jsonCevabi = (v: unknown) => new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } });
-    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
-      const yol = new URL(adres, 'http://tmi.yerel').pathname.replace(/^\/api/, '');
-      const yontem = ayar?.method ?? 'GET';
-      if (yontem === 'POST' && yol === `/arkon/belgeler/pkgs/${P.id}/yaz`) {
-        yazilan = { surum: sonSurum + 1, govde: (JSON.parse(String(ayar?.body)) as { govde: unknown }).govde };
-        await asil(adres, ayar);
-        return jsonCevabi({ sonuc: 'yazildi', surum: yazilan.surum });
-      }
-      if (!tut || yontem !== 'GET' || yol !== '/arkon/belgeler/pkgs') return asil(adres, ayar);
-      const y = yazilan;
-      const cevap = y ? Promise.resolve(jsonCevabi({ belgeler: [{ kimlik: P.id, surum: y.surum, govde: { ...(y.govde as object), derived: undefined } }] })) : asil(adres, ayar);
-      return new Promise<Response>((coz) => { kuyruk.push(() => { void cevap.then(coz); }); });
-    }));
-    sonSurum = ((await (await asil('/api/arkon/belgeler/pkgs', {})).json()) as { belgeler: { surum: number }[] }).belgeler[0]!.surum;
-    tut = true;
-    const satir = () => document.querySelector('tr[data-satir="p:tmi-ue-33"]');
-    fireEvent.click(satir()!.querySelector('button')!);
-    await waitFor(() => { expect(kuyruk.length).toBe(1); }, { timeout: 10000 });
-    fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
-    fireEvent.click(await within(d).findByRole('button', { name: 'Terminale gönder' }));
-    expect(await screen.findByText(/IE-DENEME-33 · Rev A operatöre gönderildi/, undefined, { timeout: 10000 })).toBeTruthy();
-    expect(satir()?.textContent).toMatch(/Terminalde/);
-    await waitFor(() => { expect(kuyruk.length).toBe(2); }, { timeout: 10000 });
-    kuyruk[0]!();
-    await new Promise((r) => setTimeout(r, 300));
-    expect(satir()?.textContent).toMatch(/Terminalde/);
-    kuyruk[1]!();
-    await new Promise((r) => setTimeout(r, 300));
-    expect(satir()?.textContent).toMatch(/Terminalde/);
+    fireEvent.change(within(d).getByRole('textbox', { name: /Parça adı/ }), { target: { value: 'ORN yeni ad' } });
+    expect(paketYazimi(istekler, P.id)).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Üretim tablosu' }));
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/arkon/uretim'); }, { timeout: 10000 });
+    expect(screen.getByTestId('adres-sorgu').textContent).toBe('?bolum=tablo&sutunlar=hazirlik');
+    expect(paketYazimi(istekler, P.id).map((x) => x.part)).toEqual(['ORN yeni ad']);
   }, 40000);
 
-  it('4487 B: geniş ekranda paket sağ panelde açılır; tablo daralır ve erişilir kalır (modal ve inert yok), İşler kapatır', async () => {
-    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('min-width: 1024px'), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false }));
-    const B = kopya('tmi-ue-32', 'IE-DENEME-32');
-    sunucuKur(YONETICI, sunucu([], B));
-    arkonAc('/arkon/hazirlik');
-    const d = await ekran();
-    const liste = screen.getByRole('complementary', { name: 'İş paketleri' });
-    expect(liste.hasAttribute('inert')).toBe(false);
-    expect(screen.queryByRole('dialog', { name: 'İş paketi' })).toBeNull();
-    expect(within(d).getByRole('button', { name: 'İşler' })).toBeTruthy();
-    const basliklar = () => within(screen.getByRole('table', { name: 'Hazırlık listesi' })).getAllByRole('columnheader').map((h) => h.textContent?.trim());
-    expect(basliklar().length).toBeGreaterThan(2);
-    const satir = await waitFor(() => { const r = liste.querySelector<HTMLElement>('tr[data-satir="p:tmi-ue-32"] button.tc-ay2-takip-op'); expect(r).not.toBeNull(); return r!; }, { timeout: 10000 });
-    fireEvent.click(satir);
-    await waitFor(() => { expect(within(d).getByRole('heading', { level: 1 }).textContent).toContain('IE-DENEME-32'); }, { timeout: 10000 });
-    expect(liste.hasAttribute('inert')).toBe(false);
-    // Panel açıkken tablo daralır: yalnız Emir/operasyon ve Durum sütunları; İşler paneli kapatır, sütunlar geri gelir.
-    await waitFor(() => { expect(basliklar()).toEqual(['Emir · adım', 'Durum']); });
-    fireEvent.click(within(d).getByRole('button', { name: 'İşler' }));
-    await waitFor(() => { expect(basliklar().length).toBeGreaterThan(2); }, { timeout: 10000 });
-  }, 40000);
-
-  it('4487: adresteki paket yoksa liste açılır ve "Paket bulunamadı" söylenir; panel açılmaz, Kapat bildirimi kaldırır', async () => {
+  it('4487: adresteki paket yoksa "Paket bulunamadı" söylenir, başka paket açılmaz; Üretim tablosuna dönülür', async () => {
     sunucuKur(YONETICI, sunucu());
     arkonAc('/arkon/hazirlik/tmi-ue-yok');
-    const bilgi = await screen.findByText(/Paket bulunamadı \(tmi-ue-yok\)/, undefined, { timeout: 10000 });
-    expect(screen.getByRole('table', { name: 'Hazırlık listesi' })).toBeTruthy();
-    expect(document.querySelector('.tc-ay2')!.hasAttribute('data-duzen')).toBe(false);
-    fireEvent.click(within(bilgi.closest('p')!).getByRole('button', { name: 'Kapat' }));
-    expect(screen.queryByText(/Paket bulunamadı/)).toBeNull();
+    expect(await screen.findByText(/Paket bulunamadı \(tmi-ue-yok\)/, undefined, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Üretim tablosu' }));
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/arkon/uretim'); });
   }, 40000);
 
   it('4487 T13: başlık şeridi (no, parça, operasyon, istasyon, hazırlık ilerlemesi) ve altı sekme; yalnız denetimi dolu sekme tamam işaretlidir', async () => {
     const BOS = { ...kopya('tmi-ue-33', 'IE-DENEME-33'), machine: '' };
     sunucuKur(YONETICI, { belgeler: { pkgs: [PAKET, BOS].map((p) => ({ kimlik: p.id, surum: 1, govde: p })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     arkonAc(`/arkon/hazirlik/${PAKET.id}`);
-    const d = await ekran();
+    let d = await ekran();
     await waitFor(() => { expect(within(d).getByRole('heading', { level: 1 }).textContent).toContain('IE-DENEME-1'); }, { timeout: 10000 });
     expect(within(d).getByText('Deneme parça · Op 10 · Torna · IST-1')).toBeTruthy();
     const seritAdlari = () => {
@@ -217,8 +167,9 @@ describe('A2 Hazırlık ekranı', () => {
     const ozet = (l: ReturnType<typeof seritAdlari>) => l.find((x) => x.ad === 'Özet')!.b;
     expect(ozet(seritAdlari()).hasAttribute('data-tamam')).toBe(true);
     // İstasyonu seçilmemiş pakette (gönderimi durduran eksik) Özet sekmesi eksiktir.
-    fireEvent.click(within(d).getByRole('button', { name: 'İşler' }));
-    fireEvent.click(await waitFor(() => { const b = document.querySelector<HTMLElement>('tr[data-satir="p:tmi-ue-33"] button.tc-ay2-takip-op'); expect(b).not.toBeNull(); return b!; }, { timeout: 10000 }));
+    cleanup();
+    arkonAc(adresi(BOS.id));
+    d = await ekran();
     await waitFor(() => { expect(within(d).getByRole('heading', { level: 1 }).textContent).toContain('IE-DENEME-33'); }, { timeout: 10000 });
     expect(ozet(seritAdlari()).querySelector('[data-eksik]')).not.toBeNull();
   }, 40000);
@@ -236,7 +187,7 @@ describe('A2 Hazırlık ekranı', () => {
       uclar: { 'GET /arkon/gonderme-kurallari': { etkiler: { 'gonderme-plan': 'durdur' } } },
     });
     arkonAc(`/arkon/hazirlik/${PLANSIZ.id}`);
-    const d = await ekran();
+    let d = await ekran();
     await waitFor(() => { expect(within(d).getByRole('heading', { level: 1 }).textContent).toContain('IE-DENEME-34'); }, { timeout: 10000 });
     const olc = () => {
       const l = adimlar(d);
@@ -247,8 +198,9 @@ describe('A2 Hazırlık ekranı', () => {
     // Gönderme kuralları ayrı okunur; işaret onlar gelince oturur.
     const plansiz = await waitFor(() => { const c = olc(); expect(c.b.hasAttribute('data-tamam')).toBe(false); return c; }, { timeout: 10000 });
     expect(plansiz.etiket).toBe('Eksik');
-    fireEvent.click(within(d).getByRole('button', { name: 'İşler' }));
-    fireEvent.click(await waitFor(() => { const b = document.querySelector<HTMLElement>(`tr[data-satir="p:${PAKET.id}"] button.tc-ay2-takip-op`); expect(b).not.toBeNull(); return b!; }, { timeout: 10000 }));
+    cleanup();
+    arkonAc(adresi(PAKET.id));
+    d = await ekran();
     await waitFor(() => { expect(within(d).getByRole('heading', { level: 1 }).textContent).toContain('IE-DENEME-1'); }, { timeout: 10000 });
     const planli = olc();
     expect(planli.b.hasAttribute('data-tamam')).toBe(true);
@@ -329,8 +281,9 @@ describe('A2 Hazırlık ekranı', () => {
     const { Folder } = await depoModulu() as unknown as { Folder: Record<string, unknown> };
     const eski = { ...Folder };
     const klasore: string[] = [];
+    let secilecek = 'deneme-eski';
     Object.assign(Folder, {
-      supported: true, pick: () => Promise.resolve({ name: 'deneme-klasor' }), ready: () => Promise.resolve(true),
+      supported: true, pick: () => Promise.resolve({ name: secilecek }), ready: () => Promise.resolve(true),
       write: (h: { name: string }, x: Pkg) => { klasore.push(h.name + '/' + x.no); return Promise.resolve(); },
     });
     try {
@@ -341,9 +294,12 @@ describe('A2 Hazırlık ekranı', () => {
       expect(within(kanallar).queryByText(/Paket dosyası/)).toBeNull();
       await digerMenusu(d);
       fireEvent.click(screen.getByRole('menuitem', { name: 'Ağ klasörü bağla' }));
-      expect(await within(kanallar).findByText(/deneme-klasor/)).toBeTruthy();
+      expect(await within(kanallar).findByText(/deneme-eski/)).toBeTruthy();
+      // Bağlı klasör varken de seçici açılır, yeni seçim eskisinin yerine geçer.
+      secilecek = 'deneme-klasor';
       expect(await digerMenusu(d)).toContain('Ağ klasörünü değiştir');
-      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Ağ klasörünü değiştir' }));
+      expect(await within(kanallar).findByText(/deneme-klasor/)).toBeTruthy();
       fireEvent.click(within(d).getByRole('button', { name: 'Terminale gönder' }));
       await waitFor(() => { expect(klasore).toEqual(['deneme-klasor/IE-DENEME-39']); }, { timeout: 10000 });
     } finally { Object.assign(Folder, eski); }
@@ -381,7 +337,7 @@ describe('A2 Hazırlık ekranı', () => {
   it('kontrol planı olmayan boya işinde uyarı penceresi talaşlı demez; türü söyler (3701)', async () => {
     const boya = { ...PAKET, id: 'tmi-ue-76', no: 'IE-DENEME-76', plan: [], opType: 'boya' };
     sunucuKur(YONETICI, { belgeler: { pkgs: [{ kimlik: boya.id, surum: 1, govde: boya }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(boya.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     fireEvent.click(await within(d).findByRole('button', { name: 'Terminale gönder' }));
@@ -401,7 +357,7 @@ describe('A2 Hazırlık ekranı', () => {
     const tesis = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme depo', wc: 'TAL', t: 'depo' }], mcs: [] };
     const istekler = sunucuKur(YONETICI, { belgeler: { pkgs: [{ kimlik: depo.id, surum: 1, govde: depo }, { kimlik: el.id, surum: 1, govde: el }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: tesis } }] } });
     const yazim = (kimlik: string) => istekler.filter((i) => i.yol === `/arkon/belgeler/pkgs/${kimlik}/yaz`).map((i) => (i.govde as { govde: Pkg }).govde);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(depo.id));
     const d = await ekran();
     await waitFor(() => { expect(yazim(depo.id).length).toBeGreaterThan(0); }, { timeout: 10000 });
     const yazilan = yazim(depo.id).at(-1)!;
@@ -419,7 +375,7 @@ describe('A2 Hazırlık ekranı', () => {
     const planYok = { ...PAKET, id: 'tmi-ue-71', no: 'IE-DENEME-71', plan: [] };
     const istekler = sunucuKur(YONETICI, { belgeler: { pkgs: [{ kimlik: planYok.id, surum: 1, govde: planYok }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     const yazim = (l: Istek[]) => l.filter((i) => i.yol === `/arkon/belgeler/pkgs/${planYok.id}/yaz`).map((i) => (i.govde as { govde: Pkg }).govde);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(planYok.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     expect(await within(d).findByText('Eksik · gönderirken uyarı onayı istenir')).toBeTruthy();
@@ -445,7 +401,7 @@ describe('A2 Hazırlık ekranı', () => {
   it('4471: Gerekçeyle geç satırında resimsiz iş "Eksikle gönder…" ile zorunlu gerekçeyle gider; gerekçe ve madde adı geçmişe yazılır', async () => {
     const resimsiz = { ...PAKET, id: 'tmi-ue-4212', no: 'IE-DENEME-4212', files: [], primary: null };
     const istekler = sunucuKur(YONETICI, { ...sunucu([], resimsiz), uclar: resimEtkisi('sor') });
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(resimsiz.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     const eksikle = await within(d).findByRole('button', { name: 'Eksikle gönder…' }, { timeout: 10000 });
@@ -467,7 +423,7 @@ describe('A2 Hazırlık ekranı', () => {
   it('4471: Durdurur satırında resimsiz işte "Eksikle gönder…" yok, gönder düğmesi kapalı', async () => {
     const resimsiz = { ...PAKET, id: 'tmi-ue-4213', no: 'IE-DENEME-4213', files: [], primary: null };
     sunucuKur(YONETICI, { ...sunucu([], resimsiz), uclar: resimEtkisi('durdur') });
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(resimsiz.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     await waitFor(() => { expect(within(d).getByRole('button', { name: 'Terminale gönder' }).hasAttribute('disabled')).toBe(true); }, { timeout: 10000 });
@@ -478,7 +434,7 @@ describe('A2 Hazırlık ekranı', () => {
   it('4471 T17: sunucu bir kaydı reddedince gönderme kuralları yeniden okunur ve ret iletisi görünür', async () => {
     const resimsiz = { ...PAKET, id: 'tmi-ue-4215', no: 'IE-DENEME-4215', files: [], primary: null };
     const istekler = sunucuKur(YONETICI, { ...sunucu([], resimsiz), uclar: resimEtkisi('gec') });
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(resimsiz.id));
     await ekran();
     const okuma = () => istekler.filter((i) => i.yontem === 'GET' && i.yol === '/arkon/gonderme-kurallari').length;
     await waitFor(() => { expect(okuma()).toBe(1); }, { timeout: 10000 });
@@ -490,7 +446,7 @@ describe('A2 Hazırlık ekranı', () => {
   it('4471: kurulum Uyarır satırında resimsiz iş gerekçesiz gider; eksikle satırı yazılmaz (iz sunucudan)', async () => {
     const resimsiz = { ...PAKET, id: 'tmi-ue-4214', no: 'IE-DENEME-4214', files: [], primary: null, plan: [{ id: 1, nom: '10', tol: '', min: 9.9, max: 10.1, tool: '', freq: 'İlk parça', kmBalon: 3 }] };
     const istekler = sunucuKur(YONETICI, sunucu([], resimsiz));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(resimsiz.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     const gonder = await within(d).findByRole('button', { name: 'Terminale gönder' });
@@ -508,7 +464,7 @@ describe('A2 Hazırlık ekranı', () => {
     const planli = { ...PAKET, id: 'tmi-ue-72', no: 'IE-DENEME-72' };
     const istekler = sunucuKur(YONETICI, { belgeler: { pkgs: [{ kimlik: planli.id, surum: 1, govde: planli }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     const yazim = (l: Istek[]) => l.filter((i) => i.yol === `/arkon/belgeler/pkgs/${planli.id}/yaz`).map((i) => (i.govde as { govde: Pkg }).govde);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(planli.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     fireEvent.click(await within(d).findByRole('button', { name: 'Terminale gönder' }));
@@ -519,12 +475,12 @@ describe('A2 Hazırlık ekranı', () => {
 
   it('"Operatör gözüyle" sayfanın üstünde pencerede açılır, adres değişmez; pencere açıkken yazma CORE\'a gitmez', async () => {
     const istekler = sunucuKur(YONETICI, sunucu());
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(PAKET.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Operatör gözüyle/ }));
     const pencere = await screen.findByRole('dialog', { name: 'Operatör gözüyle önizleme' }, { timeout: 10000 });
     expect(within(pencere).getByText(/IST-1 ekranı · kayıt yapılmaz/)).toBeTruthy();
-    expect(screen.getByTestId('adres').textContent).toBe('/arkon/hazirlik');
+    expect(screen.getByTestId('adres').textContent).toBe(adresi(PAKET.id));
     const once = yazmalar(istekler, [PAKET.id]).length;
     await new Promise((r) => { setTimeout(r, 300); });
     expect(yazmalar(istekler, [PAKET.id]).length).toBe(once);
@@ -532,15 +488,13 @@ describe('A2 Hazırlık ekranı', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Operatör gözüyle önizleme' })).toBeNull(); });
   }, 40000);
 
-  it('üst bant yok; Operatör ekranı kısayolu iş paketleri başlığında, bağlıyken bağlantı rozeti çizilmez; Çizim stüdyosu Ayarlar\'dadır (3815)', async () => {
+  it('üst bant yok; Operatör ekranı kısayolu sayfanın üstünde, bağlıyken bağlantı rozeti çizilmez; Çizim stüdyosu Ayarlar\'dadır (3815)', async () => {
     sunucuKur(YONETICI, sunucu());
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(PAKET.id));
     await ekran();
     expect(document.querySelector('.tc-ay2 .tc-ay-bant')).toBeNull();
     expect(screen.queryByRole('button', { name: /Klasör/ })).toBeNull();
     expect(screen.queryByRole('status', { name: /Sunucuya bağlı/ })).toBeNull();
-    const baslik = screen.getByRole('complementary', { name: 'İş paketleri' });
-    expect(within(baslik).getByRole('button', { name: 'Operatör ekranı' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Çizim stüdyosu/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Operatör ekranı' }));
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/uretim-terminali'); });
@@ -549,7 +503,7 @@ describe('A2 Hazırlık ekranı', () => {
   it('alan değişikliği yarım saniye sonra pakete yazılır; hazır uyarı kural olarak eklenir', async () => {
     const P = kopya('tmi-ue-32', 'IE-DENEME-32');
     const istekler = sunucuKur(YONETICI, sunucu([], P));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(P.id));
     const d = await ekran();
     fireEvent.change(within(d).getByPlaceholderText('S355J2'), { target: { value: 'Deneme çelik' } });
     await waitFor(() => { expect(paketYazimi(istekler, P.id).some((p) => p.material === 'Deneme çelik' && p.dirty)).toBe(true); }, { timeout: 10000 });
@@ -562,7 +516,7 @@ describe('A2 Hazırlık ekranı', () => {
 
   it('düzenleme ve yayın yetkisi olmayan kişi yalnız görür: yazma düğmeleri yok, alanlar kilitli, yazma gitmez (reddedilen)', async () => {
     const istekler = sunucuKur(HAZIRLIKCI, sunucu([{ kimlik: 'perms', surum: 1, govde: { v: { prep: ['page.op', 'page.prep'] } } }]));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(PAKET.id));
     const d = await ekran();
     expect(await within(d).findByText(/düzenleme yetkin yok/)).toBeTruthy();
     expect(within(d).getByPlaceholderText('S355J2').matches(':disabled')).toBe(true);
@@ -582,7 +536,7 @@ describe('A2 Hazırlık ekranı', () => {
 
   it('Kontrol planı sekmesinde teknik resim açılır (yer tutucu yok)', async () => {
     sunucuKur(YONETICI, sunucu());
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(PAKET.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Çizim ve kontrol planı/ }));
     expect(await within(d).findByRole('toolbar', { name: 'Teknik resim araçları' }, { timeout: 10000 })).toBeTruthy();
@@ -593,7 +547,7 @@ describe('A2 Hazırlık ekranı', () => {
     const P = kopya('tmi-ue-33', 'IE-DENEME-33');
     const istekler = sunucuKur(YONETICI, sunucu([], P));
     merkezKur(istekler);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(P.id));
     const pencere = await merkezAc(await ekran());
     fireEvent.click(await within(pencere).findByRole('button', { name: /Deneme flans/ }, { timeout: 10000 }));
     await waitFor(() => { expect(istekler.some((i) => i.yol === MERKEZ_EKLE)).toBe(true); }, { timeout: 10000 });
@@ -607,7 +561,7 @@ describe('A2 Hazırlık ekranı', () => {
     const MERKEZLI = { ...kopya('tmi-ue-34', 'IE-DENEME-34'), files: [{ kind: 'pdf', name: 'deneme-a.pdf', size: 3, merkez: 3, merkezOzet: 'c'.repeat(64) }], primary: 'deneme-a.pdf' };
     const istekler = sunucuKur(YONETICI, { belgeler: { pkgs: [{ kimlik: MERKEZLI.id, surum: 1, govde: MERKEZLI }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     merkezKur(istekler);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(MERKEZLI.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Çizim ve kontrol planı/ }));
     expect(await within(d).findByText('Yeni revizyon var', undefined, { timeout: 10000 })).toBeTruthy();
@@ -621,7 +575,7 @@ describe('A2 Hazırlık ekranı', () => {
   it('düzenleme yetkisi olmayan kişi Çizim Merkezi\'nden dosya alamaz: kopyalama ve paket yazımı gitmez (reddedilen)', async () => {
     const istekler = sunucuKur(HAZIRLIKCI, sunucu([{ kimlik: 'perms', surum: 1, govde: { v: { prep: ['page.op', 'page.prep'] } } }]));
     merkezKur(istekler);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(PAKET.id));
     const pencere = await merkezAc(await ekran());
     fireEvent.click(await within(pencere).findByRole('button', { name: /Deneme flans/ }, { timeout: 10000 }));
     await new Promise((r) => setTimeout(r, 700));
@@ -637,7 +591,7 @@ describe('A2 Hazırlık ekranı', () => {
   it('dosyasız CORE taslağı açılınca malzemenin Çizim Merkezi belgesi bir kez pakete gelir; öneri pakete yazılmaz', async () => {
     const istekler = sunucuKur(YONETICI, tmiSunucusu());
     merkezKur(istekler);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(TMI_TASLAGI.id));
     await ekran();
     await waitFor(() => {
       const yazilan = istekler.filter((i) => i.yol === `/arkon/belgeler/pkgs/${TMI_TASLAGI.id}/yaz`).map((i) => (i.govde as { govde: Pkg }).govde);
@@ -663,7 +617,7 @@ describe('A2 Hazırlık ekranı', () => {
       if (yol === `/arkon/dosyalar/${BELGE.ozet}`) return new Response(buyuk.slice(), { status: 200 });
       return asil(adres, ayar);
     }));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(P.id));
     await ekran();
     await waitFor(() => { expect(paketYazimi(istekler, P.id).some((p) => p.files.some((x) => x.merkez === BELGE.id))).toBe(true); }, { timeout: 10000 });
     const depo = await depoModulu();
@@ -680,7 +634,7 @@ describe('A2 Hazırlık ekranı', () => {
     const SUNUCU_DOLU = { ...TMI_TASLAGI, id: 'tmi-ue-17', plan: [{ id: 1, kmBalon: 11, nom: 'Ø10', min: 9.95, max: 10.05, gauge: false, freq: 'İlk parça', crit: false, x: 0, y: 0 }], kmResim: { id: 12, surum: 4 } };
     const istekler = sunucuKur(YONETICI, { belgeler: { pkgs: [{ kimlik: SUNUCU_DOLU.id, surum: 1, govde: SUNUCU_DOLU }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     merkezKur(istekler);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(SUNUCU_DOLU.id));
     await ekran();
     await waitFor(() => {
       const yazilan = istekler.filter((i) => i.yol === `/arkon/belgeler/pkgs/${SUNUCU_DOLU.id}/yaz`).map((i) => (i.govde as { govde: Pkg }).govde);
@@ -717,7 +671,7 @@ describe('A2 Hazırlık ekranı', () => {
     const istekler = sunucuKur(kmOkur(YONETICI), kmSunucusu());
     merkezKur(istekler);
     kmKur([KM_RESMI, { ...KM_RESMI, id: 13, ad: 'Kaldırılmış resim', aktif: false }]);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(KM_PAKETI.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Çizim ve kontrol planı/ }));
     const km = await within(d).findByRole('region', { name: 'Kalite Merkezi’nden' }, { timeout: 10000 });
@@ -743,7 +697,7 @@ describe('A2 Hazırlık ekranı', () => {
     const istekler = sunucuKur(kmOkur(YONETICI), { belgeler: { pkgs: [{ kimlik: DOLU.id, surum: 1, govde: DOLU }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     merkezKur(istekler);
     kmKur([KM_RESMI]);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(DOLU.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Çizim ve kontrol planı/ }));
     const km = await within(d).findByRole('region', { name: 'Kalite Merkezi’nden' }, { timeout: 10000 });
@@ -756,7 +710,7 @@ describe('A2 Hazırlık ekranı', () => {
     const istekler = sunucuKur(kmOkur(YONETICI), { belgeler: { pkgs: [{ kimlik: YAYINDA.id, surum: 1, govde: YAYINDA }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     merkezKur(istekler);
     kmKur([KM_RESMI]);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(YAYINDA.id));
     const d = await ekran();
     expect(await within(d).findByText('Kalite Merkezi’nde bu parçanın resmi hazır', undefined, { timeout: 10000 })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 1000));
@@ -774,7 +728,7 @@ describe('A2 Hazırlık ekranı', () => {
     const istekler = sunucuKur(kmOkur(YONETICI), { belgeler: { pkgs: [{ kimlik: ELLE.id, surum: 1, govde: ELLE }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     merkezKur(istekler);
     kmKur([KM_RESMI]);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(ELLE.id));
     const d = await ekran();
     expect(await within(d).findByText('Kalite Merkezi’nde bu parçanın resmi hazır', undefined, { timeout: 10000 })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 1000));
@@ -794,7 +748,7 @@ describe('A2 Hazırlık ekranı', () => {
     const istekler = sunucuKur(kmOkur(YONETICI), { belgeler: { pkgs: [{ kimlik: SEC.id, surum: 1, govde: SEC }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     merkezKur(istekler);
     kmKur([KM_RESMI, { ...KM_RESMI, id: 13, ad: 'Deneme kesit' }]);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(SEC.id));
     const d = await ekran();
     expect(await within(d).findByText('Kontrol planı için resim seçin', undefined, { timeout: 10000 })).toBeTruthy();
     expect(istekler.filter((i) => i.yol === `/arkon/belgeler/pkgs/${SEC.id}/yaz`)).toEqual([]);
@@ -809,7 +763,7 @@ describe('A2 Hazırlık ekranı', () => {
     const BOS = { ...KM_PAKETI, id: 'tmi-ue-15', no: 'IE-DENEME-9' };
     const istekler = sunucuKur(kmOkur(YONETICI), { belgeler: { pkgs: [{ kimlik: BOS.id, surum: 1, govde: BOS }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     kmKur([{ ...KM_RESMI, balonlar: [] }]);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(BOS.id));
     const d = await ekran();
     expect(await within(d).findByText(/hiçbirinde balon yok/, undefined, { timeout: 10000 })).toBeTruthy();
     expect(istekler.filter((i) => i.yol === `/arkon/belgeler/pkgs/${BOS.id}/yaz`)).toEqual([]);
@@ -823,7 +777,7 @@ describe('A2 Hazırlık ekranı', () => {
     });
     merkezKur(istekler);
     kmKur([KM_RESMI]);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(BAGLI.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Çizim ve kontrol planı/ }));
     const km = await within(d).findByRole('region', { name: 'Kalite Merkezi’nden' }, { timeout: 10000 });
@@ -845,7 +799,7 @@ describe('A2 Hazırlık ekranı', () => {
       if (yol.startsWith('/kalite-merkezi/')) km.push(yol);
       return asil(adres, ayar);
     }));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(OKUMAYAN.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Çizim ve kontrol planı/ }));
     const bolum = await within(d).findByRole('region', { name: 'Kalite Merkezi’nden' }, { timeout: 10000 });
@@ -862,7 +816,7 @@ describe('A2 Hazırlık ekranı', () => {
     const istekler = sunucuKur(kmOkur(YONETICI), { belgeler: { pkgs: [{ kimlik: P.id, surum: 1, govde: P }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     merkezKur(istekler);
     kmKur([KM_RESMI], [KM_NUMUNE]);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(P.id));
     const d = await ekran();
     await waitFor(() => {
       const p = istekler.filter((i) => i.yol === `/arkon/belgeler/pkgs/${P.id}/yaz`).map((i) => (i.govde as { govde: Pkg }).govde).at(-1);
@@ -888,7 +842,7 @@ describe('A2 Hazırlık ekranı', () => {
     const istekler = sunucuKur(kmOkur(YONETICI), { belgeler: { pkgs: [{ kimlik: P.id, surum: 1, govde: P }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     merkezKur(istekler);
     kmKur([KM_RESMI], []);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(P.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Numune$/ }));
     expect(await within(d).findByText(/numune planı tanımlı değil/, undefined, { timeout: 10000 })).toBeTruthy();
@@ -903,7 +857,7 @@ describe('A2 Hazırlık ekranı', () => {
     });
     merkezKur(istekler);
     kmKur([KM_RESMI], [KM_NUMUNE]);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(P.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Numune$/ }));
     expect(await within(d).findByText(/Numune planı Kalite Merkezi’nde hazır; pakete alınmadı/, undefined, { timeout: 10000 })).toBeTruthy();
@@ -913,7 +867,7 @@ describe('A2 Hazırlık ekranı', () => {
 
   it('3688 d4: Dokümanlar iki kartta; pakettekiler ve ana resim birinde, Çizim Merkezi ve format rehberi (katlı, tam) ötekinde', async () => {
     sunucuKur(YONETICI, sunucu());
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(PAKET.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Çizim ve kontrol planı/ }));
     const paket = await within(d).findByRole('region', { name: 'Paketteki dosyalar' }, { timeout: 10000 });
@@ -932,7 +886,7 @@ describe('A2 Hazırlık ekranı', () => {
 
   it('malzemesi olmayan eski pakette Kalite Merkezi okunmaz ve plan düzenlenir', async () => {
     const istekler = sunucuKur(YONETICI, sunucu());
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(PAKET.id));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Çizim ve kontrol planı/ }));
     await within(d).findByRole('group', { name: 'Teknik resim' }, { timeout: 10000 });
@@ -946,25 +900,27 @@ describe('A2 Hazırlık ekranı', () => {
     const KENDI = { ...TMI_TASLAGI, id: 'tmi-ue-18', no: 'IE-DENEME-18' };
     const istekler = sunucuKur(HAZIRLIKCI, tmiSunucusu([{ kimlik: 'perms', surum: 1, govde: { v: { prep: ['page.op', 'page.prep'] } } }], KENDI));
     merkezKur(istekler);
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi(KENDI.id));
     await ekran();
     await new Promise((r) => setTimeout(r, 700));
     expect(istekler.some((i) => i.yol === MERKEZ_EKLE)).toBe(false);
     expect(yazmalar(istekler, [KENDI.id])).toEqual([]);
   }, 40000);
 
-  it('silme iki basış ister; silinen paket duyurulur', async () => {
+  it('silme iki basış ister; silinen paket duyurulur, Üretim tablosuna dönülür', async () => {
     const istekler = sunucuKur(YONETICI, sunucu([], kopya('tmi-ue-35', 'IE-DENEME-35')));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(adresi('tmi-ue-35'));
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     fireEvent.click(await within(d).findByRole('button', { name: 'Paketi sil' }));
     expect(istekler.some((i) => i.yontem === 'POST' && i.yol.includes('/sil'))).toBe(false);
     fireEvent.click(within(d).getByRole('button', { name: /Emin misin/ }));
     await waitFor(() => { expect(ileti(istekler, 'pkg-removed')).toBe(true); }, { timeout: 10000 });
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/arkon/uretim'); }, { timeout: 10000 });
   }, 40000);
-  // 2227: hazırlık matrisi Üretim Hazırlık listesinde. Kaynak emir ayrıntısındaki uçtur, tek okumada bütün emirler; yazma yoktur.
-  it('2227: listede eksik madde çipi, Yayınla sekmesinde iş emrinin hazırlık satırları', async () => {
+
+  // 2227: kaynak emir ayrıntısındaki uçtur; yalnız açık paketin emri sorulur, yazma yoktur.
+  it('2227: başlıkta hazırlık sayısı, Gönderim sekmesinde iş emrinin hazırlık satırları', async () => {
     const isPaketi = { ...PAKET, id: 'tmi-ie-730', no: 'IE-DENEME-73', tmi: { emirId: 73, isEmriId: 730, opNo: 20 } };
     const biten = { ...PAKET, id: 'tmi-ie-740', no: 'IE-DENEME-74', tmi: { emirId: 74, isEmriId: 740, opNo: 10, bitti: true } };
     const istekler = sunucuKur(YONETICI, {
@@ -984,16 +940,10 @@ describe('A2 Hazırlık ekranı', () => {
           { madde: 'cnc', durum: 'tamam' }, { madde: 'malzeme', durum: 'tamam' }, { madde: 'takim-omru', durum: 'gerekmez' }, { madde: 'makine', durum: 'tamam' }] }],
       } }] });
     }));
-    // 4487: madde sütunları varsayılanda gizli; kullanıcı Çizim rev sütununu açmış.
-    window.localStorage.setItem('tmi.hazirlik.gizli-sutunlar.2', JSON.stringify(['planBas', 'fason', 'takim', 'aparat', 'olcu']));
-    arkonAc('/arkon/hazirlik');
-    const liste = await screen.findByRole('complementary', { name: 'İş paketleri' }, { timeout: 10000 });
-    // 3816: emir satırı en kötü hâli söyler; operasyon satırı da (4487: operasyonlar açık gelir).
-    expect(await within(liste).findByRole('button', { name: /^IE-DENEME-73 Çizim rev: Çizim revizyonu eksik/ }, { timeout: 10000 })).toBeTruthy();
-    expect(within(liste).getByRole('button', { name: /^IE-DENEME-73 Op 20 Çizim rev: Çizim revizyonu eksik/ })).toBeTruthy();
-    expect(sorulan).toEqual(['73']);
+    arkonAc(adresi(isPaketi.id));
     const d = await ekran();
-    fireEvent.click(within(liste).getAllByRole('row').find((r) => (r.getAttribute('data-satir') ?? '').startsWith('p:'))!);
+    expect(await within(d).findByText('3 / 5', {}, { timeout: 10000 })).toBeTruthy();
+    expect(sorulan).toEqual(['73']);
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     const hz = await within(d).findByRole('region', { name: 'Hazırlık' }, { timeout: 10000 });
     expect(within(hz).getByText('Çizim revizyonu')).toBeTruthy();

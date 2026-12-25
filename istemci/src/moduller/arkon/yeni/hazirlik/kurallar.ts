@@ -423,11 +423,6 @@ export function durdurulanMaddeler(v: readonly Denetim[]): string[] | null {
 export const gonderilemezMetni = (adlar: readonly string[]): string => `Gönderilemez, eksik: ${adlar.join(', ')}`;
 // 4471: Uyarır satırıyla gidecek eksikler (gönderim penceresinde bilgi; sunucu aynı adları yayın geçmişine yazar).
 export const uyarilacakMaddeler = (v: readonly Denetim[]): string[] => maddeAdlari(v.filter((x) => !x.ok && x.soft && x.etki === 'gec'));
-// 4471: terminaldeki sürüm Uyarır satırıyla eksik gittiyse (son yayın satırında `uyari`) Takip süzgeci ve rozet; yeni tam sürüm düşürür.
-export const uyariylaGonderildi = (p: Pick<Pkg, 'history' | 'status'> | undefined): boolean => {
-  const h = p?.history;
-  return p?.status !== 'draft' && !!h && h.length > 0 && (h[h.length - 1]!.uyari?.m.length ?? 0) > 0;
-};
 // 4212: işin terminaldeki sürümü eksikle gönderildiyse (son yayın satırında `eksikle` var) rozet gösterilir; yeni tam sürüm rozeti kaldırır.
 export const eksikleGonderildi = (p: Pick<Pkg, 'history'> | undefined): boolean => {
   const h = p?.history;
@@ -474,43 +469,16 @@ export function planDisiEki(p: PlanliPaket | null | undefined): string {
   return uyari.gorunmez ? ' · operatöre plan canlıya alınınca düşer' : ' · plan dışı: operatöre düşer, plansız başlatılabilir';
 }
 
-/* ── takip tablosu (3111) ── */
-// Emir başına adımlar operasyon sırasıyla. Payda emrin bütün iş emirleridir (hazırlık cevabı); paketi olmayan adım da satırdır.
-// Hazırlık okunmamışsa (bitmiş emir, okuma hatası) emir paketlerden kurulur. "Biten" yalnız tamamlanan adımdır.
-export type AdimDilimi = 'bitti' | 'calisiyor' | 'durdu' | 'sirada' | 'taslak' | 'yok';
-export interface TakipSatiri {
-  anahtar: string;
-  paket: Pkg | null;
-  sonuc: Result | null;
-  durum: PaketDurumu;
-  opNo: number | null;
-  sira: number;
-  ad: string;
-  bitti: boolean;
-}
-// bekletme: emir beklemedeyse nedenin adı (3131); paketlerden okunur.
-export interface TakipEmri { anahtar: string; no: string; urun: string; rev: string; acil: boolean; termin: string; dilimler: AdimDilimi[]; biten: number; satirlar: TakipSatiri[]; bekletme: string | null }
+/* ── işin durumu ── */
 // 4487: işin durumu tek ve kesindir (bir satır tek çipte sayılır): Hazırlanacak (paket yok ya da hazırlığı okunamadı), Eksik (durduran
 // madde eksik; terminalde başlamamış iş dahil), Uyarılı (yalnız uyaran madde eksik), Gönderilmeye hazır, Terminalde (yayında ya da üretimde), Biten.
-// "Terminale gönderildi" maddesi gönderimin kendisidir: taslak işin durumunu belirlemez. Tümü bitmemiş işlerdir; Plan bağsız ve Uyarıyla gönderildi ek süzgeçtir.
+// "Terminale gönderildi" maddesi gönderimin kendisidir: taslak işin durumunu belirlemez.
 export type IsDurumu = 'hazirlanacak' | 'eksik' | 'uyarili' | 'hazir' | 'terminalde' | 'biten';
-export type TakipSuzgeci = 'tumu' | IsDurumu | 'kmBagsiz' | 'uyariyla';
-export const IS_DURUMLARI_SIRASI: readonly IsDurumu[] = ['hazirlanacak', 'eksik', 'uyarili', 'hazir', 'terminalde', 'biten'];
 export const IS_DURUMU_ADI: Readonly<Record<IsDurumu, string>> = {
   hazirlanacak: 'Hazırlanacak', eksik: 'Eksik', uyarili: 'Uyarılı', hazir: 'Gönderilmeye hazır', terminalde: 'Terminalde', biten: 'Biten',
 };
-export const TAKIP_SUZGECLERI: readonly (readonly [TakipSuzgeci, string])[] = [
-  ['tumu', 'Tümü'], ...IS_DURUMLARI_SIRASI.map((d) => [d, IS_DURUMU_ADI[d]] as const), ['kmBagsiz', 'Plan bağsız'], ['uyariyla', 'Uyarıyla gönderildi'],
-];
-// Saklı süzgeç (oturum, kayıtlı görünüm) eski adlarla gelebilir: aynı anlamdaki yeni çipe çevrilir.
-const ESKI_SUZGEC: Readonly<Record<string, TakipSuzgeci>> = { acik: 'tumu', durur: 'eksik', uyari: 'uyarili', yayinda: 'terminalde', paketsiz: 'hazirlanacak', bitti: 'biten' };
-export const takipSuzgeciOku = (d: unknown): TakipSuzgeci => (TAKIP_SUZGECLERI.some(([k]) => k === d) ? d as TakipSuzgeci
-  : typeof d === 'string' && Object.hasOwn(ESKI_SUZGEC, d) ? ESKI_SUZGEC[d]! : 'tumu');
-// 4471: Uyarıyla gönderildi terminaldeki işin son sürümüdür (Uyarır satırıyla eksik gitti); biten iş düşer.
-export const suzgeceUyar = (suz: TakipSuzgeci, d: IsDurumu): boolean => (suz === 'tumu' || suz === 'kmBagsiz' || suz === 'uyariyla' ? d !== 'biten' : d === suz);
-
 export interface IsHali { durum: IsDurumu; aciklama: string | null; hazir: number | null; toplam: number | null }
-type IsSatiri = Pick<TakipSatiri, 'sonuc' | 'durum' | 'bitti'> & { paket: (Pick<Pkg, 'dirty'> & Partial<Pick<Pkg, 'from' | 'files' | 'malzemeCizimleri'>>) | null };
+interface IsSatiri { sonuc: Result | null; durum: PaketDurumu; bitti: boolean; paket: (Pick<Pkg, 'dirty'> & Partial<Pick<Pkg, 'from' | 'files' | 'malzemeCizimleri'>>) | null }
 // etki: Ayarlar'daki değer (Durdurur, Gerekçeyle geç, Uyarır); terminal de aynı değere bakar (4960).
 // terminalde: terminalin de söylediği eksik; gönderilmiş işin açıklaması yalnız onları yazar.
 interface MaddeHali { madde: string; hal: string; uyarir: boolean; etki?: string | null; terminalde?: boolean }
@@ -542,64 +510,6 @@ export function isHali(s: IsSatiri, h: readonly MaddeHali[] | null, ad: (madde: 
   if (durdurur) return { durum: 'eksik', aciklama: `Eksik: ${adlar}.`, ...sayim };
   if (eksik.length) return { durum: 'uyarili', aciklama: `Tamamlanmayan: ${adlar}; ${eksik.some((x) => x.etki === 'sor') ? 'başlatırken gerekçe sorulur' : 'iş başlar'}.`, ...sayim };
   return { durum: 'hazir', aciklama: 'Hazırlık tamam; terminale gönderilebilir.', ...sayim };
-}
-// Hazırlığı bilmeden (yalnız paket durumundan) iş durumu: taslak iş hazırlığı okunana dek Hazırlanacak sayılır.
-export const paketIsDurumu = (s: IsSatiri): IsDurumu => isHali(s, null, String).durum;
-
-function dilim(durum: PaketDurumu, r: Pick<Result, 'state'> | null): AdimDilimi {
-  if (durum === 'done') return 'bitti';
-  if (r && (r.state === 'paused' || r.state === 'stopped')) return 'durdu';
-  if (durum === 'production') return 'calisiyor';
-  return durum === 'published' ? 'sirada' : 'taslak';
-}
-interface HazirlikAdimlari { isEmirleri: readonly { isEmriId: number; opNo: number; ad: string; bitti: boolean }[] }
-
-export function takipEmirleri(
-  gruplar: readonly { anahtar: string; baslik: string; alt: string; paketler: readonly Pkg[] }[], sonuclar: Readonly<Record<string, Result>>,
-  hazirlik: ReadonlyMap<number, HazirlikAdimlari>, suz: TakipSuzgeci,
-  // ek: paketli satırın ek koşulu (Durur, Uyarılı, eksik madde). Verilirse paketsiz adımlar bağlam olarak gösterilmez.
-  // emirGrubu: gruplar iş emriyse emrin paketsiz adımları hazırlık cevabından eklenir; istasyon, makine ya da parça grubunda eklenmez.
-  ek: ((s: TakipSatiri) => boolean) | null = null, emirGrubu = true,
-  // İşin durumu (hazırlık okunmuşsa ondan); verilmezse yalnız paket durumundan.
-  durumu: (s: TakipSatiri) => IsDurumu = paketIsDurumu,
-): TakipEmri[] {
-  const l: TakipEmri[] = [];
-  for (const g of gruplar) {
-    const ilk = g.paketler[0];
-    if (!ilk) continue;
-    const emirId = ilk.tmi && Number.isSafeInteger(ilk.tmi.emirId) ? ilk.tmi.emirId : null;
-    const adimlar = !emirGrubu || emirId === null ? undefined : hazirlik.get(emirId)?.isEmirleri;
-    const paketSatiri = (p: Pkg, sira: number): TakipSatiri => {
-      const r = sonuclar[p.id] ?? null;
-      const durum = paketKartDurumu(p, r);
-      return { anahtar: p.id, paket: p, sonuc: r, durum, opNo: p.tmi?.opNo ?? null, sira, ad: p.op, bitti: durum === 'done' };
-    };
-    let satirlar: TakipSatiri[];
-    if (adimlar && adimlar.length) {
-      const kullanilan = new Set<string>();
-      satirlar = [...adimlar].sort((a, b) => a.opNo - b.opNo).flatMap((a, i): TakipSatiri[] => {
-        const ps = g.paketler.filter((p) => p.tmi?.isEmriId === a.isEmriId);
-        ps.forEach((p) => kullanilan.add(p.id));
-        if (!ps.length) return [{ anahtar: 'ie-' + String(a.isEmriId), paket: null, sonuc: null, durum: a.bitti ? 'done' : 'draft', opNo: a.opNo, sira: i + 1, ad: a.ad, bitti: a.bitti }];
-        return ps.map((p) => { const s = paketSatiri(p, i + 1); return a.bitti ? { ...s, bitti: true } : s; });
-      });
-      // Hazırlık cevabında olmayan paket (kol adımı, eski bağ) kaybolmasın: sona eklenir.
-      for (const p of g.paketler) if (!kullanilan.has(p.id)) satirlar.push(paketSatiri(p, satirlar.length + 1));
-    } else {
-      satirlar = g.paketler.map((p, i) => paketSatiri(p, i + 1));
-    }
-    const dilimler = satirlar.map((s) => (s.bitti ? 'bitti' : s.paket ? dilim(s.durum, s.sonuc) : 'yok'));
-    // Paketsiz adım emrin bağlamıdır: Tümü'nde ve Hazırlanacak'ta görünür; yalnız paketsiz kalan emir Hazırlanacak dışında listelenmez.
-    const bekletme = g.paketler.map((p) => tmiBekletme(p)).find((b) => b !== null) ?? null;
-    const satir = satirlar.filter((s) => suzgeceUyar(suz, durumu(s)) && (s.paket ? ek === null || ek(s) : ek === null));
-    if (suz === 'hazirlanacak' ? satir.length === 0 : !satir.some((s) => s.paket)) continue;
-    l.push({
-      anahtar: g.anahtar, no: emirGrubu ? ilk.no : g.baslik, urun: emirGrubu ? [ilk.part || 'Adsız parça', ilk.partNo].filter(Boolean).join(' · ') : g.alt,
-      rev: emirGrubu ? ilk.rev : '', acil: g.paketler.some((p) => p.priority === 'urgent'), termin: emirGrubu ? ilk.due : '',
-      dilimler, biten: dilimler.filter((d) => d === 'bitti').length, satirlar: satir, bekletme,
-    });
-  }
-  return l;
 }
 // Geri çekmek bugünkü "Operatörden geri çek"tir: paket taslağa döner, kayıt ve operatör sonucu (sayım, ölçüm) durur.
 export const geriCekilebilir = (p: Pick<Pkg, 'status'>): boolean => p.status !== 'draft';

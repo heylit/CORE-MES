@@ -5,9 +5,8 @@ import { OlcuGirisi, type OlcuKarari } from '../../../../ortak/cizim/OlcuGirisi.
 import { ondalikYazi } from '../../../../ortak/cizim/kurallar.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
-import { girisOlcusu, kayitEngeli, olcumSatiri, olculenMetni, olculenTonu, olcuSiniri, sonrakiEksik, type OlcumSatiri, type YazimDurumu } from './olcum-kurallari.ts';
-
-const KAYNAK_ADI = { operator: 'operatör', kalite: 'kalite', cmm: 'CMM' } as const;
+import { useOlcumCevabi } from './OlcumCevabi.tsx';
+import { girisOlcusu, KAYNAK_ADI, kayitEngeli, olcumSatiri, olculenMetni, olculenTonu, olcuSiniri, sonrakiEksik, type OlcumSatiri, type YazimDurumu } from './olcum-kurallari.ts';
 
 interface Yazim { karar: OlcuKarari; durum: YazimDurumu; ileti: string | null }
 
@@ -46,7 +45,7 @@ export function useOlcuYazimi(olculer: readonly KmIsOlcusu[] | undefined, gonder
   };
   return {
     yazimlar, acik, acikYaz, yaz, kaydet, birak: (balonId: number) => { yazimlarYaz((o) => Object.fromEntries(Object.entries(o).filter(([k]) => Number(k) !== balonId))); }, yazilabilir: gonder !== null,
-    yarimYaz,
+    yarimYaz, yenile,
     // Kaydı bitmemiş, kaydedilememiş ya da yazılıp bırakılmış ölçü varken karar verilmez ve panel sormadan kapanmaz.
     engel: kayitEngeli(yarim, Object.values(yazimlar).map((y) => y.durum)),
     baslat: () => { acikYaz(sonrakiEksik(olculer ?? [], null, new Set()) ?? olculer?.[0]?.balonId ?? null); },
@@ -68,7 +67,8 @@ export function OlcuSatirlari({ olculer, bosMesaj, y }: { olculer: readonly KmIs
             <span className="tc-km1-balon"><span className="tc-gizli-etiket">Balon </span>{o.no}</span>
             <span className="tc-km1-gorev-metin">
               <span className="tc-km1-olcu-ad"><b>{o.nominal}</b>{o.kritik && <Rozet ton="uyari">Kritik</Rozet>}</span>
-              <small>{olcuSiniri(o)}{o.son !== null && ` · ${o.son.kisi ?? '—'} (${KAYNAK_ADI[o.son.kaynak]}), ${tarihSaatMetni(o.son.zaman)}`}</small>
+              <small>{olcuSiniri(o)}{o.son !== null && ` · ${o.son.kisi ?? '—'} (${KAYNAK_ADI[o.son.kaynak]}), ${tarihSaatMetni(o.son.zaman)}${o.son.cevap === 'dogru' ? ', değer doğru denildi' : ''}`}</small>
+              {o.yanlislar.map((x) => <small key={x.zaman}>Yanlış yazım: {olculenMetni(x)} · {x.kisi ?? '—'}, {tarihSaatMetni(x.zaman)}</small>)}
             </span>
             {yazim ? <Rozet ton={yazim.durum === 'hata' ? 'uyari' : yazim.karar.ok ? 'tamam' : 'hata'}>{girilenMetni(o, yazim.karar)}</Rozet> : <Rozet ton={olculenTonu(o.son)}>{olculenMetni(o.son)}</Rozet>}
           </>
@@ -87,6 +87,7 @@ export function OlcuSatirlari({ olculer, bosMesaj, y }: { olculer: readonly KmIs
                 </span>
               </div>
             )}
+            {yazim === undefined && o.son?.cevap === 'bekliyor' && <CevapSorusu o={o} son={o.son} y={y} />}
             {acik && (
               <div className="tc-km1-olcu-govde" ref={acikGovde}>
                 <OlcuGirisi olcu={girisOlcusu(o)} engel={() => (yazim?.durum === 'gidiyor' ? 'Önceki değer kaydediliyor.' : null)} kaydet={(k) => { y.kaydet(o, k); }} yarim={y.yarimYaz} odaklan />
@@ -96,6 +97,24 @@ export function OlcuSatirlari({ olculer, bosMesaj, y }: { olculer: readonly KmIs
         );
       })}
     </ul>
+  );
+}
+
+// Sınır dışı değer yazılır yazılmaz sorulur; cevap verilmeden de devam edilir, ölçü o zaman Kalite işleri'nde bekler.
+function CevapSorusu({ o, son, y }: { o: KmIsOlcusu; son: NonNullable<KmIsOlcusu['son']>; y: ReturnType<typeof useOlcuYazimi> }) {
+  const { gonder, giden } = useOlcumCevabi(async (cevap) => {
+    await y.yenile();
+    if (cevap === 'yanlis-yazim' && y.yazilabilir) y.acikYaz(o.balonId);
+  });
+  if (!son.cevaplayabilir) return <p className="tc-km1-olcu-govde tc-km1-panel-etki">Sınır dışı; doğru mu, ölçenin ya da kalitenin cevabı bekleniyor.</p>;
+  return (
+    <div className="tc-km1-olcu-govde tc-km1-olcu-hata" role="group" aria-label={`Balon ${String(o.no)} sınır dışı, değer doğru mu?`}>
+      <span>Sınır dışı. Değer doğru mu?</span>
+      <span className="tc-km1-gorev-eylem">
+        <Dugme disabled={giden !== null} yukleniyor={giden === 'yanlis-yazim'} onClick={() => { gonder(son.olcumId, 'yanlis-yazim'); }}>Yanlış yazıldı</Dugme>
+        <Dugme disabled={giden !== null} yukleniyor={giden === 'dogru'} onClick={() => { gonder(son.olcumId, 'dogru'); }}>Değer doğru</Dugme>
+      </span>
+    </div>
   );
 }
 

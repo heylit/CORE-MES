@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Plant } from '../cekirdek/tipler.ts';
 import {
-  benzerAdaylar, benzerKopya, eksikAnahtari, gelecekler, gerekceIster, kopyaAcikMi, gidecekMi, gonderDugmesi, KAYNAK_BEKLIYOR, gonderimHali, gonderimSayilari, silinecekler, topluGonderilebilir,
+  benzerAdaylar, benzerKopya, eksikAnahtari, gelecekler, gerekceIster, kopyaAcikMi, gidecekMi, gitmemeNedeni, gonderDugmesi, KAYNAK_BEKLIYOR, gonderimHali, gonderimSayilari, silinecekler, topluGonderilebilir,
   uyariAnahtari, uyariKumeleri, varsayilanKopya, type KopyaAlani,
 } from './toplu.ts';
 import type { Pkg } from './tipler.ts';
@@ -88,6 +88,15 @@ describe('3362-1 toplu gönderim kapıları', () => {
     expect(gonderimSayilari(l, ikisi)).toEqual({ terminal: 2 });
     expect(gonderDugmesi({ terminal: 3 })).toBe('3 işi gönder');
     expect(gonderDugmesi({ terminal: 0 })).toBe('Gönderilecek iş yok');
+    expect(gonderDugmesi({ terminal: 3 }, true)).toBe('3 paketi gönder');
+    expect(gonderDugmesi({ terminal: 0 }, true)).toBe('Gönderilecek paket yok');
+  });
+  it('gitmeyen paketin nedeni: engelin cümlesi, verilmeyen onaylar, yazılmayan gerekçe; hepsi verilmişse paket bu arada değişmiştir', () => {
+    const uyarili = { tur: 'terminal' as const, uyarilar: [{ tur: 'planYok' as const, neden: 'x' }, { tur: 'planDisi' as const, neden: 'y' }], eksik: ['Teknik resim'] };
+    expect(gitmemeNedeni('a', { tur: 'engel', neden: 'ORN engel' }, new Set())).toBe('ORN engel');
+    expect(gitmemeNedeni('a', { tur: 'bekliyor', neden: KAYNAK_BEKLIYOR }, new Set())).toBe(KAYNAK_BEKLIYOR);
+    expect(gitmemeNedeni('a', uyarili, new Set(['a:planYok', 'b:planDisi']))).toBe('Gerekçe yazılmadı, eksik: Teknik resim · Onaylanmadı: Canlı planda değil');
+    expect(gitmemeNedeni('a', uyarili, new Set(['a:planYok', 'a:planDisi', 'a:eksik']), new Map([['a', 'ORN kağıtta var']]))).toBe('Bu arada değişti');
   });
 });
 

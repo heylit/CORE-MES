@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { KAPALI, MRB, NCR_DURUM } from '../sabitler.ts';
-import { kayitYazmalari, kmAc, MUAYENECI, MUHENDIS, OKUYAN, YONETICI } from '../test-ortak.tsx';
+import { kayitYazmalari, kmAc, MUAYENECI, MUHENDIS, OKUYAN, YONETICI, type TestKullanicisi } from '../test-ortak.tsx';
 import { kmYetkisiKur } from '../yetki.ts';
 import { ncrAlanlari } from './NcrFormu.tsx';
 import type { KmVerisi } from '../veri.ts';
@@ -95,5 +95,46 @@ describe('Uygunsuzluk kaydı', () => {
     expect(await screen.findByText('Yanıtlarınız')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(kayitYazmalari(yazmalar, 'ncr')).toHaveLength(1));
+  });
+  it('"Form ekle" yalnız kayıtlı uygunsuzlukta çıkar; bağlı formlar metin kimliğiyle istenir', async () => {
+    localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
+    const istenen: string[] = [];
+    const formcu: TestKullanicisi = { ...MUAYENECI, kullanici: { ...MUAYENECI.kullanici, islemler: [...MUAYENECI.kullanici.islemler, 'formlar.oku', 'formlar.doldur'] } };
+    kmAc('uygunsuzluklar', formcu, { ncr: [ACIK] }, {
+      uc: (_yontem, yol) => {
+        if (!yol.startsWith('/formlar/')) return null;
+        istenen.push(yol);
+        return new Response(JSON.stringify({ kayitlar: [], dahaVar: false }), { status: 200, headers: { 'content-type': 'application/json' } });
+      },
+    });
+    await satir('NCR-2026-0001');
+    fireEvent.click(screen.getByRole('button', { name: /Uygunsuzluk kaydet/ }));
+    expect(await screen.findByLabelText(/Lot \/ seri no/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Form ekle' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(within(await satir('NCR-2026-0001')).getByRole('button', { name: /Düzenle/ }));
+    expect(await screen.findByRole('button', { name: 'Form ekle' })).toBeTruthy();
+    expect(istenen).toEqual(['/formlar/kayitlar?baglamTur=ncr&baglamKimlik=n1']);
+    expect(screen.getByText('Yeni sekmede açılır.'), 'düzenleme penceresinden ayrılmaz').toBeTruthy();
+  });
+
+  it('"Tek tek sor" kipinde "Form ara" alanında Enter alttaki formu ilerletmez, kaydetmez', async () => {
+    localStorage.setItem('kym-me', JSON.stringify({ formMode: 'tek' }));
+    const formcu: TestKullanicisi = { ...MUAYENECI, kullanici: { ...MUAYENECI.kullanici, islemler: [...MUAYENECI.kullanici.islemler, 'formlar.oku', 'formlar.doldur'] } };
+    const { yazmalar } = kmAc('uygunsuzluklar', formcu, { ncr: [ACIK] }, {
+      uc: (_yontem, yol) => (yol.startsWith('/formlar/')
+        ? new Response(JSON.stringify(yol.startsWith('/formlar/sablonlar') ? { sablonlar: [] } : { kayitlar: [{ id: 8, no: 'FK-2026-0008', sablonId: 3, kod: 'ORN-FR-021', ad: 'ORN-Form', revNo: '00', durum: 'taslak', hazirlayan: null, olusturma: '2026-12-24T08:00:00.000Z', guncelleme: null, baglam: null }], dahaVar: false }), { status: 200, headers: { 'content-type': 'application/json' } }) : null),
+    });
+    fireEvent.click(within(await satir('NCR-2026-0001')).getByRole('button', { name: /Düzenle/ }));
+    const ek = await screen.findByTitle('Ek bilgiler');
+    fireEvent.click(ek);
+    expect(ek.getAttribute('aria-current')).toBe('step');
+    // Bağlı formun bağlantısında Enter formu açar; engellenirse fireEvent false döner.
+    expect(fireEvent.keyDown(await screen.findByRole('link', { name: /FK-2026-0008/ }), { key: 'Enter' })).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Form ekle' }));
+    fireEvent.keyDown(await screen.findByRole('searchbox', { name: 'Form ara' }), { key: 'Enter' });
+    expect(ek.getAttribute('aria-current')).toBe('step');
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Form ara' }), { key: 'Enter', ctrlKey: true });
+    expect(kayitYazmalari(yazmalar, 'ncr')).toHaveLength(0);
   });
 });

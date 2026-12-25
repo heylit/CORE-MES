@@ -155,7 +155,7 @@ function EmirGrubu({ e, gonderir }: { e: Emir; gonderir: boolean }) {
         <Link className="tc-sg-baglanti" to={`/uretim-emirleri/${String(e.emirId)}`}>Üretim emrine git</Link>
         {gonderir && takilanlar.length > 1 && <YenidenGonder isEmirleri={takilanlar} etiket={`Takılan ${sayiMetni(takilanlar.length)} adımı gönder`} />}
       </h3>
-      {acik && <Tablo etiket={`${e.emirNo} adımları`} kip={genis ? 'kaydir' : 'uyarlanir'} sutunlar={sutunlar} satirlar={e.adimlar} satirAnahtari={(a) => a.isEmriId} bosMesaj="Adım yok." />}
+      {acik && <Tablo etiket={`${e.emirNo} adımları`} sabitSira kip={genis ? 'kaydir' : 'uyarlanir'} sutunlar={sutunlar} satirlar={e.adimlar} satirAnahtari={(a) => a.isEmriId} bosMesaj="Adım yok." />}
       {alanlar !== null && <GonderilenAlanlar adim={alanlar} kapat={() => { alanlarYaz(null); }} />}
     </section>
   );

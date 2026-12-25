@@ -28,7 +28,6 @@ const YENI_ISLER: readonly { anahtar: string; baslik: string; gorunum: KmGorunum
   { anahtar: 'kf19', baslik: 'Ürün durum etiketi', gorunum: 'formlar', gecis: { ac: 'yeni', on: { kod: 'KF-19' } } },
   { anahtar: 'aql', baslik: 'AQL planı belirle', gorunum: 'lot-kabul', gecis: { ac: 'plan' } },
   { anahtar: 'balon', baslik: 'Teknik resim balonla', gorunum: 'resimler', eski: STUDYO_YOLU },
-  { anahtar: 'spc', baslik: 'Ölçüm serisi (SPC)', gorunum: 'olcum-analizi', gecis: { ac: 'yeni' } },
   { anahtar: 'kal', baslik: 'Kalibrasyon kaydı', gorunum: 'cihazlar' },
   { anahtar: 'formlar', baslik: 'Diğer formlar', gorunum: 'formlar' },
 ];

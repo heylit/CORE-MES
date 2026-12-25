@@ -112,7 +112,7 @@ describe('kalite terminali sekmeleri', () => {
 
   it('şartlı kabul gerekçe adımında şart ister; kusur listesi istasyonun etkin hurda nedenleridir', async () => {
     sunucu(KM_ONAY, { hatali: [hatali] });
-    ac();
+    const { soyle } = ac();
     fireEvent.click(await screen.findByRole('tab', { name: /Karar kuyruğu · 1/ }));
     fireEvent.click(await screen.findByRole('radio', { name: /Şartlı kabul/ }));
     fireEvent.click(screen.getByRole('button', { name: /Gerekçeye geç/ }));
@@ -121,6 +121,9 @@ describe('kalite terminali sekmeleri', () => {
     expect(screen.queryByRole('button', { name: 'Ölçü dışı' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Müşteri sapma izniyle' }));
     expect(screen.queryByRole('status')).toBeNull();
+    // 4871: kabulde yeni etiket çıkmaz; kalite eski hatalı etiketini söker.
+    fireEvent.pointerDown(screen.getByRole('button', { name: /Şartlı kabul · basılı tut/ }), { button: 0 });
+    await waitFor(() => expect(soyle).toHaveBeenCalledWith(expect.stringMatching(/^E-2: şartlı kabul · Parçadaki hatalı etiketini sökün · /), 'ok'), { timeout: 4000 });
   });
 
   it('4877: karar ekranda görülen adetle gider; reddedilince liste yenilenir ve kalan adede karar verilir', async () => {

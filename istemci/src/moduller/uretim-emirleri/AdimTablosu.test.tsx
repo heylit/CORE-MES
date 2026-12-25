@@ -192,6 +192,28 @@ describe('4678 emirde adımlar ortak tabloda', () => {
     expect(screen.queryByRole('region', { name: 'OP 10 Adım 10 ayrıntısı' })).toBeNull();
   });
 
+  it('4714: biten adımın açılımından iş paketi açılır; bitmeyen, terminale gitmeyen adımda ve paketi açamayan kişide bağlantı yoktur', async () => {
+    const yayin = (ham: 'tamam' | 'gerekmez') => ({ maddeler: [{ madde: 'yayin', hal: ham, ham }] });
+    const adimlar = [{ ...adim(10, 'Torna', 'tamam'), ...yayin('tamam') }, { ...adim(20, 'Freze', 'bekliyor'), ...yayin('tamam') }, { ...adim(30, 'Kaplama', 'tamam'), ...yayin('gerekmez') }];
+    const baglanti = async (op: number, islemler: Kullanici['islemler']) => {
+      sunucuKur({ ...OKUYUCU, islemler }, { ...yollar, 'GET /adimli-emirler/5/adim-durumu': () => json(200, { ...DURUM, adimlar }) });
+      const satirlar = [10, 20, 30].map((o) => ({ ...SATIRLAR[0]!, opNo: o, ad: `Adım ${String(o)}`, adMetni: `Adım ${String(o)}` }));
+      ac([{ yol: '/', ekran: () => <AdimTablosu emirId={5} satirlar={satirlar} ustKayit={false} /> }], `/?op=${String(op)}`);
+      await screen.findByRole('region', { name: `OP ${String(op)} Adım ${String(op)} ayrıntısı` });
+      const href = screen.queryByRole('link', { name: 'İş paketini aç' })?.getAttribute('href') ?? null;
+      cleanup();
+      return href;
+    };
+    const hazirlikci: Kullanici['islemler'] = [...OKUYUCU.islemler, 'sayfa.arkon', 'arkon.hazirlik'];
+    expect(await baglanti(10, hazirlikci)).toBe('/arkon/hazirlik/tmi-ie-51');
+    expect(await baglanti(20, hazirlikci)).toBeNull();
+    expect(await baglanti(30, hazirlikci)).toBeNull();
+    expect(await baglanti(10, OKUYUCU.islemler)).toBeNull();
+    expect(await baglanti(10, [...OKUYUCU.islemler, 'sayfa.arkon', 'arkon.amir'])).toBeNull();
+    // Telefon profilinde sayfa.arkon düşer: paket sayfası açılmaz, bağlantısı da çizilmez.
+    expect(await baglanti(10, [...OKUYUCU.islemler, 'sayfa.kuyruk', 'arkon.hazirlik'])).toBeNull();
+  });
+
   it('telefon kartında başlık OP ve adım adıdır; duran SmartES gönderimi durumun yanında, iş emri değerleri açılan ayrıntıda', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)', media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     const tablo = await kur();

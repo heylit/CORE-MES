@@ -9,6 +9,7 @@ import {
   CokSatir, DurumKutusu, Dugme, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { IstasyonSecimi } from '../istasyonlar/disari.ts';
@@ -145,14 +146,15 @@ function DurusFormu({ form, kapat, nedenler, merkezler }: {
 
 export function PlanliDuruslarEkrani() {
   const [sayfa, sayfaYaz] = useState(1);
+  const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [form, formYaz] = useState<Form | null>(null);
   const [silinecek, silinecekYaz] = useState<PlanliDurus | null>(null);
   const yazabilir = useOturum().data?.islemler.includes('vardiya.durus-yaz') ?? false;
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const liste = useQuery({
-    queryKey: anahtarlar.planliDuruslar(sayfa),
-    queryFn: () => api.get<PlanliDurusListeCevabi>(`/planli-duruslar?sayfa=${String(sayfa)}&sayfaBoyu=${String(SAYFA_BOYU)}`),
+    queryKey: anahtarlar.planliDuruslar(sayfa, siralama),
+    queryFn: () => api.get<PlanliDurusListeCevabi>(`/planli-duruslar?sayfa=${String(sayfa)}&sayfaBoyu=${String(SAYFA_BOYU)}${siralama === null ? '' : `&sirala=${siralama.alan}&yon=${siralama.yon}`}`),
     placeholderData: (onceki) => onceki,
   });
   const takvim = useQuery({ queryKey: anahtarlar.takvim, queryFn: () => api.get<TakvimCevabi>('/vardiya-takvimi') });
@@ -196,12 +198,12 @@ export function PlanliDuruslarEkrani() {
     : `${d.tekrar === 'gunluk' ? 'Her gün' : d.gunler.map((g) => GUNLER[g - 1]).join(', ')}${d.tekrarBitis ? ` · ${tarihMetni(yerelGun(d.tekrarBitis))} dek` : ''}`);
 
   const sutunlar: readonly Sutun<PlanliDurus>[] = [
-    { anahtar: 'baslik', baslik: 'Başlık', hucre: (d) => d.baslik },
-    { anahtar: 'neden', baslik: 'Neden', hucre: (d) => nedenAdi(d.durusNedeniId) },
+    { anahtar: 'baslik', baslik: 'Başlık', sirala: true, hucre: (d) => d.baslik },
+    { anahtar: 'neden', baslik: 'Neden', sirala: true, hucre: (d) => nedenAdi(d.durusNedeniId) },
     { anahtar: 'hedef', baslik: 'Kapsam', hucre: hedef },
-    { anahtar: 'zaman', baslik: 'Zaman', hucre: zaman, kirilmaz: true },
-    { anahtar: 'tekrar', baslik: 'Tekrar', hucre: tekrar },
-    { anahtar: 'durum', baslik: 'Durum', hucre: (d) => (d.aktif ? <Rozet ton="tamam">Aktif</Rozet> : <Rozet ton="pasif">Pasif</Rozet>) },
+    { anahtar: 'baslangic', baslik: 'Zaman', sirala: true, hucre: zaman, kirilmaz: true },
+    { anahtar: 'tekrar', baslik: 'Tekrar', sirala: true, hucre: tekrar },
+    { anahtar: 'durum', baslik: 'Durum', sirala: true, hucre: (d) => (d.aktif ? <Rozet ton="tamam">Aktif</Rozet> : <Rozet ton="pasif">Pasif</Rozet>) },
     ...(yazabilir ? [{
       anahtar: 'islem', baslik: 'İşlem', hucre: (d: PlanliDurus) => (
         <span className="tc-vr-islemler">
@@ -222,6 +224,7 @@ export function PlanliDuruslarEkrani() {
         <p className="tc-vr-ipucu">Aktif planlı duruş çalışma takviminden ve günlük kapasiteden düşülür; plan ve Üretim Terminali aynı kayıtları okur. İstasyon duruşu kişinin takvimini etkilemez.</p>
         {liste.data.satirlar.length > 0 && <DurusSeridi duruslar={liste.data.satirlar} hedef={hedef} />}
         <Tablo etiket="Planlı duruşlar" sutunlar={sutunlar} satirlar={liste.data.satirlar} satirAnahtari={(d) => d.id} bosMesaj="Planlı duruş yok"
+          siralama={siralama} siralamaDegistir={(s) => { siralamaYaz(s); sayfaYaz(1); }}
           mesgul={liste.isFetching} sayfalama={{ sayfa: liste.data.sayfa, sayfaBoyu: liste.data.sayfaBoyu, toplam: liste.data.toplam, degistir: sayfaYaz }} />
       </section>
       {form !== null && <DurusFormu form={form} kapat={() => formYaz(null)} nedenler={planliNedenler} merkezler={takvim.data.isMerkezleri} />}

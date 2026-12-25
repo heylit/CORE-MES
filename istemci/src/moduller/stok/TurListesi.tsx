@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { StokTurListesi, TurListesiCevabi, TurListesiSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Dugme, Kart, Rozet, Sekmeler, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Kart, Rozet, Sekmeler, siraHucresi, sutunaGoreSirala, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -72,15 +72,10 @@ const SIRA_DEGERI: Record<string, (m: TurListesiSatiri) => number | string | nul
   malzeme: (m) => m.malzemeId, serbest: (m) => Number(m.serbest), toplam: (m) => Number(m.toplam),
   kritik: (m) => (m.kritikSeviye === null ? null : Number(m.kritikSeviye)), son: (m) => m.sonHareket,
 };
-function turSirala(satirlar: readonly TurListesiSatiri[], s: Siralama | null): readonly TurListesiSatiri[] {
-  const al = s ? SIRA_DEGERI[s.alan] : undefined;
-  if (!s || !al) return satirlar;
-  const yon = s.yon === 'artan' ? 1 : -1;
-  return [...satirlar].sort((a, b) => {
-    const x = al(a), y = al(b);
-    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-    return (x < y ? -1 : x > y ? 1 : 0) * yon || a.malzemeId - b.malzemeId;
-  });
+function turSirala(satirlar: readonly TurListesiSatiri[], s: Siralama | null, sutunlar: readonly Sutun<TurListesiSatiri>[]): readonly TurListesiSatiri[] {
+  const sutun = s ? sutunlar.find((x) => x.anahtar === s.alan) : undefined;
+  if (!s || !sutun) return satirlar;
+  return sutunaGoreSirala(satirlar, SIRA_DEGERI[s.alan] ?? ((m) => siraHucresi(sutun, m)), s.yon);
 }
 
 const SEKMELER = ['', 'kritik', 'skt'] as const;
@@ -111,7 +106,7 @@ export function TurListesi({ liste }: { liste: StokTurListesi }) {
       return [m.ad, m.stokKodu, ...Object.values(m.alanlar).flat().map(String)].some((x) => x?.toLocaleLowerCase('tr-TR').includes(q));
     });
   }, [l.data, arama, sekme, bugun]);
-  const satirlar = useMemo(() => turSirala(suzulen, siralama), [suzulen, siralama]);
+  const satirlar = useMemo(() => turSirala(suzulen, siralama, sutunlar), [suzulen, siralama]);
   const sayi = (f: (m: TurListesiSatiri) => boolean) => (l.data ? l.data.satirlar.filter(f).length : null);
   const suzgecler: { deger: Sekme; ad: string; sayi: number | null }[] = [
     { deger: '', ad: 'Tümü', sayi: sayi(() => true) },
@@ -130,7 +125,7 @@ export function TurListesi({ liste }: { liste: StokTurListesi }) {
       <Kart>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
           <StokIzgarasi anahtar={`stok:tur:${liste}`} etiket={baslik} sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}
-            satirSec={(m) => { void yonlendir(`/stok/malzemeler/${m.malzemeId}`); }} siralama={siralama} siralamaDegistir={siralamaYaz}
+            satirSec={(m) => { void yonlendir(`/stok/malzemeler/${m.malzemeId}`); }} siralama={siralama} siralamaDegistir={siralamaYaz} butunListe
             gizle={(a) => { if (GIZLENEBILIR.some((g) => g.anahtar === a) && !secim.gizli.has(a)) secim.degistir(a as GizlenebilirSutun); }}
             gorunumler={{
               hazir: suzgecler.map((g) => ({ ...g, etkin: g.deger === sekme })),

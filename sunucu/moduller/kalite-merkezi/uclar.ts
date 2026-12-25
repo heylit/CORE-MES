@@ -9,7 +9,13 @@ import {
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { kmIlkParcaOlculeriCevabi, kmIlkParcaOlculeriParametresi, kmIlkParcaOlculeriSorgusu, kmOlcumIsiCevabi, kmOlcumIsiParametresi, kmOlcumIsleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
 import { kmAletEtkileriCevabi, kmAletEtkisiCevabi, kmAletEtkisiKapatGovdesi, kmAletEtkisiParametresi } from '#paylasilan/sozlesme/kalite-merkezi-alet-etkisi.ts';
+import { kmCevapBekleyenlerCevabi, kmOlcumCevabiGovdesi, kmOlcumCevabiParametresi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-cevabi.ts';
 import * as aletEtkisi from './alet-etkisi/servis.ts';
+import * as faiBelgesi from './belge-kaydi/fai.ts';
+import * as belgeKaydi from './belge-kaydi/servis.ts';
+import * as uygunlukBelgesi from './belge-kaydi/uygunluk.ts';
+import { kmBelgeCikarCevabi, kmBelgeCikarGovdesi, kmBelgeEmriParametresi, kmCikanBelgeParametresi, kmFaiCevabi, kmFaiCikarGovdesi, kmFaiSorgusu, kmOlcumRaporuCevabi, kmUygunlukCevabi, kmUygunlukCikarGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import * as olcumCevabi from './olcum-cevabi/servis.ts';
 import * as olcumIsleri from './olcum-isleri/servis.ts';
 import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
@@ -390,7 +396,89 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.oku',
     parametre: kmOlcumIsiParametresi,
     cevap: kmOlcumIsiCevabi,
-    isle: ({ db, parametre }) => olcumIsleri.olcumIsi(db, parametre.numuneId),
+    isle: ({ db, kullanici, parametre }) => olcumIsleri.olcumIsi(db, kullanici, parametre.numuneId),
+  }),
+  // 4877 D3b: sınır dışı ölçüme ölçen kişi ya da kalite cevap verir; kimin neye cevap vereceğini servis denetler.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/olcum-cevaplari',
+    yetki: 'kalite-merkezi.oku',
+    cevap: kmCevapBekleyenlerCevabi,
+    isle: ({ db, kullanici }) => olcumCevabi.cevapBekleyenler(db, kullanici),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/olcum-cevaplari/:olcumId',
+    yetki: { biri: ['kalite-merkezi.yaz', 'kalite-merkezi.onayla'] },
+    tekrarKorumali: true,
+    parametre: kmOlcumCevabiParametresi,
+    govde: kmOlcumCevabiGovdesi,
+    cevap: kmTamamCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => olcumCevabi.olcumuCevapla(db, kullanici, parametre.olcumId, govde.cevap),
+  }),
+  // 4877 D4a: ölçüm raporu kayıttan; çıkarılan belge içeriği ve PDF'iyle saklanır.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/belge-kaydi/olcum-raporu/:uretimEmriId',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmBelgeEmriParametresi,
+    cevap: kmOlcumRaporuCevabi,
+    isle: ({ db, parametre }) => belgeKaydi.olcumRaporu(db, parametre.uretimEmriId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/belge-kaydi/olcum-raporu/:uretimEmriId',
+    yetki: { biri: ['kalite-merkezi.yaz', 'kalite-merkezi.onayla'] },
+    tekrarKorumali: true,
+    parametre: kmBelgeEmriParametresi,
+    govde: kmBelgeCikarGovdesi,
+    cevap: kmBelgeCikarCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => belgeKaydi.olcumRaporuCikar(db, kullanici, parametre.uretimEmriId, { damga: govde.damga, neden: govde.neden ?? null }),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/belge-kaydi/fai/:uretimEmriId',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmBelgeEmriParametresi,
+    sorgu: kmFaiSorgusu,
+    cevap: kmFaiCevabi,
+    isle: ({ db, parametre, sorgu }) => faiBelgesi.fai(db, parametre.uretimEmriId, sorgu.faiNedeni),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/belge-kaydi/fai/:uretimEmriId',
+    yetki: { biri: ['kalite-merkezi.yaz', 'kalite-merkezi.onayla'] },
+    tekrarKorumali: true,
+    parametre: kmBelgeEmriParametresi,
+    govde: kmFaiCikarGovdesi,
+    cevap: kmBelgeCikarCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => faiBelgesi.faiCikar(db, kullanici, parametre.uretimEmriId, { ...govde, neden: govde.neden ?? null }),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/belge-kaydi/uygunluk/:uretimEmriId',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmBelgeEmriParametresi,
+    cevap: kmUygunlukCevabi,
+    isle: ({ db, parametre }) => uygunlukBelgesi.uygunluk(db, parametre.uretimEmriId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/belge-kaydi/uygunluk/:uretimEmriId',
+    yetki: { biri: ['kalite-merkezi.yaz', 'kalite-merkezi.onayla'] },
+    tekrarKorumali: true,
+    parametre: kmBelgeEmriParametresi,
+    govde: kmUygunlukCikarGovdesi,
+    cevap: kmBelgeCikarCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => uygunlukBelgesi.uygunlukCikar(db, kullanici, parametre.uretimEmriId, { damga: govde.damga, kalemId: govde.kalemId, neden: govde.neden ?? null }),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/belge-kaydi/:belgeId/pdf',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmCikanBelgeParametresi,
+    cevap: ikiliCevap,
+    isle: ({ db, parametre }) => belgeKaydi.belgePdf(db, parametre.belgeId),
   }),
   // 4877 D3a: uygunsuz çıkan aletin ölçümleri; okuyan görür, kapatmak kalite kararıdır.
   uc({
@@ -425,7 +513,7 @@ export const uclar: Uc[] = [
     parametre: kmIlkParcaOlculeriParametresi,
     sorgu: kmIlkParcaOlculeriSorgusu,
     cevap: kmIlkParcaOlculeriCevabi,
-    isle: ({ db, parametre, sorgu }) => olcumIsleri.ilkParcaninOlculeri(db, parametre.uretimEmriId, sorgu.isEmriId),
+    isle: ({ db, kullanici, parametre, sorgu }) => olcumIsleri.ilkParcaninOlculeri(db, kullanici, parametre.uretimEmriId, sorgu.isEmriId),
   }),
   // Hatalı parça (1034, 1038 a): terminalde ayrılan parçanın kararı ilk parça kararıyla aynı yetkidedir; bekleyenleri kararı veren görür.
   uc({

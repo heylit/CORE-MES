@@ -140,14 +140,16 @@ test.describe('satırın düğmesi o işi açar', () => {
     expect(ag.yazmalar, 'açılış yazmaz').toEqual([]);
   });
 
-  test('Terminale gönder: gönderme penceresi yalnız o işle açılır, yenilemede yeniden açılmaz', async ({ page, ac }) => {
+  test('Terminale gönder: gönderme penceresi yalnız o işle açılır; onaylanmadan yenilenirse yine o işi sorar, hiçbir şey gönderilmez', async ({ page, ag, ac }) => {
     await ac('/uretim-emirleri/hazirlik-listesi');
     await page.getByRole('link', { name: 'ORN-UE-9102 OP 10: Terminale gönder' }).click();
-    await expect(page.getByRole('dialog', { name: 'Terminale gönder · 1 iş seçildi' })).toBeVisible();
-    await expect(page).not.toHaveURL(/gonder=/);
+    const pencere = page.getByRole('dialog', { name: 'Terminale gönder · 1 iş seçildi' });
+    await expect(pencere).toBeVisible();
     await page.reload();
-    await expect(page.locator('[data-sayfa="hazirlik"]')).toBeVisible();
-    await expect(page.getByRole('dialog', { name: /^Terminale gönder/ })).toHaveCount(0);
+    await expect(pencere).toBeVisible();
+    await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(page).toHaveURL(/\/uretim-emirleri\/hazirlik-listesi$/);
+    expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
   });
 
   test('Kartı bas: Etiket Merkezi o malzeme kartıyla açılır; tablo ve sayfa taşmaz', async ({ page, ag, ac }) => {
@@ -169,7 +171,7 @@ test.describe('satırın düğmesi o işi açar', () => {
     await okuma;
   });
 
-  test('Terminale gönder penceresinden vazgeçince listeye dönülür; adresle açılanda sayfada kalınır', async ({ page, ac }) => {
+  test('Terminale gönder penceresinden vazgeçince listeye dönülür; adresle açılanda Üretim tablosuna gidilir', async ({ page, ac }) => {
     await ac('/uretim-emirleri/hazirlik-listesi');
     await page.getByRole('link', { name: 'ORN-UE-9102 OP 10: Terminale gönder' }).click();
     const pencere = page.getByRole('dialog', { name: 'Terminale gönder · 1 iş seçildi' });
@@ -179,7 +181,7 @@ test.describe('satırın düğmesi o işi açar', () => {
     await page.goto('/arkon/hazirlik?gonder=91021');
     await pencere.getByRole('button', { name: 'Vazgeç' }).click();
     await expect(pencere).toHaveCount(0);
-    await expect(page).toHaveURL(/\/arkon\/hazirlik$/);
+    await expect(page).toHaveURL(/\/arkon\/uretim\?bolum=tablo&sutunlar=hazirlik$/);
   });
 });
 
