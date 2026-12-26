@@ -94,8 +94,8 @@ const gunYaz = tarihMetni;
 const talepGunu = (t: Talebim) => tarihMetni(tesisSaati(Date.parse(t.olusturma)).slice(0, 10));
 const onBaslik = (o: OnTalep) => (o.kaynak === 'fason' ? `${o.emirNo} Op ${String(o.opNo)}${o.adim ? ` ${o.adim}` : ''}` : `${o.malzeme.kod} · ${o.malzeme.ad}`);
 // 4702: ihtiyaç tarihi plandan gelir; boşsa sipariş termini tarih yerine geçmez, yalnız bilgi olarak yazılır.
-const onTermini = (o: OnTalep): string | null => (o.kaynak === 'plan' ? null : o.musteriTermini ?? null);
-const siparisReferansi = (termin: string | null): string | null => (termin === null ? null : `Sipariş termini ${gunYaz(termin)}`);
+export const onTermini = (o: OnTalep): string | null => (o.kaynak === 'plan' ? null : o.musteriTermini ?? null);
+export const siparisReferansi = (termin: string | null): string | null => (termin === null ? null : `Sipariş termini ${gunYaz(termin)}`);
 const ihtiyacHucresi = (gun: string | null | undefined, termin: string | null): ReactNode =>
   (gun ? gunYaz(gun) : termin === null ? null : <small title="Müşteri siparişinin termini; ihtiyaç tarihi boş">{siparisReferansi(termin)}</small>);
 const onAlt = (o: OnTalep) => [`${miktarYaz(o.miktar)} ${o.birim}`, o.gerekenTarih ? `gereken ${gunYaz(o.gerekenTarih)}` : siparisReferansi(onTermini(o)),

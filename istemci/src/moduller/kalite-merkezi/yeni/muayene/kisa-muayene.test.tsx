@@ -29,7 +29,7 @@ const dugmeler = (k: string) => within(satir(k)).getAllByRole('button').map((d) 
 
 describe('Muayeneler, telefonda kısa kayıt (5238)', () => {
   it('"Ayrıntı" açılınca geniş ekranda yazan her şey telefonda da yazar; ret ve şartlı kabul kapalıyken görünür', async () => {
-    expect(await kisaKayitFarki(() => sayfa())).toEqual({ yazmayan: [], gizliUyari: [], eksikEylem: [] });
+    expect(await kisaKayitFarki(() => sayfa())).toEqual({ yazmayan: [], gizliUyari: [], eksikEylem: [], kaybolan: [] });
   });
 
   it('kapalı kayıt: parça, sonuç, numara, tür, tarih, lot, ölçüm ve ret sayısı; numune ve muayeneci "Ayrıntı"da', async () => {

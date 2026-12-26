@@ -137,6 +137,28 @@ describe('kısa kayıt: "Ayrıntı"', () => {
     expect(screen.queryByRole('button', { name: /Ayrıntı: / }), 'açılacak bir şey kalmadı').toBeNull();
   });
 
+  describe('uyarı satırı', () => {
+    const DURAN: Is = { ...IS, suAn: 'Durdu: parça eksik' };
+    const kisa: KisaTarif<Is> = (s, sutun) => ({ ...KISA(s, sutun), satirlar: [[kisaParca('5 adet', 'adet')]], uyarilar: [[kisaParca(<Rozet ton="hata">Durdu</Rozet>, 'suAn'), null], []] });
+
+    it('kapalı kayıtta bilgi satırlarının altındadır; açılınca yalnız sütununda, "Ayrıntı"nın başında bütünüyle yazar', () => {
+      ciz({ kisa, satirlar: [DURAN] });
+      expect(yazi('.tc-kisa-satir')).toEqual(['5 adet', 'Durdu']);
+      fireEvent.click(screen.getByRole('button', { name: 'Ayrıntı: ORN-1' }));
+      expect(yazi('.tc-kisa-satir')).toEqual(['5 adet']);
+      expect(sutunlari(), 'uyarının sütunu listedeki sırasından öne gelir').toEqual(['suAn', 'yer', 'proje', 'islem']);
+      expect(satir().querySelector('td[data-sutun="suAn"]')?.textContent).toBe('Durdu: parça eksik');
+      fireEvent.click(screen.getByRole('button', { name: 'Ayrıntıyı gizle: ORN-1' }));
+      expect(yazi('.tc-kisa-satir')).toEqual(['5 adet', 'Durdu']);
+    });
+
+    it('kullanıcının kapattığı sütunun uyarısı da yazmaz: açılınca yeri olmayan uyarı kapalıyken görünüp kaybolmasın', () => {
+      localStorage.setItem('tmi:tablo:sutun:orn-isler', 'suAn');
+      ciz({ kisa, satirlar: [DURAN], arac: { gorunum: { anahtar: 'orn-isler' } } });
+      expect(yazi('.tc-kisa-satir')).toEqual(['5 adet']);
+    });
+  });
+
   it('alt satırlar ve kalan sütunlar tek düğmeyle açılır; alt satır kısa kayıt değildir', () => {
     ciz({ altSatirlar: (s) => (s.no === 'ORN-1' ? [{ ...IS, no: 'ORN-1-10' }] : null) });
     expect(screen.getAllByRole('button', { name: /^(Ayrıntı|Aç)/ })).toHaveLength(1);
