@@ -14,13 +14,14 @@ import { aracaVerilmez, durakMetni, verilecekGun } from './arac-paneli.ts';
 import { AracaVerPenceresi } from './AracaVerPenceresi.tsx';
 import { DigerPenceresi } from './DigerPenceresi.tsx';
 import { EksikListeler } from './EksikListeler.tsx';
-import { ElleIsFormu } from './ElleIsFormu.tsx';
+import { YeniIsFormu } from './YeniIsFormu.tsx';
+import { YerIsaretlePenceresi } from './YerIsaretlePenceresi.tsx';
 import { useFazlaSevkOnayi } from './FazlaSevkOnayi.tsx';
 import { HaritaVeAraclar, type PanelSecimi } from './HaritaVeAraclar.tsx';
 import { IsAyrintisi } from './IsAyrintisi.tsx';
 import {
-  adayMi, adimAdi, bitti, cipSayisi, cipte, durumRozeti, geciktiMi, guneAlGovdesi, gunAdi, gunNotu, gunu, ilgiliNo, isBasligi, isleriSirala, isTuru, KAYNAK, kilogramMetni, miktarOlcu,
-  noktasiz, paletMetni, parcaAdi, saatAraligi, serbestKapaliNedeni, tasimaAdi, tasimaSecilir, YER_ADI, YON_ADLARI, YON_SIMGESI, type GunCipi,
+  adayMi, adimAdi, bitti, cipSayisi, cipte, durumRozeti, geciktiMi, guneAlGovdesi, gunAdi, gunNotu, gunu, ilgiliNo, isBasligi, isleriSirala, isTuru, KAYNAK, kilogramMetni, malsizMi, miktarOlcu,
+  noktasiz, paletMetni, parcaAdi, saatAraligi, serbestKapaliNedeni, tasimaAdi, tasimaSecilir, yeriIsaretlenecek, YER_ADI, YON_ADLARI, YON_SIMGESI, type GunCipi,
 } from './isler.ts';
 import { listeRozeti, useEksikListeler } from './kontrol-listesi.ts';
 import { DONEMLER, donemAraligi, uzunTarih, type Donem } from './donem.ts';
@@ -64,10 +65,15 @@ export function SevkiyatIsleri() {
   const [haritaAcik, haritaAcikYaz] = useState(() => !(typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 480px)').matches));
   const [secim, secimYaz] = useState<PanelSecimi>({ aracId: null, noktaId: null });
   const [verilecek, verilecekYaz] = useState<readonly SevkiyatIsi[] | null>(null);
+  const [isaretlenecek, isaretlenecekYaz] = useState<SevkiyatIsi | null>(null);
+  // Kaydedilen işler tablo yenilenince sırayla açılır: önce yeri işaretlenir, sonra araç seçilir.
+  const [siradaki, siradakiYaz] = useState<readonly number[]>([]);
+  // İşaretlemeden önceki tablo: yenilenmeden sıradaki işe geçilirse işaretlenen yer yeniden sorulurdu.
+  const [eskiVeri, eskiVeriYaz] = useState(0);
   const [diger, digerYaz] = useState<string | null>(null);
   const [elleAcik, elleAcikYaz] = useState(false);
   const parametreSil = (ad: string) => { setParametreler((o) => { const s = new URLSearchParams(o); s.delete(ad); return s; }, { replace: true }); };
-  // Ctrl K komutu `?elle=1` elle iş formunu açar, yalnız iş yazana (oturum gelmeden yetki boştur; sorgu bekler). Açılınca silinir.
+  // Ctrl K komutu `?elle=1` yeni iş formunu açar, yalnız iş yazana (oturum gelmeden yetki boştur; sorgu bekler). Açılınca silinir.
   const elleIstegi = parametreler.get('elle') === '1';
   useEffect(() => {
     if (!elleIstegi || !yetki.isYaz) return;
@@ -98,6 +104,15 @@ export function SevkiyatIsleri() {
   const suzenArac = secim.aracId !== null && gunPlani !== undefined && !(gunPlani.rotalar.find((r) => r.aracId === secim.aracId)?.ogeler ?? []).some((o) => 'isId' in o) ? null : secim.aracId;
   const gorunen = useMemo(() => ciptekiler.filter((r) => (suzenArac === null || (r.arac?.id === suzenArac && r.is?.tarih === planGunu)) && (secim.noktaId === null || r.yer?.noktaId === secim.noktaId)), [ciptekiler, suzenArac, secim.noktaId, planGunu]);
   const fazlaSayisi = cipSayisi(hepsi, 'fazla', bugun, aralik);
+  useEffect(() => {
+    const yeniler = hepsi.filter((r) => r.kalemId !== null && siradaki.includes(r.kalemId));
+    if (siradaki.length === 0 || yeniler.length < siradaki.length || isaretlenecek !== null || sorgu.dataUpdatedAt === eskiVeri) return;
+    const yersiz = yeniler.find(yeriIsaretlenecek);
+    if (yersiz !== undefined && yetki.tanimYaz) { isaretlenecekYaz(yersiz); return; }
+    siradakiYaz([]);
+    if (yersiz !== undefined) bildir('bilgi', 'Yer haritada işaretlenince araç seçilir; işaretlemeyi nokta tanımlayabilen kişi yapar.');
+    else if (yetki.planYaz) verilecekYaz(yeniler);
+  }, [hepsi, siradaki, isaretlenecek, sorgu.dataUpdatedAt, eskiVeri, yetki.tanimYaz, yetki.planYaz, bildir]);
 
   // 941 c: kalemi sahibi modül ve sevkiyat serbest bırakır; 956 b, 963 a: erkeni yalnız sevkiyat.onayla zorlar; 965 a: depo stok.cikis / stok.giris.
   const birakir = (r: SevkiyatIsi) => yetki.isYaz || yetki.sahip(KAYNAK[r.kaynak].islem);
@@ -167,6 +182,7 @@ export function SevkiyatIsleri() {
     }
     if (verilir(r) && r.arac === null) return <Dugme tur="birincil" simge="truck" onClick={() => { verilecekYaz([r]); }}>Araca ver</Dugme>;
     if (yetki.planYaz && r.durum === 'aracta') return <Dugme simge="back" yukleniyor={aractanAl.isPending && aractanAl.variables.isId === r.is?.id} onClick={() => { aractanCikar(r); }}>Araçtan al</Dugme>;
+    if (yetki.tanimYaz && yeriIsaretlenecek(r)) return <Dugme tur="birincil" simge="pin" title="Haritada yeri işaretlenince araca verilir" onClick={() => { isaretlenecekYaz(r); }}>Yerini işaretle</Dugme>;
     if (adayMi(r)) {
       if (!birakir(r)) return <span className="tc-si-soluk">{KAYNAK[r.kaynak].sahip} ya da sevkiyat gönderir</span>;
       const neden = serbestKapaliNedeni(r);
@@ -187,7 +203,7 @@ export function SevkiyatIsleri() {
     if (adayMi(r) && birakir(r)) l.push({ anahtar: 'diger', baslik: r.asama === 'hazir' ? tasimaAdi('firma', r.yon) : 'Hazır olmadan çıkar', simge: r.asama === 'hazir' ? 'minus' : 'lock', sec: () => { digerYaz(r.anahtar); } });
     if (yetki.isYaz && tasimaSecilir(r)) l.push({ anahtar: 'tasima', baslik: 'Taşımayı değiştir', simge: 'truck', sec: () => { digerYaz(r.anahtar); } });
     // EM-6 (kart 1842): müşteriye giden ürün ve elle işin koli etiketi Etiket Merkezi'nde basılır (koli sayısı orada girilir).
-    if (etiketBasar && r.kalemId !== null && r.yon === 'gidis' && (r.kaynak === 'urun' || r.kaynak === 'elle') && r.asama !== 'tamamlandi') {
+    if (etiketBasar && r.kalemId !== null && r.yon === 'gidis' && (r.kaynak === 'urun' || (r.kaynak === 'elle' && !malsizMi(r))) && r.asama !== 'tamamlandi') {
       l.push({ anahtar: 'etiket', baslik: 'Koli etiketi', simge: 'printer', sec: () => { void yonlendir(`/etiket-merkezi?tur=sevk-koli&id=${String(r.kalemId)}`); } });
     }
     if (r.is !== null && (!yetki.isYaz || r.asama === 'depoda' || bitti(r) || (yetki.planYaz && r.durum === 'aracta'))) l.push({ anahtar: 'gun', baslik: 'Gününde aç', simge: 'expand', sec: () => { void yonlendir(`/sevkiyat?tarih=${r.is!.tarih}`); } });
@@ -199,7 +215,8 @@ export function SevkiyatIsleri() {
   };
 
   const isteyen = (r: SevkiyatIsi) => (r.sonYazan === null ? null : r.sonYazan.kisiAd ?? YER_ADI[r.sonYazan.yer]);
-  const yerMetni = (r: SevkiyatIsi) => (r.yer === null ? (noktasiz(r) ? 'Sevk noktası yok' : null) : [r.yer.ad === r.firmaAd ? null : r.yer.ad, r.yer.adres].filter(Boolean).join(', ') || r.yer.ad);
+  const yersizMetni = (r: SevkiyatIsi) => (yeriIsaretlenecek(r) ? 'Yeri işaretlenecek' : 'Sevk noktası yok');
+  const yerMetni = (r: SevkiyatIsi) => (r.yer === null ? (noktasiz(r) ? yersizMetni(r) : null) : [r.yer.ad === r.firmaAd ? null : r.yer.ad, r.yer.adres].filter(Boolean).join(', ') || r.yer.ad);
   const tumSutunlar: Sutun<SevkiyatIsi>[] = [
     { anahtar: 'firma', baslik: 'İş', sabit: 'sol', sirala: true, csv: (r) => r.firmaAd ?? isTuru(r), suzgecMetni: (r) => r.firmaAd ?? 'Firma yok',
       hucre: (r) => <span className="tc-si-iki tc-si-sar">{r.firmaAd === null ? <span className="tc-si-soluk">Firma yok</span> : <b>{r.firmaAd}</b>}<small className="tc-si-tur"><Simge ad={YON_SIMGESI[r.yon]} boyut="k" />{isTuru(r)}</small></span> },
@@ -229,7 +246,7 @@ export function SevkiyatIsleri() {
       hucre: (r) => (ilgiliNo(r) === null ? <span className="tc-si-soluk">Siparişsiz</span> : <span className="tc-si-iki"><span className="tc-si-no">{ilgiliNo(r)}</span>{r.emirNo !== null && r.siparisNo !== null && <small className="tc-si-no">{r.siparisNo}</small>}{adimAdi(r) !== null && <small>{adimAdi(r)}</small>}</span>) },
     { anahtar: 'sevkYapan', baslik: 'Sevki yapan', kirilmaz: true, sirala: true, csv: (r) => r.depo?.kisiAd ?? null,
       hucre: (r) => (r.depo?.kisiAd == null ? null : <span className="tc-si-iki"><span>{r.depo.kisiAd}</span>{r.depo.zaman !== null && <small>{tarihSaatMetni(r.depo.zaman)}</small>}</span>) },
-    { anahtar: 'yer', baslik: 'Yer', sirala: true, csv: yerMetni, hucre: (r) => (noktasiz(r) ? <span data-gec>Sevk noktası yok</span> : <span className="tc-si-iki tc-si-sar">{yerMetni(r)}</span>) },
+    { anahtar: 'yer', baslik: 'Yer', sirala: true, csv: yerMetni, hucre: (r) => (noktasiz(r) ? <span data-gec>{yersizMetni(r)}</span> : <span className="tc-si-iki tc-si-sar">{yerMetni(r)}</span>) },
     { anahtar: 'tur', baslik: 'İş türü', kirilmaz: true, sirala: true, csv: isTuru, hucre: isTuru },
     { anahtar: 'yon', baslik: 'Yön', kirilmaz: true, sirala: true, csv: (r) => YON_ADLARI[r.yon], hucre: (r) => YON_ADLARI[r.yon] },
     { anahtar: 'isteyen', baslik: 'İsteyen', kirilmaz: true, sirala: true, csv: isteyen, hucre: isteyen },
@@ -254,7 +271,7 @@ export function SevkiyatIsleri() {
       <SayfaBasligi baslik="Sevkiyat işleri" simge="layers"
         ek={eksikListeler !== undefined && eksikListeler.eksikler.length > 0
           ? <Dugme simge="clipboard-check" title="Kontrol listesi doldurulmadan ya da eksik doldurularak giden mal" onClick={() => { setParametreler((o) => { const s = new URLSearchParams(o); s.set('kontrol', 'eksik'); return s; }, { replace: true }); }}>Eksik kontrol listesi · {eksikListeler.eksikler.length}</Dugme> : undefined}
-        {...(yetki.isYaz ? { birincil: { etiket: 'Elle iş', simge: 'plus' as const, yap: () => { elleAcikYaz(true); } } } : {})} />
+        {...(yetki.isYaz ? { birincil: { etiket: 'Yeni iş', simge: 'plus' as const, yap: () => { elleAcikYaz(true); } } } : {})} />
       <div className="tc-si-suzgec">
         <FiltreCipleri etiket="Gün" secenekler={cipler} secili={cip} sec={(c) => { cipYaz(c); secimYaz({ aracId: null, noktaId: null }); }} />
         {cip === 'hepsi' && (
@@ -287,8 +304,9 @@ export function SevkiyatIsleri() {
             { anahtar: 'tur', baslik: 'Türe göre', yol: (r) => [isTuru(r)] },
           ] } }} />
       )}
-      {elleAcik && <ElleIsFormu bugun={bugun} kapat={() => { elleAcikYaz(false); }} acildi={() => { elleAcikYaz(false); cipYaz('hepsi'); }} />}
-      {verilecek !== null && <AracaVerPenceresi satirlar={verilecek} tarih={verilecekGun(verilecek, planGunu)} isYaz={yetki.isYaz} kapat={() => { verilecekYaz(null); }} verildi={() => { verilecekYaz(null); }} />}
+      {elleAcik && <YeniIsFormu bugun={bugun} firmaArar={yetki.tanimYaz} aracSecer={yetki.planYaz} kapat={() => { elleAcikYaz(false); }} acildi={(idler) => { elleAcikYaz(false); cipYaz('hepsi'); siradakiYaz(idler); }} />}
+      {isaretlenecek !== null && <YerIsaretlePenceresi r={isaretlenecek} kapat={() => { isaretlenecekYaz(null); siradakiYaz([]); }} tamam={() => { eskiVeriYaz(sorgu.dataUpdatedAt); isaretlenecekYaz(null); }} />}
+      {verilecek !== null && <AracaVerPenceresi satirlar={verilecek} tarih={verilecekGun(verilecek, planGunu)} key={verilecek.map((r) => r.anahtar).join()} isYaz={yetki.isYaz} kapat={() => { verilecekYaz(null); }} verildi={() => { verilecekYaz(null); }} />}
       {fazlaSevk.pencere}
       {cikis.pencere}
       {kontrolAcik && eksikListeler && <EksikListeler veri={eksikListeler} yazar={yetki.isYaz || cikisYapar} kapat={() => { parametreSil('kontrol'); }} />}

@@ -7,8 +7,8 @@ export const komutlar: readonly Komut[] = [
     sozcukler: ['teslimat', 'alım', 'irsaliye'], simge: 'truck', yol: '/sevkiyat?yeni=1', islem: 'sevkiyat.is-yaz',
   },
   {
-    anahtar: 'sevkiyat-elle-is', sira: 20, baslik: 'Elle sevk kalemi gir', aciklama: 'Sevkiyat işlerinde kaynağı olmayan iş (numune, tamir, iade) formunu açar.',
-    sozcukler: ['numune', 'tamir', 'iade', 'kalibrasyon'], simge: 'plus', yol: '/sevkiyat/tum-isler?elle=1', islem: 'sevkiyat.is-yaz',
+    anahtar: 'sevkiyat-elle-is', sira: 20, baslik: 'Siparişsiz araç işi gir', aciklama: 'Malzeme alma, evrak, araç bakımı, numune ya da tamir işini açar.',
+    sozcukler: ['malzeme alma', 'evrak', 'araç bakımı', 'numune', 'tamir', 'iade', 'kalibrasyon'], simge: 'plus', yol: '/sevkiyat/tum-isler?elle=1', islem: 'sevkiyat.is-yaz',
   },
   {
     anahtar: 'sevkiyat-yeni-nokta', sira: 30, baslik: 'Yeni sevkiyat noktası', aciklama: 'Müşteri, tedarikçi ya da fason noktası formunu açar.',

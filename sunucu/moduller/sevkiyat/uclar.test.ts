@@ -55,6 +55,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /sevkiyat/hafta': 'sevkiyat.oku',
   'POST /sevkiyat/tum-isler/plana-al': 'sevkiyat.is-yaz',
   'POST /sevkiyat/tum-isler/elle': 'sevkiyat.is-yaz',
+  'POST /sevkiyat/kalemler/:id/yer': 'sevkiyat.tanim-yaz',
   'GET /sevkiyat/fazla': { biri: ['sevkiyat.oku', 'siparisler.oku'] },
   'POST /sevkiyat/fazla/dogru': 'sevkiyat.is-yaz',
   'POST /sevkiyat/kalemler/:id/tasima': 'sevkiyat.is-yaz',
@@ -360,6 +361,24 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal(sayi?.n, 1);
     const kimliksiz = await hedef.inject({ method: 'POST', url: '/api/sevkiyat/noktalar/ekle', headers: { cookie: yonetici }, payload: { ...govde, ad: 'Kimliksiz' } });
     assert.equal(kimliksiz.statusCode, 400, kimliksiz.body);
+  });
+
+  test('K14, K15: yeni iş formuna çift basış tek iş açar; adres ucu konumu sözleşmeyle denetler ve satırı döner', async () => {
+    const govde = { tur: 'evrak', yon: 'gidis', firmaId: null, yerMetni: 'ORN Çift Basış', malzemeNo: null, adet: null, aciklama: 'ORN evrak', istenenTarih: '2026-12-10', tasima: 'biz', donusTarihi: null };
+    const kimlik = randomUUID();
+    const [ilk, ikinci] = await Promise.all([1, 2].map(() => iste(hedef, 'POST', '/sevkiyat/tum-isler/elle', yonetici, govde, kimlik)));
+    const idler = (await ortam.vt.sorgu<{ id: number }>("SELECT id FROM sevkiyat_bekleyen WHERE yer_metni = 'ORN Çift Basış'")).map((x) => x.id);
+    assert.equal(idler.length, 1);
+    assert.ok([ilk!, ikinci!].some((c) => c.statusCode === 200 && c.json().kalemIdleri[0] === idler[0]));
+    const yer = (g: object) => iste(hedef, 'POST', `/sevkiyat/kalemler/${String(idler[0])}/yer`, yonetici, g);
+    assert.equal((await yer({ enlem: 95, boylam: 32.7 })).statusCode, 400);
+    const c = await yer({ enlem: 39.95, boylam: 32.75 });
+    assert.deepEqual([c.statusCode, typeof c.json().satir.noktaId], [200, 'number'], c.body);
+    assert.equal((await iste(hedef, 'POST', '/sevkiyat/tum-isler/elle', yonetici, { ...govde, yerMetni: '  ' })).json().alan, 'firmaId');
+    // Firmanın aldığı elle iş Depo işleri'ne düşer; firması yoksa adresi yazar.
+    const numune = await iste(hedef, 'POST', '/sevkiyat/tum-isler/elle', yonetici, { ...govde, tur: 'numune', tasima: 'firma', yerMetni: 'ORN Depo Adresi' });
+    const depo = (await iste(app, 'GET', '/stok/depo-sevk', yonetici)).json().satirlar as { kalemId: number; firmaId: number | null; firmaAd: string | null }[];
+    assert.deepEqual(depo.filter((d) => d.kalemId === numune.json().kalemIdleri[0]).map((d) => [d.firmaId, d.firmaAd]), [[null, 'ORN Depo Adresi']]);
   });
 });
 
