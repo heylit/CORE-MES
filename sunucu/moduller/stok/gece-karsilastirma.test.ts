@@ -4,6 +4,7 @@ import type { Db, Veritabani } from '#cekirdek/db.ts';
 import { defterFarklariCevabi, isKutusuCevabi, type IsStokKarsilastirmasi } from '#paylasilan/sozlesme/stok.ts';
 import type { DalAdimi, Dizi } from './elle-payi-ortak.test.ts';
 import { aileleriKarsilastir, geceIsKarsilastirmasi, isStokFarkSayisi, isStokKarsilastirmasi, type AileSonucu } from './gece-karsilastirma.ts';
+import { karsilastirilacakKokler } from '../uretim-emirleri/disari.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 
 // 5202: gece karşılaştırması gerçek sayımın yazdığı stok üzerinde. Boş alarm ölçüsü durum-uretici.test.ts'tedir. Veriler uydurmadır.
@@ -105,6 +106,31 @@ describe('5202 gece iş ve stok karşılaştırması (gerçek PostgreSQL)', () =
     assert.equal((await bak(l.id))[0]!.neden, 'fason-red');
   });
 
+  // Hesabın bilmediği iş türleri: her biri nedeniyle dışarıda kalır, boş fark göstermez.
+  test('sınırlı sayım, alt parça ve çarpanlı kol hesaplanmaz', async () => {
+    const k = await kur(), l = await kur(), m = await kur();
+    for (const x of [k, l, m]) await say(x.id, 9);
+    const [kol] = await dagit(m.id, [5, 4]) as [number, number];
+    assert.deepEqual((await bak(k.id, l.id, m.id)).map((x) => x.neden), [null, null, null]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET stoga_yansiyan = 9 WHERE uretim_emri_id = $1 AND op_no = 10', [k.id]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET dugum = '0.1', dugum_malzeme_id = $2, kaynak_op_no = 10, birim_carpani = 1 WHERE uretim_emri_id = $1 AND op_no = 10", [l.id, l.ham]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET parca_emir_id = $2, parca_carpani = 2 WHERE id = $1', [kol, m.id]);
+    assert.deepEqual((await bak(k.id, l.id, m.id)).map((x) => [x.neden, x.farklar]), [['sinirli-sayim', []], ['alt-parca', []], ['carpanli', []]]);
+  });
+  test('kapsam: açık iş ve son 30 günde biten; partisi yeni biten eski iş de girer', async () => {
+    const acik = await kur(), biten = await kur(), bolunen = await kur();
+    for (let i = 0; i < 3; i += 1) await say(biten.id, 9);
+    const [a, b] = await dagit(bolunen.id, [5, 4]) as [number, number];
+    for (const [e, n] of [[a, 5], [b, 4]] as const) for (let i = 0; i < 3; i += 1) await say(e, n);
+    const kapsamda = async (): Promise<boolean[]> => { const l = new Set((await o().vt.okumaTx((db) => karsilastirilacakKokler(db, 30))).map((x) => x.id)); return [acik.id, biten.id, bolunen.id].map((id) => l.has(id)); };
+    const bitis = (id: number, gun: number) => o().sahip.sorgu('UPDATE uretim_emri SET bitis = now() - make_interval(days => $2) WHERE id = $1', [id, gun]);
+    assert.deepEqual(await kapsamda(), [true, true, true]);
+    for (const id of [biten.id, bolunen.id, a]) await bitis(id, 31);
+    assert.deepEqual(await kapsamda(), [true, false, true]);
+    await bitis(b, 31); await bitis(biten.id, 29);
+    assert.deepEqual(await kapsamda(), [true, true, false]);
+  });
+
   test('işe sonradan eklenen adım rotadadır; iptal edilen partinin geri alınan elle malzemesi hesaplanamaz', async () => {
     const l = await kur();
     const m = (await o().sahip.tek<{ makine: number; tip: number }>('SELECT makine_id AS makine, operasyon_tipi_id AS tip FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 10', [l.id]))!;
@@ -134,12 +160,20 @@ describe('5202 gece iş ve stok karşılaştırması (gerçek PostgreSQL)', () =
     await say(k.id, 9);
     await hamHareketi(k, 'miktar = miktar + 5');
     const [s10] = await halleri(k.ham);
-    assert.deepEqual(await farklar(k.id), [[k.ham, null, -45, -50, false], [k.ham, s10, 45, 50, false]]);
+    const satirlar = [[k.ham, null, -45, -50, false], [k.ham, s10, 45, 50, false]];
+    assert.deepEqual(await farklar(k.id), satirlar);
     // Eşik altındaki fark onaya gitmeden stoğa yazılır.
     await o().sahip.sorgu('UPDATE stok_depo SET sayim_esik_yuzde = 100');
+    // İşin uğramadığı konumdaki sayım aynı hammaddenin olsa da bu farkı kapatmaz.
+    const uzak = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur) SELECT depo_id, 'ORN-UZAK', 'depo_zemini' FROM stok_konum WHERE id = $1 RETURNING id", [k.konum]))!.id;
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, 'serbest', 4, now())", [k.ham, uzak]);
+    const u = await istek('yonetici', 'POST', '/stok/sayim', { konumId: uzak, satirlar: [{ malzemeId: k.ham, partiId: null, beklenenMiktar: '4', sayilanMiktar: '5' }] });
+    assert.equal(u.durum, 200, JSON.stringify(u.govde));
+    assert.equal(await toplam(k.ham), 65);
+    assert.deepEqual(await farklar(k.id), satirlar);
     const c = await istek('yonetici', 'POST', '/stok/sayim', { konumId: k.konum, satirlar: [{ malzemeId: k.ham, partiId: null, beklenenMiktar: '15', sayilanMiktar: '10' }, { malzemeId: k.ham, partiId: null, statuId: s10, beklenenMiktar: '45', sayilanMiktar: '45' }] });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    assert.equal((await stok(k.ham))['null'], 10);
+    assert.equal((await stok(k.ham))['null'], 15);
     assert.deepEqual(await farklar(k.id), [[k.ham, null, -45, -50, true], [k.ham, s10, 45, 50, false]]);
   });
 

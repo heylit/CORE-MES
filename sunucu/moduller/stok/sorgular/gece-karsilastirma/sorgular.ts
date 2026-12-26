@@ -23,8 +23,14 @@ export const emirlerinNetHareketi = (db: Db, emirIdleri: readonly number[]): Pro
 // Gece günü eşik saatinde değişir (İstanbul): eşikten önce koşan tur bir önceki geceninkidir.
 export const geceGunu = async (db: Db, saat: number): Promise<{ gun: string; zaman: string }> => (await db.tek<{ gun: string; zaman: string }>(
   `SELECT to_char((now() AT TIME ZONE 'Europe/Istanbul') - make_interval(hours => $1), 'YYYY-MM-DD') AS gun, ${zamanMetni('now()')} AS zaman`, [saat]))!;
-// Sayım düzeltmesi işe bağlı değildir: ailenin o malzemedeki son hareketinden sonra yazılan düzeltmelerin hâlleri.
+// Sayım düzeltmesi işe bağlı değildir: ailenin o malzemedeki son hareketinden sonra, o hâldeki hareketinin geçtiği konumda yazılan düzeltmeler.
+// Aynı hammaddenin işin hiç uğramadığı bir konumda sayılması bu işin farkını kapatmaz.
 export const sonradanSayilanHaller = (db: Db, emirIdleri: readonly number[], malzemeIdler: readonly number[]): Promise<{ malzemeId: number; statuId: number | null }[]> => db.sorgu(
-  `SELECT DISTINCT s.malzeme_id AS "malzemeId", COALESCE(s.kaynak_statu_id, s.hedef_statu_id) AS "statuId"
-     FROM stok_hareketi s JOIN (SELECT malzeme_id, max(id) AS son FROM stok_hareketi WHERE uretim_emri_id = ANY($1::int[]) AND malzeme_id = ANY($2::int[]) GROUP BY 1) i ON i.malzeme_id = s.malzeme_id AND s.id > i.son
+  `WITH i AS (SELECT id, malzeme_id, kaynak_konum_id, kaynak_statu_id, hedef_konum_id, hedef_statu_id FROM stok_hareketi WHERE uretim_emri_id = ANY($1::int[]) AND malzeme_id = ANY($2::int[])),
+   son AS (SELECT malzeme_id, max(id) AS id FROM i GROUP BY 1),
+   yer AS (SELECT malzeme_id, kaynak_konum_id AS konum, kaynak_statu_id AS statu FROM i WHERE kaynak_konum_id IS NOT NULL
+           UNION SELECT malzeme_id, hedef_konum_id, hedef_statu_id FROM i WHERE hedef_konum_id IS NOT NULL)
+   SELECT DISTINCT s.malzeme_id AS "malzemeId", yer.statu AS "statuId"
+     FROM stok_hareketi s JOIN son ON son.malzeme_id = s.malzeme_id AND s.id > son.id
+     JOIN yer ON yer.malzeme_id = s.malzeme_id AND yer.konum = COALESCE(s.kaynak_konum_id, s.hedef_konum_id) AND yer.statu IS NOT DISTINCT FROM COALESCE(s.kaynak_statu_id, s.hedef_statu_id)
     WHERE s.tur IN ('sayim_fazla', 'sayim_eksik') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = s.id)`, [[...emirIdleri], [...malzemeIdler]]);
