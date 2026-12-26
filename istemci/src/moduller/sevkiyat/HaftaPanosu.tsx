@@ -9,7 +9,7 @@ import { hataIletisi } from '../../ortak/veri/api.ts';
 import { bugun as bugunGetir, gunKaydir } from './bicim.ts';
 import { useFazlaSevkOnayi } from './FazlaSevkOnayi.tsx';
 import { haftaGorunumu, hedefPasifNedeni, tasinabilirMi } from './hafta-gorunumu.ts';
-import { haftaGunu, kisaTarih } from './tum-isler.ts';
+import { haftaGunu, kisaTarih } from './donem.ts';
 import { IsBulunamadi, useHafta, useIsTasi, usePlanaAl, useYetki } from './veri.ts';
 import './hafta.css';
 

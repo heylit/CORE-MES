@@ -586,19 +586,35 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const live = useRef<{ o?: Is; isler?: readonly Is[]; cagrilar?: readonly Cagri[]; sendSample?: (g: NumuneGonderimi) => Promise<void>; startCall?: (c: (typeof CAGRI_EKIPLERI)[number], note?: string) => void; mcData?: (m: Ileti) => void }>({});
   const kuyruktanAcilan = useRef(new Set<string>());
   const [listeOkundu, listeOkunduYaz] = useState(false);
+  const paketIletisiniSoyle = (msg: Ileti) => {
+    if (msg.type === 'pkg' && msg['machine'] === MACHINE && !operatoreAcik(pkgsRef.current[String(msg['id'])] as Parameters<typeof operatoreAcik>[0])) return;
+    if (msg.type === 'pkg') {
+      bip('call');
+      if (msg['machine'] === MACHINE) say(`${Number(msg['version']) > 1 ? 'Paket güncellendi: ' : 'Yeni iş paketi: '}${String(msg['no'])} · Rev ${String(msg['rev'])}`, 'layers', 'hazard');
+      else say(`${String(msg['machine'])} için iş terminale gönderildi · bu makine değil`, 'layers', 'idle');
+    }
+    if (msg.type === 'pin-resolved') say(`Hazırlık notunu yanıtladı: ${String(msg['reply'] || 'çözüldü')}`, 'check', 'run');
+  };
+  // Art arda okumaların cevabı ters sırada gelebilir: sonra başlamış okuma ekrana yazıldıysa öncekinin eski listesi yazılmaz. Ağ kesilince
+  // okunan cihaz kopyası yeni sayılmaz: sunucunun geç gelen cevabını düşürmez, okuması sürerken yazılan sunucu listesinin de üstüne yazılmaz.
+  const okumaNo = useRef({ baslayan: 0, yazilan: 0 });
   const loadPkgs = async (msg?: Ileti) => {
+    const no = ++okumaNo.current.baslayan, baslarkenYazilan = okumaNo.current.yazilan;
     // Kuyruk paketlerden önce okunur: kayıt iki okuma arasında giderse CORE'un sayısında ya da burada görünür, ikisinden de düşmez.
     const once = pv ? [] : await depo.Log.bekleyenler();
     const bekleyen = bekleyenSayimlar(once);
     const haller = bekleyenHaller(once);
     const pk = (await depo.DB.all('pkgs')) as Pkg[];
-    pkgsRef.current = Object.fromEntries(pk.map((p) => [p.id, p]));
-    for (const p of pk) if (kuyrukSonrasiOkunur(p, bekleyen)) kuyruktanAcilan.current.add(p.id);
     const rs = Object.fromEntries(((await depo.DB.all('results')) as Result[]).map((r) => [r.id, r]));
-    sonuclarRef.current = rs;
     const kuyruk = pv ? [] : await depo.Log.bekleyenler();
     const gitmemis = new Set(pk.flatMap((p) => (gitmemisKayitVar(kuyruk, p.id) ? [p.id] : [])));
     const rq = pv ? [] : ((await depo.DB.all('requests').catch(() => [])) as SampleRequest[]);
+    const kopya = depo.DB.aynadanMi(pk);
+    if (kopya ? okumaNo.current.yazilan !== baslarkenYazilan : no < okumaNo.current.yazilan) { if (msg) paketIletisiniSoyle(msg); return; }
+    if (!kopya) okumaNo.current.yazilan = no;
+    pkgsRef.current = Object.fromEntries(pk.map((p) => [p.id, p]));
+    for (const p of pk) if (kuyrukSonrasiOkunur(p, bekleyen)) kuyruktanAcilan.current.add(p.id);
+    sonuclarRef.current = rs;
     // Kalitede bekleyen numune ve son ret yenilemede de görünür; ekranda canlı numune durumu varsa ona dokunulmaz.
     const numuneli = (l: Is[]) => l.map((x) => {
       if (!x.pkg || x.pendingReq || x.lastDecision) return x;
@@ -624,13 +640,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       return { isler: nx, ai: idx };
     });
     listeOkunduYaz(true);
-    if (msg && msg.type === 'pkg' && msg['machine'] === MACHINE && !operatoreAcik(pkgsRef.current[String(msg['id'])] as Parameters<typeof operatoreAcik>[0])) return;
-    if (msg && msg.type === 'pkg') {
-      bip('call');
-      if (msg['machine'] === MACHINE) say(`${Number(msg['version']) > 1 ? 'Paket güncellendi: ' : 'Yeni iş paketi: '}${String(msg['no'])} · Rev ${String(msg['rev'])}`, 'layers', 'hazard');
-      else say(`${String(msg['machine'])} için iş terminale gönderildi · bu makine değil`, 'layers', 'idle');
-    }
-    if (msg && msg.type === 'pin-resolved') say(`Hazırlık notunu yanıtladı: ${String(msg['reply'] || 'çözüldü')}`, 'check', 'run');
+    if (msg) paketIletisiniSoyle(msg);
   };
   const loadRef = useRef(loadPkgs);
   loadRef.current = loadPkgs;
@@ -807,14 +817,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   };
 
   // Pencere açıkken liste yenilenebilir: geçilecek iş anahtarıyla tutulur.
-  const [gecis, gecisYaz] = useState<{ is: string; sonra?: () => void } | null>(null);
+  const [gecis, gecisYaz] = useState<{ is: string; no: string; sonra?: () => void } | null>(null);
   const gecisSirasi = gecis === null ? -1 : isler.findIndex((x) => siraAnahtari(x) === gecis.is);
   // Başka işe geçiş: başka çalışan iş varsa sorulur (684), yoksa doğrudan geçilir.
   const isGecIste = (i: number, sonra?: () => void) => {
     kendiligindenAcildi.current = false;
     acilisSorulurYaz(false);
     if (i === ai) { sonra?.(); return; }
-    if (!pv && gecisteDuraklatilacaklar(isler, i).length) { gecisYaz({ is: siraAnahtari(isler[i]!), ...(sonra ? { sonra } : {}) }); ovYaz('gecis'); return; }
+    if (!pv && gecisteDuraklatilacaklar(isler, i).length) { gecisYaz({ is: siraAnahtari(isler[i]!), no: isler[i]!.no, ...(sonra ? { sonra } : {}) }); ovYaz('gecis'); return; }
     isGec(i); mvYaz('prod'); sinceKaydiYaz(BOS_SURE); sonra?.();
   };
   const gecisiBitir = (duraklatilsin: boolean) => {
@@ -3011,7 +3021,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           sec={kartSecildi} kapat={() => { ovYaz(null); kartSecimYaz(null); }} />
       ) : null}
       {ov === 'gecis' && gecis ? (
-        <GecisPenceresi calisanlar={gecisteDuraklatilacaklar(isler, gecisSirasi).map((j) => isler[j]!.no)} hedef={isler[gecisSirasi]?.no ?? ''}
+        <GecisPenceresi calisanlar={gecisteDuraklatilacaklar(isler, gecisSirasi).map((j) => isler[j]!.no)} hedef={gecis.no}
           kapat={() => { ovYaz(null); gecisYaz(null); }} devam={() => gecisiBitir(false)} durdur={() => gecisiBitir(true)} />
       ) : null}
       {ov === 'call' ? <CagriPenceresi kapat={() => ovYaz(null)} cagir={(c) => { ovYaz(null); startCall(c); }} acik={cagrilar} takip={cagriAc} /> : null}

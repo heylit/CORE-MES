@@ -392,9 +392,9 @@ export const elleZinciri = (db: Db, uretimEmriId: number, urunNo: number, bilgi:
   zinciriKur(db, uretimEmriId, urunNo, { bilgi, kilitle: true, yalnizOku: false });
 
 // Bu sayımın havuz payının mahsubu (ileri) ya da geri verilmeyecek kısmı (geri). Malzeme zincirin taşınanı değilse ya da bu adım o havuzdan
-// çekmiyorsa null: eski yol geçerlidir. Üst emrin elle verileninden karşılanan (ve geri almada ona dönen) kısım pay kaydıyla yazılır.
+// çekmiyorsa null: eski yol geçerlidir. enCok: geri almada mahsubun üst sınırı (kalanı parçanın kendisi olarak döner, enAzGeriPayi). Üst emrin elle verileninden karşılanan (ve geri almada ona dönen) kısım pay kaydıyla yazılır.
 export async function havuzMahsubu(
-  db: Db, y: { kisiId: number; malzemeId: number }, z: ElleZinciri | null, malzemeId: number, havuz: number | null, q: bigint, yon: 'ileri' | 'geri',
+  db: Db, y: { kisiId: number; malzemeId: number }, z: ElleZinciri | null, malzemeId: number, havuz: number | null, q: bigint, yon: 'ileri' | 'geri', enCok = q,
 ): Promise<bigint | null> {
   if (z === null || malzemeId !== z.malzemeId || q <= 0n) return null;
   const bu = z.adimlar.find((a) => a.opNo === z.opNo);
@@ -413,7 +413,7 @@ export async function havuzMahsubu(
       : (await sorgular.emirlerinAcikEksileri(db, { emirler: [z.uretimEmriId], malzemeId, statuId: havuz, teslimId: null })).reduce((t, x) => (x.cikis === null ? t : t + binde(x.miktar)), 0n)
         + (bu.hedef === 'tuketim' || bu.hedef === havuz ? 0n : binde(await sorgular.emrinEksiCevirmesi(db, { uretimEmriId: z.uretimEmriId, malzemeId, konumId: null, kaynakStatuId: havuz, hedefStatuId: bu.hedef })));
     const kota = enAzi(d.kota, d.cekilen - enAzi(eksi, sifirdan(d.cekilen)));
-    const mahsup = havuzGeriPayi({ q, kota, cekilen: d.cekilen, sayilanOnce: d.sayilan + q });
+    const mahsup = enAzi(enCok, havuzGeriPayi({ q, kota, cekilen: d.cekilen, sayilanOnce: d.sayilan + q }));
     if (mirastan && mahsup > 0n) {
       const alinan = await ustlerdenAlinan(db, z, havuz);
       await yaz(siraylaAl(mahsup, z.saglayanlar.map((emirId) => ({ emirId, olan: alinan.get(emirId) ?? 0n })).reverse()), true);

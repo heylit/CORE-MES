@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { filoPlani } from './cozucu.ts';
 import type { CozucuAraci, CozucuIsi, CozucuNoktasi, FiloSecenegi } from './cozucu.ts';
@@ -30,6 +31,14 @@ test('4115: iş parçacığındaki çözüm ana iş parçacığındakiyle aynı 
   assert.equal(matris?.noktaSayisi, NOKTALAR.length + 1);
   // Matris sonraki çözüme verilince yeniden kurulmaz, plan değişmez.
   assert.deepEqual(sirayiCoz({ ag, istekler: [istek('sure')], matris }).planlar[0], dogrudan);
+});
+
+test('5104: iş parçacığı sürecin --import dosyalarını yüklemez (sunucunun açılışı her hesapta yinelenmez)', () => {
+  const onYukleme = "data:text/javascript,import { isMainThread } from 'node:worker_threads'; console.log(isMainThread ? 'surec' : 'isci');";
+  const kod = `import(${JSON.stringify(new URL('./cozucu-isci.ts', import.meta.url).href)}).then((m) => m.ayriCoz({ ag: {}, istekler: [] }, ${String(BOL)}));`;
+  const s = spawnSync(process.execPath, ['--import', onYukleme, '-e', kod], { encoding: 'utf8' });
+  assert.equal(s.status, 0, s.stderr);
+  assert.equal(s.stdout.trim(), 'surec');
 });
 
 test('4115: çözüm sürerken ana iş parçacığı başka işi yürütür', async () => {

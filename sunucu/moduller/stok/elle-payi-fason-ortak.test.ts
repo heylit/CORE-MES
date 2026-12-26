@@ -162,5 +162,5 @@ export function fasonOrtami(ad: string) {
     const c = await istek('yonetici', 'POST', `/kalite-merkezi/kaynakta-muayene/${m}/onay`, { saglam, red });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
   };
-  return { ...t, kanaliAyarla, isKur, adimi, gidisYaz, gidis, eskiGidis, donus, donusYazildi, donen, tamamla, gidisDuzelt, firmada, istasyonda, stokOzeti, firmadakiLotlar, elleSatirlari, elleKalan, sarf, gidisHareketleri, istasyonaAl, sonaErdir, lotKoy, lottanVer, uretimLotuKoy, lotaSay, geriAlinmisGibi, firmaAc, karantinaAc, fasonKarari, muayeneOnayla };
+  return { ...t, kanaliAyarla, fasonFirmasi: firmaAc, isKur, adimi, gidisYaz, gidis, eskiGidis, donus, donusYazildi, donen, tamamla, gidisDuzelt, firmada, istasyonda, stokOzeti, firmadakiLotlar, elleSatirlari, elleKalan, sarf, gidisHareketleri, istasyonaAl, sonaErdir, lotKoy, lottanVer, uretimLotuKoy, lotaSay, geriAlinmisGibi, firmaAc, karantinaAc, fasonKarari, muayeneOnayla };
 }

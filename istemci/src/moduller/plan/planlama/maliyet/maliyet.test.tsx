@@ -182,7 +182,7 @@ describe('P3 Ek mesai planı', () => {
     // 3920: pazartesi V1 tezgâhın normal vardiyasıdır; ek vardiya kapalı V2'ye açılır.
     const V = [{ id: 'V1', bas: '08:00', bit: '16:00', molalar: [] }, { id: 'V2', bas: '16:00', bit: '00:00', molalar: [] }];
     sunucuKur(PLANLAMACI, kayit({ D: { vardiyalar: V } }), { govdeler });
-    ac('/plan/mesaiplan');
+    ac('/plan/kapasite?eski=mesaiplan');
     expect(await screen.findByRole('group', { name: 'Tezgâh × gün, doluluk ve ek mesai' }, BEKLE)).toBeTruthy();
     tikla(/2 satır daha göster/);
     fireEvent.click(screen.getByRole('button', { name: /^T1, 05\.01 Pzt: %25 dolu/ }));
@@ -200,7 +200,7 @@ describe('P3 Ek mesai planı', () => {
 
   it('plan.yaz işlemi olmayan kişide yazma yoktur (reddedilen)', async () => {
     const istekler = sunucuKur(MALIYETSIZ, kayit({ ekMesai: [{ m: 'T1', gun: 0, vardiya: 'V1' }] }));
-    ac('/plan/mesaiplan');
+    ac('/plan/kapasite?eski=mesaiplan');
     fireEvent.click(await screen.findByRole('button', { name: /^T1, 05\.01 Pzt: / }, BEKLE));
     expect(screen.queryByRole('button', { name: /ek vardiyasını kaldır/ })).toBeNull();
     expect(document.querySelector('.tc-pyk-durum button')).toBeNull();

@@ -5,11 +5,11 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 // ızgara varsa ilk hücrenin açılımını dener. Hiçbir adım yazma göndermez; sayfa 360, 768 ve 1280'de yatay taşmaz.
 test.use({ hesap: 'ornek.yonetici' });
 
-// Fason planı Malzeme ve fason'un "Eski görünüm"üdür (5121): `yol` kabın adıdır.
+// Fason planı Malzeme ve fason'un, Ek mesai planı Kapasite'nin "Eski görünüm"üdür (5121): `yol` kabın adıdır.
 const GORUNUMLER = [
   { yol: 'maliyet', adres: 'maliyet', baslik: 'Maliyetler' },
   { yol: 'giderler', adres: 'giderler', baslik: 'Genel gider' },
-  { yol: 'mesaiplan', adres: 'mesaiplan', baslik: 'Ek mesai planı' },
+  { yol: 'mesaiplan', adres: 'kapasite?eski=mesaiplan', baslik: 'Ek mesai planı' },
   { yol: 'fasonplan', adres: 'malzeme?eski=fasonplan', baslik: 'Fason planı' },
 ] as const;
 
@@ -85,7 +85,7 @@ test.describe('P3 maliyet, genel gider, ek mesai ve fason', () => {
 
   test('Ek mesai planı: durum satırında çalışmayan öneri düğmesi, başlıkta işlem menüsü yok', async ({ page, ag, ac }) => {
     await page.route('**/api/plan/planlama-calismasi', (r) => r.fulfill({ json: { calisma: UYDURMA, surum: null } }));
-    await ac('/plan/mesaiplan');
+    await ac('/plan/kapasite?eski=mesaiplan');
     const kap = page.locator('[data-gorunum="mesaiplan"]');
     await expect(kap.getByRole('heading', { name: 'Ek mesai planı', level: 2 })).toBeVisible({ timeout: 20_000 });
     await expect(kap.locator('.tc-pyk-durum')).toContainText('1 ek vardiya planlı.');

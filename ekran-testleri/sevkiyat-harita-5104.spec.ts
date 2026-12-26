@@ -1,0 +1,131 @@
+import type { GunPlaniCevabi, SevkiyatIsi, SevkiyatIsleriCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { Page } from '@playwright/test';
+import { expect, kutusundanTasanlar, tasmaOlc, test, yazi130 } from './ortak.ts';
+
+// 5104 D2: işler tablosunun üstünde günün haritası ve araçları. Plan ve işler ağ katmanında uydurmadır (ORN- veri); harita paketi gerçektir.
+test.use({ hesap: 'ornek.yonetici' });
+
+const UZUN = 'ORN Uzun Adlı Müşteri Sanayi ve Ticaret Firması';
+const YERLER = [[1, 'ORN Fabrika', 39.95, 32.75], [2, UZUN, 39.97, 32.86], [3, 'ORN Fason Kaplama', 39.9, 32.7], [4, 'ORN Tedarikçi', 39.86, 32.81]] as const;
+const ARAC = { id: 1, ad: 'ORN Kamyonet', plaka: '06 ORN 001', sira: 1, onayli: false };
+const satir = (n: number, noktaId: number, ek: Partial<SevkiyatIsi> = {}): SevkiyatIsi => ({
+  anahtar: `kalem:${String(n)}`, kaynak: 'urun', yon: 'gidis', asama: 'havuzda', durum: 'arac-bekliyor', kalemId: n, hazirTarihi: null, istenenTarih: null, uretimEmriId: 60 + n,
+  emirNo: `ORN-UE-${String(n)}`, isEmriId: null, opNo: null, adim: null, ilerleme: null, siparisNo: `ORN-SIP-${String(n)}`, malzemeNo: 5, malzemeAd: 'ORN Mil', adet: '10', birim: 'adet',
+  firmaId: 9, firmaAd: YERLER[noktaId - 1]![1], noktaId, tasima: 'biz', elleTuru: null, aciklama: null, is: { id: n, tarih: '2026-12-01', durum: 'havuzda', tetiklendi: null }, depo: null, erken: null,
+  sonYazan: null, bagliAnahtar: null, aractaKaldi: false, olcu: null, belgeNo: null, yer: { noktaId, ad: YERLER[noktaId - 1]![1], adres: null }, kilogram: '248.00', palet: 1, paletOrtak: false, saat: null,
+  arac: null, yapilamadi: null, ...ek,
+});
+
+function gunPlani(tarih: string): GunPlaniCevabi {
+  const arac = (id: number, ad: string, plaka: string, kg: string): GunPlaniCevabi['araclar'][number] => ({
+    id, ad, plaka, tur: 'kamyonet', kapasiteKilogram: kg, kapasitePalet: 4, musaitBaslangic: '08:00', musaitBitis: '18:00', kilometreMaliyeti: null, saatMaliyeti: null, gunlukMaliyet: null,
+    varsayilanMaliyet: { kilometre: 10, saat: 330, gunluk: 1000 }, aktif: true, surum: 1,
+  });
+  const is = (id: number, birakisNoktasiId: number, durum: 'planlandi' | 'havuzda'): GunPlaniCevabi['isler'][number] => ({
+    id, tarih, tur: 'teslimat', alisNoktasiId: null, birakisNoktasiId, agirlikKilogram: '248.00', paletSayisi: 1, durakSuresiDakika: null, alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null,
+    belgeNo: null, aciklama: null, sabitAracId: null, istenenTarih: tarih, durum, yapilamadiSayisi: 0, sonNot: null, surum: 1,
+  });
+  return {
+    tarih, gunTipi: 'hafta-ici', amac: 'sure', surum: 2, onaylandi: null, fabrika: null, haritaVar: true, isler: [is(1, 2, 'planlandi'), is(2, 3, 'havuzda'), is(3, 3, 'havuzda')],
+    noktalar: YERLER.map(([id, ad, enlem, boylam]) => ({ id, ad, tur: id === 1 ? 'fabrika' : 'musteri', enlem, boylam, adres: null, durakSuresiDakika: 15, aktif: true, firmaId: null, surum: 1 })),
+    araclar: [arac(1, 'ORN Kamyonet', '06 ORN 001', '1500'), arac(2, 'ORN Uzun Adlı Büyük Kamyon', '06 ORN 002', '5000')],
+    rotalar: [{ aracId: 1, kilitli: false, ogeler: [{ isId: 1, alis: false }], hesap: null, onaySaatleri: null }, { aracId: 2, kilitli: false, ogeler: [], hesap: null, onaySaatleri: null }],
+    bekleyen: [2, 3], atanamayan: [], yerlesemeyen: [], toplam: null, karsilastirma: [], onayEngelleri: [], sonuclar: [],
+  };
+}
+
+async function kur(page: Page, aractaki = true) {
+  const istekler: { yol: string; govde: unknown }[] = [];
+  await page.route('**/api/sevkiyat/planlar/*', (r) => {
+    const tarih = new URL(r.request().url()).pathname.split('/').at(-1)!;
+    return r.fulfill({ json: gunPlani(tarih) });
+  });
+  await page.route('**/api/sevkiyat/isler-tablosu?*', (r) => {
+    const cevap: SevkiyatIsleriCevabi = { satirlar: [...(aractaki ? [satir(1, 2, { asama: 'planlandi', durum: 'aracta', arac: ARAC, is: { id: 1, tarih: '2026-12-01', durum: 'planlandi', tetiklendi: null } })] : []), satir(2, 3), satir(3, 3)] };
+    return r.fulfill({ json: cevap });
+  });
+  await page.route('**/api/sevkiyat/planlar/*/araca-ver', (r) => {
+    istekler.push({ yol: new URL(r.request().url()).pathname, govde: r.request().postDataJSON() });
+    return r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'ORN plan değişti' } });
+  });
+  return istekler;
+}
+
+for (const yazi of [100, 130]) {
+  test(`harita, araçlar ve seçim satırı taşmaz (yazı %${String(yazi)})`, async ({ page, ag, ac }) => {
+    if (yazi === 130) await yazi130(page);
+    await kur(page);
+    await ac('/sevkiyat/tum-isler');
+    const bolum = page.getByRole('region', { name: 'Harita ve araçlar' });
+    await expect(bolum.getByText('2 iş araç bekliyor')).toBeVisible();
+    const goster = page.getByRole('button', { name: 'Haritayı göster' });
+    // Telefonda harita kapalı başlar; iş listesi ilk ekranda kalır.
+    expect(await goster.isVisible()).toBe(page.viewportSize()!.width < 481);
+    if (await goster.isVisible()) await goster.click();
+    await expect(bolum.locator('.tc-harita')).toBeVisible();
+    const tasma = async (ne: string) => {
+      expect((await tasmaOlc(page)).belge, `${ne}: yatay taşma`).toBeLessThanOrEqual(0);
+      expect(await kutusundanTasanlar(page, '.tc-si-ust, .tc-si-araclar, .tc-si-araclar > *, .tc-si-arac > *, .tc-si-yalniz, .tc-si-yalniz > *, .tc-si-suzgec > *, .tc-si-yer, .tc-si-yer > *'), `${ne}: kutusundan taşan`).toEqual([]);
+    };
+    await tasma('ilk açılış');
+    await bolum.getByRole('button', { name: /ORN Kamyonet/ }).click();
+    await expect(page.locator('.tc-si-yalniz')).toContainText('ORN Kamyonet');
+    await tasma('araç açık');
+    await page.getByRole('button', { name: 'Bütün işler' }).click();
+    await expect(page.locator('.tc-si-yalniz')).toHaveCount(0);
+    expect(ag.hatalar).toEqual([]);
+  });
+}
+
+test('haritada yere basınca işleri açılır; ikisi birden araca verilir', async ({ page, ac }) => {
+  const istekler = await kur(page, false);
+  await ac('/sevkiyat/tum-isler');
+  await expect(page.getByText('2 iş araç bekliyor')).toBeVisible();
+  const goster = page.getByRole('button', { name: 'Haritayı göster' });
+  if (await goster.isVisible()) await goster.click();
+  // Haritadaki tek işaret sığdırmayla tam ortadadır; tuvalde öğe olmadığından ortaya basılır.
+  const tuval = page.locator('.tc-harita canvas').first();
+  await expect(async () => {
+    await tuval.click();
+    await expect(page.locator('.tc-si-yer')).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await expect(page.locator('.tc-si-yer')).toContainText('ORN Fason Kaplama');
+  await page.getByRole('button', { name: '2 işi araca ver' }).click();
+  const pencere = page.getByRole('dialog', { name: '2 işi araca ver' });
+  await pencere.getByRole('button', { name: /ORN Uzun Adlı Büyük Kamyon/ }).click();
+  await expect.poll(() => istekler.map((i) => i.govde)).toEqual([{ anahtarlar: [], isIdleri: [2, 3], aracId: 2, amac: 'sure', surum: 2 }]);
+});
+
+test.describe('yalnız okuyan kişi', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  test('araçları ve bekleyen sayısını görür; dağıtma, onay ve araca verme düğmesi yoktur', async ({ page, ac }) => {
+    await kur(page);
+    await ac('/sevkiyat/tum-isler');
+    const bolum = page.getByRole('region', { name: 'Harita ve araçlar' });
+    await expect(bolum.getByText('2 iş araç bekliyor')).toBeVisible();
+    await expect(bolum.getByRole('button', { name: /ORN Kamyonet/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(Araçlara dağıt|Onayla|Araca ver|Araçtan al)$/ })).toHaveCount(0);
+  });
+});
+
+const HESAP: NonNullable<GunPlaniCevabi['rotalar'][number]['hesap']> = {
+  cikis: 480, donus: 649, kilometre: 141.3, yaklasik: false, surusDakika: 120, beklemeDakika: 0, maliyet: null, enCokKilogram: 248, enCokPalet: 1, bilinmeyenKilogram: 0, bilinmeyenPalet: 0,
+  duraklar: [], seferler: [], uyarilar: [], kesin: true, kurallaraUygun: true, cizgi: [],
+};
+test('dört araç yüklüyken 1280x800 ilk ekranda en az iki iş satırı görünür', async ({ page, ac }) => {
+  test.skip(page.viewportSize()!.width !== 1280, 'yalnız masaüstü ölçüsü');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await kur(page);
+  await page.route('**/api/sevkiyat/planlar/*', async (r) => {
+    const tarih = new URL(r.request().url()).pathname.split('/').at(-1)!, ilk = gunPlani(tarih);
+    const araclar = [1, 2, 3, 4].map((id) => ({ ...ilk.araclar[0]!, id, ad: `ORN Kamyonet ${String(id)}`, plaka: `06 ORN 00${String(id)}` }));
+    const isler = araclar.map((a) => ({ ...ilk.isler[0]!, id: a.id }));
+    return r.fulfill({ json: { ...ilk, fabrika: ilk.noktalar[0]!, araclar, isler, bekleyen: [], rotalar: araclar.map((a) => ({ aracId: a.id, kilitli: false, ogeler: [{ isId: a.id, alis: false }], hesap: HESAP, onaySaatleri: null })) } satisfies GunPlaniCevabi });
+  });
+  await ac('/sevkiyat/tum-isler');
+  await expect(page.locator('.tc-si-arac')).toHaveCount(4);
+  const satirlar = page.getByRole('table', { name: 'Sevkiyat işleri' }).locator('tbody tr');
+  await expect(satirlar.first()).toBeVisible();
+  const gorunen = await satirlar.evaluateAll((l) => l.filter((x) => x.getBoundingClientRect().bottom <= window.innerHeight).length);
+  expect(gorunen, 'ilk ekranda bütünüyle görünen iş satırı').toBeGreaterThanOrEqual(2);
+});

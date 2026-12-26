@@ -31,7 +31,7 @@ import { YOL_BAGLANTISI_NEDENLERI } from './cozucu.ts';
 import { ayriCoz } from './cozucu-isci.ts';
 import type { CozucuAraci, CozucuIsi, CozucuNoktasi, CozumKipi, FiloPlani, FiloRotasi, Matris } from './cozucu.ts';
 import {
-  AKTIF_FABRIKA_KALDIRILAMAZ, FABRIKA_KONUMU_AYARDA, AMACLAR, bolmeIhlali, kapanisSevki, DUZENLENEMEZ_IS, durumGecisiIhlali, firmaBaglanabilir, ileriSonucIhlali, isDuzenlenebilir, isIptalIhlali, kalanSevk, yeniIsDurumu, VARSAYILAN_MALIYET, fabrikaKaldirilir, onayliPlanIletisi, aracIhlalleri, araDonusleriTemizle, cozucuOgeleri, fabrikayaCevrilemez, gunTipi, ikinciFabrikaMi, isDegistirilebilir, isIhlalleri,
+  AKTIF_FABRIKA_KALDIRILAMAZ, ARAC_HIZ_KATSAYISI, FABRIKA_KONUMU_AYARDA, AMACLAR, bolmeIhlali, kapanisSevki, DUZENLENEMEZ_IS, durumGecisiIhlali, firmaBaglanabilir, ileriSonucIhlali, isDuzenlenebilir, isIptalIhlali, kalanSevk, yeniIsDurumu, VARSAYILAN_MALIYET, fabrikaKaldirilir, onayliPlanIletisi, aracIhlalleri, araDonusleriTemizle, cozucuOgeleri, fabrikayaCevrilemez, gunTipi, ikinciFabrikaMi, isDegistirilebilir, isIhlalleri,
   EMIRSIZ_DONUS_ISTE, EMIRSIZ_DONUS_KALKMAZ, emirsizDonusMu, emirsizFasonMu,
   ADRES_FIRMADA_YOK, ADRES_FIRMASIZ, fasonDonmusUyarisi, NOKTA_FIRMASI_GEREKIR, FABRIKA_NOKTASI_ADI, OTOMATIK_DURAK_SURESI, adresAramaMetinleri, firmaNoktaTuru, otomatikKonumSec, otomatikNoktaAdi, isNoktasiIhlali, noktaFirmasizMi, noktaKonumuSec, onayEngelleri, plandanCikarilmali, surumGuncel,
   planDegistirilebilir, planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi, korunanOranlar, COZUCU_SURE_SINIRI_MS, urunKalemiFarki,
@@ -46,9 +46,10 @@ import { gelenKabulleri, fasonAlimininGidisi, onayKalkincaTetikGeriAl, onaydaTet
 import { urunKalemiSiparisleri } from './urun-musterisi.ts';
 import type { AracSatiri, IsSatiri, NoktaSatiri, PlanSatiri } from './sorgular.ts';
 import {
-  ayakCizgisi, cikisTaramasi, googleBaglantisi, tekRotaPlani, trafikSeviyeleri, yandexBaglantisi, yolAgiKur, yolOzeti,
+  ayakCizgisi, cikisTaramasi, yaklasikAyak, googleBaglantisi, saatMetni, tekRotaPlani, trafikSeviyeleri, yandexBaglantisi, yolAgiKur, yolOzeti,
 } from './yol-agi.ts';
 import type { YolAgi, YolVerisi } from './yol-agi.ts';
+import { tarihMetni } from '#paylasilan/etiket-kodu.ts';
 
 // ---------- dış veri paketi (harita, yol ağı, arama dizini) ----------
 
@@ -157,7 +158,7 @@ export async function fabrikaKonumu(db: Db): Promise<{ enlem: number; boylam: nu
 }
 // Bağlı noktanın adı Müşteriler ve Tedarikçiler modülündeki firmadan okunur; ayarda fabrika konumu varsa fabrika noktası oradan çıkar ve döner.
 // 1289 a: bağlı noktanın adresi ve konumu firma kartındaki seçili adresten (yoksa merkezden) okunur; kayıttaki değerler son yazılan kopyadır.
-async function noktalariOku(db: Db): Promise<KonumluNokta[]> {
+export async function noktalariOku(db: Db): Promise<KonumluNokta[]> {
   const satirlar = await sorgu.noktalariGetir(db);
   const firmalar = satirlar.flatMap((n) => (n.firmaId === null ? [] : [n.firmaId]));
   const adlar = await firmaAdlari(db, firmalar);
@@ -875,7 +876,7 @@ export async function bekleyeniKaldir(db: Db, id: number, kisiId: number): Promi
 
 // ---------- gün planı ----------
 
-interface GunVerisi {
+export interface GunVerisi {
   tarih: string; plan: PlanSatiri | null; fabrika: NoktaSatiri | null; noktalar: NoktaSatiri[]; araclar: AracSatiri[]; isler: IsSatiri[];
   // O gün elle kapatılan işler: listede görünür, plana girmez.
   kapali: IsSatiri[];
@@ -883,9 +884,24 @@ interface GunVerisi {
   // Onayda kaydedilen saatler (dakika, planın günü 00:00'dan); ogeler ile hizalı, taslakta null.
   onaySaatleri: Map<number, ({ varis: number; ayrilis: number } | null)[]>;
   sonuclar: sorgu.DurakSonucuSatiri[];
+  // Önceki günlerin onaylı seferinden bu güne sarkan araçlar; dakika fabrikaya yaklaşık dönüştür, bu günün başından.
+  donmemis: Map<number, { tarih: string; dakika: number }>;
 }
 
-async function gunVerisi(db: Db, tarih: string, plan: PlanSatiri | null): Promise<GunVerisi> {
+// Dönüş = son durağın onaydaki ayrılışı + o yerden fabrikaya yaklaşık yol; gün içinde biten sefer sarkmaz.
+function donusleriTahminEt(seferler: readonly sorgu.AcikSeferSatiri[], noktalar: readonly NoktaSatiri[], araclar: readonly AracSatiri[]): GunVerisi['donmemis'] {
+  const donusler: GunVerisi['donmemis'] = new Map(), konum = (n: NoktaSatiri): [number, number] => [Number(n.boylam), Number(n.enlem)];
+  const fabrika = noktalar.find((n) => n.tur === 'fabrika' && n.aktif);
+  if (fabrika === undefined) return donusler;
+  for (const s of seferler) {
+    const yer = noktalar.find((n) => n.id === s.noktaId)!, tur = araclar.find((a) => a.id === s.aracId)!.tur as AracTuru;
+    const dakika = s.ayrilis + yaklasikAyak(konum(yer), konum(fabrika)).dakika / ARAC_HIZ_KATSAYISI[tur];
+    if (dakika > (donusler.get(s.aracId)?.dakika ?? 0)) donusler.set(s.aracId, { tarih: s.tarih, dakika });
+  }
+  return donusler;
+}
+
+export async function gunVerisi(db: Db, tarih: string, plan: PlanSatiri | null): Promise<GunVerisi> {
   // Tek bağlantıda sorgular sırayla: aynı bağlantıya eşzamanlı sorgu gönderilmez.
   const noktalar = await noktalariOku(db), araclar = await sorgu.araclariGetir(db), isler = await sorgu.gununIsleri(db, tarih);
   const onayli = plan !== null && !planDegistirilebilir(plan.onaylandi);
@@ -914,6 +930,7 @@ async function gunVerisi(db: Db, tarih: string, plan: PlanSatiri | null): Promis
   return {
     tarih, plan, fabrika: noktalar.find((n) => n.tur === 'fabrika' && n.aktif) ?? null, noktalar, araclar: gorunenAraclar,
     isler: planlanabilir, kapali: isler.filter((i) => !rotadaki.has(i.id) && i.durum === 'tamamlandi'), rotalar, onaySaatleri, sonuclar,
+    donmemis: donusleriTahminEt(await sorgu.acikSeferler(db, tarih), noktalar, araclar),
   };
 }
 
@@ -927,7 +944,7 @@ function cozucuGirdisi(v: GunVerisi) {
 }
 
 // Amaçlar sırayla, tek iş parçacığında çözülür (4115); ana iş parçacığı beklemez.
-async function coz(paket: HaritaPaketi, v: GunVerisi, amaclar: readonly Amac[], kip: CozumKipi, kilitli: readonly number[]): Promise<FiloPlani[]> {
+export async function coz(paket: HaritaPaketi, v: GunVerisi, amaclar: readonly Amac[], kip: CozumKipi, kilitli: readonly number[]): Promise<FiloPlani[]> {
   const girdi = cozucuGirdisi(v), gun = gunTipi(v.tarih);
   const istekler = amaclar.map((amac) => ({
     fabrika: girdi.fabrika, noktalar: girdi.noktalar, isler: girdi.isler, araclar: girdi.araclar,
@@ -940,10 +957,11 @@ async function coz(paket: HaritaPaketi, v: GunVerisi, amaclar: readonly Amac[], 
 
 function rotaHesabi(paket: HaritaPaketi, v: GunVerisi, r: FiloRotasi): RotaHesabi {
   const konum = new Map(v.noktalar.map((n) => [String(n.id), { boylam: Number(n.boylam), enlem: Number(n.enlem) }]));
-  const fabrika = konum.get(String(v.fabrika!.id))!;
+  const fabrika = konum.get(String(v.fabrika!.id))!, donmemis = v.donmemis.get(Number(r.arac));
+  const donusUyarisi = donmemis !== undefined && r.cikis < donmemis.dakika ? [`${tarihMetni(donmemis.tarih)} seferinden dönmemiş görünüyor: fabrikaya yaklaşık ${saatMetni(donmemis.dakika)} saatinde dönüyor`] : [];
   return {
-    cikis: r.cikis, donus: r.donus, kilometre: r.kilometre, surusDakika: r.surusDakika, beklemeDakika: r.beklemeDakika, maliyet: r.maliyet,
-    enCokKilogram: r.enCokKilogram, enCokPalet: r.enCokPalet, bilinmeyenKilogram: r.bilinmeyenKilogram, bilinmeyenPalet: r.bilinmeyenPalet, kesin: r.kesin, kurallaraUygun: r.kurallaraUygun, uyarilar: r.uyarilar,
+    cikis: r.cikis, donus: r.donus, kilometre: r.kilometre, yaklasik: r.yaklasik, surusDakika: r.surusDakika, beklemeDakika: r.beklemeDakika, maliyet: r.maliyet,
+    enCokKilogram: r.enCokKilogram, enCokPalet: r.enCokPalet, bilinmeyenKilogram: r.bilinmeyenKilogram, bilinmeyenPalet: r.bilinmeyenPalet, kesin: r.kesin, kurallaraUygun: r.kurallaraUygun, uyarilar: [...donusUyarisi, ...r.uyarilar],
     duraklar: r.duraklar.map((d) => ({
       isId: d.is === null ? null : Number(d.is), alis: d.alis, noktaId: Number(d.nokta),
       varis: d.varis, bekleme: d.bekleme, baslama: d.baslama, ayrilis: d.ayrilis, yukKilogram: d.yukKilogram, yukPalet: d.yukPalet, bilinmeyenKilogram: d.bilinmeyenKilogram, bilinmeyenPalet: d.bilinmeyenPalet, uyarilar: d.uyarilar,
@@ -955,7 +973,7 @@ function rotaHesabi(paket: HaritaPaketi, v: GunVerisi, r: FiloRotasi): RotaHesab
         google: googleBaglantisi(sira, fabrika, true), yandex: yandexBaglantisi(sira, fabrika, true),
       };
     }),
-    cizgi: r.ayaklar.map((a) => ayakCizgisi(paket.ag, a.kenarlar)),
+    cizgi: r.ayaklar.map((a) => a.duz ?? ayakCizgisi(paket.ag, a.kenarlar)),
   };
 }
 
@@ -980,7 +998,7 @@ async function gunPlaniCevabi(v: GunVerisi, kaynak: HaritaKaynagi): Promise<GunP
   });
   const isNoktalari = new Map(v.noktalar.map((n) => [n.id, n]));
   const pasifNoktali = (i: IsSatiri) => [i.alisNoktasiId, i.birakisNoktasiId].some((n) => n !== null && !isNoktalari.get(n)?.aktif);
-  // Araca konmuş ama noktası yol ağına bağlanmayan iş rotada hesaplanmaz; onayı engellesin diye burada da sayılır.
+  // Fabrikanın konumu yol ağına bağlanmıyorsa araca konmuş iş rotada hesaplanmaz; onayı engellesin diye burada da sayılır.
   const yolsuz = new Map((hesap?.atanamayan ?? []).filter((a) => YOL_BAGLANTISI_NEDENLERI.has(a.neden)).map((a) => [Number(a.is), a.neden]));
   const planda = v.isler.filter((i) => yerdekiler.has(i.id));
   const atanamayan = planda
@@ -1009,7 +1027,7 @@ export async function gunPlani(db: Db, tarih: string, kaynak: HaritaKaynagi): Pr
 }
 
 // Yazma komutunun ortak başı: plan kilitlenir, sürüm ve onay denetlenir.
-async function planYazmayaAc(db: Db, tarih: string, surum: number | null, amac: Amac): Promise<PlanSatiri> {
+export async function planYazmayaAc(db: Db, tarih: string, surum: number | null, amac: Amac): Promise<PlanSatiri> {
   const mevcut = await sorgu.planKilitle(db, tarih);
   if (!surumGuncel(mevcut?.surum ?? null, surum)) throw cakisma('Plan bu arada değiştirildi; ekranı yenileyip yeniden deneyin.');
   if (mevcut) {
@@ -1023,7 +1041,7 @@ async function planYazmayaAc(db: Db, tarih: string, surum: number | null, amac: 
 }
 
 // Plana alınan iş öteki taslaklardan çıkar ve planın gününde "planlandı" olur; plandan çıkan iş havuza döner.
-async function isDurumlariniPlanaEsitle(db: Db, plan: PlanSatiri): Promise<void> {
+export async function isDurumlariniPlanaEsitle(db: Db, plan: PlanSatiri): Promise<void> {
   await sorgu.isleriBaskaTaslaklardanCikar(db, plan.id);
   await sorgu.planlananlariEsitle(db, plan);
 }

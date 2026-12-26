@@ -2996,6 +2996,11 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const talep = tamam<Record<string, number | null>>(await istek(c.talep, 'GET', '/satin-alma-menu-sayaclari'));
     assert.deepEqual([talep.talepler, talep.malzemeler, talep.onaylar], [null, null, null]);
     assert.equal('taleplerim' in talep, false);
+    // 5191: okuyan ama Talepler listesini açamayan muhasebeye listenin sayısı da gitmez; öteki sayılar durur.
+    const muhasebe = await rolluKisi('muhasebe-sayac', 'muhasebe_finans');
+    assert.equal((await istek(muhasebe, 'GET', '/satin-alma-taleplerim?sinir=1&kapsam=hepsi')).statusCode, 403);
+    const okuyan = tamam<Record<string, number | null>>(await istek(muhasebe, 'GET', '/satin-alma-menu-sayaclari'));
+    assert.deepEqual([okuyan.talepler, okuyan.tedarikciler], [null, sa.tedarikciler]);
     const mudur = tamam<Record<string, number | null>>(await istek(c.mudur, 'GET', '/satin-alma-menu-sayaclari'));
     assert.ok((mudur.onaylar ?? 0) >= 1);
     assert.deepEqual(Object.values(tamam<Record<string, number | null>>(await istek(c.operator, 'GET', '/satin-alma-menu-sayaclari'))).every((x) => x === null), true);

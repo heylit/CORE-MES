@@ -2,7 +2,7 @@
 // Algoritma dosyaları (yol-agi.ts, cozucu.ts) kural sabitlerini buradan alır.
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { Arac, ElleTuru, GunPlaniCevabi, HaftaDurumu, HaftaPlani, KalemKaynagi, KalemYonu, Tasima, TekRotaCevabi, TumIsAsamasi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { Arac, ElleTuru, GunPlaniCevabi, HaftaDurumu, HaftaPlani, KalemKaynagi, KalemYonu, SevkiyatIsiDurumu, Tasima, TekRotaCevabi, TumIsAsamasi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { RotaOgesi } from './cozucu.ts';
 import { sadelestir } from './arama.ts';
 
@@ -178,6 +178,26 @@ export function rotalariTamamla(rotalar: readonly PlanRotasiGirdisi[], isler: re
     sonuc.push({ ...r, ogeler: araDonusleriTemizle(ogeler) });
   }
   return sonuc;
+}
+
+// 5104 Araca ver: işin bu günün aracına girmesini engelleyen neden; engel yoksa null.
+export function aracaVermeEngeli(is: { durum: string; tarih: string; iptalEdildi: boolean } | null, tarih: string): string | null {
+  if (is === null || is.iptalEdildi) return 'İş bulunamadı ya da iptal edilmiş; listeyi yenileyin.';
+  if (is.durum === 'yolda') return 'Bu işin aracı onaylı; önce onayı kaldırın.';
+  if (is.durum === 'tamamlandi') return 'Bu iş tamamlanmış; araca verilmez.';
+  if (is.durum === 'planlandi' && is.tarih > tarih) return 'Bu iş ileri bir günün aracında; önce o günün aracından alın.';
+  return null;
+}
+// Çözücü yer bulamadığında iş, aracın aynı noktaya son uğradığı yere, yoksa sonuna girer.
+export function aracaKoy(rotalar: readonly PlanRotasiGirdisi[], is: PlandakiIs & { noktaId: number | null }, aracId: number, noktasi: (isId: number) => number | null): PlanRotasiGirdisi[] {
+  const uclar = [...(is.tur === 'teslimat' ? [] : [{ isId: is.id, alis: true }]), ...(is.tur === 'alim' ? [] : [{ isId: is.id, alis: false }])];
+  const liste = rotalar.some((r) => r.aracId === aracId) ? rotalar : [...rotalar, { aracId, kilitli: false, ogeler: [] }];
+  return liste.map((r) => {
+    if (r.aracId !== aracId) return r;
+    const ayniYer = is.tur === 'aktarma' ? -1 : r.ogeler.findLastIndex((o) => !('araDonus' in o) && noktasi(o.isId) === is.noktaId);
+    const yer = ayniYer < 0 ? r.ogeler.length : ayniYer + 1;
+    return { ...r, ogeler: [...r.ogeler.slice(0, yer), ...uclar, ...r.ogeler.slice(yer)] };
+  });
 }
 
 // Baştaki, sondaki ve art arda gelen ara dönüşler anlamsızdır.
@@ -483,6 +503,25 @@ export function tumIsAsamasi(k: AsamaGirdisi): TumIsAsamasi {
   return k.is.durum;
 }
 
+// 5104: ekranda görünen durum. Depo çıkışı işi bitirmez: araçla giden kalem teslimi yazılana kadar yüklüdür, götürülemeyen yük araçta kalır.
+// Gelen işi teslim sonucu değil depo kabulü bitirir. Kalemi olmayan işte depo hareketi yoktur, son durum işin kendisidir.
+export interface GorunenGirdi {
+  asama: TumIsAsamasi; yon: KalemYonu; tasima: Tasima | null; kalemli: boolean;
+  is: { durum: IsDurumu; yapilamadiSayisi: number } | null;
+}
+export function sevkiyatIsiDurumu(k: GorunenGirdi): { durum: SevkiyatIsiDurumu; aractaKaldi: boolean } {
+  const sade = (durum: SevkiyatIsiDurumu) => ({ durum, aractaKaldi: false });
+  const aracli = k.is !== null && k.tasima !== 'firma';
+  if (k.asama === 'tamamlandi') {
+    if (!aracli || !k.kalemli || k.yon === 'gelis' || k.is!.durum === 'tamamlandi') return sade('tamamlandi');
+    return { durum: 'yuklendi', aractaKaldi: k.is!.yapilamadiSayisi > 0 && k.is!.durum !== 'yolda' };
+  }
+  if (k.asama === 'hazir' || k.asama === 'hazir-degil' || k.asama === 'bekliyor') return sade(k.asama);
+  if (!aracli) return sade(k.asama === 'depoda' ? 'depoda' : 'arac-bekliyor');
+  if (k.is!.durum === 'tamamlandi') return sade('depoda');
+  return sade(k.is!.durum === 'havuzda' ? 'arac-bekliyor' : k.is!.durum === 'planlandi' ? 'aracta' : 'onayli');
+}
+
 // 4767: dönüş sipariş satırından ya da Üretim akışından da kabul edilir; o kabul kalemi seçmez. Firmadan dönen adedin kalemlere yazılmayan
 // kısmı, kalemlerin firmada kalandan fazla beklediği kadar, eskiden yeniye kabul edilmiş sayılır. İki sınır birlikte aranır: gönderilmemiş
 // gidişin dönüşü dönmüş sayılmaz (gidişi depodan çıkmamış kalem hiç katılmaz), kalemi açılmadan dönen adet yeni kalemi kapatmaz. Kapanmış kalem yalnız kabulüyle sayılır; adedi ya da
@@ -752,14 +791,14 @@ export function haftaDurumu(asama: TumIsAsamasi, isVar: boolean): HaftaDurumu {
 }
 
 export interface HaftaSatiri { asama: TumIsAsamasi; isTarihi: string | null; depoGunu: string | null; hazirTarihi: string | null; istenenTarih: string | null }
-// Sevk talepleriyle aynı gün: işin günü; kapanmışta depo günü; yoksa kaynağın hazır ya da istenen günü.
+// Sevkiyat işleriyle aynı gün: işin günü; kapanmışta depo günü; yoksa kaynağın hazır ya da istenen günü.
 export function haftaGunu(s: HaftaSatiri): string | null {
   if (s.isTarihi !== null) return s.isTarihi;
   if (s.asama === 'tamamlandi' && s.depoGunu !== null) return s.depoGunu;
   return s.hazirTarihi ?? s.istenenTarih;
 }
 // Gecikmiş: plana alınacak kalemde istenen gün geçti; işi olan açık kalemde günü geçti. Kaynağı hazır olmayan gecikmiş sayılmaz
-// (sevkiyatın elinde değil; Sevk taleplerindeki "geç kalacak" uyarısı onu söyler).
+// (sevkiyatın elinde değil; Sevkiyat işlerindeki "geç kalacak" uyarısı onu söyler).
 export function haftaGecikti(s: HaftaSatiri, durum: HaftaDurumu, bugun: string): boolean {
   if (durum === 'tamamlandi' || durum === 'hazir-olunca') return false;
   if (durum === 'plana-alinacak') return s.istenenTarih !== null && s.istenenTarih < bugun;

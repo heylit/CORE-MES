@@ -9,7 +9,6 @@ import type { HaritaKaynagi } from './servis.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import { izgaraKaynagi, otoyolluIzgaraYolVerisi } from './test-agi.ts';
-import { NOKTA_YOLA_BAGLANMIYOR } from './cozucu.ts';
 import { gunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
@@ -479,7 +478,7 @@ test('yerleşemeyen iş nedeniyle döner, bekleyende kalır; okuma cevabında bu
   assert.deepEqual((await tx((db) => servis.gunPlani(db, T, kaynak))).yerlesemeyen, []);
 });
 
-test('SEV-1 (1780a): yol ağına bağlanamayan noktanın işi günü düşürmez; dağıtımda nedeniyle kalır, araca konmuşsa onayı engeller', async () => {
+test('SEV-1, K23: paketteki yolların dışındaki noktanın işi yaklaşık km ile planlanır, saat aşımı yazar ama günün onayını durdurmaz', async () => {
   const T = '2026-10-23';
   await havuzuBosalt();
   const uzak = await tx((db) => servis.noktaEkle(db, { ad: 'Ağ Dışı Nokta', tur: 'diger', enlem: 41.0, boylam: 29.0, adres: null, durakSuresiDakika: 10, firmaId: null }));
@@ -488,13 +487,48 @@ test('SEV-1 (1780a): yol ağına bağlanamayan noktanın işi günü düşürmez
   const okuma = await tx((db) => servis.gunPlani(db, T, kaynak));
   assert.deepEqual(okuma.bekleyen.sort(), [disari.id, icerde.id].sort());
   const p = await tx((db) => servis.dagit(db, T, { amac: 'sure', kilitliAraclar: [], surum: null }, 'dagit', kaynak));
-  assert.deepEqual(p.yerlesemeyen, [{ isId: disari.id, neden: NOKTA_YOLA_BAGLANMIYOR }]);
-  assert.deepEqual(p.bekleyen, [disari.id]);
+  assert.deepEqual(p.yerlesemeyen.map((x) => x.isId), [disari.id], 'gidiş dönüşü 08-18 arasına sığmaz; dağıtma onu araca koymaz');
+  assert.equal(p.rotalar.some((r) => r.hesap?.yaklasik), false);
   const q = await tx((db) => servis.kaydet(db, T, { amac: 'sure', surum: p.surum, rotalar: [{ aracId: k1, kilitli: false, ogeler: [{ isId: disari.id, alis: false }, { isId: icerde.id, alis: false }] }] }, kaynak));
-  assert.deepEqual(q.atanamayan.map((x) => x.isId), [disari.id]);
-  assert.ok(q.onayEngelleri.length > 0);
-  await assert.rejects(tx((db) => servis.onayla(db, T, q.surum!, kaynak)), hata('GECERSIZ'));
+  const h = q.rotalar.find((r) => r.aracId === k1)!.hesap!;
+  assert.deepEqual([q.atanamayan, q.onayEngelleri, h.yaklasik, h.uyarilar.length], [[], [], true, 1]);
+  assert.match(h.uyarilar[0]!, /Müsaitlik aşılıyor.*yol tahmini, onayı durdurmaz/);
+  // Kuş uçuşu 335 km'nin gidiş dönüşü x 1,3, yakındaki durağın yolu üstüne.
+  assert.ok(h.kilometre > 870 && h.kilometre < 900, String(h.kilometre));
+  assert.deepEqual(h.cizgi[0], [[32.7, 39.9], [29, 41]], 'yolu bilinmeyen ayak düz çizgidir');
+  const o = await tx((db) => servis.onayla(db, T, q.surum!, kaynak));
+  assert.ok(o.onaylandi !== null);
+  await tx((db) => servis.onayiKaldir(db, T, o.surum!, kaynak));
   await tx((db) => servis.noktaPasiflestir(db, uzak.id));
+});
+
+test('K23: önceki günün seferinden dönmemiş araç ertesi günün planında uyarı yazar, onayı durdurmaz; sonuç girilince uyarı kalkar', async () => {
+  const T = '2026-10-26', ERTESI = '2026-10-27';
+  await havuzuBosalt();
+  const uzak = await tx((db) => servis.noktaEkle(db, { ad: 'Deneme Uzak Nokta', tur: 'diger', enlem: 39.9, boylam: 41.2, adres: null, durakSuresiDakika: 10, firmaId: null }));
+  const planla = async (tarih: string, noktalar: number[]) => {
+    const isler: number[] = [];
+    for (const birakisNoktasiId of noktalar) isler.push((await tx((db) => servis.isEkle(db, { ...BOS_IS, tarih, tur: 'teslimat', birakisNoktasiId }))).id);
+    return { isler, plan: await tx((db) => servis.kaydet(db, tarih, { amac: 'sure', surum: null, rotalar: [{ aracId: k1, kilitli: false, ogeler: isler.map((isId) => ({ isId, alis: false })) }] }, kaynak)) };
+  };
+  const ilk = await planla(T, [uzak.id]), ertesi = await planla(ERTESI, [a]);
+  const oku = async () => { const p = await tx((db) => servis.gunPlani(db, ERTESI, kaynak)); return [p.rotalar.find((r) => r.aracId === k1)!.hesap!.uyarilar.map((u) => u.replace(/\d\d:\d\d/, 'SS:DD')), p.onayEngelleri]; };
+  assert.deepEqual(ertesi.plan.rotalar.find((r) => r.aracId === k1)!.hesap!.uyarilar, [], 'taslak sefer araç çıkmış sayılmaz');
+  const o = await tx((db) => servis.onayla(db, T, ilk.plan.surum!, kaynak));
+  // Son duraktan gece yarısından önce ayrılıyor, dönüşü ertesi günün çıkışından sonra: uyarı dönüşe bakar.
+  const ayrilis = o.rotalar.find((r) => r.aracId === k1)!.hesap!.duraklar[0]!.ayrilis, cikis = ertesi.plan.rotalar.find((r) => r.aracId === k1)!.hesap!.cikis;
+  assert.ok(ayrilis < 1440, 'örnek dönüş yolunu sınar');
+  assert.deepEqual(await oku(), [['26.10.2026 seferinden dönmemiş görünüyor: fabrikaya yaklaşık SS:DD saatinde dönüyor'], []]);
+  const donusler = async (g: string) => { const v = await tx(async (db) => servis.gunVerisi(db, g, null)); return v.donmemis.get(k1); };
+  const donus = (await donusler(ERTESI))!.dakika;
+  await ortam.sahip.sorgu("UPDATE sevkiyat_plan_duragi SET sonuc = 'yapilamadi', sonuc_zamani = now() WHERE is_id = $1", [ilk.isler[0]]);
+  assert.equal(await donusler(ERTESI), undefined, 'sonucu girilen sefer sayılmaz');
+  await ortam.sahip.sorgu('UPDATE sevkiyat_plan_duragi SET sonuc = NULL, sonuc_zamani = NULL WHERE is_id = $1', [ilk.isler[0]]);
+  assert.ok(donus > cikis && donus < 1440 * 2);
+  assert.equal(await donusler('2026-10-29'), undefined);
+  for (const id of ilk.isler) await tx((db) => servis.isDurumuDegistir(db, id, { durum: 'tamamlandi', tarih: T, not: null }, null));
+  assert.deepEqual(await oku(), [[], []]);
+  assert.ok(o.onaylandi !== null);
 });
 
 test('yol ağı yoksa plan kaydedilir ama saat hesaplanmaz, dağıtma ve onay yapılamaz', async () => {

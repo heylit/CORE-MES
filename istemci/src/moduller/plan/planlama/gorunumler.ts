@@ -25,7 +25,7 @@ const GORUNUM_MADDELERI = MADDELER.filter((m): m is Extract<MenuMaddesi, { anaht
 // Bölümler menü verisindedir (paylasilan/sayfalar/plan.ts `bolumler`): genel arama sekmeyi oradan bulur.
 export interface BolumTanimi { readonly anahtar: string; readonly baslik: string; readonly simge: SimgeAdi }
 // Yeni düzenin sayfaları (5121) bölümlü değildir: menüdeki alt maddeleri tek sayfanın görünümleridir (`?bakis=takvim`, `?liste=fason`).
-const YENI_SAYFALAR = ['siparisler', 'malzeme'] as const satisfies readonly MenuMaddesi['anahtar'][];
+const YENI_SAYFALAR = ['siparisler', 'malzeme', 'kapasite'] as const satisfies readonly MenuMaddesi['anahtar'][];
 export type YeniSayfa = (typeof YENI_SAYFALAR)[number];
 export const yeniSayfaMi = (x: string): x is YeniSayfa => (YENI_SAYFALAR as readonly string[]).includes(x);
 type BolumluMadde = Exclude<Extract<MenuMaddesi, { anahtar: MenuGorunumu; bolumler: readonly unknown[] }>, { anahtar: YeniSayfa }>;
@@ -50,11 +50,12 @@ export function bolumOku<S extends BolumluSayfa>(sayfa: S, q: URLSearchParams): 
 const ESKI_EKRANLAR = {
   ysiparis: `${KOK}/siparisler`, sevkiyat: `${KOK}/siparisler?bakis=takvim`, denge: `${KOK}/siparisler?bakis=maliyet`,
   malzplan: `${KOK}/malzeme`, terminler: `${KOK}/malzeme?liste=hepsi`, fasonplan: `${KOK}/malzeme?liste=fason`,
+  mesaiplan: `${KOK}/kapasite`, ufuk: `${KOK}/kapasite?sure=hafta`, yillik: `${KOK}/kapasite?sure=yil`,
 } as const;
 export type EskiEkran = keyof typeof ESKI_EKRANLAR;
 export type EskiEkranOf<S extends YeniSayfa> = { [E in EskiEkran]: (typeof ESKI_EKRANLAR)[E] extends `${typeof KOK}/${S}${string}` ? E : never }[EskiEkran];
 export const eskiEkranMi = (x: string | undefined | null): x is EskiEkran => x != null && Object.hasOwn(ESKI_EKRANLAR, x);
-const eskiEkranSayfasi = (e: EskiEkran): YeniSayfa => (ESKI_EKRANLAR[e].startsWith(`${KOK}/malzeme`) ? 'malzeme' : 'siparisler');
+const eskiEkranSayfasi = (e: EskiEkran): YeniSayfa => YENI_SAYFALAR.find((s) => ESKI_EKRANLAR[e].split('?')[0] === `${KOK}/${s}`) ?? 'siparisler';
 export const eskiEkranYolu = (e: EskiEkran): string => `${KOK}/${eskiEkranSayfasi(e)}?eski=${e}`;
 // Eski bölüm adresleri (`/plan/siparisler?bolum=sevkiyat`, `/plan/kapasite?bolum=fasonplan`) bu sayfaların sorgusundadır.
 const ESKI_BOLUMLU: readonly string[] = ['siparisler', 'maliyetler', 'malzeme', 'kapasite'];
@@ -155,7 +156,7 @@ const BILESENLER: Record<MenuGorunumu, Pick<GorunumKaydi, 'parca' | 'bilesen'>> 
   kokpit: { parca: 'P7', bilesen: parca(() => import('./kokpit/index.tsx'), 'Kokpit') },
   siparisler: { parca: 'P2', bilesen: parca(() => import('./satis/index.tsx'), 'SatisSiparisleriSayfasi') },
   malzeme: { parca: 'P4', bilesen: parca(() => import('./tedarik/index.tsx'), 'MalzemeVeFasonSayfasi') },
-  kapasite: { parca: 'P5', bilesen: parca(() => import('./ufuk/index.tsx'), 'Kapasite') },
+  kapasite: { parca: 'P5', bilesen: parca(() => import('./kapasite/index.tsx'), 'KapasiteSayfasi') },
   maliyetler: { parca: 'P3', bilesen: parca(() => import('./bolumlu-sayfalar.tsx'), 'MaliyetSayfasi') },
   ayarlar: { parca: 'P8', bilesen: parca(() => import('./ayarlar/Sayfa.tsx'), 'PlanlamaAyarlari') },
 };

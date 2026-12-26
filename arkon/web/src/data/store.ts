@@ -464,8 +464,11 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     const v = await aynaCoz(s, await L.get(s, k));
     return s === 'results' ? bekleyenKararla(v, (await L.all('outbox')) as KararliOge[], k) : v;
   }
-  async function aynadanHepsi(s: string): Promise<Doc[]> { const out: Doc[] = []; for (const v of await L.all(s)) out.push(await aynaCoz(s, v)); return out; }
+  // Cihaz kopyasından gelen liste, sunucuya ulaşılamadığında bile hata vermez; ekran onu sunucunun cevabından bununla ayırır.
+  const aynadanGelen = new WeakSet<Doc[]>();
+  async function aynadanHepsi(s: string): Promise<Doc[]> { const out: Doc[] = []; for (const v of await L.all(s)) out.push(await aynaCoz(s, v)); aynadanGelen.add(out); return out; }
   const DB = {
+    aynadanMi: (liste: Doc[]): boolean => aynadanGelen.has(liste),
     async all(s: string): Promise<Doc[]> {
       if (okunmaz(s)) return [];
       if (!remoteOk(s)) return aynadanHepsi(s);

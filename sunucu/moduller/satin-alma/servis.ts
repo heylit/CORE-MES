@@ -3948,7 +3948,8 @@ export async function menuSayaclari(db: Db, k: Kullanici): Promise<Record<string
   // 4417: "Bugün" (is-kutusu) maddesi kalktı; anahtarı yok. Stok'un aynı adlı sayacı stok modülünündür.
   return {
     'dis-operasyonlar': null,
-    talepler: var_(ISLEM.oku) ? n.acik : null,
+    // Talepler listesini okuma ucu talep açma işlemi ister; listeyi açamayana sayısı da gitmez.
+    talepler: var_(ISLEM.oku) && var_(ISLEM.talepAc) ? n.acik : null,
     onaylar: var_(ISLEM.onayla) ? n.onayda : null,
     malzemeler: var_(ISLEM.oku) ? n.katalog : null,
     tedarikciler: var_(ISLEM.oku) ? n.tedarikci : null,

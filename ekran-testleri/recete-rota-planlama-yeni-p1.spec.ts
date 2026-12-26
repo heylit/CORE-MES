@@ -195,13 +195,10 @@ test.describe('Motordan sonra öteki sayfalar', () => {
     const tikla = {
       Maliyet: () => serit.getByRole('link', { name: /^Maliyet/ }),
       'Genel gider': () => page.getByRole('tablist', { name: 'Maliyet bölümleri' }).getByRole('tab', { name: /^Genel gider/ }),
-      Kapasite: () => serit.getByRole('link', { name: /^Kapasite/ }),
     };
-    for (const ad of ['Maliyet', 'Genel gider', 'Kapasite'] as const) {
+    for (const ad of ['Maliyet', 'Genel gider'] as const) {
       await tikla[ad]().click();
-      // Kapasite'nin başlığı bölüm sekmeleridir; çalışma yokken Yük haritası yalnız durum iletisi çizer.
-      const baslik = ad === 'Kapasite' ? page.getByRole('tablist', { name: 'Kapasite bölümleri' })
-        : page.locator('.tc-py-gorunum').getByRole('heading', { level: 2 }).first();
+      const baslik = page.locator('.tc-py-gorunum').getByRole('heading', { level: 2 }).first();
       const cubuk = page.getByRole('toolbar', { name: 'Plan çubuğu' });
       await expect(baslik).toBeVisible({ timeout: 20_000 });
       await expect(cubuk).toBeVisible();

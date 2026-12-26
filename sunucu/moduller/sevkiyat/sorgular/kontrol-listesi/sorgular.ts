@@ -65,7 +65,7 @@ const durumSorgusu = (isKosulu: string, kalemKosulu: string): string => `
     LEFT JOIN sevkiyat_kontrol_listesiz l ON l.is_id = h.is_id OR l.kalem_id = h.kalem_id
    WHERE k.id IS NOT NULL OR l.id IS NOT NULL
    ORDER BY h.is_id, h.kalem_id`;
-// İş, sefer gününe ya da teslim edildiği güne göre gelir: Sevk talepleri biten işi teslim gününde gösterir.
+// İş, sefer gününe ya da teslim edildiği güne göre gelir: Sevkiyat işleri biten işi teslim gününde gösterir.
 export const araliktakiDurumlar = (db: Db, baslangic: string, bitis: string): Promise<KontrolDurumuSatiri[]> =>
   db.sorgu<KontrolDurumuSatiri>(durumSorgusu(
     `(i.tarih BETWEEN $1::date AND $2::date OR (i.durum = 'tamamlandi' AND ${TESIS_GUNU('i.durum_zamani')} BETWEEN $1::date AND $2::date))`,
