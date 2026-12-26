@@ -9,6 +9,8 @@ import { hataliElleOrtami, type Ayrilan } from './hatali-parca-elle-ortak.test.t
 const DALLI: DalAdimi[] = [{ op: 10, dal: 'A', oncul: [], ham: '5' }, { op: 30, dal: 'B', oncul: [], ikinci: '2' }, { op: 50, oncul: [10, 30] }];
 const DERIN: DalAdimi[] = [{ op: 100, dal: 'A', oncul: [], ham: '5' }, { op: 200, dal: 'A', oncul: [100] }, { op: 300, dal: 'B', oncul: [], ikinci: '2' }, { op: 500, oncul: [200, 300] }, { op: 600, oncul: [500] }];
 
+const DAL_UZUN: DalAdimi[] = [{ op: 10, dal: 'A', oncul: [], ham: '5' }, { op: 20, dal: 'A', oncul: [10] }, { op: 25, dal: 'A', oncul: [20] }, { op: 30, dal: 'B', oncul: [], ikinci: '2' }, { op: 50, oncul: [25, 30] }];
+
 describe('5164 dalın içinden ayrılan kol (gerçek PostgreSQL)', () => {
   const t = hataliElleOrtami('stok_dal_ici_kol');
   const sorgu = <T>(sql: string, p: unknown[]): Promise<T[]> => t.o().sahip.sorgu(sql, p) as Promise<T[]>;
@@ -58,6 +60,31 @@ describe('5164 dalın içinden ayrılan kol (gerçek PostgreSQL)', () => {
     const c = await t.istek('yonetici', 'POST', `/adimli-emirler/${String(kol)}/iptal`, { surum: await t.surum(kol) });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
   };
+  const YOLLAR = {
+    zincirle: async (kol: number): Promise<number> => (await t.istek('yonetici', 'POST', `/adimli-emirler/${String(kol)}/iptal`, { surum: await t.surum(kol), altlariyla: true, altEmirIdleri: [] })).durum,
+    arşivle: async (kol: number): Promise<number> => { await t.makineVer(kol); await t.say(kol, 1); return (await t.istek('yonetici', 'POST', `/adimli-emirler/${String(kol)}/arsive-al`, { surum: await t.surum(kol), onay: true })).durum; },
+  };
+  for (const [yol, kapat] of Object.entries(YOLLAR)) test(`dalın kolu ${yol} kapanınca da iş adedi düşer`, async () => {
+    const x = await t.kur({ adet: 4, stok: '20', adimlar: DAL_UZUN });
+    await t.say(x.id, 4, 0, 10);
+    const k = await t.kolAyir(x.id, 2, 1, 50);
+    assert.equal(await kapat(k), 200);
+    assert.equal(await adet(x.id), 3);
+    t.uyarilar.length = 0;
+  });
+
+  // Kol iki adım yaptı, parçası bu dağıtımdan önce işe döndü: hangi adımdan ayrılmış olursa olsun ana işte kalır.
+  for (const adim of [1, 2]) test(`dalın ${String(adim)}. adımından ayrılıp dönen kol partilere dağıtımda kaybolmaz`, async () => {
+    const x = await t.kur({ adet: 4, stok: '40', adimlar: [{ op: 100, dal: 'A', oncul: [], ham: '5' }, { op: 200, dal: 'A', oncul: [100] }, { op: 300, dal: 'B', oncul: [], ikinci: '2' }, { op: 500, oncul: [200, 300] }] });
+    const kol = await t.kolAyir(x.id, adim, 1, 500);
+    await t.say(x.id, adim === 1 ? 3 : 4, 0, 100);
+    if (adim === 1) await t.say(kol, 1);
+    await t.say(kol, 1);
+    const { durum } = await t.istek('planlama', 'POST', `/adimli-emirler/${String(x.id)}/partilere-dagit`, { surum: await t.surum(x.id), partiler: [{ adet: 2 }, { adet: 1 }] });
+    assert.equal(durum, 200);
+    assert.deepEqual(await t.o().sahip.sorgu('SELECT adet, ust_kayit FROM uretim_emri WHERE id = $1', [x.id]), [{ adet: 1, ust_kayit: false }]);
+  });
+
   // Kollar: işin adım sırası ve mamul adedi. Ayrı dallarda eksilen aynı mamuldür, aynı daldakiler toplanır.
   for (const [ad, carpan, kollar, kalan] of [
     ['tek dal', 1, [[2, 1]], 3], ['iki dal', 1, [[1, 1], [2, 1]], 3], ['iki dal, ikincisi çok', 1, [[1, 1], [2, 2]], 2], ['aynı dal', 1, [[2, 1], [2, 1]], 2], ['mamul başına 3 parça', 3, [[2, 1]], 3],
