@@ -13,6 +13,7 @@ import { esdegerStokPayi } from './esdeger-stok-kurallar.ts';
 // Satın alınan katalog türleri (plan-ihtiyaci-kurallar ile aynı küme); bunlar açılmaz.
 const SATIN_ALINAN_TURLER: ReadonlySet<string> = new Set(['hammadde', 'ticari_mal']);
 const ESIK = 1e-9;
+const YUVARLAMA = 0.005;
 
 export interface MrpGirdisi {
   // Açık emirler; baslama: emrin başladığı an (ms), başlamamışta null.
@@ -291,6 +292,23 @@ export function hazirLotDusumu(satirlar: readonly { malzemeNo: number; opNo: num
     for (const s of satirlar) if (s.opNo <= h.opNo) dusum.set(s.malzemeNo, (dusum.get(s.malzemeNo) ?? 0) + sayi(s.brut) * h.dusulen / (h.emirAdet ?? 1));
   }
   return new Map([...dusum].map(([no, m]) => [no, Math.floor(m * 10_000 + ESIK) / 10_000]));
+}
+
+// 5138: partilere dağıtılmış ana işin yalnız karşılanmamış malzemesi kalır (birkaç gramlık fark dağıtımın yuvarlamasıdır); öteki satırları listeden düşer.
+// Bitmemiş adımında üretilecek parçası yoktur: adedi önceki adımın hurdasıdır.
+export function ustKayitIhtiyaclari<T extends { malzemeNo: number; opNo: number; brut: string }>(
+  ihtiyaclar: ReadonlyMap<number, T[] | null>, adimlar: readonly { uretimEmriId: number; opNo: number; durum: string }[], ustler: readonly number[], sarflar: readonly { emirId: number; malzemeId: number; miktar: string }[],
+): Map<number, T[] | null> {
+  const sonuc = new Map(ihtiyaclar);
+  for (const id of ustler) {
+    const bitmis = new Set(adimlar.filter((a) => a.uretimEmriId === id && a.durum === 'tamam').map((a) => a.opNo));
+    const satirlar = (ihtiyaclar.get(id) ?? []).filter((s) => bitmis.has(s.opNo));
+    const kalan = new Map<number, number>();
+    for (const s of satirlar) kalan.set(s.malzemeNo, (kalan.get(s.malzemeNo) ?? 0) + sayi(s.brut));
+    for (const x of sarflar) if (x.emirId === id) kalan.set(x.malzemeId, (kalan.get(x.malzemeId) ?? 0) - sayi(x.miktar));
+    sonuc.set(id, satirlar.filter((s) => kalan.get(s.malzemeNo)! > YUVARLAMA));
+  }
+  return sonuc;
 }
 
 function brutTalepler(g: MrpGirdisi): Talep[] {
