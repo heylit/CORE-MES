@@ -14,6 +14,8 @@ const HECELER = ['ka', 're', 'mo', 'ti', 'lu', 'ze', 'na', 'po', 'vi', 'se'] as 
 export function rastgeleUret(tohum: number): Rastgele {
   let durum = tohum >>> 0;
   let sira = 0;
+  // Yan yana koşan iki akış aynı sırada aynı heceyi çekebilir; kodun ilk iki hanesi akışındır.
+  const akis = String((tohum >>> 0) % 90 + 10);
   // mulberry32: hızlı, bağımlılıksız; kriptografik değildir, gerekmez.
   const sayi = (): number => {
     durum = (durum + 0x6d2b79f5) >>> 0;
@@ -30,7 +32,7 @@ export function rastgeleUret(tohum: number): Rastgele {
   const kod = (tur: string): string => {
     sira += 1;
     const ad = [sec(HECELER), sec(HECELER), sec(HECELER)].join('').toUpperCase();
-    return `BNZ-${tur.toUpperCase()}-${ad}-${String(sira).padStart(5, '0')}`;
+    return `BNZ-${tur.toUpperCase()}-${ad}-${akis}${String(sira).padStart(3, '0')}`;
   };
   return { sayi, aralik, sec, kod, kol: (ad) => rastgeleUret(altTohum(tohum, 0, ad)) };
 }

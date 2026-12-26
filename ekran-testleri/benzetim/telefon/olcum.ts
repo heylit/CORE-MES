@@ -93,12 +93,12 @@ export function olc(sayfa: Page): Promise<Olcum> {
 
 // Öğenin tamamı görünen alanda ve üstü örtülmemiş mi: operatör sayacı ve ana düğmeyi kaydırmadan görmelidir.
 export async function gorunenAlandaMi(sayfa: Page, secici: string): Promise<boolean> {
-  return sayfa.locator(secici).filter({ visible: true }).first().evaluate((e) => {
+  return sayfa.locator(secici).filter({ visible: true }).evaluateAll((l) => l.some((e) => {
     const r = e.getBoundingClientRect();
     if (r.top < 0 || r.left < 0 || r.bottom > innerHeight + 1 || r.right > innerWidth + 1) return false;
     const o = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return o !== null && (e.contains(o) || o.contains(e));
-  }, undefined, { timeout: 2_000 }).catch(() => false);
+  }));
 }
 
 // Sayfa gerçekten açıldı mı: yetki, adres ya da veri hatasında ölçülen şey sayfa değil hata kutusudur ve temiz görünür.

@@ -89,8 +89,14 @@ async function deneyler<T>(c: Calisma, senaryo: string, isler: readonly T[], ad:
 }
 
 const kayitliDizi = (c: Calisma, l: readonly KayitliDizi[]): Promise<void> => deneyler(c, 'eski-hatalar', l, (d) => d.ad, async (d, n) => {
+  if (d.ayniAnda) {
+    const k = await kesintiKos({ sinanan: c.sinanan, kopya: c.kopya, ad: `eski_${String(n)}`, tur: 'ayni-anda', tohum: d.tohum, dizi: d.dizi });
+    c.y.deney('eski-hatalar', d.ad, { ...k, iz: [JSON.stringify(k.islemler), ...k.siralama] }, islemleri(d.dizi), d.kart);
+    return;
+  }
   const s = await tekDizi(c, `eski_${String(n)}`, { dizi: d.dizi, bitir: d.bitir });
-  const atlanan = s.izler.filter((i) => i.sonuc === 'atlandi').length;
+  // Sınav dizisinin son adımları yalnız bozuk kodda yapılabilir olabilir; eskidiğini sınav söyler (kaçtı).
+  const atlanan = d.sinar === null ? s.izler.filter((i) => i.sonuc === 'atlandi').length : 0;
   c.y.deney('eski-hatalar', d.ad, { ...s, denenmedi: atlanan > 0 && s.ihlaller.length === 0 ? `${String(atlanan)} adımın kaydı bulunamadı, dizi eskimiş` : null }, islemleri(d.dizi), d.kart);
 });
 
@@ -181,7 +187,7 @@ async function kisalt(c: Calisma, b: Bulgu): Promise<void> {
   } catch (hata) {
     not = `tohum ${String(b.tohum)}: kısaltılamadı, ${hata instanceof Error ? hata.message.slice(0, 200) : String(hata)}`;
   }
-  const kayit: Omit<KayitliDizi, 'ad'> = { tohum: b.tohum, surum: c.surum, kart: null, kural: b.ihlal.kural, yer: b.ihlal.yer, bitir: b.bitir, dizi };
+  const kayit: Omit<KayitliDizi, 'ad'> = { tohum: b.tohum, surum: c.surum, kart: null, kural: b.ihlal.kural, yer: b.ihlal.yer, bitir: b.bitir, ayniAnda: false, sinar: null, dizi };
   c.y.ihlal('yeni-diziler', `tohum ${String(b.tohum)}`, b.ihlal, islemleri(b.dizi), { ileti: `${not}: ${dizi.map((a) => a.islem).join(', ')}`, ek: [c.y.dosya(`dizi-${String(b.tohum)}-${b.ihlal.kural}.json`, kayit)] });
 }
 

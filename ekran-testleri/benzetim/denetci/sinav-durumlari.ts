@@ -134,7 +134,7 @@ function cevapYaz(c: OrnekCevaplar, yol: string, alan: string, sira: number, yen
 const ONCE = '2026-01-05T11:00:00Z', GIDIS_ANI = '2026-01-05T12:00:00Z', TASIMA_ANI = '2026-01-05T11:59:59.984Z', SONRA = '2026-01-05T13:00:00Z';
 function fasonaGiden(v: OrnekVeri, sayilan: number, giden: number, tasinan: number, sayimAni = ONCE): void {
   ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-3', malzeme_no: 2, adet: 4, durum: 'basladi' });
-  ekle(v, 'uretim_emirleri_is_emri', { id: 51, uretim_emri_id: 5, sira: 1, op_no: 10, operasyon_id: 201, tur: 'rota', durum: 'calisiyor', fason_firmasiz: false, kontrol_disi: false },
+  ekle(v, 'uretim_emirleri_is_emri', { id: 51, uretim_emri_id: 5, sira: 1, op_no: 10, operasyon_id: 201, tur: 'rota', durum: 'calisiyor', fason_firmasiz: false, kontrol_disi: false, istasyon_id: 1 },
     { id: 52, uretim_emri_id: 5, sira: 2, op_no: 20, operasyon_id: 202, tur: 'rota', durum: 'calisiyor', fason_firma_id: 1, fason_firmasiz: false, kontrol_disi: false });
   ekle(v, 'uretim_emirleri_is_emri_bileseni', { id: 3, is_emri_id: 51, malzeme_no: 1, miktar: 2.5 });
   ekle(v, 'uretim_sayimi', { id: 21, emir_id: 5, is_emri_id: 51, tur: 'saglam', adet: sayilan, duzeltme: false, kaynak: 'terminal' });
@@ -622,6 +622,24 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     ad: 'K7: parça gidişten sonra sayıldı; gidişte yerinde yoktu',
     boz(v) { fasonaGiden(v, 3, 3, 0, SONRA); },
     yanan: {},
+  },
+  {
+    ad: 'K7: kalan 2 parça önceki operasyonun istasyonundan başka istasyona alınmıştı; gidiş oradan parça taşımaz',
+    boz(v) {
+      fasonaGiden(v, 3, 3, 1);
+      ekle(v, 'stok_hareketi', { id: 103, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 3, hedef_konum_id: 4, kaynak_statu_id: 3, hedef_statu_id: 3, kaynak_kalite_durumu: S, hedef_kalite_durumu: S, miktar: 5, onayli_eksi: false, uretim_emri_id: 5, zaman: ONCE });
+      yaz(v, 'stok_bakiye', 11, { konum_id: 4 });
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K7: kalan 2 parça rafa alınmıştı; gidiş raftan da taşır',
+    boz(v) {
+      fasonaGiden(v, 3, 3, 1);
+      ekle(v, 'stok_hareketi', { id: 103, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 3, hedef_konum_id: 2, kaynak_statu_id: 3, hedef_statu_id: 3, kaynak_kalite_durumu: S, hedef_kalite_durumu: S, miktar: 5, onayli_eksi: false, uretim_emri_id: 5, zaman: ONCE });
+      yaz(v, 'stok_bakiye', 11, { konum_id: 2 });
+    },
+    yanan: { K7: [b('emir BNZ-3, OP 20', 'firmada 3 adet (gönderilen 3, dönen 0, hurda 0)', '1 adet')] },
   },
   {
     ad: 'K7: 3 parça yerindeydi, 3 yazıldı 1 gitti (4757)',

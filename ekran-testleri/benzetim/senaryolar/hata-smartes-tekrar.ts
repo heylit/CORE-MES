@@ -37,6 +37,7 @@ export default senaryo({
       const kapat = (anahtar: string, deger: unknown): Promise<unknown> => b.bekle(YONETICI, `${anahtar} eski hâline`, 'POST', `/api/ayarlar/${anahtar}/degistir`, 200, { deger });
       await kapat('smartes.sayim-aktarimi', false);
       await kapat('smartes.baglanti', false);
+      await kapat('smartes.gonderim-kipi', 'elle');
       await taklit.kapat();
     }
   },
@@ -50,6 +51,8 @@ async function akis(a: Atolye, taklit: SmartesTaklidi): Promise<void> {
   const kisi = Number(alan(await a.oku(OPERATOR, '/api/oturum'), 'kullanici', 'id'));
   taklit.tablolar.set('OperationList', ['TRN', 'FRZ'].flatMap((t) => ['10', '20'].map((n) => ({ CODE: t + n, NAME: 'BNZ' }))));
   await ayar('smartes.eslenmemis-kisi', kisi);
+  // Varsayılan kipte iş emri kişi göndermeden gitmez (5099); burada sınanan kendiliğinden giden akıştır.
+  await ayar('smartes.gonderim-kipi', 'otomatik');
   await ayar('smartes.baglanti', true);
   await ayar('smartes.sayim-aktarimi', true);
   const [torna] = ist;
