@@ -475,6 +475,20 @@ async function ustunArtanYerleri(db: Db, p: YariParca, ust: number, yerler: Faso
   return l;
 }
 
+// 5228: bölünen işin parçası üst işin lotunda kalır. Kolun sonraki adımları o lottan yalnız kolun kendi adıyla duranı alır; öteki partinin ve
+// üst işin parçası yerinde kalır.
+async function kendiAdiylaTasi(
+  db: Db, kisiId: number, p: YariParca, d: FasonAdimi & { hedef: number; aciklama: string; miktar: bigint; kaliteDurumu: KaliteDurumu; yerler: FasonKaynakYerleri },
+): Promise<bigint> {
+  if (d.miktar <= 0n) return 0n;
+  let kalan = d.miktar;
+  for (const emirId of await kendiEmirleri(db, d)) {
+    if (kalan <= 0n) break;
+    const kaynaklar = await sorgular.emrinDepodakiPaylari(db, p.malzemeId, p.statuId, emirId, d.yerler, d.kaliteDurumu);
+    if (kaynaklar.length > 0) kalan -= (await korumali(() => yariParcayiTasi(db, kisiId, p, { ...d, kaynaklar, miktar: kalan, kaliteler: [d.kaliteDurumu] }))).tasinan;
+  }
+  return d.miktar - kalan;
+}
 // 4657 D4 (Risk k4): istasyonda yetmeyen parça aynı emrin depodaki parçasından alınır: önceki adımın çıkış statüsü, istenen kalite, yoldaki
 // teslime ayrılmamış. Emrin partisi bütünüyle emrindir; satın alma lotundaki yarı parçadan yalnız emrin o yerdeki neti kadar alınır (4685,
 // Risk K2). Emri belli olmayan parça alınmaz; bulunamayan bugünkü gibi eksik kalır. Taşınan döner.
@@ -494,6 +508,7 @@ async function depodanTasi(
   if (kalan > 0n && !p.emirPartisi && d.kaliteDurumu === 'serbest') for (const ust of await fazlaninUstleri(db, d)) {
     kalan -= (await korumali(async () => yariParcayiTasi(db, kisiId, p, { ...d, kaynaklar: await ustunArtanYerleri(db, p, ust, d.yerler), miktar: kalan, kaliteler: ['serbest'] }))).tasinan;
   }
+  if (p.emirPartisi) kalan -= await kendiAdiylaTasi(db, kisiId, p, { ...d, miktar: kalan });
   return d.miktar - kalan;
 }
 // Depo yerleri ve rotada seçilen bırakma yeri (çıkış yeri ya da akıştan bırakılan ara alan); önceki adımın istasyonu ayrıca okunur.
@@ -668,6 +683,7 @@ async function parcayiGonder(db: Db, olay: FasonHareketiOlayi, { h, malzemeId, y
     for (const k of FASON_KALITELERI) {
       if (k !== 'serbest') await yerden(FASON_ALANI, t, p, k);
       if (yari !== null && kaynak !== null) kalan -= (await korumali(() => yariParcayiTasi(db, olay.kisiId, yari, { ...t.adim, kaynaklar: [kaynak], hedef, miktar: kalan - t.birak, aciklama, kaliteler: [k] }))).tasinan;
+      if (p.emirPartisi && kaynak !== null) kalan -= await kendiAdiylaTasi(db, olay.kisiId, p, { ...t.adim, hedef, aciklama, miktar: kalan - t.birak, kaliteDurumu: k, yerler: { turler: [], istasyonlar: [], konumlar: [kaynak] } });
       if (k === 'serbest' && yari !== null && kaynak !== null && kalan > t.birak) kalan -= await korumali(() => ortuludenTasi(db, olay.kisiId, yari, { uretimEmriId: h.uretimEmriId, kaynak, hedef, miktar: kalan - t.birak, aciklama, hakki: t.adim.yalnizKendi !== true }));
       await yerden(depoYerleri!, t, p, k);
     }
