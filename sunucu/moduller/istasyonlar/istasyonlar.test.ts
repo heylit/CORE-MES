@@ -229,10 +229,11 @@ describe('istasyonlar (gerçek PostgreSQL)', () => {
     const kisitli = await kisiEkle('Pano Kısıtlı');
     await yaz(`/kisi-is-merkezleri/${kisitli}/belirle`, { isMerkeziIdleri: [merkez1.id] });
     const ileri = await kisiEkle('Pano İleri');
-    const yarin = (await vt().tek<{ g: string }>('SELECT (current_date + 1)::text AS g'))?.g;
+    // İki gün sonrası: sonraki yetki testi durumu karşılaştırır; koşu gece yarısını geçerse yarın başlayan atama arada başlamış olurdu.
+    const ileriGun = (await vt().tek<{ g: string }>('SELECT (current_date + 2)::text AS g'))?.g;
     const ileriIst = (await istasyonKur((await isMerkeziKur()).id)).id;
     await yetkinlikVer(ileriIst, ileri);
-    await yaz(`/istasyonlar/${ileriIst}/kisiler/ata`, { kisiId: ileri, yuzde: '30', baslangic: yarin });
+    await yaz(`/istasyonlar/${ileriIst}/kisiler/ata`, { kisiId: ileri, yuzde: '30', baslangic: ileriGun });
     const sonra = await ozet();
 
     assert.deepEqual(sonra.makine, {
