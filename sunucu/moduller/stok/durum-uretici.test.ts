@@ -33,6 +33,9 @@ const NOBET: Nobet[] = [
   { senaryo: elleSenaryo({ rota: 'dalli' }, ['kol 1 0', 'say 0 0']), yumusak: [] },
   { senaryo: elleSenaryo({}, ['hatali 0 0', 'karar 0 2', 'hurda 1 0']), yumusak: [] },
   { senaryo: elleSenaryo({ aralik: 100, adet: 4, bir: '1.6666' }, ['dagit 498 333'], 405_809), yumusak: [] },
+  // 5197: partinin dalında bütün parça rework'ten döner, elle verilen pay fasona taşınır.
+  { senaryo: elleSenaryo({ rota: 'derin', aralik: 100, adet: 4, elle: 'kismi', fason: true }, ['dagit 645 402', 'hatali 100 749', 'karar 145 48'], 623_883), yumusak: [] },
+  { senaryo: elleSenaryo({ kanal: 'terminal', rota: 'derin', aralik: 100, adet: 5, elle: 'hepsi', fason: true }, ['dagit 645 402', 'hatali 100 749', 'karar 145 48'], 11), yumusak: [] },
 ];
 
 test('aynı tohum aynı sırayı verir, kapalı işlem üretilmez', () => {
