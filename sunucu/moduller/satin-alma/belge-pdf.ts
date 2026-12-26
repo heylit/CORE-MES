@@ -220,7 +220,7 @@ function kalemEkleri(t: Talep, kalemId: string, parcaRevizyonu: string | null, o
 
 // Basılan formla aynı hesap (`satin-alma/merkez/siparis-emri.ts` siparisEmriGirdisi): birim fiyat, sipariş miktarının düştüğü
 // kademenin fiyatından (2975) teklif iskontosu düşülmüş nettir; nakliye fiyata dahil değilse yazılır;
-// KDV siparişteki oran, yoksa şablondaki. Kalemler yalnız o firmanın siparişindir.
+// KDV siparişte seçilen, yoksa finansın o günkü genel oranı, o da yoksa şablondaki. Kalemler yalnız o firmanın siparişindir.
 export function siparisEmriGirdisi(t: Talep, firmaId: number, ayar: SiparisEmriAyari, kurum: { unvan: string; eposta: string }, ted: { ad: string; eposta: string; kod?: string }): SiparisEmriGirdisi {
   const teklifler = new Map(t.teklifler.filter((q) => q.firmaId === firmaId).map((q) => [q.id, q]));
   const siparis = (t.karar?.siparisler ?? []).find((s) => teklifler.has(s.teklifId));
@@ -240,7 +240,7 @@ export function siparisEmriGirdisi(t: Talep, firmaId: number, ayar: SiparisEmriA
     };
   });
   const nakliye = q.nakliyeDahil ? 0 : sayi(q.nakliye) ?? 0;
-  const kdv = sayi(siparis.kdvOrani ?? null) ?? sayi(ayar.kdvOrani);
+  const kdv = sayi(siparis.kdvOrani ?? null) ?? sayi(siparis.genelKdvOrani ?? null) ?? sayi(ayar.kdvOrani);
   const onay = t.onaylar.at(-1);
   const avans = sayi(q.avansYuzdesi) ?? 0;
   const odeme = !q.vadeGun && !avans ? 'Peşin' : avans >= 100 ? '%100 avans' : `${avans ? `%${String(Math.round(avans))} avans, kalan ` : ''}${q.vadeGun ? `${String(q.vadeGun)} gün vade` : 'peşin'}`;

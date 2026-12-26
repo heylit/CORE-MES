@@ -12,6 +12,7 @@ import type { IsEmriGirdisi } from './moduller/uretim-emirleri/disari.ts';
 import { uygulamaSecenekleri } from './uygulama-secenekleri.ts';
 import { testAcilisKontrolModeli } from './moduller/uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './moduller/satin-alma/test-ortak.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
 testAcilisKontrolModeli('eski');
@@ -87,6 +88,7 @@ describe('akış senaryoları (4230): üretim ve tedarik uçtan uca, gerçek Pos
 
   before(async () => {
     ortam = await testVeritabaniKur('akissenaryo');
+    await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     // 4271/4273: alışmanın yedi satırı varsayılan Uyarır; bu dosya engellerin durdurduğunu sınar.
     await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme ayar sahibi') RETURNING id)
       INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-' || a, '"durdur"'::jsonb, id

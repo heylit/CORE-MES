@@ -5,7 +5,7 @@ import { grupAyirmaNedeni, siparisGrubuNedeni } from './siparis-grubu.ts';
 const s = (ek: Partial<SiparisSatiri> = {}): SiparisSatiri => ({
   anahtar: 'a:q', talepId: 'a', talepNo: 'ST-1', talepAdi: '', talepTarihi: '', cizimSayisi: 0, orderNo: 'ORN-SP-1', poNo: '', tedarikci: 'ORN', supplierId: 'fa', tutar: null,
   siparisTarihi: '', termin: '', teslim: '', kalem: 1, gelenKalem: 0, kalemAdlari: '', tek: null, gecikme: null, buHafta: false, logo: null,
-  siparisId: 1, grup: null, paraBirimi: 'TRY', projeId: null, proje: null, teslimVar: false, rfqNo: null, onaylandi: false, degerlendirme: null, sebep: null, fason: null, fazlalar: [], iadeler: [], ...ek,
+  siparisId: 1, grup: null, paraBirimi: 'TRY', projeId: null, proje: null, teslimVar: false, rfqNo: null, onaylandi: false, degerlendirme: null, onaysizTedarikci: null, sebep: null, fason: null, fazlalar: [], iadeler: [], ...ek,
 });
 
 describe('siparisGrubuNedeni (sunucu kuralının aynası)', () => {
