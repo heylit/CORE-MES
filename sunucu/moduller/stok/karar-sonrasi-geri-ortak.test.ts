@@ -127,6 +127,16 @@ export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[])
       await t.bitir(x.id);
       await bitince(x);
     });
+    for (const ikinci of ['hurda', 'kabul'] as const) test(`${rota}: karar bekleyen varken geri alınan, elle verilen 5 kg; bekleyen ${ikinci} olunca parça artmaz`, async () => {
+      const x = await hazirla({ rota, adet: 3, elle: '5', oncedenHurda: false });
+      const h1 = await t.hatali(x.id, 1), h2 = await t.hatali(x.id, 1);
+      await t.sayimYaz(x.id, 1);
+      await t.karar(h1, 'hurda');
+      await t.sayimYaz(x.id, -1);
+      await t.karar(h2, ikinci);
+      await t.bitir(x.id);
+      await bitince(x);
+    });
     test(`${rota}: karar bekleyen parça varken geri alınan, kararı verilene değil bekleyene kalır`, async () => {
       const x = await hazirla({ rota, adet: 3 });
       const h1 = await t.hatali(x.id, 1), h2 = await t.hatali(x.id, 1);
