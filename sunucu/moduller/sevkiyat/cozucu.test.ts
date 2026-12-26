@@ -245,6 +245,21 @@ test('K23: elle yazılan yol, yer sokak haritasına bağlansa da hesabın yerine
   }
 });
 
+test('K23: haritaya bağlanan yere km yazılınca saat sınırı kalkmaz, aynı seferdeki öteki işin geç kalması da durdurur; yalnız dışarıdaki yer serbesttir', () => {
+  const YOL = { kilometre: 12, dakika: 20 };
+  for (const [yer, uygun] of [[nokta('U', 10, 12), false], [nokta('U', 2, 8), false], [UZAK, true]] as const) for (const elleYol of [YOL, null]) {
+    const olc = (yakin: Partial<CozucuIsi>, a: CozucuAraci) => {
+      const r = filoPlani(ag, FABRIKA, [...NOKTALAR, { ...yer, elleYol }], [is('yazili', { birakisNoktasi: 'U' }), is('yakin', yakin)], [a],
+        { ...SECENEK, kip: 'degerlendir', baslangic: [{ arac: 'K1', ogeler: [{ is: 'yazili', alis: false }, { is: 'yakin', alis: false }] }] }).rotalar[0]!;
+      const uyarilar = [...r.uyarilar, ...r.duraklar.flatMap((d) => d.uyarilar)];
+      return [uyarilar.length > 0, uyarilar.some((u) => u.endsWith('onayı durdurmaz)')), r.kurallaraUygun];
+    };
+    const ad = `${yer.enlem} ${elleYol === null ? 'km yok' : 'km yazılı'}`;
+    assert.deepEqual(olc({ birakisPenceresi: [480, 485] }, arac('K1')), [true, uygun, uygun], `${ad}: geç kalma`);
+    assert.deepEqual(olc({}, arac('K1', { musaitBitis: 500 })), [true, uygun, uygun], `${ad}: müsaitlik`);
+  }
+});
+
 test('fabrika ağa bağlanamıyorsa bütün işler atanamaz ve çözücü çökmez', () => {
   const p = filoPlani(ag, { ...UZAK, anahtar: 'F' }, NOKTALAR, [is('t1'), is('t2', { birakisNoktasi: 'C' })], [arac('K1')], SECENEK);
   assert.deepEqual(p.atanamayan.map((a) => a.neden), [FABRIKA_YOLA_BAGLANMIYOR, FABRIKA_YOLA_BAGLANMIYOR]);
