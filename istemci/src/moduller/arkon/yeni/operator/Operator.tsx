@@ -119,7 +119,7 @@ import { cihaziBagla, cihazKimligi, eskiMakineBaginiSil } from './cihaz-bagi.ts'
 import type { ArananIs } from './acilmayan-is.ts';
 import { BaslayacakMakine } from './BaslayacakMakine.tsx';
 import { baslatEtiketi, baslayacakMetni, bulunmaEki, planDegistiIletisi } from './baslayacak-makine.ts';
-import { GUVENCE_EYLEMLERI, KART_BOSLUGU_MS, KartIstePenceresi, useKisiGuvencesi, type GuvenceEylemi } from './KisiGuvencesi.tsx';
+import { GUVENCE_EYLEMLERI, KartIstePenceresi, useKisiGuvencesi, type GuvenceEylemi } from './KisiGuvencesi.tsx';
 import { MakineSecimi, type SecilecekMakine } from './MakineSecimi.tsx';
 import { YerSecimi } from './YerSecimi.tsx';
 import { kabulAdimiMi, kabulHesabi } from '../hazirlik/kabul-adimi.ts';
@@ -133,6 +133,7 @@ import {
   EmirDersSeridi, TALIMAT_OKUNDU_MADDESI, kartsizSorarakMi, terminalKipi, useTerminalKurallari, bekletmeBaslatmayiKapatir, terminalGecisYaz,
 } from '../../../uretim-emirleri/disari.ts';
 import { GerekceliOnay } from './GerekceliOnay.tsx';
+import { useBaslatmaIzi } from './kisi-izi.ts';
 import { BaslatmaSayfasi } from './BaslatmaSayfasi.tsx';
 import { BASLATMA_SORULARI, bolumleriBirlestir, ilkEksik, secilenKartMetni, yeniTaslak, type BaslatmaSorusu, type BaslatmaTaslagi, type KartSecimiAlani, type SoruHali } from './baslatma-sorulari.ts';
 import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
@@ -460,7 +461,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const alismaGecisi = useRef<GuvenceEylemi | null>(null);
   const alismaYaziliyor = useRef(false);
   const kisiKartiGerekir = (e: GuvenceEylemi): boolean => {
-    if (alismaGecisi.current === e) return false;
+    if (alismaGecisi.current === e || (e === 'start' && kisiIzi.gecerli(siraAnahtari(o)))) return false;
     return guvence.gerekir(e);
   };
   const kisiKartiIste = (e: GuvenceEylemi, devam: () => void): void => {
@@ -475,6 +476,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     alismaKisiKartiYaz(emir, tmiIsEmriId(o.pkg), ALISMA_GUVENCE_EYLEMI[e]).then(() => {
       alismaYaziliyor.current = false;
       if (!ayniIs()) return;
+      if (e === 'start') kisiIzi.yazildi(is);
       alismaGecisi.current = e;
       try { devam(); } finally { alismaGecisi.current = null; }
     }, () => { alismaYaziliyor.current = false; if (!ayniIs()) return; say('Geçiş izi CORE\'a yazılamadı · kişi kartını okutun', 'alert', 'hold'); kartla(); });
@@ -1147,6 +1149,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const talimatOnaylandi = useRef<string | null>(null);
   const talimatBekleyen = useRef<{ t: Gorev | undefined; warned: boolean; sayfadan?: true } | null>(null);
   const [basla, baslaYaz] = useState<BaslatmaTaslagi | null>(null);
+  const baslaRef = useRef(basla);
+  baslaRef.current = basla;
   const baslaGorevi = useRef<Gorev | undefined>(undefined);
   // Kart listesi az önce tazelendi, geriye tek soru kaldı: o soru kendi penceresinde sorulur.
   const tekSoru = useRef(false);
@@ -1163,8 +1167,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (URETIM_EYLEMLERI.includes(a) && (o.empty || !ok('prod.run'))) return;
     if (URETIM_EYLEMLERI.includes(a) && smartesIs) { bip('nok'); say(smartesIletisi, 'alert', 'hold'); return; }
     // 3392 a madde 7: ortak cihazda bitir her seferinde, başlat/sürdür/duruş 20 dk dokunulmadıysa kart ister.
-    // hazir: aynı başlatmanın hazırlık cevabından sonraki devamıdır; kişi ikinci kez sorulmaz, iz ikinci kez yazılmaz.
-    if (!hazir && GUVENCE_EYLEMLERI.has(a) && !(a === 'finish' && kabulBitirme.current) && kisiKartiGerekir(a as GuvenceEylemi)) { kisiKartiIste(a as GuvenceEylemi, () => actRef.current(a, t, warned, hazir, ekUyari)); return; }
+    if (GUVENCE_EYLEMLERI.has(a) && !(a === 'finish' && kabulBitirme.current) && kisiKartiGerekir(a as GuvenceEylemi)) { kisiKartiIste(a as GuvenceEylemi, () => actRef.current(a, t, warned, hazir, ekUyari)); return; }
     if (bekletmeKilitli && BEKLEMEDE_KAPALI.has(a)) { say(`Emir beklemede · ${bekletme}`, 'pause', 'hold'); return; }
     if (a === 'tool') { const tl = RL.prod.tools.find((x) => x.id === (t && t.toolId)); if (tl) changeTool(tl); return; }
     if (a === 'warns') { warnShowYaz({ list: RL.warns.filter((w) => w.t), title: 'Bu işin uyarıları' }); return; }
@@ -1281,6 +1284,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     }
     const ileti = DURUM_ILETISI[a] ?? '';
     const durdurulan = a === 'start' ? listeden.yazildi(siraAnahtari(o)) : [];
+    if (a === 'start') kisiIzi.sil();
     if (a === 'start') sonBaslatma.current = { is: siraAnahtari(o), no: o.no, durdurulan: durdurulan.map((x) => ({ anahtar: siraAnahtari(x), no: x.no })) };
     isleriDurdur(durdurulan, null);
     undoable(ekUyari ? uyariliBaslatmaIletisi(ileti, ekUyari) : ileti, ekUyari ? 'alert' : DURUM_SIMGESI[a] || 'play', ekUyari ? 'hold' : m === 'running' ? 'run' : m === 'paused' ? 'hold' : 'hazard', () => go(m),
@@ -2002,9 +2006,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Bilgi yalnız sunucuyla okunur; bağlı değilken büyük tuş da beklemez.
   const bilgiOkundu = depo.status().mode !== 'server' || tmiEmirId(o.pkg) === null
     || (tl.liste !== null && (emrinAdimlari !== null || emrinAdimHatasi) && (hz.v !== null || hz.okunamadi) && !kurallarBekleniyor && (!seciciAcik || ayrimSoruldu));
+  const soruAcik = ov !== null || talimatSoru !== null || warnShow !== null || scan !== null || isim.acik;
+  const soruluyor = () => hazirlikta.current || alismaYaziliyor.current;
+  const kisiIzi = useBaslatmaIzi(soruAcik, soruluyor);
   const listeden = useListedenBaslat({
-    o, isler, okundu: bilgiOkundu, soruluyor: () => hazirlikta.current || alismaYaziliyor.current, actRef, say,
-    pencereAcik: ov !== null || talimatSoru !== null || warnShow !== null || scan !== null || isim.acik,
+    o, isler, okundu: bilgiOkundu, soruluyor, actRef, say,
+    pencereAcik: soruAcik,
     ekranaAl: (i) => { ekranaAl(i); bakilanYaz(null); sinceKaydiYaz(BOS_SURE); },
     bilgisiz: () => { if (talimatOkunamadi || tl.liste === null) say('Talimat okunamadı; zorunlu madde denetlenmeden devam ediliyor', 'alert', 'hazard'); },
   });
@@ -2070,9 +2077,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     uyari: baslangicUyarilari(RL.warns, o).length > 0,
     kart: kartSorusuVar(liste),
   })[x]));
-  const sayfayiAc = (t: Gorev | undefined, sorular: ReadonlySet<BaslatmaSorusu>, izAni: number | null) => {
+  const sayfayiAc = (t: Gorev | undefined, sorular: ReadonlySet<BaslatmaSorusu>) => {
     baslaGorevi.current = t;
-    baslaYaz(yeniTaslak(siraAnahtari(o), o.state, sorular, kilitliSecim?.id ?? null, izAni, basla));
+    baslaYaz(yeniTaslak(siraAnahtari(o), o.state, sorular, kilitliSecim?.id ?? null, basla));
     ovYaz('basla');
   };
   const acikSorularRef = useRef({ acikSorular, sayfayiAc });
@@ -2082,8 +2089,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     const sorular = acikSorular(kartlar);
     const emir = tmiEmirId(o.pkg);
     if (sorular.size < 2) return false;
-    const izAni = alismaGecisi.current === 'start' ? Date.now() : null;
-    if (!sorular.has('kart') || emir === null || depo.status().mode !== 'server' || buradakiKartlar(kartlar, emir).length > 0) { sayfayiAc(t, sorular, izAni); return true; }
+    if (!sorular.has('kart') || emir === null || depo.status().mode !== 'server' || buradakiKartlar(kartlar, emir).length > 0) { sayfayiAc(t, sorular); return true; }
     // Malzeme az önce teslim alınmış olabilir: liste tazelenmeden kart sorulmaz.
     if (hazirlikta.current) return true;
     hazirlikta.current = true;
@@ -2093,7 +2099,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         hazirlikta.current = false;
         if (!live.current.o || siraAnahtari(live.current.o) !== anahtar) return;
         const kalan = acikSorularRef.current.acikSorular(l);
-        if (kalan.size > 1) { acikSorularRef.current.sayfayiAc(t, kalan, izAni); return; }
+        if (kalan.size > 1) { acikSorularRef.current.sayfayiAc(t, kalan); return; }
         tekSoru.current = true;
         actRef.current('start', t);
       });
@@ -2121,10 +2127,17 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       : kilitliSecim !== null && !makineSecilebilir ? `${kilitliSecim.id} kullanılamıyor` : null,
   };
   // Kayıtlar bugünkü sırayla burada yazılır. Gerekçe yazılamazsa hiçbiri yazılmaz, sayfa açık kalır.
-  const baslaGonder = async (kisiTamam = false) => {
+  const baslaGonder = async () => {
     if (basla === null || baslaHali === null || basla.yaziliyor || baslaHali.engel !== null || ilkEksik(baslaHali) !== null) return;
-    const izGecerli = kisiTamam || (basla.izAni !== null && Date.now() - basla.izAni < KART_BOSLUGU_MS);
-    if (!izGecerli && kisiKartiGerekir('start')) { kisiKartiIste('start', () => { ovYaz('basla'); setTimeout(() => { void baslaGonderRef.current(true); }, 0); }); return; }
+    if (kisiKartiGerekir('start')) {
+      kisiKartiIste('start', () => {
+        // İz yazılırken vazgeçildiyse sayfa kapalı kalır.
+        if (baslaRef.current === null) return;
+        ovYaz('basla');
+        setTimeout(() => { void baslaGonderRef.current(); }, 0);
+      });
+      return;
+    }
     if (baslaHali.acik.has('madde')) {
       if (baslaHali.maddeKipi === 'gerekce') {
         baslaYaz({ ...basla, yaziliyor: true, hata: null });
@@ -2140,12 +2153,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     }
     if (baslangicta.length > 0) ackWarns(baslangicta);
     baslaKapat();
-    // Kişi bu başlatma için az önce soruldu; ikinci iz yazılmaz.
-    if (izGecerli) alismaGecisi.current = 'start';
-    try {
-      if (basla.kart !== null && baslaHali.acik.has('kart')) { kartBekleyen.current = { t: baslaGorevi.current, warned: true }; kartlaBaslatRef.current(basla.kart); }
-      else actRef.current('start', baslaGorevi.current, true);
-    } finally { alismaGecisi.current = null; }
+    if (basla.kart !== null && baslaHali.acik.has('kart')) { kartBekleyen.current = { t: baslaGorevi.current, warned: true }; kartlaBaslatRef.current(basla.kart); return; }
+    actRef.current('start', baslaGorevi.current, true);
   };
   const baslaGonderRef = useRef(baslaGonder);
   baslaGonderRef.current = baslaGonder;
@@ -2201,7 +2210,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     <>
       {ov === 'kartiste' && kartIste ? (
         <KartIstePenceresi eylem={kartIste.eylem} kisiId={oturum?.id ?? null} kisiAdi={oturum?.ad ?? ME}
-          kapat={() => { kartIsteYaz(null); ovYaz(null); }}
+          kapat={() => { kartIsteYaz(null); if (basla === null) ovYaz(null); else baslaVazgec(); }}
           devam={() => { const k = kartIste; guvence.onaylandi(); kartIsteYaz(null); ovYaz(null); k.devam(); }} />
       ) : null}
       {ov === 'makinesor' ? (
