@@ -201,6 +201,33 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
     assert.deepEqual(rafa[0]!.proje, { id: pr, kod: 'ORN.4615R', ad: 'Deneme Proje Rafa' }, 'rafa işi lotun siparişindeki talebin projesiyle');
   });
 
+  test('5248: istek ve teslim satırının birimi kartın birimidir; kartta birim yoksa null; birimi kaydından gelen satır değişmez', async () => {
+    const s = o().sahip;
+    const [kg, birimsiz] = [await kart('hammadde', { birim: 'kg' }), await kart('hammadde')];
+    const [k1, k2] = (await s.sorgu<{ id: number }>('SELECT id FROM stok_konum ORDER BY id LIMIT 2')).map((x) => x.id);
+    const satir = async (no: string, malzeme: number): Promise<string[]> => {
+      const istek = await s.tek<{ id: number }>("INSERT INTO stok_malzeme_istegi (no, kaynak_kimligi, malzeme_id, miktar, kisi_id) VALUES ($1, $1, $2, 51, $3) RETURNING id", [`MI-${no}`, malzeme, kisi]);
+      const teslim = await s.tek<{ id: number }>(
+        `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id)
+         VALUES ($1, $1, $2, 51, $3, $4, $5) RETURNING id`, [`TS-${no}`, malzeme, k1, k2, kisi]);
+      return [`istek:${istek!.id}`, `teslim:${teslim!.id}`];
+    };
+    const [dolu, bos] = [await satir('ORN-5248K', kg), await satir('ORN-5248B', birimsiz)];
+    const isler = (await al('depo', '/api/stok/isler', islerCevabi)).satirlar;
+    const oku = (l: string[]) => l.map((a) => { const r = isler.find((y) => y.anahtar === a); return [Number(r?.miktar), r?.birim]; });
+    assert.deepEqual(oku(dolu), [[51, 'kg'], [51, 'kg']]);
+    assert.deepEqual(oku(bos), [[51, null], [51, null]]);
+
+    const g = await app.inject({ method: 'GET', url: '/api/oturum', headers: { cookie: cerezler.get('depo') ?? '' } });
+    const depocu = (g.json() as { kullanici: Kullanici }).kullanici;
+    const rafaOku = async (): Promise<IsSatiri[]> => (['adet', null] as const).map((birim, i) => ({
+      anahtar: `rafa:${9050 + i}`, tur: 'mal_kabul', no: 'ORN', ozet: '', malzeme: 'Deneme', miktar: '4', birim, nereden: null, nereye: null,
+      aciklama: '', durum: '', ton: 'bilgi', zaman: null, eylemler: [], etiket: null, ...{ malzemeId: kg },
+    }));
+    const c = await o().vt.tx((db) => servis.isler(db, depocu, { ...servis.IS_OKUYUCULARI, rafa: rafaOku }));
+    assert.deepEqual([9050, 9051].map((i) => c.satirlar.find((x) => x.anahtar === `rafa:${i}`)?.birim), ['adet', null]);
+  });
+
   test('yetki: depo işleri ucu stok okuması olmayan role 403 verir, proje sızmaz', async () => {
     await siparisSatiri({ kalem: 'Deneme gizli', tedarikci: 'Deneme Celik', talepProjesi: await proje('ORN.4615Y', 'Gizli Deneme Projesi') });
     const c = await app.inject({ method: 'GET', url: '/api/stok/isler', headers: { cookie: cerezler.get('operator') ?? '' } });
