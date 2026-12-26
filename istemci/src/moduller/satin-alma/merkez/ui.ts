@@ -1842,7 +1842,7 @@ function onerilenPlan(r: PurchaseRequest, o: ReturnType<typeof awardOrders>[numb
   const disc = clamp((parseNum(o.q.discountPct) || 0) / 100, 0, 1);
   const toplam = o.items.reduce((t, it) => { const k = siparisKalemFiyati(r, o, it); return t + siparisSatirTutari((k.fiyat ?? 0) * (1 - disc), k.miktar ?? 0); }, 0)
     + (o.q.deliveryIncluded ? 0 : parseNum(o.q.shipping) || 0) + (parseNum(o.q.otherCost) || 0);
-  const avansHaric = Math.round(toplam * clamp((parseNum(o.q.advancePct) || 0) / 100, 0, 1) * 100) / 100;
+  const avansHaric = siparisSatirTutari(toplam, clamp((parseNum(o.q.advancePct) || 0) / 100, 0, 1));
   const avans = kdvli(avansHaric, oran);
   const kalan = Math.round((kdvli(Math.round(toplam * 100) / 100, oran) - avans) * 100) / 100;
   const baslangic = o.orderDate || todayStr();
