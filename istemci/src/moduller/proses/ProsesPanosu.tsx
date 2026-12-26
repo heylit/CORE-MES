@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import type { ProsesHalkaAnahtari, ProsesHalkaDurumu, ProsesPanoCevabi, ProsesPanoHalkalariCevabi, ProsesPanoSatiri } from '#paylasilan/sozlesme/proses.ts';
 import { DurumKutusu, Kart, Rozet, Simge, Tablo, type Sutun, type TabloAraci, type TabloSuzgeci } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { PARCA_DOSYASI_YOLU } from './yollar.ts';
 import { PANO_SUZGECLERI, panoSay, panoSuz, type PanoSuzgeci } from './pano.ts';
@@ -76,7 +77,7 @@ function Pano({ veri }: { veri: ProsesPanoCevabi }) {
   const harita = useMemo(() => (halkaSorgusu.data === undefined ? undefined
     : new Map(halkaSorgusu.data.parcalar.map((p) => [p.malzemeNo, p.halkalar]))), [halkaSorgusu.data]);
   const sutunlar = useMemo(() => [SUTUNLAR[0]!, halkaSutunu(harita, halkaSorgusu.isError), ...SUTUNLAR.slice(1)], [harita, halkaSorgusu.isError]);
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const [suzgec, suzgecYaz] = useState<PanoSuzgeci>('hepsi');
   const satirlar = useMemo(() => panoSuz(veri.satirlar, suzgec, arama), [veri.satirlar, suzgec, arama]);
   const secenekler: TabloSuzgeci[] = PANO_SUZGECLERI.map((x) => ({ deger: x.deger, baslik: `${x.baslik} (${String(panoSay(veri.satirlar, x.deger))})` }));

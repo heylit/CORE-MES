@@ -10,6 +10,7 @@ import { BekleyenAlislar } from './BekleyenAlislar.tsx';
 import { GitmeyenSeridi } from './GitmeyenSeridi.tsx';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { tarihMetni, tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import {
   aciklama, ayrintiSatirlari, bayatMi, DURUM_SIRASI, DURUMLAR, farkEtiketi, farkKurusu, farkMetni, farkVar, GUNLER, ozetParcalari, paraMetni, satirAnahtari, TURLER, turAdi,
 } from './kurallar.ts';
@@ -111,7 +112,7 @@ function Karsilastirma(ozellik: EkranOzellikleri) {
   const [gun, gunYaz] = useState('90');
   const [durum, durumYaz] = useState('');
   const [tur, turYaz] = useState('');
-  const [araGirdi, araGirdiYaz] = useState('');
+  const [araGirdi, araGirdiYaz] = useAdresAramasi();
   const [ara, araYaz] = useState('');
   const [sayfa, sayfaYaz] = useState(1);
   const [acik, acikYaz] = useState<ReadonlySet<string>>(new Set());

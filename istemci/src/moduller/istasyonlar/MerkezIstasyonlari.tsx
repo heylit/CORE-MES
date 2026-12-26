@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { IstasyonTipi, KapasiteKaynagi, SurumluIsMerkezi, SurumluIstasyon, TesisSablonuSonucu } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Rozet, Secim, Sekmeler, Simge, type Sekme } from '../../ortak/arayuz/index.ts';
 import { AranabilirSecim } from './AranabilirSecim.tsx';
@@ -104,7 +105,7 @@ const SEKMELER: readonly Sekme<Gorunum>[] = [
 export function MerkezIstasyonlari({ v, y, yazabilir, merkezYazabilir, sablonYazabilir = false, islemler = [], istasyonAraci = null }: {
   v: TesisVerisi; y: TesisYaz; yazabilir: boolean; merkezYazabilir: boolean; sablonYazabilir?: boolean; islemler?: readonly string[]; istasyonAraci?: ReactNode;
 }) {
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [sablonSonucu, sablonSonucuYaz] = useState<string | null>(null);
   const [pasifler, pasiflerYaz] = useState(false);
   const [merkezAyrinti, merkezAyrintiYaz] = useState<SurumluIsMerkezi | null>(null);

@@ -8,6 +8,7 @@ import { Rozet } from '../../../../ortak/arayuz/Rozet.tsx';
 import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
 import type { Sutun } from '../../../../ortak/arayuz/Tablo.tsx';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { trd } from '../bicim.ts';
 import { Damga, KayitListesi } from '../KayitListesi.tsx';
 import { useOnizleme } from '../Onizleme.tsx';
@@ -61,7 +62,7 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
   const { bildir } = useBildirim();
   const onizle = useOnizleme();
   const [pencere, pencereYaz] = useState<Pencereler | null>(null);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi('form-ara');
   const [kategori, kategoriYaz] = useState('');
   const [kayitFormu, kayitFormuYaz] = useState('');
   const [onayDurumu, onayDurumuYaz] = useState('');

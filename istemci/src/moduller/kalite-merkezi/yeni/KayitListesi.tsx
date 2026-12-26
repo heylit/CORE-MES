@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Tablo, type Sutun, type TabloSuzgeci } from '../../../ortak/arayuz/Tablo.tsx';
 import { Rozet } from '../../../ortak/arayuz/Rozet.tsx';
+import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import { useArsivGorunumu } from './ArsivGorunumu.tsx';
 import { rozetTonu } from './bicim.ts';
 import type { KmTon } from './kurallar.ts';
@@ -24,7 +25,7 @@ interface Ozellikler<T extends KmKayit> {
 
 // Uygulamanın liste kalıbı: arama ve süzgeç (UI.f), arşiv süzgeci, CSV indir, satıra tıklayınca kayıt açılır.
 export function KayitListesi<T extends KmKayit>({ etiket, satirlar, sutunlar, ara, aramaYeri, suzgec, arsivli = false, csv, ac, bos, sag }: Ozellikler<T>) {
-  const [aranan, arananYaz] = useState('');
+  const [aranan, arananYaz] = useAdresAramasi();
   const [secili, seciliYaz] = useState(suzgec?.ilk ?? '');
   const { goster: arsivGoster } = useArsivGorunumu();
   const gorunen = useMemo(() => {
