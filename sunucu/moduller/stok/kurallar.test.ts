@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { enAzGeriPayi, mirasGeriPayi, mirastanCekilecek, emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, payindanGidenler, type HamOlayi, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
+import { enAzGeriPayi, mirasGeriPayi, mirastanCekilecek, emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, aileNetleri, payindanGidenler, type HamOlayi, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -2350,6 +2350,21 @@ describe('5283: payindanGidenler', () => {
     assert.deepEqual(duzelt([[null, 9n], [2, -8n], [2, 4n]]), []);
     assert.deepEqual(duzelt([[1, 4n], [null, -4n], [3, 3n]]), [[1, -4n]]);
     assert.deepEqual(duzelt([[1, 4n], [2, -4n]]), [[1, -4n]]);
+    const tasi = (m: bigint): O => [2, m, undefined, undefined, 50];
+    assert.deepEqual(duzelt([[null, 9n], tasi(-8n), tasi(4n)]), []);
+    assert.deepEqual(duzelt([[1, 4n], tasi(-4n), tasi(4n)]), [[1, -4n], [1, 4n]]);
+  });
+  test('kapanmış işin artanı ortaktan sonra, duran işlerin fazlasından önce gider; ihtiyacı okunamayan iş kapanmış değildir', () => {
+    assert.deepEqual(giden([[1, 5n], [2, 4n], [null, 1n], [null, -6n]], [[1, 3n]]), [[2, 'serbest', -4n], [1, 'serbest', -1n]]);
+    assert.deepEqual(giden([[1, 5n], [2, 4n], [null, -4n]], [[1, 5n], [2, null]]), [[1, 'serbest', -4n]]);
+  });
+  test('ailenin düzeltmesi emirlere yazılır: kolun harcadığı üstünden, bağışlanan eksisi olana, eksilen son emirden', () => {
+    const aile = (netler: [number, bigint][], duzeltme: bigint) => Object.fromEntries(aileNetleri(new Map(netler), duzeltme, (e) => (e === 1 ? [] : [1])));
+    assert.deepEqual(aile([[1, 4n], [2, -1n]], 0n), { 1: 3n, 2: 0n });
+    assert.deepEqual(aile([[2, 2n], [1, 4n]], -3n), { 1: 3n, 2: 0n });
+    assert.deepEqual(aile([[1, -4n], [2, 3n]], 5n), { 1: 1n, 2: 3n });
+    assert.deepEqual(aile([[1, 0n]], 4n), { 1: 4n });
+    assert.deepEqual(aile([[1, -3n]], 0n), { 1: -3n });
   });
   test('istasyon sayımında eksik çıkan sonra fazla çıkarsa önceki sahibine döner; eksik çıkmamışsa ortaktır', () => {
     assert.deepEqual(kalanlar([[1, 4n], [null, -3n, 'eksik'], [null, 3n, 'fazla']]), { 1: 4n });

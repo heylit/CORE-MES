@@ -1496,6 +1496,18 @@ export function kolEksisiUstten(netler: ReadonlyMap<number, bigint>, ustleri: (e
   }
   return m;
 }
+// 5283: birlikte bölünmüş emirlerin satırdaki neti, aileye düşen düzeltme (payindanGidenler) emirlere yazılmış. Kolun harcadığı üstünden düşer;
+// bağışlanan önce eksisi olana, kalanı ilk emre yazılır; eksilen son emirden başlar.
+export function aileNetleri(netler: ReadonlyMap<number, bigint>, duzeltme: bigint, ustleri: (emir: number) => readonly number[]): Map<number, bigint> {
+  const m = new Map([...kolEksisiUstten(netler, ustleri)].sort(([a], [b]) => a - b));
+  let kalan = duzeltme;
+  const yaz = (emir: number, x: bigint): void => { m.set(emir, m.get(emir)! + x); kalan -= x; };
+  const emirler = [...m.keys()];
+  for (const e of emirler) if (kalan > 0n && m.get(e)! < 0n) yaz(e, -m.get(e)! < kalan ? -m.get(e)! : kalan);
+  if (kalan > 0n && emirler.length > 0) yaz(emirler[0]!, kalan);
+  for (const e of emirler.reverse()) if (kalan < 0n && m.get(e)! > 0n) yaz(e, -m.get(e)! > kalan ? -m.get(e)! : kalan);
+  return m;
+}
 // 5109: emri olmayan red ya da karar bekleyen satırdan emrin alabileceği. netler: satırdaki emirler, bu kaliteye ilk giren önce; red bu kalitedeki,
 // acik serbest ve şartlıdaki neti. acik (satır): serbest ve şartlı bakiye, eksiyse eksi.
 // Netler satırı aşıyorsa fazlası başkasının harcadığı eski parçadır, ilk girenden düşer. Emirsiz hareketle (uygunsuzluk) red olan parçanın sahibi
@@ -2245,7 +2257,8 @@ export function hamPaylari(satirlar: readonly HamSatir[], kalanIhtiyac: Readonly
 // payından gitmiştir. Düşülmezse giden parçanın payı kayıtta kalır ve sonradan başka iş için geleni kapatır. Önce ötekilerin ihtiyacını aşanı,
 // sonra malzemesi en önce gelen iş eksilir. Götürenin bu yüzden doğan eksisi borç değildir: sonra getirdiği yine onundur. Götürdüğünü aynı yerden
 // kendi adıyla geri getirirse iadedir, giderken kimdense ona döner. Depoda götüren bağışlanmaz: işin alıp fazlasını bıraktığı depo malı onun
-// değildir. Olaylar tek yer ve lotundur, zaman sırasıyla; is null işsiz ya da kapanmış iştir (ortak); oteki, taşımanın öteki istasyonudur (depo değilse).
+// değildir. Olaylar tek yer ve lotundur, zaman sırasıyla; is null işsizdir (ortak); oteki, taşımanın öteki istasyonudur (depo değilse).
+// kalanIhtiyac'ta olmayan iş kapanmıştır, artanı ortak gibi önce gider; null, ihtiyacı okunamayan iştir.
 // giden: taşınan, işsiz çıkan ya da duran parçadan harcanan. borc: gelmeden harcanan (onaylı eksi), kimsenin payından gitmez. donen: sayımı
 // azaltılan üretimden geri gelen; işin son harcadığı kimdense ona döner. eksik, fazla: istasyon sayımı; fazla çıkan, önceki eksiğin sahibine
 // döner. degisen: yerinde kalite değişimi, çıkış değildir. sarf: işin ihtiyacından düşen harcama ve onun dönüşü.
@@ -2329,6 +2342,7 @@ export function payindanGidenler(olaylar: readonly HamOlayi[], kalanIhtiyac: Rea
       }
     };
     const otekiler = [...paylilar].filter((is) => is !== x.is);
+    for (const is of otekiler) if (!kalanIhtiyac.has(is)) al(is, arti(neti(is)));
     for (const is of otekiler) al(is, fazlasi(is));
     for (const is of otekiler) al(is, arti(neti(is)));
     if (x.is !== null && !depoda) duzelt(x.is, x.kalite, payiAsan);
