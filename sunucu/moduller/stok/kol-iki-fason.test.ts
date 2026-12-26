@@ -164,6 +164,19 @@ describe('stok: bölünen işin art arda iki fasonu (gerçek PostgreSQL)', { tim
     await denge();
   });
 
+  test('10: raftaki parçasının bir kısmı reddedilen parti yalnız kendi sağlamını gönderir, öteki partininkini almaz', async () => {
+    const e = await is();
+    const [a, b] = await dagit(e, [6, 4]);
+    const raf = await oda();
+    for (const k of [a!, b!]) { await git(k, k.op20, k.adet); await rafa(k, raf, k.adet); }
+    await cevir({ ...a!, parti: e.parti }, raf, 'serbest', 'red', 2);
+    await gonder(a!.id, a!.op30, 6, 2);
+    assert.deepEqual(await yerde(e, { konum: raf }), { serbest: 4, red: 2 }, 'b\'nin dördü durur');
+    await git(b!, b!.op30, 4);
+    assert.deepEqual([await yerde(e, { konum: raf }), await kabulde(e)], [{ red: 2 }, { serbest: 4 }]);
+    await denge();
+  });
+
   test('12: iki parti aynı anda döner', async () => {
     const { e, a, b } = await ikincide();
     const c = await Promise.all([kabul(a, a.op30, 6), kabul(b, b.op30, 4)]);
