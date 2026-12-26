@@ -17,7 +17,7 @@ const Sinama = ({ olcek, olcekSec, kaydir, secim, sec, git }: PlanlamaEkranOzell
   </div>
 );
 vi.mock('./motor/index.tsx', () => ({ PlanlamaMotoru: Sinama }));
-vi.mock('./kapasite/index.tsx', () => ({ KapasiteSayfasi: Sinama }));
+vi.mock('./kapasite/Kapasite.tsx', () => ({ Kapasite: Sinama }));
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 

@@ -1,5 +1,7 @@
 import type { DenetciVt } from '../denetci/kural.ts';
 import { PARCA_BASI } from './dunya.ts';
+import { finansOku } from './finans-durumu.ts';
+import type { FinansDurumu } from './finans-durumu.ts';
 
 // Dizinin o anda dokunabileceği kayıtlar. Ekranların okuma uçlarından değil, denetçinin salt okunur bağlantısından okunur: ekranın gizlediği
 // kayıt da aday olur ve iki sürümde aynı seçim aynı kaydı bulur. Yalnız dizilerin fabrikası okunur, örnek veriye dokunulmaz.
@@ -24,6 +26,13 @@ export interface Bakiye { malzemeId: number; tur: string; konumId: number; konum
 }
 export interface Teslim { id: number; surum: number; miktar: number; uretimEmriId: number | null }
 export interface SatisSatiri { siparisId: number; satirId: number; durum: string; surum: number; miktar: number }
+// Hammaddenin sipariş satırı; gelen, iadeler düşülmüş net teslimdir.
+export interface AlisSatiri { id: number; talepId: string; teklifId: string; kalemId: string; surum: number; miktar: number; gelen: number; birimFiyat: string; vadeGun: number }
+// Düzeltilmemiş kabul belgesinin satırı. gkk: 'bekliyor' kontrol bekler, 'karar' hatalısı karar bekler; null kontrolü bitmiş ya da istenmeyen.
+export interface GelenMal { id: number; belgeId: number; siparisSatirId: number | null; tedarikciPartiNo: string; miktar: number; gkk: 'bekliyor' | 'karar' | null }
+// Canlı planda makinesi olan açık iş; bölünmüş işin payları dizilerde yoktur.
+export interface PlanIsi { isEmriId: number; emirNo: string; opNo: number; istasyonId: number | null; makineId: number; kilitli: boolean; baslangic: string }
+export interface Taslak { id: number; surum: number; durum: 'acik' | 'onayda' }
 export interface Durum {
   emirler: Emir[];
   bakiyeler: Bakiye[];
@@ -44,6 +53,15 @@ export interface Durum {
   // Fasondan dönmüş, giriş kontrolünde karar bekleyen parça.
   fasonKontrolleri: { isEmriId: number; adet: number }[];
   satisSatirlari: SatisSatiri[];
+  alisSatirlari: AlisSatiri[];
+  alisOnerileri: { talepId: string; surum: number }[];
+  gelenMallar: GelenMal[];
+  planIsleri: PlanIsi[];
+  plansizIsler: { isEmriId: number; istasyonId: number }[];
+  tezgahlar: { id: number; istasyonId: number }[];
+  taslaklar: Taslak[];
+  // Finans fabrikası dışında null.
+  finans: FinansDurumu | null;
   noktaId: number | null;
   fasoncular: number[];
   hammaddeNo: number;
@@ -52,6 +70,9 @@ export interface Durum {
 
 const KART = "(SELECT no FROM malzeme_katalog_karti WHERE kimlik IN ('bnz-zorla-hammadde', 'bnz-zorla-mamul'))";
 const EMIR = `(SELECT id FROM uretim_emri WHERE malzeme_no IN ${KART})`;
+// Kalem katalog kaydı üzerinden karta bağlıdır.
+const ALIS_SATIRI = `satin_alma_siparis_satiri s JOIN satin_alma_talep t ON t.id = s.talep_id JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+      JOIN satin_alma_katalog c ON c.id = k.katalog_id AND c.malzeme_no IN ${KART}`;
 
 const payla = (netler: readonly { emirId: number; miktar: number }[]): Pick<Bakiye, 'sahipler' | 'borclular'> => ({
   sahipler: netler.filter((x) => x.miktar > 0).map((x) => ({ emirId: x.emirId, miktar: x.miktar })),
@@ -120,6 +141,22 @@ export async function durumOku(vt: DenetciVt): Promise<Durum> {
         FROM stok_hareketi WHERE malzeme_id IN ${KART} GROUP BY 1) x JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = x.uretim_emri_id AND i.fason_firma_id IS NOT NULL
       WHERE x.miktar >= ${String(PARCA_BASI)} ORDER BY 1`),
     satisSatirlari: await oku(`SELECT p.id AS "siparisId", s.id AS "satirId", p.durum, p.surum, s.miktar::float8 AS miktar FROM siparisler_siparis_satiri s JOIN siparisler_siparis p ON p.id = s.siparis_id WHERE s.malzeme_no IN ${KART} ORDER BY s.id`),
+    alisSatirlari: await oku(`SELECT s.id, s.talep_id AS "talepId", s.teklif_id AS "teklifId", s.kalem_id AS "kalemId", t.surum, s.miktar::float8 AS miktar, f.birim_fiyat::text AS "birimFiyat", q.vade_gun AS "vadeGun",
+      COALESCE((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id), 0)::float8 AS gelen FROM ${ALIS_SATIRI}
+      JOIN satin_alma_teklif q ON q.talep_id = s.talep_id AND q.id = s.teklif_id JOIN satin_alma_teklif_satiri f ON f.talep_id = s.talep_id AND f.teklif_id = s.teklif_id AND f.kalem_id = s.kalem_id ORDER BY s.id`),
+    alisOnerileri: await oku(`SELECT DISTINCT o.talep_id AS "talepId", t.surum FROM satin_alma_siparis_onerisi o JOIN satin_alma_talep t ON t.id = o.talep_id WHERE o.talep_id IN (SELECT s.talep_id FROM ${ALIS_SATIRI}) ORDER BY 1`),
+    gelenMallar: await oku(`SELECT s.id::int AS id, s.mal_kabul_id::int AS "belgeId", s.siparis_satir_id AS "siparisSatirId", p.tedarikci_parti_no AS "tedarikciPartiNo", s.sayilan_miktar::float8 AS miktar,
+      CASE WHEN h.hedef_kalite_durumu IS DISTINCT FROM 'karar_bekliyor' THEN NULL WHEN g.id IS NULL THEN 'bekliyor' WHEN g.hatali_miktar > 0 AND NOT EXISTS (SELECT FROM kalite_merkezi_giris_karari r WHERE r.mal_kabul_satiri_id = s.id AND r.asama = 'karar') THEN 'karar' END AS gkk
+      FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id JOIN stok_hareketi h ON h.id = s.hareket_id JOIN stok_parti p ON p.id = s.parti_id
+        LEFT JOIN kalite_merkezi_giris_karari g ON g.mal_kabul_satiri_id = s.id AND g.asama = 'gkk'
+      WHERE m.tur = 'satin_alma' AND s.malzeme_id IN ${KART} AND s.sayilan_miktar > 0 AND NOT EXISTS (SELECT FROM stok_mal_kabul y WHERE y.duzeltilen_id = m.id) ORDER BY s.id`),
+    planIsleri: await oku(`SELECT y.is_emri_id AS "isEmriId", e.emir_no AS "emirNo", i.op_no AS "opNo", i.istasyon_id AS "istasyonId", y.makine_id AS "makineId", y.kilitli, to_char(y.baslangic AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS baslangic FROM plan_yerlesimi y JOIN uretim_emirleri_is_emri i ON i.id = y.is_emri_id JOIN uretim_emri e ON e.id = i.uretim_emri_id
+      WHERE i.uretim_emri_id IN ${EMIR} AND i.durum IN ('bekliyor', 'calisiyor') AND y.makine_id IS NOT NULL ORDER BY y.makine_id, y.baslangic, y.is_emri_id`),
+    plansizIsler: await oku(`SELECT i.id AS "isEmriId", i.istasyon_id AS "istasyonId" FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id AND e.durum NOT IN ('taslak', 'bitti', 'iptal')
+      WHERE e.id IN ${EMIR} AND i.durum = 'bekliyor' AND i.fason_firma_id IS NULL AND i.istasyon_id IS NOT NULL AND NOT EXISTS (SELECT FROM plan_yerlesimi y WHERE y.is_emri_id = i.id) ORDER BY i.id`),
+    tezgahlar: await oku(`SELECT id, istasyon_id AS "istasyonId" FROM makine WHERE aktif AND istasyon_id IN (SELECT istasyon_id FROM uretim_emirleri_is_emri WHERE uretim_emri_id IN ${EMIR}) ORDER BY id`),
+    taslaklar: await oku("SELECT id, surum, durum FROM plan_senaryosu WHERE durum IN ('acik', 'onayda') ORDER BY id"),
+    finans: await finansOku(vt),
     noktaId: (await oku<{ id: number }>("SELECT id FROM sevkiyat_noktasi WHERE ad = 'BNZ zorlama noktası'"))[0]?.id ?? null,
     fasoncular: (await oku<{ id: number }>("SELECT id FROM musteri_tedarikci_firma WHERE ad LIKE 'BNZ zorlama fasoncusu%' ORDER BY id")).map((x) => x.id),
   };

@@ -1,6 +1,7 @@
 import { donemSecici, gununDuzeni, kisiVardiyasi } from '#paylasilan/vardiya-donemi.ts';
 import { fasonAdimGunu, siparisRotasi, sureAdedi, type ExtraAlanlar, type Fasoncu, type Personel, type PlanVerisi, type PlanlamaCalismasi, type RotaAdimi, type Siparis, type Tezgah, type Urun } from '../tipler.ts';
 import { atolyeTakvimi, kapanisVeMesailer, type Pencere } from '../tezgah-takvimi.ts';
+import { kaynakSayisi } from '../maliyet/kurallar.ts';
 import type { IsiKademe } from '../ortak/isi/kurallar.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
 
@@ -629,7 +630,7 @@ export type UfukKatmani = 'plan' | 'kaba' | 'ongoru';
 export interface UfukHaftasi { k: number; a: number; b: number; ad: string; plan: boolean }
 export interface UfukYuku { g: string; kat: UfukKatmani; w0: number | null; w1: number | null; h: number; j: string; op?: string; adim?: string; ad?: string }
 export interface UfukHucresi { plan: number; kaba: number; ongoru: number; top: number; kap: number; o: number; oK: number }
-export interface UfukSatiri { g: string; n: number; w: UfukHucresi[] }
+export interface UfukSatiri { g: string; alt: string; w: UfukHucresi[] }
 export interface UfukKabasi { s: Siparis; r: GeriZamanlama; gec: number; havuz: boolean }
 
 export interface MalzemeOlayi { kod: string; t: number; q: number; kat: UfukKatmani; j: string }
@@ -782,7 +783,7 @@ export function ufukVerisi(c: PlanlamaCalismasi, z: Zaman, ongoruGoster: boolean
   }
   const mal = ufukMalzemesi(D, z, olay, now, A.ongoruMalzeme, wOf, H, cal);
   const sat: UfukSatiri[] = gruplar.map((g) => ({
-    g, n: D.tezgahlar.filter((t) => (t.grup || t.id) === g).length,
+    g, alt: kaynakSayisi(D.tezgahlar.filter((t) => (t.grup || t.id) === g)),
     w: H.map((w) => {
       const x = hucre[g]?.[w.k] ?? { plan: 0, kaba: 0, ongoru: 0 };
       const k = kap[g]?.[w.k] ?? 0; const top = x.plan + x.kaba + x.ongoru;

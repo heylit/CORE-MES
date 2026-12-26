@@ -126,5 +126,16 @@ test('işe verilen malzeme okunamazsa ekran bunu yazar ve toplu talep önermez',
   await tasmaz(page);
   await page.locator('main').getByRole('button', { name: 'Diğer işlemler' }).click();
   await expect(page.getByRole('menuitem', { name: 'Malzeme bütçesi' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Toplu talep hazırla' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: /^Toplu talep hazırla/ })).toContainText('İşe verilen malzeme okunamadı.');
+});
+
+test.describe('yetki', () => {
+  test.use({ hesap: 'ornek.depo' });
+  test('planlama okuması olmayan kişi sayfayı görmez, yazma gitmez', async ({ page, ac, ag }) => {
+    await ac('/plan/malzeme');
+    await expect(page.locator('main')).toBeVisible();
+    await expect(page.locator('[data-gorunum="malzeme"]')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Toplu talep' })).toHaveCount(0);
+    expect(ag.yazmalar).toEqual([]);
+  });
 });

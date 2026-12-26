@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { PLANLAMA_ANAHTARI } from '../veri.ts';
-import { MALIYETSIZ, YONETICI, ac, sunucuKur } from '../test-ortak.tsx';
+import { MALIYETSIZ, YONETICI, sunucuKur } from '../test-ortak.tsx';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
-import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
-import { MalzemePlani } from './MalzemePlani.tsx';
+import type { PlanlamaCalismasi } from '../tipler.ts';
+import { MalzemePlaniGorunumu } from './MalzemePlani.tsx';
 import { OneCekme, oneCekmeAdresi, SURUM_YOK } from './OneCekme.tsx';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
@@ -34,7 +33,16 @@ function calisma(plan: boolean, geriGun = 0) {
   };
 }
 
-const kayit = (plan = true, geriGun = 0) => [{ anahtar: PLANLAMA_ANAHTARI, bicim: 'json' as const, deger: calisma(plan, geriGun), surum: 4 }];
+// Görünüm Satın Alma'nın sayfasıdır; Malzeme ve fason da matrisini ve bütçesini pencerede açar. plan null: çalışma kaydı yok.
+function ciz(plan: boolean | null = true, geriGun = 0, maliyetOku = true) {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><MemoryRouter>
+      <MalzemePlaniGorunumu calisma={plan === null ? null : calisma(plan, geriGun) as unknown as PlanlamaCalismasi} emirler={null} maliyetOku={maliyetOku} calismaSurumu={4} terminYazar yenile={() => undefined} />
+      <Adres />
+    </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
+  );
+}
+const Adres = () => <output data-testid="adres">{useLocation().pathname}</output>;
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
 // Stok uçları: malzeme 11 (stok kodu M-1; planda kodu malzeme numarasıdır), serbest 6; açık sipariş satırı 4 kg.
@@ -89,10 +97,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.removeItem(GORU
 
 describe('Malzeme satın alma planı: Liste (3537 a)', () => {
   it('malzeme başına tek satır, durum Kokpit dilinde; şeritte tek birincil talebi taslakla Taleplerim\'e götürür; ekran yazmaz', async () => {
-    const istekler = sunucuKur(TALEPCI, kayit());
+    const istekler = sunucuKur(TALEPCI);
     stokSun();
     talepSun(0);
-    ac('/plan/malzeme?eski=malzplan');
+    ciz();
     const tablo = await screen.findByRole('table', { name: 'Malzemeler' }, { timeout: 10000 });
     // 20 kg gerekir: 6 stoktan, 4 açık siparişten (2099'da gelir, işi geciktirir), 10 yeni alım: durum Eksik.
     const satirlar = within(tablo).getAllByRole('row').slice(1);
@@ -112,11 +120,11 @@ describe('Malzeme satın alma planı: Liste (3537 a)', () => {
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/taleplerim'); }, { timeout: 10000 });
   }, 20000);
 
-  it('satır açılınca neden, günlük tüketim, açık sipariş ve termin; emir Kokpit\'te seçili açılır, kilit metni yok', async () => {
-    sunucuKur(YONETICI, kayit());
+  it('satır açılınca neden, günlük tüketim, açık sipariş ve termin; kilit metni yok', async () => {
+    sunucuKur(YONETICI);
     stokSun();
     talepSun(0);
-    ac('/plan/malzeme?eski=malzplan');
+    ciz();
     fireEvent.click(await screen.findByRole('button', { name: /^11 Deneme cubuk/ }, { timeout: 10000 }));
     const acilim = screen.getByRole('region', { name: '11 · Eksik' });
     expect(within(acilim).getByText(/Açık sipariş işin en geç başlayabileceği günden sonra geliyor/)).toBeTruthy();
@@ -126,39 +134,37 @@ describe('Malzeme satın alma planı: Liste (3537 a)', () => {
     expect(within(acilim).queryByText(/yetkiniz yok/)).toBeNull();
     // Talep yetkisi yok: satırda Talep aç da şeritte birincil de yok.
     expect(screen.queryByRole('button', { name: /talep aç/i })).toBeNull();
-    fireEvent.click(within(acilim).getByRole('button', { name: "Kokpit'te aç · E-1" }));
-    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan'); }, { timeout: 10000 });
   }, 20000);
 
   it('açık talep eksiği karşılıyorsa satır "Talepte" yazar, birincil gizlenir; talepler okunamazsa söylenir', async () => {
-    sunucuKur(TALEPCI, kayit());
+    sunucuKur(TALEPCI);
     stokSun();
     talepSun(10);
-    ac('/plan/malzeme?eski=malzplan');
+    ciz();
     expect(await screen.findByRole('link', { name: 'Talepte 10 kg' }, { timeout: 10000 })).toBeTruthy();
     expect(document.querySelectorAll('.tc-pyz .tc-dugme-birincil')).toHaveLength(0);
     cleanup();
-    sunucuKur(TALEPCI, kayit());
+    sunucuKur(TALEPCI);
     stokSun();
     talepSun(null);
-    ac('/plan/malzeme?eski=malzplan');
+    ciz();
     expect(await screen.findByText(/Açık talepler okunamadı/, {}, { timeout: 10000 })).toBeTruthy();
     // Açık talepler okunurken talep açılmaz: taslak düşülmeden dolardı (3537-2 Risk).
     cleanup();
-    sunucuKur(TALEPCI, kayit());
+    sunucuKur(TALEPCI);
     stokSun();
     talepSun('bekle');
-    ac('/plan/malzeme?eski=malzplan');
+    ciz();
     const d = await screen.findByRole('button', { name: 'Talep aç: günü geçen ve eksik (1)' }, { timeout: 10000 });
     expect((d as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '11 için talep aç' }) as HTMLButtonElement).disabled).toBe(true);
   }, 20000);
 
   it('arama ve süzgeç; uyan yoksa "Süzgeci temizle"', async () => {
-    sunucuKur(YONETICI, kayit());
+    sunucuKur(YONETICI);
     stokSun();
     talepSun(0);
-    ac('/plan/malzeme?eski=malzplan');
+    ciz();
     const ara = await screen.findByRole('searchbox', { name: 'Ara' }, { timeout: 10000 });
     fireEvent.change(ara, { target: { value: 'boru' } });
     expect(screen.getByText(/Süzgece uyan malzeme yok/)).toBeTruthy();
@@ -168,66 +174,22 @@ describe('Malzeme satın alma planı: Liste (3537 a)', () => {
     expect(screen.getByRole('button', { name: /^11 Deneme cubuk/ })).toBeTruthy();
   }, 20000);
 
-  it('plan yoksa ya da çalışma kaydı yoksa plan kurulmasını ister; şerit Planı kur yerine Kokpit\'e bağlantı verir', async () => {
-    sunucuKur(YONETICI, kayit(false));
-    ac('/plan/malzeme?eski=malzplan');
+  it('plan yoksa ya da çalışma kaydı yoksa plan kurulmasını ister', async () => {
+    sunucuKur(YONETICI, []);
+    ciz(false);
     expect(await screen.findByText('Önce plan kurulmalı.', {}, { timeout: 10000 })).toBeTruthy();
-    // Çalışma okunurken de sayfa "plan yok" çizer; plan şeridi çalışma gelince çıkar (4198: karışık sırada okuma daha geç bitiyordu).
-    const serit = await screen.findByRole('toolbar', { name: 'Plan çubuğu' }, { timeout: 10000 });
-    expect(serit.querySelectorAll('.tc-dugme-birincil')).toHaveLength(0);
-    fireEvent.click(within(serit).getByRole('button', { name: "Kokpit'te planı kur" }));
-    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan'); }, { timeout: 10000 });
     cleanup();
-    sunucuKur(YONETICI, []);
-    ac('/plan/malzeme?eski=malzplan');
+    ciz(null);
     expect(await screen.findByText('Önce plan kurulmalı.', {}, { timeout: 10000 })).toBeTruthy();
-    expect(screen.queryByText('Planlama çalışması yok.')).toBeNull();
-  }, 20000);
-
-  it('plan eskiyse plan şeridi birincil taşımaz, Kokpit\'te güncellemeye bağlar; liste son plana göre durur (3537-2 Arayüz 1)', async () => {
-    const c = calisma(true);
-    sunucuKur(YONETICI, [{ anahtar: PLANLAMA_ANAHTARI, bicim: 'json' as const, deger: { ...c, dataVer: 2 }, surum: 4 }]);
-    stokSun();
-    talepSun(0);
-    ac('/plan/malzeme?eski=malzplan');
-    expect(await screen.findByRole('table', { name: 'Malzemeler' }, { timeout: 10000 })).toBeTruthy();
-    const serit = await screen.findByRole('toolbar', { name: 'Plan çubuğu' }, { timeout: 10000 });
-    expect(serit.querySelectorAll('.tc-dugme-birincil')).toHaveLength(0);
-    expect(within(serit).queryByRole('button', { name: /Planı güncelle/ })).toBeNull();
-    expect(screen.queryByText(/^Plan eski: /)).toBeNull();
-    // Test verisinin planında motor özeti yok: şerit planı okunmuş saymaz, bağlantı "kur" der (eski plan Cubuk testinde).
-    fireEvent.click(within(serit).getByRole('button', { name: /^Kokpit'te planı (kur|güncelle)$/ }));
-    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan'); }, { timeout: 10000 });
-  }, 20000);
-});
-
-describe('Malzeme satın alma planı: Kokpit seçimi', () => {
-  it('"Kokpit\'te aç" emri seçer ve Kokpit\'e gider (3537-1 Test T1)', async () => {
-    sunucuKur(YONETICI, []);
-    stokSun();
-    talepSun(0);
-    const sec = vi.fn();
-    const git = vi.fn();
-    const c = calisma(true);
-    const oz = {
-      depo: { receteRotaKaydi: null, durum: null, calismaSurumu: 4 }, calisma: c, yetki: { maliyetOku: true, planYaz: false }, yenile: () => undefined, sec, git,
-    } as unknown as PlanlamaEkranOzellikleri;
-    render(
-      <QueryClientProvider client={new QueryClient()}><BildirimSaglayici><MemoryRouter><MalzemePlani {...oz} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: /^11 Deneme cubuk/ }, { timeout: 10000 }));
-    fireEvent.click(screen.getByRole('button', { name: "Kokpit'te aç · E-1" }));
-    expect(sec).toHaveBeenCalledWith({ siparis: 'E-1', adim: null, tezgah: null });
-    expect(git).toHaveBeenCalledWith('kokpit');
   }, 20000);
 });
 
 describe('Malzeme ihtiyacı ve satın alma: Matris ve Bütçe', () => {
   it('Bütçe: stok ve açık sipariş stoktan okunur; tutar maliyet görene çıkar; kırılım ve dağılım düğmeleri; görünüm hatırlanır', async () => {
-    sunucuKur(YONETICI, kayit());
+    sunucuKur(YONETICI);
     stokSun();
     talepSun(0);
-    ac('/plan/malzeme?eski=malzplan');
+    ciz();
     fireEvent.click(within(await screen.findByRole('group', { name: 'Görünüm' }, { timeout: 10000 })).getByRole('button', { name: 'Bütçe' }));
     expect(screen.getByText(/Stok ve açık satın alma siparişleri stoktan okundu\./)).toBeTruthy();
     expect(screen.getAllByText('100 TL').length).toBeGreaterThan(0);
@@ -239,17 +201,17 @@ describe('Malzeme ihtiyacı ve satın alma: Matris ve Bütçe', () => {
     expect(within(screen.getByRole('table', { name: 'Malzeme dağılımı' })).getByText('Tedarikçi seçilmedi')).toBeTruthy();
     expect(screen.queryByRole('table', { name: 'Günlük tüketim' })).toBeNull();
     cleanup();
-    sunucuKur(YONETICI, kayit());
+    sunucuKur(YONETICI);
     stokSun();
     talepSun(0);
-    ac('/plan/malzeme?eski=malzplan');
+    ciz();
     expect(await screen.findByRole('table', { name: 'Malzeme dağılımı' }, { timeout: 10000 })).toBeTruthy();
   }, 20000);
 
   it('Bütçe: maliyet görmeyen kişide tutar yoktur, kalem sayısı vardır; stok okunamazsa planın kopyası kullanılır', async () => {
     localStorage.setItem(GORUNUM_ANAHTARI, 'butce');
-    sunucuKur(MALIYETSIZ, kayit(), { ret: (y) => y.startsWith('/stok/') });
-    ac('/plan/malzeme?eski=malzplan');
+    sunucuKur(MALIYETSIZ, [], { ret: (y) => y.startsWith('/stok/') });
+    ciz(true, 0, false);
     expect(await screen.findByText(/planın kendi kopyası kullanılıyor/, {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByText(/ TL$/)).toBeNull();
     expect(screen.getAllByText(/kalem$/).length).toBeGreaterThan(0);
@@ -257,11 +219,11 @@ describe('Malzeme ihtiyacı ve satın alma: Matris ve Bütçe', () => {
 
   it('Matris: nabız, malzeme x gün tablosu ve Stok yeter; kayıt yazmaz; eski Takvim tercihi Matris açar; Ayrıntı Liste açılımına gider (3666)', async () => {
     localStorage.setItem(GORUNUM_ANAHTARI, 'takvim');
-    const istekler = sunucuKur(YONETICI, kayit());
+    const istekler = sunucuKur(YONETICI);
     stokSun();
     talepSun(0);
     mrpSun();
-    ac('/plan/malzeme?eski=malzplan');
+    ciz();
     const tablo = await screen.findByRole('table', { name: 'Günlük tüketim' }, { timeout: 10000 });
     expect(within(tablo).getByText('Deneme cubuk')).toBeTruthy();
     expect(within(tablo).getByText(/Stok yeter:/)).toBeTruthy();
@@ -278,11 +240,11 @@ describe('Malzeme ihtiyacı ve satın alma: Matris ve Bütçe', () => {
 describe('Matris bugünü gerçek saatten alır (3666 K1)', () => {
   it('plan başlangıcı geçmişte ve çalışmada şimdi yokken de bugünden başlar; matris boş kalmaz', async () => {
     localStorage.removeItem(GORUNUM_ANAHTARI);
-    sunucuKur(YONETICI, kayit(true, 20));
+    sunucuKur(YONETICI);
     stokSun();
     talepSun(0);
     mrpSun();
-    ac('/plan/malzeme?eski=malzplan');
+    ciz(true, 20);
     const tablo = await screen.findByRole('table', { name: 'Günlük tüketim' }, { timeout: 10000 });
     expect(within(tablo).getByText('Deneme cubuk')).toBeTruthy();
   }, 20000);
