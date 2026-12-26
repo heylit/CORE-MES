@@ -19,8 +19,9 @@ import { kisiIsEpostalari } from '../bildirim/disari.ts';
 import { etkinBirimFiyat } from './hesap-kurallar.ts';
 import { fiyatGorurMu } from './kurallar.ts';
 import { sartnameEki, sartnameOzeti, sartnameyleBirlestir } from './sartname-eki.ts';
+import { siparisBelgesiVarMi } from './onayli-teklif-kurallar.ts';
 import { talepOku } from './servis.ts';
-import { talepFormuOku, talepFormuYaz, talepKilitle, teklifIstegiSonTarihiYaz } from './sorgular.ts';
+import { iptalOncesiDurum, talepFormuOku, talepFormuYaz, talepKilitle, teklifIstegiSonTarihiYaz } from './sorgular.ts';
 import { formKalemiKilitliMi } from './kurallar.ts';
 import { teklifIstekFormu } from './teklif-istek-formu.ts';
 
@@ -130,6 +131,7 @@ async function belgeModeli(db: Db, k: Kullanici, istek: SatinAlmaBelgesiIstegi):
       sartname: form.icerik.siparisEmri?.sartname ?? '', genelSartlar: form.icerik.siparisEmri?.genelSartlar ?? [],
     };
     if (firmaId === null) throw dogrulama(BELGE_ILETILERI.firmaYok, 'firmaId');
+    if (!siparisBelgesiVarMi(t.durum, t.durum === 'iptal' ? await iptalOncesiDurum(db, t.id) : null)) throw cakisma(BELGE_ILETILERI.siparisYok);
     const siparisId = firmaninSiparisi(t, firmaId)?.id ?? null;
     const kalan = siparisId === null ? 0 : await logodaKalanSatir(db, siparisId);
     const g: SiparisEmriGirdisi = {
