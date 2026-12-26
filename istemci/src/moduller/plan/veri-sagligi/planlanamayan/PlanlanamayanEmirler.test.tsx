@@ -47,7 +47,6 @@ describe('Planlanamayan emirler (2779, 4109 B)', () => {
   it('Veri sağlığı sayfasının altında bölüm olarak açılır; özet neden türlerini sayar, kart listeyi süzer', async () => {
     const get = ac(PLANCI);
     const bolum = await screen.findByRole('region', { name: 'Planlanamayan emirler' });
-    expect(screen.getByRole('heading', { name: 'Veri sağlığı' })).toBeTruthy();
     // Bölüm, isteği atan efekt koşmadan çizilir; yüklü CI'da efekt sonraki tura kalır.
     await waitFor(() => { expect(get).toHaveBeenCalledWith('/plan/planlanabilirlik'); });
     const ozet = await within(bolum).findByRole('group', { name: 'Neden türüne göre' });

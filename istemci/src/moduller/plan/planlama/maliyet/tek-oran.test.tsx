@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
-import { MaliyetSayfasi } from './asil/MaliyetSayfasi.tsx';
+import { BirimMaliyetKartlari } from './asil/MaliyetSayfasi.tsx';
 import { genelGiderOrani, maliyetBaglami, maliyetSistemi, siparisMaliyeti } from './kurallar.ts';
 import { ornekCalisma } from './test-verisi.ts';
 
@@ -37,7 +37,7 @@ describe('genel gider tek kaynak: Finans oranı (2608, 2668 a)', () => {
   it('İşçilik kartında genel gider Finans oranıdır, yazılamaz: sunucu kayıtta siler (T-2723-1)', () => {
     const c = ornekCalisma({ D: { planTL: { genelGider: 100 }, maliyetSis: { ...ms, kip: 'kalem' } } });
     const yaz = () => true;
-    render(<QueryClientProvider client={new QueryClient()}><BildirimSaglayici><MemoryRouter><MaliyetSayfasi c={c} b={maliyetBaglami(c)} para yaz={yaz} kim="deneme" git={() => undefined} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><BildirimSaglayici><MemoryRouter><BirimMaliyetKartlari c={c} yaz={yaz} kim="deneme" git={() => undefined} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
     expect(screen.queryByRole('spinbutton', { name: 'Genel gider TL/tezgâh saati' })).toBeNull();
     expect(screen.queryByLabelText('Genel gider TL/tezgâh saati')).toBeNull();
     expect(screen.getByText('Finans oranı; Finans modülünde değişir')).toBeTruthy();

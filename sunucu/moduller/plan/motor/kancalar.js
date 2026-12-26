@@ -118,7 +118,8 @@ function terminUygula() {
     const D = cx.st.D, fs = cx.st.fasonSiparis, Ts = fs && fs[o.id] ? parseT(D, fs[o.id]) : null;
     if (cx.FS[c.m.slice(1)].hemen && Ts == null) return r;
     const k = D.fasonTermin && D.fasonTermin[o.id]; const T = Ts != null ? Ts : k ? parseT(D, k) : null;
-    const C = T != null ? Math.max(r.S + 1, T) : r.S + tmSureFas(cx.FS[c.m.slice(1)], o.adet, A, c);
+    const sure = tmSureFas(cx.FS[c.m.slice(1)], o.adet, A, c);
+    const C = T != null ? Math.max(r.S + 1, T) : c.gidis != null ? gidistenDonus(r.S, sure, c, cx.st.now) : r.S + sure;
     r.C = r.lot1 = C; r.run = C - r.S; if (r.gk && T != null) r.gk = Ts != null ? 'siparis' : 'termin'; return r;
   };
 }

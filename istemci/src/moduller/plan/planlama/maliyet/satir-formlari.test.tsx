@@ -5,8 +5,8 @@ import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import { GiderSayfasi } from './asil/GiderSayfasi.tsx';
-import { MaliyetSayfasi } from './asil/MaliyetSayfasi.tsx';
-import { genelGiderHesabi, maliyetBaglami, takvimKur } from './kurallar.ts';
+import { BirimMaliyetKartlari } from './asil/MaliyetSayfasi.tsx';
+import { genelGiderHesabi, takvimKur } from './kurallar.ts';
 import { ornekCalisma } from './test-verisi.ts';
 
 afterEach(cleanup);
@@ -64,7 +64,7 @@ describe('Maliyetler fire payı formu (4095)', () => {
   it('etiketler görünür; tekrar eden kalite ve form hatası kalite alanının altında, fire hatası fire alanının altında', () => {
     const c = ornekCalisma({ D: { kgFiyat: [{ id: 'F1', cins: 'Alüminyum', kalite: 'ORN-K1', form: 'Çubuk', fire: 5, kim: 'deneme' }] } });
     const yaz = vi.fn(() => true);
-    kap(<MaliyetSayfasi c={c} b={maliyetBaglami(c)} para yaz={yaz} kim="deneme" git={() => undefined} />);
+    kap(<BirimMaliyetKartlari c={c} yaz={yaz} kim="deneme" git={() => undefined} />);
     const f = screen.getByRole('form', { name: 'Fire payı ekle' });
     expect(alanlari(f).map(etiketi)).toEqual([['Cins'], ['Kalite'], ['Form'], ['Fire %']]);
     expect(dugmeAlanlardanSonra(f, 'Ekle')).toBe(true);

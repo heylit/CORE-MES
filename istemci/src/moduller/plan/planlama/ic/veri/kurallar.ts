@@ -1,5 +1,5 @@
 import { gununDuzeni, kisiVardiyasi, tezgahDuzeni, type DuzenDonemi } from '#paylasilan/vardiya-donemi.ts';
-import type { ExtraAlanlar, PlanVerisi, PlanlamaCalismasi, Siparis } from '../../tipler.ts';
+import type { ExtraAlanlar, PlanVerisi, PlanlamaCalismasi } from '../../tipler.ts';
 import type { SimgeAdi } from '../../../../../ortak/tasarim/simgeler.ts';
 import { saatOku, tabanMs, type Derleme } from '../../motor/kurallar.ts';
 import { gununVardiyalari, tezgahVardiyalari } from '../../tezgah-takvimi.ts';
@@ -13,16 +13,15 @@ const metin = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const sayi = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const nesneler = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(nesne) : []);
 
-// --- ekranın görünümleri (b-kabuk.betik EKRANLAR veri): sıra, ad ve simge bugünkü sayfanındır ---
-export const VERI_BOLUMLERI = [
-  ['siparisler', 'Siparişler', 'list'], ['kisitlar', 'Kısıtlar', 'target'], ['tezgahlar', 'Tezgâhlar', 'cpu'], ['rotalar', 'Ürün ve rota', 'layers'],
-  ['takvim', 'Takvim', 'clock'], ['personel', 'Personel', 'user'], ['malzeme', 'Malzeme', 'box'], ['fason', 'Fason ve aparat', 'truck'],
-  ['ayar', 'Ayar matrisi', 'grid'], ['denetim', 'Veri denetimi', 'scan'],
-] as const satisfies readonly (readonly [string, string, SimgeAdi])[];
-export type VeriBolumu = (typeof VERI_BOLUMLERI)[number][0];
-export const ILK_BOLUM: VeriBolumu = 'siparisler';
-export const bolumAdi = (b: VeriBolumu): string => VERI_BOLUMLERI.find((x) => x[0] === b)?.[1] ?? b;
-export const bolumOku = (v: unknown): VeriBolumu | null => VERI_BOLUMLERI.find((x) => x[0] === v)?.[0] ?? null;
+// --- verinin yerleri: adlar Ayarlar ve raporlar listesindekiyle aynıdır ---
+const BOLUM_ADLARI = {
+  siparisler: 'Satış siparişleri', kisitlar: 'Kısıt listesi', tezgahlar: 'Tezgâhlar', rotalar: 'Ürün ve rota', takvim: 'Takvim ve duruşlar', personel: 'Personel',
+  malzeme: 'Malzeme', fason: 'Fasoncu ve aparat', ayar: 'Ayar süreleri', denetim: 'Veri hataları',
+} as const;
+export type VeriBolumu = keyof typeof BOLUM_ADLARI;
+// Sipariş verisinin yeri Satış siparişleri sayfasıdır; ötekiler Ayarlar ve raporlar'dadır.
+export type VeriYeri = Exclude<VeriBolumu, 'siparisler'>;
+export const bolumAdi = (b: VeriBolumu): string => BOLUM_ADLARI[b];
 
 // --- kaynak verisinin sahibi (222 a) ---
 // Her açılışta sahibinden yeniden kurulan alanlar (sunucu girdi.betik TMI_KAYNAK_ALANLARI): ekranda yalnız okunur. Öteki alanlar (ayar matrisi,
@@ -85,29 +84,6 @@ export function vardiyaSuresi(v: Vardiya): number {
 }
 
 // --- siparişler (sSiparisler) ---
-export type SiparisSuzgeci = 'hepsi' | 'gec' | 'yuksek';
-export const SIPARIS_SUZGECLERI: readonly [SiparisSuzgeci, string][] = [['hepsi', 'Hepsi'], ['gec', 'Gecikenler'], ['yuksek', 'Yüksek öncelik']];
-export type PlanJ = Record<string, { C: number | null; T: number | null }>;
-// Arama sipariş no, ürün kodu ve ürün adında (data-ara).
-export function siparisSuz(l: readonly Siparis[], J: PlanJ, f: SiparisSuzgeci, ara: string, urunAd: (id: string) => string = (id) => id, emirNo: (id: string) => string = (id) => id): Siparis[] {
-  const q = ara.trim().toLocaleLowerCase('tr-TR');
-  return l.filter((s) => {
-    if (f !== 'hepsi' && s.iptal === true) return false;
-    if (f === 'gec') { const j = J[s.id]; if (!j || !(j.T == null || j.T > 0.01)) return false; }
-    if (f === 'yuksek' && s.oncelik !== 1) return false;
-    return !q || `${s.id} ${emirNo(s.id)} ${s.urun} ${urunAd(s.urun)}`.toLocaleLowerCase('tr-TR').includes(q);
-  });
-}
-export type SiparisDurumu = { ad: string; ton: 'pasif' | 'hata' | 'tamam' } | null;
-// 1892 b: iptal edilen emir listede "İptal" durumuyla kalır; planın (eskimiş olsa da) sonucu ona yazılmaz.
-export function siparisDurumu(J: PlanJ | null, id: string, iptal = false): SiparisDurumu {
-  if (iptal) return { ad: 'İptal', ton: 'pasif' };
-  if (!J) return null;
-  const j = J[id];
-  if (!j) return { ad: 'Planda yok', ton: 'pasif' };
-  if (j.T == null) return { ad: 'Planlanmadı', ton: 'hata' };
-  return j.T > 0.01 ? { ad: `${j.T.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sa geç`, ton: 'hata' } : { ad: 'Zamanında', ton: 'tamam' };
-}
 export const ONCELIK: Record<number, [string, 'hata' | 'bilgi' | 'pasif']> = { 1: ['Acil/Yüksek', 'hata'], 2: ['Normal', 'bilgi'], 3: ['Düşük', 'pasif'] };
 
 // --- kısıtlar (d-kisitlar.betik KATALOG; araştırma notu cnc/1-kisitlar.md bölüm 2) ---

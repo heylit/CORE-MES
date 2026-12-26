@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { BildirimSaglayici } from '../../../../../ortak/arayuz/index.ts';
 import { calismaOku } from '../../durum.ts';
-import { ACILIS_OLCEGI, BOS_SECIM, type PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
+import { ACILIS_OLCEGI, BOS_SECIM, altEkranAdresi, type PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
 import type { CalismaKomutu, DegisiklikSecenegi } from '../../kayit.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import type { PlanlamaDeposu } from '../../veri.ts';
@@ -77,6 +78,13 @@ const DEPO: PlanlamaDeposu = {
 export const PLANCI = ['sayfa.recete-rota', PLANLAMA_ISLEMI, 'plan.yaz'];
 export const OKUYAN = ['sayfa.recete-rota', PLANLAMA_ISLEMI];
 
+// Bölüm sayfanın adresindedir (`/plan/ayarlar?yer=`); test ona görünen adıyla gider.
+const BOLUMLER = ['kisitlar', 'tezgahlar', 'rotalar', 'takvim', 'personel', 'malzeme', 'fason', 'ayar', 'denetim'] as const;
+type Bolum = (typeof BOLUMLER)[number];
+const git_: { yap: (b: Bolum) => void } = { yap: () => undefined };
+const ADLAR: Readonly<Record<string, Bolum>> = { 'Kısıtlar': 'kisitlar', 'Tezgâhlar': 'tezgahlar', 'Ürün ve rota': 'rotalar', Takvim: 'takvim', Personel: 'personel', Malzeme: 'malzeme', 'Fason ve aparat': 'fason', 'Ayar matrisi': 'ayar', 'Veri denetimi': 'denetim' };
+export const bolumAc = (ad: string): void => { const b = ADLAR[ad]; if (b === undefined) throw new Error(`bölüm yok: ${ad}`); act(() => { git_.yap(b); }); };
+
 // Ekranı çalışmanın durumunu tutan bir kapla çizer: komut değişikliği kopyaya uygular, kaydeder ve ekranı yeni çalışmayla yeniden çizer
 // (sayfadaki CalismaYazici gibi). `islemler` yoksa yalnız okuyan planlamacıdır (komut null).
 export function ekranAc(secenek: { c?: PlanlamaCalismasi | null; islemler?: string[]; maliyet?: boolean } = {}) {
@@ -85,6 +93,8 @@ export function ekranAc(secenek: { c?: PlanlamaCalismasi | null; islemler?: stri
   const islemler = [...(secenek.islemler ?? PLANCI), ...(secenek.maliyet ? [MALIYET_ISLEMI] : [])];
   const yetki = yetkiKur(islemler);
   function Kap() {
+    const yer = useLocation(); const yonlen = useNavigate(); git_.yap = (b) => { void yonlen(altEkranAdresi({ ekran: 'veri', bolum: b })); };
+    const bolum = BOLUMLER.find((b) => altEkranAdresi({ ekran: 'veri', bolum: b }) === `${yer.pathname}${yer.search}`) ?? 'kisitlar';
     const [c, cYaz] = useState<PlanlamaCalismasi | null>(secenek.c === undefined ? calismaKur() : secenek.c);
     const komut: CalismaKomutu | null = c && yetki.calismaYazabilir ? {
       degistir: (ne, fn, s) => {
@@ -97,8 +107,8 @@ export function ekranAc(secenek: { c?: PlanlamaCalismasi | null; islemler?: stri
       depo: DEPO, calisma: c, komut, yetki, git, yenile: () => undefined, olcek: ACILIS_OLCEGI, olcekSec: () => undefined, kaydir: () => undefined,
       secim: BOS_SECIM, sec,
     };
-    return <VeriVeKisitlar {...o} />;
+    return <VeriVeKisitlar {...o} bolum={bolum} />;
   }
-  const r = render(<BildirimSaglayici><Kap /></BildirimSaglayici>);
+  const r = render(<MemoryRouter><BildirimSaglayici><Kap /></BildirimSaglayici></MemoryRouter>);
   return { ...r, degisiklikler, git, sec };
 }

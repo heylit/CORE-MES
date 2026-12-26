@@ -30,7 +30,7 @@ export const DUZELTME_YERI: Partial<Record<VeriSagligiKategorisi['anahtar'], { y
   'maliyet-doviz': { yol: '/finans', ad: 'Finans (Kur ve faiz şeridi)', islem: 'finans.oku' },
   'terminsiz-emir': { yol: '/siparisler', ad: 'Siparişler', islem: 'siparisler.oku' },
   'arizali-makine': { yol: '/istasyonlar/makineler', ad: 'İstasyonlar > Makineler', islem: 'sayfa.istasyonlar' },
-  'elle-tezgah-ucreti': { yol: '/plan/maliyet', ad: 'Planlama > Maliyetler', islem: 'finans.maliyet-oku' },
+  'elle-tezgah-ucreti': { yol: '/plan/ayarlar?yer=maliyet', ad: 'Planlama > Birim maliyetler', islem: 'finans.maliyet-oku' },
   'ayarcisiz-tezgah': { yol: '/vardiya/personel', ad: 'Vardiya > Vardiya başına personel', islem: 'sayfa.vardiya' },
   'kisi-vardiyasi-merkezde-yok': { yol: '/vardiya/personel', ad: 'Vardiya > Vardiya başına personel', islem: 'sayfa.vardiya' },
 };

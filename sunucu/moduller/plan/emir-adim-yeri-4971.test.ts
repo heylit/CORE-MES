@@ -303,7 +303,7 @@ describe('4971: eski yerin kilidi ve boş süre', () => {
   });
 });
 
-describe('4971 K16: canlı planı dizen çözüm değişmez', () => {
+describe('4971 K16: canlı planı dizen çözümde emrin yeri', () => {
   test('emrin yeri çözüme bir kez girer: gün reçeteden ya da emirden, istasyon ve ortak ürün eskisi gibi', () => {
     const rota = [adim('50', 10, '10', 30), adim('50', 20, null, 0, { fasonId: '7', terminGun: 3 }), adim('50', 30, '10', 30), adim('50', 40, null, 0, { fasonId: '8', terminGun: 4 }), adim('50', 50, '20', 30)];
     const g = cozumGirdisi({
@@ -313,11 +313,10 @@ describe('4971 K16: canlı planı dizen çözüm değişmez', () => {
       istek: { simdi: '2026-10-19T05:00:00Z', kuyruklar: [{ makineId: 100, anahtarlar: ['E-1|10'] }, { makineId: 300, anahtarlar: ['E-1|50'] }], sabitler: [], calisanlar: [] },
     });
     assert.ok(g);
-    const D = (g.st as unknown as { D: { siparisler: Alan[]; urunler: { id: string; rota: Alan[] }[]; fasoncular: { id: string; sureGun: number; hemen?: boolean }[] } }).D;
+    const D = (g.st as unknown as { D: { siparisler: Alan[]; urunler: { id: string; rota: Alan[] }[] } }).D;
     const s = D.siparisler[0]!, u = D.urunler.find((x) => x.id === s['urun'])!;
     assert.equal('adimYeri' in s, false);
-    const gun = (i: number): number => { const f = D.fasoncular.find((x) => x.id === u.rota[i]!['fason'])!; assert.equal(f.hemen, true); return f.sureGun; };
-    assert.deepEqual([gun(1), gun(2), gun(3)], [3, 2, 6]);
+    assert.deepEqual([1, 2, 3].map((i) => [u.rota[i]!['fason'], u.rota[i]!['fasonGun']]), [['7', 3], ['7', 2], ['8', 6]]);
     assert.equal((u.rota[4]!['tezgahlar'] as Alan[])[0]!['id'], '300');
   });
 });
@@ -388,7 +387,9 @@ describe('4984: biten adımın maliyeti ve dış kontrolde geçen gün', () => {
 
   test('K7, K8, K11: dış kontrolde geçen gün bekleme gününden düşer; aşınca bekleme kalmaz', () => {
     assert.deepEqual([DIS(), DIS(3), DIS(4), DIS(9)].map((d) => sure(d)), [96, 24, 0, 0]);
-    assert.equal(sure({ ...basta, opYer: { '1|root|2': { ...FASONDA, gecenGun: 1 } } }), 48, 'fason adımın süresi değişmez');
+    // 5186: gönderilmiş fasonun süresi de gidişinden sayılır.
+    const gidisAni = Date.parse('2026-10-19T07:00:00+03:00');
+    assert.deepEqual([1, 25, 200].map((s) => sure({ ...basta, opYer: { '1|root|2': { ...FASONDA, gidis: new Date(gidisAni - s * 3_600_000).toISOString() } } })), [47, 23, 0]);
     const r = kokpit(DIS(3)).ops;
     assert.ok(r['1.30']!.S < kokpit(DIS()).ops['1.30']!.S);
   });

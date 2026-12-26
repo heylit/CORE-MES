@@ -36,7 +36,7 @@ export const veriAcici = (o: PlanlamaEkranOzellikleri) => (o.altSec ? (bolum?: s
 export function PlanlamaMotoru(o: PlanlamaEkranOzellikleri) {
   const c = o.calisma; const veriAc = veriAcici(o);
   // Çalışma yokken de plan şeridi üstte durur (497/10 a).
-  if (!c) return <><PlanSeridi {...o} gorunum="plan" /><div className="tc-pym"><BosCalisma veriAc={veriAc && (() => veriAc())} /></div></>;
+  if (!c) return <><PlanSeridi {...o} gorunum="plan" /><div className="tc-pym"><BosCalisma veriAc={veriAc && (() => { veriAc('tezgahlar'); })} /></div></>;
   return <Tahta {...o} c={c} />;
 }
 
@@ -153,7 +153,7 @@ function Tahta(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi }) {
             <>
               {p && v && cubuk}
               {!p || !v ? (
-                <BosPlan c={c} cx={cx} planKur={planKur} planYaz={o.yetki.planYaz} veriAc={veriAc && (() => veriAc())} />
+                <BosPlan c={c} cx={cx} planKur={planKur} planYaz={o.yetki.planYaz} veriAc={veriAc && (() => { veriAc('tezgahlar'); })} />
               ) : gorunum === 'genel' ? (
                 <Ozet c={c} p={p} cx={cx} v={v} d={d} r={r} olcek={donem} now={now} secim={secim} sec={sec} mercek="durum" komut={komutKur} kilavuz={null}
                   kilavuzKapat={kilavuzYok}

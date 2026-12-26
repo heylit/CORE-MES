@@ -25,7 +25,7 @@ const maliyetKaydi = () => [{ anahtar: PLANLAMA_ANAHTARI, bicim: 'json' as const
 
 // Tembel sekme parçaları önceki testin yarım kalan yüklemesinden yarım modül almasın diye önce yüklenir (4246 D2 tuzağı).
 beforeAll(async () => {
-  await Promise.all([import('./bolumlu-sayfalar.tsx'), import('./siparis/index.tsx'), import('./maliyet/index.tsx'), import('./kokpit/index.tsx')]);
+  await Promise.all([import('./siparis/index.tsx'), import('./maliyet/index.tsx'), import('./kokpit/index.tsx')]);
 }, 30000);
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); casus.mockClear(); });
@@ -83,15 +83,6 @@ describe("4246 Kokpit geçişleri", () => {
 // Maliyet ve fason ekranları uydurma çalışmanın gününe bakar; saat o güne sabitlenir (maliyet.test.tsx ile aynı).
 describe('4246 Kokpit geçişleri (maliyet verisi)', () => {
   saatiSabitle(() => ornekCalisma());
-
-  it("Maliyetler: hücre açılımındaki S1 Kokpit'te seçeneği Kokpit'i S1 seçili açar", async () => {
-    sunucuKur(YONETICI, maliyetKaydi());
-    ac('/plan/maliyet');
-    fireEvent.click(await screen.findByRole('button', { name: /^S1, Tezgâh: / }, BEKLE));
-    fireEvent.click(within(screen.getByRole('region', { name: 'S1 · Tezgâh' })).getByRole('button', { name: /^S1 Kokpit'te/ }));
-    expect(verilenSiparis()).toBe('S1');
-    await kokpitte();
-  }, 30000);
 
   it("Fason: fasoncu günü açılımındaki S1 Kokpit'te seçeneği Kokpit'i S1 seçili açar", async () => {
     sunucuKur(PLANLAMACI, maliyetKaydi());

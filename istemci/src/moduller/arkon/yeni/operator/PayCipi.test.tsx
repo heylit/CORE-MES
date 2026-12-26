@@ -9,7 +9,7 @@ vi.mock('../../../../ortak/veri/api.ts', async (asil) => {
   return { ...a, api: { ...(a['api'] as object), get: (yol: string) => { veri.yol.push(yol); return Promise.resolve({ paylar: veri.paylar }); } } };
 });
 vi.mock('../../../../ortak/veri/oturum.ts', async (asil) => ({ ...(await asil<Record<string, unknown>>()), useOturum: () => ({ data: { id: 8 } }) }));
-const { PayCipi } = await import('./Operator.tsx');
+const { PayCipi } = await import('./PayCipi.tsx');
 
 afterEach(() => { cleanup(); veri.yol = []; });
 

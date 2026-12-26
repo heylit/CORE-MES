@@ -50,23 +50,23 @@ beforeEach(() => { ufukKur({ ufukGun: 63 }); });
 afterEach(() => { ufukKur(null); });
 
 describe('PlanlamaMotoru', () => {
-  it('çalışma yoksa söyler: üç adım, pasif Planı kur ve Veri ve kısıtlar, sayı yok; plan çubuğu üstte (489/2 c, 497/10 a)', async () => {
+  it('çalışma yoksa söyler: üç adım, pasif Planı kur ve Plan verisi, sayı yok; plan çubuğu üstte (489/2 c, 497/10 a)', async () => {
     ac({ c: null });
     expect(await screen.findByRole('toolbar', { name: 'Plan çubuğu' })).toBeTruthy();
     const kart = screen.getByText('Planlama çalışması yok.').parentElement as HTMLElement;
     expect(within(kart).getAllByRole('listitem').map((x) => x.querySelector('span > b')?.textContent)).toEqual(['Planı kur', 'Sorunlara bak', 'Karar ver']);
     expect(within(kart).getByRole('button', { name: 'Planı kur' }).getAttribute('aria-disabled')).toBe('true');
-    expect(within(kart).getByRole('button', { name: 'Veri ve kısıtlar' }).getAttribute('aria-disabled')).toBe('true');
+    expect(within(kart).getByRole('button', { name: 'Plan verisi' }).getAttribute('aria-disabled')).toBe('true');
     expect(screen.queryByText(/tezgâh,/)).toBeNull();
   });
 
-  it('çalışma var, plan yoksa eski kart: kaydın sayıları, üç adım; Planı kur ve Veri ve kısıtlar pasif; görünüm çubuğu yok', () => {
+  it('çalışma var, plan yoksa eski kart: kaydın sayıları, üç adım; Planı kur ve Plan verisi pasif; görünüm çubuğu yok', () => {
     ac({ c: { ...ornekCalisma(), plan: null } as PlanlamaCalismasi });
     expect(screen.getByText('Plan henüz kurulmadı')).toBeTruthy();
     expect(document.querySelector('.tc-pym-bos-genis > span')?.textContent).toBe('5 tezgâh, 3 sipariş, 8 işlem, 17 personel.');
     expect(screen.getAllByRole('listitem').map((x) => x.querySelector('b + span b')?.textContent ?? x.querySelector('span > b')?.textContent)).toEqual(['Planı kur', 'Sorunlara bak', 'Karar ver']);
     for (const b of screen.getAllByRole('button', { name: 'Planı kur' })) expect(b.getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Veri ve kısıtlar' }).getAttribute('title')).toBe(`Veri ve kısıtlar: ${YOK_NOTU}`);
+    expect(screen.getByRole('button', { name: 'Plan verisi' }).getAttribute('title')).toBe(`Plan verisi: ${YOK_NOTU}`);
     expect(screen.queryByRole('toolbar', { name: 'Görünüm' })).toBeNull();
     // Plan yokken değişiklik özeti çizilmez (ölçülecek plan yok); çubuk "Plan yok" der.
     expect(document.querySelector('[data-degisiklik-ozeti]')).toBeNull();

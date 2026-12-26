@@ -141,7 +141,7 @@ describe('plan girdisi: çok katmanlı emrin düğümleri montaj bağıyla (1476
     const g = cozumGirdisi({
       calisma: calisma(D0), kayit: KAYIT, kaynak: { durum: durum(fasonlu), ek: null },
       istek: { simdi: '2026-10-19T05:00:00Z', kuyruklar: [{ makineId: 100, anahtarlar: ['UE-7|1010', 'UE-7|1020', 'UE-7|10'] }], sabitler: [], calisanlar: [] },
-    }) as unknown as { st: { D: { siparisler: Siparis[]; urunler: { id: string; rota: { k: string; fason?: string; tezgahlar?: unknown[] }[] }[]; fasoncular: { id: string; sureGun: number }[] } } } | null;
+    }) as unknown as { st: { D: { siparisler: Siparis[]; urunler: { id: string; rota: { k: string; fason?: string; fasonGun?: number; tezgahlar?: unknown[] }[] }[] } } } | null;
     assert.ok(g);
     const D = g.st.D;
     const sip = Object.fromEntries(D.siparisler.map((x) => [x.id, x]));
@@ -149,21 +149,24 @@ describe('plan girdisi: çok katmanlı emrin düğümleri montaj bağıyla (1476
     assert.equal(sip['7']!.urun, '50', 'kök emrin ürünü değişmez');
     assert.equal(sip['7-Y1-Y1']!.urun, '70', 'fasonsuz düğüm değişmez');
     const rota = D.urunler.find((u) => u.id === '60#7-Y1')!.rota;
-    assert.deepEqual([rota[0]!.fason, rota[1]!.fason], [undefined, '~60#7-Y1.20']);
+    assert.deepEqual([rota[0]!.fason, rota[1]!.fason], [undefined, '5']);
     assert.deepEqual(rota[1]!.tezgahlar, []);
     assert.equal(D.urunler.find((u) => u.id === '60')!.rota[1]!.fason, undefined, 'ortak ürün rotası değişmez');
-    assert.equal(D.fasoncular.find((f) => f.id === '~60#7-Y1.20')!.sureGun, 4);
+    assert.equal(rota[1]!.fasonGun, 4);
   });
 
   test('1559 a reddedilen: düğüm rotasında olmayan op numarası ve fasonsuz adım fason kurmaz; termin günü yoksa varsayılan 7 gün', () => {
     const yerli = (adimlar: Dugum['adimlar']) => cozumGirdisi({
       calisma: calisma(D0), kayit: KAYIT, kaynak: { durum: durum([{ ...DUGUMLER[1]!, adimlar }]), ek: null },
       istek: { simdi: '2026-10-19T05:00:00Z', kuyruklar: [{ makineId: 100, anahtarlar: ['UE-7|1010', 'UE-7|10'] }], sabitler: [], calisanlar: [] },
-    }) as unknown as { st: { D: { siparisler: Siparis[]; fasoncular?: { id: string; sureGun: number }[] } } };
+    }) as unknown as { st: { D: { siparisler: Siparis[] } } };
     const yok = yerli([{ opNo: 1010, kaynakOpNo: 10, durum: 'bekliyor' }, { opNo: 1020, kaynakOpNo: 99, durum: 'bekliyor', fasonId: '5', terminGun: 4 }]);
     assert.equal(yok.st.D.siparisler.find((x) => x.id === '7-Y1')!.urun, '60', 'rotada karşılığı olmayan adım için kopya kurulmaz');
     assert.equal(yerli(DUGUMLER[1]!.adimlar).st.D.siparisler.find((x) => x.id === '7-Y1')!.urun, '60');
     const varsayilan = yerli([{ opNo: 1010, kaynakOpNo: 10, durum: 'bekliyor', fasonId: '5', terminGun: null }]);
-    assert.equal(varsayilan.st.D.fasoncular!.find((f) => f.id === '~60#7-Y1.10')!.sureGun, 7);
+    assert.equal(varsayilan.st.D.siparisler.find((x) => x.id === '7-Y1')!.urun, '60#7-Y1');
+    // Firma '5' fason listesinde yok: adım firmasız hatta motorun fason süresiyle durur.
+    const cx = motorYukle().compile(varsayilan.st as never) as unknown as { byId: Record<string, { c: { m: string }[] }>; FS: Record<string, { sureGun: number }> };
+    assert.deepEqual([cx.byId['7-Y1.10']!.c[0]!.m, cx.FS['~belirsiz']!.sureGun], ['@~belirsiz', 7]);
   });
 });

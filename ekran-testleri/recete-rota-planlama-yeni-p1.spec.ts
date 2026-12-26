@@ -152,62 +152,19 @@ test.describe('P1d Yan panel', () => {
   });
 });
 
-// 3308-2 a: Veri ikinci menüde ayrı sayfadır (`/plan/veri?bolum=`); geçmişin iki bölümü (değişiklik defteri, değişiklik izi) içindedir.
-// Eski adresler (`/plan?ekran=veri`, `/plan?ekran=gecmis`, `/plan/studio`) yeni yerine yönlenir. Örnek veride çalışma olmayabilir.
-const VERI_BOLUMLERI = ['Siparişler', 'Kısıtlar', 'Tezgâhlar', 'Ürün ve rota', 'Takvim', 'Personel', 'Malzeme', 'Fason ve aparat', 'Ayar matrisi', 'Veri denetimi'];
-test.describe('3308 Veri sayfası', () => {
-  test('Veri: ikinci menüden açılır, on bölüm ve geçmişin iki bölümü gezilir; sayfa taşmaz, yazma gitmez', async ({ page, ac, ag }) => {
-    await ac('/plan/sevkiyat');
-    // Eski sayfa adresi veri yüklenince yeni sayfaya yönlenir; yönlenme bitmeden basılan bağlantı onun altında kalıyordu.
-    await expect(page).toHaveURL(/\/plan\/siparisler\?bakis=takvim$/);
-    await page.getByRole('navigation', { name: 'Planlama menüsü' }).getByRole('link', { name: /^Plan verisi$/ }).click();
-    await expect(page).toHaveURL(/\/plan\/veri$/);
-    await expect(page.locator('[data-parca="veri"]')).toBeVisible();
-    const menu = page.getByRole('navigation', { name: 'Veri ve kısıtlar' });
-    await expect(menu.getByRole('button')).toHaveText([...VERI_BOLUMLERI, 'Değişiklik defteri', 'Değişiklik izi'].map((b) => new RegExp(`^${b}`)));
-    for (const b of [...VERI_BOLUMLERI, 'Değişiklik defteri', 'Değişiklik izi']) {
-      await menu.getByRole('button', { name: new RegExp(`^${b}`) }).click();
-      await expect(menu.getByRole('button', { name: new RegExp(`^${b}`) })).toHaveAttribute('aria-current', 'page');
-      await tasmaz(page);
-    }
-    await expect(page).toHaveURL(/\/plan\/veri\?bolum=iz$/);
-    expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/oturum'))).toEqual([]);
-  });
-
-  test('Eski adresler yeni yerine yönlenir', async ({ page, ac }) => {
-    await ac('/plan?ekran=veri&bolum=kisitlar');
-    await expect(page).toHaveURL(/\/plan\/veri\?bolum=kisitlar$/);
-    await ac('/plan?ekran=gecmis&bolum=iz');
-    await expect(page).toHaveURL(/\/plan\/veri\?bolum=iz$/);
-    await ac('/plan/studio');
-    await expect(page).toHaveURL(/\/plan$/);
-  });
-});
-
-
-
 // Motorun css'i sayfada yüklü kalır; tahta kartları başka parçanın önekini kullanınca maliyet sayfaları plan çubuğunun üstüne binip tıklanmaz oldu.
 test.describe('Motordan sonra öteki sayfalar', () => {
-  test('Motor açıldıktan sonra maliyet sayfalarının başlığı plan çubuğunun altında kalır ve tıklanır', async ({ page, ac }) => {
-    await ac('/plan');
-    const serit = page.getByRole('navigation', { name: 'Planlama menüsü' });
-    // Maliyet sekmeli sayfadır (4246): Genel gider onun sekmesidir.
-    const tikla = {
-      Maliyet: () => serit.getByRole('link', { name: /^Maliyet/ }),
-      'Genel gider': () => page.getByRole('tablist', { name: 'Maliyet bölümleri' }).getByRole('tab', { name: /^Genel gider/ }),
-    };
-    for (const ad of ['Maliyet', 'Genel gider'] as const) {
-      await tikla[ad]().click();
-      const baslik = page.locator('.tc-py-gorunum').getByRole('heading', { level: 2 }).first();
-      const cubuk = page.getByRole('toolbar', { name: 'Plan çubuğu' });
+  test('Motor açıldıktan sonra maliyet yerleri açılır, başlıkları tıklanır', async ({ page, ac }) => {
+    await ac('/plan/plan');
+    await expect(page.locator('[data-gorunum="plan"]')).toBeVisible();
+    await page.getByRole('navigation', { name: 'Planlama menüsü' }).getByRole('link', { name: /^Ayarlar ve raporlar/ }).click();
+    const liste = page.getByRole('navigation', { name: 'Ayarlar ve raporlar', exact: true });
+    for (const ad of ['Birim maliyetler', 'Genel gider'] as const) {
+      await expect(page.getByRole('heading', { name: 'Ayarlar ve raporlar', level: 1 })).toBeVisible({ timeout: 20_000 });
+      if (!(await liste.isVisible())) await page.getByRole('link', { name: 'Bütün ayarlar' }).click();
+      await liste.getByRole('link', { name: new RegExp(`^${ad}`) }).click();
+      const baslik = page.getByRole('heading', { level: 2, name: ad });
       await expect(baslik).toBeVisible({ timeout: 20_000 });
-      await expect(cubuk).toBeVisible();
-      // Görünüm değişirken çubuk ve başlık bir an yeniden çizilir; tek anlık ölçüm o anda boş kutu okuyabilir.
-      await expect.poll(async () => {
-        const c = await cubuk.boundingBox();
-        const b = await baslik.boundingBox();
-        return c && b ? b.y - (c.y + c.height) : null;
-      }).toBeGreaterThanOrEqual(0);
       await expect(baslik).not.toHaveCSS('pointer-events', 'none');
     }
   });

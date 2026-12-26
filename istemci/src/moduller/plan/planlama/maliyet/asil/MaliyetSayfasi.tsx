@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Dugme, Girdi, Rozet, Secim, Simge } from '../../../../../ortak/arayuz/index.ts';
 import { SatirFormu, useSatirHatalari, type SatirHatalari } from '../../ortak/satir-formu/SatirFormu.tsx';
 import { planGuncel } from '../../durum.ts';
-import type { PlanlamaGorunumu } from '../../gorunumler.ts';
+import { ayarYolu, type PlanlamaGorunumu } from '../../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import {
   agAyar, birimMaliyet, fasonTalasId, fiyatliFasoncular, kgFiyatlari, kgSatiri, malzemeler, mesaiSistemi, ML_CINS, ML_FORM,
@@ -13,30 +13,46 @@ import {
   ayarlar, beklemeAcikYaz, erkenSevkYaz, fasonAlanYaz, fasonFiyatAlani, kgAlanYaz, kgEkleYaz, kgSilYaz, kgVarMi, maliyetAyariYaz, netKgYaz, talasYaz,
   tezUcretYaz, ucretYaz, vadeBasYaz, type Yaz,
 } from '../yazmalar.ts';
-import { Alan, AltNot, AsilKart, Kilit, Not, SayiGir, Segment } from './girdi.tsx';
+import { Alan, AltNot, AsilKart, Not, SayiGir, Segment } from './girdi.tsx';
 import { planDisi } from '../../tipler.ts';
 import type { EmirNo } from '../../ortak/emir-no.ts';
 
-// Maliyetler sayfasının "Tüm satırlar"ı: bugünkü sayfanın kartları (zu-yan-sayfalar sMaliyetler, ymBeklemeKart; zv-termin "Bu planın bütün
-// maliyeti"; zz6 genel gider ve mesai bedeli satırları). Girdiler satır içidir; her biri tek değişiklik yazar.
+// Maliyet kartları (zu-yan-sayfalar sMaliyetler, ymBeklemeKart; zv-termin "Bu planın bütün maliyeti"; zz6 genel gider ve mesai bedeli
+// satırları). Girdiler satır içidir; her biri tek değişiklik yazar.
 
-interface Ozellik { c: PlanlamaCalismasi; b: MaliyetBaglami | null; para: boolean; yaz: Yaz | null; kim: string; git: (g: PlanlamaGorunumu) => void; emirNo?: EmirNo }
 const sayiOf = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const yazar = (yaz: Yaz | null): Y => (f) => (yaz ? f(yaz) : false);
 
-export function MaliyetSayfasi({ c, b, para, yaz, kim, git, emirNo = (j) => j }: Ozellik) {
+// Bir saatin, kilonun ve parçanın kaça geldiği.
+export function BirimMaliyetKartlari({ c, yaz, kim, git }: { c: PlanlamaCalismasi; yaz: Yaz | null; kim: string; git: (g: PlanlamaGorunumu) => void }) {
+  const kapali = !yaz; const y = yazar(yaz);
+  return (
+    <>
+      <TezgahKarti c={c} kapali={kapali} y={y} />
+      <div className="tc-pyk-iki">
+        <IscilikKarti c={c} kapali={kapali} y={y} git={git} />
+        <FasonFiyatKarti c={c} kapali={kapali} y={y} />
+      </div>
+      <KgKarti c={c} kapali={kapali} y={y} kim={kim} />
+      <TalasKarti c={c} kapali={kapali} y={y} kim={kim} />
+    </>
+  );
+}
+
+// Planın toplamı, neyi en aza indirdiği ve buna giren bekleme ile erken sevk kuralları.
+export function PlanMaliyetKartlari({ c, b, yaz, emirNo = (j) => j }: { c: PlanlamaCalismasi; b: MaliyetBaglami | null; yaz: Yaz | null; emirNo?: EmirNo }) {
   const D = c.D;
   const Y = ymAyar(D);
-  const kapali = !yaz || !para;
-  const y = (f: (z: Yaz) => boolean): boolean => (yaz ? f(yaz) : false);
+  const kapali = !yaz; const y = yazar(yaz);
   const bedelDegil = agAyar(D).kip !== 'bedel';
   // Plan amacı motor ayarıdır (771 a, 773 a); sunucu çalışmaya güncel ayarı yazar, burada yalnız gösterilir.
   const amac = (
     <AsilKart simge="target" baslik="Plan neyi en aza indirir">
       <div className="tc-pyk-sira">
         <Segment ad="Plan amacı" secenek={[['tl', 'Tek TL toplamı'], ['sira', 'Önce gecikme (sıralı)']]} deger={Y.amac} kapali sec={() => undefined} />
-        <Link to="/plan/motor-ayarlari">Motor ayarlarında değiştir</Link>
+        <Link to={ayarYolu('motor')}>Motor ayarlarında değiştir</Link>
         <Alan ad="Tampon riski katsayısı">
-          {para ? <SayiGir deger={Y.risk} ad="Tampon riski katsayısı" max={1} bosOlmaz kapali={kapali} yaz={(v) => y((z) => maliyetAyariYaz(z, D, 'risk', v))} /> : <b className="tc-pyk-mono">{sayi(Y.risk, 2)}</b>}
+          <SayiGir deger={Y.risk} ad="Tampon riski katsayısı" max={1} bosOlmaz kapali={kapali} yaz={(v) => y((z) => maliyetAyariYaz(z, D, 'risk', v))} />
         </Alan>
       </div>
       <Not>
@@ -47,18 +63,10 @@ export function MaliyetSayfasi({ c, b, para, yaz, kim, git, emirNo = (j) => j }:
       </Not>
     </AsilKart>
   );
-  if (!para) return <>{amac}<Kilit ad="Maliyetler" /></>;
   return (
     <>
-      {b && <PlanMaliyetKarti b={b} />}
+      {b ? <PlanMaliyetKarti b={b} /> : <Not>Plan kurulunca toplam maliyeti burada görünür.</Not>}
       {amac}
-      <TezgahKarti c={c} kapali={kapali} y={y} />
-      <div className="tc-pyk-iki">
-        <IscilikKarti c={c} kapali={kapali} y={y} git={git} />
-        <FasonFiyatKarti c={c} kapali={kapali} y={y} />
-      </div>
-      <KgKarti c={c} kapali={kapali} y={y} kim={kim} />
-      <TalasKarti c={c} kapali={kapali} y={y} kim={kim} />
       <BeklemeKarti c={c} kapali={kapali} y={y} />
       <ErkenSevkKarti c={c} kapali={kapali} y={y} emirNo={emirNo} />
     </>
@@ -98,7 +106,7 @@ function PlanMaliyetKarti({ b }: { b: MaliyetBaglami }) {
         </table>
       </div>
       <Not>
-        Siparişler sayfasındaki kâr aynı kalemlerden hesaplanır. Malzeme ve talaş plana göre değişmez (sabit); diğerleri plan amacına girer ve plan bunların toplamını en aza indirir.
+        Satış siparişleri'ndeki kâr aynı kalemlerden hesaplanır. Malzeme ve talaş plana göre değişmez (sabit); diğerleri plan amacına girer ve plan bunların toplamını en aza indirir.
         {t.eksik > 0 && <b> {String(t.eksik)} siparişin maliyeti eksik veri yüzünden tam değil.</b>}
         {!planGuncel(b.c) && ' Veri plandan sonra değişti; plan yeniden çözülünce güncellenir.'}
       </Not>
@@ -147,7 +155,7 @@ function IscilikKarti({ c, kapali, y, git }: { c: PlanlamaCalismasi; kapali: boo
         <Alan ad="Ayarcı ücreti TL/sa"><SayiGir deger={sayiOf(A.ayarciUcret)} ad="Ayarcı ücreti" adim={10} max={100000} bosOlmaz kapali={kapali} yaz={(v) => v !== null && y((z) => ucretYaz(z, D, 'ayarciUcret', v))} /></Alan>
         <Alan ad="Operatör ücreti TL/sa"><SayiGir deger={Y.operatorUcret} ad="Operatör ücreti TL/sa" adim={10} yer="makineye dahil" kapali={kapali} yaz={(v) => y((z) => maliyetAyariYaz(z, D, 'operatorUcret', v))} /></Alan>
         {kisi
-          ? <Alan ad="Mesai bedeli"><button type="button" className="tc-pyk-bag" onClick={() => { git('mesaiplan'); }}>grup saat maliyetinden (bugün bilinmiyor), Ek mesai planı</button></Alan>
+          ? <Alan ad="Mesai bedeli"><button type="button" className="tc-pyk-bag" onClick={() => { git('mesaiplan'); }}>grup saat maliyetinden (bugün bilinmiyor), Kapasite</button></Alan>
           : <>
             <Alan ad="Mesai ücreti TL/sa"><SayiGir deger={sayiOf(A.mesaiUcret)} ad="Mesai ücreti" adim={10} max={100000} bosOlmaz kapali={kapali} yaz={(v) => v !== null && y((z) => ucretYaz(z, D, 'mesaiUcret', v))} /></Alan>
             <Alan ad="Ek mesai çarpanı"><SayiGir deger={Y.mesaiCarpan} ad="Ek mesai çarpanı" min={1} max={3} yer="1" bosOlmaz kapali={kapali} yaz={(v) => y((z) => maliyetAyariYaz(z, D, 'mesaiCarpan', v))} /></Alan>

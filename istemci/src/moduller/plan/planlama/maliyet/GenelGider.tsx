@@ -8,9 +8,9 @@ import { amortFormu, amortismanEksik, kalemDegisFormu, tezBilgiFormu } from './f
 import {
   anahtarAdi, baslangicMs, genelGiderHesabi, kalemTutari, kisaTl, maliyetSistemi, takvimKur, tl, YOK, type GenelGiderHesabi, type GiderKalemi, type TezgahGiderSatiri,
 } from './kurallar.ts';
-import { PARA_KILIDI } from './Maliyetler.tsx';
 import { hucreKoy, IsiSayfasi, kdOran, yazici, type Acilim, type Hucre, type IsiBos, type IsiSatiri, type IsiVerisi } from './ortak.tsx';
 
+const PARA_KILIDI: IsiBos = { bos: 'Tutarları yalnız maliyet görme yetkisi olanlar görür.', bosSimge: 'lock' };
 interface Satir { f: (z: TezgahGiderSatiri) => number | null; kalem: GiderKalemi | null }
 
 export function genelGiderBaglami(c: PlanlamaCalismasi | null): GenelGiderHesabi | null {
@@ -72,7 +72,7 @@ export function GenelGider(o: PlanlamaEkranOzellikleri) {
     const D = c.D;
     const tz = D.tezgahlar.filter((t) => (t.grup ?? '') === ck);
     const cel = r.h[ck];
-    const sec = [{ ad: 'Maliyetler', etki: 'Bu payın siparişlerin maliyetine nasıl girdiğini gösterir.', simge: 'lira' as const, yap: () => { o.git('maliyet'); } }];
+    const sec = [{ ad: 'Birim maliyetler', etki: 'Bu payın siparişlerin maliyetine nasıl girdiğini gösterir.', simge: 'lira' as const, yap: () => { o.git('maliyet'); } }];
     if (!r.veri.kalem) {
       const eks = amortismanEksik(D).find((id) => tz.some((t) => t.id === id));
       const t = eks ?? tz[0]?.id;
@@ -98,5 +98,5 @@ export function GenelGider(o: PlanlamaEkranOzellikleri) {
     };
   };
 
-  return <IsiSayfasi ad="Genel gider ve amortisman" simge="layers" veri={V} acilim={acilim} planEski={c !== null && c.plan !== null && !planGuncel(c)} iyilestir={o.yetki.planYaz} tum={c ? <GiderSayfasi c={c} G={v} para={o.yetki.maliyetOku} yaz={yazabilir ? yaz : null} git={o.git} /> : null} />;
+  return <IsiSayfasi basliksiz ad="Genel gider" simge="layers" veri={V} acilim={acilim} planEski={c !== null && c.plan !== null && !planGuncel(c)} iyilestir={o.yetki.planYaz} tum={c ? <GiderSayfasi c={c} G={v} para={o.yetki.maliyetOku} yaz={yazabilir ? yaz : null} git={o.git} /> : null} />;
 }

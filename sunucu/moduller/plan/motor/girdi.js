@@ -641,7 +641,7 @@ function kolAraligi(kol, adimSayisi) {
    emri durumu (durum.emirler) ya da kayıttaki kopyası: { orders: [{ id, status }], opStatus: { "emir|root|sıra": durum } }. Sıra adımın
    rotadaki yeridir (1'den, seq sırasıyla; iş emirleri rotadan bu sırayla açılır). Bütün adımı biten emir de düşer. k: rotalar. */
 function tmiBitenler(emirler, D, k = null) {
-  const y = { siparis: {}, adim: {}, firma: {}, firmaKim: {}, ust: {}, kol: {}, kolDisi: {}, bekleKalan: {}, kontrolGecen: {} };
+  const y = { siparis: {}, adim: {}, firma: {}, firmaKim: {}, ust: {}, kol: {}, kolDisi: {}, bekleKalan: {}, kontrolGecen: {}, fasonGidis: {} };
   if (!emirler || typeof emirler !== 'object') return y;
   for (const o of emirler.orders || []) if (o && (o.status === 'tamam' || o.status === 'iptal')) y.siparis[String(o.id)] = 1;
   /* 3511: bölünen emrin yeni partisi üst emrine bağlıdır (parentId); üst emrin adımına bildirilen bekleme partiye bu bağla geçer (ustBeklemesiUygula) */
@@ -693,6 +693,9 @@ function tmiBitenler(emirler, D, k = null) {
   for (const { sid, i, y: x } of emirAdimYerleri(k, emirler)) {
     const a = x.kontrolDisi && x.fasonId == null && +x.gecenGun > 0 && sip[sid] && ((urun[sip[sid].urun] || {}).rota || [])[i];
     if (a) y.kontrolGecen[`${sid}.${a.k}`] = +x.gecenGun;
+    /* 5186: gönderilmiş fasonun gidişi; engine.js tFason yeni çıkış beklemez, süreyi gidişten sayar */
+    const g = x.gidis != null && D ? tmiSaat(D, x.gidis) : null, f = g != null && sip[sid] && ((urun[sip[sid].urun] || {}).rota || [])[i];
+    if (f) y.fasonGidis[`${sid}.${f.k}`] = g;
   }
   return y;
 }
@@ -715,6 +718,7 @@ function bitenUygula(st, b) {
   if (Object.keys(b.adim).length) st.bitti = Object.assign({}, st.bitti || {}, b.adim);
   if (b.bekleKalan && Object.keys(b.bekleKalan).length) st.bekleKalan = Object.assign({}, st.bekleKalan || {}, b.bekleKalan);
   if (b.kontrolGecen && Object.keys(b.kontrolGecen).length) st.kontrolGecen = b.kontrolGecen;
+  if (b.fasonGidis && Object.keys(b.fasonGidis).length) st.fasonGidis = b.fasonGidis;
   if (kolVar) { st.kol = b.kol; st.kolDisi = b.kolDisi; }
   if (Object.keys(b.adim).length || kolVar) tmEksikYaz(st);
   if (b.ust && st.adimBekle && Object.keys(b.ust).length) ustBeklemesiUygula(st, b);

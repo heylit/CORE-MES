@@ -92,9 +92,10 @@ const FASON_BEKLEME='~bekleme';
 const FASON_BEKLEME_AD='Bekleme';
 const satinAlinmazHatMi=f=>disKontrolHattiMi(f)||!!(f&&(f.satinAlinmaz||f.id===FASON_BEKLEME));
 function fasonBelirsizi(w){const g=w&&+w.fasonGun>0?+w.fasonGun:FASON_VARSAYILAN_GUN;return {id:FASON_BELIRSIZ,ad:FASON_BELIRSIZ_AD,hemen:true,sureGun:g,kapasite:null};}
-/* 4381 a: fasonun dönüş süresi (gün) adımındır: işlemin günü (c.gun: adımın termin günü, yoksa ayarın fason günü), yoksa hattın süresi
-   (sunucu çözümünün adım başına hattı), yoksa yok; dış kontrolde geçen gün (c.gecen) düşülür (emirler.js disKontrolGunu); firmaya senaryoda
-   eklenen gecikme (ekGun, olay 'fason') üstüne eklenir */
+/* Gönderilmiş fason (5186): süresi (saat) gidişinden sayılır, geçtiyse beklenmez */
+const gidistenDonus=(r,sure,c,now)=>r+Math.max(0,c.gidis+sure-now);
+/* 4381 a: fasonun dönüş süresi (gün) adımındır: işlemin günü (c.gun: adımın termin günü, yoksa ayarın fason günü), yoksa hattın süresi,
+   yoksa yok; dış kontrolde geçen gün (c.gecen) düşülür; firmaya senaryoda eklenen gecikme (ekGun, olay 'fason') üstüne eklenir */
 function donusGunu(c,f,yok){return Math.max(0,(+(c&&c.gun)||+(f&&f.sureGun)||yok)-(+(c&&c.gecen)||0))+(+(f&&f.ekGun)||0);}
 function mesaiCarpani(D){const c=D&&D.planTL?+D.planTL.mesaiCarpan:NaN;return c>0?c:MESAI_CARPANI;}
 /* B-2483-12: ek mesai haftası pazartesi başlar (sunucu kurallar.ts haftaBasi ile aynı); gün plan başlangıcından sayılır */
@@ -133,6 +134,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {any} [bitti]
     @property {Record<string, number>} [bekleKalan]
     @property {Record<string, number>} [kontrolGecen] 4362: bitmemiş dış kontrol adımında geçen gün
+    @property {Record<string, number>} [fasonGidis] 5186: gönderilmiş, dönmemiş fason adımın gidişi (saat)
     @property {any} [wipP]
     @property {any} [sabitYer]
     @property {Record<string, string>} [yersiz] 4869: sunucuda vardiyası tanımsız tezgâhın kuyruğundaki iş -> tezgâhı
@@ -412,10 +414,11 @@ function compile(st){olcekKur(st.w);
       const tb=devirPartisi(o.transfer,ad,A.transferOran);
       const c=[];
       /* 4381 a: firmalı fason (çıkış günlü hat) da adımın gününü taşır: termin günü, yoksa ayarın fason günü; firmanın süresi okunmaz.
-         Hemen çıkan hat (firmasız, dış kontrol, sunucu çözümünün adım başına hattı) gününü kendi taşır */
+         Hemen çıkan hat (ek adımın fason beklemesi) gününü kendi taşır */
       if(o.fason){const f=fasonFirmasi(o,id),h=FS[f];c.push((f===FASON_BELIRSIZ||f===FASON_DIS_KONTROL)&&+o.fasonGun>0?{m:'@'+f,fas:1,gun:+o.fasonGun}
         :h&&!h.hemen?{m:'@'+f,fas:1,gun:+o.fasonGun>0?+o.fasonGun:FS[FASON_BELIRSIZ].sureGun}:{m:'@'+f,fas:1});
-        if(st.kontrolGecen&&st.kontrolGecen[id]>0)c[0].gecen=st.kontrolGecen[id];}
+        if(st.kontrolGecen&&st.kontrolGecen[id]>0)c[0].gecen=st.kontrolGecen[id];
+        if(st.fasonGidis&&st.fasonGidis[id]!=null)c[0].gidis=st.fasonGidis[id];}
       const tezgahta=t=>{const mm=M[t.id];const cyc=(+t.cevrim||0)/60*x/(1-mm.pay);
         return {m:t.id,run:sureAdedi(os,ad)*cyc/mm.verim+(p===0?ekS:0),cyc:cyc/mm.verim,su:(+t.ayar||0)/60,tbRun:sureAdedi(os,tb,true)*cyc/mm.verim,pay:mm.pay};};
       if(!o.fason)for(const t of ep?adaylar.filter(t=>t.id===ep.m):adaylar)c.push(tezgahta(t));
@@ -749,7 +752,9 @@ function predBound(o,cx,ctx){
 /** @param {any} [o] @param {any} [c] @param {Derleme} [cx] @param {any} [ctx] @param {any} [b] */
 function tFason(o,c,cx,ctx,b){
   const f=cx.FS[c.m.slice(1)];if(!f)return null;let r=b.s,why=b.why;
-  /* hemen çıkan fason (sunucu, CA-2): öncülün bitişinde çıkar, süresi kadar sonra döner */
+  /* gönderilmiş fason yeni çıkış ve boş yer beklemez; dönene kadar firmada yer tutar */
+  if(c.gidis!=null){const ret=gidistenDonus(r,donusGunu(c,f,FASON_VARSAYILAN_GUN)*24,c,cx.st.now);return {id:o.id,job:o.job,m:c.m,fas:1,S:r,Su:r,C:ret,lot1:ret,su:0,run:ret-r,cost:f.fiyat!=null?f.fiyat*o.adet:null,why,...(f.id===FASON_BELIRSIZ?{gk:+c.gun>0?'rota':'ayar'}:{})};}
+  /* hemen çıkan hat (firmasız, dış kontrol, bekleme): öncülün bitişinde çıkar, süresi kadar sonra döner */
   if(f.hemen){const ret=r+donusGunu(c,f,0)*24;const y={id:o.id,job:o.job,m:c.m,fas:1,S:r,Su:r,C:ret,lot1:ret,su:0,run:ret-r,cost:null,why};
     /* firmasız adımın süresi nereden geldi: notlar kullanıcıyı değiştirebileceği yere yönlendirir (kancalar.js sipariş ve elle termini yazar) */
     if(f.id===FASON_BELIRSIZ)y.gk=+c.gun>0?'rota':'ayar';return y;}
@@ -1236,6 +1241,8 @@ function schedule(st,mode,base,opt={}){
   pins.sort((a,b)=>a.S-b.S).filter(oteki).forEach(r=>{if(opt.yerTut&&r.frz&&!r.fas)kilitKoy(cx,ctx,r);else commit(cx,ctx,r);});
   kilitler.filter(oteki).forEach(r=>kilitKoy(cx,ctx,r));
   if(donuk)donuklariIt(cx,ctx,donuk,suren,surenBitis,opt);
+  /* 5186: firmadaki iş, öteki işler dizilmeden yerini alır; önce dizilen acil iş dolu firmayı boş görmesin */
+  for(const o of cx.ops){const c=o.c[0];if(!c||c.gidis==null||ctx.P[o.id]||!o.pr.every(([p])=>ctx.P[p]))continue;const r=timing(o,c,cx,ctx,false);if(r)commit(cx,ctx,r);}
   /* sunucu (669 a): yeri sabit iş tam saatinde durur, tezgâhın boş anını ilerletmez (kilit gibi); ardılı bitişini bekler */
   for(const id in st.sabitYer||{}){const a=st.sabitYer[id];if(ctx.P[id]||!cx.byId[id]||!cx.M[a.m])continue;
     kilitKoy(cx,ctx,{id,job:cx.byId[id].job,m:a.m,S:a.S,Su:a.S,C:a.C,lot1:a.lot1!=null?Math.min(a.C,a.lot1):a.C,su:0,run:a.C-a.S,pin:1,kilit:1,why:{t:'sabit'}});}
@@ -1724,7 +1731,7 @@ function lbHeadsTails(st,cx){
   const tail={};
   for(let i=order.length-1;i>=0;i--){const o=order[i];let q=0;
     for(const [sid,t] of cx.succ[o.id]||[]){const so=cx.byId[sid];let ps;
-      if(so.c.some(c=>c.fas&&!c.opt)){const f=cx.FS[so.c[0].m.slice(1)];ps=f?donusGunu(so.c[0],f,FASON_VARSAYILAN_GUN)*24:0;}
+      if(so.c.some(c=>c.fas&&!c.opt)){const f=cx.FS[so.c[0].m.slice(1)];ps=f?donusGunu(so.c[0],f,FASON_VARSAYILAN_GUN)*24:0;if(so.c[0].gidis!=null)ps=gidistenDonus(0,ps,so.c[0],st.now);}
       else ps=t==='o'&&!o.c.some(c=>c.fas)?lastLot[sid]:pmin[sid];
       q=Math.max(q,(o.c.some(c=>c.fas)?0:tas)+ps+(tail[sid]||0));}
     tail[o.id]=q;}
@@ -1732,7 +1739,7 @@ function lbHeadsTails(st,cx){
 }
 // fason kapasitesi yok sayılır, çıkış günü ve saati sayılır: gerçek dönüş bundan erken olamaz
 /** @param {Derleme} [cx] @param {any} [f] @param {any} [r] @param {any} [c] */
-function fasonEarliest(cx,f,r,c){if(!isFinite(r))return Infinity;if(f.hemen)return r+donusGunu(c,f,0)*24;for(let d=Math.floor(r/24);d<HDAYS;d++){const dy=cx.days[d];if(dy.tatil||!(f.cikisGunleri||[]).includes(dy.wd))continue;
+function fasonEarliest(cx,f,r,c){if(!isFinite(r))return Infinity;if(c&&c.gidis!=null)return gidistenDonus(r,donusGunu(c,f,FASON_VARSAYILAN_GUN)*24,c,cx.st.now);if(f.hemen)return r+donusGunu(c,f,0)*24;for(let d=Math.floor(r/24);d<HDAYS;d++){const dy=cx.days[d];if(dy.tatil||!(f.cikisGunleri||[]).includes(dy.wd))continue;
   const ex=d*24+(f.cikisSaat==null?16:+f.cikisSaat);if(ex<r-1e-9)continue;return ex+donusGunu(c,f,FASON_VARSAYILAN_GUN)*24;}return Infinity;}
 
 /* ---- değişiklik bütçesine indirme: sipariş sipariş başvuru planına geri dönülür ---- */

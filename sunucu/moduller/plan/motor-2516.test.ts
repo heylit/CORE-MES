@@ -160,7 +160,7 @@ describe('2516: fason süresi (B-2483-11) ve uydurulan sabitler (B-2483-16)', ()
     assert.equal(a.S, b.S, 'kapasite uydurulmaz (eskiden 1)');
   });
 
-  test('emrin fason adımı rotada fasonsa süresi emrin termininden, yoksa Satın Alma tahmininden; ikisi de yoksa rotanınki (7 gün), ürün kopyalanmaz', () => {
+  test('emrin fason adımı rotada fasonsa süresi emrin termininden, yoksa Satın Alma tahmininden; ikisi de yoksa motor ayarının süresi, ürün kopyalanmaz', () => {
     const adimi = (seq: number, fason: boolean) => ({ id: `50-o${String(seq)}`, seq, opNo: seq, opId: '13', stationId: fason ? null : '10', fasonId: fason ? '5' : null,
       terminGun: null, setup: 0, cycle: 2, alts: [], altTimes: {}, ins: [] });
     const emir = (id: string) => ({ id, no: `UE-${id}`, itemId: '50', qty: 5, start: '2026-10-19', due: '2026-10-30', priority: 2, note: '', status: 'serbest' });
@@ -184,12 +184,12 @@ describe('2516: fason süresi (B-2483-11) ve uydurulan sabitler (B-2483-16)', ()
       istek: { simdi: '2026-10-19T05:00:00Z', kuyruklar: [{ makineId: 100, anahtarlar: ['UE-7|10', 'UE-8|10', 'UE-9|10'] }], sabitler: [], calisanlar: [] },
     });
     assert.ok(g);
-    const D = (g.st as { D: { siparisler: { id: string; urun: string }[]; urunler: { id: string; rota: { k: string; fason?: string }[] }[]; fasoncular: { id: string; sureGun: number }[] } }).D;
+    const D = (g.st as { D: { siparisler: { id: string; urun: string }[]; urunler: { id: string; rota: { k: string; fason?: string; fasonGun?: number }[] }[] } }).D;
     const sure = (id: string) => {
       const u = D.urunler.find((x) => x.id === D.siparisler.find((x) => x.id === id)?.urun);
-      return D.fasoncular.find((f) => f.id === u?.rota.find((r) => r.fason)?.fason)?.sureGun;
+      return u?.rota.find((r) => r.fason)?.fasonGun;
     };
-    assert.deepEqual([sure('7'), sure('8'), sure('9')], [3, 4, 7]);
+    assert.deepEqual([sure('7'), sure('8'), sure('9')], [3, 4, undefined]);
     assert.equal(D.siparisler.find((x) => x.id === '9')?.urun, '50');
   });
 

@@ -1,6 +1,6 @@
 import type { MotorAyarlariCevabi, PlanSistemAyariSatiri } from '#paylasilan/sozlesme/plan.ts';
-import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { ACIL_PAY, AYAR_SECENEKLERI, FASON_GUN, degerAdi, gunMetni, yuzdeMetni, type SecimAyari } from '../../motor-ayarlari/kurallar.ts';
+import { ayarYolu, type AyarYeri } from '../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import {
   AYAR_ALANLARI, GENEL_KISITLAR, KAYNAK_KISITLARI, alanAnahtari, alanDegeri, alanYazisi, ayarTaslagi, kaynakAdi, kaynakSecimi, panelKisitAdi, secimAdi, type AyarAlani,
@@ -9,18 +9,20 @@ import {
 // Planlama ayarları sayfasının bölümleri ve kontrol tablosu (3561). Saf: ekran yalnız çizer. Bölüm bir ayarı hangi kapıyla yazdığını da söyler;
 // ekran yalnız pasif yapar, denetim uçtadır.
 
+// Başlık bölümün Ayarlar ve raporlar'daki adıdır, yer onun adresidir (`?yer=`).
 export const BOLUMLER = [
-  { anahtar: 'kontrol', baslik: 'Kontrol: tüm ayarlar', simge: 'list' },
-  { anahtar: 'zaman', baslik: 'Planlama yönü ve zaman', simge: 'clock' },
-  { anahtar: 'tampon', baslik: 'Tampon ve risk', simge: 'gauge' },
-  { anahtar: 'kisitlar', baslik: 'Kısıtlar', simge: 'layers' },
-  { anahtar: 'motor', baslik: 'Motor', simge: 'gear' },
-  { anahtar: 'oncelik', baslik: 'Öncelik ve bedel', simge: 'lira' },
-  { anahtar: 'sistem', baslik: 'Sistem', simge: 'cpu' },
-] as const satisfies readonly { anahtar: string; baslik: string; simge: SimgeAdi }[];
+  { anahtar: 'kontrol', baslik: 'Bütün plan ayarları', yer: 'kontrol' },
+  { anahtar: 'zaman', baslik: 'Yön ve zaman', yer: 'zaman' },
+  { anahtar: 'tampon', baslik: 'Tampon', yer: 'tampon' },
+  { anahtar: 'kisitlar', baslik: 'Uyulacak kurallar', yer: 'kisit' },
+  { anahtar: 'motor', baslik: 'Motor', yer: 'motor' },
+  { anahtar: 'oncelik', baslik: 'Öncelik ve bedel', yer: 'oncelik' },
+  { anahtar: 'sistem', baslik: 'Sistem', yer: 'sistem' },
+] as const satisfies readonly { anahtar: string; baslik: string; yer: AyarYeri }[];
 export type BolumAnahtari = (typeof BOLUMLER)[number]['anahtar'];
-export const bolumOku = (v: string | null): BolumAnahtari => BOLUMLER.find((b) => b.anahtar === v)?.anahtar ?? 'kontrol';
-export const bolumBasligi = (k: BolumAnahtari): string => BOLUMLER.find((b) => b.anahtar === k)!.baslik;
+const bolumu = (k: BolumAnahtari): (typeof BOLUMLER)[number] => BOLUMLER.find((b) => b.anahtar === k)!;
+export const bolumBasligi = (k: BolumAnahtari): string => bolumu(k).baslik;
+export const bolumYolu = (k: BolumAnahtari): string => ayarYolu(bolumu(k).yer);
 
 // Çalışma ayarlarının bölümlere dağılımı (KURGU 3); her alan tam bir bölümdedir.
 const ZAMAN = ['w.yon', 'param.geriTamponGun', 'w.dondurma', 'w.gerideTasinir', 'ayarlar.tasimaSaat', 'ayarlar.transferOran', 'ayarlar.programSaat', 'ayarlar.faiSaat'];
@@ -106,13 +108,6 @@ export function acikKisitOzeti(ortak: PlanlamaCalismasi, gorunum: PlanlamaCalism
   // Kaynak kısıtı yalnız Açık kipte "açık" sayılır; Uyarı ve Kapalı sınırlamaz.
   const say = (x: ReturnType<typeof ayarTaslagi>) => GENEL_KISITLAR.filter((k) => x.acik[k] === true).length + KAYNAK_KISITLARI.filter((k) => x.kip[k] === 'acik').length;
   return { acik: say(o), toplam: GENEL_KISITLAR.length + KAYNAK_KISITLARI.length, taslakta: say(o) === say(g) ? null : say(g) };
-}
-
-// Bölüm rozeti: bölümde taslakta farklı satır sayısı.
-export function bolumFarklari(satirlar: readonly KontrolSatiri[]): Record<BolumAnahtari, number> {
-  const r = Object.fromEntries(BOLUMLER.map((b) => [b.anahtar, 0])) as Record<BolumAnahtari, number>;
-  for (const s of satirlar) if (s.taslakta !== null) { r[s.bolum] += 1; r.kontrol += 1; }
-  return r;
 }
 
 export type KontrolSuzgeci = 'hepsi' | 'taslakta';

@@ -15,13 +15,13 @@ const BORC: Readonly<Record<string, number>> = {
   // Motor'un borcu; kök adres (/plan) Kokpit'tir ve sınırdadır.
   '/plan/plan': 3,
   // Planlama'nın ikinci menü görünümleri (B-2483-48): ekranlar teslim olduğu gibidir; sayı yalnız düşebilir.
-  // Maliyet sekmeli sayfadır (4246): sayfa adresi açılış sekmesini, eski adres kendi sekmesini açar. Satış siparişleri,
-  // Malzeme ve fason ile Kapasite'nin yerine geçtiği eski ekranlar kendi adresiyle ölçülür (5121).
+  // Satış siparişleri, Malzeme ve fason ile Kapasite'nin yerine geçtiği eski ekranlar kendi adresiyle, Ayarlar ve raporlar'ın yerleri
+  // `?yer=` ile ölçülür (5121).
   '/plan/siparisler?eski=ysiparis': 3,
   '/plan/malzeme?eski=terminler': 3,
   '/plan/siparisler?eski=denge': 3,
-  '/plan/maliyetler': 2,
-  '/plan/giderler': 2,
+  '/plan/ayarlar?yer=maliyet': 2,
+  '/plan/ayarlar?yer=gider': 2,
   '/plan/malzeme?eski=malzplan': 2,
   '/plan/malzeme?eski=fasonplan': 2,
   '/plan/kapasite?eski=ufuk': 2,
@@ -78,9 +78,9 @@ for (let parca = 0; parca < PARCA; parca += 1) {
     const planlama = await page.evaluate(() => [...new Set(
       [...document.querySelectorAll('a[href^="/plan/"]')].map((a) => (a.getAttribute('href') ?? '').split(/[?#]/)[0] ?? ''),
     )]);
-    expect(planlama.length).toBeGreaterThan(6);
-    // Sekmeli sayfaların (4246) açılış dışındaki sekmeleri menüde bağlantı değildir: eski adresleriyle ölçülür (adres sekmesine yönlenir).
-    const sekmeler = ['/plan/giderler', '/plan/plan-sagligi', '/plan/analiz'];
+    expect(planlama.length).toBeGreaterThanOrEqual(4);
+    // Ayarlar ve raporlar'ın yerleri menüde bağlantı değildir (5121).
+    const sekmeler = ['saglik', 'analiz', 'zaman', 'fason', 'takvim', 'personel', 'malzeme', 'aparat', 'matris', 'maliyet', 'plan-maliyeti', 'gider'].map((y) => `/plan/ayarlar?yer=${y}`);
     // Motor menüde değildir (4246), Kokpit'in Diğer menüsünden; eski ekranlar yeni sayfalarının Diğer menüsünden açılır.
     const menuDisi = ['/plan/plan', '/plan/siparisler?eski=ysiparis', '/plan/siparisler?eski=sevkiyat', '/plan/siparisler?eski=denge', '/plan/siparisler?bakis=maliyet',
       '/plan/malzeme?bakis=takvim', '/plan/malzeme?eski=malzplan', '/plan/malzeme?eski=terminler', '/plan/malzeme?eski=fasonplan',

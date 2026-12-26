@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import { ekranAc } from './test-veri.tsx';
+import { bolumAc, ekranAc } from './test-veri.tsx';
 
 import { saatiSabitle } from '../../test-saati.ts';
 import { calismaKur as saatCalismasi } from './test-veri.tsx';
@@ -11,7 +11,7 @@ saatiSabitle(() => saatCalismasi());
 // düğme alanlardan sonra kendi satırında. Veri uydurmadır.
 afterEach(() => { cleanup(); });
 
-const bolum = (ad: string) => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Veri ve kısıtlar' })).getByRole('button', { name: new RegExp(`^${ad}`) })); };
+const bolum = bolumAc;
 const alanHatasi = (alan: HTMLElement) => {
   const id = alan.getAttribute('aria-describedby');
   return alan.getAttribute('aria-invalid') === 'true' && id ? document.getElementById(id)?.textContent ?? null : null;

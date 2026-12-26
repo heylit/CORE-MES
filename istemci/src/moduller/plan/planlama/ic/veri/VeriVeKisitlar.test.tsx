@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { VERI_NOTU } from '../../motor/ortak.tsx';
-import { OKUYAN, calismaKur, ekranAc } from './test-veri.tsx';
+import { bolumAc, OKUYAN, calismaKur, ekranAc } from './test-veri.tsx';
 
 import { saatiSabitle } from '../../test-saati.ts';
 import { calismaKur as saatCalismasi } from './test-veri.tsx';
@@ -11,39 +11,12 @@ saatiSabitle(() => saatCalismasi());
 // Ekran yer tutucu metnine değil kendi işaretlerine bakar: kap `data-parca="veri"` ve `data-bolum`, tabloların ve formların erişilebilir adı.
 afterEach(() => { cleanup(); });
 
-const bolum = (ad: string) => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Veri ve kısıtlar' })).getByRole('button', { name: new RegExp(`^${ad}`) })); };
+const bolum = bolumAc;
 const tablo = (ad: string) => screen.getByRole('table', { name: ad });
 const satirlar = (ad: string) => within(tablo(ad)).getAllByRole('row').slice(1);
 const pasif = (el: HTMLElement) => [el.getAttribute('aria-disabled'), el.getAttribute('title')];
 
 describe('Veri ve kısıtlar', () => {
-  it('on görünüm bugünkü sayfanın sırasıyla; Siparişler açılır, veri denetimi bulgu sayısını taşır', () => {
-    ekranAc();
-    const nav = screen.getByRole('navigation', { name: 'Veri ve kısıtlar' });
-    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Siparişler', 'Kısıtlar', 'Tezgâhlar', 'Ürün ve rota', 'Takvim', 'Personel', 'Malzeme', 'Fason ve aparat', 'Ayar matrisi', 'Veri denetimi4',
-    ]);
-    expect(document.querySelector('[data-parca="veri"]')?.getAttribute('data-bolum')).toBe('siparisler');
-    expect(satirlar('Siparişler').map((r) => within(r).getAllByRole('cell')[0]?.textContent)).toEqual(['S1', 'S2', 'S3']);
-  });
-
-  it("Siparişler: süzgeç ve arama; sahibin verisi pasif (222 a); Kokpit'te göster Kokpit'i sipariş seçili açar (4246)", () => {
-    const { sec, git, degisiklikler } = ekranAc();
-    fireEvent.click(screen.getByRole('button', { name: 'Gecikenler' }));
-    expect(satirlar('Siparişler')).toHaveLength(1);
-    expect(within(satirlar('Siparişler')[0]!).getByText('3 sa geç')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Hepsi' }));
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Sipariş ara' }), { target: { value: 'govde' } });
-    expect(satirlar('Siparişler').map((r) => within(r).getAllByRole('cell')[0]?.textContent)).toEqual(['S2']);
-    expect(pasif(screen.getByRole('button', { name: /Yeni sipariş/ }))).toEqual(['true', `Yeni sipariş: ${VERI_NOTU}`]);
-    fireEvent.click(screen.getByRole('button', { name: /Yeni sipariş/ }));
-    fireEvent.click(within(satirlar('Siparişler')[0]!).getByRole('button', { name: 'Sil' }));
-    expect(degisiklikler).toEqual([]);
-    fireEvent.click(within(satirlar('Siparişler')[0]!).getByRole('button', { name: "Kokpit'te göster" }));
-    expect(sec).toHaveBeenCalledWith({ siparis: 'S2', adim: null });
-    expect(git).toHaveBeenCalledWith('kokpit');
-  });
-
   it('Kısıtlar: aparat ve ölçü aleti Açık | Uyarı | Kapalı olarak seçilir, Açık/Kapalı anahtarı yoktur (3650)', () => {
     const { degisiklikler } = ekranAc();
     bolum('Kısıtlar');

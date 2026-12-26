@@ -60,7 +60,10 @@ export function sunucuKur(
   return istekler;
 }
 
-function Adres() { return <output data-testid="adres">{useLocation().pathname}</output>; }
+function Adres() {
+  const l = useLocation();
+  return <><output data-testid="adres">{l.pathname}</output><span data-testid="tam-adres">{`${l.pathname}${l.search}${l.hash}`}</span></>;
+}
 
 export function ac(adres: string) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });

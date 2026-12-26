@@ -44,6 +44,7 @@ import {
   BIRLESME_ADIMI_YOK, BIRLESME_BEKLENIYOR, BIRLESME_PLANI_KOLDA, HATALI_EMIR_DURDU, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, dagitimKatilacakKol, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, bolunendeSayilan, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni, bolunmeSiralari,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SMARTESE_BAGLI, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri, katilanKollar, katilaninYaptigi, katilaninGetirdigi, acilanParcaKolu, kolaAyrilan, kolunGetirdigi, parcaKollariYaptigi, BIRLESTIRME_PARCA_KOLU,
+  fasonGidisAni,
   adimEksigi, adimKalani, adimTuketimi, raftakiHatali, hedefiSifirlayanOp, GIREN_BILINMIYOR, girenAsimi, girenSiniri, reworkAdimiIhlali, reworkTermini, adimArdillari, adimOnculleri, fasonSirasindaMi, fasonGidisAcikMi, siradakiFasonEngeli, fasonaGidenAltinaIhlali, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali, birlesmeKaymasi,
   SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, TESLIM_TERMINSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, FASON_DEGIL, firmaBekleniyorMetni, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, kismiFasonBirlesmesi, KISMI_FASON_ZATEN, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARETSIZ, GIDIS_FIRMASI_ISARET_YETKISI, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, kontrolAdimiMi, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni, fasonAcigi,
 } from './kurallar.ts';
@@ -819,6 +820,8 @@ export interface EmirDilimiSatiri {
     // da öncülleri bitti) geçen gün; başlamadıysa null. Dış kontrol olmayan adımda alan yok.
     kontrolDisi?: true;
     disKontrolGecenGun?: number | null;
+    // 5186: öncülleri bitmiş, gönderilmiş, dönmemiş fason adımın gidişi; plan motoru yeni çıkış beklemez, süreyi bundan sayar. Öteki adımda alan yok.
+    fasonGidis?: string;
     // 4366 a: bitmiş adımın adımdan sonraki beklemesinden kalan (saat); kalmadıysa ya da adım bitmediyse alan yok. Motor ardılı bu kadar bekletir.
     beklemeKalanSaat?: number;
     // 4366 a: adımdan sonraki bekleme (dk, numeric metni; boş = yok); plan emirde değişmişse rotanınkinin yerine kullanır.
@@ -848,6 +851,20 @@ const canliDiger = (x: s.AdimSayaci | undefined): Pick<EmirDilimiSatiri['isEmirl
 const baglilar = (emirler: readonly UstEmirSatiri[], olan: ReadonlySet<number>): number[] =>
   [...new Set(emirler.flatMap((e) => [e.ustEmirId, e.birlestigiEmirId]).filter((id): id is number => id !== null && !olan.has(id)))];
 
+// 5222: tamamı firmaya gitmiş, bitmemiş fason adımların gidiş anı (isEmriId -> an). Firmada iş yoksa sorgu yapılmaz.
+async function tamGidisler(db: Db, emirler: readonly UstEmirSatiri[], isEmirleri: readonly IsEmriSatiri[]): Promise<Map<number, string>> {
+  const giden = isEmirleri.filter((i) => fasonMu(i) && i.durum !== 'tamam' && i.baslama !== null);
+  if (giden.length === 0) return new Map();
+  const emirIdleri = new Set(giden.map((i) => i.uretimEmriId));
+  const butun = isEmirleri.filter((i) => emirIdleri.has(i.uretimEmriId));
+  const hedefler = await emirlerinAdimAdetleri(db, new Map(emirler.filter((e) => emirIdleri.has(e.id)).map((e) => [e.id, e.adet])), butun);
+  const hareketler = grupla(await s.fasonHareketleriGetir(db, giden.map((i) => i.id)), (h) => h.isEmriId);
+  return new Map(giden.flatMap((i) => {
+    const an = fasonGidisAni(butun.filter((x) => x.uretimEmriId === i.uretimEmriId), i, hareketler.get(i.id) ?? [], hedefler.get(i.uretimEmriId)?.get(i.sira) ?? 0);
+    return an === null ? [] : [[i.id, an] as const];
+  }));
+}
+
 export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi | 'acik'): Promise<EmirDilimiSatiri[]> {
   const emirler = await dilimEmirleri(db, secim);
   const isEmirleri = await s.isEmirleriGetir(db, emirler.map((e) => e.id));
@@ -859,6 +876,7 @@ export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi | 'acik'): Pro
   const opNolari = new Map(isEmirleri.map((i) => [i.id, i.opNo]));
   const simdi = Date.now();
   const partisiBaslamis = await s.partisiBaslamisUstKayitlar(db, emirler.filter((e) => e.ustKayit).map((e) => e.id));
+  const fasonGidisleri = await tamGidisler(db, emirler, isEmirleri);
   const bekletmeler = new Map((await s.aktifBekletmeler(db, emirler.map((e) => e.id))).map((b) => [b.uretimEmriId, BEKLEME_NEDENI_ADLARI[b.neden]]));
   const dugumOf = (id: number): EmirDilimiSatiri['isEmirleri'][number]['dugum'] => {
     const d = dugumler.get(id);
@@ -881,6 +899,7 @@ export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi | 'acik'): Pro
       dugum: dugumOf(i.id),
       onculler: i.onculler === null ? null : i.onculler.flatMap((o) => { const op = opNolari.get(o.id); return op === undefined ? [] : [{ opNo: op }]; }),
       ...(i.kontrolDisi ? { kontrolDisi: true as const, disKontrolGecenGun: disKontrolGecenGun(emreGore.get(e.id) ?? [], i, simdi) } : {}),
+      ...((g) => (g === null ? {} : { fasonGidis: g }))(fasonGidisleri.get(i.id) ?? null),
       ...((k) => (k === null ? {} : { beklemeKalanSaat: k }))(beklemeKalaniSaat(i, simdi)), beklemeDk: i.beklemeDk,
     })),
   }]));

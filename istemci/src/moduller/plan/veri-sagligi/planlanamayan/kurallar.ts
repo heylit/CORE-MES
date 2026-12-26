@@ -148,7 +148,7 @@ const GECISLER: Readonly<Record<DuzeltmeYeri, Gecis>> = {
   stok: { yol: '/stok/malzemeler', islem: 'sayfa.stok', baslik: 'Stok', urunlu: false },
   'vardiya-personel': { yol: '/vardiya/personel', islem: 'sayfa.vardiya', baslik: 'Vardiya başına personel', urunlu: false },
   vardiyalar: { yol: '/vardiya', islem: 'sayfa.vardiya', baslik: 'Vardiyalar ve tatiller', urunlu: false },
-  'plan-ayarlari': { yol: '/plan/motor-ayarlari', islem: 'plan.planlama-oku', baslik: 'Motor ayarları', urunlu: false },
+  'plan-ayarlari': { yol: '/plan/ayarlar?yer=motor', islem: 'plan.planlama-oku', baslik: 'Motor ayarları', urunlu: false },
   plan: { yol: '/plan', islem: 'plan.planlama-oku', baslik: 'Planlama Kokpiti', urunlu: false },
 };
 export function gecis(kod: PlanlanamamaNedeni): Gecis | null {

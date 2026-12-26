@@ -83,7 +83,11 @@ function canli(d1: Adimlar, kisi?: string, x?: Ek, calisanlar: Alan[] = []): Can
     const m = motorYukle() as unknown as { W0: Alan; stHazirla: (st: Alan) => unknown; takvimliCoz: (st: unknown, kip: string, taban: unknown) => { ops: Record<string, Is> } };
     return JSON.parse(JSON.stringify(m.takvimliCoz(m.stHazirla({ ...g.st, w: { ...m.W0, ...g.st.w } }), 'yeni', g.taban).ops)) as Record<string, Is>;
   };
-  return { D, urun, adim: adimi, gun: (sid, op) => D.fasoncular?.find((f) => f.id === adimi(sid, op).fason)?.sureGun, coz };
+  const gun = (sid: string, op: number): number | undefined => {
+    const c = (motorYukle().compile(g.st as never) as unknown as { byId: Record<string, { c: { gun?: number; gecen?: number }[] }> }).byId[`${sid}.${String(adimi(sid, op).k)}`]?.c[0];
+    return c?.gun === undefined ? undefined : c.gun - (c.gecen ?? 0);
+  };
+  return { D, urun, adim: adimi, gun, coz };
 }
 const sure = (r: RotaAdimi) => (r.tezgahlar ?? []).map((t) => [t.id, t.ayar, t.cevrim]);
 const yer = (op: number, a: Alan): Adimlar => ({ [op]: { yer: { ...ROTADAKI[op], ...a } } });
