@@ -823,6 +823,33 @@ test('Kokpit 3335-2b: Planla menüsünde geride kalanları yeniden planla; sayı
   expect(ag.hatalar).toEqual([]);
 });
 
+// Pencere Kokpit'in kabı dışında çizilir: yalnız o kapta tanımlı renkler buraya ulaşmaz, uyarı siyah yazılırdı (5241).
+test('Kokpit 5241: Planı baştan kur penceresinde eksik seçim uyarısı kırmızıdır, arama kutusu seçilince çerçevesi görünür', async ({ page, ac }, bilgi) => {
+  await taslakSunucusu(page);
+  await page.clock.setSystemTime(new Date('2026-10-19T12:00:00+03:00'));
+  await ac('/plan/kokpit?duzen=klasik');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  await gorunumAc(kokpit);
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible().catch(() => false)) await karsilama.click();
+  await kokpit.getByRole('button', { name: 'Plan', exact: true }).click();
+  await kokpit.getByRole('menu', { name: 'Plan' }).getByRole('menuitem', { name: /^Baştan kur…/ }).click();
+  const pencere = page.getByRole('dialog', { name: 'Planı baştan kur' });
+  await pencere.locator('[data-kapsam="secili"]').click();
+  const kirmizi = await page.evaluate(() => {
+    const s = document.body.appendChild(document.createElement('span'));
+    s.style.color = 'var(--stop)';
+    const renk = getComputedStyle(s).color;
+    s.remove();
+    return renk;
+  });
+  await expect(pencere.getByRole('status').filter({ hasText: 'Önce en az bir sipariş seçin.' })).toHaveCSS('color', kirmizi);
+  await pencere.getByRole('searchbox').focus();
+  await expect(pencere.locator('.tc-pyq-bk-ara')).toHaveCSS('outline-style', 'solid');
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/5241-bastan-kur-${bilgi.project.name}.png` });
+});
+
 // Kart 3335 a, 2. dilim: "Planla" menüsü üst şeridin başındadır. Toplu ve yeniden planlama taslağa "yeniden-planla" komutu yazar, plan
 // taslağın görünümünde yeniden dizilir, Geri ikisini birlikte alır; seçili plansız siparişin yönü satırın içinde seçilir (var olan plana alma).
 test('Kokpit 3335-2: Planla menüsü; plansızların hepsini planla taslağa yazar ve Geri alır; seçili siparişi ileriye planla; tüm planın yönü Planla menüsünde; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
