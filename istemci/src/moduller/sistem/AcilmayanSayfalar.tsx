@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AcilmayanSayfa, AcilmayanSayfalarCevabi } from '#paylasilan/sozlesme/performans.ts';
 import { yolKapaliMi } from '#paylasilan/sayfalar.ts';
-import { Bant, DurumKutusu, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Bant, DurumKutusu, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useKapaliSayfalar } from '../../ortak/veri/kapali-sayfalar.ts';
 import { useAcilmayanSayfalar } from './hiz-sorgusu.ts';
 import { sayiMetni } from './performans.ts';
@@ -18,11 +18,10 @@ const notlar = (s: AcilmayanSayfa, kapali: readonly string[]): string =>
 const sutunlar = (kapali: readonly string[]): readonly Sutun<AcilmayanSayfa>[] => [
   { anahtar: 'ad', baslik: 'Sayfa', csv: (s) => s.ad, hucre: (s) => <span className="tc-sorun-iki"><b>{s.ad}</b><small className="mono">{s.yol}</small></span> },
   { anahtar: 'yer', baslik: 'Yeri', kartta: true, hucre: (s) => <span className="tc-sistem-yap">{s.yer}</span>, csv: (s) => s.yer },
-  { anahtar: 'not', baslik: 'Not', kartta: true, hucre: (s) => <span className="tc-sistem-yap">{notlar(s, kapali) || '—'}</span>, csv: (s) => notlar(s, kapali) },
+  { anahtar: 'not', baslik: 'Not', kartRozet: true, csv: (s) => notlar(s, kapali), hucre: (s) => (notlar(s, kapali) === '' ? null : <Rozet ton="pasif">{notlar(s, kapali)}</Rozet>) },
 ];
 
 function KayitSuresi({ kayit }: { kayit: NonNullable<AcilmayanSayfalarCevabi['kayit']> }) {
-  if (kayit.tamam) return <p>Açılışlar {kayit.hedefGun} gün saklanır. Aşağıdakiler son <b>{kayit.hedefGun} günde</b> hiç açılmadı.</p>;
   const sure = kayit.gun === 0 ? 'bugün başladı' : `${String(kayit.gun)} gündür tutuluyor`;
   return (
     <Bant ton="bilgi" rol="note" baslik={`Kayıt ${sure}, liste henüz kesin değil`}>
@@ -41,14 +40,14 @@ function Liste({ v }: { v: AcilmayanSayfalarCevabi & { kayit: NonNullable<Acilma
   const uyan = v.satirlar.filter((s) => (suzgec === 'hepsi' || s.ana === (suzgec === 'ana')) && `${s.ad} ${s.yer} ${s.yol}`.toLocaleLowerCase('tr').includes(aranan));
   return (
     <div className="tc-sorunlar">
-      <KayitSuresi kayit={v.kayit} />
+      {!v.kayit.tamam && <KayitSuresi kayit={v.kayit} />}
       <div>
-        <p>Menüdeki {sayiMetni(v.sayfaSayisi)} sayfa ve sekmeden <b>{sayiMetni(v.satirlar.length)}</b> tanesi açılmadı.</p>
-        <p className="tc-sistem-soluk">Yeni eklenen ya da adresi değişen sayfa, ilk açılışına dek burada durur. Kimin açtığı ve kendi adresi olmayan sekmeler kaydedilmez.</p>
+        <p>{v.kayit.tamam ? `Son ${String(v.kayit.hedefGun)} günde menüdeki` : 'Menüdeki'} {sayiMetni(v.sayfaSayisi)} sayfa ve sekmeden <b>{sayiMetni(v.satirlar.length)}</b> tanesi {v.kayit.tamam ? 'hiç açılmadı' : 'henüz açılmadı'}.</p>
+        <p className="tc-sistem-soluk">Yeni eklenen ya da adresi değişen sayfa, ilk açılışına dek listede kalır. Planlama&apos;da kendi adresi olmayan sekmeler ölçülemediği için listede yok. Kimin açtığı tutulmaz.</p>
       </div>
       <Tablo
         etiket="Açılmayan sayfalar" kip="kayit" sutunlar={sutunlar(kapali)} satirAnahtari={(s) => s.yol}
-        satirlar={uyan.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU)}
+        satirlar={uyan.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU)} butunSatirlar={uyan}
         bosMesaj={v.satirlar.length === 0 ? 'Bütün sayfalar açılmış' : 'Aramaya uyan sayfa yok'}
         arac={{
           arama: { deger: ara, degistir: (d) => { araYaz(d); sayfaYaz(1); }, yerTutucu: 'Sayfa ara' },
