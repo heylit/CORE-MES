@@ -15,10 +15,10 @@ const yaz = async <T>(k: APIRequestContext, yol: string, data: unknown): Promise
   expect(c.status(), `${yol}: ${await c.text()}`).toBe(200);
   return c.json() as Promise<T>;
 };
-// Örnek veride satın alma tedarikçisi yok; test kendi iki firmasını açar, sonraki koşuda aynısını kullanır.
-async function tedarikci(sa: APIRequestContext, a: AcilisCevabi, ad: string): Promise<{ firmaId: number; ad: string }> {
-  const kayitli = a.tedarikciler.find((x) => x.ad === ad);
-  if (kayitli) return { firmaId: kayitli.firmaId, ad };
+// Örnek veride satın alma tedarikçisi yok; her test kendi firmasını kendine özel adla açar: testler aynı anda koşar, aynı adı ikinci açan
+// "Bu adla kayıtlı firma var" diye reddedilir.
+async function tedarikci(sa: APIRequestContext): Promise<{ firmaId: number; ad: string }> {
+  const ad = `ORN Deneme Tedarik ${randomUUID().slice(0, 8)}`;
   const yonetici = await request.newContext({ baseURL: ADRES, storageState: oturumDosyasi('ornek.yonetici') });
   try {
     const { firma } = await yaz<{ firma: { id: number } }>(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad, tur: 'tedarikci' });
@@ -42,7 +42,7 @@ test('fiyat onayı ve sipariş fiyat artışı aynı pencereden onaylanır; sat�
     };
     await yaz(page.request, `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', notlar: '', surum: (await oku()).t.surum });
     const { t, a } = await oku();
-    const firmalar = [await tedarikci(sa, a, 'ORN Deneme Tedarik A'), await tedarikci(sa, a, 'ORN Deneme Tedarik B')];
+    const firmalar = [await tedarikci(sa), await tedarikci(sa)];
     const kalemId = t.kalemler[0]!.id;
     const teklifler = firmalar.map((f, i) => ({
       id: randomUUID(), firmaId: f.firmaId, tedarikciAdi: f.ad, teklifTarihi: gun(0), gecerlilik: null, paraBirimi: 'TRY', kur: null, iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0',
