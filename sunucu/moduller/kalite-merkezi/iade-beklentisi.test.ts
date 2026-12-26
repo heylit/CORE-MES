@@ -153,6 +153,8 @@ describe('4829 iade edilenin yenisi (gerçek PostgreSQL)', () => {
     await rolluKisi('kaliteci', 'kalite');
     await rolluKisi('operator', 'operator');
     firmaId = tamam<{ firma: { id: number } }>(await istek('yonetici', 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'ORN Tedarik', tur: 'tedarikci' })).firma.id;
+    // Onaylı olmayan tedarikçiye sipariş gerekçe ister (4872 madde 17 a); bu testin konusu o değildir.
+    await o().sahip.sorgu("INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, gerekce, kisi_id) VALUES ($1, 'onayli', 'elle', 'Deneme', $2)", [firmaId, yoneticiId]);
     tamam<Tedarikci>(await istek('alim', 'POST', '/satin-alma-tedarikcileri/kaydet', { firmaId, puan: 4, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null }));
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('IBK-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
     await ortam.sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT depo_id, 'IBK-KRN', 'karantina' FROM stok_konum WHERE kod = 'KABUL'");
