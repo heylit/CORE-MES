@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
+import { oturumDosyasi } from './yollar.ts';
 
 // 4365: STEP'ten üretilen malzeme resmi okunur görünür (orta ton gövde, yandan ışık, kenar çizgisi, dolu kadraj); eski kareler elle
 // "Resmi yenile" ile yeniden üretilir. Model test içinde üretilen sentetik STL'dir (iki kutudan köşebent); depoda çizim dosyası yok.
@@ -26,8 +27,28 @@ async function yarimamulKarti(page: Page): Promise<KatalogSatiri> {
   return kart!;
 }
 
-// Yetkisiz bakış, yöneticinin yüklediği modeli görür: sıra korunur.
-test.describe.configure({ mode: 'serial' });
+const dosyaBolgesi = (page: Page): Locator => page.getByRole('region', { name: 'Resim, PDF ve 3B model' });
+
+// Modeli yükler, yayınlar ve küçük resminin üretilmesini bekler; "Resmi yenile" düğmesini döner.
+async function modelYukle(page: Page, ad: string): Promise<Locator> {
+  const bolge = dosyaBolgesi(page);
+  await bolge.scrollIntoViewIfNeeded();
+  await bolge.getByRole('button', { name: 'Dosya ekle' }).click();
+  const p = page.getByRole('dialog');
+  await p.getByLabel('Tür').selectOption('3b-model');
+  await p.locator('input[type=file]').setInputFiles({ name: 'ORN-4365-kosebent.stl', mimeType: 'model/stl', buffer: koseBent() });
+  await p.getByLabel('Belge adı').fill(ad);
+  await p.getByRole('button', { name: 'Yükle' }).click();
+  await expect(p).toBeHidden({ timeout: 60_000 });
+  const yayinla = bolge.getByRole('button', { name: `${ad} yayınla` });
+  if (await yayinla.isVisible().catch(() => false)) await yayinla.click();
+  const yenile = bolge.getByRole('button', { name: `${ad} için küçük resmi yeniden üret` });
+  const uret = bolge.getByRole('button', { name: `${ad} için küçük resim üret` });
+  await expect(yenile.or(uret)).toBeVisible({ timeout: 90_000 });
+  if (await uret.isVisible()) await uret.click();
+  await expect(yenile).toBeVisible({ timeout: 90_000 });
+  return yenile;
+}
 
 test.describe('4365 malzeme resmi', () => {
   test.use({ hesap: 'ornek.yonetici' });
@@ -36,23 +57,8 @@ test.describe('4365 malzeme resmi', () => {
     await ac('/malzemeler');
     const kart = await yarimamulKarti(page);
     await ac(`/malzemeler/kart/${kart.kimlik}?sekme=dosyalar`);
-    const bolge = page.getByRole('region', { name: 'Resim, PDF ve 3B model' });
-    await bolge.scrollIntoViewIfNeeded();
-    const ad = `ORN-4365 kosebent ${randomUUID().slice(0, 6)}`;
-    await bolge.getByRole('button', { name: 'Dosya ekle' }).click();
-    const p = page.getByRole('dialog');
-    await p.getByLabel('Tür').selectOption('3b-model');
-    await p.locator('input[type=file]').setInputFiles({ name: 'ORN-4365-kosebent.stl', mimeType: 'model/stl', buffer: koseBent() });
-    await p.getByLabel('Belge adı').fill(ad);
-    await p.getByRole('button', { name: 'Yükle' }).click();
-    await expect(p).toBeHidden({ timeout: 60_000 });
-    const yayinla = bolge.getByRole('button', { name: `${ad} yayınla` });
-    if (await yayinla.isVisible().catch(() => false)) await yayinla.click();
-    const yenile = bolge.getByRole('button', { name: `${ad} için küçük resmi yeniden üret` });
-    const uret = bolge.getByRole('button', { name: `${ad} için küçük resim üret` });
-    await expect(yenile.or(uret)).toBeVisible({ timeout: 90_000 });
-    if (await uret.isVisible()) await uret.click();
-    await expect(yenile).toBeVisible({ timeout: 90_000 });
+    const bolge = dosyaBolgesi(page);
+    const yenile = await modelYukle(page, `ORN-4365 kosebent ${randomUUID().slice(0, 6)}`);
     const kareler: string[] = [];
     page.on('response', (c) => { if (c.url().includes('/api/cizimler/kucuk-resim/') && c.status() === 200) kareler.push(c.url()); });
     const yazilar = ag.yazmalar.length;
@@ -70,14 +76,21 @@ test.describe('4365 malzeme resmi', () => {
 
 test.describe('4365 malzeme resmi yetkisiz', () => {
   test.use({ hesap: 'ornek.depo' });
-  test('yayınlayamayan kişide "Resmi yenile" yok', async ({ page, ac }) => {
+  test('yayınlayamayan kişide "Resmi yenile" yok', async ({ page, ac, browser }) => {
+    test.setTimeout(180_000);
     await ac('/malzemeler');
     const kart = await yarimamulKarti(page);
+    const ad = `ORN-4365 kosebent ${randomUUID().slice(0, 6)}`;
+    const yonetici = await browser.newContext({ storageState: oturumDosyasi('ornek.yonetici') });
+    const sayfa = await yonetici.newPage();
+    await sayfa.goto(`${ADRES}/malzemeler/kart/${kart.kimlik}?sekme=dosyalar`);
+    await modelYukle(sayfa, ad);
+    await yonetici.close();
     await ac(`/malzemeler/kart/${kart.kimlik}?sekme=dosyalar`);
-    const bolge = page.getByRole('region', { name: 'Resim, PDF ve 3B model' });
+    const bolge = dosyaBolgesi(page);
     await expect(bolge).toBeVisible({ timeout: 20_000 });
-    // Karesi olan yayındaki model görünür (yönetici testi yükledi); düğme yine yok.
-    await expect(bolge.getByText(/ORN-4365 kosebent/).first()).toBeVisible();
+    // Karesi olan yayındaki model görünür; düğme yine yok.
+    await expect(bolge.getByText(ad).first()).toBeVisible();
     await expect(bolge.getByRole('button', { name: /için küçük resmi yeniden üret$/ })).toHaveCount(0);
   });
 });

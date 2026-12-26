@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
+import { satisHesabiylaAc } from './satis-kayitlari.ts';
 
 // 3360-2 a: ayrıntıda "Logo'da ara ve bağla" ve elle bağlanmış belgenin görünüşü. Rozet, arama ve bağlama cevabı yönlendirilir
 // (Logo'ya istek yok); 360, 768 ve 1280 genişlikte pencere ve sayfa yatay taşmaz. Veriler uydurmadır (ORN-).
@@ -107,16 +108,8 @@ test('elle bağlanmış sipariş "elle bağlandı" ve yöneticide "Bağı kaldı
 test.describe('yalnız okuyan hesap', () => {
   test.use({ hesap: 'ornek.kalite' });
 
-  async function varOlanSiparis(page: Page): Promise<number> {
-    const r = await page.request.get(`${ADRES}/api/siparisler`);
-    expect(r.status(), await r.text()).toBe(200);
-    const ilk = (await r.json() as { satirlar: { id: number }[] }).satirlar[0];
-    test.skip(ilk === undefined, 'örnek veride satış siparişi yok');
-    return ilk?.id ?? 0;
-  }
-
-  test("Logo'ya gitmemiş siparişte \"Logo'da ara ve bağla\" yok", async ({ page, ag, ac }) => {
-    const id = await varOlanSiparis(page);
+  test("Logo'ya gitmemiş siparişte \"Logo'da ara ve bağla\" yok", async ({ page, ag, ac, browser }) => {
+    const { id } = await satisHesabiylaAc(browser, 'siparis');
     await rozetYonlendir(page, 'sirada');
     await ac(`/siparisler/${String(id)}`);
     await expect(page.getByText(/Logo: Sırada/).first()).toBeVisible();
@@ -126,8 +119,8 @@ test.describe('yalnız okuyan hesap', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
-  test('elle bağlı siparişte "elle bağlandı" var, "Bağı kaldır" yok', async ({ page, ag, ac }) => {
-    const id = await varOlanSiparis(page);
+  test('elle bağlı siparişte "elle bağlandı" var, "Bağı kaldır" yok', async ({ page, ag, ac, browser }) => {
+    const { id } = await satisHesabiylaAc(browser, 'siparis');
     await rozetYonlendir(page, 'logoda');
     await ac(`/siparisler/${String(id)}`);
     await expect(page.getByText('elle bağlandı', { exact: true })).toBeVisible();
