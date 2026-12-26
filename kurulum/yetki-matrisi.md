@@ -213,13 +213,13 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
 | `mudur` | Müdür | `sayfa.finans` | `finans.oku` `finans.maliyet-oku` `finans.onay` |
-| `genel_mudur` | Genel Müdür | `sayfa.finans` | `finans.maliyet-oku` `finans.oku` `finans.onay` |
+| `genel_mudur` | Genel Müdür | `sayfa.finans` | `finans.maliyet-oku` `finans.oku` `finans.onay` `finans.butce-onayla` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.finans` | `finans.maliyet-oku` `finans.oku` |
 | `planlama_muduru` | Planlama Müdürü | `sayfa.finans` | - |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.finans` | `finans.kur-yaz` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.finans` | - |
 | `satin_alma` | Satın Alma | `sayfa.finans` | `finans.kur-yaz` |
-| `muhasebe_finans` | Muhasebe ve Finans | `sayfa.finans` | `finans.oku` `finans.yaz` `finans.yonet` `finans.iptal` `finans.cek-yonet` `finans.hesap-yonet` `finans.oran-yaz` `finans.sabit-kiymet` `finans.maliyet-yaz` `finans.duzenli-odeme` `finans.kur-yaz` `finans.maliyet-oku` `finans.beyan-yaz` |
+| `muhasebe_finans` | Muhasebe ve Finans | `sayfa.finans` | `finans.oku` `finans.yaz` `finans.yonet` `finans.iptal` `finans.cek-yonet` `finans.hesap-yonet` `finans.oran-yaz` `finans.sabit-kiymet` `finans.maliyet-yaz` `finans.duzenli-odeme` `finans.kur-yaz` `finans.maliyet-oku` `finans.beyan-yaz` `finans.butce-yaz` |
 
 ### Formlar (`formlar`)
 
@@ -415,14 +415,14 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `genel_mudur` | Genel Müdür | `sayfa.logo-gecisi` | - |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.logo-gecisi` | - |
 | `planlama_muduru` | Planlama Müdürü | `sayfa.logo-gecisi` | - |
-| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.logo-gecisi` `sayfa.logo-irsaliyeleri` | `logo.siparis-duzelt` `logo.irsaliye-oku` |
+| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.logo-gecisi` `sayfa.logo-irsaliyeleri` | `logo.siparis-duzelt` `logo.irsaliye-oku` `logo.giden-oku` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.logo-gecisi` | - |
 | `kalite` | Kalite | `sayfa.logo-gecisi` | - |
 | `cam` | CAM | `sayfa.logo-gecisi` | - |
-| `satin_alma` | Satın Alma | `sayfa.logo-gecisi` `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` |
+| `satin_alma` | Satın Alma | `sayfa.logo-gecisi` `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` `logo.giden-oku` |
 | `depo` | Depo | `sayfa.logo-gecisi` `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` |
 | `sevkiyat` | Sevkiyat | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` |
-| `muhasebe_finans` | Muhasebe ve Finans | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` |
+| `muhasebe_finans` | Muhasebe ve Finans | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` `logo.giden-oku` |
 
 ### Malzeme 360 (`malzeme-izi`)
 
@@ -652,10 +652,10 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `mudur` | Müdür | `sayfa.projeler` `sayfa.proje-gorevlerim` | `projeler.oku` `projeler.yaz` `projeler.gorev-yaz` `projeler.statu-yaz` `projeler.statu-ayar` `projeler.gorev-isle` `projeler.gorev-kontrol` `projeler.sablon-yaz` `projeler.apqp-yaz` `projeler.apqp-kapi` |
 | `genel_mudur` | Genel Müdür | `sayfa.projeler` `sayfa.proje-gorevlerim` | `projeler.gorev-yaz` `projeler.oku` `projeler.statu-ayar` `projeler.statu-yaz` `projeler.yaz` `projeler.gorev-isle` `projeler.gorev-kontrol` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.projeler` `sayfa.proje-gorevlerim` | `projeler.gorev-yaz` `projeler.oku` `projeler.statu-ayar` `projeler.statu-yaz` `projeler.yaz` `projeler.gorev-isle` `projeler.gorev-kontrol` |
-| `planlama_muduru` | Planlama Müdürü | `sayfa.projeler` `sayfa.proje-gorevlerim` | `projeler.gorev-yaz` `projeler.oku` `projeler.statu-yaz` `projeler.yaz` `projeler.gorev-isle` `projeler.gorev-kontrol` `projeler.sablon-yaz` `projeler.hazirlik-dagit` |
+| `planlama_muduru` | Planlama Müdürü | `sayfa.projeler` `sayfa.proje-gorevlerim` | `projeler.gorev-yaz` `projeler.oku` `projeler.statu-yaz` `projeler.yaz` `projeler.gorev-isle` `projeler.gorev-kontrol` `projeler.sablon-yaz` `projeler.hazirlik-dagit` `projeler.maliyet-yuzdesi-oku` |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.projeler` `sayfa.proje-gorevlerim` | `projeler.oku` `projeler.gorev-isle` `projeler.gorev-kontrol` |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.proje-gorevlerim` `sayfa.projeler` | `projeler.gorev-isle` `projeler.gorev-kontrol` `projeler.sablon-yaz` `projeler.hazirlik-dagit` `projeler.oku` |
-| `planlama_proje` | Planlama ve Proje | `sayfa.projeler` `sayfa.proje-gorevlerim` | `projeler.oku` `projeler.yaz` `projeler.gorev-yaz` `projeler.statu-yaz` `projeler.gorev-isle` `projeler.gorev-kontrol` `projeler.sablon-yaz` `projeler.hazirlik-dagit` `projeler.apqp-yaz` |
+| `planlama_proje` | Planlama ve Proje | `sayfa.projeler` `sayfa.proje-gorevlerim` | `projeler.oku` `projeler.yaz` `projeler.gorev-yaz` `projeler.statu-yaz` `projeler.gorev-isle` `projeler.gorev-kontrol` `projeler.sablon-yaz` `projeler.hazirlik-dagit` `projeler.apqp-yaz` `projeler.maliyet-yuzdesi-oku` |
 | `kalite` | Kalite | `sayfa.projeler` `sayfa.proje-gorevlerim` | `projeler.oku` `projeler.gorev-isle` `projeler.gorev-kontrol` `projeler.apqp-yaz` `projeler.apqp-kapi` |
 | `cam` | CAM | `sayfa.projeler` `sayfa.proje-gorevlerim` | `projeler.oku` `projeler.gorev-isle` |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.proje-gorevlerim` `sayfa.projeler` | `projeler.gorev-isle` `projeler.gorev-kontrol` `projeler.hazirlik-dagit` `projeler.oku` `projeler.apqp-yaz` |

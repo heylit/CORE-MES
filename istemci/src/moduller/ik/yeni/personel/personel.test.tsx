@@ -368,6 +368,23 @@ describe('P1 organizasyon', () => {
     expect(govdesi(yazmalar[0]?.govde).dogrudanIscilik).toBe(true);
   });
 
+  it('4947: onaylı yılda personel bütçesi yıl bütçesinden okunur, satırı olmayan boş kalır; formda tutar yoktur ve kayıt eski tutarı taşır', async () => {
+    const butceler = { yil: 2027, onay: '2027-01-05T08:00:00.000Z', kapaliYil: 2027, tutarlar: [{ departman: 'dept_u', tutar: '0.00' }] };
+    const { yazmalar } = ikAc('/ik/organizasyon', { okumalar: { '/ik/departman-butceleri': () => butceler } });
+    expect(await screen.findByRole('columnheader', { name: /2027 personel bütçesi/ })).toBeTruthy();
+    expect(screen.getByText(/finansın onaylı yıl bütçesindendir \(onay 05\.01\.2027\)/)).toBeTruthy();
+    const satir = within(screen.getByRole('table', { name: 'Departmanlar' })).getByText('Üretim').closest('tr')!;
+    expect(satir.textContent!.replace(/\s/g, '')).toContain('₺0');
+    fireEvent.click(satir);
+    const pencere = within(await screen.findByRole('dialog', { name: 'Departman düzenle' }));
+    expect(pencere.queryByLabelText(/Yıllık personel bütçesi/)).toBeNull();
+    expect(pencere.getByText(/2027 bütçesi onaylandı; personel bütçesi 2027 yılından başlayarak Finans > Bütçe'den okunur/)).toBeTruthy();
+    fireEvent.change(pencere.getByLabelText(/^Kısa kod/), { target: { value: 'ORN' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(yazmalar).toHaveLength(1); });
+    expect(govdesi(yazmalar[0]?.govde)).toMatchObject({ kod: 'ORN', butce: 90000 });
+  });
+
   it('reddedilen: salt okuyan departman ekleyemez ve satır formu açmaz', async () => {
     ikAc('/ik/organizasyon', { kullanici: IK_OKUYAN });
     fireEvent.click(within(await screen.findByRole('table', { name: 'Departmanlar' })).getByText('Üretim'));

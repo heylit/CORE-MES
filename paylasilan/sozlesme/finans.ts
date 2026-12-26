@@ -16,6 +16,13 @@ export const kimlikParametresi = z.object({ id: z.coerce.number<number>().int().
 export const GELIR_KATEGORILERI = ['urun_satisi', 'hizmet_geliri', 'diger_gelir', 'kur_farki_geliri', 'alis_iadesi'] as const;
 export const GIDER_KATEGORILERI = ['mal_alimi', 'personel', 'sgk_stopaj', 'kira', 'enerji', 'lojistik', 'pazarlama', 'faiz', 'diger_gider', 'kdv_vergi', 'kredi_anapara', 'kur_farki_gideri', 'satis_iadesi'] as const;
 // 260 a: iade faturası asıl faturanın ters yönündedir; satış iadesi gider, alış iadesi gelir kategorisidir ve yalnız iade türünde kullanılır.
+// 4947 madde 22: gider belgesinin yıllık bütçedeki kalemi. KDV ödemesi ve kredi anaparası gider olmadığı için bütçeye girmez.
+export const BUTCE_GIDER_KALEMLERI = ['uretim_maliyeti', 'personel', 'egitim', 'bakim_kalibrasyon', 'genel_yonetim', 'yatirim'] as const;
+export type ButceGiderKalemi = (typeof BUTCE_GIDER_KALEMLERI)[number];
+// Alım, personel dışındaki gider kalemleriyle kıyaslanır: personel dahil toplam, alımı gören herkese maaş toplamını verirdi.
+export const ALIM_KALEMLERI = ['uretim_maliyeti', 'egitim', 'bakim_kalibrasyon', 'genel_yonetim', 'yatirim'] as const satisfies readonly ButceGiderKalemi[];
+export type AlimKalemi = (typeof ALIM_KALEMLERI)[number];
+export const BUTCE_DISI_KATEGORILER = ['kdv_vergi', 'kredi_anapara'] as const;
 export const IADE_KATEGORILERI = ['satis_iadesi', 'alis_iadesi'] as const;
 export const FATURASIZ_KATEGORILER = ['personel', 'sgk_stopaj', 'kdv_vergi', 'faiz', 'kredi_anapara'] as const;
 export const KATEGORILER = [...GELIR_KATEGORILERI, ...GIDER_KATEGORILERI] as const;
@@ -62,8 +69,16 @@ export { iptalGovdesi };
 export const onayliSurumGovdesi = z.object({ ...beklenenSurum, ...onayKimligi });
 export const onayliBosGovdesi = z.object({ ...onayKimligi });
 
+// Sunucunun sorduğu, kişinin "yine de kaydet" ile geçtiği uyarılar. Onaylanmayan uyarı kaydı durdurur ve hata ayrıntısında (`uyarilar`) döner.
+// Anahtar neyin görüldüğünü taşır (benzer belgenin kimliği, kayıtlı kurun değeri): arada başka bir ikiz girerse yeniden sorulur.
+export interface KayitUyarisi { anahtar: string; ileti: string }
+const uyariOnayi = { onaylananUyarilar: z.array(z.string().min(1).max(60)).max(10).optional() };
+
 // ---- Belge ----
 const tevkifat = { tevkifatPay: z.number().int().min(1).max(100).nullish().transform((v) => v ?? null), tevkifatPayda: z.number().int().min(1).max(100).nullish().transform((v) => v ?? null) };
+// Alan gelmezse düzeltmede eski değer durur, eklemede boş kalır; `null` boşaltır.
+const butceAlanlari = { butceBirimNo: kimlikSayisi.nullish(), butceKalemi: z.enum(BUTCE_GIDER_KALEMLERI).nullish() };
+const butceDegerleri = { butceBirimNo: z.number().int().nullable(), butceKalemi: z.enum(BUTCE_GIDER_KALEMLERI).nullable() };
 export const belgeAlanlari = z.object({
   yon: z.enum(YONLER),
   tur: z.enum(BELGE_TURLERI).prefault('fatura'),
@@ -78,6 +93,7 @@ export const belgeAlanlari = z.object({
   tutar: tutarSemasi,
   kdvOrani: oranSemasi,
   ...tevkifat,
+  ...butceAlanlari,
 });
 export const pesinOdemeSemasi = z.object({ yontem: z.enum(NAKIT_YONTEMLERI), hesapId: kimlikSayisi, tarih: tarihSemasi });
 export const cekBilgisiSemasi = z.object({ tur: z.enum(CEK_TURLERI), banka: metin(100), seriNo: metin(40), vade: tarihSemasi });
@@ -92,9 +108,10 @@ export const belgeEkleGovdesi = belgeAlanlari.extend({
   pesin: pesinOdemeSemasi.nullish().transform((v) => v ?? null),
   cek: cekBilgisiSemasi.nullish().transform((v) => v ?? null),
   ...onayKimligi,
+  ...uyariOnayi,
 });
 export type BelgeEkleGovdesi = z.input<typeof belgeEkleGovdesi>;
-export const belgeDuzeltGovdesi = belgeAlanlari.omit({ yon: true, tur: true }).extend(beklenenSurum);
+export const belgeDuzeltGovdesi = belgeAlanlari.omit({ yon: true, tur: true }).extend({ ...beklenenSurum, ...uyariOnayi });
 export type BelgeDuzeltGovdesi = z.input<typeof belgeDuzeltGovdesi>;
 
 export const belgeSemasi = z.object({
@@ -105,7 +122,7 @@ export const belgeSemasi = z.object({
   durum: z.enum(BELGE_DURUMLARI), kaynak: z.enum(KAYNAKLAR), logoKayitNo: z.number().int().nullable(), logoEsleme: z.enum(LOGO_ESLEME_DURUMLARI).nullable(),
   duzenliOdemeId: z.number().int().nullable(), iptalNedeni: z.string().nullable(),
   siparisId: z.number().int().nullable(), sevkiyatIsiId: z.number().int().nullable(), sevkKalemiId: z.number().int().nullable(), iadeBelgeId: z.number().int().nullable(),
-  satinAlmaSiparisi: z.object({ talepId: z.string(), teklifId: z.string() }).nullable(), olusturma: zamanSemasi, surum: surumSemasi,
+  satinAlmaSiparisi: z.object({ talepId: z.string(), teklifId: z.string() }).nullable(), ...butceDegerleri, olusturma: zamanSemasi, surum: surumSemasi,
 });
 export type Belge = z.output<typeof belgeSemasi>;
 export const belgeCevabi = z.object({ belge: belgeSemasi });
@@ -117,7 +134,7 @@ export const dagitimlarSemasi = z.array(dagitimSatiri).max(200, 'Tek seferde en 
 export const odemeEkleGovdesi = z.object({
   yon: z.enum(YONLER), firmaId: kimlikSayisi.nullish().transform((v) => v ?? null), tarih: tarihSemasi,
   yontem: z.enum(NAKIT_YONTEMLERI), hesapId: kimlikSayisi, paraBirimi: paraBirimiSemasi.prefault('TRY'), kur: kurBos,
-  tutar: tutarSemasi, aciklama: metin(500), dagitimlar: dagitimlarSemasi, ...onayKimligi,
+  tutar: tutarSemasi, aciklama: metin(500), dagitimlar: dagitimlarSemasi, ...onayKimligi, ...uyariOnayi,
 });
 export type OdemeEkleGovdesi = z.input<typeof odemeEkleGovdesi>;
 export const dagitGovdesi = z.object({ tarih: tarihSemasi, dagitimlar: z.array(dagitimSatiri).min(1).max(200) });
@@ -149,7 +166,7 @@ export const mahsupCevabi = z.object({ mahsup: mahsupSemasi });
 export const cekEkleGovdesi = z.object({
   yon: z.enum(CEK_YONLERI), tur: z.enum(CEK_TURLERI), firmaId: kimlikSayisi, banka: metin(100), seriNo: metin(40),
   duzenlemeTarihi: tarihSemasi, vade: tarihSemasi, paraBirimi: paraBirimiSemasi.prefault('TRY'), kur: kurBos, tutar: tutarSemasi,
-  dagitimlar: dagitimlarSemasi, ...onayKimligi,
+  dagitimlar: dagitimlarSemasi, ...onayKimligi, ...uyariOnayi,
 });
 export type CekEkleGovdesi = z.input<typeof cekEkleGovdesi>;
 export const cekDuzeltGovdesi = z.object({ ...beklenenSurum, banka: metin(100), seriNo: metin(40), vade: tarihSemasi });
@@ -419,16 +436,22 @@ export const duzenliOdemeGovdesi = z.object({
   ad: z.string().trim().min(1, 'Ad boş olamaz.').max(100), kategori: z.enum(GIDER_KATEGORILERI).refine((k) => k !== 'kur_farki_gideri', 'Bu kategori düzenli ödeme olamaz.'),
   firmaId: kimlikSayisi.nullish().transform((v) => v ?? null), hesapId: kimlikSayisi.nullish().transform((v) => v ?? null),
   paraBirimi: paraBirimiSemasi.prefault('TRY'), tutar: tutarSemasi, kdvOrani: oranSemasi.prefault(0), ayinGunu: z.number().int().min(1).max(31), aktif: z.boolean().prefault(true),
+  ...butceAlanlari,
 });
 export const duzenliOdemeGuncelleGovdesi = duzenliOdemeGovdesi.extend(beklenenSurum);
 export const duzenliOdemeSemasi = z.object({
   id: z.number().int(), ad: z.string(), kategori: z.enum(GIDER_KATEGORILERI), firmaId: z.number().int().nullable(), hesapId: z.number().int().nullable(),
-  paraBirimi: z.string(), tutar: numerik, kdvOrani: numerik, ayinGunu: z.number().int(), aktif: z.boolean(), olusturma: zamanSemasi, surum: surumSemasi,
+  paraBirimi: z.string(), tutar: numerik, kdvOrani: numerik, ayinGunu: z.number().int(), aktif: z.boolean(), ...butceDegerleri, olusturma: zamanSemasi, surum: surumSemasi,
 });
 // `donemGunu`: ödemenin ait olduğu gün (geç ödenen ayın son günü ya da erken ödenen sonraki ayın günü). Belge o günün tarihini, para hareketi `tarih`i taşır; boşsa ikisi aynıdır.
-export const duzenliOdendiGovdesi = z.object({ tarih: tarihSemasi, donemGunu: tarihSemasi.optional(), hesapId: kimlikSayisi, yontem: z.enum(NAKIT_YONTEMLERI), ...onayKimligi });
+// `fatura` (5001): bu ödemenin zaten kayıtlı faturası; yeni gider açılmaz, faturanın kalanı ödenir. `kalan` kişinin gördüğü tutardır, değiştiyse reddedilir.
+export const duzenliOdendiGovdesi = z.object({
+  tarih: tarihSemasi, donemGunu: tarihSemasi.optional(), hesapId: kimlikSayisi, yontem: z.enum(NAKIT_YONTEMLERI),
+  fatura: z.object({ id: kimlikSayisi, kalan: negatifOlmayanTutar }).optional(), ...onayKimligi, ...uyariOnayi,
+});
+// Aynı firmanın o dönemdeki kayıtlı gider belgesi; düzenli ödemenin faturası olabilir. `engel` doluysa bağlanmaz, nedeni yazılır.
+export interface DuzenliFaturaAdayi { id: number; belgeNo: string | null; aciklama: string | null; belgeTarihi: string; vade: string; paraBirimi: string; toplam: string; kalan: string; engel: string | null }
 export const butceGovdesi = z.object({ kategori: z.enum(BUTCE_KALEMLERI), baslangicAyi: tarihSemasi.refine((t) => t.endsWith('-01'), 'Dönem ayın ilk günüdür.'), aylikTutar: negatifOlmayanTutar });
-export const butceSatiri = z.object({ kategori: z.enum(BUTCE_KALEMLERI), baslangicAyi: tarihSemasi, aylikTutar: numerik, surum: surumSemasi });
 
 // ---- Ayar ----
 const istegeBagliTutar = negatifOlmayanTutar.nullish().transform((v) => v ?? null);
@@ -485,8 +508,10 @@ export const topluSatir = z.object({
   belgeTarihi: tarihSemasi, yon: z.enum(YONLER), kategori: z.enum(KATEGORILER), firma: z.string().trim().min(1, 'Firma boş olamaz.').max(200),
   belgeNo: metin(16), aciklama: metin(500), tutar: tutarSemasi, kdvOrani: oranSemasi, vade: tarihSemasi,
   paraBirimi: paraBirimiSemasi.prefault('TRY'), kur: kurBos,
+  // Birim dosyada adıyla yazılır; sunucu geçerli departmanla tam eşler.
+  butceBirimi: metin(200), butceKalemi: z.enum(BUTCE_GIDER_KALEMLERI).nullish().transform((v) => v ?? null),
 });
-export const topluAktarGovdesi = z.object({ satirlar: z.array(topluSatir).min(1).max(TOPLU_AKTARIM_SINIRI, `Tek seferde en çok ${TOPLU_AKTARIM_SINIRI} satır.`) });
+export const topluAktarGovdesi = z.object({ satirlar: z.array(topluSatir).min(1).max(TOPLU_AKTARIM_SINIRI, `Tek seferde en çok ${TOPLU_AKTARIM_SINIRI} satır.`), ...uyariOnayi });
 export const topluAktarCevabi = z.object({ eklenen: z.number().int() });
 
 // ---- Listeler ----
@@ -526,7 +551,6 @@ export const kdvOraniListesiCevabi = listeCevapSemasi(kdvOraniSatiri);
 export const faizListesiCevabi = listeCevapSemasi(faizSatiri);
 export const genelGiderOraniListesiCevabi = listeCevapSemasi(genelGiderOraniSatiri);
 export const duzenliOdemeListesiCevabi = listeCevapSemasi(duzenliOdemeSemasi);
-export const butceListesiCevabi = listeCevapSemasi(butceSatiri);
 export const esitlemeListesiCevabi = listeCevapSemasi(esitlemeSemasi);
 export const oneriListesiCevabi = listeCevapSemasi(oneriDurumuSatiri);
 export const kapanisListesiCevabi = listeCevapSemasi(kapanisSatiri);
@@ -679,8 +703,10 @@ export const onayTalepGovdesi = z.object({ tur: z.enum(ONAY_TURLERI), hedef: z.s
 export const onayKararGovdesi = z.object({ ...beklenenSurum, not: metin(300) });
 export const onayRedGovdesi = z.object({ ...beklenenSurum, not: z.string().trim().min(3, 'Red gerekçesi en az 3 karakter.').max(300) });
 export const onayVazgecGovdesi = z.object({ ...beklenenSurum });
+export const onayUygulaGovdesi = z.object({ ...beklenenSurum, ...uyariOnayi });
 // 3673 N1: ikinci kişi komutu görerek karar verir: firma, hesap, tarih ve belge para biriminde tutar (komutun gövdesinden ve kayıtlardan okunur).
-export const onayAyrintisiSemasi = z.object({ firma: z.string().nullable(), hesap: z.string().nullable(), tarih: z.string().nullable(), tutar: z.string().nullable() });
+// Sonuçlanmamış ödeme talebinde: ayniGunTl firmaya aynı gün yapılmış ödemelerin, ayniGunTalepTl aynı firma ve gün için açık öteki taleplerin TL toplamı; yoksa boş.
+export const onayAyrintisiSemasi = z.object({ firma: z.string().nullable(), hesap: z.string().nullable(), tarih: z.string().nullable(), tutar: z.string().nullable(), ayniGunTl: numerik.nullable(), ayniGunTalepTl: numerik.nullable() });
 export const onayTalepSemasi = z.object({
   id: z.number().int(), tur: z.enum(ONAY_TURLERI), hedef: z.string(), tutarTl: numerik, gerekce: z.string().nullable(), ayrinti: onayAyrintisiSemasi,
   talepEdenId: z.number().int(), talepEdenAdi: z.string().nullable(), talepZamani: zamanSemasi,

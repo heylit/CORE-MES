@@ -185,7 +185,7 @@ export function onayUyarilari(r: PurchaseRequest, ev: Evaluation, secilen: Reado
     if (karardakiler.length === 1 && x.c.covered < items) kotu.push(`<span class="flag warn">${simge("box")} Seçilen teklif ${items - x.c.covered} kalemi içermiyor</span>`);
   }
   if (ev.ranking.length === 1) kotu.push(`<span class="flag warn">${simge("list")} Tek teklif değerlendirildi</span>`);
-  if (butceYuzde !== null) (butceYuzde > 100 ? kotu : iyi).push(`<span class="flag ${butceYuzde > 100 ? "bad" : "info"}">${simge("lira")} ${esc(r.department)} bütçesi bu alımla ${pct(butceYuzde)}</span>`);
+  if (butceYuzde !== null) (butceYuzde > 100 ? kotu : iyi).push(`<span class="flag ${butceYuzde > 100 ? "bad" : "info"}">${simge("lira")} ${esc(r.department)} bütçesi ${butceYuzde === Infinity ? "sıfır, bu alım aşar" : `bu alımla ${pct(butceYuzde)}`}</span>`);
   if (oneri?.tur === "esit") iyi.push(`<span class="flag info">${esc(oneri.metin)}</span>`);
   if (oneri?.tur === "secildi") iyi.push(`<span class="flag good">${simge("check")} ${esc(oneri.metin)}</span>`);
   return [...kotu, ...iyi];

@@ -13,7 +13,7 @@ import { finansiKur, type FinansYetkisi } from '../veri.ts';
 export const BUGUN = '2026-10-15';
 export const finansKur = (ham = ornekHamVeri()) => finansiKur(ham, BUGUN);
 
-const yetkiKur = (y: Partial<FinansYetkisi>): FinansYetkisi => ({ oku: true, yaz: false, iptal: false, cekYonet: false, hesapYonet: false, oranYaz: false, sabitKiymet: false, maliyetYaz: false, duzenliOdeme: false, ayar: false, kurYaz: false, firmaOku: true, firmaYaz: false, beyanYaz: false, ...y });
+const yetkiKur = (y: Partial<FinansYetkisi>): FinansYetkisi => ({ oku: true, yaz: false, iptal: false, cekYonet: false, hesapYonet: false, oranYaz: false, sabitKiymet: false, maliyetYaz: false, duzenliOdeme: false, ayar: false, kurYaz: false, firmaOku: true, firmaYaz: false, beyanYaz: false, butceYaz: false, butceOnayla: false, ...y });
 export const OKUR = yetkiKur({});
 export const YAZAR = yetkiKur({ yaz: true });
 export const YONETICI = yetkiKur({ yaz: true, iptal: true, cekYonet: true, hesapYonet: true, oranYaz: true, sabitKiymet: true, maliyetYaz: true, duzenliOdeme: true, ayar: true, beyanYaz: true });

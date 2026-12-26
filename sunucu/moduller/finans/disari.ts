@@ -50,13 +50,19 @@ export async function alisBelgesiEslesmeTutari(db: Db, belgeId: number, firmaId:
 }
 export { malzemeKartiIzleri } from './sorgular.ts';
 // 3675 D2: Logo faturasıyla eşleştirilecek finans faturaları (tutar KDV hariç, kdvTutari; yalnız okunur; FNS-48 yetkisi çağıranın ucundadır).
-export { logoEslesmeBelgeleri } from './sorgular.ts';
+export { logoEslesmeBelgeleri, numarasizAlisBelgeleri } from './sorgular.ts';
 export type { LogoEslesmeBelgesi } from './sorgular.ts';
 // 2594 b (Mimar K1): genel gider bileşenlerinin başka modüllerdeki kaynakları kablolamada kaydedilir; finans onları ithal etmez.
 export {
   dolayliPersonelCozucusuKaydet as dolayliPersonelCozucusu, emilmeyenDogrudanCozucusuKaydet as emilmeyenDogrudanCozucusu, genelGiderOraniCozucusuKaydet as genelGiderOraniCozucusu,
   projeMasrafiCozucusuKaydet as projeMasrafiCozucusu, stokCikisiCozucusuKaydet as stokCikisiCozucusu,
 } from './genel-gider/servis.ts';
+// 4947 madde 22: bütçenin birimleri İK departmanlarıdır; liste kablolamada bağlanır, finans İK'yı ithal etmez.
+export { alimDagilimiCozucusuKaydet as alimDagilimiCozucusu } from './butce-raporu/alim-dagilimi.ts';
+export { yonetilenBirimCozucusuKaydet as yonetilenBirimCozucusu } from './butce-raporu/servis.ts';
+export { birimCozucusuKaydet as butceBirimCozucusu } from './yil-butcesi/servis.ts';
+// Tek bütçenin öteki okuyucuları: satın alma birimleri ve İK departmanı. Eski tutarını yazan modül önce `eskiTutarYazimi`nı çağırır.
+export { eskiTutarKapali, eskiTutarKapaliYili, eskiTutarYazimi, onayIsiKaydet as butceOnayIsi, yilinAlimButcesi, yilinPersonelButcesi, type YilinButcesi } from './yil-butcesi/servis.ts';
 // 4106 (a): Malzeme maliyetleri listesinin kartları ve rota bilgisi kablolamada bağlanır; finans malzemeler ve rotayı ithal etmez.
 export { malzemeKartlariCozucusuKaydet as malzemeKartlariCozucusu } from './malzeme-maliyet/servis.ts';
 export type { MalzemeKartlariCozucusu } from './malzeme-maliyet/servis.ts';

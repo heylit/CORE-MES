@@ -34,7 +34,8 @@ describe('nakit köprüsü', () => {
 
 describe('bütçe', () => {
   it('durum eşikleri prototipteki gibi', () => {
-    expect(butceDurumu(0, 50, 0.5)).toBe('yok');
+    expect(butceDurumu(null, 50, 0.5)).toBe('yok');
+    expect([butceDurumu(0, 50, 0.5), butceDurumu(0, 0, 0.5)]).toEqual(['asildi', 'plan']);
     expect(butceDurumu(100, 111, 1)).toBe('asildi');
     expect(butceDurumu(100, 105, 1)).toBe('sinirda');
     expect(butceDurumu(100, 70, 0.5)).toBe('hizli');
@@ -169,6 +170,63 @@ describe('bütçede satış ve iade ayrımı', () => {
     const G = gelirTablosu(m, 3);
     expect(G.gelirler.map((s) => s.ad)).toEqual(['Ürün satışı', 'Alış iadesi']);
     expect(sum(G.gider, (g) => g.tutar)).toBeCloseTo(500, 2);
+  });
+
+  describe('4947 madde 22: onaylı yıl bütçesi', () => {
+    const EYLUL = { belgeTarihi: '2026-09-10' };
+    const gider = (id: number, net: number, ek: Omit<B, 'id'>): B => ({ id, ...tutarli(net, { yon: 'gider', firmaId: 2, ...EYLUL, ...ek }) });
+    // Tutarlar elle: mal alımı 400 - iadesi 50 = 350; kira 300; bakım kalemi seçilen diğer gider 200; KDV ödemesi bütçe dışı.
+    const belgeler = [
+      gider(10, 400, { kategori: 'mal_alimi' }), alisIadesi(2, 50, EYLUL), gider(11, 300, { kategori: 'kira' }), gider(12, 200, { kategori: 'diger_gider', butceKalemi: 'bakim_kalibrasyon' }),
+      alisIadesi(3, 20, { ...EYLUL, iadeBelgeId: 12 }), gider(13, 900, { kategori: 'kdv_vergi', tur: 'faturasiz' }), { ...SATIS, ...EYLUL },
+    ];
+    const satir = (kalem_: string, ay: number, tutar: string) => ({ kalem: kalem_, ay, tutar }) as ReturnType<typeof ornekHamVeri>['butce']['yillar'][number]['satirlar'][number];
+    const bos = ornekHamVeri().butce;
+    const onayli = { ...bos, yillar: [{ yil: 2026, surumNo: 1, onay: '2026-03-04T21:30:00.000Z', satirlar: [satir('uretim_maliyeti', 9, '300.00'), satir('bakim_kalibrasyon', 9, '0.00'), satir('gelir', 9, '1200.00'), satir('genel_yonetim', 9, '300.00')] }] };
+
+    it('ay yıl bütçesinden okunur: kalem satırları, sıfır ile boş ayrı, iade kalemini düşürür, kaynak yazılır', () => {
+      const T = butceTablosu(kur(belgeler, { butce: onayli }), '2026-09');
+      expect(T.kaynak).toEqual({ yil: 2026, onayGunu: '2026-03-05' });
+      expect(T.satirlar.map((s) => [s.kalem, s.butce, s.gercek, s.durum])).toEqual([
+        ['Üretim maliyeti', 300, 350, 'asildi'], ['Personel', null, 0, 'yok'], ['Eğitim', null, 0, 'yok'], ['Bakım ve kalibrasyon', 0, 180, 'asildi'],
+        ['Genel yönetim', 300, 300, 'plan'], ['Yatırım', null, 0, 'yok'],
+      ]);
+      expect([T.toplamButce, T.toplamGercek, T.hedef, T.satis]).toEqual([600, 830, 1200, 1000]);
+      expect(T.satirlar[0]!.yilOrt).toBeCloseTo(35, 6);
+    });
+
+    it('satırı olmayan ay eski bütçeye dönmez, girilmemiş görünür; başka yılın onayı bu yılı değiştirmez', () => {
+      const T = butceTablosu(kur(belgeler, { butce: onayli }), '2026-08');
+      expect([T.kaynak?.yil, T.toplamButce, T.hedef]).toEqual([2026, 0, 0]);
+      const baska = butceTablosu(kur(belgeler, { butce: { ...bos, yillar: [{ ...onayli.yillar[0]!, yil: 2027 }] } }), '2026-09');
+      expect(baska).toEqual(butceTablosu(kur(belgeler), '2026-09'));
+    });
+
+    it('siparişinin satırları başka kaleme giden fatura rapordaki paylarla bölünür; iadesi aynı oranla düşer, gelir tablosu değişmez', () => {
+      const kalemPaylari = [{ belgeId: 10, paylar: [{ kalem: 'egitim' as const, kurus: 10_000 }, { kalem: null, kurus: 10_000 }, { kalem: 'uretim_maliyeti' as const, kurus: 20_000 }] }, { belgeId: 2, paylar: [] }];
+      const iadeli = belgeler.map((b) => (b.id === 2 ? { ...b, iadeBelgeId: 10 } : b));
+      const once = kur(iadeli, { butce: onayli }), sonra = kur(iadeli, { butce: { ...onayli, kalemPaylari } });
+      const gercek = (m: ReturnType<typeof kur>) => butceTablosu(m, '2026-09').satirlar.map((s) => [s.kalem, s.gercek]);
+      expect(gercek(sonra)).toEqual([['Üretim maliyeti', 175], ['Personel', 0], ['Eğitim', 87.5], ['Bakım ve kalibrasyon', 180], ['Genel yönetim', 300], ['Yatırım', 0], ['Kalemi eşlenmemiş', 87.5]]);
+      expect(butceTablosu(sonra, '2026-09').toplamGercek).toBe(butceTablosu(once, '2026-09').toplamGercek);
+      const degismez = (m: ReturnType<typeof kur>) => m.monthly(3).map(({ gelir, gider, cogs, faiz, byCat, net, satis, kalem }) => ({ gelir, gider, cogs, faiz, byCat, net, satis, kalem }));
+      expect(degismez(sonra)).toEqual(degismez(once));
+      // Skor, nakit planı ve öteki bulgular da kategoriden okur; pay yalnız bütçe bulgusunu değiştirir.
+      const analiz = (m: ReturnType<typeof kur>) => { const x = m.runAnalysis(); return JSON.stringify([x.score, x.subs, x.R, x.findings.filter((f) => f.id !== 'budget'), m.forecast()]); };
+      expect(analiz(sonra)).toBe(analiz(once));
+      // Onaylı yılı olmayan ekran payı kullanmaz.
+      expect(butceTablosu(kur(iadeli, { butce: { ...bos, kalemPaylari } }), '2026-09')).toEqual(butceTablosu(kur(iadeli), '2026-09'));
+    });
+
+    it('aşım bulgusu ve satış hedefi uyarısı aynı bütçeyi okur', () => {
+      const bulgu = (butce: ReturnType<typeof ornekHamVeri>['butce'], id: string) => kur(belgeler, { butce }).runAnalysis().findings.find((f) => f.id === id);
+      expect(bulgu(onayli, 'budget')?.why).toMatch(/^Üretim maliyeti: \+.*50, Bakım ve kalibrasyon: \+.*180\.$/);
+      expect(bulgu(bos, 'budget')).toBeUndefined();
+      // Tahminin ilk ayı ekimdir. Her ay 1000 satışta eski hedef 50.000, ekimin onaylı hedefi 900: uyarı yalnız eski hedefte çıkar.
+      const satislar = Array.from({ length: 12 }, (_, i): B => ({ id: 100 + i, ...tutarli(1000, { belgeTarihi: i < 3 ? `2025-${10 + i}-10` : `2026-0${i - 2}-10` }) }));
+      const hedefUyarisi = (gelir: string | null) => kur(satislar, { butce: { ...bos, yillar: gelir === null ? [] : [{ ...onayli.yillar[0]!, satirlar: [satir('gelir', 9, '50000.00'), satir('gelir', 10, gelir)] }] } }).runAnalysis().findings.some((f) => f.id === 'sales-target');
+      expect([hedefUyarisi(null), hedefUyarisi('900.00'), hedefUyarisi('40000.00')]).toEqual([true, false, true]);
+    });
   });
 
   it('bütçe aşımı bulgusu iadesi düşülmüş gidere bakar', () => {

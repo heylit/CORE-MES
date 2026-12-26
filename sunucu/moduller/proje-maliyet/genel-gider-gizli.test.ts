@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { MALIYET_KALEMLERI, projeMaliyetCevabi } from '#paylasilan/sozlesme/proje-maliyet.ts';
 import {
-  beklemeFinansmani, defteriUygula, eksikKalemler, gecikmeCezasi, genelGiderGizliMaskesi, genelGiderGizliMi, gostergeler, haftalikBirikim, isEmriKaydi,
+  beklemeFinansmani, defteriUygula, eksikKalemler, gecikmeCezasi, genelGiderGizliMaskesi, genelGiderGizliMi, gostergeler, haftalikBirikim, iscilikHaricKatki, isEmriKaydi,
   kalemKirilimi, karRiski, sapanIsEmirleri, tabanMaskesi,
 } from './kurallar.ts';
 import type { IsEmriGirdisi, MaliyetKaydi, MaskelenecekMaliyet } from './kurallar.ts';
@@ -38,7 +38,7 @@ function cevap(saatBasi: number, gizli: boolean, butce: number | null): Maskelen
   const g = gostergeler(tum, dahil, gelir, butce, eksik.length === 0);
   return {
     butce, hedef: g.hedef, plan: g.plan, gerceklesen: g.gerceklesen, bugunePlan: g.bugunePlan, kalanPlan: g.kalanPlan, sapma: g.sapma,
-    katkiPayi: g.katkiPayi, katkiOrani: g.katkiOrani, planlananKatkiOrani: g.planlananKatkiOrani,
+    katkiPayi: g.katkiPayi, iscilikHaricKatki: iscilikHaricKatki(tum.map((k) => ('iscilik' in k.plan ? { ...k, plan: { ...k.plan, iscilik: null } } : k)), gelir, true), katkiOrani: g.katkiOrani, planlananKatkiOrani: g.planlananKatkiOrani,
     karRiski: { gecikmeGunu: 4, gunlukOran: 0.3, tutar: karRiski(g.katkiPayi, 0.3, 4), ceza: gecikmeCezasi(gelir, 0.1, null, 4) },
     kalemler: kalemKirilimi(tum), haftalar: haftalikBirikim(tum, dahil), sapanIsEmirleri: sapanIsEmirleri(tum, dahil),
     genelGiderGizli: genelGiderGizliMi(tum), telafi: null,
@@ -64,6 +64,7 @@ describe('2663 genel gider gizli maskesi', () => {
   test('fikstür dolu: katkı, kâr riski, finansman, haftalık birikim ve sapan iş emri hesaplanıyor (denetim boşa koşmasın)', () => {
     const c = cevap(120, false, null);
     assert.notEqual(c.katkiPayi, null);
+    assert.notEqual(c.iscilikHaricKatki, null);
     assert.notEqual(c.karRiski.tutar, null);
     assert.ok(c.haftalar.length > 0);
     assert.ok(c.sapanIsEmirleri.length > 0);
@@ -97,7 +98,7 @@ describe('2663 genel gider gizli maskesi', () => {
 
   test('alan listesi sözleşmeyle bağlı: cevaba yeni alan eklenirse bu test maske kararını ister', () => {
     const bilinen = ['proje', 'siparis', 'fiyatGorunur', 'bugun', 'gelir', 'kurFarki', 'butce', 'hedef', 'plan', 'gerceklesen', 'bugunePlan', 'kalanPlan',
-      'sapma', 'katkiPayi', 'katkiOrani', 'planlananKatkiOrani', 'karRiski', 'kalemler', 'haftalar', 'sapanIsEmirleri', 'eksikKalemler', 'eksikler',
+      'sapma', 'katkiPayi', 'iscilikHaricKatki', 'katkiOrani', 'planlananKatkiOrani', 'karRiski', 'kalemler', 'haftalar', 'sapanIsEmirleri', 'eksikKalemler', 'eksikler',
       // 4370: fazlaAdet adettir, gizli ayın tutarı değildir; maskelenmez.
       'genelGiderGizli', 'ozet', 'fiyatsizMalzemeler', 'telafi', 'fazlaAdet',
       // 4897: fatura ve iade belge tutarıdır, genel giderden türemez; maskelenmez.

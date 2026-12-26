@@ -29,6 +29,7 @@
   background: var(--panel2); color: var(--ink); cursor: pointer;
 }
 .tc-fc-serit-dugme[aria-pressed="true"] { border-color: var(--hazard); background: var(--hazard); color: var(--on-hazard); font-weight: 700; }
+.tc-fc-serit-dugme:disabled { opacity: .5; cursor: not-allowed; }
 .tc-fc-serit-dugme:focus-visible { outline: 2px solid var(--hazard); outline-offset: 2px; }
 
 /* Grafik kabı: chart.js kabın boyuna uyar (maintainAspectRatio kapalı). */
@@ -70,3 +71,65 @@
 .tc-fc-takvim > .tc-fc-yigin { flex: 1 1 auto; }
 /* Rozet küçülüp başlığa binmesin (360). */
 .tc-fc-takvim > :first-child { flex: none; overflow-wrap: normal; white-space: nowrap; }
+
+/* Yıl bütçesi: her kalem bir satır başı ve on iki ay kutusu; kutular sığdığı kadar yan yana dizilir, sayfa yana kaymaz. */
+.tc-fc-yb-ust { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-3); margin-bottom: var(--b-3); }
+.tc-fc-yb-ust > .tc-alan { flex: 0 1 calc(var(--dokunma) * 7); min-width: 0; }
+.tc-fc-yb { display: flex; flex-direction: column; min-width: 0; }
+.tc-fc-yb-kalem { border-top: 1px solid var(--edge); padding-bottom: var(--b-3); min-width: 0; }
+details.tc-fc-yb-kalem:not([open]) { padding-bottom: 0; }
+.tc-fc-yb-kalem > summary, .tc-fc-yb-baslik { display: flex; align-items: center; justify-content: space-between; gap: var(--b-3); min-height: var(--dokunma); font-weight: 600; }
+.tc-fc-yb-kalem > summary { cursor: pointer; }
+.tc-fc-yb-kalem > summary > span, .tc-fc-yb-baslik > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tc-fc-yb-kalem > summary::before { content: '›'; flex: none; }
+.tc-fc-yb-kalem[open] > summary::before { transform: rotate(90deg); }
+.tc-fc-yb-baslik { padding: var(--b-2) 0; }
+.tc-fc-yb-kalem > summary + .tc-dugme { margin-bottom: var(--b-2); }
+.tc-fc-yb-aylar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--b-2); }
+@media (max-width: 1023px) { .tc-fc-yb-aylar { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 767px) { .tc-fc-yb-aylar { grid-template-columns: repeat(auto-fill, minmax(calc(var(--yazi-m) * 7.5), 1fr)); } }
+.tc-fc-yb-ay { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; font-size: var(--yazi-s); }
+.tc-fc-yb-ay > :first-child { color: var(--muted); }
+.tc-fc-yb-ay > input { width: 100%; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.tc-fc-yb-kaydet {
+  position: sticky; bottom: calc(-1 * var(--b-5)); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--b-2);
+  padding: var(--b-3) 0; background: var(--panel-solid); border-top: 1px solid var(--edge2);
+}
+.tc-fc-yb-kaydet > :first-child { flex: 1 1 calc(var(--dokunma) * 4); min-width: 0; font-weight: 600; }
+.tc-fc-yb-onceki { font-size: var(--yazi-s); font-weight: 400; color: var(--muted); }
+.tc-fc-yb-altinda { display: block; font-size: var(--yazi-s); color: var(--hold); }
+.tc-fc-yb-fark { margin-bottom: var(--b-3); min-width: 0; }
+.tc-fc-yb-fark > h4 { margin: 0 0 var(--b-1); font-size: var(--yazi-m); }
+@media (max-width: 767px) { .tc-fc-yb-fark .tc-fc-satir { flex-direction: column; align-items: stretch; } .tc-fc-yb-fark .tc-fc-iki-satir { align-items: flex-start; } .tc-fc-yb-fark .tc-fc-satir > .tc-fc-iki-satir > span { white-space: normal; } }
+.tc-fc-yb-aktar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-3); align-items: start; }
+.tc-fc-yb-aktar > :last-child { grid-column: 1 / -1; }
+@media (max-width: 767px) { .tc-fc-yb-aktar { grid-template-columns: minmax(0, 1fr); } }
+.tc-fc-yb-okunmayan { display: block; overflow-wrap: anywhere; font-weight: 400; color: var(--stop); }
+@media (max-width: 767px) {
+  .tc-fc-yb-kaydet { bottom: calc(-1 * var(--b-3)); }
+  .tc-fc-yb-kaydet > :first-child { flex-basis: 100%; }
+}
+
+/* Gerçekleşme raporu: seçimler yan yana, notlar tablonun altında; çıktıda seçim ve düğmeler yoktur (dönem kart başlığında yazar). */
+.tc-fc-rapor-secim { margin-bottom: 0; }
+@media (max-width: 767px) { .tc-fc-rapor-secim { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .tc-fc-rapor-secim > :nth-child(3) { grid-column: 1 / -1; } }
+.tc-fc-iki-satir { display: inline-flex; flex-direction: column; align-items: flex-end; }
+.tc-fc-iki-satir:not(.sol) > span { white-space: nowrap; }
+/* Kart görünümünde uzun başlık alt satıra iner; tutar bölünmez, kesilmez. */
+.tc-fc-rapor-tablo [data-kip="kart"] .tc-tablo td.tc-tablo-sag::before { flex: 0 1 auto; }
+.tc-fc-rapor-tablo [data-kip="kart"] .tc-tablo td.tc-tablo-sag > * { flex: none; }
+.tc-fc-iki-satir.sol { align-items: flex-start; }
+[data-kip="kart"] .tc-fc-iki-satir.sol { align-items: flex-end; }
+.tc-fc-iki-satir > span + span { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-fc-eksi .tc-fc-iki-satir > span + span { color: inherit; }
+.tc-fc-rapor-notlar { margin: var(--b-3) 0 0; padding-inline-start: var(--b-4); color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.tc-fc-not-dugmesi { margin-top: var(--b-3); }
+.tc-fc-not-turu > h3 { margin: var(--b-3) 0 var(--b-2); font-size: var(--yazi-m); }
+@media print { .tc-fc-arac, .tc-fc-rapor-secim, .tc-fc-not-dugmesi { display: none; } }
+.tc-fc-nedenler { display: grid; margin: 0; padding: 0; list-style: none; }
+.tc-fc-nedenler > li { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--b-2) var(--b-4); padding: var(--b-3) 0; border-bottom: 1px solid var(--edge); }
+.tc-fc-nedenler > li:last-child { border-bottom: 0; }
+.tc-fc-nedenler > li > div { flex: 1 1 calc(var(--dokunma) * 5); min-width: 0; }
+.tc-fc-nedenler p { margin: var(--b-1) 0 0; overflow-wrap: anywhere; }
+.tc-fc-neden-birimler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-top: var(--b-3); }
+@media print { .tc-fc-nedenler button, .tc-fc-neden-birimler { display: none; } }

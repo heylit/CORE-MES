@@ -15,6 +15,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { isler } from './isler.ts';
 import { gunlukSkorHesapla } from './kurallar.ts';
+import { skorGirdisi } from './servis.ts';
 
 // 1456 b: günlük sağlık skorunu sunucu zamanlayıcısı yazar. Tarihler bugünden geriye kurulur (sabit tarih ay dönünce kırılır).
 // Firmalar ve tutarlar uydurmadır.
@@ -42,15 +43,16 @@ describe('finans günlük skor zamanlayıcısı (gerçek PostgreSQL)', () => {
   // Ekranın okuduğu gibi: uçlardan, JSON olarak (istemcideki finansVerisiOku ile aynı liste).
   async function ekraninGordugu(): Promise<FinansHamVerisi> {
     const liste = async (yol: string) => (await istek<{ satirlar: unknown[] }>('GET', `${yol}?sayfaBoyu=200`)).satirlar;
-    const ad = ['belgeler', 'odemeler', 'dagitimlar', 'mahsuplar', 'cekler', 'hesaplar', 'virmanlar', 'kurlar', 'kdv-oranlari', 'faizler', 'duzenli-odemeler', 'butce',
+    const ad = ['belgeler', 'odemeler', 'dagitimlar', 'mahsuplar', 'cekler', 'hesaplar', 'virmanlar', 'kurlar', 'kdv-oranlari', 'faizler', 'duzenli-odemeler',
       'bakiye-esitlemeleri', 'oneri-durumlari', 'kapanis', 'skorlar', 'sabit-kiymetler'] as const;
-    const anahtar = ['belgeler', 'odemeler', 'dagitimlar', 'mahsuplar', 'cekler', 'hesaplar', 'virmanlar', 'kurlar', 'kdvOranlari', 'faizler', 'duzenliOdemeler', 'butce',
+    const anahtar = ['belgeler', 'odemeler', 'dagitimlar', 'mahsuplar', 'cekler', 'hesaplar', 'virmanlar', 'kurlar', 'kdvOranlari', 'faizler', 'duzenliOdemeler',
       'esitlemeler', 'oneriler', 'kapanis', 'skorlar', 'sabitKiymetler'] as const;
     const l: Record<string, unknown[]> = {};
     for (const [i, a] of ad.entries()) l[anahtar[i]!] = await liste(`/finans/${a}`);
     return {
       ...(l as unknown as Pick<FinansHamVerisi, (typeof anahtar)[number]>),
       firmalar: await liste('/musteri-tedarikci/firmalar') as FinansHamVerisi['firmalar'],
+      butce: await istek<FinansHamVerisi['butce']>('GET', '/finans/gecerli-butce'),
       ayar: (await istek<{ ayar: FinansHamVerisi['ayar'] }>('GET', '/finans/ayar')).ayar,
       amortisman: (await istek<{ aylar: FinansHamVerisi['amortisman'] }>('GET', '/finans/amortisman')).aylar,
       kurOzeti: await istek<FinansHamVerisi['kurOzeti']>('GET', '/finans/kur-ozeti'),
@@ -97,11 +99,11 @@ describe('finans günlük skor zamanlayıcısı (gerçek PostgreSQL)', () => {
           dagitimlar: [{ belgeId: b.id, belgeTutari: Number(b.toplam) }] });
       }
     }
-    // Bugün vadeli çek, düzenli ödeme ve KDV skoru iki tarafta da aynı değiştirir.
-    const ceksiz = gunlukSkorHesapla(await ekraninGordugu(), BUGUN);
-    await istek('POST', '/finans/cekler/ekle', { yon: 'verilen', tur: 'cek', firmaId: firma, banka: 'Deneme Bankası', seriNo: 'ORN-1', duzenlemeTarihi: gunOnce(BUGUN, 40), vade: BUGUN, tutar: 400000, dagitimlar: [] });
+    // Günü geçmiş ama ödenmemiş çek, düzenli ödeme ve KDV skoru iki tarafta da aynı değiştirir.
+    const gecikmissiz = gunlukSkorHesapla(await ekraninGordugu(), BUGUN);
+    await istek('POST', '/finans/cekler/ekle', { yon: 'verilen', tur: 'cek', firmaId: firma, banka: 'Deneme Bankası', seriNo: 'ORN-1', duzenlemeTarihi: gunOnce(BUGUN, 40), vade: gunOnce(BUGUN, 10), tutar: 400000, dagitimlar: [] });
     const cekli = gunlukSkorHesapla(await ekraninGordugu(), BUGUN);
-    assert.ok(cekli!.skor < ceksiz!.skor, 'çek skoru düşürür');
+    assert.ok(cekli!.skor < gecikmissiz!.skor, 'gecikmiş çek skoru düşürür');
     await istek('POST', '/finans/duzenli-odemeler/ekle', { ad: 'Deneme kira', kategori: 'kira', hesapId: hesap, tutar: 9000, ayinGunu: Number(gunOnce(BUGUN, 2).slice(8)) });
     await vt().sorgu("UPDATE finans_duzenli_odeme SET olusturma = olusturma - interval '90 days'");
     const beklenen = gunlukSkorHesapla(await ekraninGordugu(), BUGUN);
@@ -120,5 +122,17 @@ describe('finans günlük skor zamanlayıcısı (gerçek PostgreSQL)', () => {
     assert.deepEqual(await skorSatirlari(), [satir]);
     const okunan = (await istek<{ satirlar: { gun: string; skor: number }[] }>('GET', '/finans/skorlar')).satirlar;
     assert.deepEqual(okunan.map((s) => [s.gun, s.skor]), [[BUGUN, satir.skor]]);
+  });
+
+  test('4947 K23: skor işi ekranın okuduğu bütçeyi okur (eski aylık tutar ve onaylı yıl)', async () => {
+    const [hazirlayan, onaylayan] = await Promise.all(['yonetici', 'muhasebe'].map(async (ad) => (await vt().tek<{ id: number }>('SELECT id FROM kisi WHERE kullanici_adi = $1', [ad]))!.id));
+    await vt().sorgu("INSERT INTO finans_butce (kategori, baslangic_ayi, aylik_tutar, olusturan_id) VALUES ('kira', '2026-01-01', 7000, $1)", [hazirlayan]);
+    const b = (await vt().tek<{ id: number }>('INSERT INTO finans_yil_butcesi (yil, surum_no, hazirlayan_id) VALUES (2027, 1, $1) RETURNING id', [hazirlayan]))!.id;
+    await vt().sorgu("INSERT INTO finans_yil_butcesi_satiri (butce_id, kalem, ay, tutar, yazan_id) VALUES ($1, 'personel', 1, 5, $2)", [b, hazirlayan]);
+    await vt().sorgu("INSERT INTO finans_yil_butcesi_olayi (butce_id, islem, kisi_id) VALUES ($1, 'gonder', $2)", [b, hazirlayan]);
+    await vt().sorgu("INSERT INTO finans_yil_butcesi_olayi (butce_id, islem, kisi_id) VALUES ($1, 'onayla', $2)", [b, onaylayan]);
+    const okunan = (await vt().tx((db) => skorGirdisi(db, BUGUN))).butce;
+    assert.deepEqual([okunan.eski, okunan.yillar.map((y) => [y.yil, y.satirlar])], [[{ kategori: 'kira', tutar: '7000.00' }], [[2027, [{ kalem: 'personel', ay: 1, tutar: '5.00' }]]]]);
+    assert.deepEqual(okunan, (await ekraninGordugu()).butce);
   });
 });
