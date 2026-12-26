@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import type { DefterFarklariCevabi, IsKutusuCevabi, IsStokFarki, IsStokKarsilastirmasi } from '#paylasilan/sozlesme/stok.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
@@ -32,7 +32,7 @@ describe('Defter farkları (1692 a)', () => {
   it('karşılaştırma yoksa sıfır uydurmaz, ilk turun gece yapılacağını söyler', async () => {
     sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, { isler: null, karsilastirma: null, farklar: [] }) });
     ac('/stok/defter-farklari');
-    expect(await screen.findByText('Henüz karşılaştırma yapılmadı')).toBeTruthy();
+    expect(await screen.findByText('Bakiye ve defter · henüz karşılaştırılmadı')).toBeTruthy();
     expect(screen.getByText('İlk karşılaştırma gece yapılacak.')).toBeTruthy();
   });
 
@@ -71,7 +71,7 @@ describe('İşlere göre olması gereken stok (5202)', () => {
     for (const m of ['ORN-IS-2', '2 fazla', '6 biten', 'Sonradan sayılmış']) expect(within(screen.getByRole('table', { name: 'İşlere göre stok farkları' })).getByText(m)).toBeTruthy();
     expect(screen.getByText('Hesaplanamayan 1 iş')).toBeTruthy();
     expect(screen.getByText(/Elle yapılmış stok işlemi var/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /düzelt/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /düzelt(?!ilecek)/i })).toBeNull();
     expect(screen.queryByText('Son gecenin hesabı yapılamadı, liste eski')).toBeNull();
   });
   it('hesap yok, eski ve hiçbir iş hesaplanamamış hâlleri "fark yok" demez', async () => {
@@ -85,9 +85,22 @@ describe('İşlere göre olması gereken stok (5202)', () => {
     expect(await screen.findByText('Hesaplanabilen iş yok.')).toBeTruthy();
     expect(screen.queryByText('Hesaplanan işlerde fark yok.')).toBeNull();
   });
+  it('iş kutusundan gelen doğrudan bu bölüme iner, sekmeden açan sayfanın başında kalır', async () => {
+    const inilen: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { inilen.push(this); };
+    onTestFinished(() => { Reflect.deleteProperty(Element.prototype, 'scrollIntoView'); });
+    sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, { ...LISTE, isler: ISLER }) });
+    ac('/stok/malzemeler?gorunum=defter');
+    await screen.findByRole('table', { name: 'İşlere göre stok farkları' });
+    expect(inilen.filter((e) => e.textContent?.includes('İşlere göre olması gereken stok'))).toEqual([]);
+    cleanup();
+    ac('/stok/malzemeler?gorunum=defter#is-stok-farklari');
+    const tablo = await screen.findByRole('table', { name: 'İşlere göre stok farkları' });
+    expect(inilen.some((e) => e.contains(tablo) && !e.contains(screen.getByRole('table', { name: 'Bakiye ve defter farkları' })))).toBe(true);
+  });
   it('iş kutusunda uyarı satırı; sıfır, yetkisiz ve ayar kapalıyken satır yok', () => {
     const satir = (n: number | null | undefined) => isler({ ...KUTU, isStokFarki: n }).filter((i) => i.baslik.includes('işin sayımlarıyla'));
-    expect(satir(3)).toMatchObject([{ ton: 'uyari', yol: '/stok/malzemeler?gorunum=defter' }]);
+    expect(satir(3)).toMatchObject([{ ton: 'uyari', yol: '/stok/malzemeler?gorunum=defter#is-stok-farklari' }]);
     expect([satir(0), satir(null), satir(undefined)]).toEqual([[], [], []]);
   });
 });

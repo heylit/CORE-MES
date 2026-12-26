@@ -1359,6 +1359,10 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 .tc-stok-karsi-aciklama { margin-block-end: var(--b-3); }
 /* 5202: hesaplanamayan işlerin nedeni ve numaraları; uzun liste satıra sığmazsa kırılır. */
 .tc-stok-is-neden { margin: 0; overflow-wrap: anywhere; }
+.tc-stok-is-neden a { color: var(--ink); text-decoration: underline; }
+.tc-stok-is-hesapsiz > summary { gap: var(--b-1); }
+.tc-stok-is-hesapsiz > summary::before { content: '›'; font-weight: 700; }
+.tc-stok-is-hesapsiz[open] > summary::before { rotate: 90deg; }
 .tc-stok-karsi-fark { color: var(--uyari-ink); }
 .tc-stok-karsi-emirler { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-1); }
 
