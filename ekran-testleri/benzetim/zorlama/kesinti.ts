@@ -1,8 +1,8 @@
 import { rastgeleUret } from '../tohum.ts';
 import { durumOku } from './durum.ts';
 import type { Durum } from './durum.ts';
-import { islemBul } from './islemler.ts';
-import type { Istek } from './islemler.ts';
+import { ISLEMLER, adimIstegi, islemBul } from './islemler.ts';
+import type { Islem, Istek } from './islemler.ts';
 import type { Bekleyen, KopyaVt } from './kopya.ts';
 import { durulupDenetle, gonder, kurallariKos, lotlariOku, ortamAc, susanKurallar } from './kosucu.ts';
 import { durumOzeti, ozetFarki } from './ozet.ts';
@@ -53,10 +53,13 @@ export function dokunduklari(i: Istek, d: Durum): Set<string> {
   };
   gez(i.govde);
   for (const e of d.emirler) if (s.has(`adimli-emirler:${String(e.id)}`) || s.has(`uretimEmriId:${String(e.id)}`) || e.isler.some((x) => s.has(`pkgId:tmi-ie-${String(x.id)}`))) s.add(`emir:${String(e.id)}`);
+  // Sevk kaleminin üç adı (bekleyen, depo çıkışı, taşıdığı iş) ve ürününün siparişi aynı kaydı değiştirir.
+  for (const b of d.bekleyenler) if ([`bekleyenler:${String(b.id)}`, `kalemler:${String(b.id)}`, `depo-sevk:${String(b.id)}`, `isler:${String(b.isId)}`].some((x) => s.has(x))) { s.add(`bekleyenler:${String(b.id)}`); if (b.satisSatiriId !== null) s.add(`satis:${String(b.satisSatiriId)}`); }
+  for (const x of d.satisSatirlari) if (s.has(`siparisler:${String(x.siparisId)}`)) s.add(`satis:${String(x.satirId)}`);
   return s;
 }
 
-interface Kosu { o: Ortam; kopya: KopyaVt; tur: KesintiTuru | 'kesintisiz'; tohum: number; dizi: readonly Adim[] | null; s: KesintiSonucu; sonKayit?: Record<string, string> }
+interface Kosu { o: Ortam; kopya: KopyaVt; tur: KesintiTuru | 'kesintisiz'; tohum: number; dizi: readonly Adim[] | null; islemler?: readonly Islem[] | undefined; s: KesintiSonucu; sonKayit?: Record<string, string> }
 
 async function kos(a: Kosu): Promise<void> {
   const { o, s } = a;
@@ -64,11 +67,11 @@ async function kos(a: Kosu): Promise<void> {
   // Kayıtlı dizide adımlar bellidir: son ikisi aynı anda gider, öncekiler hazırlıktır.
   const { dizi } = a;
   let adim = 0;
-  const uretici: Uretici = dizi === null ? ureticiAc(a.tohum) : {
+  const uretici: Uretici = dizi === null ? ureticiAc(a.tohum, a.islemler) : {
     sonraki(b) {
       const x = dizi[adim];
       adim += 1;
-      const istek = x === undefined ? null : islemBul(x.islem).istek(b, x.secim);
+      const istek = x === undefined ? null : adimIstegi(b, x, a.islemler ?? ISLEMLER);
       return x === undefined || istek === null ? null : { adim: x, istek };
     },
   };
@@ -104,7 +107,7 @@ async function kos(a: Kosu): Promise<void> {
   const hazir = await Promise.all(isler.map(async ({ istek }): Promise<Istek> => {
     const govde = istek.govdeKur === undefined ? istek.govde : await istek.govdeKur(async (yol) => (await o.istemci.istek(istek.hesap, 'GET', yol)).govde);
     if (istek.govdeKur === undefined) await o.istemci.istek(istek.hesap, 'GET', '/api/oturum');
-    return { hesap: istek.hesap, yontem: istek.yontem, yol: istek.yol, govde };
+    return { hesap: istek.hesap, yontem: istek.yontem, yol: istek.yol, govde, ...(istek.onay === undefined ? {} : { onay: istek.onay }) };
   }));
 
   if (a.tur === 'kesintisiz') {
@@ -186,16 +189,16 @@ async function kos(a: Kosu): Promise<void> {
   s.ihlaller.push(...(await durulupDenetle(o, { kimlik, susan: susan(), lotlar, denetlenen: s.denetlenen })).ihlaller);
 }
 
-export async function kesintiKos(a: { sinanan: Sinanan; kopya: KopyaVt; ad: string; tur: KesintiTuru; tohum: number; dizi?: readonly Adim[] }): Promise<KesintiSonucu> {
+export async function kesintiKos(a: { sinanan: Sinanan; kopya: KopyaVt; ad: string; tur: KesintiTuru; tohum: number; dizi?: readonly Adim[]; islemler?: readonly Islem[] }): Promise<KesintiSonucu> {
   const bas = Date.now();
   const s: KesintiSonucu = { tur: a.tur, tohum: a.tohum, hazirlik: [], islemler: [], siralama: [], beklemeGoruldu: false, ihlaller: [], denetlenen: {}, denenmedi: null, sureMs: 0 };
   const o = await ortamAc(a.sinanan, a.kopya, a.ad);
-  const kosu: Kosu = { o, kopya: a.kopya, tur: a.tur, tohum: a.tohum, dizi: a.dizi ?? null, s };
+  const kosu: Kosu = { o, kopya: a.kopya, tur: a.tur, tohum: a.tohum, dizi: a.dizi ?? null, islemler: a.islemler, s };
   try { await kos(kosu); } finally { await o.kapat(); }
   // Aynı hazırlık ve aynı istek, kesintisiz ve bir kez: kesinti ile yinelemenin sonucu bundan farklı olamaz.
   if (kosu.sonKayit !== undefined) {
     const o2 = await ortamAc(a.sinanan, a.kopya, a.ad);
-    const olcu: Kosu = { o: o2, kopya: a.kopya, tur: 'kesintisiz', tohum: a.tohum, dizi: a.dizi ?? null, s: { ...s, hazirlik: [], islemler: [], siralama: [], ihlaller: [], denetlenen: {} } };
+    const olcu: Kosu = { o: o2, kopya: a.kopya, tur: 'kesintisiz', tohum: a.tohum, dizi: a.dizi ?? null, islemler: a.islemler, s: { ...s, hazirlik: [], islemler: [], siralama: [], ihlaller: [], denetlenen: {} } };
     try { await kos(olcu); } finally { await o2.kapat(); }
     if (olcu.sonKayit === undefined) s.denenmedi = 'kesintisiz ölçü alınamadı';
     else s.ihlaller.push(...ozetFarki(olcu.sonKayit, kosu.sonKayit).map((f) => ({ kural: COK_KAYIT, ...f })));
