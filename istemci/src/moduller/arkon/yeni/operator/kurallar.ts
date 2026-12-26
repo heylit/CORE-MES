@@ -839,13 +839,15 @@ export type VardiyaHesabi = OeeSonucu & {
   sh: AnlikVardiya; sureDk: { calisma: number; planli: number | null } | null;
   // Planlı sürede bu işlerden çıkması gereken adet, yuvarlanmaz (yüzde OEE ile aynı çıkar); bilinmiyorsa null. cevrimMs: vardiyanın ortalama planlı çevrimi.
   expected: number | null; cevrimMs: number | null;
+  // Terminal defterinde bu vardiyada neti olan iş var mı; elle ve SmartES'ten girilen sayım defterde yoktur.
+  sayimDefterde: boolean;
   // Oranı sunucu verir (okunmamış olsa da); sunucusuz ön izlemede terminal hesaplar. okunuyor: ilk cevap daha gelmedi.
   sunucudan: boolean; okunuyor: boolean; vardiyasiz: boolean;
 };
 // Vardiyada yapılan işlerin planlı çevrimi, net iyi adetle ağırlıklı (sunucunun OEE'si de sağlamı kendi işinin çevrimiyle çarpar). İş pakettir:
 // aynı emrin iki adımı aynı numarayı taşır. Hatalıya ayrılan sayım eksi satırdır ve çevrim taşımaz: işin çevrimi artı satırlarından, neti
 // hepsinden gelir. Neti olan bir işin çevrimi yoksa ortalama da bilinmez.
-export function ortalamaPlanliCevrim(cn: readonly SayimKaydi[]): number | null {
+export function ortalamaPlanliCevrim(cn: readonly SayimKaydi[]): { cevrimMs: number | null; sayimDefterde: boolean } {
   const isler = new Map<string, { net: number; adet: number; sure: number }>();
   for (const x of cn) {
     if (x.kind !== 'good') continue;
@@ -856,17 +858,18 @@ export function ortalamaPlanliCevrim(cn: readonly SayimKaydi[]): number | null {
     isler.set(anahtar, i);
   }
   const yapilan = [...isler.values()].filter((i) => i.net > 0);
-  if (yapilan.length === 0 || yapilan.some((i) => i.adet === 0)) return null;
-  return yapilan.reduce((a, i) => a + i.net * i.sure / i.adet, 0) / yapilan.reduce((a, i) => a + i.net, 0);
+  const sayimDefterde = yapilan.length > 0;
+  if (!sayimDefterde || yapilan.some((i) => i.adet === 0)) return { cevrimMs: null, sayimDefterde };
+  return { cevrimMs: yapilan.reduce((a, i) => a + i.net * i.sure / i.adet, 0) / yapilan.reduce((a, i) => a + i.net, 0), sayimDefterde };
 }
 const beklenenAdet = (planliMs: number | null, cevrimMs: number | null): number | null => (planliMs && cevrimMs ? planliMs / cevrimMs : null);
 export function vardiyaHesabi(d: VardiyaVerisi, simdi: number, ortam: OeeOrtami): VardiyaHesabi {
   const sh = d.sh;
   const son = Math.max(sh.s + 1, Math.min(simdi, sh.e));
   const c = oeeHesapla({ ev: d.ev, cn: d.cn, from: sh.s, to: son, windows: anlikPencereler(sh) }, ortam);
-  const cevrimMs = ortalamaPlanliCevrim(d.cn);
+  const { cevrimMs, sayimDefterde } = ortalamaPlanliCevrim(d.cn);
   return {
-    ...c, sh, cevrimMs, sunucudan: false, okunuyor: false, vardiyasiz: false, sureDk: { calisma: c.run / 60000, planli: c.planned / 60000 },
+    ...c, sh, cevrimMs, sayimDefterde, sunucudan: false, okunuyor: false, vardiyasiz: false, sureDk: { calisma: c.run / 60000, planli: c.planned / 60000 },
     expected: sh.tanimsiz ? null : beklenenAdet(c.planned, cevrimMs),
   };
 }
@@ -887,7 +890,8 @@ export function hedefsizlikNedeni(c: VardiyaHesabi): string | null {
   if (c.sh.tanimsiz) return 'Vardiya tanımsız';
   if (c.sureDk === null) return c.okunuyor ? 'Planlı süre okunuyor' : 'Planlı süre okunmadı';
   if (!c.sureDk.planli) return 'Planlı süre yok';
-  return c.good <= 0 ? 'Bu vardiyada iyi parça yok' : 'İşin planlı çevrimi bilinmiyor';
+  if (c.good <= 0) return 'Bu vardiyada iyi parça yok';
+  return c.sayimDefterde ? 'İşin planlı çevrimi bilinmiyor' : 'Sayımlar terminalden girilmemiş; hedef hesaplanamıyor';
 }
 // Terminalde yüzde işareti sayının önündedir (%89).
 export const yuzde = (v: number | null | undefined): string => yuzdeMetni(v).replace(/^(<?)(\d+)%$/, '$1%$2');

@@ -155,11 +155,11 @@ describe('5251 terminalde OEE', () => {
     await waitFor(() => { expect(vardiyaOzetiAcilabilirMi()).toBe(true); });
     act(() => { vardiyaOzetiniAc(); });
     const pencere = await screen.findByRole('dialog', undefined, ARA);
-    return () => [pencere.querySelector('.tc-ay1-ekip')!.textContent, pencere.querySelector('.tc-ay1-ekip [role="progressbar"]')];
+    return () => [pencere.querySelector('.tc-ay1-ekip')!.textContent, pencere.querySelector('.tc-ay1-ekip .tc-ay2-cubuk')];
   };
   it.each<[string, Cevap, string]>([
     ['iyi parça yok', { ...OLCU, saglam: 0, performans: 0, kalite: 0, oee: 0 }, 'Bu vardiyada iyi parça yok'],
-    ['sayım terminal defterinde yok', { ...OLCU, saglam: 50 }, 'İşin planlı çevrimi bilinmiyor'],
+    ['sayım terminal defterinde yok', { ...OLCU, saglam: 50 }, 'Sayımlar terminalden girilmemiş; hedef hesaplanamıyor'],
     ['planlı süre yok', { ...OLCU, planliDk: 0, kullanilabilirlik: null, performans: null, oee: null }, 'Planlı süre yok'],
     ['okunamadı', null, 'Planlı süre okunmadı'],
   ])('ekip hedefi uydurulmaz: %s', async (_ad, c, neden) => {

@@ -5,7 +5,7 @@
 .tc-ay1-yuzen-yuva:has(.tc-ay1-yuzen) { align-items: start; }
 /* Çağır üst çubuktayken kart alttaki alanın içindedir ve yer tutar: Çağır'ı, geri düğmesini ve ölçü kutusunu örtmez (4870 C11, B6). */
 .tc-ay1-alt > .tc-ay1-yuzen-yuva { position: static; container-type: inline-size; min-block-size: 0; }
-.tc-ay1-alt > .tc-ay1-yuzen-yuva:has(.tc-ay1-yuzen) { padding: var(--b-2) var(--b-2) 0; }
+.tc-ay1-alt > .tc-ay1-yuzen-yuva:has(.tc-ay1-yuzen) { padding: var(--b-2); }
 .tc-ay1-yuzen-yuva > .tc-ay1-yuzen { inline-size: min(100%, var(--cekmece-genis)); }
 /* Yatay tablette Çağır çubuğun ortasına gelir: kart ondan önce biter. */
 @media (max-width: 1279px) { .tc-ay1-kabukta:not(.tc-ay1-dar) > .tc-ay1-yuzen-yuva > .tc-ay1-yuzen { inline-size: min(100% - var(--dokunma) * 8, var(--cekmece-genis)); } }
