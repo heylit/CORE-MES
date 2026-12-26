@@ -134,7 +134,7 @@ function MalzemeListesi({ bolumSec }: { bolumSec: () => void }) {
   ];
   return (
     <section className="tc-stok" data-rahat={rahat ? '' : undefined}>
-      <SayfaBasi baslik="Malzemeler" aciklama={ozel ? OZEL_ACIKLAMA[ozel] : l.data?.toplam !== null && l.data ? (kartlar ? `${l.data.toplam} stoklanır malzeme kartı; stoğu olmayanlar 0 görünür.` : `${l.data.toplam} malzemenin stoğu ya da stok ayarı var. Stoğu olmayan kart için Bütün kartlar.`) : 'Malzeme başına stok.'}
+      <SayfaBasi baslik="Malzemeler" aciklama={ozel ? OZEL_ACIKLAMA[ozel] : l.data?.toplam !== null && l.data ? (kartlar ? `${l.data.toplam} malzeme kartı; stoğu olmayan 0 görünür.` : `${l.data.toplam} malzeme. Stoğu olmayanlar Bütün kartlar'da.`) : 'Malzeme başına stok.'}
         sag={<>
           {malKabul && <Link to="/stok/mal-kabul"><Dugme tur="birincil" simge="truck">Mal kabul</Dugme></Link>}
           <EtiketMerkeziDugmesi tur="malzeme" simge="scan" idler={(l.data?.satirlar ?? []).map((m) => m.malzemeId)}>Etiketler</EtiketMerkeziDugmesi>
@@ -142,8 +142,10 @@ function MalzemeListesi({ bolumSec }: { bolumSec: () => void }) {
           <Link to="/malzemeler/yeni"><Dugme simge="layers">Malzeme kartı aç</Dugme></Link>
           {malKabul && <Menu etiket="Malzemeler: diğer işlemler" ipucu="Diğer işlemler" ogeler={[{ anahtar: 'baslangic', baslik: 'Başlangıç stoğu yükle (Excel)', simge: 'upload', sec: () => baslangicAc(true) }]} />}
         </>} />
-      <Sekmeler etiket="Malzemeler bölümleri" sekmeler={[{ anahtar: 'liste', baslik: 'Stok listesi', simge: 'layers' }, { anahtar: 'olcu', baslik: 'Ölçüyle ara', simge: 'ruler' }]} secili="liste" sec={(b) => { if (b === 'olcu') bolumSec(); }} />
-      <MalzemeSekmeleri secili="" metin={arama} />
+      <div className="tc-stok-sekme-satiri">
+        <Sekmeler etiket="Malzemeler bölümleri" sekmeler={[{ anahtar: 'liste', baslik: 'Stok listesi', simge: 'layers' }, { anahtar: 'olcu', baslik: 'Ölçüyle ara', simge: 'ruler' }]} secili="liste" sec={(b) => { if (b === 'olcu') bolumSec(); }} />
+        <MalzemeSekmeleri secili="" metin={arama} />
+      </div>
       {ozel === 'sahipsiz' ? <SahipsizStatulu gorunumler={gorunumler} /> : ozel === 'defter' ? <DefterFarklari gorunumler={gorunumler} /> : <Kart>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
           <StokIzgarasi anahtar="stok:malzemeler" kip="kayit" sayfali csvYok etiket="Malzeme stokları" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}

@@ -72,16 +72,13 @@ export function useGorunenBolumler(bolumler: readonly Bolum[]): Bolum[] {
 
 // Ortak şerit: bağlantı, saat ve vardiya, tema; tesis çipleri sekme değişince aynı seçimle kalır. Şerit sekme gövdesinin dışındadır,
 // sekme değişince yeniden kurulmaz.
-function OrtakSerit({ secili, wc, wcYaz }: { secili: Bolum; wc: string; wcYaz: (v: string) => void }) {
+function OrtakSerit() {
   const { tema, degistir } = useTema();
   return (
-    <>
-      <div className="tc-uh-merkez-saat" role="group" aria-label="Bağlantı ve vardiya">
-        <SaatSeridi />
-        <Dugme simge={tema === 'dark' ? 'sun' : 'moon'} onClick={degistir} aria-label="Tema değiştir" title="Tema değiştir" />
-      </div>
-      {secili.tesis ? <div className="tc-uh-merkez-tesis"><IsMerkeziSuzgeci deger={wc} degistir={wcYaz} /></div> : null}
-    </>
+    <div className="tc-uh-merkez-saat" role="group" aria-label="Bağlantı ve vardiya">
+      <SaatSeridi />
+      <Dugme simge={tema === 'dark' ? 'sun' : 'moon'} onClick={degistir} aria-label="Tema değiştir" title="Tema değiştir" />
+    </div>
   );
 }
 
@@ -106,8 +103,11 @@ export function BolumluSayfa({ etiket, bolumler, ozellikler }: { etiket: string;
   return (
     <div className="tc-uh-merkez" data-bolum={secili.anahtar} data-bolumler={gorunen.map((b) => b.anahtar).join(' ')}>
       <div className="tc-uh-merkez-sekmeler">
-        {gorunen.length > 1 ? <Sekmeler etiket={etiket} kimlik={sekmeAdi} sekmeler={gorunen.map((b) => ({ anahtar: b.anahtar, baslik: b.baslik, simge: b.simge }))} secili={secili.anahtar} sec={sec} /> : null}
-        <OrtakSerit secili={secili} wc={wc} wcYaz={wcYaz} />
+        <div className="tc-uh-merkez-sol">
+          {gorunen.length > 1 ? <Sekmeler etiket={etiket} kimlik={sekmeAdi} sekmeler={gorunen.map((b) => ({ anahtar: b.anahtar, baslik: b.baslik, simge: b.simge }))} secili={secili.anahtar} sec={sec} /> : null}
+          {secili.tesis ? <div className="tc-uh-merkez-tesis"><IsMerkeziSuzgeci deger={wc} degistir={wcYaz} /></div> : null}
+        </div>
+        <OrtakSerit />
       </div>
       <MerkezSeridiBaglami.Provider value={baglam}>{govde}</MerkezSeridiBaglami.Provider>
     </div>
