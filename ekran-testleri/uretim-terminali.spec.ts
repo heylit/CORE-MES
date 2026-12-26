@@ -65,10 +65,10 @@ test.describe('operatör', () => {
 test.describe('yönetici', () => {
   test.use({ hesap: 'ornek.yonetici' });
 
-  test('cihazda istasyon yokken yer penceresi kendiliğinden açılır ve bütün istasyonları listeler', async ({ page, ag, ac }) => {
+  test('cihazda istasyon yokken istasyon penceresi kendiliğinden açılır ve bütün istasyonları listeler', async ({ page, ag, ac }) => {
     await ac('/uretim-terminali');
-    // Bağlama yetkilisi (3392 a) ilk açılışta cihazı yere bağlar; eski istasyon seçicisi açılmaz.
-    const secici = page.getByRole('dialog', { name: 'Bu cihazı yere bağla' }).getByRole('radiogroup', { name: 'İstasyon' });
+    // İstasyon yetkilisi ilk açılışta cihazın istasyonunu kaydeder; eski istasyon seçicisi açılmaz.
+    const secici = page.getByRole('dialog', { name: 'Cihazın istasyonu' }).getByRole('radiogroup', { name: 'İstasyon' });
     await expect(secici).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Hangi istasyonda?' })).toHaveCount(0);
     for (const istasyon of ['ORN-TORNA-1', 'ORN-TORNA-2', 'ORN-FREZE-1', 'ORN-FREZE-2', 'ORN-KONTROL']) await expect(secici).toContainText(istasyon);
