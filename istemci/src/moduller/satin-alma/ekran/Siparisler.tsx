@@ -519,8 +519,7 @@ function SiparisListesi() {
           // 4547: durum çipleri sayısıyla (Talepler gibi); tedarikçi süzgeci Tedarikçi sütununun başlık menüsünde.
           suzgec: { etiket: 'Durum', secili: bolum, sec: (d) => { bolumYaz(d as Bolum); },
             secenekler: secenekler.map(([k, l, n]) => ({ deger: k, baslik: `${l} ${String(n)}` })) },
-          ...(izgara.gorunumKaydet ? { gorunumKaydet: izgara.gorunumKaydet } : {}),
-          sag: izgara.araclar,
+          ...izgara.arac,
         }} />
       </>}
       <BelgePenceresi baslik="Satınalma Sipariş Emri" html={!belge || kilit ? null : logoSatiriMi(belge) ? logoBelgesininEmri(belge, logo.data?.logo ?? null)
