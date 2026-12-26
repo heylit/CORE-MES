@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { before, describe, mock, test } from 'node:test';
 import type { PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { CalismaGonderCevabi, GondermeOnizlemesiSonucu } from '#paylasilan/sozlesme/planlama.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kullaniciYukle } from '../kisiler/disari.ts';
 import { emirBaslat } from '../uretim-emirleri/disari.ts';
 import { canliGecikenSayisi } from './servis.ts';
@@ -26,7 +27,7 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
   const makine = (kod: string) => ({ tur: 'makine' as const, id: makineler[kod]! });
   const fasoncu: Record<string, number> = {};
   let gunduz = 0, gece = 0;
-  const gun = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const gun = (n: number) => tesisGunu(Date.now() + n * GUN_MS);
   const ist = (ad: string): Adim['kaynak'] => ({ tur: 'istasyon', id: istasyon[ad]! });
   const vardiyaAc = async (ad: string, bas: string, bit: string, molaBas: string, molaBit: string) => {
     const { id } = (await ortamAl().sahip.tek<{ id: number }>('INSERT INTO vardiya (ad, baslangic, bitis) VALUES ($1, $2, $3) RETURNING id', [ad, bas, bit]))!;
