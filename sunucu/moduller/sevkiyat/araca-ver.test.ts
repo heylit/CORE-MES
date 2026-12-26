@@ -131,15 +131,16 @@ test('K6: pasif noktanın işi araçtaki yerini ve ara dönüşünü korur; dağ
   assert.deepEqual([aractaki(p, buyuk), aractaki(p, kucuk)], [[eski, 0, a], [c]]);
 });
 
-test('K6: onaylı güne iş verilmez, araçları ve saatleri aynı kalır; yoldaki iş başka güne de verilmez', async () => {
+test('K6: onaylı araca iş verilmez, işleri ve saatleri aynı kalır; yoldaki iş başka güne de verilmez, uygun araç onaylı aracı seçmez', async () => {
   const T = '2026-12-15', a = await isAc(T, 10), b = await isAc(T, 10, nokta.B);
   await ver(T, buyuk, { isIdleri: [a] });
   await tx(async (db) => soforluOnayla(db, T, (await sorgu.planGetir(db, T))!.surum, kaynak, kisiId));
   const once = (await tx((db) => servis.gunPlani(db, T, kaynak))).rotalar;
-  await assert.rejects(ver(T, buyuk, { isIdleri: [b] }), /önce onayı kaldırın/);
-  await assert.rejects(ver(T, null, { isIdleri: [b] }), /önce onayı kaldırın/);
+  await assert.rejects(ver(T, buyuk, { isIdleri: [b] }), /Önce onayını kaldırın/);
   await assert.rejects(ver('2026-12-16', buyuk, { isIdleri: [a] }), /aracı onaylı/);
   assert.deepEqual((await tx((db) => servis.gunPlani(db, T, kaynak))).rotalar, once);
+  const p = await ver(T, null, { isIdleri: [b] });
+  assert.deepEqual([aractaki(p, buyuk), aractaki(p, kucuk)], [[a], [b]]);
 });
 
 test('K7: iki kişi aynı anda verirse biri yazılır, öteki çakışma alır; güncel sürümle ikincisi de girer, iş kaybolmaz', async () => {
