@@ -18,6 +18,7 @@ import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
+import { kalemTutari, teklifOzeti } from './siparis-ozeti.ts';
 import { odemeSecimi, type OdemeListeleri } from './odeme-kosulu.ts';
 import { KosulAlanlari, kosulAlaniEsle, kosulGovdesi, kosulHatalari, type KosulDegerleri } from './TeklifKosullari.tsx';
 import { eskiyseYenile, useKorumaliGonderim, yazmaIletisi } from './yazma.ts';
@@ -204,10 +205,6 @@ function govdeKur(d: Degerler) {
 const kalemFiyatlari = (d: Degerler): string[] => d.satirlar.map((s) => s.birimFiyat);
 const fiyatsizSayisi = (d: Degerler): number => d.satirlar.filter((s) => s.birimFiyat.trim() === '').length;
 const KARTSIZ = 'Kartsız kalem: siparişe dönüşmeden malzeme seçilir.';
-const kalemTutari = (s: SatirDegeri): number | null => {
-  const f = Number(sayiGirdisi(s.birimFiyat)); const m = Number(sayiGirdisi(s.miktar));
-  return s.birimFiyat.trim() === '' || s.miktar.trim() === '' || !Number.isFinite(f) || !Number.isFinite(m) ? null : f * m;
-};
 
 // 4687: düzenlemede son sürüme göre değişenler; sayılar değer olarak karşılaştırılır (40 ile 40,0 aynıdır).
 const BILGI_ALANLARI = ['tanim', 'birim', 'yerlilik', 'siparisBirimiId'] as const;
@@ -374,9 +371,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
   const fiyatsiz = fiyatli ? fiyatsizSayisi(d) : 0;
   const tutarlar = d.satirlar.map(kalemTutari);
   const projeAdi = (deger: string) => (deger === 'yeni' ? 'Ayrı yeni proje' : projeler.find((p) => p.deger === deger)?.baslik ?? '—');
-  const toplam = tutarlar.some((t) => t === null) ? null : tutarlar.reduce<number>((a, t) => a + (t ?? 0), 0);
-  const iskonto = Number(sayiGirdisi(d.iskontoOrani) || '0');
-  const net = toplam === null || !Number.isFinite(iskonto) ? null : toplam * (1 - iskonto / 100);
+  const { toplam, iskontolu } = teklifOzeti(d.satirlar, d.iskontoOrani, d.kdvOrani);
   const pb = d.paraBirimi.trim().toUpperCase();
   const degisen = verilmis ? degisenler(ilk, d) : [];
   const sonNo = String(teklif?.sonSurumNo ?? '');
@@ -542,7 +537,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
                     {...(form.hata(`satirlar.${i}.birimFiyat`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.birimFiyat`) })}
                   />
                 );
-                case 'tutar': return <span className="tc-sp-kalem-tutar">{tutarMetni(tutarlar[i]?.toFixed(2))}</span>;
+                case 'tutar': return <span className="tc-sp-kalem-tutar">{tutarMetni(tutarlar[i])}</span>;
                 default: return null;
               }
             }}
@@ -571,8 +566,8 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
         <div className="tc-sp-alt-cubuk">
           {fiyatli && (
             <dl className="tc-sp-cubuk-tutar" aria-label="Tutar">
-              <div className="tc-sp-cubuk-ek"><dt>{`Teklif tutarı${kdvEki}`}</dt><dd>{toplam === null ? '—' : paraMetni(toplam.toFixed(2), pb)}</dd></div>
-              <div><dt>{`İskontolu (%${miktarMetni(sayiGirdisi(d.iskontoOrani) || '0')}${kdvEki})`}</dt><dd>{net === null ? '—' : paraMetni(net.toFixed(2), pb)}</dd></div>
+              <div className="tc-sp-cubuk-ek"><dt>{`Teklif tutarı${kdvEki}`}</dt><dd>{toplam === null ? '—' : paraMetni(toplam, pb)}</dd></div>
+              <div><dt>{`İskontolu (%${miktarMetni(sayiGirdisi(d.iskontoOrani) || '0')}${kdvEki})`}</dt><dd>{iskontolu === null ? '—' : paraMetni(iskontolu, pb)}</dd></div>
             </dl>
           )}
           {vazgec !== undefined && <Dugme onClick={vazgec} disabled={form.gonderiliyor}>Vazgeç</Dugme>}
