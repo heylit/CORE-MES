@@ -10,7 +10,8 @@ import type {
 import { kullaniciYukle, rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
   FIRMASIZ_PROJELER_ADI, FIYATLI_FORMLAR_ADI, FORM_BOLUMU_KAYNAGI, FORM_SABLONLARI_ADI, FORM_SABLONLARI_DUZEYLERI, FORM_SABLONLARI_KAYNAGI, formBolumuKlasorAdi, FIYATLI_FORMLAR_DUZEYLERI, FIYATLI_FORMLAR_KAYNAGI, GKK_ACILAMAYAN, GKK_AY_KAYNAGI, GKK_DUZEYLERI, GKK_KOK_ADI, GKK_KOK_KAYNAGI, gkkAyAnahtari, gkkAyKlasorAdi, KAYIT_ILETILERI, duzeySirasi, KOK_ADI, KOK_DUZEYLERI, RFQ_ANLASMA_ADI, RFQ_ANLASMA_DUZEYLERI, SATIN_ALMA_ADI, SATIN_ALMA_DUZEYLERI, SATIN_ALMA_KOK_KAYNAGI, SATIN_ALMA_TALEBI_KAYNAGI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
-  rfqKlasorAdi, sablonDenetle, satinAlmaTalebiKlasorAdi, sistemDosyaAdi, siparisKlasorAdi, zincirKaynagi,
+  rfqKlasorAdi, sablonDenetle, satinAlmaTalebiKlasorAdi, sistemDosyaAdi, siparisKlasorAdi, TOPLANTI_KAYNAGI, TOPLANTI_YILI_KAYNAGI, TOPLANTILAR_ADI,
+  TOPLANTILAR_DUZEYLERI, TOPLANTILAR_KAYNAGI, toplantiKlasorAdi, toplantiYili, zincirKaynagi,
 } from './kurallar.ts';
 import type { FirmaBilgisi, KayitZinciri, SiparisBilgisi } from './kurallar.ts';
 import { dortGozAcikMi } from './kalici-silme.ts';
@@ -577,4 +578,82 @@ export async function gkkDosyaEkle(
 export async function gkkKaydiYazilamadi(db: Db, kisiId: number, g: GkkBelgesi, neden: string): Promise<void> {
   const zincir: GkkZinciri = { tur: GKK_ACILAMAYAN, gkk: g };
   await s.acilamayanYaz(db, { tur: GKK_ACILAMAYAN, id: g.girisId, neden, zincir, kisiId });
+}
+
+// Toplantılar (4146; 4129-5, KARAR 4129 md1 a, ADR 0030 eki) -----------------------------------------------------------------------
+// Toplantılar modülü kapanan toplantının işaretli çizim kopyasını toplantının klasörüne ekler; yetki toplantılar ucunda denetlenmiştir
+// (sistem yazması). Ana kaydın klasörü varsa onun "Toplantılar" alt klasörü, yoksa üst düzeydeki "Toplantılar" > <yıl> kullanılır;
+// ana kaydın klasörü toplantı adına açılmaz (zincir ve adlar kaynak modüldedir). Ara klasörler ve toplantı klasörü miras alır.
+
+export interface ToplantiKlasoru {
+  toplantiId: number;
+  tarih: string;
+  baslik: string;
+  kayit: { tur: KayitTuru; id: number } | null;
+}
+
+async function toplantiKoku(db: Db, kisiId: number): Promise<number> {
+  const var_ = await s.kaynakKlasoru(db, TOPLANTILAR_KAYNAGI, null);
+  if (var_ !== null) return var_.id;
+  // Kökün kilitlenecek üstü yok: eşzamanlı ikinci açılış tekil dizine takılır, yeniden okunur (form şablonları kökü gibi).
+  const sonuc = await kayitNoktasi(db, async () => {
+    const id = await s.klasorEkle(db, {
+      ustId: null, ad: TOPLANTILAR_ADI, adAnahtari: adAnahtari(TOPLANTILAR_ADI), ozelYetki: true, kisiId, kaynakTur: TOPLANTILAR_KAYNAGI,
+    });
+    const roller = await rollerVeBayraklari(db);
+    await s.yetkiSatirlariniYaz(db, id, roller.flatMap((r) => {
+      const d = TOPLANTILAR_DUZEYLERI[r.kod];
+      return d === undefined || r.yonetici ? [] : [{ rolId: r.id, duzey: d }];
+    }));
+    return id;
+  });
+  if (sonuc.tamam) return sonuc.deger;
+  const yeniden = await s.kaynakKlasoru(db, TOPLANTILAR_KAYNAGI, null);
+  if (yeniden !== null) return yeniden.id;
+  if ((await s.kokAdiDolu(db, adAnahtari(TOPLANTILAR_ADI))) !== null) throw cakisma(KAYIT_ILETILERI.toplantiKokAdiDolu);
+  throw sonuc.hata;
+}
+
+// Toplantı klasörünün üstü: kayıt klasörünün "Toplantılar"ı (kaynak kimliği kayıt klasörüdür) ya da kökteki yıl klasörü.
+async function toplantiUstu(db: Db, kisiId: number, t: ToplantiKlasoru, yil: number): Promise<number> {
+  const kayitKlasoru = t.kayit === null ? null : await s.kaynakKlasoru(db, t.kayit.tur, t.kayit.id);
+  if (kayitKlasoru !== null) {
+    return (await klasorGarantile(db, kisiId, null, { kaynakTur: TOPLANTILAR_KAYNAGI, kaynakId: kayitKlasoru.id, ustId: kayitKlasoru.id, ad: TOPLANTILAR_ADI })).id;
+  }
+  const kokId = await toplantiKoku(db, kisiId);
+  return (await klasorGarantile(db, kisiId, null, { kaynakTur: TOPLANTI_YILI_KAYNAGI, kaynakId: yil, ustId: kokId, ad: String(yil) })).id;
+}
+
+// Toplantının klasörü (yoksa üstleriyle açılır). Aynı yerde aynı adlı klasör varsa (aynı gün aynı başlık) ad toplantı numarasını taşır.
+export async function toplantiKlasoru(db: Db, kisiId: number, t: ToplantiKlasoru): Promise<number> {
+  const var_ = await s.kaynakKlasoru(db, TOPLANTI_KAYNAGI, t.toplantiId);
+  if (var_ !== null) return var_.id;
+  const yil = toplantiYili(t.tarih);
+  if (yil === null) throw dogrulama(KAYIT_ILETILERI.toplantiTarihi, 'tarih');
+  const ustId = await toplantiUstu(db, kisiId, t, yil);
+  const ac = (ad: string) => klasorGarantile(db, kisiId, null, { kaynakTur: TOPLANTI_KAYNAGI, kaynakId: t.toplantiId, ustId, ad });
+  const ilk = await kayitNoktasi(db, () => ac(toplantiKlasorAdi(t)));
+  return ilk.tamam ? ilk.deger.id : (await ac(toplantiKlasorAdi(t, true))).id;
+}
+
+// Başlık ya da tarih değişince klasör adı izler; klasörü olmayan toplantı için bir şey yapmaz. Çakışmada numaralı ad denenir; o da
+// olmazsa ara noktaya dönülür ve sonuç bildirilir: toplantının kendi kaydı durmaz. Klasör taşınmaz (yıl ya da ana kayıt değişse de).
+export async function toplantiKlasoruAdiniEsitle(db: Db, t: ToplantiKlasoru): Promise<KlasorSonucu> {
+  const k = await s.kaynakKlasoru(db, TOPLANTI_KAYNAGI, t.toplantiId);
+  if (k === null) return { tamam: false, neden: KAYIT_ILETILERI.toplantiKlasoruYok };
+  const yaz = (ad: string) => kayitNoktasi(db, () => kisitKorumali(KLASOR_KISITLARI, () => s.sistemAdiYaz(db, k.id, ad, adAnahtari(ad))));
+  if (k.ad === toplantiKlasorAdi(t) || k.ad === toplantiKlasorAdi(t, true)) return { tamam: true, klasorId: k.id };
+  const ilk = await yaz(toplantiKlasorAdi(t));
+  if (ilk.tamam) return { tamam: true, klasorId: k.id };
+  const ikinci = await yaz(toplantiKlasorAdi(t, true));
+  return ikinci.tamam ? { tamam: true, klasorId: k.id } : { tamam: false, neden: ikinci.hata.message };
+}
+
+// Dosya toplantının klasörüne eklenir; aynı adlı dosya varsa yeni sürüm olur. İçerik çağıran kişinin yüklediği içeriktir (dosya
+// modülü denetler). Klasör düzeyine takılmaz; görmek yine düzeye bağlıdır.
+export async function toplantiKlasorunaDosyaEkle(
+  db: Db, kullanici: Kullanici, t: ToplantiKlasoru, dosya: { ad: string; ozet: string }, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
+): Promise<{ klasorId: number; dosyaId: number; surumSirasi: number }> {
+  const klasorId = await toplantiKlasoru(db, kullanici.id, t);
+  return { klasorId, ...(await sistemYukle(db, kullanici, klasorId, dosya, denetimEki)) };
 }
