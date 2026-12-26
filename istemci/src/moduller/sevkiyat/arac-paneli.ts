@@ -56,6 +56,11 @@ export const onaysizDolular = (plan: OnayBilgisi): GunPlaniCevabi['rotalar'] => 
 // Gidecek bütün araçlar onaylı; boş araca o gün hâlâ iş verilebilir.
 export const hepsiOnayliMi = (plan: OnayBilgisi): boolean => plan.onaylandi !== null || (plan.rotalar.some((r) => r.ogeler.length > 0) && onaysizDolular(plan).length === 0);
 export const yoldakiVar = (plan: Pick<GunPlaniCevabi, 'rotalar'>): boolean => plan.rotalar.some((r) => r.yolaCikis !== null);
+// İdari İşler'e bağlı aracın o günkü engeli ("İdari İşler'de serviste"); bağsız ya da açık araçta null.
+export const idariEngel = (plan: Pick<GunPlaniCevabi, 'rotalar'>, aracId: number): string | null => plan.rotalar.find((r) => r.aracId === aracId)?.idari?.engel ?? null;
+export const kisaEngel = (engel: string): string => engel.replace(/^İdari İşler'de /, '');
+export const kapaliAraclar = (plan: Pick<GunPlaniCevabi, 'rotalar'>): ReadonlyMap<number, string> =>
+  new Map(plan.rotalar.flatMap((r) => { const e = r.idari?.engel ?? null; return e === null ? [] : [[r.aracId, kisaEngel(e)] as const]; }));
 export const YOLDAKI_VAR = 'Yola çıkmış araç var; yanlış basıldıysa önce onun yola çıkışı geri alınır';
 // Araç kartının tek satırı: kaç işin yükünün bilinmediği ipucuda durur.
 export const aracYukKisa = (o: AracOzeti, kapasite: string): string =>

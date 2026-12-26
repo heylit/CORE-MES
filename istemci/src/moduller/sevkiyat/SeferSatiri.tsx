@@ -4,7 +4,7 @@ import type { Arac, GunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { saatMetni as saatOku } from '../../ortak/veri/zaman-metni.ts';
-import { aracOnayliMi, seferMetni } from './arac-paneli.ts';
+import { aracOnayliMi, idariEngel, seferMetni } from './arac-paneli.ts';
 import { bugun, gunAdi, saatMetni } from './bicim.ts';
 import { DonusPenceresi } from './DonusPenceresi.tsx';
 import { kisaTarih } from './donem.ts';
@@ -29,6 +29,7 @@ export function SeferSatiri({ veri, arac, kapali, satirdaSonuc = false }: { veri
   const uyari = sofor?.uyari === 'pasif' ? `${sofor.ad} artık pasif${yolda ? '.' : '; başka şoför seçin.'}` : sofor?.uyari === 'yok' ? `${sofor.ad} o gün yok.` : null;
   // Aynı gün dönmüş seferler: iş adları iş tablosundadır, burada kimin ne zaman çıktığı ve sonuç sayısı yeter.
   const oncekiler = veri.oncekiSeferler.filter((s) => s.aracId === arac.id), sefer = seferMetni(rota?.seferNo), dondu = rota?.dondu === true;
+  const engel = idariEngel(veri, arac.id), digerEngeller = engeller.filter((e) => e !== `${arac.ad}: ${engel ?? ''}.`), idariUyarilar = [...(engel === null ? [] : [engel]), ...(rota?.idari?.uyarilar ?? [])];
   const hesaplanan = rota?.hesap?.seferler[0]?.cikis;
   const liste = soforler.data ?? [];
   const [acik, acikYaz] = useState<'kagit' | 'donus' | null>(null), sonucBekler = yetki.isYaz && sonucBekleyenler(veri, arac.id, bugun()).length > 0;
@@ -52,15 +53,16 @@ export function SeferSatiri({ veri, arac, kapali, satirdaSonuc = false }: { veri
         </>
       ) : <span>{sofor === null ? 'Şoför seçilmedi' : sofor.ad}{rota?.cikisSaati == null ? '' : ` · çıkış ${rota.cikisSaati}`}</span>}
       {uyari !== null && <small className="tc-sevkiyat-uyari" data-ton="uyari">{uyari}</small>}
+      {!dondu && idariUyarilar.length > 0 && <small className="tc-sevkiyat-uyari" data-ton="uyari">{idariUyarilar.join(' · ')}.{engel !== null && !onayli ? ' Yeni iş verilmez, araç onaylanmaz.' : ''}</small>}
       {yolda && <span role="status">Yola çıktı {cikisMetni(rota.yolaCikis!, veri.tarih)}{rota.yolaCikaran === null ? '' : ` · ${rota.yolaCikaran}`}{dondu ? ' · döndü' : ''}</span>}
       {!onayli && yetki.onayla && isVar && veri.surum !== null && (
         <Dugme simge="check" disabled={engelli || engeller.length > 0} yukleniyor={komut.isPending && komut.variables?.tur === 'onayla'} aria-label={`${arac.ad} aracını onayla`}
           title={engeller.join('\n') || 'Yalnız bu araç kilitlenir, gidecekleri depo işlerine düşer'}
           onClick={() => { gonder({ tur: 'onayla', govde: { surum: veri.surum! } }, 'Onaylanamadı', `${arac.ad} onaylandı; gidecekler depo işlerine düştü.`); }}>Bu aracı onayla</Dugme>
       )}
-      {!onayli && yetki.onayla && isVar && engeller.length > 0 && <small className="tc-sevkiyat-onceki-sefer">Onaylanmaz: {engeller.map((e) => e.replace(`${arac.ad}: `, '')).join(' ')}</small>}
+      {!onayli && yetki.onayla && isVar && digerEngeller.length > 0 && <small className="tc-sevkiyat-onceki-sefer">Onaylanmaz: {digerEngeller.map((e) => e.replace(`${arac.ad}: `, '')).join(' ')}</small>}
       {dondu && veri.onaylandi === null && yetki.planYaz && veri.tarih >= bugun() && (
-        <Dugme tur="birincil" simge="plus" disabled={engelli} yukleniyor={komut.isPending && komut.variables?.tur === 'yeni-sefer'} title="Araç aynı gün yeniden çıkar; bu sefer kayıtta kalır"
+        <Dugme tur="birincil" simge="plus" disabled={engelli || engel !== null} yukleniyor={komut.isPending && komut.variables?.tur === 'yeni-sefer'} title={engel ?? 'Araç aynı gün yeniden çıkar; bu sefer kayıtta kalır'}
           onClick={() => { gonder({ tur: 'yeni-sefer', govde: { surum: veri.surum! } }, 'Yeni sefer açılamadı', `${arac.ad} için yeni sefer açıldı.`); }}>Yeni sefer</Dugme>
       )}
       {sefer !== null && !onayli && !isVar && yetki.planYaz && (

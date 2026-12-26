@@ -22,6 +22,7 @@ import * as tumIsler from './tum-isler.ts';
 import { satisFazlaAyrintisi, satisFazlaDogru } from './fazla.ts';
 import { hafta } from './hafta.ts';
 import { aracaVer } from './araca-ver.ts';
+import { idariAraclar } from './arac-bagi.ts';
 import * as sefer from './sefer.ts';
 import { elleKalemAc, yerIsaretle } from './elle-is.ts';
 import { planaAl } from './plana-al.ts';
@@ -64,6 +65,7 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     // ---------- araçlar ----------
     uc({ yontem: 'GET', yol: '/sevkiyat/araclar', yetki: 'sevkiyat.oku', cevap: araclarCevabi, isle: async ({ db, kullanici }) => ({
         araclar: (await servis.araclariListele(db)).map((a) => arac(kullanici, a)), ornekMaliyetler: maliyetGorur(kullanici) ? servis.ORNEK_MALIYETLER : null,
+        idariAraclar: islemVarMi(kullanici, 'sevkiyat.tanim-yaz') ? await idariAraclar(db) : null,
       }),
     }),
     uc({
