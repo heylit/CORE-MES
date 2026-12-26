@@ -1,0 +1,30 @@
+import { Simge } from '../arayuz/Simge.tsx';
+import { bolumSuresi, dakikaSaniye, type GosterimTanimi } from './tanim.ts';
+import './gosterim.css';
+
+export type GosterimSec = (tanim: GosterimTanimi, bolum: number) => void;
+
+// Yardım penceresinin en üstündeki gösterimler. Telefonda bölümler kapalı başlar: yazılı tarif ekranda kalsın.
+export function IzleListesi({ gosterimler, sec }: { gosterimler: readonly GosterimTanimi[]; sec: GosterimSec }) {
+  if (gosterimler.length === 0) return null;
+  return (
+    <section className="tc-rehber-bolum tc-izle" aria-label="İzleyerek öğren">
+      <h3 className="tc-rehber-bolum-ad">İzleyerek öğren</h3>
+      {gosterimler.map((g) => (
+        <div key={g.ad} className="tc-izle-konu">
+          <button type="button" className="tc-izle-hepsi" onClick={() => { sec(g, 0); }}>
+            <Simge ad="play" /><span><b>{g.baslik}</b><span>Baştan sona, {dakikaSaniye(g.bolumler.reduce((t, b) => t + bolumSuresi(b), 0))}</span></span>
+          </button>
+          <details open={window.innerWidth >= 768}>
+            <summary>Bölümler<Simge ad="down" boyut="k" /></summary>
+            <ol>
+              {g.bolumler.map((b, i) => (
+                <li key={b.baslik}><button type="button" onClick={() => { sec(g, i); }}><span>{i + 1}</span><b>{b.baslik}</b><span>{dakikaSaniye(bolumSuresi(b))}</span></button></li>
+              ))}
+            </ol>
+          </details>
+        </div>
+      ))}
+    </section>
+  );
+}

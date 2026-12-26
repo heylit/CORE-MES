@@ -1,0 +1,68 @@
+import type { Beklenti, Hedef } from './tanim.ts';
+
+// Oynatıcının örnek ekrana bakan ve dokunan eli. Belge gösterim çerçevesinindir.
+
+const yaziHali = (s: string): string => s.replace(/\s+/g, ' ').trim();
+const ustPencere = (belge: Document): Element | null => [...belge.querySelectorAll('[role="dialog"]')].filter(gorunurMu).at(-1) ?? null;
+
+function gorunurMu(e: Element): boolean {
+  const pencere = e.ownerDocument.defaultView;
+  const k = e.getBoundingClientRect();
+  return k.width > 0 && k.height > 0 && pencere?.getComputedStyle(e).visibility !== 'hidden';
+}
+
+// Ekran okuyucunun okuduğu ad; süs öğeleri sayılmaz.
+export function dugmeAdi(e: Element): string {
+  const ad = e.getAttribute('aria-label');
+  if (ad !== null) return yaziHali(ad);
+  const topla = (d: Node): string => {
+    if (d.nodeType === Node.TEXT_NODE) return d.textContent ?? '';
+    if (d.nodeType !== Node.ELEMENT_NODE || (d as Element).getAttribute('aria-hidden') === 'true') return '';
+    return ` ${[...d.childNodes].map(topla).join('')} `;
+  };
+  return yaziHali(topla(e));
+}
+
+export function hedefiBul(belge: Document, h: Hedef): HTMLElement[] {
+  const kok: ParentNode | null = h.pencere === true ? ustPencere(belge) : belge.body;
+  if (kok === null) return [];
+  if ('secici' in h) return [...kok.querySelectorAll<HTMLElement>(h.secici)].filter(gorunurMu);
+  const uyar = (ad: string): boolean => (h.tam === true ? ad === h.dugme : ad === h.dugme || ad.startsWith(h.dugme));
+  return [...kok.querySelectorAll('button')].filter((d) => !d.disabled && gorunurMu(d) && uyar(dugmeAdi(d)));
+}
+
+export const hedefAdi = (h: Hedef): string => ('dugme' in h ? h.dugme : h.secici);
+
+export function beklentiTuttuMu(belge: Document, b: Beklenti): boolean {
+  if ('pencere' in b) return [...belge.querySelectorAll('[role="dialog"]')].filter(gorunurMu).length === b.pencere;
+  const yazilar = [...belge.querySelectorAll(b.secici)].filter(gorunurMu).map((e) => yaziHali(e.textContent ?? ''));
+  return 'metin' in b ? yazilar.includes(b.metin) : yazilar.some((y) => y.includes(b.icerir));
+}
+export const hepsiTuttuMu = (belge: Document, l: readonly Beklenti[]): boolean => l.every((b) => beklentiTuttuMu(belge, b));
+
+// Ekranın dışında kalan ya da yapışık bir kutunun altında duran hedef ortaya kaydırılır.
+export function goster(e: HTMLElement): void {
+  const belge = e.ownerDocument;
+  const k = e.getBoundingClientRect();
+  const boy = belge.defaultView?.innerHeight ?? 0;
+  const ortulu = k.top < 0 || k.bottom > boy || [k.top + 6, k.bottom - 6].some((y) => {
+    const ust = belge.elementFromPoint(k.x + k.width / 2, y);
+    return ust !== null && !e.contains(ust) && !ust.contains(e);
+  });
+  if (ortulu) e.scrollIntoView({ block: 'center' });
+}
+
+// Dokunuş gerçek parmak gibi gelir: ekran basma, bırakma ve tıklamayı ayrı ayrı dinler.
+export function bas(e: HTMLElement, basili: boolean): void {
+  const pencere = e.ownerDocument.defaultView as (Window & typeof globalThis) | null;
+  if (pencere === null) return;
+  const k = e.getBoundingClientRect();
+  const olay = { bubbles: true, cancelable: true, composed: true, button: 0, buttons: basili ? 1 : 0, clientX: k.x + k.width / 2, clientY: k.y + k.height / 2 };
+  e.dispatchEvent(new pencere.PointerEvent(basili ? 'pointerdown' : 'pointerup', { ...olay, pointerId: 1, isPrimary: true, pointerType: 'touch' }));
+  e.dispatchEvent(new pencere.MouseEvent(basili ? 'mousedown' : 'mouseup', olay));
+}
+export function dokun(e: HTMLElement): void {
+  bas(e, true);
+  bas(e, false);
+  e.click();
+}
