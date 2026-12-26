@@ -90,3 +90,11 @@ export async function ucKullanimi(db: Db, u: { yontem: string; yol: string }, be
     `SELECT COALESCE(sum(istek) FILTER (WHERE yontem = $1 AND yol = $2), 0)::float8 AS n FROM saglik_uc_saat WHERE saat > date_trunc('hour', $3::timestamptz)
      HAVING EXISTS (SELECT 1 FROM saglik_uc_saat WHERE saat <= $3::timestamptz)`, [u.yontem, u.yol, beri]))?.n ?? null;
 }
+
+// Açılış kaydının tablosu ne zaman kuruldu, elde duran en eski açılış ne zaman; hiç açılış yoksa null.
+export function acilisKaydi(db: Db): Promise<{ tabloAcildi: string; ilk: string } | null> {
+  return db.tek(
+    `SELECT ${zamanMetni('g.uygulandi')} AS "tabloAcildi", ${zamanMetni('e.ilk')} AS ilk
+       FROM goc_kaydi g CROSS JOIN (SELECT min(an) AS ilk FROM saglik_ekran_acilis) e
+      WHERE g.ad = '20261219160324_saglik_ekran_acilis.sql' AND e.ilk IS NOT NULL`);
+}

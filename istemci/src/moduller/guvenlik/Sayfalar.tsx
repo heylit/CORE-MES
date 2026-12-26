@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { IKINCI_MENULER } from '#paylasilan/sayfalar.ts';
 import { DurumKutusu, Sekmeler, panelKimligi, sekmeKimligi } from '../../ortak/arayuz/index.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
-import { BakimIsleri, Gidisat, HizBolumu, IzlemeBolumu, Kurulumlar, Testler } from '../sistem/disari.ts';
+import { AcilmayanSayfalar, BakimIsleri, Gidisat, HizBolumu, IzlemeBolumu, Kurulumlar, Testler } from '../sistem/disari.ts';
 import { GuvenlikAlarmlar } from './Alarmlar.tsx';
 import { BaglantiIzleme } from './BaglantiIzleme.tsx';
 import { GuvenlikGenel } from './Durum.tsx';
@@ -45,6 +45,7 @@ export const PerformansYuk = () => <Bolumlu madde="performans" bolum="yuk"><Gidi
 export const PerformansSuAn = () => <Bolumlu madde="performans" bolum="su-an"><IzlemeBolumu bolum="suan" /></Bolumlu>;
 export const PerformansVeritabani = () => <Bolumlu madde="performans" bolum="veritabani"><IzlemeBolumu bolum="veritabani" /></Bolumlu>;
 export const PerformansOlculer = () => <Bolumlu madde="performans" bolum="olculer"><IzlemeBolumu bolum="olculer" /></Bolumlu>;
+export const PerformansAcilmayan = () => <Bolumlu madde="performans" bolum="acilmayan"><AcilmayanSayfalar /></Bolumlu>;
 
 export const SistemGuvenlik = () => <Bolumlu madde="guvenlik" bolum="genel"><GuvenlikGenel /></Bolumlu>;
 export const SistemAlarmlar = () => <Bolumlu madde="guvenlik" bolum="alarmlar"><GuvenlikAlarmlar /></Bolumlu>;

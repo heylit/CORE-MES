@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { SURE_KOVALARI_MS } from '#cekirdek/istek-olcumu.ts';
-import { hizFarki, hizSatirlari, ucAnligi, ucFarki, ucOlcusu, yaklasikYuzdelik } from './kurallar.ts';
+import { acilmayanSayfalar, hizFarki, hizSatirlari, kayitSuresi, ucAnligi, ucFarki, ucOlcusu, yaklasikYuzdelik } from './kurallar.ts';
 
 const DILIM = SURE_KOVALARI_MS.length + 1;
 const dilimler = (yerler: Record<number, number>): number[] => Array.from({ length: DILIM }, (_, i) => yerler[i] ?? 0);
@@ -62,5 +62,30 @@ describe('performans kuralları (5110 D5)', () => {
       [{ yontem: null, yol: '/a', olcu: olcu(1900) }, { yontem: null, yol: '/b', olcu: olcu(300) }, { yontem: null, yol: '/kalkan', olcu: olcu(1) }],
     );
     assert.deepEqual(s.map((x) => [x.yol, x.fark]), [['/b', 'yavas'], ['/c', 'yeni'], ['/a', 'ayni']]);
+  });
+});
+
+describe('hiç açılmayan sayfalar (5203)', () => {
+  const sayfa = (yol: string, ana = false) => ({ yol, ad: yol, yer: 'Orn', ana });
+  const gunOnce = (gun: number): Date => new Date(SIMDI.getTime() - gun * 86_400_000);
+  const SIMDI = new Date('2026-06-15T09:00:00Z');
+
+  test('ayrıntısı açılan sayfa açılmış sayılır; altı açılan ama kendisi açılmayan işaretlenir; bilinmeyen adres bir şey değiştirmez', () => {
+    const liste = [sayfa('/a', true), sayfa('/a/x'), sayfa('/a/x/y'), sayfa('/ab', true), sayfa('/c', true)];
+    const kalan = (...acilan: string[]) => acilmayanSayfalar(liste, acilan).map((s) => [s.yol, s.altAcik]);
+    assert.deepEqual(kalan('/a/:id', '/c'), [['/a/x', false], ['/a/x/y', false], ['/ab', false]]);
+    assert.deepEqual(kalan('/a/x/y'), [['/a', true], ['/a/x', true], ['/ab', false], ['/c', false]]);
+    assert.deepEqual(kalan('/ab/:id/duzenle'), [['/a', false], ['/a/x', false], ['/a/x/y', false], ['/c', false]]);
+    assert.equal(kalan('bilinmeyen ekran', '/', '/yok').length, 5);
+  });
+
+  test('90 gün dolmadan süre tamam sayılmaz; dolduktan sonra tatilde açılış olmaması süreyi geri almaz', () => {
+    const k = (tablo: number, ilk: number) => kayitSuresi({ tabloAcildi: gunOnce(tablo), ilk: gunOnce(ilk) }, SIMDI, 90);
+    assert.deepEqual(k(0, 0), { gun: 0, hedefGun: 90, tamam: false });
+    assert.deepEqual(k(89.9, 89.9), { gun: 89, hedefGun: 90, tamam: false });
+    assert.deepEqual(k(90, 89.9), { gun: 90, hedefGun: 90, tamam: true });
+    assert.equal(k(200, 80).tamam, true);
+    // Sıfırdan başlanmış: tablo eski, kayıt yeni.
+    assert.deepEqual(k(200, 5), { gun: 5, hedefGun: 90, tamam: false });
   });
 });

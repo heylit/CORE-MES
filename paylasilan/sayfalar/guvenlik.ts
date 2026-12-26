@@ -25,6 +25,7 @@ export const GUVENLIK_IKINCI_MENU = {
         { anahtar: 'su-an', baslik: 'Şu an', yol: '/sistem/performans/su-an', simge: 'clock' },
         { anahtar: 'veritabani', baslik: 'Veritabanı', yol: '/sistem/performans/veritabani', simge: 'layers' },
         { anahtar: 'olculer', baslik: 'Ölçüler', yol: '/sistem/performans/olculer', simge: 'flag' },
+        { anahtar: 'acilmayan', baslik: 'Açılmayan', yol: '/sistem/performans/acilmayan', simge: 'eye' },
       ] },
       { anahtar: 'guvenlik', baslik: 'Güvenlik', yol: '/sistem/guvenlik', simge: 'lock', islem: 'guvenlik.oku', bolumler: [
         { anahtar: 'genel', baslik: 'Genel', yol: '/sistem/guvenlik', simge: 'lock' },
