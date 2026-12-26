@@ -105,6 +105,10 @@
 @container tc-kt (max-width: 399px) {
   .tc-kt-satir > .tc-kt-hucre[data-sutun='termin'], .tc-kt-satir > .tc-kt-hucre[data-sutun='emir'] { grid-column: 1 / -1; }
 }
+/* Üçüncü düğmenin uzun etiketi %130 yazıda tek satıra sığmaz; kendi satırında alta iner. */
+@media (max-width: 767px) {
+  .sa-talep .tc-feylem > .tc-dugme:nth-child(3) { flex-basis: auto; white-space: normal; }
+}
 /* 3437-2: kalemin kabul sınırları (kartın alternatif zarfı, talep eden daraltır) */
 .sa-kabul { display: grid; gap: var(--b-2); border-top: 1px solid var(--edge); padding-top: var(--b-3); min-width: 0; }
 .sa-kabul-baslik { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
