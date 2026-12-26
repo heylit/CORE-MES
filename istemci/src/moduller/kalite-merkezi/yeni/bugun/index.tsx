@@ -8,6 +8,7 @@ import {
 } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { api } from '../../../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { trd } from '../bicim.ts';
 import { HataliKarari } from '../hatali/HataliKarari.tsx';
 import { HATALI_ANAHTARI, makineMetni } from '../hatali/ortak.ts';
@@ -238,9 +239,10 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
   // Seçili kategorinin işi kalmayınca (son karar verildi) çip kaybolur; tablo Tümü'ne döner, boş süzgeçte kalmaz.
   const etkinKategori = cipler.some((c) => c.deger === kategoriSecimi) ? kategoriSecimi : TUMU;
   const suzulmus = useMemo(() => (etkinKategori === TUMU ? satirlar : satirlar.filter((x) => x.kategori === etkinKategori)), [satirlar, etkinKategori]);
+  const [ara, araYaz] = useAdresAramasi();
   const izgara = useIzgaraListesi<BugunSatiri>({
     anahtar: 'km-kalite-isleri', sutunlar, satirlar: suzulmus, degerListesi: true,
-    arama: { yerTutucu: 'Kayıt no, parça, lot, kişi, konu' },
+    arama: { deger: ara, degistir: araYaz, yerTutucu: 'Kayıt no, parça, lot, kişi, konu' },
   });
 
   const bitti = async (b: Bitis) => {
