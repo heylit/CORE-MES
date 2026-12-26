@@ -99,6 +99,21 @@ describe('stok: yola çıkıp geri dönen parçanın eksisi (gerçek PostgreSQL)
     assert.deepEqual(red, [{ m: 1 }]);
     assert.equal((await satirlar(yer.freze.konum)).filter((m) => m < 0).length, 1);
   });
+  for (const [ad, yap] of yollar) test(`5208: lotsuz ürün ${ad} eksi açık kalır ve ürün yeniden gönderilebilir; ürün ilerleyince kapanır`, async () => {
+    const e = await emirAc(3);
+    await op10(e, 3);
+    const girdi = await gonder(e, 3);
+    await basla(e.id);
+    await say(e.id, 3);
+    const yolla = () => gonder(e, 3, { partiId: null, statuId: statu.get(20)!, kaynak: { istasyonId: yer.freze.id }, hedef: { istasyonId: yer.depo.id } });
+    const urun = await yolla();
+    await alindi(girdi, 3);
+    await yap(urun);
+    await donenIsi();
+    assert.deepEqual(await satirlar(yer.freze.konum), [-3, 3, 3]);
+    await alindi(await yolla(), 3);
+    assert.deepEqual(await satirlar(yer.freze.konum), []);
+  });
   test('5208: bölünmüş işte üst işin parçası geri dönünce kolun eksisi kapanır', async () => {
     const e = await frezede();
     const yanlis = await yola(e, 3);
