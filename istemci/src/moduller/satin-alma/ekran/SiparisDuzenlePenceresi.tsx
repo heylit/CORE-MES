@@ -121,7 +121,7 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
           );
           case 'fiyat': return (
             <span className="sa-sv-fiyat">
-              <input id={`sd-p-${n}`} className="sa-sv-sayi" inputMode="decimal" aria-label={`${s.name} birim fiyat`} value={s.price === null ? '' : numIn(s.price)} disabled={kilit || s.iptal}
+              <input id={`sd-p-${n}`} className="sa-sv-sayi" inputMode="decimal" aria-label={`${s.name} birim fiyat`} value={s.price === null ? '' : numIn(s.price)} disabled={kilit || s.iptal || (s.basamaklar?.length ?? 0) > 0}
                 aria-invalid={hatali.has(`sd-p-${n}`) || undefined} onChange={(e) => degis(() => { s.price = parseNum(e.target.value); })} />
               {eski(s.price !== s.ilk.price && !s.iptal, s.ilk.price === null ? '–' : numIn(s.ilk.price))}
               <small>{t.currency}{kademe?.tier === undefined ? '' : ` · ${numIn(kademe.tier)}+ ${s.unit}: ${numIn(kademe.unit)}`}</small>
