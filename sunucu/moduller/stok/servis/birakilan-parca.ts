@@ -46,7 +46,9 @@ export async function birakanaGore<T extends YerSatiri>(db: Db, satirlar: readon
   const aile = await emirAilesi(db, [...new Set(kollar.map((x) => x.uretimEmriId!))]);
   const netler = await emirNetleri(db, [...new Set(kollar.map((x) => x.malzemeId))], aile.uyeler, aile.ustleri);
   const sonuc = [...satirlar];
+  // Üst işin kendi satırı da bıraktığındandır: kolundan yalnız kalanı alınır.
   const verilen = new Map<string, bigint>();
+  for (const x of kollar) { const no = [x.malzemeId, x.statuId, x.uretimEmriId].join(':'); verilen.set(no, (verilen.get(no) ?? 0n) + binde(x.miktar)); }
   for (const x of kollar) {
     const y = { malzemeId: x.malzemeId, statuId: x.statuId!, konumId: x.konumId, partiId: x.partiId };
     const ayniSatir = (s: T, emir: number): boolean => s.uretimEmriId === emir && s.malzemeId === y.malzemeId && s.konumId === y.konumId && s.statuId === y.statuId && s.partiId === y.partiId && s.kaliteDurumu === x.kaliteDurumu;
