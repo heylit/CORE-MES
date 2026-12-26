@@ -12,7 +12,7 @@ import type { Cagri, Is, Ton } from './tipler.ts';
 // Üretim Terminali ekranının ve ondan ayrılan kancaların ortak tipleri ve sabitleri.
 // 4703: teslim etiketiyle açılan işin kartı bilinmiyorsa id boştur; işin kartı o zaman değişmez.
 export interface OkutulanKart { id: number | null; etiket: string }
-export type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'yer' | 'yerbagla' | 'kartbaslat' | 'kartiste' | 'makinesor' | 'kabul' | 'talimattam' | 'ayrinti' | 'hedefasimi' | 'sayilmayan';
+export type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'yer' | 'yerbagla' | 'kartbaslat' | 'kartiste' | 'makinesor' | 'basla' | 'kabul' | 'talimattam' | 'ayrinti' | 'hedefasimi' | 'sayilmayan';
 // 'bild': telefonda Bildirimler sekmesi (4294); geniş ekranda iş ayrıntısının içindedir. 'malz' ve 'gonder': çalışan işin malzemesi ve biten parçası.
 export type Gorunum = EkranSekmesi['id'] | 'bild' | 'malz' | 'gonder';
 export interface Okutma { baslik: string; ipucu?: string; okundu: (kod: string) => void }

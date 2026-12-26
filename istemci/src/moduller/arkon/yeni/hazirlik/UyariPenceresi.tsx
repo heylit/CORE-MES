@@ -22,18 +22,25 @@ export function UyariPenceresi({ liste, baslik, okudum }: { liste: readonly Uyar
       )}
       alt={<Dugme boyut="ana" simge="check" onClick={okudum}>Okudum, anladım</Dugme>}
     >
-      <div className="tc-ay2-up-liste" role="alert">
-        {liste.map((w) => (
-          <div key={w.id} className="tc-ay2-up-satir" data-ton={SEVIYELER[w.lvl].ton}>
-            <i aria-hidden="true" />
-            <b>{w.t}</b>
-            <small>
-              {SEVIYELER[w.lvl].l} · {(UYARI_ZAMANLARI.find((x) => x[0] === w.when) || [])[1] || ''}
-              {w.when === 'every' ? ' · ' + w.n + ' parça' : w.when === 'interval' ? ' · ' + w.n + ' dk' : ''}
-            </small>
-          </div>
-        ))}
-      </div>
+      <UyariSatirlari liste={liste} />
     </Pencere>
+  );
+}
+
+// Pencerenin gövdesi; başlatma sayfası da aynı satırları gösterir.
+export function UyariSatirlari({ liste }: { liste: readonly Uyari[] }) {
+  return (
+    <div className="tc-ay2-up-liste" role="alert">
+      {liste.map((w) => (
+        <div key={w.id} className="tc-ay2-up-satir" data-ton={SEVIYELER[w.lvl].ton}>
+          <i aria-hidden="true" />
+          <b>{w.t}</b>
+          <small>
+            {SEVIYELER[w.lvl].l} · {(UYARI_ZAMANLARI.find((x) => x[0] === w.when) || [])[1] || ''}
+            {w.when === 'every' ? ' · ' + w.n + ' parça' : w.when === 'interval' ? ' · ' + w.n + ' dk' : ''}
+          </small>
+        </div>
+      ))}
+    </div>
   );
 }

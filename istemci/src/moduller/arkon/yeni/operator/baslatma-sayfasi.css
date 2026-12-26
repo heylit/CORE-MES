@@ -1,0 +1,8 @@
+.tc-ay1-bs-is { margin: 0 0 var(--b-3); }
+.tc-ay1-bs-bolum { display: grid; gap: var(--b-2); padding: var(--b-3); margin-block-end: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-inline-start: var(--cizgi) solid var(--hold); border-radius: var(--yari-2); }
+.tc-ay1-bs-bolum[data-tamam] { border-inline-start-color: var(--run); }
+.tc-ay1-bs-bolum[data-engel] { border-inline-start-color: var(--stop); }
+.tc-ay1-bs-bolum > h3 { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-m); font-weight: 700; }
+.tc-ay1-bs-bolum > :is(p, ul) { margin-block: 0; }
+.tc-ay1-bs-bolum .tc-dugme { min-block-size: var(--dokunma); }
+.tc-pencere:has(.tc-ay1-bs-is) .tc-pencere-alt .tc-dugme { min-block-size: var(--dokunma); }
