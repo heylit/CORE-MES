@@ -7,7 +7,7 @@ import { TD_SECILEBILIRLIK, type TdDurumu } from '#paylasilan/sozlesme/kalite-me
 import type { FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import type { AlimSatiri, AlimTasimasi } from './alim-olayi.ts';
 import type { AlternatifZarfi, ZarfSonucu } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import type { TalepIncelemeDurumu, TalepSebebi, TalepSureci, AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepStatusu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { Ayarlar, TalepIncelemeDurumu, TalepSebebi, TalepSureci, AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepStatusu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { MALZEMELER_SAYFALARI } from '#paylasilan/sayfalar/malzemeler.ts';
 import { gerceklesenPay, gerceklesenSiparisDegeri } from './hesap-kurallar.ts';
 
@@ -786,6 +786,14 @@ export const tamGorurMu = (islemler: readonly string[]): boolean =>
 // 3401-1 a: fiyat görür = fiyat-oku, yaz ya da onayla (yazan ve onaylayan fiyatla çalışır). Yalnız oku (planlama) tam görür ama fiyatsız.
 export const FIYAT_GOREN_ISLEMLER = [ISLEM.fiyatOku, ISLEM.yaz, ISLEM.onayla] as const;
 export const fiyatGorurMu = (islemler: readonly string[]): boolean => FIYAT_GOREN_ISLEMLER.some((i) => islemler.includes(i));
+// 3401-1 a: yıllık bütçe ve onay limiti tutarları fiyat görenedir; görmeyende bütçe boş, limit listesi boş gelir (limitsiz basamak ayırt edilmez).
+export function fiyatsizAyar(a: Ayarlar): Ayarlar {
+  const { butceDurumu, ...kalan } = a;
+  return {
+    ...kalan, ...(butceDurumu === undefined ? {} : { butceDurumu: { ...butceDurumu, sirketGeneli: null, birimsizDepartman: null } }),
+    birimler: a.birimler.map((b) => ({ ad: b.ad, yillikButce: null, departmanNo: b.departmanNo ?? null, gecerliButce: null })), onayLimitleri: [],
+  };
+}
 // finans.maliyet-oku tek başına kg fiyatını açar (215 a); satin-alma.oku açmaz.
 export const KG_FIYATI_OKUR = [ISLEM.fiyatOku, ISLEM.yaz, 'finans.maliyet-oku'] as const;
 // 214 a: talaşın satış fiyatı yalnız maliyeti okuyanındır; satın alma rolleri de görmez.

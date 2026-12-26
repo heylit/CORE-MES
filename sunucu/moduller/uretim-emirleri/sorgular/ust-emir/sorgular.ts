@@ -418,6 +418,19 @@ export function birlesmePlaniYaz(db: Db, id: number, opNo: number | null, surum:
   return db.tek('UPDATE uretim_emri SET birlesme_op_no = $2, surum = surum + 1 WHERE id = $1 AND surum = $3 RETURNING id', [id, opNo, surum]);
 }
 
+// Emirden bölünmüş bütün kollar (katılmış olanlar dahil: katılan kolun yaptığı adımlar da bu sıradan okunur). Tek ifadede yazılır, zincirleme kaymaz;
+// sürüm artmaz, kolun açık ekranı ret almaz. Dağıtılmış parti (bölünme sırası 1, birleşmesi yok) işi baştan yapar: önüne adım girse de 1'de kalır.
+const PARTI_DEGIL = 'NOT (e.bolunme_sira = 1 AND e.birlesme_op_no IS NULL)';
+export function kollariKilitle(db: Db, ustEmirId: number): Promise<unknown> {
+  return db.sorgu(`SELECT e.id FROM uretim_emri e WHERE e.ust_emir_id = $1 AND ${PARTI_DEGIL} ORDER BY e.id FOR NO KEY UPDATE`, [ustEmirId]);
+}
+export function bolunmeSiralariniYaz(db: Db, ustEmirId: number, siralar: readonly { eski: number; yeni: number }[]): Promise<unknown> {
+  return db.sorgu(
+    `UPDATE uretim_emri e SET bolunme_sira = y.yeni FROM unnest($2::int[], $3::int[]) y(eski, yeni) WHERE e.ust_emir_id = $1 AND e.bolunme_sira = y.eski AND ${PARTI_DEGIL}`,
+    [ustEmirId, siralar.map((x) => x.eski), siralar.map((x) => x.yeni)],
+  );
+}
+
 // Adımın durumu emrin görünen durumunu değiştirir (ör. ilk fason gidişi emri "başladı" gösterir); eski sürümü tutan ekran bunu
 // sürüm çakışması olarak görsün diye emrin sürümü de artar.
 export function emirSurumunuArtir(db: Db, id: number): Promise<unknown> {
@@ -485,6 +498,10 @@ export async function birlesmisKolKimlikleri(db: Db, emirId: number): Promise<nu
     [emirId],
   )).map((r) => r.id);
 }
+
+// 5176: seçimsiz emir diliminin birleşme bağları (arşiv dışı, kartlı kol); kol kapalı emirdir, açık emirlerin diliminde yoktur.
+export const birlesmeBaglari = (db: Db): Promise<{ id: number; birlestigiEmirId: number }[]> =>
+  db.sorgu('SELECT id, birlestigi_emir_id AS "birlestigiEmirId" FROM uretim_emri WHERE birlestigi_emir_id IS NOT NULL AND NOT arsiv AND malzeme_no IS NOT NULL ORDER BY id DESC');
 
 export function birlesmisKollar(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kolId: number }[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);

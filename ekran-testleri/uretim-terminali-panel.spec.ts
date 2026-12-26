@@ -27,7 +27,7 @@ const gorunmeyen = (page: Page, secici: string) => page.locator(secici).evaluate
     && noktalar.every(([x, y]) => { const u = document.elementFromPoint(x, y); return u !== null && (e.contains(u) || u.contains(e)); });
   return tam ? [] : [(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 40)];
 }));
-const TUSLAR = '.tc-ay1-f-sag button, .tc-sp-sayi, .tc-ay1-simdi button, .tc-ay1-ritim button';
+const TUSLAR = '.tc-ie-eylemler button, .tc-ie-sayi > b, .tc-ay1-simdi button, .tc-ay1-ritim button';
 
 test.describe('sağdaki panel', () => {
   test.use({ hesap: 'ornek.operator1' });
@@ -43,7 +43,7 @@ test.describe('sağdaki panel', () => {
       await page.waitForTimeout(500);
       expect(await gorunmeyen(page, TUSLAR)).toEqual([]);
       // Simge ve yazı tuşun kutusundan taşmaz.
-      expect(await page.locator('.tc-ay1-f-sag .tc-ay1-tus').evaluateAll((l) => l.filter((e) => {
+      expect(await page.locator('.tc-ie-eylemler button').evaluateAll((l) => l.filter((e) => {
         const r = document.createRange(); r.selectNodeContents(e);
         const [k, i] = [e.getBoundingClientRect(), r.getBoundingClientRect()];
         return i.top < k.top || i.bottom > k.bottom || i.left < k.left || i.right > k.right;
@@ -87,7 +87,7 @@ test.describe('sağdaki panel', () => {
     await page.route('**/api/adimli-emirler/9907/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
     await page.route('**/api/uretim-emirleri/9907', (r) => r.fulfill({ json: { adimlar: [madde(1, 'ORN aparatı bağla'), madde(2, 'ORN ikinci madde')] } }));
     await ac('/uretim-terminali');
-    const gorev = page.locator('.tc-ay1-f-sol .tc-ay1-gorev');
+    const gorev = page.locator('.tc-ie-sol .tc-ay1-gorev');
     await expect(gorev.getByText('ORN aparatı bağla')).toBeVisible({ timeout: 20_000 });
     await expect(gorev.getByRole('button', { name: '1 görev daha' })).toBeVisible();
     await expect(page.getByRole('complementary', { name: 'Resim ve ölçü' })).toBeVisible();
@@ -112,7 +112,7 @@ test.describe('sağdaki panel', () => {
 test.describe('yatay telefon', () => {
   test.use({ hesap: 'ornek.operator1' });
   for (const [en, boy, buyuk] of [[740, 360, false], [667, 375, false], [844, 390, false], [844, 390, true]] as const) {
-    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: iş ve sayaç solda, tuşlar ve sekmeler sağda; ölçü kutusu ve Kaydet kaydırmadan görünür`, async ({ page, ac }, bilgi) => {
+    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: sekmeler, iş ve sayaç solda, tuşlar ve iş akışı sağda; ölçü kutusu ve Kaydet kaydırmadan görünür`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g360', 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: en, height: boy });
       if (buyuk) await yazi130(page);
@@ -120,7 +120,7 @@ test.describe('yatay telefon', () => {
       await ac('/uretim-terminali');
       await expect(page.getByRole('button', { name: /İyi \+1/ }).first()).toBeEnabled({ timeout: 20_000 });
       await page.waitForTimeout(300);
-      expect(await gorunmeyen(page, '.tc-ay1-alt button, .tc-sp-sayi')).toEqual([]);
+      expect(await gorunmeyen(page, '.tc-ay1-alt button, .tc-ie-sayi > b')).toEqual([]);
       const [sol, sag] = await Promise.all([page.locator('.tc-ay1-gorunum').boundingBox(), page.locator('.tc-ay1-alt').boundingBox()]);
       if (!sol || !sag) throw new Error('sütunlar ölçülemedi');
       expect(sol.x + sol.width).toBeLessThanOrEqual(sag.x);

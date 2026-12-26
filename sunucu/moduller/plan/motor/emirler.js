@@ -24,6 +24,10 @@ function sunucuPlani(D0) {
 function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   if (!calisma || !calisma.D) return null;
   const S0 = clone(calisma);
+  /* 5186: firmanın aynı anda iş sınırında yeri önce çıkan alır; çıkış sırası planlamacının gördüğü plandandır (ISO an) */
+  const simdiMs = Date.parse(istek.simdi), simdiSaat = tmiSaat(S0.D, istek.simdi);
+  const fasonCikisi = Object.fromEntries(Object.entries((S0.plan && S0.plan.ops) || {}).filter(([, r]) => r && r.fas && isFinite(r.S) && simdiSaat != null)
+    .map(([id, r]) => [id, new Date(simdiMs + (r.S - simdiSaat) * 3600000).toISOString()]));
   tmiTabanKur(S0.D, bugun);
   baslangicTazele(S0, Date.parse(istek.simdi));
   Object.assign(S0, { locks: {}, olaylar: [], gercek: {}, ekAdimlar: [], rrSavedAt: -1 });
@@ -62,9 +66,9 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   const g = girdiKur(S0, k, { durum: Object.assign({}, durum, { calisanAdimlar: calisanlar }), ek: kaynak && kaynak.ek ? Object.assign({}, kaynak.ek, { ekAdimlar: null }) : null }, bugun); /* 4744: ek adım burada iştir (ekAdimlariEkle) */
   if (!g) return null;
   const st = g.st, D = g.S.D;
-  /* Emrin adım yeri bu çözümde adım başına kurulan hatlarla girer (emirFasonlariniEkle, emirYerleriniEkle) */
+  /* Emrin adım yeri bu çözümde emre özel ürün kopyasına yazılır (emirFasonlariniEkle, emirYerleriniEkle): ek adım ve bekleme oraya girer */
+  const adimYerleri = Object.fromEntries((st.D.siparisler || []).filter(s => s.adimYeri).map(s => [String(s.id), s.adimYeri]));
   for (const s of [...(st.D.siparisler || []), ...(D.siparisler || [])]) delete s.adimYeri;
-  delete st.kontrolGecen;
   const simdi = tmiSaat(D, istek.simdi);
   if (simdi != null && simdi >= 0) st.now = simdi;
   /* 1408: arıza denemesindeki makine ufuk boyunca kapalı, kapalı gün denemesi tatil */
@@ -83,10 +87,7 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
     if (+o.saglam > 0) st.ayarsiz = Object.assign({}, st.ayarsiz, { [id]: 1 });
   }
   for (const id of kalaniYok) { const a = st.gercek && st.gercek[id]; if (a && a.S != null) st.gercek[id] = Object.assign({}, a, { C: Math.max(st.now, a.S) }); }
-  /* 3355 a: firması ya da süresi belli olmayan fason adımın süresi motor ayarındandır */
-  const fasonGun = st.w && +st.w.fasonGun > 0 ? +st.w.fasonGun : FASON_VARSAYILAN_GUN;
-  fasonlariAdimaCevir(k, st.D, fasonGun);
-  emirFasonlariniEkle(st.D, durum.emirler, k, fasonGun);
+  emirFasonlariniEkle(st.D, durum.emirler, k, adimYerleri);
   emirYerleriniEkle(st.D, durum.emirler, k);
   const kisiYeri = kisiTezgahlariniEkle(k, st.D, istek, opOf, durum.emirler);
   const adayliEkler = ekAdimlariEkle(k, st.D, istek, opOf, kisiYeri);
@@ -96,6 +97,8 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   fasonBeklemeleriniEkle(st.D, istek, opOf);
   /* 690 b: emirler arası öncül (parti kolu, Motor A'nın B7 kuralı); motor öncülü yalnız rotadan, emrin içinde kurar */
   st.ekOncul = (istek.baglar || []).map(x => [opOf[x.anahtar], opOf[x.oncul]]).filter(([a, p]) => a && p && a !== p);
+  /* 5185: kuyruğun makinesi planın verdiği yerdir; rotada başka makine seçili olsa da iş orada dizilir */
+  st.elleYer = Object.fromEntries(istek.kuyruklar.flatMap(q => q.anahtarlar.flatMap(a => (opOf[a] ? [[opOf[a], String(q.makineId)]] : []))));
   const cx = compile(st);
   const kimlik = {};
   for (const [a, id] of Object.entries(opOf)) kimlik[id] = a;
@@ -110,14 +113,17 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   /* arıza denemesindeki makine vardiyasız değildir: 'yeni' kipte işi başka adaya gider, 'sabit' kipte yerleşmez */
   const arizali = new Set((istek.kapaliMakineler || []).map(String));
   const takvimsiz = m => { const M = cx.M[String(m)]; return !arizali.has(String(m)) && !!M && M.rw.length === 0; };
-  const kuyruklar = [...istek.kuyruklar.map(q => ({ m: () => String(q.makineId), anahtarlar: q.anahtarlar })),
+  const kuyruklar = [...istek.kuyruklar.map(q => ({ m: () => String(q.makineId), anahtarlar: q.anahtarlar, baslangiclar: q.baslangiclar })),
     ...(istek.kisiKuyruklari || []).map(q => ({ m: a => kisiYeri(a, q.kisiId), anahtarlar: q.anahtarlar }))];
+  const fasonlar = cx.ops.filter(o => o.c.length && o.c.every(x => x.fas) && fasonCikisi[o.id]).map(o => ({ anahtarlar: [o.id], baslangiclar: [fasonCikisi[o.id]] }));
+  const yerSirasi = kuyrukSirasi([...kuyruklar, ...fasonlar]);
+  const fasonSirasi = Object.fromEntries(fasonlar.map((f, i) => [f.anahtarlar[0], frz + 1 + yerSirasi[kuyruklar.length + i][0] * 1e-6]));
   kuyruklar.forEach((q, mi) => q.anahtarlar.forEach((a, i) => {
     const id = opOf[a]; if (kalaniYok.has(id)) return;
     if (!id || !cx.byId[id]) { yerlesmeyen.push(a); return; }
     const m = q.m(a);
     if (takvimsiz(m)) { vardiyasiz.push(a); yersiz[id] = m; return; }
-    const S = frz + 1 + i * 1e-3 + mi * 1e-7;
+    const S = frz + 1 + yerSirasi[mi][i] * 1e-6;
     ops[id] = { id, job: cx.byId[id].job, m, S, C: S + 1e-7 };
     sira.add(id);
   }));
@@ -166,8 +172,8 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
     if (yersiz[o.id]) continue;
     /* 1952 iş 2b: kuyruktaki adımın motorca açılan payları (engine.js compile, o.asil) kuyruktadır; bitmiş sayılmaz */
     if (sira.has(o.id) || (o.asil && sira.has(o.asil)) || st.gercek[o.id] || sabitYer[o.id] || !o.c.length) continue;
-    if (o.c.every(x => x.fas) && (cx.FS[o.c[0].m.slice(1)] || {}).hemen) {
-      const S = Math.max(frz + 1, ...o.pr.map(([p]) => (ops[p] ? ops[p].S : -Infinity))) + 1e-9;
+    if (o.c.every(x => x.fas)) {
+      const S = fasonSirasi[o.id] ?? Math.max(frz + 1, ...o.pr.map(([p]) => (ops[p] ? ops[p].S : -Infinity))) + 1e-9;
       ops[o.id] = { id: o.id, job: o.job, m: o.c[0].m, S, C: S + 1e-7, fas: 1 };
       continue;
     }
@@ -180,61 +186,38 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   return { st, baslangic: D.meta.baslangic, taban: { ops }, yerlesmeyen, vardiyasiz, kimlik, sira: [...sira], oncul };
 }
 
-/* 669 a, Motor A'nın kuralı (CA-2, #1424): fason adım önceki iç adımın bitişinden rotadaki termin günü kadar sonra döner (termini girilmemiş
-   fason uretim-emirleri'nin FASON_VARSAYILAN_GUN'ü, 7 gün); çıkış günü, saati ve kapasitesi beklenmez. Süre firmanın değil adımındır: her
-   fason adıma ayrı, hemen çıkan bir fasoncu kurulur. Yalnız sunucu çözümünde; sayfa motoru firmanın çıkış ayarıyla çözmeyi sürdürür. */
-function fasonlariAdimaCevir(k, D, fasonGun = FASON_VARSAYILAN_GUN) {
-  D.fasoncular = (D.fasoncular || []).slice();
-  for (const u of D.urunler || []) {
-    const adimlar = ((((k && k.routes) || {})[u.id] || {}).steps || []).slice().sort((p, q) => p.seq - q.seq);
-    (u.rota || []).forEach((r, i) => {
-      if (!r.fason) return;
-      const a = adimlar[i], gun = a && +a.terminGun > 0 ? +a.terminGun : fasonGun, id = '~' + u.id + '.' + r.k;
-      const dis = r.fason === FASON_DIS_KONTROL;
-      D.fasoncular.push({ id, ad: dis ? FASON_DIS_KONTROL_AD : r.fason === '~belirsiz' ? 'Firma belirlenmedi' : 'fason', hemen: true, sureGun: gun, kapasite: null, cikisGunleri: GUNLER.slice(), ...(dis ? { disKontrol: true } : {}) });
-      r.fason = id;
-    });
-  }
+/* Kuyrukların bütün işleri tek sıraya dizilir: motor ortak kaynağı (operatör, ayarcı, aparat) tezgâhlara bu sırayla dağıtır. Sıra işin
+   planlamacının gördüğü plandaki başlangıcıdır; tezgâh numarasıyla dağıtılsaydı iki tezgâhın aynı kişiyi bekleyen işleri yer değiştirirdi.
+   Tezgâhın kendi sırası bozulmaz (saat kuyruk boyunca geri gitmez); saati olmayan iş öndekinin saatini alır, kuyruğun başındaysa arkasındakinin.
+   Hiç saati olmayan kuyruklar kuyruk yeri, sonra tezgâh sırasıyla dizilir. */
+function kuyrukSirasi(kuyruklar) {
+  const hepsi = kuyruklar.flatMap((q, mi) => {
+    const an = q.anahtarlar.map((_, i) => { const t = Date.parse((q.baslangiclar || [])[i] ?? ''); return Number.isFinite(t) ? t : null; });
+    let son = an.find(t => t !== null) ?? Infinity;
+    return an.map((t, i) => { if (t !== null && t > son) son = t; return { mi, i, t: son }; });
+  });
+  const yer = kuyruklar.map(() => []);
+  hepsi.sort((a, b) => (a.t === b.t ? 0 : a.t - b.t) || a.i - b.i || a.mi - b.mi).forEach((x, n) => { yer[x.mi][x.i] = n; });
+  return yer;
 }
-/* 988 a (983 b'nin istisnası): emirde sonradan fasona alınan adım (uretim-emirleri, emrin adım kaydı; durum.emirler.opYer, anahtar
-   "emir|root|rotadaki sıra") rotadaki fason adım gibi döner: önceki iç adımın bitişinden emrin termin günü kadar sonra (girilmemişse
-   FASON_VARSAYILAN_GUN). Emre özel ürün kopyası kurulur; adımın tezgâhı yoktur, kuyruğa girmez.
-   1559 a: çok katmanlı emrin alt düğüm adımı opYer'de değil, düğümün adım listesindedir (girdi.js emirAdimYerleri ikisini birlikte verir).
-   4362: emirdeki dış kontrol adımı (opYer kontrolDisi; rotada dış kontrol ya da emirde sonradan dış kontrole alınmış) da fason gibi döner:
-   süresi emrin termin günü, yoksa fason süresi; öncülü bittiyse ya da adım başladıysa geçen gün (gecenGun) düşülür (Üretim Emirleri'nin
-   bekleme kuralı). */
-const disKontrolGunu = (y, fasonGun) => Math.max(0, (+y.terminGun > 0 ? +y.terminGun : fasonGun) - (+y.gecenGun > 0 ? +y.gecenGun : 0));
-function emirFasonlariniEkle(D, emirler, k, fasonGun = FASON_VARSAYILAN_GUN) {
+/* Fason adım iki çözümde de firmanın hattındadır (5186): çıkış günü, saati ve aynı anda iş sınırı firmanın, süresi adımındır (engine.js
+   compile). Rotadaki fason ürünün adımında hazırdır (girdi.js rrCevir). Emirde yeri ya da süresi değişen fason adım (988 a sonradan fasona
+   alınan, 1559 a alt düğümün adımı, 4362 dış kontrol, B-2483-11 emrin termin günü ya da tahmini) Kokpit'in kurduğu farkla (siparişin
+   adimYeri) emre özel ürün kopyasına yazılır; adımın tezgâhı yoktur, kuyruğa girmez. */
+function emirFasonlariniEkle(D, emirler, k, adimYerleri) {
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
   for (const { sid, i, y } of emirAdimYerleri(k, emirler)) {
     if (y.fasonId == null && !y.kontrolDisi) continue;
     const s = sip.get(sid);
     let u = s && urun.get(s.urun);
-    if (!u || !u.rota || !u.rota[i]) continue;
-    const dis = !!y.kontrolDisi && y.fasonId == null;
-    /* B-2483-11: rotada zaten fason olan adımın süresi emrin adım kopyasındandır: emrin termin günü, yoksa Satın Alma'nın tahmini (tahminGun),
-       yoksa rotanın süresi; rotanınkiyle aynıysa ürün kopyalanmaz */
-    if (u.rota[i].fason) {
-      const f = (D.fasoncular || []).find(x => x.id === u.rota[i].fason);
-      const gun = dis ? disKontrolGunu(y, fasonGun) : +y.terminGun > 0 ? +y.terminGun : +y.tahminGun > 0 ? +y.tahminGun : null;
-      if (!f || gun === null || +f.sureGun === gun) continue;
-      if (!u.emreOzel) {
-        u = Object.assign({}, u, { id: u.id + '#' + sid, emreOzel: true, rota: u.rota.map(r => Object.assign({}, r)) });
-        D.urunler = [...D.urunler, u]; urun.set(u.id, u); s.urun = u.id;
-      }
-      const fid = '~' + u.id + '.' + u.rota[i].k;
-      D.fasoncular = [...(D.fasoncular || []), Object.assign({}, f, { id: fid, sureGun: gun }, dis ? { ad: FASON_DIS_KONTROL_AD, disKontrol: true } : {})];
-      u.rota[i] = Object.assign({}, u.rota[i], { fason: fid });
-      continue;
-    }
+    const fark = u && u.rota && u.rota[i] && (adimYerleri[sid] || {})[u.rota[i].k];
+    if (!fark) continue;
     if (!u.emreOzel) {
       u = Object.assign({}, u, { id: u.id + '#' + sid, emreOzel: true, rota: u.rota.map(r => Object.assign({}, r)) });
       D.urunler = [...D.urunler, u]; urun.set(u.id, u); s.urun = u.id;
     }
-    const id = '~' + u.id + '.' + u.rota[i].k, gun = dis ? disKontrolGunu(y, fasonGun) : +y.terminGun > 0 ? +y.terminGun : +y.tahminGun > 0 ? +y.tahminGun : fasonGun;
-    D.fasoncular = [...(D.fasoncular || []), { id, ad: dis ? FASON_DIS_KONTROL_AD : 'fason', hemen: true, sureGun: gun, kapasite: null, cikisGunleri: GUNLER.slice(), ...(dis ? { disKontrol: true } : {}) }];
-    u.rota[i] = Object.assign({}, u.rota[i], { fason: id, tezgahlar: [] });
+    u.rota[i] = Object.assign({}, u.rota[i], fark, { tezgahlar: [] });
   }
 }
 /* 1567 a, 1559 a: adımın emirdeki istasyonu ve süresi (emirAdimYerleri; stationId, setup, cycle) rotadakinden ayrıysa motor emrinkini
@@ -272,6 +255,7 @@ function emirYerleriniEkle(D, emirler, k) {
       const grupOf = id => (D.tezgahlar.find(m => String(m.id) === String(id)) || {}).grup;
       const oteki = fason ? [] : (u.rota[i].tezgahlar || []).filter(t => String(grupOf(t.id)) !== ist);
       r.tezgahlar = [...makineler.map(m => ({ id: m.id, ayar, cevrim })), ...oteki];
+      if (!fason && ist === String(a.stationId)) r.tezgahlar = makineSecimiUygula(r.tezgahlar, a, grupOf);
       delete r.fason;
     }
     if (bekFarki) { if (bek > 0) r.bekleme = bek; else delete r.bekleme; }
@@ -319,7 +303,7 @@ function ekAdimlariEkle(k, D, istek, opOf, kisiYeri) {
 }
 /* 1202: Üretim Emirleri fason adımı plana iş olarak vermez; sonraki adım fasonun kalan süresini (gün) taşır. Motor rotadaki ve emirdeki
    fasonu kendisi bilir, ek adımın (rework, tamir, ek) fasonunu bilmez. Öncülü motorda fason olmayan kuyruk işinin önüne o kadar süren, hemen
-   çıkan bir fason adımı konur (emirFasonlariniEkle gibi): iş öncülünün bitişinden, öncülü yoksa şimdiden o süre sonra başlar. */
+   çıkan bir fason adımı konur: iş öncülünün bitişinden, öncülü yoksa şimdiden o süre sonra başlar. */
 function fasonBeklemeleriniEkle(D, istek, opOf) {
   const bekle = istek.fasonBekleme || []; if (!bekle.length) return;
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));

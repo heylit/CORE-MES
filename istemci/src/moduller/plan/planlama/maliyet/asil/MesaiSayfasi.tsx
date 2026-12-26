@@ -1,5 +1,6 @@
 import { Dugme, Rozet, Simge } from '../../../../../ortak/arayuz/index.ts';
-import type { PlanlamaCalismasi } from '../../tipler.ts';
+import { useKaynakAdlari } from '../../kaynak-kodu.tsx';
+import type { PlanlamaCalismasi, PlanVerisi } from '../../tipler.ts';
 import {
   ekMesailer, GUN_TURU_ADI, gunYaz, mesaiAtamasi, mesaiBedeli, mesaiSistemi, mesaiUcreti, pdDenge, pdKat, sayi, sayiOku, tl,
   vardiyaSaati, ymAyar, type GunTuru, type Takvim,
@@ -15,7 +16,14 @@ type Y = (f: (z: Yaz) => boolean) => boolean;
 const MESAI_HAFTA0 = 8;
 const katYaz = (d: number): string => { const k = pdKat(d); return `×${sayi(k, k >= 10 ? 0 : 2)}`; };
 
-export function MesaiSayfasi({ c, T, para, yaz }: { c: PlanlamaCalismasi; T: Takvim | null; para: boolean; yaz: Yaz | null }) {
+export function MesaiKazanci({ D }: { D: PlanVerisi }) {
+  const red = mesaiKararlari(D).filter((k) => k.karar === 'red').length;
+  return <Not>Darboğaz tezgâhın 1 saatinin değeri, orada tamponsuz kalan geç işlerin gecikme bedelleri toplamıdır. Net kazanç = önlenen gecikme bedeli × plan dengesi çarpanı ({katYaz(pdDenge(D))}, Termin ve kâr sayfası) − mesai maliyeti − ayar ve işleme farkı; artıysa plan "açılsın" der. Kabul edilen mesai planın takvimine girer, plan yeniden çözülünce kullanılır. Reddedilen öneri tekrar gelmez{red ? ` (${String(red)} red)` : ''}.</Not>;
+}
+
+// `yalniz` sayfanın bir yarısını çizer: Kapasite sayfasının pencereleri planlı mesaileri ve kuralları ayrı açar.
+export function MesaiSayfasi({ c, T, para, yaz, yalniz }: { c: PlanlamaCalismasi; T: Takvim | null; para: boolean; yaz: Yaz | null; yalniz?: 'mesailer' | 'kurallar' }) {
+  const kaynakAd = useKaynakAdlari();
   const D = c.D;
   const m = mesaiSistemi(D);
   const Y = ymAyar(D);
@@ -26,7 +34,6 @@ export function MesaiSayfasi({ c, T, para, yaz }: { c: PlanlamaCalismasi; T: Tak
   const topTL = tlL.some((x) => x === null) ? null : tlL.reduce<number>((a, x) => a + (x ?? 0), 0);
   const topH = EK.reduce((a, e) => a + vardiyaSaati(D, e.vardiya, e.gun), 0);
   const butce = sayiOku(c.param.mesaiHafta) ?? MESAI_HAFTA0;
-  const red = mesaiKararlari(D).filter((k) => k.karar === 'red').length;
   // Grup saat maliyeti istemciye gelmez (2742); bu sayfadaki tutar her zaman yalın ücretledir. Kişi bazlı seçiliyken bunu açıkça söyler.
   const ucret = mesaiUcreti(D);
   // Maliyet görmeyen rolde ücret tutarı alt metinde de görünmez; yalnız çarpan.
@@ -34,7 +41,7 @@ export function MesaiSayfasi({ c, T, para, yaz }: { c: PlanlamaCalismasi; T: Tak
   const yalinNotu = m.kisiBazli ? `yalın ücretle (${yalin}); grup saat maliyeti planın değerlendirmesinde` : yalin;
   return (
     <>
-      <AsilKart simge="clock" baslik="Ek mesai planı">
+      {yalniz !== 'kurallar' && <AsilKart simge="clock" baslik="Ek mesai planı">
         <Kpi l={[
           ['clock', 'Planlı ek mesai', `${sayi(topH, 1)} sa`, `${String(EK.length)} vardiya`],
           ['lira', 'Mesai maliyeti', para ? tl(topTL) : 'müdürde', yalinNotu],
@@ -47,10 +54,10 @@ export function MesaiSayfasi({ c, T, para, yaz }: { c: PlanlamaCalismasi; T: Tak
               {EK.length === 0 && <tr><td colSpan={6} className="tc-pyk-soluk">Planlı ek mesai yok.</td></tr>}
               {EK.map((e, i) => {
                 const k = mesaiKarariBul(D, e);
-                const ad = `${e.m} ${gunYaz(D, e.gun * 24)} ${e.vardiya}`;
+                const ad = `${kaynakAd.kaynak(e.m)} ${gunYaz(D, e.gun * 24)} ${e.vardiya}`;
                 return (
                   <tr key={`${e.m}-${String(e.gun)}-${e.vardiya}-${String(i)}`}>
-                    <td><b className="tc-pyk-mono">{e.m}</b></td>
+                    <td><b className="tc-pyk-mono">{kaynakAd.kaynak(e.m)}</b></td>
                     <td>{gunYaz(D, e.gun * 24)}</td>
                     <td>{e.vardiya} · {sayi(vardiyaSaati(D, e.vardiya, e.gun), 1)} sa</td>
                     {para && <td className="tc-pyk-num">{tl(bedel(i))}</td>}
@@ -62,14 +69,14 @@ export function MesaiSayfasi({ c, T, para, yaz }: { c: PlanlamaCalismasi; T: Tak
             </tbody>
           </table>
         </div>
-      </AsilKart>
-      <AsilKart simge="target" baslik="Ek mesai ne zaman kazandırır">
-        <Not>Darboğaz tezgâhın 1 saatinin değeri, orada tamponsuz kalan geç işlerin gecikme bedelleri toplamıdır. Net kazanç = önlenen gecikme bedeli × plan dengesi çarpanı ({katYaz(pdDenge(D))}, Termin ve kâr sayfası) − mesai maliyeti − ayar ve işleme farkı; artıysa plan "açılsın" der. Kabul edilen mesai planın takvimine girer, plan yeniden çözülünce kullanılır. Reddedilen öneri tekrar gelmez{red ? ` (${String(red)} red)` : ''}.</Not>
-      </AsilKart>
+      </AsilKart>}
+      {yalniz === undefined && <AsilKart simge="target" baslik="Ek mesai ne zaman kazandırır">
+        <MesaiKazanci D={D} />
+      </AsilKart>}
       <div className="tc-pyk-ms">
-        <AtamaKarti c={c} T={T} para={para} />
-        <KisiKarti c={c} kapali={!yaz || !para} y={y} />
-        {para && <KuralKarti c={c} kapali={!yaz} y={y} />}
+        {yalniz !== 'kurallar' && <AtamaKarti c={c} T={T} para={para} />}
+        {yalniz !== 'mesailer' && <KisiKarti c={c} kapali={!yaz || !para} y={y} />}
+        {yalniz !== 'mesailer' && para && <KuralKarti c={c} kapali={!yaz} y={y} />}
       </div>
     </>
   );
@@ -78,7 +85,7 @@ export function MesaiSayfasi({ c, T, para, yaz }: { c: PlanlamaCalismasi; T: Tak
 function AtamaKarti({ c, T, para }: { c: PlanlamaCalismasi; T: Takvim | null; para: boolean }) {
   const D = c.D;
   const m = mesaiSistemi(D);
-  const at = mesaiAtamasi(c);
+  const at = mesaiAtamasi(c); const kaynakAd = useKaynakAdlari();
   const ihlalN = at.liste.filter((a) => a.ihlal.length).length;
   return (
     <AsilKart simge="user" baslik="Ek vardiyaya kim gelir">
@@ -90,7 +97,7 @@ function AtamaKarti({ c, T, para }: { c: PlanlamaCalismasi; T: Takvim | null; pa
             {at.liste.length === 0 && <tr><td colSpan={4} className="tc-pyk-soluk">Planlı ek mesai yok.</td></tr>}
             {at.liste.map((a) => (
               <tr key={`${a.e.m}-${String(a.e.gun)}-${a.e.vardiya}-${String(a.i)}`} data-uyari={a.ihlal.length ? '' : undefined}>
-                <td><b className="tc-pyk-mono">{a.e.m}</b> <span className="tc-pyk-soluk">{gunYaz(D, a.e.gun * 24)} · {a.e.vardiya} {sayi(a.h, 1)} sa · {GUN_TURU_ADI[a.tur]}</span></td>
+                <td><b className="tc-pyk-mono">{kaynakAd.kaynak(a.e.m)}</b> <span className="tc-pyk-soluk">{gunYaz(D, a.e.gun * 24)} · {a.e.vardiya} {sayi(a.h, 1)} sa · {GUN_TURU_ADI[a.tur]}</span></td>
                 <td>{a.kisiler.length ? a.kisiler.map((p) => p.ad).join(', ') : <span className="tc-pyk-soluk">atanamadı</span>}</td>
                 {para && <td className="tc-pyk-num">{tl(T ? mesaiBedeli(c, T, a.e) : null)}<AltNot>×{sayi(m.carp[a.tur], 1)}</AltNot></td>}
                 <td>{a.ihlal.length ? <span className="tc-pyk-ileti"><Simge ad="alert" boyut="k" /> {a.ihlal.join('; ')}</span> : <Rozet ton="tamam">Uygun</Rozet>}</td>

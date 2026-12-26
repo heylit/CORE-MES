@@ -62,7 +62,7 @@ describe('plan (gerçek PostgreSQL): sunucu motoru son sözü söyler (ADR 0018)
       const [ist] = istekler;
       assert.equal(ist!.kip, 'sabit');
       assert.equal(ist!.taslakId, r.taslak);
-      assert.deepEqual(ist!.kuyruklar, [{ makineId: makineB, anahtarlar: [`${a2.emirNo}|${a2.opNo}`, `${a1.emirNo}|${a1.opNo}`] }]);
+      assert.deepEqual(ist!.kuyruklar, [{ makineId: makineB, anahtarlar: [`${a2.emirNo}|${a2.opNo}`, `${a1.emirNo}|${a1.opNo}`], baslangiclar: [saat(0).baslangic, saat(3).baslangic] }]);
       assert.ok(Array.isArray(ist!.calisanlar) && Array.isArray(ist!.sabitler));
       assert.equal(r.yazilan, 2);
       assert.deepEqual(r.motorFarki, [{ anahtar: `${a1.emirNo}|${a1.opNo}`, onizleme: saat(3), sunucu: saat(1) }], 'önizlemesi tutan işte fark yok');

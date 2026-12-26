@@ -23,7 +23,7 @@ describe('F4 CSV ice aktarma', () => {
     expect(s.bad).toEqual([]);
     expect(s.ok).toEqual([
       { belgeTarihi: '2026-10-01', yon: 'gelir', kategori: 'urun_satisi', firma: 'Örnek Müşteri A.Ş.', aciklama: 'Fatura 2026-001', tutar: 100000, kdvOrani: 20, vade: '2026-10-31' },
-      { belgeTarihi: '2026-10-02', yon: 'gider', kategori: 'hammadde', firma: 'Örnek Tedarikçi', aciklama: 'Alış faturası', tutar: 40000, kdvOrani: 20, vade: '2026-10-02' },
+      { belgeTarihi: '2026-10-02', yon: 'gider', kategori: 'hammadde', firma: 'Örnek Tedarikçi', aciklama: 'Alış faturası', tutar: 40000, kdvOrani: 20, vade: '2026-10-02', butceKalemi: 'uretim_maliyeti' },
     ]);
   });
   it('hatali satirlari nedeniyle atlar, eksik basligi reddeder', () => {
@@ -38,5 +38,10 @@ describe('F4 CSV ice aktarma', () => {
     const s = csvdenBelgeler('Tarih;Cari;Tutar;KDV;Para birimi;Kur\n01.10.2026;A;10;20;USD;34,25\n01.10.2026;A;10;20;eur;\n01.10.2026;A;10;20;TL;\n01.10.2026;A;10;20;;\n01.10.2026;A;10;20;DOLAR;\n01.10.2026;A;10;20;USD;abc', kategori);
     expect(s.ok.map((x) => [x.paraBirimi, x.kur])).toEqual([['USD', 34.25], ['EUR', undefined], [undefined, undefined], [undefined, undefined]]);
     expect(s.bad).toEqual(['satır 6: para birimi okunamadı (TRY, USD, EUR gibi üç harf)', 'satır 7: kur okunamadı']);
+  });
+  it('4947: birim adıyla, bütçe kalemi tam ya da kısa adıyla okunur; tanınmayan kalem satırı düşürür', () => {
+    const s = csvdenBelgeler('Tarih;Tür;Cari;Tutar;Birim;Bütçe kalemi\n01.10.2026;gider;A;10;ORN Bakım;bakım ve kalibrasyon\n01.10.2026;gider;A;10;;Genel yönetim (kira, enerji, faiz, nakliye)\n01.10.2026;gider;A;10;ORN Bakım;\n01.10.2026;gider;A;10;;demirbaş', kategori);
+    expect(s.ok.map((x) => [x.butceBirimi, x.butceKalemi])).toEqual([['ORN Bakım', 'bakim_kalibrasyon'], [undefined, 'genel_yonetim'], ['ORN Bakım', undefined]]);
+    expect(s.bad).toEqual(['satır 5: bütçe kalemi okunamadı']);
   });
 });

@@ -257,7 +257,7 @@ describe('Talepler: eksik Logo talebi listede (4763 S6)', () => {
     expect(istenen.some((i) => i.yol.startsWith('/logo/ayna'))).toBe(false);
     cleanup();
     ciz(SATIN_ALMA, { bekleyenler: null });
-    expect(await screen.findByText('ORN hata', {}, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByText(/^Alınamadı: Logo'dan eksik gelen talepler\./, {}, { timeout: 5000 })).toBeTruthy();
     expect(screen.getByText('ORN-ST-1')).toBeTruthy();
   });
 });

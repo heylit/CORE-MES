@@ -1,6 +1,7 @@
 import type { ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import { Kart } from '../../ortak/arayuz/index.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
+import { HEDEF_YUZDESI_NEDENI, useHedefYuzdesi } from '../proje-maliyet/disari.ts';
 import { bugun, sapmaMetni, tarihMetni } from './gosterim.ts';
 import { Ilerleme, gorevGecikiyor } from './ProjeGorevleri.tsx';
 import { StatuCipi } from './StatuPenceresi.tsx';
@@ -11,8 +12,10 @@ const SIRADAKI_TAS = 3;
 const SON_NOT = 3;
 
 // Özet yönetim verisinden kurulur; plan ve gerçekleşen planlamadadır (908), maliyet kendi sekmesindedir. Üretim ilerlemesi
-// (3303-3 a) emirleri okuyabilene, projenin emir listesinden gösterilir.
-export function ProjeOzeti({ projeId, yonetim, emirleriGorur }: { projeId: number; yonetim: ProjeYonetimiCevabi; emirleriGorur: boolean }) {
+// (3303-3 a) emirleri okuyabilene, projenin emir listesinden gösterilir. Harcama yüzdesi maliyeti göremeyen planlamaya (4947 madde 25 a).
+export function ProjeOzeti({ projeId, yonetim, emirleriGorur, yuzdeGorur }: {
+  projeId: number; yonetim: ProjeYonetimiCevabi; emirleriGorur: boolean; yuzdeGorur: boolean;
+}) {
   const gun = bugun();
   const emirler = useProjeEmirleri(projeId, emirleriGorur);
   const acikGorevler = yonetim.gorevler.filter((g) => g.durum !== 'bitti' && g.durum !== 'iptal');
@@ -32,6 +35,7 @@ export function ProjeOzeti({ projeId, yonetim, emirleriGorur }: { projeId: numbe
               <dd>{emirler.isError ? <span className="tc-prj-soluk">Alınamadı</span> : <Ilerleme deger={emirler.data === undefined ? null : uretimIlerlemesi(emirler.data)} />}</dd>
             </>
           )}
+          {yuzdeGorur && <HarcamaYuzdesi projeId={projeId} />}
           <dt>Açık görev</dt><dd>{acikGorevler.length}</dd>
           <dt>Geciken görev</dt><dd className={gecikenler.length > 0 ? 'tc-prj-gec' : undefined}>{gecikenler.length}</dd>
         </dl>
@@ -70,5 +74,18 @@ export function ProjeOzeti({ projeId, yonetim, emirleriGorur }: { projeId: numbe
           )}
       </Kart>
     </div>
+  );
+}
+
+function HarcamaYuzdesi({ projeId }: { projeId: number }) {
+  const sorgu = useHedefYuzdesi(projeId, true);
+  const y = sorgu.data;
+  return (
+    <>
+      <dt>Harcanan / hedef</dt>
+      <dd>{sorgu.isError ? <span className="tc-prj-soluk">Alınamadı</span> : <Ilerleme deger={y?.yuzde ?? null} />}</dd>
+      {y?.asildi === true && <dd className="tc-prj-tam-satir tc-prj-gec">Hedef maliyet aşıldı</dd>}
+      {y != null && y.neden !== null && <dd className="tc-prj-tam-satir tc-prj-soluk">Harcama yüzdesi yok: {HEDEF_YUZDESI_NEDENI[y.neden]}</dd>}
+    </>
   );
 }

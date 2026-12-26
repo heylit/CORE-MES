@@ -164,7 +164,7 @@ export function KarTablosu({ c, p, fg, komut, emirler = null, emirNo = (j) => j 
         Maliyet son plandaki tezgâh seçimi, ayar ve fasondan; malzeme kg fiyatı ve fire payıyla. Kâr oranı maliyet üstünedir. Net kâr = tutar − maliyet − gecikme
         bedeli − finansman (tutar × %{sayi(agAyar(D).fin, 2)}/gün × vade) − bekleme maliyeti. Bekleme plandan çıkar: malzemenin hazır olmasından ilk adıma ve
         adımlar arasında bekleyen değerin finansmanı. {wa.vadeBas === 'termin' ? 'Vade terminde başladığı için son adımdan termine kadar bekleme de sayılır.'
-          : 'Vade üretim bitince başladığı için erken biten siparişin parası erken gelir; bu kazanç bekleme maliyetinden düşülür (erken tahsilat).'} Ayar Maliyetler
+          : 'Vade üretim bitince başladığı için erken biten siparişin parası erken gelir; bu kazanç bekleme maliyetinden düşülür (erken tahsilat).'} Ayar Planın maliyeti
         sayfasında. Talaş kredisi, net ağırlık ve talaş fiyatı girilmiş üründe malzemeden düşülür. Vade bir saatlik gecikmenin bedelini değiştirmez: gecikme ödemeyi
         vadeden bağımsız olarak aynı süre kaydırır.
         {!planGuncel(c) && <b> Veri plandan sonra değişti; maliyet yeniden çözülünce güncellenir.</b>}

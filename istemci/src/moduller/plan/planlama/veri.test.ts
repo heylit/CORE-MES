@@ -59,6 +59,7 @@ describe('acilisOku', () => {
     expect(d.durum).toBeNull();
     expect(d.motorUyarilari).toBeNull();
     expect(d.okunamayan).toEqual(['durum', 'motorUyarilari']);
+    expect(d.durumYetkisiz).toBe(false);
   });
 
   // 3725: sunucu kaynağı ve satın alma ekini çalışmanın cevabında verirse ayrı uçlara gidilmez.
@@ -79,6 +80,7 @@ describe('acilisOku', () => {
     expect(d.durum).toBeNull();
     expect(d.acikSiparisler).toBeNull();
     expect(d.okunamayan).toEqual(['durum']);
+    expect(d.durumYetkisiz).toBe(true);
     expect(o.yollar).not.toContain('/plan/planlama-kaynagi');
     expect(o.yollar).not.toContain('/plan/satin-alma-eki');
   });

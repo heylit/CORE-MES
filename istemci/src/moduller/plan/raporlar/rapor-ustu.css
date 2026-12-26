@@ -1,0 +1,4 @@
+.tc-plan-rapor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); }
+.tc-plan-rapor > p { margin: 0; }
+.tc-plan-rapor-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2) var(--b-4); }
+.tc-plan-rapor-ust p { flex: 1 1 240px; margin: 0; color: var(--muted); font-size: var(--yazi-s); }

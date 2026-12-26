@@ -192,7 +192,7 @@ describe('P2 Terminler', () => {
   it('yönetici fason dönüş tarihini sihirbazla girer; 16:00 ve planın dönüşü referans olarak yazılır', async () => {
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, KAYIT, { govdeler });
-    ac('/plan/terminler');
+    ac('/plan/malzeme?eski=terminler');
     await parca('terminler');
     fireEvent.click(screen.getAllByRole('button', { name: /^S1\.a2, / })[0]!);
     const form = screen.getByRole('form', { name: 'Fason dönüş tarihi gir' });
@@ -214,7 +214,7 @@ describe('P2 Terminler', () => {
       if (adres === '/api/stok/acik-siparis-satirlari') return new Response(JSON.stringify({ satirlar: [] }), { status: 200 });
       return once(adres, istek);
     }));
-    ac('/plan/terminler');
+    ac('/plan/malzeme?eski=terminler');
     await parca('terminler');
     await waitFor(() => { expect(screen.getAllByRole('button', { name: /^ORN-CUBUK, / }).length).toBeGreaterThan(0); }, BEKLE);
     expect(screen.queryByRole('button', { name: /^7, / })).toBeNull();
@@ -227,7 +227,7 @@ describe('P2 Terminler', () => {
     Object.assign(deger.D.siparisler[0]!, { malzeme: [{ kod: '7', miktar: 2 }] });
     Object.assign(deger.D, { malzemeler: [{ kod: '7', ad: 'Deneme cubuk', birim: 'kg', stok: 5, tedarikGun: 3, muayeneGun: 0 }] });
     const istekler = sunucuKur(YONETICI, [{ ...KAYIT[0]!, deger }], { ret: (y) => y.startsWith('/stok/') });
-    ac('/plan/terminler');
+    ac('/plan/malzeme?eski=terminler');
     await parca('terminler');
     await waitFor(() => { expect(screen.getAllByRole('button', { name: /^7, / }).length).toBeGreaterThan(0); }, BEKLE);
     expect(document.querySelectorAll('.tc-pys-h[data-kapali]').length).toBe(0);
@@ -236,7 +236,7 @@ describe('P2 Terminler', () => {
     const acilim = screen.getByRole('region', { name: '7 · Sipariş geç kaldı' });
     expect(within(acilim).queryByRole('form')).toBeNull();
     tumAc();
-    for (const ad of ['Varsayılan fason dönüşü', 'Fasoncu başına katsayı', 'Tedarik terminleri', 'Malzeme: termin bekleyenler', 'Fason dönüş terminleri']) {
+    for (const ad of ['Bütün fasoncular', 'Fasoncu başına katsayı', 'Tedarik terminleri', 'Malzeme: termin bekleyenler', 'Fason dönüş terminleri']) {
       expect(screen.getByRole('heading', { level: 2, name: ad }).querySelector('svg')).not.toBeNull();
     }
     const kart = screen.getByRole('table', { name: 'Malzeme: termin bekleyenler' });
@@ -250,7 +250,7 @@ describe('P2 Terminler', () => {
     const deger = structuredClone(CALISMA_DEGERI);
     (deger.D.fasoncular as { id: string; ad: string; sureGun?: number }[]).push({ id: '~belirsiz', ad: 'Firma belirlenmedi', sureGun: 7 }, { id: '~bekleme', ad: 'Bekleme' });
     sunucuKur(YONETICI, [{ ...KAYIT[0]!, deger }]);
-    ac('/plan/terminler');
+    ac('/plan/malzeme?eski=terminler');
     await parca('terminler');
     tumAc();
     const tablo = await screen.findByRole('table', { name: 'Fasoncu katsayıları' });
@@ -263,7 +263,7 @@ describe('P2 Terminler', () => {
 
   it('malzemesi stoktan karşılanan planda malzeme satırı ve termin bekleyen yoktur (eski çerçeve gibi)', async () => {
     sunucuKur(YONETICI, KAYIT);
-    ac('/plan/terminler');
+    ac('/plan/malzeme?eski=terminler');
     await parca('terminler');
     tumAc();
     await waitFor(() => { expect(screen.getByText('Termini beklenen malzeme yok.')).toBeTruthy(); }, BEKLE);
@@ -273,7 +273,7 @@ describe('P2 Terminler', () => {
 
   it('plan yazmayan kişi fason tarihi giremez (reddedilen)', async () => {
     sunucuKur(MALIYETSIZ, KAYIT);
-    ac('/plan/terminler');
+    ac('/plan/malzeme?eski=terminler');
     await parca('terminler');
     fireEvent.click(screen.getAllByRole('button', { name: /^S1\.a2, / })[0]!);
     expect(screen.queryByRole('form')).toBeNull();
@@ -285,7 +285,7 @@ describe('P2 Termin ve kâr', () => {
   it('815: plan dengesi çubuğu yöneticide de pasif; plana yalnız emrin önceliği girer', async () => {
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, KAYIT, { govdeler });
-    ac('/plan/denge');
+    ac('/plan/siparisler?eski=denge');
     await parca('denge');
     const cubuk = screen.getByRole('slider', { name: /Plan dengesi/ });
     expect((cubuk as HTMLInputElement).disabled).toBe(true);
@@ -297,7 +297,7 @@ describe('P2 Termin ve kâr', () => {
 
   it('kâr sütunu yerinde; Motorla ölç uzatma önerisi kartını açar (2171); termin uzatma formu Üretim emirlerine yönlendirir', async () => {
     sunucuKur(YONETICI, KAYIT);
-    ac('/plan/denge');
+    ac('/plan/siparisler?eski=denge');
     await parca('denge');
     expect(screen.getByText('Kâr')).toBeTruthy();
     const olc = screen.getAllByRole('button', { name: 'Uzatma etkisini motorla ölç' })[0]!;

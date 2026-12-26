@@ -13,7 +13,7 @@ import {
 import { dosyaTuruBul, numuneTeslimAlma, numuneTeslimAlindiDamgala, gelenIsaretiAt, hazirIsaretKaynagi, paketKayitIletisi, hazirVeriyiBol, hazirVeriyiDoldur } from './kurallar.ts';
 import { adimEmirDurumu, ilkParcaGereksinimi, ilkParcaKuraliDegisti, ilkParcaKuraliOku, ilkParcaSecimiCoz, istekKarari, istekKmPlani, kmKarariniAynala, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, malzemeCizimleri, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariDamgala, lotKarariGirdisi, lotKarariKoru, yenidenSunumNotu, lotPaketi, tmiAqlPlani, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri } from './kurallar.ts';
 import type { KatilimDurumu, TmiPlanDurumu } from './kurallar.ts';
-import { iptalKapanisi, iptalKapanisiniKoru } from './kurallar.ts';
+import { cagriAmiriMi, cagriUstlenmesi, iptalKapanisi, iptalKapanisiniKoru } from './kurallar.ts';
 import { gondermeEksikleri } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import { AZAMI_MAKINE_SECIMI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ARKON_ISLEMLERI } from '#paylasilan/islemler/arkon.ts';
@@ -1652,4 +1652,18 @@ test('4471 T9: şablondaki "gerekli mi" pakete tmi.gonderme olarak sunucudan yaz
   assert.deepEqual((yazilan['tmi'] as Record<string, unknown>)['gonderme'], { 'gonderme-resim': false, 'gonderme-plan': true });
   // gönderme denetimi sunucunun yazdığı şablonu okur: resim gerekmez, plan talaşlıda da gerekir
   assert.deepEqual(gondermeEksikleri({ ...yazilan, steps: [{ id: 1 }], primary: '', plan: [] }).filter((m) => m === 'gonderme-resim' || m === 'gonderme-plan'), ['gonderme-plan']);
+});
+
+test('4911 amirlik kişinin rolünden okunur; rolünde Arkon işlemi yoksa ek işlemleri belirler', () => {
+  assert.equal(cagriAmiriMi(['arkon.kalite', 'arkon.amir'], []), true);
+  assert.equal(cagriAmiriMi(['arkon.operator'], ['arkon.operator', 'arkon.amir']), false);
+  assert.equal(cagriAmiriMi([], ['arkon.amir']), true);
+  assert.equal(cagriAmiriMi([], []), false);
+});
+
+test('4911 kapanan ya da iptal edilen çağrı üstlenilemez', () => {
+  const acilis = { cid: 'a', asama: 'open', kisiId: 1, zaman: new Date(0), govde: { callId: '1', team: 'kalite', machine: 'IST-9', phase: 'open' } };
+  const ack = { cid: 'u', callId: '1', team: 'kalite', machine: 'IST-9', phase: 'ack' };
+  for (const asama of ['done', 'cancel']) assert.deepEqual(cagriUstlenmesi(ack, [acilis, { ...acilis, cid: 'k', asama, govde: { ...acilis.govde, phase: asama } }], true), { ret: 'cagriKapandi' });
+  assert.equal('ret' in cagriUstlenmesi(ack, [acilis], true), false);
 });

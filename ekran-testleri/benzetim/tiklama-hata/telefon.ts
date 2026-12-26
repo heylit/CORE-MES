@@ -13,12 +13,12 @@ export class TelefonTerminali {
 
   async ac(): Promise<void> {
     await sayfaAc(this.sayfa, '/uretim-terminali');
-    await bekleGorunsun('İyi parça sayacı', this.sayfa.locator('.tc-sp-sayi'), 30_000);
+    await bekleGorunsun('İyi parça sayacı', this.sayfa.locator('.tc-ie-sayi > b'), 30_000);
     await varsaTikla(this.sayfa.getByRole('button', { name: /^(Başlayalım|Şimdi değil)$/ }), 1_000);
   }
 
   async iyi(): Promise<number> {
-    const metin = await (await bekleGorunsun('İyi parça sayacı', this.sayfa.locator('.tc-sp-sayi'))).innerText();
+    const metin = await (await bekleGorunsun('İyi parça sayacı', this.sayfa.locator('.tc-ie-sayi > b'))).innerText();
     const m = /-?[\d.]+/.exec(metin)?.[0];
     if (m === undefined) throw new EskimisSenaryo(`İyi parça sayacı okunamadı: ${metin.slice(0, 80)}`);
     return Number(m.replace(/\./g, ''));

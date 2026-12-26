@@ -102,9 +102,20 @@ describe('CalismaYazici', () => {
     await y.hepsiniYaz();
     expect(uyarilar).toEqual([CATISMA]);
     expect(y.durdu).toBe(true);
+    // Son kayıtlı hâl açılışta okunandır; yazılamayan değişiklik onda yoktur.
+    expect(y.kayitli.pref).not.toHaveProperty('a');
     expect(y.degistir('b', (t) => { t.pref.b = 1; })).toBe(false);
     await y.hepsiniYaz();
     expect(yazmalar).toHaveLength(1);
+  });
+
+  it('çatışmadan önce kabul edilen yazma son kayıtlı hâle geçer; yalnız reddedilen değişiklik onda yoktur', async () => {
+    let n = 0;
+    const { y } = kur({}, async (g) => { n += 1; if (n > 1) throw new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'eski' }); return { kayit: { anahtar: g.anahtar, bicim: 'json', deger: g.deger, surum: 8 } }; });
+    y.degistir('a', (t) => { t.pref.a = 1; }); await y.hepsiniYaz();
+    y.degistir('b', (t) => { t.pref.b = 1; }); await y.hepsiniYaz();
+    expect(y.kayitli.pref).toHaveProperty('a', 1);
+    expect(y.kayitli.pref).not.toHaveProperty('b');
   });
 
   it('yetkisiz yazma (403) plan yetkisi, oturumsuz (401) oturum iletisi verir; başka hata yeniden denenir', async () => {

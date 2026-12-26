@@ -28,6 +28,7 @@ export interface Islem {
   ad: string;
   uc: string;
   // Sık denenen işlem dizide daha çok yer alır; üretim yürümeden sevk ve geri alma anlam taşımaz.
+  // 0: rastgele dizide çekilmez, yalnız kayıtlı dizide geçer (tohumların bugünkü dizileri değişmesin).
   agirlik: number;
   // Kişinin üretim akışı dışında stoğa elle dokunduğu işlem.
   elle?: true;
@@ -57,7 +58,7 @@ const isler = (d: Durum, suz: (i: Is, e: Emir) => boolean): { e: Emir; i: Is }[]
 const sonrakiIstasyonlar = (d: Durum, istasyonId: number | null): number[] =>
   [...new Set(isler(d, (i) => i.istasyonId === istasyonId).map(({ e, i }) => sonraki(e, i)?.istasyonId).filter((x): x is number => typeof x === 'number'))];
 const onceki = (d: Durum, e: Emir, i: Is): Is | null => {
-  const kendi = e.isler.filter((x) => x.sira < i.sira && x.durum !== 'iptal').at(-1);
+  const kendi = e.isler.filter((x) => x.sira < i.sira && x.durum !== 'iptal' && (x.hataliRolu !== 'karar' || i.hataliRolu !== null)).at(-1);
   if (kendi !== undefined) return kendi;
   const ust = d.emirler.find((x) => x.id === e.ustId);
   return ust?.isler.filter((x) => x.opNo < i.opNo).at(-1) ?? null;
@@ -67,7 +68,7 @@ const isAdedi = (d: Durum, e: Emir, i: Is): number => e.adet + d.emirler.filter(
 // Birleşen kolun o adımda çıkardığı parça, birleştiği emrindir.
 const cikan = (d: Durum, o: Is | null): number => {
   const sahip = d.emirler.find((e) => e.isler.some((x) => x.id === o?.id));
-  return o === null || sahip === undefined ? 0 : o.saglam + d.emirler.filter((k) => k.birlestigiId === sahip.id).flatMap((k) => k.isler).filter((x) => x.opNo === o.opNo).reduce((t, x) => t + x.saglam, 0);
+  return o === null || sahip === undefined ? 0 : o.saglam + o.kabul + d.emirler.filter((k) => k.birlestigiId === sahip.id).flatMap((k) => k.isler).filter((x) => x.opNo === o.opNo).reduce((t, x) => t + x.saglam + x.kabul, 0);
 };
 const oncekindenCikan = (d: Durum, e: Emir, i: Is): number => (i.opNo === 10 ? isAdedi(d, e, i) : cikan(d, onceki(d, e, i)));
 // Önceki adımdan çıkan parça üst emir ile kolların ortak havuzudur: birinin saydığını ya da firmaya gönderdiğini öteki sayamaz.
@@ -75,7 +76,10 @@ const ailesi = (d: Durum, e: Emir): Emir[] => { const kok = e.ustId ?? e.id; ret
 const adimdaIslenen = (d: Durum, e: Emir, i: Is): number =>
   ailesi(d, e).flatMap((x) => x.isler).filter((x) => x.opNo === i.opNo).reduce((t, x) => t + (x.fasonFirmaId === null ? x.islenen : x.saglam + Math.max(0, x.giden)), 0);
 // Adıma gelmiş ve henüz işlenmemiş adet.
-const kalan = (d: Durum, e: Emir, i: Is): number => Math.min(isAdedi(d, e, i) - i.islenen, oncekindenCikan(d, e, i) - adimdaIslenen(d, e, i));
+// Birleşen kolun adımda işlediği parça, birleştiği emrin adedindendir.
+const birleseninIsledigi = (d: Durum, e: Emir, i: Is): number =>
+  d.emirler.filter((k) => k.birlestigiId === e.id).flatMap((k) => k.isler).filter((x) => x.opNo === i.opNo).reduce((t, x) => t + (x.fasonFirmaId === null ? x.islenen : x.saglam), 0);
+const kalan = (d: Durum, e: Emir, i: Is): number => Math.min(isAdedi(d, e, i) - i.islenen - birleseninIsledigi(d, e, i), oncekindenCikan(d, e, i) - adimdaIslenen(d, e, i));
 // Önceki istasyonda bu emrin ya da üst emrinin bıraktığı, başkasına ayrılmamış parça. Parçası olmayan gönderim kuralla geçer ve stok taşımaz (4757); denetçi onu hatadan ayıramaz,
 // bu yüzden dizi yalnız parçası olan gönderimi yapar.
 const gonderilebilir = (d: Durum, e: Emir, i: Is): number => {
@@ -90,6 +94,18 @@ const gonderilebilir = (d: Durum, e: Emir, i: Is): number => {
 };
 // Sayılacak parçası dururken bitirilen iş; sonraki adımlar parça bekler.
 export const eksikBitenler = (d: Durum): { e: Emir; i: Is }[] => isler(d, (i, e) => i.durum === 'tamam' && i.fasonFirmaId === null && kalan(d, e, i) >= 1);
+// Emir böyle bitince sayılmayan parçası istasyonda kalır ve kimsenin olur (ana emir no, en çok adet).
+export function sayilmadanBiten(d: Durum): Map<string, number> {
+  const s = new Map<string, Map<number, number>>();
+  for (const { e, i } of eksikBitenler(d)) {
+    const kok = d.emirler.find((x) => x.id === e.ustId) ?? e;
+    if (kok.durum !== 'bitti') continue;
+    // Üst emir ile kolları aynı parçaları bekler: operasyon başına en çoğu alınır.
+    const op = s.get(kok.no) ?? new Map<number, number>();
+    s.set(kok.no, op.set(i.opNo, Math.max(op.get(i.opNo) ?? 0, kalan(d, e, i))));
+  }
+  return new Map([...s].map(([no, op]) => [no, [...op.values()].reduce((t, x) => t + x, 0)]));
+}
 const calisan = (d: Durum) => isler(d, (i) => i.durum === 'calisiyor' && i.fasonFirmaId === null);
 const istasyondaki = (d: Durum): Bakiye[] => d.bakiyeler.filter((b) => b.istasyonId !== null && b.statuId !== null && b.miktar - b.yolda > 0);
 
@@ -252,6 +268,30 @@ export const ISLEMLER: readonly Islem[] = [
       return {
         hesap: DEPO, yontem: 'POST', yol: '/api/stok/teslimler/gonder',
         govde: { malzemeId: b.malzemeId, miktar: metin(miktarSec(Math.min(b.miktar - b.yolda, r?.miktar ?? b.miktar), eleman(s, 3))), partiId: b.partiId, statuId: b.statuId, kaliteDurumu: b.kalite, kaynak: { konumId: b.konumId }, hedef: { konumId: hedef.id }, uretimEmriId: r?.emirId ?? null, kartOnayi: true, not: null, kaynakKimligi: kimlik('teslim') },
+      };
+    },
+  },
+  {
+    // Ürün bunu reddetmelidir: parça, sahibi olmayan bir işin adıyla istenir.
+    ad: 'baskasinin-parcasini-gonder', uc: 'POST /stok/teslimler/gonder', agirlik: 0,
+    istek({ d, kimlik }, s) {
+      const b = kat(istasyondaki(d).filter((x) => x.kalite === 'serbest' && x.sahipler.length > 0), eleman(s, 0));
+      const aileler = new Set(b?.sahipler.flatMap((x) => d.emirler.filter((e) => e.id === x.emirId).flatMap((e) => ailesi(d, e).map((y) => y.id))));
+      const e = kat(d.emirler.filter((x) => acik(x) && x.durum !== 'bitti' && !aileler.has(x.id)), eleman(s, 1));
+      const hedef = kat(d.konumlar.filter((k) => k.istasyonId !== null && b !== null && sonrakiIstasyonlar(d, b.istasyonId).includes(k.istasyonId)), eleman(s, 2));
+      return b === null || e === null || hedef === null ? null : {
+        hesap: DEPO, yontem: 'POST', yol: '/api/stok/teslimler/gonder',
+        govde: { malzemeId: b.malzemeId, miktar: metin(miktarSec(b.miktar - b.yolda, eleman(s, 3))), partiId: b.partiId, statuId: b.statuId, kaliteDurumu: b.kalite, kaynak: { konumId: b.konumId }, hedef: { konumId: hedef.id }, uretimEmriId: e.id, kartOnayi: true, not: null, kaynakKimligi: kimlik('baskasinin') },
+      };
+    },
+  },
+  {
+    ad: 'malzeme-iste', uc: 'POST /stok/malzeme-istekleri/ac', agirlik: 0,
+    istek({ d, kimlik }, s) {
+      const x = kat(isler(d, (i, e) => i.istasyonId !== null && i.fasonFirmaId === null && (e.durum === 'planli' || e.durum === 'basladi')), eleman(s, 0));
+      return x === null ? null : {
+        hesap: OPERATOR, yontem: 'POST', yol: '/api/stok/malzeme-istekleri/ac',
+        govde: { malzemeId: d.hammaddeNo, miktar: metin(PARCA_BASI), istasyonId: x.i.istasyonId, uretimEmriId: x.e.id, not: null, kaynakKimligi: kimlik('istek') },
       };
     },
   },

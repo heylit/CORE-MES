@@ -31,6 +31,15 @@ type TalepDurumSuzgeci = 'on' | 'sizde' | 'acik' | 'satin' | 'yolda' | 'geldi' |
 // 4763: Logo'dan eksik gelenlerin seçenekleri; yalnız karşılığı varken (ya da seçiliyken) çizilir.
 type LogoDurumu = 'logo-eksik' | 'logo-cift' | 'logo-gecmis';
 export type Durum = TalepDurumSuzgeci | LogoDurumu;
+// Listenin kaynakları; gelmeyenin sayısı yazılmaz.
+export type TalepKaynagi = 'talep' | 'on' | 'logo';
+const HEPSI_GELSIN: readonly TalepKaynagi[] = ['talep', 'on', 'logo'];
+const DURUM_KAYNAKLARI: Record<Durum, readonly TalepKaynagi[]> = {
+  on: ['on'], sizde: ['talep'], acik: HEPSI_GELSIN, satin: ['talep'], yolda: ['talep'], geldi: ['talep'], iptal: ['talep', 'logo'], hepsi: HEPSI_GELSIN,
+  'logo-eksik': ['talep', 'logo'], 'logo-cift': ['logo'], 'logo-gecmis': ['logo'],
+};
+const HEPSI_GELDI: ReadonlySet<TalepKaynagi> = new Set();
+const sayili = (ad: string, n: number | null): string => (n === null ? ad : `${ad} ${String(n)}`);
 const LOGO_DURUMLARI: readonly (readonly [LogoDurumu, string])[] = [['logo-eksik', 'Eksiği olanlar'], ['logo-cift', 'Çift sayım şüphesi'], ['logo-gecmis', 'Senkron öncesi']];
 // Talep olmayacak belge (Logo'da iptal, açık satırı yok) açık iş değildir.
 const ACIK_HALLER: ReadonlySet<LogoBekleyenHali> = new Set(['eksik', 'oneri', 'cift-sayim', 'okunamadi']);
@@ -157,8 +166,9 @@ export function TalepDurumu({ t }: { t: Talebim }) {
   return <span className="sa-tl-durum" title={beklemeIpucu(i)}><Rozet ton={i.ton}>{i.metin}</Rozet>{i.bekleyenGun !== null && <span className="sa-talep-not">{beklemeMetni(i.bekleyenGun)}</span>}</span>;
 }
 
-export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukleniyor, durum, durumYaz, sec, cevir, yoksay, birlestir }: {
+export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukleniyor, gelmeyen = HEPSI_GELDI, durum, durumYaz, sec, cevir, yoksay, birlestir }: {
   talepler: readonly Talebim[]; onTalepler: readonly OnTalep[]; yukleniyor: boolean; sec: (t: Talebim) => void;
+  gelmeyen?: ReadonlySet<TalepKaynagi>;
   // 4763: eksiği yüzünden henüz talep olmamış Logo belgeleri ve taleplerin Logo'da kalan satırları; okuyamayanda null.
   logo?: { veri: LogoBekleyenlerCevabi; belgeAc: (b: LogoBekleyenBelge) => void; tazele: () => void } | null;
   durum: Durum; durumYaz: (d: Durum) => void;
@@ -200,15 +210,17 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
     : [x.t.no, x.t.baslik, x.t.talepEdenAdi ?? '', x.t.rfqNo ?? '', SEBEP_ADI[talepSebebi(x.t)], x.t.uretimEmriNo ?? '', emirIptaliMetni(x.t.emirIptali) ?? '', ...x.t.kalemler.flatMap((k) => [k.ad, k.uretimEmriNo ?? '', k.iptalEmirNo ?? '']), ...(x.t.siparisler ?? []).map((s) => s.no ?? '')]
   ).join(' ').toLocaleLowerCase('tr');
   const satirlar = kapsamda.filter((x) => uyar(x, durum) && (kaynak === '' || kaynagi(x) === kaynak) && (metin === '' || aranan(x).includes(metin)));
-  const say = (d: Durum) => (d === 'logo-gecmis' ? logoVerisi?.senkronOncesi ?? 0 : kapsamda.filter((x) => uyar(x, d)).length);
+  // "Benim"de yalnız kişinin kendi talepleri sayılır; öteki kaynakların eksiği o sayıyı değiştirmez.
+  const bilinir = (l: readonly TalepKaynagi[]) => !l.some((k) => gelmeyen.has(k) && (kapsam === 'herkes' || k === 'talep'));
+  const say = (d: Durum): number | null => (!bilinir(DURUM_KAYNAKLARI[d]) ? null : d === 'logo-gecmis' ? logoVerisi?.senkronOncesi ?? 0 : kapsamda.filter((x) => uyar(x, d)).length);
   const durumlar: FiltreCipi<Durum>[] = [...(['on', 'sizde', 'acik', 'satin', 'yolda', 'geldi', 'iptal', 'hepsi'] as const)
     // Talep açan "Ön talep" süzgecini ön talep kalmasa da görür: Yoksayılanlar o süzgecin altındadır.
-    .filter((d) => (d !== 'sizde' || say('sizde') > 0) && (d !== 'on' || onTalepler.length > 0 || cevir !== null))
-    .map((d) => ({ deger: d, baslik: `${d === 'hepsi' ? 'Hepsi' : DURUM_ADI[d]} ${String(say(d))}` })),
-  ...LOGO_DURUMLARI.filter(([d]) => d === durum || say(d) > 0).map(([d, ad]) => ({ deger: d, baslik: `${ad} ${String(say(d))}` }))];
+    .filter((d) => (d !== 'sizde' || (say('sizde') ?? 0) > 0) && (d !== 'on' || onTalepler.length > 0 || cevir !== null))
+    .map((d) => ({ deger: d, baslik: sayili(d === 'hepsi' ? 'Hepsi' : DURUM_ADI[d], say(d)) })),
+  ...LOGO_DURUMLARI.filter(([d]) => d === durum || (say(d) ?? 0) > 0).map(([d, ad]) => ({ deger: d, baslik: sayili(ad, say(d)) }))];
   const kapsamlar: FiltreCipi<Kapsam>[] = [
-    { deger: 'herkes', baslik: `Herkes ${String(hepsi.length)}` },
-    { deger: 'benim', baslik: `Benim ${String(talepler.filter((t) => t.benim === true).length)}` },
+    { deger: 'herkes', baslik: sayili('Herkes', gelmeyen.size > 0 ? null : hepsi.length) },
+    { deger: 'benim', baslik: sayili('Benim', gelmeyen.has('talep') ? null : talepler.filter((t) => t.benim === true).length) },
   ];
   const onIslemleri = (o: OnTalep): (SatirIslemi | null)[] => (cevir ? [
     { etiket: 'Talebe çevir', simge: 'edit', yap: () => { cevir([o]); } },
@@ -317,7 +329,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
       ) : <Tablo
         etiket="Talepler" kip={toplu && durum !== 'logo-eksik' ? 'kaydir' : 'kayit'} sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={satirAnahtari} yukleniyor={yukleniyor} izgara={izgara.izgara}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} {...(toplu ? { toplu } : {})}
-        bosMesaj={izgara.suzuluyor ? 'Sütun süzgecine uyan talep yok.' : 'Bu süzgeçle talep yok.'}
+        bosMesaj={!bilinir(DURUM_KAYNAKLARI[durum]) ? (gelmeyen.has('talep') ? 'Talepler gösterilemiyor.' : 'Gelen kısımda bu süzgece uyan talep yok.') : izgara.suzuluyor ? 'Sütun süzgecine uyan talep yok.' : 'Bu süzgeçle talep yok.'}
         serit={(x) => (x.tur === 'on' ? null : x.tur === 'logo' ? BEKLEYEN_HALI[x.b.hal].ton : bekleyenIzin(x.t) > 0 ? 'uyari' : x.t.durum === 'iptal' ? 'pasif' : x.t.oncelik === 'acil' ? 'hata' : x.t.durum === 'onayda' ? 'uyari' : null)}
         satirSec={ac}
         arac={{

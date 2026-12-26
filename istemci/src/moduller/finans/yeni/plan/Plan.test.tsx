@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { VergiBeyaniSatiri } from '#paylasilan/sozlesme/finans.ts';
-import { ornekHamVeri } from '../ornek-ham-veri.ts';
+import { belge, ornekHamVeri } from '../ornek-ham-veri.ts';
 import { json, sunucuKur, YAZAN } from '../test-ortak.tsx';
 import { Butce, NakitPlani, VergiTakvimi } from './index.tsx';
 import { finansiKur } from '../veri.ts';
@@ -56,6 +56,25 @@ describe('Nakit planı', () => {
     expect(screen.getByRole('table', { name: 'Siparişten beklenen ödemeler' })).toBeTruthy();
   });
 
+  it('satış geçmişi üç aydan azsa yeni satış anahtarı kapalıdır ve iki görünüm nedenini yazar; üç ayda açılır', () => {
+    const AZ = /Satış geçmişi üç aydan az; tahmine yeni satış ve alım katılmadı/;
+    const anahtar = () => screen.getByRole('checkbox', { name: /Yeni satış ve alımları da kat/ }) as HTMLInputElement;
+    ekranAc(NakitPlani, OKUR);
+    expect(screen.getByText(AZ)).toBeTruthy();
+    expect(screen.queryByText(/yeni satışlar geçmiş oynaklıktan/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hafta hafta plan' }));
+    expect([anahtar().checked, anahtar().disabled]).toEqual([false, true]);
+    expect(screen.getByText(AZ)).toBeTruthy();
+    cleanup();
+    const ham = ornekHamVeri();
+    ham.belgeler = [...ham.belgeler, belge({ id: 91, belgeTarihi: '2026-07-10', vade: '2026-08-10' }), belge({ id: 92, belgeTarihi: '2026-08-10' })];
+    ekranAc(NakitPlani, OKUR, finansKur(ham));
+    expect(screen.queryByText(AZ)).toBeNull();
+    expect(screen.getByText(/yeni satışlar geçmiş oynaklıktan/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hafta hafta plan' }));
+    expect([anahtar().checked, anahtar().disabled]).toEqual([true, false]);
+  });
+
   it('hafta hafta: 13 hafta, siparişten sütunu; varsayım değişince plan yeniden hesaplanır; satır kalemleri açar', () => {
     ekranAc(NakitPlani, OKUR, beklenenli());
     fireEvent.click(screen.getByRole('button', { name: 'Hafta hafta plan' }));
@@ -73,6 +92,26 @@ describe('Nakit planı', () => {
     expect(screen.queryByRole('list', { name: '1. hafta kalemleri' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Varsayılana dön' }));
     expect(within(ozet).getByText('13 hafta giriş').parentElement!.textContent).toBe(once);
+  });
+
+  it('4937: gecikmiş kalemin asıl vadesi satırda, gecikmişlerin toplamı 13 hafta çıkışın altında; gecikmiş yoksa yazı yok', () => {
+    const cikisAlti = () => within(screen.getByLabelText('13 haftalık plan')).getByText('13 hafta çıkış').parentElement!.textContent;
+    const ac = (ham: ReturnType<typeof ornekHamVeri>) => { ekranAc(NakitPlani, OKUR, finansKur(ham)); fireEvent.click(screen.getByRole('button', { name: 'Hafta hafta plan' })); };
+    const ham = ornekHamVeri();
+    ham.cekler = ham.cekler.map((c) => (c.id === 2 ? { ...c, vade: '2026-10-10' } : c));
+    ac(ham);
+    fireEvent.click(within(screen.getByRole('table', { name: 'Hafta hafta nakit planı' })).getAllByRole('row')[1]!);
+    const satirlar = within(screen.getByRole('list', { name: '1. hafta kalemleri' })).getAllByRole('listitem').map((x) => x.textContent ?? '');
+    const gecikmis = satirlar.filter((x) => x.includes('geçti'));
+    expect(gecikmis.some((x) => /Verilen çek: Deneme Tedarik · vadesi 10 Eki.* geçti/.test(x))).toBe(true);
+    expect(gecikmis.some((x) => /Kira · vadesi 5 Eki.* geçti/.test(x))).toBe(true);
+    // Toplam, satırların toplamıdır: açık alışın gecikmiş kalanı da içindedir.
+    const tutar = (m: string) => Number(m.slice(m.lastIndexOf('geçti') + 5).replace(/[^\d]/g, ''));
+    const yazan = Number(/Gecikmiş (.*) dahil/.exec(cikisAlti() ?? '')![1]!.replace(/[^\d]/g, ''));
+    expect(yazan).toBe(gecikmis.reduce((a, x) => a + tutar(x), 0));
+    cleanup();
+    ac({ ...ornekHamVeri(), duzenliOdemeler: [], belgeler: ornekHamVeri().belgeler.filter((b) => b.id === 3) });
+    expect(cikisAlti()).not.toContain('Gecikmiş');
   });
 
   it('4941: kuru girilmemiş düzenli ödeme plana katılmaz, sayısı yazılır', () => {
@@ -131,6 +170,37 @@ describe('Bütçe', () => {
     expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ kategori: 'satis_hedefi', baslangicAyi: '2026-10-01', aylikTutar: 60000 });
     fireEvent.click(screen.getByRole('button', { name: 'Son 6 ay ortalamasıyla doldur' }));
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(3));
+  });
+
+  it('4947: onaylı yıl bütçesi varken tutar burada değişmez ve kaynağı yazar; sonraki yıl onaylıysa bugünkü ekran aynı kalır', () => {
+    const butce = (yil: number) => ({ ...ornekHamVeri(), butce: { ...ornekHamVeri().butce, yillar: [{ yil, surumNo: 1, onay: '2026-01-05T08:00:00.000Z', satirlar: [{ kalem: 'egitim' as const, ay: 10, tutar: '0.00' }] }] } });
+    ekranAc(Butce, YONETICI, finansKur(butce(2026)));
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Son 6 ay ortalamasıyla doldur' })).toBeNull();
+    expect(screen.getByText('2026 bütçesi, onay 5 Oca 2026')).toBeTruthy();
+    expect(screen.getByText('Gerçekleşen (gider ve yatırım)')).toBeTruthy();
+    const satir = (ad: string) => within(screen.getByRole('table', { name: /Bütçe ve gerçekleşen/ })).getByText(ad).closest('tr')!;
+    expect(within(satir('Eğitim')).getAllByText('₺0').length).toBeGreaterThan(0);
+    expect(within(satir('Personel')).getByText('—')).toBeTruthy();
+    expect(within(satir('Personel')).getByText('Bütçe yok')).toBeTruthy();
+    cleanup();
+    ekranAc(Butce, YONETICI, finansKur(butce(2027)));
+    expect(screen.getByRole('spinbutton', { name: 'Kira bütçesi' })).toBeTruthy();
+    expect(screen.getByText('Eski aylık bütçe')).toBeTruthy();
+    cleanup();
+    // Ocağın ilk haftasında ekran aralığı açar; yazılan tutar ocaktan başlayacağı için ocak onaylıysa aralıkta da girilmez.
+    ekranAc(Butce, YONETICI, finansiKur(butce(2027), '2027-01-05'));
+    expect(screen.getByRole('heading', { name: 'Bütçe ve gerçekleşen: Aralık 2026' })).toBeTruthy();
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    expect(screen.getByText(/İçinde bulunduğumuz ay 2027 bütçesinden okunuyor/)).toBeTruthy();
+    cleanup();
+    // Tersi: gösterilen aralık onaylı yıldadır, ocak değildir; aralığın onaylı tutarı girdi olarak açılmaz.
+    ekranAc(Butce, YONETICI, finansiKur(butce(2027), '2028-01-05'));
+    expect(screen.getByText('2027 bütçesi, onay 5 Oca 2026')).toBeTruthy();
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    cleanup();
+    ekranAc(Butce, YONETICI);
+    expect(screen.queryByText('Eski aylık bütçe')).toBeNull();
   });
 
   it('ay seçimi tabloyu değiştirir', () => {

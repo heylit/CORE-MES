@@ -90,13 +90,13 @@ describe('Kartla malzeme akışı (3162 a)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ kaynak: { istasyonId: 3 }, hedef: { konumId: 902 } }));
   });
 
-  it('sonraki adım fasonsa düğme yok, fason adımı ve gönderim yeri söylenir (4565); başka yerden gelen girdi gönderilmez (2920 a)', async () => {
+  it('sonraki adım fasonsa düğme yok, fason adımı ve parçanın nerede bekleyeceği söylenir (4565, 5031); başka yerden gelen girdi gönderilmez (2920 a)', async () => {
     sunucuKur(OPERATOR, { ...AKIS,
       'GET /stok/teslim-kutusu': () => json(200, kutu(3)),
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({ sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'Kaplama' } })] })),
     });
     ciz(cevap());
-    await waitFor(async () => expect(await cumle()).toMatch(/Sonraki adım fason \(OP 30 Kaplama\): fasona gönderim üretim emrinde/));
+    await waitFor(async () => expect(await cumle()).toMatch(/Sıradaki: OP 30 Kaplama, fason\. Parçayı istasyonda bırakın; depo alacak\./));
     expect(within(await blok()).queryByRole('button')).toBeNull();
     cleanup();
     sunucuKur(OPERATOR, { ...AKIS,

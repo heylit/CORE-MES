@@ -7,7 +7,7 @@ import { expect, test } from './ortak.ts';
 test.describe('operatör', () => {
   test.use({ hesap: 'ornek.operator1' });
 
-  test('kendi istasyonunda açılır; iş yokken sayaç kapalı; Özetim açılır', async ({ page, ag, ac }, bilgi) => {
+  test('kendi istasyonunda açılır; iş yokken sayım tuşu yok; Özetim açılır', async ({ page, ag, ac }, bilgi) => {
     await ac('/uretim-terminali');
     const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
     // Makine ataması istasyon yetkisi sayılır (#1433): operatör 1 ORN-TORNA-1 ile açılır. Genişte terminal şeridi (istasyon,
@@ -16,8 +16,7 @@ test.describe('operatör', () => {
     const serit = page.locator('.tc-kabuk-ust');
     await expect(serit.getByText('ORN-TORNA-1').first()).toBeVisible();
     if (bilgi.project.name === 'g1280') {
-      await expect(terminal.getByRole('button', { name: 'İyi +1' })).toBeDisabled();
-      await expect(terminal.getByRole('button', { name: 'Hurda +1' })).toBeDisabled();
+      for (const ad of ['İyi +1', 'Hurda +1']) await expect(terminal.getByRole('button', { name: ad })).toHaveCount(0);
       await serit.getByRole('button', { name: 'Özetim' }).click();
     } else {
       await page.getByRole('button', { name: 'Hesap' }).click();
@@ -28,15 +27,14 @@ test.describe('operatör', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
-  // A0.3, T5 (uçtan uca test raporu 2026-10-25): iş yokken hedef uydurulmaz ve iş düğmeleri kapalıdır.
-  test('A0.3: istasyonda iş yokken "İşi Başlat" kapalı, sayaç hedef ve kalan göstermez', async ({ page, ac }, bilgi) => {
+  // A0.3, T5 (uçtan uca test raporu 2026-10-25): iş yokken hedef uydurulmaz; sayaç ve iş tuşu çizilmez.
+  test('A0.3: istasyonda iş yokken "İşi Başlat" ve sayaç yok', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'telefonda ve dik tablette iş yokken İşi Başlat çizilmez');
     await ac('/uretim-terminali');
     const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
     await expect(terminal.getByText('Bu istasyonda iş yok').first()).toBeVisible();
-    await expect(terminal.getByRole('button', { name: /İşi Başlat/ })).toBeDisabled();
-    await expect(terminal.locator('.tc-sp-hedef')).toHaveText('/ — adet');
-    await expect(terminal.locator('.tc-sp')).not.toContainText('kaldı');
+    await expect(terminal.getByRole('button', { name: /İşi Başlat/ })).toHaveCount(0);
+    await expect(terminal.locator('.tc-ie-sayi')).toHaveCount(0);
   });
 
   // 3298: üst şeritte tema, Menü ve vardiya kişi düğmesi yok; Vardiya özeti ve devir kabuğun Hesap menüsünden açılır.
@@ -65,10 +63,10 @@ test.describe('operatör', () => {
 test.describe('yönetici', () => {
   test.use({ hesap: 'ornek.yonetici' });
 
-  test('cihazda istasyon yokken yer penceresi kendiliğinden açılır ve bütün istasyonları listeler', async ({ page, ag, ac }) => {
+  test('cihazda istasyon yokken istasyon penceresi kendiliğinden açılır ve bütün istasyonları listeler', async ({ page, ag, ac }) => {
     await ac('/uretim-terminali');
-    // Bağlama yetkilisi (3392 a) ilk açılışta cihazı yere bağlar; eski istasyon seçicisi açılmaz.
-    const secici = page.getByRole('dialog', { name: 'Bu cihazı yere bağla' }).getByRole('radiogroup', { name: 'İstasyon' });
+    // İstasyon yetkilisi ilk açılışta cihazın istasyonunu kaydeder; eski istasyon seçicisi açılmaz.
+    const secici = page.getByRole('dialog', { name: 'Cihazın istasyonu' }).getByRole('radiogroup', { name: 'İstasyon' });
     await expect(secici).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Hangi istasyonda?' })).toHaveCount(0);
     for (const istasyon of ['ORN-TORNA-1', 'ORN-TORNA-2', 'ORN-FREZE-1', 'ORN-FREZE-2', 'ORN-KONTROL']) await expect(secici).toContainText(istasyon);

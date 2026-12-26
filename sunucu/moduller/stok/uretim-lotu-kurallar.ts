@@ -2,7 +2,7 @@
 // göre) gelir; bölme ve birleşme kökün harf sayacından, kalite ayrımı kökün K/H/W sayacından ek alır. Ek uzamaz: UL-2600123-C bölününce
 // -D ve -E doğar, -C1 doğmaz; geçmiş soy tablosundadır (T5).
 
-import { bindenMetin, iptalKartIletisi } from './kurallar.ts';
+import { bindenMetin, iptalKartIletisi, KALITE_DURUMU_ADI } from './kurallar.ts';
 import type { IptalKart } from './kurallar.ts';
 
 // I ve O rakamla, K/H/W kalite ekleriyle karışmasın diye atlanır (V4): 21 harf.
@@ -311,7 +311,7 @@ export function lotDevirEngeli(l: DevredilecekLot, sonAdim: DevirAdimi, opNolari
   const satirlar = dolu.flat();
   if (dolu.some((s) => s.length > 1) || new Set(satirlar.map((b) => b.konumId)).size > 1) return red(`${l.lotNo}: lot birden çok yerde ya da durumda; önce tek yere toplansın.`);
   const kalite = satirlar.find((b) => b.kaliteDurumu !== 'serbest');
-  if (kalite !== undefined) return cak(`${l.lotNo}: lotun kalitesi serbest değil (${KALITE_DURUMU_ADI[kalite.kaliteDurumu] ?? kalite.kaliteDurumu}); kalite kararından sonra bağlanır.`);
+  if (kalite !== undefined) return cak(`${l.lotNo}: lotun kalitesi serbest değil (${LOT_KALITESI_ADI[kalite.kaliteDurumu] ?? kalite.kaliteDurumu}); kalite kararından sonra bağlanır.`);
   if (l.rezerveli) return cak(`${l.lotNo}: lotun stoğu teslim için ayrılmış; önce teslim sonuçlansın.`);
   if (l.emirAcik === null) return red(`${l.lotNo}: lotun emri bulunamadı.`);
   if (l.emirAcik) return cak(`${l.lotNo}: ${LOT_EMRI_ACIK}`);
@@ -319,7 +319,7 @@ export function lotDevirEngeli(l: DevredilecekLot, sonAdim: DevirAdimi, opNolari
   if (sonAdim.opNo !== null && !opNolari.some((op) => op > sonAdim.opNo!)) return cak(`${l.lotNo}: lot son adımı (OP${String(sonAdim.opNo)}) bitirmiş; mamul stoktan sevk edilir.`);
   return null;
 }
-const KALITE_DURUMU_ADI: Readonly<Record<string, string>> = { karar_bekliyor: 'karar bekliyor', sartli: 'şartlı', red: 'red' };
+const LOT_KALITESI_ADI: Readonly<Record<string, string>> = KALITE_DURUMU_ADI;
 export function hedefDevirEngeli(l: DevredilecekLot, h: DevirHedefi): BirlesmeEngeli | null {
   if (!h.acik) return { ileti: 'Hedef emir açık değil (bitti ya da iptal); lot bağlanmaz.', cakisma: true };
   if (l.urunMalzemeNo === null || h.urunMalzemeNo === null || l.urunMalzemeNo !== h.urunMalzemeNo) return { ileti: `${l.lotNo}: lot başka ürünün; yalnız aynı ürünün emrine bağlanır.`, cakisma: false };

@@ -11,6 +11,7 @@ import {
   type DagilimHucresi, type DagilimTuru, type GrafikTuru, type Kirilim,
 } from './kurallar.ts';
 import type { IsiUstDurumu } from '../ortak/isi/kurallar.ts';
+import { VERILEN_OKUNAMADI } from './kalan.ts';
 import { malzemeListesi } from './liste.ts';
 import { gelisGunleri, nabizMetni, ufukOzeti, STOK_UFKU } from './matris.ts';
 import { gunlukTuketim } from './toplu-talep.ts';
@@ -77,11 +78,13 @@ export function MalzemePlani({ depo, calisma, yetki, yenile, sec, git }: Planlam
 
 // Satın Alma'nın sayfası (546 a) aynı görünümü daraltılmış çalışmayla çizer: emirler çalışmayla gelir, tutar ve öne çekme yoktur.
 // goster yoksa (Satın Alma) Kokpit düğmeleri çizilmez: orada Kokpit yoktur. Plan Kokpit'te kurulur (3282-1 a), emir orada seçilir (3537 a).
-export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSurumu, terminYazar, yenile, goster, emirNo = (j) => j, talepler: verilen }: {
+export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSurumu, terminYazar, yenile, goster, emirNo = (j) => j, talepler: verilen, yalniz, ayrintiGoster }: {
   calisma: PlanlamaCalismasi | null; emirler: unknown; maliyetOku: boolean; calismaSurumu: number | null; terminYazar: boolean; yenile: () => void;
   goster?: (siparis: string) => void; emirNo?: EmirNo;
   // Testler için: açık talepler. Verilmezse satın almanın termin takibinden okunur.
   talepler?: ReadonlyMap<string, number> | null;
+  // Malzeme ve fason sayfasının penceresi: yalnız bu görünüm, başlıksız ve seçicisiz; satırın ayrıntısı sayfanın panelindedir.
+  yalniz?: 'matris' | 'butce'; ayrintiGoster?: (kod: string) => void;
 }) {
   const [stok, stokYaz] = useState<StokKaynagi | null | undefined>(undefined);
   const [kirilim, kirilimYaz] = useState<Kirilim>('gun');
@@ -90,7 +93,7 @@ export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSuru
   const [ayrinti, ayrintiYaz] = useState<string | null>(null);
   const [gorunum, gorunumYaz] = useState<Gorunum>(gorunumOku);
   // Matristeki satırın ayrıntısı Liste açılımındadır (neden, açık siparişler, termin, Kokpit'te aç).
-  const ayrintiAc = (kod: string): void => { gorunumSec('liste'); ayrintiYaz(kod); };
+  const ayrintiAc = (kod: string): void => { if (ayrintiGoster !== undefined) { ayrintiGoster(kod); return; } gorunumSec('liste'); ayrintiYaz(kod); };
   const gorunumSec = (g: Gorunum): void => {
     gorunumYaz(g);
     try { localStorage.setItem(GORUNUM_ANAHTARI, g); } catch { /* depo kapalı: yalnız bu açılışta geçerli */ }
@@ -103,7 +106,7 @@ export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSuru
     let bitti = false;
     void stokOku().then((s) => { if (!bitti) stokYaz(s); });
     return () => { bitti = true; };
-  }, []);
+  }, [emirler]);
 
   const D = calisma?.D ?? null;
   const taban = D?.meta?.baslangic ? tabanMs(D.meta.baslangic) : null;
@@ -113,7 +116,7 @@ export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSuru
     if (calisma.plan === null || islemler.length === 0) return null;
     const k = kaynakKur(D, taban, stok);
     const biten = bitenler(emirler, D);
-    const g = motorGirdisi({ D, malzemeler: k.malzemeler, alimlar: k.alimlar, islemler, biten, simdi: simdiSaati(calisma, Date.now()), taban });
+    const g = motorGirdisi({ D, malzemeler: k.malzemeler, alimlar: k.alimlar, islemler, biten, simdi: simdiSaati(calisma, Date.now()), taban, kalan: k.kalan });
     const t = tahsisEt(g, taban);
     return { g, k, plan: malzemePlani(g, taban, t), alim: alimPlani(g, taban, t) };
   }, [calisma, D, taban, stok, emirler]);
@@ -121,7 +124,7 @@ export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSuru
   // Çalışma kaydı ya da plan yokken de sayfa başlığıyla çizilir; plan Kokpit'te kurulur (3282-1 a), bağlantısı plan şeridindedir.
   const planYok = (
     <div className="tc-pyz">
-      <Basliklik ust={null} />
+      {yalniz === undefined && <Basliklik ust={null} />}
       <div className="tc-pyz-yok">
         <Simge ad="grid" boyut="k" />
         <span><b>Önce plan kurulmalı.</b> Plan kurulunca malzemenin ne zaman gerektiği ve ne zaman sipariş verilmesi gerektiği burada görünür.</span>
@@ -145,11 +148,11 @@ export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSuru
   const notlar = [
     gor === 'butce'
       ? 'Alım bütçesi parayı çıkış gününe koyar: yeni alım en geç sipariş verme gününe, açık sipariş teslim gününe. Stoktan karşılanan alım değildir.'
-      : 'İhtiyaç malzemenin gerektiği güne (ilk işlemin başlangıcı) konur, kaynağına göre bölünür.',
+      : 'İhtiyaç malzemenin gerektiği güne konur, kaynağına göre bölünür.',
     fg ? 'Tutar birim fiyat × miktar.' : 'Tutarı maliyet görme yetkisi olan görür; burada miktar ve kalem sayısı var.',
     plan.fiyatsiz.length ? `Birim fiyatı olmayan malzeme: ${plan.fiyatsiz.join(', ')}.` : '',
     plan.plansiz ? `Plana alınmamış ${plan.plansiz} sipariş dahil değil.` : 'Bütün siparişler planda.',
-    k.nereden === 'sahip' ? 'Stok ve açık satın alma siparişleri stoktan okundu.' : '',
+    k.nereden === 'belge' ? '' : k.alimNereden === 'sahip' ? 'Stok ve açık satın alma siparişleri stoktan okundu.' : 'Stok stoktan, açık satın alma siparişleri planın kaydından okundu.',
     k.kartsiz.length ? `Stokta kartı bulunamayan malzeme: ${k.kartsiz.join(', ')} (stoğu yok sayıldı).` : '',
     k.baglanamayan ? `Plandaki bir malzemeye bağlanamayan ${k.baglanamayan} açık sipariş satırı dahil değil.` : '',
   ].filter(Boolean).join(' ');
@@ -180,11 +183,11 @@ export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSuru
   const alimlarKodla = new Map<string, typeof alim>();
   for (const r of alim) alimlarKodla.set(r.kod, [...(alimlarKodla.get(r.kod) ?? []), r]);
   const listeKodla = new Map(liste.map((x) => [x.kod, x]));
-  const etkin: Gorunum = gorunum;
-  const secici = <Segment etiket="Görünüm" secenekler={GORUNUMLER} secili={etkin} sec={gorunumSec} />;
+  const etkin: Gorunum = yalniz ?? gorunum;
+  const secici = yalniz !== undefined ? null : <Segment etiket="Görünüm" secenekler={GORUNUMLER} secili={etkin} sec={gorunumSec} />;
   const butce = (
     <div className="tc-pyz-kartlar">
-      <div className="tc-pyz-serit">{secici}</div>
+      {secici !== null && <div className="tc-pyz-serit">{secici}</div>}
       <Kart baslikEki={<Baslik simge="box" ad="Alım bütçesi ve ihtiyaç" ek="plandan" />}>
         <div className="tc-pyz-ust">
           <span className="tc-pyz-kucuk">Kırılım: <b>{kirilimAdi}</b></span>
@@ -202,26 +205,28 @@ export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSuru
       </Kart>
       <Kart baslikEki={<Baslik simge="grid" ad="Dağılım ve toplam" />}>
         <DagilimTablosu d={dagilim(plan, kov, gor, dag, fg)} tur={dag} sec={dagYaz} fg={fg} dar={dar}
-          ad={(i) => kovaAdi(taban, kirilim, kov.basi[i] ?? 0, true)} malzemeAdi={malzemeAdi}
+          ad={(i) => kovaAdi(taban, kirilim, kov.basi[i] ?? 0, true)} malzemeAdi={malzemeAdi} kartKodu={(kod) => stok?.kartlar?.get(kod)?.kod ?? kod}
           tedarikci={(t) => tedarikciAdi(D, t)} miktar={miktar} emirNo={emirNo} />
       </Kart>
-      <OneCekme surum={calismaSurumu} malzemeAdi={malzemeAdi} dar={dar} />
+      {yalniz === undefined && <OneCekme surum={calismaSurumu} malzemeAdi={malzemeAdi} dar={dar} />}
     </div>
   );
   const matris = (
     <div className="tc-pyz-kartlar">
-      <div className="tc-pyz-serit">{secici}</div>
-      <TopluPlan satirlar={plan.satirlar} taban={taban} simdi={g.simdi} dar={dar} orta={listeKart} stok={stokMiktari} malzemeAdi={malzemeAdi}
+      {secici !== null && <div className="tc-pyz-serit">{secici}</div>}
+      <TopluPlan satirlar={plan.satirlar} taban={taban} simdi={g.simdi} dar={dar} orta={listeKart} stok={stokMiktari} yolda={k.yolda} malzemeAdi={malzemeAdi}
         birim={(kod) => mats.get(kod)?.birim ?? ''} kart={(kod) => stok?.kartlar?.get(kod) ?? null} emirNo={emirNo}
         durum={(kod) => listeKodla.get(kod)?.durum ?? null} gelisler={(kod) => gelisGunleri(alimlarKodla.get(kod) ?? [], taban)}
-        siparisGunu={(kod) => listeKodla.get(kod)?.enGecSiparis ?? null} ayrinti={ayrintiAc} talepAcar={talepAcar} talepler={talepler} />
+        siparisGunu={(kod) => listeKodla.get(kod)?.enGecSiparis ?? null} ayrinti={ayrintiAc} talepAcar={talepAcar} topluYok={k.kalan === null} talepler={talepler} />
       <AcikEmirMalzemeleri />
     </div>
   );
   return (
     <div className="tc-pyz">
-      <Basliklik ust={ust} />
-      {k.nereden === 'belge' && <p className="tc-pyz-kucuk" data-ton="uyari">Stok ya da açık satın alma siparişleri okunamadı (yetki yok ya da uç yanıt vermedi); planın kendi kopyası kullanılıyor.</p>}
+      {yalniz === undefined && <Basliklik ust={ust} />}
+      {k.nereden === 'belge' && <p className="tc-pyz-kucuk" data-ton="uyari">Stok okunamadı (yetki yok ya da uç yanıt vermedi); planın kendi kopyası kullanılıyor.</p>}
+      {k.nereden === 'sahip' && k.alimNereden === 'belge' && <p className="tc-pyz-kucuk">Açık satın alma siparişleri planın kaydındandır.</p>}
+      {k.kalan === null && <p className="tc-pyz-kucuk" data-ton="uyari">{VERILEN_OKUNAMADI}</p>}
       {etkin === 'butce' ? butce : etkin === 'matris' ? matris : (
         <MalzemeListesi satirlar={liste} plan={plan.satirlar} D={D} taban={taban} simdi={g.simdi} dar={listeKart} fg={fg} malzemeAdi={malzemeAdi}
           birim={(kod) => mats.get(kod)?.birim ?? ''} kartKodu={(kod) => stok?.kartlar?.get(kod)?.kod ?? null} malzemeTedarikcisi={malzemeTedarikcisi}
@@ -300,13 +305,14 @@ interface DagilimOzellikleri {
   dar: boolean;
   ad: (i: number) => string;
   malzemeAdi: (kod: string) => string;
+  kartKodu: (kod: string) => string;
   tedarikci: (t: string) => string;
   miktar: (q: number, kod: string) => string;
   emirNo: EmirNo;
 }
 
 // Eski ekranın dağılım tablosu (zt mpDagilim): malzeme, sipariş ya da tedarikçiye göre, kova sütunlarıyla; tutar görene toplam satırı.
-function DagilimTablosu({ d, tur, sec, fg, dar, ad, malzemeAdi, tedarikci, miktar, emirNo }: DagilimOzellikleri) {
+function DagilimTablosu({ d, tur, sec, fg, dar, ad, malzemeAdi, kartKodu, tedarikci, miktar, emirNo }: DagilimOzellikleri) {
   const hucre = (h: DagilimHucresi | undefined, kod: string | null): ReactNode => {
     if (!h || h.adet === 0) return <span className="tc-pyz-bos">·</span>;
     const q = kod === null ? '' : miktar(h.miktar, kod);
@@ -315,7 +321,7 @@ function DagilimTablosu({ d, tur, sec, fg, dar, ad, malzemeAdi, tedarikci, mikta
   };
   const satirAdi = (a: string): ReactNode => {
     if (a === BAGSIZ || a === TEDARIKCISIZ || a === 'Stok') return a;
-    if (tur === 'malzeme') return <><b className="mono">{a}</b> <span className="tc-pyz-kucuk">{malzemeAdi(a)}</span></>;
+    if (tur === 'malzeme') return <><b className="mono">{kartKodu(a)}</b> <span className="tc-pyz-kucuk">{malzemeAdi(a)}</span></>;
     if (tur === 'tedarikci') return tedarikci(a);
     return <b className="mono">{emirNo(a)}</b>;
   };

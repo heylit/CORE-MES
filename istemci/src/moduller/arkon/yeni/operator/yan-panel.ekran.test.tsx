@@ -47,7 +47,7 @@ describe('sağdaki panel (C2, C10)', () => {
   it('ölçü planı olan işte Resim ve ölçü ile açık başlar; rıhtım görünümü değiştirir, pencere açılmaz', async () => {
     ac([paket(61)]);
     await panelGelsin('Resim ve ölçü');
-    for (const [dugme, ad] of [['Sıradaki', 'Sıradaki'], ['Bildirim', 'Bildirim'], ['Talimatlar', 'Talimatlar']] as const) {
+    for (const [dugme, ad] of [['Sıradaki', 'Sıradaki'], ['Bildirim', 'Bildirim'], ['Resim ve ölçü', 'Resim ve ölçü']] as const) {
       fireEvent.click(ritim(dugme));
       await panelGelsin(ad);
       expect([dugme, ritim(dugme).getAttribute('aria-pressed'), screen.queryByRole('dialog')]).toEqual([dugme, 'true', null]);
@@ -64,7 +64,7 @@ describe('sağdaki panel (C2, C10)', () => {
     ac([paket(61)]);
     fireEvent.click(within(await panelGelsin('Resim ve ölçü')).getByRole('button', { name: 'Paneli kapat' }));
     expect(panel()).toBeNull();
-    fireEvent.click(ritim('Talimatlar'));
+    fireEvent.click(ritim('Sıradaki'));
     const pencere = await screen.findByRole('dialog', undefined, { timeout: 5000 });
     expect(panel()).toBeNull();
     fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' })[0]!);

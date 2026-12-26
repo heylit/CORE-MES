@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
+import { enAzGeriPayi, mirasGeriPayi, mirastanCekilecek, emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -10,7 +10,7 @@ import {
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, kapananEmrinIstegiDuserMi, adimMiktarEngeli, istekKarsilamalari,
   adetMiktari, bolunmePayi, eksilenAdet, hurdaDahaCok, hurdaliIhtiyac, hurdayiCevir, birimTopla, birlestirmeEksikDal, birimSayisi, gelenBirimi, oranliGirdi, planPayi, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
-  sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
+  sevkAdediBinde, sevkKaynaklariSec, fasonaAyir, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli, emirsizFasonAciklamasi, emirsizFasonHareketiMi, emirsizHurdaAciklamasi, FASONDA_KAYITLI, kayitliFasonEngeli, kaliteDokumu, kaliteyeDagit,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
   sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi, kartFazlaNotu, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir, sepetSatiriSec, fasonRedBolumleri,
@@ -23,6 +23,20 @@ describe('4680: mal kabulün emre ayırma seçimi (saf)', () => {
     assert.deepEqual([...s.onde], [[1, new Set([31])], [2, new Set([33])]]);
     assert.deepEqual([...s.haric], [[1, new Set([32])], [2, new Set([31])]]);
     assert.deepEqual(rezerveSecimi([]), { onde: new Map(), haric: new Map() });
+  });
+});
+
+describe('4731: emirsiz fasonun Depo işleri satırı (saf)', () => {
+  const d = { kalemId: 7, siparisNo: null, malzemeAd: 'ORN parça', birim: null, firmaAd: 'ORN Fason', adet: '2.5', kalan: '1', islem: 'ORN kaplama', donusTarihi: null, gonderildi: '2026-12-23T08:00:00.000Z', acildi: '2026-12-22T08:00:00.000Z' };
+  test('satır siparişsizken kalem numarasını, giden ve kapanan miktarı yazar; gidişi çıkmamışsa eylemi yoktur', () => {
+    const s = emirsizDonusIsi(d);
+    assert.deepEqual([s.no, s.miktar, s.birim, s.aciklama, s.zaman], ['Kalem 7', '1', 'adet', 'ORN kaplama · 2,5 adet gitti, 1,5 kapandı', d.gonderildi]);
+    const b = emirsizDonusIsi({ ...d, gonderildi: null, kalan: '2.5', siparisNo: 'ORN-SIP' });
+    assert.deepEqual([b.no, b.aciklama, b.zaman, b.eylemler], ['ORN-SIP', 'ORN kaplama', d.acildi, []]);
+  });
+  test('kabul olağan mal kabul yetkisi, hurda depo çıkış yetkisi ister; dar fason dönüşü yetkisi yetmez', () => {
+    const e = (...y: string[]) => isEylemleriniSuz(emirsizDonusIsi(d), y).eylemler.map((x) => x.anahtar);
+    assert.deepEqual([e('stok.fason-donus'), e('stok.giris'), e('stok.cikis')], [[], ['kabul-et'], ['fason-hurda']]);
   });
 });
 
@@ -893,6 +907,24 @@ describe('stok kuralları: parti etiketi emir numarası (borç #419)', () => {
     assert.deepEqual([r.eksik, r.engelli, r.ncrEngelli], [6000n, 1000n, 6000n]);
     assert.equal(sevkKaynaklariSec([b(2, 'serbest', '3')], 1000n).ncrEngelli, 0n);
   });
+  test('5031: fasona ayrılan pay sevke alınmaz, miktarı ayrıca döner', () => {
+    const b = (partiId: number, miktar: string, fasonaAyrilan?: bigint) =>
+      ({ konumId: partiId, konumTuru: 'sevkiyat' as const, partiId, statuId: null, kaliteDurumu: 'serbest' as const, miktar, ayrilan: '0', ...(fasonaAyrilan === undefined ? {} : { fasonaAyrilan }) });
+    const r = sevkKaynaklariSec([b(1, '7', 4000n), b(2, '2', 2000n), b(3, '1')], 5000n);
+    assert.deepEqual(r.secim.map((s) => [s.partiId, s.alinan]), [[1, 3000n], [3, 1000n]]);
+    assert.deepEqual([r.eksik, r.fasonaAyrilan], [1000n, 6000n]);
+  });
+  test('5031: fasona gidecek pay önce adımın yerinden, sonra alandan, sonra depodan ayrılır; bitmiş ürün paydan düşer', () => {
+    const y = (sira: 0 | 1 | 2 | null, serbest: bigint, kaliteDurumu: 'serbest' | 'sartli' | 'red' = 'serbest', konumTuru: 'sevkiyat' | 'karantina' = 'sevkiyat', kendi = true) => ({ kendi, sira, serbest, kaliteDurumu, konumTuru });
+    const pay = (l: readonly ReturnType<typeof y>[], gidecek: bigint, biten: bigint | null = null) => fasonaAyir(l, gidecek, biten).map((x) => [x.satir.sira, x.miktar]);
+    assert.deepEqual(pay([y(2, 5000n), y(1, 3000n), y(0, 2000n)], 6000n), [[0, 2000n], [1, 3000n], [2, 1000n]]);
+    assert.deepEqual(pay([y(1, 7000n)], 4000n, 3000n), [[1, 4000n]]);
+    assert.deepEqual(pay([y(1, 3000n)], 4000n, 3000n), [], 'alandaki yalnız bitmiş ürünse pay yoktur');
+    assert.deepEqual(pay([y(1, 4000n), y(null, 3000n)], 4000n, 3000n), [[1, 4000n]], 'bitmiş ürün başka yerdeyse alandaki paydır');
+    assert.deepEqual(pay([y(1, 2000n, 'red'), y(1, 2000n, 'serbest', 'karantina'), y(1, -1000n), y(1, 1000n, 'sartli')], 9000n), [[1, 1000n]]);
+    assert.deepEqual(pay([y(1, 2000n)], 0n), []);
+    assert.deepEqual(pay([y(0, 1000n, 'serbest', 'sevkiyat', false), y(1, 3000n)], 3000n), [[1, 3000n]], 'işin kendi parçası üst işten artandan önce ayrılır');
+  });
   test('sevk adedi dört haneli ondalıktan binde çevrilir; binde sığmayan kesir reddedilir', () => {
     assert.deepEqual([sevkAdediBinde('6.0000'), sevkAdediBinde('2'), sevkAdediBinde('1.2500'), sevkAdediBinde('1.0005'), sevkAdediBinde('x')], [6000n, 2000n, 1250n, null, null]);
   });
@@ -979,6 +1011,25 @@ describe('DEP-55 geri düşme kodları', () => {
     assert.equal(siparisBagiEngeli('diger', null), null);
     assert.equal(siparisBagiEngeli('iade', null), null);
     assert.match(siparisBagiEngeli('diger', 5) ?? '', /yalnız satın alma/);
+    // 4731: firmada bekleyen emirsiz gönderimin dönüşü de siparişsiz yazılır.
+    assert.equal(siparisBagiEngeli('satin_alma', null, false, true), null);
+  });
+  test('4731: fason konumundan kayıtlı gönderimin parçası eksilmez, kayıtsız fazlası eksilir; kaydı olmayan yer serbesttir', () => {
+    assert.equal(kayitliFasonEngeli(15000n, 5000n, 10000n), null);
+    assert.equal(kayitliFasonEngeli(15000n, 5001n, 10000n), FASONDA_KAYITLI);
+    assert.equal(kayitliFasonEngeli(5000n, 9000n, 0n), null, 'kayıt yokken eksiye onay bugünkü gibi kalır');
+  });
+  test('4731: karışık kaliteden dönen miktar en sıkı kaliteden başlar; eldeki yetmezse dağıtılmaz', () => {
+    const l = [{ kaliteDurumu: 'serbest', miktar: '6' }, { kaliteDurumu: 'sartli', miktar: '1.5' }, { kaliteDurumu: 'red', miktar: '2' }, { kaliteDurumu: 'karar_bekliyor', miktar: '1' }] as const;
+    const dagit = (m: bigint) => { const p = kaliteyeDagit(l, m); return p === null ? null : kaliteDokumu(p); };
+    assert.deepEqual([dagit(1000n), dagit(4000n), dagit(10_500n), dagit(10_501n), kaliteyeDagit([], 1n)],
+      ['1 red', '2 red, 1 karar bekliyor, 1 şartlı', '2 red, 1 karar bekliyor, 1.5 şartlı, 6 serbest', null, null]);
+  });
+  test('4731: gönderimin, geri almasının ve firmada hurdanın hareketi tanınır; emirli fason çıkışı ve elle yazılmış not tanınmaz', () => {
+    const mi = (akis: string | null, aciklama: string | null) => emirsizFasonHareketiMi({ akis, aciklama });
+    assert.deepEqual([mi('fason', emirsizFasonAciklamasi(7)), mi('fason', 'Depo çıkışı geri alındı · kalem 7 · emirsiz fason'), mi('fason', emirsizHurdaAciklamasi(7, 'ORN')), mi('fason', 'Firmada hurda geri alındı · kalem 7')], [true, true, true, true]);
+    assert.deepEqual([mi('fason', 'Depo çıkışı · kalem 7'), mi(null, emirsizFasonAciklamasi(7)), mi('fason', null)], [false, false, false]);
+    assert.equal(emirsizHurdaAciklamasi(7, 'x'.repeat(300)).length, 200);
   });
   test('614 1a tek kart: refakat kartında gelen teslim önce alınır, malzeme kapsamdaki istasyondaysa iş açılır, yoksa teslim edilir', () => {
     const kapsam = new Set([7]);
@@ -2352,5 +2403,30 @@ describe('hurdaliIhtiyac (5112): önceki hurda sonraki adımın birimiyle', () =
   test('ayrı dallarda en çok eksilen, kesirleriyle karşılaştırılır', () => {
     assert.equal(hurdaDahaCok([parca(2n)], [{ adet: 1000n, bolen: 1n }]), false);
     assert.equal(hurdaDahaCok([parca(4n)], [{ adet: 1000n, bolen: 1n }]), true);
+  });
+});
+
+test('5163, 5165: geri verilen, kayıtlı hareketin kalan sayının isteyebileceğini aşan kadarından az olmaz', () => {
+  assert.equal(enAzGeriPayi(5000n, 5000n, 0n), 5000n, 'geri alınan hurdanın kendi çıkışı');
+  assert.equal(enAzGeriPayi(5000n, 10_000n, 5000n), 5000n, 'kalan sağlamdan fazla parça');
+  assert.equal(enAzGeriPayi(5000n, 7000n, 5000n), 2000n, 'bir kısmı elle verilenden');
+  assert.equal(enAzGeriPayi(5000n, 5000n, 10_000n), 0n, 'elle verilenin payı dönmez');
+  assert.equal(enAzGeriPayi(1667n, 3334n, 3333n), 0n, 'yuvarlama');
+});
+describe('5152 üst işin parçasından fazla sayılanın geri alınması', () => {
+  test('geri verilen, çekilenin kalan sayımın gerektirdiğini aşan kadarıdır', () => {
+    assert.equal(mirasGeriPayi(2000n, 12_000n, 12_000n), 0n, 'düşülmemiş fazla');
+    assert.equal(mirasGeriPayi(2000n, 12_000n, 10_000n), 2000n, 'haklı sayım');
+    assert.equal(mirasGeriPayi(6000n, 12_000n, 8000n), 4000n, 'bir kısmı düşülmemiş');
+    assert.equal(mirasGeriPayi(2000n, 6000n, 10_000n), 0n);
+    assert.equal(mirasGeriPayi(2000n, 6000n, 10_000n, 0n), 2000n, 'fazlası olmayan sayımın eksiği eski kuraldandır');
+    assert.equal(mirasGeriPayi(6000n, 12_000n, 12_000n, 2000n), 4000n, 'yalnız fazlası geri verilmez');
+  });
+  test('öncülün bırakmadığı parça çekilmiş sayılmaz', () => {
+    const akis = [{ tur: 'transfer' as const, kaynakStatuId: null, hedefStatuId: 1, elle: false, miktar: 8000n }, { tur: 'transfer' as const, kaynakStatuId: 1, hedefStatuId: 2, elle: false, miktar: 8000n }];
+    const hal = { akis, statuId: 1, hedefStatuId: 2 };
+    assert.equal(mirastanCekilecek({ ...hal, beklenen: 8000n }, 12_000n), 12_000n);
+    assert.equal(mirastanCekilecek({ ...hal, beklenen: 12_000n }, 12_000n), 8000n);
+    assert.equal(mirastanCekilecek({ ...hal, beklenen: 12_000n }, 2000n), 0n);
   });
 });

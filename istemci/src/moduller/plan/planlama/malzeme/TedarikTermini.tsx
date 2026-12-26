@@ -14,7 +14,8 @@ const hataMetni = (h: unknown): string => (h instanceof ApiHatasi && h.sunucuIle
 
 // Kayıt değişim bitince gider (kutudan çıkış ya da Enter): her tuşta yazmak yarım tarihi kaydeder ve her seferinde sayfayı yeniden okurdu.
 // Yarım tarih (badInput) yazılmaz; boş kutu termini kaldırır.
-export function TerminGirdisi({ x, yenile }: { x: TedarikTerminiSatiri; yenile: () => void }) {
+// kod: malzemenin ekrandaki kodu (verilmezse planın numarası).
+export function TerminGirdisi({ x, yenile, kod = x.kod }: { x: TedarikTerminiSatiri; yenile: () => void; kod?: string }) {
   const { bildir } = useBildirim();
   const [mesgul, mesgulYaz] = useState(false);
   // Enter'dan sonra gelen kutudan çıkış aynı değeri ikinci kez göndermesin.
@@ -25,13 +26,13 @@ export function TerminGirdisi({ x, yenile }: { x: TedarikTerminiSatiri; yenile: 
     mesgulYaz(true);
     const govde = { malzemeNo: x.malzemeNo, termin: termin === '' ? null : termin, aciklama: x.aciklama, surum: x.surum };
     tekrarKorumaliGonder((d) => api.post<unknown>(YOL, govde, d)).then(
-      () => { bildir('tamam', termin === '' ? `${x.kod} termini kaldırıldı.` : `${x.kod} termini kaydedildi.`); },
+      () => { bildir('tamam', termin === '' ? `${kod} termini kaldırıldı.` : `${kod} termini kaydedildi.`); },
       (h: unknown) => { bildir('hata', hataMetni(h)); },
     ).finally(() => { mesgulYaz(false); yenile(); });
   };
   return (
     <input
-      className="tc-alan-kutu tc-pys-tarih" type="date" defaultValue={x.termin ?? ''} disabled={mesgul} aria-label={`${x.kod} tedarik termini`}
+      className="tc-alan-kutu tc-pys-tarih" type="date" defaultValue={x.termin ?? ''} disabled={mesgul} aria-label={`${kod} tedarik termini`}
       onBlur={(e) => { if (!e.currentTarget.validity.badInput) kaydet(e.currentTarget.value); }}
       onKeyDown={(e) => { if (e.key === 'Enter' && !e.currentTarget.validity.badInput) kaydet(e.currentTarget.value); }}
     />

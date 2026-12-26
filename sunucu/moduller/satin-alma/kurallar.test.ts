@@ -8,7 +8,7 @@ import {
 } from './kurallar.ts';
 import { birimFiyati, ondalikCarp, stokTutari, uygulananKgFiyati } from './kurallar.ts';
 import { bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikBol, sonAlisKgFiyati } from './kurallar.ts';
-import { incelemeDurumu, kalemTerminEmriTuret, onTalepBagiVar, onTalepGorur } from './kurallar.ts';
+import { fiyatsizAyar, incelemeDurumu, kalemTerminEmriTuret, onTalepBagiVar, onTalepGorur } from './kurallar.ts';
 import { ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni } from './kurallar.ts';
 import { firmaKartiSec, projeCizimiMi } from './kurallar.ts';
 import { agirlikliGecikme, fasonKalani, sonDonusGecikmesi } from './kurallar.ts';
@@ -1279,4 +1279,14 @@ test('5128: proje klasöründen yalnız çizim klasöründeki ya da adı çizim 
   for (const ad of ['ORN-CIZIM.pdf', 'ORN-ÇİZİM.PDF', 'ORN DRAWING 2.PDF', 'TEKNIK RESIM ORN.pdf', 'TEKNİK RESİM ORN.pdf', 'Teknik_Resim.pdf', 'Teknik-Resim.pdf', 'ORN_DWG_1.pdf']) assert.equal(m(ad), true, ad);
   for (const klasor of ['DRAWINGS', 'CIZIMLER', 'Teknik_Resim']) assert.equal(m('ORN-1.pdf', klasor), true, klasor);
   assert.equal(m('ORN-TEKNIK SARTNAME.pdf'), false);
+});
+
+test('4947: fiyat görmeyene birim bütçesi, şirket geneli ve onay limiti gitmez; kaynak ve kapalı yıl gider', () => {
+  const a = {
+    dortGoz: true, onayLimitleri: [{ azamiTutar: '10' }], departmanlar: [{ no: 1, ad: 'Deneme' }], birimler: [{ ad: 'Deneme', yillikButce: '5', departmanNo: 1, gecerliButce: '7' }],
+    butceDurumu: { yil: 2027, kaynak: { tur: 'yil', onay: '2027-01-05T08:00:00.000Z' }, kapaliYil: 2027, sirketGeneli: '9', birimsizDepartman: '7' },
+  } as unknown as Parameters<typeof fiyatsizAyar>[0];
+  assert.deepEqual(fiyatsizAyar(a), {
+    ...a, onayLimitleri: [], birimler: [{ ad: 'Deneme', yillikButce: null, departmanNo: 1, gecerliButce: null }], butceDurumu: { ...a.butceDurumu, sirketGeneli: null, birimsizDepartman: null },
+  });
 });

@@ -3,7 +3,6 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import { genelGiderOrani, maliyetBaglami, siparisMaliyeti } from '../maliyet/kurallar.ts';
 import { ornekCalisma } from '../maliyet/test-verisi.ts';
-import { maliyetIsisi } from '../maliyet/Maliyetler.tsx';
 import { saatiSabitle } from '../test-saati.ts';
 import { KarTablosu } from './KarTablosu.tsx';
 import { kayitliPlan } from './kurallar.ts';
@@ -70,18 +69,5 @@ describe('gizli genel gider (2674, 2677 b)', () => {
     expect(screen.getAllByText('Fiyat önerisi yok: genel gider oranı gizli').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /Uygula/ })).toBeNull();
     expect((screen.getByRole('button', { name: /Fiyatsızlara önerilen fiyatı yaz/ }) as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it('maliyet ısı tablosunda genel gider ve kâr hücresi "gizli", toplam genel gider hariç (Maliyet M2)', () => {
-    const c = gizliAy();
-    const b = maliyetBaglami(c);
-    if (!b) throw new Error('bağlam yok');
-    const V = maliyetIsisi(b);
-    if (!('satirlar' in V)) throw new Error('ısı yok');
-    const r = V.satirlar[0];
-    expect(r?.h.gg?.v).toBe('gizli');
-    expect(r?.h.kar?.v).toBe('gizli');
-    expect(r?.alt).toContain('genel gider hariç');
-    expect(V.ust?.metin).toContain('Kâr gizli');
   });
 });

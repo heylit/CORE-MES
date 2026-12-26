@@ -1,4 +1,5 @@
 import { expect, tasmaOlc, test } from './ortak.ts';
+import { sahteTerminal } from './sahte-terminal.ts';
 
 // 4159: ilk girişteki tanıtım daveti sayfanın hiçbir düğmesini örtmez. Terminalde alt çubuk ekrana sabittir; davet de sabit olunca
 // 360 ve 768'de İyi/Hurda/Bitir düğmeleri davetin altında kalıyordu. Davet içeriğin başında akışta durur.
@@ -44,6 +45,8 @@ test.describe('terminal tek ekran', () => {
       test.skip(bilgi.project.name !== 'g1280', 'geniş ekran ölçüsü');
       await page.setViewportSize({ width: 1280, height: boy });
       await page.addInitScript(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('tmi:tanitim:')) localStorage.removeItem(k); } catch { /* depo kapalı */ } });
+      // İş yokken terminal işlem düğmesi çizmez (5148).
+      await sahteTerminal(page, {}, { durum: 'queued' });
       await ac('/uretim-terminali');
       await expect(page.getByRole('complementary', { name: 'Tanıtım önerisi' })).toBeVisible({ timeout: 20_000 });
       const baslat = page.getByRole('button', { name: 'İşi Başlat' });
@@ -51,7 +54,7 @@ test.describe('terminal tek ekran', () => {
       // Terminal içerik alanına kaymadan sığar: davet onun üstünde kendi yerini alır, içerik alanının içinde yer kaplamaz.
       await expect.poll(() => page.locator('main.tc-kabuk-icerik').evaluate((m) => m.scrollHeight - m.clientHeight)).toBeLessThanOrEqual(1);
       await expect.poll(async () => {
-        const kutular = await Promise.all([baslat, page.getByRole('button', { name: 'Hazırlık' })].map((d) => d.boundingBox()));
+        const kutular = await Promise.all([baslat, page.getByRole('button', { name: 'Hazırlık', exact: true })].map((d) => d.boundingBox()));
         return kutular.every((k) => k !== null && k.y >= 0 && k.y + k.height <= boy + 0.5);
       }).toBe(true);
       expect(ag.hatalar).toEqual([]);

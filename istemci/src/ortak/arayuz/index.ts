@@ -16,6 +16,7 @@ export {
   AkisKarti, CubukListesiKarti, IkiSeriKarti, ParcaCubuguKarti, type AkisAdimi, type CubukSatiri, type IkiSeriNoktasi, type Parca,
 } from './PanoGrafikleri.tsx';
 export { DurumKutusu } from './DurumKutusu.tsx';
+export { alinamayanKaynaklar, EksikKaynaklar, gelmeyenKaynaklar, type EkranKaynagi } from './EksikKaynaklar.tsx';
 export { Bant, type BantTonu } from './Bant.tsx';
 export { BilgiListesi, type BilgiSatiri } from './BilgiListesi.tsx';
 export { OzetSeridi } from './OzetSeridi.tsx';

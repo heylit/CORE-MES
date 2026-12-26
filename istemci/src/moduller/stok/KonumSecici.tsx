@@ -24,16 +24,17 @@ export function uygunKonumlar(satirlar: readonly Pick<KonumlarCevabi['satirlar']
 // Uzun açılır liste yerine konum kodu ya da adıyla arama; okuyucu "LOC:" önekli kodu yazıp Enter'a basınca ilk eşleşme seçilir.
 // Yazmaya başlamak seçimi bırakır: alanda görünen metin her zaman seçili konumdur ya da hiçbiridir.
 // aramaYolu verilirse arama o uca gider (4614: açılış sayımında yalnız sayım yerinin gözleri).
+// elleHedef: malın elle taşınacağı yer; fason konumu önerilmez, oraya yalnız Depo işleri gönderir (4731).
 // disarida verilirse o konum türleri hiç önerilmez (4682): sunucunun reddedeceği yer seçilemesin.
-export function KonumSecici({ etiket, deger, degistir, zorunlu, ipucu, hata, aramaYolu, disarida, yerTutucu = 'Örn. A12 ya da Kabul' }: {
-  etiket: string; deger: KonumSecimi | null; degistir: (k: KonumSecimi | null) => void; zorunlu?: boolean; ipucu?: string; hata?: string; aramaYolu?: string; disarida?: readonly string[]; yerTutucu?: string;
+export function KonumSecici({ etiket, deger, degistir, zorunlu, ipucu, hata, aramaYolu, elleHedef, disarida, yerTutucu = 'Örn. A12 ya da Kabul' }: {
+  etiket: string; deger: KonumSecimi | null; degistir: (k: KonumSecimi | null) => void; zorunlu?: boolean; ipucu?: string; hata?: string; aramaYolu?: string; elleHedef?: boolean; disarida?: readonly string[]; yerTutucu?: string;
 }) {
   const [metin, setMetin] = useState('');
   const q = metin.trim();
   const yol = aramaYolu ?? '/stok/ara';
   const kod = q.replace(/^LOC[:\s-]*/i, '').slice(0, 40);
   const aranir = q.length >= 1 && deger === null;
-  const a = useQuery({ queryKey: [...anahtarlar.hepsi, 'konum-ara', yol, q], queryFn: () => api.get<AraCevabi>(`${yol}?q=${encodeURIComponent(q)}`), enabled: aranir && disarida === undefined });
+  const a = useQuery({ queryKey: [...anahtarlar.hepsi, 'konum-ara', yol, elleHedef === true, q], queryFn: () => api.get<AraCevabi>(`${yol}?q=${encodeURIComponent(q)}${elleHedef === true ? '&elleHedef=1' : ''}`), enabled: aranir && disarida === undefined });
   const t = useQuery({ queryKey: anahtarlar.liste('konum-turlu-ara', { kod }), queryFn: () => api.get<KonumlarCevabi>(`/stok/konumlar?metin=${encodeURIComponent(kod)}&sayfaBoyu=200`), enabled: aranir && disarida !== undefined && kod !== '' });
   const bulunan: BulunanKonum[] = !aranir ? [] : disarida !== undefined ? uygunKonumlar(t.data?.satirlar ?? [], kod, disarida)
     : (a.data?.sonuclar ?? []).flatMap((x) => (x.tur === 'konum' ? [x] : []));

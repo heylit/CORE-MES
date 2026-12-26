@@ -62,7 +62,7 @@ export function simdiGorevleri(
 }
 
 const MALZEME_GOREVI = {
-  al: { t: 'Malzeme geldi', btn: 'Teslim al' }, cek: { t: 'Malzeme hazır', btn: 'Teslim al' }, iste: { t: 'Malzeme eksik', btn: 'İste' }, gonder: { t: 'Biten parçayı gönder', btn: 'Gönder' },
+  al: { t: 'Malzeme geldi', btn: 'Teslim al' }, cek: { t: 'Malzeme hazır', btn: 'Teslim al' }, iste: { t: 'Malzeme eksik', btn: 'İste' }, gonder: { t: 'Biten parçayı teslim et', btn: 'Teslim et' },
 } as const;
 function malzemeGorevleri(o: Is, ek: SimdiEki): SimdiGorevi[] {
   const baslamadi = o.state === 'queued', bitti = o.state === 'done';

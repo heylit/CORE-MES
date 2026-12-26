@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Dugme, Orb, Simge, type MakineDurumu } from '../../../../../ortak/arayuz/index.ts';
+import { Dugme, EksikKaynaklar, gelmeyenKaynaklar, Orb, Simge, type MakineDurumu } from '../../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../../ortak/veri/api.ts';
 import { ilkParcaPeriyodikBekliyor, kararEksigi, PERIYODIK_YERI, sokmeUyarisi, useKaliteKarari, type HataliKarari, type KaliteKuyrugu } from '../../../../kalite-merkezi/disari.ts';
 import { useArkon } from '../../veri/baglam.ts';
@@ -28,10 +28,11 @@ export function KararKuyrugu({ kuyruk, soyle }: { kuyruk: KaliteKuyrugu; soyle: 
     <section className="tc-kt" aria-label="Karar kuyruğu">
       <div className="tc-kt-serit" role="tablist" aria-label="Karar türü">
         {KUYRUK_TURLERI.map((k) => (
-          <button key={k.tur} type="button" role="tab" className="tc-kt-serit-tus" aria-selected={acik === k.tur} disabled={kuyrukSayisi(kuyruk, k.tur) === 0}
-            onClick={() => sec(k.tur)}>{k.ad} · {kuyrukSayisi(kuyruk, k.tur)}</button>
+          <button key={k.tur} type="button" role="tab" className="tc-kt-serit-tus" aria-selected={acik === k.tur} disabled={(kuyrukSayisi(kuyruk, k.tur) ?? 0) === 0}
+            onClick={() => sec(k.tur)}>{k.ad} · {kuyrukSayisi(kuyruk, k.tur) ?? 'alınamadı'}</button>
         ))}
       </div>
+      <EksikKaynaklar kaynaklar={kuyruk.kaynaklar} etkisi="Karar bekleyen kayıt eksik görünebilir." />
       {oge ? (
         <>
           <div className="tc-kt-cark">
@@ -42,7 +43,7 @@ export function KararKuyrugu({ kuyruk, soyle }: { kuyruk: KaliteKuyrugu; soyle: 
           <small className="tc-ay1-soluk">{Math.min(sira, ogeler.length - 1) + 1} / {ogeler.length}</small>
           <KayitKarari key={`${oge.tur}:${oge.anahtar}`} oge={oge} soyle={soyle} />
         </>
-      ) : <p className="tc-ay1-soluk">Karar bekleyen kayıt yok.</p>}
+      ) : gelmeyenKaynaklar(kuyruk.kaynaklar).size > 0 ? null : <p className="tc-ay1-soluk">Karar bekleyen kayıt yok.</p>}
     </section>
   );
 }

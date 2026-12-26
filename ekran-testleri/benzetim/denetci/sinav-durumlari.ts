@@ -61,6 +61,23 @@ function iptalKolunParcasi(v: OrnekVeri, duran: number): void {
   yaz(v, 'stok_hareketi', 11, { miktar: 22.5 - duran * 2.5 });
   ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 5, parti_id: 1, statu_id: 2, kalite_durumu: S, miktar: duran * 2.5 });
 }
+// Biten emrin OP 10'u 11 sayıldı, OP 20'de 10 parça işlendi; frezede duran parça sayısı verilir (sayılandan fazlası sahipsizdir).
+function fazlaSayildi(v: OrnekVeri, duran: number): void {
+  yaz(v, 'uretim_sayimi', 1, { adet: 11 });
+  for (const id of [4, 5]) yaz(v, 'stok_hareketi', id, { miktar: 27.5 });
+  yaz(v, 'stok_hareketi', 6, { miktar: 27.5 });
+  if (duran > 1) ekle(v, 'stok_hareketi', { id: 101, tur: 'giris', giris_kaynagi: 'sayim', malzeme_id: 1, parti_id: 1, hedef_konum_id: 4, hedef_statu_id: 1, hedef_kalite_durumu: S, miktar: (duran - 1) * 2.5, onayli_eksi: false, uretim_emri_id: 1 });
+  yaz(v, 'stok_bakiye', 1, { miktar: 7.5 });
+  ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 4, parti_id: 1, statu_id: 1, kalite_durumu: S, miktar: duran * 2.5 });
+}
+// Biten emrin adıyla taşlamadan firmaya onayla fazla gönderilen parça 2,5 kg'dır; taşlamadaki eksi verilir.
+function onaylaFazlaGiden(v: OrnekVeri, giden: number): void {
+  ekle(v, 'stok_hareketi', { id: 101, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 5, hedef_konum_id: 6, kaynak_statu_id: 2, hedef_statu_id: 2, miktar: 2.5, onayli_eksi: true, uretim_emri_id: 1,
+    aciklama: 'Fason gönderimi · emir BNZ-1 · gidis 9' });
+  if (giden > 2.5) ekle(v, 'stok_hareketi', { id: 102, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 5, hedef_konum_id: 6, kaynak_statu_id: 2, hedef_statu_id: 2, miktar: giden - 2.5, onayli_eksi: true,
+    uretim_emri_id: 1, aciklama: 'Üretim sayımı · emir BNZ-1 · OP 30' });
+  ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 5, parti_id: 1, statu_id: 2, kalite_durumu: S, miktar: -giden }, { id: 12, malzeme_id: 1, konum_id: 6, parti_id: 1, statu_id: 2, kalite_durumu: S, miktar: giden });
+}
 // Biten emrin 1 parçası (2,5 kg) taşlamada arttı, onu emir 4 oradan aldı. kapanis: BNZ-1'in kapandığı an.
 function artigiKullanildi(v: OrnekVeri, kapanis: string): void {
   yaz(v, 'uretim_emri', 1, { bitis: kapanis });
@@ -117,7 +134,7 @@ function cevapYaz(c: OrnekCevaplar, yol: string, alan: string, sira: number, yen
 const ONCE = '2026-01-05T11:00:00Z', GIDIS_ANI = '2026-01-05T12:00:00Z', TASIMA_ANI = '2026-01-05T11:59:59.984Z', SONRA = '2026-01-05T13:00:00Z';
 function fasonaGiden(v: OrnekVeri, sayilan: number, giden: number, tasinan: number, sayimAni = ONCE): void {
   ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-3', malzeme_no: 2, adet: 4, durum: 'basladi' });
-  ekle(v, 'uretim_emirleri_is_emri', { id: 51, uretim_emri_id: 5, sira: 1, op_no: 10, operasyon_id: 201, tur: 'rota', durum: 'calisiyor', fason_firmasiz: false, kontrol_disi: false },
+  ekle(v, 'uretim_emirleri_is_emri', { id: 51, uretim_emri_id: 5, sira: 1, op_no: 10, operasyon_id: 201, tur: 'rota', durum: 'calisiyor', fason_firmasiz: false, kontrol_disi: false, istasyon_id: 1 },
     { id: 52, uretim_emri_id: 5, sira: 2, op_no: 20, operasyon_id: 202, tur: 'rota', durum: 'calisiyor', fason_firma_id: 1, fason_firmasiz: false, kontrol_disi: false });
   ekle(v, 'uretim_emirleri_is_emri_bileseni', { id: 3, is_emri_id: 51, malzeme_no: 1, miktar: 2.5 });
   ekle(v, 'uretim_sayimi', { id: 21, emir_id: 5, is_emri_id: 51, tur: 'saglam', adet: sayilan, duzeltme: false, kaynak: 'terminal' });
@@ -447,6 +464,34 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K5: [b('emir BNZ-2, BNZ-HAM, TASLAMA, lot L1, statü 4', '0', '20')] },
   },
   {
+    ad: 'K5: 10 parçalık işin OP 10\'u 11 sayıldı; artan parça frezede durur, ihlal değildir, notta yazar',
+    boz(v) { fazlaSayildi(v, 1); },
+    yanan: {},
+    not: { K5: 'emir BNZ-1, BNZ-HAM, FREZE, lot L1, statü 1: 2.5 açıklandı (işin adedinden fazla sayılan)' },
+  },
+  {
+    ad: 'K3, K5: 10 parçalık işin OP 10\'u 11 sayıldı ama frezede 2 parça duruyor',
+    boz(v) { fazlaSayildi(v, 2); },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 20', 'kalan 1 (giren 11, işlenen sağlam 9 + hurda 1 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 2')],
+      K5: [b('emir BNZ-1, BNZ-HAM, FREZE, lot L1, statü 1', '0', '5')],
+    },
+  },
+  {
+    ad: 'K5: biten emrin adıyla onayla fazla gönderilen fasonun eksisi ihlal değildir, notta yazar',
+    boz(v) { onaylaFazlaGiden(v, 2.5); },
+    yanan: {},
+    not: { K5: 'emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2: -2.5 açıklandı (onayla fazla gönderilen fason)' },
+  },
+  {
+    ad: 'K1, K5: eksi, onayla fazla gönderilenden büyük; fazlası onaylı sayılmaz',
+    boz(v) { onaylaFazlaGiden(v, 5); },
+    yanan: {
+      K1: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, serbest', 'en az -2.5 (onaylı)', '-5.000')],
+      K5: [b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2', '0', '-5')],
+    },
+  },
+  {
     ad: 'K3, K5: 1 parça reddedildi ama iki yerde birer parça duruyor; red payı toplamdan bir kez düşer',
     boz(v) {
       reddedilenKaldi(v);
@@ -577,6 +622,24 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     ad: 'K7: parça gidişten sonra sayıldı; gidişte yerinde yoktu',
     boz(v) { fasonaGiden(v, 3, 3, 0, SONRA); },
     yanan: {},
+  },
+  {
+    ad: 'K7: kalan 2 parça önceki operasyonun istasyonundan başka istasyona alınmıştı; gidiş oradan parça taşımaz',
+    boz(v) {
+      fasonaGiden(v, 3, 3, 1);
+      ekle(v, 'stok_hareketi', { id: 103, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 3, hedef_konum_id: 4, kaynak_statu_id: 3, hedef_statu_id: 3, kaynak_kalite_durumu: S, hedef_kalite_durumu: S, miktar: 5, onayli_eksi: false, uretim_emri_id: 5, zaman: ONCE });
+      yaz(v, 'stok_bakiye', 11, { konum_id: 4 });
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K7: kalan 2 parça rafa alınmıştı; gidiş raftan da taşır',
+    boz(v) {
+      fasonaGiden(v, 3, 3, 1);
+      ekle(v, 'stok_hareketi', { id: 103, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 3, hedef_konum_id: 2, kaynak_statu_id: 3, hedef_statu_id: 3, kaynak_kalite_durumu: S, hedef_kalite_durumu: S, miktar: 5, onayli_eksi: false, uretim_emri_id: 5, zaman: ONCE });
+      yaz(v, 'stok_bakiye', 11, { konum_id: 2 });
+    },
+    yanan: { K7: [b('emir BNZ-3, OP 20', 'firmada 3 adet (gönderilen 3, dönen 0, hurda 0)', '1 adet')] },
   },
   {
     ad: 'K7: 3 parça yerindeydi, 3 yazıldı 1 gitti (4757)',

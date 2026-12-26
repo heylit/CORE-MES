@@ -19,7 +19,7 @@ function Talep() { gelen = useLocation().state as { taslak: PlanOnTalep[] }; ret
 function ciz(ek: Partial<TopluPlanOzellikleri> = {}) {
   gelen = null;
   const oz: TopluPlanOzellikleri = {
-    satirlar: SATIRLAR, taban: TABAN, simdi: 1, dar: false, stok: (k) => (k === '11' ? 60 : 900), malzemeAdi: (k) => (k === '11' ? 'ORN Cubuk' : 'ORN Civata'),
+    satirlar: SATIRLAR, taban: TABAN, simdi: 1, dar: false, yolda: () => 0, stok: (k) => (k === '11' ? 60 : 900), malzemeAdi: (k) => (k === '11' ? 'ORN Cubuk' : 'ORN Civata'),
     birim: () => 'kg', kart: (k) => ({ kod: `HM-ORN-${k}`, birim: k === '11' ? 'kg' : 'adet' }), emirNo: (j) => `UE-${j}`, talepAcar: true, talepler: new Map(),
     durum: (k) => (k === '11' ? 'verilmeli' : 'stokta'), gelisler: () => new Map(), siparisGunu: () => null, orta: false, ayrinti: () => undefined, ...ek,
   };
@@ -105,6 +105,11 @@ describe('TopluPlan', () => {
   it('açık talepler okunamazsa söyler; dar ekranda yalnız eksik günler, istenince bütün günler', () => {
     ciz({ talepler: null, dar: true });
     expect(screen.getByText(/Açık talepler okunamadı/)).toBeTruthy();
+    // Talebi olan malzeme yeniden istenmesin: hiçbir malzeme kendiliğinden seçilmez, kişi seçebilir.
+    expect(screen.queryByRole('button', { name: /^Talep aç \([1-9]/ })).toBeNull();
+    expect(screen.getAllByRole<HTMLInputElement>('checkbox').some((x) => x.checked)).toBe(false);
+    fireEvent.click(screen.getAllByRole('checkbox').at(-1)!);
+    expect(screen.getByRole('button', { name: 'Talep aç (2 kalem)' })).toBeTruthy();
     expect(screen.queryByText('40 kg', { selector: 'td' })).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: 'Bütün günler' })[0]!);
     expect(screen.getByRole('button', { name: 'Yalnız eksik günler' })).toBeTruthy();

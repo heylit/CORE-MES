@@ -286,7 +286,7 @@ describe('stok: depo istasyonundan rafa yerleştirme (gerçek PostgreSQL)', { ti
     assert.equal(y.durum, 200, JSON.stringify(y.govde));
     assert.deepEqual(await paylar(y.govde.hareketIdler), [[a.id, 5], [b.id, 1]], 'emirsiz pay yok, toplam 6');
 
-    const rafNeti = async (e: number) => (await o().vt.tx((db) => sorgular.emrinDepodakiPaylari(db, hm, statu.get(10)!, e, [depoIstasyonu], 'serbest'))).map((x) => [x.konumId, Number(x.pay)]);
+    const rafNeti = async (e: number) => (await o().vt.tx((db) => sorgular.emrinDepodakiPaylari(db, hm, statu.get(10)!, e, { turler: ['raf_gozu'], istasyonlar: [depoIstasyonu], konumlar: [] }, 'serbest'))).map((x) => [x.konumId, Number(x.pay)]);
     assert.deepEqual([await rafNeti(a.id), await rafNeti(b.id)], [[[raf, 5]], [[raf, 1]]]);
     for (const h of y.govde.hareketIdler) assert.equal((await istek('yonetici', 'POST', `/stok/hareketler/${String(h)}/geri-al`, {})).durum, 200);
     assert.deepEqual([await bakiye(depoYeri), await bakiye(raf)], [6, 0]);

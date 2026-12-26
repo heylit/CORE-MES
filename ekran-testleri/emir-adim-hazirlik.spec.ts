@@ -15,6 +15,14 @@ const beklenmeyen = (hatalar: readonly string[]) => hatalar.filter((h) => !h.inc
 const satir = (page: Page, op: number) => page.locator(`.tc-at tr[data-satir="${String(op)}"]`);
 
 test('satırda gereken madde sayısı ve eksik çip; makine her ölçüde görünür; sayfa yatay taşmaz', async ({ page, ag, ac }) => {
+  // cnc-kurulum-yeni aynı örnek emrin NC hazırlığını kalıcı başlatır; o dosya önce koşarsa OP 20'ye bir çip eklenir ve sütun genişler.
+  // Ölçü örnek verinin kendi maddeleriyle alınır: NC maddesi cevapta "gerekmez" yapılır (veritabanı değişmez).
+  await page.route(/\/api\/adimli-emirler\/\d+\/adim-durumu(\?|$)/, async (r) => {
+    const c = await r.fetch();
+    const g = (await c.json()) as { adimlar?: { maddeler: { madde: string; hal: string; ham: string }[] }[] };
+    for (const m of (g.adimlar ?? []).flatMap((a) => a.maddeler)) if (m.madde === 'cnc') m.hal = m.ham = 'gerekmez';
+    await r.fulfill({ response: c, json: g });
+  });
   await emirAc(page, ac);
   const tablo = page.getByRole('table', { name: 'Adımlar ve hazırlık' });
   await expect(tablo.locator('tr[data-satir]').first()).toBeVisible();

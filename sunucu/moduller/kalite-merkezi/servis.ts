@@ -1098,18 +1098,15 @@ export async function etkinAqlKurallari(
   if (kalan.length === 0) return sonuc;
   const musteriler = musteriAqlAyarlari(await sorgular.kayitGovdesi(db, 'settings', 'genel'));
   if (musteriler.size === 0) return sonuc;
-  const emirSatiri = new Map<number, number | null>();
-  const satiriBul = async (emirId: number): Promise<number | null> => {
-    if (!emirSatiri.has(emirId)) {
-      const o = await uretimEmriOzeti(db, emirId);
-      const ust = o?.siparisSatiriId == null && o?.ustEmirId != null ? await uretimEmriOzeti(db, o.ustEmirId) : null;
-      emirSatiri.set(emirId, o?.siparisSatiriId ?? ust?.siparisSatiriId ?? null);
-    }
-    return emirSatiri.get(emirId) ?? null;
+  const emirler = await uretimEmriOzetleri(db, [...new Set(kalan.flatMap((a) => (a.siparisSatiriId == null && a.uretimEmriId != null ? [a.uretimEmriId] : [])))]);
+  const ustler = await uretimEmriOzetleri(db, [...new Set([...emirler.values()].flatMap((o) => (o.siparisSatiriId == null && o.ustEmirId != null ? [o.ustEmirId] : [])))]);
+  const satiriBul = (emirId: number): number | null => {
+    const o = emirler.get(emirId);
+    return o?.siparisSatiriId ?? (o?.ustEmirId == null ? null : ustler.get(o.ustEmirId)?.siparisSatiriId ?? null);
   };
   const satirlar = new Map<string, number>();
   for (const a of kalan) {
-    const satir = a.siparisSatiriId ?? (a.uretimEmriId == null ? null : await satiriBul(a.uretimEmriId));
+    const satir = a.siparisSatiriId ?? (a.uretimEmriId == null ? null : satiriBul(a.uretimEmriId));
     if (satir !== null) satirlar.set(a.anahtar, satir);
   }
   const ozetler = await siparisSatiriOzetleri(db, [...new Set(satirlar.values())]);
@@ -1126,17 +1123,28 @@ export async function etkinAqlKurallari(
 // aynı parçanın iç üretim lotlarından. Durdurulmuş sıkılıkta plan yoktur. `aqlKurali` önceden okunmuş geçerli kuraldır (çok adım okuyan
 // çağıran tek seferde alır): verilirse yeniden okunmaz. Yetki denetlemez.
 export type MuayenePlaniSonucu = { plan: MuayenePlani } | { durduruldu: true } | { gecersiz: true };
+// Muayene planının okumaları. Tekil: her çağrı güncel kaydı okur (lot kararı). Toplu: ayar ve lotlar ilk istekte bir kez okunur; yalnız
+// arada yazmayan, çok plan isteyen okuma (paket listesi) kullanır.
+export interface MuayeneOkumasi { genelAyar: () => Promise<Record<string, unknown> | null>; lotlar: () => Promise<Record<string, unknown>[]> }
+const tekilMuayeneOkumasi = (db: Db): MuayeneOkumasi => ({
+  genelAyar: () => sorgular.kayitGovdesi(db, 'settings', 'genel'),
+  lotlar: async () => (await sorgular.koleksiyonKayitlari(db, LOT_KOLEKSIYONU)).map((l) => l.govde),
+});
+export function topluMuayeneOkumasi(db: Db): MuayeneOkumasi {
+  const tekil = tekilMuayeneOkumasi(db);
+  let ayar: ReturnType<MuayeneOkumasi['genelAyar']> | undefined, lotlar: ReturnType<MuayeneOkumasi['lotlar']> | undefined;
+  return { genelAyar: () => (ayar ??= tekil.genelAyar()), lotlar: () => (lotlar ??= tekil.lotlar()) };
+}
 export async function muayenePlaniOner(db: Db, g: {
   parcaNo: string; N: number; ayar: MuayeneAqlAyari | null; op?: { malzemeNo: number; opNo: number; isEmriId?: number }; uretimEmriId?: number; aqlKurali?: MuayeneAqlAyari | null;
   yenidenSunum?: true;
-}): Promise<MuayenePlaniSonucu> {
+}, okuma: MuayeneOkumasi = tekilMuayeneOkumasi(db)): Promise<MuayenePlaniSonucu> {
   const kural = g.ayar !== null ? null
     : g.aqlKurali !== undefined ? g.aqlKurali
       : g.op === undefined ? null
         : (await etkinAqlKurallari(db, [{ anahtar: '', ...g.op, uretimEmriId: g.uretimEmriId ?? null }])).get('')?.ayar ?? null;
-  const ayar = g.ayar ?? kural ?? varsayilanAqlAyari(await sorgular.kayitGovdesi(db, 'settings', 'genel'));
-  const lotlar = (await sorgular.koleksiyonKayitlari(db, LOT_KOLEKSIYONU)).map((l) => l.govde);
-  const sikilik = lotSikiligi(lotlar, lotAnahtari(g.parcaNo, ''));
+  const ayar = g.ayar ?? kural ?? varsayilanAqlAyari(await okuma.genelAyar());
+  const sikilik = lotSikiligi(await okuma.lotlar(), lotAnahtari(g.parcaNo, ''));
   // Durdurma yeni lotu keser; muayeneyi durduran lotun ayıklanan kalanı en sıkı planla karara girer, yoksa o parçanın çıkışı kalmaz (4816).
   const siddet = sikilik === AQL_DURDURULDU && g.yenidenSunum === true ? AQL_SIKI : sikilik;
   if (siddet === AQL_DURDURULDU) return { durduruldu: true };

@@ -118,7 +118,8 @@ function terminUygula() {
     const D = cx.st.D, fs = cx.st.fasonSiparis, Ts = fs && fs[o.id] ? parseT(D, fs[o.id]) : null;
     if (cx.FS[c.m.slice(1)].hemen && Ts == null) return r;
     const k = D.fasonTermin && D.fasonTermin[o.id]; const T = Ts != null ? Ts : k ? parseT(D, k) : null;
-    const C = T != null ? Math.max(r.S + 1, T) : r.S + tmSureFas(cx.FS[c.m.slice(1)], o.adet, A, c);
+    const sure = tmSureFas(cx.FS[c.m.slice(1)], o.adet, A, c);
+    const C = T != null ? Math.max(r.S + 1, T) : c.gidis != null ? gidistenDonus(r.S, sure, c, cx.st.now) : r.S + sure;
     r.C = r.lot1 = C; r.run = C - r.S; if (r.gk && T != null) r.gk = Ts != null ? 'siparis' : 'termin'; return r;
   };
 }
@@ -441,7 +442,7 @@ function kayanPencereKur() {
          kayma işin bugünkü bitişine eklenir, tezgâhın pencere sonundaki kayması o tezgâhta sonra gelen geciken işlere yansıtılır.
          Tahmin yalnız ayıklar; aday pencere başından sonrası tam çözülüp motorun ölçüsüyle karşılaştırılmadan kabul edilmez. */
       const kesik = {}; for (const id in cur.ops) if (cur.ops[id].S < b) kesik[id] = cur.ops[id];
-      const cxW = { ...cx, ops: cx.ops.filter(o => kesik[o.id]) }; const curW = { ...cur, ops: kesik };
+      const cxW = { ...cx, kesik, ops: cx.ops.filter(o => kesik[o.id]) }; const curW = { ...cur, ops: kesik };
       const kes = mods => { const p = lnsDecode(stW, curW, mods, cxW, false); dec++; is += 0.15; return p; };
       const Q0 = kes([]); const fail0 = (Q0.fail || []).length;
       const isW = new Set(); for (const id in kesik) { const r = kesik[id]; if (r.S >= a - 1e-9 && !r.done && !r.act) isW.add(r.job); }

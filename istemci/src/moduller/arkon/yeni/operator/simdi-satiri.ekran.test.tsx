@@ -25,8 +25,8 @@ const ac = (paketler: ReturnType<typeof paket>[], ek: Record<string, unknown> = 
   return istekler;
 };
 const satir = () => document.querySelector<HTMLElement>('.tc-ay1-simdi');
-const sayi = () => document.querySelector('.tc-sp-sayi')?.textContent;
-const geriAl = () => document.querySelector<HTMLElement>('.tc-ay1-duzelt-yuva > .tc-ay1-geri-al');
+const sayi = () => document.querySelector('.tc-ie-sayi > b')?.textContent;
+const geriAl = () => document.querySelector<HTMLElement>('.tc-ie-sayac .tc-ie-geri');
 const uyar = (msg: string) => { act(() => { window.dispatchEvent(new CustomEvent(CAKISMA_OLAYI, { detail: { msg } })); }); };
 const artiBas = async () => {
   await waitFor(() => { expect(sayi()).toBe('3'); }, { timeout: 10000 });
@@ -124,7 +124,7 @@ describe('Şimdi satırı: ilgisiz ölçü ve hazırlık maddesi (4870 T2)', () 
     fireEvent.click(await waitFor(() => { expect(satir()?.textContent).toContain('ORN aparatı bağla'); return within(satir()!).getByRole('button', { name: 'Yapıldı' }); }, { timeout: 10000 }));
     await waitFor(() => { expect(giden).toEqual([{ tamam: true }]); });
     expect(satir()?.textContent ?? '').not.toContain('ORN aparatı bağla');
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Geri al', hidden: true }))[0]!);
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Geri al/, hidden: true }))[0]!);
     await waitFor(() => { expect(satir()?.textContent).toContain('ORN aparatı bağla'); });
     expect(giden).toHaveLength(1);
     await act(async () => { birak(new Response(JSON.stringify({ adimlar: adim(true) }), { status: 200 })); await Promise.resolve(); });
@@ -141,7 +141,7 @@ describe('tek ileti yeri ve Geri al (4870 T2)', () => {
     uyar('ORN uyarı');
     const kart = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-ay1-yuzen-kart[aria-label="ORN uyarı"]'); expect(e).not.toBeNull(); return e!; });
     expect(kart.closest('.tc-ay1-kabukta')).not.toBeNull();
-    fireEvent.click(within(geriAl()!).getByRole('button', { name: 'Geri al' }));
+    fireEvent.click(geriAl()!);
     await waitFor(() => { expect(sayi()).toBe('3'); }, { timeout: 5000 });
     expect(geriAl()).toBeNull();
   }, 40000);
@@ -156,7 +156,7 @@ describe('tek ileti yeri ve Geri al (4870 T2)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Devam etsin, geç' }));
     await waitFor(() => { expect(screen.getByRole('region', { name: 'Aktif iş emri', hidden: true }).textContent).toContain('UE-DENEME-64'); }, { timeout: 10000 });
     await waitFor(() => { expect(geriAl()).toBeNull(); });
-    expect(screen.queryAllByRole('button', { name: 'Geri al', hidden: true })).toEqual([]);
+    expect(screen.queryAllByRole('button', { name: /^Geri al/, hidden: true })).toEqual([]);
     expect(sayi()).toBe('3');
   }, 40000);
 

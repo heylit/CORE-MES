@@ -57,7 +57,7 @@ export const z5: TiklamaSenaryosu = {
     await s.adim(KOL, async () => {
       const kol = await emriOku(i, kolId);
       await f.emreGec(kol.no, 20);
-      const { elde } = await f.sayilar();
+      const { elde } = await f.malzemeSayilari();
       if (elde === 0) throw new SayiHatasi('Kolda elde', '0 değil', '0');
       const uyari = (await f.baslat()).find((u) => /eksiye/i.test(u));
       if (uyari !== undefined) throw new SayiHatasi('Kol başlarken "eksiye düştü" uyarısı', 'yok', uyari.slice(0, 200));

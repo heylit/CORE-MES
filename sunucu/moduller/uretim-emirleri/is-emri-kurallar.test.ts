@@ -11,7 +11,7 @@ import {
   BIRLESTIRME_TASLAK, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, BOLME_URETILMIS, birlestirmeIhlali, bolmeIhlali, eldekiAdet,
   katilanKollar, BIRLESME_ADIMI_BASLAMIS, BIRLESME_ADIMI_YOK, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, BIRLESME_KOL_ILERLEDI, BIRLESME_PLANI_KOLDA,
   BIRLESME_PLANI_VAR, BIRLESME_PLANI_YOK, BIRLESTIRME_EK_ADIM, BOLME_BIRLESME_ADIMI, EK_ADIM_BASLAMIS, EK_ADIM_KALDIR_BASLAMIS,
-  EK_ADIM_OP, EK_ADIM_ROTA, EK_ADIM_YERI_YOK, KOL_ALT_PARTILI, KOL_ONCEKI_BITMEDI, birlesmeBeklemeIhlali, birlesmeKaymasi, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, BIRLESME_UST_KAYIT,
+  EK_ADIM_OP, EK_ADIM_ROTA, EK_ADIM_YERI_YOK, KOL_ALT_PARTILI, KOL_ONCEKI_BITMEDI, birlesmeBeklemeIhlali, birlesmeKaymasi, bolunmeSiralari, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, BIRLESME_UST_KAYIT,
   birlesmeAdimiUstteYok, birlesmePlaniKaldirIhlali, ekAdimIhlali, ekAdimKaldirIhlali, kolBaslamaIhlali,
   DAGITIM_ADET, DAGITIM_EN_AZ, DAGITIM_EN_COK, UST_KAYIT_ISLEM, dagitimIhlali, dagitimSonrasiAna, dagitilacakAdet, ustKaydinGorunenDurumu, ustKaydinKapanisi, ustKaydinOzeti,
   IS_EMRI_YOK, ROTALI_EMIR_ADIMI, ROTASIZ_ADIM_BASLAMIS, adimAdetleri, bilesenOlabilirMi, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali,
@@ -303,6 +303,9 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.equal(dagitimIhlali(calisan, 1, [50, 50]), 'Partilerin toplamı 70 olmalı; partiler 30 adet fazla.');
     assert.deepEqual(dagitimSonrasiAna(calisan, 1, 70), { adet: 30, ustKayit: false });
     assert.deepEqual(dagitimSonrasiAna(d(), 1, 100), { adet: 0, ustKayit: true });
+    // 5192: katılmış kolun parçası partilere girmez, ana emirde sürer; sağlam getirmeyen kol ana emri açık tutmaz.
+    assert.deepEqual(dagitimSonrasiAna(d({ katilanYapti: 4, katilanGetirdi: 4 }), 1, 96), { adet: 4, ustKayit: false });
+    assert.deepEqual(dagitimSonrasiAna(d({ katilanYapti: 4, katilanGetirdi: 0 }), 1, 96), { adet: 4, ustKayit: true });
     assert.equal(dagitimIhlali({ ...calisan, bolunenIslenen: 100 }, 1, [1, 1]), 'Partilerin toplamı 0 olmalı; partiler 2 adet fazla.', 'hepsi sayıldıysa dağıtılacak yok');
     assert.match(UST_KAYIT_ISLEM, /partilerden birinde/);
   });
@@ -504,6 +507,27 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.equal(kolBaslamaIhlali(null, ustAdimlari), null, 'kol değil');
   });
 
+  test('5164 dallı rotada kol yalnız bölündüğü adımın öncüllerini bekler', () => {
+    const adim = (id: number, sira: number, onculler: number[], durum: 'tamam' | 'bekliyor' = 'bekliyor') => ({ id, sira, opNo: sira * 10, durum, onculler: onculler.map((o) => ({ id: o })) });
+    const ust = (a: 'tamam' | 'bekliyor', b: 'tamam' | 'bekliyor') => [adim(1, 1, [], a), adim(2, 2, [], b), adim(3, 3, [2]), adim(4, 4, [1, 3])];
+    assert.equal(kolBaslamaIhlali(2, ust('bekliyor', 'bekliyor')), null, 'dal başı öteki dalı beklemez');
+    assert.equal(kolBaslamaIhlali(3, ust('tamam', 'bekliyor')), KOL_ONCEKI_BITMEDI, 'aynı daldaki öncül');
+    assert.equal(kolBaslamaIhlali(3, ust('bekliyor', 'tamam')), null);
+    assert.equal(kolBaslamaIhlali(4, ust('tamam', 'tamam')), KOL_ONCEKI_BITMEDI, 'birleşme adımından bölünen kol iki dalı da bekler');
+    // Bölünme sırası kaymış veri: 4 birleşme adımını gösterir, kolun kendi adımı 20'dir.
+    assert.equal(kolBaslamaIhlali(4, ust('bekliyor', 'bekliyor'), [{ opNo: 16, sira: 1 }, { opNo: 20, sira: 2 }]), null);
+    assert.equal(kolBaslamaIhlali(4, ust('bekliyor', 'bekliyor'), [{ opNo: 30, sira: 1 }]), KOL_ONCEKI_BITMEDI);
+  });
+
+  test('5164 bölünme sırası adımıyla gider; adımı silinen kol arkasındaki ilk adıma geçer', () => {
+    const once = [{ id: 1, sira: 1 }, { id: 2, sira: 2 }, { id: 3, sira: 3 }];
+    assert.deepEqual(bolunmeSiralari(once, new Map([[1, 1], [2, 2], [3, 3], [9, 4]])), []);
+    assert.deepEqual(bolunmeSiralari(once, new Map([[1, 1], [9, 2], [2, 3], [3, 4]])), [{ eski: 2, yeni: 3 }, { eski: 3, yeni: 4 }]);
+    assert.deepEqual(bolunmeSiralari(once, new Map([[1, 1], [3, 2]])), [{ eski: 3, yeni: 2 }]);
+    assert.deepEqual(bolunmeSiralari(once, new Map([[1, 1], [2, 2]])), [], 'arkada adım yok');
+    assert.deepEqual(bolunmeSiralari(once, new Map()), [{ eski: 2, yeni: 1 }, { eski: 3, yeni: 1 }], 'sıfır ya da boş olmaz');
+  });
+
   test('4697: yalnız hatalı parçanın kolu ayarla geçilebilir; planlama kolu varken ret kalır; örtülü adımı kol tutmaz', () => {
     const adim = { opNo: 40, bagimlilik: 'bekleyen' as const };
     const kol = (hatali: 'karar' | 'rework' | null, adet = 2, birlesmeOpNo = 40) => ({ birlesmeOpNo, adet, hatali });
@@ -643,4 +667,10 @@ test('4694-1 a birleşme kayması: sıradaki bitmemiş adıma; son adım, dallı
   assert.equal(kayma(dort({ 2: { kontrolDisi: true } }), 2), null, 'kontrol adımının kendisi');
   assert.equal(kayma(dort({ 3: { kontrolDisi: true } }), 2), null, 'hedef kontrol adımı');
   assert.equal(kayma(dort(), 2, [15, 16, 20]), null, 'kolda aynı OP var');
+  // 5161: 2 ve 3 emrin kendi hatalı parçasının adımlarıdır (hatalı adım 1).
+  const karar = new Map([[200, 100], [300, 200]]);
+  const kararli = (adimlar: ReturnType<typeof adim>[]) => { const k = birlesmeKaymasi(adimlar, { sira: 1 }, new Set(), karar); return k === null ? null : [k.hedef.sira, k.kopya.map((i) => i.sira)]; };
+  assert.deepEqual(kararli(dort({ 2: { tur: 'ek' }, 3: { tur: 'rework' } })), [4, [1]], 'kalite ve tekrar adımı atlanır, kopyalanmaz');
+  assert.deepEqual(kararli(dort({ ...zincir, 2: { tur: 'ek', onculler: [] }, 4: { onculler: [{ id: 300 }] } })), [4, [1]], 'öncül listesinde tekrar, hatalı adımın yerindedir');
+  assert.deepEqual(kararli(dort({ 4: { durum: 'tamam' } })), [2, [1]], 'arkada adım kalmadı: kol rotayı kendisi bitirir');
 });

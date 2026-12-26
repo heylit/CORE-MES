@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { MrpIhtiyaciCevabi, PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
+import type { MalzemeKalaniCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { MalzemeIhtiyaciCevabi, ReceteRotaDurumCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { KaliteDurumu, KonumTuru, StokOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { parcaRevizyonuCozucusu } from '../stok/disari.ts';
@@ -101,6 +102,39 @@ describe('işlerin fasondaki malzemesi ihtiyaç hesaplarında (4889, gerçek Pos
     await tasi(ham, karantina, raf, 6, emir, { kalite: 'karar_bekliyor', hedefKalite: 'serbest' });
     await tasi(ham, karantina, karantina, 4, emir, { kalite: 'karar_bekliyor', hedefKalite: 'red' });
     assert.deepEqual(await alim(ham, [emir], 10), [4, 4, 4, 4], 'red parça ihtiyacı yeniden açar');
+  });
+
+  test('5195: Planlama ekranının alacağı satın alma ihtiyacıyla aynıdır; girişte bekleyen ve işin adıyla fasonda duran yeniden istenmez', async () => {
+    const ham = await kartAc('hammadde');
+    const [a, b] = [await isAc(ham), await isAc(ham, 6, 1)];
+    await canliyaAl(await taslaktaOner());
+    const [raf, fason, krn] = [await konum('raf_gozu'), await konum('fason'), await konum('karantina')];
+    await sahip().sorgu('UPDATE malzeme_katalog_karti SET gkk_gerekli = true WHERE no = $1', [ham]);
+    const oku = (cerez = c.yonetici) => tamam<MalzemeKalaniCevabi>(cerez, 'GET', '/plan/malzeme-kalani');
+    const olc = async (beklenen: [satinAlma: number, serbest: number, yolda: number]): Promise<void> => {
+      const { emirler, stok } = await oku();
+      assert.deepEqual([a, b].map((e) => emirler![String(e)]), [[{ kod: String(ham), dugum: null, opNo: 10, kalan: 10 }], [{ kod: String(ham), dugum: null, opNo: 10, kalan: 6 }]]);
+      const s = stok![String(ham)]!;
+      const satinAlma = (await durum().ortam!.vt.okumaTx((db) => canliPlanIhtiyaclari(db))).filter((x) => x.malzemeNo === ham).reduce((t, x) => t + Number(x.miktar), 0);
+      assert.deepEqual([satinAlma, s.serbest, s.yolda], beklenen);
+      assert.equal(Math.max(0, 16 - s.serbest - s.yolda), satinAlma);
+    };
+    await olc([16, 0, 0]);
+    await tamam(c.yonetici, 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: ham, miktar: '9', konumId: krn, parti: { tedarikciPartiNo: 'ORN-5195', dokumNo: null, sertifikaNo: null } }] });
+    await olc([7, 0, 9]);
+    const { konum: kabul, parti } = (await sahip().tek<{ konum: number; parti: number }>('SELECT konum_id AS konum, parti_id::int AS parti FROM stok_bakiye WHERE malzeme_id = $1', [ham]))!;
+    await tasi(ham, kabul, raf, 9, null, { parti, kalite: 'karar_bekliyor', hedefKalite: 'serbest' });
+    await olc([7, 9, 0]);
+    await tasi(ham, raf, fason, 5, a, { parti });
+    await olc([7, 4, 5]);
+    await tasi(ham, raf, fason, 4, null, { parti });
+    await olc([11, 0, 5]);
+    const rol = (await sahip().tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('test_kalan_okur', 'test_kalan_okur') RETURNING id"))!.id;
+    await sahip().sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'plan.planlama-oku')", [rol]);
+    await kisiEkle('kalanokur', rol);
+    assert.deepEqual(await oku(await girisCerezi('kalanokur')), { emirler: null, stok: null }, 'stoğu okuyamayana miktar gitmez');
+    await sahip().sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'sayfa.stok')", [rol]);
+    assert.ok((await oku(await girisCerezi('kalanokur'))).emirler !== null);
   });
 
   test('F10, F11, F12: A işinin malzemesi fasondayken raftaki B işine yeter; iş adı olmadan giden ihtiyacı karşılamaz', async () => {

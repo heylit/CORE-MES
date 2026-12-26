@@ -12,10 +12,12 @@ import {
   elleAdimIhlali, elleAsimIletisi, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleZamanlari, sonrakiAsimIhlali, type ElleZamanlari,
 } from './elle-hareket-kurallar.ts';
 import { grupla, adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
+import { hurdaTabaniniKoru } from './hurda-tabani.ts';
 import { adimaGiren, adimliListe, emirdenGiren, fasonaGidenleKoru, fasonSayaclari, oncekiAdim, topluGirenOkumasi } from './is-emri-servis.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { fasonSiparisleri } from './fason-siparis.ts';
+import { hammaddeOnceSorusu } from './hammadde-once.ts';
 import { elleEngelIzleri, elleEngelleriyle, elleEngelNoktasi, elleEylemi } from './kural-gecisi.ts';
 import { lotSiniriniDenetle } from './lot-siniri.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
@@ -104,6 +106,7 @@ export async function elleHareketYaz(
   const ilkParca = ilkParcaCozucusu === null ? undefined : await ilkParcaCozucusu(db, adim.id, adim.istasyonId);
   const aralik = zaman.aralik === null ? null : { bas: iso(zaman.aralik.bas), bit: iso(zaman.aralik.bit) };
   const kapsam = { adim: adim.id, makineId, ...(aralik === null ? { kullanimsiz: true } : {}) };
+  const hammaddeyiSor = await hammaddeOnceSorusu(db, { id, urunId: e.malzemeNo }, g);
   const uyarilar: (string | null)[] = [];
   let oneCekilen: string | null = null;
   let acikKaldi: string | null = null;
@@ -131,6 +134,7 @@ export async function elleHareketYaz(
       const saglam = { tur: 'saglam' as const, adet: g.saglam };
       uyarilar.push((await servis.kayitAniyla(db, sayimAni, () => servis.emirSayim(db, g.operatorId, id, saglam, { isEmriId: adim.id, ilkParca }), kapsam)).uyari);
     }
+    await hammaddeyiSor();
     if (secenek.bitir === true || once + g.saglam + g.hurda === giren) {
       const b = await kendiligindenBitir(db, g.operatorId, id, adim.id, sayimAni, kapsam);
       acikKaldi = b.acikKaldi;
@@ -305,7 +309,7 @@ export async function elleDuzelt(db: Db, kullanici: Kullanici, id: number, g: El
   if (g.notr === true && b.etkin.adet === 0) throw cakisma(DUZELT_NOTR_ZATEN);
   const once = await girenAsimlari(db, id, await s.isEmirleriGetir(db, [id]));
   // 4657: öncülün sağlamı fasona gidenin altına inmez (emir kilidi duzeltmeHazirla'da alındı).
-  const r = await fasonaGidenleKoru(db, id, () => duzeltmeUygula(db, kullanici, id, b, g));
+  const r = await hurdaTabaniniKoru(db, id, () => fasonaGidenleKoru(db, id, () => duzeltmeUygula(db, kullanici, id, b, g)));
   await netDenetle(db, id, [b.isEmriId], once);
   return r;
 }
@@ -387,10 +391,10 @@ export async function elleYenidenYaz(db: Db, kullanici: Kullanici, id: number, g
     if (canli) haric = k; else await s.kullanimlariSifirla(db, k, kullanici.id);
   }
   const { uretimEmriId, ...yeni } = g.yeni;
-  const { r, notr } = await fasonaGidenleKoru(db, id, async () => {
+  const { r, notr } = await hurdaTabaniniKoru(db, id, () => fasonaGidenleKoru(db, id, async () => {
     const r = await servis.elleHaricKullanimlarla(db, haric, () => elleHareketGir(db, kullanici, uretimEmriId, yeni, { isEmriId: b.isEmriId, adet: b.etkin.adet }));
     return { r, notr: await duzeltmeUygula(db, kullanici, id, b, { adet: 0, hurdaNedeniId: null, neden: g.neden }) };
-  });
+  }));
   await netDenetle(db, id, [b.isEmriId], once);
   const uyarilar = [r.uyari, notr.uyari, haric.length === 0 ? null : YENIDEN_YAZ_SURE_ESKIDE].filter((u): u is string => u !== null);
   return { hareketId: r.hareketId, uyari: uyarilar.length === 0 ? null : uyarilar.join(' ') };

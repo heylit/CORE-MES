@@ -8,12 +8,12 @@ import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { revizyonParalelOplari, urunAgaci, yururluktekiRevizyonId } from '../rota/disari.ts';
 import { malzemeGelisTarihleri } from '../satin-alma/disari.ts';
 import { artanIhtiyacParcalari, girisKontroluBekleyenleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
-import { acikEmirCiktilari, acikEmirKimlikleri, emirAdimlari, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
-import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, emirlerinParalelOplari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type HazirLot, type LotAdayEmri, type MrpGirdisi, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
+import { acikEmirCiktilari, acikEmirlerVeUstler, emirAdimlari, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, emirlerinParalelOplari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type HazirLot, type LotAdayEmri, type MrpGirdisi, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
 
 // Stok ve satın almanın kendi okuma uçlarındaki işlemler (stok/uclar.ts OKUMA, satin-alma/uclar.ts).
-const STOK_OKUR: readonly Islem[] = ['sayfa.stok', ...STOK_ISLEMLERI];
+export const STOK_OKUR: readonly Islem[] = ['sayfa.stok', ...STOK_ISLEMLERI];
 const SATIN_ALMA_OKUR: readonly Islem[] = ['satin-alma.oku', 'satin-alma.yaz'];
 const birini = (k: Kullanici, l: readonly Islem[]) => l.some((i) => islemVarMi(k, i));
 
@@ -117,14 +117,17 @@ export async function revizyonluStoklar(db: Db, nolar: number[], turler: Readonl
 export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now()): Promise<MrpIhtiyaciCevabi> {
   const stokGorunur = birini(kullanici, STOK_OKUR);
   const satinAlmaGorunur = birini(kullanici, SATIN_ALMA_OKUR);
-  const emirler = await acikEmirKimlikleri(db);
-  const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, emirler.map((e) => e.id));
+  const { emirler, ustler } = await acikEmirlerVeUstler(db);
+  const okunan = [...emirler, ...ustler].map((e) => e.id);
+  const sarflar = await ihtiyacaVerilen(db, okunan);
+  const ihtiyaclar = ustKayitIhtiyaclari(await emirlerinMalzemeIhtiyaci(db, okunan), await emirAdimlari(db, ustler.map((e) => e.id)), ustler.map((e) => e.id), sarflar);
   const yerler = (await yerlesimler(db, null)).filter((y) => y.isEmriId >= 0);
   const bilgi = await isEmriPlanBilgileri(db, yerler.map((y) => y.isEmriId));
+  const ustNolar = new Set(ustler.map((e) => e.id));
   const baslangiclar = new Map<string, number>();
   for (const y of yerler) {
     const b = bilgi.get(y.isEmriId);
-    if (!b) continue;
+    if (!b || ustNolar.has(b.uretimEmriId)) continue;
     const k = `${b.uretimEmriId}:${b.opNo}`;
     baslangiclar.set(k, Math.min(baslangiclar.get(k) ?? Infinity, y.baslangic.getTime()));
   }
@@ -132,8 +135,9 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
   const kartlar = await malzemeOzetleri(db, dogrudan);
   const sahipsiz = await sahipsizLotlariOku(db, stokGorunur);
   const temel: Omit<MrpGirdisi, 'agaclar' | 'serbest' | 'disarida' | 'kritik' | 'gelisler'> = {
-    emirler: emirler.map((e) => ({ id: e.id, no: e.emirNo, baslama: e.baslama === null ? null : Date.parse(e.baslama) })),
-    ihtiyaclar, sarflar: await ihtiyacaVerilen(db, emirler.map((e) => e.id)), baslangiclar, kartlar,
+    // Üst kaydın günü yoktur: stok önce günü belli işe gider.
+    emirler: [...emirler.map((e) => ({ id: e.id, no: e.emirNo, baslama: e.baslama === null ? null : Date.parse(e.baslama) })), ...ustler.map((e) => ({ id: e.id, no: e.emirNo, baslama: null }))],
+    ihtiyaclar, sarflar, baslangiclar, kartlar,
     uretimArzlari: await uretimArzlariOku(db, dogrudan, yerler),
     hazirLotlar: await hazirLotlariOku(db, emirler.map((e) => e.id), sahipsiz),
   };

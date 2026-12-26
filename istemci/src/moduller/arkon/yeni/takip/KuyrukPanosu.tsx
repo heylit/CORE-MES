@@ -1,6 +1,6 @@
 import { DurumKutusu } from '../../../../ortak/arayuz/index.ts';
-import { istasyonBul, tabletIstasyonu } from '../cekirdek/tesis.ts';
-import { yerel } from '../cekirdek/yerel.ts';
+import { acilanIstasyon } from '../cekirdek/gecici-istasyon.ts';
+import { istasyonBul } from '../cekirdek/tesis.ts';
 import { IsMerkeziSuzgeci, useTesisSecimi } from '../pano/ortak.tsx';
 import { useArkon } from '../veri/baglam.ts';
 import { IsPanosu } from './IsPanosu.tsx';
@@ -13,7 +13,7 @@ export function KuyrukPanosu({ ilkKapsam, merkezli = false }: { ilkKapsam?: Kaps
   const { ayarlar, kisi, yetkiVar } = useArkon();
   const { tesis } = ayarlar;
   const [wc, wcYaz, ortakTesis] = useTesisSecimi('planWc');
-  const v = useIsTakibi(tabletIstasyonu(tesis, yerel.oku<string>('station'), kisi, yetkiVar('prod.station')) || null);
+  const v = useIsTakibi(acilanIstasyon(tesis, kisi, yetkiVar('prod.station')) || null);
   const icerik = v.data !== undefined
     ? <IsPanosu veri={v.data} ilkKapsam={ilkKapsam} suz={!merkezli || wc === '' ? undefined : (s) => istasyonBul(tesis, s.istasyon).wc === wc} />
     : v.isError ? <DurumKutusu durum="hata" hata={v.error} mesaj="İşler okunamadı." yenile={() => void v.refetch()} /> : <DurumKutusu durum="yukleniyor" />;

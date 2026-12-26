@@ -1,8 +1,8 @@
 import { expect, panelKapali, test, yazi130 } from './ortak.ts';
 import type { Locator, Page } from '@playwright/test';
 
-// 4696: iş kartında uzun değer yerini bozmaz: emir no ve operasyon tireden ya da kelime ortasından bölünmez, etiketler kesilmez, alanlar tek
-// sıradadır; uzun parça adı en çok iki satıra iner. Paket ve adım durumu tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
+// 4696: iş kartında uzun değer yerini bozmaz: emir no bölünmez, değerler kesilmez, birbirine binmez;
+// uzun parça adı en çok iki satıra iner. Paket ve adım durumu tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
 type Veri = 'olagan' | 'uzun';
 const paket = (veri: Veri) => ({
   id: 'ekran-serit-99300', no: veri === 'uzun' ? 'ORN-010102_2026-26-11-031-EK-02' : 'ORN-010102_2026-26-11-031', opType: 'cnc', st: {},
@@ -39,19 +39,21 @@ async function kartAc(page: Page, genislik: number, veri: Veri, buyuk: boolean, 
 
 const satirSay = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].filter((k) => k.width > 1).map((k) => Math.round(k.top / 4))).size; };
 
-async function kesilmez(kart: Locator, alanlar: readonly string[]): Promise<void> {
+async function kesilmez(kart: Locator): Promise<void> {
   await expect(async () => {
-    const olcu = await kart.locator('.tc-ik-alan').evaluateAll((l) => l.map((a) => {
-      const e = a.querySelector<HTMLElement>(':scope > small')!, v = a.querySelector<HTMLElement>(':scope > :is(b, h2)')!;
-      return { ad: e.textContent, yatay: v.scrollWidth - v.clientWidth, dikey: v.scrollHeight - v.clientHeight, etiket: e.scrollWidth - e.clientWidth, top: Math.round(e.getBoundingClientRect().top) };
-    }));
-    expect(olcu.map((o) => o.ad)).toEqual(alanlar);
-    for (const o of olcu) {
-      expect(o.yatay, `${o.ad ?? ''} değeri yatayda kesiliyor`).toBeLessThanOrEqual(1);
-      expect(o.dikey, `${o.ad ?? ''} değeri dikeyde kesiliyor`).toBeLessThanOrEqual(2);
-      expect(o.etiket, `${o.ad ?? ''} etiketi kesiliyor`).toBeLessThanOrEqual(0);
-    }
-    expect(new Set(olcu.map((o) => o.top)).size, 'alanlar tek sıra değil').toBe(1);
+    const olcu = await kart.evaluate((k) => {
+      const dis = k.getBoundingClientRect();
+      const l = [...k.querySelectorAll<HTMLElement>('.tc-ie-ad > b, .tc-ie-kimlik > *')].map((e) => {
+        // Dokunma alanını büyüten ::after kutudan taşar (scrollWidth onu sayar); yazının kendisi ölçülür.
+        const y = document.createRange(); y.selectNodeContents(e);
+        return { ad: (e.textContent ?? '').trim(), yatay: y.getBoundingClientRect().right - e.getBoundingClientRect().right, r: e.getBoundingClientRect() };
+      });
+      return {
+        tasan: l.filter((x) => x.yatay > 1 || x.r.right > dis.right + 1 || x.r.bottom > dis.bottom + 1).map((x) => x.ad),
+        binen: l.flatMap((a, i) => l.slice(i + 1).filter((b) => a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1).map((b) => `${a.ad} / ${b.ad}`)),
+      };
+    });
+    expect(olcu).toEqual({ tasan: [], binen: [] });
   }).toPass({ timeout: 10_000 });
 }
 
@@ -71,21 +73,26 @@ test.describe('iş kartı', () => {
     test(`${String(d.genislik)} genişlikte ${d.veri} veride${d.buyuk ? ' %130 yazıda' : ''} değer, kod ve etiket kesilmez`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
       const kart = await kartAc(page, d.genislik, d.veri, d.buyuk, ac);
-      // 4870: dik tablet telefonla aynı düzendedir; hedef sayaçta, adım sırası operasyonun yanında yazar.
-      await kesilmez(kart, d.genislik < 1024 ? ['Üretim emri', 'Operasyon · adım 1/1'] : ['Üretim emri', 'Operasyon', 'Hedef']);
-      expect(await kart.locator('.tc-ik-alan h2').evaluate(satirSay), 'emir no bölünüyor').toBe(1);
-      expect(await kart.locator('.tc-ik-ad').evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)), 'parça adı').toBeLessThanOrEqual(2.1);
+      await kesilmez(kart);
+      expect(await kart.locator('.tc-ie-kimlik h2').evaluate(satirSay), 'emir no bölünüyor').toBe(1);
+      expect(await kart.locator('.tc-ie-ad > b').evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)), 'parça adı').toBeLessThanOrEqual(2.1);
+      // Menü açık dar tablette uzayan kart tuş sütununu ezmez.
+      const binen = await page.locator('.tc-ie-eylemler button').evaluateAll((l) => {
+        const k = l.map((e) => ({ ad: (e.textContent ?? '').trim(), r: e.getBoundingClientRect() })).filter(({ r }) => r.height > 0);
+        return k.flatMap((a, i) => k.slice(i + 1).filter((b) => a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1).map((b) => `${a.ad} / ${b.ad}`));
+      });
+      expect(binen, 'tuşlar üst üste biniyor').toEqual([]);
       if (d.veri === 'uzun') { await expect(kart).toContainText('Rev 01'); await expect(kart).not.toContainText('Rev Rev'); }
     });
   }
 
-  // İşaretler kartın içindedir ama kart düğme değildir (iç içe düğme olmaz).
-  test('kart düğme değildir; Rota işareti İş ayrıntısını Rota sekmesinde açar', async ({ page, ac }, bilgi) => {
+  // Adlar kartın içinde düğmedir ama kart düğme değildir (iç içe düğme olmaz).
+  test('kart düğme değildir; operasyon İş ayrıntısını Rota sekmesinde açar', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
     await panelKapali(page);
     const kart = await kartAc(page, 1280, 'olagan', false, ac);
     await expect(kart.locator('button button')).toHaveCount(0);
-    await kart.locator('.tc-ay1-isaret', { hasText: /^Rota/ }).click();
+    await kart.getByRole('button', { name: /^Operasyon .* · rotayı aç$/ }).click();
     await expect(page.getByRole('dialog', { name: /^İş ayrıntısı · / }).getByRole('tab', { name: /Rota/ })).toHaveAttribute('aria-selected', 'true');
   });
 });

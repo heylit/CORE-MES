@@ -397,6 +397,7 @@ describe('4931 D2b: ileri tarihli vardiya düzeni plan motorunda', () => {
     assert.deepEqual([y(0, 480, 480), y(480, 600), y(479, 600), y(60, 500), y(60, 481), y(1020, 1100)], [false, true, false, true, false, true]);
     assert.deepEqual([y(400, 600, 140), y(400, 600, 141), y(400, 600, 142)], [false, false, true], 'arası kapalı 60 dakika sayılmaz, pay 1 dakikadır');
     assert.deepEqual([y(-300, 100, 400), y(-300, 100, 402), y(-300, -5), y(-300, 500)], [false, true, false, true], 'başlamış iş: başı ve geçmiş dakikası sorulmaz');
+    assert.deepEqual([y(480, 600, 60), y(481, 600, 60), y(480, 600, 62), y(481, 600, 58)], [false, true, true, true], 'son dakikada başlayan iş kapanışa yuvarlanır');
     assert.equal(kapaliSaatte(null, { baslangic: 480, bitis: 600 }, 500, 1), false, 'takvimi olmayan kaynak');
     assert.deepEqual([...isiksizTezgahlar({ D: { tezgahlar: [{ id: '100', isiksiz: true }, { id: 101, isiksiz: false }, null] } }), ...isiksizTezgahlar(null), ...isiksizTezgahlar({ D: null })], ['makine:100']);
   });

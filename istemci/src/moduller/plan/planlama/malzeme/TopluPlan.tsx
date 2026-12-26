@@ -8,7 +8,7 @@ import { gunYaz, kovaBasi, saatOku, sayiYaz, sonrakiKova, type PlanSatiri } from
 import type { ListeDurumu } from './liste.ts';
 import { matrisDurumu, stokYeterGunu, stokYeterMetni, STOK_UFKU, ufukOzeti } from './matris.ts';
 import {
-  TOPLU_DUZENLER, acikTalepler, gunlukTuketim, isoGun, sutunHucresi, sutunlar, teslimler,
+  TOPLU_DUZENLER, acikTalepler, dusulemeyenTalepler, gunlukTuketim, isoGun, sutunHucresi, sutunlar, teslimler,
   type GunHucresi, type Sutun, type TopluDuzen, type TuketimSatiri,
 } from './toplu-talep.ts';
 
@@ -34,6 +34,8 @@ export interface TopluPlanOzellikleri {
   simdi: number;
   dar: boolean;
   stok: (kod: string) => number | null;
+  // Stoğa katılan ama elde olmayan kısım (kabulde ya da fasonda); yalnız yazıda ayrılır.
+  yolda: (kod: string) => number;
   malzemeAdi: (kod: string) => string;
   birim: (kod: string) => string;
   kart: (kod: string) => KartBilgisi | null;
@@ -47,6 +49,8 @@ export interface TopluPlanOzellikleri {
   // 1024 altı: durum ve Talep malzeme adının altına iner, sütun sayısı 7 gündür.
   orta: boolean;
   talepAcar: boolean;
+  // İşe verilen malzeme okunamadı: miktar fazla olabilir, seçim boş gelir ve toplu talep çizilmez; satırdan tek tek açılır.
+  topluYok?: boolean;
   // Testler için: açık talepler (malzeme no -> miktar). Verilmezse termin takibinden okunur.
   talepler?: ReadonlyMap<string, number> | null;
 }
@@ -59,21 +63,27 @@ function Segment<A extends string>({ etiket, secenekler, secili, sec }: { etiket
   );
 }
 
-export function useAcikTalepler(verilen: ReadonlyMap<string, number> | null | undefined): ReadonlyMap<string, number> | null | undefined {
-  const [m, mYaz] = useState<ReadonlyMap<string, number> | null | undefined>(verilen);
+export type AcikTalepler = ReadonlyMap<string, number>;
+// Açık taleplerin okunması; talepler okunuyorsa undefined, okunamadıysa null.
+export function useTalepTakibi(etkin = true): { talepler: AcikTalepler | null | undefined; dusulemeyen: ReadonlyMap<string, string> } {
+  const [m, mYaz] = useState<ReturnType<typeof useTalepTakibi>>({ talepler: undefined, dusulemeyen: new Map() });
   useEffect(() => {
-    if (verilen !== undefined) return undefined;
+    if (!etkin) return undefined;
     let bitti = false;
     api.get<TedarikTerminleriCevabi>('/satin-alma-tedarik-terminleri').then(
-      (c) => { if (!bitti) mYaz(acikTalepler(c.takip ?? [])); },
-      () => { if (!bitti) mYaz(null); },
+      (c) => { if (!bitti) mYaz({ talepler: acikTalepler(c.takip ?? []), dusulemeyen: dusulemeyenTalepler(c.takip ?? []) }); },
+      () => { if (!bitti) mYaz({ talepler: null, dusulemeyen: new Map() }); },
     );
     return () => { bitti = true; };
-  }, [verilen]);
-  return verilen !== undefined ? verilen : m;
+  }, [etkin]);
+  return m;
+}
+export function useAcikTalepler(verilen: AcikTalepler | null | undefined): AcikTalepler | null | undefined {
+  const { talepler } = useTalepTakibi(verilen === undefined);
+  return verilen !== undefined ? verilen : talepler;
 }
 
-export function TopluPlan({ satirlar, taban, simdi, dar, orta, stok, malzemeAdi, birim, kart, emirNo, durum, gelisler, siparisGunu, ayrinti, talepAcar, talepler: verilen }: TopluPlanOzellikleri) {
+export function TopluPlan({ satirlar, taban, simdi, dar, orta, stok, yolda, malzemeAdi, birim, kart, emirNo, durum, gelisler, siparisGunu, ayrinti, talepAcar, topluYok = false, talepler: verilen }: TopluPlanOzellikleri) {
   const git = useNavigate();
   const talepler = useAcikTalepler(verilen);
   const bugun = kovaBasi(taban, 'gun', simdi);
@@ -106,8 +116,9 @@ export function TopluPlan({ satirlar, taban, simdi, dar, orta, stok, malzemeAdi,
   // Talep kalemi malzeme no ister; no'su sayı olmayan malzeme seçilemez.
   const secilebilir = eksikler.filter((s) => Number.isSafeInteger(Number(s.kod)));
   const secilebilirMi = (kod: string): boolean => secilebilir.some((s) => s.kod === kod);
-  // Varsayılan seçim eksiği olan malzemelerdir; kullanıcı değiştirince onunki geçer.
-  const secili = secim ?? new Set(secilebilir.map((s) => s.kod));
+  // Varsayılan seçim eksiği olan malzemelerdir; kullanıcı değiştirince onunki geçer. Açık talepler bilinmeden seçim boştur: talebi olan
+  // malzemeyi yeniden isterdi.
+  const secili = secim ?? new Set(talepler == null ? [] : secilebilir.map((s) => s.kod));
   const nSayi = Math.max(1, Math.min(366, Math.floor(Number(n)) || 1));
   const secilenler = secilebilir.filter((s) => secili.has(s.kod));
   const plan = secilenler.map((s) => ({ s, l: teslimler(s, taban, duzen, nSayi, bas) }));
@@ -261,7 +272,7 @@ export function TopluPlan({ satirlar, taban, simdi, dar, orta, stok, malzemeAdi,
                           <b>{malzemeAdi(s.kod) || s.kod}</b>
                           <span><span className="mono tc-pyz-kucuk tc-pyz-tp-kod">{kart(s.kod)?.kod ?? s.kod}</span>
                             {s.talepte > ESIK && <> <Rozet ton="bilgi" gorunum="cizgi">{`talepte ${miktar(s.talepte, s.kod)}`}</Rozet></>}</span>
-                          <span className="tc-pyz-kucuk">{`Stokta ${st === null ? '—' : miktar(st, s.kod)} · Stok yeter: `}<b className="mono">{b.yeter}</b></span>
+                          <span className="tc-pyz-kucuk">{`Stokta ${st === null ? '—' : miktar(st - yolda(s.kod), s.kod)}${st !== null && yolda(s.kod) > ESIK ? `, kabulde ya da fasonda ${miktar(yolda(s.kod), s.kod)}` : ''} · Stok yeter: `}<b className="mono">{b.yeter}</b></span>
                           {orta && durumHucresi(s, eksikVar)}
                           <button type="button" className="tc-pyz-tp-ac" onClick={() => { ayrinti(s.kod); }}>Ayrıntı</button>
                         </span>
@@ -302,7 +313,7 @@ export function TopluPlan({ satirlar, taban, simdi, dar, orta, stok, malzemeAdi,
         sayılabilir. Talebi topla: seçili malzemelerin aralıktaki eksiği günlük, haftalık, aylık, her N günde bir ya da tek teslim olarak kaleme döner; teslim tarihi grubun ilk eksik günüdür;
         talep formu dolu açılır, gönderilene kadar satın almaya gitmez. {tablo.gunler.length > kolonlar.length ? 'Uzun aralıkta sütunlar haftalık toplanır.' : ''}
       </p>
-      {talepAcar && secilenler.length > 0 && (
+      {talepAcar && !topluYok && secilenler.length > 0 && (
         <div className="tc-pyz-tp-serit" data-dar={dar ? '' : undefined} role="region" aria-label="Toplu talep">
           <span>{dar ? `${String(secilenler.length)} malzeme · ${String(kalemSayisi)} kalem` : `${String(secilenler.length)} malzeme · ${String(kalemSayisi)} kalem (${TOPLU_DUZENLER.find((d) => d[0] === duzen)?.[1].toLocaleLowerCase('tr-TR') ?? ''})`}</span>
           <span className="tc-pyz-tp-grup">

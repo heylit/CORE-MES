@@ -1845,7 +1845,7 @@ test('Kokpit 3B: tezgâh çoksa yalnız yükü olan tezgâhlar çizilir, düğme
   expect(ag.yazmalar).toEqual([]);
 });
 
-// 3282 1b, 3561: Ayarlar artık Planlama ayarları sayfasıdır; değişiklik önce etkisiyle gösterilir (değerlendirme ucu, plan-uygula),
+// 3282 1b, 3561: Ayarlar artık Ayarlar ve raporlar sayfasıdır; değişiklik önce etkisiyle gösterilir (değerlendirme ucu, plan-uygula),
 // Uygula planı taslağa alır. Kokpit'in Araçlar menüsündeki Ayarlar bu sayfaya gider. Sunucu cevapları uydurmadır.
 test('Kokpit 3282 1b: Araçlar > Ayarlar sayfaya gider; dondurma değişir, etkisi önce ve sonra görünür, Uygula; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   const t = await taslakSunucusu(page);
@@ -1859,7 +1859,7 @@ test('Kokpit 3282 1b: Araçlar > Ayarlar sayfaya gider; dondurma değişir, etki
   await gorunumAc(kokpit);
   await arac(kokpit, 'Ayarlar');
   await expect(page).toHaveURL(/\/plan\/ayarlar/);
-  await page.goto('/plan/ayarlar?bolum=zaman');
+  await page.goto('/plan/ayarlar?yer=zaman');
   const sayfa = page.locator('.tc-pya');
   await expect(sayfa).toBeVisible({ timeout: 20_000 });
   const dondurma = sayfa.getByLabel(/Dondurulmuş bölge/);
@@ -1886,14 +1886,14 @@ test('Kokpit 3282 1b: Araçlar > Ayarlar sayfaya gider; dondurma değişir, etki
   expect(ag.hatalar).toEqual([]);
 });
 
-// 3561 Z4: çalışma açıkken Planlama ayarları: Kontrol (farklı satırlı), Zaman (yapışık çubuk), Kısıtlar, Öncelik ve bedel; her genişlikte taşma yok.
+// 3561 Z4: çalışma açıkken ayar yerleri: Kontrol (farklı satırlı), Zaman (yapışık çubuk), Kısıtlar, Öncelik ve bedel; her genişlikte taşma yok.
 test('Planlama ayarları 3561: çalışma açıkken Kontrol, Zaman çubuğu, Kısıtlar ve Öncelik görünür; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   await taslakSunucusu(page);
   await page.route('**/api/plan/motor-ayarlari', (r) => json(r, {
     guncel: { surumId: null, degerler: { amac: 'sirali', eksikStok: 'varsay', kural: 'atcs', ogrenme: 'kapali', acilPay: 0.05, bolmeKip: 'otomatik', bolmeMaks: 3 }, yazan: null, zaman: null }, taslak: null,
   }));
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
-  await ac('/plan/ayarlar?bolum=zaman');
+  await ac('/plan/ayarlar?yer=zaman');
   const sayfa = page.locator('.tc-pya');
   await expect(sayfa).toBeVisible({ timeout: 20_000 });
   const ad = bilgi.project.name;
@@ -1909,19 +1909,20 @@ test('Planlama ayarları 3561: çalışma açıkken Kontrol, Zaman çubuğu, Kı
   await expect(sayfa.getByText('Dondurulmuş bölge: 4 sa → 8 sa')).toBeVisible();
   await cek('zaman-cubuk');
   const gec = async (adi: RegExp, bolum: string): Promise<void> => {
-    if (!(await page.getByRole('navigation', { name: 'Ayar grupları' }).isVisible())) await page.getByRole('link', { name: /Gruplar/ }).first().click();
-    await page.getByRole('navigation', { name: 'Ayar grupları' }).getByRole('link', { name: adi }).first().click();
-    await expect(page).toHaveURL(new RegExp(`bolum=${bolum}`));
+    const liste = page.getByRole('navigation', { name: 'Ayarlar ve raporlar', exact: true });
+    if (!(await liste.isVisible())) await page.getByRole('link', { name: 'Bütün ayarlar' }).click();
+    await liste.getByRole('link', { name: adi }).click();
+    await expect(page).toHaveURL(new RegExp(`yer=${bolum}$`));
   };
-  await gec(/Kontrol/, 'kontrol');
+  await gec(/^Bütün plan ayarları/, 'kontrol');
   await expect(sayfa.getByRole('table')).toBeVisible();
   await expect(sayfa.getByText('Dondurulmuş bölge').first()).toBeVisible();
   await cek('kontrol');
-  await gec(/Kısıtlar/, 'kisitlar');
+  await gec(/^Uyulacak kurallar/, 'kisit');
   await expect(sayfa.getByRole('heading', { name: 'Açılıp kapanan kısıtlar' })).toBeVisible();
   await cek('kisitlar');
-  await gec(/Öncelik ve bedel/, 'oncelik');
-  await expect(sayfa.getByRole('heading', { name: /Öncelik ve bedel/ })).toBeVisible();
+  await gec(/^Öncelik ve bedel/, 'oncelik');
+  await expect(page.getByRole('heading', { name: 'Öncelik ve bedel', level: 2 })).toBeVisible();
   await cek('oncelik');
 });
 

@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { istekBoyutlari } from '#cekirdek/istek-olcumu.ts';
+import { yineDeKaydet } from '../../test-ortak.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
@@ -123,7 +124,7 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
   const secim = async (siparisId: number) => satisSevkleriCevabi.parse(tamam(await istek('GET', `/finans/satis-sevkleri?siparisId=${String(siparisId)}`))).sevkler;
   const faturala = (siparisId: number, bag: object) => {
     sayac += 1;
-    return istek<{ belge: unknown }>('POST', '/finans/belgeler/ekle', {
+    return yineDeKaydet((g) => istek<{ belge: unknown }>('POST', '/finans/belgeler/ekle', g), {
       yon: 'gelir', tur: 'fatura', kategori: 'urun_satisi', firmaId, belgeNo: `ORN-SF-${String(sayac)}`, aciklama: null, belgeTarihi: bugun(), vade: bugun(),
       paraBirimi: 'TRY', kur: 1, tutar: 100, kdvOrani: 20, siparisId, ...bag,
     });
@@ -754,6 +755,35 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
     const hareketsiz = await yanlisKalem();
     await o().sahip.sorgu("UPDATE uretim_emri SET emir_no = emir_no || '-E' WHERE id = $1", [hareketsiz.emirId]);
     assert.deepEqual(await nedeni(hareketsiz.kalemId), [null, 'Çıkışın stok hareketi yok; kaç adet çıktığı bilinmiyor.']);
+  });
+
+  test('eski kayıtlar (4726): geri alınmış çıkış doğru adede sayılmaz, red parça sayılır; işiyle faturalanan araçlı sevk elle bakılır', async () => {
+    const eskit = async (e: { emirId: number; kalemId: number }) => { await saglamEkle(e.emirId, 2); await bitir(e.emirId); await eskiYanlis(e.emirId, e.kalemId, 4); return eskisi(e.kalemId); };
+    const donen = await erkenKalem('firma');
+    tamam(await cikis(donen.kalemId));
+    tamam(await geriAl(donen.kalemId));
+    tamam(await cikis(donen.kalemId));
+    assert.deepEqual([(await eskit(donen))?.dogru, (await eskisi(donen.kalemId))?.elleNedeni], ['2', null]);
+
+    const redli = await erkenKalem('firma');
+    tamam(await cikis(redli.kalemId));
+    await o().sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
+      await db.sorgu("UPDATE stok_hareketi SET aciklama = aciklama || ' · red parça' WHERE uretim_emri_id = $1 AND cikis_nedeni = 'sevk'", [redli.emirId]);
+      await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
+    });
+    assert.deepEqual([(await eskit(redli))?.dogru, (await eskisi(redli.kalemId))?.elleNedeni], ['2', null]);
+
+    const aracli = await erkenKalem('biz');
+    const isId = tamam(await iseCevir(aracli.kalemId)).is.id;
+    tamam(await istek('POST', `/sevkiyat/isler/${String(isId)}/tetikle`));
+    tamam(await cikis(aracli.kalemId));
+    tamam(await isDurumu(isId, 'tamamlandi'));
+    assert.equal((await eskit(aracli))?.elleNedeni, null);
+    const f = belgeCevabi.parse(tamam(await faturala(aracli.siparisId, { sevkiyatIsiId: isId }))).belge;
+    const x = await eskisi(aracli.kalemId);
+    assert.deepEqual([x?.faturali, x?.elleNedeni], [true, `Sevk faturalanmış (${f.belgeNo!}); önce faturayı iptal edin ya da iade kesin.`]);
+    assert.equal((await duzelt({ kimlik: aracli.kalemId, simdi: '4', dogru: '2' })).durum, 409);
   });
 
   test('eski kayıtlar (4726): siparişsiz emirde yalnız kalem düzelir; çıkışı geri alma ile yarışta kalemler sağlamı aşmaz; liste satır başına sorgu açmaz', async () => {

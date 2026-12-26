@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bozulmus } from './bozmalar.ts';
 import type { Bozma } from './bozmalar.ts';
+import { kayitliDiziler } from './diziler.ts';
+import type { KayitliDizi } from './diziler.ts';
 import { havuzda } from './havuz.ts';
 import { kesintiKos } from './kesinti.ts';
 import type { KesintiTuru } from './kesinti.ts';
@@ -54,22 +56,25 @@ export function bozukAgacAc(kok: string): { yol: string; boz(b: Bozma): (() => v
 }
 
 const anahtar = (i: Ihlal): string => `${i.kural} | ${i.yer}`;
-const denemeler = (b: Bozma): { tohum: number; tur: KesintiTuru | null }[] =>
-  (b.yol === 'dizi' ? sinavTohumlari(b.kural).map((tohum) => ({ tohum, tur: null })) : sinavTohumlari(b.kural).flatMap((tohum) => SINAV_KESINTILERI.map((tur) => ({ tohum, tur }))));
+interface Deneme { ad: string; tohum: number; tur: KesintiTuru | null; dizi: KayitliDizi | null }
+// Önce bu bozma için kurulmuş dizi, sonra tohumlar.
+export const denemeler = (b: Bozma, kayitli: readonly KayitliDizi[] = kayitliDiziler()): Deneme[] => [
+  ...kayitli.filter((d) => d.sinar === b.no).map((d) => ({ ad: `dizi ${d.ad}`, tohum: d.tohum, tur: d.ayniAnda ? 'ayni-anda' as const : null, dizi: d })),
+  ...sinavTohumlari(b.kural).flatMap((tohum) => (b.yol === 'dizi' ? [null] : SINAV_KESINTILERI).map((tur) => ({ ad: `tohum ${String(tohum)}${tur === null ? '' : ` ${tur}`}`, tohum, tur, dizi: null }))),
+];
 
-async function dene(s: Sinanan, kopya: KopyaVt, ad: string, d: { tohum: number; tur: KesintiTuru | null }, adimSayisi: number): Promise<Ihlal[]> {
-  if (d.tur !== null) return (await kesintiKos({ sinanan: s, kopya, ad, tur: d.tur, tohum: d.tohum })).ihlaller;
+async function dene(s: Sinanan, kopya: KopyaVt, ad: string, d: Deneme, adimSayisi: number): Promise<Ihlal[]> {
+  if (d.tur !== null) return (await kesintiKos({ sinanan: s, kopya, ad, tur: d.tur, tohum: d.tohum, ...(d.dizi === null ? {} : { dizi: d.dizi.dizi }) })).ihlaller;
   const o = await ortamAc(s, kopya, ad);
-  try { return (await diziKos(o, { uretici: ureticiAc(d.tohum), adimSayisi, bitir: bitirilirMi(d.tohum) })).ihlaller; } finally { await o.kapat(); }
+  try { return (await diziKos(o, d.dizi === null ? { uretici: ureticiAc(d.tohum), adimSayisi, bitir: bitirilirMi(d.tohum) } : d.dizi)).ihlaller; } finally { await o.kapat(); }
 }
 
 // Bozma, beklenen kural sağlam kodda aynı denemede vermediği bir ihlali verirse yakalanmıştır. Sağlam kodun kendi ihlalleri önce ölçülür.
 export async function sinavKos(a: { sinanan: Sinanan; kopya: KopyaVt; bozmalar: readonly Bozma[]; isci: number; adimSayisi: number; sonMs: number; bildir?: (s: BozmaSonucu) => void }): Promise<BozmaSonucu[]> {
   const olcu = new Map<string, Promise<Set<string>>>();
-  const saglam = (d: { tohum: number; tur: KesintiTuru | null }, isci: number): Promise<Set<string>> => {
-    const k = `${String(d.tohum)}-${d.tur ?? ''}`;
-    let o = olcu.get(k);
-    if (o === undefined) { o = dene(a.sinanan, a.kopya, `sinav_o${String(isci)}`, d, a.adimSayisi).then((l) => new Set(l.map(anahtar))); olcu.set(k, o); }
+  const saglam = (d: Deneme, isci: number): Promise<Set<string>> => {
+    let o = olcu.get(d.ad);
+    if (o === undefined) { o = dene(a.sinanan, a.kopya, `sinav_o${String(isci)}`, d, a.adimSayisi).then((l) => new Set(l.map(anahtar))); olcu.set(d.ad, o); }
     return o;
   };
   const agaclar = Array.from({ length: Math.min(a.isci, a.bozmalar.length) }, () => bozukAgacAc(a.sinanan.kok));
@@ -92,7 +97,7 @@ export async function sinavKos(a: { sinanan: Sinanan; kopya: KopyaVt; bozmalar: 
           const once = await saglam(d, isci);
           const yeni = bozuk.filter((i) => !once.has(anahtar(i)));
           const bulgu = yeni.find((i) => i.kural === b.kural);
-          if (bulgu !== undefined) return bitir('yakalandi', `tohum ${String(d.tohum)}${d.tur === null ? '' : ` ${d.tur}`}: ${bulgu.yer}, beklenen ${bulgu.beklenen}, gelen ${bulgu.gelen}`);
+          if (bulgu !== undefined) return bitir('yakalandi', `${d.ad}: ${bulgu.yer}, beklenen ${bulgu.beklenen}, gelen ${bulgu.gelen}`);
           if (baska === '' && yeni[0] !== undefined) baska = `beklenen ${b.kural} yerine ${anahtar(yeni[0])}, gelen ${yeni[0].gelen}`;
         }
         return bitir('kacti', baska);

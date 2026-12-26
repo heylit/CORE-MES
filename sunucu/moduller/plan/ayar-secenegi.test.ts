@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import vm from 'node:vm';
+import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
 import type { PlanMotoruIstegi } from './disari.ts';
 import { coz } from './plan-cozucusu.ts';
+import { cozumKodu } from './plan-girdisi.ts';
 
 // 1310 a: rotada ayarı işaretsiz adımın hazırlık süresi sayılır ama ayarcı aranmaz; işaretli (ve alanı olmayan eski) adım ayarcı bekler.
 // Tek ayarcı, iki tezgâh, aynı anda başlamak isteyen iki hazırlıklı iş. Veriler uydurmadır. Tesis Europe/Istanbul: 05:00Z tesiste 08:00.
@@ -12,7 +15,7 @@ const adim = (ek: Record<string, unknown>) => ({
   ...ek,
 });
 const emir = (id: string, no: string) => ({ id, no, itemId: '50', qty: 1, start: '2026-10-19', due: '2026-10-30', priority: 2, status: 'serbest' });
-const kaynak = (ek: Record<string, unknown>) => ({
+const kaynak = (ek: Record<string, unknown>, ikincil: unknown = null) => ({
   calisma: {
     surum: 2, rrSavedAt: 5, dataVer: 1, down: [], ekMesai: [], locks: {}, gercek: {}, kapali: [], olaylar: [], plan: null,
     w: { famK: 0.3, mat: 'uyari', dondurma: 4 }, param: { tampon: false, tamponZ: 0, acilPay: 0 },
@@ -34,7 +37,7 @@ const kaynak = (ek: Record<string, unknown>) => ({
       emirler: { orders: [emir('1', 'E-1'), emir('2', 'E-2')], opStatus: {}, opProg: {} },
       calisanAdimlar: [],
     },
-    ek: { takvim: { hafta: { 1: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((g) => [g, [V]])) }, kisiVardiyasi: { 7: V } }, makineNotu: null, kisiGorevi: { 7: 'Ayarcı' } },
+    ek: { takvim: { hafta: { 1: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((g) => [g, [V]])) }, kisiVardiyasi: { 7: V } }, makineNotu: null, kisiGorevi: { 7: 'Ayarcı' }, ikincil },
   },
 });
 const istek: PlanMotoruIstegi = {
@@ -64,5 +67,43 @@ describe('plan: rota adımının ayar seçeneği (1310 a)', () => {
       assert.equal(y.baslangic, '2026-10-19T05:00:00.000Z');
       assert.ok(Date.parse(y.bitis) - Date.parse(y.baslangic) >= 40 * 60_000, `${a} ${y.baslangic}-${y.bitis}`);
     }
+  });
+});
+
+// 5183: canlıya alma ortak kaynağı tezgâh numarasıyla değil, işlerin Kokpit'teki başlangıç sırasıyla dağıtır.
+describe('plan: ortak ayarcı ve aparat Kokpit sırasıyla dağıtılır (5183)', () => {
+  const APARAT = { id: '1', kart: '900', kod: 'AP-ORN', ad: 'Ornek aparat', istasyon: null, adet: 1, tur: 'aparat', kisit: 'sert', kesintiler: [], omur: null, omurBirimi: null, degisimDk: null, kalanPay: null };
+  const ISTER = [{ kart: '900', adet: 1, asama: 'ayar_isleme', tur: 'aparat' }];
+  const ikincil = { kaynaklar: [APARAT], istekler: { 'E-1|10': ISTER, 'E-2|10': ISTER } };
+  const once = '2026-10-19T05:00:00.000Z', sonra = '2026-10-19T05:30:00.000Z';
+  const ilki = async (k: ReturnType<typeof kaynak>, t1: string | null, t2: string | null) => {
+    const r = await coz(k, { ...istek, kuyruklar: [{ ...istek.kuyruklar[0]!, baslangiclar: [t1] }, { ...istek.kuyruklar[1]!, baslangiclar: [t2] }] });
+    assert.deepEqual(r.yerlesmeyen, []);
+    const l = [...r.yerlesimler].sort((a, b) => Date.parse(a.baslangic) - Date.parse(b.baslangic));
+    assert.ok(Date.parse(l[1]!.baslangic) >= Date.parse(l[0]!.baslangic) + 30 * 60_000, 'ortak kaynak iki işi sıraya koyar');
+    return l[0]!.anahtar;
+  };
+  for (const [ad, k] of [['ayarcı', kaynak({})], ['aparat', kaynak({ ayarli: false }, ikincil)]] as const) {
+    test(`${ad}: Kokpit'te önce başlayan iş önce alır, hangi tezgâhta olursa olsun`, async () => {
+      assert.equal(await ilki(k, sonra, once), 'E-2|10');
+      assert.equal(await ilki(k, once, sonra), 'E-1|10');
+      assert.equal(await ilki(k, null, once), 'E-2|10', 'saati bilinmeyen iş saati bilineni geçmez');
+      assert.equal(await ilki(k, null, null), 'E-1|10', 'saat yoksa tezgâh sırası');
+    });
+  }
+
+  const b = vm.createContext({ GIRDI_SAAT_DILIMI: TESIS_SAAT_DILIMI }); b['self'] = b;
+  vm.runInContext(cozumKodu(), b);
+  const sirasi = (l: readonly (readonly (string | null)[])[]): number[][] => JSON.parse(JSON.stringify((b['kuyrukSirasi'] as (q: unknown) => unknown)(
+    l.map((baslangiclar) => ({ anahtarlar: baslangiclar.map((_, i) => String(i)), baslangiclar }))))) as number[][];
+  const dk = (n: number) => new Date(Date.parse(once) + n * 60_000).toISOString();
+  test('tezgâhın kendi sırası hiç bozulmaz: saati geri giden iş öndekinin, saatsiz iş öndekinin (başta arkasındakinin) saatini alır', () => {
+    assert.deepEqual(sirasi([[dk(10), dk(0), dk(30)], [dk(20)]]), [[0, 1, 3], [2]]);
+    assert.deepEqual(sirasi([[null, dk(10), null], [dk(5), dk(20)]]), [[1, 2, 3], [0, 4]]);
+    assert.deepEqual(sirasi([[null, null], [null, null]]), [[0, 2], [1, 3]]);
+  });
+  test('uzun kuyrukta bir dakikalık saat farkı sırayı belirler', () => {
+    const [a, c] = sirasi([Array.from({ length: 250 }, (_, i) => dk(2 * i + 1)), Array.from({ length: 250 }, (_, i) => dk(2 * i))]) as [number[], number[]];
+    for (let i = 0; i < 250; i += 1) assert.deepEqual([c[i], a[i]], [2 * i, 2 * i + 1]);
   });
 });

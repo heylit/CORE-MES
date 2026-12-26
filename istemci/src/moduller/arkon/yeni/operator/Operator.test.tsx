@@ -40,6 +40,9 @@ const ekran = async () => screen.findByRole('region', { name: 'Aktif iş emri' }
 // 4637: genişte iş ayrıntısı (panel, talimatlar, teknik resim) sağ kenardaki açılır sekmelerden pencerede açılır.
 const acilirDugme = async (ad: RegExp) => within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' }, { timeout: 10000 })).findByRole('button', { name: ad }, { timeout: 10000 });
 const acilirAc = async (ad: RegExp) => { fireEvent.click(await acilirDugme(ad)); };
+// 5114: emir bağı olan işte talimatlar alttaki iş akışının Hazırlık adımından açılır.
+const hazirlikAdimi = async () => within(await screen.findByRole('navigation', { name: /^İşin adımları: / }, { timeout: 10000 })).findByRole('button', { name: /^Hazırlık/ }, { timeout: 10000 });
+const hazirlikAc = async () => { fireEvent.click(await hazirlikAdimi()); };
 // 4637 F: sıra şeridi yok; işler alttaki rıhtımın "İşler" düğmesinden İş ayrıntısı penceresinde açılır.
 const islerPenceresi = async () => { await acilirAc(/^Sıradaki/); return screen.findByRole('dialog', { name: /^İş ayrıntısı/ }, { timeout: 10000 }); };
 const isSatirlari = (p: HTMLElement) => within(p).getAllByRole('row').filter((r) => /IE-/.test(r.textContent ?? ''));
@@ -49,6 +52,13 @@ const baskaIseGec = async () => {
   fireEvent.click(tr);
   fireEvent.click(within(p).getByRole('button', { name: 'Bu işe geç' }));
 };
+
+// 5148: büyük tuşun işi değişince kısa süre basılmaz; test tuşun açılmasını bekler.
+const tusAcilsin = () => waitFor(() => { expect(document.querySelector('.tc-ie-ana > :not([data-kilitli], :disabled)')).not.toBeNull(); }, { timeout: 5000 });
+const isDurumu = () => within(screen.getByRole('group', { name: 'İş durumu' }));
+const isiBaslat = async () => { await tusAcilsin(); fireEvent.click(isDurumu().getByRole('button', { name: /Başlat/ })); };
+const duzeltAc = async () => { fireEvent.click(await screen.findByRole('button', { name: 'Düzelt', hidden: true }, { timeout: 10000 })); await waitFor(() => { expect(document.querySelector('[data-duzelt]:not(:has([data-kilitli]))')).not.toBeNull(); }); };
+const hedefYazisi = () => document.querySelector('.tc-ie-sayi > span')?.textContent;
 
 describe('A1 Üretim Terminali', () => {
   it('3778: terminal başka sayfadayken refakat kartı yoklaması durur; terminale dönünce hemen okur', async () => {
@@ -116,7 +126,7 @@ describe('A1 Üretim Terminali', () => {
   }, 40000);
 
   // 4732: önceki adımda hurda kararı verilince terminal açık dururken hedef düşer; eski hedef lot önerisine ve sağlam sayıya geçiyordu.
-  const hedefYazar = async (adet: number) => { const d = await ekran(); await waitFor(() => { expect(within(d).getByText('Hedef').nextElementSibling?.textContent).toBe(`${String(adet)} adet`); }, { timeout: 10000 }); };
+  const hedefYazar = async (adet: number) => { const d = await ekran(); await waitFor(() => { expect(within(d).getByRole('heading')).toBeTruthy(); expect(hedefYazisi()).toBe(`/ ${String(adet)} adet`); }, { timeout: 10000 }); };
   it('4732: önceki adımın olayından gelen paket iletisinde ekrandaki işin hedefi yenilenir', async () => {
     const paket = { kimlik: 'pk-hedef-1', surum: 1, govde: { ...PAKET, id: 'pk-hedef-1', target: 10 } };
     sunucuKur(ISTASYONLU, { belgeler: { ...sunucu().belgeler, pkgs: [paket] } });
@@ -160,7 +170,7 @@ describe('A1 Üretim Terminali', () => {
     expect(screen.getByRole('status', { name: /Sunucuya bağlı/ }).closest('.tc-ay1-ust')).not.toBeNull();
     await new Promise((r) => setTimeout(r, 700));
     expect(yazmalar(istekler)).toEqual([]);
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running' && e.orderNo === 'IE-DENEME-1')).toBe(true); }, { timeout: 10000 });
     await waitFor(() => { expect(sonuclar(istekler).some((r) => r.state === 'running')).toBe(true); }, { timeout: 10000 });
   }, 40000);
@@ -170,7 +180,7 @@ describe('A1 Üretim Terminali', () => {
     arkonAc('/uretim-terminali');
     const d = await ekran();
     expect(await within(d).findByRole('heading', { name: /IE-DENEME-1/ })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     fireEvent.click(screen.getAllByRole('button', { name: /Toplu giriş/ })[0]!);
     const p = await screen.findByRole('dialog', { name: 'Toplu giriş' });
@@ -188,7 +198,7 @@ describe('A1 Üretim Terminali', () => {
 
   it('3784: Hazırlık işi başka makineye verdiyse eski yerin terminali bildirimde son sayımı ister', async () => {
     const saha = { tur: 'makine', id: 6, hedef: 'ORN-M2', neden: 'ariza', aciklama: null, kisi: 'Deneme Hazirlik', zaman: '2026-11-27T07:00:00Z', plan: 'ORN-M1' };
-    const paket = { ...PAKET, mc: 'ORN-M2', tmi: { isEmriId: 41, plan: { canli: true, sira: 1, eslesiyor: true, kaynak: { tur: 'makine', id: 5 }, saha }, yer: { tur: 'makine', id: 6 } } };
+    const paket = { ...PAKET, mc: 'ORN-M2', tmi: { isEmriId: 41, calisilanMakineler: ['ORN-M1'], plan: { canli: true, sira: 1, eslesiyor: true, kaynak: { tur: 'makine', id: 5 }, saha }, yer: { tur: 'makine', id: 6 } } };
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 2, govde: paket }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     arkonAc('/uretim-terminali');
     await ekran();
@@ -205,10 +215,11 @@ describe('A1 Üretim Terminali', () => {
     arkonAc('/uretim-terminali');
     const d = await ekran();
     expect(await within(d).findByRole('heading', { name: /IE-DENEME-1/ })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     const sayimlar = () => istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle').flatMap((i) => (i.govde as { satirlar?: unknown[] }).satirlar ?? []);
-    const sayi = () => document.querySelector('.tc-sp-sayi')?.textContent;
+    const sayi = () => document.querySelector('.tc-ie-sayi > b')?.textContent;
+    await tusAcilsin();
     fireEvent.click(screen.getAllByRole('button', { name: /İyi \+1/ })[0]!);
     await waitFor(() => { expect(sayimlar()).toHaveLength(1); }, { timeout: 10000 });
     expect(sayi()).toBe('1');
@@ -233,11 +244,12 @@ describe('A1 Üretim Terminali', () => {
     arkonAc('/uretim-terminali');
     const d = await ekran();
     expect(await within(d).findByRole('heading', { name: /IE-DENEME-1/ })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
-    const sayi = () => document.querySelector('.tc-sp-sayi')?.textContent;
+    const sayi = () => document.querySelector('.tc-ie-sayi > b')?.textContent;
     const satir = { kind: 'good', delta: 1, orderNo: PAKET.no, pkgId: PAKET.id };
     const ret = 'Hammadde (ORN-HM-1) bu istasyonda yetmiyor; 1 eksik. Hammaddeyi bu istasyona teslim ettirin.';
+    await tusAcilsin();
     for (const cid of ['orn-r1', 'orn-r2']) {
       fireEvent.click(screen.getAllByRole('button', { name: /İyi \+1/ })[0]!);
       await waitFor(() => { expect(sayi()).toBe('1'); });
@@ -336,9 +348,9 @@ describe('A1 Üretim Terminali', () => {
   }, 40000);
 
   it('2125: makine seçimi ekrandaki işindir; başka işe geçince bırakılır, yeni işin başlatması seçimsiz gider', async () => {
-    const ikinci = { ...PAKET, id: 'pk-deneme-secim', no: 'IE-DENEME-4', part: 'Deneme dördüncü parça' };
+    const ikinci = { ...PAKET, id: 'pk-deneme-secim', no: 'IE-DENEME-4', part: 'Deneme dördüncü parça', mc: 'MK-2' };
     const tesis = { ...TESIS, mcs: [{ id: 'MK-1', name: 'Deneme makine 1', st: 'IST-1' }, { id: 'MK-2', name: 'Deneme makine 2', st: 'IST-1' }] };
-    const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }, { kimlik: ikinci.id, surum: 1, govde: ikinci }], kv: [{ kimlik: 'plant', surum: 2, govde: { v: tesis } }] } });
+    const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: { ...PAKET, mc: 'MK-2' } }, { kimlik: ikinci.id, surum: 1, govde: ikinci }], kv: [{ kimlik: 'plant', surum: 2, govde: { v: tesis } }] } });
     arkonAc('/uretim-terminali');
     // 3338-6 a: makine üst çubuktaki kutudan seçilir; kural makine seçicininkidir.
     const makineler = async () => { fireEvent.click(await screen.findByTitle('Makine · dokununca seçilir', undefined, { timeout: 10000 })); return screen.findByRole('dialog', { name: 'İstasyon ve makine' }); };
@@ -352,7 +364,7 @@ describe('A1 Üretim Terminali', () => {
     await waitFor(() => { expect(within(p).queryByText('İş MK-1 makinesine yazılır')).toBeNull(); });
     expect(within(p).getAllByRole('radio', { checked: false }).length).toBe(2);
     fireEvent.click(within(p).getByRole('button', { name: /Kapat/ }));
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     const baslatma = olaylar(istekler).find((e) => e.state === 'running') as { mcs?: unknown } | undefined;
     expect(baslatma?.mcs).toBeUndefined();
@@ -411,7 +423,7 @@ describe('A1 Üretim Terminali', () => {
     arkonAc('/uretim-terminali');
     await ekran();
     const ikinci = await t.gec();
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     await waitFor(() => { expect(t.belgeler(ikinci).some((b) => b.state === 'running')).toBe(true); }, { timeout: 10000 });
     expect(t.satirlar('events')).toMatchObject([{ pkgId: ikinci, state: 'running' }]);
   }, 40000);
@@ -468,28 +480,22 @@ describe('A1 Üretim Terminali', () => {
 
   // 2001 b: istasyonu belli olmayan operatörde üst şerit listedeki ilk istasyonu seçilmiş gibi göstermiyordu; seçici "atanmış istasyon
   // yok" derken üstte başka istasyon yazıyordu.
-  // 3392 a, 4693: cihaz makineye bağlıysa o makine hazır seçilidir; plan başka makinedeyse başlatmada tek dokunuşluk onay, iş cihazın makinesine yazılır.
-  // 4214 D2c (karar 06.12 11:08Z "a"): makineye bağlı cihazda başka makinenin sıradaki işi gizlidir; makinesi boş ve kendi makinesinin işi görünür.
-  it('4214 D2c: makineye bağlı cihaz başka makinenin sıradaki işini göstermez', async () => {
+  it('5172: eski makine bağı olan cihaz istasyonun bütün makinelerinin işini gösterir ve bağı siler', async () => {
     const tesis = { ...TESIS, mcs: [{ id: 'MK-1', name: 'Deneme makine 1', st: 'IST-1' }, { id: 'MK-2', name: 'Deneme makine 2', st: 'IST-1' }] };
-    // Panel ekrandaki işin yanındaki iki işi çizer; başka makinenin işi sırada ikinci durur ki süzülmezse ekranda görünsün (Test 1).
     const pk = (id: string, mc: string, seq: number) => ({ kimlik: id, surum: 1, govde: { ...PAKET, id, no: id.toUpperCase(), mc, seq } });
     window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
     window.localStorage.setItem('arkon:machine', JSON.stringify('MK-2'));
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [pk('ie-baska', 'MK-1', 2), pk('ie-benim', 'MK-2', 1), pk('ie-bos', '', 3)], kv: [{ kimlik: 'plant', surum: 3, govde: { v: tesis } }] } });
     arkonAc('/uretim-terminali');
     await ekran();
-    expect(await screen.findAllByText(/IE-BENIM/, undefined, { timeout: 10000 })).not.toHaveLength(0);
     // 4637 F: istasyonun işleri İşler penceresinde.
     const p = await islerPenceresi();
-    await waitFor(() => { expect(within(p).queryAllByText(/IE-BOS/)).not.toHaveLength(0); }, { timeout: 10000 });
-    expect(within(p).queryAllByText(/IE-BENIM/)).not.toHaveLength(0);
-    expect(screen.queryAllByText(/IE-BASKA/)).toHaveLength(0);
-    expect(isSatirlari(p)).toHaveLength(2);
+    await waitFor(() => { expect(isSatirlari(p)).toHaveLength(3); }, { timeout: 10000 });
+    for (const no of [/IE-BASKA/, /IE-BENIM/, /IE-BOS/]) expect(within(p).queryAllByText(no)).not.toHaveLength(0);
+    expect(window.localStorage.getItem('arkon:machine')).toBeNull();
   }, 40000);
 
-  // 3392 a, D2c sonrası: paketin makinesi boş ama canlı planın makinesi başka (sunucu ayrımı) ise iş görünür ve başlatmada plan farkı sorulur.
-  it('3392 a, 4693: makineye bağlı cihazda cihazın makinesi hazır seçili; plan farkında "Burada başlat" cihazın makinesiyle başlatır', async () => {
+  it('5172: makine yazısı canlı planın makinesidir; "Plan başka makinede" sorusu yoktur', async () => {
     const tesis = { ...TESIS, mcs: [{ id: 'MK-1', name: 'Deneme makine 1', st: 'IST-1' }, { id: 'MK-2', name: 'Deneme makine 2', st: 'IST-1' }] };
     const planli = { ...PAKET, id: 'pk-deneme-plan', no: 'IE-DENEME-PLAN', mc: '', tmi: { emirId: 77 } };
     window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
@@ -500,14 +506,12 @@ describe('A1 Üretim Terminali', () => {
     });
     arkonAc('/uretim-terminali');
     await ekran();
-    expect(await screen.findByText('Makine · bu cihaz', undefined, { timeout: 10000 })).toBeTruthy();
-    expect(screen.getByTitle('Makine · dokununca seçilir').textContent).toMatch(/MK-2/);
-    expect(screen.queryByTitle('İstasyon · dokununca değişir')).toBeNull();
-    await new Promise((r) => setTimeout(r, 300));
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
-    const p = await screen.findByRole('dialog', { name: 'Plan başka makinede' });
-    // Başlatmanın kendisi (TMI emri) bu testin konusu değil; onay cihazın makinesini önerir.
-    expect(within(p).getByRole('button', { name: /Burada başlat · MK-2/ })).toBeTruthy();
+    expect(await screen.findByText("MK-1'de başlayacak", undefined, { timeout: 10000 })).toBeTruthy();
+    expect(screen.getByTitle('Makine · dokununca seçilir').textContent).toMatch(/MK-1/);
+    await isiBaslat();
+    await new Promise((r) => setTimeout(r, 700));
+    expect(screen.queryByRole('dialog', { name: 'Plan başka makinede' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Hangi makinede başlayacak?' })).toBeNull();
   }, 40000);
 
   it('2001 b: istasyonu olmayan operatörde üst şerit "İstasyon seçilmedi" yazar ve seçici açılır (reddedilen)', async () => {
@@ -523,10 +527,10 @@ describe('A1 Üretim Terminali', () => {
     expect(yazmalar(istekler)).toEqual([]);
   }, 40000);
 
-  it('3392: istasyonu olmayan cihazda bağlama yetkilisine ilk açılışta yer penceresi açılır, eski seçici açılmaz', async () => {
+  it('3392: istasyonu olmayan cihazda bağlama yetkilisine ilk açılışta istasyon penceresi açılır, eski seçici açılmaz', async () => {
     const istekler = sunucuKur(YONETICI, sunucu());
     arkonAc('/uretim-terminali');
-    const p = await screen.findByRole('dialog', { name: 'Bu cihazı yere bağla' }, { timeout: 10000 });
+    const p = await screen.findByRole('dialog', { name: 'Cihazın istasyonu' }, { timeout: 10000 });
     expect(within(p).getByRole('radiogroup', { name: 'İstasyon' })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Hangi istasyonda?' })).toBeNull();
     await new Promise((r) => setTimeout(r, 700));
@@ -576,9 +580,9 @@ describe('A1 Üretim Terminali', () => {
   const bagliSunucu = () => ({ belgeler: { pkgs: [isi('orn-is-f1', 'ORN-F1'), isi('orn-is-f2', 'ORN-F2')], kv: [{ kimlik: 'plant', surum: 1, govde: { v: BAGLI_TESIS } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'H-1', l: 'ORN çapak' }] } }] } });
   const bagla = (istasyon: string, makine: string | null) => { window.localStorage.setItem('arkon:station', JSON.stringify(istasyon)); window.localStorage.setItem('arkon:machine', JSON.stringify(makine)); };
   // sts: kişinin yetkili istasyonları; sahte sunucu tek istasyon verir, ikinci yetki /arkon/ben cevabından gelir.
-  const gir = async (d: Deneme, sts?: string[]) => {
+  const gir = async (d: Deneme, sts?: string[], sunucusu: Parameters<typeof sunucuKur>[1] = bagliSunucu()) => {
     cleanup();
-    const istekler = sunucuKur(d, bagliSunucu());
+    const istekler = sunucuKur(d, sunucusu);
     if (sts) {
       const asil = globalThis.fetch;
       vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
@@ -597,26 +601,23 @@ describe('A1 Üretim Terminali', () => {
   const acilan = (kod: string) => within(document.querySelector('.tc-ay1-ust') as HTMLElement).queryByText(kod) !== null;
   const F1_KISISI: Deneme = { ...OPERATOR, istasyon: 'ORN-F1' };
 
-  it('4807: bağlı istasyonda yetkisi olmayan kişi kendi istasyonunda açılır; istasyon ve makine bağı değişmez', async () => {
+  it('4807: cihazın istasyonunda yetkisi olmayan kişi kendi istasyonunda açılır; cihazın istasyonu değişmez', async () => {
     bagla('ORN-F2', 'ORN-M2');
     await gir(F1_KISISI);
     expect(acilan('ORN-F1')).toBe(true);
     expect(await screen.findByRole('heading', { name: /IE-ORN-IS-F1/ }, { timeout: 10000 })).toBeTruthy();
-    // Bağlı makine başka istasyonundur; bu kişinin işinde seçili gelmez.
     expect(document.body.textContent).not.toContain('ORN-M2');
-    expect(kayitlar()).toEqual(['ORN-F2', 'ORN-M2']);
+    expect(kayitlar()).toEqual(['ORN-F2', null]);
   }, 40000);
 
-  it('4807: yetkili, yetkisiz, yetkili sırayla girince üçüncü kişi bağlı istasyon ve makineyle açılır', async () => {
+  it('4807: yetkili, yetkisiz, yetkili sırayla girince üçüncü kişi cihazın istasyonuyla açılır', async () => {
     bagla('ORN-F2', 'ORN-M2');
     const iki = ['ORN-F1', 'ORN-F2'];
     for (const [d, sts, st] of [[F1_KISISI, iki, 'ORN-F2'], [F1_KISISI, undefined, 'ORN-F1'], [F1_KISISI, iki, 'ORN-F2']] as const) {
       await gir(d, sts ? [...sts] : undefined);
       expect(acilan(st)).toBe(true);
     }
-    expect(await screen.findByText('Makine · bu cihaz', undefined, { timeout: 10000 })).toBeTruthy();
-    expect(screen.getByTitle('Makine · dokununca seçilir').textContent).toMatch(/ORN-M2/);
-    expect(kayitlar()).toEqual(['ORN-F2', 'ORN-M2']);
+    expect(kayitlar()).toEqual(['ORN-F2', null]);
   }, 60000);
 
   it('4807: yetkisiz kişinin başlatması, sayımı, hurdası ve geri alması kendi istasyonuyla yazılır', async () => {
@@ -624,8 +625,9 @@ describe('A1 Üretim Terminali', () => {
     const istekler = await gir(F1_KISISI);
     const satirlar = () => istekler.filter((i) => /^\/arkon\/kayitlar\/(events|counts)\/ekle$/.test(i.yol))
       .flatMap((i) => (i.govde as { satirlar: { machine?: string; kind?: string; delta?: number; state?: string }[] }).satirlar);
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     const arti = await screen.findAllByRole('button', { name: /İyi \+1/ }, { timeout: 10000 });
+    await tusAcilsin();
     fireEvent.click(arti[0]!);
     await waitFor(() => { expect(satirlar().some((x) => x.kind === 'good' && x.delta === 1)).toBe(true); }, { timeout: 10000 });
     fireEvent.click((await screen.findAllByRole('button', { name: /Geri al/ }, { timeout: 10000 }))[0]!);
@@ -638,11 +640,11 @@ describe('A1 Üretim Terminali', () => {
     expect(JSON.stringify(istekler.map((i) => i.govde))).not.toMatch(/ORN-F2|ORN-M2/);
   }, 60000);
 
-  it('4807: istasyonu olmayan operatör bağlı istasyonda, listede olmayan bağda kişi kendi istasyonunda açılır; kayıt durur. Bağsız cihazda kişinin istasyonu yazılır', async () => {
+  it('4807: istasyonu olmayan operatör cihazın istasyonunda, listede olmayan istasyonda kişi kendi istasyonunda açılır; kayıt durur. İstasyonsuz cihazda kişinin istasyonu yazılır', async () => {
     bagla('ORN-F2', 'ORN-M2');
     await gir(OPERATOR);
     expect(acilan('ORN-F2')).toBe(true);
-    expect(kayitlar()).toEqual(['ORN-F2', 'ORN-M2']);
+    expect(kayitlar()).toEqual(['ORN-F2', null]);
     bagla('ORN-ESKI', null);
     await gir(F1_KISISI);
     expect(acilan('ORN-F1')).toBe(true);
@@ -652,18 +654,98 @@ describe('A1 Üretim Terminali', () => {
     expect(kayitlar()[0]).toBe('ORN-F1');
   }, 60000);
 
-  it('4807: istasyon yönetimi olan kişi bağı değiştirir; sonra giren yetkisiz kişi yeni bağı bozmaz', async () => {
+  it('4807: istasyon yönetimi olan kişi cihazın istasyonunu değiştirir; sonra giren yetkisiz kişi onu bozmaz', async () => {
     bagla('ORN-F1', null);
     await gir(YONETICI);
     fireEvent.click(screen.getByTitle('İstasyon · dokununca değişir'));
-    const p = await screen.findByRole('dialog', { name: 'Bu cihazı yere bağla' }, { timeout: 10000 });
+    const p = await screen.findByRole('dialog', { name: 'Cihazın istasyonu' }, { timeout: 10000 });
     fireEvent.click(within(p).getByRole('radio', { name: /ORN-F2/ }));
-    fireEvent.click(await within(p).findByRole('radio', { name: /ORN-M2/ }));
-    fireEvent.click(within(p).getAllByRole('button', { name: /[Bb]ağla/ }).at(-1)!);
-    await waitFor(() => { expect(kayitlar()).toEqual(['ORN-F2', 'ORN-M2']); });
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(kayitlar()).toEqual(['ORN-F2', null]); });
     await gir(F1_KISISI);
     expect(acilan('ORN-F1')).toBe(true);
-    expect(kayitlar()).toEqual(['ORN-F2', 'ORN-M2']);
+    expect(kayitlar()).toEqual(['ORN-F2', null]);
+  }, 60000);
+
+  // 5172 D5, D6: kişi yalnız kendi istasyonları arasında geçer; cihazın kaydı değişmez. Üçüncü istasyon kişinin değildir.
+  const UC_YER = { ...BAGLI_TESIS, sts: [...BAGLI_TESIS.sts, { id: 'ORN-F3', name: 'ORN freze 3', wc: 'ORN-TAL', t: 'cnc' }] };
+  const ucSunucu = () => {
+    const is = (n: number) => ({ kimlik: `orn-uc-${String(n)}`, surum: 1, govde: { ...PAKET, id: `orn-uc-${String(n)}`, no: `IE-UC-${String(n)}`, machine: `ORN-F${String(n)}`, tmi: { emirId: 500 + n, isEmriId: 5000 + n } } });
+    return { belgeler: { pkgs: [is(1), is(2), is(3)], kv: [{ kimlik: 'plant', surum: 1, govde: { v: UC_YER } }] } };
+  };
+  const emirIste = (id: number) => { (window as unknown as { __tmiEmirSec?: number }).__tmiEmirSec = id; act(() => { window.dispatchEvent(new Event('tmi-emir-sec')); }); };
+  const IKI = ['ORN-F1', 'ORN-F2'];
+
+  it('5172: iki istasyonu olan operatör ikisi arasında geçer, üçüncüyü görmez; cihazın istasyonu değişmez, başka kişi onunla başlar', async () => {
+    bagla('ORN-F1', null);
+    await gir(F1_KISISI, IKI, ucSunucu());
+    fireEvent.click(screen.getByTitle('İstasyon · dokununca değişir'));
+    const p = within(await screen.findByRole('region', { name: 'İstasyonlar' }, { timeout: 10000 }));
+    expect(p.queryByText(/ORN-F3/)).toBeNull();
+    expect(p.getByText(/bu cihazın istasyonu ORN-F1 olarak kalır/)).toBeTruthy();
+    fireEvent.click(p.getByRole('button', { name: /Bu istasyona geç/ }));
+    expect(await screen.findByRole('heading', { name: /IE-UC-2/ }, { timeout: 10000 })).toBeTruthy();
+    expect(acilan('ORN-F2')).toBe(true);
+    expect(kayitlar()).toEqual(['ORN-F1', null]);
+    await gir({ ...F1_KISISI, kullanici: { ...F1_KISISI.kullanici, id: 4242 } }, IKI, ucSunucu());
+    expect(acilan('ORN-F1')).toBe(true);
+  }, 60000);
+
+  it('5172: başka istasyonun işi istenince kişinin kendi istasyonuysa "Oraya geç" işi orada açar; değilse düğme çıkmaz', async () => {
+    bagla('ORN-F1', null);
+    await gir(F1_KISISI, IKI, ucSunucu());
+    await screen.findByRole('heading', { name: /IE-UC-1/ }, { timeout: 10000 });
+    emirIste(503);
+    expect((await screen.findAllByText(/Bu iş ORN freze 3 istasyonunda \(ORN-F3\)/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Oraya geç' })).toBeNull();
+    emirIste(502);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Oraya geç' }, { timeout: 10000 }))[0]!);
+    expect(await screen.findByRole('heading', { name: /IE-UC-2/ }, { timeout: 10000 })).toBeTruthy();
+    expect(kayitlar()).toEqual(['ORN-F1', null]);
+  }, 60000);
+
+  // Hedef istasyonda üç iş var: açılan, listenin ilki değil istenen iştir.
+  const kalabalik = () => {
+    const u = ucSunucu();
+    const ek = [4, 5].map((k) => ({ kimlik: `tmi-ie-500${String(k)}`, surum: 1, govde: { ...PAKET, id: `tmi-ie-500${String(k)}`, no: `IE-UC-${String(k)}`, machine: 'ORN-F2', seq: k, tmi: { emirId: 500 + k, isEmriId: 5000 + k } } }));
+    return { ...u, belgeler: { ...u.belgeler, pkgs: [...u.belgeler.pkgs, ...ek] } };
+  };
+
+  it('5172: "Oraya geç" hedefteki listenin ilkini değil istenen işi açar', async () => {
+    bagla('ORN-F1', null);
+    await gir(F1_KISISI, IKI, kalabalik());
+    await screen.findByRole('heading', { name: /IE-UC-1/ }, { timeout: 10000 });
+    emirIste(505);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Oraya geç' }, { timeout: 10000 }))[0]!);
+    expect(await screen.findByRole('heading', { name: /IE-UC-5/ }, { timeout: 10000 })).toBeTruthy();
+    expect(acilan('ORN-F2')).toBe(true);
+    expect(kayitlar()).toEqual(['ORN-F1', null]);
+  }, 60000);
+
+  it('5172: Benim işlerim\'deki öteki istasyonun işi dokununca orada açılır, cihazın istasyonu değişmez', async () => {
+    bagla('ORN-F1', null);
+    const isler = [1, 5].map((n) => ({ emirId: 500 + n, emirNo: `IE-UC-${String(n)}`, isEmriId: 5000 + n, opNo: 10, istasyon: n === 1 ? 'ORN-F1' : 'ORN-F2', istasyonAd: '', mc: null, makineAd: null, giris: '2026-12-25T06:00:00Z' }));
+    await gir(F1_KISISI, IKI, { ...kalabalik(), uclar: { 'GET /arkon/islerim': { isler } } });
+    await screen.findByRole('heading', { name: /IE-UC-1/ }, { timeout: 10000 });
+    const p = within(await islerPenceresi());
+    fireEvent.click(await p.findByRole('button', { name: /Benim işlerim/ }, { timeout: 10000 }));
+    fireEvent.click(await p.findByRole('button', { name: /IE-UC-5/ }, { timeout: 10000 }));
+    expect(await screen.findByRole('heading', { name: /IE-UC-5/ }, { timeout: 10000 })).toBeTruthy();
+    expect(acilan('ORN-F2')).toBe(true);
+    expect(kayitlar()).toEqual(['ORN-F1', null]);
+  }, 60000);
+
+  it('5172: istasyonu kayıtlı olmayan cihazda geçiş yapan kişiye istasyon yeniden sorulmaz, geçiş cihaza yazılmaz', async () => {
+    bagla('ORN-F1', null);
+    await gir(F1_KISISI, IKI, ucSunucu());
+    fireEvent.click(screen.getByTitle('İstasyon · dokununca değişir'));
+    fireEvent.click(within(await screen.findByRole('region', { name: 'İstasyonlar' }, { timeout: 10000 })).getByRole('button', { name: /Bu istasyona geç/ }));
+    await screen.findByRole('heading', { name: /IE-UC-2/ }, { timeout: 10000 });
+    window.localStorage.removeItem('arkon:station');
+    await gir(F1_KISISI, IKI, ucSunucu());
+    expect(await screen.findByRole('heading', { name: /IE-UC-2/ }, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(kayitlar()).toEqual([null, null]);
   }, 60000);
 
   it('3568: istasyon yönetimi olan kişide cihaz kaydı bugünkü gibi önce gelir, kayıt değişmez', async () => {
@@ -714,18 +796,17 @@ describe('A1 Üretim Terminali telefonda (618, 615-1 b)', () => {
     expect(within(screen.getByRole('dialog', { name: 'Neden durdu?' })).queryByRole('button', { name: /Duruşu kaydet/ })).toBeNull();
   }, 40000);
 
-  it('3392 a: istasyon yönetimi olan kişi cihazı üst çubuktaki kutudan iki adımda bağlar; bağ cihazın istasyonunu yazar; çark yok', async () => {
+  it('istasyon yönetimi olan kişi cihazın istasyonunu üst çubuktaki kutudan değiştirir; çark yok', async () => {
     const ikiIstasyon = { ...TESIS, sts: [...TESIS.sts, { id: 'IST-2', name: 'Deneme ikinci tezgah', wc: 'TAL', t: 'cnc' }] };
     sunucuKur({ ...YONETICI, istasyon: 'IST-1' }, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }], kv: [{ kimlik: 'plant', surum: 7, govde: { v: ikiIstasyon } }] } });
     window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
     arkonAc('/uretim-terminali');
     fireEvent.click(await screen.findByTitle('İstasyon · dokununca değişir', undefined, { timeout: 10000 }));
     expect(screen.queryByRole('region', { name: 'İş ve makine çarkı' })).toBeNull();
-    // 3392 a: istasyon yönetimi olan kişi cihazı iki adımda bağlar; makinesiz istasyonda makine adımı yoktur.
-    const p = await screen.findByRole('dialog', { name: 'Bu cihazı yere bağla' });
+    const p = await screen.findByRole('dialog', { name: 'Cihazın istasyonu' });
     expect(within(p).getByRole('radio', { name: /IST-1/ }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(within(p).getByRole('radio', { name: /IST-2/ }));
-    fireEvent.click(within(p).getByRole('button', { name: /Bağla/ }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
     expect(JSON.parse(window.localStorage.getItem('arkon:station') ?? 'null')).toBe('IST-2');
     await waitFor(() => { expect(screen.getAllByText('IST-2').length).toBeGreaterThan(0); }, { timeout: 10000 });
   }, 40000);
@@ -837,7 +918,7 @@ describe('797 durum süresi', () => {
     await waitFor(async () => { expect((await sureler())[0]!.textContent).toMatch(/^01:00:0\d$/); }, { timeout: 10000 });
     // Sahte sunucu yeni kaydı listeye eklemez: başlatmadan sonraki okuma iki saat önceki "running" kaydını döner (kayıt varmadan cevap).
     kayitlar.events.splice(1, 1);
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     await waitFor(async () => { expect((await sureler())[0]!.textContent).toMatch(/^00:00:0\d$/); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 700));
     expect((await sureler())[0]!.textContent).toMatch(/^00:00:0\d$/);
@@ -874,11 +955,8 @@ describe('A1 Üretim Terminali SmartES üretimi (3760)', () => {
     expect(screen.getByText(/Bu makinede üretim SmartES’ten gelir/)).toBeTruthy();
     // 4696: ileti yüzen bildirimdedir, üretim sütununda değil.
     expect(screen.getByText(/Bu makinede üretim SmartES’ten gelir/).closest('.tc-ay1-yuzen-kart')).not.toBeNull();
-    expect(document.querySelector('.tc-ay1-sahne .tc-ay1-smartes')).toBeNull();
-    const grup = screen.getByRole('group', { name: 'İş durumu' });
-    const baslat = within(grup).getByRole('button', { name: /Başlat/ }) as HTMLButtonElement;
-    expect(baslat.disabled).toBe(true);
-    fireEvent.click(baslat);
+    expect(document.querySelector('.tc-ie .tc-ay1-smartes')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Başlat/ })).toBeNull();
     await new Promise((r) => setTimeout(r, 500));
     expect(olaylar(istekler)).toEqual([]);
   }, 40000);
@@ -909,8 +987,8 @@ describe('A1 Üretim Terminali hatalı parça (1034)', () => {
     const d = await ekran();
     expect(await within(d).findByRole('heading', { name: /UE-DENEME-7/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Hurda \+1/ })).toBeNull();
-    expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı1');
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    expect(document.querySelector('.tc-ie-olculer > :nth-child(2)')?.textContent).toBe('Hatalı1');
+    await isiBaslat();
     // 3337-2 a: kartsız CORE işinde önce kart sorulur; okutulan kart başlatma kaydıyla gider.
     const kartPenceresi = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' });
     expect(within(kartPenceresi).queryByRole('button', { name: /Kartsız başlat/ })).toBeNull();
@@ -933,7 +1011,7 @@ describe('A1 Üretim Terminali hatalı parça (1034)', () => {
     expect(hatali[1]?.kimlik).not.toBe(hatali[0]?.kimlik);
     expect(hatali[0]?.kimlik).toMatch(/^[0-9a-f-]{36}$/);
     expect(await screen.findByText(/^Etiket Basılacaklar'da \(basma izni yok\): UL-2600007-H hatalı, UL-2600007-A sağlam · 2 adet kaliteye ayrıldı · Deneme uyarısı. · kol UE-DENEME-7-K1 · karar kalitede/)).toBeTruthy();
-    expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı3');
+    expect(document.querySelector('.tc-ie-olculer > :nth-child(2)')?.textContent).toBe('Hatalı3');
     await new Promise((r) => setTimeout(r, 700));
     const sayimlar = istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle').flatMap((i) => (i.govde as { satirlar?: { kind?: string }[] }).satirlar ?? []);
     expect(sayimlar.some((c) => c.kind === 'scrap')).toBe(false);
@@ -952,8 +1030,8 @@ describe('A1 Üretim Terminali ikinci hatalı (4740)', () => {
     } });
     arkonAc('/uretim-terminali');
     expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-96/ })).toBeTruthy();
-    await waitFor(() => { expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı1'); }, { timeout: 10000 });
-    expect(screen.queryByRole('button', { name: 'Devam et' }) !== null).toBe(var_);
+    await waitFor(() => { expect(document.querySelector('.tc-ie-olculer > :nth-child(2)')?.textContent).toBe('Hatalı1'); }, { timeout: 10000 });
+    expect(screen.queryByRole('button', { name: /^Devam et/ }) !== null).toBe(var_);
   }, 40000);
 
   it('ayrılan hatalı hedefi düşürmüşken son parça da hatalı girilir; girildikten sonra yenisi girilemez, paket yenilenince de öyle', async () => {
@@ -998,11 +1076,11 @@ describe('A1 Üretim Terminali ikinci hatalı (4740)', () => {
     const kanal = new BroadcastChannel('arkon-mes');
     try {
       kanal.postMessage({ type: '$db', store: 'pkgs', id: 'tmi-ie-95', st: ['IST-1'], mid: '4740-1' });
-      await waitFor(() => { expect(screen.getByText('Hedef').nextElementSibling?.textContent).toBe('4 adet'); }, { timeout: 10000 });
+      await waitFor(() => { expect(hedefYazisi()).toBe('/ 4 adet'); }, { timeout: 10000 });
     } finally {
       kanal.close();
     }
-    expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı2');
+    expect(document.querySelector('.tc-ie-olculer > :nth-child(2)')?.textContent).toBe('Hatalı2');
     await kapaliMi();
     expect(gidenler).toEqual([1]);
   }, 40000);
@@ -1021,7 +1099,7 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     arkonAc('/uretim-terminali');
     expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-96/ })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-    const ekrandaki = () => Number(document.querySelector('.tc-sp-sayi')?.textContent);
+    const ekrandaki = () => Number(document.querySelector('.tc-ie-sayi > b')?.textContent);
     await waitFor(() => { expect(ekrandaki()).toBe(3); }, { timeout: 10000 });
     fireEvent.click(await screen.findByRole('button', { name: 'Ölç' }, { timeout: 10000 }));
     const p = within(await screen.findByRole('dialog', { name: /UE-DENEME-96/ }, { timeout: 10000 }));
@@ -1038,6 +1116,7 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     await olcuyuAc();
     fireEvent.change(await p.findByLabelText('Ölçü aleti: Kumpas'), { target: { value: 'g1' } });
     // Resim açıkken değişen sayı: üç yazımda da belgeye ekrandaki sayı gider.
+    await duzeltAc();
     fireEvent.click(screen.getByRole('button', { name: 'İyi parça eksi bir', hidden: true }));
     await waitFor(() => { expect(ekrandaki()).toBe(2); });
     await yaz('20,3');
@@ -1067,7 +1146,7 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     arkonAc('/uretim-terminali');
     expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-94/ })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-    const ekrandaki = () => Number(document.querySelector('.tc-sp-sayi')?.textContent);
+    const ekrandaki = () => Number(document.querySelector('.tc-ie-sayi > b')?.textContent);
     await waitFor(() => { expect(ekrandaki()).toBe(3); }, { timeout: 10000 });
     fireEvent.click(await screen.findByRole('button', { name: 'Ölç' }, { timeout: 10000 }));
     const p = within(await screen.findByRole('dialog', { name: /UE-DENEME-94/ }, { timeout: 10000 }));
@@ -1092,6 +1171,7 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
       expect((await screen.findAllByText(/Kalite RED/, {}, { timeout: 5000 })).length).toBeGreaterThan(0);
     } finally { kanal.close(); }
     expect(screen.queryAllByRole('button', { name: /Geri al/, hidden: true })).toEqual([]);
+    await duzeltAc();
     fireEvent.click(screen.getByRole('button', { name: 'İyi parça eksi bir', hidden: true }));
     await waitFor(() => { expect([son()?.good, son()?.meas['1']?.v, son()?.meas['2']?.v]).toEqual([2, 20.01, 30.4]); }, { timeout: 5000 });
   }, 40000);
@@ -1124,7 +1204,7 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     arkonAc('/uretim-terminali');
     expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-93/ })).toBeTruthy();
     fireEvent.click(await waitFor(() => { const b = screen.getByRole('button', { name: 'İyi +1' }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b; }, { timeout: 10000 }));
-    await waitFor(() => { expect(document.querySelector('.tc-sp-sayi')?.textContent).toBe('5'); });
+    await waitFor(() => { expect(document.querySelector('.tc-ie-sayi > b')?.textContent).toBe('5'); });
     const { sayilmis } = await hataliPenceresi();
     await waitFor(() => { expect([sayilmis().disabled, sayilmis().textContent]).toEqual([true, expect.stringContaining('Bekleyen sayım gidince açılır')]); }, { timeout: 5000 });
     ag.sayimKopuk = false;
@@ -1174,7 +1254,7 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     });
     arkonAc('/uretim-terminali');
     expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-97/ })).toBeTruthy();
-    const sayi = () => document.querySelector('.tc-sp-sayi')?.textContent ?? '';
+    const sayi = () => document.querySelector('.tc-ie-sayi > b')?.textContent ?? '';
     await waitFor(() => { expect(sayi()).toContain('5'); }, { timeout: 10000 });
     // Ölçüm zamanı iletisi öndeyse ayrılan parçanın iletisi arkasında kalır.
     fireEvent.click(await screen.findByRole('button', { name: 'Bildirimi kapat' }, { timeout: 5000 }));
@@ -1227,6 +1307,7 @@ describe('A1 Üretim Terminali Hatalı −1 (4637 D6b)', () => {
     });
     arkonAc('/uretim-terminali');
     expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-9/ })).toBeTruthy();
+    await duzeltAc();
     return iptaller;
   }
   it('son kayıt geri alınabilirse tuş açık ve nedenini yazar; dokununca iptal gider, hatalı sayısı düşer, tuş kapanır', async () => {
@@ -1234,12 +1315,12 @@ describe('A1 Üretim Terminali Hatalı −1 (4637 D6b)', () => {
     const tus = await waitFor(() => { const b = screen.getByRole('button', { name: 'Hatalı eksi bir, Takım kırılması' }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b; }, { timeout: 10000 });
     expect(tus.textContent).toBe('Hatalı −1Takım kırılması');
     expect(screen.queryByRole('button', { name: /Hurda eksi bir/ })).toBeNull();
-    expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı3');
+    expect(document.querySelector('.tc-ie-olculer > :nth-child(2)')?.textContent).toBe('Hatalı3');
     fireEvent.click(tus);
     await waitFor(() => { expect(iptaller).toHaveLength(1); });
     expect(iptaller[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(await screen.findByText(/Hatalı −1 · 2 adet geri alındı · sayılmadı durumunda, sağlamsa İyi \+1 ile sayın · Takım kırılması · lot UL-2600009-K1 iptal/)).toBeTruthy();
-    expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı1');
+    expect(document.querySelector('.tc-ie-olculer > :nth-child(2)')?.textContent).toBe('Hatalı1');
     await waitFor(() => { expect((screen.getByRole('button', { name: 'Hatalı eksi bir, geri alınacak hatalı kaydı yok' }) as HTMLButtonElement).disabled).toBe(true); }, { timeout: 10000 });
   }, 40000);
   it('kalite karar verdiyse ya da kolda iş başladıysa tuş kapalı: "Kaliteden düzeltilir"', async () => {
@@ -1267,7 +1348,7 @@ describe('A1 Üretim Terminali Hatalı −1 (4637 D6b)', () => {
     fireEvent.click(tus);
     await waitFor(() => { expect(iptaller).toHaveLength(1); });
     expect(await screen.findByText(/CORE kabul etmedi · Bu hatalı kaydı kaliteden düzeltilir\./)).toBeTruthy();
-    expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı3');
+    expect(document.querySelector('.tc-ie-olculer > :nth-child(2)')?.textContent).toBe('Hatalı3');
   }, 40000);
 });
 
@@ -1307,7 +1388,7 @@ describe('A1 Üretim Terminali hazırlık listesi (2079-1 b)', () => {
     expect(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }).getAttribute('aria-disabled')).not.toBe('true');
     expect(screen.queryByRole('tab', { name: /^Hazırlık/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Hazırlık' })).toBeNull();
-    await acilirAc(/^Talimatlar/);
+    await hazirlikAc();
     expect(screen.queryByRole('tab', { name: /^Hazırlık/ })).toBeNull();
     expect(screen.getByRole('tab', { name: /^Talimatlar/ })).toBeTruthy();
   }, 40000);
@@ -1350,7 +1431,7 @@ describe('3968 a: başlatmadan önce talimat tam sayfa ve "Okudum, anladım"', (
     const { istekler, okundu } = kur('eksik');
     await ekran();
     expect(await screen.findByText('Başlatılamaz · eksik: Talimat okundu', undefined, { timeout: 10000 })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     const p = await screen.findByRole('dialog', { name: 'Talimat · UE-DENEME-97' });
     expect(await within(p).findByText('ORN aynayı temizle')).toBeTruthy();
     expect(within(p).getByText('ORN ilk parçayı ölç')).toBeTruthy();
@@ -1361,17 +1442,17 @@ describe('3968 a: başlatmadan önce talimat tam sayfa ve "Okudum, anladım"', (
     expect(screen.queryByRole('dialog', { name: 'Talimat · UE-DENEME-97' })).toBeNull();
   }, 40000);
 
-  it('talimat gerekmiyorsa Başlat tam sayfa açmaz; Talimatlar sekmesindeki "Tam sayfa" onaysız açılır', async () => {
+  it('talimat gerekmiyorsa Başlat tam sayfa açmaz; Hazırlık adımındaki "Tam sayfa" onaysız açılır', async () => {
     const { okundu } = kur('gerekmez');
     await ekran();
     // 4168: Başlat iş ve tesis okumaları bitene dek pasiftir; tek başına ya da ilk koşan test pasif düğmeye basıyordu.
-    const baslat = within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }) as HTMLButtonElement;
+    const baslat = await within(await screen.findByRole('group', { name: 'İş durumu' }, { timeout: 10000 })).findByRole('button', { name: /Başlat/ }, { timeout: 10000 }) as HTMLButtonElement;
     await waitFor(() => { expect(baslat.disabled).toBe(false); }, { timeout: 10000 });
     fireEvent.click(baslat);
     expect(await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Talimat · UE-DENEME-97' })).toBeNull();
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Malzeme kartını okut' })).getAllByRole('button', { name: /Kapat|Vazgeç|İptal/ })[0]!);
-    await acilirAc(/^Talimatlar/);
+    await hazirlikAc();
     fireEvent.click(await screen.findByRole('button', { name: 'Tam sayfa' }));
     const p = await screen.findByRole('dialog', { name: 'Talimat · UE-DENEME-97' });
     expect(within(p).queryByRole('button', { name: /Okudum, anladım/ })).toBeNull();
@@ -1407,8 +1488,8 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     expect(within(satir()!).getByRole('button', { name: 'Yapıldı' })).toBeTruthy();
     // Eksik madde yalnız "Şimdi" satırındadır; bildirimde ikinci kez yazmaz.
     expect(screen.queryByRole('button', { name: '1 zorunlu madde eksik' })).toBeNull();
-    expect(document.querySelector('.tc-ay1-sahne .tc-ay1-tl-not')).toBeNull();
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    expect(document.querySelector('.tc-ie .tc-ay1-tl-not')).toBeNull();
+    await isiBaslat();
     const p = await screen.findByRole('dialog', { name: '1 zorunlu madde eksik' });
     expect(within(p).getByRole('listitem').textContent).toBe('ORN aparatı bağla');
     expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
@@ -1440,7 +1521,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     const { istekler, atlama } = talimatliIs([adim(1, 'ORN aparatı bağla', 'on_hazirlik', true, true), adim(2, 'Talaşı temizle', 'bitis', true)]);
     await ekran();
     const grup = () => within(screen.getByRole('group', { name: 'İş durumu' }));
-    expect(await acilirDugme(/^Talimatlar/)).toBeTruthy();
+    expect(await hazirlikAdimi()).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     expect(screen.queryByRole('dialog', { name: /zorunlu madde eksik/ })).toBeNull();
@@ -1448,7 +1529,8 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     expect(screen.queryByRole('dialog', { name: /zorunlu madde eksik/ })).toBeNull();
     // Bitir basılı tutulur; yardımcı teknolojinin iki tıklaması aynı yoldan tetikler.
-    const bitir = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });
+    const bitir = await waitFor(() => grup().getByRole('button', { name: /[Bb]itir/ }), { timeout: 10000 });
+    await tusAcilsin();
     fireEvent.click(bitir);
     fireEvent.click(bitir);
     // 3392 a madde 7: ortak cihazda Bitir her seferinde kart ister; aynı kişinin kartı bitişi sürdürür.
@@ -1465,11 +1547,12 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     talimatliIs([adim(2, 'Talaşı temizle', 'bitis', true)], false);
     await ekran();
     const grup = () => within(screen.getByRole('group', { name: 'İş durumu' }));
-    expect(await acilirDugme(/^Talimatlar/)).toBeTruthy();
+    expect(await hazirlikAdimi()).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     await kartlaBaslat();
-    const bitir = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });
+    const bitir = await waitFor(() => grup().getByRole('button', { name: /[Bb]itir/ }), { timeout: 10000 });
+    await tusAcilsin();
     fireEvent.click(bitir);
     fireEvent.click(bitir);
     expect(await screen.findByRole('dialog', { name: '1 zorunlu madde eksik' })).toBeTruthy();
@@ -1481,7 +1564,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     talimatliIs([]);
     await ekran();
     const grup = () => within(screen.getByRole('group', { name: 'İş durumu' }));
-    expect(await acilirDugme(/^Talimatlar/)).toBeTruthy();
+    expect(await hazirlikAdimi()).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     await kartlaBaslat();
@@ -1510,7 +1593,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
       ? (isaretler.push(JSON.parse(String(istek?.body))), new Promise<Response>((r) => { birak = r; }))
       : asil(adres, istek)));
     await ekran();
-    await acilirAc(/^Talimatlar/);
+    await hazirlikAc();
     fireEvent.click(await screen.findByRole('button', { name: 'ORN aparatı bağla · zorunlu' }, { timeout: 10000 }));
     const isaretli = await screen.findByRole('button', { name: 'ORN aparatı bağla · zorunlu · işareti kaldır' });
     fireEvent.click(isaretli);
@@ -1531,13 +1614,13 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
   };
   afterEach(() => { Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight'); });
 
-  // 4637 F: genişte sıra şeridi yok; iş kartında Üretim emri altındaki "Sıradaki işler" işareti açık iş sayısını gösterir ve İşler'i açar.
-  it('4637 F: sıra şeridi yok; "Sıradaki işler" işareti sayıyla İşler penceresini açar; sıradaki iş işaretli', async () => {
+  // 4637 F: genişte sıra şeridi yok; sağdaki "Sıradaki" sekmesi açık iş sayısını gösterir ve İşler'i açar.
+  it('4637 F: sıra şeridi yok; "Sıradaki" sekmesi sayıyla İşler penceresini açar; sıradaki iş işaretli', async () => {
     ikiIs();
     arkonAc('/uretim-terminali');
     await ekran();
     expect(screen.queryByRole('region', { name: 'Sıradaki işler' })).toBeNull();
-    const isaret = await screen.findByRole('button', { name: /^Sıradaki işler/ }, { timeout: 10000 });
+    const isaret = await acilirDugme(/^Sıradaki/);
     await waitFor(() => { expect(isaret.querySelector('em')?.textContent).toBe('2'); }, { timeout: 10000 });
     fireEvent.click(isaret);
     const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı/ });
@@ -1547,7 +1630,7 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
   }, 40000);
 
   // 4637 D2 Test: işaret yalnız açık işleri sayar; bu vardiyada biten iş listede durur ama sayıya girmez.
-  it('4637 F: "Sıradaki işler" sayısı biten işi saymaz (listede üç iş, işarette 2)', async () => {
+  it('4637 F: "Sıradaki" sayısı biten işi saymaz (listede üç iş, sekmede 2)', async () => {
     const bitti = { ...PAKET, id: 'pk-deneme-bitti', no: 'IE-DENEME-7', part: 'Deneme biten parça' };
     sunucuKur(ISTASYONLU, { belgeler: {
       pkgs: [PAKET, ikinci, bitti].map((p) => ({ kimlik: p.id, surum: 1, govde: p })), kv: [{ kimlik: 'plant', surum: 13, govde: { v: TESIS } }],
@@ -1558,11 +1641,11 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     await islerPenceresi();
     await waitFor(() => { expect(document.querySelector('[role="dialog"]')?.textContent ?? '').toContain('Deneme biten parça'); }, { timeout: 10000 });
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-    const isaret = await screen.findByRole('button', { name: /^Sıradaki işler/ }, { timeout: 10000 });
+    const isaret = await acilirDugme(/^Sıradaki/);
     await waitFor(() => { expect(isaret.querySelector('em')?.textContent).toBe('2'); }, { timeout: 10000 });
   }, 40000);
 
-  it('işsiz istasyonda işaret ve Rota yok; iş tablosu rıhtımdaki İşler\'den açılır; yuvalar yerinde (3583, 4637 F)', async () => {
+  it('işsiz istasyonda Rota ve iş tuşu yok; iş tablosu sağdaki Sıradaki sekmesinden açılır (3583, 4637 F)', async () => {
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [], kv: [{ kimlik: 'plant', surum: 12, govde: { v: TESIS } }] } });
     arkonAc('/uretim-terminali');
     await ekran();
@@ -1571,12 +1654,10 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     expect(within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' })).queryByRole('button', { name: /^Rota/ })).toBeNull();
     expect(await islerPenceresi()).toBeTruthy();
     fireEvent.click(within(screen.getByRole('dialog', { name: /^İş ayrıntısı/ })).getAllByRole('button', { name: /Kapat/ })[0]!);
-    // 4696: görev yokken Şimdi satırı yer tutmaz; kart işsizliği yazar, üç sabit eylem yuvası (pasif) yerindedir.
+    // 5148: görev ve iş yokken Şimdi satırı, iş düğmesi ve boş tuş çizilmez; bant işsizliği yazar.
     expect(document.querySelector('.tc-ay1-simdi')).toBeNull();
     expect(within(screen.getByRole('region', { name: 'Aktif iş emri' })).queryByRole('button', { name: /^Aktif iş/ })).toBeNull();
-    const yuvalar = within(screen.getByRole('group', { name: 'İş durumu' })).getAllByRole('button') as HTMLButtonElement[];
-    expect(yuvalar).toHaveLength(3);
-    expect(yuvalar.every((b) => b.disabled)).toBe(true);
+    expect(screen.queryByRole('group', { name: 'İş durumu' })).toBeNull();
   }, 40000);
 
   // 4294 (sürüm 3 a, 3338-6 a yerine): telefonda sıra şeridi yok; işler İşler sekmesindedir.
@@ -1657,13 +1738,12 @@ describe('A1 Üretim Terminali rota akışı (3136 a)', () => {
     vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => (String(adres).includes('/adimli-emirler/8/adim-durumu/terminal') ? adimCevabi() : asil(adres, istek)));
   };
 
-  it('üst panelde rota: bu adım işaretli; adıma dokununca İş ayrıntısı Rota sekmesi açılır', async () => {
+  it('bantta operasyona dokununca İş ayrıntısı Rota sekmesi açılır, bu adıma kayar', async () => {
     kur(() => new Response(JSON.stringify(ADIMLAR), { status: 200 }));
     arkonAc('/uretim-terminali');
     await ekran();
-    // 4637 F: rota satırı yok; Op altındaki "Rota" işareti biten/toplam adımı yazar, dokununca İş ayrıntısı Rota sekmesi açılır.
     expect(screen.queryByRole('region', { name: 'Rota' })).toBeNull();
-    const isaret = await screen.findByRole('button', { name: 'Rota 1/2' }, { timeout: 10000 });
+    const isaret = await screen.findByRole('button', { name: /^Operasyon .* rotayı aç$/ }, { timeout: 10000 });
     expect(document.querySelector('.tc-ay1-ds')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Emrin adımları' })).toBeNull();
     // jsdom kaydırmayı bilmez; açılan listede bu adıma kaydırma çağrısı düşmesin.
@@ -1680,13 +1760,11 @@ describe('A1 Üretim Terminali rota akışı (3136 a)', () => {
     }
   }, 40000);
 
-  it('adımlar okunamazsa Rota satırı okunamadığını yazar', async () => {
+  it('adımlar okunamazsa Rota sekmesi okunamadığını yazar', async () => {
     kur(() => new Response(JSON.stringify({ hata: 'x' }), { status: 500 }));
     arkonAc('/uretim-terminali');
     await ekran();
-    // 4637 F: işaret sayısız "Rota"; dokununca Rota sekmesi okunamadığını yazar.
-    // Rıhtımda da "Rota" düğmesi var; iş kartındaki işaret sınıfından ayrılır.
-    const isaret = await waitFor(() => { const b = screen.getAllByRole('button', { name: 'Rota' }).find((x) => x.classList.contains('tc-ay1-isaret')); expect(b).toBeTruthy(); return b!; }, { timeout: 10000 });
+    const isaret = await screen.findByRole('button', { name: /^Operasyon .* rotayı aç$/ }, { timeout: 10000 });
     fireEvent.click(isaret);
     expect(await screen.findByText('Rota adımları okunamadı', {}, { timeout: 10000 })).toBeTruthy();
   }, 40000);
@@ -1744,7 +1822,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     expect(await within(d).findByRole('heading', { name: /UE-DENEME-8/ })).toBeTruthy();
     await waitFor(() => { expect(kartOkundu).toBe(true); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     expect(olaylar(istekler).find((e) => e.state === 'running')).toMatchObject({ refakatPartisiId: 4 });
     expect(screen.queryByRole('dialog', { name: 'Malzeme kartını okut' })).toBeNull();
@@ -1757,7 +1835,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     expect(await within(d).findByRole('heading', { name: /UE-DENEME-8/ })).toBeTruthy();
     await waitFor(() => { expect(kartOkundu).toBe(true); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     const pencere = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' });
     expect(within(pencere).getByText((_, el) => el?.tagName === 'P' && /Bu işin malzeme kartları: UE-DENEME-8-P4\./.test(el.textContent ?? ''))).toBeTruthy();
     expect(within(pencere).queryByText(/UE-DENEME-98-P6/)).toBeNull();
@@ -1765,7 +1843,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Malzeme kartını okut' })).toBeNull(); });
     okut('RP:4');
     expect(await screen.findByText(/İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     expect(olaylar(istekler).find((e) => e.state === 'running')).toMatchObject({ refakatPartisiId: 4 });
     expect(screen.queryByRole('dialog', { name: 'Malzeme kartını okut' })).toBeNull();
@@ -1778,7 +1856,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     expect(await within(d).findByRole('heading', { name: /UE-DENEME-8/ })).toBeTruthy();
     await waitFor(() => { expect(kartOkundu).toBe(true); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     const pencere = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kamerayla okut' }));
     const kamera = (await screen.findByRole('textbox', { name: 'Kod' })).closest('[role="dialog"]') as HTMLElement;
@@ -1804,7 +1882,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await new Promise((r) => setTimeout(r, 300));
     okut('RP:4');
     expect(await screen.findByText(/İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     const baslatma = olaylar(istekler).filter((e) => e.state === 'running').length;
     okut('RP:4');
@@ -2404,7 +2482,7 @@ describe('A1 Üretim Terminali uyarılar bildirimlerde (4152, 4696)', () => {
     await ekran();
     await waitFor(() => { expect(bildirimSayisi()).not.toBeNull(); }, { timeout: 10000 });
     expect(yuzenBildirimler()).not.toContain('İlk parça · Sırası gelmedi');
-    expect(document.querySelector('.tc-ay1-sahne')?.textContent).not.toContain('Sırası gelmedi');
+    expect(document.querySelector('.tc-ie')?.textContent).not.toContain('Sırası gelmedi');
     fireEvent.click(rihtimBildirim());
     const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
     expect(within(p).getByRole('tab', { name: /Bildirimler/ }).getAttribute('aria-selected')).toBe('true');
@@ -2430,9 +2508,10 @@ describe('A1 Üretim Terminali uyarılar bildirimlerde (4152, 4696)', () => {
     arkonAc('/uretim-terminali');
     expect(await within(await ekran()).findByRole('heading', { name: /IE-DENEME-1/ })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 700));
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     const arti = await screen.findByRole('button', { name: /İyi \+1/ }, { timeout: 10000 });
     await waitFor(() => { expect((arti as HTMLButtonElement).disabled).toBe(false); }, { timeout: 10000 });
+    await tusAcilsin();
     fireEvent.click(arti);
     // Tek kart (4749): önce redin kendi nedeni; kapatılınca bekleyen kaydın bildirimi.
     await waitFor(() => { expect(yuzenBildirimler()).toEqual([expect.stringContaining('ORN hedef aşılıyor.')]); }, { timeout: 15000 });
@@ -2440,7 +2519,7 @@ describe('A1 Üretim Terminali uyarılar bildirimlerde (4152, 4696)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bildirimi kapat' }));
     await waitFor(() => { expect(yuzenBildirimler()).toEqual(['1 işlem reddedildi']); }, { timeout: 15000 });
     expect(rihtimBildirim().querySelector('em')?.getAttribute('data-durum')).toBe('durdu');
-    expect(document.querySelector('.tc-ay1-sahne .tc-bk-cip')).toBeNull();
+    expect(document.querySelector('.tc-ie .tc-bk-cip')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '1 işlem reddedildi' }));
     expect(await screen.findByRole('dialog', { name: 'Bekleyen işlemlerim' })).toBeTruthy();
   }, 40000);
@@ -2529,8 +2608,7 @@ describe('A1 Üretim Terminali CORE reddi bildirimi', () => {
       fireEvent.click(within(cubuk()).getByRole('button', { name: /İşi Başlat/ }));
       fireEvent.click(await within(cubuk()).findByRole('button', { name: /Durdur/ }, { timeout: 10000 }));
       const pencere = await screen.findByRole('dialog', { name: 'Neden durdu?' });
-      const neden = pencere.querySelector('.tc-ay1-neden');
-      expect(neden).not.toBeNull();
+      const neden = await waitFor(() => { const b = pencere.querySelector<HTMLButtonElement>('.tc-ay1-neden:not([data-kilitli])'); expect(b?.disabled).toBe(false); return b; });
       fireEvent.click(neden!);
       await waitFor(() => { expect(bildirimler()).toContain(`CORE kabul etmedi · ${RET}`); }, { timeout: 10000 });
       expect(bildirimler().filter((m) => m?.includes(RET))).toHaveLength(1);
@@ -2549,7 +2627,7 @@ describe('A1 Üretim Terminali CORE reddi bildirimi', () => {
     sunucuKur(ISTASYONLU, { ...sunucu(), kayitEkle: reddet('running') });
     arkonAc('/uretim-terminali');
     await hazir();
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await isiBaslat();
     await waitFor(() => { expect(bildirimler()).toContain(`İş başlamadı · ${RET}`); }, { timeout: 10000 });
     expect(bildirimler()).toEqual([`İş başlamadı · ${RET}`]);
   }, 40000);
@@ -2562,15 +2640,15 @@ describe('A1 Üretim Terminali işlem iletileri (4485, 4696)', () => {
     arkonAc('/uretim-terminali');
     expect(await within(await ekran()).findByRole('heading', { name: /IE-DENEME-1/ })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 700));
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
-    const ileti = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-ay1-duzelt-yuva > .tc-ay1-geri-al'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
-    expect(within(ileti).getByRole('button', { name: 'Geri al' })).toBeTruthy();
+    await isiBaslat();
+    const ileti = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-ie .tc-ie-geri'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
+    expect(ileti.getAttribute('aria-label')).toMatch(/^Geri al: .+ · IE-DENEME-1$/);
     expect(document.querySelectorAll('.tc-ay1-yuzen-kart[data-ileti]')).toHaveLength(0);
     expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(0);
     fireEvent.click(rihtimBildirim());
     const tablo = await screen.findByRole('table', { name: 'İşin bildirimleri' }, { timeout: 10000 });
     fireEvent.click(within(tablo).getByRole('button', { name: 'Geri al' }));
-    await waitFor(() => { expect(document.querySelector('.tc-ay1-duzelt-yuva > .tc-ay1-geri-al')).toBeNull(); }, { timeout: 10000 });
+    await waitFor(() => { expect(document.querySelector('.tc-ie .tc-ie-geri')).toBeNull(); }, { timeout: 10000 });
   }, 40000);
 
   it('telefonda ileti Düzelt satırının yerinde Geri al ile durur; üstte kart, köşede bildirim çıkmaz', async () => {
@@ -2584,11 +2662,11 @@ describe('A1 Üretim Terminali işlem iletileri (4485, 4696)', () => {
       await new Promise((r) => setTimeout(r, 700));
       fireEvent.click(within(cubuk()).getByRole('button', { name: /İşi Başlat/ }));
       const serit = await waitFor(() => {
-        const e = document.querySelector<HTMLElement>('.tc-ay1-duzelt-yuva .tc-ay1-geri-al');
+        const e = document.querySelector<HTMLElement>('.tc-ie-sayac .tc-ie-geri');
         expect(e).not.toBeNull();
         return e!;
       }, { timeout: 10000 });
-      expect(within(serit).getByRole('button', { name: 'Geri al' })).toBeTruthy();
+      expect(serit.getAttribute('aria-label')).toMatch(/^Geri al: /);
       // İyi +1 ve sayaç örtülmez: aynı ileti ayrıca yüzen kart olmaz.
       expect(document.querySelector('.tc-ay1-yuzen-kart[data-ileti]')).toBeNull();
       expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(0);
@@ -2608,18 +2686,18 @@ describe('A1 Üretim Terminali işlem iletileri (4485, 4696)', () => {
 
 // 4637 F2 a (D5): genişte son işlemin Geri al'ı tuş sütununda da durur; duraklamış işte sayım tuşlarının yerinde büyük Devam et.
 describe('A1 Üretim Terminali tuş sütunu (4637 F2)', () => {
-  const sag = () => document.querySelector<HTMLElement>('.tc-ay1-f-sag')!;
+  const sag = () => document.querySelector<HTMLElement>('.tc-ie')!;
   it('Başlat sonrası Geri al tuş sütununda; dokununca iş geri alınır ve ileti kalkar', async () => {
     sunucuKur(ISTASYONLU, sunucu());
     arkonAc('/uretim-terminali');
     expect(await within(await ekran()).findByRole('heading', { name: /IE-DENEME-1/ })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 700));
-    expect(sag().querySelector('.tc-ay1-geri-al')).toBeNull();
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
-    const ileti = await waitFor(() => { const e = sag().querySelector<HTMLElement>('.tc-ay1-geri-al'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
-    fireEvent.click(within(ileti).getByRole('button', { name: 'Geri al' }));
+    expect(sag().querySelector('.tc-ie-geri')).toBeNull();
+    await isiBaslat();
+    const ileti = await waitFor(() => { const e = sag().querySelector<HTMLElement>('.tc-ie-geri'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
+    fireEvent.click(ileti);
     await waitFor(() => { expect(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ })).toBeTruthy(); }, { timeout: 10000 });
-    expect(sag().querySelector('.tc-ay1-geri-al')).toBeNull();
+    expect(sag().querySelector('.tc-ie-geri')).toBeNull();
   }, 40000);
 
   it('duraklamış işte sayım tuşları yerine büyük Devam et; dokununca iş sürer ve İyi +1 döner', async () => {
@@ -2647,7 +2725,7 @@ describe('A1 Üretim Terminali tuş sütunu (4637 F2)', () => {
     await waitFor(() => { expect(screen.getByText(/Bu makinede üretim SmartES’ten gelir/)).toBeTruthy(); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 700));
     expect(within(sag()).queryByRole('button', { name: 'Devam et' })).toBeNull();
-    expect(sag().querySelector('.tc-ay1-tus[data-tur="devam"]')).toBeNull();
+    expect(sag().querySelector('.tc-ie-buyuk')).toBeNull();
   }, 40000);
 });
 
@@ -2673,21 +2751,21 @@ describe('A1 Üretim Terminali telefonda bildirim (4870)', () => {
   }, 40000);
 });
 
-// 4637 D5c, 4698: telefonda sayım alanında önce tüpler (Teslim al, Teslim et), sonra Düzelt, en sonda etiket satırı.
+// 4637 D5c, 5114: telefonda sayım alanında yalnız Düzelt kalır; malzeme sayıları iş akışının açtığı görünümdedir.
 describe('A1 Üretim Terminali telefonda Düzelt (4637 D5c)', () => {
-  it('telefonda Düzelt grubu iş kartının hemen altında, Teslim al ve Teslim et ondan sonra; sayacın altında ayrıca çizilmez (4696 a)', async () => {
+  it('telefonda Toplu giriş ve Düzelt sayacın altında, malzeme tüpü yok (4696 a)', async () => {
     Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
     try {
       const pk = { ...PAKET, id: 'tmi-ie-78', no: 'UE-DENEME-78', tmi: { emirId: 78, isEmriId: 780 } };
-      sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: pk.id, surum: 1, govde: pk }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
+      const sonuc = { id: pk.id, no: pk.no, state: 'running', good: 3, scrap: 0, meas: {}, pins: [], at: Date.now() };
+      sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: pk.id, surum: 1, govde: pk }], results: [{ kimlik: pk.id, surum: 1, govde: sonuc }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
       arkonAc('/uretim-terminali');
-      const grup = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-sp-alan .tc-ay1-duzelt-yuva .tc-ay1-tuslar[data-grup]'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
+      const grup = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-ie-seyrek'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
       expect(within(grup).getByRole('button', { name: /Toplu giriş/ })).toBeTruthy();
-      const tup = await waitFor(() => { const e = document.querySelector('.tc-sp-alan .tc-sp-tupler'); expect(e).not.toBeNull(); return e; }, { timeout: 10000 });
-      expect(grup.compareDocumentPosition(tup!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(document.querySelector('.tc-ik')!.compareDocumentPosition(grup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(document.querySelector('.tc-ay1-sayac > .tc-ay1-tuslar')).toBeNull();
+      expect(await screen.findByRole('navigation', { name: 'İşin adımları: UE-DENEME-78' })).toBeTruthy();
+      expect(document.querySelector('.tc-sp-tupler')).toBeNull();
+      expect(document.querySelector('.tc-ie-sayac')!.compareDocumentPosition(grup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     } finally {
       Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
     }
@@ -2700,9 +2778,9 @@ describe('A1 Üretim Terminali vardiya hedefi (4637)', () => {
     arkonAc('/uretim-terminali');
     expect(await within(await ekran()).findByRole('heading', { name: /IE-DENEME-1/ })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 700));
-    expect(document.querySelector('.tc-ay1-vardiya-hedefi')).toBeNull();
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
-    const satir = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-sp-alan .tc-ay1-vardiya-hedefi'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
+    expect(document.querySelector('.tc-ie-not')).toBeNull();
+    await isiBaslat();
+    const satir = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-ie-sayac .tc-ie-not'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
     expect(satir.textContent).toMatch(/^(Vardiya hedefi \d+ \/ \d+|Vardiya dışında hedef verilmez|Çevrim süresi yok)/);
   }, 40000);
 });
@@ -2748,13 +2826,14 @@ describe('A1 Üretim Terminali mal kabul adımı (3703)', () => {
     const istekler = kabulIsi(2);
     const grup = await baslat();
     const arti = await screen.findByRole('button', { name: 'Kabul +1' }, { timeout: 10000 });
+    await tusAcilsin();
     fireEvent.click(arti);
     expect((await screen.findAllByText(/Kabul \+1 · 1/)).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Toplanan \+1/)).toBeNull();
     fireEvent.click(arti);
-    await waitFor(() => { expect((arti as HTMLButtonElement).disabled).toBe(true); }, { timeout: 10000 });
     await waitFor(() => { expect(yuzenBildirimler().some((m) => /Hedef 2 adet; fazlası kabul edilmez/.test(m))).toBe(true); }, { timeout: 10000 });
-    const bitir = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });
+    const bitir = await waitFor(() => grup().getByRole('button', { name: /[Bb]itir/ }), { timeout: 10000 });
+    await tusAcilsin();
     fireEvent.click(bitir);
     fireEvent.click(bitir);
     const p = await screen.findByRole('dialog', { name: 'Kabulü yaz' }, { timeout: 10000 });
@@ -2774,8 +2853,11 @@ describe('A1 Üretim Terminali mal kabul adımı (3703)', () => {
       if (kopuk && String(adres).includes('/arkon/kayitlar/counts/ekle')) throw new TypeError('Failed to fetch');
       return asil(adres, istek);
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Kabul +1' }, { timeout: 10000 }));
-    const bitir = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });
+    await screen.findByRole('button', { name: 'Kabul +1' }, { timeout: 10000 });
+    await tusAcilsin();
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul +1' }));
+    const bitir = await waitFor(() => grup().getByRole('button', { name: /[Bb]itir/ }), { timeout: 10000 });
+    await tusAcilsin();
     fireEvent.click(bitir);
     fireEvent.click(bitir);
     const p = await screen.findByRole('dialog', { name: 'Kabulü yaz' }, { timeout: 10000 });
@@ -2789,9 +2871,11 @@ describe('A1 Üretim Terminali mal kabul adımı (3703)', () => {
     const istekler = kabulIsi(5, 98);
     const grup = await baslat();
     const arti = await screen.findByRole('button', { name: 'Kabul +1' }, { timeout: 10000 });
+    await tusAcilsin();
     fireEvent.click(arti);
     fireEvent.click(arti);
-    const bitir = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });
+    const bitir = await waitFor(() => grup().getByRole('button', { name: /[Bb]itir/ }), { timeout: 10000 });
+    await tusAcilsin();
     fireEvent.click(bitir);
     fireEvent.click(bitir);
     const p = await screen.findByRole('dialog', { name: 'Kabulü yaz' }, { timeout: 10000 });
@@ -2848,10 +2932,10 @@ describe('4320 D4 önceki üretimden notlar şeridi', () => {
     return seritIstekleri;
   };
 
-  it('terminalde Talimatlar sekmesinde işin adımına ait şerit ve Okudum düğmesi çizilir', async () => {
+  it('terminalde Hazırlık adımında işin adımına ait şerit ve Okudum düğmesi çizilir', async () => {
     const seritIstekleri = kur(ISTASYONLU, '/uretim-terminali');
     await ekran();
-    await acilirAc(/^Talimatlar/);
+    await hazirlikAc();
     const serit = await screen.findByRole('region', { name: 'Önceki üretimden notlar' }, { timeout: 10000 });
     expect(within(serit).getByRole('button', { name: 'Okudum, uygulanacak' })).toBeTruthy();
     expect(seritIstekleri.some((a) => a.endsWith('/uretim-emirleri/98/is-emirleri/980/ders-seridi'))).toBe(true);
@@ -2897,6 +2981,6 @@ describe("4704: kart ekranından gelen iş emri (`?is=`)", () => {
   it('iş burada açık değilse emrin başka adımı açılmaz, söylenir', async () => {
     kur();
     arkonAc('/uretim-terminali?emir=98&is=999');
-    expect(await screen.findByText(/Bu iş bu istasyonda açık değil/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText('Bu iş listede bulunamadı; ekranı yenileyin.', {}, { timeout: 10000 })).toBeTruthy();
   }, 40000);
 });

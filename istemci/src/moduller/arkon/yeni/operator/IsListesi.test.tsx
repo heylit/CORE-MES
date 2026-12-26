@@ -34,6 +34,13 @@ describe('Tek iş listesi (3550 D)', () => {
     expect(screen.getByRole('navigation', { name: /Benim işlerim/ })).toBeTruthy();
     expect(screen.queryByText('ORN-1')).toBeNull();
   });
+  it('kişi öteki istasyona geçebiliyorsa oradaki çalışan işi de açılır, nereye gideceği yazar', () => {
+    const gec = vi.fn();
+    render(<IsListesi suzgec="benim" suzgecYaz={vi.fn()} benim={{ liste: [sat(2, 'ORN-TORNA-1'), sat(3, 'ORN-FREZE-1')], ortam: { ...ortam, gecilebilir: ['ORN-FREZE-1'] }, gec }}
+      istasyonIsleri={{ isler: ISLER, aktif: 0, sec: vi.fn(), siradaki: undefined, onde: null, kartlar: [], kartla: null }} />);
+    fireEvent.click(screen.getByRole('button', { name: /ORN-FREZE-1 istasyonuna geç/ }));
+    expect(gec).toHaveBeenCalledWith(expect.objectContaining({ emirId: 3, istasyon: 'ORN-FREZE-1' }));
+  });
   it('bu istasyondaki işe dokunmak geçiş ister; başka istasyondaki iş yalnız görünür', () => {
     const gec = vi.fn();
     ciz('benim', [sat(2, 'ORN-TORNA-1'), sat(3, 'ORN-FREZE-1')], vi.fn(), gec);

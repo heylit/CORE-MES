@@ -5,11 +5,12 @@ import type { OeeCevabi, OeeSorgusu } from '#paylasilan/sozlesme/oee.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
 import { birimMaliyetleri, kurlar as gecerliKurlar } from '../finans/disari.ts';
 import { isMerkezleri, istasyonlar, kisininIzinliIsMerkezleri, makineKisiAtamalari, makineler as makineListesi } from '../istasyonlar/disari.ts';
-import { makineKullanimAraliklari, makineSayimAnlari } from '../uretim-emirleri/disari.ts';
+import { durusNedenleriniListele } from '../durus-nedenleri/disari.ts';
+import { makineDuruslari, makineKullanimAraliklari, makineSayimAnlari } from '../uretim-emirleri/disari.ts';
 import type { MakineSayimAni } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
-  donemIsciligi, kisiPaylari, makineMaliyeti, maliyetsiz, makineOlcusu, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, tezgahlaCalisma, topla,
+  donemIsciligi, durusKayiplari, kisiPaylari, makineMaliyeti, maliyetsiz, makineOlcusu, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, tezgahlaCalisma, topla,
   vardiyaIleAyir,
 } from './kurallar.ts';
 import type { Aralik, GunlukIscilik, HamOlcu, OeeKaynagi, SayimAni, TezgahDilimleri } from './kurallar.ts';
@@ -75,7 +76,13 @@ export function makineCalismasi(
   plan: readonly Aralik[] | null, kullanimlar: readonly Aralik[], tezgah: TezgahDilimleri | null, sayimlar: readonly SayimAni[], bas: number, bit: number,
 ) {
   const t = tezgahlaCalisma(kullanimlar, tezgah, plan, bas, bit);
-  return { ...vardiyaIleAyir(plan, t.kullanimlar, penceredekiSayimlar(plan, sayimlar, bas, bit)), kaynak: t.kaynak, veriBosluguMs: t.veriBosluguMs };
+  return { ...vardiyaIleAyir(plan, t.kullanimlar, penceredekiSayimlar(plan, sayimlar, bas, bit)), kaynak: t.kaynak, veriBosluguMs: t.veriBosluguMs, calisma: t.kullanimlar };
+}
+
+// OE-22: iş merkezine vardiya girilmemiş makinenin takvimi boş liste gelir; "bu dönem çalışılmıyor" (tatil) sanılmasın diye plan
+// bilinmez sayılır, makine üst düzeye girmez ve adıyla söylenir.
+export function makinePlani(takvim: { vardiyaTanimli?: boolean | undefined; araliklar: readonly { baslangic: string; bitis: string }[] } | null | undefined): Aralik[] | null {
+  return takvim == null || takvim.vardiyaTanimli === false ? null : takvim.araliklar.map(aralikMs);
 }
 
 // Makine, istasyon, iş merkezi ve tesis OEE'si tek okumada (kart #1330). Kişi iş merkezi kısıtlıysa yalnız kendi iş merkezlerinin
@@ -113,10 +120,6 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
     const t = takvimler.get(anahtar) ?? null;
     return t === null ? null : t.araliklar.map(aralikMs);
   };
-  const pencereDk = (anahtar: string): number | null => {
-    const plan = planAraliklari(anahtar);
-    return plan === null ? null : penceredekiDakika(plan, bas, bit);
-  };
 
   const kurlar = new Map([...await gecerliKurlar(db, tesisGunu(simdi))].map(([pb, k]) => [pb, Number(k.kur)]));
   const istasyonMaliyeti = await saatMaliyetleri(db, 'istasyon', kurlar);
@@ -129,19 +132,27 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
   const takvimDk = (bit - bas) / 60_000;
   const tezgahlar = await tezgahlariOku(db, makineIdleri, bas, bit);
   const kaynaklar = new Map<number, { kaynak: OeeKaynagi; veriBosluguDk: number }>();
+  const duruslar = await makineDuruslari(db, makineIdleri, basIso, bitIso);
+  const nedenAdlari = new Map((duruslar.size === 0 ? [] : await durusNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n.ad]));
+  const makineDuruslariDk = new Map<number, OeeCevabi['makineler'][number]['duruslar']>();
 
   const hamlar = new Map<number, HamOlcu>(makineler.map((m) => {
-    const planliDk = pencereDk(`makine:${m.id}`);
+    const plan = makinePlani(takvimler.get(`makine:${m.id}`));
+    const planliDk = plan === null ? null : penceredekiDakika(plan, bas, bit);
     const iscilik = donemIsciligi(gunler.map((g): GunlukIscilik => ({
       sureDk: (g.bit - g.bas) / 60_000,
       kisiler: (g.paylar.get(m.id) ?? []).map((p) => ({ pay: p.pay, mesaiDk: kisiMesaisi(p.kisiId, g.bas, g.bit), saatMaliyeti: kisiMaliyeti.get(p.kisiId) ?? null })),
     })));
-    const plan = planAraliklari(`makine:${m.id}`);
-    const { ici, disi, kaynak, veriBosluguMs } = makineCalismasi(
+    const { ici, disi, kaynak, veriBosluguMs, calisma } = makineCalismasi(
       plan, (kullanimlar.get(m.id) ?? []).map(aralikMs), tezgahDilimleri(tezgahlar.get(m.id)), (sayimlar.get(m.id) ?? []).map(sayimMs), bas, bit,
     );
     kaynaklar.set(m.id, { kaynak, veriBosluguDk: Math.round(veriBosluguMs / 6_000) / 10 });
+    const kayip = durusKayiplari(plan, calisma, (duruslar.get(m.id) ?? []).map((d) => ({ ...aralikMs(d), nedenId: d.durusNedeniId })));
+    makineDuruslariDk.set(m.id, {
+      toplamDk: kayip.toplamDk, nedenler: kayip.nedenler.map((n) => ({ neden: nedenAdlari.get(n.nedenId) ?? '', dk: n.dk })),
+    });
     return [m.id, {
+      vardiyaTanimli: plan !== null,
       planliDk,
       takvimDk,
       ...ici,
@@ -165,6 +176,6 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
       .map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, ...olcu(makineIdleriNerede((x) => x.isMerkeziId === m.id)) }))),
     istasyonlar: sirala(istasyonListesi.filter((i) => makineler.some((x) => x.istasyonId === i.id))
       .map((i) => ({ id: i.id, kod: i.kod, ad: i.ad, isMerkeziId: i.isMerkeziId, ...olcu(makineIdleriNerede((x) => x.istasyonId === i.id)) }))),
-    makineler: sirala(makineler.map((m) => ({ ...m, ...gizle(makineOlcusu(hamlar.get(m.id)!)), ...kaynaklar.get(m.id)! }))),
+    makineler: sirala(makineler.map((m) => ({ ...m, ...gizle(makineOlcusu(hamlar.get(m.id)!)), ...kaynaklar.get(m.id)!, vardiyaTanimli: hamlar.get(m.id)!.vardiyaTanimli, duruslar: makineDuruslariDk.get(m.id)! }))),
   };
 }

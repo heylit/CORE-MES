@@ -4,7 +4,7 @@ import { bulunamadi, gecersiz, UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import { LOGO_AYARLARI } from '#paylasilan/ayarlar/logo.ts';
 import { LOGO_CRM_DENETIM_SINIRI } from '#paylasilan/sozlesme/logo-gecisi-sabitleri.ts';
-import type { BirimSetleriCevabi, LogoBaglanabilirTur, LogoBelgeAramaCevabi, LogoBelgeAramaTuru, LogoCariHazirlikCevabi, LogoCrmCevabi, LogoCrmDenetimiCevabi, LogoCrmKodCevabi, LogoBaglantiDurumu, LogoGidenIzlemeCevabi, LogoRozetCevabi, LogoRozetTuru, LogoHazirlikCevabi, LogoKontrolCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
+import type { BirimSetleriCevabi, LogoBaglanabilirTur, LogoBelgeAramaCevabi, LogoBelgeAramaTuru, LogoCariHazirlikCevabi, LogoCrmCevabi, LogoCrmDenetimiCevabi, LogoCrmKodCevabi, LogoBaglantiDurumu, LogoGidenIzlemeCevabi, GitmeyenBelgelerCevabi, LogoRozetCevabi, LogoRozetTuru, LogoHazirlikCevabi, LogoKontrolCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 import { LOGO_BAGLANABILIR_TURLER, LOGO_MALZEME_ARAMA_EN_AZ, LOGO_MALZEME_ARAMA_EN_COK, LOGO_MALZEME_ARAMA_SONUCU } from '#paylasilan/sozlesme/logo.ts';
 import type { DevreyeLogoFisi, FisGonderimSekli, LogoFisBilgisi, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
 import { modulAyariDegistir, sistemAyariOku } from '../ayarlar/disari.ts';
@@ -22,7 +22,7 @@ import { logoYeriOku } from './logo-yeri.ts';
 import { donemYazimi, gorulmemisDonemMi, ilkDonemBaslangici, type LogoDonemi } from './logodan-alma-kurallari.ts';
 import { donemBaslangiclari } from './otomatik-alma/sorgular.ts';
 import {
-  BELIRSIZ_BEKLEME_MS, ANAHTAR_REDDI_NE_YAPMALI, BEKLEYEN_ELLE_NE_YAPMALI, elleOneAlinabilirMi, SONUCU_BILINMIYOR, bekletmeGovdesi, denemeZamaniMi, durduMu, durduNeYapmali, GIDEN_NE_YAPMALI, gidenBelgeAdi, gidenIzlemeDurumu, kontrolEdilebilirMi, KONTROL_NE_YAPMALI, kartBekliyorMetni, logodaOlmayanKartlar, TALEP_HIZMET_ILETISI, TALEP_HIZMET_DENETIM_YOLU, talepHizmetDenetiminiAyikla, hizmetDenetimKarari, talepHizmetliMi, hizmetTalebiOncusu, ilkHizmetTalebiBekleniyor, HIZMET_KARSILAMA_ILETISI, eklemeGovdesi, kodCakismasiMetni, guncellemeEslemesi, HIZMET_ALANLARI, kapatmaGovdesi, karsilamaGovdesi, karsilamaKaydiBul, malzemeGuncellemeGovdesi, siparisGuncellemeGovdesi, talepGovdesi, satirEslemesi, siparisGovdesi, gecerliBirimSetleri, geriCekilmeMs, kopruBeklemesi, siparisDurumuAyardan, SIPARIS_DURUM_AYARI, hizmetGovdesi, HIZMET_AYARI, MALZEME_GONDERIM_AYARI, kartEylemi, kirp, KUYRUK_SINIRI,
+  BELIRSIZ_BEKLEME_MS, ANAHTAR_REDDI_NE_YAPMALI, BEKLEYEN_ELLE_NE_YAPMALI, elleOneAlinabilirMi, SONUCU_BILINMIYOR, bekletmeGovdesi, denemeZamaniMi, durduMu, durduNeYapmali, GIDEN_NE_YAPMALI, gidenBelgeAdi, gitmeyenNedeni, gidenIzlemeDurumu, kontrolEdilebilirMi, KONTROL_NE_YAPMALI, kartBekliyorMetni, logodaOlmayanKartlar, TALEP_HIZMET_ILETISI, TALEP_HIZMET_DENETIM_YOLU, talepHizmetDenetiminiAyikla, hizmetDenetimKarari, talepHizmetliMi, hizmetTalebiOncusu, ilkHizmetTalebiBekleniyor, HIZMET_KARSILAMA_ILETISI, eklemeGovdesi, kodCakismasiMetni, guncellemeEslemesi, HIZMET_ALANLARI, kapatmaGovdesi, karsilamaGovdesi, karsilamaKaydiBul, malzemeGuncellemeGovdesi, siparisGuncellemeGovdesi, talepGovdesi, satirEslemesi, siparisGovdesi, gecerliBirimSetleri, geriCekilmeMs, kopruBeklemesi, siparisDurumuAyardan, SIPARIS_DURUM_AYARI, hizmetGovdesi, HIZMET_AYARI, MALZEME_GONDERIM_AYARI, kartEylemi, kirp, KUYRUK_SINIRI,
   devreyeBelgesiMi, devreyeFisiDurumu, devreyeFisiMi, devreyeSekli,
   FATURA_TUR_SINIRI, FATURA_YENIDEN_OKUMA_MS, FIS_GONDERIM_AYARI, gonderimSekli, LOGO_FIS_TURLERI, logoFisDurumu, STOK_FISI_LOGO_TURU, stokFisindenLogoFisi, kontrolAdiminiYorumla, listeOkunmaliMi, malzemeFisiGovdesi, malzemeFisiOzeti, eskiEmirFisiNo, FIS_NO_EN_COK, logoFisNumarasi, OKUMA_HATA_BEKLEME_MS, LOGO_AKISLARI, LOGO_KONTROL_ADIMLARI, logoAkisDurumu, satisSiparisiGovdesi, satisTeklifiGovdesi, teklifsizSatisSiparisiGovdesi, TEKLIFSIZ_SIPARIS_KAPALI, TEKLIF_GONDERILMEYECEK_NEDENI,
   belgeStokKodlari, CARI_ARAMA_EN_AZ, CARI_ARAMA_EN_COK, logoKodlarinaCevir, sayfaliOkumaSirasi,
@@ -30,7 +30,7 @@ import {
 import type { GidenIzlemeDurumu, OkumaBasarisizligi, LogoCari, LogoKullanimSatiri, LogoMalzemeKarti, LogoHizmetKarti, LogoStokSatiri, Sayfa } from './kurallar.ts';
 import { LOGO_MESGUL_ILETISI, MALZEME_ARAMA_KUYRUK, aramaAnahtari, atilacakAnahtarlar, kisiGidisleri, kisiSiniriDolu, onbellekTaze } from './kurallar.ts';
 import type { DevreyeFisiBilgisi, DevreyeFisiSorusu, LogoyaGidenFis, FisDurumSorusu, GonderilecekKarsilama, GonderilecekMalzemeFisi, StokFisi, StokFisSatiri, GonderilecekSatisSiparisi, GonderilecekSatisTeklifi, GonderilecekSiparis, GonderilecekTalep, GuncellenecekSiparisSatiri, HizmetYonu, KopruSonucu } from './kurallar.ts';
-import { eksikKartYollari, gidenKayitlari } from './giden-kaydi.ts';
+import { duzeltilebilenTurler, eksikKartYollari, gidenKayitlari } from './giden-kaydi.ts';
 import * as s from './sorgular.ts';
 import { otomatikAlinanlar } from './otomatik-alma/sorgular.ts';
 import { logodakiDurumlar } from './logodaki-durum.ts';
@@ -1485,8 +1485,8 @@ async function kayitlariEkle(db: Db, belgeler: readonly KayitsizGiden[], islemle
   const kart = await eksikKartYollari(db, belgeler.flatMap((b) => b.eksik), islemler);
   return belgeler.map(({ eksik, ...b }) => ({ ...b, kayit: kaydi(b), eksikKartlar: eksik.map((kod) => ({ kod, yol: kart.get(kod) ?? null })) }));
 }
-export async function gidenIzleme(db: Db, simdi: Date, islemler: readonly Islem[] = []): Promise<LogoGidenIzlemeCevabi> {
-  const satirlar = await s.gidenIzlemeSatirlari(db, IZLEME_SINIRI + 1);
+async function izlemeBelgeleri(db: Db, simdi: Date, turler: readonly BelgeTuru[] | null): Promise<{ belgeler: KayitsizGiden[]; kesildi: boolean }> {
+  const satirlar = await s.gidenIzlemeSatirlari(db, IZLEME_SINIRI + 1, turler);
   const kesildi = satirlar.length > IZLEME_SINIRI;
   const zaman = (d: Date | null): string | null => (d === null ? null : d.toISOString());
   const belgeler: KayitsizGiden[] = satirlar.slice(0, IZLEME_SINIRI).map((g) => {
@@ -1503,6 +1503,7 @@ export async function gidenIzleme(db: Db, simdi: Date, islemler: readonly Islem[
   });
   for (const [k, v] of kartBekleyenBelgeler) {
     if (!bekleyenTaze(v.goruldu, simdi)) { kartBekleyenBelgeler.delete(k); continue; }
+    if (turler !== null && !turler.some((t) => t === v.belge)) continue;
     const i = belgeler.findIndex((b) => b.belge === v.belge && b.no === v.no && b.islem === 'gonder');
     const satir = {
       belge: v.belge, belgeAdi: gidenBelgeAdi(v.belge, 'gonder'), no: v.no, islem: 'gonder' as const, durum: v.durum, neden: v.ileti,
@@ -1512,10 +1513,25 @@ export async function gidenIzleme(db: Db, simdi: Date, islemler: readonly Islem[
     if (i >= 0) belgeler[i] = satir;
     else belgeler.push(satir);
   }
+  return { belgeler, kesildi };
+}
+export async function gidenIzleme(db: Db, simdi: Date, islemler: readonly Islem[] = []): Promise<LogoGidenIzlemeCevabi> {
+  const { belgeler, kesildi } = await izlemeBelgeleri(db, simdi, null);
   const say = (d: GidenIzlemeDurumu): number => belgeler.filter((b) => b.durum === d).length;
   return {
     sayac: { durdu: say('durdu'), yenidenDenenecek: say('yeniden-denenecek'), kartBekliyor: say('kart-bekliyor'), projeBekliyor: say('proje-bekliyor'), sirada: say('sirada') },
     belgeler: await kayitlariEkle(db, belgeler, islemler), kesildi,
+  };
+}
+// 4947 madde 23 a: kişinin düzeltebildiği türler. Yönetici izlemesinin ham hatası, deneme bilgisi ve gönderme hakkı buradan geçmez.
+export async function gitmeyenBelgeler(db: Db, simdi: Date, islemler: readonly Islem[]): Promise<GitmeyenBelgelerCevabi> {
+  const { belgeler, kesildi } = await izlemeBelgeleri(db, simdi, duzeltilebilenTurler(islemler));
+  return {
+    kesildi,
+    belgeler: (await kayitlariEkle(db, belgeler, islemler)).map((b) => ({
+      belge: b.belge, belgeAdi: b.belgeAdi, no: b.no, islem: b.islem, durum: b.durum, neden: b.kontrolEdilebilir ? 'belirsiz' : b.durum === 'durdu' ? gitmeyenNedeni(b.neden) : null,
+      kayit: b.kayit, eksikKartlar: b.eksikKartlar,
+    })),
   };
 }
 

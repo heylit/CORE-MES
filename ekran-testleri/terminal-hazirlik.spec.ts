@@ -1,4 +1,4 @@
-import { expect, panelKapali, test } from './ortak.ts';
+import { expect, isAdimi, panelKapali, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 2079-1 b ve 3338-4 a: terminalde planlama hazırlık matrisi liste olarak durmaz; işi durduran eksik maddeler tek uyarı satırıdır,
@@ -62,8 +62,7 @@ test.describe('terminal talimat sekmesi uzun listede', () => {
     const tl = sekmeler.getByRole('tab', { name: /^Talimatlar/ });
     // İş yüklenmeden tıklanan sekme, iş numarası gelince sekmeyi varsayılana döndürür (Operator: [o.no] etkisi); önce iş görünsün.
     await expect(page.getByText('UE-EKRAN-1').first()).toBeVisible({ timeout: 15_000 });
-    // 4637: genişte iş ayrıntısı sağ kenardaki açılır sekmeden pencerede açılır.
-    await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Talimatlar/ }).click({ timeout: 15_000 });
+    await isAdimi(page, 'hazirlik').click({ timeout: 15_000 });
     await expect(tl).toHaveAttribute('aria-selected', 'true');
     const liste = page.locator('.tc-ay1-talimatlar');
     await expect(liste.locator('.tc-ay1-tl-grup[data-acik] li')).toHaveCount(12);

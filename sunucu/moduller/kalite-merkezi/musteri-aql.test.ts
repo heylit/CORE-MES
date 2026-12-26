@@ -90,17 +90,21 @@ describe('müşteri AQL önceliği (4367 D5, gerçek PostgreSQL)', () => {
   });
 
   test('emir kimliğiyle: satırlı emir müşterisinden, satırsız bölünmüş kol üst emrinin satırından; satırsız kök emir kuralsız', async () => {
-    await ayarYaz([{ firmaId: firmaA, firma: 'ORN Musteri A', ...MUSTERI }]);
+    await ayarYaz([{ firmaId: firmaA, firma: 'ORN Musteri A', ...MUSTERI }, { firmaId: firmaB, firma: 'ORN Musteri B', ...MUSTERI, major: '1.5' }]);
     const emir = (no: string, satir: number | null, ust: number | null) => tek(
       `INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, malzeme_no, acan_id, durum, siparis_satiri_id, ust_emir_id, bolunme_sira)
        VALUES ($1, 'ORN-P1', 'Örnek parça', 500, $2, $3, 'planli', $4, $5, $6) RETURNING id`, [no, kart, ki.id, satir, ust, ust === null ? null : 1]);
     const ust = await emir('ORN-E-UST', satirA, null);
     const kol = await emir('ORN-E-KOL', null, ust);
     const yalniz = await emir('ORN-E-YALNIZ', null, null);
+    const oteki = await emir('ORN-E-OTEKI', satirB, null);
+    const otekiKol = await emir('ORN-E-OTEKI-KOL', null, oteki);
     const m = await o().vt.tx((db) => etkinAqlKurallari(db, [
       { anahtar: 'ust', malzemeNo: kart, opNo: 30, uretimEmriId: ust }, { anahtar: 'kol', malzemeNo: kart, opNo: 30, uretimEmriId: kol },
       { anahtar: 'yalniz', malzemeNo: kart, opNo: 30, uretimEmriId: yalniz },
+      { anahtar: 'otekiKol', malzemeNo: kart, opNo: 30, uretimEmriId: otekiKol },
     ]));
     assert.deepEqual([m.get('ust')?.kaynak, m.get('kol')?.kaynak, m.get('kol')?.ayar.mj, m.has('yalniz')], ['musteri', 'musteri', '0.65', false]);
+    assert.equal(m.get('otekiKol')?.ayar.mj, '1.5', 'aynı okumadaki öteki müşterinin kuralı karışmaz');
   });
 });

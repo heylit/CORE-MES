@@ -23,6 +23,8 @@ import type { Cagri, Gorev, GorevEylemi, Is } from './tipler.ts';
 import { gorevKimligi } from './simdi.ts';
 import type { SiraNedeni } from './sira-nedeni.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
+import { BITEN_GRUBU, grupBasligi, isleriGrupla, makineyeGoreMi, type MakineGorunumu } from './is-gruplari.ts';
+import { MakineSuzgeci } from './MakineSuzgeci.tsx';
 
 // Operatör ekranının parçaları (bilesenler.ts Queue, EtkinKart, Dial, Orbs; operator-parcalar.ts TaskCard, PlanBanner, TopluPanel,
 // CallChip). Renk durum adıyla (data-durum) seçilir; her durum metniyle de yazılır.
@@ -294,12 +296,13 @@ export function IsYeri({ yer }: { yer: IsYeriBilgisi }) {
   );
 }
 
-export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, yer, nedenler }: {
+export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, yer, nedenler, makineler }: {
   isler: readonly Is[]; aktif: number; sec: (i: number) => void; siradaki: string | undefined; onde: string | null;
   kartlar: readonly RefakatKarti[]; kartla: ((i: number, k: RefakatKarti) => void) | null; yer?: (i: number) => IsYeriBilgisi;
-  nedenler?: ReadonlyMap<Is, SiraNedeni>;
+  nedenler?: ReadonlyMap<Is, SiraNedeni>; makineler?: MakineGorunumu | undefined;
 }) {
   const { acik, biten } = bitenleriAyir(isler);
+  const gruplu = makineyeGoreMi(makineler) ? isleriGrupla(isler, (i) => yer?.(i).makine ?? null, makineler) : null;
   const kart = ([o, i]: [Is, number]) => {
     const liste = kartla && o.state !== 'done' ? istasyondakiKartlar(kartlar, tmiEmirId(o.pkg)) : [];
     const at = adimTuru(o.pkg);
@@ -312,7 +315,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
         <span className="tc-ay1-is-govde">
           <span className="tc-ay1-is-no">{o.no}{o.pkg ? <span className="tc-ay1-rev">Rev {o.pkg.rev}</span> : null}{o.fresh ? <span className="tc-ay1-etiket" data-durum="ayar">Yeni</span> : null}</span>
           <span className="tc-ay1-is-parca">{o.part}{o.urgent ? <span className="tc-ay1-etiket" data-durum="durdu">Acil</span> : null}</span>
-          {yer ? <IsYeri yer={yer(i)} /> : null}
+          {yer ? <IsYeri yer={gruplu ? { ...yer(i), istasyon: '' } : yer(i)} /> : null}
           {/* 3126: satırda malzeme kodu, proje ve iyi / hedef adet de yazar; boş alan yazılmaz. */}
           <span className="tc-ay1-is-ayrinti">
             {[o.op, o.pkg?.partNo, o.pkg?.proje, o.empty ? null : `${sayi(o.good)} / ${sayi(o.target)} adet`, o.due ? `Termin ${o.due}` : null]
@@ -354,18 +357,28 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
   };
   return (
     <section className="tc-ay1-kuyruk" aria-label="İş emirleri">
-      <header className="tc-ay1-kuyruk-ust"><b>İş emirleri</b><span className="tc-ay1-ust-yazi">{isler.filter((o) => o.state !== 'done').length} açık</span></header>
+      <header className="tc-ay1-kuyruk-ust"><b>İş emirleri</b><span className="tc-ay1-ust-yazi">{gruplu?.gizli ? `${String(acik.length - gruplu.gizli)} / ` : ''}{acik.length} açık</span></header>
+      {gruplu ? <MakineSuzgeci gorunum={makineler!} gizli={gruplu.gizli} bos={!gruplu.gruplar.some((g) => g.anahtar !== BITEN_GRUBU)} /> : null}
       <div className="tc-ay1-kuyruk-liste">
-        {acik.map(kart)}
-        {biten.length ? <div className="tc-ay1-ust-yazi tc-ay1-kuyruk-alt">Biten işler · {biten.length}</div> : null}
-        {biten.map(kart)}
+        {gruplu ? gruplu.gruplar.map((g) => (
+          <section key={g.anahtar} className="tc-ay1-kuyruk-grup" aria-label={grupBasligi(g.anahtar, makineler!.makineler)}>
+            <div className="tc-ay1-ust-yazi tc-ay1-kuyruk-alt">{grupBasligi(g.anahtar, makineler!.makineler)} · {g.siralar.length} iş</div>
+            {g.siralar.map((i) => kart([isler[i]!, i]))}
+          </section>
+        )) : (
+          <>
+            {acik.map(kart)}
+            {biten.length ? <div className="tc-ay1-ust-yazi tc-ay1-kuyruk-alt">Biten işler · {biten.length}</div> : null}
+            {biten.map(kart)}
+          </>
+        )}
       </div>
     </section>
   );
 }
 
 /* ── sayaç: iyi ve hurda payı, kalan adet işlenen parçaya göre (hurda da ham parçayı tüketir) ── */
-export interface CevrimOlcer { gecen(): number; son(): number; sayac(): number }
+export interface CevrimOlcer { gecen(): number; son(): number; sayac(): number; sureler(): readonly number[] }
 const CIZGILER = Array.from({ length: 120 }, (_, i) => {
   const a = (i / 120) * Math.PI * 2 - Math.PI / 2;
   const buyuk = i % 10 === 0;
@@ -493,23 +506,6 @@ export function SayimTuslari({ tuslar, etiket }: { tuslar: readonly SayimTusu[];
   );
 }
 
-// 4637 F2 a: duraklamış ya da durmuş işte sayım tuşlarının yerindeki büyük tuş; eylem durumun ana düğmesininkidir.
-export function DevamTusu({ etiket, simge, kapali, bas }: { etiket: string; simge: 'play' | 'rotate'; kapali: boolean; bas: () => void }) {
-  return (
-    <div className="tc-ay1-tuslar" role="group" aria-label="Sayaç">
-      <button type="button" className="tc-ay1-tus" data-tur="devam" disabled={kapali} onClick={bas}><Simge ad={simge} />{etiket}</button>
-    </div>
-  );
-}
-// 4695: hedef dolunca İyi +1'in yerindeki büyük tuş. Basılı tutulur: ardışık +1 dokunuşu işi yanlışlıkla bitirmesin.
-export function HedefDolduTuslari({ etiket, kapali, bitir, erken, tuslar }: { etiket: string; kapali: boolean; bitir: () => void; erken: () => void; tuslar: readonly SayimTusu[] }) {
-  return (
-    <div className="tc-ay1-tuslar" role="group" aria-label="Sayaç" data-hedef-doldu="">
-      <Orb simge="flag" etiket={etiket} ton={tonDurumu('done')} disabled={kapali} basiliTutMs={1200} tetikle={bitir} erkenBirakinca={erken} />
-      {tuslar.map((t) => <SayimTusuDugmesi key={t.etiket} tus={t} />)}
-    </div>
-  );
-}
 // 4637 F2 a: son sayımın Geri al'ı tuş sütununda, Düzelt başlığının yerinde (bildirimdekiyle aynı eylem).
 export function GeriAlIletisi({ metin, yap }: { metin: string; yap: () => void }) {
   return (
@@ -679,6 +675,8 @@ export interface TerminalUyarisi {
   eylem?: { etiket: string; yap: () => void }; kapat?: () => void;
   // 4696: tonu bilgi olsa da yüzen pencerede açılır (tuşların neden kapalı olduğunu söyleyen ileti gibi).
   acilir?: boolean;
+  // Telefon genişliğinde yüzen kartta bunun yerine yazar; kart o zaman çubuğun tamamını kaplar.
+  telefonMetni?: string | undefined;
   // Şimdi satırı aynı şeyi yazıyor: listede durur, yüzmez.
   satirda?: boolean;
 }

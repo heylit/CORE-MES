@@ -155,6 +155,7 @@ describe('4697 teslim alınmamış parçayla başlatma (Üretim Terminali)', () 
     await baslat(istekler);
     await waitFor(() => { expect(baslatmalar(istekler)).toHaveLength(1); }, { timeout: 10000 });
     expect((await screen.findAllByText(new RegExp(KARTSIZ_RET), {}, { timeout: 10000 })).length).toBeGreaterThan(0);
+    await waitFor(() => { expect(document.querySelector('.tc-ie-buyuk')?.hasAttribute('data-kilitli')).toBe(false); }, { timeout: 5000 });
     await baslat(istekler);
     expect(await screen.findByRole('dialog', { name: PENCERE }, { timeout: 10000 })).toBeTruthy();
     expect(baslatmalar(istekler)).toHaveLength(1);

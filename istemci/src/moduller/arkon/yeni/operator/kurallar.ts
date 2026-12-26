@@ -11,6 +11,7 @@ import type { OpType } from '../hazirlik/tipler.ts';
 import { oeeHesapla, type DurumOlayi, type OeeOrtami, type OeeSonucu, type SayimKaydi } from '../cekirdek/oee.ts';
 import type { AnlikVardiya } from '../cekirdek/vardiya.ts';
 import { cevrimSuresiSn, uretimHedefi, type UretimHedefi } from '#paylasilan/uretim-hedefi.ts';
+import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { istasyonPaketleri, planOnce, sahaAtamasi, yedekSira, yedekSirayaGore } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import { SIMGELER, type SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { dakikaMetni, sayi, sure } from '../cekirdek/bicim.ts';
@@ -140,7 +141,7 @@ export function gercekSonuc(r: Result | undefined, p: Pick<Pkg, 'tmi'>): Result 
 
 export function paketleriBirlestir(
   liste: readonly Is[], paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>> | null, istasyon: string, onizleme: string | null,
-  vardiyaBasi: number | null = null, makine: string | null = null, gitmemis: ReadonlySet<string> = new Set(),
+  vardiyaBasi: number | null = null, gitmemis: ReadonlySet<string> = new Set(),
   bekleyen: readonly BekleyenSayim[] = [], haller: ReadonlyMap<string, BekleyenHal> = new Map(),
 ): Is[] {
   const benim = onizleme ? paketler.filter((p) => p.id === onizleme) : istasyonPaketleri(paketler, istasyon);
@@ -179,26 +180,9 @@ export function paketleriBirlestir(
   // 3131: bekletilen emrin başlamamış işi listede görünmez; emir devam edince paket yine gelir (önizleme gösterir).
   if (!onizleme) cikti = cikti.filter((x) => !operatordeGizli(x));
   if (!onizleme && vardiyaBasi !== null) cikti = cikti.filter((x) => !oncekiVardiyadaBitti(x, x.pkg ? sonuclar?.[x.pkg.id] : undefined, vardiyaBasi));
-  if (!onizleme) cikti = cikti.filter((x) => x.state !== 'queued' || makineninIsiMi(x.pkg, makine));
   // Sıra: Hazırlık kuyruğu ve canlı plan (planOnce), sonra Planlama'daki sıra (pkg.seq), sonra emir ve operasyon numarası (yedekSira).
   return cikti.map((x, i) => ({ x, k: yedekSira(x.pkg, i) }))
     .sort((a, b) => planOnce(a.x.pkg, b.x.pkg) || yedekSirayaGore(a.k, b.k)).map((x) => x.x);
-}
-
-// 4214 D2c (karar a, 04.12 12:13:46Z): çok makineli istasyonda makineye bağlı cihaz yalnız o makinenin işini gösterir; işin makinesi saha
-// atamasının hedefi, yoksa planın makinesi (mc). Makinesi boş iş ve makineye bağlı olmayan cihaz: iş istasyonun bütün terminallerinde kalır.
-// Başlamış iş (sırada değil) gizlenmez: bu cihazda başlatılan iş planı başka makinede olsa da ekrandan düşmez.
-// 4549 D3: saha ataması yoksa iş, aynı istasyondaki aday makinelerinde de görünür (sunucu `tmi.adayMakineleri`); orada başlatılınca o makine
-// iş emrinin makinesi olur.
-export function makineninIsiMi(
-  pkg: (Parameters<typeof sahaAtamasi>[0] & { mc?: string; tmi?: { adayMakineleri?: unknown } }) | null | undefined, makine: string | null,
-): boolean {
-  if (!makine || !pkg) return true;
-  const s = sahaAtamasi(pkg);
-  const isinMakinesi = s ? (s.tur === 'makine' ? s.hedef : '') : (pkg.mc ?? '');
-  if (isinMakinesi === '' || isinMakinesi === makine) return true;
-  const adaylar = s ? undefined : pkg.tmi?.adayMakineleri;
-  return Array.isArray(adaylar) && adaylar.includes(makine);
 }
 
 // 4693 D2: emirde seçili makineler (birincil ve adaylar). null: emirde makine seçili değil, işi saha ataması yönetiyor ya da iş bölünmüş;
@@ -241,18 +225,33 @@ export function etkinIsSirasi<T>(isler: readonly T[], anahtar: (x: T) => string,
 }
 
 // Terminal açılınca ya da yenilenince ekrana gelecek iş: kuyruğun ilki değil, tezgâhtaki iş. Kullanıcı yenilemeden önceki işine döner:
-// bu cihazın son işi çalışıyor, ayarda ya da duruştaysa o; yoksa bu makinenin çalışan, sonra ayardaki ya da duruştaki işi; yoksa cihazın
-// duraklatılmış son işi. Hiçbiri yoksa kuyruğun ilki.
+// bu cihazın son işi çalışıyor, ayarda ya da duruştaysa o; yoksa istasyonun çalışan, sonra ayardaki ya da duruştaki işi; yoksa cihazın
+// duraklatılmış son işi. Hiçbiri yoksa kuyruğun ilki. Çok makineli istasyonda tezgâhtaki iş yandaki operatörün olabilir: adet yanlış işe
+// yazılmasın diye kendiliğinden açılmaz, sıradaki ilk iş gelir.
 const TEZGAHTA: readonly string[] = ['running', 'setup', 'stopped'];
-export function acilisIsSirasi<T extends { state: string; pkg?: Parameters<typeof makineninIsiMi>[0] }>(
-  isler: readonly T[], anahtar: (x: T) => string, sonIs: string | null, makine: string | null,
+export function acilisIsSirasi<T extends { state: string }>(
+  isler: readonly T[], anahtar: (x: T) => string, sonIs: string | null, cokMakineli = false,
 ): number {
   const son = sonIs === null ? -1 : isler.findIndex((x) => anahtar(x) === sonIs);
   const sonDurum = isler[son]?.state ?? '';
   if (TEZGAHTA.includes(sonDurum)) return son;
-  const buradaki = (uygun: (durum: string) => boolean) => isler.findIndex((x) => uygun(x.state) && makineninIsiMi(x.pkg, makine));
-  const adaylar = [buradaki((d) => d === 'running'), buradaki((d) => TEZGAHTA.includes(d)), sonDurum === 'paused' ? son : -1];
+  const buradaki = (uygun: (durum: string) => boolean) => isler.findIndex((x) => uygun(x.state));
+  const duraklatilan = sonDurum === 'paused' ? son : -1;
+  const adaylar = cokMakineli ? [duraklatilan, buradaki((d) => d === 'queued')] : [buradaki((d) => d === 'running'), buradaki((d) => TEZGAHTA.includes(d)), duraklatilan];
   return adaylar.find((i) => i >= 0) ?? 0;
+}
+
+// Çok makineli istasyonda açılışta tezgâhta iş varken cihazın kendi işi yoksa kişinin buradaki işi açılır (en yeni giriş önce); o da yoksa
+// 'liste': operatör işini listeden seçer.
+export function acilistaKisininIsi(
+  isler: readonly Pick<Is, 'pkg' | 'state'>[], islerim: readonly { emirId: number; isEmriId: number | null; istasyon: string; giris: string }[], istasyon: string,
+): number | 'liste' | null {
+  if (!isler.some((x) => TEZGAHTA.includes(x.state))) return null;
+  for (const s of islerim.filter((x) => x.istasyon === istasyon).sort((a, b) => b.giris.localeCompare(a.giris))) {
+    const i = isler.findIndex((x) => tmiEmirId(x.pkg) === s.emirId && (s.isEmriId === null || tmiIsEmriId(x.pkg) === s.isEmriId));
+    if (i >= 0) return i;
+  }
+  return 'liste';
 }
 
 /* ── numune planı ve kontrol takvimi (operator-parcalar.ts) ── */
@@ -637,20 +636,18 @@ export function tekTusDuzeni(durum: string, s: {
   const ana = l.find((d) => d.ana) ?? null;
   return { genis: ana && { tur: 'durum', d: ana }, yuvarlak: null, alt: [...hurda, ...ogeler(yenidenAc, cubuktaBitir, durdur, bul('setup')), ...cagri], diger };
 }
-// Şimdi bandının eylemi geniş tuşla aynıysa (Başlat, Devam Et, Yeniden Başlat) bant ikinci kez söylemez.
-export const simdiTekrariMi = (d: TekTusDuzeni, act: GorevEylemi | null | undefined): boolean =>
-  act != null && d.genis?.tur === 'durum' && d.genis.d.eylem === act;
 // Durum düğmesinin geri alınabilir iletisi ve simgesi (act içindeki sözlükler).
 // 3744: hazırlıkta, çalışan, duraklamış ya da duruştaki iş başlamıştır; refakat kartıyla açılması yeniden başlatma değildir.
 export const isBasladiMi = (durum: string): boolean => durum !== 'queued' && durum !== 'done';
 
 // 3784: Üretim Hazırlık işi planı ezerek başka makineye ya da kişiye verdiyse eski yerin terminali söyler; burada yapılan adet burada kalır,
-// operatör son sayımı girer. Burası: seçili (ya da cihaza bağlı) makine ve oturumdaki kişi; ikisi de hedefse ileti yoktur.
+// operatör son sayımı girer. Burası: seçili makine ve oturumdaki kişi; ikisi de hedefse ileti yoktur.
 export function sahaDevriIletisi(
   pkg: Parameters<typeof sahaAtamasi>[0] | null | undefined, burasi: { makine: string | null; kisiId: string | null },
 ): string | null {
   const s = pkg ? sahaAtamasi(pkg) : null;
-  if (!s || (s.tur === 'makine' ? burasi.makine === s.hedef : burasi.kisiId === String(s.id))) return null;
+  // Makine bilinmiyorsa eski yer de bilinmez: iş verildiği makinede başlar, ileti çıkmaz.
+  if (!s || (s.tur === 'makine' ? burasi.makine === null || burasi.makine === s.hedef : burasi.kisiId === String(s.id))) return null;
   return `Hazırlık bu işi başka yere verdi (${s.hedef}) · eski yerde yapılanın son sayımını girin`;
 }
 // 3744 Risk R1: başlamış işte kart okutmak yeniden başlatma değildir. Aynı kart ekrana getirir; başka kart sayımın kartını değiştirir
@@ -700,9 +697,9 @@ export function vardiyaKalaniMetni(v: Pick<AnlikVardiya, 'tanimsiz' | 'name' | '
 // nedenini yazar. Talimat, rota, tür paneli, Özetim ve Analiz İşim'in içinden açılır ve orada İşim seçili kalır.
 export interface TelefonSekmesi { id: 'prod' | 'draw' | 'queue' | 'bild'; l: string; simge: SimgeAdi; n: number | null; ad: string }
 export function telefonSekmeleri(s: { olcu: number; isler: number; bildirim: number }): TelefonSekmesi[] {
-  const sekme = (id: TelefonSekmesi['id'], l: string, simge: SimgeAdi, n: number, birim: string): TelefonSekmesi => ({ id, l, simge, n: n || null, ad: n ? `${l}, ${String(n)} ${birim}` : l });
+  const sekme = (id: TelefonSekmesi['id'], l: string, simge: SimgeAdi, n: number, birim: string, ad = l): TelefonSekmesi => ({ id, l, simge, n: n || null, ad: n ? `${ad}, ${String(n)} ${birim}` : ad });
   return [
-    sekme('prod', 'İşim', 'gauge', 0, ''), sekme('draw', 'Resim ve ölçü', 'ruler', s.olcu, 'ölçü bekliyor'),
+    sekme('prod', 'İşim', 'gauge', 0, ''), sekme('draw', 'Resim', 'ruler', s.olcu, 'ölçü bekliyor', 'Resim ve ölçü'),
     sekme('queue', 'Sıradaki', 'list', s.isler, 'açık iş'), sekme('bild', 'Bildirim', 'bell', s.bildirim, 'bildirim'),
   ];
 }
@@ -727,7 +724,7 @@ export function isAdimlari(s: {
   if (s.ilk !== 'yok') l.push({ id: 'ilk', l: 'İlk parça', simge: 'target', n: null, tamam: s.ilk === 'tamam' });
   l.push({ id: 'uretim', l: 'Üretim', simge: 'gauge', n: null, tamam: bitti });
   if (s.planli) l.push({ id: 'olcum', l: 'Ölçüm', simge: 'ruler', n: s.olcu, tamam: bitti && s.olcu === 0 });
-  if (s.emirli) l.push({ id: 'gonder', l: 'Gönder', simge: 'upload', n: s.cikan, tamam: s.gonderildi });
+  if (s.emirli) l.push({ id: 'gonder', l: 'Teslim et', simge: 'upload', n: s.cikan, tamam: s.gonderildi });
   const simdiki = l.some((x) => x.id === gorevAdimi) ? gorevAdimi : s.durum === 'running' ? 'uretim' : l.find((x) => !x.tamam)?.id ?? null;
   return l.map(({ tamam, ...x }) => ({ ...x, n: x.n || null, hal: x.id === simdiki ? 'simdi' : tamam ? 'bitti' : 'sonra' }));
 }

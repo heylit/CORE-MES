@@ -15,16 +15,17 @@ const BORC: Readonly<Record<string, number>> = {
   // Motor'un borcu; kök adres (/plan) Kokpit'tir ve sınırdadır.
   '/plan/plan': 3,
   // Planlama'nın ikinci menü görünümleri (B-2483-48): ekranlar teslim olduğu gibidir; sayı yalnız düşebilir.
-  // Malzeme ve Maliyet sekmeli sayfadır (4246): sayfa adresi açılış sekmesini, eski adres kendi sekmesini açar. Satış siparişleri'nin
-  // yerine geçtiği iki eski ekran kendi adresiyle ölçülür (5121).
+  // Satış siparişleri, Malzeme ve fason ile Kapasite'nin yerine geçtiği eski ekranlar kendi adresiyle, Ayarlar ve raporlar'ın yerleri
+  // `?yer=` ile ölçülür (5121).
   '/plan/siparisler?eski=ysiparis': 3,
-  '/plan/terminler': 3,
-  '/plan/denge': 3,
-  '/plan/maliyetler': 2,
-  '/plan/giderler': 2,
-  '/plan/malzeme': 2,
-  // Ek mesai, Fason, Yıllık plan ve Ufuk tek Kapasite sayfasıdır (3038); açılış bölümü Yük haritası, bugünkü Ufuk borcuyla aynı.
-  '/plan/kapasite': 2,
+  '/plan/malzeme?eski=terminler': 3,
+  '/plan/siparisler?eski=denge': 3,
+  '/plan/ayarlar?yer=maliyet': 2,
+  '/plan/ayarlar?yer=gider': 2,
+  '/plan/malzeme?eski=malzplan': 2,
+  '/plan/malzeme?eski=fasonplan': 2,
+  '/plan/kapasite?eski=ufuk': 2,
+  '/plan/kapasite?eski=mesaiplan': 2,
   '/plan/siparisler?eski=sevkiyat': 2,
   '/recete-rota/plan': 3,
   '/degisiklik-yonetimi': 2,
@@ -65,8 +66,11 @@ for (let parca = 0; parca < PARCA; parca += 1) {
     expect(yollar.length).toBeGreaterThan(20);
     // Planlama sayfalarındaki birincil sayısı çalışma olup olmamasına bağlıdır: sonuç veritabanındaki duruma ve spec sırasına bağlı
     // kalmasın diye çalışma her koşuda açılır (var olan çalışmaya dokunmaz).
-    const calisma = await page.request.post(`${ADRES}/api/plan/planlama-calismasi/olustur`, { headers: { 'istek-kimligi': randomUUID() } });
-    expect(calisma.status()).toBe(200);
+    // Dört parça yan yana koşar: ilk kaydı aynı anda açan parçalardan biri 409 alır, kayıt o an vardır ve ikinci istek onu döner.
+    const olustur = () => page.request.post(`${ADRES}/api/plan/planlama-calismasi/olustur`, { headers: { 'istek-kimligi': randomUUID() } });
+    let calisma = await olustur();
+    if (calisma.status() === 409) calisma = await olustur();
+    expect(calisma.status(), await calisma.text()).toBe(200);
     // Planlama'nın alt görünümleri yalnız ikinci menüdedir (B-2483-48): menüden toplanır, kök sayfayla birlikte ölçülür.
     await ac('/plan');
     // Planlama kabı (.tc-py) da, içindeki motor tahtası (.tc-pym) da data-gorunum taşır; yalnız kap beklenir.
@@ -74,11 +78,13 @@ for (let parca = 0; parca < PARCA; parca += 1) {
     const planlama = await page.evaluate(() => [...new Set(
       [...document.querySelectorAll('a[href^="/plan/"]')].map((a) => (a.getAttribute('href') ?? '').split(/[?#]/)[0] ?? ''),
     )]);
-    expect(planlama.length).toBeGreaterThan(6);
-    // Sekmeli sayfaların (4246) açılış dışındaki sekmeleri menüde bağlantı değildir: eski adresleriyle ölçülür (adres sekmesine yönlenir).
-    const sekmeler = ['/plan/terminler', '/plan/denge', '/plan/giderler', '/plan/plan-sagligi', '/plan/analiz'];
-    // Motor menüde değildir (4246), Kokpit'in Diğer menüsünden; eski sipariş ekranları Satış siparişleri'nin Diğer menüsünden açılır.
-    const menuDisi = ['/plan/plan', '/plan/siparisler?eski=ysiparis', '/plan/siparisler?eski=sevkiyat'];
+    expect(planlama.length).toBeGreaterThanOrEqual(4);
+    // Ayarlar ve raporlar'ın yerleri menüde bağlantı değildir (5121).
+    const sekmeler = ['saglik', 'analiz', 'zaman', 'fason', 'takvim', 'personel', 'malzeme', 'aparat', 'matris', 'maliyet', 'plan-maliyeti', 'gider'].map((y) => `/plan/ayarlar?yer=${y}`);
+    // Motor menüde değildir (4246), Kokpit'in Diğer menüsünden; eski ekranlar yeni sayfalarının Diğer menüsünden açılır.
+    const menuDisi = ['/plan/plan', '/plan/siparisler?eski=ysiparis', '/plan/siparisler?eski=sevkiyat', '/plan/siparisler?eski=denge', '/plan/siparisler?bakis=maliyet',
+      '/plan/malzeme?bakis=takvim', '/plan/malzeme?eski=malzplan', '/plan/malzeme?eski=terminler', '/plan/malzeme?eski=fasonplan',
+      '/plan/kapasite?sure=hafta', '/plan/kapasite?sure=yil', '/plan/kapasite?eski=ufuk', '/plan/kapasite?eski=mesaiplan'];
     for (const y of [...planlama, ...sekmeler, ...menuDisi]) if (!yollar.includes(y)) yollar.push(y);
 
     const asan: string[] = [];

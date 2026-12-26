@@ -3,7 +3,7 @@ import { basiliTut, bekleGorunsun, dugme, pencereleriKapat, tikla, yazmayiBekle 
 import { eksiYok, istasyonKodu, sayimlar, yerdekiler } from '../../tiklama/kayitlar.ts';
 import { HAZIRLIK_ADIMI } from '../../tiklama/sahne.ts';
 import type { TiklamaSenaryosu } from '../../tiklama/sahne.ts';
-import type { Terminal } from '../../tiklama/terminal.ts';
+import { BITIR, type Terminal } from '../../tiklama/terminal.ts';
 
 const SAYIM = /\/api\/arkon\/kayitlar\/counts\/ekle$/;
 const OLAY = /\/api\/arkon\/kayitlar\/events\/ekle$/;
@@ -21,7 +21,7 @@ export const z10: TiklamaSenaryosu = {
     let kurulan!: Awaited<ReturnType<typeof terminaldeEmir>>;
     let t!: Terminal;
     const sayildi = async (adet: number): Promise<void> => {
-      await s.esit('Terminalde iyi parça', adet, async () => (await t.sayilar()).iyi);
+      await s.esit('Terminalde iyi parça', adet, () => t.iyi());
       await s.esit('Sunucuda OP 10', adet, async () => (await sayimlar(i, kurulan.emir.id))[10] ?? 0);
     };
     // Tornada işlenen ve işlenmeyen malzeme ayrı satırdır; biri biterse tek satır kalır.
@@ -33,6 +33,7 @@ export const z10: TiklamaSenaryosu = {
       await t.baslat();
       await t.topluGiris(8);
       await sayildi(8);
+      await tikla('Düzelt', dugme(t.sayfa, 'Düzelt'));
       for (let n = 0; n < 3; n += 1) await yazmayiBekle('İyi −1', t.sayfa, SAYIM, () => tikla('İyi −1', dugme(t.sayfa, 'İyi parça eksi bir')));
       await sayildi(5);
       await tornada('Tornada kg: 5 işlenmiş, 5 işlenmemiş', [5, 5]);
@@ -40,11 +41,11 @@ export const z10: TiklamaSenaryosu = {
     await s.adim(EKSIK, async () => {
       await t.iyiArti(4);
       await sayildi(9);
-      await yazmayiBekle('Bitir', t.sayfa, OLAY, () => basiliTut('Bitir', dugme(t.sayfa, /^Bitir/)));
+      await yazmayiBekle('Bitir', t.sayfa, OLAY, () => basiliTut('Bitir', dugme(t.sayfa, BITIR)));
       await bekleGorunsun('1 adet eksik iletisi', t.sayfa.getByText(/1 adet eksik/));
     });
     await s.adim(DEVAM, async () => {
-      await tikla('Devam et · 1 adet eksik', dugme(t.sayfa, 'Devam et · 1 adet eksik'));
+      await tikla('Devam et · 1 adet eksik', dugme(t.sayfa.getByRole('dialog').filter({ hasText: 'İş emri tamamlandı' }), 'Devam et · 1 adet eksik'));
       await bekleGorunsun('İyi +1', dugme(t.sayfa, /^İyi \+1/));
       await sayildi(9);
       await t.calistir();
@@ -52,6 +53,7 @@ export const z10: TiklamaSenaryosu = {
       await sayildi(10);
     });
     await s.adim(FAZLA, async () => {
+      await tikla('Düzelt', dugme(t.sayfa, 'Düzelt'));
       await tikla('Fazla +1', dugme(t.sayfa, /^Fazla \+1/));
       const p = await bekleGorunsun('Hedef adede ulaşıldı penceresi', t.sayfa.getByRole('dialog', { name: 'Hedef adede ulaşıldı' }));
       await t.sayfa.keyboard.press('Escape');

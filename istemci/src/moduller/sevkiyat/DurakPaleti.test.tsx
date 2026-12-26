@@ -192,7 +192,9 @@ describe('Sevk planında yük (4935)', () => {
     let birak: (r: Response) => void = () => undefined;
     const bitince = new Promise<Response>((r) => { birak = r; });
     const tam = { agirlikKilogram: '10', paletSayisi: 1 };
-    const yazmalar = ac([gun([is(1, tam)], [b(1)]), gun([is(1, { ...tam, paletSayisi: 2 })], [b(1)], { surum: 9 })], PLANCI, () => bitince);
+    const yazilmis = gun([is(1, { ...tam, paletSayisi: 2 })], [b(1)], { surum: 9 }), cevaplar = [bitince];
+    // Onayın cevabı ayrıdır: aynı cevap ikinci kez okunamaz, istek yinelenir ve sonraki teste sızar.
+    const yazmalar = ac([gun([is(1, tam)], [b(1)]), yazilmis], PLANCI, () => cevaplar.shift() ?? new Response(JSON.stringify(yazilmis), { status: 200 }));
     const alan = await paletAlani();
     fireEvent.change(alan, { target: { value: '2' } }); fireEvent.blur(alan);
     expect(await waitFor(() => { expect(alan.disabled).toBe(true); return screen.getByRole<HTMLButtonElement>('button', { name: 'Planı onayla' }).disabled; })).toBe(false);
@@ -205,6 +207,7 @@ describe('Sevk planında yük (4935)', () => {
     expect(await within(pencere).findByText('Onaylanan plan kilitlenir.')).toBeTruthy();
     fireEvent.click(onayla());
     await waitFor(() => expect(yazmalar.map((y) => [y.yol, (y.govde as { surum?: number }).surum])).toEqual([['/sevkiyat/isler/durak-paleti', undefined], [`/sevkiyat/planlar/${TARIH}/onayla`, 9]]));
+    expect(await screen.findByText(/^Plan onaylandı/)).toBeTruthy();
   });
 
   it('P6: otomatik dağıtımın iletisi kaç kalemin yükünün bilinmediğini söyler', async () => {

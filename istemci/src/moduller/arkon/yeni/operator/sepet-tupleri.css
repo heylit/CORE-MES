@@ -1,0 +1,30 @@
+/* 4564 a: iki tüp (Giren, Çıkan) yan yana; tüp hedef ölçeğinde soldan dolar. Yeşil üretim tarafı (edildi koyu, bekliyor açık), mavi
+   giriş tarafı (elde koyu, gelecek açık). Yazı kutusunun içinde kalır. */
+.tc-sp-tupler { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
+.tc-sp-tup {
+  display: grid; align-content: start; gap: var(--b-1); min-width: 0; min-block-size: var(--dokunma); padding: var(--b-2);
+  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel2); color: var(--ink); font: inherit; text-align: start;
+}
+.tc-sp-tup [data-c='elde'] { --tp: var(--done); }
+.tc-sp-tup [data-c='gelecek'] { --tp: color-mix(in srgb, var(--done) 40%, var(--panel)); }
+.tc-sp-tup [data-c='edilen'] { --tp: var(--sig); }
+.tc-sp-tup [data-c='bekleyen'] { --tp: color-mix(in srgb, var(--sig) 40%, var(--panel)); }
+.tc-sp-tup-ad {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); min-width: 0; white-space: nowrap;
+  font-size: var(--yazi-xs); font-weight: 800; letter-spacing: var(--harf-aralik-06); text-transform: uppercase; color: var(--muted);
+}
+/* 4698: tüpün eylemi yazıyla (Teslim al, Teslim et); parça varken dolu, yokken sönük. */
+.tc-sp-tup-cubuk { display: block; block-size: var(--b-2); border-radius: var(--yari-tam); background: var(--panel); border: var(--cizgi-ince) solid var(--edge); overflow: hidden; }
+.tc-sp-tup-cubuk svg { display: block; inline-size: 100%; block-size: 100%; }
+.tc-sp-tup-cubuk rect { fill: var(--tp); }
+.tc-sp-tup-lejant { display: grid; gap: var(--pay-ince); font-size: var(--yazi-xs); color: var(--muted); }
+.tc-sp-tup-lejant > span { display: flex; align-items: center; gap: var(--b-1); min-width: 0; white-space: nowrap; }
+.tc-sp-tup-lejant i { flex: none; inline-size: var(--b-2); block-size: var(--b-2); border-radius: var(--yari-tam); background: var(--tp); }
+.tc-sp-tup-lejant b { margin-inline-start: auto; color: var(--ink); font-size: var(--yazi-s); font-variant-numeric: tabular-nums; }
+.tc-sp-tup-lejant > [data-eksik] b { color: var(--hold); }
+
+/* 4698: darda tüp iki ince satır (ad ve eylem, sayılar yan yana); Düzelt tüplerin altında ilk ekranda kalır. */
+.tc-ay1-dar .tc-sp-tup { gap: var(--pay-ince); padding: var(--b-1) var(--b-2); }
+.tc-ay1-dar .tc-sp-tup-cubuk { block-size: var(--b-1); }
+.tc-ay1-dar .tc-sp-tup-lejant { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--b-2); }
+.tc-ay1-dar .tc-sp-tup-lejant b { margin-inline-start: 0; }

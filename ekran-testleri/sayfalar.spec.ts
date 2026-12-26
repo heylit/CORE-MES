@@ -45,10 +45,8 @@ const VARDIYA_BOLUMLERI = [
   ['/vardiya/fazla-mesai', 'Fazla mesai'], ['/vardiya/planli-duruslar', 'Planlı duruşlar'], ['/vardiya/mesai', /^Günlük mesai · /],
 ] as const;
 
-// Planlama'nın Veri grubu (B-2495-4): motor ayarları yalnız yöneticide, öteki üç sayfa planlama rolünde de (maliyetsiz) sınanır.
-const PLAN_VERI_SAYFALARI = [
-  ['/plan/veri-sagligi', 'Veri sağlığı'], ['/plan/plan-sagligi', 'Plan sağlığı'], ['/plan/analiz', 'Planlama analizi'],
-] as const;
+// Eski rapor adresleri Ayarlar ve raporlar'a yönlenir (5121); planlama rolünde de (maliyetsiz) sınanır.
+const PLAN_RAPORLARI = ['/plan/veri-sagligi', '/plan/plan-sagligi', '/plan/analiz', '/plan/ayarlar'] as const;
 
 const SAYFALAR: Sayfa[] = [
   { modul: 'uretim-emirleri', yol: '/uretim-emirleri', hesap: 'ornek.planlama', baslik: 'Üretim Emirleri' },
@@ -74,9 +72,7 @@ const SAYFALAR: Sayfa[] = [
   { modul: 'malzemeler', yol: '/logo-gecisi', hesap: 'ornek.planlama', baslik: 'Logo geçişi' },
   ...ISTASYONLAR_BOLUMLERI.map((yol): Sayfa => ({ modul: 'istasyonlar', yol, hesap: 'ornek.planlama', baslik: 'İstasyonlar' })),
   ...VARDIYA_BOLUMLERI.map(([yol, baslik]): Sayfa => ({ modul: 'vardiya', yol, hesap: 'ornek.planlama', baslik })),
-  // 4246: üç rapor Raporlar'ın sekmesidir; eski adres oraya yönlenir.
-  ...PLAN_VERI_SAYFALARI.flatMap(([yol, baslik]): Sayfa[] => (['ornek.yonetici', 'ornek.planlama'] as const).map((hesap) => ({ modul: 'plan', yol, varis: /^\/plan\/raporlar$/, hesap, baslik }))),
-  { modul: 'plan', yol: '/plan/ayarlar', hesap: 'ornek.yonetici', baslik: 'Planlama ayarları' },
+  ...PLAN_RAPORLARI.flatMap((yol): Sayfa[] => (['ornek.yonetici', 'ornek.planlama'] as const).map((hesap) => ({ modul: 'plan', yol, varis: /^\/plan\/ayarlar$/, hesap, baslik: 'Ayarlar ve raporlar' }))),
 ];
 
 for (const s of SAYFALAR) {
@@ -128,7 +124,7 @@ for (const s of SAYFALAR) {
 }
 
 // Planlama rolü maliyet görmez (200 a; B-2495-4): maliyet görünümleri ikinci menüde yoktur, adresle açılınca yetki iletisi çıkar.
-const MALIYET_GORUNUMLERI = ['/plan/maliyetler', '/plan/maliyet', '/plan/giderler', '/plan/denge'] as const;
+const MALIYET_GORUNUMLERI = ['/plan/maliyetler', '/plan/maliyet', '/plan/giderler', '/plan/denge', '/plan/siparisler?bakis=maliyet', '/plan/siparisler?eski=denge'] as const;
 test.describe('planlama rolünde maliyet görünümleri (ornek.planlama)', () => {
   test.use({ hesap: 'ornek.planlama' });
 

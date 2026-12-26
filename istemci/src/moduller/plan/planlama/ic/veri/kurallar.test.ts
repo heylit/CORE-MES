@@ -3,7 +3,7 @@ import { derle, girdiKur, planOku, plandanBitenler, saatYaz, veriDenetimi } from
 import { ornekCalisma } from '../../motor/ornek.ts';
 import {
   KATALOG, aileler, bedelEsigi, bedelOku, durumSayilari, ekMesaiDenetle, girdiSaati, girdidenSaat, gunSirasi, gunTarihi, kapasiteMatrisi, karsilama,
-  listeFormuOku, listeYaz, matrisDenetle, matrisYaz, parametreOku, parametreYaz, siparisDurumu, siparisSuz, silmeEngeli, tanimsizGecis, vardiyaSuresi,
+  listeFormuOku, listeYaz, matrisDenetle, matrisYaz, parametreOku, parametreYaz, silmeEngeli, tanimsizGecis, vardiyaSuresi,
   vardiyalar, durusDenetle, durusHatasi, kisitDegistir,
 } from './kurallar.ts';
 import { calismaKur } from './test-veri.tsx';
@@ -50,16 +50,6 @@ describe('Veri ve kısıtlar hesapları', () => {
     expect(b?.liste).toEqual([{ id: 'tatil', dW: 0.2 }, { id: 'ariza', dW: 4 }]);
     expect(b && bedelEsigi(b)).toBe(1);
     expect(bedelOku(calismaKur((c) => { c.dataVer = 4; }))).toBeNull();
-  });
-
-  it('sipariş süzgeci ve durumu', () => {
-    const c = calismaKur(); const J = planOku(c)?.J ?? {};
-    expect(siparisSuz(c.D.siparisler, J, 'gec', '').map((s) => s.id)).toEqual(['S1']);
-    expect(siparisSuz(c.D.siparisler, J, 'yuksek', '').map((s) => s.id)).toEqual(['S1']);
-    expect(siparisSuz(c.D.siparisler, J, 'hepsi', 'govde', (id) => (id === 'U2' ? 'Deneme govde' : id)).map((s) => s.id)).toEqual(['S2']);
-    expect([siparisDurumu(J, 'S1'), siparisDurumu(J, 'S2'), siparisDurumu(J, 'S3'), siparisDurumu(null, 'S1')]).toEqual([
-      { ad: '3 sa geç', ton: 'hata' }, { ad: 'Zamanında', ton: 'tamam' }, { ad: 'Planda yok', ton: 'pasif' }, null,
-    ]);
   });
 
   it('kapasite matrisi: açık vardiyada yetkin kimse yoksa hata, kapalı vardiya kapalı', () => {

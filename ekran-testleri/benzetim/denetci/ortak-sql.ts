@@ -24,6 +24,16 @@ export const YER = (t: string): string =>
   `concat_ws(', ', (SELECT COALESCE(m.stok_kodu, m.no::text) FROM malzeme_katalog_karti m WHERE m.no = ${t}.malzeme_id), (SELECT k.kod FROM stok_konum k WHERE k.id = ${t}.konum_id),
     'lot ' || (SELECT p.lot_no FROM stok_parti p WHERE p.id = ${t}.parti_id), 'statü ' || ${t}.statu_id)`;
 
+// Stok satırında kişinin onayıyla yazılan eksi: emre bağlı olmayan çıkış ve onayla gönderilen fazla fason (STK-5051a). Sonradan azaltılan fason
+// gidişi izinden düşer. kosul, hareketi (h) emre göre daraltır.
+export const ONAYLI_EKSI = (t: string, kalite: string, kosul = 'true'): string => `GREATEST(COALESCE((SELECT sum(h.miktar) FROM stok_hareketi h
+      WHERE h.onayli_eksi AND (h.uretim_emri_id IS NULL OR (h.tur = 'transfer' AND h.aciklama LIKE 'Fason gönderimi%')) AND h.malzeme_id = ${t}.malzeme_id AND h.kaynak_konum_id = ${t}.konum_id
+        AND h.parti_id IS NOT DISTINCT FROM ${t}.parti_id AND h.kaynak_statu_id IS NOT DISTINCT FROM ${t}.statu_id AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = ${kalite} AND ${kosul}
+        AND NOT EXISTS (SELECT FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)), 0)
+    - COALESCE((SELECT sum(h.miktar) FROM stok_hareketi h
+      WHERE h.tur = 'transfer' AND h.aciklama LIKE 'Fason gidiş düzeltmesi%' AND h.malzeme_id = ${t}.malzeme_id AND h.hedef_konum_id = ${t}.konum_id
+        AND h.parti_id IS NOT DISTINCT FROM ${t}.parti_id AND h.hedef_statu_id IS NOT DISTINCT FROM ${t}.statu_id AND COALESCE(h.hedef_kalite_durumu, 'serbest') = ${kalite} AND ${kosul}), 0), 0)`;
+
 // Örnek veri sayımı kaynaksız yazar. İlk parça kararının satırı da kaynaksızdır ama uygulamanındır: kararı veren kişi doludur.
 export const ORNEK_SAYIM = (s: string): string => `(${s}.kaynak IS NULL AND ${s}.karar_veren_kisi_id IS NULL)`;
 

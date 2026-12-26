@@ -1,11 +1,14 @@
+import type { MalzemeKalaniCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { AcikSiparisSatirlariCevabi, MalzemelerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import type { Malzeme, PlanVerisi } from '../tipler.ts';
+import type { KalanMalzeme } from './kalan.ts';
 import { belgedekiAlimlar, saatOku, tedarikciGecikmeleri, type AcikAlim } from './kurallar.ts';
 
 // Stok ve açık satın alma sahiplerinin uçlarından okunur (224 a): bakiye stoktan (`/stok/malzemeler`, kullanılabilir = serbest), açık
-// sipariş satırları stoktan (`/stok/acik-siparis-satirlari`, satın almanın siparişi ve kalan miktarı). İkisinden biri okunamazsa (yetki
-// yok ya da uç hata verdi) plan belgesinin kendi kopyası kullanılır ve ekran bunu söyler; sıfır uydurulmaz.
+// sipariş satırları stoktan (`/stok/acik-siparis-satirlari`, satın almanın siparişi ve kalan miktarı). Okunamayanın (yetki yok ya da uç
+// hata verdi) yerine plan belgesinin kendi kopyası kullanılır ve ekran bunu söyler; sıfır uydurulmaz. Satın alma rolleri stoğu okur, açık
+// sipariş ucunu okuyamaz: onlarda yalnız siparişler belgedendir.
 // Plan belgesinde malzemenin kodu katalog malzeme numarasıdır (sunucu kurallar.ts malzemeCevir `id`, motor/girdi.betik `kod: it.id`); stok
 // kodu değildir. Bakiye ve sipariş satırı bu yüzden malzeme numarasıyla eşlenir.
 
@@ -18,13 +21,31 @@ export interface StokKaynagi {
   bakiye: Map<string, number>;
   // 3485 a: kartın stok kodu ve stok birimi (talep taslağı kartın biriminde açılır).
   kartlar?: Map<string, { kod: string | null; birim: string | null }>;
-  satirlar: AcikSiparisSatirlariCevabi['satirlar'];
+  // null: açık siparişler okunamadı.
+  satirlar: AcikSiparisSatirlariCevabi['satirlar'] | null;
+  // 5195: işlerin verilmemiş malzemesi ve onunla aynı anın stoğu; okunamadıysa ya da kişi okuyamıyorsa yok.
+  kalan?: { emirler: KalanMalzeme; stok: NonNullable<MalzemeKalaniCevabi['stok']> };
 }
 
 export interface Okuyucu { get: <T>(yol: string) => Promise<T> }
 
+async function kalanOku(o: Okuyucu): Promise<StokKaynagi['kalan']> {
+  try {
+    const { emirler, stok } = await o.get<MalzemeKalaniCevabi>('/plan/malzeme-kalani');
+    return emirler == null || stok == null ? undefined : { emirler, stok };
+  } catch {
+    return undefined;
+  }
+}
+
+async function acikSiparisOku(o: Okuyucu): Promise<StokKaynagi['satirlar']> {
+  try { return (await o.get<AcikSiparisSatirlariCevabi>('/stok/acik-siparis-satirlari')).satirlar; } catch { return null; }
+}
+
+// Açık sipariş stoktan önce okunur: arada kabul edilen mal bir an iki yerde görünür, iki yerden birden düşüp yeniden istenmez.
 export async function stokOku(o: Okuyucu = api): Promise<StokKaynagi | null> {
   try {
+    const satirlar = await acikSiparisOku(o);
     const bakiye = new Map<string, number>();
     const kartlar = new Map<string, { kod: string | null; birim: string | null }>();
     for (let sayfa = 1; sayfa <= AZAMI_SAYFA; sayfa++) {
@@ -36,8 +57,8 @@ export async function stokOku(o: Okuyucu = api): Promise<StokKaynagi | null> {
       }
       if (c.satirlar.length < c.sayfaBoyu || (c.toplam !== null && sayfa * c.sayfaBoyu >= c.toplam)) break;
     }
-    const acik = await o.get<AcikSiparisSatirlariCevabi>('/stok/acik-siparis-satirlari');
-    return { bakiye, kartlar, satirlar: acik.satirlar };
+    const kalan = await kalanOku(o);
+    return { bakiye, kartlar, satirlar, ...(kalan === undefined ? {} : { kalan }) };
   } catch {
     return null;
   }
@@ -46,22 +67,29 @@ export async function stokOku(o: Okuyucu = api): Promise<StokKaynagi | null> {
 export interface PlanKaynagi {
   malzemeler: Malzeme[];
   alimlar: AcikAlim[];
-  // 'sahip': stok ve sipariş sahibinden; 'belge': planın kendi kopyası (sahibi okunamadı).
+  // 'sahip': sahibinden; 'belge': planın kendi kopyası (sahibi okunamadı).
   nereden: 'sahip' | 'belge';
+  alimNereden: 'sahip' | 'belge';
   // Planın malzemesi olup stokta kartı bulunamayan kodlar (stoğu bilinmiyor; 0 sayıldı).
   kartsiz: string[];
   // Malzeme kartına ya da plandaki bir koda bağlanamayan açık sipariş satırı sayısı.
   baglanamayan: number;
+  // İşlerin verilmemiş malzemesi; null: okunamadı, ihtiyaç verileni düşmeden hesaplanır.
+  kalan: KalanMalzeme | null;
+  // Malzemenin stoğuna katılan ama elde olmayan kısmı: kabulde kalite bekleyen ve işin adıyla fasonda duran.
+  yolda: (kod: string) => number;
 }
 
 export function kaynakKur(D: PlanVerisi, taban: number, stok: StokKaynagi | null): PlanKaynagi {
   const malzemeler = D.malzemeler ?? [];
-  if (stok === null) return { malzemeler: [...malzemeler], alimlar: belgedekiAlimlar(D, taban), nereden: 'belge', kartsiz: [], baglanamayan: 0 };
+  if (stok === null) return { malzemeler: [...malzemeler], alimlar: belgedekiAlimlar(D, taban), nereden: 'belge', alimNereden: 'belge', kartsiz: [], baglanamayan: 0, kalan: null, yolda: () => 0 };
   const planda = new Set(malzemeler.map((m) => m.kod));
   const gecikme = tedarikciGecikmeleri(D);
-  const alimlar: AcikAlim[] = [];
+  // İhtiyacı olan malzemenin stoğu kalanla aynı okumadandır; ayrı okunan bakiye arada sayılan parçayı hem verilmiş hem stokta gösterirdi.
+  const stogu = (kod: string): number => { const x = stok.kalan?.stok[kod]; return x === undefined ? stok.bakiye.get(kod) ?? 0 : x.serbest + x.yolda; };
+  const alimlar: AcikAlim[] = stok.satirlar === null ? belgedekiAlimlar(D, taban) : [];
   let baglanamayan = 0;
-  for (const s of stok.satirlar) {
+  for (const s of stok.satirlar ?? []) {
     const kod = s.malzemeId === null ? undefined : String(s.malzemeId);
     const miktar = Number(s.kalanMiktar);
     if (!(miktar > 0)) continue;
@@ -70,7 +98,8 @@ export function kaynakKur(D: PlanVerisi, taban: number, stok: StokKaynagi | null
     alimlar.push({ kod, miktar, soz: saatOku(taban, s.beklenenTeslim), tedarikci: s.tedarikciAdi, gecikme: gecikme(s.tedarikciAdi), no: s.siparisNo, verildi: null, ref: null });
   }
   return {
-    malzemeler: malzemeler.map((m) => ({ ...m, stok: stok.bakiye.get(m.kod) ?? 0 })),
-    alimlar, nereden: 'sahip', kartsiz: malzemeler.filter((m) => !stok.bakiye.has(m.kod)).map((m) => m.kod), baglanamayan,
+    malzemeler: malzemeler.map((m) => ({ ...m, stok: stogu(m.kod) })),
+    alimlar, nereden: 'sahip', alimNereden: stok.satirlar === null ? 'belge' : 'sahip', kartsiz: malzemeler.filter((m) => !stok.bakiye.has(m.kod)).map((m) => m.kod), baglanamayan,
+    kalan: stok.kalan?.emirler ?? null, yolda: (kod) => stok.kalan?.stok[kod]?.yolda ?? 0,
   };
 }

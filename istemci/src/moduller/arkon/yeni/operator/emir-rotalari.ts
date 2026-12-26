@@ -30,10 +30,3 @@ export function useEmirRotalari(emirler: readonly (number | null)[], ekran: { em
   }, [anahtar]);
   return (e) => (e === null ? undefined : e === ekran.emirId ? ekran.v : onbellek.current.get(e));
 }
-
-// 4637: Rota düğmesinin yazısı biten/toplam adım; rota okunmamışsa ya da ekrandaki adım rotada yoksa null.
-export function rotaKisaMetni(v: AdimDurumuTerminalCevabi | null, isEmriId: number | null): string | null {
-  const a = v?.adimlar ?? [];
-  const bu = a.find((x) => x.isEmriId === isEmriId);
-  return bu ? `${String(a.filter((x) => x.statu === 'bitti').length)}/${String(a.length)}` : null;
-}

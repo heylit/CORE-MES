@@ -28,6 +28,7 @@ describe('F4 ana sayfa', () => {
     for (const b of ['Kasada ve bankada', 'Alacağım', 'Borcum', 'Aylık ortalama kâr']) expect(screen.getByText(b)).toBeTruthy();
     expect(screen.getByText('Finansal durum')).toBeTruthy();
     expect(screen.getByText('Nakit görünümü')).toBeTruthy();
+    expect(screen.getByText('Satış geçmişi üç aydan az; tahmine yeni satış ve alım katılmadı.')).toBeTruthy();
     expect(screen.getByText('Verilen çek · hesapta para bulunmalı')).toBeTruthy();
   });
 

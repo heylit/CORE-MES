@@ -52,7 +52,7 @@ function kur(tmiEk: Record<string, unknown> = {}) {
     if (yol === '/stok/teslim-kutusu/is-malzemeleri') return cevap({ isler: [] });
     if (yol === '/stok/teslim-kutusu/istasyon-sepetleri') {
       istekler.push({ yontem: 'GET', yol, govde: null });
-      const parca = { malzemeId: 9, kod: 'DN-1', ad: 'Deneme parça', birim: 'adet', partiId: null, statuId: null, miktar: String(h.saglam), koken: 'uretim', sonraki: null };
+      const parca = { malzemeId: 9, kod: 'DN-1', ad: 'Deneme parça', birim: 'adet', partiId: null, statuId: null, miktar: String(h.saglam), koken: 'uretim', sonraki: null, sonrakiYok: 'son-adim' };
       return cevap({ istasyon: { id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }, gelen: { bekleyen: [], yolda: h.yolda.filter((t) => String(t.uretimEmriId) === new URL(adres, 'http://tmi.yerel').searchParams.get('uretimEmriId')) }, cikan: h.saglam > 0 ? [parca] : [], edilen: [] });
     }
     if (h.kopuk && yol === '/arkon/kayitlar/counts/ekle') throw new TypeError('Failed to fetch');
@@ -88,7 +88,7 @@ function kur(tmiEk: Record<string, unknown> = {}) {
 
 const satirlar = (l: Istek[], tur: string) => l.filter((i) => i.yol === `/arkon/kayitlar/${tur}/ekle`).flatMap((i) => (i.govde as { satirlar: Satir[] }).satirlar);
 const yazilanSonuclar = (l: Istek[]) => l.filter((i) => i.yol === `/arkon/belgeler/results/${ID}/yaz`);
-const sayi = () => document.querySelector('.tc-sp-sayi')?.textContent;
+const sayi = () => document.querySelector('.tc-ie-sayi > b')?.textContent;
 const durum = () => within(screen.getByRole('group', { name: 'İş durumu' }));
 const bekle = (ms: number) => act(() => new Promise<void>((r) => { setTimeout(r, ms); }));
 const ARA = { timeout: 10000 };
@@ -120,6 +120,7 @@ describe('4721 aynı istasyonda iki cihaz', () => {
     await ac(istekler);
     oteki({ sonuc: { state: 'running' } });
     await waitFor(() => { expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy(); }, ARA);
+    await waitFor(() => { expect(document.querySelector('.tc-ie-buyuk')?.hasAttribute('data-kilitli')).toBe(false); }, ARA);
     arti();
     await waitFor(() => { expect(satirlar(istekler, 'counts')).toHaveLength(1); }, ARA);
     // Öteki cihaz aynı anda iki adet saydı; sonuç belgesi kendi sayısını taşır, toplam sunucudadır.
@@ -129,7 +130,7 @@ describe('4721 aynı istasyonda iki cihaz', () => {
     await waitFor(() => { expect(sayi()).toBe('4'); });
     oteki({ saglam: h.saglam + 1 });
     await waitFor(() => { expect(sayi()).toBe('5'); }, ARA);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Geri al' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Geri al/ })[0]!);
     await waitFor(() => { expect(sayi()).toBe('4'); });
     await waitFor(() => { expect(satirlar(istekler, 'counts').map((s) => s.delta)).toEqual([1, 1, -1]); }, ARA);
     expect(h.saglam).toBe(4);
@@ -268,7 +269,7 @@ describe('4754 sayım gönderilmeden terminal yeniden açılınca', () => {
   it('belge ekrandan gerideyken bekleyen sağlam ve hurda, basılmadan önce ekranda görünen sayının üstüne eklenir', async () => {
     const { h, istekler } = kur();
     const belge = (good: number, scrap: number) => ({ id: ID, no: 'UE-DENEME-72', good, scrap, state: 'running', at: 1 });
-    const hurda = () => document.querySelector('.tc-sp-yan')?.textContent;
+    const hurda = () => document.querySelector('.tc-ie-olculer > :nth-child(2)')?.textContent;
     const terminaliAc = async () => { arkonAc('/uretim-terminali'); expect(await screen.findByRole('heading', { name: /UE-DENEME-72/ }, ARA)).toBeTruthy(); await bekle(500); };
     h.coresuz = true;
     h.sonuc = belge(13, 4);
@@ -315,7 +316,7 @@ describe('4721 sayımdan sonra çıkan sepet', () => {
   const sepetOkumasi = (l: Istek[]) => l.filter((i) => i.yol === '/stok/teslim-kutusu/istasyon-sepetleri').length;
   // Sepet kendiliğinden dakikada bir okunur; aşağıdaki beklemeler ondan çok kısadır.
   const KISA = { timeout: 6000 };
-  const bekliyor = (n: number) => waitFor(() => { expect(screen.getAllByRole('button', { name: new RegExp(`^Teslim et: .*bekliyor ${n}(,|$)`) }).length).toBeGreaterThan(0); }, KISA);
+  const bekliyor = (n: number) => waitFor(() => { expect(document.querySelector('.tc-akis [data-adim="et"]')?.textContent).toContain(n === 0 ? 'Parça yok' : `${String(n)} `); }, KISA);
   const calisan = async () => {
     const k = kur();
     k.h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 0, scrap: 0, state: 'running' };
@@ -390,6 +391,8 @@ describe('4751 hatalı ayrılınca sepet ve kartlar', () => {
 
   it('hatalı geri alınınca da okunur', async () => {
     const istekler = await calisan();
+    fireEvent.click(screen.getByRole('button', { name: 'Düzelt' }));
+    await waitFor(() => { expect(document.querySelector('[data-duzelt]:not(:has([data-kilitli]))')).not.toBeNull(); });
     const tus = await waitFor(() => { const b = screen.getByRole('button', { name: 'Hatalı eksi bir, Takım kırılması' }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b; }, ARA);
     fireEvent.click(tus);
     await yenidenOkundu(istekler, IPTAL);
@@ -435,7 +438,7 @@ describe('4721 teslim alınan malzeme', () => {
 });
 
 const bitir = async () => {
-  const b = await waitFor(() => durum().getByRole('button', { name: /Bitir/ }), ARA);
+  const b = await waitFor(() => durum().getByRole('button', { name: /[Bb]itir/ }), ARA);
   fireEvent.click(b);
   fireEvent.click(b);
 };

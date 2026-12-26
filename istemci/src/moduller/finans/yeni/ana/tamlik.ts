@@ -17,6 +17,6 @@ export function veriTamligi(motor: FinansMotoru): TamlikMaddesi[] {
     { ok: !!sonKayit && diffDays(bugun, sonKayit) <= 14, baslik: 'Son iki haftanın kayıtları', neden: 'Analizler güncel kalır', dugme: 'Kayıt gir', hedef: { olay: 'secici' } },
     { ok: aylar >= 3, baslik: 'En az 3 aylık satış geçmişi', neden: 'Satış tahmini, müşteri risk notları ve simülasyon güvenilir olur', dugme: 'CSV aktar', hedef: { ayar: 'veri' } },
     { ok: !!(Number(b.donen) && Number(b.kvb) && Number(b.ozkaynak)), baslik: 'Bilanço özeti (mali müşavirden)', neden: 'Finansal sağlık oranları ve Altman skoru hesaplanır', dugme: 'Gir', hedef: { sekme: 'durum' } },
-    { ok: Object.values(s.budget).some((v) => v > 0), baslik: 'Aylık gider bütçesi', neden: 'Bütçe aşımı uyarıları çalışır', dugme: 'Bütçe', hedef: { sekme: 'butce' } },
+    { ok: Object.values(s.budget).some((v) => v > 0) || s.yilButceleri?.[bugun.slice(0, 7)] !== undefined, baslik: 'Aylık gider bütçesi', neden: 'Bütçe aşımı uyarıları çalışır', dugme: 'Bütçe', hedef: { sekme: 'butce' } },
   ];
 }

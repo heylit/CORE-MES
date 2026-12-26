@@ -15,7 +15,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { aralikAdetleri, emirBaslat, emirBitir, hurdaSayimDinle, saglamSayimDinle, uretimEmriAc } from './disari.ts';
+import { aralikAdetleri, emirAkisKaydi, emirBaslat, emirBitir, hurdaSayimDinle, saglamSayimDinle, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
   GECMIS_ADET_ASIMI, GECMIS_FASON, GECMIS_SMARTES, GECMIS_GERI_SONRAKI, GECMIS_HURDA_NEDENI, GECMIS_SIRA, GECMIS_SON_ADIM, GECMIS_TARIH_ILERI,
@@ -180,6 +180,15 @@ describe('3455-1 geçmiş adım girişi (gerçek PostgreSQL)', () => {
     await tx((db) => emirBitir(db, kim('operator'), id, 118));
     const son = await ayrinti(id);
     assert.equal(son.isEmirleri[2]?.saglamAdet, 118);
+  });
+
+  test('4924 D3: Geçmiş girişin başlaması günüyle bilinir; geri alınınca emir yeniden başlamamıştır', async () => {
+    const { id } = await emirAc();
+    const gunlu = () => tx(async (db) => { const k = (await emirAkisKaydi(db, id))!; return [k.emir.baslama !== null, k.baslamaGunlu]; });
+    assert.deepEqual(await gunlu(), [false, false]);
+    const r = await gir(id, girisGovdesi((await ayrinti(id)).surum));
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual(await gunlu(), [true, true]);
   });
 
   test('süre, OEE ve gün toplamları geçmiş sayımı görmez; adet akışı görür', async () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { gonderilecek, kapatabilen } from './durulma.ts';
+import { artikPayi, gonderilecek, kapatabilen } from './durulma.ts';
 import type { Bakiye, Durum, Emir } from './durum.ts';
 
 const emir = (id: number, durum: string, ustId: number | null = null): Emir => ({ id, no: `E${String(id)}`, adet: 10, durum, surum: 1, ustId, birlestigiId: null, isler: [] });
@@ -13,6 +13,15 @@ const durum = (...bakiyeler: Bakiye[]): Durum => ({
 });
 
 describe('Dizi kapatılırken', () => {
+  test('sayılmadan biten adet kadar artık açıklanır, payı aşan açıklanmaz', () => {
+    const artigi = artikPayi(new Map([['E1', 2]]));
+    assert.equal(artigi('E1', 2.5), true);
+    assert.equal(artigi('E1', 5), false);
+    assert.equal(artigi('E1', 2.5), true);
+    assert.equal(artigi('E1', 2.5), false);
+    assert.equal(artigi('E2', 2.5), false);
+  });
+
   test('biten emrin parçası ailesinin hedefteki eksisi kadar gönderilir, süren işinki bütün gider', () => {
     const kaynak = satir(5, 7, 12.5, { sahipler: [{ emirId: 1, miktar: 12.5 }] });
     const d = durum(kaynak, satir(6, null, -10, { borclular: [{ emirId: 2, miktar: 7.5 }, { emirId: 3, miktar: 2.5 }] }));
@@ -31,5 +40,16 @@ describe('Dizi kapatılırken', () => {
     assert.equal(kapatabilen(d, eksi, satir(6, 7, 12.5, { sahipler: [{ emirId: 3, miktar: 12.5 }] })), 0);
     assert.equal(kapatabilen(d, eksi, satir(6, 7, 5, { sahipler: [{ emirId: 2, miktar: 5 }] })), 5);
     assert.equal(kapatabilen(d, eksi, satir(6, 7, 5, { sahipler: [{ emirId: 3, miktar: 2.5 }] })), 2.5);
+  });
+
+  test('ailenin borçlu olmayan koluna ayrılmış parça eksiyi kapatamaz; ayrılan başka satırda duruyorsa kapatır', () => {
+    const eksi = satir(6, null, -2.5, { borclular: [{ emirId: 1, miktar: 2.5 }] });
+    const yan = satir(6, 7, 5, { sahipler: [{ emirId: 1, miktar: 5 }] });
+    const ayrilan = (emirId: number): Durum['rezerveler'] => [{ malzemeId: 1, statuId: 100, emirId, miktar: 5 }];
+    const d = (emirId: number, ...bakiyeler: Bakiye[]): Durum => ({ ...durum(eksi, yan, ...bakiyeler), rezerveler: ayrilan(emirId) });
+    assert.equal(kapatabilen(d(2), eksi, yan), 0);
+    assert.equal(kapatabilen(d(2, satir(5, 7, 5, { sahipler: [{ emirId: 2, miktar: 5 }] })), eksi, yan), 5);
+    assert.equal(kapatabilen(d(1), eksi, yan), 5, 'borçlunun kendi ayırması eksiyi kapatır');
+    assert.equal(kapatabilen(d(3), eksi, yan), 5, 'başka işin ayırması aileden düşmez');
   });
 });

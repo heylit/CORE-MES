@@ -4,9 +4,8 @@ import { expect, test } from './ortak.ts';
 // davranışı yeni yolda sınar. İskelet yalnız kabuğu sınar; yer tutucu metnine bağlı değildir (görünüm kabın data-gorunum'undan okunur).
 test.use({ hesap: 'ornek.yonetici' });
 
-// Şeridin son dört maddesi görünüm değil, ayrı sayfalardır: salt okunur raporlar (782, 1478, 2151) ve motor ayarları (811), menünün ikinci grubu.
-// 4246: aynı işi gören eski sayfalar sekmeli maddelerdir (Malzeme, Kapasite, Maliyet).
-const GORUNUMLER = ['Kokpit', 'Satış siparişleri', 'Malzeme', 'Kapasite', 'Maliyet', 'Raporlar', 'Plan verisi', 'Ayarlar'];
+// Beş madde (5121): raporlar, ayarlar, plan verisi ve maliyetler Ayarlar ve raporlar'ın yerleridir.
+const GORUNUMLER = ['Kokpit', 'Satış siparişleri', 'Malzeme', 'Kapasite', 'Ayarlar ve raporlar'];
 
 test.describe('iskelet', () => {
   test('Motor menüde değildir; adresi açılır ve menüde Kokpit etkin görünür (4246)', async ({ page, ac }) => {

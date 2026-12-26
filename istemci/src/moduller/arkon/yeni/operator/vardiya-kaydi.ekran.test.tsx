@@ -56,6 +56,9 @@ async function ac(ek: Partial<Hal> = {}, durum: 'running' | 'queued' = 'running'
     if (yol === '/stok/teslim-kutusu/is-malzemeleri') {
       return cevap({ isler: h.malzemeler.length === 0 ? [] : [{ uretimEmriId: EMIR, emirNo: paket.no, opNo: 10, adimAd: 'Torna', calisiyor: false, kalanAdet: 5, ...(h.siradaki ? { siradaki: true } : {}), malzemeler: h.malzemeler }] } satisfies IsMalzemeleriCevabi);
     }
+    if (yol === '/stok/teslim-kutusu/istasyon-sepetleri') return cevap({ istasyon: { id: 4, kod: istasyon, ad: 'Deneme tezgah' }, gelen: { bekleyen: [], yolda: [] }, cikan: [], edilen: [] });
+    if (yol === '/stok/teslim-kutusu/sepet') return cevap({ istasyon: { id: 4, kod: istasyon, ad: 'Deneme tezgah' }, emirler: [], satirlar: [] });
+    if (yol === '/stok/teslim-kutusu/sepet/gelecek') return cevap({ satirlar: [] });
     const not = /^\/arkon\/belgeler\/kv\/(handover.*)\/yaz$/.exec(yol);
     if (not) {
       if (h.yazimReddi) return cevap({ kod: 'KAPSAM_DISI', mesaj: 'İstasyon kapsamınızda değil.' }, 403);
@@ -73,7 +76,7 @@ const ozet = async () => {
   act(() => { vardiyaOzetiniAc(); });
   return screen.findByRole('dialog', { name: /Vardiya özeti/ }, ARA);
 };
-const hedef = () => document.querySelector('.tc-ay1-vardiya-hedefi')?.textContent ?? null;
+const hedef = () => document.querySelector('.tc-ie-not')?.textContent ?? null;
 const bekle = (ms: number) => act(() => new Promise<void>((r) => { setTimeout(r, ms); }));
 
 describe('4876 hatalı kutusu ve vardiya hedefi kayıttan', () => {
@@ -151,15 +154,14 @@ describe('4876 devir notu istasyonundur', () => {
 describe('4876 eksik malzeme başlatmadan önce', () => {
   it('bekleyen işte eksik görünür, Başlat açık kalır, istek açılmaz; başka adım sıradaysa görünmez', async () => {
     const { istekler } = await ac({ malzemeler: [malzeme({}), malzeme({ malzemeId: 2, istek: { id: 5, no: 'MI-1', durum: 'acik', yoldaTeslim: null } }), malzeme({ malzemeId: 3, eksik: false })] }, 'queued');
-    expect((await screen.findAllByText(/Malzeme: 1 eksik, 1 istendi · başlatmayı engellemez/, undefined, ARA)).length).toBeGreaterThan(0);
+    const al = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-akis [data-adim="al"]'); expect(e?.textContent).toMatch(/\d+ eksik/); return e!; }, ARA);
     expect(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ })).toHaveProperty('disabled', false);
     expect(istekler.some((i) => i.yontem === 'POST' && /uretim-hazirligi|iste$/.test(i.yol))).toBe(false);
     const acilan = vi.fn();
     window.addEventListener(MALZEME_TESLIM_AC, acilan);
-    const satir = document.querySelector<HTMLElement>('.tc-ay1-simdi')!;
-    expect(satir.textContent).toContain('Malzeme: 1 eksik, 1 istendi');
     // Düğme Okut paneline gitmez, onay kutusunu açar; kalan işe yetmeyen ama bir parçaya yeten malzeme de istenebilir (iki satır).
-    fireEvent.click(within(satir).getByRole('button', { name: 'İste (2)' }));
+    fireEvent.click(al);
+    fireEvent.click(await screen.findByRole('button', { name: /iste \(2\)$/i }, ARA));
     window.removeEventListener(MALZEME_TESLIM_AC, acilan);
     expect(within(await screen.findByRole('list', { name: 'Kontrol et' })).getAllByRole('listitem')).toHaveLength(2);
     expect(acilan).not.toHaveBeenCalled();

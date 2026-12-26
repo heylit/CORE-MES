@@ -1,12 +1,13 @@
 import { createContext, useContext, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { OnayTalebi, SatisSevkleriCevabi, SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
+import type { DuzenliFaturaAdayi, KayitUyarisi, OnayTalebi, SatisSevkleriCevabi, SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
+import type { BekleyenAlisFaturalariCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { KurumCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { yolKur } from '../../../ortak/veri/uc-cagrisi.ts';
 import { useYetki, type Yetki } from '../../../ortak/veri/yetki.ts';
-import type { Komut } from './akislar.ts';
+import type { Komut, OdenenDuzenli } from './akislar.ts';
 import { durumKur, verileriHazirla, type FinansHamVerisi, type HazirVeri } from './donustur.ts';
 import { finansMotoru, type FinansMotoru } from './motor.ts';
 
@@ -24,7 +25,7 @@ export const anahtarlar = {
 export const LISTELER = {
   belgeler: '/finans/belgeler', odemeler: '/finans/odemeler', dagitimlar: '/finans/dagitimlar', mahsuplar: '/finans/mahsuplar',
   cekler: '/finans/cekler', hesaplar: '/finans/hesaplar', virmanlar: '/finans/virmanlar', kurlar: '/finans/kurlar',
-  kdvOranlari: '/finans/kdv-oranlari', faizler: '/finans/faizler', duzenliOdemeler: '/finans/duzenli-odemeler', butce: '/finans/butce',
+  kdvOranlari: '/finans/kdv-oranlari', faizler: '/finans/faizler', duzenliOdemeler: '/finans/duzenli-odemeler',
   esitlemeler: '/finans/bakiye-esitlemeleri', oneriler: '/finans/oneri-durumlari', kapanis: '/finans/kapanis', skorlar: '/finans/skorlar',
   // Firma kartının sahibi musteri-tedarikci'dir (#1164); finansta firma listesi ucu yoktur.
   sabitKiymetler: '/finans/sabit-kiymetler', firmalar: '/musteri-tedarikci/firmalar',
@@ -44,6 +45,7 @@ export async function tumu(yol: string): Promise<unknown[]> {
 export async function finansVerisiOku(): Promise<FinansHamVerisi> {
   const listeler = {} as Record<ListeAdi, unknown[]>;
   await Promise.all((Object.entries(LISTELER) as [ListeAdi, string][]).map(async ([ad, yol]) => { listeler[ad] = await tumu(yol); }));
+  const butce = await api.get<FinansHamVerisi['butce']>('/finans/gecerli-butce');
   const ayar = (await api.get<{ ayar: FinansHamVerisi['ayar'] }>('/finans/ayar')).ayar;
   const amortisman = (await api.get<{ aylar: FinansHamVerisi['amortisman'] }>('/finans/amortisman')).aylar;
   const kurOzeti = await api.get<FinansHamVerisi['kurOzeti']>('/finans/kur-ozeti');
@@ -51,8 +53,15 @@ export async function finansVerisiOku(): Promise<FinansHamVerisi> {
   const beklenenOdemeler = (await api.get<{ odemeler: FinansHamVerisi['beklenenOdemeler'] }>('/finans/beklenen-odemeler')).odemeler;
   // Şirket adının esası Sistem Ayarları > Firma adı'dır (1942 a); boşsa null, Finans kendi ayarındaki adı gösterir.
   const sirketAdi = (await api.get<KurumCevabi>('/kurum')).ad.trim() || null;
-  return { ...(listeler as unknown as Pick<FinansHamVerisi, ListeAdi>), ayar, amortisman, kurOzeti, beklenenOdemeler, sirketAdi };
+  return { ...(listeler as unknown as Pick<FinansHamVerisi, ListeAdi>), butce, ayar, amortisman, kurOzeti, beklenenOdemeler, sirketAdi };
 }
+
+// Logo'dan okunan, finansa girilmemiş alış faturaları (yetki finans.oku). Yapılacaklar'daki sayı ile Logo uyumu'ndaki liste aynı cevaptır; anahtarı
+// 'finans' ile başladığı için kayıttan sonra yeniden okunur.
+export const useBekleyenAlislar = (acik: boolean) => useQuery({
+  queryKey: ['finans', 'logo-uyum', 'bekleyen-alis'], enabled: acik,
+  queryFn: () => api.get<BekleyenAlisFaturalariCevabi>('/logo/bekleyen-alis-faturalari'),
+});
 
 export interface FinansVerisi {
   ham: FinansHamVerisi;
@@ -90,35 +99,80 @@ export async function komutGonder(k: Komut, istekKimligi?: string): Promise<unkn
 // komutun gövdesidir. Ekran bununla "Onay iste" penceresini açar (talep sunucuda aynı komutla açılır).
 export type OnayTuru = OnayTalebi['tur'];
 const ONAY_TURLERI: readonly OnayTuru[] = ['odeme', 'iptal', 'esitleme'];
-export interface OnayIstegi { tur: OnayTuru; hedef: string; govde: Record<string, unknown> }
+export interface AyniGunOdemesi { onceTl: string; toplamTl: string }
+export interface OnayIstegi { tur: OnayTuru; hedef: string; govde: Record<string, unknown>; ayniGun: AyniGunOdemesi | null }
 export function onayIstegiCikar(hata: unknown, k: Komut): OnayIstegi | null {
   if (!(hata instanceof ApiHatasi)) return null;
   const ayrinti = hata.govde.ayrinti;
   const onay = ayrinti && typeof ayrinti === 'object' && 'onay' in ayrinti ? (ayrinti as { onay: unknown }).onay : null;
   if (!onay || typeof onay !== 'object') return null;
-  const { tur, hedef } = onay as { tur?: unknown; hedef?: unknown };
+  const { tur, hedef, ayniGun } = onay as { tur?: unknown; hedef?: unknown; ayniGun?: AyniGunOdemesi | null };
   if (typeof hedef !== 'string' || !ONAY_TURLERI.some((t) => t === tur)) return null;
   const govde = k.govde && typeof k.govde === 'object' ? (k.govde as Record<string, unknown>) : {};
-  return { tur: tur as OnayTuru, hedef, govde };
+  return { tur: tur as OnayTuru, hedef, govde, ayniGun: ayniGun ?? null };
 }
 // Sağlayıcı yoksa (testler, finans dışı ekran) eşik hatası yalnız formun iletisi olarak kalır.
 export const OnayIstegiBaglami = createContext<((istek: OnayIstegi) => void) | null>(null);
+
+// Sunucunun kaydetmeden önce sorduğu uyarılar (aynı fatura, kur sapması). Kişi "Yine de kaydet" derse aynı komut onaylanan uyarılarla yeniden
+// gider; arada yeni uyarı çıkarsa o da sorulur. Vazgeçilirse ya da soracak sağlayıcı yoksa hata formda kalır.
+export type UyariSor = (uyarilar: readonly KayitUyarisi[]) => Promise<boolean>;
+export const UyariBaglami = createContext<UyariSor | null>(null);
+function uyarilariCikar(hata: unknown): KayitUyarisi[] {
+  const ayrinti = hata instanceof ApiHatasi ? hata.govde.ayrinti : null;
+  const uyarilar = ayrinti && typeof ayrinti === 'object' && 'uyarilar' in ayrinti ? ayrinti.uyarilar : null;
+  return Array.isArray(uyarilar) ? uyarilar as KayitUyarisi[] : [];
+}
+// 5001: "Ödendi" denirken firmanın kayıtlı faturası varsa kişi onu seçer (bağlanır, kalanı ödenir) ya da ayrı gider der. null: vazgeçti.
+export type FaturaSec = (adaylar: readonly DuzenliFaturaAdayi[], odenen: OdenenDuzenli | null) => Promise<DuzenliFaturaAdayi | 'ayri' | null>;
+export const FaturaSecBaglami = createContext<FaturaSec | null>(null);
+const DUZENLI_ODENDI_UCU = 'POST /finans/duzenli-odemeler/:id/odendi';
+function faturaAdaylari(hata: unknown, k: Komut): DuzenliFaturaAdayi[] {
+  const ayrinti = k.uc === DUZENLI_ODENDI_UCU && hata instanceof ApiHatasi ? hata.govde.ayrinti : null;
+  const adaylar = ayrinti && typeof ayrinti === 'object' && 'duzenliFaturalar' in ayrinti ? ayrinti.duzenliFaturalar : null;
+  return Array.isArray(adaylar) ? adaylar as DuzenliFaturaAdayi[] : [];
+}
+export async function uyariliGonder(k: Komut, sor: UyariSor | null, istekKimligi?: string, faturaSec: FaturaSec | null = null): Promise<{ sonuc: unknown } | { hata: unknown; komut: Komut }> {
+  const onaylanan: string[] = [];
+  let komut = k;
+  for (;;) {
+    try {
+      return { sonuc: await komutGonder(komut, istekKimligi) };
+    } catch (hata) {
+      const yeni = uyarilariCikar(hata).filter((u) => !onaylanan.includes(u.anahtar));
+      const adaylar = faturaAdaylari(hata, k);
+      if (yeni.length > 0 && adaylar.length > 0 && faturaSec !== null) {
+        const secim = await faturaSec(adaylar, k.odenen ?? null);
+        if (secim === null) return { hata, komut };
+        if (secim !== 'ayri') {
+          k = { ...k, govde: { ...(k.govde as Record<string, unknown>), fatura: { id: secim.id, kalan: Number(secim.kalan) } } };
+          komut = k;
+          continue;
+        }
+      } else if (yeni.length === 0 || sor === null || !await sor(yeni)) return { hata, komut };
+      onaylanan.push(...yeni.map((u) => u.anahtar));
+      komut = { ...k, govde: { ...(k.govde as Record<string, unknown>), onaylananUyarilar: [...onaylanan] } };
+    }
+  }
+}
 
 // Komutlar sırayla gider (kredi taksiti anapara ve faiz iki belgedir); sonunda finans verisi yeniden okunur.
 export function useFinansKomutu() {
   const istemci = useQueryClient();
   const onayIste = useContext(OnayIstegiBaglami);
+  const uyariSor = useContext(UyariBaglami);
+  const faturaSec = useContext(FaturaSecBaglami);
   return useMutation({
     mutationFn: async ({ komutlar, istekKimligi }: { komutlar: readonly Komut[]; istekKimligi?: string }) => {
       const sonuclar: unknown[] = [];
       for (const [i, k] of komutlar.entries()) {
-        try {
-          sonuclar.push(await komutGonder(k, i === 0 ? istekKimligi : undefined));
-        } catch (hata) {
-          const istek = onayIstegiCikar(hata, k);
+        const c = await uyariliGonder(k, uyariSor, i === 0 ? istekKimligi : undefined, faturaSec);
+        if ('hata' in c) {
+          const istek = onayIstegiCikar(c.hata, c.komut);
           if (istek && onayIste) onayIste(istek);
-          throw hata;
+          throw c.hata;
         }
+        sonuclar.push(c.sonuc);
       }
       return sonuclar;
     },
@@ -148,6 +202,8 @@ export interface FinansYetkisi {
   firmaOku: boolean;
   firmaYaz: boolean;
   beyanYaz: boolean;
+  butceYaz: boolean;
+  butceOnayla: boolean;
 }
 export function yetkiHesapla(y: Pick<Yetki, 'var'>): FinansYetkisi {
   return {
@@ -155,6 +211,7 @@ export function yetkiHesapla(y: Pick<Yetki, 'var'>): FinansYetkisi {
     oranYaz: y.var('finans.oran-yaz'), sabitKiymet: y.var('finans.sabit-kiymet'), maliyetYaz: y.var('finans.maliyet-yaz'),
     duzenliOdeme: y.var('finans.duzenli-odeme'), ayar: y.var('finans.ayar'), kurYaz: y.var('finans.kur-yaz'),
     firmaOku: y.var('musteri-tedarikci.oku'), firmaYaz: y.var('musteri-tedarikci.yaz'), beyanYaz: y.var('finans.beyan-yaz'),
+    butceYaz: y.var('finans.butce-yaz'), butceOnayla: y.var('finans.butce-onayla'),
   };
 }
 export function useFinansYetkisi(): FinansYetkisi {

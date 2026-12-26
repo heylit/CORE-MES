@@ -27,7 +27,7 @@ export function MakineSiralamasi({ veri }: { veri: OeeCevabi }) {
         </ol>
       )}
       <p className="tc-oee-not">
-        Sarı çizgi %85 hedef.{s.disarida > 0 && ` ${s.disarida} makinenin OEE'si hesaplanamadı (veri eksik ya da planlı süre yok); sıralamada yok.`}
+        Çizgi: %85 hedef.{s.disarida > 0 && ` ${s.disarida} makinenin OEE'si hesaplanamadı (veri eksik ya da vardiyası yok); sıralamada yok.`}
       </p>
     </figure>
   );

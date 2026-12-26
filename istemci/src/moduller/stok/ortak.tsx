@@ -17,6 +17,7 @@ import type { KartOnayi } from './KartOnayi.tsx';
 import { KabulAsimiPenceresi, kabulAsimiBilgisi } from '../../ortak/arayuz/KabulAsimi.tsx';
 import { OlagandisiMiktarPenceresi, olagandisiMiktarBilgisi } from './OlagandisiMiktar.tsx';
 import { receteDisiMi } from './KartsizTeslim.tsx';
+import { donusSecimiBilgisi } from './EmirsizFason.tsx';
 import { EmirSecimiPenceresi, emirSecimiBilgisi, type EmirSecimi } from './EmirSecimi.tsx';
 
 // Sunucuda tekrar korumalı stok komutu (mal kabul, hareket yazan komutlar, sepet, toplama açma): tek kimlikle gider; cevabı
@@ -194,6 +195,8 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       }
       // 4348 A1: reçete dışı lot uyarısını pencere kendi gösterir ("Yine de aç"); üst bildirim çıkmaz.
       if (receteDisiMi(hata)) return;
+      // 4731: aynı parçadan birden çok fason gönderimi; hangisinin döndüğünü mal kabul penceresi sorar.
+      if (donusSecimiBilgisi(hata) !== null) return;
       if (sessiz?.() === true) return;
       hataBildirimi.current = bildir('hata', hata instanceof BelirsizMiktarHatasi ? hata.message : hataIletisi(hata, KAYDEDILEMEDI));
     },

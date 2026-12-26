@@ -1,8 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
-import { emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
-import { binde, karsilanmayanEksiler, lotsuzSatirEksileri, ortuluPay } from '../kurallar.ts';
+import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { emirDurumlari, emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
+import { binde, eksiNeti, karsilanmayanEksiler, lotsuzSatirEksileri, ortuluPay } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { emirAilesi, emirleriyle } from './kol-emri.ts';
+import { sartliPaylari } from './sartli-pay.ts';
 
 // 4975: lotsuz satır emirlerin ortağıdır; açık eksi ve duran parça satırın toplamından değil, emir emir okunur (kurallar: lotsuzSatirEksileri).
 // ortulen: satırın gösterdiğinden fazlası orada duran parça; satırdaki emirlerin parçası bakiye + ortulen kadardır.
@@ -19,15 +21,61 @@ const toplamlar = (l: readonly { uretimEmriId: number | null; net: string | null
   for (const x of l) if (x.uretimEmriId !== null && x.net !== null) m.set(x.uretimEmriId, (m.get(x.uretimEmriId) ?? 0n) + binde(x.net));
   return m;
 };
+// 5048: açık işe ayrılmış ama işin duran parçasıyla karşılanmayan miktar, malzeme ve hâl başına: sahibi yazılmamış parçanın ayrıldığı işler.
+// Yalnız `ilgili` ayrılanlara bakılır; hiçbiri değilse tek okumadır.
+async function karsiliksizAyrilanlar(db: Db, malzemeler: readonly number[], ilgili: (r: { malzemeId: number; statuId: number | null; uretimEmriId: number }) => boolean): Promise<Map<string, Map<number, bigint>>> {
+  const rezervler = await emirleriyle(db, (await sorgular.rezerveler(db, malzemeler)).filter((r) => r.statuId !== null && binde(r.miktar) > 0n && ilgili(r)));
+  if (rezervler.length === 0) return new Map();
+  const durumlar = await emirDurumlari(db, [...new Set(rezervler.map((r) => r.uretimEmriId))]);
+  const acik = rezervler.filter((r) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(r.uretimEmriId) ?? ''));
+  const m = new Map<string, Map<number, bigint>>();
+  if (acik.length === 0) return m;
+  const emirler = [...new Set(acik.map((r) => r.uretimEmriId))];
+  const kollar = [...(await emirlerinBirlesmisKollari(db, emirler)).values()].flat();
+  const duranlar = await emirleriyle(db, await sorgular.emirlerinSatirNetleri(db, malzemeler, [...new Set([...emirler, ...kollar])]));
+  const sartli = await sartliPaylari(db, [...new Set(acik.map((r) => r.malzemeId))]);
+  for (const r of acik) {
+    const duran = duranlar.reduce((t, d) => (d.uretimEmriId === r.uretimEmriId && d.malzemeId === r.malzemeId && d.statuId === r.statuId && binde(d.net) > 0n ? t + binde(d.net) : t), 0n);
+    const kalan = binde(r.miktar) - duran - sartli.toplam(r.uretimEmriId, r.malzemeId, r.statuId!);
+    if (kalan <= 0n) continue;
+    const a = [r.malzemeId, r.statuId].join(':');
+    m.set(a, (m.get(a) ?? new Map<number, bigint>()).set(r.uretimEmriId, kalan));
+  }
+  return m;
+}
 export async function lotsuzEksiler(db: Db, malzemeler: readonly number[], g: { halsiz?: true } = {}): Promise<LotsuzEksi[]> {
   if (malzemeler.length === 0) return [];
   const satirlar = await emirleriyle(db, await sorgular.eksiliLotsuzNetler(db, malzemeler, g.halsiz === true));
   if (satirlar.length === 0) return [];
   const { ustleri } = await emirAilesi(db, [...new Set(satirlar.map((x) => x.uretimEmriId))]);
-  return [...yereGore(satirlar).values()].flatMap((l) => {
-    const [{ malzemeId, konumId, konumKod, statuId }, bakiye] = [l[0]!, binde(l[0]!.bakiye)];
-    const netler = toplamlar(l);
-    const eksiler = lotsuzSatirEksileri(bakiye, netler, ustleri);
+  const yerler = [...yereGore(satirlar).values()].map((l) => {
+    const tuketilenler = toplamlar(l.map((x) => ({ uretimEmriId: x.uretimEmriId, net: x.tuketilen })));
+    const [netler, bakiye] = [toplamlar(l), binde(l[0]!.bakiye)];
+    const hesap = new Map([...netler].map(([emir, net]) => [emir, eksiNeti(net, tuketilenler.get(emir) ?? 0n)]));
+    const eksili = [...hesap].flatMap(([emir, net]) => (net < 0n ? [emir] : []));
+    return { ...l[0]!, bakiye, netler, hesap, eksili, sahipsiz: l[0]!.statuId === null || eksili.length === 0 ? 0n : [...hesap.values()].reduce((t, x) => t - x, bakiye) };
+  });
+  const sahipsizler = [...new Set(yerler.flatMap((y) => (y.sahipsiz > 0n ? [y.malzemeId] : [])))];
+  const koku = (emir: number): number => ustleri(emir).at(-1) ?? emir;
+  // Eksideki işin (ve ailesinin) ayrılanı kendi eksisini kapatan parçadır; yalnız öteki işlerinki korunur.
+  const korunur = (y: (typeof yerler)[number], emir: number): boolean => !y.eksili.some((e) => koku(e) === koku(emir));
+  const ayrilanlar = sahipsizler.length === 0 ? null : await karsiliksizAyrilanlar(db, sahipsizler, (r) =>
+    yerler.some((y) => y.sahipsiz > 0n && y.malzemeId === r.malzemeId && y.statuId === r.statuId && korunur(y, r.uretimEmriId)));
+  const ayrilmisi = (y: (typeof yerler)[number]): bigint => {
+    let kalan = y.sahipsiz;
+    const ayrilan = ayrilanlar?.get([y.malzemeId, y.statuId].join(':'));
+    if (ayrilan === undefined || kalan <= 0n) return 0n;
+    for (const [emir, m] of ayrilan) {
+      if (kalan <= 0n || !korunur(y, emir)) continue;
+      const al = m < kalan ? m : kalan;
+      ayrilan.set(emir, m - al);
+      kalan -= al;
+    }
+    return y.sahipsiz - kalan;
+  };
+  return yerler.flatMap((y) => {
+    const { malzemeId, konumId, konumKod, statuId, bakiye, netler } = y;
+    const eksiler = lotsuzSatirEksileri(bakiye, y.hesap, ustleri, ayrilmisi(y));
     return eksiler.size === 0 ? [] : [{ malzemeId, konumId, konumKod, statuId, bakiye, ortulen: [...eksiler.values()].reduce((t, x) => t + x, 0n), eksiler, netler }];
   });
 }

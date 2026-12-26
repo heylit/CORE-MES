@@ -46,12 +46,14 @@ const malzemeCalismasi = {
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucu(calisma: unknown, durum = 200): string[] {
+function sunucu(calisma: unknown, durum = 200, ek: Record<string, unknown> = {}): string[] {
   const istekler: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace(/^\/api/, '');
     istekler.push(`${istek?.method ?? 'GET'} ${yol}`);
     if (yol === SATIN_ALMA_CALISMASI) return durum === 200 ? json(200, { calisma, surum: 7 }) : json(durum, { hata: 'YETKISIZ', mesaj: 'Yetkiniz yok.' });
+    const cevap = ek[yol.split('?')[0]!];
+    if (cevap !== undefined) return json(200, cevap);
     // Satın alma rolü stok uçlarını okuyamayabilir: sayfa planın kopyasına düşer.
     return json(403, { hata: 'YETKISIZ', mesaj: 'Yetkiniz yok.' });
   }));
@@ -110,6 +112,31 @@ describe('Satın Alma menüsünün plan sayfaları (546 a)', () => {
     expect((screen.getByRole('button', { name: 'Hesapla' }) as HTMLButtonElement).disabled).toBe(true);
     localStorage.removeItem('tmi.malzplan.gorunum');
     expect(istekler.filter((i) => !i.startsWith('GET'))).toEqual([]);
+  }, 30000);
+
+  it('5195: açık siparişi okuyamayan satın almacıda miktar işe verileni düşer, toplu talep çizilir; verilen de okunamazsa uyarı yazar', async () => {
+    const uclar = {
+      '/oturum': { kullanici: { id: 1, ad: 'Deneme', kullaniciAdi: 'deneme', roller: [], islemler: ['satin-alma.talep-ac'] } },
+      '/stok/malzemeler': { satirlar: [{ malzemeId: 7, ad: 'Deneme cubuk', stokKodu: 'ORN-7', birim: 'kg', serbest: '1' }], toplam: 1, sayfa: 1, sayfaBoyu: 200 },
+      '/satin-alma-tedarik-terminleri': { takip: [] },
+    };
+    const D = malzemeCalismasi.D;
+    // İhtiyaç 20, 8'i işe verildi, stokta 1 var, 3 yolda: eksik 8. Verilen düşülmezse 16 çıkar.
+    const calisma = {
+      ...malzemeCalismasi, plan: { ...malzemeCalismasi.plan, ops: { '1.10': { job: '1', S: 5 * G, C: 6 * G, done: 0 } } },
+      D: { ...D, siparisler: [{ ...D.siparisler[0]!, id: '1', malzeme: [{ kod: '7', miktar: 2 }] }], malzemeler: [{ ...D.malzemeler[0]!, kod: '7' }], satinalma: [{ ...D.satinalma[0]!, kod: '7' }] },
+    };
+    sunucu(calisma, 200, { ...uclar, '/plan/malzeme-kalani': { emirler: { 1: [{ kod: '7', dugum: null, opNo: 10, kalan: 12 }] }, stok: { 7: { serbest: 1, yolda: 0 } } } });
+    ciz(<SatinAlmaMalzemePlani />);
+    expect(await screen.findByRole('region', { name: 'Toplu talep' }, BEKLE)).toBeTruthy();
+    expect(screen.getAllByText('eksik 8 kg').length).toBeGreaterThan(0);
+    expect(screen.getByText('Açık satın alma siparişleri planın kaydındandır.')).toBeTruthy();
+    expect(screen.queryByText(/miktar fazla olabilir/)).toBeNull();
+    cleanup(); vi.unstubAllGlobals();
+    sunucu(calisma, 200, uclar);
+    ciz(<SatinAlmaMalzemePlani />);
+    expect(await screen.findByText(/miktar fazla olabilir/, {}, BEKLE)).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Toplu talep' })).toBeNull();
   }, 30000);
 
   it('uç reddederse hata ve yeniden dene görünür; çalışma yoksa plansız hal çizilir', async () => {

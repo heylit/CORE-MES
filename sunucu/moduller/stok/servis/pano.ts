@@ -265,7 +265,7 @@ async function hareketProjeleri(db: Db, l: Hareket[]): Promise<Hareket[]> {
 // ---- Stok içi arama (önizlemedeki Ctrl K) ------------------------------------------------------------------------------------
 // Malzeme kart numarasıyla (ya da MLZ:no) ve ad ya da stok koduyla (`malzemeAra`, ilk 8) bulunur. Hizmet kartı stoklanmadığı için
 // önerilmez (mal kabul, fason ve toplama seçicileri bu aramayı kullanır); hizmet satırı sipariş satırıyla gelir.
-export async function ara(db: Db, q: string): Promise<AraCevabi> {
+export async function ara(db: Db, q: string, elleHedef = false): Promise<AraCevabi> {
   const sonuclar: AraCevabi['sonuclar'] = [];
   const no = /^(?:MLZ[:\s-]*)?(\d{1,9})$/i.exec(q)?.[1];
   const kartlar = new Map<number, { id: number; ad: string | null; kod: string; tur: string }>();
@@ -279,7 +279,7 @@ export async function ara(db: Db, q: string): Promise<AraCevabi> {
     sonuclar.push({ tur: 'malzeme', malzemeId: o.id, ad: o.ad, kod: o.kod, toplam: bindenMetin(b.reduce((t, x) => t + binde(x.miktar), 0n)) });
   }
   const kod = q.replace(/^LOC[:\s-]*/i, '');
-  for (const k of await sorgular.konumAra(db, kod)) sonuclar.push({ tur: 'konum', ...k });
+  for (const k of await sorgular.konumAra(db, kod, elleHedef)) sonuclar.push({ tur: 'konum', ...k });
   for (const r of await sorgular.rafAra(db, q)) sonuclar.push({ tur: 'raf', ...r });
   const partiler = await sorgular.partiAra(db, q);
   const nolar = await emirNoHaritasi(db, partiler.map((p) => p.uretimEmriId));

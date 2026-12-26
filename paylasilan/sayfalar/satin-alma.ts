@@ -29,6 +29,8 @@ export const SATIN_ALMA_IKINCI_MENU = {
         { anahtar: 'siparisler', baslik: 'Siparişler', yol: '/satin-alma/siparisler', simge: 'cart', islem: 'satin-alma.oku' },
         { anahtar: 'onaylar', baslik: 'Onaylar', yol: '/satin-alma/onaylar', simge: 'check', islem: 'satin-alma.onayla' },
         { anahtar: 'dis-operasyonlar', baslik: 'Dış operasyonlar', yol: '/satin-alma/dis-operasyonlar', simge: 'rotate', islem: 'satin-alma.oku' },
+        // 4947 madde 23 a: Logo'ya gitmeyen kendi belgeleri; yeniden gönderme yöneticinin Logo sayfasında kalır.
+        { anahtar: 'logoya-gitmeyen', baslik: 'Logo\'ya gitmeyen', yol: '/satin-alma/logoya-gitmeyen', simge: 'alert', islem: 'logo.giden-oku' },
       ],
     },
     {

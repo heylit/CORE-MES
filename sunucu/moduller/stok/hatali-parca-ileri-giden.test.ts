@@ -5,6 +5,8 @@ import type { IsMalzemeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirSayim, isEmriKaynagiYaz, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
 import { hataliParcaOrtami } from './hatali-parca-ortak.test.ts';
+import { bakiyeDegistir, hareket } from './servis.ts';
+import * as sorgular from './sorgular.ts';
 import type { Hata } from './hatali-parca-ortak.test.ts';
 
 describe('stok: işlenen ve ileri giden parça istasyonun iş malzemesinde (gerçek PostgreSQL)', () => {
@@ -356,9 +358,20 @@ describe('stok: işlenen ve ileri giden parça istasyonun iş malzemesinde (ger�
       assert.deepEqual(await x.satir(), [2, 5]);
       return c.govde.hareketIdler[0]!;
     };
-    await tasi(x.konumId, fason, '4');
+    // Fason yerine elle taşıma kapalıdır (4731); gidişin hareketi fason akışının yazdığı biçimde yazılır.
+    const gonder = async (miktar: string) => {
+      const kisiId = (await yonetici()).id, m = BigInt(miktar) * 1000n;
+      const id = await o().vt.tx(async (db) => {
+        const yazilan = await sorgular.hareketYaz(db, hareket({ tur: 'transfer', malzemeId: x.hm, partiId: lot, partiSecimi: 'kisi', kaynakKonumId: x.konumId, hedefKonumId: fason, miktar, kisiId }));
+        for (const [konumId, fark] of [[x.konumId, -m], [fason, m]] as const) await bakiyeDegistir(db, { malzemeId: x.hm, konumId, partiId: lot, fark });
+        return yazilan;
+      });
+      assert.deepEqual(await x.satir(), [2, 5]);
+      return id;
+    };
+    await gonder('4');
     await tasi(fason, x.konumId, '3');
-    const gidis = await tasi(x.konumId, fason, '2');
+    const gidis = await gonder('2');
     const geri = await istek<Hata>('depo', 'POST', `/stok/hareketler/${String(gidis)}/geri-al`, { aciklama: 'ORN' });
     assert.equal(geri.durum, 200, JSON.stringify(geri.govde));
     assert.deepEqual(await x.satir(), [2, 5]);

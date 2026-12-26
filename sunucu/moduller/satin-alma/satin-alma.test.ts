@@ -1961,8 +1961,9 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   test('D6 b: siparişe tedarikçinin alış faturası bağlanır ve kaldırılır; başka siparişteki fatura üstüne bağlanmaz; eşzamanlı iki bağdan biri geçer; geçmişe yazılır', async () => {
     const { s, a, b } = await bolunmusSiparis();
     const { s: s2, a: a2 } = await bolunmusSiparis();
+    let tutar = 200;
     const fatura = async (firmaId: number, belgeNo: string | null, yon: 'gider' | 'gelir' = 'gider') => tamam<{ belge: { id: number } }>(await istek(c.yonetici, 'POST', '/finans/belgeler/ekle', {
-      yon, kategori: yon === 'gider' ? 'mal_alimi' : 'urun_satisi', firmaId, belgeNo, belgeTarihi: '2026-10-09', vade: '2026-11-09', tutar: 100, kdvOrani: 20,
+      yon, kategori: yon === 'gider' ? 'mal_alimi' : 'urun_satisi', firmaId, belgeNo, belgeTarihi: '2026-10-09', vade: '2026-11-09', tutar: (tutar += 1), kdvOrani: 20,
     })).belge.id;
     const f1 = await fatura(firmaA, 'DN-F1');
     const f2 = await fatura(firmaA, null);
@@ -2073,7 +2074,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
 
     // Fatura finansta girilir ve siparişe bağlanır: takipte no, tarih ve vade görünür; plan değişmez; beklenen ödemeden düşer.
     const fatura = tamam<{ belge: { id: number } }>(await istek(c.yonetici, 'POST', '/finans/belgeler/ekle', {
-      yon: 'gider', kategori: 'mal_alimi', firmaId: firmaA, belgeNo: 'DN-P1', belgeTarihi: '2026-10-09', vade: '2026-11-09', tutar: 100, kdvOrani: 20,
+      yon: 'gider', kategori: 'mal_alimi', firmaId: firmaA, belgeNo: 'DN-P1', belgeTarihi: '2026-10-09', vade: '2026-11-09', tutar: 101, kdvOrani: 20,
     })).belge.id;
     tamam(await istek(c.sa, 'POST', `/satin-alma-talepleri/${s.id}/siparis-faturasi`, { teklifId: a, belgeId: fatura, bagla: true }));
     assert.deepEqual(siparisi(tamam<SiparisTakibiCevabi>(await takip()), a).faturalar, [{ belgeNo: 'DN-P1', belgeTarihi: '2026-10-09', vade: '2026-11-09' }]);
@@ -2142,7 +2143,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual(await beklenen(), [a, b].sort());
     // a'ya fatura bağlanır: a beklenenden düşer, planı takipte görünür.
     const fatura = tamam<{ belge: { id: number } }>(await istek(c.yonetici, 'POST', '/finans/belgeler/ekle', {
-      yon: 'gider', kategori: 'mal_alimi', firmaId: firmaA, belgeNo: 'DN-2132', belgeTarihi: '2026-10-09', vade: '2026-11-09', tutar: 20, kdvOrani: 20,
+      yon: 'gider', kategori: 'mal_alimi', firmaId: firmaA, belgeNo: 'DN-2132', belgeTarihi: '2026-10-09', vade: '2026-11-09', tutar: 37, kdvOrani: 20,
     })).belge.id;
     tamam(await istek(c.sa, 'POST', `/satin-alma-talepleri/${s.id}/siparis-faturasi`, { teklifId: a, belgeId: fatura, bagla: true }));
     assert.deepEqual(await beklenen(), [b]);
@@ -2996,6 +2997,11 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const talep = tamam<Record<string, number | null>>(await istek(c.talep, 'GET', '/satin-alma-menu-sayaclari'));
     assert.deepEqual([talep.talepler, talep.malzemeler, talep.onaylar], [null, null, null]);
     assert.equal('taleplerim' in talep, false);
+    // 5191: okuyan ama Talepler listesini açamayan muhasebeye listenin sayısı da gitmez; öteki sayılar durur.
+    const muhasebe = await rolluKisi('muhasebe-sayac', 'muhasebe_finans');
+    assert.equal((await istek(muhasebe, 'GET', '/satin-alma-taleplerim?sinir=1&kapsam=hepsi')).statusCode, 403);
+    const okuyan = tamam<Record<string, number | null>>(await istek(muhasebe, 'GET', '/satin-alma-menu-sayaclari'));
+    assert.deepEqual([okuyan.talepler, okuyan.tedarikciler], [null, sa.tedarikciler]);
     const mudur = tamam<Record<string, number | null>>(await istek(c.mudur, 'GET', '/satin-alma-menu-sayaclari'));
     assert.ok((mudur.onaylar ?? 0) >= 1);
     assert.deepEqual(Object.values(tamam<Record<string, number | null>>(await istek(c.operator, 'GET', '/satin-alma-menu-sayaclari'))).every((x) => x === null), true);

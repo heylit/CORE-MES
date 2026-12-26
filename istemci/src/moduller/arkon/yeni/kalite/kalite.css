@@ -41,6 +41,7 @@
 .tc-ay4-spd.tc-ay4-red { fill: var(--stop); }
 
 /* Raporlar */
+.tc-ay4-uyari { margin: 0; padding: var(--b-2) var(--b-3); border-left: var(--b-1) solid var(--hold); background: var(--panel2); overflow-wrap: anywhere; }
 .tc-ay4-rapor { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--kuyruk-genis)), 1fr)); gap: var(--b-4); }
 .tc-ay4-bolum[data-genis] { grid-column: 1 / -1; }
 .tc-ay4-cubuklar { display: grid; gap: var(--b-2); }

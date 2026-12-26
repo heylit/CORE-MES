@@ -1,0 +1,11 @@
+{
+  "tohum": 0, "surum": "9fe5e33d8", "kart": null, "sinar": "B17", "kural": "K7", "yer": "firmadaki parça", "bitir": false,
+  "dizi": [
+    {"islem":"kismi-fason","secim":[0,0,0,0]},
+    {"islem":"baslat","secim":[0,0,0,0]},
+    {"islem":"say-saglam","secim":[0,0,0,0]},
+    {"islem":"bitir","secim":[0,0,0,0]},
+    {"islem":"fasona-gonder","secim":[0,0,0,0]},
+    {"islem":"fason-gidisi-duzelt","secim":[0,0,0,0]}
+  ]
+}

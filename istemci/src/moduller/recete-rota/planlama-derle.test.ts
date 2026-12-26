@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IKINCI_MENU_TANIMLARI } from '../../ortak/rota/ikinci-menu.ts';
-import { KAPASITE_BOLUM_ANAHTARLARI, MALIYET_ANAHTARLARI, MALIYET_ISLEMI, ONERILEN_IKINCI_MENU, PLANLAMA_ANAHTARLARI, PLANLAMA_ISLEMI } from './planlama-menusu.ts';
+import { MALIYET_ANAHTARLARI, MALIYET_ISLEMI, ONERILEN_IKINCI_MENU, PLANLAMA_ANAHTARLARI, PLANLAMA_ISLEMI } from './planlama-menusu.ts';
 import { rotalar } from './rotalar.tsx';
 
 describe('planlama menüsü', () => {
@@ -17,18 +17,19 @@ describe('planlama menüsü', () => {
     const islemi = new Map<string, string>();
     for (const g of planMenusu?.gruplar ?? []) for (const m of g.maddeler) {
       islemi.set(m.anahtar, m.islem);
-      for (const b of m.bolumler ?? []) islemi.set(b.anahtar, m.islem);
+      for (const b of m.bolumler ?? []) islemi.set(b.anahtar, b.islem ?? m.islem);
     }
     // Motor ('plan') menüde değildir, Kokpit'in Diğer menüsünden açılır (4246); kanban ve stüdyo eski görünümlerdir.
     expect(islemi.has('plan')).toBe(false);
-    // Eski iki sipariş ekranının yerine Satış siparişleri geçti (5121): adresleri o maddeye yönlenir, işlemi onunkidir.
-    const yerine = (a: string): string => (a === 'ysiparis' || a === 'sevkiyat' ? 'siparisler' : a);
+    // Eski üç sipariş ekranının yerine Satış siparişleri, malzeme, termin ve fason ekranlarının yerine Malzeme ve fason, yük, ek mesai ve yıllık plan ekranlarının yerine Kapasite, veri ve maliyet ekranlarının yerine Ayarlar ve raporlar geçti (5121): adresleri
+    // o maddelere, maliyetli olanınki maliyet görünümüne yönlenir.
+    const YERINE: Readonly<Record<string, string>> = { ysiparis: 'siparisler', sevkiyat: 'siparisler', denge: 'siparis-maliyeti', malzplan: 'malzeme', terminler: 'malzeme', fasonplan: 'malzeme', mesaiplan: 'kapasite', ufuk: 'kapasite', yillik: 'kapasite', veri: 'ayarlar', maliyet: 'ayar-maliyet', giderler: 'ayar-gider' };
+    const yerine = (a: string): string => YERINE[a] ?? a;
     for (const a of PLANLAMA_ANAHTARLARI.filter((x) => x !== 'kanban' && x !== 'studio' && x !== 'plan')) {
       expect(islemi.get(yerine(a)), a).toBe(MALIYET_ANAHTARLARI.includes(a) ? MALIYET_ISLEMI : PLANLAMA_ISLEMI);
     }
-    expect([...islemi].filter(([, islem]) => islem === MALIYET_ISLEMI).map(([a]) => a).filter((a) => PLANLAMA_ANAHTARLARI.includes(a)))
-      .toEqual(MALIYET_ANAHTARLARI);
+    // Para gösteren her yer birim maliyet okumasını ister; başka yer istemez.
+    expect([...islemi].filter(([, islem]) => islem === MALIYET_ISLEMI).map(([a]) => a)).toEqual(['siparis-maliyeti', 'ayar-maliyet', 'ayar-plan-maliyeti', 'ayar-gider']);
     expect(MALIYET_ANAHTARLARI.every((a) => PLANLAMA_ANAHTARLARI.includes(a))).toBe(true);
-    expect(KAPASITE_BOLUM_ANAHTARLARI.every((a) => planMenusu?.gruplar.some((g) => g.maddeler.some((m) => m.anahtar === 'kapasite' && m.bolumler?.some((b) => b.anahtar === a))))).toBe(true);
   });
 });

@@ -40,8 +40,8 @@ async function kur(page: Page): Promise<void> {
 const kartlar = (page: Page) => page.locator('.tc-ay1-yuzen-kart').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') ?? ''));
 const rihtim = (page: Page) => page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Bildirim/ });
 // Kartın üstüne gelmemesi ve yerinden oynatmaması gereken parçalar: bütün tuşlar, sayaç, rıhtım ya da telefonun alt çubuğu.
-const YERINDE = '.tc-ay1-f-sag button, .tc-ay1-sayac, .tc-sp-alan, .tc-ay1-simdi, .tc-ik, .tc-ay1-acilir-sekmeler button, .tc-ay1-alt button, .tc-ay1-tuslar button';
-const yerler = (page: Page) => page.locator(YERINDE).evaluateAll((l) => l.filter((e) => !e.closest('.tc-ay1-geri-al')).map((e) => {
+const YERINDE = '.tc-ie-eylemler button, .tc-ie-sayac-ic > *, .tc-ay1-simdi, .tc-ie-bant, .tc-ay1-acilir-sekmeler button, .tc-ay1-alt .tc-ie-eylemler button, .tc-ay1-alt .tc-akis button';
+const yerler = (page: Page) => page.locator(YERINDE).evaluateAll((l) => l.filter((e) => !e.closest('.tc-ie-geri')).map((e) => {
   const r = e.getBoundingClientRect();
   // Sekmenin adı bildirim sayısını da söyler; yer karşılaştırmasında sayı değil yer ölçülür.
   return `${(e.getAttribute('aria-label') ?? e.className).replace(/, \d+ bildirim$/, '').slice(0, 40)} ${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}`;
@@ -52,7 +52,7 @@ const yerler = (page: Page) => page.locator(YERINDE).evaluateAll((l) => l.filter
 // altında kalan parçası ekranda değildir: yalnız ekranda görünen parça örtülmüş sayılır.
 const tusUstunde = (page: Page) => page.locator('.tc-ay1-yuzen-kart, .tc-bildirimler > .tc-bildirim').evaluateAll((l) => l.flatMap((k) => {
   const a = k.getBoundingClientRect(), cubukta = !!k.closest('.tc-ay1-kabukta');
-  const yuzey: Record<string, string> = { 'tc-ik-parca': '.tc-ik-ad', 'tc-sp-govde': '.tc-sp-sayi' };
+  const yuzey: Record<string, string> = { 'tc-ie-ad': 'b', 'tc-ie-sayi': 'b' };
   return [...document.querySelectorAll('button, a[href], input, select, textarea')].filter((t) => !t.closest('.tc-ay1-yuzen, .tc-bildirimler'))
     .filter((t) => !cubukta || !t.closest('.tc-ay1-kabukta') || /^Çağır/.test((t.textContent ?? '').trim())).filter((t) => {
     const b = (t.querySelector(yuzey[t.className] ?? ':not(*)') ?? t).getBoundingClientRect();
@@ -77,15 +77,16 @@ test.describe('uyarılar yüzen kartta, sol sütun kaymaz (4152, 4696)', () => {
       expect(await kartlar(page), 'satırın yazdığı ayrıca kart olmaz').toEqual([]);
       const sahne = page.locator('.tc-ay1-sahne');
       await expect(sahne.locator('.tc-ay1-numune-serit, .tc-ay1-tl-not, .tc-bk-cip')).toHaveCount(0);
-      // Sayı bilgiyi de kapsar (numune planı). 4637 F: Sıradaki işler ve Rota satırı yok; iş kartında işaret (sıradaki iş sayısı, biten/toplam adım).
+      // Sayı bilgiyi de kapsar (numune planı). 4637 F: Sıradaki işler ve Rota satırı yok; sıradaki işin sayısı alttaki sekmede, adımın sırası banttadır.
       await expect(rihtim(page).locator('em')).toHaveText('1');
       await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
-      await expect(page.getByRole('button', { name: /^Sıradaki işler/ }).locator('em')).toHaveText('3');
-      await expect(page.locator('.tc-ay1-isaret', { hasText: /^Rota 2\/4/ })).toBeVisible();
-      const tasma = await page.locator('.tc-ik').evaluate((e) => e.scrollWidth - e.clientWidth);
+      const sekmeler = page.getByRole('navigation', { name: 'Açılır sekmeler' });
+      await expect(sekmeler.getByRole('button', { name: /^Sıradaki/ }).locator('em')).toHaveText('3');
+      await expect(page.locator('.tc-ie-bant')).toContainText(/adım \d\/4/);
+      const tasma = await page.locator('.tc-ie-bant').evaluate((e) => e.scrollWidth - e.clientWidth);
       expect(tasma, 'iş kartında yatay kayma').toBeLessThanOrEqual(1);
       await page.mouse.move(0, 0);
-      const kayma = await page.locator('.tc-ay1-f-sol').evaluate((e) => e.scrollHeight - e.clientHeight);
+      const kayma = await page.locator('.tc-ie-sol').evaluate((e) => e.scrollHeight - e.clientHeight);
       expect(kayma, 'sol üretim sütunu kayıyor').toBeLessThanOrEqual(1);
       const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
       if (klasor) await page.screenshot({ path: `${klasor}/bildirim-${String(en)}x${String(boy)}${buyuk ? '-130' : ''}.png` });
@@ -252,7 +253,7 @@ test.describe('bildirim yerleşimi oynatmaz (4696)', () => {
   });
 
   test('Geri al çıkınca ve kalkınca tuşlar yerinde; Geri al hiçbir tuşa binmez', async ({ page, ac }, bilgi) => {
-    test.skip(bilgi.project.name !== 'g1280', 'Geri al tuş sütununda yalnız geniş düzendedir');
+    test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
     await calisan(page, false);
     await ac('/uretim-terminali');
     const arti = page.getByRole('button', { name: /İyi \+1/ }).first();
@@ -260,13 +261,13 @@ test.describe('bildirim yerleşimi oynatmaz (4696)', () => {
     await page.waitForTimeout(500);
     const once = await yerler(page);
     await arti.click();
-    const geriAl = page.locator('.tc-ay1-f-sag .tc-ay1-geri-al');
+    const geriAl = page.locator('.tc-ie-geri');
     await expect(geriAl).toBeVisible();
     expect(await yerler(page)).toEqual(once);
     await expect(rihtim(page).locator('em'), 'kendi sayımı bildirim sayılmaz').toHaveCount(0);
     const binen = await geriAl.evaluate((g) => {
       const a = g.getBoundingClientRect();
-      return [...document.querySelectorAll('.tc-ay1-f-sag button')].filter((t) => !g.contains(t)).filter((t) => { const b = t.getBoundingClientRect(); return a.top < b.bottom - 1 && b.top < a.bottom - 1; }).map((t) => t.textContent);
+      return [...document.querySelectorAll('.tc-ie-eylemler button')].filter((t) => !g.contains(t)).filter((t) => { const b = t.getBoundingClientRect(); return a.top < b.bottom - 1 && b.top < a.bottom - 1; }).map((t) => t.textContent);
     });
     expect(binen).toEqual([]);
     await goruntu(page, 'geri-al-1280');

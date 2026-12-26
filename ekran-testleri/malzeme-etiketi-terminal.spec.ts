@@ -1,7 +1,7 @@
-import { expect, kontrolKutusu, kontroluOnayla, test } from './ortak.ts';
+import { expect, isAdimi, kontrolKutusu, kontroluOnayla, malzemeAc, malzemeKapat, test } from './ortak.ts';
 import type { Page, Route } from '@playwright/test';
 
-// 4404: Üretim Terminali Çıkan tüpünden "Etiket bas ve teslim et": teslim rotadaki sonraki yere açılır ve malzeme etiketi bu
+// 4404: Üretim Terminali'nde Teslim et adımından "Teslim et ve etiket bas": teslim rotadaki sonraki yere açılır ve malzeme etiketi bu
 // cihazın yazıcısına bir kez basılır. Paket, sepet, teslim ve baskı cevapları tarayıcıda uydurulur (ORN-). 360, 768 ve 1280'de taşma yok.
 test.use({ hesap: 'ornek.operator1' });
 const paket = { id: 'orn-4404', no: 'IE-ORN-4404', opType: 'cnc', st: {}, partNo: 'ORN-FL-01', part: 'Ornek flans', rev: 'A', op: 'Op 10',
@@ -64,10 +64,9 @@ async function terminalAc(page: Page, ac: (yol: string) => Promise<unknown>, cik
   return { gonderilen, basilan };
 }
 
-test('4404: Çıkan tüpünden Gönder teslimi açar ve malzeme etiketini bir kez basar', async ({ page, ag, ac }) => {
+test('4404: Teslim et adımı teslimi açar ve malzeme etiketini bir kez basar', async ({ page, ag, ac }) => {
   const { gonderilen, basilan } = await terminalAc(page, ac, () => [cikanSatir]);
-  await page.locator('button.tc-ay1-tup[data-yon="cikan"]').first().click();
-  const dugme = page.getByRole('button', { name: /^Gönder: Örnek flanş/ }).first();
+  const dugme = (await malzemeAc(page)).getByRole('button', { name: /^Teslim et: Örnek flanş/ });
   await expect(dugme).toBeVisible({ timeout: 15_000 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await dugme.click();
@@ -81,23 +80,21 @@ test('4404: Çıkan tüpünden Gönder teslimi açar ve malzeme etiketini bir ke
   expect(ag.hatalar).toEqual([]);
 });
 
-// Gönder yeniden açılınca önce eldeki (30 sn'den eski) sepet çizilir, sonra yenisi gelir: satır eski adette kalırsa eksik adet gönderilir.
-test('4698: 3 varken bakılıp 18 olunca yeniden açılan Gönder 18 yazar ve 18 gönderilir', async ({ page, ag, ac }) => {
+// Teslim et yeniden açılınca önce eldeki (30 sn'den eski) sepet çizilir, sonra yenisi gelir: satır eski adette kalırsa eksik adet teslim edilir.
+test('4698: 3 varken bakılıp 18 olunca yeniden açılan Teslim et 18 yazar ve 18 gider', async ({ page, ag, ac }) => {
   await page.clock.install();
   let miktar = '3';
   const { gonderilen } = await terminalAc(page, ac, () => [{ ...cikanSatir, miktar }]);
-  const tup = page.locator('button.tc-ay1-tup[data-yon="cikan"]').first();
   const satir = page.locator('.tc-ay1-malzeme .tc-isim-satir').filter({ hasText: 'Örnek flanş', visible: true }).first();
-  await tup.click();
+  await malzemeAc(page);
   await expect(satir).toContainText('3 adet', { timeout: 15_000 });
   miktar = '18';
-  const geri = page.locator('.tc-ay1-geri-basligi button').filter({ visible: true });
-  await (await geri.count() > 0 ? geri : page.locator('.tc-ay1-yan-bas button').last()).click();
+  await malzemeKapat(page);
   await expect(satir).toBeHidden();
   await page.clock.fastForward(35_000);
-  await tup.click();
+  await isAdimi(page, 'et').click();
   await expect(satir).toContainText('18 adet', { timeout: 15_000 });
-  await satir.getByRole('button', { name: /^Gönder/ }).click();
+  await satir.getByRole('button', { name: /^Teslim et/ }).click();
   await kontroluOnayla(page);
   await expect.poll(() => gonderilen).toEqual([expect.objectContaining({ miktar: '18' })]);
   expect(ag.hatalar).toEqual([]);

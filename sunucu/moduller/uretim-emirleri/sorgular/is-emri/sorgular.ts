@@ -385,6 +385,16 @@ export function tekrarlarinAsillari(db: Db, isEmriIdleri: readonly number[]): Pr
        UNION SELECT z.adim, h.is_emri_id, z.derinlik + 1 FROM z JOIN uretim_emirleri_hatali_kaydi h ON h.tekrar_is_emri_id = z.id WHERE z.derinlik < 20)
      SELECT DISTINCT ON (z.adim) z.adim AS "isEmriId", z.id AS "asilId" FROM z ORDER BY z.adim, z.derinlik DESC, z.id`, [[...isEmriIdleri]]);
 }
+// 5199: hatalı ayrılan parçanın kalite, rework ve tekrar adımı başka bir adımın parçasını taşır; opNo o adımındır (yinelenen hatada en baştaki).
+export function hataliAdimlarinAsilOpNosu(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; opNo: number }[]> {
+  return db.sorgu(
+    `WITH RECURSIVE z(adim, id, derinlik) AS (
+       SELECT i, i, 0 FROM unnest($1::int[]) i
+       UNION SELECT z.adim, h.is_emri_id, z.derinlik + 1 FROM z JOIN uretim_emirleri_hatali_kaydi h
+           ON h.kalite_is_emri_id = z.id OR h.rework_is_emri_id = z.id OR h.tekrar_is_emri_id = z.id WHERE z.derinlik < 20)
+     SELECT DISTINCT ON (z.adim) z.adim AS "isEmriId", i.op_no AS "opNo" FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.id
+      WHERE z.derinlik > 0 ORDER BY z.adim, z.derinlik DESC, z.id`, [[...isEmriIdleri]]);
+}
 
 // Kaynak bir makine ya da kişidir (null: atanmamış); istasyon kaynaktan türer. Yalnız bekleyen ve fason olmayan iş emri. Süre verilirse
 // (1713: kaynak bir adaydan geldi) ayar ve birim süresi de yazılır; verilmezse kalır.

@@ -67,6 +67,22 @@ describe('kalite terminali sekmeleri', () => {
     expect(fetch.mock.calls.some(([a]) => String(a).includes('/bekleyenler'))).toBe(false);
   });
 
+  it('düşen listenin sayısı 0 değil "alınamadı" yazar; "Karar bekleyen kayıt yok" denmez (5178)', async () => {
+    const { fetch } = sunucu(KM_ONAY, { ilk: [ilk] });
+    const asil = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (a: string, i?: RequestInit) => (a.endsWith('/hatali/bekleyenler') ? json({ kod: 'SUNUCU', mesaj: 'ORN' }, 500) : asil(a, i)));
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Karar kuyruğu · alınamadı' }));
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(expect.arrayContaining(['İlk parça · 1', 'Hatalı · alınamadı', 'Giriş · 0', 'Form onayı · 0']));
+    expect(screen.getByRole('alert').textContent).toContain('Alınamadı: Hatalı parça kararları.');
+    cleanup();
+    fetch.mockImplementation(async (a: string, i?: RequestInit) => (/bekleyenler$|degisiklikler/.test(a) ? json({ kod: 'YETKI', mesaj: 'ORN' }, 403) : asil(a, i)));
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Karar kuyruğu · alınamadı' }));
+    expect(screen.getByRole('alert').textContent).toContain('Görme yetkiniz yok: İlk parça kararları, Hatalı parça kararları, Giriş kararları, Form onayları.');
+    expect(screen.queryByText('Karar bekleyen kayıt yok.')).toBeNull();
+  });
+
   it('ilk parça numunesi kuyruğa yönlendirir; onay iş emri adımıyla Kalite Merkezi ucuna gider (2196-1 a)', async () => {
     const { yazmalar } = sunucu(KM_ONAY, { ilk: [ilk] });
     const { soyle } = ac([{ id: 'n1', pkgId: 'p', no: 'IE-2', part: 'D', machine: 'TOR', at: 1, status: 'waiting', results: {}, kaliteIstasyonu: 'KAL', numuneTeslimAlindi: { at: 1, kisi: 'K', yol: 'okutma' }, ilkParca: true }]);

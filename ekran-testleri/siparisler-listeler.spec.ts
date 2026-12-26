@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { request } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
+import { satisKaydiAc } from './satis-kayitlari.ts';
 import { oturumDosyasi } from './yollar.ts';
 
 // 3903-2: Satış siparişleri, Teklifler ve Satış RFQ listeleri malzeme kataloğu gibi veri ızgarasıdır: her genişlikte tablo
@@ -33,6 +34,8 @@ test.beforeAll(async () => {
 
 for (const l of LISTELER) {
   test(`${l.tablo}: ızgara tablo (telefonda sipariş kart), ilk sütun yerinde, süzgeç satırı açılır, sayfa taşmaz`, async ({ page, ag, ac }) => {
+    // Örnek veride satış siparişi yoktur; telefon kartı kendi kaydıyla ölçülür.
+    if (l.yol === '/siparisler') await satisKaydiAc(page, 'siparis');
     await ac(l.yol);
     const kap = page.locator('.tc-tablo-kap').filter({ has: page.getByRole('table', { name: l.tablo }) });
     // Kayıtlı görünüm şeridi görünüm yokken kapalı; "Tablo seçenekleri" menüsünün ilk öğesi açar (4424).

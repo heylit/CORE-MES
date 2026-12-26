@@ -33,7 +33,7 @@ export function KonumAcPenceresi({ kapat, ilkTur = 'depo_zemini' }: { kapat: () 
         <Secim etiket="Tür" value={tur} onChange={(e) => setTur(e.target.value as typeof tur)} secenekler={ELLE_KONUM_TURLERI.map((t) => ({ deger: t, baslik: ELLE_KONUM[t] }))} />
         <Girdi etiket="Kod" value={kod} onChange={(e) => setKod(e.target.value.toUpperCase())} ipucu={tur === 'fason' ? 'Fason kutusu için FSN-01 biçimi önerilir.' : 'Depo zemini karesi için D-C4 biçimi önerilir.'} required />
         <Girdi etiket="Ad" value={ad} onChange={(e) => setAd(e.target.value)} ipucu={tur === 'fason' ? 'Fason firmasının adı; firma bağı rota adımıyla gelecek.' : undefined} />
-        <p className="tc-stok-not">Raf gözleri raftan açılır. Fasona giden yarı mamul fason kutusuna taşınır; dönüşte mal kabul oradan düşer. Üretim alanı konumları atölye modülü gelince açılır.</p>
+        <p className="tc-stok-not">Raf gözleri raftan açılır. Fasona giden yarı mamul Depo işleri'nden gönderilir ve fason kutusunda durur; dönüşte mal kabul oradan düşer. Üretim alanı konumları atölye modülü gelince açılır.</p>
       </div>
     </Pencere>
   );

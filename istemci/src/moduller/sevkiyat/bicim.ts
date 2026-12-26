@@ -28,8 +28,9 @@ export const NOKTA_TURLERI: readonly NoktaTuru[] = ['fabrika', 'musteri', 'tedar
 
 // Gün içi dakika -> "SS:DD".
 export function saatMetni(dakika: number): string {
-  const yuvarlak = Math.round(dakika), gunIci = ((yuvarlak % 1440) + 1440) % 1440;
-  return `${String(Math.floor(gunIci / 60)).padStart(2, '0')}:${String(gunIci % 60).padStart(2, '0')}`;
+  const yuvarlak = Math.round(dakika), gunIci = ((yuvarlak % 1440) + 1440) % 1440, gun = Math.floor(yuvarlak / 1440);
+  // İl dışı yolun dönüşü ertesi güne sarkabilir; yalnız saat yazılsa aynı gün sanılırdı.
+  return `${String(Math.floor(gunIci / 60)).padStart(2, '0')}:${String(gunIci % 60).padStart(2, '0')}${gun > 0 ? ` (+${String(gun)} gün)` : ''}`;
 }
 export function sureMetni(dakika: number): string {
   const toplam = Math.round(dakika), saat = Math.floor(toplam / 60), kalan = toplam % 60;
@@ -38,6 +39,9 @@ export function sureMetni(dakika: number): string {
 const ONDALIK = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
 const PARA = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 });
 export const kilometreMetni = (kilometre: number) => `${ONDALIK.format(kilometre)} km`;
+// Günün toplamı, araçlarından birinin kilometresi tahminse tahmindir.
+export const yaklasikMi = (plan: { rotalar: readonly { hesap: { yaklasik: boolean } | null }[] }) => plan.rotalar.some((r) => r.hesap?.yaklasik === true);
+export const rotaKilometresi = (h: { kilometre: number; yaklasik: boolean }) => `${h.yaklasik ? 'yaklaşık ' : ''}${kilometreMetni(h.kilometre)}`;
 export const paraMetni = (tutar: number) => PARA.format(tutar);
 export { miktarMetni, sayiMetni };
 export const isaretli = (fark: number, bicim: (deger: number) => string) => `${fark >= 0 ? '+' : '−'}${bicim(Math.abs(fark))}`;

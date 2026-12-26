@@ -95,6 +95,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /plan/planlanabilirlik/rotalar': PLANLANABILIRLIK_OKUR,
   'GET /plan/planlama-kapasitesi': KAYNAK_OKUR,
   'GET /plan/satin-alma-eki': KAYNAK_OKUR,
+  'GET /plan/malzeme-kalani': { biri: [...KAYNAK_OKUR.biri, 'satin-alma.oku', 'satin-alma.yaz', 'plan.planlama-oku'] } as const,
   'GET /plan/planlama-kayitlari': KAYNAK_OKUR,
   // Uç iki işlemden birini ister; çalışma anahtarına plan.yaz, ötekilere recete-rota.yaz gerektiğini servis ayırır
   // (planlama-kaydi-yetki.test.ts).

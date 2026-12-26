@@ -1,11 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
-import { ISO, TARIH } from '../sorgular/ortak/sorgular.ts';
+import { CANLI_SAYIM, ISO, TARIH } from '../sorgular/ortak/sorgular.ts';
 
 // 4318: haftalık raporun okumaları. Satır "rapor kökü" başınadır: partiye bölünmüş emrin partileri ayrı sayılmaz, hurdası köke
 // toplanır (Risk h4); sağlam adet kökün kapanıştaki sağlamıdır (son adımdan). Parti yeniden bölünebilir: kökün ağacı özyinelemeli toplanır.
 // 4391: dağıtım kaydı (üst kayıt, 4282) iş üretmez, satır olmaz; partilerinin her biri kendi rapor köküdür (telafi kökü kuralı, 4322 Risk
 // x4). Kök: üst kayıt olmayan, üstü olmayan ya da üstü üst kayıt olan emir; ağaç üst kayda inmez. Dağıtımdan önce üst kayıtta sayılan
-// hurda partilere bölünmez (uydurulmaz): üst kayıt kapandığı hafta özetin hurdasına satırsız girer (ustKayitHurdasi; Risk 4391 k2).
+// hurda partilere bölünmez (uydurulmaz): satırlara girmez, haftanın hurdasına (haftaninSayimi) girer.
 // Deneme işareti emrin ya da herhangi bir atasının üzerindeyse satır yoktur.
 const AGAC = (kok: string): string =>
   `(WITH RECURSIVE agac(id) AS (SELECT ${kok} UNION SELECT c.id FROM uretim_emri c JOIN agac a ON c.ust_emir_id = a.id WHERE NOT c.ust_kayit) SELECT id FROM agac)`;
@@ -33,16 +33,27 @@ export function tamamlananlar(db: Db, bas: Date, son: Date, gizli: readonly numb
   );
 }
 
-// 4391: pencerede kapanan (bitti) üst kayıtların kendi üzerinde sayılmış net hurdası (dağıtımdan önceki adımlar); satırların ağacı üst
-// kayda inmediği için iki kez sayılmaz.
-export async function ustKayitHurdasi(db: Db, bas: Date, son: Date, gizli: readonly number[]): Promise<number> {
-  const r = await db.tek<{ hurda: number }>(
-    `SELECT COALESCE(sum(s.adet), 0)::int AS hurda
-       FROM uretim_emri e JOIN uretim_sayimi s ON s.emir_id = e.id AND s.tur = 'hurda'
-      WHERE e.ust_kayit AND e.durum = 'bitti' AND e.bitis >= $1 AND e.bitis < $2 AND ${DENEME_DEGIL('e', '$3::int[]')}`,
+// 4924 (kullanıcı 24.12, 4712'nin yerine): haftanın hurdası biten emirlerinki değil, o hafta sayılanın tümüdür: süren, bekletilen, iptal edilen
+// emir ve üst kayıt da girer. Sağlam bütün operasyonların sayımıdır (Pano'nun hurda oranıyla aynı payda). Fason adımının sayım satırı
+// yoktur; dönen adet kendi defterinden eklenir. Düzeltme satırı yazıldığı haftada düşer.
+export async function haftaninSayimi(db: Db, bas: Date, son: Date, gizli: readonly number[]): Promise<{ saglam: number; hurda: number }> {
+  const r = await db.tek<{ saglam: number; hurda: number }>(
+    `SELECT COALESCE(sum(x.saglam), 0)::int AS saglam, COALESCE(sum(x.hurda), 0)::int AS hurda
+       FROM (SELECT s.emir_id, sum(s.adet) FILTER (WHERE s.tur = 'saglam') AS saglam, sum(s.adet) FILTER (WHERE s.tur = 'hurda') AS hurda
+               FROM ${CANLI_SAYIM} s WHERE s.zaman >= $1 AND s.zaman < $2 GROUP BY 1
+             UNION ALL
+             SELECT i.uretim_emri_id, f.adet, f.hurda_adet
+               FROM uretim_emirleri_fason_hareketi f JOIN uretim_emirleri_is_emri i ON i.id = f.is_emri_id
+              WHERE f.yon = 'donus' AND f.zaman >= $1 AND f.zaman < $2
+             UNION ALL
+             SELECT i.uretim_emri_id, f.saglam_adet, f.hurda_adet
+               FROM uretim_emirleri_fason_aktarimi f JOIN uretim_emirleri_is_emri i ON i.id = f.is_emri_id
+              WHERE f.zaman >= $1 AND f.zaman < $2) x
+       JOIN uretim_emri e ON e.id = x.emir_id
+      WHERE ${DENEME_DEGIL('e', '$3::int[]')}`,
     [bas, son, [...gizli]],
   );
-  return r?.hurda ?? 0;
+  return r ?? { saglam: 0, hurda: 0 };
 }
 
 // Pencerede biten adımlar (iş emri), istasyon başına; istasyonsuz adım null istasyonla gelir. Deneme süzgeci adımın emrinin kök emrine
