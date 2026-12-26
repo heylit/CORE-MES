@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
-import { before, describe, test } from 'node:test';
+import { before, describe, test as kos } from 'node:test';
 import type { Dizi } from './elle-payi-ortak.test.ts';
 import { hurdaAzaltmaOrtami, type Girdi } from './hurda-sonra-azaltma-ortak.test.ts';
 
 const h = 'hurda' as const;
 const DOGRU: readonly Girdi[] = [[-1], [1, h]], ONCE_HURDA: readonly Girdi[] = [[1, h], [-1]];
-describe('5153 hurdadan sonra sağlam azaltmanın sınırları (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { o, kur, dagit, verildi, stok, uyarilar, sayimYaz, basla, bitir, say, hal, hatali, karar, yonetici } = hurdaAzaltmaOrtami('stok_hurda_azaltma_sinir');
+// Durumlar iki veritabanına bölünür; her bölüm kendi süre sınırının altında kalır.
+for (const bolum of [0, 1]) describe(`5153 hurdadan sonra sağlam azaltmanın sınırları, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+  let sira = 0;
+  const test = (ad: string, is: () => Promise<void>): void => { if (sira++ % 2 === bolum) kos(ad, is); };
+  const { o, kur, dagit, verildi, stok, uyarilar, sayimYaz, basla, bitir, say, hal, hatali, karar, yonetici } = hurdaAzaltmaOrtami(`stok_hurda_azaltma_sinir_${bolum}`);
   const ayar = (anahtar: string, deger: unknown) => o().sahip.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, (SELECT min(id) FROM kisi))
     ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [`uretim-emirleri.${anahtar}`, JSON.stringify(deger)]);
   before(() => ayar('uyari-girenden-fazla', true));

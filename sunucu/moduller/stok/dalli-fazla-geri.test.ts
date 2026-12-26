@@ -27,9 +27,13 @@ type Durum = readonly [op: 12 | 30, elle: number, op10: number, diziler: readonl
 const HEPSI = Object.keys(DIZILER);
 const [FAZLA, , , , YERINE, ARAYA] = HEPSI as [string, string, string, string, string, string];
 const PAKETLER: Record<string, readonly Durum[]> = {
-  'ara adımda': [[12, 0, 3, HEPSI], [12, 0, 1, HEPSI.slice(0, 3)]],
-  'dalların birleştiği son adımda': [[30, 0, 3, HEPSI]],
-  'malzemesi elle verilmişken': [[12, 6, 3, HEPSI.slice(0, 5)], [30, 6, 3, [FAZLA, YERINE, ARAYA]], [30, 18, 3, [FAZLA]]],
+  'ara adımda, tek parti': [[12, 0, 3, HEPSI.slice(0, 5)]],
+  'ara adımda, iki parti': [[12, 0, 3, HEPSI.slice(5)]],
+  'ara adımda, parça sayısı değişen dal': [[12, 0, 1, HEPSI.slice(0, 3)]],
+  'dalların birleştiği son adımda, tek parti': [[30, 0, 3, HEPSI.slice(0, 5)]],
+  'dalların birleştiği son adımda, iki parti': [[30, 0, 3, HEPSI.slice(5)]],
+  'malzemesi elle verilmişken ara adımda': [[12, 6, 3, HEPSI.slice(0, 5)]],
+  'malzemesi elle verilmişken son adımda': [[30, 6, 3, [FAZLA, YERINE, ARAYA]], [30, 18, 3, [FAZLA]]],
 };
 for (const [n, [paket, durumlar]] of Object.entries(PAKETLER).entries()) describe(`5152 dallı işte geri alınan fazla sayım, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
   const { kanalSec, kur, dagit, verildi, uyarilar, sayimYaz, basla, bitir, say, stok, toplam } = hataliElleOrtami(`stok_dalli_fazla_geri_${n}`);
