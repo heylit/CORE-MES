@@ -8,8 +8,8 @@ import { sartliFasonOrtami, type Cevap, type Emir, type EmirGirdisi } from './sa
 
 // 5228, 5229: girdisiz rotada bölünen işin parçası üst işin lotunda kalır; kol ikinci fasondan da kendi adıyla duran kadarını döndürür, öteki partinin
 // ve üst işin aynı lottaki parçasına dokunmaz. OP 10 istasyon, OP 20 ve OP 30 fason, sonda istasyon. Veriler uydurmadır (ORN-).
-for (const bolum of ['ilk', 'son'] as const) describe(`stok: bölünen işin art arda iki fasonu (gerçek PostgreSQL), ${bolum} yarı`, { timeout: 240_000 }, () => {
-  const { o, ekle, istek, kisi, uretilen, cevir, firma, firmaKonumu, olur, hizmetSiparisi, muayene, yerde, denge, oda, statu } = sartliFasonOrtami(`stok_kol_iki_fason_${bolum}`);
+for (const bolum of [1, 2, 3, 4] as const) describe(`stok: bölünen işin art arda iki fasonu (gerçek PostgreSQL), ${String(bolum)}. bölüm`, { timeout: 240_000 }, () => {
+  const { o, ekle, istek, kisi, uretilen, cevir, firma, firmaKonumu, olur, hizmetSiparisi, muayene, yerde, denge, oda, statu } = sartliFasonOrtami(`stok_kol_iki_fason_${String(bolum)}`);
   type Kol = Emir & { adet: number };
   const adimi = (id: number, op: number): Promise<number> => ekle('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [id, op]);
   const kolu = async (e: Emir, id: number, adet: number): Promise<Kol> => ({ ...e, id, op20: (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [id]))?.id ?? 0, op30: await adimi(id, 30), adet });
@@ -72,7 +72,7 @@ for (const bolum of ['ilk', 'son'] as const) describe(`stok: bölünen işin art
     return { e, a: a!, b: b! };
   };
 
-  if (bolum === 'ilk') {
+  if (bolum === 1) {
     for (const model of ['rota', 'karantina'] as const) {
       test(`1, 2 (${model}): iki parti üç fasona da gider, döner`, async () => {
         const e = await is({ model, ucuncuFirma: await firma() });
@@ -140,7 +140,7 @@ for (const bolum of ['ilk', 'son'] as const) describe(`stok: bölünen işin art
       assert.deepEqual(await kabulde(e), { serbest: 6 });
       await denge();
     });
-
+  } else if (bolum === 2) {
     for (const emirsiz of [false, true]) for (const kalite of ['sartli', 'red'] as const) test(`8: parça firmadayken ${kalite} olursa ${emirsiz ? 'işi yazılmasa da ' : ''}parti kendi adedini döndürür`, async () => {
       const { e, a, b } = await ikincide();
       const yolda = await firmaKonumu(e.firmalar[1], 'yolda');
@@ -177,7 +177,7 @@ for (const bolum of ['ilk', 'son'] as const) describe(`stok: bölünen işin art
       assert.deepEqual([await yerde(e, { konum: raf }), await kabulde(e)], [{ red: 2 }, { serbest: 4 }]);
       await denge();
     });
-  } else {
+  } else if (bolum === 3) {
     test('12: iki parti aynı anda döner', async () => {
       const { e, a, b } = await ikincide();
       const c = await Promise.all([kabul(a, a.op30, 6), kabul(b, b.op30, 4)]);
@@ -248,6 +248,7 @@ for (const bolum of ['ilk', 'son'] as const) describe(`stok: bölünen işin art
         await denge();
       });
     }
+  } else {
     test('5229: kol yalnız geri getirdiği kadarını alır; öteki partinin kabuldeki parçası kalır', async () => {
       const e = await is({ ucuncuFirma: await firma() });
       await git(e, e.op20, 10);
