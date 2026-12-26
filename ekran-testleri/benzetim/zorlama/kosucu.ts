@@ -6,10 +6,10 @@ import type { Denetci } from '../denetci/denetci.ts';
 import { alan } from '../senaryolar/uretim.ts';
 import { isiBitir } from './bitir.ts';
 import type { Bitirme } from './bitir.ts';
-import { PARCA_BASI, yeniIsleriPlanla } from './dunya.ts';
+import { yeniIsleriPlanla } from './dunya.ts';
 import { durumOku } from './durum.ts';
 import type { Durum } from './durum.ts';
-import { durul } from './durulma.ts';
+import { artikPayi, durul } from './durulma.ts';
 import { istemciAc } from './istemci.ts';
 import type { IstekSecenegi, Istemci } from './istemci.ts';
 import { islemBul } from './islemler.ts';
@@ -132,15 +132,9 @@ export async function durulupDenetle(o: Ortam, a: { kimlik: (ad: string) => stri
   });
   const statuNo = (yer: string): number | null => { const m = /statü (\d+)/.exec(yer); return m === null ? null : Number(m[1]); };
   // Eksisi kapatılamayan statü K1'de nasıl açıklanıyorsa biten emirde de öyledir; istasyonda kalan artı, sayılmadan bitirilen adet kadardır.
-  const kalanPay = new Map([...durulma.sayilmayan].map(([no, adet]) => [no, adet * PARCA_BASI]));
-  const bitende = (emir: string, ham: string, miktar: number): boolean => {
-    const pay = kalanPay.get(emir);
-    if (pay === undefined) return false;
-    if (miktar < 0) return durulma.aciklananStatuler.has(statuNo(ham));
-    if (miktar > pay) return false;
-    kalanPay.set(emir, pay - miktar);
-    return true;
-  };
+  const artigi = artikPayi(durulma.sayilmayan);
+  const bitende = (emir: string, ham: string, miktar: number): boolean =>
+    (miktar < 0 ? durulma.sayilmayan.has(emir) && durulma.aciklananStatuler.has(statuNo(ham)) : artigi(emir, miktar));
   const aciklandi = (i: Ihlal, ham: string): boolean => {
     if (i.kural === 'K1') return durulma.aciklananStatuler.has(statuNo(ham));
     const emir = /^emir ([^,]+)/.exec(ham)?.[1] ?? '';
