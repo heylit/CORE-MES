@@ -135,6 +135,7 @@ export function OlcuAletleri({ sekme = 'aletler' }: { sekme?: SekmeAnahtari }) {
       </div>
       {secili !== null && sekme === 'aletler' && (
         <AletAyrinti
+          key={secili}
           id={secili}
           yazabilir={yazabilir}
           turler={turListesi}

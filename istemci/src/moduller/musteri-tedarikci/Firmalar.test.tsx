@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
@@ -110,12 +110,19 @@ function sunucuKur(kullanici: Kullanici, yazma: (yol: string, govde: unknown) =>
   return istekler;
 }
 
-function ac(adres: string) {
+// Kart açıkken genel aramadan öteki firmaya geçmenin yerine.
+function Gecis({ id }: { id: number }) {
+  const git = useNavigate();
+  return <button type="button" onClick={() => { void git(`/musteri-tedarikci?firma=${String(id)}`); }}>{`firma ${String(id)}`}</button>;
+}
+
+function ac(adres: string, gecisler: readonly number[] = []) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={istemci}>
       <BildirimSaglayici>
         <MemoryRouter initialEntries={[adres]}>
+          {gecisler.map((id) => <Gecis key={id} id={id} />)}
           <Routes>
             {rotalar.map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}
           </Routes>
@@ -309,6 +316,21 @@ describe('Ctrl K ile gelen istek (kart 1235)', () => {
     ac('/musteri-tedarikci?firma=10');
     const panel = await screen.findByRole('dialog', { name: 'Ornek Musteri Ltd' });
     await within(panel).findByText('Ornek Depo');
+  });
+
+  it('5295: düzenleme açıkken öteki firmaya geçince açık form ve yazılan ona taşınmaz', async () => {
+    sunucuKur(YAZAR);
+    ac('/musteri-tedarikci?firma=11', [10, 11]);
+    await screen.findByRole('dialog', { name: 'Ornek Fason Atolye' });
+    fireEvent.click(screen.getByText('firma 10'));
+    const panel = await screen.findByRole('dialog', { name: 'Ornek Musteri Ltd' });
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Düzenle' }));
+    const form = await screen.findByRole('dialog', { name: 'Düzenle: Ornek Musteri Ltd' });
+    fireEvent.change(within(form).getByLabelText(/^Ad( \*)?$/), { target: { value: 'Yazılan ad' } });
+    fireEvent.click(screen.getByText('firma 11'));
+    await screen.findByRole('dialog', { name: 'Ornek Fason Atolye' });
+    expect(screen.queryByRole('dialog', { name: /^Düzenle/ })).toBeNull();
+    expect(screen.queryByDisplayValue('Yazılan ad')).toBeNull();
   });
 });
 

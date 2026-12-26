@@ -235,7 +235,7 @@ export function Tedarikciler({ veri, yetki, gecis, gecisTamam }: EkranOzellikler
             : <VeriYok />}
         </Panel>
       </div>
-      {form && <TedarikciFormu veri={veri} yetki={yetki} kayit={form === 'yeni' ? null : form} kapat={() => formYaz(null)} />}
+      {form && <TedarikciFormu key={form === 'yeni' ? form : form._id} veri={veri} yetki={yetki} kayit={form === 'yeni' ? null : form} kapat={() => formYaz(null)} />}
       <OnayPenceresi acik={silinecek !== null} baslik="Kaydı sil" tehlikeli onayMetni="Sil"
         onayla={() => { const s = silinecek; silinecekYaz(null); if (s) void sil(s); }} vazgec={() => silinecekYaz(null)}>
         <b>{silinecek?.ad}</b> kalıcı olarak silinecek. Bağlı kayıtlardaki referanslar boş kalır.

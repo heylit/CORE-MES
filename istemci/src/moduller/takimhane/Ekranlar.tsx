@@ -326,7 +326,7 @@ export function EmirTakimlariSayfasi() {
       {liste.isError && <DurumKutusu durum="hata" hata={liste.error} mesaj="Takım listesi yüklenemedi." yenile={() => { void liste.refetch(); }} />}
       {liste.data && (duzen && takimlar.data ? (
         <Kart baslik={`${liste.data.emirNo} takım listesi`} simge="edit">
-          <EmirTakimDuzenleyici liste={liste.data} takimlar={takimlar.data.takimlar} mesgul={kaydet.isPending} vazgec={() => { duzenYaz(false); }} kaydet={(s) => { kaydet.mutate(s); }} />
+          <EmirTakimDuzenleyici key={emirId} liste={liste.data} takimlar={takimlar.data.takimlar} mesgul={kaydet.isPending} vazgec={() => { duzenYaz(false); }} kaydet={(s) => { kaydet.mutate(s); }} />
         </Kart>
       ) : (
         <Kart sag={duzenlenir ? <Dugme simge="edit" onClick={() => { duzenYaz(true); }}>{liste.data.satirlar.length === 0 ? 'Liste gir' : 'Düzenle'}</Dugme> : undefined}>

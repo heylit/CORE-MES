@@ -113,7 +113,7 @@ export function VirListesi({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri)
         bos={veri.vir.length ? 'Filtreye uyan VIR yok. Arama veya durum filtresini değiştirin.' : 'Henüz VIR yok. Uygunsuzluklar listesinde NCR satırından "VIR hazırla" ile başlayın.'}
         sag={<Dugme simge="download" disabled={veri.vir.length === 0} onClick={csv}>CSV indir</Dugme>}
       />
-      {form && <VirFormu veri={veri} yetki={yetki} rec={form.rec} on={form.on} kapat={() => formYaz(null)} />}
+      {form && <VirFormu key={form.rec?._id} veri={veri} yetki={yetki} rec={form.rec} on={form.on} kapat={() => formYaz(null)} />}
       <OnayPenceresi acik={silinecek !== null} baslik="Kaydı sil" tehlikeli onayMetni="Sil"
         onayla={() => { if (silinecek) void sil(silinecek); }} vazgec={() => silinecekYaz(null)}>
         <p><b>{silinecek?.no ?? ''}</b> kalıcı olarak silinecek. Bağlı NCR'deki karar değişmez.</p>
