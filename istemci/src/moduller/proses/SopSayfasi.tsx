@@ -125,7 +125,7 @@ function Sop({ veri, op, opSec, yazici }: { veri: ParcaSopCevabi; op: number | n
         <ul className="tc-sop-liste" aria-label="Operasyonlar">
           {veri.operasyonlar.map((o) => <Operasyon key={o.opNo} o={o} secili={o.opNo === secili.opNo} sec={() => { opSec(o.opNo); }} />)}
         </ul>
-        <Ayrinti key={secili.opNo} o={secili} malzemeNo={veri.malzeme.no} geri={() => { opSec(null); }} yazici={yazici} />
+        <Ayrinti key={`${String(veri.malzeme.no)}-${String(secili.opNo)}`} o={secili} malzemeNo={veri.malzeme.no} geri={() => { opSec(null); }} yazici={yazici} />
       </div>
     </>
   );
