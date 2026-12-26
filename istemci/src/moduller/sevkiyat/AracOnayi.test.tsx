@@ -123,7 +123,7 @@ describe('Dönen araç (5104 D3c)', () => {
   it('araca ver penceresinde dönen araca basınca yeni sefer açılır, iş henüz verilmez', async () => {
     const yazilan = ac(yarim(donen), pencere);
     const kamyonet = await dugme(/^Kamyonet 1/);
-    expect(kamyonet.textContent).toContain('Döndü; basınca yeni sefer açılır');
+    expect(kamyonet.textContent).toContain('Döndü; basınca 2. sefer açılır, sonra bir daha basın');
     fireEvent.click(kamyonet);
     await waitFor(() => { expect(yazilan).toEqual([{ yol: yol(1, 'yeni-sefer'), govde: { surum: 2 } }]); });
   });
@@ -134,7 +134,7 @@ describe('Dönen araç (5104 D3c)', () => {
     cleanup();
     const yazilan = ac(yarim({ onaylandi: null, seferNo: 2, ogeler: [] }), pencere);
     const yeni = await dugme(/^Kamyonet 1/);
-    expect(yeni.textContent).toContain('2. sefer · Boş');
+    expect(yeni.textContent).toContain('2. sefer · boş; vermek için basın');
     fireEvent.click(yeni);
     await waitFor(() => { expect(yazilan.map((y) => y.yol)).toEqual([`/sevkiyat/planlar/${BUGUN}/araca-ver`]); });
   });
