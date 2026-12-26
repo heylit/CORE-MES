@@ -10,7 +10,7 @@ import { KosuKaydi } from './kayit.ts';
 import type { AdimSatiri, Sonuc } from './sozlesme.ts';
 import { HATA_TURU, YERLESIM_TURU } from './tiklama-hata/senaryolar/liste.ts';
 import { KISA_TUR } from './tiklama/senaryolar/liste.ts';
-import { kapsamSatiri, ozetSatiri, turAdi, turKapsami, turOzeti } from './tur-ozeti.ts';
+import { kapsamSatiri, ozetSatiri, ozetleriBirlestir, turAdi, turKapsami, turOzeti } from './tur-ozeti.ts';
 
 const gecici = mkdtempSync(join(tmpdir(), 'tmiv2-tur-ozeti-'));
 after(() => { rmSync(gecici, { recursive: true, force: true }); });
@@ -37,8 +37,8 @@ describe('tur özeti', () => {
     for (const s of adlar(KISA_TUR)) assert.equal(ad('tiklama-x-t1', [s]), 'tiklama', s);
     for (const s of adlar(HATA_TURU)) assert.equal(ad('tiklama-x-t1', [s]), 'hata-yapan-insan', s);
     assert.equal(ad('tiklama-x-t1', adlar(YERLESIM_TURU)), 'yerlesim');
-    assert.deepEqual(['2026-12-24T20-15-07-586Z-t6', 'telefon-uzun-x', '20261226-zorlama-gece', '20261226-zorlama-sinav', '20261226-plan-esitligi'].map((x) => ad(x)),
-      ['robot', 'telefon', 'zorlama', 'zorlama-sinavi', 'plan-esitligi']);
+    assert.deepEqual(['2026-12-24T20-15-07-586Z-t6', 'telefon-uzun-x', '20261226-zorlama-gece', '20261226-zorlama-sinav', '20261226-plan-esitligi', 'gosterim-x-t1'].map((x) => ad(x)),
+      ['robot', 'telefon', 'zorlama', 'zorlama-sinavi', 'plan-esitligi', 'tiklama']);
   });
 
   it('satırın türü iletiden çıkar; senaryonun sonucu en kötü adımıdır', () => {
@@ -88,6 +88,20 @@ describe('tur özeti', () => {
     const k = turKapsami(kosu('kapsam').ozet, uclar, ['POST /api/stok/say', 'GET /api/plan']);
     assert.deepEqual([k.yazma, k.okuma, k.moduller], [[1, 3], [1, 2], { stok: [3, [2]] }]);
     assert.deepEqual(oku(kapsamSatiri(k)), k);
+  });
+
+  it('kısa tur geçse de düşen gösterim turun tek özetinde nedeniyle görünür; başka turun özeti karışmaz', () => {
+    const tur = { ...ozet('tiklama-x-t1', [['Ö1', 'Teslim', 'gecti']], ['Ö1']), karar: 'gecti' };
+    const gosterim = ozet('gosterim-x-t1', [['Gösterim: planlama', 'Plan menüsünü açın.', 'dustu', 'x'], ['Gösterim: terminal', 'bütün adımlar', 'gecti']]);
+    const robot = { ...ozet('2026-12-24T20-15-07-586Z-t6', [['depo', 'Say', 'gecti']]), karar: 'gecti' };
+    for (const sira of [[gosterim, robot, tur], [tur, gosterim, robot]]) {
+      const l = ozetleriBirlestir(sira);
+      const o = l.find((x) => x.tur === 'tiklama');
+      assert.deepEqual([l.length, o?.karar, o?.sayac['gecti'], o?.sayac['dustu'], o?.senaryolar], [2, 'kaldi', 2, 1, { Ö1: 'gecti' }]);
+      assert.deepEqual(o?.satirlar, [{ anahtar: 'Gösterim: planlama / Plan menüsünü açın.', tip: 'dustu', kart: null, adet: 1 }]);
+      assert.equal(l.find((x) => x.tur === 'robot')?.karar, 'gecti');
+    }
+    assert.equal(ozetleriBirlestir([gosterim, { ...tur, karar: 'tamamlanmadi' }])[0]?.karar, 'tamamlanmadi');
   });
 
   it('komut satırları hata çıktısına basar, rapora karıştırmaz; istek kaydı yoksa kapsam satırı yoktur', () => {

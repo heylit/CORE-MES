@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import type { Page, Response } from '@playwright/test';
 import { EskimisSenaryo, IstekGitmedi, SayiHatasi, sonCevap, sunucuHatasiYaz, tutarOku } from './ekran.ts';
+import { gosterimSatiri } from './gosterim-raporcusu.ts';
 import { HazirlikHatasi } from './istemci.ts';
 import { hatayiYorumla } from './sahne.ts';
 import { KISA_TUR } from './senaryolar/liste.ts';
@@ -89,5 +90,28 @@ describe('tıklama: ekranın yeniden sorduğu istek', () => {
     assert.equal(topla(cevap(503, 'a'), cevap(200, 'b')), 1);
     assert.equal(topla(cevap(503), cevap(200)), 1);
     assert.equal(topla(cevap(500, 'a'), cevap(200, 'a')), 1);
+  });
+});
+
+describe('tıklama: gösterimin rapor satırı', () => {
+  const adim = (title: string, hata?: string, duration = 5) => ({ title, category: 'test.step', duration, ...(hata === undefined ? {} : { error: { message: hata } }) });
+  const satir = (steps: ReturnType<typeof adim>[], ileti: string, status: 'failed' | 'timedOut' = 'failed') => gosterimSatiri('planlama', { status, duration: 10.4, steps, error: { message: ileti } });
+
+  it('düşen adımı, bekleneni ve geleni yazar; renk kodu ve çağrı dökümü girmez', () => {
+    const ileti = '\u001b[31mError: "Kur" adımının hedefi\n\nexpect(locator).toHaveCount(expected) failed\n\nLocator:  getByRole(\'button\')\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m0\u001b[39m\nTimeout:  10000ms\n\nCall log:\n  - waiting for x';
+    const s = satir([adim('Seç'), adim('Kur', ileti)], ileti);
+    assert.deepEqual([s.senaryo, s.adim, s.sonuc, s.beklenen, s.gelen, s.sureMs], ['Gösterim: planlama', 'Kur', 'dustu', '1', '0', 10]);
+    assert.equal(s.ileti, 'adımın hedefi expect(locator).toHaveCount(expected) failed Locator:  getByRole(\'button\')');
+  });
+
+  it('örtülen düğmede örteni başa yazar', () => {
+    const ileti = 'TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n  - waiting for x\n    - <div class="a"></div> intercepts pointer events';
+    assert.equal(satir([adim('Kur', ileti)], ileti).ileti, '- <div class="a"></div> intercepts pointer events TimeoutError: locator.click: Timeout 10000ms exceeded.');
+  });
+
+  it('süre dolunca süren adımı yazar; adımların önündeki ve ardındaki hata adıma yüklenmez', () => {
+    assert.equal(satir([adim('Seç'), adim('Kur', undefined, -1)], 'Test timeout of 180000ms exceeded.', 'timedOut').adim, 'Kur');
+    assert.equal(satir([], 'x').adim, 'hazırlık');
+    assert.equal(satir([adim('Seç')], 'x').adim, 'son denetim');
   });
 });

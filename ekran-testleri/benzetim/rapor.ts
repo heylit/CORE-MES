@@ -6,7 +6,8 @@ import { kapsamaHesapla, kapsamaTablosu } from './kapsama.ts';
 import { bosKuralMi } from './denetci/robot-adimi.ts';
 import { DOSYA, adimSatiriOku, kosuOzetiOku } from './sozlesme.ts';
 import type { AdimSatiri, KosuOzeti, Sonuc } from './sozlesme.ts';
-import { kapsamSatiri, ozetSatiri, turKapsami, turOzeti } from './tur-ozeti.ts';
+import { kapsamSatiri, ozetSatiri, ozetleriBirlestir, turKapsami, turOzeti } from './tur-ozeti.ts';
+import type { TurOzeti } from './tur-ozeti.ts';
 
 // Koşunun tek tablosu: ne geçti, ne düştü, ne hiç denenmedi. Koşu klasöründen okur; robot yarıda öldürülse de çalışır.
 export type Karar = 'gecti' | 'kaldi' | 'denenmedi' | 'tamamlanmadi';
@@ -113,10 +114,13 @@ export function klasordenRapor(klasor: string, secenek: RaporSecenegi = {}): Rap
 }
 
 // Makinece okunan satırlar (`tur-ozeti.ts`); kapsam yalnız istek kaydı tutan turda vardır.
-export async function klasordenSatirlar(klasor: string, { bosKuralSerbest = false }: RaporSecenegi = {}): Promise<string[]> {
+async function klasordenOzet(klasor: string, bosKuralSerbest: boolean): Promise<{ ozet: TurOzeti; kapsam: string[] }> {
   const { ozet, adimlar, izler } = kosuOku(klasor);
   const { karar } = raporYaz(ozet, adimlar, { bosKuralSerbest });
-  return [ozetSatiri(turOzeti(ozet, adimlar, karar, bosKuralSerbest ? bosKuralMi : undefined)), ...(izler.length === 0 ? [] : [kapsamSatiri(turKapsami(ozet, await haritaUclari(), izler))])];
+  return {
+    ozet: turOzeti(ozet, adimlar, karar, bosKuralSerbest ? bosKuralMi : undefined),
+    kapsam: izler.length === 0 ? [] : [kapsamSatiri(turKapsami(ozet, await haritaUclari(), izler))],
+  };
 }
 
 // Kapsama kararı değiştirmez; okunamazsa nedeni yazılır.
@@ -140,21 +144,26 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`## Test robotu: ${KARAR_ADI.tamamlanmadi}\n\nKoşu klasörü yok: robot hiç başlamadı.`);
     process.exitCode = 1;
   }
+  const [bosKuralSerbest, ozetler, kapsamlar]: [boolean, TurOzeti[], string[]] = [process.argv.includes(BOS_KURAL_SECENEGI), [], []];
   for (const klasor of klasorler) {
     let r: Rapor;
     try {
-      r = klasordenRapor(klasor, { bosKuralSerbest: process.argv.includes(BOS_KURAL_SECENEGI) });
+      r = klasordenRapor(klasor, { bosKuralSerbest });
     } catch (hata) {
       r = { karar: 'tamamlanmadi', metin: `## Test robotu: ${KARAR_ADI.tamamlanmadi}\n\nKoşu ${basename(klasor)} okunamadı: ${hata instanceof Error ? hata.message : String(hata)}` };
     }
     console.log(r.metin);
     console.log(await klasordenKapsama(klasor));
-    // Hata çıktısına basılır: rapor sayfasına karışmaz, GitHub yine açıklama yapar. Özet yazılamazsa rapor ve kararı değişmez.
+    // Özet yazılamazsa rapor ve kararı değişmez.
     try {
-      for (const s of await klasordenSatirlar(klasor, { bosKuralSerbest: process.argv.includes(BOS_KURAL_SECENEGI) })) console.error(s);
+      const { ozet, kapsam } = await klasordenOzet(klasor, bosKuralSerbest);
+      ozetler.push(ozet);
+      kapsamlar.push(...kapsam);
     } catch (hata) {
       console.error(`Tur özeti yazılamadı: ${hata instanceof Error ? hata.message : String(hata)}`);
     }
     if (r.karar !== 'gecti') process.exitCode = 1;
   }
+  // Hata çıktısına basılır: rapor sayfasına karışmaz, GitHub yine açıklama yapar.
+  for (const s of [...ozetleriBirlestir(ozetler).map(ozetSatiri), ...kapsamlar]) console.error(s);
 }
