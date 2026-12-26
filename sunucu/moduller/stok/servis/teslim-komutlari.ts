@@ -76,11 +76,13 @@ import { adimRotaYerleri } from './rota-yeri.ts';
 import { kartKalanlari, kartPayiniDenetle, numarasizLotluKart } from './kart-payi.ts';
 import { lotuEmriyle, lotunEmriniKilitle } from './kol-emri.ts';
 import {
+  alinandanYerineKoy,
   eksiKapanisiHazirla,
   eksiKapanisiKilitleri,
   eksiyiKapat,
   ilerleyinceEksiyiKapat,
   teslimdenAlanKollariKilitle,
+  yoldaykenSayilaniKapat,
 } from './eksi-kapat.ts';
 import { bakiyeDegistir, belgeNo, hareket, korumali, siraliKilitle, teslimYaz } from './ortak.ts';
 import {
@@ -544,7 +546,8 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
     if (fazlaVar && t.uretimEmriId !== null && t.statuId === null) await kapaliIsFazlaAlmaz(db, t, binde(miktar));
     const ortulu = t.uretimEmriId !== null && t.partiId === null && q === 'serbest' && !fazlaVar && binde(miktar) > binde(b?.miktar ?? '0');
     const duran = ortulu ? bindenMetin(await lotsuzdaDuran(db, { malzemeId: t.malzemeId, konumId: t.kaynakKonumId, statuId: t.statuId }, t.uretimEmriId!, binde(b?.miktar ?? '0'))) : b?.miktar ?? '0';
-    const engel = teslimAlimMiktariEngeli(t.miktar, miktar, duran, fazla && yolda !== null ? { yolda, onay: fazla.onay } : undefined);
+    const sayilan = await yoldaykenSayilaniKapat(db, t, binde(miktar));
+    const engel = teslimAlimMiktariEngeli(t.miktar, miktar, bindenMetin(binde(duran) + sayilan), fazla && yolda !== null ? { yolda, onay: fazla.onay } : undefined);
     const fazlaPay = teslimFazlasi(t.miktar, miktar);
     if (engel !== null) throw dogrulama(alan === 'miktar' ? `Kaynakta yeterli stok yok (mevcut ${bindenMetin(binde(b?.miktar ?? '0'))}).` : engel, alan);
     const hareketId = await sorgular.hareketYaz(db, hareket({
@@ -559,6 +562,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
       varMi: () => sorgular.teslimVarMi(db, id), bulunamadiIletisi: 'Teslim bulunamadı.',
     });
     if (eksi !== null) await eksiyiKapat(db, kisiId, t, binde(miktar), eksi);
+    if (sayilan > 0n) await alinandanYerineKoy(db, kisiId, t, sayilan);
     if (istek) await istegiTeslimlerleKapat(db, kisiId, istek);
     await hazirlikIstekleriniKapat(db, kisiId, hazirlik);
   });

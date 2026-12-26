@@ -300,12 +300,26 @@ async function lotuGetir(db: Db, kisiId: number, t: Gelen, y: Yer, hedefKonumId:
   const [malzemeId, partiId, statuId] = [t.malzemeId, t.partiId, t.statuId];
   const b = await sorgular.bakiyeKilitle(db, malzemeId, y.konumId, partiId, statuId);
   await sorgular.hareketYaz(db, hareket({
-    tur: 'transfer', malzemeId, miktar: bindenMetin(y.miktar), kisiId, partiId, partiSecimi: 'kisi', uretimEmriId: t.uretimEmriId, aciklama,
+    tur: 'transfer', malzemeId, miktar: bindenMetin(y.miktar), kisiId, partiId, partiSecimi: partiId === null ? null : 'kisi', uretimEmriId: t.uretimEmriId, aciklama,
     kaynakKonumId: y.konumId, kaynakStatuId: statuId, kaynakKaliteDurumu: 'serbest', hedefKonumId, hedefStatuId: statuId, hedefKaliteDurumu: 'serbest',
   }));
   await bakiyeDegistir(db, { malzemeId, konumId: y.konumId, partiId, statuId, fark: -y.miktar });
   await bakiyeDegistir(db, { malzemeId, konumId: hedefKonumId, partiId, statuId, fark: y.miktar, ilkGiris: b?.ilkGiris ?? null });
 }
+
+// 5252: teslim yoldayken aynı işin (kolları dahil) lotsuz satırdan saydığı parça, alınandan yerine döner; kaynakta eksi kalmaz.
+export async function yoldaykenSayilaniKapat(db: Db, t: TeslimHam, alinan: bigint): Promise<bigint> {
+  if (t.uretimEmriId === null || t.partiId !== null || t.kaliteDurumu !== 'serbest' || alinan > binde(t.miktar)) return 0n;
+  if (!EKSI_KAPANAN_YERLER.includes((await sorgular.konumBul(db, t.hedefKonumId))?.tur ?? '')) return 0n;
+  const aile = (await emrinAilesi(db, t.uretimEmriId)).map((x) => x.emirId);
+  const sayilan = binde(await sorgular.yoldaykenSayilan(db, { id: t.id, emirler: aile, malzemeId: t.malzemeId, statuId: t.statuId, konumId: t.kaynakKonumId }));
+  if (sayilan <= 0n) return 0n;
+  const n = await sorgular.lotsuzSatirNetleri(db, { konumId: t.kaynakKonumId, statuId: t.statuId, kaliteDurumu: 'serbest', malzemeId: t.malzemeId, aile });
+  const eksik = alinan - (binde(n.bakiye) - binde(n.oteki));
+  return eksik <= 0n ? 0n : eksik < sayilan ? eksik : sayilan;
+}
+export const alinandanYerineKoy = (db: Db, kisiId: number, t: TeslimHam, miktar: bigint): Promise<void> =>
+  lotuGetir(db, kisiId, t, { konumId: t.hedefKonumId, miktar }, t.kaynakKonumId, eksiKapanisiNotu(t.no, null));
 
 // Lotsuz sarf ya da hurda çıkışı bütün geri alınır; lotla payı gelen lottan (getir onu çıkışın yerine getirir), kalan yine lotsuz yazılır;
 // kalanın hareketi döner.
