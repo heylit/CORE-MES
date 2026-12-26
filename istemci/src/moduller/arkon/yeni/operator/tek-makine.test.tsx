@@ -211,14 +211,15 @@ describe('5172 makine belli değilken başlatma', () => {
     expect(await screen.findByText("MK-3'te başlatılamaz", undefined, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByText(/MK-1'de/)).toBeNull();
     baslat();
-    const p = await soru();
+    // Malzeme de sorulacağından makine "Başlamadan önce" sayfasındadır.
+    const p = await screen.findByRole('dialog', { name: 'Başlamadan önce' }, { timeout: 10000 });
     expect(p.textContent).toContain("MK-3'te başlatılamaz; başka makine seç");
     expect(p.textContent).toContain('UE-ORNEK-9');
     expect(baslatmalar(istekler)).toHaveLength(0);
     fireEvent.click(makine(p, 'MK-2'));
     expect(p.textContent).toContain("MK-3'te başlatılamaz; başka makine seç");
-    fireEvent.click(within(p).getByRole('button', { name: "MK-2'de başlat" }));
-    expect(await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 })).toBeTruthy();
+    expect(within(p).getByRole('region', { name: 'Malzeme' })).toBeTruthy();
+    expect((within(p).getByRole('button', { name: 'Malzemeyi seç' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("MK-2'de başlayacak")).toBeTruthy();
   }, 40000);
 
