@@ -19,7 +19,8 @@ for (const [yol, hesap] of [['/uretim-terminali', 'ornek.operator1'], ['/stok', 
       if (!d) return ['davet yok'];
       const r = d.getBoundingClientRect();
       return [...document.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [role="tab"]')]
-        .filter((e) => !d.contains(e) && e.closest('[role="dialog"]') === null)
+        // Kapalı "Görünüm" menüsünün içi çizilmez ama kutusu ölçülür; görünmeyen öğe örtülmüş sayılmaz.
+        .filter((e) => !d.contains(e) && e.closest('[role="dialog"]') === null && e.checkVisibility())
         .filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.bottom > r.top + 0.5 && b.top < r.bottom - 0.5 && b.right > r.left + 0.5 && b.left < r.right - 0.5; })
         .map((e) => `${e.tagName}:${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 24)}`);
     });

@@ -17,6 +17,15 @@ export function yazilamayanCsv(bilgi: SmartesEmirBilgisi | null): string | null 
   return adimlar.length === 0 ? null : adimlar.map(tamSatir).join(' | ');
 }
 
+// Telefondaki kısa kayıtta (5238) uyarının özeti: ilk takılı adım, adedi ve kısa nedeni. Bütün adımlar, tam nedenleri ve bağlantısı
+// "Ayrıntı"daki hücrededir.
+export function yazilamayanOzeti(bilgi: SmartesEmirBilgisi | null): string[] {
+  const [ilk, ...oteki] = takiliAdimlar(bilgi);
+  return ilk === undefined ? [] : [
+    `OP ${String(ilk.opNo)}`, yazilamayanAdedi(ilk.yazilamayan), ilk.yazilamayan.nedenler.map((n) => n.kisa).join(', '), ...(oteki.length === 0 ? [] : [`+${String(oteki.length)} adım`]),
+  ];
+}
+
 function Hucre({ emirId, adimlar, sayfaGorur }: { emirId: number; adimlar: readonly TakiliAdim[]; sayfaGorur: boolean }) {
   // Dokunmatikte ipucu okunmaz: telefon kartında bütün adımlar tam nedeniyle yazılır.
   const telefon = useTelefon();
