@@ -3070,6 +3070,12 @@ export async function siparisBasligiYaz(db: Db, talepId: string, teklifId: strin
 // Teslimi olmayan iptal satırı: talep kalemi silinir (sipariş satırı, teklif fiyatı ve karar bölünmesi onunla gider).
 export async function talepKalemleriniSil(db: Db, talepId: string, kalemIdleri: readonly string[]): Promise<void> {
   if (kalemIdleri.length === 0) return;
+  // Sipariş satırı kalemle birlikte silinir; Logo'daki satır numarası altKayitlariYaz'daki gibi siparişte saklanır.
+  await db.sorgu(
+    `UPDATE satin_alma_siparis p SET logo_kaldirilan_satir_refleri = p.logo_kaldirilan_satir_refleri || x.refler
+       FROM (SELECT teklif_id, array_agg(logo_satir_ref ORDER BY id) AS refler FROM satin_alma_siparis_satiri
+              WHERE talep_id = $1 AND kalem_id = ANY($2::uuid[]) AND logo_satir_ref IS NOT NULL GROUP BY teklif_id) x
+      WHERE p.talep_id = $1 AND p.teklif_id = x.teklif_id`, [talepId, [...kalemIdleri]]);
   await db.sorgu('DELETE FROM satin_alma_talep_kalemi WHERE talep_id = $1 AND id = ANY($2::uuid[])', [talepId, [...kalemIdleri]]);
 }
 export interface SiparisDegisikligiOkuma {
