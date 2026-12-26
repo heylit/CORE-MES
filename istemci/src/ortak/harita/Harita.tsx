@@ -266,6 +266,11 @@ export const Harita = forwardRef<HaritaKolu, HaritaOzellikleri>(function Harita(
         return { ...i, x: sx(i.boylam) + sira * birim * 5.5, y: sy(i.enlem) };
       });
       for (const m of isaretler) dolu.push([m.x - birim * 4, m.y - birim * 7.5, m.x + birim * 4, m.y + birim]);
+      if (o.imlec) {
+        // Seçili yerin adı en üstte yazılır; şehir ve il adları onun üstüne binmesin.
+        const x = sx(o.imlec.boylam), y = sy(o.imlec.enlem), r = birim * 2.5; ctx.font = yazi(600, P.yaziKucuk);
+        dolu.push([x - r * 1.6, y - r * 1.6, x + r * 1.8 + (o.imlec.etiket ? ctx.measureText(o.imlec.etiket).width : 0), y + r * 1.6]);
+      }
       const { olcek: q, sinir: [hb, hg] } = o.harita, sinifSiniri = k < 2.5 ? ['city', 'town'] : k < 6 ? ['city', 'town', 'suburb'] : null;
       if (!o.cevre || k >= CEVREDE_YER_ADI_OLCEGI) for (const [ad, xq, yq, sinif] of o.harita.yerler) {
         if (sinifSiniri && !sinifSiniri.includes(sinif)) continue;

@@ -510,6 +510,17 @@ test('K23, K24: elle km ve süre birlikte yazılır, plan onu kullanır; onaylı
   assert.deepEqual([bos.elleKilometre, bos.elleDakika], [null, null]);
 });
 
+test('K23: noktanın yeri değişince eski yerin km ve süresi düşer, yeni değer yazılırsa o geçer; yer aynıysa korunur', async () => {
+  const G = { ad: 'Elle Yollu Taşınan', tur: 'diger' as const, enlem: 41.2, boylam: 29.2, adres: null, durakSuresiDakika: 10, firmaId: null, adresId: null };
+  let n = await tx((db) => servis.noktaEkle(db, { ...G, elleKilometre: 450, elleDakika: 300 }));
+  const yaz = async (ek: Partial<Parameters<typeof servis.noktaGuncelle>[2]>) => { n = await tx((db) => servis.noktaGuncelle(db, n.id, { ...G, ...ek, surum: n.surum })); return [n.elleKilometre, n.elleDakika]; };
+  assert.deepEqual(await yaz({ adres: 'ORN Sanayi 12', ad: 'Elle Yollu Yeni Ad' }), [450, 300]);
+  assert.deepEqual(await yaz({ enlem: 37, elleKilometre: 490, elleDakika: 360 }), [490, 360]);
+  assert.deepEqual(await yaz({ enlem: 37, boylam: 35.3 }), [null, null], 'yalnız boylam değişti');
+  assert.deepEqual(await yaz({ enlem: 37, boylam: 35.3, elleKilometre: 480, elleDakika: 350 }), [480, 350]);
+  assert.deepEqual(await yaz({ enlem: 39.92, boylam: 35.3 }), [null, null], 'yalnız enlem değişti');
+});
+
 test('SEV-1, K23: paketteki yolların dışındaki noktanın işi yaklaşık km ile planlanır, saat aşımı yazar ama günün onayını durdurmaz', async () => {
   const T = '2026-10-23';
   await havuzuBosalt();

@@ -36,6 +36,9 @@ const taslakOf = (n: Nokta): Taslak => ({
 const KONUM_TURU_ADI: Record<FirmaKonumu['tur'], string> = { merkez: 'Merkez', fatura: 'Fatura', teslim: 'Teslim', sube: 'Şube' };
 const konumSecenegi = (k: FirmaKonumu) => ({ deger: String(k.adresId ?? ''), baslik: k.adresId === null ? 'Merkez adresi' : `${KONUM_TURU_ADI[k.tur]} · ${k.ad}` });
 const konumuYaz = (t: Taslak, k: FirmaKonumu): Taslak => ({ ...t, adresId: k.adresId, enlem: k.enlem.toFixed(6), boylam: k.boylam.toFixed(6), adres: k.adres ?? '' });
+// Yer değişince yazılmış km ve süre eski yerindir, boşalır.
+const yerDegisince = (t: Taslak, yeni: Taslak): Taslak =>
+  sayi(t.enlem) === sayi(yeni.enlem) && sayi(t.boylam) === sayi(yeni.boylam) ? yeni : { ...yeni, elleKilometre: '', elleDakika: '' };
 const FIRMALI_TURLER: readonly NoktaTuru[] = ['musteri', 'tedarikci', 'fason'];
 // Fason işi yapan firma fason noktası olur; iki yönlü firma, formda seçili tür firmaya uyuyorsa onu korur.
 const firmaTuru = (f: FirmaSecenegi, simdiki: NoktaTuru): NoktaTuru =>
@@ -82,7 +85,8 @@ export function Noktalar() {
   const taslakKonumu = taslak && taslak.enlem !== '' && taslak.boylam !== '' && Number.isFinite(sayi(taslak.enlem)) && Number.isFinite(sayi(taslak.boylam))
     ? { enlem: sayi(taslak.enlem), boylam: sayi(taslak.boylam) } : null;
   const alan = <K extends keyof Taslak>(ad: K, deger: Taslak[K]) => setTaslak((t) => (t ? { ...t, [ad]: deger } : t));
-  const konumYaz = (enlem: number, boylam: number) => setTaslak((t) => (t ? { ...t, enlem: enlem.toFixed(6), boylam: boylam.toFixed(6) } : t));
+  const yerYaz = (degistir: (t: Taslak) => Taslak) => setTaslak((t) => (t ? yerDegisince(t, degistir(t)) : t));
+  const konumYaz = (enlem: number, boylam: number) => yerYaz((t) => ({ ...t, enlem: enlem.toFixed(6), boylam: boylam.toFixed(6) }));
   const formAc = (yeni: Taslak) => { komut.reset(); setTaslak(yeni); };
   // Ctrl K komutu `?yeni=1` boş formu açar, yalnız tanım yazana (oturum gelmeden yetki boştur; sorgu o zamana kadar bekler).
   // `firma` verilirse form o firmayla dolu açılır (firma kartındaki "Sevk noktası ekle"); noktası olan firma listede yoktur, form boş açılır.
@@ -97,12 +101,12 @@ export function Noktalar() {
     setAdres((o) => { const s = new URLSearchParams(o); s.delete('yeni'); s.delete('firma'); return s; }, { replace: true });
   }, [yeniIstegi, istenenFirma, konumsuzlar, sorgu.isFetching, yetki.tanimYaz, setAdres]);
   const formKapat = () => { setTaslak(null); setHaritadanSec(false); };
-  const firmaSec = (f: FirmaSecenegi) => setTaslak((t) => (t ? firmadanTaslak(t, f) : t));
+  const firmaSec = (f: FirmaSecenegi) => yerYaz((t) => firmadanTaslak(t, f));
   const oneri = useKonumOnerisi(taslak?.oneriFirmaId ?? null);
   const konumAramasi = (taslak?.oneriFirmaId != null ? oneri.data?.aramaMetni : null) ?? taslak?.konumAramasi ?? '';
-  const adresSec = (deger: string) => setTaslak((t) => {
-    const k = t?.konumlar.find((x) => String(x.adresId ?? '') === deger);
-    return t && k ? konumuYaz(t, k) : t;
+  const adresSec = (deger: string) => yerYaz((t) => {
+    const k = t.konumlar.find((x) => String(x.adresId ?? '') === deger);
+    return k ? konumuYaz(t, k) : t;
   });
   const turSec = (tur: NoktaTuru) => setTaslak((t) => (t ? { ...t, tur, ...(FIRMALI_TURLER.includes(tur) ? {} : { firmaId: null, adresId: null, konumlar: [], oneriFirmaId: null }) } : t));
   const sinir = useHarita().data?.sinir;
@@ -201,13 +205,13 @@ export function Noktalar() {
                             : 'Firma adresi çevrimdışı adres dizininde bulunamadı; konumu haritadan seçin ya da koordinat yapıştırın.'}
                       </p>
                     )}
-                    <AdresArama key={konumAramasi} baslangic={konumAramasi} etiket="Konum ara" sec={(s) => setTaslak((t) => (t ? {
+                    <AdresArama key={konumAramasi} baslangic={konumAramasi} etiket="Konum ara" sec={(s) => yerYaz((t) => ({
                       ...t, enlem: s.enlem.toFixed(6), boylam: s.boylam.toFixed(6), ad: t.ad || (s.tur === 'yer' && s.kategori !== 'Cadde' && s.kategori !== 'Semt' ? s.ad : t.ad),
                       adres: t.adres || [s.tur === 'yer' ? s.ad : '', s.baglam ?? ''].filter(Boolean).join(', '),
-                    } : t))} />
+                    }))} />
                     <div className="tc-sevkiyat-alanlar">
-                      <Girdi etiket="Enlem" required inputMode="decimal" value={taslak.enlem} onChange={(e) => alan('enlem', e.target.value)} />
-                      <Girdi etiket="Boylam" required inputMode="decimal" value={taslak.boylam} onChange={(e) => alan('boylam', e.target.value)} />
+                      <Girdi etiket="Enlem" required inputMode="decimal" value={taslak.enlem} onChange={(e) => yerYaz((t) => ({ ...t, enlem: e.target.value }))} />
+                      <Girdi etiket="Boylam" required inputMode="decimal" value={taslak.boylam} onChange={(e) => yerYaz((t) => ({ ...t, boylam: e.target.value }))} />
                       <Dugme simge="target" aria-pressed={haritadanSec} onClick={() => setHaritadanSec(!haritadanSec)}>{haritadanSec ? 'Haritada tıklayın…' : 'Haritadan seç'}</Dugme>
                     </div>
                   </>}
@@ -217,7 +221,7 @@ export function Noktalar() {
                       <Girdi etiket="Fabrikadan km" type="number" inputMode="decimal" min={0.1} max={3000} step={0.1} required={taslak.elleDakika !== ''} value={taslak.elleKilometre} onChange={(e) => alan('elleKilometre', e.target.value)} />
                       <Girdi etiket="Gidiş süresi (dk)" type="number" min={1} max={2880} step={1} required={taslak.elleKilometre !== ''} value={taslak.elleDakika} onChange={(e) => alan('elleDakika', e.target.value)} />
                     </div>
-                    <p className="tc-sevkiyat-ince">Bu yer sokak haritasının dışında. Tek yön km ve süreyi bir kez yazın, planlar bunu kullanır; boş kalırsa kuş uçuşundan tahmin edilir ve “~” ile yazar.</p>
+                    <p className="tc-sevkiyat-ince">Bu yer sokak haritasının dışında. Tek yön km ve süreyi birlikte, bir kez yazın; planlar bunu kullanır. İkisi de boş kalırsa kuş uçuşundan tahmin edilir ve “~” ile yazar.</p>
                   </>
                 )}
                 <Girdi etiket="Açık adres / tarif" maxLength={400} readOnly={karttanKonum} value={taslak.adres} onChange={(e) => alan('adres', e.target.value)} />
