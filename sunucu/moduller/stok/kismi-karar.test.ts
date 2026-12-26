@@ -537,6 +537,37 @@ describe('kısmi kalite kararı (gerçek PostgreSQL)', () => {
     }
   });
 
+  // Emrin kendi kaydının kararı stoktan sonra kolları kilitler, son adımda ayrılan kolun kararı kolu kilitleyip stoğu ister. Stok satırları
+  // tutulurken ikisi de sıraya girer; bırakılınca birbirini beklerler ve veritabanı birini düşürür.
+  test('5269: son adımda emrin ve kolun hatalı kararı aynı anda kilitlenince kendiliğinden yeniden denenir; sonuç sırayla verilmişle aynı', async () => {
+    const sonAdimda = async () => {
+      const x = await calisan('kol');
+      const op = await kullanici('operator');
+      await o().vt.tx((db) => emirSayim(db, op, x.e, { tur: 'saglam', adet: 10 }, { ilkParca: 'gerekmez' }));
+      await o().vt.tx((db) => emirBitir(db, op, x.e, undefined));
+      await o().vt.tx((db) => emirBaslat(db, op, x.e, undefined, undefined, undefined, { refakatPartisiId: null, gerekce: 'ORN gerekce' }));
+      const kolun = await hatali(x, 3);
+      const emrin = await hatali(x, 7);
+      assert.equal((await kayitlar(x.e)).at(-1)!.hedef, x.e, 'kalan bütün parça emrin kendisinde ayrılır');
+      return { x, kolun, emrin };
+    };
+    const beklenen = await sonAdimda();
+    await kararVer(beklenen.emrin, 'hurda');
+    await kararVer(beklenen.kolun, 'kabul');
+    const y = await sonAdimda();
+    let ikisi: Promise<Cevap<KmHataliKararCevabi & Hata>[]> | undefined;
+    await o().vt.tx(async (db) => {
+      await db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id IN ($1, $2) ORDER BY id FOR UPDATE', [y.x.hm, y.x.mm]);
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      const emrin = kararIste(y.emrin, 'hurda');
+      await kilitteBekleyenler(o().sahip, pid, 1);
+      const kolun = kararIste(y.kolun, 'kabul');
+      await kilitteBekleyenler(o().sahip, pid, 2);
+      ikisi = Promise.all([emrin, kolun]);
+    });
+    for (const c of await ikisi!) assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(sade(await sonuc(y.x)), sade(await sonuc(beklenen.x)));
+  });
   test('KB-6: kısmi karar ile emrin arşive alınması aynı anda: kilitlenme yok, yalnız önce giren yazılır', async () => {
     for (const once of [true, false]) {
       const x = await calisan('kol');
