@@ -170,7 +170,8 @@ interface Ozellikler<S> {
   // Verilince satırlar seçilebilir ve seçim olunca tablonun altında toplu işlem çubuğu çıkar (kart 2092, karar 2081-24).
   // Hangi listede hangi eylemin olacağı bağlamada kararlaştırılır. Etki kapatıldıysa seçim sütunu çizilmez.
   // `buyukSecim`: telefonda seçim kutusu dokunma boyunda (44 px); yalnız açan ekranda, varsayılan kapalı.
-  toplu?: { eylemler: readonly TopluEylem<S>[]; buyukSecim?: boolean };
+  // `secilmez`: işlemin zaten geri çevireceği satırın nedeni. Neden dolu satırın kutusu kapalıdır, nedenini söyler; "Tümünü seç" onu atlar.
+  toplu?: { eylemler: readonly TopluEylem<S>[]; buyukSecim?: boolean; secilmez?: (satir: S) => string | null };
   // 'kaydir': sığmayan tablo kart kipine geçmez, kendi kabında yalnız yana kayar; dikeyde sayfayla kayar, başlık görünen alanın
   // üstünde, `sabit` sütunlar yanlarda kalır (4802). Çok sütunlu izleme listeleri içindir. Verilmezse uyarlanır (sığmayınca kart kipi).
   // 'kayit': kayıt listesi. Geniş ekranda 'kaydir' gibi, telefonda her zaman karttır (kart 3676); matris ve rapor tabloları 'kaydir' kalır.
@@ -673,17 +674,19 @@ export function Tablo<S>({
     }
   }, [satirlar]);
 
-  // Listede artık olmayan satır seçimden düşer (sayfa değişti, kayıt silindi).
+  const secilmez = toplu?.secilmez;
+  // Listede artık olmayan ya da seçilemez olan satır seçimden düşer (sayfa değişti, kayıt silindi, durumu değişti).
   useEffect(() => {
     seciliYaz((onceki) => {
       if (onceki.size === 0) return onceki;
-      const var_ = new Set(satirlar.map((satir) => String(satirAnahtari(satir))));
+      const var_ = new Set(satirlar.filter((satir) => (secilmez?.(satir) ?? null) === null).map((satir) => String(satirAnahtari(satir))));
       const kalan = [...onceki].filter((k) => var_.has(k));
       return kalan.length === onceki.size ? onceki : new Set(kalan);
     });
-  }, [satirlar, satirAnahtari]);
+  }, [satirlar, satirAnahtari, secilmez]);
 
   const bos = satirlar.length === 0;
+  const secilebilen = topluAcik && secilmez ? satirlar.filter((satir) => secilmez(satir) === null) : satirlar;
 
   useLayoutEffect(() => {
     const el = kap.current;
@@ -931,9 +934,10 @@ export function Tablo<S>({
               } : undefined}
             >
               {topluAcik && (
-                <td className="tc-tablo-sec" data-baslik="Seç" onClick={(o) => { o.stopPropagation(); }}>
+                <td className="tc-tablo-sec" data-baslik="Seç" title={secilmez?.(satir) ?? undefined} onClick={(o) => { o.stopPropagation(); }}>
                   <input
-                    type="checkbox" aria-label={`Seç: ${satirAdi(sutunlar[0], satir, anahtar(satir))}`}
+                    type="checkbox" disabled={(secilmez?.(satir) ?? null) !== null}
+                    aria-label={[`Seç: ${satirAdi(sutunlar[0], satir, anahtar(satir))}`, secilmez?.(satir)].filter(Boolean).join('. ')}
                     checked={secili.has(anahtar(satir))}
                     onChange={(o) => {
                       const k = anahtar(satir);
@@ -1010,9 +1014,9 @@ export function Tablo<S>({
                 <th scope="col" className="tc-tablo-sec">
                   <input
                     type="checkbox" aria-label="Tümünü seç"
-                    checked={secili.size > 0 && secili.size === satirlar.length}
-                    ref={(el) => { if (el) el.indeterminate = secili.size > 0 && secili.size < satirlar.length; }}
-                    onChange={(o) => { seciliYaz(o.target.checked ? new Set(satirlar.map(anahtar)) : new Set()); }}
+                    checked={secili.size > 0 && secili.size === secilebilen.length} disabled={!bos && secilebilen.length === 0}
+                    ref={(el) => { if (el) el.indeterminate = secili.size > 0 && secili.size < secilebilen.length; }}
+                    onChange={(o) => { seciliYaz(o.target.checked ? new Set(secilebilen.map(anahtar)) : new Set()); }}
                   />
                 </th>
               )}

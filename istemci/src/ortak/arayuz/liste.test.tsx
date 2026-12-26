@@ -385,6 +385,23 @@ describe('Tablo: canlı vurgu ve toplu işlem (kart 2092, kararlar 2081-21 ve 24
     expect(screen.queryByRole('toolbar')).toBeNull();
   });
 
+  it('secilmez: nedeni olan satırın kutusu kapalıdır ve nedenini söyler; Tümünü seç onu atlar; sonradan seçilmez olan satır seçimden düşer', () => {
+    const yazdir = vi.fn();
+    const tablo = (neden: (s: Satir) => string | null) => <Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(s) => s.no}
+      toplu={{ eylemler: [{ anahtar: 'y', baslik: 'Yazdır', simge: 'printer', yap: yazdir }], secilmez: neden }} />;
+    const kutu = (ad: string) => screen.getByRole<HTMLInputElement>('checkbox', { name: ad });
+    const { rerender } = render(tablo((s) => (s.no === 2 ? 'Kapandı' : null)));
+    expect([kutu('Seç: A').disabled, kutu('Seç: B. Kapandı').disabled]).toEqual([false, true]);
+    expect(kutu('Seç: B. Kapandı').closest('td')?.title).toBe('Kapandı');
+    fireEvent.click(kutu('Tümünü seç'));
+    expect([kutu('Tümünü seç').checked, kutu('Tümünü seç').indeterminate, screen.getByRole('status').textContent]).toEqual([true, false, '1 seçili']);
+    fireEvent.click(screen.getByRole('button', { name: 'Yazdır' }));
+    expect(yazdir).toHaveBeenCalledWith([SATIRLAR[0]]);
+    rerender(tablo(() => 'Kapandı'));
+    expect(screen.queryByRole('toolbar'), 'seçiliyken seçilmez oldu').toBeNull();
+    expect(kutu('Tümünü seç').disabled).toBe(true);
+  });
+
   it('etki kapatıldıysa seçim sütunu çizilmez', () => {
     document.documentElement.setAttribute('data-etki-kapali', 'toplu-islem');
     render(<Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(s) => s.no}
