@@ -35,15 +35,18 @@ const sifirSureyiGeciktir = () => {
 // Ekranda 61, üçü de listede; 61 ve 62 `durum`da. `yenile`: sunucu listeyi yeni sırayla verir; `ilkCizimde` yeni listenin ilk çiziminde koşar.
 async function ac(durum: 'running' | 'queued') {
   const istekler = sunucuKur({ ...OPERATOR, istasyon: 'IST-1' }, { belgeler: {
-    pkgs: paketler([61, 62, 63]).map((p) => ({ kimlik: p.id, surum: 1, govde: p })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }],
+    pkgs: paketler([61, 62, 63]).map((p) => ({ kimlik: p.id, surum: 1, govde: p })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'reasons', surum: 1, govde: { v: [{ code: 'D-01', l: 'Malzeme bekleniyor', i: 'truck', cat: 'u' }] } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }],
     results: durum === 'queued' ? [] : [61, 62].map((n) => ({ kimlik: `tmi-ie-${String(n)}`, surum: 1, govde: { id: `tmi-ie-${String(n)}`, no: `UE-DENEME-${String(n)}`, state: durum, good: 3, scrap: 0, meas: {}, pins: [], at: Date.now() } })),
   } });
   const asil = globalThis.fetch;
+  const ayrilan: string[] = [];
   let yeni: readonly number[] | null = null, iletiler: unknown[] = [];
   const cevap = (g: unknown) => new Response(JSON.stringify(g), { status: 200 });
   vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
     const a = String(adres);
     if (a.includes('/arkon/iletiler') && (istek?.method ?? 'GET') === 'GET') { const l = iletiler; iletiler = []; return cevap({ son: 5, iletiler: l }); }
+    const ayir = istek?.method === 'POST' ? /\/uretim-emirleri\/(\d+)\/hatali$/.exec(a) : null;
+    if (ayir) { ayrilan.push(ayir[1]!); return cevap({ kayitId: 3, hedefEmir: { id: 98, emirNo: 'UE-DENEME-61-K1' }, kolAcildi: true, uyari: null, karantinaLotu: null, saglamLotu: null }); }
     if (yeni !== null && /\/arkon\/belgeler\/pkgs(\?|$)/.test(a)) return cevap({ belgeler: paketler(yeni).map((p) => ({ kimlik: p.id, surum: 9, govde: p })) });
     return asil(adres, istek);
   });
@@ -65,7 +68,7 @@ async function ac(durum: 'running' | 'queued') {
   };
   const kayitlar = (tur: 'counts' | 'events') => istekler.filter((i) => i.yol === `/arkon/kayitlar/${tur}/ekle`)
     .flatMap((i) => (i.govde as { satirlar: { pkgId?: string; delta?: number; state?: string }[] }).satirlar);
-  return { yenile, kayitlar };
+  return { yenile, kayitlar, ayrilan };
 }
 const baslik = () => screen.getByRole('button', { name: /^Aktif iş: / }).getAttribute('aria-label');
 
@@ -97,4 +100,114 @@ describe('5133: liste yeni sırayla çizilirken basılan düğme ekrandaki işin
     fireEvent.click(within(pencere).getByRole('button', { name: 'Devam etsin, geç' }));
     await ekrandaki(63);
   }, 40000);
+
+  it('"Çalışan iş ne olsun?" açıkken seçilen iş listeden kalkarsa adı pencerede kalır, geçilmez ve söylenir', async () => {
+    const { yenile } = await ac('running');
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Sıradaki' })).getAllByText(/UE-DENEME-63/)[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Bu işe geç' }, uzun));
+    const pencere = await screen.findByRole('dialog', { name: 'Çalışan iş ne olsun?' }, uzun);
+    await yenile([62, 61]);
+    expect(pencere.textContent).toContain('UE-DENEME-63 işine geçiyorsun');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Devam etsin, geç' }));
+    expect((await screen.findAllByText(/artık listede değil/, undefined, uzun)).length).toBeGreaterThan(0);
+    await ekrandaki(61);
+  }, 40000);
+
+  it('açık "Neden durdu?" penceresinden seçilen neden ekrandaki işi durdurur', async () => {
+    const { yenile, kayitlar } = await ac('running');
+    const durdur = screen.getAllByRole('button', { name: /Durdur/ })[0]!;
+    fireEvent.click(durdur); fireEvent.click(durdur);
+    await screen.findByRole('dialog', { name: 'Neden durdu?' }, uzun);
+    await yenile([62, 61, 63], () => { fireEvent.click(within(screen.getByRole('dialog', { name: 'Neden durdu?' })).getByRole('button', { name: /Malzeme bekleniyor/ })); });
+    await waitFor(() => { expect(kayitlar('events').filter((x) => x.state).map((x) => [x.pkgId, x.state])).toEqual([['tmi-ie-61', 'stopped']]); }, uzun);
+  }, 40000);
+
+  it('açık "Hatalı parça" penceresinden ayrılan parça ekrandaki işindir', async () => {
+    const { yenile, ayrilan } = await ac('running');
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Hatalı$/ }, uzun))[0]!);
+    const pencere = () => within(screen.getByRole('dialog', { name: 'Hatalı parça' }));
+    await screen.findByRole('dialog', { name: 'Hatalı parça' }, uzun);
+    fireEvent.click(pencere().getAllByRole('radio').at(-1)!);
+    await yenile([62, 61, 63], () => { fireEvent.click(pencere().getByRole('button', { name: /Kaliteye ayır/ })); });
+    await waitFor(() => { expect(ayrilan).toEqual(['61']); }, uzun);
+  }, 40000);
+});
+
+describe('5200: art arda okunan listenin cevapları ters gelince', () => {
+  // Ekranda 61, hedef 20. Buradan sonra paket listesi okumaları bekletilir: `bekleyen[i](hedef, sürüm, işler)` i. okumanın cevabını verir.
+  // `agKes`: sonraki paket okuması ağ hatası alır (ekran cihazdaki kopyayı okur); `sonuclariTut` ile o okumanın sonuç isteği de bekler.
+  async function acVeTut() {
+    sunucuKur({ ...OPERATOR, istasyon: 'IST-1' }, { belgeler: {
+      pkgs: paketler([61, 62]).map((p) => ({ kimlik: p.id, surum: 1, govde: p })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }],
+    } });
+    const asil = globalThis.fetch;
+    const bekleyen: ((hedef: number, surum: number, isler?: readonly number[]) => void)[] = [];
+    const tutulanSonuclar: (() => void)[] = [];
+    let tut = false, kes = false, sonuclariTut = false, kesilen = 0, iletiler: unknown[] = [];
+    const cevap = (g: unknown) => new Response(JSON.stringify(g), { status: 200 });
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      const a = String(adres);
+      if (a.includes('/arkon/iletiler') && (istek?.method ?? 'GET') === 'GET') { const l = iletiler; iletiler = []; return cevap({ son: 5, iletiler: l }); }
+      if (kes && /\/arkon\/belgeler\/pkgs(\?|$)/.test(a)) { kes = false; kesilen++; throw new TypeError('Failed to fetch'); }
+      if (tut && /\/arkon\/belgeler\/pkgs(\?|$)/.test(a)) {
+        return new Promise<Response>((r) => {
+          bekleyen.push((target, surum, isler = [61, 62]) => r(cevap({ belgeler: paketler(isler).map((p) => ({ kimlik: p.id, surum, govde: { ...p, target } })) })));
+        });
+      }
+      if (sonuclariTut && kesilen > 0 && /\/arkon\/belgeler\/results(\?|$)/.test(a)) {
+        sonuclariTut = false;
+        await new Promise<void>((r) => { tutulanSonuclar.push(r); });
+      }
+      return asil(adres, istek);
+    });
+    arkonAc('/uretim-terminali');
+    await ekrandaki(61);
+    const hedefler = () => [7, 9, 20].filter((n) => document.querySelector('.tc-ay')!.textContent!.includes(`${String(n)} adet`));
+    await waitFor(() => { expect(hedefler()).toEqual([20]); }, uzun);
+    tut = true;
+    const LISTE = { type: '$db', store: 'pkgs', id: '', plan: true };
+    return {
+      bekleyen, tutulanSonuclar, hedefler,
+      oku: async (n: number, ileti: unknown = LISTE) => { iletiler = [ileti]; await waitFor(() => { expect(bekleyen).toHaveLength(n); }, { timeout: 15000 }); },
+      kesikOku: async (g: { sonuclariTut: boolean }) => {
+        kes = true; ({ sonuclariTut } = g); iletiler = [LISTE];
+        await waitFor(() => { expect(kesilen).toBe(1); }, { timeout: 15000 });
+        await dur(500);
+      },
+    };
+  }
+  const dur = (ms: number, once: () => void = () => undefined) => act(async () => { once(); await new Promise((r) => { setTimeout(r, ms); }); });
+
+  // İki okuma da başlar; ikincinin (hedef 7) cevabı önce, birincinin (hedef 9) cevabı sonra gelir. Birincinin listesinde 62 henüz yoktur.
+  it('sonradan başlayan okuma ekranda kalır; geç gelen eski liste hedefi geri almaz, yeni iş iletisi yine söylenir', async () => {
+    const e = await acVeTut();
+    await e.oku(1, { type: 'pkg', id: 'tmi-ie-62', no: 'UE-DENEME-62', rev: 'A', version: 1, machine: 'IST-1' });
+    await e.oku(2);
+    await dur(300, () => { e.bekleyen[1]!(7, 9); });
+    await waitFor(() => { expect(e.hedefler()).toEqual([7]); }, uzun);
+    expect(screen.queryByText(/Yeni iş paketi: UE-DENEME-62/)).toBeNull();
+    await dur(500, () => { e.bekleyen[0]!(9, 8, [61]); });
+    expect(e.hedefler()).toEqual([7]);
+    expect(screen.getAllByText(/Yeni iş paketi: UE-DENEME-62/).length).toBeGreaterThan(0);
+  }, 60000);
+
+  it('sonraki okuma ağ hatasıyla cihaz kopyasına düşerse sunucunun geç gelen cevabı atılmaz', async () => {
+    const e = await acVeTut();
+    await e.oku(1);
+    await e.kesikOku({ sonuclariTut: false });
+    expect(e.hedefler()).toEqual([20]);
+    await dur(500, () => { e.bekleyen[0]!(9, 9); });
+    expect(e.hedefler()).toEqual([9]);
+  }, 60000);
+
+  it('cihaz kopyasının okuması sürerken sunucunun cevabı yazılırsa kopya üstüne yazılmaz', async () => {
+    const e = await acVeTut();
+    await e.oku(1);
+    await e.kesikOku({ sonuclariTut: true });
+    expect(e.tutulanSonuclar).toHaveLength(1);
+    await dur(500, () => { e.bekleyen[0]!(9, 9); });
+    expect(e.hedefler()).toEqual([9]);
+    await dur(500, () => { e.tutulanSonuclar[0]!(); });
+    expect(e.hedefler()).toEqual([9]);
+  }, 60000);
 });
