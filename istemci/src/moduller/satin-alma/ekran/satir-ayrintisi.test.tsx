@@ -8,6 +8,7 @@ import '../../../ortak/arayuz/index.ts';
 import type { PurchaseRequest, Quote } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, V, bump } from '../merkez/store.ts';
+import { money } from '../merkez/util.ts';
 import { Siparisler } from './Siparisler.tsx';
 
 // 3798 (Öneri A): Talepler ve Siparişler satırı okla açılır, altında kalemler; Görünüm menüsünde Grupla (varsayılan Yok).
@@ -56,6 +57,16 @@ describe('3798 Siparişler açılır satır ve gruplama', () => {
     expect(satirlar).toHaveLength(2);
     expect(satirlar[0]).toMatchObject({ Konu: 'ORN-MIL-20', 'Beklenen teslim': '01.12.2026', 'Gelen / sipariş': '4 / 12 adet', Kalan: '8 adet' });
     expect(satirlar[1]).toMatchObject({ Konu: 'ORN-PUL-8', 'Beklenen teslim': '30.11.2026', 'Gelen / sipariş': '0 / 400 adet', Kalan: '400 adet' });
+  });
+
+  it('kalem hücresi iskontolu tutarı yazar; satırların toplamı siparişin tutarıdır', () => {
+    S.requests.b!.quotes[0]!.discountPct = 5; bump();
+    sarmala(<Siparisler />);
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    const tutar = (secici: string) => [...document.querySelectorAll(`${secici} td[data-baslik="Tutar"]`)].map((td) => td.textContent);
+    // 12 x 185 = 2.220 ve 400 x 0,90 = 360, %5 iskontoyla 2.109 ve 342.
+    expect(tutar('tr[data-alt-satir]')).toEqual([money(2109, 'TRY'), money(342, 'TRY')]);
+    expect(tutar('tbody tr:not([data-alt-satir])')).toContain(money(2451, 'TRY', 0));
   });
 
   it('Grupla: Tedarikçi seçilince tedarikçi başlığı çizilir', () => {

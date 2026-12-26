@@ -95,6 +95,32 @@ describe('3181: tek teklif formunda kademeli fiyat (4442)', () => {
     expect(yazilanlar[0]!.teklifler[0]!.fiyatlar).toEqual([expect.objectContaining({ kalemId: K1, birimFiyat: '10', basamaklar: [{ esik: '10', birimFiyat: '8' }] })]);
   });
 
+  it('5259: masrafın iki kutusu; para birimi yanlarında yazar, eski kayıt dokunulmadan boş gider, ayrılınca ikisi de gider', async () => {
+    await formAc([{ ...kademeliTeklif, digerMasraf: '170', baskaMasraf: null }]);
+    const deger = (s: string) => document.querySelector<HTMLInputElement>(s)!.value;
+    const paralar = () => [...document.querySelectorAll('#qform [data-q-para]')].map((x) => x.textContent);
+    expect([deger('#q-other'), deger('#q-third'), paralar()]).toEqual(['170', '', ['TRY', 'TRY', 'TRY']]);
+    yaz('#q-note', 'ORN not');
+    await kaydet();
+    expect(yazilanlar.at(-1)!.teklifler[0]).toMatchObject({ digerMasraf: '170', baskaMasraf: null });
+
+    await formAc([{ ...kademeliTeklif, digerMasraf: '170', baskaMasraf: null }]);
+    yaz('#q-other', '50'); yaz('#q-third', '120');
+    await kaydet();
+    expect(yazilanlar.at(-1)!.teklifler[0]).toMatchObject({ digerMasraf: '50', baskaMasraf: '120' });
+
+    await formAc([]);
+    yaz(`[data-price="${K1}"]`, '10'); yaz('#q-other', '50');
+    await kaydet();
+    expect(yazilanlar.at(-1)!.teklifler[0]).toMatchObject({ digerMasraf: '50', baskaMasraf: '0' });
+
+    // Eksi tutar kaydedilmez: form açık kalır, hatalı kutu işaretlenir.
+    await formAc([]);
+    yaz(`[data-price="${K1}"]`, '10'); yaz('#q-third', '-1');
+    await kaydet();
+    expect([yazilanlar.length, document.querySelector('#q-third')?.getAttribute('aria-invalid')]).toEqual([0, 'true']);
+  });
+
   it('yarım basamak, sıfır eşik ve tekrar eden eşik kaydedilmez; form açık kalır', async () => {
     await formAc([]);
     yaz(`[data-price="${K1}"]`, '10');
