@@ -35,7 +35,7 @@ export const gozDegistiMi = (hata: unknown): boolean => hata instanceof ApiHatas
 export function useSayilanGoz(konumId: number | null) {
   const [okuma, setOkuma] = useState(0);
   const q = useQuery({
-    queryKey: ['stok-sayilan-goz', konumId, okuma], queryFn: async () => { const c = await api.get<KonumAyrintiCevabi>(`/stok/konumlar/${konumId}`); return { ...sayilacakGoz(c), sonSayim: c.konum.sonSayim }; },
+    queryKey: ['stok-sayilan-goz', konumId, okuma], queryFn: async () => { const c = await api.get<KonumAyrintiCevabi>(`/stok/konumlar/${konumId}`); return { ...sayilacakGoz(c), sonSayim: c.konum.sonSayim, kod: c.konum.kod }; },
     enabled: konumId !== null, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
   return { q, yenidenOku: () => setOkuma((x) => x + 1) };
