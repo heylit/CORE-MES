@@ -6,6 +6,7 @@ import { Dugme, DurumKutusu, GrupluSecim, Kart, Rozet, SayfaBasligi, Secim, Sekm
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
   APARAT_ASAMA_ADI, APARAT_DURUMU_ADI, APARAT_DURUMU_TONU, APARAT_UYUMU_ADI, APARAT_UYUMU_TONU, KONUM_SIMGESI, adetMetni, konumAdi, pencereMetni,
@@ -126,7 +127,7 @@ export function AparatSayfasi() {
     bolumYaz('kapasite');
     bildirim.bildir('bilgi', `${a.kod}${a.istasyon === null ? '' : ` · ${a.istasyon}`}: kapasite aşağıdaki listede.`);
   };
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [suzgec, suzgecYaz] = useState('hepsi');
   const [acikKart, acikKartYaz] = useState<number | null>(null);
   const liste = useMemo(() => (sorgu.data?.satirlar ?? []).filter((a) => {

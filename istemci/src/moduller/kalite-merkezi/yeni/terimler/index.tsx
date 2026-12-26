@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Girdi, SayfaBasligi, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { useKmKomutu } from '../veri.ts';
 import { terimAra } from './sozluk.ts';
@@ -12,7 +13,7 @@ export const TerimlerSayaci: KmSayaci = null;
 export function Terimler({ veri, yetki }: EkranOzellikleri) {
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
-  const [sorgu, sorguYaz] = useState('');
+  const [sorgu, sorguYaz] = useAdresAramasi();
   const [yaziyor, yaziyorYaz] = useState(false);
   const kapali = veri.ayarlar.terimKapali === true;
   const liste = terimAra(sorgu);

@@ -9,6 +9,7 @@ import { CokSatir, Dugme, DurumKutusu, Kart, Rozet, Secim, Simge, Tablo, useBild
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
   KAPANIS_YETKISI, MADDE_ADI, MADDE_HALI, SERITLER, beklemeGunu, defterMetni, eksikMaddeler, kisaZaman, kuyrukAsamasi,
@@ -35,7 +36,7 @@ export function KapanisOnaylari() {
   // Seçilmemişse rolden gelir; oturum gelmeden karar verilmez (yoksa onay veren kişi açılışta bütün listeyi görürdü).
   const [secim, gorunumYaz] = useState<Gorunum | null>(null);
   const gorunum: Gorunum = secim ?? (onayci ? 'bekleyen' : 'acik');
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [sayfa, sayfaYaz] = useState(1);
   const [sira, siraYaz] = useState<Siralama | null>(null);
   const asama: KapanisAsamasi | '' = gorunum === 'tamam' ? 'tamam' : gorunum === 'bekleyen' ? 'onay' : '';

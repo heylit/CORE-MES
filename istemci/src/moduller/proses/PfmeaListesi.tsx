@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ProsesPanoCevabi, ProsesPanoSatiri } from '#paylasilan/sozlesme/proses.ts';
 import { DurumKutusu, Rozet, Tablo, type Sutun, type TabloAraci, type TabloSuzgeci } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { PFMEA_SUZGECLERI, pfmeaListeSay, pfmeaListeSuz, type PfmeaListeSuzgeci } from './pano.ts';
 
@@ -40,7 +41,7 @@ const SUTUNLAR: Sutun<ProsesPanoSatiri>[] = [
 ];
 
 function Liste({ veri, ac }: { veri: ProsesPanoCevabi; ac: (s: ProsesPanoSatiri) => void }) {
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const [suzgec, suzgecYaz] = useState<PfmeaListeSuzgeci>('hepsi');
   const satirlar = useMemo(() => pfmeaListeSuz(veri.satirlar, suzgec, arama), [veri.satirlar, suzgec, arama]);
   const secenekler: TabloSuzgeci[] = PFMEA_SUZGECLERI.map((x) => ({ deger: x.deger, baslik: `${x.baslik} (${String(pfmeaListeSay(veri.satirlar, x.deger))})` }));
