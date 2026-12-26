@@ -19,6 +19,7 @@ import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { KADEME_AYAR_ANAHTARI, KademeAyarPenceresi, kademeGovdesi, MiniMerdiven, modulAdi } from '../bildirim/disari.ts';
 import { KuralBolumu, useKurallar } from './BildirimKurallari.tsx';
 import { kuralliTurMu } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
@@ -329,7 +330,7 @@ export function BildirimMatrisi() {
   const acikYazici = useAcikYazici();
   const [acikSor, setAcikSor] = useState<{ baslik: string; hedef: readonly MatrisSatiri[] } | null>(null);
   const [kaynakAcik, setKaynakAcik] = useState<string | null>(null);
-  const [arama, setArama] = useState('');
+  const [arama, setArama] = useAdresAramasi();
   const [modul, setModul] = useState('');
   const [acik, setAcik] = useState<string | null>(null);
   const [topluSor, setTopluSor] = useState<{ grup: string; kanal: Kanal; hedef: readonly MatrisSatiri[] } | null>(null);

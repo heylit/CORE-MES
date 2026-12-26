@@ -5,6 +5,7 @@ import { useSayfaKomutlari, type SayfaKomutu } from '../../../../ortak/rota/sayf
 import { adSoyad, tarih, YOK } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { KisiHucresi } from '../ortak/KisiHucresi.tsx';
+import { useAramaliSuzgec } from '../../../../ortak/veri/adres-aramasi.ts';
 import type { Devam } from '../tipler.ts';
 import { DevamFormu } from './DevamFormu.tsx';
 import { aktifPersonel, listeler, mesaiSiniriAyari } from './hesap.ts';
@@ -29,7 +30,7 @@ export function DevamVeMesai(o: IkEkranOzellikleri) {
 
 function Kayitlar({ o, ay, ayYaz, bugun, sekmeler, sekmeYaz }: { o: IkEkranOzellikleri; ay: string; ayYaz: (ay: string) => void; bugun: string; sekmeler: ReactNode; sekmeYaz: (s: DevamSekmesi) => void }) {
   const l = listeler();
-  const [suzgec, suzgecYaz] = useState({ ara: '', tur: '' });
+  const [suzgec, suzgecYaz] = useAramaliSuzgec({ ara: '', tur: '' });
   const [yeni, yeniYaz] = useState(false);
   const kayitlar = o.depo.tur('att');
   const personeller = o.depo.tur('emp');

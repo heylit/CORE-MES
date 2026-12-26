@@ -7,6 +7,7 @@ import {
   Dugme, DurumKutusu, Girdi, OnayPenceresi, Pencere, Rozet, Sekmeler, Simge, Tablo, useBildirim, type RozetTonu, type Sekme, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { useKartlar } from '../veri.ts';
@@ -127,7 +128,7 @@ const ARAMA_SINIRI = 30;
 
 function KartZarfiGorunumu({ yaz, kartKurali }: { yaz: boolean; kartKurali: (no: number) => void }) {
   const kartlar = useKartlar();
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [secili, seciliYaz] = useState<number | null>(null);
   const hammaddeler = useMemo(() => (kartlar.data ?? []).filter((k) => k.kayit.tur === 'hammadde'), [kartlar.data]);
   const bulunan = useMemo(() => {
