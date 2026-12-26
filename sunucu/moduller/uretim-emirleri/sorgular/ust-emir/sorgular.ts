@@ -486,6 +486,10 @@ export async function birlesmisKolKimlikleri(db: Db, emirId: number): Promise<nu
   )).map((r) => r.id);
 }
 
+// 5176: seçimsiz emir diliminin birleşme bağları (arşiv dışı, kartlı kol); kol kapalı emirdir, açık emirlerin diliminde yoktur.
+export const birlesmeBaglari = (db: Db): Promise<{ id: number; birlestigiEmirId: number }[]> =>
+  db.sorgu('SELECT id, birlestigi_emir_id AS "birlestigiEmirId" FROM uretim_emri WHERE birlestigi_emir_id IS NOT NULL AND NOT arsiv AND malzeme_no IS NOT NULL ORDER BY id DESC');
+
 export function birlesmisKollar(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kolId: number }[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu(

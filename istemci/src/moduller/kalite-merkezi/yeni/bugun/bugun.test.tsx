@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmHataliBekleyenCevabi, KmIlkParcaBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { herIstegiDusur } from '../../../../ortak/arayuz/dusen-istek-test-ortak.ts';
 import { ayEkle, bugun, isoGun } from '../kurallar.ts';
 import { KALIBRASYON_YOLU, STUDYO_YOLU } from '../sekmeler.ts';
-import { kayitYazmalari, kmAc, kmAdresi, MUAYENECI, MUHENDIS, OKUYAN, YONETICI, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
+import { BOS_LISTELER, kayitYazmalari, kmAc, kmAdresi, MUAYENECI, MUHENDIS, OKUYAN, YONETICI, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
 import type { KmVerisi } from '../veri.ts';
 import { BugunSayaci } from './index.tsx';
 import { bugunGorevleri, gruplara } from './gorevler.ts';
@@ -114,10 +115,37 @@ describe('Bugün görev listesi', () => {
 });
 
 describe('Bugün ekranı', () => {
+  it('okunan her liste düşünce söylenir; "bekleyen iş yok" denmez (5178)', async () => {
+    const adresler = await herIstegiDusur({
+      sunucu: () => json(404, {}),
+      ciz: () => {
+        const dis = globalThis.fetch;
+        const s = kmAc('', MUHENDIS);
+        const ic = s.fetch.getMockImplementation()!;
+        // Ortak sahte sunucu kendi fetch'ini kurar; düşen adres dıştakinden, ötekiler ortak sunucudan cevaplanır.
+        s.fetch.mockImplementation(async (a: string, i?: RequestInit) => { const c = await dis(a, i); return c.status === 404 ? ic(a, i) : c; });
+      },
+      oturdu: () => { expect(screen.getByText(/^Bekleyen iş yok/)).toBeTruthy(); },
+      haric: /^\/(oturum|kalite-merkezi\/(kimlik|degisiklikler|olcu-aletleri|emir-kaynaklari))$/, yasak: /[Bb]ekleyen iş yok/,
+    });
+    expect(adresler).toEqual(expect.arrayContaining([...Object.keys(BOS_LISTELER), '/kalite-merkezi/ilk-parca/bekleyenler']));
+  });
+
+  it('kararı bekleyen liste gelmeyince özet 0 değil "alınamadı" yazar, gelen satırlar ve kendi sayıları durur (5178)', async () => {
+    const s = ac(MUHENDIS, {}, BEKLEYEN);
+    const asil = s.fetch.getMockImplementation()!;
+    s.fetch.mockImplementation(async (a: string, i?: RequestInit) => (a.endsWith('/hatali/bekleyenler') ? json(500, { kod: 'SUNUCU', mesaj: 'ORN' }) : asil(a, i)));
+    expect((await screen.findByRole('alert')).textContent).toContain('Alınamadı: Hatalı parçalar.');
+    expect(within(screen.getByRole('region', { name: 'Özet' })).getByText('Kalite kararı bekleyen: alınamadı').previousElementSibling?.textContent).toBe('—');
+    expect(await screen.findByRole('button', { name: 'İlk parça 1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tümü' })).toBeTruthy();
+    expect(screen.getByText(/bekleyen işlerin bir kısmı alınamadı/)).toBeTruthy();
+  });
+
   it('bekleyen iş yokken boş durumu ve Kalite işleri başlığını gösterir', async () => {
     ac(MUAYENECI);
     expect(await screen.findByRole('heading', { level: 2, name: 'Kalite işleri' })).toBeTruthy();
-    expect(screen.getByText(/^Bekleyen iş yok/)).toBeTruthy();
+    expect(await screen.findByText(/^Bekleyen iş yok/)).toBeTruthy();
   });
 
   it('görev düğmesi ilgili görünümü açar', async () => {

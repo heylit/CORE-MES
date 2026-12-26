@@ -37,6 +37,11 @@ export interface StudyoVerisi { msa?: KmMsaCevabi; yeterlilik?: KmYeterlilikCeva
 // `uc`: görünümün kendi uçları (PPAP gibi); null dönerse ortak sahte sunucu cevaplar.
 export interface SunucuSecenegi { uc?: (yontem: string, yol: string, govde: unknown) => Response | Promise<Response> | null; ret?: (yol: string) => boolean; cakisma?: (yol: string) => boolean; planGecmisi?: KmNumunePlaniGecmisiCevabi['kayitlar']; emirler?: KmEmirKaynagi[] | null; parcalar?: KmParcaKaynagi[]; studyo?: StudyoVerisi }
 
+// Kalite işleri sayfasının okuduğu listeler; testin kendi cevabı yoksa boştur.
+export const BOS_LISTELER: Readonly<Record<string, unknown>> = {
+  '/kalite-merkezi/hatali/bekleyenler': { kayitlar: [] }, '/kalite-merkezi/giris/bekleyenler': { kayitlar: [], fason: [], kaynakta: [] },
+  '/kalite-merkezi/olcum-isleri': { isler: [] }, '/kalite-merkezi/alet-etkileri': { etkiler: [] }, '/kalite-merkezi/olcum-cevaplari': { olcumler: [] },
+};
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
 // Kayıtlar `_id` taşır; `dev` ölçü aletleri ucundan, ötekiler akıştan gelir.
@@ -84,6 +89,8 @@ export function sunucuKur(k: TestKullanicisi, kayitlar: TestKayitlari = {}, sece
     if (/\/numune-planlari\/\d+\/gecmis$/.test(yol)) return json(200, { kayitlar: secenek.planGecmisi ?? [] } satisfies KmNumunePlaniGecmisiCevabi);
     if (yol.endsWith('/gecmis')) return json(200, { surumler: [] });
     if (yol === '/kalite-merkezi/ilk-parca/bekleyenler') return json(200, { emirler: [] });
+    const bosListe = BOS_LISTELER[yol];
+    if (bosListe !== undefined) return json(200, bosListe);
     if (yol === '/kalite-merkezi/emir-kaynaklari' && secenek.emirler === null) return json(500, { kod: 'SUNUCU', mesaj: 'Deneme hata' });
     if (yol === '/kalite-merkezi/emir-kaynaklari') return json(200, { emirler: secenek.emirler ?? [] } satisfies KmEmirKaynaklariCevabi);
     if (yol.startsWith('/kalite-merkezi/parca-kaynaklari')) {

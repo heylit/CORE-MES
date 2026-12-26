@@ -5,7 +5,11 @@ import { PARCA_BASI } from './dunya.ts';
 // kayıt da aday olur ve iki sürümde aynı seçim aynı kaydı bulur. Yalnız dizilerin fabrikası okunur, örnek veriye dokunulmaz.
 export interface Is { id: number; opNo: number; sira: number; durum: string; surum: number; istasyonId: number | null; makineKod: string | null; istasyonKod: string | null; fasonFirmaId: number | null; saglam: number;
   // Sağlam, hurda ve ayrılan hatalı parçanın toplamı.
-  islenen: number; giden: number; tur: string; yayinda: boolean }
+  islenen: number; giden: number; tur: string; yayinda: boolean;
+  // Bu adımda hatalı ayrılıp kabul ya da şartlı kabul edilen parça; sağlam sayımda yoktur ama sonraki adıma geçer.
+  kabul: number;
+  // Hatalı kararının aynı emirde açtığı adım: 'karar' (kontrol, rework) rotanın öncülü değildir, 'tekrar' adımı yeniden yapar.
+  hataliRolu: 'karar' | 'tekrar' | null }
 export interface Emir { id: number; no: string; adet: number; durum: string; surum: number; ustId: number | null;
   // Kolun birleştiği emir; birleşen kol iptal görünür, saydığı parça bu emrindir.
   birlestigiId: number | null; isler: Is[] }
@@ -64,6 +68,9 @@ export async function durumOku(vt: DenetciVt): Promise<Durum> {
     SELECT i.id, i.uretim_emri_id AS "emirId", i.op_no AS "opNo", i.sira, i.durum, i.surum, i.istasyon_id AS "istasyonId", m.kod AS "makineKod", s.kod AS "istasyonKod",
       i.fason_firma_id AS "fasonFirmaId", i.tur, COALESCE(i.saglam_adet, y.saglam, 0)::int AS saglam,
       (GREATEST(COALESCE(i.saglam_adet, 0), COALESCE(y.saglam, 0)) + COALESCE(y.oteki, 0) + COALESCE((SELECT sum(h.adet) FROM uretim_emirleri_hatali_kaydi h WHERE h.is_emri_id = i.id AND h.iptal_zamani IS NULL), 0))::int AS islenen,
+      COALESCE((SELECT sum(h.adet)::int FROM uretim_emirleri_hatali_kaydi h WHERE h.is_emri_id = i.id AND h.iptal_zamani IS NULL AND h.karar IN ('kabul', 'sartli_kabul')), 0) AS kabul,
+      CASE WHEN EXISTS (SELECT FROM uretim_emirleri_hatali_kaydi h WHERE h.tekrar_is_emri_id = i.id) THEN 'tekrar'
+        WHEN EXISTS (SELECT FROM uretim_emirleri_hatali_kaydi h WHERE i.id IN (h.kalite_is_emri_id, h.rework_is_emri_id) AND h.hedef_emir_id = h.uretim_emri_id) THEN 'karar' END AS "hataliRolu",
       EXISTS (SELECT FROM arkon_belge b WHERE b.depo = 'pkgs' AND b.kimlik = 'tmi-ie-' || i.id AND b.govde->>'status' = 'published') AS yayinda,
       COALESCE((SELECT sum(CASE f.yon WHEN 'gidis' THEN f.adet ELSE -f.adet END)::int FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = i.id), 0) AS giden
     FROM uretim_emirleri_is_emri i LEFT JOIN makine m ON m.id = i.makine_id LEFT JOIN istasyon s ON s.id = i.istasyon_id

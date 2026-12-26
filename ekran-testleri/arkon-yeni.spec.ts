@@ -273,46 +273,32 @@ test.describe('A1 Operatör', () => {
       expect(ag.hatalar).toEqual([]);
     });
 
-    // 3392 a madde 2: istasyon yönetimi olmayan operatör istasyon değiştirmez ve cihazı yere bağlamaz; bağlama penceresi ona hiç açılmaz.
-    test('operatör istasyon değiştirmez: "Bu istasyona geç" ve "Bu cihazı yere bağla" yok', async ({ page, ag, ac }) => {
+    // İstasyon yönetimi olmayan operatör cihazın istasyonunu değiştirmez; pencere ona hiç açılmaz.
+    test('operatör istasyon değiştirmez: "Bu istasyona geç" ve "Cihazın istasyonu" yok', async ({ page, ag, ac }) => {
       await ac900(page, ac, 1);
       const kutu = page.getByTitle('İstasyon ve makine · dokununca seçilir').or(page.getByTitle('Makine · dokununca seçilir')).first();
       if (await kutu.count()) await kutu.click();
-      await expect(page.getByRole('dialog', { name: 'Bu cihazı yere bağla' })).toHaveCount(0);
+      await expect(page.getByRole('dialog', { name: 'Cihazın istasyonu' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Cihazın istasyonu' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Bu istasyona geç' })).toHaveCount(0);
       expect(yazmalar(ag.yazmalar)).toEqual([]);
       expect(ag.hatalar).toEqual([]);
     });
 
-    // 3392 a madde 1: istasyon yönetimi olan kişi cihazı iki adımda bağlar; genişte iki sütun yan yana ve birbirine binmez, "Bağla"
-    // makine seçilene kadar pasiftir, pencere yana taşmaz. Bağlanmadan kapatılır: yazma gitmez.
-    test.describe('cihazı yere bağlama', () => {
+    // İstasyon yönetimi olan kişi yalnız istasyon seçer; makine sorulmaz, pencere yana taşmaz. Kaydedilmeden kapatılır: yazma gitmez.
+    test.describe('cihazın istasyonu', () => {
       test.use({ hesap: 'ornek.yonetici' });
-      test('iki sütun yan yana, Bağla makine seçilene kadar pasif; dar ekranda adım adım', async ({ page, ag, ac }) => {
+      test('yalnız istasyon seçilir, makine sorulmaz', async ({ page, ag, ac }) => {
         await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
         await ac900(page, ac, 1);
         await page.locator('button.tc-ay1-istasyon, button.tc-ay1-yer').first().click();
-        const pencere = page.getByRole('dialog', { name: 'Bu cihazı yere bağla' });
+        const pencere = page.getByRole('dialog', { name: 'Cihazın istasyonu' });
         await expect(pencere).toBeVisible();
         const istasyon = pencere.getByRole('radiogroup', { name: 'İstasyon' });
-        await istasyon.getByRole('radio').first().click();
-        const bagla = pencere.getByRole('button', { name: 'Bağla' });
-        if (await pencere.getByRole('list', { name: 'Adımlar' }).count()) {
-          // Dar ekran: makineli istasyonda İleri, makinesizde doğrudan Bağla.
-          await expect(bagla.or(pencere.getByRole('button', { name: 'İleri' })).first()).toBeEnabled();
-        } else {
-          const sutunlar = await pencere.locator('.tc-ay1-yer-sutun').evaluateAll((ss) => ss.map((x) => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
-          const m = JSON.stringify(sutunlar);
-          expect(sutunlar.length, m).toBe(2);
-          const [a, c] = [sutunlar[0]!, sutunlar[1]!];
-          expect(a[0]! < c[2]! && c[0]! < a[2]! && a[1]! < c[3]! && c[1]! < a[3]!, m).toBe(false);
-          const makine = pencere.getByRole('radiogroup', { name: 'Makine' });
-          if (await makine.count()) {
-            await expect(bagla).toBeDisabled();
-            await makine.getByRole('radio').first().click();
-          }
-          await expect(bagla).toBeEnabled();
-        }
+        await expect(istasyon.getByRole('radio', { checked: true })).toContainText('ORN-TORNA-1');
+        await istasyon.getByRole('radio', { name: /ORN-FREZE-1/ }).click();
+        await expect(pencere.getByRole('radiogroup', { name: 'Makine' })).toHaveCount(0);
+        await expect(pencere.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
         expect(await pencere.evaluate((p) => p.scrollWidth - p.clientWidth)).toBeLessThanOrEqual(0);
         await pencere.getByRole('button', { name: 'Vazgeç' }).click();
         await expect(pencere).toHaveCount(0);

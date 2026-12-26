@@ -152,6 +152,14 @@
 .tc-ay1-izin { text-align: center; }
 .tc-ay1-bekletme-notu { display: flex; align-items: flex-start; gap: var(--b-2); margin: 0; color: var(--muted); font-size: var(--yazi-s); font-weight: 700; overflow-wrap: anywhere; }
 .tc-ay1-bekletme-notu > svg { flex: none; }
+.tc-ay1-baslayacak { display: flex; align-items: center; justify-content: center; gap: var(--b-2); margin: 0; color: var(--ink); font-size: var(--yazi-s); font-weight: 700; overflow-wrap: anywhere; }
+.tc-ay1-baslayacak > svg { flex: none; }
+.tc-ay1-baslayacak[data-uyari] > svg { color: var(--hold); }
+/* Telefonda yazı geniş tuşun içindedir: alt bölge uzamaz, sayaç ve tüpler ilk ekranda kalır. */
+.tc-ay1-tektus-dugme[data-iki-satir] { flex-direction: column; }
+.tc-ay1-tektus-ad { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-ay1-tektus-dugme .tc-ay1-baslayacak { color: inherit; line-height: 1.1; }
+.tc-ay1-tektus-dugme .tc-ay1-baslayacak > svg { color: inherit; }
 
 /* "Şimdi" kartı */
 .tc-ay1-gorev {
@@ -1458,25 +1466,15 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
   .tc-ay1-genis .tc-ay1-sayac .tc-ay1-tus { white-space: nowrap; }
 }
 
-/* 3392 a: cihazı yere bağlama. Geniş ekranda iki sütun (1 İstasyon, 2 Makine), dar ekranda adım adım. */
+/* Cihazın istasyonu: istasyon listesi. */
 .tc-ay1-yer-bagla { display: grid; gap: var(--b-3); }
 .tc-ay1-yer-bagla > p { margin: 0; }
-.tc-ay1-yer-sutunlar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--b-4); align-items: start; }
-.tc-ay1-yer-sutun { display: grid; gap: var(--b-2); min-inline-size: 0; }
-.tc-ay1-yer-sutun[data-pasif] { opacity: 0.5; }
-.tc-ay1-yer-sutun h3 { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-s); color: var(--muted); text-transform: uppercase; letter-spacing: var(--harf-aralik-06); }
-.tc-ay1-yer-sutun > p { margin: 0; }
-.tc-ay1-yer-no {
-  display: inline-grid; place-items: center; inline-size: var(--b-5); block-size: var(--b-5); border-radius: var(--yari-tam);
-  background: var(--ink); color: var(--panel-solid); font-size: var(--yazi-xs); letter-spacing: 0;
-}
-.tc-ay1-yer-no[data-tamam] { background: var(--run); }
 .tc-ay1-yer-liste { display: grid; gap: var(--b-2); }
 .tc-ay1-yer-oge {
   display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma-ana); padding: var(--b-2) var(--b-3); inline-size: 100%;
   border: var(--cizgi) solid var(--edge); border-radius: var(--yari-3); background: var(--panel-solid); color: var(--ink); font: inherit; text-align: start; cursor: pointer;
 }
-.tc-ay1-yer-oge > span:not(.tc-ay1-yer-rozet) { display: grid; flex: 1; min-inline-size: 0; }
+.tc-ay1-yer-oge > span { display: grid; flex: 1; min-inline-size: 0; }
 .tc-ay1-yer-oge b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-ay1-yer-oge small { color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .tc-ay1-yer-oge[data-secili] { border-color: var(--ink); background: var(--ink); color: var(--panel-solid); }
@@ -1487,12 +1485,6 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
 .tc-ay1-yer-oge[data-secili] .tc-ay1-etiket { border-color: currentcolor; color: inherit; }
 .tc-ay1-yer-oge:disabled:not([data-secili]) { opacity: 0.6; cursor: default; }
 .tc-ay1-yer-oge:focus-visible { outline: var(--cizgi) solid var(--hazard-ink); outline-offset: var(--cizgi-ince); }
-.tc-ay1-yer-rozet { padding: 0 var(--b-2); border: var(--cizgi-ince) solid var(--hold); border-radius: var(--yari-tam); color: var(--hold); font-size: var(--yazi-xs); font-weight: 700; white-space: nowrap; }
-.tc-ay1-yer-adimlar { display: flex; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
-.tc-ay1-yer-adimlar > li { flex: 1; padding: var(--b-2); border-radius: var(--yari-2); background: var(--panel2); color: var(--muted); text-align: center; font-weight: 600; }
-.tc-ay1-yer-adimlar > li[aria-current="step"] { background: var(--hazard); color: var(--on-hazard); }
-.tc-ay1-yer-adimlar > li[data-tamam] { color: var(--run); }
-@media (max-width: 699px) { .tc-ay1-yer-sutunlar { grid-template-columns: 1fr; } }
 
 /* 3392 a madde 6: kişinin çalışan işleri İşler listesinin "Benim işlerim" süzgecindedir. */
 .tc-ay1-islerim { display: grid; gap: var(--b-2); }
@@ -1514,8 +1506,6 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
 .tc-ay1-kart-iste > b { font-size: var(--yazi-l); }
 .tc-ay1-kart-iste > p { margin: 0; }
 .tc-ay1-kart-iste > small { color: var(--muted); }
-.tc-ay1-plan-farki { display: flex; gap: var(--b-2); align-items: flex-start; margin: 0; color: var(--ink); }
-.tc-ay1-plan-farki > svg { color: var(--hold); flex: none; }
 /* 3388 a: depo istasyonunda stok işleri sekmeleri; seçilen iş üretim terminalinin düzeninde açılır (DepoTerminali). */
 .tc-ay1-depo-sekmeler { display: flex; gap: var(--b-1); padding: var(--b-1); border-radius: var(--yari-2); background: var(--panel2); overflow-x: auto; }
 .tc-ay1-depo-sekmeler > button {
@@ -2057,6 +2047,11 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
   .tc-ay1-genis .tc-ay1-f-sag > .tc-ay1-tuslar:not([data-grup]) { grid-template-rows: minmax(var(--dokunma-ana), 3fr) minmax(var(--dokunma-ana), 2fr); }
   .tc-ay1-genis .tc-ay1-f-sag > .tc-ay1-tuslar:not([data-grup]) > .tc-ay1-tus { flex-direction: row; gap: var(--b-2); }
   .tc-ay1-genis .tc-ay1-f-sag > .tc-ay1-tuslar:not([data-grup]) > .tc-ay1-tus[data-tur="iyi"] { font-size: var(--yazi-2xl); }
+}
+/* Başlamamış işte sayım tuşları kapalıdır: alçak ekranda onlar kısalır, düğmelerin altındaki makine yazısı tuşları üst üste bindirmez. */
+@media (max-height: 900px) {
+  .tc-ay1-genis .tc-ay1-f-sag:has(> .tc-ay1-baslayacak) > .tc-ay1-tuslar:not([data-grup]) { grid-template-rows: minmax(var(--dokunma), 3fr) minmax(var(--dokunma), 2fr); }
+  .tc-ay1-genis .tc-ay1-f-sag:has(> .tc-ay1-baslayacak) > .tc-ay1-tuslar:not([data-grup]) > .tc-ay1-tus { flex-direction: row; gap: var(--b-2); }
 }
 /* İş sürerken (sayım tuşu ya da büyük Devam et açık) durum düğmeleri geri plandadır: ana düğme (Durdur) de öteki ikisi gibi çerçeveli, gölgesiz, halesiz. */
 .tc-ay1-genis .tc-ay1-f-sag:has(.tc-ay1-tus:is([data-tur="iyi"], [data-tur="devam"]):not(:disabled), [data-hedef-doldu]) .tc-orb-ana {

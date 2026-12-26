@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { adayMakineleriAlaniniEkle, ayniIstasyonAdayKodlari, calisilanMakineKodlari, calisilanMakinelerAlaniniEkle } from './kurallar.ts';
 
-// 4549 D3: iş emrinin aynı istasyondaki aday makineleri pakette `tmi.adayMakineleri`dir; terminal (makineninIsiMi) bununla süzer.
+// 4549 D3: iş emrinin aynı istasyondaki aday makineleri pakette `tmi.adayMakineleri`dir; terminal (emirdeSeciliMakineler) bununla süzer.
 describe('arkon aday makineleri alanı (4549 D3, saf)', () => {
   test('aday varsa tmi alanı eklenir, öteki tmi alanları korunur; aday yoksa gövde aynı kalır', () => {
     const govde = { id: 'tmi-1', mc: 'ORN-M1', tmi: { isEmriId: 1, kuyruk: { sira: 2 } } };

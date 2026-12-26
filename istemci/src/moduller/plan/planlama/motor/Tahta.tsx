@@ -17,7 +17,7 @@ import { SecimPaneli } from './secim/SecimPaneli.tsx';
 import { ozetVerisi, type BolgeKimligi } from './ozet/veri.ts';
 import { Cubuk } from './ust/Cubuk.tsx';
 import { Gorunum, type TahtaGorunumu } from './ust/Gorunum.tsx';
-import { nabizDurumu } from './ust/nabiz.ts';
+import { emirDurumuEksigi, nabizDurumu } from './ust/nabiz.ts';
 import { nabizYazmalari, PlanSeridi } from './ust/PlanSeridi.tsx';
 import './motor.css';
 import { useAn } from './saat.ts';
@@ -143,7 +143,7 @@ function Tahta(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi }) {
   return (
     <div className="tc-pym" data-gorunum={gorunum}>
       <Cubuk plan={!!p} guncel={guncel} planYaz={yetki.planYaz} nabiz={nabiz} nabizAcik={nbAcik} nabizAc={nabizAc}
-        ozeteGit={() => gorunumSec('genel')} refSec={refSec} sabitle={sabitle} sabitAd={sabitAd} planKur={planKur} bekleyenUygula={bekleyenUygula} olaylar={c.olaylar} ek={degisiklikEki} />
+        ozeteGit={() => gorunumSec('genel')} refSec={refSec} sabitle={sabitle} sabitAd={sabitAd} planKur={planKur} bekleyenUygula={bekleyenUygula} olaylar={c.olaylar} ek={degisiklikEki} emirEksigi={emirDurumuEksigi(o.depo)} />
       <div className="tc-pym-govde">
         <div className="tc-pym-govde-ana">
           {gorunum === 'atolye' && p ? (

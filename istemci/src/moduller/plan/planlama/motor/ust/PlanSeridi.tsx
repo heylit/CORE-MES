@@ -8,7 +8,7 @@ import type { CalismaKomutu } from '../../kayit.ts';
 import { useBekleyenUygula, usePlanKur } from '../coz.ts';
 import { bekleyenSiparisler, bitenler, derle, girdiKur, planOku, plandanBitenler, simdiSaati, type OkunanPlan } from '../kurallar.ts';
 import { Cubuk } from './Cubuk.tsx';
-import { nabizDurumu, sabitReferans, type NabizDurumu } from './nabiz.ts';
+import { emirDurumuEksigi, nabizDurumu, sabitReferans, type NabizDurumu } from './nabiz.ts';
 import { planDisiKisaYazisi, planDisiOzeti, planDisiTerminYazisi } from '../../siparis/plan-disi.ts';
 import type { SeritYuvaBaglari } from './yuva.ts';
 import '../motor.css';
@@ -55,7 +55,7 @@ export function PlanSeridi(o: PlanlamaEkranOzellikleri & { gorunum: PlanlamaGoru
   return (
     <div className="tc-pym" data-serit="">
       <Cubuk plan={!!p} guncel={c ? planGuncel(c) : false} planYaz={o.yetki.planYaz} nabiz={nabiz} nabizAcik={acik} nabizAc={setAcik}
-        ozeteGit={() => { o.git('kokpit'); }} planKur={planKur} bekleyenUygula={bekleyenUygula} kokpiteGit={kokpiteGit} planDisi={planDisi} olaylar={c?.olaylar ?? []} yuva={o.yuva ?? null} {...y} />
+        ozeteGit={() => { o.git('kokpit'); }} planKur={planKur} bekleyenUygula={bekleyenUygula} kokpiteGit={kokpiteGit} planDisi={planDisi} emirEksigi={emirDurumuEksigi(o.depo)} olaylar={c?.olaylar ?? []} yuva={o.yuva ?? null} {...y} />
     </div>
   );
 }

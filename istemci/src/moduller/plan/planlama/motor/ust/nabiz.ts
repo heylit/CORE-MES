@@ -1,5 +1,6 @@
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
+import type { PlanlamaDeposu } from '../../veri.ts';
 import {
   degisenIs, donemAraligi, donemEtiketi, donemKumesi, donemYaz, nabizFarki, nabizOlc, nabizReferansi, nabizTarihcesi, saatYazi,
   type Derleme, type Donem, type NabizGostergesi, type NabizReferansi, type OkunanPlan,
@@ -52,6 +53,10 @@ export function nabizDurumu(c: PlanlamaCalismasi, p: OkunanPlan, cx: Derleme, do
   }
   return { donemYazi: donemYaz(c.D, donem, r), etiket: donemEtiketi(donem, kayma), ref, surum: tarihce.length, cur, kar, ozet, egri, gecBekleyen: o.gecikenler.filter((id) => bekleyen.has(id)).length };
 }
+
+// İş emri durumu gelmeyince nabız kayıtlı plandan hesaplanır: biten iş plandan tahmin edilir, bekletilen siparişin sayısı bilinmez.
+export const emirDurumuEksigi = (depo: Pick<PlanlamaDeposu, 'durum' | 'durumYetkisiz'>): string | null =>
+  (depo.durum !== null ? null : depo.durumYetkisiz === true ? 'iş emirlerini görme yetkiniz yok' : 'iş emri durumu alınamadı');
 
 // Sürüm eğrisinin noktaları (nbEgri): 64 x 18 kutu.
 export function egriNoktalari(l: number[]): { noktalar: string; son: number } {

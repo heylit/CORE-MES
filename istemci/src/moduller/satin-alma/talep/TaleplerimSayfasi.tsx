@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { DurumKutusu, SayfaBasligi, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { EksikKaynaklar, gelmeyenKaynaklar, SayfaBasligi, useBildirim, type EkranKaynagi } from '../../../ortak/arayuz/index.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { LogoSenkronDugmesi, useLogoBekleyenleri } from '../../logo/disari.ts';
 import { useLogoDegisinceYenile } from '../ekran/logo-satiri.tsx';
 import { LogoTalepBelgesi } from './LogoTalepBelgesi.tsx';
 import { useOnTalepYoksay } from './OnTalepler.tsx';
-import { TalepListesi, type Durum } from './TalepListesi.tsx';
+import { TalepListesi, type Durum, type TalepKaynagi } from './TalepListesi.tsx';
 import { TalepSayfasi } from './TalepSayfasi.tsx';
 import { useSilinenTalepler } from './silinen-talep.ts';
 import { useTalepFormu } from './TalepFormu.tsx';
@@ -96,6 +96,11 @@ export function TaleplerimSayfasi() {
       </div>
     );
   }
+  const kaynaklar: EkranKaynagi<TalepKaynagi>[] = [
+    { anahtar: 'talep', ad: 'Talepler', sorgu: talepler },
+    ...(onTalepGorur ? [{ anahtar: 'on' as const, ad: 'Ön talepler', sorgu: onTalepler }] : []),
+    ...(okur ? [{ anahtar: 'logo' as const, ad: "Logo'dan eksik gelen talepler", sorgu: bekleyenler }] : []),
+  ];
   const logoKayitNo = Number(adres.get('logo') ?? '');
   if (okur && Number.isSafeInteger(logoKayitNo) && logoKayitNo > 0) {
     return (
@@ -112,8 +117,8 @@ export function TaleplerimSayfasi() {
         {...(okur ? {
           ek: <LogoSenkronDugmesi tur="satin-alma-talebi" turIster={yazar} tazeleniyor={talepler.isFetching} yenilendi={listeyiTazele} tabloda={() => { durumYaz('logo-eksik'); }} />,
         } : {})} />
-      {bekleyenler.isError && <DurumKutusu durum="hata" mesaj="Logo'dan eksik gelen talepler alınamadı" hata={bekleyenler.error} yenile={() => { void bekleyenler.refetch(); }} />}
-      <TalepListesi talepler={liste} onTalepler={onTalepGorur ? (onTalepler.data?.onTalepler ?? []) : []} yukleniyor={talepler.isPending}
+      <EksikKaynaklar kaynaklar={kaynaklar} etkisi="Liste eksiktir." />
+      <TalepListesi talepler={liste} onTalepler={onTalepGorur ? (onTalepler.data?.onTalepler ?? []) : []} yukleniyor={talepler.isPending} gelmeyen={gelmeyenKaynaklar(kaynaklar)}
         durum={durum} durumYaz={durumYaz}
         logo={bekleyenler.data ? { veri: bekleyenler.data, belgeAc: (b) => { adresYaz({ logo: String(b.logoKayitNo) }); }, tazele: listeyiTazele } : null}
         sec={(t) => seciliYaz(t.id)} cevir={onTalepGorur ? (l) => form.yeni(l) : null} yoksay={onTalepGorur ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />

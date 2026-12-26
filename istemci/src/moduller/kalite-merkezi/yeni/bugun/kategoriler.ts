@@ -23,12 +23,13 @@ export const kategori = (a: KategoriAnahtari): Kategori => KATEGORILER.find((k) 
 
 export const TUMU = 'tumu';
 
-// Çipler: Tümü ve yalnız satırı olan kategoriler, sayılarıyla (boş kategori çipi süzülünce boş tablo verirdi).
-export function kategoriCipleri(satirlar: readonly { kategori: KategoriAnahtari }[]): { deger: string; baslik: string; simge: SimgeAdi }[] {
+// Çipler: Tümü ve yalnız satırı olan kategoriler, sayılarıyla (boş kategori çipi süzülünce boş tablo verirdi). Kaynağı gelmeyen kategorinin
+// ve toplamın sayısı yazılmaz.
+export function kategoriCipleri(satirlar: readonly { kategori: KategoriAnahtari }[], sayisiBilinmeyen: ReadonlySet<KategoriAnahtari> = new Set()): { deger: string; baslik: string; simge: SimgeAdi }[] {
   const sayi = new Map<KategoriAnahtari, number>();
   for (const s of satirlar) sayi.set(s.kategori, (sayi.get(s.kategori) ?? 0) + 1);
   return [
-    { deger: TUMU, baslik: `Tümü ${String(satirlar.length)}`, simge: 'list' },
-    ...KATEGORILER.filter((k) => sayi.has(k.anahtar)).map((k) => ({ deger: k.anahtar, baslik: `${k.ad} ${String(sayi.get(k.anahtar))}`, simge: k.simge })),
+    { deger: TUMU, baslik: sayisiBilinmeyen.size > 0 ? 'Tümü' : `Tümü ${String(satirlar.length)}`, simge: 'list' },
+    ...KATEGORILER.filter((k) => sayi.has(k.anahtar)).map((k) => ({ deger: k.anahtar, baslik: sayisiBilinmeyen.has(k.anahtar) ? k.ad : `${k.ad} ${String(sayi.get(k.anahtar))}`, simge: k.simge })),
   ];
 }

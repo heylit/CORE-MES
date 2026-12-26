@@ -3562,7 +3562,7 @@ export function bekletmeAlaniniEkle(govde: Record<string, unknown>, neden: strin
 }
 
 // 4549 D3: iş emrinin birincille aynı istasyondaki aday makineleri `tmi.adayMakineleri`dir; makineye bağlı terminal işi bu makinelerde de
-// gösterir (makineninIsiMi). Aday yoksa alan yazılmaz.
+// gösterir (emirdeSeciliMakineler). Aday yoksa alan yazılmaz.
 // Pakete giren aday makine kodları: yalnız işin istasyonundaki, birincil olmayan, aktif (haritada bulunan) makineler; başka istasyondaki aday
 // plan seçeneğidir, terminalde görünmez (Risk 4549 tur 3 a).
 export function ayniIstasyonAdayKodlari(

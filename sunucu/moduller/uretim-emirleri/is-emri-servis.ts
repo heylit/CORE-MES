@@ -826,9 +826,10 @@ export interface EmirDilimiSatiri {
 
 // Seçim verilirse kapalı emirlerden yalnız son `kapaliGun` günde kapananlar ve `dahil` kimlikleri gelir (2216-1 a: planlama kaynağı).
 // Gelen emrin üst emri ve birleştiği emir de gelir: ekran emir ağacını ve birleşmeyi bunlarla kurar.
+// 'acik' (5176): yalnız bitmemiş ve iptal edilmemiş emirler, bağlısı eklenmeden.
 export interface EmirDilimiSecimi { kapaliGun: number; dahil: readonly number[] }
-async function dilimEmirleri(db: Db, secim: EmirDilimiSecimi | undefined): Promise<UstEmirSatiri[]> {
-  if (secim === undefined) return s.ustEmirler(db, false);
+async function dilimEmirleri(db: Db, secim: EmirDilimiSecimi | 'acik' | undefined): Promise<UstEmirSatiri[]> {
+  if (secim === undefined || secim === 'acik') return s.ustEmirler(db, false, null, secim === undefined);
   const emirler = await dilimUstEmirleri(db, secim.kapaliGun, secim.dahil);
   const olan = new Set(emirler.map((e) => e.id));
   for (let eksik = baglilar(emirler, olan); eksik.length > 0; eksik = baglilar(emirler, olan)) {
@@ -845,14 +846,13 @@ const canliDiger = (x: s.AdimSayaci | undefined): Pick<EmirDilimiSatiri['isEmirl
 const baglilar = (emirler: readonly UstEmirSatiri[], olan: ReadonlySet<number>): number[] =>
   [...new Set(emirler.flatMap((e) => [e.ustEmirId, e.birlestigiEmirId]).filter((id): id is number => id !== null && !olan.has(id)))];
 
-export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi): Promise<EmirDilimiSatiri[]> {
+export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi | 'acik'): Promise<EmirDilimiSatiri[]> {
   const emirler = await dilimEmirleri(db, secim);
   const isEmirleri = await s.isEmirleriGetir(db, emirler.map((e) => e.id));
-  const emreGore = new Map<number, IsEmriSatiri[]>();
-  for (const i of isEmirleri) emreGore.set(i.uretimEmriId, [...(emreGore.get(i.uretimEmriId) ?? []), i]);
+  const emreGore = grupla(isEmirleri, (i) => i.uretimEmriId);
   const calisanlar = isEmirleri.filter((i) => i.durum === 'calisiyor').map((i) => i.id);
   const sayaclar = new Map((await s.adimSayaclariGetir(db, calisanlar)).map((x) => [x.isEmriId, x]));
-  const bilesenler = await s.bilesenleriGetir(db, isEmirleri.map((i) => i.id));
+  const bilesenler = grupla(await s.bilesenleriGetir(db, isEmirleri.map((i) => i.id)), (b) => b.isEmriId);
   const dugumler = new Map((await s.dugumleriGetir(db, emirler.map((e) => e.id))).map((d) => [d.isEmriId, d]));
   const opNolari = new Map(isEmirleri.map((i) => [i.id, i.opNo]));
   const simdi = Date.now();
@@ -874,7 +874,7 @@ export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi): Promise<Emir
       id: i.id, sira: i.sira, opNo: i.opNo, durum: i.durum, saglamAdet: i.saglamAdet, canliAdet: i.durum === 'calisiyor' ? sayaclar.get(i.id)?.saglam ?? 0 : null,
       ...canliDiger(i.durum === 'calisiyor' ? sayaclar.get(i.id) : undefined),
       ad: i.ad, operasyonTipiId: i.operasyonTipiId, kaynak: mevcutKaynak(i), istasyonId: i.istasyonId, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk,
-      terminGun: i.terminGun, bilesenler: bilesenler.filter((b) => b.isEmriId === i.id).map((b) => ({ malzemeId: b.malzemeNo, miktar: b.miktar, fireYuzde: b.fireYuzde })),
+      terminGun: i.terminGun, bilesenler: (bilesenler.get(i.id) ?? []).map((b) => ({ malzemeId: b.malzemeNo, miktar: b.miktar, fireYuzde: b.fireYuzde })),
       tur: i.tur,
       dugum: dugumOf(i.id),
       onculler: i.onculler === null ? null : i.onculler.flatMap((o) => { const op = opNolari.get(o.id); return op === undefined ? [] : [{ opNo: op }]; }),

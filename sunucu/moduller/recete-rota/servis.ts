@@ -546,13 +546,15 @@ const revizyonStatuleriAnahtari = (revizyonId: number) => `revizyon-statuleri:${
 async function statuKimligi(db: Db, kaynakAdim: string, revizyonId: number | null): Promise<number | null> {
   const okunan = revizyonId === null ? undefined
     : (await islemBellegi(db))?.get(revizyonStatuleriAnahtari(revizyonId)) as Promise<ReadonlyMap<string, number>> | undefined;
-  return okunan === undefined ? sorgular.statuKimligi(db, kaynakAdim, revizyonId) : (await okunan).get(kaynakAdim) ?? null;
+  const id = okunan === undefined ? undefined : (await okunan).get(kaynakAdim);
+  // Yazma işleminde satır toplu okumadan sonra açılmış olabilir.
+  return id ?? (okunan !== undefined && await saltOkunurBellek(db) !== null ? null : sorgular.statuKimligi(db, kaynakAdim, revizyonId));
 }
 
 // Çok emrin adım statüsünü ve çıktısını soracak okuma, emirleri baştan tek seferde okutur: yoksa her emir özetini, adımlarını, rotasını ve
-// statüsünü ayrı sorar ve sorgu sayısı emir sayısıyla büyür. İşlem belleğini doldurur; yazma işleminde bellek olmadığından bir şey yapmaz.
+// statüsünü ayrı sorar ve sorgu sayısı emir sayısıyla büyür. İşlem ya da kapsam belleğini doldurur; bellek yoksa bir şey yapmaz.
 export async function sayimCozumunuHazirla(db: Db, uretimEmriIdleri: readonly number[]): Promise<void> {
-  const bellek = await saltOkunurBellek(db);
+  const bellek = await islemBellegi(db);
   const yeni = [...new Set(uretimEmriIdleri)].filter((id) => bellek !== null && !bellek.has(emirOzetiAnahtari(id)));
   if (bellek === null || yeni.length === 0) return;
   const ozetler = await uretimEmriOzetleri(db, yeni);
