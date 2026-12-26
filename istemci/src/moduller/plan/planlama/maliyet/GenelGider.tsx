@@ -5,9 +5,7 @@ import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { GiderSayfasi } from './asil/GiderSayfasi.tsx';
 import { amortFormu, amortismanEksik, kalemDegisFormu, tezBilgiFormu } from './formlar.ts';
-import {
-  anahtarAdi, baslangicMs, genelGiderHesabi, kalemTutari, kisaTl, maliyetSistemi, takvimKur, tl, YOK, type GenelGiderHesabi, type GiderKalemi, type TezgahGiderSatiri,
-} from './kurallar.ts';
+import { anahtarAdi, baslangicMs, genelGiderHesabi, type GenelGiderHesabi, type GiderKalemi, kalemTutari, kaynakSayisi, kisaTl, maliyetSistemi, takvimKur, type TezgahGiderSatiri, tl, YOK } from './kurallar.ts';
 import { hucreKoy, IsiSayfasi, kdOran, yazici, type Acilim, type Hucre, type IsiBos, type IsiSatiri, type IsiVerisi } from './ortak.tsx';
 
 const PARA_KILIDI: IsiBos = { bos: 'Tutarları yalnız maliyet görme yetkisi olanlar görür.', bosSimge: 'lock' };
@@ -24,7 +22,7 @@ export function giderIsisi(c: PlanlamaCalismasi, v: GenelGiderHesabi): IsiVerisi
   const M = maliyetSistemi(D);
   const gr = [...new Set(D.tezgahlar.map((t) => t.grup ?? ''))];
   const ga = grupAdlari(D);
-  const sutunlar = gr.map((g) => ({ k: g, ad: g ? ga[g] ?? g : YOK, alt: `${String(D.tezgahlar.filter((t) => (t.grup ?? '') === g).length)} tezgâh` }));
+  const sutunlar = gr.map((g) => ({ k: g, ad: g ? ga[g] ?? g : YOK, alt: kaynakSayisi(D.tezgahlar.filter((t) => (t.grup ?? '') === g)) }));
   const top = (f: Satir['f'], g: string): number | null => {
     const l = v.tez.filter((z) => (z.tezgah.grup ?? '') === g).map(f).filter((x): x is number => x !== null);
     return l.length ? l.reduce((a, b) => a + b, 0) : null;

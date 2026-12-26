@@ -10,9 +10,10 @@ import { z16 } from './z16.ts';
 import { z17 } from './z17.ts';
 import { z18 } from './z18.ts';
 import { z19 } from './z19.ts';
+import { z20 } from './z20.ts';
 
 // Hata yapan insanın ekrandan yaptıkları; kısa turda yoktur.
-export const HATA_TURU: readonly TiklamaSenaryosu[] = [z2, z9, z10, z12, z16, z17, z18, z19, y8, y13];
+export const HATA_TURU: readonly TiklamaSenaryosu[] = [z2, z9, z10, z12, z16, z17, z18, z19, z20, y8, y13];
 
 // Ayrı turdur, ötekilerden sonra koşar: sayfaları gezen altı pencere makineyi doldurur (yanında basılı tutulan düğme kaçabiliyor), listeler de o
 // zaman doludur.

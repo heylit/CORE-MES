@@ -34,7 +34,7 @@ import { eskiKayitDuzeltCevabi, eskiKayitDuzeltGovdesi, eskiKayitlarCevabi } fro
 import { STOK_ESLEME_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import { devreyeDuzeltCevabi, devreyeDuzeltGovdesi, devreyeFisi, devreyeHareketiCevabi, devreyeHareketiSorgusu } from '#paylasilan/sozlesme/stok.ts';
-import { defterFarklariCevabi, malzemeFisiAyrintiCevabi, malzemeFisiGonderGovdesi, malzemeFisiOzeti, malzemeFisleriCevabi, malzemeFisleriSorgusu } from '#paylasilan/sozlesme/stok.ts';
+import { defterDenetimiCevabi, defterFarklariCevabi, malzemeFisiAyrintiCevabi, malzemeFisiGonderGovdesi, malzemeFisiOzeti, malzemeFisleriCevabi, malzemeFisleriSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { fazlaAyrintisiCevabi, fazlaDogruGovdesi, fazlaSorgusu } from '#paylasilan/sozlesme/fazla.ts';
 import { malKabulSatirlariCevabi, malKabulSatirlariSorgusu } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
 import { irsaliyeBelgeleriCevabi, irsaliyeBelgeParametresi, irsaliyeEkleGovdesi, irsaliyeParametresi } from '#paylasilan/sozlesme/stok-irsaliye.ts';
@@ -332,6 +332,7 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/sayim-duzeltmeleri', yetki: { biri: ['stok.sayim', 'stok.sayim-onayla'] }, sorgu: sonDuzeltmelerSorgusu, cevap: sonDuzeltmelerCevabi, isle: ({ db, sorgu }) => s.sonDuzeltmeler(db, sorgu.gun, sorgu.malzemeId ?? null) }),
   // Gece defter karşılaştırması (1692 a): son turun farkları; eksi bakiye onayı gibi müdürün tutarlılık işidir.
   uc({ yontem: 'GET', yol: '/stok/defter-farklari', yetki: 'stok.eksi-onayla', cevap: defterFarklariCevabi, isle: ({ db }) => s.defterFarklari(db) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/defter-farklari/denetle', yetki: 'stok.eksi-onayla', cevap: defterDenetimiCevabi, isle: ({ db }) => s.defterDenetle(db) }),
   uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/depolar/:id/sayim-esigi', yetki: 'stok.sayim-onayla', parametre: kimlikParametresi, govde: sayimEsigiGovdesi, cevap: sayimFarklariCevabi, isle: ({ db, parametre, govde }) => s.sayimEsigiDegistir(db, parametre.id, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/hareketler/geri-al', yetki: 'stok.geri-al', govde: topluGeriAlGovdesi, cevap: hareketCevabi, isle: ({ db, kullanici, govde }) => { s.eksiOnayiDenetle(kullanici, govde); return s.topluGeriAl(db, kullanici.id, govde); } }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/hareketler/:id/geri-al', yetki: 'stok.geri-al', parametre: kimlikParametresi, govde: geriAlGovdesi, cevap: hareketCevabi, isle: ({ db, kullanici, parametre, govde }) => { s.eksiOnayiDenetle(kullanici, govde); return s.geriAl(db, kullanici.id, parametre.id, govde); } }),

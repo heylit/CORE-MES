@@ -1,6 +1,10 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { uptime } from 'node:os';
+import { lookup as adCoz, type LookupAddress } from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
+import { isIP, type LookupFunction } from 'node:net';
+import { homedir, networkInterfaces, uptime } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { kurumIciMi } from '#cekirdek/kurum-ici.ts';
@@ -92,6 +96,18 @@ export function olayArgumanlari(o: Olay): string[] {
   return ['/T', o.tur, '/ID', o.kimlik, '/L', 'APPLICATION', '/SO', OLAY_KAYNAGI, '/D', o.metin];
 }
 
+function yalinAdres(metin: string, ad: string): URL | { hata: string } {
+  let url: URL;
+  try {
+    url = new URL(metin);
+  } catch {
+    return { hata: `${ad} geçerli bir adres değil.` };
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return { hata: `${ad} http ya da https olmalı.` };
+  if (url.username !== '' || url.password !== '' || url.pathname !== '/' || url.search !== '' || url.hash !== '') return { hata: `${ad} yalnız şema, ad ve kapı taşır.` };
+  return url;
+}
+
 // Vekil adresi yalnız ortam değişkenindedir ve kurum içi olmalıdır (CLAUDE.md kırmızı çizgi); yol, sorgu ve kimlik bilgisi taşımaz.
 export function hedefleriKur(env: NodeJS.ProcessEnv): { hedefler: Hedef[] } | { hata: string } {
   const portMetni = env['TMIV2_PORT']?.trim() || '4100';
@@ -100,16 +116,8 @@ export function hedefleriKur(env: NodeJS.ProcessEnv): { hedefler: Hedef[] } | { 
   const hedefler: Hedef[] = [{ ad: 'sunucu', adres: `http://127.0.0.1:${String(port)}/api/saglik` }];
   const vekil = env['TMIV2_DIS_BEKCI_VEKIL']?.trim() ?? '';
   if (vekil === '') return { hedefler };
-  let url: URL;
-  try {
-    url = new URL(vekil);
-  } catch {
-    return { hata: 'TMIV2_DIS_BEKCI_VEKIL geçerli bir adres değil.' };
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return { hata: 'TMIV2_DIS_BEKCI_VEKIL http ya da https olmalı.' };
-  if (url.username !== '' || url.password !== '' || url.pathname !== '/' || url.search !== '' || url.hash !== '') {
-    return { hata: 'TMIV2_DIS_BEKCI_VEKIL yalnız şema, ad ve kapı taşır.' };
-  }
+  const url = yalinAdres(vekil, 'TMIV2_DIS_BEKCI_VEKIL');
+  if ('hata' in url) return url;
   if (!kurumIciMi(url.hostname)) return { hata: 'TMIV2_DIS_BEKCI_VEKIL kurum içi olmalı (özel IP ya da tek parçalı ad).' };
   hedefler.push({ ad: 'vekil', adres: `${url.origin}/api/saglik` });
   return { hedefler };
@@ -195,10 +203,158 @@ async function tekTur(): Promise<number> {
   return kod;
 }
 
+// ---- Uzak kip (kart 5110): `node araclar/dis-bekci.ts --uzak https://<sunucu adı>:4101` ----
+// Sunucu bilgisayarı kapanınca üstündeki bekçi de susar; bu kip fabrikadaki ikinci bir bilgisayarda koşar. Yalnız verilen adresi
+// yoklar: .env okumaz, kendi makinesini yoklamaz, haberi Windows bildirimiyle gösterir.
+export const UZAK_TARAYICI = 'TMIV2-Uzak-Bekci';
+export type UzakTuru = 'ok' | 'sunucu' | 'ag';
+export interface UzakDurum { tur: UzakTuru; ardArda: number; haber: Exclude<UzakTuru, 'ok'> | null; baslangic: number | null }
+export const BOS_UZAK_DURUM: UzakDurum = { tur: 'ok', ardArda: 0, haber: null, baslangic: null };
+export interface Haber { baslik: string; metin: string }
+
+export function uzakAdres(argumanlar: readonly string[]): { adres: string } | { hata: string } {
+  const [, metin, ...fazla] = argumanlar;
+  if (metin === undefined || fazla.length > 0) return { hata: 'Kullanım: --uzak https://<sunucu adı>:4101' };
+  const url = yalinAdres(metin, 'Adres');
+  if ('hata' in url) return url;
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (host === 'localhost' || host === '::1' || host.startsWith('127.')) return { hata: 'Adres bu bilgisayarı gösteriyor; sunucunun adı ya da IP adresi yazılır.' };
+  // Alan adı çözümlenince denetlenir (kurumIciCoz); sertifika adı yüzünden adres çoğu kurulumda alan adıdır.
+  if (isIP(host) !== 0 && !kurumIciMi(host)) return { hata: 'Adres kurum içi olmalı.' };
+  return { adres: `${url.origin}/api/saglik` };
+}
+
+// Ad kurum dışındaki bir adresi de gösterirse istek hiç çıkmaz: hangisine gidileceği bilinemez.
+export const hepsiKurumIciMi = (adresler: readonly Pick<LookupAddress, 'address'>[]): boolean => adresler.length > 0 && adresler.every((a) => kurumIciMi(a.address));
+export const kurumIciCoz: LookupFunction = (ad, secenek, bitti) => {
+  adCoz(ad, { ...secenek, all: true }, (hata, adresler) => {
+    if (hata !== null) { bitti(hata, ''); return; }
+    const ilk = adresler[0];
+    if (ilk === undefined || !hepsiKurumIciMi(adresler)) { bitti(Object.assign(new Error('Adres kurum dışını gösteriyor'), { code: 'KURUM_DISI' }), ''); return; }
+    if (secenek.all === true) bitti(null, adresler);
+    else bitti(null, ilk.address, ilk.family);
+  });
+};
+
+// Kablo çekilince ya da kablosuz ağ düşünce adres kalmaz; 169.254 ağdan adres alınamadığını gösterir.
+export function agVarMi(arayuzler: ReturnType<typeof networkInterfaces>): boolean {
+  return Object.values(arayuzler).some((liste) => liste?.some((a) => !a.internal && !a.address.startsWith('169.254.') && !a.address.toLowerCase().startsWith('fe80:')) === true);
+}
+
+export function uzakTuru(sonuc: Sonuc, agVar: boolean): UzakTuru {
+  if (sonuc.tur === 'ok') return 'ok';
+  return sonuc.tur === 'cevapsiz' && !agVar ? 'ag' : 'sunucu';
+}
+
+const SERTIFIKA_HATASI = /\b(?:CERT_\w+|\w+_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT\w*|ERR_TLS_CERT_ALTNAME_INVALID)\b/;
+const HABER_METNI: Record<Exclude<UzakTuru, 'ok'>, (neden: string) => Haber> = {
+  sunucu: (neden) => (SERTIFIKA_HATASI.test(neden) ? {
+    baslik: 'CORE MES sunucusunun sertifikası tanınmıyor', metin: `${neden} Sunucu bilgisayarı açık; sertifikanın süresine ve bu bilgisayarda tanındığına bakın.`,
+  } : { baslik: 'CORE MES sunucusu yanıt vermiyor', metin: `${neden} Güncelleme yapılmıyorsa sunucu bilgisayarının açık olduğuna bakın.` }),
+  ag: () => ({ baslik: 'Bu bilgisayar ağa ulaşamıyor', metin: 'CORE MES sunucusunun durumu bilinmiyor. Bu bilgisayarın ağ bağlantısına bakın.' }),
+};
+
+// Her tur tek satır yazar: elle kurarken bozuk adres ilk denemede görülür, haber ancak eşikte çıkar.
+export function turSatiri(sonuc: Sonuc, durum: UzakDurum): string {
+  if (sonuc.tur === 'ok') return 'sunucu yanıt verdi';
+  const neden = durum.tur === 'ag' ? 'bu bilgisayar ağa ulaşamıyor'
+    : sonuc.tur === 'cevapsiz' ? sonuc.neden : sonuc.tur === 'vt-yok' ? 'sunucu veritabanına ulaşamıyor (503)' : `beklenmeyen cevap (${String(sonuc.durum)})`;
+  return `yanıt yok: ${neden}, ${durum.ardArda > ARIZA_ESIGI ? `${String(durum.ardArda)}. tur` : `${String(durum.ardArda)}/${String(ARIZA_ESIGI)}`}`;
+}
+
+// Aynı arıza üst üste ARIZA_ESIGI turda görülünce bir haber, düzelince bir haber; sürerken yinelenmez.
+export function uzakKarar(onceki: UzakDurum, tur: UzakTuru, neden: string, simdi: number): { durum: UzakDurum; haber: Haber | null } {
+  if (tur === 'ok') {
+    const sure = onceki.baslangic === null ? '' : ` Yaklaşık ${String(dakika(simdi - onceki.baslangic))} dakika yanıt alınamadı.`;
+    return { durum: { ...BOS_UZAK_DURUM }, haber: onceki.haber === null ? null : { baslik: 'CORE MES yeniden çalışıyor', metin: `Sunucu yanıt veriyor.${sure}` } };
+  }
+  const ardArda = tur === onceki.tur ? onceki.ardArda + 1 : 1;
+  const durum: UzakDurum = { tur, ardArda, haber: onceki.haber, baslangic: onceki.baslangic ?? simdi };
+  if (ardArda < ARIZA_ESIGI || onceki.haber === tur) return { durum, haber: null };
+  return { durum: { ...durum, haber: tur }, haber: HABER_METNI[tur](neden) };
+}
+
+export function uzakDurumOku(metin: string | null): UzakDurum {
+  try {
+    const d = JSON.parse(metin ?? '') as Partial<UzakDurum>;
+    const gecerli = (d.tur === 'ok' || d.tur === 'sunucu' || d.tur === 'ag') && Number.isInteger(d.ardArda) && (d.haber === null || d.haber === 'sunucu' || d.haber === 'ag')
+      && (d.baslangic === null || Number.isFinite(d.baslangic));
+    return gecerli ? (d as UzakDurum) : { ...BOS_UZAK_DURUM };
+  } catch {
+    return { ...BOS_UZAK_DURUM };
+  }
+}
+
+export function uzakYokla(adres: string, sureMs = YOKLAMA_SURESI_MS): Promise<Sonuc> {
+  return new Promise((coz) => {
+    const istek = (adres.startsWith('https:') ? https : http).get(
+      adres, { lookup: kurumIciCoz, headers: { 'user-agent': UZAK_TARAYICI }, signal: AbortSignal.timeout(sureMs) },
+      (cevap) => { cevap.resume(); coz(sonucCoz(cevap.statusCode ?? null, null)); },
+    );
+    istek.on('error', (hata: NodeJS.ErrnoException) => { coz(sonucCoz(null, hata.name === 'AbortError' || hata.name === 'TimeoutError' ? `${String(sureMs / 1000)} sn içinde cevap yok` : hata.code ?? 'bağlantı kurulamadı')); });
+  });
+}
+
+// Metinler ortam değişkeniyle geçer: komut satırına karışmaz. `reminder` bildirimi kişi kapatana dek ekranda kalır.
+const BILDIRIM_BETIGI = [
+  '$ErrorActionPreference = "Stop"',
+  '[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]',
+  '[void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]',
+  '$x = New-Object Windows.Data.Xml.Dom.XmlDocument',
+  "$x.LoadXml('<toast scenario=\"reminder\"><visual><binding template=\"ToastGeneric\"><text/><text/></binding></visual><actions><action activationType=\"system\" arguments=\"dismiss\" content=\"Tamam\"/></actions></toast>')",
+  "$m = $x.GetElementsByTagName('text')",
+  '[void]$m.Item(0).AppendChild($x.CreateTextNode($env:BEKCI_BASLIK))',
+  '[void]$m.Item(1).AppendChild($x.CreateTextNode($env:BEKCI_METIN))',
+  "$uygulama = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe'",
+  '[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($uygulama).Show((New-Object Windows.UI.Notifications.ToastNotification $x))',
+].join('; ');
+
+function bildirimGoster(h: Haber): Promise<void> {
+  return new Promise((coz, reddet) => {
+    execFile(
+      'powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(BILDIRIM_BETIGI, 'utf16le').toString('base64')],
+      { timeout: 20_000, windowsHide: true, env: { ...process.env, BEKCI_BASLIK: h.baslik, BEKCI_METIN: h.metin } },
+      (hata) => { if (hata) reddet(hata); else coz(); },
+    );
+  });
+}
+
+export interface UzakOrtami { durumDosyasi: string; yaz: (satir: string) => void; yokla: (adres: string) => Promise<Sonuc>; agVar: () => boolean; goster: (h: Haber) => Promise<void>; simdi: () => number }
+const UZAK_ORTAMI: UzakOrtami = {
+  durumDosyasi: path.join(homedir(), 'TMIV2-GUNLUK', 'uzak-bekci-durum.json'), yaz: (s) => { process.stdout.write(`${s}\n`); }, yokla: uzakYokla, agVar: () => agVarMi(networkInterfaces()), goster: bildirimGoster, simdi: () => Date.now(),
+};
+
+// Çıkış kodları tekTur ile aynıdır: 1 adres hatası, 2 bildirim gösterilemedi (sonraki tur yeniden dener).
+export async function uzakTur(argumanlar: readonly string[], o: UzakOrtami = UZAK_ORTAMI): Promise<number> {
+  const kurulum = uzakAdres(argumanlar);
+  if ('hata' in kurulum) {
+    process.stderr.write(`${kurulum.hata}\n`);
+    return 1;
+  }
+  const onceki = uzakDurumOku(existsSync(o.durumDosyasi) ? readFileSync(o.durumDosyasi, 'utf8') : null);
+  const sonuc = await o.yokla(kurulum.adres);
+  const { durum, haber } = uzakKarar(onceki, uzakTuru(sonuc, o.agVar()), sonucMetni({ ad: 'sunucu', adres: kurulum.adres }, sonuc) ?? '', o.simdi());
+  const satir = (metin: string): void => { o.yaz(`${new Date(o.simdi()).toISOString()} [uzak bekçi] ${metin}`); };
+  satir(turSatiri(sonuc, durum));
+  if (haber !== null) {
+    satir(`${haber.baslik}: ${haber.metin}`);
+    try {
+      await o.goster(haber);
+    } catch (hata) {
+      process.stderr.write(`Bildirim gösterilemedi: ${hata instanceof Error ? hata.message : String(hata)}\n`);
+      return 2;
+    }
+  }
+  mkdirSync(path.dirname(o.durumDosyasi), { recursive: true });
+  writeFileSync(o.durumDosyasi, JSON.stringify(durum));
+  return 0;
+}
+
 const dogrudanKosuyor = process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (dogrudanKosuyor) {
   try {
-    process.exitCode = await tekTur();
+    const argumanlar = process.argv.slice(2);
+    process.exitCode = argumanlar[0] === '--uzak' ? await uzakTur(argumanlar) : await tekTur();
   } catch (hata) {
     process.stderr.write(`${hata instanceof Error ? hata.message : String(hata)}\n`);
     process.exitCode = 1;

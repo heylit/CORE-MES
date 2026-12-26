@@ -1,8 +1,8 @@
 import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Dugme, DurumKutusu, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
-import { OLAY_YOK, eskiEkranYolu, useOlayAc, type PlanlamaEkranOzellikleri } from '../gorunumler.ts';
+import { OLAY_YOK, useOlayAc, type PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import { kokpitteGoster } from '../kokpitte.ts';
 import { ekMesaiTezgahiMi, gunYaz, saatYaz } from '../maliyet/kurallar.ts';
 import { Gecis, Sayfa } from '../ortak/sayfa/Sayfa.tsx';
@@ -32,7 +32,7 @@ function Izgara({ l, aralik, boy, kaynak, v, mesaiAcilir, secili, ac }: { l: rea
   const D = v.c.D; const baslik = (x: Aralik): string[] => aralikBasligi(D, x, boy);
   return (
     <>
-      <ul className="tc-ypt-aciklama"><li>Çalışma saatinin dolu yüzdesi. <i data-kd="3">Turuncu</i> dolmak üzere, <i data-kd="4">kırmızı</i> tam dolu; <b>+</b> ek mesai var. Boş hücrede çalışma yok{mesaiAcilir ? '; basınca ek mesai açılır' : ''}.</li>{boy === 'hafta' && kaynak === 'grup' && <li>Yüzde çalışma saatinin tamamına göredir; Uzun dönem yük yüzde {String(Math.round(kullanilabilirlik(D)))} kullanılabilirlikle hesaplar, orada daha yüksek çıkar.</li>}</ul>
+      <ul className="tc-ypt-aciklama"><li>Çalışma saatinin dolu yüzdesi. <i data-kd="3">Turuncu</i> dolmak üzere, <i data-kd="4">kırmızı</i> tam dolu{kaynak !== 'kisi' && <>; <b>+</b> ek mesai var</>}. Boş hücrede çalışma yok{mesaiAcilir ? '; basınca ek mesai açılır' : ''}.</li>{boy === 'hafta' && kaynak === 'grup' && <li>Yüzde çalışma saatinin tamamına göredir; Uzun dönem yük yüzde {String(Math.round(kullanilabilirlik(D)))} kullanılabilirlikle hesaplar, orada daha yüksek çıkar.</li>}</ul>
       <div className="tc-ypt-kap" tabIndex={0} role="group" aria-label={boy === 'gun' ? '14 günlük doluluk' : '8 haftalık doluluk'}>
         <table className="tc-ypt-gunler tc-ypk-izgara" data-boy={boy}>
           <thead><tr><th>{KAYNAK_ADI[kaynak]}</th>{aralik.map((x) => <th key={x.a} data-bugun={x.bugun ? '' : undefined}>{baslik(x).map((p) => <span key={p}>{p}</span>)}</th>)}</tr></thead>
@@ -59,7 +59,7 @@ function Izgara({ l, aralik, boy, kaynak, v, mesaiAcilir, secili, ac }: { l: rea
 }
 
 export function Kapasite(o: PlanlamaEkranOzellikleri) {
-  const v = useKapasiteVerisi(o); const [sorgu, sorguYaz] = useSearchParams(); const git = useNavigate(); const olayAc = useOlayAc();
+  const v = useKapasiteVerisi(o); const [sorgu, sorguYaz] = useSearchParams(); const olayAc = useOlayAc();
   const [suzgec, suzgecYaz] = useState<Suzgec>('hepsi'); const [ara, araYaz] = useState(''); const [acik, acikYaz] = useState<{ id: string; a: number } | null>(null); const [arac, aracYaz] = useState<Arac | null>(null);
   const sure: Sure = sureOku(sorgu.get('sure')); const kaynak = kaynakOku(sorgu.get('kaynak')); const boy: Boy = sure === 'hafta' ? 'hafta' : 'gun';
   const satirlar = useMemo(() => (v === null ? [] : kapasiteSatirlari({ ...v, kaynak, boy })), [v, kaynak, boy]);
@@ -87,8 +87,6 @@ export function Kapasite(o: PlanlamaEkranOzellikleri) {
     ...(o.yetki.planYaz ? [{ anahtar: 'olay', baslik: 'Olay ekle', simge: 'plus' as const, sec: () => { olayAc?.('ariza'); }, ...(olayAc === null ? { pasif: true, pasifNedeni: OLAY_YOK } : {}) }] : []),
     aracOgesi('mesailer', 'Ek mesailer', 'clock'), aracOgesi('kurallar', 'Mesai kuralları ve kişi sayacı', 'book'), aracOgesi('yuk', 'Uzun dönem yük', 'chart'), aracOgesi('malzeme', 'Uzun dönem malzeme ihtiyacı', 'box'),
     ...(sure === 'yil' ? [] : [{ anahtar: 'csv', baslik: 'Listeyi indir (CSV)', simge: 'download' as const, sec: csv }]),
-    { anahtar: 'eski-yuk', baslik: 'Eski görünüm: Yük haritası', simge: 'gauge', sec: () => { void git(eskiEkranYolu('ufuk')); } },
-    { anahtar: 'eski-mesai', baslik: 'Eski görünüm: Ek mesai', simge: 'clock', sec: () => { void git(eskiEkranYolu('mesaiplan')); } },
   ];
   const cip = (k: Suzgec, ad: string) => ({ k, ad, n: satirlar.filter((x) => suzgeceUyar(x, k)).length });
   return (

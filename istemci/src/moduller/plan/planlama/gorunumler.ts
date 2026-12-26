@@ -23,17 +23,15 @@ export const yeniSayfaMi = (x: string): x is YeniSayfa => (YENI_SAYFALAR as read
 type AyarBolumu = Extract<MenuMaddesi, { anahtar: 'ayarlar' }>['bolumler'][number]['yol'];
 export type AyarYeri = AyarBolumu extends `${string}?yer=${infer Y}` ? Y : never;
 export const ayarYolu = (y: AyarYeri): string => `${KOK}/ayarlar?yer=${y}`;
-// Yeni düzenin (5121) yerine geçtiği eski ekranlar ve yeni yerleri. Adresleri kalıcı olarak yeni sayfaya gider; ekranlar o sayfada `?eski=<ad>` ile açık kalır.
+// Yeni düzenin (5121) yerine geçtiği eski ekranlar ve yeni yerleri. Adresleri kalıcı olarak yeni sayfaya gider.
 const ESKI_EKRANLAR = {
   ysiparis: `${KOK}/siparisler`, sevkiyat: `${KOK}/siparisler?bakis=takvim`, denge: `${KOK}/siparisler?bakis=maliyet`,
   malzplan: `${KOK}/malzeme`, terminler: `${KOK}/malzeme?liste=hepsi`, fasonplan: `${KOK}/malzeme?liste=fason`,
   mesaiplan: `${KOK}/kapasite`, ufuk: `${KOK}/kapasite?sure=hafta`, yillik: `${KOK}/kapasite?sure=yil`,
 } as const;
 export type EskiEkran = keyof typeof ESKI_EKRANLAR;
-export type EskiEkranOf<S extends YeniSayfa> = { [E in EskiEkran]: (typeof ESKI_EKRANLAR)[E] extends `${typeof KOK}/${S}${string}` ? E : never }[EskiEkran];
 export const eskiEkranMi = (x: string | undefined | null): x is EskiEkran => x != null && Object.hasOwn(ESKI_EKRANLAR, x);
 const eskiEkranSayfasi = (e: EskiEkran): YeniSayfa => YENI_SAYFALAR.find((s) => ESKI_EKRANLAR[e].split('?')[0] === `${KOK}/${s}`) ?? 'siparisler';
-export const eskiEkranYolu = (e: EskiEkran): string => `${KOK}/${eskiEkranSayfasi(e)}?eski=${e}`;
 // Kalkan Maliyet, Raporlar ve Plan verisi sayfalarının (5121) ve Ayarlar'ın eski bölümlerinin yeni yerleri; '' bölümsüz ya da bölümü bilinmeyen adrestir.
 type EskiBolumler = Readonly<Record<string, string>>;
 const SIPARIS_VERISI = `${KOK}/siparisler?liste=hepsi`;
@@ -147,8 +145,8 @@ const BILESENLER: Record<MenuGorunumu, Pick<GorunumKaydi, 'parca' | 'bilesen'>> 
   plan: { parca: 'P1', bilesen: parca(() => import('./motor/index.tsx'), 'PlanlamaMotoru') },
   kokpit: { parca: 'P7', bilesen: parca(() => import('./kokpit/index.tsx'), 'Kokpit') },
   siparisler: { parca: 'P2', bilesen: parca(() => import('./satis/index.tsx'), 'SatisSiparisleriSayfasi') },
-  malzeme: { parca: 'P4', bilesen: parca(() => import('./tedarik/index.tsx'), 'MalzemeVeFasonSayfasi') },
-  kapasite: { parca: 'P5', bilesen: parca(() => import('./kapasite/index.tsx'), 'KapasiteSayfasi') },
+  malzeme: { parca: 'P4', bilesen: parca(() => import('./tedarik/MalzemeVeFason.tsx'), 'MalzemeVeFason') },
+  kapasite: { parca: 'P5', bilesen: parca(() => import('./kapasite/Kapasite.tsx'), 'Kapasite') },
   ayarlar: { parca: 'P8', bilesen: parca(() => import('./ayarlar/index.tsx'), 'AyarlarVeRaporlar') },
 };
 

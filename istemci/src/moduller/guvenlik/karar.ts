@@ -2,7 +2,7 @@ import type { Alarm, AyarDenetimiCevabi, KorumaCevabi, KorumaDurumu, OzetCevabi,
 import type { SaglikKarari } from '../sistem/disari.ts';
 import { DURUM_ADI, NE_YAPILIR, ONEM_ADI, kaynakMetni, saatMetni, zamanMetni } from './gorunum.ts';
 
-// Sistem ve Güvenlik sayfasının kararları (2231): her konu üç soruya cevap verir (ne oldu, ne demek, ne yapmalı), en önemlisi
+// Sistem Merkezi'nin güvenlik kararları (2231): her konu üç soruya cevap verir (ne oldu, ne demek, ne yapmalı), en önemlisi
 // üstte. Alarm, koruma ve sağlık uyarısı sunucudandır; burada yalnız yöneticinin diline çevrilir, yeni kural yoktur.
 export interface Karar extends SaglikKarari {
   alan: 'Sistem' | 'Güvenlik';
@@ -15,9 +15,9 @@ const SUNUCUNUN_KENDISI = new Set(['127.0.0.1', '::1']);
 interface SinyalMetni { baslik: (a: Alarm) => string; anlam: string; git: Karar['git'] }
 
 const kim = (a: Alarm): string => a.kisiAdi ?? a.kullaniciAdi ?? 'Bir kullanıcı';
-const GIRISLER = { yol: '/guvenlik/girisler', metin: 'Girişleri gör', simge: 'login' } as const;
-const OTURUMLAR = { yol: '/guvenlik/oturumlar', metin: 'Oturumları gör', simge: 'users' } as const;
-const ISTEKLER = { yol: '/guvenlik/reddedilen', metin: 'İstekleri gör', simge: 'eye' } as const;
+const GIRISLER = { yol: '/sistem/guvenlik/girisler', metin: 'Girişleri gör', simge: 'login' } as const;
+const OTURUMLAR = { yol: '/sistem/guvenlik/oturumlar', metin: 'Oturumları gör', simge: 'users' } as const;
+const ISTEKLER = { yol: '/sistem/guvenlik/reddedilen', metin: 'İstekleri gör', simge: 'eye' } as const;
 const DENETIM = { yol: '/denetim', metin: 'Denetim kaydını gör', simge: 'list' } as const;
 
 const SINYAL_METNI: Record<Sinyal, SinyalMetni> = {
@@ -116,8 +116,8 @@ export function korumaKararlari(k: KorumaCevabi): Karar[] {
       anahtar: 'koruma:tarama', alan: 'Güvenlik', ton: 'hata', onem: 'Kritik', alarm: null,
       baslik: 'Güvenlik taraması durdu', ne: tarama.aciklama,
       anlam: 'Tarama durunca yeni parola denemeleri ve şüpheli istekler alarm açmaz.',
-      oneri: 'Bilgi işleme iletin; sunucunun son hataları Koruma durumu sayfasında.',
-      git: { yol: '/guvenlik/koruma', metin: 'Koruma durumu', simge: 'check' },
+      oneri: 'Bilgi işleme iletin; sunucunun son hataları Koruma durumu bölümünde.',
+      git: { yol: '/sistem/guvenlik/koruma', metin: 'Koruma durumu', simge: 'check' },
     });
   }
   return sonuc;
@@ -166,20 +166,14 @@ export interface Olay { anahtar: string; zaman: string | null; ton: 'tamam' | 'u
 
 const GUN_MS = 86_400_000;
 
-// Son 24 saat: alarmlar, sunucunun açılışı ve girişlerin özeti. Zamanı olan en yeniden eskiye, özet en sonda.
-export function olayAkisi(o: OzetCevabi, calismaSuresiSn: number | null, simdi: Date): Olay[] {
+// Son 24 saat: alarmlar ve girişlerin özeti. Zamanı olan en yeniden eskiye, özet en sonda.
+export function olayAkisi(o: OzetCevabi, simdi: Date): Olay[] {
   const olaylar: Olay[] = o.sonAlarmlar
     .filter((a) => simdi.getTime() - new Date(a.sonGoruldu).getTime() <= GUN_MS)
     .map((a) => ({
       anahtar: `alarm:${a.id}`, zaman: a.sonGoruldu, ton: a.durum === 'kapandi' ? 'pasif' : a.onem === 'orta' ? 'uyari' : 'hata',
       baslik: SINYAL_METNI[a.sinyal].baslik(a), alt: `${ONEM_ADI[a.onem]} alarm · ${DURUM_ADI[a.durum]}`,
     }));
-  if (calismaSuresiSn !== null && calismaSuresiSn * 1000 <= GUN_MS) {
-    olaylar.push({
-      anahtar: 'acilis', zaman: new Date(simdi.getTime() - calismaSuresiSn * 1000).toISOString(), ton: 'pasif',
-      baslik: 'Sunucu yeniden açıldı', alt: 'Kapanma nedeni sunucu günlüğündedir.',
-    });
-  }
   olaylar.sort((a, b) => (b.zaman ?? '').localeCompare(a.zaman ?? ''));
   const g = o.girisler;
   olaylar.push({

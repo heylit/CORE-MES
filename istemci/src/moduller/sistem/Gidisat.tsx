@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { MetriklerCevabi, SaatlikCevabi } from '#paylasilan/sozlesme/saglik.ts';
 import { DurumKutusu, Simge, Tablo } from '../../ortak/arayuz/index.ts';
@@ -31,8 +31,8 @@ const UC_SUTUNLARI: readonly Sutun<YavasUc>[] = [
 ];
 
 // Bugünkü yedi ölçü (1664, prototip 1673 a) sade adlarla ve altlarında yorumla (2231). Üstteki dört her gün bakılanlar,
-// "Sunucunun içi" sorun ararken. `ek` üst gruba eklenen başka modülün grafiğidir (güvenlikten girişler).
-export function Gidisat({ ek }: { ek?: ReactNode }) {
+// "Sunucunun içi" sorun ararken.
+export function Gidisat() {
   const [aralik, aralikYaz] = useState<Aralik>('saat');
   const dakikalar = useQuery({
     queryKey: anahtarlar.metrikler,
@@ -87,7 +87,6 @@ export function Gidisat({ ek }: { ek?: ReactNode }) {
               simdi={sonDeger(veri.seriler.istek, '')} yorum={yogunlukYorumu(veri.seriler.istek, etiket, veri.ozet.sunucuHatasi)}
               seriler={[{ ad: 'İstek', ton: 'birinci', noktalar: veri.seriler.istek }]}
             />
-            {ek}
             <CizgiGrafik
               isaretler={isaretler}
               baslik="Sunucunun yükü" aciklama="işlemci, %" birim="%" etiket={etiket} tavan={100} esik={ISLEMCI_ESIGI_YUZDE}

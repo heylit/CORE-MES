@@ -112,7 +112,7 @@ export function TedarikPaneli({ x, v, o, talepAc, talepBekler }: { x: TedarikKay
     <>
       <p className="tc-yps-durum" data-ton={x.ton}>{x.durum}</p>
       <p className="tc-yp-soluk">{x.alt}{x.alt === '' ? '' : '. '}{x.ayrinti}.</p>
-      {x.m !== undefined && v.d?.k.kalan === null && <Uyari>{VERILEN_OKUNAMADI}</Uyari>}
+      {x.m !== undefined && v.d?.k.kalan === null && <Uyari yenile={o.yenile}>{VERILEN_OKUNAMADI}</Uyari>}
       {x.eylem === 'talep' && talepAc !== null && <div className="tc-yp-eylemler"><Dugme tur="birincil" simge="plus" disabled={talepBekler} onClick={() => { talepAc([x]); }}>Satın alma talebi aç</Dugme></div>}
       {x.m !== undefined && v.d !== null && <MalzemeAyrintisi m={x.m} d={v.d} v={v} o={o} />}
       {x.f !== undefined && <FasonAyrintisi x={x.f} v={v} o={o} />}

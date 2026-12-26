@@ -28,9 +28,12 @@ test('modül dosyasındaki her işlem kayıtlıdır ve kendi modülünün adın�
   assert.deepEqual(bulunan.sort(), [...VERI_ISLEMLERI].sort());
 });
 
+// Sistem Merkezi'nin adresi değişti, yetkisi aynı kaldı: verilmiş roller yeniden kurulmasın.
+const ISLEM_ADI_FARKLI: Readonly<Record<string, string>> = { '/sistem': 'sayfa.guvenlik' };
+
 test('her sayfa kendi sayfa.<ad> işlemini bildirir; sayfa işlemi veri işlemi değildir', () => {
   for (const s of SAYFALAR) {
-    assert.equal(s.islem, `sayfa.${s.yol.slice(1)}`);
+    assert.equal(s.islem, ISLEM_ADI_FARKLI[s.yol] ?? `sayfa.${s.yol.slice(1)}`);
     assert.equal(islemMi(s.islem), true);
     assert.equal(veriIslemiMi(s.islem), false);
   }

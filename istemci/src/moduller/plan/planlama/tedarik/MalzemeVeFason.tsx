@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { PlanOnTalep } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Dugme, DurumKutusu, useBildirim, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
-import { OLAY_YOK, eskiEkranYolu, useOlayAc, type PlanlamaEkranOzellikleri } from '../gorunumler.ts';
+import { OLAY_YOK, useOlayAc, type PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import { kokpitteGoster } from '../kokpitte.ts';
 import { kovaBasi } from '../malzeme/kurallar.ts';
 import { gerekenGun, talepEksigi } from '../malzeme/liste.ts';
@@ -24,6 +24,8 @@ import './tedarik.css';
 // Malzeme ve fason: planın dışarıdan beklediği malzeme ve parça; ne eksik, ne geç, kim ne yapmalı. Süzgeç ve görünüm adrestedir.
 const AracPenceresi = lazy(() => import('./araclar.tsx'));
 type Bakis = 'liste' | 'takvim';
+// Dar satırda sayı ile birimi ayrı satıra düşmesin (467 kg).
+const birimBolunmez = (s: string): string => s.replace(/(\d) (?=\p{L})/u, '$1\u00a0');
 const tarih = (v: TedarikVerisi, t: number | null): string => (t === null ? '—' : gunYaz(v.D, t));
 
 // Talep satın almanın formuna malzeme, miktar ve gerekli günle dolu gider; kaydetmek kullanıcıdadır.
@@ -78,11 +80,8 @@ function Icerik({ v, o }: { v: TedarikVerisi; o: PlanlamaEkranOzellikleri }) {
   const aracOgesi = (anahtar: Arac, baslik: string, simge: MenuOgesi['simge']): MenuOgesi => ({ anahtar, baslik, simge, sec: () => { aracYaz(anahtar); } });
   const diger: MenuOgesi[] = [
     ...(o.yetki.planYaz ? [{ anahtar: 'olay', baslik: 'Olay ekle', simge: 'plus' as const, sec: () => { olayAc?.('ariza'); }, ...(olayAc === null ? { pasif: true, pasifNedeni: OLAY_YOK } : {}) }] : []),
-    ...(verilenYok ? [] : [aracOgesi('toplu', 'Toplu talep hazırla', 'box')]), aracOgesi('one-cek', 'Öne çekme önerileri', 'truck'), aracOgesi('gunler', 'Tedarikçi geliş günleri', 'flag'), aracOgesi('butce', 'Malzeme bütçesi', 'lira'), aracOgesi('karar', 'Fason kararları', 'target'),
+    { ...aracOgesi('toplu', 'Toplu talep hazırla', 'box'), ...(verilenYok ? { pasif: true, pasifNedeni: 'İşe verilen malzeme okunamadı.' } : {}) }, aracOgesi('one-cek', 'Öne çekme önerileri', 'truck'), aracOgesi('gunler', 'Tedarikçi geliş günleri', 'flag'), aracOgesi('butce', 'Malzeme bütçesi', 'lira'), aracOgesi('karar', 'Fason kararları', 'target'),
     { anahtar: 'csv', baslik: 'Listeyi indir (CSV)', simge: 'download', sec: csv },
-    { anahtar: 'eski-malzeme', baslik: 'Eski görünüm: İhtiyaç ve satın alma', simge: 'box', sec: () => { void git(eskiEkranYolu('malzplan')); } },
-    { anahtar: 'eski-termin', baslik: 'Eski görünüm: Terminler', simge: 'flag', sec: () => { void git(eskiEkranYolu('terminler')); } },
-    { anahtar: 'eski-fason', baslik: 'Eski görünüm: Fason', simge: 'truck', sec: () => { void git(eskiEkranYolu('fasonplan')); } },
   ];
   const cip = (k: Liste, ad: string) => ({ k, ad, n: listeSayisi(v.kayitlar, k) });
   return (
@@ -99,7 +98,7 @@ function Icerik({ v, o }: { v: TedarikVerisi; o: PlanlamaEkranOzellikleri }) {
       panel={x === null ? null : { ad: x.ad, icerik: <TedarikPaneli key={x.id} x={x} v={v} o={o} talepAc={talepAc} talepBekler={talepBekler} /> }} kapat={kapat}>
       {v.d?.k.nereden === 'belge' && <p className="tc-yp-soluk" role="status">Stok okunamadı; miktarlar planın kendi kaydındandır.</p>}
       {v.d?.k.nereden === 'sahip' && v.d.k.alimNereden === 'belge' && <p className="tc-yp-soluk" role="status">Verilen satın alma siparişleri okunamadı; planın kaydındandır.</p>}
-      {verilenYok && <Uyari>{VERILEN_OKUNAMADI}</Uyari>}
+      {verilenYok && <Uyari yenile={o.yenile}>{VERILEN_OKUNAMADI}</Uyari>}
       {v.d !== null && v.d.plan.plansiz > 0 && <p className="tc-yp-soluk" role="status">{`Plana girmemiş ${String(v.d.plan.plansiz)} iş emrinin malzemesi bu listede yok.`}</p>}
       {v.talepler === null && <p className="tc-yp-soluk" role="status">Açık talepler okunamadı; eksikten düşülmedi.</p>}
       {!v.planVar ? <div className="tc-ypt-bos"><DurumKutusu durum="bos" mesaj="Plan yok. Kurulunca eksik malzeme ve fason işleri burada görünür." /><Dugme simge="target" onClick={() => { kokpitteGoster(o); }}>Kokpit'e git</Dugme></div>
@@ -114,7 +113,7 @@ function Icerik({ v, o }: { v: TedarikVerisi; o: PlanlamaEkranOzellikleri }) {
                       <td><Hal ton={y.ton}>{y.durum}</Hal></td>
                       <th scope="row">
                         <button type="button" aria-expanded={y.id === x?.id} onClick={(e) => { e.stopPropagation(); ac(y.id); }}>{y.ad}</button>
-                        <small>{y.tur === 'fason' ? `Fason, ${y.alt}` : y.alt}</small><small className="tc-yps-dar">{y.ayrinti}</small>
+                        <small>{y.tur === 'fason' ? `Fason, ${y.alt}` : y.alt}</small><small className="tc-yps-dar">{birimBolunmez(y.ayrinti)}</small>
                         {y.tur === 'malzeme' && <small>{y.isler.length} iş emri bekliyor</small>}
                       </th>
                       <td data-dikkat="">{y.ayrinti}</td><td data-ad="Gereken gün">{tarih(v, y.gerekli)}</td>

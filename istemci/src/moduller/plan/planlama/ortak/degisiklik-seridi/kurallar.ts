@@ -56,18 +56,6 @@ export function kaynakSatiri(kd: KaynakDegisikligi, t: number, dataVer: number):
   return { id: `${DIS_ONEK}${String(dataVer)}`, ne, ayrinti, kim: '', t, isler, geri: null, dis: true };
 }
 
-export interface SeritOzeti { toplam: number; dis: number }
-
-export function seritOzeti(liste: readonly BekleyenDegisiklik[]): SeritOzeti {
-  return { toplam: liste.length, dis: liste.filter((b) => b.dis === true).length };
-}
-
-export function seritMetni(o: SeritOzeti): string {
-  if (o.toplam === 0) return 'Plan çözüldüğünden bu yana değişiklik yok';
-  const dis = o.dis > 0 ? `, ${String(o.dis)} tanesi başka sayfadan` : '';
-  return `Plan çözüldüğünden bu yana ${String(o.toplam)} değişiklik${dis}; plan güncel değil`;
-}
-
 // Şeridin listesi: kayıtlı bekleyenler ve henüz yazılmamış başka sayfa satırı (salt okunur kişide hiç yazılmaz). Kayıtlı bekleyen yokken
 // yalnız başka sayfa satırı gösterilir: planı bayatlatan bu birleşmedir (VARSAYIM: birleşmeden önce plan güncel ya da izi tutulmuş).
 export function seritListesi(c: PlanlamaCalismasi, dis: BekleyenDegisiklik | null): BekleyenDegisiklik[] {

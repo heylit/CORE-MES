@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { bozulmus } from './bozmalar.ts';
 import type { Bozma } from './bozmalar.ts';
 import { kayitliDiziler } from './diziler.ts';
-import type { KayitliDizi } from './diziler.ts';
+import type { DunyaAdi, KayitliDizi } from './diziler.ts';
+import { dunyaIslemleri, dunyaListesi } from './dunyalar.ts';
+import type { Dunyalar } from './dunyalar.ts';
 import { havuzda } from './havuz.ts';
 import { kesintiKos } from './kesinti.ts';
 import type { KesintiTuru } from './kesinti.ts';
@@ -56,25 +58,25 @@ export function bozukAgacAc(kok: string): { yol: string; boz(b: Bozma): (() => v
 }
 
 const anahtar = (i: Ihlal): string => `${i.kural} | ${i.yer}`;
-interface Deneme { ad: string; tohum: number; tur: KesintiTuru | null; dizi: KayitliDizi | null }
+interface Deneme { ad: string; tohum: number; tur: KesintiTuru | null; dizi: KayitliDizi | null; dunya: DunyaAdi }
 // Önce bu bozma için kurulmuş dizi, sonra tohumlar.
 export const denemeler = (b: Bozma, kayitli: readonly KayitliDizi[] = kayitliDiziler()): Deneme[] => [
-  ...kayitli.filter((d) => d.sinar === b.no).map((d) => ({ ad: `dizi ${d.ad}`, tohum: d.tohum, tur: d.ayniAnda ? 'ayni-anda' as const : null, dizi: d })),
-  ...sinavTohumlari(b.kural).flatMap((tohum) => (b.yol === 'dizi' ? [null] : SINAV_KESINTILERI).map((tur) => ({ ad: `tohum ${String(tohum)}${tur === null ? '' : ` ${tur}`}`, tohum, tur, dizi: null }))),
+  ...kayitli.filter((d) => d.sinar === b.no).map((d) => ({ ad: `dizi ${d.ad}`, tohum: d.tohum, tur: d.ayniAnda ? 'ayni-anda' as const : null, dizi: d, dunya: d.dunya })),
+  ...sinavTohumlari(b.kural).flatMap((tohum) => (b.yol === 'dizi' ? [null] : SINAV_KESINTILERI).map((tur) => ({ ad: `${b.dunya === undefined ? '' : `${b.dunya} `}tohum ${String(tohum)}${tur === null ? '' : ` ${tur}`}`, tohum, tur, dizi: null, dunya: b.dunya ?? 'uretim' }))),
 ];
 
 async function dene(s: Sinanan, kopya: KopyaVt, ad: string, d: Deneme, adimSayisi: number): Promise<Ihlal[]> {
-  if (d.tur !== null) return (await kesintiKos({ sinanan: s, kopya, ad, tur: d.tur, tohum: d.tohum, ...(d.dizi === null ? {} : { dizi: d.dizi.dizi }) })).ihlaller;
+  if (d.tur !== null) return (await kesintiKos({ sinanan: s, kopya, ad, tur: d.tur, tohum: d.tohum, ...(d.dizi === null ? {} : { dizi: d.dizi.dizi }), ...(d.dizi === null && d.dunya === 'uretim' ? {} : { islemler: dunyaListesi(d.dunya) }) })).ihlaller;
   const o = await ortamAc(s, kopya, ad);
-  try { return (await diziKos(o, d.dizi === null ? { uretici: ureticiAc(d.tohum), adimSayisi, bitir: bitirilirMi(d.tohum) } : d.dizi)).ihlaller; } finally { await o.kapat(); }
+  try { return (await diziKos(o, d.dizi !== null ? { dizi: d.dizi.dizi, bitir: d.dizi.bitir, islemler: dunyaListesi(d.dunya) } : { uretici: ureticiAc(d.tohum, dunyaIslemleri(d.dunya, d.tohum)), adimSayisi, bitir: d.dunya === 'uretim' && bitirilirMi(d.tohum) })).ihlaller; } finally { await o.kapat(); }
 }
 
 // Bozma, beklenen kural sağlam kodda aynı denemede vermediği bir ihlali verirse yakalanmıştır. Sağlam kodun kendi ihlalleri önce ölçülür.
-export async function sinavKos(a: { sinanan: Sinanan; kopya: KopyaVt; bozmalar: readonly Bozma[]; isci: number; adimSayisi: number; sonMs: number; bildir?: (s: BozmaSonucu) => void }): Promise<BozmaSonucu[]> {
+export async function sinavKos(a: { sinanan: Sinanan; dunyalar: Dunyalar; kopya: KopyaVt; bozmalar: readonly Bozma[]; isci: number; adimSayisi: number; sonMs: number; bildir?: (s: BozmaSonucu) => void }): Promise<BozmaSonucu[]> {
   const olcu = new Map<string, Promise<Set<string>>>();
   const saglam = (d: Deneme, isci: number): Promise<Set<string>> => {
     let o = olcu.get(d.ad);
-    if (o === undefined) { o = dene(a.sinanan, a.kopya, `sinav_o${String(isci)}`, d, a.adimSayisi).then((l) => new Set(l.map(anahtar))); olcu.set(d.ad, o); }
+    if (o === undefined) { o = a.dunyalar.al(d.dunya).then((s) => dene(s, a.kopya, `sinav_o${String(isci)}`, d, a.adimSayisi)).then((l) => new Set(l.map(anahtar))); olcu.set(d.ad, o); }
     return o;
   };
   const agaclar = Array.from({ length: Math.min(a.isci, a.bozmalar.length) }, () => bozukAgacAc(a.sinanan.kok));
@@ -91,7 +93,7 @@ export async function sinavKos(a: { sinanan: Sinanan; kopya: KopyaVt; bozmalar: 
       try {
         for (const d of denemeler(b)) {
           if (Date.now() > a.sonMs) return bitir('denenmedi', 'süre doldu');
-          const bozuk = await dene({ ...a.sinanan, kok: agac.yol, kapaliTetikler: b.kapaliTetikler ?? [] }, a.kopya, `sinav_${String(isci)}`, d, a.adimSayisi);
+          const bozuk = await dene({ ...await a.dunyalar.al(d.dunya), kok: agac.yol, kapaliTetikler: b.kapaliTetikler ?? [] }, a.kopya, `sinav_${String(isci)}`, d, a.adimSayisi);
           s.denenenTohum += 1;
           if (bozuk.length === 0) continue;
           const once = await saglam(d, isci);

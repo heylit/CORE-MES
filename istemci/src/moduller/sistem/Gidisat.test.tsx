@@ -29,8 +29,8 @@ function sunucuKur() {
   return yollar;
 }
 
-function ac(ek?: React.ReactNode) {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Gidisat ek={ek} /></QueryClientProvider>);
+function ac() {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Gidisat /></QueryClientProvider>);
 }
 
 const grafik = (ad: string) => screen.getByRole('table', { name: ad }).closest('figure') as HTMLElement;
@@ -40,7 +40,7 @@ describe('Gidişat (2231)', () => {
 
   it('yedi grafik sade adlarıyla çizilir; her birinin altında veriden çıkan yorum vardır', async () => {
     sunucuKur();
-    ac(<p>ek grafik</p>);
+    ac();
     await waitFor(() => expect(screen.getByRole('table', { name: 'Sunucunun yanıt süresi' })).toBeTruthy());
     expect(['Sunucunun yanıt süresi', 'Kullanım yoğunluğu', 'Sunucunun yükü', 'Bellek', 'Sunucunun meşguliyeti', 'Takılma süresi', 'Veritabanı hatları']
       .map((ad) => grafik(ad).querySelector('.tc-sistem-yorum')?.getAttribute('data-ton')))
@@ -51,7 +51,6 @@ describe('Gidişat (2231)', () => {
     expect(within(grafik('Sunucunun yanıt süresi')).getAllByRole('row')).toHaveLength(3);
     // Gizli veri tablosu gizleyen kutunun içindedir: tablo 1 px'e inmez, dar ekranda sayfayı yana taşırırdı (4010).
     expect(screen.getByRole('table', { name: 'Sunucunun yanıt süresi' }).parentElement?.classList.contains('tc-gizli-etiket')).toBe(true);
-    expect(screen.getByText('ek grafik')).toBeTruthy();
     expect(within(screen.getByRole('table', { name: 'En yavaş işlemler' })).getByText('GET /uretim-emirleri')).toBeTruthy();
     expect(screen.getByRole('button', { name: '1 saat' }).getAttribute('aria-pressed')).toBe('true');
   });

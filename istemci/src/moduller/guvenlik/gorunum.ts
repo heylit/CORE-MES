@@ -103,7 +103,7 @@ export const UC_SAYFASI: Readonly<Record<string, string>> = {
   kisiler: '/personel', 'kisi-yetkinlikleri': '/personel', ekipler: '/personel', roller: '/ayarlar', 'rol-islemleri': '/ayarlar',
   makineler: '/istasyonlar', 'is-merkezleri': '/istasyonlar', 'makine-durumlari': '/istasyonlar', 'operasyon-tipleri': '/istasyonlar',
   'veri-temizleme': '/ayarlar', guncelleme: '/ayarlar', yedekler: '/ayarlar', 'sunucu-sureci': '/ayarlar', 'kurum-logosu': '/ayarlar',
-  'firma-kodlari': '/ayarlar', 'numara-sayaclari': '/ayarlar', 'kapali-sayfalar': '/ayarlar', saglik: '/guvenlik',
+  'firma-kodlari': '/ayarlar', 'numara-sayaclari': '/ayarlar', 'kapali-sayfalar': '/ayarlar', saglik: '/sistem', guvenlik: '/sistem', 'guvenlik-alarmlari': '/sistem',
   'olcu-aletleri': '/kalibrasyon', 'olcu-aleti-turleri': '/kalibrasyon', 'fazla-mesai': '/vardiya', 'takvim-gunleri': '/vardiya',
 };
 

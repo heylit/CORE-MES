@@ -7,8 +7,10 @@ import type { IsDurumu } from '#cekirdek/zamanlayici.ts';
 import { varsayilanGunlukDizini } from '#cekirdek/gunluk-dosyasi.ts';
 import { bulunamadi, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
-import { sorunAyrintisiSemasi, sorunDurumGovdesi, sorunNotGovdesi, sorunParametresi, sorunlarCevabi, sorunlarSorgusu } from '#paylasilan/sozlesme/sorun.ts';
+import { sorunAyrintisiSemasi, sorunDurumGovdesi, sorunNotGovdesi, sorunPaketiCevabi, sorunPaketiGovdesi, sorunPaketiSorgusu, sorunParametresi, sorunlarCevabi, sorunlarSorgusu, surumlerCevabi } from '#paylasilan/sozlesme/sorun.ts';
 import { ayrintiCevabi, denemeKopyasiCevabi, disBaglantilarCevabi, ekranAcilisGovdesi, ekranAcilisYazildiCevabi, ekranHatalariCevabi, ekranHatalariSorgusu, ekranHatasiGovdesi, ekranHatasiYazildiCevabi, veritabaniCevabi, gunlukCevabi, gunlukSorgusu, kapanmaAyrintisiSemasi, kapanmaParametresi, kapanmalarCevabi, metriklerCevabi, olculerCevabi, saatOzetiSemasi, saatlikCevabi, saatlikSorgusu, saglikCevabi, suAnCevabi, yukCevabi, yukSorgusu } from '#paylasilan/sozlesme/saglik.ts';
+import { acilmayanSayfalarCevabi, performansAyrintiSorgusu, performansAyrintisi as performansAyrintisiSemasi, performansCevabi, performansSorgusu } from '#paylasilan/sozlesme/performans.ts';
+import { robotSonucuCevabi } from '#paylasilan/sozlesme/robot-sonucu.ts';
 import type { SaatOzeti } from '#paylasilan/sozlesme/saglik.ts';
 import { disBaglantilar, SUREC_DIS_BAGLANTI_KAYNAGI } from './dis-baglanti.ts';
 import type { DisBaglantiKaynagi } from './dis-baglanti.ts';
@@ -21,9 +23,12 @@ import { YOKLAMA_SURE_SINIRI_MS, saatlikBaslangic } from './kurallar.ts';
 import { metrikSaatleriOku } from './sorgular.ts';
 import { SUREC_SU_AN_KAYNAGI, SU_AN_UCU_ADRESI, suAnTopla } from './su-an.ts';
 import type { SuAnKaynagi } from './su-an.ts';
-import type { CalisanSurum } from './sorun/kurallar.ts';
+import { gizliTurler, type CalisanSurum } from './sorun/kurallar.ts';
 import { surecKuyrugu, type SorunKuyrugu } from './sorun/kuyruk.ts';
-import { sorunAyrintisi, sorunDurumuYaz, sorunNotuYaz, sorunlarListesi, surecYazici } from './sorun/servis.ts';
+import { sorunAyrintisi, sorunDurumuYaz, sorunNotuYaz, sorunPaketi, sorunlarListesi, surecYazici, surumler } from './sorun/servis.ts';
+import { acilmayanSayfalarListesi, performans, performansAyrintisi } from './performans/servis.ts';
+import { robotSonucu } from './robot-sonucu.ts';
+import { surecUzakBekcisi, type UzakBekciIzi } from './uzak-bekci.ts';
 import { surecYuku } from './yuk.ts';
 import type { YukToplayici } from './yuk.ts';
 import type { YedekBilgisi } from './kurallar.ts';
@@ -58,6 +63,7 @@ export interface SaglikKaynagi {
   suAn?: Omit<SuAnKaynagi, 'acilis'>;
   yuk?: Pick<YukToplayici, 'oku' | 'sunucuAcilis'>;
   disBaglanti?: DisBaglantiKaynagi;
+  uzakBekci?: UzakBekciIzi;
   // Sorun kuyruğu ve çalışan sürüm (5110); verilmezse süreçtekiler.
   sorunKuyrugu?: SorunKuyrugu;
   calisanSurum?: () => CalisanSurum;
@@ -78,8 +84,10 @@ const SUREC_KAYNAGI: SaglikKaynagi = {
 export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi = SUREC_KAYNAGI) {
   const simdi = kaynak.simdi ?? (() => new Date());
   const kuyruk = kaynak.sorunKuyrugu ?? surecKuyrugu;
+  const calisanSurum = kaynak.calisanSurum ?? (() => surecYazici.calisan());
   const gitOkuyucu = onbellekliOkuyucu(kaynak.gitOku);
   const olayDongusu = olayDongusuOlceri();
+  const uzakBekci = kaynak.uzakBekci ?? surecUzakBekcisi;
   const otomatikAcilisOku = kaynak.gorevSorgula === undefined ? undefined : onbellekliOtomatikAcilis(kaynak.gorevSorgula);
   // Ortam süreç ömründe değişmez. İlk istekte okunur, modül yüklenirken değil: uç listesini çıkaran
   // araç bu dosyayı ortam değişkenleri olmadan yükler.
@@ -92,6 +100,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       txDisi: true,
       cevap: saglikCevabi,
       isle: async ({ db, istek }) => {
+        uzakBekci.yoklandi(istek.ip, istek.tarayici);
         if (await saglikliMi(db, yoklamaSureSiniriMs)) return { durum: 'ok' as const };
         istek.durumKoduYaz(503);
         return { durum: 'hata' as const };
@@ -129,6 +138,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
           ...(kaynak.diskOku === undefined ? {} : { diskOku: kaynak.diskOku }),
           yedekOku: () => (kaynak.yedekOku ?? surecYedegi)(db),
           olayDongusu,
+          uzakBekci: uzakBekci.oku(),
           yayinOku: kaynak.yayinOku ?? (() => calisanYayinOku()),
           ...(otomatikAcilisOku === undefined ? {} : { otomatikAcilisOku }),
         });
@@ -185,15 +195,23 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       yetki: 'saglik.ayrinti-oku',
       sorgu: sorunlarSorgusu,
       cevap: sorunlarCevabi,
-      isle: ({ db, sorgu }) => sorunlarListesi(db, sorgu, simdi(), kuyruk),
+      isle: ({ db, kullanici, sorgu }) => sorunlarListesi(db, sorgu, gizliTurler(kullanici.islemler), simdi(), kuyruk),
     }),
+    uc({ yontem: 'GET', yol: '/saglik/surumler', yetki: 'saglik.ayrinti-oku', cevap: surumlerCevabi, isle: ({ db, kullanici }) => surumler(db, calisanSurum(), gizliTurler(kullanici.islemler)) }),
+    uc({ yontem: 'GET', yol: '/saglik/performans', yetki: 'saglik.ayrinti-oku', sorgu: performansSorgusu, cevap: performansCevabi, isle: ({ db, sorgu }) => performans(db, sorgu.tur, calisanSurum().commit) }),
+    uc({
+      yontem: 'GET', yol: '/saglik/performans/ayrinti', yetki: 'saglik.ayrinti-oku', sorgu: performansAyrintiSorgusu, cevap: performansAyrintisiSemasi,
+      isle: ({ db, sorgu }) => performansAyrintisi(db, sorgu, simdi()),
+    }),
+    uc({ yontem: 'GET', yol: '/saglik/performans/acilmayan', yetki: 'saglik.ayrinti-oku', cevap: acilmayanSayfalarCevabi, isle: ({ db }) => acilmayanSayfalarListesi(db, simdi()) }),
+    uc({ yontem: 'GET', yol: '/saglik/robot', yetki: 'saglik.ayrinti-oku', cevap: robotSonucuCevabi, isle: () => robotSonucu(calisanSurum().commit) }),
     uc({
       yontem: 'GET',
       yol: '/saglik/sorunlar/:id',
       yetki: 'saglik.ayrinti-oku',
       parametre: sorunParametresi,
       cevap: sorunAyrintisiSemasi,
-      isle: ({ db, parametre }) => sorunAyrintisi(db, parametre.id, simdi()),
+      isle: ({ db, kullanici, parametre }) => sorunAyrintisi(db, parametre.id, gizliTurler(kullanici.islemler), simdi()),
     }),
     // Cevap örnekleri de taşır: yazan kişinin okuma işlemi de aranır.
     uc({
@@ -205,7 +223,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       cevap: sorunAyrintisiSemasi,
       isle: ({ db, kullanici, parametre, govde }) => {
         if (!islemVarMi(kullanici, 'saglik.ayrinti-oku')) throw yetkiYok();
-        return sorunDurumuYaz(db, parametre.id, govde, kullanici.id, simdi(), (kaynak.calisanSurum ?? (() => surecYazici.calisan()))());
+        return sorunDurumuYaz(db, parametre.id, govde, { kisiId: kullanici.id, gizli: gizliTurler(kullanici.islemler) }, simdi(), calisanSurum());
       },
     }),
     uc({
@@ -217,7 +235,32 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       cevap: sorunAyrintisiSemasi,
       isle: ({ db, kullanici, parametre, govde }) => {
         if (!islemVarMi(kullanici, 'saglik.ayrinti-oku')) throw yetkiYok();
-        return sorunNotuYaz(db, parametre.id, govde, simdi());
+        return sorunNotuYaz(db, parametre.id, govde, gizliTurler(kullanici.islemler), simdi());
+      },
+    }),
+    // Paketi görmek deftere yazılmaz; kopyalamak ve indirmek dışarı veri çıkarır, komuttur ve kimin aldığı deftere düşer.
+    uc({
+      yontem: 'GET',
+      yol: '/saglik/sorunlar/:id/paket',
+      yetki: 'guvenlik.yonet',
+      parametre: sorunParametresi,
+      sorgu: sorunPaketiSorgusu,
+      cevap: sorunPaketiCevabi,
+      isle: ({ db, kullanici, parametre, sorgu }) => {
+        if (!islemVarMi(kullanici, 'saglik.ayrinti-oku')) throw yetkiYok();
+        return sorunPaketi(db, parametre.id, sorgu, gizliTurler(kullanici.islemler), simdi());
+      },
+    }),
+    uc({
+      yontem: 'POST',
+      yol: '/saglik/sorunlar/:id/paket-al',
+      yetki: 'guvenlik.yonet',
+      parametre: sorunParametresi,
+      govde: sorunPaketiGovdesi,
+      cevap: sorunPaketiCevabi,
+      isle: ({ db, kullanici, parametre, govde }) => {
+        if (!islemVarMi(kullanici, 'saglik.ayrinti-oku')) throw yetkiYok();
+        return sorunPaketi(db, parametre.id, govde, gizliTurler(kullanici.islemler), simdi());
       },
     }),
     // Ölçüler (4625): ekran açılış süresi, son 7 gün rota başına. Zamanında biten iş emri plan modülündedir.

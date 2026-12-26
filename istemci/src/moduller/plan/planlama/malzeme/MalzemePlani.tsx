@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DurumKutusu, Kart, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
-import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { kaynakKur, stokOku, type StokKaynagi } from './kaynak.ts';
 import {
@@ -17,7 +16,7 @@ import { gelisGunleri, nabizMetni, ufukOzeti, STOK_UFKU } from './matris.ts';
 import { gunlukTuketim } from './toplu-talep.ts';
 import { MalzemeListesi } from './MalzemeListesi.tsx';
 import { OneCekme } from './OneCekme.tsx';
-import { useEmirNo, type EmirNo } from '../ortak/emir-no.ts';
+import { type EmirNo } from '../ortak/emir-no.ts';
 import { TopluPlan, useAcikTalepler } from './TopluPlan.tsx';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { simdiSaati } from '../motor/kurallar.ts';
@@ -70,17 +69,10 @@ const Baslik = ({ simge, ad, ek }: { simge: SimgeAdi; ad: string; ek?: string })
   <span className="tc-pyz-baslik"><Simge ad={simge} boyut="k" />{ad}{ek && <span className="tc-pyz-kucuk">{ek}</span>}</span>
 );
 
-export function MalzemePlani({ depo, calisma, yetki, yenile, sec, git }: PlanlamaEkranOzellikleri) {
-  const emirNo = useEmirNo(depo.receteRotaKaydi, depo.durum?.emirler);
-  return <MalzemePlaniGorunumu calisma={calisma} emirNo={emirNo} emirler={depo.durum?.emirler ?? depo.receteRotaKaydi} maliyetOku={yetki.maliyetOku} calismaSurumu={depo.calismaSurumu} terminYazar={yetki.planYaz} yenile={yenile}
-    goster={(j) => { sec({ siparis: j, adim: null, tezgah: null }); git('kokpit'); }} />;
-}
-
 // Satın Alma'nın sayfası (546 a) aynı görünümü daraltılmış çalışmayla çizer: emirler çalışmayla gelir, tutar ve öne çekme yoktur.
-// goster yoksa (Satın Alma) Kokpit düğmeleri çizilmez: orada Kokpit yoktur. Plan Kokpit'te kurulur (3282-1 a), emir orada seçilir (3537 a).
-export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSurumu, terminYazar, yenile, goster, emirNo = (j) => j, talepler: verilen, yalniz, ayrintiGoster }: {
+export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSurumu, terminYazar, yenile, emirNo = (j) => j, talepler: verilen, yalniz, ayrintiGoster }: {
   calisma: PlanlamaCalismasi | null; emirler: unknown; maliyetOku: boolean; calismaSurumu: number | null; terminYazar: boolean; yenile: () => void;
-  goster?: (siparis: string) => void; emirNo?: EmirNo;
+  emirNo?: EmirNo;
   // Testler için: açık talepler. Verilmezse satın almanın termin takibinden okunur.
   talepler?: ReadonlyMap<string, number> | null;
   // Malzeme ve fason sayfasının penceresi: yalnız bu görünüm, başlıksız ve seçicisiz; satırın ayrıntısı sayfanın panelindedir.
@@ -222,7 +214,7 @@ export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSuru
     </div>
   );
   return (
-    <div className="tc-pyz">
+    <div className="tc-pyz" data-pencerede={yalniz === undefined ? undefined : ''}>
       {yalniz === undefined && <Basliklik ust={ust} />}
       {k.nereden === 'belge' && <p className="tc-pyz-kucuk" data-ton="uyari">Stok okunamadı (yetki yok ya da uç yanıt vermedi); planın kendi kopyası kullanılıyor.</p>}
       {k.nereden === 'sahip' && k.alimNereden === 'belge' && <p className="tc-pyz-kucuk">Açık satın alma siparişleri planın kaydındandır.</p>}
@@ -231,7 +223,7 @@ export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSuru
         <MalzemeListesi satirlar={liste} plan={plan.satirlar} D={D} taban={taban} simdi={g.simdi} dar={listeKart} fg={fg} malzemeAdi={malzemeAdi}
           birim={(kod) => mats.get(kod)?.birim ?? ''} kartKodu={(kod) => stok?.kartlar?.get(kod)?.kod ?? null} malzemeTedarikcisi={malzemeTedarikcisi}
           tedarikci={(t) => tedarikciAdi(D, t)} fiyat={fiyat} stok={stokMiktari} emirNo={emirNo} talepler={talepler} talepAcar={talepAcar}
-          terminYazar={terminYazar} yenile={yenile} goster={goster} gorunum={secici} ilkAcik={ayrinti} />
+          terminYazar={terminYazar} yenile={yenile} gorunum={secici} ilkAcik={ayrinti} />
       )}
     </div>
   );

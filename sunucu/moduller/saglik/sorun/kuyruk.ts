@@ -85,7 +85,10 @@ function kisiEkle(b: BekleyenSorun, kisiId: number): void {
 function derlemeEkle(b: BekleyenSorun, g: Gorulme): void {
   if (b.derlemeler.some((a) => derlemeAnahtari(a) === derlemeAnahtari(g))) return;
   b.derlemeler.push(g);
-  if (b.derlemeler.length > DERLEME_EN_COK) b.derlemeler.shift();
+  if (b.derlemeler.length <= DERLEME_EN_COK) return;
+  // Geri konan kayıt eskidir ama listeye sonradan girer: atılacak olan sırayla değil anıyla bulunur.
+  const enEski = b.derlemeler.reduce((a, d) => (d.an < a.an ? d : a));
+  b.derlemeler = b.derlemeler.filter((d) => d !== enEski);
 }
 
 export const surecKuyrugu = new SorunKuyrugu();

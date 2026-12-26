@@ -1,5 +1,6 @@
 import type { QueryCache } from '@tanstack/react-query';
 import { api } from './api.ts';
+import { DERLEME } from './surum.ts';
 
 // Ekran açılış süresi (4625): rota geçişinden, o rotanın veri isteklerinin hepsi bitene kadar geçen süre. Ölçü yalnız kendi
 // sunucumuza gider (saglik modülü); kişi gönderilmez. Gönderim düşerse sessizce atılır, ekran hatası üretmez, yeniden denenmez.
@@ -78,7 +79,7 @@ export function olcucuKur(simdi: () => number = () => performance.now()): Olcucu
 }
 
 type Gonderici = (olculer: Olcu[]) => Promise<unknown>;
-const sunucuyaGonder: Gonderici = (olculer) => api.post(EKRAN_ACILIS_YOLU, { olculer }, { arkaPlan: true, oturumBitirmez: true, zamanAsimiMs: ZAMAN_ASIMI_MS });
+const sunucuyaGonder: Gonderici = (olculer) => api.post(EKRAN_ACILIS_YOLU, { olculer, commit: DERLEME.commit }, { arkaPlan: true, oturumBitirmez: true, zamanAsimiMs: ZAMAN_ASIMI_MS });
 
 export function gonder(olcucu: Olcucu, gonderici: Gonderici = sunucuyaGonder): void {
   const hepsi = olcucu.bosalt();

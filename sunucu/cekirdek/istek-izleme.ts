@@ -68,7 +68,41 @@ export function istekBitti(kimlik: number, biten: BitenIstek, simdi: number = Da
   sonBitenler.push({ yontem: biten.yontem, kalip: biten.kalip ?? null, sureMs: biten.sureMs, an: simdi });
   if (sonBitenler.length > AZAMI_SON_BITEN) sonBitenler.shift();
   if (biten.kisiId !== null && YAZMA_YONTEMLERI.has(biten.yontem)) tekrarKaydet(biten, simdi);
+  if (biten.kisiId !== null) adimEkle(biten.kisiId, { an: simdi, yontem: biten.yontem, uc: biten.kalip ?? null, durum: biten.durum, sureMs: biten.sureMs, kez: 1 });
 }
+
+// Kişinin son istekleri: hata kaydına "önceki adımlar" olarak girer. Yalnız uç kalıbı, durum kodu ve süre; adres, sorgu ve gövde yoktur.
+export interface IstekAdimi {
+  an: number;
+  yontem: string;
+  uc: string | null;
+  durum: number;
+  sureMs: number;
+  // Ekranın kendiliğinden yenilediği okuma tek adımdır; kaç kez geldiği burada sayılır.
+  kez: number;
+}
+
+export const ADIM_EN_COK = 20;
+export const ADIM_PENCERESI_MS = 600_000;
+const AZAMI_ADIM_KISISI = 500;
+const adimlar = new Map<number, IstekAdimi[]>();
+
+function adimEkle(kisiId: number, adim: IstekAdimi): void {
+  const onceki = adimlar.get(kisiId) ?? [];
+  // Aynı okumanın yinelenmesi asıl adımları listeden itmesin: son yazma adımından beri gelen aynı okumayla birleşir.
+  const sonYazma = onceki.findLastIndex((a) => a.yontem !== 'GET');
+  const ayni = adim.yontem === 'GET' ? onceki.findIndex((a, i) => i > sonYazma && a.yontem === 'GET' && a.uc === adim.uc && a.durum === adim.durum) : -1;
+  const kez = ayni === -1 ? 1 : (onceki[ayni]?.kez ?? 0) + 1;
+  // Yeniden eklenen kişi sona geçer; sınır aşılınca en uzun süredir istek göndermeyen kişi düşer.
+  adimlar.delete(kisiId);
+  adimlar.set(kisiId, [...onceki.filter((_, i) => i !== ayni), { ...adim, kez }].slice(-ADIM_EN_COK));
+  if (adimlar.size <= AZAMI_ADIM_KISISI) return;
+  const enEski = adimlar.keys().next();
+  if (enEski.done !== true) adimlar.delete(enEski.value);
+}
+
+export const kisininAdimlari = (kisiId: number, simdi: number = Date.now()): IstekAdimi[] =>
+  (adimlar.get(kisiId) ?? []).filter((a) => simdi - a.an <= ADIM_PENCERESI_MS).map((a) => ({ ...a }));
 
 // Yaşı sınırı aşan kayıt (kapanmamış, bırakılmış bağlantı) listeden düşer: harita sızmasın.
 export function surenIstekler(simdi: number = Date.now()): SurenIstek[] {
@@ -194,6 +228,7 @@ export function izlemeyiSifirla(): void {
   takilmalar.length = 0;
   sonBiten = null;
   sonBitenler.length = 0;
+  adimlar.clear();
   ayar = { ...VARSAYILAN_IZLEME_AYARI };
 }
 

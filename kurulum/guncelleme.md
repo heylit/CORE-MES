@@ -48,6 +48,10 @@ kaçmasıdır; atlanan paketlerin notları ayrıca okunur.
 - Kuruma verilen her paketin etiketi gönderilir (`git push origin yayin/<ad>`); etiketi Birleştirici gönderir. Etiket
   gönderilmezse sonraki paketin değişiklik listesi bu yayını da taşır ve "atlanan yayın" uyarısı yanlış çalışır.
 - Paket kuruma verilmeyecekse yerel etiket silinir: `git tag -d yayin/<ad>`.
+- Test robotunun sonucu pakete `--robot <klasör>` ile girer; Sistem Merkezi > Testler ekranı kurulu sürümün denemelerini buradan
+  gösterir. Önce o commit'te koşan "test-gecesi" işinin çıktıları indirilir (tur başına bir `kosu-<tur>` klasörü):
+  `gh run download <koşu no> --repo <sahip>/<depo> --dir <klasör>`. Pakete yalnız sayılar ve düşen adımların adları girer (`robot-sonucu.json`);
+  verilmezse paket yine yapılır, ekran "bu sürüm için robot sonucu yok" yazar.
 
 ## Kurulum (sunucuda bir kez)
 

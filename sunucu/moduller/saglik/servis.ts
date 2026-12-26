@@ -200,6 +200,7 @@ export interface AyrintiGirdisi {
   otomatikAcilisOku?: OtomatikAcilisOkuyucu;
   // Verilmezse ya da süresinde okunamazsa yayın bilinmiyor: null.
   yayinOku?: () => Promise<string | null>;
+  uzakBekci?: Ayrinti['uzakBekci'];
   simdi?: Date;
 }
 
@@ -267,6 +268,7 @@ export async function ayrintiTopla(db: Db, girdi: AyrintiGirdisi): Promise<Ayrin
     geriYuklemeDenemesi: yedek?.sonDeneme ?? null,
     veritabaniBuyumesi: veritabaniBuyumesiOlcu,
     gunIciKoruma: gunIciKoruma(walArsivi, yedek?.disKopya, simdi, girdi.ortam === 'canli'),
+    ...(girdi.uzakBekci === undefined ? {} : { uzakBekci: girdi.uzakBekci }),
     uyarilar: uyarilar({
       simdi, surecBaslangici: new Date(simdi.getTime() - girdi.calismaSuresiSn * 1000), isler, yedek, ...diskler, walArsivi, canli: girdi.ortam === 'canli',
       esikler: (girdi.esikler ?? surecEsikleri).iletiler(),
@@ -427,7 +429,7 @@ export async function esikleriIsle(
 ): Promise<{ acilan: string[]; kapanan: string[] }> {
   const g = izleyici.gecisler(dakikalar);
   for (const k of g.acilan) {
-    await bildirimGonder(db, { tur: 'saglik.esik-uyarisi', kayitNo: null, baslik: k.baslik, metin: k.ileti, yol: '/ayarlar', kaynakKimlik: k.kod });
+    await bildirimGonder(db, { tur: 'saglik.esik-uyarisi', kayitNo: null, baslik: k.baslik, metin: k.ileti, yol: '/sistem/performans/yuk', kaynakKimlik: k.kod });
   }
   izleyici.uygula(g);
   for (const k of g.acilan) cikis.olay('asildi', k.ileti);

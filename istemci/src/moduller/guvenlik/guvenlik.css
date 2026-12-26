@@ -76,7 +76,6 @@
   padding: 0 var(--b-2); border-radius: var(--yari-tam); font-size: var(--yazi-xs); font-weight: 700;
   color: var(--ton); background: color-mix(in srgb, var(--ton) 14%, transparent);
 }
-.tc-guvenlik-karar-alan { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--muted); font-size: var(--yazi-xs); }
 .tc-guvenlik-karar-uc { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 7)), 1fr)); gap: var(--b-3); margin: 0; }
 .tc-guvenlik-karar-uc dt { color: var(--muted); font-size: var(--yazi-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
 .tc-guvenlik-karar-uc dd { margin: var(--b-1) 0 0; overflow-wrap: anywhere; }
@@ -105,16 +104,8 @@
 .tc-guvenlik-akis i { flex: none; inline-size: var(--b-2); block-size: var(--b-2); margin-block-start: var(--b-1); border-radius: var(--yari-tam); background: var(--ton); }
 .tc-guvenlik-akis li > div { display: flex; flex-direction: column; min-inline-size: 0; overflow-wrap: anywhere; }
 
-.tc-guvenlik-baglar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 9)), 1fr)); gap: var(--b-2); }
-.tc-guvenlik-baglar button {
-  display: flex; align-items: center; gap: var(--b-2); min-inline-size: 0; min-block-size: var(--b-6); padding: var(--b-2) var(--b-3);
-  border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel); color: var(--ink); font: inherit; text-align: start; cursor: pointer;
-}
-.tc-guvenlik-baglar button:hover { background: var(--panel2); }
-.tc-guvenlik-baglar button:focus-visible, .tc-guvenlik-bag:focus-visible { outline: 2px solid var(--grafik); outline-offset: 2px; }
-.tc-guvenlik-baglar button > span { display: flex; flex-direction: column; flex: 1; min-inline-size: 0; }
-.tc-guvenlik-baglar .tc-simge { flex: none; color: var(--muted); }
 .tc-guvenlik-bag { border: 0; padding: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; cursor: pointer; }
+.tc-guvenlik-bag:focus-visible { outline: 2px solid var(--grafik); outline-offset: 2px; }
 
 /* Bağlantı izleme (3313): üstte üç kart, altında liste; dar ekranda kartlar alt alta. */
 .tc-izleme-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }

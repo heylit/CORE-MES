@@ -6,6 +6,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { mesgul } from '#cekirdek/hata.ts';
+import { istekBitti, izlemeyiSifirla } from '#cekirdek/istek-izleme.ts';
 import { isHatasiDinle, sunucuHatasiDinle } from '#cekirdek/sorun-bildirimi.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
@@ -13,16 +14,16 @@ import { uclariKaydet } from '#cekirdek/uc.ts';
 import { hataYonetiminiKur, uygulamaKur } from '#cekirdek/uygulama.ts';
 import { isTanimi, zamanlayiciKur } from '#cekirdek/zamanlayici.ts';
 import { HATA_KODU_BASLIGI } from '#paylasilan/hata.ts';
-import type { SorunAyrintisi, SorunlarCevabi } from '#paylasilan/sozlesme/sorun.ts';
+import type { SorunAyrintisi, SorunPaketi, SorunlarCevabi, SurumlerCevabi } from '#paylasilan/sozlesme/sorun.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { saglikUclari } from '../uclar.ts';
 import { surumBilgisiOku, type SurumBilgisi } from './calisan-surum.ts';
-import { COMMIT_LISTESI_DOSYASI, ekranGorulmesi, isGorulmesi, sunucuGorulmesi } from './kurallar.ts';
+import { COMMIT_LISTESI_DOSYASI, ekranGorulmesi, isGorulmesi, sayiGorulmesi, sunucuGorulmesi } from './kurallar.ts';
 import type { CalisanSurum, Gorulme } from './kurallar.ts';
 import { DERLEME_EN_COK, KUYRUK_EN_COK, SorunKuyrugu } from './kuyruk.ts';
-import { SorunYazici, sorunTemizligi } from './servis.ts';
+import { SorunYazici, acikSorunSayisi, sorunTemizligi } from './servis.ts';
 import { SORUN_EN_COK } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -87,10 +88,11 @@ describe('sorun kaydı (gerçek PostgreSQL)', () => {
     const cozucu = kimlikCozucu(acik().vt);
     uclariKaydet(uyg, saglikUclari(30, { ayarOku: () => ({ commit: null, ortam: 'test' }), gitOku: async () => null, sorunKuyrugu: { ekle: (g) => { kuyruk.ekle(g); }, get kaydedilemeyen() { return kuyruk.kaydedilemeyen; } } as SorunKuyrugu, calisanSurum: () => calisan, simdi: () => an }), {
       vt: acik().vt, denetle: denetimYaz,
-      // 'bakan' yalnız okuma işlemini taşır (K17), `x-okuyamaz` başlığı yalnız yönetme işlemini; işlem listesi kimlikten gelir.
+      // 'bakan' yalnız okuma işlemini taşır (K17), `x-okuyamaz` başlığı yalnız yönetme işlemini, `x-stoksuz` stok dışında ikisini; işlem listesi kimlikten gelir.
       kimlik: async (istek) => {
         const k = await cozucu(istek);
         if (k !== null && istek.headers['x-okuyamaz'] !== undefined) return { ...k, islemler: ['guvenlik.yonet'] };
+        if (k !== null && istek.headers['x-stoksuz'] !== undefined) return { ...k, islemler: ['guvenlik.yonet', 'saglik.ayrinti-oku'] };
         return k !== null && istek.headers.cookie === bakan ? { ...k, islemler: ['saglik.ayrinti-oku'] } : k;
       },
     });
@@ -263,19 +265,122 @@ describe('sorun kaydı (gerçek PostgreSQL)', () => {
     assert.equal((await oku('/999999')).statusCode, 404);
   });
 
+  test('T10: hatadan önceki adımlar örneğe yazılır; paket görülür, alınınca deftere düşer; iki yetki de aranır', async () => {
+    const y = await ac(surum(S1));
+    izlemeyiSifirla();
+    const kisi = await acik().sahip.tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'yonetici'");
+    const bitir = (yontem: string, kalip: string, durum: number) => { istekBitti(0, { yontem, adres: '/gizli/4123', kisiId: kisi?.id ?? 0, durum, sureMs: 30, hata: 'ORN Metal Sanayi', kalip }); };
+    bitir('GET', '/saglik/sorunlar/:id', 200);
+    bitir('POST', '/saglik/ekran-hatalari', 200);
+    bitir('POST', '/saglik/sorunlar/:id/not', 409);
+    const c = await uyg.inject({ method: 'POST', url: '/api/saglik/ekran-hatalari', headers: { cookie: yonetici }, payload: { sayfa: '/siparisler', hata: 'TypeError: ORN Metal Sanayi yok', yigin: 'TypeError: ORN Metal Sanayi yok\n    at Satir (http://s/assets/a.js:1:2)', surum: '1', commit: null } });
+    assert.equal(c.statusCode, 200, c.body);
+    await y.tur(acik().vt, SESSIZ, true);
+    izlemeyiSifirla();
+    const s = await tek();
+    assert.deepEqual(s.ornekler[0]?.adimlar?.map((a) => [a.yontem, a.uc, a.durum, a.sureMs]), [['GET', '/saglik/sorunlar/:id', 200, 30], ['POST', '/saglik/sorunlar/:id/not', 409, 30]]);
+
+    const yol = `/${String(s.id)}/paket`;
+    const paket = (await oku(yol)).json<SorunPaketi>();
+    assert.ok(paket.metin.includes('POST /saglik/sorunlar/:id/not, sonuç 409') && paket.metin.includes('at Satir (assets/a.js:1:2)'), paket.metin);
+    assert.ok(!paket.metin.includes('ORN') && !paket.metin.includes('4123'), paket.metin);
+    assert.ok((await oku(`${yol}?ileti=1`)).json<SorunPaketi>().metin.includes('ORN Metal Sanayi yok'));
+    const defter = async (): Promise<number> => (await acik().sahip.sorgu("SELECT 1 FROM denetim_kaydi WHERE yol = '/saglik/sorunlar/:id/paket-al' AND kisi_id = $1", [kisi?.id])).length;
+    assert.equal(await defter(), 0, 'görmek deftere yazılmaz');
+    const alinan = await yaz(`${yol}-al`, { ileti: false, not: false });
+    assert.deepEqual([alinan.statusCode, alinan.json<SorunPaketi>().metin], [200, paket.metin], 'alınan, görülenin aynısıdır');
+    assert.equal(await defter(), 1);
+
+    assert.equal((await oku(yol, bakan)).statusCode, 403);
+    assert.equal((await yaz(`${yol}-al`, { ileti: false, not: false }, bakan)).statusCode, 403);
+    for (const istek of [{ method: 'GET' as const, url: `/api/saglik/sorunlar${yol}` }, { method: 'POST' as const, url: `/api/saglik/sorunlar${yol}-al`, payload: { ileti: false, not: false } }]) {
+      assert.equal((await uyg.inject({ ...istek, headers: { cookie: yonetici, 'x-okuyamaz': '1' } })).statusCode, 403, istek.url);
+    }
+    assert.equal((await oku('/999999/paket')).statusCode, 404);
+  });
+
+  test('pakete giren kısıt adı şemada aranır', async () => {
+    const y = await ac(surum(S1));
+    const g = (kisit: string): Gorulme => ({ ...ekran(), tur: 'sunucu', sayfa: null, uc: null, parmakIzi: kisit, ileti: `23505 ${kisit}: duplicate key` });
+    const paketi = async (kisit: string): Promise<string> => {
+      await gorul(y, g(kisit));
+      const id = (await acik().sahip.tek<{ id: string }>('SELECT id FROM saglik_sorun WHERE parmak_izi = $1', [kisit]))?.id ?? '';
+      return (await oku(`/${id}/paket`)).json<SorunPaketi>().metin;
+    };
+    assert.ok((await paketi('saglik_sorun_parmak_benzersiz')).includes('Kısıt: saglik_sorun_parmak_benzersiz'));
+    assert.ok(!(await paketi('orn_metal_sanayi')).includes('orn_metal'));
+  });
+
   test('liste: geri gelen önce, sayılar, arama deseni düz metindir, sayfalama', async () => {
     const y = await ac(surum(S1));
     for (const h of ['Error: a', 'Error: b', 'Error: c']) { ilerle(1000); await gorul(y, ekran({ hata: h })); }
     await acik().vt.sorgu("UPDATE saglik_sorun SET durum = 'geri', baslik = 'Oran 5% hata' WHERE id = (SELECT min(id) FROM saglik_sorun)");
     const l = await liste('');
     assert.equal(l.satirlar[0]?.durum, 'geri');
-    assert.deepEqual(l.sayilar, { acik: 3, geri: 1, bekleyen: 0 });
+    assert.deepEqual(l.sayilar, { acik: 3, geri: 1, bekleyen: 0, bakilacak: 3 });
+    await acik().vt.sorgu("UPDATE saglik_sorun SET durum = 'bakiliyor' WHERE durum = 'yeni'");
+    assert.deepEqual((await liste('')).sayilar, { acik: 3, geri: 1, bekleyen: 0, bakilacak: 1 }, 'birinin baktığı sorun bekleyen iş değildir');
     assert.equal(l.son24Saat, 3);
     assert.equal((await liste('?ara=5%25')).satirlar.length, 1);
     assert.equal((await liste('?ara=%25')).satirlar.length, 1);
     assert.equal((await liste('?suzgec=geri')).satirlar.length, 1);
     assert.equal(l.satirlar[0]?.gunler.length, 14);
     assert.equal(l.satirlar[0]?.gunler.at(-1), 1);
+  });
+
+  test('kurulumlar: yeni sorun ilk görüldüğü sürüme yazılır, çalışan sürümde düzelen ve geri gelen sayılır; menü sayısı açık sorundur', async () => {
+    const surumler = async (cookie = yonetici) => uyg.inject({ method: 'GET', url: '/api/saglik/surumler', headers: { cookie } });
+    assert.equal((await surumler('')).statusCode, 401);
+    calisan = { commit: null, yayin: null, commitler: null, ilkAcilis: null };
+    assert.deepEqual((await surumler()).json(), { calisan: null, geriGelen: null, duzelen: null, satirlar: [] }, 'sürüm bilinmiyorsa sayı uydurulmaz');
+    let y = await ac(surum(S1, [S1]));
+    ilerle(1000);
+    for (const h of ['Error: a', 'Error: b', 'Error: c']) await gorul(y, ekran({ hata: h, commit: S1 }));
+    const [a, b, c] = (await liste()).satirlar.map((x) => x.id).sort((x, z) => x - z) as [number, number, number];
+    ilerle(1000);
+    await duzelt(a, S2);
+    await duzelt(b, S2);
+    await yaz(`/${String(c)}/durum`, { eylem: 'yok-say', neden: 'Deneme', surum: (await ayrinti(c)).surum });
+    ilerle(GUN);
+    y = await ac(surum(S2, [S1, S2]));
+    ilerle(1000);
+    await gorul(y, ekran({ hata: 'Error: b', commit: S2 }));
+    await gorul(y, ekran({ hata: 'Error: d', commit: S2 }));
+    const v = (await surumler()).json<SurumlerCevabi>();
+    assert.deepEqual({ ...v, satirlar: v.satirlar.map((x) => [x.commit, x.yayin, x.yeniSorun]) }, {
+      calisan: S2, geriGelen: 1, duzelen: 1, satirlar: [[S2, 'yayin-2', 1], [S1, 'yayin-1', 2]],
+    });
+    ilerle(GUN);
+    await ac(surum(S3, [S1, S2, S3]));
+    const { geriGelen, duzelen } = (await surumler()).json<SurumlerCevabi>();
+    assert.deepEqual([geriGelen, duzelen], [0, 0], 'önceki sürümde olan yeni kuruluma yazılmaz');
+    assert.equal(await acik().vt.tx((db) => acikSorunSayisi(db, [])), 2, 'geri gelen ile yeni; izlenen ve yok sayılan girmez');
+  });
+
+  test('K23: stok farkı stok yetkisi olmayana satırıyla, sayısıyla ve adresiyle görünmez; art arda denetim tek sorundur', async () => {
+    const y = await ac(surum(S1));
+    ilerle(1000);
+    await gorul(y, sayiGorulmesi({ denetim: 'stok-defter', farkSayisi: 1 }, an));
+    await gorul(y, sayiGorulmesi({ denetim: 'stok-defter', farkSayisi: 3 }, an));
+    const s = await tek();
+    assert.deepEqual([s.tur, s.neden, s.baslik, s.kez, s.ornekler[0]?.ileti], ['sayi', 'stok-defter', 'Stok sayıları hareketlerle uyuşmuyor', 2, '3 stok satırı hareketlerin toplamını tutmuyor.']);
+    const bakanGozu = async (yol: string) => (await uyg.inject({ method: 'GET', url: `/api/saglik${yol}`, headers: { cookie: bakan } }));
+    const l = (await bakanGozu('/sorunlar?suzgec=hepsi')).json<SorunlarCevabi>();
+    assert.deepEqual([l.satirlar, l.toplam, l.son24Saat, l.sayilar], [[], 0, 0, { acik: 0, geri: 0, bekleyen: 0, bakilacak: 0 }]);
+    assert.deepEqual([(await liste()).sayilar.acik, (await liste()).son24Saat], [1, 1]);
+    assert.equal((await bakanGozu(`/sorunlar/${String(s.id)}`)).statusCode, 404);
+    assert.deepEqual([(await bakanGozu('/surumler')).json<SurumlerCevabi>().satirlar[0]?.yeniSorun, (await uyg.inject({ method: 'GET', url: '/api/saglik/surumler', headers: { cookie: yonetici } })).json<SurumlerCevabi>().satirlar[0]?.yeniSorun], [0, 1]);
+    assert.deepEqual(await acik().vt.tx(async (db) => [await acikSorunSayisi(db, ['saglik.ayrinti-oku']), await acikSorunSayisi(db, ['stok.eksi-onayla'])]), [0, 1]);
+    // Yönetme yetkisi olan ama stok farkını göremeyen de değiştiremez.
+    const yonetenBakan = { cookie: yonetici, 'x-stoksuz': '1' };
+    for (const [uc, govde] of [['durum', { eylem: 'bak', surum: s.surum }], ['not', { not: 'x', surum: s.surum }], ['paket-al', { ileti: false, not: false }]] as const) {
+      assert.equal((await uyg.inject({ method: 'POST', url: `/api/saglik/sorunlar/${String(s.id)}/${uc}`, headers: yonetenBakan, payload: govde })).statusCode, 404, uc);
+    }
+    // Eski sürüm numarası da kaydın varlığını ele vermez.
+    assert.equal((await uyg.inject({ method: 'POST', url: `/api/saglik/sorunlar/${String(s.id)}/durum`, headers: yonetenBakan, payload: { eylem: 'bak', surum: s.surum + 1 } })).statusCode, 404);
+    assert.equal((await yaz(`/${String(s.id)}/not`, { not: 'Sayım yapılacak', surum: s.surum })).statusCode, 200);
+    const paket = (await yaz(`/${String(s.id)}/paket-al`, { ileti: false, not: false })).json<{ metin: string }>().metin;
+    assert.match(paket, /stok bakiyesi hareketlerin toplamını tutmuyor[\s\S]*Tutmayan satır: 3[\s\S]*## Stok farkları/);
   });
 
   test('dolu liste: en eski kapanmış sorun yer açar; hepsi açıksa yeni sorun yazılmaz, sayılır ve söylenir', async () => {
@@ -361,7 +466,7 @@ describe('sorun kuyruğu ve çekirdek bildirimi', () => {
     }
     const [son] = k.siradakiler(0, true);
     assert.deepEqual([son?.sorun.kez, son?.sorun.derlemeler.length, son?.sorun.kisiler.size], [1000, DERLEME_EN_COK, 51]);
-    assert.ok(son?.sorun.derlemeler.some((d) => d.an.getTime() === 499), 'en yeni derleme kalır');
+    assert.deepEqual(son?.sorun.derlemeler.map((d) => d.an.getTime()).sort((a, b) => a - b), Array.from({ length: DERLEME_EN_COK }, (_, i) => 500 - DERLEME_EN_COK + i), 'en eski derlemeler atılır');
   });
 
   test('dolu kuyruk yeni sorunu düşürür ve sayar, var olanın sayısı artar', () => {

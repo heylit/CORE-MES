@@ -9,7 +9,7 @@ const SAYFALAR = [
   '/oee', '/projeler', '/takvim', '/plan', '/vardiya', '/siparisler', '/sevkiyat', '/taleplerim', '/stok',
   '/malzemeler', '/malzeme-izi', '/etiket-merkezi', '/satin-alma', '/kalite-merkezi', '/kalibrasyon', '/denetim-hazirlik',
   '/degisiklik-yonetimi', '/recete-rota', '/istasyonlar', '/durus-nedenleri', '/personel', '/musteri-tedarikci', '/cizimler',
-  '/profil', '/ik-islemlerim', '/denetim', '/finans', '/ik', '/guvenlik', '/idari-isler', '/nizamiye', '/ortak-dosyalar',
+  '/profil', '/ik-islemlerim', '/denetim', '/finans', '/ik', '/sistem', '/idari-isler', '/nizamiye', '/ortak-dosyalar',
   '/geri-bildirim', '/smartes', '/ayarlar',
 ] as const;
 

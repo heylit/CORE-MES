@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { vtBaglantiDoldu, vtDiskDolu, vtGeciciCakisma, vtHataIzi, vtSureDoldu, vtBaglantisindanMi } from '#cekirdek/db.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
-import type { TakilmaAni } from '#cekirdek/istek-izleme.ts';
-import type { IsHatasi, SunucuHatasi } from '#cekirdek/sorun-bildirimi.ts';
+import type { IstekAdimi, TakilmaAni } from '#cekirdek/istek-izleme.ts';
+import type { IsHatasi, SayiUyusmazligi, SunucuHatasi } from '#cekirdek/sorun-bildirimi.ts';
 import { BILINMEYEN_EKRAN, ekranAdi, ekranKalibi } from '#paylasilan/ekran-yollari.ts';
 import { isAdi } from '#paylasilan/is-adlari.ts';
 import type { KapanmaNedeni } from '#paylasilan/sozlesme/saglik.ts';
@@ -24,6 +24,8 @@ export interface Gorulme {
   hataKodu: string | null;
   ileti: string | null;
   yigin: string | null;
+  // Kişinin hatadan önceki istekleri; kişiye bağlı değilse verilmez.
+  adimlar?: readonly IstekAdimi[];
 }
 
 export const ILETI_EN_COK = 300;
@@ -36,8 +38,9 @@ const parmak = (...parcalar: readonly (string | null)[]): string =>
   createHash('sha256').update(parcalar.map((p) => p ?? '').join('\n')).digest('hex').slice(0, 32);
 
 // "Emir 4123 bulunamadı" ile "Emir 4124 bulunamadı" aynı sorundur: sayı ve tırnak içi atılır. Yalnız özete girer.
+const KALIP_EN_COK = 2000;
 export const iletiKalibi = (ileti: string): string =>
-  ileti.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|`[^`]*`|(?<![\p{L}\d])'[^']*'/gu, '?').replace(/\d+(?:[.,]\d+)*/g, '#').replace(/\s+/g, ' ').trim();
+  ileti.slice(0, KALIP_EN_COK).replace(/(?<![\w-])[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?![\w-])/gi, '#').replace(/"[^"]*"|“[^”]*”|‘[^’]*’|`[^`]*`|(?<![\p{L}\d])'[^']*'/gu, '?').replace(/\d+(?:[.,]\d+)*/g, '#').replace(/\s+/g, ' ').trim();
 
 // Yığındaki uygulama işlevleri. Dosya adı, satır ve sütun her derlemede değişir, işlev adı kalır (vite.config.ts keepNames).
 // Chrome "at ad (adres)", Firefox ve Safari "ad@adres" yazar. Adsız işlev, tarayıcının kendi işlevi ve paket kodu sayılmaz.
@@ -56,20 +59,28 @@ export function yiginIslevleri(yigin: string | null, enCok = IZDEKI_ISLEV_SAYISI
   return adlar;
 }
 
-// Sunucu ve cihaz adresi, klasör yolu, sorgu dizgesi ve yoldaki kimlik kayda girmez; dosyanın depo içindeki yeri kalır.
+// Sunucu ve cihaz adresi, klasör yolu (içinde kullanıcı adı olur), sorgu dizgesi ve yoldaki kimlik kayda girmez; dosyanın depo içindeki yeri kalır.
 const ADRES = '[adres]';
 const temizle = (metin: string): string => metin
   .replace(/\b(?:https?|wss?|ftp):\/\/[^/\s)?#'"]+\/?/gi, (adres) => (adres.endsWith('/') ? '/' : ADRES))
   .replace(/(?:file:\/\/\/?)?(?:[A-Za-z]:)?[\\/][^\n():]*?[\\/](?=(?:sunucu|paylasilan|istemci|node_modules)[\\/])/g, '')
   .replace(/(?<![\w.])\/(?=(?:assets|sunucu|paylasilan|istemci|node_modules)\/)/g, '')
+  .replace(/(?<![\w])[A-Za-z]:[\\/][^\s"'<>|()]*|\\\\[\w.$-]+\\[^\s"'<>|()]*|(?<![\w.\]])\/(?:home|Users|root|tmp|var)\/[^\s"'():]*/g, '[klasör]')
   .replace(/(?<=[\w/\]])[?#][^\s:)'"]+/g, '')
   .replace(/(?<![\w.])(?:\/[\w.:-]+)+/g, (yol) => yol.replace(/(?<=\/)(?:\d+|[\da-f]{8}-[\da-f-]{27})(?=$|[/.:])/gi, ':id'))
   .replace(/\b(getaddrinfo [A-Z_]+|connect [A-Z_]+|(?:read|write) [A-Z]{4,}) [^\s,;)]+/g, `$1 ${ADRES}`)
+  .replace(/(?<=\bconnect to )[\w.-]+(?::\d+)?/gi, ADRES)
+  .replace(/(?<![\w./\\-])[A-Za-z][\w-]*(?:\.[\w-]+)*\.(?!(?:[cm]?[jt]sx?|css|json|sql):)[A-Za-z]{2,}:\d{2,5}(?![\w:])/g, ADRES)
   .replace(/(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?![\d.])/g, ADRES)
-  .replace(/(?<![\w:])(?:[\da-f]{0,4}:){2,7}(?::?[\da-f]{1,4}){1,2}(?![\w:])/gi, (m) => (m.includes('::') || m.split(':').length > 4 ? ADRES : m))
+  .replace(/(?<![\w:])(?:[\da-f]{0,4}:){2,7}(?::?[\da-f]{1,4}){1,2}(?![\w:])/gi, (m) => (m.split('::').length === 2 || (!m.includes('::') && m.split(':').length > 4) ? ADRES : m))
   .replace(/[^\s@<>"'(]+@[\w-]+\.[\w.-]+/g, ADRES);
-export const yiginTemizle = (yigin: string): string => temizle(yigin).slice(0, YIGIN_EN_COK);
-export const iletiTemizle = (ileti: string): string => temizle(ileti).slice(0, ILETI_EN_COK);
+// Çok uzun metnin tamamı temizlenirse sunucu saniyelerce durur: önce kesilir. Kesilen yerdeki yarım adres tanınmaz, son sözcük atılır.
+const kesTemizle = (metin: string, enCok: number): string => {
+  const pay = enCok * 4;
+  return temizle(metin.length > pay ? metin.slice(0, pay).replace(/\S+$/, '') : metin).slice(0, enCok);
+};
+export const yiginTemizle = (yigin: string): string => kesTemizle(yigin, YIGIN_EN_COK);
+export const iletiTemizle = (ileti: string): string => kesTemizle(ileti, ILETI_EN_COK);
 
 const kirp = (metin: string, enCok: number): string => (metin.length > enCok ? `${metin.slice(0, enCok - 1)}…` : metin);
 
@@ -83,11 +94,20 @@ const TANINAN: readonly { neden: string; ad: string; kalip: RegExp }[] = [
   { neden: 'tanimsiz-ad', ad: 'tanımsız ad kullanıldı', kalip: /is not defined|before initialization/ },
   { neden: 'bozuk-veri', ad: 'okunamayan veri geldi', kalip: /in JSON at|JSON\.parse|not valid JSON|Unexpected end of JSON/ },
 ];
+const BEKLENMEYEN = { neden: 'beklenmeyen', ad: 'beklenmeyen hata' };
+export const taninanNedenAdi = (neden: string): string => TANINAN.find((t) => t.neden === neden)?.ad ?? BEKLENMEYEN.ad;
 const tani = (ileti: string): { neden: string; ad: string } =>
-  TANINAN.find((t) => t.kalip.test(ileti)) ?? { neden: 'beklenmeyen', ad: 'beklenmeyen hata' };
+  TANINAN.find((t) => t.kalip.test(ileti)) ?? BEKLENMEYEN;
 
 // Güncellemeden sonra açık kalmış sekmenin eski dosyayı istemesi (HataSiniri.tsx parcaYuklenemedi ile aynı iletiler).
 const ESKI_SEKME = /dynamically imported module|Importing a module script failed|error loading dynamically|Unable to preload CSS/i;
+
+// İstemcinin kendi bildirimleri kişinin adımı değildir.
+const BILDIRIM_UCLARI: ReadonlySet<string> = new Set(['/saglik/ekran-hatalari', '/saglik/ekran-acilislari']);
+export const adimlarlaGorulme = (g: Gorulme, adimlar: readonly IstekAdimi[]): Gorulme => {
+  const asil = adimlar.filter((a) => a.uc === null || !BILDIRIM_UCLARI.has(a.uc));
+  return asil.length === 0 ? g : { ...g, adimlar: asil };
+};
 
 export interface EkranHatasiGirdisi { sayfa: string; hata: string; yigin: string | null; surum: string | null; commit?: string | null }
 
@@ -166,6 +186,15 @@ export function kapanmaGorulmesi(k: { neden: KapanmaNedeni; an: Date; kapaliSn: 
     ileti: `${String(k.kapaliSn)} saniye kapalı kaldı.`, yigin: k.yigin === null ? null : yiginTemizle(k.yigin),
   };
 }
+
+// Denetim her koştuğunda aynı sorun sayılır: hangi satırların tutmadığı denetimin kendi listesindedir.
+export const sayiGorulmesi = (u: SayiUyusmazligi, an: Date): Gorulme => ({
+  parmakIzi: parmak('sayi', u.denetim), tur: 'sayi', neden: u.denetim, baslik: 'Stok sayıları hareketlerle uyuşmuyor', sayfa: null, uc: null, an, kisiId: null,
+  derleme: 'calisan', hataKodu: null, ileti: `${String(u.farkSayisi)} stok satırı hareketlerin toplamını tutmuyor.`, yigin: null,
+});
+
+// Stok farkını yalnız eksi stoğu onaylayan görür; sorun kaydı aynı bilgiyi başka kapıdan göstermez.
+export const gizliTurler = (islemler: readonly string[]): readonly SorunTuru[] => (islemler.includes('stok.eksi-onayla') ? [] : ['sayi']);
 
 export const SORUN_ISI = 'saglik-sorun';
 

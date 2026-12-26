@@ -100,7 +100,7 @@ describe('stok: parçası taşınmış kolun reddi (gerçek PostgreSQL)', { time
 
 // 5137, 5144: ana emrin adıyla kolların parçası da durur; yine de başka istasyona kendi adıyla getirdiği sağlam onundur ve lotuyla sayılır.
 describe('stok: parçası taşınmış ana emir (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { alinan, ekle, hm, isiKur, istasyon, kisi, o, ret, say, statu, tasi } = ortam('stok_bolunmus_red_ana_tasima');
+  const { alinan, ekle, gonder, hm, isiKur, istasyon, kisi, o, ret, say, statu, tasi } = ortam('stok_bolunmus_red_ana_tasima');
   const lotsuzSatir = async (): Promise<number> => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NULL AND miktar <> 0', [hm()]))!.n;
   for (const d of [
     { tasima: 2, red: 4, sira: ['ust', 'kol', 'kardes', 'b'] }, { tasima: 4, red: 1, sira: ['ust', 'kol', 'kardes', 'b'] }, { tasima: 4, red: 4, sira: ['ust', 'b', 'kardes', 'kol'] },
@@ -170,6 +170,30 @@ describe('stok: parçası taşınmış ana emir (gerçek PostgreSQL)', { timeout
     assert.equal(await lotsuzSatir(), 0, 'lotsuz satır kalmaz');
   });
 
+  for (const sira of [['kol', 'ust', 'b', 'kardes'], ['ust', 'kol', 'b', 'kardes']] as const) for (const red of [0, 1] as const) {
+    test(`ana emir, kolun yeni istasyonuna kendi adıyla parça götürür (${red} ret); sayım ${sira.join(', ')}`, async () => {
+      const yeni = await istasyon('talasli');
+      const e = await isiKur({ kol: yeni });
+      await tasi(e.ust, 4, e.b.kal, yeni);
+      if (red === 1) await ret(e.ust, 1);
+      const kalan = { ...PAY, ust: PAY.ust - red };
+      for (const ad of sira) await say(e[ad], kalan[ad]);
+      for (const ad of sira) assert.equal(await alinan(e[ad].id), kalan[ad], `${ad} yalnız kendi payını, lotuyla alır`);
+      assert.equal(await lotsuzSatir(), 0, 'lotsuz satır kalmaz');
+    });
+  }
+  test('ana emir kendi parçasını götürür, eskide kolun 1 reddi var; fazlası gitmez, kollar lotuyla sayar', async () => {
+    const yeni = await istasyon('talasli');
+    const e = await isiKur();
+    await tasi(e.ust, 4, e.b.kal, yeni);
+    await ret(e.kol, 1);
+    assert.equal((await gonder(e.ust, 1, e.b.kal, yeni)).durum, 400);
+    for (const [ad, adet] of [['kol', 3], ['kardes', 2], ['b', 5]] as const) {
+      await say(e[ad], adet);
+      assert.equal(await alinan(e[ad].id), adet, `${ad} yalnız kendi payını, lotuyla alır`);
+    }
+    assert.equal(await lotsuzSatir(), 0, 'lotsuz satır kalmaz');
+  });
   test('terminalde "Malzeme istasyonda yok" Durdurur iken ana emir taşıdığı parçayı uyarısız sayar', async () => {
     await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.terminal-malzeme-yok', '\"durdur\"', $1)", [(await kisi('yonetici')).id]);
     const yeni = await istasyon('talasli');

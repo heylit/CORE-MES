@@ -1,6 +1,6 @@
-import { isHatasiDinle, sunucuHatasiDinle } from '../cekirdek/sorun-bildirimi.ts';
+import { isHatasiDinle, sayiUyusmazligiDinle, sunucuHatasiDinle } from '../cekirdek/sorun-bildirimi.ts';
 import { acilisKancasiKaydet, kapanisKancasiKaydet } from '../cekirdek/surec.ts';
-import { isHatasiniKuyrugaEkle, kapanmaAcilisKancasi, sorunKapanisKancasi, sunucuHatasiniKuyrugaEkle } from '../moduller/saglik/disari.ts';
+import { isHatasiniKuyrugaEkle, kapanmaAcilisKancasi, sayiUyusmazliginiKuyrugaEkle, sorunKapanisKancasi, sunucuHatasiniKuyrugaEkle } from '../moduller/saglik/disari.ts';
 import type { Bag } from './bag.ts';
 import { bag } from './bag.ts';
 
@@ -11,5 +11,6 @@ export function cekirdekBaglari(): Bag[] {
     bag('sorun kaydı kuyruğu -> sunucu kapanış kancası', kapanisKancasiKaydet, sorunKapanisKancasi),
     bag('sunucu hatası -> sorun kaydı', sunucuHatasiDinle, sunucuHatasiniKuyrugaEkle),
     bag('düşen zamanlanmış iş -> sorun kaydı', isHatasiDinle, isHatasiniKuyrugaEkle),
+    bag('tutmayan stok sayısı -> sorun kaydı', sayiUyusmazligiDinle, sayiUyusmazliginiKuyrugaEkle),
   ];
 }

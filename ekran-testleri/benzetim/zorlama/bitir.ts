@@ -18,7 +18,7 @@ const SEVK = ['sevke-birak', 'sevk-isi-ac', 'depo-cikisi', 'sevk-et'] as const;
 
 export interface Bitirme { yapilan: number; bitmeyen: string[] }
 
-export async function isiBitir(a: { vt: DenetciVt; bugun: string; kimlik: (ad: string) => string; yap: (i: Istek) => Promise<{ kabul: boolean; ileti: string }>; durul: () => Promise<void>; planla: (isler: readonly { emirId: number; opNo: number }[]) => Promise<number> }): Promise<Bitirme> {
+export async function isiBitir(a: { vt: DenetciVt; bugun: string; kimlik: (ad: string) => string; yap: (i: Istek) => Promise<{ kabul: boolean; ileti: string }>; durul: () => Promise<void>; planla: (isler: readonly { emirId: number; opNo: number }[]) => Promise<number>; sevksiz?: true }): Promise<Bitirme> {
   const s: Bitirme = { yapilan: 0, bitmeyen: [] };
   const sonRet = new Map<number, string>();
   const dene = async (d: Durum, ad: string, sira = 0): Promise<boolean> => {
@@ -52,7 +52,7 @@ export async function isiBitir(a: { vt: DenetciVt; bugun: string; kimlik: (ad: s
       }
     }
     await a.durul();
-    for (const ad of SEVK) for (let k = 0; k < SEVK_ADAYI; k += 1) if (await dene(await durumOku(a.vt), ad, k)) ilerledi = true;
+    if (a.sevksiz !== true) for (const ad of SEVK) for (let k = 0; k < SEVK_ADAYI; k += 1) if (await dene(await durumOku(a.vt), ad, k)) ilerledi = true;
     if (!ilerledi) break;
   }
   s.bitmeyen = (await durumOku(a.vt)).emirler.filter((e) => e.durum !== 'iptal' && e.durum !== 'bitti').map((e) => `${e.no} (${sonRet.get(e.id) ?? 'işlem bulunamadı'})`);

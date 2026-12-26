@@ -1,5 +1,5 @@
 import { donemSecici, gununDuzeni } from '#paylasilan/vardiya-donemi.ts';
-import type { Malzeme, PlanlamaCalismasi, PlanVerisi, Siparis, Urun } from '../tipler.ts';
+import type { Malzeme, PlanVerisi, Siparis, Urun } from '../tipler.ts';
 import { kolYerleri, planDisi } from '../tipler.ts';
 import { kalanIsler, type KalanMalzeme } from './kalan.ts';
 
@@ -16,9 +16,6 @@ const ERTELEME_SAAT = 10 * 24;
 const AZAMI_KOVA = 400;
 
 export type Kirilim = 'gun' | 'hafta' | 'ay' | 'yil';
-export const KIRILIMLAR: readonly { anahtar: Kirilim; baslik: string }[] = [
-  { anahtar: 'gun', baslik: 'Günlük' }, { anahtar: 'hafta', baslik: 'Haftalık' }, { anahtar: 'ay', baslik: 'Aylık' }, { anahtar: 'yil', baslik: 'Yıllık' },
-];
 export type Kaynak = 'stok' | 'acik' | 'yeni';
 export const KAYNAKLAR: readonly { anahtar: Kaynak; baslik: string }[] = [
   { anahtar: 'stok', baslik: 'Stoktan' }, { anahtar: 'acik', baslik: 'Açık siparişten' }, { anahtar: 'yeni', baslik: 'Yeni alım' },
@@ -318,8 +315,6 @@ export function grafikSutunlari(h: MalzemePlaniHesabi, k: Kovalar, tur: GrafikTu
 // ---- Dağılım ----------------------------------------------------------------------------------------------------
 export const BAGSIZ = 'Stoğa (bağlı iş yok)';
 export const TEDARIKCISIZ = 'Tedarikçi seçilmedi';
-// Dağılım tablosunun toplam satırının anahtarı; satır anahtarlarıyla (malzeme kodu, sipariş no, tedarikçi) çakışmaz.
-export const TOPLAM = '#toplam';
 
 export interface DagilimHucresi { miktar: number; tutar: number | null; adet: number }
 export interface DagilimSatiri { anahtar: string; kod: string | null; hucreler: Map<number, DagilimHucresi>; toplam: DagilimHucresi }
@@ -504,14 +499,6 @@ export function tedarikTerminiSatirlari(D: PlanVerisi, l: readonly AlimPlaniSati
   return [...y.values()].sort((a, b) => (a.gerekli ?? 1e9) - (b.gerekli ?? 1e9) || a.kod.localeCompare(b.kod));
 }
 
-// Verilecek siparişler en geç sipariş gününe, açık siparişler gerekli gelişe göre (zv-termin mpSatinalmaPlani).
-export function alimTablolari(l: readonly AlimPlaniSatiri[]): { yeni: AlimPlaniSatiri[]; acik: AlimPlaniSatiri[] } {
-  return {
-    yeni: l.filter((r) => r.src === null).sort((a, b) => (a.siparisGun ?? 1e9) - (b.siparisGun ?? 1e9)),
-    acik: l.filter((r) => r.src !== null).sort((a, b) => (a.gerekli ?? 1e9) - (b.gerekli ?? 1e9)),
-  };
-}
-
 export type DurumTonu = 'tamam' | 'uyari' | 'hata' | 'pasif';
 export const DURUM_TONU: Record<AlimDurumu, DurumTonu> = {
   'gec-kaldi': 'hata', verilmedi: 'hata', verilmeli: 'uyari', 'yok-sayildi': 'hata', bekleniyor: 'uyari', 'referanstan-gec': 'uyari',
@@ -523,19 +510,6 @@ export const DURUM_ADI: Record<AlimDurumu, string> = {
   'termin-yok': 'Termin yok', bagsiz: 'Bağlı iş yok', geciktirir: 'Siparişi geciktirir', 'plandan-gec': 'Plandan geç',
   erken: 'Karşılıyor, erken', karsiliyor: 'Karşılıyor',
 };
-
-// Satın alma planının dört sayacı (zv-termin): verilecek sipariş ve günü geçenler; termini beklenen ve yok sayılanlar; geciktiren; karşılayan.
-export interface AlimSayaclari { verilmeli: number; gunuGecti: number; bekleniyor: number; geciktirir: number; karsiliyor: number }
-export function alimSayaclari(l: readonly AlimPlaniSatiri[], simdi: number): AlimSayaclari {
-  const { yeni, acik } = alimTablolari(l);
-  return {
-    verilmeli: yeni.length,
-    gunuGecti: yeni.filter((r) => r.siparisGun !== null && r.siparisGun < simdi).length,
-    bekleniyor: l.filter((r) => r.tb).length,
-    geciktirir: acik.filter((r) => r.durum === 'geciktirir').length,
-    karsiliyor: acik.filter((r) => DURUM_TONU[r.durum] === 'tamam').length,
-  };
-}
 
 // ---- Motorun girdisi (motor/durum.betik stTamKur: ymUygula, tmUygula; girdi.betik stKur, tmiBitenler, simdiUygula) --------------
 // Termin ayarı (durum.betik TM0, çalışmanın `D.terminAyar`'ı): tedarik süresi katsayısı ve 100 birim başına ek gün; termin zorunlu eşiği (gün).
@@ -570,15 +544,6 @@ export function terminAyari(D: PlanVerisi): TerminAyari {
   const x = nesneMi(D.terminAyar) ? D.terminAyar : {};
   const al = (k: keyof TerminAyari): number => sonlu(typeof x[k] === 'string' ? Number(x[k]) : x[k]) ?? TERMIN_AYARI[k];
   return { katMal: al('katMal'), ekMal: al('ekMal'), esik: al('esik') };
-}
-
-// Malzeme kendi katsayısını taşırsa genelin yerine o kullanılır (zv-termin tmKat).
-
-// Sayfanın şimdisi (girdi.betik simdiUygula): çalışmanın kaydettiği şimdi, yoksa başlangıç günü 07:00 (741 a: 07:00'den önce de olur). Bütün
-// planlama görünümleri aynı şimdiyi kullanır; ortak yeri iskelettir (oraya taşınacak).
-export function calismaSimdisi(c: PlanlamaCalismasi): number {
-  const s = Number(c.simdi);
-  return c.simdi != null && Number.isFinite(s) && s >= 0 ? s : MOTOR_ILK_SIMDI;
 }
 
 // Biten iş (girdi.betik tmiBitenler): iş emri tamam ya da iptal, ya da rotasının bütün adımları tamam olan sipariş; yalnız bazı adımları

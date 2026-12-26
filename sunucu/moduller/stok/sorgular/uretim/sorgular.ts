@@ -282,6 +282,20 @@ export const emirlerinSatirNetleri = (db: Db, malzemeIdler: readonly number[], e
        FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.emir = ANY($2::int[]) AND a.statu IS NOT NULL AND a.kalite = 'serbest'
       GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler, emirIdler]);
+// 5226: üst emrin, kol ayrıldıktan sonra kendi adıyla başka yerden getirdiği serbest parçanın satırları. yeni: o andan sonra satırdaki artışı. Teslim,
+// gönderildiği andadır: kol ayrılırken yoldaki parça önceden gitmiştir. emir: üst emir ya da ona katılmış kol.
+export const ayrilmadanSonraGelenler = (
+  db: Db, malzemeIdler: readonly number[], ciftler: readonly { ust: number; emir: number; kol: number; ayrilma: string }[],
+): Promise<{ ust: number; kol: number; malzemeId: number; statuId: number; konumId: number; partiId: number | null; yeni: string }[]> =>
+  ciftler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `WITH c AS (SELECT * FROM unnest($2::int[], $3::int[], $4::int[], $5::timestamptz[]) AS c(ust, emir, kol, ayrilma)),
+     t AS MATERIALIZED (SELECT t.hareket_id, t.gonderim FROM stok_teslim t WHERE t.durum = 'teslim' AND t.uretim_emri_id = ANY($3::int[])),
+     a AS (SELECT x.*, COALESCE(t.gonderim, h.zaman) AS zaman FROM (${EMIRLI_AKIS_SQL}) x JOIN stok_hareketi h ON h.id = trunc(x.id)::bigint
+             LEFT JOIN t ON t.hareket_id = h.id WHERE x.emir IN (SELECT c.emir FROM c) AND x.statu IS NOT NULL AND x.kalite = 'serbest')
+     SELECT c.ust, c.kol, a.malzeme AS "malzemeId", a.statu AS "statuId", a.konum AS "konumId", a.parti AS "partiId", sum(a.m)::text AS yeni
+       FROM c JOIN a ON a.emir = c.emir AND a.zaman > c.ayrilma
+      GROUP BY 1, 2, 3, 4, 5, 6 HAVING bool_or(a.tasima AND a.m > 0) AND sum(a.m) > 0`,
+    [[...malzemeIdler], ciftler.map((c) => c.ust), ciftler.map((c) => c.emir), ciftler.map((c) => c.kol), ciftler.map((c) => c.ayrilma)]);
 // 5220: emirlerin aynı hâlde başka yerden getirdiği serbest parçanın satırları. yeni: verilen satıra son getirişinden sonra o satırdaki artışı.
 export const emrinGetirdigiYerler = (db: Db, a: { emirler: readonly number[]; malzemeId: number; statuId: number; konumId: number; partiId: number | null }): Promise<{ konumId: number; partiId: number | null; yeni: string }[]> =>
   db.sorgu(

@@ -8,18 +8,16 @@ Seridin sirasi, basligi ve simgesi ikinci menunun Planlama grubundan gelir (`ONE
 | Parca | Klasor | Disari verilen bilesen (adi degismez; gorunumler.ts ithal eder) | Gorunum anahtari | CSS oneki |
 |---|---|---|---|---|
 | P1 | motor/ | `PlanlamaMotoru`, `PlanlamaAtolyesi` | plan, studio | tc-pym- |
-| P2 | siparis/ | `Siparisler`, `Terminler`, `TerminVeKar` | ysiparis, terminler, denge | tc-pys- |
-| P3 | maliyet/ | `Maliyetler`, `GenelGider`, `EkMesaiPlani`, `FasonPlani` | maliyet, giderler, mesaiplan, fasonplan | tc-pyk- |
-| P4 | malzeme/ | `MalzemePlani` | malzplan | tc-pyz- |
-| P5 | ufuk/ | `YillikPlan`, `Ufuk` | yillik, ufuk | tc-pyu- |
-| P6 | sevkiyat/ | `Sevkiyat` | sevkiyat | tc-pyv- |
+| Satis siparisleri | satis/ (parcalari siparis/, ufuk/) | `SatisSiparisleri` | siparisler | tc-yps-, tc-pys- |
+| Malzeme ve fason | tedarik/ (hesabi ve pencereleri malzeme/) | `MalzemeVeFason` | malzeme | tc-ypt-, tc-pyz- |
+| Kapasite | kapasite/ (pencereleri maliyet/asil/, ufuk/) | `Kapasite` | kapasite | tc-ypk-, tc-pyk-, tc-pyu- |
 | P7 | kokpit/ | `Kokpit` | kokpit | tc-pyq- |
 | P8 | ayarlar/ | `AyarlarVeRaporlar` | ayarlar | tc-pya-, tc-ypa- |
 
 Maliyet, Genel gider, Raporlar, Gecmis ve Plan verisi ayri menu maddesi degildir: hepsi `/plan/ayarlar?yer=<anahtar>` altindadir
 (`ayarlar/yerler.ts`); ad ve yetki menu verisinden, grup ve aciklama oradan gelir. Eski adresler `gorunumler.ts`'te yeni yere yonlenir.
 
-P1'in ic sayfalari (`motor/`, `ic/`) kendi oneklerini kullanir (tc-pym-, tc-pyi-, tc-pyh-, tc-pyo-, tc-pyt- tahta kartlari, tc-pyr- tezgah sirasi); P2-P6 oneki
+P1'in ic sayfalari (`motor/`, `ic/`) kendi oneklerini kullanir (tc-pym-, tc-pyi-, tc-pyh-, tc-pyo-, tc-pyt- tahta kartlari, tc-pyr- tezgah sirasi); oteki onekler
 yalniz kendi klasorunun css'inde ve iskelette yazilir: butun planlama css'i ayni sayfada yuklu kalir, baska parcanin onekiyle yazilan kural o
 parcanin sayfasina da uygulanir.
 
@@ -31,9 +29,8 @@ iskelet sahibine istek olarak gelir. Parcalar birbirini ithal etmez; ortak gerek
 Iskelet dosyalari (tek sahip: iskelet): `PlanlamaYeni.tsx`, `gorunumler.ts`, `yollar.ts`, `veri.ts`, `kayit.ts`, `durum.ts`, `tipler.ts`, `yetki.ts`,
 `YerTutucu.tsx`, `test-ortak.tsx`, `planlama-yeni.css`, `cizelge/`, bu dosya ve iskeletin testleri.
 
-Plan cubugu (Soru 497/10 a): her planlama sayfasinin ustunde eski ekranin plan cubugu (pm-sb: Plan, Studyo, Veri, Gecmis; plan nabzi; durum;
-Olay ekle ve Plani kur/iyilestir, ikisi 357 b geregi pasif) vardir. Cubuk P1'indir (`motor/ust/PlanSeridi.tsx`, `PlanSeridi`); iskelet onu
-`gorunumler.ts` uzerinden motor disindaki her gorunumun ustune koyar, motor kendi cubugunu cizer. Parca kendi sayfasinda cubuk cizmez.
+Yeni duzen (5121): is sayfalari ve Ayarlar `ortak/sayfa/Sayfa.tsx` kalibindadir; planin durumu ve bekleyen degisiklikler sayfanin kendi basligindadir.
+Plan cubugu (`motor/ust/PlanSeridi.tsx`) yalniz Kokpit'tedir; motor kendi cubugunu cizer. Eski adresler `gorunumler.ts` ESKI_EKRANLAR'dan yeni yere gider.
 
 ## Iskeletin sabit imzalari (parcalar kullanir, degistirmez)
 - `gorunumler.ts`: `PlanlamaEkranOzellikleri { depo: PlanlamaDeposu; calisma: PlanlamaCalismasi | null; komut: CalismaKomutu | null; yetki: PlanlamaYetkisi;

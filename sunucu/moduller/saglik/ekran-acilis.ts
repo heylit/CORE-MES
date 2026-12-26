@@ -28,7 +28,7 @@ export const ekranAcilisHiziniSifirla = (): void => istekAnlari.clear();
 
 export function ekranAcilislariKaydet(db: Db, kisiId: number, g: EkranAcilisGovdesi): Promise<number> {
   ekranAcilisHiziniDene(kisiId, Date.now());
-  return ekranAcilislariYaz(db, g.olculer.map((o) => ({ ...o, rota: o.rota.split(/[?#]/, 1)[0] ?? o.rota })));
+  return ekranAcilislariYaz(db, g.olculer.map((o) => ({ ...o, rota: o.rota.split(/[?#]/, 1)[0] ?? o.rota })), g.commit ?? null);
 }
 
 export async function olculerOzeti(db: Db, simdi: Date): Promise<OlculerCevabi> {

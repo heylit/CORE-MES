@@ -16,8 +16,7 @@ const kap = () => document.querySelector('[data-gorunum]');
 // yükleniyorsa sonraki testin aynı parçayı istemesi test koşucusunda (vitest modül yükleyicisi) yarım modül döndürebilir; tarayıcıda olmaz.
 // Parçalar testlerden önce bir kez yüklenir.
 beforeAll(async () => {
-  await Promise.all([import('./ayarlar/index.tsx'), import('./siparis/index.tsx'), import('./sevkiyat/index.tsx'), import('./malzeme/index.tsx'),
-    import('./maliyet/index.tsx'), import('./ufuk/index.tsx'), import('./satis/index.tsx'), import('./tedarik/index.tsx'), import('./kapasite/index.tsx'),
+  await Promise.all([import('./ayarlar/index.tsx'), import('./satis/index.tsx'), import('./tedarik/MalzemeVeFason.tsx'), import('./kapasite/Kapasite.tsx'),
     import('./motor/olay/OlayFormu.tsx'), import('./motor/ust/PlanSeridi.tsx')]);
 }, 30000);
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -88,13 +87,12 @@ describe('PlanlamaYeni', () => {
     await waitFor(() => { expect(screen.getByTestId('tam-adres').textContent).toBe('/plan/ayarlar?x=1&yer=takvim#tatil'); }, { timeout: 10000 });
   }, 20000);
 
-  // 4246: Plan Kokpit'te kurulur; boş sayfalardaki "Planı kur" salt okunur Motor'a değil Kokpit'e gider.
-  it("4246: Siparişler, Terminler ve Termin ve kâr'da Planı kur Kokpit'i açar", async () => {
-    for (const [adres, parca] of [['/plan/siparisler?eski=ysiparis', 'ysiparis'], ['/plan/malzeme?eski=terminler', 'terminler'], ['/plan/siparisler?eski=denge', 'denge']] as const) {
-      sunucuKur(YONETICI);
+  // 4246: Plan Kokpit'te kurulur; plansız sayfanın başlığı salt okunur Motor'a değil Kokpit'e gider.
+  it("4246: plansız Satış siparişleri, Malzeme ve fason ve Kapasite'nin başlığı Kokpit'i açar", async () => {
+    for (const adres of ['/plan/siparisler', '/plan/malzeme', '/plan/kapasite']) {
+      sunucuKur(YONETICI, [CALISMA_KAYDI]);
       ac(adres);
-      const kap_ = await waitFor(() => { const e = document.querySelector<HTMLElement>(`[data-parca="${parca}"]`); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
-      const kur = within(kap_).getByRole('button', { name: 'Planı kur' });
+      const kur = await screen.findByRole('button', { name: "Plan yok, Kokpit'te kur" }, { timeout: 10000 });
       // Düğme planı kendisi kurmaz; ipucu Kokpit'e gittiğini söyler (Arayüz D4a).
       expect(kur.getAttribute('title')).toBe(KOKPITTE_KUR_NOTU);
       fireEvent.click(kur);
@@ -117,7 +115,7 @@ describe('PlanlamaYeni', () => {
     }
   }, 40000);
 
-  it('5121: eski sipariş adresleri Satış siparişleri sayfasına gider; eski ekranlar yalnız "Eski görünüm" adresinde açılır', async () => {
+  it('5121: eski sipariş adresleri Satış siparişleri sayfasına gider', async () => {
     for (const [eski, basili] of [['/plan/ysiparis', 'Liste'], ['/plan/sevkiyat', 'Takvim'], ['/plan/siparisler?bolum=sevkiyat', 'Takvim'], ['/plan/siparisler?bolum=ysiparis', 'Liste'],
       ['/plan/denge', 'Maliyet'], ['/plan/maliyetler?bolum=denge', 'Maliyet']] as const) {
       sunucuKur(YONETICI, [CALISMA_KAYDI]);
@@ -126,15 +124,10 @@ describe('PlanlamaYeni', () => {
       expect(within(gecis).getByRole('button', { name: basili }).getAttribute('aria-pressed')).toBe('true');
       expect(screen.getByTestId('adres').textContent).toBe('/plan/siparisler');
       expect(kap()?.getAttribute('data-gorunum')).toBe('siparisler');
-      // Planın durumu sayfanın kendi başlığındadır; üstüne plan çubuğu ve değişiklik şeridi konmaz.
+      // Planın durumu sayfanın kendi başlığındadır; üstüne plan çubuğu konmaz.
       expect(screen.queryByRole('toolbar', { name: 'Plan çubuğu' })).toBeNull();
-      expect(screen.queryByRole('region', { name: 'Değişiklik akışı' })).toBeNull();
       cleanup(); vi.unstubAllGlobals();
     }
-    sunucuKur(YONETICI, [CALISMA_KAYDI]);
-    ac('/plan/siparisler?eski=sevkiyat');
-    fireEvent.click(await screen.findByRole('link', { name: 'Yeni Satış siparişleri sayfasına dön' }, { timeout: 10000 }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Satış siparişleri' }, { timeout: 10000 })).toBeTruthy();
   }, 40000);
 
   it('bilinmeyen görünüm adresi kök görünüme döner', async () => {
@@ -148,7 +141,7 @@ describe('PlanlamaYeni', () => {
     ac('/plan/maliyet');
     expect(await screen.findByText('Bu sayfayı görme yetkiniz yok.', {}, { timeout: 10000 })).toBeTruthy();
     expect(TUM_MADDELER.flatMap((m) => m.bolumler ?? []).find((b) => b.anahtar === 'siparis-maliyeti')?.islem).toBe('finans.maliyet-oku');
-    for (const a of ['/plan/denge', '/plan/maliyetler?bolum=denge', '/plan/siparisler?bakis=maliyet', '/plan/siparisler?eski=denge']) {
+    for (const a of ['/plan/denge', '/plan/maliyetler?bolum=denge', '/plan/siparisler?bakis=maliyet']) {
       cleanup(); vi.unstubAllGlobals(); sunucuKur(MALIYETSIZ, [CALISMA_KAYDI]); ac(a);
       expect(await screen.findByText('Bu sayfayı görme yetkiniz yok.', {}, { timeout: 10000 }), a).toBeTruthy();
       expect(screen.queryByRole('group', { name: 'Görünüm' })).toBeNull();

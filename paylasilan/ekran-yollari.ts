@@ -1,4 +1,4 @@
-import { IKINCI_MENULER, SAYFALAR } from './sayfalar.ts';
+import { IKINCI_MENULER, SAYFALAR, menudeGorunur } from './sayfalar.ts';
 import type { IkinciMenuTanimi } from './sayfa-tanimi.ts';
 
 // Ekranların yol kalıpları (kart 5110): hata kaydına adres değil kalıp girer, adresteki kimlik ve ad girmez. Menüdeki ve ikinci
@@ -22,6 +22,8 @@ const MENUDE_OLMAYAN_YOLLAR: readonly string[] = [
   '/finans/kayitlar/fatura-eslemesi/:belgeId', '/finans/yeni', '/finans/yeni/:bolum',
   '/formlar/:id', '/formlar/belge/:id', '/formlar/kayitlar/:id', '/formlar/mevzuat/:id', '/formlar/tasarim/:id', '/formlar/yeni',
   '/geometri/:calisma',
+  '/guvenlik', '/guvenlik/alarmlar', '/guvenlik/baglantilar', '/guvenlik/girisler', '/guvenlik/koruma', '/guvenlik/kurallar', '/guvenlik/oturumlar',
+  '/guvenlik/reddedilen', '/guvenlik/yonetici-islemleri',
   '/ik-islemlerim/:gorunum', '/ik-islemlerim/:gorunum/:kimlik', '/ik-islemlerim/yeni', '/ik-islemlerim/yeni/:gorunum',
   '/ik-islemlerim/yeni/:gorunum/:kimlik',
   '/ik/:gorunum', '/ik/:gorunum/:kimlik', '/ik/pano', '/ik/yapilacaklar', '/ik/yeni', '/ik/yeni/:gorunum', '/ik/yeni/:gorunum/:kimlik',
@@ -116,3 +118,20 @@ export function ekranAdi(kalip: string): string {
   }
   return ADLAR.get(kalip) ?? 'Bilinmeyen ekran';
 }
+
+export interface MenuSayfasi { yol: string; ad: string; yer: string; ana: boolean }
+
+// Kişinin menüden ya da sekmeden ulaştığı ekranlar, menü sırasıyla. Menüde gizli sayfa ve onun menüsü girmez: bağlantısı yoktur. Adresi
+// yalnız sorguyla ayrılan sekme de girmez: açılış kaydı sorguyu tutmadığı için açılıp açılmadığı bilinemez.
+export const MENU_SAYFALARI: readonly MenuSayfasi[] = (() => {
+  const sonuc = new Map<string, MenuSayfasi>();
+  const ekle = (s: MenuSayfasi): void => { if (!s.yol.includes('?') && !sonuc.has(s.yol)) sonuc.set(s.yol, s); };
+  for (const s of SAYFALAR.filter(menudeGorunur)) {
+    ekle({ yol: s.yol, ad: s.baslik, yer: s.grup, ana: true });
+    for (const m of (IKINCI_MENULER as readonly IkinciMenuTanimi[]).filter((t) => t.kok === s.yol).flatMap((t) => t.gruplar.flatMap((g) => g.maddeler))) {
+      ekle({ yol: m.yol, ad: m.baslik, yer: s.baslik, ana: false });
+      for (const b of m.bolumler ?? []) ekle({ yol: b.yol, ad: b.baslik, yer: `${s.baslik} > ${m.baslik}`, ana: false });
+    }
+  }
+  return [...sonuc.values()];
+})();

@@ -1,0 +1,8 @@
+{
+  "tohum": 486320, "surum": "8a1621478", "kart": null, "sinar": "B27", "kural": "K19", "yer": "makine BNZ-Z-TORNA-1", "bitir": false, "dunya": "plan",
+  "dizi": [
+    {"islem":"plan-tasi","secim":[2,0,1,0]},
+    {"islem":"plan-onaya-gonder","secim":[0,0,0,0]},
+    {"islem":"plani-canliya-al","secim":[0,1,0,0]}
+  ]
+}

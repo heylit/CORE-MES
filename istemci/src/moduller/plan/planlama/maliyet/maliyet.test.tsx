@@ -18,8 +18,6 @@ type Govde = { anahtar: string; beklenenSurum: number; deger: Record<string, unk
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const tikla = (ad: string | RegExp) => { fireEvent.click(screen.getByRole('button', { name: ad })); };
-
 describe('Birim maliyetler ve planın maliyeti (5121)', () => {
   it('B-2483-35: yazılmamış değişiklik varken sekme kapanışı sorulur ve yazma hemen başlar; yazıldıktan sonra sorulmaz', async () => {
     const govdeler: unknown[] = [];
@@ -144,72 +142,5 @@ describe('Genel gider', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(screen.getByRole('alert').textContent).toContain('Hiçbir şey değişmedi.');
     expect(govdeler).toEqual([]);
-  }, 30000);
-});
-
-describe('P3 Ek mesai planı', () => {
-  it('planlamacı (maliyetsiz, plan.yaz) ek vardiya açar; para sütunu gizlidir', async () => {
-    const govdeler: unknown[] = [];
-    // 3920: pazartesi V1 tezgâhın normal vardiyasıdır; ek vardiya kapalı V2'ye açılır.
-    const V = [{ id: 'V1', bas: '08:00', bit: '16:00', molalar: [] }, { id: 'V2', bas: '16:00', bit: '00:00', molalar: [] }];
-    sunucuKur(PLANLAMACI, kayit({ D: { vardiyalar: V } }), { govdeler });
-    ac('/plan/kapasite?eski=mesaiplan');
-    expect(await screen.findByRole('group', { name: 'Tezgâh × gün, doluluk ve ek mesai' }, BEKLE)).toBeTruthy();
-    tikla(/2 satır daha göster/);
-    fireEvent.click(screen.getByRole('button', { name: /^T1, 05\.01 Pzt: %25 dolu/ }));
-    const ac_ = screen.getByRole('region', { name: 'T1 · 05.01 Pzt' });
-    expect(screen.queryByRole('button', { name: /Önerileri hesapla/ })).toBeNull();
-    fireEvent.click(within(ac_).getByRole('button', { name: 'İleri' }));
-    fireEvent.click(within(ac_).getByRole('button', { name: 'Kaydet' }));
-    expect(await screen.findByText('T1 için 2026-01-05 V2 ek vardiyası eklendi')).toBeTruthy();
-    await waitFor(() => { expect(govdeler).toHaveLength(1); }, { timeout: 5000 });
-    expect((govdeler[0] as Govde).deger.ekMesai).toEqual([{ m: 'T1', gun: 0, vardiya: 'V2' }]);
-    fireEvent.click(screen.getByText('Tüm satırlar'));
-    expect(await screen.findByRole('button', { name: /^T1 .* V2 ek mesaisini kaldır$/ })).toBeTruthy();
-    expect(screen.queryByRole('columnheader', { name: 'Maliyet' })).toBeNull();
-  }, 30000);
-
-  it('plan.yaz işlemi olmayan kişide yazma yoktur (reddedilen)', async () => {
-    const istekler = sunucuKur(MALIYETSIZ, kayit({ ekMesai: [{ m: 'T1', gun: 0, vardiya: 'V1' }] }));
-    ac('/plan/kapasite?eski=mesaiplan');
-    fireEvent.click(await screen.findByRole('button', { name: /^T1, 05\.01 Pzt: / }, BEKLE));
-    expect(screen.queryByRole('button', { name: /ek vardiyasını kaldır/ })).toBeNull();
-    expect(document.querySelector('.tc-pyk-durum button')).toBeNull();
-    fireEvent.click(screen.getByText('Tüm satırlar'));
-    expect(await screen.findByText('Elle girildi')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /ek mesaisini kaldır/ })).toBeNull();
-    expect(istekler.filter((i) => !i.startsWith('GET'))).toEqual([]);
-  }, 30000);
-});
-
-describe('P3 Fason planı', () => {
-  it('fasoncu × gün çizilir; hücreden dönüş termini girilir', async () => {
-    const govdeler: unknown[] = [];
-    sunucuKur(PLANLAMACI, kayit(), { govdeler });
-    ac('/plan/malzeme?eski=fasonplan');
-    expect(await screen.findByRole('group', { name: 'Fasoncu × gün, kapasite ve gecikme' }, BEKLE)).toBeTruthy();
-    expect(document.querySelector('.tc-pyk-durum')?.textContent).toContain('1 fason işinden 0 tanesi siparişi geciktiriyor, 1 tanesinin dönüş tarihi girilmedi');
-    // Bir hafta içinde çıkan, tarihi girilmemiş iş geciken sayılmaz ama başlık kırmızı kalır.
-    expect(document.querySelector('.tc-pyk-durum')?.getAttribute('data-ton')).toBe('hata');
-    fireEvent.click(screen.getByRole('button', { name: /^Deneme kaplama, 05\.01 Pzt: 1 iş fasoncuda/ }));
-    const ac_ = screen.getByRole('region', { name: 'Deneme kaplama · 05.01 Pzt' });
-    fireEvent.change(within(ac_).getByLabelText(/Dönüş günü/), { target: { value: '2026-01-07' } });
-    fireEvent.click(within(ac_).getByRole('button', { name: 'İleri' }));
-    fireEvent.click(within(ac_).getByRole('button', { name: 'Kaydet' }));
-    expect(await screen.findByText('S1.20 dönüş termini 2026-01-07 oldu')).toBeTruthy();
-    await waitFor(() => { expect(govdeler).toHaveLength(1); }, { timeout: 5000 });
-    expect((govdeler[0] as Govde).deger.D).toMatchObject({ fasonTermin: { 'S1.20': '2026-01-07 16:00' }, fasonRef: { 'S1.20': '2026-01-07 10:00' } });
-  }, 30000);
-
-  it('Tüm satırlarda çalışmayan öneri düğmesi yoktur; dönüş termini satırdan yazılır', async () => {
-    const govdeler: unknown[] = [];
-    sunucuKur(PLANLAMACI, kayit(), { govdeler });
-    ac('/plan/malzeme?eski=fasonplan');
-    fireEvent.click(await screen.findByText('Tüm satırlar', {}, BEKLE));
-    const donus = await screen.findByLabelText('S1.20 fason dönüş termini');
-    expect(screen.queryByRole('button', { name: 'Önerileri hesapla' })).toBeNull();
-    fireEvent.change(donus, { target: { value: '2026-01-08' } });
-    await waitFor(() => { expect(govdeler).toHaveLength(1); }, { timeout: 5000 });
-    expect((govdeler[0] as Govde).deger.D).toMatchObject({ fasonTermin: { 'S1.20': '2026-01-08 16:00' } });
   }, 30000);
 });

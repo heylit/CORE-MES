@@ -4,7 +4,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
-// Hesap menüsündeki pencere ile Sistem ve Güvenlik sayfası aynı sorguları paylaşır; önbellek tek kalır.
+// Sistem Merkezi'nin bölümleri aynı sorguları paylaşır; önbellek tek kalır.
 // Ayrıntı ve ölçü uçları yalnız kendi işlemini (saglik.ayrinti-oku) taşıyana açılır; başka yetki ayrıntıyı açmaz.
 export function useSistemSagligi(tazeleme?: number) {
   const oturum = useOturum();
@@ -39,9 +39,9 @@ export function useSistemSagligi(tazeleme?: number) {
   };
 }
 
-// Yalnız ayrıntı (Sistem Ayarları > Yedekler, 2282b): Sistem durumuyla aynı önbellek anahtarı; işlemi olmayana null.
-export function useSaglikAyrintisi() {
+// Yalnız ayrıntı (Sistem Ayarları > Yedekler, 2282b; çubuktaki işaret): aynı önbellek anahtarı; işlemi olmayana null.
+export function useSaglikAyrintisi(tazeleme?: number) {
   const ayrintiGorur = useOturum().data?.islemler.includes('saglik.ayrinti-oku') === true;
-  const ayrinti = useQuery({ queryKey: anahtarlar.sistemAyrinti, queryFn: () => api.get<Ayrinti>('/saglik/ayrinti'), enabled: ayrintiGorur });
+  const ayrinti = useQuery({ queryKey: anahtarlar.sistemAyrinti, queryFn: () => api.get<Ayrinti>('/saglik/ayrinti'), enabled: ayrintiGorur, refetchInterval: tazeleme });
   return ayrintiGorur ? ayrinti : null;
 }

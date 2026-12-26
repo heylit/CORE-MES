@@ -2,15 +2,21 @@ import { vtUlasilamadi, type Db, type Veritabani } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { UygulamaHatasi, bulunamadi, cakisma, eskiSurum } from '#cekirdek/hata.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
-import type { IsHatasi, SunucuHatasi } from '#cekirdek/sorun-bildirimi.ts';
+import { kisininAdimlari } from '#cekirdek/istek-izleme.ts';
+import type { IsHatasi, SayiUyusmazligi, SunucuHatasi } from '#cekirdek/sorun-bildirimi.ts';
 import type { KapanisBaglami } from '#cekirdek/surec.ts';
 import type { SorunTuru } from '#paylasilan/sorun-degerleri.ts';
-import type { SorunAyrintisi, SorunDurumGovdesi, SorunSatiri, SorunlarCevabi, SorunlarSorgusu } from '#paylasilan/sozlesme/sorun.ts';
+import type { SorunAyrintisi, SorunDurumGovdesi, SorunPaketi, SorunPaketiSecimi, SorunSatiri, SorunlarCevabi, SorunlarSorgusu, SurumlerCevabi } from '#paylasilan/sozlesme/sorun.ts';
+import { SURUM_LISTESI_EN_COK } from '#paylasilan/sozlesme/sorun.ts';
+import { bilinenUcMu } from '#cekirdek/uc.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { calisanSurumuAc, surumBilgisiOku, type SurumBilgisi } from './calisan-surum.ts';
-import { calisanSurumdenMi, duzeltmeVarMi, eylemSonucu, gecerliEylemler, gorulunceDegisim, isGorulmesi, kurulumBittiMi, sunucuGorulmesi, yokEsigi } from './kurallar.ts';
+import { kullanimSayisi } from '../performans/servis.ts';
+import { adimlarlaGorulme, calisanSurumdenMi, duzeltmeVarMi, eylemSonucu, gecerliEylemler, gizliTurler, gorulunceDegisim, isGorulmesi, kurulumBittiMi, sayiGorulmesi, sunucuGorulmesi, yokEsigi } from './kurallar.ts';
 import type { CalisanSurum, Gorulme } from './kurallar.ts';
 import { surecKuyrugu, type BekleyenSorun, type SorunKuyrugu } from './kuyruk.ts';
+import { stokUyusmazligi } from './stok-uyusmazligi.ts';
+import { gelistirmePaketi, iletiParcala, paketOrnegi } from './paket.ts';
 import * as sorgular from './sorgular.ts';
 
 export const SORUN_SAKLAMA_GUN = 90;
@@ -88,6 +94,10 @@ export class SorunYazici {
     return this.surum ?? BILINMEYEN_SURUM;
   }
 
+  surumOkundu(): boolean {
+    return this.surum !== null;
+  }
+
   async tur(vt: Pick<Veritabani, 'tx'>, gunluk: SorunGunlugu, hepsi = false): Promise<void> {
     const simdi = this.simdi();
     if (this.surum === null) {
@@ -129,41 +139,67 @@ export class SorunYazici {
 
 export const surecYazici = new SorunYazici();
 
-export const sunucuHatasiniKuyrugaEkle = (h: SunucuHatasi): void => { surecKuyrugu.ekle(sunucuGorulmesi(h, new Date())); };
+export const sunucuHatasiniKuyrugaEkle = (h: SunucuHatasi): void => {
+  const g = sunucuGorulmesi(h, new Date());
+  surecKuyrugu.ekle(h.kisiId === null ? g : adimlarlaGorulme(g, kisininAdimlari(h.kisiId, g.an.getTime())));
+};
 export const isHatasiniKuyrugaEkle = (h: IsHatasi): void => { surecKuyrugu.ekle(isGorulmesi(h, new Date())); };
+export const sayiUyusmazliginiKuyrugaEkle = (u: SayiUyusmazligi): void => { surecKuyrugu.ekle(sayiGorulmesi(u, new Date())); };
 export const sorunKapanisKancasi = (b: KapanisBaglami): Promise<void> => surecYazici.tur(b.vt, { hata: (ileti, err) => { b.gunluk.error({ err }, ileti); } }, true);
 
 // ---- Okuma ----
 const satir = ({ tur, ...s }: sorgular.SorunHam): SorunSatiri => ({ ...s, tur: tur as SorunTuru });
 
-export async function sorunlarListesi(db: Db, sorgu: SorunlarSorgusu, simdi: Date, kuyruk: SorunKuyrugu = surecKuyrugu): Promise<SorunlarCevabi> {
+export async function sorunlarListesi(db: Db, sorgu: SorunlarSorgusu, gizli: sorgular.Gizli, simdi: Date, kuyruk: SorunKuyrugu = surecKuyrugu): Promise<SorunlarCevabi> {
   const { suzgec, ara } = sorgu;
   const liste = await sayfaliListe(sorgu, {
-    say: () => sorgular.sorunAdedi(db, suzgec, ara), satirlar: (d) => sorgular.sorunlariOku(db, suzgec, ara, tesisGunu(simdi), d),
+    say: () => sorgular.sorunAdedi(db, suzgec, ara, gizli), satirlar: (d) => sorgular.sorunlariOku(db, suzgec, ara, gizli, tesisGunu(simdi), d),
   });
-  const n = await sorgular.sorunSayilari(db, new Date(simdi.getTime() - GUN_MS));
+  const n = await sorgular.sorunSayilari(db, new Date(simdi.getTime() - GUN_MS), gizli);
   return {
-    ...liste, satirlar: liste.satirlar.map(satir), sayilar: { acik: n.acik, geri: n.geri, bekleyen: n.bekleyen }, son24Saat: n.son24Saat,
+    ...liste, satirlar: liste.satirlar.map(satir), sayilar: { acik: n.acik, geri: n.geri, bekleyen: n.bekleyen, bakilacak: n.bakilacak }, son24Saat: n.son24Saat,
     kaydedilemeyen: kuyruk.kaydedilemeyen, dolu: n.hepsi >= sorgular.SORUN_EN_COK && n.kapali === 0,
   };
 }
 
-export async function sorunAyrintisi(db: Db, id: number, simdi: Date): Promise<SorunAyrintisi> {
-  const s = await sorgular.sorunOku(db, id, tesisGunu(simdi));
+export async function acikSorunSayisi(db: Db, islemler: readonly string[]): Promise<number> {
+  return sorgular.sorunAdedi(db, 'acik', '', gizliTurler(islemler));
+}
+
+export async function surumler(db: Db, c: CalisanSurum, gizli: sorgular.Gizli): Promise<SurumlerCevabi> {
+  const beri = c.ilkAcilis === null ? { geriGelen: null, duzelen: null } : await sorgular.surumdenBeri(db, c.ilkAcilis, gizli);
+  return { calisan: c.commit, ...beri, satirlar: await sorgular.surumleriOku(db, SURUM_LISTESI_EN_COK, gizli) };
+}
+
+export async function sorunAyrintisi(db: Db, id: number, gizli: sorgular.Gizli, simdi: Date): Promise<SorunAyrintisi> {
+  const s = await sorgular.sorunOku(db, id, tesisGunu(simdi), gizli);
   if (s === null) throw bulunamadi('Sorun kaydı bulunamadı.');
-  return { ...s, tur: s.tur as SorunTuru, eylemler: gecerliEylemler(s), ornekler: await sorgular.ornekleriOku(db, id) };
+  const { durumAn, ...kayit } = s;
+  return {
+    ...kayit, tur: s.tur as SorunTuru, eylemler: gecerliEylemler(s), ornekler: await sorgular.ornekleriOku(db, id),
+    kullanim: s.durum === 'izleniyor' && durumAn !== null ? await kullanimSayisi(db, s, durumAn) : null,
+  };
+}
+
+export async function sorunPaketi(db: Db, id: number, secim: SorunPaketiSecimi, gizli: sorgular.Gizli, simdi: Date): Promise<SorunPaketi> {
+  const s = await sorunAyrintisi(db, id, gizli, simdi);
+  const ad = iletiParcala(paketOrnegi(s)?.ileti ?? '').kisit;
+  const kisit = ad !== null && await sorgular.semaAdiMi(db, ad) ? ad : null;
+  return gelistirmePaketi(s, secim, { bilinenUcMu, kisit, ...(s.neden === 'stok-defter' ? { stok: await stokUyusmazligi(db) } : {}) });
 }
 
 // ---- Kişinin eylemi ----
-async function kilitliSorun(db: Db, id: number, surum: number): Promise<sorgular.SorunKaydi> {
-  const s = await sorgular.sorunuKilitle(db, id);
+async function kilitliSorun(db: Db, id: number, surum: number, gizli: sorgular.Gizli): Promise<sorgular.SorunKaydi> {
+  const s = await sorgular.sorunuKilitle(db, id, gizli);
   if (s === null) throw bulunamadi('Sorun kaydı bulunamadı.');
   if (s.surum !== surum) throw eskiSurum();
   return s;
 }
 
-export async function sorunDurumuYaz(db: Db, id: number, g: SorunDurumGovdesi, kisiId: number, simdi: Date, c: CalisanSurum): Promise<SorunAyrintisi> {
-  const s = await kilitliSorun(db, id, g.surum);
+export interface SorunYazani { kisiId: number; gizli: sorgular.Gizli }
+
+export async function sorunDurumuYaz(db: Db, id: number, g: SorunDurumGovdesi, { kisiId, gizli }: SorunYazani, simdi: Date, c: CalisanSurum): Promise<SorunAyrintisi> {
+  const s = await kilitliSorun(db, id, g.surum, gizli);
   const commit = g.eylem === 'duzeltildi' ? g.commit : null;
   const degisim = eylemSonucu(s, g.eylem, c, simdi, commit);
   if (degisim === null) throw cakisma('Sorunun bugünkü durumunda bu işlem yapılamaz. Sayfayı yenileyin.');
@@ -175,13 +211,13 @@ export async function sorunDurumuYaz(db: Db, id: number, g: SorunDurumGovdesi, k
     ...(g.eylem === 'yok-say' ? { not: g.neden } : {}),
     ...(gunler === null ? {} : { yok: { esik: yokEsigi(gunler.toplam), taban: gunler.bugun } }),
   });
-  return sorunAyrintisi(db, id, simdi);
+  return sorunAyrintisi(db, id, gizli, simdi);
 }
 
-export async function sorunNotuYaz(db: Db, id: number, g: { surum: number; not: string }, simdi: Date): Promise<SorunAyrintisi> {
-  await kilitliSorun(db, id, g.surum);
+export async function sorunNotuYaz(db: Db, id: number, g: { surum: number; not: string }, gizli: sorgular.Gizli, simdi: Date): Promise<SorunAyrintisi> {
+  await kilitliSorun(db, id, g.surum, gizli);
   await sorgular.notYaz(db, id, g.not);
-  return sorunAyrintisi(db, id, simdi);
+  return sorunAyrintisi(db, id, gizli, simdi);
 }
 
 export const sorunTemizligi = (db: Db, simdi: Date): Promise<{ ornek: number; sorun: number }> => sorgular.suresiGecenSorunlariSil(db, simdi, SORUN_SAKLAMA_GUN);

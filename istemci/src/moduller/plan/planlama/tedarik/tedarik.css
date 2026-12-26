@@ -14,6 +14,8 @@
 :is(.tc-ypt-gunler td button, .tc-ypt-aciklama i)[data-kd='4'] { background: color-mix(in srgb, var(--stop) 24%, transparent); }
 .tc-ypt-aciklama { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--yazi-s); }
 .tc-ypt-aciklama i { padding-inline: var(--b-1); border-radius: var(--b-1); color: var(--ink); font-style: normal; }
+/* Telefonda önce tablo, sonra açıklaması. */
+@media (max-width: 767px) { .tc-yp-ana > .tc-ypt-aciklama { order: 1; } }
 
 .tc-ypt-termin { display: grid; gap: var(--b-1); font-weight: 600; }
 .tc-ypt-termin small { color: var(--muted); font-size: var(--yazi-s); font-weight: 400; }

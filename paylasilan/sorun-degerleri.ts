@@ -7,6 +7,8 @@ export const SORUN_EYLEMLERI = ['bak', 'duzeltildi', 'yok-say', 'yeniden-ac', 'c
 // Görmüş kişi bu sayıdan çoksa kesin sayı tutulmaz.
 export const SORUN_KISI_EN_COK = 50;
 export const SORUN_GIDISAT_GUN = 14;
+// Geliştirme paketinde gizlenen değerin yerine yazılır.
+export const GIZLENDI = '[gizlendi]';
 
 export type SorunTuru = (typeof SORUN_TURLERI)[number];
 export type SorunDurumu = (typeof SORUN_DURUMLARI)[number];

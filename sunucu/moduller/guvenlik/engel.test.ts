@@ -110,7 +110,7 @@ describe('guvenlik: otomatik cihaz engeli (4119)', () => {
     assert.notEqual((await istek('GET', '/oturum', yeniIp())).durum, ENGEL_DURUMU);
     assert.ok(olaylar.some((m) => m.includes('engeli') && m.includes(ip)), olaylar.join('\n'));
     const bildirimler = (await yonetici('GET', '/bildirimler')).govde as { satirlar: { tur: string; yol: string | null }[] };
-    assert.ok(bildirimler.satirlar.some((b) => b.tur === 'guvenlik.kritik-alarm' && b.yol === '/guvenlik/oturumlar'), JSON.stringify(bildirimler));
+    assert.ok(bildirimler.satirlar.some((b) => b.tur === 'guvenlik.kritik-alarm' && b.yol === '/sistem/guvenlik/oturumlar'), JSON.stringify(bildirimler));
   });
 
   test('engellenen tarafa neden, eşik, süre ya da sayaç gitmez; iki engel türünün cevabı başvuru kodu dışında birebir aynıdır', async () => {

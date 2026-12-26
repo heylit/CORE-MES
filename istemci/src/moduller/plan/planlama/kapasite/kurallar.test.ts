@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { kaynakAdlariKur } from '../kaynak-kodu.tsx';
 import { takvimKur } from '../maliyet/kurallar.ts';
+import { ufukKur } from '../ufuk-olcegi.ts';
 import { acilabilirVardiyalar, araliklar, doluKademesi, hucreIsleri, kapasiteAra, kapasiteSatirlari, kaynakOku, planDisiSiparis, sureOku, suzgeceUyar, vardiyaAdi, type Boy, type Kaynak } from './kurallar.ts';
 import { calismaKur } from './test-veri.ts';
 
@@ -16,6 +17,12 @@ describe('kapasite hesabı', () => {
     const g = araliklar(D, 58, 'gun'); expect([g.length, g[0]!.a, g[0]!.b, g[0]!.bugun, g[1]!.bugun]).toEqual([14, 48, 72, true, false]);
     const h = araliklar(D, 58, 'hafta'); expect([h.length, h[0]!.a, h[0]!.b, h[1]!.a]).toEqual([8, 0, 168, 168]);
     expect(araliklar(D, 200, 'hafta')[0]!.a).toBe(168);
+  });
+  it('planın uzanmadığı haftada yüzde yoktur, sıfır yazılmaz', () => {
+    try {
+      ufukKur({ ufukGun: 28 }); const h = satirlar('tezgah', 'hafta').find((r) => r.id === '1')!.h;
+      expect(h.map((x) => [x.yuzde, x.plansiz])).toEqual([[30, false], ...Array.from({ length: 3 }, () => [0, false]), ...Array.from({ length: 4 }, () => [null, true])]);
+    } finally { ufukKur(null); }
   });
   it('günün yüzdesi açık saatin dolu kısmıdır; kapalı günde yüzde yoktur, boş açık gün sıfırdır', () => {
     expect(yuzdeler(satirlar('tezgah', 'gun'), '1')).toEqual([100, 50, 0, 0, 0, null, null]);

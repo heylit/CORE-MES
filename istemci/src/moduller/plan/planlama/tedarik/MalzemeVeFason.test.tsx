@@ -5,9 +5,14 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { saatiSabitle } from '../test-saati.ts';
 import { MALIYETSIZ, YONETICI, ac, sunucuKur } from '../test-ortak.tsx';
 import { calismaKur, emir, type Is } from '../satis/test-veri.ts';
+import type * as kokpitteModulu from '../kokpitte.ts';
+import { kokpitteGoster } from '../kokpitte.ts';
 import { PLANLAMA_ANAHTARI } from '../veri.ts';
 import { ISLER, STOK_CEVAPLARI, calisma, kalanCevabi } from './test-veri.ts';
 
+// Kokpit'e hangi emrin seçili gittiği gerçek işlevi saran casusla okunur.
+vi.mock('../kokpitte.ts', async (gercek) => { const m = await gercek<typeof kokpitteModulu>(); return { ...m, kokpitteGoster: vi.fn(m.kokpitteGoster) }; });
+const verilenEmir = () => vi.mocked(kokpitteGoster).mock.calls.at(-1)?.[1];
 const BEKLE = { timeout: 10000 };
 const TAM: Kullanici = { ...YONETICI, islemler: [...YONETICI.islemler, 'satin-alma.talep-ac'] as Islem[] };
 interface Secenek { isler?: readonly Is[]; ek?: Record<string, unknown>; plan?: boolean; stok?: boolean; talep?: boolean | 'bekle' | 'adet'; catisma?: boolean; yazabilir?: boolean; baslayan?: string; kayittaDuser?: string; plansiz?: string; mrp?: number; kalan?: 'hata' | 'yetkisiz' | ReturnType<typeof kalanCevabi> }
@@ -48,7 +53,7 @@ const menu = (ad: string): void => { fireEvent.click(screen.getByRole('button', 
 const hepsi = async (): Promise<void> => { fireEvent.click(await suzgec(/^Hepsi/)); };
 
 saatiSabitle(() => calismaKur([]));
-beforeAll(async () => { await import('./index.tsx'); await import('./araclar.tsx'); }, 60000);
+beforeAll(async () => { await import('./MalzemeVeFason.tsx'); await import('./araclar.tsx'); }, 60000);
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Malzeme ve fason listesi', () => {
@@ -130,6 +135,7 @@ describe('Malzeme ve fason ayrıntısı', () => {
     await waitFor(() => { expect(terminler).toHaveLength(1); }, BEKLE);
     expect(terminler[0]).toMatchObject({ malzemeNo: 11, termin: '2026-10-22' });
     fireEvent.click(await screen.findByRole('button', { name: "ORN-10 Kokpit'te aç" }, BEKLE));
+    expect(verilenEmir()).toBe('10');
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan'); }, BEKLE);
   }, 30000);
 
@@ -149,6 +155,9 @@ describe('Malzeme ve fason ayrıntısı', () => {
       expect(screen.queryAllByRole('button', { name: 'Müdür kararını kaldır' })).toHaveLength(yazar ? 1 : 0);
       menu('Tedarikçi geliş günleri'); const p = await screen.findByRole('dialog', { name: 'Tedarikçi geliş günleri' }, BEKLE);
       expect(within(p).queryAllByLabelText(/tedarik termini/).length > 0).toBe(yazar);
+      fireEvent.click(within(p).getByRole('button', { name: 'Kapat' })); menu('Fason kararları'); const k = await screen.findByRole('dialog', { name: 'Fason kararları' }, BEKLE);
+      expect(k.textContent).toContain(karar === 'kabul' ? 'Fasona verilsin, ORNEK' : 'İçeride yapılsın, ORNEK');
+      expect(within(k).queryAllByRole('button', { name: /kararını kaldır$/ })).toHaveLength(yazar ? 1 : 0);
       cleanup(); vi.unstubAllGlobals();
     }
   }, 30000);
@@ -270,11 +279,23 @@ describe('14 gün ve araçlar', () => {
     expect(screen.queryByRole('button', { name: /eksik için talep aç/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'ORN-HM-11 için talep aç' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Diğer işlemler' }));
-    expect(screen.queryByRole('menuitem', { name: 'Toplu talep hazırla' })).toBeNull(); expect(screen.getByRole('menuitem', { name: 'Malzeme bütçesi' })).toBeTruthy();
+    const toplu = screen.getByRole('menuitem', { name: /^Toplu talep hazırla/ }); expect(toplu.textContent).toContain('İşe verilen malzeme okunamadı.'); fireEvent.click(toplu); expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Malzeme bütçesi' })).toBeTruthy();
     // Dar ekranda ayrıntı listenin üstünü örter: uyarı miktarın altında da durur.
     fireEvent.click(screen.getByRole('button', { name: 'ORN-HM-11' })); const u = 'İşe verilen malzeme okunamadı; miktar fazla olabilir.';
     expect(within(screen.getByRole('dialog', { name: 'ORN-HM-11' })).getByText(u)).toBeTruthy();
   }, 20000);
+
+  it('işe verilen okunamayınca "Yeniden dene" verileni yeniden okur: uyarı kalkar, miktar düşer (listede ve ayrıntıda)', async () => {
+    for (const yer of ['liste', 'ayrinti']) {
+      kur(TAM, { kalan: 'hata' }); genisYap(); const once = globalThis.fetch;
+      ac('/plan/malzeme'); await suzgec(/^Yapılacak/); expect(ozet()[0]![2]).toBe('25 kg alınmalı');
+      vi.stubGlobal('fetch', (adres: string, istek?: RequestInit) => (adres === '/api/plan/malzeme-kalani' ? Promise.resolve(new Response(JSON.stringify(kalanCevabi(ISLER, { 10: { 11: 12 } })))) : once(adres, istek)));
+      if (yer === 'ayrinti') fireEvent.click(screen.getByRole('button', { name: 'ORN-HM-11' }));
+      fireEvent.click(yer === 'liste' ? screen.getByRole('button', { name: 'Yeniden dene' }) : within(screen.getByRole('complementary', { name: 'ORN-HM-11' })).getByRole('button', { name: 'Yeniden dene' }));
+      await waitFor(() => { expect(screen.queryByText(/^İşe verilen malzeme okunamadı/)).toBeNull(); }, BEKLE); expect(ozet()[0]![2]).toBe('13 kg alınmalı'); cleanup(); vi.unstubAllGlobals();
+    }
+  }, 30000);
 
   it('5195: bütün açık işlerin eksiği plandakinden büyükse açık talep düşülerek yazar, değilse yazmaz', async () => {
     const ad = 'Plana girmemiş işler ve emniyet stoğu dahil eksik'; const ayrinti = async (mrp: number): Promise<string> => {
@@ -294,11 +315,4 @@ describe('14 gün ve araçlar', () => {
     expect(screen.getByText('Plana girmemiş 1 iş emrinin malzemesi bu listede yok.')).toBeTruthy(); expect(ozet()[0]![2]).toBe('25 kg alınmalı');
   }, 20000);
 
-  it('eski ekranlar menüden açılır, dönüş bağlantısı yeni sayfaya getirir', async () => {
-    kur(); ac('/plan/malzeme'); await suzgec(/^Yapılacak/);
-    menu('Eski görünüm: Fason');
-    expect(await screen.findByRole('heading', { name: /^Fason planı/ }, BEKLE)).toBeTruthy();
-    fireEvent.click(screen.getByRole('link', { name: 'Yeni Malzeme ve fason sayfasına dön' }));
-    expect(await suzgec(/^Fason 1/)).toBeTruthy();
-  }, 30000);
 });

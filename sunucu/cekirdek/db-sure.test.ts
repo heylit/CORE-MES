@@ -9,7 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { ayarOku, testAyari } from './ayar.ts';
 import type { PgAyari } from './ayar.ts';
-import { BAGLANTI_PAYI, baglantiSiniriniDenetle, mesgulGunlugu, veritabaniAc, vtBaglantiDoldu, vtUlasilamadi } from './db.ts';
+import { BAGLANTI_PAYI, baglantiSiniriniDenetle, mesgulGunlugu, veritabaniAc, vtBaglantiDoldu, vtBaglantisindanMi, vtUlasilamadi } from './db.ts';
 import type { Db, Veritabani } from './db.ts';
 import { uc, uclariKaydet } from './uc.ts';
 import { hataYonetiminiKur } from './uygulama.ts';
@@ -439,18 +439,23 @@ test('ulaşılamadı yüklemi: kapalı port, susan sunucu ve sırada cevapsız b
 
   const kapali = veritabaniAc({ pg: { ...gercek, host: '127.0.0.1', port: await kapaliPort() } });
   t.after(() => kapali.kapat());
-  assert.equal(vtUlasilamadi(await hatasi(kapali.sorgu('SELECT 1'))), true, 'kapalı port');
+  const kapaliHatasi = await hatasi(kapali.sorgu('SELECT 1'));
+  assert.deepEqual([vtUlasilamadi(kapaliHatasi), vtBaglantisindanMi(kapaliHatasi)], [true, true], 'kapalı port');
+  // Başka hizmetin aynı ağ hatası da ulaşılamamadır, ama veritabanından gelmemiştir.
+  const baskaHizmet = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+  assert.deepEqual([vtUlasilamadi(baskaHizmet), vtBaglantisindanMi(baskaHizmet)], [true, false], 'başka hizmet');
 
   // Tek yerlik havuzda ikinci sorgu sırada bekler: biri bağlantı süre aşımını, öbürü cevapsız sıra beklemesini alır.
   const sessiz = veritabaniAc({ pg: (await sahteSunucu(t, { baglantiSureMs: 300, sorguSureMs: 20_000 }, 'sessiz')).pg }, { havuzBoyutu: 1 });
   t.after(() => sessiz.kapat());
   const ikisi = await Promise.all([hatasi(sessiz.sorgu('SELECT 1')), hatasi(sessiz.sorgu('SELECT 1'))]);
-  assert.deepEqual(ikisi.map(vtUlasilamadi), [true, true], 'cevap vermeyen sunucu');
+  assert.deepEqual([...ikisi.map(vtUlasilamadi), ...ikisi.map(vtBaglantisindanMi)], [true, true, true, true], 'cevap vermeyen sunucu');
   assert.equal(new Set(ikisi.map((hata) => (hata as Error).message)).size, 2);
 
   const susan = veritabaniAc({ pg: (await sahteSunucu(t, { baglantiSureMs: 200, sorguSureMs: 100 }, 'elSikis')).pg });
   t.after(() => susan.kapat());
-  assert.equal(vtUlasilamadi(await hatasi(susan.sorgu('SELECT 1'))), true, 'bağlandıktan sonra susan sunucu');
+  const susanHatasi = await hatasi(susan.sorgu('SELECT 1'));
+  assert.deepEqual([vtUlasilamadi(susanHatasi), vtBaglantisindanMi(susanHatasi)], [true, true], 'bağlandıktan sonra susan sunucu');
 
   const vt = veritabaniAc({ pg: gercek });
   t.after(() => vt.kapat());
@@ -460,7 +465,7 @@ test('ulaşılamadı yüklemi: kapalı port, susan sunucu ve sırada cevapsız b
   ];
   assert.deepEqual(reddedilenler.map((hata) => (hata as { code?: string }).code), ['22P02', '42P01']);
   for (const hata of [...reddedilenler, new TypeError('okunamadi'), new Error('baska'), null, 'metin']) {
-    assert.equal(vtUlasilamadi(hata), false, String(hata));
+    assert.deepEqual([vtUlasilamadi(hata), vtBaglantisindanMi(hata)], [false, false], String(hata));
   }
 });
 

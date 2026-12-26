@@ -7,7 +7,7 @@ const AN = '2026-03-04T07:00:00.000Z';
 const sorun = (ek: Partial<SorunAyrintisi> = {}): SorunAyrintisi => ({
   id: 1, tur: 'ekran', neden: 'bos-deger', baslik: 'b', sayfa: '/siparisler/:id', uc: null, durum: 'yeni', surumSorusu: false, kez: 3, kisiSayisi: 2,
   ilkAn: AN, ilkSurum: null, sonAn: AN, sonSurum: null, gunler: Array.from({ length: 14 }, () => 0),
-  not: null, duzeltmeAn: null, duzeltmeCommit: null, izlenenGun: 0, yokEsik: null, eylemler: [], ornekler: [], surum: 1, ...ek,
+  not: null, duzeltmeAn: null, duzeltmeCommit: null, izlenenGun: 0, yokEsik: null, kullanim: null, eylemler: [], ornekler: [], surum: 1, ...ek,
 });
 
 describe('sorun metinleri', () => {
@@ -34,6 +34,8 @@ describe('sorun metinleri', () => {
 
   it('7 gün görülmeyen sorun kendiliğinden çözülmüş sayılmaz: ekranın açılmadığı da olabilir', () => {
     expect(durumAciklamasi(sorun({ durum: 'izleniyor', izlenenGun: 7 }))).toContain('ekranın açılıp açılmadığı bilinmiyor');
+    expect(durumAciklamasi(sorun({ durum: 'izleniyor', izlenenGun: 7, kullanim: 0 }))).toBe('7 gündür görülmedi, ama ekran bu sürede hiç açılmadı. Düzeldiği söylenemez.');
+    expect(durumAciklamasi(sorun({ durum: 'izleniyor', izlenenGun: 7, kullanim: 40 }))).toBe('7 gündür görülmedi; ekran bu sürede 40 kez açıldı. "Çözüldü" diyebilirsiniz.');
     expect(durumAciklamasi(sorun({ durum: 'izleniyor', izlenenGun: 6 }))).toContain('6 gündür görülmedi. 7 gün görülmezse');
     expect(durumAciklamasi(sorun({ durum: 'kurulum', duzeltmeCommit: 'abcdef1234' }))).toContain('(abcdef1)');
     expect(durumAciklamasi(sorun({ durum: 'yok', yokEsik: 20 }))).toContain('20 kez');

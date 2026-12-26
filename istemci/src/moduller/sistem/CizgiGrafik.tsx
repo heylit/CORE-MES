@@ -126,7 +126,7 @@ export function CizgiGrafik({ baslik, seriler, birim, etiket, esik, tavan, acikl
       <p className="tc-sistem-okuma mono" aria-hidden="true">
         {imlec !== null && secili !== undefined && secili !== null
           ? `${etiket(secili.an)} · ${seriler.map((s) => `${s.ad} ${birimli(s.noktalar[imlec]?.deger ?? null, birim)}`).join(' · ')}`
-          : 'Değeri görmek için grafiğin üzerine gelin.'}
+          : 'Değeri görmek için grafiğe dokunun ya da üzerine gelin.'}
       </p>
       {yorum !== undefined && <YorumSatiri yorum={yorum} />}
       {/* Tablo 1 px genişliğe inmez; gizleyen kutu sarmalayıcıdadır, yoksa dar ekranda sayfayı yana taşırır. */}

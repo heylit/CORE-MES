@@ -39,7 +39,6 @@ describe('güvenlik kararları (2231)', () => {
       sonAlarmlar: [alarm({ id: 1, sonGoruldu: '2099-10-14T11:00:00.000Z' }), alarm({ id: 2, sonGoruldu: '2099-10-12T11:00:00.000Z' })],
       girisler: { basarili: 4, hatali: 0, kullaniciAdi: 2, cihaz: 1 },
     } as OzetCevabi;
-    expect(olayAkisi(o, 3600, simdi).map((x) => x.anahtar)).toEqual(['alarm:1', 'acilis', 'girisler']);
-    expect(olayAkisi(o, 3 * 86_400, simdi).map((x) => x.anahtar)).toEqual(['alarm:1', 'girisler']);
+    expect(olayAkisi(o, simdi).map((x) => x.anahtar)).toEqual(['alarm:1', 'girisler']);
   });
 });

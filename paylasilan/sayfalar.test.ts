@@ -10,6 +10,9 @@ import { IKINCI_MENULER, SAYFALAR, SAYFA_ISLEMLERI, SAYFA_YOLLARI, TUM_IKINCI_ME
 
 const KLASOR = fileURLToPath(new URL('./sayfalar/', import.meta.url));
 
+// Sistem Merkezi'nin adresi değişti, yetkisi aynı kaldı: verilmiş roller yeniden kurulmasın.
+const ISLEM_ADI_FARKLI: Readonly<Record<string, string>> = { '/sistem': 'sayfa.guvenlik' };
+
 test('her sayfanın yolu ve işlemi bir kez geçer; işlem sayfa.<yol>, grup bilinen gruplardan, başlık ve simge doludur', () => {
   assert.equal(SAYFALAR.length > 0, true);
   assert.equal(new Set(SAYFA_YOLLARI).size, SAYFA_YOLLARI.length);
@@ -17,7 +20,7 @@ test('her sayfanın yolu ve işlemi bir kez geçer; işlem sayfa.<yol>, grup bil
   const gruplar: readonly string[] = SAYFA_GRUPLARI;
   for (const s of SAYFALAR) {
     assert.match(s.yol, /^\/[a-z][a-z0-9-]*$/);
-    assert.equal(s.islem, `sayfa.${s.yol.slice(1)}`);
+    assert.equal(s.islem, ISLEM_ADI_FARKLI[s.yol] ?? `sayfa.${s.yol.slice(1)}`);
     assert.equal(gruplar.includes(s.grup), true, s.yol);
     assert.notEqual(s.baslik.trim(), '', s.yol);
     assert.notEqual(s.simge.trim(), '', s.yol);

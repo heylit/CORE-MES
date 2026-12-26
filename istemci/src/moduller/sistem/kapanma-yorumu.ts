@@ -21,15 +21,9 @@ export const GUNLUK_DUZEY_BILGISI: Record<GunlukDuzeyi, { ad: string; ton: Rozet
   olumcul: { ad: 'Ölümcül', ton: 'hata', simge: 'stop' },
 };
 
-export const SAYAC_GUNU = 7;
 // Günlük dosyaları bu kadar gün saklanır (kurulum/gunluk.md); kapanma kaydı daha uzun yaşar.
 export const GUNLUK_SAKLAMA_GUN = 60;
 const GUN_MS = 86_400_000;
-
-// Sekme rozeti: son 7 günde plansız kapanma. Planlı güncelleme ve ekrandan yeniden başlatma sayılmaz.
-export function plansizKapanmaSayisi(kapanmalar: readonly Pick<KapanmaSatiri, 'kapandiAn' | 'neden'>[], simdi: number): number {
-  return kapanmalar.filter((k) => !NEDEN_BILGISI[k.neden].planli && simdi - Date.parse(k.kapandiAn) <= SAYAC_GUNU * GUN_MS).length;
-}
 
 // Yerel takvim günü (günlük dosyası adındaki tarihle aynı kural: sunucunun yerel tarihi); tarayıcı ile sunucu aynı saat dilimindedir.
 export function yerelGun(iso: string): string {
@@ -68,11 +62,17 @@ export function kapanmaOzeti(k: Pick<KapanmaAyrintisi, 'kapandiAn' | 'kapaliSn' 
   return `${baslik[k.neden]}${neden}${istek} ${sonra}`;
 }
 
-// Adres: `?sistem=<sekme>&kayit=<no>` ve günlük süzgeci. Bilinmeyen sekme Özet'tir (kullanıcı yanlış adresle boş ekran görmez).
 const YUK_DONEMLERI: readonly YukDonemi[] = ['1s', '24s'];
 const EKRAN_DONEMLERI: readonly EkranHatasiDonemi[] = ['24s', '7g', '90g'];
 export const SEKMELER = ['ozet', 'suan', 'kapanmalar', 'gunluk', 'yuk', 'dis', 'sorunlar', 'veritabani', 'olculer'] as const;
 export type SekmeAnahtari = (typeof SEKMELER)[number];
+
+// Her bölümün Sistem Merkezi'ndeki yeri; `ozet` Durum sayfasıdır.
+const SEKME_YOLU: Record<SekmeAnahtari, string> = {
+  ozet: '/sistem', sorunlar: '/sistem/sorunlar',
+  suan: '/sistem/performans/su-an', yuk: '/sistem/performans/yuk', veritabani: '/sistem/performans/veritabani', olculer: '/sistem/performans/olculer',
+  kapanmalar: '/sistem/bakim/kapanmalar', dis: '/sistem/bakim/dis-baglantilar', gunluk: '/sistem/bakim/gunluk',
+};
 
 export interface GunlukSuzgeci {
   gun: string;
@@ -97,12 +97,8 @@ export interface IzlemeAdresi {
 
 const DUZEYLER: readonly string[] = ['bilgi', 'uyari', 'hata', 'olumcul'];
 
-export function adresiCoz(p: URLSearchParams): IzlemeAdresi | null {
-  const s = p.get('sistem');
-  if (s === null) return null;
-  // Eski bağlantı: numarası eski kaydındır, yeni listede başka sorunu açmasın.
-  if (s === 'ekran') return { sekme: 'sorunlar', kayit: null, suzgec: {} };
-  const sekme = (SEKMELER as readonly string[]).includes(s) ? s as SekmeAnahtari : 'ozet';
+// Bölümün adresindeki seçili kayıt, dönem ve günlük süzgeci.
+export function sekmeAdresi(sekme: SekmeAnahtari, p: URLSearchParams): IzlemeAdresi {
   const kayit = Number(p.get('kayit'));
   const duzey = p.get('duzey');
   const suzgec: Partial<GunlukSuzgeci> = {};
@@ -121,20 +117,26 @@ export function adresiCoz(p: URLSearchParams): IzlemeAdresi | null {
   return yon;
 }
 
-// Pencere açıkken adrese yazılacak parametreler; kapalıyken (null) bu parametreler adresten kalkar.
-export function adresiYaz(p: URLSearchParams, a: IzlemeAdresi | null): URLSearchParams {
-  const yeni = new URLSearchParams(p);
-  for (const k of ['sistem', 'kayit', 'eski', 'donem', 'gun', 'baslangic', 'bitis', 'duzey', 'uc', 'kisi', 'hata']) yeni.delete(k);
-  if (a === null) return yeni;
-  yeni.set('sistem', a.sekme);
-  if (a.sekme === 'yuk' && a.donem !== undefined) yeni.set('donem', a.donem);
+// Eski `?sistem=<sekme>` bağlantısı (yer imi, gönderilmiş bildirim); yoksa null. Bilinmeyen sekme Durum'dur.
+export function eskiAdres(p: URLSearchParams): IzlemeAdresi | null {
+  const s = p.get('sistem');
+  if (s === null) return null;
+  // Numarası eski kaydındır; yeni listede başka sorunu açmasın.
+  if (s === 'ekran') return { sekme: 'sorunlar', kayit: null, suzgec: {} };
+  return sekmeAdresi((SEKMELER as readonly string[]).includes(s) ? s as SekmeAnahtari : 'ozet', p);
+}
+
+export function izlemeYolu(a: IzlemeAdresi): string {
+  const p = new URLSearchParams();
+  if (a.sekme === 'yuk' && a.donem !== undefined) p.set('donem', a.donem);
   if (a.sekme === 'sorunlar' && a.eski === true) {
-    yeni.set('eski', '1');
-    if (a.ekranDonem !== undefined) yeni.set('donem', a.ekranDonem);
+    p.set('eski', '1');
+    if (a.ekranDonem !== undefined) p.set('donem', a.ekranDonem);
   }
-  if ((a.sekme === 'kapanmalar' || a.sekme === 'sorunlar') && a.kayit !== null) yeni.set('kayit', String(a.kayit));
-  if (a.sekme === 'gunluk') for (const [k, v] of Object.entries(a.suzgec)) if (v !== '' && v !== undefined) yeni.set(k, v);
-  return yeni;
+  if ((a.sekme === 'kapanmalar' || a.sekme === 'sorunlar') && a.kayit !== null) p.set('kayit', String(a.kayit));
+  if (a.sekme === 'gunluk') for (const [k, v] of Object.entries(a.suzgec)) if (v !== '' && v !== undefined) p.set(k, v);
+  const sorgu = p.toString();
+  return `${SEKME_YOLU[a.sekme]}${sorgu === '' ? '' : `?${sorgu}`}`;
 }
 
 // Günlük süzgecinden istek parametreleri: gün + saat -> yerel zamandan an (ISO).

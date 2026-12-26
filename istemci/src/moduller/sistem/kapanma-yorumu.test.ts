@@ -1,22 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { adresiCoz, adresiYaz, cikisKoduAciklamasi, gunlukDosyasiVarMi, gunlukIstegi, kapanmaGunlukAdresi, kapanmaOzeti, plansizKapanmaSayisi } from './kapanma-yorumu.ts';
+import {
+  SEKMELER, cikisKoduAciklamasi, eskiAdres, gunlukDosyasiVarMi, gunlukIstegi, izlemeYolu, kapanmaGunlukAdresi, kapanmaOzeti, sekmeAdresi, type IzlemeAdresi,
+} from './kapanma-yorumu.ts';
 
 const SIMDI = Date.parse('2026-11-24T13:00:00.000Z');
 const gunOnce = (g: number): string => new Date(SIMDI - g * 86_400_000).toISOString();
 
 describe('kapanma yorumu', () => {
-  it('sekme sayısı yalnız son 7 günün plansız kapanmasını sayar; güncelleme ve ekrandan yeniden başlatma sayılmaz', () => {
-    const liste = [
-      { kapandiAn: gunOnce(1), neden: 'bellek-tasmasi' as const },
-      { kapandiAn: gunOnce(2), neden: 'guncelleme' as const },
-      { kapandiAn: gunOnce(3), neden: 'ekrandan-yeniden-baslatma' as const },
-      { kapandiAn: gunOnce(4), neden: 'bilinmiyor' as const },
-      { kapandiAn: gunOnce(8), neden: 'donma' as const },
-    ];
-    expect(plansizKapanmaSayisi(liste, SIMDI)).toBe(2);
-    expect(plansizKapanmaSayisi([], SIMDI)).toBe(0);
-  });
-
   it('günlük dosyası 60 günden eski kayıtta yoktur', () => {
     expect(gunlukDosyasiVarMi(gunOnce(60), SIMDI)).toBe(true);
     expect(gunlukDosyasiVarMi(gunOnce(61), SIMDI)).toBe(false);
@@ -37,24 +27,28 @@ describe('kapanma yorumu', () => {
     expect(kapanmaOzeti({ kapandiAn: '2026-11-24T12:22:00.000Z', kapaliSn: 40, neden: 'bilinmiyor', surenIstekler: [] })).toContain('neden bulunamadı');
   });
 
-  it('adres: sekme, kayıt ve günlük süzgeci gidiş dönüş; bilinmeyen sekme Özet; sistem parametresi yoksa pencere kapalı', () => {
-    expect(adresiCoz(new URLSearchParams('x=1'))).toBeNull();
-    expect(adresiCoz(new URLSearchParams('sistem=kapanmalar&kayit=12'))).toEqual({ sekme: 'kapanmalar', kayit: 12, suzgec: {} });
-    expect(adresiCoz(new URLSearchParams('sistem=baska'))?.sekme).toBe('ozet');
-    expect(adresiCoz(new URLSearchParams('sistem=kapanmalar&kayit=-3'))?.kayit).toBeNull();
-    expect(adresiCoz(new URLSearchParams('sistem=ekran&kayit=5&donem=7g'))).toEqual({ sekme: 'sorunlar', kayit: null, suzgec: {} });
-    const sorun = adresiCoz(new URLSearchParams('sistem=sorunlar&kayit=5'));
-    expect(sorun).toEqual({ sekme: 'sorunlar', kayit: 5, suzgec: {} });
-    expect(adresiYaz(new URLSearchParams(), sorun).toString()).toBe('sistem=sorunlar&kayit=5');
-    const eski = adresiCoz(new URLSearchParams('sistem=sorunlar&eski=1&donem=7g&kayit=5'));
-    expect(eski).toEqual({ sekme: 'sorunlar', kayit: 5, suzgec: {}, eski: true, ekranDonem: '7g' });
-    expect(Object.fromEntries(adresiYaz(new URLSearchParams(), eski))).toEqual({ sistem: 'sorunlar', eski: '1', donem: '7g', kayit: '5' });
-    expect(adresiYaz(adresiYaz(new URLSearchParams(), eski), sorun).has('eski')).toBe(false);
-    const a = adresiCoz(new URLSearchParams('sistem=gunluk&gun=2026-11-24&hata=1a2b3c4d&duzey=olumcul&duzey2=x'));
-    expect(a).toEqual({ sekme: 'gunluk', kayit: null, suzgec: { gun: '2026-11-24', hata: '1a2b3c4d', duzey: 'olumcul' } });
-    const yazilan = adresiYaz(new URLSearchParams('baska=1&sistem=ozet'), a);
-    expect(Object.fromEntries(yazilan)).toEqual({ baska: '1', sistem: 'gunluk', gun: '2026-11-24', hata: '1a2b3c4d', duzey: 'olumcul' });
-    expect(adresiYaz(yazilan, null).toString()).toBe('baska=1');
+  it('eski ?sistem= bağlantısı yeni bölümüne gider; bilinmeyen sekme Durum\'dur, parametre yoksa yönlendirilmez (K8)', () => {
+    const yeni = (sorgu: string) => { const a = eskiAdres(new URLSearchParams(sorgu)); return a === null ? null : izlemeYolu(a); };
+    expect(yeni('x=1')).toBeNull();
+    expect(SEKMELER.map((s) => yeni(`sistem=${s}`))).toEqual([
+      '/sistem', '/sistem/performans/su-an', '/sistem/bakim/kapanmalar', '/sistem/bakim/gunluk', '/sistem/performans/yuk', '/sistem/bakim/dis-baglantilar', '/sistem/sorunlar',
+      '/sistem/performans/veritabani', '/sistem/performans/olculer',
+    ]);
+    expect(yeni('sistem=baska')).toBe('/sistem');
+    expect(yeni('sistem=kapanmalar&kayit=12&x=1')).toBe('/sistem/bakim/kapanmalar?kayit=12');
+    expect(yeni('sistem=kapanmalar&kayit=-3')).toBe('/sistem/bakim/kapanmalar');
+    expect(yeni('sistem=ekran&kayit=5&donem=7g')).toBe('/sistem/sorunlar');
+    expect(yeni('sistem=sorunlar&eski=1&donem=7g&kayit=5')).toBe('/sistem/sorunlar?eski=1&donem=7g&kayit=5');
+    expect(yeni('sistem=gunluk&gun=2026-11-24&hata=1a2b3c4d&duzey=olumcul&duzey2=x')).toBe('/sistem/bakim/gunluk?gun=2026-11-24&hata=1a2b3c4d&duzey=olumcul');
+  });
+
+  it('bölümün adresi: kayıt, dönem ve süzgeç gidiş dönüş; başka bölümün parametresi taşınmaz', () => {
+    const git = (a: IzlemeAdresi) => sekmeAdresi(a.sekme, new URLSearchParams(izlemeYolu(a).split('?')[1] ?? ''));
+    const eski: IzlemeAdresi = { sekme: 'sorunlar', kayit: 5, suzgec: {}, eski: true, ekranDonem: '7g' };
+    const gunluk: IzlemeAdresi = { sekme: 'gunluk', kayit: null, suzgec: { gun: '2026-11-24', duzey: 'olumcul' } };
+    const yuk: IzlemeAdresi = { sekme: 'yuk', kayit: null, suzgec: {}, donem: '1s' };
+    expect([eski, gunluk, yuk].map(git)).toEqual([eski, gunluk, yuk]);
+    expect(izlemeYolu({ ...yuk, sekme: 'suan', kayit: 4 })).toBe('/sistem/performans/su-an');
   });
 
   it('günlük isteği gün ve saati yerel zamandan ISO\'ya çevirir; saat gün olmadan gitmez', () => {

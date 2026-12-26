@@ -2,12 +2,15 @@ import type { Db } from '#cekirdek/db.ts';
 import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { SORUN_GIDISAT_GUN, SORUN_KISI_EN_COK } from '#paylasilan/sorun-degerleri.ts';
-import type { SorunDurumu, SorunSuzgeci } from '#paylasilan/sorun-degerleri.ts';
+import type { SorunDurumu, SorunSuzgeci, SorunTuru } from '#paylasilan/sorun-degerleri.ts';
+import type { SorunAdimi } from '#paylasilan/sozlesme/sorun.ts';
 import { COZULDU_GUNU, YOK_TABAN_GUN } from './kurallar.ts';
 import type { DurumDegisimi, Gorulme, SorunDurumBilgisi } from './kurallar.ts';
 
 export const SORUN_EN_COK = 2000;
 export const ORNEK_EN_COK = 5;
+// Okuyanın göremediği türler; satırı da sayısı da ona gitmez.
+export type Gizli = readonly SorunTuru[];
 
 // ---- Sürüm ----
 // Aynı sürüm yeniden açılınca ilk açılış anı değişmez: eski sürüme dönüş buradan anlaşılır.
@@ -25,14 +28,34 @@ export async function yayinAdi(db: Db, commit: string): Promise<string | null> {
   return (await db.tek<{ yayin: string | null }>('SELECT yayin FROM saglik_surum WHERE commit = $1', [commit]))?.yayin ?? null;
 }
 
+export interface SurumHam { commit: string; yayin: string | null; ilkAcilis: string; yeniSorun: number }
+export function surumleriOku(db: Db, enCok: number, gizli: Gizli): Promise<SurumHam[]> {
+  return db.sorgu<SurumHam>(
+    `SELECT v.commit, v.yayin, ${zamanMetni('v.ilk_acilis')} AS "ilkAcilis",
+            (SELECT count(*)::int FROM saglik_sorun s
+              WHERE s.durum <> 'yok' AND s.tur <> ALL($2::text[]) AND s.ilk_an >= v.ilk_acilis AND (v.sonraki IS NULL OR s.ilk_an < v.sonraki)) AS "yeniSorun"
+       FROM (SELECT commit, yayin, ilk_acilis, lead(ilk_acilis) OVER (ORDER BY ilk_acilis, commit) AS sonraki FROM saglik_surum) v
+      ORDER BY v.ilk_acilis DESC, v.commit DESC LIMIT $1`, [enCok, gizli],
+  );
+}
+
+export async function surumdenBeri(db: Db, ilkAcilis: Date, gizli: Gizli): Promise<{ geriGelen: number; duzelen: number }> {
+  const s = await db.tek<{ geriGelen: number; duzelen: number }>(
+    `SELECT count(*) FILTER (WHERE s.durum = 'geri')::int AS "geriGelen",
+            count(*) FILTER (WHERE s.durum IN ('izleniyor', 'cozuldu') AND NOT s.surum_sorusu)::int AS duzelen
+       FROM saglik_sorun s WHERE s.durum_an >= $1 AND s.tur <> ALL($2::text[])`, [ilkAcilis, gizli],
+  );
+  return s ?? { geriGelen: 0, duzelen: 0 };
+}
+
 // ---- Yazma ----
 export interface SorunKaydi extends SorunDurumBilgisi { id: number; surum: number; not: string | null }
 
 const DURUM_ALANLARI = `s.id::int AS id, s.durum, s.surum_sorusu AS "surumSorusu", s.duzeltme_an AS "duzeltmeAn", s.duzeltme_commit AS "duzeltmeCommit",
   s.izlenen_gun AS "izlenenGun", s.yok_esik AS "yokEsik", s.yok_gun AS "yokGun", s.yok_taban AS "yokTaban", s.surum, s.durum_notu AS not`;
 
-export function sorunuKilitle(db: Db, id: number): Promise<SorunKaydi | null> {
-  return db.tek<SorunKaydi>(`SELECT ${DURUM_ALANLARI} FROM saglik_sorun s WHERE s.id = $1 FOR UPDATE`, [id]);
+export function sorunuKilitle(db: Db, id: number, gizli: Gizli): Promise<SorunKaydi | null> {
+  return db.tek<SorunKaydi>(`SELECT ${DURUM_ALANLARI} FROM saglik_sorun s WHERE s.id = $1 AND s.tur <> ALL($2::text[]) FOR UPDATE`, [id, gizli]);
 }
 
 export function parmaktanKilitle(db: Db, parmakIzi: string): Promise<SorunKaydi | null> {
@@ -96,8 +119,8 @@ export async function kisileriYaz(db: Db, id: number, kisiler: readonly number[]
 
 export async function ornekYaz(db: Db, id: number, g: Gorulme, surum: string | null): Promise<void> {
   await db.sorgu(
-    'INSERT INTO saglik_sorun_ornek (sorun_id, an, kisi_id, surum, hata_kodu, ileti, yigin) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-    [id, g.an, g.kisiId, surum, g.hataKodu, g.ileti, g.yigin],
+    'INSERT INTO saglik_sorun_ornek (sorun_id, an, kisi_id, surum, hata_kodu, ileti, yigin, adimlar) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+    [id, g.an, g.kisiId, surum, g.hataKodu, g.ileti, g.yigin, g.adimlar === undefined ? null : JSON.stringify(g.adimlar.map((a) => ({ ...a, an: new Date(a.an).toISOString() })))],
   );
   await db.sorgu(
     'DELETE FROM saglik_sorun_ornek WHERE id IN (SELECT id FROM saglik_sorun_ornek WHERE sorun_id = $1 ORDER BY an DESC, id DESC OFFSET $2)', [id, ORNEK_EN_COK],
@@ -161,8 +184,8 @@ const ACIK = `(s.durum IN ('yeni', 'geri', 'bakiliyor') OR s.surum_sorusu)`;
 const SUZGECLER: Record<SorunSuzgeci, string> = {
   acik: ACIK, geri: `s.durum = 'geri'`, bekleyen: `s.durum IN ('kurulum', 'izleniyor')`, cozuldu: `s.durum = 'cozuldu'`, hepsi: 'true',
 };
-const listeSuzgeci = (suzgec: SorunSuzgeci): string =>
-  `FROM saglik_sorun s WHERE ${SUZGECLER[suzgec]} AND ($1 = '' OR s.baslik ILIKE $1 OR s.sayfa ILIKE $1 OR s.uc ILIKE $1)`;
+const listeSuzgeci = (suzgec: SorunSuzgeci, gizli: string): string =>
+  `FROM saglik_sorun s WHERE ${SUZGECLER[suzgec]} AND s.tur <> ALL(${gizli}::text[]) AND ($1 = '' OR s.baslik ILIKE $1 OR s.sayfa ILIKE $1 OR s.uc ILIKE $1)`;
 // Aranan metindeki desen işaretleri düz karakterdir.
 const desen = (ara: string): string => (ara === '' ? '' : `%${ara.replace(/[\\%_]/g, '\\$&')}%`);
 
@@ -176,44 +199,52 @@ const SATIR = `s.id::int AS id, s.tur, s.neden, s.baslik, s.sayfa, s.uc, s.durum
   ARRAY(SELECT COALESCE(g.kez, 0) FROM generate_series(0, ${String(SORUN_GIDISAT_GUN - 1)}) AS n
           LEFT JOIN saglik_sorun_gun g ON g.sorun_id = s.id AND g.gun = $2::date - (${String(SORUN_GIDISAT_GUN - 1)} - n) ORDER BY n) AS gunler`;
 
-export async function sorunAdedi(db: Db, suzgec: SorunSuzgeci, ara: string): Promise<number> {
-  return (await db.tek<{ n: number }>(`SELECT count(*)::int AS n ${listeSuzgeci(suzgec)}`, [desen(ara)]))?.n ?? 0;
+export async function sorunAdedi(db: Db, suzgec: SorunSuzgeci, ara: string, gizli: Gizli): Promise<number> {
+  return (await db.tek<{ n: number }>(`SELECT count(*)::int AS n ${listeSuzgeci(suzgec, '$2')}`, [desen(ara), gizli]))?.n ?? 0;
 }
 
-export function sorunlariOku(db: Db, suzgec: SorunSuzgeci, ara: string, bugun: string, d: Dilim): Promise<SorunHam[]> {
+export function sorunlariOku(db: Db, suzgec: SorunSuzgeci, ara: string, gizli: Gizli, bugun: string, d: Dilim): Promise<SorunHam[]> {
   return db.sorgu<SorunHam>(
-    `SELECT ${SATIR} ${listeSuzgeci(suzgec)}
+    `SELECT ${SATIR} ${listeSuzgeci(suzgec, '$5')}
       ORDER BY array_position(ARRAY['geri', 'yeni', 'bakiliyor', 'kurulum', 'izleniyor', 'cozuldu', 'yok'], s.durum), s.son_an DESC, s.id DESC
-      LIMIT $3 OFFSET $4`, [desen(ara), bugun, d.sinir, d.atla],
+      LIMIT $3 OFFSET $4`, [desen(ara), bugun, d.sinir, d.atla, gizli],
   );
 }
 
-export interface SorunSayilari { acik: number; geri: number; bekleyen: number; son24Saat: number; hepsi: number; kapali: number }
-export async function sorunSayilari(db: Db, son24: Date): Promise<SorunSayilari> {
+export interface SorunSayilari { acik: number; geri: number; bekleyen: number; bakilacak: number; son24Saat: number; hepsi: number; kapali: number }
+// `hepsi` ve `kapali` tablonun doluluğudur, süzülmez.
+export async function sorunSayilari(db: Db, son24: Date, gizli: Gizli): Promise<SorunSayilari> {
+  const gorunen = 's.tur <> ALL($2::text[])';
   const s = await db.tek<SorunSayilari>(
-    `SELECT count(*) FILTER (WHERE ${SUZGECLER.acik})::int AS acik, count(*) FILTER (WHERE ${SUZGECLER.geri})::int AS geri,
-            count(*) FILTER (WHERE ${SUZGECLER.bekleyen})::int AS bekleyen, count(*) FILTER (WHERE s.son_an >= $1 AND s.durum <> 'yok')::int AS "son24Saat",
+    `SELECT count(*) FILTER (WHERE ${gorunen} AND ${SUZGECLER.acik})::int AS acik, count(*) FILTER (WHERE ${gorunen} AND ${SUZGECLER.geri})::int AS geri,
+            count(*) FILTER (WHERE ${gorunen} AND ${SUZGECLER.bekleyen})::int AS bekleyen, count(*) FILTER (WHERE ${gorunen} AND s.son_an >= $1 AND s.durum <> 'yok')::int AS "son24Saat",
+            count(*) FILTER (WHERE ${gorunen} AND ${ACIK} AND (s.durum <> 'bakiliyor' OR s.surum_sorusu))::int AS bakilacak,
             count(*)::int AS hepsi, count(*) FILTER (WHERE s.durum IN ('cozuldu', 'yok'))::int AS kapali
-       FROM saglik_sorun s`, [son24],
+       FROM saglik_sorun s`, [son24, gizli],
   );
-  return s ?? { acik: 0, geri: 0, bekleyen: 0, son24Saat: 0, hepsi: 0, kapali: 0 };
+  return s ?? { acik: 0, geri: 0, bekleyen: 0, bakilacak: 0, son24Saat: 0, hepsi: 0, kapali: 0 };
 }
 
-export type SorunAyrintiHam = SorunHam & { not: string | null; duzeltmeAn: string | null; duzeltmeCommit: string | null; izlenenGun: number; yokEsik: number | null; surum: number };
-export function sorunOku(db: Db, id: number, bugun: string): Promise<SorunAyrintiHam | null> {
+export type SorunAyrintiHam = SorunHam & { not: string | null; duzeltmeAn: string | null; duzeltmeCommit: string | null; izlenenGun: number; yokEsik: number | null; surum: number; durumAn: string | null };
+export function sorunOku(db: Db, id: number, bugun: string, gizli: Gizli): Promise<SorunAyrintiHam | null> {
   return db.tek<SorunAyrintiHam>(
     `SELECT ${SATIR}, s.durum_notu AS not, ${zamanMetni('s.duzeltme_an')} AS "duzeltmeAn", s.duzeltme_commit AS "duzeltmeCommit", s.izlenen_gun AS "izlenenGun",
-            s.yok_esik AS "yokEsik", s.surum
-       FROM saglik_sorun s WHERE s.id = $1`, [id, bugun],
+            s.yok_esik AS "yokEsik", s.surum, ${zamanMetni('s.durum_an')} AS "durumAn"
+       FROM saglik_sorun s WHERE s.id = $1 AND s.tur <> ALL($3::text[])`, [id, bugun, gizli],
   );
 }
 
-export interface SorunOrnegiHam { an: string; kisiId: number | null; surum: string | null; hataKodu: string | null; ileti: string | null; yigin: string | null }
+export interface SorunOrnegiHam { an: string; kisiId: number | null; surum: string | null; hataKodu: string | null; ileti: string | null; yigin: string | null; adimlar: SorunAdimi[] | null }
 export function ornekleriOku(db: Db, id: number): Promise<SorunOrnegiHam[]> {
   return db.sorgu<SorunOrnegiHam>(
-    `SELECT ${zamanMetni('o.an')} AS an, o.kisi_id AS "kisiId", o.surum, o.hata_kodu AS "hataKodu", o.ileti, o.yigin
+    `SELECT ${zamanMetni('o.an')} AS an, o.kisi_id AS "kisiId", o.surum, o.hata_kodu AS "hataKodu", o.ileti, o.yigin, o.adimlar
        FROM saglik_sorun_ornek o WHERE o.sorun_id = $1 ORDER BY o.an DESC, o.id DESC`, [id],
   );
+}
+
+// Kısıt ya da dizin adı şemada gerçekten var mı?
+export async function semaAdiMi(db: Db, ad: string): Promise<boolean> {
+  return (await db.tek('SELECT 1 AS var FROM pg_constraint WHERE conname = $1 UNION SELECT 1 FROM pg_class WHERE relname = $1', [ad])) !== null;
 }
 
 // ---- Temizlik ----

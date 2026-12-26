@@ -1,15 +1,13 @@
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// Planlama TS ekranı P3: Genel gider, Ek mesai planı, Fason planı (kart #538). Düzen bugünkü ısı haritasıdır (zz30-isi):
+// Planlama TS ekranı P3: Genel gider (kart #538). Düzen bugünkü ısı haritasıdır (zz30-isi):
 // başlık, durum satırı, ızgara ya da boş durum, "Tüm satırlar". Örnek veride çözülmüş plan olmayabilir; test ikisini de kabul eder,
 // ızgara varsa ilk hücrenin açılımını dener. Hiçbir adım yazma göndermez; sayfa 360, 768 ve 1280'de yatay taşmaz.
 test.use({ hesap: 'ornek.yonetici' });
 
-// Genel gider Ayarlar ve raporlar'ın yeridir, Fason planı Malzeme ve fason'un, Ek mesai planı Kapasite'nin "Eski görünüm"üdür (5121).
+// Genel gider Ayarlar ve raporlar'ın yeridir (5121).
 const GORUNUMLER = [
   { kap: '[data-yer="gider"]', adres: 'giderler', baslik: 'Genel gider' },
-  { kap: '[data-gorunum="mesaiplan"]', adres: 'kapasite?eski=mesaiplan', baslik: 'Ek mesai planı' },
-  { kap: '[data-gorunum="fasonplan"]', adres: 'malzeme?eski=fasonplan', baslik: 'Fason planı' },
 ] as const;
 
 // Uydurma çalışma: bir torna, bir freze, bir sipariş (tornalama ve fason kaplama); maliyet kalemi ve amortisman girili. Veri uydurmadır.
@@ -34,7 +32,7 @@ const UYDURMA = {
   },
 };
 
-test.describe('P3 genel gider, ek mesai ve fason', () => {
+test.describe('P3 genel gider', () => {
   for (const g of GORUNUMLER) {
     test(`${g.baslik}: başlık, ızgara ya da boş durum; hücre açılımı; yatay taşma yok, yazma gitmez`, async ({ page, ag, ac }) => {
       await ac(`/plan/${g.adres}`);
@@ -83,15 +81,4 @@ test.describe('P3 genel gider, ek mesai ve fason', () => {
       expect(ag.hatalar).toEqual([]);
     });
   }
-
-  test('Ek mesai planı: durum satırında çalışmayan öneri düğmesi, başlıkta işlem menüsü yok', async ({ page, ag, ac }) => {
-    await page.route('**/api/plan/planlama-calismasi', (r) => r.fulfill({ json: { calisma: UYDURMA, surum: null } }));
-    await ac('/plan/kapasite?eski=mesaiplan');
-    const kap = page.locator('[data-gorunum="mesaiplan"]');
-    await expect(kap.getByRole('heading', { name: 'Ek mesai planı', level: 2 })).toBeVisible({ timeout: 20_000 });
-    await expect(kap.locator('.tc-pyk-durum')).toContainText('1 ek vardiya planlı.');
-    await expect(kap.getByRole('button', { name: 'Önerileri hesapla' })).toHaveCount(0);
-    await expect(kap.getByRole('button', { name: /diğer işlemler/ })).toHaveCount(0);
-    expect(ag.yazmalar).toEqual([]);
-  });
 });

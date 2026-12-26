@@ -8,6 +8,7 @@ import type { Istek } from './islemler.ts';
 // "Durulunca" kuralları yarım işte meşru olarak tutmaz (Test E2). Dizi bitince yarım kalan iş insanın yapacağı gibi kapatılır: yoldaki teslim
 // alınır, hatalı parçaya karar verilir, çıkan parça sonraki istasyona gönderilir. Kapatılamayan iş varsa sonuç ihlal değil "denenmedi"dir.
 const TUR_SINIRI = 6;
+const KAYNAK_BOS = /^Kaynakta yeterli stok yok/;
 
 export interface Durulma {
   // Eksisi bu diziye göre açıklanabilen statüler; null statüsüz hammaddedir.
@@ -131,10 +132,11 @@ export async function durul(a: { vt: DenetciVt; yap: Yap; kimlik: (ad: string) =
     for (const i of isler) {
       const c = await a.yap(i);
       if (c.kabul) { ilerledi = true; continue; }
-      // Kaynağında parçası kalmayan teslim alınamaz; ürün kapatılmasını ister. Açık kalsa arkasındaki hiçbir parça yerine gitmezdi.
+      // Kaynağında parçası kalmayan teslim alınamaz; ürün kapatılmasını ister. Açık kalsa arkasındaki hiçbir parça yerine gitmezdi. Başka
+      // nedenle alınamayan teslim kapatılmaz: ürünün yanlış reddi görünür kalır.
       const no = /^\/api\/stok\/teslimler\/(\d+)\/teslim-al$/.exec(i.yol)?.[1];
       const surum = (i.govde as { surum?: number } | undefined)?.surum;
-      if (no !== undefined && (await a.yap({ ...i, yol: `/api/stok/teslimler/${no}/reddet`, govde: { surum, neden: 'BNZ durulma' } })).kabul) ilerledi = true;
+      if (no !== undefined && KAYNAK_BOS.test(c.ileti) && (await a.yap({ ...i, yol: `/api/stok/teslimler/${no}/reddet`, govde: { surum, neden: 'BNZ durulma' } })).kabul) ilerledi = true;
       else kalan.add(`${i.yol.replace(/\d+/g, ':id')}: ${c.ileti}`);
     }
     if (!ilerledi) break;

@@ -296,12 +296,12 @@ export async function suresiGecenEkranHatalariniSil(db: Db, simdi: Date, gun: nu
 // ---- Ekran açılışı (4625) ----
 export interface EkranAcilisYazisi { rota: string; sureMs: number; sonuc: string; onbellek: boolean }
 
-export async function ekranAcilislariYaz(db: Db, olculer: readonly EkranAcilisYazisi[]): Promise<number> {
+export async function ekranAcilislariYaz(db: Db, olculer: readonly EkranAcilisYazisi[], commit: string | null): Promise<number> {
   if (olculer.length === 0) return 0;
   const s = await db.sorgu<{ id: string }>(
-    `INSERT INTO saglik_ekran_acilis (rota, sure_ms, sonuc, onbellek)
-     SELECT * FROM unnest($1::text[], $2::int[], $3::text[], $4::boolean[]) RETURNING id::text AS id`,
-    [olculer.map((o) => o.rota), olculer.map((o) => o.sureMs), olculer.map((o) => o.sonuc), olculer.map((o) => o.onbellek)],
+    `INSERT INTO saglik_ekran_acilis (rota, sure_ms, sonuc, onbellek, commit)
+     SELECT u.*, $5 FROM unnest($1::text[], $2::int[], $3::text[], $4::boolean[]) AS u RETURNING id::text AS id`,
+    [olculer.map((o) => o.rota), olculer.map((o) => o.sureMs), olculer.map((o) => o.sonuc), olculer.map((o) => o.onbellek), commit],
   );
   return s.length;
 }

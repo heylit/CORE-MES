@@ -391,20 +391,19 @@ const ELLE_TANIMLI_TURLER = {
   },
   // 1365 a: Güvenlik Merkezi'nin kritik alarmı yöneticilere uygulama içinde duyurulur; dışarı (e-posta) gitmez.
   'guvenlik.kritik-alarm': {
-    baslik: 'Kritik güvenlik alarmı', onem: 'acil', alanIslemler: ['guvenlik.oku'], yol: '/guvenlik', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Kritik güvenlik alarmı', onem: 'acil', alanIslemler: ['guvenlik.oku'], yol: '/sistem/guvenlik', varsayilan: { mesaj: false, eposta: false },
   },
   // 4119 kural 7: yüksek önemli alarm da güvenliği okuyanlara uygulama içinde duyurulur; olay günlüğüne yalnız kritik yazılır.
   'guvenlik.yuksek-alarm': {
-    baslik: 'Yüksek önemli güvenlik alarmı', onem: 'uyari', alanIslemler: ['guvenlik.oku'], yol: '/guvenlik', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Yüksek önemli güvenlik alarmı', onem: 'uyari', alanIslemler: ['guvenlik.oku'], yol: '/sistem/guvenlik', varsayilan: { mesaj: false, eposta: false },
   },
-  // 1663 (1618 a): ölçü eşiği aşılınca sistem durumunu okuyanlara uygulama içinde; e-posta yok (1061 a). Sistem durumu ayrı
-  // sayfa değil, Hesap menüsündeki penceredir; yol bu yüzden yönetimin sayfasıdır.
+  // 1663 (1618 a): ölçü eşiği aşılınca sistem durumunu okuyanlara uygulama içinde; e-posta yok (1061 a).
   'saglik.esik-uyarisi': {
-    baslik: 'Sistem ölçüsü eşiği aştı', onem: 'uyari', alanIslemler: ['saglik.ayrinti-oku'], yol: '/ayarlar', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Sistem ölçüsü eşiği aştı', onem: 'uyari', alanIslemler: ['saglik.ayrinti-oku'], yol: '/sistem', varsayilan: { mesaj: false, eposta: false },
   },
   // 3668: sunucu düşüp yeniden açılınca sistem durumunu okuyanlara uygulama içinde; kayda (neden, süren istekler) bağlantı verir.
   'saglik.sunucu-kapandi': {
-    baslik: 'Sunucu kapandı ve yeniden açıldı', onem: 'uyari', alanIslemler: ['saglik.ayrinti-oku'], yol: '/ayarlar', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Sunucu kapandı ve yeniden açıldı', onem: 'uyari', alanIslemler: ['saglik.ayrinti-oku'], yol: '/sistem', varsayilan: { mesaj: false, eposta: false },
   },
   // 2192: yeni şikayet, istek ve öneri merkezi okuyanlara gider; uygulama konulu kayıt ayrı türdür ki alıcısı Bildirim
   // yönetiminden ayrı seçilebilsin. Yanıt ve kapanış yalnız yazana gider (kayda bağlı kişi).

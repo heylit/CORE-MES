@@ -50,7 +50,7 @@ import { emirAilesi, lotuEmriyle, lotunEmriniKilitle, paylaraBol } from './kol-e
 import { ortuluParcalar } from './lotsuz-eksi.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
 import { gorunurUyari, malzemeYokGec, operatorUyarisiAcik, terminalMalzemeYokGecer, teslimsizBaslatmaGec, siradakiIsEmri } from '../../uretim-emirleri/disari.ts';
-import { ilerleyinceEksiyiKapat, kolDonunceEksiyiKapat, lotsuzAcik, eksiKapanisiHazirla, eksiKapanisiKilitleri, eksiyiKapat, teslimdenAlanKollariKilitle, eksiYerleriniKilitle } from './eksi-kapat.ts';
+import { ilerleyinceEksiyiKapat, isBitinceAileninEksisiniKapat, kolDonunceEksiyiKapat, lotsuzAcik, eksiKapanisiHazirla, eksiKapanisiKilitleri, eksiyiKapat, teslimdenAlanKollariKilitle, eksiYerleriniKilitle } from './eksi-kapat.ts';
 import { geriDonenAyirmayiSinirla, hamBekleyenler } from './verilen.ts';
 import { type ElleZinciri, birimi, adiminHavuzu, aileElleOkumasi, elleHamBirlestir, elleHamGeriVer, elleHamPaylastir, elleSarfi, elleZinciri, firesizIhtiyac, havuzMahsubu, sayilincaGidisEksisiniKapat } from './elle-payi.ts';
 import { elleMahsubu, havuzdaAsan } from './elle-sayimi.ts';
@@ -3679,7 +3679,11 @@ async function emrinIstekleriniKapat(db: Db, uretimEmriId: number, kisiId: numbe
   }
   await sorgular.emrinYoldakiTeslimlerineYaz(db, uretimEmriId, 'Emir kapandı: teslimi alın ya da iptal edin');
 }
-export const emirBittiYansit = (db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<void> => emirKapandi(db, olay.uretimEmriId, olay.kisiId, EMIR_BITTI_NEDENI);
+// 5219: bölünen işin artık istemediği parça, ailenin onayla fazla gönderdiğinin eksisini kapatır. Ayrılanı kalktıktan sonradır.
+export async function emirBittiYansit(db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<void> {
+  await emirKapandi(db, olay.uretimEmriId, olay.kisiId, EMIR_BITTI_NEDENI);
+  await isBitinceAileninEksisiniKapat(db, olay.kisiId, olay.uretimEmriId);
+}
 // 5098: emrin son bitişinde kalkan ayırması, açık işlere ayrılmamış serbest stok kadar geri gelir. Emir kilidi çağırandadır, ayırma kilitleri
 // malzeme sırasıyla alınır; başka işin ayrılanına dokunulmaz.
 export async function ayirmayiGeriVer(db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<'yok' | 'tam' | 'eksik'> {

@@ -130,7 +130,7 @@ export function SmartesEmirBasligi({ bilgi, hata }: { bilgi: SmartesEmirBilgisi 
       {!hata && (t?.durum === 'smartesten' || t?.durum === 'sirada') && t.neden !== null && <small className="tc-smartes-alt">{t.neden}</small>}
       {!hata && <DevreyeDurumu bilgi={bilgi} />}
       {!hata && t?.durum === 'durdu' && (izlemeGorur
-        ? <Link className="tc-smartes-izleme" to="/guvenlik/baglantilar">Bağlantı izlemede aç</Link>
+        ? <Link className="tc-smartes-izleme" to="/sistem/bakim/baglantilar">Bağlantı izlemede aç</Link>
         : <small className="tc-smartes-izleme">Yöneticiye bildirin</small>)}
     </>
   );

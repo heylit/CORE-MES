@@ -765,5 +765,9 @@ export const istasyonlardanEmirTeslimleri = (db: Db, emirIdleri: readonly number
 // 4961: üretim girişi tablosunun yazması; seri numarasıyla hurdaya ayrılan parça da bu yoldan yazılır. Uç yetkisini çağıran arar.
 export { uretimGirisiniKaydet, uretimGirisiniKontrolEt } from './servis/uretim-girisi-yaz.ts';
 
+// Sistem Merkezi (5110): stok uyuşmazlığının geliştirme paketi ve menüdeki sayısı. Yetki denetlemez, çağıran uç denetler.
+export const defterFarkDokumu = (db: Db) => servis.defterFarkDokumu(db);
+export const defterFarkiSayisi = async (db: Db): Promise<number> => (await sorgular.sonDefterKarsilastirmasi(db))?.farkSayisi ?? 0;
+
 // 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
 export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

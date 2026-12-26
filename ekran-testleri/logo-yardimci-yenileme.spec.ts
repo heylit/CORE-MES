@@ -43,7 +43,7 @@ test('Bağlantı izleme: Logo kartında yardımcı yenilemesinin son sonucu, ta�
     const c = await r.fetch();
     await r.fulfill({ response: c, json: { ...(await c.json()), baglanti: 'acik', yardimciYenileme: yenileme } });
   });
-  await ac('/guvenlik/baglantilar');
+  await ac('/sistem/bakim/baglantilar');
   const kart = page.getByRole('region', { name: 'Logo yardımcısı' });
   const satir = kart.locator('[data-yenileme]');
   await expect(satir).toContainText('Yardımcı yenileme');
@@ -58,7 +58,7 @@ test('Bağlantı izleme: uzun değişken adlı neden %130 yazıda kartın dış�
     const c = await r.fetch();
     await r.fulfill({ response: c, json: { ...(await c.json()), baglanti: 'acik', yardimciYenileme: { ...yenileme, sonuc: 'atlandi', ileti: DEGISKEN_YOK } } });
   });
-  await ac('/guvenlik/baglantilar');
+  await ac('/sistem/bakim/baglantilar');
   // Yazı değişkenleri px'tir; %130 yazı bunları büyütür (kayit-secici-yon.spec.ts ile aynı).
   await page.addStyleTag({ content: YAZI_130 });
   const kart = page.getByRole('region', { name: 'Logo yardımcısı' });

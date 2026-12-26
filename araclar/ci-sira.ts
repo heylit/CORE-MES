@@ -37,7 +37,9 @@ export function ciSiraAdimlari(dosyalar: readonly string[], varMi: (yol: string)
 
 // CI bir tohumu iki makineye böler; bölmesiz çağrı hepsini koşar. Taraf taraf bölmek yetmedi: geniş pakette sunucu yarısı 6 dk,
 // istemci yarısı 30 dk sürüyordu (#3688). Her adım ikiye bölünür: Node dosyaları karışık sıradan birer atlayarak, vitest kendi
-// bölmesiyle (--shard; adımlardaki --passWithNoTests boş parçayı geçirir).
+// bölmesiyle (--shard; adımlardaki --passWithNoTests boş parçayı geçirir). Bu bayrağı taşımayan çağrı (eşlik tablosunun tek
+// dosyası) bölünmez, ilk parçada bir kez koşar: vitest onu "dosya sayısı parça sayısından az" diye reddediyordu (5243). Bayrak
+// eklenmez, çünkü adı değişen dosya o zaman sıfır testle yeşil biterdi.
 export interface SiraParcasi { sira: number; toplam: number }
 
 export function parcaOku(deger: string | undefined): SiraParcasi | null {
@@ -52,7 +54,10 @@ export function parcaninAdimlari(adimlar: readonly KarisikAdim[], parca: SiraPar
   let dosyaNo = 0;
   return adimlar.flatMap((a) => {
     const cagrilar = a.cagrilar.flatMap((c) => {
-      if (!c.includes('--test')) return [[...c, `--shard=${String(parca.sira)}/${String(parca.toplam)}`]];
+      if (!c.includes('--test')) {
+        if (!c.includes('--passWithNoTests')) return parca.sira === 1 ? [c] : [];
+        return [[...c, `--shard=${String(parca.sira)}/${String(parca.toplam)}`]];
+      }
       dosyaNo += 1;
       return (dosyaNo - 1) % parca.toplam === parca.sira - 1 ? [c] : [];
     });

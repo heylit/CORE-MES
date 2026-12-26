@@ -4,7 +4,7 @@ import { planGuncel } from '../../durum.ts';
 import type { PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
 import { KOKPITTE_KUR_NOTU, KOKPITTE_PLANLA_NOTU, kokpitteGoster } from '../../kokpitte.ts';
 import { SeritYuvasi } from '../../motor/ust/yuva.ts';
-import { CanliOlaylar, DegisiklikListesi } from '../degisiklik-seridi/DegisiklikSeridi.tsx';
+import { CanliOlaylar, DegisiklikListesi } from '../degisiklik-seridi/DegisiklikListesi.tsx';
 import { canliBayatMetni, seritListesi, type CanliBayatlik } from '../degisiklik-seridi/kurallar.ts';
 
 // Planın durumu yeni düzenin sayfa başlığında tek yazıdır; eskidiyse basınca neyin değiştiği ve Kokpit'e geçiş açılır.
