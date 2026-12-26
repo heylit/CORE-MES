@@ -83,7 +83,7 @@ export type SeferKomutu = { tur: 'sofor'; govde: SeferGovdesi } | { tur: 'yola-c
 export function useSeferKomutu(tarih: string, aracId: number) {
   const yazildi = usePlanYazildi(tarih);
   return useMutation({
-    mutationFn: (komut: SeferKomutu) => (komut.tur === 'sofor' ? api.post<GunPlaniCevabi> : korumaliPost<GunPlaniCevabi>)(`/sevkiyat/planlar/${tarih}/araclar/${String(aracId)}/${komut.tur}`, komut.govde),
+    mutationFn: (komut: SeferKomutu) => korumaliPost<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}/araclar/${String(aracId)}/${komut.tur}`, komut.govde),
     onSuccess: yazildi,
   });
 }
