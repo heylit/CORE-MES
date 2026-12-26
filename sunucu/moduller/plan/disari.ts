@@ -92,10 +92,10 @@ export const bekleyenSiralar = (db: Db, isEmriIdleri: readonly number[]): Promis
 // Kişi çağıranın oturumudur; denetim kaydını çağıranın uç katmanı yazar.
 // 507 2 a, 512 1 a: çalışmanın ek vardiyaları kabul edilmiştir; kuyruklarla aynı işlemde, onlardan önce taslağa geçer ve kapasiteye girer.
 // Yazılamayan (sunucuda olmayan ya da kapsam dışı makine, kullanımda olmayan vardiya) atlanır. sabitler (B-2500-1): çalışmada sabitlenen
-// işlerin `emirNo|opNo` anahtarı; önizlemedeki saatine konur ve kilitlenir.
+// işlerin `emirNo|opNo` anahtarı; önizlemedeki saatine konur ve kilitlenir. kilitAnlari: aynı işlerin kilidinin çalışmadaki saati.
 // calismaSurumu (4998): kuyrukların kurulduğu çalışma sürümü; çağıran okuduğu sürümü verir, burada yeniden okunmaz (araya yazma girmiş olabilir).
 export async function calismaTaslagiYaz(db: Db, k: Kullanici, g: {
-  ad: string; kuyruklar: unknown; calismaSurumu: number; planSurumu?: number; ekMesai?: readonly { makineId: number; gun: string; vardiyaId: number; personelId: number | null }[]; sabitler?: ReadonlySet<string>; simdi?: number;
+  ad: string; kuyruklar: unknown; calismaSurumu: number; planSurumu?: number; ekMesai?: readonly { makineId: number; gun: string; vardiyaId: number; personelId: number | null }[]; sabitler?: ReadonlySet<string>; kilitAnlari?: ReadonlyMap<string, number>; simdi?: number;
 }): Promise<{ taslak: { id: number; surum: number }; yazilan: number; atlanan: number; ekMesai: { yazilan: number; atlanan: number }; itilen?: KuyrukYazCevabi['itilen']; yerlesmeyen?: KuyrukYazCevabi['yerlesmeyen']; yakinsamadi?: KuyrukYazCevabi['yakinsamadi'] }> {
   if (!islemVarMi(k, 'plan.studyo') || !islemVarMi(k, 'plan.yaz')) throw yetkiYok('Plan taslağı yazmak plan stüdyosu ve plan yazma yetkisi ister.');
   const ad = senaryoGovdesi.safeParse({ ad: g.ad });
@@ -103,7 +103,7 @@ export async function calismaTaslagiYaz(db: Db, k: Kullanici, g: {
   const govde = kuyrukYazGovdesi.omit({ taslak: true }).safeParse({ kuyruklar: g.kuyruklar, planSurumu: g.planSurumu });
   if (!govde.success) throw dogrulama(govde.error.issues[0]?.message ?? 'Geçersiz kuyruk.', 'kuyruklar');
   const id = await taslakAc(db, ad.data.ad, null, k.id);
-  const { cevap: y, ekMesai } = await kuyruklariYazIc(db, k, { ...govde.data, taslak: { id, surum: (await senaryo(db, id))!.surum }, ekMesai: [...(g.ekMesai ?? [])] }, true, g.sabitler, g.simdi);
+  const { cevap: y, ekMesai } = await kuyruklariYazIc(db, k, { ...govde.data, taslak: { id, surum: (await senaryo(db, id))!.surum }, ekMesai: [...(g.ekMesai ?? [])] }, true, g.sabitler, g.simdi, g.kilitAnlari);
   await calismaSurumuYaz(db, y.taslak, g.calismaSurumu);
   return { taslak: { id: y.taslak, surum: (await senaryo(db, y.taslak))!.surum }, yazilan: y.yazilan, atlanan: y.atlanan, ekMesai, ...(y.itilen ? { itilen: y.itilen } : {}), ...(y.yerlesmeyen ? { yerlesmeyen: y.yerlesmeyen } : {}), ...(y.yakinsamadi ? { yakinsamadi: y.yakinsamadi } : {}) };
 }

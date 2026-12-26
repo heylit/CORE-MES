@@ -378,7 +378,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
 }
 
 /* ── sayaç: iyi ve hurda payı, kalan adet işlenen parçaya göre (hurda da ham parçayı tüketir) ── */
-export interface CevrimOlcer { gecen(): number; son(): number; sayac(): number }
+export interface CevrimOlcer { gecen(): number; son(): number; sayac(): number; sureler(): readonly number[] }
 const CIZGILER = Array.from({ length: 120 }, (_, i) => {
   const a = (i / 120) * Math.PI * 2 - Math.PI / 2;
   const buyuk = i % 10 === 0;
@@ -506,23 +506,6 @@ export function SayimTuslari({ tuslar, etiket }: { tuslar: readonly SayimTusu[];
   );
 }
 
-// 4637 F2 a: duraklamış ya da durmuş işte sayım tuşlarının yerindeki büyük tuş; eylem durumun ana düğmesininkidir.
-export function DevamTusu({ etiket, simge, kapali, bas }: { etiket: string; simge: 'play' | 'rotate'; kapali: boolean; bas: () => void }) {
-  return (
-    <div className="tc-ay1-tuslar" role="group" aria-label="Sayaç">
-      <button type="button" className="tc-ay1-tus" data-tur="devam" disabled={kapali} onClick={bas}><Simge ad={simge} />{etiket}</button>
-    </div>
-  );
-}
-// 4695: hedef dolunca İyi +1'in yerindeki büyük tuş. Basılı tutulur: ardışık +1 dokunuşu işi yanlışlıkla bitirmesin.
-export function HedefDolduTuslari({ etiket, kapali, bitir, erken, tuslar }: { etiket: string; kapali: boolean; bitir: () => void; erken: () => void; tuslar: readonly SayimTusu[] }) {
-  return (
-    <div className="tc-ay1-tuslar" role="group" aria-label="Sayaç" data-hedef-doldu="">
-      <Orb simge="flag" etiket={etiket} ton={tonDurumu('done')} disabled={kapali} basiliTutMs={1200} tetikle={bitir} erkenBirakinca={erken} />
-      {tuslar.map((t) => <SayimTusuDugmesi key={t.etiket} tus={t} />)}
-    </div>
-  );
-}
 // 4637 F2 a: son sayımın Geri al'ı tuş sütununda, Düzelt başlığının yerinde (bildirimdekiyle aynı eylem).
 export function GeriAlIletisi({ metin, yap }: { metin: string; yap: () => void }) {
   return (

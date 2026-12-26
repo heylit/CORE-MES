@@ -104,7 +104,7 @@ describe('üretim senaryosu: gövdeler', () => {
   it('kod gün ve kopyayı taşır; aynı rastgele akış iki kopyada çakışmaz', () => {
     const a = kod({ rastgele: rastgeleUret(5), gun: 3, kopya: 1 }, 'nokta');
     const b = kod({ rastgele: rastgeleUret(5), gun: 3, kopya: 2 }, 'nokta');
-    assert.match(a, /^BNZ-NOKTA3K1-[A-Z]+-00001$/);
+    assert.match(a, /^BNZ-NOKTA3K1-[A-Z]+-[1-9][0-9]001$/);
     assert.notEqual(a, b);
   });
   it('yetkinlik listesi tümden yazıldığı için var olanlar korunur', () => {

@@ -1,0 +1,19 @@
+{
+  "tohum": 0, "surum": "9fe5e33d8", "kart": null, "sinar": "B07", "kural": "K5", "yer": "istasyon, emri biten parça", "bitir": false,
+  "dizi": [
+    {"islem":"baslat","secim":[6,0,0,0]},
+    {"islem":"say-saglam","secim":[0,0,0,0]},
+    {"islem":"bitir","secim":[0,0,0,0]},
+    {"islem":"teslim-gonder","secim":[0,0,0,0]},
+    {"islem":"teslim-al","secim":[0,0,0,0]},
+    {"islem":"baslat","secim":[6,0,0,0]},
+    {"islem":"hurda-say","secim":[0,0,0,0]},
+    {"islem":"say-saglam","secim":[0,0,0,0]},
+    {"islem":"bitir","secim":[0,0,0,0]},
+    {"islem":"teslim-gonder","secim":[0,0,0,0]},
+    {"islem":"teslim-al","secim":[0,0,0,0]},
+    {"islem":"baslat","secim":[6,0,0,0]},
+    {"islem":"say-saglam","secim":[0,0,0,0]},
+    {"islem":"bitir","secim":[0,0,0,0]}
+  ]
+}

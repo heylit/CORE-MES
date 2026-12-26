@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { islemBul } from './islemler.ts';
 import type { Adim } from './uretici.ts';
 
-// Bir kez yakalanmış en kısa dizi. Klasördeki dosya bulunur, liste yoktur; her koşuda yeni tohumlardan önce koşar.
+// Bir kez yakalanmış en kısa dizi ya da denetçinin sınavı için elle kurulmuş dizi (`sinar`). Klasördeki dosya bulunur, liste yoktur; her koşuda yeni tohumlardan önce koşar.
 export interface KayitliDizi {
   ad: string;
   // Dizinin geldiği tohum ve hatayı taşıyan sürüm: nereden çıktığı sonradan da bilinsin.
@@ -14,6 +14,10 @@ export interface KayitliDizi {
   yer: string;
   // İhlal ancak iş sona götürülünce görülüyorsa true.
   bitir: boolean;
+  // Son iki adım aynı anda gönderilir (`kesinti.ts`, ayni-anda).
+  ayniAnda: boolean;
+  // Sınavda bu bozmayı yakalaması beklenen dizi: rastgele dizilerde gereken işlem sırası geçmiyor.
+  sinar: string | null;
   dizi: Adim[];
 }
 
@@ -22,11 +26,12 @@ const KLASOR = new URL('./diziler/', import.meta.url);
 export function diziCoz(metin: string, ad: string): KayitliDizi {
   const d = JSON.parse(metin) as Partial<KayitliDizi>;
   if (typeof d.kural !== 'string' || typeof d.yer !== 'string' || typeof d.tohum !== 'number' || !Array.isArray(d.dizi) || d.dizi.length === 0) throw new Error(`${ad}: kural, yer, tohum ve dizi gerekir`);
+  if (d.ayniAnda === true && d.dizi.length < 2) throw new Error(`${ad}: aynı anda gidecek iki adım gerekir`);
   for (const a of d.dizi) {
     islemBul(a.islem);
     if (!Array.isArray(a.secim) || !a.secim.every((x) => Number.isSafeInteger(x) && x >= 0)) throw new Error(`${ad}: ${a.islem} seçimi sayı listesi değil`);
   }
-  return { ad, tohum: d.tohum, surum: d.surum ?? '', kart: d.kart ?? null, kural: d.kural, yer: d.yer, bitir: d.bitir === true, dizi: d.dizi };
+  return { ad, tohum: d.tohum, surum: d.surum ?? '', kart: d.kart ?? null, kural: d.kural, yer: d.yer, bitir: d.bitir === true, ayniAnda: d.ayniAnda === true, sinar: d.sinar ?? null, dizi: d.dizi };
 }
 
 export const kayitliDiziler = (klasor: URL = KLASOR): KayitliDizi[] =>

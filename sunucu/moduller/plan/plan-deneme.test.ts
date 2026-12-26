@@ -223,7 +223,7 @@ describe('plan (gerçek PostgreSQL): denemeler, sayaçlar ve sorgu sayısı', ()
   test('308 b: sıraya aykırı taşıma ve canlıya alma reddedilir; rota dışı elle makine uyarıyla tutulur (H3)', async () => {
     const [a1, a2] = await isEmirleriAc([yeniAdim(), yeniAdim()]);
     let p = await taslaktaOner();
-    const r = await isEmriKomutu(p, a2!, 'tasi', { kaynak: { tur: 'makine', id: makineB }, baslangic: new Date(Date.parse(yer(p, a1!).bitis) - 60_000).toISOString() });
+    const r = await isEmriKomutu(p, a2!, 'tasi', { kaynak: { tur: 'makine', id: makineB }, baslangic: new Date(Date.parse(yer(p, a1!).bitis) - 2 * 60_000).toISOString() });
     assert.equal(r.statusCode, 409, r.body);
     assert.match(r.body, /sıraya aykırı/);
     // 3600: ileti adımın başlangıcını ve sınırı koyan öncülün bitişini söyler.

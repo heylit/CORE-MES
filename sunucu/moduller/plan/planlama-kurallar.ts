@@ -1,5 +1,5 @@
 import { saatFarkli, yerFarki } from '#paylasilan/plan-farki.ts';
-import type { PlanAyari } from '#paylasilan/sozlesme/plan.ts';
+import type { CanliyaAlOnizlemesiCevabi, PlanAyari } from '#paylasilan/sozlesme/plan.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { tesisGunBasi, tesisSaati } from '#paylasilan/zaman.ts';
 import type { EmirKaydi } from '../recete-rota/disari.ts';
@@ -322,6 +322,49 @@ export const saatiDegisenler = (
     return saatFarkli(Date.parse(eski.baslangic), Date.parse(yeni.baslangic), simdi, tasinan.has(i.k)) ? [{ k: i.k, anahtar: i.anahtar, tur: 'saat' as const }] : [];
   });
 
+// 5184: canlıya alma planı sunucuda yeniden dizer. Yazılacak saati Kokpit'tekinden bir dilimden çok ayrılan işler ve gecikme hükmü bu yüzden
+// değişen emirler planlamacıya söylenir. Sahada süren iş sayımından yeniden hesaplanır, itilen iş ayrıca söylenir; ikisi iş listesine girmez.
+// Hüküm iki yanda aynı kuralla, emrin iki yerde de yeri olan işlerinin son bitişinden okunur; biri yazılamayan emrin hükmü yoktur.
+// fasonDonusu: fason adım canlıya yazılmaz; emir onunla bitiyorsa dönüş, son yazılan işin kayması kadar kayar.
+type Saatler = { baslangic: number; bitis: number };
+export function canliSaatFarki(
+  isler: readonly CalismaIsi[], yazilan: ReadonlyMap<string, Saatler>, baslangic: string, atlanan: ReadonlySet<string>,
+  emirler: ReadonlyMap<string, { emirNo: string; opNo: number; termin: string | null; terminSonu: number | null }>, fasonDonusu: ReadonlyMap<string, number> = new Map(),
+): NonNullable<CanliyaAlOnizlemesiCevabi['saatFarki']> {
+  const kokpit = new Map<string, Saatler & { k: string }>();
+  for (const i of isler) {
+    const y = { baslangic: Date.parse(planAni(baslangic, i.S)), bitis: Date.parse(planAni(baslangic, i.C)) }, o = kokpit.get(i.anahtar);
+    kokpit.set(i.anahtar, { k: i.k, baslangic: Math.min(o?.baslangic ?? Infinity, y.baslangic), bitis: Math.max(o?.bitis ?? -Infinity, y.bitis) });
+  }
+  const iso = (x: Saatler) => ({ baslangic: new Date(x.baslangic).toISOString(), bitis: new Date(x.bitis).toISOString() });
+  const kayan: NonNullable<CanliyaAlOnizlemesiCevabi['saatFarki']>['isler'] = [];
+  const son = new Map<string, { termin: string; terminSonu: number; kokpit: number; canli: number }>();
+  const eksik = new Set<string>();
+  for (const [anahtar, a] of kokpit) {
+    const e = emirler.get(anahtar), c = yazilan.get(anahtar);
+    if (e === undefined) continue;
+    if (c === undefined) { eksik.add(e.emirNo); continue; }
+    if (!atlanan.has(anahtar) && Math.max(Math.abs(c.baslangic - a.baslangic), Math.abs(c.bitis - a.bitis)) > CEYREK_MS) {
+      kayan.push({ emirNo: e.emirNo, opNo: e.opNo, k: a.k, kokpit: iso(a), canli: iso(c) });
+    }
+    if (e.termin === null || e.terminSonu === null) continue;
+    const o = son.get(e.emirNo);
+    son.set(e.emirNo, { termin: e.termin, terminSonu: e.terminSonu, kokpit: Math.max(o?.kokpit ?? -Infinity, a.bitis), canli: Math.max(o?.canli ?? -Infinity, c.bitis) });
+  }
+  for (const [emirNo, x] of son) {
+    const donus = Math.max(0, (fasonDonusu.get(emirNo) ?? -Infinity) - x.kokpit);
+    son.set(emirNo, { ...x, kokpit: x.kokpit + donus, canli: x.canli + donus });
+  }
+  // Bir dakikalık yuvarlama hükmü değiştirmez.
+  const gec = (bitis: number, sinir: number) => bitis > sinir + 60_000;
+  return {
+    isler: kayan.sort((x, y) => Date.parse(x.canli.baslangic) - Date.parse(y.canli.baslangic) || x.emirNo.localeCompare(y.emirNo, 'tr') || x.opNo - y.opNo),
+    emirler: [...son].flatMap(([emirNo, x]) => (eksik.has(emirNo) || gec(x.kokpit, x.terminSonu) === gec(x.canli, x.terminSonu) ? []
+      : [{ emirNo, termin: x.termin, gecikir: gec(x.canli, x.terminSonu), kokpit: new Date(x.kokpit).toISOString(), canli: new Date(x.canli).toISOString() }]))
+      .sort((x, y) => Number(y.gecikir) - Number(x.gecikir) || x.emirNo.localeCompare(y.emirNo, 'tr')),
+  };
+}
+
 // 4840: Kokpit şimdiyi çeyrek saate indirerek dizer (motor S.simdi) ve plan canlıya birkaç dakika sonra gider. Yazım gerçek şimdiden başlasa
 // ilk işler birkaç dakika kayar; dolu planda vardiya sonuna tam sığan iş ertesi vardiyaya taşar, fark bir güne büyür. Bu yüzden yazım
 // şimdinin çeyreğinden, bir önceki çeyrekte başlayan iş varsa onun saatinden başlar; daha eski başlangıç şimdiye çekilir.
@@ -467,6 +510,15 @@ export const yakinsamadiUyarisi = (x: { emirNo: string; opNo: number; parca: num
 export function calismaKilitleri(kayit: unknown): Set<string> {
   const l = nesne(nesne(kayit)?.['locks']);
   return new Set(Object.entries(l ?? {}).filter(([, v]) => { const x = nesne(v); return x !== null && !x['gecici']; }).map(([k]) => k));
+}
+
+// Kalıcı kilitlerin planlamacının koyduğu saati (iş anahtarı -> an). Motor saati geçmiş kilidi ileri koyar; kilidin kendi saati değişmez.
+export function calismaKilitAnlari(kayit: unknown, baslangic: string, kimlik: Readonly<Record<string, string>>): Map<string, number> {
+  const l = nesne(nesne(kayit)?.['locks']) ?? {};
+  return new Map([...calismaKilitleri(kayit)].flatMap((k) => {
+    const S = nesne(l[k])?.['S'], anahtar = kimlik[k];
+    return typeof S === 'number' && Number.isFinite(S) && anahtar !== undefined ? [[anahtar, Date.parse(planAni(baslangic, S))] as const] : [];
+  }));
 }
 
 // 3803 N6: çalışma yazması kayıtlı (kalıcı) bir kilidi kaldırıyorsa plan kilitleme yetkisi gerekir; kilit taşımak ya da eklemek

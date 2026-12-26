@@ -39,7 +39,7 @@ test.describe('3968 talimat okudum onayı', () => {
     await kartsizBaslatmaDurdurur(page);
     await ac('/uretim-terminali');
     await expect(page.getByText('Başlatılamaz · eksik: Talimat okundu', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: 'İşi Başlat', exact: true }).first().click();
+    await page.getByRole('button', { name: /^İşi Başlat/ }).first().click();
     const pencere = page.getByRole('dialog', { name: 'Talimat · ORN-UE-118' });
     await expect(pencere).toBeVisible();
     await expect(pencere.getByText('Aynayı temizle, yumuşak çene tak')).toBeVisible();

@@ -510,6 +510,7 @@ export const kaydirmaOnerisiCevabi = z.object({
   kalanIhlal: z.number().int(),
 });
 // oneri yoksa oneriNedeni neden olduğunu söyler (yetki, başkasının taslağı, kilitsiz çakışma); ihlal kilitli değilse ikisi de null.
+const aralik = z.object({ baslangic: zaman, bitis: zaman });
 export const canliyaAlOnizlemesiCevabi = z.object({
   kapali: z.array(z.string()),
   kilitYetkisi: z.boolean(),
@@ -530,6 +531,11 @@ export const canliyaAlOnizlemesiCevabi = z.object({
   kapaliSaat: z.array(kapaliSaatIsi).optional(),
   // 3793: yazımda öncülünün arkasına itilen paylar (k: Kokpit'teki iş); yoksa alan yok.
   itilen: z.array(itilenPay.extend({ k: z.string().nullable() })).optional(),
+  // 5184: canlıya yazılacak saati Kokpit'tekinden 15 dakikadan çok ayrılan işler ve bu yüzden gecikme hükmü değişen emirler; ayrılan yoksa alan yok.
+  saatFarki: z.object({
+    isler: z.array(z.object({ emirNo: z.string(), opNo: z.number().int(), k: z.string().nullable(), kokpit: aralik, canli: aralik })),
+    emirler: z.array(z.object({ emirNo: z.string(), termin: z.string(), gecikir: z.boolean(), kokpit: zaman, canli: zaman })),
+  }).optional(),
   // 3803 N2, N3: taslak yazımının uyarıları (gönderme sonucunda da çıkar); planlamacı canlıya almadan görür. Yoksa alan yok.
   uyarilar: z.array(z.string()).optional(),
   // 4857: başlama saati geçmiş, başlamamış iş sayısı ve en eskisi; varken plan gönderilmez, önce güncellenir. Taslak önizlemesinde alan yok.

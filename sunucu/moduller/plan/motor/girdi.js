@@ -74,6 +74,23 @@ function rrAdimYerli(o, grupOf, opId, fasonGun) {
 }
 const RR_ADIM_SURE = ['stationId', 'setup', 'cycle', 'alts', 'altTimes'];
 
+/* 5185: rotada seçilen makine ve adımın makine adayları (kendi süreleriyle). Adımda metin olarak durur: seçim değişince adayları yeniden kurulur. */
+function rrMakineSecimi(s) {
+  const l = (s.digerAdaylar || []).filter(x => x.tur === 'makine' && (rrSayi(x.proc) !== null || rrSayi(x.chg) !== null)).map(x => [String(x.id), +x.setup || 0, +x.cycle || 0]);
+  return s.machineId == null && !l.length ? undefined : JSON.stringify([s.machineId == null ? null : String(s.machineId), l]);
+}
+/* Seçilen makine istasyonundaki tek adaydır: istasyonun öteki makineleri yalnız elle seçilir (yalnizElle), motor işi oraya kendiliğinden koymaz.
+   Rotada yazılı aday makine kendi süresiyle adaydır. Emir adımı başka istasyona aldıysa o istasyonun bütün makineleri adaydır. */
+function makineSecimiUygula(tz, s, grupOf) {
+  const secim = rrMakineSecimi(s); if (secim === undefined) return tz;
+  const [secili, l] = JSON.parse(secim), sure = new Map(l.map(([id, ayar, cevrim]) => [id, { ayar, cevrim }]));
+  const grup = secili === null ? null : String(grupOf(secili) || s.stationId);
+  const sonuc = tz.map(t => { const id = String(t.id), y = sure.get(id); sure.delete(id);
+    const z = Object.assign({}, t, id === secili ? null : y); delete z.yalnizElle;
+    return grup !== null && id !== secili && !y && String(grupOf(id)) === grup ? Object.assign(z, { yalnizElle: true }) : z; });
+  for (const [id, y] of sure) if (grupOf(id)) sonuc.push(Object.assign({ id }, y));
+  return sonuc;
+}
 /* plan kopyasındaki anahtar sırasıyla kurar; yerli alan değişmişse onun değeri, değişmemişse asıl değer yazılır */
 function rrKur(asil, yeni) {
   const o = {};
@@ -165,7 +182,8 @@ function rrCevir(st) {
       const b = elAdaylari(g, s.split === 'bol'), v = (o0.tezgahlar || []).map(t => String(t.id)).filter(id => grupOf(id) === g || b.includes(id) || (id.startsWith(KISI_TEZGAH_ONEKI) && !kisiGrubu.has(id)));
       return !rrEsit(b.slice().sort(), v.slice().sort());
     });
-    if (!o0 || elDegisti || RR_ADIM_SURE.some(f => !rrEsit(ref[f], s[f]))) {
+    const makineSecimi = rrMakineSecimi(s);
+    if (!o0 || elDegisti || o0.makineSecimi !== makineSecimi || RR_ADIM_SURE.some(f => !rrEsit(ref[f], s[f]))) {
       /* 1737 c: işlem süresi girilmemiş aday plana girmez; boş süre 0 okunursa iş o tezgâhta sıfır sürede bitiyor görünürdü. Ana istasyon da
          alternatif gibi süresizse aday değildir (2701); emirde süre varsa emirler.js emirYerleriniEkle onu ekler. Sunucu kaynağı çevrimi
          işlem + değişim diye kurar (rrKaynagiCevir), boş işlem orada 0 olur; süre işlem ve değişimden okunur, ikisi de yoksa çevrimden.
@@ -187,7 +205,8 @@ function rrCevir(st) {
         else if (varolan.length) tz.push(...varolan.map(t => Object.assign({}, t, sure(g))));
         else tz.push(...grupMak(g).map(id => Object.assign({ id }, sure(g))));
       }
-      z.tezgahlar = tz;
+      z.tezgahlar = insanli.has(s.stationId) ? tz : makineSecimiUygula(tz, s, grupOf);
+      if (makineSecimi !== undefined || (o0 && 'makineSecimi' in o0)) z.makineSecimi = makineSecimi;
     }
     /* 3355 a: firması seçilmemiş fason adım (rotada kaynak türü fason, fasonId boş) motorun belirsiz fason hattına gider (engine.js
        FASON_BELIRSIZ); süresi adımın termin günüdür, yoksa motor ayarının fason süresi */
@@ -220,7 +239,8 @@ function rrCevir(st) {
       const rotaCevrim = sayi(a.proc) === null && sayi(a.chg) === null ? null : sayi(a.cycle), ayar = sayi(y.setup) ?? sayi(a.setup) ?? 0, cevrim = sayi(y.cycle) ?? rotaCevrim;
       if (cevrim !== null && (rotada !== ist || ayri(ayar, sayi(a.setup)) || rotaCevrim === null || ayri(cevrim, rotaCevrim)) && elAdaylari(ist, a.split === 'bol').length) {
         const oteki = rotada === null ? [] : [...(rotada !== ist && rotaCevrim !== null ? [rotada] : []), ...(a.alts || []).filter(g => String(g) !== ist)];
-        yeni = Object.assign({}, a, { stationId: ist, fason: false, fasonId: null, kontrolDisi: false, setup: ayar, proc: cevrim, chg: null, cycle: cevrim, alts: oteki,
+        const kapali = rotada !== ist && a.machineId != null && !grupOf(a.machineId); /* 5185: makinesi planda olmayan seçim yeni istasyonu bağlamaz */
+        yeni = Object.assign({}, a, kapali ? { machineId: null } : null, { stationId: ist, fason: false, fasonId: null, kontrolDisi: false, setup: ayar, proc: cevrim, chg: null, cycle: cevrim, alts: oteki,
           altTimes: Object.assign({}, a.altTimes, rotada === null ? {} : { [rotada]: { setup: a.setup, cycle: rotaCevrim } }) });
       }
     }

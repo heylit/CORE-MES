@@ -41,6 +41,7 @@ async function cagir(o: Ortam, yontem: 'GET' | 'POST', yol: string, govde?: unkn
 
 // İlk emrin torna işi SmartES'e verilir: istasyon, tezgâh ve kişi eşlenir, üretim kaynağı SmartES olur.
 async function baglantiyiKur(o: Ortam, sahte: SahteSmartes): Promise<{ istasyonId: number; makineId: number; makineKodu: string }> {
+  await cagir(o, 'POST', '/api/ayarlar/smartes.gonderim-kipi/degistir', { deger: 'otomatik' });
   await cagir(o, 'POST', '/api/ayarlar/smartes.baglanti/degistir', { deger: true });
   await cagir(o, 'POST', '/api/ayarlar/smartes.sayim-aktarimi/degistir', { deger: true });
   const is = (await o.vt.sorgu<{ istasyonId: number; makineId: number; tip: string }>(`SELECT i.istasyon_id AS "istasyonId", i.makine_id AS "makineId", t.kod AS tip

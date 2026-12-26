@@ -1,0 +1,7 @@
+{
+  "tohum": 0, "surum": "9fe5e33d8", "kart": null, "sinar": "B20", "kural": "K2", "yer": "kaynak satırı", "bitir": false, "ayniAnda": true,
+  "dizi": [
+    {"islem":"tasima","secim":[0,0,2,0]},
+    {"islem":"hammadde-cikisi","secim":[0,0,2,0]}
+  ]
+}

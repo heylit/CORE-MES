@@ -131,7 +131,7 @@ export async function varsaTikla(l: Locator, sure = 1_500): Promise<boolean> {
   }
 }
 
-// Terminalin alt düğmesi. "Sıradaki İş" ve "Sıradaki işe geç" başka düğmedir: iş listesini açmaz, işi değiştirir.
+// Terminalin alt düğmesi. "Sıradaki işi aç" ve "Sıradaki işe geç" başka düğmedir: iş listesini açmaz, işi değiştirir.
 const ISLER_DUGMESI = /^(İşler|Sıradaki)\s*\d*$/;
 
 // Geniş ekranda liste yan panelde kart, dar ekranda pencerede tablo satırıdır. İş zaten ekrandaysa dokunulmaz, "zaten ekranda" döner.

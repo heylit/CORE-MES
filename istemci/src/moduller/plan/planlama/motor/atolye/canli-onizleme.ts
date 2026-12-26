@@ -17,6 +17,8 @@ export type OnizlemeDurumu =
   | { tur: 'hazir'; veri: CanliyaAlOnizlemesiCevabi }
   | { tur: 'secim'; catismalar: TaslakCatismasi[] }
   | { tur: 'hata'; ileti: string; kilit: KilitCakismasi | null };
+// Yenilenirken önceki sonuç gösterilir (ekran eski olabileceğini ayrıca yazar).
+export const onizlemeVerisi = (d: OnizlemeDurumu): CanliyaAlOnizlemesiCevabi | null => (d.tur === 'hazir' ? d.veri : d.tur === 'yukleniyor' ? d.onceki : null);
 
 // gorulen null iken (liste okunuyor, plan diziliyor) istek gitmez; önceki sonuç eski diye kalır ve kaydırma düğmesi kapanır. Sunucu "eski
 // sürüm" derse liste yeniden okunur (eskidi): sürüm değişince denetim kendiliğinden yenilenir. İstek ONIZLEME_ZAMAN_ASIMI_MS içinde dönmezse
@@ -192,6 +194,16 @@ export function careCumlesi(i: Ihlal, bolunmus?: boolean): string {
 export type ItilenPay = NonNullable<CanliyaAlOnizlemesiCevabi['itilen']>[number];
 export const itilenSatiri = (x: ItilenPay): string =>
   `${x.emirNo} ${adimAdi(x)}${x.parca === null ? '' : ` parça ${String(x.parca)}`}: Kokpit ${gunSaat(x.onizleme)} → canlıya alınınca ${gunSaat(x.yeni)} (öncülün arkasına itildi)`;
+
+// 5184: canlıya yazılacak saati Kokpit'tekinden ayrılan iş ve bu yüzden gecikme hükmü değişen emir.
+export type SaatFarki = NonNullable<CanliyaAlOnizlemesiCevabi['saatFarki']>;
+// Gün yalnız değişince yazılır: bitiş başlangıcın, canlı aralık Kokpit aralığının gününü yinelemez.
+const gunu = (iso: string): string => gunSaat(iso).slice(0, -5);
+const saatFarkiMetni = (iso: string, onceki: string): string => (gunu(iso) === gunu(onceki) ? gunSaat(iso).slice(-5) : gunSaat(iso));
+export const saatFarkiSatiri = ({ kokpit, canli, ...x }: SaatFarki['isler'][number]): string =>
+  `${x.emirNo} ${adimAdi(x)}: ${gunSaat(kokpit.baslangic)}-${saatFarkiMetni(kokpit.bitis, kokpit.baslangic)}, canlıda ${saatFarkiMetni(canli.baslangic, kokpit.bitis)}-${saatFarkiMetni(canli.bitis, canli.baslangic)}`;
+export const hukumSatiri = (x: SaatFarki['emirler'][number]): string =>
+  `${x.emirNo}: canlıda ${gunSaat(x.canli)} biter, Kokpit'te ${gunSaat(x.kokpit)} (termin ${x.termin.slice(8, 10)}.${x.termin.slice(5, 7)})`;
 
 // 3793-2 (madde 8): kilitli adım canlıda yerinde kalan işle üst üste gelince sunucu yazımı durdurur; 409'un ayrıntısı çakışan işi, kaynağı,
 // nedeni ve canlıdaki aralığı yapılı verir (servis.ts, 3805). Sunucu kuralı değişmeden iki çare sunulur: kilidi o işin arkasına taşımak ya da

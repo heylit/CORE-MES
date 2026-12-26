@@ -34,8 +34,8 @@ const KALEM1 = '00000000-0000-4000-8000-000000000011', KALEM2 = '00000000-0000-4
 export const ornekVeri = (): OrnekVeri => ({
   malzeme_katalog_karti: tablo('no tur stok_kodu kayit alis_birimi alis_katsayisi',
     kart(HAM, 'BNZ-HAM', 'kg', 'boy', 2.5), kart(URUN, 'BNZ-URUN', 'adet', null, null), kart(STOK, 'BNZ-STOK', 'adet', null, null)),
-  stok_konum: tablo('id kod tur', [KABUL, 'KABUL', 'kabul'], [RAF, 'RAF', 'raf_gozu'], [TORNA, 'TORNA', 'istasyon'], [FREZE, 'FREZE', 'istasyon'],
-    [TASLAMA, 'TASLAMA', 'istasyon'], [FIRMA, 'FIRMA', 'fason'], [SEVK, 'SEVK', 'raf_gozu'], [KARANTINA, 'KARANTINA', 'karantina'], [YOLDA, 'YOLDA', 'yolda']),
+  stok_konum: tablo('id kod tur istasyon_id', [KABUL, 'KABUL', 'kabul'], [RAF, 'RAF', 'raf_gozu'], [TORNA, 'TORNA', 'istasyon', IST_T], [FREZE, 'FREZE', 'istasyon', IST_F],
+    [TASLAMA, 'TASLAMA', 'istasyon', IST_S], [FIRMA, 'FIRMA', 'fason'], [SEVK, 'SEVK', 'raf_gozu'], [KARANTINA, 'KARANTINA', 'karantina'], [YOLDA, 'YOLDA', 'yolda']),
   stok_parti: tablo('id malzeme_id lot_no', [1, HAM, 'L1'], [2, URUN, 'L2']),
   recete_rota_statu: tablo('id operasyon_id', [1, 101], [2, 102], [3, 201], [4, 202]),
   uretim_emri: tablo('id emir_no malzeme_no adet durum ust_emir_id birlestigi_emir_id siparis_satiri_id saglam_adet acilis_kaynagi',

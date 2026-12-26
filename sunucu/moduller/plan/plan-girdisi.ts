@@ -22,7 +22,7 @@ function girdiKodu(): string {
 }
 // Sunucu çözücüsünün çevirisi (motor/emirler.js) aynı dosyalarla aynı bağlamda yüklenir; çerçeveye de gömülür (planlamaMotoru).
 let cozumKod: string | null = null;
-function cozumKodu(): string {
+export function cozumKodu(): string {
   cozumKod ??= `${[...DOSYALAR, 'emirler'].map((m) => readFileSync(join(MOTOR, `${m}.js`), 'utf8')).join('\n')}\n;({ sunucuCozumGirdisi });`;
   return cozumKod;
 }

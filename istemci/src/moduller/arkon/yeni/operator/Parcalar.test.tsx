@@ -10,7 +10,7 @@ import type { Gorev } from './tipler.ts';
 
 afterEach(() => { cleanup(); });
 
-const olcer = (gecen: number): CevrimOlcer => ({ gecen: () => gecen, son: () => 0, sayac: () => 0 });
+const olcer = (gecen: number): CevrimOlcer => ({ gecen: () => gecen, son: () => 0, sayac: () => 0, sureler: () => [] });
 const is = (ek: Partial<ReturnType<typeof bosIs>>) => ({ ...bosIs({ l: 'Deneme' }), target: 10, good: 2, cycle: 30, ...ek });
 
 describe('Sayaç kadranı çevrim ışığı', () => {

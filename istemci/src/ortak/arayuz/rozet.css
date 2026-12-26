@@ -10,6 +10,10 @@
 @media (max-width: 767px) {
   .tc-rozet { white-space: normal; max-inline-size: 100%; }
 }
+/* Açık temada durum rengi kendi açık zemininde 4,5:1'in altında kalır; yalnız yazı mürekkebe doğru koyulaşır, zemin ve nokta aynı renktir.
+   Mürekkep temanın kökünde okunur: lacivert üst çubuk --ink'i beyaz yapar, rozetin zemini orada da açıktır. */
+[data-theme="light"] { --rozet-murekkep: var(--ink); }
+[data-theme="light"] .tc-rozet { color: color-mix(in srgb, var(--c) 68%, var(--rozet-murekkep)); }
 .tc-rozet i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
 .tc-rozet-tamam { --c: var(--run); }
 .tc-rozet-uyari { --c: var(--hold); }

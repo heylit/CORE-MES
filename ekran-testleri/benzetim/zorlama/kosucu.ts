@@ -6,7 +6,7 @@ import type { Denetci } from '../denetci/denetci.ts';
 import { alan } from '../senaryolar/uretim.ts';
 import { isiBitir } from './bitir.ts';
 import type { Bitirme } from './bitir.ts';
-import { yeniIsleriPlanla } from './dunya.ts';
+import { PARCA_BASI, yeniIsleriPlanla } from './dunya.ts';
 import { durumOku } from './durum.ts';
 import type { Durum } from './durum.ts';
 import { durul } from './durulma.ts';
@@ -131,8 +131,21 @@ export async function durulupDenetle(o: Ortam, a: { kimlik: (ad: string) => stri
     yap: async (istek) => { const c = await gonder(o.istemci, istek); return { kabul: c.sonuc === 'kabul', ileti: c.ileti }; },
   });
   const statuNo = (yer: string): number | null => { const m = /statü (\d+)/.exec(yer); return m === null ? null : Number(m[1]); };
-  const aciklandi = (i: Ihlal, ham: string): boolean => i.kural === 'K1' ? durulma.aciklananStatuler.has(statuNo(ham))
-    : (i.kural === 'K3' || i.kural === 'K5') && durulma.erkenEmirler.has(/^emir ([^,]+)/.exec(ham)?.[1] ?? '');
+  // Eksisi kapatılamayan statü K1'de nasıl açıklanıyorsa biten emirde de öyledir; istasyonda kalan artı, sayılmadan bitirilen adet kadardır.
+  const kalanPay = new Map([...durulma.sayilmayan].map(([no, adet]) => [no, adet * PARCA_BASI]));
+  const bitende = (emir: string, ham: string, miktar: number): boolean => {
+    const pay = kalanPay.get(emir);
+    if (pay === undefined) return false;
+    if (miktar < 0) return durulma.aciklananStatuler.has(statuNo(ham));
+    if (miktar > pay) return false;
+    kalanPay.set(emir, pay - miktar);
+    return true;
+  };
+  const aciklandi = (i: Ihlal, ham: string): boolean => {
+    if (i.kural === 'K1') return durulma.aciklananStatuler.has(statuNo(ham));
+    const emir = /^emir ([^,]+)/.exec(ham)?.[1] ?? '';
+    return (i.kural === 'K3' || i.kural === 'K5') && durulma.erkenEmirler.has(emir) || i.kural === 'K5' && bitende(emir, ham, Number(i.gelen));
+  };
   return { kalan: durulma.kalan, ihlaller: await kurallariKos(o, 'durulunca', a, (i, ham) => !aciklandi(i, ham)) };
 }
 

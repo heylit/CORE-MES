@@ -146,6 +146,17 @@ export const bekleyenSiralar = async (db: Db, isEmriIdleri: readonly number[]): 
         AND s.taban_plan_surumu = (SELECT surum FROM plan_durumu)
       ORDER BY 1, 2`, [[...isEmriIdleri]]));
 
+// Canlıdaki kilidini son olarak çalışma planının yazdığı işler (yazımın kaydı 'sirala'dır); sonradan taslakta kilitlenen ya da kaydırılan iş
+// sayılmaz, kaydı bulunmayan da.
+export const calismadanKilitliler = async (db: Db, isEmriIdleri: readonly number[]): Promise<number[]> =>
+  (isEmriIdleri.length === 0 ? [] : (await db.sorgu<{ id: number }>(
+    `SELECT id FROM (
+       SELECT DISTINCT ON (i.id) i.id, d.tur
+         FROM plan_senaryo_degisikligi d JOIN plan_senaryosu s ON s.id = d.senaryo_id CROSS JOIN LATERAL unnest(d.is_emri_idleri) AS i (id)
+        WHERE s.durum = 'canliya_alindi' AND d.kaldirma IS NULL AND d.tur IN ('sirala', 'kilitle', 'tasi') AND i.id = ANY($1::int[])
+        ORDER BY i.id, s.kapanma DESC, d.id DESC) son
+      WHERE tur = 'sirala'`, [[...isEmriIdleri]])).map((x) => x.id));
+
 // Taslağa yazma: iş emri başına tek yerleşim (eskisi parçalarıyla silinir); parçası verilen iş bölünmüş yazılır.
 export async function yerlesimYaz(db: Db, senaryoId: number, y: YerlesimSatiri): Promise<void> {
   await db.sorgu('DELETE FROM plan_senaryo_yerlesimi WHERE senaryo_id = $1 AND is_emri_id = $2', [senaryoId, y.isEmriId]);

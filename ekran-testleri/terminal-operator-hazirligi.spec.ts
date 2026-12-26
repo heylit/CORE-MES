@@ -41,7 +41,10 @@ test.describe('4272-1 sıradaki işe hazırlan', () => {
     // Genişte eylem düğmeleri sayacın altında, darda alt çubukta: ikisinde de tek "İşi Başlat" vardır.
     await page.getByRole('button', { name: /İşi Başlat/ }).click();
     await expect(page.getByRole('button', { name: /Durdur/ }).first()).toBeVisible();
-    await page.getByRole('button', { name: 'Hazırla', exact: true }).first().click();
+    // Sıradaki işin hazırlığı Sıradaki sekmesindedir; iş ekranını doldurmaz.
+    const hazirlan = page.getByRole('button', { name: 'Sıradaki işe hazırlan' });
+    if (!await hazirlan.isVisible()) await page.getByRole('button', { name: /^Sıradaki/ }).first().click();
+    await hazirlan.click();
     const p = page.getByRole('dialog', { name: 'UE-ORN-4272-40 · Sıradaki işe hazırlan' });
     await expect(p.getByText('Hazırlık 0/4')).toBeVisible({ timeout: 15_000 });
     const kutular = p.getByRole('checkbox');
