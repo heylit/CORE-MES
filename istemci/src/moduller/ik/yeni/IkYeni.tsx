@@ -25,6 +25,8 @@ function IkEkrani({ kok }: { kok: IkKoku }) {
   const acik = gorunum !== null && gorunumAcik(gorunum, { oku: genel.var('ik.oku'), izinOnayVar: genel.var('ik.izin-onay') });
   const tanim = acik ? GORUNUMLER[gorunum] : null;
   const Ekran = tanim?.ekran;
+  // Ayrıntı görünümü bir kayda aittir: başka kayda geçince yeniden kurulur, önceki kayda yazılan yeni kayda kaydedilmez.
+  const kayit = tanim?.ust === undefined ? undefined : kimlik;
   // Kayıt okunamazsa ya da görünüm açık değilse yalnız gezinme ve ileti kalır.
   const hazir = Ekran && !depo.isError ? o : null;
 
@@ -32,7 +34,7 @@ function IkEkrani({ kok }: { kok: IkKoku }) {
     <IkCerceve kok={kok} secili={hazir ? tanim?.ust ?? gorunum : null} gorunum={gorunum ?? ''} o={hazir}>
       {depo.isPending ? <DurumKutusu durum="yukleniyor" />
         : depo.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(depo.error, 'İnsan Kaynakları kayıtları okunamadı.')} yenile={() => { void depo.refetch(); }} />
-        : Ekran && hazir ? <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><Ekran {...hazir} /></Suspense>
+        : Ekran && hazir ? <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><Ekran key={kayit} {...hazir} /></Suspense>
         : <DurumKutusu durum="bos" mesaj="Bu görünüm bulunamadı ya da size açık değil." />}
     </IkCerceve>
   );
