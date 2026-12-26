@@ -18,9 +18,20 @@ const SAYFALAR = [
   { yol: '/satin-alma/talepler', enCok: 295 },
   { yol: '/musteri-tedarikci', enCok: 305 },
 ];
+// Kayıt kuran öteki testler uzun adlı iş merkezi bırakır; iki örnek merkez kalsın ki sonuç koşu sırasına bağlı olmasın (sığmayan seçim alta iner).
+async function ornekMerkezler(page: Page): Promise<void> {
+  await page.route('**/api/arkon/belgeler/kv/plant', async (r) => {
+    const cevap = await r.fetch(), govde = await cevap.json();
+    const v = govde.belge?.govde?.v;
+    if (Array.isArray(v?.wcs)) v.wcs = v.wcs.filter((m: { id: string }) => m.id.startsWith('ORN-'));
+    await r.fulfill({ response: cevap, json: govde });
+  });
+}
+
 for (const { yol, enCok } of SAYFALAR) {
   test(`${yol}: ilk satır yukarıda başlar, sayfa yana taşmaz`, async ({ page, ac }) => {
     test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
+    await ornekMerkezler(page);
     await ac(yol);
     const satir = page.locator('.tc-kabuk-icerik tbody tr').filter({ visible: true }).first();
     await expect(satir).toBeVisible();
@@ -35,6 +46,7 @@ for (const { yol, enCok } of SAYFALAR) {
 // Gece "Vardiya dışı" yazar, vardiya saatinde ad ve saat aralığı: metin testte yazılır ki koşu saatine bağlı kalmasın.
 test('Üretim: vardiya saatinde de iş merkezi seçimi sekme satırında kalır', async ({ page, ac }) => {
   test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
+  await ornekMerkezler(page);
   await ac('/arkon/uretim');
   const saat = page.locator('.tc-uh-merkez-saat .tc-ay-saat small');
   await expect(saat).toBeVisible();
