@@ -6,7 +6,7 @@ import {
   ayniYerde, disDurumu, disaridakiMiktar, fabrikayaOdakli, firmaAra, firmalariBirlestir, ilBul, kutuYazisi, listeSirasi, suzgectenGecer, yerlestir, yerliMi,
   type Firma, type YerliFirma,
 } from './turkiye-kurallar.ts';
-import turkiye from './turkiye.json';
+import turkiye from '../../ortak/harita/turkiye.json';
 
 // Firma adları ve koordinatlar uydurmadır.
 const ILLER = [{ ad: 'İstanbul', orta: [29, 41] }, { ad: 'Şanlıurfa', orta: [38.8, 37.2] }, { ad: 'Ankara', orta: [32.7, 39.8] }];

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  sevkKalanlari, sevkFazlalari, artanFazlalar, fazlaOnayliMi, fazlaSevkIletisi, adetTopla, alimdanKalan, donusKalani, emirsizDonusSec,
+  sevkKalanlari, sevkFazlalari, artanFazlalar, fazlaOnayliMi, fazlaSevkIletisi, elleYolIhlali, adetTopla, alimdanKalan, donusKalani, emirsizDonusSec,
   adresAramaMetinleri, firmaNoktaTuru, kabulGeriAlimi, otomatikKonumSec, otomatikNoktaAdi,
   aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDuzenlenebilir, isIhlalleri, isIptalIhlali, kalanSevk, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
   planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi,
@@ -517,4 +517,10 @@ test('4731: gönderimin kalanı ve siparişin beklenen teslimi ondalıkla düşe
   assert.deepEqual(alimdanKalan('30', null), { adet: '30', uyari: true });
   assert.deepEqual(alimdanKalan('30', '8'), { adet: '22', uyari: false });
   assert.deepEqual([alimdanKalan('10', '10'), alimdanKalan('10', '12')], [null, null]);
+});
+test('5104 K24: elle km ve süre birlikte yazılır, fabrikanın kendisine yazılmaz', () => {
+  const alan = (tur: string, elleKilometre: number | null, elleDakika: number | null) => elleYolIhlali(tur, { elleKilometre, elleDakika })?.alan ?? null;
+  assert.deepEqual([alan('diger', 350, 240), alan('diger', null, null), alan('fabrika', null, null)], [null, null, null]);
+  assert.deepEqual([alan('diger', 350, null), alan('diger', null, 240)], ['elleDakika', 'elleKilometre']);
+  assert.equal(alan('fabrika', 350, 240), 'elleKilometre');
 });

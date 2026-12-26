@@ -380,7 +380,7 @@ function GunPlani() {
             <span><b>{kullanilan}</b>/{veri.araclar.length} araç</span>
             {toplam && yerlesen > 0 && <span><b>{rotaKilometresi({ kilometre: toplam.kilometre, yaklasik: yaklasikMi(veri) })}</b></span>}
             {toplam && yerlesen > 0 && <span><b>{sureMetni(toplam.toplamDakika)}</b> (sürüş {sureMetni(toplam.surusDakika)})</span>}
-            {toplam && yerlesen > 0 && toplam.maliyet !== null && <span><b>{paraMetni(toplam.maliyet)}</b></span>}
+            {toplam && yerlesen > 0 && toplam.maliyet !== null && <span><b>{yaklasikMi(veri) ? '~' : ''}{paraMetni(toplam.maliyet)}</b></span>}
           </p>
           <div className="tc-sevkiyat-satir">
             <Dugme simge="pin" aria-pressed={haritaAcik} onClick={() => setHaritaAcik(!haritaAcik)}>{haritaAcik ? 'Haritayı gizle' : 'Harita'}</Dugme>

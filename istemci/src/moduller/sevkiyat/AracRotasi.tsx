@@ -193,7 +193,7 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
             <b>{arac.ad}</b> <em>{ARAC_TURU_ADI[arac.tur]}{arac.plaka === null ? '' : ` · ${arac.plaka}`}{rota?.kilitli ? ' · kilitli' : ''}</em>
             <small>
               {hesap ? `${saatMetni(hesap.cikis)}–${saatMetni(hesap.donus)} · ${durakSayisi} durak · ${rotaKilometresi(hesap)}` : ogeler.length ? `${durakSayisi} durak` : `Boş · müsait ${arac.musaitBaslangic}–${arac.musaitBitis}`}
-              {hesap && amac === 'maliyet' && hesap.maliyet !== null ? ` · ${paraMetni(hesap.maliyet)}` : ''}
+              {hesap && amac === 'maliyet' && hesap.maliyet !== null ? ` · ${hesap.yaklasik ? '~' : ''}${paraMetni(hesap.maliyet)}` : ''}
               {hesap && hesap.seferler.length > 1 ? ` · ${hesap.seferler.length} sefer` : ''}
             </small>
           </span>

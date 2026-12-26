@@ -11,9 +11,9 @@ import type { DurakPaleti } from '#paylasilan/sozlesme/sevkiyat.ts';
 
 export interface NoktaSatiri {
   id: number; ad: string; tur: string; enlem: string; boylam: string; adres: string | null; durakSuresiDakika: number; aktif: boolean;
-  firmaId: number | null; adresId: number | null; surum: number;
+  firmaId: number | null; adresId: number | null; surum: number; elleKilometre: string | null; elleDakika: number | null;
 }
-const NOKTA_ALANLARI = `id, ad, tur, enlem, boylam, adres, durak_suresi_dakika AS "durakSuresiDakika", aktif, firma_id AS "firmaId", adres_id AS "adresId", surum`;
+const NOKTA_ALANLARI = `id, ad, tur, enlem, boylam, adres, durak_suresi_dakika AS "durakSuresiDakika", aktif, firma_id AS "firmaId", adres_id AS "adresId", surum, elle_kilometre AS "elleKilometre", elle_dakika AS "elleDakika"`;
 
 export function noktalariGetir(db: Db): Promise<NoktaSatiri[]> {
   return db.sorgu<NoktaSatiri>(`SELECT ${NOKTA_ALANLARI} FROM sevkiyat_noktasi ORDER BY aktif DESC, (tur = 'fabrika') DESC, ad`);
@@ -26,12 +26,13 @@ export function aktifFabrikaGetir(db: Db): Promise<NoktaSatiri | null> {
 }
 export interface NoktaYazisi {
   ad: string; tur: string; enlem: number; boylam: number; adres: string | null; durakSuresiDakika: number; firmaId: number | null; adresId?: number | null;
+  elleKilometre?: number | null; elleDakika?: number | null;
 }
 export async function noktaEkle(db: Db, n: NoktaYazisi): Promise<NoktaSatiri> {
   const satir = await db.tek<NoktaSatiri>(
-    `INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam, adres, durak_suresi_dakika, firma_id, adres_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${NOKTA_ALANLARI}`,
-    [n.ad, n.tur, n.enlem, n.boylam, n.adres, n.durakSuresiDakika, n.firmaId, n.adresId ?? null],
+    `INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam, adres, durak_suresi_dakika, firma_id, adres_id, elle_kilometre, elle_dakika)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${NOKTA_ALANLARI}`,
+    [n.ad, n.tur, n.enlem, n.boylam, n.adres, n.durakSuresiDakika, n.firmaId, n.adresId ?? null, n.elleKilometre ?? null, n.elleDakika ?? null],
   );
   return satir!;
 }
@@ -39,9 +40,9 @@ export async function noktaEkle(db: Db, n: NoktaYazisi): Promise<NoktaSatiri> {
 export function noktaGuncelle(db: Db, id: number, surum: number, n: NoktaYazisi): Promise<NoktaSatiri | null> {
   return db.tek<NoktaSatiri>(
     `UPDATE sevkiyat_noktasi SET ad = $2, tur = $3, enlem = $4, boylam = $5, adres = $6, durak_suresi_dakika = $7, firma_id = $8, adres_id = $10,
-      surum = surum + 1
+      elle_kilometre = $11, elle_dakika = $12, surum = surum + 1
       WHERE id = $1 AND surum = $9 RETURNING ${NOKTA_ALANLARI}`,
-    [id, n.ad, n.tur, n.enlem, n.boylam, n.adres, n.durakSuresiDakika, n.firmaId, surum, n.adresId ?? null],
+    [id, n.ad, n.tur, n.enlem, n.boylam, n.adres, n.durakSuresiDakika, n.firmaId, surum, n.adresId ?? null, n.elleKilometre ?? null, n.elleDakika ?? null],
   );
 }
 // 2133-1 b: firmanın bütün noktaları (pasif dahil; adres bağı pasifte de durur).
@@ -60,12 +61,14 @@ export function otomatikNoktaEkle(db: Db, n: NoktaYazisi): Promise<NoktaSatiri |
     [n.ad, n.tur, n.enlem, n.boylam, n.adres, n.durakSuresiDakika, n.firmaId, n.adresId ?? null],
   );
 }
-// Kaynaktan (firma kartı, fabrika ayarı) gelen konumun kopyası; değişmeyen satıra yazılmaz, sürüm de artmaz.
+// Kaynaktan (firma kartı, fabrika ayarı) gelen konumun kopyası; değişmeyen satıra yazılmaz, sürüm de artmaz. Yer değişince elle yazılan yol eski yerindir, silinir.
 export function noktaKonumunuYaz(
   db: Db, id: number, k: { enlem: number; boylam: number; adres: string | null; adresId: number | null },
 ): Promise<NoktaSatiri | null> {
   return db.tek<NoktaSatiri>(
-    `UPDATE sevkiyat_noktasi SET enlem = $2, boylam = $3, adres = $4, adres_id = $5, surum = surum + 1
+    `UPDATE sevkiyat_noktasi SET enlem = $2, boylam = $3, adres = $4, adres_id = $5, surum = surum + 1,
+      elle_kilometre = CASE WHEN (enlem, boylam) = ($2::numeric(9, 6), $3::numeric(9, 6)) THEN elle_kilometre END,
+      elle_dakika = CASE WHEN (enlem, boylam) = ($2::numeric(9, 6), $3::numeric(9, 6)) THEN elle_dakika END
       WHERE id = $1 AND (enlem, boylam, adres, adres_id) IS DISTINCT FROM ($2::numeric(9, 6), $3::numeric(9, 6), $4::text, $5::int)
       RETURNING ${NOKTA_ALANLARI}`,
     [id, k.enlem, k.boylam, k.adres, k.adresId],

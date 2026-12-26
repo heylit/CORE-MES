@@ -32,9 +32,9 @@ import { ara, ARAMA_SINIRI, aramaDiziniKur, konumCoz } from './arama.ts';
 import type { AramaDizini, AramaSonucu, AramaVerisi } from './arama.ts';
 import { YOL_BAGLANTISI_NEDENLERI } from './cozucu.ts';
 import { ayriCoz } from './cozucu-isci.ts';
-import type { CozucuAraci, CozucuIsi, CozucuNoktasi, CozumKipi, FiloPlani, FiloRotasi, Matris } from './cozucu.ts';
+import type { CozucuAraci, CozucuIsi, CozucuNoktasi, CozumKipi, ElleYol, FiloPlani, FiloRotasi, Matris } from './cozucu.ts';
 import {
-  AKTIF_FABRIKA_KALDIRILAMAZ, ARAC_HIZ_KATSAYISI, FABRIKA_KONUMU_AYARDA, AMACLAR, bolmeIhlali, kapanisSevki, DUZENLENEMEZ_IS, durumGecisiIhlali, firmaBaglanabilir, ileriSonucIhlali, yoldaOlmayanSonucIhlali, isDuzenlenebilir, isIptalIhlali, kalanSevk, yeniIsDurumu, VARSAYILAN_MALIYET, fabrikaKaldirilir, onayliPlanIletisi, aracIhlalleri, araDonusleriTemizle, cozucuOgeleri, fabrikayaCevrilemez, gunTipi, ikinciFabrikaMi, isIhlalleri,
+  AKTIF_FABRIKA_KALDIRILAMAZ, ARAC_HIZ_KATSAYISI, FABRIKA_KONUMU_AYARDA, AMACLAR, bolmeIhlali, kapanisSevki, DUZENLENEMEZ_IS, durumGecisiIhlali, firmaBaglanabilir, ileriSonucIhlali, yoldaOlmayanSonucIhlali, isDuzenlenebilir, isIptalIhlali, kalanSevk, yeniIsDurumu, VARSAYILAN_MALIYET, fabrikaKaldirilir, elleYolIhlali, onayliPlanIletisi, aracIhlalleri, araDonusleriTemizle, cozucuOgeleri, fabrikayaCevrilemez, gunTipi, ikinciFabrikaMi, isIhlalleri,
   ADRES_FIRMADA_YOK, ADRES_FIRMASIZ, fasonDonmusUyarisi, NOKTA_FIRMASI_GEREKIR, FABRIKA_NOKTASI_ADI, OTOMATIK_DURAK_SURESI, adresAramaMetinleri, firmaNoktaTuru, otomatikKonumSec, otomatikNoktaAdi, isNoktasiIhlali, noktaFirmasizMi, noktaKonumuSec, onayEngelleri, soforEngelleri, plandanCikarilmali, surumGuncel,
   EMIRSIZ_DONUS_ISTE, EMIRSIZ_DONUS_KALKMAZ, emirsizDonusMu, emirsizFasonMu,
   planDegistirilebilir, planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi, korunanOranlar, COZUCU_SURE_SINIRI_MS, urunKalemiFarki,
@@ -100,11 +100,12 @@ function matrisSakla(paket: HaritaPaketi, gun: string, m: Matris) {
 // Ayrıntı, şema doğrulamasıyla aynı biçimde ({ alan, mesaj }) döner.
 const ihlalHatasi = (ihlal: KuralIhlali[]) => dogrulama(ihlal[0]!.ileti, ihlal[0]!.alan, ihlal.map((x) => ({ alan: x.alan, mesaj: x.ileti })));
 
+const elleYolOf = (n: NoktaSatiri) => ({ elleKilometre: n.elleKilometre === null ? null : Number(n.elleKilometre), elleDakika: n.elleDakika });
 type KonumluNokta = NoktaSatiri & { konumlar?: FirmaKonumu[] };
 function noktaCevabi(n: KonumluNokta): Nokta {
   return {
     id: n.id, ad: n.ad, tur: n.tur as Nokta['tur'], enlem: Number(n.enlem), boylam: Number(n.boylam), adres: n.adres, durakSuresiDakika: n.durakSuresiDakika,
-    aktif: n.aktif, firmaId: n.firmaId, surum: n.surum, adresId: n.adresId, konumlar: n.konumlar ?? [],
+    aktif: n.aktif, firmaId: n.firmaId, surum: n.surum, adresId: n.adresId, konumlar: n.konumlar ?? [], ...elleYolOf(n),
   };
 }
 function aracCevabi(a: AracSatiri): Arac {
@@ -119,7 +120,8 @@ function isCevabi(i: IsSatiri): Is {
     istenenTarih: i.istenenTarih, durum: i.durum as IsDurumu, yapilamadiSayisi: i.yapilamadiSayisi, sonNot: i.sonNot, sonYapilamadiTarihi: i.sonYapilamadiTarihi, surum: i.surum,
   };
 }
-const cozucuNoktasi = (n: NoktaSatiri): CozucuNoktasi => ({ anahtar: String(n.id), ad: n.ad, boylam: Number(n.boylam), enlem: Number(n.enlem), durakSuresiDakika: n.durakSuresiDakika });
+const elleYol = (n: NoktaSatiri): ElleYol | null => (n.elleKilometre === null || n.elleDakika === null ? null : { kilometre: Number(n.elleKilometre), dakika: n.elleDakika });
+const cozucuNoktasi = (n: NoktaSatiri): CozucuNoktasi => ({ anahtar: String(n.id), ad: n.ad, boylam: Number(n.boylam), enlem: Number(n.enlem), durakSuresiDakika: n.durakSuresiDakika, elleYol: elleYol(n) });
 const pencere = (a: string | null, b: string | null): [number, number] | null => {
   const baslangic = saattenDakika(a), bitis = saattenDakika(b);
   return baslangic === null || bitis === null ? null : [baslangic, bitis];
@@ -310,11 +312,21 @@ async function firmaKonumuyla<T extends NoktaGovdesi>(db: Db, govde: T): Promise
   if (adresId !== null && konum === null) throw gecersiz(ADRES_FIRMADA_YOK);
   return konum ? { ...govde, adresId, enlem: konum.enlem, boylam: konum.boylam, adres: konum.adres } : { ...govde, adresId };
 }
+// Alan gönderilmezse kayıttaki kalır; fabrikaya çevrilen noktada anlamı kalmadığı için düşer.
+function elleYolla(govde: NoktaGovdesi, onceki: NoktaSatiri | null) {
+  const eski = onceki === null ? { elleKilometre: null, elleDakika: null } : elleYolOf(onceki);
+  const yol = { elleKilometre: govde.elleKilometre === undefined ? eski.elleKilometre : govde.elleKilometre, elleDakika: govde.elleDakika === undefined ? eski.elleDakika : govde.elleDakika };
+  const yazilan = govde.tur === 'fabrika' && govde.elleKilometre == null && govde.elleDakika == null ? { elleKilometre: null, elleDakika: null } : yol;
+  const ihlal = elleYolIhlali(govde.tur, yazilan);
+  if (ihlal) throw ihlalHatasi([ihlal]);
+  return yazilan;
+}
 export async function noktaEkle(db: Db, gelen: NoktaGovdesi & { adres: string | null }): Promise<Nokta> {
+  const yol = elleYolla(gelen, null);
   await fabrikaCakismasi(db, gelen, null);
   await firmaDenetle(db, gelen, null);
   const govde = await firmaKonumuyla(db, await fabrikaKonumuyla(db, gelen, null));
-  return noktaCevabi(await sorgu.noktaEkle(db, { ...govde, firmaId: govde.firmaId ?? null }));
+  return noktaCevabi(await sorgu.noktaEkle(db, { ...govde, ...yol, firmaId: govde.firmaId ?? null }));
 }
 // Kart #1323: güncelleme formun açıldığı sürümle gelir; arada değişen kayıt üzerine yazılmaz. Koşullu yazma, denetimle
 // yazma arasındaki yarışı da yakalar.
@@ -336,10 +348,11 @@ export async function noktaGuncelle(db: Db, id: number, govde: NoktaGovdesi & { 
   if (fabrikayaCevrilemez(onceki.tur, govde.tur, govde.tur === 'fabrika' && await sorgu.noktaIsteKullaniliyor(db, id))) {
     throw gecersiz('Bu nokta işlerde kullanılıyor; fabrika yapılamaz.');
   }
+  const yol = elleYolla(govde, onceki);
   await fabrikaCakismasi(db, govde, id);
   await firmaDenetle(db, govde, id);
   const yazilan = await firmaKonumuyla(db, await fabrikaKonumuyla(db, govde, onceki));
-  return noktaCevabi(surumluYazildi(await sorgu.noktaGuncelle(db, id, govde.surum, { ...yazilan, firmaId: yazilan.firmaId ?? null })));
+  return noktaCevabi(surumluYazildi(await sorgu.noktaGuncelle(db, id, govde.surum, { ...yazilan, ...yol, firmaId: yazilan.firmaId ?? null })));
 }
 // Açık soru 12: onaylı plandaki araç ve nokta, onay kaldırılmadan değişmez.
 async function onayliPlanDenetle(db: Db, hedef: { aracId: number } | { noktaId: number }): Promise<void> {
@@ -935,7 +948,10 @@ async function seferKisileri(db: Db, tarih: string, seferler: readonly sorgu.Pla
 function donusYolu(noktalar: readonly NoktaSatiri[], araclar: readonly AracSatiri[]): ((aracId: number, noktaId: number) => number) | null {
   const konum = (n: NoktaSatiri): [number, number] => [Number(n.boylam), Number(n.enlem)], fabrika = noktalar.find((n) => n.tur === 'fabrika' && n.aktif);
   if (fabrika === undefined) return null;
-  return (aracId, noktaId) => yaklasikAyak(konum(noktalar.find((n) => n.id === noktaId)!), konum(fabrika)).dakika / ARAC_HIZ_KATSAYISI[araclar.find((a) => a.id === aracId)!.tur as AracTuru];
+  return (aracId, noktaId) => {
+    const nokta = noktalar.find((n) => n.id === noktaId)!;
+    return nokta.elleDakika ?? yaklasikAyak(konum(nokta), konum(fabrika)).dakika / ARAC_HIZ_KATSAYISI[araclar.find((a) => a.id === aracId)!.tur as AracTuru];
+  };
 }
 // Dönüş = son durağın onaydaki ayrılışı + o yerden fabrikaya yaklaşık yol; gün içinde biten sefer sarkmaz.
 function donusleriTahminEt(seferler: readonly sorgu.AcikSeferSatiri[], noktalar: readonly NoktaSatiri[], araclar: readonly AracSatiri[]): GunVerisi['donmemis'] {

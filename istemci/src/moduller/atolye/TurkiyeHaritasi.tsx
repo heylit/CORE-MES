@@ -12,7 +12,7 @@ import {
   FABRIKA_GIRIS_OLCEGI, ayniYerde, disDurumu, disaridakiMiktar, fabrikayaOdakli, firmaAra, firmalariBirlestir, gecikme, gunAy, isMiktari, listeSirasi, rolAdi, suzgectenGecer, yerlestir, yerliMi,
   type Firma, type Kutu, type Suzgec, type Yerlesim, type YerliFirma,
 } from './turkiye-kurallar.ts';
-import turkiyeHam from './turkiye.json';
+import turkiyeHam from '../../ortak/harita/turkiye.json';
 import { useDisFirmalar, useFirmaHaritasi } from './veri.ts';
 import './turkiye.css';
 

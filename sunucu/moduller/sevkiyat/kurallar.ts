@@ -299,6 +299,12 @@ export function onayliPlanIletisi(ne: 'Araç' | 'Nokta', tarihler: readonly stri
   return `${ne} onaylı planda kullanılıyor (${liste}); önce o günün onayını kaldırın.`;
 }
 
+// Fabrikadan tek yön yol: km ile süre birlikte yazılır, fabrikanın kendisine yazılmaz.
+export function elleYolIhlali(tur: string, y: { elleKilometre: number | null; elleDakika: number | null }): KuralIhlali | null {
+  if ((y.elleKilometre === null) !== (y.elleDakika === null)) return { alan: y.elleKilometre === null ? 'elleKilometre' : 'elleDakika', ileti: 'Km ve süre birlikte yazılır; ikisini de yazın ya da ikisini de boş bırakın.' };
+  if (tur === 'fabrika' && y.elleKilometre !== null) return { alan: 'elleKilometre', ileti: 'Km ve süre fabrikadan ölçülür; fabrikanın kendisine yazılmaz.' };
+  return null;
+}
 // İşin noktası var, aktif ve fabrika değil.
 export function isNoktasiIhlali(alan: string, nokta: { tur: string; aktif: boolean } | null): KuralIhlali | null {
   if (!nokta || !nokta.aktif) return { alan, ileti: 'Seçilen nokta bulunamadı ya da pasif.' };
