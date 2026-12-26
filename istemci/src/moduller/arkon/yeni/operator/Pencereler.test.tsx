@@ -38,11 +38,11 @@ describe('Vardiya özeti', () => {
     const { baseElement } = ac(ozet({ good: 10, scrap: 2, hedefsiz: 'İşin planlı çevrimi bilinmiyor' }));
     const kutu = baseElement.querySelector('.tc-ay1-ekip')!;
     expect(kutu.textContent).toBe('Ekip hedefi—İşin planlı çevrimi bilinmiyor');
-    expect(within(kutu as HTMLElement).queryByRole('progressbar')).toBeNull();
+    expect(kutu.querySelector('.tc-ay2-cubuk')).toBeNull();
     cleanup();
     const dolu = ac(ozet({ good: 1, goal: 1.125 })).baseElement.querySelector('.tc-ay1-ekip')!;
     expect(dolu.textContent).toBe('Ekip hedefi%89Bireysel sıralama yok · hücre birlikte değerlendirilir');
-    expect(within(dolu as HTMLElement).getByRole('progressbar')).toBeTruthy();
+    expect(dolu.querySelector('.tc-ay2-cubuk')?.getAttribute('aria-label')).toBe('Ekip hedefi yüzde 89');
   });
   it('CORE işinde hurda yerine hatalı yazar; hatalı kalite oranına girer (1190)', () => {
     const metin = ac(ozet({ good: 9, hatali: 1, goal: 18 })).baseElement.textContent ?? '';

@@ -122,8 +122,10 @@ describe('A1 operatör kuralları', () => {
     it('neden ekrandaki iyi adede uyar; cevap okunmadıysa hedef de yazılmaz', () => {
       const neden = (h: ReturnType<typeof hesap>) => { const o = vardiyaOzeti(h, girdi); return [o.goal, o.hedefsiz, o.headline]; };
       expect(neden(hesap([], { ...cevap(0), oee: null, calismaDk: 40 }))).toEqual([null, 'Bu vardiyada iyi parça yok', 'Bu vardiyada henüz üretim kaydı yok.']);
-      // Elle girilen üretim terminal defterinde yoktur: "iyi parça yok" denmez.
-      expect(neden(hesap([], cevap(50))).slice(0, 2)).toEqual([null, 'İşin planlı çevrimi bilinmiyor']);
+      // Elle girilen üretim terminal defterinde yoktur: ne "iyi parça yok" ne de "çevrim yok" denir; rotada eksik yoktur.
+      const disarida = 'Sayımlar terminalden girilmemiş; hedef hesaplanamıyor';
+      expect([hesap([], cevap(50)), hesap([say('a', 3, 60), say('a', -3, null)], cevap(50))].map((h) => neden(h).slice(0, 2))).toEqual([[null, disarida], [null, disarida]]);
+      expect(neden(hesap([say('a', 10, null)], cevap(50))).slice(0, 2)).toEqual([null, 'İşin planlı çevrimi bilinmiyor']);
       expect(neden(hesap([say('a', 10, 60)], cevap(10, null))).slice(0, 2)).toEqual([null, 'Planlı süre yok']);
       expect(neden(hesap([say('a', 10, 60)], null))).toEqual([null, 'Planlı süre okunmadı', 'OEE okunmadı.']);
       // Terminal defteri boş diye "kayıt yok" denmez: sunucu okunmadan bilinmez.

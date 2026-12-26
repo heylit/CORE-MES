@@ -476,7 +476,7 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-vardiya-buyuk { grid-column: 1 / -1; }
 .tc-ay1-vardiya-buyuk b { font-size: var(--yazi-2xl); }
 .tc-ay1-ekip { display: grid; gap: var(--b-2); padding: var(--b-3); border-radius: var(--yari-3); background: var(--panel2); }
-.tc-ay1-vardiya + .tc-ay1-ekip { margin-block-start: var(--b-2); }
+.tc-ay1-soluk + .tc-ay1-vardiya, .tc-ay1-vardiya + .tc-ay1-ekip, .tc-ay1-ekip + * { margin-block-start: var(--b-2); }
 .tc-ay1-ekip > div:first-child { display: flex; justify-content: space-between; align-items: baseline; }
 .tc-ay1-menu-satir {
   display: flex; align-items: center; gap: var(--b-3); inline-size: 100%; min-block-size: var(--dokunma-ana); padding: var(--b-2) var(--b-3); text-align: start;
@@ -488,7 +488,7 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 /* Özetim */
 .tc-ay1-ozetim { display: grid; gap: var(--b-4); min-width: 0; }
 /* Tam ekran pencerenin gövdesinde boşluk yoktur. */
-.tc-pencere-govde > .tc-ay1-ozetim { padding: var(--b-4); }
+.tc-pencere-govde > .tc-ay1-ozetim { padding: var(--b-4) var(--b-5); }
 .tc-ay1-oz-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); }
 .tc-ay1-oz-kisi { display: flex; align-items: center; gap: var(--b-3); flex: 1 1 auto; min-width: 0; }
 .tc-ay1-oz-kisi > div { display: grid; min-width: 0; }
