@@ -59,7 +59,7 @@ export function KartEklePenceresi({ ana, kartlar, kuraldan, disarida, kayit, kap
       <div className="tc-alt-form">
         {kayit ? <p className="mono">{kayit.kod ?? `#${String(kayit.alternatifNo)}`} <span className="tc-alt-soluk">{kayit.ad ?? ''}</span></p> : (
           <>
-            <Girdi etiket="Kart ara" placeholder="Stok kodu ya da ad" value={ara} onChange={(e) => araYaz(e.target.value)} />
+            <Girdi etiket="Kart ara" type="search" placeholder="Stok kodu ya da ad" value={ara} onChange={(e) => araYaz(e.target.value)} />
             {adaylar.length === 0 ? <p className="tc-alt-bos">Eklenebilecek aktif kart bulunamadı.</p> : (
               <ul className="tc-alt-kartlar" aria-label="Kartlar">
                 {adaylar.map((k) => (

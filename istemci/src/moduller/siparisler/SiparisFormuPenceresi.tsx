@@ -127,7 +127,7 @@ export function SiparisFormuPenceresi({ acik, kapat, siparis, fiyatGorur }: Ozel
   return (
     <Pencere
       acik={acik}
-      kapat={kapatIste}
+      kapat={kapatIste} yaziSorusu={false}
       baslik={`Sipariş formu · ${siparis.no}`}
       tur={duzenlenir ? 'tam' : 'yan'}
       genis

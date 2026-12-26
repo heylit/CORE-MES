@@ -190,7 +190,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
   return (
     <Pencere
       acik={acik}
-      kapat={kapatIste}
+      kapat={kapatIste} yaziSorusu={false}
       baslik={`Teklif formu · ${teklif.no} · Sürüm ${String(surum.surumNo)}`}
       tur={yazabilir ? 'tam' : 'yan'}
       genis

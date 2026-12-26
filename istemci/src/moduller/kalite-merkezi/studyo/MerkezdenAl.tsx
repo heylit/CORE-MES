@@ -22,7 +22,7 @@ export function MerkezdenAl({ acik, kapat, al, alinan }: {
     <Pencere acik={acik} kapat={kapat} baslik="Belge merkezinden resim al">
       <div className="km-st-secici">
         <p className="km-st-soluk">Yalnız yayındaki PDF ve 3B modeller listelenir. Resim kopyalanmaz; parçaya yayındaki revizyon bağlanır.</p>
-        <Girdi etiket="Belge ara" value={ara} onChange={(e) => { araYaz(e.target.value); }} placeholder="Belge adı ile ara" />
+        <Girdi etiket="Belge ara" type="search" value={ara} onChange={(e) => { araYaz(e.target.value); }} placeholder="Belge adı ile ara" />
         {liste.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Belge listesi alınamadı')} yenile={() => { void liste.refetch(); }} />
           : liste.isPending ? <DurumKutusu durum="yukleniyor" />
             : belgeler.length ? (

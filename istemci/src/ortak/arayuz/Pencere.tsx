@@ -1,7 +1,10 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { Dugme } from './Dugme.tsx';
 import { Simge } from './Simge.tsx';
 import { useKatman } from './katman.ts';
+import { useYaziIzi } from './yazi-izi.ts';
+import { useAyrilmaUyarisi } from '../rota/kaydedilmemis-is.ts';
 import { etkiAcik, hareketliEtki } from '../veri/etki.ts';
 import './pencere.css';
 
@@ -19,6 +22,9 @@ interface Ozellikler {
   // çubuğun işidir.
   ust?: ReactNode;
   alt?: ReactNode;
+  // Yazılıp kaydedilmeyen bir şey varken Esc, çarpı, perde, çekme ve tarayıcının Geri'si önce sorar; Üretim Terminali'nde sormaz.
+  // Pencerenin kendi "Vazgeç" düğmesi açık karardır, sormaz. false: çağıran kendi sorusunu soruyor ya da yazılan kapanınca kaybolmuyor.
+  yaziSorusu?: boolean;
   children: ReactNode;
 }
 
@@ -32,8 +38,16 @@ const CIKIS_EN_COK_MS = 600;
 
 interface Cekis { y0: number; t0: number; dy: number; kimlik: number }
 
-export function Pencere({ acik, kapat, baslik, tur = 'orta', genis = false, ust, alt, children }: Ozellikler) {
+export function Pencere({ acik, kapat: kapatmayiBitir, baslik, tur = 'orta', genis = false, ust, alt, yaziSorusu = true, children }: Ozellikler) {
+  const [soruyor, soruyorYaz] = useState(false);
+  const kapatRef = useRef<() => void>(kapatmayiBitir);
+  const kapat = () => { kapatRef.current(); };
   const kutu = useKatman<HTMLDivElement>(acik, kapat);
+  const iz = useYaziIzi(kutu, acik, yaziSorusu);
+  kapatRef.current = () => { if (iz.bak()) soruyorYaz(true); else kapatmayiBitir(); };
+  useAyrilmaUyarisi(baslik, acik && iz.yazildi);
+  // Soru açıkken süren kayıt biterse sorulacak bir şey kalmaz.
+  if (soruyor && (!acik || !iz.yazildi)) soruyorYaz(false);
   const baslikKimlik = useId();
   // Kapanırken içerik son açık hâliyle kalır; çağıran veriyi hemen boşaltsa da çıkış yarım pencere göstermez.
   const son = useRef({ children, ust, alt });
@@ -88,11 +102,13 @@ export function Pencere({ acik, kapat, baslik, tur = 'orta', genis = false, ust,
     el.removeAttribute('data-cekiliyor');
     const hiz = c.dy / Math.max(1, o.timeStamp - c.t0);
     // Kapanışta kayma çekilen yerde kalır; çıkış animasyonu oradan aşağı devam eder.
-    if (!iptal && (c.dy > CEKME_ESIGI_PX || (c.dy > 24 && hiz > CEKME_HIZI_PX_MS))) kapat();
-    else el.style.setProperty('--pencere-cek', '0px');
+    if (!iptal && (c.dy > CEKME_ESIGI_PX || (c.dy > 24 && hiz > CEKME_HIZI_PX_MS))) {
+      if (iz.bak()) el.style.setProperty('--pencere-cek', '0px');
+      kapat();
+    } else el.style.setProperty('--pencere-cek', '0px');
   };
 
-  return createPortal(
+  const pencere = createPortal(
     <div
       className="tc-perde"
       data-kapaniyor={cikis ? '' : undefined}
@@ -127,5 +143,23 @@ export function Pencere({ acik, kapat, baslik, tur = 'orta', genis = false, ust,
       </div>
     </div>,
     document.body,
+  );
+  return (
+    <>
+      {pencere}
+      {soruyor && (
+        <Pencere
+          acik kapat={() => { soruyorYaz(false); }} baslik="Yazdıklarınız kaydedilmedi" yaziSorusu={false}
+          alt={(
+            <>
+              <Dugme onClick={() => { soruyorYaz(false); }} data-ilk-odak>Yazmaya dön</Dugme>
+              <Dugme tur="tehlike" onClick={() => { soruyorYaz(false); kapatmayiBitir(); }}>Kaydetmeden çık</Dugme>
+            </>
+          )}
+        >
+          <p>Çıkılsın mı? Çıkarsanız yazdıklarınız silinir.</p>
+        </Pencere>
+      )}
+    </>
   );
 }

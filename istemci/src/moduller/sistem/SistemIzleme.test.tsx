@@ -7,6 +7,7 @@ import type { DisBaglantilarCevabi, EkranHatalariCevabi, GunlukCevabi, KapanmaAy
 import type { SorunlarCevabi } from '#paylasilan/sozlesme/sorun.ts';
 import type { ZamanindaCevabi } from '#paylasilan/sozlesme/plan.ts';
 import '../../ortak/rota/ust-eylemler.ts';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ustEylemler } from './ust-eylem.tsx';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
@@ -98,7 +99,7 @@ function ac(adres: string) {
   const eylem = ustEylemler[0];
   if (eylem === undefined) throw new Error('Sistem eylemi yok');
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={istemci}><MemoryRouter initialEntries={[adres]}><eylem.dugme /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[adres]}><eylem.dugme /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });

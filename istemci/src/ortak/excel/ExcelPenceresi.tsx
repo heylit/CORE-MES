@@ -212,7 +212,7 @@ export function ExcelPenceresi({ kapat, tanim, yaz }: Ozellikler) {
 
   return (
     <>
-      <Pencere acik kapat={kapatIste} baslik={`${tanim?.baslik ?? ''}: Excel ile toplu giriş`} tur="yan" genis alt={alt}>
+      <Pencere acik kapat={kapatIste} yaziSorusu={false} baslik={`${tanim?.baslik ?? ''}: Excel ile toplu giriş`} tur="yan" genis alt={alt}>
         {adimlar}
         {ileti && <p className="tc-xl-uyari" role="alert"><Simge ad="alert" /> {ileti}</p>}
         {govde}

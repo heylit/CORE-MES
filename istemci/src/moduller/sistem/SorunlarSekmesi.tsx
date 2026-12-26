@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { SORUN_SUZGECLERI, type SorunSuzgeci } from '#paylasilan/sorun-degerleri.ts';
 import { type SorunSatiri } from '#paylasilan/sozlesme/sorun.ts';
-import { Bant, Dugme, DurumKutusu, Rozet, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Bant, Dugme, DurumKutusu, Rozet, Simge, Tablo, useSayfaliCsv, type Sutun } from '../../ortak/arayuz/index.ts';
+import { listeSayfasi } from '../../ortak/veri/butun-sayfalar.ts';
 import { EkranHatalariSekmesi } from './EkranHatalariSekmesi.tsx';
 import { gunluSaat } from './izleme-yorumu.ts';
 import type { IzlemeAdresi } from './kapanma-yorumu.ts';
@@ -47,6 +48,7 @@ function useGecikmeli(deger: string): string {
 function SorunListesi({ sec, simdi }: { sec: (id: number) => void; simdi: number }) {
   const [liste, listeYaz] = useState<Omit<SorunListesiSorgusu, 'ara'>>(ILK_LISTE);
   const [ara, araYaz] = useState('');
+  const csv = useSayfaliCsv();
   const aranan = useGecikmeli(ara.trim());
   const q = useSorunlar({ suzgec: liste.suzgec, ara: aranan, sayfa: liste.sayfa });
   if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -66,7 +68,7 @@ function SorunListesi({ sec, simdi }: { sec: (id: number) => void; simdi: number
         arac={{
           arama: { deger: ara, degistir: (d) => { araYaz(d); listeYaz((l) => ({ ...l, sayfa: 1 })); }, yerTutucu: 'Ekran, uç ya da hata ara' },
           suzgec: { etiket: 'Durum', secili: liste.suzgec, sec: (d) => { listeYaz({ suzgec: d as SorunSuzgeci, sayfa: 1 }); }, secenekler: SORUN_SUZGECLERI.map((s) => ({ deger: s, baslik: basliklar[s] })) },
-          csv: { ad: 'sorunlar' },
+          csv: csv({ ad: 'sorunlar', sutunlar: sutunlar(simdi), oku: listeSayfasi<SorunSatiri>('/saglik/sorunlar', { suzgec: liste.suzgec, ara: aranan }) }),
         }}
         sayfalama={{ sayfa: q.data.sayfa, sayfaBoyu: q.data.sayfaBoyu, toplam: q.data.toplam, degistir: (sayfa) => { listeYaz((l) => ({ ...l, sayfa })); } }}
       />

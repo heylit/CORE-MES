@@ -8,7 +8,8 @@ import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Simge, Ta
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { api } from '../../ortak/veri/api.ts';
-import { sorguMetni, useListeDurumu, type SuzgecDegeri } from '../../ortak/veri/liste-durumu.ts';
+import { CSV_AZAMI_SATIR, tumSatirlar } from '../../ortak/veri/butun-sayfalar.ts';
+import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { stokCsvAlani } from './csv-alani.ts';
 import { CIKIS_NEDENI, HAREKET_KAYNAKLARI, HAREKET_TONU, HAREKET_TURLERI, hareketEtiketi, hareketIsareti, hareketYeri, miktarMetni, zamanMetni } from './gorunum.ts';
@@ -107,20 +108,6 @@ function useYapilanSutunlari(geriAl?: (h: Hareket) => void): Sutun<Hareket>[] {
 export function HareketTablosu({ satirlar, geriAl, saatle }: { satirlar: Hareket[]; geriAl?: (h: Hareket) => void; saatle?: boolean }) {
   const sutunlar = useHareketSutunlari(geriAl, saatle);
   return <Tablo etiket="Hareketler" kip="kaydir" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(h) => h.id} bosMesaj="Hareket yok." />;
-}
-
-// CSV süzgece uyan bütün satırları alır, yalnız ekrandaki sayfayı değil: sayfalar sunucunun üst sınır boyuyla (200) sırayla
-// çekilir. Sunucu taşan sayfayı son sayfaya çektiği için uygulanan sayfa istenenden farklıysa liste bitmiştir. Üst sınır tarayıcıyı korur.
-export const CSV_AZAMI_SATIR = 20_000;
-export async function tumSatirlar<T>(yol: string, sorgu: Record<string, SuzgecDegeri | undefined>): Promise<{ satirlar: T[]; kesik: boolean }> {
-  const satirlar: T[] = [];
-  for (let sayfa = 1; ; sayfa += 1) {
-    const c = await api.get<{ satirlar: T[]; toplam: number | null; sayfa: number; sayfaBoyu: number }>(`${yol}${sorguMetni({ ...sorgu, sayfa, sayfaBoyu: 200 })}`);
-    if (c.sayfa !== sayfa) return { satirlar, kesik: false };
-    satirlar.push(...c.satirlar);
-    if (c.satirlar.length < c.sayfaBoyu || (c.toplam !== null && satirlar.length >= c.toplam)) return { satirlar, kesik: false };
-    if (satirlar.length >= CSV_AZAMI_SATIR) return { satirlar, kesik: true };
-  }
 }
 
 // Tarih süzgeci tesis günüyle seçilir; sunucuya günün tesisteki başlangıç anı gider, bitiş günü dahildir (sunucu bitişi hariç tutar).

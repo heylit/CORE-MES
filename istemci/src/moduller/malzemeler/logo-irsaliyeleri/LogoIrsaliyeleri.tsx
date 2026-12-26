@@ -2,8 +2,9 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { IrsaliyeListeSatiri, IrsaliyeListesiCevabi } from '#paylasilan/sozlesme/logo.ts';
-import { Dugme, DurumKutusu, Kart, Pencere, Rozet, Secim, Simge, Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Pencere, Rozet, Secim, Simge, Tablo, useSayfaliCsv, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { api } from '../../../ortak/veri/api.ts';
+import { listeSayfasi } from '../../../ortak/veri/butun-sayfalar.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { tarihMetni, zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { IrsaliyeIcerigi, useIrsaliye } from './IrsaliyeAyrintisi.tsx';
@@ -79,6 +80,7 @@ function Cekmece({ secili, kapat }: { secili: Anahtar | null; kapat: () => void 
 }
 
 export function LogoIrsaliyeleri({ yon }: { yon: IrsaliyeYonu }) {
+  const csv = useSayfaliCsv();
   const [tur, turYaz] = useState('');
   const [gun, gunYaz] = useState('30');
   const [durum, durumYaz] = useState<EslesmeDurumu | ''>('');
@@ -139,7 +141,10 @@ export function LogoIrsaliyeleri({ yon }: { yon: IrsaliyeYonu }) {
             secili: tur,
             sec: degistir(turYaz),
           },
-          csv: { ad: yon === 'alis' ? 'logo-alis-irsaliyeleri' : 'logo-satis-irsaliyeleri' },
+          csv: csv({
+            ad: yon === 'alis' ? 'logo-alis-irsaliyeleri' : 'logo-satis-irsaliyeleri', sutunlar: SUTUNLAR,
+            oku: listeSayfasi<IrsaliyeListeSatiri>('/logo/irsaliyeler', Object.fromEntries(sorgu)),
+          }),
         }}
         sayfalama={{ sayfa: v.sayfa, sayfaBoyu: v.sayfaBoyu, toplam: v.toplam, degistir: sayfaYaz }}
       />

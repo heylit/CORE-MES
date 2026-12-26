@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
 import type { SorunAyrintisi, SorunSatiri, SorunlarCevabi } from '#paylasilan/sozlesme/sorun.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { csvSatirlari, sayfaVer } from '../../ortak/veri/csv-test-ortak.ts';
 import type { IzlemeAdresi } from './kapanma-yorumu.ts';
 import { SorunlarSekmesi } from './SorunlarSekmesi.tsx';
 
@@ -22,6 +23,7 @@ const AYRINTI: SorunAyrintisi = {
 };
 let ayrinti: SorunAyrintisi;
 let cevap: SorunlarCevabi;
+let sayfaliCevap: ((yol: string) => SorunlarCevabi) | null;
 let islemler: string[];
 let yazma: (govde: unknown) => Response;
 let istekler: { yol: string; govde: unknown }[];
@@ -29,6 +31,7 @@ let istekler: { yol: string; govde: unknown }[];
 beforeEach(() => {
   ayrinti = AYRINTI;
   cevap = { satirlar: [SATIR], toplam: 1, sayfa: 1, sayfaBoyu: 50, sayilar: { acik: 1, geri: 0, bekleyen: 2 }, son24Saat: 1, kaydedilemeyen: 0, dolu: false };
+  sayfaliCevap = null;
   islemler = ['saglik.ayrinti-oku', 'guvenlik.yonet'];
   yazma = () => json(200, ayrinti);
   istekler = [];
@@ -37,7 +40,7 @@ beforeEach(() => {
     const govde = typeof secenek?.body === 'string' ? JSON.parse(secenek.body) as unknown : null;
     istekler.push({ yol, govde });
     if (yol === '/oturum') return json(200, { kullanici: { id: 1, ad: 'Deneme Yönetici', islemler } });
-    if (yol.startsWith('/saglik/sorunlar?')) return json(200, cevap);
+    if (yol.startsWith('/saglik/sorunlar?')) return json(200, sayfaliCevap?.(yol) ?? cevap);
     if (yol === '/saglik/sorunlar/7') return json(200, ayrinti);
     if (yol.startsWith('/saglik/sorunlar/7/')) return yazma(govde);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
@@ -154,5 +157,17 @@ describe('Sorun ayrıntısı', () => {
     const pencere = await screen.findByRole('dialog', { name: SATIR.baslik });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Günlükte aç', hidden: true }));
     expect(git).toHaveBeenCalledWith({ sekme: 'gunluk', kayit: null, suzgec: { gun: '2026-03-04', hata: '1a2b3c4d' } });
+  });
+
+  it('5237: CSV süzgece uyan bütün sorunları indirir', async () => {
+    sayfaliCevap = (yol) => ({ ...cevap, ...sayfaVer(yol, 230, (i) => ({ ...SATIR, id: 1000 + i, baslik: `ORN sorun ${String(i)}` })) });
+    ac();
+    fireEvent.click(await screen.findByText('Hepsi'));
+    await waitFor(() => { expect(istekler.some((i) => i.yol.includes('suzgec=hepsi'))).toBe(true); });
+    await screen.findAllByText('ORN sorun 1');
+    const satirlar = await csvSatirlari('sorunlar');
+    expect(satirlar).toHaveLength(230);
+    expect(satirlar.at(-1)).toContain('ORN sorun 230');
+    expect(istekler.filter((i) => i.yol.includes('sayfaBoyu=200')).every((i) => i.yol.includes('suzgec=hepsi'))).toBe(true);
   });
 });

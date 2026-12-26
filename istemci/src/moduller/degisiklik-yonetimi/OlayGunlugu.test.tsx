@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { OlayListeCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { csvSatirlari, sayfaVer } from '../../ortak/veri/csv-test-ortak.ts';
 import { OlayGunlugu } from './OlayGunlugu.tsx';
 
 // Sentetik veri; biçim sözleşmenin cevap tipidir.
@@ -16,12 +18,12 @@ const liste: OlayListeCevabi = {
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(yanit: () => Response) {
+function sunucuKur(yanit: (yol: string) => Response) {
   const yollar: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
     const yol = adres.replace('/api', '');
     yollar.push(yol);
-    if (yol.startsWith('/degisiklik-yonetimi/olaylar')) return yanit();
+    if (yol.startsWith('/degisiklik-yonetimi/olaylar')) return yanit(yol);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));
   return yollar;
@@ -29,7 +31,7 @@ function sunucuKur(yanit: () => Response) {
 
 function cizdir() {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={istemci}><OlayGunlugu /></QueryClientProvider>);
+  return render(<QueryClientProvider client={istemci}><BildirimSaglayici><OlayGunlugu /></BildirimSaglayici></QueryClientProvider>);
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -79,5 +81,18 @@ describe('Olay günlüğü', () => {
     sunucuKur(() => json(403, { kod: 'YETKI_YOK', mesaj: 'Bu işlem için yetkin yok.' } satisfies HataGovdesi));
     cizdir();
     expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+
+  it('5237: CSV ekrandaki sayfayı değil süzgece uyan bütün olayları indirir', async () => {
+    const yollar = sunucuKur((yol) => json(200, sayfaVer(yol, 430, (i) => ({ ...liste.satirlar[0], id: i, kayitNo: `ECO-${String(i)}` }))));
+    cizdir();
+    await screen.findByRole('table', { name: 'Olaylar' });
+    fireEvent.click(screen.getByRole('button', { name: 'Stok' }));
+    await waitFor(() => expect(yollar).toContain('/degisiklik-yonetimi/olaylar?sayfa=1&ilgili=stok'));
+    await screen.findByRole('table', { name: 'Olaylar' });
+    const satirlar = await csvSatirlari('degisiklik-olaylari');
+    expect(satirlar).toHaveLength(430);
+    expect(satirlar.at(-1)).toContain('ECO-430');
+    expect(yollar.filter((y) => y.includes('sayfaBoyu=200')).every((y) => y.includes('ilgili=stok'))).toBe(true);
   });
 });

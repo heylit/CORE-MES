@@ -76,7 +76,7 @@ export function MerkezSecici({ sec, kapat, malzeme = null }: { sec: (b: MerkezBe
       <Pencere acik kapat={kapat} baslik="Çizim Merkezi'nden ekle">
         <div className="tc-ay5-secici">
           <p className="tc-ay5-soluk">Yalnız yayındaki PDF ve 3B modeller listelenir. Seçilen dosya pakete kopyalanır.</p>
-          <Girdi etiket="Belge ara" value={q} onChange={(e) => qYaz(e.target.value)} placeholder="Belge adı ile ara" />
+          <Girdi etiket="Belge ara" type="search" value={q} onChange={(e) => qYaz(e.target.value)} placeholder="Belge adı ile ara" />
           <ul className="tc-ay5-liste" aria-label="Yayındaki çizimler">
             {(satirlar || []).map((b) => (
               <li key={b.id}>

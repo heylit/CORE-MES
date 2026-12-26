@@ -79,7 +79,7 @@ export function AletEtkisiPaneli({ etki: satir, kapatabilir, kapat, bitti }: Pan
   return (
     <>
       <Pencere
-        acik tur="yan" baslik={`Uygunsuz alet · ${aletMetni(e)}`} kapat={() => { if (!yaz.isPending) cikis.kapat(); }}
+        acik tur="yan" baslik={`Uygunsuz alet · ${aletMetni(e)}`} kapat={() => { if (!yaz.isPending) cikis.kapat(); }} yaziSorusu={false}
         alt={veri !== undefined && kapatabilir && (
           <>
             <p className="tc-km1-panel-alt-metin" role="status">{gerekce.trim() === '' ? 'Ne yapıldığını yazın.' : 'Ölçümler değişmez, parça ayrılmaz; bu aletle gelen yeni ölçüm işi yeniden açar.'}</p>

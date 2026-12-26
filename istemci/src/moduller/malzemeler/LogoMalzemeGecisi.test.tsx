@@ -6,6 +6,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { ErpKoduDoldurCevabi, ErpKoduOzetiCevabi, LogoGecisCevabi, LogoKarsiligi, LogoTopluCevabi, LogoyaGonderCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { csvSatirlari, sayfaVer } from '../../ortak/veri/csv-test-ortak.ts';
 import { LogoMalzemeGecisi } from './LogoMalzemeGecisi.tsx';
 import { LogodanGelenler } from './LogodanGelenler.tsx';
 
@@ -52,13 +53,13 @@ const LISTE: LogoGecisCevabi = {
 
 const json = (kod: number, govde: unknown) => new Response(JSON.stringify(govde), { status: kod });
 
-function sunucuKur(kullanici: Kullanici, liste: LogoGecisCevabi = LISTE, karsiliklar: LogoKarsiligi[] = KARSILIKLAR) {
+function sunucuKur(kullanici: Kullanici, liste: LogoGecisCevabi | ((yol: string) => LogoGecisCevabi) = LISTE, karsiliklar: LogoKarsiligi[] = KARSILIKLAR) {
   const istekler: { yol: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
     const govde = secenek?.body ? JSON.parse(String(secenek.body)) : null;
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
-    if (yol.startsWith('/malzeme-logo-gecisi?')) { istekler.push({ yol, govde: null }); return json(200, liste); }
+    if (yol.startsWith('/malzeme-logo-gecisi?')) { istekler.push({ yol, govde: null }); return json(200, typeof liste === 'function' ? liste(yol) : liste); }
     if (yol === '/malzeme-logo-durumu') return json(200, { kartlar: [], karsiliklar, kartTuruSecenekleri: [{ kod: '10', ad: 'Hammadde' }, { kod: '13', ad: 'Tüketim malı' }], karsilikYazabilir: false });
     if (yol.startsWith('/logo-gecisi/malzeme-ara?')) {
       istekler.push({ yol, govde: null });
@@ -501,5 +502,19 @@ describe('LogoMalzemeGecisi: CORE\'dakini Logo\'ya gönder (3632)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === '/malzeme-logo-gecisi/logoya-gonder')?.govde).toEqual({
       kartlar: [{ logoKayitNo: 10, surum: 12 }, { logoKayitNo: 13, surum: 15 }],
     }));
+  });
+
+  it('5237: CSV süzgece uyan bütün Logo kartlarını indirir', async () => {
+    const istekler = sunucuKur(OKUYUCU, (yol) => {
+      const { satirlar, toplam, sayfa } = sayfaVer(yol, 120, (i) => ({ ...LISTE.kartlar[0]!, logoKayitNo: i, kod: `ORN-${String(i)}` }), { ilkSayfa: 0 });
+      return { ...LISTE, kartlar: satirlar, uyan: toplam, sayfa };
+    });
+    ac();
+    await screen.findAllByText('ORN-1');
+    const satirlar = await csvSatirlari('logo-gecisi-malzemeler');
+    expect(satirlar).toHaveLength(120);
+    expect(satirlar[0]).toContain('ORN-1 ');
+    expect(satirlar.at(-1)).toContain('ORN-120 ');
+    expect(istekler.map((i) => new URLSearchParams(i.yol.split('?')[1]).get('sayfa')).slice(-3)).toEqual(['0', '1', '2']);
   });
 });

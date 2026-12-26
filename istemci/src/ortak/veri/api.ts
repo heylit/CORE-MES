@@ -112,6 +112,14 @@ const AZAMI_ZAMAN_ASIMI_MS = 2_147_483_647;
 const yazmaBilgisi = (yontem: string, secenek: YazmaSecenegi): { istekKimligi?: string } | null =>
   yontem === 'GET' || secenek.arkaPlan === true ? null : { ...(secenek.istekKimligi === undefined ? {} : { istekKimligi: secenek.istekKimligi }) };
 
+// Kişinin gönderdiği yazmanın başlangıcını duyar; dönen işlev yazma başarıyla bitince çağrılır (yazi-izi.ts).
+type YazmaDinleyicisi = (yol: string) => (() => void) | undefined;
+const yazmaDinleyicileri = new Set<YazmaDinleyicisi>();
+export function yazmaDinle(dinleyici: YazmaDinleyicisi): () => void {
+  yazmaDinleyicileri.add(dinleyici);
+  return () => { yazmaDinleyicileri.delete(dinleyici); };
+}
+
 async function istek<T>(yontem: string, yol: string, govde?: unknown, secenek: YazmaSecenegi = {}): Promise<T> {
   const baslik: Record<string, string> = { Accept: 'application/json' };
   if (govde !== undefined) baslik['Content-Type'] = 'application/json';
@@ -137,6 +145,8 @@ async function istek<T>(yontem: string, yol: string, govde?: unknown, secenek: Y
   if (sinyal?.aborted) throw new IstekKesildi('iptal');
   sinyal?.addEventListener('abort', iptalEt, { once: true });
   const sayac = zamanAsimiMs === undefined ? undefined : setTimeout(() => { kes('zaman-asimi'); }, zamanAsimiMs);
+  // Nabız ve ölçüm gibi ekranın kendi gönderimi (arkaPlan ve oturumBitirmez birlikte) kişinin kaydı değildir.
+  const bitenler = yontem === 'GET' || (secenek.arkaPlan === true && secenek.oturumBitirmez === true) ? [] : [...yazmaDinleyicileri].map((d) => d(yol));
   let cevap: Response;
   let metin: string;
   try {
@@ -178,6 +188,7 @@ async function istek<T>(yontem: string, yol: string, govde?: unknown, secenek: Y
     if (hata.iz !== null) sonHata = { iz: hata.iz, zaman: Date.now() };
     throw hata;
   }
+  for (const bitti of bitenler) bitti?.();
   return veri as T;
 }
 

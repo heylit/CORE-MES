@@ -191,7 +191,7 @@ export function GozSecici({ kartKimlik, secili, sec }: { kartKimlik: number; sec
   const liste = [...(gozler.data?.gozler ?? [])].sort((a, b) => Number(b.dolu) - Number(a.dolu) || a.kod.localeCompare(b.kod, 'tr'));
   return (
     <div className="tc-tkm-secim">
-      <Girdi etiket="Raf gözü" placeholder="Göz kodu ara" value={ara} onChange={(e) => { araYaz(e.target.value); }} />
+      <Girdi etiket="Raf gözü" type="search" placeholder="Göz kodu ara" value={ara} onChange={(e) => { araYaz(e.target.value); }} />
       {gozler.isError && <p role="alert" className="tc-tkm-soluk">{hataIletisi(gozler.error, 'Raf gözleri alınamadı.')}</p>}
       {gozler.data && liste.length === 0 && <p className="tc-tkm-soluk">Eşleşen raf gözü yok. Gözler Stok &gt; Raflar'da tanımlanır.</p>}
       <ul className="tc-tkm-gozler" aria-label="Raf gözleri">

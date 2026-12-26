@@ -59,7 +59,7 @@ export function Studyo({ urunId, opNo, revizyonId, talimat, yazabilir, kapat }: 
   const [altYeri, altYeriYaz] = useState<HTMLDivElement | null>(null);
   const kapatIste = () => { if (kirliRef.current) cikisYaz(true); else kapat(); };
   return (
-    <Pencere acik tur="tam" kapat={kapatIste} baslik={`OP ${String(opNo)} · Talimat stüdyosu · ${yayindaki === null ? 'yayında sürüm yok' : `talimat sürüm ${String(yayindaki)}`}`}
+    <Pencere acik tur="tam" kapat={kapatIste} yaziSorusu={false} baslik={`OP ${String(opNo)} · Talimat stüdyosu · ${yayindaki === null ? 'yayında sürüm yok' : `talimat sürüm ${String(yayindaki)}`}`}
       alt={<div ref={altYeriYaz} className="tc-sh-alt" />}>
       {yukleniyor ? <DurumKutusu durum="yukleniyor" mesaj="Talimat, sahne ve modeller okunuyor" />
         : sahneler.isError || liste.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sahneler.error ?? liste.error, 'Sahne okunamadı.')} yenile={() => { void sahneler.refetch(); void liste.refetch(); }} />

@@ -6,6 +6,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { IrsaliyeCevabi, IrsaliyeListesiCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
+import { csvSatirlari, sayfaVer } from '../../../ortak/veri/csv-test-ortak.ts';
 import { rotalar } from '../rotalar.tsx';
 import { TUM_IKINCI_MENULER } from '#paylasilan/sayfalar.ts';
 import { IrsaliyeSayfasi } from './IrsaliyeAyrintisi.tsx';
@@ -45,13 +46,13 @@ const ayrinti = (fiyatGorunur: boolean): IrsaliyeCevabi => ({
 
 const json = (kod: number, govde: unknown) => new Response(JSON.stringify(govde), { status: kod });
 
-function sunucuKur(kullanici: Kullanici, liste = LISTE, tek = ayrinti(false)) {
+function sunucuKur(kullanici: Kullanici, liste: IrsaliyeListesiCevabi | ((yol: string) => IrsaliyeListesiCevabi) = LISTE, tek = ayrinti(false)) {
   const istekler: { yol: string; yontem: string }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
     istekler.push({ yol, yontem: secenek?.method ?? 'GET' });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
-    if (yol.startsWith('/logo/irsaliyeler?')) return json(200, liste);
+    if (yol.startsWith('/logo/irsaliyeler?')) return json(200, typeof liste === 'function' ? liste(yol) : liste);
     if (/^\/logo\/irsaliyeler\/\d+\/\d+\/\d+$/.test(yol)) return json(200, tek);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
   }));
@@ -190,5 +191,18 @@ describe('Logo irsaliyeleri (3345 a)', () => {
     const menu = TUM_IKINCI_MENULER.find((x) => x.kok === '/logo-irsaliyeleri');
     expect(menu).toBeDefined();
     for (const g of menu!.gruplar) for (const m of g.maddeler) expect(yollar.has(m.yol)).toBe(true);
+  });
+
+  it('5237: CSV seçili yönün ve süzgecin bütün irsaliyelerini indirir', async () => {
+    const istekler = sunucuKur(DEPOCU, (yol) => ({ ...LISTE, ...sayfaVer(yol, 230, (i) => ({ ...SATIR, kayitNo: i, fisNo: `ORN-IRS-${String(i)}` })) }));
+    ac();
+    await screen.findAllByText('ORN-IRS-1');
+    const satirlar = await csvSatirlari('logo-alis-irsaliyeleri');
+    expect(satirlar).toHaveLength(230);
+    expect(satirlar.at(-1)).toContain('ORN-IRS-230');
+    const ilk = new URLSearchParams(istekler.find((i) => i.yol.startsWith('/logo/irsaliyeler?'))?.yol.split('?')[1]);
+    const csv = istekler.filter((i) => i.yol.includes('sayfaBoyu=200')).map((i) => new URLSearchParams(i.yol.split('?')[1]));
+    expect(csv).toHaveLength(2);
+    for (const p of csv) expect([p.get('yon'), p.get('gun')]).toEqual([ilk.get('yon'), ilk.get('gun')]);
   });
 });

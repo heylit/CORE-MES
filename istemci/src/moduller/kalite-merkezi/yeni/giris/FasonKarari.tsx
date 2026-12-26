@@ -57,7 +57,7 @@ export function FasonKarari({ satir, kapat, bitti }: { satir: KmFasonGkkSatiri; 
   return (
     <>
     <Pencere
-      acik tur="yan" kapat={() => { if (!yaz.isPending) cikis.kapat(); }} baslik={`Fason dönüşü kararı · ${satir.emirNo} · Op ${String(satir.opNo)}`}
+      acik tur="yan" kapat={() => { if (!yaz.isPending) cikis.kapat(); }} yaziSorusu={false} baslik={`Fason dönüşü kararı · ${satir.emirNo} · Op ${String(satir.opNo)}`}
       alt={(
         <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={yaz.isPending} disabled={ihlal !== null || kilitli}
           aria-describedby={ozetId}>

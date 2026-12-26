@@ -8,6 +8,7 @@ import type {
 } from '#paylasilan/sozlesme/bildirim.ts';
 import type { BekleyenIs } from '#paylasilan/sozlesme/bildirim-is.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { csvSatirlari, sayfaVer } from '../../ortak/veri/csv-test-ortak.ts';
 import { OrtadakiPencere } from './OrtadakiPencere.tsx';
 import { rotalar } from './rotalar.tsx';
 
@@ -16,7 +17,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Istek { yontem: string; yol: string; govde: unknown; basliklar: Record<string, string> }
 
-function sunucuKur(yollar: Record<string, (govde: unknown) => Response>) {
+function sunucuKur(yollar: Record<string, (govde: unknown, yol: string) => Response>) {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -24,7 +25,7 @@ function sunucuKur(yollar: Record<string, (govde: unknown) => Response>) {
     const govde = secenek?.body ? JSON.parse(String(secenek.body)) : undefined;
     istekler.push({ yontem, yol, govde, basliklar: Object.fromEntries(new Headers(secenek?.headers).entries()) });
     const isle = yollar[`${yontem} ${yol}`] ?? yollar[`${yontem} ${yol.split('?')[0]}`];
-    return isle ? isle(govde) : json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
+    return isle ? isle(govde, yol) : json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return istekler;
 }
@@ -222,5 +223,18 @@ describe('Hazırla ve Yayınlar', () => {
     const onay = await screen.findByRole('dialog', { name: 'Bildirim geri çekilsin mi?' });
     fireEvent.click(within(onay).getByRole('button', { name: 'Geri çek' }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/bildirimler/yayinlar/3/geri-cek')).toBe(true));
+  });
+
+  it('5237: CSV bütün duyuruları indirir', async () => {
+    sunucuKur({
+      'GET /oturum': oturum(['bildirim.yayin-oku']),
+      'GET /bildirimler/yayinlar': (_g, yol) => json(200, sayfaVer(yol, 230, (i) => Y({ id: i, baslik: `ORN duyuru ${String(i)}` }))),
+      'GET /bildirimler/yayinlar/1/alicilar': () => json(200, { yayinId: 1, satirlar: [] } satisfies BildirimYayinAlicilariCevabi),
+    });
+    ac('/bildirim-merkezi/yayinlar');
+    await screen.findAllByText('ORN duyuru 1');
+    const satirlar = await csvSatirlari('duyurular');
+    expect(satirlar).toHaveLength(230);
+    expect(satirlar.at(-1)).toContain('ORN duyuru 230');
   });
 });

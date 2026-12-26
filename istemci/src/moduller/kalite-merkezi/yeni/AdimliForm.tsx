@@ -520,7 +520,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
 
   return (
     <>
-      <Pencere acik kapat={kapatmayiDene} baslik={baslik} tur={pencere} genis alt={alt}>
+      <Pencere acik kapat={kapatmayiDene} yaziSorusu={false} baslik={baslik} tur={pencere} genis alt={alt}>
         <div ref={govde} className={`tc-km-form${tekTek ? ' tc-km-fq-acik' : ''}${akis ? ' tc-km-akis' : ''}`} onKeyDown={tus}>
           {tekTek && (
             <div className="tc-km-fq-ust">

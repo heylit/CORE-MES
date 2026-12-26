@@ -258,7 +258,7 @@ function KaynakFormu({ kayit, istasyonlar, kartAdi, kapat }: {
     >
       <div className="tc-tkm-form">
         {hata !== null && <p className="tc-tkm-uyari" role="alert">{hata}</p>}
-        {kayit === null && <Girdi etiket="Kart ara" placeholder="Kod ya da ad (en az 2 harf)" value={ara} onChange={(e) => { araYaz(e.target.value); kartIdYaz(''); }} />}
+        {kayit === null && <Girdi etiket="Kart ara" type="search" placeholder="Kod ya da ad (en az 2 harf)" value={ara} onChange={(e) => { araYaz(e.target.value); kartIdYaz(''); }} />}
         <Secim etiket="Kart" value={kartId} disabled={kayit !== null} bosSecenek={secenekler.length ? 'Seç…' : 'Seçilebilir kart yok'} secenekler={secenekler}
           onChange={(e) => { kartIdYaz(e.target.value); }} ipucu={kayit !== null ? 'Kart değişmez; başka kart için kaldırıp yeniden ekleyin.' : undefined} />
         <Secim etiket="Tür" value={tur} secenekler={[{ deger: 'aparat', baslik: IKINCIL_TUR_ADI.aparat }, { deger: 'ozel_takim', baslik: IKINCIL_TUR_ADI.ozel_takim }]}

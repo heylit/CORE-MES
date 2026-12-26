@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BildirimYayini, BildirimYayinAlicilariCevabi, BildirimYayinListeCevabi } from '#paylasilan/sozlesme/bildirim.ts';
-import { DurumKutusu, Dugme, Kart, OnayPenceresi, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Kart, OnayPenceresi, Simge, Tablo, useBildirim, useSayfaliCsv, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { listeSayfasi } from '../../ortak/veri/butun-sayfalar.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { YAYIN_TURU, gecenZaman } from './gorunum.ts';
@@ -78,6 +79,7 @@ function OkunmaCubugu({ n, toplam, ad }: { n: number | null; toplam: number | nu
 export function Yayinlar({ kisiId, secili: ilkSecili, yeni }: { kisiId: number | null; secili?: number | null; yeni?: React.ReactNode }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  const csv = useSayfaliCsv();
   const [sayfa, sayfaYaz] = useState(1);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [secili, seciliYaz] = useState<number | null>(ilkSecili ?? null);
@@ -133,7 +135,7 @@ export function Yayinlar({ kisiId, secili: ilkSecili, yeni }: { kisiId: number |
         satirSec={(y) => seciliYaz(y.id)}
         bosMesaj="Henüz duyuru yok."
         bosEylem={yeni}
-        arac={{ sag: yeni, csv: { ad: 'duyurular' } }}
+        arac={{ sag: yeni, csv: csv({ ad: 'duyurular', sutunlar, oku: listeSayfasi<BildirimYayini>('/bildirimler/yayinlar', { sirala: siralama?.alan, yon: siralama?.yon }) }) }}
         mesgul={liste.isPlaceholderData}
         siralama={siralama}
         siralamaDegistir={(s) => { siralamaYaz(s); sayfaYaz(1); }}
