@@ -26,7 +26,7 @@ testAcilisKontrolModeli('eski');
 const PAROLA = 'dogru-parola-1';
 export interface Cevap<T = unknown> { durum: number; govde: T & { mesaj?: string } }
 export interface Emir { id: number; op20: number; op30: number; ist: { id: number; konum: number; makine: number }; parti: number; malzeme: number; statu: number | null; birim: number }
-export interface EmirGirdisi { rota?: 'girdili' | 'girdisiz'; firma: number; ikinciFirma?: number; gkksiz?: true; model?: 'rota' | 'karantina'; ist?: Emir['ist']; parti?: number; ikiLot?: true; lotAdedi?: number; stoksuz?: number }
+export interface EmirGirdisi { rota?: 'girdili' | 'girdisiz'; firma: number; ikinciFirma?: number; ucuncuFirma?: number; araAdim?: true; fasonEk?: Partial<IsEmriGirdisi>; gkksiz?: true; model?: 'rota' | 'karantina'; ist?: Emir['ist']; parti?: number; ikiLot?: true; lotAdedi?: number; stoksuz?: number }
 export type Yer = { konum: number } | { tur: 'karantina' | 'kabul' } | { firma: number; tur?: 'yolda' | 'fason' };
 
 // describe içinde bir kez çağrılır: before, after ve beforeEach'i kendisi kurar.
@@ -80,7 +80,7 @@ export function sartliFasonOrtami(sema: string) {
     const konum = await ekle("INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id) SELECT id, 'IST-' || $1::int, 'istasyon', $1::int FROM stok_depo WHERE kod = 'ANA' RETURNING id", [id]);
     return { id, konum, makine: await ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`SFK${sira}`, 'Tezgah', id]) };
   }
-  // OP 10 istasyon, OP 20 fason, OP 30 istasyon (ikinci firma verilirse o da fason). Kaynağında muayeneli fason GKK'sız döner.
+  // OP 10 istasyon, OP 20 fason, sonra istenirse ara istasyon, ikinci ve üçüncü fason; sonda istasyon. Kaynağında muayeneli fason GKK'sız döner.
   async function emir(g: EmirGirdisi): Promise<Emir> {
     const ist = g.ist ?? await istasyon('talasli');
     const girdili = g.rota !== 'girdisiz';
@@ -95,8 +95,9 @@ export function sartliFasonOrtami(sema: string) {
       projeId, malzemeNo: d.urun, adet: 10, teslim: null, kaynakRotaRevizyonId: await ekle('SELECT id FROM rota_revizyonu WHERE malzeme_id = $1', [d.urun]),
       isEmirleri: [
         adim(1, { tur: 'makine', id: ist.makine }, girdili ? { bilesenler: [{ malzemeNo: d.hm, miktar: '2.5' }] } : {}),
-        adim(2, { tur: 'fason', id: g.firma }, g.gkksiz ? { kontrolTuru: 'kaynakta', muayeneSuresiSaat: 1 } : {}),
-        ...(g.ikinciFirma === undefined ? [adim(3, { tur: 'makine', id: son })] : [adim(3, { tur: 'fason', id: g.ikinciFirma }), adim(4, { tur: 'makine', id: son })]),
+        adim(2, { tur: 'fason', id: g.firma }, g.gkksiz ? { kontrolTuru: 'kaynakta', muayeneSuresiSaat: 1 } : g.fasonEk),
+        ...[...(g.araAdim === true ? [null] : []), g.ikinciFirma, g.ucuncuFirma, null].filter((f) => f !== undefined)
+          .map((f, i) => (f === null ? adim(i + 3, { tur: 'makine', id: son }) : adim(i + 3, { tur: 'fason', id: f }, g.fasonEk))),
       ],
     })).finally(() => testAcilisKontrolModeli('eski'));
     let parti = g.parti ?? 0;
