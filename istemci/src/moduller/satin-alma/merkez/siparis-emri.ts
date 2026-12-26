@@ -1,12 +1,13 @@
 /**
  * 4418 D6: Satınalma Sipariş Emri (eski form düzeni; KURGU bölüm 6). Fiyatlı belgedir, yalnız fiyat görene açılır (3401-1 a).
  * Onaylandı satırında sipariş numarası yoktur: künyede "verilince yazılır" durur, sipariş verilince numarayla yeniden üretilir.
- * Hesap eski formdaki gibi: birim fiyat iskonto düşülmüş nettir; tutar = yuvarla(net x miktar, 2); KDV kalem başına yuvarlanır.
+ * Hesap eski formdaki gibi: birim fiyat iskonto düşülmüş nettir; tutar = yuvarla(net x miktar, 2); KDV ara toplamdan bir kez
+ * hesaplanır (5257), finansla aynıdır.
  * Para birimi siparişinkidir, TL'ye çevrilmez. Değeri olmayan alan boş hücredir; sıfır ya da tarih uydurulmaz.
  */
-import { eksikBelgeUyarisi, siparisEmriBasligi } from "#paylasilan/satin-alma-belgeleri.ts";
+import { eksikBelgeUyarisi, siparisEmriBasligi, siparisEmriToplami } from "#paylasilan/satin-alma-belgeleri.ts";
 import type { TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
-import type { OrderInfo } from "./calc.ts";
+import { siparisKalemFiyati, type OrderInfo } from "./calc.ts";
 import type { PurchaseRequest } from "./tipler.ts";
 import { altBilgi, bilgi, kunye, kutu, paraAdi, satirlar, tutarMetni, ustBant, yuvarla2, type BelgeBandi } from "./belge-parcalari.ts";
 import { teklifMetniSatirlari } from "./kalem-bagi.ts";
@@ -39,22 +40,6 @@ export interface SiparisEmriGirdisi {
   eksik?: string | null;
   /** Kalem termini bilinmeyen belgede "Teslim tarihi" satırı; verilmezse tarihler tabloda yazar. */
   teslimTarihi?: string;
-}
-
-export interface SiparisEmriToplami { satirlar: { tutar: number | null; kdv: number | null }[]; ara: number | null; kdv: number | null; genel: number | null }
-/** Satır tutarları ve toplamlar. Fiyatı ya da miktarı olmayan kalem varsa toplam null (eksik toplam tam sanılmasın). */
-export function siparisEmriToplami(g: Pick<SiparisEmriGirdisi, "kalemler" | "nakliye" | "kdvOrani">): SiparisEmriToplami {
-  const kdvi = (t: number | null) => (t === null || g.kdvOrani === null ? null : yuvarla2(t * g.kdvOrani / 100));
-  const s = g.kalemler.map((k) => {
-    const tutar = k.net === null || k.miktar === null ? null : yuvarla2(k.net * k.miktar);
-    return { tutar, kdv: kdvi(tutar) };
-  });
-  const nak = g.nakliye === null ? null : { tutar: yuvarla2(g.nakliye), kdv: kdvi(yuvarla2(g.nakliye)) };
-  const hepsi = nak ? [...s, nak] : s;
-  const eksik = hepsi.some((x) => x.tutar === null);
-  const ara = eksik ? null : yuvarla2(hepsi.reduce((t, x) => t + x.tutar!, 0));
-  const kdv = eksik || g.kdvOrani === null ? null : yuvarla2(hepsi.reduce((t, x) => t + x.kdv!, 0));
-  return { satirlar: s, ara, kdv, genel: ara === null || kdv === null ? null : yuvarla2(ara + kdv) };
 }
 
 const tarih = (g: string) => (g ? `${g.slice(8, 10)}.${g.slice(5, 7)}.${g.slice(0, 4)}` : "");
@@ -120,11 +105,11 @@ export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: s
   const satirlar = (a?.lines ?? []).filter((l) => l.quoteId === o.qid);
   const kalemler = o.items.map((it): SiparisEmriKalemi => {
     const satir = satirlar.find((l) => l.itemId === it.id);
-    const fiyat = o.q.prices[it.id];
+    const { miktar, fiyat } = siparisKalemFiyati(r, o, it);
     const kod = [it.malzeme?.kart?.com.kod ?? "", it.malzeme?.olcu ?? "", it.spec].filter(Boolean).join(" · ");
     return {
-      ad: it.name, kod, ek: teklifMetniSatirlari(it, satir?.parcaRevizyonu ?? null), miktar: parseNum(it.qty), birim: it.unit,
-      net: typeof fiyat === "number" ? fiyat * (1 - isk) : null,
+      ad: it.name, kod, ek: teklifMetniSatirlari(it, satir?.parcaRevizyonu ?? null), miktar, birim: it.unit,
+      net: fiyat === null ? null : fiyat * (1 - isk),
       teslim: satir?.expectedDate || beklenen || it.istenenTermin || r.needDate || "",
     };
   });

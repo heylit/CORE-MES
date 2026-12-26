@@ -15,6 +15,7 @@ import {
 import {
   awardOrders, awardTotals, birimReddi, birimUyusmaz, siparisEtiketi, evaluate, matIndex, orderDue, planCost, matOf, matStats, nextNo, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
   supName, supplierStats, terminGunu, terminTabani, terminTarihi, vsLast, fiyatUyarisi, EMPTY_STATS, pasifEki, birimUyarisi, miktarIn, miktarSayisi, yapistirilanKalemler, kurIstenir, otomatikKur, KUR_ILETISI, kurKilitli, liveRate,
+  siparisKalemFiyati,
 } from "./calc.ts";
 import {
   $, $$, addDays, clamp, clone, dayDiff, deltaHTML, esc, fmtDate, isNum, money, nf0, nf2, nfx, norm, numIn, parseNum,
@@ -35,6 +36,8 @@ import { firmaSec, payEkle, paySil, siparisGovdesi, siparisOzeti, taslagiBirak, 
 import {
   degisecekSiparisler,
 } from "./siparis-degistir.ts";
+import { belgeToplami } from "#paylasilan/finans-motor/kdv.ts";
+import { siparisSatirTutari } from "#paylasilan/satin-alma-belgeleri.ts";
 import type { OdemePlaniSatiri, SiparisBelgesi, TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
 import { DosyaHatasi, dosyaYukle } from "../../belge-merkezi/disari.ts";
 import { pdfOkuAc, type PdfAktarimi } from "../pdf-teklif/ekran.ts";
@@ -1834,13 +1837,11 @@ ACTIONS["order-invoices"] = (el, r) => {
 // tarihinde, kalan beklenen teslimden vade günü sonra. Tutar KDV dahildir (2132-2 a); oran siparişte seçilir, yoksa finansın genel
 // oranıdır (2132-7). Oran bilinmiyorsa KDV hariç kalır. Oran değişince öneri yeniden kurulur; yalnız değişen oran sunucuya gider.
 let planDuzeni: { talepId: string; teklifId: string; paraBirimi: string; satirlar: OdemePlaniSatiri[]; kdvOrani: string | null; kdvSecenekleri: string[]; kdvDegisti: boolean } | null = null;
-const kdvli = (x: number, oran: string | null) => oran === null ? x : Math.round(x * (1 + Number(oran) / 100) * 100) / 100;
+const kdvli = (x: number, oran: string | null) => oran === null ? x : Number(belgeToplami(x.toFixed(2), oran).toplam);
 function onerilenPlan(r: PurchaseRequest, o: ReturnType<typeof awardOrders>[number], oran: string | null): OdemePlaniSatiri[] {
   const disc = clamp((parseNum(o.q.discountPct) || 0) / 100, 0, 1);
-  const toplam = (r.award?.mode === "split"
-    ? o.items.reduce((t, it) => t + (parseNum(o.q.prices?.[it.id]) || 0) * (parseNum(it.qty) || 0), 0) * (1 - disc)
-      + (o.q.deliveryIncluded ? 0 : parseNum(o.q.shipping) || 0) + (parseNum(o.q.otherCost) || 0)
-    : quoteCalc(r, o.q).total);
+  const toplam = o.items.reduce((t, it) => { const k = siparisKalemFiyati(r, o, it); return t + siparisSatirTutari((k.fiyat ?? 0) * (1 - disc), k.miktar ?? 0); }, 0)
+    + (o.q.deliveryIncluded ? 0 : parseNum(o.q.shipping) || 0) + (parseNum(o.q.otherCost) || 0);
   const avansHaric = Math.round(toplam * clamp((parseNum(o.q.advancePct) || 0) / 100, 0, 1) * 100) / 100;
   const avans = kdvli(avansHaric, oran);
   const kalan = Math.round((kdvli(Math.round(toplam * 100) / 100, oran) - avans) * 100) / 100;
