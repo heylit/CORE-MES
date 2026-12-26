@@ -19,9 +19,10 @@ export function YerIsaretlePenceresi({ r, kapat, tamam }: { r: SevkiyatIsi; kapa
     komut.mutate({ tur: 'yer', kalemId: r.kalemId, govde: { enlem: konum.enlem, boylam: konum.boylam } }, { onSuccess: () => { bildir('tamam', `${adres} haritada işaretlendi.`); tamam(); } });
   };
   return (
-    <Pencere acik kapat={kapat} tur="yan" baslik={`${adres}: yerini işaretle`}
+    <Pencere acik kapat={kapat} tur="yan" baslik="Yerini işaretle"
       alt={<><Dugme onClick={kapat}>Vazgeç</Dugme><Dugme tur="birincil" simge="check" disabled={konum === null} yukleniyor={komut.isPending} onClick={kaydet}>Yerini kaydet</Dugme></>}>
       <div className="tc-sevkiyat tc-si-isaretle">
+        <p><b>{adres}</b></p>
         <AdresArama etiket="Yeri ara" baslangic={adres} sec={(s) => { konumYaz({ enlem: s.enlem, boylam: s.boylam, kaynak: 'arama' }); }} />
         <p className="tc-sevkiyat-ince">Aramada çıkmazsa haritada yerine basın. Aynı adrese yazılmış öteki işler de bu yeri alır; yanlışsa Noktalar sayfasında düzeltilir.</p>
         <HaritaPaneli tarih={bugun()} dakika={480} cizgiler={[]} isaretler={[]} noktalar={noktaListesi} fabrika={fabrika} trafikAcikBaslar={false}
