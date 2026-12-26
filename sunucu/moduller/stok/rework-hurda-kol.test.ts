@@ -81,6 +81,23 @@ describe('5166 rework adımında hurda olan kol kapanır (gerçek PostgreSQL)', 
     t.uyarilar.length = 0;
   });
 
+  // Tekrar adımı hatalı kaydına bağlıysa silinmez; kol yine parçasız kapanır.
+  test("rework'te yeniden hatalı ayrılıp yine rework'e giden parça hurda olunca kol kapanır, bitişi geri alınmaz", async () => {
+    const { x, a } = await kur(2, 1);
+    await ac(a.kol);
+    const iki = await t.hatali(a.kol, 1);
+    await t.karar(iki, 'rework');
+    await hurdaSay(iki.kol, 0, 1);
+    assert.equal(await durum(a.kol), 'iptal');
+    const kalan = await adimlar(a.kol);
+    assert.ok(kalan.every((i) => i.durum === 'tamam'), JSON.stringify(kalan));
+    const c = await t.istek<{ mesaj?: string }>('yonetici', 'POST', `/adimli-emirler/${a.kol}/is-emirleri/${kalan.at(-1)!.id}/bitisi-geri-al`);
+    assert.equal(c.durum, 409, JSON.stringify(c.govde));
+    await t.kalaniSay(x.id, 1);
+    assert.deepEqual([await durum(x.id), await urun(x.id)], ['bitti', 1]);
+    await t.denkMi(x);
+  });
+
   test('kapanan kolun bitişi geri alınmaz', async () => {
     const { a } = await kur(2, 1);
     await hurdaSay(a.kol, 0, 1);
