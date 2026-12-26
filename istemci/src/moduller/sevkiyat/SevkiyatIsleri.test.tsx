@@ -506,6 +506,14 @@ describe('Sevkiyat işleri: yeni iş', () => {
     expect(screen.queryByRole('button', { name: /yerini işaretle|araç seç/ })).toBeNull();
   });
 
+  it('"Yeni iş" çizgilidir; sayfanın birincili işin satırındaki sıradaki adımdır (2155-9 a)', async () => {
+    sunucuKur(SEVKIYATCI, [HAZIR]);
+    await ac();
+    expect(within(sat('DENEME-UE-11')).getByRole('button', { name: 'Sevke gönder' }).className).toContain('tc-dugme-birincil');
+    expect(screen.getByRole('button', { name: 'Yeni iş' }).className).not.toContain('tc-dugme-birincil');
+    expect(document.querySelectorAll('.tc-dugme-birincil')).toHaveLength(1);
+  });
+
   it('?elle=1 formu yalnız iş yazana açar (1239)', async () => {
     sunucuKur(SEVKIYATCI);
     await ac('/sevkiyat/tum-isler?elle=1');
