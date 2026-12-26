@@ -77,6 +77,14 @@
 .tc-lu-ayrinti tr[data-farkli="evet"] > * { color: var(--hold); font-weight: 700; }
 .tc-lu-aciklama { margin: 0; overflow-wrap: anywhere; }
 
+.tc-lu-bekleyen { list-style: none; margin: var(--b-2) 0 0; padding: 0; }
+.tc-lu-bekleyen li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--b-1) var(--b-3); padding: var(--b-2) 0; border-top: thin solid var(--edge);
+}
+.tc-lu-bekleyen-ana { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.tc-lu-bekleyen-tutar { text-align: end; }
+.tc-lu-bekleyen-eylem { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
+
 /* Yükleniyor iskeleti: sayfa gelince yerleşim sıçramasın. */
 .tc-lu-iskelet-sayaclar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--b-2); }
 .tc-lu-iskelet { display: block; min-height: var(--dokunma); border-radius: var(--yari-1); background: var(--panel2); }
@@ -97,6 +105,9 @@
 /* Dar: kart; sayaçlar tek satır kayan çip, ayrıntı tablosu yığılır. */
 @container (max-width: 699px) {
   .tc-lu-bas { display: none; }
+  .tc-lu-bekleyen li { grid-template-columns: minmax(0, 1fr); }
+  .tc-lu-bekleyen-tutar { text-align: start; }
+  .tc-lu-bekleyen-eylem { justify-content: flex-start; }
   .tc-lu-sayaclar { display: flex; overflow-x: auto; gap: var(--b-2); padding-bottom: var(--b-1); scroll-snap-type: x proximity; }
   .tc-lu-sayac { flex: 0 0 auto; flex-direction: row; align-items: center; gap: var(--b-2); min-height: var(--dokunma); padding: 0 var(--b-3); scroll-snap-align: start; }
   .tc-lu-sayac b { font-size: var(--yazi-m); }

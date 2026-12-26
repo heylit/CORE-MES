@@ -11,6 +11,7 @@ import {
   type DagilimHucresi, type DagilimTuru, type GrafikTuru, type Kirilim,
 } from './kurallar.ts';
 import type { IsiUstDurumu } from '../ortak/isi/kurallar.ts';
+import { VERILEN_OKUNAMADI } from './kalan.ts';
 import { malzemeListesi } from './liste.ts';
 import { gelisGunleri, nabizMetni, ufukOzeti, STOK_UFKU } from './matris.ts';
 import { gunlukTuketim } from './toplu-talep.ts';
@@ -105,7 +106,7 @@ export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSuru
     let bitti = false;
     void stokOku().then((s) => { if (!bitti) stokYaz(s); });
     return () => { bitti = true; };
-  }, []);
+  }, [emirler]);
 
   const D = calisma?.D ?? null;
   const taban = D?.meta?.baslangic ? tabanMs(D.meta.baslangic) : null;
@@ -115,7 +116,7 @@ export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSuru
     if (calisma.plan === null || islemler.length === 0) return null;
     const k = kaynakKur(D, taban, stok);
     const biten = bitenler(emirler, D);
-    const g = motorGirdisi({ D, malzemeler: k.malzemeler, alimlar: k.alimlar, islemler, biten, simdi: simdiSaati(calisma, Date.now()), taban });
+    const g = motorGirdisi({ D, malzemeler: k.malzemeler, alimlar: k.alimlar, islemler, biten, simdi: simdiSaati(calisma, Date.now()), taban, kalan: k.kalan });
     const t = tahsisEt(g, taban);
     return { g, k, plan: malzemePlani(g, taban, t), alim: alimPlani(g, taban, t) };
   }, [calisma, D, taban, stok, emirler]);
@@ -147,11 +148,11 @@ export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSuru
   const notlar = [
     gor === 'butce'
       ? 'Alım bütçesi parayı çıkış gününe koyar: yeni alım en geç sipariş verme gününe, açık sipariş teslim gününe. Stoktan karşılanan alım değildir.'
-      : 'İhtiyaç malzemenin gerektiği güne (ilk işlemin başlangıcı) konur, kaynağına göre bölünür.',
+      : 'İhtiyaç malzemenin gerektiği güne konur, kaynağına göre bölünür.',
     fg ? 'Tutar birim fiyat × miktar.' : 'Tutarı maliyet görme yetkisi olan görür; burada miktar ve kalem sayısı var.',
     plan.fiyatsiz.length ? `Birim fiyatı olmayan malzeme: ${plan.fiyatsiz.join(', ')}.` : '',
     plan.plansiz ? `Plana alınmamış ${plan.plansiz} sipariş dahil değil.` : 'Bütün siparişler planda.',
-    k.nereden === 'sahip' ? 'Stok ve açık satın alma siparişleri stoktan okundu.' : '',
+    k.nereden === 'belge' ? '' : k.alimNereden === 'sahip' ? 'Stok ve açık satın alma siparişleri stoktan okundu.' : 'Stok stoktan, açık satın alma siparişleri planın kaydından okundu.',
     k.kartsiz.length ? `Stokta kartı bulunamayan malzeme: ${k.kartsiz.join(', ')} (stoğu yok sayıldı).` : '',
     k.baglanamayan ? `Plandaki bir malzemeye bağlanamayan ${k.baglanamayan} açık sipariş satırı dahil değil.` : '',
   ].filter(Boolean).join(' ');
@@ -213,17 +214,19 @@ export function MalzemePlaniGorunumu({ calisma, emirler, maliyetOku, calismaSuru
   const matris = (
     <div className="tc-pyz-kartlar">
       {secici !== null && <div className="tc-pyz-serit">{secici}</div>}
-      <TopluPlan satirlar={plan.satirlar} taban={taban} simdi={g.simdi} dar={dar} orta={listeKart} stok={stokMiktari} malzemeAdi={malzemeAdi}
+      <TopluPlan satirlar={plan.satirlar} taban={taban} simdi={g.simdi} dar={dar} orta={listeKart} stok={stokMiktari} yolda={k.yolda} malzemeAdi={malzemeAdi}
         birim={(kod) => mats.get(kod)?.birim ?? ''} kart={(kod) => stok?.kartlar?.get(kod) ?? null} emirNo={emirNo}
         durum={(kod) => listeKodla.get(kod)?.durum ?? null} gelisler={(kod) => gelisGunleri(alimlarKodla.get(kod) ?? [], taban)}
-        siparisGunu={(kod) => listeKodla.get(kod)?.enGecSiparis ?? null} ayrinti={ayrintiAc} talepAcar={talepAcar} talepler={talepler} />
+        siparisGunu={(kod) => listeKodla.get(kod)?.enGecSiparis ?? null} ayrinti={ayrintiAc} talepAcar={talepAcar} topluYok={k.kalan === null} talepler={talepler} />
       <AcikEmirMalzemeleri />
     </div>
   );
   return (
     <div className="tc-pyz">
       {yalniz === undefined && <Basliklik ust={ust} />}
-      {k.nereden === 'belge' && <p className="tc-pyz-kucuk" data-ton="uyari">Stok ya da açık satın alma siparişleri okunamadı (yetki yok ya da uç yanıt vermedi); planın kendi kopyası kullanılıyor.</p>}
+      {k.nereden === 'belge' && <p className="tc-pyz-kucuk" data-ton="uyari">Stok okunamadı (yetki yok ya da uç yanıt vermedi); planın kendi kopyası kullanılıyor.</p>}
+      {k.nereden === 'sahip' && k.alimNereden === 'belge' && <p className="tc-pyz-kucuk">Açık satın alma siparişleri planın kaydındandır.</p>}
+      {k.kalan === null && <p className="tc-pyz-kucuk" data-ton="uyari">{VERILEN_OKUNAMADI}</p>}
       {etkin === 'butce' ? butce : etkin === 'matris' ? matris : (
         <MalzemeListesi satirlar={liste} plan={plan.satirlar} D={D} taban={taban} simdi={g.simdi} dar={listeKart} fg={fg} malzemeAdi={malzemeAdi}
           birim={(kod) => mats.get(kod)?.birim ?? ''} kartKodu={(kod) => stok?.kartlar?.get(kod)?.kod ?? null} malzemeTedarikcisi={malzemeTedarikcisi}

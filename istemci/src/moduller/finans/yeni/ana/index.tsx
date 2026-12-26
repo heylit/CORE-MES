@@ -7,11 +7,11 @@ import { yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { aktifHesaplar, cekDurumKomutu, duzenliOdendiKomutu, type KomutSonucu } from '../akislar.ts';
 import { paraMetni, tl } from '../bicim.ts';
 import { firmaEtiketi, HESAP_TURU_ADI, type HazirVeri, type SunucuCeki } from '../donustur.ts';
-import { grades, NOT_ADI, openFindings, type Not } from '../gorunum.ts';
+import { grades, NOT_ADI, openFindings, YENI_SATIS_YOK, type Not } from '../gorunum.ts';
 import { D, fmtDY, fmtK, MON, pct } from '../motor.ts';
 import type { EkranOzellikleri, SekmeAnahtari } from '../sekmeler.ts';
 import { yeniYol } from '../sekmeler.ts';
-import { useFinansKomutu, type FinansVerisi, type FinansYetkisi } from '../veri.ts';
+import { useBekleyenAlislar, useFinansKomutu, type FinansVerisi, type FinansYetkisi } from '../veri.ts';
 import { KurulumUyarisi } from './KurulumUyarisi.tsx';
 import { NakitYelpazesi } from './NakitYelpazesi.tsx';
 import { anaSayilar, borcAltMetni, gununOzeti, gunuGecmisOdeme, nakitHukmu, selam, type Parca } from './ozet.ts';
@@ -45,6 +45,7 @@ function AnaSayfaIci({ finans, yetki, kayitGir }: { finans: FinansVerisi } & Omi
   const sayilar = useMemo(() => anaSayilar(motor, V.beklenenOdemeler), [motor, V]);
   const tamlik = useMemo(() => veriTamligi(motor), [motor]);
   const [cekSor, cekSorYaz] = useState<{ cek: SunucuCeki; durum: 'tahsil' | 'odendi' } | null>(null);
+  const bekleyenAlis = useBekleyenAlislar(yetki.oku).data?.satirlar.length ?? 0;
   const s = motor.durum, mc = A.mc;
   const hukum = nakitHukmu(motor, A);
   const bulgular = openFindings(motor, A).slice(0, 3);
@@ -112,8 +113,14 @@ function AnaSayfaIci({ finans, yetki, kayitGir }: { finans: FinansVerisi } & Omi
 
       <div className="tc-fa-izgara">
         <Kart baslik="Yapılacaklar" baslikEki={<span className="tc-fa-soluk">{ib.filter((x) => x.g < 2).length} iş bu hafta veya gecikmiş</span>}>
+          {bekleyenAlis > 0 && (
+            <div className="tc-fa-bekleyen">
+              <span><b>{bekleyenAlis} Logo alış faturası kayıt bekliyor</b><small>Kaydedilene kadar borca ve nakit planına girmez.</small></span>
+              <Dugme onClick={() => { sekme('logo-uyum'); }}>Listeyi aç</Dugme>
+            </div>
+          )}
           {ib.length === 0
-            ? (
+            ? bekleyenAlis === 0 && (
               // Yeni olay sayfa başlığındaki "Kayıt gir" ile girilir; burada ikinci düğme çizilmez.
               <p className="tc-fa-bos">Yapılacak bir iş görünmüyor. Yeni bir olay olduğunda "Kayıt gir" ile kaydedin.</p>
             )
@@ -143,9 +150,9 @@ function AnaSayfaIci({ finans, yetki, kayitGir }: { finans: FinansVerisi } & Omi
               {hukum && <p className="tc-fa-hukum" data-ton={hukum.ton}>{hukum.metin}</p>}
               <NakitYelpazesi mc={mc} bugun={motor.bugun} />
               <p className="tc-fa-not">Koyu çizgi en olası seyir, gölge olası aralık, kesikli çizgi güvenlik eşiğiniz ({fmtK(mc.th)}).</p>
-              {mc.profile.lowData && !mc.profile.assumed && (
+              {!mc.profile.yeniSatis && (
                 <div className="tc-fa-ipucu">
-                  <span>Satış geçmişi az; tahmine yeni satış katılmadı.</span>
+                  <span>{YENI_SATIS_YOK}</span>
                   {yetki.ayar && <Dugme onClick={() => sekme('ayarlar', 'sekme=nakit')}>Aylık satışı gir</Dugme>}
                 </div>
               )}

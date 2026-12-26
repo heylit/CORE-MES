@@ -142,7 +142,7 @@ function useAlimPlani({ calisma, depo }: Pick<PlanlamaEkranOzellikleri, 'calisma
     let bitti = false;
     void stokOku().then((s) => { if (!bitti) stokYaz(s); });
     return () => { bitti = true; };
-  }, []);
+  }, [depo.durum]);
   const alim = useMemo(() => {
     const D = calisma?.D;
     const taban = D?.meta?.baslangic ? tabanMs(D.meta.baslangic) : null;
@@ -152,7 +152,7 @@ function useAlimPlani({ calisma, depo }: Pick<PlanlamaEkranOzellikleri, 'calisma
     if (calisma.plan === null || islemler.length === 0) return null;
     const k = kaynakKur(D, taban, stok);
     const biten = bitenler(depo.durum?.emirler ?? depo.receteRotaKaydi, D);
-    const g = motorGirdisi({ D, malzemeler: k.malzemeler, alimlar: k.alimlar, islemler, biten, simdi: calismaSimdisi(calisma), taban });
+    const g = motorGirdisi({ D, malzemeler: k.malzemeler, alimlar: k.alimlar, islemler, biten, simdi: calismaSimdisi(calisma), taban, kalan: k.kalan });
     return alimPlani(g, taban, tahsisEt(g, taban));
   }, [calisma, stok, depo.durum, depo.receteRotaKaydi]);
   return { alim, kartKodu: (no) => stok?.kartlar?.get(no)?.kod ?? null };

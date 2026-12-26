@@ -34,7 +34,6 @@
 .tc-ypt-karar p { margin: 0; }
 .tc-ypt-bos { display: grid; justify-items: center; gap: var(--b-3); }
 
-.tc-ypt-fark { margin: 0; padding: var(--b-3) var(--b-4) 0; color: var(--muted); font-size: var(--yazi-s); }
 
 /* Durum ve düğme tek satırda durur; kalan genişlik ada ve ayrıntıya düşer. */
 .tc-ypt-tablo.tc-yps-tablo thead th[data-dikkat] { inline-size: auto; }

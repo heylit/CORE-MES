@@ -27,6 +27,8 @@ export interface Islem {
   recId?: string;
   // İade kaydında asıl faturanın kategorisi; iade o kategoriden düşer.
   iadeCat?: string;
+  // Yıl bütçesindeki gider kalemi: belgede seçilen, yoksa kategorinin kalemi.
+  butcePaylari?: readonly { kalem: string; oran: number }[];
   desc?: string;
   _belgeId?: number;
   _odemeId?: number;
@@ -120,6 +122,8 @@ export interface MotorDurumu {
   recurring: DuzenliOdeme[];
   budget: Record<string, number>;
   revenueTarget: number;
+  // Ay (yyyy-mm) başına onaylı yıl bütçesi; ayı burada olmayan ay eski aylık bütçeyi (budget, revenueTarget) kullanır.
+  yilButceleri?: Record<string, { yil: number; onayGunu: string; hedef: number | null; kalemler: { kalem: string; ad: string; butce: number | null }[] }>;
   cashChecks: unknown[];
   setupDone: boolean;
   balance: Bilanco;
@@ -470,7 +474,7 @@ export function emptyStateAt(today: string): MotorDurumu {
   };
 }
 
-export interface Hafta { i: number; start: string; end: string; inflow: number; outflow: number; items: { date: string; amt: number; label: string }[]; open: number; net: number; close: number }
+export interface Hafta { i: number; start: string; end: string; inflow: number; outflow: number; items: { date: string; amt: number; label: string; vade?: string }[]; open: number; net: number; close: number }
 export interface MusteriOzeti {
   party: string | null; sales12: number; paid: { delay: number; term: number; when: string }[]; open: Islem[]; openBal: number; overdueBal: number;
   maxOverdue: number; bounced: number; bouncedAmt: number; chequeBal: number;
@@ -479,7 +483,13 @@ export interface MusteriOzeti {
 // `gelir`, `gider` ve `byCat` gelir tablosunundur: iadeler ayrı satırdır. `satis` ve `kalem` iadesi düşülmüş tutardır.
 export interface AySatiri {
   ym: string; gelir: number; gider: number; cogs: number; faiz: number; cashIn: number; cashOut: number; byCat: Record<string, number>; amort?: number; net: number;
-  satis: number; kalem: Record<string, number>;
+  satis: number; kalem: Record<string, number>; butceKalemi: Record<string, number>;
+}
+// Ayın bütçesi ve gerçekleşeni. null girilmemiştir; onaylı bütçede sıfır "harcanmayacak" demektir, eski bütçede girilmemiş sayılır.
+// Satın alma kategorisinin bütçe kalemi eşlenmemiş giderin anahtarı; bütçesi olmaz.
+export const KALEMSIZ_GIDER = '';
+export interface AyButcesi {
+  kaynak: { yil: number; onayGunu: string } | null; hedef: number; satirlar: { ad: string; butce: number | null; gercek: number; ayda: (r: AySatiri) => number }[];
 }
 export interface OranSatiri { id: EsikAdi; k: string; v: number | null; f: (v: number) => string; t: [number, number]; what: string; todo: string; sc: number | null; s: Derece }
 export type Bant = Record<'p5' | 'p10' | 'p25' | 'p50' | 'p75' | 'p90' | 'p95', number>;
@@ -524,7 +534,7 @@ export function finansMotoru(baslangic?: string) {
   function monthly(n = 12, endYm = TODAY.slice(0, 7)): AySatiri[] {
     const months: string[] = [];
     for (let i = n - 1; i >= 0; i--) months.push(ymAdd(endYm, -i));
-    const rows: AySatiri[] = months.map((ym) => ({ ym, gelir: 0, gider: 0, cogs: 0, faiz: 0, cashIn: 0, cashOut: 0, byCat: {}, net: 0, satis: 0, kalem: {} }));
+    const rows: AySatiri[] = months.map((ym) => ({ ym, gelir: 0, gider: 0, cogs: 0, faiz: 0, cashIn: 0, cashOut: 0, byCat: {}, net: 0, satis: 0, kalem: {}, butceKalemi: {} }));
     const idx: Record<string, number> = Object.fromEntries(rows.map((r, i) => [r.ym, i]));
     for (const t of state.tx) {
       const i = idx[t.date.slice(0, 7)];
@@ -534,7 +544,10 @@ export function finansMotoru(baslangic?: string) {
         else { r.gider += t.amount; r.byCat[t.cat] = (r.byCat[t.cat] || 0) + t.amount; if (catInfo('gider', t.cat).cogs) r.cogs += t.amount; if (t.cat === 'Finansman (faiz)') r.faiz += t.amount; }
         r.satis += satisPayi(t) * t.amount;
         const g = giderPayi(t);
-        if (g) r.kalem[g.kalem] = (r.kalem[g.kalem] ?? 0) + g.pay * t.amount;
+        if (g) {
+          r.kalem[g.kalem] = (r.kalem[g.kalem] ?? 0) + g.pay * t.amount;
+          for (const p of t.butcePaylari ?? []) r.butceKalemi[p.kalem] = (r.butceKalemi[p.kalem] ?? 0) + g.pay * p.oran * t.amount;
+        }
       }
       if (t.status === 'odendi' && t.paidDate) { const j = idx[t.paidDate.slice(0, 7)]; if (j !== undefined) { if (t.type === 'gelir') rows[j]!.cashIn += gross(t); else rows[j]!.cashOut += gross(t); } }
     }
@@ -548,6 +561,15 @@ export function finansMotoru(baslangic?: string) {
     for (const r of rows) { const a = (state.amort ?? {})[r.ym] || 0; if (a) { r.gider += a; r.amort = a; r.byCat[AMORT] = (r.byCat[AMORT] || 0) + a; } }
     rows.forEach((r) => { r.net = r.gelir - r.gider; });
     return rows;
+  }
+  function ayButcesi(r: AySatiri): AyButcesi {
+    const satir = (ad: string, butce: number | null, ayda: (a: AySatiri) => number) => ({ ad, butce, gercek: ayda(r), ayda });
+    const y = state.yilButceleri?.[r.ym];
+    if (y) return { kaynak: { yil: y.yil, onayGunu: y.onayGunu }, hedef: y.hedef ?? 0, satirlar: [
+      ...y.kalemler.map((k) => satir(k.ad, k.butce, (a) => a.butceKalemi[k.kalem] ?? 0)),
+      ...(r.butceKalemi[KALEMSIZ_GIDER] === undefined ? [] : [satir('Kalemi eşlenmemiş', null, (a) => a.butceKalemi[KALEMSIZ_GIDER] ?? 0)]),
+    ] };
+    return { kaynak: null, hedef: Number(state.revenueTarget) || 0, satirlar: PNL_GIDER.map((k) => satir(k, Number(state.budget[k]) || null, (a) => a.kalem[k] ?? 0)) };
   }
   const completeMonths = (n: number): AySatiri[] => monthly(n, ymAdd(TODAY.slice(0, 7), -1));
   function openItems(type: IslemTuru): Islem[] { return state.tx.filter((t) => t.type === type && t.status === 'acik'); }
@@ -628,24 +650,26 @@ export function finansMotoru(baslangic?: string) {
     const a = kdvDurumu().acik;
     return a && gecikmis(a.gun) ? a : null;
   }
-  type Koy = (date: string, amt: number, label: string) => void;
-  // Sabit nakit çıkışları: açık borçlar, verilen çekler, düzenli ödemeler, tahmini KDV. Günü geçmiş çek, düzenli ödeme ve KDV
-  // burada yoktur (hangi haftaya yazılacağı kararlaştırılmadı); Yapılacaklar'da "Gecikmiş" grubunda görünür.
-  function fixedFlows(put: Koy): void {
-    for (const t of openItems('gider')) put(t.due < TODAY ? TODAY : t.due, -gross(t), 'Ödeme: ' + t.party);
-    for (const q of state.cheques) if (q.dir === 'verilen' && q.status === 'bekliyor' && q.due >= TODAY) put(q.due, -q.amount, 'Verilen ' + q.kind.toLowerCase() + ': ' + String(q.party));
+  // `vade`: günü geçmiş ödemenin asıl günü; plana bugüne yazılır.
+  type Koy = (date: string, amt: number, label: string, vade?: string) => void;
+  // Sabit nakit çıkışları: açık borçlar, verilen çekler, düzenli ödemeler, tahmini KDV. Ödenmemiş para bakiyede durduğu için
+  // günü geçmiş olan da çıkacaktır; bugüne yazılır.
+  function fixedFlows(koy: Koy): void {
+    const put = (d: string, amt: number, label: string): void => (d < TODAY ? koy(TODAY, amt, label, d) : koy(d, amt, label));
+    for (const t of openItems('gider')) put(t.due, -gross(t), 'Ödeme: ' + t.party);
+    for (const q of state.cheques) if (q.dir === 'verilen' && q.status === 'bekliyor') put(q.due, -q.amount, 'Verilen ' + q.kind.toLowerCase() + ': ' + String(q.party));
     const kayit = duzenliEslesme();
     for (const r of state.recurring) {
       if (r.kursuz) continue;
       const acik = odenmeyenGun(duzenliDonemi(r), kayit);
-      if (acik === TODAY) put(acik, -r.amount, r.name);
+      if (acik !== null) put(acik, -r.amount, r.name);
       for (let k = 0; k < 4; k++) {
         const ym = ymAdd(TODAY.slice(0, 7), k), d = duzenliGunu(r, ym);
         if (d > TODAY && kayit(r.id, ym) === undefined) put(d, -r.amount, r.name);
       }
     }
     const K = kdvDurumu(), kdvAdi = (donem: string): string => 'Tahmini KDV (' + ymLong(donem) + ')';
-    if (K.acik?.gun === TODAY) put(K.acik.gun, -K.acik.tutar, kdvAdi(K.acik.donem));
+    if (K.acik) put(K.acik.gun, -K.acik.tutar, kdvAdi(K.acik.donem));
     const recentK = K.kd.filter((m) => m.ym < TODAY.slice(0, 7)).slice(-3), avgK = recentK.length ? sum(recentK, (m) => m.nakit) / recentK.length : 0;
     for (let k = -1; k < 4; k++) {
       const ym = ymAdd(TODAY.slice(0, 7), k), d = taxDay(ym, 28), per = ymAdd(ym, -1);
@@ -664,19 +688,19 @@ export function finansMotoru(baslangic?: string) {
   // Deterministik senaryo tahmini (Nakit planı > senaryo).
   function forecast(sc: Senaryo = state.scen) {
     const weeks = weekGrid();
-    const put: Koy = (date, amt, label) => {
+    const put: Koy = (date, amt, label, vade) => {
       const i = weekIndex(date);
       if (i > 12) return;
       const w = weeks[i]!;
       if (amt >= 0) w.inflow += amt; else w.outflow += -amt;
-      w.items.push({ date: date < TODAY ? TODAY : date, amt, label });
+      w.items.push({ date: date < TODAY ? TODAY : date, amt, label, ...(vade === undefined ? {} : { vade }) });
     };
     const delay = Number(sc.delay) || 0, growth = (Number(sc.growth) || 0) / 100, collect = Number(sc.collect) / 100, risk = (Number(sc.chequeRisk) || 0) / 100;
     for (const t of openItems('gelir')) { const overdue = t.due < TODAY; put(overdue ? addDays(TODAY, 14 + delay) : addDays(t.due, delay), gross(t) * (overdue ? collect : 1), 'Tahsilat: ' + t.party); }
     for (const q of state.cheques) if (q.dir === 'alinan' && ['portfoy', 'tahsilde'].includes(q.status) && q.due >= TODAY) put(q.due, q.amount * (1 - risk), q.kind + ' tahsili: ' + String(q.party));
     fixedFlows(put);
-    if (sc.newBiz) {
-      const p = salesProfile();
+    const p = sc.newBiz ? salesProfile() : null;
+    if (p?.yeniSatis) {
       const spread = (amt: number, lag: number, sign: number, label: string): void => {
         const acc = new Array<number>(13).fill(0);
         for (let j = 0; j < 13; j++) for (let k = -2; k <= 2; k++) { const t = j + lag + k; if (t >= 0 && t < 13) acc[t] = acc[t]! + amt / 5; }
@@ -747,15 +771,16 @@ export function finansMotoru(baslangic?: string) {
     const wk = new Array<number>(26).fill(0);
     for (const t of state.tx) { const pay = satisPayi(t), d = pay ? diffDays(TODAY, t.date) : -1; if (d >= 0 && d < 182) { const i = Math.floor(d / 7); wk[i] = wk[i]! + pay * gross(t); } }
     const m = mean(wk), sd = Math.sqrt(mean(wk.map((x) => (x - m) ** 2)));
-    // Satış geçmişi 3 aydan azsa kullanıcının girdiği "beklenen aylık satış" varsayımı kullanılır.
+    // Satış geçmişi 3 aydan azsa kullanıcının girdiği "beklenen aylık satış" varsayımı kullanılır; o da yoksa birkaç faturadan 13 haftalık
+    // satış türetilmez: yeni satış ve ona bağlı alım tahmine girmez (yeniSatis false).
     const histMonths = new Set(state.tx.filter((t) => satisPayi(t) === 1 && t.date <= TODAY).map((t) => t.date.slice(0, 7))).size;
     const exp = Number(state.company.expSales) || 0, lowData = histMonths < 3;
     if (lowData && exp > 0) {
       return { wkSales: exp * 1.2 / 4.345, varRatio: salesG > 0 ? varG / salesG : 0.35, term: Number(state.company.expTerm) || 30, collectDays: Number(state.company.expTerm) || 30,
-        payDays: paidP.length ? payDays : 30, delays, cv: 0.35, grossFactor: 1.2, lowData, assumed: true, histMonths };
+        payDays: paidP.length ? payDays : 30, delays, cv: 0.35, grossFactor: 1.2, lowData, assumed: true, histMonths, yeniSatis: true };
     }
     return { wkSales, varRatio: salesG > 0 ? varG / salesG : 0.35, term, collectDays, payDays, delays, cv: m > 0 ? sd / m : 0.5,
-      grossFactor: salesG > 0 && salesNet > 0 ? salesG / salesNet : 1.2, lowData, assumed: false, histMonths };
+      grossFactor: salesG > 0 && salesNet > 0 ? salesG / salesNet : 1.2, lowData, assumed: false, histMonths, yeniSatis: !lowData };
   }
   function taxCalendar(daysAhead = 75): { date: string; name: string; per: string; amount?: number | undefined }[] {
     const ev: { date: string; name: string; per: string; amount?: number | undefined }[] = [];
@@ -875,7 +900,7 @@ export function finansMotoru(baslangic?: string) {
     });
     const chq = state.cheques.filter((q) => q.dir === 'alinan' && ['portfoy', 'tahsilde'].includes(q.status) && q.due >= TODAY);
     const nextMonth = hf && !p.assumed ? hf.fc[0]!.v * p.grossFactor / 4.345 : p.wkSales;
-    const wkMean = Math.max(0, nextMonth || p.wkSales), sig = Math.sqrt(Math.log(1 + Math.min(p.cv, 1.5) ** 2));
+    const wkMean = p.yeniSatis ? Math.max(0, nextMonth || p.wkSales) : 0, sig = Math.sqrt(Math.log(1 + Math.min(p.cv, 1.5) ** 2));
     const startCash = cashToday();
     const closes = Array.from({ length: 13 }, () => new Float64Array(N)), mins = new Float64Array(N);
     for (let s = 0; s < N; s++) {
@@ -1131,7 +1156,8 @@ export function finansMotoru(baslangic?: string) {
           `Holt modeli son 12 ayın seviyesini ${fmt(hf.L)}, aylık eğilimi ${fmt(hf.T)} olarak tahmin ediyor. Gelecek ay beklenen satış ${fmt(next.v)} (%80 aralık ${fmtK(next.lo)}–${fmtK(next.hi)}).`, -hf.T * 3,
           ['Düşüşün kaynağını müşteri bazında inceleyin (Analiz modelleri > müşteri tablosu).', 'Kaybedilen veya azalan müşterilerle görüşme planlayın.', 'Bütçeyi düşük senaryoya göre güncelleyin.'], 'modeller', 'holt');
       }
-      const tgtR = Number(state.revenueTarget) || 0;
+      // Tahminin ilk ayı içinde bulunulan aydır (son tamamlanan ayın ardılı).
+      const tgtR = ayButcesi(monthly(1)[0]!).hedef;
       if (tgtR && next.hi < tgtR) add('sales-target', 2, 'Satış', 'Gelecek ay satış hedefine ulaşma olasılığı düşük',
         `Hedef ${fmt(tgtR)}, modelin iyimser sınırı bile ${fmt(next.hi)}.`, tgtR - next.v, ['Hedefi gerçekçi düzeye çekin veya hedefe ulaşmak için somut satış aksiyonları tanımlayın.'], 'butce', 'holt');
     }
@@ -1146,7 +1172,7 @@ export function finansMotoru(baslangic?: string) {
     // Bütçe ve anomaliler
     const last = cm[11]!;
     const over: [string, number][] = [];
-    for (const [k, b] of Object.entries(state.budget)) if (b > 0 && (last.kalem[k] ?? 0) > b * 1.1) over.push([k, last.kalem[k]! - b]);
+    for (const { ad, butce, gercek } of ayButcesi(last).satirlar) if (butce !== null && gercek > butce * 1.1) over.push([ad, gercek - butce]);
     if (over.length) add('budget', 1, 'Gider', `${ymLong(last.ym)} ayında ${over.length} kalem bütçeyi %10'dan fazla aştı`, over.map(([k, v]) => `${k}: +${fmt(v)}`).join(', ') + '.', sum(over, (o) => o[1]), ['Aşımların kalıcı mı tek seferlik mi olduğunu not edin; kalıcıysa bütçeyi güncelleyin.'], 'butce', 'anom');
     for (const x of an) {
       if (x.kind === 'ay') {
@@ -1336,7 +1362,7 @@ export function finansMotoru(baslangic?: string) {
     // Durum yerinde değiştiyse önbellek bu çağrıyla düşer.
     degisti(): void { stateRev++; },
     setToday, emptyState, normalize,
-    cashToday, monthly, completeMonths, openItems, aging, workingDays, recPaidIn, duzenliKaydi, duzenliGecikmesi, kdvGecikmesi, fixedFlows, forecast, weekIndex,
+    cashToday, monthly, ayButcesi, completeMonths, openItems, aging, workingDays, recPaidIn, duzenliKaydi, duzenliGecikmesi, kdvGecikmesi, fixedFlows, forecast, weekIndex,
     siparisPlani, siparisDahilKapanis, siparisBuHafta, salesProfile, taxCalendar,
     customerStats, markovAR, monteCarlo, altman, dupont, anomalies, ratios, alerts,
     runAnalysis, findings, summarize, compactReport, recordHistory,

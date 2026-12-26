@@ -5,6 +5,9 @@ import type { FaturaEslesmeCevabi, FaturaEslesmeSatiri } from '#paylasilan/sozle
 import { Dugme, Girdi, Sayfalama, Secim, Simge } from '../../../../ortak/arayuz/index.ts';
 import { ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { api } from '../../../../ortak/veri/api.ts';
+import type { EkranOzellikleri } from '../sekmeler.ts';
+import { BekleyenAlislar } from './BekleyenAlislar.tsx';
+import { GitmeyenSeridi } from './GitmeyenSeridi.tsx';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { tarihMetni, tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import {
@@ -13,7 +16,7 @@ import {
 import './logo-uyum.css';
 
 // 3675 D3: Logo faturaları ile finans faturaları yan yana (yalnız okuma). Düzen A: durum sayaçları süzgeçtir, satıra basınca altında ayrıntı
-// açılır (akordeon). Karşılaştırma sunucudadır (GET /logo/fatura-eslesme); ekran hiçbir şey yazmaz.
+// açılır (akordeon). Karşılaştırma sunucudadır (GET /logo/fatura-eslesme) ve kayıt açmaz; alış faturasının kaydını kişi üstteki listeden açar.
 const SAYFA_BOYU = 50;
 const ARAMA_BEKLEME_MS = 300;
 export const LOGO_UYUM_ANAHTARI = ['finans', 'logo-uyum'] as const;
@@ -64,7 +67,7 @@ function Ayrinti({ satir, kimlik }: { satir: FaturaEslesmeSatiri; kimlik: string
         </tbody>
       </table>
       {not !== null && <p className="tc-lu-aciklama">{not}</p>}
-      <p className="tc-lu-soluk">Salt okunur: bu ekran Logo&apos;ya ya da finansa hiçbir şey yazmaz.</p>
+      <p className="tc-lu-soluk">Karşılaştırma Logo&apos;ya ya da finansa hiçbir şey yazmaz.</p>
     </div>
   );
 }
@@ -98,7 +101,11 @@ function Satir({ satir, acik, degistir, kimlik }: { satir: FaturaEslesmeSatiri; 
   );
 }
 
-export function LogoUyumu() {
+export function LogoUyumu(ozellik: EkranOzellikleri) {
+  return <><GitmeyenSeridi /><Karsilastirma {...ozellik} /></>;
+}
+
+function Karsilastirma(ozellik: EkranOzellikleri) {
   const yetki = useYetki();
   const onek = useId();
   const [gun, gunYaz] = useState('90');
@@ -173,13 +180,14 @@ export function LogoUyumu() {
   return (
     <section className="tc-lu" aria-label="Logo uyumu">
       <div className="tc-lu-ust-satir">
-        <p className="tc-lu-soluk">Logo faturaları ile finans faturaları yan yana. Yalnız okunur; finansa ve Logo&apos;ya hiçbir şey yazılmaz.</p>
+        <p className="tc-lu-soluk">Logo faturaları ile finans faturaları yan yana. Karşılaştırma kendiliğinden kayıt açmaz; Logo&apos;ya hiçbir şey yazılmaz.</p>
         {!okumaUyarisi && <span className="tc-lu-soluk tc-lu-okuma"><Simge ad="clock" /> Son okuma: {v.okuma.sonOkuma === null ? 'Henüz okunmadı' : tarihSaatMetni(v.okuma.sonOkuma)}</span>}
       </div>
       {q.isError && <p className="tc-lu-serit" data-ton="uyari" role="alert"><Simge ad="alert" /><span>Liste yenilenemedi; son alınan veri gösteriliyor. Süzgeç değiştiyse liste önceki süzgece aittir.</span><Dugme simge="rotate" onClick={() => { void q.refetch(); }}>Yeniden dene</Dugme></p>}
       {!v.okuma.acik && <p className="tc-lu-serit" data-ton="uyari" role="status"><Simge ad="alert" /><span>Logo okuması şu an kapalı. Liste son okumaya göre; yeni Logo faturaları görünmez.</span></p>}
       {bayat && <p className="tc-lu-serit" data-ton="uyari" role="status"><Simge ad="alert" /><span>Son okuma {tarihSaatMetni(v.okuma.sonOkuma)} tarihinde yapıldı. Liste eski olabilir; Logo okuması durmuş ya da hata veriyor olabilir.</span></p>}
 
+      <BekleyenAlislar {...ozellik} />
       <div>
         <p className="tc-lu-soluk tc-lu-sayac-baslik" id={`${onek}-sayac`}>Son {gun} günde; bir duruma dokununca liste o durumla süzülür</p>
         <div className="tc-lu-sayaclar" role="group" aria-labelledby={`${onek}-sayac`}>

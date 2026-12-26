@@ -68,11 +68,12 @@ function veri(D: Nesne, nolar: ReadonlyMap<string, string>): Nesne {
     siparisler: nesneler(D['siparisler']).filter((s) => s['havuz'] !== true).map((s) => ({
       ...sec(s, SIPARIS),
       ...(nolar.has(String(s['id'])) ? { no: nolar.get(String(s['id'])) } : {}),
-      malzeme: nesneler(s['malzeme']).map((r) => sec(r, ['kod', 'miktar'])),
+      malzeme: nesneler(s['malzeme']).map((r) => sec(r, ['kod', 'miktar', 'adim'])),
     })),
     urunler: nesneler(D['urunler']).map(urun),
     malzemeler: nesneler(D['malzemeler']).map((m) => sec(m, MALZEME)),
-    satinalma: nesneler(D['satinalma']).map((p) => sec(p, SATIN_ALMA)),
+    // Onaylı ama siparişi verilmemiş talep (anahtarı eksi, onayliTalepGelisleri) gitmez: ekran talebi açık talep olarak kendisi düşer, iki kez düşerdi.
+    satinalma: nesneler(D['satinalma']).filter((p) => !(Number(p['kim']) < 0)).map((p) => sec(p, SATIN_ALMA)),
     tedarikciler: nesneler(D['tedarikciler']).map((t) => sec(t, TEDARIKCI)),
     fasoncular: nesneler(D['fasoncular']).map((f) => sec(f, FASONCU)),
     // Fabrika takvimi: tahmini gelişin ilk vardiyası ve fason günleri ondan sayılır; tezgâhın kendi vardiyası gitmez.

@@ -11,6 +11,7 @@ import type { FinansVerisi, FinansYetkisi } from '../veri.ts';
 import { onerilenEsik, type AyarDegisikligi } from './ayar-govdesi.ts';
 import { csvdenBelgeler, SABLON_BASLIKLARI, SABLON_SATIRLARI, type CsvSonucu } from './csv.ts';
 import { useAyarGonder } from './gonder.ts';
+import { ButceAlanlari } from '../ButceAlanlari.tsx';
 import { ayarKomutu, duzenliEkleKomutu, duzenliGuncelleKomutu, duzenliKaldirKomutu, kurulumKomutlari, topluAktarKomutu, type DuzenliAlani } from './komutlar.ts';
 import { OnayEsikleriSekmesi } from './onay-esikleri.tsx';
 import { HesaplarSekmesi, KdvSekmesi, KurFaizSekmesi, SabitKiymetSekmesi } from './tablolar.tsx';
@@ -156,7 +157,13 @@ function NakitSekmesi({ finans, yetki, kayitGir }: SekmeOzellikleri) {
               <Secim etiket="İçindeki KDV" defaultValue={String(sayi(dz.kdvOrani))} disabled={!duzenliYazar} secenekler={KDV_SECENEKLERI} onChange={alanDegisti(dz, 'kdvOrani')} />
               <Girdi etiket="Ayın günü" type="number" min="1" max="31" defaultValue={dz.ayinGunu} disabled={!duzenliYazar}
                 onBlur={(e) => { if (sayi(e.target.value) !== dz.ayinGunu) alanDegisti(dz, 'ayinGunu')(e); }} />
-              {duzenliYazar && <Dugme tur="tehlike" simge="trash" onClick={() => kaldirilanYaz(dz)}>Kaldır</Dugme>}
+              <div className="tc-fa-duzenli-butce">
+                <ButceAlanlari
+                  kategori={dz.kategori} birim={dz.butceBirimNo === null ? '' : String(dz.butceBirimNo)} kalem={dz.butceKalemi ?? ''} pasif={!duzenliYazar}
+                  degis={(y) => void gonder([y.birim === undefined ? duzenliGuncelleKomutu(dz, 'kalem', y.kalem ?? '') : duzenliGuncelleKomutu(dz, 'birim', y.birim)])}
+                />
+                {duzenliYazar && <Dugme tur="tehlike" simge="trash" onClick={() => kaldirilanYaz(dz)}>Kaldır</Dugme>}
+              </div>
             </li>
           ))}
         </ul>
@@ -264,7 +271,7 @@ function VeriSekmesi({ finans, yetki }: SekmeOzellikleri) {
       <div className="tc-fa-ayar-iki">
         <section aria-label="CSV içe aktar">
           <h3 className="tc-fa-ayar-alt">CSV içe aktar</h3>
-          <p className="tc-fa-not">Sütunlar: Tarih, Tür (gelir/gider), Kategori, Cari, Açıklama, KDV hariç, KDV %, Vade, Durum, Ödeme tarihi. Noktalı virgül veya virgül ayraçlı olabilir; tarihler GG.AA.YYYY veya YYYY-AA-GG. Yalnız açık belge açılır; firma adı tam eşleşmelidir.</p>
+          <p className="tc-fa-not">Sütunlar: Tarih, Tür (gelir/gider), Kategori, Cari, Açıklama, KDV hariç, KDV %, Vade, Durum, Ödeme tarihi; isteğe bağlı Para birimi, Kur, Birim, Bütçe kalemi. Noktalı virgül veya virgül ayraçlı olabilir; tarihler GG.AA.YYYY veya YYYY-AA-GG. Yalnız açık belge açılır; firma adı tam eşleşmelidir. Birim, İnsan Kaynakları&apos;ndaki departman adıdır; bulunmazsa dosya aktarılmaz.</p>
           <div className="tc-fa-ayar-arac">
             {yetki.ayar && (
               <label className="tc-fa-dosya">

@@ -42,8 +42,8 @@ export function nakitHukmu(motor: FinansMotoru, A: Analiz): Hukum {
   return { ton: 'tamam', metin: 'Önümüzdeki 13 hafta nakit yeterli görünüyor.' };
 }
 
-// Günü geçmiş ödemelerin toplamı (fatura, çek, düzenli ödeme). Hâlâ yapılacaktır; "bu hafta ödeme yok" tek başına
-// yanıltırdı.
+// Günü geçmiş ödemelerin toplamı (fatura, çek, düzenli ödeme). Hâlâ yapılacaktır ve nakit planının ilk haftasındadır;
+// "bu hafta ödeme yok" tek başına yanıltırdı.
 export const gunuGecmisOdeme = (ib: readonly IsKalemi[]): number => sum(ib.filter((x) => x.g === 0 && x.kind !== 'in'), (x) => x.tutar);
 
 // "Borcum" kutusunun alt satırı: günü geçmiş ödeme varsa önce o.
@@ -63,7 +63,7 @@ export function gununOzeti(motor: FinansMotoru, A: Analiz, ib: readonly IsKalemi
   const acik = openFindings(motor, A), top = acik.find((f) => f.sev === 3) ?? acik[0], mc = A.mc;
   const parts: Parca[][] = [];
   if (inW || outW) parts.push(['Bu hafta ', { kalin: fmt(inW) }, ' tahsilat bekleniyor, ', { kalin: fmt(outW) }, ' ödeme yapılacak.']);
-  else parts.push(['Bu hafta için planlanmış bir tahsilat veya ödeme görünmüyor.']);
+  else parts.push(['Bu hafta vadesi gelen fatura, çek ya da düzenli ödeme yok.']);
   if (lateIn.length) {
     const ilk = lateIn[0]!;
     parts.push(['Gecikmiş tahsilat toplamı ', { kalin: fmt(sum(lateIn, (x) => x.tutar)), olumsuz: true }, `; en büyüğü ${ilk.baslik.replace(' ödemesi gecikti', '')} (${fmt(ilk.tutar)}).`]);

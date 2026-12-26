@@ -1,35 +1,39 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { saatiSabitle } from '../test-saati.ts';
 import { MALIYETSIZ, YONETICI, ac, sunucuKur } from '../test-ortak.tsx';
 import { calismaKur, emir, type Is } from '../satis/test-veri.ts';
 import { PLANLAMA_ANAHTARI } from '../veri.ts';
-import { ISLER, STOK_CEVAPLARI, calisma } from './test-veri.ts';
+import { ISLER, STOK_CEVAPLARI, calisma, kalanCevabi } from './test-veri.ts';
 
 const BEKLE = { timeout: 10000 };
 const TAM: Kullanici = { ...YONETICI, islemler: [...YONETICI.islemler, 'satin-alma.talep-ac'] as Islem[] };
-interface Secenek { isler?: readonly Is[]; ek?: Record<string, unknown>; plan?: boolean; stok?: boolean; talep?: boolean | 'bekle'; catisma?: boolean; yazabilir?: boolean; baslayan?: string; kayittaDuser?: string }
+interface Secenek { isler?: readonly Is[]; ek?: Record<string, unknown>; plan?: boolean; stok?: boolean; talep?: boolean | 'bekle' | 'adet'; catisma?: boolean; yazabilir?: boolean; baslayan?: string; kayittaDuser?: string; plansiz?: string; mrp?: number; kalan?: 'hata' | 'yetkisiz' | ReturnType<typeof kalanCevabi> }
 
-function kur(kisi: Kullanici = TAM, { isler = ISLER, ek = {}, plan = true, stok = true, talep = true, catisma = false, yazabilir = true, baslayan, kayittaDuser }: Secenek = {}): { govdeler: unknown[]; istekler: string[]; terminler: unknown[] } {
+function kur(kisi: Kullanici = TAM, { isler = ISLER, ek = {}, plan = true, stok = true, talep = true, catisma = false, yazabilir = true, baslayan, kayittaDuser, plansiz, mrp, kalan = kalanCevabi(isler) }: Secenek = {}): { govdeler: unknown[]; istekler: string[]; terminler: unknown[] } {
   const govdeler: unknown[] = []; const terminler: unknown[] = [];
   const deger = calisma(isler, ek, plan) as { plan: { ops: Record<string, { S: number }> } | null; D: { siparisler: { malzeme?: { kod: string }[] }[] } };
   if (baslayan !== undefined && deger.plan !== null) deger.plan.ops[baslayan]!.S = 1;
+  if (plansiz !== undefined && deger.plan !== null) deger.plan.ops = Object.fromEntries(Object.entries(deger.plan.ops).filter(([k]) => !k.startsWith(`${plansiz}.`)));
   const istekler = sunucuKur(kisi, [{ anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger: deger as never, surum: 4 }], { govdeler, yazabilir });
   const asil = globalThis.fetch; const json = (x: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(x), { status }));
   vi.stubGlobal('fetch', (adres: string, istek?: RequestInit) => {
     const yol = adres.replace(/^\/api/, '');
     if (yol === '/plan/planlama-kaynagi') return json({ siparisBaglari: {}, emirler: { orders: isler.map((x) => emir(x.id)), opStatus: {}, opProg: {} } });
     if (yol.startsWith('/stok/malzemeler?')) return stok ? json(STOK_CEVAPLARI.kartlar) : json({ kod: 'HATA', mesaj: 'yok' }, 500);
+    if (yol === '/plan/malzeme-kalani') return kalan === 'hata' ? json({ kod: 'HATA', mesaj: 'yok' }, 500) : json(kalan === 'yetkisiz' ? { emirler: null, stok: null } : kalan);
+    if (yol === '/plan/mrp-ihtiyaci' && mrp !== undefined) return json({ satirlar: [{ malzeme: { id: 17 }, net: mrp }] });
     if (yol === '/stok/acik-siparis-satirlari') return stok ? json(STOK_CEVAPLARI.siparisler) : json({ kod: 'HATA', mesaj: 'yok' }, 500);
     if (yol === '/satin-alma-tedarik-terminleri/kaydet') {
       terminler.push(JSON.parse(String(istek?.body)));
       // Kayıttan sonraki okumada malzeme planda yoktur.
+      if (kayittaDuser !== undefined && typeof kalan === 'object') for (const l of Object.values(kalan.emirler)) l.splice(0, l.length, ...l.filter((x) => x.kod !== kayittaDuser));
       if (kayittaDuser !== undefined) for (const s of deger.D.siparisler) s.malzeme = (s.malzeme ?? []).filter((m) => m.kod !== kayittaDuser);
       return json({});
     }
-    if (yol === '/satin-alma-tedarik-terminleri') return talep === 'bekle' ? new Promise<Response>(() => undefined) : talep ? json(STOK_CEVAPLARI.talepler) : json({ kod: 'YETKI', mesaj: 'yok' }, 403);
+    if (yol === '/satin-alma-tedarik-terminleri') return talep === 'bekle' ? new Promise<Response>(() => undefined) : talep === 'adet' ? json({ takip: [{ tur: 'malzeme', malzemeNo: 11, birim: 'kg', karsilayanlar: [{ tur: 'talep', miktar: '3.000', birim: 'adet' }] }] }) : talep ? json(STOK_CEVAPLARI.talepler) : json({ kod: 'YETKI', mesaj: 'yok' }, 403);
     if (catisma && yol === '/plan/planlama-kayitlari/yaz') return json({ kod: 'CAKISMA', mesaj: 'eski' }, 409);
     return asil(adres, istek);
   });
@@ -229,16 +233,65 @@ describe('14 gün ve araçlar', () => {
     await waitFor(() => { expect(JSON.stringify(govdeler)).toContain('"fasonKarar":{}'); }, BEKLE);
   }, 40000);
 
-  it('başlamış işin eksiği toplu talepte sayılmaz: fark ayrıntıda ve pencerede yazar, fark yoksa yazmaz', async () => {
-    kur(); ac('/plan/malzeme'); await suzgec(/^Yapılacak/); fireEvent.click(screen.getByRole('button', { name: 'ORN-HM-11' }));
-    expect(screen.queryByText(/başlamış işler/)).toBeNull(); fireEvent.keyDown(document, { key: 'Escape' });
-    menu('Toplu talep hazırla'); expect(within(await screen.findByRole('dialog', { name: 'Toplu talep hazırla' }, BEKLE)).queryByRole('note')).toBeNull();
+  it('5195: işe verilen düşer, başlamış işin kalanı sayılır; liste, ayrıntı, talep taslağı ve toplu talep aynı miktarı yazar', async () => {
+    // 10: 20 kg isterdi, 15'i verilmiş ve iş başlamış; 20: 10 kg, hiç verilmemiş; stok 5. Eksik 5 + 10 - 5 = 10.
+    const kalan = kalanCevabi(ISLER, { 10: { 11: 15 } });
+    kur(TAM, { baslayan: '10.a1', kalan }); genisYap(); ac('/plan/malzeme'); await suzgec(/^Yapılacak/);
+    expect(ozet()[0]).toEqual(['ORN-HM-11', 'Eksik', '10 kg alınmalı']);
+    fireEvent.click(screen.getByRole('button', { name: 'ORN-HM-11' }));
+    expect(screen.getByRole('complementary', { name: 'ORN-HM-11' }).textContent).toContain('Eksik10 kg'); fireEvent.keyDown(document, { key: 'Escape' });
+    menu('Toplu talep hazırla'); const p = await screen.findByRole('dialog', { name: 'Toplu talep hazırla' }, BEKLE);
+    expect(within(p).getByRole('row', { name: /ORNEK Çubuk/ }).textContent).toContain('eksik 10 kg');
     cleanup(); vi.unstubAllGlobals();
-    kur(TAM, { baslayan: '10.a1' }); ac('/plan/malzeme'); await suzgec(/^Yapılacak/); fireEvent.click(screen.getByRole('button', { name: 'ORN-HM-11' }));
-    expect(screen.getByText('Eksiğe başlamış işler de girer. Yalnız başlamamış işler sayılınca 10 kg; Toplu talep hazırla bu miktarı kullanır.')).toBeTruthy();
-    fireEvent.keyDown(document, { key: 'Escape' });
-    menu('Toplu talep hazırla');
-    expect(within(await screen.findByRole('dialog', { name: 'Toplu talep hazırla' }, BEKLE)).getByRole('note').textContent).toBe('Bu pencere yalnız başlamamış işleri sayar. Listedeki eksik başlamış işleri de sayar: ORN-HM-11 25 kg.');
+    // Hepsi verilmiş: iki işte de eksik yok, malzeme yapılacaklarda durmaz.
+    kur(TAM, { kalan: kalanCevabi(ISLER, { 10: { 11: 20 }, 20: { 11: 12 } }) }); ac('/plan/malzeme'); await suzgec(/^Yapılacak 4/);
+    expect(ozet().map((x) => x[0])).not.toContain('ORN-HM-11');
+  }, 30000);
+
+  it('5195: kabulde ya da fasonda duran malzeme yeniden istenmez; ayrıntı onu eldeki stoktan ayrı yazar', async () => {
+    kur(TAM, { kalan: kalanCevabi(ISLER, {}, { 11: 18 }) }); genisYap(); ac('/plan/malzeme'); await suzgec(/^Yapılacak/);
+    expect(ozet()[0]).toEqual(['ORN-HM-11', 'Eksik', '7 kg alınmalı']);
+    fireEvent.click(screen.getByRole('button', { name: 'ORN-HM-11' }));
+    const p = screen.getByRole('complementary', { name: 'ORN-HM-11' }).textContent;
+    expect(p).toContain('Stokta5 kg'); expect(p).toContain('Kabulde ya da fasonda18 kg'); expect(p).not.toContain('okunamadı'); fireEvent.keyDown(document, { key: 'Escape' });
+    menu('Toplu talep hazırla'); const t = await screen.findByRole('dialog', { name: 'Toplu talep hazırla' }, BEKLE);
+    expect(within(t).getByRole('row', { name: /ORNEK Çubuk/ }).textContent).toContain('Stokta 5 kg, kabulde ya da fasonda 18 kg · Stok yeter');
+  }, 20000);
+
+  it('5195: birimi kartınkinden farklı açık talep düşülmez, ayrıntıda yazar', async () => {
+    kur(TAM, { talep: 'adet' }); genisYap(); ac('/plan/malzeme'); await suzgec(/^Yapılacak/); fireEvent.click(screen.getByRole('button', { name: 'ORN-HM-11' }));
+    const p = screen.getByRole('complementary', { name: 'ORN-HM-11' }).textContent; expect(p).toContain('Birimi farklı açık talep3 adet, eksikten düşülmedi'); expect(p).toContain('Eksik25 kg');
+  }, 20000);
+
+  it.each(['hata', 'yetkisiz'] as const)('5195: işe verilen okunamazsa (%s) miktar düşülmeden yazar, bunu söyler ve toplu talep açılmaz', async (kalan) => {
+    kur(TAM, { kalan }); ac('/plan/malzeme'); await suzgec(/^Yapılacak/);
+    expect(ozet()[0]).toEqual(['ORN-HM-11', 'Eksik', '25 kg alınmalı']);
+    expect(screen.getByText('İşe verilen malzeme okunamadı; miktar fazla olabilir.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /eksik için talep aç/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'ORN-HM-11 için talep aç' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Diğer işlemler' }));
+    expect(screen.queryByRole('menuitem', { name: 'Toplu talep hazırla' })).toBeNull(); expect(screen.getByRole('menuitem', { name: 'Malzeme bütçesi' })).toBeTruthy();
+    // Dar ekranda ayrıntı listenin üstünü örter: uyarı miktarın altında da durur.
+    fireEvent.click(screen.getByRole('button', { name: 'ORN-HM-11' })); const u = 'İşe verilen malzeme okunamadı; miktar fazla olabilir.';
+    expect(within(screen.getByRole('dialog', { name: 'ORN-HM-11' })).getByText(u)).toBeTruthy();
+  }, 20000);
+
+  it('5195: bütün açık işlerin eksiği plandakinden büyükse açık talep düşülerek yazar, değilse yazmaz', async () => {
+    const ad = 'Plana girmemiş işler ve emniyet stoğu dahil eksik'; const ayrinti = async (mrp: number): Promise<string> => {
+      kur(TAM, { mrp }); genisYap(); ac('/plan/malzeme'); await hepsi(); fireEvent.click(screen.getByRole('button', { name: 'ORN-HM-17' }));
+      const p = screen.getByRole('complementary', { name: 'ORN-HM-17' }); await act(async () => { await new Promise((c) => { setTimeout(c, 50); }); }); const y = p.textContent; cleanup(); vi.unstubAllGlobals(); return y;
+    };
+    const y = await ayrinti(60); expect(y).toContain('Açık talep10 kg'); expect(y).toContain(`${ad}50 kg`);
+    expect(await ayrinti(10)).not.toContain(ad);
+  }, 20000);
+
+  it('5195: plana girmemiş işin malzemesi listeye girmez, kaç iş olduğu yazar', async () => {
+    const isler = [...ISLER, { ...ISLER[1]!, id: '50' }];
+    kur(TAM, { isler }); ac('/plan/malzeme'); await suzgec(/^Yapılacak/);
+    expect(screen.queryByText(/^Plana girmemiş/)).toBeNull(); expect(ozet()[0]![2]).toBe('35 kg alınmalı');
+    cleanup(); vi.unstubAllGlobals();
+    kur(TAM, { isler, plansiz: '50' }); ac('/plan/malzeme'); await suzgec(/^Yapılacak/);
+    expect(screen.getByText('Plana girmemiş 1 iş emrinin malzemesi bu listede yok.')).toBeTruthy(); expect(ozet()[0]![2]).toBe('25 kg alınmalı');
   }, 20000);
 
   it('eski ekranlar menüden açılır, dönüş bağlantısı yeni sayfaya getirir', async () => {

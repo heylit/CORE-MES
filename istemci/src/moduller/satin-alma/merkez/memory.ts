@@ -1,7 +1,8 @@
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
-import type { PurchaseRequest, Quote, RequestItem, Settings } from "./tipler.ts";
-import { CRIT, OPEN, SUP_STATUS } from "./constants.ts";
+import type { DepartmentSetting, PurchaseRequest, Quote, RequestItem, Settings } from "./tipler.ts";
+import type { AlimKalemi } from "#paylasilan/sozlesme/finans.ts";
+import { ALIM_KALEMI_ADI, CRIT, OPEN, SUP_STATUS } from "./constants.ts";
 import { S, V, nameOf, settings } from "./store.ts";
 import {
   budgetUse, isCommitted, matOf, matStats, payText, perfDesc, perfScore, quoteCalc, supRating, savingsOf, spendLines,
@@ -124,7 +125,7 @@ export function viewReports(): string {
   const top1 = bySup[0]; const conc = total && top1 ? top1.value / total * 100 : null;
   const top3 = total ? sum(bySup.slice(0, 3).map(x => x.value)) / total * 100 : null;
   const year = todayStr().slice(0, 4);
-  const depts = (settings().departments || []).map(d => ({ d, u: budgetUse(d.name, year) })).filter(x => x.u.budget || x.u.used);
+  const depts = (settings().departments || []).map(d => ({ d, u: budgetUse(d.name, year) })).filter(x => x.u.budget !== null || x.u.used);
   const priceRows = Object.values(S.materials).map(m => ({ m, st: matStats(m.id) })).filter(x => x.st.count >= 2 && isNum(x.st.change)).sort((a, b) => (b.st.change ?? 0) - (a.st.change ?? 0));
   const single = Object.values(S.materials).map(m => ({ m, st: matStats(m.id) })).filter(x => x.st.count >= 1 && x.st.suppliers.length <= 1);
   const supRank = Object.values(S.suppliers).map(s => ({ s, st: sst[s.id] || EMPTY_STATS, p: perfScore(s.id) })).filter((x): x is typeof x & { p: number } => x.st.quotes > 0 && x.p !== null).sort((a, b) => perfDesc(a.p, b.p));
@@ -146,7 +147,7 @@ export function viewReports(): string {
       <section class="panel"><div class="panel-h"><h2>Tedarikçiye göre</h2>${isNum(conc) ? `<span class="sub">en büyük tedarikçi ${pct(conc)}, ilk üç ${pct(top3)}</span>` : ""}</div><div class="panel-b">${hbars(bySup.slice(0, 10).map(x => Object.assign(x, { html: S.suppliers[x.k!] ? supLink(x.k, x.label) : esc(x.label) })), { empty: "Bu dönemde sipariş yok." })}${isNum(conc) && conc > 40 ? '<p class="small" data-sa-y="14"><span class="flag warn">yoğunlaşma</span> Harcamanın büyük kısmı tek tedarikçide; alternatif kaynak geliştirmeyi düşünün.</p>' : ""}</div></section>
     </div>
     <div class="cols">
-      <section class="panel"><div class="panel-h"><h2>Bütçe kullanımı</h2><span class="sub">${year}</span></div><div class="panel-b">${hbars(depts.map(x => ({ label: x.d.name, value: x.u.used, max: Math.max(x.u.budget, x.u.used), over: !!x.u.budget && x.u.used > x.u.budget, text: x.u.budget ? `${short(x.u.used)} / ${short(x.u.budget)} (${pct(x.u.used / x.u.budget * 100)})` : short(x.u.used) + ", bütçe yok" })), { empty: "Birim bütçesi Sistem Ayarları'nda tanımlanır." })}</div></section>
+      <section class="panel"><div class="panel-h"><h2>Bütçe kullanımı</h2><span class="sub">${esc(butceKaynagiMetni(year))}</span></div><div class="panel-b stack">${hbars(depts.map(x => ({ label: x.d.name, value: x.u.used, max: Math.max(x.u.budget ?? 0, x.u.used), over: x.u.budget !== null && x.u.used > x.u.budget, text: butceKullanimMetni(x.d, x.u) })), { empty: "Birim bütçesi Sistem Ayarları'nda tanımlanır." })}${birimsizButceNotu()}</div></section>
       <section class="panel"><div class="panel-h"><h2>Tedarikçi sıralaması</h2><span class="sub">performans puanına göre</span></div>${supRank.length ? `<div class="tw"><table class="rt"><thead><tr><th>Tedarikçi</th><th class="r">Puan</th><th class="r">Seçildi</th><th class="r">Zamanında</th><th class="r">En iyiye uzaklık</th></tr></thead><tbody>${supRank.slice(0, 10).map(x => `<tr class="click" data-act="open-sup" data-id="${x.s.id}"><td class="lead">${esc(x.s.name)}</td><td class="r num">${nf0.format(x.p)}</td><td class="r num">${x.st.wins}/${x.st.quotes}</td><td class="r num">${x.st.deliveries ? pct(x.st.onTimeRate) : "–"}</td><td class="r num">${isNum(x.st.avgGap) ? "+" + pct(x.st.avgGap, 1) : "–"}</td></tr>`).join("")}</tbody></table></div>` : '<div class="panel-b small muted">Teklif kaydı oluştukça dolar.</div>'}</section>
     </div>
     <div class="cols">
@@ -222,6 +223,41 @@ export function basamakEksigi(kok: ParentNode = document): { ileti: string; not:
   }
   return null;
 }
+function butceKaynagiMetni(yil: string): string {
+  const b = settings().butceDurumu;
+  return b?.kaynak === "yil" ? `${yil} bütçesi, onay ${fmtDate(tsDate(Date.parse(b.onay!)))}; personel hariç` : yil;
+}
+function butceKullanimMetni(d: DepartmentSetting, u: { budget: number | null; used: number }): string {
+  if (u.budget !== null) return `${short(u.used)} / ${short(u.budget)} (${u.budget === 0 ? "bütçe sıfır" : pct(u.used / u.budget * 100)})`;
+  if (settings().butceDurumu?.kaynak !== "yil") return short(u.used) + ", bütçe yok";
+  return `${short(u.used)}, ${d.departmanNo == null ? "departmana eşlenmemiş" : "bütçe girilmemiş"}`;
+}
+function birimsizButceNotu(): string {
+  const b = settings().butceDurumu;
+  const satir = (ad: string, t: number | null | undefined) => (t == null ? "" : `<p class="small muted">${ad}: ${money(t, "TRY", 0)}</p>`);
+  return satir("Birime bölünmemiş (Şirket geneli) bütçe", b?.sirketGeneli) + satir("Birime bağlı olmayan departmanların bütçesi", b?.birimsizDepartman);
+}
+function butceNotu(s: Settings): string {
+  const b = s.butceDurumu;
+  if (b?.kapaliYil) return `<p class="small muted" role="note">${b.kapaliYil} bütçesi onaylandı; birim bütçesi ${b.kapaliYil} yılından başlayarak Finans &gt; Bütçe'deki yıl bütçesinden okunur, burada değişmez.${b.kaynak === "yil" ? "" : ` Aşağıdaki tutarlar ${b.yil} yılınındır.`} Birimin hangi departmanın bütçesini okuyacağını buradan seçin.</p>`;
+  return b?.kaynak === "kayit" ? `<p class="small muted" role="note">${b.yil} raporu, yıl bütçesi ilk onaylandığında saklanan tutarları gösterir; buradaki değişiklik ${b.yil + 1} yılından itibaren geçerlidir.</p>` : "";
+}
+function departmanSecimi(s: Settings, d: DepartmentSetting): string {
+  if (!s.departmanlar) return "";
+  const kapanan = d.departmanNo != null && !s.departmanlar.some(x => x.no === d.departmanNo) ? [{ no: d.departmanNo, ad: "Kapatılmış departman" }] : [];
+  return `<td><select data-dk="departman" aria-label="${esc(d.name || "Yeni birim")} departmanı"><option value="">Eşlenmemiş</option>${[...s.departmanlar, ...kapanan].map(x => `<option value="${x.no}"${x.no === d.departmanNo ? " selected" : ""}>${esc(x.ad)}</option>`).join("")}</select></td>`;
+}
+// 4947: stok, emir, proje ve fason alımı üretim maliyetidir; yalnız genel gider alımının kalemi kategorisinden okunur. Yeni kategori
+// kaydedilince listeye girer: kalemi adla eşlenir.
+function kategoriKalemiBolumu(s: Settings): string {
+  if (!s.kategoriKalemleri?.length) return "";
+  const satir = (k: { ad: string; kalem: AlimKalemi | null }) => `<label class="f"><span>${esc(k.ad)}</span><select data-kategori-kalemi="${esc(k.ad)}" aria-label="${esc(k.ad)} bütçe kalemi"><option value="">Eşlenmemiş</option>${(Object.keys(ALIM_KALEMI_ADI) as AlimKalemi[]).map(x => `<option value="${x}"${x === k.kalem ? " selected" : ""}>${ALIM_KALEMI_ADI[x]}</option>`).join("")}</select></label>`;
+  return `<section class="panel"><div class="panel-h"><h2>Kategorilerin bütçe kalemi</h2><span class="sub">stoğa, emre, projeye ve fasona giden alım üretim maliyetidir; öteki alımın kalemi buradan okunur</span></div><div class="panel-b stack"><div class="grid g4">${s.kategoriKalemleri.map(satir).join("")}</div><p class="small muted">Yeni kategorinin kalemi, ayarlar kaydedilince seçilir.</p></div></section>`;
+}
+function kapaliButceMetni(s: Settings, d: DepartmentSetting): string {
+  const tutar = s.butceDurumu?.kaynak === "yil" ? d.gecerli ?? null : parseNum(d.budget) || null;
+  return tutar === null ? "–" : money(tutar, "TRY", 0);
+}
 export function viewSettings(draft?: Settings | null): string {
   const s = draft ?? settings();
   return `<div class="phead"><div><h1>Ayarlar</h1><p class="lead">Onay limitleri kararın kimin onayına gideceğini belirler; kurlar, fırsat maliyeti ve bütçeler karşılaştırmayı etkiler.</p></div><span class="spacer"></span><button class="btn primary" data-act="save-settings">Ayarları kaydet</button></div>
@@ -248,11 +284,12 @@ export function viewSettings(draft?: Settings | null): string {
     </ul></div></section>
   <div class="cols">
     <section class="panel"><div class="panel-h"><h2>Birimler ve yıllık bütçe</h2></div><div class="panel-b">
-      <table class="itbl rt"><thead><tr><th>Birim</th><th>Yıllık bütçe (TL)</th><th></th></tr></thead><tbody id="dep-rows">${(s.departments || []).map((d, i) => `<tr data-dep="${i}"><td><input type="text" data-dk="name" value="${esc(d.name)}"></td><td><input type="text" inputmode="decimal" data-dk="budget" value="${numIn(parseNum(d.budget))}" placeholder="tanımsız"></td><td class="acts"><button class="btn sm ghost danger" data-act="rm-dep" data-i="${i}">Kaldır</button></td></tr>`).join("")}</tbody></table>
+      ${butceNotu(s)}<table class="itbl rt"><thead><tr><th>Birim</th>${s.departmanlar ? "<th>Departman</th>" : ""}<th>${s.butceDurumu && (s.butceDurumu.kaynak === "yil" || s.butceDurumu.kapaliYil) ? `${s.butceDurumu.yil} bütçesi (TL)` : "Yıllık bütçe (TL)"}</th><th></th></tr></thead><tbody id="dep-rows">${(s.departments || []).map((d, i) => `<tr data-dep="${i}"><td><input type="text" data-dk="name" aria-label="Birim" value="${esc(d.name)}"></td>${departmanSecimi(s, d)}<td class="num">${s.butceDurumu?.kapaliYil ? esc(kapaliButceMetni(s, d)) : `<input type="text" inputmode="decimal" data-dk="budget" aria-label="Yıllık bütçe" value="${numIn(parseNum(d.budget))}" placeholder="tanımsız">`}</td><td class="acts"><button class="btn sm ghost danger" data-act="rm-dep" data-i="${i}">Kaldır</button></td></tr>`).join("")}</tbody></table>
       <div class="row" data-sa-y="5"><button class="btn sm" data-act="add-dep">Birim ekle</button></div></div></section>
   </div>
   <section class="panel"><div class="panel-h"><h2>Malzeme kategorileri</h2><span class="sub">her satıra bir kategori</span></div><div class="panel-b"><textarea id="set-cats" data-sa-y="17">${esc((s.categories || []).join("\n"))}</textarea></div></section>
   ${s.talepCategories === undefined ? "" : `<section class="panel"><div class="panel-h"><h2>Talep kategorileri</h2><span class="sub">her satıra bir kategori; talep açarken önerilir, serbest ad da yazılabilir</span></div><div class="panel-b"><textarea id="set-talep-cats" data-sa-y="17" aria-label="Talep kategorileri">${esc(s.talepCategories.join("\n"))}</textarea></div></section>`}
+  ${kategoriKalemiBolumu(s)}
   <section class="panel"><div class="panel-h"><h2>Veriler</h2></div><div class="panel-b stack" data-sa-y="18">
     <p class="small muted">Veriler CORE sunucusunda tutulur; yedeği CORE alır. ${Object.keys(S.requests).length} talep, ${Object.keys(S.materials).length} malzeme, ${Object.keys(S.suppliers).length} tedarikçi kayıtlı.</p>
   </div></section>

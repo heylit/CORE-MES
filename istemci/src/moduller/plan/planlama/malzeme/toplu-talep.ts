@@ -144,10 +144,20 @@ export function isoGun(taban: number, t: number): string {
   return new Date(taban + t * 3_600_000).toISOString().slice(0, 10);
 }
 
+type Takip = readonly { tur: string; malzemeNo: number | null; birim: string | null; karsilayanlar: readonly { tur: string; miktar: string | null; birim: string }[] }[];
+
+// Birimi kartınkinden farklı olduğu için eksikten düşülemeyen açık talepler (malzeme no -> "3 adet"); ekran bunları yazar ki ikinci kez istenmesin.
+export function dusulemeyenTalepler(takip: Takip): Map<string, string> {
+  const m = new Map<string, string[]>();
+  for (const s of takip) {
+    if (s.tur !== 'malzeme' || s.malzemeNo === null || s.birim === null) continue;
+    for (const k of s.karsilayanlar) if (k.tur === 'talep' && k.birim !== s.birim && Number(k.miktar) > 0) m.set(String(s.malzemeNo), [...(m.get(String(s.malzemeNo)) ?? []), `${Number(k.miktar).toLocaleString('tr-TR')} ${k.birim}`]);
+  }
+  return new Map([...m].map(([no, l]) => [no, l.join(', ')]));
+}
+
 // Satın almanın ön talep hesabındaki gibi (kurallar.ts planOnTalepAdaylari): talep yalnız kartın stok biriminde olanlarla düşülür.
-export function acikTalepler(
-  takip: readonly { tur: string; malzemeNo: number | null; birim: string | null; karsilayanlar: readonly { tur: string; miktar: string | null; birim: string }[] }[],
-): Map<string, number> {
+export function acikTalepler(takip: Takip): Map<string, number> {
   const m = new Map<string, number>();
   for (const s of takip) {
     if (s.tur !== 'malzeme' || s.malzemeNo === null) continue;

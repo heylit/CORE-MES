@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { yineDeKaydet } from '../../test-ortak.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Belge, Cek, FinansOzetiCevabi, Odeme, SabitKiymetSatiri } from '#paylasilan/sozlesme/finans.ts';
@@ -50,7 +51,7 @@ describe('finans para kuralları (gerçek PostgreSQL)', () => {
     yon: 'gelir', kategori: 'urun_satisi', firmaId, belgeTarihi: TARIH, vade: '2026-10-31', tutar: 1000, kdvOrani: 20, ...ek,
   });
   async function belge(firmaId: number | null, ek: Record<string, unknown> = {}): Promise<Belge> {
-    return tamam(await yaz<{ belge: Belge }>('/finans/belgeler/ekle', belgeGovdesi(firmaId, ek))).belge;
+    return tamam(await yineDeKaydet((g) => yaz<{ belge: Belge }>('/finans/belgeler/ekle', g), belgeGovdesi(firmaId, ek))).belge;
   }
   const belgeOku = async (id: number): Promise<Belge> => {
     const l = tamam(await istek<{ satirlar: Belge[] }>('yonetim', 'GET', '/finans/belgeler?sayfaBoyu=200&iptalDahil=true'));
@@ -167,8 +168,8 @@ describe('finans para kuralları (gerçek PostgreSQL)', () => {
     assert.equal(await hesapBakiyesi(h), '1200.00');
     const once = (await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM finans_belge'))?.n;
     const eur = await hesap('banka', 'EUR');
-    assert.equal((await yaz('/finans/belgeler/ekle', belgeGovdesi(f, { pesin: { yontem: 'banka', hesapId: eur, tarih: TARIH } }))).durum, 422);
-    assert.equal((await yaz('/finans/belgeler/ekle', belgeGovdesi(f, { pesin: { yontem: 'nakit', hesapId: h, tarih: TARIH } }))).durum, 422);
+    assert.equal((await yaz('/finans/belgeler/ekle', belgeGovdesi(await firma(), { pesin: { yontem: 'banka', hesapId: eur, tarih: TARIH } }))).durum, 422);
+    assert.equal((await yaz('/finans/belgeler/ekle', belgeGovdesi(await firma(), { pesin: { yontem: 'nakit', hesapId: h, tarih: TARIH } }))).durum, 422);
     assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM finans_belge'))?.n, once);
   });
 
@@ -616,7 +617,7 @@ describe('finans para kuralları (gerçek PostgreSQL)', () => {
     assert.equal(red.durum, 400);
     assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM finans_belge'))?.n, once);
     assert.equal((await yaz('/finans/toplu-ice-aktar', { satirlar: [satir(fk.ad)] }, 'yazan')).durum, 403);
-    const ok = tamam(await yaz<{ eklenen: number }>('/finans/toplu-ice-aktar', { satirlar: [satir(fk.ad), satir(` ${fk.ad.toUpperCase()} `)] }));
+    const ok = tamam(await yineDeKaydet((g) => yaz<{ eklenen: number }>('/finans/toplu-ice-aktar', g), { satirlar: [satir(fk.ad), satir(` ${fk.ad.toUpperCase()} `)] }));
     assert.equal(ok.eklenen, 2);
     const denetim = await vt().sorgu<{ govde: Record<string, unknown> | null }>("SELECT govde FROM denetim_kaydi WHERE yol = '/finans/toplu-ice-aktar'");
     assert.ok(denetim.length > 0);
@@ -678,8 +679,8 @@ describe('finans para kuralları (gerçek PostgreSQL)', () => {
     const f = await firma();
     assert.equal((await yaz('/finans/belgeler/ekle', belgeGovdesi(f, { belgeNo: 'A'.repeat(16) }))).durum, 200);
     assert.equal((await yaz('/finans/belgeler/ekle', belgeGovdesi(f, { belgeNo: 'A'.repeat(17) }))).durum, 400);
-    assert.equal((await yaz('/finans/belgeler/ekle', belgeGovdesi(f, { tur: 'acilis', belgeTarihi: '2026-10-01', vade: '2026-08-01' }))).durum, 200);
-    assert.equal((await yaz('/finans/belgeler/ekle', belgeGovdesi(f, { belgeTarihi: '2026-10-01', vade: '2026-08-01' }))).durum, 422);
+    assert.equal((await yaz('/finans/belgeler/ekle', belgeGovdesi(await firma(), { tur: 'acilis', belgeTarihi: '2026-10-01', vade: '2026-08-01' }))).durum, 200);
+    assert.equal((await yaz('/finans/belgeler/ekle', belgeGovdesi(await firma(), { belgeTarihi: '2026-10-01', vade: '2026-08-01' }))).durum, 422);
     const yok = await yaz('/finans/belgeler/ekle', belgeGovdesi(999999));
     assert.equal(yok.durum, 400);
     assert.equal(alan(yok), 'firmaId');

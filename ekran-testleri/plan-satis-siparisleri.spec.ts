@@ -38,6 +38,8 @@ async function kur(page: Page, ek = 0): Promise<unknown[]> {
     yazilan.push(g);
     return r.fulfill({ json: { kayit: { anahtar: g.anahtar, bicim: g.bicim, deger: g.deger, surum: (g.beklenenSurum ?? 0) + 1 } } });
   });
+  // Sahte emirlerin numarası veritabanındaki gerçek bir emre denk gelirse onun malzemesi karışmasın.
+  await page.route('**/api/plan/malzeme-kalani', (r) => r.fulfill({ json: { emirler: {}, stok: {} } }));
   await page.route('**/api/plan/planlama-kaynagi', async (r) => {
     const c = await r.fetch(); const g = (await c.json()) as Record<string, unknown>;
     await r.fulfill({ response: c, json: { ...g, siparisBaglari: bag, emirler: { orders: idler.map((id) => ({ id, no: `ORN-${id}`, status: 'serbest' })), opStatus: {} } } });

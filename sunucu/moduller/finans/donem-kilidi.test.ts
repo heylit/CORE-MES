@@ -183,6 +183,15 @@ describe('finans dönem kilidi (3672, gerçek PostgreSQL)', () => {
     assert.equal(no.durum, 422);
     const serbest = await yaz(`/finans/belgeler/${b.id}/duzelt`, { ...belgeGovdesi(f, ACIK_AY_TARIHI, { belgeNo: 'DNM-1', aciklama: 'Not eklendi' }), surum: guncel });
     assert.equal(serbest.durum, 200, JSON.stringify(serbest.govde));
+    // 4947 LOG-3: numarasız kapanmış belgenin (ödenmiş düzenli ödeme) faturası sonra gelir; numarası bir kez yazılır, sonra o da kilitlenir.
+    const f2 = await firma();
+    const numarasiz = await belge(f2, ACIK_AY_TARIHI, { belgeNo: null });
+    tamam(await odeme(f2, h, ACIK_AY_TARIHI, Number(numarasiz.toplam), [{ belgeId: numarasiz.id, belgeTutari: Number(numarasiz.toplam) }]));
+    const surum = async () => (await vt().tek<{ surum: number }>('SELECT surum FROM finans_belge WHERE id = $1', [numarasiz.id]))?.surum ?? 0;
+    const duzelt = async (fark: Record<string, unknown>) => yaz(`/finans/belgeler/${numarasiz.id}/duzelt`, { ...belgeGovdesi(f2, ACIK_AY_TARIHI, fark), surum: await surum() });
+    assert.equal((await duzelt({ belgeNo: 'DNM-3', kategori: 'hizmet_geliri' })).durum, 422, 'numarayla birlikte kategori değişmez');
+    assert.equal((await duzelt({ belgeNo: 'DNM-3' })).durum, 200);
+    for (const belgeNo of ['DNM-4', null]) assert.equal((await duzelt({ belgeNo })).durum, 422);
   });
   test('DK-07 (N1 kararı): sabit kıymet, tedarikçi alacağı, vergi beyanı, faiz ve bütçe de kilitli ayda değişmez; amortisman geriye oynamaz', async () => {
     // Bu noktada KILITLI (2026-10) kilitlidir (DK-05).

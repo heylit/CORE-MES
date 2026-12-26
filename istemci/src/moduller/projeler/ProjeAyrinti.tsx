@@ -6,7 +6,7 @@ import { Dugme, DurumKutusu, KademeRozeti, Kart, KlasorBaglantisi, Rozet, Sekmel
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { ProjePlani } from '../plan/disari.ts';
-import { ProjeMaliyeti } from '../proje-maliyet/disari.ts';
+import { HEDEF_YUZDESI_ISLEMI, ProjeMaliyeti } from '../proje-maliyet/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { ApqpAc, ProjeApqp, useApqp } from './ApqpSekmesi.tsx';
 import { APQP_YAZ } from './apqp-gorunum.ts';
@@ -36,6 +36,8 @@ export function ProjeAyrinti() {
   const oturum = useOturum();
   const yazabilir = oturum.data?.islemler.includes('projeler.yaz') === true;
   const maliyetGorur = oturum.data?.islemler.includes(MALIYET_ISLEMI) === true;
+  // Maliyeti gören hedefi ve harcananı Maliyet sekmesinde tutarıyla görür; yüzde yalnız görmeyene yazılır.
+  const yuzdeGorur = !maliyetGorur && oturum.data?.islemler.includes(HEDEF_YUZDESI_ISLEMI) === true;
   const emirleriGorur = EMIR_OKUMA_ISLEMLERI.some((i) => oturum.data?.islemler.includes(i) === true);
   const statuYazabilir = useIslemVar(STATU_ISLEMI);
   const [secili, sec] = useState<SekmeAdi>('ozet');
@@ -101,7 +103,7 @@ export function ProjeAyrinti() {
       {YONETIM_SEKMELERI.has(sekme) && (yonetim.isError
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(yonetim.error, 'Proje yönetimi alınamadı')} yenile={() => { void yonetim.refetch(); }} />
         : !y && <DurumKutusu durum="yukleniyor" />)}
-      {y && sekme === 'ozet' && <ProjeOzeti projeId={p.id} yonetim={y} emirleriGorur={emirleriGorur} />}
+      {y && sekme === 'ozet' && <ProjeOzeti projeId={p.id} yonetim={y} emirleriGorur={emirleriGorur} yuzdeGorur={yuzdeGorur} />}
       {y && sekme === 'taslar' && <KilometreTaslari projeId={p.id} yonetim={y} acik={p.durum === 'aktif'} />}
       {y && sekme === 'gecmis' && <StatuGecmisi gecmis={y.statuGecmisi} />}
       {sekme === 'apqp' && <ProjeApqp projeId={p.id} acik={p.durum === 'aktif'} />}

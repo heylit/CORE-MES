@@ -9,7 +9,7 @@ import { hazirLotDusumu, type AgacLotlari, type HazirLot, type UretimArzi } from
 // ürün ağacıyla (agaclar) yaprağa açılır ve açılan satın alınan malzeme aynı tüketim anıyla ihtiyaca eklenir (MRP raporuyla aynı kural).
 
 // Satın alınan katalog türleri (eksik-stok-kurallar HAM_TURLER ile aynı küme): yarı mamul ve mamul üretilir, ihtiyacı satın almaya gitmez.
-const SATIN_ALINAN_TURLER: ReadonlySet<string> = new Set(['hammadde', 'ticari_mal']);
+export const SATIN_ALINAN_TURLER: ReadonlySet<string> = new Set(['hammadde', 'ticari_mal']);
 const ESIK = 1e-9;
 export const EN_COK_EMIR = 200;
 

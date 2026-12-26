@@ -4,6 +4,7 @@ import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { yineDeKaydet } from '../../test-ortak.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Belge, Cek, Odeme } from '#paylasilan/sozlesme/finans.ts';
@@ -29,7 +30,7 @@ describe('dövizli kayıtta kur (gerçek PostgreSQL)', () => {
     return { durum: c.statusCode, govde: c.json() as T };
   }
   const tamam = <T>(c: Cevap<T>): T => { assert.equal(c.durum, 200, JSON.stringify(c.govde)); return c.govde; };
-  const belge = (ek: Record<string, unknown>) => yaz<{ belge: Belge }>('/finans/belgeler/ekle',
+  const belge = (ek: Record<string, unknown>) => yineDeKaydet((g) => yaz<{ belge: Belge }>('/finans/belgeler/ekle', g),
     { yon: 'gider', tur: 'fatura', kategori: 'mal_alimi', firmaId: firma, belgeTarihi: '2026-10-10', vade: '2026-11-10', tutar: 100, kdvOrani: 20, ...ek });
 
   before(async () => {

@@ -11,14 +11,15 @@ import { fasonKararKaldirYaz } from '../maliyet/yazmalar.ts';
 import { kovaBasi, tedarikTerminiSatirlari, tedarikciAdi, tlYaz } from '../malzeme/kurallar.ts';
 import { gerekenGun, talepEdilebilir, type MalzemeListeSatiri } from '../malzeme/liste.ts';
 import type { MalzemeDurumu } from '../malzeme/plan-kancasi.ts';
+import { VERILEN_OKUNAMADI } from '../malzeme/kalan.ts';
 import { TerminGirdisi } from '../malzeme/TedarikTermini.tsx';
 import { gunlukTuketim } from '../malzeme/toplu-talep.ts';
-import { Bilgi } from '../ortak/sayfa/Sayfa.tsx';
+import { Bilgi, Uyari } from '../ortak/sayfa/Sayfa.tsx';
 import { FasonGunuFormu } from '../satis/FasonGunuFormu.tsx';
 import { fasonGunYazisi, type FasonGunu } from '../satis/nedenler.ts';
 import { gunYaz } from '../siparis/kurallar.ts';
 import type { TedarikVerisi } from './kanca.ts';
-import { baslamamisEksik, fasonKararlari, miktarYaz, sonGelisGunu, type TedarikKaydi } from './kurallar.ts';
+import { fasonKararlari, miktarYaz, sonGelisGunu, type TedarikKaydi } from './kurallar.ts';
 
 const ESIK = 1e-9;
 const GUN = 24;
@@ -41,30 +42,28 @@ export function malzemeNedeni(v: Pick<TedarikVerisi, 'D' | 'emirNo'>, m: Malzeme
 }
 
 function MalzemeAyrintisi({ m, d, v, o }: { m: MalzemeListeSatiri; d: MalzemeDurumu; v: TedarikVerisi; o: PlanlamaEkranOzellikleri }) {
-  const { D, simdi, talepler } = v; const g = (t: number | null): string => (t === null ? '—' : gunYaz(D, t)); const q = (n: number): string => miktarYaz(d, n, m.kod); const stok = d.stok(m.kod);
+  const { D, simdi, talepler } = v; const g = (t: number | null): string => (t === null ? '—' : gunYaz(D, t)); const q = (n: number): string => miktarYaz(d, n, m.kod); const farkliBirim = v.dusulemeyen.get(m.kod); const stok = d.stok(m.kod); const yolda = stok === null ? 0 : d.yolda(m.kod);
   const kart = d.k.malzemeler.find((x) => x.kod === m.kod); const fiyat = kart?.birimFiyat; const talep = talepler?.get(m.kod) ?? 0; const acik = m.alimlar.filter((r) => r.src !== null);
   const kartTedarikcisi = typeof kart?.tedarikci === 'string' && kart.tedarikci !== '' ? kart.tedarikci : null; const ted = m.tedarikci ?? kartTedarikcisi;
   const gunler = useMemo(() => {
     const bas = kovaBasi(d.taban, 'gun', simdi);
     return [...(gunlukTuketim({ satirlar: d.plan.satirlar.filter((s) => s.kod === m.kod), taban: d.taban, simdi, bas, bit: bas + 13 * GUN, stok: d.stok, talep: () => talep }).satirlar[0]?.gunler ?? [])].sort(([a], [b]) => a - b);
   }, [d, m.kod, simdi, talep]);
-  // Plana girmemiş açık emirleri de sayan sunucu hesabı; yetki ya da uç yoksa satır çizilmez.
+  // Plana girmemiş açık emirleri de sayan sunucu hesabı; eksikten büyükse yazar, yetki ya da uç yoksa satır çizilmez. Açık talebi düşmez.
   const mrp = useQuery({ queryKey: ['plan', 'mrp-ihtiyaci'], queryFn: () => api.get<MrpIhtiyaciCevabi>('/plan/mrp-ihtiyaci'), retry: false, staleTime: 60_000 });
-  const tum = mrp.data?.satirlar.find((r) => String(r.malzeme.id) === m.kod)?.net ?? null;
-  const hazir = baslamamisEksik(d, m.kod);
+  const net = mrp.data?.satirlar.find((r) => String(r.malzeme.id) === m.kod)?.net ?? null; const tum = net === null ? null : net - talep;
   const termin = talepEdilebilir(m.kod) ? tedarikTerminiSatirlari(D, m.alimlar)[0] ?? null : null;
   const terminYazisi = termin?.termin == null ? 'girilmemiş' : `${termin.termin.slice(8, 10)}.${termin.termin.slice(5, 7)}`;
   return (
     <>
       <p>{malzemeNedeni(v, m)}</p>
-      {m.eksik - hazir > ESIK && <p className="tc-yp-soluk">{`Eksiğe başlamış işler de girer. Yalnız başlamamış işler sayılınca ${hazir > ESIK ? q(Math.ceil(hazir - ESIK)) : 'eksik yok'}; Toplu talep hazırla bu miktarı kullanır.`}</p>}
       <Bilgi l={[
         ['İlk gerektiği gün', g(m.ilkIhtiyac)], ...(m.eksik > ESIK ? [['Stoğun yetmediği gün', g(gerekenGun(m))] as const] : []),
         ...(m.enGecSiparis === null ? [] : [['En geç satın alma günü', g(m.enGecSiparis)] as const]),
-        ['Eksik', m.eksik > ESIK ? q(Math.ceil(m.eksik)) : 'yok'], ...(talep > ESIK ? [['Açık talep', q(talep)] as const] : []), ['Yolda', m.gelen > ESIK ? q(m.gelen) : 'yok'], ['Stokta', stok === null ? 'bilinmiyor' : q(stok)],
+        ['Eksik', m.eksik > ESIK ? q(Math.ceil(m.eksik)) : 'yok'], ...(talep > ESIK ? [['Açık talep', q(talep)] as const] : []), ...(farkliBirim === undefined ? [] : [['Birimi farklı açık talep', `${farkliBirim}, eksikten düşülmedi`] as const]), ['Yolda', m.gelen > ESIK ? q(m.gelen) : 'yok'], ['Stokta', stok === null ? 'bilinmiyor' : q(Math.max(0, stok - yolda))], ...(yolda > ESIK ? [['Kabulde ya da fasonda', q(yolda)] as const] : []),
         ['Tedarikçi', ted === null ? '—' : tedarikciAdi(D, ted)],
         ...(o.yetki.maliyetOku && m.eksik > ESIK ? [['Eksiğin tutarı', typeof fiyat === 'number' ? tlYaz(fiyat * Math.ceil(m.eksik)) : 'Fiyat eksik'] as const] : []),
-        ...(tum === null ? [] : [['Stok ve işlere verilen düşülünce alınacak', q(tum)] as const]),
+        ...(tum === null || tum <= m.eksik + ESIK ? [] : [['Plana girmemiş işler ve emniyet stoğu dahil eksik', q(tum)] as const]),
         ...(termin !== null && !o.yetki.planYaz ? [['Tedarikçinin geliş günü', terminYazisi] as const] : []),
       ]} />
       {termin !== null && o.yetki.planYaz && (
@@ -113,6 +112,7 @@ export function TedarikPaneli({ x, v, o, talepAc, talepBekler }: { x: TedarikKay
     <>
       <p className="tc-yps-durum" data-ton={x.ton}>{x.durum}</p>
       <p className="tc-yp-soluk">{x.alt}{x.alt === '' ? '' : '. '}{x.ayrinti}.</p>
+      {x.m !== undefined && v.d?.k.kalan === null && <Uyari>{VERILEN_OKUNAMADI}</Uyari>}
       {x.eylem === 'talep' && talepAc !== null && <div className="tc-yp-eylemler"><Dugme tur="birincil" simge="plus" disabled={talepBekler} onClick={() => { talepAc([x]); }}>Satın alma talebi aç</Dugme></div>}
       {x.m !== undefined && v.d !== null && <MalzemeAyrintisi m={x.m} d={v.d} v={v} o={o} />}
       {x.f !== undefined && <FasonAyrintisi x={x.f} v={v} o={o} />}

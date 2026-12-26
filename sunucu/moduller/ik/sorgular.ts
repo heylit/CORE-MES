@@ -537,8 +537,17 @@ export function kisilerinDepartmanSatirlari(db: Db, kisiIdleri: readonly number[
   );
 }
 
+export const departmanKimlikleri = (db: Db) => db.sorgu<{ no: number; kimlik: string }>('SELECT no, kimlik FROM ik_departman');
 export function departmanSatirlari(db: Db): Promise<{ no: number; ad: string }[]> {
   return db.sorgu<{ no: number; ad: string }>('SELECT no, ad FROM ik_departman WHERE NOT iptal ORDER BY ad, no');
+}
+
+// Departmanın yöneticisi İK kaydındaki kişidir; işten ayrılan yönetici sayılmaz.
+export function yonetilenDepartmanSatirlari(db: Db, kisiId: number): Promise<{ no: number; ad: string }[]> {
+  return db.sorgu<{ no: number; ad: string }>(
+    `SELECT d.no, d.ad FROM ik_departman d JOIN ik_personel y ON y.no = d.yonetici_no
+      WHERE y.kisi_id = $1 AND NOT d.iptal AND NOT y.iptal AND (y.cikis_tarihi >= current_date OR (y.cikis_tarihi IS NULL AND y.durum IS DISTINCT FROM 'Ayrıldı'))
+      ORDER BY d.ad, d.no`, [kisiId]);
 }
 
 export interface PersonelKartiSatiri {

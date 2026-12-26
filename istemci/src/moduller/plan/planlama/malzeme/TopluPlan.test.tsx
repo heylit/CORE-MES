@@ -19,7 +19,7 @@ function Talep() { gelen = useLocation().state as { taslak: PlanOnTalep[] }; ret
 function ciz(ek: Partial<TopluPlanOzellikleri> = {}) {
   gelen = null;
   const oz: TopluPlanOzellikleri = {
-    satirlar: SATIRLAR, taban: TABAN, simdi: 1, dar: false, stok: (k) => (k === '11' ? 60 : 900), malzemeAdi: (k) => (k === '11' ? 'ORN Cubuk' : 'ORN Civata'),
+    satirlar: SATIRLAR, taban: TABAN, simdi: 1, dar: false, yolda: () => 0, stok: (k) => (k === '11' ? 60 : 900), malzemeAdi: (k) => (k === '11' ? 'ORN Cubuk' : 'ORN Civata'),
     birim: () => 'kg', kart: (k) => ({ kod: `HM-ORN-${k}`, birim: k === '11' ? 'kg' : 'adet' }), emirNo: (j) => `UE-${j}`, talepAcar: true, talepler: new Map(),
     durum: (k) => (k === '11' ? 'verilmeli' : 'stokta'), gelisler: () => new Map(), siparisGunu: () => null, orta: false, ayrinti: () => undefined, ...ek,
   };

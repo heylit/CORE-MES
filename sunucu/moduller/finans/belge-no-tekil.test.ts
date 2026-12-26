@@ -9,6 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import { gocleriUygula } from '#cekirdek/goc.ts';
 import { testSemasiAc, testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { yineDeKaydet } from '../../test-ortak.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Belge } from '#paylasilan/sozlesme/finans.ts';
@@ -107,7 +108,7 @@ describe('finans belge no tekilliği (243 a, gerçek PostgreSQL)', () => {
     return { durum: c.statusCode, govde: c.json() as T };
   }
   type Cevap = { belge: Belge; kod: string; mesaj: string; alan?: string };
-  const ekle = (g: Record<string, unknown>) => istek<Cevap>('/finans/belgeler/ekle', {
+  const ekle = (g: Record<string, unknown>) => yineDeKaydet((x) => istek<Cevap>('/finans/belgeler/ekle', x), {
     yon: 'gider', kategori: 'mal_alimi', firmaId: firma, belgeTarihi: '2026-10-05', vade: '2026-11-05', tutar: 1000, kdvOrani: 20, ...g,
   });
   const tamam = (c: { durum: number; govde: Cevap }): Belge => { assert.equal(c.durum, 200, JSON.stringify(c.govde)); return c.govde.belge; };

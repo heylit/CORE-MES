@@ -263,6 +263,18 @@ export const planlamaCalismasiCevabi = z.object({
   satinAlmaEki: satinAlmaEkiCevabi.nullable().optional(),
 });
 
+// Planlama ekranının malzeme hesabı (5195). `emirler`: açık emrin henüz verilmemiş malzemesi (brüt ihtiyaç eksi işe verilen; bölünen işte üst emrin
+// çektiği partiden istenmez), malzeme ve adım başına; tamamı verilmiş adım 0 kalanla gelir, ihtiyacı hesaplanamayan emir listede
+// yoktur. `dugum` çok katmanlı emrin alt düğümünün yolu, kökte null. `stok`: malzemenin yeniden alınmayacak miktarı; `serbest` kullanılabilir
+// olan, `yolda` kabulde kalite bekleyen ve işin adıyla fasonda duran. İki sayı aynı anın okumasıdır: sayım malzemeyi stoktan düşürüp işe yazar.
+// Stoğu okuyamayana ikisi de null.
+export const malzemeKalaniCevabi = z.object({
+  emirler: z.record(z.string(), z.array(z.object({
+    kod: kimlikMetni, dugum: z.string().nullable(), opNo: z.number().int(), kalan: z.number().nonnegative(),
+  }).strict())).nullable(),
+  stok: z.record(z.string(), z.object({ serbest: z.number(), yolda: z.number() }).strict()).nullable(),
+}).strict();
+
 // Planlama değerlendirmesi (Soru 357 a): planlama sayfasının tarayıcıda motoru koşturan kartları sunucuda hesaplanır. Uç yalnız okur:
 // kayıtlı ve sunucuda birleşmiş çalışmayla (288 a) planlar kurulur ve karşılaştırılır, sonuç döner; hiçbir kayıt yazılmaz. Ekran çalışma
 // göndermez, neyin deneneceğini gönderir; `surum` çalışma kaydının sürümü değilse hesap yapılmaz (409). Saatler çalışmanın ekseninde
@@ -471,6 +483,7 @@ export type TaslaktanCalismayaCevabi = z.output<typeof taslaktanCalismayaCevabi>
 export type CalismaGeriAlCevabi = z.output<typeof calismaGeriAlCevabi>;
 export type DurumCevabi = z.output<typeof durumCevabi>;
 export type KapasiteCevabi = z.output<typeof kapasiteCevabi>;
+export type MalzemeKalaniCevabi = z.output<typeof malzemeKalaniCevabi>;
 export type SatinAlmaEkiCevabi = z.output<typeof satinAlmaEkiCevabi>;
 export type DegerlendirmeIstegi = z.output<typeof degerlendirmeIstegi>;
 export type DegerlendirmeSonucu = z.output<typeof degerlendirmeSonucu>;

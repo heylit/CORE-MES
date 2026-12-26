@@ -368,3 +368,7 @@ export async function logoBelgeBasliklari(
 
 // 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
 export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';
+
+// 4947: yıl bütçesi onaylanınca birimlerin eski tutarı önceki yılın kaydı olur (kablolamada finansın onayına bağlanır).
+export const butceKaydiAl = (db: Db, onaylananYil: number, bugun: string): Promise<void> => servis.butceKaydiAl(db, onaylananYil, bugun);
+export { alimButceDagilimi } from './butce-dagilimi.ts';

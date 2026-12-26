@@ -10,7 +10,7 @@ import { TerminGirdisi } from '../malzeme/TedarikTermini.tsx';
 import { isAdi } from '../ortak/emir-no.ts';
 import { gunYaz } from '../siparis/kurallar.ts';
 import type { TedarikVerisi } from './kanca.ts';
-import { eksigiFarkli, fasonKararlari, miktarYaz } from './kurallar.ts';
+import { fasonKararlari } from './kurallar.ts';
 import '../malzeme/malzeme.css';
 
 // Üç nokta menüsünün pencereleri; yalnız açılınca yüklenir. Hesapları bugünkü ekranlarındır.
@@ -60,11 +60,9 @@ export default function AracPenceresi({ arac, v, o, kapat, malzemeAc }: { arac: 
     <MalzemePlaniGorunumu calisma={v.c} emirNo={v.emirNo} emirler={o.depo.durum?.emirler ?? o.depo.receteRotaKaydi} maliyetOku={o.yetki.maliyetOku} calismaSurumu={o.depo.calismaSurumu} talepler={v.talepler}
       terminYazar={o.yetki.planYaz} yenile={o.yenile} yalniz={yalniz} ayrintiGoster={malzemeAc} />
   );
-  const farkli = v.d === null ? [] : eksigiFarkli(v.d);
   const adi = (kod: string): string => v.d?.ad(kod) ?? '';
   return (
     <Pencere acik kapat={kapat} baslik={ARAC_ADI[arac]} tur="yan">
-      {arac === 'toplu' && farkli.length > 0 && <p className="tc-ypt-fark" role="note">{`Bu pencere yalnız başlamamış işleri sayar. Listedeki eksik başlamış işleri de sayar: ${farkli.slice(0, 3).map((m) => `${v.d?.kod(m.kod) ?? m.kod} ${v.d === null ? '' : miktarYaz(v.d, Math.ceil(m.eksik), m.kod)}`).join(', ')}${farkli.length > 3 ? ` ve ${String(farkli.length - 3)} malzeme daha` : ''}.`}</p>}
       {arac === 'toplu' ? plan('matris') : arac === 'butce' ? plan('butce')
         : arac === 'one-cek' ? <div className="tc-pyz"><OneCekme surum={o.depo.calismaSurumu} malzemeAdi={adi} pencerede={{ kod: (no) => v.d?.kod(no) ?? no, emirNo: v.emirNo }} /></div>
           : arac === 'karar' ? <Kararlar v={v} o={o} />

@@ -19,3 +19,7 @@
   .tc-logo-sl-kur td, .tc-logo-sl-kur td:first-child, .tc-logo-sl-kur td:nth-child(2) { padding: 0; border: 0; text-align: left; }
   .tc-logo-sl-kur td[data-l]::before { content: attr(data-l); display: block; font-size: var(--yazi-xs); color: var(--muted); }
 }
+.tc-logo-gitmeyen { display: flex; flex-direction: column; min-width: 0; overflow-wrap: break-word; }
+/* Telefonda tablo hep karta geçsin: metin kısa olsa da üç sütun 360'a sığmaz sayılır. */
+.tc-logo-gitmeyen-adim { min-width: calc(var(--dokunma) * 4); }
+.tc-logo-gitmeyen a { color: var(--done); text-decoration: underline; }
