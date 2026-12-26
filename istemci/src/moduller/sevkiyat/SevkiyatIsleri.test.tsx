@@ -312,6 +312,23 @@ describe('Sevkiyat işleri: araç ve depo', () => {
     await waitFor(() => expect(adres()).toBe(`/sevkiyat?tarih=${BUGUN}`));
   });
 
+  it('K17: yoldaki işin düğmesi aracının dönüş penceresini kendi gününde açar; kabul menüye iner, okuyan düğmeyi görmez', async () => {
+    const gelen = satir({ anahtar: 'kalem:47', kalemId: 47, kaynak: 'alim', yon: 'gelis', asama: 'depoda', durum: 'yolda', siparisNo: 'DENEME-SA-47', tasima: 'biz', is: { ...is(12), durum: 'yolda' }, arac: { ...ARAC, onayli: true } });
+    const istekler = sunucuKur({ ...SEVKIYATCI, islemler: [...SEVKIYATCI.islemler, ...DEPOCU.islemler] }, [gelen]);
+    await ac();
+    fireEvent.click(within(sat('DENEME-SA-47')).getByRole('button', { name: 'Sonucu gir' }));
+    await screen.findByRole('dialog', { name: /dönüş sonuçları$/ });
+    expect(istekler.some((i) => i.yol === `/sevkiyat/planlar/${BUGUN}`)).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    await menudenSec('DENEME-SA-47', 'Kabul et');
+    await waitFor(() => expect(adres()).toBe('/stok/mal-kabul?sevkKalemi=47'));
+    expect(yazmalar(istekler)).toHaveLength(0);
+    cleanup();
+    sunucuKur(OKUYUCU, [gelen]);
+    await ac();
+    expect(screen.queryByRole('button', { name: 'Sonucu gir' })).toBeNull();
+  });
+
   it('EM-6 (kart 1842): Etiket Merkezi\'ni gören giden ürünün koli etiketini oradan açar; fasonda öğe yok', async () => {
     sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.etiket-merkezi'] });
     await ac();
@@ -369,7 +386,7 @@ describe('Sevkiyat işleri: yeni iş', () => {
     expect((form.getByLabelText(/yer ya da adres/) as HTMLInputElement).value).toBe('ORN Sanayi 12');
     // Son işi de "bir malzeme daha" ile kaydeden boş formdan araç seçimine geçebilir.
     expect(screen.queryByRole('button', { name: 'Vazgeç' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydedilen 1 işe araç seç' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydedilen 1 işle devam et' }));
     await waitFor(() => expect(screen.queryByRole('form', { name: 'Yeni iş' })).toBeNull());
     expect(yazmalar(istekler)).toHaveLength(1);
   });
