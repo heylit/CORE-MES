@@ -1,3 +1,4 @@
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import { kisaTarih } from '../bicim.ts';
 import { firmaEtiketi, sayi, type HazirVeri } from '../donustur.ts';
@@ -31,6 +32,10 @@ export function suzgecSayilari(tx: readonly Islem[], bugun: string): Record<Kayi
 // Satırın fatura no'su belgesindendir; avans, ödeme ve mahsup satırında yoktur (null).
 export type FaturaNosu = (t: Islem) => string | null;
 export const faturaNosu = (V: HazirVeri): FaturaNosu => (t) => (t._belgeId === undefined ? null : V.belgeById.get(t._belgeId)?.belgeNo ?? null);
+
+// Aynı belgenin parça satırları belgenin izini, avans satırı ödemenin izini gösterir.
+export const kayitIzi = (V: HazirVeri, t: Islem): KayitIzi | undefined =>
+  (t._belgeId !== undefined ? V.belgeById.get(t._belgeId)?.iz : t._odemeId !== undefined ? V.odemeById.get(t._odemeId)?.iz : undefined);
 
 // Arama cari, fatura no, açıklama ve kategoride, Türkçe küçük harfle.
 export function kayitlariSuz(tx: readonly Islem[], suzgec: KayitSuzgeci, arama: string, bugun: string, no: FaturaNosu): Islem[] {

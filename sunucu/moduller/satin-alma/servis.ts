@@ -48,6 +48,7 @@ import { operasyonTipleri } from '../istasyonlar/disari.ts';
 import { emirBaglami, kalemBaglamlari, kalemEmirleri } from './alternatif-baglami.ts';
 import { siparisFazlalari } from './fazla.ts';
 import { siparisFasonlari, siparisFasonToplamlari } from './siparis-fason.ts';
+import { siparisIzleri, talepIzleri, teklifIzleri } from './kayit-izi.ts';
 import { bildirimGonder, bildirimKapat, kalanGun, kararMetni, kisiIsEpostalari, type EpostaEki, type KademeKaydi } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { departmanListesi, resmiTatilGunleri } from '../ik/disari.ts';
@@ -431,7 +432,7 @@ export async function acilis(db: Db, k: Kullanici): Promise<AcilisCevabi> {
     // teklifi satın almayı yazan ister; formu o basar. Onay formunu onaylayan da basar: ona şablon değil yalnız bant gider (4454 D3).
     ...(form ? { onayFormuBandi: onayFormuBandi(form.icerik) } : {}),
     ...(form && k.islemler.includes(ISLEM.yaz) ? { teklifIstekFormu: form } : {}),
-    ...(tam ? { siparisFasonlari: await siparisFasonToplamlari(db) } : {}),
+    ...(tam ? { siparisFasonlari: await siparisFasonToplamlari(db), siparisIzleri: await siparisIzleri(db, talepler), teklifIzleri: await teklifIzleri(db, talepler) } : {}),
   };
 }
 const ayarGorunumu = (k: Kullanici, a: AyarlarCikisi): AyarlarCikisi => (fiyatGorurMu(k.islemler) ? a : fiyatsizAyar(a));
@@ -828,6 +829,7 @@ export async function taleplerim(db: Db, k: Kullanici, sinir: number, kapsam: 'b
   const incelemeler = await talepIncelemeleri(db, talepler);
   const sayilar = await s.talepSayilari(db, talepler.map((t) => t.id));
   const dortGoz = await sistemAyariOku(db, 'satin-alma.dort-goz');
+  const izler = await talepIzleri(db, talepler);
   const taban = gorunenler.map((t) => talebim(t, baglar, karsiliklar, ozellikler, kabuller, sartli, siparisTerminleri, gelenler));
   const musteriTerminleri = await kalemMusteriTerminleri(db, taban);
   const duzenlemeler = await duzenlemeEkleri(db, k, talepler);
@@ -836,7 +838,7 @@ export async function taleplerim(db: Db, k: Kullanici, sinir: number, kapsam: 'b
       const b = { ...musteriTerminli(taban[i]!, musteriTerminleri), ...duzenlemeler.get(t.id),
         statu: tamTalepStatusu(t, t.birlesme == null ? undefined : birlesenler.get(t.birlesme.talepId)), ...talepEkAlanlari(t, gorunenler[i]!, k, birlesenler, baglar, dortGoz), proje: projeler.get(t.id) ?? null,
         inceleme: incelemeler.get(t.id) ?? null, ...(sayilar.has(t.id) ? { sayi: sayilar.get(t.id)! } : {}) };
-      return b.benim ? b : baskasininTalebi(b, k.islemler);
+      return { ...(b.benim ? b : baskasininTalebi(b, k.islemler)), iz: izler[i]! };
     }),
     toplam: satirlar.length,
   };

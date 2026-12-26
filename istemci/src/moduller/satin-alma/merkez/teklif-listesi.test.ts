@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PurchaseRequest, Quote } from './tipler.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { BASLIK_AD_ENCOK, kisaFirmaAdi, teklifListesi, teklifSatiri } from './teklif-listesi.ts';
+import { BASLIK_AD_ENCOK, izleriTopla, kisaFirmaAdi, teklifListesi, teklifSatiri } from './teklif-listesi.ts';
 
 // 4418 madde 2-3: Teklifler listesinde talep başına tek satır; sayılar teklif ve isteklerden, "bugün" parametreyle sabit.
 const BUGUN = '2026-12-10';
@@ -21,6 +21,25 @@ const talep = (ek: Partial<PurchaseRequest> = {}): PurchaseRequest => ({
   rfqs: [], quotes: [], log: [], createdAt: 1, award: null, ...ek,
 } as PurchaseRequest);
 const istek = (firma: string, son: string) => ({ supplierId: firma, sentAt: '2026-12-01', dueDate: son });
+
+describe('izleriTopla (5047)', () => {
+  const iz = (acan: string | null, gun: string | null, duzenleyen?: [string, string]) => ({
+    acan: { ad: acan, zaman: gun && `2026-12-${gun}T08:00:00Z` }, duzenleyen: duzenleyen ? { ad: duzenleyen[0], zaman: `2026-12-${duzenleyen[1]}T08:00:00Z` } : null,
+  });
+  const adlar = (...l: ReturnType<typeof iz>[]) => { const t = izleriTopla(l); return t && [t.acan.ad, t.duzenleyen?.ad ?? null]; };
+
+  it('ilk açılan teklifin açanı; sonraki açılış da düzenlemedir, en yenisi yazılır', () => {
+    expect(adlar(iz('B', '05'), iz('A', '03', ['C', '04']))).toEqual(['A', 'B']);
+    expect(adlar(iz('B', '05'), iz('A', '03', ['C', '06']))).toEqual(['A', 'C']);
+  });
+  it('aynı kayıtta girilen iki teklif düzenleme sayılmaz; teklif yoksa iz yok', () => {
+    expect(adlar(iz('A', '03'), iz('A', '03'))).toEqual(['A', null]);
+    expect(adlar()).toBeNull();
+  });
+  it('defterden eski teklif varsa ilk açan bilinmez, uydurulmaz', () => {
+    expect(adlar(iz('B', '05'), iz(null, null))).toEqual([null, 'B']);
+  });
+});
 
 describe('teklifSatiri (4418)', () => {
   it('fiyat alınan, cevaplayan/sorulan ve elle girilen teklif; siparişten doğan teklif sayılmaz', () => {

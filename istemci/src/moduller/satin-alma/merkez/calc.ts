@@ -1,5 +1,6 @@
 import { onayiKalkti, sonTalepOnayi } from "./talep-onayi.ts";
 import { vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
+import type { KayitIzi } from "#paylasilan/kayit-izi.ts";
 import type { OnaysizTedarikci, SiparisGrubuOzeti, SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisDegerlendirmesi } from "#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts";
 import { TALEP_STATU_ADLARI } from "#paylasilan/sozlesme/talep-statu-sabitleri.ts";
@@ -761,6 +762,8 @@ export interface SiparisSatiri {
   fason: SiparisFasonOzeti | null;
   /** 4509: değerlendirme bekliyor mu, kaydı ve pencere önerisi; onaylanmış kararda null. */
   degerlendirme: SiparisDegerlendirmesi | null;
+  /** 5047: siparişi açan ve son düzenleyen; onaylanmış kararda null. */
+  iz: KayitIzi | null;
   onaysizTedarikci: OnaysizTedarikci | null;
 }
 /** Verilmiş her sipariş bir satır. Geciken ve "bu hafta" tanımları iş kutusuyla aynıdır (2425): bitmemiş teslim, termin bugünden önce
@@ -808,6 +811,7 @@ export function siparisListesi(bugun: string = todayStr()): SiparisSatiri[] {
       sebep: r.sebep ?? null, fason: onaylandi ? null : S.siparisFasonlari?.get(`${r.id}:${o.qid}`) ?? null,
       teslimVar: teslim !== "" || hatlar.some((l) => (l.received ?? 0) !== 0 || (l.iade ?? 0) > 0),
       degerlendirme: onaylandi ? null : o.degerlendirme,
+      iz: onaylandi ? null : S.siparisIzleri?.get(`${r.id}:${o.qid}`) ?? null,
       onaysizTedarikci: onaylandi ? null : o.onaysizTedarikci,
     };
   }));

@@ -7,7 +7,7 @@ import {
 import type {
   DegisiklikListeCevabi, DegisiklikSatiri, EmirCevabi, EtkiOnizlemeCevabi, TalepCevabi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, SayfaBasligi, Secim, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, SayfaBasligi, Secim, Tablo, kayitIziSutunu, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -92,10 +92,11 @@ const SUTUNLAR: readonly Sutun<DegisiklikSatiri>[] = [
     csv: (s) => (s.gecerlilik === null ? '' : gecerlilikMetni(s.gecerlilik)), kes: true,
   },
   { anahtar: 'durum', baslik: 'Bekleme', hizala: 'sag', kirilmaz: true, hucre: (s) => <BeklemeRozeti s={s} />, csv: (s) => `${s.yasIsGunu}/${s.hedefIsGunu}`, kartRozet: true },
+  kayitIziSutunu((s) => s.iz),
 ];
 
 // Panel açıkken liste daralır: ayrıntısı panelde olan sütunlar gizlenir.
-const PANELDE_GIZLI = new Set(['sinif', 'aciliyet', 'gecerlilik']);
+const PANELDE_GIZLI = new Set(['sinif', 'aciliyet', 'gecerlilik', 'kayitIzi']);
 const PANELLI_SUTUNLAR = SUTUNLAR.filter((x) => !PANELDE_GIZLI.has(x.anahtar));
 
 const HEDEF_SIRASI: readonly KararHedefi[] = ['emir', 'stok', 'partisiz_stok', 'siparis_satiri'];

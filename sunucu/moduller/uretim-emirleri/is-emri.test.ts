@@ -252,6 +252,30 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.ok((await ac([adim(1, { tur: 'makine', id: makine }), adim(2, { tur: 'fason', id: firmaId })])).uretimEmriId > 0);
   });
 
+  test('5047: operatör ara adımı bitirince emir öbür istasyona geçer ama düzenlenmiş sayılmaz; planlamacının adı kalır', async () => {
+    const [ist1, ist2] = [await istasyonKur(), await istasyonKur()];
+    const { uretimEmriId: id } = await ac([adim(1, { tur: 'makine', id: await makineKur(ist1) }), adim(2, { tur: 'makine', id: await makineKur(ist2) })]);
+    const duzenleyen = async () => emirAyrintiCevabi.parse((await istek('planlama_proje', 'GET', `/uretim-emirleri/${id}`)).govde).emir.iz?.duzenleyen;
+    const satirdaki = async () => (await o().vt.tek<{ istasyon_id: number }>('SELECT istasyon_id FROM uretim_emri WHERE id = $1', [id]))?.istasyon_id;
+    const adimiBitir = async () => {
+      assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 10 })).durum, 200);
+      await ilkParcaOnay(id);
+      const c = await terminal(`/${id}/bitir`, {});
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    };
+    assert.equal(await satirdaki(), ist1);
+    await adimiBitir();
+    assert.equal(await satirdaki(), ist2, 'emir sonraki adımın istasyonuna geçti');
+    assert.equal(await duzenleyen(), null, 'yalnız operatör dokundu');
+    await o().sahip.tx(async (db) => {
+      await db.sorgu("SELECT set_config('tmiv2.kisi_id', $1, true)", [String(kim('planlama_proje').id)]);
+      await db.sorgu('UPDATE uretim_emri SET oncelik = oncelik + 1, surum = surum + 1 WHERE id = $1', [id]);
+    });
+    await adimiBitir();
+    assert.equal((await duzenleyen())?.ad, 'Deneme planlama_proje');
+  });
+
   test('terminal: iş emri biter, emir sıradakine geçer; sayaç iş emri başına sıfırdan başlar; fason operatörle başlamaz; son iş emri emri bitirir', async () => {
     const ist1 = await istasyonKur();
     const ist3 = await istasyonKur();

@@ -120,6 +120,38 @@ export function listeSatirlari<T>(db: Db, ad: ListeAdi, kapsam: ListeKapsami, di
   return db.sorgu<T>(`SELECT ${l.secim} FROM ${l.kaynak} WHERE ${kapsamKosulu(l.iptal, kapsam)} ORDER BY ${l.sira} LIMIT $1 OFFSET $2`, [dilim.sinir, dilim.atla]);
 }
 
+// "Açan / düzenleyen" sütununun kaynağı (5047). İptal son dokunuştur. Ödemenin düzeltmesi yoktur, yalnız iptal edilir.
+const IZ_TABLOLARI = {
+  belge: { tablo: 'finans_belge', kisi: 'coalesce(iptal_eden_id, guncelleyen_id)', zaman: 'coalesce(iptal_zamani, guncelleme)' },
+  odeme: { tablo: 'finans_odeme', kisi: 'iptal_eden_id', zaman: 'iptal_zamani' },
+  cek: { tablo: 'finans_cek', kisi: 'guncelleyen_id', zaman: 'guncelleme' },
+  // Faiz oranı düzeltilmez, yenisi girilir.
+  oran: { tablo: 'finans_oran', kisi: 'NULL::int', zaman: 'NULL::timestamptz' },
+} as const satisfies Partial<Record<ListeAdi, { tablo: string; kisi: string; zaman: string }>>;
+export type IzliListe = keyof typeof IZ_TABLOLARI;
+export const izliListeMi = (ad: ListeAdi): ad is IzliListe => ad in IZ_TABLOLARI;
+// Düzelteni satırında tutmayan tablolar: açan satırdan, düzenleyen değişiklik defterinden okunur.
+export interface FinansAcani { acanId: number; acilis: string }
+export function finansAcanlari(db: Db, tablo: 'finans_hesap' | 'finans_sabit_kiymet', idler: readonly number[]): Promise<(FinansAcani & { id: number })[]> {
+  return db.sorgu(`SELECT id, olusturan_id AS "acanId", ${zamanMetni('olusturma')} AS acilis FROM ${tablo} WHERE id = ANY($1::int[])`, [idler]);
+}
+export function kdvAcanlari(db: Db): Promise<(FinansAcani & { oran: string; gecerlilikBaslangic: string })[]> {
+  return db.sorgu(`SELECT oran, ${tarihMetni('gecerlilik_baslangic')} AS "gecerlilikBaslangic", olusturan_id AS "acanId", ${zamanMetni('olusturma')} AS acilis FROM finans_kdv_orani`);
+}
+export interface FinansIzi { id: number; acanId: number; acilis: string; duzenleyenId: number | null; duzenleme: string | null }
+export function finansIzleri(db: Db, ad: IzliListe, idler: readonly number[]): Promise<FinansIzi[]> {
+  const t = IZ_TABLOLARI[ad];
+  return db.sorgu<FinansIzi>(`SELECT id, olusturan_id AS "acanId", ${zamanMetni('olusturma')} AS acilis, ${t.kisi} AS "duzenleyenId", ${zamanMetni(t.zaman)} AS duzenleme
+     FROM ${t.tablo} WHERE id = ANY($1::int[])`, [idler]);
+}
+
+// Kur çiftinin kimliği yoktur: para birimi ve gündür.
+export const kurIzleri = (db: Db, ciftler: readonly { paraBirimi: string; tarih: string }[]) => db.sorgu<Omit<FinansIzi, 'id'> & { paraBirimi: string; tarih: string }>(
+  `SELECT rtrim(k.para_birimi) AS "paraBirimi", ${tarihMetni('k.tarih')} AS tarih, k.olusturan_id AS "acanId", ${zamanMetni('k.olusturma')} AS acilis,
+          k.guncelleyen_id AS "duzenleyenId", ${zamanMetni('k.guncelleme')} AS duzenleme
+     FROM finans_kur_cifti k JOIN unnest($1::text[], $2::date[]) AS a(pb, gun) ON k.para_birimi = a.pb AND k.tarih = a.gun`,
+  [ciftler.map((c) => c.paraBirimi), ciftler.map((c) => c.tarih)]);
+
 // ---- tekil okumalar (kilitli) ----
 export const belgeGetir = <T>(db: Db, id: number, kilit = false) => db.tek<T>(`SELECT ${BELGE} FROM finans_belge b WHERE b.id = $1${kilit ? ' FOR UPDATE OF b' : ''}`, [id]);
 export const odemeGetir = <T>(db: Db, id: number, kilit = false) => db.tek<T>(`SELECT ${ODEME} FROM finans_odeme o WHERE o.id = $1${kilit ? ' FOR UPDATE OF o' : ''}`, [id]);

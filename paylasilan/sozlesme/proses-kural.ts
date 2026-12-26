@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 import { OPERASYON_GRUP_KODLARI } from './istasyonlar.ts';
@@ -39,6 +40,7 @@ export const operasyonKurali = z.object({
   surum: z.number().int(),
   guncelleme: zamanSemasi,
   guncelleyen: z.string().nullable(),
+  iz: kayitIziSemasi.optional(),
 });
 export const operasyonKurallariCevabi = z.object({ kurallar: z.array(operasyonKurali) });
 

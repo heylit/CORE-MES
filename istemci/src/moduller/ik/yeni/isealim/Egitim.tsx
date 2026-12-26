@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Rozet, SayiKarti, Secim, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { izSutunlari } from '../ortak/iz-sutunu.ts';
+import { Rozet, SayiKarti, Secim, Tablo, useListeKipi, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { useSayfaKomutlari } from '../../../../ortak/rota/sayfa-komutlari.ts';
 import { useAramaliSuzgec } from '../../../../ortak/veri/adres-aramasi.ts';
 import { adSoyad, paraKisa, tarih } from '../bicim.ts';
@@ -35,6 +36,7 @@ export function EgitimSayfasi(o: IkEkranOzellikleri) {
     if (d === 'yakin') return <Rozet ton="uyari">{tarih(x.gecerlilik)}</Rozet>;
     return tarih(x.gecerlilik);
   };
+  const kip = useListeKipi();
   const sutunlar: Sutun<EgitimKaydi>[] = [
     { anahtar: 'ad', baslik: 'Eğitim', hucre: (x) => <span className="tc-ika-iki-satir"><b>{x.ad ?? ''}</b><small>{x.kurum ?? ''}</small></span> },
     { anahtar: 'tur', baslik: 'Tür', hucre: (x) => x.tur ?? '' },
@@ -44,6 +46,7 @@ export function EgitimSayfasi(o: IkEkranOzellikleri) {
     { anahtar: 'mal', baslik: 'Maliyet', hizala: 'sag', hucre: (x) => (x.maliyet ? paraKisa(x.maliyet) : '—') },
     { anahtar: 'ser', baslik: 'Sertifika', hucre: sertifika },
     { anahtar: 'durum', baslik: 'Durum', hucre: (x) => <Rozet ton={x.durum === 'Tamamlandı' ? 'tamam' : x.durum === 'İptal' ? 'pasif' : 'bilgi'}>{x.durum ?? ''}</Rozet> },
+    ...izSutunlari(depo, (x: EgitimKaydi) => x.id),
   ];
 
   return (
@@ -59,7 +62,7 @@ export function EgitimSayfasi(o: IkEkranOzellikleri) {
         <SayiKarti baslik="Eğitim harcaması" simge="lira" metin={paraKisa(ozet.harcama)} />
       </div>
       <Tablo<EgitimKaydi>
-        etiket="Eğitimler" sutunlar={sutunlar} satirlar={liste} satirAnahtari={(x) => x.id} bosMesaj="Eğitim kaydı yok."
+        etiket="Eğitimler" kip={kip} sutunlar={sutunlar} satirlar={liste} satirAnahtari={(x) => x.id} bosMesaj="Eğitim kaydı yok."
         satirSec={yetki.egitimYaz ? (x) => { formYaz({ kayit: x }); } : undefined}
         arac={{
           arama: { deger: suzgec.ara, degistir: (ara) => { suzgecYaz({ ...suzgec, ara }); }, etiket: 'Eğitim ara', yerTutucu: 'Eğitim ara' },

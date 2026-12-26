@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
@@ -111,7 +112,7 @@ const onRotaBasligi = {
 };
 
 // Liste ağaç sırasındadır: her kökün ardından alt düğümleri (balon, sonra kimlik sırasıyla).
-export const onRotaListeCevabi = z.object({ onRotalar: z.array(z.object(onRotaBasligi)) });
+export const onRotaListeCevabi = z.object({ onRotalar: z.array(z.object({ ...onRotaBasligi, iz: kayitIziSemasi.optional() })) });
 
 export const onRotaOperasyonu = z.object({
   opNo: z.number().int(),

@@ -10,6 +10,9 @@
 .tc-fk-arama { flex: 1 1 var(--acilir-enaz); min-width: 0; }
 .tc-fk-sayi { color: var(--muted); font-variant-numeric: tabular-nums; }
 
+/* Cari ve açıklama iki satıra iner, daha dar sıkışmaz; sığmayan yana kayar. */
+.tc-fk-yazi { min-width: 8.5rem; }
+
 .tc-fk-daha { display: flex; justify-content: center; }
 .tc-fk-arti { color: var(--run); }
 .tc-fk-eksi { color: var(--stop); }

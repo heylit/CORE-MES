@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { KayitKaynagi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { Dugme, KaynakSuzgeci, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Tablo, YETKI_ADI, kaynakMi, kaynakSutunu, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import { Dugme, KaynakSuzgeci, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Tablo, YETKI_ADI, KayitIziHucresi, kayitIziSutunu, kaynakMi, kaynakSutunu, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
@@ -37,8 +37,9 @@ const DURUM_TONU: Record<string, 'bilgi' | 'uyari' | 'tamam' | 'pasif' | 'hata'>
   draft: 'bilgi', rfq: 'bilgi', eval: 'uyari', approval: 'uyari', ordered: 'tamam', received: 'tamam', cancelled: 'pasif',
 };
 // 4813: CSV değeri ekrandakinden ayrıntılı ya da sayı olmayan sütunlar; ötekiler CSV değeriyle sıralanır.
+const IZ_SUTUNU = kayitIziSutunu<TeklifSatiri>((s) => s.iz);
 const SIRA_DEGERI: Record<string, (s: TeklifSatiri) => SiraDegeri> = {
-  tedarikci: (s) => firmaAdlari(s), kalem: (s) => s.kalemAdlari, miktar: (s) => (s.kalemListesi.length === 1 ? s.kalemListesi[0]!.miktar : s.kalem || null),
+  kayitIzi: IZ_SUTUNU.siraDegeri!, tedarikci: (s) => firmaAdlari(s), kalem: (s) => s.kalemAdlari, miktar: (s) => (s.kalemListesi.length === 1 ? s.kalemListesi[0]!.miktar : s.kalem || null),
 };
 const firmaAdlari = (s: TeklifSatiri) => s.firmalar.map((f) => f.ad).join(', ');
 const enSonTeklif = (s: TeklifSatiri): string | null => s.firmalar.reduce<string | null>((e, f) => (f.teklifTarihi !== null && (e === null || f.teklifTarihi > e) ? f.teklifTarihi : e), null);
@@ -67,7 +68,7 @@ export function Teklifler() {
   const [yeniRfq, yeniRfqYaz] = useState(false);
   const bugun = todayStr();
   const kilit = fiyatKilitli();
-  const hepsi = teklifListesi(Object.values(S.requests), bugun, !kilit, (id) => S.suppliers[id]?.name);
+  const hepsi = teklifListesi(Object.values(S.requests), bugun, !kilit, (id) => S.suppliers[id]?.name, (t, q) => S.teklifIzleri?.get(`${t}:${q}`));
   const suz = (DURUMLAR.find(([k]) => k === durum) ?? DURUMLAR[0]!)[2];
   const aranan = norm(ara.trim());
   const liste = hepsi
@@ -104,6 +105,7 @@ export function Teklifler() {
     // 4465 b: karar verilmiş talepte seçilen ve siparişe geçen kalem sayısı; karar yoksa boş, listede hiç yoksa sütun çizilmez.
     { anahtar: 'secilen', baslik: 'Seçilen kalem', sirala: true, hizala: 'sag', kirilmaz: true, bossaGizle: true, csv: (s) => s.secilen || null, hucre: (s) => s.secilen || null },
     { anahtar: 'sipariste', baslik: 'Siparişteki kalem', sirala: true, hizala: 'sag', kirilmaz: true, bossaGizle: true, csv: (s) => s.sipariste || null, hucre: (s) => s.sipariste || null },
+    { ...IZ_SUTUNU, sirala: true },
     // 4547: satırın sıradaki işi son sütunda, geniş ekranda sağda yapışık (Talepler gibi); satıra basmak da aynı adımı açar.
     islemSutunu<TeklifSatiri>((s) => [teklifIslemi(s)]),
   ];
@@ -124,6 +126,7 @@ export function Teklifler() {
     durum: (f) => <Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>,
     son: (f) => tarihMetni(f.sonGun),
     fiyatli: (f) => f.fiyatKalem,
+    kayitIzi: (f) => <KayitIziHucresi iz={f.iz} />,
     teklifTarihi: (f) => tarihMetni(f.teklifTarihi),
     pdf: (f, s) => {
       const r = S.requests[s.talepId];

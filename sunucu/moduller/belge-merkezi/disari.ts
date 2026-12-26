@@ -63,3 +63,4 @@ export { belgeEtiketleri as yonetimBelgesiEtiketleri, roluSecenBelgeSayisi, suru
 // 4886 D4b: mevzuat ve standart kayıtlarının etiketleri; takip günleri Denetim'e verilir ve kişinin yetkisiyle süzülür.
 export { kaynakEtiketleri as disKaynakEtiketleri, kontrolEtiketleri as disKaynakKontroluEtiketleri } from './dis-kaynak/sorgular.ts';
 export { takipGunleri as belgeTakipGunleri, type TakipGunu as BelgeTakipGunu } from './yonetim/servis.ts';
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

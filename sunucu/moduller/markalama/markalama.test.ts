@@ -332,6 +332,24 @@ describe('markalama (gerçek PostgreSQL)', () => {
     assert.equal((await istek<{ numaralar: string[] }>('yonetici', 'GET', `/markalama/tanimlar/${t.id}/onizleme`)).govde.numaralar[0], `${kod}-{EMIR}-001`, 'yeni emir baştan başlar');
   });
 
+  test('5047: tanım listesinde açan ilk sürümü, düzenleyen son sürümü yazandır; ilk sürümü kayıtlı olmayan eski tanımda açan boş', async () => {
+    const m = await malzemeAc();
+    const t = await tanimAc(m);
+    await islemliKisi('izduzenleyen', ['sayfa.markalama', 'markalama.tanim-yaz']);
+    const izi = async (malzemeId = m) => {
+      const iz = (await istek<{ tanimlar: MarkalamaTanimi[] }>('operator', 'GET', `/markalama/tanimlar?malzemeId=${malzemeId}`)).govde.tanimlar[0]?.iz;
+      return [iz?.acan.ad ?? null, iz?.duzenleyen?.ad ?? null];
+    };
+    assert.deepEqual(await izi(), ['Deneme Yönetici', null]);
+    const pasif = await istek<MarkalamaTanimi>('izduzenleyen', 'POST', `/markalama/tanimlar/${t.id}/aktiflik`, { aktif: false, surum: t.surum });
+    assert.equal(pasif.durum, 200, JSON.stringify(pasif.govde));
+    assert.deepEqual(await izi(), ['Deneme Yönetici', 'Deneme izduzenleyen']);
+    const eski = await malzemeAc();
+    await o().sahip.sorgu(`INSERT INTO markalama_tanimi (malzeme_id, op_no, seri_sablonu, sayac_kapsami, baslangic_sirasi, dogrulama, surum, degistiren_kisi_id)
+      VALUES ($1, 40, '{PARCA}-{SEQ:5}', 'malzeme', 1, true, 4, $2)`, [eski, yoneticiId]);
+    assert.deepEqual(await izi(eski), [null, 'Deneme Yönetici']);
+  });
+
   test('MRK-U12: pasif tanım seri vermez ve geri etkinleşir; sürüm ve yetki denetlenir', async () => {
     const m = await malzemeAc();
     const t = await tanimAc(m);

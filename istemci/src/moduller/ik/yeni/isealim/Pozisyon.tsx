@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import {
-  CokSatir, DurumKutusu, Dugme, Girdi, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sutun,
+  CokSatir, DurumKutusu, Dugme, Girdi, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, useListeKipi, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
+import { izSutunlari } from '../ortak/iz-sutunu.ts';
 import { useKurumAdi } from '../../../../ortak/veri/kurum.ts';
 import { adSoyad, paraKisa, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
@@ -37,6 +38,7 @@ export function PozisyonSayfasi(o: IkEkranOzellikleri) {
   const komut = useIkKomutu();
   const { bildir } = useBildirim();
   const gun = bugun();
+  const kip = useListeKipi();
   const [sekme, sekmeYaz] = useState<PozisyonSekmesi>(pozisyonSekmesiAl);
   const [bicim, bicimYaz] = useState<Bicim>('metin');
   const [kanalId, kanalIdYaz] = useState('');
@@ -246,10 +248,11 @@ export function PozisyonSayfasi(o: IkEkranOzellikleri) {
       { anahtar: 'asama', baslik: 'Aşama', hucre: (a) => <AsamaRozeti asama={a.asama} /> },
       { anahtar: 'puan', baslik: 'Puan', kirilmaz: true, hucre: (a) => <Puan deger={adayPuani(gorusmeler, a.id)} /> },
       { anahtar: 'bas', baslik: 'Başvuru', hucre: (a) => tarih(a.basvuruTarihi) },
+      ...izSutunlari(depo, (a: Aday) => a.id),
     ];
     icerik = (
       <Bolum baslik="Adaylar" eylem={yaz ? <Dugme simge="plus" onClick={() => { pencereYaz({ tur: 'aday' }); }}>Başvuru ekle</Dugme> : undefined}>
-        <Tablo<Aday> etiket="Adaylar" sutunlar={sutunlar} satirlar={sirali} satirAnahtari={(a) => a.id} satirSec={(a) => { git('aday', a.id); }} bosMesaj="Bu pozisyona henüz başvuru yok. Gelen başvuruları kaynak kanalıyla birlikte ekleyin." />
+        <Tablo<Aday> etiket="Adaylar" kip={kip} sutunlar={sutunlar} satirlar={sirali} satirAnahtari={(a) => a.id} satirSec={(a) => { git('aday', a.id); }} bosMesaj="Bu pozisyona henüz başvuru yok. Gelen başvuruları kaynak kanalıyla birlikte ekleyin." />
       </Bolum>
     );
   }

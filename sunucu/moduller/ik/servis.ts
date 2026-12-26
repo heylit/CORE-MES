@@ -21,7 +21,8 @@ import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { aktifIstasyonlar, isMerkezleri, istasyonKisileri, kisininIzinliIsMerkezleri } from '../istasyonlar/disari.ts';
 import { etkinPersonelKartlari, kisininPersonelKarti as nizamiyePersonelKarti, personelKartiniKaldir, personelKartiVer } from '../nizamiye/disari.ts';
-import { ikHesabiAc, ikKisisiAc, ikRolSecenekleri, kisiAdlari, kisiKullaniciAdi, kisiSecenekleri, ozlukBaginiKaldir, ozluguIkdenYaz, vekaletVerenleri } from '../kisiler/disari.ts';
+import { ikHesabiAc, ikKisisiAc, ikRolSecenekleri, kayitIzleri, kisiAdlari, kisiKullaniciAdi, kisiSecenekleri, ozlukBaginiKaldir, ozluguIkdenYaz, vekaletVerenleri } from '../kisiler/disari.ts';
+import type { KayitIziHam } from '../kisiler/disari.ts';
 import { ayarKur, ayarParcala } from './ayar-eslesme.ts';
 import { kararAdimi } from './izin-onayi/kurallar.ts';
 import type { OnayAdimi, OnayDuzeni } from './izin-onayi/kurallar.ts';
@@ -65,11 +66,13 @@ interface Kayit {
   iptal: boolean;
   govde: Govde;
   ek: Record<string, Deger>;
+  iz: KayitIziHam;
 }
 
 function kayitKur(r: s.KayitSatiri): Kayit {
   return {
     tur: r.tur, kimlik: r.kimlik, surum: r.surum, iptal: r.iptal, ek: r.ek,
+    iz: { acanId: r.olusturanId, acilis: r.olusturma, duzenleyenId: r.guncelleyenId, duzenleme: r.guncelleme },
     // IK-23: kayıt zamanı sunucunun sütunlarından.
     govde: { ...kur(TUR_TANIMLARI[r.tur], r.kimlik, r.ana, r.altlar), createdAt: r.olusturma, updatedAt: r.guncelleme },
   };
@@ -79,6 +82,13 @@ interface Gorunum { ozelGorur: boolean; ben: { personelKimlik: string | null } }
 const kayitCevabi = (k: Kayit, g: Gorunum): IkKayit => ({
   kimlik: k.kimlik, tur: k.tur, surum: k.surum, govde: k.tur === 'emp' && !g.ozelGorur && k.kimlik !== g.ben.personelKimlik ? ozelVeriyiAyikla(k.govde) : k.govde,
 });
+
+// IK-96 (5047): kaydı açan ve düzenleyen yalnız İK'ya (ik.oku) döner; ekip yöneticisi, çalışan ve onaycı cevabında alan hiç yoktur. Bordro taşımaz.
+async function izEkle(db: Db, cevaplar: readonly IkKayit[], kaynak: readonly Kayit[], rol: IkBen['rol']): Promise<IkKayit[]> {
+  if (rol !== 'ik') return [...cevaplar];
+  const izler = await kayitIzleri(db, kaynak.map((k) => k.iz));
+  return cevaplar.map((c, i) => (c.tur === 'pay' ? c : { ...c, iz: izler[i] }));
+}
 
 function ayrisitir(tur: IkTuru, govde: Govde): Satirlar {
   try {
@@ -163,7 +173,7 @@ async function topluYazCevabi(db: Db, yazilan: readonly { kayit: Kayit; gecmis: 
     if (tamGorur(k)) return c;
     return { ...c, govde: c.tur === 'leave' ? izniSuz(c.govde) : c.tur === 'job' ? alanlariSec(c.govde, KADRO_ONAY_ALANLARI) : c.govde };
   });
-  return { kayitlar, gecmis: await gecmisCevaplari(db, yazilan.filter((r) => tamGorur(r.kayit)).map((r) => r.gecmis), d) };
+  return { kayitlar: await izEkle(db, kayitlar, yazilan.map((r) => r.kayit), d.ben.rol), gecmis: await gecmisCevaplari(db, yazilan.filter((r) => tamGorur(r.kayit)).map((r) => r.gecmis), d) };
 }
 
 async function gecmisCevaplari(db: Db, satirlar: readonly s.GecmisSatiri[], { harita, ozelGorur }: { harita: ReadonlyMap<string, Kayit>; ozelGorur: boolean }): Promise<IkGecmis[]> {
@@ -252,7 +262,7 @@ export async function veriGetir(db: Db, kullanici: Kullanici): Promise<IkVeriCev
     });
     const gorunen = etkin.filter((k) => kapsamdaGorunurMu(k, d));
     return {
-      ben, kayitlar: gorunen.map((k) => kayitCevabi(k, d)), ayarlar: ayar, gecmis: await gecmisCevaplari(db, gecmis, d),
+      ben, kayitlar: await izEkle(db, gorunen.map((k) => kayitCevabi(k, d)), gorunen, ben.rol), ayarlar: ayar, gecmis: await gecmisCevaplari(db, gecmis, d),
       izinOnaylari: await izinOnaylari(db, d, gorunen.filter((k) => k.tur === 'leave').map((k) => k.govde)),
     };
   }
@@ -642,7 +652,8 @@ export async function iletisimGuncelle(db: Db, kullanici: Kullanici, kimlik: str
   for (const a of ILETISIM_ALANLARI) if (alanlar[a] !== undefined) govde[a] = alanlar[a];
   // Kendi kaydının iletişimi kişi kapsamıdır (IK-14); iş merkezi kapsamı İK yazımı içindir.
   const r = await yaz(db, kullanici, { tur: 'emp', kimlik, govde, surum, uc: 'iletisim' }, { ...d, kapsam: await kisininKapsami(db, kullanici.id, async () => []) });
-  return { kayit: kayitCevabi(r.kayit, d), gecmis: await gecmisCevaplari(db, [r.gecmis], d) };
+  const [kayit] = await izEkle(db, [kayitCevabi(r.kayit, d)], [r.kayit], d.ben.rol);
+  return { kayit: kayit!, gecmis: await gecmisCevaplari(db, [r.gecmis], d) };
 }
 
 /* ---------------- bordro: IK-15..IK-17 ---------------- */
@@ -1208,8 +1219,9 @@ export async function iseAl(
     if (no !== '') kart = (await girisKartiVer(db, kullanici, kisiId, no)).kart;
   }
   const uyari = uyarilar.filter((u) => u !== null).join(' ');
+  const [kayit] = await izEkle(db, [kayitCevabi(r.kayit, d)], [r.kayit], d.ben.rol);
   return {
-    kayit: kayitCevabi(r.kayit, d), gecmis: await gecmisCevaplari(db, [r.gecmis], d), hesap, kart, ...(uyari === '' ? {} : { uyari }),
+    kayit: kayit!, gecmis: await gecmisCevaplari(db, [r.gecmis], d), hesap, kart, ...(uyari === '' ? {} : { uyari }),
   };
 }
 

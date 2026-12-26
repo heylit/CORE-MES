@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { KucukResim } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { AdimMatrisiCevabi, BitenEmirlerCevabi, BitenEmirlerSorgusu, EmirDurumu, IzlemeEmri, IzlemeListeCevabi, KapanisListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, uretimGirisiVarMi, UretimGirisiYuvasi, useGenisEkran, useIzgaraListesi, Yenile, type Sutun,
+  Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, kayitIziSutunu, uretimGirisiVarMi, UretimGirisiYuvasi, useGenisEkran, useIzgaraListesi, Yenile, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
@@ -168,7 +168,8 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
   ...(smartes && acik ? [{ anahtar: 'smartes', kartRozet: true, baslik: 'SmartES', suzgecsiz: true, csv: false as const, hucre: (e: IzlemeEmri) => <SmartesEmirHucresi bilgi={smartes.emir(e.id)} hata={smartes.hata} /> }] : []),
   ...(smartes ? [{ anahtar: 'yazilamayan', kartta: true, kartTamSatir: true, baslik: 'Yazılamayan sayım', bossaGizle: true, csv: (e: IzlemeEmri) => yazilamayanCsv(smartes.emir(e.id)),
     hucre: (e: IzlemeEmri) => yazilamayanHucresi({ emirId: e.id, bilgi: smartes.emir(e.id), hata: smartes.hata, sayfaGorur: smartes.sayfaGorur }) }] : []),
-  { anahtar: 'acan', baslik: 'Açan', sirala: true, hucre: (e) => e.acan.ad },
+  // Süzgeç açanın adıyla çalışır; sıra son dokunulan zamana göredir.
+  { ...kayitIziSutunu<IzlemeEmri>((e) => e.iz ?? { acan: { ad: e.acan.ad, zaman: e.acilma }, duzenleyen: null }), anahtar: 'acan', sirala: true, suzgecMetni: (e) => e.acan.ad },
   zamanSutunu('acilma', 'Açılma', (e) => e.acilma),
   zamanSutunu('baslama', 'Üretim başlangıcı', (e) => e.baslama),
   zamanSutunu('bitis', 'Üretim bitişi', (e) => e.bitis),

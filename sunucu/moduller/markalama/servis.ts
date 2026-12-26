@@ -21,7 +21,7 @@ import type { BelgeKapisi } from '#paylasilan/yururluk-kapisi.ts';
 import { kaydaBagliBelgeler, malzemeninGorunurDosyasi, malzemeninGorunurRevizyonlari, taslagiGorur } from '../belge-merkezi/disari.ts';
 import { hurdaNedeniGetir } from '../durus-nedenleri/disari.ts';
 import { istasyonGetir, istasyonlar as istasyonListesi, makineler as makineListesi, operasyonTipleri } from '../istasyonlar/disari.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { izleriEkle, kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { acikEmirler, emirAdimlari, emirNolari, isEmriOperasyonKimlikleri, markalamaHurdasi, operasyonGirisi, parcaRevizyonuMetni, uretimEmriOzeti, uretimEmriOzetleri, type OperasyonGirisi } from '../uretim-emirleri/disari.ts';
 import {
@@ -99,7 +99,8 @@ async function varOlanTanim(db: Db, id: number): Promise<s.TanimSatiri> {
 }
 
 export async function tanimlar(db: Db, malzemeId: number | null): Promise<TanimlarCevabi> {
-  return { tanimlar: await tanimlariKur(db, await s.tanimlariOku(db, malzemeId)) };
+  const satirlar = await tanimlariKur(db, await s.tanimlariOku(db, malzemeId));
+  return { tanimlar: await izleriEkle(db, satirlar, await s.tanimIzleri(db, satirlar.map((t) => t.id))) };
 }
 
 export async function tanimGetir(db: Db, id: number): Promise<MarkalamaTanimi> {

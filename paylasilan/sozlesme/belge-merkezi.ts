@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { DOSYA_TURLERI, dosyaOzeti } from './dosya.ts';
 
 // Çizim ve Dosya Merkezi (kart #708): belge kartı, revizyonları ve başka modüllerin kayıtlarına bağı. İçerik `dosya`
@@ -132,6 +133,7 @@ export const belgeSatiri = z.object({
   kullanim: z.enum(KULLANIMLAR).nullable().optional(),
   kaynak: z.object({ belgeId: z.number().int(), ad: z.string(), revKodu: z.string().nullable(), eski: z.boolean() }).nullable().optional(),
   turevSayisi: z.number().int().min(0).optional(),
+  iz: kayitIziSemasi.optional(),
 });
 
 export const revizyonSemasi = z.object({

@@ -12,6 +12,8 @@
 .tc-ik-kisi-ad { display: grid; min-width: 0; }
 .tc-ik-kisi-ad b, .tc-ik-kisi-ad small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-ik-kisi-ad small { color: var(--muted); }
+/* Kartta yer var: görev ve bölüm kesilmez, alt satıra iner. */
+[data-kip="kart"] .tc-ik-kisi-ad small { white-space: normal; overflow-wrap: anywhere; }
 /* Ad kesilirse aynı soyadlı ya da aynı ön adlı iki kişi ayırt edilemez: ad kırılır, alt satır (pozisyon) kısalabilir. */
 .tc-ik-kisi-ad b { white-space: normal; overflow-wrap: anywhere; }
 /* Tabloda ad sütunu en uzun kelimenin altına inmez: sığmayan tablo adı harf harf kırmak yerine kart olur. */
