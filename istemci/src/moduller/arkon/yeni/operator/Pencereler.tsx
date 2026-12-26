@@ -403,7 +403,7 @@ export function VardiyaPenceresi({ ozet, vardiyaEtiketi, kapat, devret }: {
   const kalite = ozet.sunucu === undefined ? yerelKalite : ozet.sunucu.kalite;
   const kotuYazi = ozet.sunucu !== undefined ? `${ozet.sunucu.kayip ?? '—'} hurda ve red${ozet.sunucu.kararBekleyen ? ` · ${ozet.sunucu.kararBekleyen} karar bekliyor` : ''}`
     : ozet.hatali === undefined ? `${ozet.scrap} hurda` : `${ozet.hatali ?? '—'} hatalı${ozet.scrap ? ` · ${ozet.scrap} hurda` : ''}`;
-  const yuzde = ozet.goal > 0 ? Math.min(100, Math.round(ozet.good / ozet.goal * 100)) : null;
+  const yuzde = ozet.goal ? Math.min(100, Math.round(ozet.good / ozet.goal * 100)) : null;
   const olcum = ozet.mOk + ozet.mNok;
   return (
     <Pencere acik kapat={kapat} baslik={ozet.title || 'Vardiya özeti'} alt={<>
@@ -422,7 +422,7 @@ export function VardiyaPenceresi({ ozet, vardiyaEtiketi, kapat, devret }: {
       <div className="tc-ay1-ekip">
         <div><span className="tc-ay1-ust-yazi">Ekip hedefi</span><b>{yuzde === null ? '—' : `%${yuzde}`}</b></div>
         {yuzde === null ? null : <Cubuk yuzde={yuzde} ton="run" etiket="Ekip hedefi" />}
-        <small className="tc-ay1-soluk">Bireysel sıralama yok · hücre birlikte değerlendirilir</small>
+        <small className="tc-ay1-soluk">{ozet.hedefsiz ?? 'Bireysel sıralama yok · hücre birlikte değerlendirilir'}</small>
       </div>
       <CokSatir etiket="Sonraki vardiyaya not (isteğe bağlı)" rows={3} value={not} onChange={(e) => notYaz(e.target.value)} />
     </Pencere>
