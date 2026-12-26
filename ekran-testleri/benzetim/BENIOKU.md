@@ -20,6 +20,8 @@ Sevk dizileri işi bitmiş fabrikadan başlar, sevk sürerken siparişi değişt
 Alış dizileri malı beklenen siparişlerle başlar: eksik ve fazla gelen mal, giriş kontrolü, ret ve iade; yinelemesi `dizi alis-<tohum>`.
 Aynı veritabanı kümesinde aynı anda tek zorlama koşusu olur: kopyaların adı sabittir, ikinci koşu birincininkini siler.
 
+Plan karşılaştırması 24 rastgele planı Kokpit'te ve canlıda dizip saatlerini karşılaştırır: `node ekran-testleri/benzetim/plan-esitligi.ts [plan no]`.
+
 SmartES ve Logo senaryoları kendi taklidini açar; `TMIV2_SMARTES_ADRESI`, `TMIV2_LOGO_KOPRU_ADRESI` ve `TMIV2_LOGO_KOPRU_ANAHTARI` tanımlı
 değilse `denenmedi` yazarlar.
 
