@@ -73,12 +73,21 @@ describe('5166 rework adımında hurda olan kol kapanır (gerçek PostgreSQL)', 
     assert.notEqual(await durum(x.id), 'bitti');
   });
 
+  test('iki parçanın biri hurda, öteki sayılmamış: kol kapanmaz', async () => {
+    const { a } = await kur(3, 2);
+    await hurdaSay(a.kol, 0, 1);
+    assert.notEqual(await durum(a.kol), 'iptal');
+    assert.ok((await adimlar(a.kol)).some((i) => i.durum === 'bekliyor'));
+    t.uyarilar.length = 0;
+  });
+
   test('kapanan kolun bitişi geri alınmaz', async () => {
     const { a } = await kur(2, 1);
     await hurdaSay(a.kol, 0, 1);
     const r = (await adimlar(a.kol)).at(-1)!;
     const c = await t.istek<{ mesaj?: string }>('yonetici', 'POST', `/adimli-emirler/${a.kol}/is-emirleri/${r.id}/bitisi-geri-al`);
     assert.equal(c.durum, 409, JSON.stringify(c.govde));
+    assert.match(c.govde.mesaj ?? '', /hepsi hurda sayılıp kapandı/);
   });
 
   test('tekrar adımında biri yeniden hatalı ayrılmış, öteki hurda: kol kapanır, ayrılan parça kararını bekler ve işe döner', async () => {

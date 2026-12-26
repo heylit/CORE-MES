@@ -39,8 +39,8 @@ describe('hatalı parça kuralları (1034, 1036 a, 4 a)', () => {
     assert.equal(hataliIhlali(ilk({ bolunenIslenen: 6 }), 1, 3, true), HATALI_ADET);
     assert.equal(hataliIhlali(ilk({}, 3), 1, 9, true), null);
     assert.equal(hataliIhlali(ilk({}, 3), 1, 10, true), hataliPayIletisi(9));
-    assert.equal(hataliIhlali(ilk({ bolunenIslenen: 1, bolunenHurda: 1 }), 1, 3, true), hataliPayIletisi(2));
-    assert.equal(hataliIhlali(ilk({ bolunenIslenen: 4, bolunenHurda: 4 }), 1, 1, true), hataliPayIletisi(0));
+    assert.equal(hataliIhlali(ilk({ bolunenIslenen: 1, bolunenKayip: 1 }), 1, 3, true), hataliPayIletisi(2));
+    assert.equal(hataliIhlali(ilk({ bolunenIslenen: 4, bolunenKayip: 4 }), 1, 1, true), hataliPayIletisi(0));
     // Parça kolunun parçası kendi adedinden düşer; bütünü ayrılamaz.
     assert.equal(hataliIhlali(ilk({ kolParcasi: true }), 1, 3, true), hataliPayIletisi(2));
   });
