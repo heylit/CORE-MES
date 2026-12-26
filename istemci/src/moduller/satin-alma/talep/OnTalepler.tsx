@@ -4,7 +4,7 @@ import type { FasonOnTalep, OnTalep, OnTalepleriCevabi, PlanOnTalep, Talebim } f
 import { Dugme, Girdi, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { DURUM, SURE, anahtarlar, cagri, gunYaz } from './ortak.ts';
-import { GidisSatiri } from '../gidis/gidis.tsx';
+import { GidisGecikti, GidisSatiri, gidisGeciktiMi } from '../gidis/gidis.tsx';
 import './talep.css';
 
 // 3429-3 F3: satış siparişi kalemi yoksayılmaz; kalem siparişte değişir (yol ya da onay).
@@ -111,6 +111,14 @@ export function OnTalepAyrintisi({ o, talepler, talepteGit }: { o: OnTalep; tale
       )}
     </>
   );
+}
+
+// Telefondaki kısa kayıtta (5238) ön talebin yalnız uyarıları; hesabı ve günleri "Ayrıntı"daki hücrededir.
+export function onTalepUyarilari(o: OnTalep): ReactNode[] {
+  if (o.kaynak === 'plan') return o.stokBilinmiyor ? [<Rozet key="stok" ton="uyari">Stok kaydı yok</Rozet>] : [];
+  if (o.kaynak !== 'fason' || o.firmada != null) return [];
+  const a = aciliyet(o.gerekenTarih, o.terminGun, new Date(new Date().toDateString()));
+  return [...(a === null ? [] : [<AciliyetRozeti key="aciliyet" a={a} />]), ...(gidisGeciktiMi(o.gidis ?? null, false) ? [<GidisGecikti key="gidis" />] : [])];
 }
 
 // Yoksayılan ön talepler: "Ön talep" süzgecinde tablonun altında; "Geri al" kaydı listeye döndürür.

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { Talebim, TalepCizimleriCevabi, TaleplerimCevabi, TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { ayrintilariAc, expect, tasmaOlc, test } from './ortak.ts';
 
 // 4414: Taleplerim ayrı sayfa değil; Satın Alma > Talepler tek tablodur (ön talepler ve talepler), talebe basınca talebin sayfası açılır
 // (adım şeridi, Kalemler, Teklifler, Siparişler, Geçmiş). Üç genişlikte yatay taşma yok; 360'ta tablo kayıt kartıdır.
@@ -42,11 +42,15 @@ test.describe('4414 Talepler tek tablo', () => {
     const genislik = page.viewportSize()?.width ?? 1280;
     const tablo = page.getByRole('table', { name: 'Talepler' });
     await expect(tablo.getByText('ORN-ST-2026-001').first()).toBeVisible({ timeout: 20_000 });
-    await expect(tablo.getByRole('link', { name: 'RFQ-2026-001' })).toBeVisible();
-    await expect(tablo.getByRole('link', { name: 'ORN-SA-0001' })).toBeVisible();
     if (genislik < 768) {
       await expect(page.locator('.tc-tablo-kap[data-kip="kart"]')).toHaveCount(1);
-    } else {
+      // 5238: kapalı kısa kayıtta acil, kalem özeti ve ihtiyaç tarihi yazar; belge numaraları "Ayrıntı"dadır.
+      await expect(tablo.locator('tr[data-kisa="kapali"]').filter({ hasText: 'ORN-ST-2026-001' })).toContainText(/Acil.*2 kalem.*İhtiyaç 10\.12\.2026/);
+      await ayrintilariAc(tablo);
+    }
+    await expect(tablo.getByRole('link', { name: 'RFQ-2026-001' })).toBeVisible();
+    await expect(tablo.getByRole('link', { name: 'ORN-SA-0001' })).toBeVisible();
+    if (genislik >= 768) {
       // Tablo kendi kabına sığar ya da kabında kayar; belge yana taşmaz.
       expect(await tablo.evaluate((t) => t.closest('.tc-tablo-kap') !== null)).toBe(true);
     }

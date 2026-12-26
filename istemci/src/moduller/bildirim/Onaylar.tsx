@@ -9,6 +9,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { tarihMetni, tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { modulAdi, modulSimgesi } from './gorunum.ts';
+import { kisaOnay } from './kisa-onay.tsx';
 import './onaylar.css';
 
 // 4455 (B Pano, kullanıcı 13.12 19:10Z): üstte modül kutuları, ortada bekleyen tablo, altta Vekaletlerim ve Son kararlar.
@@ -43,6 +44,9 @@ const KENDI: Record<KendiGonderdi, { ad: string; ton: RozetTonu; aciklama: strin
     aciklama: 'Bu kaydı siz gönderdiniz; kararı başka bir onaycı verir. Bekleyen sayınıza girmez.',
   },
 };
+export const KendiRozeti = ({ kendi }: { kendi: KendiGonderdi }) => (
+  <span className="tc-onay-kendi" title={KENDI[kendi].aciklama}><Rozet ton={KENDI[kendi].ton}>{KENDI[kendi].ad}</Rozet></span>
+);
 // Sayaç, kutular ve modül çipleri aynı kuralı izler: başkasının karar vereceği kendi satırı sayılmaz.
 const sayilir = (s: OnaySatiri): boolean => s.kendiGonderdi !== 'baskasi-onaylar';
 
@@ -52,7 +56,7 @@ const KAYIT: Sutun<OnaySatiri> = {
     <span className="tc-onay-kayit">
       <b>{s.baslik}</b>
       {s.metin !== null && <span className="tc-onay-not">{s.metin}</span>}
-      {s.kendiGonderdi !== null && <span className="tc-onay-kendi" title={KENDI[s.kendiGonderdi].aciklama}><Rozet ton={KENDI[s.kendiGonderdi].ton}>{KENDI[s.kendiGonderdi].ad}</Rozet></span>}
+      {s.kendiGonderdi !== null && <KendiRozeti kendi={s.kendiGonderdi} />}
     </span>
   ),
   csv: (s) => (s.kendiGonderdi === null ? s.baslik : `${s.baslik} (${KENDI[s.kendiGonderdi].ad})`),
@@ -200,7 +204,7 @@ export function BekleyenOnaylar() {
           <>
             <ModulKutulari satirlar={hepsi} secili={modul} sec={modulYaz} simdi={simdi} />
             <Tablo
-              etiket="Bekleyen onaylar" sutunlar={bekleyenSutunlari(simdi)} satirlar={satirlar} yukleniyor={d.isPending} satirAnahtari={(s) => s.id}
+              etiket="Bekleyen onaylar" kisa={kisaOnay} sutunlar={bekleyenSutunlari(simdi)} satirlar={satirlar} yukleniyor={d.isPending} satirAnahtari={(s) => s.id}
               bosMesaj="Bekleyen onayın yok." satirSec={(s) => { if (s.yol !== null) void git(s.yol); }} arac={{ csv: { ad: 'bekleyen-onaylar' } }}
             />
           </>

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { Talebim, TalepCizimleriCevabi, TaleplerimCevabi, TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
-import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
+import { ayrintilariAc, expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // 4417 T9: Talepler'de talebin o anki adımının tuşu İşlem sütununda (4433), talebin sayfasında birincil düğmededir. Tuş yalnız hedefe
 // gider (yazma yok); 360, 768 ve 1280'de ve %130 yazıyla satır taşmaz. "Bugün" yoktur; kök Talepler'e düşer. Talepler ağ katmanında
@@ -119,6 +119,21 @@ test.describe('4433 sütunlar', () => {
   test('Talep hücresi tek satır, bilgiler ayrı sütunda, başlık menüsünde süzgeç; sayfa taşmaz', async ({ page, ac, ag }) => {
     await talepler(page, ac);
     const r = satir(page, 'ORN-ST-2026-003');
+    const telefon = page.viewportSize()!.width < 768;
+    // Telefonda talep, durumu ve kalem özeti kısa kayıttadır (5238), başlığı sığmazsa alt satıra iner; kalan bilgi "Ayrıntı"da kendi satırında.
+    if (telefon) {
+      await expect(r.locator('.tc-kisa-baslik')).toHaveText('ORN-Deneme talep 3 uzun başlıklı kalem grubu');
+      await expect(r.locator('.tc-kisa-satir').first()).toContainText('1 kalem');
+      await ayrintilariAc(r);
+      await expect(r.locator('td[data-sutun="teklif"]')).toHaveText('2 firma · 2 fiyat');
+      expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+      await yazi130(page);
+      await talepler(page, ac);
+      await ayrintilariAc(r);
+      expect((await tasmaOlc(page)).belge, 'yazı %130').toBeLessThanOrEqual(0);
+      expect(ag.yazmalar).toEqual([]);
+      return;
+    }
     const baslik = r.locator('td[data-sutun="talep"] .sa-tl-tek');
     await expect(baslik).toHaveText('ORN-Deneme talep 3 uzun başlıklı kalem grubu');
     const tekSatir = async () => {
@@ -129,11 +144,9 @@ test.describe('4433 sütunlar', () => {
     await expect(r.locator('td[data-sutun="kalem"]')).toHaveText(/1 kalem/);
     await expect(r.locator('td[data-sutun="teklif"]')).toHaveText('2 firma · 2 fiyat');
     await expect(r.locator('td[data-sutun="talep"]')).not.toContainText('kalem ·');
-    if (page.viewportSize()!.width >= 768) {
-      await page.getByRole('button', { name: 'Durum sütunu' }).click();
-      await expect(page.getByRole('searchbox', { name: 'Durum süzgeci' })).toBeVisible();
-      await page.keyboard.press('Escape');
-    }
+    await page.getByRole('button', { name: 'Durum sütunu' }).click();
+    await expect(page.getByRole('searchbox', { name: 'Durum süzgeci' })).toBeVisible();
+    await page.keyboard.press('Escape');
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await yazi130(page);
     await tekSatir();

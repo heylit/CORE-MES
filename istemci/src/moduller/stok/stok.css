@@ -720,6 +720,8 @@
   .tc-stok-bas { gap: var(--b-2); }
   .tc-stok-bas > div:first-child { min-inline-size: 0; }
   .tc-stok-bas .tc-stok-alt { font-size: var(--yazi-s); }
+  /* Depo işleri: ilk ekran listenindir; tanıtım cümlesi telefonda yer tutmaz. */
+  .tc-stok-depo-isleri > .tc-stok-bas .tc-stok-alt { display: none; }
   .tc-stok-aciklama:not([data-acik]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .tc-stok-aciklama-dugme { min-block-size: var(--dokunma); font-size: var(--yazi-s); }
   /* Sağ kenar solar: satırın yana kaydığı görünür; sondaki boşluk kaydırma bitince son düğmeyi solmanın dışına alır. */
