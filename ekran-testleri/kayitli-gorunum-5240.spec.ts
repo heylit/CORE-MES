@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Kullanici } from '#paylasilan/kullanici.ts';
+import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { OnayliListeCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { TurListesiCevabi, TurListesiSatiri } from '#paylasilan/sozlesme/stok.ts';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
@@ -38,8 +38,8 @@ for (const l of LISTELER) {
     const ad = `ORN ${randomUUID().slice(0, 8)}`;
     await page.route(l.uc, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(l.cevap) }));
     if (l.ilkGorunum) {
-      const { id: kisiId } = await (await page.request.get(`${ADRES}/api/oturum`)).json() as Kullanici;
-      const c = await page.request.post(`${ADRES}/api/profil/liste-gorunumu-kaydet`, { headers: { 'istek-kimligi': randomUUID() }, data: { tablo: l.ilkGorunum, kisiId, ad: 'ORN ilk', deger: {} } });
+      const { kullanici } = await (await page.request.get(`${ADRES}/api/oturum`)).json() as OturumCevabi;
+      const c = await page.request.post(`${ADRES}/api/profil/liste-gorunumu-kaydet`, { headers: { 'istek-kimligi': randomUUID() }, data: { tablo: l.ilkGorunum, kisiId: kullanici?.id, ad: 'ORN ilk', deger: {} } });
       expect(c.status(), await c.text()).toBe(200);
     }
     await page.setViewportSize({ width: 1280, height: 800 });
