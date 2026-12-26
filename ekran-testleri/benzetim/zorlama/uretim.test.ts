@@ -6,6 +6,7 @@ import { bilinenAcik, type BilinenAcik } from './bilinen-aciklar.ts';
 import { BOZMALAR, bozulmus } from './bozmalar.ts';
 import { diziCoz, kayitliDiziler } from './diziler.ts';
 import type { Durum } from './durum.ts';
+import { DEPO_ISLEMLERI } from './depo-islemleri.ts';
 import { ISLEMLER, sayilmadanBiten, adimIstegi } from './islemler.ts';
 import { beklenenFark } from './karsilik.ts';
 import { kopyaVtAc } from './kopya.ts';
@@ -38,7 +39,7 @@ const durum = (): Durum => ({
   bakiyeler: [{ malzemeId: 1, tur: 'hammadde', konumId: 5, konumTur: 'istasyon', istasyonId: 10, partiId: 7, statuId: 100, kalite: 'serbest', miktar: 10, yolda: 0, sahipler: [{ emirId: 1, miktar: 10 }], borclular: [] }],
   konumlar: [{ id: 5, tur: 'istasyon', istasyonId: 10 }, { id: 6, tur: 'istasyon', istasyonId: 20 }],
   yoldakiler: [], teslimAlinanlar: [], hatalilar: [], hareketler: [], sayimlar: [], sayimFarklari: [], rezerveler: [], statuler: [{ id: 100, opNo: 10 }], kartlar: [], bekleyenler: [], sevkler: [],
-  fasonGidisleri: [], fasonKontrolleri: [], satisSatirlari: [], alisSatirlari: [], alisOnerileri: [], gelenMallar: [], planIsleri: [], plansizIsler: [], tezgahlar: [], taslaklar: [], finans: null, noktaId: null, fasoncular: [3], hammaddeNo: 1, mamulNo: 2,
+  fasonGidisleri: [], fasonKontrolleri: [], satisSatirlari: [], alisSatirlari: [], alisOnerileri: [], gelenMallar: [], planIsleri: [], plansizIsler: [], tezgahlar: [], taslaklar: [], istekler: [], araba: [], finans: null, noktaId: null, fasoncular: [3], hammaddeNo: 1, mamulNo: 2,
 });
 function diziUret(tohum: number, n: number): string {
   const u = ureticiAc(tohum);
@@ -117,7 +118,7 @@ describe('Zorlama üreticisi', () => {
   test('işlemlerin ve gövdelerin ucu bugünkü yazma uçları arasındadır', async () => {
     const uclar = new Set((await yazmaUclari(KOK)).map((u) => `${u.yontem} ${u.yol}`));
     assert.ok(uclar.size > 1000, `yalnız ${String(uclar.size)} uç bulundu`);
-    assert.deepEqual([...ISLEMLER, ...SEVK_ISLEMLERI, ...ALIS_ISLEMLERI, ...PLAN_ISLEMLERI, ...FINANS_ISLEMLERI].map((i) => i.uc).filter((u) => !uclar.has(u)), []);
+    assert.deepEqual([...ISLEMLER, ...SEVK_ISLEMLERI, ...ALIS_ISLEMLERI, ...PLAN_ISLEMLERI, ...FINANS_ISLEMLERI, ...DEPO_ISLEMLERI].map((i) => i.uc).filter((u) => !uclar.has(u)), []);
   });
 });
 
@@ -189,7 +190,7 @@ describe('Sevk dizileri', () => {
     assert.throws(() => adimIstegi(b, { islem: 'plana-al', secim: [0, 0, 0, 0] }, ISLEMLER), /listesinde yok/);
   });
   test('üretim, sevk, alış, plan ve finans listelerinde aynı ad iki kez geçmez', () => {
-    const adlar = [...ISLEMLER, ...SEVK_ISLEMLERI, ...ALIS_ISLEMLERI, ...PLAN_ISLEMLERI, ...FINANS_ISLEMLERI].map((i) => i.ad);
+    const adlar = [...ISLEMLER, ...SEVK_ISLEMLERI, ...ALIS_ISLEMLERI, ...PLAN_ISLEMLERI, ...FINANS_ISLEMLERI, ...DEPO_ISLEMLERI].map((i) => i.ad);
     assert.equal(new Set(adlar).size, adlar.length);
   });
   test('onay isteyen sevk, kişinin gördüğü fazlayı onaylar; her dört kişiden biri vazgeçer', () => {
@@ -269,9 +270,9 @@ describe('Finans dizileri', () => {
 });
 
 describe('Denetçinin sınavı', () => {
-  test('31 bozmanın yeri bugünkü kodda durur ve metni değiştirir', () => {
-    assert.equal(BOZMALAR.length, 31);
-    assert.equal(new Set(BOZMALAR.map((b) => b.no)).size, 31);
+  test('35 bozmanın yeri bugünkü kodda durur ve metni değiştirir', () => {
+    assert.equal(BOZMALAR.length, 35);
+    assert.equal(new Set(BOZMALAR.map((b) => b.no)).size, 35);
     const eskimis = BOZMALAR.filter((b) => {
       const dosya = `${KOK}${b.dosya}`;
       const asil = existsSync(dosya) ? readFileSync(dosya, 'utf8') : '';
@@ -323,7 +324,7 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     assert.equal(beklenenFark('say-geri-say', fark('emir 3 kolu 1', '1 adet, iptal'), iptal), false);
   });
   test('bilinen hata yalnız kendi kuralında, yerinde ve işlemiyle tanınır', () => {
-    const bitir = new Set(['bitir', 'say-saglam']);
+    const bitir = ['bitir', 'say-saglam'];
     const liste: BilinenAcik[] = [
       { kart: 1, kural: 'K1', yer: /^HM-BNZ-\d+, IST-\d+, serbest$/, islemler: [['bitir']], ne: 'örnek' },
       { kart: 2, kural: 'K11', yer: /^emir \d+$/, beklenen: 'hammaddenin lotu yazılı', islemler: [['bitir']], ne: 'örnek' },
@@ -335,17 +336,20 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     assert.equal(bak({ kural: 'K11', yer: 'emir 3', beklenen: 'her operasyonda sağlam sayım' }), null, 'aranan başka');
     assert.equal(bak({ kural: 'K5', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }), null, 'kural başka');
     assert.equal(bak({ kural: 'K11', yer: 'emir 3, OP 10', beklenen: 'hammaddenin lotu yazılı' }), null, 'yer başka');
-    assert.equal(bak({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, new Set(['say-saglam'])), null, 'iş bitirilmedi');
+    assert.equal(bak({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, ['say-saglam']), null, 'iş bitirilmedi');
     assert.equal(bak({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, serbest' }, bitir, '2'), null, 'kayıtlı dizi başka kartın');
     const yalniz: BilinenAcik[] = [{ kart: 3, kural: 'K1', yer: /./, islemler: [['bitir']], yalnizDizi: true, ne: 'örnek' }];
     assert.equal(bilinenAcik({ kural: 'K1', yer: 'x' }, bitir, undefined, yalniz), null, 'rastgele dizide düştü kalır');
     assert.equal(bilinenAcik({ kural: 'K1', yer: 'x' }, bitir, '3', yalniz)?.kart, 3);
+    const yoldaki = { kural: 'K22', yer: 'HM-BNZ-00001, IST-8, statü OP 20' };
+    for (const son of ['say-saglam', 'say-erken', 'hurda-say']) assert.equal(bilinenAcik(yoldaki, ['say-saglam', 'teslim-gonder', son])?.kart, 5252);
+    for (const son of ['kismi-fason', 'sepetten-cek', 'teslim-gonder']) assert.equal(bilinenAcik(yoldaki, ['teslim-gonder', 'say-saglam', son]), null, `${son} bozduysa başka hatadır`);
     for (const d of kayitliDiziler()) {
-      const b = bilinenAcik(d, new Set(d.dizi.map((a) => a.islem)), d.kart);
+      const b = bilinenAcik(d, d.dizi.map((a) => a.islem), d.kart);
       assert.ok(b === null || String(b.kart) === d.kart, `${d.ad}: kapanmış ${String(d.kart)} başka kartın arkasında kalır`);
     }
     const donen = kayitliDiziler().find((d) => d.kart === '4940');
     assert.ok(donen);
-    assert.equal(bilinenAcik(donen, new Set(donen.dizi.map((a) => a.islem)), donen.kart), null);
+    assert.equal(bilinenAcik(donen, donen.dizi.map((a) => a.islem), donen.kart), null);
   });
 });
