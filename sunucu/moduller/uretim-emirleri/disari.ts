@@ -805,6 +805,10 @@ export type { EmirDilimiSatiri } from './is-emri-servis.ts';
 
 // Plan (UE4, UE5, P6): planlanacak iş emirleri; kaynak, plan bilgisi, plana alma ve iptal komutları.
 export const planlanacakIsEmirleri = isEmri.planlanacakIsEmirleri;
+// 5217: emrin sonundaki fason ve dış kontrol adımları ve gün sayısından dönüşleri; canlı plan emrin bitişini bununla bilir.
+export const emirSonlari = isEmri.emirSonlari;
+export const emirSonuDonusu = isEmri.emirSonuDonusu;
+export type { EmirSonu } from './is-emri-servis.ts';
 export const bitmisAdimHedefleri = isEmri.bitmisAdimHedefleri;
 export const acikAdimKalanlari = isEmri.acikAdimKalanlari;
 export type { AcikAdimKalani } from './is-emri-servis.ts';

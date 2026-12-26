@@ -14,6 +14,7 @@ import { gecmisiSil, sonYerler, useGezinmeGecmisi } from '../rota/gezinme-gecmis
 import { gorunenHizliIsler, type HizliIs } from '../rota/hizli-isler.ts';
 import { IS_AKISLARI, gorunenAkislar, type GorunenAkis, type IsAkisi } from '../rota/is-akislari.ts';
 import { gorunenKomutlar, type Komut } from '../rota/komutlar.ts';
+import { gorunenGosterimler, tumGosterimler, type GosterimTanimi } from '../gosterim/tanim.ts';
 import { rehberMaddeleri, sayfaRehberleri, type SayfaRehberi } from '../rota/rehber.ts';
 import { GENEL_KONULAR } from '../rota/rehber-genel.ts';
 import { HesapMaddesiBaglami, gorunenUstEylemler, type HesapMaddesiDurumu, type HesapMaddesiYazici, type UstEylem } from '../rota/ust-eylemler.ts';
@@ -105,6 +106,9 @@ interface Ozellikler {
   komutlar?: readonly Komut[];
   // Sayfaların kullanım tarifi (Yardım); uygulama modüllerin bildirdiklerini verir.
   rehberler?: readonly SayfaRehberi[];
+  gosterimler?: readonly GosterimTanimi[];
+  // Gösterimin örnek ekranı kişinin cihazındaki düzenle açılır.
+  cihazProfili?: string;
   // Verilirse ilk girişte tanıtım önerilir; görüldü bilgisi kişiye göre tutulur.
   kisiId?: number;
   // Rolün önerdiği kısa liste (1390 a), sırasıyla sayfa yolları; yetki değildir. Menüde ayrı durmaz (2951): "Menüyü düzenle"de
@@ -264,7 +268,7 @@ function KurumAdiOku({ yaz }: { yaz: (ad: string | null) => void }) {
 }
 
 export function Kabuk({
-  sayfalar: tumSayfalar, kullaniciAdi, cikis, islemler = ISLEMSIZ, ikinciMenuler: tumMenuler = IKINCI_MENU_TANIMLARI, kapali = KAPALISIZ, logo = null, anaSayfa = '/', ustEylemler = EYLEMSIZ, ustSeritler = SERITSIZ, hizliIsler = OLAYSIZ, komutlar = GENEL_KOMUTSUZ, rehberler = sayfaRehberleri, kisiId, menuSirasi, isAkislari = IS_AKISLARI, children,
+  sayfalar: tumSayfalar, kullaniciAdi, cikis, islemler = ISLEMSIZ, ikinciMenuler: tumMenuler = IKINCI_MENU_TANIMLARI, kapali = KAPALISIZ, logo = null, anaSayfa = '/', ustEylemler = EYLEMSIZ, ustSeritler = SERITSIZ, hizliIsler = OLAYSIZ, komutlar = GENEL_KOMUTSUZ, rehberler = sayfaRehberleri, gosterimler = tumGosterimler, cihazProfili = 'tam', kisiId, menuSirasi, isAkislari = IS_AKISLARI, children,
 }: Ozellikler) {
   // Kabuk sorgu sağlayıcısı olmadan da çizilir (bileşen testleri); o zaman firma adı sorulmaz.
   const sorguVar = useContext(QueryClientContext) !== undefined;
@@ -390,6 +394,7 @@ export function Kabuk({
     () => rehberMaddeleri({ sayfalar, menuler: ikinciMenuler, islemler, rehberler }),
     [sayfalar, ikinciMenuler, islemler, rehberler],
   );
+  const izlenebilir = useMemo(() => gorunenGosterimler(gosterimler, sayfalar, islemler), [gosterimler, sayfalar, islemler]);
   const tanitimBitti = useCallback(() => {
     tanitimYaz(false);
     davetYaz(false);
@@ -725,6 +730,8 @@ export function Kabuk({
           kisayollar={olayGruplari}
           tanitimiBaslat={() => { davetYaz(false); tanitimYaz(true); }}
           kurumAdi={kurumAdi}
+          gosterimler={izlenebilir}
+          cihazProfili={cihazProfili}
         />
         <TanitimPenceresi acik={tanitimAcik} kapat={tanitimBitti} maddeler={rehber} kisayolVar={olayGruplari.length > 0} kurumAdi={kurumAdi} />
         {sorguVar && <KurumAdiOku yaz={kurumAdiYaz} />}

@@ -14,7 +14,7 @@ const parametreSayisi = (yol: string): number => yol.split('/').filter((p) => p.
 
 export interface ModulKapsami { modul: string; okuma: [denenen: number, hepsi: number]; yazma: [denenen: number, hepsi: number]; denenmeyenYazma: string[] }
 
-export function kapsamaHesapla(uclar: readonly HaritaUcu[], izler: Iterable<string>): ModulKapsami[] {
+export function denenenUclar(uclar: readonly HaritaUcu[], izler: Iterable<string>): Set<HaritaUcu> {
   // Sabit adlı uç parametreli kardeşinden önce gelir: `/x/ozet` isteği `/x/:id` sayılmaz.
   const sirali = uclar.map((u) => ({ u, k: kalip(u.yol) })).sort((a, b) => parametreSayisi(a.u.yol) - parametreSayisi(b.u.yol));
   const denenen = new Set<HaritaUcu>();
@@ -23,6 +23,11 @@ export function kapsamaHesapla(uclar: readonly HaritaUcu[], izler: Iterable<stri
     const bulunan = sirali.find((s) => s.u.yontem === yontem && s.k.test(yol));
     if (bulunan !== undefined) denenen.add(bulunan.u);
   }
+  return denenen;
+}
+
+export function kapsamaHesapla(uclar: readonly HaritaUcu[], izler: Iterable<string>): ModulKapsami[] {
+  const denenen = denenenUclar(uclar, izler);
   return [...new Set(uclar.map((u) => u.modul))].sort((a, b) => a.localeCompare(b, 'tr')).map((modul) => {
     const say = (l: readonly HaritaUcu[]): [number, number] => [l.filter((u) => denenen.has(u)).length, l.length];
     const bu = uclar.filter((u) => u.modul === modul);

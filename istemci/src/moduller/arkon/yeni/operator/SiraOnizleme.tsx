@@ -21,7 +21,7 @@ export function SiraOnizleme({ is, don, gec, sayac }: { is: Is; don: () => void;
       </div>
       <div className="tc-ik-onizleme-eylem">
         <Dugme simge="back" onClick={don} aria-label="Ekrandakine dön" title="Ekrandakine dön">Dön</Dugme>
-        <Dugme tur="birincil" simge="next" onClick={gec}>Bu işe geç</Dugme>
+        <Dugme tur="birincil" simge="chev-right" onClick={gec}>Bu işe geç</Dugme>
       </div>
     </section>
   );

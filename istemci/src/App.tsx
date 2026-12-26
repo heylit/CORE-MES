@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { etkinGorunum, gorunumRolKodlari } from '#paylasilan/rol-gorunumleri.ts';
@@ -78,7 +78,9 @@ function SayfaYok({ islemler }: { islemler: readonly string[] }) {
   return <Kart baslik="Sayfa bulunamadı"><DurumKutusu durum="bos" mesaj="Aradığınız sayfa yok ya da yetkiniz yok" /></Kart>;
 }
 
-function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar: readonly AnaSayfaKarti[] }) {
+type Yonlendirici = ComponentType<{ children: ReactNode }>;
+
+function Icerik({ rotalar, kartlar, yonlendirici: Yonlendirici }: { rotalar: readonly ModulRotasi[]; kartlar: readonly AnaSayfaKarti[]; yonlendirici: Yonlendirici }) {
   const oturum = useOturum();
   const cikis = useCikis();
   const { bildir } = useBildirim();
@@ -117,7 +119,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
   const rolGorunumu = etkinGorunum(gorunumRolleri);
   const panoIslemleri = kapaliIslemler.size === 0 ? kullanici.islemler : kullanici.islemler.filter((i) => !kapaliIslemler.has(i));
   return (
-    <BrowserRouter>
+    <Yonlendirici>
       <BildirimSayfaIzleyici />
       <EkranAcilisIzleyici />
       <AcilisYonlendirmesi hedef={acilis} />
@@ -136,6 +138,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
         hizliIsler={hizliIsler}
         komutlar={komutlar}
         kisiId={kullanici.id}
+        cihazProfili={kullanici.cihazProfili}
         menuSirasi={rolGorunumu.sayfalar === null ? undefined : rolGorunumu.sayfaSirasi}
         isAkislari={isAkislari}
         cikis={() => cikis.mutate(undefined, { onError: (hata) => bildir('hata', hataIletisi(hata, 'Çıkış yapılamadı')) })}
@@ -161,21 +164,23 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
         </SayfaGezinmesi>
       </Kabuk>
       </AyrilmaKorumasi>
-    </BrowserRouter>
+    </Yonlendirici>
   );
 }
 
 // rotalar, kartlar: testin keşfi beklemeden kendi rotasını ve kartını verebilmesi için; uygulama varsayılanı kullanır.
-export function App({ rotalar = modulRotalari, kartlar = anaSayfaKartlari }: {
+// yonlendirici: gösterim çerçevesi adres çubuğuna dokunmadan kendi sayfasında açılır (gosterim-uygulama.tsx).
+export function App({ rotalar = modulRotalari, kartlar = anaSayfaKartlari, yonlendirici = BrowserRouter }: {
   rotalar?: readonly ModulRotasi[];
   kartlar?: readonly AnaSayfaKarti[];
+  yonlendirici?: Yonlendirici;
 }) {
   const [istemci] = useState(sorguIstemcisi);
   useEffect(() => baglantiDonusunuSeyrekDinle(() => { void istemci.invalidateQueries(); }), [istemci]);
   return (
     <QueryClientProvider client={istemci}>
       <BildirimSaglayici>
-        <Icerik rotalar={rotalar} kartlar={kartlar} />
+        <Icerik rotalar={rotalar} kartlar={kartlar} yonlendirici={yonlendirici} />
         <AcilisGosterisi />
       </BildirimSaglayici>
     </QueryClientProvider>

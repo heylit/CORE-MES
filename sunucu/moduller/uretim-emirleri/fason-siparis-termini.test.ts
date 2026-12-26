@@ -20,10 +20,22 @@ describe('uretim-emirleri fason siparişi teslim tarihi (3257 a)', () => {
     assert.equal(fasonBeklemesi([{ ...adimlar[0]!, terminGun: null }, adimlar[1]!], 2, tahmin, simdi, () => null), 4);
     assert.equal(fasonBeklemesi([{ ...adimlar[0]!, terminGun: null }, adimlar[1]!], 2, () => null, simdi, () => null), 7);
   });
-  test('gönderilmiş adımda tarih mutlaktır: geçen gün ayrıca düşülmez; geçmiş tarih beklemez', () => {
+  test('gönderilmiş adımda tarih mutlaktır: geçen gün ayrıca düşülmez; geçmiş tarih tutamaz, gidişten sayılan süre geçerlidir', () => {
     const giden = [{ ...adimlar[0]!, durum: 'calisiyor', baslama: new Date(simdi - 5 * GUN).toISOString() }, adimlar[1]!];
     assert.equal(fasonBeklemesi(giden, 2, tahmin, simdi, () => simdi + 2 * GUN), 2);
     assert.equal(fasonBeklemesi(giden, 2, tahmin, simdi, () => simdi - GUN), 0);
+    assert.equal(fasonBeklemesi([{ ...giden[0]!, baslama: new Date(simdi - GUN).toISOString() }, giden[1]!], 2, tahmin, simdi, () => simdi - GUN), 2);
+    assert.equal(fasonBeklemesi(adimlar, 2, tahmin, simdi, () => simdi - GUN), 3);
+  });
+  test('5186: firmadaki parçada dönüş günü bitene dek söz tutar; gitmemiş parçada saati geçmişse tutmaz', () => {
+    const giden = [{ ...adimlar[0]!, terminGun: 4, durum: 'calisiyor', baslama: new Date(simdi - GUN).toISOString() }, adimlar[1]!];
+    // simdi tesis saatiyle 09:00; dönüş bugün 08:00.
+    const bugun = simdi - GUN / 24, yarin = bugun + GUN;
+    assert.equal(fasonBeklemesi(giden, 2, tahmin, simdi, () => bugun), 0);
+    assert.equal(fasonBeklemesi(giden, 2, tahmin, Date.UTC(2099, 0, 10, 20, 59), () => bugun), 0);
+    assert.ok(fasonBeklemesi(giden, 2, tahmin, Date.UTC(2099, 0, 10, 21), () => bugun) > 2);
+    assert.equal(fasonBeklemesi(giden, 2, tahmin, bugun, () => yarin), 1);
+    assert.equal(fasonBeklemesi([{ ...adimlar[0]!, terminGun: 4 }, adimlar[1]!], 2, tahmin, simdi, () => bugun), 4);
   });
   test('bitmiş adımın siparişi beklenmez; simdi verilmezse tarih kullanılmaz', () => {
     assert.equal(fasonBeklemesi([{ ...adimlar[0]!, durum: 'tamam' }, adimlar[1]!], 2, tahmin, simdi, () => simdi + 10 * GUN), 0);

@@ -337,7 +337,22 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-halka > span { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--yazi-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
 .tc-ay1-halka-yol { stroke: var(--edge2); }
 .tc-ay1-halka-yay { stroke: var(--sig); transition: stroke-dashoffset var(--hareket-panel); }
-.tc-ay1-is-sarmal { display: grid; gap: var(--b-1); }
+.tc-ay1-is-sarmal { display: grid; gap: var(--b-1); container: is-karti / inline-size; }
+.tc-ay1-is-satir { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--b-2); }
+.tc-ay1-is-eylem { display: grid; grid-template-rows: minmax(var(--dokunma), 1fr) auto; gap: var(--b-1); inline-size: calc(var(--dokunma) * 2.25); }
+.tc-ay1-is-eylem > button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--b-1); min-block-size: var(--dokunma); padding: var(--b-1);
+  border: var(--cizgi) solid var(--edge2); border-radius: var(--yari-3); background: var(--panel); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer;
+}
+.tc-ay1-is-eylem > button[data-tur="baslat"]:not(:disabled) { border-color: var(--run); color: var(--run); }
+.tc-ay1-is-eylem > button:disabled { color: var(--muted); cursor: default; }
+.tc-ay1-is-eylem > small { color: var(--muted); font-size: var(--yazi-xs); overflow-wrap: anywhere; }
+/* Dar kartta düğme satırın altına iner: iş bilgisi daralmaz. */
+@container is-karti (max-inline-size: 339px) {
+  .tc-ay1-is-satir { grid-template-columns: minmax(0, 1fr); }
+  .tc-ay1-is-eylem { inline-size: 100%; }
+  .tc-ay1-is-eylem > button { flex-direction: row; gap: var(--b-2); }
+}
 .tc-ay1-kartlar { display: grid; gap: var(--b-1); padding-inline-start: var(--b-5); }
 .tc-ay1-kart {
   display: flex; align-items: center; gap: var(--b-2); padding: var(--b-2); min-width: 0;

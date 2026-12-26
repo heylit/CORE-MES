@@ -1644,6 +1644,33 @@ test('Kokpit 3330-3c: fason adımın satırında firma tarihi ve sipariş numara
   expect(ag.hatalar).toEqual([]);
 });
 
+// 5186: parça siparişteki dönüş gününden sonra çıkıyor; plan fasonun kendi süresini sayar.
+test('Kokpit 5186: siparişteki dönüş günü tutmuyorsa fason satırı bunu yazar; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  // Fason adım 21.10 09:00'da çıkar (eksen 19.10 00:00'dan saat: 57); siparişteki dönüş günü 20.10'dur.
+  const ops = { ...ILK, 'S1.a2': { job: 'S1', m: '@F1', S: 57, C: 128, fas: 1 } } as unknown as Record<string, Is>;
+  const c = calisma(ops, {});
+  c.D.urunler = c.D.urunler.map((u) => (u.id === 'U1' ? { ...u, rota: [u.rota[0]!, { k: 'a2', ad: 'Kaplama', bag: [['a1', 'FS']], fason: 'F1', tezgahlar: [] }] } : u)) as typeof c.D.urunler;
+  (c.D as Record<string, unknown>)['fasoncular'] = [{ id: 'F1', ad: 'Deneme Kaplama', kapasite: 999, sureGun: 1, cikisGunleri: ['pzt', 'sal', 'car', 'per', 'cum', 'cmt'], cikisSaat: 16 }];
+  await taslakSunucusu(page, (d) => ({ ...c, w: d.w, locks: d.locks, plan: plan(ops) }));
+  await page.route('**/api/plan/planlama-kaynagi', async (r) => {
+    const yer = { fasonId: 'F1', terminGun: 2, stationId: null, setup: null, cycle: null, fasonSiparis: { tarih: '2026-10-20', siparisNo: 'ORN-SA-7' } };
+    await json(r, kaynakCevabi({ emirler: { opYer: { 'S1|root|2': yer } } }));
+  });
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit?duzen=klasik');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  await gorunumAc(kokpit);
+  await kokpit.locator('[data-kart="S1"]').click();
+  const not = kokpit.locator('[data-adim-satir="S1.a2"] small[data-firma]');
+  await expect(not).toHaveText('Firma tarihi 20.10 · sipariş ORN-SA-7 · siparişteki dönüş günü yetişmiyor');
+  await not.scrollIntoViewIfNeeded();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await expect(kokpit.locator('[data-adim-satir="S1.a2"] td[data-ad="Bitiş"]')).toContainText('24.10');
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/5186-donus-gunu-${bilgi.project.name}.png` });
+  expect(ag.hatalar).toEqual([]);
+});
+
 // Kart 3369 a: emrin malzemesi rotadan önceki satırdır. Pay plan kaydından (uydurma), sipariş no ve tedarikçi satın alma ekinden gelir.
 test('Kokpit 3369: malzeme satırı adımlardan önce; şirket, termin, stoktan ve siparişten miktar; geç emrin nedeni malzeme; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   // S1'in tornası malzemeyi bekleyerek 20.10 08:00'de (eksen saati 32) başlar; S3'ün malzemesinin 40 adedi için sipariş yok.

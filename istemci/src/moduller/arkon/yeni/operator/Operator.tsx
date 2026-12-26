@@ -91,7 +91,7 @@ import {
 } from './kurallar.ts';
 import {
   CagriDugmesi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, Konfeti, numuneBildirimleri, PlanBandi,
-  GeriAlIletisi, TopluGiris, type CevrimOlcer, type IsYeriBilgisi, type SayimTusu, type TerminalUyarisi,
+  GeriAlIletisi, TopluGiris, type CevrimOlcer, type IsYeriBilgisi, type KartEylemleri, type SayimTusu, type TerminalUyarisi,
 } from './Parcalar.tsx';
 import {
   IstasyonEylemi, IstasyonKarti,
@@ -135,7 +135,7 @@ import {
 import { GerekceliOnay } from './GerekceliOnay.tsx';
 import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
 import { EmrinAdimlari, adimCizgisiKimligi, useEmrinAdimlari } from './EmrinAdimlari.tsx';
-import type { MalzemeEylemi } from '../../../stok/disari.ts';
+import { kartMalzemeMetni, useKartMalzemeleri, type MalzemeEylemi } from '../../../stok/disari.ts';
 import { KartSecimi } from './KartSecimi.tsx';
 import { baslatmaKarari, belirsizKartlar, buradakiKartlar, gorunmezBaslar, KARTSIZ_BASLATMA_ISLEMI, KartlaBaslat } from './KartlaBaslat.tsx';
 import { BitenSepet, Sepetler, type MalzemeYonu } from './Sepetler.tsx';
@@ -148,6 +148,8 @@ import { TezgahSeridi, ikiliOku, type SmartesBaska, type SmartesEmirsiz, baslatm
 import { useEkranGorunur } from '../../../../ortak/rota/kalici.tsx';
 import type { Cagri, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, OlcuIzi, Pkg, SampleRequest, Ton } from './tipler.ts';
 import { useTerminalIletileri } from './terminal-iletileri.ts';
+import { kartDugmesi, useListedenBaslat } from './listeden-baslat.ts';
+import { TUS_KILIDI_MS } from './tus-kilidi.ts';
 import { useIsPaketleri } from './is-paketleri.ts';
 import { useSonucKaydi } from './sonuc-kaydi.ts';
 import { useIsAcma } from './is-acma.ts';
@@ -157,7 +159,7 @@ import { useCagrilar } from './cagrilar.ts';
 import { useHataliKaydi } from './hatali-kaydi.ts';
 import { useYenidenAcma } from './yeniden-acma.ts';
 import { PayCipi } from './PayCipi.tsx';
-import { kartCagrisi, type AsimGirisi, type Devir, type Gorunum, type Okutma, type Pencereler, type TopluGirdi } from './operator-ortak.ts';
+import { kartCagrisi, type AsimGirisi, type Devir, type Gorunum, type Okutma, type Pencereler, type SonBaslatma, type TopluGirdi } from './operator-ortak.ts';
 import './operator.css';
 
 // Teknik resim (A5) ve ölçü aleti seçimi (A4) ağırdır; resim sekmesi açılınca yüklenir.
@@ -439,8 +441,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
 
   /* 393 d: seçici açıkken emrin makine ayrımları sunucudan okunur; okunamazsa null ve seçici bugünkü gibidir (son söz başlatmada) */
   const [ayrim, ayrimYaz] = useState<MakineAyrimlari | null>(null);
+  const [ayrimSoruldu, ayrimSorulduYaz] = useState(false);
   // 4213-2: makine ayrımı kipi Durdur değilse ayrılmış makine kilitlenmez ve seçimden düşmez; sunucu kipe göre gerekçe sorar ya da geçer.
-  const { data: terminalKurallari, refetch: kurallariYenile } = useTerminalKurallari();
+  const { data: terminalKurallari, refetch: kurallariYenile, isPending: kurallarBekleniyor } = useTerminalKurallari();
   const ayrimKilidi = terminalKipi(terminalKurallari, MAKINE_AYRIMI_AYARI) === 'durdur' ? ayrim : null;
   // 4213-3: terminalin kendi sorduğu engeller (B2 hedef aşımı, B7 eksik bitirme, B8 talimat). Okunamazsa 4213 öncesi davranış.
   const hedefKipi = terminalKipi(terminalKurallari, HEDEF_ASIMI_AYARI, 'durdur');
@@ -465,11 +468,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     // Basılı tutulan Bitir iki kez tetikleyebilir: iz yazılırken gelen ikinci dokunuş yok sayılır.
     if (alismaYaziliyor.current) return;
     alismaYaziliyor.current = true;
+    // İz yalnız sorulduğu işindir: cevap gelene kadar ekrana başka iş geldiyse işlem o iş için sürmez.
+    const is = siraAnahtari(o), ayniIs = () => !!live.current.o && siraAnahtari(live.current.o) === is;
     alismaKisiKartiYaz(emir, tmiIsEmriId(o.pkg), ALISMA_GUVENCE_EYLEMI[e]).then(() => {
       alismaYaziliyor.current = false;
+      if (!ayniIs()) return;
       alismaGecisi.current = e;
       try { devam(); } finally { alismaGecisi.current = null; }
-    }, () => { alismaYaziliyor.current = false; say('Geçiş izi CORE\'a yazılamadı · kişi kartını okutun', 'alert', 'hold'); kartla(); });
+    }, () => { alismaYaziliyor.current = false; if (!ayniIs()) return; say('Geçiş izi CORE\'a yazılamadı · kişi kartını okutun', 'alert', 'hold'); kartla(); });
   };
   // "Sorarak geç"te hedef aşımı iş başına bir kez sorulur.
   const hedefAsimiOnayi = useRef<string | null>(null);
@@ -479,16 +485,18 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const ayrimEmri = tmiEmirId(o.pkg);
   const seciciAcik = !pv && !o.empty && yetkiVar('prod.run') && ist.mcs.length >= 2 && o.state !== 'running';
   useEffect(() => {
-    ayrimYaz(null);
+    ayrimYaz(null); ayrimSorulduYaz(false);
     if (!seciciAcik || ayrimEmri === null || !gorunur) return;
     let bitti = false;
-    const oku = () => depo.Server.makineAyrimlari(ayrimEmri).then((c) => { if (!bitti) ayrimYaz(c || null); }, () => { if (!bitti) ayrimYaz(null); });
+    const oku = () => depo.Server.makineAyrimlari(ayrimEmri).then((c) => { if (!bitti) { ayrimYaz(c || null); ayrimSorulduYaz(true); } }, () => { if (!bitti) { ayrimYaz(null); ayrimSorulduYaz(true); } });
     void oku();
     const t = setInterval(() => { void oku(); }, AYRIM_YENILEME_MS);
     return () => { bitti = true; clearInterval(t); };
   }, [ayrimEmri, seciciAcik, MACHINE, depo, gorunur]);
 
   const autoRef = useRef({ state: false, cnt: false });
+  // Son başlatma ve onun için durdurulan işler: sunucu başlatmayı reddederse ikisi birlikte söylenir, duran iş ekrana gelir.
+  const sonBaslatma = useRef<SonBaslatma | null>(null);
   const { pkgsRef, sonuclarRef, live, kuyruktanAcilan, listeOkundu, loadRef } = useIsPaketleri({
     onizleme, depo, telefon, pv, MACHINE, siraHaliYaz, ai, islerYaz, isler, kendiligindenAcildi, islerRef, ovYaz, cagriYaz, handoverYaz, vardiya,
     vardiyaBasiRef, say, autoRef,
@@ -501,30 +509,32 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   /* iş değiştirme (684): çalışan iş yalnız operatör "durdur" derse durur (4649 2a: CORE'da "İş değişimi" nedenli duruş) ve olayı yeni
      işin olaylarından önce gönderilir; "devam" derse istasyonda birden çok iş açık kalır. */
   const ekranaAl = (i: number) => { const a = siraAnahtari(isler[i]!); siraHaliYaz((k) => { const y = k.isler.findIndex((x) => siraAnahtari(x) === a); return y < 0 || y === k.ai ? k : { ...k, ai: y }; }); };
-  const isGec = (i: number, duraklatilsin = false) => {
-    const duraklat = duraklatilsin ? gecisteDuraklatilacaklar(isler, i) : [];
-    for (const j of duraklat) {
-      const x = isler[j]!;
+  // makinesiz: makinesi bilinmeyen işin duruşuna yazılacak makine.
+  const isleriDurdur = (l: readonly Is[], makinesiz: string | null) => {
+    for (const x of l) {
       const eski: Is = { ...x, state: 'stopped' };
       if (!pv && istasyonTableti()) {
-        void depo.Log.add('events', { machine: MACHINE, wc: ist.wc || null, mc: isMakinesi(x) ?? curMc(), orderNo: x.no, pkgId: x.pkg ? x.pkg.id : null, state: 'stopped', reason: IS_DEGISIMI_KODU, planned: planliMi(IS_DEGISIMI_KODU) });
+        void depo.Log.add('events', { machine: MACHINE, wc: ist.wc || null, mc: isMakinesi(x) ?? makinesiz, orderNo: x.no, pkgId: x.pkg ? x.pkg.id : null, state: 'stopped', reason: IS_DEGISIMI_KODU, planned: planliMi(IS_DEGISIMI_KODU) });
       }
       halOncesi.current.set(siraAnahtari(x), x.state);
       saveResult(eski, 'result');
     }
-    for (const j of duraklat) iseYaz(isler[j]!, () => ({ state: 'stopped' }));
+    for (const x of l) iseYaz(x, () => ({ state: 'stopped' }));
+  };
+  const isGec = (i: number, duraklatilsin = false) => {
+    if (duraklatilsin) isleriDurdur(gecisteDuraklatilacaklar(isler, i).map((j) => isler[j]!), curMc());
     ekranaAl(i); bakilanYaz(null);
   };
 
   // Pencere açıkken liste yenilenebilir: geçilecek iş anahtarıyla tutulur.
-  const [gecis, gecisYaz] = useState<{ is: string; no: string; sonra?: () => void } | null>(null);
+  const [gecis, gecisYaz] = useState<{ is: string; no: string; sonra?: () => void; baslat?: true } | null>(null);
   const gecisSirasi = gecis === null ? -1 : isler.findIndex((x) => siraAnahtari(x) === gecis.is);
   // Başka işe geçiş: başka çalışan iş varsa sorulur (684), yoksa doğrudan geçilir.
   const isGecIste = (i: number, sonra?: () => void) => {
     kendiligindenAcildi.current = false;
     acilisSorulurYaz(false);
     if (i === ai) { sonra?.(); return; }
-    if (!pv && gecisteDuraklatilacaklar(isler, i).length) { gecisYaz({ is: siraAnahtari(isler[i]!), no: isler[i]!.no, ...(sonra ? { sonra } : {}) }); ovYaz('gecis'); return; }
+    if (uretir && gecisteDuraklatilacaklar(isler, i).length) { gecisYaz({ is: siraAnahtari(isler[i]!), no: isler[i]!.no, ...(sonra ? { sonra } : {}) }); ovYaz('gecis'); return; }
     isGec(i); mvYaz('prod'); sinceKaydiYaz(BOS_SURE); sonra?.();
   };
   const gecisiBitir = (duraklatilsin: boolean) => {
@@ -532,6 +542,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     ovYaz(null); gecisYaz(null);
     if (!g) return;
     if (gecisSirasi < 0) { bip('nok'); say('Seçtiğin iş artık listede değil', 'alert', 'hold'); return; }
+    if (g.baslat) { listedenGetir(gecisSirasi, duraklatilsin); return; }
     isGec(gecisSirasi, duraklatilsin); mvYaz('prod'); sinceKaydiYaz(BOS_SURE); g.sonra?.();
   };
 
@@ -974,7 +985,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     }
   }, [o.good, o.scrap, siraAnahtari(o)]); // o.no yetmez: aynı emrin iki operasyonu aynı numarayı taşır, sayaçları eşitken geçiş görülmez
   const { sayimiEkranaUygula, ayrilanIz, isiOkut, stokuYenile } = useSunucuYankisi({
-    depo, pv, MACHINE, islerHam, islerYaz, islerRef, halOncesi, ovYaz, bitenEmirYaz, retSoyleRef, kurallariYenile, live, kuyruktanAcilan,
+    depo, pv, MACHINE, islerHam, islerYaz, islerRef, halOncesi, ovYaz, bitenEmirYaz, retSoyleRef, kurallariYenile, live, kuyruktanAcilan, sonBaslatma, durdurulanaDon: (a) => { siraHaliYaz((k) => { const y = k.isler.findIndex((x) => siraAnahtari(x) === a); return y < 0 ? k : { ...k, ai: y }; }); },
     bekleyenKayit, yazilanSonuc, kayitIzi, izOf, sonucYazRef, autoRef,
   });
   const { bekleyen, bkAcik, bkAcikYaz, bekleyenCoz } = useBekleyenKararlar({
@@ -1003,8 +1014,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   useEffect(() => { if (gorunur && kendiligindenUzak && !away && !ov && !isim.acik && !odakKipi && Date.now() - lastAct.current > 45000) awayYaz(true); }, [simdi]);
 
   const patch = (p: Partial<Is>) => iseYaz(o, () => p);
-  const undoable = (label: string, icon: SimgeAdi, ton: Ton, f: () => void) => {
-    const s = { isler: islerHam, sinceKaydi, segs };
+  // once: Geri al'ın döneceği hâl; aynı adımda durdurulan iş geri almada kendiliğinden çalışmaz.
+  const undoable = (label: string, icon: SimgeAdi, ton: Ton, f: () => void, once: readonly Is[] = islerHam) => {
+    const s = { isler: once, sinceKaydi, segs };
     let sonra: readonly Is[] = islerHam;
     f();
     islerYaz((l) => { sonra = l; return l; });
@@ -1260,7 +1272,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       return;
     }
     const ileti = DURUM_ILETISI[a] ?? '';
-    undoable(ekUyari ? uyariliBaslatmaIletisi(ileti, ekUyari) : ileti, ekUyari ? 'alert' : DURUM_SIMGESI[a] || 'play', ekUyari ? 'hold' : m === 'running' ? 'run' : m === 'paused' ? 'hold' : 'hazard', () => go(m));
+    const durdurulan = a === 'start' ? listeden.yazildi(siraAnahtari(o)) : [];
+    if (a === 'start') sonBaslatma.current = { is: siraAnahtari(o), no: o.no, durdurulan: durdurulan.map((x) => ({ anahtar: siraAnahtari(x), no: x.no })) };
+    isleriDurdur(durdurulan, null);
+    undoable(ekUyari ? uyariliBaslatmaIletisi(ileti, ekUyari) : ileti, ekUyari ? 'alert' : DURUM_SIMGESI[a] || 'play', ekUyari ? 'hold' : m === 'running' ? 'run' : m === 'paused' ? 'hold' : 'hazard', () => go(m),
+      islerHam.map((x) => (durdurulan.some((d) => siraAnahtari(d) === siraAnahtari(x)) ? { ...x, state: 'stopped' } : x)));
   };
   // 3703: Stok kaydı yazıldı. Yazılan adet işin kaydında birikir; hedefe varıldıysa iş biter, eksik adette açık kalır (sayaç sıfırlanmaz).
   const kabulYazildi = (adet: number, ileti: string) => {
@@ -1446,7 +1462,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     actRef.current('start', bekleyen?.t, bekleyen?.warned ?? false);
   };
   const tamSayfaAc = () => { talimatBekleyen.current = null; ovYaz('talimattam'); };
-  const talimatlaraGit = () => { ovYaz(null); ayrintiyiAc('tl'); };
+  const talimatlaraGit = () => { listeden.kal(); ovYaz(null); ayrintiyiAc('tl'); };
   // 4320 D4: önceki üretimden notlar talimatların üstünde; önizlemede (salt okunur terminal) okunmaz.
   const dersEmri = pv ? null : tmiEmirId(o.pkg);
   const dersIsEmri = pv ? null : tmiIsEmriId(o.pkg);
@@ -1974,6 +1990,48 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       </div>
     </Pencere>
   ) : null;
+  // Bilgi yalnız sunucuyla okunur; bağlı değilken büyük tuş da beklemez.
+  const bilgiOkundu = depo.status().mode !== 'server' || tmiEmirId(o.pkg) === null
+    || (tl.liste !== null && (emrinAdimlari !== null || emrinAdimHatasi) && (hz.v !== null || hz.okunamadi) && !kurallarBekleniyor && (!seciciAcik || ayrimSoruldu));
+  const listeden = useListedenBaslat({
+    o, isler, okundu: bilgiOkundu, soruluyor: () => hazirlikta.current || alismaYaziliyor.current, actRef, say,
+    pencereAcik: ov !== null || talimatSoru !== null || warnShow !== null || scan !== null || isim.acik,
+    ekranaAl: (i) => { ekranaAl(i); bakilanYaz(null); sinceKaydiYaz(BOS_SURE); },
+    bilgisiz: () => { if (talimatOkunamadi || tl.liste === null) say('Talimat okunamadı; zorunlu madde denetlenmeden devam ediliyor', 'alert', 'hazard'); },
+  });
+  // Dar ekranda listeden çıkılınca büyük tuş basılan düğmenin yerine çizilir.
+  const listedenGelindi = useRef(0);
+  const isEkraninaGec = () => { listedenGelindi.current = Date.now(); mvYaz('prod'); };
+  function listedenGetir(i: number, durdurulsun: boolean): void {
+    const x = isler[i]!;
+    listeden.basla({
+      is: siraAnahtari(x), no: x.no, durdur: durdurulsun ? gecisteDuraklatilacaklar(isler, i).map((j) => siraAnahtari(isler[j]!)) : [],
+      onceki: i !== ai && o.state === 'running' ? ekrandakiAnahtar : null,
+    });
+    kendiligindenAcildi.current = false;
+    acilisSorulurYaz(false);
+    if (i !== ai) { ekranaAl(i); sinceKaydiYaz(BOS_SURE); }
+    bakilanYaz(null);
+    iseYaz(x, () => ({ fresh: false }));
+    isEkraninaGec();
+  }
+  const listedenBaslat = (i: number) => {
+    const x = isler[i]!;
+    if (listeden.suren !== null) { bip('nok'); say(`${listeden.suren.no} başlatılıyor; önce o bitsin`, 'clock', 'hold'); return; }
+    if (!ok('prod.run')) return;
+    ovYaz(null);
+    if (i !== ai && gecisteDuraklatilacaklar(isler, i).length) { gecisYaz({ is: siraAnahtari(x), no: x.no, baslat: true }); ovYaz('gecis'); return; }
+    listedenGetir(i, false);
+  };
+  const kartMalzemeleri = useKartMalzemeleri(pv ? null : MACHINE || null);
+  const beklenenAdimlar = useMemo(() => new Map(isler.map((x, i) => [i, ekrandakiBekleyen(isler, i, siraTakibi)])), [isler, siraTakibi]);
+  const kartEylemleri: KartEylemleri = {
+    dugme: (i) => kartDugmesi(isler[i]!, { uretir, istasyonTuru: ist.t, ekranda: i === ai, bekletmeKilitler: (n) => bekletmeBaslatmayiKapatir(terminalKurallari, n) }),
+    baslat: listedenBaslat, ac: (i) => { ovYaz(null); isSec(i, () => { if (dar) isEkraninaGec(); }); },
+    bakilan: listeden.okunuyor ? listeden.suren!.is : null,
+    malzeme: (i) => { const d = kartMalzemeleri(tmiEmirId(isler[i]!.pkg)); return d === null ? null : kartMalzemeMetni(d); },
+    bekleyen: (i) => { const b = beklenenAdimlar.get(i); return b ? `${beklenenAdimMetni(b)} bitmedi` : null; },
+  };
   const makineSorusunuKapat = () => { makineBekleyen.current = null; ovYaz(null); };
   // Vazgeç seçimi de geri alır; yoksa sonraki Başlat sormadan o makinede başlardı.
   const makineSorusundanVazgec = () => {
@@ -1992,12 +2050,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const nedenler = useMemo(() => siraNedenleri(isler, Date.now()), [isler, dakika]);
   const isListesi = (sec: (i: number) => void, kartla: ((i: number, k: RefakatKarti) => void) | null) => (
     <IsListesi suzgec={suzgec} suzgecYaz={suzgecYaz} benim={{ liste: islerimListesi, ortam: islerimOrtami, gec: islerimGec }}
-      istasyonIsleri={{ isler, aktif: ai, siradaki: nextOrder ? siraAnahtari(nextOrder) : undefined, onde: ondeNo, kartlar, yer: isYeri, nedenler, kartla, sec, makineler: makineGorunumu }} />
+      istasyonIsleri={{ isler, aktif: ai, siradaki: nextOrder ? siraAnahtari(nextOrder) : undefined, onde: ondeNo, kartlar, yer: isYeri, nedenler, kartla, sec, makineler: makineGorunumu, eylemler: kartEylemleri }} />
   );
   const kuyruk = (
     <>
       {o.state === 'running' && nextOrder ? <Dugme tur="ikincil" simge="layers" title={`${nextOrder.no} · ${nextOrder.part}`} onClick={() => act('prepnext')}>Sıradaki işe hazırlan</Dugme> : null}
-      {isListesi((i) => { bakYaz(i); if (dar) mvYaz('prod'); }, pv ? null : kartlaAc)}
+      {isListesi((i) => { bakYaz(i); if (dar) isEkraninaGec(); }, pv ? null : kartlaAc)}
     </>
   );
   const uyariCipi = (dur: boolean) => (uyarili ? (
@@ -2043,7 +2101,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       ) : null}
       {ov === 'ayrinti' ? (
         <IsAyrintisi istasyon={MACHINE || '—'} isler={isler} ekranda={ai} siradaki={siradakiAnahtar} yer={isYeri} makineler={makineGorunumu} rota={{ emirId: tmiEmirId(o.pkg), v: emrinAdimlari }}
-          gec={(i) => isSec(i)} kapat={() => ovYaz(null)} onizleme={pv}
+          gec={(i) => isSec(i)} kapat={() => ovYaz(null)} onizleme={pv} eylemler={pv ? undefined : kartEylemleri}
           benim={{ liste: islerimListesi, ortam: islerimOrtami, gec: islerimGec, suzgec, suzgecYaz }}
           sekme={ayrintiSekmesi} sekmeYaz={ayrintiSekmesiYaz} neden={(i) => nedenler.get(isler[i]!)?.uzun ?? null}
           aktif={{
@@ -2113,7 +2171,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           sec={kartSecildi} kapat={() => { ovYaz(null); kartSecimYaz(null); }} />
       ) : null}
       {ov === 'gecis' && gecis ? (
-        <GecisPenceresi calisanlar={gecisteDuraklatilacaklar(isler, gecisSirasi).map((j) => isler[j]!.no)} hedef={gecis.no}
+        <GecisPenceresi calisanlar={gecisteDuraklatilacaklar(isler, gecisSirasi).map((j) => isler[j]!.no)} hedef={gecis.no} baslat={gecis.baslat === true}
           kapat={() => { ovYaz(null); gecisYaz(null); }} devam={() => gecisiBitir(false)} durdur={() => gecisiBitir(true)} />
       ) : null}
       {ov === 'call' ? <CagriPenceresi kapat={() => ovYaz(null)} cagir={(c) => { ovYaz(null); startCall(c); }} acik={cagrilar} takip={cagriAc} /> : null}
@@ -2239,7 +2297,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const tusVar = !o.empty && !kaliteGorunumu && eylemVar('durum');
   const buyukTus = !tusVar ? null : (
     <BuyukTus duzen={isDuzeni} isAnahtari={ekranAnahtari} iyi={iyiTusu} eylem={(d) => act(d.eylem)} erken={erkenBirakti} not={bekletmeNedeni}
-      bilgi={smartesIs ? 'Üretim SmartES’ten' : 'Sayım SmartES’ten'} altYazi={baslayacakYazar ? baslayacakMetni(yerdekiMakine, kilitliSecim !== null) : null} />
+      bilgi={smartesIs ? 'Üretim SmartES’ten' : 'Sayım SmartES’ten'} altYazi={baslayacakYazar ? baslayacakMetni(yerdekiMakine, kilitliSecim !== null) : null}
+      bakiliyor={listeden.okunuyor} listeden={Date.now() - listedenGelindi.current < TUS_KILIDI_MS} />
   );
   const sikTuslar = !tusVar ? null : <SikTuslar duzen={isDuzeni} iyi={iyiTusu} hurda={hurdaTusu} eylem={(d) => act(d.eylem)} cagir={cagirAc} />;
   const seyrekTuslar = !tusVar ? null : (

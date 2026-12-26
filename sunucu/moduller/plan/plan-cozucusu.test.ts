@@ -337,7 +337,7 @@ describe('sunucu plan çözücüsü', () => {
 
   // 3330 a: açık siparişteki firma tarihi mutlak dönüştür (o gün 08:00, tesis saati); termin günü sayılmaz. Rotada fason olan adımda da
   // emirde sonradan fasona alınan adımda da (hemen çıkan fasoncu) aynıdır. Tarihi geçmiş sipariş adımı şimdiden önce döndürmez: bir saat sonra.
-  test('3330: fason adımın siparişindeki firma tarihi dönüşü o günün sabahına sabitler; tarih yoksa termin günü; geçmiş tarih ardılı bekletmez', async () => {
+  test('3330: fason adımın siparişindeki firma tarihi dönüşü o günün sabahına sabitler; tarih yoksa ya da geçmişse termin günü', async () => {
     const fason = { ...adim(20, 0), stationId: null, fasonId: '9', terminGun: 2, setup: 0, proc: 0, cycle: 0 };
     const yeri = (tarih: string | null) => ({ fasonId: '9', terminGun: 2, stationId: null, setup: null, cycle: null, ...(tarih === null ? {} : { fasonSiparis: { tarih, siparisNo: null } }) });
     const k = (rotadaFason: boolean, tarih: string | null) => ({ ...KAYNAK, kaynak: { ...KAYNAK.kaynak, durum: { ...KAYNAK.kaynak.durum,
@@ -349,7 +349,7 @@ describe('sunucu plan çözücüsü', () => {
       assert.equal(await ardil(null), '2026-10-21T06:00:00.000Z', `tarih yok, termin günü (rotada fason: ${String(rotadaFason)})`);
       assert.equal(await ardil('2026-10-23'), '2026-10-23T05:00:00.000Z', `firma tarihinin sabahı (rotada fason: ${String(rotadaFason)})`);
       assert.equal(await ardil('2026-10-20'), '2026-10-20T05:00:00.000Z', `termin gününden erken tarih de esastır (rotada fason: ${String(rotadaFason)})`);
-      assert.equal(await ardil('2026-10-16'), '2026-10-19T07:00:00.000Z', `geçmiş tarih: çıkıştan bir saat sonra (rotada fason: ${String(rotadaFason)})`);
+      assert.equal(await ardil('2026-10-16'), '2026-10-21T06:00:00.000Z', `geçmiş tarih tutmaz, termin günü (rotada fason: ${String(rotadaFason)})`);
     }
     // Tarih motorun kendi kopyasındadır: çözümden sonra çağıranın çalışmasında (kaydedilen veri) iz kalmaz, elle termin alanı da yazılmaz.
     const kaynak = k(false, '2026-10-23');

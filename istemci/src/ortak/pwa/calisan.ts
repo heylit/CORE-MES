@@ -9,7 +9,7 @@ export interface Onbellek {
   match(istek: CalisanIstegi): Promise<CalisanCevabi | undefined>;
   put(istek: CalisanIstegi, cevap: CalisanCevabi): Promise<void>;
 }
-export interface CalisanPenceresi { url: string; focus(): Promise<unknown>; navigate(adres: string): Promise<unknown> }
+export interface CalisanPenceresi { url: string; frameType: string; focus(): Promise<unknown>; navigate(adres: string): Promise<unknown> }
 export interface BildirimTiklamasi { notification: { data: unknown; close(): void }; waitUntil(s: Promise<unknown>): void }
 export interface PushOlayi { waitUntil(s: Promise<unknown>): void }
 export interface GosterilenBildirim { body: string; tag: string; data: { yol: string } }
@@ -86,12 +86,13 @@ export function calisaniKur(o: CalisanOrtami, surum: string): void {
     })());
   });
 
-  // Açık uygulama penceresi varsa öne gelip bildirimin sayfasına gider; yoksa sayfa yeni pencerede açılır.
+  // Açık uygulama penceresi varsa öne gelip bildirimin sayfasına gider; yoksa sayfa yeni pencerede açılır. Sayfa içindeki çerçeve (gösterimin
+  // örnek ekranı) pencere sayılmaz: uygulama onun içinde açılırdı.
   o.dinle('notificationclick', (olay) => {
     olay.notification.close();
     const adres = new URL(bildirimYolu(olay.notification.data), koken).href;
     olay.waitUntil((async () => {
-      const pencere = (await o.pencereler.tumu()).find((p) => new URL(p.url).origin === koken);
+      const pencere = (await o.pencereler.tumu()).find((p) => p.frameType !== 'nested' && new URL(p.url).origin === koken);
       if (pencere === undefined) {
         await o.pencereler.ac(adres);
         return;

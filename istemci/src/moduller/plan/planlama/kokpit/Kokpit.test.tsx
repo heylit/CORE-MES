@@ -2580,6 +2580,17 @@ describe('Kokpit fason adımında firma tarihi (3330-3c)', () => {
     expect(not?.hasAttribute('data-gecti')).toBe(true);
   });
 
+  // Parça firma tarihinden sonra çıkıyorsa plan o günü sayamaz: satır bunu yazar, "bu güne kayar" demez.
+  it('5186: parça firma tarihinden sonra çıkıyorsa satır dönüş gününün yetişmediğini yazar', async () => {
+    const c = ornekCalisma(), S = (c.plan as unknown as { ops: Record<string, { S: number }> }).ops[`${sip.id}.30`]!.S;
+    const cikis = new Date(Date.parse(c.D.meta!.baslangic!.slice(0, 10)) + Math.floor(S / 24) * 86_400_000).toISOString().slice(0, 10);
+    ac({ depo: { ...DEPO, durum: { emirler: emirler({ tarih: cikis, siparisNo: null }) } } as unknown as PlanlamaDeposu });
+    const not = await satirNotu();
+    expect(not?.textContent).toBe(`Firma tarihi ${cikis.slice(8)}.${cikis.slice(5, 7)} · siparişteki dönüş günü yetişmiyor`);
+    expect(not?.hasAttribute('data-gecti')).toBe(true);
+    expect(not?.hasAttribute('data-eski')).toBe(false);
+  });
+
   // Plan firma tarihi girilmeden önce dizilmişse dönüş günü tarihten farklıdır: satır farkı açıklar; geçmiş tarihte bu yazı çıkmaz.
   it('planın dönüş günü firma tarihinden farklıysa satır planın güncellenince kayacağını yazar', async () => {
     ac({ depo: { ...DEPO, durum: { emirler: emirler({ tarih: '2099-01-05', siparisNo: null }) } } as unknown as PlanlamaDeposu });
