@@ -1148,8 +1148,16 @@ export const DURUMLAR: readonly SinavDurumu[] = [
   },
   {
     ad: 'K19: canlı planda bir makinede iki açık iş üst üste (T22)',
-    boz(v) { ekle(v, 'plan_yerlesimi', { id: 3, is_emri_id: 42, makine_id: 1, baslangic: '2026-01-06T11:00:00Z', bitis: '2026-01-06T13:00:00Z' }); },
+    boz(v) {
+      yaz(v, 'uretim_emirleri_is_emri', 42, { durum: 'bekliyor' });
+      ekle(v, 'plan_yerlesimi', { id: 3, is_emri_id: 42, makine_id: 1, baslangic: '2026-01-06T11:00:00Z', bitis: '2026-01-06T13:00:00Z' });
+    },
     yanan: { K19: [b('makine BNZ-MAK-1', 'canlı planda aynı anda tek iş', 'BNZ-2 OP 20 ve BNZ-2 OP 30')] },
+  },
+  {
+    ad: 'K19: çalışan iş planladığından önce ilerledi, sıradaki iş onun eski saatine alındı',
+    boz(v) { ekle(v, 'plan_yerlesimi', { id: 3, is_emri_id: 42, makine_id: 1, baslangic: '2026-01-06T11:00:00Z', bitis: '2026-01-06T13:00:00Z' }); },
+    yanan: {},
   },
   {
     ad: 'K19: bir makinede iki iş aynı anda çalıştı (T22)',

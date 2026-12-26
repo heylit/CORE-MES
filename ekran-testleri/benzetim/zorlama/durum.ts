@@ -28,6 +28,9 @@ export interface SatisSatiri { siparisId: number; satirId: number; durum: string
 export interface AlisSatiri { id: number; talepId: string; teklifId: string; kalemId: string; surum: number; miktar: number; gelen: number; birimFiyat: string; vadeGun: number }
 // Düzeltilmemiş kabul belgesinin satırı. gkk: 'bekliyor' kontrol bekler, 'karar' hatalısı karar bekler; null kontrolü bitmiş ya da istenmeyen.
 export interface GelenMal { id: number; belgeId: number; siparisSatirId: number | null; tedarikciPartiNo: string; miktar: number; gkk: 'bekliyor' | 'karar' | null }
+// Canlı planda makinesi olan açık iş; bölünmüş işin payları dizilerde yoktur.
+export interface PlanIsi { isEmriId: number; emirNo: string; opNo: number; istasyonId: number | null; makineId: number; kilitli: boolean; baslangic: string }
+export interface Taslak { id: number; surum: number; durum: 'acik' | 'onayda' }
 export interface Durum {
   emirler: Emir[];
   bakiyeler: Bakiye[];
@@ -51,6 +54,10 @@ export interface Durum {
   alisSatirlari: AlisSatiri[];
   alisOnerileri: { talepId: string; surum: number }[];
   gelenMallar: GelenMal[];
+  planIsleri: PlanIsi[];
+  plansizIsler: { isEmriId: number; istasyonId: number }[];
+  tezgahlar: { id: number; istasyonId: number }[];
+  taslaklar: Taslak[];
   noktaId: number | null;
   fasoncular: number[];
   hammaddeNo: number;
@@ -139,6 +146,12 @@ export async function durumOku(vt: DenetciVt): Promise<Durum> {
       FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id JOIN stok_hareketi h ON h.id = s.hareket_id JOIN stok_parti p ON p.id = s.parti_id
         LEFT JOIN kalite_merkezi_giris_karari g ON g.mal_kabul_satiri_id = s.id AND g.asama = 'gkk'
       WHERE m.tur = 'satin_alma' AND s.malzeme_id IN ${KART} AND s.sayilan_miktar > 0 AND NOT EXISTS (SELECT FROM stok_mal_kabul y WHERE y.duzeltilen_id = m.id) ORDER BY s.id`),
+    planIsleri: await oku(`SELECT y.is_emri_id AS "isEmriId", e.emir_no AS "emirNo", i.op_no AS "opNo", i.istasyon_id AS "istasyonId", y.makine_id AS "makineId", y.kilitli, to_char(y.baslangic AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS baslangic FROM plan_yerlesimi y JOIN uretim_emirleri_is_emri i ON i.id = y.is_emri_id JOIN uretim_emri e ON e.id = i.uretim_emri_id
+      WHERE i.uretim_emri_id IN ${EMIR} AND i.durum IN ('bekliyor', 'calisiyor') AND y.makine_id IS NOT NULL ORDER BY y.makine_id, y.baslangic, y.is_emri_id`),
+    plansizIsler: await oku(`SELECT i.id AS "isEmriId", i.istasyon_id AS "istasyonId" FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id AND e.durum NOT IN ('taslak', 'bitti', 'iptal')
+      WHERE e.id IN ${EMIR} AND i.durum = 'bekliyor' AND i.fason_firma_id IS NULL AND i.istasyon_id IS NOT NULL AND NOT EXISTS (SELECT FROM plan_yerlesimi y WHERE y.is_emri_id = i.id) ORDER BY i.id`),
+    tezgahlar: await oku(`SELECT id, istasyon_id AS "istasyonId" FROM makine WHERE aktif AND istasyon_id IN (SELECT istasyon_id FROM uretim_emirleri_is_emri WHERE uretim_emri_id IN ${EMIR}) ORDER BY id`),
+    taslaklar: await oku("SELECT id, surum, durum FROM plan_senaryosu WHERE durum IN ('acik', 'onayda') ORDER BY id"),
     noktaId: (await oku<{ id: number }>("SELECT id FROM sevkiyat_noktasi WHERE ad = 'BNZ zorlama noktası'"))[0]?.id ?? null,
     fasoncular: (await oku<{ id: number }>("SELECT id FROM musteri_tedarikci_firma WHERE ad LIKE 'BNZ zorlama fasoncusu%' ORDER BY id")).map((x) => x.id),
   };
