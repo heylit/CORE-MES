@@ -262,27 +262,27 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, sefer.seferYaz(db, yazan(kullanici), parametre.tarih, parametre.aracId, govde, kaynak)),
     }),
     uc({
-      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/onayla', yetki: 'sevkiyat.onayla', tekrarKorumali: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
+      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/onayla', yetki: 'sevkiyat.onayla', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, servis.onayla(db, parametre.tarih, govde.surum, kaynak, kullanici.id, parametre.aracId)),
     }),
     uc({
-      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/onayi-kaldir', yetki: 'sevkiyat.onayla', tekrarKorumali: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
+      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/onayi-kaldir', yetki: 'sevkiyat.onayla', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, servis.onayiKaldir(db, parametre.tarih, govde.surum, kaynak, kullanici.id, parametre.aracId)),
     }),
     uc({
-      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/yola-cikti', yetki: 'sevkiyat.onayla', tekrarKorumali: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
+      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/yola-cikti', yetki: 'sevkiyat.onayla', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, sefer.yolaCikti(db, kullanici.id, parametre.tarih, parametre.aracId, govde.surum, kaynak)),
     }),
     uc({
-      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/yola-cikisi-geri-al', yetki: 'sevkiyat.onayla', tekrarKorumali: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
+      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/yola-cikisi-geri-al', yetki: 'sevkiyat.onayla', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, sefer.yolaCikisiGeriAl(db, parametre.tarih, parametre.aracId, govde.surum, kaynak)),
     }),
     uc({
-      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/yeni-sefer', yetki: 'sevkiyat.plan-yaz', tekrarKorumali: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
+      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/yeni-sefer', yetki: 'sevkiyat.plan-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, sefer.yeniSefer(db, parametre.tarih, parametre.aracId, govde.surum, kaynak)),
     }),
     uc({
-      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/yeni-seferi-kaldir', yetki: 'sevkiyat.plan-yaz', tekrarKorumali: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
+      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/yeni-seferi-kaldir', yetki: 'sevkiyat.plan-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, sefer.yeniSeferiKaldir(db, parametre.tarih, parametre.aracId, govde.surum, kaynak)),
     }),
 

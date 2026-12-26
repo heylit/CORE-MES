@@ -217,7 +217,7 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
   // İşi iki işlem tutar (önceki ve rakip); istek sırayla bekler, önce öncekini. Rakip planı o sırada ister, denetimi döngü yokken geçer.
   // Önceki ancak bundan sonra bırakır: istek rakibi beklemeye başlar, döngü kapanır ve onu yalnız isteğin denetimi bulur.
   // Beklemeler saatle kesilmez: yol hesabı yüklü makinede uzun sürer; istek beklemeden biterse durum kurulamamıştır, test düşer.
-  test('5169: plan onayı ve onayı kaldırma, başka işlemle kilitlenince kendiliğinden yeniden denenir', async () => {
+  test('5169: plan ve araç onayı ile onayı kaldırma, başka işlemle kilitlenince kendiliğinden yeniden denenir', async () => {
     const y = (method: 'GET' | 'POST', url: string, payload?: unknown) => iste(hedef, method, url, yonetici, payload);
     const gun = '2026-11-05';
     const nokta = async (ad: string, enlem: number): Promise<number> => (await y('POST', '/sevkiyat/noktalar/ekle', { ad, tur: 'diger', enlem, boylam: 32.76, adres: null, durakSuresiDakika: 10 })).json().nokta.id;
@@ -226,11 +226,13 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
       alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null, belgeNo: null, aciklama: null, sabitAracId: null,
     });
     assert.equal(is.statusCode, 200, is.body);
-    const dagit = await y('POST', `/sevkiyat/planlar/${gun}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: null });
+    const aracId = (await y('GET', '/sevkiyat/araclar')).json().araclar[0].id as number, soforKisiId = (await y('GET', `/sevkiyat/soforler?tarih=${gun}`)).json().soforler[0].id as number;
+    const sofor = await y('POST', `/sevkiyat/planlar/${gun}/araclar/${String(aracId)}/sofor`, { surum: null, soforKisiId, cikisSaati: null });
+    const dagit = await y('POST', `/sevkiyat/planlar/${gun}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: sofor.json().surum });
     assert.equal(dagit.statusCode, 200, dagit.body.slice(0, 400));
     const isDurumu = async () => (await ortam.vt.tek<{ durum: string }>('SELECT durum FROM sevkiyat_isi WHERE tarih = $1', [gun]))!.durum;
     let surum: number = (await y('GET', `/sevkiyat/planlar/${gun}`)).json().surum;
-    for (const [komut, durum] of [['onayla', 'yolda'], ['onayi-kaldir', 'planlandi']] as const) {
+    for (const [komut, durum] of [['onayla', 'yolda'], ['onayi-kaldir', 'planlandi'], [`araclar/${String(aracId)}/onayla`, 'yolda'], [`araclar/${String(aracId)}/onayi-kaldir`, 'planlandi']] as const) {
       const isiTut = async (db: Db): Promise<number> => {
         await db.sorgu('SET LOCAL idle_in_transaction_session_timeout = 0');
         await db.sorgu('SELECT id FROM sevkiyat_isi WHERE tarih = $1 FOR SHARE', [gun]);
