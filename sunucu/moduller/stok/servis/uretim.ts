@@ -46,7 +46,7 @@ import type { BakiyeHam, IstekHam, TeslimHam } from '../sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { biraktigiPay } from './birakilan-parca.ts';
 import { emirAilesi, lotuEmriyle, lotunEmriniKilitle, paylaraBol } from './kol-emri.ts';
-import { type DonenHurdasi, donenHurdayiDus, donenHurdayiGeriAl } from './donen-hurda.ts';
+import { azalaninHurdasiniDus, type DonenHurdasi, donenHurdayiDus, donenHurdayiGeriAl } from './donen-hurda.ts';
 import { donenAilesiniKilitle, donenParcayiAl, donenParcayiGeriTasi, type DonenSayimi } from './donen-parca.ts';
 import { ortuluParcalar } from './lotsuz-eksi.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
@@ -1840,13 +1840,13 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     return { uyari: y.uyarilar!.size === 0 ? null : [...y.uyarilar!].join(' ') };
   }
   // 5235: önce hurda, sonra sağlamın düzeltmesi girildiyse sağlamdan çıkan parça zaten hurdadır; hurdanın düşmemiş payı şimdi düşer.
-  const azalaninHurdasiniDus = async (): Promise<void> => {
+  const hurdasiniDus = async (): Promise<void> => {
     if (fark >= 0n || g.isEmriId === null || bilgi === null || parca !== undefined) return;
-    await korumali(async () => { await donenHurdayiDus(db, donenHurdasi(g.isEmriId!, malzemeId, konumId, statuId, emir.emirNo, bilgi.opNo, g), -fark, true); });
+    await korumali(() => azalaninHurdasiniDus(db, donenHurdasi(g.isEmriId!, malzemeId, konumId, statuId, emir.emirNo, bilgi.opNo, g), -fark));
   };
   // Girdisiz rotada ara adım ürün girmez: emrin ürünü rotanın sonunda çıkar; yoksa her adımın sayımı mamulü yeniden ekler.
   if (bilgi !== null && !bilgi.sonAdim) {
-    await azalaninHurdasiniDus();
+    await hurdasiniDus();
     return yok;
   }
   // 4335: üste birleşmiş kolun dönüşü (kolun partisinde) üstün son adımında alınır; geri alma ve azalış onu da görür.
@@ -1894,7 +1894,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     for (const d of plan.donusumler) await statuCevir(db, g.kisiId, { malzemeId, konumId, ...d, aciklama, uretimEmriId: g.uretimEmriId });
     for (const x of plan.geriAlinacaklar) await uretimGirisiniDus(db, g.kisiId, { malzemeId, konumId, uretimEmriId: g.uretimEmriId, ...x, aciklama });
   });
-  await azalaninHurdasiniDus();
+  await hurdasiniDus();
   if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId, fark);
   return yok;
 }
@@ -2069,11 +2069,14 @@ async function hurdayiYaz(db: Db, g: HurdaYansimasi, duzeltme: HurdaDuzeltmesi |
         return;
       }
       const fazla = await donenHurdayiGeriAl(db, h, -fark);
-      if (fazla === 0n || !bilgi.sonAdim || parca !== undefined) return;
-      const saglam = await oncekiSayilan(db, g.uretimEmriId, isEmriId, 'saglam', 0n);
-      const uzlasma = { uretimEmriId: g.uretimEmriId, isEmriId, istasyonId: g.istasyonId, kisiId: g.kisiId, fark: '0' };
-      await uretimSayimiYansit(db, { ...uzlasma, stokFarki: bindenMetin(-fazla), stokOncesi: bindenMetin(saglam) });
-      await uretimSayimiYansit(db, { ...uzlasma, stokFarki: bindenMetin(fazla), stokOncesi: bindenMetin(saglam - fazla) });
+      if (parca !== undefined) return;
+      if (fazla > 0n && bilgi.sonAdim) {
+        const saglam = await oncekiSayilan(db, g.uretimEmriId, isEmriId, 'saglam', 0n);
+        const uzlasma = { uretimEmriId: g.uretimEmriId, isEmriId, istasyonId: g.istasyonId, kisiId: g.kisiId, fark: '0' };
+        await uretimSayimiYansit(db, { ...uzlasma, stokFarki: bindenMetin(-fazla), stokOncesi: bindenMetin(saglam) });
+        await uretimSayimiYansit(db, { ...uzlasma, stokFarki: bindenMetin(fazla), stokOncesi: bindenMetin(saglam - fazla) });
+      }
+      await azalaninHurdasiniDus(db, h, -fark);
     });
   }
   const lotsuzDusen = new Set<number>();

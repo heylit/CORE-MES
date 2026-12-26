@@ -101,4 +101,37 @@ describe('stok: hurda kararı verilen dönen parça stoktan düşer (gerçek Pos
       await denge();
     });
   }
+
+  test('5: fazla sayımdan sonra kararı hurda olan parça, sağlam ya da hurda azaltılınca düşer', async () => {
+    for (const once of ['saglam', 'hurda'] as const) {
+      const e = await hazir();
+      await baslat(e);
+      await hurda(e, 6);
+      await say(e, 3);
+      const h = await hatali(e.id, 1);
+      await hurda(e, 1);
+      await karar(h, 'hurda');
+      assert.equal(await toplam(e), 3);
+      await say(e, -1, once);
+      assert.equal(await toplam(e), once === 'saglam' ? 2 : 3);
+      await say(e, -1, once === 'saglam' ? 'hurda' : 'saglam');
+      assert.deepEqual(await stokta(e), { istasyon: 2, kabul: 1 });
+      await denge();
+    }
+  });
+  test('5: fazla sayımdan sonra kararı hurda olan parça, ayrıldığı adım düzeltilmeden sonraki adımın düzeltmesiyle düşmez', async () => {
+    const e = await hazir(false, true);
+    await baslat(e);
+    await say(e, 9);
+    const h = await hatali(e.id, 1);
+    await say(e, 1);
+    await kapat(e);
+    await baslat(e);
+    await say(e, 5);
+    await karar(h, 'hurda');
+    assert.equal(await toplam(e), 10);
+    await say(e, -1);
+    assert.equal(await toplam(e), 10);
+    await denge();
+  });
 });

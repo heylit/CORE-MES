@@ -218,6 +218,11 @@ export const EMIRLI_AKIS_SQL = `
          FROM stok_teslim t WHERE t.malzeme_id = ANY($1::int[]) AND t.durum = 'yolda' AND t.uretim_emri_id IS NOT NULL
        UNION ALL
        SELECT d.id, d.malzeme, d.emir, d.konum, d.parti, d.statu, d.kalite, d.m, false, false FROM ${ARTAN_DEVRI_AKISI_SQL} d WHERE d.malzeme = ANY($1::int[])`;
+// 5235: emirlerin yerdeki neti, lot başına, hâl ve kalite ayırmadan (yoldaki düşülmüş); getirdiğinden fazlasını çıkaran emir eksi döner.
+export const emirlerinYerdekiNetleri = (db: Db, malzemeId: number, konumId: number, emirler: readonly number[]): Promise<{ partiId: number; uretimEmriId: number; net: string }[]> =>
+  db.sorgu(
+    `SELECT a.parti::int AS "partiId", a.emir AS "uretimEmriId", sum(a.m)::text AS net FROM (${EMIRLI_AKIS_SQL}) a
+      WHERE a.konum = $2 AND a.emir = ANY($3::int[]) AND a.parti IS NOT NULL GROUP BY 1, 2 HAVING sum(a.m) <> 0 ORDER BY 1, 2`, [[malzemeId], konumId, emirler]);
 // 4866: malzemelerin istasyonlarda duran hâlsiz satırları, kalite kalite (yoldaki düşülmüş), ilk giren önce.
 export const istasyonHamSatirlari = (
   db: Db, malzemeIdler: readonly number[],

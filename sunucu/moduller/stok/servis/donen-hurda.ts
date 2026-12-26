@@ -1,10 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { aralikAdetleri, emirlerinIsEmriIdleri, emrinBirlesmisKollari, isEmriOzetleri } from '../../uretim-emirleri/disari.ts';
+import { aralikAdetleri, emirlerinIsEmriIdleri, emrinBirlesmisKollari, hataliKayitlari, isEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { art, depodakiDonenler, donenAilesiniKilitle, donenHavuzu, type DonenHavuzu, enAz, kabuldekiDonenler, lotlari } from './donen-parca.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
+import { emirAilesi } from './kol-emri.ts';
 import { bakiyeDegistir, hareket, kilitliOlan, siraliKilitle } from './ortak.ts';
 import { oncekiSayilan } from './uretim.ts';
 
@@ -34,8 +35,31 @@ async function dusmemisHurda(db: Db, h: DonenHurdasi, havuz: DonenHavuzu): Promi
   return art(sayilan - toplam(havuz.fireler.filter((f) => f.tur !== 'diger' && kume.has(f.uretimEmriId))));
 }
 
+// Yerdeki parçadan başkalarının payı: lot başına, benim dışındaki üyelerin oraya getirdiği eksi çıkardığı. Getirdiğinden fazlasını çıkaranın eksiği
+// parçayı aldığı üst işindir.
+async function baskalarininki(db: Db, malzemeId: number, konumId: number, havuz: DonenHavuzu, benim: readonly number[]): Promise<Map<number, Map<number, bigint>>> {
+  const sonuc = new Map<number, Map<number, bigint>>();
+  for (const n of await sorgular.emirlerinYerdekiNetleri(db, malzemeId, konumId, havuz.uyeler.map((u) => u.id))) {
+    const l = sonuc.get(n.partiId) ?? new Map<number, bigint>();
+    sonuc.set(n.partiId, l.set(n.uretimEmriId, binde(n.net)));
+  }
+  for (const l of sonuc.values()) {
+    const alttan = [...l.keys()].sort((a, b) => havuz.aile.ustleri(b).length - havuz.aile.ustleri(a).length);
+    for (const u of alttan) {
+      let eksik = -(l.get(u) ?? 0n);
+      for (const ust of havuz.aile.ustleri(u)) {
+        const al = enAz(art(eksik), art(l.get(ust) ?? 0n));
+        l.set(ust, (l.get(ust) ?? 0n) - al);
+        eksik -= al;
+      }
+      if (benim.includes(u)) l.delete(u); else l.set(u, art(l.get(u) ?? 0n));
+    }
+  }
+  return sonuc;
+}
+
 // azalan: verilirse hurda yeni sayılmamıştır; sağlamı bu kadar azaltılan adımın düşmemiş hurdası düşer (parça zaten hurdadır).
-export async function donenHurdayiDus(db: Db, h: DonenHurdasi, miktar: bigint, azalan = false): Promise<{ uyari: string | null }> {
+export async function donenHurdayiDus(db: Db, h: DonenHurdasi, miktar: bigint, azalan = false): Promise<{ uyari: string | null; dusen: bigint }> {
   const emirler = [h.uretimEmriId, ...await emrinBirlesmisKollari(db, h.uretimEmriId)];
   await donenAilesiniKilitle(db, emirler);
   const d = { malzemeId: h.malzemeId, uretimEmriId: h.uretimEmriId, emirler };
@@ -43,11 +67,14 @@ export async function donenHurdayiDus(db: Db, h: DonenHurdasi, miktar: bigint, a
   const yazilmamis = !azalan ? miktar : art(await oncekiSayilan(db, h.uretimEmriId, h.isEmriId, 'hurda', 0n)
     - toplam(await sorgular.geriAlinmamisHurdaCikislari(db, h.uretimEmriId, h.isEmriId, h.malzemeId, sorgular.HURDA_ACIKLAMASI)));
   const istenen = enAz(miktar, yazilmamis);
-  if (istenen <= 0n) return { uyari: null };
+  if (istenen <= 0n) return { uyari: null, dusen: 0n };
   const havuz = await donenHavuzu(db, d, { isEmriId: h.isEmriId, fark: yazilmamis, gecilen: h.hataliAdim ?? h.isEmriId });
-  if (havuz === null) return { uyari: null };
-  let kalan = enAz(istenen, havuz.sayilmamis, await dusmemisHurda(db, h, havuz));
-  if (kalan <= 0n) return { uyari: null };
+  if (havuz === null) return { uyari: null, dusen: 0n };
+  const dusecek = enAz(istenen, havuz.sayilmamis, await dusmemisHurda(db, h, havuz));
+  let kalan = dusecek;
+  if (kalan <= 0n) return { uyari: null, dusen: 0n };
+  // Parça birkaç yerden düşebilir: satırları tek sırayla kilitlenir, yoksa aynı anda taşıyan istekle birbirini bekler.
+  await sorgular.lotSatirlariniKilitle(db, h.malzemeId, havuz.uyeler.map((u) => u.id));
 
   const dus = async (b: { konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }, sinir: bigint): Promise<void> => {
     if (sinir <= 0n) return;
@@ -77,33 +104,67 @@ export async function donenHurdayiDus(db: Db, h: DonenHurdasi, miktar: bigint, a
     if (konumId !== null) cikan.set(u.id, await sorgular.istasyonaGelenler(db, h.malzemeId, konumId, [u.id]));
   }
   const sonKonumMu = (konumId: number): boolean => [...sonKonumlari.values()].includes(konumId);
-  const istasyondan = async (konumId: number): Promise<void> => {
-    const bitiren = havuz.uyeler.filter((u) => sonKonumlari.get(u.id) === konumId);
-    let bitmis = art(bitiren.reduce((t, u) => t + u.saglam - (cikan.get(u.id) ?? []).reduce((s, x) => s + binde(x.giden), 0n), 0n));
+  // Ailenin parçası istasyonda tek satırda durur: başkalarının oraya getirdiği (net) onlarındır, hurda ondan düşülmez.
+  const istasyondan = async (konumId: number, benim: readonly number[]): Promise<void> => {
+    const netler = await baskalarininki(db, h.malzemeId, konumId, havuz, benim);
+    let bitmis = 0n;
+    for (const u of havuz.uyeler.filter((x) => sonKonumlari.get(x.id) === konumId)) {
+      const duran = art(u.saglam - (cikan.get(u.id) ?? []).reduce((t, x) => t + binde(x.giden), 0n));
+      bitmis += art(duran - (benim.includes(u.id) ? 0n : [...netler].reduce((t, [, l]) => t + (l.get(u.id) ?? 0n), 0n)));
+    }
+    const baskasinin = new Map([...netler].map(([partiId, l]) => [partiId, [...l.values()].reduce((t, x) => t + x, 0n)]));
     const statuler = h.statuId === null ? [null] : [h.statuId, null];
     const satirlar = [];
     for (const statuId of statuler) for (const b of await sorgular.konumdakiParcaBakiyeleri(db, konumId, h.malzemeId, statuId, FASON_KALITELERI)) satirlar.push({ ...b, konumId, statuId });
     // Aynı kaliteli satırlarda bitmiş parça ayırt edilemez; sayılan önce adımın hâlindeki satırdan karşılanır.
     for (const b of satirlar.filter((x) => havuz.uyeler.some((u) => u.id === x.partiEmriId))) {
-      const olan = art(binde(b.miktar) - binde(b.ayrilan));
+      let olan = art(binde(b.miktar) - binde(b.ayrilan));
+      const onlarin = enAz(olan, baskasinin.get(b.partiId!) ?? 0n);
+      baskasinin.set(b.partiId!, (baskasinin.get(b.partiId!) ?? 0n) - onlarin);
+      olan -= onlarin;
       const bitmisi = enAz(olan, bitmis);
       bitmis -= bitmisi;
       if (lotlari(soy)(b)) await dus({ ...b, partiId: b.partiId! }, enAz(kalan, olan - bitmisi));
     }
   };
-  await istasyondan(h.konumId);
+  const benim: number[] = [];
   for (const adiyla of [emirler, ...ustler.map((u) => [u])]) {
+    benim.push(...adiyla);
+    if (kalan > 0n) await istasyondan(h.konumId, benim);
     if (kalan > 0n) for (const b of serbestOnce(await kabuldekiDonenler(db, d, adiyla, soy))) await dus(b, enAz(kalan, art(binde(b.miktar) - binde(b.ayrilan)), b.pay));
     for (const emirId of kalan > 0n ? adiyla : []) {
       const saglam = havuz.uyeler.find((u) => u.id === emirId)?.saglam ?? 0n;
       const biten = new Map((cikan.get(emirId) ?? []).map((g) => [g.konumId, enAz(binde(g.giden), saglam)]));
       for (const b of await depodakiDonenler(db, h.malzemeId, emirId)) {
-        if (sonKonumMu(b.konumId)) { await istasyondan(b.konumId); continue; }
+        if (sonKonumMu(b.konumId)) { await istasyondan(b.konumId, benim); continue; }
         await dus(b, enAz(kalan, art(binde(b.miktar) - binde(b.ayrilan)), art(b.pay - (biten.get(b.konumId) ?? 0n))));
       }
     }
   }
-  return kalan <= 0n || azalan ? { uyari: null } : { uyari: `Hurda sayılan ${adet(kalan)} parça yolda ya da yeri bulunamadığı için stoktan düşülmedi. Teslim alınınca hurda sayımını geri alıp yeniden girin.` };
+  const dusen = dusecek - kalan;
+  return kalan <= 0n || azalan ? { uyari: null, dusen } : { dusen, uyari: `Hurda sayılan ${adet(kalan)} parça yolda ya da yeri bulunamadığı için stoktan düşülmedi. Teslim alınınca hurda sayımını geri alıp yeniden girin.` };
+}
+
+// Sayım azaltılınca boşa çıkan parça düşmemiş hurdanındır: önce adımın kendisinin, sonra emirden hatalı ayrılıp hurda olanın, sonra ailenin
+// ötekilerinin (kardeşin fazla sayımı sürerken girilmiş hurda düşmemiştir).
+export async function azalaninHurdasiniDus(db: Db, h: DonenHurdasi, azalan: bigint): Promise<void> {
+  let kalan = azalan - (await donenHurdayiDus(db, h, azalan, true)).dusen;
+  const havuz = kalan <= 0n ? null : await donenHavuzu(db, { malzemeId: h.malzemeId, uretimEmriId: h.uretimEmriId, emirler: [h.uretimEmriId] });
+  if (havuz === null) return;
+  const sira = [h.uretimEmriId];
+  for (const id of sira) sira.push(...havuz.uyeler.map((u) => u.id).filter((x) => havuz.aile.hatalisi(x) === id && !sira.includes(x)));
+  sira.push(...havuz.uyeler.map((u) => u.id).filter((x) => !sira.includes(x)));
+  const adimlar = await emirlerinIsEmriIdleri(db, sira);
+  const sayilan = await aralikAdetleri(db, 'is_emri', [...adimlar.values()].flat(), '-infinity', 'infinity');
+  for (const uretimEmriId of sira) for (const isEmriId of adimlar.get(uretimEmriId) ?? []) {
+    if (kalan <= 0n) return;
+    if (isEmriId === h.isEmriId || (sayilan.get(isEmriId)?.hurda ?? 0) <= 0) continue;
+    const kayit = (await hataliKayitlari(db, { acik: false, emirId: uretimEmriId, kararli: true })).find((k) => k.kaliteIsEmriId === isEmriId);
+    const hataliAdim = kayit?.isEmri.id ?? null;
+    const istasyonId = (await isEmriOzetleri(db, [hataliAdim ?? isEmriId])).get(hataliAdim ?? isEmriId)?.istasyonId ?? null;
+    const konumId = istasyonId === null ? null : await sorgular.istasyonKonumu(db, istasyonId);
+    kalan -= (await donenHurdayiDus(db, { ...h, uretimEmriId, isEmriId, hataliAdim, konumId: konumId ?? h.konumId }, kalan, true)).dusen;
+  }
 }
 
 // Hurda geri alınınca önce düşmemiş olanı, sonra düşmüş olanı geri gelir; parça düştüğü yere ve kalitesine döner.
@@ -113,6 +174,7 @@ export async function donenHurdayiGeriAl(db: Db, h: DonenHurdasi, azalan: bigint
   await donenAilesiniKilitle(db, emirler);
   const cikislar = await sorgular.geriAlinmamisHurdaCikislari(db, h.uretimEmriId, h.isEmriId, h.malzemeId, sorgular.HURDA_ACIKLAMASI);
   if (cikislar.length === 0) return 0n;
+  await sorgular.lotSatirlariniKilitle(db, h.malzemeId, (await emirAilesi(db, emirler)).uyeler.concat(emirler));
   const elle = toplam((await sorgular.urunFireleri(db, h.malzemeId, [h.uretimEmriId])).filter((f) => f.tur === 'elle'));
   const geri = enAz(azalan, art(toplam(cikislar) - art(await oncekiSayilan(db, h.uretimEmriId, h.isEmriId, 'hurda', 0n) - elle)));
   let kalan = geri;
