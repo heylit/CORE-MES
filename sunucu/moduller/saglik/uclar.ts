@@ -9,7 +9,7 @@ import { bulunamadi, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { sorunAyrintisiSemasi, sorunDurumGovdesi, sorunNotGovdesi, sorunPaketiCevabi, sorunPaketiGovdesi, sorunPaketiSorgusu, sorunParametresi, sorunlarCevabi, sorunlarSorgusu, surumlerCevabi } from '#paylasilan/sozlesme/sorun.ts';
 import { ayrintiCevabi, denemeKopyasiCevabi, disBaglantilarCevabi, ekranAcilisGovdesi, ekranAcilisYazildiCevabi, ekranHatalariCevabi, ekranHatalariSorgusu, ekranHatasiGovdesi, ekranHatasiYazildiCevabi, veritabaniCevabi, gunlukCevabi, gunlukSorgusu, kapanmaAyrintisiSemasi, kapanmaParametresi, kapanmalarCevabi, metriklerCevabi, olculerCevabi, saatOzetiSemasi, saatlikCevabi, saatlikSorgusu, saglikCevabi, suAnCevabi, yukCevabi, yukSorgusu } from '#paylasilan/sozlesme/saglik.ts';
-import { performansAyrintiSorgusu, performansAyrintisi as performansAyrintisiSemasi, performansCevabi, performansSorgusu } from '#paylasilan/sozlesme/performans.ts';
+import { acilmayanSayfalarCevabi, performansAyrintiSorgusu, performansAyrintisi as performansAyrintisiSemasi, performansCevabi, performansSorgusu } from '#paylasilan/sozlesme/performans.ts';
 import { robotSonucuCevabi } from '#paylasilan/sozlesme/robot-sonucu.ts';
 import type { SaatOzeti } from '#paylasilan/sozlesme/saglik.ts';
 import { disBaglantilar, SUREC_DIS_BAGLANTI_KAYNAGI } from './dis-baglanti.ts';
@@ -26,7 +26,7 @@ import type { SuAnKaynagi } from './su-an.ts';
 import { gizliTurler, type CalisanSurum } from './sorun/kurallar.ts';
 import { surecKuyrugu, type SorunKuyrugu } from './sorun/kuyruk.ts';
 import { sorunAyrintisi, sorunDurumuYaz, sorunNotuYaz, sorunPaketi, sorunlarListesi, surecYazici, surumler } from './sorun/servis.ts';
-import { performans, performansAyrintisi } from './performans/servis.ts';
+import { acilmayanSayfalarListesi, performans, performansAyrintisi } from './performans/servis.ts';
 import { robotSonucu } from './robot-sonucu.ts';
 import { surecUzakBekcisi, type UzakBekciIzi } from './uzak-bekci.ts';
 import { surecYuku } from './yuk.ts';
@@ -203,6 +203,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       yontem: 'GET', yol: '/saglik/performans/ayrinti', yetki: 'saglik.ayrinti-oku', sorgu: performansAyrintiSorgusu, cevap: performansAyrintisiSemasi,
       isle: ({ db, sorgu }) => performansAyrintisi(db, sorgu, simdi()),
     }),
+    uc({ yontem: 'GET', yol: '/saglik/performans/acilmayan', yetki: 'saglik.ayrinti-oku', cevap: acilmayanSayfalarCevabi, isle: ({ db }) => acilmayanSayfalarListesi(db, simdi()) }),
     uc({ yontem: 'GET', yol: '/saglik/robot', yetki: 'saglik.ayrinti-oku', cevap: robotSonucuCevabi, isle: () => robotSonucu(calisanSurum().commit) }),
     uc({
       yontem: 'GET',

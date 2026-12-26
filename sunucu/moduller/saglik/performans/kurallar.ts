@@ -1,7 +1,8 @@
 import { SURE_KOVALARI_MS } from '#cekirdek/istek-olcumu.ts';
 import type { UcBoyutu, UcSayaci } from '#cekirdek/istek-olcumu.ts';
 import { ucKalibi } from '#cekirdek/sorun-bildirimi.ts';
-import type { HizFarki, HizOlcusu, HizSatiri } from '#paylasilan/sozlesme/performans.ts';
+import type { MenuSayfasi } from '#paylasilan/ekran-yollari.ts';
+import type { AcilmayanSayfa, AcilmayanSayfalarCevabi, HizFarki, HizOlcusu, HizSatiri } from '#paylasilan/sozlesme/performans.ts';
 
 // ---- Ölçme: sürecin artan sayaçlarından saatlik satır ----
 export interface UcOlcusu { yontem: string; yol: string; istek: number; toplamMs: number; dilimler: number[]; hata: number; sorgu: number }
@@ -103,4 +104,29 @@ export function hizSatirlari(bu: readonly { yontem: string | null; yol: string; 
     const o = eski.get(anahtar(s)) ?? null;
     return { yontem: s.yontem, yol: s.yol, fark: hizFarki(s.olcu, o), bu: s.olcu, onceki: o };
   }).sort((a, b) => SIRA[a.fark] - SIRA[b.fark] || (b.bu.sureMs ?? -1) - (a.bu.sureMs ?? -1) || b.bu.sayi - a.bu.sayi || anahtar(a).localeCompare(anahtar(b)));
+}
+
+// ---- Hiç açılmayan sayfalar (5203) ----
+const GUN_MS = 86_400_000;
+// Süresi geçen satır silindiği için en eski satır, uzun tatilde saklama süresinden bu kadar yeni olabilir.
+const TATIL_PAYI_GUN = 14;
+
+// Kaydın kaç günlük olduğu en eski satırdan okunur; sürenin dolduğunu tablonun yaşı da doğrular. Tablonun yaşı tek başına yetmez:
+// "sıfırdan başla" satırları siler, tablo durur.
+export function kayitSuresi(k: { tabloAcildi: Date; ilk: Date }, simdi: Date, hedefGun: number): NonNullable<AcilmayanSayfalarCevabi['kayit']> {
+  const gecen = (an: Date): number => Math.max(0, Math.floor((simdi.getTime() - an.getTime()) / GUN_MS));
+  const tamam = gecen(k.tabloAcildi) >= hedefGun && gecen(k.ilk) >= hedefGun - TATIL_PAYI_GUN;
+  return { gun: tamam ? hedefGun : Math.min(gecen(k.ilk), hedefGun - 1), hedefGun, tamam };
+}
+
+// Menüde olmayan alt ekranın (kaydın kendisi, düzenleme) açılması, menüdeki en yakın üst sayfanın kullanıldığını gösterir.
+export function acilmayanSayfalar(sayfalar: readonly MenuSayfasi[], acilanKaliplar: Iterable<string>): AcilmayanSayfa[] {
+  const yollar = new Set(sayfalar.map((s) => s.yol));
+  const acilan = new Set<string>();
+  for (const kalip of acilanKaliplar) {
+    let yol = kalip;
+    while (yol !== '' && !yollar.has(yol)) yol = yol.slice(0, Math.max(0, yol.lastIndexOf('/')));
+    if (yol !== '') acilan.add(yol);
+  }
+  return sayfalar.filter((s) => !acilan.has(s.yol)).map((s) => ({ ...s, altAcik: [...acilan].some((a) => a.startsWith(`${s.yol}/`)) }));
 }

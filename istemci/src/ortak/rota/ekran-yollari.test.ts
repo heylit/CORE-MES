@@ -1,5 +1,6 @@
+import { matchPath } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import { BILINMEYEN_EKRAN, ekranAdi, ekranKalibi } from '#paylasilan/ekran-yollari.ts';
+import { BILINMEYEN_EKRAN, MENU_SAYFALARI, ekranAdi, ekranKalibi } from '#paylasilan/ekran-yollari.ts';
 import { modulRotalari } from './kesif.ts';
 
 describe('ekran yolu kalıbı', () => {
@@ -24,5 +25,17 @@ describe('ekran yolu kalıbı', () => {
     expect(ekranAdi('/siparisler/:id')).toBe(ekranAdi('/siparisler'));
     expect(ekranAdi('/')).toBe('Ana sayfa');
     expect(ekranAdi(BILINMEYEN_EKRAN)).toBe('Bilinmeyen ekran');
+  });
+
+  it('menü sayfaları (5203): her birinin ekranı vardır, yol yinelenmez; menüde gizli sayfa ve ölçülemeyen sorgu sekmesi girmez', () => {
+    const yollar = MENU_SAYFALARI.map((s) => s.yol);
+    expect(new Set(yollar).size).toBe(yollar.length);
+    expect(yollar.filter((yol) => ekranKalibi(yol) !== yol)).toEqual([]);
+    expect(yollar.filter((yol) => !modulRotalari.some((r) => matchPath(r.yol, yol) !== null))).toEqual([]);
+    expect(yollar).not.toContain('/logo-gecisi');
+    expect(yollar.filter((yol) => yol.includes('?'))).toEqual([]);
+    expect(yollar).toContain('/plan/kapasite');
+    expect(MENU_SAYFALARI.find((s) => s.yol === '/sistem')).toEqual({ yol: '/sistem', ad: 'Sistem Merkezi', yer: 'Yönetim', ana: true });
+    expect(MENU_SAYFALARI.find((s) => s.yol === '/sistem/performans/uclar')).toMatchObject({ ad: 'Uçlar', yer: 'Sistem Merkezi > Performans', ana: false });
   });
 });

@@ -1,9 +1,10 @@
 import { istekBoyutlari, istekSayaclari } from '#cekirdek/istek-olcumu.ts';
 import type { Db, Veritabani } from '#cekirdek/db.ts';
-import { BILINMEYEN_EKRAN, ekranKalibi } from '#paylasilan/ekran-yollari.ts';
-import type { PerformansAyrintisi, PerformansCevabi, PerformansTuru } from '#paylasilan/sozlesme/performans.ts';
+import { BILINMEYEN_EKRAN, MENU_SAYFALARI, ekranKalibi } from '#paylasilan/ekran-yollari.ts';
+import type { AcilmayanSayfalarCevabi, PerformansAyrintisi, PerformansCevabi, PerformansTuru } from '#paylasilan/sozlesme/performans.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { ekranOlcusu, hizSatirlari, ucAnligi, ucFarki, ucOlcusu, type UcOlcusu } from './kurallar.ts';
+import { EKRAN_ACILIS_SAKLAMA_GUN } from '../ekran-acilis.ts';
+import { acilmayanSayfalar, ekranOlcusu, hizSatirlari, kayitSuresi, ucAnligi, ucFarki, ucOlcusu, type UcOlcusu } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 export const UC_OLCUSU_ISI = 'saglik-uc-olcusu';
@@ -78,4 +79,14 @@ export async function kullanimSayisi(db: Db, s: { tur: string; sayfa: string | n
   }
   const uc = s.tur === 'sunucu' ? /^([A-Z]+) (\/.*)$/.exec(s.uc ?? '') : null;
   return uc === null ? null : sorgular.ucKullanimi(db, { yontem: uc[1] ?? '', yol: uc[2] ?? '' }, beri);
+}
+
+export async function acilmayanSayfalarListesi(db: Db, simdi: Date): Promise<AcilmayanSayfalarCevabi> {
+  const kayit = await sorgular.acilisKaydi(db);
+  if (kayit === null) return { kayit: null, sayfaSayisi: MENU_SAYFALARI.length, satirlar: [] };
+  const acilan = (await sorgular.acilanRotalar(db, kayit.ilk)).map((r) => ekranKalibi(r.yol));
+  return {
+    kayit: kayitSuresi({ tabloAcildi: new Date(kayit.tabloAcildi), ilk: new Date(kayit.ilk) }, simdi, EKRAN_ACILIS_SAKLAMA_GUN),
+    sayfaSayisi: MENU_SAYFALARI.length, satirlar: acilmayanSayfalar(MENU_SAYFALARI, acilan),
+  };
 }
