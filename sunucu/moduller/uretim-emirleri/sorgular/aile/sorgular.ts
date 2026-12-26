@@ -15,7 +15,7 @@ export async function aileKayitlariGetir(db: Db, kokIdler: readonly number[]): P
     `WITH RECURSIVE a(id, kok) AS (
        SELECT e.id, e.id FROM uretim_emri e WHERE e.id = ANY($1::int[])
        UNION ALL SELECT e.id, a.kok FROM a JOIN uretim_emri e ON e.ust_emir_id = a.id)
-     SELECT e.id, a.kok AS "kokId", e.ust_emir_id AS "ustId", e.bolunme_sira AS "bolunmeSira", e.emir_no AS no, e.malzeme_no AS "malzemeNo", e.durum, e.bitis::text AS bitis, e.parca_emir_id IS NOT NULL AS "parcaKolu"
+     SELECT e.id, a.kok AS "kokId", e.ust_emir_id AS "ustId", e.bolunme_sira AS "bolunmeSira", e.emir_no AS no, e.malzeme_no AS "malzemeNo", e.durum, e.bitis::text AS bitis, COALESCE(e.parca_carpani, 1) > 1 AS "parcaKolu"
        FROM a JOIN uretim_emri e ON e.id = a.id ORDER BY a.kok, e.id`, [[...kokIdler]]);
   const idler = emirler.map((e) => e.id);
   const adimlar = await db.sorgu<AileAdimi>(

@@ -35,7 +35,7 @@ export function DefterFarklari({ gorunumler }: { gorunumler: StokGorunumleri }) 
   ];
   return (
     <>
-      <Kart baslik={karsilastirma === null ? 'Henüz karşılaştırma yapılmadı' : `Son karşılaştırma · ${zamanMetni(karsilastirma.zaman)}`}>
+      <Kart baslik={karsilastirma === null ? 'Bakiye ve defter · henüz karşılaştırılmadı' : `Bakiye ve defter · ${zamanMetni(karsilastirma.zaman)}`}>
         {karsilastirma !== null && (karsilastirma.farkSayisi === 0
           ? <Rozet ton="tamam">Bakiye defterle tutuyor</Rozet>
           : <Rozet ton="uyari">{`${karsilastirma.farkSayisi} eksende fark var`}</Rozet>)}
