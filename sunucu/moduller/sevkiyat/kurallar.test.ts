@@ -5,7 +5,7 @@ import {
   adresAramaMetinleri, firmaNoktaTuru, kabulGeriAlimi, otomatikKonumSec, otomatikNoktaAdi,
   aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDuzenlenebilir, isIhlalleri, isIptalIhlali, kalanSevk, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
   planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi,
-  depoGeriAlIhlali, elleKalemIhlalleri, kapanisSevki, serbestBirakmaIhlali, tasimaIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi,
+  depoGeriAlIhlali, deposuzMu, elleKalemIhlalleri, kapanisSevki, serbestBirakmaIhlali, tasimaIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi,
   teslimDepoIhlali, TESLIM_CIKISSIZ, TESLIM_DEPOSUZ, TESLIM_HAZIRSIZ, depoIhlali, KALEM_DEPODA_DEGIL, alimKabulleri, kabulluAsama, kalemsizKabuller,
 } from './kurallar.ts';
 import type { AlimKalemi, AlimSatiriKalani, AracGirdisi, AsamaGirdisi, DonusKalemi, IsGirdisi } from './kurallar.ts';
@@ -338,12 +338,32 @@ test('taşıma bırakıldıktan sonra tetiğe kadar değişir; elle işte iade d
   assert.match(tasimaIhlali({ asama: 'hazir', tasima: null, depoBasladi: false }, 'firma') ?? '', /serbest bırakılırken/);
   assert.equal(tasimaIhlali({ asama: 'depoda', tasima: 'firma', depoBasladi: false }, 'biz'), null, 'firma kalemi depo başlamadan sevkiyata döner');
   assert.match(tasimaIhlali({ asama: 'depoda', tasima: 'firma', depoBasladi: true }, 'biz') ?? '', /değişmez/, 'kısmi kabulden sonra değişmez');
-  const g = { tur: 'tamir' as const, yon: 'gidis' as const, istenenTarih: '2026-10-28', donusTarihi: '2026-11-04' };
+  const g = { tur: 'tamir' as const, yon: 'gidis' as const, istenenTarih: '2026-10-28', donusTarihi: '2026-11-04', firmaId: 1, yerMetni: null, tasima: 'biz' as const };
   assert.deepEqual(elleKalemIhlalleri(g), []);
   assert.deepEqual(elleKalemIhlalleri({ ...g, donusTarihi: null }), []);
   assert.deepEqual(elleKalemIhlalleri({ ...g, tur: 'iade' }).map((i) => i.alan), ['donusTarihi']);
   assert.deepEqual(elleKalemIhlalleri({ ...g, yon: 'gelis' }).map((i) => i.alan), ['donusTarihi']);
   assert.deepEqual(elleKalemIhlalleri({ ...g, donusTarihi: '2026-10-27' }).map((i) => i.alan), ['donusTarihi']);
+});
+
+test('K14: yeni işin yeri ya firma ya adrestir; malzeme gelir, araç gider, evrak iki yönlüdür; üçü de dönüşsüz ve bizim araçladır', () => {
+  const g = { tur: 'evrak' as const, yon: 'gidis' as const, istenenTarih: '2026-10-28', donusTarihi: null, firmaId: null, yerMetni: 'ORN Cadde 1', tasima: 'biz' as const };
+  const alan = (x: Partial<Parameters<typeof elleKalemIhlalleri>[0]>) => elleKalemIhlalleri({ ...g, ...x }).map((i) => i.alan);
+  assert.deepEqual([alan({}), alan({ yon: 'gelis' }), alan({ firmaId: 1, yerMetni: null })], [[], [], []]);
+  assert.deepEqual([alan({ yerMetni: null }), alan({ firmaId: 1 })], [['firmaId'], ['yerMetni']], 'ikisi de boş, ikisi de dolu');
+  assert.deepEqual([alan({ tur: 'malzeme' }), alan({ tur: 'malzeme', yon: 'gelis' })], [['yon'], []]);
+  assert.deepEqual([alan({ tur: 'arac' }), alan({ tur: 'arac', yon: 'gelis' })], [[], ['yon']]);
+  for (const x of [{ tur: 'malzeme', yon: 'gelis' }, { tur: 'evrak' }, { tur: 'arac' }] as const) {
+    assert.deepEqual([alan({ ...x, tasima: 'firma' }), alan({ ...x, donusTarihi: '2026-11-04' })], [['tasima'], ['donusTarihi']], x.tur);
+  }
+  assert.deepEqual([alan({ tur: 'numune', tasima: 'firma' }), alan({ tur: 'numune', donusTarihi: '2026-11-04' })], [[], []], 'eski türler aynı kalır');
+});
+
+test('K16: depo hareketi olmayan işe tetik ve firma taşıması yoktur', () => {
+  assert.deepEqual((['numune', 'tamir', 'kalibrasyon', 'iade', 'diger', 'fason', null, 'malzeme', 'evrak', 'arac'] as const).map((elleTuru) => deposuzMu({ elleTuru })),
+    [false, false, false, false, false, false, false, true, true, true]);
+  assert.match(tetikIhlali({ durum: 'yolda', tetiklendi: false }, [{ hazir: true, erken: false, gidisCikti: null, deposuz: true }]) ?? '', /depo hareketi yok/);
+  assert.match(tasimaIhlali({ asama: 'havuzda', tasima: 'biz', depoBasladi: false, deposuz: true }, 'firma') ?? '', /bizim araçla/);
 });
 
 test('depo çıkışı yalnız gidişte ve dönüşü kabul edilmeden geri alınır', () => {

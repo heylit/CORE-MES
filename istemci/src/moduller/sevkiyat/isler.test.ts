@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SevkiyatIsi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { bugun } from './bicim.ts';
 import { donemAraligi } from './donem.ts';
-import { cipSayisi, cipte, durumRozeti, gunNotu, gunu, isleriSirala, kilogramMetni, miktarOlcu, saatAraligi, yolAdimlari, type GunCipi } from './isler.ts';
+import { cipSayisi, cipte, depoMetni, durumRozeti, gunNotu, gunu, isleriSirala, kilogramMetni, miktarOlcu, saatAraligi, tasimaSecilir, yolAdimlari, type GunCipi } from './isler.ts';
 import { isSatiri } from './test-verisi.ts';
 
 const B = '2026-12-25', ARALIK = donemAraligi('yakin', B);
@@ -93,5 +93,12 @@ describe('metinler', () => {
     expect(adlar(is('b', B, { yon: 'gelis', kaynak: 'alim', kalemId: 4, asama: 'depoda', durum: 'depoda' }))).toEqual(['Satın alma siparişi verilir', 'Sevke gönderilir', 'Araca verilir', 'Araç onaylanır', 'Alınır', '>Depo kabulü']);
     expect(adlar(is('c', B, { kaynak: 'elle', kalemId: null }))).toEqual(['İş elle girilir', 'Araca verilir', '>Araç onaylanır', 'Teslim edilir']);
     expect(adlar(kalem('d', { kalemId: 5, asama: 'depoda', durum: 'depoda', tasima: 'firma' }))).toEqual(['Üretim emri biter', 'Sevke gönderilir', '>Depo çıkışı']);
+    for (const [elleTuru, yon, son] of [['malzeme', 'gelis', 'Alınır'], ['evrak', 'gidis', 'Teslim edilir'], ['arac', 'gidis', 'Bakım yapılır']] as const) {
+      const r = is('e', B, { kaynak: 'elle', elleTuru, yon, kalemId: 6, durum: 'onayli' });
+      expect(adlar(r)).toEqual(['İş elle girilir', 'Sevke gönderilir', 'Araca verilir', 'Araç onaylanır', `>${son}`]);
+      expect(depoMetni(r)).toMatch(/^Depo hareketi yok/);
+      expect(tasimaSecilir(r)).toBe(false);
+    }
+    expect(tasimaSecilir(is('f', B, { kaynak: 'elle', elleTuru: 'numune', kalemId: 7 }))).toBe(true);
   });
 });
