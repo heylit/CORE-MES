@@ -129,10 +129,13 @@ function siparisinBaglanani(v: s.VerilmisSiparis, p: DagitilmisSiparis | undefin
 // hesabından geçer; sipariş açılınca kalan değişmez.
 export interface TaahhutSatiri { talepId: string; birimNo: number | null; birimYazili: boolean; kalem: AlimKalemi | null; termin: string | null; teslimBitti: boolean; paraBirimi: string; deger: number; tl: number | null }
 const taahhutSatirlari = (p: DagitilmisSiparis, hedef: HedefBul, kur: number | null, satir: (r: DagitilmisSiparis['satirlar'][number]) => { termin: string | null; kapali: boolean }): TaahhutSatiri[] => {
-  const masraflar = new Map(satirMasraflari(p)), teslimVar = p.satirlar.some((r) => Number(r.teslim) > 0);
-  const baskasinin = baskasininPaylari(p, p.satirlar.every((r) => satir(r).kapali), teslimVar);
+  // İki masraf tek tutar olarak bölünür: kutular arası taşıma, satır yuvarlaması yüzünden bütçede artış sayılmaz. Mal tutarı yoksa
+  // tedarikçinin masrafının ağırlığı olmaz; başkasına ödenen yine sayılır.
+  const malVar = p.satirlar.some((r) => Number(r.mal) > 0), teslimVar = p.satirlar.some((r) => Number(r.teslim) > 0);
+  const masraflar = new Map(satirMasraflari(malVar ? { ...p, masraf: p.masraf + p.baskaMasraf } : p));
+  const baskasinin = malVar ? null : baskasininPaylari(p, p.satirlar.every((r) => satir(r).kapali), teslimVar);
   return p.satirlar.map((r) => {
-    const { termin, kapali } = satir(r), deger = satirDegeri(r, masraflar.get(r.satirId)!, kapali, teslimVar) + baskasinin.get(r.satirId)!;
+    const { termin, kapali } = satir(r), deger = satirDegeri(r, masraflar.get(r.satirId)!, kapali, teslimVar) + (baskasinin?.get(r.satirId) ?? 0);
     return { talepId: p.talepId, ...hedef(r), birimYazili: r.talepBirimi !== null, termin, teslimBitti: kapali || Number(r.teslim) >= Number(r.miktar), paraBirimi: p.paraBirimi, deger, tl: kur === null ? null : Math.round(deger * kur) };
   });
 };

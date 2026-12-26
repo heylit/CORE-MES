@@ -115,6 +115,26 @@ describe('5259: tedarikçiye ödenen masraf siparişin, başkasına ödenen yaln
     expect(odemeHucreleri(r, o, awardTotals(r)).tutar).toBe(money(290, 'TRY', 0));
   });
 
+  it('onay formunun ödeme planı: avans ve vadeli yalnız tedarikçiye ödenenden, başkasına ödenen ayrı yazar; eski kayıt bütün tutardan', () => {
+    const plan = (r: PurchaseRequest) => { r.quotes[0]!.advancePct = 30; kaydet(r); return odemeHucreleri(r, awardOrders(r)[0], awardTotals(r)); };
+    const tl = (n: number) => money(n, 'TRY', 0);
+    const yeni = plan(siparis(ORNEK, { tedarikciye: 50, baskasina: 120 }));
+    expect(yeni.tutar).toBe(tl(290));
+    expect(yeni.odeme).toContain(`avans ${tl(51)}`);
+    expect(yeni.odeme).toContain(`vadeli ${tl(119)}`);
+    expect(yeni.odeme).toContain(`başkasına ödenen ${tl(120)}`);
+    const eski = plan(siparis(ORNEK, { tedarikciye: 170, baskasina: null }));
+    expect([eski.tutar, eski.odeme.includes(`avans ${tl(87)}`), eski.odeme.includes(`vadeli ${tl(203)}`), eski.odeme.includes('başkasına')]).toEqual([tl(290), true, true, false]);
+    // Bölünmüş kararda pay, tedarikçinin kendi kalemleri ve kendi masrafıdır: 100 + 50 = 150.
+    const bol = siparis(ORNEK, { tedarikciye: 50, baskasina: 120 });
+    bol.quotes.push({ ...bol.quotes[0]!, id: 'qb', otherCost: 0, thirdPartyCost: 0 });
+    bol.award = { ...bol.award!, mode: 'split', splits: { k0: 'qa', k1: 'qb' }, lines: [] } as unknown as NonNullable<PurchaseRequest['award']>;
+    const pay = plan(bol);
+    expect(pay.tutar).toBe(tl(270));
+    expect(pay.odeme).toContain(`avans ${tl(45)}`);
+    expect(pay.odeme).toContain(`vadeli ${tl(105)}`);
+  });
+
   it('onaylanmış, siparişi verilmemiş kararın satırı da siparişin tutarını taşır', () => {
     const r = siparis(ORNEK, { tedarikciye: 50, baskasina: 120 });
     r.status = 'approval';

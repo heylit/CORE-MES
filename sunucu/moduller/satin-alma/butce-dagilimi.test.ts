@@ -356,8 +356,8 @@ describe('4947 alımın bütçe dağılımı ve gerçekleşme raporu (gerçek Po
     assert.deepEqual((await ikisi(a, `${YIL}-08-10`))[1], [2000]);
   });
 
+  const kapat = (a: Alim) => s("UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now(), logo_kayit_no = 'ORN-' || left(talep_id::text, 8), logo_kapatma_durumu = 'bekliyor' WHERE talep_id = $1", [a.talepId]);
   test('5259 bağlanan: %90 gelen satır beklenir; kapatılan siparişte başkasına ödenen tam sayılır, gelmeyen satır son teslimden sayar, hiç teslimi yoksa sıfırdır', async () => {
-    const kapat = (a: Alim) => s("UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now(), logo_kayit_no = 'ORN-' || left(talep_id::text, 8), logo_kapatma_durumu = 'bekliyor' WHERE talep_id = $1", [a.talepId]);
     const a = await masrafli();
     await teslim(a.satirlar[0], 9, `${YIL}-02-01`);
     assert.deepEqual((await ikisi(a))[1], [10_000, 2000]);
@@ -383,8 +383,14 @@ describe('4947 alımın bütçe dağılımı ve gerçekleşme raporu (gerçek Po
     const taahhut = async (a: Alim) => (await vt().tx((db) => siparisTaahhudu(db, a.talepId))).map((x) => x.deger);
     const a = await masrafli();
     assert.deepEqual(await taahhut(a), [24_167, 4833]);
-    await s("UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now(), logo_kayit_no = 'ORN-' || left(talep_id::text, 8), logo_kapatma_durumu = 'bekliyor' WHERE talep_id = $1", [a.talepId]);
+    await kapat(a);
     assert.deepEqual(await taahhut(a), [0, 0]);
+    // Bedelsiz malda ağırlık yoktur; başkasına ödenen yine bütçeden düşer.
+    const bedelsiz = await masrafli(0, 120);
+    await s('UPDATE satin_alma_teklif_satiri SET birim_fiyat = 0 WHERE teklif_id = $1', [bedelsiz.teklifId]);
+    assert.deepEqual(await taahhut(bedelsiz), [6000, 6000]);
+    await kapat(bedelsiz);
+    assert.deepEqual(await taahhut(bedelsiz), [0, 0]);
     // Projenin hizmeti 4 x 5 = 20 teslim alındı; 170 TL masrafın payı 170 x 20 / 120.
     const b = await masrafli(), proje = (await ortam!.sahip.tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORN-P5259', 'ORN proje', $1) RETURNING id", [yoneticiId]))!.id;
     await s('UPDATE satin_alma_talep SET proje_id = $2 WHERE id = $1', [b.talepId, proje]);
