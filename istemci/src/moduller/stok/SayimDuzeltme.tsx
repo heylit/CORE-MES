@@ -80,6 +80,8 @@ function GozSay() {
   const konum = secilen ?? (suzulen !== null && gozler.length === 1 ? gozler[0]!.deger : '');
   const { q: k, yenidenOku } = useSayilanGoz(konum === '' ? null : Number(konum));
   const giris = useSayimGirisi(k.data);
+  // Kendiliğinden açılan göz sayılmaya başlayınca seçilmiş olur: liste yenilenip başka gözü gösterse de sayılan bu gözündür.
+  if (secilen === null && konum !== '' && (giris.girilen.length > 0 || giris.ekler.length > 0)) setSecilen(konum);
   const temizle = () => { giris.temizle(); setEklenecek(''); yenidenOku(); };
   const gozuAc = () => { komut.reset(); temizle(); };
   const { komut } = useStokKomutu(async (g: SayimGovdesi) => {
