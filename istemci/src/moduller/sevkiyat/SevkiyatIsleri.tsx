@@ -279,8 +279,9 @@ export function SevkiyatIsleri() {
     <div className="tc-sevkiyat tc-si">
       <SayfaBasligi baslik="Sevkiyat işleri" simge="layers"
         ek={<>{eksikListeler !== undefined && eksikListeler.eksikler.length > 0
-          && <Dugme simge="clipboard-check" title="Kontrol listesi doldurulmadan ya da eksik doldurularak giden mal" onClick={() => { setParametreler((o) => { const s = new URLSearchParams(o); s.set('kontrol', 'eksik'); return s; }, { replace: true }); }}>Eksik kontrol listesi · {eksikListeler.eksikler.length}</Dugme>}<DigerSayfalar /></>}
-        {...(yetki.isYaz ? { birincil: { etiket: 'Yeni iş', simge: 'plus' as const, yap: () => { elleAcikYaz(true); } } } : {})} />
+          && <Dugme simge="clipboard-check" title="Kontrol listesi doldurulmadan ya da eksik doldurularak giden mal" onClick={() => { setParametreler((o) => { const s = new URLSearchParams(o); s.set('kontrol', 'eksik'); return s; }, { replace: true }); }}>Eksik kontrol listesi · {eksikListeler.eksikler.length}</Dugme>}<DigerSayfalar />
+          {/* Sayfanın birincili satırdaki sıradaki adımdır; en çok bir birincil (2155-9 a) için bu düğme çizgilidir. */}
+          {yetki.isYaz && <Dugme simge="plus" className="tc-sbaslik-birincil" onClick={() => { elleAcikYaz(true); }}><span className="tc-sbaslik-birincil-metin">Yeni iş</span></Dugme>}</>} />
       <div className="tc-si-suzgec">
         <FiltreCipleri etiket="Gün" secenekler={cipler} secili={cip} sec={(c) => {
           cipYaz(c); secimYaz({ aracId: null, noktaId: null });
