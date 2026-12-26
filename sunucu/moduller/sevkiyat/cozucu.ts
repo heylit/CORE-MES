@@ -581,7 +581,8 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
       const y = yolKenarlari(matris, oncekiNokta, nokta, t, tur); if (y) { ayaklar.push(y); toplamKilometre += y.metre / 1000; }
       t = i < duraklar.length ? duraklar[i]!.ayrilis : t + d; oncekiNokta = nokta;
     });
-    const yaklasik = ayaklar.some((y) => y.tahmin === true), ilDisi = ayaklar.some((y) => y.duz !== undefined);
+    // Saat sınırını yalnız sokak haritasına bağlanmayan yer serbest bırakır; bağlanan yerde yazılan km sınırı kaldırmaz.
+    const yaklasik = ayaklar.some((y) => y.tahmin === true), ilDisi = vs.some((v) => matris.agda[v.nokta] === 0);
     const tahminNotu = (l: readonly string[]) => l.map((u) => (ilDisi && saatUyarilari.has(u) ? `${u} (${yaklasik ? 'yol tahmini' : 'il dışı sefer'}, onayı durdurmaz)` : u));
     const ihlaller = [...uyarilar, ...duraklar.flatMap((d) => d.uyarilar)].filter((u) => !ilDisi || !saatUyarilari.has(u));
     const icindekiler = vs.filter((v) => v.is >= 0).map((v) => isListesi[v.is]!);
