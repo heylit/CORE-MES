@@ -22,28 +22,29 @@ export const istasyondakiEmirBakiyeleri = (db: Db, konumId: number, malzemeId: n
 // 4298 (D4, Risk k1/k2): emrin hareketleriyle kabul konumlarına (konum verilirse yalnız o konuma) net giren (giren eksi çıkan) kullanılabilir
 // parça, konum, parti, statü ve kalite başına. Geri alınan hareket ve geri alma satırı sayılmaz. Hareketin emri esastır: aynı kabulde aynı
 // kart ve statüdeki başka emrin parçası (emir partili olmayan tedarikçi partisi dahil) buraya girmez. statuId verilmezse bütün statüler.
+// 5229: kol, üst işin adıyla duran parçayı alıp kendi adıyla geri getirebilir. Girişinden fazla çıkan üst işindi; sonra giren ona sayılmaz.
 export const emrinKabuldekiNeti = (
   db: Db, malzemeId: number, emirler: readonly number[], secim: { statuId?: number | null; konumId?: number } = {},
 ): Promise<{ konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
   db.sorgu(
     `WITH h AS (
-       SELECT h.hedef_konum_id AS konum, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.hedef_statu_id AS statu, h.hedef_kalite_durumu AS kalite, h.miktar AS m
+       SELECT h.id::numeric AS id, h.hedef_konum_id AS konum, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.hedef_statu_id AS statu, h.hedef_kalite_durumu AS kalite, h.miktar AS m
          FROM stok_hareketi h JOIN stok_konum k ON k.id = h.hedef_konum_id
         WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND (CASE WHEN $5::int IS NULL THEN k.tur = 'kabul' ELSE k.id = $5 END)
           AND h.geri_alinan_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
        UNION ALL
-       SELECT h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, h.kaynak_kalite_durumu, -h.miktar
+       SELECT h.id, h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, h.kaynak_kalite_durumu, -h.miktar
          FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
         WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND (CASE WHEN $5::int IS NULL THEN k.tur = 'kabul' ELSE k.id = $5 END)
           AND h.geri_alinan_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
        UNION ALL
-       SELECT d.konum, d.parti, d.statu, d.kalite, d.m
+       SELECT d.id, d.konum, d.parti, d.statu, d.kalite, d.m
          FROM ${ARTAN_DEVRI_AKISI_SQL} d JOIN stok_konum k ON k.id = d.konum
         WHERE d.emir = ANY($2::int[]) AND d.malzeme = $1 AND (CASE WHEN $5::int IS NULL THEN k.tur = 'kabul' ELSE k.id = $5 END)
-     )
-     SELECT konum AS "konumId", parti AS "partiId", statu AS "statuId", kalite AS "kaliteDurumu", sum(m)::text AS miktar
-       FROM h WHERE kalite IN ('serbest', 'sartli') AND ($3::boolean OR statu IS NOT DISTINCT FROM $4::int)
-      GROUP BY 1, 2, 3, 4 HAVING sum(m) > 0 ORDER BY 1, 2`,
+     ), y AS (SELECT h.*, sum(m) OVER (PARTITION BY konum, parti, statu, kalite ORDER BY id) AS yuruyen FROM h)
+     SELECT konum AS "konumId", parti AS "partiId", statu AS "statuId", kalite AS "kaliteDurumu", (sum(m) - LEAST(min(yuruyen), 0))::text AS miktar
+       FROM y WHERE kalite IN ('serbest', 'sartli') AND ($3::boolean OR statu IS NOT DISTINCT FROM $4::int)
+      GROUP BY 1, 2, 3, 4 HAVING sum(m) > LEAST(min(yuruyen), 0) ORDER BY 1, 2`,
     [malzemeId, emirler, secim.statuId === undefined, secim.statuId ?? null, secim.konumId ?? null]);
 // 3871 a: emrin partisinden kabul konumunda kullanılabilir (serbest, şartlı) parça; girdisiz rotada fason dönüşü GKK'dan buraya düşer.
 // En eski önce; yoldaki teslime ayrılan ayrıca döner.
@@ -254,15 +255,17 @@ export const birlikteKullanilamayan = async (db: Db, malzemeId: number, statuId:
 export const kullanilamayanYerler = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; statuId: number; konumId: number }[]> =>
   db.sorgu(`SELECT DISTINCT b.malzeme_id AS "malzemeId", b.statu_id AS "statuId", b.konum_id AS "konumId" FROM stok_bakiye b
              WHERE b.malzeme_id = ANY($1::int[]) AND b.statu_id IS NOT NULL AND b.miktar > 0 AND NOT b.${KULLANILABILIR_SQL}`, [malzemeIdler]);
-// Emrin depodaki verilen kalitedeki payı, konum ve parti başına (en eski giriş önce): raf ve zemin gibi kalıcı yerler ile depo istasyonları. Pay net
-// kadardır; bakiyeyi ve yoldaki teslimlere ayrılanı çağıran düşer.
+// Emrin verilen yerlerde, verilen kalitedeki payı, konum ve parti başına (en eski giriş önce). Pay net kadardır, üst işten alınan düşmez (5229,
+// emrinKabuldekiNeti); bakiyeyi ve yoldaki teslimlere ayrılanı çağıran düşer.
 export const emrinDepodakiPaylari = (
   db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number, yerler: FasonKaynakYerleri, kaliteDurumu: KaliteDurumu,
 ): Promise<{ konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string; pay: string }[]> =>
   db.sorgu(
     `WITH net AS (
-       SELECT a.konum, a.parti, sum(a.m) AS m FROM (${EMIRLI_AKIS_SQL}) a
-        WHERE a.emir = $3 AND a.statu IS NOT DISTINCT FROM $2 AND a.kalite = $6 GROUP BY a.konum, a.parti HAVING sum(a.m) > 0)
+       SELECT y.konum, y.parti, sum(y.m) - LEAST(min(y.yuruyen), 0) AS m
+         FROM (SELECT a.konum, a.parti, a.m, sum(a.m) OVER (PARTITION BY a.konum, a.parti ORDER BY a.id) AS yuruyen FROM (${EMIRLI_AKIS_SQL}) a
+                WHERE a.emir = $3 AND a.statu IS NOT DISTINCT FROM $2 AND a.kalite = $6) y
+        GROUP BY y.konum, y.parti HAVING sum(y.m) > LEAST(min(y.yuruyen), 0))
      SELECT b.konum_id AS "konumId", b.parti_id AS "partiId", b.kalite_durumu AS "kaliteDurumu", b.miktar::text AS miktar, n.m::text AS pay,
             COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
                         AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0)::text AS ayrilan
