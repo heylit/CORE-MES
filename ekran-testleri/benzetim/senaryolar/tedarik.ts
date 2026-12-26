@@ -102,6 +102,22 @@ export function siparisEkle(t: Talep, siparisNo: string, bugun: string): Nesne {
   const teklifId = metin(karar['teklifId'], 'karar.teklifId');
   return kayitGovdesi(t, { durum: 'siparis_verildi', karar: { ...karar, siparisler: [{ teklifId, siparisNo, siparisTarihi: bugun, beklenenTeslim: bugun }] } });
 }
+// Sipariş penceresinin komutu: karardaki teklif, kalem miktarı ve teklif fiyatı aynen (onaysız verilir). Robotun açtığı tedarikçinin
+// değerlendirmesi yoktur; onaylı olmayan tedarikçi gerekçe ister (4872 madde 17 a).
+export function siparisKomutu(t: Talep, siparisNo: string, bugun: string): Nesne {
+  const teklifId = metin(nesne(t['karar'], 'talep.karar')['teklifId'], 'karar.teklifId');
+  const teklif = nesne(dizi(t['teklifler'], 'talep.teklifler').find((x) => nesneMi(x) && x['id'] === teklifId), 'karardaki teklif');
+  const fiyatlar = new Map(dizi(teklif['fiyatlar'], 'teklif.fiyatlar').map((x) => { const f = nesne(x, 'fiyat'); return [f['kalemId'], f['birimFiyat']]; }));
+  return {
+    siparisler: [{ teklifId, yeniFirma: null, siparisNo, siparisTarihi: bugun, beklenenTeslim: bugun, vadeBaslangici: 'teslim', teslimYeri: '', tedarikciNotu: '', icNot: '',
+      tedarikciGerekcesi: 'Deneme: değerlendirmesi henüz yok' }],
+    paylar: dizi(t['kalemler'], 'talep.kalemler').map((x) => {
+      const k = nesne(x, 'kalem');
+      return { kalemId: k['id'], teklifId, miktar: k['miktar'], birimFiyat: fiyatlar.get(k['id']), beklenenTeslim: null, notlar: '' };
+    }),
+    gerekce: '', surum: t.surum,
+  };
+}
 
 export function talepBul(acilis: unknown, id: string): Talep {
   const t = dizi(nesne(acilis, 'açılış')['talepler'], 'talepler').find((x) => nesneMi(x) && x['id'] === id);
@@ -289,7 +305,7 @@ export default senaryo({
       return t;
     });
     if (onayli === null) return;
-    const siparisli = await cagir(b, SATIN_ALMA, 'sipariş ver', 'POST', kaydetYolu(talepId), siparisEkle(onayli, r.kod('siparis'), bugun), (g) => {
+    const siparisli = await cagir(b, SATIN_ALMA, 'sipariş ver', 'POST', `/api/satin-alma-talepleri/${talepId}/siparis-ver`, siparisKomutu(onayli, r.kod('siparis'), bugun), (g) => {
       const t = talepOku(g);
       esit(t.durum, 'siparis_verildi', 'durum');
       return siparisSatirIdsi(t);

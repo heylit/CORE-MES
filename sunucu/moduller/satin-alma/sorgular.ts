@@ -2279,6 +2279,14 @@ export function planYoksaylari(db: Db): Promise<PlanYoksaySatiri[]> {
        FROM satin_alma_on_talep_yoksay WHERE kaynak = 'plan' ORDER BY zaman DESC, id DESC`,
   );
 }
+// 4905: okunduktan sonra yeniden yoksayılan kayıt (zamanı değişen) kalır. Silinenlerin kimliği döner.
+export async function planYoksaylariSil(db: Db, l: readonly Pick<PlanYoksaySatiri, 'id' | 'zaman'>[]): Promise<number[]> {
+  if (l.length === 0) return [];
+  return (await db.sorgu<{ id: number }>(
+    `DELETE FROM satin_alma_on_talep_yoksay y USING unnest($1::int[], $2::timestamptz[]) AS g(id, zaman) WHERE y.kaynak = 'plan' AND y.id = g.id AND y.zaman = g.zaman RETURNING y.id`,
+    [l.map((x) => x.id), l.map((x) => x.zaman)],
+  )).map((x) => x.id);
+}
 // Malzeme yeniden yoksayılırsa (ihtiyaç arttı) karar o anki miktarla yenilenir.
 export async function planYoksayYaz(db: Db, g: { malzemeNo: number; miktar: number; neden: string; kisiId: number }): Promise<void> {
   await db.sorgu(
@@ -3750,6 +3758,26 @@ export function siparisDegerlendirmeleriOku(db: Db, siparisIdler: readonly numbe
     `SELECT siparis_id AS "siparisId", fiyat, vade, termin, kalite, df_yok AS "dfYok", puan, notlar, degerlendiren_kisi_id AS "degerlendirenKisiId",
        ${ISO('zaman')} AS zaman, surum
        FROM satin_alma_siparis_degerlendirmesi WHERE siparis_id = ANY($1::int[])`, [[...siparisIdler]]);
+}
+
+// ---- 4921 onaylı olmayan tedarikçiye verilen siparişin gerekçesi (değişmez kayıt)
+// Siparişteyken teklifin firması değişebilir: önceki firma için yazılan gerekçe kayıtta kalır, yeni firmanın siparişinde gösterilmez.
+export function onaysizTedarikciGerekceleriOku(db: Db, siparisIdler: readonly number[]): Promise<{ siparisId: number; durum: string; gerekce: string; kisiId: number; zaman: string }[]> {
+  if (siparisIdler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT g.siparis_id AS "siparisId", g.durum, g.gerekce, g.kisi_id AS "kisiId", ${ISO('g.zaman')} AS zaman
+       FROM satin_alma_onaysiz_tedarikci_gerekcesi g JOIN satin_alma_siparis p ON p.id = g.siparis_id
+       JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id AND q.firma_id = g.firma_id
+      WHERE g.siparis_id = ANY($1::int[])`, [[...siparisIdler]]);
+}
+// Sipariş satırı yazıldıktan sonra çağrılır; zaman boşsa şimdi.
+export function onaysizTedarikciGerekcesiYaz(db: Db, g: {
+  talepId: string; teklifId: string; firmaId: number; durum: string; gerekce: string; kisiId: number; zaman: string | null;
+}): Promise<{ no: string | null } | null> {
+  return db.tek(
+    `INSERT INTO satin_alma_onaysiz_tedarikci_gerekcesi (siparis_id, siparis_no, talep_id, firma_id, durum, gerekce, kisi_id, zaman)
+     SELECT id, no, talep_id, $3, $4, $5, $6, coalesce($7::timestamptz, now()) FROM satin_alma_siparis WHERE talep_id = $1 AND teklif_id = $2
+     RETURNING siparis_no AS no`, [g.talepId, g.teklifId, g.firmaId, g.durum, g.gerekce, g.kisiId, g.zaman]);
 }
 
 // Değerlendirilecek siparişin talebi, durumu ve tedarikçisi; yazmada kilitli okunur (aynı anda iki kayıt sürümle ayrılır).

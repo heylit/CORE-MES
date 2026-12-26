@@ -20,6 +20,8 @@ export interface Baslik {
   quoteId: string; yeni?: YeniFirma; poNo: string; orderDate: string; teslimYeri: string; tedarikciNotu: string; icNot: string; kosul?: Kosul;
   /** 4467 D3: seçilen KDV oranı; boş ya da yoksa sipariş günündeki genel oran. */
   kdv?: string;
+  /** 4921 (4872 madde 17 a): onaylı olmayan ya da değerlendirmesi olmayan tedarikçide zorunlu gerekçe. */
+  tedarikciGerekcesi?: string;
 }
 export interface Taslak {
   version: number | undefined; pays: Pay[]; heads: Baslik[]; gerekce: string;
@@ -310,7 +312,7 @@ export function siparisGovdesi(r: PurchaseRequest, t: Taslak): Omit<SiparisVerGo
       yeniFirma: h.yeni ? { firmaId: Number(h.yeni.supplierId), paraBirimi: h.yeni.currency, vadeGun: h.yeni.payDays, terminGun: null } : null,
       siparisNo: h.poNo.trim(), siparisTarihi: h.orderDate || todayStr(), beklenenTeslim: beklenenTeslim(t, h.quoteId), vadeBaslangici: h.kosul?.vadeBaslangici ?? r.award?.vadeBaslangici ?? "teslim",
       teslimYeri: h.teslimYeri.trim(), tedarikciNotu: h.tedarikciNotu.trim(), icNot: h.icNot.trim(), kdvOrani: h.kdv || null,
-      kosul: kosulGovdesi(r.quotes.find((q) => q.id === h.quoteId), h),
+      kosul: kosulGovdesi(r.quotes.find((q) => q.id === h.quoteId), h), tedarikciGerekcesi: (h.tedarikciGerekcesi ?? "").trim(),
     })),
     paylar: t.pays.map((p) => ({ kalemId: p.itemId, teklifId: p.quoteId, miktar: ond(p.qty ?? 0), birimFiyat: ond(p.price ?? 0), beklenenTeslim: p.exp || null, notlar: p.note.trim() })),
     gerekce: t.gerekce.trim(),
@@ -462,7 +464,7 @@ export function siparisOnerisiSatirlariHTML(r: PurchaseRequest): string {
           <td class="r num" data-l="Tutar (TL)">${tutar === null ? "–" : money(tutar, "TRY", 0)}</td></tr>`;
       }).join("");
   }).join("");
-  const basliklar = o.basliklar.map((h) => `<li><b>${esc(ad(h.quoteId))}</b>${h.yeniFirmaId ? ' <span class="flag warn">yeni firma</span>' : ""}: beklenen teslim ${fmtDate(h.expectedDate)}${h.poNo ? `, no ${esc(h.poNo)}` : ""}${h.teslimYeri ? `, teslim yeri ${esc(h.teslimYeri)}` : ""}${h.tedarikciNotu ? `, tedarikçiye not: ${esc(h.tedarikciNotu)}` : ""}${h.icNot ? `, iç not: ${esc(h.icNot)}` : ""}</li>`).join("");
+  const basliklar = o.basliklar.map((h) => `<li><b>${esc(ad(h.quoteId))}</b>${h.yeniFirmaId ? ' <span class="flag warn">yeni firma</span>' : ""}: beklenen teslim ${fmtDate(h.expectedDate)}${h.poNo ? `, no ${esc(h.poNo)}` : ""}${h.teslimYeri ? `, teslim yeri ${esc(h.teslimYeri)}` : ""}${h.tedarikciNotu ? `, tedarikçiye not: ${esc(h.tedarikciNotu)}` : ""}${h.icNot ? `, iç not: ${esc(h.icNot)}` : ""}${h.tedarikciGerekcesi ? `, onaylı olmayan tedarikçi gerekçesi: ${esc(h.tedarikciGerekcesi)}` : ""}</li>`).join("");
   return `<div class="stack" data-sa-siparis-onerisi-satirlari><div class="tw"><table class="itbl rt sp-tablo"><caption class="sr-only">Onay bekleyen sipariş satırları</caption><thead><tr><th>Kalem / firma</th><th class="r">Miktar</th><th class="r">Birim fiyat</th><th>Termin</th><th>Not</th><th class="r">Tutar</th></tr></thead>
     <tbody>${satirlar}</tbody></table></div><ul class="small">${basliklar}</ul></div>`;
 }

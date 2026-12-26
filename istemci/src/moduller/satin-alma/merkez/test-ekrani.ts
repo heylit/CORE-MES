@@ -18,10 +18,10 @@ import { render } from './views.ts';
 // yetkiye bağlı parçalar çizilmez.
 let testOturumu: Kullanici | null = null;
 export function testOturumuYaz(kullanici: Kullanici | null): void { testOturumu = kullanici; }
-function ekran() {
+function ekran(adres = '/') {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData(anahtarlar.oturum, testOturumu);
-  return createElement(QueryClientProvider, { client: istemci }, createElement(MemoryRouter, null, createElement(MerkezEkrani)));
+  return createElement(QueryClientProvider, { client: istemci }, createElement(MemoryRouter, { initialEntries: [adres] }, createElement(MerkezEkrani)));
 }
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
 // 4438 b: tek sayfada bölüm açılınca ve adım düğmesiyle sayfa o bölüme kayar; jsdom kaydırma yapmaz.
@@ -55,12 +55,12 @@ export function ekranliBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => 
 
 // Merkezin #main'ini çizen testler için: ortak parçalı ekranı ayrı bir kaba çizer ve kabı döner.
 let acik: { kok: Root; kap: HTMLElement } | null = null;
-export function ekranCiz(): HTMLElement {
+export function ekranCiz(adres?: string): HTMLElement {
   ekranKaldir();
   const kap = document.createElement('div');
   document.body.append(kap);
   const kok = createRoot(kap);
-  act(() => { kok.render(ekran()); });
+  act(() => { kok.render(ekran(adres)); });
   acik = { kok, kap };
   return kap;
 }
