@@ -10,7 +10,7 @@ import type {
   DegisiklikSatiri, DegisiklikSecenekleriCevabi, KayitSatiri, OkumaSatiri, SuzgecSecenekleriCevabi, degisiklikListesiSorgusu,
   kayitListesiSorgusu, okumaListesiSorgusu,
 } from '#paylasilan/sozlesme/denetim.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { type KayitIziHam, kisiAdlari } from '../kisiler/disari.ts';
 import {
   type DegisiklikAlani, OKUMA_SAKLAMA_GUN, akisAlanlari, akisIstegiHatasi, degisiklikAlanlari, gizle, icerenKalibi, kimlikParametreleri,
   okumaIzi,
@@ -196,6 +196,14 @@ export async function degisiklikAkisi(db: Db, istek: DegisiklikAkisiIstegi): Pro
     id: d.id, zaman: d.zaman, kisiId: d.kisi_id, kisiAd: d.kisi_id === null ? null : adlar.get(d.kisi_id) ?? null,
     tablo: d.tablo, anahtar: d.anahtar, islem: d.islem, ...akisAlanlari(d.alanlar, istek.tablolar[d.tablo] ?? []),
   }));
+}
+
+// Açanı ya da düzenleyeni satırda tutmayan listeler (5047): kayıtların izi defterden tek sorguda, anahtarların sırasıyla. Defterden önce
+// açılmış kayıtta açan null kalır. `sayilmayan`: tek başına değişmesi düzenleme sayılmayan sütunlar. Yetki denetlemez: çağıran uç denetler.
+export async function defterIzleri(
+  db: Db, tablo: string, anahtarlar: readonly Record<string, number | string>[], sayilmayan: readonly string[] = [],
+): Promise<KayitIziHam[]> {
+  return anahtarlar.length === 0 ? [] : sorgular.defterIzleri(db, { tablo, anahtarlar, sayilmayan });
 }
 
 // 3689-2: bir komutun bir kayda yazdığı gövdeler, yazan kişinin adıyla (ör. numune planı geçmişi). Yetki denetlemez: çağıran uç denetler.

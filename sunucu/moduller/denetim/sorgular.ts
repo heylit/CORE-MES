@@ -3,6 +3,7 @@ import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import type { DenetimGirdisi } from '#cekirdek/uc.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import type { KayitIziHam } from '../kisiler/disari.ts';
 
 const json = (deger: unknown): string | null => (deger === undefined ? null : JSON.stringify(deger));
 
@@ -204,6 +205,30 @@ export function akisSatirlari(
       WHERE d.tablo = ANY($1::text[]) AND d.zaman >= $2::timestamptz AND ($3::bigint IS NULL OR d.id < $3)
       ORDER BY d.zaman DESC, d.id DESC LIMIT $4`,
     [[...s.tablolar], s.baslangic, s.onceId, s.sinir],
+  );
+}
+
+// Listelerin "Açan / düzenleyen" sütunu (5047), anahtarların sırasıyla. Anahtar tam eşitlikle aranır: dizin (tablo, anahtar, zaman, id)
+// yalnız böyle kullanılır. Açan SON eklemedir: aynı anahtarla silinip yeniden açılan kayıtta öncekiler eski kaydındır; düzenleme ondan
+// sonraki güncellemedir. Bütün değişen alanları `sayilmayan` içinde olan güncelleme düzenleme sayılmaz.
+export function defterIzleri(
+  db: Db, s: { tablo: string; anahtarlar: readonly Record<string, number | string>[]; sayilmayan: readonly string[] },
+): Promise<KayitIziHam[]> {
+  return db.sorgu<KayitIziHam>(
+    `SELECT e.kisi_id AS "acanId", ${zamanMetni('e.zaman')} AS acilis, g.kisi_id AS "duzenleyenId", ${zamanMetni('g.zaman')} AS duzenleme
+       FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY k(anahtar, sira)
+       LEFT JOIN LATERAL (
+         SELECT d.kisi_id, d.zaman, d.id FROM denetim_degisiklik d
+          WHERE d.tablo = $1 AND d.anahtar = k.anahtar AND d.islem = 'ekle' ORDER BY d.zaman DESC, d.id DESC LIMIT 1
+       ) e ON true
+       LEFT JOIN LATERAL (
+         SELECT d.kisi_id, d.zaman FROM denetim_degisiklik d
+          WHERE d.tablo = $1 AND d.anahtar = k.anahtar AND d.islem = 'guncelle' AND (e.id IS NULL OR d.id > e.id)
+            AND EXISTS (SELECT 1 FROM jsonb_object_keys(d.alanlar) AS a WHERE split_part(a, '.', 1) <> ALL ($3::text[]))
+          ORDER BY d.zaman DESC, d.id DESC LIMIT 1
+       ) g ON true
+      ORDER BY k.sira`,
+    [s.tablo, JSON.stringify(s.anahtarlar), [...s.sayilmayan]],
   );
 }
 
