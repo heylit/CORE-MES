@@ -17,7 +17,9 @@ export function hedef(k: Kok, h: Hedef): Locator {
   const yer = h.pencere === true ? pencereler(k).last() : k;
   if ('secici' in h) return yer.locator(h.secici).filter({ visible: true });
   if ('alan' in h) return alan(yer, h.alan);
-  return yer.getByRole('button', { name: new RegExp(`^${kacir(h.dugme)}${h.tam === true ? '$' : ''}`), disabled: false }).filter({ visible: true });
+  const ad = { name: new RegExp(`^${kacir(h.dugme)}${h.tam === true ? '$' : ''}`), disabled: false };
+  // Açılan menünün satırı da düğmedir, rolü menuitem'dır.
+  return yer.getByRole('button', ad).or(yer.getByRole('menuitem', ad)).filter({ visible: true });
 }
 
 export async function beklentiler(k: Kok, liste: readonly Beklenti[], ne: string): Promise<void> {
