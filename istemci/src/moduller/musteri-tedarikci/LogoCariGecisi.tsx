@@ -18,6 +18,7 @@ import { csvIndir } from '../../ortak/veri/csv.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { CrmDenetimi } from './CrmDenetimi.tsx';
 import { CrmRozeti, useLogoCrmKodla } from './logo-crm.tsx';
@@ -48,7 +49,7 @@ export function LogoCariGecisi() {
   const istemci = useQueryClient();
   const navigate = useNavigate();
   const { bildir } = useBildirim();
-  const [metin, metinYaz] = useState('');
+  const [metin, metinYaz] = useAdresAramasi();
   const [suzgec, suzgecYaz] = useState<Suzgec>('tumu');
   const [sayfa, sayfaYaz] = useState(0);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);

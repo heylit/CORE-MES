@@ -4,6 +4,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { IkPuantajCevabi, IkPuantajGunuGirdisi, PuantajDurumu } from '#paylasilan/sozlesme/ik.ts';
 import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { adSoyad, kisaTarih, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import type { Devam, Personel } from '../tipler.ts';
@@ -66,7 +67,7 @@ export function Puantaj({ o, ay, ayYaz, bugun, sekmeler }: { o: IkEkranOzellikle
   const { veri, hata } = usePuantaj(ay);
   const yaz = yazabilir(o);
   const { personel, ad, isGunu, b } = useYardim(o, bugun);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [departman, departmanYaz] = useState('');
   const [gun, gunYaz] = useState<{ p: string; t: string } | null>(null);
   const [toplu, topluYaz] = useState(false);

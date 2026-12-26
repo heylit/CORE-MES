@@ -6,6 +6,7 @@ import type { GoturulecekCevabi, GoturulecekIstek, SepetCevabi, SepetEkleGovdesi
 import { AcilirBolum, AramaKutusu, Dugme, DurumKutusu, KodOkuyucu, okutmaSesi, Pencere, Rozet, useBildirim, useOkutmaGecmisi, type KomutIsleyici, type OkutmaTonu, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { AgHatasi, ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { arabaSayisi, bosaKalanlar, isteksizler, istekHali, istekNedeni, istekUyar, okutulanIstek, sirayiKoru, yerlereAyir, type Alinacak, type Arabadaki, type YerGrubu } from './depocu-kurallar.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
 import { IstekTeslimi } from './Hazirlik.tsx';
@@ -59,7 +60,7 @@ export function DepoIsleri({ gorunum, kutu, komut, alt }: { gorunum: 'goturulece
   if (ilk.current === null && liste.data) ilk.current = new Set(idler);
   const yeniler = new Set(idler.filter((id) => ilk.current?.has(id) === false));
 
-  const [ara, setAra] = useState('');
+  const [ara, setAra] = useAdresAramasi();
   const [secim, setSecim] = useState<{ baslik: string; secenekler: Alinacak[] } | null>(null);
   const [verilen, setVerilen] = useState<GoturulecekIstek | null>(null);
   const [eylem, setEylem] = useState<KutuEylemi>('birak');

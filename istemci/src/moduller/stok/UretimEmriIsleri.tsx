@@ -6,6 +6,7 @@ import { Dugme, DurumKutusu, FiltreCipleri, Rozet, Tablo, useIzgaraListesi, type
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EMIR_MALZEME_EYLEMI, EmirDetayi, isEylemiAnahtari } from './EmirDetayi.tsx';
 import { EYLEM, IsPenceresiAc, PENCERELER, PENCERE_PARAMETRELERI, eylemEtiketi, type IsHedefi } from './Isler.tsx';
@@ -181,7 +182,8 @@ function Liste({ satirlar, suzuluyor, git }: { satirlar: readonly EmirYoluSatiri
     { anahtar: 'sevk', baslik: 'Sevk', kartta: true, csv: (s) => s.sevk?.durum ?? null,
       hucre: (s) => { const v = s.sevk; return v === null ? null : [v.durum, v.tarih, v.adet === null ? null : `${v.adet} adet`, v.nokta].filter(Boolean).join(' · '); } },
   ];
-  const izgara = useIzgaraListesi<EmirYoluSatiri>({ anahtar: 'stok-uretim-emri-isleri', sutunlar, satirlar, arama: { yerTutucu: 'Emir, ürün, firma, malzeme, sipariş' } });
+  const [ara, araYaz] = useAdresAramasi();
+  const izgara = useIzgaraListesi<EmirYoluSatiri>({ anahtar: 'stok-uretim-emri-isleri', sutunlar, satirlar, arama: { deger: ara, degistir: araYaz, yerTutucu: 'Emir, ürün, firma, malzeme, sipariş' } });
   return (
     <Tablo etiket="Üretim emri işleri" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} izgara={izgara.izgara}
       satirAnahtari={(s) => String(s.emirId)} ayrinti={(s) => <EmirDetayi s={s} anaIs={siradaki(s, transfer)?.anahtar ?? null} git={git} />}
