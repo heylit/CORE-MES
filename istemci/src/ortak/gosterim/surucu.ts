@@ -46,17 +46,31 @@ export function beklentiTuttuMu(belge: Document, b: Beklenti): boolean {
 }
 export const hepsiTuttuMu = (belge: Document, l: readonly Beklenti[]): boolean => l.every((b) => beklentiTuttuMu(belge, b));
 
+// Kaydırma kutusunun (açılan menü, liste) kenarında yarım kalan hedef: kesik yerinde kutunun ardındaki sayfa durur, nokta yoklaması onu görmez.
+function yarimMi(e: HTMLElement): boolean {
+  const pencere = e.ownerDocument.defaultView, k = e.getBoundingClientRect();
+  if (pencere === null) return false;
+  for (let p: HTMLElement | null = e; p !== null && pencere.getComputedStyle(p).position !== 'fixed'; p = p.parentElement) {
+    const kutu = p.parentElement;
+    if (kutu === null || !/^(auto|scroll)$/.test(pencere.getComputedStyle(kutu).overflowY)) continue;
+    const r = kutu.getBoundingClientRect();
+    if (k.height <= r.height && (k.top < r.top - 1 || k.bottom > r.bottom + 1)) return true;
+  }
+  return false;
+}
+
 // Ekranın ya da kendi kaydırma kutusunun dışında kalan, yapışık bir kutunun altında duran hedef ortaya kaydırılır.
 export function goster(e: HTMLElement): void {
   const k = e.getBoundingClientRect();
   const ekran = e.ownerDocument.defaultView;
   const [ortaX, ortaY] = [k.x + k.width / 2, k.y + k.height / 2];
   const disarida = ekran !== null && (k.top < 0 || k.left < 0 || k.bottom > ekran.innerHeight || k.right > ekran.innerWidth);
-  const ortulu = disarida || ([[ortaX, k.top + 6], [ortaX, k.bottom - 6], [k.left + 6, ortaY], [k.right - 6, ortaY]] as const).some(([x, y]) => {
+  const ortulu = disarida || ([[ortaX, k.top + 1], [ortaX, k.bottom - 1], [k.left + 6, ortaY], [k.right - 6, ortaY]] as const).some(([x, y]) => {
     const ust = e.ownerDocument.elementFromPoint(x, y);
     return ust !== null && !e.contains(ust) && !ust.contains(e);
   });
   if (ortulu) e.scrollIntoView({ block: 'center', inline: 'center' });
+  if (yarimMi(e)) e.scrollIntoView({ block: 'center', inline: 'nearest' });
 }
 
 // Dokunuş gerçek parmak gibi gelir: ekran basma, bırakma ve tıklamayı ayrı ayrı dinler.

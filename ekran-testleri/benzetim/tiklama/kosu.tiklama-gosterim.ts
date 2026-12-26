@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { gosterimler as kaliteGosterimleri } from '../../../istemci/src/moduller/kalite-merkezi/izle.ts';
 import { gosterimler as planlamaGosterimleri } from '../../../istemci/src/moduller/plan/izle.ts';
+import { gosterimler as talepGosterimleri } from '../../../istemci/src/moduller/satin-alma/izle.ts';
 import { gosterimler as malKabulGosterimleri } from '../../../istemci/src/moduller/stok/izle.ts';
 import { ILK_GORUNUM } from '../../../istemci/src/moduller/plan/planlama/kokpit/kokpit-gorunum.ts';
 import type { GosterimTanimi } from '../../../istemci/src/ortak/gosterim/tipler.ts';
@@ -89,6 +90,21 @@ test.describe('mal kabul', () => {
     await gosterimiYap(page, tanim);
     // Tek beklenen ret siparişten fazla sorusudur; tarayıcının konsol satırı ucun adını taşımaz.
     expect(ag.hatalar.filter((h) => !/^409 POST .*\/stok\/mal-kabul|^konsol: .* 409 /.test(h))).toEqual([]);
+  });
+});
+
+test.describe('talep açma', () => {
+  test.use({ hesap: 'ornek.depo' });
+  test('talep açma gösteriminin adımları asıl sunucuda aynı sonucu verir', async ({ page, ac, ag, playwright }) => {
+    test.setTimeout(120_000);
+    const i = istemciAc(playwright);
+    const kurulum = { i, r: rastgeleUret(randomInt(1_000_000)), bugun: tesisGunu() };
+    const kart = await kartAc(kurulum, 'hammadde');
+    await i.kapat();
+    const tanim = uyarla(talepGosterimleri[0]!, [['ORN kesici uç', kart.ad], ['kesici', kart.ad], ['ORN aparat', kurulum.r.kod('aparat')]]);
+    await ac(tanim.yol);
+    await gosterimiYap(page, tanim);
+    expect(ag.hatalar).toEqual([]);
   });
 });
 
