@@ -118,6 +118,15 @@ export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[])
       await t.kalaniSay(h.kol, 1);
       await bitince(x);
     });
+    for (const elle of [undefined, '5']) test(`${rota}: parçası düşülmüş hurda, iki sağlam birden geri alınınca ikinci kez düşmez${elle === undefined ? '' : ', elle verilen 5 kg'}`, async () => {
+      const x = await hazirla({ rota, adet: 3, elle });
+      await t.karar(await t.hatali(x.id, 1), 'hurda');
+      await t.sayimYaz(x.id, 2);
+      await t.sayimYaz(x.id, -2);
+      await t.sayimYaz(x.id, 1);
+      await t.bitir(x.id);
+      await bitince(x);
+    });
     test(`${rota}: karar bekleyen parça varken geri alınan, kararı verilene değil bekleyene kalır`, async () => {
       const x = await hazirla({ rota, adet: 3 });
       const h1 = await t.hatali(x.id, 1), h2 = await t.hatali(x.id, 1);
@@ -176,6 +185,28 @@ export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[])
       await t.say(b!, 2, 0, 30);
       await bitince(x);
       assert.deepEqual(t.uyarilar.splice(0), []);
+    });
+    test(`${rota}: iki partide de karar beklenirken fazla yazılmışsa geri alınan, kendi partisinin kararınındır`, async () => {
+      const x = await hazirlaBolunecek(rota);
+      const partiler = await t.dagit(x.id, [3, 2]);
+      const kollar: number[] = [];
+      for (const [i, p] of partiler.entries()) {
+        const adet = [3, 2][i]!;
+        await t.say(p, adet, 0, 20);
+        if (rota === 'dallı') await t.say(p, adet, 0, 25);
+      }
+      for (const [i, p] of [...partiler.entries()].reverse()) {
+        await t.basla(p, 30);
+        if (i === 0) await t.sayimYaz(p, 1);
+        const h = await t.hatali(p, 1);
+        await t.sayimYaz(p, 1);
+        await t.karar(h, 'hurda');
+        kollar[i] = h.kol;
+      }
+      await t.sayimYaz(partiler[0]!, -1);
+      await t.sayimYaz(partiler[1]!, -1);
+      for (const p of partiler) await t.bitir(p);
+      await bitince(x);
     });
     for (const k of ['hurda', 'kabul'] as const) test(`${rota}: karar ile geri alma aynı anda: ${k}`, async () => {
       for (const bekle of [0, 20, 60]) {
