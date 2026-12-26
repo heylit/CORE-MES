@@ -6,7 +6,7 @@ import { izinYok, testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { AletAyrintiCevabi, KalibrasyonGovdesi, ListeCevabi, TurListesiCevabi } from '#paylasilan/sozlesme/kalibrasyon.ts';
+import type { AletAyrintiCevabi, KalibrasyonGovdesi, ListeCevabi, Tur, TurListesiCevabi } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import type { RollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -187,6 +187,33 @@ describe('kalibrasyon (gerçek PostgreSQL)', () => {
 
   after(async () => {
     await ortam?.kaldir();
+  });
+
+  test('5047: alet ve tür listesinde açan ve son düzenleyen; kalibrasyon kaydı aletin düzenlemesidir, deftere bağlanmadan önceki kayıtta açan boş', async () => {
+    const ikinciAdi = benzersiz('kal-ikinci');
+    await kisiAc(ikinciAdi);
+    const ikinci = await girisYap(ikinciAdi);
+    const acan = (await vt().tek<{ ad: string }>('SELECT ad FROM kisi WHERE id = $1', [yoneticiId]))?.ad;
+    const aletIzi = async (id: number) => {
+      const iz = (await cagir(okur, 'GET', '/olcu-aletleri')).json<ListeCevabi>().aletler.find((x) => x.id === id)?.iz;
+      return [iz?.acan.ad ?? null, iz?.duzenleyen?.ad ?? null];
+    };
+    const a = await aletAc();
+    assert.deepEqual(await aletIzi(a.id), [acan, null]);
+    const kayit = await cagir(ikinci, 'POST', `/olcu-aletleri/${a.id}/kalibrasyon-kaydet`, { tarih: bugun, sonuc: 'uygun' });
+    assert.equal(kayit.statusCode, 200, kayit.body);
+    assert.deepEqual(await aletIzi(a.id), [acan, `Deneme ${ikinciAdi}`]);
+
+    const turAdi = benzersiz('ORN tür');
+    const turler = async (cevap: ReturnType<typeof cagir>) => (await cevap).json<TurListesiCevabi>().turler;
+    const izi = (liste: Tur[], ad: string) => { const iz = liste.find((x) => x.ad === ad)?.iz; return [iz?.acan.ad ?? null, iz?.duzenleyen?.ad ?? null]; };
+    const acilan = await turler(cagir(yonetici, 'POST', '/olcu-aleti-turleri', { ad: turAdi }));
+    assert.deepEqual(izi(acilan, turAdi), [acan, null]);
+    const t = acilan.find((x) => x.ad === turAdi);
+    assert.ok(t);
+    const sonra = await turler(cagir(ikinci, 'POST', `/olcu-aleti-turleri/${t.id}/guncelle`, { ad: turAdi, aktif: false, surum: t.surum }));
+    assert.deepEqual(izi(sonra, turAdi), [acan, `Deneme ${ikinciAdi}`]);
+    assert.deepEqual(izi(sonra, 'Kumpas'), [null, null]);
   });
 
   test('yetki: oturumsuz 401; işlemi olmayan 403; yalnız oku olan okur ama yazamaz; yazma yetkisi olan yazar', async () => {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 
 export const KATEGORILER = ['plansiz', 'planli'] as const;
@@ -46,6 +47,7 @@ export const durusNedeniSemasi = z.object({
   aktif: z.boolean(),
   sira: z.number().int(),
   surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 
 export const hurdaNedeniSemasi = z.object({

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import type { GorevlerimCevabi, GorevlerimSatiri, GorevlerimTuru } from '#paylasilan/sozlesme/projeler.ts';
 import type { SartlarimCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
-import { DurumKutusu, Dugme, KademeRozeti, Kart, Rozet, SayiKarti, Sekmeler, Tablo, kademeMetni, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, KademeRozeti, Kart, Rozet, SayiKarti, Sekmeler, Tablo, kayitIziSutunu, kademeMetni, useListeKipi, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GOREV_DURUM_TONU, atamaMetni, bugun, gorevDurumMetni, hazirlikEmriNo, projesizKaynak, tarihMetni } from './gosterim.ts';
@@ -69,6 +69,7 @@ export function ProjeGorevlerim() {
   const [suzgec, suzgecYaz] = useState<Suzgec>('hepsi');
   const [emreGore, emreGoreYaz] = useState(grupTercihi);
   const yonlendir = useNavigate();
+  const genisKip = useListeKipi();
   const l = useQuery({ queryKey: anahtarlar.gorevlerim, queryFn: () => api.get<GorevlerimCevabi>('/projeler/gorevlerim/liste') });
   const gun = bugun();
   const yazar = useIslemVar(GOREV_ISLEMI);
@@ -94,6 +95,9 @@ export function ProjeGorevlerim() {
   // Sütun kümesi süzgece ve sekmeye göre oynamaz: gruplu görünümde kişinin listesinde en az bir hazırlık görevi varsa sade düzen açıktır; hazırlık dışı görevde proje kodu
   // Görev hücresinde soluk metindir.
   const sade = grupluMu && hepsi.some((g) => hazirlikEmriNo(g) !== null);
+  const bitis: Sutun<GorevlerimSatiri> = { anahtar: 'bitis', baslik: 'Bitiş', mono: true, kirilmaz: true, hucre: (g) => (
+    <span className={gorevGecikiyor(g, gun) ? 'tc-prj-gec' : undefined}>{tarihMetni(g.planBitis)}</span>
+  ), csv: (g) => g.planBitis };
   const sutunlar: Sutun<GorevlerimSatiri>[] = [
     { anahtar: 'ad', baslik: 'Görev', hucre: (g) => (
       <span>{g.ad}{sade && hazirlikEmriNo(g) === null && <span className="tc-prj-soluk"> · {g.projeKod ?? projesizKaynak(g)}</span>}<span className="tc-prj-soluk"> · {TUR_METNI[g.tur]}</span>{g.kabulSon !== null && g.durum === 'yapilacak' && <> <Rozet ton="uyari">Kabul için son gün {tarihMetni(g.kabulSon)}</Rozet></>}{apqpRiski(g) && <> <Rozet ton="uyari">APQP riski</Rozet><span className="tc-prj-soluk"> {g.riskNotu}</span></>}</span>
@@ -103,16 +107,14 @@ export function ProjeGorevlerim() {
     ...(sade
       ? [{ anahtar: 'yapan', baslik: 'Yapan · kontrol', hucre: (g: GorevlerimSatiri) => (
         <span><YapanMetni g={g} />{(g.kontrolKisiAd !== null || g.kontrolRolAd !== null) && <span className="tc-prj-soluk"> · kontrol {atamaMetni(g.kontrolKisiAd, g.kontrolRolAd)}</span>}</span>
-      ), csv: (g: GorevlerimSatiri) => atamaMetni(g.sorumluAd, g.yapanRolAd) } satisfies Sutun<GorevlerimSatiri>]
+      ), csv: (g: GorevlerimSatiri) => atamaMetni(g.sorumluAd, g.yapanRolAd) } satisfies Sutun<GorevlerimSatiri>, bitis]
       : [
         { anahtar: 'yapan', baslik: 'Yapan', hucre: (g: GorevlerimSatiri) => <YapanMetni g={g} />, csv: (g: GorevlerimSatiri) => atamaMetni(g.sorumluAd, g.yapanRolAd) } satisfies Sutun<GorevlerimSatiri>,
+        bitis,
         { anahtar: 'kontrol', baslik: 'Kontrol eden', kirilmaz: true, hucre: (g: GorevlerimSatiri) => atamaMetni(g.kontrolKisiAd, g.kontrolRolAd, 'Yok') } satisfies Sutun<GorevlerimSatiri>,
       ]),
-    { anahtar: 'bitis', baslik: 'Bitiş', mono: true, kirilmaz: true, hucre: (g) => (
-      <span className={gorevGecikiyor(g, gun) ? 'tc-prj-gec' : undefined}>{tarihMetni(g.planBitis)}</span>
-    ), csv: (g) => g.planBitis },
     { anahtar: 'ilerleme', baslik: 'İlerleme', hucre: (g) => <GorevIlerlemesi g={g} />, csv: (g) => String(g.ilerleme) },
-    { anahtar: 'durum', baslik: 'Durum', hucre: (g) => (g.adimToplam > 0 && g.adimYapilan === g.adimToplam && (g.durum === 'yapilacak' || g.durum === 'suruyor')
+    { anahtar: 'durum', baslik: 'Durum', sabit: 'sag', hucre: (g) => (g.adimToplam > 0 && g.adimYapilan === g.adimToplam && (g.durum === 'yapilacak' || g.durum === 'suruyor')
       ? <Rozet ton="bilgi">Adımlar tamam</Rozet>
       : <Rozet ton={GOREV_DURUM_TONU[g.durum]}>{gorevDurumMetni(g)}</Rozet>), csv: gorevDurumMetni },
     ...(hepsi.some((g) => g.kademe !== null) ? [{
@@ -120,6 +122,7 @@ export function ProjeGorevlerim() {
       hucre: (g: GorevlerimSatiri) => (g.kademe === null ? null : <KademeRozeti kademe={g.kademe} />),
       csv: (g: GorevlerimSatiri) => kademeMetni(g.kademe),
     } satisfies Sutun<GorevlerimSatiri>] : []),
+    ...(sade ? [] : [kayitIziSutunu((g: GorevlerimSatiri) => g.iz)]),
   ];
 
   return (
@@ -142,7 +145,7 @@ export function ProjeGorevlerim() {
             ? <DurumKutusu durum="hata" mesaj={hataIletisi(l.error, 'Görevler alınamadı')} yenile={() => { void l.refetch(); }} />
             : (
               <div className="tc-prj-gruplu"><Tablo
-                etiket="Görevlerim"
+                etiket="Görevlerim" kip={sade ? 'uyarlanir' : genisKip}
                 sutunlar={sutunlar}
                 satirlar={satirlar}
                 satirAnahtari={(g) => g.id}

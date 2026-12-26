@@ -3,6 +3,7 @@ import { adSirasi, adSirasiBirlesimi, durumSirasi, siralamaSql } from '#cekirdek
 import type { Dilim, SiralamaIstegi, SiralamaSutunu, SiralamaTanimi } from '#cekirdek/liste.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import type { KayitIziHam } from '../kisiler/disari.ts';
 import { SIPARIS_DURUMLARI, TEKLIF_DURUMLARI } from '#paylasilan/sozlesme/siparisler.ts';
 import { LOGO_BEKLEYEN_HALLERI, type LogoBekleyenHali } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import type { FormTuru, KarsilamaYolu, SiparisDurumu, SiparisListesiSuzgeci, TeklifArsivNedeni, TeklifDurumu, TeklifFormuMetni, TeklifListesiSuzgeci, TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
@@ -2023,14 +2024,14 @@ export interface RfqSatiri {
   istenen_tarih: string | null; son_tarih: string | null; para_birimi: string; aciklama: string | null; iptal_nedeni: string | null;
   onceki_durum: RfqDurumu | null; bekleme_notu: string | null; karar: 'go' | 'no-go' | null; karar_nedeni: NoGoNedeni | null;
   karar_aciklamasi: string | null; karar_veren_id: number | null; karar_zamani: string | null; yeniden_gerekcesi: string | null;
-  kalem_sayisi: number; teklif_id: number | null; teklif_no: string | null; olusturan_id: number; olusturma: string; guncelleme: string | null; surum: number;
+  kalem_sayisi: number; teklif_id: number | null; teklif_no: string | null; olusturan_id: number; olusturma: string; guncelleyen_id: number | null; guncelleme: string | null; surum: number;
 }
 
 const RFQ_SECIMI = `SELECT r.id, r.no, r.musteri_rfq_no, r.durum, r.firma_id, r.firma_kodu, r.konu, r.ilgili_kisi, r.istenen_tarih, r.son_tarih, r.para_birimi, r.aciklama,
                            r.iptal_nedeni, r.onceki_durum, r.bekleme_notu, r.karar, r.karar_nedeni, r.karar_aciklamasi, r.karar_veren_id,
                            ${zamanMetni('r.karar_zamani')} AS karar_zamani, r.yeniden_gerekcesi, (SELECT count(*) FROM siparisler_rfq_kalemi k WHERE k.rfq_id = r.id)::int AS kalem_sayisi,
                            t.id AS teklif_id, t.no AS teklif_no, r.olusturan_id, ${zamanMetni('r.olusturma')} AS olusturma,
-                           ${zamanMetni('r.guncelleme')} AS guncelleme, r.surum
+                           r.guncelleyen_id, ${zamanMetni('r.guncelleme')} AS guncelleme, r.surum
                       FROM siparisler_rfq r LEFT JOIN siparisler_teklif t ON t.rfq_id = r.id`;
 
 export type RfqSiralamasi = NonNullable<RfqListesiSuzgeci['sirala']>;
@@ -2405,6 +2406,12 @@ const BIRIM_SECIMI = `SELECT b.id, b.ad, b.katsayi::text AS katsayi, b.temel_bir
 
 export function siparisBirimleri(db: Db): Promise<SiparisBirimiSatiri[]> {
   return db.sorgu<SiparisBirimiSatiri>(`${BIRIM_SECIMI} ORDER BY b.aktif DESC, lower(b.ad), b.id`);
+}
+
+// Tanımın açanı ve son düzenleyeni (5047).
+export function siparisBirimiIzleri(db: Db): Promise<(KayitIziHam & { id: number })[]> {
+  return db.sorgu(
+    `SELECT id, olusturan_id AS "acanId", ${zamanMetni('olusturma')} AS acilis, guncelleyen_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme FROM siparisler_siparis_birimi`);
 }
 
 export function siparisBirimiGetir(db: Db, id: number): Promise<SiparisBirimiSatiri | null> {

@@ -63,6 +63,7 @@ describe('Görevlerim emre göre gruplama (3611)', () => {
     expect(screen.getByText(/Proje toplantısı/)).toBeTruthy();
     // Karışık listede sade düzen korunur: sütun kümesi değişmez, hazırlık dışı görevde proje kodu görev hücresindedir.
     expect(screen.queryByRole('columnheader', { name: 'Proje' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: /Açan/ }), '5047: sade düzende iz sütunu yok').toBeNull();
     expect(screen.getByText(/Proje toplantısı/).textContent).toContain('ORN-PRJ-1');
     expect(screen.getAllByText('Yapan · kontrol').length).toBeGreaterThan(0);
   });

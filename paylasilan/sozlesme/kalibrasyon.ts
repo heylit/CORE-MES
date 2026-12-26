@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 
 const TARIH = /^\d{4}-\d{2}-\d{2}$/;
@@ -79,6 +80,7 @@ export const aletSemasi = z.object({
   kalanGun: z.number().int().nullable(),
   durum: durumSemasi,
   surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 
 export const kayitSemasi = z.object({
@@ -112,6 +114,7 @@ export const turSemasi = z.object({
   aktif: z.boolean(),
   aletSayisi: z.number().int(),
   surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 
 export const turListesiCevabi = z.object({ turler: z.array(turSemasi) });

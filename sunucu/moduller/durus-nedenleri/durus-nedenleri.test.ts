@@ -3,6 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { KATEGORILER } from '#paylasilan/sozlesme/durus-nedenleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -17,7 +18,7 @@ const OLMAYAN_ID = 2147483647;
 
 interface Durus {
   id: number; kod: string; ad: string; simge: string | null; kategori: string;
-  cagriEkibi: string | null; cagriGecikmeDk: number | null; aktif: boolean; sira: number; surum: number;
+  cagriEkibi: string | null; cagriGecikmeDk: number | null; aktif: boolean; sira: number; surum: number; iz?: KayitIzi;
 }
 interface Hurda { id: number; kod: string; ad: string; aktif: boolean; sira: number; surum: number }
 interface Rol { id: number; ad: string; yonetici: boolean | null }
@@ -32,6 +33,9 @@ describe('durus-nedenleri (gerçek PostgreSQL)', () => {
   let hazirDurus: Durus[] = [];
   let hazirHurda: Hurda[] = [];
   let sayac = 0;
+
+  // Açan ve düzenleyen yalnız uçtan gelir; modülün dışarı verdiği nedende yoktur.
+  const izsiz = ({ iz: _, ...neden }: Durus) => neden;
 
   // Her test kendi kaydını kendi koduyla açar; hiçbiri ötekinin bıraktığına ya da hazır listeye yaslanmaz.
   const yeniKod = (): string => `T-${String(++sayac)}`;
@@ -123,12 +127,29 @@ describe('durus-nedenleri (gerçek PostgreSQL)', () => {
     const hurda = (await hurdaListesi()).nedenler;
     for (const neden of hazirDurus) {
       assert.deepEqual(durus.find((n) => n.id === neden.id), neden);
-      assert.deepEqual(await vt().tx((db) => durusNedeniGetir(db, neden.id)), neden);
+      assert.deepEqual(neden.iz, { acan: { ad: null, zaman: null }, duzenleyen: null });
+      assert.deepEqual(await vt().tx((db) => durusNedeniGetir(db, neden.id)), izsiz(neden));
     }
     for (const neden of hazirHurda) {
       assert.deepEqual(hurda.find((n) => n.id === neden.id), neden);
       assert.deepEqual(await vt().tx((db) => hurdaNedeniGetir(db, neden.id)), neden);
     }
+  });
+
+  test('5047: açan ve son düzenleyen yalnız yönetim ekranına gider; sıra taşımak düzenleme sayılmaz', async () => {
+    const [ilk, neden] = [await durusAc(), await durusAc()];
+    const izi = async (cerez = yonetici) =>
+      (await istek(cerez, 'GET', '/durus-nedenleri')).json<{ nedenler: Durus[] }>().nedenler.find((n) => n.id === neden.id)?.iz;
+    assert.deepEqual([(await izi())?.acan.ad, (await izi())?.duzenleyen], ['Deneme Yönetici', null]);
+    const tasindi = await istek(yonetici, 'POST', `/durus-nedenleri/${neden.id}/tasi`, { yon: 'yukari' });
+    assert.equal(tasindi.statusCode, 200, tasindi.body);
+    const sirali = tasindi.json<{ nedenler: Durus[] }>().nedenler;
+    assert.ok(sirali.findIndex((n) => n.id === neden.id) < sirali.findIndex((n) => n.id === ilk.id));
+    assert.equal((await izi())?.duzenleyen, null);
+    const yazan = await tekIslemliKisi('dn-iz-yazan', 'durus-nedenleri.yaz');
+    assert.equal((await durusGuncelle(neden, { ad: 'Deneme yeni ad 5047' }, yazan)).statusCode, 200);
+    assert.deepEqual([(await izi())?.acan.ad, (await izi())?.duzenleyen?.ad], ['Deneme Yönetici', 'Deneme Kişi']);
+    assert.equal(await izi(await tekIslemliKisi('dn-iz-terminal', 'sayfa.terminal')), undefined);
   });
 
   test('DN-01: duruş nedeni kod, ad, simge, kategori, çağrı ekibi, gecikme ve etkinlik taşır; yeni neden sona eklenir', async () => {
@@ -548,7 +569,7 @@ describe('durus-nedenleri (gerçek PostgreSQL)', () => {
     );
     assert.equal((await vt().tx((db) => durusNedenleriniListele(db, { yalnizAktif: false }))).length, once);
     const sonra = await vt().tx((db) => durusNedenleriniListele(db, { yalnizAktif: false }));
-    for (const hazir of hazirDurus) assert.deepEqual(sonra.find((s) => s.id === hazir.id), hazir);
+    for (const hazir of hazirDurus) assert.deepEqual(sonra.find((s) => s.id === hazir.id), izsiz(hazir));
   });
 
   test('DN-T3: toplu hata nedeni ekleme aynı kuralları izler; fason türleri ve H-01 değişmez', async () => {

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import type { Proje, ProjeDurumu, ProjeKategorisi, ProjeListesiCevabi, ProjeListesiSorgusu, StatuListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import { PROJE_KATEGORILERI, PROJE_KATEGORI_KODLARI, kategoriAdi } from '#paylasilan/sozlesme/proje-kategorileri.ts';
 import {
-  Dugme, DurumKutusu, IsaretKutusu, KademeRozeti, Kart, LOGO_DURUM_ADI, LogoRozeti, Rozet, Secim, Sekmeler, Tablo, useLogoRozetleri, type Sekme, type Sutun,
+  Dugme, DurumKutusu, IsaretKutusu, KademeRozeti, Kart, LOGO_DURUM_ADI, LogoRozeti, Rozet, Secim, Sekmeler, Tablo, kayitIziSutunu, useListeKipi, useLogoRozetleri, type Sekme, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
@@ -18,25 +18,28 @@ import { StatuCipi } from './StatuPenceresi.tsx';
 import './projeler.css';
 
 const SUTUNLAR: Sutun<Proje>[] = [
-  { anahtar: 'kod', baslik: 'Proje no', sirala: true, mono: true, kirilmaz: true, hucre: (p) => p.kod },
-  // 4613 a: kategori kodu (kod önekiyle aynı), adı ipucunda.
-  {
-    anahtar: 'kategori', baslik: 'Kategori', sirala: true, kirilmaz: true,
-    hucre: (p) => (p.kategori === undefined ? '—' : <span className="tc-prj-kategori" title={kategoriAdi(p.kategori)}>{p.kategori}</span>),
-    csv: (p) => (p.kategori === undefined ? '' : `${p.kategori} ${kategoriAdi(p.kategori)}`),
-  },
-  { anahtar: 'ad', baslik: 'Ad', sirala: true, hucre: (p) => p.ad },
-  { anahtar: 'firma', baslik: 'Müşteri', sirala: true, hucre: (p) => p.firmaAd ?? '—' },
-  { anahtar: 'firmaKodu', baslik: 'Firma kodu', sirala: true, hucre: (p) => p.firmaKodu ?? '—' },
-  { anahtar: 'baslangic', baslik: 'Başlangıç', sirala: true, mono: true, kirilmaz: true, hucre: (p) => tarihMetni(p.baslangic) },
+  { anahtar: 'kod', baslik: 'Proje no', sirala: true, mono: true, kirilmaz: true, sabit: 'sol', hucre: (p) => p.kod },
+  // Uzun ad ve müşteri kesilir (tamamı ipucunda): Statü ve Durum'u ekrandan itmesin.
+  { anahtar: 'ad', baslik: 'Ad', sirala: true, kes: true, hucre: (p) => p.ad },
+  { anahtar: 'firma', baslik: 'Müşteri', sirala: true, kes: true, hucre: (p) => p.firmaAd ?? '—' },
   {
     // 3588: bitişi yaklaşan ya da geçen proje, bildirimle aynı rozeti taşır (ortak parça).
     anahtar: 'bitis', baslik: 'Bitiş', sirala: true, mono: true, kirilmaz: true, csv: (p) => p.bitis ?? '',
     hucre: (p) => (p.kademe == null ? tarihMetni(p.bitis) : <span className="tc-prj-bitis-hucre">{tarihMetni(p.bitis)}<KademeRozeti kademe={p.kademe} /></span>),
   },
   { anahtar: 'statu', baslik: 'Statü', hucre: (p) => <StatuCipi statu={p.statu} />, csv: (p) => p.statu?.ad ?? '' },
-  { anahtar: 'ilerleme', baslik: 'Görev ilerlemesi', hucre: (p) => <Ilerleme deger={p.ilerleme} />, csv: (p) => p.ilerleme },
   { anahtar: 'durum', baslik: 'Durum', sirala: true, hucre: (p) => <Rozet ton={DURUM_TONU[p.durum]}>{DURUM_METNI[p.durum]}</Rozet> },
+  // Durum'dan sonra: 1280'de sığmayan sütunlar kaydırmaya düşer; Statü ve Durum kaydırmadan görünür.
+  kayitIziSutunu((p) => p.iz),
+  // 4613 a: kategori kodu (kod önekiyle aynı), adı ipucunda.
+  {
+    anahtar: 'kategori', baslik: 'Kategori', sirala: true, kirilmaz: true,
+    hucre: (p) => (p.kategori === undefined ? '—' : <span className="tc-prj-kategori" title={kategoriAdi(p.kategori)}>{p.kategori}</span>),
+    csv: (p) => (p.kategori === undefined ? '' : `${p.kategori} ${kategoriAdi(p.kategori)}`),
+  },
+  { anahtar: 'firmaKodu', baslik: 'Firma kodu', sirala: true, hucre: (p) => p.firmaKodu ?? '—' },
+  { anahtar: 'baslangic', baslik: 'Başlangıç', sirala: true, mono: true, kirilmaz: true, hucre: (p) => tarihMetni(p.baslangic) },
+  { anahtar: 'ilerleme', baslik: 'Görev ilerlemesi', hucre: (p) => <Ilerleme deger={p.ilerleme} />, csv: (p) => p.ilerleme },
   // 4612 a: proje iptal edilmez; teklifin sonucu (verildi, red, siparişe döndü, teklif iptal) burada okunur.
   {
     anahtar: 'sonuc', baslik: 'Sonuç', csv: (p) => (p.sonuc === null || p.sonuc === undefined ? '' : `${p.sonuc.metin} · ${p.sonuc.teklifNo}`),
@@ -53,6 +56,7 @@ export function Projeler() {
   const yazabilir = oturum.data?.islemler.includes('projeler.yaz') === true;
   const dagitir = oturum.data?.islemler.includes(GOREV_ISLEMI) === true;
   const yonlendir = useNavigate();
+  const kip = useListeKipi();
   // 4611: "Logo'da ara" kalktı; Logo'daki projeler "Logo'da eksik" sekmesinde ortak tabloda, satırda Al/Bağla (projeler.yaz).
   const [logoSekme, logoSekmeYaz] = useState(false);
   const logoEksik = logoProjeEksikSayisi(useLogoProjeOzeti().data);
@@ -130,6 +134,8 @@ export function Projeler() {
             <div className="tc-prj-liste-tablo">
               <Tablo
                 etiket="Projeler"
+                // Sütunlar 1280'e sığmayınca satırlar karta dönmesin: geniş ekranda tablo kalır, yana kayar.
+                kip={kip}
                 sutunlar={sutunlar}
                 satirlar={l.data?.satirlar ?? []}
                 satirAnahtari={(p) => p.id}
