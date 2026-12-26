@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { aramaSade, basDeseni, icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import type { KaliteDurumu, KonumTuru, TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { SAYIM_DISI_KONUMLAR } from '../../kurallar.ts';
+import { EKSI_KAPANDI, SAYIM_DISI_KONUMLAR } from '../../kurallar.ts';
 import { KULLANILABILIR_SQL, S, TAKIM_YERI_SQL, TESLIM_SECIMI } from '../ortak/sorgular.ts';
 import { KARTLA_GIDER } from '../uretim-lotu/sorgular.ts';
 
@@ -206,6 +206,26 @@ export const rafKoduyla = async (db: Db, kod: string): Promise<{ id: number; kod
 };
 export const hareketinTeslimi = (db: Db, hareketId: number): Promise<{ id: number; no: string } | null> =>
   db.tek("SELECT id, no FROM stok_teslim WHERE hareket_id = $1 AND durum = 'teslim'", [hareketId]);
+// 5280: teslim alınırken, alınmadan sayıldığı yere lotuyla dönen parça (eksi kapanışının taşıması), yer yer. Kapanışın hâl çeviren öteki
+// hareketleri sayıldığı yerde kalır.
+const SAYILDIGI_YERE_DONEN = (kosul: string): string => `SELECT k.id AS "konumId", k.kod AS yer, h.kaynak_statu_id AS "statuId", sum(h.miktar)::text AS miktar
+     FROM stok_teslim t JOIN stok_hareketi h ON h.malzeme_id = t.malzeme_id AND h.tur = 'transfer' AND h.kaynak_konum_id = t.hedef_konum_id AND h.hedef_konum_id <> h.kaynak_konum_id
+          AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND starts_with(h.aciklama, 'Teslim ' || t.no || ' ' || $1)
+     JOIN stok_konum k ON k.id = h.hedef_konum_id
+    WHERE NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND ${kosul} GROUP BY k.id, k.kod, h.kaynak_statu_id ORDER BY k.kod`;
+export interface DonenHam { konumId: number; yer: string; statuId: number | null; miktar: string }
+export const teslimdenDonen = (db: Db, teslimNo: string): Promise<DonenHam[]> => db.sorgu(SAYILDIGI_YERE_DONEN('t.no = $2'), [EKSI_KAPANDI, teslimNo]);
+// Satırdaki teslimin dönenleri; geri alınmış teslimin dönenini satırdaki öteki teslim karşılamıştır, onunki de sayılır.
+export const satirdanDonen = (db: Db, a: { hareketId: number; malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string }): Promise<DonenHam[]> =>
+  db.sorgu(SAYILDIGI_YERE_DONEN(`t.malzeme_id = $3 AND t.hedef_konum_id = $4 AND (t.hareket_id = $2 OR (t.durum = 'iptal' AND t.hareket_id IS NOT NULL))
+      AND h.parti_id IS NOT DISTINCT FROM $5::int AND h.kaynak_statu_id IS NOT DISTINCT FROM $6::int AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $7`),
+  [EKSI_KAPANDI, a.hareketId, a.malzemeId, a.konumId, a.partiId, a.statuId, a.kaliteDurumu]);
+// Teslimden sonra aynı satırdan teslimin çıktığı yere geri gönderilen.
+export const cikisYerineGonderilen = async (db: Db, a: { hareketId: number; malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string }): Promise<string> => (await db.tek<{ m: string }>(
+  `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_teslim t JOIN stok_teslim g ON g.kaynak_konum_id = t.hedef_konum_id AND g.hedef_konum_id = t.kaynak_konum_id AND g.durum = 'teslim'
+     JOIN stok_hareketi h ON h.id = g.hareket_id AND h.id > t.hareket_id
+    WHERE t.hareket_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id = $3 AND h.parti_id IS NOT DISTINCT FROM $4::int AND h.kaynak_statu_id IS NOT DISTINCT FROM $5::int
+      AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $6`, [a.hareketId, a.malzemeId, a.konumId, a.partiId, a.statuId, a.kaliteDurumu]))!.m;
 // 5007: eksi kapanışı çıkışı geri alıp yeniden yazar; geri alma aynı işlemde, çıkıştan önceki son satırdır. Zincir yazılmış ilk çıkışa iner. Onu sayım
 // yazmadıysa (akışı ve iş emri adımı yoktur) kişi elle yazmıştır.
 const AYNI_ISLEMDE = (hareket: string, tur: string, y: string): string => `stok_hareket_fisi_satiri hs JOIN stok_hareket_fisi hf ON hf.id = hs.fis_id
