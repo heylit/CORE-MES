@@ -35,7 +35,9 @@ test('serbest bırakma kalemi ya da adayı anahtarla alır, erken gerekçesi en 
 
 test('elle kalem firma, açıklama ve günü ister; dönüş günü boş olabilir', () => {
   const g = { tur: 'tamir', yon: 'gidis', firmaId: 5, malzemeNo: null, adet: null, istenenTarih: '2026-10-28', aciklama: 'Kalıp tamiri', tasima: 'biz', donusTarihi: '2026-11-04' };
-  assert.deepEqual(elleKalemGovdesi.parse(g), g);
+  // Firma yerine yazılan yer ve ağırlık gönderilmeyebilir; boş sayılır.
+  assert.deepEqual(elleKalemGovdesi.parse(g), { ...g, yerMetni: null, kilogram: null });
+  assert.deepEqual(elleKalemGovdesi.parse({ ...g, firmaId: null, yerMetni: ' ORN Sanayi 12 ', kilogram: 40 }), { ...g, firmaId: null, yerMetni: 'ORN Sanayi 12', kilogram: 40 });
   assert.equal(elleKalemGovdesi.safeParse({ ...g, aciklama: ' ' }).success, false);
   assert.equal(elleKalemGovdesi.safeParse({ ...g, tur: 'hediye' }).success, false);
   assert.equal(elleKalemGovdesi.safeParse({ ...g, donusTarihi: null }).success, true);
