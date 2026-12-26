@@ -127,6 +127,18 @@ describe('plan ön talebi ve stok (4890, gerçek PostgreSQL)', () => {
     assert.equal(await istenen(ham), 10, 'iade ihtiyacı iki kez saymaz');
   });
 
+  test('4829: reddedilenin yenisi firmadan beklenirse yeniden istenmez, beklenmezse istenir', async () => {
+    for (const [yenisiBeklenir, beklenen] of [[true, null], [false, 10]] as const) {
+      const ham = await ihtiyac();
+      await gkkIste(ham);
+      const { belge } = await malKabul(ham, '50', await siparisVer(ham, '50'));
+      const id = await kontrolSatiri(belge.no);
+      await tamam(c.yonetici, 'POST', `/kalite-merkezi/giris/${String(id)}/gkk`, { kabul: '40', hatali: '10' });
+      await tamam(c.yonetici, 'POST', `/kalite-merkezi/giris/${String(id)}/karar`, { karar: 'red', ncrKimlik: `ncr_${randomUUID().slice(0, 8)}`, ciddiyet: 'Minör', not: 'ORN', yenisiBeklenir });
+      assert.equal(await istenen(ham), beklenen, `yenisi beklenir: ${String(yenisiBeklenir)}`);
+    }
+  });
+
   test('K6, K11, K12: ortak stok ihtiyacı düşürür; yoksayılan liste boş kalır; açık talepten fazlası istenmez', async () => {
     const ham = await ihtiyac();
     await digerGiris(ham, '30');

@@ -9,8 +9,9 @@ import type { BakiyeSatiri, KaliteDurumu, Hareket } from '#paylasilan/sozlesme/s
 import { numaraAl } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { emirsizFasonKalani } from '../../sevkiyat/disari.ts';
 import { emirNolari, emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
-import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi, takimYeriMi, teslimAdimiBul } from '../kurallar.ts';
+import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi, takimYeriMi, teslimAdimiBul, kayitliFasonEngeli } from '../kurallar.ts';
 import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
 import { eksiSatirEngelleri } from './sayim-eksi.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
@@ -165,13 +166,37 @@ export async function kabulKonumu(db: Db): Promise<number> {
   return id;
 }
 
+// Akışın yazdığı hareket (1388 a) fişinde akış adını taşır; Stok Merkezi'nden elle geri alınmaz. Ayar işlem yereldir ve yazıcı
+// bitince boşaltılır: aynı işlemde sonradan yazılan elle hareket akışa sayılmaz.
+type Akis = 'terminal' | 'fason' | 'sevk' | 'kalite' | 'cnc' | 'emir';
+export async function akistan<T>(db: Db, akis: Akis, yaz: () => Promise<T>): Promise<T> {
+  await sorgular.akisAyarla(db, akis);
+  const sonuc = await yaz();
+  await sorgular.akisAyarla(db, '');
+  return sonuc;
+}
+
 interface BakiyeDegisimi {
   malzemeId: number; konumId: number; partiId: number | null; statuId?: number | null; kaliteDurumu?: KaliteDurumu; fark: bigint; ilkGiris?: string | null;
   ambalaj?: { tur: string; olcu: string; uzunluk: string | null; genislik: string | null; yukseklik: string | null; adet: number | null } | null;
+  // Parça yerinde kalıyor (kalite çevirme): konumdaki toplam değişmez, fasonda kayıtlı miktar denetlenmez.
+  yerindeKaliyor?: boolean;
+}
+// 4731: fason konumundan her düşüş (taşıma, çıkış, sayım eksiği, geri alma) tek yerden geçer. Kaydı kapatan yollar (mal kabul, firmada
+// hurda, çıkışı geri alma) kalemi önce yazdığı için kalan kayıtlı miktar düşmüş okunur.
+async function kayitliFasonuKoru(db: Db, d: BakiyeDegisimi, konumTuru: string | undefined): Promise<void> {
+  if (d.fark >= 0n || (d.statuId ?? null) !== null || d.yerindeKaliyor === true) return;
+  if ((konumTuru ?? (await sorgular.konumBul(db, d.konumId))?.tur) !== 'fason') return;
+  const firmaId = await sorgular.konumFirmasi(db, d.konumId);
+  if (firmaId === null) return;
+  const firmada = (await sorgular.kaliteSatirlariniKilitle(db, d.malzemeId, d.konumId, d.partiId)).reduce((t, x) => t + binde(x.miktar), 0n);
+  const engel = kayitliFasonEngeli(firmada, -d.fark, binde(await emirsizFasonKalani(db, { firmaId, malzemeNo: d.malzemeId, partiId: d.partiId })));
+  if (engel !== null) throw cakisma(engel);
 }
 // Bakiye (malzeme, konum, parti, statü, kalite) satırı kilitlenir; sıfıra inen satır silinir (DEP-01). Önceki miktar döner.
 export async function bakiyeDegistir(db: Db, d: BakiyeDegisimi): Promise<BakiyeHam | null> {
   let b = await sorgular.bakiyeKilitle(db, d.malzemeId, d.konumId, d.partiId, d.statuId ?? null, d.kaliteDurumu ?? 'serbest');
+  await kayitliFasonuKoru(db, d, b?.konumTur);
   if (!b) {
     if (d.fark === 0n) return null;
     // Hizmet kartı hiçbir komutla (sayım fazlası, eksiye onaylı çıkış dahil) bakiye açmaz; hizmetten çıkan malzeme kendi kartıyla girer.

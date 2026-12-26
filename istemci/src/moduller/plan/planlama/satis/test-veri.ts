@@ -8,7 +8,7 @@ import { fasonGunleri, type KaynakEmirleri } from './nedenler.ts';
 
 // Satış siparişleri testlerinin uydurma çalışması. Başlangıç 2026-10-19 Pazartesi 00:00, şimdi 07:00. U1: iç adım, fason, iç adım;
 // U2: tek iç adım; U3: iki fason adım. Saatler planın eksenindedir (24 = ertesi gün).
-export interface Is { id: string; urun?: 'U1' | 'U2' | 'U3'; termin?: string | null; C?: number | null; havuz?: boolean; iptal?: boolean; dugum?: string; dugumFirma?: Record<string, string>; adet?: number }
+export interface Is { id: string; urun?: 'U1' | 'U2' | 'U3'; termin?: string | null; C?: number | null; havuz?: boolean; iptal?: boolean; dugum?: string; dugumFirma?: Record<string, string>; adet?: number; gelir?: number | null; vade?: number; cezaOran?: number }
 const gun = (t: number): string => `${new Date(Date.UTC(2026, 9, 19) + t * 3_600_000).toISOString().slice(0, 16).replace('T', ' ')}`;
 // Bitişinden `pay` saat sonraki termin (eksi: geç).
 export const termin = (C: number, pay: number): string => gun(C + pay);

@@ -501,6 +501,8 @@ export const geriAlinmamisUretimGirisleri = (db: Db, konumId: number, partiId: n
 // Firmanın "Yolda" ve fason konumu firmadan kendiliğinden açılır; eşzamanlı ikinci açılış satır döndürmez, çağıran okur.
 export const firmaKonumu = async (db: Db, firmaId: number, tur: 'yolda' | 'fason'): Promise<number | null> =>
   (await db.tek<{ id: number }>('SELECT id FROM stok_konum WHERE firma_id = $1 AND tur = $2', [firmaId, tur]))?.id ?? null;
+export const firmaFasonKonumlari = async (db: Db, firmaIdler: readonly number[]): Promise<Map<number, number>> => (firmaIdler.length === 0 ? new Map()
+  : new Map((await db.sorgu<{ firmaId: number; id: number }>("SELECT firma_id AS \"firmaId\", id FROM stok_konum WHERE firma_id = ANY($1::int[]) AND tur = 'fason'", [[...firmaIdler]])).map((x) => [x.firmaId, x.id])));
 export const firmaKonumuAc = async (db: Db, k: { depoId: number; kod: string; ad: string; firmaId: number; tur: 'yolda' | 'fason' }): Promise<number | null> =>
   (await db.tek<{ id: number }>(
     `INSERT INTO stok_konum (depo_id, kod, tur, ad, firma_id)
@@ -587,6 +589,13 @@ export const geriAlinmamisEmirsizSevkHareketleri = async (db: Db, malzemeId: num
       WHERE h.uretim_emri_id IS NULL AND h.malzeme_id = $1 AND h.aciklama IN ($2, $2 || $3) AND h.tur = 'cikis'
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
       ORDER BY h.id DESC`, [malzemeId, aciklama, ek])).map((r) => r.id);
+// 4731: emirsiz fason gönderiminin geri alınmamış taşıması; yoksa null.
+export const geriAlinmamisFasonGonderimi = async (db: Db, malzemeId: number, aciklama: string): Promise<number | null> =>
+  (await db.tek<{ id: number }>(
+    `SELECT h.id FROM stok_hareketi h
+      WHERE h.uretim_emri_id IS NULL AND h.malzeme_id = $1 AND h.aciklama = $2 AND h.tur = 'transfer'
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+      ORDER BY h.id DESC LIMIT 1`, [malzemeId, aciklama]))?.id ?? null;
 // Sevkin geri alınmamış çıkışlarının toplam adedi (4726); hareketi yoksa null.
 export const geriAlinmamisSevkAdedi = async (db: Db, uretimEmriId: number, aciklama: string, ek: string): Promise<string | null> =>
   (await db.tek<{ adet: string | null }>(

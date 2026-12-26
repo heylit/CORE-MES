@@ -285,7 +285,7 @@ describe('P2 Termin ve kâr', () => {
   it('815: plan dengesi çubuğu yöneticide de pasif; plana yalnız emrin önceliği girer', async () => {
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, KAYIT, { govdeler });
-    ac('/plan/denge');
+    ac('/plan/siparisler?eski=denge');
     await parca('denge');
     const cubuk = screen.getByRole('slider', { name: /Plan dengesi/ });
     expect((cubuk as HTMLInputElement).disabled).toBe(true);
@@ -297,7 +297,7 @@ describe('P2 Termin ve kâr', () => {
 
   it('kâr sütunu yerinde; Motorla ölç uzatma önerisi kartını açar (2171); termin uzatma formu Üretim emirlerine yönlendirir', async () => {
     sunucuKur(YONETICI, KAYIT);
-    ac('/plan/denge');
+    ac('/plan/siparisler?eski=denge');
     await parca('denge');
     expect(screen.getByText('Kâr')).toBeTruthy();
     const olc = screen.getAllByRole('button', { name: 'Uzatma etkisini motorla ölç' })[0]!;

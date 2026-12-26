@@ -107,6 +107,14 @@ export { fasonGidisCikislari, type FasonGidisCikisi } from './tum-isler.ts';
 export { depoKabulunuGeriAl } from './tum-isler.ts';
 export type { DepoKalemi } from './tum-isler.ts';
 
+// 4731: üretim emri olmayan fason gönderimi; kayıt sevkiyatta, stok hareketi ve komutları stoktadır.
+export {
+  emirsizDonusAdaylari, emirsizDonusuAl, emirsizDonusuDus, emirsizDonusVarMi, emirsizFasonAc, emirsizFasonKalani, emirsizHurdaKaydiYaz, emirsizHurdayiGeriAl,
+  emirsizKabulKalemleri, emirsizKabulKaydiYaz, siparisKarsiligiCozucusuKaydet, bekleyenEmirsizDonusler, gonderimleKapsanan,
+} from './emirsiz-fason.ts';
+export type { BekleyenEmirsizDonus, EmirsizDonus } from './emirsiz-fason.ts';
+export { alimdanKalan, emirsizDonusSec, FASONDA_KAYITLI_GONDERIM } from './kurallar.ts';
+
 // Satın almanın teslim yöntemi kalemin taşımasını yazar (959 b): yer 'satin-alma', son yazan izi kalır.
 export { tasimaDegistir } from './tum-isler.ts';
 

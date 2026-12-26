@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { FASON_SIPARISI_YOK, isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
@@ -17,6 +17,7 @@ import { RefakatKartlari } from './RefakatKartlari.tsx';
 import { StokDegeriKarti } from './IsKutusu.tsx';
 import { SayfaBasi, hataMetni, korumaliPost, useEsleyebilir, useIslem, useStokKomutu } from './ortak.tsx';
 import { DepoSevk } from './DepoSevk.tsx';
+import { EmirsizFasonPenceresi, FasonHurdaPenceresi, hurdaSatiri, type HurdaSatiri } from './EmirsizFason.tsx';
 import { IstekTeslimi, MalzemeIstekleri } from './Hazirlik.tsx';
 import { SayimDuzeltme } from './SayimDuzeltme.tsx';
 import { SeriListeler } from './SeriListeler.tsx';
@@ -47,8 +48,9 @@ export const LOT_KALITESI: Record<KaliteDurumu, { ad: string; ton: RozetTonu; ip
   karar_bekliyor: { ad: 'Karantina', ton: 'hata', ipucu: 'Kalite kararı bekliyor; kullanılamaz' },
   red: { ad: 'Red', ton: 'hata', ipucu: 'Reddedildi; kullanılamaz' },
 };
-export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi } | { hazirla: number; opNo?: number; malzemeId?: number } | { birak: BirakIstegi };
-interface EylemTanimi { etiket: string; simge: SimgeAdi; birincil?: boolean; hedef: (s: IsSatiri, id: number | null) => IsHedefi | null }
+export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi } | { hazirla: number; opNo?: number; malzemeId?: number } | { birak: BirakIstegi } | { hurda: HurdaSatiri };
+// kisa: yan eylemin düğmede görünen adı; verilmezse yan eylem yalnız simgedir.
+interface EylemTanimi { etiket: string; kisa?: string; simge: SimgeAdi; birincil?: boolean; hedef: (s: IsSatiri, id: number | null) => IsHedefi | null }
 // "Aç" satırın kaynağına göre: kaydın sayfası ya da bugünkü listesi (anahtar öneki sunucudaki kaynağın adıdır).
 export function inceleHedefi(s: IsSatiri, id: number | null): IsHedefi | null {
   const [kaynak, alt] = s.anahtar.split(':');
@@ -92,6 +94,8 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
   // 5031: fasona gidecek parça firmaya gitmeden sevkiyat alanında bekler; gönderimin yanında ikinci düğmedir.
   'alana-al': { etiket: 'Sevkiyat alanına al', simge: 'pallet', hedef: (_s, id) => (id === null ? null : { pencere: 'fason-alana', ek: { fasonIsEmri: String(id) } }) },
   // 4746: biten ürün sevkiyat planlamayı beklemeden bırakılır; taşıma seçilir.
+  // 4731: firmada kalan parçanın gelmeyecek kısmı.
+  'fason-hurda': { etiket: 'Firmada hurda / kayıp', kisa: 'Hurda', simge: 'trash', hedef: (s, id) => (id === null ? null : { hurda: hurdaSatiri(s, id) }) },
   'sevkiyata-birak': { etiket: 'Sevkiyata bırak', simge: 'route', birincil: true, hedef: (s) => (s.birak == null ? null
     : { birak: { urun: { anahtar: s.birak, baslik: `${s.no}${s.malzeme ? ` · ${s.malzeme}` : ''}${s.nereye ? ` → ${s.nereye}` : ''}` } } }) },
 };
@@ -185,8 +189,11 @@ export function Isler() {
     .then((c) => { hazirlanan.current = c.istekler[0]?.id ?? null; return c; }),
   null, () => { if (hazirlanan.current !== null) yaz({ pencere: 'teslim', istek: String(hazirlanan.current) }); });
   const sevkiyataBirak = useSevkiyataBirak();
+  const [emirsiz, setEmirsiz] = useState(false);
+  const [hurda, setHurda] = useState<HurdaSatiri | null>(null);
   const hedefeGit = (h: IsHedefi) => {
     if ('birak' in h) sevkiyataBirak.ac(h.birak);
+    else if ('hurda' in h) setHurda(h.hurda);
     else if ('hazirla' in h) hazirla.komut.mutate({ emirId: h.hazirla });
     else if ('pencere' in h) yaz({ pencere: h.pencere, ...h.ek });
     else if ('panel' in h) paneliAc(h.panel);
@@ -207,6 +214,7 @@ export function Isler() {
           {malKabul && <Dugme tur="birincil" simge="truck" onClick={() => hedefeGit({ pencere: 'mal-kabul' })}>Mal kabul</Dugme>}
           {transfer && <Dugme simge="pallet" onClick={() => hedefeGit({ pencere: 'transfer' })}>Transfer</Dugme>}
           <Menu etiket="Depo işleri: diğer işlemler" ipucu="Diğer işlemler" ogeler={[
+            ...(transfer ? [{ anahtar: 'emirsiz-fason', baslik: 'Emirsiz fasona gönder', simge: 'building' as const, sec: () => setEmirsiz(true) }] : []),
             { anahtar: 'sayim', baslik: 'Sayım yap', simge: 'check', sec: () => { void yonlendir('/stok/okut?kip=say'); } },
             { anahtar: 'seri', baslik: 'Seri liste okut', simge: 'list', sec: () => { void yonlendir('/stok/okut?kip=seri'); } },
             { anahtar: 'komut', baslik: 'Komut kartını bas', simge: 'printer', sec: () => hedefeGit({ pencere: 'komut-karti' }) },
@@ -230,6 +238,8 @@ export function Isler() {
       </>}
       {hazirla.onayPenceresi}
       {sevkiyataBirak.pencere}
+      {emirsiz && <EmirsizFasonPenceresi kapat={() => setEmirsiz(false)} />}
+      {hurda && <FasonHurdaPenceresi satir={hurda} kapat={() => setHurda(null)} />}
       {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} parcaEmri={sayi('parcaEmri')} fasonIsEmri={sayi('fasonIsEmri')} verilecek={p.get('verilecek')} fazlaSatiri={sayi('fazlaSatiri')} fazlaIsi={sayi('fazlaIsi')} kapat={pencereyiKapat} ac={hedefeGit} />}
     </section>
   );
@@ -266,6 +276,7 @@ function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hat
 // 4699: fasona gidecek satırda önce firma (ve siparişi yoksa o): Nereye sütunu 1280'in ilk ekranına sığmaz.
 const malzemeAltYazisi = (s: IsSatiri): { metin: string; ipucu: string } | null => {
   const alt = malzemeKimligi(s);
+  if (s.emirsizDonus === true) return { metin: [s.nereden, s.aciklama].filter(Boolean).join(' · '), ipucu: `Fason firması: ${s.nereden ?? 'bilinmiyor'}` };
   if (!/^(fasona|fason|sevk):/.test(s.anahtar) || s.tur !== 'fason') return alt;
   const firma = `${s.nereye ?? 'Firma seçilmedi'}${s.aciklama === FASON_SIPARISI_YOK ? ' · sipariş yok' : ''}`;
   return { metin: [firma, alt?.metin].filter(Boolean).join(' · '), ipucu: [`Fason firması: ${firma}`, alt?.ipucu].filter(Boolean).join(' · ') };
@@ -311,7 +322,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
       <span className="tc-stok-eylem">
         {l.map((x) => (x === ana
           ? <Dugme key={x.e.anahtar} tur={x.t.birincil ? 'birincil' : undefined} simge={x.t.simge} onClick={() => git(x.h)}>{eylemEtiketi(s, x.e.anahtar)}</Dugme>
-          : <Dugme key={x.e.anahtar} simge={x.t.simge} aria-label={eylemEtiketi(s, x.e.anahtar)} title={eylemEtiketi(s, x.e.anahtar)} onClick={() => git(x.h)} />))}
+          : <Dugme key={x.e.anahtar} simge={x.t.simge} aria-label={eylemEtiketi(s, x.e.anahtar)} title={eylemEtiketi(s, x.e.anahtar)} onClick={() => git(x.h)}>{x.t.kisa}</Dugme>))}
       </span>
     );
   };

@@ -94,7 +94,8 @@ describe('2498: planlama çalışmasında maliyet ve ücret sunucuda süzülür 
     calisma.senaryolar = [{ id: 's1', ad: 'Deneme', D: { tezgahlar: [{ id: makineId, ucret: 450 }], maliyetSis: { kwh: 3.2 } } }];
     calisma.D['fasoncular'] = [{ id: 'f1', ad: 'Deneme fasoncu', fiyat: 5, saatFiyat: 6, tasima: 7, sureGun: 2 }];
     // Listede olmayan sayfa siparişi kayıttaki gibi kalır (siparis-bedeli-girdi.test.ts); malzeme kaynaktan yeniden kurulur, birim testte.
-    calisma.D['siparisler'] = [{ id: 'MG-S1', urun: 'MG-U', adet: 3, gelir: 9000, cezaGun: 40, cezaOran: 0.5, cezaTavan: 8 }];
+    calisma.D['siparisler'] = [{ id: 'MG-S1', urun: 'MG-U', adet: 3, gelir: 9000, cezaGun: 40, cezaOran: 0.5, cezaTavan: 8, vade: 61, karOran: 43 }];
+    calisma.D['planTL'] = { ...((calisma.D['planTL'] as Nesne | undefined) ?? {}), karHedef: 37 };
     // Gelire dayanan türetilmiş alanlar (2897): planın TL özeti, nabız ölçüsü ve imzası, sabit referans, mesai kararının neti.
     const c = calisma as unknown as Nesne;
     c['plan'] = { dataVer: c['dataVer'], ops: {}, J: {}, ozet: { tl: 1234, wT: 2, late: 0 }, oncekiOzet: { tl: 1100, wT: 3 }, kim: 'Deneme' };
@@ -108,7 +109,7 @@ describe('2498: planlama çalışmasında maliyet ve ücret sunucuda süzülür 
 
   // Çalışmanın her yerinde tutar taşıyan anahtar: adı para söyleyen ve değeri boş olmayan (null tutar taşımaz, 69 a).
   const GELIR_ANAHTARI = /^(tl|gelir|cezaGun|cezaOran|cezaTavan|net|imza)$/;
-  const PARA_ANAHTARI = /^(tl|gelir|cezaGun|cezaOran|cezaTavan|net|imza|ucret|ucretIst|birimFiyat|fiyatTahmini|saatFiyat|operatorUcret|mesaiUcret|ayarciUcret|brut)$/;
+  const PARA_ANAHTARI = /^(tl|gelir|cezaGun|cezaOran|cezaTavan|net|imza|ucret|ucretIst|birimFiyat|fiyatTahmini|saatFiyat|operatorUcret|mesaiUcret|ayarciUcret|brut|vade|karOran|karHedef)$/;
   function tara(x: unknown, desen: RegExp, yol = ''): string[] {
     if (Array.isArray(x)) return x.flatMap((v, i) => tara(v, desen, `${yol}[${i}]`));
     if (x === null || typeof x !== 'object') return [];

@@ -1390,3 +1390,6 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 .tc-depo-secim > li { display: grid; gap: var(--b-1); }
 .tc-depo-secim .tc-dugme { min-block-size: var(--dokunma-ana); white-space: normal; }
 .tc-depo-secim small { color: var(--muted); font-size: var(--yazi-s); }
+
+.tc-stok-donus-secim { list-style: none; margin: var(--b-3) 0 0; padding: 0; display: grid; gap: var(--b-2); }
+.tc-stok-donus-secim .tc-dugme { inline-size: 100%; justify-content: flex-start; text-align: start; white-space: normal; }

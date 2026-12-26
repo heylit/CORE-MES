@@ -10,7 +10,7 @@ import { CALISMA_KAYDI, KAPISIZ, MALIYETSIZ, PLANLAMASIZ, YONETICI, ac, sunucuKu
 const MENU = ONERILEN_IKINCI_MENU.gruplar[0].maddeler;
 // Ayrı rotalı raporlar dışındaki her madde iskeletin görünümüdür (4246).
 const RAPORLAR: readonly string[] = ['raporlar'];
-interface Madde { anahtar: string; baslik: string; islem: string; bolumler?: readonly { anahtar: string }[] }
+interface Madde { anahtar: string; baslik: string; islem: string; bolumler?: readonly { anahtar: string; islem?: string }[] }
 const TUM_MADDELER = ONERILEN_IKINCI_MENU.gruplar.flatMap((g): readonly Madde[] => g.maddeler);
 const kap = () => document.querySelector('[data-gorunum]');
 
@@ -94,7 +94,7 @@ describe('PlanlamaYeni', () => {
 
   // 4246: Plan Kokpit'te kurulur; boş sayfalardaki "Planı kur" salt okunur Motor'a değil Kokpit'e gider.
   it("4246: Siparişler, Terminler ve Termin ve kâr'da Planı kur Kokpit'i açar", async () => {
-    for (const [adres, parca] of [['/plan/siparisler?eski=ysiparis', 'ysiparis'], ['/plan/malzeme?bolum=terminler', 'terminler'], ['/plan/maliyetler?bolum=denge', 'denge']] as const) {
+    for (const [adres, parca] of [['/plan/siparisler?eski=ysiparis', 'ysiparis'], ['/plan/malzeme?bolum=terminler', 'terminler'], ['/plan/siparisler?eski=denge', 'denge']] as const) {
       sunucuKur(YONETICI);
       ac(adres);
       const kap_ = await waitFor(() => { const e = document.querySelector<HTMLElement>(`[data-parca="${parca}"]`); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
@@ -123,7 +123,8 @@ describe('PlanlamaYeni', () => {
   }, 30000);
 
   it('5121: eski sipariş adresleri Satış siparişleri sayfasına gider; eski ekranlar yalnız "Eski görünüm" adresinde açılır', async () => {
-    for (const [eski, basili] of [['/plan/ysiparis', 'Liste'], ['/plan/sevkiyat', 'Takvim'], ['/plan/siparisler?bolum=sevkiyat', 'Takvim'], ['/plan/siparisler?bolum=ysiparis', 'Liste']] as const) {
+    for (const [eski, basili] of [['/plan/ysiparis', 'Liste'], ['/plan/sevkiyat', 'Takvim'], ['/plan/siparisler?bolum=sevkiyat', 'Takvim'], ['/plan/siparisler?bolum=ysiparis', 'Liste'],
+      ['/plan/denge', 'Maliyet'], ['/plan/maliyetler?bolum=denge', 'Maliyet']] as const) {
       sunucuKur(YONETICI, [CALISMA_KAYDI]);
       ac(eski);
       const gecis = await screen.findByRole('group', { name: 'Görünüm' }, { timeout: 10000 });
@@ -152,9 +153,15 @@ describe('PlanlamaYeni', () => {
     ac('/plan/maliyet');
     expect(await screen.findByText('Bu sayfayı görme yetkiniz yok.', {}, { timeout: 10000 })).toBeTruthy();
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/maliyetler'); }, { timeout: 10000 });
-    // Maliyet maddesi ve sekmeleri (4246) maliyet okuması ister.
-    for (const a of MALIYET_ANAHTARLARI) {
+    // Maliyet maddesi ve sekmeleri (4246) maliyet okuması ister; 'denge' yerine geçen sipariş maliyeti (5121) maddesinden dar yetkilidir.
+    for (const a of MALIYET_ANAHTARLARI.filter((x) => x !== 'denge')) {
       expect(TUM_MADDELER.find((m) => m.anahtar === a || m.bolumler?.some((b) => b.anahtar === a) === true)?.islem).toBe('finans.maliyet-oku');
+    }
+    expect(TUM_MADDELER.flatMap((m) => m.bolumler ?? []).find((b) => b.anahtar === 'siparis-maliyeti')?.islem).toBe('finans.maliyet-oku');
+    for (const a of ['/plan/denge', '/plan/maliyetler?bolum=denge', '/plan/siparisler?bakis=maliyet', '/plan/siparisler?eski=denge']) {
+      cleanup(); vi.unstubAllGlobals(); sunucuKur(MALIYETSIZ, [CALISMA_KAYDI]); ac(a);
+      expect(await screen.findByText('Bu sayfayı görme yetkiniz yok.', {}, { timeout: 10000 }), a).toBeTruthy();
+      expect(screen.queryByRole('group', { name: 'Görünüm' })).toBeNull();
     }
   }, 20000);
 

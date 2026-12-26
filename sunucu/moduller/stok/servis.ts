@@ -19,6 +19,7 @@ export * from './servis/rezerve-paylastir.ts';
 export { kolAdimlariDegistiYansit } from './servis/kol-adimlari.ts';
 export * from './servis/dis-akis.ts';
 export * from './servis/lot-reddi.ts';
+export * from './servis/emirsiz-fason.ts';
 export * from './servis/fason-gkk.ts';
 export * from './servis/refakat.ts';
 export * from './servis/kabul-satirlari.ts';

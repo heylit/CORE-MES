@@ -24,7 +24,7 @@ import {
   fasonTasiCevabi, fasonTasiGovdesi, fasonTasimaCevabi, istasyonSepetiCevabi, istasyonSepetiSorgusu, istasyonSepetleriCevabi, istasyonEtiketleriCevabi, istasyonSepetleriSorgusu, gelecekSepetCevabi, isMalzemeleriCevabi, isMalzemesiIsteGovdesi, sepettenCekGovdesi, uretimHazirligiCevabi, uretimHazirligiGovdesi, istekAcGovdesi, istekMalzemeleriCevabi, istekMalzemeSorgusu, teslimAlGovdesi, teslimCevabi, teslimGonderGovdesi, teslimKutusuCevabi, teslimReddetGovdesi, yerdekiStokCevabi, yerdekiStokSorgusu,
   istekKabulGovdesi, istekReddetGovdesi, malzemeYerleriSorgusu, malzemeYerleriCevabi, okutarakAlSorgusu, okutarakAlCevabi, okutarakAlGovdesi, itirazGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { depoCikisCevabi, depoCikisGovdesi, depoSevkCevabi, sonIslemlerimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { depoCikisCevabi, emirsizFasonCevabi, emirsizFasonGovdesi, emirsizFasonSecenekleriCevabi, emirsizFasonSecenekleriSorgusu, fasonHurdaCevabi, fasonHurdaGovdesi, depoCikisGovdesi, depoSevkCevabi, sonIslemlerimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { baslatmaKartiCevabi, baslatmaKartiSorgusu, istegeLotlarlaGonderGovdesi, teslimLotlariCevabi, teslimLotlariSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { seriAdetGovdesi, seriEkleGovdesi, seriIslendiGovdesi, seriListeCevabi, seriListelerCevabi, seriListeParametresi, seriSatirParametresi } from '#paylasilan/sozlesme/stok.ts';
 import { lotBekleyenKartlarCevabi, refakatIziCevabi, teslimZinciriCevabi, refakatKartlariCevabi, refakatKartlariSorgusu, refakatKolAcGovdesi, refakatLotaBaglaCevabi, refakatLotaBaglaGovdesi, refakatPartileriCevabi, refakatPartisiAcGovdesi, refakatPartisiCevabi, refakatPartisiKartiCevabi, refakatKartSatirlariCevabi, kartlaAlGovdesi, sepetTeslimEtGovdesi, sepetTeslimEtCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -309,6 +309,15 @@ export const uclar = [
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-sevk/:id/cikis', yetki: 'stok.cikis', parametre: kimlikParametresi, govde: depoCikisGovdesi, cevap: depoCikisCevabi,
     isle: ({ db, kullanici, parametre, govde, gunluk }) => s.depoCikisiYap(db, kullanici.id, parametre.id, govde, gunluk) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-sevk/:id/geri-al', yetki: 'stok.geri-al', parametre: kimlikParametresi, cevap: depoCikisCevabi, isle: ({ db, kullanici, parametre }) => s.depoCikisiniGeriAlYap(db, kullanici.id, parametre.id) }),
+  // 4731: üretim emri olmayan parçanın fasona gönderimi ve firmada hurda ya da kayıp; dönüş mal kabulle yazılır, çıkış kalemin geri almasıyla döner.
+  uc({ yontem: 'GET', yol: '/stok/emirsiz-fason/secenekler', yetki: 'stok.transfer', sorgu: emirsizFasonSecenekleriSorgusu, cevap: emirsizFasonSecenekleriCevabi,
+    isle: ({ db, sorgu }) => s.emirsizFasonSecenekleri(db, sorgu.malzemeId) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/emirsiz-fason', yetki: 'stok.transfer', govde: emirsizFasonGovdesi, cevap: emirsizFasonCevabi,
+    isle: ({ db, kullanici, govde }) => s.emirsizFasonGonder(db, kullanici.id, govde) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-sevk/:id/hurda', yetki: 'stok.cikis', parametre: kimlikParametresi, govde: fasonHurdaGovdesi, cevap: fasonHurdaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => s.fasondaHurda(db, kullanici.id, parametre.id, govde) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/fason-hurda/:id/geri-al', yetki: 'stok.geri-al', parametre: kimlikParametresi, cevap: fasonHurdaCevabi,
+    isle: ({ db, kullanici, parametre }) => s.fasondaHurdayiGeriAl(db, kullanici.id, parametre.id) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/sayim', yetki: 'stok.sayim', govde: sayimGovdesi, cevap: sayimCevabi, isle: ({ db, kullanici, govde, gunluk }) => s.sayimYap(db, kullanici, govde, gunluk) }),
   // Sayım farkı onayı (1279 a, 1691 teyit): sayan görür, onay yetkilisi onaylar ya da reddeder (`stok.sayim-dort-goz` açıkken
   // yalnız sayandan başka kişi; 4745); eşiği müdür değiştirir.
