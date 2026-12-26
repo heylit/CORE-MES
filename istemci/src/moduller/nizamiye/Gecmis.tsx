@@ -4,6 +4,7 @@ import type { GecmisCevabi, Ziyaret } from '#paylasilan/sozlesme/nizamiye.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { DurumKutusu, Girdi, Rozet, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { NEDEN_ADLARI, ZIYARET_DURUM_ADLARI, adi, saat } from './gorunum.ts';
 import './nizamiye.css';
@@ -24,7 +25,7 @@ const SUTUNLAR: readonly Sutun<Ziyaret>[] = [
 
 export function Gecmis() {
   const [gun, gunYaz] = useState(() => tesisGunu(Date.now()));
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const q = ara.trim();
   const veri = useQuery({
     queryKey: anahtarlar.gecmis(gun, q),

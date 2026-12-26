@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { KisiEkIslemleri, KisiEkIslemleriCevabi, RolIslemleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { islemAdi, islemGrubu } from '#paylasilan/islem-adlari.ts';
 import { ATOLYE_YAZMA_ISLEMLERI, ETKISIZ_ISLEMLER, FINANS_YONETIM_YAZMA_ISLEMLERI, ISTASYON_YAZMA_ISLEMLERI, ROTA_YAZMA_ISLEMLERI, STOK_TANIM_YAZMA_ISLEMLERI, URETIM_EMRI_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Sekmeler, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -182,7 +183,7 @@ function Sayfalar({ veri }: { veri: Veri }) {
   const [kip, kipYaz] = useState<Kip>('kisi');
   const [kisiSecimi, kisiSecimiYaz] = useState('');
   const [rolSecimi, rolSecimiYaz] = useState('');
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const [aciklar, aciklarYaz] = useState<ReadonlySet<string>>(() => new Set());
   const [toplu, topluYaz] = useState<{ g: Grup; ver: boolean } | null>(null);
   const [yalnizAyrintili, yalnizAyrintiliYaz] = useState(true);
@@ -329,7 +330,7 @@ function Sayfalar({ veri }: { veri: Veri }) {
 }
 
 function Eylemler({ veri }: { veri: Veri }) {
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi('islem');
   const [secili, seciliYaz] = useState<string | null>(null);
   const [digerRoller, digerRollerYaz] = useState(false);
   const [eklenecek, eklenecekYaz] = useState('');

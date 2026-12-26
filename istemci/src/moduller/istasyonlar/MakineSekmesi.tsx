@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { MakineDurumu, SurumluIstasyon, SurumluMakine } from '#paylasilan/sozlesme/istasyonlar.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Rozet } from '../../ortak/arayuz/index.ts';
 import { AranabilirSecim } from './AranabilirSecim.tsx';
 import { CokluEklePenceresi } from './CokluEklePenceresi.tsx';
@@ -34,7 +35,7 @@ const SIRA_BASLIKLARI: Record<Sira, string> = { kod: 'Kod', ad: 'Makine adı', i
 // Seçilen satırlar tek komutla taşınır, durum alır, pasife ya da aktife döner: hepsi ya da hiçbiri.
 // Yalnız durum yazabilen (karar 263 a) satırı düzenleme kipine almadan durum ve notu değiştirir; tanım hücreleri ona kapalıdır.
 export function MakineSekmesi({ v, y, yazabilir, durumYazabilir, haritaVar }: { v: TesisVerisi; y: TesisYaz; yazabilir: boolean; durumYazabilir: boolean; haritaVar: boolean }) {
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [pasifler, pasiflerYaz] = useState(false);
   const [ayrinti, ayrintiYaz] = useState<SurumluMakine | null>(null);
   const [agac, agacYaz] = useState<AgacSecimi>(TUMU);

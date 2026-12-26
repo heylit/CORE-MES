@@ -307,7 +307,7 @@ describe('operasyon tipleri eklentileri (#544)', () => {
   it('CSV görünen satırları aktarır: noktalı virgül, ondalık virgül, kullanım ve durum', async () => {
     sunucuKur(OKUYUCU, ek);
     let blob: Blob | undefined;
-    vi.stubGlobal('URL', Object.assign(Object.create(URL) as typeof URL, { createObjectURL: (b: Blob) => { blob = b; return 'blob:deneme'; }, revokeObjectURL: () => {} }));
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: (b: Blob) => { blob = b; return 'blob:deneme'; }, revokeObjectURL: () => {} }));
     const indirme = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     goster(<Istasyonlar />, '/istasyonlar/operasyon-tipleri');
     await waitFor(() => { expect(screen.getByText('4 adım')).toBeTruthy(); });
@@ -386,7 +386,7 @@ const seciciSec = async (etiket: string, secenek: RegExp | string, kap: HTMLElem
 };
 const csvYakala = () => {
   let blob: Blob | undefined;
-  vi.stubGlobal('URL', Object.assign(Object.create(URL) as typeof URL, { createObjectURL: (b: Blob) => { blob = b; return 'blob:deneme'; }, revokeObjectURL: () => {} }));
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: (b: Blob) => { blob = b; return 'blob:deneme'; }, revokeObjectURL: () => {} }));
   const indirme = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   return async () => {
     indirme.mockRestore();
