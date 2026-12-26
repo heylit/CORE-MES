@@ -81,6 +81,8 @@ function kademeNotu(f: FirmaBilgisi, p: Pay, birim: string): string {
   if (!h) return '';
   return `${h.kademe === undefined ? '' : ` · ${numIn(h.kademe)}+ ${birim}: ${numIn(h.birim)}`}${h.miktar === p.qty ? '' : ` · en az ${numIn(h.miktar)} ${birim}`}`;
 }
+// Kademeli kalemin taban fiyatı siparişte değişmez (sunucu reddeder); taslakta başka fiyat kalmışsa kutu düzeltilebilsin diye açık durur.
+const fiyatKilitli = (f: FirmaBilgisi, p: Pay): boolean => (f.q?.tiers?.[p.itemId]?.length ?? 0) > 0 && f.q?.prices[p.itemId] === p.price;
 function toplam(f: FirmaBilgisi, t: Taslak, kdv: number | null) {
   return siparisEmriToplami({ kalemler: t.pays.filter((p) => p.quoteId === f.h.quoteId).map((p) => belgeKalemi(f, p)), nakliye: f.nakliye, kdvOrani: kdv });
 }
@@ -203,7 +205,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
           case 'birim': return it?.unit ?? '';
           case 'fiyat': return (
             <span className="sa-sv-fiyat">
-              <input id={`sp-${p.id}-price`} className="sa-sv-sayi" inputMode="decimal" aria-label={`${it?.name ?? ''} birim fiyatı (${f.pb})`} value={numIn(p.price)}
+              <input id={`sp-${p.id}-price`} className="sa-sv-sayi" inputMode="decimal" aria-label={`${it?.name ?? ''} birim fiyatı (${f.pb})`} value={numIn(p.price)} disabled={fiyatKilitli(f, p)}
                 aria-invalid={hatali.has(`sp-${p.id}-price`) || undefined} onChange={(e) => degis(() => { p.price = parseNum(e.target.value); })} />
               <small>{f.pb}{f.iskonto ? ` · %${numIn(f.iskonto)} isk.` : ''}{kademeNotu(f, p, it?.unit ?? '')}</small>
             </span>

@@ -99,6 +99,9 @@ describe('4467 sipariş penceresi', () => {
     const fiyat = document.getElementById(miktar.id.replace('-qty', '-price')) as HTMLInputElement;
     expect(fiyat.value).toBe('10');
     expect(fiyat.parentElement?.textContent).toMatch(/5\+ \S+: 8/);
+    // Sunucu kademeli kalemin fiyatını değiştirmez; kutu yalnız onda kilitlidir.
+    expect(fiyat.disabled).toBe(true);
+    expect([...p.querySelectorAll<HTMLInputElement>('input[id$="-price"]')].map((x) => x.disabled)).toEqual([true, false]);
     reactYaz(miktar, '20');
     // 20 x 6 + 20 + 40 = 180; genel 216.
     await vi.waitFor(() => expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('216,00'));
@@ -179,6 +182,19 @@ describe('4467 sipariş penceresi', () => {
     kapat();
   });
 
+  it('5260: Siparişi düzenle penceresinde yalnız kademeli kalemin fiyat kutusu kilitlidir', async () => {
+    const talep: Talep = { ...TALEP, durum: 'siparis_verildi', teklifler: [{ ...TALEP.teklifler[0]!, fiyatlar: [
+      { kalemId: K1, birimFiyat: '10', basamaklar: [{ esik: '5', birimFiyat: '8' }] }, { kalemId: K2, birimFiyat: '5' }] }],
+    karar: { ...TALEP.karar!, siparisler: [{ teklifId: QA, no: 'SP-ORN-5260', siparisNo: '', siparisTarihi: '2026-12-07', beklenenTeslim: '2026-12-20', vadeBaslangici: 'teslim', teslimDurumu: 'bekleniyor', kalite: null, logo: null,
+      satirlar: [{ id: 61, kalemId: K1, miktar: '10', birim: 'adet', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null },
+        { id: 62, kalemId: K2, miktar: '4', birim: 'kg', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null }] }] } };
+    const { kapat } = await bagla([], undefined, talep);
+    siparisDuzenleAc(talep.id, QA);
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('SP-ORN-5260'));
+    const kutular = [...pencere()!.querySelectorAll<HTMLInputElement>('input[aria-label$=" birim fiyat"]')];
+    expect(kutular.map((x) => x.disabled)).toEqual([true, false]);
+    kapat();
+  });
   it('Siparişi düzenle aynı düzende üstte pencere: miktar değişir, gerekçesiz kaydetmez, gerekçeyle siparis-degistir gönderir', async () => {
     const VERILMIS: Talep = { ...TALEP, durum: 'siparis_verildi', karar: { ...TALEP.karar!, siparisler: [{ teklifId: QA, no: 'SP-ORN-4467', siparisNo: '', siparisTarihi: '2026-12-07',
       beklenenTeslim: '2026-12-20', vadeBaslangici: 'teslim', teslimDurumu: 'bekleniyor', kalite: null, logo: null,
