@@ -149,7 +149,7 @@ export async function numuneKarariYansit(db: Db, g: NumuneKarariYansimasi): Prom
     if (kapanan === null) throw cakisma('Numunenin teslimi bu arada değişti; yeniden deneyin.');
     await yoldaGoreviniKapat(db, t);
     await sorgular.teslimeNotYaz(db, t.id, 'Numune onaylandı; parça istasyonda kaldı');
-    if (t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, g.kisiId, t.uretimEmriId, t.malzemeId);
+    if (t.partiId !== null && t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, g.kisiId, t.uretimEmriId, t.malzemeId);
     return { iptal: { id: t.id, no: t.no } };
   }
   if (t.durum === 'yolda') {
