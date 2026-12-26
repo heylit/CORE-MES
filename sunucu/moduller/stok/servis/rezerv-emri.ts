@@ -7,6 +7,7 @@ import { binde, bindenMetin, emirsizStatuPaylari, kolEksisiUstten, planaSayilirM
 import * as sorgular from '../sorgular.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { BakiyeHam } from '../sorgular.ts';
+import { biraktigiPay } from './birakilan-parca.ts';
 import { emirAilesi, emirleriyle, type EmirAilesi } from './kol-emri.ts';
 import { lotsuzEksiler, type LotsuzEksi } from './lotsuz-eksi.ts';
 import { emirNoDe, emirNoHaritasi } from './ortak.ts';
@@ -684,7 +685,10 @@ export async function teslimEmriCoz(
   };
   // Payı olmayan emir için sınır satırın emirsiz kalanıdır; onu bugünkü rezerveyiAsmasin aynı sonuçla (başka emre ayrılan) söyler.
   if (t.uretimEmriId !== null) {
-    const ortulu = async (): Promise<boolean> => t.partiId === null && t.kalite === 'serbest' && t.miktar <= await emrinOrtuluPayi(db, t, t.uretimEmriId!);
+    const { statuId, uretimEmriId } = { statuId: t.statuId, uretimEmriId: t.uretimEmriId };
+    // Lotlu satırda işin depoya bıraktığı parça (5220): kolun payı görünse de işindir.
+    const ortulu = async (): Promise<boolean> => t.kalite === 'serbest'
+      && t.miktar <= (t.partiId === null ? await emrinOrtuluPayi(db, t, uretimEmriId) : await biraktigiPay(db, { ...t, statuId }, uretimEmriId));
     if (!emirler.includes(t.uretimEmriId)) {
       if (t.kalite === 'sartli') return t.miktar > kalan ? secim() : null;
       const { yolda } = (await emirNetleri(db, [t.malzemeId], [t.uretimEmriId]))(satirlar[0]!, t.uretimEmriId);

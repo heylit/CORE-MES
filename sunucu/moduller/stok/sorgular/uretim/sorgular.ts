@@ -282,13 +282,13 @@ export const emirlerinSatirNetleri = (db: Db, malzemeIdler: readonly number[], e
        FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.emir = ANY($2::int[]) AND a.statu IS NOT NULL AND a.kalite = 'serbest'
       GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler, emirIdler]);
-// 5220: emirlerin aynı hâlde başka yerden getirdiği serbest parçanın satırları, en son getirilen önce.
-export const emrinGetirdigiYerler = (db: Db, a: { emirler: readonly number[]; malzemeId: number; statuId: number }): Promise<{ konumId: number; partiId: number | null }[]> =>
+// 5220: emirlerin aynı hâlde başka yerden getirdiği serbest parçanın satırları. yeni: verilen satıra son getirişinden sonra o satırdaki artışı.
+export const emrinGetirdigiYerler = (db: Db, a: { emirler: readonly number[]; malzemeId: number; statuId: number; konumId: number; partiId: number | null }): Promise<{ konumId: number; partiId: number | null; yeni: string }[]> =>
   db.sorgu(
-    `SELECT h.hedef_konum_id AS "konumId", COALESCE(h.hedef_parti_id, h.parti_id) AS "partiId" FROM stok_hareketi h
-      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.tur = 'transfer' AND h.kaynak_statu_id = $3 AND h.hedef_statu_id = $3
-        AND h.kaynak_konum_id <> h.hedef_konum_id AND COALESCE(h.hedef_kalite_durumu, 'serbest') = 'serbest'
-      GROUP BY 1, 2 ORDER BY max(h.id) DESC`, [[...a.emirler], a.malzemeId, a.statuId]);
+    `WITH a AS (SELECT x.* FROM (${EMIRLI_AKIS_SQL}) x WHERE x.emir = ANY($2::int[]) AND x.statu = $3 AND x.kalite = 'serbest' AND x.id IS NOT NULL)
+     SELECT a.konum AS "konumId", a.parti AS "partiId",
+            COALESCE(sum(a.m) FILTER (WHERE a.id > (SELECT max(h.id) FROM a h WHERE h.tasima AND h.m > 0 AND h.konum = $4 AND h.parti IS NOT DISTINCT FROM $5::int)), 0)::text AS yeni
+       FROM a GROUP BY 1, 2 HAVING bool_or(a.tasima AND a.m > 0)`, [[a.malzemeId], [...a.emirler], a.statuId, a.konumId, a.partiId]);
 // 4748 D1b: verilen emirlerin dışındakilerin tek satırdaki (serbest) parçası, oradan yola çıkardığı düşülmüş.
 export const satirdakiOtekiNetler = (db: Db, a: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; emirler: readonly number[] }): Promise<{ uretimEmriId: number; net: string }[]> =>
   db.sorgu(

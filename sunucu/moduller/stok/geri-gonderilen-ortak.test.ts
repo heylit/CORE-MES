@@ -41,5 +41,5 @@ export function geriGonderimOrtami(onek: string) {
   // Depodaki yerin gönderme listesi: [iş, miktar].
   const liste = async (): Promise<[number | null, number][]> => (await istek<{ satirlar: { malzemeId: number; statuId: number | null; uretimEmriId: number | null; miktar: string }[] }>(
     'yonetici', 'GET', `/stok/teslim-kutusu/yerdeki-stok?konumId=${String(zemin)}`)).govde.satirlar.filter((x) => x.malzemeId === yer.hm).map((x): [number | null, number] => [x.uretimEmriId, Number(x.miktar)]).sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0));
-  return { ...ortam, hazirla, geri, depoya, satirlar, depodaki, ayrilan, kur, liste };
+  return { ...ortam, zemindeki: () => zemin, hazirla, geri, depoya, satirlar, depodaki, ayrilan, kur, liste };
 }
