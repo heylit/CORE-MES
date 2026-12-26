@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IsMalzemeleriCevabi, IstasyonSepetleriCevabi, IstasyonSepetiSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { isimKur, malzemeIsleri } from './isim-kurallar.ts';
+import { cekilecekler, isimKur, malzemeIsleri } from './isim-kurallar.ts';
 import { isinMalzemeOzeti } from './isin-malzeme-ozeti.ts';
 
 // 5114: iş akışının okuduğu özet. Adlar uydurmadır; ürün kodu ORN-PRC, iş 42, istasyon 7.
@@ -49,11 +49,17 @@ describe('işin malzeme özeti (5114)', () => {
     ['malzemesi hiçbir girdide yok', [{ bekleyen: [bekleyen(99, '5.000')] }, [onceki({ istasyonda: '0.000' })]], { satir: 0, adet: 0 }],
     ['işlenmiş parça, ham girdiye yazılmaz', [{ bekleyen: [bekleyen(8, '5.000')] }, [onceki({ tasinan: false, istasyonda: '0.000' })]], { satir: 0, adet: 0 }],
     ['adım listede yok', [{ bekleyen: [bekleyen(8, '5.000')] }, []], { satir: 0, adet: 0 }],
+    ['aynı malzeme ama başka emrin', [{ bekleyen: [{ ...bekleyen(8, '5.000'), uretimEmriId: 43 }] }, [onceki({ istasyonda: '0.000' })]], { satir: 0, adet: 0 }],
   ])('önceki istasyonda bekleyen yalnız alınacaksa gelendir: %s', (_ad, [d, m], gelen) => {
     expect(ozet(d, m).gelen).toEqual(gelen);
     const g = isimKur({ istasyonId: 7, uretimEmriId: 42, opNo: 10, isler: isler(m ?? []).isler, gelenler: [], gelecek: d!.bekleyen as never, sepet: { emirler: [], satirlar: [] }, gonderdiklerim: [] });
     const cekilen = malzemeIsleri(g).filter((x) => x.eylem === 'cek').flatMap((x) => x.parcalar);
     expect(cekilen.length).toBe(gelen.satir - (d!.yolda?.length ?? 0));
+  });
+  it('aynı emrin iki adımı ayrıdır: bekleyen, yalnız kendi adımının alacağıdır', () => {
+    const adim = (opNo: number, malzemeId: number) => ({ ...isler([onceki({ malzemeId, istasyonda: '0.000' })]).isler[0]!, opNo });
+    const l = [adim(10, 8), adim(20, 6)], b = [bekleyen(8, '5.000'), bekleyen(6, '3.000')] as never;
+    expect([10, 20, null].map((op) => cekilecekler(l, 42, op, b).map((x) => x.malzemeId))).toEqual([[8], [6], [8, 6]]);
   });
   it('elde ve eksik kalan işe göredir; hesaplanamayan girdi null kalır, girdisiz adım 0 girdidir', () => {
     expect((({ girdi: g, elde, eksik }) => [g, elde, eksik])(ozet({}, [girdi({ istasyonda: '12.000' })]))).toEqual([1, 12, 18]);
