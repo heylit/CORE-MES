@@ -15,7 +15,7 @@ import {
 import {
   awardOrders, awardTotals, birimReddi, birimUyusmaz, siparisEtiketi, evaluate, matIndex, orderDue, planCost, matOf, matStats, nextNo, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
   supName, supplierStats, terminGunu, terminTabani, terminTarihi, vsLast, fiyatUyarisi, EMPTY_STATS, pasifEki, birimUyarisi, miktarIn, miktarSayisi, yapistirilanKalemler, kurIstenir, otomatikKur, KUR_ILETISI, kurKilitli, liveRate,
-  siparisKalemFiyati,
+  siparisKalemTutari,
 } from "./calc.ts";
 import {
   $, $$, addDays, clamp, clone, dayDiff, deltaHTML, esc, fmtDate, isNum, money, nf0, nf2, nfx, norm, numIn, parseNum,
@@ -1840,8 +1840,7 @@ ACTIONS["order-invoices"] = (el, r) => {
 let planDuzeni: { talepId: string; teklifId: string; paraBirimi: string; satirlar: OdemePlaniSatiri[]; kdvOrani: string | null; kdvSecenekleri: string[]; kdvDegisti: boolean } | null = null;
 const kdvli = (x: number, oran: string | null) => oran === null ? x : Number(belgeToplami(x.toFixed(2), oran).toplam);
 function onerilenPlan(r: PurchaseRequest, o: ReturnType<typeof awardOrders>[number], oran: string | null): OdemePlaniSatiri[] {
-  const disc = clamp((parseNum(o.q.discountPct) || 0) / 100, 0, 1);
-  const toplam = o.items.reduce((t, it) => { const k = siparisKalemFiyati(r, o, it); return t + siparisSatirTutari((k.fiyat ?? 0) * (1 - disc), k.miktar ?? 0); }, 0)
+  const toplam = o.items.reduce((t, it) => t + (siparisKalemTutari(r, o, it) ?? 0), 0)
     + (o.q.deliveryIncluded ? 0 : parseNum(o.q.shipping) || 0) + (parseNum(o.q.otherCost) || 0);
   const avansHaric = siparisSatirTutari(toplam, clamp((parseNum(o.q.advancePct) || 0) / 100, 0, 1));
   const avans = kdvli(avansHaric, oran);

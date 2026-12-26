@@ -14,6 +14,11 @@ const ISO = (s: string) => `to_json(${s}) #>> '{}'`;
 // Sipariş satırının miktarı alınan miktardır (en az miktar dahil), basamak ona göre seçilir.
 const etkin = (f: string, miktar: string): string =>
   `satin_alma_etkin_birim_fiyat(${f}.talep_id, ${f}.teklif_id, ${f}.kalem_id, ${f}.birim_fiyat, ${miktar})`;
+// Sipariş satırının tutarı: satır ve teklif iskontosu düşülmüş, satırda kuruşa yuvarlanmış; bütün toplamlar bunun toplamıdır
+// (s: sipariş satırı, f: teklif satırı; teklifin takma adı q'dur).
+const satirTutari = (s: string, f: string): string =>
+  `round(${s}.miktar * ${etkin(f, `${s}.miktar`)} * (1 - COALESCE(${f}.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100), 2)`;
+const TEKLIF_MASRAFI = '(CASE WHEN q.nakliye_dahil THEN 0 ELSE q.nakliye END + q.diger_masraf)';
 
 // ---- Numaralar ayardaki kalıptan gelir (ayarlar numaraAl); kalıp değişince çakışan numara atlanır.
 // 3437 a (dilim 3b-3): alternatifle verilen sipariş satırının kartı (boşsa istenen kart). Siparişten sonraki her okuma (stok, fiyat, Logo,
@@ -314,12 +319,12 @@ export function siparisYolSatirlari(db: Db, f: YolFiltresi): Promise<YolSatiri[]
         WHERE (t.durum <> 'iptal' AND (t.proje_id = ANY($1::int[]) OR ${KALEM_EMRI} = ANY($2::int[])))
            OR (s.talep_id, s.teklif_id) IN (SELECT * FROM unnest($3::uuid[], $4::uuid[])))
      SELECT s.id AS "satirId", k.ad AS "kalemAdi", k.birim, s.talep_id AS "talepId", s.teklif_id AS "teklifId", q.para_birimi::text AS "paraBirimi",
-            (s.miktar * ${etkin('f', 's.miktar')} * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100))::text AS mal,
+            ${satirTutari('s', 'f')}::text AS mal,
             s.miktar::text AS miktar,
             coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id), 0)::text AS teslim,
             ${ALTERNATIF_KARTI('s')} AS "malzemeNo", (s.is_emri_id IS NOT NULL OR k.is_emri_id IS NOT NULL) AS fason,
             ${KALEM_EMRI} AS "emirId", t.proje_id AS "projeId",
-            (CASE WHEN q.nakliye_dahil THEN 0 ELSE q.nakliye END + q.diger_masraf)::text AS masraf,
+            ${TEKLIF_MASRAFI}::text AS masraf,
             coalesce(kt.birim, t.birim) AS "talepBirimi", coalesce(kt.kategori, t.kategori) AS "talepKategorisi"
        ${YOL_KAYNAGI}
        JOIN secilen x ON x.talep_id = s.talep_id AND x.teklif_id = s.teklif_id
@@ -1454,7 +1459,7 @@ export function malKabulFiyatlariOku(db: Db, malKabulSatirIdler: readonly number
 export interface IsEmriFasonTutari { isEmriId: number; tutar: string; paraBirimi: string }
 export function isEmriFasonTutarlari(db: Db, isEmriIdler: readonly number[]): Promise<IsEmriFasonTutari[]> {
   return db.sorgu<IsEmriFasonTutari>(
-    `SELECT coalesce(s.is_emri_id, k.is_emri_id) AS "isEmriId", round(sum(s.miktar * ${etkin('f', 's.miktar')} * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100)), 2)::text AS tutar, q.para_birimi::text AS "paraBirimi"
+    `SELECT coalesce(s.is_emri_id, k.is_emri_id) AS "isEmriId", sum(${satirTutari('s', 'f')})::text AS tutar, q.para_birimi::text AS "paraBirimi"
        FROM satin_alma_siparis_satiri s
        JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
        JOIN satin_alma_talep t ON t.id = s.talep_id
@@ -1482,7 +1487,7 @@ export function gelenSatirlari(db: Db, talepIdleri: readonly string[]): Promise<
 export function surecTutarlari(db: Db, talepId: string): Promise<{ teklifId: string; toplam: string | null; siparisTutari: string | null }[]> {
   return db.sorgu(
     `SELECT q.id AS "teklifId", round(satin_alma_teklif_toplami(q.talep_id, q.id), 2)::text AS toplam,
-            (SELECT round(sum(s.miktar * ${etkin('f', 's.miktar')} * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100)), 2)
+            (SELECT sum(${satirTutari('s', 'f')})
                FROM satin_alma_siparis_satiri s
                JOIN satin_alma_teklif_satiri f ON f.talep_id = s.talep_id AND f.teklif_id = s.teklif_id AND f.kalem_id = s.kalem_id
               WHERE s.talep_id = q.talep_id AND s.teklif_id = q.id)::text AS "siparisTutari"
@@ -1725,14 +1730,14 @@ export async function panoSayilari(db: Db): Promise<PanoSayilariSatiri> {
             (SELECT max(current_date - ihtiyac_tarihi) FROM satin_alma_talep WHERE durum IN ('taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda') AND ihtiyac_tarihi < current_date) AS "ihtiyaciGecenEnEskiGun",
             (SELECT count(*)::int FROM (SELECT DISTINCT talep_id, teklif_id FROM bekleyen) x) AS "acikSiparis",
             (SELECT CASE WHEN bool_and(kur IS NOT NULL) IS NOT FALSE THEN coalesce(round(sum(tutar * kur), 2), 0)::text END
-               FROM (SELECT (sum(${etkin('f', 's.miktar')} * s.miktar * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100)) * (1 - q.iskonto_yuzdesi / 100) + q.nakliye + q.diger_masraf) AS tutar,
+               FROM (SELECT sum(${satirTutari('s', 'f')}) + ${TEKLIF_MASRAFI} AS tutar,
                             coalesce(sk.kur, q.kur, CASE WHEN q.para_birimi = 'TRY' THEN 1 END) AS kur
                        FROM (SELECT DISTINCT talep_id, teklif_id FROM bekleyen) b
                        JOIN satin_alma_siparis_satiri s ON s.talep_id = b.talep_id AND s.teklif_id = b.teklif_id
                        JOIN satin_alma_teklif q ON q.talep_id = s.talep_id AND q.id = s.teklif_id
                        JOIN satin_alma_teklif_satiri f ON f.talep_id = s.talep_id AND f.teklif_id = s.teklif_id AND f.kalem_id = s.kalem_id
                        LEFT JOIN satin_alma_sabit_kur sk ON sk.talep_id = s.talep_id AND sk.para_birimi = q.para_birimi
-                      GROUP BY b.talep_id, b.teklif_id, q.iskonto_yuzdesi, q.nakliye, q.diger_masraf, q.para_birimi, q.kur, sk.kur) x) AS "acikSiparisTutari"`))!;
+                      GROUP BY b.talep_id, b.teklif_id, q.iskonto_yuzdesi, q.nakliye_dahil, q.nakliye, q.diger_masraf, q.para_birimi, q.kur, sk.kur) x) AS "acikSiparisTutari"`))!;
 }
 
 // Karar tarihi sunucunun günüdür (B-001).
@@ -1766,19 +1771,19 @@ export function siparisOdemeKosullari(db: Db, talepId: string): Promise<SiparisO
   return db.sorgu<SiparisOdemeKosulu>(
     `WITH t AS (
        SELECT o.teklif_id, round(
-           COALESCE((SELECT sum(round(ss.miktar * ${etkin('ts', 'ss.miktar')} * (1 - COALESCE(ts.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100), 2)) FROM satin_alma_siparis_satiri ss
+           COALESCE((SELECT sum(${satirTutari('ss', 'ts')}) FROM satin_alma_siparis_satiri ss
                        JOIN satin_alma_teklif_satiri ts ON ts.talep_id = ss.talep_id AND ts.teklif_id = ss.teklif_id AND ts.kalem_id = ss.kalem_id
                       WHERE ss.talep_id = o.talep_id AND ss.teklif_id = o.teklif_id), 0)
-           + CASE WHEN q.nakliye_dahil THEN 0 ELSE q.nakliye END + q.diger_masraf, 2) AS toplam,
+           + ${TEKLIF_MASRAFI}, 2) AS toplam,
          q.avans_yuzdesi, q.vade_gun, q.odeme_yontemi, o.siparis_tarihi, o.logo_kapatma_durumu IS NOT NULL AS kapali,
          (SELECT COALESCE(json_agg(json_build_object(
-                   'mal', round(ss.miktar * ${etkin('ts', 'ss.miktar')} * (1 - COALESCE(ts.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100), 2)::text,
+                   'mal', ${satirTutari('ss', 'ts')}::text,
                    'miktar', ss.miktar::text,
                    'teslim', coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = ss.id), 0)::text) ORDER BY ss.id), '[]'::json)
             FROM satin_alma_siparis_satiri ss
             JOIN satin_alma_teklif_satiri ts ON ts.talep_id = ss.talep_id AND ts.teklif_id = ss.teklif_id AND ts.kalem_id = ss.kalem_id
            WHERE ss.talep_id = o.talep_id AND ss.teklif_id = o.teklif_id) AS satirlar,
-         (CASE WHEN q.nakliye_dahil THEN 0 ELSE q.nakliye END + q.diger_masraf)::text AS masraf, o.beklenen_teslim, o.kdv_orani, o.vade_baslangici,
+         ${TEKLIF_MASRAFI}::text AS masraf, o.beklenen_teslim, o.kdv_orani, o.vade_baslangici,
          (SELECT COALESCE(json_agg(json_build_object('gun', to_char(p.gun, 'YYYY-MM-DD'), 'oran', round(p.deger / NULLIF(m.deger, 0), 6)::text) ORDER BY p.gun), '[]'::json)
             FROM (SELECT (x.zaman AT TIME ZONE 'Europe/Istanbul')::date AS gun, sum(x.miktar * ${etkin('ts', 'ss.miktar')} * (1 - COALESCE(ts.iskonto_yuzdesi, 0) / 100)) AS deger
                     FROM satin_alma_teslim x JOIN satin_alma_siparis_satiri ss ON ss.id = x.siparis_satiri_id
@@ -3952,7 +3957,7 @@ export function siparisIptalIziYaz(db: Db, talepId: string, gerekce: string, kis
         logo_kaldirilan_satir_refleri, logo_iptal_durumu, gerekce, kisi_id)
      SELECT p.id, p.talep_id, p.teklif_id, p.no, p.siparis_no, p.siparis_tarihi, p.beklenen_teslim, q.firma_id, coalesce(q.tedarikci_adi, ''),
         q.para_birimi, CASE WHEN q.para_birimi = 'TRY' THEN NULL ELSE coalesce(sk.kur, q.kur) END, q.iskonto_yuzdesi, p.kdv_orani,
-        coalesce((SELECT round(sum(s.miktar * ${etkin('f', 's.miktar')} * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100)), 2)
+        coalesce((SELECT sum(${satirTutari('s', 'f')})
            FROM satin_alma_siparis_satiri s
            JOIN satin_alma_teklif_satiri f ON f.talep_id = s.talep_id AND f.teklif_id = s.teklif_id AND f.kalem_id = s.kalem_id
           WHERE s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id), 0),
