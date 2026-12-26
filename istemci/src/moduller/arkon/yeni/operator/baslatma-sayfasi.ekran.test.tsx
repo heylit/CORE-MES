@@ -144,15 +144,13 @@ describe('5148 D3: başlamadan önce tek sayfa', () => {
     expect(kayitlar).toEqual(['atlama']);
   }, 40000);
 
-  it('Durdurur: madde işaretlenmeden Başlat açılmaz; Talimatlara dön sayfayı kapatır', async () => {
+  it('Durdurur: madde işaretlenmeden Başlat açılmaz; alttaki tuş talimatlara götürür', async () => {
     const { kayitlar, olay } = await ac({ madde: 'durdur', uyari: true });
     const p = await sayfa();
     await kapali('Zorunlu maddeleri işaretle');
-    fireEvent.click(alttaki());
-    await dur(300);
-    expect(olay()).toEqual([]);
     expect(bolum(p, 'Zorunlu maddeler').hasAttribute('data-engel')).toBe(true);
-    fireEvent.click(within(p).getByRole('button', { name: 'Talimatlara dön' }));
+    // Alttaki tuş da doğrudan talimatlara götürür.
+    fireEvent.click(alttaki());
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Başlamadan önce' })).toBeNull(); }, uzun);
     expect([kayitlar, olay()]).toEqual([[], []]);
   }, 40000);
@@ -315,7 +313,7 @@ describe('5148 D3: başlamadan önce tek sayfa', () => {
     yaz('RP:9');
     expect((await screen.findAllByText(/ORN-UL-9 başka işin kartı/, undefined, uzun)).length).toBeGreaterThan(0);
     yaz('RP:2');
-    expect(await within(p).findByText('Seçilen kart: ORN-UL-2')).toBeTruthy();
+    expect(await within(p).findByText('ORN-UL-2')).toBeTruthy();
     await dur(400);
     expect(olay()).toEqual([]);
     fireEvent.click(within(p).getByRole('button', { name: 'Değiştir' }));

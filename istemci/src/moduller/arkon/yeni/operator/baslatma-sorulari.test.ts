@@ -31,8 +31,8 @@ describe('5148 D3: başlatma soruları', () => {
 
   it('kart seçilince malzeme eksiği kalkar', () => {
     expect(ilkEksik(hal(['kart'], { kart: { kart: 5 } }))).toBeNull();
-    expect(secilenKartMetni({ kart: 5 }, [{ id: 5, etiket: 'ORN-UL-5' }])).toBe('Seçilen kart: ORN-UL-5');
-    expect(secilenKartMetni({ kart: 6 }, [])).toBe('Seçilen kart: RP 6');
+    expect(secilenKartMetni({ kart: 5 }, [{ id: 5, etiket: 'ORN-UL-5' }])).toBe('ORN-UL-5');
+    expect(secilenKartMetni({ kart: 6 }, [])).toBe('RP 6');
   });
 
   it('sayfa açıkken doğan soru sırasına eklenir, cevaplanan bölüm yerinde kalır', () => {
