@@ -154,10 +154,17 @@ button.tc-ie-sayi { cursor: pointer; }
 
 /* Yatık telefon: iş bilgisi kısalır ki sayılan adet kaydırmadan görünsün. Operasyon düğmesinin dokunma yüksekliği korunur, yer tutmaz. */
 @media (max-height: 480px) and (min-width: 560px) {
+  /* Durum kendi satırındadır: duruş nedeni dar sütunda dört satıra bölünüp sayıyı ve "Geri al"ı aşağı itmez. Uzun neden kesilmez, alta geçer. */
+  .tc-ay1-dar[data-uygulama] .tc-ay1-gorunum > .tc-ay1-uretim { row-gap: var(--b-1); }
+  .tc-ay1-dar .tc-ie-bant { grid-template-columns: minmax(0, 1fr); }
+  .tc-ay1-dar .tc-ie-hal { padding-block: var(--b-1); }
+  .tc-ay1-dar .tc-ie-hal > span { display: flex; align-items: baseline; column-gap: var(--b-2); }
+  .tc-ay1-dar .tc-ie-geri { max-inline-size: 60%; }
   .tc-ay1-dar .tc-ie-is { padding-block: var(--b-1); }
   .tc-ay1-dar .tc-ie-ad { min-block-size: 0; }
   .tc-ay1-dar .tc-ie-ad > b { -webkit-line-clamp: 1; line-clamp: 1; }
   .tc-ay1-dar .tc-ie-ad > small { display: none; }
-  .tc-ay1-dar .tc-ie-kimlik > button { margin-block: calc(var(--b-2) * -1); }
+  .tc-ay1-dar .tc-ie-kimlik { flex-wrap: nowrap; white-space: nowrap; }
+  .tc-ay1-dar .tc-ie-kimlik > button { min-inline-size: 0; margin-block: calc(var(--b-2) * -1); overflow: hidden; text-overflow: ellipsis; }
   .tc-ay1-dar .tc-ie-sayac { padding-block: var(--b-1); }
 }

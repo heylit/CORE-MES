@@ -859,7 +859,8 @@ export function sunucuOraniniYaz(h: VardiyaHesabi, o: TerminalOeeCevabi | null):
     sureDk: { calisma: o.calismaDk, planli: o.planliDk },
   };
 }
-export const yuzde = yuzdeMetni;
+// Terminalde yüzde işareti sayının önündedir (%89).
+export const yuzde = (v: number | null | undefined): string => yuzdeMetni(v).replace(/^(<?)(\d+)%$/, '$1%$2');
 
 // Vardiya özeti penceresinin sayıları (shiftStats). Ölçüm ve hatalı sayıları bu açılıştaki ekrandan, gerisi vardiyanın kayıtlarındandır.
 // 1190: TMI işinde Hatalı girişi hurda sayımına yazılmaz (1188), bu yüzden hatalı adedi ayrı gelir; TMI dışı işte alan yoktur.

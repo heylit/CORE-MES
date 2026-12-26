@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { api } from '../../../../ortak/veri/api.ts';
 import { merkezKontrolIstegi, merkezUyarilari, type MerkezDosyasi } from '../../../../ortak/cizim/cekirdek/cizim-merkezi.ts';
 import type { TerminalOeeCevabi } from '#paylasilan/sozlesme/rapor.ts';
@@ -135,6 +135,16 @@ export function useDarEkran(): boolean {
   }, [alan]);
   return alan ?? dar;
 }
+
+// Yan tutulan telefon: stillerdeki sorgunun aynısı (is-ekrani.css, is-akisi.css). Tuşlar sağ sütundadır ve orada ileti için boy yoktur.
+const YATIK_TELEFON = '(max-height: 480px) and (min-width: 560px)';
+const yatikSorgusu = (): MediaQueryList | null => (typeof window.matchMedia === 'function' ? window.matchMedia(YATIK_TELEFON) : null);
+const yatikAboneligi = (degisti: () => void): (() => void) => {
+  const m = yatikSorgusu();
+  m?.addEventListener('change', degisti);
+  return () => { m?.removeEventListener('change', degisti); };
+};
+export const useYatikTelefon = (): boolean => useSyncExternalStore(yatikAboneligi, () => yatikSorgusu()?.matches ?? false);
 
 // Sağdaki panel İşim'i tuşları kaydırtmadan ancak bu genişlikte daraltır; altında bugünkü pencere kullanılır. Ölçü yazı boyuna göredir: büyük
 // yazıda aynı ekrana daha az sığar.

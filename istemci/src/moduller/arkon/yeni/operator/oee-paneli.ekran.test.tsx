@@ -66,7 +66,10 @@ describe('5251 terminalde OEE', () => {
     await bekle(400);
     expect(sorulan).toEqual([]);
     await analiziAc();
-    await waitFor(() => { expect(oranlar()).toEqual(['71%', '87%', '92%', '89%']); }, ARA);
+    await waitFor(() => { expect(oranlar()).toEqual(['%71', '%87', '%92', '%89']); }, ARA);
+    // Yüzde terminalin her yerinde ve ekran okuyucuda aynı yazılır.
+    expect(document.querySelector('.tc-ay1-oee svg')!.getAttribute('aria-label')).toBe('OEE %71');
+    expect([...document.querySelectorAll('body *')].filter((e) => e.childElementCount === 0 && /\d%/.test(e.textContent)).map((e) => e.textContent)).toEqual([]);
     expect(parca('Kullanılabilirlik')!.getAttribute('title')).toBe('Çalışma 390 / planlı 450 dk');
     expect(parca('Kalite')!.getAttribute('title')).toBe('80 iyi · 10 hurda ve red');
     expect(document.querySelector('.tc-ay1-olcut')!.textContent).toMatch(/^Vardiya üretimi · bu makine80iyi.*10 hurda ve red$/);
@@ -135,7 +138,7 @@ describe('5251 terminalde OEE', () => {
     await waitFor(() => { expect(document.querySelector('.tc-ay1-olcut')!.textContent).toMatch(/3 hurda ve red · 2 karar bekliyor$/); }, ARA);
     act(() => { vardiyaOzetiniAc(); });
     const pencere = await screen.findByRole('dialog', undefined, ARA);
-    await waitFor(() => { expect(pencere.textContent).toMatch(/Kalite89%3 hurda ve red · 2 karar bekliyor/); }, ARA);
+    await waitFor(() => { expect(pencere.textContent).toMatch(/Kalite%893 hurda ve red · 2 karar bekliyor/); }, ARA);
     expect(pencere.textContent).not.toMatch(/ayrıldı/);
   }, 40000);
 
@@ -143,8 +146,8 @@ describe('5251 terminalde OEE', () => {
     await ac(() => OLCU);
     await waitFor(() => { expect(vardiyaOzetiAcilabilirMi()).toBe(true); });
     act(() => { vardiyaOzetiniAc(); });
-    expect(await screen.findByText(/OEE 71% · kullanılabilirlik 87%, performans 92%, kalite 89%\./, undefined, ARA)).toBeTruthy();
-    expect(screen.getByRole('dialog').textContent).toMatch(/Kalite89%10 hurda ve red/);
+    expect(await screen.findByText(/OEE %71 · kullanılabilirlik %87, performans %92, kalite %89\./, undefined, ARA)).toBeTruthy();
+    expect(screen.getByRole('dialog').textContent).toMatch(/Kalite%8910 hurda ve red/);
   }, 40000);
 
   it('"OEE dışı" yalnız takvimdeki planlı duruştur; planlı nedenle durdurmak ayrı yazılır', () => {
