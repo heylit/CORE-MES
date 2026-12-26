@@ -55,7 +55,7 @@ import {
   EMIR_KOLEKSIYONU, EMIR_TIPI, PARCA_KOLEKSIYONU, satinAlmaKaynagi, PARCA_TURLERI, emirBaglari, emirKaynakSirasi, emirKimligi, eskiEmirNo, eskiEmirTipi, parcaKartiMalzemeNo, parcaKartiNo, sayiMetni,
 } from './kurallar.ts';
 import { hataliAramaSonuclari, ncrAramaSonucu } from './kurallar.ts';
-import { IZ_KOLEKSIYONU, icerikReddi, izGovdesi, izRolu, lotSikilikReddi, muayeneciReddi, numaraDenetlenirMi, yeniMuayeneEmri, parcaDenetlenirMi } from './kurallar.ts';
+import { IZ_KOLEKSIYONU, icerikReddi, izGovdesi, izRolu, kapananFormReddi, lotSikilikReddi, muayeneciReddi, numaraDenetlenirMi, yeniMuayeneEmri, parcaDenetlenirMi } from './kurallar.ts';
 import { PERIYODIK_BEKLIYOR, PERIYODIK_SONRA, RET_GEREKCESI, gerekceGerekliMi, ilkParcaOlculeriBirlesik } from './ilk-parca-olcusu/kurallar.ts';
 import { adimKapilari, emrinSonOlcumu, ilkParcaOlculeri, olcusuzOnayKipi, onayaIzin } from './ilk-parca-olcusu/servis.ts';
 import { ilkParcaNumuneleriniKapat, ilkParcaNumuneleriniKilitle } from './olcum-isleri/servis.ts';
@@ -212,6 +212,8 @@ async function icerigiDenetle(db: Db, kullanici: Kullanici, koleksiyon: string, 
   }
   const muayeneEmri = yeniMuayeneEmri(koleksiyon, onceki, govde);
   if (muayeneEmri !== null && (await emirIdleri(db, [muayeneEmri])).size > 0) throw cakisma(ILETILER.emirliMuayene);
+  const kapanan = kapananFormReddi(koleksiyon, onceki, govde);
+  if (kapanan !== null) throw cakisma(kapanan);
   if (numaraDenetlenirMi(koleksiyon, onceki, govde)) {
     const no = String(govde.no).trim();
     const kayitlar = await sorgular.koleksiyonKayitlari(db, koleksiyon);

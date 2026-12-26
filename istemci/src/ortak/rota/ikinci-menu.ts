@@ -60,6 +60,16 @@ export function etkinMadde<M extends { yol: string }>(maddeler: readonly M[], ad
   return secilen;
 }
 
+// Şeritte etkin görünen madde. Adresin maddesi gizliyse kendi grubu temsil eder: gruptaki görünür maddelerden adresi kapsayan, yoksa ilki.
+// Grubunda görünür madde kalmamışsa adresi kapsayan en uzun görünür yol.
+export function seritteEtkin(tanim: IkinciMenu, adres: string): MenuMaddesi | null {
+  const tumu = menuMaddeleri(tanim);
+  const madde = etkinMadde(tumu, adres);
+  if (madde === null || !madde.gizli) return madde;
+  const komsular = (tanim.gruplar.find((g) => g.maddeler.includes(madde))?.maddeler ?? []).filter((m) => !m.gizli);
+  return etkinMadde(komsular, adres) ?? komsular[0] ?? etkinMadde(tumu.filter((m) => !m.gizli), adres);
+}
+
 // Adresle açılış menüyle aynı kuralı izler (195 a): adresin düştüğü alt maddeyi göremeyen kişi o bölümü adresle de açamaz. Madde
 // sayfanın menüsünden, süzülmeden bulunur. Kök madde kapatmaz: sayfa kendi işlemiyle açılır (talep açan herkes İdari İşler'i görür,
 // kök maddesi ise idari-isler.oku ister). Menüsü olmayan ya da hiçbir maddeye düşmeyen adres de burada kapanmaz.

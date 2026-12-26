@@ -45,15 +45,14 @@ function ResimUyarisi({ e }: { e: Emir }) {
 // Karar onay işlemi ister; liste yalnız onaylayabilen kişide istenir. 4591: satırlar Bugün'ün ortak tablosundadır; kanca satırları ve
 // paneli verir; paneli açan ve sıradakine geçen listedir. 4901: ölçüsü tam olan ilk parça satırdan tek dokunuşla onaylanır; gerekçe isteyen onay ve ret ölçülerin yanında verilir.
 export type IlkParcaEmri = Emir;
+export const useIlkParcaBekleyenler = (etkin: boolean, aralik = YOKLAMA_MS) => useQuery({
+  queryKey: ILK_PARCA_ANAHTARI, queryFn: () => api.get<KmIlkParcaBekleyenCevabi>('/kalite-merkezi/ilk-parca/bekleyenler'), refetchInterval: aralik, enabled: etkin,
+});
 export function useIlkParcaKarari(etkin: boolean, yazabilir: boolean, ac: (e: Emir) => void) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const tek = useTekYazim();
-  const liste = useQuery({
-    queryKey: ILK_PARCA_ANAHTARI,
-    queryFn: () => api.get<KmIlkParcaBekleyenCevabi>('/kalite-merkezi/ilk-parca/bekleyenler'),
-    refetchInterval: YOKLAMA_MS, enabled: etkin,
-  });
+  const liste = useIlkParcaBekleyenler(etkin);
   const yenile = () => Promise.all([ILK_PARCA_ANAHTARI, OLCULER_ANAHTARI, OLCUM_ISLERI_ANAHTARI, AYIRMALAR_ANAHTARI].map((queryKey) => istemci.invalidateQueries({ queryKey })));
   const karar = useMutation({
     // Karar tekrar korumalıdır: cevabı kaybolan gönderim aynı kimlikle yinelenir, deftere ikinci karar yazılmaz.
