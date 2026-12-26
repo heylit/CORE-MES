@@ -3,7 +3,7 @@ import type { DonusKontrolu, FasonKontrol, FasonYolu, KontrolModeli } from '#pay
 import { sayilmayanMetni, type HataliSayilmayan } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
-import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
+import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, ELLE_DEGISMEZ_MADDELER, TALIMAT_OKUNDU, AZAMI_LISTE_MADDESI, BEKLEME_NEDENI_ADLARI, HAZIRLIK_MADDELERI, MUAF_TUTULABILEN_MADDELER, OPERASYONA_OZGU_MADDELER, OPERASYONA_OZGU_MADDE_ADI, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi, listeKontrolSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { ListeKanitiGirdisi, ListeKontrolu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -2055,7 +2055,9 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
     // 4477: GKK'ya dönen fasonda kontrol için bekleme (gün) dönüşün ardından beklenir; adım kararla bitince düşer.
     const kontrol = x.kontrolBeklemeGun ?? 0;
     const gelis = simdi === undefined ? null : siparisGelisi(x);
-    if (gelis !== null) return Math.max(0, (gelis - simdi!) / GUN_MS) + kontrol + bekleme(x);
+    // 5186: geçmiş dönüş günü tutamaz, fasonun kendi süresi sayılır. Firmadaki parçada gün ancak bitince geçmiştir.
+    const tutar = gelis !== null && (gelis > simdi! || (x.baslama != null && tesisGunu(new Date(simdi!)) <= tesisGunu(new Date(gelis))));
+    if (tutar) return Math.max(0, gelis - simdi!) / GUN_MS + kontrol + bekleme(x);
     const sure = x.terminGun ?? (x.fasonFirmaId === null ? null : tahmin({ sira: x.sira, fasonFirmaId: x.fasonFirmaId })) ?? varsayilanGun;
     const gecen = simdi !== undefined && x.baslama ? Math.max(0, (simdi - Date.parse(x.baslama)) / GUN_MS) : 0;
     return Math.max(0, sure + kontrol - gecen) + bekleme(x);

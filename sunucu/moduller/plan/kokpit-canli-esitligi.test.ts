@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { before, describe, mock, test } from 'node:test';
 import type { PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { CalismaGonderCevabi, GondermeOnizlemesiSonucu } from '#paylasilan/sozlesme/planlama.ts';
@@ -566,6 +567,34 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
         const [f] = await fasonlar() as [Fason], D = (await calismaOku()).calisma['D'] as { meta: { baslangic: string } };
         if (gidis === null) { assert.deepEqual([f.S % 24, f.C - f.S], [16, 96]); return; }
         assert.ok(Math.abs(Date.parse(`${D.meta.baslangic}T00:00:00+03:00`) + f.C * 3_600_000 - an(gidis - 4).getTime()) < 60_000, String(f.C));
+      });
+    }
+
+    // [sipariş günü kaç gün sonra, gidiş kaç gün önce (null: gitmedi), beklenen]: 'sure' fasonun kendi 4 günü, 'gidis' gidişten 4 gün, 'siparis' o gün 08:00, 'bugun' gün içinde.
+    for (const [ad, siparis, gidis, beklenen] of [
+      ['gitmemiş, gün geçmiş', -1, null, 'sure'], ['gitmemiş, gün tutuyor', 15, null, 'siparis'], ['firmada, gün geçmiş', -1, 1, 'gidis'], ['firmada, gün tutuyor', 15, 1, 'siparis'],
+      ['firmada, dönüş bugün', 0, 1, 'bugun'], ['gitmemiş, gün çıkıştan önce', 0, null, 'sure'],
+    ] as [string, number, number | null, string][]) {
+      test(`siparişte dönüş günü olan fason (${ad}): tutmayan gün sayılmaz, tutan gün esastır`, async () => {
+        await kur();
+        const [a, b] = await isEmirleriAc([once(), fason(4), sonra()], 10, gun(25)) as [number, number];
+        const s = ortamAl().sahip, an = (g: number) => new Date(Date.now() - g * GUN_MS);
+        await s.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = $2, bitis = $3, saglam_adet = 10 WHERE id = $1", [a, an(9), an(8)]);
+        if (gidis !== null) await s.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = $2 WHERE id = $1", [b, an(gidis)]);
+        const [t, kl, tk] = [randomUUID(), randomUUID(), randomUUID()];
+        await s.sorgu(`INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum)
+          SELECT $1, 2099, 83000 + $2::int, 'ORN fason talebi', min(id), min(id), 'siparis_verildi' FROM kisi`, [t, b]);
+        await s.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, miktar, birim, is_emri_id) VALUES ($1, $2, 1, 'ORN kaplama', 10, 'adet', $3)", [t, kl, b]);
+        await s.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, teklif_tarihi) VALUES ($1, $2, 'TRY', current_date)", [t, tk]);
+        await s.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, teklif_id, karar_tarihi) VALUES ($1, 'tek', $2, current_date)", [t, tk]);
+        await s.sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, beklenen_teslim) VALUES ($1, $2, $3, $4)', [t, tk, `ORN-SP-${String(b)}`, gun(siparis)]);
+        await s.sorgu("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 10, 'adet')", [t, tk, kl]);
+        await canliAyni(await planla(), ad);
+        const [f] = await fasonlar() as [Fason], { calisma } = await calismaOku(), D = calisma['D'] as { meta: { baslangic: string } };
+        const donus = Date.parse(`${D.meta.baslangic}T00:00:00+03:00`) + f.C * 3_600_000;
+        if (beklenen === 'bugun') assert.ok(donus < Date.parse(`${gun(1)}T01:00:00+03:00`), new Date(donus).toISOString());
+        else if (beklenen === 'sure') assert.deepEqual([f.S % 24, f.C - f.S], [16, 96]);
+        else assert.ok(Math.abs(donus - (beklenen === 'gidis' ? an(gidis! - 4).getTime() : Date.parse(`${gun(siparis)}T08:00:00+03:00`))) < 60_000, new Date(donus).toISOString());
       });
     }
 
