@@ -23,7 +23,7 @@ const cevap = (g: unknown, durum = 200) => new Response(JSON.stringify(g), { sta
 // Depo testler arasında yaşar; sonraki denemenin kaydı daha yeni sayılsın.
 let denemeNo = 0;
 // calisan: çalışan işler; 63 ve 64 kuyrukta. talimat: 63'ün maddeleri, `bekle` çözülünce gelir; null ise okuma düşer.
-async function ac({ calisan = [61], talimat = [], bekle = Promise.resolve(), kipler = {}, bekletme = null, ek = [], malzeme }: { calisan?: readonly number[]; talimat?: readonly unknown[] | null; bekle?: Promise<void>; kipler?: Record<string, string>; bekletme?: string | null; ek?: readonly number[]; malzeme?: unknown } = {}) {
+async function ac({ calisan = [61], talimat = [], bekle = Promise.resolve(), kipler = {}, bekletme = null, ek = [], malzeme, ortak = null }: { calisan?: readonly number[]; talimat?: readonly unknown[] | null; bekle?: Promise<void>; kipler?: Record<string, string>; bekletme?: string | null; ek?: readonly number[]; malzeme?: unknown; ortak?: { sure: number; iz: string[] } | null } = {}) {
   let sira: readonly number[] = [...calisan, 63, 64, ...ek], surum = (denemeNo += 10), kopuk = false;
   const okunan: string[] = [];
   let iletiler: unknown[] = [];
@@ -41,6 +41,8 @@ async function ac({ calisan = [61], talimat = [], bekle = Promise.resolve(), kip
     if (a.endsWith('/uretim-emirleri/terminal-kurallari')) return cevap({ ayarlar: Object.entries({ ...KIPLER, ...kipler }).map(([anahtar, deger]) => ({ ayar: { anahtar, tur: 'secim', deger, baslik: 'B', aciklama: 'A', secenekler: [] }, guncelleyen: null, zaman: null })), maddeler: [], yazabilir: false, gevsek: 0, sonYediGunGecis: 0 });
     if (oku && /\/uretim-emirleri\/63$/.test(a)) { await bekle; return talimat === null ? cevap({ hata: { kod: 'IC_HATA', mesaj: 'x' } }, 500) : cevap({ adimlar: talimat }); }
     if (oku && /\/uretim-emirleri\/\d+$/.test(a)) return cevap({ adimlar: [] });
+    if (ortak !== null && a.endsWith('/oturum/cihaz')) return cevap({ ortak: true, id: 1, ad: 'Deneme tableti', profil: 'istasyon' });
+    if (ortak !== null && a.endsWith('/alisma-kisi-karti')) { ortak.iz.push(/emirleri\/(\d+)/.exec(a)?.[1] ?? a); await new Promise((r) => { setTimeout(r, ortak.sure); }); return cevap({ kayitId: 1 }); }
     if (malzeme !== undefined && a.endsWith('/stok/teslim-kutusu')) return cevap({ gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 5, kod: 'IST-1', ad: 'Deneme tezgah' }], hedefIstasyonlar: [], depoKonumlari: [], araAlanlar: [] });
     if (malzeme !== undefined && a.includes('/stok/teslim-kutusu/is-malzemeleri')) return cevap(malzeme);
     return asil(adres, istek);
@@ -100,6 +102,56 @@ describe('5148 D2: listeden Başlat', () => {
     await dur(1200);
     await ekrandaki(63);
     expect(olaylar()).toEqual([]);
+  }, 40000);
+
+  it('Talimatlara dönüp büyük tuşla başlatınca baştaki durdurma seçimi geçerlidir', async () => {
+    const { olaylar } = await ac({ talimat: [MADDE], kipler: { 'uretim-emirleri.terminal-talimat-eksigi': 'uyar' } });
+    fireEvent.click(kart(63));
+    await soruda('Durdur ve başlat');
+    const eksik = async (dugme: string) => { fireEvent.click(within(await screen.findByRole('dialog', { name: '1 zorunlu madde eksik' }, uzun)).getByRole('button', { name: dugme })); };
+    await eksik('Talimatlara dön');
+    await dur(1000);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    const buyuk = () => [...document.querySelectorAll<HTMLButtonElement>('.tc-ie-buyuk')].find((b) => /Başlat/.test(b.textContent ?? '') && b.dataset.kilitli === undefined);
+    await waitFor(() => { expect(buyuk()).toBeTruthy(); }, uzun);
+    fireEvent.click(buyuk()!);
+    await eksik('Yine de başlat');
+    await waitFor(() => { expect(olaylar()).toEqual(['61 stopped', '63 running']); }, uzun);
+  }, 40000);
+
+  // Kural "Uyarır": kart penceresi açılmaz, geçiş izi yazılırken ekranda soru yoktur; bu bekleme vazgeçme değildir.
+  it.each([
+    [50, 'Çalışsın, başlat', ['63 running']],
+    [1500, 'Çalışsın, başlat', ['63 running']],
+    [1500, 'Durdur ve başlat', ['61 stopped', '63 running']],
+  ] as const)('ortak cihazda kişi kartı izi %i ms sürer, %s: seçilen iş başlar, öteki işe iz yazılmaz', async (sure, secim, beklenen) => {
+    const ortak = { sure, iz: [] as string[] };
+    const { olaylar } = await ac({ ortak, kipler: { 'uretim-emirleri.terminal-kisi-karti': 'gec' } });
+    const asil = Date.now.bind(Date);
+    vi.spyOn(Date, 'now').mockImplementation(() => asil() + 21 * 60_000);
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(kart(63));
+    await soruda(secim);
+    await waitFor(() => { expect(olaylar()).toEqual(beklenen); }, uzun);
+    await ekrandaki(63);
+    await dur(600);
+    expect(olaylar()).toEqual(beklenen);
+    expect([...new Set(ortak.iz)]).toEqual(['63']);
+  }, 40000);
+
+  it('kişi kartı izi yazılırken iş listeden kalkarsa işlem ekrana gelen iş için sürmez', async () => {
+    const ortak = { sure: 2500, iz: [] as string[] };
+    const { olaylar, yenile } = await ac({ calisan: [], ortak, kipler: { 'uretim-emirleri.terminal-kisi-karti': 'gec' } });
+    const asil = Date.now.bind(Date);
+    vi.spyOn(Date, 'now').mockImplementation(() => asil() + 21 * 60_000);
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(kart(63));
+    await waitFor(() => { expect(ortak.iz).toEqual(['63']); }, uzun);
+    yenile([64]);
+    await ekrandaki(64);
+    await dur(3500);
+    expect(olaylar()).toEqual([]);
+    expect(ortak.iz).toEqual(['63']);
   }, 40000);
 
   it('durdur: çalışan iki işin duruşu ile başlatma art arda, tek kez yazılır; Geri al duranı çalıştırmaz', async () => {

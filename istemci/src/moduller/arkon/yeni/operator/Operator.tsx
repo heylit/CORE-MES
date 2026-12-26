@@ -468,11 +468,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     // Basılı tutulan Bitir iki kez tetikleyebilir: iz yazılırken gelen ikinci dokunuş yok sayılır.
     if (alismaYaziliyor.current) return;
     alismaYaziliyor.current = true;
+    // İz yalnız sorulduğu işindir: cevap gelene kadar ekrana başka iş geldiyse işlem o iş için sürmez.
+    const is = siraAnahtari(o), ayniIs = () => !!live.current.o && siraAnahtari(live.current.o) === is;
     alismaKisiKartiYaz(emir, tmiIsEmriId(o.pkg), ALISMA_GUVENCE_EYLEMI[e]).then(() => {
       alismaYaziliyor.current = false;
+      if (!ayniIs()) return;
       alismaGecisi.current = e;
       try { devam(); } finally { alismaGecisi.current = null; }
-    }, () => { alismaYaziliyor.current = false; say('Geçiş izi CORE\'a yazılamadı · kişi kartını okutun', 'alert', 'hold'); kartla(); });
+    }, () => { alismaYaziliyor.current = false; if (!ayniIs()) return; say('Geçiş izi CORE\'a yazılamadı · kişi kartını okutun', 'alert', 'hold'); kartla(); });
   };
   // "Sorarak geç"te hedef aşımı iş başına bir kez sorulur.
   const hedefAsimiOnayi = useRef<string | null>(null);
@@ -1991,7 +1994,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const bilgiOkundu = depo.status().mode !== 'server' || tmiEmirId(o.pkg) === null
     || (tl.liste !== null && (emrinAdimlari !== null || emrinAdimHatasi) && (hz.v !== null || hz.okunamadi) && !kurallarBekleniyor && (!seciciAcik || ayrimSoruldu));
   const listeden = useListedenBaslat({
-    o, isler, okundu: bilgiOkundu, soruluyor: () => hazirlikta.current, actRef, say,
+    o, isler, okundu: bilgiOkundu, soruluyor: () => hazirlikta.current || alismaYaziliyor.current, actRef, say,
     pencereAcik: ov !== null || talimatSoru !== null || warnShow !== null || scan !== null || isim.acik,
     ekranaAl: (i) => { ekranaAl(i); bakilanYaz(null); sinceKaydiYaz(BOS_SURE); },
     bilgisiz: () => { if (talimatOkunamadi || tl.liste === null) say('Talimat okunamadı; zorunlu madde denetlenmeden devam ediliyor', 'alert', 'hazard'); },
