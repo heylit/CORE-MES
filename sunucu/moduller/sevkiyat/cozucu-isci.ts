@@ -66,9 +66,10 @@ export function ayriCoz(girdi: CozumGirdisi, sureMs: number = ISCI_SURE_SINIRI_M
     const sayac = setTimeout(() => sonlan(() => reddet(yetismedi(sureMs))), sureMs);
     function calistir(): void {
       let w: Worker;
+      // Sürecin --import dosyaları devralınmaz: çözücü yalnız girdisiyle çalışır, devralınca her hesap uygulamayı baştan yükler.
       // İş parçacığı kurulamazsa (girdi kopyalanamaz, kaynak yok) hata hemen döner ve yer bırakılır; yoksa yer sızardı.
       try {
-        w = new Worker(new URL(import.meta.url), { workerData: { isaret: ISCI_ISARETI, girdi }, resourceLimits: { maxOldGenerationSizeMb: ISCI_BELLEK_MB } });
+        w = new Worker(new URL(import.meta.url), { workerData: { isaret: ISCI_ISARETI, girdi }, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: ISCI_BELLEK_MB } });
       } catch (e) {
         sonlan(() => reddet(e instanceof Error ? e : new Error(String(e))));
         return;
