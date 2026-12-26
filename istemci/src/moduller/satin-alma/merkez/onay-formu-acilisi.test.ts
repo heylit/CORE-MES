@@ -1,18 +1,19 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import { S, V } from './store.ts';
-import { secimFormu } from './karar-matrisi.ts';
+import { evaluate } from './calc.ts';
+import { secimFormu, taslak } from './karar-matrisi.ts';
 import { closeModal } from './ui.ts';
 import { YAZAN_OTURUM, ekranliBagla, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
 
 // Kararı verilmemiş talep: onay formu, seçilen tekliflerin önizlemesidir. Kayıtlar uydurmadır.
-const T = '00000000-0000-4000-8000-000000528400', K = '00000000-0000-4000-8000-000000528401', Q = '00000000-0000-4000-8000-0000005284a1';
+const T = '00000000-0000-4000-8000-000000528400', K = '00000000-0000-4000-8000-000000528401', K2 = '00000000-0000-4000-8000-000000528402', Q = '00000000-0000-4000-8000-0000005284a1';
 const TALEP: Talep = {
   id: T, no: 'ST-ORN-5284', baslik: 'ORN alımı', birim: null, talepEdenKisiId: 5, talepEdenAdi: 'ORN Kişi', teslimYontemi: null, uretimEmriId: null, uretimEmriNo: null, acanKisiId: 5,
   oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'degerlendirme', iptalNedeni: '', agirliklar: null, teklifIstekleri: [], karar: null, onaylar: [], hareketler: [], senaryolar: [],
-  kalemler: [{ id: K, katalogId: null, ad: 'ORN-MIL-20', ozellik: '', miktar: '10', birim: 'adet', kategori: '' }],
+  kalemler: [{ id: K, katalogId: null, ad: 'ORN-MIL-20', ozellik: '', miktar: '10', birim: 'adet', kategori: '' }, { id: K2, katalogId: null, ad: 'ORN-PUL-8', ozellik: '', miktar: '5', birim: 'adet', kategori: '' }],
   teklifler: [{ id: Q, firmaId: 3, tedarikciAdi: 'ORN Tedarik', teklifTarihi: '2026-12-05', gecerlilik: null, paraBirimi: 'TRY', kur: null, iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0',
-    teslimSekli: '', nakliyeDahil: true, terminGun: 7, vadeGun: 30, avansYuzdesi: '0', garantiAy: null, teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0, fiyatlar: [{ kalemId: K, birimFiyat: '10' }] }],
+    teslimSekli: '', nakliyeDahil: true, terminGun: 7, vadeGun: 30, avansYuzdesi: '0', garantiAy: null, teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0, fiyatlar: [{ kalemId: K, birimFiyat: '10' }, { kalemId: K2, birimFiyat: '4' }] }],
   surum: 3, olusturma: '2026-12-01T08:00:00.000Z', guncelleme: '2026-12-06T08:00:00.000Z',
 };
 const ACILIS: AcilisCevabi = {
@@ -44,7 +45,10 @@ it('5284: onay formu ilk basışta açılır; logo okunamazsa logosuz açılır 
   const form = () => document.querySelector<HTMLElement>('#modal-root .doc-onay-formu');
   const ac = async () => { closeModal(); secimFormu(S.requests[T]!); await vi.waitFor(() => expect(form()).not.toBeNull()); return form()!; };
 
+  // Karara girmeyen kalem forma yazılmaz ama kaldığı söylenir.
+  taslak(S.requests[T]!, evaluate(S.requests[T]!)).dahil[K2] = false;
   const logosuz = await ac();
+  expect(logosuz.textContent).toContain('Kalan 1 kalem bu karara girmiyor');
   expect(logosuz.textContent).toContain('ORN-MIL-20');
   expect(logosuz.querySelector('img')).toBeNull();
   await new Promise((c) => { setTimeout(c, 50); });
