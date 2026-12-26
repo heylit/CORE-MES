@@ -1589,8 +1589,10 @@ export async function adimdakiParcaKollari(db: Db, isEmriId: number): Promise<{ 
   const [adim] = await s.isEmirleriBul(db, [isEmriId]);
   if (adim === undefined) return { islenen: 0, islemeyen: [] };
   const kollar = (await s.parcaKollariGetir(db, [adim.uretimEmriId])).filter((k) => k.kaynak);
+  // İşe katılmış parti kendi yaptığı adımlarda kendi hedefinde sayılır; işin adedinde de kalırsa iki kez sayılırdı (5211).
+  const katilanlar = katilanKollar(adim.uretimEmriId, await s.isEmirleriGetir(db, [adim.uretimEmriId]), await s.birlesenKollarGetir(db, adim.uretimEmriId), kollar);
   return {
-    islenen: Math.round(dalBasiAdedi(katilaninYaptigi(parcaKollariYaptigi(kollar), adim.sira), adim)),
+    islenen: Math.round(dalBasiAdedi(katilaninYaptigi(katilanlar, adim.sira), adim)),
     islemeyen: kollar.filter((k) => !k.siralar.includes(adim.sira)).map((k) => k.id),
   };
 }
