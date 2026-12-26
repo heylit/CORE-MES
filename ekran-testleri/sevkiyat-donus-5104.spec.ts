@@ -78,6 +78,8 @@ for (const yazi of [100, 130]) {
     await page.getByRole('button', { name: 'ORN Uzun Adlı Kamyonet sefer kâğıdı' }).click();
     const p = page.getByRole('dialog', { name: 'Sefer kâğıdı' });
     await expect(p.getByText('ORN çelik lama · 40x10 · 2 boy')).toBeAttached();
+    await expect(p.getByText('İstenen 10:00-12:00')).toBeAttached();
+    await expect(p.getByText('Dönüş', { exact: true })).toHaveCount(0);
     await temiz(page, 'kâğıt');
     expect(ag.hatalar).toEqual([]);
   });
