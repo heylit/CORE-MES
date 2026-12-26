@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OkunanPlan } from '../kurallar.ts';
 import { sabitReferans } from '../ust/nabiz.ts';
-import { zamanYaz as sevkZamani } from '../../sevkiyat/SevkListesi.tsx';
+import { zamanYaz as sevkZamani } from '../../satis/BitisGecmisi.tsx';
 import { izZamani } from '../../ic/gecmis/kurallar.ts';
 import { gunSaat } from './canli-onizleme.ts';
 import { gunAnahtari, zamanYaz } from './kurallar.ts';

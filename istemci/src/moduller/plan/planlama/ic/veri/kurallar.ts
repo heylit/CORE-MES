@@ -15,8 +15,8 @@ const nesneler = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? 
 
 // --- verinin yerleri: adlar Ayarlar ve raporlar listesindekiyle aynıdır ---
 const BOLUM_ADLARI = {
-  siparisler: 'Satış siparişleri', kisitlar: 'Kısıt listesi', tezgahlar: 'Tezgâhlar', rotalar: 'Ürün ve rota', takvim: 'Takvim ve duruşlar', personel: 'Personel',
-  malzeme: 'Malzeme', fason: 'Fasoncu ve aparat', ayar: 'Ayar süreleri', denetim: 'Veri hataları',
+  siparisler: 'Satış siparişleri', kisitlar: 'Kural açıklamaları', tezgahlar: 'Tezgâhlar', rotalar: 'Ürün ve rota', takvim: 'Takvim ve duruşlar', personel: 'Personel',
+  malzeme: 'Malzeme', fason: 'Fasoncu ve aparat', ayar: 'Tezgâh ayar süreleri', denetim: 'Veri hataları',
 } as const;
 export type VeriBolumu = keyof typeof BOLUM_ADLARI;
 // Sipariş verisinin yeri Satış siparişleri sayfasıdır; ötekiler Ayarlar ve raporlar'dadır.

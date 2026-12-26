@@ -161,7 +161,7 @@ test.describe('Motordan sonra öteki sayfalar', () => {
     const liste = page.getByRole('navigation', { name: 'Ayarlar ve raporlar', exact: true });
     for (const ad of ['Birim maliyetler', 'Genel gider'] as const) {
       await expect(page.getByRole('heading', { name: 'Ayarlar ve raporlar', level: 1 })).toBeVisible({ timeout: 20_000 });
-      if (!(await liste.isVisible())) await page.getByRole('link', { name: 'Bütün ayarlar' }).click();
+      if (!(await liste.isVisible())) await page.getByRole('link', { name: 'Listeye dön' }).click();
       await liste.getByRole('link', { name: new RegExp(`^${ad}`) }).click();
       const baslik = page.getByRole('heading', { level: 2, name: ad });
       await expect(baslik).toBeVisible({ timeout: 20_000 });

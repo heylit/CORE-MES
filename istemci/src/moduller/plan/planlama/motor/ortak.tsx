@@ -4,7 +4,6 @@ import type { Metin } from './ozet/veri.ts';
 export const MOTOR_NOTU = 'Plan motoru bağlanınca açılır.';
 // Motor sunucuda açıkken (576) Planı kur ve iyileştirmenin pasif kalma nedenleri; motor notu bunlarda yanlış olurdu.
 export const CALISMA_ACILINCA = 'Planlama çalışması açılınca kurulur.';
-export const PLANDA_IYILESTIR = 'Plan sayfasında aranır.';
 export const PLAN_YETKISI_YOK = 'Plan yazma yetkiniz yok.';
 export const YOK_NOTU = 'Bu görünüm yeni ekranda yok.';
 // Verisi sahibi ekranından giren alanın notu (222 a, 223 a: veri.yaz kalkar).

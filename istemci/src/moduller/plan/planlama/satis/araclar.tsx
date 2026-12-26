@@ -1,10 +1,9 @@
 import { Pencere } from '../../../../ortak/arayuz/index.ts';
 import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
-import { sevkListesi } from '../sevkiyat/kurallar.ts';
-import { Akis } from '../sevkiyat/Sevkiyat.tsx';
-import { EmirTerminKarti, PartiBolmeKarti, PlanSecenekleriKarti, TerminUzatmaKarti, useGorunumDegerlendiricisi } from '../siparis/Degerlendirme.tsx';
-import { DengeCubugu } from '../siparis/TerminVeKar.tsx';
-import { dengeEtkin, kayitliPlan, planDengesi } from '../siparis/kurallar.ts';
+import { bitisAkisi } from './bitis-gecmisi.ts';
+import { BitisGecmisi } from './BitisGecmisi.tsx';
+import { EmirTerminKarti, PartiBolmeKarti, PlanSecenekleriKarti, TeklifKarti, TerminUzatmaKarti, useGorunumDegerlendiricisi } from '../siparis/Degerlendirme.tsx';
+import { kayitliPlan, planDengesi } from '../siparis/kurallar.ts';
 import type { SatisVerisi } from './kanca.ts';
 import '../siparis/siparis.css';
 
@@ -14,8 +13,8 @@ export type Arac = { tur: 'termin' | 'bol'; id: string } | { tur: 'secenek' } | 
 export default function AracPenceresi({ arac, v, o, kapat }: { arac: Arac; v: SatisVerisi; o: PlanlamaEkranOzellikleri; kapat: () => void }) {
   const degerlendir = useGorunumDegerlendiricisi(o.depo, o.komut); const p = kayitliPlan(v.c); const ortak = { degerlendir, yenile: o.yenile };
   if (arac.tur === 'akis') {
-    const l = sevkListesi(v.c);
-    return <Pencere acik kapat={kapat} baslik="Bitiş günleri nasıl değişti" tur="yan"><div className="tc-pyv">{l === null ? <p>Plan yok; kurulunca iş emirlerinin bitiş günleri burada izlenir.</p> : <Akis satirlar={l.satirlar} taban={l.taban} emirNo={v.emirNo} />}</div></Pencere>;
+    const l = bitisAkisi(v.c);
+    return <Pencere acik kapat={kapat} baslik="Bitiş günleri nasıl değişti" tur="yan">{l === null ? <p>Plan yok; kurulunca iş emirlerinin bitiş günleri burada izlenir.</p> : <BitisGecmisi satirlar={l.satirlar} taban={l.taban} emirNo={v.emirNo} />}</Pencere>;
   }
   if (arac.tur === 'secenek') {
     return (
@@ -23,7 +22,7 @@ export default function AracPenceresi({ arac, v, o, kapat }: { arac: Arac; v: Sa
         <div className="tc-pys">
           <PlanSecenekleriKarti {...ortak} komut={o.komut} alabilir={o.yetki.planYaz} kim={o.depo.ben.kisi.ad} simdikiDenge={planDengesi(v.c)} />
           <TerminUzatmaKarti {...ortak} planVar={p !== null} emirNo={v.emirNo} />
-          {dengeEtkin(v.D) && <DengeCubugu c={v.c} komut={o.komut} yazabilir={o.yetki.planYaz} />}
+          <TeklifKarti {...ortak} siparisler={v.D.siparisler} emirNo={v.emirNo} />
         </div>
       </Pencere>
     );

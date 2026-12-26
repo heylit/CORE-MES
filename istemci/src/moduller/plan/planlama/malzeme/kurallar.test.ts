@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { PlanVerisi } from '../tipler.ts';
 import { kaynakKur, stokOku, type Okuyucu, type StokKaynagi } from './kaynak.ts';
 import {
-  alimDurumu, alimPlani, alimSayaclari, alimTablolari, belgedekiAlimlar, bitenler, calismaSimdisi, ilkIslemler, ilkVardiyaBasi, dagilim, grafikSutunlari, kovaAdi,
+  alimDurumu, alimPlani, belgedekiAlimlar, bitenler, ilkIslemler, ilkVardiyaBasi, dagilim, grafikSutunlari, kovaAdi,
   kovaBasi, kovala, malzemePlani, motorGirdisi, ozet, planIslemleri, saatOku, sayiYaz, sonrakiKova, tabanMs, tahsisEt, terminDurumu, tlKisa,
-  tlYaz, TOPLAM, type MrpGirdisi,
+  tlYaz, type AlimPlaniSatiri, type MrpGirdisi,
 } from './kurallar.ts';
 
 // Veri uydurmadır. Taban 2026-01-05 (pazartesi); saat bu günün 00:00'ından.
@@ -30,6 +30,11 @@ function girdi(ek: Partial<MrpGirdisi> = {}): MrpGirdisi {
     ...ek,
   };
 }
+
+// Verilecek siparişler (kaynaksız satır) ve açık siparişler.
+const alimTablolari = (l: readonly AlimPlaniSatiri[]) => ({
+  yeni: l.filter((r) => r.src === null).sort((a, b) => (a.siparisGun ?? 1e9) - (b.siparisGun ?? 1e9)), acik: l.filter((r) => r.src !== null),
+});
 
 describe('zaman', () => {
   it('tarih ve saat planın başlangıcından saate çevrilir; okunamayan null', () => {
@@ -148,7 +153,6 @@ describe('malzeme planı (zt mpVeri)', () => {
     expect(d.genel.tutar).toBe(220);
     const t = dagilim(h, k, 'ihtiyac', 'tedarikci', false);
     expect(t.satirlar.map((s) => s.anahtar).sort()).toEqual(['Stok', 'T1', 'Tedarikçi seçilmedi'].sort());
-    expect(t.satirlar.some((s) => s.anahtar === TOPLAM)).toBe(false);
   });
 });
 
@@ -182,8 +186,6 @@ describe('satın alma planı (satinalmaListe, zv-termin tmDurum)', () => {
     expect(yeni[0]).toMatchObject({ tur: 'eksik', kod: 'M1', miktar: 10, gerekli: 5 * G, enGec: 10 * G, siparisGun: 7 * G, tb: true, durum: 'bekleniyor' });
     // Planlı işi olmayan siparişin eksiği en sondadır; tarihi yoktur.
     expect(yeni[1]).toMatchObject({ isler: ['E3'], miktar: 1, gerekli: null, siparisGun: null, durum: 'bekleniyor' });
-    expect(alimSayaclari(l, G)).toEqual({ verilmeli: 2, gunuGecti: 0, bekleniyor: 2, geciktirir: 0, karsiliyor: 0 });
-    expect(alimSayaclari(l, 8 * G).gunuGecti).toBe(1);
   });
 
   it('geçmişte başlamış ya da bitmiş işlem planın istediği günü belirlemez', () => {
@@ -286,14 +288,6 @@ describe('motorun girdisi (stTamKur)', () => {
     expect(sart(5.5 * G).plan.satirlar.some((s) => s.j === 'C')).toBe(false);
     // OP10 tamam: OP20 ilk adım olur.
     expect(sart(5.5 * G, ['C.OP10']).alim).toMatchObject({ gerekli: 9 * G });
-  });
-
-  it('sayfanın şimdisi çalışmanın kaydettiği şimdidir; gece vardiyasında 07:00 altı da olur (741 a), yoksa 07:00', () => {
-    const c = (simdi: unknown): Parameters<typeof calismaSimdisi>[0] => ({ simdi } as never);
-    expect(calismaSimdisi(c(8.25))).toBe(8.25);
-    expect(calismaSimdisi(c(3))).toBe(3);
-    expect(calismaSimdisi(c(null))).toBe(7);
-    expect(calismaSimdisi(c(undefined))).toBe(7);
   });
 });
 

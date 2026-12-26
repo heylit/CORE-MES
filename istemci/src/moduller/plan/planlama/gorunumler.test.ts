@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ONERILEN_IKINCI_MENU } from '../planlama-menusu.ts';
-import { GORUNUM_KAYITLARI, gorunumAdresi, gorunumOku, eskiEkranYolu, eskiEkranYonlendirmesi, menuGorunumu } from './gorunumler.ts';
+import { GORUNUM_KAYITLARI, gorunumAdresi, gorunumOku, eskiEkranYonlendirmesi, menuGorunumu } from './gorunumler.ts';
 import { YER_GRUPLARI, yerOku } from './ayarlar/yerler.ts';
 
 describe('Yeni sayfaların adresleri (5121)', () => {
@@ -25,7 +25,7 @@ describe('Yeni sayfaların adresleri (5121)', () => {
     expect(git('ufuk')).toBe('/plan/kapasite?sure=hafta');
     expect(git('yillik')).toBe('/plan/kapasite?sure=yil');
     expect(git('kapasite', 'bolum=yillik')).toBe('/plan/kapasite?sure=yil');
-    for (const [p, q] of [['siparisler', ''], ['siparisler', 'liste=gec'], ['siparisler', 'eski=sevkiyat'], ['malzeme', ''], ['malzeme', 'liste=fason'], ['malzeme', 'eski=terminler'], ['kapasite', ''], ['kapasite', 'sure=yil'], ['kapasite', 'eski=ufuk'], ['kokpit', '']] as const) expect(git(p, q)).toBeNull();
+    for (const [p, q] of [['siparisler', ''], ['siparisler', 'liste=gec'], ['malzeme', ''], ['malzeme', 'liste=fason'], ['kapasite', ''], ['kapasite', 'sure=yil'], ['kokpit', '']] as const) expect(git(p, q)).toBeNull();
   });
   it('kalkan Maliyet, Raporlar ve Plan verisi sayfaları ile Ayarlar\'ın eski bölümleri Ayarlar ve raporlar\'daki yerine gider', () => {
     const TABLO: readonly (readonly [string, string, string])[] = [
@@ -63,7 +63,7 @@ describe('Yeni sayfaların adresleri (5121)', () => {
     const z = ONERILEN_IKINCI_MENU.gruplar[0].maddeler.find((x) => x.anahtar === 'malzeme');
     expect(z?.baslik).toBe('Malzeme ve fason');
     expect(z && 'bolumler' in z ? z.bolumler.map((b) => b.yol) : []).toEqual(['/plan/malzeme', '/plan/malzeme?liste=fason', '/plan/malzeme?bakis=takvim']);
-    for (const e of ['mesaiplan', 'ufuk', 'yillik'] as const) { expect(menuGorunumu(e)).toBe('kapasite'); expect(eskiEkranYolu(e)).toBe(`/plan/kapasite?eski=${e}`); }
+    for (const e of ['mesaiplan', 'ufuk', 'yillik'] as const) { expect(menuGorunumu(e)).toBe('kapasite'); }
     const k = ONERILEN_IKINCI_MENU.gruplar[0].maddeler.find((x) => x.anahtar === 'kapasite');
     expect(k && 'bolumler' in k ? k.bolumler.map((b) => b.yol) : []).toEqual(['/plan/kapasite', '/plan/kapasite?sure=hafta', '/plan/kapasite?sure=yil']);
   });
