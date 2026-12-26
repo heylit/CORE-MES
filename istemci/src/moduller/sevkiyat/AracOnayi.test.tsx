@@ -80,18 +80,18 @@ describe('Araç başına onay: sevkiyat işlerinin araçları', () => {
   });
   it('üstteki onay kalan araçları birlikte onaylar ve adlarını sorar; hepsi onaylıyken düğme yoktur', async () => {
     const yazilan = ac(yarim(), ust(null));
-    fireEvent.click(await dugme('Onayla'));
+    fireEvent.click(await dugme('Kalanı onayla'));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Kamyon 1 onaylansın mı?' })).getByRole('button', { name: 'Onayla' }));
     await waitFor(() => { expect(yazilan.map((y) => y.yol)).toEqual([`/sevkiyat/planlar/${BUGUN}/onayla`]); });
     cleanup();
     const taslak = yarim({ onaylandi: null });
     ac(taslak, ust(null));
-    fireEvent.click(await dugme('Onayla'));
+    fireEvent.click(await dugme('Hepsini onayla'));
     expect(await screen.findByRole('dialog', { name: '2 araç onaylansın mı?' })).toBeTruthy();
     cleanup();
     ac({ ...taslak, rotalar: taslak.rotalar.map((r) => ({ ...r, onaylandi: ONAY })) }, ust(null));
     await screen.findByText('Onaylı', { selector: '.tc-si-araclar-bas *' });
-    expect(screen.queryByRole('button', { name: /onayla$/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /(Hepsini|Kalanı) onayla/ })).toBeNull();
   });
   it('onay engeli olan araç onaylanmaz, nedeni ipucundadır; eski düzende onaylı günde onay araçtan kaldırılmaz', async () => {
     const p = yarim();
@@ -116,12 +116,47 @@ describe('Araç başına onay: araca verme penceresi', () => {
   });
 });
 
+describe('Dönen araç (5104 D3c)', () => {
+  const donen = { yolaCikis: '2026-10-08T07:42:00.000Z', dondu: true };
+  const satir = isSatiri({ anahtar: 'kalem:51', kalemId: 51, kaynak: 'urun', yon: 'gidis', asama: 'havuzda', durum: 'arac-bekliyor', tasima: 'biz', yer: { noktaId: 3, ad: 'Örnek Fason B', adres: null }, is: { id: 9, tarih: BUGUN, durum: 'havuzda', tetiklendi: null } });
+  const pencere = <AracaVerPenceresi satirlar={[satir]} tarih={BUGUN} isYaz kapat={() => undefined} verildi={() => undefined} />;
+  it('araca ver penceresinde dönen araca basınca yeni sefer açılır, iş henüz verilmez', async () => {
+    const yazilan = ac(yarim(donen), pencere);
+    const kamyonet = await dugme(/^Kamyonet 1/);
+    expect(kamyonet.textContent).toContain('Döndü; basınca yeni sefer açılır');
+    fireEvent.click(kamyonet);
+    await waitFor(() => { expect(yazilan).toEqual([{ yol: yol(1, 'yeni-sefer'), govde: { surum: 2 } }]); });
+  });
+  it('yoldaki araç kapalıdır; açılmış yeni sefere iş verilir', async () => {
+    ac(yarim({ yolaCikis: donen.yolaCikis }), pencere);
+    const yoldaki = await dugme(/^Kamyonet 1/);
+    expect([yoldaki.disabled, yoldaki.textContent]).toEqual([true, 'Kamyonet 1 · 00 ORN 01Yolda; dönünce yeni sefer açılır']);
+    cleanup();
+    const yazilan = ac(yarim({ onaylandi: null, seferNo: 2, ogeler: [] }), pencere);
+    const yeni = await dugme(/^Kamyonet 1/);
+    expect(yeni.textContent).toContain('2. sefer · Boş');
+    fireEvent.click(yeni);
+    await waitFor(() => { expect(yazilan.map((y) => y.yol)).toEqual([`/sevkiyat/planlar/${BUGUN}/araca-ver`]); });
+  });
+  it('araç kartında "Döndü", ikinci seferde sefer sayısı yazar', async () => {
+    ac(yarim(donen), ust(null));
+    await dugme(/Kamyonet 1.*Döndü/);
+    cleanup();
+    ac(yarim({ onaylandi: null, seferNo: 2 }), ust(null));
+    await dugme(/Kamyonet 1.*Taslak.*2\. sefer · \d durak/);
+    cleanup();
+    ac(yarim({ onaylandi: null, seferNo: 2, ogeler: [] }), ust(null));
+    await dugme('Kamyonet 1 · 2. sefer');
+  });
+});
+
 describe('Araç başına onay: günün planı', () => {
   const plan = (p: GunPlaniCevabi, adim: string) => ac(p, <SevkiyatPlani />, `/sevkiyat/plan?tarih=${BUGUN}&adim=${adim}`);
   it('biri onaylıyken kaçının onaylı olduğu yazar, kalan araç düzenlenir ve onaylanır', async () => {
     plan(yarim(), 'onay');
     expect(await screen.findByText('1/2 araç onaylı')).toBeTruthy();
     expect(await dugme('Kalan araçları onayla')).toBeTruthy();
+    expect(await dugme('2. Onayla: 1 araç bekliyor')).toBeTruthy();
     expect(within(screen.getByRole('region', { name: 'Kamyonet 1' })).queryByRole('button', { name: /rotasını kilitle/ })).toBeNull();
     expect(within(screen.getByRole('region', { name: 'Kamyon 1' })).getByRole('button', { name: /rotasını kilitle/ })).toBeTruthy();
   });

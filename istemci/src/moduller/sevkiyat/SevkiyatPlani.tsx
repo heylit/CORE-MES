@@ -455,7 +455,7 @@ function akisAdimlari(d: { veri: GunPlaniCevabi; onayli: boolean; yoldaki: numbe
     },
     {
       anahtar: 'onay', baslik: 'Onayla',
-      alt: d.onayli ? 'onaylandı' : d.yerlesen === 0 ? 'rota yok' : d.uyariSayisi ? `${d.uyariSayisi} uyarı` : veri.onayEngelleri.length ? 'onay engeli' : 'onay bekliyor',
+      alt: d.onayli ? 'onaylandı' : d.yerlesen === 0 ? 'rota yok' : d.uyariSayisi ? `${d.uyariSayisi} uyarı` : veri.onayEngelleri.length ? 'onay engeli' : d.yoldaki > 0 ? `${String(onaysizDolular(veri).length)} araç bekliyor` : 'onay bekliyor',
       durum: d.onayli ? 'tamam' : d.yerlesen > 0 && (bekleyen === 0 || !sorunsuz) ? 'aktif' : 'bekliyor',
     },
     {
