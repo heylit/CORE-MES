@@ -282,7 +282,10 @@ export function SevkiyatIsleri() {
           && <Dugme simge="clipboard-check" title="Kontrol listesi doldurulmadan ya da eksik doldurularak giden mal" onClick={() => { setParametreler((o) => { const s = new URLSearchParams(o); s.set('kontrol', 'eksik'); return s; }, { replace: true }); }}>Eksik kontrol listesi · {eksikListeler.eksikler.length}</Dugme>}<DigerSayfalar /></>}
         {...(yetki.isYaz ? { birincil: { etiket: 'Yeni iş', simge: 'plus' as const, yap: () => { elleAcikYaz(true); } } } : {})} />
       <div className="tc-si-suzgec">
-        <FiltreCipleri etiket="Gün" secenekler={cipler} secili={cip} sec={(c) => { cipYaz(c); secimYaz({ aracId: null, noktaId: null }); }} />
+        <FiltreCipleri etiket="Gün" secenekler={cipler} secili={cip} sec={(c) => {
+          cipYaz(c); secimYaz({ aracId: null, noktaId: null });
+          if (parametreler.has('gun')) setParametreler((o) => { const s = new URLSearchParams(o); s.delete('gun'); return s; }, { replace: true });
+        }} />
         {cip === 'hepsi' && (
           <select className="tc-alan-kutu" aria-label="Dönem" value={donem} onChange={(e) => { donemYaz(e.target.value as Donem); }}>
             {DONEMLER.map((d) => <option key={d.kod} value={d.kod}>{d.ad}</option>)}
