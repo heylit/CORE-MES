@@ -14,7 +14,7 @@ const sat = (emirId: number, istasyon: string): IslerimSatiri => ({ emirId, emir
 const ortam = { istasyon: 'ORN-TORNA-1', ekrandaki: { emirId: 1, isEmriId: null }, gecilebilir: [] };
 
 const ciz = (suzgec: ListeSuzgeci, liste: IslerimSatiri[], suzgecYaz = vi.fn(), gec = vi.fn()) => render(
-  <IsListesi suzgec={suzgec} suzgecYaz={suzgecYaz} benim={{ liste, ortam, gec }}
+  <IsListesi isimYok={null} suzgec={suzgec} suzgecYaz={suzgecYaz} benim={{ liste, ortam, gec }}
     istasyonIsleri={{ isler: ISLER, aktif: 0, sec: vi.fn(), siradaki: undefined, onde: null, kartlar: [], kartla: null }} />,
 );
 
@@ -36,7 +36,7 @@ describe('Tek iş listesi (3550 D)', () => {
   });
   it('kişi öteki istasyona geçebiliyorsa oradaki çalışan işi de açılır, nereye gideceği yazar', () => {
     const gec = vi.fn();
-    render(<IsListesi suzgec="benim" suzgecYaz={vi.fn()} benim={{ liste: [sat(2, 'ORN-TORNA-1'), sat(3, 'ORN-FREZE-1')], ortam: { ...ortam, gecilebilir: ['ORN-FREZE-1'] }, gec }}
+    render(<IsListesi isimYok={null} suzgec="benim" suzgecYaz={vi.fn()} benim={{ liste: [sat(2, 'ORN-TORNA-1'), sat(3, 'ORN-FREZE-1')], ortam: { ...ortam, gecilebilir: ['ORN-FREZE-1'] }, gec }}
       istasyonIsleri={{ isler: ISLER, aktif: 0, sec: vi.fn(), siradaki: undefined, onde: null, kartlar: [], kartla: null }} />);
     fireEvent.click(screen.getByRole('button', { name: /ORN-FREZE-1 istasyonuna geç/ }));
     expect(gec).toHaveBeenCalledWith(expect.objectContaining({ emirId: 3, istasyon: 'ORN-FREZE-1' }));

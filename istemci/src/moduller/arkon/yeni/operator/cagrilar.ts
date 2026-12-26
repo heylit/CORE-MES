@@ -66,6 +66,13 @@ export function useCagrilar({
       void depo.Log.add('calls', { machine: MACHINE, wc: ist.wc || null, mc: curMc(), callId: String(t0), team: c.k, phase: 'open', note: why });
     }
   };
+  // Aynı birimin süren çağrısı varsa yeni haber ona ileti olarak gider; iki çağrı açılmaz, haber de kaybolmaz.
+  const haberVer = (c: (typeof CAGRI_EKIPLERI)[number], not: string) => {
+    const suren = cagrilar.find((x) => x.k === c.k);
+    if (suren) { iletiGonder(suren, { text: not }); cagriAc(suren); return; }
+    startCall(c, not);
+    say(`${c.l} çağrıldı`, 'bell', 'run');
+  };
   // Hızlı yanıt operatörün iletisidir; karşı tarafın yanıtı yalnız çağrıyı alan ekrandan gelir. Hâli sunucunun sonucuyla değişir.
   const cagriIletisiYolla = (x: Cagri, m: { cid: string; text: string; sessiz?: boolean }) => {
     const hal = (h: CagriIletisiHali) => cagriYaz(x.t0, (c) => cagriIletisiHaliYaz(c, m.cid, h) ?? c);
@@ -78,12 +85,15 @@ export function useCagrilar({
       if ((await depo.Log.bekleyenler()).some((b) => b.satir['cid'] === m.cid)) hal('kuyrukta');
     })();
   };
+  const iletiGonder = (x: Cagri, ileti: { text: string; sessiz?: boolean }) => {
+    const m = { cid: yeniIstekKimligi(), ...ileti };
+    cagriYaz(x.t0, (c) => ({ ...c, msgs: [...c.msgs, { from: 'me', at: Date.now(), hal: 'gidiyor', ...m }] }));
+    cagriIletisiYolla(x, m);
+  };
   const replyCall = (q: HizliYanit) => {
     if (!call) return;
     if (q.close) { endCall(call, q.t); return; }
-    const m = { cid: yeniIstekKimligi(), text: q.t, ...(q.sessiz ? { sessiz: true } : {}) };
-    cagriYaz(call.t0, (x) => ({ ...x, msgs: [...x.msgs, { from: 'me', at: Date.now(), hal: 'gidiyor', ...m }] }));
-    cagriIletisiYolla(call, m);
+    iletiGonder(call, { text: q.t, ...(q.sessiz ? { sessiz: true } : {}) });
   };
   useEffect(() => {
     const f = (e: Event) => {
@@ -104,6 +114,6 @@ export function useCagrilar({
     say('Çağrı kapatıldı', 'check', 'run');
   };
   return {
-    cagirAc, cagriAc, startCall, cagriIletisiYolla, replyCall, endCall,
+    cagirAc, cagriAc, startCall, haberVer, cagriIletisiYolla, replyCall, endCall,
   };
 }
