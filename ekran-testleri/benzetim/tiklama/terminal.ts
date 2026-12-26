@@ -9,6 +9,9 @@ const TESLIM = /\/api\/stok\/teslimler\/gonder$/;
 const HATALI = /\/hatali[^/]*(\/ekle)?$/;
 const TESLIM_ALMA = /\/api\/stok\/teslimler\/\d+\/teslim-al$/;
 
+// Hedef dolunca aynı işi büyük tuş yapar.
+export const BITIR = /^(Bitir|Hedef doldu, işi bitir)/;
+
 const OLCME_SURESI = 3_000;
 
 const makineDolu = (red: unknown): boolean => alan(red, 'makineDolu') !== undefined;
@@ -38,7 +41,7 @@ export class Terminal {
   }
 
   async hazir(): Promise<void> {
-    await bekleGorunsun('İyi parça sayacı', this.sayfa.locator('.tc-sp-sayi'), 30_000);
+    await bekleGorunsun('İyi parça sayacı', this.sayfa.locator('.tc-ie-sayi > b'), 30_000);
     await varsaTikla(this.sayfa.getByRole('button', { name: /^(Başlayalım|Şimdi değil)$/ }), 1_000);
   }
 
@@ -47,7 +50,7 @@ export class Terminal {
   }
 
   async iyi(): Promise<number> {
-    return sayiBul(await (await bekleGorunsun('İyi parça sayacı', this.sayfa.locator('.tc-sp-sayi'))).innerText(), /(-?[\d.,]+)/, 'İyi parça');
+    return sayiBul(await (await bekleGorunsun('İyi parça sayacı', this.sayfa.locator('.tc-ie-sayi > b'))).innerText(), /(-?[\d.,]+)/, 'İyi parça');
   }
 
   // Tüpler ve malzeme satırları işin Malzeme görünümündedir. Teslim et adımı onu her zaman açar; Teslim al tek teslim varken onay sorar.
@@ -192,7 +195,7 @@ export class Terminal {
   }
 
   async bitir(): Promise<void> {
-    await yazmayiBekle('Bitir', this.sayfa, OLAY, () => basiliTut('Bitir', dugme(this.sayfa, /^Bitir/)));
+    await yazmayiBekle('Bitir', this.sayfa, OLAY, () => basiliTut('Bitir', dugme(this.sayfa, BITIR)));
     await pencereleriKapat(this.sayfa);
   }
 
@@ -285,7 +288,7 @@ export class KontrolTerminali {
 
   // Bitince açılan pencerede bitmiş ürün depoya teslim edilir.
   async bitirDepoyaVer(depoYeri: string): Promise<void> {
-    await yazmayiBekle('Bitir', this.sayfa, OLAY, () => basiliTut('Bitir', dugme(this.sayfa, /^Bitir/)));
+    await yazmayiBekle('Bitir', this.sayfa, OLAY, () => basiliTut('Bitir', dugme(this.sayfa, BITIR)));
     const p = await bekleGorunsun('İş emri tamamlandı penceresi', this.sayfa.getByRole('dialog').filter({ hasText: 'İş emri tamamlandı' }));
     await tikla('Teslim yeri', dugme(p, /^Teslim yeri: /));
     await tikla(depoYeri, dugme(this.sayfa, new RegExp(`${depoYeri}$`)));

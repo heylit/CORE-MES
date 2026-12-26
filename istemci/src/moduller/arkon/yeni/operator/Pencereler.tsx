@@ -223,10 +223,17 @@ export function HataliPenceresi({ nedenler, sayim = null, yukleniyor, kapat, kay
 }
 
 /* ── duruş nedeni: dokununca kaydedilir (yanlış dokunuş bildirimden geri alınır); önce duruma göre önerilenler ── */
-export function DurusPenceresi({ istasyon, nedenler, sayim = null, oneriler, otomatikCagri, kapat, kaydet }: {
-  istasyon: string; nedenler: readonly DurusNedeni[]; sayim?: SikNedenlerCevabi['durus'] | null; oneriler: readonly { code: string; why: string }[]; otomatikCagri: boolean;
-  kapat: () => void; kaydet: (r: DurusNedeni) => void;
+export const NEDEN_KILIDI_MS = 500;
+export function DurusPenceresi({ istasyon, nedenler, sayim = null, oneriler, otomatikCagri, isHali = '', kapat, kaydet }: {
+  istasyon: string; nedenler: readonly DurusNedeni[]; sayim?: SikNedenlerCevabi['durus'] | null;
+  // Ekrandaki iş ve durumu; pencere açıkken değişirse kaydet bunu bilir, duruş başka işe yazılmaz.
+  isHali?: string; oneriler: readonly { code: string; why: string }[]; otomatikCagri: boolean;
+  kapat: () => void; kaydet: (r: DurusNedeni, isDegisti: boolean) => void;
 }) {
+  const [acilisHali] = useState(isHali);
+  // Durdur tek dokunuştur: hızlı ikinci dokunuş pencerenin altına gelen nedeni seçmesin.
+  const [hazir, hazirYaz] = useState(false);
+  useEffect(() => { const z = setTimeout(() => { hazirYaz(true); }, NEDEN_KILIDI_MS); return () => { clearTimeout(z); }; }, []);
   const one = onerileriSuz(oneriler, nedenler).filter((s, i, a) => a.findIndex((x) => x.code === s.code) === i).slice(0, 3);
   const [acilisSayimi] = useState(sayim);
   // Önerilen neden aynı pencerede ikinci kez yazılmaz.
@@ -235,7 +242,7 @@ export function DurusPenceresi({ istasyon, nedenler, sayim = null, oneriler, oto
     const ekip = r.team && otomatikCagri ? CAGRI_EKIPLERI.find((c) => c.k === r.team) : null;
     return (
       <button key={r.code + (neden ? 's' : '')} type="button" className="tc-ay1-neden" data-durum={r.durum}
-        data-onerilen={neden ? true : undefined} onClick={() => kaydet(r)}>
+        data-onerilen={neden ? true : undefined} data-kilitli={hazir ? undefined : ''} aria-disabled={hazir ? undefined : true} onClick={() => { if (hazir) kaydet(r, acilisHali !== isHali); }}>
         <span className="tc-ay1-neden-simge"><Simge ad={simgeSec(r.i, 'stop')} boyut="k" /></span>
         <span className="tc-ay1-neden-yazi"><b>{r.l}</b>
           {neden ? <span className="tc-ay1-neden-neden"><Simge ad="bolt" boyut="k" />{neden}</span>

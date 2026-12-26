@@ -76,7 +76,7 @@ const ozet = async () => {
   act(() => { vardiyaOzetiniAc(); });
   return screen.findByRole('dialog', { name: /Vardiya özeti/ }, ARA);
 };
-const hedef = () => document.querySelector('.tc-ay1-vardiya-hedefi')?.textContent ?? null;
+const hedef = () => document.querySelector('.tc-ie-not')?.textContent ?? null;
 const bekle = (ms: number) => act(() => new Promise<void>((r) => { setTimeout(r, ms); }));
 
 describe('4876 hatalı kutusu ve vardiya hedefi kayıttan', () => {

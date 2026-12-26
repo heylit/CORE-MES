@@ -72,9 +72,9 @@ const kesisir = (a: Kutu, b: Kutu) => a.x < b.x + b.width - 1 && b.x < a.x + a.w
 async function yaziTasmasi(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const hatalar: string[] = [];
-    for (const kutu of document.querySelectorAll<HTMLElement>('.tc-sp, .tc-sp-tup')) {
+    for (const kutu of document.querySelectorAll<HTMLElement>('.tc-ie-sayac, .tc-sp-tup')) {
       const k = kutu.getBoundingClientRect();
-      for (const y of kutu.querySelectorAll<HTMLElement>('.tc-sp-etiket, .tc-sp-sayi, .tc-sp-hedef, .tc-sp-yuzde, .tc-sp-yan, .tc-sp-tup-ad, .tc-sp-tup-eylem, .tc-sp-tup-lejant > span, b, small')) {
+      for (const y of kutu.querySelectorAll<HTMLElement>('.tc-sp-tup-ad, .tc-sp-tup-eylem, .tc-sp-tup-lejant > span, b, small')) {
         const r = y.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) continue;
         if (r.left < k.left - 1 || r.right > k.right + 1 || r.top < k.top - 1 || r.bottom > k.bottom + 1 || y.scrollWidth > y.clientWidth + 1) hatalar.push(y.textContent ?? '');
@@ -89,7 +89,7 @@ async function yaziTasmasi(page: Page): Promise<string[]> {
 // perdenin ardındadır; o zaman yalnız tüplere bakılır.
 async function ortulme(page: Page, kaydirma = true, yalniz?: string): Promise<string[]> {
   const hatalar: string[] = [];
-  const secici = kaydirma ? '.tc-sp, .tc-sp-tup' : '.tc-sp, .tc-akis button, :is(.tc-ay1-sayac, .tc-ay1-f-sag) .tc-ay1-tus';
+  const secici = kaydirma ? '.tc-ie-sayac, .tc-sp-tup' : '.tc-ie-sayac, .tc-akis button, .tc-ie-eylemler button';
   for (const kutu of await page.locator(yalniz ?? secici).all()) {
     if (kaydirma) await kutu.evaluate((el) => { el.scrollIntoView({ block: 'center', inline: 'nearest' }); });
     hatalar.push(...await kutu.evaluate((el) => {
@@ -151,30 +151,6 @@ test.describe('malzeme tüpleri ve sayı paneli', () => {
     });
   });
 
-  // 4637 F: genişte sıra kartı yok; iş kartındaki Sıradaki işler ve Rota işaretleri %130 yazıda ve kısa pencerede kesilmez.
-  for (const yukseklik of [900, 800, 700]) {
-    test(`1280x${String(yukseklik)} %130 yazıda iş kartı işaretleri kesilmez`, async ({ page, ac }, bilgi) => {
-      test.skip(bilgi.project.name !== 'g1280', 'geniş düzen');
-      await page.setViewportSize({ width: 1280, height: yukseklik });
-      await yazi130(page);
-      await kur(page, true);
-      await ac('/uretim-terminali');
-      await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
-      const isaretler = page.locator('.tc-ik .tc-ay1-isaret');
-      await expect(isaretler.first()).toBeVisible({ timeout: 15_000 });
-      await expect(async () => {
-        // Dokunma alanını büyüten ::after kutudan taşar (scrollWidth onu sayar); yazı ve sayı kutunun içinde mi diye çocuklar ölçülür.
-        const olcu = await isaretler.evaluateAll((l) => l.map((e) => {
-          const k = e.getBoundingClientRect();
-          const c = [...e.querySelectorAll('span, em, svg')].map((x) => x.getBoundingClientRect()).filter((r) => r.width > 0);
-          return { ad: e.textContent, fark: Math.max(0, ...c.map((r) => r.right - k.right), ...c.map((r) => k.left - r.left)), dikey: Math.max(0, ...c.map((r) => r.bottom - k.bottom), ...c.map((r) => k.top - r.top)) };
-        }));
-        expect(olcu.length).toBeGreaterThanOrEqual(1);
-        for (const o of olcu) { expect(o.fark, `${o.ad ?? ''} kesiliyor`).toBeLessThanOrEqual(1); expect(o.dikey, `${o.ad ?? ''} kesiliyor`).toBeLessThanOrEqual(1); }
-      }).toPass({ timeout: 10_000 });
-    });
-  }
-
   // 4052 a: dizüstü boyunda ve %130 yazıda sol sütun kaydırmadan sığar; panel, sayım tuşları ve iş akışı birbirine binmez.
   for (const [en, boy, buyuk, hesap] of [[1280, 800, false, 'ornek.operator1'], [1366, 768, false, 'ornek.operator1'], [1280, 720, false, 'ornek.operator1'], [1280, 800, true, 'ornek.operator1'], [1280, 900, true, 'ornek.operator1'], [1366, 768, true, 'ornek.operator1'], [1280, 720, true, 'ornek.operator1'], [1366, 657, false, 'ornek.operator1'], [1366, 657, false, 'ornek.yonetici'], [1366, 768, false, 'ornek.yonetici']] as const) {
     test.describe(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''} ${hesap}`, () => {
@@ -195,8 +171,8 @@ test.describe('malzeme tüpleri ve sayı paneli', () => {
         expect(await ortulme(page, false), 'kaydırmadan görünmüyor ya da başka öğenin altında').toEqual([]);
         // İçerik sayacın kutusundan taşmaz (ortalanmış taşma üstteki Şimdi satırına ve alttaki düğmelere biner).
         const tasan = await page.evaluate(() => {
-          const s = document.querySelector(':is(.tc-ay1-sayac, .tc-ay1-f-sol > .tc-sp-alan)')!.getBoundingClientRect();
-          return [...document.querySelectorAll('.tc-ay1-sayac > *, .tc-sp-alan > *')].map((e) => ({ ad: String(e.className), r: e.getBoundingClientRect() }))
+          const s = document.querySelector('.tc-ie-sayac')!.getBoundingClientRect();
+          return [...document.querySelectorAll('.tc-ie-sayac-ic, .tc-ie-sayac-ic > *')].map((e) => ({ ad: String(e.className), r: e.getBoundingClientRect() }))
             .filter(({ r }) => r.height > 0 && (r.top < s.top - 1 || r.bottom > s.bottom + 1)).map(({ ad, r }) => `${ad} ${String(Math.round(r.top))}-${String(Math.round(r.bottom))} / ${String(Math.round(s.top))}-${String(Math.round(s.bottom))}`);
         });
         expect(tasan, 'sayaç kutusundan taşıyor').toEqual([]);
@@ -251,7 +227,7 @@ type Cesit = 'olagan' | 'alarm' | 'fazla' | 'durus' | 'surdur';
 const CALISIYOR = { ...SERIT, fark: 0, yazilabilir: false, durumSn: 95 };
 type Yer = { ad: string; x: number; y: number; width: number; height: number };
 async function yerler(page: Page): Promise<Yer[]> {
-  return page.getByRole('region', { name: 'Üretim Terminali' }).locator('.tc-akis button, :is(.tc-ay1-sayac, .tc-ay1-f-sag) .tc-ay1-tus').evaluateAll(
+  return page.getByRole('region', { name: 'Üretim Terminali' }).locator('.tc-akis button, .tc-ie-eylemler button').evaluateAll(
     (l) => l.map((e) => { const r = e.getBoundingClientRect(); return { ad: (e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 30), x: r.x, y: r.y, width: r.width, height: r.height }; }),
   );
 }
@@ -359,28 +335,28 @@ for (const [hesap, duzeltmesiz] of [['ornek.operator1', false], ['ornek.operator
       await ac('/uretim-terminali');
       const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
       await expect(terminal.locator('section[aria-label="Tezgâh"]')).toBeVisible({ timeout: 15_000 });
-      await expect(terminal.locator('.tc-sp-sayi').first()).toHaveText('15');
+      await expect(terminal.locator('.tc-ie-sayi > b').first()).toHaveText('15');
       await page.evaluate(() => { for (const e of document.querySelectorAll('*')) if (e.scrollTop) e.scrollTop = 0; });
       const olcum = await page.evaluate(() => {
         const kutu = (q: string) => document.querySelector(q)!.getBoundingClientRect();
-        const sayac = kutu(':is(.tc-ay1-sayac, .tc-ay1-f-sol > .tc-sp-alan)'), serit = kutu('section[aria-label="Tezgâh"]');
-        const tasan = [...document.querySelectorAll('.tc-ay1-sayac > *, .tc-sp-alan > *')].map((e) => ({ ad: String(e.className), r: e.getBoundingClientRect() }))
+        const sayac = kutu('.tc-ie-sayac'), serit = kutu('section[aria-label="Tezgâh"]');
+        const tasan = [...document.querySelectorAll('.tc-ie-sayac-ic, .tc-ie-sayac-ic > *')].map((e) => ({ ad: String(e.className), r: e.getBoundingClientRect() }))
           .filter(({ r }) => r.height > 0 && (r.top < sayac.top - 1 || r.bottom > sayac.bottom + 1 || (r.top < serit.bottom - 1 && r.bottom > serit.top + 1))).map(({ ad }) => ad);
-        const sayi = kutu('.tc-sp-sayi'), yuzde = kutu('.tc-sp-alt');
+        const sayi = kutu('.tc-ie-sayi > b'), yuzde = kutu('.tc-ie-olculer');
         return { tasan, sayiAltta: sayi.right > yuzde.left + 1 && sayi.bottom > yuzde.top + 1 && sayi.top < yuzde.bottom - 1 };
       });
       expect(olcum.tasan, 'sayaç kutusundan taşıyor ya da şeride biniyor').toEqual([]);
       expect(olcum.sayiAltta, 'sayı yüzde satırının altına giriyor').toBe(false);
-      // Düzeltme tuşlu sayaçta tuşlar panelin yanındadır, ilk ekrandadır; düzeltmesizde tuşlar panelin altındadır, sütun kayınca görünür.
-      if (!duzeltmesiz) for (const ad of [/^Hedef doldu, işi bitir/, /^Hatalı/]) {
-        const r = await terminal.getByRole('button', { name: ad }).first().boundingBox();
-        const orb = await terminal.locator('.tc-orblar').first().boundingBox();
-        expect(r && orb && r.y + r.height <= orb.y + 1, `${String(ad)} ilk ekranda Durdur çubuğunun üstünde değil`).toBe(true);
+      // Büyük tuş, Hatalı ve Durdur düzeltme yetkisi olsun olmasın ilk ekranda, iş akışının üstündedir.
+      const akis = (await terminal.locator('.tc-akis').first().boundingBox())!;
+      for (const ad of [/^Hedef doldu, işi bitir/, /^Hatalı/, /^Durdur$/]) {
+        const r = (await terminal.getByRole('button', { name: ad }).first().boundingBox())!;
+        expect(r.y + r.height <= akis.y + 1, `${String(ad)} ilk ekranda değil`).toBe(true);
       }
       // 4695: hedef dolunca İyi +1'in yerine gelen tuşun yazıları alçak pencerede tuşun dışına çıkmaz.
       const cikan = await terminal.getByRole('button', { name: /^Hedef doldu, işi bitir/ }).first().evaluate((tus) => {
         const k = tus.getBoundingClientRect();
-        return [...tus.querySelectorAll('*')].map((e) => ({ ad: String(e.getAttribute('class')), r: e.getBoundingClientRect() }))
+        return [...tus.querySelectorAll('.tc-orb-yuz, .tc-orb-etiket, .tc-orb-ipucu')].map((e) => ({ ad: String(e.getAttribute('class')), r: e.getBoundingClientRect() }))
           .filter(({ r }) => r.height > 0 && (r.top < k.top - 1 || r.bottom > k.bottom + 1 || r.left < k.left - 1 || r.right > k.right + 1)).map(({ ad }) => ad);
       });
       expect(cikan, 'tuşun yazısı tuştan taşıyor').toEqual([]);
@@ -417,7 +393,7 @@ test.describe('tezgâh şeridi (4399)', () => {
     await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: { ...SERIT, terminal: 12 + yazilar.length * 3, fark: yazilar.length === 0 ? 3 : 0 } }));
     await ac('/uretim-terminali');
     const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
-    const sayi = terminal.locator('.tc-sp-sayi').first();
+    const sayi = terminal.locator('.tc-ie-sayi > b').first();
     await expect(sayi).toHaveText('12', { timeout: 15_000 });
     await terminal.getByRole('button', { name: '3 iyi yaz' }).click();
     await expect(sayi).toHaveText('15');
@@ -448,7 +424,7 @@ test.describe('tezgâh şeridi (4399)', () => {
       });
       await ac('/uretim-terminali');
       const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
-      const sayi = terminal.locator('.tc-sp-sayi').first();
+      const sayi = terminal.locator('.tc-ie-sayi > b').first();
       await expect(sayi).toHaveText(String(iyi), { timeout: 15_000 });
       return { yazilar, terminal, sayi };
     }

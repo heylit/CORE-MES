@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { DurusNedeni } from '../cekirdek/ayarlar.ts';
 import type { ScrapReason } from '../cekirdek/tipler.ts';
 import { TopluGiris } from './Parcalar.tsx';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
-import { DurusPenceresi, HataliPenceresi, VardiyaPenceresi, hataliIstegi, hataliLotSecimi, type HataliGirdisi } from './Pencereler.tsx';
+import { DurusPenceresi, NEDEN_KILIDI_MS, HataliPenceresi, VardiyaPenceresi, hataliIstegi, hataliLotSecimi, type HataliGirdisi } from './Pencereler.tsx';
 import { yerel } from '../cekirdek/yerel.ts';
 import type { VardiyaOzeti } from './kurallar.ts';
 
@@ -57,9 +57,26 @@ describe('Duruş nedeni penceresi (696)', () => {
     { code: 'D-01', l: 'Malzeme bekleniyor', cat: 'u', durum: 'durdu' },
     { code: 'P-01', l: 'Mola', cat: 'p', durum: 'bitti' },
   ] as unknown as DurusNedeni[];
+  // Durdur'a hızlı ikinci dokunuş pencerede neden seçmesin.
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const kilitBitsin = () => { act(() => { vi.advanceTimersByTime(NEDEN_KILIDI_MS); }); };
+  it('pencere açılır açılmaz basılan neden yazılmaz; pencere açıkken iş ya da durumu değiştiyse kaydeden bunu bilir', () => {
+    const kayit: [string, boolean][] = [];
+    const pencere = (isHali: string) => <DurusPenceresi istasyon="ORN-1" nedenler={nedenler} oneriler={[]} otomatikCagri={false} isHali={isHali} kapat={() => {}} kaydet={(r, d) => kayit.push([r.code, d])} />;
+    const r = render(pencere('A|running'));
+    const mola = () => { fireEvent.click(screen.getByRole('button', { name: /Mola/ })); };
+    mola(); act(() => { vi.advanceTimersByTime(NEDEN_KILIDI_MS - 1); }); mola();
+    expect(kayit).toEqual([]);
+    kilitBitsin(); mola();
+    r.rerender(pencere('A|stopped')); mola();
+    r.rerender(pencere('B|running')); mola();
+    expect(kayit).toEqual([['P-01', false], ['P-01', true], ['P-01', true]]);
+  });
   it('nedene tek dokunuş kaydeder; kaydet düğmesi yok', () => {
     const kayit: string[] = [];
     render(<DurusPenceresi istasyon="ORN-1" nedenler={nedenler} oneriler={[]} otomatikCagri={false} kapat={() => {}} kaydet={(r) => kayit.push(r.code)} />);
+    kilitBitsin();
     expect(screen.queryByRole('button', { name: /Duruşu kaydet/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Mola/ }));
     expect(kayit).toEqual(['P-01']);
@@ -72,6 +89,7 @@ describe('Duruş nedeni penceresi (696)', () => {
     expect(screen.getAllByRole('button', { name: /Malzeme bekleniyor/ })).toHaveLength(1);
     expect(within(screen.getByRole('group', { name: 'Bu istasyonda sık seçilen' })).getAllByRole('button').map((b) => b.querySelector('b')?.textContent)).toEqual(['Takım değişimi']);
     expect(screen.queryByRole('button', { name: /Mola/ })).toBeNull();
+    kilitBitsin();
     fireEvent.click(screen.getByRole('button', { name: 'Diğer nedenler (2)', expanded: false }));
     expect(within(screen.getByRole('group', { name: /Planlı duruş/ })).getAllByRole('button')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: /Mola/ }));

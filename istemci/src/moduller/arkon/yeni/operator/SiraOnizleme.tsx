@@ -3,6 +3,7 @@ import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../cekirdek/bicim.ts';
 import { hedefiSifirMi } from './kurallar.ts';
 import type { Is } from './tipler.ts';
+import './is-kimligi.css';
 
 // Telefonda İşler'den başka işe dokununca tam ekranın üstünde seçilen işin kısa kartı: ekrandaki iş değişmez; Dön ya da Bu işe geç. Altındaki
 // kart ve düğmeler ekrandaki işindir; seçilenin adı yazmazsa ikisi karışır.

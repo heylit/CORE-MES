@@ -4,7 +4,7 @@ import { EmirSayfasi } from '../../tiklama/emir-sayfasi.ts';
 import { baslamaSaatleri, eksiYok, kg, sayimlar } from '../../tiklama/kayitlar.ts';
 import { HAZIRLIK_ADIMI } from '../../tiklama/sahne.ts';
 import type { TiklamaSenaryosu } from '../../tiklama/sahne.ts';
-import type { Terminal } from '../../tiklama/terminal.ts';
+import { BITIR, type Terminal } from '../../tiklama/terminal.ts';
 import { firmaSec, yerPenceresiAc } from '../fason-penceresi.ts';
 
 const OKUT = 'OP 10 ekrandayken hammaddenin etiketi okutulur: "yanlış malzeme" çıkmaz';
@@ -52,7 +52,7 @@ export const z16: TiklamaSenaryosu = {
       await t.baslat();
       await t.topluGiris(4);
       await s.esit('Sunucuda OP 10', 4, async () => (await sayimlar(i, emirId))[10] ?? 0);
-      await yazmayiBekle('Bitir', t.sayfa, /\/api\/arkon\/kayitlar\/events\/ekle$/, () => basiliTut('Bitir', dugme(t.sayfa, /^Bitir/)));
+      await yazmayiBekle('Bitir', t.sayfa, /\/api\/arkon\/kayitlar\/events\/ekle$/, () => basiliTut('Bitir', dugme(t.sayfa, BITIR)));
     });
     await s.adim(GEC, async () => {
       await tikla('Sıradaki işe geç', dugme(t.sayfa, /Sıradaki işe geç/));

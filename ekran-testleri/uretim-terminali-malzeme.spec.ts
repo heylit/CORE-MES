@@ -8,7 +8,7 @@ const gorunmeyen = (page: Page, secici: string) => page.locator(secici).evaluate
   const u = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   return r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight && u !== null && (e.contains(u) || u.contains(e)) ? [] : [(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 40)];
 }));
-const TUSLAR = '.tc-akis button, .tc-ay1-f-sag button, .tc-sp-sayi, .tc-ay1-simdi button, .tc-ay1-ritim button';
+const TUSLAR = '.tc-akis button, .tc-ie-eylemler button, .tc-ie-sayi > b, .tc-ay1-simdi button, .tc-ay1-ritim button';
 // Yazısı kutusundan taşan ya da 44 pikselden küçük düğmeler.
 const bozukDugmeler = (page: Page, yer: string) => page.locator(`${yer} button`).evaluateAll((l) => l.filter((e) => (e as HTMLElement).offsetParent !== null)
   .filter((e) => { const r = e.getBoundingClientRect(); return r.height < 43.5 || r.right > window.innerWidth + 0.5 || e.scrollWidth > e.clientWidth + 1; }).map((e) => (e.textContent ?? '').trim()));
@@ -59,28 +59,36 @@ test.describe('işin malzemesi', () => {
     });
   }
 
-  // 5113: simge düğmenin kenarına dayanmaz, yanındakiyle aynı hizadadır ve "Basılı tut" yazıya binmez; panel açıkken de kapalıyken de.
+  // 5113: simge ve yazı düğmenin kenarına dayanmaz; yan yana düğmeler aynı hizada ve boydadır; panel açıkken de kapalıyken de.
   for (const [en, boy, buyuk] of [[1024, 768, false], [1180, 820, false], [1280, 800, false], [1366, 768, false], [1536, 730, false], [1706, 900, false], [1920, 1080, false], [1280, 800, true], [1706, 900, true]] as const) {
-    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: durum düğmelerinde simge ve yazı ortada, aynı hizada`, async ({ page, ac }, bilgi) => {
+    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: iş tuşlarında simge ve yazı içeride, yan yana tuşlar aynı hizada`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: en, height: boy });
       if (buyuk) await yazi130(page);
       await sahteTerminal(page);
       await ac('/uretim-terminali');
-      const dugmeler = page.locator('.tc-ay1-f-sag .tc-orblar .tc-orb');
-      await expect(dugmeler).toHaveCount(3, { timeout: 20_000 });
+      const tuslar = page.locator('.tc-ie-eylemler');
       // Çalışma hâli ayrı okunur; gelene kadar "İşi Başlat" durur ve ölçü ona ait olur.
-      await expect(dugmeler.first()).toContainText('Durdur');
-      const olc = () => dugmeler.evaluateAll((l) => {
-        const k = l.map((e) => {
-          const [d, s, y, i] = [e, e.querySelector('.tc-orb-yuz .tc-simge')!, e.querySelector('.tc-orb-etiket')!, e.querySelector('.tc-orb-ipucu')!].map((x) => x.getBoundingClientRect());
-          return { ad: (e.textContent ?? '').trim(), ust: s!.top - d!.top, alt: d!.bottom - y!.bottom, yan: Math.min(y!.left - d!.left, d!.right - y!.right), binen: y!.bottom - i!.top, ipucu: d!.bottom - i!.bottom, simge: s!.top, kayik: Math.max(...[s!, y!, i!].filter((x) => x.width > 0).map((x) => Math.abs((x.left + x.right - d!.left - d!.right) / 2))), solgun: getComputedStyle(e.querySelector('.tc-orb-yuz')!).color === 'rgb(255, 255, 255)' };
+      await expect(tuslar.getByRole('button', { name: 'Durdur' })).toBeVisible({ timeout: 20_000 });
+      const olc = () => tuslar.evaluate((k) => {
+        const dayanan = [...k.querySelectorAll('button')].flatMap((e) => {
+          const d = e.getBoundingClientRect();
+          const l = [...e.querySelectorAll('.tc-simge')].map((x) => x.getBoundingClientRect());
+          for (const t of [e, ...e.querySelectorAll('*')].flatMap((x) => [...x.childNodes]).filter((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() !== '')) {
+            const r = document.createRange(); r.selectNodeContents(t); l.push(...r.getClientRects());
+          }
+          const pay = Math.min(...l.filter((r) => r.width > 1).flatMap((r) => [r.left - d.left, d.right - r.right, r.top - d.top, d.bottom - r.bottom]));
+          return pay < 1 ? [`${(e.textContent ?? '').trim()} ${String(Math.round(pay))}`] : [];
         });
-        return k.flatMap((x) => (x.ust < 8 || Math.abs(x.ust - x.alt) > 6 || x.yan < 2 || x.binen > 1 || x.ipucu < 2 || x.kayik > 1.5 || x.solgun || Math.abs(x.simge - k[0]!.simge) > 1 ? [x] : []));
+        const kayan = ['.tc-ie-sik', '.tc-ie-seyrek'].filter((s) => {
+          const l = [...k.querySelectorAll(`${s} > *`)].map((e) => e.getBoundingClientRect());
+          return l.some((a) => l.some((b) => a !== b && Math.abs(a.top - b.top) > 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1));
+        });
+        return { dayanan, kayan };
       });
-      expect(await olc()).toEqual([]);
+      expect(await olc()).toEqual({ dayanan: [], kayan: [] });
       const kapat = page.getByRole('button', { name: 'Paneli kapat' });
-      if (await kapat.count()) { await kapat.click(); await expect(kapat).toHaveCount(0); expect(await olc(), 'panel kapalı').toEqual([]); }
+      if (await kapat.count()) { await kapat.click(); await expect(kapat).toHaveCount(0); expect(await olc(), 'panel kapalı').toEqual({ dayanan: [], kayan: [] }); }
     });
   }
 
@@ -109,12 +117,12 @@ test.describe('işin malzemesi', () => {
     await expect(isAdimi(page, 'al')).toContainText('geldi', { timeout: 20_000 });
     await page.evaluate(() => {
       for (const e of document.querySelectorAll('.tc-ay1-yer:not(.tc-ay1-kisi-kalem) .tc-ay1-yer-kod')) e.textContent = 'ORN-TORNA-UZUN-KOD-00039';
-      document.querySelector('.tc-ik-alan h2')!.textContent = 'ORN.P.UZUNKOD.00097-MM-ORN-00005-26-12-013';
+      document.querySelector('.tc-ie-kimlik h2')!.textContent = 'ORN.P.UZUNKOD.00097-MM-ORN-00005-26-12-013';
     });
     await page.waitForTimeout(300);
     expect(await ustCubukCakisanlar(page)).toEqual([]);
     expect(await gorunmeyen(page, '.tc-ay1-kabukta .tc-ay1-ust > *:not(.tc-ay1-bosluk)')).toEqual([]);
-    expect(await gorunmeyen(page, '.tc-ik-alan > *')).toEqual([]);
+    expect(await gorunmeyen(page, '.tc-ie-ad, .tc-ie-kimlik > *')).toEqual([]);
   });
 
   test('yazı %130: kaydırılmış işten açılan Malzeme en üstten başlar', async ({ page, ac }, bilgi) => {
@@ -142,7 +150,7 @@ test.describe('işin malzemesi', () => {
     test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
     await sahteTerminal(page, { target: 4 });
     await ac('/uretim-terminali');
-    const tus = page.locator('.tc-ay1-tuslar[data-hedef-doldu] > .tc-orb').first();
+    const tus = page.locator('.tc-ie-ana > .tc-orb').first();
     await expect(tus).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('.tc-ay1-yan')).toBeVisible();
     expect(await tus.evaluate((e) => { const k = e.getBoundingClientRect(); return [...e.querySelectorAll<HTMLElement>('.tc-orb-yuz, .tc-orb-etiket, .tc-orb-ipucu')].filter((c) => c.offsetParent !== null)

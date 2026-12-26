@@ -162,16 +162,16 @@ describe('kısa ileti, Geri al ve kaydırma', () => {
   it('C14: Bildirim\'de Geri al yalnız listededir; öteki sekmelerde yalnız çubuğun üstünde', async () => {
     ac([paket(61, { plan: [] })]);
     fireEvent.click(await waitFor(() => { const b = within(screen.getByRole('group', { name: 'İş eylemleri' })).getByRole('button', { name: 'İyi +1' }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b; }, { timeout: 10000 }));
-    await screen.findByRole('button', { name: 'Geri al' }, { timeout: 5000 });
-    for (const ad of ['Sıradaki', 'Resim ve ölçü', 'Bildirim']) { await git(ad); expect(screen.getAllByRole('button', { name: 'Geri al' }), ad).toHaveLength(1); }
+    await screen.findByRole('button', { name: /^Geri al/ }, { timeout: 5000 });
+    for (const ad of ['Sıradaki', 'Resim ve ölçü', 'Bildirim']) { await git(ad); expect(screen.getAllByRole('button', { name: /^Geri al/ }), ad).toHaveLength(1); }
     expect(document.querySelector('.tc-ay1-alt > .tc-ay1-geri-al')).toBeNull();
   }, 40000);
 
-  it('C11: Çağır üst çubuktayken ileti kartının yeri alttaki alandır, İşim\'de üst çubuktur; hiç iki yer olmaz', async () => {
-    ac([paket(61)]);
+  it.each([['duraklamış', 'paused', false], ['çalışan', 'running', true]] as const)('C11: Çağır üst çubuktayken ileti kartının yeri alttaki alandır, alttaki çubuktayken üst çubuktur; hiç iki yer olmaz (%s işte)', async (_ad, state, ustte) => {
+    ac([paket(61)], { state });
     const kabukta = () => [...document.querySelectorAll('.tc-ay1-yuzen-yuva')].map((e) => !!e.closest('.tc-ay1-alt'));
-    await screen.findByRole('button', { name: 'Sorun bildir' }, { timeout: 10000 });
-    expect(kabukta()).toEqual([false]);
+    await screen.findByRole('button', { name: ustte ? 'Durdur' : 'Sorun bildir' }, { timeout: 10000 });
+    expect([kabukta(), !!screen.queryByRole('button', { name: 'Çağır' })]).toEqual([[ustte], ustte]);
     for (const ad of ['Resim ve ölçü', 'Sıradaki', 'Bildirim']) { await git(ad); expect([ad, kabukta(), !!screen.queryByRole('button', { name: 'Çağır' })]).toEqual([ad, [true], true]); }
   }, 40000);
 
@@ -222,7 +222,7 @@ describe('öteki sekmede görev (C13, E3)', () => {
     ac([paket(61, { plan: [], samp: [] })]);
     const pencere = () => screen.queryByRole('dialog', { name: 'Toplu giriş' });
     const saglam = () => within(pencere()!).getByLabelText('Toplu sağlam') as HTMLInputElement;
-    fireEvent.click((await screen.findAllByRole('button', { name: /Toplu giriş/ }, { timeout: 10000 }))[0]!);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Toplu giriş' }, { timeout: 10000 }))[0]!);
     fireEvent.change(await waitFor(() => saglam()), { target: { value: '7' } });
     cevir(1180, 820);
     await waitFor(() => { expect(document.querySelector('.tc-ay1-genis')).not.toBeNull(); expect(saglam().value).toBe('7'); }, { timeout: 5000 });
@@ -236,7 +236,7 @@ describe('öteki sekmede görev (C13, E3)', () => {
     const pencereAc = async () => {
       // İşin kaydı okunana dek düğme kapalı çizilir; kapalı düğmeye basış yok sayılır.
       const dugme = await waitFor(() => {
-        const d = screen.getAllByRole('button', { name: /Toplu giriş/ })[0] as HTMLButtonElement;
+        const d = screen.getAllByRole('button', { name: 'Toplu giriş' })[0] as HTMLButtonElement;
         expect(d.disabled).toBe(false);
         return d;
       }, { timeout: 10000 });

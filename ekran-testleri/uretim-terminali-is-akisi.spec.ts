@@ -147,7 +147,7 @@ test.describe('iş akışı şeridi', () => {
       test.skip(bilgi.project.name !== 'g360', 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: en, height: boy });
       await ac(page, git);
-      const [serit, sekme, sayac] = await Promise.all(['nav.tc-akis', '.tc-ay1-alt-gezinme', '.tc-sp-sayi'].map((x) => page.locator(x).filter({ visible: true }).first().boundingBox()));
+      const [serit, sekme, sayac] = await Promise.all(['nav.tc-akis', '.tc-ay1-alt-gezinme', '.tc-ie-sayi > b'].map((x) => page.locator(x).filter({ visible: true }).first().boundingBox()));
       expect(serit!.x).toBeGreaterThanOrEqual(sekme!.x + sekme!.width - 1);
       expect(sekme!.y + sekme!.height).toBeLessThanOrEqual(sayac!.y + 1);
       await expect(page.getByRole('button', { name: /^İyi( parça)? \+1/ }).filter({ visible: true }).first()).toBeInViewport({ ratio: 1 });

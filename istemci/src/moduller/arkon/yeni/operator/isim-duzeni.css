@@ -17,7 +17,6 @@
   display: inline-flex; flex: none; align-items: center; gap: var(--b-1); min-block-size: var(--dokunma); padding-inline: var(--b-2) var(--b-3);
   border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-tam); background: var(--panel-solid); color: var(--ink); font: inherit; font-weight: 700;
 }
-.tc-ay1-dar .tc-ay1-tektus-alt > .tc-ay1-tektus-dugme[data-tur="cagri"] { padding-inline: var(--b-1); line-height: 1.1; white-space: normal; }
 /* Odaklanan kutu sabit alt bölgenin altında kalmasın. */
 .tc-ay1-dar[data-uygulama] .tc-ay1-gorunum :is(input, select, textarea) { scroll-margin-block-end: calc(var(--tc-ay1-alt-pay, var(--dokunma-ana)) + var(--b-3)); }
 /* Yan tutulan telefonda içerik solda, eylemler ve sekmeler sağda durur: alttaki alan ekranın yarısını kaplamaz. Klavye açılınca dik telefonda
@@ -46,14 +45,8 @@
   .tc-ay1-dar[data-uygulama] .tc-ay1-resim .tc-ay5-ozellik .tc-olcu-giris { position: sticky; inset-block-end: calc(-1 * var(--b-3)); padding-block-end: var(--b-3); background: var(--panel-solid); }
   .tc-ay1-dar[data-uygulama] > .tc-ay1-alt .tc-ay1-alt-gezinme { padding-block: var(--b-1) 0; }
   .tc-ay1-dar[data-uygulama] > .tc-ay1-alt .tc-ay1-alt-gezinme button { flex: 1 1 auto; min-block-size: var(--dokunma); padding: 0; white-space: nowrap; }
-  .tc-ay1-dar[data-uygulama] > .tc-ay1-alt > .tc-ay1-tektus { flex: 1 1 auto; grid-template-rows: minmax(var(--dokunma), 1fr) auto; }
-  .tc-ay1-dar[data-uygulama] .tc-ay1-tektus-genis > :is(.tc-ay1-tektus-dugme, .tc-orb) { min-block-size: var(--dokunma); }
   .tc-ay1-dar[data-uygulama] .tc-ay1-gorunum :is(input, select, textarea) { scroll-margin-block-end: var(--b-3); }
 }
-.tc-ay1-diger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
-.tc-ay1-diger > .tc-ay1-ust-yazi { flex: none; }
-/* Tek düğme: telefonda da tek satırdır, yarısı alt bölgenin arkasında kalmaz. */
-.tc-ay1-dar .tc-ay1-uretim .tc-ay1-diger > .tc-orb { flex-direction: row; gap: var(--b-2); padding: 0 var(--b-3); }
 .tc-ay1-resim-isi { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-2); margin: 0; font-size: var(--yazi-s); color: var(--muted); }
 .tc-ay1-resim-isi b { color: var(--ink); }
 .tc-ay1-ust-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
