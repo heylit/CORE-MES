@@ -261,6 +261,46 @@ describe('CalismaYazici', () => {
     expect(yazmalar).toHaveLength(1);
   });
 
+  describe('başka sayfa satırını taşıyan yazma', () => {
+    const SATIR = { id: 'dis-4', ne: 'Başka sayfada değişti: Siparişler', ayrinti: '', kim: '', t: 1, isler: ['*'], geri: null };
+    const bayat = () => ({ calisma: calisma({ dataVer: 4 }) });
+
+    it('kayıt yalnız o satırla ilerlediyse iki sürüm aynı plandır; kişinin değişikliği de gittiyse ya da sonradan başka yazma olduysa değildir', async () => {
+      const { y, yazmalar } = kur(bayat());
+      expect(y.kaynakDegisikliginiYaz(SATIR)).toBe(true);
+      expect(await y.kaydet()).toBe(8);
+      expect(yazmalar).toHaveLength(1);
+      expect(y.yalnizDisSatirMi(7, 8)).toBe(true);
+      expect(y.yalnizDisSatirMi(6, 8)).toBe(false);
+      y.degistir('a', (t) => { t.pref.a = 1; });
+      expect(await y.kaydet()).toBe(9);
+      expect([y.yalnizDisSatirMi(7, 9), y.yalnizDisSatirMi(8, 9), y.yalnizDisSatirMi(7, 8)]).toEqual([false, false, false]);
+
+      for (const sessiz of [false, true]) {
+        const k = kur(bayat());
+        k.y.kaynakDegisikliginiYaz(SATIR);
+        k.y.degistir('a', (t) => { t.pref.a = 1; }, { sessiz });
+        expect(await k.y.kaydet()).toBe(8);
+        expect(k.y.yalnizDisSatirMi(7, 8)).toBe(false);
+      }
+    });
+
+    it('yazma düşüp yeniden denenince de ayrım korunur', async () => {
+      for (const kisiDegisti of [false, true]) {
+        let dus = true;
+        const { y } = kur(bayat(), async (g) => {
+          if (dus) { dus = false; throw new ApiHatasi(500, { kod: 'SUNUCU', mesaj: 'x' }); }
+          return { kayit: { anahtar: g.anahtar, bicim: 'json', deger: g.deger, surum: (g.beklenenSurum ?? 0) + 1 } };
+        });
+        y.kaynakDegisikliginiYaz(SATIR);
+        if (kisiDegisti) y.degistir('a', (t) => { t.pref.a = 1; });
+        expect(await y.kaydet()).toBeNull();
+        expect(await y.kaydet()).toBe(8);
+        expect(y.yalnizDisSatirMi(7, 8)).toBe(!kisiDegisti);
+      }
+    });
+  });
+
   it('kaydet çatışmada (409) null verir, yazma durur ve çatışma her zamanki gibi bildirilir', async () => {
     const { y, yazmalar, uyarilar } = kur({}, async () => { throw new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'eski' }); });
     y.degistir('a', (t) => { t.pref.a = 1; });

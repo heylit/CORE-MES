@@ -71,10 +71,11 @@ export async function calismayiGonder(a: {
   const { calismaSurumu, taslakSurumu, planSurumu } = a.gorulen;
   const yazilan = await a.komut.kaydet();
   if (yazilan === null) throw new GonderHatasi(`${bas}: çalışma kaydedilemedi; sayfayı yenileyip yeniden deneyin.`);
-  if (yazilan !== calismaSurumu) throw new GonderHatasi(ESKI_LISTE, 'eski');
+  // Başka sayfadaki değişikliğin satırını bu kayıt kendisi yazmıştır: araya giren yoktur, kişinin gördüğü liste geçerlidir.
+  if (yazilan !== calismaSurumu && a.komut.yalnizDisSatirMi?.(calismaSurumu, yazilan) !== true) throw new GonderHatasi(ESKI_LISTE, 'eski');
   const yol = a.hedef === 'canli' ? '/plan/planlama-calismasi/canliya-al' : '/plan/planlama-calismasi/onaya-gonder';
   const govde = {
-    ad: a.ad, calismaSurumu, ...(taslakSurumu === null ? {} : { taslak: { surum: taslakSurumu } }), planSurumu, not: a.not,
+    ad: a.ad, calismaSurumu: yazilan, ...(taslakSurumu === null ? {} : { taslak: { surum: taslakSurumu } }), planSurumu, not: a.not,
     ...(a.hedef === 'canli' ? { dortSaatGerekcesi: a.dortSaatGerekcesi ?? null, ...(a.kapaliSaatKabul?.length ? { kapaliSaatKabul: a.kapaliSaatKabul } : {}) } : {}),
   };
   let g: CalismaGonderSonucu;
