@@ -111,6 +111,27 @@ describe('stok: sepetten alınan yoldaki mal (gerçek PostgreSQL)', { timeout: 1
     await tamam(yollar['Taşı']());
     assert.equal(await kalan(), 12.5);
   });
+  test('aynı göz ve lottan iki yeri seçili satır serbesti birlikte aşamaz', async () => {
+    const parti = await gir('17.5');
+    await ekle('3', { konum: goz, parti });
+    // Aynı yerden ikinci satır ancak isteğe bağlıyken ayrı durur; bağsızı ilk satıra eklenir.
+    await o().sahip.sorgu("WITH i AS (INSERT INTO stok_malzeme_istegi (no, kaynak_kimligi, malzeme_id, miktar, kisi_id) SELECT 'MI-ORN-5244', 'mi-orn-5244', malzeme_id, 3, kisi_id FROM stok_sepet_satiri RETURNING id) UPDATE stok_sepet_satiri SET istek_id = (SELECT id FROM i)");
+    await ekle('3', { konum: goz, parti });
+    assert.deepEqual(await sepette(), [3, 3]);
+    await tamam(yolla('12.5', parti));
+    ret(await yollar['Taşı']({ eksiOnay: true }), /yoldaki teslime/);
+    assert.equal(await kalan(), 17.5);
+  });
+  test('tarihi geçmiş lotun yoldaki teslimi, yeri seçilmemiş satırın eksi onayını kapatmaz', async () => {
+    const eski = await gir('10');
+    await gir('4');
+    await ekle('6');
+    await tamam(yolla('5', eski));
+    await o().sahip.sorgu("INSERT INTO stok_parti_son_kullanma (parti_id, son_kullanma, kisi_id) SELECT $1, '2000-01-01', min(id) FROM kisi", [eski]);
+    const ilk = await yollar['Taşı']();
+    assert.equal(ilk.durum, 409, JSON.stringify(ilk.govde));
+    assert.match(ilk.govde.mesaj ?? '', /mevcut 4/);
+  });
   test('sepette iki malzeme varken ret yoldaki malzemeyi ve gözü yazar; onay istenmez, öteki de taşınmaz', async () => {
     const eskiHm = yer.hm;
     await gir('1');
