@@ -170,7 +170,7 @@ const IS_ALANLARI = `id, tarih, tur, alis_noktasi_id AS "alisNoktasiId", birakis
   to_char(birakis_en_erken, 'HH24:MI') AS "birakisEnErken", to_char(birakis_en_gec, 'HH24:MI') AS "birakisEnGec",
   belge_no AS "belgeNo", aciklama, sabit_arac_id AS "sabitAracId", iptal_edildi IS NOT NULL AS "iptalEdildi",
   istenen_tarih AS "istenenTarih", durum, surum,
-  (SELECT count(DISTINCT d.plan_id)::int FROM sevkiyat_plan_duragi d WHERE d.is_id = sevkiyat_isi.id AND d.sonuc = 'yapilamadi') AS "yapilamadiSayisi",
+  (SELECT count(DISTINCT (d.plan_id, d.arac_id, d.sefer_no))::int FROM sevkiyat_plan_duragi d WHERE d.is_id = sevkiyat_isi.id AND d.sonuc = 'yapilamadi') AS "yapilamadiSayisi",
   (SELECT d.sonuc_notu FROM sevkiyat_plan_duragi d WHERE d.is_id = sevkiyat_isi.id AND d.sonuc = 'yapilamadi' ORDER BY d.sonuc_zamani DESC LIMIT 1) AS "sonNot",
   (SELECT max(p.tarih) FROM sevkiyat_plan_duragi d JOIN sevkiyat_plani p ON p.id = d.plan_id WHERE d.is_id = sevkiyat_isi.id AND d.sonuc = 'yapilamadi') AS "sonYapilamadiTarihi"`;
 
