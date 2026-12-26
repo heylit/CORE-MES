@@ -30,7 +30,7 @@ export const rehber: readonly SayfaRehberi[] = [
     sinirlar: [
       'Teklif ve sipariş işlemleri ile onay ayrı yetkilerdir; ayar açıksa kararı veren onaylayamaz.',
       'Siparişe geçmek için onaylı karar gerekir.',
-      'Onayı kaldırılan talep yeniden onaylanana kadar teklif ve sipariş adımları durur; teklifler silinmez. Sipariş verilmişse önce onu "Düzenlemeye aç" ile kaldırın.',
+      'Onayı kaldırılan talep yeniden onaylanana kadar teklif ve sipariş adımları durur; teklifler silinmez. Sipariş verilmişse önce talebin teklif sayfasında "Düzenlemeye aç" ile onu kaldırın.',
       '"Teslim alındı" elle yazılmaz; stoktaki mal kabulden gelir.',
     ],
     sozcukler: ['teklif', 'sipariş', 'tedarikçi', 'onay', 'fason', 'alım'],
