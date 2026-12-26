@@ -49,6 +49,8 @@ export function SayacKarti({ is, hatali, yanEtiket, birim, etiket, cevrim, not =
   const t = tempo(sureler, plan), biter = biterAni(simdi, kalan, t, is.state === 'running');
   const yuzde = !hedef ? 0 : Math.min(100, (is.good / hedef) * 100);
   const govde = <><b>{sayi(is.good)}</b><span>/ {hedef === null ? '—' : sayi(hedef)} {birim}</span></>;
+  // Dar yerde yalnız ne geri alınacağı yazar; ayrıntısı durum bandındadır.
+  const geriBas = geriAl?.metin.split(' · ')[0] ?? '', geriAyrinti = geriAl?.metin.slice(geriBas.length) ?? '';
   const olculer: { ad: string; deger: string; not?: string; uyari?: boolean }[] = [
     { ad: 'Kalan', deger: kalan === null ? '—' : sayi(kalan) },
     { ad: yanEtiket, deger: hatali === null ? '—' : sayi(hatali), uyari: (hatali ?? 0) > 0 },
@@ -59,7 +61,7 @@ export function SayacKarti({ is, hatali, yanEtiket, birim, etiket, cevrim, not =
     <section className="tc-ie-sayac" aria-label="Sayım"><div className="tc-ie-sayac-ic">
       <div className="tc-ie-ust">
         {duzelt ? <button type="button" className="tc-ie-sayi" onClick={duzelt} title="Dokun: sayıyı düzelt" aria-label={`${etiket} ${sayi(is.good)}, sayıyı düzelt`}>{govde}</button> : <div className="tc-ie-sayi">{govde}</div>}
-        {geriAl ? <button type="button" className="tc-ie-geri" onClick={geriAl.yap} aria-label={`Geri al: ${geriAl.metin} · ${geriAl.is}`}><b><Simge ad="rotate" boyut="k" />Geri al</b><small>{geriAl.metin}</small><small data-ayni={geriAl.is === is.no || undefined}>{geriAl.is}</small></button> : null}
+        {geriAl ? <button type="button" className="tc-ie-geri" onClick={geriAl.yap} aria-label={`Geri al: ${geriAl.metin} · ${geriAl.is}`}><b><Simge ad="rotate" boyut="k" />Geri al</b><small>{geriBas}{geriAyrinti === '' ? null : <span>{geriAyrinti}</span>}</small><small data-ayni={geriAl.is === is.no || undefined}>{geriAl.is}</small></button> : null}
       </div>
       {not === null ? null : <p className="tc-ie-not" role="status" data-uyari={not.uyari || undefined}><Simge ad={not.uyari ? 'alert' : 'flag'} boyut="k" /><span>{not.metin}</span></p>}
       <span className="tc-ie-cubuk" {...(hedef === null ? { 'aria-hidden': true } : { role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.floor(yuzde), 'aria-label': `${etiket} ilerlemesi` })}>

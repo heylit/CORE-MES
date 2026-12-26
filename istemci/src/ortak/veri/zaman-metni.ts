@@ -20,6 +20,9 @@ const yaz = (iso: string | null, bicim: (p: NonNullable<ReturnType<typeof parcal
 // Liste ve kartlarda: '19.10 14:05'.
 export const zamanMetni = (iso: string | null): string => yaz(iso, (p) => `${p.gun}.${p.ay} ${p.saat}`);
 
+// Telefondaki kısa kayıtta: bu yılın anı yılsız ('19.10 14:05'), başka yılınki yılıyla; yılı yazmayan tarih hep bu yılındır.
+export const kisaAnMetni = (iso: string | null): string => (iso !== null && parcalar(iso)?.yil !== tesisSaati(Date.now()).slice(0, 4) ? tarihSaatMetni(iso) : zamanMetni(iso));
+
 export const saatMetni = (iso: string | null): string => yaz(iso, (p) => p.saat);
 
 // Belge ve ayrıntıda: '19.10.2026 14:05'.

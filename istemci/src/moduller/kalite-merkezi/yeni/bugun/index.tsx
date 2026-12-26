@@ -98,7 +98,7 @@ const SUTUNLAR: Sutun<BugunSatiri>[] = [
 ];
 
 // Atölye modu düğmesi ve tercihi kabuktadır; Bugün'de özet şeridi gizlenir (uygulamadaki gibi).
-export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
+export function Bugun({ veri, yetki, git, atolye, ustDugmeler }: EkranOzellikleri) {
   const gezin = useNavigate();
   const [onaylanan, onaylananYaz] = useState<FormKaydi | null>(null);
   const istemci = useQueryClient();
@@ -283,11 +283,12 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
       <SayfaBasligi
         baslik="Kalite işleri" simge="bell"
         alt={`${tarihMetni()}${alinamayan ? ', bekleyen işlerin bir kısmı alınamadı' : gelmeyen.size > 0 ? '' : satirlar.length ? `, ${String(satirlar.length)} iş bekliyor` : ', bekleyen iş yok'}`}
+        ek={ustDugmeler}
       />
       {yetki.yaz && (
         <section className="tc-km1-kisayollar" aria-label="Hızlı işler">
           {kisayollar.map((k) => (
-            <button key={k.anahtar} type="button" className="tc-km1-kisayol" onClick={k.yap}>
+            <button key={k.anahtar} type="button" className="tc-km1-kisayol" title={k.alt} onClick={k.yap}>
               <Simge ad={k.simge} />
               <b>{k.baslik}</b>
               <small>{k.alt}</small>

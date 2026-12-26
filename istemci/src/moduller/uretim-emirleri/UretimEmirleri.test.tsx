@@ -568,10 +568,12 @@ describe('UretimEmirleri "Yazılamayan sayım" sütunu (4761)', () => {
     expect(istekler.filter((i) => i.yol.startsWith('/smartes/emir-durumlari')).map((i) => i.yol)).toEqual(['/smartes/emir-durumlari?emir=3']);
   });
 
-  it('telefon kartında ipucu yerine bütün adımlar tam nedeniyle yazar', async () => {
+  it('telefonda "Ayrıntı"da ipucu yerine bütün adımlar tam nedeniyle yazar', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)', media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     sunucuKur(GOREN, yollar([takili(1)]));
     ac(ekran, '/uretim-emirleri');
+    await screen.findByText('Yazılamayan sayım');
+    fireEvent.click(screen.getByRole('button', { name: 'Ayrıntı: EM-1' }));
     const bag = await screen.findByRole('link', { name: /OP 40/ });
     expect([...bag.children].map((x) => x.textContent)).toEqual(TAM.split('\n'));
   });

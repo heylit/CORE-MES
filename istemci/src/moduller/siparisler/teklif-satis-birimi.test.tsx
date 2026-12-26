@@ -135,6 +135,28 @@ describe('4341: teklif kaleminde satış birimi', () => {
   });
 });
 
+// 5254: sunucu iskontoyu kalemin birimindeki fiyattan (dört ondalık) düşer; form setin fiyatından düşse kuruş ayrılırdı.
+describe('5254: satış birimli kalemde iskontolu tutar', () => {
+  it('Teklif ver penceresi verilecek teklifin tutarını yazar', async () => {
+    sunucuKur(FIYATCI);
+    ac('/siparisler/teklifler/21/teklif-ver');
+    fireEvent.change(await screen.findByLabelText(/^ORN Mil birim fiyat/), { target: { value: '1,02' } });
+    fireEvent.change(await screen.findByLabelText('İskonto (%)'), { target: { value: '7' } });
+    expect(within(screen.getByLabelText('Tutar')).getByText('3,80 TRY')).toBeTruthy();
+  });
+
+  it('yeni teklif formu verilecek teklifin tutarını yazar', async () => {
+    sunucuKur(FIYATCI);
+    ac('/siparisler/teklifler/yeni');
+    fireEvent.change(await screen.findByLabelText(/^Kalem 1 tanım/), { target: { value: 'ORN Mil' } });
+    fireEvent.change(await screen.findByLabelText(/^Kalem 1 satış birimi/), { target: { value: '4' } });
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar \(Set\)/), { target: { value: '1000' } });
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 birim fiyat/), { target: { value: '12,34' } });
+    fireEvent.change(screen.getByLabelText('İskonto (%)'), { target: { value: '7' } });
+    expect(within(screen.getByLabelText('Tutar')).getByText('11.476,00 TRY')).toBeTruthy();
+  });
+});
+
 describe('4341: sürüm farkı ve form satış biriminde', () => {
   const surum = (no: number, temel: string, girilen: string | null): TeklifSurumuCevabi => ({
     surumNo: no, iskontoOrani: '0.00', teslimGun: 14, terminTarihi: null, odemeKosulu: null, gecerlilik: null, aciklama: null, olusturma: '2026-10-02T09:00:00+03:00',

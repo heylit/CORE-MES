@@ -75,7 +75,9 @@ export function KaliteRozeti({ durum }: { durum: KaliteDurumu | undefined }) {
 }
 
 // Sabit sayfa açıklaması telefonda iki satırda kesilir (stok.css); içinde iş kuralı olduğundan "Devamı" tamamını açar.
+// Bilgisayarda uzun metin (data-uzun) düğmelerin yanına sıkışmaz, altlarında tam genişlikte durur.
 // Düğme yalnız metin gerçekten kesildiyse çıkar. Kaydın kendi bilgisi (miktar, irsaliye no) `alt`ta kalır ve kesilmez.
+const YANA_SIGAN_HARF = 90;
 function Aciklama({ metin }: { metin: ReactNode }) {
   const p = useRef<HTMLParagraphElement>(null);
   const kimlik = useId();
@@ -93,7 +95,7 @@ function Aciklama({ metin }: { metin: ReactNode }) {
   }, [acik, metin]);
   return (
     <>
-      <p ref={p} id={kimlik} className="tc-stok-alt tc-stok-aciklama" data-acik={acik || undefined}>{metin}</p>
+      <p ref={p} id={kimlik} className="tc-stok-alt tc-stok-aciklama" data-acik={acik || undefined} data-uzun={(typeof metin === 'string' && metin.length > YANA_SIGAN_HARF) || undefined}>{metin}</p>
       {(kesik || acik) && (
         <button type="button" className="tc-stok-bag tc-stok-aciklama-dugme" aria-expanded={acik} aria-controls={kimlik} onClick={() => setAcik(!acik)}>
           {acik ? 'Kısalt' : 'Devamı'}

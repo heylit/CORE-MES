@@ -1,12 +1,16 @@
 /* TMI içinde yerleşim: Satın Alma Merkezi içerik alanının tamamını kaplar ve kendi kaydırma kutusu olur (önizlemedeki gibi).
    Prototipin kendi menü sütunu yok: ikinci menüyü kabuk çizer. */
-.sa-kok { margin: calc(-1 * var(--b-5)); height: calc(100% + 2 * var(--b-5)); overflow: auto; }
+/* Konumlu: içindeki mutlak konumlu gizli yazılar bu kutuda kalır; konumsuzken sayfayı da uzatıyor, telefonda iki kaydırma oluyordu (5266). */
+.sa-kok {
+  position: relative; margin: calc(-1 * var(--sayfa-ust-pay, var(--b-5))) calc(-1 * var(--b-5)) calc(-1 * var(--b-5));
+  height: calc(100% + var(--sayfa-ust-pay, var(--b-5)) + var(--b-5)); overflow: auto;
+}
 .sa-kok .app { min-height: 100%; grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 767px) {
   .sa-kok { margin: calc(-1 * var(--b-4)); height: calc(100% + 2 * var(--b-4)); }
 }
 /* Pencere kökü sayfanın gövdesindedir (bagla.ts); stil kökü olarak yalnız değişken ve yazı taşır, yer kaplamaz. */
-.sa-kok.sa-pencere-kok, .sa-kok.sa-pencere-kok:empty { margin: 0; height: auto; overflow: visible; background: none; }
+.sa-kok.sa-pencere-kok, .sa-kok.sa-pencere-kok:empty { position: static; margin: 0; height: auto; overflow: visible; background: none; }
 
 /* Paylaştırma, "Karşılaştır ve karar ver" içinde açık durur (kullanıcı kararı); başlığı bölüm içi alt başlıktır. */
 .sa-kok .sa-paylastir { margin-top: var(--b-4); scroll-margin-top: var(--b-3); }
