@@ -19,7 +19,7 @@ export function YerSecimi({ istasyonlar, istasyon, bagla, kapat }: {
       </>
     )}>
       <div className="tc-ay1-yer-bagla">
-        <p className="tc-ay1-soluk">Bu cihaz seçtiğin istasyonun bütün işlerini gösterir. Makineyi operatör her iş için seçer.</p>
+        <p className="tc-ay1-soluk">Bu cihaz seçilen istasyonun bütün işlerini gösterir. Makineyi operatör her iş için seçer.</p>
         <div className="tc-ay1-yer-liste" role="radiogroup" aria-label="İstasyon">
           {istasyonlar.map((x) => (
             <button key={x.id} type="button" role="radio" aria-checked={x.id === secili} className="tc-ay1-yer-oge" data-secili={x.id === secili ? '' : undefined} onClick={() => seciliYaz(x.id)}>

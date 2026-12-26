@@ -1312,6 +1312,8 @@ export interface BolmeDurumu {
   birlesenGelen?: number;
   // Bu adımı kendisi yapıp emre katılmış kolların adedi: emir adedindedir ama burada işlenmez (4694, katilaninYaptigi).
   katilanYapti?: number;
+  // 5192: o kolların getirdiği sağlam (katilaninGetirdigi): kabul edilen, rework'ten dönen ya da kolda biten parça.
+  katilanGetirdi?: number;
   // Bölünen adımda sayılmış adet (sağlam, hurda, karar bekleyen, red), parça: çalışan adımda üretilen bölünemez (kart #125, Soru 121 a).
   bolunenIslenen?: number;
   // 5069: adedi parça olan kollar; katilanYapti onların bu adımda yapmadığını mamulle içerir.
@@ -1426,11 +1428,15 @@ export function ustKaydinOzeti(partiler: readonly { durum: string; birlesti: boo
   return { parti: sayilan.length, adet: sayilan.reduce((t, p) => t + p.adet, 0) };
 }
 
+// Bölünen (çalışan) adımda sayılmış adet. Sıfırsa o adımın işi bütünüyle partilerdedir: makine, kişi ve istasyonu partiler alır.
+export function bolunendeSayilan(d: BolmeDurumu, adimSira: number): number {
+  const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
+  return bolunen === undefined || bolunen.durum === 'bekliyor' ? 0 : Math.max(d.bolunenIslenen ?? 0, 0);
+}
+
 // Bölünen adımda dağıtılacak adet: elde kalan, o adımda sayılmış olan (çalışan adım) düşülerek.
 export function dagitilacakAdet(d: BolmeDurumu, adimSira: number): number {
-  const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
-  const islenen = bolunen === undefined || bolunen.durum === 'bekliyor' ? 0 : Math.max(d.bolunenIslenen ?? 0, 0);
-  return Math.max(Math.floor((eldekiParca(d, adimSira) - islenen) / adimCarpani(d, adimSira) + 1e-9), 0);
+  return Math.max(Math.floor((eldekiParca(d, adimSira) - bolunendeSayilan(d, adimSira)) / adimCarpani(d, adimSira) + 1e-9), 0);
 }
 
 export function dagitimIhlali(d: BolmeDurumu, adimSira: number, adetler: readonly number[]): string | null {
@@ -1447,11 +1453,10 @@ export function dagitimIhlali(d: BolmeDurumu, adimSira: number, adetler: readonl
   return toplam === hedef ? null : dagitimToplamIletisi(hedef, toplam);
 }
 
-// Dağıtımdan sonra ana emrin adedi ve üst kayıt olup olmadığı: bölünen adımda sayılmış adet ana emirde üretilmeye devam eder.
+// Dağıtımdan sonra ana emrin adedi ve üst kayıt olup olmadığı: bölünen adımda sayılmış adet ve emre katılmış kolun getirdiği parça hiçbir
+// partiye girmez, ana emirde üretilmeye devam eder (5192). Kolu hurdayla kapanan ana üst kayıttır: üretecek parçası yoktur.
 export function dagitimSonrasiAna(d: BolmeDurumu, adimSira: number, toplam: number): { adet: number; ustKayit: boolean } {
-  const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
-  const islenen = bolunen === undefined || bolunen.durum === 'bekliyor' ? 0 : Math.max(d.bolunenIslenen ?? 0, 0);
-  return { adet: d.adet - toplam, ustKayit: islenen === 0 };
+  return { adet: d.adet - toplam, ustKayit: bolunendeSayilan(d, adimSira) === 0 && (d.katilanGetirdi ?? 0) <= 0 };
 }
 
 export interface BirlestirmeTarafi {
@@ -1829,6 +1834,10 @@ export const katilmaIhlali = (durum: EmirDurumu, calisma: CalismaDurumu, acikVar
 // Katılmış kolların bu adımda kendilerinin yaptığı adet (bölündüğü adım dahil, katıldığı adım hariç).
 export const katilaninYaptigi = (katilanlar: readonly KatilanKol[], sira: number): number =>
   katilanlar.reduce((t, k) => t + (k.ilkSira <= sira && sira < k.katilmaSira ? k.adet : 0), 0);
+// 5192: bu adımı kendisi yapıp emre katılmış kolların getirdiği sağlam; hurda ve red ile kapanan kol bir şey getirmez.
+export const katilaninGetirdigi = (kollar: readonly KatilanKol[], parcaKollari: readonly ParcaKolu[], sira: number): number =>
+  kollar.reduce((t, k) => t + (k.adimKaybi !== true && k.ilkSira <= sira && sira < k.katilmaSira ? Math.max(0, k.adet - k.kayip) : 0), 0)
+  + parcaKollari.reduce((t, k) => t + (k.gelir && k.sira === sira ? (k.cikan ?? 0) / k.carpan : 0), 0);
 
 // Her adımın işleyeceği adet: taban (emir adedi ve bu adımı birlikte yapan kollar) önceki bitmiş adımın kaybı kadar azalır. Kayıp,
 // bitmiş adımın tabanı ile sağlamı arasındaki farktır ve bitmemiş adımlardan sonrakilere taşınır; adet tabanı aşmaz (deneme "sonraki

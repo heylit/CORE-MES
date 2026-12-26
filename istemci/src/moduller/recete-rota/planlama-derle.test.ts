@@ -21,8 +21,10 @@ describe('planlama menüsü', () => {
     }
     // Motor ('plan') menüde değildir, Kokpit'in Diğer menüsünden açılır (4246); kanban ve stüdyo eski görünümlerdir.
     expect(islemi.has('plan')).toBe(false);
-    // Eski üç sipariş ekranının yerine Satış siparişleri geçti (5121): adresleri o maddeye, maliyetli olanınki maliyet görünümüne yönlenir.
-    const yerine = (a: string): string => (a === 'ysiparis' || a === 'sevkiyat' ? 'siparisler' : a === 'denge' ? 'siparis-maliyeti' : a);
+    // Eski üç sipariş ekranının yerine Satış siparişleri, malzeme, termin ve fason ekranlarının yerine Malzeme ve fason geçti (5121): adresleri
+    // o maddelere, maliyetli olanınki maliyet görünümüne yönlenir.
+    const YERINE: Readonly<Record<string, string>> = { ysiparis: 'siparisler', sevkiyat: 'siparisler', denge: 'siparis-maliyeti', malzplan: 'malzeme', terminler: 'malzeme', fasonplan: 'malzeme' };
+    const yerine = (a: string): string => YERINE[a] ?? a;
     for (const a of PLANLAMA_ANAHTARLARI.filter((x) => x !== 'kanban' && x !== 'studio' && x !== 'plan')) {
       expect(islemi.get(yerine(a)), a).toBe(MALIYET_ANAHTARLARI.includes(a) ? MALIYET_ISLEMI : PLANLAMA_ISLEMI);
     }

@@ -70,7 +70,7 @@ describe("4246 Kokpit geçişleri", () => {
 
   it("Malzeme ve fason terminleri: kalemin açılımındaki S1 Kokpit'te seçeneği kalemi bekleyen siparişi seçili açar", async () => {
     sunucuKur(YONETICI, siparisKaydi());
-    ac('/plan/terminler');
+    ac('/plan/malzeme?eski=terminler');
     await parca('terminler');
     fireEvent.click(screen.getAllByRole('button', { name: /^S1\.a2, / })[0]!);
     fireEvent.click(screen.getByRole('button', { name: /^S1 Kokpit'te/ }));
@@ -95,7 +95,7 @@ describe('4246 Kokpit geçişleri (maliyet verisi)', () => {
 
   it("Fason: fasoncu günü açılımındaki S1 Kokpit'te seçeneği Kokpit'i S1 seçili açar", async () => {
     sunucuKur(PLANLAMACI, maliyetKaydi());
-    ac('/plan/fasonplan');
+    ac('/plan/malzeme?eski=fasonplan');
     fireEvent.click(await screen.findByRole('button', { name: /^Deneme kaplama, 05\.01 Pzt: 1 iş fasoncuda/ }, BEKLE));
     fireEvent.click(within(screen.getByRole('region', { name: 'Deneme kaplama · 05.01 Pzt' })).getByRole('button', { name: /^S1 Kokpit'te/ }));
     expect(verilenSiparis()).toBe('S1');

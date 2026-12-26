@@ -9,9 +9,9 @@ import type { Pkg, Result, User } from '../../../../../../arkon/shared/model.ts'
 import { Dugme, IsaretKutusu, OnayPenceresi, Simge } from '../../../../ortak/arayuz/index.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { dakikaMetni, gunAySaat, sayi } from '../cekirdek/bicim.ts';
-import { istasyonBul, istasyonListesi, makineBul, tabletIstasyonu } from '../cekirdek/tesis.ts';
+import { acilanIstasyon } from '../cekirdek/gecici-istasyon.ts';
+import { istasyonBul, istasyonListesi, makineBul } from '../cekirdek/tesis.ts';
 import { suankiDurus } from '../cekirdek/vardiya.ts';
-import { yerel } from '../cekirdek/yerel.ts';
 import { useArkon, useBelgeler, useSimdi } from '../veri/baglam.ts';
 import {
   KART_DURUMLARI, OPTYPE_ADLARI, baskaIstasyonUyarisi, kalanMs, kartDurumu, sahaHedefReddi, seritSirala, takvimle, tasimaPlani, terminCoz, tmiIsi, type SahaHedefi, type Tahmin,
@@ -125,7 +125,7 @@ function IsEmirleri() {
   const R = Object.fromEntries(rs.liste.map((r) => [r.id, r]));
   const bitti = (p: Pkg) => R[p.id]?.state === 'done';
   // Telefonda şeritler alt alta durur; tabletin ya da kişinin istasyonu en üstte, aranmadan görünür.
-  const kendi = dar ? (tabletIstasyonu(ayarlar.tesis, yerel.oku<string>('station'), kisi, yetkiVar('prod.station')) || null) : null;
+  const kendi = dar ? (acilanIstasyon(ayarlar.tesis, kisi, yetkiVar('prod.station')) || null) : null;
   const seritler = istasyonListesi(ayarlar.tesis).filter((s) => !wc || s.wc === wc)
     .sort((a, b) => Number(b.id === kendi) - Number(a.id === kendi));
   const bilinen = new Set(istasyonListesi(ayarlar.tesis, true).map((s) => s.id));

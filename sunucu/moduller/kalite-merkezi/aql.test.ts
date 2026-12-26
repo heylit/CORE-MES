@@ -7,7 +7,9 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { aqlPlani as ekranPlani, gecisDurumu, SEVIYELER } from '../../../istemci/src/moduller/kalite-merkezi/yeni/aql.ts';
 import type { Lot } from '../../../istemci/src/moduller/kalite-merkezi/yeni/tipler.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
-import { lotKarariYaz, muayenePlaniOner } from './disari.ts';
+import type { Db } from '#cekirdek/db.ts';
+import { lotKarariYaz, muayenePlaniOner, topluMuayeneOkumasi } from './disari.ts';
+import type { MuayenePlaniSonucu } from './servis.ts';
 import type { LotKarariIstegi } from './disari.ts';
 import {
   AQL_DEGERLERI, AQL_NORMAL, AQL_SEVIYELERI, AQL_SIKI, AQL_YUZDE_YUZ, aqlPlani, lotAnahtari, lotIstegiReddi, lotKarari, lotSikiligi, muayenePlani, siradakiLotNo, varsayilanAqlAyari,
@@ -162,5 +164,34 @@ describe('Kalite Merkezi lot kararı (564 6 a, gerçek PostgreSQL)', () => {
     await o().vt.tx((db) => lotKarariYaz(db, muayeneci, istek({ kaynakAnahtari: 'n:1', parcaNo: 'P-NOR', yenidenSunum: true, bulunan: { Kritik: null, Majör: 9, Minör: null } })));
     const normal = await o().vt.tx((db) => muayenePlaniOner(db, { parcaNo: 'P-NOR', N: 500, ayar: null, yenidenSunum: true }));
     assert.equal('plan' in normal ? normal.plan.siddet : null, AQL_NORMAL, 'durdurulmamış parçada olağan sıkılık');
+  });
+
+  // 5193: paket listesi ayarı ve lotları bir kez okur; parçaların sıkılığı birbirine karışmaz, sonraki liste yeni lotu görür.
+  test('5193 toplu okumayla plan: normal, sıkı, durdurulmuş ve yeniden başlatılmış parça kendi planını alır; bellek listeyle biter', async () => {
+    const lot = (parca: string, no: number, ek: Record<string, unknown>) => o().vt.tx((db) => sorgular.yaz(
+      db, 'lot', `orn-5193-${parca}-${String(no)}`, { anahtar: `${parca}|IC`, no: `ORN-${String(no).padStart(3, '0')}`, tarih: '2026-01-01', ...ek }, muayeneci.id));
+    const retler = async (parca: string, n: number) => { for (let i = 1; i <= n; i += 1) await lot(parca, i, { karar: 'Ret' }); };
+    await o().vt.tx((db) => sorgular.yaz(db, 'settings', 'genel', { seviye: 'I', kritik: '0.10', major: '0.65', minor: '1.5' }, muayeneci.id));
+    await retler('ORN-SIKI', 2);
+    await retler('ORN-DUR', 7);
+    await retler('ORN-YENI', 7);
+    await lot('ORN-YENI', 8, { tip: 'reset' });
+    const siddet = (x: MuayenePlaniSonucu) => ('plan' in x ? [x.plan.siddet, x.plan.N, x.plan.ayar.seviye] : Object.keys(x));
+    const liste = (db: Db) => {
+      const okuma = topluMuayeneOkumasi(db);
+      const plan = (parcaNo: string, N: number, ek: { yenidenSunum?: true; aqlKurali?: { seviye: string; kr: string; mj: string; mn: string } } = {}) => muayenePlaniOner(db, { parcaNo, N, ayar: null, aqlKurali: null, ...ek }, okuma);
+      return async () => [
+        await plan('ORN-NORMAL', 500), await plan('ORN-SIKI', 500), await plan('ORN-SIKI', 80), await plan('ORN-DUR', 500), await plan('ORN-DUR', 480, { yenidenSunum: true }), await plan('ORN-YENI', 500),
+        await plan('ORN-NORMAL', 500, { aqlKurali: { seviye: 'III', kr: AQL_YUZDE_YUZ, mj: '2.5', mn: '4.0' } }),
+      ].map(siddet);
+    };
+    const beklenen = [
+      [AQL_NORMAL, 500, 'I'], [AQL_SIKI, 500, 'I'], [AQL_SIKI, 80, 'I'], ['durduruldu'], [AQL_SIKI, 480, 'I'], [AQL_SIKI, 500, 'I'], [AQL_NORMAL, 500, 'III'],
+    ];
+    await o().vt.tx(async (db) => {
+      assert.deepEqual(await liste(db)(), beklenen);
+      for (const n of [1, 2]) await lotKarariYaz(db, muayeneci, istek({ kaynakAnahtari: `5193:${String(n)}`, parcaNo: 'ORN-NORMAL', bulunan: { Kritik: null, Majör: 50, Minör: null } }));
+      assert.deepEqual((await liste(db)())[0], [AQL_SIKI, 500, 'I'], 'aynı işlemde yazılan iki ret sonraki listeyi sıkılaştırır');
+    });
   });
 });

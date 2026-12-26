@@ -7,18 +7,11 @@ import { BolumluSayfa } from './ortak/BolumluSayfa.tsx';
 type Bilesen = ComponentType<PlanlamaEkranOzellikleri>;
 const yukle = <M extends Record<string, unknown>>(al: () => Promise<M>, ad: keyof M & string) => lazy(async () => ({ default: (await al())[ad] as Bilesen }));
 
-const MALZEME: Record<SayfaninBolumu<'malzeme'>, Bilesen> = {
-  malzplan: yukle(() => import('./malzeme/index.tsx'), 'MalzemePlani'),
-  terminler: yukle(() => import('./siparis/index.tsx'), 'Terminler'),
-};
 const MALIYET: Record<SayfaninBolumu<'maliyetler'>, Bilesen> = {
   maliyet: yukle(() => import('./maliyet/index.tsx'), 'Maliyetler'),
   giderler: yukle(() => import('./maliyet/index.tsx'), 'GenelGider'),
 };
 
-export function MalzemeSayfasi(o: PlanlamaEkranOzellikleri) {
-  return <BolumluSayfa sayfa="malzeme" etiket="Malzeme bölümleri" bolumler={MALZEME} o={o} />;
-}
 export function MaliyetSayfasi(o: PlanlamaEkranOzellikleri) {
   return <BolumluSayfa sayfa="maliyetler" etiket="Maliyet bölümleri" bolumler={MALIYET} o={o} />;
 }

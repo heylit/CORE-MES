@@ -106,8 +106,9 @@ export function TopluPlan({ satirlar, taban, simdi, dar, orta, stok, malzemeAdi,
   // Talep kalemi malzeme no ister; no'su sayı olmayan malzeme seçilemez.
   const secilebilir = eksikler.filter((s) => Number.isSafeInteger(Number(s.kod)));
   const secilebilirMi = (kod: string): boolean => secilebilir.some((s) => s.kod === kod);
-  // Varsayılan seçim eksiği olan malzemelerdir; kullanıcı değiştirince onunki geçer.
-  const secili = secim ?? new Set(secilebilir.map((s) => s.kod));
+  // Varsayılan seçim eksiği olan malzemelerdir; kullanıcı değiştirince onunki geçer. Açık talepler bilinmeden seçim boştur: talebi olan
+  // malzemeyi yeniden isterdi.
+  const secili = secim ?? new Set(talepler == null ? [] : secilebilir.map((s) => s.kod));
   const nSayi = Math.max(1, Math.min(366, Math.floor(Number(n)) || 1));
   const secilenler = secilebilir.filter((s) => secili.has(s.kod));
   const plan = secilenler.map((s) => ({ s, l: teslimler(s, taban, duzen, nSayi, bas) }));

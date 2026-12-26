@@ -9,7 +9,7 @@ import { tekrarKorumaliGonder } from '../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { PLANLAMA_ISLEMI } from '../planlama-menusu.ts';
 import {
-  ACILIS, ACILIS_OLCEGI, KOK, altEkranAdresi, BOS_SECIM, GORUNUM_KAYITLARI, gorunumAcik, eskiEkranAdresi, gorunumAdresi, gorunumOku, bolumMu, bolumluSayfaMi, bolumOku, menuGorunumu, eskiSiparisEkraniMi, siparisYonlendirmesi, PlanSeridi,
+  ACILIS, ACILIS_OLCEGI, KOK, altEkranAdresi, BOS_SECIM, GORUNUM_KAYITLARI, gorunumAcik, eskiEkranAdresi, gorunumAdresi, gorunumOku, bolumMu, bolumluSayfaMi, bolumOku, menuGorunumu, eskiEkranMi, eskiEkranYonlendirmesi, yeniSayfaMi, PlanSeridi,
   OlayAcBaglami, OlayPenceresi, TAHTA, type DonemOlcegi, type PlanlamaAltEkrani, type PlanlamaGorunumu, type PlanlamaOlcegi, type PlanlamaSecimi, type PlanOlayTuru,
 } from './gorunumler.ts';
 import { CalismaYazici } from './kayit.ts';
@@ -92,6 +92,7 @@ function PlanlamaEkrani() {
     yazici?.abone ?? bosAbone,
     () => yazici?.calisma ?? (durum.tur === 'hazir' ? durum.depo.calisma : null),
   );
+  const durdu = useSyncExternalStore(yazici?.abone ?? bosAbone, () => yazici?.durdu ?? false);
   // 1972: başka sayfadaki değişiklik bu açılışın birleşmesinden gelir; açılış başına bir satırdır, yazabilen kişide bekleyene girer, kayda onun ilk değişikliğiyle gider.
   const disSatir = useMemo(() => {
     if (durum.tur !== 'hazir' || durum.depo.calisma === null || durum.depo.kaynakDegisikligi === null) return null;
@@ -149,17 +150,19 @@ function PlanlamaEkrani() {
   if (durum.tur === 'yukleniyor' || yetki === null) return <div className="tc-py-durum"><DurumKutusu durum="yukleniyor" /></div>;
 
   if (gorunum === null) return <Navigate to={KOK} replace />;
-  const siparis = siparisYonlendirmesi(parca, sorgu);
-  if (siparis !== null) return <Navigate to={`${siparis}${hash}`} replace />;
+  const yeniYer = eskiEkranYonlendirmesi(parca, sorgu);
+  if (yeniYer !== null) return <Navigate to={`${yeniYer}${hash}`} replace />;
   // Eski sayfa adresleri bölümlü sayfanın bölümüne yönlenir (Kapasite 3038, 4246).
   if (bolumMu(parca)) return <Navigate to={gorunumAdresi(parca)} replace />;
   const kayitlar = GORUNUM_KAYITLARI.filter((k) => gorunumAcik(k.anahtar, yetki));
   const etkin = kayitlar.find((k) => k.anahtar === menuGorunumu(gorunum));
   // Kapta görünümün kendi adı durur; bölümlü sayfada açık bölümün adı (eski sayfa testleri ve stilleri bölüm adını okur).
-  const eskiSiparis = gorunum === 'siparisler' ? sorgu.get('eski') : null;
-  const kapAdi = bolumluSayfaMi(gorunum) ? bolumOku(gorunum, sorgu) : eskiSiparisEkraniMi(eskiSiparis) ? eskiSiparis : gorunum;
+  const eskiEkran = yeniSayfaMi(gorunum) ? sorgu.get('eski') : null;
+  const kapAdi = bolumluSayfaMi(gorunum) ? bolumOku(gorunum, sorgu) : eskiEkranMi(eskiEkran) && menuGorunumu(eskiEkran) === gorunum ? eskiEkran : gorunum;
   // Yeni düzenin sayfası (5121) planın durumunu ve bekleyen değişiklikleri kendi başlığında yazar; üstüne şerit konmaz.
-  const yeniDuzen = kapAdi === 'siparisler';
+  const yeniDuzen = yeniSayfaMi(kapAdi);
+  // Çatışmada yeni düzen, yazılamayan değeri kaydedilmiş gibi göstermez: son kayıtlı hâle döner.
+  const gorunen = yeniDuzen && durdu && yazici !== null ? yazici.kayitli : calisma;
   const gec = (g: PlanlamaGorunumu): void => { void git(gorunumAdresi(g)); };
   // Motor'un eski iç ekranları (3308-2 a): Veri ve Geçmiş, Veri sayfasına gider; Bugünün kararları ve Nasıl hesaplandı kalktı, Motor açılır.
   const eski = gorunum === 'plan' ? eskiEkranAdresi(sorgu) : null;
@@ -206,7 +209,7 @@ function PlanlamaEkrani() {
               <SeritYuvasi.Provider value={yuvaDegeri}>
               <Suspense fallback={<DurumKutusu durum="yukleniyor" />}>
                 <etkin.bilesen
-                  depo={durum.depo} calisma={calisma} komut={yazici} yetki={yetki} git={gec} yenile={yazTazele}
+                  depo={durum.depo} calisma={gorunen} komut={yazici} yetki={yetki} git={gec} yenile={yazTazele}
                   olcek={olcek} olcekSec={olcekSec} kaydir={kaydir} secim={secim} sec={sec} alt={alt} altSec={altSec}
                 />
               </Suspense>

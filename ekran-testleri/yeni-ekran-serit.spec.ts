@@ -23,9 +23,9 @@ for (const yol of YENI_EKRANLAR) {
 
 // Planlama ayrı sayfadır (658 b): şeridi kabuğun Planlama menüsüdür; ekran kendi sekmesini çizmez, tek şerit vardır.
 test('Planlama ekranında kabuğun Planlama şeridi durur, seçili madde görünümdür', async ({ page, ac }) => {
-  await ac('/plan/terminler');
+  await ac('/plan/malzeme?eski=terminler');
   const menu = page.getByRole('navigation', { name: 'Planlama menüsü' });
-  // 4246: eski Terminler sayfası Malzeme maddesinin sekmesidir.
+  // Eski Terminler ekranı Malzeme ve fason sayfasından açılır (5121).
   await expect(menu.locator('[aria-current="page"]')).toHaveText(/^Malzeme/);
   await expect(page.locator('.tc-ikinci')).toHaveCount(1);
 });

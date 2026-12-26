@@ -17,7 +17,7 @@ import { malzemeMaliyetBilgileri, malzemeOzetleri } from '../malzemeler/disari.t
 import { isEmriFasonTutarlari, malzemeBirimFiyatlari, siparisBirimFiyatlari, stokBirimiBasinaKg } from '../satin-alma/disari.ts';
 import { emirSarfSonAlisTutarlari } from '../stok/disari.ts';
 import { siparisAyrintisi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { bitenIsEmirleri, emirlerinIsEmriIdleri, emirlerinMalzemeIhtiyaci, emirlerinProjeleri, isEmriPlanBilgileri, isEmriSureleri, projeninIsEmirleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { bitenIsEmirleri, emirlerinIsEmriIdleri, emirlerinMalzemeIhtiyaci, emirlerinProjeleri, isEmriPlanBilgileri, isEmriSureleri, projeninIsEmirleri, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import type { ProjeIsEmri } from '../uretim-emirleri/disari.ts';
 import { defterdekiIsEmirleri, defterOku, defterYaz, malzemeDefteriOku, malzemeDefterindekiEmirler, malzemeDefterYaz } from './sorgular.ts';
 import * as sorgular from './sorgular.ts';
@@ -166,9 +166,10 @@ async function malzemeKayitlari(
 async function malzemeHazirla(db: Db, emirIdleri: readonly number[], ekNolar: readonly number[] = []) {
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, [...emirIdleri]);
   const urunler = new Map<number, { malzemeNo: number | null; adet: number } | null>();
+  const ozetler = await uretimEmriOzetleri(db, emirIdleri);
   for (const id of emirIdleri) {
-    const o = await uretimEmriOzeti(db, id);
-    urunler.set(id, o === null ? null : { malzemeNo: o.malzemeNo, adet: o.adet });
+    const o = ozetler.get(id);
+    urunler.set(id, o === undefined ? null : { malzemeNo: o.malzemeNo, adet: o.adet });
   }
   const icUrunler = new Set([...urunler.values()].flatMap((u) => (u?.malzemeNo == null ? [] : [u.malzemeNo])));
   const nolar = [...new Set([...icUrunler, ...[...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((b) => b.malzemeNo)), ...ekNolar])];

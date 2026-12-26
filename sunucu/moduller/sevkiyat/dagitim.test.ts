@@ -140,6 +140,20 @@ describe('4389 dağıtımda sevk kalemi (gerçek PostgreSQL)', () => {
     assert.equal(p?.erken, GEREKCE);
   });
 
+  test('5192: kolu dönmüş ananın kalemi kalır, partiler kopya alır; kalemlerin toplamı işin adedidir', async () => {
+    const ana = await ac(5);
+    assert.equal((await birak([`urun:${ana}`])).durum, 200);
+    const b = await istek<{ altEmirId: number }>('POST', `/adimli-emirler/${ana}/bol`, { adimSira: 1, adet: 1, birlesmeOpNo: 20, surum: await surum(ana) });
+    assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 1 WHERE uretim_emri_id = $1", [b.govde.altEmirId]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), birlestigi_emir_id = $2 WHERE id = $1", [b.govde.altEmirId, ana]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET adet = adet + 1 WHERE id = $1', [ana]);
+    const partiler = await dagit(ana, [3, 1]);
+    const isler = [[ana, 1], [partiler[0]!, 3], [partiler[1]!, 1]] as const;
+    for (const [e, n] of isler) await o().vt.tx((db) => emirBittiYansit(db, { uretimEmriId: e, saglamAdet: n, kisiId: yonetici.id }));
+    assert.deepEqual((await Promise.all(isler.map(([e]) => kalemler(e)))).flat().map((k) => [Number(k.adet), k.kaldirildi]), [[1, null], [3, null], [1, null]]);
+  });
+
   test('T3: depodan çıkmış kalem taşınmaz, partilerde kalem açılmaz; Tüm işler ve parti bırakma uyarır', async () => {
     const ana = await ac(20);
     assert.equal((await birak([`urun:${ana}`])).durum, 200);

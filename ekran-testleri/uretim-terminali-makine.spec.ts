@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ADRES, expect, panelKapali, test } from './ortak.ts';
+import { ADRES, expect, panelKapali, test, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 4693: bir iş tek makineye yazılır; istasyon yönetimi olmayan operatör makineyi telefonda da tablette de seçer; eski sürümden kalan makine bağı yok sayılır ve silinir.
@@ -131,6 +131,77 @@ test('5172: makinesi belli olmayan iş sorulmadan başlamaz; seçilen makineyle 
   await soru.getByRole('button', { name: "ORN-CNC-T8'de başlat" }).click();
   await expect(soru).toBeHidden();
   await expect.poll(() => makineler, { timeout: 15_000 }).toEqual([['ORN-CNC-T8']]);
+});
+
+// Telefonda sekmenin görünümü, genişte İş ayrıntısı penceresi: ikisi de aynı grupları ve süzgeci gösterir.
+const listeyiAc = (page: Page) => page.getByRole('button', { name: /^Sıradaki/ }).first().click();
+
+test('5172: iş listesi makine başlıklıdır; süzgeç saklanan işi sayar ve yenilenince kalkar', async ({ page, ac: git }) => {
+  await ac(page, git, null);
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: ['ORN-CNC-T1', 'ORN-CNC-T8', '', 'ORN-CNC-T8'].map((mc, i) => ({ kimlik: `orn-g-${String(i)}`, surum: 1, govde: paket(`orn-g-${String(i)}`, i + 1, mc) })) } }));
+  await page.reload();
+  await expect(makineYeri(page)).toContainText('ORN-CNC-T1', { timeout: 20_000 });
+  await listeyiAc(page);
+  const suzgec = page.getByRole('group', { name: 'Makine süzgeci' });
+  await expect(suzgec.getByRole('button', { name: 'Tümü' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(/^Makinesi belli değil/).first()).toBeVisible();
+  await suzgec.getByRole('button', { name: 'ORN-CNC-T1' }).click();
+  await expect(page.getByText('ORN-UE-46932')).toHaveCount(0);
+  // Makinesi belli olmayan iş süzülen makinede de başlayabilir, saklanmaz.
+  await expect(page.getByText('ORN-UE-46933').first()).toBeVisible();
+  const gizli = page.getByRole('button', { name: /Başka makinelerde 2 iş daha var/ });
+  expect((await gizli.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await gizli.click();
+  await expect(page.getByText('ORN-UE-46932').first()).toBeVisible();
+  await suzgec.getByRole('button', { name: 'ORN-CNC-T1' }).click();
+  await page.reload();
+  await expect(makineYeri(page)).toContainText('ORN-CNC-T1', { timeout: 20_000 });
+  await listeyiAc(page);
+  await expect(page.getByText('ORN-UE-46932').first()).toBeVisible();
+});
+
+const ikiIstasyonlu = async (page: Page) => {
+  await page.route(/\/api\/arkon\/(ben|kisiler)$/, async (r) => {
+    const c = await r.fetch();
+    const j = await c.json() as { kisi?: object; kisiler?: object[] };
+    const cok = (k: object) => ({ ...k, istasyonlar: ['ORN-TORNA-1', 'ORN-FREZE-1'] });
+    await r.fulfill({ response: c, json: j.kisi ? { ...j, kisi: cok(j.kisi) } : { ...j, kisiler: (j.kisiler ?? []).map(cok) } });
+  });
+};
+
+test('5172: operatör yalnız kendi istasyonları arasında geçer; yenilemede kalır, cihazın istasyonu değişmez', async ({ page, ac: git }) => {
+  await ikiIstasyonlu(page);
+  await ac(page, git, null);
+  await expect(makineYeri(page)).toContainText('ORN-CNC-T1', { timeout: 20_000 });
+  await makineYeri(page).click();
+  const pencere = page.getByRole('dialog', { name: 'İstasyon ve makine' });
+  const yerler = pencere.getByRole('region', { name: 'İstasyonlar' });
+  await expect(yerler).toContainText('bu cihazın istasyonu ORN-TORNA-1 olarak kalır');
+  await expect(yerler).not.toContainText('ORN-FREZE-2');
+  expect(await pencere.evaluate((p) => p.scrollWidth - p.clientWidth)).toBeLessThanOrEqual(0);
+  await yerler.getByRole('button', { name: /Bu istasyona geç/ }).click();
+  const acilan = page.locator('.tc-ay1-ust, .tc-ay1-mobil-ust').first();
+  await expect(acilan).toContainText('ORN-FREZE-1');
+  await page.reload();
+  await expect(acilan).toContainText('ORN-FREZE-1', { timeout: 20_000 });
+  expect(await page.evaluate(() => localStorage.getItem('arkon:station'))).toBe('"ORN-TORNA-1"');
+});
+
+for (const buyuk of [false, true]) test(`5172: "Oraya geç" iletisi işin nerede olduğunu söyler, istasyon kodu kesilmez${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }, bilgi) => {
+  if (buyuk) await yazi130(page);
+  await ikiIstasyonlu(page);
+  await ac(page, git, null);
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [paket('orn-g-1', 1, 'ORN-CNC-T1'), { ...paket('orn-g-2', 2, 'ORN-CNC-F1'), machine: 'ORN-FREZE-1', tmi: { emirId: 902, isEmriId: 9002 } }].map((govde) => ({ kimlik: govde.id, surum: 1, govde })) } }));
+  await page.reload();
+  await expect(makineYeri(page)).toContainText('ORN-CNC-T1', { timeout: 20_000 });
+  await page.evaluate(() => { (window as unknown as { __tmiEmirSec: number }).__tmiEmirSec = 902; window.dispatchEvent(new Event('tmi-emir-sec')); });
+  const kart = page.getByRole('region', { name: 'Yeni bildirimler' });
+  const yazi = kart.locator('.tc-ay1-yuzen-metin > span:visible');
+  await expect(yazi).toHaveText(bilgi.project.name === 'g360' ? "Bu iş ORN-FREZE-1'de" : /^Bu iş .*ORN-FREZE-1/);
+  expect(await yazi.evaluate((e) => [e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth].every((x) => x <= 1))).toBe(true);
+  await kart.getByRole('button', { name: 'Oraya geç' }).click();
+  await expect(page.getByRole('heading', { name: /ORN-UE-46932/ }).first()).toBeVisible({ timeout: 20_000 });
 });
 
 // Paketler tarayıcıda uydurulur; olay ve adet gerçekten sunucuya yazılır ve oradan okunur.

@@ -45,12 +45,17 @@ button.tc-yp-plan { cursor: pointer; }
 .tc-yp-hal[data-ton='uyari'] { color: var(--hold); background: color-mix(in srgb, var(--hold) 12%, transparent); }
 .tc-yp-hal[data-ton='tamam'] { color: var(--run); }
 
+.tc-yp-eski { margin: 0; padding-block: var(--b-3); font-size: var(--yazi-s); }
+.tc-yp-eski a { color: var(--ink); font-weight: 600; text-decoration: underline; }
+
 /* Arama, son süzgecin yanındaki boşluğa sığsın. */
 @media (min-width: 768px) { .tc-yp-cipler { display: contents; } }
 @media (max-width: 767px) {
   .tc-yp { padding: var(--b-3) var(--b-3) var(--b-6); }
   .tc-yp-ust h1 { flex: 1 0 60%; }
+  .tc-yp-sag { flex-wrap: wrap; }
   .tc-yp-gecis svg { display: none; }
+  .tc-yp-gecis button { white-space: nowrap; }
   .tc-yp-cipler { flex-wrap: nowrap; overflow-x: auto; inline-size: 100%; }
   .tc-yp-cipler button { flex: none; }
   .tc-yp-ara { flex: 1 1 100%; max-inline-size: none; }

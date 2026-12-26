@@ -215,7 +215,7 @@ describe('P3 Fason planı', () => {
   it('fasoncu × gün çizilir; hücreden dönüş termini girilir', async () => {
     const govdeler: unknown[] = [];
     sunucuKur(PLANLAMACI, kayit(), { govdeler });
-    ac('/plan/fasonplan');
+    ac('/plan/malzeme?eski=fasonplan');
     expect(await screen.findByRole('group', { name: 'Fasoncu × gün, kapasite ve gecikme' }, BEKLE)).toBeTruthy();
     expect(document.querySelector('.tc-pyk-durum')?.textContent).toContain('1 fason işinden 0 tanesi siparişi geciktiriyor, 1 tanesinin dönüş tarihi girilmedi');
     // Bir hafta içinde çıkan, tarihi girilmemiş iş geciken sayılmaz ama başlık kırmızı kalır.
@@ -233,7 +233,7 @@ describe('P3 Fason planı', () => {
   it('Tüm satırlarda çalışmayan öneri düğmesi yoktur; dönüş termini satırdan yazılır', async () => {
     const govdeler: unknown[] = [];
     sunucuKur(PLANLAMACI, kayit(), { govdeler });
-    ac('/plan/fasonplan');
+    ac('/plan/malzeme?eski=fasonplan');
     fireEvent.click(await screen.findByText('Tüm satırlar', {}, BEKLE));
     const donus = await screen.findByLabelText('S1.20 fason dönüş termini');
     expect(screen.queryByRole('button', { name: 'Önerileri hesapla' })).toBeNull();

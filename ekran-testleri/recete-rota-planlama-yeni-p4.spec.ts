@@ -1,18 +1,17 @@
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// Planlama P4: Malzeme ihtiyacı ve satın alma (/plan/malzplan). Ekran yalnız okur (222 a); örnek veride plan
+// Planlama P4: Malzeme ihtiyacı ve satın alma (/plan/malzeme?eski=malzplan). Ekran yalnız okur (222 a); örnek veride plan
 // kurulmamış olabilir, o zaman "Önce plan kurulmalı." ya da "Planlama çalışması yok." görünür. Üç genişlikte (360, 768, 1280) koşar.
 test.use({ hesap: 'ornek.yonetici' });
 
 test.describe('P4 malzeme planı', () => {
   test('görünüm adresiyle açılır, yazmaz, hata vermez, sayfa yatay taşmaz', async ({ page, ag, ac }) => {
-    await ac('/plan/malzplan');
+    await ac('/plan/malzeme?eski=malzplan');
     await expect(page.locator('[data-gorunum="malzplan"]')).toBeVisible();
     const serit = page.getByRole('navigation', { name: 'Planlama menüsü' });
-    // Malzeme sekmeli sayfadır (4246): eski adres İhtiyaç ve satın alma sekmesini açar.
-    await expect(page).toHaveURL(/\/plan\/malzeme$/);
+    // Eski ekran Malzeme ve fason sayfasının Diğer menüsünden açılır (5121).
     await expect(serit.getByRole('link', { name: /^Malzeme/ })).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('tablist', { name: 'Malzeme bölümleri' }).getByRole('tab', { name: /^İhtiyaç ve satın alma/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('link', { name: 'Yeni Malzeme ve fason sayfasına dön' })).toBeVisible();
     // 3666: Matris başta (satır malzeme, sütun gün, satırda durum, Stok yeter ve Talep; süzgeç, arama, talebi topla); Liste malzeme başına tek satır, açılımda neden ve
     // termin; Bütçe sayaç, grafik, dağılım ve öne çekme. Plan yoksa "Önce plan kurulmalı." ve Kokpit bağlantısı.
     const plan = page.getByRole('heading', { name: /Malzeme ihtiyacı ve satın alma/ });
@@ -47,7 +46,7 @@ test.describe('P4 malzeme planı', () => {
   test.describe('yetki', () => {
     test.use({ hesap: 'ornek.depo' });
     test('yönetici olmayan kişi yeni ekranı görmez', async ({ page, ac }) => {
-      await ac('/plan/malzplan');
+      await ac('/plan/malzeme?eski=malzplan');
       await expect(page.locator('[data-gorunum="malzplan"]')).toHaveCount(0);
       // 3485 a: talep açma şeridi ve seçim kutusu da yoktur.
       await expect(page.getByRole('region', { name: 'Toplu talep' })).toHaveCount(0);

@@ -5,7 +5,7 @@ import { expect, test } from './ortak.ts';
 // (576: başlatma POST'tur ama hesaptır, kayıt yazmaz).
 test.use({ hesap: 'ornek.yonetici' });
 
-const GORUNUMLER = [['ysiparis', 'Siparişler', '/plan/siparisler?eski=ysiparis'], ['terminler', 'Terminler', '/plan/terminler'], ['denge', 'Termin ve kâr', '/plan/siparisler?eski=denge']] as const;
+const GORUNUMLER = [['ysiparis', 'Siparişler', '/plan/siparisler?eski=ysiparis'], ['terminler', 'Terminler', '/plan/malzeme?eski=terminler'], ['denge', 'Termin ve kâr', '/plan/siparisler?eski=denge']] as const;
 
 test.describe('P2 siparişler, terminler, termin ve kâr', () => {
   // Genişlik projeden gelir (playwright.config.ts: g360, g768, g1280).
@@ -30,8 +30,8 @@ test.describe('P2 siparişler, terminler, termin ve kâr', () => {
     });
   }
 
-  // 4246: Terminler Malzeme'nin sekmesidir; eski sipariş ekranı ile Termin ve kâr Satış siparişleri'nin Diğer menüsündedir (5121).
-  test('şeritten, menüden ve sekmeden P2 görünümleri açılır', async ({ page, ac }) => {
+  // Eski sipariş ekranı ile Termin ve kâr Satış siparişleri'nin, Terminler Malzeme ve fason'un Diğer menüsündedir (5121).
+  test('şeritten ve menüden P2 görünümleri açılır', async ({ page, ac }) => {
     // Çalışma açılmamış veritabanında sayfa yalnız boş hâlini gösterir, menüsü yoktur; çalışma uydurma cevapla gelir.
     await page.route('**/api/plan/planlama-calismasi', (r) => r.fulfill({ json: { calisma: CALISMA, surum: 1 } }));
     await ac('/plan');
@@ -47,9 +47,12 @@ test.describe('P2 siparişler, terminler, termin ve kâr', () => {
     // Termin ve kâr'ın yeni yeri maliyet görünümüdür; dönüş oraya gider.
     await expect(page).toHaveURL(/\/plan\/siparisler\?bakis=maliyet$/);
     await serit.getByRole('link', { name: /^Malzeme/ }).click();
-    await page.getByRole('tablist', { name: 'Malzeme bölümleri' }).getByRole('tab', { name: /^Malzeme ve fason terminleri/ }).click();
-    await expect(page).toHaveURL(/\/plan\/malzeme\?bolum=terminler$/);
+    await expect(page).toHaveURL(/\/plan\/malzeme$/);
+    await page.locator('main').getByRole('button', { name: 'Diğer işlemler' }).click();
+    await page.getByRole('menuitem', { name: 'Eski görünüm: Terminler' }).click();
     await expect(page.locator('[data-parca="terminler"]')).toBeVisible();
+    await page.getByRole('link', { name: 'Yeni Malzeme ve fason sayfasına dön' }).click();
+    await expect(page).toHaveURL(/\/plan\/malzeme\?liste=hepsi$/);
   });
 
   // Isı haritası ve açılım dar ekranda da taşmamalı: çalışma okuması uydurma çalışmayla cevaplanır (veritabanına yazılmaz). Değerler uydurmadır.

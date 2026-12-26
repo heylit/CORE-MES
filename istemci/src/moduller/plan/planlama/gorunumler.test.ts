@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ONERILEN_IKINCI_MENU } from '../planlama-menusu.ts';
-import { BOLUMLU_SAYFALAR, GORUNUM_KAYITLARI, bolumMu, bolumOku, bolumluSayfaMi, gorunumAdresi, gorunumOku, menuGorunumu, siparisYonlendirmesi, type BolumluSayfa, type SayfaBolumu } from './gorunumler.ts';
+import { BOLUMLU_SAYFALAR, GORUNUM_KAYITLARI, bolumMu, bolumOku, bolumluSayfaMi, gorunumAdresi, gorunumOku, eskiEkranYonlendirmesi, menuGorunumu, type BolumluSayfa, type SayfaBolumu } from './gorunumler.ts';
 
 const SAYFALAR = Object.keys(BOLUMLU_SAYFALAR) as BolumluSayfa[];
 
@@ -52,8 +52,8 @@ describe('bölümlü sayfalar (3038, 4246)', () => {
   });
 });
 
-describe('Satış siparişleri adresleri (5121)', () => {
-  const git = (parca: string, q = ''): string | null => siparisYonlendirmesi(parca, new URLSearchParams(q));
+describe('Yeni sayfaların adresleri (5121)', () => {
+  const git = (parca: string, q = ''): string | null => eskiEkranYonlendirmesi(parca, new URLSearchParams(q));
   it('eski adres yeni sayfaya gider, öteki sorgular korunur; yeni sayfanın kendi adresi yönlenmez', () => {
     expect(git('ysiparis')).toBe('/plan/siparisler');
     expect(git('sevkiyat')).toBe('/plan/siparisler?bakis=takvim');
@@ -62,7 +62,13 @@ describe('Satış siparişleri adresleri (5121)', () => {
     expect(git('siparisler', 'bolum=ysiparis')).toBe('/plan/siparisler');
     expect(git('denge')).toBe('/plan/siparisler?bakis=maliyet');
     expect(git('maliyetler', 'bolum=denge')).toBe('/plan/siparisler?bakis=maliyet');
-    for (const [p, q] of [['siparisler', ''], ['siparisler', 'liste=gec'], ['siparisler', 'eski=sevkiyat'], ['maliyetler', 'bolum=giderler'], ['malzeme', 'bolum=terminler'], ['kokpit', '']] as const) expect(git(p, q)).toBeNull();
+    expect(git('malzplan')).toBe('/plan/malzeme');
+    expect(git('malzeme', 'bolum=malzplan')).toBe('/plan/malzeme');
+    expect(git('terminler')).toBe('/plan/malzeme?liste=hepsi');
+    expect(git('malzeme', 'bolum=terminler&x=1')).toBe('/plan/malzeme?x=1&liste=hepsi');
+    expect(git('fasonplan')).toBe('/plan/malzeme?liste=fason');
+    expect(git('kapasite', 'bolum=fasonplan')).toBe('/plan/malzeme?liste=fason');
+    for (const [p, q] of [['siparisler', ''], ['siparisler', 'liste=gec'], ['siparisler', 'eski=sevkiyat'], ['maliyetler', 'bolum=giderler'], ['malzeme', ''], ['malzeme', 'liste=fason'], ['malzeme', 'eski=terminler'], ['kapasite', 'bolum=mesaiplan'], ['kokpit', '']] as const) expect(git(p, q)).toBeNull();
   });
   it('eski ekranın adıyla geçiş yeni sayfanın adresini verir; menüdeki alt maddeler de aynı adreslerdir', () => {
     expect(gorunumAdresi('ysiparis')).toBe('/plan/siparisler');
@@ -71,5 +77,10 @@ describe('Satış siparişleri adresleri (5121)', () => {
     const m = ONERILEN_IKINCI_MENU.gruplar[0].maddeler.find((x) => x.anahtar === 'siparisler');
     expect(m?.baslik).toBe('Satış siparişleri');
     expect(m && 'bolumler' in m ? m.bolumler.map((b) => b.yol) : []).toEqual(['/plan/siparisler', '/plan/siparisler?bakis=takvim', '/plan/siparisler?bakis=maliyet']);
+    expect(gorunumAdresi('fasonplan')).toBe('/plan/malzeme?liste=fason');
+    for (const e of ['malzplan', 'terminler', 'fasonplan'] as const) expect(menuGorunumu(e)).toBe('malzeme');
+    const z = ONERILEN_IKINCI_MENU.gruplar[0].maddeler.find((x) => x.anahtar === 'malzeme');
+    expect(z?.baslik).toBe('Malzeme ve fason');
+    expect(z && 'bolumler' in z ? z.bolumler.map((b) => b.yol) : []).toEqual(['/plan/malzeme', '/plan/malzeme?liste=fason', '/plan/malzeme?bakis=takvim']);
   });
 });

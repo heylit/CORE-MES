@@ -5,11 +5,12 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 // ızgara varsa ilk hücrenin açılımını dener. Hiçbir adım yazma göndermez; sayfa 360, 768 ve 1280'de yatay taşmaz.
 test.use({ hesap: 'ornek.yonetici' });
 
+// Fason planı Malzeme ve fason'un "Eski görünüm"üdür (5121): `yol` kabın adıdır.
 const GORUNUMLER = [
-  { yol: 'maliyet', baslik: 'Maliyetler' },
-  { yol: 'giderler', baslik: 'Genel gider' },
-  { yol: 'mesaiplan', baslik: 'Ek mesai planı' },
-  { yol: 'fasonplan', baslik: 'Fason planı' },
+  { yol: 'maliyet', adres: 'maliyet', baslik: 'Maliyetler' },
+  { yol: 'giderler', adres: 'giderler', baslik: 'Genel gider' },
+  { yol: 'mesaiplan', adres: 'mesaiplan', baslik: 'Ek mesai planı' },
+  { yol: 'fasonplan', adres: 'malzeme?eski=fasonplan', baslik: 'Fason planı' },
 ] as const;
 
 // Uydurma çalışma: bir torna, bir freze, bir sipariş (tornalama ve fason kaplama); maliyet kalemi ve amortisman girili. Veri uydurmadır.
@@ -37,7 +38,7 @@ const UYDURMA = {
 test.describe('P3 maliyet, genel gider, ek mesai ve fason', () => {
   for (const g of GORUNUMLER) {
     test(`${g.baslik}: başlık, ızgara ya da boş durum; hücre açılımı; yatay taşma yok, yazma gitmez`, async ({ page, ag, ac }) => {
-      await ac(`/plan/${g.yol}`);
+      await ac(`/plan/${g.adres}`);
       const kap = page.locator(`[data-gorunum="${g.yol}"]`);
       await expect(kap.getByRole('heading', { name: g.baslik, level: 2 })).toBeVisible({ timeout: 20_000 });
       const izgara = kap.locator('.tc-pyk-tablo');
@@ -66,7 +67,7 @@ test.describe('P3 maliyet, genel gider, ek mesai ve fason', () => {
     test(`${g.baslik}: uydurma planla ızgara ve açılım taşmadan çizilir`, async ({ page, ag, ac }) => {
       await page.route('**/api/plan/planlama-calismasi', (r) => r.fulfill({ json: { calisma: UYDURMA, surum: null } }));
       await page.clock.setSystemTime(new Date(`${UYDURMA.D.meta.baslangic}T07:00:00+03:00`));
-      await ac(`/plan/${g.yol}`);
+      await ac(`/plan/${g.adres}`);
       const kap = page.locator(`[data-gorunum="${g.yol}"]`);
       const izgara = kap.locator('.tc-pyk-tablo');
       await expect(izgara).toBeVisible({ timeout: 20_000 });
