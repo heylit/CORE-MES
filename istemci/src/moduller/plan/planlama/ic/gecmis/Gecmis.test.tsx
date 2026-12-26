@@ -100,25 +100,24 @@ describe('Geçmiş ekranı', () => {
   });
 });
 
-describe('Geçmiş Veri sayfasında (3308-2 a)', () => {
+describe('Geçmiş, Ayarlar ve raporlar içinde (3308-2 a, 5121)', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
   const KAYIT = [{ anahtar: PLANLAMA_ANAHTARI, bicim: 'json' as const, deger: { ...CALISMA_DEGERI, iz: IZ }, surum: 4 }];
   const adres = () => screen.getByTestId('adres').textContent;
 
-  it('Veri sayfasının bölüm şeridinden açılır; bölüm adrestedir', async () => {
+  it('listeden açılır; senaryolar orada değildir', async () => {
     sunucuKur(YONETICI, KAYIT);
-    ortakAc('/plan/veri');
-    const menu = await screen.findByRole('navigation', { name: 'Veri ve kısıtlar' }, { timeout: 10000 });
-    fireEvent.click(within(menu).getByRole('button', { name: 'Değişiklik izi' }));
+    ortakAc('/plan/ayarlar');
+    const liste = await screen.findByRole('navigation', { name: 'Ayarlar ve raporlar' }, { timeout: 10000 });
+    expect(within(liste).queryByRole('link', { name: /Senaryolar/ })).toBeNull();
+    fireEvent.click(within(liste).getByRole('link', { name: /^Kim ne değiştirdi/ }));
     expect(await screen.findByRole('table', { name: 'Değişiklik izi' }, { timeout: 10000 })).toBeTruthy();
-    expect(within(menu).getByRole('button', { name: 'Değişiklik izi' }).getAttribute('aria-current')).toBe('page');
-    expect(within(menu).queryByRole('button', { name: 'Senaryolar' })).toBeNull();
   }, 30000);
 
-  it('eski Geçmiş adresi Veri sayfasındaki bölüme yönlenir; okuyan da görür', async () => {
+  it('eski Geçmiş adresi aynı yere yönlenir; okuyan da görür', async () => {
     sunucuKur(MALIYETSIZ, KAYIT);
     ortakAc('/plan?ekran=gecmis&bolum=iz');
     expect(await screen.findByRole('table', { name: 'Değişiklik izi' }, { timeout: 10000 })).toBeTruthy();
-    expect(adres()).toBe('/plan/veri');
+    expect(adres()).toBe('/plan/ayarlar');
   }, 30000);
 });

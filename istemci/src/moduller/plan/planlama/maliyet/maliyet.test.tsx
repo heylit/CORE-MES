@@ -20,37 +20,15 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const tikla = (ad: string | RegExp) => { fireEvent.click(screen.getByRole('button', { name: ad })); };
 
-describe('P3 Maliyetler', () => {
-  it('sipariş × kalem haritası çizilir; hücrede dolu gelen form tezgâh ücretini komutla yazar (izinli)', async () => {
-    const govdeler: unknown[] = [];
-    sunucuKur(YONETICI, kayit(), { govdeler });
-    ac('/plan/maliyet');
-    expect(await screen.findByRole('group', { name: 'Sipariş × maliyet kalemi, toplam içindeki payı' }, BEKLE)).toBeTruthy();
-    expect(document.querySelector('.tc-pyk-durum')?.textContent).toContain('Zarar eden sipariş yok');
-    fireEvent.click(screen.getByRole('button', { name: /^S1, Tezgâh: Tezgâh 190 TL/ }));
-    const ac_ = screen.getByRole('region', { name: 'S1 · Tezgâh' });
-    const ucret = within(ac_).getByLabelText(/Saat ücreti/) as HTMLInputElement;
-    expect(ucret.value).toBe('100');
-    fireEvent.change(ucret, { target: { value: '120' } });
-    fireEvent.click(within(ac_).getByRole('button', { name: 'İleri' }));
-    fireEvent.click(within(ac_).getByRole('button', { name: 'Kaydet' }));
-    expect(await screen.findByText('T1 saat ücreti 120 TL/sa oldu')).toBeTruthy();
-    await waitFor(() => { expect(govdeler).toHaveLength(1); }, { timeout: 5000 });
-    const g = govdeler[0] as Govde;
-    expect(g).toMatchObject({ anahtar: PLANLAMA_ANAHTARI, beklenenSurum: 4 });
-    expect(g.deger.D.tezgahlar).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'T1', ucret: 120 })]));
-  }, 30000);
-
+describe('Birim maliyetler ve planın maliyeti (5121)', () => {
   it('B-2483-35: yazılmamış değişiklik varken sekme kapanışı sorulur ve yazma hemen başlar; yazıldıktan sonra sorulmaz', async () => {
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, kayit(), { govdeler });
-    ac('/plan/maliyet');
-    fireEvent.click(await screen.findByRole('button', { name: /^S1, Tezgâh: / }, BEKLE));
-    const ac_ = screen.getByRole('region', { name: 'S1 · Tezgâh' });
-    fireEvent.change(within(ac_).getByLabelText(/Saat ücreti/), { target: { value: '130' } });
-    fireEvent.click(within(ac_).getByRole('button', { name: 'İleri' }));
-    fireEvent.click(within(ac_).getByRole('button', { name: 'Kaydet' }));
-    expect(await screen.findByText('T1 saat ücreti 130 TL/sa oldu')).toBeTruthy();
+    ac('/plan/ayarlar?yer=maliyet');
+    const u = await screen.findByLabelText('T1 saat maliyeti', {}, BEKLE);
+    fireEvent.change(u, { target: { value: '130' } });
+    fireEvent.keyDown(u, { key: 'Enter' });
+    expect(await screen.findByText(/Tezgâh saat maliyeti değişti/)).toBeTruthy();
     const kapat = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
     expect(govdeler).toHaveLength(0);
     expect(kapat()).toBe(true);
@@ -59,76 +37,21 @@ describe('P3 Maliyetler', () => {
     await waitFor(() => { expect(kapat()).toBe(false); });
   }, 30000);
 
-  it('amortismanı girilmemiş tezgâhta genel gider hücresi "—", açılım nedenini yazar; sıfır yazılmaz', async () => {
-    sunucuKur(YONETICI, kayit());
-    ac('/plan/maliyet');
-    await screen.findByRole('group', { name: 'Sipariş × maliyet kalemi, toplam içindeki payı' }, BEKLE);
-    const h = screen.getByRole('button', { name: /^S1, Genel gider: Genel gider bilinmiyor/ });
-    expect(h.textContent).toBe('—');
-    fireEvent.click(h);
-    expect(within(screen.getByRole('region', { name: 'S1 · Genel gider' })).getByText(/S1 genel gider bilinmiyor/)).toBeTruthy();
-  }, 30000);
-
-  it(`hücre seçilince odak formun ilk alanına gider; kayıttan sonra plan eski notu, Kokpit'e giden "Planı Kokpit'te güncelle" ve "Yeniden düzenle"; Esc açılımı kapatır, odak hücreye döner`, async () => {
+  it('erken sevk kartı siparişin bayrağını yazar', async () => {
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, kayit(), { govdeler });
-    ac('/plan/maliyet');
-    const h = await screen.findByRole('button', { name: /^S1, Tezgâh: / }, BEKLE);
-    fireEvent.click(h);
-    const ac_ = screen.getByRole('region', { name: 'S1 · Tezgâh' });
-    const ucret = within(ac_).getByLabelText(/Saat ücreti/);
-    await waitFor(() => { expect(document.activeElement).toBe(ucret); });
-    fireEvent.change(ucret, { target: { value: '125' } });
-    fireEvent.click(within(ac_).getByRole('button', { name: 'İleri' }));
-    fireEvent.click(within(ac_).getByRole('button', { name: 'Kaydet' }));
-    expect(await screen.findByText('T1 saat ücreti 125 TL/sa oldu')).toBeTruthy();
-    expect(screen.getByText(/Plan bu değişikliği henüz içermiyor/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: "Planı Kokpit'te güncelle" }) as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Yeniden düzenle' }));
-    expect((within(screen.getByRole('region', { name: 'S1 · Tezgâh' })).getByLabelText(/Saat ücreti/) as HTMLInputElement).value).toBe('125');
-    fireEvent.keyDown(document.body, { key: 'Escape' });
-    expect(screen.queryByRole('region', { name: 'S1 · Tezgâh' })).toBeNull();
-    expect((document.activeElement as HTMLElement | null)?.getAttribute('aria-label')).toMatch(/^S1, Tezgâh: /);
-  }, 30000);
-
-  it('Tüm satırlarda erken sevk kartı siparişin bayrağını yazar', async () => {
-    const govdeler: unknown[] = [];
-    sunucuKur(YONETICI, kayit(), { govdeler });
-    ac('/plan/maliyet');
-    fireEvent.click(await screen.findByText('Tüm satırlar', {}, BEKLE));
-    const k = await screen.findByRole('region', { name: 'Erken sevk kabul eden siparişler' });
+    ac('/plan/ayarlar?yer=plan-maliyeti');
+    const k = await screen.findByRole('region', { name: 'Erken sevk kabul eden siparişler' }, BEKLE);
     fireEvent.click(within(k).getByRole('checkbox', { name: 'S1' }));
     await waitFor(() => { expect(govdeler).toHaveLength(1); }, { timeout: 5000 });
     expect((govdeler[0] as Govde).deger.D.siparisler).toEqual([expect.objectContaining({ id: 'S1', erkenSevk: true })]);
   }, 30000);
 
-  it('değer değişmeden kaydedilmez: "Hiçbir şey değişmedi."', async () => {
+  it('satır içi girdi alandan çıkınca tek alanı yazar; geçersiz sayı yazılmaz (izinli)', async () => {
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, kayit(), { govdeler });
-    ac('/plan/maliyet');
-    fireEvent.click(await screen.findByRole('button', { name: /^S1, Tezgâh: / }, BEKLE));
-    fireEvent.click(screen.getByRole('button', { name: 'İleri' }));
-    expect(screen.getByRole('alert').textContent).toContain('Hiçbir şey değişmedi.');
-    expect(govdeler).toEqual([]);
-  }, 30000);
-
-  it('plan.yaz yoksa harita görünür, form yerine yetki iletisi çıkar, yazma gitmez (reddedilen; 925 a)', async () => {
-    const istekler = sunucuKur({ ...YONETICI, islemler: YONETICI.islemler.filter((i) => i !== 'plan.yaz') }, kayit());
-    ac('/plan/maliyet');
-    fireEvent.click(await screen.findByRole('button', { name: /^S1, Tezgâh: / }, BEKLE));
-    expect(screen.getByText(/Bunu değiştirme yetkiniz yok/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'İleri' })).toBeNull();
-    fireEvent.click(screen.getByText('Tüm satırlar'));
-    expect((await screen.findByLabelText('T1 saat maliyeti') as HTMLInputElement).disabled).toBe(true);
-    expect(istekler.filter((i) => !i.startsWith('GET'))).toEqual([]);
-  }, 30000);
-
-  it('Tüm satırlarda satır içi girdi alandan çıkınca tek alanı yazar; geçersiz sayı yazılmaz (izinli)', async () => {
-    const govdeler: unknown[] = [];
-    sunucuKur(YONETICI, kayit(), { govdeler });
-    ac('/plan/maliyet');
-    fireEvent.click(await screen.findByText('Tüm satırlar', {}, BEKLE));
-    const u = await screen.findByLabelText('T1 saat maliyeti') as HTMLInputElement;
+    ac('/plan/ayarlar?yer=maliyet');
+    const u = await screen.findByLabelText('T1 saat maliyeti', {}, BEKLE);
     fireEvent.change(u, { target: { value: 'abc' } });
     fireEvent.blur(u);
     expect(await screen.findByText('Geçerli bir sayı girin.')).toBeTruthy();
@@ -138,41 +61,89 @@ describe('P3 Maliyetler', () => {
     expect(await screen.findByText(/Tezgâh saat maliyeti değişti/)).toBeTruthy();
     await waitFor(() => { expect(govdeler).toHaveLength(1); }, { timeout: 5000 });
     const g = govdeler[0] as Govde;
+    expect(g).toMatchObject({ anahtar: PLANLAMA_ANAHTARI, beklenenSurum: 4 });
     expect(g.deger.D.tezgahlar).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'T1', ucret: 150 })]));
   }, 30000);
 
-  it('maliyet okuma yetkisi olmayan sayfayı açamaz, Tüm satırlar ve girdi gelmez (reddedilen)', async () => {
-    const istekler = sunucuKur(PLANLAMACI, kayit());
-    ac('/plan/maliyet');
-    expect(await screen.findByText('Bu sayfayı görme yetkiniz yok.', {}, BEKLE)).toBeTruthy();
-    expect(screen.queryByText('Tüm satırlar')).toBeNull();
-    expect(screen.queryByLabelText('T1 saat maliyeti')).toBeNull();
+  it('plan.yaz yoksa değerler görünür, girdi kapalıdır, yazma gitmez (reddedilen; 925 a)', async () => {
+    const istekler = sunucuKur({ ...YONETICI, islemler: YONETICI.islemler.filter((i) => i !== 'plan.yaz') }, kayit());
+    ac('/plan/ayarlar?yer=maliyet');
+    expect((await screen.findByLabelText('T1 saat maliyeti', {}, BEKLE) as HTMLInputElement).disabled).toBe(true);
     expect(istekler.filter((i) => !i.startsWith('GET'))).toEqual([]);
   }, 30000);
 
-  it('plan yoksa boş durum metni gösterilir, sıfır uydurulmaz', async () => {
+  it('maliyet okuma yetkisi olmayan para yerlerini açamaz, girdi gelmez (reddedilen)', async () => {
+    for (const a of ['/plan/ayarlar?yer=maliyet', '/plan/ayarlar?yer=plan-maliyeti', '/plan/ayarlar?yer=gider', '/plan/maliyet', '/plan/giderler']) {
+      const istekler = sunucuKur(PLANLAMACI, kayit());
+      ac(a);
+      expect(await screen.findByText('Bu sayfayı görme yetkiniz yok.', {}, BEKLE), a).toBeTruthy();
+      expect(screen.queryByLabelText('T1 saat maliyeti')).toBeNull();
+      expect(document.querySelector('main .tc-pyk, .tc-ypa-ic .tc-pyk')).toBeNull();
+      expect(istekler.filter((i) => !i.startsWith('GET'))).toEqual([]);
+      cleanup(); vi.unstubAllGlobals();
+    }
+  }, 30000);
+
+  it('plan yoksa toplam yerine ne olacağı yazar, sıfır uydurulmaz', async () => {
     sunucuKur(YONETICI, kayit({ plan: null }));
-    ac('/plan/maliyet');
-    expect(await screen.findByText('Plan kurulunca her siparişin maliyeti kalem kalem burada görünür.', {}, BEKLE)).toBeTruthy();
+    ac('/plan/ayarlar?yer=plan-maliyeti');
+    await screen.findByRole('region', { name: 'Erken sevk kabul eden siparişler' }, BEKLE);
+    const ic = document.querySelector('[data-yer="plan-maliyeti"]')?.textContent ?? '';
+    expect(ic).toContain('Plan kurulunca toplam maliyeti burada görünür.'); expect(ic).not.toMatch(/\b0 TL/);
   }, 30000);
 });
 
-describe('P3 Genel gider', () => {
-  it('Tüm satırlarda gider kalemi eklenir; kalem satırı haritaya girer; yazma planı korur', async () => {
+describe('Genel gider', () => {
+  const kirali = () => kayit({ D: { maliyetSis: { kalemler: [{ id: 'K1', ad: 'Kira', tur: 'kira', aylik: 3000, anahtar: 'esit', kapsam: '' }] } } });
+
+  it('açık gelen satırlarda gider kalemi eklenir; kalem satırı haritaya girer; yazma planı korur', async () => {
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, kayit(), { govdeler });
     ac('/plan/giderler');
     expect(await screen.findByRole('group', { name: 'Gider kalemi × tezgâh grubu, aylık pay' }, BEKLE)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Genel gider: diğer işlemler' })).toBeNull();
-    fireEvent.click(screen.getByText('Tüm satırlar'));
     const f = await screen.findByRole('form', { name: 'Gider kalemi ekle' });
     fireEvent.change(within(f).getByLabelText(/^Kalem adı/), { target: { value: 'Kira' } });
     fireEvent.change(within(f).getByLabelText(/^Aylık TL/), { target: { value: '3000' } });
     fireEvent.click(within(f).getByRole('button', { name: 'Ekle' }));
-    expect(await screen.findByText('Gider kalemi eklendi.')).toBeTruthy();
+    expect(await screen.findByText('Gider kalemi eklendi.', {}, BEKLE)).toBeTruthy();
     expect(screen.getByText('Kira', { selector: '.tc-pyk-ad b' })).toBeTruthy();
     await waitFor(() => { expect(govdeler).toHaveLength(1); }, { timeout: 5000 });
     expect((govdeler[0] as Govde).deger.D.maliyetSis).toMatchObject({ kalemler: [{ id: 'K1', ad: 'Kira', aylik: 3000 }] });
+  }, 30000);
+
+  it(`hücre seçilince odak formun ilk alanına gider; kayıttan sonra "Yeniden düzenle"; Esc açılımı kapatır, odak hücreye döner`, async () => {
+    const govdeler: unknown[] = [];
+    sunucuKur(YONETICI, kirali(), { govdeler });
+    ac('/plan/ayarlar?yer=gider');
+    fireEvent.click(await screen.findByRole('button', { name: /^Kira, TORNA 1 tezgâh: / }, BEKLE));
+    const acilim = () => screen.getByRole('region', { name: 'Kira · TORNA' });
+    const aylik = () => within(acilim()).getByLabelText(/Aylık/) as HTMLInputElement;
+    await waitFor(() => { expect(acilim().contains(document.activeElement)).toBe(true); expect(document.activeElement?.matches('input, select')).toBe(true); });
+    fireEvent.change(aylik(), { target: { value: '4500' } });
+    fireEvent.click(within(acilim()).getByRole('button', { name: 'İleri' }));
+    fireEvent.click(within(acilim()).getByRole('button', { name: 'İleri' }));
+    fireEvent.click(within(acilim()).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Kaydedildi.', {}, BEKLE)).toBeTruthy();
+    await waitFor(() => { expect(govdeler).toHaveLength(1); }, { timeout: 5000 });
+    expect((govdeler[0] as Govde).deger.D.maliyetSis).toMatchObject({ kalemler: [{ id: 'K1', aylik: 4500 }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Yeniden düzenle' }));
+    expect(aylik().value).toBe('4500');
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'Kira · TORNA' })).toBeNull();
+    expect((document.activeElement as HTMLElement | null)?.getAttribute('aria-label')).toMatch(/^Kira, TORNA 1 tezgâh: /);
+  }, 30000);
+
+  it('değer değişmeden kaydedilmez: "Hiçbir şey değişmedi."', async () => {
+    const govdeler: unknown[] = [];
+    sunucuKur(YONETICI, kirali(), { govdeler });
+    ac('/plan/ayarlar?yer=gider');
+    fireEvent.click(await screen.findByRole('button', { name: /^Kira, TORNA 1 tezgâh: / }, BEKLE));
+    fireEvent.click(screen.getByRole('button', { name: 'İleri' }));
+    fireEvent.click(screen.getByRole('button', { name: 'İleri' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(screen.getByRole('alert').textContent).toContain('Hiçbir şey değişmedi.');
+    expect(govdeler).toEqual([]);
   }, 30000);
 });
 

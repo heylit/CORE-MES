@@ -26,7 +26,7 @@ export const AYAR_SECENEKLERI: { [K in SecimAyari]: { baslik: string; ipucu: str
   // 1714 (1684 b): öğrenme yalnız tamponu değiştirir, rota süresine dokunmaz; kapalıyken de Plan sağlığında görünür.
   ogrenme: {
     baslik: 'Gerçek sürelerden öğrenme',
-    ipucu: 'Açık: son 90 günde biten adımların süre sapması emniyet payına (tampon) eklenir; en az 3 örnek gerekir, rota süresi değişmez. Kapalıyken öğrenilen değerler yalnız Plan sağlığında görünür.',
+    ipucu: 'Açık: son 90 günde biten adımların süre sapması emniyet payına (tampon) eklenir; en az 3 örnek gerekir, rota süresi değişmez. Kapalıyken öğrenilen değerler yalnız "Plan ne kadar tuttu" raporunda görünür.',
     secenekler: [{ deger: 'kapali', baslik: 'Kapalı' }, { deger: 'acik', baslik: 'Açık (yalnız tampon)' }],
   },
   // 2523 a: ikinci tezgâh her zaman boş değilse atölye bölmeyi kapatır ya da pay sayısını düşürür.

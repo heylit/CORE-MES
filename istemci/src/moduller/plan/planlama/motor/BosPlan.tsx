@@ -5,8 +5,8 @@ import type { Derleme } from './kurallar.ts';
 import { bitmisSiparisler } from './ozet/veri.ts';
 import { CALISMA_ACILINCA, PLAN_YETKISI_YOK, YOK_NOTU } from './ortak.tsx';
 
-// Çalışma var, plan yok (m-plan bosPlan): kaydın sayıları, üç adım, iki düğme. Planı kur sunucudaki motorla (576); yazamayana pasif. Veri ve
-// kısıtlar motor sayfasının ekranıdır (577b); `veriAc` verilmezse pasif. Görünüm ve dönem çubuğu bu durumda çizilmez.
+// Çalışma var, plan yok (m-plan bosPlan): kaydın sayıları, üç adım, iki düğme. Planı kur sunucudaki motorla (576); yazamayana pasif. Plan verisi
+// Ayarlar ve raporlar'dadır (5121); `veriAc` verilmezse pasif. Görünüm ve dönem çubuğu bu durumda çizilmez.
 const ADIMLAR: [string, string][] = [
   ['Planı kur', 'Motor bütün kısıtlarla ilk planı kurar, kalan sürede iyileştirir.'],
   ['Sorunlara bak', 'Sağdaki karar paneli gecikeni, malzemesi eksik olanı ve darboğazı sıralar.'],
@@ -14,8 +14,8 @@ const ADIMLAR: [string, string][] = [
 ];
 function VeriDugmesi({ veriAc }: { veriAc: (() => void) | null }) {
   return veriAc
-    ? <button type="button" className="tc-dugme" onClick={veriAc}><Simge ad="layers" boyut="k" />Veri ve kısıtlar</button>
-    : <button type="button" className="tc-dugme" aria-disabled="true" title={`Veri ve kısıtlar: ${YOK_NOTU}`}><Simge ad="layers" boyut="k" />Veri ve kısıtlar</button>;
+    ? <button type="button" className="tc-dugme" onClick={veriAc}><Simge ad="layers" boyut="k" />Plan verisi</button>
+    : <button type="button" className="tc-dugme" aria-disabled="true" title={`Plan verisi: ${YOK_NOTU}`}><Simge ad="layers" boyut="k" />Plan verisi</button>;
 }
 
 // Pasif Planı kur'un nedeni görünür yazılır (dokunmatikte ipucu görünmez). Motor sunucuda açıktır (576): çalışma varken pasiflik yalnız yetkidendir.
@@ -47,7 +47,7 @@ export function BosPlan({ c, cx, planKur = null, veriAc = null, planYaz = true }
   );
 }
 
-// Çalışma kaydı yokken (Soru 489/2 c): sade mesaj, kartın üç adımı, pasif "Planı kur"; "Veri ve kısıtlar" (497/10 a) boş ekranını açar.
+// Çalışma kaydı yokken (Soru 489/2 c): sade mesaj, kartın üç adımı, pasif "Planı kur"; "Plan verisi" (497/10 a) yerini açar.
 // Sayılar çalışmayla gelir, çalışmayı ekran kurmaz (289/8).
 export function BosCalisma({ veriAc = null }: { veriAc?: (() => void) | null }) {
   return (

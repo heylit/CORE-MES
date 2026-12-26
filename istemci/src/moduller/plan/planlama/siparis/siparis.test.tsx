@@ -236,7 +236,7 @@ describe('P2 Terminler', () => {
     const acilim = screen.getByRole('region', { name: '7 · Sipariş geç kaldı' });
     expect(within(acilim).queryByRole('form')).toBeNull();
     tumAc();
-    for (const ad of ['Varsayılan fason dönüşü', 'Fasoncu başına katsayı', 'Tedarik terminleri', 'Malzeme: termin bekleyenler', 'Fason dönüş terminleri']) {
+    for (const ad of ['Bütün fasoncular', 'Fasoncu başına katsayı', 'Tedarik terminleri', 'Malzeme: termin bekleyenler', 'Fason dönüş terminleri']) {
       expect(screen.getByRole('heading', { level: 2, name: ad }).querySelector('svg')).not.toBeNull();
     }
     const kart = screen.getByRole('table', { name: 'Malzeme: termin bekleyenler' });

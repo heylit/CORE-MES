@@ -6,16 +6,15 @@ import type { CalismaKomutu } from '../kayit.ts';
 import { kaynakKur, stokOku, type StokKaynagi } from '../malzeme/kaynak.ts';
 import { alimPlani, bitenler, calismaSimdisi, motorGirdisi, planIslemleri, tabanMs, tahsisEt, type AlimPlaniSatiri } from '../malzeme/kurallar.ts';
 import { TedarikTerminiKarti } from '../malzeme/TedarikTermini.tsx';
-import { gercekFasoncular } from '../kaynak-kodu.tsx';
-import type { Fasoncu, PlanVerisi, PlanlamaCalismasi } from '../tipler.ts';
+import type { PlanVerisi, PlanlamaCalismasi } from '../tipler.ts';
+import { AyarKarti, KatsayiKarti } from './FasonSuresi.tsx';
 import { FormluAcilim, type AcilimFormu } from './AcilimFormu.tsx';
 import { MalzemeBekleyenKarti, useGorunumDegerlendiricisi } from './Degerlendirme.tsx';
 import { fasonTanimi } from './formlar.ts';
 import { BosHarita, GorunumBasligi, IsiIzgarasi, Lejant, TumSatirlar, type AcilimSecenegi, type Secim } from './IsiHaritasi.tsx';
-import { SayiGirdisi } from './SayiGirdisi.tsx';
 import {
-  AYAR_SINIRI, KAT_SINIRI, fasonDurumu, fasonKalemleri, fasonSatirlari, malzemeKalemleri, fasonTerminiYaz, gunYaz, kayitliPlan, sayi, sinirliSayi,
-  saatYaz, tarihGirdisi, terminAyari, terminIsisi, terminUyarisi, type FasonSatiri, type FasonTerminAyari, type TerminSatiri,
+  fasonDurumu, fasonKalemleri, fasonSatirlari, malzemeKalemleri, fasonTerminiYaz, gunYaz, kayitliPlan, sayi,
+  saatYaz, tarihGirdisi, terminAyari, terminIsisi, terminUyarisi, type FasonSatiri, type TerminSatiri,
 } from './kurallar.ts';
 import { isAdi, useEmirNo, type EmirNo } from '../ortak/emir-no.ts';
 import { KOKPITTE_KUR_NOTU, kokpitteGoster } from '../kokpitte.ts';
@@ -29,73 +28,6 @@ import { KOKPITTE_KUR_NOTU, kokpitteGoster } from '../kokpitte.ts';
 const ILERI_SAHIBI = 'İşin başlama tarihi Üretim emirlerinde değiştirilir.';
 
 const tarih = (D: PlanVerisi, t: number | null | undefined) => (t == null || !Number.isFinite(t) ? '—' : <span className="mono">{gunYaz(D, t)}</span>);
-
-function AyarKarti({ D, komut, uyar }: { D: PlanVerisi; komut: CalismaKomutu | null; uyar: (ileti: string) => void }) {
-  const A = terminAyari(D);
-  const yaz = (k: keyof FasonTerminAyari, metin: string) => {
-    const s = AYAR_SINIRI[k]; const x = sinirliSayi(metin, s.min, s.max);
-    if (x === null) { uyar('Geçerli bir sayı girin.'); return; }
-    if (x === A[k] || !komut) return;
-    komut.degistir('Varsayılan termin ayarı', (t) => {
-      (t.D as Record<string, unknown>).terminAyar = { ...(typeof t.D.terminAyar === 'object' && t.D.terminAyar ? t.D.terminAyar : {}), [k]: x };
-    }, { ayrinti: `${k}: ${A[k]} → ${x}` });
-  };
-  return (
-    <Kart baslik="Varsayılan fason dönüşü" simge="gear">
-      <div className="tc-pys-alanlar">
-        {(Object.keys(AYAR_SINIRI) as (keyof FasonTerminAyari)[]).map((k) => (
-          <label key={k} className="tc-pys-alan">
-            <span>{AYAR_SINIRI[k].ad}</span>
-            {komut
-              ? <SayiGirdisi deger={A[k]} etiket={AYAR_SINIRI[k].ad} min={AYAR_SINIRI[k].min} max={AYAR_SINIRI[k].max} adim={AYAR_SINIRI[k].adim} yaz={(m) => { yaz(k, m); }} />
-              : <b className="mono">{sayi(A[k], 2)}</b>}
-          </label>
-        ))}
-      </div>
-      <p className="tc-pys-kucuk">
-        Dönüş termini girilmeyen fasonda plan dönüşü fasoncunun süresi × katsayı + adetle orantılı ek günle varsayar ve satın almaya referans termin verir;
-        girilen termin kesin süredir ve katsayının yerine geçer. Plana girmesine {sayi(A.esik, 0)} gün kalmış ve termini olmayan fason için uyarı çıkar.
-        Malzemede katsayı yoktur: termin Satın Alma'dan gelir, girilmemişse malzeme olması gereken tarihte gelmiş sayılır.
-      </p>
-    </Kart>
-  );
-}
-
-type KatSatiri = { tur: 'fas'; x: Fasoncu };
-
-function KatsayiKarti({ D, komut, uyar }: { D: PlanVerisi; komut: CalismaKomutu | null; uyar: (ileti: string) => void }) {
-  const A = terminAyari(D);
-  const yaz = (r: KatSatiri, k: 'terminKat' | 'terminEk', metin: string) => {
-    const s = KAT_SINIRI[k]; const x = metin.trim() === '' ? null : sinirliSayi(metin, s.min, s.max);
-    if (metin.trim() !== '' && x === null) { uyar('Geçerli bir sayı girin.'); return; }
-    if (!komut) return;
-    const kimlik = r.x.id; const once = r.x[k];
-    komut.degistir('Fasoncu termin katsayısı', (t) => {
-      const o = (t.D.fasoncular ?? []).find((y) => y.id === kimlik) as Record<string, unknown> | undefined;
-      if (!o) return false;
-      if (x == null) delete o[k]; else o[k] = x;
-      return true;
-    }, { ayrinti: `${kimlik} ${k === 'terminKat' ? 'katsayı' : 'ek gün'}: ${once == null ? 'genel' : String(once as number)} → ${x ?? 'genel'}` });
-  };
-  const gir = (r: KatSatiri, k: 'terminKat' | 'terminEk', genel: number, ad: string) => {
-    const v = r.x[k] == null ? null : Number(r.x[k]);
-    return komut
-      ? <SayiGirdisi deger={v} etiket={ad} min={KAT_SINIRI[k].min} max={KAT_SINIRI[k].max} adim={0.1} yer={sayi(genel, 2)} yaz={(m) => { yaz(r, k, m); }} />
-      : <span className="mono">{v == null ? '—' : sayi(v, 2)}</span>;
-  };
-  const fas: KatSatiri[] = gercekFasoncular(D.fasoncular).map((x) => ({ tur: 'fas', x }));
-  const fasSut: Sutun<KatSatiri>[] = [
-    { anahtar: 'fasoncu', baslik: 'Fasoncu', hucre: (r) => <><b>{r.x.ad ?? r.x.id}</b><small className="tc-pys-not mono">{r.x.id}</small></> },
-    { anahtar: 'kat', baslik: 'Katsayı ×', hizala: 'sag', hucre: (r) => gir(r, 'terminKat', A.katFas, `${r.x.ad ?? r.x.id} katsayı`) },
-    { anahtar: 'ek', baslik: 'Ek gün / 100 adet', hizala: 'sag', hucre: (r) => gir(r, 'terminEk', A.ekFas, `${r.x.ad ?? r.x.id} ek gün`) },
-  ];
-  return (
-    <Kart baslik="Fasoncu başına katsayı" simge="list">
-      <p className="tc-pys-kucuk">Dönüş süresi adımın termin günüdür, yoksa ayardaki fason günü; firmanın katsayısı onu çarpar. Boş bırakılan alan genel katsayıyı kullanır (gri yazılan değer).</p>
-      <Tablo etiket="Fasoncu katsayıları" sutunlar={fasSut} satirlar={fas} satirAnahtari={(r) => r.x.id} bosMesaj="Fasoncu yok." />
-    </Kart>
-  );
-}
 
 function FasonDonusu({ D, x, komut }: { D: PlanVerisi; x: FasonSatiri; komut: CalismaKomutu | null }) {
   if (!komut) return tarih(D, x.T);

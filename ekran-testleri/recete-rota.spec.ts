@@ -33,12 +33,13 @@ test.describe('planlama rolü', () => {
 
   test('planlama sayfası açılır; maliyet sayfası açılmaz, menüde görünmez', async ({ page, ac }) => {
     await ac('/plan/maliyet');
-    await expect(page.getByText('Bu bölümü görme yetkiniz yok.')).toBeVisible();
+    await expect(page.getByText('Bu sayfayı görme yetkiniz yok.')).toBeVisible();
+    await expect(page.locator('a[href="/plan/ayarlar?yer=maliyet"]')).toHaveCount(0);
     await ac('/plan');
     await expect(page.locator('[data-gorunum="kokpit"]')).toBeVisible();
     const menu = page.getByRole('navigation', { name: 'Planlama menüsü' });
     await expect(menu.locator('a[href="/plan"]').first()).toBeAttached();
-    await expect(menu.locator('a[href="/plan/maliyetler"]')).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: /Maliyet/ })).toHaveCount(0);
   });
 });
 

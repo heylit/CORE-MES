@@ -1,7 +1,32 @@
 /* Planlama ayarları sayfası (3561). Yalnız tasarım değişkenleri; 360, 768 ve 1280 genişlikte tam işlevli. */
-.tc-pya { display: flex; flex-direction: column; gap: var(--b-3); padding: var(--b-3); min-width: 0; }
-.tc-pya-ust h2 { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-l); }
-.tc-pya-ust p { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-pya { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+/* Ayarlar ve raporlar (5121): solda aranabilir liste, sağda açık yer; dar ekranda yalnız biri. */
+.tc-ypa { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); min-inline-size: 0; }
+.tc-ypa-liste { display: grid; align-content: start; gap: var(--b-4); min-inline-size: 0; }
+.tc-ypa-kay { display: grid; align-content: start; gap: var(--b-4); min-inline-size: 0; }
+.tc-ypa-liste section { display: grid; gap: var(--b-1); }
+.tc-ypa-liste h2 { color: var(--muted); font-size: var(--yazi-s); }
+.tc-ypa-liste ul { display: grid; margin: 0; padding: 0; overflow: hidden; border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); list-style: none; }
+.tc-ypa-liste li + li { border-block-start: var(--cizgi-ince) solid var(--edge); }
+.tc-ypa-liste a { display: grid; align-content: center; min-block-size: var(--dokunma); padding: var(--b-2) var(--b-3); color: var(--ink); text-decoration: none; }
+.tc-ypa-liste a:hover { background: var(--panel2); }
+.tc-ypa-liste a:focus-visible { outline-offset: calc(var(--cizgi-kalin) * -1); }
+.tc-ypa-liste a[aria-current="page"] { background: var(--secili-zemin); color: var(--secili-yazi); }
+.tc-ypa-liste small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-ypa-liste a[aria-current="page"] small { color: inherit; }
+.tc-ypa-ic { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--b-3); min-inline-size: 0; }
+.tc-ypa-ic > h2 { font-size: var(--yazi-l); }
+/* Yerin adı ve boşluğu sayfanındır; içindeki ekran kendi payını eklemez. */
+.tc-ypa-ic > .tc-pyi, .tc-ypa-ic > .tc-pyk { padding: 0; }
+/* Yalnız okuyucuya yazılan sütun adı tablonun içinde kalır; yoksa telefonda sayfayı yana uzatır. */
+.tc-ypa-ic .tc-tablo-kap { position: relative; }
+.tc-ypa-geri { display: inline-flex; align-items: center; gap: var(--b-1); inline-size: fit-content; min-block-size: var(--dokunma); color: var(--ink); font-size: var(--yazi-s); }
+@media (min-width: 900px) {
+  .tc-ypa { grid-template-columns: var(--kuyruk-genis) minmax(0, 1fr); align-items: start; }
+  /* Liste kendi içinde kayar: aşağıdaki bir yer açıkken de seçili satır ve arama görünür. */
+  .tc-ypa-liste { position: sticky; inset-block-start: var(--b-3); max-block-size: calc(100vh - var(--ust-cubuk) * 4 - var(--b-6)); grid-template-rows: auto minmax(0, 1fr); }
+  .tc-ypa-kay { overflow-y: auto; }
+}
 .tc-pya-serit {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge2);
   border-inline-start: var(--cizgi-kalin) solid var(--d-risk); border-radius: var(--yari-1); background: var(--panel2); color: var(--ink); font-size: var(--yazi-s);
@@ -12,20 +37,10 @@
   background: var(--panel-solid); font-size: var(--yazi-s);
 }
 .tc-pya-ozet small { flex: 1 1 100%; color: var(--muted); font-size: var(--yazi-xs); }
-.tc-pya-ana { display: grid; grid-template-columns: 1fr; gap: var(--b-3); min-width: 0; }
-.tc-pya-liste ul { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
-.tc-pya-liste a {
-  display: flex; align-items: center; gap: var(--b-2); min-height: var(--dokunma); padding: var(--b-1) var(--b-2); border: var(--cizgi-ince) solid var(--edge2);
-  border-radius: var(--yari-1); background: var(--panel-solid); color: var(--ink); font-size: var(--yazi-s); text-decoration: none;
-}
-.tc-pya-liste a span { flex: 1; min-width: 0; }
-.tc-pya-liste a[aria-current="page"] { border-color: var(--ink); background: var(--secili-zemin); color: var(--secili-yazi); font-weight: 700; }
 .tc-pya-rozet {
   display: inline-block; margin-inline-start: var(--b-1); padding: 0 var(--b-1); border: var(--cizgi-ince) solid var(--d-risk); border-radius: var(--yari-tam);
   background: var(--panel2); color: var(--ink); font-size: var(--yazi-xs); font-weight: 600; white-space: nowrap;
 }
-.tc-pya-ayrinti { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
-.tc-pya-geri { display: inline-flex; align-items: center; gap: var(--b-1); width: fit-content; min-height: var(--dokunma); color: var(--ink); font-size: var(--yazi-s); }
 .tc-pya-bolum {
   display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid);
 }
@@ -79,12 +94,7 @@
 .tc-pya-tablo tr[data-fark] { background: var(--panel2); }
 .tc-pya-tablo tr[data-fark] td:nth-child(3) { font-weight: 700; }
 
-/* Telefon: liste ya da ayrıntı (iki adım); özet ayrıntı adımında gösterilmez. */
-@media (max-width: 767px) {
-  .tc-pya[data-adim="liste"] .tc-pya-ayrinti { display: none; }
-  .tc-pya[data-adim="ayrinti"] .tc-pya-liste, .tc-pya[data-adim="ayrinti"] .tc-pya-ozet { display: none; }
-}
-/* Yan yana yerleşim yalnız panel rahat sığınca (1100 ve üstü); altında gruplar üstte sarılır, panel tam genişliktir. */
+/* Kontrol tablosu panel genişleyince tablo, altında satır satır karttır. */
 @media (max-width: 1099px) {
   .tc-pya-tablo thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .tc-pya-tablo, .tc-pya-tablo tbody, .tc-pya-tablo tr { display: block; }
@@ -95,18 +105,10 @@
   .tc-pya-tablo td:nth-child(4), .tc-pya-tablo td:nth-child(5) { color: var(--muted); font-size: var(--yazi-xs); }
 }
 @media (min-width: 768px) {
-  .tc-pya { padding: var(--b-4); }
-  .tc-pya-geri { display: none; }
   .tc-pya-alanlar { grid-template-columns: 1fr 1fr; }
   .tc-pya-kisitlar, .tc-pya-kisit-salt { grid-template-columns: 1fr 1fr; }
   .tc-pya-bolum { padding: var(--b-4); }
   .tc-pya-cubuk { margin: 0 calc(var(--b-4) * -1) calc(var(--b-4) * -1); padding: var(--b-2) var(--b-4); }
-}
-@media (min-width: 768px) and (max-width: 1099px) {
-  .tc-pya-liste ul { flex-direction: row; flex-wrap: wrap; }
-}
-@media (min-width: 1100px) {
-  .tc-pya-ana { grid-template-columns: var(--kuyruk-genis) 1fr; align-items: start; }
 }
 @media (min-width: 1280px) {
   .tc-pya-kisitlar, .tc-pya-kisit-salt { grid-template-columns: 1fr 1fr 1fr; }

@@ -70,17 +70,18 @@ test('Satın Alma grubu menüde Stok ile Kalite arasındadır; tek sayfadır, b�
 });
 
 // 195 a, 658 b: Planlama plan modülünün sayfasıdır; maddeleri planlama sayfalarını görme işlemini ister (yönetici, müdür ve planlama;
-// 663 a). Maliyet ve kâr gösteren üç madde birim maliyet okumasını ister (planlama rolü maliyet görmez, 200 a). Reçete ve Rota'da
+// 663 a). Maliyet ve kâr gösteren bölümler birim maliyet okumasını ister (planlama rolü maliyet görmez, 200 a). Reçete ve Rota'da
 // planlama maddesi kalmaz.
-test('Planlama ikinci menüsünde planlama maddeleri plan.planlama-oku, maliyet maddeleri finans.maliyet-oku ister; Reçete ve Rota yalnız kendi sayfasını', () => {
+test('Planlama ikinci menüsünde maddeler plan.planlama-oku, maliyet bölümleri finans.maliyet-oku ister; Reçete ve Rota yalnız kendi sayfasını', () => {
   const menu: IkinciMenuTanimi | undefined = IKINCI_MENULER.find((m) => m.kok === '/plan');
   assert.ok(menu);
   const maddeler = menu.gruplar.flatMap((g) => g.maddeler);
   assert.deepEqual(maddeler.map((m) => m.anahtar),
-    ['kokpit', 'siparisler', 'malzeme', 'kapasite', 'maliyetler', 'raporlar', 'veri', 'ayarlar']);
-  const maliyet = ['maliyetler'];
-  assert.deepEqual(maddeler.filter((m) => m.islem === 'finans.maliyet-oku').map((m) => m.anahtar), maliyet);
-  assert.ok(maddeler.filter((m) => !maliyet.includes(m.anahtar)).every((m) => m.islem === 'plan.planlama-oku'));
+    ['kokpit', 'siparisler', 'malzeme', 'kapasite', 'ayarlar']);
+  assert.ok(maddeler.every((m) => m.islem === 'plan.planlama-oku'));
+  const bolumler = maddeler.flatMap((m) => m.bolumler ?? []);
+  assert.deepEqual(bolumler.filter((b) => b.islem !== undefined).map((b) => [b.anahtar, b.islem]),
+    ['siparis-maliyeti', 'ayar-maliyet', 'ayar-plan-maliyeti', 'ayar-gider'].map((a) => [a, 'finans.maliyet-oku']));
   assert.ok(maddeler.every((m) => m.veya === undefined && (m.yol === '/plan' || m.yol === `/plan/${m.anahtar}`)));
   const rr = IKINCI_MENULER.find((m) => m.kok === '/recete-rota');
   assert.ok(rr);

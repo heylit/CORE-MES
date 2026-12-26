@@ -21,15 +21,15 @@ describe('planlama menüsü', () => {
     }
     // Motor ('plan') menüde değildir, Kokpit'in Diğer menüsünden açılır (4246); kanban ve stüdyo eski görünümlerdir.
     expect(islemi.has('plan')).toBe(false);
-    // Eski üç sipariş ekranının yerine Satış siparişleri, malzeme, termin ve fason ekranlarının yerine Malzeme ve fason, yük, ek mesai ve yıllık plan ekranlarının yerine Kapasite geçti (5121): adresleri
+    // Eski üç sipariş ekranının yerine Satış siparişleri, malzeme, termin ve fason ekranlarının yerine Malzeme ve fason, yük, ek mesai ve yıllık plan ekranlarının yerine Kapasite, veri ve maliyet ekranlarının yerine Ayarlar ve raporlar geçti (5121): adresleri
     // o maddelere, maliyetli olanınki maliyet görünümüne yönlenir.
-    const YERINE: Readonly<Record<string, string>> = { ysiparis: 'siparisler', sevkiyat: 'siparisler', denge: 'siparis-maliyeti', malzplan: 'malzeme', terminler: 'malzeme', fasonplan: 'malzeme', mesaiplan: 'kapasite', ufuk: 'kapasite', yillik: 'kapasite' };
+    const YERINE: Readonly<Record<string, string>> = { ysiparis: 'siparisler', sevkiyat: 'siparisler', denge: 'siparis-maliyeti', malzplan: 'malzeme', terminler: 'malzeme', fasonplan: 'malzeme', mesaiplan: 'kapasite', ufuk: 'kapasite', yillik: 'kapasite', veri: 'ayarlar', maliyet: 'ayar-maliyet', giderler: 'ayar-gider' };
     const yerine = (a: string): string => YERINE[a] ?? a;
     for (const a of PLANLAMA_ANAHTARLARI.filter((x) => x !== 'kanban' && x !== 'studio' && x !== 'plan')) {
       expect(islemi.get(yerine(a)), a).toBe(MALIYET_ANAHTARLARI.includes(a) ? MALIYET_ISLEMI : PLANLAMA_ISLEMI);
     }
-    expect([...islemi].filter(([, islem]) => islem === MALIYET_ISLEMI).map(([a]) => a).filter((a) => PLANLAMA_ANAHTARLARI.includes(a)))
-      .toEqual(MALIYET_ANAHTARLARI.filter((a) => a !== 'denge'));
+    // Para gösteren her yer birim maliyet okumasını ister; başka yer istemez.
+    expect([...islemi].filter(([, islem]) => islem === MALIYET_ISLEMI).map(([a]) => a)).toEqual(['siparis-maliyeti', 'ayar-maliyet', 'ayar-plan-maliyeti', 'ayar-gider']);
     expect(MALIYET_ANAHTARLARI.every((a) => PLANLAMA_ANAHTARLARI.includes(a))).toBe(true);
   });
 });

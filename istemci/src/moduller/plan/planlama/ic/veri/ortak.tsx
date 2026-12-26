@@ -90,13 +90,13 @@ export function KucukDugme({ ad, simge, metin, yap, birincil, tehlike, kapali, n
 }
 
 // Bugünkü sayfanın kartı (kart(baslik, govde, sag, alt)): başlık satırında sağda düğme ya da küçük not.
-export function VeriKarti({ baslik, simge, ek, sag, children }: { baslik: ReactNode; simge?: SimgeAdi; ek?: ReactNode; sag?: ReactNode; children: ReactNode }) {
+export function VeriKarti({ baslik, simge, ek, sag, children }: { baslik?: ReactNode; simge?: SimgeAdi; ek?: ReactNode; sag?: ReactNode; children: ReactNode }) {
   return (
     <section className="tc-pyi-kart">
-      <header className="tc-pyi-kart-ust">
+      {baslik !== undefined && <header className="tc-pyi-kart-ust">
         <h3>{simge && <Simge ad={simge} boyut="k" />}{baslik}{ek && <span className="tc-pyi-k">{ek}</span>}</h3>
         {sag && <div className="tc-pyi-dugmeler">{sag}</div>}
-      </header>
+      </header>}
       <div className="tc-pyi-kart-govde">{children}</div>
     </section>
   );

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { DONEMLI_ILK_VARDIYA, DONEMLI_PENCERELER, DONEMLI_VARDIYA_SAATI, DONEMLI_VERI } from '#paylasilan/test-fiksturleri/vardiya-donemi.ts';
 import { calismaOku } from './durum.ts';
-import { ekranAc } from './ic/veri/test-veri.tsx';
+import { bolumAc, ekranAc } from './ic/veri/test-veri.tsx';
 import { KIMLIK_ADLARI } from './kaynak-kodu.tsx';
 import { Kapasite } from './kokpit/Kapasite.tsx';
 import { hazirAnlar } from './kokpit/dunle.ts';
@@ -135,8 +135,8 @@ describe('ileri tarihli vardiya düzeni (4931)', () => {
     await vi.waitFor(() => { expect(ekle).toHaveBeenCalledWith(expect.objectContaining({ tip: 'eksik', gun: 2, vardiya: 'V1' })); });
   });
 
-  it('K-17: Veri sekmesi bekleyen düzenleri tarihiyle ve değişenleriyle salt okunur yazar; bekleyen yokken bölüm çizilmez', () => {
-    const ac = (c: PlanlamaCalismasi) => { ekranAc({ c }); fireEvent.click(screen.getByRole('button', { name: 'Takvim' })); };
+  it('K-17: Takvim yeri bekleyen düzenleri tarihiyle ve değişenleriyle salt okunur yazar; bekleyen yokken bölüm çizilmez', () => {
+    const ac = (c: PlanlamaCalismasi) => { ekranAc({ c }); bolumAc('Takvim'); };
     ac(calisma());
     const satir = (ad: string) => within(screen.getByRole('table', { name: ad })).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((h) => h.textContent));
     expect(satir('26.10.2026 gününden başlayan vardiya düzeni')).toEqual([
