@@ -51,6 +51,20 @@ describe('3574-2a tahmin ve gövde', () => {
     expect(x.nedenler).toEqual(['Miktar artışı: ORN kalem B 4 → 6', 'Ödeme şartı: vade 30 → 45 gün']);
   });
 
+  it('5260: kademeli kalemde tutar miktarın kademesinden; üst kademeye çıkınca tutar düşebilir, gövdede taban fiyat kalır', () => {
+    const r = talep();
+    r.quotes[0]!.tiers = { k1: [{ min: 5, price: 8 }, { min: 20, price: 3 }] };
+    const t = degisiklikTaslagiKur(r, 'qa')!;
+    expect(degisiklikTahmini(t).once).toBe(100);
+    t.satirlar[0]!.qty = 20;
+    const x = degisiklikTahmini(t);
+    expect([x.once, x.sonra]).toEqual([100, 80]);
+    expect(x.nedenler).toEqual(['Miktar artışı: ORN kalem A 10 → 20']);
+    t.satirlar[0]!.qty = 4;
+    expect(degisiklikTahmini(t).sonra).toBe(60);
+    expect(degisiklikGovdesi(t).satirlar[0]!.birimFiyat).toBe('10');
+  });
+
   it('teslim altına inilmez, bütün satırlar iptal edilemez, gerekçe zorunlu; gövde bütün satırları taşır', () => {
     const t = degisiklikTaslagiKur(talep(), 'qa')!;
     t.satirlar[0]!.qty = 2;

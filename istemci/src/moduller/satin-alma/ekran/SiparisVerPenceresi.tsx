@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Dugme, Girdi, KalemTablosu, Pencere, Rozet, Secim, CokSatir, Simge, type KalemSutunu } from '../../../ortak/arayuz/index.ts';
 import { S, backend, scheduleRender } from '../merkez/store.ts';
 import { CURRENCIES, type Currency, type PurchaseRequest, type Quote } from '../merkez/tipler.ts';
-import { awardOrders, supName } from '../merkez/calc.ts';
+import { siparisEmriToplami, siparisSatirTutari } from '#paylasilan/satin-alma-belgeleri.ts';
+import { awardOrders, payHesabi, supName } from '../merkez/calc.ts';
 import {
   beklenenTeslim, firmaSec, payEkle, paySil, siparisGovdesi, siparisOzeti, taslagiBirak, taslak, teslimYontemiYazildi, type Baslik, type Kosul, type Pay, type Taslak,
 } from '../merkez/siparis-satirlari.ts';
@@ -12,7 +13,7 @@ import { sekilElleYazildi } from '../merkez/teslim-sekli.ts';
 import { SIPARIS_PENCERESI, siparisVerKapat } from '../merkez/siparis-penceresi.ts';
 import { belgeEpostasiAc, belgeEpostasiVar, belgePenceresiAc, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { siparisAc } from '../merkez/ui.ts';
-import { fmtDate, isNum, money, numIn, parseNum, todayStr } from '../merkez/util.ts';
+import { fmtDate, money, numIn, parseNum, todayStr } from '../merkez/util.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
 import { siparisIzni, siparisUyarisi, type SiparisIzni } from '../merkez/onaysiz-tedarikci.ts';
 import { DurumRozeti, TD_LISTE_ANAHTARI } from '../tedarikciler/degerlendirme/ortak.tsx';
@@ -74,13 +75,19 @@ function firmaBilgisi(r: PurchaseRequest, h: Baslik): FirmaBilgisi {
     vadeBaslangici: k.vadeBaslangici ?? tk.vadeBaslangici,
   };
 }
-const net = (f: FirmaBilgisi, p: Pay): number | null => (isNum(p.qty) && isNum(p.price) ? p.qty * p.price * (1 - f.iskonto / 100) : null);
+const belgeKalemi = (f: FirmaBilgisi, p: Pay): { net: number | null; miktar: number | null } => {
+  const h = payHesabi(f.q, p.itemId, p.qty, p.price);
+  return { net: h && h.birim * (1 - f.iskonto / 100), miktar: h && h.miktar };
+};
+const net = (f: FirmaBilgisi, p: Pay): number | null => { const k = belgeKalemi(f, p); return k.net === null || k.miktar === null ? null : siparisSatirTutari(k.net, k.miktar); };
+// Kutudaki fiyat tabandır (kademeli kalemde değişmez); geçerli kademe ve en az miktar altında yazar.
+function kademeNotu(f: FirmaBilgisi, p: Pay, birim: string): string {
+  const h = payHesabi(f.q, p.itemId, p.qty, p.price);
+  if (!h) return '';
+  return `${h.kademe === undefined ? '' : ` · ${numIn(h.kademe)}+ ${birim}: ${numIn(h.birim)}`}${h.miktar === p.qty ? '' : ` · en az ${numIn(h.miktar)} ${birim}`}`;
+}
 function toplam(f: FirmaBilgisi, t: Taslak, kdv: number | null) {
-  const satirlar = t.pays.filter((p) => p.quoteId === f.h.quoteId).map((p) => net(f, p));
-  if (satirlar.some((x) => x === null)) return null;
-  const ara = satirlar.reduce<number>((a, b) => a + (b ?? 0), 0) + f.nakliye;
-  const k = kdv === null ? null : Math.round(ara * kdv) / 100;
-  return { ara, kdv: k, genel: k === null ? null : ara + k };
+  return siparisEmriToplami({ kalemler: t.pays.filter((p) => p.quoteId === f.h.quoteId).map((p) => belgeKalemi(f, p)), nakliye: f.nakliye, kdvOrani: kdv });
 }
 
 // Ortak alan bileşeni kimliği kendi verir; kendi kimliği olmayan alan adıyla bulunur.
@@ -224,7 +231,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
             <span className="sa-sv-fiyat">
               <input id={`sp-${p.id}-price`} className="sa-sv-sayi" inputMode="decimal" aria-label={`${it?.name ?? ''} birim fiyatı (${f.pb})`} value={numIn(p.price)}
                 aria-invalid={hatali.has(`sp-${p.id}-price`) || undefined} onChange={(e) => degis(() => { p.price = parseNum(e.target.value); })} />
-              <small>{f.pb}{f.iskonto ? ` · %${numIn(f.iskonto)} isk.` : ''}</small>
+              <small>{f.pb}{f.iskonto ? ` · %${numIn(f.iskonto)} isk.` : ''}{kademeNotu(f, p, it?.unit ?? '')}</small>
             </span>
           );
           case 'tutar': { const n = net(f, p); return <span className="num">{n === null ? '–' : money(n, f.pb)}</span>; }
@@ -309,9 +316,9 @@ function Govde({ r }: { r: PurchaseRequest }) {
     const toplamlar = (
       <dl className="sa-sv-toplam" aria-label={`${f.ad} toplamı`}>
         {f.nakliye > 0 && <><dt>Nakliye</dt><dd className="num">{money(f.nakliye, f.pb)}</dd></>}
-        <dt>Ara toplam</dt><dd className="num">{tp ? money(tp.ara, f.pb) : '–'}</dd>
-        <dt>KDV {kdv === null ? '' : `%${numIn(kdv)}`}</dt><dd className="num">{tp?.kdv === null || !tp ? '–' : money(tp.kdv, f.pb)}</dd>
-        <dt className="sa-sv-genel">Genel toplam</dt><dd className="num sa-sv-genel">{tp?.genel === null || !tp ? '–' : money(tp.genel, f.pb)}</dd>
+        <dt>Ara toplam</dt><dd className="num">{tp.ara === null ? '–' : money(tp.ara, f.pb)}</dd>
+        <dt>KDV {kdv === null ? '' : `%${numIn(kdv)}`}</dt><dd className="num">{tp.kdv === null ? '–' : money(tp.kdv, f.pb)}</dd>
+        <dt className="sa-sv-genel">Genel toplam</dt><dd className="num sa-sv-genel">{tp.genel === null ? '–' : money(tp.genel, f.pb)}</dd>
         {f.pb !== 'TRY' && <><dt>TL karşılığı (KDV hariç)</dt><dd className="num">{tl === null || tl === undefined ? '–' : money(tl, 'TRY', 0)}</dd></>}
       </dl>
     );

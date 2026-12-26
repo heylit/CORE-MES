@@ -2,7 +2,7 @@ import { vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
 import type { OnaysizTedarikci, SiparisGrubuOzeti, SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisDegerlendirmesi } from "#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts";
 import { TALEP_STATU_ADLARI } from "#paylasilan/sozlesme/talep-statu-sabitleri.ts";
-import type { Approval, ApprovalLimit, Currency, ExcessLine, OrderLine, PurchaseRequest, Quality, Quote, RequestItem, Settings, Supplier, Weights } from "./tipler.ts";
+import type { Approval, ApprovalLimit, Currency, ExcessLine, OrderLine, PriceTier, PurchaseRequest, Quality, Quote, RequestItem, Settings, Supplier, Weights } from "./tipler.ts";
 import { COMMITTED, CRIT, OPEN, stLabel, type CritKey } from "./constants.ts";
 import { memo, S, settings, type SiparisFasonOzeti } from "./store.ts";
 import { addDays, clamp, dayDiff, fmtDate, isNum, norm, parseNum, sum, todayStr, tsDate } from "./util.ts";
@@ -84,6 +84,21 @@ export function fixedRates(r: PurchaseRequest, set: Settings): Record<string, nu
   return fx;
 }
 
+/** Miktarın düştüğü en yüksek basamağın birim fiyatı; basamak yoksa ya da ilk eşiğin altındaysa taban fiyat. */
+export function kademeSec(taban: number, basamaklar: readonly PriceTier[] | undefined, miktar: number): { unit: number; tier?: number } {
+  let unit = taban, tier: number | undefined;
+  for (const t of basamaklar ?? []) if (isNum(t.min) && isNum(t.price) && miktar >= t.min && (tier === undefined || t.min > tier)) { unit = t.price; tier = t.min; }
+  return tier === undefined ? { unit } : { unit, tier };
+}
+/** Sipariş penceresindeki payın hesabı: birim fiyat payın miktarının kademesinden, miktar teklifin en az miktarından az olmaz (sipariş
+ *  kaydıyla aynı). Kademesi ve en az miktarı olmayan payda girilen fiyat ve miktarın kendisidir. */
+export function payHesabi(q: Quote | undefined, kalemId: string, miktar: number | null, fiyat: number | null): { birim: number; miktar: number; kademe?: number } | null {
+  if (!isNum(miktar) || !isNum(fiyat)) return null;
+  const enAz = q?.minQty?.[kalemId];
+  const alinan = isNum(enAz) && enAz > miktar ? enAz : miktar;
+  const k = kademeSec(fiyat, q?.tiers?.[kalemId], alinan);
+  return { birim: k.unit, miktar: alinan, ...(k.tier === undefined ? {} : { kademe: k.tier }) };
+}
 /** Kademeli fiyat (2975): miktarın düştüğü en yüksek basamağın birim fiyatı; basamak yoksa taban fiyat (bugünkü davranış).
  *  Üst basamak daha ucuz toplam veriyorsa yalnız bilgi olarak döner; miktar değiştirilmez. */
 export function basamakFiyati(q: Quote, kalemId: string, qty: number): QuoteCalc["lines"][string] | null {
@@ -93,8 +108,7 @@ export function basamakFiyati(q: Quote, kalemId: string, qty: number): QuoteCalc
   // Sunucudaki hesap-kurallar.ts teklifHesabi ile aynı: alınan = en büyük(talep, en az miktar).
   const enAz = q.minQty?.[kalemId];
   const alinan = isNum(enAz) && enAz > qty ? enAz : qty;
-  let unit = p, tier: number | undefined;
-  for (const t of tiers) if (alinan >= t.min) { unit = t.price; tier = t.min; }
+  const { unit, tier } = kademeSec(p, tiers, alinan);
   const line = unit * alinan;
   let ust: { min: number; line: number } | undefined;
   for (const t of tiers) if (t.min > alinan && t.price * t.min < line && (!ust || t.price * t.min < ust.line)) ust = { min: t.min, line: t.price * t.min };
