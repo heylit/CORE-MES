@@ -2833,7 +2833,7 @@ describe('A1 Üretim Terminali mal kabul adımı (3703)', () => {
     const arti = await screen.findByRole('button', { name: 'Kabul +1' }, { timeout: 10000 });
     await tusAcilsin();
     fireEvent.click(arti);
-    expect((await screen.findAllByText(/Kabul \+1 · 1/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByRole('button', { name: /^Geri al: Kabul \+1 · 1/ })).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Toplanan \+1/)).toBeNull();
     fireEvent.click(arti);
     await waitFor(() => { expect(yuzenBildirimler().some((m) => /Hedef 2 adet; fazlası kabul edilmez/.test(m))).toBe(true); }, { timeout: 10000 });

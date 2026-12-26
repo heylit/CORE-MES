@@ -95,8 +95,8 @@ const duzeltAc = async () => {
 };
 const fazla = async () => { await duzeltAc(); return screen.getByRole('button', { name: 'Fazla +1' }); };
 const arti = () => screen.getByRole('button', { name: 'İyi +1' });
-// Sayım iletisi "İyi parça +1 · <toplam>" sayının ekrana girdiğini söyler.
-const sayildi = async (n: number) => { expect(await screen.findByText(new RegExp(`\\+1 · ${String(n)}$`), undefined, { timeout: 10000 })).toBeTruthy(); };
+// Geri al tuşunun adı "Geri al: İyi parça +1 · <toplam> · <iş>" sayının ekrana girdiğini söyler.
+const sayildi = async (n: number) => { expect(await screen.findByRole('button', { name: new RegExp(`^Geri al: .*\\+1 · ${String(n)} · `) }, { timeout: 10000 })).toBeTruthy(); };
 
 describe('4213-3 B7 hedefe ulaşmadan bitirme', () => {
   it('Direkt geç: pencere açılmadan biter', async () => {
@@ -868,7 +868,7 @@ describe('4695 D5 adıma girenden fazla sayım', () => {
     await waitFor(() => { expect(d.okuma).toBeGreaterThan(once); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 50));
     fireEvent.click(arti());
-    expect(await screen.findByText(/\+1 · 2 · Adıma giren 9, sayılan 11 olur\./, undefined, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Geri al: .*\+1 · 2 · Adıma giren 9, sayılan 11 olur\./ }, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Adıma girenden fazla' })).toBeNull();
   }, 60000);
 });
