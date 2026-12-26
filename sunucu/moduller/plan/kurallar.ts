@@ -317,7 +317,8 @@ export function calismaBasi(takvim: Takvim, t: number): number | null {
 export function kapaliSaatte(takvim: Takvim, yer: Aralik, gerekDk: number | null, payDk: number): boolean {
   if (takvim === null || yer.bitis <= payDk) return false;
   const kapaliAn = (t: number): boolean => { const a = calismaBasi(takvim, t); return a === null || a - t > payDk; };
-  if (yer.baslangic >= 0 && kapaliAn(yer.baslangic)) return true;
+  // Aralığın son dakikasında başlayan iş saklanırken kapanışa yuvarlanır; başı kapalı sayılmaz, açık dakikası yetiyorsa yeri doğrudur.
+  if (yer.baslangic >= 0 && kapaliAn(yer.baslangic) && (gerekDk === null || kapaliAn(yer.baslangic - payDk))) return true;
   if (yer.bitis - yer.baslangic > 2 * payDk && kapaliAn(yer.bitis - 2 * payDk)) return true;
   if (gerekDk === null) return false;
   const bas = Math.max(0, yer.baslangic);

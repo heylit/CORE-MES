@@ -47,9 +47,9 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
       await s.sorgu('INSERT INTO vardiya_kisi (kisi_id, vardiya_id) VALUES ($1, $2)', [id, k.vardiya]);
     }
   };
-  const kisitlariAc = async () => {
+  const kisitlariAc = async (kapali: string[] = []) => {
     const { calisma, surum } = await calismaOku();
-    await calismaKaydet({ ...calisma, kapali: [], kisitSurum: 2 }, surum);
+    await calismaKaydet({ ...calisma, kapali, kisitSurum: 2 }, surum);
   };
   type Satir = { is: string; tezgah: string; baslangic: number; bitis: number };
   const kokpit = async (): Promise<Satir[]> => {
@@ -116,6 +116,7 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
 
   test('5185: rotada makinesi seçili işler Kokpit\'te de o makinede art arda durur; aday makine kendi süresiyle kullanılır', async () => {
     await temizle();
+    await kisitlariAc(['personel']);
     const e1 = makine('ES-E1'), e2 = makine('ES-E2'), c2 = makine('ES-C2');
     const bagli = () => yeniAdim({ kaynak: e1, ayarSuresiDk: 0, birimSureDk: 6 });
     for (let n = 0; n < 2; n += 1) await isEmirleriAc([bagli()], 30, gun(9));
