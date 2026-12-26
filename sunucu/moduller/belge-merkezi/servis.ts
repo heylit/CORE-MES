@@ -133,10 +133,11 @@ export async function belgeOlustur(db: Db, kullanici: Kullanici, g: BelgeOlustur
     ad: g.ad.trim(), tur: g.tur, aciklama: g.aciklama ?? null, resimNo: g.resimNo ?? null, kisiId: kullanici.id, turev,
   }));
   await revizyonYaz(db, kullanici, { id, tur: g.tur }, g, denetimEki);
+  const yeni = await belgeAyrintisi(db, id);
+  const cevap = g.malzemeNo == null ? yeni : await bagEkle(db, kullanici, id, { hedefModul: 'malzemeler', hedefId: g.malzemeNo, surum: yeni.surum });
+  // Bağdan sonra: görevin başlığı bağlı malzemenin kodunu taşır.
   await modelYayinGorevi(db, id, kullanici);
-  if (g.malzemeNo == null) return belgeAyrintisi(db, id);
-  const { surum } = await belgeAyrintisi(db, id);
-  return bagEkle(db, kullanici, id, { hedefModul: 'malzemeler', hedefId: g.malzemeNo, surum });
+  return cevap;
 }
 
 // 3468-2: var olan belge türev olarak bağlanır (bugüne kadar ayrı belge açılmış düzenlemeler) ya da kaynağı/kullanımı değişir.

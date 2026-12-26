@@ -160,10 +160,10 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'smartes.devreye-onaylandi': 'Emrin devreye alma isteği onaylanınca, hazırlayana',
   'smartes.devreye-reddedildi': 'Emrin devreye alma isteği reddedilince, hazırlayana',
   'projeler.gorev-geri-gonderildi': 'Kontroldeki proje görevi geri gönderilince, görevi bitirene',
-  'degisiklik-yonetimi.talep-onaylandi': 'Değişiklik talebi (ECR) onaylanınca, talebi açana; müşteri onayı gerekiyorsa o da gelince',
-  'degisiklik-yonetimi.talep-reddedildi': 'Değişiklik talebi (ECR) reddedilince, talebi açana',
-  'degisiklik-yonetimi.emir-yayinlandi': 'Değişiklik emri (ECO) yayınlanınca, yayına gönderene',
-  'degisiklik-yonetimi.emir-geri-gonderildi': 'Değişiklik emri (ECO) hazırlığa geri gönderilince, yayına gönderene',
+  'degisiklik-yonetimi.talep-onaylandi': 'Değişiklik talebi onaylanınca, talebi açana; müşteri onayı gerekiyorsa o da gelince',
+  'degisiklik-yonetimi.talep-reddedildi': 'Değişiklik talebi reddedilince, talebi açana',
+  'degisiklik-yonetimi.emir-yayinlandi': 'Değişiklik emri yayınlanınca, yayına gönderene',
+  'degisiklik-yonetimi.emir-geri-gonderildi': 'Değişiklik emri hazırlığa geri gönderilince, yayına gönderene',
 };
 export const NE_ZAMAN: Readonly<Partial<Record<string, string>>> = METINLER;
 

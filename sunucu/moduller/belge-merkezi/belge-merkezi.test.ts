@@ -1102,6 +1102,9 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.equal((await gonder(yonetici, `/cizimler/${merkezden.id}/revizyonlar/${String(merkezden.revizyonlar[0]?.id)}/yayinla`, { surum: merkezden.surum })).statusCode, 200);
       await ekRevizyon(merkezYazan, `/cizimler/${merkezden.id}`, await yayinda(merkezden.id));
       assert.equal((await acikMi(merkezden.id)).at(-1), true, 'merkezden yeni sürüm görevi açar');
+      const kartli = await gonder(merkezYazan, '/cizimler', { ad: 'Kartlı deneme modeli', tur: '3b-model', ozet: await yukle(merkezYazan, step()), dosyaAdi: 'a.step', malzemeNo: await kartAc() });
+      assert.equal(kartli.statusCode, 200, kartli.body);
+      assert.match((await gorevler(yonetici, kartli.json<BelgeAyrintisi>().id))[0]?.baslik ?? '', /^3B model yayın bekliyor: YM-DNM-\d+/, 'malzemesi seçilerek açılanda parça kodu yazar');
 
       const adlar = await vt().tx((db) => yayinlayabilenler(db));
       assert.ok(adlar.includes('Deneme cizim-1') && adlar.includes('Deneme cizim-2'));
