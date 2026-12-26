@@ -68,7 +68,7 @@ describe('5251 terminalde OEE', () => {
     await waitFor(() => { expect(oranlar()).toEqual(['71%', '87%', '92%', '89%']); }, ARA);
     expect(parca('Kullanılabilirlik')!.getAttribute('title')).toBe('Çalışma 390 / planlı 450 dk');
     expect(parca('Kalite')!.getAttribute('title')).toBe('80 iyi · 10 hurda ve red');
-    expect(document.querySelector('.tc-ay1-gosterge')!.textContent).toMatch(/^Vardiya üretimi · bu makine80iyi.*10 hurda ve red$/);
+    expect(document.querySelector('.tc-ay1-olcut')!.textContent).toMatch(/^Vardiya üretimi · bu makine80iyi.*10 hurda ve red$/);
     expect(sorulan[0]!.get('istasyon')).toBe(istasyon);
     expect(Date.parse(sorulan[0]!.get('bitis')!) - Date.parse(sorulan[0]!.get('baslangic')!)).toBe(12 * 3600e3);
   }, 40000);
@@ -86,9 +86,9 @@ describe('5251 terminalde OEE', () => {
     const bos = { ...OLCU, planliDk: null, calismaDk: 0, kullanilabilirlik: null, performans: null, kalite: null, oee: null };
     await ac(() => bos);
     await analiziAc();
-    await waitFor(() => { expect(document.querySelector('.tc-ay1-gosterge b')!.textContent).toBe('80iyi'); }, ARA);
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-olcut b')!.textContent).toBe('80iyi'); }, ARA);
     expect(oranlar()).toEqual(['—', '—', '—', '—']);
-    expect(document.querySelector('.tc-ay1-gosterge-alt')!.textContent).toBe('10 hurda ve red');
+    expect(document.querySelector('.tc-ay1-olcut-alt')!.textContent).toBe('10 hurda ve red');
     expect(screen.queryByText(/vardiya girilmemiş/)).toBeNull();
     cleanup();
     await ac(() => ({ ...bos, vardiyasiz: true }));
@@ -102,10 +102,10 @@ describe('5251 terminalde OEE', () => {
     await analiziAc();
     await waitFor(() => { expect(sorulan.length).toBe(1); }, ARA);
     fireEvent.click(screen.getAllByRole('button', { name: /İyi \+1/ })[0]!);
-    await waitFor(() => { expect(document.querySelector('.tc-ay1-gosterge b')!.textContent).toBe('81iyi'); }, ARA);
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-olcut b')!.textContent).toBe('81iyi'); }, ARA);
     birak({ ...OLCU, saglam: 5 });
     await bekle(200);
-    expect(document.querySelector('.tc-ay1-gosterge b')!.textContent).toBe('81iyi');
+    expect(document.querySelector('.tc-ay1-olcut b')!.textContent).toBe('81iyi');
   }, 40000);
 
   it('vardiya özeti panel açılmadan da sunucunun oranını yazar', async () => {
@@ -113,6 +113,7 @@ describe('5251 terminalde OEE', () => {
     await waitFor(() => { expect(vardiyaOzetiAcilabilirMi()).toBe(true); });
     act(() => { vardiyaOzetiniAc(); });
     expect(await screen.findByText(/OEE 71% · kullanılabilirlik 87%, performans 92%, kalite 89%\./, undefined, ARA)).toBeTruthy();
+    expect(screen.getByRole('dialog').textContent).toMatch(/Kalite89%10 hurda ve red/);
   }, 40000);
 
   it('"OEE dışı" yalnız takvimdeki planlı duruştur; planlı nedenle durdurmak ayrı yazılır', () => {
@@ -124,7 +125,7 @@ describe('5251 terminalde OEE', () => {
     }, 300 * dk, { planliMi, durusPencereleri: () => takvim });
     const ciz = (sunucu: TerminalOeeCevabi | null, c = h) => {
       render(<Analiz c={c} sunucu={sunucu} simdi={300 * dk} duruslar={takvim} nedenAdiOku={() => null} planliMi={planliMi} />);
-      const metin = [...document.querySelectorAll('.tc-ay1-gosterge-alt')].at(-1)!.textContent;
+      const metin = [...document.querySelectorAll('.tc-ay1-olcut-alt')].at(-1)!.textContent;
       cleanup();
       return metin;
     };

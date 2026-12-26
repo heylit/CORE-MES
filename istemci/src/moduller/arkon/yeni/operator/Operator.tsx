@@ -1437,6 +1437,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
 
   /* vardiya özeti */
   const shiftStats = () => vardiyaOzeti(vardiyaninHesabi(), {
+    ...(sunucuVardiyasi === null ? {} : { sunucu: { kalite: sunucuOeesi?.kalite ?? null, kayip: sunucuOeesi?.hurda ?? null } }),
     kisi: ME, istasyon: MACHINE, cevrim: o.cycle, olcumUygun: shiftRef.current.mOk, olcumRed: shiftRef.current.mNok,
     cagriSureleri: callLog.map((x) => x.ms), cagriAcik: cagrilar.length > 0, nedenAdi: (k) => nedenAdiYaz(k, nedenAdiOku),
     // 1190: TMI işindeyken ya da vardiyada hatalı girildiyse kutu "hatalı" der; TMI dışı istasyonda hurda kalır.
