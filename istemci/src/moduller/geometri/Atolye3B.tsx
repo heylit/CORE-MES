@@ -42,10 +42,13 @@ async function ikiliOku(yol: string, sinyal?: AbortSignal): Promise<Uint8Array> 
 const yetkiyse = (hata: unknown, ekran: string): string =>
   hata instanceof ApiHatasi && hata.durum === 403 ? '3D Atölyesi için yetkiniz yok.' : hataIletisi(hata, ekran);
 
-function ModelListesi({ secili, sec, bulundu }: { secili: number | null; sec: (s: GeometriModelSatiri) => void; bulundu: (s: GeometriModelSatiri, yayinlayanlar: readonly string[] | undefined) => void }) {
+function ModelListesi({ bastan, secili, sec, bulundu }: { bastan: number; secili: number | null; sec: (s: GeometriModelSatiri) => void; bulundu: (s: GeometriModelSatiri, yayinlayanlar: readonly string[] | undefined) => void }) {
   const [sayfa, sayfaYaz] = useState(1);
   const [ara, araYaz] = useAdresAramasi();
   const [durum, durumYaz] = useState('');
+  // Liste yeniden kurularak sıfırlanamaz: arama adreste durur, yeni kurulan liste onu geri okur.
+  const [acilis, acilisYaz] = useState(bastan);
+  if (acilis !== bastan) { acilisYaz(bastan); araYaz(''); durumYaz(''); sayfaYaz(1); }
   const sorgu = useQuery({
     queryKey: anahtarlar.modeller(sayfa, ara, durum),
     queryFn: () => {
@@ -664,7 +667,7 @@ export function Atolye3B() {
       {ekleAcik && <ModelEkle kapat={() => { ekleAcikYaz(false); }} eklendi={(yeni) => { if (yeni !== null) { listeNoYaz((n) => n + 1); bosaldiYaz(false); satirYaz(null); adresYaz({ rev: String(yeni) }); } }} />}
       <div className="tc-g3b-kap">
         <div className={`tc-g3b-izgara${revizyonId === null ? '' : ' tc-g3b-secili'}`}>
-          <ModelListesi key={listeNo} secili={revizyonId} sec={sec} bulundu={bulundu} />
+          <ModelListesi bastan={listeNo} secili={revizyonId} sec={sec} bulundu={bulundu} />
           <section className="tc-g3b-sag" aria-label="Model ayrıntısı">
             {revizyonId === null ? <DurumKutusu durum="bos" mesaj="Soldan bir model seçin." /> : (
               <>
