@@ -367,6 +367,33 @@ describe('Sevkiyat işleri: yeni iş', () => {
     });
     await waitFor(() => expect((form.getByLabelText(/^Ne \*/) as HTMLInputElement).value).toBe(''));
     expect((form.getByLabelText(/yer ya da adres/) as HTMLInputElement).value).toBe('ORN Sanayi 12');
+    // Son işi de "bir malzeme daha" ile kaydeden boş formdan araç seçimine geçebilir.
+    expect(screen.queryByRole('button', { name: 'Vazgeç' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydedilen 1 işe araç seç' }));
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Yeni iş' })).toBeNull());
+    expect(yazmalar(istekler)).toHaveLength(1);
+  });
+
+  it('K14: evrak ve araç bakımında ölçü, miktar ve ağırlık sorulmaz; tür değişmeden yazılmış olan da gitmez', async () => {
+    const istekler = sunucuKur(TAM);
+    await ac();
+    const form = await formuAc();
+    fireEvent.click(form.getByRole('button', { name: 'Kayıtlı değil, adres yazacağım' }));
+    yaz(form, /yer ya da adres/, 'ORN Sanayi 12'); yaz(form, /^Ne \*/, 'ORN sözleşme'); yaz(form, /^Ölçü/, '40x10'); yaz(form, /^Miktar/, '2'); yaz(form, /^Ağırlık/, 'kırk');
+    fireEvent.click(form.getByRole('button', { name: 'Evrak' }));
+    expect(form.queryByLabelText(/^(Ölçü|Miktar|Ağırlık)/)).toBeNull();
+    fireEvent.submit(screen.getByRole('form', { name: 'Yeni iş' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]!.govde).toMatchObject({ tur: 'evrak', kilogram: null, adet: null, aciklama: 'ORN sözleşme' });
+  });
+
+  it('K15: nokta tanımlayamayan kişi işaretlenmemiş işte düğme değil "Yeri işaretlenecek" yazısını görür', async () => {
+    const { islemler } = TAM;
+    sunucuKur({ ...TAM, islemler: islemler.filter((i) => i !== 'sevkiyat.tanim-yaz') }, [...SATIRLAR, ADRESLI]);
+    await ac();
+    const s = within(sat('ORN Sanayi 12'));
+    expect(s.queryByRole('button', { name: /İşe çevir|Bugüne al|Araca ver|Yerini işaretle/ })).toBeNull();
+    expect(s.getAllByText('Yeri işaretlenecek').length).toBeGreaterThan(1);
   });
 
   it('K15: kaydedilen işin yeri belli değilse önce yer işaretlenir; satırda da "Yerini işaretle" durur', async () => {
@@ -378,12 +405,12 @@ describe('Sevkiyat işleri: yeni iş', () => {
     fireEvent.click(form.getByRole('button', { name: 'Kayıtlı değil, adres yazacağım' }));
     yaz(form, /yer ya da adres/, 'ORN Sanayi 12'); yaz(form, /^Ne \*/, 'ORN evrak');
     fireEvent.submit(screen.getByRole('form', { name: 'Yeni iş' }));
-    const pencere = await screen.findByRole('dialog', { name: 'ORN Sanayi 12: yerini işaretle' });
+    const pencere = await screen.findByRole('dialog', { name: 'Yerini işaretle' });
     expect((within(pencere).getByRole('button', { name: 'Yerini kaydet' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     fireEvent.click(within(sat('ORN Sanayi 12')).getByRole('button', { name: 'Yerini işaretle' }));
-    expect(await screen.findByRole('dialog', { name: 'ORN Sanayi 12: yerini işaretle' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Yerini işaretle' })).toBeTruthy();
   });
 
   it('K15: yer işaretlenince liste yenilenir ve araç seçme penceresi açılır; yer ikinci kez sorulmaz', async () => {
@@ -403,11 +430,11 @@ describe('Sevkiyat işleri: yeni iş', () => {
     fireEvent.click(form.getByRole('button', { name: 'Kayıtlı değil, adres yazacağım' }));
     yaz(form, /yer ya da adres/, 'ORN Sanayi 12'); yaz(form, /^Ne \*/, 'ORN evrak');
     fireEvent.submit(screen.getByRole('form', { name: 'Yeni iş' }));
-    const pencere = within(await screen.findByRole('dialog', { name: 'ORN Sanayi 12: yerini işaretle' }));
+    const pencere = within(await screen.findByRole('dialog', { name: 'Yerini işaretle' }));
     fireEvent.click(await pencere.findByRole('button', { name: /Cadde/ }));
     fireEvent.click(pencere.getByRole('button', { name: 'Yerini kaydet' }));
     expect(await screen.findByRole('dialog', { name: 'ORN evrak işini araca ver' })).toBeTruthy();
-    expect(screen.queryByRole('dialog', { name: /yerini işaretle/ })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Yerini işaretle' })).toBeNull();
     expect(istekler.find((i) => i.yol === '/sevkiyat/kalemler/60/yer')?.govde).toEqual({ enlem: 39.95, boylam: 32.75 });
   });
 
@@ -419,6 +446,10 @@ describe('Sevkiyat işleri: yeni iş', () => {
     expect(form.queryByRole('button', { name: /Kayıtlı firma/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Kaydet ve araç seç' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Kaydet' })).toBeTruthy();
+    cleanup();
+    sunucuKur({ ...TAM, islemler: TAM.islemler.filter((i) => i !== 'sevkiyat.tanim-yaz') });
+    await ac(); await formuAc();
+    expect(screen.queryByRole('button', { name: /yerini işaretle|araç seç/ })).toBeNull();
   });
 
   it('?elle=1 formu yalnız iş yazana açar (1239)', async () => {

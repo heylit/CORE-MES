@@ -182,7 +182,10 @@ export function SevkiyatIsleri() {
     }
     if (verilir(r) && r.arac === null) return <Dugme tur="birincil" simge="truck" onClick={() => { verilecekYaz([r]); }}>Araca ver</Dugme>;
     if (yetki.planYaz && r.durum === 'aracta') return <Dugme simge="back" yukleniyor={aractanAl.isPending && aractanAl.variables.isId === r.is?.id} onClick={() => { aractanCikar(r); }}>Araçtan al</Dugme>;
-    if (yetki.tanimYaz && yeriIsaretlenecek(r)) return <Dugme tur="birincil" simge="pin" title="Haritada yeri işaretlenince araca verilir" onClick={() => { isaretlenecekYaz(r); }}>Yerini işaretle</Dugme>;
+    if (yeriIsaretlenecek(r)) {
+      return yetki.tanimYaz ? <Dugme tur="birincil" simge="pin" title="Haritada yeri işaretlenince araca verilir" onClick={() => { isaretlenecekYaz(r); }}>Yerini işaretle</Dugme>
+        : <span className="tc-si-soluk" title="İşaretlemeyi nokta tanımlayabilen kişi yapar; sonra araca verilir">Yeri işaretlenecek</span>;
+    }
     if (adayMi(r)) {
       if (!birakir(r)) return <span className="tc-si-soluk">{KAYNAK[r.kaynak].sahip} ya da sevkiyat gönderir</span>;
       const neden = serbestKapaliNedeni(r);
