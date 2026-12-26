@@ -96,6 +96,25 @@ async function bagla(gonderilen: unknown[] = [], once?: () => void, talep: Talep
 const pencere = () => document.querySelector<HTMLElement>('[role="dialog"]');
 
 describe('4467 sipariş penceresi', () => {
+  it('5259: tedarikçiye ödenen masraf özette yazar ve toplama girer; başkasına ödenen yazmaz, eski kayıtta masraf satırı yoktur', async () => {
+    let alt = '';
+    const ozet = async (digerMasraf: string, baskaMasraf: string | null, genel: string) => {
+      const { kapat } = await bagla([], undefined, { ...TALEP, teklifler: [{ ...TALEP.teklifler[0]!, digerMasraf, baskaMasraf }] });
+      siparisVerAc(TALEP.id);
+      await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain(genel));
+      const satirlar = [...pencere()!.querySelectorAll('.sa-sv-toplam dt')].map((x) => [x.textContent, x.nextElementSibling!.textContent]);
+      alt = pencere()!.querySelector('.sa-sv-ozet')!.textContent!;
+      kapat(); document.body.innerHTML = '';
+      return satirlar.filter(([ad]) => ad !== 'TL karşılığı (KDV hariç)').map(([ad, t]) => `${ad!.trim()}: ${t!.replace(/[^\d.,]/g, '')}`);
+    };
+    // Mal 10 x 10 + 4 x 5 = 120, nakliye 40, KDV %20.
+    expect(await ozet('50', '120', '252,00')).toEqual(['Nakliye: 40,00', 'Diğer masraf: 50,00', 'Ara toplam: 210,00', 'KDV %20: 42,00', 'Genel toplam: 252,00']);
+    // Onay tutarı bütün maliyettir (330 x kur 34); farkın nedeni yanında yazar.
+    expect(alt).toMatch(/11\.220.*11\.220.*KDV hariç, başkasına ödenen masraf dahil$/);
+    expect(await ozet('170', null, '192,00')).toEqual(['Nakliye: 40,00', 'Ara toplam: 160,00', 'KDV %20: 32,00', 'Genel toplam: 192,00']);
+    expect(alt).toMatch(/KDV hariç$/);
+  });
+
   it('5260: kademeli kalemin tutarı ve toplamı miktarın kademesinden; kutuda taban fiyat kalır, taban gönderilir', async () => {
     const gonderilen: unknown[] = [];
     const teklif = TALEP.teklifler[0]!;

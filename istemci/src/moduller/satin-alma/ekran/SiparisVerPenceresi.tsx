@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Dugme, Girdi, KalemTablosu, Pencere, Rozet, Secim, CokSatir, Simge, type KalemSutunu } from '../../../ortak/arayuz/index.ts';
 import { S, backend, scheduleRender } from '../merkez/store.ts';
 import { CURRENCIES, type Currency, type PurchaseRequest, type Quote } from '../merkez/tipler.ts';
-import { siparisEmriToplami, siparisSatirTutari } from '#paylasilan/satin-alma-belgeleri.ts';
+import { belgeMasrafi, siparisEmriToplami, siparisSatirTutari } from '#paylasilan/satin-alma-belgeleri.ts';
 import { awardOrders, payHesabi, supName } from '../merkez/calc.ts';
 import {
   beklenenTeslim, firmaSec, payEkle, paySil, siparisGovdesi, siparisOzeti, taslagiBirak, taslak, teslimYontemiYazildi, type Baslik, type Kosul, type Pay, type Taslak,
@@ -46,7 +46,7 @@ function Kabuk({ r, alt, children }: { r: PurchaseRequest; alt?: ReactNode; chil
   );
 }
 
-interface FirmaBilgisi { firmaId: string; q: Quote | undefined; h: Baslik; ad: string; pb: Currency; vade: number; avans: number; iskonto: number; nakliye: number; eposta: string; cari: string; teslimSekli: string; vadeBaslangici: 'teslim' | 'siparis' }
+interface FirmaBilgisi { firmaId: string; q: Quote | undefined; h: Baslik; ad: string; pb: Currency; vade: number; avans: number; iskonto: number; nakliye: number; digerMasraf: number | null; eposta: string; cari: string; teslimSekli: string; vadeBaslangici: 'teslim' | 'siparis' }
 type KosulAlani = 'avans' | 'vadeGun' | 'vadeBaslangici' | 'iskonto' | 'nakliye' | 'teslimSekli';
 const KOSUL_ADI: Record<KosulAlani, string> = { avans: 'avans', vadeGun: 'vade', vadeBaslangici: 'vade başlangıcı', iskonto: 'iskonto', nakliye: 'nakliye', teslimSekli: 'teslim şekli' };
 // Teklifteki koşul; siparişte girilen (h.kosul) onun yerine geçer.
@@ -71,7 +71,7 @@ function firmaBilgisi(r: PurchaseRequest, h: Baslik): FirmaBilgisi {
   return {
     firmaId: sid, q, h, ad: q ? supName(q) : h.yeni?.name || 'Başka firma', pb: q?.currency ?? h.yeni?.currency ?? 'TRY',
     vade: h.yeni ? h.yeni.payDays : k.vadeGun ?? tk.vadeGun, avans: k.avans ?? tk.avans, iskonto: k.iskonto ?? tk.iskonto,
-    nakliye: k.nakliye ?? tk.nakliye, eposta: sup?.email ?? '', cari: sup?.cariKodu ?? '', teslimSekli: k.teslimSekli ?? tk.teslimSekli,
+    nakliye: k.nakliye ?? tk.nakliye, digerMasraf: q ? belgeMasrafi(q.otherCost, q.thirdPartyCost) : null, eposta: sup?.email ?? '', cari: sup?.cariKodu ?? '', teslimSekli: k.teslimSekli ?? tk.teslimSekli,
     vadeBaslangici: k.vadeBaslangici ?? tk.vadeBaslangici,
   };
 }
@@ -89,7 +89,7 @@ function kademeNotu(f: FirmaBilgisi, p: Pay, birim: string): string[] {
 // Kademeli kalemin taban fiyatı siparişte değişmez (sunucu reddeder); taslakta başka fiyat kalmışsa kutu düzeltilebilsin diye açık durur.
 const fiyatKilitli = (f: FirmaBilgisi, p: Pay): boolean => (f.q?.tiers?.[p.itemId]?.length ?? 0) > 0 && f.q?.prices[p.itemId] === p.price;
 function toplam(f: FirmaBilgisi, t: Taslak, kdv: number | null) {
-  return siparisEmriToplami({ kalemler: t.pays.filter((p) => p.quoteId === f.h.quoteId).map((p) => belgeKalemi(f, p)), nakliye: f.nakliye, kdvOrani: kdv });
+  return siparisEmriToplami({ kalemler: t.pays.filter((p) => p.quoteId === f.h.quoteId).map((p) => belgeKalemi(f, p)), nakliye: f.nakliye, digerMasraf: f.digerMasraf, kdvOrani: kdv });
 }
 
 /** Birim fiyatın altındaki not; dar kutuda satır yalnız parçaların arasından kırılır. */
@@ -139,6 +139,8 @@ function Govde({ r }: { r: PurchaseRequest }) {
   const oz = { ...ozTaban, onayGerekir: ozTaban.onayGerekir || kosulFarki.length > 0 || butceAsar };
   const firmalar = t.heads.map((h) => firmaBilgisi(r, h));
   const cokFirma = firmalar.length > 1;
+  // Onay tutarı alımın bütün maliyetidir; siparişin toplamından farkı yazıyla söylenir.
+  const baskasinaVar = firmalar.some((f) => (f.q?.thirdPartyCost ?? 0) > 0);
   // 4921 (4872 madde 17 a): onaylı olmayan ya da değerlendirmesi olmayan tedarikçide uyarı ve zorunlu gerekçe. Durum okunamazsa (yetki, ağ)
   // alan zorunlu değildir; gerekçe gerekiyorsa sunucu söyler.
   const tdSorgu = useQuery({ queryKey: TD_LISTE_ANAHTARI, queryFn: () => api.get<TdListeCevabi>('/kalite-merkezi/tedarikci-degerlendirmeleri'), ...SURE });
@@ -323,6 +325,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
     const toplamlar = (
       <dl className="sa-sv-toplam" aria-label={`${f.ad} toplamı`}>
         {f.nakliye > 0 && <><dt>Nakliye</dt><dd className="num">{money(f.nakliye, f.pb)}</dd></>}
+        {f.digerMasraf !== null && <><dt>Diğer masraf</dt><dd className="num">{money(f.digerMasraf, f.pb)}</dd></>}
         <dt>Ara toplam</dt><dd className="num">{tp.ara === null ? '–' : money(tp.ara, f.pb)}</dd>
         <dt>KDV {kdv === null ? '' : `%${numIn(kdv)}`}</dt><dd className="num">{tp.kdv === null ? '–' : money(tp.kdv, f.pb)}</dd>
         <dt className="sa-sv-genel">Genel toplam</dt><dd className="num sa-sv-genel">{tp.genel === null ? '–' : money(tp.genel, f.pb)}</dd>
@@ -352,7 +355,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
       )}
       {t.yenilendi && <p className="sa-sv-onay" role="status"><Rozet ton="uyari">talep değişti</Rozet> Girdikleriniz korundu; satırları gözden geçirin.</p>}
       <div className="sa-sv-dugmeler">
-        <span className="sa-sv-ozet">Onaylı <b className="num">{oz.onayliTutar === null ? '–' : money(oz.onayliTutar, 'TRY', 0)}</b> · Bu sipariş <b className="num">{oz.yeniTutar === null ? '–' : money(oz.yeniTutar, 'TRY', 0)}</b> <small>TL, KDV hariç</small></span>
+        <span className="sa-sv-ozet">Onaylı <b className="num">{oz.onayliTutar === null ? '–' : money(oz.onayliTutar, 'TRY', 0)}</b> · Bu sipariş <b className="num">{oz.yeniTutar === null ? '–' : money(oz.yeniTutar, 'TRY', 0)}</b> <small>TL, KDV hariç{baskasinaVar ? ', başkasına ödenen masraf dahil' : ''}</small></span>
         <Dugme tur="ikincil" onClick={siparisVerKapat}>Vazgeç</Dugme>
         <Dugme tur="birincil" simge="cart" yukleniyor={gonderiliyor} onClick={kaydet}>{oz.onayGerekir ? 'Onaya gönder' : 'Siparişi ver'}</Dugme>
       </div>

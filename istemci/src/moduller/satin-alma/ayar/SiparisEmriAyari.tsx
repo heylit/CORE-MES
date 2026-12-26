@@ -24,7 +24,7 @@ const ORNEK: SiparisEmriGirdisi = {
     { ad: 'ORN- Yuvarlak çubuk Ø40', kod: 'ORN-MLZ-001 · Ø40 x 100', ek: [], miktar: 12, birim: 'adet', net: 150, teslim: '2027-01-15' },
     { ad: 'ORN- Hizmet', kod: '', ek: [], miktar: 1, birim: 'adet', net: 2500, teslim: '2027-01-20' },
   ],
-  nakliye: null, kdvOrani: 20, onaylayan: { ad: 'ORN- Onaycı', zaman: Date.UTC(2026, 11, 12, 11, 30) },
+  nakliye: null, digerMasraf: null, kdvOrani: 20, onaylayan: { ad: 'ORN- Onaycı', zaman: Date.UTC(2026, 11, 12, 11, 30) },
 };
 
 interface Taslak { dokNo: string; revTarihi: string; revNo: string; gizlilik: string; uyari: string; teslimYeri: string; kdvOrani: string; sartname: string; genelSartlar: string }
