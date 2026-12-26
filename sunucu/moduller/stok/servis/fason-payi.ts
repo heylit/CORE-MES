@@ -3,7 +3,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, kaliteSirasi, oncelikliSec } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { paylaraBol } from './kol-emri.ts';
+import { istemeyenUstler, paylaraBol } from './kol-emri.ts';
 import { kaynakPaylari } from './rezerv-emri.ts';
 import { adimParcasininEmirleri, emrinAlabilecekleri, type AlinabilirPay } from './uretim.ts';
 
@@ -26,8 +26,13 @@ export async function firmadakiPay(
 }
 export const kendiEmirleri = async (db: Db, a: FasonAdimi): Promise<number[]> => [a.uretimEmriId, ...await emrinBirlesmisKollari(db, a.uretimEmriId)];
 // Adımın parçasının partisi emrin, üste katılmış kollarının ya da (kolun ilk adımında) parçayı bırakan üst emrin olabilir.
-export const fasonPartiEmirleri = async (db: Db, a: FasonAdimi): Promise<number[]> =>
-  a.yalnizKendi === true ? kendiEmirleri(db, a) : [a.uretimEmriId, ...await adimParcasininEmirleri(db, a.uretimEmriId, a.isEmriId)];
+// 5219: üst işte parçayı isteyen kalmamışsa onaylı fazla da önce onun artanından gider.
+export async function fasonPartiEmirleri(db: Db, a: FasonAdimi): Promise<number[]> {
+  const hepsi = [a.uretimEmriId, ...await adimParcasininEmirleri(db, a.uretimEmriId, a.isEmriId)];
+  if (a.yalnizKendi !== true) return hepsi;
+  const kendi = await kendiEmirleri(db, a);
+  return [...new Set([...kendi, ...await istemeyenUstler(db, hepsi.filter((e) => !kendi.includes(e)), kendi)])];
+}
 
 // İstasyondan fasona giden kalite: serbest, sonra şartlı kabul. Karar bekleyen ve red parça girdili rotada fasona gitmez.
 export const FASON_KALITELERI: readonly KaliteDurumu[] = ['serbest', 'sartli'];

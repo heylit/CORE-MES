@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bolunmeAileleri, emirlerinKatildigi, emrinBirlesmisKollari, emriStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
+import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { bolunmeAileleri, emirDurumlari, emirlerinKatildigi, emrinBirlesmisKollari, emriStoktanOnceKilitle, ustKayitPartileri } from '../../uretim-emirleri/disari.ts';
 import { binde, kolEksisiUstten } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
@@ -63,4 +64,11 @@ export async function kollarinLotlari(db: Db, uretimEmriId: number): Promise<(Re
   return (await sorgular.emirlerinRefakatPartileri(db, kollar))
     .filter((l) => l.uretimLotNo !== null && l.durum === 'acik' && l.birlestigiRefakatPartisiId === null && kaliteLotuEngeli(l.uretimLotNo, l.kaliteKarari) === null)
     .map((l) => ({ ...l, uretimEmriId, kolEmriId: l.uretimEmriId }));
+}
+// 5219: bitmiş (ya da kapanmış) iş parçasını artık istemez. Partilere dağıtılmış işin parçasını partileri ister: `isteyen` dışında açık
+// partisi kalmadıysa artanı isteyen yoktur.
+export async function istemeyenUstler(db: Db, ustler: readonly number[], isteyen: readonly number[]): Promise<number[]> {
+  if (ustler.length === 0) return [];
+  const [partileri, durumlar] = [await ustKayitPartileri(db, ustler), await emirDurumlari(db, ustler)];
+  return ustler.filter((u) => partileri.get(u)?.every((p) => isteyen.includes(p)) ?? !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(u) ?? ''));
 }
