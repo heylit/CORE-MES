@@ -54,7 +54,7 @@ function teklifKosulu(r: PurchaseRequest, h: Baslik) {
   const q = r.quotes.find((x) => x.id === h.quoteId);
   return {
     avans: q?.advancePct ?? 0, vadeGun: q?.payDays ?? h.yeni?.payDays ?? 0, vadeBaslangici: r.award?.vadeBaslangici ?? 'teslim',
-    iskonto: q?.discountPct ?? 0, nakliye: q && !q.deliveryIncluded ? q.shipping ?? 0 : 0, teslimSekli: q?.deliveryTerm ?? '',
+    iskonto: parseNum(q?.discountPct) || 0, nakliye: q && !q.deliveryIncluded ? parseNum(q.shipping) || 0 : 0, teslimSekli: q?.deliveryTerm ?? '',
   };
 }
 function degisenKosullar(r: PurchaseRequest, h: Baslik): KosulAlani[] {
@@ -95,7 +95,7 @@ function toplam(f: FirmaBilgisi, t: Taslak, kdv: number | null) {
 /** Birim fiyatın altındaki not; dar kutuda satır yalnız parçaların arasından kırılır. */
 export function FiyatNotu({ parcalar }: { parcalar: readonly string[] }) {
   const dolu = parcalar.filter(Boolean);
-  return <small>{dolu.map((x, i) => <Fragment key={x}><span>{x}{i < dolu.length - 1 ? ' ·' : ''}</span>{' '}</Fragment>)}</small>;
+  return <small className="sa-sv-not">{dolu.map((x, i) => <Fragment key={x}><span>{x}{i < dolu.length - 1 ? ' ·' : ''}</span>{' '}</Fragment>)}</small>;
 }
 // Ortak alan bileşeni kimliği kendi verir; kendi kimliği olmayan alan adıyla bulunur.
 export const odakla = (ad: string): void => { (document.getElementById(ad) ?? document.querySelector<HTMLElement>(`[name="${ad}"]`))?.focus(); };

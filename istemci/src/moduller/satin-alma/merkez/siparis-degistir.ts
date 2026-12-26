@@ -8,7 +8,7 @@ import type { SiparisDegisikligi, SiparisDegisikligiOgesi, SiparisDegistirGovdes
 import { siparisSatirTutari } from "#paylasilan/satin-alma-belgeleri.ts";
 import type { Currency, PriceTier, PurchaseRequest } from "./tipler.ts";
 import { awardOrders, kademeSec, orderDue, siparisEtiketi, supName } from "./calc.ts";
-import { esc, fmtDate, isNum, money, numIn } from "./util.ts";
+import { esc, fmtDate, isNum, money, numIn, parseNum } from "./util.ts";
 
 export interface DSatir {
   itemId: string; name: string; qty: number; unit: string; price: number | null; exp: string; note: string; received: number; /** 4829: gelen mal iade edildi; teslim kaydı durduğundan satır silinmez, birimi değişmez. */ iade: boolean; iptal: boolean;
@@ -65,7 +65,7 @@ export function degisiklikTaslagiKur(r: PurchaseRequest, quoteId: string): DTasl
   const baslik: DBaslik = { payDays: o.q.payDays ?? 0, kdv: g?.kdvOrani ?? "", teslimYeri: ord.teslimYeri ?? "", teslimSekli: (o.q.deliveryTerm ?? "").trim(), tedarikciNotu: ord.tedarikciNotu ?? "", icNot: ord.icNot ?? "" };
   const logo = o.logo;
   return {
-    talepId: r.id, quoteId, etiket: siparisEtiketi(o) || "Sipariş", firma: supName(o.q), currency: o.q.currency, no: g?.no ?? 0, siparisTarihi: o.orderDate, iskonto: o.q.discountPct ?? 0,
+    talepId: r.id, quoteId, etiket: siparisEtiketi(o) || "Sipariş", firma: supName(o.q), currency: o.q.currency, no: g?.no ?? 0, siparisTarihi: o.orderDate, iskonto: parseNum(o.q.discountPct) || 0,
     satirlar, baslik, ilkBaslik: { ...baslik }, gerekce: "", teyitKisi: "", teyitTarihi: "",
     irsaliyeli: !!logo?.kayitNo && satirlar.some((x) => x.received > 0 || x.iade),
     kapali: logo && (logo.iptalDurumu || logo.kapatmaDurumu) ? KAPALI_SIPARIS : null,
