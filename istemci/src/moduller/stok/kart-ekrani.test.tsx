@@ -21,7 +21,7 @@ const KART: RefakatPartisi = {
   ust: null, birlestigi: null, birlesmeZamani: null,
 };
 const adim = (isEmriId: number, opNo: number, ad: string, ek: Partial<KartAdimi> = {}): KartAdimi => ({
-  isEmriId, opNo, ad, istasyon: { id: 4, ad: 'Freze 2' }, fason: false, durum: 'bekliyor', hedef: 20, biten: 0, hatali: 0, baslatilabilir: true, calisma: null, ...ek,
+  isEmriId, opNo, ad, istasyon: { id: 4, ad: 'Freze 2' }, fason: false, durum: 'bekliyor', hedef: 20, biten: 0, hatali: 0, kalan: 20, baslatilabilir: true, calisma: null, ...ek,
 });
 const KESIM = adim(1, 10, 'Kesim', { istasyon: { id: 3, ad: 'Testere 1' }, durum: 'tamam', biten: 20, baslatilabilir: false });
 const FREZE = adim(2, 20, 'Frezeleme');
@@ -88,8 +88,19 @@ describe('4704 kart okutma ekranı', () => {
     expect(await screen.findByText('Adres /uretim-terminali?emir=30&is=2&kart=12')).toBeTruthy();
   });
 
+  it('5253: kola ayrılan hatalı "kaldı" sayısından iki kez düşmez, çubukta taşmaz', async () => {
+    ciz(kart(emir({ adimlar: [KESIM, { ...FREZE, durum: 'calisiyor', hedef: 38, biten: 30, hatali: 2, kalan: 8 }, SON] })), {
+      'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ edilen: [], cikan: [] })),
+      'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, isler([girdi({ istasyonda: '8' })])),
+    });
+    const bolge = screen.getByRole('region', { name: 'Bu istasyondaki adım' });
+    expect(bolge.textContent).toContain('8 kaldı');
+    await waitFor(() => expect(within(bolge).getByText('Giren').nextSibling?.textContent).toBe('40'));
+    expect([...bolge.querySelectorAll('rect[data-ton]')].map((x) => x.getAttribute('width'))).toEqual(['75%', '5%']);
+  });
+
   it('sayılar: Giren, Biten, Hatalı, Çıkan; bilinmeyen sayı "—" yazılır, sıfır uydurulmaz', async () => {
-    ciz(kart(emir({ adimlar: [KESIM, { ...FREZE, durum: 'calisiyor', biten: 11, hatali: 1, calisma: { durum: 'durdu', an: new Date(Date.now() - 3_725_000).toISOString() } }, SON] })), { // saat-serbest: yalnız geçen süre ölçülür
+    ciz(kart(emir({ adimlar: [KESIM, { ...FREZE, durum: 'calisiyor', biten: 11, hatali: 1, kalan: 8, calisma: { durum: 'durdu', an: new Date(Date.now() - 3_725_000).toISOString() } }, SON] })), { // saat-serbest: yalnız geçen süre ölçülür
       'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ edilen: [{ malzemeId: 902, kod: 'ORN-1', miktar: '5' }], cikan: [cikan({ miktar: '6' })] })),
       'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, isler([girdi({ istasyonda: '8' }), girdi({ malzemeId: 933, kod: 'HM-9', ad: 'Vida', gereken: '16', birAdet: '2', istasyonda: '4', eksik: true, tasinan: false })])),
     });

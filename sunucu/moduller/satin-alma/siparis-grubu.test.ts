@@ -17,6 +17,7 @@ import * as servis from './servis.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
+import { ONAYLI_TEKLIF_ILETILERI } from './onayli-teklif-kurallar.ts';
 
 // 4217-2 D2: sipariş grubu (birleştir, koşul retleri, ayır, hareket, CHECK, Logo kuyruğu, yetki).
 const PAROLA = 'dogru-parola-1';
@@ -382,10 +383,16 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     assert.equal(kur.statusCode, 422, `kur: ${kur.body}`);
     assert.match(kur.body, /tedarikçi, para birimi, kur ve iskonto/);
     tamam(await kaydet(c.sa, { ...govde(usd), notlar: 'ORN not' }));
-    // Ayrılınca kısıt kalkar.
+    // Ayrılınca kısıt kalkar: sipariş düzenlemeye açılır, iskonto değerlendirmede değişir (5270: siparişteyken talep kaydıyla değişmez).
+    const oku = async () => tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).talepler.find((t) => t.id === x.t.id) as Talep;
+    const ac = async () => istek(c.sa, 'POST', `/satin-alma-talepleri/${x.t.id}/duzenlemeye-ac`, { gerekce: 'ORN iskonto', surum: (await oku()).surum });
+    const iskontolu = (t: Talep) => kaydet(c.sa, { ...govde(t), teklifler: t.teklifler.map((q) => (q.id === teklif ? { ...q, iskontoYuzdesi: '5' } : q)) });
+    assert.equal((await ac()).statusCode, 422, 'gruptaki sipariş düzenlemeye açılmaz');
     tamam(await istek(c.sa, 'POST', `/satin-alma-siparis-gruplari/${g.id}/ayir`, {}));
-    const sonra = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).talepler.find((t) => t.id === x.t.id) as Talep;
-    tamam(await kaydet(c.sa, { ...govde(sonra), teklifler: sonra.teklifler.map((q) => (q.id === teklif ? { ...q, iskontoYuzdesi: '5' } : q)) }));
+    const sipariste = await iskontolu(await oku());
+    assert.deepEqual([sipariste.statusCode, (sipariste.json() as { mesaj: string }).mesaj], [422, ONAYLI_TEKLIF_ILETILERI.sipariste]);
+    tamam(await ac());
+    assert.equal(tamam<Talep>(await iskontolu(await oku())).teklifler.find((q) => q.id === teklif)!.iskontoYuzdesi, '5');
   });
 
   test('4217 D2b-1 (Risk 2, Test S1 S2 S6 S8): gönderimde başlık farkı grubu durdurur; izsiz duran grup ayrılır, üyeler kuyruğa döner; termin en erken, tarih İstanbul günü', async () => {

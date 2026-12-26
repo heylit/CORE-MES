@@ -8,6 +8,7 @@ import { ekranliBagla, talebiAc, talepYuklendi, sekme } from './test-ekrani.ts';
 import { takibiUnut } from './takip.ts';
 
 const K1 = '00000000-0000-4000-8000-000000000011';
+const K2 = '00000000-0000-4000-8000-000000000012';
 const QA = '00000000-0000-4000-8000-0000000000a1';
 // Firma, kalem ve belge adları uydurmadır.
 const TALEP: Talep = {
@@ -50,14 +51,19 @@ const planTablosu = (kok: HTMLElement) => [...(bolum(kok)?.querySelectorAll('tbo
 describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
   // Taban 100, 5 ve üstü 80, 20 ve üstü 60; sipariş miktarı 10. Avans %25, KDV %20: 800 -> 960, avans 240.
   it.each([
+    // Sunucunun planıyla aynı kuruş: ara 294.984,82; avans %25 73.746,205 -> 73.746,21, KDV %20 ile 88.495,45; genel 353.981,78.
+    { ad: 'avansın yarım kuruşu', mod: 'tek' as const, miktar: '1', fiyat: '294984.82', beklenen: ['88.495,45', '265.486,33'] },
+    // Satırlar belge gibi ayrı yuvarlanır: 10 x 7,0303 = 70,30 ve 1 x 17,5324 = 17,53; ara 87,83 (yuvarlanmasa 87,84), genel 105,40.
+    { ad: 'satır yuvarlaması belgeyle aynı', mod: 'tek' as const, miktar: '10', fiyat: '7.0303', ikinci: '17.5324', beklenen: ['26,35', '79,05'] },
     { ad: 'karar firmalara bölünmüşken', mod: 'bolunmus' as const, miktar: '10', beklenen: ['240', '720'] },
     { ad: 'tek firmada', mod: 'tek' as const, miktar: '10', beklenen: ['240', '720'] },
     { ad: 'siparişin miktarı sonradan üst kademeye çıkınca', mod: 'tek' as const, miktar: '20', beklenen: ['360', '1.080'] },
-  ])('5261: önerilen ödeme planı kademe fiyatından kurulur, $ad', async ({ mod, miktar, beklenen }) => {
+  ])('5261: önerilen ödeme planı kademe fiyatından kurulur, $ad', async ({ mod, miktar, fiyat, ikinci, beklenen }: { mod: 'tek' | 'bolunmus'; miktar: string; fiyat?: string; ikinci?: string; beklenen: string[] }) => {
     const talep: Talep = { ...TALEP,
-      teklifler: [{ ...TALEP.teklifler[0]!, avansYuzdesi: '25', fiyatlar: [{ kalemId: K1, birimFiyat: '100', basamaklar: [{ esik: '5', birimFiyat: '80' }, { esik: '20', birimFiyat: '60' }] }] }],
+      teklifler: [{ ...TALEP.teklifler[0]!, avansYuzdesi: '25', fiyatlar: [{ kalemId: K1, birimFiyat: fiyat ?? '100', basamaklar: fiyat === undefined ? [{ esik: '5', birimFiyat: '80' }, { esik: '20', birimFiyat: '60' }] : [] }, ...(ikinci === undefined ? [] : [{ kalemId: K2, birimFiyat: ikinci }])] }],
+      kalemler: [...TALEP.kalemler, ...(ikinci === undefined ? [] : [{ ...TALEP.kalemler[0]!, id: K2, miktar: '1' }])],
       karar: { ...TALEP.karar!, mod, teklifId: mod === 'tek' ? QA : null, bolunme: mod === 'tek' ? [] : [{ kalemId: K1, teklifId: QA }],
-        siparisler: TALEP.karar!.siparisler.map((x) => ({ ...x, satirlar: x.satirlar.map((y) => ({ ...y, miktar })) })) } };
+        siparisler: TALEP.karar!.siparisler.map((x) => ({ ...x, satirlar: [...x.satirlar.map((y) => ({ ...y, miktar })), ...(ikinci === undefined ? [] : [{ ...x.satirlar[0]!, id: 42, kalemId: K2, miktar: '1' }])] })) } };
     const takip: SiparisTakibiCevabi = { siparisler: [{ teklifId: QA, satirIdleri: [41], paraBirimi: 'TRY', faturalar: [], kdvOrani: '20', kdvElle: false, kdvSecenekleri: ['20'], odemePlani: [] }] };
     vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
       const yol = String(adres).replace('/api', '');

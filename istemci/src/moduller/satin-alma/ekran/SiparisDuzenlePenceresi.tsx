@@ -2,15 +2,15 @@ import { useReducer, useState } from 'react';
 import { CokSatir, Dugme, Girdi, KalemTablosu, Pencere, Rozet, Secim, Simge, type KalemSutunu } from '../../../ortak/arayuz/index.ts';
 import { S, backend, saveRequest, settings } from '../merkez/store.ts';
 import type { PurchaseRequest } from '../merkez/tipler.ts';
-import { awardOrders, supName } from '../merkez/calc.ts';
+import { awardOrders, kademeSec, supName } from '../merkez/calc.ts';
 import { onaylayabilir } from '../merkez/roles.ts';
 import {
-  degisiklikGovdesi, degisiklikHatalari, degisiklikTahmini, degisiklikTaslagiKur, type DSatir, type DTaslak,
+  degisenSatirTutari, degisiklikGovdesi, degisiklikHatalari, degisiklikTahmini, degisiklikTaslagiKur, type DSatir, type DTaslak,
 } from '../merkez/siparis-degistir.ts';
 import { siparisSekliKorunur, yonteminSekli } from '../merkez/teslim-sekli.ts';
 import { SIPARIS_PENCERESI, siparisDuzenleKapat } from '../merkez/siparis-penceresi.ts';
 import { clone, fmtDate, money, numIn, parseNum } from '../merkez/util.ts';
-import { Bolum, PB_ADI, Sabit, odakla } from './SiparisVerPenceresi.tsx';
+import { Bolum, FiyatNotu, PB_ADI, Sabit, odakla } from './SiparisVerPenceresi.tsx';
 import './siparis-ver.css';
 
 // 4467 (kullanıcı 14.12 07:06): siparişin içindeki "Siparişi düzenle" sayfanın altında panel değil, sipariş formunun aynı düzeninde
@@ -107,6 +107,7 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
       ayrintiAcik={(s) => s.iptal}
       hucre={(s, i, k) => {
         const n = String(i);
+        const kademe = s.price === null || Number.isNaN(s.qty) ? null : kademeSec(s.price, s.basamaklar, s.iptal ? s.received : s.qty);
         switch (k) {
           case 'kalem': return <span className="sa-sv-kalem"><b>{s.name}</b>{s.iptal && <Rozet ton="hata" gorunum="cizgi">{s.received > 0 ? 'iptal: teslim alınana iner' : 'iptal edilecek'}</Rozet>}</span>;
           case 'gelen': return `${numIn(s.received)} ${s.unit}`;
@@ -120,13 +121,13 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
           );
           case 'fiyat': return (
             <span className="sa-sv-fiyat">
-              <input id={`sd-p-${n}`} className="sa-sv-sayi" inputMode="decimal" aria-label={`${s.name} birim fiyat`} value={s.price === null ? '' : numIn(s.price)} disabled={kilit || s.iptal}
+              <input id={`sd-p-${n}`} className="sa-sv-sayi" inputMode="decimal" aria-label={`${s.name} birim fiyat`} value={s.price === null ? '' : numIn(s.price)} disabled={kilit || s.iptal || (s.basamaklar?.length ?? 0) > 0}
                 aria-invalid={hatali.has(`sd-p-${n}`) || undefined} onChange={(e) => degis(() => { s.price = parseNum(e.target.value); })} />
               {eski(s.price !== s.ilk.price && !s.iptal, s.ilk.price === null ? '–' : numIn(s.ilk.price))}
-              <small>{t.currency}</small>
+              <FiyatNotu parcalar={[t.currency, t.iskonto ? `%${numIn(t.iskonto)} isk.` : '', kademe?.tier === undefined ? '' : `${numIn(kademe.tier)}+ ${s.unit}: ${numIn(kademe.unit)}`]} />
             </span>
           );
-          case 'tutar': return <span className="num">{s.price === null || Number.isNaN(s.qty) ? '–' : money((s.iptal ? s.received : s.qty) * s.price, t.currency)}</span>;
+          case 'tutar': { const n = degisenSatirTutari({ qty: s.iptal ? s.received : s.qty, price: s.price, basamaklar: s.basamaklar }, t.iskonto); return <span className="num">{n === null ? '–' : money(n, t.currency)}</span>; }
           case 'termin': return (
             <span className="sa-sv-kalem">
               <input id={`sd-t-${n}`} type="date" className="sa-sv-tarih" aria-label={`${s.name} termin`} value={s.exp} disabled={kilit || s.iptal}

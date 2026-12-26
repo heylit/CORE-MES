@@ -14,7 +14,7 @@ import { yerel } from '../cekirdek/yerel.ts';
 import { useSimdi } from '../veri/baglam.ts';
 import { Cubuk } from '../hazirlik/index.tsx';
 import type { NumuneIstegi } from '../kalite/index.tsx';
-import { CAGRI_ASAMALARI, CAGRI_ILETISI_HALLERI, HIZLI_YANITLAR, cagriTonu, type HizliYanit, simgeSec, tonDurumu, type VardiyaOzeti } from './kurallar.ts';
+import { CAGRI_ASAMALARI, CAGRI_ILETISI_HALLERI, HIZLI_YANITLAR, cagriTonu, type HizliYanit, simgeSec, tonDurumu, type VardiyaOzeti, yuzde as oranYaz } from './kurallar.ts';
 import type { IsHazirligi } from './operator-hazirligi.ts';
 import { sikNedenleriAyir } from './sik-nedenler.ts';
 import type { TmiAdim } from '../veri/depo.ts';
@@ -396,11 +396,13 @@ export function VardiyaPenceresi({ ozet, vardiyaEtiketi, kapat, devret }: {
   ozet: VardiyaOzeti; vardiyaEtiketi: string; kapat: () => void; devret: (not: string) => void;
 }) {
   const [not, notYaz] = useState('');
-  // 1190: hatalı parça üretimdir ama iyi değildir; kalite oranına hurda gibi girer.
+  // Sunucusuz ön izlemede (1190) hatalı parça kaliteye hurda gibi girer; sunucuda oran rapordandır, karar bekleyen girmez (4804).
   // Hatalı sayısı sunucudan okunamadıysa (null) sayı da oran da yazılmaz.
   const kotu = ozet.scrap + (ozet.hatali ?? 0);
-  const q = ozet.hatali !== null && ozet.good + kotu ? (100 * ozet.good / (ozet.good + kotu)) : null;
-  const kotuYazi = ozet.hatali === undefined ? `${ozet.scrap} hurda` : `${ozet.hatali ?? '—'} hatalı${ozet.scrap ? ` · ${ozet.scrap} hurda` : ''}`;
+  const yerelKalite = ozet.hatali !== null && ozet.good + kotu ? ozet.good / (ozet.good + kotu) : null;
+  const kalite = ozet.sunucu === undefined ? yerelKalite : ozet.sunucu.kalite;
+  const kotuYazi = ozet.sunucu !== undefined ? `${ozet.sunucu.kayip ?? '—'} hurda ve red${ozet.sunucu.kararBekleyen ? ` · ${ozet.sunucu.kararBekleyen} karar bekliyor` : ''}`
+    : ozet.hatali === undefined ? `${ozet.scrap} hurda` : `${ozet.hatali ?? '—'} hatalı${ozet.scrap ? ` · ${ozet.scrap} hurda` : ''}`;
   const yuzde = ozet.goal > 0 ? Math.min(100, Math.round(ozet.good / ozet.goal * 100)) : null;
   const olcum = ozet.mOk + ozet.mNok;
   return (
@@ -411,7 +413,7 @@ export function VardiyaPenceresi({ ozet, vardiyaEtiketi, kapat, devret }: {
       <p className="tc-ay1-soluk">{vardiyaEtiketi} · {ozet.machine} · {ozet.headline}</p>
       <div className="tc-ay1-vardiya">
         <div className="tc-ay1-vardiya-kutu tc-ay1-vardiya-buyuk"><span className="tc-ay1-ust-yazi">Üretilen</span><b>{ozet.good.toLocaleString('tr-TR')}</b><small>iyi parça</small></div>
-        <div className="tc-ay1-vardiya-kutu"><span className="tc-ay1-ust-yazi">Kalite</span><b>{q === null ? '—' : `%${q.toFixed(1)}`}</b><small>{kotuYazi}</small></div>
+        <div className="tc-ay1-vardiya-kutu"><span className="tc-ay1-ust-yazi">Kalite</span><b>{oranYaz(kalite)}</b><small>{kotuYazi}</small></div>
         <div className="tc-ay1-vardiya-kutu"><span className="tc-ay1-ust-yazi">En iyi çevrim</span><b>{typeof ozet.best === 'number' ? `${ozet.best} sn` : ozet.best}</b><small>standart {ozet.std} sn</small></div>
         <div className="tc-ay1-vardiya-kutu"><span className="tc-ay1-ust-yazi">Ölçüm</span><b>{olcum ? `${ozet.mOk}/${olcum}` : '—'}</b><small>{ozet.mNok ? `${ozet.mNok} red · kaliteye iletildi` : olcum ? 'hepsi uygun' : 'ölçüm yok'}</small></div>
         <div className="tc-ay1-vardiya-kutu"><span className="tc-ay1-ust-yazi">Duruş</span><b>{ozet.stopMin} dk</b><small>{ozet.stops} olay{ozet.topReason ? ` · en çok ${ozet.topReason}` : ''}</small></div>

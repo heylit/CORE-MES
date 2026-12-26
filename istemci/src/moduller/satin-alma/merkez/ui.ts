@@ -15,7 +15,7 @@ import {
 import {
   awardOrders, awardTotals, birimReddi, birimUyusmaz, siparisEtiketi, evaluate, matIndex, orderDue, planCost, matOf, matStats, nextNo, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
   supName, supplierStats, terminGunu, terminTabani, terminTarihi, vsLast, fiyatUyarisi, EMPTY_STATS, pasifEki, birimUyarisi, miktarIn, miktarSayisi, yapistirilanKalemler, kurIstenir, otomatikKur, KUR_ILETISI, kurKilitli, liveRate,
-  siparisKalemFiyati,
+  siparisKalemTutari,
 } from "./calc.ts";
 import {
   $, $$, addDays, clamp, clone, dayDiff, deltaHTML, esc, fmtDate, isNum, money, nf0, nf2, nfx, norm, numIn, parseNum,
@@ -58,6 +58,7 @@ import { kayitsizsaDurdur } from "./kayitsiz-firma-kopru.ts";
 import { basamakHatasi, basamakTemiz, fiyatYapistir, kayitHatasi, sutunTeklifi, tekliftenSutun, topluBos, topluKayit, type TopluSutun } from "./toplu-teklif.ts";
 import { siparisDuzenleAc } from "./siparis-penceresi.ts";
 import { teklifFirmasi } from "./teklif-listesi.ts";
+import { teklifKilidi } from "./teklif-kilidi.ts";
 import { icerikBasinaKaydir } from "../../../ortak/arayuz/icerik-basi.ts";
 /* ================= modal altyapısı ================= */
 // Pencere ortak pencerenin (ortak/arayuz/Pencere.tsx) yapısını ve sınıflarını kullanır: perde, başlık satırı ve kapat düğmesi,
@@ -1264,6 +1265,9 @@ const ACTIONS: Record<string, Action> = {
   },
   "save-quote": (_el, r) => {
     if (!r) return; readQuoteForm(); const n = clone(r);
+    // Form açıkken karar onaylandıysa ya da talep iptal edildiyse yazılanlar formda kalır.
+    const kilit = teklifKilidi(r, draftQ.id);
+    if (kilit) { toast(kilit); return; }
     const altHata = altOnDenetim();
     if (altHata) { toast(altHata); return; }
     if (terminOnceVar([$<HTMLInputElement>("#q-lead-date")])) return;
@@ -1840,10 +1844,9 @@ ACTIONS["order-invoices"] = (el, r) => {
 let planDuzeni: { talepId: string; teklifId: string; paraBirimi: string; satirlar: OdemePlaniSatiri[]; kdvOrani: string | null; kdvSecenekleri: string[]; kdvDegisti: boolean } | null = null;
 const kdvli = (x: number, oran: string | null) => oran === null ? x : Number(belgeToplami(x.toFixed(2), oran).toplam);
 function onerilenPlan(r: PurchaseRequest, o: ReturnType<typeof awardOrders>[number], oran: string | null): OdemePlaniSatiri[] {
-  const disc = clamp((parseNum(o.q.discountPct) || 0) / 100, 0, 1);
-  const toplam = o.items.reduce((t, it) => { const k = siparisKalemFiyati(r, o, it); return t + siparisSatirTutari((k.fiyat ?? 0) * (1 - disc), k.miktar ?? 0); }, 0)
+  const toplam = o.items.reduce((t, it) => t + (siparisKalemTutari(r, o, it) ?? 0), 0)
     + (o.q.deliveryIncluded ? 0 : parseNum(o.q.shipping) || 0) + (parseNum(o.q.otherCost) || 0);
-  const avansHaric = Math.round(toplam * clamp((parseNum(o.q.advancePct) || 0) / 100, 0, 1) * 100) / 100;
+  const avansHaric = siparisSatirTutari(toplam, clamp((parseNum(o.q.advancePct) || 0) / 100, 0, 1));
   const avans = kdvli(avansHaric, oran);
   const kalan = Math.round((kdvli(Math.round(toplam * 100) / 100, oran) - avans) * 100) / 100;
   const baslangic = o.orderDate || todayStr();

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useReducer, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { kirliAdlar } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
@@ -13,6 +13,7 @@ import { setOnaylayabilir } from '../merkez/roles.ts';
 import { S, V, backend, bump } from '../merkez/store.ts';
 import * as ui from '../merkez/ui.ts';
 import { setFiyatKilidi, todayStr } from '../merkez/util.ts';
+import { TEKLIF_KILIDI } from '../merkez/teklif-kilidi.ts';
 import * as karar from '../merkez/karar-matrisi.ts';
 import { onayaGonderilenleriUnut } from '../merkez/karar-onayi.ts';
 import { transport } from '../merkez/tasiyici.ts';
@@ -378,6 +379,14 @@ describe('TeklifToplama teklif geneli (4418 D9)', () => {
     expect(ekler).toHaveBeenCalledWith('t1', 'q1');
   });
 
+  it('en az miktar talepten büyükse kalemin toplamı onunla hesaplanır ve hücre bunu yazar', () => {
+    kur(talep({ quotes: [{ ...teklif('q1', 'f1', { k1: 10 }), minQty: { k1: 150 } }, teklif('q2', 'f2', { k1: 12 })] }));
+    ciz();
+    const [f1, f2] = satiri('Toplam');
+    expect(f1!.textContent).toBe('1.500,00 ₺en az 150 adet');
+    expect(f2!.textContent).toBe('24,00 ₺');
+  });
+
   it('son alış kaydı yoksa "–" ve işaret yok; proforma ekliyse indirme bağlantısı; net maliyette en iyi', async () => {
     ekler.mockResolvedValue([{ ozet: 'a'.repeat(64), ad: 'ORN-proforma.pdf', boyut: 10, zaman: '2026-12-08T09:00:00Z' }]);
     kur(talep({ status: 'eval', quotes: [q1(), { ...teklif('q2', 'f2', { k1: 90 }) }] }));
@@ -537,6 +546,10 @@ describe('TeklifToplama teklif girişi (4442)', () => {
   const kutu = (ad: string) => screen.getByRole('textbox', { name: ad }) as HTMLInputElement;
   const yazKutu = (ad: string, deger: string) => { fireEvent.change(kutu(ad), { target: { value: deger } }); };
   const kaydet = () => { fireEvent.click(within(cubuk()).getByRole('button', { name: 'Teklifi kaydet' })); };
+  // Talep giriş açıkken sunucudan yeniden okunur; üst ekran sayfayı yeniden çizer.
+  let yenidenCiz = () => {};
+  function UstEkran() { const [, yenile] = useReducer((n: number) => n + 1, 0); yenidenCiz = yenile; return <TeklifToplama />; }
+  const yenilendi = (r: PurchaseRequest) => { act(() => { S.requests = { t1: r }; bump(); yenidenCiz(); }); };
 
   it('T5 (4451 T3): iki firmaya fiyat ve şart, her firma kendi girişinde ve kendi kaydıyla; iki teklif, talep Değerlendirme, tablo görüntü kipine döner', () => {
     kur(iki());
@@ -788,6 +801,59 @@ describe('TeklifToplama teklif girişi (4442)', () => {
     expect(yaz).not.toHaveBeenCalled();
     expect(kutu('ORN-K1: ORN Bir birim fiyat').getAttribute('aria-invalid')).toBe('true');
     expect(within(cubuk()).getByText('ORN Bir: Değer eksi olamaz.')).toBeTruthy();
+  });
+
+  it('5270: giriş açıkken karar onaylanırsa ya da talep iptal edilirse kayıt düğmeleri kapanır, neden çubukta yazar, yazılanlar durur, Vazgeç çalışır', () => {
+    const teklifler = [teklif('q1', 'f1', { k1: 10, k2: 5 }), teklif('q2', 'f2', { k1: 12, k2: 6 })];
+    const onay = { id: 'a1', decision: 'approved', by: 'u', name: 'ORN Onaylayan', at: 1, note: '' };
+    const karar = (approvals: unknown[]) => ({ mode: 'single', quoteId: 'q1', reason: '', by: '', decidedAt: '', approvals }) as unknown as PurchaseRequest['award'];
+    const guncelle = (ek: Partial<PurchaseRequest>) => { yenilendi(iki({ quotes: teklifler, ...ek })); };
+    const dugme = (ad: string) => within(cubuk()).getByRole('button', { name: ad }) as HTMLButtonElement;
+    for (const [ek, ileti] of [
+      [{ status: 'approval', award: karar([onay]) }, TEKLIF_KILIDI.onayli], [{ status: 'ordered', award: karar([onay]) }, TEKLIF_KILIDI.sipariste], [{ status: 'cancelled' }, TEKLIF_KILIDI.iptal],
+    ] as [Partial<PurchaseRequest>, string][]) {
+      kur(iki({ status: 'eval', quotes: teklifler }));
+      ciz(<UstEkran />);
+      ac('ORN Bir');
+      expect(dugme('Kademe ve alternatif').disabled).toBe(false);
+      guncelle(ek);
+      expect([dugme('Kademe ve alternatif').disabled, dugme('Teklifi kaydet').disabled]).toEqual([true, true]);
+      guncelle({ status: 'eval' });
+      yazKutu('ORN-K1: ORN Bir birim fiyat', '99');
+      expect(dugme('Teklifi kaydet').disabled).toBe(false);
+      guncelle(ek);
+      expect(within(cubuk()).getByText(ileti)).toBeTruthy();
+      expect([dugme('Teklifi kaydet').disabled, dugme("PDF'ten oku").disabled, kutu('ORN-K1: ORN Bir birim fiyat').value]).toEqual([true, true, '99']);
+      kaydet();
+      expect(yaz).not.toHaveBeenCalled();
+      fireEvent.click(dugme('Vazgeç'));
+      fireEvent.click(dugme('Kaydetmeden kapat'));
+      expect(screen.queryByRole('region', { name: 'Teklif girişi' })).toBeNull();
+      cleanup();
+    }
+    // Onay bekleyen kararda ve seçilmeyen teklifte giriş kaydedilir.
+    for (const [firma, ek] of [['ORN Bir', { award: karar([]) }], ['ORN İki', { award: karar([onay]) }]] as const) {
+      kur(iki({ status: 'eval', quotes: teklifler }));
+      ciz(<UstEkran />);
+      ac(firma);
+      yazKutu(`ORN-K1: ${firma} birim fiyat`, '99');
+      guncelle({ status: 'approval', ...ek });
+      expect(dugme('Teklifi kaydet').disabled, firma).toBe(false);
+      cleanup();
+    }
+  });
+
+  it('5270: "Kaydedilmemiş teklif" penceresi açıkken teklif kilitlenirse "Kaydet ve geç" kapanır', () => {
+    const teklifler = [teklif('q1', 'f1', { k1: 10, k2: 5 }), teklif('q2', 'f2', { k1: 12, k2: 6 })];
+    kur(iki({ status: 'eval', quotes: teklifler }));
+    ciz(<UstEkran />);
+    ac('ORN Bir');
+    yazKutu('ORN-K1: ORN Bir birim fiyat', '99');
+    ac('ORN İki');
+    const gec = () => within(screen.getByRole('dialog', { name: 'Kaydedilmemiş teklif' })).getByRole('button', { name: 'Kaydet ve geç' }) as HTMLButtonElement;
+    expect(gec().disabled).toBe(false);
+    yenilendi(iki({ status: 'cancelled', quotes: teklifler }));
+    expect(gec().disabled).toBe(true);
   });
 
   it('5130: girişte öteki işlemler kapalı, tablo yerinde: tedarikçi ekle, kaldır, e-posta basılmaz; Kalem kalem uyarır', () => {

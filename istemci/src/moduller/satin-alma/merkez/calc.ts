@@ -2,10 +2,11 @@ import { vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
 import type { OnaysizTedarikci, SiparisGrubuOzeti, SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisDegerlendirmesi } from "#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts";
 import { TALEP_STATU_ADLARI } from "#paylasilan/sozlesme/talep-statu-sabitleri.ts";
-import type { Approval, ApprovalLimit, Currency, ExcessLine, OrderLine, PurchaseRequest, Quality, Quote, RequestItem, Settings, Supplier, Weights } from "./tipler.ts";
+import type { Approval, ApprovalLimit, Currency, ExcessLine, OrderLine, PriceTier, PurchaseRequest, Quality, Quote, RequestItem, Settings, Supplier, Weights } from "./tipler.ts";
 import { COMMITTED, CRIT, OPEN, stLabel, type CritKey } from "./constants.ts";
 import { memo, S, settings, type SiparisFasonOzeti } from "./store.ts";
 import { addDays, clamp, dayDiff, fmtDate, isNum, norm, parseNum, sum, todayStr, tsDate } from "./util.ts";
+import { siparisSatirTutari } from "#paylasilan/satin-alma-belgeleri.ts";
 import { belirsizMiktarVar, miktarGirdisi } from "../../../ortak/veri/miktar.ts";
 
 /* ---------------- teklif hesabı ---------------- */
@@ -84,6 +85,21 @@ export function fixedRates(r: PurchaseRequest, set: Settings): Record<string, nu
   return fx;
 }
 
+/** Miktarın düştüğü en yüksek basamağın birim fiyatı; basamak yoksa ya da ilk eşiğin altındaysa taban fiyat. */
+export function kademeSec(taban: number, basamaklar: readonly PriceTier[] | undefined, miktar: number): { unit: number; tier?: number } {
+  let unit = taban, tier: number | undefined;
+  for (const t of basamaklar ?? []) if (isNum(t.min) && isNum(t.price) && miktar >= t.min && (tier === undefined || t.min > tier)) { unit = t.price; tier = t.min; }
+  return tier === undefined ? { unit } : { unit, tier };
+}
+/** Sipariş penceresindeki payın hesabı: birim fiyat payın miktarının kademesinden, miktar teklifin en az miktarından az olmaz (sipariş
+ *  kaydıyla aynı). Kademesi ve en az miktarı olmayan payda girilen fiyat ve miktarın kendisidir. */
+export function payHesabi(q: Quote | undefined, kalemId: string, miktar: number | null, fiyat: number | null): { birim: number; miktar: number; kademe?: number } | null {
+  if (!isNum(miktar) || !isNum(fiyat)) return null;
+  const enAz = q?.minQty?.[kalemId];
+  const alinan = isNum(enAz) && enAz > miktar ? enAz : miktar;
+  const k = kademeSec(fiyat, q?.tiers?.[kalemId], alinan);
+  return { birim: k.unit, miktar: alinan, ...(k.tier === undefined ? {} : { kademe: k.tier }) };
+}
 /** Kademeli fiyat (2975): miktarın düştüğü en yüksek basamağın birim fiyatı; basamak yoksa taban fiyat (bugünkü davranış).
  *  Üst basamak daha ucuz toplam veriyorsa yalnız bilgi olarak döner; miktar değiştirilmez. */
 export function basamakFiyati(q: Quote, kalemId: string, qty: number): QuoteCalc["lines"][string] | null {
@@ -93,8 +109,7 @@ export function basamakFiyati(q: Quote, kalemId: string, qty: number): QuoteCalc
   // Sunucudaki hesap-kurallar.ts teklifHesabi ile aynı: alınan = en büyük(talep, en az miktar).
   const enAz = q.minQty?.[kalemId];
   const alinan = isNum(enAz) && enAz > qty ? enAz : qty;
-  let unit = p, tier: number | undefined;
-  for (const t of tiers) if (alinan >= t.min) { unit = t.price; tier = t.min; }
+  const { unit, tier } = kademeSec(p, tiers, alinan);
   const line = unit * alinan;
   let ust: { min: number; line: number } | undefined;
   for (const t of tiers) if (t.min > alinan && t.price * t.min < line && (!ust || t.price * t.min < ust.line)) ust = { min: t.min, line: t.price * t.min };
@@ -218,7 +233,7 @@ export function awardedQuoteFor(r: PurchaseRequest, itemId: string): string | nu
 export const isCommitted = (r: PurchaseRequest): boolean => !!r.award && (COMMITTED.includes(r.status) || r.status === "approval");
 
 /* ---------------- harcama ---------------- */
-export interface SpendLine { reqId: string; no: string; date: string; month: string; supplierId: string; materialId: string | null; category: string; department: string; amount: number }
+export interface SpendLine { reqId: string; quoteId: string; no: string; date: string; month: string; supplierId: string; materialId: string | null; category: string; department: string; amount: number }
 
 export function spendLines(): SpendLine[] {
   return memo("spend", () => {
@@ -237,13 +252,14 @@ export function spendLines(): SpendLine[] {
       for (const { q, items } of Object.values(byQ)) {
         const c = quoteCalc(r, q, set);
         const qdate = orders.find((o) => o.qid === q.id)?.orderDate || date;
-        const goods = sum(items.map((it) => c.lines[it.id]!.line)) * (1 - c.disc);
+        const mal = (it: RequestItem) => siparisKalemTutari(r, { qid: q.id, q }, it) ?? 0;
+        const goods = sum(items.map(mal));
         const extra = c.ship + c.other; // sipariş başına tam masraf, seçilen kalemlere dağıtılır
         for (const it of items) {
-          const g = c.lines[it.id]!.line * (1 - c.disc);
+          const g = mal(it);
           const amount = (g + (goods ? (extra * g) / goods : 0)) * c.rate;
           const mid = matOf(it); const mat = mid ? S.materials[mid] : undefined;
-          out.push({ reqId: r.id, no: r.no, date: qdate, month: String(qdate).slice(0, 7), supplierId: q.supplierId, materialId: mid, category: mat?.category || it.category || "Kategorisiz", department: r.department || "Belirtilmemiş", amount });
+          out.push({ reqId: r.id, quoteId: q.id, no: r.no, date: qdate, month: String(qdate).slice(0, 7), supplierId: q.supplierId, materialId: mid, category: mat?.category || it.category || "Kategorisiz", department: r.department || "Belirtilmemiş", amount });
         }
       }
     }
@@ -281,7 +297,7 @@ export function panoSayilari(bugun: string = todayStr()): PanoSayilari {
     for (const o of awardOrders(r)) {
       if (o.deliveredDate) continue;
       acikSiparis++;
-      acikSiparisTutari += sum(satirlar.filter((l) => l.reqId === r.id && l.supplierId === o.supplierId).map((l) => l.amount));
+      acikSiparisTutari += sum(satirlar.filter((l) => l.reqId === r.id && l.quoteId === o.qid).map((l) => l.amount));
     }
   }
   const ay = bugun.slice(0, 7);
@@ -552,6 +568,11 @@ export function siparisKalemFiyati(r: PurchaseRequest, o: Pick<OrderInfo, "qid" 
   const b = basamakFiyati(o.q, it.id, istenen ?? 0);
   return { miktar: istenen === null ? null : b?.alinan ?? istenen, fiyat: b?.unit ?? null };
 }
+/** Sipariş satırının tutarı: teklif iskontosu düşülmüş, satırda kuruşa yuvarlanmış (Sipariş Emri ve ödeme planı ile aynı); fiyatı ya da miktarı yoksa null. */
+export function siparisKalemTutari(r: PurchaseRequest, o: Pick<OrderInfo, "qid" | "q">, it: RequestItem): number | null {
+  const k = siparisKalemFiyati(r, o, it);
+  return k.fiyat === null || k.miktar === null ? null : siparisSatirTutari(k.fiyat * (1 - clamp((parseNum(o.q.discountPct) || 0) / 100, 0, 1)), k.miktar);
+}
 export function orderDue(o: { q: Quote; expectedDate: string; orderDate: string }): string {
   const ld = parseNum(o.q.leadDays);
   return o.expectedDate || (o.orderDate && ld !== null ? addDays(o.orderDate, ld) : "");
@@ -798,7 +819,7 @@ export function siparisListesi(bugun: string = todayStr()): SiparisSatiri[] {
     // Fiyat görmeyende teklif fiyatları gelmez; tek teklifli kararın kalemleri fiyattan değil sipariş satırlarından sayılır (sıfır uydurulmaz).
     const kalemler = o.items.length || !hatlar.length ? o.items : (r.items ?? []).filter((it) => hatlar.some((l) => l.itemId === it.id));
     const tekHat = kalemler.length === 1 ? hatlar.find((l) => l.itemId === kalemler[0]!.id) : undefined;
-    const tutarlar = satirlar.filter((l) => l.reqId === r.id && l.supplierId === o.supplierId).map((l) => l.amount);
+    const tutarlar = satirlar.filter((l) => l.reqId === r.id && l.quoteId === o.qid).map((l) => l.amount);
     const beklenen = beklenenGun(termin, hatlar);
     const gecikme = !teslim && beklenen && beklenen < bugun ? dayDiff(beklenen, bugun) : null;
     return {

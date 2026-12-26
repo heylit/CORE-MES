@@ -29,7 +29,7 @@ describe('Vardiya özeti', () => {
   it('veri varken oranları gösterir', () => {
     const { baseElement } = ac(ozet({ good: 9, scrap: 1, best: 42, mOk: 2, goal: 18 }));
     const metin = baseElement.textContent ?? '';
-    expect(metin).toContain('%90.0');
+    expect(metin).toContain('90%');
     expect(metin).toContain('42 sn');
     expect(metin).toContain('2/2');
     expect(metin).toContain('%50');
@@ -38,11 +38,11 @@ describe('Vardiya özeti', () => {
     const metin = ac(ozet({ good: 9, hatali: 1, goal: 18 })).baseElement.textContent ?? '';
     expect(metin).toContain('1 hatalı');
     expect(metin).not.toContain('hurda');
-    expect(metin).toContain('%90.0');
+    expect(metin).toContain('90%');
     cleanup();
     const ikisi = ac(ozet({ good: 8, scrap: 1, hatali: 1 })).baseElement.textContent ?? '';
     expect(ikisi).toContain('1 hatalı · 1 hurda');
-    expect(ikisi).toContain('%80.0');
+    expect(ikisi).toContain('80%');
     cleanup();
     expect(ac(ozet({ good: 5, hatali: 0 })).baseElement.textContent).toContain('0 hatalı');
     cleanup();
