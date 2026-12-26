@@ -53,6 +53,8 @@ describe('planın işe verilmiş malzemesi (5195, gerçek PostgreSQL)', () => {
     await giris(ham, '5');
     await ver(ham, '2', emir);
     assert.deepEqual(await oku(), { [String(emir)]: [{ kod: String(ham), dugum: null, opNo: 10, kalan: 3 }] });
+    await sahip().sorgu("UPDATE uretim_emirleri_is_emri SET dugum = '0.1', dugum_malzeme_id = $2, kaynak_op_no = op_no, birim_carpani = 1 WHERE id = $1", [is!, verilmeyen]);
+    assert.deepEqual(Object.values(await oku()).flat().map((x) => x.dugum), ['0.1'], 'alt parçanın adımı');
   });
 
   test('M6: malzemesini üst emrin çektiği partiler malzeme beklemez; yarısı verilmişse kalanı bekler', async () => {
@@ -67,6 +69,21 @@ describe('planın işe verilmiş malzemesi (5195, gerçek PostgreSQL)', () => {
       assert.equal(l.length, 2);
       assert.ok(l.every((x) => x !== null), 'partiler plandadır');
       assert.ok(Math.abs(l.reduce<number>((t, x) => t + x!, 0) - toplam) < 0.002, JSON.stringify(l));
+    }
+  });
+
+  test('M7: ara adımdan ayrılan kol, üst emrin çektiği malzemeyi yeniden istemez; kalanı üst ile paylaşır', async () => {
+    for (const [verilen, once, beklenen] of [['0', true, [6, 4]], ['6', true, [2.4, 1.6]], ['6', false, [2.4, 1.6]], ['10', false, [0, 0]]] as const) {
+      const ham = await kartAc('hammadde');
+      const [is] = await isEmirleriAc([yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 1, fireYuzde: 0 }] }), yeniAdim({ bilesenler: [] }), yeniAdim({ bilesenler: [] })], 10);
+      const a = (await sahip().tek<{ u: number }>('SELECT uretim_emri_id AS u FROM uretim_emirleri_is_emri WHERE id = $1', [is!]))!.u;
+      await giris(ham, '14');
+      if (verilen !== '0' && once) await ver(ham, verilen, a);
+      const { surum } = (await sahip().tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [a]))!;
+      const { altEmirId } = await tamam<{ altEmirId: number }>(c.planlama, 'POST', `/adimli-emirler/${String(a)}/bol`, { adimSira: 2, adet: 4, birlesmeOpNo: 30, surum });
+      if (verilen !== '0' && !once) await ver(ham, verilen, a);
+      const l = await ihtiyac(ham, [a, altEmirId]);
+      assert.deepEqual(l.map((x) => Math.round(x! * 1000) / 1000), beklenen, `${verilen} verilmiş, ${once ? 'bölmeden önce' : 'sonra'}`);
     }
   });
 

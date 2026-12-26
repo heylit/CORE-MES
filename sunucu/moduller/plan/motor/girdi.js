@@ -641,7 +641,7 @@ function kolAraligi(kol, adimSayisi) {
    emri durumu (durum.emirler) ya da kayıttaki kopyası: { orders: [{ id, status }], opStatus: { "emir|root|sıra": durum } }. Sıra adımın
    rotadaki yeridir (1'den, seq sırasıyla; iş emirleri rotadan bu sırayla açılır). Bütün adımı biten emir de düşer. k: rotalar. */
 function tmiBitenler(emirler, D, k = null) {
-  const y = { siparis: {}, adim: {}, firma: {}, firmaKim: {}, ust: {}, kol: {}, kolDisi: {}, bekleKalan: {}, kontrolGecen: {}, fasonGidis: {}, matOran: {} };
+  const y = { siparis: {}, adim: {}, firma: {}, firmaKim: {}, ust: {}, kol: {}, kolDisi: {}, bekleKalan: {}, kontrolGecen: {}, fasonGidis: {}, matOran: {}, kolSahibi: {} };
   if (!emirler || typeof emirler !== 'object') return y;
   for (const o of emirler.orders || []) if (o && (o.status === 'tamam' || o.status === 'iptal')) y.siparis[String(o.id)] = 1;
   /* 3511: bölünen emrin yeni partisi üst emrine bağlıdır (parentId); üst emrin adımına bildirilen bekleme partiye bu bağla geçer (ustBeklemesiUygula) */
@@ -675,7 +675,7 @@ function tmiBitenler(emirler, D, k = null) {
         const n = +kollar[s.id].n, m = +kollar[s.id].m;
         /* kol üst emrine ayrıldığı ve katıldığı adımla bağlanır (kancalar.js kolBagiUygula) */
         y.kol[s.id] = { once: n >= 1 ? rota[n - 1].k : null, onceUst: n >= 1 ? sahip(s.id, n) : null, sonra: m <= rota.length ? rota[m - 1].k : null, sonraUst: m <= rota.length ? sahip(s.id, m) : null };
-        rota.forEach((a, i) => { if (kolda(i + 1)) return; const u = sahip(s.id, i + 1); y.kolDisi[`${s.id}.${a.k}`] = y.siparis[u] || durum[`${u}|root|${i + 1}`] === 'tamam' ? 2 : 1; });
+        rota.forEach((a, i) => { if (kolda(i + 1)) return; const u = sahip(s.id, i + 1); y.kolSahibi[`${s.id}.${a.k}`] = u; y.kolDisi[`${s.id}.${a.k}`] = y.siparis[u] || durum[`${u}|root|${i + 1}`] === 'tamam' ? 2 : 1; });
       }
     }
     /* 3330 a: bitmemiş fason adımın açık satın alma siparişindeki firma tarihi (kök: opYer, düğüm: dugumFirma); o gün FASON_DONUS_SAATI'nde döner */
@@ -709,12 +709,18 @@ function malzemeOranlari(kalanlar, D, y) {
   const oranlar = {}; if (!kalanlar) return oranlar;
   const isler = {};
   for (const [emir, l] of Object.entries(kalanlar)) for (const x of l) { const id = dugumSipId({ id: emir }, x.dugum || '0'); (isler[id] = isler[id] || []).push(x); }
+  /* Kolun işlemediği, sahibi henüz bitirmediği adımın malzemesini sahibi bütün parçalar için çeker: brütü sahibininkine eklenir, oranı onunkidir */
+  const kollu = {};
+  for (const s of (D && D.siparisler) || []) for (const r of s.malzeme || []) if (r.adim != null && y.kolDisi[s.id + '.' + r.adim] === 1) {
+    const u = `${y.kolSahibi[s.id + '.' + r.adim]}.${r.adim}|${r.kod}`; (kollu[u] = kollu[u] || []).push({ a: `${s.id}.${r.adim}|${r.kod}`, b: (+r.miktar || 0) * s.adet });
+  }
   for (const s of (D && D.siparisler) || []) {
     const l = isler[s.id]; if (!l || y.siparis[s.id] || !(+s.adet > 0)) continue;
     for (const kod of new Set(l.map(x => x.kod))) {
       const emirde = l.filter(x => x.kod === kod).sort((a, b) => a.opNo - b.opNo), brut = new Map();
       for (const r of s.malzeme || []) if (r.kod === kod && r.adim != null && !(y.kolDisi[s.id + '.' + r.adim])) brut.set(r.adim, (brut.get(r.adim) || 0) + (+r.miktar || 0) * s.adet);
-      const yaz = (adim, kalan, b) => { const o = b > 0 ? Math.min(1, Math.max(0, kalan / b)) : 1; if (o < 1) oranlar[`${s.id}.${adim}|${kod}`] = o; };
+      for (const [adim, b] of brut) brut.set(adim, b + (kollu[`${s.id}.${adim}|${kod}`] || []).reduce((t, x) => t + x.b, 0));
+      const yaz = (adim, kalan, b) => { const o = b > 0 ? Math.min(1, Math.max(0, kalan / b)) : 1; if (o < 1) for (const a of [`${s.id}.${adim}|${kod}`, ...(kollu[`${s.id}.${adim}|${kod}`] || []).map(x => x.a)]) oranlar[a] = o; };
       if (emirde.length === brut.size) { [...brut].forEach(([adim, b], i) => yaz(adim, emirde[i].kalan, b)); continue; }
       const acik = [...brut].filter(([adim]) => !y.adim[s.id + '.' + adim]), kalan = emirde.reduce((a, x) => a + x.kalan, 0), top = acik.reduce((a, [, b]) => a + b, 0);
       for (const [adim] of acik) yaz(adim, kalan, top);
