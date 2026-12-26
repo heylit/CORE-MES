@@ -558,8 +558,9 @@ export async function isDurumuDegistir(db: Db, id: number, govde: IsDurumuGovdes
     ?? (govde.durum === 'tamamlandi' ? await teslimOncesiIhlal(db, id) : null);
   if (ihlal) throw gecersiz(ihlal);
   if (govde.durum === 'yapilamadi' || (govde.durum === 'tamamlandi' && yoldan)) await sorgu.durakSonucunuYaz(db, durak!, id, govde.durum, govde.not);
-  // Yeniden açılan ya da geri alınan işin onaylı plandaki sonucu silinir; durak geçmişte "havuza döndü" görünür.
-  if ((govde.durum === 'havuzda' || govde.durum === 'yolda') && durak?.sonuc) await sorgu.durakSonucunuYaz(db, durak, id, null, null);
+  // Yalnız yeniden yola dönen işin durağı açılır. Havuza dönen iş artık o araçta değildir: durağı sonuçsuz kalırsa iş başka araca verilemez.
+  if (govde.durum === 'yolda' && durak?.sonuc) await sorgu.durakSonucunuYaz(db, durak, id, null, null);
+  if (govde.durum === 'havuzda' && durak?.sonuc === 'tamamlandi') await sorgu.durakSonucunuYaz(db, durak, id, 'yapilamadi', null);
   // Elle kapatılan iş kapatıldığı günün listesine taşınır; geri alınan iş durağın gününe döner.
   const tarih = govde.durum === 'tamamlandi' && !yoldan ? govde.tarih : govde.durum === 'yolda' ? durak!.tarih : null;
   const sonucu = govde.durum === 'tamamlandi' || govde.durum === 'yapilamadi' ? kisiId : null;
@@ -972,6 +973,7 @@ export const SOFORSUZ_DAGITIM = 'Hiçbir araca şoför seçilmemiş; işler kend
 // Onaylı araçta götürülemeyen iş aynı gün başka araca girebilir; onaylı aracın rotası o işin kopyasıyla hesaplanır ki çözücü tek işi iki araçta görmesin.
 const KOPYA_AYRACI = '@';
 export const cozucuIsNo = (anahtar: string): number => Number(anahtar.split(KOPYA_AYRACI)[0]);
+const kopyaMi = (anahtar: string): boolean => anahtar.includes(KOPYA_AYRACI);
 function cozucuGirdisi(v: GunVerisi) {
   const kopyalar: CozucuIsi[] = [], tum = new Map([...v.isler, ...v.kapali].map((i) => [i.id, i]));
   const baslangic = v.rotalar.map((r) => {
@@ -1124,7 +1126,7 @@ export async function dagit(db: Db, tarih: string, govde: DagitGovdesi, kip: Exc
   for (const r of sonuc.rotalar) {
     const aracId = Number(r.arac);
     if (aracOnayli(v, aracId)) continue;
-    yeni.set(aracId, { aracId, kilitli: kilitli.includes(aracId), ogeler: araDonusleriTemizle(r.duraklar.map((d) => (d.is === null ? { araDonus: true as const } : { isId: Number(d.is), alis: d.alis }))) });
+    yeni.set(aracId, { aracId, kilitli: kilitli.includes(aracId), ogeler: araDonusleriTemizle(r.duraklar.map((d) => (d.is === null ? { araDonus: true as const } : { isId: cozucuIsNo(d.is), alis: d.alis }))) });
   }
   // Kilitli araç rotası boş olsa da kilit bilgisi saklanır.
   for (const id of kilitli) if (!yeni.has(id)) yeni.set(id, { aracId: id, kilitli: true, ogeler: [] });
@@ -1132,7 +1134,7 @@ export async function dagit(db: Db, tarih: string, govde: DagitGovdesi, kip: Exc
   await isDurumlariniPlanaEsitle(db, plan);
   await sorgu.planSurumunuArtir(db, plan.id, govde.amac);
   const cevap = await gunPlani(db, tarih, kaynak);
-  return { ...cevap, yerlesemeyen: sonuc.atanamayan.map((a) => ({ isId: Number(a.is), neden: a.neden + soforsuz.not })) };
+  return { ...cevap, yerlesemeyen: sonuc.atanamayan.filter((a) => !kopyaMi(a.is)).map((a) => ({ isId: cozucuIsNo(a.is), neden: a.neden + soforsuz.not })) };
 }
 
 export const ONAYLI_ARAC = 'Araç onaylı; işleri ve sırası değişmez. Önce onayını kaldırın.';
@@ -1224,6 +1226,8 @@ export async function onayiKaldir(db: Db, tarih: string, surum: number, kaynak: 
   if (hedef.length === 0) throw gecersiz(aracId === null ? 'Plan onaylı değil.' : 'Araç onaylı değil.');
   if (await sorgu.aractaSonucVarMi(db, plan.id, idler)) throw gecersiz('Teslim sonucu girilmiş plan onaydan çıkarılamaz; önce sonuçları geri alın.');
   if (hedef.some((a) => a.yolaCikis !== null)) throw gecersiz('Yola çıkmış araç var; onay kaldırılamaz. Yanlış basıldıysa önce aracın yola çıkışı geri alınır.');
+  // Önce işler, sonra kalemleri kilitlenir: iptal, tetik ve fatura bağlama da bu sırayı izler.
+  await sorgu.isleriKilitle(db, varolan((await sorgu.planDuraklari(db, plan.id)).filter((x) => idler.includes(x.aracId)).map((x) => x.isId)));
   if (await sorgu.onaydanSonraDepoIsiVarMi(db, plan.id, idler)) throw gecersiz(DEPODAN_CIKMIS);
   await sorgu.onayKaldir(db, plan.id, idler);
   // Sonuçlu araç onaydan çıkamadığı için bu işlerin hepsi yoldaydı.

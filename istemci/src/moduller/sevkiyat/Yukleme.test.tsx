@@ -48,7 +48,7 @@ describe('Yükleme sayfası (4085 a)', () => {
 
   it('onaysız planda yükleme başlamaz', async () => {
     kur(DEPOCU, false);
-    expect(await screen.findByText(/yükleme plan onaylanınca başlar/)).toBeTruthy();
+    expect(await screen.findByText(/yükleme araç onaylanınca başlar/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Yüklendi +1' })).toBeNull();
   });
 
