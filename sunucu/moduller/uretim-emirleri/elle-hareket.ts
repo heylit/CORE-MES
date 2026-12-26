@@ -251,6 +251,7 @@ export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promi
 async function duzeltmeBaglami(db: Db, kullanici: Kullanici, sayimId: number, kilit: boolean, telafi = false) {
   const sayim = await duzeltilecekSayim(db, sayimId);
   if (sayim === null) throw bulunamadi(DUZELT_SAYIM_YOK);
+  if (kilit) await s.emirleriUstleriyleKilitle(db, [sayim.emirId]);
   const e = await s.ustEmirBul(db, sayim.emirId, kilit);
   if (e === null) throw bulunamadi(EMIR_YOK);
   const kapanis = await s.kapanisBul(db, sayim.emirId);
