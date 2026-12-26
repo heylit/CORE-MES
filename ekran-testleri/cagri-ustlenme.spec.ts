@@ -3,7 +3,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 import { oturumDosyasi } from './yollar.ts';
 
-// 4911: çağrıyı gittiği ekip, amir ve yönetici görür ve üstlenir. Çağrıyı operatör açar; yetkisiz hesap bandı görmez, sunucu da reddeder.
+// 4911: çağrıyı gittiği ekip, amir ve yönetici görür ve üstlenir. Çağrıyı operatör duyurur; yetkisiz hesap bandı görmez, sunucu da reddeder.
 test.use({ hesap: 'ornek.kalite' });
 let no = 0;
 type Kisi = { baglam: BrowserContext; page: Page };
@@ -32,7 +32,8 @@ test('malzeme çağrısını depo üstlenir; kalite ve operatör yetkisiz: band�
   const kaydet = (kim: { baglam: BrowserContext }, satir: Record<string, unknown>) =>
     kim.baglam.request.post(`${ADRES}/api/arkon/kayitlar/calls/ekle`, { headers: { origin: ADRES }, data: { satirlar: [{ ...temel, ...satir }], kaynak: `ek-${String(t0)}` } });
 
-  expect((await kaydet(operator, { cid: `${String(t0)}-ac`, phase: 'open' })).status()).toBe(200);
+  // Kaydı depocu açar: çağrıyı açana "Acil" penceresi gitmez. Operatör açarsa pencere aynı anda koşan testlerdeki depocuya da çıkar ve düğmeleri kapatır.
+  expect((await kaydet(depo, { cid: `${String(t0)}-ac`, phase: 'open' })).status()).toBe(200);
   const cagri = { type: 'call', k: 'malzeme', l: 'Malzeme', machine: 'ORN-TORNA-1', by: 'ORN Operatör', t0, note: `ORN ${String(t0)}` };
   const yayin = await operator.baglam.request.post(`${ADRES}/api/arkon/iletiler`, { headers: { origin: ADRES, 'istek-kimligi': randomUUID() }, data: { ileti: cagri, kaynak: `ek-${String(t0)}` } });
   expect(yayin.status(), await yayin.text()).toBe(200);
