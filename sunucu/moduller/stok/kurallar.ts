@@ -2096,10 +2096,11 @@ export function statuAkisi(akis: readonly HavuzAkisi[], statu: number): { giren:
   return { giren, cekilen };
 }
 // 5163, 5165: sayımın kayıtlı hareketi, düzeltmeden sonra kalan adedin isteyebileceğini aşamaz. Mahsup hesabı elle verilen hangi parçada
-// kullanıldı diye bakar; parçanın kendisi stoktan çıkmışsa aşan kadarı her durumda geri verilir. Birkaç gramlık fark yuvarlamadır.
+// kullanıldı diye bakar; parçanın kendisi stoktan çıkmışsa aşan kadarı her durumda geri verilir. Birkaç gramlık fark yuvarlamadır;
+// kalan adet yoksa yuvarlama da yoktur, kaydın hepsi döner (5224).
 export const enAzGeriPayi = (istenen: bigint, kayitli: bigint, kalanGereken: bigint): bigint => {
   const asan = enAzi(istenen, sifirdan(kayitli - kalanGereken));
-  return asan > 5n ? asan : 0n;
+  return asan > 5n || kalanGereken <= 0n ? asan : 0n;
 };
 export function havuzGeriPayi(g: { q: bigint; kota: bigint; cekilen: bigint; sayilanOnce: bigint }): bigint {
   const fazla = enAzi(g.q, sifirdan(g.cekilen - g.kota));
