@@ -2243,11 +2243,15 @@ export function hamPaylari(satirlar: readonly HamSatir[], kalanIhtiyac: Readonly
 
 // 5283: istasyondan giden hammadde kimin adıyla yazılmış olursa olsun duran parçadır: gidenin kendi payı ile ortağı aşan kadarı ötekilerin
 // payından gitmiştir. Düşülmezse giden parçanın payı kayıtta kalır ve sonradan başka iş için geleni kapatır. Önce ötekilerin ihtiyacını aşanı,
-// sonra malzemesi en önce gelen iş eksilir. Olaylar tek yer ve lotundur, zaman sırasıyla; is null işsiz ya da kapanmış iştir (ortak).
-// tasinan: başka yere taşınan ya da işsiz çıkan; karşılığı aynı satıra borç değildir, sonra gelen yine o işindir. harcanan: lotlu satırdan
-// harcanan. null: giren ya da lotsuz satırdan harcanan (gelmeden harcanmış olabilir, eksisi işin borcudur).
-export interface HamOlayi { is: number | null; kalite: string; miktar: bigint; cikis: 'tasinan' | 'harcanan' | null; sarf: boolean }
+// sonra malzemesi en önce gelen iş eksilir. Götürenin bu yüzden doğan eksisi borç değildir: sonra getirdiği yine onundur. Olaylar tek yer ve
+// lotundur, zaman sırasıyla; is null işsiz ya da kapanmış iştir (ortak).
+// giden: taşınan, işsiz çıkan ya da duran parçadan harcanan. borc: gelmeden harcanan (onaylı eksi), kimsenin payından gitmez. donen: sayımı
+// azaltılan üretimden geri gelen; işin son harcadığı kimdense ona döner. eksik, fazla: istasyon sayımı; fazla çıkan, önceki eksiğin sahibine
+// döner. degisen: yerinde kalite değişimi, çıkış değildir. sarf: işin ihtiyacından düşen harcama ve onun dönüşü.
+export interface HamOlayi { is: number | null; kalite: string; miktar: bigint; tur: 'gelen' | 'giden' | 'borc' | 'donen' | 'eksik' | 'fazla' | 'degisen'; sarf: boolean }
 export interface PayDuzeltmesi { is: number; kalite: string; miktar: bigint }
+// Çıkanın bir kısmı kimindi. sahip: ortak ya da payı eksilen iş; kendi: çıkaranın payı ya da borcu.
+interface CikanKisim { sahip: number | 'ortak' | 'kendi'; kalite: string; miktar: bigint }
 export function payindanGidenler(olaylar: readonly HamOlayi[], kalanIhtiyac: ReadonlyMap<number, bigint | null>): PayDuzeltmesi[] {
   const kucuk = (a: bigint, b: bigint): bigint => (a < b ? a : b);
   const arti = (x: bigint): bigint => (x > 0n ? x : 0n);
@@ -2272,7 +2276,22 @@ export function payindanGidenler(olaylar: readonly HamOlayi[], kalanIhtiyac: Rea
   for (const x of olaylar) if (x.is !== null && x.sarf) harcanacak.set(x.is, (harcanacak.get(x.is) ?? 0n) - x.miktar);
   const fazlasi = (is: number): bigint => {
     const kalan = kalanIhtiyac.get(is) ?? null;
-    return kalan === null ? 0n : arti(neti(is) - kalan - (harcanacak.get(is) ?? 0n));
+    return kalan === null ? 0n : arti(neti(is) - kalan - arti(harcanacak.get(is) ?? 0n));
+  };
+  // Geri gelebilecek çıkanlar, son çıkan sonda: işin harcadıkları ve istasyon sayımının eksikleri.
+  const harcananlar = new Map<number | null, CikanKisim[]>();
+  const eksikler: CikanKisim[] = [];
+  const geriGelen = (is: number | null, kalite: string, miktar: bigint, cikanlar: CikanKisim[]): void => {
+    for (let kalan = miktar; kalan > 0n && cikanlar.length > 0;) {
+      const son = cikanlar.at(-1)!;
+      const m = kucuk(kalan, son.miktar);
+      kalan -= m;
+      son.miktar -= m;
+      if (son.miktar === 0n) cikanlar.pop();
+      if (son.sahip === 'kendi') continue;
+      if (is !== null) duzelt(is, kalite, -m);
+      if (son.sahip !== 'ortak') duzelt(son.sahip, son.kalite, m);
+    }
   };
   let duran = 0n;
   for (const x of olaylar) {
@@ -2283,9 +2302,15 @@ export function payindanGidenler(olaylar: readonly HamOlayi[], kalanIhtiyac: Rea
       ekle(x.is, x.kalite, x.miktar);
       if (x.sarf) harcanacak.set(x.is, harcanacak.get(x.is)! + x.miktar);
     }
-    if (x.cikis === null) continue;
+    if (x.sarf && !harcananlar.has(x.is)) harcananlar.set(x.is, []);
+    const cikanlar = x.tur === 'eksik' || x.tur === 'fazla' ? eksikler : x.sarf ? harcananlar.get(x.is)! : [];
+    if (x.tur === 'donen' || x.tur === 'fazla') geriGelen(x.is, x.kalite, x.miktar, cikanlar);
+    if (x.tur === 'borc') cikanlar.push({ sahip: 'kendi', kalite: x.kalite, miktar: -x.miktar });
+    if (x.tur !== 'giden' && x.tur !== 'eksik') continue;
     const payiAsan = arti(-x.miktar - kendi);
-    let baskasindan = arti(payiAsan - ortak);
+    const ortaktan = kucuk(payiAsan, ortak);
+    let baskasindan = payiAsan - ortaktan;
+    for (const c of [{ sahip: 'kendi', kalite: x.kalite, miktar: -x.miktar - payiAsan }, { sahip: 'ortak', kalite: x.kalite, miktar: ortaktan }] as const) if (c.miktar > 0n) cikanlar.push({ ...c });
     const al = (is: number, enFazla: bigint): void => {
       let m = kucuk(enFazla, baskasindan);
       baskasindan -= m;
@@ -2293,13 +2318,14 @@ export function payindanGidenler(olaylar: readonly HamOlayi[], kalanIhtiyac: Rea
       for (const kalite of [x.kalite, ...[...kaliteler.keys()].filter((k) => k !== x.kalite)]) {
         const y = kucuk(m, arti(kaliteler.get(kalite) ?? 0n));
         duzelt(is, kalite, -y);
+        if (y > 0n) cikanlar.push({ sahip: is, kalite, miktar: y });
         m -= y;
       }
     };
     const otekiler = [...paylilar].filter((is) => is !== x.is);
     for (const is of otekiler) al(is, fazlasi(is));
     for (const is of otekiler) al(is, arti(neti(is)));
-    if (x.is !== null) duzelt(x.is, x.kalite, x.cikis === 'tasinan' ? payiAsan : arti(payiAsan - ortak) - baskasindan);
+    if (x.is !== null) duzelt(x.is, x.kalite, payiAsan);
   }
   return duzeltmeler;
 }

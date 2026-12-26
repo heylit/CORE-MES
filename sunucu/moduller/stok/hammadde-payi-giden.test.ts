@@ -12,15 +12,19 @@ import { hareketYaz } from './sorgular.ts';
 
 // 5283: istasyondan giden hammaddenin payı da gider; sonradan başka iş için gelen, giden malzemenin işine sayılmaz.
 describe('stok: istasyondan giden hammaddenin payı (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { yer, alindi, ayir, basla, denge, emirAc, gonder, istasyon, istek, kisi, kisiler, o, olur, say, tx, yeniFreze } = kararEksisiOrtami('stok_ham_giden');
+  const { yer, alindi, ayir, basla, denge, emirAc, gonder, istasyon, istek, kisi, kisiler, makineEkle, o, olur, say, tx, yeniFreze } = kararEksisiOrtami('stok_ham_giden');
   type Lot = { partiId?: null };
   const lotsuz: Lot = { partiId: null };
-  // Emirler aynı torna istasyonunda, aynı hammaddeyle; hammadde depodadır.
+  // Emirler aynı torna istasyonunda, kendi makinelerinde, aynı hammaddeyle; hammadde depodadır.
   const emirler = async (...adetler: number[]): Promise<Emir[]> => {
     await yeniFreze();
     const ist = await istasyon('talasli');
     const l: Emir[] = [];
-    for (const adet of adetler) l.push(await emirAc(adet, { ist, hamYeri: yer.depo, ...(l[0] ? { parti: l[0].parti } : {}) }));
+    for (const adet of adetler) {
+      const e = await emirAc(adet, { ist, hamYeri: yer.depo, ...(l[0] ? { parti: l[0].parti } : {}) });
+      await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2 WHERE uretim_emri_id = $1 AND op_no = 10', [e.id, await makineEkle(ist.id)]);
+      l.push(e);
+    }
     return l;
   };
   const lotsuzGiris = async (): Promise<void> => {
@@ -29,7 +33,9 @@ describe('stok: istasyondan giden hammaddenin payı (gerçek PostgreSQL)', { tim
         x AS (INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f)
       INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris) VALUES ($1, $2, 20, now())`, [yer.hm, yer.depo.konum, kisiler.get('yonetici')]);
   };
-  const onayla = async (): Promise<void> => {
+  // İstasyonda sayılan lotlu hammadde; fark onaylanır.
+  const istasyonSayimi = async (e: Emir, sayilan: number): Promise<void> => {
+    await olur(istek('yonetici', 'POST', '/stok/sayim', { konumId: e.ist.konum, satirlar: [{ malzemeId: yer.hm, partiId: e.parti, sayilanMiktar: String(sayilan) }] }));
     const { farklar } = await olur(istek<{ farklar: { id: number; surum: number; malzemeId: number; durum: string }[] }>('yonetici', 'GET', '/stok/sayim-farklari'));
     for (const f of farklar.filter((x) => x.malzemeId === yer.hm && x.durum === 'bekliyor')) await olur(istek('yonetici', 'POST', '/stok/sayim-farklari/toplu-onayla', { farklar: [{ id: f.id, surum: f.surum }] }));
   };
@@ -129,6 +135,48 @@ describe('stok: istasyondan giden hammaddenin payı (gerçek PostgreSQL)', { tim
     await getir(b, 4);
     assert.deepEqual(await paylar([b, c]), [[4, 0], [0, 0]]);
   });
+  for (const [ad, lot] of [['lotlu', {}], ['lotsuz', lotsuz]] as [string, Lot][]) {
+    test(`${ad}: B ortaktan sayar, sonra kendi malzemesi gelir: o B nindir, C onu harcayamaz`, async () => {
+      const [a, b, c] = await emirler(4, 8, 4) as [Emir, Emir, Emir];
+      if (lot.partiId === null) await lotsuzGiris();
+      await getir(a, 4, { lot });
+      await getir(b, 4, { kimin: null, lot });
+      await basla(b.id);
+      await say(b.id, 4);
+      await getir(b, 4, { lot });
+      assert.deepEqual(await paylar([a, b, c], lot), [[4, 0], [4, 0], [0, 0]]);
+      await basla(c.id);
+      await say(c.id, 4);
+      assert.deepEqual(await ham(a), lot.partiId === null ? [4] : [-4, 8]);
+      await denge();
+    });
+  }
+  test('lotsuz: B gelmeden sayarsa eksisi borçtur; sonra geleni onu kapatır, A nın payı durur', async () => {
+    const [a, b] = await emirler(4, 3) as [Emir, Emir];
+    await lotsuzGiris();
+    await getir(a, 4, { lot: lotsuz });
+    await basla(b.id);
+    await say(b.id, 3);
+    await getir(b, 3, { lot: lotsuz });
+    assert.deepEqual(await paylar([a, b], lotsuz), [[4, 0], [0, 0]]);
+  });
+  test('üretim sayımı azaltılınca dönen malzeme kimdense onundur: ortaktan sayılan ortağa döner', async () => {
+    const [b, c] = await emirler(8, 8) as [Emir, Emir];
+    await getir(b, 4, { kimin: null });
+    await getir(c, 2);
+    await basla(b.id);
+    await say(b.id, 4);
+    await say(b.id, -3);
+    assert.deepEqual(await paylar([c, b]), [[2, 3], [0, 3]]);
+  });
+  test('istasyon sayımı yanlış yazılıp düzeltilince A nın payı döner', async () => {
+    const [a, b] = await emirler(4, 3) as [Emir, Emir];
+    await getir(a, 4);
+    await istasyonSayimi(a, 1);
+    assert.deepEqual(await paylar([a, b]), [[1, 0], [0, 0]]);
+    await istasyonSayimi(a, 4);
+    assert.deepEqual(await paylar([a, b]), [[4, 0], [0, 0]]);
+  });
   test('ihtiyacını aşan önce gider: A nın 10 undan 6 sı giderse C nin 3 ü ve A nın 4 ü durur', async () => {
     const [c, a] = await emirler(3, 4) as [Emir, Emir];
     await getir(c, 3);
@@ -157,8 +205,7 @@ describe('stok: istasyondan giden hammaddenin payı (gerçek PostgreSQL)', { tim
   test('istasyon sayımı A nın malzemesini yok bulursa payı da biter; sayım geri alınınca döner', async () => {
     const [a, c] = await emirler(4, 3) as [Emir, Emir];
     await getir(a, 4);
-    await olur(istek('yonetici', 'POST', '/stok/sayim', { konumId: a.ist.konum, satirlar: [{ malzemeId: yer.hm, partiId: a.parti, sayilanMiktar: '0' }] }));
-    await onayla();
+    await istasyonSayimi(a, 0);
     assert.deepEqual(await ham(a), []);
     await getir(c, 3);
     assert.deepEqual(await paylar([c, a]), [[3, 0], [0, 0]]);
