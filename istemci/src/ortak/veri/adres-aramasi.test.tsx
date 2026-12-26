@@ -168,4 +168,13 @@ describe('useAdresAramasi, adres geç çizilirken (kart 5237)', () => {
     ciz(gezgin.location.search);
     expect([kutu().value, gezgin.location.search]).toEqual(['', '']);
   });
+
+  it('adres yetiştikten sonra eski bir ön ekle gelen bağlantı aramayı değiştirir', () => {
+    const { gezgin, ciz } = kur();
+    for (const m of ['T', 'To']) yaz(m);
+    ciz('?ara=To');
+    gezgin.push('/liste?ara=T', null);
+    ciz('?ara=T');
+    expect([kutu().value, gezgin.location.search]).toEqual(['T', '?ara=T']);
+  });
 });
