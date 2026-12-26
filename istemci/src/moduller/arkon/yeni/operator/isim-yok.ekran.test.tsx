@@ -71,7 +71,12 @@ describe('5148 D4: işim listede yok', () => {
   it('yazılan iş listedeyse çağrı yerine o iş açılır', async () => {
     const satirlar = await ac(2);
     const p = await pencere();
+    const ipucu = () => p.textContent.includes('Vardiya amirinin ekranına');
+    fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'ue-orn-9' } });
+    expect(ipucu()).toBe(true);
+    // Bulunan iş ipucunun yerine geçer: kısa ekranda ikisi birden sığmaz.
     fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'ue-orn-702' } });
+    expect(ipucu()).toBe(false);
     expect(within(p).getByRole('status').textContent).toBe('Listede var: UE-ORN-702, ORN parça 2');
     fireEvent.click(within(p).getByRole('button', { name: 'UE-ORN-702 işini aç' }));
     await waitFor(() => { expect(document.querySelector('.tc-ie-kimlik')?.textContent).toContain('UE-ORN-702'); }, uzun);

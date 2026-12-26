@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@t
 import type { TerminalOeeCevabi } from '#paylasilan/sozlesme/rapor.ts';
 import type { PlannedDown } from '../cekirdek/tipler.ts';
 import { arkonAc, OPERATOR, sunucuKur, type Deneme } from '../test-ortak.tsx';
-import { Analiz } from './Analiz.tsx';
+import { Analiz, DurumSeridi } from './Analiz.tsx';
 import { analizIstegi } from './hesap-istekleri.ts';
 import { useTerminalOeesi } from './kancalar.ts';
 import { sunucuOraniniYaz, vardiyaHesabi } from './kurallar.ts';
@@ -187,6 +187,14 @@ describe('5251 terminalde OEE', () => {
     await ozetiAc();
     expect(await screen.findByText(/Bu makinenin iş merkezine vardiya girilmemiş; OEE hesaplanmaz\./, undefined, ARA)).toBeTruthy();
   }, 40000);
+
+  it.each([['8 saatlik vardiya', 8, 9], ['vardiya dışında bütün gün', 24, 9]])('şeritte saat yazıları üst üste binmez: %s', (_ad, saat, adet) => {
+    const h = vardiyaHesabi({ ev: [], cn: [], sh: { name: 'A', s: 0, e: saat * 3600e3, breaks: [], label: 'Vardiya A', tanimsiz: false } }, 3600e3, { planliMi: () => false, durusPencereleri: () => [] });
+    const { container } = render(<DurumSeridi c={h} simdi={3600e3} duruslar={[]} nedenAdiOku={() => null} planliMi={() => false} />);
+    const yer = [...container.querySelectorAll('.tc-ay1-serit-saat')].map((e) => Number(e.getAttribute('x')));
+    expect(yer).toHaveLength(adet);
+    expect(Math.min(...yer.slice(1).map((x, i) => x - yer[i]!))).toBeGreaterThanOrEqual(56);
+  });
 
   it('"OEE dışı" yalnız takvimdeki planlı duruştur; planlı nedenle durdurmak ayrı yazılır', () => {
     const dk = 60e3, planliMi = (k: string | null | undefined) => k === 'P';

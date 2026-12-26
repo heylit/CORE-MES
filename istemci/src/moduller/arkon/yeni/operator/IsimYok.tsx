@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dugme, Girdi, Pencere } from '../../../../ortak/arayuz/index.ts';
 import type { Is } from './tipler.ts';
 
@@ -34,6 +34,9 @@ export function IsimYokPenceresi({ isler, kapat, ac, bildir }: { isler: readonly
   const { ayni, siralar } = listedekiIsler(isler, no);
   const tek = siralar.length === 1 ? isler[siralar[0]!]! : null;
   const bilgi = tek ? `${ayni ? 'Listede var' : 'Benzer iş'}: ${[tek.no, tek.part].filter(Boolean).join(', ')}` : siralar.length > 1 ? `${ayni ? 'Listede var' : 'Benzer işler'}: ${isAdlari(isler, siralar)}` : null;
+  const durum = useRef<HTMLParagraphElement>(null);
+  // Yatık telefonda gövdeye alandan başka bir iki satır sığar: bulunan iş görünmezse listede olan iş yok diye bildirilir.
+  useEffect(() => { if (bilgi !== null) durum.current?.scrollIntoView?.({ block: 'nearest' }); }, [bilgi]);
   const haber = () => { bildir(isimYokNotu(no)); };
   return (
     <Pencere acik kapat={kapat} baslik="İşim listede yok" alt={<>
@@ -43,8 +46,8 @@ export function IsimYokPenceresi({ isler, kapat, ac, bildir }: { isler: readonly
       {tek ? <Dugme tur={ayni ? 'birincil' : 'ikincil'} simge="chev-right" onClick={() => { ac(siralar[0]!); }}>{`${tek.no} işini aç`}</Dugme> : null}
     </>}>
       <div className="tc-ay1-isim-yok-alan">
-        <Girdi etiket="İş emri ya da parça no (biliyorsan)" ipucu="Vardiya amirinin ekranına ve telefonuna düşer." value={no} onChange={(e) => { noYaz(e.target.value); }} maxLength={EN_COK} autoComplete="off" />
-        <p role="status">{bilgi}</p>
+        <Girdi etiket="İş emri ya da parça no (biliyorsan)" ipucu={bilgi === null ? 'Vardiya amirinin ekranına ve telefonuna düşer.' : undefined} value={no} onChange={(e) => { noYaz(e.target.value); }} maxLength={EN_COK} autoComplete="off" />
+        <p ref={durum} role="status">{bilgi}</p>
       </div>
     </Pencere>
   );
