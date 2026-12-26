@@ -32,6 +32,17 @@ for (const { yol, enCok } of SAYFALAR) {
   });
 }
 
+// Gece "Vardiya dışı" yazar, vardiya saatinde ad ve saat aralığı: metin testte yazılır ki koşu saatine bağlı kalmasın.
+test('Üretim: vardiya saatinde de iş merkezi seçimi sekme satırında kalır', async ({ page, ac }) => {
+  test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
+  await ac('/arkon/uretim');
+  const saat = page.locator('.tc-uh-merkez-saat .tc-ay-saat small');
+  await expect(saat).toBeVisible();
+  await saat.evaluate((e) => { e.textContent = 'Vardiya Örnek Gündüz · 08:00 – 16:00'; });
+  const [sekme, tesis] = await Promise.all([page.locator('.tc-uh-merkez-sol > .tc-sekmeler').boundingBox(), page.locator('.tc-uh-merkez-tesis').boundingBox()]);
+  expect(Math.abs(tesis!.y - sekme!.y), 'aynı satır').toBeLessThan(12);
+});
+
 test('Üretim özetinde uzun sayılar ve büyük yazı kesilmez', async ({ page, ac }) => {
   test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
   await ac('/arkon/uretim');
