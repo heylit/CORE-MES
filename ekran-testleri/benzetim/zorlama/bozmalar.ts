@@ -1,7 +1,7 @@
 import type { DunyaAdi } from './diziler.ts';
 import type { Tetik } from './kopya.ts';
 
-// Denetçinin sınavı (T32): koda bilerek konan 27 hata. Hepsi sınavdan önce yazılmıştır; yakalanmayan silinmez, adıyla raporlanır.
+// Denetçinin sınavı (T32): koda bilerek konan 31 hata. Hepsi sınavdan önce yazılmıştır; yakalanmayan silinmez, adıyla raporlanır.
 // Yalnız atılacak bir çalışma ağacında uygulanır, hiçbir dala itilmez (`sinav.ts`).
 export interface Bozma {
   no: string;
@@ -56,6 +56,10 @@ export const BOZMALAR: readonly Bozma[] = [
   { no: 'B25', kural: 'K20', yol: 'dizi', dunya: 'alis', dosya: 'sunucu/moduller/stok/servis/giris.ts', ne: 'Siparişten fazla gelen mal sorulmadan alınır (4820)', sonra: 'async function kabulAsiminiDenetle(', bul: 'if (teslimler.length === 0) return [];', yerine: 'if (teslimler.length >= 0) return [];' },
   { no: 'B26', kural: 'K20', yol: 'dizi', dunya: 'alis', dosya: 'sunucu/moduller/satin-alma/servis.ts', ne: 'Düzeltilen kabulün eski teslimi siparişte kalır', sonra: 'export async function teslimleriGeriAl(', bul: 'miktar: ters(n.net), stokMiktar:', yerine: 'miktar: n.net, stokMiktar:' },
   { no: 'B27', kural: 'K19', yol: 'dizi', dunya: 'plan', dosya: 'sunucu/moduller/plan/kurallar.ts', ne: 'Planda üst üste binen iki iş çakışma sayılmaz (PL-01)', sonra: 'export const cakisirMi =', bul: 'a.baslangic < b.bitis && b.baslangic < a.bitis;', yerine: 'a.bitis < a.baslangic && b.bitis < b.baslangic;' },
+  { no: 'B28', kural: 'K21', yol: 'dizi', dunya: 'finans', dosya: 'sunucu/moduller/finans/servis.ts', ne: 'Kasadan içindekinden fazla para çıkar', sonra: 'async function kasaEksiyeDusmez(', bul: 'if (hata) throw gecersiz(hata);', yerine: 'if (hata && h === null) throw gecersiz(hata);' },
+  { no: 'B29', kural: 'K21', yol: 'dizi', dunya: 'finans', dosya: 'sunucu/moduller/finans/servis.ts', ne: 'Karşılıksız çekin tahsilatı iptal edilmez (FNS-25)', sonra: "case 'karsiliksiz':\n", bul: 'for (const o of odemeler) await', yerine: "for (const o of odemeler) if (o.yontem === 'ciro') await" },
+  { no: 'B30', kural: 'K21', yol: 'dizi', dunya: 'finans', dosya: 'sunucu/moduller/finans/servis.ts', ne: 'Aynı güne bölünen ödeme ikinci kişinin onayından kaçar (3673)', sonra: 'async function gunToplami(', bul: 'await sorgular.gununOdemeleri(db, firmaId, tarih)', yerine: '[]' },
+  { no: 'B31', kural: 'K21', yol: 'kesinti', dunya: 'finans', dosya: 'sunucu/moduller/finans/servis.ts', ne: 'Aynı anda girilen iki ödeme birbirini görmeden onay sınırını aşar', sonra: 'async function firmaGunuKilitle(', bul: 'if (firmaId === null) return;', yerine: 'if (firmaId === null || gunler.length > 0) return;' },
 ];
 
 // Bozulmuş metin; yer bulunamazsa null (kod değişmiş, bozma eskimiş).

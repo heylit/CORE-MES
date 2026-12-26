@@ -1,5 +1,6 @@
 import { alisDizisiIslemleri, alisDunyasiAc } from './alis-dunyasi.ts';
 import type { DunyaAdi } from './diziler.ts';
+import { finansDizisiIslemleri, finansDunyasiAc } from './finans-dunyasi.ts';
 import { ISLEMLER } from './islemler.ts';
 import type { Islem } from './islemler.ts';
 import type { KopyaVt } from './kopya.ts';
@@ -14,6 +15,7 @@ interface Tanim { ac(s: Sinanan, kopya: KopyaVt): Promise<Sinanan>; islemler(): 
 export const OZEL_DUNYALAR: Readonly<Record<OzelDunya, Tanim>> = {
   sevk: { ac: sevkDunyasiAc, islemler: sevkDizisiIslemleri, uzunluk: 30, ne: 'ürün yola çıkarken sipariş değişir' },
   alis: { ac: alisDunyasiAc, islemler: alisDizisiIslemleri, uzunluk: 30, ne: 'mal gelirken sipariş, giriş kontrolü ve üretim değişir' },
+  finans: { ac: finansDunyasiAc, islemler: finansDizisiIslemleri, uzunluk: 40, ne: 'para girip çıkarken çek, ay kilidi ve onay değişir' },
   plan: { ac: planDunyasiAc, islemler: planDizisiIslemleri, uzunluk: 40, ne: 'atölye sayarken plan değişir' },
 };
 export const OZEL_ADLAR = Object.keys(OZEL_DUNYALAR) as OzelDunya[];

@@ -55,6 +55,8 @@ export function dokunduklari(i: Istek, d: Durum): Set<string> {
   for (const e of d.emirler) if (s.has(`adimli-emirler:${String(e.id)}`) || s.has(`uretimEmriId:${String(e.id)}`) || e.isler.some((x) => s.has(`pkgId:tmi-ie-${String(x.id)}`))) s.add(`emir:${String(e.id)}`);
   // Canlı plan tektir: bütün plan komutları aynı kaydı değiştirir.
   if (i.yol.startsWith('/api/plan/')) s.add('plan');
+  // Para fabrikasında tek firma, bir kasa ve bir banka vardır: her komut onlara dokunur.
+  if (i.yol.startsWith('/api/finans/')) s.add('para');
   // Sevk kaleminin üç adı (bekleyen, depo çıkışı, taşıdığı iş) ve ürününün siparişi aynı kaydı değiştirir.
   for (const b of d.bekleyenler) if ([`bekleyenler:${String(b.id)}`, `kalemler:${String(b.id)}`, `depo-sevk:${String(b.id)}`, `isler:${String(b.isId)}`].some((x) => s.has(x))) { s.add(`bekleyenler:${String(b.id)}`); if (b.satisSatiriId !== null) s.add(`satis:${String(b.satisSatiriId)}`); }
   for (const x of d.satisSatirlari) if (s.has(`siparisler:${String(x.siparisId)}`)) s.add(`satis:${String(x.satirId)}`);
