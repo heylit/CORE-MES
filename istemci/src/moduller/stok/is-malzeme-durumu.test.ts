@@ -51,6 +51,10 @@ describe('isin malzeme durumu (618)', () => {
     expect(isMalzemeDurumu({ isler }, [], 2, 72)).toMatchObject({ girdi: 3, eksik: 1, istendi: 0, yetme: { adetlik: 60, miktar: '60.000', malzemeId: 3 } });
   });
 
+  it('5250: baskasinin istedigi miktar istenecekten duser', () => {
+    const m = malzeme(1, '10.000', '2.000');
+    expect([isteMiktari({ ...m, istenen: '3.000' }), isteMiktari({ ...m, yolda: '4.000', istenen: '3.000' })]).toEqual(['5.000', '1.000']);
+  });
   it('4868: istenen ve baska yerden alinan miktar yolda geleni duser, sifirin altina inmez', () => {
     const m = { ...malzeme(1, '40.000', '10.000'), yerler: [{ konum: 'T1', miktar: '20.000', konumId: 12, istasyonId: 1, tur: 'istasyon' as const, buEmrin: true }] };
     expect([isteMiktari(m), isteMiktari({ ...m, yolda: '15.000' }), isteMiktari({ ...m, yolda: '42.000' })]).toEqual(['30.000', '15.000', '0.000']);

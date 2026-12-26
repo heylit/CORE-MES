@@ -183,6 +183,9 @@ export const yoldaTeslimVarMi = async (db: Db, istekId: number): Promise<boolean
 export const istegeTeslimler = async (db: Db, istekId: number): Promise<{ yolda: string; alinan: string }> =>
   (await db.tek<{ yolda: string; alinan: string }>(
     `SELECT COALESCE(sum(miktar) FILTER (WHERE durum = 'yolda'), 0)::text AS yolda, COALESCE(sum(alinan) FILTER (WHERE durum = 'teslim'), 0)::text AS alinan FROM stok_teslim WHERE istek_id = $1`, [istekId]))!;
+export const istegeTeslimlerToplu = (db: Db, istekIdler: readonly number[]): Promise<{ istekId: number; yolda: string; alinan: string }[]> => db.sorgu(
+  `SELECT istek_id AS "istekId", COALESCE(sum(miktar) FILTER (WHERE durum = 'yolda'), 0)::text AS yolda, COALESCE(sum(alinan) FILTER (WHERE durum = 'teslim'), 0)::text AS alinan
+     FROM stok_teslim WHERE istek_id = ANY($1::int[]) GROUP BY istek_id`, [[...istekIdler]]);
 // Aynı kaynak kimliğiyle eşzamanlı ikinci açılış ilkinin bitmesini bekler ve satır döndürmez; çağıran ilk kaydı okur.
 export const istekAc = async (db: Db, i: {
   no: string; kaynakKimligi: string; malzemeId: number; miktar: string; istasyonId: number | null; uretimEmriId: number | null; aciklama: string | null; kisiId: number;
