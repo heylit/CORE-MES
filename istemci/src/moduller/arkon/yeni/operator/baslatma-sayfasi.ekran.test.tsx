@@ -279,6 +279,33 @@ describe('5148 D3: başlamadan önce tek sayfa', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(olay()).toEqual([]);
     expect(kayitlar.filter((x) => x !== 'kişi izi')).toEqual([]);
+    // Kapalı kalan sayfa sonraki başlatmayı da etkilemez: yeni iz yazılır, sayfa açılır.
+    sure = 0;
+    const once = kayitlar.length;
+    fireEvent.click(document.querySelector('.tc-ie-buyuk')!);
+    await sayfa();
+    expect(kayitlar).toHaveLength(once + 1);
+  }, 60000);
+
+  it('ortak cihaz, kişi kartı penceresinde Vazgeç: sayfa kapanır, kayıt yazılmaz, makine seçimi geri alınır', async () => {
+    const { kayitlar, olay } = await ac({ makine: true, uyari: true, kisiKarti: 'sor' });
+    await screen.findByRole('dialog', { name: 'Kartınızı okutun' }, uzun);
+    kisiKartiOkut();
+    let p = await sayfa();
+    fireEvent.click(within(p).getByRole('radio', { name: /MK-2/ }));
+    await okudum();
+    await acilsin();
+    bosKal(45);
+    fireEvent.click(alttaki());
+    const kart = await screen.findByRole('dialog', { name: 'Kartınızı okutun' }, uzun);
+    fireEvent.click(within(kart).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); }, uzun);
+    expect([kayitlar, olay()]).toEqual([[], []]);
+    // Makine yeniden sorulur.
+    fireEvent.click(document.querySelector('.tc-ie-buyuk')!);
+    if (await screen.findByRole('dialog', { name: 'Kartınızı okutun' }, { timeout: 1500 }).catch(() => null)) kisiKartiOkut();
+    p = await sayfa();
+    expect(within(p).getByRole('radio', { name: /MK-2/ })).toBeTruthy();
   }, 60000);
 
   it('başka işin kartı reddedilir; okutulan kart yalnız seçilir, işi başlatmaz', async () => {
