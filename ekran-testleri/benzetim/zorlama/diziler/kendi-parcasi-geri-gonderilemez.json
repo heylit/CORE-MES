@@ -1,0 +1,22 @@
+{
+  "tohum": 28168, "surum": "7c9a9e597", "kart": "5220", "kural": "K1", "yer": "HM-BNZ-00001, IST-7, statü OP 10, serbest", "bitir": false,
+  "dizi": [
+    {"islem":"kismi-fason","secim":[578,767,633,252]},
+    {"islem":"telafi-ac","secim":[586,353,127,61]},
+    {"islem":"baslat","secim":[720,568,126,166]},
+    {"islem":"kismi-fason","secim":[175,224,630,835]},
+    {"islem":"terminale-yayinla","secim":[770,641,203,496]},
+    {"islem":"baslat","secim":[270,563,987,514]},
+    {"islem":"hurda-erken","secim":[224,490,212,437]},
+    {"islem":"duraklat","secim":[685,444,903,373]},
+    {"islem":"kismi-fason","secim":[541,90,506,320]},
+    {"islem":"say-saglam","secim":[78,153,170,582]},
+    {"islem":"sepetten-cek","secim":[487,613,269,960]},
+    {"islem":"is-malzemesi-iste","secim":[856,897,972,276]},
+    {"islem":"teslim-gonder","secim":[199,311,894,135]},
+    {"islem":"say-saglam","secim":[137,589,59,369]},
+    {"islem":"emir-bol","secim":[836,556,162,413]},
+    {"islem":"hurda-say","secim":[479,716,283,200]},
+    {"islem":"ilk-parca-karari","secim":[45,593,200,350]}
+  ]
+}
