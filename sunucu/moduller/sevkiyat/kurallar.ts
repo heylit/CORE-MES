@@ -357,6 +357,18 @@ export function yolaCikisEngeli(k: { onayli: boolean; isVar: boolean; soforVar: 
   if (!k.soforVar) return 'Önce şoför seçin.';
   return k.depoBekleyen > 0 ? `Gidecek ${String(k.depoBekleyen)} kalem depodan çıkmadı; önce depo çıkışı yapılır.` : null;
 }
+// Yeni sefer araç dönünce açılır: yola çıkmış ve bütün işlerinin sonucu girilmiş olmalı.
+export function yeniSeferEngeli(s: { yolda: boolean; sonucsuz: number }): string | null {
+  if (!s.yolda) return 'Araç yola çıkmadı; yeni sefer araç dönünce açılır.';
+  return s.sonucsuz > 0 ? `Araçta sonucu girilmemiş ${String(s.sonucsuz)} iş var; yeni sefer hepsinin sonucu girilince açılır.` : null;
+}
+// Yeni seferin önerilen çıkışı: hesaplanan dönüş geçtiyse şimdiki saat, beş dakikaya yukarı yuvarlanır; araç daha yoldaysa ya da müsait saat bittiyse boş.
+export function yeniSeferCikisi(simdi: number, donus: number, arac: { musaitBaslangic: string; musaitBitis: string }): string | null {
+  const dakika = Math.ceil(simdi / 5) * 5;
+  if (dakika <= donus || dakika >= 24 * 60) return null;
+  const saat = `${String(Math.floor(dakika / 60)).padStart(2, '0')}:${String(dakika % 60).padStart(2, '0')}`;
+  return cikisSaatiIhlali(saat, arac) === null ? saat : null;
+}
 export function cikisSaatiIhlali(cikis: string, arac: { musaitBaslangic: string; musaitBitis: string }): string | null {
   return cikis < arac.musaitBaslangic || cikis >= arac.musaitBitis ? `Çıkış saati aracın müsait saatleri içinde olmalı (${arac.musaitBaslangic}-${arac.musaitBitis}).` : null;
 }
@@ -844,9 +856,9 @@ export const isYonu = (tur: IsTuru): KalemYonu => (tur === 'alim' ? 'gelis' : 'g
 export function kalemsizIsDurumu(durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi'): HaftaDurumu {
   return durum === 'havuzda' ? 'planda' : durum === 'planlandi' ? 'aracta' : durum;
 }
-// Gün, işi olan araçların hepsi onaylıysa onaylıdır; biri taslaksa güne hâlâ iş eklenir.
-export const gunPlaniDurumu = (p: { eskiOnayli: boolean; aracSayisi: number; onayliArac: number } | undefined): HaftaPlani =>
-  (p === undefined ? 'yok' : p.eskiOnayli || (p.aracSayisi > 0 && p.onayliArac === p.aracSayisi) ? 'onayli' : 'taslak');
+// Gün, işi olan seferlerin hepsi onaylıysa onaylıdır; biri taslaksa güne hâlâ iş eklenir.
+export const gunPlaniDurumu = (p: { eskiOnayli: boolean; seferSayisi: number; onayliSefer: number } | undefined): HaftaPlani =>
+  (p === undefined ? 'yok' : p.eskiOnayli || (p.seferSayisi > 0 && p.onayliSefer === p.seferSayisi) ? 'onayli' : 'taslak');
 
 // 4819: sevk kalemi takvim satırının (takvimsizde kalemin) kalanını aşarsa yazılmadan önce sorulur (fazla-sevk.ts).
 // isteki: kaleme bağlı sayılan sevk kalemleri (yazılan dahil); takvimId sipariş kaleminin satırı ya da ürün kaleminde emrin
