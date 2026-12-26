@@ -48,7 +48,9 @@ const menuden = async () => {
   const b = await bolgeAc();
   fireEvent.click(await within(b).findByRole('button', { name: 'Rota işlemleri' }, BEKLE));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Şablon ya da üründen ekle' }));
-  return screen.findByRole('dialog', { name: 'Şablon ya da üründen ekle' }, BEKLE);
+  const p = await screen.findByRole('dialog', { name: 'Şablon ya da üründen ekle' }, BEKLE);
+  await waitFor(() => { expect(within(p).queryByText('Şablonlar okunuyor…')).toBeNull(); }, BEKLE);
+  return p;
 };
 const ozet = (g: Govde | undefined) => g?.adimlar.map((x) => [x.opNo, x.ayarSuresiDk, x.islemSuresiDk, x.bilesenler.map((b) => b.malzemeId)]);
 
@@ -183,8 +185,7 @@ describe('4878 başka üründen adım alma', () => {
 
   it('boş rotada bir bölümü alınır: yer sorulmaz, malzemeler işaretli gelir, düğme adım sayısını yazar', async () => {
     const kayitlar = kur([]);
-    const b = await bolgeAc();
-    const secici = await within(b).findByRole('region', { name: 'Rotaya başla' }, BEKLE);
+    const secici = await basla();
     expect(within(secici).queryByText('Nereye eklensin?')).toBeNull();
     fireEvent.click(within(secici).getByRole('checkbox', { name: /OP 30/ }));
     fireEvent.click(within(secici).getByRole('button', { name: '1 adımla başla' }));
@@ -219,8 +220,7 @@ describe('4878 başka üründen adım alma', () => {
   it('boş rotaya bir bölüm alınınca dal bağı kalmaz', async () => {
     const dalli = [adimOrnegi({ ins: [] }), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, dal: 'A', ins: [] }), adimOrnegi({ id: 'o30', seq: 30, opNo: 30, birlesen: ['A'], ins: [] })];
     const kayitlar = kur([], YONETICI, dalli);
-    const b = await bolgeAc();
-    const p = await within(b).findByRole('region', { name: 'Rotaya başla' }, BEKLE);
+    const p = await basla();
     fireEvent.click(within(p).getByRole('checkbox', { name: /OP 20/ }));
     fireEvent.click(within(p).getByRole('button', { name: '2 adımla başla' }));
     await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
