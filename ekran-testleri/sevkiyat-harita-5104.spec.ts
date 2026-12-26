@@ -183,14 +183,15 @@ for (const yazi of [100, 130]) {
 }
 test.describe('yalnız okuyan kişide sefer', () => {
   test.use({ hesap: 'ornek.kalite' });
-  test('şoförü okur; seçim, saat ve yola çıkış düğmesi yoktur', async ({ page, ag, ac }) => {
+  test('şoförü okur; seçim, saat ve yola çıkış düğmesi yoktur, yalnız sefer kâğıdı açılır', async ({ page, ag, ac }) => {
     await seferKur(page, true, { sofor: { ...SOFOR, uyari: null }, cikisSaati: '10:30' });
     await ac('/sevkiyat/tum-isler');
     await page.getByRole('region', { name: 'Harita ve araçlar' }).getByRole('button', { name: /ORN Kamyonet/ }).click();
     const sefer = page.locator('.tc-sevkiyat-arac-seferi');
     await expect(sefer).toContainText(`${SOFOR.ad} · çıkış 10:30`);
     await expect(sefer.getByRole('combobox')).toHaveCount(0);
-    await expect(sefer.locator('input, button')).toHaveCount(0);
+    await expect(sefer.locator('input')).toHaveCount(0);
+    await expect(sefer.getByRole('button')).toHaveText(['Sefer kâğıdı']);
     expect(ag.hatalar).toEqual([]);
   });
 });
