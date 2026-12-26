@@ -1107,6 +1107,8 @@ export interface AdimDugumu { dugum: string; malzemeNo: number; kaynakOpNo: numb
 export async function emirDugumleri(db: Db, uretimEmriId: number, zincirle = false): Promise<Map<number, AdimDugumu>> {
   return (await isEmri.emirlerinDugumleri(db, [uretimEmriId], zincirle)).get(uretimEmriId) ?? new Map<number, AdimDugumu>();
 }
+// 5199: stok, hatalı parçanın çektiğini malzemeyi isteyen adıma yazar. Yetki denetlemez.
+export { hataliAdimlarinAsilOpNosu } from './sorgular.ts';
 // 4335: stok, emrin sarfında ve fason dönüşünü almasında üste birleşmiş kolların partisini de emrinki sayar (kolun parçası birleşmede
 // üstte sürer). Yetki denetlemez.
 export { ayrildigiKardesKol, birlesmeBaglari, birlesmisKolKimlikleri as emrinBirlesmisKollari } from './sorgular.ts';
