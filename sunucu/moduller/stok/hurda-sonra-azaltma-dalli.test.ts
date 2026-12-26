@@ -6,9 +6,8 @@ describe('5153 hurdadan sonra sağlam azaltılır, dallı rota (gerçek PostgreS
   hurdaAzaltmaOrtami('stok_hurda_azaltma_dalli').dene([
     { rota: 'dallı', op: 12, elle: 0, gruplar: [BIR, IKI] }, { rota: 'dallı', op: 30, elle: 0, gruplar: [BIR] }]);
 });
-describe('5153 hurdadan sonra sağlam azaltılır, partilere dağıtılmış dallı iş (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  hurdaAzaltmaOrtami('stok_hurda_azaltma_partili').dene([
-    { rota: 'partili', op: 12, elle: 0, gruplar: [BIR, IKI, GERI] }]);
+for (const [n, grup] of [BIR, IKI, GERI].entries()) describe(`5153 hurdadan sonra sağlam azaltılır, partilere dağıtılmış dallı iş, ${grup} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+  hurdaAzaltmaOrtami(`stok_hurda_azaltma_partili_${n}`).dene([{ rota: 'partili', op: 12, elle: 0, gruplar: [grup] }]);
 });
 describe('5153 hurdadan sonra sağlam azaltılır, partilere dağıtılmış dallı işin birleşme adımı (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
   hurdaAzaltmaOrtami('stok_hurda_azaltma_partili_son').dene([
