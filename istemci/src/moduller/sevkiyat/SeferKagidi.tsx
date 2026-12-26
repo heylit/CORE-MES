@@ -20,8 +20,8 @@ export function SeferKagidi({ veri, aracId, kapat }: { veri: GunPlaniCevabi; ara
           <dl>
             <div><dt>Gün</dt><dd>{tarihMetni(veri.tarih)}</dd></div>
             <div><dt>Şoför</dt><dd>{kagit.sofor ?? 'Seçilmedi'}</dd></div>
-            <div><dt>Çıkış</dt><dd>{kagit.cikis ?? 'Hesaplanamadı'}</dd></div>
-            <div><dt>Dönüş</dt><dd>{kagit.donus === null ? 'Hesaplanamadı' : `yaklaşık ${kagit.donus}`}</dd></div>
+            {kagit.cikis !== null && <div><dt>Çıkış</dt><dd>{kagit.cikis}</dd></div>}
+            {kagit.donus !== null && <div><dt>Dönüş</dt><dd>yaklaşık {kagit.donus}</dd></div>}
             {hesap !== null && <div><dt>Yol</dt><dd>{rotaKilometresi(hesap)}</dd></div>}
           </dl>
           {!kagit.onayli && <p className="tc-sevkiyat-kagit-taslak" role="status">Taslak: araç onaylanmadı, duraklar değişebilir.</p>}
@@ -34,7 +34,7 @@ export function SeferKagidi({ veri, aracId, kapat }: { veri: GunPlaniCevabi; ara
                     <td>{d.no}</td>
                     <td><b>{d.ad}</b>{d.adres !== null && <small>{d.adres}</small>}</td>
                     <td>{d.isler.map((i, n) => <p key={`${String(i.id)}-${String(n)}`}><b>{i.yap}:</b> {i.mal}{i.alt !== null && <small>{i.alt}</small>}</p>)}</td>
-                    <td>{d.varis}{d.pencere !== null && <small>{d.pencere}</small>}</td>
+                    <td>{d.varis}{d.pencere !== null && <small>İstenen {d.pencere}</small>}</td>
                     <td />
                   </tr>
                 ))}
