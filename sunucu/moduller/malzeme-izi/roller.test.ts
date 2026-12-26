@@ -120,7 +120,9 @@ describe('Malzeme 360 rolleri: sayfa beş role açık, fiyat yalnız finans yetk
       const { metin } = await oku(rol, `/malzeme-izi/malzemeler/${String(kartNo)}`);
       const v = JSON.parse(metin) as Record<string, unknown> & { gelecek: object[] };
       assert.deepEqual([v['paraGorunur'], v['para']], [false, null], rol);
-      for (const fiyat of Object.values(FIYATLAR)) assert.equal(metin.includes(fiyat.split('.')[0]!), false, `${rol}: ${fiyat}`);
+      // Kayıt zamanının mikrosaniyesi bir fiyatın rakamlarını taşıyabilir; zamanlar aramadan çıkar.
+      const zamansiz = metin.replace(/"\d{4}-\d{2}-\d{2}T[^"]*"/g, '""');
+      for (const fiyat of Object.values(FIYATLAR)) assert.equal(zamansiz.includes(fiyat.split('.')[0]!), false, `${rol}: ${fiyat}`);
       assert.doesNotMatch(metin, /fiyat|parabirimi|tutar|"TRY"/i, rol);
       // Fiyat dışındaki her bölüm müdürünkiyle aynıdır: eksik gösterilen başka bilgi yoktur.
       assert.deepEqual({ ...v, paraGorunur: true, para: m.para }, m, rol);
