@@ -48,14 +48,15 @@ it('dokunuş gerçek parmak gibi bas, bırak ve tıkla olaylarını sırayla ver
 });
 
 it('yazı alanı etiketinin başıyla bulunur; yazılan değeri ekran girişten gelmiş gibi alır', () => {
-  ciz('<label for="m">Sayılan miktar <i>*</i></label><input id="m" value="30"><label>İrsaliye no <input disabled></label><input aria-label="Ara">');
+  ciz('<label for="m">Sayılan miktar <i>*</i></label><input id="m" value="30"><label>İrsaliye no <input disabled></label><input aria-label="Ara"><label>Gerekçe <textarea></textarea></label>');
   expect(hedefiBul(document, { alan: 'İrsaliye no' })).toHaveLength(0);
   expect(hedefiBul(document, { alan: 'Ara' })).toHaveLength(1);
   const e = hedefiBul(document, { alan: 'Sayılan miktar' })[0] as HTMLInputElement;
   const gelen: string[] = [];
   document.body.addEventListener('input', (o) => { gelen.push((o.target as HTMLInputElement).value); });
   yaz(e, '28');
-  expect(gelen).toEqual(['28']);
+  yaz(hedefiBul(document, { alan: 'Gerekçe' })[0] as HTMLTextAreaElement, 'Çap büyük');
+  expect(gelen).toEqual(['28', 'Çap büyük']);
   expect(beklentiTuttuMu(document, { alan: 'Sayılan miktar', deger: '28' })).toBe(true);
   expect(beklentiTuttuMu(document, { alan: 'Sayılan miktar', deger: '30' })).toBe(false);
 });

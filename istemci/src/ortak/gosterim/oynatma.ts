@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { bas, dokun, goster, hedefAdi, hedefiBul, hepsiTuttuMu, yaz } from './surucu.ts';
+import { bas, dokun, goster, hedefAdi, hedefiBul, hepsiTuttuMu, yaz, type YaziAlani } from './surucu.ts';
 import { KART_MS, TUS_MS, TUTMA_MS, adimSuresi, okumaSuresi, type Adim, type Beklenti, type GosterimTanimi, type Hedef } from './tanim.ts';
 
 export const HIZLAR = [1, 1.5, 0.75] as const;
@@ -95,7 +95,7 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
     const yap = async (a: Adim, hizli: boolean) => {
       if (a.eylem === undefined) return;
       if (a.eylem === 'yaz') {
-        const e = await bul(a.hedef, true) as HTMLInputElement;
+        const e = await bul(a.hedef, true) as YaziAlani;
         hedef.current = e;
         imlecYaz((x) => ({ ...x, dokunus: x.dokunus + 1 }));
         if (hizli) yaz(e, a.deger);

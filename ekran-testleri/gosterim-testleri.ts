@@ -30,13 +30,15 @@ export async function yardimdanAc(page: Page, dugme: string | RegExp): Promise<v
 }
 export const oynatici = (page: Page, tanim: GosterimTanimi) => page.getByRole('dialog', { name: `Gösterim: ${tanim.baslik}` });
 
-// Balon düğmeyi örtmez, sahnenin dışına taşmaz.
+// Hedef ekranda görünür; balon onu örtmez, sahnenin dışına taşmaz.
 const balonKusuru = (page: Page): Promise<string | null> => page.evaluate(() => {
   const k = (s: string) => document.querySelector(s)?.getBoundingClientRect() ?? null;
   const balon = k('.tc-gst-balon'), isik = k('.tc-gst-isik'), sahne = k('.tc-gst-sahne');
   if (balon === null || isik === null || sahne === null) return null;
   const metin = document.querySelector('.tc-gst-balon')?.textContent ?? '';
-  // Işık çerçevesi düğmenin 8 px dışındadır.
+  // Işık çerçevesi düğmenin 8 px dışındadır. Ekrandan uzun yer bütünüyle sığmaz.
+  const sigar = isik.height - 16 <= sahne.height;
+  if (isik.left + 8 < sahne.left - 1 || isik.right - 8 > sahne.right + 1 || sigar && (isik.top + 8 < sahne.top - 1 || isik.bottom - 8 > sahne.bottom + 1)) return `hedef ekranın dışında: ${metin}`;
   const en = Math.min(balon.right, isik.right - 8) - Math.max(balon.left, isik.left + 8), boy = Math.min(balon.bottom, isik.bottom - 8) - Math.max(balon.top, isik.top + 8);
   if (en > 1 && boy > 1) return `balon hedefi örtüyor: ${metin}`;
   return balon.left < 0 || balon.right > window.innerWidth + 1 || balon.top < sahne.top - 1 || balon.bottom > sahne.bottom + 1 ? `balon taşıyor: ${metin}` : null;
