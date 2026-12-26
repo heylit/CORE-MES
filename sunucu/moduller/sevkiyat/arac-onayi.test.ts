@@ -217,6 +217,24 @@ test('K13c: götürülemeyen iş aynı gün öteki araca verilir, eski durağı 
   assert.deepEqual((await plan(T)).sonuclar.filter((s) => s.isId === a).map((s) => [s.aracId, s.sonuc]).sort(), [[k1, 'yapilamadi'], [k2, 'tamamlandi']]);
   await sonuc(a, 'yolda', T); await sonuc(a, 'yapilamadi', T); await sonuc(a, 'yolda', T);
   assert.deepEqual((await plan(T)).sonuclar.filter((s) => s.isId === a).map((s) => s.aracId), [k1], 'geri alınan, son aracın sonucudur');
+  await sonuc(a, 'yapilamadi', T);
+  assert.deepEqual((await plan(T)).isler.filter((i) => i.id === a).map((i) => i.yapilamadiSayisi), [2], 'aynı günün iki aracı iki denemedir');
+});
+
+test('K13c: götürülemeyen iş havuzdayken başka güne taşınır ya da iptal edilir, eski durağı kalır; yeni aracında paleti yazılır', async () => {
+  const T = '2026-12-01', E = '2026-12-02', { a, b } = await yarimGun(T), c = await isAc(T), d = await isAc(T), x = await isAc(T);
+  await kaldir(T, k1); await ver(T, [c, d], k1); await onayla(T, k1); await cikti(T, k1);
+  for (const id of [a, c, d]) await sonuc(id, 'yapilamadi', T);
+  const surumu = async (id: number) => (await tx((db) => sorgu.isGetir(db, id)))!.surum;
+  const s = await surumu(a);
+  await tx((db) => servis.isGuncelle(db, a, { ...govdeIs(E, noktaA), surum: s }));
+  await tx((db) => servis.isIptalEt(db, c));
+  assert.ok((await plan(E)).bekleyen.includes(a));
+  await kaydet(T, { [k2]: [b, d, x] });
+  const isler = [{ id: d, surum: await surumu(d) }, { id: x, surum: await surumu(x) }];
+  await tx((db) => servis.durakPaletiYaz(db, { palet: 3, isler }));
+  const kalan = await ortam.sahip.sorgu<{ is: number }>('SELECT d.is_id AS "is" FROM sevkiyat_plan_duragi d JOIN sevkiyat_plani p ON p.id = d.plan_id WHERE p.tarih = $1 AND d.arac_id = $2 ORDER BY 1', [T, k1]);
+  assert.deepEqual(kalan.map((k) => k.is), [a, c, d].sort((m, n) => m - n));
 });
 
 test('K13c: teslimi geri açılan iş o araçtan düşer: bekler, aynı gün öteki araca verilir; ertesi günün aracındayken eski aracın onayı kalkmaz', async () => {
