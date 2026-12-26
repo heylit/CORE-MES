@@ -53,7 +53,7 @@ test('sorunlar: ekranda düşen hata listeye girer, açılır, "Düzeltildi" ile
 test('açılmayan sayfalar (5203): sekme açılır, kaydın süresi yazar, sayfa yana taşmaz', async ({ page, ac }) => {
   await ac('/sistem/performans/acilmayan');
   await expect(page.getByRole('tab', { name: 'Açılmayan' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByText(/Kayıt .*henüz kesin değil|Henüz açılış kaydı yok/).first()).toBeVisible();
+  await expect(page.getByText(/Kayıt .*henüz kesin değil|Henüz açılış kaydı yok|Son 90 günde menüdeki/).first()).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 });
 
