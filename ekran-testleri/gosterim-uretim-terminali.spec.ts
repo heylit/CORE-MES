@@ -9,7 +9,7 @@ import { gosterimiYap } from './gosterim-ortak.ts';
 import type { GosterimCevabi } from './gosterim-sema.ts';
 
 // 5207: Üretim Terminali'nin anlatımlı gösterimi. Adımlar örnek ekranda gerçek tıklamayla, oynatıcıyla ve asıl sunucuda
-// (gosterim-gercek-sunucu.spec.ts) aynı veriden koşar.
+// (benzetim/tiklama/kosu.tiklama-gosterim.ts) aynı veriden koşar.
 test.use({ hesap: 'ornek.operator1' });
 const TANIM = gosterimler[0]!;
 const OKUTMA_SONUCU = /kart|etiket|kod/i;

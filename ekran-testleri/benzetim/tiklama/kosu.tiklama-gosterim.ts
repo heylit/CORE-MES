@@ -1,17 +1,17 @@
 import { randomInt } from 'node:crypto';
-import { gosterimler } from '../istemci/src/moduller/arkon/izle.ts';
-import { emirAc, hammaddeGir, parcaKur, terminaleGonder, tesisGunu, tesisKur, yetkinlikVer, istasyonKonumu, PARCA_BASI_KG } from './benzetim/tiklama/hazirlik.ts';
-import { istemciAc } from './benzetim/tiklama/istemci.ts';
-import { rastgeleUret } from './benzetim/tohum.ts';
-import { gosterimiYap } from './gosterim-ortak.ts';
-import { expect, test } from './ortak.ts';
+import { gosterimler } from '../../../istemci/src/moduller/arkon/izle.ts';
+import { emirAc, hammaddeGir, parcaKur, terminaleGonder, tesisGunu, tesisKur, yetkinlikVer, istasyonKonumu, PARCA_BASI_KG } from './hazirlik.ts';
+import { istemciAc } from './istemci.ts';
+import { rastgeleUret } from '../tohum.ts';
+import { gosterimiYap } from '../../gosterim-ortak.ts';
+import { expect, test } from '../../ortak.ts';
 
 // 5207: gösterimin adımları asıl sunucuda ve asıl kayıtlarla da yürür. Ekran ya da kural değişip gösterim eskirse burada düşer.
-test.use({ hesap: 'ornek.operator1' });
+// İstasyon, emir ve teslim açar; ekran testlerinin ortak örnek verisinde değil, tıklama turunun kendi veritabanında koşar.
+test.use({ hesap: 'ornek.operator1', viewport: { width: 1280, height: 800 } });
 const TANIM = gosterimler[0]!;
 
-test('Üretim Terminali gösteriminin adımları asıl sunucuda aynı sonucu verir', async ({ page, ac, ag, playwright }, bilgi) => {
-  test.skip(bilgi.project.name !== 'g1280', 'sunucu akışı ekran genişliğinden bağımsızdır; genişlikler örnek ekranda koşar');
+test('Üretim Terminali gösteriminin adımları asıl sunucuda aynı sonucu verir', async ({ page, ac, ag, playwright }) => {
   test.setTimeout(120_000);
   const i = istemciAc(playwright);
   const kurulum = { i, r: rastgeleUret(randomInt(1_000_000)), bugun: tesisGunu() };
