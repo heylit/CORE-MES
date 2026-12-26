@@ -1,8 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Dugme, DurumKutusu, Simge, useBildirim, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
-import { OLAY_YOK, eskiEkranYolu, useOlayAc, type PlanlamaEkranOzellikleri } from '../gorunumler.ts';
+import { OLAY_YOK, useOlayAc, type PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import { EMIR_SAYFASI, uretimEmriKimligi } from '../kokpit/hazirlik.ts';
 import { KOKPITTE_GOSTER_NOTU, kokpitteGoster } from '../kokpitte.ts';
 import { maliyetBaglami } from '../maliyet/kurallar.ts';
@@ -59,7 +59,7 @@ function Tablo({ l, v, o, acik, ac, emirListesi }: { l: readonly SatisKaydi[]; v
 }
 
 function Liste({ v, o }: { v: SatisVerisi; o: PlanlamaEkranOzellikleri }) {
-  const [sorgu, sorguYaz] = useSearchParams(); const git = useNavigate(); const { bildir } = useBildirim(); const olayAc = useOlayAc();
+  const [sorgu, sorguYaz] = useSearchParams(); const { bildir } = useBildirim(); const olayAc = useOlayAc();
   const [ara, araYaz] = useState(''); const [acik, acikYaz] = useState<{ id: string; ad: string } | null>(null);
   // Açılış süzgeci bir kez seçilir: son geç sipariş düzelince liste kendiliğinden başka süzgece atlamasın.
   const [acilis] = useState(() => acilisSuzgeci(v.kayitlar));
@@ -116,9 +116,6 @@ function Liste({ v, o }: { v: SatisVerisi; o: PlanlamaEkranOzellikleri }) {
     { anahtar: 'csv', baslik: 'Listeyi indir (CSV)', simge: 'download', sec: csv },
     ...(paraGorur ? [{ anahtar: 'secenek', baslik: 'Plan seçenekleri', simge: 'gauge' as const, sec: () => { aracYaz({ tur: 'secenek' }); } }] : []),
     { anahtar: 'akis', baslik: 'Bitiş günleri nasıl değişti', simge: 'clock', sec: () => { aracYaz({ tur: 'akis' }); } },
-    { anahtar: 'eski-risk', baslik: 'Eski görünüm: Termin riski', simge: 'list', sec: () => { void git(eskiEkranYolu('ysiparis')); } },
-    { anahtar: 'eski-sevk', baslik: 'Eski görünüm: Sevk takvimi', simge: 'truck', sec: () => { void git(eskiEkranYolu('sevkiyat')); } },
-    ...(paraGorur ? [{ anahtar: 'eski-denge', baslik: 'Eski görünüm: Termin ve kâr', simge: 'lira' as const, sec: () => { void git(eskiEkranYolu('denge')); } }] : []),
   ];
   const bos = aramada ? 'Aramaya uyan kayıt yok.' : secili === 'siparissiz' ? (v.bagYok ? 'Açık iş emri yok.' : 'Siparişsiz iş emri yok.') : 'Bu listede sipariş yok.';
   return (

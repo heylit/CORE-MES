@@ -7,7 +7,7 @@ import { EMIR_SAYFASI, uretimEmriKimligi } from '../kokpit/hazirlik.ts';
 import { KOKPITTE_GOSTER_NOTU, kokpitteGoster } from '../kokpitte.ts';
 import type { MaliyetBaglami } from '../maliyet/kurallar.ts';
 import { Bilgi, Hal } from '../ortak/sayfa/Sayfa.tsx';
-import { zamanYaz } from '../sevkiyat/SevkListesi.tsx';
+import { zamanYaz } from './BitisGecmisi.tsx';
 import { gunYaz, saatOku } from '../siparis/kurallar.ts';
 import { adimAdi, siparisRotasi, type PlanVerisi } from '../tipler.ts';
 import { bitisGecmisi, emirAdimlari } from './adimlar.ts';

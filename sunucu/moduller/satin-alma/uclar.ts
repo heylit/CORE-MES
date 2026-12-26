@@ -4,7 +4,7 @@ import {
   teklifIstekFormuCevabi, teklifIstekFormuKaydetGovdesi,
   kabulZarfiCevabi, kalemZarflariCevabi, kabulZarfiParametresi, kabulZarfiSorgusu,
   acilisCevabi, disOperasyonlarCevabi, disOperasyonAyrintisiCevabi, disOperasyonParametresi, fasonSureleriCevabi, fasonSureleriSorgusu, ayarlarKaydetGovdesi, onayKisileriCevabi, hizliAcGovdesi, talebimiDuzenleGovdesi, talebimGuncellemeGovdesi, alternatifIzniGovdesi, talebimSemasi, taleplerimCevabi, taleplerimSorgusu, ayarlarSemasi, firmaParametresi, firmaSecenekleriCevabi, firmaSecenekleriSorgusu, katalogKaydetGovdesi, malzemeSecenekleriCevabi, malzemeSecenekleriSorgusu, katalogSemasi, katalogSilGovdesi, talepGovdesi, acikEmirlerCevabi, projeSecenekleriCevabi, talepKategorileriCevabi, onTalepleriCevabi, inceleCevabi, onTalepYoksayGovdesi, onTalepGeriAlGovdesi,
-  iptaliGeriAlCevabi, iptaliGeriAlGovdesi, siparisDuzenlemesiCevabi, duzenlemeyeAcGovdesi, duzenlemeyeAcCevabi, talepAyirGovdesi, parcaliOnayaGonderGovdesi, parcaliOnayaGonderCevabi, talepBirlestirGovdesi, satinAlmaOzetiCevabi, degerlendirmeCevabi, kartAyrintilariCevabi, stokYokIstekleriCevabi, odemePlaniGovdesi, siparisTakibiCevabi, siparisBelgeleriCevabi, siparisBelgesiGovdesi, siparisBelgesiParametresi, siparisSatiriParametresi, siparisFaturalariCevabi, siparisFaturalariSorgusu, siparisFaturasiGovdesi, siparisKalemiDegistirGovdesi, siparisKapatGovdesi, siparisLogoBekletGovdesi, teslimYontemiGovdesi, talepKaydetGovdesi, talepParametresi, talepSemasi, talepSureciSemasi, talepSilGovdesi, tamamCevabi, tedarikciKaydetGovdesi, tedarikciSemasi,
+  iptaliGeriAlCevabi, iptaliGeriAlGovdesi, siparisDuzenlemesiCevabi, duzenlemeyeAcGovdesi, duzenlemeyeAcCevabi, talepAyirGovdesi, parcaliOnayaGonderGovdesi, parcaliOnayaGonderCevabi, talepBirlestirGovdesi, satinAlmaOzetiCevabi, degerlendirmeCevabi, onayButcesiCevabi, kartAyrintilariCevabi, stokYokIstekleriCevabi, odemePlaniGovdesi, siparisTakibiCevabi, siparisBelgeleriCevabi, siparisBelgesiGovdesi, siparisBelgesiParametresi, siparisSatiriParametresi, siparisFaturalariCevabi, siparisFaturalariSorgusu, siparisFaturasiGovdesi, siparisKalemiDegistirGovdesi, siparisKapatGovdesi, siparisLogoBekletGovdesi, teslimYontemiGovdesi, talepKaydetGovdesi, talepParametresi, talepSemasi, talepSureciSemasi, talepSilGovdesi, tamamCevabi, tedarikciKaydetGovdesi, tedarikciSemasi,
   siparisGrubuAyirGovdesi, siparisGrubuBirlestirGovdesi, siparisGrubuParametresi, siparisGrubuSemasi,
   tedarikTerminiKaydetGovdesi, tedarikTerminiKaydetCevabi, ertelemeNotuGovdesi, ertelemeNotuCevabi, tedarikTerminleriCevabi, siparisVerGovdesi, siparisOnerisiKararGovdesi, talepOnayiKararGovdesi, teklifFirmasiBaglaGovdesi, kalemFormBilgileriGovdesi, onayaGonderGovdesi, siparisDegistirGovdesi, siparisOnerisiGeriAlGovdesi,
   butceKullanimiCevabi, butceKullanimiSorgusu, kgFiyatiEkleGovdesi, kgFiyatiIptalGovdesi, kgFiyatiParametresi, kgFiyatiGecmisiCevabi, kgFiyatiGecmisiSorgusu, kgFiyatlariCevabi, malzemeKgFiyatlariCevabi, malzemeKgFiyatlariSorgusu,
@@ -359,6 +359,10 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/satin-alma-butce-kullanimi', yetki: { biri: FIYAT_GOREN_ISLEMLER }, sorgu: butceKullanimiSorgusu,
     cevap: butceKullanimiCevabi, isle: ({ db, sorgu }) => servis.butceKullanimiOku(db, sorgu.yil),
+  }),
+  uc({
+    yontem: 'GET', yol: '/satin-alma-onay-butcesi', yetki: { biri: FIYAT_GOREN_ISLEMLER }, cevap: onayButcesiCevabi,
+    isle: ({ db, kullanici }) => servis.onayButcesi(db, kullanici),
   }),
   uc({
     yontem: 'GET', yol: '/satin-alma-talepleri/:id/degerlendirme', yetki: { biri: FIYAT_GOREN_ISLEMLER },

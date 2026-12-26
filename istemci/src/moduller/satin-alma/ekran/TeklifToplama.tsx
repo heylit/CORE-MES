@@ -285,7 +285,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         </span>
       );
     }
-    return h.fiyat === null ? <span className="sa-tt-bos">–</span> : <span className="sa-tt-sayi">{money(h.fiyat * Number(k.qty), h.paraBirimi ?? 'TRY')}</span>;
+    return h.tutar === null ? <span className="sa-tt-bos">–</span> : <span className="sa-tt-sayi">{money(h.tutar, h.paraBirimi ?? 'TRY')}</span>;
   };
   const sartHucresi = (sart: SartSatiri, firmaId: string, ilk: boolean) => {
     const f = firmalar.find((y) => y.firmaId === firmaId)!;

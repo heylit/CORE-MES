@@ -42,7 +42,7 @@ describe('TopluPlan', () => {
     expect(within(tablo).getByText('ORN Cubuk')).toBeTruthy();
     expect(within(tablo).getByText('eksik 20 kg')).toBeTruthy();
     expect(within(tablo).getByText('eksik 55 kg')).toBeTruthy();
-    expect(within(tablo).getByText('Sipariş verilmeli')).toBeTruthy();
+    expect(within(tablo).getByText('Satın alınmalı')).toBeTruthy();
     expect(within(tablo).getByText('Yetiyor')).toBeTruthy();
     expect((screen.getByRole('checkbox', { name: 'ORN Cubuk seç' }) as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByRole('checkbox', { name: 'ORN Civata seç' })).toBeNull();
@@ -126,14 +126,14 @@ describe('TopluPlan', () => {
   it('sipariş gelen gün "+N gelir" yazar, en geç sipariş günü saat simgesiyle işaretlenir', () => {
     ciz({ gelisler: (k) => new Map(k === '11' ? [[4 * G, 80]] : []), siparisGunu: (k) => (k === '11' ? 2 * G : null) });
     expect(screen.getByText('+80 kg gelir')).toBeTruthy();
-    expect(screen.getAllByRole('img', { name: 'En geç sipariş günü' }).length).toBe(1);
+    expect(screen.getAllByRole('img', { name: 'En geç satın alma günü' }).length).toBe(1);
   });
 
   it('orta genişlikte Durum sütunu yok; durum ve Talep malzeme adının altındadır, 7 gün gösterilir', () => {
     ciz({ orta: true });
     const tablo = screen.getByRole('table', { name: 'Günlük tüketim' });
     expect(within(tablo).queryByRole('columnheader', { name: 'Durum' })).toBeNull();
-    expect(within(tablo).getByText('Sipariş verilmeli')).toBeTruthy();
+    expect(within(tablo).getByText('Satın alınmalı')).toBeTruthy();
     expect(within(tablo).getByRole('button', { name: 'ORN Cubuk için talep aç' })).toBeTruthy();
     expect(within(tablo).getAllByRole('columnheader').length).toBe(1 + 7);
   });

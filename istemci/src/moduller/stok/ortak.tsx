@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { FasonFazlasiPenceresi, fasonFazlasiBilgisi, fasonFazlasiOnayliMi, fasonFazlasiSonucu, fasonFazlasiniOnayla, OnayPenceresi, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
 import { AraDugmesi, AramaPenceresi, useAramaKisayolu } from './Arama.tsx';
-import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ApiHatasi, api, hataIletisi, type YazmaSecenegi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -25,12 +25,12 @@ import { EmirSecimiPenceresi, emirSecimiBilgisi, type EmirSecimi } from './EmirS
 // (ağ kopuk, zaman aşımı, 5xx) komut sunucuda yazılmış olabilir: kullanıcının aynı komutu elle yeniden göndermesi de aynı
 // kimliği taşır, yoksa ağ dönünce ikinci mal kabul yazılırdı. Kimlik başarıda ya da sunucunun kararıyla (4xx) bırakılır.
 const sonucuBilinmeyenler = new Map<string, string>();
-export async function korumaliPost<T>(yol: string, govde: unknown): Promise<T> {
+export async function korumaliPost<T>(yol: string, govde: unknown, secenek: Pick<YazmaSecenegi, 'kayitDegil'> = {}): Promise<T> {
   const anahtar = `${yol}\n${JSON.stringify(govde)}`;
   const istekKimligi = sonucuBilinmeyenler.get(anahtar) ?? yeniIstekKimligi();
   sonucuBilinmeyenler.set(anahtar, istekKimligi);
   try {
-    const cevap = await tekrarKorumaliGonder((deneme) => api.post<T>(yol, govde, deneme), { istekKimligi });
+    const cevap = await tekrarKorumaliGonder((deneme) => api.post<T>(yol, govde, { ...deneme, ...secenek }), { istekKimligi });
     sonucuBilinmeyenler.delete(anahtar);
     return cevap;
   } catch (hata) {
@@ -75,7 +75,9 @@ export function KaliteRozeti({ durum }: { durum: KaliteDurumu | undefined }) {
 }
 
 // Sabit sayfa açıklaması telefonda iki satırda kesilir (stok.css); içinde iş kuralı olduğundan "Devamı" tamamını açar.
+// Bilgisayarda uzun metin (data-uzun) düğmelerin yanına sıkışmaz, altlarında tam genişlikte durur.
 // Düğme yalnız metin gerçekten kesildiyse çıkar. Kaydın kendi bilgisi (miktar, irsaliye no) `alt`ta kalır ve kesilmez.
+const YANA_SIGAN_HARF = 90;
 function Aciklama({ metin }: { metin: ReactNode }) {
   const p = useRef<HTMLParagraphElement>(null);
   const kimlik = useId();
@@ -93,7 +95,7 @@ function Aciklama({ metin }: { metin: ReactNode }) {
   }, [acik, metin]);
   return (
     <>
-      <p ref={p} id={kimlik} className="tc-stok-alt tc-stok-aciklama" data-acik={acik || undefined}>{metin}</p>
+      <p ref={p} id={kimlik} className="tc-stok-alt tc-stok-aciklama" data-acik={acik || undefined} data-uzun={(typeof metin === 'string' && metin.length > YANA_SIGAN_HARF) || undefined}>{metin}</p>
       {(kesik || acik) && (
         <button type="button" className="tc-stok-bag tc-stok-aciklama-dugme" aria-expanded={acik} aria-controls={kimlik} onClick={() => setAcik(!acik)}>
           {acik ? 'Kısalt' : 'Devamı'}

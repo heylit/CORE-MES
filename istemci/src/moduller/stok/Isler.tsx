@@ -10,6 +10,7 @@ import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { birimliMiktar } from './gorunum.ts';
 import { Hareketler } from './Hareketler.tsx';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { MalzemeFisleri } from './MalzemeFisleri.tsx';
@@ -209,7 +210,7 @@ export function Isler() {
   ];
   return (
     <section className="tc-stok tc-stok-isler tc-stok-depo-isleri">
-      <SayfaBasi baslik="Depo işleri" alt="Mal kabul, sevk, transfer, malzeme isteği ve sayım: bekleyen her iş tek satırda, yanında yapılacak düğmeyle."
+      <SayfaBasi baslik="Depo işleri" alt="Bekleyen her iş tek satırda, yapılacak düğme yanında."
         sag={<>
           {malKabul && <Dugme tur="birincil" simge="truck" onClick={() => hedefeGit({ pencere: 'mal-kabul' })}>Mal kabul</Dugme>}
           {transfer && <Dugme simge="pallet" onClick={() => hedefeGit({ pencere: 'transfer' })}>Transfer</Dugme>}
@@ -285,7 +286,7 @@ const malzemeKimligi = (s: IsSatiri): { metin: string; ipucu: string } | null =>
   s.islenen ? { metin: `İşlenen: ${s.islenen}`, ipucu: `İşlenen malzeme: ${s.islenen}` }
     : s.malzemeKod && s.malzemeKod !== s.malzeme ? { metin: s.malzemeKod, ipucu: `Malzeme kodu: ${s.malzemeKod}` } : null;
 
-const miktarMetni = (s: IsSatiri): string | null => (s.miktar === null ? null : `${s.miktar.replace('.', ',')}${s.birim ? ` ${s.birim}` : ''}`);
+const miktarMetni = (s: IsSatiri): string | null => (s.miktar === null ? null : birimliMiktar(s.miktar, s.birim));
 const isEmriMetni = (s: IsSatiri): string | null => (s.emir && s.emir.opNo !== null ? isEmriNumarasi(s.emir.no, s.emir.opNo) : null);
 
 const gelisMetni = (s: IsSatiri): string | null => [s.zaman === null ? null : tarihSaatMetni(s.zaman), s.kimden].filter(Boolean).join(' · ') || null;

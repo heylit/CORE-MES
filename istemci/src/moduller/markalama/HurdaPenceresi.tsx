@@ -75,7 +75,7 @@ export function HurdaPenceresi({ birim, kapat }: { birim: BirimAyrintisi; kapat:
   const kontrol = useQuery({
     queryKey: ['markalama-hurda-kontrolu', birim.id, birim.surum, deneme], enabled: deneme !== null, gcTime: 0, staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
     // Aynı kimlik, araya giren kayıttan önceki sonucu geri verirdi.
-    queryFn: () => api.post<HurdaKontrolCevabi>(`/markalama/birimler/${birim.id}/hurda/kontrol`, deneme, { arkaPlan: true, istekKimligi: yeniIstekKimligi() }),
+    queryFn: () => api.post<HurdaKontrolCevabi>(`/markalama/birimler/${birim.id}/hurda/kontrol`, deneme, { arkaPlan: true, kayitDegil: true, istekKimligi: yeniIstekKimligi() }),
   });
   const k = deneme !== null && !kontrol.isFetching ? kontrol.data : undefined;
   // Hiçbir operasyona yazılamadığı ancak denemede anlaşılabilir.

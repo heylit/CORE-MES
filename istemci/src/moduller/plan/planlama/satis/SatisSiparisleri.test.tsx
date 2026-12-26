@@ -4,11 +4,16 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { saatiSabitle } from '../test-saati.ts';
 import { MALIYETSIZ, YONETICI, ac, sunucuKur } from '../test-ortak.tsx';
+import type * as kokpitteModulu from '../kokpitte.ts';
+import { kokpitteGoster } from '../kokpitte.ts';
 import { PLANLAMA_ANAHTARI } from '../veri.ts';
 import type { SiparisBaglari } from './kurallar.ts';
 import type { KaynakEmirleri } from './nedenler.ts';
 import { bag, calismaDegeri, calismaKur, emir, termin, type Is } from './test-veri.ts';
 
+// Kokpit'e hangi emrin seçili gittiği gerçek işlevi saran casusla okunur.
+vi.mock('../kokpitte.ts', async (gercek) => { const m = await gercek<typeof kokpitteModulu>(); return { ...m, kokpitteGoster: vi.fn(m.kokpitteGoster) }; });
+const verilenEmir = () => vi.mocked(kokpitteGoster).mock.calls.at(-1)?.[1];
 const BEKLE = { timeout: 10000 };
 const TAM: Kullanici = { ...YONETICI, islemler: [...YONETICI.islemler, 'sayfa.uretim-emirleri', 'sayfa.siparisler', 'siparisler.oku'] as Islem[] };
 // Satış fiyatını da gören yönetici.
@@ -68,6 +73,7 @@ describe('Satış siparişleri', () => {
     kur(); ac('/plan/siparisler'); await sayfa();
     fireEvent.click(screen.getByRole('button', { name: /Siparişsiz 1 iş emri de geç/ }));
     fireEvent.click(within(satirlar()[0]!).getByRole('button', { name: "Kokpit'te aç" }));
+    expect(verilenEmir()).toBe('40');
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan'); }, BEKLE);
   }, 20000);
 
@@ -147,7 +153,7 @@ describe('Satış siparişleri', () => {
     expect(within(panel).getByText('Fasondan geliş günü').closest('div')?.textContent).toBe('Fasondan geliş günügirilmemiş');
     expect(within(panel).getByRole('button', { name: "Kokpit'te aç" })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Diğer işlemler' }));
-    expect(screen.getAllByRole('menuitem').map((x) => x.textContent)).toEqual(['Listeyi indir (CSV)', 'Bitiş günleri nasıl değişti', 'Eski görünüm: Termin riski', 'Eski görünüm: Sevk takvimi']);
+    expect(screen.getAllByRole('menuitem').map((x) => x.textContent)).toEqual(['Listeyi indir (CSV)', 'Bitiş günleri nasıl değişti']);
   }, 20000);
 
   it('siparişi okuyamayana iş emri numarası yazılır; bağ hiç okunamadıysa hiçbir emre "siparişi yok" denmez', async () => {
@@ -218,8 +224,8 @@ describe('Satış siparişleri', () => {
     expect(within(panel).getByText('Bu kârla satış fiyatı').closest('div')?.textContent).toMatch(/TLgenel gider hariç$/);
   }, 20000);
 
-  it('maliyet okuması olmayan Maliyet görünümünü ve eski Termin ve kâr ekranını adresle de açamaz', async () => {
-    for (const adres of ['/plan/siparisler?bakis=maliyet', '/plan/siparisler?eski=denge']) {
+  it('maliyet okuması olmayan Maliyet görünümünü adresle de açamaz', async () => {
+    for (const adres of ['/plan/siparisler?bakis=maliyet']) {
       kur(OKUR, kaynak(), ISLER, PARALI); const { unmount } = ac(adres);
       expect(await screen.findByText('Bu sayfayı görme yetkiniz yok.', undefined, BEKLE)).toBeTruthy(); expect(screen.queryByRole('table')).toBeNull(); unmount();
     }
@@ -253,10 +259,12 @@ describe('Satış siparişleri', () => {
 
   it('Plan seçenekleri ve bitiş günleri menüden pencerede açılır', async () => {
     kur(PARA, kaynak(), ISLER, PARALI); ac('/plan/siparisler'); await sayfa();
-    for (const [madde, icerik] of [['Plan seçenekleri', 'Termin uzatma önerisi'], ['Bitiş günleri nasıl değişti', 'Bitiş tarihi akışı']] as const) {
+    for (const [madde, icerik] of [['Plan seçenekleri', (d: HTMLElement) => within(d).getByRole('heading', { name: 'Termin uzatma önerisi' })], ['Bitiş günleri nasıl değişti', (d: HTMLElement) => within(d).getByText(/^Henüz plan değişikliği yok/)]] as const) {
       fireEvent.click(screen.getByRole('button', { name: 'Diğer işlemler' })); fireEvent.click(screen.getByRole('menuitem', { name: madde }));
       const d = await screen.findByRole('dialog', { name: madde }, BEKLE);
-      expect(within(d).getByRole('heading', { name: icerik })).toBeTruthy();
+      expect(icerik(d)).toBeTruthy();
+      // İş emri kimliğiyle değil numarasıyla seçilir.
+      if (madde === 'Plan seçenekleri') expect([...within(d).getByRole<HTMLSelectElement>('combobox', { name: 'Teklif iş emri' }).options].map((x) => x.text)).toContain('ORN-10');
       fireEvent.keyDown(d, { key: 'Escape' }); await waitFor(() => { expect(screen.queryByRole('dialog', { name: madde })).toBeNull(); }, BEKLE);
     }
   }, 30000);

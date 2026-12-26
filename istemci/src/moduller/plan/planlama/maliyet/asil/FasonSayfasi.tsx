@@ -1,10 +1,10 @@
-import { Rozet, Simge } from '../../../../../ortak/arayuz/index.ts';
+import { Rozet } from '../../../../../ortak/arayuz/index.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import {
-  disKontrolIsi, fasonDurumu, fasoncular, fasonTalasliMi, fasonTutari, gunYaz, isoGun, isoSaat, pdDenge, pdKat, planIsleri, sayi, tl, tmAyar, zamanYaz,
+  disKontrolIsi, fasonDurumu, fasoncular, fasonTalasliMi, gunYaz, pdDenge, pdKat, planIsleri, sayi, tmAyar, zamanYaz,
   type FasonIsi, type IsTanimi,
 } from '../kurallar.ts';
-import { fasonKararKaldirYaz, fasonTerminYaz, nesneMi, type Yaz } from '../yazmalar.ts';
+import { nesneMi } from '../yazmalar.ts';
 import { AltNot, AsilKart, Kpi, Not } from './girdi.tsx';
 import { TonRozeti } from '../ortak.tsx';
 import { isAdi, type EmirNo } from '../../ortak/emir-no.ts';
@@ -12,17 +12,15 @@ import { isAdi, type EmirNo } from '../../ortak/emir-no.ts';
 // Fason planının "Tüm satırlar"ı: bugünkü sayfanın kartları (zu-yan-sayfalar sFasonPlani, zv-termin tmFasonKart). Öneriyi plan motoru
 // hesaplar; kart görünür, düğmesi kapalıdır (357 b). Müdür kararını kaldırmak motor istemez.
 
-type Y = (f: (z: Yaz) => boolean) => boolean;
 const katYaz = (d: number): string => { const k = pdKat(d); return `×${sayi(k, k >= 10 ? 0 : 2)}`; };
 
-export function FasonSayfasi({ c, I, L, para, yaz, emirNo = (j) => j }: { c: PlanlamaCalismasi; I: Map<string, IsTanimi> | null; L: FasonIsi[]; para: boolean; yaz: Yaz | null; emirNo?: EmirNo }) {
+export function FasonSayfasi({ c, I, L, emirNo = (j) => j }: { c: PlanlamaCalismasi; I: Map<string, IsTanimi> | null; L: FasonIsi[]; emirNo?: EmirNo }) {
   const D = c.D;
-  const y: Y = (f) => (yaz ? f(yaz) : false);
   const karar = nesneMi(D.fasonKarar) ? D.fasonKarar : {};
   const kl = Object.entries(karar);
   return (
     <>
-      <PlanKarti emirNo={emirNo} c={c} I={I} para={para} karar={karar} />
+      <PlanKarti emirNo={emirNo} c={c} I={I} karar={karar} />
       <AsilKart simge="target" baslik="Fason ne zaman kazandırır">
         {kl.length > 0 && (
           <>
@@ -33,7 +31,6 @@ export function FasonSayfasi({ c, I, L, para, yaz, emirNo = (j) => j }: { c: Pla
                 return (
                   <span key={id} className="tc-pyk-cip">
                     {id} · {k.karar === 'kabul' ? 'fasonda' : 'içeride'} · {String(k.kim ?? '')}
-                    {yaz && <button type="button" aria-label={`${id} kararını kaldır`} onClick={() => { y((z) => fasonKararKaldirYaz(z, id)); }}><Simge ad="x" boyut="k" /></button>}
                   </span>
                 );
               })}
@@ -42,29 +39,28 @@ export function FasonSayfasi({ c, I, L, para, yaz, emirNo = (j) => j }: { c: Pla
         )}
         <Not>Yalnız rotada "gerekirse fasona verilebilir" işaretli adımlar talaşlı fasona gidebilir. Net kazanç = önlenen gecikme bedeli × plan dengesi çarpanı ({katYaz(pdDenge(D))}) − (fason − tezgâh ve ayar) maliyet farkı. Müdür kararı motora kısıt olarak girer: "Fasona ver" o adımı yalnız fasonda, "İçeride yap" yalnız tezgâhta planlatır. Karar yoksa motor tek TL toplamına göre kendisi seçer.</Not>
       </AsilKart>
-      {I && <TerminKarti c={c} L={L} y={y} kapali={!yaz} emirNo={emirNo} />}
+      {I && <TerminKarti c={c} L={L} emirNo={emirNo} />}
     </>
   );
 }
 
-function PlanKarti({ c, I, para, karar, emirNo }: { c: PlanlamaCalismasi; I: Map<string, IsTanimi> | null; para: boolean; karar: Record<string, unknown>; emirNo: EmirNo }) {
+function PlanKarti({ c, I, karar, emirNo }: { c: PlanlamaCalismasi; I: Map<string, IsTanimi> | null; karar: Record<string, unknown>; emirNo: EmirNo }) {
   const D = c.D;
   if (!c.plan || !I) return <AsilKart simge="truck" baslik="Fason planı"><Not>Önce plan kurulmalı.</Not></AsilKart>;
   const fas = planIsleri(c).filter((r) => r.fas && !disKontrolIsi(D, r)).sort((a, b) => a.S - b.S);
   const FS = fasoncular(D);
-  const topTL = fas.reduce((a, r) => a + (fasonTutari(D, r, I.get(r.id)) ?? 0), 0);
   return (
     <AsilKart simge="truck" baslik="Fason planı">
       <Kpi l={[
         ['truck', 'Fason sevki', String(fas.length), `${String(fas.filter((r) => fasonTalasliMi(D, r)).length)} talaşlı`],
-        ['lira', 'Fason maliyeti', para ? tl(topTL) : 'müdürde', 'taşıma dahil'],
+        ['lira', 'Fason maliyeti', 'müdürde', 'taşıma dahil'],
         ['flag', 'Müdür kararı', String(Object.keys(karar).length), 'kabul ya da red'],
       ]} />
       <div className="tc-tablo-kap">
         <table className="tc-tablo">
-          <thead><tr><th>İş</th><th>Fasoncu</th><th>Çıkış</th><th>Dönüş</th>{para && <th className="tc-pyk-num">Maliyet</th>}<th>Tür</th></tr></thead>
+          <thead><tr><th>İş</th><th>Fasoncu</th><th>Çıkış</th><th>Dönüş</th><th>Tür</th></tr></thead>
           <tbody>
-            {fas.length === 0 && <tr><td colSpan={6} className="tc-pyk-soluk">Fason sevki yok.</td></tr>}
+            {fas.length === 0 && <tr><td colSpan={5} className="tc-pyk-soluk">Fason sevki yok.</td></tr>}
             {fas.map((r) => {
               const o = I.get(r.id);
               const f = FS.find((x) => `@${x.id}` === r.m);
@@ -74,7 +70,6 @@ function PlanKarti({ c, I, para, karar, emirNo }: { c: PlanlamaCalismasi; I: Map
                   <td>{f?.ad ?? r.m}</td>
                   <td>{zamanYaz(D, r.S)}</td>
                   <td>{zamanYaz(D, r.C)}</td>
-                  {para && <td className="tc-pyk-num">{tl(fasonTutari(D, r, o))}</td>}
                   <td>{fasonTalasliMi(D, r) ? (karar[r.id] !== undefined ? <Rozet ton="tamam">Müdür kabul etti</Rozet> : <Rozet ton="uyari">Plan seçti</Rozet>) : <Rozet ton="pasif">Rotada fason</Rozet>}</td>
                 </tr>
               );
@@ -86,10 +81,9 @@ function PlanKarti({ c, I, para, karar, emirNo }: { c: PlanlamaCalismasi; I: Map
   );
 }
 
-function TerminKarti({ c, L, y, kapali, emirNo }: { c: PlanlamaCalismasi; L: FasonIsi[]; y: Y; kapali: boolean; emirNo: EmirNo }) {
+function TerminKarti({ c, L, emirNo }: { c: PlanlamaCalismasi; L: FasonIsi[]; emirNo: EmirNo }) {
   const D = c.D;
   const A = tmAyar(D);
-  const gir = (t: number | null): string => (t === null ? '' : isoGun(D, Math.floor(t / 24)));
   return (
     <AsilKart simge="truck" baslik="Fason dönüş terminleri">
       <div className="tc-tablo-kap">
@@ -108,12 +102,7 @@ function TerminKarti({ c, L, y, kapali, emirNo }: { c: PlanlamaCalismasi; L: Fas
                   <td>{gunYaz(D, x.ger)}</td>
                   <td>{gunYaz(D, x.enGec)}</td>
                   <td>
-                    {kapali ? gunYaz(D, x.T) : (
-                      <input
-                        key={gir(x.T)} className="tc-alan-kutu tc-pyk-tarih" type="date" defaultValue={gir(x.T)} aria-label={`${isAdi(emirNo, x.id, x.r.job)} fason dönüş termini`}
-                        onChange={(o) => { const v = o.currentTarget.value; if (v !== gir(x.T)) y((z) => fasonTerminYaz(z, x.id, v, Number.isFinite(x.r.C) ? isoSaat(D, x.r.C) : null)); }}
-                      />
-                    )}
+                    {gunYaz(D, x.T)}
                     <AltNot>referans {gunYaz(D, x.ref ?? x.tahmini)}</AltNot>
                   </td>
                   <td>{gunYaz(D, x.r.C)}<AltNot>{x.T === null ? 'referans terminden' : 'terminden'}</AltNot></td>

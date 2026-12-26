@@ -983,7 +983,7 @@ export function Tablo<S>({
         {/* Kart kipinde sütun başlığı görünmez; sıralama düğmeleri kartların üstüne taşınır. */}
         {kart && siralanan.length > 0 && (yerelSiralanir ? (satirlar.length >= KARTTA_SIRALANAN_EN_AZ || siralama !== null) && (
           <div className="tc-tablo-siralar" role="group" aria-label="Sıralama">
-            <Secim etiket="Sırala" value={siralama?.alan ?? ''} bosSecenek="Seçiniz" secenekler={siralanan.map((s) => ({ deger: s.anahtar, baslik: s.baslik }))}
+            <Secim data-yazi-degil="" etiket="Sırala" value={siralama?.alan ?? ''} bosSecenek="Seçiniz" secenekler={siralanan.map((s) => ({ deger: s.anahtar, baslik: s.baslik }))}
               onChange={(o) => { yerel.degistir(o.target.value === '' ? null : { alan: o.target.value, yon: 'artan' }); }} />
             {siralama && (
               <Dugme simge={siralama.yon === 'artan' ? 'up' : 'down'} onClick={() => { yerel.degistir({ alan: siralama.alan, yon: siralama.yon === 'artan' ? 'azalan' : 'artan' }); }}>

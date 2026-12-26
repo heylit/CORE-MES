@@ -25,7 +25,7 @@ function Kararlar({ v, o }: { v: TedarikVerisi; o: PlanlamaEkranOzellikleri }) {
   const is = (id: string): string => v.D.siparisler.find((s) => id.startsWith(`${s.id}.`))?.id ?? id;
   return (
     <div className="tc-ypt-karar">
-      <p>Yalnız rotasında "gerekirse fasona verilebilir" işaretli adımlar fasona gidebilir. Karar yoksa plan, önlenen gecikme bedeli fason ile içeride yapmanın farkından büyükse adımı fasona verir. Plan dengesi bu bedeli bugün ×{sayi(pdKat(pdDenge(v.D)), 2)} sayıyor.</p>
+      <p>Yalnız rotasında "gerekirse fasona verilebilir" işaretli adımlar fasona gidebilir. Karar yoksa plan, önlenen gecikme bedeli fason ile içeride yapmanın farkından büyükse adımı fasona verir. Plan dengesi bu bedeli bugün ×{sayi(pdKat(pdDenge(v.D)), 2)} sayıyor; denge Satış siparişleri'ndeki Plan seçenekleri'nde seçilir.</p>
       {l.length === 0 ? <p className="tc-yp-soluk">Verilmiş müdür kararı yok.</p>
         : <ul className="tc-ypt-liste">{l.map((k) => (
           <li key={k.id}><b>{isAdi(v.emirNo, k.id, is(k.id))}</b><span>{k.disarida ? 'Fasona verilsin' : 'İçeride yapılsın'}{k.kim === '' ? '' : `, ${k.kim}`}</span>

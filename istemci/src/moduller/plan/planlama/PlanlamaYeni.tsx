@@ -9,12 +9,11 @@ import { tekrarKorumaliGonder } from '../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { PLANLAMA_ISLEMI } from '../planlama-menusu.ts';
 import {
-  ACILIS, ACILIS_OLCEGI, KOK, altEkranAdresi, BOS_SECIM, GORUNUM_KAYITLARI, eskiEkranAdresi, gorunumAdresi, gorunumOku, menuGorunumu, eskiEkranMi, eskiEkranYonlendirmesi, yeniSayfaMi, PlanSeridi,
+  ACILIS, ACILIS_OLCEGI, KOK, altEkranAdresi, BOS_SECIM, GORUNUM_KAYITLARI, eskiEkranAdresi, gorunumAdresi, gorunumOku, menuGorunumu, eskiEkranYonlendirmesi, yeniSayfaMi, PlanSeridi,
   OlayAcBaglami, OlayPenceresi, TAHTA, type DonemOlcegi, type PlanlamaAltEkrani, type PlanlamaGorunumu, type PlanlamaOlcegi, type PlanlamaSecimi, type PlanOlayTuru,
 } from './gorunumler.ts';
 import { CalismaYazici } from './kayit.ts';
 import { KaynakAdlariBaglami, kaynakAdlariKur } from './kaynak-kodu.tsx';
-import { DegisiklikSeridi } from './ortak/degisiklik-seridi/DegisiklikSeridi.tsx';
 import { kaynakSatiri } from './ortak/degisiklik-seridi/kurallar.ts';
 import { DuzenleyenSeridi, useDuzenleyen } from './ortak/duzenleyen-seridi/DuzenleyenSeridi.tsx';
 import { SeritYuvasi, type SeritYuvaBaglari, type SeritYuvalari } from './motor/ust/yuva.ts';
@@ -153,11 +152,8 @@ function PlanlamaEkrani() {
   const yeniYer = eskiEkranYonlendirmesi(parca, sorgu);
   if (yeniYer !== null) return <Navigate to={`${yeniYer}${hash}`} replace />;
   const Ekran = GORUNUM_KAYITLARI.find((k) => k.anahtar === menuGorunumu(gorunum))?.bilesen;
-  // Kapta görünümün kendi adı durur; `?eski=` ile açılan ekranda onun adı (stilleri o adı okur).
-  const eskiEkran = yeniSayfaMi(gorunum) ? sorgu.get('eski') : null;
-  const kapAdi = eskiEkranMi(eskiEkran) && menuGorunumu(eskiEkran) === gorunum ? eskiEkran : gorunum;
   // Yeni düzenin sayfası (5121) planın durumunu ve bekleyen değişiklikleri kendi başlığında yazar; üstüne şerit konmaz.
-  const yeniDuzen = yeniSayfaMi(kapAdi);
+  const yeniDuzen = yeniSayfaMi(gorunum);
   // Çatışmada yeni düzen, yazılamayan değeri kaydedilmiş gibi göstermez: son kayıtlı hâle döner.
   const gorunen = yeniDuzen && durdu && yazici !== null ? yazici.kayitli : calisma;
   const gec = (g: PlanlamaGorunumu): void => { void git(gorunumAdresi(g)); };
@@ -167,18 +163,14 @@ function PlanlamaEkrani() {
   const alt = TAHTA;
 
   const calismaYok = durum.depo.calisma === null && yetki.calismaYazabilir;
-  const canliBayat = ((b) => (b?.sayilar && b.olaylar ? { ...b, sayilar: b.sayilar, olaylar: b.olaylar } : null))(durum.depo.planSurumu?.bayat);
-  // Kokpit'te ve Motor'da bekleyen değişiklikler ve eskiten olaylar plan şeridindeki tek listededir (3317 a); ayrı satır çizilmez.
-  const serit = calisma !== null && calisma.plan !== null && gorunum !== 'kokpit' && gorunum !== 'plan' && !yeniDuzen;
-  // Üst alan tek satırdır (2320 S1 d): düzenleyen, değişiklik ve çalışma açma şeritleri aynı kapta alt alta.
-  const ust = serit || calismaYok || duzenleyen !== null;
+  // Üst alan tek satırdır (2320 S1 d): düzenleyen ve çalışma açma şeritleri aynı kapta alt alta.
+  const ust = calismaYok || duzenleyen !== null;
 
   return (
-    <div className="tc-py" data-gorunum={kapAdi} data-calisma-yok={calismaYok ? '' : undefined} data-serit={ust ? '' : undefined}>
+    <div className="tc-py" data-gorunum={gorunum} data-calisma-yok={calismaYok ? '' : undefined} data-serit={ust ? '' : undefined}>
       {ust && (
         <div className="tc-py-ust">
           {duzenleyen && !(yeniDuzen && calismaYok) && <DuzenleyenSeridi d={duzenleyen} yenile={yazTazele} />}
-          {serit && <DegisiklikSeridi calisma={calisma} dis={disSatir} canli={canliBayat} />}
           {calismaYok && (
             <div className="tc-py-calisma-yok" role="status">
               <span>{gorunum === 'ayarlar' ? 'Planlama çalışması henüz açılmadı; plan verisi ve çalışma ayarları çalışma açılınca düzenlenir.' : 'Planlama çalışması henüz açılmadı; sayfa salt okunur.'}</span>
@@ -190,12 +182,12 @@ function PlanlamaEkrani() {
       <KaynakAdlariBaglami.Provider value={adlar}>
       <OlayAcBaglami.Provider value={olayAc}>
       <div className="tc-py-gorunum">
-        {gorunum !== 'plan' && !yeniDuzen && (
+        {gorunum === 'kokpit' && (
           <Suspense fallback={null}>
             <PlanSeridi
               depo={durum.depo} calisma={calisma} komut={yazici} yetki={yetki} git={gec} yenile={yazTazele}
-              olcek={olcek} olcekSec={olcekSec} kaydir={kaydir} secim={secim} sec={sec} alt={alt} altSec={altSec} gorunum={kapAdi}
-              yuva={gorunum === 'kokpit' ? yuvaBaglari : null}
+              olcek={olcek} olcekSec={olcekSec} kaydir={kaydir} secim={secim} sec={sec} alt={alt} altSec={altSec} gorunum={gorunum}
+              yuva={yuvaBaglari}
             />
           </Suspense>
         )}

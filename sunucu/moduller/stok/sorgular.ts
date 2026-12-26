@@ -22,7 +22,7 @@ export {
 export {
   type MalzemeStokHam, type MalzemeSuzgeci, MALZEME_SIRALAMASI, malzemeSay, malzemeStoklari, kartStoklari, malzemeStoku, type AyarHam, malzemeAyari,
   malzemeAmbalajlari, type AyarAlanlari, ayarAc, ayarGuncelle, konumAktifMi, kartBilgisiSay, kartBilgileri, ayarVarMi, ambalajlariYaz, type BelgeTablosu,
-  belgeNoVarMi, type GirisKontroluHam, girisKontroluSatirlari, girisKontroluBekleyenToplamlari, disaridakiNetler, malKabulAc, malKabulBul, satirinMalKabulu, malKabulSatiriYaz, type MalKabulSatirHam, malKabulSatirlari, type LotHedefiHam, enBuyukKabuller, lotHedefleri, type SiparisBagiHam, kabulSiparisBaglari, kabulSatirlarininBelgeleri,
+  belgeNoVarMi, type GirisKontroluHam, girisKontroluSatirlari, girisKontroluBekleyenToplamlari, disaridakiNetler, emirlerinSerbestHareketleri, malKabulAc, malKabulBul, satirinMalKabulu, malKabulSatiriYaz, type MalKabulSatirHam, malKabulSatirlari, type LotHedefiHam, enBuyukKabuller, lotHedefleri, type SiparisBagiHam, kabulSiparisBaglari, kabulSatirlarininBelgeleri,
   type MalKabulSuzgeci, MAL_KABUL_SIRALAMASI, malKabulSay, malKabuller, gozAdaylari, konumunRafOlcusu, stokluMalzemeToplamlari, degerGrubuMalzemeToplamlari,
   type AySonuToplami, aySonuMalzemeToplamlari, type DegerlemeAlisOlayiHam, degerlemeAlisOlaylari, panelSayilari, gunlukHareketler, kritikMalzemeler,
   malzemeKartiIzleri, kartStokHareketiSayisi, aylikTuketim, tuketimTarihleri, emirsizCikislar,
@@ -60,7 +60,7 @@ export {
   kodDenetiminiAc, konumAra, rafAra, partiAra, type PartiKaydi, partiKayitAra, type KonumKaydi, konumKayitAra, sayimBekleyenGozler, siparisIrsaliyeleri, type EtiketTeslimiHam, etiketTeslimleri, konumdanEmirTeslimleri, konumdanEmirTeslimListesi,
 } from './sorgular/teslim/sorgular.ts';
 export {
-  istasyondakiEmirBakiyeleri, kabuldekiEmirBakiyeleri, emrinKabuldekiNeti, emrinKararBekleyeni, emirlerinFasonParcalari, alinabilirDonenler, alinmisDonenler, DONEN_ALINDI, DONEN_GERI, konumFirmasi, konumdakiParcaBakiyeleri, emrinDepodakiKonumlari, netStatuDonusumleri, konumdanTeslimEdilen, geriAlinmamisUretimGirisleri, firmaKonumu, firmaFasonKonumlari,
+  istasyondakiEmirBakiyeleri, kabuldekiEmirBakiyeleri, emrinKabuldekiNeti, emrinKararBekleyeni, emirlerinFasonParcalari, alinabilirDonenler, alinmisDonenler, istasyonaGelenler, donenAkislari, sayimGirisleri, sayimGirisliPartiler, DONEN_ALINDI, DONEN_GERI, konumFirmasi, konumdakiParcaBakiyeleri, emrinDepodakiKonumlari, netStatuDonusumleri, konumdanTeslimEdilen, geriAlinmamisUretimGirisleri, firmaKonumu, firmaFasonKonumlari,
   firmaKonumuAc, firmadakiEmirler, emrinSevkBakiyeleri, emirlerinSevkHalleri, geriAlinmamisSevkAdedi, geriAlinmamisSevkAdetleri, geriAlinmamisSevkHareketleri, malzemeninSevkBakiyeleri, emirlerinDuranParcalari, emirlerdenCikan, kapananFasonaTasinan, konumaGelenEmirler, sevkiyatAlanindakiler, geriAlinmamisEmirsizSevkHareketleri, uretimGirdiKaynaklari, kartPartiKaynaklari, gozdekiKullanilamazKalite, geriAlinmamisFasonGonderimi,
   konumKaliteToplamlari, kaliteBekleyenIstasyonKonumu, kaliteBakiyeleri, emirlerinEksiIstasyonlari, statulerinIstasyonlari, emirlerinIstasyonNetleri, emrinKonumdakiNeti, emrinStatuCevirmeleri, emrinEksiCevirmesi, emrinNetCevirmeleri, statudekiEmirPaylari, type GeriAlinacakCikis, geriAlinmamisSarflar, emrinStatusuzSarfi, emrinHavuzAkisi, emirlerinElleAkisi, emirlerinStatuNeti,
   lotSatiriHareketleri,

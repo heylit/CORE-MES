@@ -12,12 +12,10 @@ type Sonuclar = SunucuCevabi['sonuc'];
 export type DegerlendirmeTuru = Sonuclar['tur'];
 export type DegerlendirmeCevabi<K extends DegerlendirmeTuru> = Omit<SunucuCevabi, 'sonuc'> & { sonuc: Extract<Sonuclar, { tur: K }> };
 export type PlanSecenegi = DegerlendirmeCevabi<'plan-secenekleri'>['sonuc']['secenekler'][number];
-export type EkMesaiAdayi = PlanSecenegi['ekMesai'][number];
 export type TerminSecenegiSatiri = DegerlendirmeCevabi<'termin-secenekleri'>['sonuc']['satirlar'][number];
 export type TerminUzatmaSatiri = DegerlendirmeCevabi<'termin-uzatma'>['sonuc']['satirlar'][number];
 export type MalzemeTerminiSatiri = DegerlendirmeCevabi<'malzeme-terminleri'>['sonuc']['satirlar'][number];
 export type MalzemeDurumu = MalzemeTerminiSatiri['durum'];
-export type PartiBolmeSonucu = DegerlendirmeCevabi<'parti-bolme'>['sonuc'];
 
 export type Degerlendirici = <K extends DegerlendirmeTuru>(istek: Extract<DegerlendirmeIstegi, { tur: K }>) => Promise<DegerlendirmeCevabi<K>>;
 
@@ -105,10 +103,6 @@ export function secenegiAl(t: PlanlamaCalismasi, x: PlanSecenegi, dataVer: numbe
   kilitKaydiniAl(t.locks, x.plan.ops);
   return true;
 }
-
-export const MALZEME_DURUM_AD: Record<MalzemeDurumu, string> = {
-  hizlandir: 'Hızlandır', 'plan-once-istiyor': 'Plan önce istiyor', ertelenebilir: 'Ertelenebilir', uygun: 'Uygun', 'bagli-is-yok': 'Bağlı iş yok', 'siparis-yok': 'Sipariş yok',
-};
 export const TERMIN_SECENEK_AD: Record<TerminSecenegiSatiri['secenek'], string> = {
   'en-erken': 'En erken', '3-gun': '+3 gün', '7-gun': '+7 gün', '14-gun': '+14 gün', girilen: 'Girilen termin',
 };

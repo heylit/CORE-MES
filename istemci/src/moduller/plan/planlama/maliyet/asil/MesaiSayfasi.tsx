@@ -18,7 +18,7 @@ const katYaz = (d: number): string => { const k = pdKat(d); return `×${sayi(k, 
 
 export function MesaiKazanci({ D }: { D: PlanVerisi }) {
   const red = mesaiKararlari(D).filter((k) => k.karar === 'red').length;
-  return <Not>Darboğaz tezgâhın 1 saatinin değeri, orada tamponsuz kalan geç işlerin gecikme bedelleri toplamıdır. Net kazanç = önlenen gecikme bedeli × plan dengesi çarpanı ({katYaz(pdDenge(D))}, Termin ve kâr sayfası) − mesai maliyeti − ayar ve işleme farkı; artıysa plan "açılsın" der. Kabul edilen mesai planın takvimine girer, plan yeniden çözülünce kullanılır. Reddedilen öneri tekrar gelmez{red ? ` (${String(red)} red)` : ''}.</Not>;
+  return <Not>Darboğaz tezgâhın 1 saatinin değeri, orada tamponsuz kalan geç işlerin gecikme bedelleri toplamıdır. Net kazanç = önlenen gecikme bedeli × plan dengesi çarpanı ({katYaz(pdDenge(D))}, Satış siparişleri'ndeki Plan seçenekleri'nde seçilir) − mesai maliyeti − ayar ve işleme farkı; artıysa plan "açılsın" der. Kabul edilen mesai planın takvimine girer, plan yeniden çözülünce kullanılır. Reddedilen öneri tekrar gelmez{red ? ` (${String(red)} red)` : ''}.</Not>;
 }
 
 // `yalniz` sayfanın bir yarısını çizer: Kapasite sayfasının pencereleri planlı mesaileri ve kuralları ayrı açar.
@@ -129,7 +129,7 @@ function KisiKarti({ c, kapali, y }: { c: PlanlamaCalismasi; kapali: boolean; y:
               const ad = p.ad ?? p.id;
               return (
                 <tr key={p.id} data-uyari={asim ? '' : undefined}>
-                  <td><b>{ad}</b><AltNot>{p.vardiya ?? ''} · {(p.gruplar ?? []).join(', ')}{p.ayar ? ' · ayarcı' : ''}</AltNot></td>
+                  <td><b>{ad}</b><AltNot>{[p.vardiya, (p.gruplar ?? []).join(', '), p.ayar ? 'ayarcı' : ''].filter(Boolean).join(' · ')}</AltNot></td>
                   <td className="tc-pyk-num"><SayiGir deger={u?.yil ?? null} ad={`${ad} bu yıl yaptığı fazla mesai`} max={2000} kapali={kapali} yaz={(v) => y((z) => kisiYilYaz(z, D, p.id, v))} /></td>
                   <td className="tc-pyk-num">{sayi(plan, 1)} sa</td>
                   <td className="tc-pyk-num"><b data-ton={asim ? 'hata' : undefined}>{sayi(m.yillikSinir - topl, 0)} sa</b></td>

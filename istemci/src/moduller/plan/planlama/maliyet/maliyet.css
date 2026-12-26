@@ -171,7 +171,7 @@ button.tc-pyk-h:focus-visible { outline: 2px solid var(--done); outline-offset: 
 .tc-pyk-alt { display: block; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-pyk-sayi { width: calc(var(--b-6) * 3); text-align: right; font-family: var(--font-mono); }
 .tc-pyk-metin { min-width: calc(var(--b-6) * 4); }
-.tc-pyk-secim, .tc-pyk-tarih { min-width: calc(var(--b-6) * 4); }
+.tc-pyk-secim { min-width: calc(var(--b-6) * 4); }
 .tc-pyk-seg { display: inline-flex; flex: none; max-width: 100%; overflow-x: auto; border: 1px solid var(--edge2); border-radius: var(--yari-2); background: var(--panel2); }
 .tc-pyk-seg button {
   min-height: var(--dokunma); padding: 0 var(--b-3); border: 0; background: transparent; color: var(--muted);

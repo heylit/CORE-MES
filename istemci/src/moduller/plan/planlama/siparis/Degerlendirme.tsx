@@ -1,22 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Dugme, Kart, Rozet, Secim, Simge, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { PlanlamaDeposu } from '../veri.ts';
 import type { CalismaKomutu } from '../kayit.ts';
-import { DURUM_ADI, DURUM_TONU, type AlimPlaniSatiri } from '../malzeme/kurallar.ts';
 import { adimAdi, type PlanVerisi, type PlanlamaCalismasi } from '../tipler.ts';
-import {
-  MALZEME_DURUM_AD, TERMIN_SECENEK_AD, degerlendirici, degerlendirmeHatasi, esitPartiler, partiAdetleriDenetle, secenegiAl,
-  type DegerlendirmeCevabi, type DegerlendirmeIstegi, type DegerlendirmeTuru, type Degerlendirici, type MalzemeTerminiSatiri,
-  type PlanSecenegi, type TerminSecenegiSatiri, type TerminUzatmaSatiri,
-} from './degerlendirme.ts';
-import { MOTOR_NOTU } from '../motor/ortak.tsx';
-import { MotorNotu } from './IsiHaritasi.tsx';
-import {
-  PARTI_EN_COK, darbogaz, dengeAdi, ilkPartideKalanlar, ilkPartiYazisi, partiBilgileri, partiBilgiYazisi, dengeKatYazi, gunYaz, kasayaBol, ortusmeAdaylari, ortusmesiAcik, partiAdaylari, partiKurali, partiKuraliDenetle,
-  katsayi, saatOku, saatYaz, sayi, simdi, terminAyari,
-  taramaKapsami, taramaSecenekSayisi, tl, type KayitliPlan,
-} from './kurallar.ts';
+import { TERMIN_SECENEK_AD, degerlendirici, degerlendirmeHatasi, esitPartiler, partiAdetleriDenetle, secenegiAl, type DegerlendirmeCevabi, type DegerlendirmeIstegi, type DegerlendirmeTuru, type Degerlendirici, type PlanSecenegi, type TerminSecenegiSatiri, type TerminUzatmaSatiri } from './degerlendirme.ts';
+import { PARTI_EN_COK, darbogaz, dengeAdi, ilkPartideKalanlar, ilkPartiYazisi, partiBilgileri, partiBilgiYazisi, dengeKatYazi, gunYaz, kasayaBol, partiAdaylari, partiKurali, partiKuraliDenetle, saatOku, saatYaz, sayi, simdi, tl, type KayitliPlan } from './kurallar.ts';
 import { sureYaz } from '../satis/kurallar.ts';
 import type { EmirNo } from '../ortak/emir-no.ts';
 
@@ -24,6 +13,11 @@ import type { EmirNo } from '../ortak/emir-no.ts';
 // hesap sunucunun değerlendirme ucundadır (576); çalışma sürümü yoksa düğme pasif, altında not (357 b, TASARIM KORUMA). Hesap pahalıdır: eski
 // sayfadaki gibi düğmeyle istenir. Çalışmaya yazan tek eylem plan seçeneğini almaktır (yalnız plan alanları); termin uzatma ve parti bölme kaynak alanını
 // yazar, yerinde pasiftir (222 a).
+
+// Çalışma sürümü yokken hesap istenemez; düğme pasif kalır, altına bu yazılır.
+function MotorNotu() {
+  return <p className="tc-pys-kapali" data-kapali="motor"><Simge ad="lock" boyut="k" /><b>Plan motoru bu ekrana bağlanınca açılır.</b></p>;
+}
 
 // Komut varsa sürüm her istekte yazıcıdan gelir (bekleyen yazma önce gider); işlev çizimler arasında aynı kalır, açık hesap yeniden istenmez.
 export function useGorunumDegerlendiricisi(depo: PlanlamaDeposu, komut: CalismaKomutu | null): Degerlendirici | null {
@@ -44,24 +38,6 @@ function DurumSatiri<K extends DegerlendirmeTuru>({ d, yenile }: { d: Durum<K>; 
     );
   }
   return null;
-}
-
-// Eski sayfada kendiliğinden hesaplanan liste (sipariş kârı, termin bekleyen malzeme): uç açıkken görünüm açılınca bir kez istenir.
-export function useDegerlendirme<K extends DegerlendirmeTuru>(istek: Extract<DegerlendirmeIstegi, { tur: K }> | null, degerlendir: Degerlendirici | null): Durum<K> {
-  const [d, dYaz] = useState<Durum<K>>({ tur: 'bos' });
-  const anahtar = istek === null || degerlendir === null ? null : JSON.stringify(istek);
-  useEffect(() => {
-    if (anahtar === null || degerlendir === null) return undefined;
-    let canli = true;
-    dYaz({ tur: 'bekliyor' });
-    // İstek nesnesi her çizimde yenidir; içeriği anahtardan okunur.
-    degerlendir(JSON.parse(anahtar) as Extract<DegerlendirmeIstegi, { tur: K }>).then(
-      (cevap) => { if (canli) dYaz({ tur: 'sonuc', cevap: cevap as DegerlendirmeCevabi<K> }); },
-      (h: unknown) => { if (canli) dYaz({ tur: 'hata', ...degerlendirmeHatasi(h) }); },
-    );
-    return () => { canli = false; };
-  }, [anahtar, degerlendir]);
-  return d;
 }
 
 interface KartOzellikleri<K extends DegerlendirmeTuru> {
@@ -161,7 +137,7 @@ export function PlanSecenekleri({ cevap, komut, alabilir, kim, simdikiDenge }: {
 export function PlanSecenekleriKarti({ degerlendir, yenile, ...o }: { degerlendir: Degerlendirici | null; yenile: () => void; komut: CalismaKomutu | null; alabilir: boolean; kim: string; simdikiDenge: number }) {
   return (
     <DegerlendirmeKarti
-      baslik="Plan seçenekleri" simge="layers" dugme="Seçenekleri hesapla" yeniden="Yeniden hesapla" yer="baslik" birincil
+      baslik="Üç planı karşılaştır" simge="layers" dugme="Seçenekleri hesapla" yeniden="Yeniden hesapla" yer="baslik" birincil
       aciklama="Aynı veriyle termin önce, dengeli ve kâr önce üç plan kurulur; sonuçlar yan yana görünür. Müdür birini seçerse o plan çalışmaya alınır."
       istek={{ tur: 'plan-secenekleri' }} degerlendir={degerlendir} yenile={yenile}
     >
@@ -210,7 +186,7 @@ export function EmirTerminKarti({ id, degerlendir, yenile }: { id: string; deger
   );
 }
 
-export function TeklifKarti({ siparisler: hepsi, degerlendir, yenile }: { siparisler: PlanVerisi['siparisler']; degerlendir: Degerlendirici | null; yenile: () => void }) {
+export function TeklifKarti({ siparisler: hepsi, emirNo, degerlendir, yenile }: { siparisler: PlanVerisi['siparisler']; emirNo: EmirNo; degerlendir: Degerlendirici | null; yenile: () => void }) {
   // 1892 b: iptal edilen emre söz tarihi denenmez
   const siparisler = hepsi.filter((s) => s.iptal !== true);
   const ilk = (siparisler.find((s) => s.havuz) ?? siparisler[0])?.id ?? '';
@@ -220,9 +196,9 @@ export function TeklifKarti({ siparisler: hepsi, degerlendir, yenile }: { sipari
     <DegerlendirmeKarti
       baslik="Teklif: termin ve kâr" simge="tag" dugme="Termin seçeneklerini hesapla" yer="sira"
       girdi={(
-        <label className="tc-pys-ym-alan"><span>Sipariş</span>
-          <select className="tc-alan-kutu tc-pys-secim" value={tid} aria-label="Teklif siparişi" onChange={(e) => { idYaz(e.target.value); }}>
-            {siparisler.map((s) => <option key={s.id} value={s.id}>{s.id}{s.havuz ? ' (havuzda, teklif)' : ''}</option>)}
+        <label className="tc-pys-ym-alan"><span>İş emri</span>
+          <select className="tc-alan-kutu tc-pys-secim" value={tid} aria-label="Teklif iş emri" onChange={(e) => { idYaz(e.target.value); }}>
+            {siparisler.map((s) => <option key={s.id} value={s.id}>{emirNo(s.id)}{s.havuz ? ' (havuzda, teklif)' : ''}</option>)}
           </select>
         </label>
       )}
@@ -375,127 +351,6 @@ export function PartiBolmeKarti({ c, p, degerlendir, yenile, emirNo = (j) => j, 
         <DurumSatiri d={d} yenile={yenile} />
         {d.tur === 'sonuc' && <PartiBolme cevap={d.cevap} adim={adim} />}
       </form>
-    </Kart>
-  );
-}
-
-// Seçimde en çok 6 iş emri, iş emri başına 1-20 parti (zz11 btKart, BT_MAKS_N).
-export const TARAMA_EN_COK = 6;
-const TAM_TARAMA_DK = 10;
-const KOORDINAT_TUR = 5;
-
-// Örtüşme (zz16-ortusme orKart): örtüşmesi açık iş emirleri ve Kapat, denenecek adaylar. Deneme motoru iş emri başına yeniden koşturur; Kapat
-// çalışmaya yazar. İkisi de motor bağlanana dek yerinde pasif (486/2 a). Plan yokken kart çizilmez (eski gibi).
-export function OrtusmeKarti({ c, p, emirNo = (j) => j }: { c: PlanlamaCalismasi | null; p: KayitliPlan | null; emirNo?: EmirNo }) {
-  if (!c || !p) return null;
-  const acik = ortusmesiAcik(c.D); const l = ortusmeAdaylari(c.D, p);
-  return (
-    <Kart baslik="Örtüşme" simge="layers" baslikEki={<span className="tc-pys-kucuk">"örtüşebilir" bağlarda, ek ayar yok</span>}
-      sag={<Dugme simge="rotate" disabled title={`Örtüşmeyi dene: ${MOTOR_NOTU}`}>Örtüşmeyi dene</Dugme>}>
-      {acik.length > 0 && (
-        <p className="tc-pys-kucuk">Örtüşmesi açık: {acik.map((j) => (
-          <span key={j}><b className="mono">{j}</b> <button type="button" className="tc-pys-kapat" aria-label={`${j} örtüşmesini kapat`}
-            disabled title={`Kapat: ${MOTOR_NOTU}`}><Simge ad="x" boyut="k" />Kapat</button> </span>
-        ))}</p>
-      )}
-      <p className="tc-pys-kucuk">{l.length ? <>Denenecek: {l.map((s, i) => <span key={s.id}>{i ? ', ' : ''}<b className="mono">{emirNo(s.id)}</b></span>)}.</> : 'Örtüşebilir bağı olan geciken iş emri yok.'}</p>
-      <MotorNotu ne="Örtüşme her iş emrinde plan motoruyla ölçülür." />
-    </Kart>
-  );
-}
-
-export function PartiTaramasiKarti({ c, p, emirNo = (j) => j }: { c: PlanlamaCalismasi | null; p: KayitliPlan | null; emirNo?: EmirNo }) {
-  const [k, kYaz] = useState(3);
-  const baslik = 'Parti taraması';
-  const baslikEki = <span className="tc-pys-kucuk">1-{PARTI_EN_COK} parti, iş emirleri arası birleşimler</span>;
-  if (!c || !p) return <Kart baslik={baslik} simge="grid" baslikEki={baslikEki}><p className="tc-pys-kucuk">Önce plan kurulmalı.</p></Kart>;
-  const D = c.D;
-  const A = taramaKapsami(D, p, k).map((s) => { const dar = darbogaz(D, p, s.id, simdi(c)); return { s, n: taramaSecenekSayisi(s.adet, dar, partiKurali(D, s.id, dar)) }; });
-  const top = A.reduce((a, x) => a * x.n, 1);
-  return (
-    // Tarama motoru yüzlerce kez koşturur; değerlendirme sözleşmesinde yok, uç açılınca da pasif kalır.
-    <Kart baslik={baslik} simge="grid" baslikEki={baslikEki} sag={<Dugme simge="rotate" disabled title={`Tara: ${MOTOR_NOTU}`}>Tara</Dugme>}>
-      <div className="tc-pys-eb-ust">
-        <Secim etiket="En çok geciken kaç iş emri" value={String(k)} onChange={(e) => { kYaz(Number(e.target.value)); }}
-          secenekler={Array.from({ length: TARAMA_EN_COK }, (_, i) => ({ deger: String(i + 1), baslik: String(i + 1) }))} />
-      </div>
-      <p className="tc-pys-kucuk">
-        {A.length ? (
-          <>
-            {A.map(({ s, n }, i) => <span key={s.id}>{i ? ' · ' : ''}<b className="mono">{emirNo(s.id)}</b>{typeof s.ust === 'string' && s.ust ? ' yarı mamul' : ''} {s.adet} adet, {n} seçenek</span>)}
-            {'. '}
-            {A.length < 2 ? 'Tek iş emri: bütün seçenekler denenir.'
-              : `Çapraz ${sayi(top, 0)} birleşim. Önce her iş emri tek başına denenir; ölçülen hızla hepsi ${String(TAM_TARAMA_DK)} dakikaya sığıyorsa bütün birleşimler denenir, sığmıyorsa koordinat taraması yapılır: her iş emrinin bütün seçenekleri ötekiler en iyide sabitken denenir, değişiklik kalmayana kadar (en çok ${String(KOORDINAT_TUR)} tur).`}
-          </>
-        ) : 'Geciken ve bölünebilen iş emri yok.'}
-      </p>
-      <MotorNotu />
-    </Kart>
-  );
-}
-
-// ---- Terminler: malzeme termin bekleyenler (zv-termin malKart) ----
-
-const MALZEME_TON: Record<MalzemeTerminiSatiri['durum'], 'hata' | 'uyari' | 'tamam' | 'pasif' | 'bilgi'> = {
-  hizlandir: 'hata', 'plan-once-istiyor': 'uyari', ertelenebilir: 'bilgi', uygun: 'tamam', 'bagli-is-yok': 'pasif', 'siparis-yok': 'uyari',
-};
-
-const BEKLEYEN_NOTU = 'Siparişi verilmemiş satıra termin girmek siparişi o terminle verir. İleri at: işin serbest bırakılma zamanını tahmini gelişe '
-  + '(muayene dahil) taşır; plan yeniden çözülünce iş o tarihten önce başlamaz.';
-
-// Kart Malzeme satın alma planının satırlarından dolar (518 a; zv-termin sTerminler: termini girilmemiş satırlar, gerekli gelişe göre); plan
-// satırları yoksa değerlendirme ucundan. Termin ve sipariş satın almanındır: alan ve düğme yerinde pasif (222 a).
-function PlandanBekleyenler({ D, satirlar }: { D: PlanVerisi; satirlar: readonly AlimPlaniSatiri[] }) {
-  const A = terminAyari(D);
-  const mats = new Map((D.malzemeler ?? []).map((m) => [m.kod, m]));
-  const bek = satirlar.filter((x) => x.tm !== 'termin').sort((a, b) => (a.gerekli ?? 1e9) - (b.gerekli ?? 1e9));
-  const tarih = (t: number | null) => (t == null ? '—' : <span className="mono">{gunYaz(D, t)}</span>);
-  const sutunlar: Sutun<AlimPlaniSatiri>[] = [
-    { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (x) => <><b className="mono">{x.kod}</b> <span className="tc-pys-kucuk">{mats.get(x.kod)?.ad ?? ''}</span></>, csv: (x) => x.kod },
-    { anahtar: 'durum', baslik: 'Durum', hucre: (x) => <Rozet ton={DURUM_TONU[x.durum]}>{DURUM_ADI[x.durum]}</Rozet>, csv: (x) => DURUM_ADI[x.durum] },
-    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, hucre: (x) => `${sayi(x.miktar, x.miktar < 10 ? 1 : 0)} ${mats.get(x.kod)?.birim ?? ''}`.trim() },
-    { anahtar: 'gerekli', baslik: 'Gerekli geliş', kirilmaz: true, hucre: (x) => tarih(x.gerekli) },
-    { anahtar: 'referans', baslik: 'Referans termin', kirilmaz: true, hucre: (x) => {
-      const m = mats.get(x.kod); const tg = m?.tedarikGun;
-      return <>{tarih(x.etkin)}<small className="tc-pys-not">{tg == null ? 'tedarik süresi yok' : `${sayi(+tg, 0)} gün × ${sayi(katsayi(m, 'terminKat', A.katMal), 2)}`}</small></>;
-    } },
-    { anahtar: 'termin', baslik: 'Termin', hucre: (x) => <input className="tc-alan-kutu tc-pys-tarih" type="date" disabled aria-label={`${x.kod} termin`} /> },
-    { anahtar: 'siparisler', baslik: 'Siparişler', mono: true, hucre: (x) => x.isler.join(', ') },
-    { anahtar: 'islem', baslik: 'İşlem', csv: false, hucre: () => <Dugme simge="next" disabled title="Başlama tarihi Üretim emirlerinde değiştirilir">İleri at</Dugme> },
-  ];
-  return (
-    <Kart baslik="Malzeme: termin bekleyenler" simge="box">
-      <Tablo etiket="Malzeme: termin bekleyenler" sutunlar={sutunlar} satirlar={bek} satirAnahtari={(x) => `${x.tur}-${x.alimNo ?? x.isler.join(',')}-${x.kod}`} bosMesaj="Termini beklenen malzeme yok." />
-      <p className="tc-pys-kucuk">{BEKLEYEN_NOTU}</p>
-    </Kart>
-  );
-}
-
-export function MalzemeBekleyenKarti({ degerlendir, yenile, D, plandan }: {
-  degerlendir: Degerlendirici | null; yenile: () => void; D: PlanVerisi; plandan: readonly AlimPlaniSatiri[] | null | undefined;
-}) {
-  // undefined: satın alma planı okunuyor; null: plan satırı kurulamadı, liste uçtan istenir.
-  const d = useDegerlendirme<'malzeme-terminleri'>(plandan === null ? { tur: 'malzeme-terminleri' } : null, degerlendir);
-  if (plandan) return <PlandanBekleyenler D={D} satirlar={plandan} />;
-  const satirlar = d.tur === 'sonuc' ? d.cevap.sonuc.satirlar.filter((x) => x.soz == null) : [];
-  const sutunlar: Sutun<MalzemeTerminiSatiri>[] = [
-    { anahtar: 'malzeme', baslik: 'Malzeme', mono: true, hucre: (x) => x.kod },
-    { anahtar: 'durum', baslik: 'Durum', hucre: (x) => <Rozet ton={MALZEME_TON[x.durum]}>{MALZEME_DURUM_AD[x.durum]}</Rozet>, csv: (x) => MALZEME_DURUM_AD[x.durum] },
-    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, hucre: (x) => sayi(x.miktar, 0) },
-    { anahtar: 'gerekli', baslik: 'Gerekli geliş', mono: true, kirilmaz: true, hucre: (x) => gunYaz(D, x.plan) },
-    { anahtar: 'referans', baslik: 'Referans termin', mono: true, kirilmaz: true, hucre: (x) => gunYaz(D, x.enGec) },
-    { anahtar: 'termin', baslik: 'Termin', hucre: (x) => <input className="tc-alan-kutu tc-pys-tarih" type="date" disabled aria-label={`${x.kod} termin`} /> },
-    { anahtar: 'siparisler', baslik: 'Siparişler', mono: true, hucre: (x) => x.isler.join(', ') },
-    // İleri at işin başlama tarihini yazar; o tarih Üretim emirlerindendir (222 a). Yerinde, pasif.
-    { anahtar: 'islem', baslik: 'İşlem', csv: false, hucre: () => <Dugme simge="next" disabled title="Başlama tarihi Üretim emirlerinde değiştirilir">İleri at</Dugme> },
-  ];
-  return (
-    <Kart baslik="Malzeme: termin bekleyenler" simge="box">
-      <Tablo etiket="Malzeme: termin bekleyenler" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(x) => `${x.tur}-${x.satinalmaSira ?? ''}-${x.kod}`}
-        bosMesaj={d.tur === 'sonuc' ? 'Termini beklenen malzeme yok.' : 'Satın alma listesi plan motoruyla gelir.'} />
-      <p className="tc-pys-kucuk">{BEKLEYEN_NOTU}</p>
-      {!degerlendir && <MotorNotu />}
-      <DurumSatiri d={d} yenile={yenile} />
     </Kart>
   );
 }

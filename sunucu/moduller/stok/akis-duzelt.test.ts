@@ -323,6 +323,8 @@ describe('stok: akıştan düzeltme işlemi (4500 D3, gerçek PostgreSQL)', () =
   });
 
   test('T21: stok.geri-al ya da stok.transfer eksikse 403; teslimin taşımasında stok.istek eksikse 403', async () => {
+    // Önceki testin yarışında hangi istek kazanırsa kazansın ara alanda düzeltilecek parça bulunsun.
+    await tasi(yer.depo, yer.ara, '1');
     const h = await tasi(yer.depo, yer.ara, '1');
     assert.equal((await duzelt('transfersiz', h, { eylem: 'nereye', konumId: yer.istasyon })).durum, 403);
     assert.equal((await duzelt('gerialsiz', h, { eylem: 'nereye', konumId: yer.istasyon })).durum, 403);

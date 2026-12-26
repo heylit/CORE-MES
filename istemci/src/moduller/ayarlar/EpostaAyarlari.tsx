@@ -71,7 +71,7 @@ function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) =
   const istemci = useQueryClient();
   const durum = useQuery({ queryKey: ANAHTAR.durum, queryFn: () => api.get<EpostaDurumuCevabi>('/bildirimler/eposta/durum') });
   const deneme = useMutation({
-    mutationFn: () => api.post<EpostaDenemeCevabi>('/bildirimler/eposta/deneme', {}),
+    mutationFn: () => api.post<EpostaDenemeCevabi>('/bildirimler/eposta/deneme', {}, { kayitDegil: true }),
     onSuccess: (r) => {
       bildir(r.sonuc === 'gonderildi' ? 'tamam' : 'hata', r.sonuc === 'gonderildi' ? 'Deneme e-postası iş adresinize gönderildi.' : `Deneme e-postası gitmedi: ${r.neden ?? SONUC_ADI[r.sonuc]}`);
       void durum.refetch();
@@ -333,7 +333,7 @@ function SablonDuzenleyici({ hedef, icerik, olay, kullananlar, grupSayisi, sonra
     onError: (h) => { setSilinsin(false); hataVar(h); },
   });
   const deneme = useMutation({
-    mutationFn: () => api.post<EpostaDenemeCevabi>('/bildirimler/eposta/deneme', hedef.tur === 'ozel' ? { ozelSablonId: hedef.id } : { konu: hedef.tur === 'sistem' ? hedef.konu : 'genel' }),
+    mutationFn: () => api.post<EpostaDenemeCevabi>('/bildirimler/eposta/deneme', hedef.tur === 'ozel' ? { ozelSablonId: hedef.id } : { konu: hedef.tur === 'sistem' ? hedef.konu : 'genel' }, { kayitDegil: true }),
     onSuccess: (r) => { bildir(r.sonuc === 'gonderildi' ? 'tamam' : 'hata', r.sonuc === 'gonderildi' ? 'Kayıtlı şablonla deneme e-postası gönderildi.' : `Deneme gitmedi: ${r.neden ?? SONUC_ADI[r.sonuc]}`); },
     onError: (h) => { bildir('hata', hataIletisi(h, 'Deneme e-postası gönderilemedi.')); },
   });

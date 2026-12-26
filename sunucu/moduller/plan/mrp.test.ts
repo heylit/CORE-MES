@@ -47,6 +47,14 @@ describe('plan (gerçek PostgreSQL): MRP ihtiyaç raporu', () => {
     assert.deepEqual([yalniz.stokGorunur, yalniz.satinAlmaGorunur], [false, false]);
     const ys = yalniz.satirlar.find((x) => x.malzeme.id === hamM)!;
     assert.deepEqual([ys.brut, ys.serbest, ys.acikSiparis, ys.net, ys.emniyetPayi], [5, null, null, null, null]);
+    // 5221: fasondan dönecek miktar stok ve satın almayı birlikte ister; yalnız satın almayı gören görmez.
+    const saRol = (await ortam!.sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('test_mrp_sa', 'test_mrp_sa') RETURNING id"))!.id;
+    await ortam!.sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'plan.planlama-oku'), ($1, 'satin-alma.oku')", [saRol]);
+    await kisiEkle('mrpsa', saRol);
+    const sa = await tamam<MrpIhtiyaciCevabi>(await girisCerezi('mrpsa'), 'GET', yol);
+    const ss = sa.satirlar.find((x) => x.malzeme.id === hamM)!;
+    assert.deepEqual([sa.stokGorunur, sa.satinAlmaGorunur, ss.acikSiparis !== null, ss.net, ss.fasondan], [false, true, true, null, null]);
+    assert.equal(s(hamM).fasondan, 0);
     assert.equal((await istek(c.operator, 'GET', yol)).statusCode, 403);
     assert.equal((await istek('', 'GET', yol)).statusCode, 401);
   });
@@ -208,6 +216,49 @@ describe('plan (gerçek PostgreSQL): MRP ihtiyaç raporu', () => {
     assert.equal(await durumla("UPDATE uretim_emri SET durum = 'bitti', iptal = NULL, baslama = now(), bitis = now(), saglam_adet = 4 WHERE id = $1"), 10, 'T12/U1: kapanmış arz değil');
     await ortam!.sahip.sorgu("UPDATE uretim_emri SET durum = 'planli', baslama = NULL, bitis = NULL, saglam_adet = NULL WHERE id = $1", [emir]);
     assert.equal(await durumla('UPDATE uretim_emri SET ust_kayit = true WHERE id = $1'), 10, 'T6: üst kayıt arz değil, talebi de yok (partiler sayılır)');
+  });
+  // 5221 (K1, K8, K11, K12, K13): son adımı fason olan YM emrinin çıktısı, teslimi ne olursa olsun ihtiyacı kapatır; hammadde bir kez istenir.
+  test('son adımı fason YM emri: teslim boş, erken ve geçken hammadde 10 (20 değil); ağaçtaki ara YM\'de de; iptal son adımda içerideki adıma bakılır (5221)', async () => {
+    const ham = await kartAc('hammadde');
+    const b = await kartAc('yarimamul');
+    const bRota = await yururlugeAlinmisRota(b, [
+      yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 1, fireYuzde: 0 }] }),
+      yeniAdim({ ad: 'Deneme kaplama', kaynak: { tur: 'fason', id: null }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, bilesenler: [] }),
+    ]);
+    const projeId = durum().denemeProjeId;
+    const kullanan = async (malzemeId: number, teslim: string | null) => {
+      const rev = await yururlugeAlinmisRota(await kartAc('mamul'), [yeniAdim({ bilesenler: [{ malzemeId, miktar: 1, fireYuzde: 0 }] })]);
+      return tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { projeId, adet: 10, teslim });
+    };
+    const emirNo = async (isEmriId: number) => (await durum().ortam!.sahip.tek<{ u: number }>('SELECT uretim_emri_id AS u FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.u;
+    const oku = async () => (await tamam<MrpIhtiyaciCevabi>(c.planlama, 'GET', yol)).satirlar;
+    const satir = async (id: number) => (await oku()).find((x) => x.malzeme.id === id);
+    const isi = await kullanan(b, null);
+    const [ilkIs] = isi.isEmriIdleri;
+    // Başlamış işin tüketim günü bellidir: teslimi sorulan arz geçken ya da boşken düşmezdi.
+    await durum().ortam!.sahip.sorgu("UPDATE uretim_emri SET durum = 'basladi', baslama = now() WHERE id = $1", [await emirNo(ilkIs!)]);
+    assert.equal((await satir(ham))?.brut, 10, 'YM emri yokken ağaçtan 10');
+    const ym = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${bRota}/emre-kopyala`, { projeId, adet: 10, teslim: null });
+    const ymEmri = await emirNo(ym.isEmriIdleri[0]!);
+    for (const teslim of [null, '2020-01-02', '2099-01-20']) {
+      await durum().ortam!.sahip.sorgu('UPDATE uretim_emri SET teslim = $2 WHERE id = $1', [ymEmri, teslim]);
+      const s = (await satir(b))!;
+      assert.deepEqual([(await satir(ham))?.brut, s.fasondan, s.eksikTarihi, s.acildi], [10, 10, null, false], String(teslim));
+    }
+    const m = await tamam<MrpIhtiyaciCevabi>(await girisCerezi('mrpokur'), 'GET', yol);
+    assert.equal(m.satirlar.find((x) => x.malzeme.id === b)?.fasondan, null, 'stok ve satın alma görmeyende düşen miktar yok');
+
+    await durum().ortam!.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [ym.isEmriIdleri[1]]);
+    assert.deepEqual([(await satir(ham))?.brut, (await satir(b))?.fasondan], [20, 0], 'K8: son fason iptal, içerideki adımın 2099 günü yetişmez');
+    await durum().ortam!.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'bekliyor', baslama = NULL, bitis = NULL WHERE id = $1", [ym.isEmriIdleri[1]]);
+    await durum().ortam!.sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [await emirNo(ilkIs!)]);
+
+    const a = await kartAc('yarimamul');
+    await yururlugeAlinmisRota(a, [yeniAdim({ bilesenler: [{ malzemeId: b, miktar: 1, fireYuzde: 0 }] })]);
+    await kullanan(a, null);
+    assert.equal((await satir(ham))?.brut, 10, 'K12: B ağaçta ara düğüm, fasondaki 10 açılmaz');
+    await durum().ortam!.sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [ymEmri]);
+    assert.equal((await satir(ham))?.brut, 10, 'K11: iptal emir arz değil; ağaçtan 10');
   });
   // 4498 D1 (Risk B1, Test eksik 1): ağaçtaki ara yarı mamulün (mamul > A > B > HAM) ayrı açık emri ağaçta arzdır: B emri varken HAM
   // A'nın ağacından yeniden açılmaz. Emrin son kök adımı iptalse arz bir önceki adımın sağlamıyla düşer (Test eksik 2).

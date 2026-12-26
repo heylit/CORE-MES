@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import type { PlanVerisi } from '../tipler.ts';
 import { tedarikTerminiSatirlari, type AlimPlaniSatiri } from './kurallar.ts';
-import { TedarikTerminiKarti } from './TedarikTermini.tsx';
+import { TerminGirdisi } from './TedarikTermini.tsx';
 
 // 533 a, 534 1 a, 554 a: malzeme başına tedarik termini satırı; yazılan Satın Alma'nın ucudur. Veri uydurmadır.
 const G = 24;
@@ -32,25 +32,19 @@ describe('tedarik termini satırı', () => {
     ]);
   });
 
-  it('yazar termini Satın Alma ucuna sürümle yazar ve yeniden okur; yazmayan yalnız görür', async () => {
+  it('termin Satın Alma ucuna sürümle yazılır ve yeniden okunur; kutudan çıkmadan yazılmaz', async () => {
     const istekler: { yol: string; govde: unknown }[] = [];
     vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
       istekler.push({ yol: adres.replace(/^\/api/, ''), govde: typeof istek?.body === 'string' ? JSON.parse(istek.body) as unknown : undefined });
       return json(200, { termin: {} });
     }));
     const yenile = vi.fn();
-    render(<BildirimSaglayici><TedarikTerminiKarti D={D} l={L} taban={0} yazar yenile={yenile} /></BildirimSaglayici>);
-    const tablo = screen.getByRole('table', { name: 'Tedarik terminleri' });
-    expect(within(tablo).queryByLabelText('EL-1 tedarik termini')).toBeNull();
-    const kutu = within(tablo).getByLabelText('11 tedarik termini');
+    render(<BildirimSaglayici><TerminGirdisi x={tedarikTerminiSatirlari(D, L)[0]!} yenile={yenile} /></BildirimSaglayici>);
+    const kutu = screen.getByLabelText('11 tedarik termini');
     fireEvent.change(kutu, { target: { value: '2026-01-12' } });
     expect(istekler).toEqual([]);
     fireEvent.blur(kutu);
     await waitFor(() => { expect(yenile).toHaveBeenCalled(); });
     expect(istekler).toEqual([{ yol: '/satin-alma-tedarik-terminleri/kaydet', govde: { malzemeNo: 11, termin: '2026-01-12', aciklama: 'Deneme not', surum: 3 } }]);
-    cleanup();
-    render(<BildirimSaglayici><TedarikTerminiKarti D={D} l={L} taban={0} yazar={false} yenile={yenile} /></BildirimSaglayici>);
-    expect(screen.queryByLabelText('11 tedarik termini')).toBeNull();
-    expect(screen.getByText('09.01.2026')).toBeTruthy();
   });
 });

@@ -4,10 +4,10 @@ import type { PlanlamaCalismasi } from '../tipler.ts';
 // Uydurma çalışma: başlangıç 2026-10-19 Pazartesi 00:00, şimdi 08:00. Hafta içi V1 (08-16) açık, V2 (16-24) kapalı; hafta sonu kapalı.
 // 1 ve 2 aynı gruptadır, 3 grupsuzdur, kisi-5 kişinin el tezgâhıdır. S1 pazartesi 1'i tam, salı yarım doldurur; S2 salı 2'de; S3 plana alınmadı.
 const V = [{ id: 'V1', ad: 'Gündüz', bas: '08:00', bit: '16:00', molalar: [] }, { id: 'V2', ad: 'Akşam', bas: '16:00', bit: '00:00', molalar: [] }];
-export function calismaDegeri({ ekMesai = [], plan = true, vardiyaTek = false }: { ekMesai?: readonly { m: string; gun: number; vardiya: string }[]; plan?: boolean; vardiyaTek?: boolean } = {}): Record<string, unknown> {
+export function calismaDegeri({ ekMesai = [], plan = true, vardiyaTek = false, ufukGun }: { ekMesai?: readonly { m: string; gun: number; vardiya: string }[]; plan?: boolean; vardiyaTek?: boolean; ufukGun?: number } = {}): Record<string, unknown> {
   const op = (job: string, m: string, S: number, C: number) => ({ job, m, S, C, run: C - S });
   return {
-    surum: 2, dataVer: 3, simdi: 8, ekMesai: [...ekMesai],
+    surum: 2, dataVer: 3, simdi: 8, ekMesai: [...ekMesai], ...(ufukGun === undefined ? {} : { w: { ufukGun } }),
     D: {
       meta: { baslangic: '2026-10-19' }, vardiyalar: vardiyaTek ? V.slice(0, 1) : V, calismaGunleri: { pzt: ['V1'], sal: ['V1'], car: ['V1'], per: ['V1'], cum: ['V1'], cmt: [], paz: [] }, tatiller: [],
       personel: [{ id: 'P1', ad: 'ORNEK Operatör', vardiya: 'V1', gruplar: ['torna'] }],

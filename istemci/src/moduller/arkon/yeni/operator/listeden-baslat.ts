@@ -48,6 +48,8 @@ export function useListedenBaslat({ o, isler, okundu, pencereAcik, soruluyor, ac
     ekranaAl(donulecek);
     say(`${s.no} başlamadı · ${isler[donulecek]!.no} çalışıyor`, 'alert', 'hold');
   };
+  // Başlatmanın yazıldığı an ile yeni çizim arasına düşen yoklama vazgeçme sayılmaz.
+  const yazilan = useRef<Suren | null>(null);
   const birakRef = useRef(birak);
   birakRef.current = birak;
   const soruluyorRef = useRef(soruluyor);
@@ -70,7 +72,7 @@ export function useListedenBaslat({ o, isler, okundu, pencereAcik, soruluyor, ac
   const bosta = suren !== null && suren.asama === 'soruluyor' && !pencereAcik;
   useEffect(() => {
     if (!bosta) return undefined;
-    const t = setInterval(() => { if (!soruluyorRef.current()) birakRef.current(suren); }, VAZGEC_BEKLEME_MS);
+    const t = setInterval(() => { if (!soruluyorRef.current() && yazilan.current !== suren) birakRef.current(suren); }, VAZGEC_BEKLEME_MS);
     return () => { clearInterval(t); };
   }, [bosta, suren]);
   return {
@@ -81,6 +83,7 @@ export function useListedenBaslat({ o, isler, okundu, pencereAcik, soruluyor, ac
     // Başlatma yazılırken çağrılır: durdurulacak işlerden hâlâ çalışanlar.
     yazildi: (is: string): Is[] => {
       if (suren === null || suren.is !== is) return [];
+      yazilan.current = suren;
       surenYaz(null);
       return isler.filter((x) => suren.durdur.includes(siraAnahtari(x)) && x.state === 'running');
     },

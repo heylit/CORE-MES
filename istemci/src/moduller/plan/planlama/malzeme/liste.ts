@@ -8,7 +8,7 @@ const ESIK = 1e-9;
 export type ListeDurumu = 'gecti' | 'eksik' | 'verilmeli' | 'terminsiz' | 'geliyor' | 'stokta';
 export type ListeTonu = 'hata' | 'uyari' | 'tamam' | 'bilgi';
 export const LISTE_DURUMLARI: readonly (readonly [ListeDurumu, string, ListeTonu])[] = [
-  ['gecti', 'Sipariş günü geçti', 'hata'], ['eksik', 'Eksik', 'hata'], ['verilmeli', 'Sipariş verilmeli', 'uyari'],
+  ['gecti', 'Satın alma günü geçti', 'hata'], ['eksik', 'Eksik', 'hata'], ['verilmeli', 'Satın alınmalı', 'uyari'],
   ['terminsiz', 'Termin yok', 'uyari'], ['geliyor', 'Geliyor', 'bilgi'], ['stokta', 'Stokta', 'tamam'],
 ];
 export const LISTE_ADI = Object.fromEntries(LISTE_DURUMLARI.map(([d, ad]) => [d, ad])) as Record<ListeDurumu, string>;

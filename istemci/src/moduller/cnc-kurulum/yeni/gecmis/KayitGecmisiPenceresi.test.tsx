@@ -50,6 +50,17 @@ describe('Kayıt geçmişi penceresi (CNC-7 a)', () => {
     ]);
   });
 
+  it('5237: gösterilecek kaydı seçmek yazı değildir, kapatırken sorulmaz', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => new Response(JSON.stringify(CEVAP(new URL(adres, 'http://x').searchParams.get('anahtar') ?? '')), { status: 200 })));
+    const kapat = vi.fn();
+    render(<KayitGecmisiPenceresi kapat={kapat} />);
+    const pencere = await screen.findByRole('dialog', { name: 'Kayıt geçmişi' });
+    await within(pencere).findByRole('note');
+    fireEvent.input(within(pencere).getByLabelText('Kayıt'), { target: { value: 'cnc-kurulum-motoru.emir.is-emri.7' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kapat' }));
+    expect(kapat).toHaveBeenCalledOnce();
+  });
+
   it('okuma hatasında hata ve yeniden dene görünür', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ kod: 'YETKI_YOK', mesaj: 'Yetkiniz yok.' }), { status: 403 })));
     render(<KayitGecmisiPenceresi kapat={() => undefined} />);

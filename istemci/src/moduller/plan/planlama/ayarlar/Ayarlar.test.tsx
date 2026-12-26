@@ -44,12 +44,12 @@ describe('Ayarlar ve raporlar', () => {
     expect(await screen.findByLabelText(/Arıza payı ve termin tamponu/, {}, BEKLE)).toBeTruthy();
   }, 30000);
 
-  it('dar ekranda önce yalnız liste, seçince yalnız yer; "Bütün ayarlar" listeye döner ve odak son maddededir', async () => {
+  it('dar ekranda önce yalnız liste, seçince yalnız yer; "Listeye dön" listeye döner ve odak son maddededir', async () => {
     genisYap(false); sunucuKur(YONETICI, [CALISMA_KAYDI]); ac('/plan/ayarlar');
     fireEvent.click(within(await liste()).getByRole('link', { name: /^Takvim ve duruşlar/ }));
     await waitFor(() => { expect(acikYer()).toBe('takvim'); });
     expect(screen.queryByRole('navigation', { name: 'Ayarlar ve raporlar' })).toBeNull();
-    fireEvent.click(screen.getByRole('link', { name: 'Bütün ayarlar' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Listeye dön' }));
     const n = await liste(); expect(acikYer()).toBeNull();
     await waitFor(() => { expect(document.activeElement).toBe(within(n).getByRole('link', { name: /^Takvim ve duruşlar/ })); });
   }, 30000);

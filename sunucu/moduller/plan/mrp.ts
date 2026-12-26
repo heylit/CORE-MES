@@ -7,9 +7,9 @@ import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { revizyonParalelOplari, urunAgaci, yururluktekiRevizyonId } from '../rota/disari.ts';
 import { malzemeGelisTarihleri } from '../satin-alma/disari.ts';
-import { artanIhtiyacParcalari, girisKontroluBekleyenleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
+import { artanIhtiyacParcalari, emirlerinSerbestHareketleri, fasonGkkDurumu, girisKontroluBekleyenleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
 import { acikEmirCiktilari, acikEmirlerVeUstler, emirAdimlari, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
-import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, emirlerinParalelOplari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type HazirLot, type LotAdayEmri, type MrpGirdisi, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
+import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, dagitimCiktisi, emirlerinParalelOplari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type CiktiSatiri, type HazirLot, type LotAdayEmri, type MrpGirdisi, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
 
 // Stok ve satın almanın kendi okuma uçlarındaki işlemler (stok/uclar.ts OKUMA, satin-alma/uclar.ts).
@@ -19,7 +19,21 @@ const birini = (k: Kullanici, l: readonly Islem[]) => l.some((i) => islemVarMi(k
 
 // 4498 D1: açık emirlerin kalan çıktısı arzdır; günü canlı plandaki son adımın bitişidir (bölünmüş adımda en geç parça).
 export async function uretimArzlariOku(db: Db, malzemeNolar: readonly number[], yerler: readonly { isEmriId: number; bitis: Date }[]) {
-  return uretimArzlari(await acikEmirCiktilari(db, malzemeNolar), sonBitisler(yerler));
+  const satirlar: CiktiSatiri[] = [];
+  const ciktilar = await acikEmirCiktilari(db, malzemeNolar);
+  const emirler = ciktilar.flatMap((x) => (x.fason === null ? [] : [...x.fason.uyeler, ...(x.fason.dagitim?.uyeler ?? []).map((u) => u.id)]));
+  const hareketler = await emirlerinSerbestHareketleri(db, emirler, malzemeNolar);
+  const dagitimlar = new Map<number, number>();
+  for (const { fason, ...x } of ciktilar) {
+    if (fason === null) { satirlar.push({ ...x, fason }); continue; }
+    const { isEmriId, uyeler, dagitim, ...f } = fason;
+    const kendi = hareketler.filter((h) => h.malzemeId === x.malzemeNo);
+    const gkk = isEmriId === null || f.donenSaglam === 0 ? null : await fasonGkkDurumu(db, isEmriId);
+    const red = Math.min(gkk?.redAdet ?? 0, f.donenSaglam);
+    satirlar.push({ ...x, fason: { ...f, kayip: f.kayip + red, donenSaglam: f.donenSaglam - red, kararBekleyen: gkk?.bekleyenAdet ?? 0, serbest: kendi.reduce((t, h) => (uyeler.includes(h.emirId) ? t + h.net : t), 0), dagitim: dagitim?.kok ?? null } });
+    if (dagitim !== null) dagitimlar.set(dagitim.kok, dagitimCiktisi(dagitim.uyeler, new Map(kendi.map((h) => [h.emirId, h]))));
+  }
+  return uretimArzlari(satirlar, sonBitisler(yerler), dagitimlar);
 }
 
 // 1542 a: açılacak ürünün ağacı bu miktarla okunur, birim başına yaprak miktarına çevrilir. 4498 D1: ara yarı mamulün açık emri
@@ -179,6 +193,8 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
     urunsuzEmir: emirler.filter((e) => (ihtiyaclar.get(e.id) ?? []).length === 0).length,
     satirlar: satirlar.map(({ malzemeNo, acilanlar, hazirLotlar, ...x }) => ({
       ...x,
+      // Stok yok sayılan hesapta düşen miktar gerçek değildir.
+      fasondan: stokGorunur ? x.fasondan : null,
       hazirLotlar: hazirLotlar.map(({ dugumMalzemeId, ...h }) => ({ ...h, dugum: dugumMalzemeId === null ? null : { id: dugumMalzemeId, kod: kart(dugumMalzemeId)?.kod ?? null } })),
       revizyon: revizyonlar.get(malzemeNo) ?? null,
       malzeme: { id: malzemeNo, kod: kart(malzemeNo)?.kod ?? null, ad: kart(malzemeNo)?.ad ?? null, tur: kart(malzemeNo)?.tur ?? null, birim: kart(malzemeNo)?.birim ?? null },

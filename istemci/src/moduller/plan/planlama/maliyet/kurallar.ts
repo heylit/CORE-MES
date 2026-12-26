@@ -74,10 +74,6 @@ export function isoGun(D: PlanVerisi, g: number): string {
   const d = tarihOf(D, g * 24);
   return d === null ? '' : `${String(d.getUTCFullYear())}-${iki(d.getUTCMonth() + 1)}-${iki(d.getUTCDate())}`;
 }
-export function isoSaat(D: PlanVerisi, t: number): string {
-  const d = tarihOf(D, t);
-  return d === null ? '' : `${isoGun(D, Math.floor(t / 24))} ${iki(d.getUTCHours())}:${iki(d.getUTCMinutes())}`;
-}
 export function gunNo(D: PlanVerisi, iso: string): number | null { const t = saatOku(D, iso); return t === null ? null : Math.floor(t / 24); }
 export function haftaGunu(D: PlanVerisi, g: number): GunAnahtari {
   const d = tarihOf(D, g * 24);
@@ -244,6 +240,11 @@ export function ekMesailer(c: Pick<PlanlamaCalismasi, 'ekMesai'>): EkMesai[] {
 // 3921-10: ek mesai makine tezgâhına açılır. Kişinin el tezgâhı (kisi-) plan taslağına yazılamaz (sunucu planlama-kurallar.ts
 // calismaEkMesaisi sayı olmayan kimliği atlar); kişinin fazla mesaisi vardiya ve devamdan gelir.
 export const ekMesaiTezgahiMi = (id: string): boolean => !id.startsWith('kisi-');
+// Grubun kaynakları kişiyi de taşır: "1 tezgâh, 1 kişi".
+export function kaynakSayisi(l: readonly { id: string }[]): string {
+  const t = l.filter((x) => ekMesaiTezgahiMi(x.id)).length; const k = l.length - t;
+  return [t > 0 ? `${String(t)} tezgâh` : '', k > 0 ? `${String(k)} kişi` : ''].filter(Boolean).join(', ');
+}
 export const O_GUN_VARDIYA_YOK = 'Bu vardiya o gün yok; vardiya düzeni o tarihte değişiyor.';
 export const EK_MESAI_KISIYE_YOK = 'Ek mesai makine tezgâhına açılır; kişinin fazla mesaisi Vardiya\'dan girilir.';
 

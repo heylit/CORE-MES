@@ -23,7 +23,7 @@ type Gosterim = 'tuketim' | 'kalan' | 'eksik';
 const GOSTERIMLER: readonly [Gosterim, string][] = [['tuketim', 'Tüketim'], ['kalan', 'Kalan stok'], ['eksik', 'Eksik']];
 type Kisayol = 'ufuk' | 'hafta' | 'ay' | null;
 type Suzgec = 'hepsi' | 'eksik' | 'gecti' | 'gelen' | 'yeter';
-const SUZGECLER: readonly [Suzgec, string][] = [['hepsi', 'Tümü'], ['eksik', 'Stok yetmeyen'], ['gecti', 'Sipariş günü geçti'], ['gelen', 'Siparişi gelen'], ['yeter', 'Yetiyor']];
+const SUZGECLER: readonly [Suzgec, string][] = [['hepsi', 'Tümü'], ['eksik', 'Stok yetmeyen'], ['gecti', 'Satın alma günü geçti'], ['gelen', 'Yolda'], ['yeter', 'Yetiyor']];
 const GUN_MS = 24;
 
 export interface KartBilgisi { kod: string | null; birim: string | null }
@@ -285,7 +285,7 @@ export function TopluPlan({ satirlar, taban, simdi, dar, orta, stok, yolda, malz
                         const x = hucre(s, h, gel);
                         return (
                           <td key={c.bas} data-baslik={kolonAdi(i)} data-ton={x.ton} className="tc-pyz-tp-gun">
-                            {x.ana}{siparisGunuMu(s.kod, c) && <span className="tc-pyz-tp-ps" role="img" aria-label="En geç sipariş günü" title="En geç sipariş günü"><Simge ad="clock" boyut="k" /></span>}
+                            {x.ana}{siparisGunuMu(s.kod, c) && <span className="tc-pyz-tp-ps" role="img" aria-label="En geç satın alma günü" title="En geç satın alma günü"><Simge ad="clock" boyut="k" /></span>}
                             {x.alt && <small>{x.alt}</small>}
                           </td>
                         );
@@ -306,13 +306,17 @@ export function TopluPlan({ satirlar, taban, simdi, dar, orta, stok, yolda, malz
             </table>
           </div>
         )}
-      {!dar && gorunen.length > 0 && <p className="tc-pyz-tp-not">{`Aralıkta ${String(kolonlar.length)} sütun var; sığmayanlar için tabloyu sağa kaydırın. "Toplam tüketim" ve satırdaki "eksik" toplamı, görünmeyen günleri de içeren bütün aralıktır.`}</p>}
-      <p className="tc-pyz-tp-not">
-        {talepler === null && <span data-ton="uyari">Açık talepler okunamadı (yetki yok ya da uç yanıt vermedi); eksikten düşülmedi. </span>}
-        Eksik: stokla ve açık siparişle karşılanmayan, açık talep düşülmüş miktar; stok tarihe göre en erken işlere ayrılır, bu yüzden stoğu olan malzeme de erken günde eksik görünebilir. Saat simgesi en geç sipariş gününü gösterir. Süzgeç sayıları toplanmaz: bir malzeme birden çok süzgeçte
-        sayılabilir. Talebi topla: seçili malzemelerin aralıktaki eksiği günlük, haftalık, aylık, her N günde bir ya da tek teslim olarak kaleme döner; teslim tarihi grubun ilk eksik günüdür;
-        talep formu dolu açılır, gönderilene kadar satın almaya gitmez. {tablo.gunler.length > kolonlar.length ? 'Uzun aralıkta sütunlar haftalık toplanır.' : ''}
-      </p>
+      {talepler === null && <p className="tc-pyz-tp-not"><span data-ton="uyari">Açık talepler okunamadı; eksikten düşülmedi.</span></p>}
+      <details className="tc-pyz-tp-not"><summary>Bu tablo nasıl okunur?</summary>
+        <ul>
+          <li>Eksik: stokla, yoldaki satın alma siparişiyle ve açık taleple karşılanmayan miktar. Stok önce en erken işlere ayrılır; stoğu olan malzeme de erken bir günde eksik görünebilir.</li>
+          <li>Saat simgesi en geç satın alma gününü gösterir.</li>
+          <li>Bir malzeme birden çok süzgeçte sayılabilir.</li>
+          <li>Talebi topla: seçili malzemelerin eksiği günlük, haftalık, aylık, her N günde bir ya da tek teslim olarak kaleme döner; teslim günü grubun ilk eksik günüdür. Form dolu açılır, gönderilene kadar satın almaya gitmez.</li>
+          {!dar && <li>Sığmayan günler için tabloyu sağa kaydırın; "Toplam tüketim" ve satırdaki "eksik", görünmeyen günleri de sayar.</li>}
+          {tablo.gunler.length > kolonlar.length && <li>Uzun aralıkta sütunlar haftalık toplanır.</li>}
+        </ul>
+      </details>
       {talepAcar && !topluYok && secilenler.length > 0 && (
         <div className="tc-pyz-tp-serit" data-dar={dar ? '' : undefined} role="region" aria-label="Toplu talep">
           <span>{dar ? `${String(secilenler.length)} malzeme · ${String(kalemSayisi)} kalem` : `${String(secilenler.length)} malzeme · ${String(kalemSayisi)} kalem (${TOPLU_DUZENLER.find((d) => d[0] === duzen)?.[1].toLocaleLowerCase('tr-TR') ?? ''})`}</span>

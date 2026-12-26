@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { SatinAlmaOzetiCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: ortak arayüz önce (talep kartları onu ithal eder, o da ana sayfa kartlarını yükler).
 import '../../ortak/arayuz/index.ts';
 import { anaSayfaKartlari } from './ana-sayfa.tsx';
+import { miniPanolar } from './mini-pano.tsx';
 
 const PANO = ['satin-alma-onay-bekleyen', 'satin-alma-acik-talep', 'satin-alma-teslim-bekleyen', 'satin-alma-acik-siparis'];
 const PANO_2425 = { gecikenTeslim: null, buHaftaGelecekTeslim: null, siparisVerilecek: null, kararVerilecek: null, ihtiyaciGecen: null, gecikenEnEskiGun: null, ihtiyaciGecenEnEskiGun: null };
@@ -94,6 +95,7 @@ describe('Satın alma pano kartları (#489)', () => {
     const K = anaSayfaKartlari.find((x) => x.anahtar === 'satin-alma-yonetim-akis')!.ekran;
     vi.stubGlobal('fetch', vi.fn(async () => json(200, { ...PANO_2425, onayBekleyen: 2, acikTalep: null, teslimBekleyenSatir: 5, acikSiparis: 3, acikSiparisTutari: null } satisfies SatinAlmaOzetiCevabi)));
     const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    istemci.setQueryData(['oturum'], { id: 7, ad: 'ORN Kişi', islemler: ['satin-alma.oku', 'satin-alma.talep-ac'] });
     render(<QueryClientProvider client={istemci}><MemoryRouter><K /></MemoryRouter></QueryClientProvider>);
     const tablo = await screen.findByRole('table', { name: 'Tedarik akışı' });
     expect([...tablo.querySelectorAll('tr')].map((r) => r.textContent)).toEqual(['Açık talepVeri yok', 'Onay bekleyen2', 'Açık sipariş3', 'Teslim bekleyen satır5']);
@@ -102,5 +104,27 @@ describe('Satın alma pano kartları (#489)', () => {
     expect(adimlar.map((a) => a.hasAttribute('data-dikkat'))).toEqual([false, true, false, false]);
     // 4417 T8: akış talepten başlar; Talepler'e gider.
     expect([...document.querySelectorAll('a[href^="/satin-alma"]')].map((a) => a.getAttribute('href'))).toEqual(['/satin-alma/talepler']);
+  });
+
+  it('4921: talep açamayan okuyanın tedarik akışı ve mini panosu Talepler\'e değil Siparişler\'e gider', async () => {
+    const K = anaSayfaKartlari.find((x) => x.anahtar === 'satin-alma-yonetim-akis')!.ekran;
+    const M = miniPanolar[0]!.ekran;
+    const Yer = () => <output aria-label="Yer">{useLocation().pathname + useLocation().search}</output>;
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, { ...PANO_2425, onayBekleyen: 2, acikTalep: 1, teslimBekleyenSatir: 5, acikSiparis: 3, acikSiparisTutari: null } satisfies SatinAlmaOzetiCevabi)));
+    const ac = (islemler: string[]) => {
+      const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      istemci.setQueryData(['oturum'], { id: 7, ad: 'ORN Kişi', islemler });
+      render(<QueryClientProvider client={istemci}><MemoryRouter><K /><M /><Yer /></MemoryRouter></QueryClientProvider>);
+    };
+    const basinca = (ad: RegExp) => { fireEvent.click(screen.getByRole('button', { name: ad })); return screen.getByRole('status', { name: 'Yer' }).textContent; };
+    ac(['satin-alma.oku']);
+    await screen.findByRole('table', { name: 'Tedarik akışı' });
+    expect(document.querySelector('a[href^="/satin-alma"]')?.getAttribute('href')).toBe('/satin-alma/siparisler');
+    expect([basinca(/Geciken teslim/), basinca(/Bu hafta gelecek/), basinca(/Sipariş verilecek/)])
+      .toEqual(['/satin-alma/siparisler?durum=geciken', '/satin-alma/siparisler?durum=hafta', '/satin-alma/siparisler']);
+    cleanup();
+    ac(['satin-alma.oku', 'satin-alma.talep-ac']);
+    await screen.findByRole('table', { name: 'Tedarik akışı' });
+    expect([basinca(/Geciken teslim/), basinca(/Sipariş verilecek/)]).toEqual(['/satin-alma/siparisler?durum=geciken', '/satin-alma/talepler']);
   });
 });

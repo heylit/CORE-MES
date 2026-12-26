@@ -8,7 +8,7 @@ ADR 0019. Rol senaryolarını gün döngüsüyle, aynı anda koşturur; sonucu d
 3. `npm run robot`. Koşu klasörü ekrana yazılır.
 4. `node ekran-testleri/benzetim/rapor.ts <sonuç kökü ya da koşu klasörü>`: her türün son koşusunun tablosu. Biri yeşil değilse çıkış kodu 1. Hata çıktısına panonun okuduğu iki tek satır basar: `tur-ozeti` ve istek kaydı varsa `tur-kapsami` (`tur-ozeti.ts`).
 
-Her gece ana dalda bütün turlar, ana dala giren her paketten sonra kısa tur (tıklayan operatörün altı senaryosu) kendiliğinden koşar
+Her gece ana dalda bütün turlar, ana dala giren her paketten sonra kısa tur (tıklayan operatörün altı senaryosu ve terminal gösteriminin adımları) kendiliğinden koşar
 (`.github/workflows/test-gecesi.yml`); GitHub'da "Run workflow" ile tur seçilerek elle de başlar. Hiçbiri birleştirmeyi durdurmaz.
 Turlar ayrı veritabanında yan yana koşar: robot, tıklayan operatör (`tiklama/`), hata yapan insan ve sayfa yerleşimi
 (`tiklama-hata/`), telefon ve tablet (`telefon/`), zorlama ve denetçinin sınavı (`zorlama/`). Yerleşim ölçüsü şunları görmez: kabında kesilen düğme, ortası açık yarı örtülü
@@ -17,6 +17,7 @@ düğme, yazı üstüne yazı, açık pencerenin kendi taşması.
 Zorlama rastgele iş dizilerini, yarıda kesilen ve aynı anda gelen komutları dener; hata veren diziyi kısaltıp koşu klasörüne yazar. Yinelemek için
 `node ekran-testleri/benzetim/zorlama/zorla.ts dizi <tohum>`. Her diziyi veritabanının kopyasında koşar; yerelde `TMIV2_ROBOT_VT_KURUCU_PAROLASI` ister.
 Sevk dizileri işi bitmiş fabrikadan başlar, sevk sürerken siparişi değiştirir; yinelemesi `dizi sevk-<tohum>`.
+Alış dizileri malı beklenen siparişlerle başlar: eksik ve fazla gelen mal, giriş kontrolü, ret ve iade; yinelemesi `dizi alis-<tohum>`.
 Aynı veritabanı kümesinde aynı anda tek zorlama koşusu olur: kopyaların adı sabittir, ikinci koşu birincininkini siler.
 
 SmartES ve Logo senaryoları kendi taklidini açar; `TMIV2_SMARTES_ADRESI`, `TMIV2_LOGO_KOPRU_ADRESI` ve `TMIV2_LOGO_KOPRU_ANAHTARI` tanımlı

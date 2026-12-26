@@ -36,3 +36,19 @@ export async function malzemeKalani(db: Db, kullanici: Kullanici): Promise<Malze
     }])),
   };
 }
+
+// Motorun gördüğü kalan: yalnız malzemesi verilmiş emirler ve verilen malzemeler; ötekilerin planı değişmez. Motor okuyucusu ekranın gördüğünden
+// bağımsızdır: miktar cevaba girmez, plan yalnız işin ne kadar malzeme beklediğini bilir.
+export async function motorMalzemeKalani(db: Db, idler: readonly number[]): Promise<Record<string, { kod: string; dugum: string | null; opNo: number; kalan: number }[]>> {
+  const verilenler = new Map<number, Map<number, number>>();
+  for (const v of await ihtiyacaVerilen(db, idler)) if (Number(v.miktar) > 0) verilenler.set(v.emirId, (verilenler.get(v.emirId) ?? new Map<number, number>()).set(v.malzemeId, Number(v.miktar)));
+  if (verilenler.size === 0) return {};
+  const verilmis = [...verilenler.keys()];
+  const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, verilmis);
+  const dugumler = await emirlerinDugumleri(db, verilmis);
+  return Object.fromEntries([...verilenler].map(([id, verilen]) => [String(id),
+    kalanIhtiyac((ihtiyaclar.get(id) ?? []).filter((x) => verilen.has(x.malzemeNo)), verilen).map((x) => {
+      const yol = dugumler.get(id)?.get(x.opNo)?.dugum ?? '0';
+      return { kod: String(x.malzemeNo), dugum: yol === '0' ? null : yol, opNo: x.opNo, kalan: x.kalan };
+    })]));
+}

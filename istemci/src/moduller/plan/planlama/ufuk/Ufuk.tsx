@@ -121,7 +121,7 @@ function YukGorunumu({ v, verim, elle, ongoru, sec, secYaz }: { v: UfukVerisi; v
           <tbody>
             {v.sat.map((s) => (
               <tr key={s.g}>
-                <th scope="row"><b>{ad.grup(s.g)}</b><small>{s.n} tezgâh</small></th>
+                <th scope="row"><b>{ad.grup(s.g)}</b><small>{s.alt}</small></th>
                 {s.w.map((c, i) => {
                   const ton = !Number.isFinite(c.o) || c.o > 1.0001 ? 'hata' : c.o > 0.85 ? 'uyari' : c.o > 0.6 ? 'dolu' : undefined;
                   const bos = c.top < 0.05;
@@ -156,7 +156,7 @@ function YukGorunumu({ v, verim, elle, ongoru, sec, secYaz }: { v: UfukVerisi; v
         {katmanlar.map(([k, ad]) => <li key={k}><i className={`tc-pyu-kat-${k}`} />{ad}</li>)}
         <li><i className="tc-pyu-kat-kaba-desen" />{ufukGunu()}. günden sonrası kaba</li>
       </ul>
-      <p className="tc-pyu-not">Hücre: haftanın yükü, kapasitenin %'si; kapasite çalışma saatinin %{sayi(verim, 0)}'idir (Ayarlar'daki kullanılabilirlik). Alttaki çizgi katmanların payı. Taralı sütunlar motorun ufku dışıdır. Hücreye basınca o haftanın işleri aşağıda listelenir.</p>
+      <p className="tc-pyu-not">Hücre: haftanın yükü, kapasitenin %'si; kapasite = çalışma saati × %{sayi(verim, 0)} (Ayarlar'daki kullanılabilirlik). Alttaki çizgi katmanların payı. Taralı sütunlar motorun ufku dışıdır. Hücreye basınca o haftanın işleri aşağıda listelenir.</p>
     </>
   );
 }

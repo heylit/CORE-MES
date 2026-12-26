@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { AramaKutusu, Menu, Pencere, Simge, type MenuOgesi } from '../../../../../ortak/arayuz/index.ts';
+import { AramaKutusu, Dugme, Menu, Pencere, Simge, type MenuOgesi } from '../../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../../ortak/tasarim/simgeler.ts';
 import type { PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
 import { PlanDurumu } from './PlanDurumu.tsx';
@@ -82,7 +82,9 @@ export function Sayfa<K extends string>({ baslik, o, suzgecler = [], secili = nu
 
 export function Hal({ ton, children }: { ton: Ton; children: ReactNode }) { return <span className="tc-yp-hal" data-ton={ton}>{children}</span>; }
 // Sayıyı yanlış okutabilecek eksik okuma: simgeli ve uyarı renginde.
-export function Uyari({ children }: { children: ReactNode }) { return <p className="tc-yp-uyari" role="status"><Simge ad="alert" boyut="k" /><span>{children}</span></p>; }
+export function Uyari({ children, yenile }: { children: ReactNode; yenile?: () => void }) {
+  return <div className="tc-yp-uyari"><p role="status"><Simge ad="alert" boyut="k" /><span>{children}</span></p>{yenile !== undefined && <Dugme onClick={yenile}>Yeniden dene</Dugme>}</div>;
+}
 export function Gecis<K extends string>({ etiket, l, secili, sec }: { etiket: string; l: readonly (readonly [K, string, SimgeAdi])[]; secili: K; sec: (k: K) => void }) {
   return (
     <div className="tc-yp-gecis" role="group" aria-label={etiket}>

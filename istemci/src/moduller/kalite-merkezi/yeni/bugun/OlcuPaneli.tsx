@@ -63,7 +63,7 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
   return (
     <>
       <Pencere
-        acik tur="yan" baslik={baslik} kapat={() => { if (yaziliyor !== null) return; if (giris.engel === null) kapat(); else cikisYaz(true); }}
+        acik tur="yan" baslik={baslik} kapat={() => { if (yaziliyor !== null) return; if (giris.engel === null) kapat(); else cikisYaz(true); }} yaziSorusu={false}
         alt={hazir && (olc !== null || kararlar.dugmeler.length > 0) && (
           <>
             {giris.engel !== null && kararlar.dugmeler.length > 0 && <p className="tc-km1-panel-engel" role="status">{giris.engel}</p>}

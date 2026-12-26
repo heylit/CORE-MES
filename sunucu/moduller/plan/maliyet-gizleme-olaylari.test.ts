@@ -41,7 +41,6 @@ const YAZMALAR: Record<string, (y: Y.Yaz, D: PlanlamaCalismasi['D']) => void> = 
   vadeBasYaz: (y) => { Y.vadeBasYaz(y, 'bitis'); },
   erkenSevkYaz: (y, D) => { Y.erkenSevkYaz(y, D, 'S1', true); },
   netKgYaz: (y, D) => { Y.netKgYaz(y, D, 'U1', 3); },
-  siparisFiyatYaz: (y, D) => { Y.siparisFiyatYaz(y, D, 'S1', YENI, 45); },
   verimYaz: (y, D) => { Y.verimYaz(y, D, 90); },
   kwhYaz: (y, D) => { Y.kwhYaz(y, D, YENI); },
   kalemYaz: (y, D) => {
@@ -61,7 +60,6 @@ const YAZMALAR: Record<string, (y: Y.Yaz, D: PlanlamaCalismasi['D']) => void> = 
   carpanYaz: (y, D) => { Y.carpanYaz(y, D, 'cmt', 1.5); },
   ekMesaiKaldirYaz: (y) => { Y.ekMesaiKaldirYaz(y, 0, 'T1 1 V1'); },
   fasonKararKaldirYaz: (y) => { Y.fasonKararKaldirYaz(y, 'S1'); },
-  fasonTerminYaz: (y) => { Y.fasonTerminYaz(y, 'S1', '2026-01-05', null); Y.fasonTerminYaz(y, 'S1', '', null); },
 };
 // Çalışmanın içini yazan yardımcılar; değişiklik açmaz.
 const YARDIMCI = new Set(['dYaz', 'msYaz', 'mesYaz']);

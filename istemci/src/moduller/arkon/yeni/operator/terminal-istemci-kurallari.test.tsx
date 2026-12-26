@@ -95,8 +95,8 @@ const duzeltAc = async () => {
 };
 const fazla = async () => { await duzeltAc(); return screen.getByRole('button', { name: 'Fazla +1' }); };
 const arti = () => screen.getByRole('button', { name: 'İyi +1' });
-// Sayım iletisi "İyi parça +1 · <toplam>" sayının ekrana girdiğini söyler.
-const sayildi = async (n: number) => { expect(await screen.findByText(new RegExp(`\\+1 · ${String(n)}$`), undefined, { timeout: 10000 })).toBeTruthy(); };
+// Geri al tuşunun adı "Geri al: İyi parça +1 · <toplam> · <iş>" sayının ekrana girdiğini söyler.
+const sayildi = async (n: number) => { expect(await screen.findByRole('button', { name: new RegExp(`^Geri al: .*\\+1 · ${String(n)} · `) }, { timeout: 10000 })).toBeTruthy(); };
 
 describe('4213-3 B7 hedefe ulaşmadan bitirme', () => {
   it('Direkt geç: pencere açılmadan biter', async () => {
@@ -205,8 +205,8 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
     await waitFor(() => { expect(document.querySelector('.tc-ay1-simdi')?.textContent).toContain('ORN aparatı bağla'); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
-    const p = await screen.findByRole('dialog', { name: '1 zorunlu madde eksik' });
-    expect(within(p).queryByRole('button', { name: 'Yine de başlat' })).toBeNull();
+    const p = await screen.findByRole('dialog', { name: 'Başlamadan önce' }, { timeout: 10000 });
+    expect(within(p).getByRole('button', { name: 'Zorunlu maddeleri işaretle' })).toBeTruthy();
     expect(within(p).getByText(/işaretlenmeden iş başlamaz/)).toBeTruthy();
     expect(within(p).getByRole('button', { name: 'Talimatlara dön' })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 500));
@@ -220,15 +220,16 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
     await waitFor(() => { expect(document.querySelector('.tc-ay1-simdi')?.textContent).toContain('ORN aparatı bağla'); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
-    const p = await screen.findByRole('dialog', { name: '1 zorunlu madde eksik' });
-    expect(within(p).queryByRole('button', { name: 'Yine de başlat' })).toBeNull();
-    fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'ORN aparat başka tezgahta' } });
-    fireEvent.click(within(p).getByRole('button', { name: 'Gerekçeyle başlat' }));
-    const k = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 });
-    expect(gecisler).toEqual([{ isEmriId: 790, kural: 'talimat-eksigi', eylem: 'baslat', gerekce: 'ORN aparat başka tezgahta', ayrinti: 'ORN aparatı bağla' }]);
-    fireEvent.change(within(k).getByLabelText(/^Malzeme kartı$/), { target: { value: 'RP:5' } });
-    fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
+    const p = await screen.findByRole('dialog', { name: 'Başlamadan önce' }, { timeout: 10000 });
+    fireEvent.change(within(p).getByLabelText(/^Malzeme kartı$/), { target: { value: 'RP:5' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Kartı seç' }));
+    expect(await within(p).findByRole('button', { name: 'Gerekçe yaz' })).toBeTruthy();
+    fireEvent.change(within(p).getByLabelText(/^Eksik maddeyle/), { target: { value: 'ORN aparat başka tezgahta' } });
+    await waitFor(() => { expect(within(p).getByRole('button', { name: 'İşi başlat' }).matches(':disabled, [data-kilitli]')).toBe(false); });
+    expect(gecisler).toEqual([]);
+    fireEvent.click(within(p).getByRole('button', { name: 'İşi başlat' }));
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
+    expect(gecisler).toEqual([{ isEmriId: 790, kural: 'talimat-eksigi', eylem: 'baslat', gerekce: 'ORN aparat başka tezgahta', ayrinti: 'ORN aparatı bağla' }]);
     expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1] }]);
   }, 40000);
 
@@ -867,7 +868,7 @@ describe('4695 D5 adıma girenden fazla sayım', () => {
     await waitFor(() => { expect(d.okuma).toBeGreaterThan(once); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 50));
     fireEvent.click(arti());
-    expect(await screen.findByText(/\+1 · 2 · Adıma giren 9, sayılan 11 olur\./, undefined, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Geri al: .*\+1 · 2 · Adıma giren 9, sayılan 11 olur\./ }, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Adıma girenden fazla' })).toBeNull();
   }, 60000);
 });

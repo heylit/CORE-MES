@@ -422,9 +422,29 @@ describe('4414 adresler', () => {
   });
 });
 
+// 4921 SA-7: liste ucu talep açma yetkisi ister; yalnız okuyan (muhasebe) hata yerine yetki kartını görür, uç hiç çağrılmaz.
+describe('4921 talep açamayan okuyan', () => {
+  it('liste ve bölümsüz talep adresi "Yetkiniz yok" der; bölümlü adres (siparişin bağlantısı) merkezi açar', async () => {
+    liste = [talep(1, { durum: 'siparis_verildi' })];
+    const cagrilar = sunucuKur();
+    const MUHASEBE = ['sayfa.satin-alma', 'satin-alma.fiyat-oku', 'satin-alma.oku'];
+    for (const adres of ['/satin-alma/talepler', `/satin-alma/talepler?talep=${liste[0]!.id}`]) {
+      sar(<TaleplerSayfasi />, MUHASEBE, adres);
+      expect(await screen.findByText('Yetkiniz yok')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Siparişleri aç' }).getAttribute('href')).toBe('/satin-alma/siparisler');
+      expect(screen.queryByRole('table')).toBeNull();
+      cleanup();
+    }
+    expect(cagrilar.filter((c) => c.yol.startsWith('/satin-alma-taleplerim'))).toEqual([]);
+    sar(<TaleplerSayfasi />, MUHASEBE, `/satin-alma/talepler?talep=${liste[0]!.id}&bolum=order`);
+    expect(await screen.findByText(/Merkezde açılan/)).toBeTruthy();
+    expect(screen.queryByText('Yetkiniz yok')).toBeNull();
+  });
+});
+
 describe('4417 iş tuşları', () => {
-  const YAZAN = ['sayfa.satin-alma', 'satin-alma.oku', 'satin-alma.yaz'];
-  const ONAYCI = ['sayfa.satin-alma', 'satin-alma.oku', 'satin-alma.onayla'];
+  const YAZAN = ['sayfa.satin-alma', 'satin-alma.talep-ac', 'satin-alma.oku', 'satin-alma.yaz'];
+  const ONAYCI = ['sayfa.satin-alma', 'satin-alma.talep-ac', 'satin-alma.oku', 'satin-alma.onayla'];
   const OKUYAN = ['sayfa.satin-alma', 'satin-alma.oku'];
   // Talep 1 taslak, 2 onayda (karar onaysız), 3 onayda (karar onaylı), 4 siparişte.
   const dortTalep = () => [talep(1), talep(2, { durum: 'onayda', kararOnayli: false }), talep(3, { durum: 'onayda', kararOnayli: true }), talep(4, { durum: 'siparis_verildi' })];

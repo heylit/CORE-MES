@@ -2,7 +2,7 @@ import './hazirlik.css';
 // A2: İş paketinin sayfası. Sayfa bileşeni ve öteki parçaların kullandığı ortak parçalar (PARCA-SOZLESMESI.md
 // "Parçalar arası bileşenler"); başka parça yalnız bu dosyadan ithal eder.
 export { KuralSekmesi } from './KuralSekmesi.tsx';
-export { UyariPenceresi } from './UyariPenceresi.tsx';
+export { UyariPenceresi, UyariSatirlari } from './UyariPenceresi.tsx';
 export { TakimKarti, takimKullanimi } from './TakimKarti.tsx';
 export { IstasyonDuzenleyici, TurSecici } from './IstasyonDuzenleyici.tsx';
 export {

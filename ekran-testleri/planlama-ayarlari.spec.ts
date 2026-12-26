@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
 // Ayarlar ve raporlar (3561, 3308, 5121): planın raporları, ayarları, verisi, maliyetleri ve geçmişi tek sayfanın yerleridir. Genişte solda
@@ -6,9 +7,17 @@ const YERLER = [
   ['eksik', 'Eksik veriler'], ['denetim', 'Veri hataları'], ['saglik', 'Plan ne kadar tuttu'], ['analiz', 'Planlama analizi'],
   ['zaman', 'Yön ve zaman'], ['tampon', 'Tampon'], ['kisit', 'Uyulacak kurallar'], ['oncelik', 'Öncelik ve bedel'], ['fason', 'Fason süreleri'], ['motor', 'Motor'], ['sistem', 'Sistem'],
   ['kontrol', 'Bütün plan ayarları'], ['tezgahlar', 'Tezgâhlar'], ['rotalar', 'Ürün ve rota'], ['takvim', 'Takvim ve duruşlar'], ['personel', 'Personel'], ['malzeme', 'Malzeme'],
-  ['aparat', 'Fasoncu ve aparat'], ['matris', 'Ayar süreleri'], ['katalog', 'Kısıt listesi'], ['maliyet', 'Birim maliyetler'], ['plan-maliyeti', 'Planın maliyeti'], ['gider', 'Genel gider'],
+  ['aparat', 'Fasoncu ve aparat'], ['matris', 'Tezgâh ayar süreleri'], ['katalog', 'Kural açıklamaları'], ['maliyet', 'Birim maliyetler'], ['plan-maliyeti', 'Planın maliyeti'], ['gider', 'Genel gider'],
   ['defter', 'Kararlar'], ['iz', 'Kim ne değiştirdi'],
 ] as const;
+
+const rengi = (page: Page, ad: string): Promise<string> => page.evaluate((x) => {
+  const s = document.body.appendChild(document.createElement('span'));
+  s.style.color = `var(${x})`;
+  const renk = getComputedStyle(s).color;
+  s.remove();
+  return renk;
+}, ad);
 
 test.describe('yönetici', () => {
   test.use({ hesap: 'ornek.yonetici' });
@@ -25,7 +34,7 @@ test.describe('yönetici', () => {
     await expect(liste.getByRole('link')).toHaveText([/^Genel gider/]);
     await liste.getByRole('searchbox', { name: 'Ayar ya da rapor ara' }).fill('');
     for (const [yer, ad] of YERLER) {
-      if (!(await liste.isVisible())) await page.getByRole('link', { name: 'Bütün ayarlar' }).click();
+      if (!(await liste.isVisible())) await page.getByRole('link', { name: 'Listeye dön' }).click();
       await liste.locator(`a[href="/plan/ayarlar?yer=${yer}"]`).click();
       await expect(page).toHaveURL(new RegExp(`yer=${yer}$`));
       const ic = page.locator(`[data-yer="${yer}"]`);
@@ -57,6 +66,21 @@ test.describe('yönetici', () => {
     await expect(page.getByLabel('Plan motorunun ufku (gün)')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByLabel('Plan motorunun zaman dilimi')).toBeVisible();
     expect(ag.hatalar).toEqual([]);
+  });
+
+  test('sınırın dışında sayı girilince alanın altındaki ileti kırmızıdır, geçerli sayıda ipucu rengine döner', async ({ page, ac }, bilgi) => {
+    await ac('/plan/ayarlar?yer=motor');
+    const alan = page.locator('#tc-pya-motor-fasonGun'), ipucu = page.locator('#tc-pya-motor-fasonGun-ipucu');
+    await expect(alan).toBeVisible({ timeout: 20_000 });
+    const kirmizi = await rengi(page, '--stop'), once = await alan.inputValue();
+    await expect(ipucu).not.toHaveCSS('color', kirmizi);
+    await alan.fill('999');
+    await expect(ipucu).toHaveRole('alert');
+    await expect(ipucu).toHaveCSS('color', kirmizi);
+    await alan.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `/tmp/tmiv2-ekran/5241-ayar-${bilgi.project.name}.png` });
+    await alan.fill(once);
+    await expect(ipucu).not.toHaveCSS('color', kirmizi);
   });
 });
 
