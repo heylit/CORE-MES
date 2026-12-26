@@ -80,7 +80,9 @@ describe('5198 partinin payı önceki adımdan tam gelir (gerçek PostgreSQL)', 
     await t.denkMi(x);
   });
 
-  test('pay sınırı: parti payından fazla sayarsa ana işin parçası alınmaz', async () => {
+  for (const kanal of ['ret', 'terminal'] as const) test(`pay sınırı, ${kanal} kanalı: parti payından fazla sayarsa ana işin parçası alınmaz`, async (c) => {
+    t.kanalSec(kanal);
+    c.after(() => { t.kanalSec('ret'); });
     const x = await t.kur({ adet: 8, stok: '40', adimlar: duz('5', 20, 30, 40, 50) });
     const p = await t.kolAyir(x.id, 2, 5, 50);
     await t.kolAyir(p, 3, 2, 40);
@@ -92,8 +94,14 @@ describe('5198 partinin payı önceki adımdan tam gelir (gerçek PostgreSQL)', 
     const ayrilan = (): Promise<unknown[]> => t.o().sahip.sorgu('SELECT uretim_emri_id::int AS e, miktar::float8 AS m FROM stok_rezerve WHERE malzeme_id = $1 AND miktar <> 0 ORDER BY 1', [x.ham]);
     const once = await ayrilan();
     assert.deepEqual(once, [{ e: x.id, m: 15 }, { e: p, m: 25 }]);
-    await assert.rejects(t.sayimYaz(p, 1));
-    assert.deepEqual(await ayrilan(), once);
+    if (kanal === 'ret') await assert.rejects(t.sayimYaz(p, 1));
+    else {
+      t.uyarilar.splice(0);
+      await t.sayimYaz(p, 1);
+      assert.equal(t.uyarilar.splice(0).length, 1);
+    }
+    // Terminalde fazla sayılan parça partinin kendi eksisidir.
+    assert.deepEqual(await ayrilan(), kanal === 'ret' ? once : [{ e: x.id, m: 15 }, { e: p, m: 30 }]);
   });
 
   // 10 adet, iki ayrı parti (4 ve 3), 4'lüğün içinde 2'lik parti. İlk adımda parça az sayılmışken biri ötekinin payını almaz.
