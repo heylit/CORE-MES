@@ -195,7 +195,7 @@ describe('İdari İşler bağı (5104 D6)', () => {
   });
   it('K21: kapalı araç kartında neden yazar, öteki aracın iş menüsünde seçilemez', async () => {
     ac(servisli(), ust(1));
-    expect((await dugme(/^Kamyon 1/)).textContent).toContain('serviste · ');
+    expect((await dugme(/^Kamyon 1/)).textContent).toContain('Serviste · ');
     const kart = within(screen.getByRole('region', { name: 'Kamyonet 1' }));
     expect(kart.getByText('Muayenesi 5 gün sonra bitiyor.')).toBeTruthy();
     const secenekler = (await kart.findAllByRole<HTMLOptionElement>('option', { name: 'Kamyon 1 aracına ver (serviste)' }));
@@ -215,5 +215,6 @@ describe('İdari İşler bağı (5104 D6)', () => {
     ac(servisli({ onaylandi: ONAY, yolaCikis: ONAY, dondu: true, ...idari(SERVISTE) }), ust(1));
     const yeni = await dugme('Yeni sefer');
     expect([yeni.disabled, yeni.title]).toEqual([true, SERVISTE]);
+    expect(screen.getByText(`${SERVISTE}. Yeni sefer açılmaz.`)).toBeTruthy();
   });
 });

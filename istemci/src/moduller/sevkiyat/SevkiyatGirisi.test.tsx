@@ -45,6 +45,12 @@ describe('Sevkiyat adresleri (5104)', () => {
     expect(screen.getByRole('status').textContent).toBe(kalan);
   });
 
+  it('açık olan sayfa "Diğer" menüsünde yoktur', () => {
+    render(<MemoryRouter initialEntries={['/sevkiyat/araclar']}><DigerSayfalar /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Diğer sevkiyat sayfaları' }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Rota hesapla', 'Noktalar', 'Kontrol listesi']);
+  });
+
   it('şeritten kalkan her sayfa "Diğer" menüsünden açılır', () => {
     ac('/menu');
     fireEvent.click(screen.getByRole('button', { name: 'Diğer sevkiyat sayfaları' }));
