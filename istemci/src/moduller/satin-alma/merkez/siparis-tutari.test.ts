@@ -125,6 +125,13 @@ describe('5259: tedarikçiye ödenen masraf siparişin, başkasına ödenen yaln
     expect(yeni.odeme).toContain(`başkasına ödenen ${tl(120)}`);
     const eski = plan(siparis(ORNEK, { tedarikciye: 170, baskasina: null }));
     expect([eski.tutar, eski.odeme.includes(`avans ${tl(87)}`), eski.odeme.includes(`vadeli ${tl(203)}`), eski.odeme.includes('başkasına')]).toEqual([tl(290), true, true, false]);
+    // Dövizli teklifte başkasına ödenen de kurla TL'ye çevrilir.
+    const doviz = siparis(ORNEK, { tedarikciye: 50, baskasina: 120 });
+    Object.assign(doviz.quotes[0]!, { currency: 'USD', fxRate: 40 });
+    doviz.award!.fx = { USD: 40 };
+    const usd = plan(doviz);
+    expect(usd.tutar).toBe(tl(11_600));
+    for (const m of [`avans ${tl(2040)}`, `vadeli ${tl(4760)}`, `başkasına ödenen ${tl(4800)}`]) expect(usd.odeme).toContain(m);
     // Bölünmüş kararda pay, tedarikçinin kendi kalemleri ve kendi masrafıdır: 100 + 50 = 150.
     const bol = siparis(ORNEK, { tedarikciye: 50, baskasina: 120 });
     bol.quotes.push({ ...bol.quotes[0]!, id: 'qb', otherCost: 0, thirdPartyCost: 0 });
