@@ -127,7 +127,7 @@ export function Muayeneler({ veri, yetki, gecis, gecisTamam, git }: EkranOzellik
       </section>
       {form && (
         <MuayeneFormu
-          veri={veri} yetki={yetki} kayit={form.kayit} on={form.on} kapat={() => { formYaz(null); }}
+          key={form.kayit?._id} veri={veri} yetki={yetki} kayit={form.kayit} on={form.on} kapat={() => { formYaz(null); }}
           retOldu={retYaz}
         />
       )}

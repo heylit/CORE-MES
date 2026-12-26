@@ -94,7 +94,7 @@ export function KapanisOnaylari() {
         )}
         {liste.data !== undefined && liste.data.satirlar.length > 0 && <p className="tc-emir-not">Satıra tıklayınca emrin kapanışı aşağıda açılır.</p>}
       </Kart>
-      {secili !== null && <SeciliKapanis id={secili} yetkili={yetkili} />}
+      {secili !== null && <SeciliKapanis key={secili} id={secili} yetkili={yetkili} />}
     </div>
   );
 }
