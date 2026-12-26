@@ -1446,7 +1446,7 @@ describe('3968 a: başlatmadan önce talimat tam sayfa ve "Okudum, anladım"', (
     const { okundu } = kur('gerekmez');
     await ekran();
     // 4168: Başlat iş ve tesis okumaları bitene dek pasiftir; tek başına ya da ilk koşan test pasif düğmeye basıyordu.
-    const baslat = within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }) as HTMLButtonElement;
+    const baslat = await within(await screen.findByRole('group', { name: 'İş durumu' }, { timeout: 10000 })).findByRole('button', { name: /Başlat/ }, { timeout: 10000 }) as HTMLButtonElement;
     await waitFor(() => { expect(baslat.disabled).toBe(false); }, { timeout: 10000 });
     fireEvent.click(baslat);
     expect(await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 })).toBeTruthy();
