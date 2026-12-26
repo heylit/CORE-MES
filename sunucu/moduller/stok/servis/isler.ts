@@ -169,16 +169,19 @@ async function projeleriYaz(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): P
   }
 }
 // 4643, 4690: satırın malzeme kodu, kalitesi ve ölçüsü tek seferde. Okunamazsa boş gelir (iş listesi düşmez); kartta yazmayan değer uydurulmaz.
-async function malzemeOzellikleriOku(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<{ malzemeKod: string | null; kalite: string | null; olcu: string | null }[]> {
+// İstek ve teslimin miktarı kartın stok birimindedir ama kaydında birim yoktur: birim karttan okunur.
+const birimiKarttan = (s: KaynakIsi): boolean => s.tur === 'istek' || s.tur === 'teslim';
+async function malzemeOzellikleriOku(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<{ malzemeKod: string | null; kalite: string | null; olcu: string | null; birim: string | null }[]> {
   const idler = [...new Set(l.flatMap((s) => (s.malzemeId == null ? [] : [s.malzemeId])))];
-  const bos = l.map(() => ({ malzemeKod: null, kalite: null, olcu: null }));
+  const bos = l.map((s) => ({ malzemeKod: null, kalite: null, olcu: null, birim: s.birim }));
   if (idler.length === 0) return bos;
   try {
     const o = await malzemeOzellikleri(db, idler);
     const ozet = await malzemeOzetleri(db, idler);
     return l.map((s) => {
       const x = s.malzemeId == null ? undefined : o.get(s.malzemeId);
-      return { malzemeKod: s.malzemeId == null ? null : ozet.get(s.malzemeId)?.kod ?? null, kalite: x?.kalite ?? null, olcu: x?.olcu ?? null };
+      const kart = s.malzemeId == null ? undefined : ozet.get(s.malzemeId);
+      return { malzemeKod: kart?.kod ?? null, kalite: x?.kalite ?? null, olcu: x?.olcu ?? null, birim: s.birim ?? (birimiKarttan(s) ? kart?.birim ?? null : null) };
     });
   } catch (hata) {
     gunluk?.uyar('stok işleri: malzeme bilgisi okunamadı', hata);
