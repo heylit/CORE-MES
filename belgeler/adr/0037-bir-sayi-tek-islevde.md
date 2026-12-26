@@ -36,8 +36,8 @@ tamamlar.
 ## Sonuçlar
 
 - Var olan ekranlar bir kerede taranmaz; bir ekranın sayısına dokunan iş onu tek kaynağa geçirir.
-- İlk uygulamalar Okut'taki kalan adet (kart 5253), sipariş onayının toplamı (kart 5254) ve Üretim Terminali'nin Analiz panelidir
-  (kart 5251); üçü de sayıyı kaydın hesabından okur.
+- İlk uygulamalar üç karttır: Okut'taki kalan adet (5253), sipariş onayının toplamı (5254) ve Üretim Terminali'nin Analiz paneli
+  (5251). Bu kartlar sayıyı kaydın hesabına bağlar.
 - Denetim: gece denetçisi sunucunun söylediği stok, sevk ve fatura kalanını kayıttan yeniden hesaplar (`k12-uc-sayi-ayni.ts`); yeni
   tek kaynağa geçen sayı bu yoklamaya ya da madde 5'in testine eklenir.
 
