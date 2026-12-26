@@ -5,6 +5,7 @@
  *  - Onaylayan (approver): onay bekleyen kararları tek sayfada inceler, onaylar ya da reddeder
  * Rol tarayıcıda saklanan bir görünüm tercihidir; yetki denetimi değildir.
  */
+import { asiyorMu, butceAsimi, butceEngeli, butceSatirlari, ONAY_BUTCESI } from "./onay-butcesi.ts";
 import type { PurchaseRequest } from "./tipler.ts";
 import { COMMITTED, FLOW, OPEN, PRIO, stLabel } from "./constants.ts";
 import { S, settings } from "./store.ts";
@@ -203,6 +204,7 @@ export function beklemeMetni(an: number | null, simdi = Date.now()): string {
   const saat = Math.max(0, Math.floor((simdi - an) / 3600000));
   return saat < 48 ? `${saat} saat` : `${Math.floor(saat / 24)} gün`;
 }
+const ASIM_ISARETI = (): string => `<span class="flag bad">${simge("lira")} Bütçe aşımı</span>`;
 /** Listede dikkat isteyenler: önerilen seçilmedi, kararın termini ihtiyacı kaçırır, yeniden gönderildi, bütçe aşılır. */
 export function onayDikkatleri(r: PurchaseRequest): string[] {
   const tt = awardTotals(r); if (!tt) return [];
@@ -211,7 +213,8 @@ export function onayDikkatleri(r: PurchaseRequest): string[] {
   const gec = awardOrders(r).map(o => lateBy(r, o.q) ?? 0).reduce((m, v) => Math.max(m, v), 0);
   if (gec > 0) fl.push(`<span class="flag bad">${simge("alert")} ihtiyacı ${gec} gün kaçırır</span>`);
   if (approvalState(r).resubmitted) fl.push('<span class="flag warn">yeniden gönderildi</span>');
-  const bu = r.department ? budgetUse(r.department, todayStr().slice(0, 4)) : null;
+  if (butceAsimi(r)) fl.push(ASIM_ISARETI());
+  const bu = r.department && !butceSatirlari(ONAY_BUTCESI.veri, r.id).length ? budgetUse(r.department, todayStr().slice(0, 4)) : null;
   if (bu && bu.budget !== null && bu.used + tt.totalTRY > bu.budget) fl.push(`<span class="flag bad">${simge("lira")} bütçe aşılır</span>`);
   return fl;
 }
@@ -290,13 +293,16 @@ export function viewApproval(r: PurchaseRequest): string {
     ${sonra.length ? `<ul class="small">${sonra.slice(-8).map(l => `<li>${fmtTs(l.at)}: ${esc(l.t)}</li>`).join("")}</ul>` : '<p class="small muted">Retten sonra talepte kayıtlı değişiklik yok.</p>'}</div>` : "";
   const secilen = new Set(orders.map(o => o.qid));
   const buAlimla = (bu?.used ?? 0) + (r.status === "approval" ? tt.totalTRY : 0);
-  const butceYuzde = !bu || bu.budget === null || (bu.budget === 0 && buAlimla === 0) ? null : buAlimla / bu.budget * 100;
-  const uyarilar = onayUyarilari(r, ev, secilen, butceYuzde);
+  const butce = r.status === "approval" && aps.state === "pending" ? butceSatirlari(ONAY_BUTCESI.veri, r.id) : [];
+  // Birim ve kalem satırları varken birimin toplam yüzdesi yazılmaz: iki ayrı sayı kafa karıştırır.
+  const butceYuzde = butce.length || !bu || bu.budget === null || (bu.budget === 0 && buAlimla === 0) ? null : buAlimla / bu.budget * 100;
+  // Aşımı onaylayabilen de basmadan önce görsün: bütçe satırı telefonda ilk ekranın altında kalır.
+  const uyarilar = [...(butce.some(asiyorMu) ? [ASIM_ISARETI()] : []), ...onayUyarilari(r, ev, secilen, butceYuzde)];
   const bekliyor = aps.state === "pending" && r.status === "approval";
   // 3574-1: onaya düşen sipariş (onaylı kararı aşan ya da yeni firmalı) aynı sayfada onaylanır.
   const oneri = !r.siparisOnerisi ? "" : r.siparisOnerisi.tur === "siparis-degistir" ? degisiklikOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id)
     : siparisOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id);
   return back + baslikKisa + oneri + status + yeniden + (uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : "")
     + onayIciHTML({ r, ev, toplamTL: tt.totalTRY, netTL: tt.pvTRY, bekliyor, baskaOnayBekler: bekliyor && settings().dortGoz !== false && kendiKarariMi(r, S.me?.id), gerekenOnay: req?.role || "Limit tanımlı değil",
-      onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, gelis, sonOnayUstte: aps.state === "approved" });
+      onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, gelis, sonOnayUstte: aps.state === "approved", butce, butceEngeli: bekliyor ? butceEngeli(r) : null });
 }

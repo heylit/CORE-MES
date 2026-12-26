@@ -9,6 +9,7 @@ import { fasonGidisFazlasi, fazlaOzeti } from './fazla.ts';
 import { ALIM_KALEMLERI, SIPARIS_ODEME_YONTEMLERI } from './finans.ts';
 import { KM_TEDARIKCI_DURUMLARI } from './kalite-merkezi.ts';
 import { kmOnayliListeSatiri } from './kalite-merkezi-kategori-onayi.ts';
+import { TD_DURUMLARI } from './kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { KOSUL_SONUCLARI, MUADIL_TURLERI, SET_KIPLERI, SET_NITELIKLERI, ZARF_SONUCLARI, alternatifKartiSecenegi, alternatifZarfi } from './malzeme-alternatifleri.ts';
 import { DIS_ISLEM_EMRI_DURUMLARI, disIslemEmriSemasi } from './uretim-emirleri.ts';
 import { TALEP_STATULERI } from './talep-statu-sabitleri.ts';
@@ -264,6 +265,12 @@ export type SiparisDegisikligi = z.output<typeof siparisDegisikligiSemasi>;
 export const siparisGrubuLogoSemasi = z.object({ durum: z.enum(LOGO_DURUMLARI), kayitNo: z.string().nullable(), hata: z.string().nullable() });
 export type SiparisGrubuLogosu = z.output<typeof siparisGrubuLogoSemasi>;
 export const siparisGrubuOzetiSemasi = z.object({ id: uuid, no: z.string(), logo: siparisGrubuLogoSemasi.nullable().optional() });
+// 4921 (4872 madde 17 a): sipariş onaylı olmayan tedarikçiye verildiyse o günkü değerlendirme durumu (boş: değerlendirmesi yoktu), gerekçe ve
+// yazan. Gerekçe fiyat taşıyabilir: fiyat görmeyen okuyucuya boş gelir. Sunucu yazar.
+export const onaysizTedarikciSemasi = z.object({
+  durum: z.enum(TD_DURUMLARI).nullable(), gerekce: z.string().nullable(), kisiAdi: z.string().nullable(), zaman: z.string(),
+});
+export type OnaysizTedarikci = z.output<typeof onaysizTedarikciSemasi>;
 export const siparisCikisSemasi = siparisSemasi.extend({
   // Sipariş kaydının sayı kimliği (grup birleştirme siparişi bununla gösterir); sunucu yazar.
   id: z.number().int().optional(),
@@ -281,9 +288,12 @@ export const siparisCikisSemasi = siparisSemasi.extend({
   // (en yeni önce). Geçmiş fiyat taşır: fiyat görmeyen okuyucuya gelmez (S5).
   degisiklikNo: z.number().int().optional(),
   kdvOrani: z.string().nullable().optional(),
+  // Sipariş gününde finansta geçerli genel oran; siparişte oran seçilmediyse Sipariş Emri bunu basar. Oran tanımsızsa boş.
+  genelKdvOrani: z.string().nullable().optional(),
   degisiklikler: z.array(siparisDegisikligiSemasi).optional(),
   // 4509: teslim sonrası değerlendirme (bekliyor, son kayıt, öneri). Sunucu yazar.
   degerlendirme: siparisDegerlendirmesiSemasi.optional(),
+  onaysizTedarikci: onaysizTedarikciSemasi.nullable().optional(),
 });
 
 // 4217-2 D2: aynı tedarikçinin, aynı para birimi ve projedeki siparişleri tek üst belgede (grup) toplanır; üye sipariş, satırları, teslimi ve finans bağı
@@ -483,6 +493,8 @@ export const siparisVerGovdesi = z.object({
     kosul: z.object({
       avansYuzdesi: yuzde, vadeGun: z.number().int().min(0).max(3650), iskontoYuzdesi: yuzde, nakliye: eksiOlmayan, nakliyeDahil: z.boolean(), teslimSekli: metin(200),
     }).nullable().prefault(null),
+    // 4921 (4872 madde 17 a): onaylı olmayan ya da değerlendirmesi olmayan tedarikçide zorunlu (sunucu denetler); ötekilerde yok sayılır.
+    tedarikciGerekcesi: z.string().trim().max(500).prefault(''),
   })).min(1).max(30),
   paylar: z.array(z.object({
     kalemId: uuid,
@@ -561,6 +573,8 @@ export const siparisOnerisiSemasi = z.object({
     // Önerinin uygulanırsa alacağı numara (gösterim; numara onayda verilir).
     degisiklikNo: z.number().int(),
   }).nullable().prefault(null),
+  // 4947: sipariş ya da değişiklik bütçeyi aştığı için onaya düştüyse aşan birim ve kalem (tutarsız); onu bütçe onay yetkisi olan onaylar.
+  butceAsimi: z.string().nullable().prefault(null),
 });
 // Bekleyen sipariş değişikliğini yalnız öneren geri çeker (S8).
 export const siparisOnerisiGeriAlGovdesi = z.object({ ...beklenenSurum });
@@ -1512,6 +1526,7 @@ export interface SatinAlmaUclari {
   'GET /satin-alma-fason-sureleri': { sorgu: z.input<typeof fasonSureleriSorgusu>; cevap: FasonSureleriCevabi };
   'GET /satin-alma-acilis': { cevap: AcilisCevabi };
   'GET /satin-alma-onayli-liste': { cevap: OnayliListeCevabi };
+  'GET /satin-alma-onay-butcesi': { cevap: OnayButcesiCevabi };
   'GET /satin-alma-acik-emirler': { cevap: AcikEmirlerCevabi };
   'GET /satin-alma-talepleri/proje-secenekleri': { cevap: ProjeSecenekleriCevabi };
   'GET /satin-alma-talepleri/kategori-secenekleri': { cevap: TalepKategorileriCevabi };
@@ -1614,6 +1629,18 @@ export const butceKullanimiCevabi = z.object({ yil: z.number().int(), kaynak: bu
 export type ButceKullanimiCevabi = z.output<typeof butceKullanimiCevabi>;
 // Onay kırılımı: talebin kalemlerinin düştüğü her birim için bütçe, bu talep hariç yılın kullanımı ve bu alımın tutarı.
 const talepButceSatiri = z.object({ birim: z.string().nullable(), butce: ondalikMetinSemasi.nullable(), yil: z.number().int(), kullanilan: ondalikMetinSemasi, buAlim: ondalikMetinSemasi });
+// 4947: onay bekleyen kararların onaylı yıl bütçesindeki yeri. kalan bu alımdan öncedir; bütçe ya da kur yoksa tutar boş.
+export const onayButcesiCevabi = z.object({
+  asimiOnaylar: z.boolean(),
+  talepler: z.array(z.object({
+    talepId: uuid,
+    satirlar: z.array(z.object({
+      yil: z.number().int(), birim: z.string(), birimYazili: z.boolean(), kalem: z.string(), durum: z.enum(['sigiyor', 'asiyor', 'butcesiz', 'hesaplanamadi']),
+      butce: ondalikMetinSemasi.nullable(), kalan: ondalikMetinSemasi.nullable(), buAlim: ondalikMetinSemasi.nullable(), kursuz: z.number().int(),
+    })),
+  })),
+});
+export type OnayButcesiCevabi = z.output<typeof onayButcesiCevabi>;
 export const degerlendirmeCevabi = z.object({
   butce: z.array(talepButceSatiri),
   kurKaynagi: z.enum(['sabit', 'guncel']),

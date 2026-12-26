@@ -1,4 +1,4 @@
-import type { ButceGiderKalemi } from '#paylasilan/sozlesme/finans.ts';
+import type { AlimKalemi, ButceGiderKalemi } from '#paylasilan/sozlesme/finans.ts';
 import type { SatirYolu } from './kurallar.ts';
 
 // 4947: siparişin satırı hangi birimin hangi bütçe kalemine yazılır; fatura ve henüz faturalanmamış tutar aynı hedefi kullanır.
@@ -6,7 +6,7 @@ export interface ButceHedefi { birimNo: number | null; kalem: ButceGiderKalemi |
 
 // Stoğa, emre, projeye ya da fasona giden alım üretim maliyetidir. Genel gider alımının kalemi talep kategorisine bir kez eşlenir;
 // eşlenmemişse ve satırın yolu bilinmiyorsa kalem uydurulmaz.
-export const satirKalemi = (yol: SatirYolu, kategoriKalemi: ButceGiderKalemi | null): ButceGiderKalemi | null =>
+export const satirKalemi = (yol: SatirYolu, kategoriKalemi: AlimKalemi | null): AlimKalemi | null =>
   (yol === 'bilinmiyor' ? null : yol === 'genel_gider' ? kategoriKalemi : 'uretim_maliyeti');
 
 // Satırın masraflı değerinden siparişin bütün faturalarında eşlenmiş tutarı çıkınca kalan; belgenin para biriminde kuruş, kuru bilinmeyen
@@ -75,4 +75,53 @@ export function baglananTutar(g: BaglananGirdisi): Baglanan {
   const kurus = sonFaturaGeldi && g.faturalanan * 100 >= g.deger * SON_FATURA_YUZDESI ? 0 : kalan;
   const eski = kurus > 0 && g.teslimBitti && g.sonTeslim !== null && gunFarki(g.sonTeslim, g.bugun) > FATURASIZ_TESLIM_GUNU;
   return { kurus, durum: eski ? 'faturasi_baglanmamis' : 'acik', faturasiEksik: kurus > 0 && !eski && sonFaturaGeldi };
+}
+
+// 4947 madde 22, Soru 2 a: onaylı bütçeyi aşan alımı yalnız bütçe onay yetkisi olan onaylar. Kıyaslanan, alımın o birim ve kalemdeki
+// artışıdır: tutarı düşen ya da aynı kalan alım, bütçe önceden aşılmış olsa da serbesttir.
+export interface ButcePayi { yil: number; birimNo: number | null; kalem: AlimKalemi | null; kurus: number | null }
+export interface AlimPayiSatiri extends ButcePayi { birimYazili: boolean; paraBirimi: string; deger: number }
+export interface ButceSinirSatiri {
+  yil: number; birimNo: number | null; birimYazili: boolean; kalem: AlimKalemi | null;
+  // 'butcesiz': birimin o yıl hiç alım bütçesi yok, yalnız uyarır. 'hesaplanamadi': kuru bilinmeyen tutar.
+  durum: 'sigiyor' | 'asiyor' | 'butcesiz' | 'hesaplanamadi';
+  // Kalan, bu artıştan önceki.
+  butce: number | null; kalan: number | null; artis: number | null; kursuz: number;
+}
+const anahtar = (x: { yil: number; birimNo: number | null; kalem: string | null }): string => `${x.yil}/${x.birimNo ?? ''}/${x.kalem ?? ''}`;
+const kurusTopla = (l: readonly { kurus: number | null }[]): number => l.reduce((t, x) => t + (x.kurus ?? 0), 0);
+
+export function artisSatirlari(once: readonly AlimPayiSatiri[], sonra: readonly AlimPayiSatiri[]): (ButcePayi & { birimYazili: boolean })[] {
+  const gruplar = new Map<string, AlimPayiSatiri[]>();
+  for (const x of sonra) gruplar.set(anahtar(x), [...gruplar.get(anahtar(x)) ?? [], x]);
+  return [...gruplar].flatMap(([a, l]): (ButcePayi & { birimYazili: boolean })[] => {
+    const eski = once.filter((x) => anahtar(x) === a), ilk = l[0]!, hedef = { yil: ilk.yil, birimNo: ilk.birimNo, kalem: ilk.kalem, birimYazili: l.every((x) => x.birimYazili) };
+    if ([...eski, ...l].some((x) => x.kurus === null)) {
+      const tutarlar = (s: readonly AlimPayiSatiri[]) => s.map((x) => `${x.paraBirimi}:${x.deger}`).sort().join('|');
+      return tutarlar(eski) === tutarlar(l) ? [] : [{ ...hedef, kurus: null }];
+    }
+    const artis = kurusTopla(l) - kurusTopla(eski);
+    return artis > 0 ? [{ ...hedef, kurus: artis }] : [];
+  });
+}
+
+// Kullanım artışı da içerir (yazdıktan sonra okunur). Kalemi eşlenmemiş alım birimin bütün alım bütçesiyle kıyaslanır: eşlemesi
+// kaldırılan kategori sınırı dolanmasın. Bütçesi olan birimin boş kalemi sıfır bütçedir, aynı nedenle. Birimi yazılmamış alım şirket
+// geneli bütçesiyle kıyaslanır; o da boşsa onay ister, çünkü birimi boş bırakmak sınırı dolanırdı.
+// Kalemi seçilmemiş kullanım önce birimin öteki kalemlerindeki boş yere sayılır, sığmayanı bu kalemin kalanından düşer: bütün kalemleri
+// birden kapatmaz ama birimin toplamı da aşılamaz.
+export function butceSiniri(artislar: readonly (ButcePayi & { birimYazili: boolean })[], hucreler: readonly ButcePayi[], kullanim: readonly ButcePayi[]): ButceSinirSatiri[] {
+  return artislar.map(({ birimYazili, kurus, ...h }) => {
+    const birimde = (x: ButcePayi): boolean => x.yil === h.yil && x.birimNo === h.birimNo;
+    const butceler = hucreler.filter(birimde), kullanilanlar = kullanim.filter(birimde);
+    const kalemin = (l: readonly ButcePayi[], kalem: AlimKalemi | null): number => kurusTopla(l.filter((x) => x.kalem === kalem));
+    const kursuz = kullanilanlar.filter((x) => x.kurus === null && (h.kalem === null || x.kalem === h.kalem || x.kalem === null)).length;
+    const otekiKalemler = new Set(butceler.flatMap((x) => (x.kalem === null || x.kalem === h.kalem ? [] : [x.kalem])));
+    const otekilerdeBos = [...otekiKalemler].reduce((t, k) => t + Math.max(0, kalemin(butceler, k) - kalemin(kullanilanlar, k)), 0);
+    const kullanilan = h.kalem === null ? kurusTopla(kullanilanlar) : kalemin(kullanilanlar, h.kalem) + Math.max(0, kalemin(kullanilanlar, null) - otekilerdeBos);
+    const butce = butceler.length === 0 ? null : h.kalem === null ? kurusTopla(butceler) : kalemin(butceler, h.kalem);
+    const kalan = butce === null ? null : butce - (kullanilan - (kurus ?? 0));
+    const durum = butce === null && birimYazili ? 'butcesiz' : kurus === null ? 'hesaplanamadi' : kalan === null || kurus > kalan ? 'asiyor' : 'sigiyor';
+    return { ...h, birimYazili, durum, butce, kalan, artis: kurus, kursuz };
+  });
 }

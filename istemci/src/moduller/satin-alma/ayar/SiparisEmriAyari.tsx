@@ -75,7 +75,7 @@ export function SiparisEmriAyari() {
           </div>
           <div className="sa-ifa-cift">
             <Girdi etiket="Teslim yeri" ipucu="Siparişte teslim yeri yazılmışsa o basılır." value={t.teslimYeri} maxLength={120} onChange={yaz('teslimYeri')} />
-            <Girdi etiket="KDV oranı (%)" ipucu="Siparişte oran girilmemişse kullanılır; boşsa KDV basılmaz." inputMode="decimal" value={t.kdvOrani} maxLength={5} onChange={yaz('kdvOrani')} />
+            <Girdi etiket="KDV oranı (%)" ipucu="Siparişte seçilen oran, yoksa finansın genel oranı basılır; bu alan yalnız ikisi de yoksa kullanılır." inputMode="decimal" value={t.kdvOrani} maxLength={5} onChange={yaz('kdvOrani')} />
           </div>
           <CokSatir etiket="Şartname atfı" ipucu="Genel şartlar kutusunun ilk cümlesi." rows={2} value={t.sartname} maxLength={300} onChange={yaz('sartname')} />
           <CokSatir etiket="Genel şartlar" ipucu="Her satır bir madde; en çok 10." rows={5} value={t.genelSartlar} onChange={yaz('genelSartlar')} />

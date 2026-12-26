@@ -3,7 +3,7 @@
 import { firmaSevkiOzetiCozucusuKaydet, satisSevkleriCozucusuKaydet, satisSiparisleriCozucusuKaydet, sevkIsiOzetiCozucusuKaydet, siparisOzetiCozucusuKaydet } from './servis.ts';
 import type { SatisSevkleriCozucusu, SatisSiparisleriCozucusu, SevkIsiOzetiCozucusu, SiparisOzetiCozucusu } from './servis.ts';
 export {
-  alisBelgeleri, belgeSiparisBagla, faizGetir, gunlukFaizGetir, kdvSecenekleri, siparisOdemePlaniKaldir, siparisOdemePlaniYaz, siparisAvansAlacagiYaz, alacakliSiparisler, siparisOtomatikPlaniVarMi, siparisPlanlari, faizler, kurGetir, kurlar, makineAmortismani, birimMaliyetleri, genelGiderOrani,
+  alisBelgeleri, belgeSiparisBagla, faizGetir, gunlukFaizGetir, kdvSecenekleri, genelKdvOranlari, siparisOdemePlaniKaldir, siparisOdemePlaniYaz, siparisAvansAlacagiYaz, alacakliSiparisler, siparisOtomatikPlaniVarMi, siparisPlanlari, faizler, kurGetir, kurlar, makineAmortismani, birimMaliyetleri, genelGiderOrani,
 } from './servis.ts';
 // 260 a: satış siparişinin faturaları ve iadeleri (tutar finans rakamıdır; FNS-48 yetkisi çağıranın ucundadır).
 export { siparisFaturalari } from './servis.ts';
@@ -59,6 +59,9 @@ export {
 } from './genel-gider/servis.ts';
 // 4947 madde 22: bütçenin birimleri İK departmanlarıdır; liste kablolamada bağlanır, finans İK'yı ithal etmez.
 export { alimDagilimiCozucusuKaydet as alimDagilimiCozucusu } from './butce-raporu/alim-dagilimi.ts';
+// Satın alma onayı bütçeyi aşan alımı buradan bulur; kilit, kalanı okumadan önce alınır.
+export { alimButceleri, alimButceYili, alimKullanimi, type AlimButceleri, type AlimPayi } from './butce-raporu/alim-siniri.ts';
+export { alimiButceKilitle } from './yil-butcesi/servis.ts';
 export { yonetilenBirimCozucusuKaydet as yonetilenBirimCozucusu } from './butce-raporu/servis.ts';
 export { birimCozucusuKaydet as butceBirimCozucusu } from './yil-butcesi/servis.ts';
 // Tek bütçenin öteki okuyucuları: satın alma birimleri ve İK departmanı. Eski tutarını yazan modül önce `eskiTutarYazimi`nı çağırır.

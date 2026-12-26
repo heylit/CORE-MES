@@ -3,10 +3,11 @@ import {
   cakismaCevabi, cakismaSorgusu, aksiyonDurumGovdesi, aksiyonEkleGovdesi, aksiyonGorevGovdesi, aksiyonParametresi, girdilerCevabi, kararEkleGovdesi, katilimGovdesi, konuAramaCevabi,
   konuAramaSorgusu, gundemParametresi, notDegistirGovdesi, rfqMaddeleriCevabi, rfqMaddeSorgusu, rfqMaddeYazGovdesi, notEkleGovdesi, notParametresi, notSilGovdesi, toplantiAcGovdesi, toplantiDegistirGovdesi, toplantiIptalGovdesi, toplantiListeSorgusu, toplantiListesiCevabi, toplantiParametresi,
   toplantiSemasi, toplantiYapildiGovdesi, cizimEkleGovdesi, cizimParametresi, cizimSeciciCevabi, cizimSeciciSorgusu, toplantiCizimleriCevabi,
-  isaretParametresi, isaretEkleGovdesi, isaretDegistirGovdesi, isaretSilGovdesi, toplantiIsaretleriCevabi,
+  isaretParametresi, isaretEkleGovdesi, isaretDegistirGovdesi, isaretSilGovdesi, toplantiIsaretleriCevabi, cizimKopyasiGovdesi, cizimKopyasiCevabi,
 } from '#paylasilan/sozlesme/toplantilar.ts';
 import { cizimBagla, cizimKaldir, cizimSecicisi, toplantiCizimleri } from './cizim-servis.ts';
 import { isaretiDegistir, isaretiSil, isaretKoy, toplantiIsaretleri } from './isaret-servis.ts';
+import { cizimKopyasiYaz } from './kopya-servis.ts';
 import { CIZIM_GOREN_ISLEMLER, GIRDI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import {
   aksiyonDurumuYaz, aksiyonuGorevYap, aksiyonYaz, gundemRfqYaz, kararYaz, rfqGundemMaddeleri, katilimYaz, konuAra, notDegistir, notuSil, notYaz, toplantiAc, toplantiAyrintisi,
@@ -133,5 +134,11 @@ export const uclar = [
     yontem: 'POST', yol: '/toplantilar/:id/cizimler/:cizimId/isaretler/:isaretId/sil', yetki: 'toplantilar.yaz', parametre: isaretParametresi,
     govde: isaretSilGovdesi, cevap: toplantiIsaretleriCevabi,
     isle: ({ db, kullanici, parametre, govde }) => isaretiSil(db, kullanici, parametre.id, parametre.cizimId, parametre.isaretId, govde),
+  }),
+  // 4129-5 (TOP-34): yapılmış toplantıda işaretli kopya Ortak Dosyalar'a; yinelenen istek ikinci sürüm açmasın.
+  uc({
+    yontem: 'POST', yol: '/toplantilar/:id/cizimler/:cizimId/kopya', yetki: 'toplantilar.yaz', tekrarKorumali: true, parametre: cizimParametresi,
+    govde: cizimKopyasiGovdesi, cevap: cizimKopyasiCevabi,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => cizimKopyasiYaz(db, kullanici, parametre.id, parametre.cizimId, govde.ozet, denetimEki),
   }),
 ];
