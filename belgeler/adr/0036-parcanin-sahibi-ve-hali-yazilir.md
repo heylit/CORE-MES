@@ -24,9 +24,11 @@ Durum: kabul (kart 5247; kullanıcı kararı 26.12.2026: 5247 a). ADR 0025 madde
 
 1. **Sahip yazılıdır (c).** İşe ait yarı mamulün her bakiye satırı (malzeme, hâl, konum, lot) emirlere paylaştırılır. Payların
    toplamı bakiyeyi aşamaz; veritabanı işlem sonunda denetler (`stok_bakiye_defter_esit` kalıbı).
-2. **Sahibi yalnız sahip değiştiren işlem değiştirir:** elle ayırma ve kaldırma, bölme, birleşme, işler arası onaylı aktarma, iş
-   bitince artana dönüşme. Parça üretilmeden bölünen işte kolun payı, kol parçayı ilk aldığında üstten geçer (4756). Bunların
-   dışında taşıma, fasona gidiş ve dönüş, sayım ve kalite kararı sahibi değiştirmez.
+2. **Sahibi yalnız sahip değiştiren işlem değiştirir:** ayırma ve kaldırma; üst iş ile kol arasında bölme, dağıtma, birleşme ve
+   kolun iptali; işler arası onaylı aktarma; iş kapanınca artana dönüşme ve bitiş geri alınınca işe dönme. Yolların tam listesi
+   göçle birlikte stok modülünün `KURAL-TEST.md` dosyasına yazılır; listede olmayan yol sahibi değiştirmez. Parça üretilmeden
+   bölünen işte kolun payı, kol parçayı ilk aldığında üstten geçer (4756). Bu geçişin dışında taşıma, fasona gidiş ve dönüş,
+   sayım ve kalite kararı sahibi değiştirmez.
 3. **Başka işin parçası kendiliğinden kullanılmaz.** Kendi parçası yetmeyen iş öteki işin parçasını almaz; eksiği kendi adına kalır
    ve uyarı verilir.
 4. **Hâl yazılı ve tektir.** Parçanın hâli iki bilgidir: akıştaki yeri (sırada, işlenmiş, yolda, fasonda, tekrar işlenecek, hurda)
@@ -39,11 +41,11 @@ Durum: kabul (kart 5247; kullanıcı kararı 26.12.2026: 5247 a). ADR 0025 madde
 ## Sonuçlar
 
 - Göç yalnız ekler. Eski kayıtların sahibi bir kez doldurulur; bulunamayan satır sahipsiz kalır ve listelenir, uydurulmaz. Göçün
-  planı ve gerçek veride ölçümü ayrı kartla onaylanır.
+  planı ve gerçek veride ölçümü ayrı kartla onaylanır; o zamana kadar pay hesabı (`kollariniPaylastir`) geçerlidir.
 - Taşıma ve sayım bir satır daha kilitler; kilit sırası `siraliKilitle` düzenine eklenir.
-- Denetim: durum üreteci hâl tablosunun her kutusunu en az bir kez dener; bölme, taşıma ve birleşmeden sonra payların toplamını
-  bakiyeyle karşılaştırır. Gece denetçisi başka işin parçasını kullanan hareketi ve adımdaki parça dengesini yoklar
-  (`k06-baska-emrin-parcasi.ts`, `k03-operasyon-dengesi.ts`).
+- Denetim: gece denetçisi başka işin parçasını kullanan hareketi ve adımdaki parça dengesini yoklar
+  (`k06-baska-emrin-parcasi.ts`, `k03-operasyon-dengesi.ts`). Durum üretecine iki yoklama göçle ve hâl tablosuyla aynı işte
+  eklenir: tablonun her kutusu en az bir kez denenir; bölme, taşıma ve birleşmeden sonra payların toplamı bakiyeyle karşılaştırılır.
 
 ## Vazgeçilenler
 
