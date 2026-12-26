@@ -333,7 +333,7 @@ describe('4414 talebin sayfası', () => {
   });
 
   it('başkasının talebinde Düzenle, çizim ve alternatif izni yok; "Taleplere dön" tabloya döner', async () => {
-    liste = [talep(1, { benim: false, duzenlenebilir: true, talepEdenAdi: 'Deneme Öteki' })];
+    liste = [talep(1, { benim: false, talepEdenAdi: 'Deneme Öteki' })];
     const cagrilar = sunucuKur();
     sar(<TaleplerimSayfasi />);
     await talebiAc('ST-2026-001');
