@@ -1,3 +1,4 @@
+import { LISTE_GORUNUMU_AD_SINIRI, LISTE_GORUNUMU_LISTE_SINIRI, LISTE_GORUNUMU_TOPLAM_SINIRI } from '#paylasilan/liste-gorunumu.ts';
 import type { GeriBildirimDurumu, GeriBildirimKonusu, MenuTercihiCevabi, MiniPanoCevabi, TemaCevabi, TemaTercihi } from '#paylasilan/sozlesme/profil.ts';
 
 // PRF-1: kişinin profilinde son 50 geri bildirimi görünür; daha eskisi okuyanın listesindedir.
@@ -48,6 +49,34 @@ export function bilinmeyenMenuSayfalari(secilen: readonly string[], bilinen: Rea
 // yetkisi sonradan kalkan sayfa dönmez. Yetki vermez, yalnız görünürlüktür.
 export function acabildigiSayfalar(sayfalar: readonly string[], acabildigi: ReadonlySet<string>): string[] {
   return sayfalar.filter((yol) => acabildigi.has(yol));
+}
+
+// Kayıtlı liste görünümü (5240).
+
+// PRF-10: dolu olan sınırın adı; ikisi de yer verirse null. Liste sınırı önce söylenir: kişi onu ekrandaki şeritten açabilir.
+export function gorunumSiniri(sayi: { liste: number; toplam: number }): 'liste-dolu' | 'toplam-dolu' | null {
+  if (sayi.liste >= LISTE_GORUNUMU_LISTE_SINIRI) return 'liste-dolu';
+  return sayi.toplam >= LISTE_GORUNUMU_TOPLAM_SINIRI ? 'toplam-dolu' : null;
+}
+
+// PRF-11: görünümün değeri nesnedir; içeriği yorumlanmaz.
+export const gorunumDegeriMi = (deger: unknown): boolean => typeof deger === 'object' && deger !== null && !Array.isArray(deger);
+
+// "(n)" eki sığsın diye uzun ad kısaltılır; sınır sözleşmedekiyle aynı ölçüdendir (metnin uzunluğu), karakter ortadan bölünmez.
+function numaraliAd(ad: string, no: number): string {
+  if (no === 1) return ad;
+  const ek = ` (${String(no)})`;
+  const harfler = [...ad];
+  while (harfler.join('').length + ek.length > LISTE_GORUNUMU_AD_SINIRI) harfler.pop();
+  return harfler.join('').trimEnd() + ek;
+}
+
+// PRF-12: tarayıcıdan taşınan görünümün hesaptaki adı. Aynı değer "<ad>" ya da "<ad> (n)" adıyla duruyorsa null (zaten taşınmış);
+// ad başka değerle doluysa boş ilk "(n)". Listede en çok 12 ad olduğundan 13 aday yeter.
+export function tasinanGorunumAdi(ad: string, dolu: ReadonlySet<string>, ayniDegerli: ReadonlySet<string>): string | null {
+  const adaylar = Array.from({ length: LISTE_GORUNUMU_LISTE_SINIRI + 1 }, (_, i) => numaraliAd(ad, i + 1));
+  if (adaylar.some((a) => ayniDegerli.has(a))) return null;
+  return adaylar.find((a) => !dolu.has(a)) ?? null;
 }
 
 // Geri Bildirim Merkezi (kart 2192).
