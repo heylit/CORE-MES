@@ -10,16 +10,14 @@ export interface BaslatmaTaslagi {
   is: string; durum: string; bolumler: readonly BaslatmaSorusu[]; gerekce: string; okunanUyarilar: readonly string[]; kart: KartSecimiAlani | null;
   // Açılışta başlatılamayan makine; başkası seçilince nedeni sayfada kalır.
   kilitliMakine: string | null;
-  // Kişi kartı kuralı "Uyarır" iken sayfa açılırken yazılan geçiş izinin anı.
-  izAni: number | null;
   // Cevaplandığı hâlde değiştirilmek için açılan bölüm.
   acilan: BaslatmaSorusu | null;
   hata: string | null; yaziliyor: boolean;
 }
 // kalan: aynı işin talimatlara dönülürken bırakılan sayfası; yazılanlar geri gelir.
-export const yeniTaslak = (is: string, durum: string, acik: ReadonlySet<BaslatmaSorusu>, kilitliMakine: string | null = null, izAni: number | null = null, kalan: BaslatmaTaslagi | null = null): BaslatmaTaslagi => {
+export const yeniTaslak = (is: string, durum: string, acik: ReadonlySet<BaslatmaSorusu>, kilitliMakine: string | null = null, kalan: BaslatmaTaslagi | null = null): BaslatmaTaslagi => {
   const k = kalan?.is === is ? kalan : null;
-  return { is, durum, bolumler: bolumleriBirlestir([], acik), gerekce: k?.gerekce ?? '', okunanUyarilar: k?.okunanUyarilar ?? [], kart: k?.kart ?? null, kilitliMakine, izAni, acilan: null, hata: null, yaziliyor: false };
+  return { is, durum, bolumler: bolumleriBirlestir([], acik), gerekce: k?.gerekce ?? '', okunanUyarilar: k?.okunanUyarilar ?? [], kart: k?.kart ?? null, kilitliMakine, acilan: null, hata: null, yaziliyor: false };
 };
 
 export interface SoruHali {

@@ -40,8 +40,8 @@ describe('5148 D3: başlatma soruları', () => {
     expect(t.bolumler).toEqual(['makine', 'kart']);
     // Talimatlara dönüp gelince yazılanlar durur; başka işe taşınmaz.
     const dolu = { ...t, gerekce: 'ORN gerekçe', okunanUyarilar: ['w1'], kart: { kart: 5 } };
-    expect(yeniTaslak('a', 'queued', new Set(), null, null, dolu)).toMatchObject({ gerekce: 'ORN gerekçe', okunanUyarilar: ['w1'], kart: { kart: 5 } });
-    expect(yeniTaslak('b', 'queued', new Set(), null, null, dolu)).toMatchObject({ gerekce: '', okunanUyarilar: [], kart: null });
+    expect(yeniTaslak('a', 'queued', new Set(), null, dolu)).toMatchObject({ gerekce: 'ORN gerekçe', okunanUyarilar: ['w1'], kart: { kart: 5 } });
+    expect(yeniTaslak('b', 'queued', new Set(), null, dolu)).toMatchObject({ gerekce: '', okunanUyarilar: [], kart: null });
     expect(bolumleriBirlestir(t.bolumler, new Set(['madde']))).toEqual(['makine', 'madde', 'kart']);
   });
 });
