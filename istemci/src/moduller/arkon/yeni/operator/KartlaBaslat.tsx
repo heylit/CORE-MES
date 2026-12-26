@@ -59,15 +59,25 @@ export function kartGirdisiCoz(ham: string, kartlar: readonly Kart[]): number | 
 // 3337 Arayüz bakışı: bu işin kartları yalnız bilgi olarak görünür; dokunarak başlatmak kartın elde olmasını aramazdı.
 // 3771 a: yetkisi olmayan operatör yetkiliyi çağırır (cagri: işin CORE emri ve adımı); izin gelince `izinle` işi izinle başlatır.
 // 4595 a, 4706: `buradakiler` aynı malzemeden birden çok lottur; hangisiyle başlanacağı dokunarak da seçilir (malzeme elde).
-export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, kartsiz, kamera, kapat, cagri = null, izinle, teslimden, dinle = true }: {
+interface KartSorusuGirdisi {
   is: string; kartlar: readonly Kart[]; buradakiler?: readonly Kart[]; yetkili: boolean;
-  kartla: (kartId: number) => void; kartsiz: (gerekce: string) => void; kamera: () => void; kapat: () => void;
+  kartla: (kartId: number) => void; kartsiz: (gerekce: string) => void; kamera: () => void;
   cagri?: { emirId: number; isEmriId: number | null } | null; izinle?: (izinId: number) => void;
   // Hata iletisini sunucudan taşıyan Error ile reddeder; verilmezse (CORE dışı iş, stok yetkisi yok) etiket kullanılamaz.
   teslimden?: (kod: string) => Promise<number>;
   // Üstte başka pencere (kamera) açıkken okutma onundur.
   dinle?: boolean;
-}) {
+  // Başlatma sayfasında kart yalnız seçilir; işi sayfanın düğmesi başlatır.
+  secer?: boolean;
+}
+export function KartlaBaslat({ kapat, ...soru }: KartSorusuGirdisi & { kapat: () => void }) {
+  return (
+    <Pencere acik kapat={kapat} baslik={(soru.buradakiler?.length ?? 0) > 1 ? 'Hangi lotla?' : 'Malzeme kartını okut'} alt={<Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>}>
+      <KartSorusu {...soru} />
+    </Pencere>
+  );
+}
+export function KartSorusu({ is, kartlar, buradakiler = [], yetkili, kartla, kartsiz, kamera, cagri = null, izinle, teslimden, dinle = true, secer = false }: KartSorusuGirdisi) {
   const [girdi, girdiYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
   const [gerekce, gerekceYaz] = useState('');
@@ -104,11 +114,11 @@ export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, k
     return true;
   });
   return (
-    <Pencere acik kapat={kapat} baslik={buradakiler.length > 1 ? 'Hangi lotla?' : 'Malzeme kartını okut'} alt={<Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>}>
+    <>
       {buradakiler.length > 1 ? (
         <div role="group" aria-label="Bu istasyondaki lotlar" className="tc-ay1-kayit-secimi">
           <p>{is}: bu istasyonda {buradakiler[0]!.malzemeAd ?? buradakiler[0]!.malzemeKod ?? 'aynı malzemeden'} için birden çok lot var. Çalıştığınız lotu seçin ya da malzeme kartını okutun.</p>
-          {buradakiler.map((k) => <Dugme key={k.id} simge="play" onClick={() => kartla(k.id)}><span><span className="tc-ay1-kesilmez">{k.etiket}</span> ile başlat{k.adet == null ? null : <> · <span className="tc-ay1-kesilmez">{k.adet} adet</span></>}</span></Dugme>)}
+          {buradakiler.map((k) => <Dugme key={k.id} simge={secer ? 'tag' : 'play'} onClick={() => kartla(k.id)}><span><span className="tc-ay1-kesilmez">{k.etiket}</span>{secer ? '' : ' ile başlat'}{k.adet == null ? null : <> · <span className="tc-ay1-kesilmez">{k.adet} adet</span></>}</span></Dugme>)}
         </div>
       ) : (
         <>
@@ -117,9 +127,9 @@ export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, k
         </>
       )}
       <form onSubmit={(e) => { e.preventDefault(); gonder(girdi); }}>
-        <Girdi etiket="Malzeme kartı" autoFocus={buradakiler.length <= 1} autoComplete="off" placeholder="RP 120 ya da TS-000124" value={girdi} hata={hata ?? undefined}
+        <Girdi etiket="Malzeme kartı" autoFocus={!secer && buradakiler.length <= 1} autoComplete="off" placeholder="RP 120 ya da TS-000124" value={girdi} hata={hata ?? undefined}
           onChange={(e) => { girdiYaz(e.target.value); hataYaz(null); }} />
-        <Dugme type="submit" simge="play" disabled={girdi.trim() === '' || cozuluyor}>Kartla başlat</Dugme>
+        <Dugme type="submit" simge={secer ? 'check' : 'play'} disabled={girdi.trim() === '' || cozuluyor}>{secer ? 'Kartı seç' : 'Kartla başlat'}</Dugme>
         <Dugme type="button" tur="ikincil" simge="camera" onClick={kamera}>Kamerayla okut</Dugme>
       </form>
       {kartlar.length > 0 && buradakiler.length <= 1 ? (
@@ -129,11 +139,11 @@ export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, k
         <form onSubmit={(e) => { e.preventDefault(); if (gerekce.trim() !== '') kartsiz(gerekce.trim()); }}>
           <CokSatir etiket="Kartsız başlatma gerekçesi" maxLength={GEREKCE_AZAMI} value={gerekce} onChange={(e) => gerekceYaz(e.target.value)}
             ipucu="Gerekçe kayda geçer, işin kaydında Gerekçeli görünür." />
-          <Dugme type="submit" tur="ikincil" simge="alert" disabled={gerekce.trim() === ''}>Kartsız başlat</Dugme>
+          <Dugme type="submit" tur="ikincil" simge="alert" disabled={gerekce.trim() === ''}>{secer ? 'Kartsız devam et' : 'Kartsız başlat'}</Dugme>
         </form>
       ) : cagri !== null && izinle !== undefined
         ? <YetkiliCagir emirId={cagri.emirId} isEmriId={cagri.isEmriId} izinle={izinle} />
         : <p className="tc-ay1-soluk">Malzeme kartı yoksa yetkili kişi gerekçeyle başlatır.</p>}
-    </Pencere>
+    </>
   );
 }
