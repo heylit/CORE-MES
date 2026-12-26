@@ -10,7 +10,7 @@ import {
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { bugun as bugunGetir, gunKaydir, miktarMetni } from './bicim.ts';
-import { aracaVerilmez, verilecekGun } from './arac-paneli.ts';
+import { aracaVerilmez, durakMetni, verilecekGun } from './arac-paneli.ts';
 import { AracaVerPenceresi } from './AracaVerPenceresi.tsx';
 import { DigerPenceresi } from './DigerPenceresi.tsx';
 import { EksikListeler } from './EksikListeler.tsx';
@@ -207,7 +207,7 @@ export function SevkiyatIsleri() {
         const z = durumRozeti(r), e = listeEksigi(r);
         return (
           <span className="tc-si-iki tc-si-durum">
-            <span className="tc-si-tur"><Rozet ton={z.ton} {...(z.cizgi ? { gorunum: 'cizgi' as const } : {})}>{z.ad}</Rozet>{r.arac !== null && <small>{r.arac.sira}. durak</small>}</span>
+            <span className="tc-si-tur"><Rozet ton={z.ton} {...(z.cizgi ? { gorunum: 'cizgi' as const } : {})}>{z.ad}</Rozet>{r.arac !== null && <small>{durakMetni(r.arac)}</small>}</span>
             {r.arac !== null && <span className="tc-si-tur"><Simge ad="truck" boyut="k" />{r.arac.ad}</span>}
             {r.arac?.sofor != null && <small>{r.arac.sofor}</small>}
             {r.tasima === 'firma' && r.durum !== 'tamamlandi' && <small>{tasimaAdi(r.tasima, r.yon)}</small>}

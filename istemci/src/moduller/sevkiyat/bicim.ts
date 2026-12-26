@@ -41,7 +41,7 @@ const PARA = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY'
 export const kilometreMetni = (kilometre: number) => `${ONDALIK.format(kilometre)} km`;
 // Günün toplamı, araçlarından birinin kilometresi tahminse tahmindir.
 export const yaklasikMi = (plan: { rotalar: readonly { hesap: { yaklasik: boolean } | null }[] }) => plan.rotalar.some((r) => r.hesap?.yaklasik === true);
-export const rotaKilometresi = (h: { kilometre: number; yaklasik: boolean }) => `${h.yaklasik ? 'yaklaşık ' : ''}${kilometreMetni(h.kilometre)}`;
+export const rotaKilometresi = (h: { kilometre: number; yaklasik: boolean }) => `${h.yaklasik ? '~' : ''}${kilometreMetni(h.kilometre)}`;
 export const paraMetni = (tutar: number) => PARA.format(tutar);
 export { miktarMetni, sayiMetni };
 export const isaretli = (fark: number, bicim: (deger: number) => string) => `${fark >= 0 ? '+' : '−'}${bicim(Math.abs(fark))}`;

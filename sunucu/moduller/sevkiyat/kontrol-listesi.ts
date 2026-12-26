@@ -62,7 +62,7 @@ export async function kontrolListesi(db: Db, q: KontrolListesiSorgusu): Promise<
 interface Hedef { isIdleri: readonly number[]; kalemIdleri: readonly number[] }
 interface Yer { anahtar: string; gun: string }
 
-const isYeri = (i: ks.KontrolIsi): Yer => ({ gun: i.tarih, anahtar: i.aracId === null ? plansizAnahtar(i.tarih, i.id) : durakAnahtari(i.tarih, i.aracId, i.noktaId, i.tur === 'aktarma', i.id) });
+const isYeri = (i: ks.KontrolIsi): Yer => ({ gun: i.tarih, anahtar: i.aracId === null ? plansizAnahtar(i.tarih, i.id) : durakAnahtari(i.tarih, i.aracId, i.noktaId, i.tur === 'aktarma', i.id, i.seferNo ?? 1) });
 async function kalemFirmalari(db: Db, kalemler: readonly Omit<ks.KontrolKalemi, 'gun'>[]): Promise<(number | null)[]> {
   const siparisler = await urunKalemiSiparisleri(db, kalemler);
   return kalemler.map((k) => k.firmaId ?? (k.kaynak === 'urun' && k.uretimEmriId !== null ? siparisler.get(k.uretimEmriId)?.firmaId ?? null : null));

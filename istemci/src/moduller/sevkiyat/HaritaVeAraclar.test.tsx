@@ -16,7 +16,7 @@ const OKUYUCU: Kullanici = { id: 4, ad: 'Deneme Okuyucu', islemler: ['sayfa.sevk
 const PLAN = { ...GUN_PLANI, tarih: BUGUN } satisfies GunPlaniCevabi;
 const YER = { noktaId: 3, ad: 'Örnek Fason B', adres: null };
 const is = (id: number, tarih = BUGUN) => ({ id, tarih, durum: 'planlandi' as const, tetiklendi: null });
-const KAMYONET = { id: 1, ad: 'Kamyonet 1', plaka: null, sira: 3, onayli: false, sofor: null, yolaCikis: null };
+const KAMYONET = { id: 1, ad: 'Kamyonet 1', plaka: null, sira: 3, onayli: false, sofor: null, yolaCikis: null, seferNo: 1 };
 const HAZIR = satir({ anahtar: 'urun:11', kaynak: 'urun', yon: 'gidis', asama: 'hazir', durum: 'hazir', uretimEmriId: 11, emirNo: 'DENEME-UE-11', istenenTarih: BUGUN, yer: YER, kilogram: '400' });
 const BEKLEYEN = satir({ anahtar: 'kalem:51', kalemId: 51, kaynak: 'urun', yon: 'gidis', asama: 'havuzda', durum: 'arac-bekliyor', emirNo: 'DENEME-UE-51', tasima: 'biz', yer: YER, is: { ...is(4), durum: 'havuzda' } });
 const ARACTA = satir({ anahtar: 'kalem:41', kalemId: 41, kaynak: 'urun', yon: 'gidis', asama: 'planlandi', durum: 'aracta', emirNo: 'DENEME-UE-41', tasima: 'biz', is: is(1), arac: KAMYONET, kilogram: '200', yer: { ...YER, noktaId: 2, ad: 'Örnek Müşteri A' } });
@@ -172,14 +172,14 @@ describe('Harita ve araçlar', () => {
     const istekler = ac([BEKLEYEN, ARACTA], { plan: { ...PLAN, onaylandi: '2026-10-08T08:00:00+03:00' } });
     const p = await panel();
     const kaldir = await within(p).findByRole('button', { name: 'Onayı kaldır' });
-    expect([within(p).queryByRole('button', { name: 'Araçlara dağıt' }), within(p).queryByRole('button', { name: 'Onayla' })]).toEqual([null, null]);
+    expect([within(p).queryByRole('button', { name: 'Araçlara dağıt' }), within(p).queryByRole('button', { name: 'Hepsini onayla' })]).toEqual([null, null]);
     fireEvent.click(kaldir);
     await waitFor(() => { expect(yazmalar(istekler).map((i) => i.yol)).toEqual([`/sevkiyat/planlar/${BUGUN}/onayi-kaldir`]); });
   });
 
   it('onaydan önce araç bekleyen iş sayısı sorulur', async () => {
     const istekler = ac([BEKLEYEN, ARACTA]);
-    fireEvent.click(await within(await panel()).findByRole('button', { name: 'Onayla' }));
+    fireEvent.click(await within(await panel()).findByRole('button', { name: 'Hepsini onayla' }));
     const soru = await screen.findByRole('dialog');
     expect(soru.textContent).toContain('1 iş araç bekliyor');
     expect(yazmalar(istekler)).toEqual([]);
@@ -191,7 +191,7 @@ describe('Harita ve araçlar', () => {
     ac([HAZIR, BEKLEYEN, ARACTA], { kullanici: OKUYUCU });
     await within(await panel()).findByRole('button', { name: /Kamyonet 1/ });
     await sat('DENEME-UE-11');
-    expect(screen.queryAllByRole('button', { name: /^(Araca ver|Araçlara dağıt|Onayla|Araçtan al)$/ })).toEqual([]);
+    expect(screen.queryAllByRole('button', { name: /^(Araca ver|Araçlara dağıt|Hepsini onayla|Araçtan al)$/ })).toEqual([]);
   });
 });
 
