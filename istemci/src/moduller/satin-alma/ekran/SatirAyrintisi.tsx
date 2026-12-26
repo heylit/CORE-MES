@@ -1,5 +1,5 @@
 import { Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
-import { awardOrders, iadeBekleyenler, orderDue, type IadeBekleyen } from '../merkez/calc.ts';
+import { awardOrders, iadeBekleyenler, orderDue, siparisKalemFiyati, type IadeBekleyen } from '../merkez/calc.ts';
 import { S } from '../merkez/store.ts';
 import { IadeBekliyor } from './SiparisFazlasi.tsx';
 import type { ExcessLine, RequestItem } from '../merkez/tipler.ts';
@@ -21,8 +21,7 @@ export function siparisKalemBilgileri(talepId: string, anahtar: string): KalemBi
   const iadeler = iadeBekleyenler(r, o);
   return o.items.map((it, i) => {
     const h = hatlar.find((l) => l.itemId === it.id);
-    const fiyat = o.q.prices?.[it.id];
-    return { sira: i + 1, ad: it.name, miktar: h?.qty ?? it.qty, birim: h?.unit ?? it.unit, fiyat: isNum(fiyat) ? fiyat : null, para: o.q.currency, gelen: h?.received ?? (o.deliveredDate ? null : 0), termin: h?.expectedDate || orderDue(o), fazla: o.excess.find((f) => f.satirId === h?.id) ?? null,
+    return { sira: i + 1, ad: it.name, miktar: h?.qty ?? it.qty, birim: h?.unit ?? it.unit, fiyat: siparisKalemFiyati(r, o, it).fiyat, para: o.q.currency, gelen: h?.received ?? (o.deliveredDate ? null : 0), termin: h?.expectedDate || orderDue(o), fazla: o.excess.find((f) => f.satirId === h?.id) ?? null,
       iade: iadeler.find((x) => x.itemId === it.id) ?? null, iadeBekleme: h?.iadeBekleme ?? null };
   });
 }
@@ -37,8 +36,7 @@ export function SiparisKalemleri({ talepId, anahtar }: { talepId: string; anahta
   const iadeler = iadeBekleyenler(r, o);
   const satirlar: SiparisKalemi[] = o.items.map((it) => {
     const h = hatlar.find((l) => l.itemId === it.id);
-    const fiyat = o.q.prices?.[it.id];
-    return { it, qty: h?.qty ?? it.qty, birim: h?.unit ?? it.unit, fiyat: isNum(fiyat) ? fiyat : null, gelen: h?.received ?? null, termin: h?.expectedDate || orderDue(o) };
+    return { it, qty: h?.qty ?? it.qty, birim: h?.unit ?? it.unit, fiyat: siparisKalemFiyati(r, o, it).fiyat, gelen: h?.received ?? null, termin: h?.expectedDate || orderDue(o) };
   });
   const sutunlar: Sutun<SiparisKalemi>[] = [
     { anahtar: 'kalem', baslik: 'Kalem', kartTamSatir: true, hucre: (x) => x.it.name },

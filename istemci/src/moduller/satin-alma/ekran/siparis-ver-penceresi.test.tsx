@@ -96,6 +96,30 @@ async function bagla(gonderilen: unknown[] = [], once?: () => void, talep: Talep
 const pencere = () => document.querySelector<HTMLElement>('[role="dialog"]');
 
 describe('4467 sipariş penceresi', () => {
+  it('5260: kademeli kalemin tutarı ve toplamı miktarın kademesinden; kutuda taban fiyat kalır, taban gönderilir', async () => {
+    const gonderilen: unknown[] = [];
+    const teklif = TALEP.teklifler[0]!;
+    const talep: Talep = { ...TALEP, teklifler: [{ ...teklif, avansYuzdesi: '0', fiyatlar: [
+      { kalemId: K1, birimFiyat: '10', basamaklar: [{ esik: '5', birimFiyat: '8' }, { esik: '20', birimFiyat: '6' }] }, { kalemId: K2, birimFiyat: '5' }] }] };
+    const { kapat } = await bagla(gonderilen, undefined, talep);
+    siparisVerAc(TALEP.id);
+    // 10 x 8 + 4 x 5 + 40 nakliye = 140; KDV %20 = 28; genel 168.
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('168,00'));
+    const p = pencere()!;
+    const miktar = p.querySelector<HTMLInputElement>('input[aria-label="ORN-MIL-20 miktarı"]') ?? p.querySelector<HTMLInputElement>('input[id$="-qty"]')!;
+    const fiyat = document.getElementById(miktar.id.replace('-qty', '-price')) as HTMLInputElement;
+    expect(fiyat.value).toBe('10');
+    expect(fiyat.parentElement?.textContent).toMatch(/5\+ \S+: 8/);
+    reactYaz(miktar, '20');
+    // 20 x 6 + 20 + 40 = 180; genel 216.
+    await vi.waitFor(() => expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('216,00'));
+    reactYaz(miktar, '4');
+    // Eşiğin altında taban: 40 + 20 + 40 = 100; genel 120.
+    await vi.waitFor(() => expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('120,00'));
+    expect(fiyat.parentElement?.textContent).not.toContain('+');
+    taslagiBirak(TALEP.id);
+    kapat();
+  });
   it('Siparişi ver sayfadan çıkmadan pencereyi açar: para birimi, ödeme, nakliye, KDV ve toplam teklif para biriminde', async () => {
     const { kapat } = await bagla();
     siparisVerAc(TALEP.id);
