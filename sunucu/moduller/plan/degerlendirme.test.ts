@@ -1287,10 +1287,26 @@ describe('planlama değerlendirmesi: elle kilitli adımın öncülü (3502)', ()
       assert.deepEqual([p[k]!.m, p[k]!.S], [kilit.m, kilit.S], 'kilit yerinde');
       assert.deepEqual(planBozuklari(p), [], `süre ${String(sure)}`);
     }
-    // Öncül kilide yaslanır: öne çekilip öteki işlerin önüne geçmez.
+    // Öncül öteki işlerin önüne geçmez; tezgâhı boşalınca başlar, kilide kadar bekletilmez (5294: canlı da öyle dizer).
     const p = await kur(0.001, { [k]: kilit });
-    assert.deepEqual(p[x]!.why, { t: 'kilit-oncul', r: k });
-    assert.ok(kilit.S - p[x]!.C < 0.5 && p[x]!.S > Math.min(...Object.values(p).map((r) => r.S)), `${String(p[x]!.S)}-${String(p[x]!.C)}, kilit ${String(kilit.S)}`);
+    const onceki = Object.values(p).filter((r) => r.m === p[x]!.m && r.S < p[x]!.S).sort((a, b) => b.S - a.S)[0];
+    assert.ok(onceki, `${x} en öne geçmedi`);
+    assert.deepEqual(p[x]!.why, { t: 'tezgah', r: Object.keys(p).find((id) => p[id] === onceki) });
+  });
+
+  test('KZ-05: kurulan plan başlangıç sırasıyla yeniden dizilince hiçbir iş yerinden oynamaz (5294: canlıya alma böyle dizer)', async () => {
+    const p0 = await kur(0.001, {}), m = motorYukle();
+    let oncul = 0;
+    for (const k of Object.keys(p0).filter((id) => id.endsWith('.20')).sort()) {
+      const x = k.replace(/\.20$/, '.10'), locks = { [k]: { m: p0[k]!.m, S: p0[k]!.S + 24 } }, ops = await kur(0.001, locks);
+      const g = planGirdisi({ calisma: { ...calismaKur(), locks }, kayit, kaynak: BUYUK_KAYNAK, bugun: '2026-10-19' });
+      assert.ok(g);
+      Object.assign(g.st, { now: 9 });
+      const tekrar = m.schedule(g.st, 'sabit', { ops } as never).ops as Record<string, PlanIsi>;
+      assert.deepEqual(Object.keys(ops).filter((id) => Math.abs(tekrar[id]!.S - ops[id]!.S) > 1e-6), [], `${k} kilitli`);
+      if (ops[x]!.C <= ops[k]!.S) oncul += 1;
+    }
+    assert.ok(oncul > 0, 'öncülü yetişen kilit var');
   });
 
   test('KZ-03: kayıtlı planda bir adım yerine kilitlenip değişiklik uygulanınca hiçbir işe kilit öncülü diye yer ayrılmaz', async () => {

@@ -522,6 +522,20 @@ function ilkYerlestirme(st, cx, ms, taban = null) {
   [st.w.k1, st.w.k2] = w0;
   return { p: en.p, e: en.e, ilk, bedel: (n - 1) * bedel1 };
 }
+/* 5294: canlıya alma, planı başlangıç sırasıyla yeniden dizer. Öncelikle ya da aramayla dizilen iş, kendisinden sonra yerleşen işin kullandığı
+   kişiyi bir dilim fazla beklemiş ya da elle kilitli ardılına yaslanmış olabilir; yeniden dizilince öne gelir ve canlıda Kokpit'tekinden erken
+   başlar. Kurulan plan bu yüzden canlının dizeceği biçimiyle verilir. Yer değişince başlangıç sırası da değişebilir: hiçbir iş oynamayana kadar
+   dizilir. Yeniden dizme yerleşmeyen işi ya da kilitli adımdan sonra biten öncülü artırıyorsa son plan kalır. */
+/** @param {any} p @param {MotorDurumu} st @param {Derleme} cx */
+function canliSirasiyla(p, st, cx) {
+  for (let tur = 0; tur < 8; tur++) {
+    const y = schedule(st, 'sabit', p, { cx });
+    if ((y.fail || []).length > (p.fail || []).length || kilitliSiraIhlali(y, st, cx) > kilitliSiraIhlali(p, st, cx)) return p;
+    if (Object.keys(y.ops).every(id => p.ops[id] && Math.abs(y.ops[id].S - p.ops[id].S) < 1 / 3600)) return p;
+    p = y;
+  }
+  return p;
+}
 function planKur() {
   const st = stHazirla(dengeKilit(stOf(), true)); st.siraKur = 1; const cx = compile(st); const ms = (+S.w.sure || 10) * 1000; const t0 = Date.now();
   const b = ilkYerlestirme(st, cx, ms); let cur = b.p, E = b.e; const ilk = b.ilk; const araMs = ms - b.bedel;
@@ -531,6 +545,7 @@ function planKur() {
     const L = lns(st, cur, null, { ms: Math.max(250, Math.min(1500, araMs - (Date.now() - t0))), seed: seed++, free: true });
     if (cmpEv(L.e, E) > 0) { cur = L.plan; E = L.e; durgun = 0; } else durgun++;
   }
+  cur = canliSirasiyla(cur, st, cx);
   return { plan: { ...planKaydi(cur, st, null), lb: lbx.wT, lbC, ilk, dataVer: S.dataVer } };
 }
 
