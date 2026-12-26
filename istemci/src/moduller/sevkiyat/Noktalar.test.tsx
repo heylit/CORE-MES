@@ -101,6 +101,23 @@ describe('Noktalar', () => {
     expect(yazilan[0]!.govde).toMatchObject({ enlem: 39.93, elleKilometre: 77, elleDakika: 60 });
   });
 
+  it('K23: düğmeyle açılan km ve süre alanı form yeniden açılınca kapalı gelir', async () => {
+    sunucuKur(TANIMCI, undefined, undefined, BOS_HARITA);
+    ac();
+    const icerideki = () => { doldur('Enlem', '39.95'); doldur('Boylam', '32.81'); };
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni nokta' }));
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'kargo' } });
+    icerideki();
+    fireEvent.click(await screen.findByRole('button', { name: 'Fabrikadan km ve süreyi elle yaz' }));
+    expect(screen.getByLabelText(/^Fabrikadan km/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni nokta' }));
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'kargo' } });
+    icerideki();
+    expect(await screen.findByRole('button', { name: 'Fabrikadan km ve süreyi elle yaz' })).toBeTruthy();
+    expect(screen.queryByLabelText(/^Fabrikadan km/)).toBeNull();
+  });
+
   it('K23: elle yolu olan nokta düzenlenirken alanlar dolu gelir, boşaltılınca null gider', async () => {
     const yazilan = sunucuKur(TANIMCI, undefined, { ...NOKTALAR, noktalar: NOKTALAR.noktalar.map((n) => (n.tur === 'fabrika' ? n : { ...n, tur: 'diger' as const, firmaId: null, elleKilometre: 90.5, elleDakika: 70 })) });
     ac();

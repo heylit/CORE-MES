@@ -172,6 +172,27 @@ test('K13b: ikinci sefer açıkken ilk seferin sonucu geri alınırsa iş ilk se
   assert.equal(await durum(c), 'yolda');
 });
 
+test('K13b: sonucu hesaplanandan erken yazılan araç erken dönmüş sayılır; geç yazılan sonuç dönüşü ötelemez', async () => {
+  const T = '2026-11-12', a = await donmus(T); await yeni(T, k1);
+  const son = (await ortam.sahip.tek<{ ayrilis: number }>("SELECT (extract(epoch FROM d.tahmini_ayrilis - p.tarih::timestamptz) / 60)::float8 AS ayrilis FROM sevkiyat_plan_duragi d JOIN sevkiyat_plani p ON p.id = d.plan_id WHERE d.is_id = $1", [a]))!.ayrilis;
+  const donus = async (sonuc: number) => {
+    await ortam.sahip.sorgu("UPDATE sevkiyat_plan_duragi d SET sonuc_zamani = p.tarih::timestamptz + make_interval(secs => $2::float8 * 60) FROM sevkiyat_plani p WHERE p.id = d.plan_id AND d.is_id = $1", [a, sonuc]);
+    return (await tx(async (db) => servis.gunVerisi(db, T, await sorgu.planGetir(db, T)))).oncekiDonus.get(k1)!;
+  };
+  const [zamaninda, erken, gec] = [await donus(son), await donus(son - 15), await donus(son + 90)];
+  assert.ok(zamaninda > son, 'dönüş yolu son durağın üstüne eklenir');
+  assert.deepEqual([Math.round(zamaninda - erken), Math.round(gec - zamaninda)], [15, 0]);
+});
+
+test('K13b: çıkış saati yalnız bugün önerilir; pasif araca yeni sefer açılmaz', async () => {
+  const T = '2026-11-13'; await donmus(T);
+  assert.equal(rota(await yeni(T, k1, 15 * 60 + 2, '2026-11-12'), k1).cikisSaati, null);
+  await sil(T, k1);
+  await ortam.sahip.sorgu('UPDATE sevkiyat_araci SET aktif = false WHERE id = $1', [k1]);
+  try { await assert.rejects(yeni(T, k1, 15 * 60 + 2), /Araç aktif değil/); } finally { await ortam.sahip.sorgu('UPDATE sevkiyat_araci SET aktif = true WHERE id = $1', [k1]); }
+  assert.equal(rota(await yeni(T, k1, 15 * 60 + 2), k1).cikisSaati, '15:05');
+});
+
 test('K13b: aynı anda iki "Yeni sefer"den biri kabul edilir', async () => {
   const T = '2026-11-09'; await donmus(T);
   assert.deepEqual((await Promise.allSettled([yeni(T, k1), yeni(T, k1)])).map((x) => x.status).sort(), ['fulfilled', 'rejected']);

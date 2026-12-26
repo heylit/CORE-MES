@@ -203,6 +203,9 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
       assert.equal((await istek('POST', '/stok/emirsiz-fason', eksik)).durum, 400, alan);
     }
     red(await gonder(p, firmaId, 10, { donusTarihi: '2020-01-01' }), 400, /Dönüş günü bugünden önce/);
+    const firmasiz = await gonder(p, 999_999, 10);
+    red(firmasiz, 400, 'Firma bulunamadı.');
+    assert.equal(firmasiz.govde.alan, 'firmaId');
     const [gidis, donus] = [g.kalemId, g.donusId];
     const bozan = async (set: string, id: number, kisit: string) => { await assert.rejects(o().sahip.sorgu(`UPDATE sevkiyat_bekleyen SET ${set} WHERE id = $1`, [id]), new RegExp(kisit), set); };
     for (const s of ['malzeme_no = NULL', 'adet = NULL', 'cikis_konum_id = NULL']) await bozan(s, gidis, 'elle_fason_tam');
