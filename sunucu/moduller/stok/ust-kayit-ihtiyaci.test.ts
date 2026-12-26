@@ -43,6 +43,9 @@ describe('5138 dağıtılmış ana işin malzemesi MRP\'de (gerçek PostgreSQL)'
     assert.deepEqual([y.brut, y.serbest, y.net], [15, null, null], 'stok görmeyende brüt aynı');
     assert.equal((await mrp(k.ham, `/plan/uretim-emirleri/${k.id}/mrp`))?.net, 15, 'ana işin fişinde');
     assert.equal(await mrp(k.ham, `/plan/uretim-emirleri/${b}/mrp`), undefined, 'partinin fişinde değil');
+    await o().sahip.sorgu(`INSERT INTO plan_yerlesimi (is_emri_id, makine_id, baslangic, bitis, yazan_kisi_id)
+      SELECT i.id, (SELECT min(id) FROM makine), now(), now() + interval '1 hour', (SELECT min(id) FROM kisi) FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1`, [k.id]);
+    assert.deepEqual([(await mrp(k.ham))!.net, (await mrp(k.ham))!.ihtiyacTarihi], [15, null], 'biten adımın planda kalmış yeri gün vermez');
     await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, 15)', [k.ham, statuId, b]);
     assert.equal(await mrp(k.ham), undefined, 'yeniden ayrıldı');
   });
