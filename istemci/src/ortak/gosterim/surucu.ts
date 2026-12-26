@@ -23,7 +23,8 @@ export function dugmeAdi(e: Element): string {
   return yaziHali(topla(e));
 }
 
-const yaziAlanlari = (kok: ParentNode, etiket: string): HTMLInputElement[] => [...kok.querySelectorAll('input')].filter((e) =>
+export type YaziAlani = HTMLInputElement | HTMLTextAreaElement;
+const yaziAlanlari = (kok: ParentNode, etiket: string): YaziAlani[] => [...kok.querySelectorAll<YaziAlani>('input, textarea')].filter((e) =>
   gorunurMu(e) && [e.getAttribute('aria-label') ?? '', ...[...e.labels ?? []].map((l) => l.textContent)].some((ad) => yaziHali(ad).startsWith(etiket)));
 
 export function hedefiBul(belge: Document, h: Hedef): HTMLElement[] {
@@ -45,16 +46,17 @@ export function beklentiTuttuMu(belge: Document, b: Beklenti): boolean {
 }
 export const hepsiTuttuMu = (belge: Document, l: readonly Beklenti[]): boolean => l.every((b) => beklentiTuttuMu(belge, b));
 
-// Ekranın dışında kalan ya da yapışık bir kutunun altında duran hedef ortaya kaydırılır.
+// Ekranın ya da kendi kaydırma kutusunun dışında kalan, yapışık bir kutunun altında duran hedef ortaya kaydırılır.
 export function goster(e: HTMLElement): void {
-  const belge = e.ownerDocument;
   const k = e.getBoundingClientRect();
-  const boy = belge.defaultView?.innerHeight ?? 0;
-  const ortulu = k.top < 0 || k.bottom > boy || [k.top + 6, k.bottom - 6].some((y) => {
-    const ust = belge.elementFromPoint(k.x + k.width / 2, y);
+  const ekran = e.ownerDocument.defaultView;
+  const [ortaX, ortaY] = [k.x + k.width / 2, k.y + k.height / 2];
+  const disarida = ekran !== null && (k.top < 0 || k.left < 0 || k.bottom > ekran.innerHeight || k.right > ekran.innerWidth);
+  const ortulu = disarida || ([[ortaX, k.top + 6], [ortaX, k.bottom - 6], [k.left + 6, ortaY], [k.right - 6, ortaY]] as const).some(([x, y]) => {
+    const ust = e.ownerDocument.elementFromPoint(x, y);
     return ust !== null && !e.contains(ust) && !ust.contains(e);
   });
-  if (ortulu) e.scrollIntoView({ block: 'center' });
+  if (ortulu) e.scrollIntoView({ block: 'center', inline: 'center' });
 }
 
 // Dokunuş gerçek parmak gibi gelir: ekran basma, bırakma ve tıklamayı ayrı ayrı dinler.
@@ -73,9 +75,10 @@ export function dokun(e: HTMLElement): void {
 }
 
 // React alanın değerini kendi izler; değer yazılınca değişikliği görsün diye tarayıcının asıl yazıcısı kullanılır.
-export function yaz(e: HTMLInputElement, deger: string): void {
+export function yaz(e: YaziAlani, deger: string): void {
   const pencere = e.ownerDocument.defaultView as (Window & typeof globalThis) | null;
   if (pencere === null) return;
-  Object.getOwnPropertyDescriptor(pencere.HTMLInputElement.prototype, 'value')?.set?.call(e, deger);
+  const tur = e.tagName === 'TEXTAREA' ? pencere.HTMLTextAreaElement : pencere.HTMLInputElement;
+  Object.getOwnPropertyDescriptor(tur.prototype, 'value')?.set?.call(e, deger);
   e.dispatchEvent(new pencere.Event('input', { bubbles: true }));
 }
