@@ -6,6 +6,7 @@ import { kapsamaHesapla, kapsamaTablosu } from './kapsama.ts';
 import { bosKuralMi } from './denetci/robot-adimi.ts';
 import { DOSYA, adimSatiriOku, kosuOzetiOku } from './sozlesme.ts';
 import type { AdimSatiri, KosuOzeti, Sonuc } from './sozlesme.ts';
+import { kapsamSatiri, ozetSatiri, turKapsami, turOzeti } from './tur-ozeti.ts';
 
 // Koşunun tek tablosu: ne geçti, ne düştü, ne hiç denenmedi. Koşu klasöründen okur; robot yarıda öldürülse de çalışır.
 export type Karar = 'gecti' | 'kaldi' | 'denenmedi' | 'tamamlanmadi';
@@ -97,12 +98,25 @@ export function sonKosular(kok: string): string[] {
   return [...sonlar.values()].sort((a, b) => kosuTuru(a).localeCompare(kosuTuru(b)));
 }
 
-export function klasordenRapor(klasor: string, secenek: RaporSecenegi = {}): Rapor {
+export function kosuOku(klasor: string): { ozet: KosuOzeti; adimlar: AdimSatiri[]; izler: string[] } {
   const ozet = kosuOzetiOku(readFileSync(join(klasor, DOSYA.ozet), 'utf8'));
   if (typeof ozet === 'string') throw new Error(`Koşu özeti okunamadı: ${ozet}`);
   const adimlar = readFileSync(join(klasor, DOSYA.adimlar), 'utf8').split('\n').filter((s) => s !== '')
     .map(adimSatiriOku).filter((a): a is AdimSatiri => typeof a !== 'string');
+  const istekler = join(klasor, DOSYA.istekler);
+  return { ozet, adimlar, izler: existsSync(istekler) ? readFileSync(istekler, 'utf8').split('\n').filter((s) => s !== '') : [] };
+}
+
+export function klasordenRapor(klasor: string, secenek: RaporSecenegi = {}): Rapor {
+  const { ozet, adimlar } = kosuOku(klasor);
   return raporYaz(ozet, adimlar, secenek);
+}
+
+// Makinece okunan satırlar (`tur-ozeti.ts`); kapsam yalnız istek kaydı tutan turda vardır.
+export async function klasordenSatirlar(klasor: string, { bosKuralSerbest = false }: RaporSecenegi = {}): Promise<string[]> {
+  const { ozet, adimlar, izler } = kosuOku(klasor);
+  const { karar } = raporYaz(ozet, adimlar, { bosKuralSerbest });
+  return [ozetSatiri(turOzeti(ozet, adimlar, karar, bosKuralSerbest ? bosKuralMi : undefined)), ...(izler.length === 0 ? [] : [kapsamSatiri(turKapsami(ozet, await haritaUclari(), izler))])];
 }
 
 // Kapsama kararı değiştirmez; okunamazsa nedeni yazılır.
@@ -135,6 +149,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     console.log(r.metin);
     console.log(await klasordenKapsama(klasor));
+    // Hata çıktısına basılır: rapor sayfasına karışmaz, GitHub yine açıklama yapar. Özet yazılamazsa rapor ve kararı değişmez.
+    try {
+      for (const s of await klasordenSatirlar(klasor, { bosKuralSerbest: process.argv.includes(BOS_KURAL_SECENEGI) })) console.error(s);
+    } catch (hata) {
+      console.error(`Tur özeti yazılamadı: ${hata instanceof Error ? hata.message : String(hata)}`);
+    }
     if (r.karar !== 'gecti') process.exitCode = 1;
   }
 }
