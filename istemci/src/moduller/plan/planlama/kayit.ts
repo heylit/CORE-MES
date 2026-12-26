@@ -80,6 +80,9 @@ export interface CalismaKomutu {
   // Bekleyen değişikliği hemen, her zamanki yazmayla (sürüm denetimli) gönderir ve kayıtlı sürümü verir; yazılamadıysa (çatışma, hata) null.
   // Sunucu kayıtlı çalışmayı okuyan komuttan (taslak-yaz) önce çağrılır.
   kaydet: () => Promise<number | null>;
+  // Kayıt `once` sürümünden `sonra` sürümüne yalnız bu sayfanın yazdığı başka sayfa satırıyla mı geçti: plan aynıdır, `once` sürümünde görülen
+  // liste eskimemiştir. Deneme komutlarında olmayabilir.
+  yalnizDisSatirMi?: (once: number, sonra: number) => boolean;
   // Bekleyen değişiklikleri reddeder (755 a): her birinin geri dönüş farkı uygulanır. Gerekçe zorunludur, değişiklik defterine girer
   // (2129-2 b). Dönen: hata iletisi; reddedildiyse null.
   bekleyeniReddet?: (idler: readonly string[], gerekce: string) => string | null;
@@ -129,6 +132,9 @@ export class CalismaYazici implements CalismaKomutu {
   #kirli = false;
   // Kayda gitmemiş başka sayfa satırı var mı: sayfayı açmak ortak kaydı yazmaz, satır kişinin ilk değişikliği ya da komutuyla yazılır.
   #disSatirVar = false;
+  // Son yazmadan beri başka sayfa satırından başka değişiklik yok mu; yazılınca yalnız o satırı taşıyan yazmanın iki sürümü tutulur.
+  #yalnizDisSatir = true;
+  #disSatirYazmasi: { once: number | null; sonra: number } | null = null;
   // Son yazmadan beri yalnız sessiz değişiklik var mı (açılıştaki gün başı gibi).
   #yalnizSessiz = true;
   #yolda: Promise<void> | null = null;
@@ -331,6 +337,7 @@ export class CalismaYazici implements CalismaKomutu {
     await this.hepsiniYaz();
     return this.#durdu || this.#kirli ? null : this.#surum;
   };
+  yalnizDisSatirMi = (once: number, sonra: number): boolean => this.#disSatirYazmasi?.once === once && this.#disSatirYazmasi.sonra === sonra;
 
   #izYaz(taslak: PlanlamaCalismasi, ne: string, ayrinti: string): void {
     taslak.iz = [{ t: this.#a.simdi(), kim: this.#a.kim, rol: '', sayfa: this.#a.sayfa(), ne, ayrinti }, ...taslak.iz].slice(0, IZ_SINIRI);
@@ -343,6 +350,7 @@ export class CalismaYazici implements CalismaKomutu {
 
   #koy(c: PlanlamaCalismasi): void {
     this.#kirli = true;
+    this.#yalnizDisSatir = false;
     this.#goster(c);
     if (this.#zamanlayici !== null) clearTimeout(this.#zamanlayici);
     this.#zamanlayici = setTimeout(() => { this.#zamanlayici = null; this.#yaz(); }, this.#a.beklemeMs);
@@ -361,10 +369,15 @@ export class CalismaYazici implements CalismaKomutu {
     this.#disSatirVar = false;
     const sessiz = this.#yalnizSessiz;
     this.#yalnizSessiz = true;
+    const yalnizDisSatir = this.#yalnizDisSatir, once = this.#surum;
+    this.#yalnizDisSatir = true;
     const kararlar = this.#kararlar;
     const birak = () => { this.#kararlar = this.#kararlar.filter((k) => !kararlar.includes(k)); };
-    this.#yolda = this.#a.yaz({ anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger, beklenenSurum: this.#surum, ...(kararlar.length > 0 ? { kararlar } : {}) }).then(
-      (cevap) => { this.#surum = cevap.kayit.surum; this.#kayitli = deger; birak(); },
+    this.#yolda = this.#a.yaz({ anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger, beklenenSurum: once, ...(kararlar.length > 0 ? { kararlar } : {}) }).then(
+      (cevap) => {
+        this.#surum = cevap.kayit.surum; this.#kayitli = deger; birak();
+        this.#disSatirYazmasi = yalnizDisSatir ? { once, sonra: cevap.kayit.surum } : null;
+      },
       (e: unknown) => {
         const durum = e instanceof ApiHatasi ? e.durum : null;
         if (durum === 409) birak();
@@ -376,6 +389,7 @@ export class CalismaYazici implements CalismaKomutu {
         }
         if (this.#calisma === deger) this.#kirli = true;
         if (!sessiz) this.#yalnizSessiz = false;
+        if (!yalnizDisSatir) this.#yalnizDisSatir = false;
         if (durum === 409) { this.#durdu = true; this.#goster(this.#calisma); this.#a.uyar(CATISMA); }
         else if (durum === 401) this.#a.uyar(OTURUM);
         // Sunucu bu kayda plan.yaz ister (287 a); yetki açılıştan sonra alınmış olabilir.
