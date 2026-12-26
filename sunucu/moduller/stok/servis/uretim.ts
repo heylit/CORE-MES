@@ -242,6 +242,8 @@ async function baslatmaGirdiEksikleri(db: Db, uretimEmriId: number, isEmriId: nu
   // 5167: sayımın durmayacağı kadar küçük eksik (işlerin ayrı ayrı yuvarlanması) başlatmada da eksik değildir.
   const gercek: BaslatmaEksigi[] = [];
   for (const e of baslatmaEksikleri(girdiler, istasyonda, BigInt(Math.round(adet * carpan * 1000)), kalanlar, verilenler)) {
+    // Yuvarlama iş başına en çok bir binde kaydırır: bir tam birimi bulan eksik gerçektir, ailenin sayımları okunmaz.
+    if (e.istenecek >= 1000n) { gercek.push(e); continue; }
     const birim = girdiler.filter((g) => g.malzemeNo === e.malzemeId).map((g) => gelenBirimi(g.miktar, undefined, undefined)).reduce(birimTopla);
     if (await yuvarlamaDisi(db, { uretimEmriId, isEmriId }, { malzemeId: e.malzemeId, statuId: null, hedefStatuId: null, birim }, e.istenecek, null) > 0n) gercek.push(e);
   }
