@@ -48,6 +48,37 @@ async function sekmeyeGec(kok: HTMLElement, ad: string, anahtar: string): Promis
 const planTablosu = (kok: HTMLElement) => [...(bolum(kok)?.querySelectorAll('tbody') ?? [])].find((t) => t.closest('table')?.querySelector('th')?.textContent === 'Ödeme') ?? null;
 
 describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
+  // Taban 100, 5 ve üstü 80, 20 ve üstü 60; sipariş miktarı 10. Avans %25, KDV %20: 800 -> 960, avans 240.
+  it.each([
+    { ad: 'karar firmalara bölünmüşken', mod: 'bolunmus' as const, miktar: '10', beklenen: ['240', '720'] },
+    { ad: 'tek firmada', mod: 'tek' as const, miktar: '10', beklenen: ['240', '720'] },
+    { ad: 'siparişin miktarı sonradan üst kademeye çıkınca', mod: 'tek' as const, miktar: '20', beklenen: ['360', '1.080'] },
+  ])('5261: önerilen ödeme planı kademe fiyatından kurulur, $ad', async ({ mod, miktar, beklenen }) => {
+    const talep: Talep = { ...TALEP,
+      teklifler: [{ ...TALEP.teklifler[0]!, avansYuzdesi: '25', fiyatlar: [{ kalemId: K1, birimFiyat: '100', basamaklar: [{ esik: '5', birimFiyat: '80' }, { esik: '20', birimFiyat: '60' }] }] }],
+      karar: { ...TALEP.karar!, mod, teklifId: mod === 'tek' ? QA : null, bolunme: mod === 'tek' ? [] : [{ kalemId: K1, teklifId: QA }],
+        siparisler: TALEP.karar!.siparisler.map((x) => ({ ...x, satirlar: x.satirlar.map((y) => ({ ...y, miktar })) })) } };
+    const takip: SiparisTakibiCevabi = { siparisler: [{ teklifId: QA, satirIdleri: [41], paraBirimi: 'TRY', faturalar: [], kdvOrani: '20', kdvElle: false, kdvSecenekleri: ['20'], odemePlani: [] }] };
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+      const yol = String(adres).replace('/api', '');
+      if (yol.endsWith('/siparis-takibi')) return json(takip);
+      if (yol.startsWith('/stok/siparis-irsaliyeleri')) return json({ irsaliyeler: [] });
+      return json({ ...ACILIS, talepler: [talep] });
+    }));
+    const kok = document.createElement('div');
+    document.body.append(kok);
+    const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
+    await vi.waitFor(() => expect(talepYuklendi(TALEP.id)).toBe(true));
+    talebiAc(TALEP.id);
+    await vi.waitFor(() => expect(sekme(kok, 'order')).not.toBeNull());
+    sekme(kok, 'order')!.click();
+    await sekmeyeGec(kok, 'Fatura', 'fatura');
+    await vi.waitFor(() => { kok.querySelector<HTMLElement>('[data-act="odeme-plani"]')!.click(); expect(document.querySelectorAll('#op-rows tr[data-op-row]')).toHaveLength(2); });
+    expect([...document.querySelectorAll<HTMLInputElement>('#op-rows [data-op="tutar"]')].map((x) => x.value)).toEqual(beklenen);
+    takibiUnut();
+    kapat();
+  });
+
   it('sipariş sekmesinde irsaliye ve fatura satırları ile plan görünür; plan düzenlenip talebin sürümüyle kaydedilir', async () => {
     let takip: SiparisTakibiCevabi = { siparisler: [{ teklifId: QA, satirIdleri: [41], paraBirimi: 'TRY', faturalar: [], kdvOrani: '20', kdvElle: false, kdvSecenekleri: ['0', '1', '10', '20'],
       odemePlani: [{ tur: 'vade', vade: '2026-11-06', yontem: 'banka', tutar: '1000' }] }] };

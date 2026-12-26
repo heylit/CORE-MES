@@ -15,6 +15,7 @@ import {
 import {
   awardOrders, awardTotals, birimReddi, birimUyusmaz, siparisEtiketi, evaluate, matIndex, orderDue, planCost, matOf, matStats, nextNo, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
   supName, supplierStats, terminGunu, terminTabani, terminTarihi, vsLast, fiyatUyarisi, EMPTY_STATS, pasifEki, birimUyarisi, miktarIn, miktarSayisi, yapistirilanKalemler, kurIstenir, otomatikKur, KUR_ILETISI, kurKilitli, liveRate,
+  siparisKalemFiyati,
 } from "./calc.ts";
 import {
   $, $$, addDays, clamp, clone, dayDiff, deltaHTML, esc, fmtDate, isNum, money, nf0, nf2, nfx, norm, numIn, parseNum,
@@ -1837,10 +1838,8 @@ let planDuzeni: { talepId: string; teklifId: string; paraBirimi: string; satirla
 const kdvli = (x: number, oran: string | null) => oran === null ? x : Math.round(x * (1 + Number(oran) / 100) * 100) / 100;
 function onerilenPlan(r: PurchaseRequest, o: ReturnType<typeof awardOrders>[number], oran: string | null): OdemePlaniSatiri[] {
   const disc = clamp((parseNum(o.q.discountPct) || 0) / 100, 0, 1);
-  const toplam = (r.award?.mode === "split"
-    ? o.items.reduce((t, it) => t + (parseNum(o.q.prices?.[it.id]) || 0) * (parseNum(it.qty) || 0), 0) * (1 - disc)
-      + (o.q.deliveryIncluded ? 0 : parseNum(o.q.shipping) || 0) + (parseNum(o.q.otherCost) || 0)
-    : quoteCalc(r, o.q).total);
+  const toplam = o.items.reduce((t, it) => { const k = siparisKalemFiyati(r, o, it); return t + (k.fiyat ?? 0) * (k.miktar ?? 0); }, 0) * (1 - disc)
+    + (o.q.deliveryIncluded ? 0 : parseNum(o.q.shipping) || 0) + (parseNum(o.q.otherCost) || 0);
   const avansHaric = Math.round(toplam * clamp((parseNum(o.q.advancePct) || 0) / 100, 0, 1) * 100) / 100;
   const avans = kdvli(avansHaric, oran);
   const kalan = Math.round((kdvli(Math.round(toplam * 100) / 100, oran) - avans) * 100) / 100;
