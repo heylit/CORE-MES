@@ -394,7 +394,7 @@ async function kismiAyir(db: Db, kisiId: number, kayit: HataliKaydiSatiri, hedef
     yer = { adimSira: adim.sira, bolunmeSira: adimlar.find((i) => i.id === adim.id)!.sira, birlesmeOpNo: ardil?.opNo ?? null, kardes: ardil === null && hedef.birlesmeOpNo !== null };
   }
   if (oplar === null) throw cakisma(HATALI_OP_YERI);
-  const kolId = await hataliKolAyir(db, kisiId, hedef, kaynak, { ...yer, adet });
+  const kolId = await hataliKolAyir(db, kisiId, hedef, kaynak, { ...yer, adet, hataliIsEmriId: kayit.isEmriId });
   const neden = (await hurdaNedenleriniListele(db, { yalnizAktif: false })).find((n) => n.id === kayit.hurdaNedeniId);
   const { kalite, rework } = await kararAdimlari(db, tip, hatali, neden?.ad ?? `#${kayit.hurdaNedeniId}`);
   const [kaliteId, reworkId] = await adimlariKoy(db, kisiId, kolId, null, [{ ...kalite, opNo: oplar[0]! }, { ...rework, opNo: oplar[1]! }]);
