@@ -14,7 +14,8 @@ interface Satir { malzemeId: number; statuId: number; konumId: number; partiId: 
 // İşin kalanı: hâlde gerçekten duran parçanın öteki işlere ayrılmayanı. Lotsuz eksi parçayı yerinden eksiltmediği için geri eklenir.
 // 5230: ailenin olmayan parça, kimseye ayrılmamış olsa da işin kalanı değildir; sayılırsa iş kolun parçasını kendisininmiş gibi götürür.
 async function kalani(db: Db, malzemeId: number, statuId: number, uretimEmriId: number, aile: readonly number[]): Promise<bigint> {
-  const eksiler = (await lotsuzEksiler(db, [malzemeId])).filter((x) => x.statuId === statuId).flatMap((x) => [...x.eksiler.values()]).reduce((t, m) => t + m, 0n);
+  const acikEksiler = (await lotsuzEksiler(db, [malzemeId])).filter((x) => x.statuId === statuId).flatMap((x) => [...x.eksiler]);
+  const eksi = (l: typeof acikEksiler): bigint => l.reduce((t, [, m]) => t + m, 0n);
   const digerleri = [...await acikRezerveler(db, malzemeId, statuId)].filter(([emir]) => emir !== uretimEmriId);
   const rezervler = await kullanilabilirRezervler(db, digerleri.map(([emir, m]) => ({ malzemeId, statuId, uretimEmriId: emir, miktar: bindenMetin(m) })));
   const ayrilan = (ailede: boolean): bigint => rezervler.reduce((t, r) => (aile.includes(r.uretimEmriId) === ailede ? t + binde(r.miktar) : t), 0n);
@@ -22,8 +23,8 @@ async function kalani(db: Db, malzemeId: number, statuId: number, uretimEmriId: 
   const sartli = await sartliPaylari(db, [malzemeId]);
   const ailenin = (await sorgular.emirlerinSatirNetleri(db, [malzemeId], uyeler)).reduce((t, x) => (x.statuId === statuId ? t + binde(x.net) : t), aile.reduce((t, e) => t + sartli.toplam(e, malzemeId, statuId), 0n));
   const toplam = binde(await sorgular.statuToplami(db, malzemeId, statuId));
-  const [disinda, disaAyrilan] = [toplam - ailenin, ayrilan(false)];
-  return toplam + eksiler - ayrilan(true) - (disinda > disaAyrilan ? disinda : disaAyrilan);
+  const [disinda, disaAyrilan] = [toplam + eksi(acikEksiler.filter(([emir]) => !uyeler.includes(emir))) - ailenin, ayrilan(false)];
+  return toplam + eksi(acikEksiler) - ayrilan(true) - (disinda > disaAyrilan ? disinda : disaAyrilan);
 }
 // Satırın payına bakmadan, işin (ona katılmış kollarla) başka yerden kendi adıyla getirdiği satırdan yerini değiştirebileceği serbest parça. İşin
 // bu satırdan sonra başka yere götürdüğü ve orada duran parça kalanından düşer: kendi parçasını ileri götüren iş, geride kolu için kalanı alamaz.
