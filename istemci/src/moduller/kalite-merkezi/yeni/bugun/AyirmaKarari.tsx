@@ -15,8 +15,8 @@ import { olculenMetni, olcuSiniri } from './olcum-kurallari.ts';
 
 export const AYIRMALAR_ANAHTARI = ['kalite-merkezi', 'ayirmalar'] as const;
 const YOKLAMA_MS = 15_000;
-export const useAyirmalar = (etkin: boolean) => useQuery({
-  queryKey: AYIRMALAR_ANAHTARI, queryFn: () => api.get<KmAyirmalarCevabi>('/kalite-merkezi/ayirmalar'), refetchInterval: YOKLAMA_MS, enabled: etkin,
+export const useAyirmalar = (etkin: boolean, aralik = YOKLAMA_MS) => useQuery({
+  queryKey: AYIRMALAR_ANAHTARI, queryFn: () => api.get<KmAyirmalarCevabi>('/kalite-merkezi/ayirmalar'), refetchInterval: aralik, enabled: etkin,
 });
 
 export const ayirmaBasligi = (a: Pick<KmAyirma, 'emirNo' | 'opNo'>): string => `${a.emirNo}${a.opNo === null ? '' : ` · Op ${String(a.opNo)}`}`;

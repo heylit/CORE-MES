@@ -14,8 +14,8 @@ import { KAYNAK_ADI, olculenMetni, olcuSiniri } from './olcum-kurallari.ts';
 export const OLCUM_CEVAPLARI_ANAHTARI = ['kalite-merkezi', 'olcum-cevaplari'] as const;
 const YOKLAMA_MS = 15_000;
 
-export const useCevapBekleyenler = () => useQuery({
-  queryKey: OLCUM_CEVAPLARI_ANAHTARI, queryFn: () => api.get<KmCevapBekleyenlerCevabi>('/kalite-merkezi/olcum-cevaplari'), refetchInterval: YOKLAMA_MS,
+export const useCevapBekleyenler = (aralik = YOKLAMA_MS) => useQuery({
+  queryKey: OLCUM_CEVAPLARI_ANAHTARI, queryFn: () => api.get<KmCevapBekleyenlerCevabi>('/kalite-merkezi/olcum-cevaplari'), refetchInterval: aralik,
 });
 
 export const cevapBasligi = (o: Pick<KmCevapBekleyen, 'emirNo' | 'opNo'>): string => `${o.emirNo}${o.opNo === null ? '' : ` · Op ${String(o.opNo)}`}`;

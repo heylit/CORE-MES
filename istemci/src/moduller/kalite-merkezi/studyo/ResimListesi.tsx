@@ -55,11 +55,11 @@ function Liste({ veri, atolye, ustEylem }: EkranOzellikleri) {
   return (
     <div className="tc-km1-parcalar">
       {ustEylem ? (
-        <div className="tc-km-ust"><div className="tc-km-ust-eylem"><UstEylemDugmeleri atolye={atolye} atolyeDegistir={ustEylem.atolyeDegistir} yeni={ustEylem.yeni} /></div></div>
+        <div className="tc-km-ust">{ustEylem.sekmeler}<div className="tc-km-ust-eylem"><UstEylemDugmeleri atolye={atolye} atolyeDegistir={ustEylem.atolyeDegistir} yeni={ustEylem.yeni} /></div></div>
       ) : null}
       <SayfaBasligi
         baslik="Resim ve modeller" simge="file"
-        alt="Her parçanın resmi, 3B modeli, balonları ve numune planı. Satıra tıklayınca parçanın stüdyosu açılır."
+        alt="Resim ya da model eklemek için önce parçayı seçin; satır parçanın stüdyosunu açar."
       />
       {ozetler.isError
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(ozetler.error, 'Resim listesi alınamadı')} yenile={() => { void ozetler.refetch(); }} />

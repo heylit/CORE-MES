@@ -142,10 +142,10 @@ export interface KmKoleksiyonTipleri {
   cizim: Resim; parca: ParcaKarti; iz: IzKaydi; belge: BelgeKaydi; emir: Emir; bayrak: Bayrak; vir: Vir;
 }
 
-// Görünüm anahtarı eski ikinci menü yolunun son parçasıdır (paylasilan/sayfalar/kalite-merkezi.ts); Bugün köktür.
+// Görünüm anahtarı ikinci menü yolunun son parçasıdır (paylasilan/sayfalar/kalite-merkezi.ts); Kalite işleri köktür.
 export const KM_GORUNUMLERI = [
   'bugun', 'parcalar', 'ppap', 'resimler', 'kutuphane', 'muayeneler', 'giris-kontrolu', 'hatali-parcalar', 'lot-kabul', 'is-emirleri', 'olcum-analizi', 'uygunsuzluklar', 'vir', 'dof',
-  'cihazlar', 'tedarikciler', 'belgeler', 'formlar', 'kullanicilar', 'terimler', 'gostergeler', 'degisiklik-izi', 'arsiv', 'ayarlar',
+  'biten-muayeneler', 'cihazlar', 'tedarikciler', 'belgeler', 'formlar', 'kullanicilar', 'terimler', 'gostergeler', 'degisiklik-izi', 'arsiv', 'ayarlar',
 ] as const;
 export type KmGorunum = (typeof KM_GORUNUMLERI)[number];
 

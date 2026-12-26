@@ -11,6 +11,7 @@ import type { HataliKarari, HataliKaydiOzeti, KapanisMaddeBilgisi } from '#payla
 import { KM_TASINAN_TEDARIKCI_ALANLARI, KM_YETKILI_SECENEKLERI, type KmKaliteBilgisiAlanlari } from '#paylasilan/sozlesme/kalite-merkezi-td-kalite-bilgisi.ts';
 import { KM_KRITIKLIKLER } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
 import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
+import { kapananForm, kapananFormMetni } from '#paylasilan/kapanan-kalite-formlari.ts';
 import { numaraKur } from '#paylasilan/numara.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 
@@ -326,6 +327,12 @@ export const MUAYENE_KOLEKSIYONU: KaliteMerkeziKoleksiyonu = 'insp';
 export function yeniMuayeneEmri(koleksiyon: string, onceki: Record<string, unknown> | null, govde: Record<string, unknown>): string | null {
   const emir = koleksiyon === MUAYENE_KOLEKSIYONU ? metin(govde.emir) : '';
   return emir === '' || emir === metin(onceki?.emir) ? null : emir;
+}
+// Bilgisi kayıttan dolan yerleşik form (KF-10, 13, 19, 20, 21): yeni kayıt açılmaz, açılmış olan bitirilir.
+export function kapananFormReddi(koleksiyon: string, onceki: Record<string, unknown> | null, govde: Record<string, unknown>): string | null {
+  const kod = metin(govde.kod);
+  const f = koleksiyon === 'frm' && metin(onceki?.kod) !== kod ? kapananForm(kod) : null;
+  return f === null ? null : kapananFormMetni(kod, f);
 }
 export const CIHAZ_KOLEKSIYONU: KaliteMerkeziKoleksiyonu = 'dev';
 export const GECERSIZ_CIHAZ_ALANI = 'cihaz';
