@@ -74,6 +74,8 @@
 .tc-pym-sb-nb-k[data-ton="kotu"] small { color: var(--stop); }
 .tc-pym-sb-sag { display: inline-flex; align-items: center; gap: var(--b-2); margin-left: auto; }
 .tc-pym-sb-not { color: var(--muted); font-size: var(--yazi-xs); white-space: nowrap; }
+/* Gelmeyen iş emri durumu dar ekranda da yazılır. */
+.tc-pym-sb-eksik { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--hold); font-size: var(--yazi-xs); }
 /* Tek seferlik bilgi (takvim uzar): şeridin altında ince satır; kapatılınca kalkar. */
 .tc-pym-sb-bilgi { display: flex; align-items: center; gap: var(--b-2); margin: 0 var(--b-2) var(--b-2); padding: var(--b-1) var(--b-2); border-radius: var(--yari-2); background: var(--panel2); color: var(--muted); font-size: var(--yazi-s); }
 .tc-pym-sb-bilgi > span { flex: 1 1 auto; min-width: 0; }

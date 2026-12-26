@@ -1102,7 +1102,7 @@ export async function emirDugumleri(db: Db, uretimEmriId: number, zincirle = fal
 }
 // 4335: stok, emrin sarfında ve fason dönüşünü almasında üste birleşmiş kolların partisini de emrinki sayar (kolun parçası birleşmede
 // üstte sürer). Yetki denetlemez.
-export { ayrildigiKardesKol, birlesmisKolKimlikleri as emrinBirlesmisKollari } from './sorgular.ts';
+export { ayrildigiKardesKol, birlesmeBaglari, birlesmisKolKimlikleri as emrinBirlesmisKollari } from './sorgular.ts';
 // Toplu biçimi: kolu olmayan emir haritada yoktur.
 export async function emirlerinBirlesmisKollari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number[]>> {
   const m = new Map<number, number[]>();

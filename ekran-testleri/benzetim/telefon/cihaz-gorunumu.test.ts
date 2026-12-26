@@ -8,6 +8,11 @@ import { adres, cerezleriIsle, cevapBasliklari, istekBasliklari, istekKabulMu, k
 import { gorunumSayfasi } from './sayfa.ts';
 
 const dinle = (s: Server): Promise<number> => new Promise((c) => { s.listen(0, '127.0.0.1', () => { c((s.address() as AddressInfo).port); }); });
+const bosMu = (port: number): Promise<boolean> => new Promise((c) => {
+  const s = createServer();
+  s.once('error', () => { c(false); });
+  s.listen(port, '127.0.0.1', () => { s.close(() => { c(true); }); });
+});
 
 test('çerez kapıda tutulur: yenisi üstüne yazar, silinen çıkar', () => {
   const kap = new Map([['oturum', 'eski']]);
@@ -74,11 +79,16 @@ test('reddedilen: canlı, geliştirme ya da ortamı okunamayan sunucuda açılma
 
 test('reddedilen: bir kapı doluysa açılmış olanlar oturumla açık kalmaz', async (t) => {
   // Windows kapıları artan sırayla verir: dolu kapı önce açılır ki ondan önceki iki kapı uygulamanınki olmasın.
-  const dolu = createServer();
-  const ucuncu = await dinle(dolu);
+  // Aynı anda koşan başka test o iki kapıdan birini tutuyorsa cevabı bizim açık kalan kapımız sanılırdı; ikisi de boş olana dek yeni yer alınır.
+  let ucuncu = 0;
+  do {
+    const dolu = createServer();
+    ucuncu = await dinle(dolu);
+    t.after(() => { dolu.close(); });
+  } while (!(await bosMu(ucuncu - 2) && await bosMu(ucuncu - 1)));
   const uygulama = createServer((_i, c) => { c.setHeader('set-cookie', 'oturum=x'); c.end('{}'); });
   const hedef = { port: await dinle(uygulama) };
-  t.after(() => { uygulama.close(); dolu.close(); });
+  t.after(() => { uygulama.close(); });
   await assert.rejects(kapilariAc(hedef, 'x', ucuncu - 3), /EADDRINUSE/);
   for (const port of [ucuncu - 2, ucuncu - 1]) await assert.rejects(fetch(adres(port)), `${String(port)} açık kaldı`);
 });

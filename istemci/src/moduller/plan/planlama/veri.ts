@@ -30,6 +30,8 @@ export interface PlanlamaDeposu {
   // Reçete ve Rota ana kaydı (anahtar `recete-rota-motoru-v1`): çalışmanın verisi bundan kurulur (sunucuda, girdi.betik). Ekran yalnız okur.
   receteRotaKaydi: unknown;
   durum: DurumCevabi | null;
+  // Kişi iş emri durumunu okuyamaz (yetki); false ve `durum` null ise okuma düşmüştür.
+  durumYetkisiz?: boolean;
   planSurumu: PlanSurumCevabi | null;
   senaryolar: SenaryolarCevabi | null;
   motorUyarilari: string[] | null;
@@ -75,7 +77,7 @@ export async function acilisOku(o: Okuyucu = api): Promise<PlanlamaDeposu> {
     calismaSurumu: calisma === null ? null : calismaCevabi.surum,
     kaynakDegisikligi: calisma === null ? null : calismaCevabi.kaynakDegisikligi ?? null,
     receteRotaKaydi: kayit(ONEK)?.deger ?? null,
-    durum, planSurumu, senaryolar,
+    durum, durumYetkisiz: calismaCevabi.kaynak === null, planSurumu, senaryolar,
     motorUyarilari: uyari?.uyarilar ?? null,
     acikSiparisler: satinAlma?.acikSiparisler ?? null,
     okunamayan: (Object.keys(dilimler) as IstegeBagliDilim[]).filter((k) => dilimler[k] === null),

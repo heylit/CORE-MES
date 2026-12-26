@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { KmGirisBekleyenCevabi, KmHataliBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { parcaRevMetni } from '#paylasilan/sozlesme/emir-durumu.ts';
-import { Dugme, Rozet, SayfaBasligi, Simge, Tablo, useBildirim, useIzgaraListesi, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import {
+  alinamayanKaynaklar, Dugme, DurumKutusu, EksikKaynaklar, gelmeyenKaynaklar, Rozet, SayfaBasligi, Simge, Tablo, useBildirim, useIzgaraListesi, type EkranKaynagi, type RozetTonu, type Sutun,
+} from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { trd } from '../bicim.ts';
@@ -219,9 +221,20 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
 
   // 4644 (kullanıcı 21.12, 4591 karar B'nin ayrı tablolarının yerine): bütün işler tek tabloda; kategori çipleri süzer, sıra öncelik.
   const sutunlar = useMemo(() => [...SUTUNLAR, { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, hucre: (s: BugunSatiri) => s.islem }], []);
-  const cipler = kategoriCipleri(satirlar);
+  // Her kaynağın satırları tek kategoriye iner; onay yetkisi olmayandan istenmeyen liste eksik sayılmaz.
+  const kaynaklar: EkranKaynagi<KategoriAnahtari>[] = [
+    ...(yetki.onayla ? [
+      { anahtar: 'ilk-parca' as const, ad: 'İlk parça kararları', sorgu: ilk.liste }, { anahtar: 'hatali' as const, ad: 'Hatalı parçalar', sorgu: hatali },
+      { anahtar: 'gkk' as const, ad: 'Giriş kontrolleri', sorgu: giris },
+    ] : []),
+    { anahtar: 'olcum', ad: 'Bekleyen ölçümler', sorgu: olcumler }, { anahtar: 'kalibrasyon', ad: 'Uygunsuz alet etkileri', sorgu: aletler },
+    { anahtar: 'olcum', ad: 'Sınır dışı ölçüler', sorgu: cevaplar },
+  ];
+  const gelmeyen = gelmeyenKaynaklar(kaynaklar);
+  const alinamayan = alinamayanKaynaklar(kaynaklar).length > 0;
+  const cipler = kategoriCipleri(satirlar, gelmeyen);
   // Özetteki "Kalite kararı bekleyen" tablonun karar satırlarını sayar (tek doğru sayı): ilk parça, hatalı parça, GKK, ürün kararı.
-  const kararBekleyen = satirlar.filter((x) => KARAR_KATEGORILERI.has(x.kategori)).length;
+  const kararBekleyen = [...gelmeyen].some((k) => KARAR_KATEGORILERI.has(k)) ? null : satirlar.filter((x) => KARAR_KATEGORILERI.has(x.kategori)).length;
   // Seçili kategorinin işi kalmayınca (son karar verildi) çip kaybolur; tablo Tümü'ne döner, boş süzgeçte kalmaz.
   const etkinKategori = cipler.some((c) => c.deger === kategoriSecimi) ? kategoriSecimi : TUMU;
   const suzulmus = useMemo(() => (etkinKategori === TUMU ? satirlar : satirlar.filter((x) => x.kategori === etkinKategori)), [satirlar, etkinKategori]);
@@ -269,7 +282,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
     <div className="tc-km1-bugun">
       <SayfaBasligi
         baslik="Kalite işleri" simge="bell"
-        alt={`${tarihMetni()}${satirlar.length ? `, ${String(satirlar.length)} iş bekliyor` : ', bekleyen iş yok'}`}
+        alt={`${tarihMetni()}${alinamayan ? ', bekleyen işlerin bir kısmı alınamadı' : gelmeyen.size > 0 ? '' : satirlar.length ? `, ${String(satirlar.length)} iş bekliyor` : ', bekleyen iş yok'}`}
       />
       {yetki.yaz && (
         <section className="tc-km1-kisayollar" aria-label="Hızlı işler">
@@ -282,10 +295,11 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
           ))}
         </section>
       )}
-      {!atolye && <OzetSeridi ozet={{ ...ozet, karantinada: kararBekleyen }} git={git} />}
+      {!atolye && <OzetSeridi ozet={{ ...ozet, karantinada: kararBekleyen }} alinamayan={alinamayan} git={git} />}
       {kalanIs && <BitisSatiri b={kalanIs} />}
+      <EksikKaynaklar kaynaklar={kaynaklar} etkisi="Listede bekleyen iş eksik olabilir." />
       {satirlar.length === 0
-        ? <p className="tc-km1-bos">Bekleyen iş yok: karar bekleyen ürün, GKK, kalibrasyon, geciken DÖF, yarım ölçüm ya da onay bekleyen form bulunmuyor.</p>
+        ? alinamayan ? null : gelmeyen.size > 0 ? <DurumKutusu durum="yukleniyor" /> : <p className="tc-km1-bos">Bekleyen iş yok: karar bekleyen ürün, GKK, kalibrasyon, geciken DÖF, yarım ölçüm ya da onay bekleyen form bulunmuyor.</p>
         : (
           <section className="tc-km1-grup" aria-label="Kalite işleri">
             <Tablo
@@ -308,10 +322,10 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
   );
 }
 
-function OzetSeridi({ ozet, git }: { ozet: BugunOzeti; git: EkranOzellikleri['git'] }) {
+function OzetSeridi({ ozet, alinamayan, git }: { ozet: Omit<BugunOzeti, 'karantinada'> & { karantinada: number | null }; alinamayan: boolean; git: EkranOzellikleri['git'] }) {
   const ogeler = [
     { anahtar: 'ncr', sayi: ozet.acikNcr, metin: 'Açık uygunsuzluk', ton: ozet.acikNcr ? 'uyari' : undefined, yap: () => { git('uygunsuzluklar'); } },
-    { anahtar: 'karantina', sayi: ozet.karantinada, metin: 'Kalite kararı bekleyen', ton: ozet.karantinada ? 'hata' : undefined, yap: () => { git('gostergeler'); } },
+    { anahtar: 'karantina', sayi: ozet.karantinada, metin: ozet.karantinada === null && alinamayan ? 'Kalite kararı bekleyen: alınamadı' : 'Kalite kararı bekleyen', ton: ozet.karantinada ? 'hata' : undefined, yap: () => { git('gostergeler'); } },
     { anahtar: 'yarim', sayi: ozet.yarim, metin: 'Yarım ölçüm', ton: undefined, yap: () => { git('muayeneler'); } },
     { anahtar: 'cihaz', sayi: ozet.gecersizCihaz, metin: 'Geçersiz cihaz', ton: ozet.gecersizCihaz ? 'hata' : undefined, yap: () => { git('cihazlar'); } },
   ] as const;
@@ -319,7 +333,7 @@ function OzetSeridi({ ozet, git }: { ozet: BugunOzeti; git: EkranOzellikleri['gi
     <section className="tc-km1-serit" aria-label="Özet">
       {ogeler.map((o) => (
         <button key={o.anahtar} type="button" className="tc-km1-serit-oge" onClick={o.yap}>
-          <b data-ton={o.ton}>{o.sayi}</b>
+          <b data-ton={o.ton}>{o.sayi ?? '—'}</b>
           <span>{o.metin}</span>
         </button>
       ))}

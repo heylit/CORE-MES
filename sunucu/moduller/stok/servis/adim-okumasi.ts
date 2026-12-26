@@ -41,9 +41,21 @@ export async function cozumKapsaminda<T>(db: Db, is: () => Promise<T>): Promise<
   }
 }
 
-// Okunan adımların emirlerini döner; yazma işleminde boş.
+// 5175: yazma işleminin içinden kurulan liste (yazmaz, yalnız statü satırını açabilir) adımları okuma işlemindeki gibi baştan tek seferde okur;
+// yoksa sorgu sayısı listedeki işle büyür. Bellek çağrıyla biter: komutun yazdığından sonra kurulan liste güncel kaydı okur. Dışarıda açık
+// bir kapsam varsa onun kuralı geçerlidir, toplu okunmaz.
+const topluOkuyanlar = new WeakSet<Db>();
+export async function topluOkumaKapsaminda<T>(db: Db, is: () => Promise<T>): Promise<T> {
+  if (kapsamlar.has(db) || await saltOkunurMu(db)) return is();
+  return cozumKapsaminda(db, async () => {
+    topluOkuyanlar.add(db);
+    try { return await is(); } finally { topluOkuyanlar.delete(db); }
+  });
+}
+
+// Okunan adımların emirlerini döner; toplu okuma kapsamı dışındaki yazma işleminde boş.
 export async function adimlariOku(db: Db, isEmriIdleri: readonly number[]): Promise<number[]> {
-  if (isEmriIdleri.length === 0 || !(await saltOkunurMu(db))) return [];
+  if (isEmriIdleri.length === 0 || !(topluOkuyanlar.has(db) || await saltOkunurMu(db))) return [];
   const adimlar = await adimUretimBilgileri(db, isEmriIdleri);
   const emirIdleri = [...new Set([...adimlar.values()].map((a) => a.uretimEmriId))];
   const emirler = await uretimEmriOzetleri(db, emirIdleri);
@@ -53,10 +65,13 @@ export async function adimlariOku(db: Db, isEmriIdleri: readonly number[]): Prom
   for (const d of dugumler.values()) for (const x of d.values()) kartlar.add(x.malzemeNo);
   for (const a of adimlar.values()) for (const x of a.emirAdimlari) for (const g of x.girdiler) kartlar.add(g.malzemeNo);
   const ozetler = await malzemeOzetleri(db, [...kartlar]);
-  okumalar.set(db, {
+  const okunan: AdimOkumasi = {
     adimlar, emirler: new Map(emirIdleri.map((id) => [id, emirler.get(id) ?? null])), dugumler: new Map(emirIdleri.map((id) => [id, dugumler.get(id) ?? new Map()])),
     turler: new Map([...kartlar].map((id) => [id, ozetler.get(id)?.tur ?? ''])),
-  });
+  };
+  const kapsam = kapsamlar.get(db);
+  if (kapsam === undefined) okumalar.set(db, okunan);
+  else Object.assign(kapsam.okuma, okunan);
   return emirIdleri;
 }
 

@@ -189,6 +189,37 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal((await y('GET', '/sevkiyat/arama?metin=nokta')).json().sonuclar.length > 0, true);
   });
 
+  // Planın işini tutan başka bir işlem planı isteyince ikisi birbirini bekler. İlk bekleyen istektir, veritabanı onu keser.
+  test('5169: plan onayı ve onayı kaldırma, başka işlemle kilitlenince kendiliğinden yeniden denenir', async () => {
+    const y = (method: 'GET' | 'POST', url: string, payload?: unknown) => iste(hedef, method, url, yonetici, payload);
+    const gun = '2026-11-05';
+    const nokta = async (ad: string, enlem: number): Promise<number> => (await y('POST', '/sevkiyat/noktalar/ekle', { ad, tur: 'diger', enlem, boylam: 32.76, adres: null, durakSuresiDakika: 10 })).json().nokta.id;
+    const is = await y('POST', '/sevkiyat/isler/ekle', {
+      tarih: gun, tur: 'aktarma', alisNoktasiId: await nokta('ORN Kilit A', 39.93), birakisNoktasiId: await nokta('ORN Kilit B', 39.96), agirlikKilogram: 10, paletSayisi: 0, durakSuresiDakika: null,
+      alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null, belgeNo: null, aciklama: null, sabitAracId: null,
+    });
+    assert.equal(is.statusCode, 200, is.body);
+    const dagit = await y('POST', `/sevkiyat/planlar/${gun}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: null });
+    assert.equal(dagit.statusCode, 200, dagit.body.slice(0, 400));
+    const isDurumu = async () => (await ortam.vt.tek<{ durum: string }>('SELECT durum FROM sevkiyat_isi WHERE tarih = $1', [gun]))!.durum;
+    let surum: number = (await y('GET', `/sevkiyat/planlar/${gun}`)).json().surum;
+    for (const [komut, durum] of [['onayla', 'yolda'], ['onayi-kaldir', 'planlandi']] as const) {
+      const istek = await ortam.vt.tx(async (db) => {
+        const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+        await db.sorgu('SELECT id FROM sevkiyat_isi WHERE tarih = $1 FOR UPDATE', [gun]);
+        const cevap = y('POST', `/sevkiyat/planlar/${gun}/${komut}`, { surum });
+        const bekleyen = async () => (await ortam.vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid]))!.n;
+        for (const son = Date.now() + 8000; await bekleyen() === 0;) assert.ok(Date.now() < son, `${komut} işin satırını beklemedi`);
+        await db.sorgu('SELECT id FROM sevkiyat_plani WHERE tarih = $1 FOR UPDATE', [gun]);
+        return { cevap };
+      });
+      const c = await istek.cevap;
+      assert.equal(c.statusCode, 200, `${komut}: ${c.body.slice(0, 300)}`);
+      assert.equal(await isDurumu(), durum, komut);
+      surum = c.json().surum;
+    }
+  });
+
   test('180, 200 a: araç oranı ve rota maliyeti yalnız finans.maliyet-oku olana döner; öteki oranı silemez, göndermesi yazılmaz', async () => {
     const yetkiler = ['sevkiyat.oku', 'sevkiyat.tanim-yaz', 'sevkiyat.is-yaz', 'sevkiyat.plan-yaz'];
     const planci = await rolluKisi('maliyetsiz', yetkiler);

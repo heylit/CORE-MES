@@ -61,6 +61,23 @@ function iptalKolunParcasi(v: OrnekVeri, duran: number): void {
   yaz(v, 'stok_hareketi', 11, { miktar: 22.5 - duran * 2.5 });
   ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 5, parti_id: 1, statu_id: 2, kalite_durumu: S, miktar: duran * 2.5 });
 }
+// Biten emrin OP 10'u 11 sayıldı, OP 20'de 10 parça işlendi; frezede duran parça sayısı verilir (sayılandan fazlası sahipsizdir).
+function fazlaSayildi(v: OrnekVeri, duran: number): void {
+  yaz(v, 'uretim_sayimi', 1, { adet: 11 });
+  for (const id of [4, 5]) yaz(v, 'stok_hareketi', id, { miktar: 27.5 });
+  yaz(v, 'stok_hareketi', 6, { miktar: 27.5 });
+  if (duran > 1) ekle(v, 'stok_hareketi', { id: 101, tur: 'giris', giris_kaynagi: 'sayim', malzeme_id: 1, parti_id: 1, hedef_konum_id: 4, hedef_statu_id: 1, hedef_kalite_durumu: S, miktar: (duran - 1) * 2.5, onayli_eksi: false, uretim_emri_id: 1 });
+  yaz(v, 'stok_bakiye', 1, { miktar: 7.5 });
+  ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 4, parti_id: 1, statu_id: 1, kalite_durumu: S, miktar: duran * 2.5 });
+}
+// Biten emrin adıyla taşlamadan firmaya onayla fazla gönderilen parça 2,5 kg'dır; taşlamadaki eksi verilir.
+function onaylaFazlaGiden(v: OrnekVeri, giden: number): void {
+  ekle(v, 'stok_hareketi', { id: 101, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 5, hedef_konum_id: 6, kaynak_statu_id: 2, hedef_statu_id: 2, miktar: 2.5, onayli_eksi: true, uretim_emri_id: 1,
+    aciklama: 'Fason gönderimi · emir BNZ-1 · gidis 9' });
+  if (giden > 2.5) ekle(v, 'stok_hareketi', { id: 102, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 5, hedef_konum_id: 6, kaynak_statu_id: 2, hedef_statu_id: 2, miktar: giden - 2.5, onayli_eksi: true,
+    uretim_emri_id: 1, aciklama: 'Üretim sayımı · emir BNZ-1 · OP 30' });
+  ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 5, parti_id: 1, statu_id: 2, kalite_durumu: S, miktar: -giden }, { id: 12, malzeme_id: 1, konum_id: 6, parti_id: 1, statu_id: 2, kalite_durumu: S, miktar: giden });
+}
 // Biten emrin 1 parçası (2,5 kg) taşlamada arttı, onu emir 4 oradan aldı. kapanis: BNZ-1'in kapandığı an.
 function artigiKullanildi(v: OrnekVeri, kapanis: string): void {
   yaz(v, 'uretim_emri', 1, { bitis: kapanis });
@@ -445,6 +462,34 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       yaz(v, 'stok_bakiye', 2, { konum_id: 5 });
     },
     yanan: { K5: [b('emir BNZ-2, BNZ-HAM, TASLAMA, lot L1, statü 4', '0', '20')] },
+  },
+  {
+    ad: 'K5: 10 parçalık işin OP 10\'u 11 sayıldı; artan parça frezede durur, ihlal değildir, notta yazar',
+    boz(v) { fazlaSayildi(v, 1); },
+    yanan: {},
+    not: { K5: 'emir BNZ-1, BNZ-HAM, FREZE, lot L1, statü 1: 2.5 açıklandı (işin adedinden fazla sayılan)' },
+  },
+  {
+    ad: 'K3, K5: 10 parçalık işin OP 10\'u 11 sayıldı ama frezede 2 parça duruyor',
+    boz(v) { fazlaSayildi(v, 2); },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 20', 'kalan 1 (giren 11, işlenen sağlam 9 + hurda 1 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 2')],
+      K5: [b('emir BNZ-1, BNZ-HAM, FREZE, lot L1, statü 1', '0', '5')],
+    },
+  },
+  {
+    ad: 'K5: biten emrin adıyla onayla fazla gönderilen fasonun eksisi ihlal değildir, notta yazar',
+    boz(v) { onaylaFazlaGiden(v, 2.5); },
+    yanan: {},
+    not: { K5: 'emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2: -2.5 açıklandı (onayla fazla gönderilen fason)' },
+  },
+  {
+    ad: 'K1, K5: eksi, onayla fazla gönderilenden büyük; fazlası onaylı sayılmaz',
+    boz(v) { onaylaFazlaGiden(v, 5); },
+    yanan: {
+      K1: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, serbest', 'en az -2.5 (onaylı)', '-5.000')],
+      K5: [b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2', '0', '-5')],
+    },
   },
   {
     ad: 'K3, K5: 1 parça reddedildi ama iki yerde birer parça duruyor; red payı toplamdan bir kez düşer',
