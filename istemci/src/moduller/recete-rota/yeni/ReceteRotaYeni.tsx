@@ -118,6 +118,9 @@ function Ekran({ motorOkunamadi, planVerisiEksik }: { motorOkunamadi: boolean; p
     if (hedef !== null) void yonlen(hedef);
   };
   const Bolum = EKRANLAR[sekme.anahtar].ekran;
+  // Listede yazılan arama da adrestedir (useAdresAramasi); o değişince bölüm yeniden kurulursa her harfte kutu odağını yitirir.
+  const kurulum = new URLSearchParams(search);
+  kurulum.delete('ara');
 
   return (
     <>
@@ -136,7 +139,7 @@ function Ekran({ motorOkunamadi, planVerisiEksik }: { motorOkunamadi: boolean; p
           )}
           {/* Genel arama ve komut bölümü adresle açar (kart #1241): `?kayit=` seçili kayıt, `?yeni=1` bölümün yeni kayıt penceresi. Adres
               değişince bölüm yeniden kurulur; aynı bölümdeyken açılan ikinci sonuç da kendi kaydını seçer. */}
-          {veri.data && <Bolum key={search} veri={veri.data} yetki={yetki} git={git} kimlik={sorgu.get('kayit') ?? kimlik} />}
+          {veri.data && <Bolum key={kurulum.toString()} veri={veri.data} yetki={yetki} git={git} kimlik={sorgu.get('kayit') ?? kimlik} />}
         </section>
       </div>
     </>

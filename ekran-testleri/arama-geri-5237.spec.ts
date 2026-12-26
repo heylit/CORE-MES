@@ -12,7 +12,7 @@ const gec = (page: Page, yol: string) => page.evaluate((y) => {
   dispatchEvent(new PopStateEvent('popstate', { state: durum }));
 }, yol);
 
-for (const yol of ['/durus-nedenleri', '/istasyonlar', '/kalibrasyon', '/kalite-merkezi/muayeneler', '/proses', '/personel']) {
+for (const yol of ['/durus-nedenleri', '/istasyonlar', '/kalibrasyon', '/kalite-merkezi/muayeneler', '/proses', '/personel', '/recete-rota/sureler']) {
   test(`arama Geri ve yenilemeyle durur: ${yol}`, async ({ page, ac }) => {
     await ac('/profil');
     await gec(page, yol);
