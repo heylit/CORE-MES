@@ -1,13 +1,14 @@
 import { EmirIptaliBandi } from '../talep/EmirIptali.tsx';
 import { useEffect, useReducer, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CURRENCIES, type Currency, type PurchaseRequest, type RequestItem } from '../merkez/tipler.ts';
 import type { TeklifEki } from '#paylasilan/sozlesme/satin-alma.ts';
 import { TALEP_STATU_ADLARI } from '#paylasilan/sozlesme/talep-statu-sabitleri.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
-import { AcilirBolum, AsamaSeridi, CokSatir, Dugme, IsaretKutusu, KilitliSutunNotu, Girdi, Menu, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, YETKI_ADI, type Sutun, type TabloGrubu } from '../../../ortak/arayuz/index.ts';
+import { AcilirBolum, AsamaSeridi, Bant, CokSatir, Dugme, IsaretKutusu, KilitliSutunNotu, Girdi, Menu, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, YETKI_ADI, type Sutun, type TabloGrubu } from '../../../ortak/arayuz/index.ts';
 import { ayrintidanDon } from '../merkez/bagla.ts';
-import { approvalState, awardOrders, awardTotals, hedefKuru, hedefKurYokNedeni } from '../merkez/calc.ts';
+import { approvalState, awardOrders, awardTotals, durumEtiketi, hedefKuru, hedefKurYokNedeni, supName } from '../merkez/calc.ts';
 import { BASKA_ONAY_BEKLENIYOR, KENDI_ONAYI_METNI, kararFirmalari, kendiKarariMi } from '../merkez/karar-onayi.ts';
 import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, parcaliSecilir, secilemezNedeni, seciliTeklif, secimDurumu, secimFormu, secimiOnayaGonder } from '../merkez/karar-matrisi.ts';
 import { backend, FIRMA_KARTLARI, S, saveRequest, settings, V } from '../merkez/store.ts';
@@ -89,7 +90,10 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   useEffect(() => (baslikli ? cizimeAboneOl(merkezCizdi) : undefined), [baslikli]);
   const kararHTML = baslikli ? ayrintiliKararHTML(r) : '';
   // Eylemler (teklif, tedarikçi, karar, sipariş) yalnız satın almada yazana; okuyucu sayfayı izler.
-  const yazar = useYetki().var('satin-alma.yaz');
+  const satinAlmaYazar = useYetki().var('satin-alma.yaz');
+  // 5124: talebin onayı kalkınca (ya da talep onay beklerken) teklif, istek ve seçim durur; kayıtlar okunur.
+  const durdu = r.status === 'reqApproval';
+  const yazar = satinAlmaYazar && !durdu;
   // Teklif Talep Formu penceresi: hangi tedarikçinin formu açık (4418 D5b).
   const [formFirma, formFirmaYaz] = useState<string | null>(null);
   const logo = useKurumLogosu(formFirma !== null);
@@ -132,7 +136,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const teklifi = (firmaId: string) => (r.quotes ?? []).find((x) => teklifFirmasi(x) === firmaId && x.source !== 'siparis') ?? null;
   const siparisler = awardOrders(r).filter((o) => o.orderNo);
   const bilgi = [`${String(firmalar.length)} firma`, firmalar.length ? `${String(satir?.sorulan ?? 0)} gönderildi` : '', satir ? `${String(satir.cevaplayan)}/${String(satir.sorulan)} cevap` : '',
-    satir?.secilen ? `${String(satir.secilen)}/${String(satir.kalem)} kalem` : '', onaylandi ? 'Onaylandı' : r.status === 'approval' ? 'Bekliyor' : '', siparisler[0]?.orderNo ?? ''].map((x) => x || null);
+    satir?.secilen ? `${String(satir.secilen)}/${String(satir.kalem)} kalem` : '', onaylandi ? 'Onaylandı' : r.status === 'approval' ? 'Bekliyor' : '', siparisler[0]?.orderNo ?? ''].map((x, i) => (durdu && i === asama ? [x, 'durdu'].filter(Boolean).join(' · ') : x || null));
   const teklifVar = (satir?.cevaplayan ?? 0) > 0;
   // Giriş fiyat taşır: fiyat görmeyen ya da yazamayan açamaz; onaydan sonra teklif değişmez (sıra 4 ve sonrası).
   const girisAcilir = yazar && !iptal && !kilit && asama <= 3 && (r.items ?? []).length > 0;
@@ -192,7 +196,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
     // 4450: tabloya eklenmiş (istek satırı olan) her firmaya form ve e-posta gider.
     const istekli = f.soruldu !== null || f.cevap === 'sorulmadi';
     const kaldirilir = tedarikciDegisir && !(q && seciliTeklifMi(q.id));
-    if (iptal || giriliyor(f.firmaId) || !(yazar || (S.istekFormu && istekli))) return null;
+    if (iptal || durdu || giriliyor(f.firmaId) || !(yazar || (S.istekFormu && istekli))) return null;
     return (
       <span className="sa-tt-firma-dugmeler sa-tt-firma-simgeler">
         {S.istekFormu && istekli && <Dugme disabled={giris.acik} simge="file" title="Teklif talep formu (PDF)" aria-label={`${f.ad} teklif talep formu`} onClick={() => { formFirmaYaz(f.firmaId); }} />}
@@ -260,6 +264,12 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
     <>
       {h.basamak !== null && <small>{`${numIn(h.basamak)} ${k.unit} ve üstü basamak`}</small>}
       {h.hedefFiyat !== null && <small className="sa-tt-sayi">{`≈ ${money(h.hedefFiyat, hedef)}`}</small>}
+      {h.teklif?.talepDegisimi?.[k.id] === 'fiyat' && <>
+        <Rozet ton="uyari">Talep değişti</Rozet>
+        {yazar && asama <= 3 && <Dugme disabled={giris.acik} title="Firma eski fiyatın geçerli olduğunu bildirdi" aria-label={`${k.name}: ${supName(h.teklif)} eski fiyat geçerli`}
+          onClick={() => { const q = h.teklif!; void backend.fiyatGecerli(r.id, q.id, [k.id]).then((tamam) => { if (tamam) toast('Eski fiyat geçerli sayıldı'); }); }}>Eski fiyat geçerli</Dugme>}
+      </>}
+      {h.teklif?.talepDegisimi?.[k.id] === 'termin' && <small data-uyari="">İhtiyaç tarihi değişti; teslim süresi eski</small>}
       {h.sonAlis !== null && <small data-uyari={h.sonAlis > 0 ? '' : undefined}>{`son alışa göre ${yuzdeMetni(h.sonAlis)}`}</small>}
     </>
   );
@@ -404,7 +414,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
     <div className={baslikli ? 'sa-ekran sa-teklif-toplama' : 'sa-teklif-toplama'}>
       {baslikli && <SayfaBasligi baslik={`${rfqNo} · ${r.title}`} simge="tag" geri={{ etiket: 'Tekliflere dön', yap: ayrintidanDon }}
         alt={`${r.no} · ${String((r.items ?? []).length)} kalem${r.needDate ? ` · istenen ${fmtDate(r.needDate)}` : ''}`}
-        ek={satir ? <Rozet ton={iptal ? 'pasif' : onaylandi ? 'tamam' : 'bilgi'}>{onaylandi && r.status === 'approval' ? TALEP_STATU_ADLARI.teklif_onaylandi : satir.durumAdi}</Rozet> : undefined} />}
+        ek={satir ? <Rozet ton={iptal ? 'pasif' : durdu ? 'uyari' : onaylandi ? 'tamam' : 'bilgi'}>{onaylandi && r.status === 'approval' ? TALEP_STATU_ADLARI.teklif_onaylandi : satir.durumAdi}</Rozet> : undefined} />}
       {iptal ? <p className="sa-tt-not">Talep iptal edildi; teklifler salt okunur.</p> : (
         <div className="sa-tt-ust">
           {!seritsiz && <AsamaSeridi etiket="Teklif toplama aşaması" asamalar={[...TOPLAMA_ASAMALARI]} sira={asama} bilgi={bilgi} />}
@@ -418,6 +428,8 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
           )}
         </div>
       )}
+      {durdu && <Bant ton="uyari" baslik={`${durumEtiketi(r)}; teklif adımları durdu`} eylem={<Link className="sa-tl-bag" to={`/satin-alma/talepler?talep=${encodeURIComponent(r.id)}`}>Talebi aç</Link>}>
+        Teklifler duruyor. Talep onaylanınca teklif, seçim ve sipariş adımları açılır.</Bant>}
       {baslikli && <EmirIptaliBandi emirler={(r.iptalEmirler ?? []).map((x) => x.emirNo)} siparisVerildi={r.status === 'ordered'} />}
       {r.siparisIptalUyarisi && <p className="sa-tt-uyari" role="alert"><Rozet ton="uyari">Logo</Rozet> {r.siparisIptalUyarisi}</p>}
       <TalepBilgisi r={r} />

@@ -4,7 +4,7 @@ import { AcilirBolum, Rozet, Tablo, type Sutun } from '../../../ortak/arayuz/ind
 import type { PurchaseRequest, RequestItem } from '../merkez/tipler.ts';
 import { fmtDate, numIn } from '../merkez/util.ts';
 import { revYaz } from '../rev-yaz.ts';
-import { useDarEkran } from '../talep/Cizimler.tsx';
+import { CIZIM_CAPASI, useDarEkran } from '../talep/Cizimler.tsx';
 import { UYGULANACAK } from '../talep/KalemSutunlari.tsx';
 import { fasonAdimiYaz } from '../talep/satin-alma-kalemi.tsx';
 import { kalemKisaOzeti } from './MalzemeSeridi.tsx';
@@ -24,7 +24,7 @@ export function TalepBilgisi({ r }: { r: PurchaseRequest }) {
     ['Öncelik', r.priority === 'urgent' ? <Rozet key="o" ton="hata" gorunum="cizgi">Acil</Rozet> : ONCELIK_ADI[r.priority]],
     ['Üretim emri', r.uretimEmriNo ?? ''],
     ['Proje', r.proje ? `${r.proje.kod} · ${r.proje.ad}` : ''],
-    ['Çizim', r.cizimSayisi ? <Link key="c" className="sa-tl-bag" to={`/satin-alma/talepler?talep=${encodeURIComponent(r.id)}`}>{`${String(r.cizimSayisi)} çizim`}</Link> : ''],
+    ['Çizim', r.cizimSayisi ? <Link key="c" className="sa-tl-bag" to={`/satin-alma/talepler?talep=${encodeURIComponent(r.id)}${CIZIM_CAPASI}`}>{`${String(r.cizimSayisi)} çizim`}</Link> : ''],
     ['Talep notu', r.notes.trim()],
   ];
   const sutunlar: Sutun<RequestItem>[] = [

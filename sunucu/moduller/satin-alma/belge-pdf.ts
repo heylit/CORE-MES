@@ -16,7 +16,7 @@ import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { kurumLogosuOku } from '../ayarlar/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { kisiIsEpostalari } from '../bildirim/disari.ts';
-import { fiyatGorurMu } from './kurallar.ts';
+import { fiyatGorurMu, ILETILER } from './kurallar.ts';
 import { sartnameEki, sartnameOzeti, sartnameyleBirlestir } from './sartname-eki.ts';
 import { talepOku } from './servis.ts';
 import { talepFormuOku, talepFormuYaz, talepKilitle, teklifIstegiSonTarihiYaz } from './sorgular.ts';
@@ -144,6 +144,8 @@ async function belgeModeli(db: Db, k: Kullanici, istek: SatinAlmaBelgesiIstegi):
 
 export async function satinAlmaBelgesi(db: Db, k: Kullanici, istek: SatinAlmaBelgesiIstegi): Promise<SatinAlmaBelgesi> {
   const { t, model, no, degerler, genel } = await belgeModeli(db, k, istek);
+  // 5124: talebin onayı yokken teklif formu firmaya verilecek belge olarak üretilmez; ekrandaki ön izleme açıktır.
+  if (istek.tur === 'teklif-talebi' && t.durum === 'talep_onayda') throw cakisma(ILETILER.talepKalkmisOnay);
   const kagit = await satinAlmaFormPdf(model, await formYaziTipleri());
   // Referans 2b: Sipariş Emri'nin arkasında kurumun şartnamesi; e-posta eki ve "Yazdır / PDF" aynı dosyadır. 4581: Formlar'da şartname
   // metni yazılmışsa şartname aynı form düzeninde üretilir (kendi bandı ve sayfa numarası), yüklü PDF yalnız metin boşken eklenir.

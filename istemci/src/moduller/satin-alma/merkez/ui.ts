@@ -2,19 +2,19 @@ import { aylikFaizdenYillik, vadeIndirimCarpani } from "#paylasilan/sozlesme/fin
 import { benzerFirmaOku } from "../../../ortak/arayuz/index.ts";
 import { teklifMetniSatirlari } from "./kalem-bagi.ts";
 import type {
-  Award, AwardMode, Currency, MalzemeSecenegi, Material, SiparisFaturasi, Priority, PurchaseRequest, Quality, Quote, RequestItem,
+  Award, AwardMode, Currency, MalzemeSecenegi, Material, SiparisFaturasi, PurchaseRequest, Quality, Quote, RequestItem,
   Settings, Supplier, Weights,
 } from "./tipler.ts";
 import { CURRENCIES as CURS } from "./tipler.ts";
 import { teslimSekliSecenekleri } from "./teslim-sekli.ts";
-import { CRIT, DELIVERY, KART_SAYFASI, OPEN, PRIO, QUALITY, UNITS, stLabel } from "./constants.ts";
+import { CRIT, DELIVERY, KART_SAYFASI, OPEN, QUALITY, stLabel } from "./constants.ts";
 import {
   FIRMA_KARTLARI, S, V, applyLocal, backend, canWrite, persist, yazabilir, persistUndoable, yazimSonucu, saveMaterial, saveRequest, saveRequestUndoable, saveSupplier, settings, undoLast, UNDO,
   type Page, type ViewState,
 } from "./store.ts";
 import {
-  awardOrders, awardTotals, birimReddi, birimUyusmaz, siparisEtiketi, evaluate, matIndex, orderDue, planCost, matOf, matStats, nextNo, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
-  supName, supplierStats, terminGunu, terminTabani, terminTarihi, vsLast, fiyatUyarisi, EMPTY_STATS, pasifEki, birimUyarisi, miktarIn, miktarSayisi, yapistirilanKalemler, kurIstenir, otomatikKur, KUR_ILETISI, kurKilitli, liveRate,
+  awardOrders, awardTotals, birimUyusmaz, siparisEtiketi, evaluate, orderDue, planCost, matOf, matStats, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
+  supName, supplierStats, terminGunu, terminTabani, terminTarihi, vsLast, fiyatUyarisi, EMPTY_STATS, pasifEki, kurIstenir, otomatikKur, KUR_ILETISI, kurKilitli, liveRate,
 } from "./calc.ts";
 import {
   $, $$, addDays, clamp, clone, dayDiff, deltaHTML, esc, fmtDate, isNum, money, nf0, nf2, nfx, norm, numIn, parseNum,
@@ -41,7 +41,6 @@ import { pdfOkuAc, type PdfAktarimi } from "../pdf-teklif/ekran.ts";
 import type { AlimKalemi } from "#paylasilan/sozlesme/finans.ts";
 import { api } from "../../../ortak/veri/api.ts";
 import type { KurumLogosuCevabi } from "#paylasilan/sozlesme/ayarlar.ts";
-import { BELIRSIZ_MIKTAR } from "../../../ortak/veri/miktar.ts";
 import { alternatifDegisti, alternatifHatalariniGoster, alternatifSatiri, alternatifleriOku, type KalemZarfi } from "./alternatif.ts";
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { ONIZLEME } from "./karar-matrisi.ts";
@@ -110,68 +109,6 @@ let confirmCb: (() => void) | null = null;
 function confirmModal(text: string, onYes: () => void, yesLabel = "Sil", extra = ""): void {
   confirmCb = onYes;
   openModal(`<div class="mh"><h2>Emin misiniz?</h2></div><div class="mb"><p>${esc(text)}</p>${extra}</div><div class="mf"><button class="btn bad" data-act="confirm-yes">${esc(yesLabel)}</button><button class="btn ghost" data-act="close">Vazgeç</button></div>`, true);
-}
-
-/* ================= talep formu ================= */
-let draftReq!: PurchaseRequest;
-export function requestModal(r: PurchaseRequest | null, prefillItems?: RequestItem[]): void {
-  const set = settings();
-  draftReq = r ? clone(r) : { id: uid(), no: nextNo(), title: "", department: "", requester: "", needDate: "", notes: "", priority: "normal", status: "draft", items: prefillItems || [{ id: uid(), name: "", spec: "", qty: 1, unit: "adet" }], quotes: [], rfqs: [], log: [], createdAt: Date.now() };
-  const depts = (set.departments || []).map(d => d.name);
-  openModal(`<div class="mh"><h2>${r ? "Talebi düzenle" : "Yeni satın alma talebi"}</h2><span class="spacer"></span><span class="muted num">${esc(draftReq.no)}</span></div>
-  <div class="mb">
-    <div class="grid g4">
-      <label class="f spanall"><span>Talep başlığı</span><input type="text" id="r-title" value="${esc(draftReq.title)}" placeholder="Örn. Hat 3 bakım sarf malzemeleri"></label>
-      <label class="f"><span>Birim</span><input type="text" id="r-dep" list="dl-depts" value="${esc(draftReq.department)}"><datalist id="dl-depts">${depts.map(d => `<option value="${esc(d)}">`).join("")}</datalist></label>
-      <label class="f"><span>Talep eden</span><input type="text" id="r-req" value="${esc(draftReq.requester)}"></label>
-      <label class="f"><span>İhtiyaç tarihi</span><input type="date" id="r-need" value="${esc(draftReq.needDate)}"></label>
-      <label class="f"><span>Öncelik</span><select id="r-prio">${Object.entries(PRIO).map(([k, l]) => `<option value="${k}" ${(draftReq.priority || "normal") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-    </div>
-    <fieldset class="fs"><legend>Kalemler</legend>
-      <p class="small muted" data-sa-y="26">Katalogdaki bir malzemeyi yazdığınızda birimi ve son alış fiyatı gelir. Katalogda olmayan kalemi adıyla yazın; talep böyle de ilerler.</p>
-      <p class="small muted" data-sa-y="26">Listede yalnız satın alma kataloğundaki kalemler var. Kart açık ama listede yoksa: Malzemeler bölümünde "Kataloğa ekle" ile karttan eklenir. Kart hiç yoksa ${KART_SAYFASI} sayfasında açılır (yeni sekmede, bu form açık kalır). Kart açma yetkiniz yoksa nota "kart istenir" yazın; satın alma kartı açtırıp kalemi bağlar.</p>
-      <div id="items-box">${itemsEditor()}</div>
-      <div class="row"><button class="btn sm" data-act="add-item">Kalem ekle</button><button class="btn sm ghost" data-act="toggle" data-t="paste-items">Excel'den yapıştır</button></div>
-      <div id="paste-items" hidden><label class="f"><span>Her satıra bir kalem: ad, miktar, birim, açıklama (Excel'den kopyalandığı gibi, sekmeyle ayrılmış)</span><textarea id="paste-items-ta" placeholder="Rulman 6205&#9;40&#9;adet&#9;SKF veya muadili"></textarea></label><div class="row" data-sa-y="5"><button class="btn sm" data-act="apply-paste-items">Kalemlere ekle</button></div></div>
-    </fieldset>
-    <label class="f"><span>Not</span><textarea id="r-notes" placeholder="Teknik şartlar, marka tercihi, bütçe kodu">${esc(draftReq.notes)}</textarea></label>
-  </div>
-  <div class="mf"><button class="btn primary" data-act="save-request">${r ? "Değişiklikleri kaydet" : "Talebi oluştur"}</button><button class="btn ghost" data-act="close">Vazgeç</button></div>`);
-}
-function itemHint(it: RequestItem): string {
-  const mid = matOf(it); if (!mid) return it.name ? '<span class="hint">katalogda yok; kart açıksa Malzemeler bölümünde "Kataloğa ekle" ile listeye gelir. Talep yine ilerler, kart sonra bağlanır</span>' : "";
-  const st = matStats(mid), m = S.materials[mid]!;
-  // bu malzemenin geçmiş alımlarından en son bırakılan not: formu dolduran kişi o an görsün
-  const past = Object.values(S.requests)
-    .filter(r => r.award?.lessons && r.id !== (draftReq?.id ?? "") && (r.items || []).some(x => matOf(x) === mid))
-    .sort((a, b) => (b.award!.deliveredDate || b.award!.decidedAt || "").localeCompare(a.award!.deliveredDate || a.award!.decidedAt || ""))[0];
-  return `<span class="hint">${esc(m.code || "")} katalogda${st.last ? `, son alış ${money(st.last.unitTRY)} (${esc(st.last.supplier)})` : ""}</span>${past ? `<span class="hint-note" title="${esc(past.no)} alımından öğrenilen">${esc(past.no)}: ${esc(past.award!.lessons!)}</span>` : ""}`;
-}
-function itemsEditor(): string {
-  return `<div class="tw"><table class="itbl rt rt-wide"><thead><tr><th>Kalem adı</th><th>Açıklama / teknik şart</th><th>Kategori</th><th>Miktar</th><th>Birim</th><th></th></tr></thead><tbody>
-  ${draftReq.items.map((it, i) => { const cats = settings().categories || []; const mc = itemCat(it); return `<tr data-i="${i}"><td class="lead" data-sa-y="27"><input type="text" data-it="name" list="dl-mats" value="${esc(it.name)}" aria-label="Kalem adı"><span data-hint="${i}">${itemHint(it)}</span></td><td><input type="text" data-it="spec" value="${esc(it.spec || "")}" aria-label="Açıklama"></td><td><select data-it="category" aria-label="Kategori" data-sa-y="9"><option value="">–</option>${[...new Set([...cats, mc].filter(Boolean))].map(c => `<option ${mc === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></td><td><input class="qty" type="text" inputmode="decimal" data-it="qty" value="${miktarIn(it.qty)}" aria-label="Miktar"></td><td><input class="unit" type="text" list="dl-units" data-it="unit" value="${esc(it.unit)}" aria-label="Birim"${it.materialId && S.materials[it.materialId]?.unit ? " readonly" : ""}></td><td class="acts"><button class="btn sm ghost danger" data-act="rm-item" data-i="${i}" aria-label="Kalemi kaldır">Kaldır</button></td></tr>`; }).join("")}
-  </tbody></table></div><datalist id="dl-units">${UNITS.map(u => `<option value="${u}">`).join("")}</datalist><datalist id="dl-mats">${Object.values(S.materials).map(m => `<option value="${esc(m.name)}">`).join("")}</datalist>`;
-}
-function itemCat(it: RequestItem): string { if (it.category) return it.category; const mid = matOf(it); return mid && S.materials[mid] ? S.materials[mid].category || "" : ""; }
-// Denetim #37: belirsiz miktar ("1.250") varsa true döner; o kalemin miktarı boş kalır, çağıran durur ve uyarır.
-function syncItems(): boolean {
-  let belirsiz = false;
-  $$("#items-box tr[data-i]").forEach(tr => {
-    const it = draftReq.items[+tr.dataset.i!]; if (!it) return;
-    $$("[data-it]", tr).forEach(inp => {
-      const k = inp.dataset.it!;
-      if (k !== "qty") { (it as unknown as Record<string, unknown>)[k] = inp.value.trim(); return; }
-      const q = miktarSayisi(inp.value);
-      if (q === "belirsiz") belirsiz = true;
-      it.qty = q === "belirsiz" ? null : q;
-    });
-  });
-  return belirsiz;
-}
-// SA2: talep kataloğa kalem açmaz ve kartın kategorisini değiştirmez; kart malzemelerin sayfasında açılır.
-// Eşleşmeyen kalem serbest metin kalır, talep ilerler; sonra "Kataloğa bağla" ile karta bağlanır.
-function linkItemsToCatalog(items: RequestItem[]): void {
-  items.forEach(it => { if (it.name) it.materialId = matOf(it); });
 }
 
 /* ================= teklif formu ================= */
@@ -1110,8 +1047,7 @@ function closeMenus(except?: Element | null): void {
 }
 function reqAction(v: string, r: PurchaseRequest): void {
   if (!canWrite()) return;
-  if (v === "edit") requestModal(r);
-  else if (v === "uncancel") openModal(`<div class="mh"><h2>İptali geri al</h2></div><div class="mb"><p class="small muted">Talep iptal edilmeden önceki durumuna döner; sipariş onaylı karar ister, Logo'da iptal edilmiş sipariş geri gelmez. Geri alma geçmişe gerekçesiyle yazılır.</p><label class="f"><span>Gerekçe</span><input type="text" id="ucx-reason" maxlength="500" aria-describedby="ucx-hata" placeholder="Örn. ihtiyaç yeniden doğdu"></label><p class="small bad" id="ucx-hata" role="alert" hidden>Gerekçe yazın.</p></div><div class="mf"><button class="btn primary" data-act="uncancel-req">İptali geri al</button><button class="btn ghost" data-act="close">Vazgeç</button></div>`, true);
+  if (v === "uncancel") openModal(`<div class="mh"><h2>İptali geri al</h2></div><div class="mb"><p class="small muted">Talep iptal edilmeden önceki durumuna döner; sipariş onaylı karar ister, Logo'da iptal edilmiş sipariş geri gelmez. Geri alma geçmişe gerekçesiyle yazılır.</p><label class="f"><span>Gerekçe</span><input type="text" id="ucx-reason" maxlength="500" aria-describedby="ucx-hata" placeholder="Örn. ihtiyaç yeniden doğdu"></label><p class="small bad" id="ucx-hata" role="alert" hidden>Gerekçe yazın.</p></div><div class="mf"><button class="btn primary" data-act="uncancel-req">İptali geri al</button><button class="btn ghost" data-act="close">Vazgeç</button></div>`, true);
   else if (v === "cancel") openModal(`<div class="mh"><h2>Talebi iptal et</h2></div><div class="mb"><label class="f"><span>İptal nedeni</span><input type="text" id="cx-reason" placeholder="Örn. ihtiyaç ortadan kalktı, stoktan karşılandı"></label></div><div class="mf"><button class="btn bad" data-act="cancel-req">İptal et</button><button class="btn ghost" data-act="close">Vazgeç</button></div>`, true);
   else if (v === "delete") confirmModal(`${r.no} ${r.title} talebi ve tüm teklifleri silinecek; fiyat geçmişinden de çıkar. Kaydı hafızada tutmak için iptal etmeyi tercih edin.`, () => {
     // Geri al, başka bir modüldeyken de basılabilir; talep yalnız satın alma açıkken yeniden açılır.
@@ -1127,7 +1063,6 @@ function siparisAcilisi(el: HTMLElement, r: PurchaseRequest | null): { tur: "sip
 
 const ACTIONS: Record<string, Action> = {
   "menu": el => { const list = el.nextElementSibling as HTMLElement | null; if (!list) return; const open = list.hidden; closeMenus(list); list.hidden = !open; el.setAttribute("aria-expanded", String(open)); if (open) (list.querySelector("button") as HTMLElement | null)?.focus(); },
-  "req-edit": (_el, r) => { if (r) reqAction("edit", r); },
   "req-uncancel": (_el, r) => { if (r) reqAction("uncancel", r); },
   "req-cancel": (_el, r) => { if (r) reqAction("cancel", r); },
   "req-delete": (_el, r) => { if (r) reqAction("delete", r); },
@@ -1159,38 +1094,8 @@ const ACTIONS: Record<string, Action> = {
 
   /* talep */
   "open-at": el => go("request", el.dataset.id, el.dataset.tab || null),
-  "edit-request": (el, r) => { if (canWrite() && r) requestModal(r); },
-  "add-item": () => { if (syncItems()) { toast(BELIRSIZ_MIKTAR); return; } draftReq.items.push({ id: uid(), name: "", spec: "", qty: 1, unit: "adet" }); $("#items-box").innerHTML = itemsEditor(); labelTables($("#items-box")); const ins = $$("#items-box [data-it=name]"); ins[ins.length - 1]!.focus(); },
-  "rm-item": el => { syncItems(); draftReq.items.splice(+el.dataset.i!, 1); $("#items-box").innerHTML = itemsEditor(); labelTables($("#items-box")); },
-  "apply-paste-items": () => {
-    syncItems();
-    const yeni = yapistirilanKalemler($("#paste-items-ta").value);
-    if (yeni === "belirsiz") { toast(BELIRSIZ_MIKTAR); return; }
-    yeni.forEach(k => draftReq.items.push({ id: uid(), ...k })); const added = yeni.length;
-    draftReq.items = draftReq.items.filter(i => i.name || draftReq.items.length === 1);
-    draftReq.items.forEach(it => { const mid = matOf(it); if (mid && !it.unit) it.unit = S.materials[mid]!.unit; });
-    $("#items-box").innerHTML = itemsEditor(); labelTables($("#items-box")); $("#paste-items").hidden = true; $("#paste-items-ta").value = ""; toast(added + " kalem eklendi");
-  },
-  "save-request": () => {
-    if (syncItems()) { toast(BELIRSIZ_MIKTAR); return; }
-    draftReq.title = $("#r-title").value.trim(); draftReq.department = $("#r-dep").value.trim(); draftReq.requester = $("#r-req").value.trim();
-    draftReq.needDate = $("#r-need").value; draftReq.notes = $("#r-notes").value.trim(); draftReq.priority = $("#r-prio").value as Priority;
-    // Boş satır kayıt geçene kadar taslakta kalır: ekrandaki satırlar taslağın sırasıyla bağlıdır, erken silinirse sonra yazılan kalem kaybolur.
-    const dolu = draftReq.items.filter(i => i.name);
-    if (!draftReq.title) { toast("Talep başlığı girin."); $("#r-title").focus(); return; }
-    if (!dolu.length) { toast("En az bir kalem girin."); return; }
-    if (dolu.some(i => !isNum(i.qty) || i.qty <= 0)) { toast("Her kalem için sıfırdan büyük bir miktar girin."); return; }
-    // BR1: sunucu listede olmayan birimi reddeder; ret yeni talebi ekrandan siler, bu yüzden form kapanmadan söylenir.
-    const birimRed = birimReddi(draftReq.department, (settings().departments || []).map(d => d.name));
-    if (birimRed) { toast(birimRed); $("#r-dep").focus(); return; }
-    draftReq.items = dolu;
-    const isNew = !S.requests[draftReq.id];
-    linkItemsToCatalog(draftReq.items);
-    saveRequest(draftReq, isNew ? `Talep oluşturuldu (${draftReq.items.length} kalem)` : "Talep bilgileri güncellendi");
-    closeModal();
-    if (isNew) go("request", draftReq.id, "items");
-    toast(isNew ? "Talep oluşturuldu" : "Talep güncellendi");
-  },
+  // 5124: kalemler talebin sayfasındaki tek formda düzenlenir.
+  "edit-request": (_el, r) => { if (r) go("request", r.id, "items"); },
 
   /* teklif isteği */
   "copy-rfq": () => { void copyText(`Konu: ${$("#rfq-konu").textContent ?? ""}\n\n${$("#rfq-out").textContent ?? ""}`); },
@@ -1637,13 +1542,6 @@ document.addEventListener("input", (e) => {
   if (t.closest("#qform") && t.dataset.alt && draftQ) alternatifDegisti(draftQ, t.dataset.alt);
   if (t.closest("#qform")) { terminEsle(t); readQuoteForm(); updateQuoteLive(); if (t.dataset.alt) altOnDenetim(); return; }
   if (t.closest("#ifo")) { istekFormuOku(); return; }
-  if (t.closest("#items-box") && t.dataset.it === "name") {
-    syncItems(); const tr = t.closest<HTMLElement>("tr")!; const i = +tr.dataset.i!; const it = draftReq.items[i]; if (!it) return;
-    const mid = matIndex()[norm(it.name)];
-    if (mid) { it.materialId = mid; const m = S.materials[mid]!; const u = tr.querySelector<FormEl>("[data-it=unit]"); if (u && m.unit) { const uyari = birimUyarisi(u.value, m.unit); u.value = m.unit; it.unit = m.unit; u.toggleAttribute("readonly", true); if (uyari) toast(uyari); } const c = tr.querySelector<HTMLSelectElement>("[data-it=category]"); if (c && m.category) { if (![...c.options].some(o => o.value === m.category)) c.insertAdjacentHTML("beforeend", `<option>${esc(m.category)}</option>`); c.value = m.category; it.category = m.category; } } else { delete it.materialId; tr.querySelector("[data-it=unit]")?.removeAttribute("readonly"); }
-    const h = $(`[data-hint="${i}"]`); if (h) h.innerHTML = itemHint(it);
-    return;
-  }
   if (t.dataset.w) {
     const r = S.requests[V.id ?? ""]; if (!r) return;
     const base: Weights = (UI.wDraft && UI.wDraft.id === r.id) ? UI.wDraft.w : Object.assign({}, r.weights || settings().weights);

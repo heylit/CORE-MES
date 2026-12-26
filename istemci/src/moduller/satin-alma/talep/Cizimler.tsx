@@ -11,6 +11,7 @@ import './talep.css';
 
 // 3442-2, 3571: talebin çizimi (PDF). Bilgisayardan yüklenir ya da Çizim Merkezi (yalnız yayındaki revizyon) ve Ortak Dosyalar'dan
 // seçilir. Seçimde istemci özet göndermez, kaynağın kimliğini gönderir; kimin gördüğü ve neyi seçebildiği sunucudadır.
+export const CIZIM_CAPASI = '#cizim';
 export type SecilenCizim =
   | { tur: 'yuklendi'; ozet: string; ad: string }
   | { tur: 'cizim-merkezi'; belgeId: number; revizyonId: number; ad: string; revKodu: string | null }

@@ -1,11 +1,12 @@
 import type { Db } from '#cekirdek/db.ts';
-import type { TalepDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { GorunenTalepDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
+import { GORUNEN_TALEP_DURUMU } from '../sorgular.ts';
 
 export interface TalepAramaSatiri {
   id: string;
   no: string;
   baslik: string;
-  durum: TalepDurumu;
+  durum: GorunenTalepDurumu;
 }
 
 export interface AlimAramaSatiri {
@@ -28,7 +29,7 @@ const S = (sutun: string): string => `public.arama_sade(${sutun})`;
 // açılan talepler (talepSatirlariOku ile aynı süzgeç).
 export function talepAra(db: Db, d: Desen, kisiId: number | null): Promise<TalepAramaSatiri[]> {
   return db.sorgu<TalepAramaSatiri>(
-    `SELECT t.id, t.no, t.baslik, t.durum FROM satin_alma_talep t
+    `SELECT t.id, t.no, t.baslik, ${GORUNEN_TALEP_DURUMU} AS durum FROM satin_alma_talep t
       WHERE ($4::int IS NULL OR t.acan_kisi_id = $4 OR t.talep_eden_kisi_id = $4)
         AND (${S('t.no')} LIKE $1 OR ${S('t.baslik')} LIKE $1
           OR EXISTS (SELECT 1 FROM satin_alma_talep_kalemi k WHERE k.talep_id = t.id AND ${S('k.ad')} LIKE $1))

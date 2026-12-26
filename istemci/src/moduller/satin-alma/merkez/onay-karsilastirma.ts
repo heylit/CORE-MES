@@ -8,7 +8,7 @@ import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { S } from "./store.ts";
 import { lateBy, payText, terminMetni, supName, supplierStats, validity, vsLast, type EvalRow, type Evaluation } from "./calc.ts";
 import { kilitMetni, kurFarkiHTML, odemeAyrintisi } from "./karar-ayrintisi.ts";
-import { secilemezAlternatif } from "./alternatif.ts";
+import { secilemezSatir } from "./alternatif.ts";
 import { addDays, deltaHTML, esc, fmtDate, isNum, money, nf0, nfx, numIn, parseNum, pct, todayStr } from "./util.ts";
 import { gecikme, oneriDurumu } from "./onay-farki.ts";
 import { alternatifRozeti, kademeRozeti, stars } from "./views.ts";
@@ -39,7 +39,7 @@ const sub = (t: string): string => (t ? `<span class="sub">${t}</span>` : "");
 function kalemSatiri(r: PurchaseRequest, it: RequestItem, kartlar: EvalRow[]): Satir {
   const degerler = kartlar.map((x) => {
     const l = x.c.lines[it.id];
-    return l && !secilemezAlternatif(x.q.altResults?.[it.id]) ? l.unit * x.c.unitTRY : null;
+    return l && !secilemezSatir(x.q, it.id) ? l.unit * x.c.unitTRY : null;
   });
   const ilk = degerler.find(isNum);
   const son = isNum(ilk) ? vsLast(r, it, ilk) : null;

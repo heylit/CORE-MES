@@ -84,8 +84,8 @@ test('4582: birleştirilmiş kaynak talep statüsünü birleşik talebin durumu 
   assert.equal(tamTalepStatusu(kaynak, birlesikOnayda(['onay', 'ret'])), 'secim_onayinda');
 });
 
-test('statü listesi ve adları: on bir statü (4642: Teklif onaylandı), her birinin Türkçe adı var', () => {
-  assert.equal(TALEP_STATULERI.length, 11);
+test('statü listesi ve adları: on iki statü (4642: Teklif onaylandı, 5124: Onayı kaldırıldı), her birinin Türkçe adı var', () => {
+  assert.equal(TALEP_STATULERI.length, 12);
   for (const s of TALEP_STATULERI) assert.ok(TALEP_STATU_ADLARI[s].length > 0, s);
   assert.equal(TALEP_STATU_ADLARI.on_talep, 'Ön talep');
   assert.equal(TALEP_STATU_ADLARI.kismi_sipariste, 'Kısmi siparişte');

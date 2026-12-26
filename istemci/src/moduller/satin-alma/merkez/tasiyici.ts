@@ -154,6 +154,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       currency: q.paraBirimi, fxRate: sayi(q.kur), prices: Object.fromEntries(q.fiyatlar.map((f) => [f.kalemId, Number(f.birimFiyat)])),
       ...(q.fiyatlar.some((f) => f.enAzMiktar) ? { minQty: Object.fromEntries(q.fiyatlar.filter((f) => f.enAzMiktar).map((f) => [f.kalemId, Number(f.enAzMiktar)])) } : {}),
       ...(q.fiyatlar.some((f) => f.alternatif) ? { alternatives: Object.fromEntries(q.fiyatlar.filter((f) => f.alternatif).map((f) => [f.kalemId, f.alternatif!])) } : {}),
+      ...(q.fiyatlar.some((f) => f.talepDegisimi) ? { talepDegisimi: Object.fromEntries(q.fiyatlar.flatMap((f) => (f.talepDegisimi ? [[f.kalemId, f.talepDegisimi]] : []))) } : {}),
       ...(q.fiyatlar.some((f) => f.alternatifSonucu) ? { altResults: Object.fromEntries(q.fiyatlar.filter((f) => f.alternatifSonucu).map((f) => [f.kalemId, f.alternatifSonucu!])) } : {}),
       ...(q.fiyatlar.some((f) => f.basamaklar?.length) ? { tiers: Object.fromEntries(q.fiyatlar.filter((f) => f.basamaklar?.length).map((f) => [f.kalemId, f.basamaklar!.map((b) => ({ min: Number(b.esik), price: Number(b.birimFiyat) }))])) } : {}),
       discountPct: Number(q.iskontoYuzdesi), shipping: Number(q.nakliye), otherCost: Number(q.digerMasraf), deliveryTerm: q.teslimSekli,
@@ -604,6 +605,20 @@ const backend: Backend = {
         return null;
       }
     })();
+  },
+  fiyatGecerli(id, teklifId, kalemIdleri) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return false;
+      try {
+        const t = await uc.post('/satin-alma-talepleri/:id/teklifler/:teklifId/fiyat-gecerli', { parametre: { id, teklifId }, govde: { kalemIdleri: [...kalemIdleri], surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(t));
+        return true;
+      } catch (h) {
+        await hata(h);
+        return false;
+      }
+    });
   },
   talepAyir(id) {
     return sirayla(id, async () => {

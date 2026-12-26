@@ -30,7 +30,6 @@ export const DELIVERY = [
   "Fabrikamıza teslim, nakliye dahil", "Tedarikçi deposundan teslim (EXW)", "Kargo ile, alıcı ödemeli",
   "Yurt dışı FCA / FOB", "Yurt dışı CIF / CPT", "Yurt dışı DAP / DDP",
 ];
-export const UNITS = ["adet", "kg", "m", "m²", "m³", "lt", "takım", "paket", "rulo", "kutu", "koli", "saat", "ton", "palet"];
 
 export type CritKey = "cost" | "lead" | "supplier" | "warranty";
 export const CRIT: { k: CritKey; l: string; c: string }[] = [

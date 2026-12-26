@@ -88,12 +88,13 @@ const pencere = () => document.querySelector<HTMLElement>('#modal-root')!;
 afterEach(() => { cleanup(); if (UNDO.pending) { clearTimeout(UNDO.pending.timer); UNDO.pending = null; } vi.unstubAllGlobals(); S.requests = {}; });
 
 describe('4681 talep sayfasında satın alma işlemleri', () => {
-  it('yazan taslakta düzenler, iptal eder, siler; tehlikeli işlemler en sonda. Kendi talebinde ikinci düzenleme yok', async () => {
+  it('yazan taslakta iptal eder, siler; tehlikeli işlemler en sonda. Düzenle başlıktadır, menüde ikinci düzenleme yok', async () => {
     const t = kayit(1, 'taslak');
     await ac(t, YAZAN);
-    expect(await menuAc(t)).toEqual(['Talebi düzenle', 'Talebi iptal et', 'Talebi sil']);
+    expect(await menuAc(t)).toEqual(['Talebi iptal et', 'Talebi sil']);
+    expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
     cleanup();
-    await ac(t, YAZAN, { benim: true, duzenlenebilir: true, surum: 1 });
+    await ac(t, YAZAN, { duzenlenebilir: true, surum: 1 });
     expect(await menuAc(t)).toEqual(['Talebi iptal et', 'Talebi sil']);
     expect(screen.getByRole('button', { name: 'Düzenle' })).toBeTruthy();
   });
@@ -101,7 +102,7 @@ describe('4681 talep sayfasında satın alma işlemleri', () => {
   it('teklif aşamasında silinmez; yalnız okuyan işlem görmez; talep eden için merkez verisi hiç istenmez', async () => {
     const t = kayit(2, 'teklif_isteniyor');
     await ac(t, YAZAN);
-    expect(await menuAc(t)).toEqual(['Talebi düzenle', 'Talebi iptal et']);
+    expect(await menuAc(t)).toEqual(['Talebi iptal et']);
     cleanup();
     await ac(t, OKUYAN);
     await waitFor(() => expect(S.requests[t.id]).toBeTruthy());
@@ -116,11 +117,11 @@ describe('4681 talep sayfasında satın alma işlemleri', () => {
   it('teslim alınmış talep iptal edilmez; sipariş verilmişte iptal durur', async () => {
     const verilen = kayit(13, 'siparis_verildi', VERILMIS);
     await ac(verilen, YAZAN);
-    expect(await menuAc(verilen)).toEqual(['Talebi düzenle', 'Onay formunu göster', 'Talebi iptal et']);
+    expect(await menuAc(verilen)).toEqual(['Onay formunu göster', 'Talebi iptal et']);
     cleanup();
     const biten = kayit(14, 'teslim_alindi', VERILMIS);
     await ac(biten, YAZAN);
-    expect(await menuAc(biten)).toEqual(['Talebi düzenle', 'Onay formunu göster']);
+    expect(await menuAc(biten)).toEqual(['Onay formunu göster']);
   });
 
   it('talep sayfanın kendi formuyla değişince merkezin kaydı yeniden okunur; sonraki işlem yeni sürümle yazılır', async () => {
@@ -150,7 +151,7 @@ describe('4681 talep sayfasında satın alma işlemleri', () => {
     const iptal = kayit(17, 'iptal', { iptalNedeni: 'ORN neden' });
     await ac(iptal, YAZAN);
     await screen.findByRole('button', { name: 'İptali geri al' });
-    expect(await menuAc(iptal)).toEqual(['Talebi düzenle']);
+    expect(screen.queryByRole('button', { name: /diğer işlemler/ })).toBeNull();
   });
 
   it('iptal bu sayfada verilir: pencere burada açılır, nedenle yazılır, sayfa yeni durumla tazelenir', async () => {
@@ -177,7 +178,7 @@ describe('4681 talep sayfasında satın alma işlemleri', () => {
     await ac(riskli, YAZAN);
     expect(await screen.findByText(/ikinci alım olabilir/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'İptali geri al' })).toBeNull();
-    expect(await menuAc(riskli)).toEqual(['Talebi düzenle', 'İptali geri al']);
+    expect(await menuAc(riskli)).toEqual(['İptali geri al']);
   });
 
   it('silinen talep listeden hemen kalkar, geri alınınca döner; süre dolunca silinir', async () => {

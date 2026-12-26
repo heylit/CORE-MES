@@ -220,6 +220,8 @@ export interface Backend {
   talepleriBirlestir(talepIdleri: readonly string[]): Promise<{ id: string; no: string } | null>;
   /** 2414 a: birleşik talebin bütün kaynakları kalemleriyle geri döner (birleşik talep iptal edilir). Başarısızsa ileti gösterilir, false döner. */
   talepAyir(talepId: string): Promise<boolean>;
+  /** 5124: talep değiştikten sonra firmanın eski fiyatı geçerlidir; seçilen kalemlerin işareti kalkar. Başarısızsa ileti gösterilir, false döner. */
+  fiyatGecerli(talepId: string, teklifId: string, kalemIdleri: readonly string[]): Promise<boolean>;
   /** 3574-1: onaya düşen siparişin onayı ya da reddi (onay yetkilisi; dört göz sunucuda). */
   siparisOnerisiKarari(talepId: string, sonuc: 'onay' | 'ret', notlar: string): Promise<boolean>;
   /** 4416 a: talebin kendi onayı (tek adım); ret notu zorunlu. */

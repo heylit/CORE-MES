@@ -18,7 +18,7 @@ import './onay.css';
 
 const TUR_ADI: Record<OnayTuru, string> = { talep: 'Talep onayı', karar: 'Karar onayı', siparis: 'Sipariş onayı', degisiklik: 'Sipariş değişikliği' };
 const DURUM: Record<OnayDurumu, { ad: string; ton: 'uyari' | 'tamam' | 'hata' }> = {
-  bekliyor: { ad: 'Bekliyor', ton: 'uyari' }, onaylandi: { ad: 'Onaylandı', ton: 'tamam' }, reddedildi: { ad: 'Reddedildi', ton: 'hata' },
+  bekliyor: { ad: 'Bekliyor', ton: 'uyari' }, onaylandi: { ad: 'Onaylandı', ton: 'tamam' }, reddedildi: { ad: 'Reddedildi', ton: 'hata' }, kaldirildi: { ad: 'Onayı kaldırıldı', ton: 'uyari' },
 };
 type Donem = '30' | '90' | '365' | 'hepsi';
 const DONEMLER: readonly { deger: Donem; baslik: string }[] = [
@@ -298,7 +298,8 @@ export function TumOnaylar() {
           sag: <IsaretKutusu etiket="Yalnız vekaleten" checked={vekaleten} onChange={(e) => { vekaletenYaz(e.target.checked); }} />,
           suzgec: { etiket: 'Durum', secili: durum, sec: (d) => durumYaz(d as 'hepsi' | OnayDurumu), secenekler: [
           { deger: 'hepsi', baslik: `Hepsi ${araliktaki.length}` }, { deger: 'bekliyor', baslik: `Bekliyor ${sayi('bekliyor')}` },
-          { deger: 'onaylandi', baslik: `Onaylandı ${sayi('onaylandi')}` }, { deger: 'reddedildi', baslik: `Reddedildi ${sayi('reddedildi')}` }] } }} />
+          { deger: 'onaylandi', baslik: `Onaylandı ${sayi('onaylandi')}` }, { deger: 'reddedildi', baslik: `Reddedildi ${sayi('reddedildi')}` },
+          ...(sayi('kaldirildi') > 0 ? [{ deger: 'kaldirildi', baslik: `Onayı kaldırıldı ${sayi('kaldirildi')}` }] : [])] } }} />
       <KararPenceresi acik={karar !== null} kapat={() => { kararYaz(null); }} baslik={karar ? `${TUR_ADI[karar.s.tur]}: ${karar.s.talepNo.replaceAll('-', '\u2011')}` : ''}
         aciklama={karar ? ACIKLAMA[karar.s.tur] : ''} konu={karar && <><b>{karar.s.baslik}</b>{karar.s.gonderenAdi ? ` · ${karar.s.gonderenAdi}` : ''}</>}
         uyari={karar === null || gidiyor !== null ? null : bekleyen === null ? BEKLEMIYOR : degisti ? DEGISTI : engel !== null ? engel : kendiSatiri(bekleyen) && onaylaGorunur(bekleyen) ? KENDI_ONAYI_METNI : null}

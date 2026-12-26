@@ -14,11 +14,16 @@ const TALEP = {
   kalemler: [{ id: '00000000-0000-4000-8000-0000000000a1', ad: 'ORN rulman', miktar: '3', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, aciklama: 'ORN 6 m boy' }],
 } as unknown as Talebim;
 
+const KALKMIS = { ...TALEP, durum: 'talep_onayda', oncelik: 'normal', talepEdenAdi: 'ORN Kişi', kategori: 'Malzeme',
+  onayiKaldirildi: { kisiAdi: 'ORN Alıcı', zaman: '2026-12-02T09:00:00Z', gerekce: 'ORN ölçü', kaydedildi: false, surdur: false },
+  duzenleme: { tur: 'malzeme', birim: 'Bakım', talepEdenKisiId: 5, talepEdenDegisir: true, uretimEmriId: null, projeId: null, teklifVar: false, istekGitti: false },
+} as unknown as Talebim;
+
 function Sayfa() {
   const f = useTalepFormu();
-  return <><button onClick={() => { f.yeni(); }}>Yeni aç</button><button onClick={() => { f.duzenle(TALEP, 'duzenle'); }}>Düzenle aç</button>{f.pencere}</>;
+  return <><button onClick={() => { f.duzenle(KALKMIS, 'duzenle'); }}>Kalkmışı aç</button><button onClick={() => { f.yeni(); }}>Yeni aç</button><button onClick={() => { f.duzenle(TALEP, 'duzenle'); }}>Düzenle aç</button>{f.pencere}</>;
 }
-async function ac(dugme: 'Yeni aç' | 'Düzenle aç') {
+async function ac(dugme: 'Yeni aç' | 'Düzenle aç' | 'Kalkmışı aç') {
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
     const yol = adres.replace('/api', '');
     if (yol.startsWith('/satin-alma-malzeme-secenekleri')) return json(200, { malzemeler: [] });
@@ -78,6 +83,19 @@ describe('4921 talep formunun kapanışı', () => {
     await ac('Düzenle aç');
     miktarYaz('9');
     fireEvent.click(screen.getByRole('button', { name: /Vazgeç/ }));
+    expect(soru()).not.toBeNull();
+    expect(form()).not.toBeNull();
+  });
+
+  it('5124: bütün alanları düzenlenen talepte başlık gibi üst alan da sorulur; dokunulmamışsa sormadan kapanır', async () => {
+    await ac('Kalkmışı aç');
+    fireEvent.click(kapatDugmesi());
+    await waitFor(() => { expect(form()).toBeNull(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Kalkmışı aç' }));
+    const b = await screen.findByLabelText(/^Başlık/);
+    fireEvent.pointerDown(b);
+    fireEvent.change(b, { target: { value: 'ORN yeni başlık' } });
+    fireEvent.click(kapatDugmesi());
     expect(soru()).not.toBeNull();
     expect(form()).not.toBeNull();
   });

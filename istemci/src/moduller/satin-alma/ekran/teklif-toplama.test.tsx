@@ -86,6 +86,34 @@ const onayaGonder = () => within(secimBolumu()).getByRole('button', { name: /ona
 const digerAc = () => { fireEvent.click(screen.getByRole('button', { name: /^Diğer ayrıntılar/ })); };
 
 describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
+  it('5124: talep değişince eski fiyat işaretlenir; "Eski fiyat geçerli" yalnız o kalem için gider', () => {
+    const q = { ...teklif('q1', 'f1', { k1: 10 }), talepDegisimi: { k1: 'fiyat' as const } };
+    kur(talep({ quotes: [q, teklif('q2', 'f2', { k1: 11 })], status: 'eval' }));
+    const gecerli = vi.spyOn(backend, 'fiyatGecerli').mockResolvedValue(true);
+    ciz();
+    expect(screen.getAllByText('Talep değişti')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'ORN-K1: ORN Bir eski fiyat geçerli' }));
+    expect(gecerli).toHaveBeenCalledWith('t1', 'q1', ['k1']);
+  });
+
+  it('5124: yalnız tarih değiştiyse fiyat işaretlenmez, teslim süresinin eski olduğu yazar', () => {
+    kur(talep({ quotes: [{ ...teklif('q1', 'f1', { k1: 10 }), talepDegisimi: { k1: 'termin' } }], status: 'eval' }));
+    ciz();
+    expect(screen.queryByText('Talep değişti')).toBeNull();
+    expect(screen.getByText('İhtiyaç tarihi değişti; teslim süresi eski')).toBeTruthy();
+  });
+
+  it('5124: onayı kaldırılan talepte teklifler okunur ama teklif, istek ve seçim düğmeleri yoktur', () => {
+    kur(talep({ quotes: [teklif('q1', 'f1', { k1: 10 })], status: 'reqApproval',
+      talepOnaylari: [{ id: 1, tur: 'ret', onayKaldirma: 'kaldirma', kisiId: 5, kisiAdi: 'ORN Alıcı', vekaletenAdi: null, notlar: 'ORN', zaman: '2026-12-02T09:00:00Z' }] as unknown as PurchaseRequest['talepOnaylari'] }));
+    ciz();
+    expect(screen.getByText(/teklif adımları durdu/)).toBeTruthy();
+    expect(screen.getByText(/· durdu$/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Talebi aç' }).getAttribute('href')).toBe('/satin-alma/talepler?talep=t1');
+    expect(tablo()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /teklif talep formu|Fiyat gir|Tedarikçi ekle|onaya gönder/i })).toBeNull();
+  });
+
   it('5125: sayfanın üstünde talep ve kalem bilgisi; uygulanacak malzeme, işlem, tarih ve notlar, tedarikçi yokken de', () => {
     kur(talep({ requester: 'ORN Kişi', needDate: '2026-12-30', priority: 'urgent', notes: 'ORN talep notu', uretimEmriNo: 'ORN-UE-1', rfqs: [], items: [
       { id: 'k1', materialId: null, name: 'ORN kaplama', spec: 'ORN kalem notu', qty: 1200, unit: 'adet', istenenTermin: '2027-01-05',

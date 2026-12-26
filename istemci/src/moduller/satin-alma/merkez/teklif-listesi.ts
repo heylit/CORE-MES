@@ -1,3 +1,5 @@
+import { TALEP_STATU_ADLARI } from '#paylasilan/sozlesme/talep-statu-sabitleri.ts';
+import { onayiKalkti } from './talep-onayi.ts';
 import { awardOrders } from './calc.ts';
 import { OPEN, stLabel } from './constants.ts';
 import type { PurchaseRequest, Quote, RequestStatus } from './tipler.ts';
@@ -85,7 +87,7 @@ export function teklifSatiri(r: PurchaseRequest, bugun: string, fiyatGorur: bool
   const bekleyenGunler = firmalar.filter((f) => (f.cevap === 'bekleniyor' || f.cevap === 'gecti') && f.sonGun !== null).map((f) => f.sonGun!);
   const sonGun = acik ? enKucuk(bekleyenGunler) : null;
   return {
-    talepId: r.id, talepNo: r.no, talepAdi: r.title, rfqNo: r.rfqNo ?? null, durum: r.status, durumAdi: stLabel(r.status), grup: durumGrubu(r.status),
+    talepId: r.id, talepNo: r.no, talepAdi: r.title, rfqNo: r.rfqNo ?? null, durum: r.status, durumAdi: onayiKalkti(r) ? TALEP_STATU_ADLARI.onayi_kaldirildi : stLabel(r.status), grup: durumGrubu(r.status),
     tarih: enKucuk([...istekler.flatMap((x) => (x.sentAt ? [x.sentAt] : [])), ...teklifler.map((q) => q.date)].filter(Boolean)),
     kalem: kalemler.length, fiyatAlinan: fiyatGorur ? kalemler.filter((k) => fiyatli.has(k.id)).length : null,
     secilen: a ? karardaki : 0, sipariste: siparisli,

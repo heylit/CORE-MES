@@ -22,6 +22,9 @@ export function alternatifDegisti(q: Quote, id: string, kok: ParentNode = docume
 }
 // Seçilemeyen alternatif (sınır dışı ya da talep edenin reddettiği şartlı) en düşük fiyat vurgusu almaz.
 export const secilemezAlternatif = (s: AlternatifSonucu | undefined): boolean => s?.sonuc === "disi" || (s?.sonuc === "sartli" && s.izin === "ret");
+// Talebi değiştikten sonra yenilenmemiş fiyat da seçilemez (sunucu kararı reddeder).
+export const eskiFiyat = (q: Pick<Quote, "talepDegisimi">, kalemId: string): boolean => q.talepDegisimi?.[kalemId] === "fiyat";
+export const secilemezSatir = (q: Pick<Quote, "altResults" | "talepDegisimi">, kalemId: string): boolean => secilemezAlternatif(q.altResults?.[kalemId]) || eskiFiyat(q, kalemId);
 export function sonucRozeti(s: AlternatifSonucu | undefined): string {
   if (!s) return "";
   const [ad, ton0] = SONUC_ADI[s.sonuc];

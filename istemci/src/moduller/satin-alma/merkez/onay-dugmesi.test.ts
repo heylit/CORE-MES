@@ -143,9 +143,12 @@ describe('3431 a: onay yetkili satın almacıda e-postadaki eylem teklif toplama
 
 describe('4665 (T14, Risk 1): eski Onaylar bağlantısı talep onayında talebin sayfasına yönlenir', () => {
   afterEach(() => { window.history.replaceState(null, '', '/'); });
-  it('onaycı ?talep=&eylem=onayla ile gelince talebin sayfası dönüşle açılır; karar yazılmaz, merkezin onay gövdesi çizilmez', async () => {
-    const bekleyen: Talep = { ...t, id: '00000000-0000-4000-8000-000000000302', no: 'ST-2026-002', durum: 'talep_onayda', karar: null,
-      talepOnaylari: [{ id: 1, tur: 'gonder', zaman: '2026-10-01T08:00:00.000Z', kisiId: 5, kisiAdi: 'Deneme Kişi', notlar: '', vekaletenAdi: null }] };
+  const GONDERIM = { id: 1, tur: 'gonder' as const, zaman: '2026-10-01T08:00:00.000Z', kisiId: 5, kisiAdi: 'Deneme Kişi', notlar: '', vekaletenAdi: null };
+  it.each([
+    ['gönderilmiş', [GONDERIM]],
+    ['5124: beklerken çizimi güncellenmiş', [GONDERIM, { ...GONDERIM, id: 2, tur: 'ret' as const, onayKaldirma: 'duzenleme' as const }]],
+  ])('onaycı ?talep=&eylem=onayla ile gelince talebin sayfası dönüşle açılır; karar yazılmaz, merkezin onay gövdesi çizilmez (%s)', async (_ad, talepOnaylari) => {
+    const bekleyen: Talep = { ...t, id: '00000000-0000-4000-8000-000000000302', no: 'ST-2026-002', durum: 'talep_onayda', karar: null, talepOnaylari };
     const fetch = vi.fn(async (_yol: string, _secenek?: RequestInit) => new Response(JSON.stringify({ ...acilis, talepler: [bekleyen] }), { status: 200, headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetch);
     window.history.replaceState(null, '', `/satin-alma/onaylar?talep=${bekleyen.id}&eylem=onayla`);

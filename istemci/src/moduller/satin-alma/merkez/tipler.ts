@@ -1,4 +1,4 @@
-import type { OnaysizTedarikci, IptalEdilenSiparis, SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { OnaysizTedarikci, IptalEdilenSiparis, SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepDegisimi, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { AlimKalemi, SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
@@ -192,6 +192,8 @@ export interface Quote {
   alternatives?: Record<string, TeklifAlternatifi | null>;
   /** 3437 a: sunucunun hesapladığı sonuç (yalnız okunur). */
   altResults?: Record<string, AlternatifSonucu>;
+  /** 5124: talep teklif alındıktan sonra değişti (yalnız okunur): 'fiyat' yenilenmeden seçilmez, 'termin' uyarıdır. */
+  talepDegisimi?: Record<string, TalepDegisimi>;
   discountPct: number;
   shipping: number;
   otherCost: number;

@@ -1,4 +1,4 @@
-.sa-talep { display: grid; gap: var(--b-5); }
+.sa-talep { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-5); }
 /* 4088: ortak form düzeni (FormBolumu, FormEylemleri); talebe özgü olanlar burada. */
 .sa-talep-giris { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--b-2); }
 .sa-talep-tur-alan { display: grid; gap: var(--b-1); }
@@ -101,6 +101,10 @@
 .sa-kart-foy-liste > div + div { border-top: 1px solid var(--edge); }
 .sa-kart-foy-liste dt { color: var(--muted); }
 .sa-kart-foy-liste dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+/* Dar telefonda yarım satır tarihin yılını keser. */
+@container tc-kt (max-width: 399px) {
+  .tc-kt-satir > .tc-kt-hucre[data-sutun='termin'], .tc-kt-satir > .tc-kt-hucre[data-sutun='emir'] { grid-column: 1 / -1; }
+}
 /* 3437-2: kalemin kabul sınırları (kartın alternatif zarfı, talep eden daraltır) */
 .sa-kabul { display: grid; gap: var(--b-2); border-top: 1px solid var(--edge); padding-top: var(--b-3); min-width: 0; }
 .sa-kabul-baslik { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }

@@ -7,7 +7,7 @@ import { TD_SECILEBILIRLIK, type TdDurumu } from '#paylasilan/sozlesme/kalite-me
 import type { FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import type { AlimSatiri, AlimTasimasi } from './alim-olayi.ts';
 import type { AlternatifZarfi, ZarfSonucu } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import type { Ayarlar, TalepIncelemeDurumu, TalepSebebi, TalepSureci, AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepStatusu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { Ayarlar, TalepIncelemeDurumu, TalepSebebi, TalepSureci, AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, KalemKilidi, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, GorunenTalepDurumu, TalepDurumu, TalepStatusu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { MALZEMELER_SAYFALARI } from '#paylasilan/sayfalar/malzemeler.ts';
 import { gerceklesenPay, gerceklesenSiparisDegeri } from './hesap-kurallar.ts';
 
@@ -145,8 +145,26 @@ export const ILETILER = {
   kararOnayiSirasi: 'Bu talepte onay bekleyen bir fiyat kararı yok.',
   talepOnayiDuzenleme: 'Onaya gönderilen talep onay ya da ret gelene kadar değiştirilemez.',
   talepOnayiDortGoz: 'Talebi açan ya da talep eden onu onaylayamaz.',
-  onayaGonderSahip: 'Talebi yalnız açan ya da talep eden yeniden onaya gönderir.',
-  onayaGonderRetsiz: 'Yalnız reddedilen talep yeniden onaya gönderilir.',
+  onayaGonderSahip: 'Talebi yalnız açan, talep eden ya da satın alma yeniden onaya gönderir.',
+  onayaGonderRetsiz: 'Yalnız reddedilen ya da onayı kaldırılan talep yeniden onaya gönderilir.',
+  onayKaldirilamaz: 'Bu talebin kaldırılacak bir talep onayı yok.',
+  onayKaldirmaSiparis: 'Önce siparişi "Düzenlemeye aç" ile kaldırın.',
+  onayKaldirmaOneri: 'Önce onay bekleyen sipariş önerisini sonuçlandırın.',
+  onayKaldirmaLogo: "Talep fişi Logo'da; talep değişirse Logo'daki fişle uyuşmaz.",
+  onayKaldirmaGuncelleme: 'Önce açık güncelleme talebini sonuçlandırın.',
+  onayliIcerik: 'Onaylı talebin kalemi, üretim emri ve projesi değiştirilemez; önce "Onayı kaldır" deyin.',
+  onayliCizim: 'Onaylı talebin çizimi değiştirilemez; önce "Onayı kaldır" deyin.',
+  talepDuzenlenmez: 'Talep bu aşamada düzenlenemez; onaylı talepte önce "Onayı kaldır" deyin.',
+  talepEdenDegismez: 'Talep edeni yalnız satın alma değiştirir.',
+  talepKalkmisOnay: 'Talebin onayı yok; yeniden onaylanana kadar bu işlem yapılamaz.',
+  degisenKalemSecilemez: (ad: string): string => `${ad}: talep değişti, fiyat eski. Fiyatı yenileyin ya da "Eski fiyat geçerli" deyin.`,
+  fiyatsizKalemOnayda: (ad: string): string => `${ad}: seçilen teklifte fiyatı yok. Önce fiyat alın ya da kalemi başka firmaya verin.`,
+  fiyatGecerliYok: 'Seçilen kalemlerde "Talep değişti" işareti yok. Sayfayı yenileyin.',
+  baglantiliKalem: (ad: string, neden: string): string => `${ad}: ${neden}`,
+  kilitFason: 'Miktar ve malzeme üretim emrinden gelir, değiştirilemez.',
+  kilitSatis: 'Kart ve miktar satış siparişinden gelir, değiştirilemez.',
+  kilitBirlesik: 'Birleştirilen talepten gelen kalem değiştirilemez; önce talebi ayırın.',
+  uygulananYalnizHizmette: 'Uygulanacak malzeme yalnız hizmet kaleminde seçilir.',
   birlestirmeTalepOnayinda: (no: string): string => `${no} onay bekliyor; birleştirilemez, önce onaylanmalı.`,
   grupSipariste: (uyeler: readonly { no: string; durum: string }[]): string =>
     `Uyarı: güncelleme grubunda ${uyeler.map((x) => `${x.no} (${x.durum === 'teslim_alindi' ? 'teslim alındı' : 'sipariş verildi'})`).join(', ')}; aynı ihtiyaç için ikinci alım olabilir.`,
@@ -154,7 +172,7 @@ export const ILETILER = {
   emirleKapanmaz: 'Seçilen satın alma talebi bu arada değişti ya da artık bu emirle kapatılamıyor. Talebi işaretlemeden devam edebilirsiniz.',
   guncellemeIptali: (no: string): string => `Güncellemeyle karşılandı: ${no} siparişe geçti.`,
   talebimKalemYok: 'Düzenlenen kalem bu talepte yok.',
-  talebimBagliKalem: 'Fason adıma ya da parçaya bağlı kalem buradan değişmez; değişikliği satın almaya iletin.',
+  talebimBagliKalem: 'Üretim emrinden ya da satış siparişinden gelen kalemin miktarı değişmez.',
   iptalDegil: 'Yalnız iptal edilmiş talebin iptali geri alınır.',
   birlesmis: (no: string): string => `Bu talep ${no} talebine birleştirildi; değişiklik birleşik talepte yapılır.`,
   birlesikSilinmez: 'Birleşik talep kaynakları ayrılmadan silinemez; önce kaynakları ayırın.',
@@ -177,6 +195,8 @@ export const ILETILER = {
   rolsuzUstBasamak: 'Rolü ve kişisi boş basamak, rolü ya da kişisi olan basamağın üstünde olamaz: üst basamağa da rol ya da kişi verin.',
   onayKisisiYetkisiz: (ad: string) => `${ad} satın alma onaylama yetkisi taşımıyor; basamağa yazılamaz.`,
   onayLimitiYonetici: 'Onay basamaklarını, eşiklerini ve rollerini yalnız yönetici değiştirir.',
+  onaysizIcerik: 'Onaysız talebin içeriği yalnız talebin sayfasındaki "Düzenle" ile değişir.',
+  degistirenOnaylayamaz: 'Bu talebi siz değiştirdiniz; başka bir yetkili onaylar.',
   dortGozTalepEden: 'Talebi açan ya da talep eden kişi o talebi onaylayamaz.',
   vekilKendiBelgesi: 'Vekaleten onayda kendi açtığınız, talep ettiğiniz, karar verdiğiniz ya da önerdiğiniz kaydı onaylayamazsınız.',
   vekaletYok: 'Bu onay için etkin vekaletiniz yok.',
@@ -336,15 +356,41 @@ export const ILETILER = {
 // geçmemiş (ayar kapalıyken açılmış) talep.
 export type TalepOnayiHali = 'bekliyor' | 'ret' | 'onay';
 // Son kayıt ret ise notu (sahibinde düzeltilecek), değilse boş.
-export const talepOnayiReddi = (kayitlar: readonly { tur: 'gonder' | 'onay' | 'ret'; notlar: string }[]): string | null =>
-  (kayitlar.at(-1)?.tur === 'ret' ? kayitlar.at(-1)!.notlar : null);
-export function talepOnayiHali(kayitlar: readonly { tur: 'gonder' | 'onay' | 'ret' }[]): TalepOnayiHali | null {
-  const son = kayitlar.at(-1)?.tur;
+// 5124: onayı kaldırılmış talep reddedilmiş sayılmaz, kendi hâliyle gösterilir (onayiKaldirildi).
+interface OnayKaydi { tur: 'gonder' | 'onay' | 'ret'; onayKaldirma?: 'kaldirma' | 'duzenleme' | undefined }
+export const talepOnayiReddi = (kayitlar: readonly (OnayKaydi & { notlar: string })[]): string | null => {
+  const son = sonOnayKaydi(kayitlar);
+  return son?.tur === 'ret' && son.onayKaldirma === undefined ? son.notlar : null;
+};
+// 5124: içerik kaydı ('duzenleme') karar değildir; hâl ondan önceki kayıttan okunur.
+const sonOnayKaydi = <T extends OnayKaydi>(kayitlar: readonly T[]): T | undefined => kayitlar.filter((x) => x.onayKaldirma !== 'duzenleme').at(-1);
+export function talepOnayiHali(kayitlar: readonly OnayKaydi[]): TalepOnayiHali | null {
+  const son = sonOnayKaydi(kayitlar)?.tur;
   return son === undefined ? null : son === 'gonder' ? 'bekliyor' : son;
 }
+// Son karar "onayı kaldır" ise kaldıran, zaman ve gerekçe; kaydedildi: ondan sonra içerik kaydedildi. Değilse boş.
+export function onayiKaldirildi(kayitlar: readonly (OnayKaydi & { notlar: string; zaman: string; kisiAdi: string | null })[]):
+{ kisiAdi: string | null; zaman: string; gerekce: string; kaydedildi: boolean } | null {
+  const son = sonOnayKaydi(kayitlar);
+  return son?.onayKaldirma !== 'kaldirma' ? null
+    : { kisiAdi: son.kisiAdi, zaman: son.zaman, gerekce: son.notlar, kaydedildi: kayitlar.at(-1)?.onayKaldirma === 'duzenleme' };
+}
+// Onayı kaldırılmış talep yeniden onay beklerken son kaldırma; onaylayan ilk onaydan ayırt eder. İlk onayda ve karardan sonra boş.
+export function yenidenOnay(kayitlar: readonly (OnayKaydi & { notlar: string; zaman: string; kisiAdi: string | null })[]):
+{ kisiAdi: string | null; zaman: string; gerekce: string } | null {
+  if (talepOnayiHali(kayitlar) !== 'bekliyor') return null;
+  const kalkma = kayitlar.slice(kayitlar.map((x) => x.tur).lastIndexOf('onay') + 1).filter((x) => x.onayKaldirma === 'kaldirma').at(-1);
+  return kalkma === undefined ? null : { kisiAdi: kalkma.kisiAdi, zaman: kalkma.zaman, gerekce: kalkma.notlar };
+}
+// Son onaydan sonra içeriği değiştirenler yeniden onayda talep eden gibi sayılır.
+export function onaysizDuzenleyenler(kayitlar: readonly (OnayKaydi & { kisiId: number })[]): number[] {
+  const sonOnay = kayitlar.map((x) => x.tur).lastIndexOf('onay');
+  return [...new Set(kayitlar.slice(sonOnay + 1).filter((x) => x.onayKaldirma === 'duzenleme').map((x) => x.kisiId))];
+}
 // Risk k1: gönderilen içerik karar gelene kadar sabittir; yalnız ret sonrası düzeltilir. Onaysız talepte teklif, teklif isteği ve karar yoktur.
-export function talepOnayindaKayitReddi(hal: TalepOnayiHali | null, yeni: Pick<TalepYazimi, 'teklifler' | 'teklifIstekleri' | 'karar'>): string | null {
-  if (yeni.teklifler.length > 0 || yeni.teklifIstekleri.length > 0 || yeni.karar !== null) return ILETILER.talepOnayinda;
+// 5124: onayı kaldırılan ya da yeniden onayda reddedilen talep tekliflerini taşır; içerik düzeltilir, teklif, istek ve karar değişmez.
+export function talepOnayindaKayitReddi(hal: TalepOnayiHali | null, satinAlmaDegisti: boolean): string | null {
+  if (satinAlmaDegisti) return ILETILER.talepOnayinda;
   return hal === 'ret' ? null : ILETILER.talepOnayiDuzenleme;
 }
 // 4577 (kullanıcı 17.12, karar b): talep onayı da `satin-alma.dort-goz` ayarına bağlıdır. Açıkken açan, talep eden ve talep eden geçmişi
@@ -419,7 +465,7 @@ const govdeIzi = (t: TalepYazimi, durumHaric: boolean): string => {
 // Satın almanın işi: teklif, istek, karar, senaryo, ağırlık. Siparişte yalnız satın almanın alanları (teslim bilgisi stoktan okunur).
 // Küme niteliğindeki listeler (fiyat, bölünme, kur, sipariş, pay) sırasız karşılaştırılır; senaryonun kişi ve zamanı sunucunundur.
 const sirali = <T>(l: readonly T[], anahtar: (x: T) => string): T[] => [...l].sort((a, b) => (anahtar(a) < anahtar(b) ? -1 : anahtar(a) > anahtar(b) ? 1 : 0));
-const satinAlmaIzi = (t: TalepYazimi): string => {
+export const satinAlmaIzi = (t: TalepYazimi): string => {
   // Karar verenin adı sunucunun çıkışa kattığı salt okunur alandır; karşılaştırmaya girerse her onay kaydı satın alma işi sayılır.
   // Öbür alanlar tek tek sayılmaz: karara sonradan eklenen alan sayılmayı unutursa yetkisiz değiştirilebilir olurdu.
   // Sabit kur, faiz ve kur kilidi de sunucunundur (1096 a): istemcinin değeri yok sayılır, karşılaştırmaya girmez.
@@ -430,7 +476,8 @@ const satinAlmaIzi = (t: TalepYazimi): string => {
     siparisler: sirali(t.karar.siparisler.map((s) => ({ teklifId: s.teklifId, siparisNo: s.siparisNo, siparisTarihi: s.siparisTarihi, beklenenTeslim: s.beklenenTeslim })), (s) => s.teklifId),
   };
   return izi({
-    teklifler: t.teklifler.map((q) => ({ ...q, fiyatlar: sirali(q.fiyatlar, (f) => f.kalemId) })),
+    // 5124: "Talep değişti" işareti sunucunundur; istemcinin gönderdiği ya da göndermediği değer fark sayılmaz.
+    teklifler: t.teklifler.map((q) => ({ ...q, fiyatlar: sirali(q.fiyatlar, (f) => f.kalemId).map(({ talepDegisimi: _d, ...f }) => f) })),
     // 4508: okunan "yeniden gönderilecek" sunucunundur; null ya da gelmeyen seçim "değişmedi"dir (eski istek ve eski istemci), fark sayılmaz.
     teklifIstekleri: sirali(t.teklifIstekleri, (r) => String(r.firmaId)).map(({ yenidenGonderilecek: _y, kalemIdleri, ...r }) => ({ ...r, ...(kalemIdleri == null ? {} : { kalemIdleri }) })),
     senaryolar: t.senaryolar.map((s) => ({ id: s.id, ad: s.ad, paylar: sirali(s.paylar, (p) => p.kalemId + p.teklifId), dengeler: sirali(s.dengeler, (d) => d.kalemId) })),
@@ -510,6 +557,7 @@ export function firmaBaglamaReddi(
   teklifId: string, firma: { id: number; ad: string; fason: boolean }, fasonKalemler: ReadonlySet<string>,
 ): string | null {
   if (t.durum === 'iptal') return ILETILER.firmaBaglaIptal;
+  if (t.durum === 'talep_onayda') return ILETILER.talepKalkmisOnay;
   const q = t.teklifler.find((x) => x.id === teklifId);
   if (q === undefined || q.firmaId !== null) return ILETILER.firmaBaglanamaz;
   if (t.teklifler.some((x) => x.firmaId === firma.id)) return ILETILER.firmaBagliTeklifVar(firma.ad);
@@ -535,7 +583,8 @@ export { KUR_KILIDI };
 // Onayın açtığı durumlar: bu durumlara karar onaydan geçmeden girilmez; dışındakilerde kilit yoktur.
 export const kilitliDurum = (d: TalepDurumu): boolean => d === 'onayda' || d === 'siparis_verildi' || d === 'teslim_alindi';
 // 4441 a madde 7: teklif formunun kalem bilgisi teklif aşamasına aittir; kilitli ya da iptal edilmiş talepte yazılmaz.
-export const formKalemiKilitliMi = (d: TalepDurumu): boolean => kilitliDurum(d) || d === 'iptal';
+// 5124: talep onayında (onay bekliyor ya da onayı kaldırıldı) tedarikçiye giden form da durur.
+export const formKalemiKilitliMi = (d: TalepDurumu): boolean => kilitliDurum(d) || d === 'iptal' || d === 'talep_onayda';
 export type KurKilidiIsi = 'kilitle' | 'sipariste-sabitle' | 'koru' | 'kaldir';
 // Kilit onaya girerken kurulur; siparişten onaya dönüş ya da iptal eski kilidi korur. Kilitsiz eski karar siparişe girerken
 // o anın kuru sabitlenir (göçten önceki akış), onay denetimi değişmez.
@@ -739,7 +788,7 @@ export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] 
   ],
   ret: [
     'POST /satin-alma-talepleri/:id/siparis-degistir', 'POST /satin-alma-talepleri/:id/siparis-onerisi-geri-al',
-    'POST /satin-alma-talepleri/:id/siparis-kalemi-degistir',
+    'POST /satin-alma-talepleri/:id/siparis-kalemi-degistir', 'POST /satin-alma-talepleri/:id/onayi-kaldir',
   ],
 };
 export function vekaletleYazamazReddi(k: { islemler: readonly string[]; vekaletIslemleri?: readonly string[] | undefined }): string | null {
@@ -1176,7 +1225,7 @@ export function alternatifOlcuReddi(zarf: AlternatifZarfi, a: TeklifAlternatifi,
   return yabanci === undefined ? null : ILETILER.alternatifOlcu(ad, yabanci);
 }
 // Kararın seçtiği satırlar: tek teklifte teklifin bütün fiyatları, bölünmüş kararda kalemin teklifi.
-function secilenSatirlar(t: Pick<TalepYazimi, 'teklifler' | 'karar'>) {
+export function secilenSatirlar(t: Pick<TalepYazimi, 'teklifler' | 'karar'>) {
   const k = t.karar;
   if (k === null) return [];
   return t.teklifler.flatMap((q) => q.fiyatlar
@@ -1661,7 +1710,7 @@ export function emirleKapatilirMi(
   return (t.durum === 'taslak' || t.durum === 'talep_onayda') && t.birlesme == null && t.teklifler.length === 0 && t.teklifIstekleri.length === 0
     && haller.length > 0 && haller.every((h) => h !== undefined && (h.iptal || kapananEmirler.has(h.id)));
 }
-export interface KalemBagi { uygulanan: string | null; uygulananRevizyon?: string | null; uygulananKod?: string | null; uygulananAd?: string | null; fasonAdim: string | null; kendi?: { ihtiyacTarihi: string | null; uretimEmriId: number | null; uretimEmriNo: string | null }; satis?: boolean; musteriTermini?: string; rezerveEdilmez?: boolean; emir?: KalemEmirHali }
+export interface KalemBagi { uygulananNo?: number | null; kilit?: KalemKilidi; uygulanan: string | null; uygulananRevizyon?: string | null; uygulananKod?: string | null; uygulananAd?: string | null; fasonAdim: string | null; kendi?: { ihtiyacTarihi: string | null; uretimEmriId: number | null; uretimEmriNo: string | null }; satis?: boolean; musteriTermini?: string; rezerveEdilmez?: boolean; emir?: KalemEmirHali }
 // 3121: kalemin kartından kalite, durum, işlem ve ölçü; kartsız kalemde null.
 // 3133: kalem satırında kartın dört sütunu (kalite, durum, işlem, ölçü), açıklaması ve kart föyündeki ayrıntı listesi.
 export interface KalemOzelligi {
@@ -1731,6 +1780,7 @@ export function talebim(
   gelenler: ReadonlyMap<string, string | null> = new Map(),
 ): Talebim {
   const bag = (id: string): KalemBagi => baglar.get(id) ?? { uygulanan: null, fasonAdim: null };
+  const kaynakta = new Set((t.kaynaklar ?? []).flatMap((x) => x.kalemIdleri));
   const emirIptali = emirIptaliOzeti(t.birlesme?.durum ?? t.durum, t.kalemler.map((k) => bag(k.id).emir));
   return {
     ...(emirIptali === undefined ? {} : { emirIptali }),
@@ -1742,7 +1792,7 @@ export function talebim(
     kaynak: t.kalemler.some((k) => bag(k.id).fasonAdim !== null) ? 'fason' : 'elle',
     ...(t.logodanAlindi === undefined ? {} : { logodanAlindi: t.logodanAlindi }),
     kalemler: t.kalemler.map((k) => ({ id: k.id, aciklama: k.ozellik, ad: k.ad, miktar: k.miktar, birim: k.birim, kartBekliyor: k.katalogId === null,
-      uygulanan: bag(k.id).uygulanan, ...(bag(k.id).uygulananRevizyon ? { uygulananRevizyon: bag(k.id).uygulananRevizyon } : {}), ...(bag(k.id).uygulananKod ? { uygulananKod: bag(k.id).uygulananKod, uygulananAd: bag(k.id).uygulananAd ?? null } : {}), fasonAdim: bag(k.id).fasonAdim, ...kalemTerminEmriGorunumu(t, bag(k.id).kendi), siparisTermini: siparisTerminleri.get(k.id)?.gun ?? null, gelenMiktar: gelenler.get(k.id) ?? null, ...(siparisTerminleri.has(k.id) ? { siparisPayAdedi: siparisTerminleri.get(k.id)!.pay } : {}), karsilik: karsiliklar.get(k.id) ?? null, malzeme: talepEdeneOzelligi(ozellikler.get(k.id)), ...kabuller.get(k.id),
+      uygulanan: bag(k.id).uygulanan, ...(bag(k.id).uygulananRevizyon ? { uygulananRevizyon: bag(k.id).uygulananRevizyon } : {}), ...(bag(k.id).uygulananNo == null ? {} : { uygulananMalzemeNo: bag(k.id).uygulananNo! }), ...(kaynakta.has(k.id) ? { kilit: 'birlesik' as const } : bag(k.id).kilit === undefined ? {} : { kilit: bag(k.id).kilit! }), ...(bag(k.id).uygulananKod ? { uygulananKod: bag(k.id).uygulananKod, uygulananAd: bag(k.id).uygulananAd ?? null } : {}), fasonAdim: bag(k.id).fasonAdim, ...kalemTerminEmriGorunumu(t, bag(k.id).kendi), siparisTermini: siparisTerminleri.get(k.id)?.gun ?? null, gelenMiktar: gelenler.get(k.id) ?? null, ...(siparisTerminleri.has(k.id) ? { siparisPayAdedi: siparisTerminleri.get(k.id)!.pay } : {}), karsilik: karsiliklar.get(k.id) ?? null, malzeme: talepEdeneOzelligi(ozellikler.get(k.id)), ...kabuller.get(k.id),
       ...(bag(k.id).musteriTermini === undefined ? {} : { musteriTermini: bag(k.id).musteriTermini }),
       ...(bag(k.id).rezerveEdilmez === true ? { emreRezerve: false } : {}),
       ...(emirIptali !== undefined && bag(k.id).emir?.iptal === true ? { iptalEmirNo: bag(k.id).emir!.no } : {}),
@@ -1845,6 +1895,9 @@ export function herkesGorunumu(b: Talebim): Talebim {
     // 4507 (madde 1): talebin projesi listede herkese görünür (kod ve ad; bedel ve müşteri yok).
     ...(b.proje === undefined ? {} : { proje: b.proje }),
     ...(b.logodanAlindi === undefined ? {} : { logodanAlindi: b.logodanAlindi }),
+    ...(b.onayiKaldirildi === undefined ? {} : { onayiKaldirildi: { ...b.onayiKaldirildi, gerekce: null } }),
+    ...(b.yenidenOnay === undefined ? {} : { yenidenOnay: { ...b.yenidenOnay, gerekce: null } }),
+    ...(b.degistirenOnaylayamaz !== true ? {} : { kendiOnaylayamaz: true, degistirenOnaylayamaz: true }),
     ...(b.inceleme === undefined ? {} : { inceleme: b.inceleme }),
     ...(b.emirIptali === undefined ? {} : { emirIptali: { iptal: b.emirIptali.iptal, emirli: b.emirIptali.emirli } }),
     teklifOzeti: b.teklifOzeti == null ? null : { soruldu: b.teklifOzeti.soruldu, fiyatVeren: b.teklifOzeti.fiyatVeren },
@@ -1859,15 +1912,19 @@ export function herkesGorunumu(b: Talebim): Talebim {
 }
 
 // 4918: karar, görülen sürüme verilir. Onay yetkisi olan, kararını bekleyen talebin sürümünü de alır; karar beklemeyen talepte sürüm gelmez.
-const kararBekler = (b: Pick<Talebim, 'durum' | 'talepOnayiReddi' | 'kararOnayli'>): boolean =>
-  (b.durum === 'talep_onayda' && b.talepOnayiReddi == null) || (b.durum === 'onayda' && b.kararOnayli !== true);
+const kararBekler = (b: Pick<Talebim, 'durum' | 'talepOnayiReddi' | 'onayiKaldirildi' | 'kararOnayli'>): boolean =>
+  (b.durum === 'talep_onayda' && b.talepOnayiReddi == null && b.onayiKaldirildi === undefined) || (b.durum === 'onayda' && b.kararOnayli !== true);
 // 4507 (madde 2): başkasının talebi izin listesinden kurulur (herkesGorunumu); satın almayı okuyan (tamGorurMu) kalemin kart ayrıntısını
 // ve müşteri terminini de görür, teklif ve sipariş için bilmesi gerekir. Talep açan başkasının kartını görmez.
 export function baskasininTalebi(b: Talebim, islemler: readonly string[]): Talebim {
-  const h = { ...herkesGorunumu(b), ...(b.surum !== undefined && islemler.includes(ISLEM.onayla) && kararBekler(b) ? { surum: b.surum } : {}) };
+  const h = { ...herkesGorunumu(b), ...(b.surum !== undefined && ((islemler.includes(ISLEM.onayla) && kararBekler(b)) || b.onayKaldirma !== undefined) ? { surum: b.surum } : {}),
+    ...(b.onayKaldirma === undefined ? {} : { onayKaldirma: b.onayKaldirma }) };
   if (!tamGorurMu(islemler)) return h;
+  // 5124: başkasının talebini düzenleyebilen satın alma, formun ihtiyacı olan bütün alanları talep sahibi gibi alır.
+  if (b.duzenleme !== undefined) return { ...b, benim: false };
   // 4540 (6): sayı kimliği Logo rozeti içindir; rozeti yalnız satın almayı gören sorar.
-  return { ...h, ...(b.sayi === undefined ? {} : { sayi: b.sayi }), kalemler: h.kalemler.map((k, i) => {
+  return { ...h, ...(b.onayiKaldirildi === undefined ? {} : { onayiKaldirildi: b.onayiKaldirildi }), ...(b.yenidenOnay === undefined ? {} : { yenidenOnay: b.yenidenOnay }),
+    ...(b.sayi === undefined ? {} : { sayi: b.sayi }), kalemler: h.kalemler.map((k, i) => {
     const { malzeme, musteriTermini } = b.kalemler[i] ?? {};
     return { ...k, ...(malzeme ? { malzeme } : {}), ...(musteriTermini === undefined ? {} : { musteriTermini }) };
   }) };
@@ -1902,6 +1959,7 @@ export interface OlayKaynagi {
   hareketler: readonly { zaman: string; kisiId: number | null; kisiAdi: string | null; metin: string }[];
 }
 const IPTAL_GERI_ONEKI = 'İptal geri alındı';
+export const ONAY_KALDIRMA_ONEKI = 'Onayı kaldırıldı';
 export function talepOlaylari(t: OlayKaynagi, izin: Pick<SurecIzni, 'not'>, kisiId: number): TalepSureci['gecmis'] {
   const olaylar: TalepSureci['gecmis'] = [{ zaman: t.olusturma, olay: 'acildi', kisiAdi: t.talepEdenAdi, ayrinti: null }];
   const gunlere = (l: readonly string[]) => [...l.reduce((m, g) => m.set(g, (m.get(g) ?? 0) + 1), new Map<string, number>())];
@@ -1921,6 +1979,12 @@ export function talepOlaylari(t: OlayKaynagi, izin: Pick<SurecIzni, 'not'>, kisi
   }
   for (const h of t.hareketler) {
     const goren = izin.not || h.kisiId === kisiId;
+    if (h.metin.startsWith(`${ONAY_KALDIRMA_ONEKI}: `)) {
+      // Gerekçeyi talebin sahibi de okur: neyi düzelteceğini ondan öğrenir.
+      const gerekce = goren || kisiId === t.acanKisiId || kisiId === t.talepEdenKisiId;
+      olaylar.push({ zaman: h.zaman, olay: 'onay_kaldirildi', kisiAdi: h.kisiAdi, ayrinti: gerekce ? h.metin.slice(ONAY_KALDIRMA_ONEKI.length + 2) : null });
+      continue;
+    }
     const olay = h.metin.startsWith(IPTAL_GERI_ONEKI) ? 'iptal_geri' as const : 'not' as const;
     olaylar.push({ zaman: h.zaman, olay, kisiAdi: h.kisiAdi, ayrinti: goren ? h.metin : null });
   }
@@ -1935,18 +1999,25 @@ export function talepOlaylari(t: OlayKaynagi, izin: Pick<SurecIzni, 'not'>, kisi
 // SAT-79 (2871-1 a): talep eden kendi talebini yalnız teklif istenmeden önce (taslak) düzenler; birleştirilmiş kaynak talep düzenlenmez
 // (kalemleri birleşik taleptedir). Sahiplik servis denetler. Teklif toplanırken güncelleme ayrı talep olarak açılır (kart 2876).
 // 4416 a: talep onayında reddedilen talep de sahibince düzeltilir (sonra yeniden gönderilir).
-export const talebimDuzenlenirMi = (t: Pick<Talep, 'durum' | 'birlesme' | 'talepOnaylari'>): boolean =>
-  t.birlesme == null && (t.durum === 'taslak' || (t.durum === 'talep_onayda' && talepOnayiHali(t.talepOnaylari ?? []) === 'ret'));
+// 5124: onaylı talep (ayar açıkken) ancak onayı kaldırılarak düzenlenir. Onayı kaldırılan ya da reddedilen talebi sahibi ve satın alma,
+// onaya hiç girmemiş talebi satın alma teklif aşamasında da düzenler.
+export interface DuzenleyenKisi { sahip: boolean; yaz: boolean; onayAyari: boolean }
+export const icerigiOnayli = (t: Pick<Talep, 'talepOnaylari'>, onayAyari: boolean): boolean => onayAyari && talepOnayiHali(t.talepOnaylari ?? []) === 'onay';
+export function talebimDuzenlenirMi(t: Pick<Talep, 'durum' | 'birlesme' | 'talepOnaylari'>, k: DuzenleyenKisi = { sahip: true, yaz: false, onayAyari: false }): boolean {
+  if (t.birlesme != null || !(k.sahip || k.yaz) || icerigiOnayli(t, k.onayAyari)) return false;
+  if (t.durum === 'talep_onayda') return talepOnayiHali(t.talepOnaylari ?? []) === 'ret';
+  return t.durum === 'taslak' || (k.yaz && (t.durum === 'teklif_isteniyor' || t.durum === 'degerlendirme'));
+}
 
 // 4416 a: görünen statü. Sipariş öncesi durumdan; siparişte kalemlerin sipariş ve teslim hâlinden: bütün kalemler tam geldiyse Karşılandı,
 // bir teslim varsa Kısmi geldi, bütün kalemlerin sipariş satırı miktarı karşılıyorsa Siparişte, değilse Kısmi siparişte. Kalem birimi
 // sipariş biriminden farklıysa miktar karşılaştırılmaz: satırın varlığı sipariş, siparişin teslim durumu teslim sayılır.
-type StatuTalebi = Pick<TalepCikisi, 'durum' | 'kalemler'> & { onaylar: readonly Pick<Onay, 'sonuc' | 'zaman'>[] } & { karar: { kurKilidi?: string | null; siparisler: readonly {
+type StatuTalebi = Pick<TalepCikisi, 'durum' | 'kalemler' | 'talepOnaylari'> & { onaylar: readonly Pick<Onay, 'sonuc' | 'zaman'>[] } & { karar: { kurKilidi?: string | null; siparisler: readonly {
   teslimDurumu: TeslimDurumu; satirlar: readonly { kalemId: string; miktar: string; birim: string; teslimAlinan: string | null }[] }[] } | null };
 export function talepStatusu(t: StatuTalebi): TalepStatusu {
   switch (t.durum) {
     case 'iptal': return 'iptal';
-    case 'talep_onayda': return 'onay_bekliyor';
+    case 'talep_onayda': return onayiKaldirildi(t.talepOnaylari ?? []) === null ? 'onay_bekliyor' : 'onayi_kaldirildi';
     case 'taslak': return 'satin_almada';
     case 'teklif_isteniyor': case 'degerlendirme': return 'teklifte';
     // 4642: onaylanan karar siparişe çevrilene kadar "onayda" kalır; statü onayı ayrı gösterir. Ölçü sipariş kapısıyla aynıdır:
@@ -2002,7 +2073,7 @@ export const talepCizimiTaleptenMi = (ekleyenId: number, t: Pick<Talep, 'acanKis
 // SAT-81 (3571 K-c): teklif isteği gönderildikten sonra talepten gelen çizim kaldırılamaz (tedarikçiye gitti); satın almanın eklediği
 // çizim her adımda kaldırılır. Güncelleme de bu durumda eskisini bırakır, yenisini ekler.
 export function talepCizimiKaldirmaReddi(t: Pick<Talep, 'durum' | 'teklifIstekleri'>, talepten: boolean): string | null {
-  return talepten && (t.durum !== 'taslak' || t.teklifIstekleri.length > 0) ? ILETILER.cizimTeklifteKaldirilamaz : null;
+  return talepten && ((t.durum !== 'taslak' && t.durum !== 'talep_onayda') || t.teklifIstekleri.length > 0) ? ILETILER.cizimTeklifteKaldirilamaz : null;
 }
 // Çizim Merkezi belgesinin adı indirilen dosyanın adı olur; uzantısı yoksa eklenir (bağ adı en çok 120 karakter).
 export function merkezCizimiAdi(ad: string): string {
@@ -2028,7 +2099,8 @@ export function guncellemeIptalleri<T extends { id: string; durum: string }>(gru
 export function ikinciAlimRiski<T extends { id: string; no: string; durum: string }>(grup: readonly T[], id: string): T[] {
   return grup.filter((x) => x.id !== id && (x.durum === 'siparis_verildi' || x.durum === 'teslim_alindi'));
 }
-// Gelen kalemler: kimlikli olan var olan kalemdir (tekrarsız); bağlı kalem (fason adım, uygulanan parça) çıkarılamaz, miktarı değişmez.
+// Gelen kalemler: kimlikli olan var olan kalemdir (tekrarsız); bağlı kalemin (fason adım, satış siparişi) miktarı değişmez.
+// 5124: bağlı kalem talepten çıkarılabilir; bağı kalemle kalkar, iş ön talepler listesine döner.
 export function talebimKalemReddi(
   eski: readonly { id: string; miktar: string | null; bagli: boolean }[], gelen: readonly { id: string | null; miktar: string }[],
 ): string | null {
@@ -2036,7 +2108,7 @@ export function talebimKalemReddi(
   if (new Set(ids).size !== ids.length || ids.some((id) => !eski.some((e) => e.id === id))) return ILETILER.talebimKalemYok;
   for (const e of eski.filter((x) => x.bagli)) {
     const g = gelen.find((x) => x.id === e.id);
-    if (g === undefined || e.miktar === null || ondalikKiyas(g.miktar, e.miktar) !== 0) return ILETILER.talebimBagliKalem;
+    if (g !== undefined && (e.miktar === null || ondalikKiyas(g.miktar, e.miktar) !== 0)) return ILETILER.talebimBagliKalem;
   }
   return null;
 }
@@ -2972,7 +3044,7 @@ export function tedarikAsamasi(s: { talepDurumu: string; miktar: string | null; 
 // 3175: emrin malzemesinin satın alma durumu, emrin ihtiyaç tablosu için. Malzeme başına tek satır, en ileri aşama: açık sipariş, yoksa açık
 // talep, yoksa ön talep (plan ihtiyacı bu emri anıyor). Birden çok sipariş varsa en erken termini olan; tarihsiz en sonda. Saf.
 export type EmirSatinAlmaAsamasi = 'on_talep' | 'talep' | 'siparis';
-export interface EmirSatinAlmaDurumu { malzemeNo: number; asama: EmirSatinAlmaAsamasi; no: string | null; talepDurumu: TalepDurumu | null; termin: string | null }
+export interface EmirSatinAlmaDurumu { malzemeNo: number; asama: EmirSatinAlmaAsamasi; no: string | null; talepDurumu: GorunenTalepDurumu | null; termin: string | null }
 export function emirSatinAlmaDurumlari(
   kalemler: readonly { malzemeNo: number | null; talepNo: string; talepDurumu: string; siparisNo: string | null; beklenenTeslim: string | null; miktar: string | null; teslim: string; kapali: boolean }[],
   onTalepMalzemeleri: readonly number[],
@@ -2990,7 +3062,7 @@ export function emirSatinAlmaDurumlari(
     if (asama === null) continue;
     const d: EmirSatinAlmaDurumu = asama === 'siparis'
       ? { malzemeNo: k.malzemeNo, asama, no: k.siparisNo, talepDurumu: null, termin: k.beklenenTeslim }
-      : { malzemeNo: k.malzemeNo, asama, no: k.talepNo, talepDurumu: k.talepDurumu as TalepDurumu, termin: null };
+      : { malzemeNo: k.malzemeNo, asama, no: k.talepNo, talepDurumu: k.talepDurumu as GorunenTalepDurumu, termin: null };
     const var_ = sonuc.get(k.malzemeNo);
     if (var_ === undefined || once(d, var_)) sonuc.set(k.malzemeNo, d);
   }

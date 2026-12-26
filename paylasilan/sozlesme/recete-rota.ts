@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DONUS_KONTROLLERI, FASON_KONTROLLERI, FASON_TURLERI, KONTROL_BEKLEME_EN_COK_GUN } from '../fason-kontrol.ts';
 import { ILK_PARCA_SECIMLERI } from './rota.ts';
-import { TALEP_DURUMLARI } from './satin-alma.ts';
+import { GORUNEN_TALEP_DURUMLARI } from './satin-alma.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
 // Reçete ve Rota Motoru prototipi TMI içinde değiştirilmeden çalışır. Prototip durumunu tarayıcının yerel deposunda tutar (ana
@@ -452,7 +452,7 @@ const ihtiyacKarti = { malzemeNo: z.number().int(), kod: z.string().nullable(), 
 // aşaması: sipariş (no, termin), talep (no, talep durumu) ya da ön talep (no yok); yoksa ya da satın alma okuması yoksa null. Fiyat ve tedarikçi yok.
 export const EMIR_SATIN_ALMA_ASAMALARI = ['on_talep', 'talep', 'siparis'] as const;
 export const ihtiyacSatinAlmaSemasi = z.object({
-  asama: z.enum(EMIR_SATIN_ALMA_ASAMALARI), no: z.string().nullable(), talepDurumu: z.enum(TALEP_DURUMLARI).nullable(), termin: z.string().nullable(),
+  asama: z.enum(EMIR_SATIN_ALMA_ASAMALARI), no: z.string().nullable(), talepDurumu: z.enum(GORUNEN_TALEP_DURUMLARI).nullable(), termin: z.string().nullable(),
 });
 // disaridan: stoktan'ın işlerin fasonda duran malzemesinden karşılanan kısmı (4889).
 export const malzemeIhtiyaciSatiri = z.object({

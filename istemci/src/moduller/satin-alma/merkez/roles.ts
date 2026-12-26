@@ -175,7 +175,7 @@ export function viewRequestRequester(r: PurchaseRequest): string {
   return `${geriDugmesiHTML(r.no, "Taleplerime dön")}
   <div class="rhead"><div class="ttl"><div class="row" data-sa-y="19"><h1>${esc(r.title)}</h1>${reqChip(r)}</div>
     <p class="rmeta"><span>${esc(r.department || "")}</span><span>İstenen termin ${fmtDate(r.needDate)}</span><span>${prioDot(r.priority)}${PRIO[r.priority || "normal"]}</span></p></div>
-    <div class="ract">${r.status === "draft" ? '<button class="btn" data-act="req-edit">Talebi düzenle</button>' : ""}${OPEN.includes(r.status) ? '<button class="btn ghost danger" data-act="req-cancel">İptal et</button>' : ""}</div></div>
+    <div class="ract">${OPEN.includes(r.status) ? '<button class="btn ghost danger" data-act="req-cancel">İptal et</button>' : ""}</div></div>
   <div class="panel tl"><ol class="timeline">${FLOW.map((k, i) => `<li class="${r.status === "cancelled" ? "" : i < idx ? "done" : i === idx ? "cur" : ""}"><b>${stLabel(k)}</b>${i === idx ? `<span>${esc(requesterStatus(r))}</span>` : ""}</li>`).join("")}</ol></div>
   ${tt ? `<section class="panel"><div class="panel-h"><h2>Sonuç</h2></div><div class="panel-b"><p>${orders.map(o => `<b>${esc(supName(o.q))}</b>: ${o.items.map(it => esc(it.name)).join(", ")}${orderDue(o) ? `, beklenen teslim ${fmtDate(orderDue(o))}` : ""}${o.deliveredDate ? `, teslim alındı ${fmtDate(o.deliveredDate)}` : ""}`).join("<br>")}</p><p class="small muted" data-sa-y="20">Toplam ${money(tt.totalTRY, "TRY", 0)} (KDV hariç)</p></div></section>` : ""}
   ${tabItems(r)}

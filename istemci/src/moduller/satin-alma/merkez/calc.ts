@@ -1,3 +1,4 @@
+import { onayiKalkti, sonTalepOnayi } from "./talep-onayi.ts";
 import { vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
 import type { OnaysizTedarikci, SiparisGrubuOzeti, SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisDegerlendirmesi } from "#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts";
@@ -148,27 +149,6 @@ export function miktarSayisi(v: string): number | null | "belirsiz" {
   if (belirsizMiktarVar(m)) return "belirsiz";
   return /^\d+(\.\d+)?$/.test(m) ? Number(m) : null;
 }
-export interface YapistirilanKalem { name: string; qty: number; unit: string; spec: string }
-/** Toplu yapıştırma satırı "ad, miktar, birim, açıklama" (sekme ya da ;). Belirsiz miktar yarım liste eklemesin diye bütün yapıştırmayı durdurur. */
-export function yapistirilanKalemler(metin: string): YapistirilanKalem[] | "belirsiz" {
-  const kalemler: YapistirilanKalem[] = [];
-  for (const satir of metin.split(/\r?\n/).map(l => l.trim()).filter(Boolean)) {
-    const p = satir.split(/\t|;/);
-    if (!p[0]) continue;
-    const q = miktarSayisi(p[1] ?? "");
-    if (q === "belirsiz") return "belirsiz";
-    kalemler.push({ name: p[0].trim(), qty: q ?? 1, unit: (p[2] || "").trim() || "adet", spec: (p[3] || "").trim() });
-  }
-  return kalemler;
-}
-const miktarBicimi = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 4, useGrouping: false });
-/** Miktar girdisi binliksiz yazılır: ekranın kendi yazdığı "1.250" yeniden okununca belirsiz sayılmasın. */
-export const miktarIn = (n: unknown): string => (isNum(n) ? miktarBicimi.format(n) : "");
-export function birimUyarisi(yazilan: string | null | undefined, kartBirimi: string | null | undefined): string | null {
-  const kart = (kartBirimi ?? "").trim();
-  if (kart === "" || norm(yazilan) === "" || norm(yazilan) === norm(kart)) return null;
-  return `Birim kartla aynı yapıldı: ${kart}`;
-}
 /** SAT-41: finansta pasif firma, seçim listelerinde adın yanında görünür; sunucu o firmayla yeni teklifi reddeder. */
 export const pasifEki = (s: Pick<Supplier, "active">): string => (s.active === false ? " (pasif)" : "");
 export function supName(q: Quote): string { const s = S.suppliers[q.supplierId]; return s ? s.name : q.supplierName || "Bilinmeyen tedarikçi"; }
@@ -200,12 +180,6 @@ export function matOf(it: Pick<RequestItem, "materialId" | "name"> & { unit?: st
 // ve sunucu siparişi "kart bekliyor" diye reddeder. Siparişte eşleşen kalem bağlanır; elle verilmiş bağ değişmez.
 export function kataloglaEslesenleriBagla(items: RequestItem[] | undefined): void {
   (items || []).forEach(it => { if (!it.materialId && it.name) it.materialId = matOf(it); });
-}
-export function nextNo(): string {
-  const y = new Date().getFullYear();
-  let max = 0;
-  for (const r of Object.values(S.requests)) { const m = String(r.no || "").match(/^ST-(\d{4})-(\d+)$/); if (m && +m[1]! === y) max = Math.max(max, +m[2]!); }
-  return `ST-${y}-${String(max + 1).padStart(3, "0")}`;
 }
 
 /* ---------------- karar yardımcıları ---------------- */
@@ -718,17 +692,12 @@ export function approvalState(r: PurchaseRequest): { state: "none" | "pending" |
   return { state: "pending", last, resubmitted: last?.decision === "rejected" };
 }
 
-/** BR1: talebin birimi ayarlardaki listede olmalı; boş birim serbest. Sunucunun iletisiyle aynı. */
-export function birimReddi(birim: string, liste: readonly string[]): string | null {
-  const b = birim.trim();
-  return b === "" || liste.includes(b) ? null : `Birim listede yok: ${b}. Ayarlar'dan ekleyin ya da listeden seçin.`;
-}
-
 /** Talebin görünen durumu: onaylanıp sipariş bekleyen talep kayıtta hâlâ "onay"dadır; başlık bunu ayırır. */
 // 4416 a: etiket sunucunun hesapladığı statüdür (kalemlerin sipariş ve teslim hâli dahil); gelmezse merkezin durumu.
 export function durumEtiketi(r: PurchaseRequest): string {
   if (r.status === "approval" && approvalState(r).state === "approved") return TALEP_STATU_ADLARI.teklif_onaylandi;
-  if (r.status === "reqApproval" && r.talepOnaylari?.at(-1)?.tur === "ret") return "Reddedildi, sahibinde";
+  if (onayiKalkti(r)) return TALEP_STATU_ADLARI.onayi_kaldirildi;
+  if (r.status === "reqApproval" && sonTalepOnayi(r)?.tur === "ret") return "Reddedildi, sahibinde";
   return r.statu ? TALEP_STATU_ADLARI[r.statu] : stLabel(r.status);
 }
 

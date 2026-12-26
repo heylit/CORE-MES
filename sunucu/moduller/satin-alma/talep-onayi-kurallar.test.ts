@@ -8,7 +8,6 @@ import { SATIN_ALMA_AYARLARI } from '#paylasilan/ayarlar/satin-alma.ts';
 
 // 4420 E1 (4416 a): talep onayının saf kuralları.
 const g = (tur: 'gonder' | 'onay' | 'ret') => ({ tur });
-const bos = { teklifler: [], teklifIstekleri: [], karar: null };
 
 test('talep onayı hâli son kayıttan: kayıtsız null, gönderim bekliyor, ret sahibinde, onay geçmiş', () => {
   assert.equal(talepOnayiHali([]), null);
@@ -19,11 +18,11 @@ test('talep onayı hâli son kayıttan: kayıtsız null, gönderim bekliyor, ret
 });
 
 test('onaydaki talep: içerik yalnız ret sonrası değişir; teklif, teklif isteği ve karar hiç yazılmaz (Risk k1)', () => {
-  assert.equal(talepOnayindaKayitReddi('bekliyor', bos), ILETILER.talepOnayiDuzenleme);
-  assert.equal(talepOnayindaKayitReddi(null, bos), ILETILER.talepOnayiDuzenleme);
-  assert.equal(talepOnayindaKayitReddi('ret', bos), null);
-  assert.equal(talepOnayindaKayitReddi('ret', { ...bos, teklifIstekleri: [{ firmaId: 1, gonderim: '2026-12-01', sonTarih: null }] }), ILETILER.talepOnayinda);
-  assert.equal(talepOnayindaKayitReddi('ret', { ...bos, karar: {} as never }), ILETILER.talepOnayinda);
+  assert.equal(talepOnayindaKayitReddi('bekliyor', false), ILETILER.talepOnayiDuzenleme);
+  assert.equal(talepOnayindaKayitReddi(null, false), ILETILER.talepOnayiDuzenleme);
+  assert.equal(talepOnayindaKayitReddi('ret', false), null);
+  assert.equal(talepOnayindaKayitReddi('ret', true), ILETILER.talepOnayinda);
+  assert.equal(talepOnayindaKayitReddi('bekliyor', true), ILETILER.talepOnayinda);
 });
 
 test('4577: dört göz açıkken açan, talep eden ve geçmişi onaylayamaz; kapalıyken onaylar ve onay dört gözsüz; ret her zaman serbest', () => {

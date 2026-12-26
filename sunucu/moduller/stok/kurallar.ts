@@ -4509,7 +4509,7 @@ export interface EmirIsiGirdisi {
 }
 export interface EmirTedarigi { asama: 'talep' | 'siparis'; talepNo: string; talepDurumu: string; siparisNo: string | null; termin: string | null }
 const TALEP_ASAMASI: Readonly<Record<string, string>> = {
-  taslak: 'talep taslakta', talep_onayda: 'talep onayda', teklif_isteniyor: 'teklif isteniyor', degerlendirme: 'teklifler değerlendiriliyor', onayda: 'sipariş onayda',
+  taslak: 'talep taslakta', talep_onayda: 'talep onayda', onayi_kaldirildi: 'onayı kaldırıldı', teklif_isteniyor: 'teklif isteniyor', degerlendirme: 'teklifler değerlendiriliyor', onayda: 'sipariş onayda',
   siparis_verildi: 'sipariş verildi',
 };
 // Talep aşamasında talep no ve durumu, sipariş aşamasında sipariş no ve termini; aynı belge bir kez.
