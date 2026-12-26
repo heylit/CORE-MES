@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import type { BakiyeSatiri, KonumAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { rotalar } from './rotalar.tsx';
 import { DEPOCU, json, sunucuKur } from './test-ortak.tsx';
 
@@ -53,5 +54,19 @@ describe('Geri ile önceki konuma dönünce', () => {
     expect(screen.queryByRole('button', { name: 'Sayımı kaydet' })).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: /Kör sayım/ }));
     expect((await screen.findByLabelText<HTMLInputElement>('Sayılan Deneme flanş LOT-DENEME-77')).value).toBe('');
+  });
+
+  it('yarım kalan sayım kaydedilmemiş iştir, sayfadan ayrılırken sorulur; Vazgeç ile kalkar (kart 5290)', async () => {
+    sunucuKur(DEPOCU, {
+      'GET /stok/konumlar/41': () => json(200, konum(41, 'A-01-1')), 'GET /stok/hareketler': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 }),
+    });
+    ac('/stok/depo/konumlar/41?bolum=sayim');
+    fireEvent.click(await screen.findByRole('button', { name: /Kör sayım/ }));
+    const kutu = await screen.findByLabelText('Sayılan Deneme flanş LOT-DENEME-77');
+    expect(kirliAdlar()).toEqual([]);
+    fireEvent.change(kutu, { target: { value: '9' } });
+    expect(kirliAdlar()).toEqual(['A-01-1 sayımı']);
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    expect(kirliAdlar()).toEqual([]);
   });
 });

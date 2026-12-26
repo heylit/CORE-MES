@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { GOZ_DEGISTI_NEDENI } from '#paylasilan/sayim-yigini.ts';
 import type {
   KonumAyrintiCevabi, KonumlarCevabi, SayimFarki, SayimFarklariCevabi, SifirlamaAdaylariCevabi, SifirlamaSatiri, SonDuzeltmelerCevabi,
@@ -129,6 +129,28 @@ describe('Sayım ve düzeltme sayfası (3417 a)', () => {
       expect((await screen.findByLabelText<HTMLInputElement>('Sayılan Deneme flanş LOT-DENEME-77')).value).toBe('');
       expect(screen.queryByRole('button', { name: 'Gözü yeniden aç' })).toBeNull();
     }
+  });
+
+  it('kendiliğinden açılan tek göz, sayılmaya başlanınca malzeme başka göze taşınsa da değişmez (kart 5290)', async () => {
+    const yer = { id: 1, malzemeId: 921, malzemeAd: 'Deneme flanş', konumId: 41, konumKod: 'A-01-1', konumAd: null };
+    let yerler = [yer];
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': () => json(200, KONUMLAR), 'GET /stok/konumlar/41': () => json(200, KONUM),
+      'GET /stok/konumlar/42': () => json(200, { ...KONUM, konum: { ...KONUM.konum, id: 42, kod: 'B-02-1' } }),
+      'GET /stok/konum-malzemeleri': () => json(200, { satirlar: yerler, toplam: yerler.length, sayfa: 1, sayfaBoyu: 200 }),
+      'GET /stok/malzemeler/921/ozet': () => json(200, { ozet: { ...OZET.ozet, id: 921, ad: 'Deneme flanş' } }),
+      'POST /stok/sayim': () => json(200, { onayaGiden: 0 }),
+    });
+    ac('/stok/sayim-duzeltme?sekme=say&malzeme=921');
+    fireEvent.change(await screen.findByLabelText('Sayılan Deneme flanş LOT-DENEME-77'), { target: { value: '9' } });
+    yerler = [{ ...yer, id: 2, konumId: 42, konumKod: 'B-02-1' }];
+    const okunan = () => istekler.filter((i) => i.yol.startsWith('/stok/konum-malzemeleri')).length;
+    const once = okunan();
+    act(() => { window.dispatchEvent(new Event('visibilitychange')); });
+    await waitFor(() => expect(okunan()).toBeGreaterThan(once));
+    await screen.findByRole('option', { name: /B-02-1/ });
+    fireEvent.click(await screen.findByRole('button', { name: /Sayımı kaydet/ }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/sayim')?.govde).toMatchObject({ konumId: 41 }));
   });
 
   it('4997: malzeme bağlantısı yalnız malzemenin durduğu gözleri gösterir; tek gözse açar, hiç yoksa söyler', async () => {

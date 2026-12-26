@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { BakiyeSatiri, ElleKonumTuru, HareketlerCevabi, Konum, KonumAyrintiCevabi, KonumDuzenleGovdesi, KonumPasifGovdesi, SayimCevabi, SayimGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Kart, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -145,6 +146,7 @@ function KonumEkrani({ id }: { id: number }) {
   }, 'Sayım kaydedildi.', () => sayimiBitir());
   const { q: sayilanGoz, yenidenOku } = useSayilanGoz(sayiyor && sayabilir ? id : null);
   const giris = useSayimGirisi(sayilanGoz.data);
+  useAyrilmaUyarisi(`${k.data?.konum.kod ?? 'Konum'} sayımı`, sayiyor && giris.girilen.length > 0);
   const gozuAc = () => { komut.reset(); giris.temizle(); yenidenOku(); };
   const sayimiBitir = () => { giris.temizle(); yenidenOku(); setSayiyor(false); };
   if (k.isPending) return <DurumKutusu durum="yukleniyor" />;
