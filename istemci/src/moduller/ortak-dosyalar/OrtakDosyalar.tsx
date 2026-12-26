@@ -970,7 +970,7 @@ export function OrtakDosyalar({ gorunum, liste = null }: { gorunum: Gorunum; lis
   if (gorunum === 'ayarlar') govde = yonetici ? <Ayarlar /> : <p className="tc-od-bos">Ayarlar yalnız yöneticidedir.</p>;
   else if (gorunum === 'son') govde = <SonEklenenler ara={ara} klasorler={klasorler} />;
   else if (gorunum === 'arsiv') govde = <Arsiv />;
-  else if (gorunum === 'hazir' && liste !== null) govde = <HazirListeGorunumu liste={liste} anahtar={adres.get('kayit')} />;
+  else if (gorunum === 'hazir' && liste !== null) govde = <HazirListeGorunumu key={liste} liste={liste} anahtar={adres.get('kayit')} />;
   else if (seciliKlasor === null) govde = <p className="tc-od-bos">Bu rolün görebildiği klasör yok.</p>;
   else if (gecerliSekme === 'yetkiler') govde = <YetkilerSekmesi key={seciliKlasor.id} klasorId={seciliKlasor.id} ustVar={seciliKlasor.ustId !== null} />;
   else if (gecerliSekme === 'gecmis') govde = <GecmisSekmesi klasorId={seciliKlasor.id} />;
