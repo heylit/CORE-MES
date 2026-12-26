@@ -244,7 +244,7 @@ describe('PlanlamaMotoru', () => {
     expect(git.mock.calls).toEqual([['kokpit']]);
   });
 
-  it('iş emri durumu gelmeyince plan şeridi ve Motor bunu yazar; geldiyse yazmaz (5178)', () => {
+  it('iş emri durumu gelmeyince plan şeridi ve Motor bunu ve sayıların kayıtlı plana göre olduğunu yazar; geldiyse yazmaz (5178, 5191)', () => {
     const serit = (depo: PlanlamaDeposu) => render(
       <BildirimSaglayici>
         <PlanSeridi depo={depo} calisma={ornekCalisma()} komut={null} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
@@ -252,13 +252,13 @@ describe('PlanlamaMotoru', () => {
       </BildirimSaglayici>,
     );
     serit(DEPO);
-    expect(screen.getByText('iş emri durumu alınamadı')).toBeTruthy();
+    expect(screen.getByText('Kayıtlı plana göre · iş emri durumu alınamadı')).toBeTruthy();
     cleanup();
     serit({ durum: null, durumYetkisiz: true } as unknown as PlanlamaDeposu);
-    expect(screen.getByText('iş emirlerini görme yetkiniz yok')).toBeTruthy();
+    expect(screen.getByText('Kayıtlı plana göre · iş emirlerini görme yetkiniz yok')).toBeTruthy();
     cleanup();
     ac();
-    expect(screen.getByText('iş emri durumu alınamadı')).toBeTruthy();
+    expect(screen.getByText('Kayıtlı plana göre · iş emri durumu alınamadı')).toBeTruthy();
     cleanup();
     serit({ durum: { emirler: { orders: [], opStatus: {} } } } as unknown as PlanlamaDeposu);
     expect(screen.queryByText(/iş emri durumu alınamadı|görme yetkiniz yok/)).toBeNull();
