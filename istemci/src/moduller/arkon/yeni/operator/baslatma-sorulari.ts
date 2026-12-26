@@ -12,10 +12,15 @@ export interface BaslatmaTaslagi {
   kilitliMakine: string | null;
   // Kişi kartı kuralı "Uyarır" iken sayfa açılırken yazılan geçiş izinin anı.
   izAni: number | null;
+  // Cevaplandığı hâlde değiştirilmek için açılan bölüm.
+  acilan: BaslatmaSorusu | null;
   hata: string | null; yaziliyor: boolean;
 }
-export const yeniTaslak = (is: string, durum: string, acik: ReadonlySet<BaslatmaSorusu>, kilitliMakine: string | null = null, izAni: number | null = null): BaslatmaTaslagi =>
-  ({ is, durum, bolumler: bolumleriBirlestir([], acik), gerekce: '', okunanUyarilar: [], kart: null, kilitliMakine, izAni, hata: null, yaziliyor: false });
+// kalan: aynı işin talimatlara dönülürken bırakılan sayfası; yazılanlar geri gelir.
+export const yeniTaslak = (is: string, durum: string, acik: ReadonlySet<BaslatmaSorusu>, kilitliMakine: string | null = null, izAni: number | null = null, kalan: BaslatmaTaslagi | null = null): BaslatmaTaslagi => {
+  const k = kalan?.is === is ? kalan : null;
+  return { is, durum, bolumler: bolumleriBirlestir([], acik), gerekce: k?.gerekce ?? '', okunanUyarilar: k?.okunanUyarilar ?? [], kart: k?.kart ?? null, kilitliMakine, izAni, acilan: null, hata: null, yaziliyor: false };
+};
 
 export interface SoruHali {
   // Açık: cevabı hâlâ bekleyen sorular (bölüm açılınca listede kalır, cevaplanınca buradan düşer).
@@ -30,13 +35,10 @@ export function bolumTamam(b: BaslatmaSorusu, s: SoruHali): boolean {
   if (b === 'madde') return s.maddeKipi === 'gec' || (s.maddeKipi === 'gerekce' && s.gerekce.trim().length >= KURAL_GECISI_GEREKCE_EN_AZ);
   return b === 'kart' && s.kart !== null;
 }
-// Başlat'ı kapalı tutan ilk eksik; yoksa null.
-export function ilkEksik(s: SoruHali): string | null {
-  if (s.engel !== null) return s.engel;
-  const ilk = BASLATMA_SORULARI.find((x) => !bolumTamam(x, s));
-  if (ilk === undefined) return null;
-  return { makine: 'Makine seç', talimat: 'Talimatı oku', madde: s.maddeKipi === 'durdur' ? 'Zorunlu maddeleri işaretle' : 'Gerekçe yaz', uyari: 'Uyarıyı oku', kart: 'Malzemeyi seç' }[ilk];
-}
+// Başlat'tan önce cevap bekleyen ilk soru; yoksa null.
+export const ilkEksik = (s: SoruHali): BaslatmaSorusu | null => BASLATMA_SORULARI.find((x) => !bolumTamam(x, s)) ?? null;
+export const eksikMetni = (b: BaslatmaSorusu, s: SoruHali): string => (
+  { makine: 'Makine seç', talimat: 'Talimatı oku', madde: s.maddeKipi === 'durdur' ? 'Zorunlu maddeleri işaretle' : 'Gerekçe yaz', uyari: 'Uyarıyı oku', kart: 'Malzemeyi seç' }[b]);
 // Sayfa açıkken yeni soru doğarsa (makine değişince talimat gibi) bölümü eklenir; cevaplanan bölüm yerinde kalır.
 export const bolumleriBirlestir = (once: readonly BaslatmaSorusu[], acik: ReadonlySet<BaslatmaSorusu>): BaslatmaSorusu[] =>
   BASLATMA_SORULARI.filter((x) => once.includes(x) || acik.has(x));

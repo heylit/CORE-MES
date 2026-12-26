@@ -134,7 +134,7 @@ import {
 } from '../../../uretim-emirleri/disari.ts';
 import { GerekceliOnay } from './GerekceliOnay.tsx';
 import { BaslatmaSayfasi } from './BaslatmaSayfasi.tsx';
-import { BASLATMA_SORULARI, bolumleriBirlestir, bolumTamam, ilkEksik, secilenKartMetni, yeniTaslak, type BaslatmaSorusu, type BaslatmaTaslagi, type KartSecimiAlani, type SoruHali } from './baslatma-sorulari.ts';
+import { BASLATMA_SORULARI, bolumleriBirlestir, ilkEksik, secilenKartMetni, yeniTaslak, type BaslatmaSorusu, type BaslatmaTaslagi, type KartSecimiAlani, type SoruHali } from './baslatma-sorulari.ts';
 import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
 import { EmrinAdimlari, adimCizgisiKimligi, useEmrinAdimlari } from './EmrinAdimlari.tsx';
 import { kartMalzemeMetni, useKartMalzemeleri, type MalzemeEylemi } from '../../../stok/disari.ts';
@@ -2072,7 +2072,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   })[x]));
   const sayfayiAc = (t: Gorev | undefined, sorular: ReadonlySet<BaslatmaSorusu>, izAni: number | null) => {
     baslaGorevi.current = t;
-    baslaYaz(yeniTaslak(siraAnahtari(o), o.state, sorular, kilitliSecim?.id ?? null, izAni));
+    baslaYaz(yeniTaslak(siraAnahtari(o), o.state, sorular, kilitliSecim?.id ?? null, izAni, basla));
     ovYaz('basla');
   };
   const acikSorularRef = useRef({ acikSorular, sayfayiAc });
@@ -2122,7 +2122,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   };
   // Kayıtlar bugünkü sırayla burada yazılır. Gerekçe yazılamazsa hiçbiri yazılmaz, sayfa açık kalır.
   const baslaGonder = async (kisiTamam = false) => {
-    if (basla === null || baslaHali === null || basla.yaziliyor || ilkEksik(baslaHali) !== null) return;
+    if (basla === null || baslaHali === null || basla.yaziliyor || baslaHali.engel !== null || ilkEksik(baslaHali) !== null) return;
     const izGecerli = kisiTamam || (basla.izAni !== null && Date.now() - basla.izAni < KART_BOSLUGU_MS);
     if (!izGecerli && kisiKartiGerekir('start')) { kisiKartiIste('start', () => { ovYaz('basla'); setTimeout(() => { void baslaGonderRef.current(true); }, 0); }); return; }
     if (baslaHali.acik.has('madde')) {
@@ -2153,7 +2153,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     const baska = 'kart' in alan ? kartlar.find((k) => k.id === alan.kart && k.uretimEmriId !== tmiEmirId(o.pkg)) : undefined;
     if (baska !== undefined) { bip('nok'); say(`${baska.etiket} başka işin kartı`, 'alert', 'hold'); return; }
     bip('ok');
-    baslaYaz((s) => (s === null ? null : { ...s, kart: alan }));
+    baslaYaz((s) => (s === null ? null : { ...s, kart: alan, acilan: null }));
   };
   const kartCevabi: (alan: KartSecimiAlani) => void = ov === 'basla' ? kartSecildiSayfada : kartlaBaslat;
   const nedenler = useMemo(() => siraNedenleri(isler, Date.now()), [isler, dakika]);
@@ -2275,19 +2275,18 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         onayla={(v) => { if (v > o.good && !sayimOk('prod.fix', iyiArtiNedeni(v - o.good))) return; if (v > o.good && asimSor({ tur: 'sayi', v })) return; ovYaz(null); sayiyiYaz(v); }} />
       {ov === 'kartbaslat' ? <KartlaBaslat {...kartSorusu} kapat={() => { kartBekleyen.current = null; ovYaz(null); }} /> : null}
       {baslaHali !== null && basla !== null ? (
-        <BaslatmaSayfasi no={o.no} parca={o.part} bolumler={baslaBolumleri} hal={baslaHali} hata={basla.hata} yaziliyor={basla.yaziliyor} eksikMaddeler={eksikMaddeler}
-          tamam={(x) => bolumTamam(x, baslaHali)} gerekceYaz={(gerekce) => { baslaYaz({ ...basla, gerekce }); }}
-          talimatlaraDon={() => { baslaYaz(null); talimatlaraGit(); }} kapat={baslaVazgec} baslat={() => { void baslaGonder(); }}
+        <BaslatmaSayfasi no={o.no} parca={o.part} bolumler={baslaBolumleri} acilan={basla.acilan} hal={baslaHali} hata={basla.hata} yaziliyor={basla.yaziliyor} eksikMaddeler={eksikMaddeler}
+          gerekceYaz={(gerekce) => { baslaYaz({ ...basla, gerekce }); }} talimatlaraDon={talimatlaraGit} kapat={baslaVazgec} baslat={() => { void baslaGonder(); }}
           etiket={baslaBolumleri.includes('makine') && seciliMak[0] ? baslatEtiketi(seciliMak[0]) : 'İşi başlat'}
+          ozet={{
+            makine: { metin: seciliMak[0] ?? '', degistir: () => { baslaYaz({ ...basla, acilan: 'makine' }); } }, talimat: { metin: 'Okundu' }, madde: { metin: 'Hepsi işaretlendi' }, uyari: { metin: 'Okundu' },
+            kart: basla.kart === null ? { metin: 'İstasyonda' } : { metin: secilenKartMetni(basla.kart, kartlar), degistir: () => { baslaYaz({ ...basla, kart: null }); } },
+          }}
           govde={{
-            makine: <div className="tc-ay1-yer-secimi"><MakineSecimi basliksiz makineler={secilecekMakineler} engel={null} ozet={basla.kilitliMakine === null ? 'Hangi makinede başlayacak?' : `${basla.kilitliMakine}'${bulunmaEki(basla.kilitliMakine)} başlatılamaz; başka makine seç.`} sec={(id) => mcSelYaz([id])} birak={null} /></div>,
-            talimat: baslaHali.acik.has('talimat')
-              ? <Dugme simge="flag" onClick={() => { talimatBekleyen.current = { t: baslaGorevi.current, warned: false, sayfadan: true }; ovYaz('talimattam'); }}>Talimatı aç</Dugme>
-              : <p className="tc-ay1-soluk">Okundu.</p>,
-            uyari: <><UyariSatirlari liste={baslangicta} />{baslaHali.acik.has('uyari') ? <Dugme simge="check" onClick={() => { baslaYaz({ ...basla, okunanUyarilar: baslangicta.map((x) => x.id) }); }}>Okudum, anladım</Dugme> : <p className="tc-ay1-soluk">Okundu.</p>}</>,
-            kart: !baslaHali.acik.has('kart') ? <p className="tc-ay1-soluk">Malzeme istasyonda.</p> : basla.kart === null ? <KartSorusu {...kartSorusu} secer /> : (
-              <><p>{secilenKartMetni(basla.kart, kartlar)}</p><Dugme tur="ikincil" onClick={() => { baslaYaz({ ...basla, kart: null }); }}>Değiştir</Dugme></>
-            ),
+            makine: <div className="tc-ay1-yer-secimi"><MakineSecimi basliksiz makineler={secilecekMakineler} engel={null} ozet={basla.kilitliMakine === null ? 'Hangi makinede başlayacak?' : `${basla.kilitliMakine}'${bulunmaEki(basla.kilitliMakine)} başlatılamaz; başka makine seç.`} sec={(id) => { mcSelYaz([id]); baslaYaz({ ...basla, acilan: null }); }} birak={null} /></div>,
+            talimat: <Dugme simge="flag" onClick={() => { talimatBekleyen.current = { t: baslaGorevi.current, warned: false, sayfadan: true }; ovYaz('talimattam'); }}>Talimatı aç</Dugme>,
+            uyari: <><UyariSatirlari liste={baslangicta} /><Dugme simge="check" onClick={() => { baslaYaz({ ...basla, okunanUyarilar: baslangicta.map((x) => x.id) }); }}>Okudum, anladım</Dugme></>,
+            kart: <KartSorusu {...kartSorusu} secer />,
           }} />
       ) : null}
       {isim.pencere}

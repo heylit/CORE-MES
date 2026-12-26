@@ -217,9 +217,9 @@ describe('5172 makine belli değilken başlatma', () => {
     expect(p.textContent).toContain('UE-ORNEK-9');
     expect(baslatmalar(istekler)).toHaveLength(0);
     fireEvent.click(makine(p, 'MK-2'));
-    expect(p.textContent).toContain("MK-3'te başlatılamaz; başka makine seç");
     expect(within(p).getByRole('region', { name: 'Malzeme' })).toBeTruthy();
-    expect((within(p).getByRole('button', { name: 'Malzemeyi seç' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(p).getByRole('region', { name: 'Makine' }).textContent).toContain('MK-2');
+    expect(within(p).getByRole('button', { name: 'Malzemeyi seç' })).toBeTruthy();
     expect(screen.getByText("MK-2'de başlayacak")).toBeTruthy();
   }, 40000);
 
