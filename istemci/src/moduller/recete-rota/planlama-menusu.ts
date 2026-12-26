@@ -5,8 +5,6 @@ import type { IkinciMenuTanimi } from '#paylasilan/sayfa-tanimi.ts';
 export const PLANLAMA_ANAHTARLARI: readonly string[] = [
   'kokpit', 'plan', 'veri', 'studio', 'kanban', 'ysiparis', 'maliyet', 'giderler', 'kapasite', 'mesaiplan', 'fasonplan', 'malzplan', 'terminler', 'denge', 'yillik', 'ufuk', 'sevkiyat',
 ];
-// Kapasite sayfasının bölümleridir (3038): menüde ayrı madde değiller, eski adresleri yine Planlama'ya yönlenir.
-export const KAPASITE_BOLUM_ANAHTARLARI: readonly string[] = ['mesaiplan', 'yillik', 'ufuk'];
 
 // Planlama sayfalarını görme işlemi; yönetici, müdür ve planlamadadır (195 a, 663 a).
 export const PLANLAMA_ISLEMI = 'plan.planlama-oku';

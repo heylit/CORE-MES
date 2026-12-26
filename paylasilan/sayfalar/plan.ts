@@ -5,9 +5,9 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 // ister (yönetici, müdür ve planlama; 195 a, 663 a), maliyet ve kâr gösteren Maliyet maddesi birim maliyet okumasını (planlama rolü maliyet görmez, 200 a).
 // Kokpit planın tek yeridir (3282-1 a): ilk madde ve kök adres odur. Motor (okunur tahta) menüde değildir (4246 a); Kokpit'in Diğer
 // menüsünden açılır, adresi `/plan/plan` kalır (planlama/gorunumler.ts menü dışı görünüm).
-// Sekmeli maddeler (3038 Kapasite, 4246): aynı işi gören ya da aynı yetkiyi isteyen eski sayfalar tek maddenin sekmeleridir; sekme anahtarı
+// Sekmeli maddeler (4246): aynı işi gören ya da aynı yetkiyi isteyen eski sayfalar tek maddenin sekmeleridir; sekme anahtarı
 // eski sayfanın anahtarıdır, eski adres o sekmeyi açar (planlama/gorunumler.ts). İlk sekme maddenin kendi yoludur. Maliyet sekmeleri aynı
-// yetkidedir, ayrı maddede kalır. Satış siparişleri ile Malzeme ve fason (5121) sekmesizdir: alt maddeleri sayfanın görünümleridir,
+// yetkidedir, ayrı maddede kalır. Satış siparişleri, Malzeme ve fason ile Kapasite (5121) sekmesizdir: alt maddeleri sayfanın görünümleridir,
 // genel arama onları bulur; maliyet görünümü yalnız birim maliyet okuyanındır.
 export const PLAN_SAYFALARI = [
   { yol: '/plan', islem: 'sayfa.plan', baslik: 'Planlama', simge: 'dash', grup: 'Planlama', sira: 10 },
@@ -31,9 +31,9 @@ export const PLAN_IKINCI_MENU = {
         { anahtar: 'malzeme-gunleri', baslik: '14 günlük malzeme ve fason', yol: '/plan/malzeme?bakis=takvim', simge: 'clock' },
       ] },
       { anahtar: 'kapasite', baslik: 'Kapasite', yol: '/plan/kapasite', simge: 'gauge', islem: 'plan.planlama-oku', bolumler: [
-        { anahtar: 'ufuk', baslik: 'Yük haritası', yol: '/plan/kapasite', simge: 'gauge' },
-        { anahtar: 'mesaiplan', baslik: 'Ek mesai', yol: '/plan/kapasite?bolum=mesaiplan', simge: 'clock' },
-        { anahtar: 'yillik', baslik: 'Yıllık plan', yol: '/plan/kapasite?bolum=yillik', simge: 'chart' },
+        { anahtar: 'kapasite-gunleri', baslik: 'Tezgâh doluluğu ve ek mesai', yol: '/plan/kapasite', simge: 'gauge' },
+        { anahtar: 'kapasite-haftalari', baslik: '8 haftalık doluluk', yol: '/plan/kapasite?sure=hafta', simge: 'clock' },
+        { anahtar: 'kapasite-yili', baslik: 'Yıllık plan', yol: '/plan/kapasite?sure=yil', simge: 'chart' },
       ] },
       { anahtar: 'maliyetler', baslik: 'Maliyet', yol: '/plan/maliyetler', simge: 'lira', islem: 'finans.maliyet-oku', bolumler: [
         { anahtar: 'maliyet', baslik: 'Maliyetler', yol: '/plan/maliyetler', simge: 'lira' },

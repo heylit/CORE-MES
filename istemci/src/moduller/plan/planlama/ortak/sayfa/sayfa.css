@@ -53,7 +53,7 @@ button.tc-yp-plan { cursor: pointer; }
 @media (max-width: 767px) {
   .tc-yp { padding: var(--b-3) var(--b-3) var(--b-6); }
   .tc-yp-ust h1 { flex: 1 0 60%; }
-  .tc-yp-sag { flex-wrap: wrap; }
+  .tc-yp-sag { flex-wrap: wrap; inline-size: 100%; }
   .tc-yp-gecis svg { display: none; }
   .tc-yp-gecis button { white-space: nowrap; }
   .tc-yp-cipler { flex-wrap: nowrap; overflow-x: auto; inline-size: 100%; }

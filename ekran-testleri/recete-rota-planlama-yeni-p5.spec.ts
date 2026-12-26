@@ -23,8 +23,8 @@ const SENTETIK = {
 
 test.describe('P5 yıllık plan ve ufuk', () => {
   test('yıllık plan bugünkü ısı haritası düzeninde açılır; sayfa taşmaz, açılış yazmaz', async ({ page, ac, ag }) => {
-    await ac('/plan/yillik');
-    const gorunum = page.locator('[data-gorunum="yillik"]');
+    await ac('/plan/kapasite?sure=yil');
+    const gorunum = page.locator('[data-gorunum="kapasite"]');
     await expect(gorunum).toBeVisible();
     const harita = gorunum.getByRole('region', { name: 'Isı haritası' });
     const yok = gorunum.getByText(/Planlama çalışması yok|başlangıç günü okunamadı/);
@@ -39,8 +39,8 @@ test.describe('P5 yıllık plan ve ufuk', () => {
   // çözücüyle çözer ve düzeni ölçer. Tek yazma çözüm isteğidir; kayıt yapılmaz.
   test('yıllık plan ısı haritası çalışmayla: çöz, hücre açılımı ve sihirbaz, Esc, Tüm satırlar taşmaz', async ({ page, ac, ag }) => {
     await page.route('**/api/plan/planlama-calismasi', (r) => r.fulfill({ json: { calisma: SENTETIK, surum: 1 } }));
-    await ac('/plan/yillik');
-    const gorunum = page.locator('[data-gorunum="yillik"]');
+    await ac('/plan/kapasite?sure=yil');
+    const gorunum = page.locator('[data-gorunum="kapasite"]');
     const harita = gorunum.getByRole('region', { name: 'Isı haritası' });
     await expect(harita.getByText(/^Yıllık plan henüz hesaplanmadı/)).toBeVisible();
     expect(await tasma(page)).toBeLessThanOrEqual(0);
@@ -66,7 +66,7 @@ test.describe('P5 yıllık plan ve ufuk', () => {
   });
 
   test('ufuk açılır; plan varsa yük ızgarası ve malzeme görünümü, yoksa "önce plan" der; sayfa taşmaz', async ({ page, ac, ag }) => {
-    await ac('/plan/ufuk');
+    await ac('/plan/kapasite?eski=ufuk');
     const gorunum = page.locator('[data-gorunum="ufuk"]');
     await expect(gorunum).toBeVisible();
     const secim = gorunum.getByRole('group', { name: 'Görünüm' });

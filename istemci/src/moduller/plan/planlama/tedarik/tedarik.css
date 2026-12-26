@@ -41,5 +41,7 @@
 @container (min-width: 901px) {
   .tc-ypt-tablo.tc-yps-tablo tbody th { inline-size: 45%; }
   .tc-ypt-tablo.tc-yps-tablo td[data-dikkat] { min-inline-size: calc(var(--dokunma) * 3); }
+}
+@container (min-width: 780px) {
   .tc-ypt-tablo.tc-yps-tablo :is(td:first-child, td[data-eylem]) > * { max-inline-size: none; white-space: nowrap; }
 }

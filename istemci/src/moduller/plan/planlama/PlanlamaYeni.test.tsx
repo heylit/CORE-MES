@@ -62,9 +62,9 @@ describe('PlanlamaYeni', () => {
     expect(okuyan.filter((i) => !i.startsWith('GET'))).toEqual([]);
   }, 20000);
 
-  it('plan şeridi motor dışındaki her sayfanın üstündedir; ekran sekmesi taşımaz, motorda tek şerit vardır (497/10 a, 3308-2 a)', async () => {
+  it('plan şeridi yeni düzene geçmemiş sayfaların üstündedir; ekran sekmesi taşımaz, motorda tek şerit vardır (497/10 a, 3308-2 a)', async () => {
     sunucuKur(YONETICI);
-    ac('/plan/kapasite');
+    ac('/plan/maliyetler');
     const cubuk = await screen.findByRole('toolbar', { name: 'Plan çubuğu' }, { timeout: 10000 });
     for (const ad of ['Motor', 'Stüdyo', 'Veri', 'Geçmiş']) expect(within(cubuk).queryByRole('button', { name: ad })).toBeNull();
     cleanup(); vi.unstubAllGlobals();
@@ -101,19 +101,18 @@ describe('PlanlamaYeni', () => {
     }
   }, 40000);
 
-  it('3038: Kapasite tek menü maddesidir; eski Ek mesai, Ufuk ve Yıllık plan adresleri onun bölümünü açar, bölüm sekmeyle değişir', async () => {
+  it('5121: Kapasite tek menü maddesidir; eski Ek mesai, Yük haritası ve Yıllık plan adresleri onun süresini açar', async () => {
     expect(MENU.map((m) => m.anahtar)).toContain('kapasite');
     for (const eski of ['mesaiplan', 'fasonplan', 'ufuk', 'yillik']) expect(MENU.map((m) => m.anahtar as string)).not.toContain(eski);
-    sunucuKur(YONETICI, [CALISMA_KAYDI]);
-    ac('/plan/mesaiplan');
-    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/kapasite'); }, { timeout: 10000 });
-    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('mesaiplan'); }, { timeout: 10000 });
-    const sekmeler = await screen.findByRole('tablist', { name: 'Kapasite bölümleri' }, { timeout: 10000 });
-    fireEvent.click(within(sekmeler).getByRole('tab', { name: /Yük haritası/ }));
-    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('ufuk'); });
-    fireEvent.click(within(sekmeler).getByRole('tab', { name: /Yıllık plan/ }));
-    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('yillik'); });
-  }, 30000);
+    for (const [eski, basili] of [['/plan/mesaiplan', '14 gün'], ['/plan/kapasite?bolum=mesaiplan', '14 gün'], ['/plan/ufuk', '8 hafta'], ['/plan/yillik', 'Yıl']] as const) {
+      sunucuKur(YONETICI, [CALISMA_KAYDI]); ac(eski);
+      const gecis = await screen.findByRole('group', { name: 'Süre' }, { timeout: 10000 });
+      expect(within(gecis).getByRole('button', { name: basili }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByTestId('adres').textContent).toBe('/plan/kapasite');
+      expect(kap()?.getAttribute('data-gorunum')).toBe('kapasite');
+      cleanup(); vi.unstubAllGlobals();
+    }
+  }, 40000);
 
   it('5121: eski sipariş adresleri Satış siparişleri sayfasına gider; eski ekranlar yalnız "Eski görünüm" adresinde açılır', async () => {
     for (const [eski, basili] of [['/plan/ysiparis', 'Liste'], ['/plan/sevkiyat', 'Takvim'], ['/plan/siparisler?bolum=sevkiyat', 'Takvim'], ['/plan/siparisler?bolum=ysiparis', 'Liste'],

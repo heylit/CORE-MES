@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IKINCI_MENU_TANIMLARI } from '../../ortak/rota/ikinci-menu.ts';
-import { KAPASITE_BOLUM_ANAHTARLARI, MALIYET_ANAHTARLARI, MALIYET_ISLEMI, ONERILEN_IKINCI_MENU, PLANLAMA_ANAHTARLARI, PLANLAMA_ISLEMI } from './planlama-menusu.ts';
+import { MALIYET_ANAHTARLARI, MALIYET_ISLEMI, ONERILEN_IKINCI_MENU, PLANLAMA_ANAHTARLARI, PLANLAMA_ISLEMI } from './planlama-menusu.ts';
 import { rotalar } from './rotalar.tsx';
 
 describe('planlama menüsü', () => {
@@ -21,9 +21,9 @@ describe('planlama menüsü', () => {
     }
     // Motor ('plan') menüde değildir, Kokpit'in Diğer menüsünden açılır (4246); kanban ve stüdyo eski görünümlerdir.
     expect(islemi.has('plan')).toBe(false);
-    // Eski üç sipariş ekranının yerine Satış siparişleri, malzeme, termin ve fason ekranlarının yerine Malzeme ve fason geçti (5121): adresleri
+    // Eski üç sipariş ekranının yerine Satış siparişleri, malzeme, termin ve fason ekranlarının yerine Malzeme ve fason, yük, ek mesai ve yıllık plan ekranlarının yerine Kapasite geçti (5121): adresleri
     // o maddelere, maliyetli olanınki maliyet görünümüne yönlenir.
-    const YERINE: Readonly<Record<string, string>> = { ysiparis: 'siparisler', sevkiyat: 'siparisler', denge: 'siparis-maliyeti', malzplan: 'malzeme', terminler: 'malzeme', fasonplan: 'malzeme' };
+    const YERINE: Readonly<Record<string, string>> = { ysiparis: 'siparisler', sevkiyat: 'siparisler', denge: 'siparis-maliyeti', malzplan: 'malzeme', terminler: 'malzeme', fasonplan: 'malzeme', mesaiplan: 'kapasite', ufuk: 'kapasite', yillik: 'kapasite' };
     const yerine = (a: string): string => YERINE[a] ?? a;
     for (const a of PLANLAMA_ANAHTARLARI.filter((x) => x !== 'kanban' && x !== 'studio' && x !== 'plan')) {
       expect(islemi.get(yerine(a)), a).toBe(MALIYET_ANAHTARLARI.includes(a) ? MALIYET_ISLEMI : PLANLAMA_ISLEMI);
@@ -31,6 +31,5 @@ describe('planlama menüsü', () => {
     expect([...islemi].filter(([, islem]) => islem === MALIYET_ISLEMI).map(([a]) => a).filter((a) => PLANLAMA_ANAHTARLARI.includes(a)))
       .toEqual(MALIYET_ANAHTARLARI.filter((a) => a !== 'denge'));
     expect(MALIYET_ANAHTARLARI.every((a) => PLANLAMA_ANAHTARLARI.includes(a))).toBe(true);
-    expect(KAPASITE_BOLUM_ANAHTARLARI.every((a) => planMenusu?.gruplar.some((g) => g.maddeler.some((m) => m.anahtar === 'kapasite' && m.bolumler?.some((b) => b.anahtar === a))))).toBe(true);
   });
 });

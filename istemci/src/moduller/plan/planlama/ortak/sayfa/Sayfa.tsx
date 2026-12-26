@@ -5,7 +5,8 @@ import type { PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
 import { PlanDurumu } from './PlanDurumu.tsx';
 import './sayfa.css';
 
-// Yeni düzenin sayfa kalıbı (5121): veriden önce iki satır (başlık ve planın durumu; süzgeçler ve arama), altında liste. Ayrıntı geniş
+// Yeni düzenin sayfa kalıbı (5121): veriden önce iki satır (başlık ve planın durumu; süzgeçler ve arama), altında liste. Süzgeci olmayan
+// görünümde ikinci satır yoktur. Ayrıntı geniş
 // ekranda sağdaki yapışkan paneldedir, darda pencerede açılır.
 export type Ton = 'hata' | 'uyari' | 'tamam' | 'yok';
 export interface SuzgecCipi<K extends string> { k: K; ad: string; n: number; ton?: Ton; ek?: string }
@@ -53,7 +54,7 @@ export function Sayfa<K extends string>({ baslik, o, suzgecler, secili, sec, ara
         <PlanDurumu o={o} />
         <div className="tc-yp-sag">{sag}<Menu etiket="Diğer işlemler" ogeler={diger} /></div>
       </header>
-      <div className="tc-yp-suz">
+      {suzgecler.length > 0 && <div className="tc-yp-suz">
         <div role="group" aria-label="Süzgeç" ref={suzgecKutusu} className="tc-yp-cipler">
           {suzgecler.map((s) => (
             <button key={s.k} type="button" aria-pressed={s.k === secili} data-ton={s.n > 0 ? s.ton : undefined} onClick={() => { sec(s.k); }}>
@@ -62,7 +63,7 @@ export function Sayfa<K extends string>({ baslik, o, suzgecler, secili, sec, ara
           ))}
         </div>
         <AramaKutusu className="tc-yp-ara" etiket={araYeri} deger={ara} degistir={araYaz} />
-      </div>
+      </div>}
       <div className="tc-yp-govde" ref={govde}>
         <div className="tc-yp-ana">{children}</div>
         {panel !== null && genis && (
