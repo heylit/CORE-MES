@@ -865,11 +865,15 @@ export const yuzde = yuzdeMetni;
 // 1190: TMI işinde Hatalı girişi hurda sayımına yazılmaz (1188), bu yüzden hatalı adedi ayrı gelir; TMI dışı işte alan yoktur.
 export interface VardiyaOzetGirdisi {
   kisi: string; istasyon: string; cevrim: number; olcumUygun: number; olcumRed: number;
-  cagriSureleri: readonly number[]; cagriAcik: boolean; nedenAdi: (kod: string) => string; hatali?: number | null;
+  cagriSureleri: readonly number[]; cagriAcik: boolean; nedenAdi: (kod: string) => string; hatali?: number | null; sunucu?: SunucuKalitesi;
 }
+// Sunucunun kalite oranı (0-1) ve hurda ile kalite reddinin toplamı (okunmadıysa null): kutudaki kalite başlıktakiyle aynıdır. Karar bekleyen
+// hatalı orana girmez, yanında yazılır. Alan yoksa (sunucusuz ön izleme) kutu kendi sayılarından hesaplar.
+export interface SunucuKalitesi { kalite: number | null; kayip: number | null }
 export interface VardiyaOzeti {
   title: string; machine: string; good: number; scrap: number; best: number | string; std: number | string; mOk: number; mNok: number;
   stopMin: number; stops: number; topReason: string | null; calls: number; callAvg: string; goal: number; headline: string; hatali?: number | null;
+  sunucu?: SunucuKalitesi;
 }
 export function vardiyaOzeti(c: VardiyaHesabi, g: VardiyaOzetGirdisi): VardiyaOzeti {
   const good = c.good;
@@ -882,7 +886,7 @@ export function vardiyaOzeti(c: VardiyaHesabi, g: VardiyaOzetGirdisi): VardiyaOz
     title: `Vardiya özeti · ${g.kisi.split(' ')[0] ?? ''}`, machine: g.istasyon, good, scrap: c.scrap, best: c.best ? Math.round(c.best / 1000) : '—',
     std: g.cevrim || '—', mOk: g.olcumUygun, mNok: g.olcumRed, stopMin: Math.round(c.stopMs / 60000), stops: c.stops,
     topReason: c.topReason ? g.nedenAdi(c.topReason) : null, calls: g.cagriSureleri.length + (g.cagriAcik ? 1 : 0), callAvg: ort,
-    goal: c.expected || Math.max(1, good), headline, ...(g.hatali === undefined ? {} : { hatali: g.hatali }),
+    goal: c.expected || Math.max(1, good), headline, ...(g.hatali === undefined ? {} : { hatali: g.hatali }), ...(g.sunucu === undefined ? {} : { sunucu: g.sunucu }),
   };
 }
 

@@ -1,0 +1,54 @@
+import type { Page } from '@playwright/test';
+import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
+
+// 5251: terminaldeki OEE parçaları asıl sunucudan okunur; örnek paket tarayıcıda uydurulur (ORN- sentetik).
+test.use({ hesap: 'ornek.operator1' });
+
+const OLCU = { planliDk: 450, calismaDk: 390, kullanilabilirlik: 0.8667, performans: 0.923, kalite: 0.8889, oee: 0.7111, saglam: 80, hurda: 10, vardiyasiz: false };
+const DEGERLER = ['71%', '87%', '92%', '89%'];
+const okunan = (page: Page) => page.evaluate(() => [document.querySelector('.tc-ay1-oee-deger')?.textContent, ...[...document.querySelectorAll('.tc-ay1-oee-liste li b')].map((b) => b.textContent)]);
+async function hesaptan(page: Page, ad: string): Promise<void> {
+  await page.getByRole('button', { name: 'Hesap' }).click();
+  await page.getByRole('menuitem', { name: ad }).click();
+}
+async function terminal(page: Page, ac: (yol: string) => Promise<void>): Promise<void> {
+  await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+  await ac('/uretim-terminali');
+}
+
+for (const buyuk of [false, true]) {
+  test(`Analiz paneli sunucunun oranını, süresini ve adedini yazar, taşmaz${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name === 'g1280', 'Analiz paneli dar düzendedir');
+    if (buyuk) await yazi130(page);
+    await page.route('**/api/oee/terminal?*', (r) => r.fulfill({ json: OLCU }));
+    await terminal(page, ac);
+    await hesaptan(page, 'Analiz');
+    await expect.poll(() => okunan(page)).toEqual(DEGERLER);
+    const kutu = page.locator('.tc-ay1-olcut');
+    await expect(kutu.first()).toContainText('10 hurda ve red');
+    // Kutular yarım sütunu doldurur: sayaç göstergesinin dar ölçüsünü almaz.
+    const [k, yer] = [(await kutu.first().boundingBox())!, (await page.locator('.tc-ay1-gostergeler').boundingBox())!];
+    expect(k.width).toBeGreaterThan(yer.width * 0.4);
+    const t = await tasmaOlc(page);
+    expect(t.belge).toBe(0);
+  });
+}
+
+test('panel asıl sunucunun cevabını yazar', async ({ page, ac }, bilgi) => {
+  test.skip(bilgi.project.name === 'g1280', 'Analiz paneli dar düzendedir');
+  await terminal(page, ac);
+  const gelen = page.waitForResponse((r) => r.url().includes('/api/oee/terminal?'));
+  await hesaptan(page, 'Analiz');
+  const c = await gelen;
+  expect(c.status()).toBe(200);
+  const o = await c.json() as typeof OLCU;
+  const yaz = (v: number | null) => (v === null ? '—' : v > 0 && v < 0.005 ? '<1%' : `${String(Math.round(v * 100))}%`);
+  await expect.poll(() => okunan(page)).toEqual([o.oee, o.kullanilabilirlik, o.performans, o.kalite].map(yaz));
+});
+
+test('vardiya özeti aynı oranları yazar', async ({ page, ac }) => {
+  await page.route('**/api/oee/terminal?*', (r) => r.fulfill({ json: OLCU }));
+  await terminal(page, ac);
+  await hesaptan(page, 'Vardiya özeti ve devir');
+  await expect(page.getByRole('dialog')).toContainText('OEE 71% · kullanılabilirlik 87%, performans 92%, kalite 89%.');
+});

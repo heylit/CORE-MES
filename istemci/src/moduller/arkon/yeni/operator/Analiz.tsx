@@ -120,15 +120,15 @@ export function Analiz({ c, sunucu, simdi, duruslar, nedenAdiOku, planliMi }: {
       <div className="tc-ay1-ikili">
         <OeeHalkasi c={c} sunucu={sunucu} />
         <div className="tc-ay1-gostergeler">
-          <div className="tc-ay1-gosterge">
+          <div className="tc-ay1-olcut">
             <span className="tc-ay1-ust-yazi">Vardiya üretimi · bu makine</span><b>{sayi(c.good)}<small>iyi</small></b>
-            <span className="tc-ay1-gosterge-alt" data-durum={fark == null ? undefined : fark >= 0 ? 'calisiyor' : 'durakli'}>
+            <span className="tc-ay1-olcut-alt" data-durum={fark == null ? undefined : fark >= 0 ? 'calisiyor' : 'durakli'}>
               {fark == null ? kayip : `${fark >= 0 ? '▲ ' : '▼ '}Planlı hızın %${Math.abs(Math.round(fark * 100))}${fark >= 0 ? ' üstünde' : ' altında'} · ${kayip}`}
             </span>
           </div>
-          <div className="tc-ay1-gosterge">
+          <div className="tc-ay1-olcut">
             <span className="tc-ay1-ust-yazi">Plansız duruş</span><b>{Math.round(c.stopMs / 60000)}<small>dk</small></b>
-            <span className="tc-ay1-gosterge-alt" data-durum={c.stops ? 'durdu' : undefined}>{c.stops ? `${c.stops} olay${enUzun ? ` · en uzun ${enUzun}` : ''}` : 'Duruş yok'}{planliDk}</span>
+            <span className="tc-ay1-olcut-alt" data-durum={c.stops ? 'durdu' : undefined}>{c.stops ? `${c.stops} olay${enUzun ? ` · en uzun ${enUzun}` : ''}` : 'Duruş yok'}{planliDk}</span>
           </div>
         </div>
       </div>
