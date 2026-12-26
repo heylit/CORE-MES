@@ -305,10 +305,12 @@ export interface KartEylemleri {
   bakilan: string | null; malzeme: (i: number) => { metin: string; ton: 'uyari' | 'tamam' } | null; bekleyen: (i: number) => string | null;
 }
 
-export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, yer, nedenler, makineler, eylemler = null }: {
+export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, yer, nedenler, makineler, eylemler = null, son = null }: {
   isler: readonly Is[]; aktif: number; sec: (i: number) => void; siradaki: string | undefined; onde: string | null;
   kartlar: readonly RefakatKarti[]; kartla: ((i: number, k: RefakatKarti) => void) | null; yer?: (i: number) => IsYeriBilgisi;
   nedenler?: ReadonlyMap<Is, SiraNedeni>; makineler?: MakineGorunumu | undefined; eylemler?: KartEylemleri | null;
+  // Listenin sonunda onunla birlikte kayan parça.
+  son?: ReactNode;
 }) {
   const { acik, biten } = bitenleriAyir(isler);
   const gruplu = makineyeGoreMi(makineler) ? isleriGrupla(isler, (i) => yer?.(i).makine ?? null, makineler) : null;
@@ -395,6 +397,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
             {biten.map(kart)}
           </>
         )}
+        {son}
       </div>
     </section>
   );
