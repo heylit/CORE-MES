@@ -87,3 +87,48 @@ describe('Uygula: akışlı ardıl, uzayan öncülünden önce bitmez (5187)', (
     assert.deepEqual(yer(uygula(basladi.c, 9.25, 'S2'), 'S1.20')[0], 9);
   });
 });
+
+describe('dondurulmuş bölge: süren iş gecikince donuk işler sırayla itilir (5189)', () => {
+  // S1 pazartesi 08:00'de başladı; 2 saatlik iş 4 saat sürüyor (12:00'de bitecek). Arkasında S2 (10:00-12:00) ve S3 (12:00-14:00) donuktur.
+  const tekAdim = (id: string, adet: number, m = 'M1', oncelik = 2): Emir => ({ id, adet, adimlar: [['10', m]], oncelik });
+  const UC = [tekAdim('S1', 2, 'M1', 1), tekAdim('S2', 2), tekAdim('S3', 2, 'M1', 3)];
+  const GEC = { 'S1.10': suruyor('M1', 8, 3, 9, 0, 2, 10) };
+  const durum = (emirler: Emir[], bolge: number, ek: Kayit = {}) => {
+    const c = calisma(emirler, {}, { dondurma: bolge }), ilk = kur(c);
+    return { ilk, c: { ...c, plan: ilk, dataVer: 2, gercek: GEC, ...ek } as Kayit };
+  };
+  const yollar = (c: Kayit, saat = 9): [string, Plan][] => [['Planı kur', kur(c, saat)], ['Uygula S1', uygula(c, saat, 'S1')], ['Uygula hepsi', uygula(c, saat, '*')]];
+  for (const bolge of [8, 3]) {
+    test(`bölge ${String(bolge)} saat: süren işin arkasına sırayla geçerler, bölgeden taşsalar da`, () => {
+      const { ilk, c } = durum(UC, bolge);
+      assert.deepEqual(yerler(ilk, 'S1.10', 'S2.10', 'S3.10'), [[8, 10], [10, 12], [12, 14]]);
+      for (const [ad, p] of yollar(c)) {
+        assert.deepEqual(yerler(p, 'S1.10', 'S2.10', 'S3.10'), [[8, 12], [12, 14], [14, 16]], ad);
+        assert.deepEqual(p.warn.filter((w) => w.txt.includes('üst üste')), [], ad);
+      }
+    });
+  }
+  test('itilen işin öteki makinedeki ardılı da öncülünün arkasına gider', () => {
+    const { ilk, c } = durum([UC[0]!, { id: 'S2', adet: 2, adimlar: [['10', 'M1'], ['20', 'M2', ['10']]] }], 8);
+    assert.deepEqual(yer(ilk, 'S2.20'), [12, 14]);
+    for (const [ad, p] of yollar(c)) assert.deepEqual(yerler(p, 'S2.10', 'S2.20'), [[12, 14], [14, 16]], ad);
+  });
+  test('elle kilitli iş oynamaz; itilen iş araya sığmıyorsa onun arkasına geçer', () => {
+    const { c } = durum(UC, 8, { locks: { 'S3.10': { m: 'M1', S: 13 } } });
+    for (const [ad, p] of yollar(c)) assert.deepEqual(yerler(p, 'S2.10', 'S3.10'), [[15, 17], [13, 15]], ad);
+  });
+  test('itilen iş duruşun üstüne binmez, vardiya sonunda ertesi güne sürer', () => {
+    const { c } = durum(UC, 8, { down: [{ id: 'd1', m: 'M1', from: 12, to: 15, neden: 'ariza' }] });
+    for (const [ad, p] of yollar(c)) assert.deepEqual(yerler(p, 'S2.10', 'S3.10'), [[15, 17], [17, 33]], ad);
+  });
+  test('süren iş erken biterse donuk işler öne çekilmez; bölge 0 iken motor öne çeker', () => {
+    const erken = { gercek: { 'S1.10': suruyor('M1', 8, 0.25, 9, 1, 2, 10) } };
+    const { c } = durum(UC, 8, erken);
+    for (const [ad, p] of yollar(c)) assert.deepEqual(yerler(p, 'S2.10', 'S3.10'), [[10, 12], [12, 14]], ad);
+    assert.deepEqual(yer(kur(durum(UC, 0, erken).c, 9), 'S2.10'), [9.25, 11.25]);
+  });
+  test('çakışmayan makinedeki donuk iş yerinden oynamaz', () => {
+    const { ilk, c } = durum([...UC, tekAdim('S4', 3, 'M2', 1), tekAdim('S5', 3, 'M2', 3)], 8, { gercek: { ...GEC, 'S4.10': suruyor('M2', 8, 2, 9, 1, 3, 11) } });
+    for (const [ad, p] of yollar(c)) assert.deepEqual(yer(p, 'S5.10'), yer(ilk, 'S5.10'), ad);
+  });
+});

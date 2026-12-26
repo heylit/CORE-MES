@@ -43,7 +43,7 @@ function dengeKilit(st, geriyiKaydir = false) {
      ya da önündeki boşluğa yeni iş girerdi (4 saat kuralı). Bölgenin dışına kayan iş ve kilitsiz kalan işin ardılı kilitlenmez, motor dizer.
      Geride iş yoksa kilitler bugünkü yerindedir. Elle kilit ve başlamış iş yerinde kalır, kayan iş onlarla ve birbiriyle çakışmaz. Kayıtlı planı çözen
      hesaplar (lnsDecode) geride işi yerinde tutar; onlarda kaydırılmaz. */
-  if (!geride.size) { for (const r of gecici) st.locks[r.id] = { m: r.m, S: r.S, gecici: 1 }; return st; }
+  if (!geride.size) { for (const r of gecici) st.locks[r.id] = { m: r.m, S: r.S, gecici: 1, donuk: 1 }; return st; }
   /* Kilitli işin bitişi motorun kilit yeridir (kilitYeri: tezgâhın takvimi ve molası dahil); çalışan işin bitişi kayıtlı plandakidir, en az şimdi. */
   const cx = cxAl(), byId = cx.byId, sure = r => Math.max(0, r.C - r.S);
   const ucu = (id, m, t) => { const o = byId[id], k = o && kilitYeri(o, { m, S: t }, cx), r = S.plan.ops[id]; return k ? k.C : t + (r ? sure(r) : 0); };
@@ -61,7 +61,7 @@ function dengeKilit(st, geriyiKaydir = false) {
     if (o) for (const [p] of o.pr) if (bitis[p] != null) t = Math.max(t, bitis[p]);
     for (let k = true; k;) { k = false; const e = ucu(r.id, r.m, t); for (const [s, c] of dolu[m] || []) if (t < c - 1e-9 && e > s + 1e-9) { t = c; k = true; break; } }
     if (t >= b) { serbest.add(r.id); continue; }
-    st.locks[r.id] = { m: r.m, S: t, gecici: 1 };
+    st.locks[r.id] = { m: r.m, S: t, gecici: 1, donuk: 1 };
     ekle(r.id, m, t, ucu(r.id, r.m, t));
   }
   return st;

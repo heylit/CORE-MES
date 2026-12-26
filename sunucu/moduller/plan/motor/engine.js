@@ -1114,6 +1114,42 @@ function bolmesizDerle(st,cx0){
   const pay={...cx0.pencerePaylari,...cx0.otoBolunen};
   return {...cx,kesik:k,pencerePaylari:pay,ops:cx.ops.filter((/** @type {any} */o)=>k[o.id]||(pay[o.id]||[]).some((/** @type {string} */p)=>k[p]))};
 }
+/* 5189: donuk işler (dondurulmuş bölgede yerinde tutulan sabitler ve dengeKilit'in geçici kilitleri; "Uygula"nın yerinde tuttuğu öteki emirler de onlarla itilir), yalnız biri yerinde kalamıyorsa: süren iş
+   uzayıp ya da öndeki donuk iş üstüne bindiyse, ya da öncülü o saatte bitmiyorsa. Hepsi yerinde kalabiliyorsa null. */
+/** @param {Derleme} cx @param {MotorDurumu} st @param {any[]} pins @param {any[]} kilitler @param {Record<string,any>} suren @param {Record<string,number>} surenBitis @returns {Map<string,any>|null} */
+function donukIsler(cx,st,pins,kilitler,suren,surenBitis){
+  const kl=(/** @type {any} */r)=>st.locks[r.id]||{},l=[...pins.filter(r=>r.frz),...kilitler.filter(r=>kl(r).donuk)];if(!l.length)return null;
+  l.push(...kilitler.filter(r=>kl(r).yerinde&&!kl(r).donuk));
+  const yer=new Map([...pins,...kilitler].map(r=>[r.id,r])),son=surenSonu(cx,suren,surenBitis);
+  const bindi=(/** @type {any} */r)=>{if(r.fas)return false;const k=tekIsKaynagi(cx,r.m),b=son[k]>r.S+1e-6;son[k]=Math.max(son[k]||0,r.C);return b;};
+  const kalamaz=(/** @type {any} */r)=>bindi(r)||cx.byId[r.id].pr.some((/** @type {[string,string]} */[p,t])=>{const q=yer.get(p);
+    return q?onculGec(cx,q,t,r):!!r.kilit&&!!cx.byId[p]&&cx.byId[p].c.length>0;});
+  l.sort((a,b)=>a.S-b.S||(a.id<b.id?-1:1));return l.some(kalamaz)?new Map(l.map(r=>[r.id,r])):null;
+}
+/** @param {Derleme} cx @param {Record<string,any>} suren @param {Record<string,number>} surenBitis @returns {Record<string,number>} */
+function surenSonu(cx,suren,surenBitis){/** @type {Record<string,number>} */const son={};for(const m in suren){const k=tekIsKaynagi(cx,m);son[k]=Math.max(son[k]||0,suren[m].C,surenBitis[m]||0);}return son;}
+/* Akışlı ardıl ilk partiyle başlar ama öncülünden önce de bitemez (tMach'ın bitiş kuralı; bir dakika yuvarlama payı). */
+/** @param {Derleme} cx @param {any} q @param {string} t @param {any} r */
+function onculGec(cx,q,t,r){const akisli=t==='o'&&!q.fas,tas=q.fas?0:+cx.A.tasimaSaat||0;return (akisli?q.lot1:q.C)+tas>r.S+1e-6||(akisli&&q.C+tas>r.C+1/60+1e-6);}
+/* Donuk işler başlangıç sırasıyla konur. Yerinde kalabilen oynamaz; kalamayan kendi tezgâhında, sırası bozulmadan, süren işin, öndeki donuk
+   işin ve öncülünün arkasındaki ilk uygun ana geçer (elle kilidin ve duruşun üstüne binmez; kişi, ayarcı ve aparat ötekiler gibi aranır).
+   Öncülü henüz yerleşmemiş ya da yeri bulunamayan iş serbest kalır, motor dizer. */
+/** @param {Derleme} cx @param {any} ctx @param {Map<string,any>} donuk @param {Record<string,any>} suren @param {Record<string,number>} surenBitis @param {any} opt */
+function donuklariIt(cx,ctx,donuk,suren,surenBitis,opt){
+  const son=surenSonu(cx,suren,surenBitis);/** @type {Record<string,string>} */const on={};for(const m in suren)on[tekIsKaynagi(cx,m)]=suren[m].id;
+  const birak=new Set();let itildi=false;
+  for(const r of donuk.values()){const o=cx.byId[r.id],k=tekIsKaynagi(cx,r.m),M=cx.M[r.m];
+    if(o.pr.some((/** @type {[string,string]} */[p])=>birak.has(p)||(!!r.kilit&&!ctx.P[p]&&!!cx.byId[p]&&cx.byId[p].c.length>0))){birak.add(r.id);continue;}
+    const sirada=!r.fas&&son[k]>r.S+1e-6;let y=r;
+    if(sirada||o.pr.some((/** @type {[string,string]} */[p,t])=>ctx.P[p]&&onculGec(cx,ctx.P[p],t,r))||(itildi&&!r.fas&&checkUse(cx,ctx.u,M,r,o.aparat,o))){
+      const c=[...o.c,...(o.elleAday||[])].find(x=>x.m===r.m),b=c&&predBound(o,cx,{...ctx,eksikli:true});
+      if(b){const once=b.s;b.s=Math.max(b.s,r.S,r.fas?-Infinity:son[k]||-Infinity);if(b.s>once+1e-9)b.why=sirada&&b.s===son[k]?{t:'tezgah',r:on[k]}:r.why;}
+      const z=b&&(c.fas?tFason(o,c,cx,ctx,b):tMach(o,c,cx,ctx,b));
+      if(!z){birak.add(r.id);continue;}
+      y={...z,pin:1,...(r.kilit?{kilit:1}:{frz:1})};itildi=true;}
+    if(!y.fas){son[k]=Math.max(son[k]||0,y.C);on[k]=y.id;}
+    if(!y.fas&&(y.kilit||opt.yerTut))kilitKoy(cx,ctx,y);else commit(cx,ctx,y);}
+}
 /** @param {MotorDurumu} [st] @param {any} [mode] @param {any} [base] @param {any} [opt] */
 function schedule(st,mode,base,opt={}){
   /* 3793: tek kaynağa düştüğü için bölünmeyen adım (st.tekPay) eski derlemede hâlâ paylıysa yeniden derlenir */
@@ -1184,10 +1220,6 @@ function schedule(st,mode,base,opt={}){
       const M=cx.M[m],y=M&&kilitYeri(cx.byId[kr.id],{m,S:openAt(kr.su>0?M.sw:M.rw,son)},cx);if(!y)break;
       y.why={t:'kilit-kaydi',r:on,o:kr.S};kilitler[i]=y;son=y.C;on=y.id;}
     if(son>s.C+1e-9)surenBitis[m]=Math.max(surenBitis[m]||0,son);}
-  /* Süren iş uzayınca (yenilenen süre, yeni duruş) aynı tezgâhta arkasındaki donuk işin üstüne biner. Tezgâhtaki iş yerinde kalır;
-     başlamamış donuk iş sabit bırakılmaz, onun arkasına yeniden dizilir. Yoksa çakışmayı onaran hesap süren işi yerinden atar. İş sabitler
-     arasından da çıkar: aşağıdaki kural (B-2499-7) öncülü eski yerinde hazır görmesin, donuk ardılı da onunla birlikte serbest kalsın. */
-  for(let i=pins.length-1;i>=0;i--){const r=pins[i];if(r.frz&&surenBitis[r.m]>r.S+1e-6){gecmis.add(r.id);pins.splice(i,1);}}
   /* B-2499-7: başvuru planından sabitlenen (geçmişte kalmış ya da donuk) iş öncülü o saatte hazır değilse olmuş sayılamaz: öncülü başlamış
      ve hâlâ sürüyorsa ya da öncülü bu yüzden yeniden diziliyorsa sabit bırakılmaz, yeniden dizilir. Öncülü hiç sabitlenmemişse (sunucu
      kuyruğunda olmayan adım "şimdi bitti" diye tabana girer, plan-girdisi) dokunulmaz. Yoksa başlamış emrin sonraki adımları eski
@@ -1196,12 +1228,14 @@ function schedule(st,mode,base,opt={}){
   {const yer={},dus=new Set(gecmis);for(const r of pins)yer[r.id]=r;for(const r of kilitler)yer[r.id]=r;
     for(let deg=true;deg;){deg=false;for(const id in yer){const r=yer[id];if(r.act||r.kilit)continue;const o=cx.byId[id];if(!o)continue;
       for(const [p,t] of o.pr){const q=yer[p];
-        if(q?!((t==='o'&&!q.fas?q.lot1:q.C)<=r.S+1e-6):dus.has(p)){delete yer[id];dus.add(id);deg=true;break;}}}}
+        if(q?!r.frz&&!((t==='o'&&!q.fas?q.lot1:q.C)<=r.S+1e-6):dus.has(p)){delete yer[id];dus.add(id);deg=true;break;}}}}
     for(let i=pins.length-1;i>=0;i--)if(dus.has(pins[i].id))pins.splice(i,1);}
   /* 3301-4: yerTut kipinde (teklif denemesi, plan dondurulmuş) donuk tezgâh işi kilit gibi yer tutar: tezgâhın boş anını ilerletmez, yeni iş
      aradaki ilk boşluğa sığar. Yoksa yeni iş tezgâhtaki en geç işin arkasına düşer (ileri tarihli tek iş teklifi haftalarca öteler). */
-  pins.sort((a,b)=>a.S-b.S).forEach(r=>{if(opt.yerTut&&r.frz&&!r.fas)kilitKoy(cx,ctx,r);else commit(cx,ctx,r);});
-  kilitler.forEach(r=>kilitKoy(cx,ctx,r));
+  const donuk=donukIsler(cx,st,pins,kilitler,suren,surenBitis),oteki=(/** @type {any} */r)=>!donuk||!donuk.has(r.id);
+  pins.sort((a,b)=>a.S-b.S).filter(oteki).forEach(r=>{if(opt.yerTut&&r.frz&&!r.fas)kilitKoy(cx,ctx,r);else commit(cx,ctx,r);});
+  kilitler.filter(oteki).forEach(r=>kilitKoy(cx,ctx,r));
+  if(donuk)donuklariIt(cx,ctx,donuk,suren,surenBitis,opt);
   /* sunucu (669 a): yeri sabit iş tam saatinde durur, tezgâhın boş anını ilerletmez (kilit gibi); ardılı bitişini bekler */
   for(const id in st.sabitYer||{}){const a=st.sabitYer[id];if(ctx.P[id]||!cx.byId[id]||!cx.M[a.m])continue;
     kilitKoy(cx,ctx,{id,job:cx.byId[id].job,m:a.m,S:a.S,Su:a.S,C:a.C,lot1:a.lot1!=null?Math.min(a.C,a.lot1):a.C,su:0,run:a.C-a.S,pin:1,kilit:1,why:{t:'sabit'}});}
