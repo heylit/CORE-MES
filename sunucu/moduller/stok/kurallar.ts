@@ -1967,6 +1967,7 @@ export function mirasEksigi(g: MirasHali & { oncekiIstenen: bigint }): bigint {
   return sifirdan(girmeyen - (g.oncekiIstenen - cekilen));
 }
 export const mirasCekileni = (g: MirasHali): bigint => mirasHareketi(g).cekilen;
+export const mirasGirmeyeni = (g: MirasHali): bigint => mirasHareketi(g).girmeyen;
 // 5152: sayılanın stoktan çekmiş olması gereken miktar. Öncülün hiç bırakmadığı (elle verilenle yapılmış) parça aranmaz.
 export const mirastanCekilecek = (g: MirasHali, istenen: bigint): bigint => sifirdan(istenen - sifirdan(mirasHareketi(g).girmeyen));
 // 5152: azalışta geri verilen pay, düşülenin kalan sayımın gerektirdiğini aşan kadarıdır: hiç düşülmemiş parça geri gelmez.

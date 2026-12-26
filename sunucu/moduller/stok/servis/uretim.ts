@@ -28,7 +28,7 @@ import type { AcikAdimKalani, ParcaninAdimi } from '../../uretim-emirleri/disari
 import type { RezerveSecimi } from '../kurallar.ts';
 import {
   binde, bindenMetin, cikisOnerisi, stoklanirMi, partiSec, ihtiyacToplami, kalanSarf, tamamlamaEngeli, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, istekAcilisDurumu, sayimArtisPlani, sayimAzalisPlani, LOT_PARCASI_YERINDE_DEGIL,
-  birimTopla, istekliTeslimEngeli, istegeKalan, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar, bolunmePayi, eksilenAdet, hurdaDahaCok, hurdaliIhtiyac, hurdayiCevir, type OncekiHurda, yuvarlamaPayi, tekSeferdekiMiktar, gelenBirimi, isMalzemesiYeterli, istenecekGirdi, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, oranliGirdi, type GelenOrani, type ReceteGirdisi, type MirasParca, type PlanMirasi, mirasEksigi, mirasGeriPayi, enAzGeriPayi, type MirasHali, mirastanCekilecek, mirasCekileni, mirasEksigiUyarisi, parcaMirasi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
+  birimTopla, istekliTeslimEngeli, istegeKalan, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar, bolunmePayi, eksilenAdet, hurdaDahaCok, hurdaliIhtiyac, hurdayiCevir, type OncekiHurda, yuvarlamaPayi, tekSeferdekiMiktar, gelenBirimi, isMalzemesiYeterli, istenecekGirdi, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, oranliGirdi, type GelenOrani, type ReceteGirdisi, type MirasParca, type PlanMirasi, mirasEksigi, mirasGeriPayi, enAzGeriPayi, type MirasHali, mirastanCekilecek, mirasCekileni, mirasGirmeyeni, mirasEksigiUyarisi, parcaMirasi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
   rezerveSiniri, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, type RedKaydi, havuzAkisi, istasyondanBeklenen, statuAkisi, type ElleVerilen, type HavuzAkisi, enKotuKalite, kaliteSirasi, girdiSec, satirBasinaTek, kendiHaldenHurda, kapaliIsIletisi, gelecekHamPayi, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, KARTSIZ_BASLATMA, baslatmaKartiEngeli, baslatmaEksikUyarisi,
   rezerveSecimi, reddenAlinabilir, kolEksisiUstten, sahipsizStatuluHesapla, refakatEtiketi, ayrilanEngeli, ayrilanSiniri, konumdakiPay, ayrilanUyarisi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli, kartFazlaNotu, kartPayliSatir, fazlaCikislar, kalanSarfi,
   hangiLotla, iptalKartIletisi, planaSayilirMi, EMIR_BITTI_NEDENI, BITIS_GERI_ALINDI_NEDENI, BOSTA_KALMADI_NEDENI,
@@ -1835,6 +1835,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
         const kararlar: KararBorclari = parca !== undefined || g.isEmriId === null || bilgi === null ? { adet: 0n, bekleyen: 0n, borclar: [] }
           : await kararBorclari(db, { ...hurda, isEmriId: g.isEmriId }, { opNo: bilgi.opNo, isEmriId: g.isEmriId, saglam: onceki, azalan: -fark });
         const { adet: borcAdedi, borclar } = kararlar;
+        const kabuller = borclar.length === 0 || bilgi === null ? kararsiz : await kararKabulleri(db, y, plan, borclar, { opNo: bilgi.opNo, isEmriId: g.isEmriId, saglam: onceki, azalan: -fark });
         const kararDuzeltmeleri: { b: KararBorcu; adet: bigint; duzeltme: HurdaDuzeltmesi }[] = [];
         let kalanBorc = duzeltme === null ? borcAdedi : 0n;
         for (const b of borclar) {
@@ -1843,7 +1844,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
           if (yerine !== null) { kararDuzeltmeleri.push({ b, adet, duzeltme: yerine }); kalanBorc -= adet; }
         }
         const kendiLotu = duzeltme === null || kart.yalniz === true ? {} : { kart: { ...kart, partiler: [...duzeltme.partiler, ...kart.partiler], once: [...duzeltme.partiler, ...(kart.once ?? kart.partiler)] } };
-        const gelenler = await uretimAdiminiGeriAl(db, { ...y, ...kendiLotu }, plan, z, { adet: -fark, kalan: onceki, durdurmaz: g.ayrilanDurdurmaz === true }, kararlar);
+        const gelenler = await uretimAdiminiGeriAl(db, { ...y, ...kendiLotu }, plan, z, { adet: -fark, kalan: onceki, durdurmaz: g.ayrilanDurdurmaz === true }, kararlar, kabuller);
         for (const [m, eksik] of duzeltme?.eksikler ?? []) {
           const gelen = gelenler.get(m) ?? 0n;
           if (gelen > 0n) duzeltme!.miktarlar.set(m, (duzeltme!.miktarlar.get(m) ?? 0n) + (gelen < eksik ? gelen : eksik));
@@ -1853,6 +1854,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
           // Yerine konan kadarı düşer: varsa eksiği hurda girilirken bildirilmiştir, azaltmada yinelenmez.
           await hurdayiYaz(db, { ...hurda, fark: bindenMetin(sayilan < azalan ? sayilan : azalan) }, { ...duzeltme, asama: 'yaz' });
         }
+        for (const [m, borc] of kabuller.borc) gelenler.set(m, enAzi(gelenler.get(m) ?? 0n, borc));
         for (const { b, adet, duzeltme: k } of kararDuzeltmeleri) {
           for (const [m, eksik] of k.eksikler) {
             const gelen = gelenler.get(m) ?? 0n, pay = gelen < eksik ? gelen : eksik;
@@ -2879,7 +2881,9 @@ function planMahsubu(db: Db, y: UretimYazimi, plan: UretimAdimPlani, z: ElleZinc
 }
 // Zincir mirasında öncül adımın bıraktığı ve bu adımın çektiği.
 async function mirasHali(db: Db, y: UretimYazimi, malzemeId: number, statuId: number, hedefStatuId: number | null, miras: PlanMirasi): Promise<MirasHali> {
-  const emirler = [y.uretimEmriId, ...await emrinBirlesmisKollari(db, y.uretimEmriId)];
+  return emirlerinMirasi(db, [y.uretimEmriId, ...await emrinBirlesmisKollari(db, y.uretimEmriId)], malzemeId, statuId, hedefStatuId, miras);
+}
+async function emirlerinMirasi(db: Db, emirler: readonly number[], malzemeId: number, statuId: number, hedefStatuId: number | null, miras: PlanMirasi): Promise<MirasHali> {
   const akis = (await sorgular.emrinHavuzAkisi(db, emirler, malzemeId)).map((a) => ({ ...a, miktar: binde(a.miktar) }));
   const sayilan = [...(await adimSayilanlari(db, emirler, miras.opNo)).values()].reduce((x, s) => x + s.saglam, 0n);
   return { beklenen: adetMiktari(sayilan, miras.miktar, miras.bolen), akis, statuId, hedefStatuId };
@@ -2903,17 +2907,69 @@ async function kalanSayilan(db: Db, isler: readonly number[], d: MirasDuzeltmesi
   return [...l.values()].reduce((t, s) => ({ saglam: t.saglam + s.saglam, hurda: t.hurda + s.hurda }), { saglam: 0n, hurda: 0n });
 }
 // 5174: üst işte elle verilenle yapılmış parçayı azalan sayım bırakınca onu öteki sayım kullanır; o sayımın bunun yerine yazdığı açık eksi kapanır.
-async function mirasFazlasiniKapat(db: Db, y: UretimYazimi, plan: UretimAdimPlani, d: MirasDuzeltmesi): Promise<void> {
+async function mirasFazlasiniKapat(db: Db, y: UretimYazimi, plan: UretimAdimPlani, d: MirasDuzeltmesi, kabuller: KararKabulleri = kararsiz): Promise<void> {
   const cevirme = plan.cevirme === null ? [] : [{ ...plan.cevirme, statuId: plan.cevirme.kaynakStatuId }];
   for (const k of [...plan.sarflar.map((s) => ({ ...s, hedefStatuId: null })), ...cevirme]) {
     const { miras } = k;
     if (miras?.tur !== 'zincir' || k.statuId === null) continue;
     const aile = [y.uretimEmriId, ...await emrinBirlesmisKollari(db, y.uretimEmriId)];
     const kalan = await kalanSayilan(db, aile, d);
-    const hali = await mirasHali(db, y, k.malzemeId, k.statuId, k.hedefStatuId, miras);
+    const hali = kabuldenSonra(await mirasHali(db, y, k.malzemeId, k.statuId, k.hedefStatuId, miras), kabuller);
     const asan = enAzGeriPayi(mirasCekileni(hali), mirasCekileni(hali), mirastanCekilecek(hali, birikimliMiktar(kalan.saglam + kalan.hurda, 0n, miras.miktar, miras.bolen, miras.oran)));
     await acikEksiyiGeriAl(db, y, { malzemeId: k.malzemeId, havuz: k.statuId, hedef: k.hedefStatuId, aile }, asan);
   }
+}
+// 5274: üst işte elle verilenle yapılmış parçadan, işe katılmamış kolların kararının kullandığı (düşülmemiş eksiği). O pay işin kalan sayımının
+// değildir: iki kez sayılırsa geri alma fazla parça döndürür. kullanilan: geldiği hâl başına. borc: eksiğin onu aşanı, kart başına; yalnız o
+// kadarı dönen parçadan karara verilir.
+interface KararKabulleri { kullanilan: ReadonlyMap<number, bigint>; borc: ReadonlyMap<number, bigint> }
+const kararsiz: KararKabulleri = { kullanilan: new Map(), borc: new Map() };
+const sifirdan = (x: bigint): bigint => (x > 0n ? x : 0n);
+const enAzi = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+const kabuldenSonra = (h: MirasHali, { kullanilan }: KararKabulleri): MirasHali => ({ ...h, beklenen: h.beklenen - (kullanilan.get(h.statuId) ?? 0n) });
+// Öteki partilerin elle verilen payından artan: parçasını bütünüyle stoktan almış, sayılacak parçası da kalmamış partinin payı kullanılmamıştır.
+// Kararın eksiği önce ondandır.
+async function kardeslerinArtani(
+  db: Db, y: UretimYazimi, k: { malzemeId: number; statuId: number; hedefStatuId: number | null; miras: PlanMirasi }, opNo: number, miktari: (adet: bigint) => bigint,
+): Promise<bigint> {
+  const kendi = new Set([y.uretimEmriId, ...(await parcayiUsttenAlanKollar(db, y.uretimEmriId, false)).map((u) => u.emirId)]);
+  const kardesler = (await bolunmeAilesi(db, y.uretimEmriId)).filter((e) => !kendi.has(e.emirId) && !kendi.has(e.birimId)).map((e) => e.emirId);
+  if (kardesler.length === 0) return 0n;
+  const hali = await emirlerinMirasi(db, kardesler, k.malzemeId, k.statuId, k.hedefStatuId, k.miras);
+  const adet = async (op: number, hurdayla: boolean): Promise<bigint> => [...(await adimSayilanlari(db, kardesler, op)).values()].reduce((t, s) => t + s.saglam + (hurdayla ? s.hurda : 0n), 0n);
+  const sayilan = await adet(opNo, true), gelecek = sifirdan(await adet(k.miras.opNo, false) - sayilan);
+  const artan = mirasGirmeyeni(hali) - sifirdan(miktari(sayilan) - mirasCekileni(hali)) - miktari(gelecek);
+  return artan > 5n ? artan : 0n;
+}
+async function kararKabulleri(db: Db, y: UretimYazimi, plan: UretimAdimPlani, borclar: readonly KararBorcu[], d: MirasDuzeltmesi): Promise<KararKabulleri> {
+  const birim = await birimi(db, y.uretimEmriId);
+  const kendi = await kalanSayilan(db, birim, d);
+  const c = plan.cevirme;
+  const kalemler = [...plan.sarflar.map((s) => ({ ...s, cevirme: null })), ...(c === null ? [] : [{ ...c, statuId: c.kaynakStatuId, cevirme: c }])];
+  const kullanilan = new Map<number, bigint>(), borc = new Map<number, bigint>();
+  for (const { malzemeId, statuId, miras, cevirme } of kalemler) {
+    if (miras?.tur !== 'zincir' || statuId === null) continue;
+    const oteki = new Set(kalemler.filter((k) => k.malzemeId === malzemeId && k.statuId !== statuId).map((k) => k.statuId));
+    // Kararların istediği, kalan sayımın üstüne birikimli bulunur: ayrı ayrı yukarı yuvarlanırsa binde bir fazla istenirdi.
+    const miktari = (adet: bigint): bigint => birikimliMiktar(adet, 0n, miras.miktar, miras.bolen, miras.oran);
+    let eksik = 0n, sayilan = kendi.saglam + kendi.hurda;
+    for (const { sayim, saglam, hurda } of borclar) {
+      if (sayim.isEmriId === null || birim.includes(sayim.uretimEmriId)) continue;
+      const cikislar = [...(await sorgular.geriAlinmamisSarflar(db, sayim.uretimEmriId, malzemeId)).filter((h) => h.isEmriId === sayim.isEmriId),
+        ...await sorgular.geriAlinmamisHurdaCikislari(db, sayim.uretimEmriId, sayim.isEmriId, malzemeId, HURDA_ACIKLAMASI)];
+      const cekilen = cikisToplami(cikislar.filter((h) => !oteki.has(h.statuId))) + (cevirme === null ? 0n : await netCevrilen(db, [sayim.uretimEmriId], cevirme));
+      // Sayım başka sırada yuvarlanmışsa bir binde oynar; o fark eksik değildir.
+      const acik = miktari(sayilan + saglam + hurda) - miktari(sayilan) - cekilen;
+      if (acik > 1n) eksik += acik;
+      sayilan += saglam + hurda;
+    }
+    const hedefStatuId = cevirme === null ? null : cevirme.hedefStatuId;
+    if (eksik > 0n) eksik = sifirdan(eksik - await kardeslerinArtani(db, y, { malzemeId, statuId, hedefStatuId, miras }, await duzeltilenOp(db, d), miktari));
+    const kabul = eksik <= 5n ? 0n : enAzi(eksik, sifirdan(mirasGirmeyeni(await mirasHali(db, y, malzemeId, statuId, hedefStatuId, miras))));
+    kullanilan.set(statuId, kabul);
+    borc.set(malzemeId, (borc.get(malzemeId) ?? 0n) + eksik - kabul);
+  }
+  return { kullanilan, borc };
 }
 // miktar: bu yazımın istediği.
 type YazilanKalem = MirasKalemi & { miktar: bigint };
@@ -2929,12 +2985,12 @@ async function adimSayisi(db: Db, uretimEmriId: number, d: MirasDuzeltmesi): Pro
 }
 // gereken: kalan sağlamın çekmiş olması gereken miktar. fazla: düzeltmeden önce işin adedini (hurda dahil) aşan sayının miktarı; yalnız o
 // kadarı hiç düşülmemiş sayılır. Fazlası olmayan eksik, parçası eski kuralla düşülmemiş sayımdandır: son sayımların çektiği geri verilir (K15).
-async function mirasHesabi(db: Db, y: UretimYazimi, k: MirasKalemi, emirler: readonly number[], d: MirasDuzeltmesi): Promise<{ gereken: bigint; fazla: bigint }> {
+async function mirasHesabi(db: Db, y: UretimYazimi, k: MirasKalemi, emirler: readonly number[], d: MirasDuzeltmesi, kabuller: KararKabulleri = kararsiz): Promise<{ gereken: bigint; fazla: bigint }> {
   const miras = k.miras!;
   const miktari = (adet: bigint): bigint => birikimliMiktar(adet, 0n, miras.miktar, miras.bolen, miras.oran);
   const kendi = await kalanSayilan(db, emirler, d);
   const gereken = miras.tur !== 'zincir' || k.statuId === null ? miktari(kendi.saglam)
-    : mirastanCekilecek(await mirasHali(db, y, k.malzemeId, k.statuId, k.hedefStatuId, miras), miktari(kendi.saglam));
+    : mirastanCekilecek(kabuldenSonra(await mirasHali(db, y, k.malzemeId, k.statuId, k.hedefStatuId, miras), kabuller), miktari(kendi.saglam));
   const { butunu, hedef } = await adimSayisi(db, y.uretimEmriId, d);
   const fazla = miktari(butunu.saglam + butunu.hurda + d.azalan) - miktari(hedef);
   return { gereken, fazla: fazla > 0n ? fazla : 0n };
@@ -3302,7 +3358,7 @@ async function kararlarinPayi(db: Db, y: UretimYazimi, { bekleyen, borclar }: Ka
 // en son sarflar en yenisinden geri alınır.
 // 4235: havuz hesabı olan taşınanda yalnız mahsup edilmemiş pay geri verilir (havuzGeriPayi); mahsup edilen pay için hareket yazılmamıştır.
 // Döner: girdilerin kart başına geri gelen miktarı.
-async function uretimAdiminiGeriAl(db: Db, y: UretimYazimi, plan: UretimAdimPlani, z: ElleZinciri | null = null, azalis: Azalis | null = null, kararlar: KararBorclari = { adet: 0n, bekleyen: 0n, borclar: [] }): Promise<Map<number, bigint>> {
+async function uretimAdiminiGeriAl(db: Db, y: UretimYazimi, plan: UretimAdimPlani, z: ElleZinciri | null = null, azalis: Azalis | null = null, kararlar: KararBorclari = { adet: 0n, bekleyen: 0n, borclar: [] }, kabuller: KararKabulleri = kararsiz): Promise<Map<number, bigint>> {
   const gelenler = new Map<number, bigint>();
   if (plan.giris !== null) {
     const malzemeId = plan.giris.malzemeId ?? y.malzemeId;
@@ -3323,9 +3379,10 @@ async function uretimAdiminiGeriAl(db: Db, y: UretimYazimi, plan: UretimAdimPlan
   const d: MirasDuzeltmesi = {
     opNo: plan.sayim?.opNo ?? 0, isEmriId: parca === undefined ? y.isEmriId ?? null : parca.uretimEmriId === y.uretimEmriId ? parca.isEmriId : null, saglam: plan.sayim?.onceki ?? 0n, azalan: plan.sayim?.adet ?? 0n,
   };
-  const mirasGerisi = async (k: MirasKalemi, emirler: readonly number[], istenen: bigint, cekilen: bigint): Promise<bigint> => {
-    const { gereken, fazla } = await mirasHesabi(db, y, k, emirler, d);
-    return mirasGeriPayi(istenen, cekilen, gereken, fazla);
+  // Kararların payı araya girince kalan sayımın yuvarlaması bir binde oynar: artan kırıntı da döner.
+  const geriPayi = (istenen: bigint, cekilen: bigint, { gereken, fazla }: { gereken: bigint; fazla: bigint }): bigint => {
+    const geri = mirasGeriPayi(istenen, cekilen, gereken, fazla);
+    return kabuller.kullanilan.size > 0 && cekilen - gereken === geri + 1n ? geri + 1n : geri;
   };
   const cevirmeTabani = async (t: NonNullable<UretimAdimPlani['cevirme']>): Promise<bigint> => {
     if (t.miras !== undefined) return 0n;
@@ -3335,7 +3392,8 @@ async function uretimAdiminiGeriAl(db: Db, y: UretimYazimi, plan: UretimAdimPlan
   const c = tam === null ? null : { ...tam, miktar: tam.miktar - await mahsup({ malzemeId: tam.malzemeId, statuId: tam.kaynakStatuId, miktar: tam.miktar, tasinan: true, enCok: tam.miktar - await cevirmeTabani(tam) }) };
   if (c?.miras !== undefined && c.miktar > 0n) {
     const emirler = [y.uretimEmriId, ...await emrinBirlesmisKollari(db, y.uretimEmriId)];
-    c.miktar = await mirasGerisi({ ...c, statuId: c.kaynakStatuId }, emirler, c.miktar, await netCevrilen(db, emirler, c));
+    const hesap = await mirasHesabi(db, y, { ...c, statuId: c.kaynakStatuId }, emirler, d, kabuller);
+    c.miktar = geriPayi(c.miktar, await netCevrilen(db, emirler, c), hesap);
   }
   const kalanIstegi = async (miktar: bigint): Promise<bigint> => {
     const { saglam, hurda } = await kalanSayilan(db, [y.uretimEmriId], d);
@@ -3357,10 +3415,12 @@ async function uretimAdiminiGeriAl(db: Db, y: UretimYazimi, plan: UretimAdimPlan
       : enAzGeriPayi(s.miktar, cikisToplami((await sorgular.geriAlinmamisSarflar(db, y.uretimEmriId, s.malzemeId)).filter((h) => h.statuId === s.statuId && h.isEmriId === y.isEmriId)), kalanSarfi(s.miktar, plan.sayim));
     const geri = s.miktar - await mahsup({ ...s, enCok: s.miktar - enAz });
     if (plan.sayim?.dalli === true) {
-      const cekilen = s.miras === undefined ? 0n : cikisToplami((await sorgular.geriAlinmamisSarflar(db, y.uretimEmriId, s.malzemeId)).filter((h) => h.statuId === s.statuId));
+      const gereken = kalanSarfi(s.miktar, plan.sayim);
+      if (s.miras === undefined || geri <= 0n) { istekler.push({ malzemeId: s.malzemeId, statuId: s.statuId, miktar: geri, gereken }); continue; }
+      const cekilen = cikisToplami((await sorgular.geriAlinmamisSarflar(db, y.uretimEmriId, s.malzemeId)).filter((h) => h.statuId === s.statuId));
+      const hesap = await mirasHesabi(db, y, { ...s, hedefStatuId: null }, [y.uretimEmriId], d, kabuller);
       istekler.push({
-        malzemeId: s.malzemeId, statuId: s.statuId, miktar: geri, gereken: kalanSarfi(s.miktar, plan.sayim),
-        ...(s.miras === undefined || geri <= 0n ? {} : { enCok: await mirasGerisi({ ...s, hedefStatuId: null }, [y.uretimEmriId], geri, cekilen) }),
+        malzemeId: s.malzemeId, statuId: s.statuId, miktar: geri, gereken: gereken > hesap.gereken ? gereken : hesap.gereken, enCok: geriPayi(geri, cekilen, hesap),
       });
       continue;
     }
@@ -3379,7 +3439,7 @@ async function uretimAdiminiGeriAl(db: Db, y: UretimYazimi, plan: UretimAdimPlan
     const yer: GeriYeri = { malzemeId: s.malzemeId, havuz: s.statuId, hedef: 'tuketim', aile: await birimi(db, y.uretimEmriId), gereken: 0n, asan: () => Promise.resolve(asan) };
     gelenler.set(s.malzemeId, (gelenler.get(s.malzemeId) ?? 0n) + await bosaCikaniGeriAl(db, y, yer, y.isEmriId, kalan));
   }
-  await mirasFazlasiniKapat(db, y, plan, d);
+  await mirasFazlasiniKapat(db, y, plan, d, kabuller);
   return gelenler;
 }
 
@@ -4044,8 +4104,8 @@ export async function ustPayiniGecir(
   // İşe katılan parti ayrılanını da ona bırakmıştır: kararı sonradan verilen hatalının parçası katıldığı işin adına durur (5206).
   const katildigi = [...(await emirlerinKatildigi(db, (await parcayiBirakanEmirler(db, g.uretimEmriId)).filter((id) => id !== g.uretimEmriId))).values()].map((k) => k.emirId);
   const partininUstleri = [...new Set([...ustEmirler, ...katildigi])].filter((id) => id !== parti && id !== g.uretimEmriId);
-  if (partininUstleri.length === 0) return;
   const ustler = parti === g.uretimEmriId ? partininUstleri : [parti, ...partininUstleri];
+  if (ustler.length === 0) return;
   const kol = await uretimEmriOzeti(db, g.uretimEmriId);
   if (kol === null) return;
   await ustPayiKilidi(db, g.uretimEmriId, ustler);
