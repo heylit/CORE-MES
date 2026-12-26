@@ -7,6 +7,7 @@ import { DurumKutusu, Kart, Rozet, type Sutun } from '../../ortak/arayuz/index.t
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
+import { IsStokFarklari } from './IsStokFarklari.tsx';
 import { hataMetni } from './ortak.tsx';
 import { StokIzgarasi, type StokGorunumleri } from './StokIzgarasi.tsx';
 import './stok.css';
@@ -21,7 +22,7 @@ export function DefterFarklari({ gorunumler }: { gorunumler: StokGorunumleri }) 
   const liste = useQuery({ queryKey: anahtarlar.liste('defter-farklari', {}), queryFn: () => api.get<DefterFarklariCevabi>('/stok/defter-farklari') });
   if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (liste.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(liste.error)} yenile={() => void liste.refetch()} />;
-  const { karsilastirma, farklar } = liste.data;
+  const { isler, karsilastirma, farklar } = liste.data;
   const sutunlar: Sutun<DefterFarki>[] = [
     { anahtar: 'konum', baslik: 'Konum', mono: true, sabit: 'sol', hucre: (f) => <Link to={`/stok/konumlar/${f.konumId}`}>{f.konumKod ?? `Konum ${f.konumId}`}</Link>, csv: (f) => f.konumKod ?? `Konum ${f.konumId}` },
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, hucre: (f) => <Link to={`/stok/malzemeler/${f.malzemeId}`}>{f.malzemeAd ?? `Kart ${f.malzemeId}`}</Link>, csv: (f) => f.malzemeAd ?? `Kart ${f.malzemeId}` },
@@ -33,12 +34,15 @@ export function DefterFarklari({ gorunumler }: { gorunumler: StokGorunumleri }) 
     { anahtar: 'fark', baslik: 'Fark', hizala: 'sag', hucre: (f) => <strong>{farkMetni(f)}</strong> },
   ];
   return (
-    <Kart baslik={karsilastirma === null ? 'Henüz karşılaştırma yapılmadı' : `Son karşılaştırma · ${zamanMetni(karsilastirma.zaman)}`}>
-      {karsilastirma !== null && (karsilastirma.farkSayisi === 0
-        ? <Rozet ton="tamam">Bakiye defterle tutuyor</Rozet>
-        : <Rozet ton="uyari">{`${karsilastirma.farkSayisi} eksende fark var`}</Rozet>)}
-      <StokIzgarasi anahtar="stok:defter-farklari" etiket="Bakiye ve defter farkları" sutunlar={sutunlar} satirlar={farklar} satirAnahtari={(f) => `${f.malzemeId}-${f.konumId}-${f.partiId ?? 0}-${f.statuId ?? 0}-${f.kaliteDurumu}`}
-        bosMesaj={karsilastirma === null ? 'İlk karşılaştırma gece yapılacak.' : 'Fark yok.'} gorunumler={gorunumler} />
-    </Kart>
+    <>
+      <Kart baslik={karsilastirma === null ? 'Henüz karşılaştırma yapılmadı' : `Son karşılaştırma · ${zamanMetni(karsilastirma.zaman)}`}>
+        {karsilastirma !== null && (karsilastirma.farkSayisi === 0
+          ? <Rozet ton="tamam">Bakiye defterle tutuyor</Rozet>
+          : <Rozet ton="uyari">{`${karsilastirma.farkSayisi} eksende fark var`}</Rozet>)}
+        <StokIzgarasi anahtar="stok:defter-farklari" etiket="Bakiye ve defter farkları" sutunlar={sutunlar} satirlar={farklar} satirAnahtari={(f) => `${f.malzemeId}-${f.konumId}-${f.partiId ?? 0}-${f.statuId ?? 0}-${f.kaliteDurumu}`}
+          bosMesaj={karsilastirma === null ? 'İlk karşılaştırma gece yapılacak.' : 'Fark yok.'} gorunumler={gorunumler} />
+      </Kart>
+      {isler !== null && <IsStokFarklari isler={isler} />}
+    </>
   );
 }

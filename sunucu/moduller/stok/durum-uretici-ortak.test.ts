@@ -86,7 +86,8 @@ const yuvarla = (x: number): number => Math.round(x * 10_000) / 10_000;
 // Stoku bozmayan haksız ret ve uyarılar (işin önünü kesiyorsa bitirme aşaması K4 ile yakalar).
 const YUMUSAK_ILETI = /eksi bakiyeyle bitti|bölündüğü adımdan önceki adım bitmeden|adım parti gelmeden bitirilemez|Sonraki adım başladığı için hatalı|hedef \d+; \d+ fazla|bölünmüş emrin adedi/;
 
-export function durumUreticiOrtami(ad: string) {
+// gozcu: her işlemden sonra, modelin kendi denetiminden önce çağrılır.
+export function durumUreticiOrtami(ad: string, gozcu?: (g: { kokler: number[]; islem: string; fazla: boolean; satir: number }) => Promise<void>) {
   const t = fasonOrtami(ad);
   const sorgu = <T>(sql: string, p: unknown[] = []): Promise<T[]> => t.o().sahip.sorgu(sql, p) as Promise<T[]>;
 
@@ -222,6 +223,7 @@ export function durumUreticiOrtami(ad: string) {
       'SELECT is_emri_id, tur, sum(adet)::int AS n FROM uretim_sayimi WHERE emir_id = ANY($1::int[]) GROUP BY 1, 2 HAVING sum(adet) <> 0 ORDER BY 1, 2', [[...emirler.keys()]]));
 
     const denetle = async (son = false): Promise<void> => {
+      await gozcu?.({ kokler, islem, fazla: fazla !== null, satir: iz.length });
       // Hazırlık uyarısı stokla ilgili değildir.
       const uyari = t.uyarilar.splice(0).map((y) => y.replace(/Hazırlık uyarısı:.*?eksik maddeyi tamamla\.\s*/s, '')).filter((y) => y !== '');
       for (const y of fazla && islem.startsWith('fazla') ? [] : uyari) {

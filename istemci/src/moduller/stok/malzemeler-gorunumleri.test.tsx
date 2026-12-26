@@ -18,6 +18,7 @@ const PANEL = { malzemeCesidi: 1, kritik: 2, eksi: 3, kabulde: 4 };
 const KIMYASAL: TurListesiCevabi = { bugun: '2026-11-04', satirlar: [{ ...SATIR, malzemeId: 1, ad: 'Deneme bor yağı', stokKodu: 'KIM-1', tur: 'sarf', birim: 'lt', alanlar: { marka: 'Deneme marka' }, sktTakipli: true, enYakinSkt: '2026-10-01', sktGecmisMiktar: '4' }] };
 const SAHIPSIZ: SahipsizStatuluCevabi = { satirlar: [{ malzemeId: 902, malzemeKod: 'HM-002', malzemeAd: 'Deneme statülü çubuk', statuId: 7, kaliteDurumu: 'serbest', miktar: '10.000', ayrilan: '6.000', sahipsiz: '4.000', konumlar: ['IST-01'] }] };
 const DEFTER: DefterFarklariCevabi = {
+  isler: null,
   karsilastirma: { id: 3, zaman: '2026-11-01T02:05:00+03:00', farkSayisi: 1 },
   farklar: [{ malzemeId: 921, malzemeAd: 'Deneme flanş', konumId: 41, konumKod: 'A-01-1', partiId: null, lotNo: null, statuId: null, kaliteDurumu: 'serbest', bakiye: '4.000', defter: '1.500' }],
 };

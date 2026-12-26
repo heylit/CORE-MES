@@ -230,6 +230,7 @@ export const isKutusuCevabi = z.object({
   // Son gece karşılaştırmasında bakiyesi hareket defteriyle tutmayan eksen sayısı (1692 a); stok.eksi-onayla olmayana ya da hiç
   // karşılaştırma yoksa null.
   defterFarki: z.number().int().nullable().optional(),
+  isStokFarki: z.number().int().nullable().optional(),
 });
 export type IsKutusuCevabi = z.output<typeof isKutusuCevabi>;
 // Rol panosu kartları: her sayı kendi işlemiyle görünür; yetkisi olmayana null (kart çizilmez).
@@ -2588,7 +2589,26 @@ export const defterFarki = z.object({
   bakiye: z.string(), defter: z.string(),
 });
 export type DefterFarki = z.output<typeof defterFarki>;
+// 5202: işin sayımlarının ve kalite kararlarının gerektirdiği stok ile iş adına yazılmış stok arasındaki fark; gece hesaplanır. yer: 'girdi' hammadde,
+// 'hal' bir adımdan geçmiş parça (statuId), 'urun' biten parça. sonradanSayildi: işin son hareketinden sonra o malzemenin o hâli sayımla düzeltilmiş.
+export const IS_STOK_NEDENLERI = [
+  'malzemesiz', 'girdisiz', 'alt-parca', 'carpanli', 'sinirli-sayim', 'fason-red', 'adim-yok', 'atlanan-adim', 'malzeme-degisti', 'taninmayan-hareket', 'hata',
+] as const;
+export type IsStokNedeni = typeof IS_STOK_NEDENLERI[number];
+export const isStokFarki = z.object({
+  emirId: z.number().int(), emirNo: z.string(), malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
+  yer: z.enum(['girdi', 'hal', 'urun']), statuId: z.number().int().nullable(), gereken: ondalikMetinSemasi, yazilan: ondalikMetinSemasi, fark: ondalikMetinSemasi, sonradanSayildi: z.boolean(),
+});
+export type IsStokFarki = z.output<typeof isStokFarki>;
+// zaman null: henüz hesaplanmadı. guncel false: son gecenin hesabı yapılamadı, gösterilen zaman'ınkidir. Listeler sınırlıdır, sayılar tamdır.
+export const isStokKarsilastirmasi = z.object({
+  zaman: zamanSemasi.nullable(), guncel: z.boolean(), bakilan: z.number().int(), farkSayisi: z.number().int(), farklar: z.array(isStokFarki),
+  hesaplanamayanSayisi: z.number().int(), hesaplanamayanlar: z.array(z.object({ emirId: z.number().int(), emirNo: z.string(), neden: z.enum(IS_STOK_NEDENLERI) })),
+});
+export type IsStokKarsilastirmasi = z.output<typeof isStokKarsilastirmasi>;
 export const defterFarklariCevabi = z.object({
+  // null: ayar kapalı (stok.gece-is-karsilastirmasi).
+  isler: isStokKarsilastirmasi.nullable(),
   karsilastirma: z.object({ id: z.number().int(), zaman: z.string(), farkSayisi: z.number().int() }).nullable(),
   farklar: z.array(defterFarki),
 });

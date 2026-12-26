@@ -13,6 +13,7 @@ import { degerlemeKgFiyatlari, malKabulFiyatlari } from '../../satin-alma/disari
 import { acikEmirKimlikleri, emirDurumlari, emirlerinMalzemeIhtiyaci, emirlerinProjeleri, fasonIsEmirleri, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { projeKodAdlari } from '../../projeler/disari.ts';
 import { YAPILAN_GORUNUM_ISLERI, binde, bindenMetin, partiEtiketi, stokDegeri, alisFiyatlari, emirsizCikisTutari as cikisTutari, DEGER_GRUPLARI, stoklanirMi, ihtiyacToplami, adetMiktari, fasonGonderimiEksikMi } from '../kurallar.ts';
+import { isStokFarkSayisi } from '../gece-karsilastirma.ts';
 import * as sorgular from '../sorgular.ts';
 import { anaDepo } from './depo.ts';
 import { fasonaGidenParcalar } from './dis-akis.ts';
@@ -38,6 +39,7 @@ export async function isKutusu(db: Db, islemler: readonly string[], kisiId: numb
       ? await sorgular.teslimBekleyenIstekSayisi(db, await istekIstasyonlari(db, { id: kisiId, islemler })) : null,
     depoyaGelenTeslim: islemler.includes('stok.transfer') ? await sorgular.depoyaGelenTeslimSayisi(db) : null,
     defterFarki: islemler.includes('stok.eksi-onayla') ? (await sorgular.sonDefterKarsilastirmasi(db))?.farkSayisi ?? null : null,
+    isStokFarki: islemler.includes('stok.eksi-onayla') ? await isStokFarkSayisi(db) : null,
   };
 }
 // Fason firmasında parçası kalan emirlerden kapanmış olanlar; açık emrin parçası firmada beklenen yerdedir.

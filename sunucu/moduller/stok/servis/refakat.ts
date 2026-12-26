@@ -12,6 +12,7 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { bilesenIkameleri, emirMalzemeIhtiyaci, uretimEmriOzeti, refakatKarti, refakatEmirOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, girdiSec, kartAdediEngeli, kartAdediOnerisi, receteDisiLot, receteDisiMetni, refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli } from '../kurallar.ts';
+import { isStokKarsilastirmasi } from '../gece-karsilastirma.ts';
 import * as sorgular from '../sorgular.ts';
 import { seriEklemeleri } from '../kurallar.ts';
 import { SERI_SATIR_SINIRI, type SeriEkleKomutu, type SeriListeCevabi, type SeriListelerCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -325,7 +326,7 @@ export async function geceDefterKarsilastirmasi(db: Db, saat = DEFTER_KARSILASTI
 }
 export async function defterFarklari(db: Db): Promise<DefterFarklariCevabi> {
   const k = await sorgular.sonDefterKarsilastirmasi(db);
-  return { karsilastirma: k, farklar: k === null ? [] : await sorgular.defterFarklari(db, k.id) };
+  return { isler: await isStokKarsilastirmasi(db), karsilastirma: k, farklar: k === null ? [] : await sorgular.defterFarklari(db, k.id) };
 }
 
 // ---- Seri liste (1915, 1914 teyit): kişinin taslağı; stok yazılmaz. Başkasının listesi yokmuş gibi davranır. -----------------

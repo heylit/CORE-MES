@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { appendFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
+import { aileleriKarsilastir } from './gece-karsilastirma.ts';
 import { bulguMetni, durumUreticiOrtami, elleSenaryo, ISLEMLER, senaryoUret, type Senaryo } from './durum-uretici-ortak.test.ts';
 
 // 5154: paketteki kısa koşu nöbetçidir. Uzun arama ortam değişkenleriyle elle koşulur (TMIV2_STOK_URETICI_ öneki):
@@ -38,7 +39,16 @@ test('aynı tohum aynı sırayı verir, kapalı işlem üretilmez', () => {
   for (let t = 1; t <= 50; t += 1) assert.ok(senaryoUret(t, { kapali: ['fazla', 'kesir'] }).islemler.every((i) => i.is !== 'fazla'));
 });
 describe('5154 stok durum üreteci (gerçek PostgreSQL)', () => {
-  const u = durumUreticiOrtami(`stok_durum_uretici_${ortamdan('TOHUM') || '0'}`);
+  // 5202: stok doğruyken gece karşılaştırması hiçbir ara durumda fark vermez, hesaplanamadı da demez. Fazla sayım geri alınana dek gerçekten farktır.
+  const alarmlar: string[] = [];
+  let bakilan = 0;
+  const u = durumUreticiOrtami(`stok_durum_uretici_${ortamdan('TOHUM') || '0'}`, async ({ kokler, islem, fazla }) => {
+    if (fazla) return;
+    for (const x of await u.ortam.o().vt.okumaTx((db) => aileleriKarsilastir(db, kokler))) {
+      bakilan += 1;
+      if (x.neden !== null || x.farklar.length > 0) alarmlar.push(`${islem}: ${x.neden ?? x.farklar.map((f) => `${String(f.malzemeId)}/${String(f.statuId)} ${String(f.fark)}`).join(', ')}`);
+    }
+  });
   const elleKosu = ortamdan('SIRA') !== '' || ortamdan('TOHUM') !== '';
   const kapali = ortamdan('KAPALI').split(',').filter(Boolean);
   const siralar: { senaryo: Senaryo; yumusak?: string[] }[] = ortamdan('SIRA') !== ''
@@ -47,6 +57,7 @@ describe('5154 stok durum üreteci (gerçek PostgreSQL)', () => {
   const denenen = new Set<string>();
   for (const [i, { senaryo, yumusak }] of siralar.entries()) test(`sıra ${i + 1}, tohum ${senaryo.tohum}`, async (c) => {
     let s = senaryo;
+    alarmlar.splice(0);
     let r = await u.kos(s);
     const tam = r;
     for (const [ad, y] of Object.entries(tam.sayac)) if (y.denendi > 0) denenen.add(ad);
@@ -54,10 +65,12 @@ describe('5154 stok durum üreteci (gerçek PostgreSQL)', () => {
     if (ortamdan('CIKTI') !== '') appendFileSync(ortamdan('CIKTI'), `${JSON.stringify({ tohum: s.tohum, bulgu: r.bulgu, yumusak: tam.yumusak, tamIz: tam.iz, yuvarlama: tam.yuvarlama, senaryo: s, iz: r.iz, sayac: tam.sayac })}\n`);
     const ek = `tohum ${s.tohum} ${JSON.stringify(s.kurulum)}\n${r.iz.join('\n')}`;
     assert.equal(r.bulgu, null, ek);
+    if (!elleKosu) assert.deepEqual(alarmlar, [], `gece karşılaştırması boş alarm verdi\n${ek}`);
     if (yumusak) assert.deepEqual(tam.yumusak.map(bulguMetni), yumusak, ek);
     else for (const y of tam.yumusak) c.diagnostic(`yumuşak: ${bulguMetni(y)}`);
   });
   if (!elleKosu) test('nöbet her işlem türünü en az bir kez uygular', () => {
     assert.deepEqual([...new Set<string>(ISLEMLER)].filter((ad) => !denenen.has(ad)), []);
+    assert.ok(bakilan > 0);
   });
 });

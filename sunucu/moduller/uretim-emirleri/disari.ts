@@ -1374,3 +1374,5 @@ export { type LotSonAdimiHam, lotlarinSonAdimi, adimdakiLotSayimlari } from './s
 
 // 4658 D2 (Risk): siparişi düzenlemeye açılan fason adımın firması boşalır ("firma bekleniyor"); yetki denetlemez, çağıran (satın alma) korur.
 export const fasonFirmasiniSiparisIptalindeBosalt = isEmri.fasonFirmasiniSiparisIptalindeBosalt;
+// 5202: gece stok karşılaştırmasının ham aile kaydı.
+export { aileKayitlariGetir as aileKayitlari, karsilastirilacakKokler, type AileAdimi, type AileEmri, type AileHatalisi } from './sorgular/aile/sorgular.ts';

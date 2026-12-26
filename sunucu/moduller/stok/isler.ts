@@ -1,4 +1,5 @@
 import { isTanimi } from '#cekirdek/zamanlayici.ts';
+import { geceIsKarsilastirmasi } from './gece-karsilastirma.ts';
 import { bolumDeposuIsi, geceDefterKarsilastirmasi, rafKodGecisiIsi, suresiDolanTeslimleriIptal } from './servis.ts';
 
 // Yolda süresi (Soru 133): süresi dolan teslim dakikada bir iptal olur; ayar boşsa iş bir şey yapmaz.
@@ -10,4 +11,6 @@ export const isler = [
   // 4604: deposu olmayan bölüm kalmayınca iş yalnız okur.
   isTanimi({ ad: 'stok-bolum-deposu', aralikMs: 60_000, calis: async (db) => { await bolumDeposuIsi(db); } }),
   isTanimi({ ad: 'stok-defter-karsilastirma', aralikMs: 3_600_000, calis: async (db) => { await geceDefterKarsilastirmasi(db); } }),
+  // 5202: gece günü başına bir kez hesaplar; sonuç bellekte olduğundan yeniden başlayan sunucu beklemeden hesaplar.
+  isTanimi({ ad: 'stok-is-karsilastirma', aralikMs: 300_000, ilkGecikmeMs: 120_000, txDisi: (vt) => geceIsKarsilastirmasi(vt) }),
 ];
