@@ -121,7 +121,10 @@ export const teklifSemasi = z.object({
   kur: ondalikMetinSemasi.nullable(),
   iskontoYuzdesi: yuzde,
   nakliye: eksiOlmayan,
+  // Tedarikçiye ödenen masraf; başkasına ödenen (ör. gümrükçü) ayrı alandadır. İkincisi boşsa eski kayıttır: masrafın kime ödendiği
+  // bilinmez, tutarı ilk alandadır. Gönderilmeyen ya da boş gelen değer saklananı korur.
   digerMasraf: eksiOlmayan,
+  baskaMasraf: eksiOlmayan.nullable().optional(),
   teslimSekli: metin(200),
   nakliyeDahil: z.boolean(),
   terminGun: z.number().int().min(0).max(3650).nullable(),
