@@ -5,7 +5,7 @@ import type { PurchaseRequest } from "./tipler.ts";
 import { S, settings } from "./store.ts";
 import type { awardTotals } from "./calc.ts";
 import { awardOrders, orderDue, payText, siparisEtiketi, siparisKalemFiyati, siparisKalemTutari, supName, type OrderInfo } from "./calc.ts";
-import { siparisSatirTutari } from "#paylasilan/satin-alma-belgeleri.ts";
+import { belgeMasrafi, siparisSatirTutari } from "#paylasilan/satin-alma-belgeleri.ts";
 import { odemeAyrintisi } from "./karar-ayrintisi.ts";
 import { teklifMetniSatirlari } from "./kalem-bagi.ts";
 import { talepRehberi } from "./onayli-ekran.ts";
@@ -17,14 +17,16 @@ export function odemeHucreleri(r: PurchaseRequest, o: OrderInfo | undefined, tt:
   const x = o && tt ? tt.ev.all.find((y) => y.q.id === o.qid) : undefined;
   if (!o || !x) return { tutar: "–", odeme: "" };
   const tl = o.items.reduce((t, it) => t + (x.c.lines[it.id]?.line ?? 0) * x.c.unitTRY, 0) + (x.c.ship + x.c.other) * x.c.rate;
-  const pay = x.c.totalTRY > 0 ? tl / x.c.totalTRY : 0, d = odemeAyrintisi(r, x);
+  // Pay yalnız tedarikçiye ödenendendir; başkasına ödenen masraf kararın tutarındadır, tedarikçinin avansında ve vadelisinde değil.
+  const d = odemeAyrintisi(r, x), tedarikciye = x.c.totalTRY - d.baskasina, pay = tedarikciye > 0 ? (tl - d.baskasina) / tedarikciye : 0;
   const kur = x.q.currency === "TRY" ? "" : `kur ${nfx.format(d.kur)} (${d.kurKaynagi === "guncel" ? "güncel" : d.kurKaynagi === "kilit" ? "onaya gönderimde sabit" : d.kurKaynagi === "sabit" ? "sipariş günü" : "teklif günü"})`;
   const avans = d.avans ? `avans ${money(d.avans.tl * pay, "TRY", 0)}, ${fmtDate(d.avans.gun)}` : "";
   const kalan = d.kalan ? `vadeli ${money(d.kalan.tl * pay, "TRY", 0)}, ${d.kalan.gun ? fmtDate(d.kalan.gun) : "teslim günü bilinmiyor"}` : "";
   const faiz = d.aylikFaiz === null ? "" : `aylık faiz %${nfx.format(d.aylikFaiz)}`;
-  return { tutar: money(tl, "TRY", 0), odeme: [d.yontem, kur, avans, kalan, faiz].filter(Boolean).map(esc).join("<br>") };
+  const baskasina = d.baskasina > 0 ? `başkasına ödenen ${money(d.baskasina, "TRY", 0)}` : "";
+  return { tutar: money(tl, "TRY", 0), odeme: [d.yontem, kur, avans, kalan, baskasina, faiz].filter(Boolean).map(esc).join("<br>") };
 }
-/** Siparişin kalem, iskonto ve nakliye satırları ile KDV hariç toplamı; sipariş metni ve grup metni ortak kullanır. */
+/** Siparişin kalem, iskonto, nakliye ve masraf satırları ile KDV hariç toplamı; sipariş metni ve grup metni ortak kullanır. */
 function siparisKalemSatirlari(r: PurchaseRequest, o: OrderInfo, rev: number, degisen: ReadonlySet<string>): { satirlar: string[]; toplam: number } {
   const L: string[] = [];
   const disc = (parseNum(o.q.discountPct) || 0) / 100;
@@ -43,7 +45,9 @@ function siparisKalemSatirlari(r: PurchaseRequest, o: OrderInfo, rev: number, de
   // İskonto, yazılan satırlarla Sipariş Emri'nin ara toplamı arasındaki farktır; metin ile belge aynı toplamı söyler.
   if (disc) L.push(`İskonto %${numIn(disc * 100)}: −${money(brut - mal, o.q.currency)}`);
   if (ship) L.push(`Nakliye: ${money(ship, o.q.currency)}`);
-  return { satirlar: L, toplam: mal + ship };
+  const masraf = belgeMasrafi(parseNum(o.q.otherCost), o.q.thirdPartyCost) ?? 0;
+  if (masraf) L.push(`Diğer masraf: ${money(masraf, o.q.currency)}`);
+  return { satirlar: L, toplam: mal + ship + masraf };
 }
 const odemeTeslimSatirlari = (o: OrderInfo): string[] => [`Ödeme: ${payText(o.q)}`, ...(o.q.deliveryTerm ? [`Teslim şekli: ${o.q.deliveryTerm}`] : [])];
 

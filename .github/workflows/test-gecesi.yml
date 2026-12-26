@@ -1,7 +1,7 @@
 name: test-gecesi
 
 # Test robotu (ADR 0019, kart 4861) her gece ana dalda, boş veritabanı ve örnek veriyle bütün rollerin işini baştan sona yapar.
-# Turlar ayrı makinede, ayrı veritabanında yan yana koşar: robot, tarayıcıda tıklayan operatör, hata yapan insan, sayfa yerleşimi, telefon ve tablet, zorlama.
+# Turlar ayrı makinede, ayrı veritabanında yan yana koşar: robot, tarayıcıda tıklayan operatör, hata yapan insan, sayfa yerleşimi, telefon ve tablet, zorlama, plan karşılaştırması.
 # Main'e giren her paketten sonra yalnız kısa tur (altı tıklama senaryosu) koşar; ikisi de elle, tur seçilerek başlatılabilir.
 # Birleştirmeyi durdurmaz; sonuç koşunun özet sayfasındadır. Düşen ya da denenmeyen adım varsa iş kırmızı olur. İstenince elle de başlar.
 on:
@@ -17,7 +17,7 @@ on:
         description: 'Hangi tur koşsun'
         type: choice
         default: hepsi
-        options: [hepsi, kisa, robot, tiklama, hata-yapan-insan, yerlesim, telefon, zorlama, zorlama-sinavi]
+        options: [hepsi, kisa, robot, tiklama, hata-yapan-insan, yerlesim, telefon, zorlama, zorlama-sinavi, plan-esitligi]
       gun:
         description: 'Kaç iş günü koşsun (1-22)'
         default: '3'
@@ -60,6 +60,7 @@ jobs:
           # Dar tur denetçinin her kuralına veri üretmez; boş kalan kuralı yalnız robot turunda kırmızı sayarız.
           # Yerleşim bütün sayfaları altı pencereyle gezer; yanındaki senaryoyu yavaşlatmasın diye kendi makinesindedir.
           # Zorlama rastgele iş dizileri ve kesintilerdir; sınavı, bilerek bozulan sürümde denetçinin neyi gördüğünü ölçer. Her dizi veritabanının kopyasında koşar.
+          # Plan karşılaştırması rastgele planları Kokpit'te ve canlıda dizer (5190); testin kendi boş veritabanında koşar.
           # haber: yeni tur önce yalnız haber verir: düşerse kendi satırı kırmızı olur, koşu olmaz.
           TURLAR: |
             [
@@ -69,7 +70,8 @@ jobs:
               {"ad": "yerlesim", "komut": "npx playwright test -c ekran-testleri/benzetim/tiklama kosu.yerlesim --trace off", "rapor": "--bos-kural-serbest", "haber": true},
               {"ad": "telefon", "komut": "npx playwright test -c ekran-testleri/benzetim/telefon --grep uzun --trace off", "rapor": "--bos-kural-serbest", "haber": true},
               {"ad": "zorlama", "komut": "node ekran-testleri/benzetim/zorlama/zorla.ts", "rapor": "--bos-kural-serbest", "haber": true},
-              {"ad": "zorlama-sinavi", "komut": "node ekran-testleri/benzetim/zorlama/zorla.ts sinav", "rapor": "--bos-kural-serbest", "haber": true}
+              {"ad": "zorlama-sinavi", "komut": "node ekran-testleri/benzetim/zorlama/zorla.ts sinav", "rapor": "--bos-kural-serbest", "haber": true},
+              {"ad": "plan-esitligi", "komut": "node ekran-testleri/benzetim/plan-esitligi.ts", "rapor": "--bos-kural-serbest", "haber": true}
             ]
         run: |
           [ "$TUR" = kisa ] && TUR=tiklama
@@ -140,6 +142,14 @@ jobs:
             -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
           psql -X -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_DATABASE" \
             -v denetci_parola="$TMIV2_ROBOT_DENETCI_PAROLASI" -f ekran-testleri/benzetim/denetci/kullanici.sql
+      - name: Plan karşılaştırmasının boş veritabanı
+        if: matrix.ad == 'plan-esitligi'
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres -c "CREATE DATABASE $TMIV2_PG_TEST_DATABASE"
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
+            -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
       - run: npm run goc
       # Elle hesaplı veri ve bozmaları: denetçi kendi sınavını geçmeden sonucu okunmaz.
       - name: Denetçinin sınavı

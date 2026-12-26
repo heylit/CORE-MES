@@ -17,7 +17,7 @@ const is = (anahtar: string, g: Partial<CozucuIsi> = {}): CozucuIsi => ({
   alisPenceresi: null, birakisPenceresi: null, sabitArac: null, ...g,
 });
 const arac = (anahtar: string, g: Partial<CozucuAraci> = {}): CozucuAraci => ({
-  anahtar, ad: anahtar, tur: 'kamyonet', kapasiteKilogram: 1500, kapasitePalet: 4, musaitBaslangic: 480, musaitBitis: 1080, oranlar: {}, ...g,
+  anahtar, ad: anahtar, tur: 'kamyonet', kapasiteKilogram: 1500, kapasitePalet: 4, musaitBaslangic: 480, musaitBitis: 1080, sabitCikis: null, oranlar: {}, ...g,
 });
 const SECENEK: FiloSecenegi = { gun: 'hafta-ici', amac: 'sure', kip: 'dagit', yinelemeSiniri: 300, tohum: 7 };
 const coz = (isler: CozucuIsi[], araclar: CozucuAraci[], g: Partial<FiloSecenegi> = {}) =>
@@ -203,6 +203,61 @@ test('K23: tahmini rotada saat uyarısı kural ihlali sayılmaz, kapasite aşım
   assert.deepEqual(uygun('U', { birakisPenceresi: [480, 485] }), [true, true, true]);
   assert.deepEqual(uygun('U', { kilogram: 1e6 }), [true, false, true], 'kapasite yine engel');
   assert.deepEqual(uygun('A', { birakisPenceresi: [1, 2] }), [true, false, false]);
+});
+
+test('K23: elle yazılan yol iki yönde de tahminin yerine geçer, süresi araç hızına bölünmez; şehirdeki yerle arası yine tahmindir', () => {
+  const elleli = (elleYol: { kilometre: number; dakika: number }) => ({ ...UZAK, elleYol });
+  const coz2 = (u: CozucuNoktasi, ogeler: string[], amac: 'sure' | 'mesafe' | 'maliyet', oncekiMatris?: Parameters<typeof filoPlani>[6], a = arac('K1')) => {
+    const p = filoPlani(ag, FABRIKA, [...NOKTALAR, u, { ...UZAK, anahtar: 'V', enlem: 40.5 }], [is('uzak', { birakisNoktasi: 'U' }), is('yakin'), is('obur', { birakisNoktasi: 'V' })].filter((i) => ogeler.includes(i.anahtar)), [a],
+      { ...SECENEK, amac, kip: 'degerlendir', baslangic: [{ arac: 'K1', ogeler: ogeler.map((x) => ({ is: x, alis: false })) }] }, oncekiMatris);
+    return { r: p.rotalar[0]!, matris: p.matris };
+  };
+  for (const amac of ['sure', 'mesafe', 'maliyet'] as const) {
+    const { r, matris } = coz2(elleli({ kilometre: 450.5, dakika: 300 }), ['uzak'], amac);
+    assert.deepEqual([r.kilometre, r.surusDakika, r.yaklasik], [901, 600, false], amac);
+    const uyarilar = [...r.uyarilar, ...r.duraklar.flatMap((d) => d.uyarilar)];
+    assert.deepEqual([uyarilar.length > 0, uyarilar.every((u) => u.endsWith('(il dışı sefer, onayı durdurmaz)')), r.kurallaraUygun], [true, true, true], `${amac}: saat aşımı yazar, durdurmaz`);
+    const yeni = coz2(elleli({ kilometre: 460, dakika: 320 }), ['uzak'], amac, matris);
+    assert.deepEqual([yeni.r.kilometre, yeni.r.surusDakika], [920, 640], `${amac}: değişen yol saklı hesaptan okunmaz`);
+  }
+  const { r: karisik } = coz2(elleli({ kilometre: 450.5, dakika: 300 }), ['yakin', 'uzak'], 'sure');
+  assert.deepEqual([karisik.yaklasik, karisik.ayaklar.map((a) => [a.tahmin ?? false, a.duz !== undefined])], [true, [[false, false], [true, true], [false, true]]]);
+  assert.equal(karisik.ayaklar[1]!.metre, 450500);
+  const { r: ikiUzak } = coz2(elleli({ kilometre: 450.5, dakika: 300 }), ['uzak', 'obur'], 'sure');
+  assert.equal(ikiUzak.ayaklar[1]!.metre, 1.3 * metreArasi([29, 41], [29, 40.5]), 'iki il dışı yerin arası kuş uçuşundan');
+  const kapasite = coz2(elleli({ kilometre: 450.5, dakika: 300 }), ['uzak'], 'sure', undefined, arac('K1', { kapasiteKilogram: 1 })).r;
+  assert.equal(kapasite.kurallaraUygun, false, 'kapasite yine engel');
+});
+
+test('K23: elle yazılan yol, yer sokak haritasına bağlansa da hesabın yerine geçer; öteki yerlerle arası haritadan kalır', () => {
+  const YOL = { kilometre: 77, dakika: 60 };
+  for (const [ad, yer] of [['haritanın kenarı', nokta('U', 10, 12)], ['haritanın içi', nokta('U', 2, 8)], ['haritanın dışı', UZAK]] as const) {
+    const coz2 = (u: CozucuNoktasi, ogeler: string[], amac: 'sure' | 'mesafe' | 'maliyet' = 'sure') => filoPlani(ag, FABRIKA, [...NOKTALAR, u], [is('yazili', { birakisNoktasi: 'U' }), is('yakin')].filter((i) => ogeler.includes(i.anahtar)), [arac('K1')],
+      { ...SECENEK, amac, kip: 'degerlendir', baslangic: [{ arac: 'K1', ogeler: ogeler.map((x) => ({ is: x, alis: false })) }] }).rotalar[0]!;
+    const bagli = ad !== 'haritanın dışı';
+    assert.equal(coz2(yer, ['yazili']).ayaklar[0]!.kenarlar.length > 0, bagli, `${ad}: km yazılmadan`);
+    for (const amac of ['sure', 'mesafe', 'maliyet'] as const) {
+      const r = coz2({ ...yer, elleYol: YOL }, ['yazili'], amac);
+      assert.deepEqual([r.kilometre, r.surusDakika, r.yaklasik, r.ayaklar.map((a) => a.duz !== undefined)], [154, 120, false, [true, true]], `${ad} ${amac}`);
+    }
+    const ara = coz2({ ...yer, elleYol: YOL }, ['yakin', 'yazili']);
+    assert.deepEqual([ara.ayaklar[1]!.kenarlar.length > 0, ara.ayaklar[2]!.metre], [bagli, 77_000], `${ad}: iki yer arası`);
+  }
+});
+
+test('K23: haritaya bağlanan yere km yazılınca saat sınırı kalkmaz, aynı seferdeki öteki işin geç kalması da durdurur; yalnız dışarıdaki yer serbesttir', () => {
+  const YOL = { kilometre: 12, dakika: 20 };
+  for (const [yer, uygun] of [[nokta('U', 10, 12), false], [nokta('U', 2, 8), false], [UZAK, true]] as const) for (const elleYol of [YOL, null]) {
+    const olc = (yakin: Partial<CozucuIsi>, a: CozucuAraci) => {
+      const r = filoPlani(ag, FABRIKA, [...NOKTALAR, { ...yer, elleYol }], [is('yazili', { birakisNoktasi: 'U' }), is('yakin', yakin)], [a],
+        { ...SECENEK, kip: 'degerlendir', baslangic: [{ arac: 'K1', ogeler: [{ is: 'yazili', alis: false }, { is: 'yakin', alis: false }] }] }).rotalar[0]!;
+      const uyarilar = [...r.uyarilar, ...r.duraklar.flatMap((d) => d.uyarilar)];
+      return [uyarilar.length > 0, uyarilar.some((u) => u.endsWith('onayı durdurmaz)')), r.kurallaraUygun];
+    };
+    const ad = `${yer.enlem} ${elleYol === null ? 'km yok' : 'km yazılı'}`;
+    assert.deepEqual(olc({ birakisPenceresi: [480, 485] }, arac('K1')), [true, uygun, uygun], `${ad}: geç kalma`);
+    assert.deepEqual(olc({}, arac('K1', { musaitBitis: 500 })), [true, uygun, uygun], `${ad}: müsaitlik`);
+  }
 });
 
 test('fabrika ağa bağlanamıyorsa bütün işler atanamaz ve çözücü çökmez', () => {

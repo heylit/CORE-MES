@@ -16,7 +16,7 @@ const isler: CozucuIsi[] = NOKTALAR.map((n, i) => ({
   anahtar: `t${String(i)}`, tur: 'teslimat', alisNoktasi: null, birakisNoktasi: n.anahtar, kilogram: 100, palet: 1, durakSuresiDakika: null,
   alisPenceresi: null, birakisPenceresi: null, sabitArac: null,
 }));
-const araclar: CozucuAraci[] = ['K1', 'K2'].map((a) => ({ anahtar: a, ad: a, tur: 'kamyonet', kapasiteKilogram: 1500, kapasitePalet: 8, musaitBaslangic: 480, musaitBitis: 1080, oranlar: {} }));
+const araclar: CozucuAraci[] = ['K1', 'K2'].map((a) => ({ anahtar: a, ad: a, tur: 'kamyonet', kapasiteKilogram: 1500, kapasitePalet: 8, musaitBaslangic: 480, musaitBitis: 1080, sabitCikis: null, oranlar: {} }));
 const secenek = (amac: FiloSecenegi['amac']): FiloSecenegi => ({ gun: 'hafta-ici', amac, kip: 'dagit', yinelemeSiniri: 400, tohum: 7 });
 // Süre sınırını denemeyen çağrılar bol süre alır: CI'da eşzamanlı test dosyaları altında açılış ve hesap saniyeler sürebiliyor (4193).
 const BOL = 120_000;

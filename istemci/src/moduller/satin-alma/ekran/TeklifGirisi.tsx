@@ -222,7 +222,7 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
     }
     const dahil = alan === 'shipping' && c.deliveryIncluded;
     return <input key={dahil ? `${key}-dahil` : key} className="tc-alan-kutu sa-tt-sayi" inputMode={x.girdi === 'gun' ? 'numeric' : 'decimal'} {...oz} disabled={dahil}
-      placeholder="0" defaultValue={dahil ? '' : numIn(v === 0 ? null : v)} onChange={(e) => { yaz(alan, e.target.value); if (alan === 'leadDays') terminiYaz(); }} />;
+      placeholder={alan === 'thirdPartyCost' && v === null ? '' : '0'} defaultValue={dahil ? '' : numIn(v === 0 ? null : v)} onChange={(e) => { yaz(alan, e.target.value); if (alan === 'leadDays') terminiYaz(); }} />;
   };
   const sartKutulari = (sart: string): ReactNode | null => {
     const l = sartGirisleri(sart, sutun.currency);

@@ -3,6 +3,7 @@ import type { GunPlaniCevabi, Is, Nokta, TumIsSatiri } from '#paylasilan/sozlesm
 import { duraklaraAyir, irsaliyeAnahtari, irsaliyelereAyir, irsaliyeTuru, type DurakIrsaliyesi, type SevkDuragi } from '#paylasilan/sevk-duragi.ts';
 import { durakPaletiGecerli } from '#paylasilan/sevk-yuku.ts';
 import { miktarMetni, tarihMetni } from './bicim.ts';
+import { malsizMi } from './isler.ts';
 
 export type Durak = SevkDuragi<Is>;
 export type Irsaliye = DurakIrsaliyesi<Is>;
@@ -13,6 +14,12 @@ export function aracYukleri(veri: GunPlaniCevabi, isler: ReadonlyMap<number, Is>
   return veri.rotalar.filter((r) => r.ogeler.length > 0)
     .map((r) => ({ aracId: r.aracId, ad: veri.araclar.find((a) => a.id === r.aracId)?.ad ?? 'Araç', duraklar: duraklaraAyir(r.ogeler, isler) }));
 }
+// Yüklenecek araçlar: yalnız onaylılar. Götürülemeyen işin durağı geçmiştir, yükü bu araçta beklenmez.
+export function onayliYukler(veri: GunPlaniCevabi, isler: ReadonlyMap<number, Is>): AracYuku[] {
+  const kalmayan = new Set(veri.sonuclar.filter((s) => s.sonuc === 'yapilamadi').map((s) => `${String(s.aracId)}|${String(s.isId)}`));
+  return aracYukleri({ ...veri, rotalar: veri.rotalar.filter((r) => veri.onaylandi !== null || r.onaylandi !== null)
+    .map((r) => ({ ...r, ogeler: r.ogeler.filter((o) => !('isId' in o) || !kalmayan.has(`${String(r.aracId)}|${String(o.isId)}`)) })) }, isler);
+}
 
 // Durağa bir kez girilen palet sayısı kayıtlı planda bu iş için geçerli mi; kalemlerinden biri ayrılmışsa geçersizdir.
 export const durakPaletiGecerliMi = (is: Is, yukler: readonly AracYuku[]): boolean =>
@@ -21,7 +28,10 @@ export const durakPaletiGecerliMi = (is: Is, yukler: readonly AracYuku[]): boole
 // Aktarma iki durakta geçer: kalemi ve irsaliyesi bırakışındadır, alış durağında yüklenecek kalem yoktur.
 export const durakKalemleri = (d: Durak, kalemler: IsKalemleri): TumIsSatiri[] =>
   d.isler.flatMap((is) => (d.alis && is.tur === 'aktarma' ? [] : kalemler.get(is.id) ?? []));
-export const durakIrsaliyeleri = (d: Durak, kalemler: IsKalemleri): Irsaliye[] => irsaliyelereAyir(d, (is) => irsaliyeAnahtari(kalemler.get(is.id)?.[0]));
+export const malsizIs = (is: Is, kalemler: IsKalemleri): boolean => (kalemler.get(is.id) ?? []).some(malsizMi);
+// İrsaliye ve kontrol listesi yalnız mal taşınan işlerde sorulur.
+export const malliDurak = (d: Durak, kalemler: IsKalemleri): Durak => ({ ...d, isler: d.isler.filter((is) => !malsizIs(is, kalemler)) });
+export const durakIrsaliyeleri = (d: Durak, kalemler: IsKalemleri): Irsaliye[] => irsaliyelereAyir(malliDurak(d, kalemler), (is) => irsaliyeAnahtari(kalemler.get(is.id)?.[0]));
 
 export function durakBasligi(d: Durak, noktalar: ReadonlyMap<number, Nokta>): string {
   const ad = (id: number | null) => (id === null ? '?' : noktalar.get(id)?.ad ?? '?');

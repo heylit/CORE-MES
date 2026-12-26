@@ -51,7 +51,7 @@ describe('Yükle adımı ekranı (Test T6)', () => {
   it('onaysız planda yükleme başlamaz', () => {
     kur();
     ac(false);
-    expect(screen.getByText(/Yükleme plan onaylanınca başlar/)).toBeTruthy();
+    expect(screen.getByText(/Yükleme araç onaylanınca başlar/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Çıkış yap' })).toBeNull();
   });
 

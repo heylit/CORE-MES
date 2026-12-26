@@ -38,6 +38,8 @@ export const noktaSemasi = z.object({
   adres: z.string().nullable(), durakSuresiDakika: z.number().int(), aktif: z.boolean(),
   // Bağlı firma; bağlıysa ad firmanın güncel adıdır, adres ve konum seçilen firma adresinden (yoksa merkezden) okunur (1289 a).
   firmaId: z.number().int().nullable(), surum: z.number().int(),
+  // Fabrikadan tek yön; harita paketinin dışındaki yerde tahminin yerine geçer. Sunucu her zaman yazar.
+  elleKilometre: z.number().nullable().optional(), elleDakika: z.number().int().nullable().optional(),
   // Sunucu her zaman yazar; isteğe bağlı olması alandan önce yazılmış istemci örneklerini kırmamak içindir.
   adresId: z.number().int().nullable().optional(),
   konumlar: z.array(firmaKonumuSemasi).optional(),
@@ -50,6 +52,8 @@ export const noktaGovdesi = z.object({
   firmaId: kimlik.nullable().prefault(null),
   // Firmanın adresi; null merkez adresidir. Yalnız firmaya bağlı noktada verilir.
   adresId: kimlik.nullable().prefault(null),
+  // Fabrikadan tek yön; ikisi birlikte verilir, gönderilmezse kayıttaki kalır.
+  elleKilometre: z.number().min(0.1).max(3000).multipleOf(0.1).nullable().optional(), elleDakika: z.number().int().min(1).max(2880).nullable().optional(),
 });
 export const noktaGuncelleGovdesi = noktaGovdesi.extend({ surum: surumAlani });
 // Noktaya bağlanacak firma (finansın müşteri ve tedarikçileri); nokta türü önerisi firmanın türünden.
@@ -80,18 +84,24 @@ export const aracSemasi = z.object({
   kilometreMaliyeti: ondalikMetinSemasi.nullable(), saatMaliyeti: ondalikMetinSemasi.nullable(), gunlukMaliyet: ondalikMetinSemasi.nullable(),
   // finans.maliyet-oku yoksa maliyet alanları null (180, 200 a).
   varsayilanMaliyet: maliyetOranlariSemasi.nullable(), aktif: z.boolean(), surum: z.number().int(),
+  // İdari İşler'deki aynı araç; boşsa bağlanmamıştır. Sunucu her zaman yazar.
+  idariAracId: z.number().int().nullable().optional(),
 });
 export const aracGovdesi = z.object({
   ad: metinAlani(80), tur: ARAC_TURU, plaka: bosOlabilir(20),
   kapasiteKilogram: z.number().positive().max(100000), kapasitePalet: z.number().int().min(0).max(100),
   musaitBaslangic: saat, musaitBitis: saat,
   kilometreMaliyeti: z.number().min(0).max(100000).nullable(), saatMaliyeti: z.number().min(0).max(100000).nullable(), gunlukMaliyet: z.number().min(0).max(1000000).nullable(),
+  // Gönderilmezse güncellemede var olan bağ kalır.
+  idariAracId: z.number().int().positive().nullable().optional(),
 });
 export const aracGuncelleGovdesi = aracGovdesi.extend({ surum: surumAlani });
 // ornekMaliyetler: araç kaydında oran girilmezse türe göre kullanılan örnek değerler.
 export const araclarCevabi = z.object({
   araclar: z.array(aracSemasi),
   ornekMaliyetler: z.object({ binek: maliyetOranlariSemasi, kamyonet: maliyetOranlariSemasi, kamyon: maliyetOranlariSemasi }).nullable(),
+  // Eşleme listesi; yalnız araç tanımlayabilene gelir.
+  idariAraclar: z.array(z.object({ id: z.number().int(), plaka: z.string(), markaModel: z.string().nullable(), pasif: z.boolean() })).nullable().optional(),
 });
 export const aracCevabi = z.object({ arac: aracSemasi });
 
@@ -208,7 +218,9 @@ export const TASIMA = z.enum(['biz', 'firma']);
 // Taşımayı son yazanın yeri (959 b): Tüm işler, satın alma siparişinin teslim yöntemi, sevkiyat ekranı; göç öncesi kayıtlar otomatik.
 export const SON_YAZAN_YERI = z.enum(['tum-isler', 'satin-alma', 'sevkiyat', 'otomatik']);
 // fason (4731): üretim emri olmayan parçanın fasona gönderimi; yalnız stokun Depo işleri komutu açar, elle iş formu açmaz.
-export const ELLE_TURU = z.enum(['numune', 'tamir', 'kalibrasyon', 'iade', 'diger', 'fason']);
+// malzeme, evrak, arac: siparişsiz malzeme alma, evrak ve araç bakımı. Depo işi doğurmaz, stok yazmaz; işin sonucu girilince kapanır.
+export const ELLE_TURU = z.enum(['numune', 'tamir', 'kalibrasyon', 'iade', 'diger', 'fason', 'malzeme', 'evrak', 'arac']);
+export const DEPOSUZ_ELLE_TURLERI: readonly ElleTuru[] = ['malzeme', 'evrak', 'arac'];
 export const ELLE_ACILAN_TUR = ELLE_TURU.exclude(['fason']);
 // hazir-degil: kaynağı bitmedi (erken serbest bırakılabilir); hazir: serbest bırakılabilir; bekliyor: önceden bırakıldı, kaynağı bitince düşer;
 // havuzda, planlandi, yolda: sevkiyat işinin durumu; depoda: tetiklendi, depo çıkış ya da kabul bekliyor; tamamlandi: depo yaptı.
@@ -249,7 +261,7 @@ export const tumIslerCevabi = z.object({ satirlar: z.array(tumIsSatiri) });
 // Bütün işlerin tek tablosu: Tüm işler satırı ile kalemi olmayan araç işleri ("is:<id>"); araç, yük, saat, ölçü ve yer birlikte gelir.
 // arac-bekliyor: sevkiyatta, araca verilmedi; aracta: taslak planda; onayli: planı onaylandı; yuklendi: depodan çıktı, teslimi yazılmadı;
 // depoda: araçsız depo hareketi bekliyor (firma taşıması ya da gelen malın kabulü). Yola çıkış ayrıca yazılmadığı için "yolda" yoktur.
-export const SEVKIYAT_ISI_DURUMU = z.enum(['hazir-degil', 'hazir', 'bekliyor', 'arac-bekliyor', 'aracta', 'onayli', 'yuklendi', 'depoda', 'tamamlandi']);
+export const SEVKIYAT_ISI_DURUMU = z.enum(['hazir-degil', 'hazir', 'bekliyor', 'arac-bekliyor', 'aracta', 'onayli', 'yuklendi', 'yolda', 'depoda', 'tamamlandi']);
 export const sevkiyatIsiSemasi = tumIsSatiri.extend({
   durum: SEVKIYAT_ISI_DURUMU,
   // Depodan çıkmış, götürülememiş ve araçta kalmış yük; yeniden araca verilir, ikinci depo çıkışı istenmez.
@@ -262,8 +274,9 @@ export const sevkiyatIsiSemasi = tumIsSatiri.extend({
   // Palet durağa bir kez girildi: aynı sayı durağın öteki işlerinde de yazar, toplanmaz.
   paletOrtak: z.boolean(),
   saat: z.object({ enErken: saat.nullable(), enGec: saat.nullable() }).nullable(),
-  arac: z.object({ id: z.number().int(), ad: z.string(), plaka: z.string().nullable(), sira: z.number().int(), onayli: z.boolean() }).nullable(),
-  yapilamadi: z.object({ sayi: z.number().int(), not: z.string().nullable() }).nullable(),
+  arac: z.object({ id: z.number().int(), ad: z.string(), plaka: z.string().nullable(), sira: z.number().int(), onayli: z.boolean(),
+    sofor: z.string().nullable(), yolaCikis: z.string().nullable(), seferNo: z.number().int() }).nullable(),
+  yapilamadi: z.object({ sayi: z.number().int(), not: z.string().nullable(), aracAd: z.string().nullable() }).nullable(),
 });
 export const sevkiyatIsleriCevabi = z.object({ satirlar: z.array(sevkiyatIsiSemasi) });
 export type SevkiyatIsiDurumu = z.infer<typeof SEVKIYAT_ISI_DURUMU>;
@@ -287,10 +300,13 @@ export const planaAlGovdesi = z.object({
 });
 export const planaAlCevabi = z.object({ isIdleri: z.array(z.number().int()), noktasiz: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });
 // Elle iş (958 a): numune, tamir, kalibrasyon gibi gidişler dönüşlü açılabilir; dönüş bağlı geliş kalemidir. İade dönüşsüzdür.
+// Yeri kayıtlı firma ya da elle yazılan adrestir (yerMetni); ikisinden biri verilir.
 export const elleKalemGovdesi = z.object({
-  tur: ELLE_ACILAN_TUR, yon: KALEM_YONU, firmaId: kimlik, malzemeNo: kimlik.nullable(), adet: ondalikMetinSemasi.nullable(),
+  tur: ELLE_ACILAN_TUR, yon: KALEM_YONU, firmaId: kimlik.nullable(), yerMetni: bosOlabilir(120).prefault(null), kilogram: z.number().positive().max(1_000_000).nullable().prefault(null), malzemeNo: kimlik.nullable(), adet: ondalikMetinSemasi.nullable(),
   istenenTarih: tarih, aciklama: metinAlani(400), tasima: TASIMA, donusTarihi: tarih.nullable(),
 });
+// Elle yazılan adresin haritada işaretlenen yeri.
+export const yerGovdesi = z.object({ enlem: z.number().min(-90).max(90), boylam: z.number().min(-180).max(180) });
 // Sevkiyatçının taşıma değişimi (Sevk / Al ile sevk yok arası); depo yaptıktan sonra değişmez.
 export const tasimaGovdesi = z.object({ tasima: TASIMA });
 export const kalemCevabi = z.object({ satir: tumIsSatiri });
@@ -330,6 +346,12 @@ export const aracaVerGovdesi = z.object({
 }).refine((x) => x.anahtarlar.length + x.isIdleri.length > 0, 'En az bir iş seçin.');
 export const onayGovdesi = z.object({ surum: z.number().int().positive() });
 
+// Aracın o günkü şoförü ve çıkış saati; ikisi birlikte yazılır.
+export const aracParametresi = z.object({ tarih, aracId: kimlik });
+export const seferGovdesi = z.object({ surum: z.number().int().positive().nullable(), soforKisiId: kimlik.nullable(), cikisSaati: saat.nullable() });
+export const soforlerSorgusu = z.object({ tarih });
+export const soforlerCevabi = z.object({ soforler: z.array(z.object({ id: z.number().int(), ad: z.string(), yok: z.boolean() })) });
+
 export const planDuragiSemasi = z.object({
   // null: fabrikaya ara dönüş
   isId: z.number().int().nullable(), alis: z.boolean(), noktaId: z.number().int(),
@@ -352,15 +374,28 @@ export const rotaHesabiSemasi = z.object({
 });
 export const planRotasiSemasi = z.object({
   aracId: z.number().int(), kilitli: z.boolean(), ogeler: z.array(rotaOgesiSemasi), hesap: rotaHesabiSemasi.nullable(),
-  // Onaylı planda onay anında kaydedilen saatler (dakika, gün başından; gece yarısını aşabilir), ogeler ile hizalı; taslakta null.
+  // Aracın onayı; eski düzende bütün güne verilmiş onay da burada görünür. onayEngelleri yalnız işi olan onaysız araçta dolar.
+  onaylandi: z.string().nullable(), onayEngelleri: z.array(z.string()),
+  // Onaylı araçta onay anında kaydedilen saatler (dakika, gün başından; gece yarısını aşabilir), ogeler ile hizalı; taslakta null.
   onaySaatleri: z.array(z.object({ varis: z.number(), ayrilis: z.number() }).nullable()).nullable(),
+  // uyari 'yok': o gün izinli ya da raporlu; izin türü verilmez.
+  sofor: z.object({ id: z.number().int(), ad: z.string(), uyari: z.enum(['pasif', 'yok']).nullable() }).nullable(),
+  // Elle verilen fabrikadan çıkış; null ise hesaplanır.
+  cikisSaati: saat.nullable(),
+  yolaCikis: z.string().nullable(), yolaCikaran: z.string().nullable(),
+  // Aracın o günkü son seferi; dondu: yola çıktı ve bütün işlerinin sonucu girildi, yeni sefer açılabilir.
+  seferNo: z.number().int(), dondu: z.boolean(),
+  // Araçta olup depo çıkışı bekleyen gidiş kalemi; sıfır olunca araç yola çıkabilir.
+  depoBekleyen: z.number().int(),
+  // İdari İşler'e bağlı aracın o günkü hâli: engel varsa yeni iş verilmez; onaylı araçta yalnız uyarıdır. Bağlı değilse null.
+  idari: z.object({ engel: z.string().nullable(), uyarilar: z.array(z.string()) }).nullable().optional(),
 });
 export const planToplamiSemasi = z.object({ toplamDakika: z.number(), surusDakika: z.number(), kilometre: z.number(), maliyet: z.number().nullable(), kullanilanArac: z.number().int() });
 export const gunPlaniCevabi = z.object({
   // Plan onayı ve onay kaldırmanın stok uyarıları (147 b); okumada yoktur.
   uyarilar: sevkUyarilari,
   tarih, gunTipi: GUN_TIPI, amac: AMAC,
-  // Plan kaydı yoksa surum null.
+  // Plan kaydı yoksa surum null. onaylandi yalnız eski düzende, bütün gün birlikte onaylandıysa doludur; araç onayı rotalar içindedir.
   surum: z.number().int().nullable(), onaylandi: z.string().nullable(),
   fabrika: noktaSemasi.nullable(), haritaVar: z.boolean(),
   isler: z.array(isSemasi), noktalar: z.array(noktaSemasi), araclar: z.array(aracSemasi),
@@ -375,9 +410,15 @@ export const gunPlaniCevabi = z.object({
   toplam: planToplamiSemasi.nullable(),
   // Aynı araç ve sırayla öteki amaçların yol seçimi.
   karsilastirma: z.array(z.object({ amac: AMAC, kilometre: z.number(), surusDakika: z.number(), maliyet: z.number().nullable() })),
+  // İşi olan onaysız araçların hepsini birden onaylamanın engelleri.
   onayEngelleri: z.array(z.string()),
-  // Onaylı planda durakların sonucu (iş başına).
-  sonuclar: z.array(z.object({ isId: z.number().int(), sonuc: z.enum(['tamamlandi', 'yapilamadi']), not: z.string().nullable() })),
+  // Onaylı araçlarda durakların sonucu (araç ve iş başına); götürülemeyen iş aynı gün başka araca verilebilir.
+  sonuclar: z.array(z.object({ aracId: z.number().int(), isId: z.number().int(), sonuc: z.enum(['tamamlandi', 'yapilamadi']), not: z.string().nullable() })),
+  // Aynı gün dönmüş önceki seferler; rotalar ve sonuclar yalnız son seferindir. sonuc null: sonradan geri alınmış.
+  oncekiSeferler: z.array(z.object({
+    aracId: z.number().int(), seferNo: z.number().int(), sofor: z.string().nullable(), yolaCikis: z.string().nullable(),
+    isler: z.array(z.object({ isId: z.number().int(), sonuc: z.enum(['tamamlandi', 'yapilamadi']).nullable() })),
+  })),
 });
 
 // ---------- harita ve trafik ----------
@@ -490,6 +531,7 @@ export type SerbestBirakCevabi = z.output<typeof serbestBirakCevabi>;
 export type PlanaAlGovdesi = z.input<typeof planaAlGovdesi>;
 export type PlanaAlCevabi = z.output<typeof planaAlCevabi>;
 export type ElleKalemGovdesi = z.input<typeof elleKalemGovdesi>;
+export type YerGovdesi = z.output<typeof yerGovdesi>;
 export type TasimaGovdesi = z.input<typeof tasimaGovdesi>;
 export type KalemCevabi = z.output<typeof kalemCevabi>;
 export type HaftaDurumu = z.output<typeof HAFTA_DURUMU>;
@@ -502,6 +544,8 @@ export type RotaOgesi = z.output<typeof rotaOgesiSemasi>;
 export type DagitGovdesi = z.input<typeof dagitGovdesi>;
 export type AracaVerGovdesi = z.input<typeof aracaVerGovdesi>;
 export type KaydetGovdesi = z.input<typeof kaydetGovdesi>;
+export type SeferGovdesi = z.input<typeof seferGovdesi>;
+export type SoforlerCevabi = z.output<typeof soforlerCevabi>;
 export type OnayGovdesi = z.input<typeof onayGovdesi>;
 export type PlanRotasi = z.output<typeof planRotasiSemasi>;
 export type RotaHesabi = z.output<typeof rotaHesabiSemasi>;

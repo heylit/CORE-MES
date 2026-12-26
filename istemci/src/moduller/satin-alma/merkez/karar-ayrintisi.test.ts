@@ -39,6 +39,17 @@ describe('karar ve onayda ödeme, kur ve faiz', () => {
     expect(b.yontem).toBe('Belirtilmedi');
   });
 
+  it('5259: avans ve vadeli tedarikçiye ödenenden; başkasına ödenen kendi satırında, yoksa satır yok', () => {
+    ayar();
+    const r = talep({ quotes: [q('a', { advancePct: 40, otherCost: 100, thirdPartyCost: 500 }), q('b')], award: { mode: 'single', quoteId: 'a', reason: '', by: '', decidedAt: '2026-11-10' } });
+    const ev = evaluate(r), a = ev.all.find((x) => x.q.id === 'a')!;
+    expect(a.c.totalTRY).toBe(1600);
+    expect(odemeAyrintisi(r, a)).toMatchObject({ baskasina: 500, avans: { tl: 440 }, kalan: { tl: 660 } });
+    const satir = (h: string) => { const k = document.createElement('div'); k.innerHTML = h; return [...k.querySelectorAll('tbody tr')].map((x) => [...x.children].map((y) => y.textContent)).find(([ad]) => ad === 'Başkasına ödenen masraf'); };
+    expect(satir(kararAyrintisiHTML(r, ev.all, new Set(['a'])))).toEqual(['Başkasına ödenen masraf', money(500, 'TRY', 0), '–']);
+    expect(satir(kararAyrintisiHTML(r, ev.all.filter((x) => x.q.id === 'b'), new Set()))).toBeUndefined();
+  });
+
   it('onaydaki kararda TL karşılığı onaya gönderimde sabitlenen kurla; bugünkü kurla karşılığı yalnız not (3799)', () => {
     ayar();
     const r = talep({
