@@ -181,15 +181,16 @@ describe('5161, 5164 işin bekleyen kolu (gerçek PostgreSQL)', () => {
   });
 
   test('ek adım konunca ve çıkarılınca bütün kolların bölünme yeri kendi adımında kalır', async () => {
-    const x = await t.kur({ adet: 9 });
-    const acik = await t.kolAyir(x.id, 2, 2), iptal = await t.kolAyir(x.id, 2, 1);
+    const x = await t.kur({ adet: 9, adimlar: [{ op: 10, ham: '5' }, { op: 20 }, { op: 30 }, { op: 40 }] });
+    const acik = await t.kolAyir(x.id, 2, 2), iptal = await t.kolAyir(x.id, 3, 1, 40);
     await sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [iptal]);
+    await t.say(x.id, 8);
     const a = await t.hataliylaKolsuz(x.id, 1);
     const kok = await t.hatali(x.id, 5);
     assert.deepEqual([a.kolAcildi, kok.kolAcildi], [true, false]);
-    assert.deepEqual([await bolunduguOp(a.kol), await bolunduguOp(acik), await bolunduguOp(iptal)], [10, 20, 20]);
+    assert.deepEqual([await bolunduguOp(a.kol), await bolunduguOp(acik), await bolunduguOp(iptal)], [20, 20, 30]);
     await karar(kok, 'hurda');
-    assert.deepEqual([await bolunduguOp(a.kol), await bolunduguOp(acik), await bolunduguOp(iptal)], [10, 20, 20]);
+    assert.deepEqual([await bolunduguOp(a.kol), await bolunduguOp(acik), await bolunduguOp(iptal)], [20, 20, 30]);
   });
 
   test('iş sonraki adıma geçtiyse ilk hatalı kayıt iptal edilemez; iş yine iki ürünle biter', async () => {
