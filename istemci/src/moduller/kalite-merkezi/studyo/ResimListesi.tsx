@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { DurumKutusu, Rozet, SayfaBasligi, Tablo, type Sutun, type TabloSuzgeci } from '../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import { parcaDizini } from '../yeni/kurallar.ts';
 import { useParcaKaynaklari, useUretilenParcalar } from '../yeni/parcalar/kaynak.ts';
 import type { EkranOzellikleri } from '../yeni/sekmeler.ts';
@@ -38,7 +39,7 @@ const SUTUNLAR: readonly Sutun<Satir>[] = [
 // Parça seçilmemişken bütün parçaların resim, model, balon ve numune planı durumu (799); satır parçanın stüdyosunu açar.
 function Liste({ veri, atolye, ustEylem }: EkranOzellikleri) {
   const [, adresYaz] = useSearchParams();
-  const [sorgu, sorguYaz] = useState('');
+  const [sorgu, sorguYaz] = useAdresAramasi();
   const [suzgec, suzgecYaz] = useState('');
   const ozetler = useStudyoOzetleri();
   const uretilen = useUretilenParcalar();

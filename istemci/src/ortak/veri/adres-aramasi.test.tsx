@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
-import { useAdresAramasi } from './adres-aramasi.ts';
+import { useAdresAramasi, useAramaliSuzgec } from './adres-aramasi.ts';
 
 let git: NavigateFunction;
 let adres: string;
@@ -88,5 +88,21 @@ describe('useAdresAramasi (kart 5237)', () => {
     yaz('ORN');
     gez('/baska');
     expect([kutu().value, adres]).toEqual(['ORN', '/baska']);
+  });
+
+  it('süzgeç nesnesinde yalnız arama adreste durur, öteki süzgeçler ekranda kalır', () => {
+    function Suzgecli() {
+      const [s, sYaz] = useAramaliSuzgec({ ara: '', tur: '' });
+      return (
+        <>
+          <input aria-label="Ara" value={s.ara} onChange={(o) => { sYaz({ ...s, ara: o.target.value }); }} />
+          <input aria-label="Tür" value={s.tur} onChange={(o) => { sYaz({ ...s, tur: o.target.value }); }} />
+        </>
+      );
+    }
+    render(<MemoryRouter initialEntries={['/liste?ara=x']}><Izle /><Suzgecli /></MemoryRouter>);
+    yaz('izin', 'Tür');
+    yaz('ORN');
+    expect([kutu().value, kutu('Tür').value, adres]).toEqual(['ORN', 'izin', '/liste?ara=ORN']);
   });
 });

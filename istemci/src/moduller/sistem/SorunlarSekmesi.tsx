@@ -3,6 +3,7 @@ import { SORUN_SUZGECLERI, type SorunSuzgeci } from '#paylasilan/sorun-degerleri
 import { type SorunSatiri } from '#paylasilan/sozlesme/sorun.ts';
 import { Bant, Dugme, DurumKutusu, Rozet, Simge, Tablo, useSayfaliCsv, type Sutun } from '../../ortak/arayuz/index.ts';
 import { listeSayfasi } from '../../ortak/veri/butun-sayfalar.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { EkranHatalariSekmesi } from './EkranHatalariSekmesi.tsx';
 import { gunluSaat } from './izleme-yorumu.ts';
 import type { IzlemeAdresi } from './kapanma-yorumu.ts';
@@ -47,7 +48,7 @@ function useGecikmeli(deger: string): string {
 
 function SorunListesi({ sec, simdi }: { sec: (id: number) => void; simdi: number }) {
   const [liste, listeYaz] = useState<Omit<SorunListesiSorgusu, 'ara'>>(ILK_LISTE);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const csv = useSayfaliCsv();
   const aranan = useGecikmeli(ara.trim());
   const q = useSorunlar({ suzgec: liste.suzgec, ara: aranan, sayfa: liste.sayfa });

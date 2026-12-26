@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { DurumKutusu, Dugme, Rozet, SayfaBasligi, Tablo, useIzgaraListesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { YOK, zamanKisa } from '../bicim.ts';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import type { KmHataliBekleyenCevabi, KmHataliSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
@@ -42,7 +43,8 @@ export function HataliParcalar({ veri, yetki, git, gecis, gecisTamam }: EkranOze
   const satirlar = liste.data?.kayitlar ?? [];
   const sutunlar = useMemo(() => [...SUTUNLAR, { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const,
     hucre: (k: KmHataliSatiri) => <Dugme tur={k.karar === null ? 'birincil' : 'ikincil'} onClick={(e) => { e.stopPropagation(); acikYaz(k.id); }}>{k.karar === null ? 'İncele' : 'Aç'}</Dugme> }], []);
-  const izgara = useIzgaraListesi<KmHataliSatiri>({ anahtar: `km-hatali-${sekme}`, sutunlar, satirlar, degerListesi: true, arama: { yerTutucu: 'Emir, lot, parça, neden, makine, operatör' } });
+  const [ara, araYaz] = useAdresAramasi();
+  const izgara = useIzgaraListesi<KmHataliSatiri>({ anahtar: `km-hatali-${sekme}`, sutunlar, satirlar, degerListesi: true, arama: { deger: ara, degistir: araYaz, yerTutucu: 'Emir, lot, parça, neden, makine, operatör' } });
   if (acik !== null) {
     const yer = bekleyen.findIndex((x) => x.id === acik);
     const sonraki = bekleyen[yer + 1];

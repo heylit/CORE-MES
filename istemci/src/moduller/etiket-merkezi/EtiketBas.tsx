@@ -7,6 +7,7 @@ import { AramaKutusu, Bant, Dugme, DurumKutusu, Kart, KodOkuyucu, Pencere, Sekme
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useBasim, type AzOnceBasilan, type Basim } from './basim.tsx';
 import { olcuYazicilari, tasarimAnahtari, turOlcusu, turunOlculeri } from './cihaz-yazicisi.ts';
@@ -77,7 +78,7 @@ function Sayfa() {
     return s && { tur: s.tur, idler: s.idler, baslik: '', ayrinti: '', bekleyen: null, adet };
   });
   const sekme = adres.get('liste') === 'basilan' ? 'basilan' : 'bekleyen';
-  const [ara, setAra] = useState('');
+  const [ara, setAra] = useAdresAramasi();
   const aranan = useGecikmeli(ara.trim());
   const [okutuldu, setOkutuldu] = useState(false);
   const [kamera, setKamera] = useState(false);

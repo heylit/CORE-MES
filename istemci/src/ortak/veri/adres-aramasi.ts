@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 // Listenin arama metni adreste durur: Geri, yenileme ve paylaşılan bağlantı aramayı geri getirir. `useState('')` yerine geçer.
@@ -27,4 +27,12 @@ export function useAdresAramasi(ad = 'ara'): [string, (metin: string) => void] {
     void git({ search: p.toString(), hash }, { replace: true, state });
   }, [ad, adreste, git, hash, metin, pathname, search, state]);
   return [metin, useCallback((m: string) => { metinYaz(m); }, [])];
+}
+
+// Aramayı öteki süzgeçlerle tek nesnede tutan liste için: yalnız `ara` adreste durur, ötekiler ekranda kalır.
+export function useAramaliSuzgec<T extends { ara: string }>(ilk: T): [T, (suzgec: T) => void] {
+  const [ara, araYaz] = useAdresAramasi();
+  const [kalan, kalanYaz] = useState(ilk);
+  const suzgec = useMemo(() => ({ ...kalan, ara }), [kalan, ara]);
+  return [suzgec, useCallback((s: T) => { kalanYaz(s); araYaz(s.ara); }, [araYaz])];
 }

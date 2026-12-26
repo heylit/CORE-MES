@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { useState } from 'react';
 import { ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
 import type { SorunAyrintisi, SorunPaketi, SorunSatiri, SorunlarCevabi } from '#paylasilan/sozlesme/sorun.ts';
@@ -60,7 +61,7 @@ function Sekme({ ilk, git }: { ilk: IzlemeAdresi; git?: (a: IzlemeAdresi) => voi
 }
 function ac(kayit: number | null = null, git?: (a: IzlemeAdresi) => void) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><Sekme ilk={{ sekme: 'sorunlar', kayit, suzgec: {} }} git={git} /></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><Sekme ilk={{ sekme: 'sorunlar', kayit, suzgec: {} }} git={git} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }
 const yazilan = () => istekler.filter((i) => i.yol.startsWith('/saglik/sorunlar/7/') && i.govde !== null);
 const dugme = (kap: HTMLElement, ad: string) => within(kap).getByRole('button', { name: ad });
