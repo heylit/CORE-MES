@@ -5,7 +5,7 @@ import '../merkez/store.ts';
 import { S, V } from '../merkez/store.ts';
 import { SIPARIS_PENCERESI, siparisDuzenleAc, siparisVerAc, siparisVerilecekMi } from '../merkez/siparis-penceresi.ts';
 import { merkezAc } from '../merkez/bagla.ts';
-import { taslagiBirak } from '../merkez/siparis-satirlari.ts';
+import { firmaSec, taslagiBirak, taslak } from '../merkez/siparis-satirlari.ts';
 import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, reactYaz, talepYuklendi, testOturumuYaz } from '../merkez/test-ekrani.ts';
 
 // 4467: sipariş, talebin adım adım sayfasında değil, bulunulan sayfanın üstünde pencerede verilir; alanlar Sipariş Emri düzenindedir.
@@ -113,6 +113,16 @@ describe('4467 sipariş penceresi', () => {
     expect(alt).toMatch(/11\.220.*11\.220.*KDV hariç, başkasına ödenen masraf dahil$/);
     expect(await ozet('170', null, '192,00')).toEqual(['Nakliye: 40,00', 'Ara toplam: 160,00', 'KDV %20: 32,00', 'Genel toplam: 192,00']);
     expect(alt).toMatch(/KDV hariç$/);
+  });
+
+  it('5259: sipariş kararda olmayan firmaya verilirse onaylı tutarın başkasına ödeneni içerdiği yine yazar', async () => {
+    const [a] = TALEP.teklifler, baska = '00000000-0000-4000-8000-0000005259b1';
+    await bagla([], undefined, { ...TALEP, teklifler: [{ ...a!, digerMasraf: '50', baskaMasraf: '120' }, { ...a!, id: baska, firmaId: 4, tedarikciAdi: 'ORN Öteki', digerMasraf: '0', baskaMasraf: '0' }] });
+    const r = S.requests[TALEP.id]!, t = taslak(r);
+    for (const x of t.pays) firmaSec(r, t, x.id, `q:${baska}`);
+    siparisVerAc(TALEP.id);
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-ozet')?.textContent).toMatch(/11\.220.*5\.440/));
+    expect(pencere()!.querySelector('.sa-sv-ozet')!.textContent).toMatch(/başkasına ödenen masraf dahil$/);
   });
 
   it('5260: kademeli kalemin tutarı ve toplamı miktarın kademesinden; kutuda taban fiyat kalır, taban gönderilir', async () => {

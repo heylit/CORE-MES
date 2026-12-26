@@ -22,6 +22,8 @@ export interface OdemeAyrintisi {
   avans: { yuzde: number; tl: number; gun: string } | null;
   /** Vadeli kalan: tahmini teslim (ya da sipariş) günü + vade. Tam avansta boş; teslim günü bilinmiyorsa gün boş. */
   kalan: { tl: number; vadeGun: number; gun: string | null; baslangic: "teslim" | "siparis" } | null;
+  /** Başkasına ödenen masraf (TL): tedarikçinin avansına ve vadeli kalanına girmez. */
+  baskasina: number;
   yontem: string;
   /** Vadenin hesaplandığı aylık faiz (yüzde); finansta yoksa boş. */
   aylikFaiz: number | null;
@@ -53,10 +55,11 @@ export function odemeAyrintisi(r: PurchaseRequest, x: EvalRow): OdemeAyrintisi {
   const vadeGun = parseNum(q.payDays) || 0;
   const baslangic = a?.vadeBaslangici === "siparis" ? "siparis" : "teslim";
   const kalanBaz = baslangic === "siparis" ? siparisGunu : tahminiTeslim(r, q, siparisGunu);
+  const baskasina = c.third * c.rate, tedarikciye = c.totalTRY - baskasina;
   return {
-    qid: q.id, kur: c.rate, kurKaynagi, kararKuru,
-    avans: adv > 0 ? { yuzde: adv * 100, tl: c.totalTRY * adv, gun: siparisGunu } : null,
-    kalan: adv < 1 ? { tl: c.totalTRY * (1 - adv), vadeGun, gun: kalanBaz === null ? null : addDays(kalanBaz, vadeGun), baslangic } : null,
+    qid: q.id, kur: c.rate, kurKaynagi, kararKuru, baskasina,
+    avans: adv > 0 ? { yuzde: adv * 100, tl: tedarikciye * adv, gun: siparisGunu } : null,
+    kalan: adv < 1 ? { tl: tedarikciye * (1 - adv), vadeGun, gun: kalanBaz === null ? null : addDays(kalanBaz, vadeGun), baslangic } : null,
     yontem: (q.payMethod ? ODEME_SEKLI[q.payMethod] : undefined) ?? "Belirtilmedi",
     aylikFaiz: c.faizYok ? null : c.monthly * 100,
     kararFaizi,
@@ -123,6 +126,7 @@ export function kararAyrintisiHTML(r: PurchaseRequest, satirlar: EvalRow[], seci
     const gun = o.gun === null ? "teslim günü bilinmiyor" : `${fmtDate(o.gun)} (tahmini; ${o.baslangic === "siparis" ? "siparişten" : "teslimden"} ${o.vadeGun} gün)`;
     return `${money(o.tl, "TRY", 0)}${sub(o.vadeGun ? gun : "teslimde")}`;
   }));
+  if (d.some(o => o.baskasina > 0)) h += row("Başkasına ödenen masraf", d.map(o => (o.baskasina > 0 ? money(o.baskasina, "TRY", 0) : "–")));
   h += row("Aylık faiz (vade hesabı)", cols.map((_, i) => {
     const o = d[i]!;
     const kar = o.kararFaizi !== null && (o.aylikFaiz === null || Math.abs(o.kararFaizi - o.aylikFaiz) > 1e-6) ? sub(`karar anında %${nfx.format(o.kararFaizi)}`) : "";
