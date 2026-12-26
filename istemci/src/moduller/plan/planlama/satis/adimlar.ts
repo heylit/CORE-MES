@@ -1,6 +1,6 @@
 import { planIsleri, type PlanIsi } from '../maliyet/kurallar.ts';
 import type { Bitenler } from '../motor/kurallar.ts';
-import { gecmisOku, oncekineGore, type BitisKaydi } from '../sevkiyat/kurallar.ts';
+import { gecmisOku, oncekineGore, type BitisKaydi } from './bitis-gecmisi.ts';
 import { gunYaz } from '../siparis/kurallar.ts';
 import { adimAdi, siparisRotasi, type PlanlamaCalismasi } from '../tipler.ts';
 import { sureYaz, type EmirKaydi } from './kurallar.ts';

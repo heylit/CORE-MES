@@ -71,7 +71,7 @@ export function AyarlarVeRaporlar(o: PlanlamaEkranOzellikleri) {
         )}
         {yer !== null && (
           <section className="tc-ypa-ic" key={yer.k} aria-label={yer.ad} data-yer={yer.k}>
-            {!genis && <Link className="tc-ypa-geri" to="/plan/ayarlar"><Simge ad="chev-left" boyut="k" />Bütün ayarlar</Link>}
+            {!genis && <Link className="tc-ypa-geri" to="/plan/ayarlar"><Simge ad="chev-left" boyut="k" />Listeye dön</Link>}
             {acik && <h2 tabIndex={-1}>{yer.ad}</h2>}
             {ic}
           </section>

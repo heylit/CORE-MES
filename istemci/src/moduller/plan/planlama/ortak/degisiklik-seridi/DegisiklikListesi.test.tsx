@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import type { YazCevabi, YazGovdesi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { KaynakDegisikligi } from '#paylasilan/sozlesme/planlama.ts';
 import { CalismaYazici, bekleyenler, reddedilemez } from '../../kayit.ts';
 import { calismaKur } from '../../siparis/test-veri.ts';
-import { DegisiklikSeridi } from './DegisiklikSeridi.tsx';
-import { AYRINTI_FARK, canliBayatKaynagi, canliBayatMetni, canliBayatSatiri, farkMetni, kaynakSatiri, seritListesi, seritMetni, type CanliBayatlik } from './kurallar.ts';
+import { CanliOlaylar, DegisiklikListesi } from './DegisiklikListesi.tsx';
+import { AYRINTI_FARK, canliBayatKaynagi, canliBayatMetni, canliBayatSatiri, farkMetni, kaynakSatiri, seritListesi, type CanliBayatlik } from './kurallar.ts';
 
 afterEach(() => { cleanup(); });
 
@@ -59,11 +59,6 @@ describe('değişiklik şeridi kuralları', () => {
     expect(seritListesi(c, s).map((b) => b.id)).toEqual(['dis-4']);
     expect(seritListesi(calismaKur(), null)).toEqual([]);
   });
-
-  it('metin plan güncelken ve bayatken', () => {
-    expect(seritMetni({ toplam: 0, dis: 0 })).toBe('Plan çözüldüğünden bu yana değişiklik yok');
-    expect(seritMetni({ toplam: 2, dis: 1 })).toBe('Plan çözüldüğünden bu yana 2 değişiklik, 1 tanesi başka sayfadan; plan güncel değil');
-  });
 });
 
 describe('yazıcı başka sayfa satırını bekleyene yazar', () => {
@@ -112,31 +107,11 @@ describe('yazıcı başka sayfa satırını bekleyene yazar', () => {
   });
 });
 
-describe('DegisiklikSeridi', () => {
-  it('plan güncelken tek satır, düğme yok', () => {
-    render(<DegisiklikSeridi calisma={calismaKur()} dis={null} />);
-    expect(screen.getByRole('status').textContent).toContain('değişiklik yok');
-    expect(screen.queryByRole('button')).toBeNull();
-  });
-
-  it("Motor ve Stüdyo'da plan güncelken satır çizilmez (güncel rozeti plan çubuğundadır)", () => {
-    const { container } = render(<DegisiklikSeridi calisma={calismaKur()} dis={null} bosGizle />);
-    expect(container.firstChild).toBeNull();
-    expect(screen.queryByRole('status')).toBeNull();
-  });
-
-  it('başka sayfa satırını düğmeyle açar; kişi bilinmiyor yazar', () => {
-    render(<DegisiklikSeridi calisma={bayat()} dis={kaynakSatiri(KD, 0, 4)} />);
-    expect(screen.getByRole('status').textContent).toContain('1 değişiklik, 1 tanesi başka sayfadan');
-    fireEvent.click(screen.getByRole('button', { name: 'Göster' }));
+describe('DegisiklikListesi', () => {
+  it('başka sayfadan gelen satırı rozetiyle yazar; kişi bilinmiyorsa söyler', () => {
+    render(<DegisiklikListesi liste={seritListesi(bayat(), kaynakSatiri(KD, 0, 4))} />);
     expect(screen.getByText('Başka sayfa')).toBeTruthy();
     expect(screen.getByText('Kim: bilinmiyor')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Gizle' }).getAttribute('aria-expanded')).toBe('true');
-  });
-
-  it('plan yoksa çizilmez', () => {
-    const { container } = render(<DegisiklikSeridi calisma={calismaKur((c) => { (c as { plan: unknown }).plan = null; })} dis={null} />);
-    expect(container.innerHTML).toBe('');
   });
 });
 
@@ -165,39 +140,13 @@ describe('canlı plan bayat işareti (2319)', () => {
     expect(canliBayatMetni({ bayat: false, sayilar: { 'emir-bitti': 0, 'adim-bitti': 0, 'fason-donusu': 0, durus: 0, 'rota-degisti': 0 }, olaylar: [] })).toBeNull();
   });
 
-  it('bayatsa ikinci satır çizilir, olaylar düğmeyle açılır; şerit eski görünür', () => {
-    const { container } = render(<DegisiklikSeridi calisma={calismaKur()} dis={null} canli={CANLI} />);
-    expect(container.querySelector('[data-canli="eski"]')?.textContent).toContain('2 emir erken bitti');
-    expect(container.querySelector('section')?.getAttribute('data-durum')).toBe('eski');
-    fireEvent.click(screen.getByRole('button', { name: 'Olaylar' }));
-    expect(screen.getByText('makine duruşu: T1')).toBeTruthy();
-    expect(screen.getByText('emir erken bitti: E-1')).toBeTruthy();
-  });
-
-  it('3256-1: satın alma olayı satırı "Satın alma" rozetiyle, saha olayı "Saha" rozetiyle çizilir', () => {
-    const c = { ...CANLI, sayilar: { ...CANLI.sayilar, 'satin-alma-termini': 1 },
-      olaylar: [{ neden: 'satin-alma-termini' as const, zaman: '2026-11-08T09:00:00.000Z', emirNo: 'E-3', makineKod: null }, ...CANLI.olaylar] };
-    const { container } = render(<DegisiklikSeridi calisma={calismaKur()} dis={null} canli={c} />);
-    expect(container.querySelector('[data-canli="eski"]')?.textContent).toContain('1 satın alma termini değişti');
-    fireEvent.click(screen.getByRole('button', { name: 'Olaylar' }));
+  it('3256-1: satın alma olayı "Satın alma" rozetiyle, saha olayı "Saha" rozetiyle çizilir', () => {
+    render(<CanliOlaylar canli={{ ...CANLI, olaylar: [{ neden: 'satin-alma-termini', zaman: '2026-11-08T09:00:00.000Z', emirNo: 'E-3', makineKod: null }, ...CANLI.olaylar] }} />);
     const satirlar = [...screen.getByRole('list', { name: 'Canlı planı eskiten olaylar' }).querySelectorAll('li')].map((l) => l.textContent);
     expect(satirlar[0]).toContain('Satın alma');
     expect(satirlar[0]).toContain('satın alma termini değişti: E-3');
     expect(satirlar[1]).toContain('Saha');
-  });
-
-  it('3258: canlı plan eskimişken bekleyen yoksa "değişiklik yok" satırı çizilmez; bekleyen varsa iki satır da durur', () => {
-    const { container, unmount } = render(<DegisiklikSeridi calisma={calismaKur()} dis={null} canli={CANLI} />);
-    expect(container.textContent).not.toContain('değişiklik yok');
-    expect(container.querySelectorAll('.tc-py-ds-satir').length).toBe(1);
-    unmount();
-    const iki = render(<DegisiklikSeridi calisma={bayat()} dis={kaynakSatiri(KD, 0, 4)} canli={CANLI} />);
-    expect(iki.container.querySelectorAll('.tc-py-ds-satir').length).toBe(2);
-  });
-
-  it('canlı verilmezse ya da bayat değilse eski davranış', () => {
-    const { container } = render(<DegisiklikSeridi calisma={calismaKur()} dis={null} canli={{ ...CANLI, bayat: false }} />);
-    expect(container.querySelector('[data-canli]')).toBeNull();
-    expect(container.querySelector('section')?.getAttribute('data-durum')).toBe('guncel');
+    expect(satirlar[1]).toContain('makine duruşu: T1');
+    expect(satirlar[2]).toContain('emir erken bitti: E-1');
   });
 });

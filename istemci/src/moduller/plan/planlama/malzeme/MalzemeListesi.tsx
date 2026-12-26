@@ -46,7 +46,6 @@ export interface MalzemeListesiOzellikleri {
   terminYazar: boolean;
   yenile: () => void;
   // Emri Kokpit'te seçer; yoksa (Satın Alma) emir düğmesi pasif.
-  goster?: (j: string) => void;
   // Görünüm seçici: şeridin başında durur.
   gorunum: ReactNode;
   // Matristeki Ayrıntı: bu malzemenin açılımı açık başlar.
@@ -262,9 +261,6 @@ function Acilim({ x, o, miktar, talepte, kapat }: {
       )}
       <div className="tc-pyz-l-emirler">
         {/* Satın Alma'da Kokpit yoktur: pasif düğme yerine hiç çizilmez (3537-1 Arayüz önerisi b). */}
-        {o.goster && x.isler.slice(0, 6).map((j) => (
-          <Dugme key={j} simge="target" title="Bu malzemeyi bekleyen emri Kokpit'te seçer." onClick={() => { o.goster?.(j); }}>{`Kokpit'te aç · ${o.emirNo(j)}`}</Dugme>
-        ))}
         <button type="button" className="tc-pyz-l-temizle" onClick={kapat}>Kapat</button>
       </div>
     </section>
