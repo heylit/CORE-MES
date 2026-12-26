@@ -49,6 +49,7 @@ import { artanDokumuOku, dokumunDefteri } from './artan-defteri.ts';
 import { type ArtanBeklentisi, bekleyenArtanlar } from './artan-istegi.ts';
 import { depodakiMiktar, istasyonKonumuBul, kapsamOku, serbestDenetle } from './teslim.ts';
 import { type AdimBilgisi, adimBilgileri, adimlariHazirla } from './adim-plani.ts';
+import { baskaIstekler, istekSirasiAl } from './baska-istek.ts';
 import { ustPayiKilidi, ustPayiniGecir } from './emir-kapanisi.ts';
 import { rezerveyiAsmasin } from './rezerve.ts';
 import { emreKartiSagla, teslimiKapat } from './teslim-komutlari.ts';
@@ -199,6 +200,9 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
   }));
   const yerler = new Map(sira.map((a, n) => [a, yerListeleri[n]!]));
   const istekler = await sorgular.istekleriKoklerden(db, satirlar.flatMap(({ e, i, birim }) => [...birim.keys()].map((m) => uretimIstekKoku(e.id, i.opNo, m))));
+  const baskalari = await baskaIstekler(db, [...new Map(satirlar.map(({ e }) => [e.id, e])).values()].map((e) => ({
+    id: e.id, adimlar: e.isEmirleri.map((i) => ({ opNo: i.opNo, istasyonId: i.istasyonId, malzemeler: i.bilesenler.map((b) => b.malzemeId) })),
+  })));
   const tasinanKartlar = await malzemeOzetleri(db, satirlar.flatMap((x) => x.tasinanlar.map((t) => t.malzemeId)));
   const elle = await elleVerilenleriOku(db, [...new Set(satirlar.map(({ e }) => e.id))]);
   const yoldakiler = new Map((await sorgular.yoldakiGirdiler(db, [...istenen])).map((t) => [anahtarOf(t.istasyonId, t.uretimEmriId, t.malzemeId, t.statuId), binde(t.miktar)]));
@@ -236,13 +240,20 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
     const malzemeler: IsMalzemeleriCevabi['isler'][number]['malzemeler'] = [];
     for (const [malzemeId, birAdet] of birim) {
       const anahtar = anahtarOf(istasyonId, e.id, malzemeId, null);
-      const istek = istekler.get(uretimIstekKoku(e.id, i.opNo, malzemeId))?.[0] ?? null;
+      const kendi = istekler.get(uretimIstekKoku(e.id, i.opNo, malzemeId)) ?? [];
+      const kendiAcik = kendi[0] !== undefined && ISTEK_GECIS_KAYNAKLARI.teslim.includes(kendi[0].durum);
+      const digerleri = kendiAcik ? [] : baskalari(e.id, i.opNo, malzemeId);
       const kart = kartlar.get(malzemeId);
       const v = elle.girdi(e.id, malzemeId);
       const mevcut = kendiPayi(iseYarayan(malzemeId, null, birAdet, birAdet * (BigInt(adim.raftaHatali) - redler) + redKalan(adim, konumId, malzemeId, null), v), birAdet * kalan);
+      const miktarlar = { gereken: bindenMetin(birAdet * kalan), istasyonda: bindenMetin(mevcut), ...emreVerilen(birAdet * kalan, v), ...yoldaki(istasyonId, malzemeId, null, emirler, null) };
+      const istenen = digerleri.reduce((t, x) => t + x.kalan, 0n);
+      // Başkasının isteği eksiği karşılıyorsa o gösterilir ve ikincisi istenmez; bir kısmını karşılıyorsa yalnız fark istenir.
+      const yeter = digerleri.length > 0 && istenen >= istenecekGirdi(miktarlar).miktar;
+      const istek = yeter ? digerleri[0]! : kendi[0] ?? null;
       malzemeler.push({
-        malzemeId, kod: kart?.kod ?? null, ad: kart?.ad ?? null, birim: kart?.birim ?? null, birAdet: bindenMetin(birAdet), gereken: bindenMetin(birAdet * kalan), istasyonda: bindenMetin(mevcut),
-        ...emreVerilen(birAdet * kalan, v), ...yoldaki(istasyonId, malzemeId, null, emirler, null), eksik: kalan > 0n && mevcut < istasyondanBeklenen(birAdet, v), yerler: yerler.get(anahtar)!, istek: istek === null ? null : { id: istek.id, no: istek.no, durum: istek.durum }, tasinan: false,
+        malzemeId, kod: kart?.kod ?? null, ad: kart?.ad ?? null, birim: kart?.birim ?? null, birAdet: bindenMetin(birAdet),
+        ...miktarlar, ...(istenen > 0n && !yeter ? { istenen: bindenMetin(istenen) } : {}), eksik: kalan > 0n && mevcut < istasyondanBeklenen(birAdet, v), yerler: yerler.get(anahtar)!, istek: istek === null ? null : { id: istek.id, no: istek.no, durum: istek.durum }, tasinan: false,
       });
     }
     for (const t of tasinanlar) {
@@ -276,6 +287,7 @@ function beklenenMiktardaMi(beklenen: string | undefined, yazilacak: bigint): vo
 // İşin malzemesini iste (kart #1418): depodan eksik miktarla istek; emrin rotasındaki başka istasyondan teslim kaydıyla alma.
 export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGovdesi): Promise<IsMalzemeleriCevabi> {
   const istasyonId = Number(g.istasyonId), uretimEmriId = Number(g.uretimEmriId), malzemeId = Number(g.malzemeId);
+  await istekSirasiAl(db, uretimEmriId);
   await emriStoktanOnceKilitle(db, uretimEmriId);
   const liste = await komuttaIsMalzemeleri(db, k, istasyonId);
   const is = liste.isler.find((x) => x.uretimEmriId === uretimEmriId && x.opNo === g.opNo);
@@ -296,7 +308,7 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
   if (!kaynak || (kaynak.istasyonId === null && !kabulden)) {
     const kok = uretimIstekKoku(uretimEmriId, is.opNo, malzemeId);
     const onceki = await sorgular.istekleriKoktan(db, kok);
-    if (onceki.some((x) => ISTEK_GECIS_KAYNAKLARI.teslim.includes(x.durum))) throw cakisma('Bu malzeme için açık istek var.');
+    if (onceki.some((x) => ISTEK_GECIS_KAYNAKLARI.teslim.includes(x.durum)) || (m.istek !== null && ISTEK_GECIS_KAYNAKLARI.teslim.includes(m.istek.durum))) throw cakisma('Bu malzeme için açık istek var.');
     beklenenMiktardaMi(g.beklenenMiktar, eksik);
     const miktar = bindenMetin(eksik);
     const yer = kaynak ? ` · bulunduğu yer: ${kaynak.kod}` : '';

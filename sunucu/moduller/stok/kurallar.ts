@@ -1715,9 +1715,9 @@ export function birikimliMiktar(adetBinde: bigint, onceki: bigint, birimMiktar: 
 }
 // İşin girdisinden istenecek ya da başka yerden alınacak miktar (4868): yolda gelen de düşer, aynı malzeme iki kez istenmez. eldeki yolda sayılmadan
 // yetiyorsa sıfırdır; yoldaKarsiliyor eksiği yalnız yoldakinin kapattığını söyler.
-export function istenecekGirdi(m: { gereken: string; istasyonda: string; emreVerilen?: string | undefined; yolda?: string | undefined }): { miktar: bigint; yoldaKarsiliyor: boolean } {
+export function istenecekGirdi(m: { gereken: string; istasyonda: string; emreVerilen?: string | undefined; yolda?: string | undefined; istenen?: string | undefined }): { miktar: bigint; yoldaKarsiliyor: boolean } {
   const eldeOlmayan = binde(m.gereken) - binde(m.emreVerilen ?? '0') - binde(m.istasyonda);
-  const miktar = eldeOlmayan - binde(m.yolda ?? '0');
+  const miktar = eldeOlmayan - binde(m.yolda ?? '0') - binde(m.istenen ?? '0');
   return { miktar: miktar > 0n ? miktar : 0n, yoldaKarsiliyor: eldeOlmayan > 0n && miktar <= 0n };
 }
 // İş malzemesi istenemez: kalan iş yok ya da karşılanmış. Hurdaya giden parça kalandan düşer (4772); yerine malzeme genel istekle istenir.
