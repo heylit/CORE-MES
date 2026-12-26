@@ -34,7 +34,9 @@ function denetlenmemeNedeni(adimlar: readonly Adim[], i: number, emirAdedi: numb
   const a = adimlar[i]!;
   if (a.kontrol) return KONTROL_NEDENI;
   if (a.bag !== 'ilk' && a.bag !== 'onceki') return NEDENLER[a.bag];
-  return a.gelen === (a.bag === 'ilk' ? emirAdedi : adimlar[i - 1]?.saglam ?? 0) ? null : GELEN_FARKLI;
+  // İleriki operasyondan ayrılan partinin parçası ilk operasyonu bu işte geçer (5180): gelen, işin adedinden çok olabilir.
+  const tam = a.bag === 'ilk' ? a.gelen !== null && a.gelen >= emirAdedi : a.gelen === (adimlar[i - 1]?.saglam ?? 0);
+  return tam ? null : GELEN_FARKLI;
 }
 
 // Eksik, zincirin sonundan başa hesaplanır: sonraki operasyonların işlediği adet her öncekinden sağlam çıkmış olmalıdır; art arda
