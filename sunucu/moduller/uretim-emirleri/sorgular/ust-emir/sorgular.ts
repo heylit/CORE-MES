@@ -973,6 +973,50 @@ export function teslimYaz(db: Db, id: number, surum: number, teslim: string): Pr
 // emrin çıktısını sayar (alt düğüm adımı düğümün parçasıdır); karar bekleyen sağlam sayılır (adimSaglamlari ile aynı). İş emirsiz emirde
 // son adım yoktur, sağlam 0'dır.
 export interface AcikEmirCiktisi { emirId: number; malzemeNo: number; adet: number; teslim: string | null; sonIsEmriId: number | null; saglam: number }
+// 5221: çıktısı fasondan dönecek emri bulmak için son kök adımlar (sondan başa) ve kolun katılacağı emir.
+export interface CiktiAdimi { emirId: number; isEmriId: number; sira: number; fason: boolean; tur: string; ekAciklama: string | null; kontrolDisi: boolean }
+export function ciktiAdimlariGetir(db: Db, emirIdleri: readonly number[]): Promise<CiktiAdimi[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<CiktiAdimi>(
+    `SELECT i.uretim_emri_id AS "emirId", i.id AS "isEmriId", i.sira, (i.fason_firma_id IS NOT NULL OR i.fason_firmasiz) AS fason, i.tur,
+            i.ek_aciklama AS "ekAciklama", i.kontrol_disi AS "kontrolDisi"
+       FROM uretim_emirleri_is_emri i
+      WHERE i.uretim_emri_id = ANY($1::int[]) AND (i.dugum IS NULL OR i.dugum = '0') AND i.durum <> 'iptal' ORDER BY i.uretim_emri_id, i.sira DESC`,
+    [[...new Set(emirIdleri)]],
+  );
+}
+export function katilacakKollariGetir(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; ustEmirId: number }[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  // Üst emir kapalıysa kol artık katılamaz; kendi başına ilerler.
+  return db.sorgu(
+    `WITH RECURSIVE k AS (
+       SELECT e.id, e.ust_emir_id FROM uretim_emri e JOIN uretim_emri u ON u.id = e.ust_emir_id
+        WHERE e.id = ANY($1::int[]) AND e.birlesme_op_no IS NOT NULL AND u.durum IN ('planli', 'basladi')
+       UNION
+       SELECT e.id, e.ust_emir_id FROM k JOIN uretim_emri e ON e.id = k.ust_emir_id JOIN uretim_emri u ON u.id = e.ust_emir_id
+        WHERE e.birlesme_op_no IS NOT NULL AND u.durum IN ('planli', 'basladi'))
+     SELECT id, ust_emir_id AS "ustEmirId" FROM k ORDER BY id`,
+    [[...new Set(emirIdleri)]],
+  );
+}
+export interface DagitimUyesi { id: number; adet: number; ustKayit: boolean; kapali: boolean; katildi: boolean }
+// Partilere dağıtılmış ana emrin altındaki emirler: verilen emir -> en üstteki dağıtılmış ana (kok) ve kökün bütün altı, kapanmış partiler
+// dahil. Dağıtılmamış emir listede yoktur.
+export function dagitimAgaclariGetir(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kok: number; uyeler: DagitimUyesi[] }[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `WITH RECURSIVE yol AS (
+       SELECT e.id AS emir, u.id AS ust, 1 AS derinlik FROM uretim_emri e JOIN uretim_emri u ON u.id = e.ust_emir_id AND u.ust_kayit WHERE e.id = ANY($1::int[])
+       UNION
+       SELECT y.emir, u.id, y.derinlik + 1 FROM yol y JOIN uretim_emri e ON e.id = y.ust JOIN uretim_emri u ON u.id = e.ust_emir_id AND u.ust_kayit),
+     kokler AS (SELECT DISTINCT ON (emir) emir, ust AS kok FROM yol ORDER BY emir, derinlik DESC),
+     alt AS (SELECT DISTINCT kok, kok AS id FROM kokler UNION SELECT a.kok, e.id FROM alt a JOIN uretim_emri e ON e.ust_emir_id = a.id)
+     SELECT k.emir AS "emirId", k.kok, jsonb_agg(jsonb_build_object('id', e.id, 'adet', e.adet::int, 'ustKayit', e.ust_kayit,
+              'kapali', e.durum IN ('bitti', 'iptal'), 'katildi', e.birlestigi_emir_id IS NOT NULL) ORDER BY e.id) AS uyeler
+       FROM kokler k JOIN alt a ON a.kok = k.kok JOIN uretim_emri e ON e.id = a.id GROUP BY 1, 2 ORDER BY 1`,
+    [[...new Set(emirIdleri)]],
+  );
+}
 export function acikEmirCiktilariGetir(db: Db, malzemeNolar: readonly number[]): Promise<AcikEmirCiktisi[]> {
   if (malzemeNolar.length === 0) return Promise.resolve([]);
   return db.sorgu<AcikEmirCiktisi>(

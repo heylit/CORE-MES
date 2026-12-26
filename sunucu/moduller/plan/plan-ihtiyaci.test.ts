@@ -116,6 +116,14 @@ describe('plan: malzeme ihtiyacı, açık üretim emri arzı (4498 D1)', () => {
     assert.deepEqual(planIhtiyaclari({ ...g, uretimArzlari: arz(null) }).map((x) => x.miktar), [20]);
     assert.deepEqual(planIhtiyaclari({ ...g, serbest: new Map([[10, '0'], [20, '4']]), uretimArzlari: arz('2026-11-04', 6) }).map((x) => x.miktar), [10], 'stok 4 + arz 6');
   });
+  test('5221 K2: fasondan dönecek çıktı günü sorulmadan düşer; bir kez, fazlası açılır', () => {
+    const fason = (miktar: number) => new Map([[20, [{ emirId: 7, tarih: null, miktar, fasondan: true }]]]);
+    assert.deepEqual(planIhtiyaclari({ ...g, uretimArzlari: fason(10) }).map((x) => [x.malzemeNo, x.miktar]), [[10, 10]]);
+    assert.deepEqual(acilacakUrunler({ ...g, uretimArzlari: fason(10) }), new Map());
+    assert.deepEqual(planIhtiyaclari({ ...g, uretimArzlari: fason(6) }).map((x) => x.miktar), [14], '4 yarı mamul açılır');
+    const ikiIs = { ...g, emirler: [...g.emirler, { id: 2, no: 'E-2' }], ihtiyaclar: new Map([...g.ihtiyaclar, [2, [{ malzemeNo: 20, opNo: 20, brut: '6' }]]]), baslangiclar: new Map([...g.baslangiclar, ['2:20', T0 + 6 * GUN]]) };
+    assert.deepEqual(planIhtiyaclari({ ...ikiIs, uretimArzlari: fason(10) }).map((x) => x.miktar), [16], '16 yarı mamul, 10 fasondan: 6 açılır');
+  });
 });
 
 describe('plan (gerçek PostgreSQL): canlı planın malzeme ihtiyacı', () => {
@@ -198,6 +206,21 @@ describe('plan (gerçek PostgreSQL): canlı planın malzeme ihtiyacı', () => {
     const yari = await kartAc('yarimamul');
     const ymRota = await yururlugeAlinmisRota(yari, [yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 3, fireYuzde: 0 }] })]);
     await tamam(c.planlama, 'POST', `/rota/revizyonlar/${ymRota}/emre-kopyala`, { projeId: durum().denemeProjeId, adet: 10, teslim: null, oncelik: 1 });
+    const ham2 = await kartAc('hammadde');
+    await isEmirleriAc([yeniAdim({ bilesenler: [{ malzemeId: ham2, miktar: 1, fireYuzde: 0 }] }), yeniAdim({ bilesenler: [{ malzemeId: yari, miktar: 2, fireYuzde: 0 }] })], 5);
+    await canliyaAl(await taslaktaOner());
+    const l = await vt().tx((db) => canliPlanIhtiyaclari(db));
+    assert.deepEqual(l.filter((x) => x.malzemeNo === ham).map((x) => x.miktar), [30]);
+  });
+  // 5221 K2: YM emrinin son adımı fasonsa canlı planda bitişi yoktur; teslimi çok ilerideyken de satın almaya hammadde bir kez gider.
+  test('5221 K2: son adımı fason YM emri canlıdayken hammadde yalnız YM emrinden gelir (30, 60 değil)', async () => {
+    const ham = await kartAc('hammadde');
+    const yari = await kartAc('yarimamul');
+    const ymRota = await yururlugeAlinmisRota(yari, [
+      yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 3, fireYuzde: 0 }] }),
+      yeniAdim({ ad: 'Deneme kaplama', kaynak: { tur: 'fason', id: null }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, bilesenler: [] }),
+    ]);
+    await tamam(c.planlama, 'POST', `/rota/revizyonlar/${ymRota}/emre-kopyala`, { projeId: durum().denemeProjeId, adet: 10, teslim: '2099-01-20', oncelik: 1 });
     const ham2 = await kartAc('hammadde');
     await isEmirleriAc([yeniAdim({ bilesenler: [{ malzemeId: ham2, miktar: 1, fireYuzde: 0 }] }), yeniAdim({ bilesenler: [{ malzemeId: yari, miktar: 2, fireYuzde: 0 }] })], 5);
     await canliyaAl(await taslaktaOner());

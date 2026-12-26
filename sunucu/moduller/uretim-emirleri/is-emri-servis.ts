@@ -3360,7 +3360,7 @@ export type RotasizIsEmri = Omit<PlanIsEmri, 'kaynakRotaRevizyonId'> & { kaynakR
 export const rotasizIsEmirleri = (db: Db): Promise<RotasizIsEmri[]> => acikAdimlar(db, false, (r): r is null => r === null);
 
 // Emirlerin her adımının işleyeceği adet (emir -> sıra -> adet; adimAdetleri).
-async function emirlerinAdimAdetleri(
+export async function emirlerinAdimAdetleri(
   db: Db, adetler: ReadonlyMap<number, number>, butun: readonly IsEmriSatiri[],
 ): Promise<Map<number, Map<number, number>>> {
   const emirIdleri = [...adetler.keys()];

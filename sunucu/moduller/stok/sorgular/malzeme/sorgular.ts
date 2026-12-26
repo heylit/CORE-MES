@@ -4,9 +4,9 @@ import { siralamaSql } from '#cekirdek/liste.ts';
 import type { SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
-import { EMIRSIZ_CIKIS_NEDENLERI, KULLANILABILIR_KONUM_TURLERI, type DegerGrubu, type DisaridakiSatiri } from '../../kurallar.ts';
+import { EMIRSIZ_CIKIS_NEDENLERI, KULLANILABILIR_KALITE, KULLANILABILIR_KONUM_TURLERI, type DegerGrubu, type DisaridakiSatiri } from '../../kurallar.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
-import { KART_TOPLAMI_SQL, KRITIKLER_SQL, KRITIK_SAYISI_SQL, KULLANILABILIR_SQL, MAL_KABUL_SECIMI, S, icinde, malzemeKaynagi } from '../ortak/sorgular.ts';
+import { KART_TOPLAMI_SQL, KRITIKLER_SQL, KRITIK_SAYISI_SQL, KULLANILABILIR_SQL, MAL_KABUL_SECIMI, S, SERBEST_YER_SQL, icinde, malzemeKaynagi } from '../ortak/sorgular.ts';
 import type { MalKabulHam } from '../depo/sorgular.ts';
 import type { IadeNedeni, KonumTuru, MalzemeSiralamaAlani } from '#paylasilan/sozlesme/stok.ts';
 
@@ -178,6 +178,27 @@ export const disaridakiNetler = (db: Db, malzemeIdler: readonly number[], kabulT
      FROM akis a JOIN yer y ON y.malzeme = a.malzeme AND y.konum = a.konum AND y.parti IS NOT DISTINCT FROM a.parti LEFT JOIN stok_parti p ON p.id = a.parti
     GROUP BY a.malzeme, a.konum, a.parti, p.parca_revizyonu, COALESCE(a.emir, p.uretim_emri_id), y.bakiye, y.kabulde HAVING sum(a.m) <> 0
     ORDER BY 1, 2, 3 NULLS FIRST, 5 NULLS FIRST`, [malzemeIdler, kabulTurleri]);
+// 5221: emrin serbest stok hareketleri (kendi adıyla, yoksa kendi lotuyla). net: serbeste giren eksi geri gelebilecek çıkan (fason, karantina).
+// Stoktan tamamen çıkan (harcanan, numune, fire, sayım eksiği) ve sevk alanındaki parça emrin çıktısı olarak kalır, geri taşınması ikinci kez
+// girmez. Emri yazılmamış hareket yalnız fasonla arasındaysa sayılır. uretim: üretimden giren, fasona: fasona giden. Geri alınan hareket ve geri alması sayılmaz.
+const HAREKET_SERBEST = (uc: 'kaynak' | 'hedef', konum: string): string =>
+  `(h.${uc}_statu_id IS NULL AND COALESCE(h.${uc}_kalite_durumu, 'serbest') IN (${KULLANILABILIR_KALITE.map((t) => `'${t}'`).join(', ')}) AND COALESCE(${konum}.tur IN (${SERBEST_YER_SQL}), false))`;
+export const emirlerinSerbestHareketleri = (db: Db, emirIdler: readonly number[], malzemeIdler: readonly number[]): Promise<{ emirId: number; malzemeId: number; net: string; uretim: string; fasona: string }[]> => db.sorgu(
+  `WITH h AS (
+     SELECT COALESCE(h.uretim_emri_id, p.uretim_emri_id) AS emir, h.uretim_emri_id IS NOT NULL AS adli, h.malzeme_id AS malzeme, h.miktar, h.giris_kaynagi,
+            h.kaynak_konum_id AS kaynak, h.hedef_konum_id AS hedef, COALESCE(kk.tur, '') AS kaynak_turu, COALESCE(hk.tur, '') AS hedef_turu,
+            ${HAREKET_SERBEST('kaynak', 'kk')} AS serbestten, ${HAREKET_SERBEST('hedef', 'hk')} AS serbeste
+       FROM stok_hareketi h LEFT JOIN stok_konum kk ON kk.id = h.kaynak_konum_id LEFT JOIN stok_konum hk ON hk.id = h.hedef_konum_id LEFT JOIN stok_parti p ON p.id = h.parti_id
+      WHERE h.malzeme_id = ANY($2::int[]) AND COALESCE(h.uretim_emri_id, p.uretim_emri_id) = ANY($1::int[]) AND h.geri_alinan_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)),
+   y AS (
+     SELECT *,
+            serbeste AND NOT serbestten AND (giris_kaynagi IS NOT NULL OR kaynak_turu IN ('fason', 'yolda') OR (adli AND kaynak IS NOT NULL AND kaynak_turu <> 'sevkiyat')) AS girer,
+            serbestten AND NOT serbeste AND (hedef_turu IN ('fason', 'yolda') OR (adli AND hedef IS NOT NULL AND hedef_turu <> 'sevkiyat')) AS cikar
+       FROM h)
+   SELECT emir AS "emirId", malzeme AS "malzemeId", COALESCE(sum(miktar) FILTER (WHERE girer), 0) - COALESCE(sum(miktar) FILTER (WHERE cikar), 0) AS net,
+          COALESCE(sum(miktar) FILTER (WHERE girer AND giris_kaynagi = 'uretim'), 0) AS uretim, COALESCE(sum(miktar) FILTER (WHERE cikar AND hedef_turu IN ('fason', 'yolda')), 0) AS fasona
+     FROM y GROUP BY 1, 2`, [emirIdler, malzemeIdler]);
 export const malKabulAc = async (db: Db, b: { no: string; tur: string; irsaliyeNo: string | null; irsaliyeTarihi?: string | null; duzeltilenId: number | null; kisiId: number; musteriFirmaId?: number | null }): Promise<number> =>
   (await db.tek<{ id: number }>('INSERT INTO stok_mal_kabul (no, tur, irsaliye_no, irsaliye_tarihi, duzeltilen_id, kisi_id, musteri_firma_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
     [b.no, b.tur, b.irsaliyeNo, b.irsaliyeTarihi ?? null, b.duzeltilenId, b.kisiId, b.musteriFirmaId ?? null]))!.id;

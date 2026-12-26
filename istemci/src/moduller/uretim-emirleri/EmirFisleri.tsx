@@ -6,7 +6,7 @@ import { DevreyeDuzeltYuvasi, devreyeFisleriVarMi, DevreyeFisleriYuvasi, Dugme, 
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { lotNotlari, MrpNotlu, serbestNotlari } from '../plan/disari.ts';
+import { fasondanNotlari, lotNotlari, MrpNotlu, serbestNotlari } from '../plan/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
 
@@ -85,7 +85,8 @@ const MRP_SUTUNLARI: Sutun<MrpSatiri>[] = [
   { anahtar: 'siparis', baslik: 'Açık sipariş', hizala: 'sag', kirilmaz: true, hucre: (m) => miktarMetni(m.acikSiparis, m.malzeme.birim) },
   {
     anahtar: 'net', baslik: 'Net ihtiyaç', hizala: 'sag', kirilmaz: true,
-    hucre: (m) => (m.net !== null && m.net > 0 ? <Rozet ton="uyari">{miktarMetni(m.net, m.malzeme.birim)}</Rozet> : miktarMetni(m.net, m.malzeme.birim)),
+    hucre: (m) => <MrpNotlu notlar={fasondanNotlari(m)}
+      deger={m.net !== null && m.net > 0 ? <Rozet ton="uyari">{miktarMetni(m.net, m.malzeme.birim)}</Rozet> : miktarMetni(m.net, m.malzeme.birim)} />,
   },
   { anahtar: 'ihtiyac', baslik: 'İhtiyaç tarihi', kirilmaz: true, hucre: (m) => tarihMetni(m.ihtiyacTarihi) },
   { anahtar: 'eksik', baslik: 'Eksik tarihi', kirilmaz: true, hucre: (m) => (m.eksikTarihi === null ? '—' : <Rozet ton="hata">{tarihMetni(m.eksikTarihi)}</Rozet>) },
@@ -185,7 +186,7 @@ export function EmirFisleri({ emirId, emirNo, mrpGorur }: { emirId: number; emir
         <section aria-label="MRP fişi" ref={mrpBolumu}>
           <h3 className="tc-emir-bolum">MRP fişi</h3>
           <p className="tc-emir-not">
-            Bu emrin malzemeleri için bütün açık emirlerle yapılan ihtiyaç hesabı: serbest stok, fasondaki malzeme ve açık sipariş düşülür, eksik kalanın tarihi yazar.
+            Bu emrin malzemeleri için bütün açık emirlerle yapılan ihtiyaç hesabı: serbest stok, fasondaki malzeme, açık sipariş ve fasondan dönecek üretim düşülür, eksik kalanın tarihi yazar.
             Kayıt değil, hesaptır; Malzeme sekmesindeki ihtiyaç ise bu emre paylaştırılan miktardır, iki sayı farklı olabilir.
           </p>
           {mrp.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(mrp.error, 'MRP hesabı alınamadı.')} yenile={() => { void mrp.refetch(); }} /> : (

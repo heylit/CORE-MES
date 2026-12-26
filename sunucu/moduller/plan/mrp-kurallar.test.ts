@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, arzliAgacYapraklari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
+import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, arzliAgacYapraklari, dagitimCiktisi, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
 
 // 1472 M1: malzeme ihtiyacı (brüt, net) kuralı. Veriler uydurmadır.
 
@@ -231,6 +231,108 @@ describe('plan: MRP, açık üretim emrinin kalan çıktısı arz (4498 D1)', ()
   test('Test eksik 4: bölünmüş adımın bitişi en geç parçanın bitişidir', () => {
     const b = sonBitisler([{ isEmriId: 70, bitis: new Date(T0 + 3 * GUN) }, { isEmriId: 70, bitis: new Date(T0 + 6 * GUN) }, { isEmriId: 70, bitis: new Date(T0 + 4 * GUN) }, { isEmriId: 71, bitis: new Date(T0) }]);
     assert.deepEqual([...b], [[70, T0 + 6 * GUN], [71, T0]]);
+  });
+});
+
+// 5221 (kullanıcı 26.12): çıktısı fasondan dönecek emir ihtiyacı günü ne olursa olsun kapatır. Düzen 4498 D1 ile aynı: E-1 11-07'de 10 YM tüketir,
+// YM emri E-7 kendi 10 kg hammaddesini ister.
+describe('plan: MRP, fasondan dönecek çıktı günü sorulmadan arz (5221)', () => {
+  const g: MrpGirdisi = {
+    emirler: [{ id: 1, no: 'E-1', baslama: null }, { id: 7, no: 'E-7', baslama: null }],
+    ihtiyaclar: new Map([[1, [{ malzemeNo: YARI, opNo: 20, brut: '10' }]], [7, [{ malzemeNo: HAM, opNo: 10, brut: '10' }]]]),
+    sarflar: [], baslangiclar: new Map([['1:20', T0 + 5 * GUN], ['7:10', T0]]),
+    kartlar: new Map([[HAM, { tur: 'hammadde' }], [YARI, { tur: 'yarimamul' }]]), serbest: new Map([[HAM, '0'], [YARI, '0']]),
+    kritik: new Map(), gelisler: new Map(), agaclar: new Map([[YARI, new Map([[HAM, 1]])]]),
+  };
+  const cikti = (o: { hedef?: number; kayip?: number; donenSaglam?: number; kolaAyrilan?: number; kararBekleyen?: number; serbest?: number; dagitim?: number; emirId?: number; teslim?: string | null } = {}) => ({
+    emirId: o.emirId ?? 7, malzemeNo: YARI, adet: 10, teslim: o.teslim ?? null, sonIsEmriId: 70, saglam: 0,
+    fason: { hedef: o.hedef ?? 10, kayip: o.kayip ?? 0, donenSaglam: o.donenSaglam ?? 0, kolaAyrilan: o.kolaAyrilan ?? 0, kararBekleyen: o.kararBekleyen ?? 0, serbest: o.serbest ?? 0, dagitim: o.dagitim ?? null },
+  });
+  const talep = (...l: [number, number][]): Pick<MrpGirdisi, 'emirler' | 'ihtiyaclar' | 'baslangiclar'> => ({
+    emirler: l.map((_, i) => ({ id: i + 1, no: `E-${String(i + 1)}`, baslama: null })),
+    ihtiyaclar: new Map(l.map(([, adet], i) => [i + 1, [{ malzemeNo: YARI, opNo: 10, brut: String(adet) }]])),
+    baslangiclar: new Map(l.map(([gun], i) => [`${String(i + 1)}:10`, T0 + gun * GUN])),
+  });
+  const fason = (miktar: number) => ({ emirId: 7, tarih: null, miktar, fasondan: true });
+  const ic = (tarih: string, miktar: number) => ({ emirId: 8, tarih, miktar });
+  const ym = (ek: Partial<MrpGirdisi>, arz: ReturnType<typeof uretimArzlari>) => satir(mrpSatirlari({ ...g, ...ek, uretimArzlari: arz }), YARI)!;
+
+  test('K1, K13: teslimi erken, geç ya da boş; yarı mamul eksiği 0, hammadde 10 (20 değil), satır düşen miktarı taşır', () => {
+    for (const teslim of ['2026-11-20', '2026-11-04', null]) {
+      const l = mrpSatirlari({ ...g, uretimArzlari: uretimArzlari([cikti({ teslim })], new Map([[70, T0 + 30 * GUN]])) });
+      assert.deepEqual([satir(l, YARI)!.net, satir(l, YARI)!.fasondan, satir(l, YARI)!.eksikTarihi, satir(l, HAM)!.brut], [0, 10, null, 10], String(teslim));
+    }
+  });
+
+  test('kalan = hedef - kayıp - kararı verilmiş dönüş; kola ayrılan dönüş ve karar bekleyen kalanı küçültmez', () => {
+    const k = (o: Parameters<typeof cikti>[0]) => uretimArzlari([cikti(o)], new Map()).get(YARI)?.[0]?.miktar ?? 0;
+    assert.equal(k({ donenSaglam: 4 }), 6);
+    assert.equal(k({ donenSaglam: 4, kararBekleyen: 4 }), 10);
+    assert.equal(k({ hedef: 8, kayip: 1, donenSaglam: 5, kararBekleyen: 2 }), 4);
+    assert.equal(k({ hedef: 6, donenSaglam: 4, kolaAyrilan: 4 }), 6);
+    assert.equal(k({ hedef: 6, donenSaglam: 2, kararBekleyen: 4 }), 6, 'eksi dönüş kalanı büyütmez');
+    assert.equal(k({ donenSaglam: 10 }), 0);
+    assert.equal(k({ serbest: 10 }), 0, 'fasona gitmeyi bekleyen serbest');
+    assert.equal(k({ serbest: 6, donenSaglam: 4 }), 4, 'dönenle bekleyen aynı serbesttedir, iki kez düşmez');
+    assert.equal(k({ serbest: 1, donenSaglam: 4 }), 6, 'dönüp harcanan geri gelmez');
+    assert.equal(k({ serbest: -4 }), 10);
+  });
+
+  test('dağıtılmış işin çıktısı ağacın bütününden okunur, kapanmış partinin parçası çıkar, partilerin kalanından bir kez düşer', () => {
+    const ana = { id: 1, adet: 10, ustKayit: true, kapali: false, katildi: false };
+    const parti = (id: number, adet: number, o: { kapali?: boolean; katildi?: boolean } = {}) => ({ id, adet, ustKayit: false, kapali: false, katildi: false, ...o });
+    // Girişler: [emir, üretimden giren, fasona giden, fasondan dönen].
+    const h = (...l: [number, number, number, number][]) => new Map(l.map(([id, uretim, fasona, donen]) => [id, { uretim, fasona, net: uretim - fasona + donen }]));
+    const acik = [ana, parti(2, 6), parti(3, 4)], p4Kapali = [ana, parti(2, 6), parti(3, 4, { kapali: true })];
+    assert.equal(dagitimCiktisi(acik, h()), 0);
+    assert.equal(dagitimCiktisi(acik, h([1, 10, 0, 0])), 10);
+    assert.equal(dagitimCiktisi(acik, h([1, 10, 0, 0], [3, 0, 4, 0])), 6);
+    assert.equal(dagitimCiktisi(acik, h([1, 10, 0, 0], [2, 0, 6, 6])), 10, 'ara fasondan dönüp sonrakini bekleyen');
+    assert.equal(dagitimCiktisi(acik, h([1, 10, 0, 0], [2, 0, 12, 6], [3, 0, 4, 4])), 4, 'art arda ikinci fasonda');
+    assert.equal(dagitimCiktisi(p4Kapali, h([1, 10, 0, 0], [3, 0, 4, 4])), 6, 'biten partinin çıktısı ötekinin değildir');
+    assert.equal(dagitimCiktisi(p4Kapali, h([1, 10, 0, 0], [3, 0, 4, 3])), 6, 'biten partide 1 hurda');
+    assert.equal(dagitimCiktisi(p4Kapali, h([1, 10, 0, 0], [2, 0, 6, 0], [3, 0, 4, 4])), 0);
+    assert.equal(dagitimCiktisi(p4Kapali, h([1, 10, 0, 0])), 6, 'göndermeden iptal edilen parti');
+    assert.equal(dagitimCiktisi(p4Kapali, h([1, 10, 0, 0], [3, 0, 4, 0])), 6, 'parçası firmadayken iptal edilen parti');
+    assert.equal(dagitimCiktisi(p4Kapali, h([1, 6, 0, 0], [3, 0, 4, 4])), 2, 'ana emir eksik ürettiyse gönderilen kapananındır');
+    assert.equal(dagitimCiktisi(p4Kapali, h([1, 6, 0, 0])), 6);
+    assert.equal(dagitimCiktisi(p4Kapali, h([2, 6, 0, 0], [3, 4, 4, 4])), 6, 'partiler kendi üretiyor');
+    assert.equal(dagitimCiktisi([ana, parti(2, 10), parti(3, 4, { kapali: true, katildi: true })], h([1, 10, 0, 0], [3, 0, 4, 4])), 10, 'katılan kolun parçası açık partinindir');
+    const arz = (bekleyen: number) => (uretimArzlari([cikti({ emirId: 2, hedef: 6, dagitim: 1 }), cikti({ emirId: 3, hedef: 4, dagitim: 1 }), cikti({ emirId: 9, hedef: 5, dagitim: 8 })], new Map(), new Map([[1, bekleyen]])).get(YARI) ?? []).map((x) => [x.emirId, x.miktar]);
+    assert.deepEqual((uretimArzlari([cikti({ emirId: 2, hedef: 2, kayip: 5, dagitim: 1 }), cikti({ emirId: 3, hedef: 8, dagitim: 1 })], new Map(), new Map([[1, 4]])).get(YARI) ?? []).map((x) => [x.emirId, x.miktar]), [[3, 4]], 'kaybı hedefini aşan parti ötekinin kalanını değiştirmez');
+    assert.deepEqual((uretimArzlari([cikti({ emirId: 2, hedef: 6, donenSaglam: 6, dagitim: 1 }), cikti({ emirId: 3, hedef: 4, dagitim: 1 })], new Map(), new Map([[1, 10]])).get(YARI) ?? []), [], 'dönen ile bekleyen aynı toplamdadır');
+    assert.deepEqual((uretimArzlari([cikti({ emirId: 2, hedef: 6, donenSaglam: 6, dagitim: 1 }), cikti({ emirId: 3, hedef: 4, dagitim: 1 })], new Map(), new Map([[1, 6]])).get(YARI) ?? []).map((x) => [x.emirId, x.miktar]), [[3, 4]]);
+    assert.deepEqual([arz(0), arz(7), arz(10)], [[[2, 6], [3, 4], [9, 5]], [[3, 3], [9, 5]], [[9, 5]]]);
+  });
+
+  test('K3, K16: içeride biten emirde gün kuralı sürer, fason yazısı çıkmaz', () => {
+    const s = ym({}, new Map([[YARI, [ic('2026-11-09', 10)]]]));
+    assert.deepEqual([s.net, s.fasondan], [10, 0]);
+    const yetisen = ym({}, new Map([[YARI, [ic('2026-11-04', 10)]]]));
+    assert.deepEqual([yetisen.net, yetisen.fasondan], [0, 0]);
+  });
+
+  test('K4, K9: çıktı bir kez sayılır: ihtiyaç 14 ise eksik 4; 6 ve 6 paylaşılınca eksik 2, ikinci işin gününde', () => {
+    assert.deepEqual([ym(talep([5, 14]), new Map([[YARI, [fason(10)]]])).net], [4]);
+    const s = ym(talep([3, 6], [7, 6]), new Map([[YARI, [fason(10)]]]));
+    assert.deepEqual([s.net, s.fasondan, s.eksikTarihi], [2, 10, '2026-11-09']);
+  });
+
+  test('K10, R4: günü yetişen satın alma ve iç üretim önce düşer; fason yalnız açığı kapatır', () => {
+    const gelisler = new Map([[YARI, [{ tarih: '2026-11-05', miktar: '6' }]]]);
+    const s = ym({ ...talep([3, 6], [7, 6]), gelisler }, new Map([[YARI, [fason(6)]]]));
+    assert.deepEqual([s.net, s.fasondan], [0, 6]);
+    const bol = ym({}, new Map([[YARI, [fason(10), ic('2026-11-04', 10)]]]));
+    assert.deepEqual([bol.net, bol.fasondan], [0, 0], 'iç üretim yetişiyorsa yazı çıkmaz');
+  });
+
+  test('K17: ihtiyaçtan artan fason emniyet payını da kapatır', () => {
+    const s = ym({ kritik: new Map([[YARI, '5']]) }, new Map([[YARI, [fason(12)]]]));
+    assert.deepEqual([s.net, s.emniyetPayi, s.fasondan], [3, 3, 12]);
+  });
+
+  test('satın alma görünmeyene düşen miktar da null (1545 a)', () => {
+    assert.equal(ym({ gelisler: null }, new Map([[YARI, [fason(10)]]])).fasondan, null);
   });
 });
 

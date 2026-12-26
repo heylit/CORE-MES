@@ -8,7 +8,7 @@ import { SayiKarti } from '../../../ortak/arayuz/SayiKarti.tsx';
 import { Simge } from '../../../ortak/arayuz/Simge.tsx';
 import { Tablo, type Sutun, type TabloSuzgeci } from '../../../ortak/arayuz/Tablo.tsx';
 import { api } from '../../../ortak/veri/api.ts';
-import { gunMetni, lotNotlari, mrpOzeti, netGorunur, serbestNotlari, sayiMetni, suz, turAdi, yetkiNotu, zamanMetni, type MrpSatiri, type MrpSuzgeci } from './kurallar.ts';
+import { fasondanNotlari, gunMetni, lotNotlari, mrpOzeti, netGorunur, serbestNotlari, sayiMetni, suz, turAdi, yetkiNotu, zamanMetni, type MrpSatiri, type MrpSuzgeci } from './kurallar.ts';
 import { MrpNotlu } from './MrpNotlu.tsx';
 import './mrp.css';
 
@@ -53,7 +53,8 @@ function Rapor({ c }: { c: MrpIhtiyaciCevabi }) {
       <div className="tc-pano-izgara">
         <SayiKarti baslik="Malzeme" simge="box" sayi={ozet.malzeme} altMetin="Açık emirlerde ihtiyacı olan malzeme" />
         <SayiKarti baslik="Eksik malzeme" simge="alert" sayi={ozet.eksik} ton="uyari"
-          altMetin={ozet.eksik === null ? 'Stok ve satın alma okuma yetkisi gerekir' : 'Stok ve zamanında gelen siparişle karşılanmayan'} />
+          altMetin={ozet.eksik === null ? 'Stok ve satın alma okuma yetkisi gerekir'
+            : ozet.fasondan ? `${String(ozet.fasondan)} malzeme fasondan bekleniyor` : 'Stok ve zamanında gelen siparişle karşılanmayan'} />
         {ozet.ilkEksikGunu === null || ozet.ilkEksikGunu === 'bilinmiyor'
           ? <SayiKarti baslik="İlk eksik günü" simge="calendar" sayi={null}
             altMetin={ozet.ilkEksikGunu === null ? 'Karşılanamayan ilk tüketim' : 'Eksik var; tüketim günü bilinmiyor (planda yer yok)'} />
@@ -96,10 +97,13 @@ function sutunlar(c: MrpIhtiyaciCevabi): Sutun<MrpSatiri>[] {
     c.stokGorunur && { anahtar: 'emniyet', baslik: 'Emniyet payı', hizala: 'sag', csv: (s) => s.emniyetPayi,
       hucre: (s) => (s.emniyetPayi === 0 ? <span className="mono">0</span> : miktar(s.emniyetPayi, s)) },
     net && { anahtar: 'net', baslik: 'Net ihtiyaç', hizala: 'sag', csv: (s) => s.net, hucre: (s) => {
-      if (s.net === null) return null;
-      if (s.net === 0) return <Rozet ton="tamam">Yeterli</Rozet>;
-      return <span className="tc-mrp-net"><Rozet ton={s.acildi ? 'bilgi' : 'uyari'}>{s.acildi ? 'Üretilecek' : 'Eksik'}</Rozet><Miktar n={s.net} birim={s.malzeme.birim} /></span>;
+      const notlar = fasondanNotlari(s);
+      const deger = s.net === null ? null
+        : s.net > 0 ? <span className="tc-mrp-net"><Rozet ton={s.acildi ? 'bilgi' : 'uyari'}>{s.acildi ? 'Üretilecek' : 'Eksik'}</Rozet><Miktar n={s.net} birim={s.malzeme.birim} /></span>
+          : notlar.length > 0 ? miktar(s.net, s) : <Rozet ton="tamam">Yeterli</Rozet>;
+      return <MrpNotlu deger={deger} notlar={notlar} />;
     } },
+    net && { anahtar: 'fasondan', baslik: 'Fasondan gelecek (günü belirsiz)', csv: (s) => s.fasondan, hucre: () => null, bossaGizle: true },
     { anahtar: 'ihtiyac', baslik: 'İhtiyaç günü', kirilmaz: true, csv: (s) => s.ihtiyacTarihi,
       hucre: (s) => gunMetni(s.ihtiyacTarihi) ?? <span className="tc-mrp-soluk">planda değil</span> },
     net && { anahtar: 'eksik', baslik: 'Eksik günü', kirilmaz: true, csv: (s) => s.eksikTarihi,

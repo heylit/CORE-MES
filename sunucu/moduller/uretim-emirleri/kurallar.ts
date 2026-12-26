@@ -1039,6 +1039,11 @@ export const otomatikKontrolMu = (i: { tur: string; ekAciklama: string | null })
 // 4298: rotadan gelen dış kontrol adımı (GKK ya da KYM tipli, kaynaksız) otomatik kontrol adımıyla aynı yoldan yürür: terminalden
 // başlamaz, Kalite Merkezi'nin kararıyla kapanır. Türü operasyon tipinden okunur (bayrak yalnız bu iki tipte durur).
 export const kontrolAdimiMi = (i: { tur: string; ekAciklama: string | null; kontrolDisi?: boolean }): boolean => otomatikKontrolMu(i) || i.kontrolDisi === true;
+// 5221: emrin çıktısı fasondan mı dönüyor. Adımlar sondan başa verilir; fasonun ardındaki kontrol adımı plana girmez, atlanır.
+export function ciktiFasonu<T extends { fason: boolean; tur: string; ekAciklama: string | null; kontrolDisi?: boolean }>(sondanBasa: readonly T[]): T | null {
+  const son = sondanBasa.find((a) => a.fason || !kontrolAdimiMi(a));
+  return son?.fason === true ? son : null;
+}
 type KontrolAdayi = { tur: string; ekAciklama: string | null; kontrolDisi?: boolean; operasyonTipiId: number };
 export const gkkAdimiMi = (i: KontrolAdayi, gkkTipiId: number | null): boolean => otomatikGkkMi(i) || (i.kontrolDisi === true && i.operasyonTipiId === gkkTipiId);
 export const muayeneAdimiMi = (i: KontrolAdayi, kymTipiId: number | null): boolean => otomatikMuayeneMi(i) || (i.kontrolDisi === true && i.operasyonTipiId === kymTipiId);

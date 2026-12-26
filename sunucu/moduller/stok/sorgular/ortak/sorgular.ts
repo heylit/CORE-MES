@@ -9,7 +9,7 @@ import type { HareketYeni } from '../bakiye/sorgular.ts';
 export const TAKIM_YERI_SQL = TAKIM_YERI_TURLERI.map((t) => `'${t}'`).join(', ');
 export const AYRILMIS_SQL = AYRILMIS_KONUM_TURLERI.map((t) => `'${t}'`).join(', ');
 export const KULLANILABILIR_SQL = `kalite_durumu IN (${KULLANILABILIR_KALITE.map((t) => `'${t}'`).join(', ')})`;
-const SERBEST_YER_SQL = Object.entries(SERBEST_YERLER).flatMap(([tur, sayilir]) => (sayilir ? [`'${tur}'`] : [])).join(', ');
+export const SERBEST_YER_SQL = Object.entries(SERBEST_YERLER).flatMap(([tur, sayilir]) => (sayilir ? [`'${tur}'`] : [])).join(', ');
 // Serbest stok (4889): statüsüz, kullanılabilir kalitede ve yeri sayılan (SERBEST_YERLER: depo ve istasyon) bakiye. Stok ekranı, kritik sayıları,
 // MRP, reçete seçicisi ve 360 bu tek tanımı okur. Emre ayırmanın sınırı ayrıdır (statuToplami): fasondaki malzeme orada sayılır.
 export const SERBEST_BAKIYE_SQL = (b: string, k: string): string => `(${b}.statu_id IS NULL AND ${b}.${KULLANILABILIR_SQL} AND ${k}.tur IN (${SERBEST_YER_SQL}))`;

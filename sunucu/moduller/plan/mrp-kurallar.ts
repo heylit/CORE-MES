@@ -108,18 +108,52 @@ export function lotAtamalari(lotlar: readonly SahipsizLot[], emirler: readonly L
 
 // 4498 D1: açık emrin kalan çıktısı o malzemenin arzıdır: kalan = adet - son kök adımın sağlamı (eksi olmaz). Gün: canlı planda son adımın
 // bitişi, yoksa emrin teslimi, o da yoksa tarihsiz (tarihsiz arz yalnız günü bilinmeyen tüketime düşer).
-export interface UretimArzi { emirId: number; tarih: string | null; miktar: number }
-export function uretimArzlari(
-  satirlar: readonly { emirId: number; malzemeNo: number; adet: number; teslim: string | null; sonIsEmriId: number | null; saglam: number }[],
-  bitisler: ReadonlyMap<number, number>,
-): Map<number, UretimArzi[]> {
+// 5221 (kullanıcı 26.12): çıktısı fasondan dönecek emir (fasondan) günü ne olursa olsun düşer. Parça zaten yapılıyor; geç kalması yeniden
+// alınması demek değildir, satırda günü belirsiz diye yazılır. Kalan = işlenecek adet - kayıp - kararı verilmiş dönüş; karar bekleyen dönüş
+// serbest stokta olmadığı için kalanda durur. serbest: emrin serbest stoğa çıktısı; dönenle birlikte fasona gitmeyi bekleyeni de sayar (statüsüz
+// işte ara parça ürünün kendisi gibi serbesttir). İkisinden büyüğü düşer: dönüp başka işe verilen parça emre bir daha gelmez.
+export interface UretimArzi { emirId: number; tarih: string | null; miktar: number; fasondan?: boolean }
+export interface CiktiSatiri {
+  emirId: number; malzemeNo: number; adet: number; teslim: string | null; sonIsEmriId: number | null; saglam: number;
+  fason?: { hedef: number; kayip: number; donenSaglam: number; kolaAyrilan: number; kararBekleyen: number; serbest: number; dagitim: number | null } | null;
+}
+// Partilere dağıtılmış işin serbest stoğa çıktısı. Ana emirde üretilen parça ana emrin adıyla girer, partinin adıyla fasona gider; bu yüzden ağacın
+// bütününden okunur. Kapanmış partinin kendi parçası çıkarılır: anadan aldığı (gönderdiği kadar, göndermediyse açık partilerden artan) ve neti.
+export function dagitimCiktisi(
+  uyeler: readonly { id: number; adet: number; ustKayit: boolean; kapali: boolean; katildi: boolean }[],
+  hareketler: ReadonlyMap<number, { net: number; uretim: number; fasona: number }>,
+): number {
+  const h = (id: number) => hareketler.get(id) ?? { net: 0, uretim: 0, fasona: 0 };
+  const partiler = uyeler.filter((u) => !u.ustKayit && !u.katildi);
+  const pay = (u: { id: number; adet: number }) => Math.max(0, u.adet - h(u.id).uretim);
+  let artan = uyeler.reduce((t, u) => t + (u.ustKayit ? h(u.id).uretim : 0), 0) - partiler.reduce((t, u) => t + (u.kapali ? 0 : pay(u)), 0);
+  let toplam = uyeler.reduce((t, u) => t + h(u.id).net, 0);
+  for (const u of partiler) {
+    if (!u.kapali) continue;
+    const alinan = Math.max(Math.min(u.adet, Math.max(0, h(u.id).fasona - h(u.id).uretim)), Math.min(pay(u), Math.max(0, artan)));
+    artan -= alinan;
+    toplam -= Math.max(0, alinan + h(u.id).net);
+  }
+  return Math.max(0, toplam);
+}
+// dagitimlar: dağıtılmış ana emir -> dagitimCiktisi; açık partilerinin dönenini aşan kısmı kalanlarından sırayla düşer.
+export function uretimArzlari(satirlar: readonly CiktiSatiri[], bitisler: ReadonlyMap<number, number>, dagitimlar: ReadonlyMap<number, number> = new Map()): Map<number, UretimArzi[]> {
+  const donen = (f: NonNullable<CiktiSatiri['fason']>) => Math.max(0, f.donenSaglam - f.kararBekleyen - f.kolaAyrilan);
+  const bekleyen = new Map(dagitimlar);
+  for (const { fason: f } of satirlar) if (f && f.dagitim !== null) bekleyen.set(f.dagitim, (bekleyen.get(f.dagitim) ?? 0) - donen(f));
   const sonuc = new Map<number, UretimArzi[]>();
+  const ekle = (malzemeNo: number, x: UretimArzi) => { if (x.miktar > ESIK) sonuc.set(malzemeNo, [...(sonuc.get(malzemeNo) ?? []), x]); };
   for (const x of satirlar) {
-    const miktar = x.adet - Math.max(0, x.saglam);
-    if (!(miktar > ESIK)) continue;
+    if (x.fason) {
+      const f = x.fason;
+      const kalan = Math.max(0, f.hedef - f.kayip - (f.dagitim === null ? Math.max(f.serbest, donen(f)) : donen(f)));
+      const dusen = f.dagitim === null ? 0 : Math.min(kalan, Math.max(0, bekleyen.get(f.dagitim) ?? 0));
+      if (f.dagitim !== null) bekleyen.set(f.dagitim, (bekleyen.get(f.dagitim) ?? 0) - dusen);
+      ekle(x.malzemeNo, { emirId: x.emirId, tarih: null, miktar: kalan - dusen, fasondan: true });
+      continue;
+    }
     const bitis = x.sonIsEmriId === null ? undefined : bitisler.get(x.sonIsEmriId);
-    const tarih = bitis !== undefined ? tesisGunu(bitis) : x.teslim;
-    sonuc.set(x.malzemeNo, [...(sonuc.get(x.malzemeNo) ?? []), { emirId: x.emirId, tarih, miktar }]);
+    ekle(x.malzemeNo, { emirId: x.emirId, tarih: bitis !== undefined ? tesisGunu(bitis) : x.teslim, miktar: x.adet - Math.max(0, x.saglam) });
   }
   return sonuc;
 }
@@ -242,6 +276,8 @@ export interface MrpSatiri {
   net: number | null;
   // Net ihtiyaca eklenen emniyet payı; kritik seviye tanımsızsa ya da stok bilinmiyorsa null.
   emniyetPayi: number | null;
+  // 5221: ihtiyaçtan düşen, fasondan dönecek (günü belirsiz) üretim; stok kaydı olmayan kartta da bilinir, satın alma görünmüyorsa null.
+  fasondan: number | null;
   // İlk tüketimin tesis günü; tüketen adım planda değilse ve emir başlamamışsa null.
   ihtiyacTarihi: string | null;
   // Karşılanamayan ilk tüketimin tesis günü; eksik yoksa, günü bilinmiyorsa ya da net bilinmiyorsa null. Net bilinmezken gün stoğu sıfır,
@@ -347,7 +383,10 @@ function netle(malzemeNo: number, talepler: readonly Talep[], g: MrpGirdisi, aci
     .sort((a, b) => (a.tarih ?? '9999-12-31').localeCompare(b.tarih ?? '9999-12-31'));
   const acikSiparis = gelis.reduce((t, x) => t + x.kalan, 0);
   // Talepler zaman sırasıyla işlendiği için önceki talebe uyan arz sonrakine de uyar: arzların sırası net sonucu değiştirmez.
-  const uretim = (g.uretimArzlari?.get(malzemeNo) ?? []).map((x) => ({ tarih: x.tarih, kalan: Math.max(0, x.miktar) }));
+  const uretim = (g.uretimArzlari?.get(malzemeNo) ?? []).filter((x) => x.fasondan !== true).map((x) => ({ tarih: x.tarih, kalan: Math.max(0, x.miktar) }));
+  // Günü belirsiz olan en son düşer: günü yetişen arz varken satırda fason yazısı çıkmaz.
+  const fasonToplami = (g.uretimArzlari?.get(malzemeNo) ?? []).reduce((t, x) => t + (x.fasondan === true ? Math.max(0, x.miktar) : 0), 0);
+  let fason = fasonToplami;
   let eksik = 0;
   let eksikZaman: number | null | undefined;
   const acik: Talep[] = [];
@@ -364,15 +403,20 @@ function netle(malzemeNo: number, talepler: readonly Talep[], g: MrpGirdisi, aci
       x.kalan -= y;
       kalan -= y;
     }
+    const f = Math.min(fason, kalan);
+    fason -= f;
+    kalan -= f;
     if (kalan <= ESIK) continue;
     eksik += kalan;
     if (eksikZaman === undefined) eksikZaman = t.zaman;
     acik.push({ ...t, miktar: kalan });
   }
   const kritik = g.kritik.get(malzemeNo);
-  const emniyetPayi = kayit === undefined || kritik === undefined || g.gelisler === null
+  const fasonsuzPay = kayit === undefined || kritik === undefined || g.gelisler === null
     ? null
     : Math.max(0, sayi(kritik) - Math.min(stok, Math.max(0, sayi(kayit))) - [...uretim, ...gelis].reduce((t, x) => t + x.kalan, 0));
+  const emniyetPayi = fasonsuzPay === null ? null : Math.max(0, fasonsuzPay - fason);
+  const fasondan = fasonToplami - fason + (fasonsuzPay ?? 0) - (emniyetPayi ?? 0);
   const netBilinir = (kayit !== undefined || grupPayi > ESIK) && g.gelisler !== null;
   const ilk = sirali[0]?.zaman ?? null;
   const emirler: string[] = [];
@@ -387,6 +431,7 @@ function netle(malzemeNo: number, talepler: readonly Talep[], g: MrpGirdisi, aci
       acikSiparis: g.gelisler === null ? null : yuvarla(acikSiparis),
       net: !netBilinir ? null : yuvarla(eksik + (emniyetPayi ?? 0)),
       emniyetPayi: emniyetPayi === null ? null : yuvarla(emniyetPayi),
+      fasondan: g.gelisler === null ? null : yuvarla(fasondan),
       ihtiyacTarihi: ilk === null ? null : tesisGunu(ilk),
       eksikTarihi: !netBilinir || eksikZaman === undefined || eksikZaman === null ? null : tesisGunu(eksikZaman),
       emirler, acilanlar, acildi,
