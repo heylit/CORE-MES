@@ -45,7 +45,7 @@ const acilan = (k: string) => {
 
 describe('Depo işleri, telefonda kısa kayıt (5238)', () => {
   it('"Ayrıntı" açılınca geniş ekranda yazan her şey telefonda da yazar; uyarılar ve düğmeler kapalıyken de görünür', async () => {
-    expect(await kisaKayitFarki(() => sayfa())).toEqual({ yazmayan: [], gizliUyari: [], eksikEylem: [] });
+    expect(await kisaKayitFarki(() => sayfa())).toEqual({ yazmayan: [], gizliUyari: [], eksikEylem: [], kaybolan: [] });
   });
 
   it('kapalı kayıt: ne, ne kadar, nereden nereye, ne zaman, kimden ve düğme; kod, emir, proje "Ayrıntı"da', async () => {
