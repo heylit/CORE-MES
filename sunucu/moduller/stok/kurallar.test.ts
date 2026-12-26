@@ -2322,7 +2322,7 @@ describe('5283: payindanGidenler', () => {
     assert.deepEqual(giden([[1, 4n], [1, 4n, null, { kalite: 'red' }], [null, -4n, 'tasinan', { kalite: 'red' }]]), [[1, 'red', -4n]]);
     assert.deepEqual(giden([[1, 4n], [null, -4n, 'tasinan', { kalite: 'sartli' }]]), [[1, 'serbest', -4n]]);
   });
-  test('rastgele: lotlu satırda payların toplamı duranı aşmaz, boşalan satırda pay kalmaz, düzeltilmiş net eksi olmaz', () => {
+  test('rastgele: lotlu satırda payların toplamı duranı aşmaz, boşalan satırda pay kalmaz, hiçbir iş getirdiğinden çok pay almaz', () => {
     let tohum = 5283;
     const sayi = (n: number): number => { tohum = (tohum * 1103515245 + 12345) % 2147483648; return Math.floor(tohum / 65536) % n; };
     for (let d = 0; d < 60; d += 1) {
@@ -2338,6 +2338,7 @@ describe('5283: payindanGidenler', () => {
         for (const [k, x] of olaylar) if (k !== null) netler.set(k, (netler.get(k) ?? 0n) + x);
         for (const [k, , x] of giden(olaylar, [[1, 5n], [2, null], [3, 2n]]) as [number, string, bigint][]) netler.set(k, netler.get(k)! + x);
         assert.ok([...netler.values()].reduce((t, x) => t + (x > 0n ? x : 0n), 0n) <= duran, JSON.stringify([d, i, String(duran), [...netler].map(String)]));
+        for (const [k, x] of netler) assert.ok(x <= olaylar.reduce((t, [is, m]) => (is === k && m > 0n ? t + m : t), 0n), JSON.stringify([d, i, k, String(x)]));
       }
     }
   });

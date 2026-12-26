@@ -794,7 +794,7 @@ export const statulerinIstasyonlari = (db: Db, statuIdler: readonly number[]): P
 // satırın bakiyesi. Emirsiz taşıma ya da çıkışla bakiye boşalırsa madde kapanır. ortak: lotsuz serbest satır.
 export const emirlerinIstasyonNetleri = (
   db: Db, emirIdleri: readonly number[],
-): Promise<{ uretimEmriId: number; konumId: number; konumKod: string; malzemeId: number; statuId: number | null; ortak: boolean; net: string; bakiye: string }[]> =>
+): Promise<{ uretimEmriId: number; konumId: number; konumKod: string; malzemeId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; ortak: boolean; net: string; bakiye: string }[]> =>
   db.sorgu(
     `WITH akis AS (
        SELECT h.uretim_emri_id AS emir, h.hedef_konum_id AS konum_id, h.malzeme_id, COALESCE(h.hedef_parti_id, h.parti_id) AS parti_id, h.hedef_statu_id AS statu_id, COALESCE(h.hedef_kalite_durumu, 'serbest') AS kalite, h.miktar
@@ -804,7 +804,7 @@ export const emirlerinIstasyonNetleri = (
          FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($1::int[]) AND h.kaynak_konum_id IS NOT NULL
        UNION ALL
        SELECT d.emir, d.konum, d.malzeme, d.parti, d.statu, d.kalite, d.m FROM ${ARTAN_DEVRI_AKISI_SQL} d WHERE d.emir = ANY($1::int[]))
-     SELECT n.emir AS "uretimEmriId", n.konum_id AS "konumId", n.kod AS "konumKod", n.malzeme_id AS "malzemeId", n.statu_id AS "statuId",
+     SELECT n.emir AS "uretimEmriId", n.konum_id AS "konumId", n.kod AS "konumKod", n.malzeme_id AS "malzemeId", n.parti_id AS "partiId", n.statu_id AS "statuId", n.kalite AS "kaliteDurumu",
             n.parti_id IS NULL AND n.kalite = 'serbest' AS ortak, n.net::text AS net, COALESCE(b.miktar, 0)::text AS bakiye
        FROM (SELECT a.emir, a.konum_id, k.kod, a.malzeme_id, a.parti_id, a.statu_id, a.kalite, sum(a.miktar) AS net
                FROM akis a JOIN stok_konum k ON k.id = a.konum_id WHERE k.tur = 'istasyon' GROUP BY 1, 2, 3, 4, 5, 6, 7 HAVING sum(a.miktar) > 0) n
