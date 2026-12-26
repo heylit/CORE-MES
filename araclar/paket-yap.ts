@@ -9,8 +9,8 @@ import { gzipSync } from 'node:zlib';
 import { AZAMI_GUNCELLEME } from '#paylasilan/sozlesme/ayarlar.ts';
 import { paketBasliginiCoz } from '../sunucu/moduller/ayarlar/disari.ts';
 import {
-  BIRLESME_BICIMI, COMMIT_LISTESI_DOSYASI, COMMIT_LISTESI_EN_COK, GOC_ADI, NPM_ONBELLEGI, PAKET_UYARI_ORANI, SUNUCUDA_KURULMAYAN, SURUM_DOSYASI, YAYIN_ETIKETI, commitListesiDosyasi, degisiklikleriAyikla, onbellekListesi, ortakAnahtarMetni,
-  paketBoyuDurumu, paketKur, paketTaramasi, platformlariOku, sunucuKurulumu, surumAdi, surumDosyasi, surumNotu, type Kilit, type PaketJson, type Platform,
+  BIRLESME_BICIMI, COMMIT_LISTESI_DOSYASI, COMMIT_LISTESI_EN_COK, GOC_ADI, NPM_ONBELLEGI, PAKET_UYARI_ORANI, ROBOT_SONUCU_DOSYASI, SUNUCUDA_KURULMAYAN, SURUM_DOSYASI, YAYIN_ETIKETI, commitListesiDosyasi, degisiklikleriAyikla, onbellekListesi, ortakAnahtarMetni,
+  paketBoyuDurumu, paketKur, paketTaramasi, platformlariOku, robotSonucuDosyasi, sunucuKurulumu, surumAdi, surumDosyasi, surumNotu, type Kilit, type PaketJson, type Platform,
 } from './paket.ts';
 import { tarAc, tarOku, type TarGirdisi } from './tar-oku.ts';
 import { tarYaz } from './tar-yaz.ts';
@@ -21,10 +21,11 @@ import { tarYaz } from './tar-yaz.ts';
 const KULLANIM = [
   'Kullanım: npm run paket -- anahtar-uret <gizli.pem>',
   '          npm run paket -- --anahtar <gizli.pem> --cikti <paket.tmip> [--yuk <dosya>] [--surum <ad>] [--not <metin>]',
-  '                             [--platform win32-x64] [--klasor <boş klasör>]',
+  '                             [--platform win32-x64] [--klasor <boş klasör>] [--robot <koşu klasörleri>]',
   '  --yuk verilmezse yük HEAD commit\'inin `git archive` çıktısı ve lock dosyasındaki npm paketlerinin önbelleğidir (tar.gz).',
   '  --platform: sunucunun işletim sistemi ve işlemcisi (virgülle birkaç tane); yalnız onun ikilileri taşınır.',
   '  --klasor: yükü ayrıca bu klasöre açar (internetsiz kanala ilk geçiş, kurulum/guncelleme.md).',
+  '  --robot: indirilen test robotu koşuları (kosu-<tur> klasörleri); sonucun özeti pakete girer, Testler ekranında görünür.',
   '  Sürüm notu çıktının yanına <çıktı>.notlar.md olarak yazılır; yayın etiketi yerelde atılır, push edilmez.',
 ].join('\n');
 
@@ -74,15 +75,27 @@ function klasorGirdileri(kok: string, onEk: string): TarGirdisi[] {
   return girdiler.sort((a, b) => (a.yol < b.yol ? -1 : a.yol > b.yol ? 1 : 0));
 }
 
+// Robot koşularının özetini koşunun kendi aracı çıkarır; o klasör pakete girmediği için burada yalnız çıktısı okunur.
+function robotOku(klasor: string | undefined, commit: string): Buffer | null {
+  if (klasor === undefined) {
+    console.log('UYARI: robot sonucu verilmedi (--robot); Testler ekranı "bu sürüm için sonuç yok" yazar.');
+    return null;
+  }
+  const { veri, sonuc } = robotSonucuDosyasi(execFileSync(process.execPath, [join(KOK, 'ekran-testleri/benzetim/paket-ozeti.ts'), resolve(klasor)], { cwd: KOK, encoding: 'utf8' }));
+  const baska = sonuc.kosular.filter((k) => k.commit === null || !commit.startsWith(k.commit)).map((k) => k.ad);
+  if (baska.length > 0) console.log(`UYARI: bu robot koşuları paketin commit'inde yapılmadı, ekranda kendi sürümleriyle görünür: ${baska.join(', ')}`);
+  return veri;
+}
+
 // Yük: HEAD'in ağacı, sunucuya göre budanmış package.json ve lock, lock'taki npm paketlerinin önbelleği (kart #1562).
 // Önbellek bu makinede npm kayıt adresinden toplanır; sunucu internete çıkmaz. Her tarball'ın içeriği lock'taki bütünlük
 // değeriyle önbellekte bulunmazsa paket yazılmaz.
 function yukKur(
-  platformlar: readonly Platform[], kimlik: { commit: string; surum: string; tarih: string },
+  platformlar: readonly Platform[], kimlik: { commit: string; surum: string; tarih: string }, robot: Buffer | null,
 ): { yuk: Buffer; tarball: number; onbellekBayt: number; cikan: string[] } {
   const zaman = new Date(kimlik.tarih);
   const agac = tarOku(execFileSync('git', ['archive', '--format=tar.gz', 'HEAD'], { cwd: KOK, maxBuffer: 1024 * 1024 * 1024 }));
-  for (const ad of [SURUM_DOSYASI, COMMIT_LISTESI_DOSYASI]) if (agac.some((g) => g.yol === ad)) dur(`HEAD'de ${ad} var; bu ad paketin sürüm kaydına ayrılmıştır.`);
+  for (const ad of [SURUM_DOSYASI, COMMIT_LISTESI_DOSYASI, ROBOT_SONUCU_DOSYASI]) if (agac.some((g) => g.yol === ad)) dur(`HEAD'de ${ad} var; bu ad paketin kendi kaydına ayrılmıştır.`);
   const commitler = satirlar(git(['rev-list', '-n', String(COMMIT_LISTESI_EN_COK), 'HEAD']));
   const commitListesi = commitListesiDosyasi(kimlik.commit, commitler, git(['rev-parse', '--is-shallow-repository']).trim() === 'true');
   if (commitListesi === null) console.log('UYARI: depo kopyası sığ; pakete commit listesi konmadı. Sorunlar ekranı düzeltmenin bu sürümde olup olmadığını bilemez. Tam liste için: git fetch --unshallow');
@@ -108,6 +121,7 @@ function yukKur(
       ...agac.map((g) => (g.yol === 'package.json' ? { ...g, veri: json(paketJson) } : g.yol === 'package-lock.json' ? { ...g, veri: json(kilit) } : g)),
       { yol: SURUM_DOSYASI, tur: 'dosya' as const, veri: surumDosyasi(kimlik) },
       ...(commitListesi === null ? [] : [{ yol: COMMIT_LISTESI_DOSYASI, tur: 'dosya' as const, veri: commitListesi }]),
+      ...(robot === null ? [] : [{ yol: ROBOT_SONUCU_DOSYASI, tur: 'dosya' as const, veri: robot }]),
       { yol: NPM_ONBELLEGI, tur: 'klasor' as const, veri: Buffer.alloc(0) },
       ...onbellekGirdileri,
     ];
@@ -140,7 +154,7 @@ function anahtarUret(yol: string): void {
 
 interface PaketSecenekleri {
   anahtar: string; cikti: string; yuk: string | undefined; surum: string | undefined; not: string | undefined;
-  platform: string; klasor: string | undefined;
+  platform: string; klasor: string | undefined; robot: string | undefined;
 }
 
 function paketYap(s: PaketSecenekleri): void {
@@ -167,7 +181,7 @@ function paketYap(s: PaketSecenekleri): void {
   const degisiklikler = degisiklikleriAyikla(gunluk);
   const oncekiGocler = new Set(onceki === null ? [] : satirlar(git(['ls-tree', '--name-only', onceki, 'sunucu/gocler/']))
     .map((y) => y.slice('sunucu/gocler/'.length)));
-  const kurulan = s.yuk === undefined ? yukKur(platformlar, { commit, surum, tarih }) : null;
+  const kurulan = s.yuk === undefined ? yukKur(platformlar, { commit, surum, tarih }, robotOku(s.robot, commit)) : null;
   const yuk = kurulan === null ? readFileSync(resolve(s.yuk ?? '')) : kurulan.yuk;
   const not = s.not === undefined || s.not.trim() === '' ? null : s.not.trim();
 
@@ -215,7 +229,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     anahtar: { type: 'string' }, cikti: { type: 'string' }, yuk: { type: 'string' }, surum: { type: 'string' }, not: { type: 'string' },
-    platform: { type: 'string', default: 'win32-x64' }, klasor: { type: 'string' },
+    platform: { type: 'string', default: 'win32-x64' }, klasor: { type: 'string' }, robot: { type: 'string' },
   },
 });
 
@@ -227,6 +241,6 @@ if (positionals[0] === 'anahtar-uret') {
 } else {
   paketYap({
     anahtar: values.anahtar, cikti: values.cikti, yuk: values.yuk, surum: values.surum, not: values.not,
-    platform: values.platform, klasor: values.klasor,
+    platform: values.platform, klasor: values.klasor, robot: values.robot,
   });
 }

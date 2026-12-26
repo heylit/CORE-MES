@@ -18,7 +18,6 @@ export function KararKarti({ karar, yonetir, incele, oncelikli = false }: {
         <header>
           <h3 id={baslikKimligi}>{karar.baslik}</h3>
           <span className="tc-guvenlik-karar-onem">{karar.onem}</span>
-          <span className="tc-guvenlik-karar-alan"><Simge ad={karar.alan === 'Sistem' ? 'cpu' : 'lock'} boyut="k" />{karar.alan}</span>
         </header>
         <dl className="tc-guvenlik-karar-uc">
           <div><dt>Ne oldu</dt><dd>{karar.ne}</dd></div>

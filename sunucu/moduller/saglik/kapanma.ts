@@ -124,7 +124,7 @@ export async function kapanmayiKaydet(db: Db, b: Pick<AcilisBaglami, 'gunlukDizi
     kuyruk.ekle(kapanmaGorulmesi({ neden: karar.neden, an: kapanis.kapandiAn, kapaliSn, yigin: rapor?.ozet.yigin ?? null }));
     await bildirimGonder(db, {
       tur: 'saglik.sunucu-kapandi', kayitNo: null, baslik: 'Sunucu kapandı',
-      metin: kapanmaBildirimMetni(kapanis.kapandiAn, kapaliSn, karar.neden, TESIS_SAAT_DILIMI), yol: `/ayarlar?sistem=kapanmalar&kayit=${String(id)}`, kaynakKimlik: String(id),
+      metin: kapanmaBildirimMetni(kapanis.kapandiAn, kapaliSn, karar.neden, TESIS_SAAT_DILIMI), yol: `/sistem/bakim/kapanmalar?kayit=${String(id)}`, kaynakKimlik: String(id),
     });
   }
   return id;

@@ -4,7 +4,9 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 test.use({ hesap: 'ornek.yonetici' });
 
 test('bağlantı izleme: kartlar, çipler ve liste taşmaz; ayrıntı paneli açılır', async ({ page, ag, ac }) => {
+  // Eski adres: gönderilmiş bildirimler ve yer imleri bununla açılır.
   await ac('/guvenlik/baglantilar');
+  await expect(page).toHaveURL(/\/sistem\/bakim\/baglantilar$/);
   await expect(page.getByRole('region', { name: 'Gitmeyen belgeler' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Logo yardımcısı' })).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
@@ -36,7 +38,7 @@ test('bağlantı izleme: Proje bekliyor rozeti ve çipi taşmaz; çip listeyi s�
     ],
     kesildi: false,
   } }));
-  await ac('/guvenlik/baglantilar');
+  await ac('/sistem/bakim/baglantilar');
   const kart = page.getByRole('region', { name: 'Gitmeyen belgeler' });
   await expect(kart.getByText('2 proje bekliyor')).toBeVisible();
   const cip = page.getByRole('button', { name: 'Proje bekliyor 2' });
@@ -72,7 +74,7 @@ test('bağlantı izleme: SmartES Durdu satırı ve Yeniden gönder taşmaz', asy
       neYapmali: 'Firma kartına Logo cari kodunu yazın, sonra "Yeniden gönder".', yenidenGonderilebilir: true, denemeSayisi: 1, sonDeneme: zaman, sonrakiDeneme: null, kayit: null, eksikKartlar: [] }],
     kesildi: false,
   } }));
-  await ac('/guvenlik/baglantilar');
+  await ac('/sistem/bakim/baglantilar');
   const tablo = page.getByRole('table', { name: 'Gitmeyen belgeler' });
   await expect(tablo.getByText('İş emri ORN-IE-9101-10')).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
@@ -112,7 +114,7 @@ test('bağlantı izleme: satırda numara, Git ve Gönder yan yana; eksik kart ko
       kayit: { no: 'ORN-ST-2026-0042', tarih: '2026-11-15', firma: null, yol: '/satin-alma/talepler?talep=orn' }, eksikKartlar: [{ kod: 'HM-ORN-00903', yol: '/malzemeler?kart=orn' }] })],
     kesildi: false,
   } }));
-  await ac('/guvenlik/baglantilar');
+  await ac('/sistem/bakim/baglantilar');
   const tablo = page.getByRole('table', { name: 'Gitmeyen belgeler' });
   const git = tablo.getByRole('link', { name: 'ORN-SP-2026-0041: kayda git' });
   const gonder = tablo.getByRole('button', { name: 'ORN-SP-2026-0041: yeniden gönder' });

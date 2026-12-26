@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { AZAMI_GUNCELLEME, GUNCELLEME_PARCASI } from '#paylasilan/sozlesme/ayarlar.ts';
 import { AZAMI_DEGISIKLIK, AZAMI_DEGISIKLIK_METNI, calisanSurumSemasi, ortakAnahtar, paketBasliginiCoz } from '../sunucu/moduller/ayarlar/disari.ts';
-import { commitListesiCoz } from '../sunucu/moduller/saglik/disari.ts';
+import { commitListesiCoz, robotSonucuCoz } from '../sunucu/moduller/saglik/disari.ts';
 import {
   COMMIT_LISTESI_EN_COK, commitListesiDosyasi,
-  SUNUCUDA_KURULMAYAN, degisiklikleriAyikla, kartNoVarMi, paketBoyuDurumu, onbellekListesi, ortakAnahtarMetni, paketKur, paketTaramasi, platformlariOku, sunucuKurulumu, surumAdi, surumDosyasi,
+  SUNUCUDA_KURULMAYAN, degisiklikleriAyikla, kartNoVarMi, paketBoyuDurumu, onbellekListesi, ortakAnahtarMetni, paketKur, paketTaramasi, platformlariOku, robotSonucuDosyasi, sunucuKurulumu, surumAdi, surumDosyasi,
   surumNotu, taramaSayilari,
 } from './paket.ts';
 
@@ -200,6 +200,14 @@ test('commit listesi sunucunun okuduğu biçimdedir, paketin commit\'iyle başla
   assert.throws(() => commitListesiDosyasi('f'.repeat(40), liste, false), /başlamıyor/);
   assert.throws(() => commitListesiDosyasi(liste[0] ?? '', [liste[0] ?? '', 'kisa'], false), /okunamayan/);
   assert.equal(commitListesiDosyasi(liste[0] ?? '', liste.slice(0, 3), true), null, 'sığ kopyanın eksik listesi yazılmaz');
+});
+
+test('robot sonucu sunucunun okuduğu biçimde yazılır; okuyamayacağı özet pakete girmez (5110)', () => {
+  const kosu = { ad: 'robot', commit: 'abc1234', bitis: '2026-12-25T03:00:00.000Z', karar: 'gecti', gecti: 3, dustu: 0, araSira: 0, denenmedi: 0, biten: 1, beklenen: 1, dusenler: [], dusenAdim: 0 };
+  const { veri, sonuc } = robotSonucuDosyasi(JSON.stringify({ surum: 1, kosular: [{ ...kosu, fazla: 'x' }] }));
+  assert.deepEqual(robotSonucuCoz(veri.toString('utf8')), sonuc);
+  assert.ok(!veri.includes('fazla'), 'tanınmayan alan pakete geçmez');
+  assert.throws(() => robotSonucuDosyasi(JSON.stringify({ surum: 1, kosular: [{ ...kosu, dustu: 1 }] })), /okunamadı/);
 });
 
 // 2163: npm audit çıktısından yalnız seviye sayıları alınır; okunamayan çıktıda sayı uydurulmaz.

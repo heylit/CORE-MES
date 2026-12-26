@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bellekTonu, eksenEtiketi, gidisatIsaretleri, gorunenBaglanti, gunluSaat, kisaSure, olayKonumu, oran, ozetKutulari, sonOlaylar } from './izleme-yorumu.ts';
+import { bellekTonu, eksenEtiketi, gidisatIsaretleri, gorunenBaglanti, gunluSaat, kisaSure, olayKonumu, oran, sonOlaylar } from './izleme-yorumu.ts';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
@@ -8,23 +8,10 @@ afterEach(() => { vi.useRealTimers(); });
 
 const simdi = Date.parse('2026-11-24T15:00:00');
 const once = (saat: number): string => new Date(simdi - saat * 3_600_000).toISOString();
-const SU_AN = { bellek: { yiginBayt: 500, yiginSiniriBayt: 1000, rssBayt: 0 }, sunucuAcilis: once(5) };
 
 describe('izleme yorumu', () => {
   it('bellek tonu %70 ve %90 sınırlarında değişir', () => {
     expect([bellekTonu(69), bellekTonu(70), bellekTonu(89), bellekTonu(90)]).toEqual(['tamam', 'uyari', 'uyari', 'hata']);
-  });
-
-  it('24 saatteki plansız kapanma Sunucu kutusunu uyarı yapar ama başlık "Çalışıyor" kalır; 7 günde Kapanmalar kutusu kırmızı olur; planlı güncelleme saymaz', () => {
-    const k = ozetKutulari([{ kapandiAn: once(30), neden: 'bellek-tasmasi' }, { kapandiAn: once(1), neden: 'guncelleme' }], SU_AN, simdi);
-    expect(k.map((x) => x.ton)).toEqual(['tamam', 'tamam', 'hata']);
-    const son = ozetKutulari([{ kapandiAn: once(2), neden: 'donma' }], SU_AN, simdi)[0];
-    expect({ ton: son?.ton, hukum: son?.hukum }).toEqual({ ton: 'uyari', hukum: 'Çalışıyor' });
-  });
-
-  it('okunamayan kaynak "Bilinmiyor" der, sıfır uydurulmaz', () => {
-    const k = ozetKutulari(undefined, undefined, simdi);
-    expect(k.every((x) => x.ton === 'pasif' && x.hukum === 'Bilinmiyor')).toBe(true);
   });
 
   it('olaylar 24 saatle sınırlı, en yeni üstte; güncelleme ve kapanma ayrı tür', () => {

@@ -20,6 +20,7 @@ const SAHIPSIZ: SahipsizStatuluCevabi = { satirlar: [{ malzemeId: 902, malzemeKo
 const DEFTER: DefterFarklariCevabi = {
   karsilastirma: { id: 3, zaman: '2026-11-01T02:05:00+03:00', farkSayisi: 1 },
   farklar: [{ malzemeId: 921, malzemeAd: 'Deneme flanş', konumId: 41, konumKod: 'A-01-1', partiId: null, lotNo: null, statuId: null, kaliteDurumu: 'serbest', bakiye: '4.000', defter: '1.500' }],
+  stokSatiri: 12,
 };
 const YOLLAR = {
   'GET /stok/malzemeler': () => json(200, MALZEMELER), 'GET /stok/panel': () => json(200, PANEL),

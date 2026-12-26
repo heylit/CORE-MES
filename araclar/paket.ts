@@ -1,7 +1,8 @@
 import { createHash, sign, type KeyObject } from 'node:crypto';
 import type { PaketTaramaSayilari, PaketTaramasi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { COMMIT_LISTESI_DOSYASI } from '../sunucu/moduller/saglik/disari.ts';
+import type { RobotSonucuDosyasi } from '#paylasilan/sozlesme/robot-sonucu.ts';
+import { COMMIT_LISTESI_DOSYASI, ROBOT_SONUCU_DOSYASI, robotSonucuCoz } from '../sunucu/moduller/saglik/disari.ts';
 import { AZAMI_DEGISIKLIK, AZAMI_DEGISIKLIK_METNI, PAKET_IMLECI } from '../sunucu/moduller/ayarlar/disari.ts';
 
 // Güncelleme paketinin üretici yarısı (kart #886): biçim ve sınırlar doğrulayan kodla aynı kaynaktan gelir.
@@ -200,6 +201,14 @@ export function commitListesiDosyasi(commit: string, liste: readonly string[], s
   const bozuk = liste.find((c) => !/^[0-9a-f]{40}$/.test(c));
   if (bozuk !== undefined) throw new Error(`Commit listesinde okunamayan satır: ${bozuk}`);
   return Buffer.from(`${liste.slice(0, COMMIT_LISTESI_EN_COK).join('\n')}\n`, 'utf8');
+}
+
+// Test robotunun sonucu: Testler ekranı (5110) kurulu sürümün denemelerini buradan gösterir. Sunucunun okuyamayacağı özet pakete girmez.
+export { ROBOT_SONUCU_DOSYASI };
+export function robotSonucuDosyasi(metin: string): { veri: Buffer; sonuc: RobotSonucuDosyasi } {
+  const sonuc = robotSonucuCoz(metin);
+  if (sonuc === null) throw new Error('Robot sonucu okunamadı.');
+  return { veri: Buffer.from(`${JSON.stringify(sonuc, null, 2)}\n`, 'utf8'), sonuc };
 }
 
 interface KilitGirdisi {

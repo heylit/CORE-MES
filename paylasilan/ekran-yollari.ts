@@ -22,6 +22,8 @@ const MENUDE_OLMAYAN_YOLLAR: readonly string[] = [
   '/finans/kayitlar/fatura-eslemesi/:belgeId', '/finans/yeni', '/finans/yeni/:bolum',
   '/formlar/:id', '/formlar/belge/:id', '/formlar/kayitlar/:id', '/formlar/mevzuat/:id', '/formlar/tasarim/:id', '/formlar/yeni',
   '/geometri/:calisma',
+  '/guvenlik', '/guvenlik/alarmlar', '/guvenlik/baglantilar', '/guvenlik/girisler', '/guvenlik/koruma', '/guvenlik/kurallar', '/guvenlik/oturumlar',
+  '/guvenlik/reddedilen', '/guvenlik/yonetici-islemleri',
   '/ik-islemlerim/:gorunum', '/ik-islemlerim/:gorunum/:kimlik', '/ik-islemlerim/yeni', '/ik-islemlerim/yeni/:gorunum',
   '/ik-islemlerim/yeni/:gorunum/:kimlik',
   '/ik/:gorunum', '/ik/:gorunum/:kimlik', '/ik/pano', '/ik/yapilacaklar', '/ik/yeni', '/ik/yeni/:gorunum', '/ik/yeni/:gorunum/:kimlik',
