@@ -522,6 +522,17 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
     assert.ok(bildirilen.includes(kart.a!));
   });
 
+  test('içeriği düzenleyen kişi kararı veren olmaz: seçili kalem silinse de seçen satın almacı kayıtlı kalır', async () => {
+    const { id, k1, k2, a } = await teklifli();
+    const secilen = tamam<Talep>(await kaydet('satinalma', await oku(id), { durum: 'onayda', karar: { ...tekKarar(a), mod: 'bolunmus', teklifId: null, bolunme: [{ kalemId: k1, teklifId: a }, { kalemId: k2, teklifId: a }] } }));
+    const veren = secilen.karar?.kararVerenKisiId ?? null;
+    assert.notEqual(veren, null);
+    tamam(await kaldir(id));
+    tamam(await duzenle('talep', id, { 0: null }));
+    const t = await oku(id);
+    assert.deepEqual([t.karar?.bolunme.map((x) => x.kalemId), t.karar?.kararVerenKisiId], [[k2], veren]);
+  });
+
   test('B14: kararda seçili kalem silinir, yeni kalem eklenir: karar ve istek tutarlı kalır, fiyatsız kalemle onaya gidilmez', async () => {
     const { id, k1, k2, a } = await teklifli();
     const t0 = await oku(id);
