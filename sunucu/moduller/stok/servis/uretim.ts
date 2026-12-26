@@ -3766,21 +3766,33 @@ async function ayrilaniTasi(db: Db, kaynakId: number, hedefId: number, kisiId: n
 // ayrılıdır. Kolun ilk adımının sayımda düşeceği payı (adimGirdiPayi, sayımla aynı plan) üstün ayrılanından kola geçer; üstte daha azı varsa
 // o kadarı (toplam korunur, Risk D2 koşul 1). Kilit malzeme başına artan sırayla, satır kilitten sonra okunur (Risk D2 koşul 2, d1).
 // Devir yalnız buradadır: hatalı parçanın -W payı (D7c2) partiyi taşır, ayrılana dokunmaz (Risk D2 koşul 3).
-export async function emirBolunduYansit(db: Db, olay: { uretimEmriId: number; kolEmirId: number; adet: number; kisiId: number }): Promise<void> {
+export async function emirBolunduYansit(db: Db, olay: { uretimEmriId: number; kolEmirId: number; adet: number; kisiId: number; ayrildigiIsEmriId?: number }): Promise<void> {
   await elleHamPaylastir(db, { uretimEmriId: olay.uretimEmriId, bolunenler: [{ emirId: olay.kolEmirId, adet: olay.adet }], kisiId: olay.kisiId });
   const ilk = (await uretimEmriOzeti(db, olay.kolEmirId))?.siradakiIsEmriId ?? null;
   if (ilk === null) return;
-  const adet = await adimdakiAdet(db, ilk, olay.adet);
-  const pay = await adimGirdiPayi(db, olay.kolEmirId, ilk, adet) ?? [];
-  // 4743: ilk adım parçayı hâlini değiştirmeden geçiriyorsa sayımda düşmez; parça kolun sonraki adımının girdisidir, ayrılanı yine kola geçer.
-  const gecen = await degismeyenParca(db, { isEmriId: ilk, uretimEmriId: olay.kolEmirId }, BigInt(adet) * 1000n);
-  if (gecen !== null) pay.push(gecen);
-  if (pay.length === 0) return;
-  // Planda aynı malzeme ve statü hem girdi hem taşınan olabilir; sayım ikisini mahsupla tek düşer: pay en büyüğüdür (reworkPayiTasi ile aynı).
-  const kalemler = new Map<string, { malzemeId: number; statuId: number | null; miktar: bigint }>();
-  for (const k of pay) {
-    const a = `${String(k.malzemeId)}|${String(k.statuId)}`;
-    if (k.miktar > 0n && (kalemler.get(a)?.miktar ?? 0n) < k.miktar) kalemler.set(a, k);
+  type Kalem = { malzemeId: number; statuId: number | null; miktar: bigint };
+  const payi = async (uretimEmriId: number, isEmriId: number, adet: number): Promise<Map<string, Kalem>> => {
+    const pay: Kalem[] = await adimGirdiPayi(db, uretimEmriId, isEmriId, adet) ?? [];
+    // 4743: ilk adım parçayı hâlini değiştirmeden geçiriyorsa sayımda düşmez; parça kolun sonraki adımının girdisidir, ayrılanı yine kola geçer.
+    const gecen = await degismeyenParca(db, { uretimEmriId, isEmriId }, BigInt(adet) * 1000n);
+    if (gecen !== null) pay.push(gecen);
+    // Planda aynı malzeme ve statü hem girdi hem taşınan olabilir; sayım ikisini mahsupla tek düşer: pay en büyüğüdür (reworkPayiTasi ile aynı).
+    const kalemler = new Map<string, Kalem>();
+    for (const k of pay) {
+      const anahtar = `${String(k.malzemeId)}|${String(k.statuId)}`;
+      if (k.miktar > 0n && (kalemler.get(anahtar)?.miktar ?? 0n) < k.miktar) kalemler.set(anahtar, k);
+    }
+    return kalemler;
+  };
+  let kalemler = await payi(olay.kolEmirId, ilk, await adimdakiAdet(db, ilk, olay.adet));
+  // 5225: önceki adımı bilmeyen kardeş kolun payı, parçanın ayrıldığı adımdan okunur. Kesirli birimde yuvarlama ayrılana yazılır, üstte kalan
+  // parçanın payı eksilmez: ikisinin birlikte payından kalanınki düşer.
+  const adim = kalemler.size === 0 && olay.ayrildigiIsEmriId !== undefined ? await isEmriOzeti(db, olay.ayrildigiIsEmriId) : null;
+  if (adim !== null) {
+    const kalan = await adimdakiPay(db, adim.id, olay.uretimEmriId);
+    const kalaninki = await payi(adim.uretimEmriId, adim.id, kalan);
+    kalemler = new Map([...await payi(adim.uretimEmriId, adim.id, kalan + await adimdakiPay(db, adim.id, olay.kolEmirId))]
+      .map(([anahtar, k]) => [anahtar, { ...k, miktar: k.miktar - (kalaninki.get(anahtar)?.miktar ?? 0n) }]));
   }
   if (kalemler.size === 0) return;
   for (const m of [...new Set([...kalemler.values()].map((k) => k.malzemeId))].sort((a, b) => a - b)) await sorgular.rezerveKilidi(db, m);
