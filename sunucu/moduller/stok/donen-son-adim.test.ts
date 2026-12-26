@@ -5,11 +5,11 @@ import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import { hareketYaz, URETIM_SAYIMI } from './sorgular.ts';
 
 // 5231: girdisiz rotada fasondan dönen parça stoktadır; son adımın sayımı onu yeni ürün olarak ikinci kez yazmaz. Veriler uydurmadır (ORN-).
-for (const bolum of ['ilk', 'son'] as const) describe(`stok: fasondan dönen parça son adımda bir kez sayılır (gerçek PostgreSQL), ${bolum} yarı`, { timeout: 240_000 }, () => {
-  const { o, istek, kisi, olur, yerde, denge, oda, surum, gonder, kabul, teslimEt, rafa, tekFason, parti, bolunmus, donmus, sonIstasyon, istasyona, ayriTezgah, baslat, say, kapat, sayKapat, stokta, toplam, kabulKonumu, yolla } = donenParcaOrtami(`stok_donen_son_adim_${bolum}`);
+for (const bolum of [1, 2, 3, 4] as const) describe(`stok: fasondan dönen parça son adımda bir kez sayılır (gerçek PostgreSQL), ${String(bolum)}. bölüm`, { timeout: 240_000 }, () => {
+  const { o, istek, kisi, olur, yerde, denge, oda, surum, gonder, kabul, teslimEt, rafa, tekFason, parti, bolunmus, donmus, sonIstasyon, istasyona, ayriTezgah, baslat, say, kapat, sayKapat, stokta, toplam, kabulKonumu, yolla } = donenParcaOrtami(`stok_donen_son_adim_${String(bolum)}`);
 
-  if (bolum === 'ilk') {
-    for (const model of ['rota', 'karantina'] as const) {
+  if (bolum < 3) {
+    for (const model of [bolum === 1 ? 'rota' : 'karantina'] as const) {
       for (const teslimli of [false, true]) {
         const yer = teslimli ? 'teslim alınıp' : 'kabulde dururken';
         test(`1 (${model}): bölünmemiş işin dönen parçası ${yer} sayılır`, async () => {
@@ -78,7 +78,7 @@ for (const bolum of ['ilk', 'son'] as const) describe(`stok: fasondan dönen par
         await denge();
       });
     }
-  } else {
+  } else if (bolum === 3) {
     test('5: kolun kolu ve ana iş ile kol', async () => {
       const e = await tekFason('rota');
       const [a, b] = await bolunmus(e, [6, 4]);
@@ -197,7 +197,7 @@ for (const bolum of ['ilk', 'son'] as const) describe(`stok: fasondan dönen par
       assert.equal(await toplam(e), 9);
       await denge();
     });
-
+  } else {
     for (const bolun of [false, true]) test(`teslim yoldayken sayılan ${bolun ? 'bölünmüş' : 'bölünmemiş'} iş teslim alınınca iki kez yazılmaz; sayım yoldayken geri de alınır`, async () => {
       const e = await tekFason('rota');
       const isler = bolun ? await bolunmus(e, [6, 4]) : [{ ...e, adet: 10 }];
