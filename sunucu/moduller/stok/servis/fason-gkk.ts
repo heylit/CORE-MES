@@ -62,14 +62,16 @@ const redDonenAdedi = async (db: Db, uretimEmriId: number, opNo: number, isEmriI
 
 // Fason adımının GKK durumu (adetle): karar bekleyen ve sağlamı (serbest + şartlı kararlanan, uygunsuzluğu kullan diye kapanan). Adet başına
 // miktar bulunamazsa bekleyen null.
-export async function fasonGkkDurumu(db: Db, isEmriId: number): Promise<{ bekleyenAdet: number | null; kabulAdet: number }> {
+export async function fasonGkkDurumu(db: Db, isEmriId: number): Promise<{ bekleyenAdet: number | null; kabulAdet: number; redAdet: number }> {
   const is = await isEmriOzeti(db, isEmriId);
-  if (is === null || is.kaynak?.tur !== 'fason') return { bekleyenAdet: null, kabulAdet: 0 };
+  if (is === null || is.kaynak?.tur !== 'fason') return { bekleyenAdet: null, kabulAdet: 0, redAdet: 0 };
   const anahtarlar = await sorgular.fasonGkkAnahtarlari(db, is.uretimEmriId, is.opNo);
   const bekleyen = anahtarlar.reduce((t, x) => t + fasonGkkBekleyeni(x.giren, x.kararlanan, x.bakiye), 0n);
   const kabul = await saglamToplami(db, is.uretimEmriId, is.opNo, anahtarlar);
+  const kararlanan = anahtarlar.reduce((t, x) => t + binde(x.kararlanan), 0n);
   const adetBasina = await fasonDonusMiktari(db, isEmriId, FASON_OLCEK);
-  return { bekleyenAdet: bekleyen === 0n ? 0 : fasonAdedi(bekleyen, adetBasina), kabulAdet: fasonAdedi(kabul, adetBasina) ?? 0 };
+  return { bekleyenAdet: bekleyen === 0n ? 0 : fasonAdedi(bekleyen, adetBasina), kabulAdet: fasonAdedi(kabul, adetBasina) ?? 0,
+    redAdet: kararlanan > kabul ? fasonAdedi(kararlanan - kabul, adetBasina) ?? 0 : 0 };
 }
 
 // Adımın stoktaki sağlamı: GKK'nın kabulü ve dönüşten sonra uygunsuzluk kapanışıyla serbest kalan (4825).

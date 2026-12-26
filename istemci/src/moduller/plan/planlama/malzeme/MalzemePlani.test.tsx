@@ -80,7 +80,7 @@ function mrpSun(): void {
       return json(200, {
         hesaplanan: '2099-01-01T00:00:00.000Z', stokGorunur: true, satinAlmaGorunur: true, urunsuzEmir: 0,
         satirlar: [{
-          malzeme: { id: 11, kod: 'M-1', ad: 'Deneme cubuk', tur: null, birim: 'kg' }, brut: 40, serbest: 6, acikSiparis: 4, net: 30, emniyetPayi: null,
+          malzeme: { id: 11, kod: 'M-1', ad: 'Deneme cubuk', tur: null, birim: 'kg' }, brut: 40, serbest: 6, acikSiparis: 4, net: 30, emniyetPayi: null, fasondan: null,
           ihtiyacTarihi: null, eksikTarihi: null, emirler: ['E-1'], acilanlar: [], acildi: false,
         }],
       });

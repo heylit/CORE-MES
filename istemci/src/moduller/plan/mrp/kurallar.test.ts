@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
-import { gunMetni, lotNotlari, mrpOzeti, revizyonNotlari, sayiMetni, serbestNotlari, suz, turAdi, yetkiNotu, type MrpSatiri } from './kurallar.ts';
+import { fasondanNotlari, gunMetni, lotNotlari, mrpOzeti, revizyonNotlari, sayiMetni, serbestNotlari, suz, turAdi, yetkiNotu, type MrpSatiri } from './kurallar.ts';
 
 // Malzeme ihtiyacı ekranının saf kuralları (1560). Veriler uydurmadır.
 
 const satir = (id: number, kod: string, ek: Partial<MrpSatiri> = {}): MrpSatiri => ({
-  malzeme: { id, kod, ad: `Malzeme ${kod}`, tur: 'hammadde', birim: 'kg' }, brut: 10, serbest: 0, disarida: 0, acikSiparis: 0, net: 0, emniyetPayi: null,
+  malzeme: { id, kod, ad: `Malzeme ${kod}`, tur: 'hammadde', birim: 'kg' }, brut: 10, serbest: 0, disarida: 0, acikSiparis: 0, net: 0, emniyetPayi: null, fasondan: null,
   ihtiyacTarihi: '2026-11-03', eksikTarihi: null, emirler: ['E-1'], acilanlar: [], acildi: false, revizyon: null, hazirLotlar: [], ...ek,
 });
 const RAPOR: MrpIhtiyaciCevabi = {
@@ -29,14 +29,14 @@ describe('malzeme ihtiyacı kuralları', () => {
   });
 
   it('özet: ağaçla açılan yarı mamul eksik sayılmaz; ilk eksik günü satın alınacaklardan', () => {
-    expect(mrpOzeti(RAPOR)).toEqual({ malzeme: 4, eksik: 2, ilkEksikGunu: '2026-11-04' });
-    expect(mrpOzeti({ ...RAPOR, satirlar: [satir(4, 'X')] })).toEqual({ malzeme: 1, eksik: 0, ilkEksikGunu: 'yok' });
+    expect(mrpOzeti(RAPOR)).toEqual({ malzeme: 4, eksik: 2, fasondan: 0, ilkEksikGunu: '2026-11-04' });
+    expect(mrpOzeti({ ...RAPOR, satirlar: [satir(4, 'X')] })).toEqual({ malzeme: 1, eksik: 0, fasondan: 0, ilkEksikGunu: 'yok' });
     // 1786 (PLN-3): eksik var ama günü yoksa "Eksik yok" denmez.
     expect(mrpOzeti({ ...RAPOR, satirlar: RAPOR.satirlar.map((x) => ({ ...x, eksikTarihi: null })) }).ilkEksikGunu).toBe('bilinmiyor');
   });
 
   it('1545 a: stok ya da satın alma görünmezse eksik ve ilk gün bilinmez, not hangi alanların gizli olduğunu söyler', () => {
-    expect(mrpOzeti({ ...RAPOR, stokGorunur: false })).toEqual({ malzeme: 4, eksik: null, ilkEksikGunu: null });
+    expect(mrpOzeti({ ...RAPOR, stokGorunur: false })).toEqual({ malzeme: 4, eksik: null, fasondan: null, ilkEksikGunu: null });
     expect(yetkiNotu(RAPOR)).toBeNull();
     expect(yetkiNotu({ stokGorunur: false, satinAlmaGorunur: true })).toEqual({
       baslik: 'Stok okuma yetkiniz yok.', metin: 'Serbest stok ve emniyet payı, net ihtiyaç ve eksik günü gösterilmez; brüt ihtiyaç ve günleri tam.' });
@@ -59,6 +59,13 @@ describe('malzeme ihtiyacı kuralları', () => {
     expect([serbestNotlari({ disarida: 0, revizyon: null }), serbestNotlari({ disarida: null, revizyon: null })]).toEqual([[], []]);
   });
 
+  it('5221: fasondan dönecek miktar notu birimiyle; sıfırda ve görmeyende (null) yok; özet ayrı sayar, eksik sayısı şişmez', () => {
+    expect(fasondanNotlari(satir(5, 'YM-5', { fasondan: 10 }))).toEqual(['10 kg fasondan gelecek, günü belirsiz']);
+    expect([fasondanNotlari(satir(5, 'YM-5', { fasondan: 0 })), fasondanNotlari(satir(5, 'YM-5'))]).toEqual([[], []]);
+    const c = { ...RAPOR, satirlar: [...RAPOR.satirlar, satir(5, 'YM-5', { fasondan: 10 })] };
+    expect(mrpOzeti(c)).toEqual({ malzeme: 5, eksik: 2, fasondan: 1, ilkEksikGunu: '2026-11-04' });
+  });
+
   it('4620 D7d2a: hazır lot notu; düşülen "brütten düşüldü" ve OP ile, emir no ekte; şartlı ve belirsiz "düşülmedi"; lot yoksa not yok', () => {
     const h = { lotNo: 'UL-ORN-1', emirId: 1, emirNo: 'E-1', emirAdet: 100, opNo: 20, adet: 40, dusulen: 40, neden: null, dugum: null };
     expect(lotNotlari({ hazirLotlar: [h] })).toEqual([{ metin: "UL-ORN-1 OP20'de 40 adet hazır, brütten düşüldü; Planlama onayı bekliyor", ek: 'E-1' }]);
@@ -77,6 +84,8 @@ describe('malzeme ihtiyacı kuralları', () => {
   it('süzgeç: eksik, ağaçtan ve Türkçe büyük-küçük harfe duyarsız arama', () => {
     const kodlar = (l: MrpSatiri[]) => l.map((s) => s.malzeme.kod);
     expect(kodlar(suz(RAPOR.satirlar, 'eksik', ''))).toEqual(['YM-1', 'HM-1', 'HM-2']);
+    expect(kodlar(suz([...RAPOR.satirlar, satir(5, 'YM-5', { fasondan: 10 }), satir(6, 'YM-6', { net: null, fasondan: 2 }), satir(7, 'YM-7', { fasondan: 0 })], 'eksik', '')), '5221 K23')
+      .toEqual(['YM-1', 'HM-1', 'HM-2', 'YM-5', 'YM-6']);
     expect(kodlar(suz(RAPOR.satirlar, 'agac', ''))).toEqual(['YM-1', 'HM-1']);
     expect(kodlar(suz(RAPOR.satirlar, 'tum', 'çi'))).toEqual(['Çİ-3']);
     expect(kodlar(suz(RAPOR.satirlar, 'tum', '  hm-2 '))).toEqual(['HM-2']);

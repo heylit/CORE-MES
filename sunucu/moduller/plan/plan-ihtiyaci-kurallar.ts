@@ -93,10 +93,11 @@ function tuketimleriTopla(g: Omit<IhtiyacGirdisi, 'agaclar'>): { tuketimler: Map
 }
 
 // Serbest stok en erken tüketime düşer; sonra günü tüketim gününden sonra olmayan üretim arzı (4498 D1; tarihsiz arz düşmez, tüketimin günü
-// hep bellidir). Karşılanamayan tüketimler sırasıyla döner.
+// hep bellidir), en son günü sorulmayan fason çıktısı (5221; MRP ile aynı kural). Karşılanamayan tüketimler sırasıyla döner.
 function stoklaNetle(l: readonly Tuketim[], serbest: string | undefined, arzlar: readonly UretimArzi[] = []): Tuketim[] {
   let stok = serbest === undefined ? 0 : Math.max(0, sayi(serbest));
   const arz = arzlar.flatMap((x) => (x.tarih === null ? [] : [{ tarih: x.tarih, kalan: Math.max(0, x.miktar) }])).sort((a, b) => a.tarih.localeCompare(b.tarih));
+  let fason = arzlar.reduce((t, x) => t + (x.fasondan === true ? Math.max(0, x.miktar) : 0), 0);
   const acik: Tuketim[] = [];
   for (const t of [...l].sort((a, b) => a.zaman - b.zaman || a.emirNo.localeCompare(b.emirNo, 'tr'))) {
     const karsilanan = Math.min(stok, t.miktar);
@@ -110,6 +111,9 @@ function stoklaNetle(l: readonly Tuketim[], serbest: string | undefined, arzlar:
       x.kalan -= y;
       kalan -= y;
     }
+    const f = Math.min(fason, kalan);
+    fason -= f;
+    kalan -= f;
     if (kalan > ESIK) acik.push({ ...t, miktar: kalan });
   }
   return acik;
