@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { fasonMu, KAPANIS_KILITLI, UST_KAYIT_ISLEM } from './kurallar.ts';
 import * as s from './sorgular.ts';
-import { adiminAsilSayimlari, emirleriSiraylaKilitle, smartesBagliAdimIdleri } from './sorgular/uretim-girisi/sorgular.ts';
+import { adiminAsilSayimlari, smartesBagliAdimIdleri } from './sorgular/uretim-girisi/sorgular.ts';
 import { uretimGirisiEmirleri } from './uretim-girisi-okumasi.ts';
 
 // 4961: sonradan hurdaya ayrılan markalı parçanın emirdeki yeri. Yalnız okur ve kilitler; hurdayı üretim girişi tablosunun yazması yazar.
@@ -29,9 +29,7 @@ export interface SeriHurdaEmri {
 
 // Üst emir, sonra emir: sayımı yazan bütün komutların sırası.
 export async function emriUstuyleKilitle(db: Db, emirId: number): Promise<void> {
-  const ust = (await s.ustEmirBul(db, emirId))?.ustEmirId ?? null;
-  if (ust !== null) await emirleriSiraylaKilitle(db, [ust]);
-  await emirleriSiraylaKilitle(db, [emirId]);
+  await s.emirleriUstleriyleKilitle(db, [emirId]);
 }
 
 export async function seriHurdaEmri(db: Db, emirId: number): Promise<SeriHurdaEmri | null> {

@@ -7,14 +7,15 @@ import { hataliElleOrtami, type Ayrilan } from './hatali-parca-elle-ortak.test.t
 // 5274: malzemesi elle verilmiş ve partilere dağıtılmış işte hatalı parça ayrılır, fazla sağlam yazılıp geri alınır. Sıra yazımı: harf partidir;
 // "+1" ve "-1" sağlam, "+1h" ve "-1h" hurda sayımı; "h" bir, "h2" iki parça hatalı ayırma; "H1", "K1", "R1" partinin birinci hatalısına hurda, kabul,
 // rework, "H1:1" yalnız bir parçasına; "X1" o kaydın iptali, "T1" rework'ünün bitmesi; "V5" partiye elle 5 kg daha verme, "I" onu geri alma; "|" adımın bitişi; "~" ile
-// bağlı iki iş aynı anda yapılır.
+// bağlı iki iş aynı anda yapılır. "?" o anda partilerin son adıma gelen ayrılı parçasını okur (ayrilan), "Ab" partinin önceki adımını o anda yapıp bu adımı başlatır.
 const ROTALAR = {
   dallı: [{ op: 10, dal: 'A', oncul: [], ham: '5' }, { op: 20, dal: 'A', oncul: [10] }, { op: 25, dal: 'B', oncul: [], ikinci: '2' }, { op: 30, oncul: [20, 25] }],
   öncüllü: [{ op: 10, oncul: [], ham: '5' }, { op: 20, oncul: [10] }, { op: 30, oncul: [20], ikinci: '2' }],
   düz: [{ op: 10, ham: '5' }, { op: 20 }, { op: 30, ikinci: '2' }],
 } satisfies Record<string, readonly DalAdimi[]>;
 export type DagitimRotasi = keyof typeof ROTALAR;
-export interface DagitimSirasi { ad: string; elle: string; partiler: number[]; sira: string; op?: 20 | 30; birim?: string; ham?: number; parca?: number[] }
+// elle verilmezse malzemenin hepsi sayımla düşer. onceki: partinin önceki adımda yaptığı (null: sıradaki "b"ye kadar yapmamıştır).
+export interface DagitimSirasi { ad: string; elle?: string; partiler: number[]; sira: string; op?: 20 | 30; birim?: string; ham?: number; parca?: number[]; ayriIstasyon?: true; onceki?: (number | null)[]; ayrilan?: number[][] }
 
 const BIR_FAZLA = { elle: '5', partiler: [2, 2] };
 export const SIRALAR: readonly DagitimSirasi[] = [
@@ -67,22 +68,27 @@ export function dagitimFazlasiDenemeleri(ad: string, rota: DagitimRotasi, sirala
   before(() => t.kanalSec('terminal'));
   const say = async (e: number, n: number, op: number): Promise<void> => { await t.basla(e, op); if (n > 1) await t.sayimYaz(e, n - 1); await t.bitir(e); };
   const yaz = async (yol: string, kim: 'yonetici' | 'operator' = 'yonetici'): Promise<void> => { const c = await t.istek(kim, 'POST', yol, {}); assert.equal(c.durum, 200, JSON.stringify(c.govde)); };
-  const kos = async ({ elle, partiler, sira, op = 30, birim = '5' }: DagitimSirasi): Promise<{ ham: number; parca: number[]; ayrilan: number }> => {
+  const kos = async ({ elle, partiler, sira, op = 30, birim = '5', onceki = partiler, ayriIstasyon }: DagitimSirasi): Promise<{ ham: number; parca: number[]; ayrilan: number; ayrilanlar: number[][] }> => {
     const adet = partiler.reduce((a, b) => a + b, 0);
     const adimlar: DalAdimi[] = ROTALAR[rota].map((a) => ('ham' in a ? { ...a, ham: birim } : { ...a }));
     // Hammaddenin 10 kg'ı işe fazladır: sonunda yalnız o kalır.
     const k = await t.kur({ adimlar, adet, stok: String(Number(birim) * adet + 10) });
-    await t.verildi(k, elle);
+    if (elle !== undefined) await t.verildi(k, elle);
     await t.say(k.id, adet, 0, 10);
     const isler = await t.dagit(k.id, partiler);
     const kalan = [...partiler], hatalilar: (Ayrilan & { adet: number })[][] = partiler.map(() => []), reworkler: Ayrilan[] = [], ekVerilen: number[] = [];
-    if (op === 30) for (const [i, e] of isler.entries()) await say(e, partiler[i]!, 20);
+    if (op === 30) for (const [i, e] of isler.entries()) if (typeof onceki[i] === 'number') await say(e, onceki[i], 20);
     if (rota === 'dallı' && op === 30) for (const [i, e] of isler.entries()) await say(e, partiler[i]!, 25);
-    for (const e of isler) await t.basla(e, op);
+    if (ayriIstasyon === true) for (const e of isler) await t.baskaIstasyona(e);
+    const ayrilanlar: number[][] = [], parcaAyrilani = async (e: number): Promise<number> => (await t.o().sahip.tek<{ m: number }>(
+      'SELECT COALESCE(sum(miktar), 0)::float8 AS m FROM stok_rezerve WHERE malzeme_id = $1 AND statu_id = (SELECT max(hedef_statu_id) FROM stok_hareketi WHERE malzeme_id = $1) AND uretim_emri_id = $2', [k.ham, e]))!.m;
+    for (const [i, e] of isler.entries()) if (onceki[i] !== null) await t.basla(e, op);
     const yap = async (adim: string): Promise<void> => {
+      if (adim === '?') { ayrilanlar.push(await Promise.all(isler.map(parcaAyrilani))); return; }
       const i = 'ABC'.indexOf(adim[0]!), e = isler[i]!, is = adim.slice(1);
       const h = hatalilar[i]![Number(is[1]) - 1];
       if (is === '|') await t.bitir(e);
+      else if (is === 'b') { await say(e, partiler[i]!, 20); await t.basla(e, op); }
       else if (is === 'h' || is === 'h2') { const n = is === 'h' ? 1 : 2; hatalilar[i]!.push({ ...await t.hatali(e, n), adet: n }); }
       else if (is.startsWith('V')) ekVerilen.push(await t.verildi(k, is.slice(1), e));
       else if (is === 'I') await yaz(`/stok/hareketler/${String(ekVerilen.pop()!)}/geri-al`);
@@ -104,10 +110,11 @@ export function dagitimFazlasiDenemeleri(ad: string, rota: DagitimRotasi, sirala
     }
     const { null: ham = 0, ...oteki } = await t.stok(k.ham) as Record<string, number>;
     const ayrilan = (await t.o().sahip.tek<{ m: number }>('SELECT COALESCE(sum(miktar), 0)::float8 AS m FROM stok_rezerve WHERE malzeme_id = $1 AND statu_id IS NOT NULL', [k.ham]))!.m;
-    return { ham, parca: Object.values(oteki).map((m) => Math.round(m * 1000) / 1000).filter((m) => m !== 0), ayrilan };
+    return { ham, ayrilanlar, parca: Object.values(oteki).map((m) => Math.round(m * 1000) / 1000).filter((m) => m !== 0), ayrilan };
   };
   for (const s of siralar) test(`${rota}: ${s.ad}`, async () => {
-    const { ham, parca, ayrilan } = await kos(s), beklenen = s.ham ?? 10;
+    const { ham, parca, ayrilan, ayrilanlar } = await kos(s), beklenen = s.ham ?? 10;
+    if (s.ayrilan !== undefined) assert.deepEqual(ayrilanlar, s.ayrilan, 'partilerin ayrılı parçası');
     assert.deepEqual(parca, s.parca ?? [], 'parça kalmaz, eksi satır yoktur');
     assert.ok(Math.abs(ham - beklenen) <= 0.002, `hammadde ${String(ham)}, beklenen ${String(beklenen)}`);
     assert.equal(ayrilan, 0, 'işe ayrılı parça kalmaz');
