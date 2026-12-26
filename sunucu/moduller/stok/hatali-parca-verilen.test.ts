@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { canliPlanIhtiyaclari } from '../plan/disari.ts';
-import { emirBaslat, hataliKarariVer } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, hataliAdimlarinAsilOpNosu, hataliKarariVer } from '../uretim-emirleri/disari.ts';
 import { ellePayiOrtami, type Dizi } from './elle-payi-ortak.test.ts';
 import { kartKalanlari } from './servis/kart-payi.ts';
 import { hamBekleyenler, ihtiyacaVerilen } from './servis/verilen.ts';
@@ -98,6 +98,12 @@ describe('5199 hatalı parçanın malzemesi (gerçek PostgreSQL)', { timeout: 18
         await karar(await hatali(kol), son);
       }
       assert.deepEqual(await olc(k), [49.5, 4.5, 18], son);
+      // Kalite ve rework adımı, ikinci hatada da en baştaki adımın parçasını taşır.
+      const adimlar = (await o().sahip.sorgu<{ id: number }>(
+        `SELECT DISTINCT x::int AS id FROM uretim_emirleri_hatali_kaydi h CROSS JOIN LATERAL unnest(ARRAY[h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id]) x
+          WHERE h.uretim_emri_id = ANY($1::int[]) AND x IS NOT NULL ORDER BY 1`, [[k.id, kol]])).map((x) => x.id);
+      assert.equal(adimlar.length, son === 'sağlam' ? 2 : 3);
+      assert.deepEqual((await tx((db) => hataliAdimlarinAsilOpNosu(db, adimlar))).map((x) => x.opNo), adimlar.map(() => 10), son);
     }
   });
   test('OP 20\'de hatalı ayrılan, OP 10\'un kapanan fire payını değiştirmez', async () => {
