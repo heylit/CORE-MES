@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
 import { KAPALI_MODULLER } from '#paylasilan/kapali-moduller.ts';
+import { ADRES, YALITIM } from './yalitim.ts';
 import { CALISMA_KLASORU } from './yollar.ts';
 
 // Ekran ve davranış testleri: derlenmiş istemci (4101) ve sunucu (4100), göçleri uygulanmış boş veritabanına yüklenen örnek
@@ -37,7 +38,7 @@ export default defineConfig({
   // Süre dosyası CI'da parçaları süreye göre bölmek içindir (araclar/ci-plan.ts); playwright'ın kendi json raporcusu.
   reporter: [['list'], ...(ci ? [['github'] as const] : []), ...(sureDosyasi === undefined ? [] : [['json', { outputFile: sureDosyasi }] as const])],
   use: {
-    baseURL: 'http://127.0.0.1:4101',
+    baseURL: ADRES,
     locale: 'tr-TR',
     timezoneId: 'Europe/Istanbul',
     contextOptions: { reducedMotion: 'reduce' },
@@ -54,12 +55,12 @@ export default defineConfig({
     })),
   ],
   // Canlıdaki gibi tek süreç: sunucu derlenmiş istemciyi 4101'den, /api ile birlikte verir (`--arayuz`, E-19).
-  webServer: {
+  ...(YALITIM ? {} : { webServer: {
     command: 'node --import ./araclar/ortam-yukle.ts sunucu/ana.ts --arayuz',
     cwd: '..',
     url: 'http://127.0.0.1:4101/api/oturum',
     reuseExistingServer: !ci,
     timeout: 60_000,
     stdout: 'pipe',
-  },
+  } }),
 });
