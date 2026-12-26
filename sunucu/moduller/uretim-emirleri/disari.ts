@@ -67,7 +67,14 @@ export async function acikEmirKimlikleri(db: Db, id?: number): Promise<AcikEmirK
     const e = await emirBul(db, id);
     if (e !== null && (ACIK_EMIR_DURUMLARI as readonly string[]).includes(e.durum)) satirlar.push(e);
   } else for (const durum of ACIK_EMIR_DURUMLARI) satirlar.push(...await emirleriGetir(db, durum, false));
-  return satirlar.filter((e) => !e.ustKayit).map((e) => ({ id: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, acilma: e.acilma, baslama: e.baslama }));
+  return satirlar.filter((e) => !e.ustKayit).map(kimligi);
+}
+const kimligi = (e: EmirSatiri): AcikEmirKimligi => ({ id: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, acilma: e.acilma, baslama: e.baslama });
+// 5138: partilere dağıtılmış ana iş ayrı gelir. Malzemesini kendisi çektiği için karşılanmamış kısmı yalnız onda görünür.
+export async function acikEmirlerVeUstler(db: Db): Promise<{ emirler: AcikEmirKimligi[]; ustler: AcikEmirKimligi[] }> {
+  const satirlar: EmirSatiri[] = [];
+  for (const durum of ACIK_EMIR_DURUMLARI) satirlar.push(...await emirleriGetir(db, durum, false));
+  return { emirler: satirlar.filter((e) => !e.ustKayit).map(kimligi), ustler: satirlar.filter((e) => e.ustKayit).map(kimligi) };
 }
 
 // 4704: kart okutma ekranının emri ve adımları; yetki ve kapsam denetlemez (stok okutma okutanın kapsamıyla sınırlar).
