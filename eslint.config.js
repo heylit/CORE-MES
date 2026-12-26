@@ -6,6 +6,7 @@ import tseslint from 'typescript-eslint';
 const ZODSUZ = [
   'ag-araligi',
   'atolye-sabitleri',
+  'bakim-isleri',
   'denetim-adlari',
   'durum-gecis',
   'ekran-yollari',

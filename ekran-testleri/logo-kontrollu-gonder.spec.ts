@@ -14,7 +14,7 @@ test('3626 belirsiz belge: önce kontrol sonucu, sonra ayrı onayla gönderme', 
   await page.route('**/api/logo/giden/kontrol?*', (r) => r.fulfill({ json: { karar: 'yok', ileti: "Logo'da bu numaralı belge yok; gönderilebilir.", logoKayitNo: null } }));
   let uygulandi = false;
   await page.route('**/api/logo/giden/kontrollu-gonder', (r) => { uygulandi = true; return r.fulfill({ json: { sonuc: 'gonderime-alindi', ileti: "Logo'da yok; gönderime alındı. İlk turda gider.", logoKayitNo: null } }); });
-  await ac('/guvenlik/baglantilar');
+  await ac('/sistem/bakim/baglantilar');
   await page.getByRole('table', { name: 'Gitmeyen belgeler' }).getByText('Satın alma talebi ST-ORN-912').click();
   await page.screenshot({ path: test.info().outputPath('kontrol-oncesi.png'), fullPage: true });
   await page.getByRole('button', { name: "Logo'da kontrol et" }).click();

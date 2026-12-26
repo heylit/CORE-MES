@@ -9,7 +9,7 @@ const satir = (konumId: number, partiId: number | null, miktar: number, ek: Part
 // Emir 1 bitti, 2 onun kolu, 3 başka iş.
 const durum = (...bakiyeler: Bakiye[]): Durum => ({
   emirler: [emir(1, 'bitti'), emir(2, 'bitti', 1), emir(3, 'basladi')], bakiyeler, konumlar: [], yoldakiler: [], teslimAlinanlar: [], hatalilar: [], hareketler: [], sayimlar: [], sayimFarklari: [],
-  rezerveler: [], statuler: [], kartlar: [], bekleyenler: [], sevkler: [], fasonGidisleri: [], fasonKontrolleri: [], noktaId: null, fasoncular: [], hammaddeNo: 1, mamulNo: 2,
+  rezerveler: [], statuler: [], kartlar: [], bekleyenler: [], sevkler: [], fasonGidisleri: [], fasonKontrolleri: [], satisSatirlari: [], noktaId: null, fasoncular: [], hammaddeNo: 1, mamulNo: 2,
 });
 
 describe('Dizi kapatılırken', () => {

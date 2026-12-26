@@ -1,6 +1,6 @@
 import type { Tetik } from './kopya.ts';
 
-// Denetçinin sınavı (T32): koda bilerek konan 20 hata. Hepsi sınavdan önce yazılmıştır; yakalanmayan silinmez, adıyla raporlanır.
+// Denetçinin sınavı (T32): koda bilerek konan 22 hata. Hepsi sınavdan önce yazılmıştır; yakalanmayan silinmez, adıyla raporlanır.
 // Yalnız atılacak bir çalışma ağacında uygulanır, hiçbir dala itilmez (`sinav.ts`).
 export interface Bozma {
   no: string;
@@ -14,6 +14,8 @@ export interface Bozma {
   yerine: string;
   // Hangi zorlama yakalamalı: rastgele diziler ya da kesinti deneyleri.
   yol: 'dizi' | 'kesinti';
+  // İşi bitmiş, sevk bekleyen fabrikada denenir (`sevk-dunyasi.ts`).
+  sevk?: true;
   // Ürünün kendi veritabanı bekçisi bu bozmayı komutu reddederek durdurur; denetçi sınanabilsin diye kopyada bekçi kapatılır.
   kapaliTetikler?: readonly Tetik[];
 }
@@ -46,6 +48,8 @@ export const BOZMALAR: readonly Bozma[] = [
   { no: 'B18', kural: 'K7', yol: 'dizi', dosya: DIS, ne: 'Firmaya giden parça emre bağlanmaz', sonra: 'async function yariParcayiTasi(', bul: 'hedefKaliteDurumu: hedefKalite, uretimEmriId: d.uretimEmriId,', yerine: 'hedefKaliteDurumu: hedefKalite, uretimEmriId: null,' },
   { no: 'B19', kural: 'TEKRAR', yol: 'kesinti', dosya: 'sunucu/moduller/istek-kimligi/sorgular.ts', ne: 'Aynı istek ikinci kez gelince yeniden uygulanır', sonra: 'export async function anahtarEkle(', bul: 'return satir !== null;', yerine: 'return satir !== undefined;' },
   { no: 'B20', kural: 'K2', yol: 'kesinti', kapaliTetikler: BEKCI, dosya: BAKIYE, ne: 'Stok satırı kilitlenmeden okunur; aynı anda iki sayımdan biri kaybolur', sonra: 'export const bakiyeKilitle =', bul: 'AND b.kalite_durumu = $5 FOR UPDATE OF b`', yerine: 'AND b.kalite_durumu = $5`' },
+  { no: 'B21', kural: 'K8', yol: 'dizi', sevk: true, dosya: 'sunucu/moduller/siparisler/siparis-adedi-kurallar.ts', ne: 'Sipariş adedi sevk edilenin altına indirilebilir (SIP-79)', sonra: 'export function sevkAltReddi(', bul: 'if (d.yeni >= cikan) return null;', yerine: 'if (d.yeni >= 0) return null;' },
+  { no: 'B22', kural: 'K8', yol: 'dizi', sevk: true, dosya: DIS, ne: 'Depo çıkışı geri alınınca ilk parti stoğa dönmez', sonra: 'export async function depoCikisiniGeriAlYap(', bul: 'depoCikisAciklamasi(kalemId, emir.emirNo), RED_EKI))', yerine: 'depoCikisAciklamasi(kalemId, emir.emirNo), RED_EKI).then((l) => l.slice(1)))' },
 ];
 
 // Bozulmuş metin; yer bulunamazsa null (kod değişmiş, bozma eskimiş).

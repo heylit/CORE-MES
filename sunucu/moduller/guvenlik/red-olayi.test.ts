@@ -135,7 +135,7 @@ describe('guvenlik: reddedilen istekler, yeni sinyaller ve kritik alarm duyurusu
     assert.equal(olaylar.some((m) => m.includes('Yetkisiz')), false, 'yüksek alarm olay günlüğüne yazılmaz');
     // 4119 kural 7: yüksek alarm güvenliği okuyana ayrı türle bildirilir; okumayana gitmez.
     const bildirimler = await istek<{ satirlar: { tur: string; baslik: string; yol: string | null }[] }>('yonetici', 'GET', '/bildirimler');
-    assert.deepEqual(bildirimler.govde.satirlar.filter((b) => b.tur === 'guvenlik.yuksek-alarm' && b.baslik === 'Yetkisiz işlem denemesi').map((b) => b.yol), ['/guvenlik/alarmlar']);
+    assert.deepEqual(bildirimler.govde.satirlar.filter((b) => b.tur === 'guvenlik.yuksek-alarm' && b.baslik === 'Yetkisiz işlem denemesi').map((b) => b.yol), ['/sistem/guvenlik/alarmlar']);
     const mudurun = await istek<{ satirlar: { tur: string }[] }>('mudur', 'GET', '/bildirimler');
     assert.equal(mudurun.govde.satirlar.some((b) => b.tur === 'guvenlik.yuksek-alarm'), false);
   });
@@ -158,7 +158,7 @@ describe('guvenlik: reddedilen istekler, yeni sinyaller ve kritik alarm duyurusu
     assert.deepEqual(alarmOlaylari(), [`CORE guvenlik alarmi: Adres taraması: 10.0.0.66 (${String(ADRES_TARAMASI.farkliYol)})`]);
 
     const bildirimler = await istek<{ satirlar: { tur: string; yol: string | null }[] }>('yonetici', 'GET', '/bildirimler');
-    assert.deepEqual(bildirimler.govde.satirlar.filter((b) => b.tur === 'guvenlik.kritik-alarm').map((b) => b.yol).sort(), ['/guvenlik/alarmlar', '/guvenlik/oturumlar']);
+    assert.deepEqual(bildirimler.govde.satirlar.filter((b) => b.tur === 'guvenlik.kritik-alarm').map((b) => b.yol).sort(), ['/sistem/guvenlik/alarmlar', '/sistem/guvenlik/oturumlar']);
     const mudurun = await istek<{ satirlar: { tur: string }[] }>('mudur', 'GET', '/bildirimler');
     assert.equal(mudurun.govde.satirlar.some((b) => b.tur === 'guvenlik.kritik-alarm'), false);
 

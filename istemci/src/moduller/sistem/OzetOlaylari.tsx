@@ -1,20 +1,17 @@
-import { Rozet } from '../../ortak/arayuz/index.ts';
-import { EKSEN_YUZDELERI, OLAY_BILGISI, eksenEtiketi, gunluSaat, olayKonumu, ozetKutulari, sonOlaylar } from './izleme-yorumu.ts';
-import { useSuAn, useYuk } from './izleme-sorgusu.ts';
+import { Rozet, Simge } from '../../ortak/arayuz/index.ts';
+import { EKSEN_YUZDELERI, OLAY_BILGISI, eksenEtiketi, gunluSaat, olayKonumu, sonOlaylar } from './izleme-yorumu.ts';
+import { useYuk } from './izleme-sorgusu.ts';
 import { useKapanmalar } from './kapanma-sorgusu.ts';
-import { KutuSirasi } from './KutuSirasi.tsx';
+import './sistem-durumu.css';
 
-// Özet'in üstü: üç kutu ve son 24 saatin olay çizelgesi. Kaynaklardan biri okunamazsa kutu "bilinmiyor" der, çizelge elindekini gösterir.
+// Son 24 saatin kapanma, güncelleme ve takılmaları. Kaynaklardan biri okunamazsa çizelge elindekini gösterir ve bunu yazar.
 export function OzetOlaylari({ simdi = Date.now() }: { simdi?: number }) {
   const kapanmalar = useKapanmalar();
-  const suAn = useSuAn(false);
   const yuk = useYuk('24s');
-  const kutular = ozetKutulari(kapanmalar.data?.kapanmalar, suAn.data, simdi);
   const olaylar = sonOlaylar(kapanmalar.data?.kapanmalar, yuk.data?.takilmalar, simdi);
   return (
     <section aria-labelledby="tc-izleme-olaylar" className="tc-izleme-bolumler">
-      <KutuSirasi etiket="Sistem durumu" kutular={kutular} />
-      <h3 id="tc-izleme-olaylar" className="tc-sistem-baslik">Son 24 saat</h3>
+      <h2 id="tc-izleme-olaylar" className="tc-sistem-bolum-baslik"><Simge ad="clock" boyut="k" /> Son 24 saat</h2>
       <figure className="tc-izleme-cizelge">
         <svg viewBox="0 0 400 16" aria-hidden="true" focusable="false">
           <line className="tc-sistem-izgara" x1="4" x2="396" y1="8" y2="8" />
@@ -28,7 +25,7 @@ export function OzetOlaylari({ simdi = Date.now() }: { simdi?: number }) {
           {(Object.keys(OLAY_BILGISI) as (keyof typeof OLAY_BILGISI)[]).map((t) => <span key={t}><i className="tc-izleme-nokta" data-tur={t} />{OLAY_BILGISI[t].ad}</span>)}
         </figcaption>
       </figure>
-      {olaylar.length === 0 ? <p className="tc-sistem-soluk">Son 24 saatte kapanma, güncelleme ya da takılma olmadı.</p> : (
+      {olaylar.length === 0 ? !kapanmalar.isError && !yuk.isError && <p className="tc-sistem-soluk">Son 24 saatte kapanma, güncelleme ya da takılma olmadı.</p> : (
         <ul className="tc-izleme-olay-listesi" aria-label="Son 24 saatin olayları">
           {olaylar.map((o) => (
             <li key={`${o.tur}-${o.an}`}>
@@ -39,6 +36,7 @@ export function OzetOlaylari({ simdi = Date.now() }: { simdi?: number }) {
           ))}
         </ul>
       )}
+      {kapanmalar.isError && <p className="tc-sistem-soluk">Kapanma kayıtları okunamadı.</p>}
       {yuk.isError && <p className="tc-sistem-soluk">Takılma kayıtları okunamadı.</p>}
     </section>
   );

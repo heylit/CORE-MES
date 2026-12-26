@@ -12,8 +12,8 @@ import type { Durum } from './durum.ts';
 import { artikPayi, durul } from './durulma.ts';
 import { istemciAc } from './istemci.ts';
 import type { IstekSecenegi, Istemci } from './istemci.ts';
-import { islemBul } from './islemler.ts';
-import type { Istek } from './islemler.ts';
+import { adimIstegi, islemBul } from './islemler.ts';
+import type { Islem, Istek } from './islemler.ts';
 import type { KopyaVt, Tetik } from './kopya.ts';
 import { sunucuAc } from './sunucu.ts';
 import type { Sunucu } from './sunucu.ts';
@@ -58,7 +58,8 @@ export interface Ortam {
   veritabani: string;
   // Öldürülen sunucuyu aynı kayıtlarla yeniden açar.
   yenidenAc(): Promise<void>;
-  kapat(): Promise<void>;
+  // `sakla`: veritabanı silinmez, sonraki kopyaların kaynağı olur.
+  kapat(sakla?: true): Promise<void>;
 }
 
 export async function ortamAc(s: Sinanan, kopya: KopyaVt, ad: string, env: Record<string, string | undefined> = process.env): Promise<Ortam> {
@@ -83,12 +84,12 @@ export async function ortamAc(s: Sinanan, kopya: KopyaVt, ad: string, env: Recor
       o.sunucu = await sunucuAc({ kok: s.kok, veritabani, env });
       o.istemci = istemciAc(o.sunucu.adres, s.parola);
     },
-    async kapat() {
+    async kapat(sakla) {
       o.istemci.kapat();
       await denetci.kapat();
       await b.end();
       await o.sunucu.kapat();
-      await kopya.sil(veritabani);
+      if (sakla !== true) await kopya.sil(veritabani);
     },
   };
   return o;
@@ -97,7 +98,8 @@ export async function ortamAc(s: Sinanan, kopya: KopyaVt, ad: string, env: Recor
 export interface Gonderim { sonuc: AdimSonucu; ileti: string; durum: number; govde: unknown }
 export async function gonder(i: Istemci, x: Istek, secenek: IstekSecenegi = {}): Promise<Gonderim> {
   const govde = x.govdeKur === undefined ? x.govde : await x.govdeKur(async (yol) => (await i.istek(x.hesap, 'GET', yol)).govde);
-  const c = await i.istek(x.hesap, x.yontem, x.yol, govde, secenek);
+  let c = await i.istek(x.hesap, x.yontem, x.yol, govde, secenek);
+  if (x.onay !== undefined && alan(c.govde, 'kod') === 'ONAY_GEREKLI') c = await i.istek(x.hesap, x.yontem, x.yol, { ...(govde as Record<string, unknown>), ...x.onay(alan(c.govde, 'ayrinti')) }, secenek);
   const red = alan(c.govde, 'reddedilen');
   const reddedildi = Array.isArray(red) && red.length > 0;
   const ileti = reddedildi ? String(alan(red[0], 'ileti')) : c.durum === 200 ? '' : String(alan(c.govde, 'mesaj') ?? JSON.stringify(c.govde)).slice(0, 300);
@@ -155,9 +157,16 @@ export async function kurallariKos(o: Ortam, an: 'her-adim' | 'durulunca', a: { 
 export const lotlariOku = async (o: Ortam): Promise<Set<string>> => new Set((await o.vt.sorgu<{ no: string }>('SELECT lot_no AS no FROM stok_parti WHERE lot_no IS NOT NULL')).map((x) => x.no));
 export const susanKurallar = (islemler: readonly string[]): Set<string> => new Set(islemler.flatMap((x) => islemBul(x).susturur ?? []));
 
-export type Kaynak = ({ uretici: Uretici; adimSayisi: number } | { dizi: readonly Adim[] }) & { bitir?: boolean };
+export type Kaynak = ({ uretici: Uretici; adimSayisi: number } | { dizi: readonly Adim[]; islemler: readonly Islem[] }) & { bitir?: boolean };
 // Tohumların yarısında karışıklıktan sonra iş sona götürülür; ötekilerde dizi yarıda kalır ve daha çok tohum denenir.
 export const bitirilirMi = (tohum: number): boolean => tohum % 2 === 0;
+
+type Yap = (istek: Istek) => Promise<{ kabul: boolean; ileti: string }>;
+export async function sonaGotur(o: Ortam, a: { bugun: string; kimlik: (ad: string) => string; yap: Yap; sevksiz?: true }): Promise<Bitirme> {
+  const tezgahlar = await o.vt.sorgu<{ id: number; istasyon: number }>("SELECT id, istasyon_id AS istasyon FROM makine WHERE kod LIKE 'BNZ-Z-%' ORDER BY id");
+  const istasyonlar = [...new Set(tezgahlar.map((t) => t.istasyon))].map((i) => tezgahlar.filter((t) => t.istasyon === i).map((t) => t.id));
+  return await isiBitir({ ...a, vt: o.vt, planla: async (isler) => await yeniIsleriPlanla(o.istemci, isler, istasyonlar), durul: async () => { await durul({ vt: o.vt, kimlik: a.kimlik, yap: a.yap }); } });
+}
 
 // Her adımdan sonra her-adım kuralları, dizi bitince iş durultulup hepsi koşar. İlk ihlalde durur: sonrası bozuk kaydın üstüne kurulur.
 export async function diziKos(o: Ortam, k: Kaynak, bugun = new Date().toISOString().slice(0, 10)): Promise<DiziSonucu> {
@@ -180,7 +189,7 @@ export async function diziKos(o: Ortam, k: Kaynak, bugun = new Date().toISOStrin
     let x: { adim: Adim; istek: Istek } | null;
     if ('dizi' in k) {
       const adim = k.dizi[i] as Adim;
-      const istek = islemBul(adim.islem).istek(b, adim.secim);
+      const istek = adimIstegi(b, adim, k.islemler);
       if (istek === null) { s.izler.push({ adim, sonuc: 'atlandi', ileti: 'uygun kayıt yok' }); continue; }
       x = { adim, istek };
     } else {
@@ -202,14 +211,12 @@ export async function diziKos(o: Ortam, k: Kaynak, bugun = new Date().toISOStrin
   await denetle();
   s.susan = [...susanlar()].sort();
   if (k.bitir !== true || s.ihlaller.some((i) => !SUNUCU_SAYISI.has(i.kural))) return bitir();
-  const yap = async (istek: Istek): Promise<{ kabul: boolean; ileti: string }> => {
+  const yap: Yap = async (istek) => {
     const c = await gonder(o.istemci, istek);
     if (c.sonuc === 'hata') s.ihlaller.push({ kural: SUNUCU_HATASI, yer: `${istek.yontem} ${istek.yol.replace(/\d+/g, ':id')}`, beklenen: 'kabul ya da gerekçeli ret', gelen: `${String(c.durum)} ${c.ileti}` });
     return { kabul: c.sonuc === 'kabul', ileti: c.ileti };
   };
-  const tezgahlar = await o.vt.sorgu<{ id: number; istasyon: number }>("SELECT id, istasyon_id AS istasyon FROM makine WHERE kod LIKE 'BNZ-Z-%' ORDER BY id");
-  const istasyonlar = [...new Set(tezgahlar.map((t) => t.istasyon))].map((i) => tezgahlar.filter((t) => t.istasyon === i).map((t) => t.id));
-  s.bitirme = await isiBitir({ vt: o.vt, bugun, kimlik, yap, planla: async (isler) => await yeniIsleriPlanla(o.istemci, isler, istasyonlar), durul: async () => { await durul({ vt: o.vt, kimlik, yap }); } });
+  s.bitirme = await sonaGotur(o, { bugun, kimlik, yap });
   const oncekiler = new Set(s.ihlaller.map((i) => `${i.kural} ${i.yer}`));
   await denetle();
   s.ihlaller = s.ihlaller.filter((i, n) => n < oncekiler.size || !oncekiler.has(`${i.kural} ${i.yer}`));

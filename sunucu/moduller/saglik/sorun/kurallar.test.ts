@@ -128,6 +128,12 @@ describe('görülmenin metni', () => {
       'sunucu 192.168.1.20 yok': 'sunucu [adres] yok',
       'fe80::1ff:fe23:4567:890a yok': '[adres] yok',
       'a@b.example yok': '[adres] yok',
+      'Failed to connect to SRV01:1433': 'Failed to connect to [adres]',
+      'ornek.firma.local:1433 yanıt vermedi': '[adres] yanıt vermedi',
+      'ENOENT C:\\Users\\Ad\\x.json': 'ENOENT [klasör]',
+      'EPERM \\\\SRV\\ortak\\x.pdf': 'EPERM [klasör]',
+      "ENOENT: open '/home/ad/x.json'": "ENOENT: open '[klasör]'",
+      'a::b::c kurallar.ts:120': 'a::b::c kurallar.ts:120',
       'TypeError: x is not a function (12:30:45)': 'TypeError: x is not a function (12:30:45)',
       'sürüm 2026.12.25-1, 3/4 oldu mu?': 'sürüm 2026.12.25-1, 3/4 oldu mu?',
     };
@@ -138,6 +144,15 @@ describe('görülmenin metni', () => {
       for (const g of kayitlar) assert.ok(g?.ileti?.includes(temiz) && (g.yigin ?? '').includes(temiz) && (ham === temiz || !JSON.stringify(g).includes(ham)), JSON.stringify(g));
     }
     assert.equal(yiginTemizle('at a (http://10.0.0.5:4101/assets/a.js?v=1:1:2)\n at b (file:///C:/k/sunucu/moduller/a.ts:12:3)'), 'at a (assets/a.js:1:2)\n at b (sunucu/moduller/a.ts:12:3)');
+  });
+
+  test('kimliği farklı aynı ileti tek kalıptır; çok uzun ileti önce kesilir, kesilen yerde yarım adres kalmaz', () => {
+    const kalip = (k: string) => iletiKalibi(`Sipariş ${k} yok`);
+    assert.equal(kalip('3fa85f64-5717-4562-b3fc-2c963f66afa6'), kalip('3f2504e0-4f89-41d3-9a0c-0305e82c3301'));
+    assert.equal(iletiKalibi('a'.repeat(50_000)).length, 2000);
+    const uzun = `http://10.0.0.5/a?${'x'.repeat(1175)} 10.111.112.113 son`;
+    assert.ok(uzun.indexOf('10.111') < 1200 && uzun.indexOf('.113') >= 1200, 'deneme metni adresin ortasından kesilmeli');
+    assert.equal(iletiTemizle(uzun), '/a ');
   });
 
   test('K19: veritabanı hatasının ayrıntı alanındaki değer alınmaz, kısıt adı alınır', () => {

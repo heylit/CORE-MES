@@ -7,13 +7,13 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type {
   Alarm, AlarmListeCevabi, AyarDenetimiCevabi, Engel, EngelListeCevabi, KilitListeCevabi, KorumaCevabi, KurallarCevabi, OturumlarCevabi, OzetCevabi, RetListeCevabi, SunucuDurumuCevabi,
 } from '#paylasilan/sozlesme/guvenlik.ts';
-import type { Ayrinti, MetriklerCevabi, SaglikCevabi } from '#paylasilan/sozlesme/saglik.ts';
 import { herIstegiDusur } from '../../ortak/arayuz/dusen-istek-test-ortak.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import type { Kullanici } from '../../ortak/veri/oturum.ts';
 import { GuvenlikAlarmlar } from './Alarmlar.tsx';
-import { GuvenlikDurum, genelDurum } from './Durum.tsx';
+import { GuvenlikGenel } from './Durum.tsx';
+import { genelDurum } from './genel-durum.ts';
 import { GuvenlikKoruma, GuvenlikKurallar, GuvenlikYoneticiIslemleri, ayarOzeti } from './Koruma.tsx';
 import { GuvenlikGirisler, GuvenlikOturumlar, GuvenlikReddedilenler } from './Takip.tsx';
 import { UC_SAYFASI, istekNiyeti, istekSayfasi, tarayiciOzeti } from './gorunum.ts';
@@ -66,7 +66,7 @@ function cizdir(ekran: React.ReactNode, islemler: Islem[] = ['sayfa.guvenlik', '
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Sistem ve Güvenlik genel bakış (2231)', () => {
+describe('Güvenlik genel bakış (2231)', () => {
   const YONETICI_ISLEMLERI: Islem[] = ['sayfa.guvenlik', 'guvenlik.oku', 'guvenlik.yonet'];
   const korumaCevabi = (https: 'acik' | 'kapali'): KorumaCevabi => ({
     maddeler: [
@@ -90,7 +90,7 @@ describe('Sistem ve Güvenlik genel bakış (2231)', () => {
       'GET /guvenlik-alarmlari': () => json(200, liste([alarm(), tarama])),
       'GET /guvenlik/koruma': () => json(200, korumaCevabi('kapali')),
     });
-    cizdir(<GuvenlikDurum />, YONETICI_ISLEMLERI);
+    cizdir(<GuvenlikGenel />, YONETICI_ISLEMLERI);
     const guvenlik = await screen.findByRole('region', { name: 'Güvenlik özeti' });
     expect(within(guvenlik).getByRole('heading', { name: '2 alarm bakılmalı' })).toBeTruthy();
     const kararlar = await screen.findAllByRole('article');
@@ -103,7 +103,6 @@ describe('Sistem ve Güvenlik genel bakış (2231)', () => {
     expect(within(kararlar[1]!).queryByRole('button')).toBeNull();
     fireEvent.click(within(ilk).getByRole('button', { name: 'İncele ve kapat' }));
     expect(await screen.findByRole('dialog', { name: 'Adres taraması' })).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: 'Sistem sağlığı özeti' })).getByText('Sağlık ayrıntısını görme yetkiniz yok.')).toBeTruthy();
   });
 
   it('sayfada tek birincil düğme: yalnız ilk kartın düğmesi birincil, öbür kartlarınki ikincil', async () => {
@@ -112,7 +111,7 @@ describe('Sistem ve Güvenlik genel bakış (2231)', () => {
       'GET /guvenlik/ozet': () => json(200, ozet({ acikAlarm: { kritik: 1, yuksek: 0, orta: 1 } })),
       'GET /guvenlik-alarmlari': () => json(200, liste([alarm(), tarama])),
     });
-    cizdir(<GuvenlikDurum />, YONETICI_ISLEMLERI);
+    cizdir(<GuvenlikGenel />, YONETICI_ISLEMLERI);
     const kararlar = await screen.findAllByRole('article');
     expect(kararlar).toHaveLength(2);
     const [ilk, ikinci] = kararlar.map((k) => within(k).getByRole('button', { name: 'İncele ve kapat' }));
@@ -124,29 +123,27 @@ describe('Sistem ve Güvenlik genel bakış (2231)', () => {
 
   it('karar yoksa "Karar bekleyen konu yok" der; yalnız okuyan "İncele" görür', async () => {
     sunucuKur({ 'GET /guvenlik/ozet': () => json(200, ozet()), 'GET /guvenlik-alarmlari': () => json(200, liste([])), 'GET /guvenlik/koruma': () => json(200, korumaCevabi('acik')) });
-    cizdir(<GuvenlikDurum />, YONETICI_ISLEMLERI);
+    cizdir(<GuvenlikGenel />, YONETICI_ISLEMLERI);
     expect(await screen.findByText(/Karar bekleyen konu yok/)).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Sorun yok' })).toBeTruthy();
     cleanup();
     sunucuKur({ 'GET /guvenlik/ozet': () => json(200, ozet({ acikAlarm: { kritik: 0, yuksek: 0, orta: 1 } })), 'GET /guvenlik-alarmlari': () => json(200, liste([alarm()])) });
-    cizdir(<GuvenlikDurum />, ['sayfa.guvenlik', 'guvenlik.oku']);
+    cizdir(<GuvenlikGenel />, ['sayfa.guvenlik', 'guvenlik.oku']);
     expect(await screen.findByRole('button', { name: 'İncele' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'İncele ve kapat' })).toBeNull();
   });
 
-  it('alarm, koruma, ayar ya da sağlık isteği düşünce söylenir; "Karar bekleyen konu yok" denmez (5178)', async () => {
+  it('alarm ya da koruma isteği düşünce söylenir; "Karar bekleyen konu yok" denmez (5178)', async () => {
     const saglam: Record<string, unknown> = {
       '/guvenlik/ozet': ozet(), '/guvenlik-alarmlari': liste([]), '/guvenlik/koruma': korumaCevabi('acik'), '/guvenlik/ayar-denetimi': { zaman: T, maddeler: [] } satisfies AyarDenetimiCevabi,
-      '/saglik': { durum: 'ok' }, '/saglik/ayrinti': { veritabaniGecikmeMs: 4, sonGoc: null, commit: null, calismaSuresiSn: 600, ortam: 'test', isler: [], uyarilar: [] } satisfies Ayrinti,
-      '/saglik/metrikler': { dakikalar: [] },
     };
     const adresler = await herIstegiDusur({
       sunucu: (yol) => { const g = saglam[yol.split('?')[0]!]; return g === undefined ? json(404, { kod: 'BULUNAMADI', mesaj: 'ORN' }) : json(200, g); },
-      ciz: () => { cizdir(<GuvenlikDurum />, [...YONETICI_ISLEMLERI, 'saglik.ayrinti-oku']); },
+      ciz: () => { cizdir(<GuvenlikGenel />, YONETICI_ISLEMLERI); },
       oturdu: () => { expect(screen.getByText('Karar bekleyen konu yok.')).toBeTruthy(); },
-      haric: /^\/(oturum|saglik|saglik\/metrikler|saglik\/kapanmalar|guvenlik\/ayar-denetimi)$/, yasak: /Karar bekleyen konu yok/,
+      haric: /^\/(oturum|guvenlik\/ayar-denetimi)$/, yasak: /Karar bekleyen konu yok/,
     });
-    expect(adresler).toEqual(['/guvenlik-alarmlari', '/guvenlik/koruma', '/guvenlik/ozet', '/saglik/ayrinti']);
+    expect(adresler).toEqual(['/guvenlik-alarmlari', '/guvenlik/koruma', '/guvenlik/ozet']);
   });
 
   it('ayar denetimi gelmeyince koruma sayacının eksik olduğu yazar (5178)', async () => {
@@ -154,39 +151,9 @@ describe('Sistem ve Güvenlik genel bakış (2231)', () => {
       'GET /guvenlik/ozet': () => json(200, ozet()), 'GET /guvenlik-alarmlari': () => json(200, liste([])), 'GET /guvenlik/koruma': () => json(200, korumaCevabi('acik')),
       'GET /guvenlik/ayar-denetimi': () => json(500, { kod: 'SUNUCU', mesaj: 'ORN' }),
     });
-    cizdir(<GuvenlikDurum />, YONETICI_ISLEMLERI);
+    cizdir(<GuvenlikGenel />, YONETICI_ISLEMLERI);
     expect((await screen.findByRole('alert')).textContent).toContain('Alınamadı: Ayar denetimi. Geri yükleme denemesi listede yok.');
     expect(screen.getByText('Karar bekleyen konu yok.')).toBeTruthy();
-  });
-
-  it('sağlık uyarısı karar olur: iş kod adı okunur adla, yedek kararı Sistem Ayarları\'na götürür; kutular ve teknik ayrıntılar görünür', async () => {
-    const ayrinti: Ayrinti = {
-      veritabaniGecikmeMs: 4, sonGoc: null, commit: null, calismaSuresiSn: 600, ortam: 'test',
-      isler: [{ ad: 'logo-stok-okumasi', sonBaslama: T, sonBitis: T, sonSonuc: 'hata', sonHata: 'Bağlantı yok', sonNeden: null }],
-      uyarilar: [
-        { tur: 'yedek', ileti: 'Yedek kapalı: yedek klasörü seçilmemiş ya da erişilemiyor.' },
-        { tur: 'is', ileti: 'logo-stok-okumasi işi son turda hata verdi (Bağlantı yok).' },
-      ],
-    };
-    sunucuKur({
-      'GET /guvenlik/ozet': () => json(200, ozet()),
-      'GET /guvenlik-alarmlari': () => json(200, liste([])),
-      'GET /saglik': () => json(200, { durum: 'ok' } satisfies SaglikCevabi),
-      'GET /saglik/ayrinti': () => json(200, ayrinti),
-      'GET /saglik/metrikler': () => json(200, { dakikalar: [] } satisfies MetriklerCevabi),
-    });
-    cizdir(<GuvenlikDurum />, [...YONETICI_ISLEMLERI, 'saglik.ayrinti-oku']);
-    const saglik = await screen.findByRole('region', { name: 'Sistem sağlığı özeti' });
-    expect(await within(saglik).findByRole('heading', { name: 'Çalışıyor, yedekte sorun var' })).toBeTruthy();
-    const yedek = (await screen.findByRole('heading', { name: 'Verilerin yedeği alınmıyor' })).closest('article')!;
-    expect(within(yedek).getByText('Kritik')).toBeTruthy();
-    expect(within(yedek).getByRole('button', { name: 'Sistem Ayarları' })).toBeTruthy();
-    const is = screen.getByRole('heading', { name: 'Otomatik bir iş aksıyor' }).closest('article')!;
-    expect(within(is).getByText('Ne oldu').nextElementSibling?.textContent).toBe('"Logo: stok okuması" işi son turda hata verdi (Bağlantı yok).');
-    expect(screen.getByText('Alınmıyor')).toBeTruthy();
-    expect(screen.getByText('1 iş hata verdi')).toBeTruthy();
-    expect(screen.getByText('Teknik ayrıntılar')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /Gidişat/ })).toBeTruthy();
   });
 
   it('korumalar kapalısı üstte listelenir; geri yükleme denemesi ayar denetiminden gelir; sayaç açık olanı sayar', async () => {
@@ -197,7 +164,7 @@ describe('Sistem ve Güvenlik genel bakış (2231)', () => {
       'GET /guvenlik/ozet': () => json(200, ozet()), 'GET /guvenlik-alarmlari': () => json(200, liste([])),
       'GET /guvenlik/koruma': () => json(200, korumaCevabi('kapali')), 'GET /guvenlik/ayar-denetimi': () => json(200, ayar),
     });
-    cizdir(<GuvenlikDurum />, YONETICI_ISLEMLERI);
+    cizdir(<GuvenlikGenel />, YONETICI_ISLEMLERI);
     const bolum = await screen.findByRole('region', { name: /Korumalar/ });
     await waitFor(() => expect(within(bolum).getAllByRole('listitem')).toHaveLength(3));
     expect(within(bolum).getAllByRole('listitem').map((l) => l.querySelector('b')?.textContent)).toEqual(['Şifreli bağlantı', 'Yedekten geri dönme denemesi', 'Değişiklik kaydı']);

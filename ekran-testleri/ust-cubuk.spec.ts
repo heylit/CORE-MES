@@ -123,7 +123,7 @@ test.describe('yetkisiz sayfa', () => {
 // grafik tablosu taşıyan sayfalar belgeyi uzatıyordu.
 test('360 genişlikte uzun sayfada belge kaymaz, alt menü ekranın altında kalır', async ({ page, ac }, bilgi) => {
   test.skip(bilgi.project.name !== 'g360', 'telefon düzeni');
-  for (const yol of ['/oee', '/istasyonlar', '/guvenlik']) {
+  for (const yol of ['/oee', '/istasyonlar', '/sistem']) {
     await ac(yol);
     await page.mouse.wheel(0, 2000);
     const olcu = await page.evaluate(() => ({
@@ -159,7 +159,7 @@ test.describe('sade üst çubuk', () => {
       expect(await ustCubukCakisanlar(page), `${yol} üst çubukta üst üste binen düğmeler`).toEqual([]);
     }
     await page.locator('.tc-kabuk-ust').getByRole('button', { name: 'Hesap', exact: true }).click();
-    for (const ad of ['Ziyaretçilerim', 'Şikayet, istek ve öneri', 'Sistem durumu', 'Yardım ve rehber']) {
+    for (const ad of ['Ziyaretçilerim', 'Şikayet, istek ve öneri', 'Sistem Merkezi', 'Yardım ve rehber']) {
       await expect(page.getByRole('menuitem', { name: ad }), ad).toBeVisible();
     }
     await page.getByRole('menuitem', { name: 'Ziyaretçilerim' }).click();

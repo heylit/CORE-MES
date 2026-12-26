@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bolunmeAileleri, emirlerinKatildigi, emrinBirlesmisKollari, emriStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
+import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { bolunmeAileleri, emirDurumlari, emirlerinKatildigi, emrinBirlesmisKollari, emriStoktanOnceKilitle, ustKayitPartileri } from '../../uretim-emirleri/disari.ts';
 import { binde, kolEksisiUstten } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
@@ -19,7 +20,8 @@ export async function emirleriyle<T extends { uretimEmriId: number | null }>(db:
   return satirlar.map((x) => { const k = x.uretimEmriId === null ? undefined : katildigi.get(x.uretimEmriId); return k === undefined ? x : { ...x, uretimEmriId: k.emirId }; });
 }
 // 4980: emirlerin bölünme ailesi. ustleri: kolun parçasının geldiği emirler, en yakınından en üste; hatalı ayrılan kolda ayrıldığı emirden başlar.
-export interface EmirAilesi { uyeler: number[]; ustleri: (emir: number) => number[]; ayrildigiIstasyon: (emir: number) => number | null }
+// ayrilma: kolun açıldığı an.
+export interface EmirAilesi { uyeler: number[]; ustleri: (emir: number) => number[]; ayrildigiIstasyon: (emir: number) => number | null; ayrilma: (emir: number) => string | null }
 export async function emirAilesi(db: Db, emirler: readonly number[]): Promise<EmirAilesi> {
   const uyeler = new Map((await bolunmeAileleri(db, emirler, true)).map((x) => [x.id, x]));
   const kaynagi = (e: number): number | null => { const x = uyeler.get(e); return x === undefined ? null : x.ayrildigiEmirId ?? x.ustId; };
@@ -27,6 +29,7 @@ export async function emirAilesi(db: Db, emirler: readonly number[]): Promise<Em
     uyeler: [...uyeler.keys()],
     ustleri: (emir) => { const l: number[] = []; for (let u = kaynagi(emir); u !== null && u !== emir && !l.includes(u); u = kaynagi(u)) l.push(u); return l; },
     ayrildigiIstasyon: (emir) => uyeler.get(emir)?.ayrildigiIstasyonId ?? null,
+    ayrilma: (emir) => uyeler.get(emir)?.acilma ?? null,
   };
 }
 // 4980: tek satırdaki emir netleri, kolun geldiği emrin adıyla duran parçadan harcadığı ondan düşülmüş; eksi kalan gelmez. Eksi yoksa aile okunmaz.
@@ -61,4 +64,11 @@ export async function kollarinLotlari(db: Db, uretimEmriId: number): Promise<(Re
   return (await sorgular.emirlerinRefakatPartileri(db, kollar))
     .filter((l) => l.uretimLotNo !== null && l.durum === 'acik' && l.birlestigiRefakatPartisiId === null && kaliteLotuEngeli(l.uretimLotNo, l.kaliteKarari) === null)
     .map((l) => ({ ...l, uretimEmriId, kolEmriId: l.uretimEmriId }));
+}
+// 5219: bitmiş (ya da kapanmış) iş parçasını artık istemez. Partilere dağıtılmış işin parçasını partileri ister: `isteyen` dışında açık
+// partisi kalmadıysa artanı isteyen yoktur.
+export async function istemeyenUstler(db: Db, ustler: readonly number[], isteyen: readonly number[]): Promise<number[]> {
+  if (ustler.length === 0) return [];
+  const [partileri, durumlar] = [await ustKayitPartileri(db, ustler), await emirDurumlari(db, ustler)];
+  return ustler.filter((u) => partileri.get(u)?.every((p) => isteyen.includes(p)) ?? !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(u) ?? ''));
 }

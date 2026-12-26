@@ -6,12 +6,14 @@ import { bilinenAcik, type BilinenAcik } from './bilinen-aciklar.ts';
 import { BOZMALAR, bozulmus } from './bozmalar.ts';
 import { diziCoz, kayitliDiziler } from './diziler.ts';
 import type { Durum } from './durum.ts';
-import { ISLEMLER, sayilmadanBiten } from './islemler.ts';
+import { ISLEMLER, sayilmadanBiten, adimIstegi } from './islemler.ts';
 import { beklenenFark } from './karsilik.ts';
 import { kopyaVtAc } from './kopya.ts';
 import { durumOzeti, ozetFarki } from './ozet.ts';
 import type { KIPLER} from './sinir-degerler.ts';
 import { disarida, govdeKur } from './sinir-degerler.ts';
+import { sevkDizisiIslemleri } from './sevk-dunyasi.ts';
+import { SEVK_ISLEMLERI } from './sevk-islemleri.ts';
 import { denemeler, sinavTohumlari } from './sinav.ts';
 import { sunucuOrtami } from './sunucu.ts';
 import { yazmaUclari } from './uc-listesi.ts';
@@ -30,7 +32,7 @@ const durum = (): Durum => ({
   bakiyeler: [{ malzemeId: 1, tur: 'hammadde', konumId: 5, konumTur: 'istasyon', istasyonId: 10, partiId: 7, statuId: 100, kalite: 'serbest', miktar: 10, yolda: 0, sahipler: [{ emirId: 1, miktar: 10 }], borclular: [] }],
   konumlar: [{ id: 5, tur: 'istasyon', istasyonId: 10 }, { id: 6, tur: 'istasyon', istasyonId: 20 }],
   yoldakiler: [], teslimAlinanlar: [], hatalilar: [], hareketler: [], sayimlar: [], sayimFarklari: [], rezerveler: [], statuler: [{ id: 100, opNo: 10 }], kartlar: [], bekleyenler: [], sevkler: [],
-  fasonGidisleri: [], fasonKontrolleri: [], noktaId: null, fasoncular: [3], hammaddeNo: 1, mamulNo: 2,
+  fasonGidisleri: [], fasonKontrolleri: [], satisSatirlari: [], noktaId: null, fasoncular: [3], hammaddeNo: 1, mamulNo: 2,
 });
 function diziUret(tohum: number, n: number): string {
   const u = ureticiAc(tohum);
@@ -109,7 +111,7 @@ describe('Zorlama üreticisi', () => {
   test('işlemlerin ve gövdelerin ucu bugünkü yazma uçları arasındadır', async () => {
     const uclar = new Set((await yazmaUclari(KOK)).map((u) => `${u.yontem} ${u.yol}`));
     assert.ok(uclar.size > 1000, `yalnız ${String(uclar.size)} uç bulundu`);
-    assert.deepEqual(ISLEMLER.map((i) => i.uc).filter((u) => !uclar.has(u)), []);
+    assert.deepEqual([...ISLEMLER, ...SEVK_ISLEMLERI].map((i) => i.uc).filter((u) => !uclar.has(u)), []);
   });
 });
 
@@ -149,10 +151,53 @@ describe('Sınır değerler', () => {
   });
 });
 
+describe('Sevk dizileri', () => {
+  const sevkte = (): Durum => ({
+    ...durum(),
+    satisSatirlari: [{ siparisId: 1, satirId: 1, durum: 'onayli', surum: 3, miktar: 10 }, { siparisId: 2, satirId: 2, durum: 'iptal', surum: 1, miktar: 10 }],
+    bekleyenler: [
+      { id: 1, emirId: 1, isId: null, serbest: true, depoda: false, adet: 4, satisSatiriId: 1 }, { id: 2, emirId: 2, isId: null, serbest: true, depoda: false, adet: 4, satisSatiriId: 2 },
+      { id: 3, emirId: 1, isId: 30, serbest: true, depoda: false, adet: 6, satisSatiriId: 1 }, { id: 4, emirId: 1, isId: 40, serbest: true, depoda: false, adet: 6, satisSatiriId: 1 },
+    ],
+    sevkler: [{ id: 30, durum: 'havuzda', tetikli: true }, { id: 40, durum: 'havuzda', tetikli: false }], noktaId: 1,
+  });
+  const yollar = (ad: string, d: Durum): Set<string | undefined> => {
+    const i = sevkDizisiIslemleri().find((x) => x.ad === ad);
+    return new Set([0, 1, 2, 3].map((n) => i?.istek({ d, kimlik: (x) => x, bugun: '2026-12-23' }, [n, 0, 1, 1])?.yol));
+  };
+  test('sırası gelen kayıt seçilir: onaylı siparişin kalemi işe çevrilir, yola çıkarılan kalem depodan çıkar', () => {
+    assert.deepEqual([...yollar('sevk-isi-ac', sevkte())], ['/api/sevkiyat/bekleyenler/1/ise-cevir']);
+    assert.deepEqual([...yollar('depo-cikisi', sevkte())], ['/api/stok/depo-sevk/3/cikis']);
+  });
+  test('yazılmış adım yinelenirken dizinin seçtiği kayda düşer', () => {
+    const b = { d: sevkte(), kimlik: (x: string) => x, bugun: '2026-12-23' };
+    for (const tohum of [1, 2, 3, 4, 5]) {
+      const u = ureticiAc(tohum, sevkDizisiIslemleri());
+      for (let i = 0; i < 40; i += 1) {
+        const x = u.sonraki(b);
+        assert.ok(x);
+        const y = adimIstegi(b, x.adim, sevkDizisiIslemleri());
+        assert.deepEqual([y?.yol, y?.govde], [x.istek.yol, x.istek.govde], x.adim.islem);
+      }
+    }
+    assert.throws(() => adimIstegi(b, { islem: 'plana-al', secim: [0, 0, 0, 0] }, ISLEMLER), /listesinde yok/);
+  });
+  test('sevk ve üretim listelerinde aynı ad iki kez geçmez', () => {
+    const adlar = [...ISLEMLER, ...SEVK_ISLEMLERI].map((i) => i.ad);
+    assert.equal(new Set(adlar).size, adlar.length);
+  });
+  test('onay isteyen sevk, kişinin gördüğü fazlayı onaylar; her dört kişiden biri vazgeçer', () => {
+    const plana = SEVK_ISLEMLERI.find((x) => x.ad === 'plana-al');
+    const istek = (s: number) => plana?.istek({ d: sevkte(), kimlik: (x) => x, bugun: '2026-12-23' }, [0, s, 0, 0]);
+    assert.deepEqual(istek(0)?.onay?.({ fazlaSevk: [{ satirId: 1, takvimId: null, fazla: '2', ad: 'x' }] }), { fazlaOnayi: [{ satirId: 1, takvimId: null, fazla: '2' }] });
+    assert.equal(istek(3)?.onay, undefined);
+  });
+});
+
 describe('Denetçinin sınavı', () => {
-  test('20 bozmanın yeri bugünkü kodda durur ve metni değiştirir', () => {
-    assert.equal(BOZMALAR.length, 20);
-    assert.equal(new Set(BOZMALAR.map((b) => b.no)).size, 20);
+  test('22 bozmanın yeri bugünkü kodda durur ve metni değiştirir', () => {
+    assert.equal(BOZMALAR.length, 22);
+    assert.equal(new Set(BOZMALAR.map((b) => b.no)).size, 22);
     const eskimis = BOZMALAR.filter((b) => {
       const dosya = `${KOK}${b.dosya}`;
       const asil = existsSync(dosya) ? readFileSync(dosya, 'utf8') : '';
