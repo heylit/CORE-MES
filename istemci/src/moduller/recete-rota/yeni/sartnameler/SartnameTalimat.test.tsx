@@ -234,7 +234,7 @@ describe('Şartname ve talimatlar: yazan', () => {
     fireEvent.click(await within(onizleme).findByRole('button', { name: 'Yeni sürüm' }));
     const liste = within(await screen.findByRole('dialog', { name: 'TS-DNM · yeni sürüm' })).getByRole('region', { name: 'Talimat adımları' });
     const veri: Record<string, string> = {};
-    const aktarim = { dataTransfer: { effectAllowed: '', dropEffect: '', types: [] as string[],
+    const aktarim = { dataTransfer: { effectAllowed: '', dropEffect: '', types: [] as string[], files: [],
       setData(k: string, v: string) { veri[k] = v; this.types.push(k); }, getData: (k: string) => veri[k] ?? '' } };
     fireEvent.dragStart(within(liste).getByRole('button', { name: /İlk parçayı ölç/ }), aktarim);
     const bas = within(liste).getByRole('heading', { name: 'Talimat · nasıl yapılır' }).parentElement!;
