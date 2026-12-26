@@ -1,4 +1,4 @@
-import { useReducer, useState, type ReactNode } from 'react';
+import { Fragment, useReducer, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Dugme, Girdi, KalemTablosu, Pencere, Rozet, Secim, CokSatir, Simge, type KalemSutunu } from '../../../ortak/arayuz/index.ts';
 import { S, backend, scheduleRender } from '../merkez/store.ts';
@@ -81,10 +81,10 @@ const belgeKalemi = (f: FirmaBilgisi, p: Pay): { net: number | null; miktar: num
 };
 const net = (f: FirmaBilgisi, p: Pay): number | null => { const k = belgeKalemi(f, p); return k.net === null || k.miktar === null ? null : siparisSatirTutari(k.net, k.miktar); };
 // Kutudaki fiyat tabandır (kademeli kalemde değişmez); geçerli kademe ve en az miktar altında yazar.
-function kademeNotu(f: FirmaBilgisi, p: Pay, birim: string): string {
+function kademeNotu(f: FirmaBilgisi, p: Pay, birim: string): string[] {
   const h = payHesabi(f.q, p.itemId, p.qty, p.price);
-  if (!h) return '';
-  return `${h.kademe === undefined ? '' : ` · ${numIn(h.kademe)}+ ${birim}: ${numIn(h.birim)}`}${h.miktar === p.qty ? '' : ` · en az ${numIn(h.miktar)} ${birim}`}`;
+  if (!h) return [];
+  return [h.kademe === undefined ? '' : `${numIn(h.kademe)}+ ${birim}: ${numIn(h.birim)}`, h.miktar === p.qty ? '' : `en az ${numIn(h.miktar)} ${birim}`];
 }
 // Kademeli kalemin taban fiyatı siparişte değişmez (sunucu reddeder); taslakta başka fiyat kalmışsa kutu düzeltilebilsin diye açık durur.
 const fiyatKilitli = (f: FirmaBilgisi, p: Pay): boolean => (f.q?.tiers?.[p.itemId]?.length ?? 0) > 0 && f.q?.prices[p.itemId] === p.price;
@@ -92,6 +92,11 @@ function toplam(f: FirmaBilgisi, t: Taslak, kdv: number | null) {
   return siparisEmriToplami({ kalemler: t.pays.filter((p) => p.quoteId === f.h.quoteId).map((p) => belgeKalemi(f, p)), nakliye: f.nakliye, kdvOrani: kdv });
 }
 
+/** Birim fiyatın altındaki not; dar kutuda satır yalnız parçaların arasından kırılır. */
+export function FiyatNotu({ parcalar }: { parcalar: readonly string[] }) {
+  const dolu = parcalar.filter(Boolean);
+  return <small>{dolu.map((x, i) => <Fragment key={x}><span>{x}{i < dolu.length - 1 ? ' ·' : ''}</span>{' '}</Fragment>)}</small>;
+}
 // Ortak alan bileşeni kimliği kendi verir; kendi kimliği olmayan alan adıyla bulunur.
 export const odakla = (ad: string): void => { (document.getElementById(ad) ?? document.querySelector<HTMLElement>(`[name="${ad}"]`))?.focus(); };
 export function Kutu({ baslik, children }: { baslik: string; children: ReactNode }) {
@@ -233,7 +238,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
             <span className="sa-sv-fiyat">
               <input id={`sp-${p.id}-price`} className="sa-sv-sayi" inputMode="decimal" aria-label={`${it?.name ?? ''} birim fiyatı (${f.pb})`} value={numIn(p.price)} disabled={fiyatKilitli(f, p)}
                 aria-invalid={hatali.has(`sp-${p.id}-price`) || undefined} onChange={(e) => degis(() => { p.price = parseNum(e.target.value); })} />
-              <small>{f.pb}{f.iskonto ? ` · %${numIn(f.iskonto)} isk.` : ''}{kademeNotu(f, p, it?.unit ?? '')}</small>
+              <FiyatNotu parcalar={[f.pb, f.iskonto ? `%${numIn(f.iskonto)} isk.` : '', ...kademeNotu(f, p, it?.unit ?? '')]} />
             </span>
           );
           case 'tutar': { const n = net(f, p); return <span className="num">{n === null ? '–' : money(n, f.pb)}</span>; }
