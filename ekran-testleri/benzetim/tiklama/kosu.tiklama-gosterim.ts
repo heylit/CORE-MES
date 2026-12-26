@@ -1,9 +1,12 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
 import { gosterimler as kaliteGosterimleri } from '../../../istemci/src/moduller/kalite-merkezi/izle.ts';
+import { gosterimler as planlamaGosterimleri } from '../../../istemci/src/moduller/plan/izle.ts';
 import { gosterimler as malKabulGosterimleri } from '../../../istemci/src/moduller/stok/izle.ts';
+import { ILK_GORUNUM } from '../../../istemci/src/moduller/plan/planlama/kokpit/kokpit-gorunum.ts';
 import type { GosterimTanimi } from '../../../istemci/src/ortak/gosterim/tipler.ts';
 import { gosterimler } from '../../../istemci/src/moduller/arkon/izle.ts';
-import { emirAc, firmaAc, kartAc, hammaddeGir, parcaKur, terminaldeEmir, terminaleGonder, tesisGunu, tesisKur, yetkinlikVer, istasyonKonumu, PARCA_BASI_KG, type Kurulum } from './hazirlik.ts';
+import { emirAc, firmaAc, kartAc, hammaddeGir, parcaKur, planlamaKaydiAc, terminaldeEmir, terminaleGonder, tesisGunu, tesisKur, yetkinlikVer, istasyonKonumu, PARCA_BASI_KG, type Kurulum } from './hazirlik.ts';
 import { istemciAc } from './istemci.ts';
 import { kararKur, kayitGovdesi, onayEkle, siparisEkle, talepBul, talepOku, teklifKur } from '../senaryolar/tedarik.ts';
 import { alan, liste } from '../senaryolar/uretim.ts';
@@ -116,6 +119,51 @@ test.describe('kalite kararı', () => {
     const tanim = uyarla(kaliteGosterimleri[0]!, [['Ölçü dışı', String(alan(neden, 'ad'))]]);
     await ac(tanim.yol);
     await gosterimiYap(page, tanim);
+    expect(ag.hatalar).toEqual([]);
+  });
+});
+
+test.describe('planlama', () => {
+  test.use({ hesap: 'ornek.planlama' });
+  // Önceki işler örnekteki gibi canlı planda durur: plan yoksa kurulur, varsa plansız emirler yerleştirilir.
+  async function planiCanliyaAl(page: Page, ac: (yol: string) => Promise<void>, planVar: boolean): Promise<void> {
+    if (!planVar) {
+      await ac('/plan/plan');
+      await page.getByRole('button', { name: 'Planı kur' }).first().click();
+      await expect(page.getByText('Plan kuruldu.').first()).toBeVisible({ timeout: 60_000 });
+    }
+    await ac('/plan');
+    if (planVar) {
+      await page.locator('.tc-pyq-planla > button').filter({ visible: true }).click();
+      await page.getByRole('menuitem', { name: /^Plansızları yerleştir/ }).click();
+    }
+    await expect(page.locator('.ypn-kapi > button')).toContainText('Canlıya al', { timeout: 30_000 });
+    await page.locator('.ypn-kapi > button').click();
+    await page.locator('.ypn-karar .tc-dugme-birincil').click({ timeout: 30_000 });
+    await expect(page.locator('.ypn-sonuc')).toContainText('Plan canlıda', { timeout: 30_000 });
+  }
+
+  test('planlama gösteriminin adımları asıl sunucuda aynı sonucu verir', async ({ page, ac, ag, playwright }) => {
+    test.setTimeout(180_000);
+    const i = istemciAc(playwright);
+    const kurulum = { i, r: rastgeleUret(randomInt(1_000_000)), bugun: tesisGunu() };
+    const tesis = await tesisKur(kurulum);
+    await yetkinlikVer(i, [tesis]);
+    const parca = await parcaKur(kurulum, tesis);
+    await emirAc(kurulum, parca, 20);
+    await planlamaKaydiAc(i, kurulum.bugun);
+    const kayit = await i.oku('ornek.planlama', '/plan/planlama-calismasi') as { calisma: { plan: unknown } | null };
+    // Kokpit kişinin ilk açılışındaki gibi emir tablosuyla açılır; ekran testlerinin ortak kurulumu onu Gantt'ta açar.
+    await page.addInitScript((g) => { localStorage.setItem('coremes.kokpit-gorunum', g); }, JSON.stringify(ILK_GORUNUM));
+    await planiCanliyaAl(page, ac, (kayit.calisma?.plan ?? null) !== null);
+
+    // Yeni emir plan canlıdayken gelir: sayfa açılınca "başka sayfada değişti" satırı bekler, gönderme ilk basışta yine gitmelidir (5277).
+    const yeni = await emirAc(kurulum, parca, 10);
+    const { planSurumu } = await i.oku('ornek.planlama', '/plan/surum') as { planSurumu: number };
+    await i.kapat();
+    await ac('/plan');
+    // Satırda emrin yalnız sonu yazar.
+    await gosterimiYap(page, uyarla(planlamaGosterimleri[0]!, [['e:404', `e:${String(yeni.id)}`], ['UE-ORN-404', yeni.no.slice(-9)], ['sürüm 8', `sürüm ${String(planSurumu + 1)}`]]));
     expect(ag.hatalar).toEqual([]);
   });
 });
