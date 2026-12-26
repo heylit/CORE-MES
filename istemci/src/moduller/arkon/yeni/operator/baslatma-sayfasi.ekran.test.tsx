@@ -22,11 +22,11 @@ const MADDE = { id: 1, sira: 1, ad: 'ORN aparatı bağla', aciklama: null, asama
 const cevap = (g: unknown, durum = 200) => new Response(JSON.stringify(g), { status: durum });
 const lot = (id: number, uretimEmriId = 63) => ({ id, uretimEmriId, etiket: `ORN-UL-${String(id)}`, lotNo: 'ORN-LT', malzemeKod: 'ORN-MLZ', malzemeAd: 'Deneme çubuk', adet: 10, birim: 'adet', verilen: '20', istasyondaSatirVar: true, sayilan: null, sinir: null });
 
-interface Durum { makine?: boolean; talimat?: boolean; madde?: 'sor' | 'uyar' | 'durdur' | 'gec' | null; uyari?: boolean; kartlar?: ReturnType<typeof lot>[]; kartsiz?: string; gecis?: () => Response; kisiKarti?: 'sor' | 'gec' }
+interface Durum { makine?: boolean; talimat?: boolean; madde?: 'sor' | 'uyar' | 'durdur' | 'gec' | null; uyari?: boolean; kartlar?: ReturnType<typeof lot>[]; kartsiz?: string; gecis?: () => Response; kisiKarti?: 'sor' | 'gec'; tazeKart?: ReturnType<typeof lot>[]; izSure?: () => number }
 let sayac = 0;
-async function ac({ makine = false, talimat = false, madde = null, uyari = false, kartlar = [], kartsiz = 'gec', gecis = () => cevap({ kayitId: 1 }), kisiKarti }: Durum) {
+async function ac({ makine = false, talimat = false, madde = null, uyari = false, kartlar = [], kartsiz = 'gec', gecis = () => cevap({ kayitId: 1 }), kisiKarti, tazeKart, izSure = () => 0 }: Durum) {
   const surum = (sayac += 10);
-  let eklenen = 0, kalkti = false, durum = 'setup', okundu = !talimat, iletiler: unknown[] = [];
+  let tiklandi = false, eklenen = 0, kalkti = false, durum = 'setup', okundu = !talimat, iletiler: unknown[] = [];
   const kayitlar: string[] = [];
   const pkg = () => ({
     id: 'tmi-ie-63', no: 'UE-DENEME-63', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
@@ -44,12 +44,12 @@ async function ac({ makine = false, talimat = false, madde = null, uyari = false
     if (oku && /\/arkon\/belgeler\/pkgs(\?|$)/.test(a)) return cevap({ belgeler: kalkti ? [] : [{ kimlik: 'tmi-ie-63', surum: surum + eklenen, govde: pkg() }] });
     if (oku && /\/arkon\/belgeler\/results(\?|\/|$)/.test(a)) { const b = { kimlik: 'tmi-ie-63', surum: surum + eklenen, govde: { id: 'tmi-ie-63', no: 'UE-DENEME-63', state: durum, good: 0, scrap: 0, meas: {}, pins: [], at: Date.now() } }; return cevap(/results\//.test(a) ? { belge: b } : { belgeler: [b] }); }
     if (a.endsWith('/uretim-emirleri/terminal-kurallari')) return cevap({ ayarlar: Object.entries({ [TALIMAT]: madde ?? 'gec', [KARTSIZ]: kartsiz, ...(kisiKarti ? { 'uretim-emirleri.terminal-kisi-karti': kisiKarti } : {}) }).map(([anahtar, deger]) => ({ ayar: { anahtar, tur: 'secim', deger, baslik: 'B', aciklama: 'A', secenekler: [] }, guncelleyen: null, zaman: null })), maddeler: [], yazabilir: false, gevsek: 0, sonYediGunGecis: 0 });
-    if (a.includes('/arkon/refakat-kartlari')) return cevap({ kartlar });
+    if (a.includes('/arkon/refakat-kartlari')) return cevap({ kartlar: tiklandi && tazeKart ? tazeKart : kartlar });
     if (a.includes('/adimli-emirler/63/hazirlik')) { const maddeler = [{ madde: 'talimat-okundu', durum: okundu ? 'tamam' : 'eksik', muafTutulur: false, isEmriDuzeyi: true }]; return cevap({ maddeler, muafiyetler: [], isEmirleri: [{ isEmriId: 630, opNo: 10, ad: 'Torna', bitti: false, maddeler }] }); }
     if (a.endsWith('/63/talimat-okundu')) { okundu = true; kayitlar.push('talimat okundu'); return cevap({ isEmriId: 630, surum: 1 }); }
     if (a.endsWith('/63/terminal-gecis')) { const c = gecis(); kayitlar.push(`geçiş ${String(c.status)} ${(JSON.parse(String(istek?.body)) as { gerekce: string }).gerekce}`); return c; }
     if (kisiKarti && a.endsWith('/oturum/cihaz')) return cevap({ ortak: true, id: 1, ad: 'Deneme tableti', profil: 'istasyon' });
-    if (a.endsWith('/alisma-kisi-karti')) { kayitlar.push('kişi izi'); return cevap({ kayitId: 1 }); }
+    if (a.endsWith('/alisma-kisi-karti')) { kayitlar.push('kişi izi'); await dur(izSure()); return cevap({ kayitId: 1 }); }
     if (a.endsWith('/63/talimat-atlama')) { kayitlar.push('atlama'); return cevap({ kayitId: 1 }); }
     if (oku && /\/uretim-emirleri\/63$/.test(a)) return cevap({ adimlar: madde === null ? [] : [MADDE] });
     return asil(adres, istek);
@@ -61,9 +61,11 @@ async function ac({ makine = false, talimat = false, madde = null, uyari = false
   await waitFor(() => { expect(buyuk()?.textContent).toMatch(/Başlat/); }, uzun);
   if (kisiKarti) bosKal(21);
   if (kartlar.length > 0 || talimat) await new Promise((r) => { setTimeout(r, 300); });
+  tiklandi = true;
   fireEvent.click(buyuk()!);
   const olay = () => istekler.filter((i) => i.yol === '/arkon/kayitlar/events/ekle').flatMap((i) => (i.govde as { satirlar: Record<string, unknown>[] }).satirlar).filter((x) => x['state'] === 'running');
-  return { kayitlar, olay, kaldir: () => { kalkti = true; eklenen += 1; iletiler = [{ type: '$db', store: 'pkgs', id: '', plan: true }]; },
+  const isKayitlari = () => istekler.filter((i) => i.yol === '/arkon/belgeler/results/tmi-ie-63/yaz').map((i) => (i.govde as { govde: { acks?: object } }).govde);
+  return { kayitlar, olay, isKayitlari, kaldir: () => { kalkti = true; eklenen += 1; iletiler = [{ type: '$db', store: 'pkgs', id: '', plan: true }]; },
     baskaYerdeBasladi: () => { durum = 'running'; eklenen += 1; iletiler = [{ type: '$db', store: 'results', id: 'tmi-ie-63' }]; } };
 }
 const sayfa = () => screen.findByRole('dialog', { name: 'Başlamadan önce' }, uzun);
@@ -76,7 +78,7 @@ const dur = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
 
 describe('5148 D3: başlamadan önce tek sayfa', () => {
   it('beş sorunun hepsi: sırayla cevaplanır, kayıtlar Başlat\'ta bir kez yazılır', async () => {
-    const { kayitlar, olay } = await ac({ makine: true, talimat: true, madde: 'sor', uyari: true, kartlar: [lot(1), lot(2)] });
+    const { kayitlar, olay, isKayitlari } = await ac({ makine: true, talimat: true, madde: 'sor', uyari: true, kartlar: [lot(1), lot(2)] });
     let p = await sayfa();
     expect(within(p).getAllByRole('region').map((x) => x.getAttribute('aria-label')).filter((x) => x !== 'Makineler')).toEqual(['Makine', 'Talimat', 'Zorunlu maddeler', 'Uyarı', 'Malzeme']);
     await kapali('Makine seç');
@@ -99,6 +101,8 @@ describe('5148 D3: başlamadan önce tek sayfa', () => {
     await waitFor(() => { expect(olay()).toHaveLength(1); }, uzun);
     expect(olay()[0]).toMatchObject({ refakatPartisiId: 2 });
     expect(JSON.stringify(olay()[0])).toContain('MK-2');
+    // Uyarının okunduğu da işin kaydına yazılır.
+    await waitFor(() => { expect(isKayitlari().some((g) => 'w1' in (g.acks ?? {}))).toBe(true); }, uzun);
     expect(kayitlar).toEqual(['talimat okundu', 'geçiş 200 ORN aparat serviste', 'atlama']);
     expect(screen.queryByRole('dialog')).toBeNull();
   }, 60000);
@@ -236,6 +240,45 @@ describe('5148 D3: başlamadan önce tek sayfa', () => {
     await waitFor(() => { expect(olay()).toHaveLength(1); }, uzun);
     await dur(400);
     expect(kayitlar.filter((x) => x === 'kişi izi')).toHaveLength(kez);
+  }, 60000);
+
+  const okudum = async () => { fireEvent.click(await screen.findByRole('button', { name: 'Okudum, anladım' }, uzun)); };
+  const lotSec = async () => { fireEvent.click(await screen.findByRole('button', { name: /ORN-UL-2/ }, uzun)); };
+  const izDurumlari: [string, Durum, () => Promise<void>][] = [
+    ['liste tazelenince tek soru kalır', { uyari: true, kartsiz: 'sor', tazeKart: [lot(1)] }, okudum],
+    ['soru yok, tazelenince kart bulunur', { kartsiz: 'sor', tazeKart: [lot(1)] }, () => Promise.resolve()],
+    ['tek soru uyarı', { uyari: true }, okudum],
+    ['tek soru iki lot', { kartlar: [lot(1), lot(2)] }, lotSec],
+    ['tazelenince iki soru', { uyari: true, kartsiz: 'sor', tazeKart: [lot(1), lot(2)] }, async () => { await sayfa(); await okudum(); await lotSec(); await acilsin(); fireEvent.click(alttaki()); }],
+  ];
+  it.each(izDurumlari)('ortak cihaz, kural Uyarır: %s; geçiş izi başlatma başına bir kez', async (_ad, d, cevapla) => {
+    const { kayitlar, olay } = await ac({ ...d, kisiKarti: 'gec' });
+    await cevapla();
+    await waitFor(() => { expect(olay()).toHaveLength(1); }, uzun);
+    await dur(400);
+    expect(kayitlar.filter((x) => x === 'kişi izi')).toHaveLength(1);
+  }, 60000);
+
+  it('ortak cihaz, kural Uyarır: vazgeçip yeniden başlatınca yeni iz yazılır; iz yazılırken Vazgeç sayfayı kapalı tutar', async () => {
+    let sure = 0;
+    const { kayitlar, olay } = await ac({ madde: 'uyar', uyari: true, kisiKarti: 'gec', izSure: () => sure });
+    let p = await sayfa();
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    await dur(1000);
+    fireEvent.click(document.querySelector('.tc-ie-buyuk')!);
+    p = await sayfa();
+    expect(kayitlar).toEqual(['kişi izi', 'kişi izi']);
+    await okudum();
+    await acilsin();
+    bosKal(45);
+    sure = 1200;
+    fireEvent.click(alttaki());
+    await dur(200);
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    await dur(1800);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(olay()).toEqual([]);
+    expect(kayitlar.filter((x) => x !== 'kişi izi')).toEqual([]);
   }, 60000);
 
   it('başka işin kartı reddedilir; okutulan kart yalnız seçilir, işi başlatmaz', async () => {
