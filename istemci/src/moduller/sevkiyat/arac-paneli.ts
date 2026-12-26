@@ -46,6 +46,9 @@ export function aracOzeti(plan: GunPlaniCevabi, aracId: number): AracOzeti {
 }
 export const aracYukMetni = (o: AracOzeti, kapasite: string): string =>
   `${o.bilinmeyen > 0 && o.kilogram > 0 ? 'en az ' : ''}${o.kilogram === 0 && o.bilinmeyen > 0 ? 'Ağırlık bilinmiyor' : `${sayiMetni(o.kilogram)} / ${sayiMetni(kapasite)} kg`}${o.bilinmeyen > 0 && o.kilogram > 0 ? ` · ${String(o.bilinmeyen)} işin yükü bilinmiyor` : ''}`;
+// Aracın adının yanında: ilk seferde yazmaz, yalnız ikinciden sonra "2. sefer".
+export const seferMetni = (seferNo: number | undefined): string | null => (seferNo !== undefined && seferNo > 1 ? `${String(seferNo)}. sefer` : null);
+export const durakMetni = (arac: { seferNo: number; sira: number }): string => [seferMetni(arac.seferNo), `${String(arac.sira)}. durak`].filter(Boolean).join(' · ');
 type OnayBilgisi = Pick<GunPlaniCevabi, 'rotalar' | 'onaylandi'>;
 export const aracOnayliMi = (plan: OnayBilgisi, aracId: number): boolean => plan.onaylandi !== null || plan.rotalar.some((r) => r.aracId === aracId && r.onaylandi !== null);
 export const onaysizDolular = (plan: OnayBilgisi): GunPlaniCevabi['rotalar'] => plan.rotalar.filter((r) => r.ogeler.length > 0 && !aracOnayliMi(plan, r.aracId));

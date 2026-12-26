@@ -85,6 +85,8 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /sevkiyat/planlar/:tarih/araclar/:aracId/sofor': { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] },
   'POST /sevkiyat/planlar/:tarih/araclar/:aracId/yola-cikti': 'sevkiyat.onayla',
   'POST /sevkiyat/planlar/:tarih/araclar/:aracId/yola-cikisi-geri-al': 'sevkiyat.onayla',
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/yeni-sefer': 'sevkiyat.plan-yaz',
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/yeni-seferi-kaldir': 'sevkiyat.plan-yaz',
   'GET /sevkiyat/tek-rota': 'sevkiyat.oku',
   'GET /sevkiyat/harita': 'sevkiyat.oku',
   'GET /sevkiyat/trafik': 'sevkiyat.oku',

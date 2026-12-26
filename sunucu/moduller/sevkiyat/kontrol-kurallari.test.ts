@@ -31,13 +31,14 @@ test('haber metni: en çok üç madde adıyla, kalanı sayıyla; uzun ad ve madd
   assert.match(uzun, /…/);
 });
 
-test('teslim anahtarı: aynı araç, gün ve nokta birleşir; noktasız iş, aktarmanın alışı, plansız iş ve firmasız kalem ayrılır', () => {
-  assert.equal(durakAnahtari('2026-11-05', 3, 7, false, 1), durakAnahtari('2026-11-05', 3, 7, false, 2));
+test('teslim anahtarı: aynı araç, gün, sefer ve nokta birleşir; ikinci sefer, noktasız iş, aktarmanın alışı, plansız iş ve firmasız kalem ayrılır', () => {
+  assert.equal(durakAnahtari('2026-11-05', 3, 7, false, 1, 1), durakAnahtari('2026-11-05', 3, 7, false, 2, 1));
   const hepsi = [
-    durakAnahtari('2026-11-05', 3, 7, false, 1), durakAnahtari('2026-11-06', 3, 7, false, 1), durakAnahtari('2026-11-05', 4, 7, false, 1), durakAnahtari('2026-11-05', 3, 7, true, 1),
-    durakAnahtari('2026-11-05', 3, null, false, 7), durakAnahtari('2026-11-05', 3, null, false, 8), plansizAnahtar('2026-11-05', 7),
+    durakAnahtari('2026-11-05', 3, 7, false, 1, 1), durakAnahtari('2026-11-06', 3, 7, false, 1, 1), durakAnahtari('2026-11-05', 4, 7, false, 1, 1), durakAnahtari('2026-11-05', 3, 7, true, 1, 1),
+    durakAnahtari('2026-11-05', 3, null, false, 7, 1), durakAnahtari('2026-11-05', 3, null, false, 8, 1), durakAnahtari('2026-11-05', 3, 7, false, 1, 2), plansizAnahtar('2026-11-05', 7),
     kapidanAnahtari('2026-11-05', 7, 1), kapidanAnahtari('2026-11-05', null, 7), kapidanAnahtari('2026-11-05', null, 8),
   ];
   assert.equal(new Set(hepsi).size, hepsi.length);
+  assert.equal(durakAnahtari('2026-11-05', 3, 7, false, 1, 1), 'durak:2026-11-05:3:7', 'ilk seferin anahtarı yazılmış kayıtlarla aynı kalır');
   assert.equal(kapidanAnahtari('2026-11-05', 7, 1), kapidanAnahtari('2026-11-05', 7, 2));
 });

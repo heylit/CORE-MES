@@ -263,7 +263,7 @@ export const sevkiyatIsiSemasi = tumIsSatiri.extend({
   paletOrtak: z.boolean(),
   saat: z.object({ enErken: saat.nullable(), enGec: saat.nullable() }).nullable(),
   arac: z.object({ id: z.number().int(), ad: z.string(), plaka: z.string().nullable(), sira: z.number().int(), onayli: z.boolean(),
-    sofor: z.string().nullable(), yolaCikis: z.string().nullable() }).nullable(),
+    sofor: z.string().nullable(), yolaCikis: z.string().nullable(), seferNo: z.number().int() }).nullable(),
   yapilamadi: z.object({ sayi: z.number().int(), not: z.string().nullable(), aracAd: z.string().nullable() }).nullable(),
 });
 export const sevkiyatIsleriCevabi = z.object({ satirlar: z.array(sevkiyatIsiSemasi) });
@@ -368,6 +368,8 @@ export const planRotasiSemasi = z.object({
   // Elle verilen fabrikadan çıkış; null ise hesaplanır.
   cikisSaati: saat.nullable(),
   yolaCikis: z.string().nullable(), yolaCikaran: z.string().nullable(),
+  // Aracın o günkü son seferi; dondu: yola çıktı ve bütün işlerinin sonucu girildi, yeni sefer açılabilir.
+  seferNo: z.number().int(), dondu: z.boolean(),
   // Araçta olup depo çıkışı bekleyen gidiş kalemi; sıfır olunca araç yola çıkabilir.
   depoBekleyen: z.number().int(),
 });
@@ -395,6 +397,11 @@ export const gunPlaniCevabi = z.object({
   onayEngelleri: z.array(z.string()),
   // Onaylı araçlarda durakların sonucu (araç ve iş başına); götürülemeyen iş aynı gün başka araca verilebilir.
   sonuclar: z.array(z.object({ aracId: z.number().int(), isId: z.number().int(), sonuc: z.enum(['tamamlandi', 'yapilamadi']), not: z.string().nullable() })),
+  // Aynı gün dönmüş önceki seferler; rotalar ve sonuclar yalnız son seferindir. sonuc null: sonradan geri alınmış.
+  oncekiSeferler: z.array(z.object({
+    aracId: z.number().int(), seferNo: z.number().int(), sofor: z.string().nullable(), yolaCikis: z.string().nullable(),
+    isler: z.array(z.object({ isId: z.number().int(), sonuc: z.enum(['tamamlandi', 'yapilamadi']).nullable() })),
+  })),
 });
 
 // ---------- harita ve trafik ----------

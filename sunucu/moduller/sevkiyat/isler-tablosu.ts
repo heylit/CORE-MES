@@ -40,7 +40,7 @@ export async function sevkiyatIsleri(db: Db, aralik: { baslangic: string; bitis:
       saat: i === undefined || (i.enErken === null && i.enGec === null) ? null : { enErken: i.enErken, enGec: i.enGec },
       // Havuza dönen işin eski onaylı plandaki durağı geçmiştir; iş şu an hiçbir araçta değildir.
       arac: i === undefined || i.aracId === null || x.is!.durum === 'havuzda' ? null
-        : { id: i.aracId, ad: i.aracAd!, plaka: i.plaka, sira: i.sira!, onayli: i.onayli!, sofor: i.soforKisiId === null ? null : soforler.get(i.soforKisiId) ?? null, yolaCikis: i.yolaCikis },
+        : { id: i.aracId, ad: i.aracAd!, plaka: i.plaka, sira: i.sira!, onayli: i.onayli!, sofor: i.soforKisiId === null ? null : soforler.get(i.soforKisiId) ?? null, yolaCikis: i.yolaCikis, seferNo: i.seferNo! },
       yapilamadi: i === undefined || i.yapilamadiSayisi === 0 ? null : { sayi: i.yapilamadiSayisi, not: i.sonNot, aracAd: i.sonAracAd },
     };
   });

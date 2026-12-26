@@ -6,7 +6,7 @@ import type { Konum } from '../../ortak/harita/Harita.tsx';
 import { useHarita } from '../../ortak/harita/veri.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { AracRotasi } from './AracRotasi.tsx';
-import { aracBekler, aracOnayliMi, aracOzeti, aracRenkleri, aracYukKisa, dagitmaKapali, gununAraclari, haritaKatmani, hepsiOnayliMi, onaysizDolular, paketteki, YOLDAKI_VAR, yoldakiVar, yukuBilinmeyenMetni } from './arac-paneli.ts';
+import { aracBekler, aracOnayliMi, aracOzeti, aracRenkleri, aracYukKisa, dagitmaKapali, gununAraclari, haritaKatmani, hepsiOnayliMi, onaysizDolular, paketteki, seferMetni, YOLDAKI_VAR, yoldakiVar, yukuBilinmeyenMetni } from './arac-paneli.ts';
 import { rotaKilometresi, saatMetni } from './bicim.ts';
 import { HaritaPaneli } from './HaritaPaneli.tsx';
 import { durumRozeti, gununIsi, isTuru, parcaAdi } from './isler.ts';
@@ -69,6 +69,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
   const yerSec = (id: number | null) => { secimYaz({ aracId: null, noktaId: id, ad: id === null ? undefined : noktalar.get(id)?.ad }); };
   // Boş araç yer kaplamasın ki iş tablosu ilk ekranda görünsün; açılan boş araç kendi kutusuna geçer.
   const bosAraclar = veri.araclar.filter((a) => a.id !== secim.aracId && aracOzeti(veri, a.id).is === 0), gosterilen = veri.araclar.filter((a) => !bosAraclar.includes(a));
+  const doluSayisi = veri.rotalar.filter((r) => r.ogeler.length > 0).length;
   const gun = gununAraclari(tarih, bugun), dagitmaYok = dagitmaKapali(veri);
 
   return (
@@ -93,9 +94,10 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
         <header className="tc-si-araclar-bas">
           <span className="tc-si-iki"><b>{gun}</b><small>{bekleyen.length} iş araç bekliyor</small></span>
           {hepsiOnayliMi(veri) && <Rozet ton="tamam">Onaylı</Rozet>}
+          {/* Simgesiz: iki düğme başlığın yanına sığar, ikinci satıra düşüp iş tablosunu aşağı itmez. */}
           <span className="tc-si-eylem">
-            {yetki.planYaz && !gunKilitli && bekleyen.length > 0 && veri.araclar.length > 0 && <Dugme tur="birincil" simge="bolt" disabled={dagitmaYok !== null || !duzenlenebilir} yukleniyor={dagitim.calisiyor} title={dagitmaYok ?? 'Her işi yolu en az uzatan araca koyar; araçlardaki işlere dokunmaz'} onClick={() => { void dagit(); }}>Araçlara dağıt</Dugme>}
-            {yetki.onayla && onaysizlar.length > 0 && <Dugme tur={yetki.planYaz && bekleyen.length > 0 ? 'ikincil' : 'birincil'} simge="check" disabled={komut.isPending || paletYaziliyor || veri.onayEngelleri.length > 0} title={veri.onayEngelleri.join('\n') || 'Onaysız araçların hepsini birden onaylar; tek araç kendi kartından onaylanır'} onClick={() => { onaySoruYaz(true); }}>Onayla</Dugme>}
+            {yetki.planYaz && !gunKilitli && bekleyen.length > 0 && veri.araclar.length > 0 && <Dugme tur="birincil" disabled={dagitmaYok !== null || !duzenlenebilir} yukleniyor={dagitim.calisiyor} title={dagitmaYok ?? 'Her işi yolu en az uzatan araca koyar; araçlardaki işlere dokunmaz'} onClick={() => { void dagit(); }}>Araçlara dağıt</Dugme>}
+            {yetki.onayla && onaysizlar.length > 0 && <Dugme tur={yetki.planYaz && bekleyen.length > 0 ? 'ikincil' : 'birincil'} disabled={komut.isPending || paletYaziliyor || veri.onayEngelleri.length > 0} title={veri.onayEngelleri.join('\n') || 'Onaysız araçların hepsini birden onaylar; tek araç kendi kartından onaylanır'} onClick={() => { onaySoruYaz(true); }}>{onaysizlar.length < doluSayisi ? 'Kalanı onayla' : 'Hepsini onayla'}</Dugme>}
             {yetki.onayla && gunKilitli && <Dugme simge="lock" disabled={komut.isPending || veri.sonuclar.length > 0 || yoldakiVar(veri)} title={veri.sonuclar.length > 0 ? 'Teslim sonucu girilmiş; önce sonuçlar geri alınır' : yoldakiVar(veri) ? YOLDAKI_VAR : 'Araçları yeniden düzenlenir yapar'} onClick={() => { onayDegistir('onayi-kaldir'); }}>Onayı kaldır</Dugme>}
           </span>
         </header>
@@ -124,10 +126,10 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
           return (
             <button key={a.id} type="button" className="tc-si-arac" data-renk={renk} aria-expanded={false} title={[a.plaka, o.bilinmeyen > 0 ? yukuBilinmeyenMetni(o.bilinmeyen) : null].filter(Boolean).join(' · ') || undefined} onClick={sec}>
               <span className="tc-si-arac-ad"><i className="tc-si-renk" aria-hidden="true" /><b>{a.ad}</b>{(rota?.sofor?.ad ?? a.plaka) !== null && <small>{rota?.sofor?.ad ?? a.plaka}</small>}</span>
-              {rota?.yolaCikis != null ? <Rozet ton="tamam" gorunum="cizgi">Yolda</Rozet> : aracOnayliMi(veri, a.id) ? <Rozet ton="tamam" gorunum="cizgi">Onaylı</Rozet> : o.uyari > 0 ? <Rozet ton={o.engel ? 'hata' : 'uyari'} gorunum="cizgi">{o.uyari} {o.engel ? 'engel' : 'uyarı'}</Rozet> : <Rozet ton="bilgi" gorunum="cizgi">Taslak</Rozet>}
+              {rota?.dondu ? <Rozet ton="pasif" gorunum="cizgi">Döndü</Rozet> : rota?.yolaCikis != null ? <Rozet ton="tamam" gorunum="cizgi">Yolda</Rozet> : aracOnayliMi(veri, a.id) ? <Rozet ton="tamam" gorunum="cizgi">Onaylı</Rozet> : o.uyari > 0 ? <Rozet ton={o.engel ? 'hata' : 'uyari'} gorunum="cizgi">{o.uyari} {o.engel ? 'engel' : 'uyarı'}</Rozet> : <Rozet ton="bilgi" gorunum="cizgi">Taslak</Rozet>}
               <Simge ad="next" boyut="k" />
               <small className="tc-si-arac-ozet">
-                {rota?.sofor == null && <><b className="tc-si-soforsuz">Şoför yok</b> · </>}{o.durak} durak{h === null ? '' : ` · ${rotaKilometresi(h)} · dönüş ${saatMetni(h.donus)}`}<span className="tc-si-arac-yuk"> · <span {...(o.asiyor ? { 'data-gec': true } : {})}>{aracYukKisa(o, a.kapasiteKilogram)}</span></span>
+                {rota?.sofor == null && <><b className="tc-si-soforsuz">Şoför yok</b> · </>}{seferMetni(rota?.seferNo) !== null && `${seferMetni(rota?.seferNo)!} · `}{o.durak} durak{h === null ? '' : ` · ${rotaKilometresi(h)} · dönüş ${saatMetni(h.donus)}`}<span className="tc-si-arac-yuk"> · <span {...(o.asiyor ? { 'data-gec': true } : {})}>{aracYukKisa(o, a.kapasiteKilogram)}</span></span>
               </small>
             </button>
           );
@@ -137,7 +139,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
             <span>Boş:</span>
             {bosAraclar.map((a) => (
               <span key={a.id} data-renk={renkler.get(a.id)}>
-                <Dugme title={a.plaka ?? undefined} aria-expanded={false} onClick={() => { secimYaz({ aracId: a.id, noktaId: null, ad: a.ad }); }}><i className="tc-si-renk" aria-hidden="true" />{a.ad}</Dugme>
+                <Dugme title={a.plaka ?? undefined} aria-expanded={false} onClick={() => { secimYaz({ aracId: a.id, noktaId: null, ad: a.ad }); }}><i className="tc-si-renk" aria-hidden="true" />{[a.ad, seferMetni(veri.rotalar.find((r) => r.aracId === a.id)?.seferNo)].filter(Boolean).join(' · ')}</Dugme>
               </span>
             ))}
           </div>

@@ -5,6 +5,7 @@ import type { SevkiyatIsi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { BilgiListesi, FazlaRozeti, Simge, type BilgiSatiri } from '../../ortak/arayuz/index.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { miktarMetni, sayiMetni, tarihMetni } from './bicim.ts';
+import { durakMetni } from './arac-paneli.ts';
 import { fazlaOnayiSatirlari } from './FazlaSevkOnayi.tsx';
 import {
   adimAdi, depoMetni, durumRozeti, gecKalacakMi, gunAdi, gunu, isTuru, kilogramMetni, noktasiz, paletMetni, parcaAdi, saatAraligi, tasimaAdi, YER_ADI, yolAdimlari, YON_ADLARI,
@@ -42,7 +43,7 @@ export function IsAyrintisi({ r, bugun, bagli, bagliAc }: { r: SevkiyatIsi; bugu
           r.istenenTarih !== null && ['İstenen gün', tarihMetni(r.istenenTarih)],
           r.saat !== null && ['Saat', saatAraligi(r)],
           ['Taşıma', r.tasima === null ? null : tasimaAdi(r.tasima, r.yon)],
-          r.tasima !== 'firma' && [r.arac === null && r.aractaKaldi ? 'Son araç' : 'Araç', r.arac === null ? (r.aractaKaldi ? r.yapilamadi?.aracAd ?? null : null) : [r.arac.ad, r.arac.plaka, `${r.arac.sira}. durak`].filter(Boolean).join(' · ')],
+          r.tasima !== 'firma' && [r.arac === null && r.aractaKaldi ? 'Son araç' : 'Araç', r.arac === null ? (r.aractaKaldi ? r.yapilamadi?.aracAd ?? null : null) : [r.arac.ad, r.arac.plaka, durakMetni(r.arac)].filter(Boolean).join(' · ')],
           r.arac !== null && ['Şoför', r.arac.sofor === null ? 'Seçilmedi' : r.arac.sofor],
           r.arac?.yolaCikis != null && ['Yola çıkış', tarihSaatMetni(r.arac.yolaCikis)],
           ['Yük', [kilogramMetni(r), paletMetni(r)].filter(Boolean).join(', ') || 'Bilinmiyor'],

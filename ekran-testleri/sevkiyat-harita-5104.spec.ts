@@ -7,7 +7,7 @@ test.use({ hesap: 'ornek.yonetici' });
 
 const UZUN = 'ORN Uzun Adlı Müşteri Sanayi ve Ticaret Firması';
 const YERLER = [[1, 'ORN Fabrika', 39.95, 32.75], [2, UZUN, 39.97, 32.86], [3, 'ORN Fason Kaplama', 39.9, 32.7], [4, 'ORN Tedarikçi', 39.86, 32.81]] as const;
-const ARAC = { id: 1, ad: 'ORN Kamyonet', plaka: '06 ORN 001', sira: 1, onayli: false, sofor: null, yolaCikis: null };
+const ARAC = { id: 1, ad: 'ORN Kamyonet', plaka: '06 ORN 001', sira: 1, onayli: false, sofor: null, yolaCikis: null, seferNo: 1 };
 const satir = (n: number, noktaId: number, ek: Partial<SevkiyatIsi> = {}): SevkiyatIsi => ({
   anahtar: `kalem:${String(n)}`, kaynak: 'urun', yon: 'gidis', asama: 'havuzda', durum: 'arac-bekliyor', kalemId: n, hazirTarihi: null, istenenTarih: null, uretimEmriId: 60 + n,
   emirNo: `ORN-UE-${String(n)}`, isEmriId: null, opNo: null, adim: null, ilerleme: null, siparisNo: `ORN-SIP-${String(n)}`, malzemeNo: 5, malzemeAd: 'ORN Mil', adet: '10', birim: 'adet',
@@ -29,8 +29,8 @@ function gunPlani(tarih: string): GunPlaniCevabi {
     tarih, gunTipi: 'hafta-ici', amac: 'sure', surum: 2, onaylandi: null, fabrika: null, haritaVar: true, isler: [is(1, 2, 'planlandi'), is(2, 3, 'havuzda'), is(3, 3, 'havuzda')],
     noktalar: YERLER.map(([id, ad, enlem, boylam]) => ({ id, ad, tur: id === 1 ? 'fabrika' : 'musteri', enlem, boylam, adres: null, durakSuresiDakika: 15, aktif: true, firmaId: null, surum: 1 })),
     araclar: [arac(1, 'ORN Kamyonet', '06 ORN 001', '1500'), arac(2, 'ORN Uzun Adlı Büyük Kamyon', '06 ORN 002', '5000')],
-    rotalar: [{ aracId: 1, kilitli: false, ogeler: [{ isId: 1, alis: false }], hesap: null, onaylandi: null, onayEngelleri: [], onaySaatleri: null, sofor: null, cikisSaati: null, yolaCikis: null, yolaCikaran: null, depoBekleyen: 0 }, { aracId: 2, kilitli: false, ogeler: [], hesap: null, onaylandi: null, onayEngelleri: [], onaySaatleri: null, sofor: null, cikisSaati: null, yolaCikis: null, yolaCikaran: null, depoBekleyen: 0 }],
-    bekleyen: [2, 3], atanamayan: [], yerlesemeyen: [], toplam: null, karsilastirma: [], onayEngelleri: [], sonuclar: [],
+    rotalar: [{ aracId: 1, kilitli: false, ogeler: [{ isId: 1, alis: false }], hesap: null, onaylandi: null, onayEngelleri: [], onaySaatleri: null, sofor: null, cikisSaati: null, yolaCikis: null, yolaCikaran: null, depoBekleyen: 0, seferNo: 1, dondu: false }, { aracId: 2, kilitli: false, ogeler: [], hesap: null, onaylandi: null, onayEngelleri: [], onaySaatleri: null, sofor: null, cikisSaati: null, yolaCikis: null, yolaCikaran: null, depoBekleyen: 0, seferNo: 1, dondu: false }],
+    bekleyen: [2, 3], atanamayan: [], yerlesemeyen: [], toplam: null, karsilastirma: [], onayEngelleri: [], sonuclar: [], oncekiSeferler: [],
   };
 }
 
@@ -113,7 +113,7 @@ test.describe('yalnız okuyan kişi', () => {
     const bolum = page.getByRole('region', { name: 'Harita ve araçlar' });
     await expect(bolum.getByText('2 iş araç bekliyor')).toBeVisible();
     await expect(bolum.getByRole('button', { name: /ORN Kamyonet/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^(Araçlara dağıt|Onayla|Araca ver|Araçtan al)$/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^(Araçlara dağıt|Hepsini onayla|Araca ver|Araçtan al)$/ })).toHaveCount(0);
   });
 });
 
@@ -129,7 +129,7 @@ for (const soforlu of [false, true]) test(`dört yüklü araç ${soforlu ? 'şof
     const tarih = new URL(r.request().url()).pathname.split('/').at(-1)!, ilk = gunPlani(tarih);
     const araclar = [1, 2, 3, 4].map((id) => ({ ...ilk.araclar[0]!, id, ad: `ORN Kamyonet ${String(id)}`, plaka: `06 ORN 00${String(id)}` }));
     const isler = araclar.map((a) => ({ ...ilk.isler[0]!, id: a.id }));
-    return r.fulfill({ json: { ...ilk, fabrika: ilk.noktalar[0]!, araclar, isler, bekleyen: [], onayEngelleri: soforlu ? [] : ['4 araçta şoför seçilmedi.'], rotalar: araclar.map((a) => ({ aracId: a.id, kilitli: false, ogeler: [{ isId: a.id, alis: false }], hesap: HESAP, onaylandi: null, onayEngelleri: [], onaySaatleri: null, sofor: soforlu ? { id: a.id, ad: `ORN Şoför ${String(a.id)}`, uyari: null } : null, cikisSaati: null, yolaCikis: null, yolaCikaran: null, depoBekleyen: 0 })) } satisfies GunPlaniCevabi });
+    return r.fulfill({ json: { ...ilk, fabrika: ilk.noktalar[0]!, araclar, isler, bekleyen: [], onayEngelleri: soforlu ? [] : ['4 araçta şoför seçilmedi.'], rotalar: araclar.map((a) => ({ aracId: a.id, kilitli: false, ogeler: [{ isId: a.id, alis: false }], hesap: a.id === 1 ? { ...HESAP, kilometre: 612.4, yaklasik: true } : HESAP, onaylandi: null, onayEngelleri: [], onaySaatleri: null, sofor: soforlu ? { id: a.id, ad: `ORN Şoför ${String(a.id)}`, uyari: null } : null, cikisSaati: null, yolaCikis: null, yolaCikaran: null, depoBekleyen: 0, seferNo: 1, dondu: false })) } satisfies GunPlaniCevabi });
   });
   await ac('/sevkiyat/tum-isler');
   await expect(page.locator('.tc-si-arac')).toHaveCount(4);
@@ -194,3 +194,33 @@ test.describe('yalnız okuyan kişide sefer', () => {
     expect(ag.hatalar).toEqual([]);
   });
 });
+
+// 5104 D3c: dönen araç aynı gün yeniden çıkar; önceki sefer satırı ve "2. sefer" en uzun adla da taşmaz.
+for (const yazi of [100, 130]) {
+  test(`dönen araçta yeni sefer açılır, önceki sefer yazar, taşmaz (yazı %${String(yazi)})`, async ({ page, ac }) => {
+    if (yazi === 130) await yazi130(page);
+    const istekler = await seferKur(page, true, { sofor: { ...SOFOR, uyari: null }, yolaCikis: '2026-12-01T05:10:00.000Z', yolaCikaran: 'ORN Ofis', dondu: true });
+    await page.route('**/api/sevkiyat/planlar/*/araclar/1/yeni-sefer', (r) => {
+      const ilk = gunPlani(new URL(r.request().url()).pathname.split('/')[4]!);
+      istekler.push({ yol: 'yeni-sefer', govde: r.request().postDataJSON() });
+      return r.fulfill({ json: { ...ilk, rotalar: ilk.rotalar.map((x) => (x.aracId === 1 ? { ...x, ogeler: [], sofor: { ...SOFOR, uyari: null }, seferNo: 2 } : x)),
+        oncekiSeferler: [{ aracId: 1, seferNo: 1, sofor: SOFOR.ad, yolaCikis: '2026-12-01T05:10:00.000Z', isler: [{ isId: 1, sonuc: 'tamamlandi' }, { isId: 2, sonuc: 'yapilamadi' }] }] } satisfies GunPlaniCevabi });
+    });
+    await ac('/sevkiyat/tum-isler');
+    const kart = page.getByRole('region', { name: 'Harita ve araçlar' }).getByRole('button', { name: /ORN Kamyonet/ });
+    await expect(kart).toContainText('Döndü');
+    await kart.click();
+    const sefer = page.locator('.tc-sevkiyat-arac-seferi');
+    const tasma = async (ne: string) => {
+      expect((await tasmaOlc(page)).belge, `${ne}: yatay taşma`).toBeLessThanOrEqual(0);
+      expect(await kutusundanTasanlar(page, '.tc-si-arac, .tc-sevkiyat-arac-seferi, .tc-sevkiyat-arac-seferi > *'), `${ne}: kutusundan taşan`).toEqual([]);
+    };
+    await tasma('döndü');
+    await sefer.getByRole('button', { name: 'Yeni sefer' }).click();
+    await expect(sefer.getByText('2. sefer', { exact: true })).toBeVisible();
+    await expect(sefer.getByText(/^1\. sefer .*1 iş yapıldı · 1 yapılamadı$/)).toBeVisible();
+    await expect(sefer.getByRole('button', { name: 'Yeni seferi kaldır' })).toBeVisible();
+    await tasma('yeni sefer');
+    expect(istekler).toEqual([{ yol: 'yeni-sefer', govde: { surum: 2 } }]);
+  });
+}

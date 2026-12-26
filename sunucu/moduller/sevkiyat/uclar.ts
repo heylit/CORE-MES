@@ -277,6 +277,14 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
       yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/yola-cikisi-geri-al', yetki: 'sevkiyat.onayla', tekrarKorumali: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, sefer.yolaCikisiGeriAl(db, parametre.tarih, parametre.aracId, govde.surum, kaynak)),
     }),
+    uc({
+      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/yeni-sefer', yetki: 'sevkiyat.plan-yaz', tekrarKorumali: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
+      isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, sefer.yeniSefer(db, parametre.tarih, parametre.aracId, govde.surum, kaynak)),
+    }),
+    uc({
+      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/yeni-seferi-kaldir', yetki: 'sevkiyat.plan-yaz', tekrarKorumali: true, parametre: aracParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
+      isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, sefer.yeniSeferiKaldir(db, parametre.tarih, parametre.aracId, govde.surum, kaynak)),
+    }),
 
     // ---------- tek rota, harita, trafik, adres arama ----------
     uc({

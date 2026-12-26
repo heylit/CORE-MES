@@ -52,8 +52,8 @@ export function haberMetni(g: { firmalar: readonly string[]; durak: string | nul
 }
 
 // Aynı durağın haberi ve listesi bu anahtarla birleşir. Plansız elle kapatılan işin durağı yoktur: iş ve kapatıldığı gün sayılır.
-export const durakAnahtari = (gun: string, aracId: number, noktaId: number | null, alis: boolean, isId: number): string =>
-  `durak:${gun}:${String(aracId)}:${noktaId === null ? `is${String(isId)}` : String(noktaId)}${alis ? ':al' : ''}`;
+export const durakAnahtari = (gun: string, aracId: number, noktaId: number | null, alis: boolean, isId: number, seferNo: number): string =>
+  `durak:${gun}:${String(aracId)}:${noktaId === null ? `is${String(isId)}` : String(noktaId)}${alis ? ':al' : ''}${seferNo > 1 ? `:s${String(seferNo)}` : ''}`;
 export const plansizAnahtar = (gun: string, isId: number): string => `is:${gun}:${String(isId)}`;
 // Aynı firmanın aynı gün kapıdan aldıkları tek teslimdir.
 export const kapidanAnahtari = (gun: string, firmaId: number | null, kalemId: number): string => `kapi:${gun}:${firmaId === null ? `kalem${String(kalemId)}` : String(firmaId)}`;

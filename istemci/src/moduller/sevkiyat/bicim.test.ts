@@ -21,7 +21,7 @@ describe('miktarMetni (3925)', () => {
 
 describe('yaklaşık yol (5105)', () => {
   it('tahmini kilometre öyle olduğunu yazar; günün toplamı tek tahminle tahmin olur', () => {
-    expect(rotaKilometresi({ kilometre: 874, yaklasik: true })).toMatch(/^yaklaşık 874/);
+    expect(rotaKilometresi({ kilometre: 874, yaklasik: true })).toMatch(/^~874/);
     expect(rotaKilometresi({ kilometre: 874, yaklasik: false })).toMatch(/^874/);
     expect(yaklasikMi({ rotalar: [{ hesap: null }, { hesap: { yaklasik: false } }] })).toBe(false);
     expect(yaklasikMi({ rotalar: [{ hesap: { yaklasik: false } }, { hesap: { yaklasik: true } }] })).toBe(true);

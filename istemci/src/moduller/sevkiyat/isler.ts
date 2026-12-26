@@ -178,7 +178,7 @@ export function yolAdimlari(r: SevkiyatIsi): { ad: string; alt?: string; durum: 
   if (!gidisCiktiMi(r)) adimlar.push({ ad: 'Gidişin depo çıkışı', bitti: false });
   if (!firma) {
     adimlar.push({ ad: 'Araca verilir', bitti: aractaMi });
-    adimlar.push({ ad: 'Plan onaylanır', alt: kalemsiz ? undefined : 'iş depoya düşer', bitti: aractaMi && r.durum !== 'aracta' });
+    adimlar.push({ ad: 'Araç onaylanır', alt: kalemsiz ? undefined : 'iş depoya düşer', bitti: aractaMi && r.durum !== 'aracta' });
   }
   const depo = kalemsiz ? null : r.yon === 'gidis'
     ? { ad: 'Depo çıkışı', alt: r.kaynak === 'fason' ? 'stok fason firmasının konumuna geçer' : r.kaynak === 'elle' ? undefined : 'stoktan düşer', bitti: kapali }
