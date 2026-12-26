@@ -851,6 +851,20 @@ const canliDiger = (x: s.AdimSayaci | undefined): Pick<EmirDilimiSatiri['isEmirl
 const baglilar = (emirler: readonly UstEmirSatiri[], olan: ReadonlySet<number>): number[] =>
   [...new Set(emirler.flatMap((e) => [e.ustEmirId, e.birlestigiEmirId]).filter((id): id is number => id !== null && !olan.has(id)))];
 
+// 5222: tamamı firmaya gitmiş, bitmemiş fason adımların gidiş anı (isEmriId -> an). Firmada iş yoksa sorgu yapılmaz.
+async function tamGidisler(db: Db, emirler: readonly UstEmirSatiri[], isEmirleri: readonly IsEmriSatiri[]): Promise<Map<number, string>> {
+  const giden = isEmirleri.filter((i) => fasonMu(i) && i.durum !== 'tamam' && i.baslama !== null);
+  if (giden.length === 0) return new Map();
+  const emirIdleri = new Set(giden.map((i) => i.uretimEmriId));
+  const butun = isEmirleri.filter((i) => emirIdleri.has(i.uretimEmriId));
+  const hedefler = await emirlerinAdimAdetleri(db, new Map(emirler.filter((e) => emirIdleri.has(e.id)).map((e) => [e.id, e.adet])), butun);
+  const hareketler = grupla(await s.fasonHareketleriGetir(db, giden.map((i) => i.id)), (h) => h.isEmriId);
+  return new Map(giden.flatMap((i) => {
+    const an = fasonGidisAni(butun.filter((x) => x.uretimEmriId === i.uretimEmriId), i, hareketler.get(i.id) ?? [], hedefler.get(i.uretimEmriId)?.get(i.sira) ?? 0);
+    return an === null ? [] : [[i.id, an] as const];
+  }));
+}
+
 export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi | 'acik'): Promise<EmirDilimiSatiri[]> {
   const emirler = await dilimEmirleri(db, secim);
   const isEmirleri = await s.isEmirleriGetir(db, emirler.map((e) => e.id));
@@ -862,6 +876,7 @@ export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi | 'acik'): Pro
   const opNolari = new Map(isEmirleri.map((i) => [i.id, i.opNo]));
   const simdi = Date.now();
   const partisiBaslamis = await s.partisiBaslamisUstKayitlar(db, emirler.filter((e) => e.ustKayit).map((e) => e.id));
+  const fasonGidisleri = await tamGidisler(db, emirler, isEmirleri);
   const bekletmeler = new Map((await s.aktifBekletmeler(db, emirler.map((e) => e.id))).map((b) => [b.uretimEmriId, BEKLEME_NEDENI_ADLARI[b.neden]]));
   const dugumOf = (id: number): EmirDilimiSatiri['isEmirleri'][number]['dugum'] => {
     const d = dugumler.get(id);
@@ -884,7 +899,7 @@ export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi | 'acik'): Pro
       dugum: dugumOf(i.id),
       onculler: i.onculler === null ? null : i.onculler.flatMap((o) => { const op = opNolari.get(o.id); return op === undefined ? [] : [{ opNo: op }]; }),
       ...(i.kontrolDisi ? { kontrolDisi: true as const, disKontrolGecenGun: disKontrolGecenGun(emreGore.get(e.id) ?? [], i, simdi) } : {}),
-      ...((g) => (g === null ? {} : { fasonGidis: g }))(fasonMu(i) && i.durum !== 'tamam' ? fasonGidisAni(emreGore.get(e.id) ?? [], i) : null),
+      ...((g) => (g === null ? {} : { fasonGidis: g }))(fasonGidisleri.get(i.id) ?? null),
       ...((k) => (k === null ? {} : { beklemeKalanSaat: k }))(beklemeKalaniSaat(i, simdi)), beklemeDk: i.beklemeDk,
     })),
   }]));

@@ -1992,10 +1992,23 @@ export function disKontrolGecenGun(
   return bas === null ? null : Math.max(0, (simdi - bas) / GUN_MS);
 }
 
-// 5186: bitmemiş fason adımın gidişi, yalnız öncüllerinin hepsi bittiyse. Öncül sürerken gidiş kısmidir (4657): kalan parçalar daha gitmedi,
-// adım plan motorunda gönderilmemiş gibi sonraki çıkışı bekler.
-export function fasonGidisAni(emrinIsEmirleri: readonly BeklemeAdimi[], x: Pick<BeklemeAdimi, 'id' | 'sira' | 'onculler' | 'baslama'>): string | null {
-  return x.baslama && adetOnculleri(emrinIsEmirleri, x).every((y) => y.durum === 'tamam') ? x.baslama : null;
+// 5186, 5222: bitmemiş fason adımın gidişi, yalnız işin tamamı gittiyse: öncüllerin hepsi bitmiş ve geri alınmamış gidişler adımın işleyeceği
+// adede ulaşmış olmalı. Kısmi gidişte kalan parçalar daha gitmedi, adım plan motorunda gönderilmemiş gibi sonraki çıkışı bekler. Gidiş anı
+// adedi tamamlayan gidişindir. Hareketi olmayan başlamış adımda (eski kayıt) adımın başlamasıdır.
+export function fasonGidisAni(
+  emrinIsEmirleri: readonly BeklemeAdimi[], x: Pick<BeklemeAdimi, 'id' | 'sira' | 'onculler' | 'baslama'>,
+  hareketler: readonly { id: number; yon: string; adet: number; zaman: string; tersHareketId: number | null }[] = [], hedef = 0,
+): string | null {
+  if (!x.baslama || !adetOnculleri(emrinIsEmirleri, x).every((y) => y.durum === 'tamam')) return null;
+  const gidisler = hareketler.filter((h) => h.yon === 'gidis');
+  if (gidisler.length === 0) return x.baslama;
+  let giden = 0;
+  for (const g of gidisler.filter((h) => h.tersHareketId === null).sort((a, b) => Date.parse(a.zaman) - Date.parse(b.zaman) || a.id - b.id)) {
+    const net = g.adet + gidisler.filter((h) => h.tersHareketId === g.id).reduce((t, h) => t + h.adet, 0);
+    giden += net;
+    if (net > 0 && giden >= hedef) return g.zaman;
+  }
+  return null;
 }
 
 // 4194 a: fasonBeklemesi'nin yalnız kaynağında muayene payı (gün). Motor rotadaki fasonun süresini kendisi bilir; ona yalnız bu pay

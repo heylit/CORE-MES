@@ -546,6 +546,29 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
       });
     }
 
+    // [gönderilen adet, kaç gün önce]; saglam: önceki adımın sağlamı; gidis: dönüşün sayıldığı gidiş kaç gün önce, null ise sonraki çıkış.
+    for (const [ad, giden, saglam, gidis] of [
+      ['4/10', [[4, 6]], 10, null], ['4 ve 6', [[4, 6], [6, 1]], 10, 1], ['10/10', [[10, 1]], 10, 1], ['iki hurdadan sonra 8', [[8, 1]], 8, 1],
+      ['12/10', [[12, 1]], 10, 1], ['10, 6\'sı geri alınmış', [[10, 1], [-6, 1]], 10, null],
+    ] as [string, [number, number][], number, number | null][]) {
+      test(`5222: önceki adımı bitmiş, fasona giden parça ${ad}: dönüş ancak hepsi gidince gidişten sayılır`, async () => {
+        await kur();
+        const [a, b] = await isEmirleriAc([once(), fason(4), sonra()], 10, gun(20)) as [number, number];
+        const s = ortamAl().sahip, an = (g: number) => new Date(Date.now() - g * GUN_MS);
+        await s.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = $2, bitis = $3, saglam_adet = $4 WHERE id = $1", [a, an(9), an(8), saglam]);
+        await s.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = $2 WHERE id = $1", [b, an(giden[0]![1])]);
+        let onceki: number | null = null;
+        for (const [adet, g] of giden) {
+          onceki = (await s.tek<{ id: number }>(`INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman, ters_hareket_id, gerekce)
+            VALUES ($1, 'gidis', $2::int, NULL, (SELECT min(id) FROM kisi), $3, $4, $5) RETURNING id`, [b, adet, an(g), adet < 0 ? onceki : null, adet < 0 ? 'ORN gerekçe' : null]))!.id;
+        }
+        await canliAyni(await planla(), ad);
+        const [f] = await fasonlar() as [Fason], D = (await calismaOku()).calisma['D'] as { meta: { baslangic: string } };
+        if (gidis === null) { assert.deepEqual([f.S % 24, f.C - f.S], [16, 96]); return; }
+        assert.ok(Math.abs(Date.parse(`${D.meta.baslangic}T00:00:00+03:00`) + f.C * 3_600_000 - an(gidis - 4).getTime()) < 60_000, String(f.C));
+      });
+    }
+
     test('ilk iş terminalde başlatılınca fason sonrası işin canlıdaki yeri değişmez; çıkış saati 11:00', async () => {
       await kur();
       const [ilk] = await isEmirleriAc([once(), fason(2), sonra()], 10, gun(20)) as [number];
