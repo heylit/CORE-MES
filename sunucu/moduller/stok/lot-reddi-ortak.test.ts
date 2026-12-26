@@ -1,4 +1,4 @@
-// Yalnız testler için: lot reddi testlerinin (lot-reddi, lot-reddi-rework, lot-reddi-yeniden) ortak kurulumu. Her dosya kendi veritabanını açar.
+// Yalnız testler için: lot reddi testlerinin (lot-reddi, lot-reddi-rework, lot-reddi-karar, lot-reddi-yeniden) ortak kurulumu. Her dosya kendi veritabanını açar.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before } from 'node:test';
