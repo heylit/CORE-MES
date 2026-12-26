@@ -214,7 +214,7 @@ function KuralFormu({ tur, kural, roller, kisiler, kapat }: {
     setCalisiyor('on-izleme');
     setHata(null);
     try {
-      setOnIzleme({ anahtar, sonuc: await api.post<BildirimKuralOnIzlemeCevabi>('/bildirimler/kurallar/on-izleme', govde) });
+      setOnIzleme({ anahtar, sonuc: await api.post<BildirimKuralOnIzlemeCevabi>('/bildirimler/kurallar/on-izleme', govde, { kayitDegil: true }) });
     } catch (h) { setHata(hataIletisi(h, 'Ön izleme yapılamadı.')); }
     setCalisiyor(null);
   };

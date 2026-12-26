@@ -62,7 +62,7 @@ export function KayitGecmisiPenceresi({ kapat }: { kapat: () => void }) {
     .map((a) => ({ deger: a, baslik: anahtarAdi(a) }));
 
   return (
-    <Pencere acik kapat={kapat} baslik="Kayıt geçmişi" tur="yan">
+    <Pencere acik kapat={kapat} yaziSorusu={false} baslik="Kayıt geçmişi" tur="yan">
       <Secim etiket="Kayıt" value={anahtar} secenekler={secenekler} onChange={(e) => { anahtarYaz(e.target.value); }} />
       {hata !== null ? (
         <DurumKutusu durum="hata" mesaj={hata} yenile={() => { denemeYaz((d) => d + 1); }} />

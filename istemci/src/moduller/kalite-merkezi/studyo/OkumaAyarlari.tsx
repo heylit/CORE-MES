@@ -186,7 +186,7 @@ export function OkumaAyarlari({ d, kapat, degistirir, dosyaVar }: { d: OkumaDuru
             {osegs.length > 0 && <button type="button" className="tc-ay5-cip tc-ay5-z-ocr" aria-pressed={d.katmanlar.ocr} onClick={() => { d.katmanYaz('ocr', !d.katmanlar.ocr); }}><i />OCR yazıları<b>{osegs.length}</b></button>}
           </div>
           <span className="tc-ay5-bolum">Ham yazılar · {liste.length}</span>
-          <Girdi etiket="Ham yazılarda ara" placeholder="Ara: Ø25, H7, malzeme…" value={q} onChange={(e) => { qYaz(e.target.value); }} />
+          <Girdi etiket="Ham yazılarda ara" type="search" placeholder="Ara: Ø25, H7, malzeme…" value={q} onChange={(e) => { qYaz(e.target.value); }} />
           <div className="tc-ay5-ham">
             {liste.slice(0, 400).map((s, i) => {
               const z = bolgeSinifi(String(s.z));

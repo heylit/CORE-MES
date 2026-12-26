@@ -106,7 +106,7 @@ export function LogoCariArama({ hedef, formaAl, baglandi, ilkMetin = '' }: Ozell
     <section className="tc-mt-bolum" aria-label="Logo'dan cari ara">
       <form className="tc-mt-logo-ara" onSubmit={gonder}>
         <Girdi
-          etiket="Logo'da ara"
+          etiket="Logo'da ara" type="search"
           ipucu={`Kod, ad ya da vergi no; en az ${EN_AZ} karakter.`}
           value={metin}
           maxLength={100}

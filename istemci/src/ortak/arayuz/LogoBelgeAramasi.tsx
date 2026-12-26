@@ -168,6 +168,7 @@ export function LogoBelgeAramasi({ tur, baglanacak, alma, dugmeMetni = "Logo'da 
           <form className="tc-logo-ara-form" onSubmit={gonder}>
             <Girdi
               etiket="Aranan"
+              type="search"
               value={metin}
               maxLength={LOGO_BELGE_ARAMA_EN_COK}
               autoComplete="off"

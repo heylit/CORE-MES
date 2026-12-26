@@ -51,7 +51,7 @@ export function FormPenceresi<D extends object>({
   return (
     <>
       <Pencere
-        acik={acik} kapat={kapatmayiIste} baslik={baslik} tur="yan"
+        acik={acik} kapat={kapatmayiIste} baslik={baslik} tur="yan" yaziSorusu={false}
         alt={(
           <>
             <Dugme onClick={kapatmayiIste} disabled={form.gonderiliyor}>Vazgeç</Dugme>
