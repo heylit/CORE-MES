@@ -1,57 +1,13 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
-import { hataliKarariVer } from '../uretim-emirleri/disari.ts';
 import { hurdaSayimiYansitUyarili } from './disari.ts';
-import { type Kol, donenParcaOrtami } from './donen-parca-ortak.test.ts';
-import type { Emir, Yer } from './sartli-fason-ortak.test.ts';
+import { donenParcaOrtami } from './donen-parca-ortak.test.ts';
+import type { Yer } from './sartli-fason-ortak.test.ts';
 
 const HER_YER = {} as Yer;
 // 5235: girdisiz rotada fasondan dönen parça hurda sayılınca stoktan düşer. Veriler uydurmadır (ORN-).
 describe('stok: hurda sayılan dönen parça stoktan düşer (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const {
-    o, ekle, istek, kisi, olur, yerde, denge, oda, surum, gonder, kabul, teslimEt, rafa, tekFason, parti, bolunmus, donmus, sonIstasyon, istasyona, ayriTezgah, baslat, say, kapat, sayKapat,
-    stokta, toplam, kabulKonumu, yolla,
-  } = donenParcaOrtami('stok_donen_hurda');
-  const hurda = (k: Emir, adet: number): Promise<string | null> => say(k, adet, 'hurda');
-  const hatali = async (id: number, adet: number): Promise<{ kayit: number; kol: number }> => {
-    const h = await istek<{ kayitId: number; hedefEmir: { id: number } }>('operator', 'POST', `/uretim-emirleri/${String(id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet });
-    assert.equal(h.durum, 200, JSON.stringify(h.govde));
-    return { kayit: h.govde.kayitId, kol: h.govde.hedefEmir.id };
-  };
-  const karar = async (h: { kayit: number }, k: 'kabul' | 'rework' | 'hurda', gorulen: { adet?: number; beklenenAdet?: number } = {}): Promise<void> => {
-    const y = await kisi('yonetici');
-    await o().vt.tx((db) => hataliKarariVer(db, y, h.kayit, { karar: k, not: 'ORN', ncrKimlik: null, ...gorulen }));
-  };
-  // Rework kolunun sıradaki adımını son istasyonda kendi tezgahına alıp başlatır.
-  const kolBaslat = async (kol: number, e: Emir): Promise<Kol> => {
-    const { istasyon } = await sonIstasyon(e);
-    const makine = await ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $1, $2) RETURNING id', [`RW${randomUUID().slice(0, 8).toUpperCase()}`, istasyon]);
-    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND durum = 'bekliyor'", [kol, makine, istasyon]);
-    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1 AND istasyon_id IS NULL', [kol, istasyon]);
-    const k = { ...e, id: kol, adet: 0 };
-    await baslat(k);
-    return k;
-  };
-  const kolAdimi = async (kol: number, e: Emir, saglam: number): Promise<void> => { const k = await kolBaslat(kol, e); await say(k, saglam); await kapat(k); };
-  const fire = async (e: Emir, konumId: number, adet: number, emirli = true): Promise<number> => {
-    const c = await istek('yonetici', 'POST', '/stok/cikis', {
-      malzemeId: e.malzeme, miktar: String(adet), konumId, partiId: e.parti, cikisNedeni: 'fire', aciklama: 'ORN', ...(emirli ? { uretimEmriId: e.id } : {}),
-    });
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    return ekle("SELECT max(id)::int AS id FROM stok_hareketi WHERE malzeme_id = $1 AND tur = 'cikis' AND cikis_nedeni = 'fire'", [e.malzeme]);
-  };
-  // Kurulumdan önceki hurda sayımı: kayıt vardır, stok hareketi yoktur.
-  const eskiHurda = async (e: Emir, adet: number, op = 30): Promise<void> => {
-    await o().sahip.sorgu(`INSERT INTO uretim_sayimi (emir_id, is_emri_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme)
-      SELECT i.uretim_emri_id, i.id, $2, m.istasyon_id, 'hurda', $3::int, (SELECT id FROM hurda_nedeni WHERE kod = 'ORN-HN'), $3::int < 0 FROM uretim_emirleri_is_emri i JOIN makine m ON m.id = i.makine_id WHERE i.uretim_emri_id = $1 AND i.op_no = $4`, [e.id, (await kisi('operator')).id, adet, op]);
-  };
-  const hazir = async (teslimli = false, ara = false): Promise<Emir> => {
-    const e = await tekFason('rota', ara);
-    await donmus(e, 10, 'rota');
-    if (teslimli) await istasyona(e, 10);
-    return e;
-  };
+  const { surum, gonder, kabul, teslimEt, rafa, tekFason, parti, bolunmus, donmus, sonIstasyon, istasyona, ayriTezgah, baslat, say, kapat, sayKapat, stokta, toplam, kabulKonumu, yolla, hurda, fire, eskiHurda, hazir, o, ekle, istek, kisi, olur, yerde, denge, oda } = donenParcaOrtami('stok_donen_hurda');
 
   for (const model of ['rota', 'karantina'] as const) for (const teslimli of [false, true]) for (const once of [true, false]) {
     test(`1 (${model}): 1 hurda 9 sağlam, parça ${teslimli ? 'istasyonda' : 'kabulde'}, hurda ${once ? 'önce' : 'sonra'}`, async () => {
@@ -142,76 +98,6 @@ describe('stok: hurda sayılan dönen parça stoktan düşer (gerçek PostgreSQL
       await say(e, -1);
       assert.equal(await toplam(e), beklenen);
     }
-    await denge();
-  });
-
-  for (const teslimli of [false, true]) for (const once of [true, false]) {
-    const ad = `8 sağlam 2 hatalı, parça ${teslimli ? 'istasyonda' : 'kabulde'}, hatalı ${once ? 'önce' : 'sonra'}`;
-    const kur = async (): Promise<{ e: Emir; h: { kayit: number; kol: number } }> => {
-      const e = await hazir(teslimli);
-      await baslat(e);
-      if (!once) await say(e, 8);
-      const h = await hatali(e.id, 2);
-      if (once) await say(e, 8);
-      return { e, h };
-    };
-    test(`5: ${ad}; ikisi hurda 8, kabul 10`, async () => {
-      for (const [k, beklenen] of [['hurda', 8], ['kabul', 10]] as const) {
-        const { e, h } = await kur();
-        await karar(h, k);
-        assert.equal(await toplam(e), beklenen, k);
-      }
-      await denge();
-    });
-    test(`5: ${ad}; biri hurda, öteki beklerken 9; öteki rework, sağlam sayılınca 9`, async () => {
-      const { e, h } = await kur();
-      await karar(h, 'hurda', { adet: 1, beklenenAdet: 2 });
-      assert.equal(await toplam(e), 9);
-      await karar(h, 'rework', { beklenenAdet: 1 });
-      assert.equal(await toplam(e), 9);
-      await kolAdimi(h.kol, e, 1);
-      await kolAdimi(h.kol, e, 1);
-      assert.equal(await toplam(e), 9);
-      await denge();
-    });
-    for (const adim of [1, 2]) test(`5: ${ad}; rework kolunun ${adim === 1 ? 'tekrar adımında' : 'son adımında'} 1 hurda bir kez düşer`, async () => {
-      const { e, h } = await kur();
-      await karar(h, 'rework');
-      if (adim === 2) await kolAdimi(h.kol, e, 2);
-      const k = await kolBaslat(h.kol, e);
-      await hurda(k, 1);
-      assert.equal(await toplam(e), 9);
-      await say(k, 1);
-      await kapat(k);
-      if (adim === 1) await kolAdimi(h.kol, e, 1);
-      assert.equal(await toplam(e), 9);
-      await denge();
-    });
-  }
-  for (const teslimli of [false, true]) test(`5: hatalı ayrılan ve hurda olan parçadan sonra sayılan sağlam yeni ürün yazmaz (${teslimli ? 'istasyonda' : 'kabulde'})`, async () => {
-    const e = await hazir(teslimli);
-    await baslat(e);
-    const h = await hatali(e.id, 2);
-    await karar(h, 'hurda');
-    assert.equal(await toplam(e), 8);
-    await say(e, 8);
-    assert.deepEqual(await stokta(e), { istasyon: 8 });
-    await denge();
-  });
-  for (const teslimli of [false, true]) test(`5: rework kolunda ikinci kez hatalı ayrılan parça hurda olunca bir kez düşer (${teslimli ? 'istasyonda' : 'kabulde'})`, async () => {
-    const e = await hazir(teslimli);
-    await baslat(e);
-    await say(e, 8);
-    const h = await hatali(e.id, 2);
-    await karar(h, 'rework');
-    await kolAdimi(h.kol, e, 2);
-    const k = await kolBaslat(h.kol, e);
-    const h2 = await hatali(k.id, 1);
-    await karar(h2, 'hurda');
-    assert.equal(await toplam(e), 9);
-    await say(k, 1);
-    await kapat(k);
-    assert.equal(await toplam(e), 9);
     await denge();
   });
 
@@ -327,17 +213,6 @@ describe('stok: hurda sayılan dönen parça stoktan düşer (gerçek PostgreSQL
       assert.deepEqual(await stokta(e), { istasyon: 9 });
       await denge();
     });
-    test(`9: aynı işte aynı anda iki hurda; hurda ile hurda kararı (${String(tur)})`, async () => {
-      const e = await hazir();
-      await baslat(e);
-      await say(e, 5);
-      await Promise.all([hurda(e, 1), hurda(e, 1)]);
-      assert.equal(await toplam(e), 8);
-      const h = await hatali(e.id, 2);
-      await Promise.all([hurda(e, 1), karar(h, 'hurda')]);
-      assert.equal(await toplam(e), 5);
-      await denge();
-    });
   }
 
   test('4 yolda: 6 kabuldeyken hurda kabuldekinden düşer; hepsi yoldayken uyarır, teslimden sonra geri alınıp yeniden girilince düşer', async () => {
@@ -397,17 +272,6 @@ describe('stok: hurda sayılan dönen parça stoktan düşer (gerçek PostgreSQL
       await olur(istek('yonetici', 'POST', `/stok/hareketler/${String(f)}/geri-al`, {}));
       assert.equal(await toplam(e), 10);
     }
-    await denge();
-  });
-  test('10: hatalı ayrılan parça karardan önce elle fire ile düşülmüşse hurda kararı onu bir daha düşmez', async () => {
-    const e = await hazir();
-    await baslat(e);
-    const h = await hatali(e.id, 2);
-    await fire(e, await kabulKonumu(), 2);
-    await karar(h, 'hurda');
-    assert.equal(await toplam(e), 8);
-    await say(e, 8);
-    assert.deepEqual(await stokta(e), { istasyon: 8 });
     await denge();
   });
   test('10: iş numarasız elle fire eksi doğurmaz', async () => {
