@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { MakineDurumu, SurumluIstasyon, SurumluMakine } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Rozet } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Rozet, KAYIT_IZI_BASLIGI, KayitIziHucresi } from '../../ortak/arayuz/index.ts';
 import { AranabilirSecim } from './AranabilirSecim.tsx';
 import { CokluEklePenceresi } from './CokluEklePenceresi.tsx';
 import { csvIndir } from './csv.ts';
@@ -149,6 +149,7 @@ export function MakineSekmesi({ v, y, yazabilir, durumYazabilir, haritaVar }: { 
               )}
             </>
           )}
+          <Hucre baslik={KAYIT_IZI_BASLIGI} className="tc-ist-h-iz"><KayitIziHucresi iz={x.iz} /></Hucre>
           <div className="tc-ist-islemler" role="cell">
             {duzenle && <AktifDugmesi aktif={x.aktif} etiket={x.kod} disabled={kapali} degistir={() => yaz(x, { aktif: !x.aktif })} />}
             {yazabilir && <DuzenleDugmesi kod={x.kod} acik={duzenle} degistir={(a) => duzenlenenYaz((k) => degistir(k, x.id, a))} />}
@@ -228,7 +229,7 @@ export function MakineSekmesi({ v, y, yazabilir, durumYazabilir, haritaVar }: { 
               {(['kod', 'ad'] as const).map((s) => <SiraBasligi key={s} sira={s} aktif={sira} sec={siraYaz} />)}
               <span role="columnheader">Tür</span>
               {(['istasyon', 'durum'] as const).map((s) => <SiraBasligi key={s} sira={s} aktif={sira} sec={siraYaz} />)}
-              <span role="columnheader">Not</span><span role="columnheader">İşlem</span>
+              <span role="columnheader">Not</span><span role="columnheader">{KAYIT_IZI_BASLIGI}</span><span role="columnheader">İşlem</span>
             </div>
             {gorunenler.map(satir)}
           </div>

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { EkipGovdesi, EkiplerCevabi, IstasyonlarCevabi, SurumluEkip } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
-import { DurumKutusu, Girdi, IsaretKutusu, Secim, Tablo } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Girdi, IsaretKutusu, Secim, Tablo, kayitIziSutunu, useListeKipi } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { csvIndir } from './csv.ts';
@@ -52,6 +52,7 @@ export function EkipFormu({ kayit, kapat }: { kayit: SurumluEkip | null; kapat: 
 }
 
 export function Ekipler({ yazabilir }: { yazabilir: boolean }) {
+  const kip = useListeKipi();
   const [secili, seciliYaz] = useState<SurumluEkip | 'yeni' | null>(null);
   const [ara, araYaz] = useAdresAramasi();
   const [istasyon, istasyonYaz] = useState('');
@@ -88,6 +89,7 @@ export function Ekipler({ yazabilir }: { yazabilir: boolean }) {
       />
       <Tablo
         etiket="Ekipler"
+        kip={kip}
         satirlar={gorunen}
         satirAnahtari={(s) => s.id}
         satirSec={yazabilir ? seciliYaz : undefined}
@@ -98,6 +100,7 @@ export function Ekipler({ yazabilir }: { yazabilir: boolean }) {
           { anahtar: 'istasyon', baslik: 'İstasyon', hucre: (s) => (s.istasyonId === null ? null : istasyonAdi.get(s.istasyonId)) },
           { anahtar: 'uye', baslik: 'Üye', hizala: 'sag', mono: true, hucre: (s) => s.uyeSayisi },
           durumSutunu<SurumluEkip>(),
+          kayitIziSutunu<SurumluEkip>((s) => s.iz),
         ]}
       />
       {secili !== null && (

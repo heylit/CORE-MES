@@ -8,6 +8,7 @@ import { satirdaReddet } from '#cekirdek/toplu.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISLEMLER, islemMi } from '#paylasilan/islemler.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import { aramaSade, icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import { KISI_SECIM_SAYFA_BOYU } from '#paylasilan/sozlesme/kisiler.ts';
 import type { DemirbasTuru } from '#paylasilan/sozlesme/idari-isler.ts';
@@ -18,6 +19,7 @@ import {
   girisYontemi, hesapGirisYolu, oturumKapatmaReddi, parolaBaskasiReddi, parolaHatasi, pasifeAlmaReddi, pinHatasi, pinVermeReddi,
   cikisliAktiflikReddi, cikisPasifiReddi, icHesapReddi, sinirliHesapReddi, sinirliRolReddi, ozlukDuzenlemeReddi, ozlukItmeReddi, bosKullaniciAdi, ikRolVerebilirMi, kullaniciAdiKoku, rastgelePin,
 } from './kurallar.ts';
+import { type KayitIziHam, kayitIziKur } from './kayit-izi.ts';
 import type { KisiAlanlari, Ret } from './kurallar.ts';
 import { parolaDogrula, parolaOzetle, yenidenOzetlenmeli } from './parola.ts';
 import {
@@ -120,9 +122,24 @@ function kisiOzeti(satir: KisiSatiri, bayrakGorur = true, aktorBayrakli = true):
   };
 }
 
+// 5047: kişi satırı kendisini açanı ve düzenleyeni tutmaz; iz değişiklik defterindedir. Defterin modülü kişileri ithal ettiği için okuyucusunu
+// kablolama bağlar (ADR 0006). Kişinin kendi PIN'ini belirlemesi ve gizlilik taahhüdünü onaylaması kaydını düzenlemesi değildir.
+export const KISI_DUZENLEMESI_SAYILMAYAN = ['pin_belirlenecek', 'gizlilik_taahhudu'] as const;
+export type KisiIziOkuyucusu = (db: Db, kisiIdleri: readonly number[]) => Promise<KayitIziHam[]>;
+let kisiIziOkuyucusu: KisiIziOkuyucusu | undefined;
+export function kisiIziOkuyucusuKaydet(oku: KisiIziOkuyucusu): void { kisiIziOkuyucusu = oku; }
+
+async function kisiIzleri(db: Db, satirlar: readonly KisiSatiri[]): Promise<(KayitIzi | undefined)[]> {
+  if (kisiIziOkuyucusu === undefined) return [];
+  const adlar = new Map(satirlar.map((s) => [s.id, s.ad]));
+  return (await kisiIziOkuyucusu(db, satirlar.map((s) => s.id))).map((ham) => kayitIziKur(ham, adlar));
+}
+
 export async function kisileriGetir(db: Db, bayrakGorur: boolean, aktorId: number): Promise<KisiOzeti[]> {
   const aktorBayrakli = await kisiBayrakliMi(db, aktorId);
-  return (await kisiSatirlari(db)).map((s) => kisiOzeti(s, bayrakGorur, aktorBayrakli));
+  const satirlar = await kisiSatirlari(db);
+  const izler = await kisiIzleri(db, satirlar);
+  return satirlar.map((s, i) => ({ ...kisiOzeti(s, bayrakGorur, aktorBayrakli), iz: izler[i] }));
 }
 
 export function eksikBilgiOzeti(db: Db): Promise<EksikBilgiOzetiCevabi> {

@@ -26,7 +26,9 @@ export interface ProjeSatiri {
   bitis: string | null;
   bitis_bagli: boolean;
   aciklama: string | null;
+  olusturan_id: number;
   olusturma: string;
+  guncelleyen_id: number | null;
   guncelleme: string | null;
   surum: number;
 }
@@ -35,7 +37,7 @@ const SECIM = `SELECT p.id, p.kod, p.ad, p.durum, p.firma_id, p.firma_kodu, p.ka
                       ARRAY(SELECT ps.siparis_id FROM projeler_proje_siparis ps WHERE ps.proje_id = p.id
                              ORDER BY ps.ana DESC, ps.eklenme, ps.siparis_id) AS siparis_idleri,
                       p.butce_tutari, p.butce_para_birimi, p.baslangic, p.bitis, p.bitis_bagli,
-                      p.aciklama, ${zamanMetni('p.olusturma')} AS olusturma, ${zamanMetni('p.guncelleme')} AS guncelleme, p.surum
+                      p.aciklama, p.olusturan_id, p.guncelleyen_id, ${zamanMetni('p.olusturma')} AS olusturma, ${zamanMetni('p.guncelleme')} AS guncelleme, p.surum
                  FROM projeler_proje p`;
 
 export type ProjeSiralamasi = NonNullable<ProjeListesiSuzgeci['sirala']>;
@@ -242,6 +244,18 @@ export function projeyiKilitle(db: Db, projeId: number): Promise<{ id: number; d
 
 export async function projeVarMi(db: Db, id: number): Promise<boolean> {
   return (await db.tek('SELECT 1 AS var FROM projeler_proje WHERE id = $1', [id])) !== null;
+}
+
+// --- "Açan / düzenleyen" sütunu (5047) ---
+
+export type IzliTablo = 'projeler_statu' | 'projeler_kilometre_tasi' | 'projeler_gorev' | 'projeler_gorev_sablonu';
+// Düzenleyeni boş zaman gerçektir: sistemin kendi kapattığı görevde kişi yoktur.
+export interface IzSatiri { id: number; acanId: number; acilis: string; duzenleyenId: number | null; duzenleme: string | null }
+export function izSatirlari(db: Db, tablo: IzliTablo, idler: readonly number[]): Promise<IzSatiri[]> {
+  if (idler.length === 0) return Promise.resolve([]);
+  return db.sorgu<IzSatiri>(
+    `SELECT id, olusturan_id AS "acanId", ${zamanMetni('olusturma')} AS acilis, guncelleyen_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme
+       FROM ${tablo} WHERE id = ANY($1::int[])`, [idler]);
 }
 
 // --- Proje yönetimi (890 c) ---
@@ -1450,7 +1464,7 @@ export function kabulSuresiDolanlar(db: Db): Promise<{ id: number; proje_id: num
         WHERE kabul_son < current_date AND durum = 'yapilacak' AND sorumlu_kisi_id IS NOT NULL AND ustlenilen_rol_id IS NOT NULL
         ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED)
      UPDATE projeler_gorev g SET sorumlu_kisi_id = NULL, yapan_rol_id = d.ustlenilen_rol_id, ustlenilen_rol_id = NULL, kabul_son = NULL,
-            guncelleme = now(), surum = g.surum + 1
+            guncelleyen_id = NULL, guncelleme = now(), surum = g.surum + 1
        FROM dolan d WHERE g.id = d.id
      RETURNING g.id, g.proje_id, d.sorumlu_kisi_id AS kisi_id, d.ustlenilen_rol_id AS rol_id`,
   );
