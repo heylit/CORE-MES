@@ -207,7 +207,7 @@ describe('Sevk planında yük (4935)', () => {
     expect(await within(pencere).findByText(/^Onaylanan araçlar kilitlenir/)).toBeTruthy();
     fireEvent.click(onayla());
     await waitFor(() => expect(yazmalar.map((y) => [y.yol, (y.govde as { surum?: number }).surum])).toEqual([['/sevkiyat/isler/durak-paleti', undefined], [`/sevkiyat/planlar/${TARIH}/onayla`, 9]]));
-    expect(await screen.findByText(/^Plan onaylandı/)).toBeTruthy();
+    expect(await screen.findByText(/^Araçlar onaylandı; tahmini/)).toBeTruthy();
   });
 
   it('P6: otomatik dağıtımın iletisi kaç kalemin yükünün bilinmediğini söyler', async () => {
