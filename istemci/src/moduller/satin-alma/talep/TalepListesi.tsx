@@ -49,6 +49,13 @@ export const bekleyenIzin = (t: Talebim): number => (t.benim ? t.kalemler.reduce
 const durumGrubu = (t: Talebim): Exclude<TalepDurumSuzgeci, 'on' | 'acik' | 'hepsi'> => (bekleyenIzin(t) > 0 ? 'sizde' : t.durum === 'iptal' ? 'iptal' : t.durum === 'teslim_alindi' ? 'geldi' : t.durum === 'siparis_verildi' ? 'yolda' : t.durum === 'talep_onayda' ? 'talep-onayi' : 'satin');
 const DURUM_ADI: Record<Exclude<TalepDurumSuzgeci, 'hepsi'>, string> = { on: 'Ön talep', sizde: 'Sizi bekliyor', acik: 'Açık', 'talep-onayi': 'Talep onayında', satin: 'Satın almada', yolda: 'Siparişte', geldi: 'Geldi', iptal: 'İptal' };
 
+// Sunucunun birleştirme kuralının (birlestirmeReddi) "Satın almada" süzgecindeki talepte bilinen kısmı; son sözü sunucu söyler.
+function birlesmezNedeni(t: Pick<Talebim, 'durum' | 'birlesme' | 'teklifOzeti' | 'kalemler'>): string | null {
+  if (t.birlesme) return `${t.birlesme.no} ile birleştirildi`;
+  if ((t.durum !== 'taslak' && t.durum !== 'teklif_isteniyor') || t.teklifOzeti) return 'Teklif aşamasına geçti; birleştirilemez';
+  return t.kalemler.length === 0 ? 'Kalemi yok; birleştirilemez' : null;
+}
+
 // "3 kalem · 1 açık · 2 siparişte": kalem kalem nerede olduğu (talep edenin dili; fiyatlı kalem sayısı yok).
 export function kalemOzeti(t: Talebim): string {
   const n = t.kalemler.map((k) => kalemNerede(t, k).grup);
@@ -117,6 +124,7 @@ const SIRA_DEGERI = {
 };
 // 4473: yeni açılan talep üstte; kullanıcı başka sütuna göre sıralayabilir.
 const ILK_SIRALAMA = { alan: 'tarih', yon: 'azalan' } as const;
+const birlesmezSatir = (x: TalepSatiri) => (x.tur === 'talep' ? birlesmezNedeni(x.t) : null);
 const satirAnahtari = (x: TalepSatiri) => (x.tur === 'talep' ? x.t.id : x.tur === 'logo' ? x.b.anahtar : `on-${onTalepAnahtari(x.o)}`);
 // Logo'daki belgenin sebebi bilinmez; talep olunca belli olur.
 const sebebi = (x: TalepSatiri): Sebep | null => (x.tur === 'talep' ? talepSebebi(x.t) : x.tur === 'logo' ? null : x.o.kaynak);
@@ -315,7 +323,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   const toplu = durum === 'on' && cevir
     ? { eylemler: [{ anahtar: 'on-birlestir', baslik: 'Tek talepte birleştir', simge: 'layers' as const, ton: 'birincil' as const, yap: onBirlestir }] }
     : durum === 'satin' && birlestir
-      ? { eylemler: [{ anahtar: 'birlestir', baslik: 'Birleştir', simge: 'layers' as const, ton: 'birincil' as const, yap: talepBirlestir }], buyukSecim: true }
+      ? { eylemler: [{ anahtar: 'birlestir', baslik: 'Birleştir', simge: 'layers' as const, ton: 'birincil' as const, yap: talepBirlestir }], buyukSecim: true, secilmez: birlesmezSatir }
       : durum === 'logo-eksik' && malzemeYazar
         ? { eylemler: [{ anahtar: 'malzeme', baslik: 'Malzemeleri ekle', simge: 'box' as const, yap: malzemesiEklenecekYaz }], buyukSecim: true }
         : undefined;

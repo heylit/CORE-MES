@@ -385,6 +385,27 @@ describe('Tablo: canlı vurgu ve toplu işlem (kart 2092, kararlar 2081-21 ve 24
     expect(screen.queryByRole('toolbar')).toBeNull();
   });
 
+  it('secilmez: nedeni olan satırın kutusu kapalıdır, basınca neden ekrana gider; Tümünü seç onu atlar; sonradan seçilmez olan satır seçimden düşer', () => {
+    const yazdir = vi.fn();
+    const bildir = vi.fn();
+    const tablo = (neden: (s: Satir) => string | null) => <Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(s) => s.no}
+      toplu={{ eylemler: [{ anahtar: 'y', baslik: 'Yazdır', simge: 'printer', yap: yazdir }], secilmez: { neden, bildir } }} />;
+    const kutu = (ad: string) => screen.getByRole<HTMLInputElement>('checkbox', { name: ad });
+    const { rerender } = render(tablo((s) => (s.no === 2 ? 'Kapandı' : null)));
+    expect([kutu('Seç: A'), kutu('Seç: B. Kapandı')].map((x) => x.getAttribute('aria-disabled'))).toEqual([null, 'true']);
+    fireEvent.click(kutu('Seç: B. Kapandı'));
+    expect(bildir.mock.calls).toEqual([[SATIRLAR[1], 'Kapandı']]);
+    expect([kutu('Seç: B. Kapandı').checked, screen.queryByRole('toolbar')]).toEqual([false, null]);
+    expect(kutu('Seç: B. Kapandı').closest('td')?.title).toBe('Kapandı');
+    fireEvent.click(kutu('Tümünü seç'));
+    expect([kutu('Tümünü seç').checked, kutu('Tümünü seç').indeterminate, screen.getByRole('status').textContent]).toEqual([true, false, '1 seçili']);
+    fireEvent.click(screen.getByRole('button', { name: 'Yazdır' }));
+    expect(yazdir).toHaveBeenCalledWith([SATIRLAR[0]]);
+    rerender(tablo(() => 'Kapandı'));
+    expect(screen.queryByRole('toolbar'), 'seçiliyken seçilmez oldu').toBeNull();
+    expect(kutu('Tümünü seç').disabled).toBe(true);
+  });
+
   describe('5276: kart kipinde "Tümünü seç" seçim çubuğundadır', () => {
     afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
     const BES: Satir[] = [1, 2, 3, 4, 5].map((no) => ({ no, ad: `S${String(no)}`, adet: no }));
@@ -430,6 +451,17 @@ describe('Tablo: canlı vurgu ve toplu işlem (kart 2092, kararlar 2081-21 ve 24
       expect(tumu()!.textContent).toBe('Tümünü seç (5)');
       fireEvent.click(tumu()!);
       expect(secilenler()).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it('seçilmez satırı atlar: düğmedeki sayıya girmez, kalanların hepsi seçilince kapanır', () => {
+      kartKipi();
+      render(<Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={BES} satirAnahtari={(s) => s.no}
+        toplu={{ tumunuSec: true, secilmez: { neden: (s) => (s.no === 3 ? 'Kapandı' : null), bildir: () => undefined }, eylemler: [{ anahtar: 'y', baslik: 'Yazdır', simge: 'printer', yap }] }} />);
+      sec('S1');
+      expect(tumu()!.textContent).toBe('Tümünü seç (4)');
+      fireEvent.click(tumu()!);
+      expect(tumu()!.disabled).toBe(true);
+      expect(secilenler()).toEqual([1, 2, 4, 5]);
     });
 
     it('aynı adla iki denetim olmaz: kart kipinde yalnız çubuktaki düğme, tablo kipinde yalnız başlıktaki kutu', () => {
