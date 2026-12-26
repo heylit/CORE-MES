@@ -8,6 +8,7 @@ import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Sekmeler,
 import { useHarita } from '../../ortak/harita/veri.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { AdresArama } from './AdresArama.tsx';
+import { DigerSayfalar } from './DigerSayfalar.tsx';
 import { FirmaSecimi } from './FirmaSecimi.tsx';
 import { paketteki } from './arac-paneli.ts';
 import { bugun, NOKTA_TURLERI, NOKTA_TURU_ADI } from './bicim.ts';
@@ -233,7 +234,7 @@ export function Noktalar() {
               </form>
             </Kart>
           )}
-          <Kart baslik={`Noktalar · ${aktifler.length}`} sag={yetki.tanimYaz && !taslak ? <Dugme tur="birincil" simge="plus" onClick={() => formAc(bosTaslak())}>Yeni nokta</Dugme> : undefined}>
+          <Kart baslik={`Noktalar · ${aktifler.length}`} sag={<><DigerSayfalar />{yetki.tanimYaz && !taslak && <Dugme tur="birincil" simge="plus" onClick={() => formAc(bosTaslak())}>Yeni nokta</Dugme>}</>}>
             {fabrikaAyardan && <p className="tc-sevkiyat-ince">{FABRIKA_KONUMU_NOTU}</p>}
             {!fabrika && <p role="status"><Rozet ton="uyari">Fabrika yok</Rozet> Rotalar fabrikadan çıkar; önce fabrikayı tanımlayın.</p>}
             <Sekmeler etiket="Türe göre süz" sekmeler={suzgecler} secili={suzgec} sec={setSuzgec} />

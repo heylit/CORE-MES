@@ -56,7 +56,7 @@ for (const yazi of [100, 130]) {
     await ac('/sevkiyat/tum-isler');
     const bolum = page.getByRole('region', { name: 'Harita ve araçlar' });
     await expect(bolum.getByRole('button', { name: /ORN Uzun Adlı Büyük Kamyon · o gün görevde/ })).toBeVisible();
-    await expect(bolum.getByRole('button', { name: /^ORN Kamyonet/ })).toContainText('serviste');
+    await expect(bolum.getByRole('button', { name: /^ORN Kamyonet/ })).toContainText('Serviste');
     await temiz(page, 'araç kartları', '.tc-si-araclar, .tc-si-araclar > *, .tc-si-arac > *, .tc-si-bos > *');
     await bolum.getByRole('button', { name: /^ORN Kamyonet/ }).click();
     await expect(bolum.getByText(`${SERVISTE} · Muayenesi 5 gün sonra bitiyor · Bakım kilometresi geçmiş. Yeni iş verilmez, araç onaylanmaz.`)).toBeVisible();

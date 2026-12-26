@@ -267,6 +267,7 @@
 .tc-sevkiyat-baglanti-yazisi { display: inline-flex; align-items: center; min-height: var(--dokunma); color: var(--hazard-ink); }
 
 /* rota hesapla: numaralı bölümler, durak ekleme, günün seferlerinden başlama */
+.tc-sevkiyat-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-sevkiyat-sayfa-basligi { display: grid; gap: var(--b-1); }
 .tc-sevkiyat-sayfa-basligi h2 { font-size: var(--yazi-xl); }
 .tc-sevkiyat-bolum > h2, .tc-sevkiyat-bolum > header > h2 { display: flex; align-items: center; gap: var(--b-2); }

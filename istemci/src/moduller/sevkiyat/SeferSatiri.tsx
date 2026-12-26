@@ -65,6 +65,7 @@ export function SeferSatiri({ veri, arac, kapali, satirdaSonuc = false }: { veri
         <Dugme tur="birincil" simge="plus" disabled={engelli || engel !== null} yukleniyor={komut.isPending && komut.variables?.tur === 'yeni-sefer'} title={engel ?? 'Araç aynı gün yeniden çıkar; bu sefer kayıtta kalır'}
           onClick={() => { gonder({ tur: 'yeni-sefer', govde: { surum: veri.surum! } }, 'Yeni sefer açılamadı', `${arac.ad} için yeni sefer açıldı.`); }}>Yeni sefer</Dugme>
       )}
+      {dondu && veri.onaylandi === null && yetki.planYaz && veri.tarih >= bugun() && engel !== null && <small className="tc-sevkiyat-uyari" data-ton="uyari">{engel}. Yeni sefer açılmaz.</small>}
       {sefer !== null && !onayli && !isVar && yetki.planYaz && (
         <Dugme simge="x" disabled={engelli} title="Araç o gün bir daha çıkmayacaksa boş sefer silinir"
           onClick={() => { gonder({ tur: 'yeni-seferi-kaldir', govde: { surum: veri.surum! } }, 'Yeni sefer kaldırılamadı', `${arac.ad} yeni seferi kaldırıldı.`); }}>Yeni seferi kaldır</Dugme>

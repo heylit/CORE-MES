@@ -45,7 +45,7 @@ export function SevkiyatPlani() {
   const kip = adres.get('gorunum') === 'gun' || adres.has('tarih') ? 'gun' : 'hafta';
   return (
     <div className="tc-hf-sayfa">
-      <div className="tc-hf-ust">
+      <div className="tc-sevkiyat-ust">
         <div className="tc-hf-kip" role="group" aria-label="Görünüm">
           <Dugme simge="calendar" aria-pressed={kip === 'hafta'} onClick={() => setAdres({})}>Hafta</Dugme>
           <Dugme simge="route" aria-pressed={kip === 'gun'} onClick={() => setAdres({ gorunum: 'gun' })}>Gün</Dugme>

@@ -3,6 +3,7 @@ import { EN_COK_MADDE, MADDE_UZUNLUGU } from '#paylasilan/sevk-duragi.ts';
 import type { KontrolMaddesi } from '#paylasilan/sozlesme/sevkiyat-kontrol.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, useBildirim } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
+import { DigerSayfalar } from './DigerSayfalar.tsx';
 import { useKontrolMaddeleri, useKontrolMaddeleriKomutu } from './kontrol-listesi.ts';
 import { useYetki } from './veri.ts';
 import './sevkiyat.css';
@@ -16,7 +17,7 @@ export function KontrolMaddeleri() {
   const { maddeler } = sorgu.data;
   return (
     <div className="tc-sevkiyat">
-      <Kart baslik="Kontrol listesi" simge="clipboard-check">
+      <Kart baslik="Kontrol listesi" simge="clipboard-check" sag={<DigerSayfalar />}>
         <p className="tc-sevkiyat-ince">Araca yüklenen ya da firmanın kapıdan aldığı her giden malda bu maddeler sorulur. Listesi eksik kalan mal yine teslim edilir; eksik görünür. Kaliteye haber, Bildirim yönetimi’nde “Sevkiyat kontrol listesi eksik” açıldıysa gider. Yeni madde, kaydedildiği andan sonraki yüklemelerde ve yoldaki işlerde sorulur.</p>
         {/* Kaydedilen liste değişince form baştan kurulur. */}
         {yazar ? <MaddeFormu key={maddeler.map((m) => m.id).join(',')} maddeler={maddeler} />

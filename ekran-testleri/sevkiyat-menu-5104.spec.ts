@@ -17,6 +17,14 @@ for (const yazi of [100, 130]) {
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await page.getByRole('menuitem', { name: 'Araçlar' }).click();
     await expect(page).toHaveURL(/\/sevkiyat\/araclar$/);
+    // Şeritte olmayan sayfaların arasında da aynı menüyle geçilir.
+    for (const [ad, yol] of [['Noktalar', 'noktalar'], ['Kontrol listesi', 'kontrol-listesi'], ['Rota hesapla', 'tek-rota']] as const) {
+      await diger.click();
+      await page.getByRole('menuitem', { name: ad }).click();
+      await expect(page).toHaveURL(new RegExp(`/sevkiyat/${yol}$`));
+      await expect(diger).toBeVisible();
+      expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    }
     // Bildirimde ve kaydedilmiş bağlantıda kalan eski adres günün planını açar.
     await ac('/sevkiyat?tarih=2030-05-02');
     await expect(page).toHaveURL(/\/sevkiyat\/hafta\?tarih=2030-05-02$/);

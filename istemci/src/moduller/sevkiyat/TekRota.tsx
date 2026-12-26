@@ -10,6 +10,7 @@ import {
   AMAC_ADI, ARAC_TURLERI, ARAC_TURU_ADI, NOKTA_TURLERI, NOKTA_TURU_ADI, sayiMetni, tarihMetni, bugun, isaretli, kilometreMetni, paraMetni, saatMetni, sureMetni,
 } from './bicim.ts';
 import type { HaritaCizgisi, HaritaIsareti } from '../../ortak/harita/Harita.tsx';
+import { DigerSayfalar } from './DigerSayfalar.tsx';
 import { HaritaPaneli } from './HaritaPaneli.tsx';
 import { OncelikSecimi } from './OncelikSecimi.tsx';
 import { BaglantiKutusu, tekRotaAdresi } from './SurucuBaglantisi.tsx';
@@ -111,7 +112,7 @@ export function TekRota() {
       <div className="tc-sevkiyat-duzen">
         <div className="tc-sevkiyat-pano tc-sevkiyat-pano-tek">
           <header className="tc-sevkiyat-sayfa-basligi">
-            <h2>Rota hesapla</h2>
+            <div className="tc-sevkiyat-ust"><h2>Rota hesapla</h2><DigerSayfalar /></div>
             <p className="tc-sevkiyat-not">Tek bir sefer için durakları seçin; en iyi sıra, süre, km, maliyet ve en uygun çıkış saati hesaplanır. Günün planını değiştirmez.</p>
           </header>
           <dl className="tc-sevkiyat-secim-ozeti" aria-label="Seçimler">

@@ -6,7 +6,7 @@ import type { Konum } from '../../ortak/harita/Harita.tsx';
 import { useHarita } from '../../ortak/harita/veri.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { AracRotasi } from './AracRotasi.tsx';
-import { aracBekler, aracOnayliMi, aracOzeti, aracRenkleri, aracYukKisa, dagitmaKapali, gununAraclari, haritaKatmani, hepsiOnayliMi, kapaliAraclar, onaysizDolular, paketteki, seferMetni, YOLDAKI_VAR, yoldakiVar, yukuBilinmeyenMetni } from './arac-paneli.ts';
+import { aracBekler, aracOnayliMi, aracOzeti, aracRenkleri, aracYukKisa, dagitmaKapali, gununAraclari, haritaKatmani, hepsiOnayliMi, ilkHarfiBuyuk, kapaliAraclar, onaysizDolular, paketteki, seferMetni, YOLDAKI_VAR, yoldakiVar, yukuBilinmeyenMetni } from './arac-paneli.ts';
 import { rotaKilometresi, saatMetni } from './bicim.ts';
 import { HaritaPaneli } from './HaritaPaneli.tsx';
 import { durumRozeti, gununIsi, isTuru, parcaAdi } from './isler.ts';
@@ -130,7 +130,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
               {rota?.dondu ? <Rozet ton="pasif" gorunum="cizgi">Döndü</Rozet> : rota?.yolaCikis != null ? <Rozet ton="tamam" gorunum="cizgi">Yolda</Rozet> : aracOnayliMi(veri, a.id) ? <Rozet ton="tamam" gorunum="cizgi">Onaylı</Rozet> : o.uyari > 0 ? <Rozet ton={o.engel ? 'hata' : 'uyari'} gorunum="cizgi">{o.uyari} {o.engel ? 'engel' : 'uyarı'}</Rozet> : <Rozet ton="bilgi" gorunum="cizgi">Taslak</Rozet>}
               <Simge ad="next" boyut="k" />
               <small className="tc-si-arac-ozet">
-                {kapali.has(a.id) && <><b className="tc-si-soforsuz">{kapali.get(a.id)}</b> · </>}{rota?.sofor == null && <><b className="tc-si-soforsuz">Şoför yok</b> · </>}{seferMetni(rota?.seferNo) !== null && `${seferMetni(rota?.seferNo)!} · `}{o.durak} durak{h === null ? '' : ` · ${rotaKilometresi(h)} · dönüş ${saatMetni(h.donus)}`}<span className="tc-si-arac-yuk"> · <span {...(o.asiyor ? { 'data-gec': true } : {})}>{aracYukKisa(o, a.kapasiteKilogram)}</span></span>
+                {kapali.has(a.id) && <><b className="tc-si-soforsuz">{ilkHarfiBuyuk(kapali.get(a.id)!)}</b> · </>}{rota?.sofor == null && <><b className="tc-si-soforsuz">Şoför yok</b> · </>}{seferMetni(rota?.seferNo) !== null && `${seferMetni(rota?.seferNo)!} · `}{o.durak} durak{h === null ? '' : ` · ${rotaKilometresi(h)} · dönüş ${saatMetni(h.donus)}`}<span className="tc-si-arac-yuk"> · <span {...(o.asiyor ? { 'data-gec': true } : {})}>{aracYukKisa(o, a.kapasiteKilogram)}</span></span>
               </small>
             </button>
           );
