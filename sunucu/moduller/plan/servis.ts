@@ -54,7 +54,7 @@ import { hedefMotorAyari, taslagiGuncelSurumeBagla, taslakKuraliYaz } from './mo
 import * as s from './sorgular.ts';
 import { onayDefterSatiri } from './degisiklik-defteri-kurallar.ts';
 import { degisimler, emirBitisleri } from './olcum-kurallar.ts';
-import { emirDonusu, emrinBitisi, kayitGerekir, plandakiDisIsler, sondakiDonus, type DonusKaydi } from './fason-donusu-kurallar.ts';
+import { emirDonusu, emrinBitisi, kayitGerekir, plandakiDisIsler, plandaSurenler, sondakiDonus, type DonusKaydi } from './fason-donusu-kurallar.ts';
 import type { BolmeParcasi, DegisiklikSatiri, Hedef, ParcaSatiri, YerlesimSatiri } from './sorgular.ts';
 import type { PlanBenzetimi } from './plan-girdisi.ts';
 
@@ -549,12 +549,15 @@ export const emirDonusleri = (g: { sonlar: readonly EmirSonu[]; kayitlar: Readon
 // Çalışma planının dönüşleri taslağa yazılır; taslağın yerleşimleri yazıldıktan sonra çağrılır. Dönüş: emir no -> Kokpit'in ve bu taslağın
 // canlıda sayacağı dönüş.
 export async function plandanDonusYaz(
-  db: Db, senaryoId: number, plan: Parameters<typeof plandakiDisIsler>[0], ani: (saat: number) => number, simdi: number,
+  db: Db, senaryoId: number, plan: Parameters<typeof plandakiDisIsler>[0], ani: (saat: number) => number, simdi: number, calisanlar: ReadonlySet<string>,
 ): Promise<Map<string, { kokpit: number; canli: number | null }>> {
   const sonlar = await emirSonlariOku(db, true);
   const sonuc = new Map<string, { kokpit: number; canli: number | null }>();
   const isler = plandakiDisIsler(plan), { fasonGun } = (await hedefMotorAyari(db, senaryoId)).degerler;
   const bitis = new Map((await s.yerlesimler(db, senaryoId)).map((y) => [y.isEmriId, y.bitis.getTime()]));
+  // Süren işin taslaktaki yeri önceki plandan kalmıştır (yazım ona dokunmaz), canlıya alınınca kalanına göre yenilenir: bitişi plandan okunur.
+  const surenler = plandaSurenler(plan, calisanlar);
+  for (const x of sonlar) for (const a of x.adimlar) { const C = surenler.get(`${x.emirNo}|${String(a.opNo)}`); if (C !== undefined) bitis.set(a.id, ani(C)); }
   const bitisi = (id: number) => bitis.get(id) ?? null;
   const plandaki = sonlar.flatMap((x) => {
     const son = isler.get(`${x.emirNo}|${String(x.opNo)}`);
