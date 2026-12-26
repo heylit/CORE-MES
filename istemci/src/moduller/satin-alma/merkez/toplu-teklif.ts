@@ -9,13 +9,13 @@ import { kayitsizMi, teklifFirmasi } from "./teklif-listesi.ts";
 export interface TopluSutun {
   qid: string | null; supplierId: string; newName: string; currency: Currency; fxRate: number | null; date: string; validUntil: string;
   discountPct: number; payDays: number; advancePct: number; leadDays: number | null; warrantyMonths: number | null; deliveryTerm: string;
-  deliveryIncluded: boolean; shipping: number; otherCost: number; compliant: boolean; note: string; prices: Record<string, number>;
+  deliveryIncluded: boolean; shipping: number; otherCost: number; thirdPartyCost: number | null; compliant: boolean; note: string; prices: Record<string, number>;
   tiers?: Record<string, PriceTier[]>; minQty?: Record<string, number | null>;
   /** 3404: PDF tekliften okunduysa PDF; kayıtta teklifin eki olur. */
   pdf?: { ozet: string; ad: string };
 }
 /** Sütunun ticari şart alanları; sayı alanında eksi olmaz, yüzde 0-100 arasıdır (sunucu da reddeder). */
-export const SAYI_ALANLARI = ["fxRate", "discountPct", "payDays", "advancePct", "leadDays", "warrantyMonths", "shipping", "otherCost"] as const;
+export const SAYI_ALANLARI = ["fxRate", "discountPct", "payDays", "advancePct", "leadDays", "warrantyMonths", "shipping", "otherCost", "thirdPartyCost"] as const;
 export type SayiAlani = (typeof SAYI_ALANLARI)[number];
 const YUZDE_ALANLARI: readonly SayiAlani[] = ["discountPct", "advancePct"];
 
@@ -26,10 +26,16 @@ export const GIRIS_ALANLARI: readonly (readonly [GirisAlani, string, GirisTuru])
   ["currency", "Para birimi", "para"], ["fxRate", "Teklif günü kuru", "sayi"], ["discountPct", "İskonto %", "sayi"],
   ["payDays", "Vade (gün)", "gun"], ["advancePct", "Avans %", "sayi"], ["leadDays", "Termin (gün)", "gun"],
   ["deliveryTerm", "Teslim şekli", "teslim"], ["deliveryIncluded", "Nakliye fiyata dahil", "evet"], ["shipping", "Nakliye bedeli", "sayi"],
-  ["otherCost", "Diğer masraflar", "sayi"], ["warrantyMonths", "Garanti (ay)", "gun"], ["date", "Teklif tarihi", "tarih"],
+  ["otherCost", "Tedarikçiye ödenen masraf", "sayi"], ["thirdPartyCost", "Başkasına ödenen masraf", "sayi"], ["warrantyMonths", "Garanti (ay)", "gun"], ["date", "Teklif tarihi", "tarih"],
   ["validUntil", "Geçerlilik", "tarih"], ["compliant", "Teknik şartlara uygun", "evet"], ["note", "Not", "metin"],
 ];
-/** Girilen metin alana yazılır: boş sayı, boş olabilen alanda (kur, termin, garanti) boş, ötekinde 0; gün tam sayıdır. */
+/** Kutusu boş bırakılınca 0 değil boş kalan sayı alanları. */
+export const BOS_KALAN_ALANLAR: readonly string[] = ["leadDays", "warrantyMonths", "fxRate", "thirdPartyCost"];
+/** Başkasına ödenen masrafın kaydı. Kutu boşsa 0'dır (yok); yalnız kime ödendiği bilinmeyen eski kayıtta, tedarikçi kutusuna da
+ *  dokunulmadıysa boş kalır: açıp kaydetmek eski tekliften tek kuruş oynatmaz. */
+export const baskasininMasrafi = (eski: Pick<Quote, "otherCost" | "thirdPartyCost"> | undefined, tedarikciye: number, kutu: number | null): number | null =>
+  kutu ?? (eski && !isNum(eski.thirdPartyCost) && (eski.otherCost || 0) === tedarikciye ? null : 0);
+/** Girilen metin alana yazılır: boş sayı, boş olabilen alanda (kur, termin, garanti, başkasına ödenen masraf) boş, ötekinde 0; gün tam sayıdır. */
 export function alanaYaz(c: TopluSutun, alan: GirisAlani, deger: string | boolean, sayi: (m: string) => number | null): void {
   const t = GIRIS_ALANLARI.find((x) => x[0] === alan)?.[2];
   const cc = c as unknown as Record<string, unknown>;
@@ -37,17 +43,17 @@ export function alanaYaz(c: TopluSutun, alan: GirisAlani, deger: string | boolea
   const m = String(deger);
   if (t !== "sayi" && t !== "gun") { cc[alan] = m; return; }
   const v = sayi(m);
-  cc[alan] = v === null ? (alan === "leadDays" || alan === "warrantyMonths" || alan === "fxRate" ? null : 0) : t === "gun" ? Math.round(v) : v;
+  cc[alan] = v === null ? (BOS_KALAN_ALANLAR.includes(alan) ? null : 0) : t === "gun" ? Math.round(v) : v;
 }
 export function topluBos(set: Settings, supplierId = ""): TopluSutun {
-  return { qid: null, supplierId, newName: "", currency: "TRY", fxRate: null, date: todayStr(), validUntil: addDays(todayStr(), set.validityDays), discountPct: 0, payDays: 0, advancePct: 0, leadDays: null, warrantyMonths: null, deliveryTerm: DELIVERY[0] ?? "", deliveryIncluded: true, shipping: 0, otherCost: 0, compliant: true, note: "", prices: {} };
+  return { qid: null, supplierId, newName: "", currency: "TRY", fxRate: null, date: todayStr(), validUntil: addDays(todayStr(), set.validityDays), discountPct: 0, payDays: 0, advancePct: 0, leadDays: null, warrantyMonths: null, deliveryTerm: DELIVERY[0] ?? "", deliveryIncluded: true, shipping: 0, otherCost: 0, thirdPartyCost: 0, compliant: true, note: "", prices: {} };
 }
 /** Kayıtlı teklifin sütunu (sipariş adımında doğan teklif dışarıda kalır; onu yalnız sipariş değiştirir). */
 // Kayıtlı olmayan tedarikçinin teklifi (firmasız, adıyla) "__new" sütunu olarak açılır; ad sütunda kalır, kayıtta yeniden yazılır (4532).
 export function tekliftenSutun(q: Quote, set: Settings): TopluSutun {
   const c = clone(q);
   const kayitsiz = !q.supplierId;
-  return Object.assign(topluBos(set, q.supplierId), c, { qid: q.id, supplierId: kayitsiz ? "__new" : q.supplierId, newName: kayitsiz ? q.supplierName ?? "" : "", prices: { ...q.prices } });
+  return Object.assign(topluBos(set, q.supplierId), c, { qid: q.id, supplierId: kayitsiz ? "__new" : q.supplierId, newName: kayitsiz ? q.supplierName ?? "" : "", thirdPartyCost: q.thirdPartyCost ?? null, prices: { ...q.prices } });
 }
 /** Teklif tablosunun giriş kipi: verilen tedarikçi sırasıyla, teklifi olanın kayıtlı teklifi, olmayanın boş sütunu. Anahtar teklif tablosununkidir
  *  (kayıtsız tedarikçide "ad:<ad>"); teklifi olmayan kayıtsız tedarikçinin sütunu `kayitsizAdi` ile açılır. */
@@ -121,7 +127,7 @@ export function kayitHatasi(cols: readonly TopluSutun[], set: Settings): TopluHa
   return null;
 }
 
-const SART_ALANLARI = ["supplierId", "date", "validUntil", "currency", "discountPct", "shipping", "otherCost", "deliveryTerm", "deliveryIncluded", "leadDays", "payDays", "advancePct", "warrantyMonths", "compliant", "note"] as const;
+const SART_ALANLARI = ["supplierId", "date", "validUntil", "currency", "discountPct", "shipping", "otherCost", "thirdPartyCost", "deliveryTerm", "deliveryIncluded", "leadDays", "payDays", "advancePct", "warrantyMonths", "compliant", "note"] as const;
 const esit = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /** Sütunun taşıdığı alanlarda kayıtlı tekliften fark var mı (kur, kaydedilecek kurla karşılaştırılır; TL teklifte 1 ile boş aynıdır). */
 function teklifDegisti(old: Quote, q: Quote, set: Settings): boolean {
@@ -148,6 +154,7 @@ export function topluKayit(r: PurchaseRequest, cols: readonly TopluSutun[], set:
       id: c.qid || uid(), supplierId: supId, supplierName: firmaAdi(supId) || c.newName.trim(), date: c.date || todayStr(), validUntil: c.validUntil || "",
       currency: c.currency, fxRate: kaydedilecekKur(c.currency, c.fxRate, set, c.date || todayStr()),
       prices: { ...c.prices }, discountPct: c.discountPct || 0, shipping: c.shipping || 0, otherCost: c.otherCost || 0,
+      thirdPartyCost: baskasininMasrafi(n.quotes.find((x) => x.id === c.qid), c.otherCost || 0, c.thirdPartyCost),
       deliveryTerm: c.deliveryTerm || "", deliveryIncluded: !!c.deliveryIncluded, leadDays: c.leadDays, payDays: c.payDays || 0, advancePct: c.advancePct || 0,
       warrantyMonths: c.warrantyMonths, compliant: c.compliant !== false, note: c.note || "",
       ...(c.tiers ? { tiers: basamakTemiz(c.tiers) } : {}),

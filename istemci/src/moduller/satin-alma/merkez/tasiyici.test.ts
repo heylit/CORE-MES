@@ -25,10 +25,10 @@ const TALEP: Talep = {
   teklifIstekleri: [{ firmaId: 3, gonderim: '2026-10-01', sonTarih: '2026-10-04' }, { firmaId: 4, gonderim: '2026-10-01', sonTarih: null }],
   teklifler: [
     { id: QA, firmaId: 3, tedarikciAdi: 'Deneme A', teklifTarihi: '2026-10-05', gecerlilik: '2026-10-20', paraBirimi: 'USD', kur: '41.25', iskontoYuzdesi: '2.5',
-      nakliye: '450', digerMasraf: '12.75', teslimSekli: 'Fabrikamıza teslim', nakliyeDahil: false, terminGun: 7, vadeGun: 60, avansYuzdesi: '30', garantiAy: 12,
+      nakliye: '450', digerMasraf: '12.75', baskaMasraf: '120.5', teslimSekli: 'Fabrikamıza teslim', nakliyeDahil: false, terminGun: 7, vadeGun: 60, avansYuzdesi: '30', garantiAy: 12,
       teknikUygun: true, notlar: 'n', ilkToplam: '1200', revizyon: 1, kaynak: 'teklif', fiyatlar: [{ kalemId: K1, birimFiyat: '10.5' }, { kalemId: K2, birimFiyat: '7.125' }] },
     { id: QB, firmaId: 4, tedarikciAdi: 'Deneme B', teklifTarihi: '2026-10-06', gecerlilik: null, paraBirimi: 'TRY', kur: null, iskontoYuzdesi: '0',
-      nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: null, vadeGun: 0, avansYuzdesi: '0', garantiAy: null,
+      nakliye: '0', digerMasraf: '0', baskaMasraf: null, teslimSekli: '', nakliyeDahil: true, terminGun: null, vadeGun: 0, avansYuzdesi: '0', garantiAy: null,
       teknikUygun: false, notlar: '', ilkToplam: null, revizyon: 0, kaynak: 'teklif', fiyatlar: [{ kalemId: K1, birimFiyat: '420' }] },
   ],
   karar: {

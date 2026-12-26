@@ -30,15 +30,17 @@ const SART_GIRISLERI: Readonly<Record<string, readonly SartGirisi[]>> = {
   'toplam-tl': [{ alan: 'fxRate', ad: 'Teklif günü kuru', girdi: 'sayi', kisa: 'teklif günü kuru' }],
   iskonto: [{ alan: 'discountPct', ad: 'İskonto %', girdi: 'sayi', kisa: '%' }],
   nakliye: [{ alan: 'deliveryIncluded', ad: 'Nakliye fiyata dahil', girdi: 'evet', kisa: '' }, { alan: 'shipping', ad: 'Nakliye bedeli', girdi: 'sayi', kisa: 'nakliye' },
-    { alan: 'otherCost', ad: 'Diğer masraflar', girdi: 'sayi', kisa: 'diğer masraflar' }],
+    { alan: 'otherCost', ad: 'Tedarikçiye ödenen masraf', girdi: 'sayi', kisa: 'tedarikçiye masraf' }, { alan: 'thirdPartyCost', ad: 'Başkasına ödenen masraf', girdi: 'sayi', kisa: 'başkasına masraf' }],
   garanti: [{ alan: 'warrantyMonths', ad: 'Garanti (ay)', girdi: 'gun', kisa: 'ay' }],
   gecerlilik: [{ alan: 'date', ad: 'Teklif tarihi', girdi: 'tarih', kisa: 'teklif tarihi' }, { alan: 'validUntil', ad: 'Geçerlilik', girdi: 'tarih', kisa: 'geçerlilik' }],
   uygun: [{ alan: 'compliant', ad: 'Teknik şartlara uygun', girdi: 'evet', kisa: '' }],
   not: [{ alan: 'note', ad: 'Not', girdi: 'metin', kisa: '' }],
 };
-/** Satırda girilen alanlar; hesaplanan satırda (toplam, son alış, geçmiş teslimat, proforma) boş. Kur yalnız döviz teklifinde sorulur. */
+const TUTAR_ALANLARI: readonly SartAlani[] = ['shipping', 'otherCost', 'thirdPartyCost'];
+/** Satırda girilen alanlar; hesaplanan satırda (toplam, son alış, geçmiş teslimat, proforma) boş. Kur yalnız döviz teklifinde sorulur;
+ *  tutar kutusunun yanında teklifin para birimi yazar. */
 export const sartGirisleri = (sart: string, paraBirimi: string): readonly SartGirisi[] =>
-  (SART_GIRISLERI[sart] ?? []).filter((x) => x.alan !== 'fxRate' || paraBirimi !== 'TRY');
+  (SART_GIRISLERI[sart] ?? []).filter((x) => x.alan !== 'fxRate' || paraBirimi !== 'TRY').map((x) => (TUTAR_ALANLARI.includes(x.alan) ? { ...x, kisa: `${x.kisa}, ${paraBirimi}` } : x));
 /** Hata alanı girişte görünür satırda mı (fiyat ve basamak kalem satırındadır; "tarih" teslim tarihidir). */
 export const girisAlaniGorunur = (alan: string): boolean => ['fiyat', 'basamak', 'tarih', 'currency'].includes(alan)
   || GORUNUR_SARTLAR.some((a) => (SART_GIRISLERI[a] ?? []).some((x) => x.alan === alan));
