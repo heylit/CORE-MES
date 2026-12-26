@@ -3,6 +3,7 @@
 .tc-tablo .tc-tablo-sec { width: var(--dokunma); padding-right: 0; }
 /* Tarayıcının kutuya verdiği dış boşluk sıfır: telefonda 44 px kutu 44 px hücreye tam sığar, başlıktaki "Tümünü seç" kırpılmaz (4224). */
 .tc-tablo-sec input { width: var(--b-5); height: var(--b-5); margin: 0; accent-color: var(--hazard); cursor: pointer; }
+.tc-tablo-sec input:is(:disabled, [aria-disabled="true"]) { opacity: .4; cursor: not-allowed; }
 @media (max-width: 767px) {
   .tc-tablo-kap[data-buyuk-secim] .tc-tablo-sec input { width: var(--dokunma); height: var(--dokunma); }
 }

@@ -170,8 +170,9 @@ interface Ozellikler<S> {
   // Verilince satırlar seçilebilir ve seçim olunca tablonun altında toplu işlem çubuğu çıkar (kart 2092, karar 2081-24).
   // Hangi listede hangi eylemin olacağı bağlamada kararlaştırılır. Etki kapatıldıysa seçim sütunu çizilmez.
   // `buyukSecim`: telefonda seçim kutusu dokunma boyunda (44 px); yalnız açan ekranda, varsayılan kapalı.
-  // `secilmez`: işlemin zaten geri çevireceği satırın nedeni. Neden dolu satırın kutusu kapalıdır, nedenini söyler; "Tümünü seç" onu atlar.
-  toplu?: { eylemler: readonly TopluEylem<S>[]; buyukSecim?: boolean; secilmez?: (satir: S) => string | null };
+  // `secilmez`: işlemin zaten geri çevireceği satır. `neden` dolu satırın kutusu kapalıdır, "Tümünü seç" onu atlar; kutuya basılınca `bildir`
+  // çağrılır, nedeni ekran gösterir (telefonda üstüne gelme yoktur).
+  toplu?: { eylemler: readonly TopluEylem<S>[]; buyukSecim?: boolean; secilmez?: { neden: (satir: S) => string | null; bildir: (satir: S, neden: string) => void } };
   // 'kaydir': sığmayan tablo kart kipine geçmez, kendi kabında yalnız yana kayar; dikeyde sayfayla kayar, başlık görünen alanın
   // üstünde, `sabit` sütunlar yanlarda kalır (4802). Çok sütunlu izleme listeleri içindir. Verilmezse uyarlanır (sığmayınca kart kipi).
   // 'kayit': kayıt listesi. Geniş ekranda 'kaydir' gibi, telefonda her zaman karttır (kart 3676); matris ve rapor tabloları 'kaydir' kalır.
@@ -674,7 +675,7 @@ export function Tablo<S>({
     }
   }, [satirlar]);
 
-  const secilmez = toplu?.secilmez;
+  const secilmez = toplu?.secilmez?.neden;
   // Listede artık olmayan ya da seçilemez olan satır seçimden düşer (sayfa değişti, kayıt silindi, durumu değişti).
   useEffect(() => {
     seciliYaz((onceki) => {
@@ -936,10 +937,12 @@ export function Tablo<S>({
               {topluAcik && (
                 <td className="tc-tablo-sec" data-baslik="Seç" title={secilmez?.(satir) ?? undefined} onClick={(o) => { o.stopPropagation(); }}>
                   <input
-                    type="checkbox" disabled={(secilmez?.(satir) ?? null) !== null}
+                    type="checkbox" aria-disabled={(secilmez?.(satir) ?? null) !== null || undefined}
                     aria-label={[`Seç: ${satirAdi(sutunlar[0], satir, anahtar(satir))}`, secilmez?.(satir)].filter(Boolean).join('. ')}
                     checked={secili.has(anahtar(satir))}
                     onChange={(o) => {
+                      const neden = secilmez?.(satir) ?? null;
+                      if (neden !== null) { toplu?.secilmez?.bildir(satir, neden); return; }
                       const k = anahtar(satir);
                       const acik = o.target.checked;
                       seciliYaz((onceki) => { const y = new Set(onceki); if (acik) y.add(k); else y.delete(k); return y; });
