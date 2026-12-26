@@ -437,3 +437,49 @@ export const ISARET_YAZANIN = 'Yalnız işareti koyan değiştirir ya da siler.'
 export const CIZIM_ISARETLI = 'Bu çizimde işaret var; önce işaretleri silin.';
 export const isaretYazilirMi = (durum: ToplantiDurumu): boolean => notYazilirMi(durum);
 export const isaretDegistirirMi = (durum: ToplantiDurumu, yazanKisiId: number, kisiId: number): boolean => notDegistirirMi(durum, yazanKisiId, kisiId);
+
+// TOP-34 (4129-5, KARAR 4129 md1 a): toplantı yapıldı denince her bağlı çizimin işaretli kopyası Ortak Dosyalar'a, toplantının kaydının
+// klasörüne sistemce yazılır. Kopyayı yazmak toplantilar.yaz ve çizim okuma işlemi ister; yalnız yapılmış toplantıda (açıkken işaret
+// değişebilir, iptalde tutanak yoktur). Dosya adı çizim, madde, tarih ve başlıktır: aynı çizim yeniden yazılınca yeni sürüm olur.
+export const KOPYA_ACIK = 'İşaretli kopya toplantı yapıldı olunca yazılır.';
+export const kopyaYazilirMi = (durum: ToplantiDurumu): boolean => durum === 'yapildi';
+const dosyaAdiParcasi = (s: string): string => s.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+// Kopya toplantının ana kaydının klasörüne gider (KARAR 4129 md1 a; ana kayıt 4142 ilgili listesinin başıdır). Ortak Dosyalar'da
+// klasörü açılan kayıt RFQ, sipariş, proje ya da firmadır; ana kaydı üretim emri, malzeme olan ya da serbest konulu toplantı kök yoluna yazar.
+export type KopyaKaydi = { tur: 'rfq' | 'siparis' | 'proje' | 'firma'; id: number } | null;
+const KLASORLU_TURLER: readonly IlgiliKayitTuru[] = ['rfq', 'siparis', 'proje', 'firma'];
+export function kopyaKaydi(ilgililer: readonly { ana: boolean; tur: IlgiliKayitTuru; kayitId: number }[]): KopyaKaydi {
+  const ana = ilgililer.find((i) => i.ana);
+  if (ana === undefined || !KLASORLU_TURLER.includes(ana.tur)) return null;
+  return { tur: ana.tur as 'rfq' | 'siparis' | 'proje' | 'firma', id: ana.kayitId };
+}
+// Ad çizimle başlar: klasörün adı zaten tarih ve başlıktır, dar listede kesilen adın başı çizimi söylemelidir. Ortak Dosyalar uzantı
+// dahil 120 harf alır: revizyon, madde, tarih ve ayırıcı hep kalır, artan yeri çizim adı ile başlık paylaşır. Başlık kısaysa
+// çizim adı onun yerini de kullanır; yer yetmezse çizim adına beşte üçü düşer (başlık klasörün adında da vardır).
+type KopyaCizimi = { id: number; gundemSira: number | null; ad: string; revKodu: string | null; dosyaTuru: string };
+const AZAMI_KOPYA_ADI = 120;
+// Harf bölünmeden (yüzey çifti) en çok n birim.
+function kes(s: string, n: number): string {
+  let kalan = '';
+  for (const h of s) { if (kalan.length + h.length > n) break; kalan += h; }
+  return kalan.trim();
+}
+function kopyaAdi(t: { gun: string; baslik: string }, c: KopyaCizimi, no: string): string {
+  const madde = c.gundemSira === null ? 'Genel' : `Madde ${String(c.gundemSira)}`;
+  const rev = c.revKodu === null ? '' : ` Rev ${dosyaAdiParcasi(c.revKodu)}`;
+  const orta = `${c.dosyaTuru === 'pdf' ? '' : ' 3B'}${no}${rev} - ${madde} - ${t.gun} `;
+  const son = ' (işaretli).pdf';
+  const ad = dosyaAdiParcasi(c.ad), baslik = dosyaAdiParcasi(t.baslik);
+  const yer = AZAMI_KOPYA_ADI - orta.length - son.length;
+  const cizim = kes(ad, Math.max(Math.ceil(yer * 0.6), yer - baslik.length));
+  return `${cizim}${orta}${kes(baslik, yer - cizim.length)}${son}`;
+}
+// Aynı parçanın PDF'i ile 3B modeli aynı adı taşıyabilir: model "3B" ile ayrılır. Aynı türde iki belge de aynı adlıysa çizim numarası
+// eklenir; aynı dosya adı Ortak Dosyalar'da yeni sürüm sayılır ve biri ötekinin altında kalırdı. Karşılaştırma klasörün ad
+// kuralından gevşektir: fazla numara zararsızdır, çakışma değildir.
+const kopyaAnahtari = (ad: string): string => ad.toLocaleLowerCase('tr-TR').replaceAll('ı', 'i').normalize('NFKD').replace(/\p{M}/gu, '');
+export function kopyaDosyaAdi(t: { gun: string; baslik: string }, c: KopyaCizimi, cizimler: readonly KopyaCizimi[]): string {
+  const ad = kopyaAdi(t, c, '');
+  const esi = cizimler.some((x) => x.id !== c.id && kopyaAnahtari(kopyaAdi(t, x, '')) === kopyaAnahtari(ad));
+  return esi ? kopyaAdi(t, c, ` (${String(c.id)})`) : ad;
+}
