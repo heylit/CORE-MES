@@ -26,7 +26,7 @@ describe('plan (gerçek PostgreSQL): firmasız fason adımın süresi motor ayar
 });
 
 // Emri açılmamış iş (emir önizlemesi, Hızlı dene: acil sipariş) rotadan kurulur; rotadaki terminsiz fason adım da ayarın süresini bekletir.
-// Sunucu motoru rotadaki fasonu kendisi kurar (emirler.js fasonlariAdimaCevir); planın beklemesi motorsuz yazımda (elle bölünen iş) geçer.
+// Sunucu motoru rotadaki fasonu kendisi kurar (girdi.js rrCevir); planın beklemesi motorsuz yazımda (elle bölünen iş) geçer.
 // Ayar 7'den farklıdır ki sabit 7 gün ayırt edilsin; 14 günlük ufka sığar.
 describe('plan (gerçek PostgreSQL): rotadan kurulan işte terminsiz fason motor ayarından (3382)', () => {
   const o = planTestOrtami();

@@ -254,6 +254,8 @@ export const durumEmirYeriSemasi = z.object({
   tahminGun: z.number().positive().optional(), fasonSiparis: durumFasonSiparisSemasi.optional(),
   // 4362: dış kontrol adımı (plan motoru fason gibi gün beklemesi kurar; terminGun bekleme günü) ve beklemesinin başlangıcından geçen gün.
   kontrolDisi: z.literal(true).optional(), gecenGun: z.number().nonnegative().optional(),
+  // 5186: gönderilmiş, dönmemiş fason adımın gidişi; plan motoru süreyi bundan sayar, yeni çıkış beklemez. Gönderilmemişse alan yok.
+  gidis: zamanSemasi.optional(),
   // 4366 a: emirdeki adımdan sonraki bekleme (dk; null = yok). Rotadakinden ayrıysa plan emrinkini kullanır; alan yoksa rotanınki.
   bekleme: z.number().positive().nullable().optional(),
 });

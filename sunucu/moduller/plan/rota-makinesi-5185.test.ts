@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { MOTOR_AYARI_VARSAYILAN } from '#paylasilan/sozlesme/plan.ts';
 import { calismayaMotorAyari } from './motor-ayari-kurallar.ts';
-import { planGirdisi } from './plan-girdisi.ts';
+import { cozumGirdisi, planGirdisi } from './plan-girdisi.ts';
 import { motorYukle } from './plan-motoru.ts';
 
 // 5185: rotada makinesi seçili adım. İstasyon 10'da 100, 101, 102; istasyon 20'de 200, 201 numaralı makineler. Veriler uydurmadır.
@@ -36,13 +36,13 @@ const girdi = (a: Ayar) => {
     surum: 2, D: a.onceki ?? bos, rrSavedAt: 5, dataVer: 1, kisitSurum: 2, down: [], ekMesai: [], locks: {}, gercek: {}, w: { famK: 0.3, mat: 'sert', dondurma: 0, rule: 'edd' },
     param: { tampon: false, tamponZ: 0, acilPay: 0 }, kapali: ['personel'], olaylar: [], plan: null, ...a.ek,
   };
-  const g = planGirdisi({ calisma: calismayaMotorAyari(calisma, MOTOR_AYARI_VARSAYILAN), kayit, kaynak, bugun: '2026-10-19' });
-  assert.ok(g);
-  return g;
+  return { calisma: calismayaMotorAyari(calisma, MOTOR_AYARI_VARSAYILAN), kayit, kaynak, bugun: '2026-10-19' };
 };
 type Yer = { m: string; S: number; C: number; su: number; run: number };
 const planla = (a: Ayar) => {
-  const m = motorYukle(), g = girdi(a), st = g.st;
+  const m = motorYukle(), g = planGirdisi(girdi(a));
+  assert.ok(g);
+  const st = g.st;
   if (a.gercek) Object.assign(st.gercek as Record<string, unknown>, a.gercek);
   if (a.down) (st.down as unknown[]).push(...a.down.map((d, i) => ({ id: `d-${String(i)}`, neden: 'ariza', ...d })));
   const cx = m.compile(m.stHazirla(st)) as { ops: { id: string; c: { m: string }[]; elleAday?: { m: string }[] }[] };
@@ -94,6 +94,13 @@ describe('plan motoru: makinesi rotada seçili adım (5185)', () => {
     assert.deepEqual([y.adaylar, y.elle], [['200', '201', '100'], ['101', '102']]);
     const ayni = planla({ machineId: '100', emirYeri: { stationId: '10', setup: 0, cycle: 15 } });
     assert.deepEqual([ayni.adaylar, ayni.elle], [['100'], ['101', '102']], 'yalnız süresi değişen emir makinesini korur');
+  });
+  test('canlıya yazan kuyruk yolunda da yalnız süresi değişen emir makinesini korur', () => {
+    const { bugun: _, ...x } = girdi({ machineId: '100', emirYeri: { stationId: '10', setup: 0, cycle: 15 } });
+    const g = cozumGirdisi({ ...x, istek: { simdi: '2026-10-19T05:00:00Z', kuyruklar: [{ makineId: 100, anahtarlar: ['E-1|10'] }], sabitler: [], calisanlar: [] } });
+    assert.ok(g);
+    const m = motorYukle(), o = (m.compile(m.stHazirla(g.st)) as { ops: { c: { m: string }[]; elleAday?: { m: string }[] }[] }).ops[0]!;
+    assert.deepEqual([[...o.c].map((c) => c.m), [...(o.elleAday ?? [])].map((c) => c.m)], [['100'], ['101', '102']]);
   });
   test('rotada seçim değişince kayıtlı çalışmanın adayları yenilenir', () => {
     const eski = planla({ machineId: '100' }).D, yeni = planla({ machineId: '101', onceki: eski });

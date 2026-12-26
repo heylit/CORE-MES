@@ -2166,7 +2166,7 @@ export async function kuyruklariYaz(db: Db, k: Kullanici, g: KuyrukYazGovdesi): 
 // Çalışmanın canlıya koyduğu kilit çalışmayla değişir: kilidi kaldırılan, taşınan ya da bölünen işin eski kilidi yazımdan önce düşer, iş
 // kilitsiz gibi yazılır (hâlâ kilitliyse yeni yerinde yeniden kilitlenir). Yeri değişmeyen kilide (saati geçtiği için motorun
 // ileri koyduğu dahil) ve taslakta konmuş kilide dokunulmaz.
-async function calismaKilitleriniCoz(db: Db, id: number, g: KuyrukYazGovdesi, bul: ReadonlyMap<string, readonly Is[]>, sabitler: ReadonlySet<string>, kilitAnlari: ReadonlyMap<string, number>): Promise<void> {
+async function calismaKilitleriniCoz(db: Db, k: Kullanici, id: number, g: KuyrukYazGovdesi, bul: ReadonlyMap<string, readonly Is[]>, sabitler: ReadonlySet<string>, kilitAnlari: ReadonlyMap<string, number>): Promise<void> {
   const kilitliler = new Map((await s.yerlesimler(db, id)).filter((y) => y.kilitli && !y.dondurulmus).map((y) => [y.isEmriId, y]));
   const degisen = g.kuyruklar.flatMap(({ kaynak, isler }) => isler.flatMap((x) => {
     const anahtar = `${x.emirNo}|${x.opNo}`;
@@ -2179,7 +2179,9 @@ async function calismaKilitleriniCoz(db: Db, id: number, g: KuyrukYazGovdesi, bu
     return ayni ? [] : [y.isEmriId];
   }));
   const kendi = await s.calismadanKilitliler(db, [...new Set(degisen)]);
-  if (kendi.length > 0) await s.isaretYaz(db, id, kendi, { kilitli: false });
+  if (kendi.length === 0) return;
+  if (!islemVarMi(k, 'plan.kilitle')) throw yetkiYok('Canlıdaki kilidi kaldırmak ya da taşımak plan kilitleme yetkisi ister.');
+  await s.isaretYaz(db, id, kendi, { kilitli: false });
 }
 // 512 1 a: kabul edilen ek vardiya kuyruklardan önce yazılır, kuyruklar onun kapasitesiyle dizilir. Uçta yazılamayan satır reddedilir;
 // çalışmadan gelen (503 a, gevsek) atlanır: çalışma sunucuda olmayan makine ya da vardiya taşıyabilir.
@@ -2208,7 +2210,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
       }
       const bul = new Map<string, Is[]>();
       for (const i of b.isler.values()) bul.set(`${i.emirNo}|${i.opNo}`, [...(bul.get(`${i.emirNo}|${i.opNo}`) ?? []), i]);
-      if (gevsek) await calismaKilitleriniCoz(db, id, g, bul, sabitler, kilitAnlari);
+      if (gevsek) await calismaKilitleriniCoz(db, k, id, g, bul, sabitler, kilitAnlari);
       const hepsi = await s.yerlesimler(db, id);
       const yerler = hepsi.map((y) => yerOf(b, y));
       const goruldu = new Set<string>();
@@ -2241,7 +2243,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
       const tasinacak = new Set(kuyruklar.flatMap(({ isler }) => isler.filter((i) => i.is.durum === 'planli' && !sabitMi(i.mevcut)).map((i) => i.is.id)));
       const idler: number[] = [];
       // Rota sırası (motorla aynı, PL-02): adım emirdeki önceki iç adıma göre başlar; bekleyen bitişini, akışlı devrini bekler, bağımsız beklemez.
-      // CA-2 (kullanıcı kararı): fason dönüşünü bekleyen adım önceki iç adımın bitişinden fason süresi kadar sonra başlar.
+      // CA-2 (kullanıcı kararı): fason dönüşünü bekleyen adım önceki iç adımın bitişinden en az fason süresi kadar sonra başlar; firmanın çıkışını motor bekler.
       // Önceki iç adım bu yazımda yerleştiyse o yer, yoksa plandaki yeri; hiç yeri yoksa (başlamış ya da bitmiş) şimdiden sayılır. Bölünmüş
       // öncülün parçaları sonraki adımdan sonraki kuyruklarda olabilir: tur, zarflar değişmeyene dek önceki turun zarflarıyla yinelenir
       // (sınırlar yalnız büyür).
@@ -2381,12 +2383,17 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
         }
         return { enErken, bitisSiniri };
       };
+      // Fason dönüşünü motor bilir (firmanın çıkış günü, saati ve sınırı); motorsuz yazılan kişi kuyruğu ve payı önizlemedeki saatinden
+      // önceye konmaz, konsaydı parça dönmeden başlardı.
+      const fasonDonusu = ({ is, x }: (typeof kuyruklar)[number]['isler'][number]): number =>
+        ((is.fasonBekleGun ?? 0) > 0 && x.onizleme !== undefined ? dk(b, new Date(x.onizleme.baslangic)) : Number.NEGATIVE_INFINITY);
       // 4821: motorun koyduğu makine işi de Kokpit'teki saatinde öncülünün sınırından önce kalıyorsa "itilen"dir. Bir dilimlik kayma söylenmez.
       const makineItilenleri = (motorYerleri: ReadonlyMap<number, OnculYeri>, yeri: (id: number) => OnculYeri | null): typeof itilen =>
         kuyruklar.flatMap(({ isler }) => isler).flatMap(({ is, x }) => {
           const y = x.parca ? undefined : motorYerleri.get(is.id);
           const onizleme = x.onizleme === undefined ? null : new Date(x.onizleme.baslangic);
           if (y === undefined || onizleme === null || !sinirdanOnce(dk(b, onizleme) + KAYMA_ESIGI_DK, yazimSiniri(is, y.kaynak, yeri).enErken)) return [];
+          if (!sinirdanOnce(dk(b, onizleme) + KAYMA_ESIGI_DK, y.baslangic)) return [];
           return [{ emirNo: is.emirNo, opNo: is.opNo, parca: null, onizleme: onizleme.toISOString(), yeni: tarih(b, y.baslangic).toISOString() }];
         });
       const atlandi = (i: (typeof kuyruklar)[number]['isler'][number]) => !tasinacak.has(i.is.id) && !sabitYer.has(i.is.id) && !(i.x.parca && idler.includes(i.is.id));
@@ -2494,7 +2501,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
             const sinir = onculSiniri(i.is, q.kaynak);
             const hazir = onizlemede.get(i);
             const itilen = itilecek.get(i);
-            const yer = hazir ?? uzayanBosluk(dolu, isTakvimi(b)(q.kaynak, i.is.id), itilen ?? Math.max(enErken, sinir.enErken), sure, i.x.parca ? Number.NEGATIVE_INFINITY : sinir.bitisSiniri);
+            const yer = hazir ?? uzayanBosluk(dolu, isTakvimi(b)(q.kaynak, i.is.id), itilen ?? Math.max(enErken, sinir.enErken, fasonDonusu(i)), sure, i.x.parca ? Number.NEGATIVE_INFINITY : sinir.bitisSiniri);
             if (yer === null) { sigmayan.push({ kaynak: q.kaynak, isEmriId: i.is.id }); continue; }
             if (hazir === undefined) dolu.push(yer);
             const o = yeniYer.get(i.is.id);

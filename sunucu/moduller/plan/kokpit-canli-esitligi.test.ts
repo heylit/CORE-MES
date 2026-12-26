@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { before, describe, mock, test } from 'node:test';
 import type { PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { CalismaGonderCevabi, GondermeOnizlemesiSonucu } from '#paylasilan/sozlesme/planlama.ts';
+import { kullaniciYukle } from '../kisiler/disari.ts';
+import { emirBaslat } from '../uretim-emirleri/disari.ts';
 import { taslaktanCanliyaOrtami } from './taslaktan-canliya-ortak.test.ts';
 
 // 5190: Kokpit'in gösterdiği plan canlıya alınınca aynı tezgâhta, aynı saatte durur. Canlıya alma planı sunucu motoruyla yeniden dizer; iki
-// hesap ayrı kural kullanırsa fark burada görünür. Fason sonrası adım bu denemede yoktur. Rastgele planların sayısı TMIV2_PLAN_ESITLIK_TOHUM ile artar (gece koşusu). Veriler uydurmadır.
+// hesap ayrı kural kullanırsa fark burada görünür. Rastgele planların sayısı TMIV2_PLAN_ESITLIK_TOHUM ile artar (gece koşusu). Veriler uydurmadır.
 const TOHUM_SAYISI = Number(process.env['TMIV2_PLAN_ESITLIK_TOHUM'] ?? 2);
 const FARK_DK = 1;
 type Adim = Parameters<ReturnType<typeof taslaktanCanliyaOrtami>['isEmirleriAc']>[0][number];
@@ -16,6 +18,7 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
   const istasyon: Record<string, number> = {};
   const makineler: Record<string, number> = {};
   const makine = (kod: string) => ({ tur: 'makine' as const, id: makineler[kod]! });
+  const fasoncu: Record<string, number> = {};
   let gunduz = 0, gece = 0;
   const gun = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
   const ist = (ad: string): Adim['kaynak'] => ({ tur: 'istasyon', id: istasyon[ad]! });
@@ -34,6 +37,7 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
       istasyon[ad] = (await tamam<{ id: number }>(c.yonetici, 'POST', '/istasyonlar', { kod: `ES-${ad}`, ad: `ORN ${ad}`, isMerkeziId: merkez.id })).id;
       for (let i = 1; i <= sayi; i += 1) makineler[`ES-${ad}${String(i)}`] = (await tamam<{ id: number }>(c.yonetici, 'POST', '/makineler', { kod: `ES-${ad}${String(i)}`, ad: `ORN ${ad}${String(i)}`, istasyonId: istasyon[ad] })).id;
     }
+    for (const ad of ['Kaplama', 'Isıl işlem']) fasoncu[ad] = (await tamam<{ firma: { id: number } }>(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: `ORN ${ad}`, tur: 'tedarikci', fason: true })).firma.id;
     istasyon['EL'] = (await tamam<{ id: number }>(c.yonetici, 'POST', '/istasyonlar', { kod: 'ES-EL', ad: 'ORN el istasyonu', isMerkeziId: merkez.id })).id;
     await s.sorgu("UPDATE istasyon SET kapasite_kaynagi = 'insan' WHERE id = $1", [istasyon['EL']]);
   });
@@ -57,13 +61,14 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
     const D = calisma['D'] as { meta: { baslangic: string }; siparisler: { id: string; ad: string }[] };
     const sifir = Date.parse(`${D.meta.baslangic}T00:00:00+03:00`);
     const emirNo = new Map(D.siparisler.map((x) => [String(x.id), x.ad]));
-    return Object.entries(calisma.plan!.ops).filter(([, r]) => r.C > r.S)
+    return Object.entries(calisma.plan!.ops).filter(([, r]) => r.C > r.S && !(r as { fas?: unknown }).fas)
       .map(([id, r]) => ({ is: `${emirNo.get(String(r.job))!}|${id.split('.')[1]!}`, tezgah: String(r.m), baslangic: sifir + r.S * 3_600_000, bitis: sifir + r.C * 3_600_000 }));
   };
   const canliAyni = async (surum: number, mesaj: string): Promise<Map<string, PlanCevabi['yerlesimler'][number]>> => {
     const beklenen = await kokpit();
     const cevap = await istek(c.planlama, 'POST', CANLIYA, govde({ calismaSurumu: surum }));
     assert.equal(cevap.statusCode, 200, `${mesaj}: ${cevap.body.slice(0, 400)}`);
+    assert.deepEqual(cevap.json<{ itilen?: unknown[] }>().itilen ?? [], [], `${mesaj}: ileri itilen iş yok`);
     const canli = new Map((await tamam<PlanCevabi>(c.planlama, 'GET', '/plan')).yerlesimler.map((y) => [`${y.emirNo}|${String(y.opNo)}`, y]));
     assert.ok(beklenen.length > 0);
     const ayri = beklenen.flatMap((k) => {
@@ -168,6 +173,24 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
     assert.ok(!adayli.some((y) => y.kaynak.id === e2.id));
   });
 
+  test('5185: elle bölünen işin payı, rotada seçili olmayan makinede de planlamacının verdiği yerde kalır', async () => {
+    await temizle();
+    await kisitlariAc(['personel']);
+    const e1 = makine('ES-E1'), e2 = makine('ES-E2');
+    await isEmirleriAc([yeniAdim({ kaynak: e1, ayarSuresiDk: 0, birimSureDk: 6 })], 30, gun(9));
+    await planla();
+    const { calisma, surum } = await calismaOku();
+    const id = Object.keys(calisma.plan!.ops)[0]!;
+    await calismaKaydet({ ...calisma, elleBol: { [id]: [{ adet: 12, m: String(e1.id) }, { adet: 18, m: String(e2.id) }] } }, surum);
+    const r = await istek(c.planlama, 'POST', CANLIYA, govde({ calismaSurumu: await planla() }));
+    assert.equal(r.statusCode, 200, r.body.slice(0, 400));
+    const son = await calismaOku();
+    assert.deepEqual(Object.values(son.calisma.plan!.ops).map((y) => String(y.m)).sort(), [String(e1.id), String(e2.id)].sort());
+    const y = (await tamam<PlanCevabi>(c.planlama, 'GET', '/plan')).yerlesimler[0]!;
+    assert.deepEqual(y.parcalar!.map((p) => [p.kaynak.id, p.adet]).sort(), [[e1.id, 12], [e2.id, 18]].sort());
+    await calismaKaydet({ ...son.calisma, elleBol: {} }, son.surum);
+  });
+
   test('5185: planlamacının istasyonun başka makinesine elle koyduğu iş orada kalır, canlı da orada gösterir', async () => {
     const e1 = makine('ES-E1'), e2 = makine('ES-E2');
     for (const elle of ['kilit', 'sıra'] as const) {
@@ -252,6 +275,12 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
         }
         await kilitle((id, S) => ({ [id]: { m: e1, S } }));
         await reddedilir(403, /kilitleme yetkisi/);
+        // Kilidi yerinde bırakıp işi bölen çalışma da canlıdaki kilidi düşürür: aynı yetkiyi ister.
+        const son = await calismaOku(), [id, r] = Object.entries(son.calisma.plan!.ops)[0]!;
+        await calismaKaydet({ ...son.calisma, locks: { [id]: { m: e2, S: r.S } }, elleBol: { [id]: [{ adet: 12, m: e2 }, { adet: 18, m: e1 }] } }, son.surum);
+        await reddedilir(403, /kilitleme yetkisi/);
+        const k = await calismaOku();
+        await calismaKaydet({ ...k.calisma, elleBol: {} }, k.surum);
       } finally {
         for (const r of roller) await s.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'plan.kilitle')", [r.rol_id]);
       }
@@ -291,6 +320,38 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
       await tamam(c.planlama, 'POST', `${t}/canliya-al`, { surum: senaryolar.find((x) => x.id === p.taslak!.id)!.surum, dortSaatGerekcesi: 'Deneme gerekçesi' });
       await kilitle((x, S) => ({ [x]: { m: e1, S } }));
       await reddedilir(409, BASKASINDA);
+    });
+
+    const taslaktaKilitle = async (id: number): Promise<{ id: number; surum: number }> => {
+      const ac = await tamam<PlanCevabi>(c.planlama, 'POST', `/plan/is-emirleri/${String(id)}/kilidi-ac`, { taslak: null });
+      const p = await tamam<PlanCevabi>(c.planlama, 'POST', `/plan/is-emirleri/${String(id)}/kilitle`, { taslak: { id: ac.taslak!.id, surum: ac.taslak!.surum } });
+      return { id: p.taslak!.id, surum: p.taslak!.surum };
+    };
+    test('canlıya alınmamış taslaktaki kilit kaydı çalışmanın kilidini başkasının saydırmaz', async () => {
+      const [e1] = await kilitliKur();
+      await taslaktaKilitle((await canliYer())[0]!.isEmriId);
+      await kilitle((x, S) => ({ [x]: { m: e1, S } }));
+      const y = await canliya('açık taslakta kilit kaydı var');
+      assert.deepEqual([String(y.kaynak.id), y.kilitli], [e1, true]);
+    });
+
+    test('taslakta konup geri alınan kilit, taslak canlıya alınsa da çalışmanın kilidini başkasının saydırmaz', async () => {
+      const [e1] = await kilitliKur();
+      const [baska] = await isEmirleriAc([yeniAdim({ kaynak: ist('C'), ayarSuresiDk: 0, birimSureDk: 6 })], 30, gun(9)) as [number];
+      const kilitli = (await canliYer())[0]!.isEmriId;
+      await canliAyni(await planla(), 'iki iş');
+      const t = await taslaktaKilitle(kilitli), yol = `/plan/senaryolar/${String(t.id)}`;
+      const at = await tamam<SenaryolarCevabi>(c.planlama, 'POST', `${yol}/degisiklikleri-at`, { surum: t.surum });
+      const p = await tamam<PlanCevabi>(c.planlama, 'POST', `/plan/is-emirleri/${String(baska)}/kilitle`, { taslak: { id: t.id, surum: at.senaryolar.find((x) => x.id === t.id)!.surum } });
+      const { senaryolar } = await tamam<SenaryolarCevabi>(c.planlama, 'POST', `${yol}/onaya-gonder`, { surum: p.taslak!.surum });
+      await tamam(c.planlama, 'POST', `${yol}/canliya-al`, { surum: senaryolar.find((x) => x.id === t.id)!.surum, dortSaatGerekcesi: 'Deneme gerekçesi' });
+      const { calisma, surum } = await calismaOku();
+      const [id, l] = Object.entries(calisma['locks'] as Record<string, { m: string; S: number }>)[0]!;
+      await calismaKaydet({ ...calisma, locks: { [id]: { ...l, m: e1 } } }, surum);
+      await planla();
+      const r = await istek(c.planlama, 'POST', CANLIYA, govde({ calismaSurumu: (await calismaOku()).surum }));
+      assert.equal(r.statusCode, 200, r.body.slice(0, 400));
+      assert.equal(String((await canliYer()).find((y) => y.isEmriId === kilitli)!.kaynak.id), e1);
     });
 
     test('kilidi kimin koyduğu kayıtta yoksa kilit korunur', async () => {
@@ -376,6 +437,194 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
     await canliAyni(surum, '52. saniye');
   });
 
+  // Kokpit fasonu firmanın çıkış gününde ve saatinde yollar, süresi kadar sonra döndürür; canlı plan da aynı dönüşü bekler.
+  describe('5186: fason sonrası adım', () => {
+    const fason = (terminGun: number, firma = 'Kaplama') => yeniAdim({ ad: `ORN ${firma}`, kaynak: { tur: 'fason', id: fasoncu[firma]! }, ayarSuresiDk: null, birimSureDk: null, terminGun, bilesenler: [] });
+    const once = (birim = 6) => yeniAdim({ kaynak: ist('D'), ayarSuresiDk: 0, birimSureDk: birim });
+    const sonra = (k: Adim['kaynak'] = ist('E')) => yeniAdim({ ad: 'ORN son işlem', kaynak: k, ayarSuresiDk: 0, birimSureDk: 6, bilesenler: [] });
+    const kur = async () => { await temizle(); await kisitlariAc(['personel']); };
+    const firmaAyari = async (firma: string, ayar: Record<string, unknown>) => {
+      await planla();
+      const { calisma, surum } = await calismaOku();
+      const D = calisma['D'] as { fasoncular: { id: string }[] };
+      await calismaKaydet({ ...calisma, D: { ...D, fasoncular: D.fasoncular.map((f) => (f.id === String(fasoncu[firma]) ? { ...f, ...ayar } : f)) } } as typeof calisma, surum);
+    };
+    const GUNLER = ['pzt', 'sal', 'car', 'per', 'cum'];
+    const VARSAYILAN = { cikisGunleri: GUNLER, cikisSaat: 16, kapasite: null };
+    type Fason = { S: number; C: number; fas?: unknown; m: string };
+    const fasonlar = async (): Promise<Fason[]> => Object.values((await calismaOku()).calisma.plan!.ops as unknown as Record<string, Fason>).filter((r) => r.fas).sort((a, b) => a.S - b.S);
+
+    test('varsayılan çıkış (16:00): ardıl iki ekranda da firmadan dönüşü bekler; art arda iki fason ve kişi adımı da', async () => {
+      await kur();
+      await operatorler([{ vardiya: gunduz, istasyonlar: ['EL'] }]);
+      await isEmirleriAc([once(), fason(2), sonra()], 10, gun(20));
+      await isEmirleriAc([once(3), fason(1), fason(1, 'Isıl işlem'), sonra()], 30, gun(20));
+      await isEmirleriAc([once(4), fason(1), sonra(ist('EL'))], 20, gun(20));
+      // Kişi kuyruğunda öndeki iş: arkasındaki, onun bitişine değil fason dönüşüne konur.
+      await isEmirleriAc([yeniAdim({ kaynak: ist('EL'), ayarSuresiDk: 0, birimSureDk: 5 })], 10, gun(3), { oncelik: 1 });
+      const canli = await canliAyni(await planla(), 'varsayılan çıkış');
+      assert.deepEqual([...new Set((await fasonlar()).map((f) => f.S % 24))], [16]);
+      assert.ok([...canli.values()].some((y) => y.kaynak.tur === 'kisi'));
+    });
+
+    test('Kokpit\'te değiştirilen çıkış günü, saati ve aynı anda iş sınırı canlıda da geçerlidir; sınır firmanındır, iki emir sırayla gider', async () => {
+      await kur();
+      await isEmirleriAc([once(), fason(2), sonra()], 10, gun(20));
+      await isEmirleriAc([once(), fason(2), sonra()], 20, gun(25));
+      try {
+        await firmaAyari('Kaplama', { cikisGunleri: ['sal', 'per'], cikisSaat: 11, kapasite: 1 });
+        await canliAyni(await planla(), 'değişen çıkış');
+        const [a, b] = await fasonlar() as [Fason, Fason];
+        assert.deepEqual([a.S % 24, b.S % 24], [11, 11]);
+        assert.ok(b.S >= a.C, 'ikinci parti birincinin dönüşünü bekler');
+      } finally { await firmaAyari('Kaplama', VARSAYILAN); }
+    });
+
+    for (const gunOnce of [0, 1, 6]) {
+      test(`${String(gunOnce)} gün önce gönderilen 4 günlük fason yeni çıkış beklemez, dönüşü gidişinden sayılır`, async () => {
+        await kur();
+        const [a, b] = await isEmirleriAc([once(), fason(4), sonra()], 10, gun(20)) as [number, number];
+        const s = ortamAl().sahip, gidis = Date.now() - gunOnce * 86_400_000;
+        await s.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = $2::timestamptz - interval '2 days', bitis = $2::timestamptz - interval '1 day', saglam_adet = 10 WHERE id = $1", [a, new Date(gidis)]);
+        await s.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = $2 WHERE id = $1", [b, new Date(gidis)]);
+        await canliAyni(await planla(), `${String(gunOnce)} gün önce`);
+        const [f] = await fasonlar() as [Fason], D = (await calismaOku()).calisma['D'] as { meta: { baslangic: string } };
+        const donus = Date.parse(`${D.meta.baslangic}T00:00:00+03:00`) + f.C * 3_600_000;
+        // Süresi geçmiş fason planın şimdisinde döner; planın şimdisi çeyrek saate yuvarlıdır.
+        const beklenen = gidis + 4 * 86_400_000;
+        assert.ok(beklenen < Date.now() ? Math.abs(donus - Date.now()) <= 16 * 60_000 : Math.abs(donus - beklenen) < 60_000, new Date(donus).toISOString());
+      });
+    }
+
+    // İlk adımı bitmiş üç emir; terminler kaç gün sonra (4 olan acil). gidisler: fasona kaç gün önce gitti, null gitmedi.
+    const GUN_MS = 86_400_000;
+    const bitmisUc = async (terminler: number[], gidisler: (number | null)[]) => {
+      await kur();
+      const s = ortamAl().sahip;
+      for (const [i, termin] of terminler.entries()) {
+        const [a, b] = await isEmirleriAc([once(), fason(3), sonra()], 10, gun(termin)) as [number, number];
+        await s.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - interval '9 days', bitis = now() - interval '8 days', saglam_adet = 10 WHERE id = $1", [a]);
+        const g = gidisler[i] ?? null;
+        if (g !== null) await s.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = $2 WHERE id = $1", [b, new Date(Date.now() - g * GUN_MS)]);
+      }
+    };
+    for (const [ad, kapasite, terminler, gidisler] of [
+      ['hiçbiri gitmemiş, sınır 1', 1, [4, 30, 25], [null, null, null]], ['hiçbiri gitmemiş, sınır 2', 2, [25, 4, 30], [null, null, null]],
+      ['biri firmada, sınır 1', 1, [4, 30, 25], [null, 1, null]], ['ikisi firmada, sınır 1', 1, [30, 25, 4], [1, 0, null]],
+    ] as [string, number, number[], (number | null)[]][]) {
+      test(`ilk adımı bitmiş üç emir (${ad}): firmada sınırdan çok iş durmaz, acil iş önce gider, canlı aynı sıradadır`, async () => {
+        await bitmisUc(terminler, gidisler);
+        try {
+          await firmaAyari('Kaplama', { ...VARSAYILAN, kapasite });
+          await canliAyni(await planla(), ad);
+          const l = await fasonlar(), giden = gidisler.filter((x) => x !== null).length;
+          assert.equal(l.length, 3);
+          const yeni = l.filter((f) => f.S % 24 === 16);
+          assert.equal(yeni.length, 3 - giden);
+          for (const f of yeni) assert.ok(l.filter((x) => x !== f && x.S <= f.S && x.C > f.S).length < kapasite, JSON.stringify(l));
+          const acil = (l as (Fason & { job: string })[]).sort((x, y) => Number(x.job) - Number(y.job))[terminler.indexOf(4)]!;
+          assert.equal(acil.S, yeni[0]!.S, 'acil emir ilk çıkışta gider');
+        } finally { await firmaAyari('Kaplama', VARSAYILAN); }
+      });
+    }
+
+    for (const gunOnce of [1, 6]) {
+      test(`öncülü sürerken ${String(gunOnce)} gün önce kısmi giden fason: kalan parça bir sonraki çıkışta gider, süre kısalmaz`, async () => {
+        await kur();
+        const [a, b] = await isEmirleriAc([once(60), fason(4), sonra()], 20, gun(20)) as [number, number];
+        const s = ortamAl().sahip;
+        await s.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() - interval '7 days', makine_id = $2 WHERE id = $1", [a, makineler['ES-D1']]);
+        await s.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = $2 WHERE id = $1", [b, new Date(Date.now() - gunOnce * GUN_MS)]);
+        const r = await istek(c.planlama, 'POST', CANLIYA, govde({ calismaSurumu: await planla() }));
+        assert.equal(r.statusCode, 200, r.body.slice(0, 400));
+        const sonrakiKokpit = (await kokpit()).find((x) => x.is.endsWith('|30'))!, sonrakiCanli = (await tamam<PlanCevabi>(c.planlama, 'GET', '/plan')).yerlesimler.find((y) => y.opNo === 30)!;
+        assert.ok(Math.abs(Date.parse(sonrakiCanli.baslangic) - sonrakiKokpit.baslangic) <= 60_000, JSON.stringify([sonrakiKokpit, sonrakiCanli]));
+        const ops = Object.entries((await calismaOku()).calisma.plan!.ops as unknown as Record<string, Fason>);
+        const onc = ops.find(([k]) => k.endsWith('.10'))![1], [f] = await fasonlar() as [Fason];
+        assert.ok(f.S >= onc.C - 1e-6, JSON.stringify([onc, f]));
+        assert.deepEqual([f.S % 24, f.C - f.S], [16, 96]);
+      });
+    }
+
+    test('ilk iş terminalde başlatılınca fason sonrası işin canlıdaki yeri değişmez; çıkış saati 11:00', async () => {
+      await kur();
+      const [ilk] = await isEmirleriAc([once(), fason(2), sonra()], 10, gun(20)) as [number];
+      try {
+        await firmaAyari('Kaplama', { ...VARSAYILAN, cikisSaat: 11 });
+        const onceki = await canliAyni(await planla(), 'başlamadan');
+        assert.deepEqual((await fasonlar()).map((f) => f.S % 24), [11]);
+        const { id: operatorId } = (await ortamAl().sahip.tek<{ id: number }>("SELECT id FROM kisi WHERE ad = 'Deneme operator'"))!;
+        await o.vt().tx((db) => db.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [operatorId, istasyon['D']]));
+        const op = (await o.vt().tx((db) => kullaniciYukle(db, operatorId)))!;
+        const { uretim_emri_id: emir } = (await ortamAl().sahip.sorgu<{ uretim_emri_id: number }>('SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1', [ilk]))[0]!;
+        await o.vt().tx((db) => emirBaslat(db, op, emir));
+        const canli = (await tamam<PlanCevabi>(c.planlama, 'GET', '/plan')).yerlesimler;
+        assert.equal(canli.find((y) => y.isEmriId === ilk)!.durum, 'basladi');
+        const son = canli.find((y) => y.opNo === 30)!, eski = onceki.get(`${son.emirNo}|30`)!;
+        assert.deepEqual([son.kaynak, son.baslangic, son.bitis], [eski.kaynak, eski.baslangic, eski.bitis]);
+      } finally { await firmaAyari('Kaplama', VARSAYILAN); }
+    });
+
+    test('elle girilen dönüş termini ve dönüş katsayısı canlıda da geçerlidir', async () => {
+      await kur();
+      await isEmirleriAc([once(), fason(4), sonra()], 10, gun(30));
+      const yaz = async (D: Record<string, unknown>) => { await planla(); const { calisma, surum } = await calismaOku(); await calismaKaydet({ ...calisma, D: { ...calisma['D'] as object, ...D } } as typeof calisma, surum); };
+      await planla();
+      const id = Object.entries((await calismaOku()).calisma.plan!.ops as unknown as Record<string, Fason>).find(([, r]) => r.fas)![0];
+      try {
+        for (const [ad, donus] of [['geç', 12], ['erken', 5]] as const) {
+          await yaz({ fasonTermin: { [id]: `${gun(donus)} 16:00` } });
+          await canliAyni(await planla(), `elle ${ad}`);
+        }
+        await yaz({ fasonTermin: {}, terminAyar: { katFas: 2 } });
+        await canliAyni(await planla(), 'katsayı');
+        const [f] = await fasonlar() as [Fason];
+        assert.equal(f.C - f.S, 8 * 24);
+      } finally { await yaz({ fasonTermin: {}, terminAyar: {} }); }
+    });
+
+    test('fason sonrası elle bölünen iş dönüşten önce başlamaz, canlıda Kokpit\'teki saatindedir', async () => {
+      await kur();
+      await isEmirleriAc([once(), fason(2), sonra()], 30, gun(20));
+      await planla();
+      const { calisma, surum } = await calismaOku();
+      const id = Object.keys(calisma.plan!.ops).find((k) => k.endsWith('.30'))!;
+      const pay = (n: number, adet: number) => ({ adet, m: String(makineler[`ES-E${String(n)}`]) });
+      await calismaKaydet({ ...calisma, elleBol: { [id]: [pay(1, 12), pay(2, 18)] } }, surum);
+      const r = await istek(c.planlama, 'POST', CANLIYA, govde({ calismaSurumu: await planla() }));
+      assert.equal(r.statusCode, 200, r.body.slice(0, 400));
+      const son = (await calismaOku()).calisma, D = son['D'] as { meta: { baslangic: string } };
+      const an = (x: number) => Math.round((Date.parse(`${D.meta.baslangic}T00:00:00+03:00`) + x * 3_600_000) / 60_000);
+      const beklenen = Object.entries(son.plan!.ops).filter(([k]) => k.startsWith(id)).map(([, y]) => [String(y.m), an(y.S)]).sort();
+      const y = (await tamam<PlanCevabi>(c.planlama, 'GET', '/plan')).yerlesimler.find((x) => x.opNo === 30)!;
+      assert.deepEqual(y.parcalar!.map((p) => [String(p.kaynak.id), Math.round(Date.parse(p.baslangic) / 60_000)]).sort(), beklenen);
+      await calismaKaydet({ ...son, elleBol: {} }, (await calismaOku()).surum);
+    });
+
+    test('dönüşten önceye kilitlenmiş ardıl canlıya almayı kapatmaz: canlı, Kokpit\'teki yerini verir', async () => {
+      await kur();
+      await isEmirleriAc([once(), fason(2), sonra()], 10, gun(20));
+      await planla();
+      const { calisma, surum } = await calismaOku();
+      const [id, y] = Object.entries(calisma.plan!.ops).find(([k]) => k.endsWith('.30'))!;
+      await calismaKaydet({ ...calisma, locks: { [id]: { m: String(y.m), S: y.S - 6 } } }, surum);
+      try { await canliAyni(await planla(), 'erken kilit'); } finally { const k = await calismaOku(); await calismaKaydet({ ...k.calisma, locks: {} }, k.surum); }
+    });
+
+    test('hiç çıkış günü olmayan firmada ardıl sessizce yazılmaz: iki ekranda da yerleşmez', async () => {
+      await kur();
+      await isEmirleriAc([once(), fason(2), sonra()], 10, gun(20));
+      try {
+        await firmaAyari('Kaplama', { cikisGunleri: [] });
+        const surum = await planla();
+        assert.deepEqual((await kokpit()).map((x) => x.is.split('|')[1]), ['10']);
+        const r = await istek(c.planlama, 'POST', CANLIYA, govde({ calismaSurumu: surum }));
+        const canli = (await tamam<PlanCevabi>(c.planlama, 'GET', '/plan')).yerlesimler.map((y) => y.opNo);
+        assert.ok(!canli.includes(30), `${String(r.statusCode)} ${r.body.slice(0, 300)}`);
+      } finally { await firmaAyari('Kaplama', VARSAYILAN); }
+    });
+  });
+
   const rastgele = (tohum: number) => () => {
     tohum = (tohum + 0x6d2b79f5) | 0;
     let t = Math.imul(tohum ^ (tohum >>> 15), 1 | tohum);
@@ -390,10 +639,14 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
       await operatorler([gunduz, gece].flatMap((vardiya) => [0, 1, 2].map((n) => ({ vardiya, istasyonlar: ['C', 'D', 'E'].filter((_, k) => k === n || r() < 0.5) }))));
       await kisitlariAc();
       for (let e = 0; e < 6; e += 1) {
-        const adimlar = Array.from({ length: 2 + Math.floor(r() * 3) }, (_, k) => yeniAdim({
+        // Son adımı fason olan emrin dönüşü canlı planda satır değildir; gecikmesi burada karşılaştırılamaz, fason hep ara adımdır.
+        const adet = 2 + Math.floor(r() * 3), fasonYeri = adet > 2 && r() < 0.6 ? 1 : -1;
+        const adimlar = Array.from({ length: adet }, (_, k) => (k === fasonYeri ? yeniAdim({
+          ad: 'ORN fason', kaynak: { tur: 'fason', id: fasoncu[sec(['Kaplama', 'Isıl işlem'])]! }, ayarSuresiDk: null, birimSureDk: null, terminGun: sec([1, 2, 4]), bilesenler: [],
+        }) : yeniAdim({
           ad: `ORN işlem ${String(k + 1)}`, kaynak: r() < 0.3 ? makine(sec(['ES-C1', 'ES-C2', 'ES-E1', 'ES-E2'])) : ist(sec(['C', 'D', 'E'])), ayarSuresiDk: sec([0, 15, 30, 45]), birimSureDk: sec([2, 3.5, 7, 12]),
           ...(k > 0 && r() < 0.4 ? { bagimlilik: 'akisli' as const, devirAdedi: sec([3, 5]) } : {}), ...(k > 0 ? { bilesenler: [] } : {}),
-        }));
+        })));
         await isEmirleriAc(adimlar, sec([5, 12, 30, 47]), gun(sec([2, 5, 9, 15])), { oncelik: sec([1, 2, 3]) });
       }
       await canliAyni(await planla(), `tohum ${String(tohum)}`);

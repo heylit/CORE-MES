@@ -117,8 +117,8 @@ describe('3355: firması belirlenmemiş fason adım (Kokpit çalışma planı)',
   });
 });
 
-// Sunucu çözümü (plan komutu): her fason adıma ayrı, hemen çıkan fasoncu kurulur (669 a); firmasız adımınki "Firma belirlenmedi" adını ve
-// motor ayarının fason süresini alır, rotada termin günü varsa o geçer.
+// Sunucu çözümü (plan komutu) Kokpit'in hatlarını kullanır (5186): firmasız adım "Firma belirlenmedi" hattında, motor ayarının fason süresiyle;
+// rotada termin günü varsa o geçer.
 describe('3355: firması belirlenmemiş fason adım (sunucu çözümü)', () => {
   const sunucu = (fason: Record<string, unknown>, w: Record<string, unknown> = {}) => {
     const g = cozumGirdisi({
@@ -126,17 +126,14 @@ describe('3355: firması belirlenmemiş fason adım (sunucu çözümü)', () => 
       istek: { simdi: '2026-10-19T05:00:00Z', kuyruklar: [{ makineId: 100, anahtarlar: ['E-1|10', 'E-1|30'] }], sabitler: [], calisanlar: [] },
     });
     assert.ok(g);
-    const D = (g.st as { D: { fasoncular: { id: string; ad: string; sureGun: number }[] } }).D;
     const m = motorYukle();
     const p = m.schedule(m.stHazirla({ ...g.st, w: { ...m.W0, ...(g.st['w'] as object) } }), 'yeni', null) as unknown as { ops: Record<string, Is>; fail?: string[] };
-    // Genel hatlar (firmasız, dış kontrol 4362, adım sonrası bekleme 4366) her girdide durur; sayılan adım başına kurulan hattır.
-    const genel = new Set(['~belirsiz', '~dis-kontrol', '~bekleme']);
-    return { hat: D.fasoncular.filter((f) => f.id.startsWith('~') && !genel.has(f.id)), ops: p.ops, fail: p.fail ?? [] };
+    return { hat: ((f) => [f.m, (f.C - f.S) / 24])(fasonu(p.ops)), ops: p.ops, fail: p.fail ?? [] };
   };
 
   test('firmasız adım "Firma belirlenmedi" hattında motor ayarının süresiyle yerleşir; ardılı ondan sonra başlar', () => {
     const r = sunucu(FIRMASIZ, { fasonGun: 3 });
-    assert.deepEqual(r.hat.map((f) => [f.ad, f.sureGun]), [['Firma belirlenmedi', 3]]);
+    assert.deepEqual(r.hat, ['@~belirsiz', 3]);
     assert.equal(r.fail.length, 0);
     const f = fasonu(r.ops);
     assert.equal(f.C - f.S, 3 * 24);
@@ -144,7 +141,7 @@ describe('3355: firması belirlenmemiş fason adım (sunucu çözümü)', () => 
   });
 
   test('rotadaki termin günü motor ayarından önce gelir; firması olan adımın hattı firma hattıdır', () => {
-    assert.deepEqual(sunucu({ ...FIRMASIZ, terminGun: 2 }, { fasonGun: 3 }).hat.map((f) => [f.ad, f.sureGun]), [['Firma belirlenmedi', 2]]);
-    assert.deepEqual(sunucu({ fasonId: '7' }, { fasonGun: 3 }).hat.map((f) => [f.ad, f.sureGun]), [['fason', 3]]);
+    assert.deepEqual(sunucu({ ...FIRMASIZ, terminGun: 2 }, { fasonGun: 3 }).hat, ['@~belirsiz', 2]);
+    assert.deepEqual(sunucu({ fasonId: '7' }, { fasonGun: 3 }).hat, ['@7', 3]);
   });
 });

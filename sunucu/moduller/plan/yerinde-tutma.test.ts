@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import vm from 'node:vm';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
 import { degerlendirmeKodu } from './degerlendirme.ts';
+import { motorYukle } from './plan-motoru.ts';
 
 // Kayıtlı planı çözen "Uygula" ve planı baştan kuran hesap: yerinde tutulan işin yerinde kalabileceği hâller. Vardiya hafta içi 08:00-18:00,
 // eksen pazartesi 00:00 (saat 32 = salı 08:00). Parça başına 1 saat, hazırlık yok. Veriler uydurmadır.
@@ -38,8 +39,8 @@ function hesapla(c: Kayit, saat: number, istek: Kayit): Plan {
 }
 const kur = (c: Kayit, saat = 8) => hesapla(c, saat, { tur: 'plan-kur' });
 const uygula = (c: Kayit, saat: number, ...isler: string[]) => hesapla(c, saat, { tur: 'plan-uygula', isler });
-const yer = (p: Plan, id: string): [number, number] => { const r = p.ops[id]; assert.ok(r, `${id} planda`); return [Math.round(r.S * 60) / 60, Math.round(r.C * 60) / 60]; };
-const yerler = (p: Plan, ...l: string[]) => l.map((id) => yer(p, id));
+const yer = (p: Pick<Plan, 'ops'>, id: string): [number, number] => { const r = p.ops[id]; assert.ok(r, `${id} planda`); return [Math.round(r.S * 60) / 60, Math.round(r.C * 60) / 60]; };
+const yerler = (p: Pick<Plan, 'ops'>, ...l: string[]) => l.map((id) => yer(p, id));
 // İşin sahadaki kaydı: S'de başladı, kalan saat, o ana kadar n parça.
 const suruyor = (m: string, S: number, kalan: number, sayim: number, n: number, A: number, planC: number) => ({ m, S, kalan, sayim, n, A, sunucu: 1, planC });
 
@@ -112,6 +113,23 @@ describe('dondurulmuş bölge: süren iş gecikince donuk işler sırayla itilir
     const { ilk, c } = durum([UC[0]!, { id: 'S2', adet: 2, adimlar: [['10', 'M1'], ['20', 'M2', ['10']]] }], 8);
     assert.deepEqual(yer(ilk, 'S2.20'), [12, 14]);
     for (const [ad, p] of yollar(c)) assert.deepEqual(yerler(p, 'S2.10', 'S2.20'), [[12, 14], [14, 16]], ad);
+  });
+  test('uzayan süren işin donuk akışlı ardılı öncülünden önce bitmez', () => {
+    const c0 = calisma([{ id: 'S1', adet: 4, adimlar: [['10', 'M1'], ['20', 'M2', ['10>']]] }], {}, { dondurma: 8 }), ilk = kur(c0);
+    assert.deepEqual(yer(ilk, 'S1.20'), [9, 13]);
+    for (const [ad, p] of yollar({ ...c0, plan: ilk, dataVer: 2, gercek: { 'S1.10': suruyor('M1', 8, 7, 9, 1, 4, 12) } })) assert.deepEqual(yerler(p, 'S1.10', 'S1.20'), [[8, 16], [13, 17]], ad);
+  });
+  test('makinesi bir daha açılmayan donuk iş başka makineye geçer, donuk ardılı da serbest kalır ve arkasından gelir', () => {
+    const m = motorYukle(), c = calisma([UC[0]!, { id: 'S2', adet: 2, adimlar: [['10', 'M1'], ['20', 'M2', ['10']]] }, tekAdim('S3', 1, 'M5')]);
+    (c['D'] as { urunler: { rota: { tezgahlar: unknown[] }[] }[] }).urunler[1]!.rota[0]!.tezgahlar.push({ id: 'M5', ayar: 0, cevrim: 150 });
+    const coz = (now: number, taban: Parameters<typeof m.schedule>[2], ek: Kayit) => m.schedule(m.stHazirla({
+      D: structuredClone(c['D']), now, down: [], ekMesai: [], eksik: [], locks: {}, pref: {}, boost: {}, gercek: {}, sapma: {}, saGecik: {}, ogren: {}, w: { ...m.W0, tampon: false, mat: 'sert', dondurma: 8 }, ...ek,
+    }), 'dagit', taban);
+    const ilk = coz(8, null, {});
+    assert.deepEqual(yerler(ilk, 'S1.10', 'S2.10', 'S2.20'), [[8, 10], [10, 12], [12, 14]]);
+    const p = coz(9, ilk, { gercek: GEC, down: [{ id: 'd1', m: 'M1', from: 12, to: 1e6, neden: 'ariza' }] });
+    assert.equal(p.ops['S2.10']!.m, 'M5');
+    assert.deepEqual([yer(p, 'S2.10'), yer(p, 'S2.20')], [[10, 15], [15, 17]]);
   });
   test('elle kilitli iş oynamaz; itilen iş araya sığmıyorsa onun arkasına geçer', () => {
     const { c } = durum(UC, 8, { locks: { 'S3.10': { m: 'M1', S: 13 } } });

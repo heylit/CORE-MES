@@ -1992,6 +1992,12 @@ export function disKontrolGecenGun(
   return bas === null ? null : Math.max(0, (simdi - bas) / GUN_MS);
 }
 
+// 5186: bitmemiş fason adımın gidişi, yalnız öncüllerinin hepsi bittiyse. Öncül sürerken gidiş kısmidir (4657): kalan parçalar daha gitmedi,
+// adım plan motorunda gönderilmemiş gibi sonraki çıkışı bekler.
+export function fasonGidisAni(emrinIsEmirleri: readonly BeklemeAdimi[], x: Pick<BeklemeAdimi, 'id' | 'sira' | 'onculler' | 'baslama'>): string | null {
+  return x.baslama && adetOnculleri(emrinIsEmirleri, x).every((y) => y.durum === 'tamam') ? x.baslama : null;
+}
+
 // 4194 a: fasonBeklemesi'nin yalnız kaynağında muayene payı (gün). Motor rotadaki fasonun süresini kendisi bilir; ona yalnız bu pay
 // ek bekleme olarak verilir (plan girdisi fasonBekleme.muayeneGun).
 export function muayeneBeklemesi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, simdi?: number, varsayilanGun: number = FASON_VARSAYILAN_GUN): number {
