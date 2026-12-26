@@ -10,7 +10,7 @@ import {
 import { siparisSekliKorunur, yonteminSekli } from '../merkez/teslim-sekli.ts';
 import { SIPARIS_PENCERESI, siparisDuzenleKapat } from '../merkez/siparis-penceresi.ts';
 import { clone, fmtDate, money, numIn, parseNum } from '../merkez/util.ts';
-import { Bolum, PB_ADI, Sabit, odakla } from './SiparisVerPenceresi.tsx';
+import { Bolum, FiyatNotu, PB_ADI, Sabit, odakla } from './SiparisVerPenceresi.tsx';
 import './siparis-ver.css';
 
 // 4467 (kullanıcı 14.12 07:06): siparişin içindeki "Siparişi düzenle" sayfanın altında panel değil, sipariş formunun aynı düzeninde
@@ -124,10 +124,10 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
               <input id={`sd-p-${n}`} className="sa-sv-sayi" inputMode="decimal" aria-label={`${s.name} birim fiyat`} value={s.price === null ? '' : numIn(s.price)} disabled={kilit || s.iptal || (s.basamaklar?.length ?? 0) > 0}
                 aria-invalid={hatali.has(`sd-p-${n}`) || undefined} onChange={(e) => degis(() => { s.price = parseNum(e.target.value); })} />
               {eski(s.price !== s.ilk.price && !s.iptal, s.ilk.price === null ? '–' : numIn(s.ilk.price))}
-              <small>{t.currency}{kademe?.tier === undefined ? '' : ` · ${numIn(kademe.tier)}+ ${s.unit}: ${numIn(kademe.unit)}`}</small>
+              <FiyatNotu parcalar={[t.currency, t.iskonto ? `%${numIn(t.iskonto)} isk.` : '', kademe?.tier === undefined ? '' : `${numIn(kademe.tier)}+ ${s.unit}: ${numIn(kademe.unit)}`]} />
             </span>
           );
-          case 'tutar': { const n = degisenSatirTutari({ qty: s.iptal ? s.received : s.qty, price: s.price, basamaklar: s.basamaklar }); return <span className="num">{n === null ? '–' : money(n, t.currency)}</span>; }
+          case 'tutar': { const n = degisenSatirTutari({ qty: s.iptal ? s.received : s.qty, price: s.price, basamaklar: s.basamaklar }, t.iskonto); return <span className="num">{n === null ? '–' : money(n, t.currency)}</span>; }
           case 'termin': return (
             <span className="sa-sv-kalem">
               <input id={`sd-t-${n}`} type="date" className="sa-sv-tarih" aria-label={`${s.name} termin`} value={s.exp} disabled={kilit || s.iptal}
