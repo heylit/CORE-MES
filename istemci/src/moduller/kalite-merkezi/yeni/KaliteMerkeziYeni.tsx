@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { DurumKutusu } from '../../../ortak/arayuz/DurumKutusu.tsx';
 import type { MenuOgesi } from '../../../ortak/arayuz/Menu.tsx';
+import { useGenisEkran } from '../../../ortak/arayuz/telefon.ts';
 import { useBildirim } from '../../../ortak/arayuz/Bildirim.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { gorunumTanimi, gorunumYolu, STUDYO_YOLU, type KmGecis, type KmGorunum } from './sekmeler.ts';
@@ -52,6 +53,7 @@ function Icerik() {
   const yetki = useKmYetkisi();
   const [atolye, atolyeYaz] = useState(() => kmTercihi().shop === true);
   const tanim = gorunumTanimi(gorunum);
+  const genis = useGenisEkran();
 
   const git = (g: KmGorunum, gecis?: KmGecis) => { void gitAdres(gorunumYolu(g), { state: gecis ?? null }); };
   const gecis = useMemo(() => (konum.state as KmGecis | null) ?? adrestenGecis(konum.search), [konum.state, konum.search]);
@@ -83,17 +85,20 @@ function Icerik() {
   // Resim ve modeller (3907): çizim sayfayı kaplar; Atölye modu ve Yeni görünümün kendi araç şeridindedir, ayrı satır çizilmez.
   const ustEylem = tanim.kendiUstu ? { atolyeDegistir, yeni: yetki.yaz ? yeniIsler : null } : undefined;
 
+  const baslikta = genis && tanim.ustBaslikta === true;
+  const ustDugmeler = <UstEylemDugmeleri atolye={atolye} atolyeDegistir={atolyeDegistir} yeni={yetki.yaz ? yeniIsler : null} />;
+
   return (
-    <div className={`tc-km${atolye ? ' tc-km-atolye' : ''}${tanim.kendiUstu ? ' tc-km-kendi-ustu' : ''}`}>
-      {tanim.kendiUstu ? null : (
+    <div className={`tc-km${atolye ? ' tc-km-atolye' : ''}${tanim.kendiUstu ? ' tc-km-kendi-ustu' : ''}${baslikta ? ' tc-km-ust-baslikta' : ''}`}>
+      {tanim.kendiUstu || baslikta ? null : (
         <div className="tc-km-ust">
           <div className="tc-km-ust-eylem">
-            <UstEylemDugmeleri atolye={atolye} atolyeDegistir={atolyeDegistir} yeni={yetki.yaz ? yeniIsler : null} />
+            {ustDugmeler}
           </div>
         </div>
       )}
       <div className="tc-km-govde">
-        <Ekran key={tanim.anahtar} veri={veri} yetki={yetki} gecis={gecis} gecisTamam={gecisTamam} git={git} atolye={atolye} ustEylem={ustEylem} />
+        <Ekran key={tanim.anahtar} veri={veri} yetki={yetki} gecis={gecis} gecisTamam={gecisTamam} git={git} atolye={atolye} ustEylem={ustEylem} ustDugmeler={baslikta ? ustDugmeler : undefined} />
       </div>
       <TerimIsaretleri kapali={veri.ayarlar.terimKapali === true} />
     </div>

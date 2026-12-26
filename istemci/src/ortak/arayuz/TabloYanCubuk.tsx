@@ -37,10 +37,13 @@ export function TabloYanCubuk() {
       hedef.scrollLeft = kaynak.scrollLeft;
       yazilan.set(hedef, hedef.scrollLeft);
     };
-    const kaptan = () => { esle(k, c); };
+    // Yapışık son sütunun solunda daha sütun var mı: kenar ancak o zaman solar (kayan-tablo.css).
+    const devamiVar = () => { k.toggleAttribute('data-devam', k.scrollLeft + k.clientWidth < k.scrollWidth - 1); };
+    const kaptan = () => { esle(k, c); devamiVar(); };
     const cubuktan = () => { esle(c, k); };
     const olc = () => {
       kenarPaylari(k);
+      devamiVar();
       const en = k.clientWidth;
       const tabloEni = tablo.offsetWidth;
       const kendiKayar = /auto|scroll/.test(getComputedStyle(k).overflowY);
@@ -66,6 +69,7 @@ export function TabloYanCubuk() {
       k.removeEventListener('scroll', kaptan);
       c.removeEventListener('scroll', cubuktan);
       k.removeAttribute('data-yan-cubuk');
+      k.removeAttribute('data-devam');
       k.removeAttribute('data-ic-kayar');
     };
   }, []);

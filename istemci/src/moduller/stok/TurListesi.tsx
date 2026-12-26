@@ -121,8 +121,10 @@ export function TurListesi({ liste }: { liste: StokTurListesi }) {
           {malKabul && <Link to="/stok/mal-kabul"><Dugme tur="birincil" simge="truck">Mal kabul</Dugme></Link>}
           <Link to="/malzemeler/yeni"><Dugme simge="layers">Malzeme kartı aç</Dugme></Link>
         </>} />
-      <Sekmeler etiket="Malzemeler bölümleri" sekmeler={[{ anahtar: 'liste', baslik: 'Stok listesi', simge: 'layers' }, { anahtar: 'olcu', baslik: 'Ölçüyle ara', simge: 'ruler' }]} secili="liste" sec={(b) => { if (b === 'olcu') void yonlendir('/stok/malzemeler?bolum=olcu'); }} />
-      <MalzemeSekmeleri secili={liste} metin={arama} />
+      <div className="tc-stok-sekme-satiri">
+        <Sekmeler etiket="Malzemeler bölümleri" sekmeler={[{ anahtar: 'liste', baslik: 'Stok listesi', simge: 'layers' }, { anahtar: 'olcu', baslik: 'Ölçüyle ara', simge: 'ruler' }]} secili="liste" sec={(b) => { if (b === 'olcu') void yonlendir('/stok/malzemeler?bolum=olcu'); }} />
+        <MalzemeSekmeleri secili={liste} metin={arama} />
+      </div>
       <Kart>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
           <StokIzgarasi anahtar={`stok:tur:${liste}`} kip="kayit" etiket={baslik} sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}

@@ -13,3 +13,12 @@
   .tc-ozet-seridi .tc-sayi-karti { align-items: flex-start; align-content: flex-start; min-height: var(--dokunma); }
   .tc-ozet-seridi .tc-sayi-deger[data-sayisal] { font-size: calc(var(--sayi-dev) * 0.8); }
 }
+/* 5205: bilgisayarda kart tek ince sıradır: sayı solda, adı ve alt yazısı yanında. Hiçbir yazı kesilmez; sığmayan alta iner. */
+@media (min-width: 1024px) {
+  .tc-ozet-seridi { gap: var(--b-2); }
+  .tc-ozet-seridi .tc-sayi-karti { align-items: center; padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); box-shadow: none; }
+  .tc-ozet-seridi .tc-sayi-simge { display: none; }
+  .tc-ozet-seridi .tc-sayi-govde { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--b-2); align-items: center; }
+  .tc-ozet-seridi .tc-sayi-deger { grid-area: 1 / 1 / span 2; }
+  .tc-ozet-seridi .tc-sayi-baslik, .tc-ozet-seridi .tc-sayi-alt { grid-column: 2; }
+}

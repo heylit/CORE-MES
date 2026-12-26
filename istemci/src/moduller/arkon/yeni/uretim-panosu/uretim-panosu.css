@@ -9,13 +9,13 @@
 }
 .tc-up-ozet > button[aria-pressed='true'] { border-color: var(--hazard); outline: 1px solid var(--hazard); }
 .tc-up-ozet span, .tc-up-ozet small { color: var(--muted); font-size: var(--yazi-xs); }
-.tc-up-ozet small { white-space: pre-line; }
+.tc-up-ozet small > span { display: block; }
 .tc-up-ozet b { font-size: var(--yazi-xl); line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tc-up-ozet [data-ton='run'] b { color: var(--run); }
 .tc-up-ozet [data-ton='stop'] b { color: var(--stop); }
 .tc-up-ozet [data-ton='hold'] b { color: var(--hold); }
 /* Dar ekranda kutular yana kayar, tablo yukarıda başlar. Ekrana tam kutu sığar: sayı yarıda kesilmez, sonrakinin kenarı devamı olduğunu gösterir. */
-@media (max-width: 1100px) {
+@media (max-width: 1023px) {
   .tc-up-ozet {
     --tam: 5; grid-template-columns: none; grid-auto-columns: calc((100% - var(--b-2) * var(--tam)) / (var(--tam) + 0.1)); overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity;
     mask-image: linear-gradient(to left, transparent, black var(--b-3));
@@ -96,4 +96,19 @@ html.tc-ay-tv .tc-up-ozet b { font-size: var(--yazi-2xl); }
   .tc-up .tc-up-eylem { padding-inline: var(--b-3); }
   .tc-up-dikkat { display: block; max-inline-size: calc(var(--b-6) * 3.6); white-space: normal; }
   .tc-up .tc-tablo-arac > .tc-tablo-arama { flex: 1 1 calc(var(--b-6) * 4); inline-size: auto; min-inline-size: 0; }
+}
+/* 5205: bilgisayarda kutular tek ince sıradır: sayı solda, adı ve alt yazısı yanında. Kutu içeriği kadar yer alır; hiçbir yazı kesilmez,
+   dar pencerede sığmayan kutu alt sıraya iner. */
+@media (min-width: 1024px) {
+  .tc-up-ozet { display: flex; flex-wrap: wrap; }
+  .tc-up-ozet > button { flex: 1 1 auto; grid-template-columns: auto minmax(min-content, 1fr); gap: 0 var(--b-2); align-content: center; align-items: center; padding: var(--b-1) var(--b-2); }
+  .tc-up-ozet > button > b { grid-area: 1 / 1 / span 2; font-size: var(--yazi-l); }
+  .tc-up-ozet > button > :is(span, small) { grid-column: 2; }
+  .tc-up-ozet small > span { display: inline; }
+  .tc-up-ozet small > span + span::before { content: " · "; }
+  .tc-up .tc-tablo-kap[data-kaydir] .tc-tablo :is(th, td):not(:has(.tc-rozet)) { padding-inline: var(--b-2); }
+}
+@media (min-width: 1280px) {
+  .tc-up-ozet { flex-wrap: nowrap; }
+  .tc-up-ozet > button { min-width: min-content; }
 }

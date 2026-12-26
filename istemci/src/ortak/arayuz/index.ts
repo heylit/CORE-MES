@@ -99,6 +99,6 @@ export { LogoBagi } from './LogoBagi.tsx';
 export { EntegrasyonYonetimi, entegrasyonAnahtari } from './EntegrasyonYonetimi.tsx';
 export { EntegrasyonOzeti } from './EntegrasyonOzeti.tsx';
 export { SabitEylem } from './SabitEylem.tsx';
-export { useTelefon } from './telefon.ts';
+export { useGenisEkran, useTelefon } from './telefon.ts';
 export { MerkezBaglantisi } from './MerkezBaglantisi.tsx';
 export { GitBaglantisi } from './GitBaglantisi.tsx';

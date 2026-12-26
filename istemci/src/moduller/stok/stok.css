@@ -5,6 +5,18 @@
 .tc-stok-alt { color: var(--muted); margin: var(--b-1) 0 0; }
 .tc-stok-eylem, .tc-stok-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .tc-stok-eylem:empty { display: none; }
+.tc-stok-sekme-satiri { display: contents; }
+/* 5205: bilgisayarda başlık, açıklama ve düğmeler tek sıradır; tür çipleri sekmelerin yanındadır, sığmazsa alta iner. */
+@media (min-width: 1024px) {
+  .tc-stok { gap: var(--b-3); }
+  .tc-stok-bas { align-items: center; }
+  .tc-stok-bas > div:first-child { display: flex; flex: 1 1 calc(var(--b-6) * 8); align-items: center; gap: var(--b-3); min-width: 0; }
+  .tc-stok-bas > .tc-stok-eylem { flex: 0 1 auto; justify-content: flex-end; }
+  .tc-stok-bas .tc-stok-baslik { flex: none; font-size: var(--yazi-xl); }
+  .tc-stok-bas .tc-stok-alt { margin: 0; min-width: 0; font-size: var(--yazi-s); }
+  .tc-stok-sekme-satiri { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
+  .tc-stok-sekme-satiri > .tc-sekmeler { flex: 1 1 auto; }
+}
 /* 4604: bölüm Logo ambarı satır içi girdi ve Kaydet aynı hizada. */
 .tc-stok-ambar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--b-2); inline-size: 100%; }
 .tc-stok-ambar .tc-alan-kutu { flex: 1 1 calc(var(--b-6) * 4); min-inline-size: 0; }

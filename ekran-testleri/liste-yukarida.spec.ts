@@ -1,0 +1,81 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './ortak.ts';
+
+// 5205: bilgisayarda liste sayfalarının üst alanı incedir, liste ilk ekranda yukarıda başlar; hiçbir özet sayısı gizlenmez ve kesilmez.
+// Tablet ve telefon düzeni değişmez.
+test.use({ hesap: 'ornek.yonetici' });
+
+const genisMi = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
+
+// Üst çubuğun altından ilk satıra kadar en çok kaç piksel. Eski düzende 324 ile 580 arasındaydı.
+const SAYFALAR = [
+  { yol: '/arkon/uretim', enCok: 300 },
+  { yol: '/stok/depo', enCok: 345 },
+  { yol: '/stok/malzemeler', enCok: 375 },
+  { yol: '/kalite-merkezi', enCok: 345 },
+  { yol: '/uretim-emirleri', enCok: 285 },
+  { yol: '/satin-alma/talepler', enCok: 295 },
+  { yol: '/musteri-tedarikci', enCok: 305 },
+];
+for (const { yol, enCok } of SAYFALAR) {
+  test(`${yol}: ilk satır yukarıda başlar, sayfa yana taşmaz`, async ({ page, ac }) => {
+    test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
+    await ac(yol);
+    const satir = page.locator('.tc-kabuk-icerik tbody tr').filter({ visible: true }).first();
+    await expect(satir).toBeVisible();
+    await expect.poll(async () => {
+      const [s, u] = await Promise.all([satir.boundingBox(), page.locator('.tc-kabuk-ust').boundingBox()]);
+      return Math.round((s?.y ?? Infinity) - ((u?.y ?? 0) + (u?.height ?? 0)));
+    }).toBeLessThanOrEqual(enCok);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+}
+
+test('Üretim özetinde uzun sayılar ve büyük yazı kesilmez', async ({ page, ac }) => {
+  test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
+  await ac('/arkon/uretim');
+  const ozet = page.getByRole('group', { name: 'Üretim özeti' });
+  await expect(ozet.getByRole('button')).toHaveCount(7);
+  await ozet.locator('b').evaluateAll((l) => { for (const e of l) e.textContent = '1.340 / 1.500'; });
+  for (const [en, yazi] of [[1024, 100], [1280, 100], [1280, 130]] as const) {
+    await page.setViewportSize({ width: en, height: 800 });
+    await page.evaluate((y) => { document.documentElement.style.fontSize = `${String(y)}%`; }, yazi);
+    const kesik = await ozet.evaluate((o) => {
+      const sinir = o.getBoundingClientRect().right;
+      return [...o.querySelectorAll('button')].filter((d) => d.getBoundingClientRect().right > sinir + 1 || [...d.querySelectorAll('span, b, small')]
+        .some((e) => e.getBoundingClientRect().right > d.getBoundingClientRect().right + 1 || e.getBoundingClientRect().bottom > d.getBoundingClientRect().bottom + 1)).map((d) => d.textContent);
+    });
+    expect(kesik, `${String(en)} piksel, yazı %${String(yazi)}`).toEqual([]);
+  }
+});
+
+test('sabit işlem sütununun solan kenarı sona kaydırılınca kalkar', async ({ page, ac }) => {
+  test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await ac('/stok/malzemeler');
+  const kap = page.locator('.tc-tablo-kap[data-kaydir]').first();
+  const solma = () => kap.locator('tbody .tc-tablo-sabit-sag').first().evaluate((h) => getComputedStyle(h, '::before').content !== 'none');
+  await expect.poll(solma).toBe(true);
+  await kap.evaluate((k) => { k.scrollLeft = k.scrollWidth; });
+  await expect.poll(solma).toBe(false);
+  await kap.evaluate((k) => { k.scrollLeft = 0; });
+  await expect.poll(solma).toBe(true);
+});
+
+test('Üretim Emirleri: bilgisayarda düğme sekme satırındadır; tablet ve telefonda başlık yerindedir', async ({ page, ac }) => {
+  await ac('/uretim-emirleri');
+  const dugme = page.getByRole('button', { name: 'Yeni üretim emri' });
+  await expect(dugme).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Üretim Emirleri', level: 2 })).toHaveCount(genisMi(page) ? 0 : 1);
+  if (!genisMi(page)) return;
+  const [d, s] = await Promise.all([dugme.boundingBox(), page.getByRole('tab', { name: /Açık emirler/ }).boundingBox()]);
+  expect(Math.abs((d!.y + d!.height / 2) - (s!.y + s!.height / 2)), 'aynı satır').toBeLessThan(12);
+});
+
+test('Müşteriler ve Tedarikçiler: tablo satırı yalnız bilgisayarda; tablet ve telefonda firma kartı', async ({ page, ac }) => {
+  await ac('/musteri-tedarikci');
+  const kap = page.locator('.tc-kabuk-icerik .tc-tablo-kap').first();
+  await expect(kap.locator('tbody tr').first()).toBeVisible();
+  if (genisMi(page)) await expect(kap).not.toHaveAttribute('data-kip', 'kart');
+  else await expect(kap).toHaveAttribute('data-kip', 'kart');
+});
