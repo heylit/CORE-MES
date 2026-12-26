@@ -785,8 +785,11 @@ function tMach(o,c,cx,ctx,b,fast){
   if(ayarciIster(cx,{id:o.id,su})&&!ayarciAcik(cx,M)){((ctx.ayarciRet||(ctx.ayarciRet={}))[o.id]=ctx.ayarciRet[o.id]||new Set()).add(c.m);return null;}
   const tki=takimIhtiyaci(cx,ctx,o,M,c,run),tkEk=tki?tki.ek:0;
   const W0=su>0?M.sw:M.rw;const s_in=s;let ikBas=null;
-  for(let it=0;it<600;it++){
-    s=openAt(W0,s);if(!isFinite(s))return null;
+  /* 5188: deneme sınırı yalnız ilerlemeyen aramayı keser; bir dilim ya da daha çok ilerleyen deneme sınırdan düşmez. Kişi, aparat ya da ayarcı
+     haftalarca doluysa iş boşaldığı ana kadar aranır. Kısıtlar takvimin dilimlerinde ölçülür: takvimden sonra başlayan iş ölçülemez, yerleşmez
+     (gece yarısını aşan son vardiya takvimin birkaç saat ötesine uzanır). */
+  for(let it=0;it<600+(s-s_in)/SL;it++){
+    s=openAt(W0,s);if(!isFinite(s)||s>=NS*SL-1e-9)return null;
     const Su=adv(M.sw,s,su);if(!isFinite(Su))return null;
     /* 2785 b: hazırlık başladığı blokta biter; sığmazsa hazırlığın sığdığı ilk blokta başlar, sığan blok yoksa iş yerleşmez. İşleme
        vardiya sınırında bölünür; tezgâh S..C boyunca bu işindir (ctx.av), bekleme aralığına başka işin hazırlığı girmez. */
@@ -859,12 +862,19 @@ function ardindan(ctx,r,aile){const x=Object.create(ctx);x.av={[r.m]:r.C};x.last
 /** @param {Derleme} [cx] @param {any} [o] @param {any} [plan] */
 function zamanOlcusu(cx,o,plan){
   const st=cx.st,H=HDAYS*24;
-  const enBuyuk=a=>{let m=-Infinity;if(a)for(let k=0;k<a.length;k++)if(a[k]>m)m=a[k];return m;};
-  const herhangi=a=>{if(a)for(let k=0;k<a.length;k++)if(a[k])return true;return false;};
   const mr=cx.mat.res[o.job],mt=mr&&mr.op?mr.op[o.id]:null;
   const adaylar=(o.c||[]).filter(c=>!c.fas&&cx.M[c.m]).map(c=>{
     const M=cx.M[c.m],d=M.opOran;
-    const personelYok=d>0&&(M.kisiler?!herhangi(M.kav):enBuyuk(cx.capTot)<d-1e-6||(cx.capG&&cx.capG[M.grup]?enBuyuk(cx.capG[M.grup])<d-1e-6:false));
+    /* 5188: iş kişisiz sürmez; tezgâhın açık dilimlerinde kişinin arada boşluk olmadan bulunduğu en uzun süre işten kısaysa neden kişidir. */
+    let kisi=null;
+    if(d>0){
+      const cG=cx.capG&&cx.capG[M.grup],kisili=k=>(M.isiksiz&&!M.smask[k])||(M.kisiler?M.kav[k]>0:cx.capTot[k]>=d-1e-6&&(!cG||cG[k]>=d-1e-6));
+      let sure=0,enUzun=0;
+      for(let k=Math.max(0,Math.floor(st.now/SL));k<NS;k++)if(M.rmask[k]){if(kisili(k))sure+=SL;else{enUzun=Math.max(enUzun,sure);sure=0;}}
+      /* takvimin sonunda süren en uzun aralık takvimle kesilmiştir, kişiyle değil: üst sınır bilinmez */
+      if(sure>enUzun)enUzun=Infinity;
+      kisi={gerekSaat:o.fai?Math.max(0,c.run-c.cyc):+c.run||0,enUzunSaat:enUzun};}
+    const personelYok=kisi!==null&&!(kisi.enUzunSaat>0);
     let blok=null,ayarci=null;
     if(+c.su>0){
       const ileri=(M.sblok||[]).filter(([,z])=>z>st.now);
@@ -884,7 +894,7 @@ function zamanOlcusu(cx,o,plan){
       let dolu=plan.doluSaat[c.m];
       if(dolu==null){dolu=0;for(const id in plan.ops){const r=plan.ops[id];if(r.fas||r.m!==c.m||!isFinite(r.S)||!isFinite(r.C)||r.C<=st.now)continue;dolu+=workIn(M.rw,Math.max(r.S,st.now),Math.min(r.C,H));}plan.doluSaat[c.m]=dolu;}
       bosSaat=Math.max(0,acikSaat-dolu);}
-    return {m:String(c.m),ad:M.ad==null?null:String(M.ad),acikSaat,sureSaat:(+c.su||0)+(+c.run||0),personelYok,blok,ayarci,bosSaat};});
+    return {m:String(c.m),ad:M.ad==null?null:String(M.ad),acikSaat,sureSaat:(+c.su||0)+(+c.run||0),personelYok,kisi,blok,ayarci,bosSaat};});
   return {ufukGun:HDAYS,malzemeHazirSaat:st.w.mat==='sert'&&mt!=null&&isFinite(mt)?mt:st.w.mat==='sert'&&mt!=null?Infinity:null,adaylar};
 }
 /* 3457: ölçüden tek alt neden; sıra 2780 zamanNedeni'nin sırasıdır (malzeme, vardiya, kişi, hazırlık bloğu, ayarcı, süre, dolu) ve
@@ -899,7 +909,9 @@ function zamanTanisi(z){
   if(l.every(a=>!(a.acikSaat>0)))return yaz('vardiya',l[0],null,0);
   const vardiyali=l.filter(a=>a.acikSaat>0);
   if(vardiyali.every(a=>a.personelYok))return yaz('kisi',vardiyali[0],null,null);
-  const personelli=vardiyali.filter(a=>!a.personelYok);
+  const kisiSigmaz=a=>a.personelYok||(a.kisi!=null&&a.kisi.gerekSaat>a.kisi.enUzunSaat+1e-9);
+  if(vardiyali.every(kisiSigmaz)){const p=vardiyali.filter(a=>!a.personelYok).reduce((x,y)=>y.kisi.enUzunSaat>x.kisi.enUzunSaat?y:x);return yaz('kisi',p,p.kisi.gerekSaat,p.kisi.enUzunSaat);}
+  const personelli=vardiyali.filter(a=>!kisiSigmaz(a));
   const blokSigmaz=a=>a.blok!=null&&a.blok.gerekSaat>a.blok.enUzunSaat+1e-9;
   if(personelli.every(blokSigmaz)){const p=personelli.reduce((x,y)=>y.blok.enUzunSaat>x.blok.enUzunSaat?y:x);return yaz('hazirlik',p,p.blok.gerekSaat,p.blok.enUzunSaat);}
   const ayarSigmaz=a=>blokSigmaz(a)||(a.ayarci!=null&&a.ayarci.gerekSaat>a.ayarci.enUzunSaat+1e-9);

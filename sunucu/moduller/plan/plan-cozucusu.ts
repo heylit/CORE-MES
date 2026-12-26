@@ -202,7 +202,7 @@ function zamanOlcumu(plan: Pick<MotorPlani, 'fail' | 'olcu' | 'buyumeKesildi'>):
   return Object.fromEntries((plan.fail ?? []).map((ham, n) => {
     const x = o.olculer[n] ?? null;
     if (x === null) return [String(ham), null];
-    const adaylar: ZamanAdayi[] = x.adaylar.map((a) => ({ makine: hedef('makine', a.m, a.ad), acikSaat: a.acikSaat, sureSaat: a.sureSaat, personelYok: a.personelYok, blok: a.blok, ayarci: a.ayarci }));
+    const adaylar: ZamanAdayi[] = x.adaylar.map((a) => ({ makine: hedef('makine', a.m, a.ad), acikSaat: a.acikSaat, sureSaat: a.sureSaat, personelYok: a.personelYok, kisi: a.kisi, blok: a.blok, ayarci: a.ayarci }));
     return [String(ham), { ufukGun: x.ufukGun, malzemeHazirSaat: x.malzemeHazirSaat, adaylar, takvimSinirda: o.sinirda, buyumeKesildi: plan.buyumeKesildi === true }];
   }));
 }

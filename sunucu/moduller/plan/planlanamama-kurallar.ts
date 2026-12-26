@@ -53,6 +53,8 @@ export interface ZamanAdayi {
   sureSaat: number;
   // Tezgâhın işçi kısıtı ufkun hiçbir diliminde karşılanmıyor (yetkin kişi, grup personeli ya da ayarcı).
   personelYok: boolean;
+  // İşleme süresi ve ufukta tezgâhın açık saatlerinde yetkin kişinin aralıksız bulunduğu en uzun süre, saat (5188). Kişi istemeyen tezgâhta null.
+  kisi?: { gerekSaat: number; enUzunSaat: number } | null;
   // Hazırlık ayarcı isterse: hazırlığın süresi ve ufukta tezgâhın hazırlık dilimlerinde ayarcının kesintisiz bulunduğu en uzun süre, saat.
   ayarci?: { gerekSaat: number; enUzunSaat: number } | null;
   // Hazırlığın süresi ve ufukta tezgâhın kesintisiz bloklarının (vardiyaların molalar içindeki birleşimi) en uzun çalışma süresi, saat.
@@ -80,7 +82,13 @@ export function zamanNedeni(g: { ufukGun: number; malzemeHazirSaat: number | nul
     const p = vardiyali[0]!;
     return yerlesmemeNedeni('kisi-vardiyasiz', `${ad(p)} tezgâhı için ${ufuk} vardiyada çalışacak yetkin kişi yok.`, p.makine);
   }
-  const personelli = vardiyali.filter((a) => !a.personelYok);
+  const saat = (x: number) => (Math.round(x * 10) / 10).toLocaleString('tr-TR');
+  const kisiSigmaz = (a: ZamanAdayi) => a.personelYok || (a.kisi != null && a.kisi.gerekSaat > a.kisi.enUzunSaat + 1e-9);
+  if (vardiyali.every(kisiSigmaz)) {
+    const p = vardiyali.filter((a) => !a.personelYok).reduce((x, y) => (y.kisi!.enUzunSaat > x.kisi!.enUzunSaat ? y : x));
+    return yerlesmemeNedeni('kisi-vardiyasiz', `${ad(p)} tezgâhında işleme (${saat(p.kisi!.gerekSaat)} sa) yetkin kişinin aralıksız bulunduğu süreden (${saat(p.kisi!.enUzunSaat)} sa) uzun; tezgâhın kişisiz kalan vardiyalarına kişi atayın.`, p.makine);
+  }
+  const personelli = vardiyali.filter((a) => !kisiSigmaz(a));
   // 600 dakikanın üstünde saat de yazılır ki uzun hazırlık bir bakışta okunsun.
   const dk = (x: number) => { const d = Math.round(x * 60); return d > 600 ? `${d.toLocaleString('tr-TR')} dk, ${(Math.round(x * 10) / 10).toLocaleString('tr-TR')} sa` : `${d.toLocaleString('tr-TR')} dk`; };
   const blokSigmaz = (a: ZamanAdayi) => a.blok != null && a.blok.gerekSaat > a.blok.enUzunSaat + 1e-9;
@@ -98,7 +106,6 @@ export function zamanNedeni(g: { ufukGun: number; malzemeHazirSaat: number | nul
       : `${ad(p)} tezgâhının vardiyalarında ${ufuk} ayarcı yok.`, p.makine);
   }
   const uygun = personelli.filter((a) => !ayarSigmaz(a));
-  const saat = (x: number) => (Math.round(x * 10) / 10).toLocaleString('tr-TR');
   if (uygun.every((a) => a.sureSaat > a.acikSaat)) {
     const p = uygun.reduce((x, y) => (y.acikSaat > x.acikSaat ? y : x));
     return yerlesmemeNedeni('ufuk', sinirda
