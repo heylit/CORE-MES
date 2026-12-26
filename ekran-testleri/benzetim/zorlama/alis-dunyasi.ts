@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { Hesap } from '../../hesaplar.ts';
 import { rastgeleUret } from '../tohum.ts';
 import { kararKur, kayitGovdesi, onayEkle, talepBul, talepOku, teklifKur } from '../senaryolar/tedarik.ts';
@@ -69,7 +70,7 @@ export async function alisDunyasiAc(s: Sinanan, kopya: KopyaVt): Promise<Sinanan
   let tamam = false;
   try {
     const c = cagirici(o);
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(Date.now());
     const tedarikciler = await tedarikcileriAc(c);
     const { hammaddeNo } = await durumOku(o.vt);
     for (const [i, paylar] of TALEPLER.entries()) await siparisVer(c, { hammaddeNo, tedarikciler, paylar, bugun, no: `BNZ-Z-SA-${String(i + 1)}` });
