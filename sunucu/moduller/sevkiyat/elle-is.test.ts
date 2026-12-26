@@ -65,9 +65,34 @@ test('K15: adresi yazılan iş yeri işaretlenmeden araca verilemez; işaretleni
   assert.equal((await tablo(a)).durum, (await tablo(b)).durum);
   assert.equal((await tablo(a)).yer?.noktaId, satir.noktaId);
   // Fabrikanın adı yazılırsa fabrika iş noktası olmaz.
-  assert.equal((await tablo(await ac({ yerMetni: 'ORN Fabrika' }))).noktaId, null);
+  const fabrikada = await ac({ yerMetni: 'ORN Fabrika' });
+  assert.equal((await tablo(fabrikada)).noktaId, null);
+  await assert.rejects(tx((db) => yerIsaretle(db, fabrikada, ADRESLI)), /fabrikanın adıdır/);
   // Sonraki iş aynı adresle açılınca yer yeniden sorulmaz.
   assert.equal((await tablo(await ac({ yerMetni: 'ORN SANAYİ 12' }))).noktaId, satir.noktaId);
+});
+
+// Bir bağlantının beklettikleri, bekleyenlerin beklettikleriyle birlikte.
+const bekleyenler = async (pid: number) => (await ortam.sahip.tek<{ n: number }>(
+  `WITH RECURSIVE z(pid) AS (SELECT $1::int UNION SELECT a.pid FROM pg_stat_activity a JOIN z ON z.pid = ANY(pg_blocking_pids(a.pid))) SELECT count(*)::int - 1 AS n FROM z`, [pid]))!.n;
+test('K15: aynı adresli iki iş aynı anda işaretlenir: biri yazar, öteki "işaretlenmiş" alır; kilitlenme olmaz, tek nokta açılır', async () => {
+  const a = await ac({ yerMetni: 'ORN Aynı Anda 5' }), b = await ac({ yerMetni: 'ORN AYNI ANDA 5' });
+  let birak = (): void => undefined;
+  const kapi = new Promise<void>((r) => { birak = r; }), tutan = { pid: 0 };
+  // İlk iş dışarıdan tutulurken iki işaretleme sıraya girer; kalemini tek başına kilitleyen işaretleme burada kesin kilitlenir.
+  const tutma = tx(async (db) => { tutan.pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid; await sorgu.bekleyenKilitle(db, a); await kapi; });
+  const bekle = async (n: number) => { for (let i = 0; i < 200 && (tutan.pid === 0 || await bekleyenler(tutan.pid) < n); i++) await new Promise((r) => { setTimeout(r, 25); }); assert.equal(await bekleyenler(tutan.pid), n); };
+  await bekle(0);
+  const ilk = tx((db) => yerIsaretle(db, a, ADRESLI)).then((x) => x.noktaId, (e: Error) => e.message);
+  await bekle(1);
+  const ikinci = tx((db) => yerIsaretle(db, b, { enlem: 39.96, boylam: 32.76 })).then((x) => x.noktaId, (e: Error) => e.message);
+  await bekle(2);
+  birak(); await tutma;
+  const [x, y] = await Promise.all([ilk, ikinci]);
+  assert.equal(typeof x, 'number', String(x));
+  assert.match(String(y), /işaretlenmiş/);
+  assert.deepEqual([(await tablo(a)).noktaId, (await tablo(b)).noktaId], [x, x]);
+  assert.equal(await sayi("sevkiyat_noktasi WHERE ad ILIKE 'ORN Ayn_ Anda 5'"), 1);
 });
 
 test('K15: pasifleşen noktanın adresi yeniden işaretlenir; firması olan iş işaretlenmez', async () => {
@@ -83,12 +108,15 @@ test('K14: ağırlık yeri belli işte işin yüküne, belli değilse açıklama
   const yerli = await tablo(await ac({ tur: 'malzeme', yon: 'gelis', firmaId: firma, kilogram: 40.5 })), yersiz = await tablo(await ac({ tur: 'malzeme', yon: 'gelis', yerMetni: 'ORN Kilolu', kilogram: 40.5 }));
   assert.deepEqual([Number(yerli.kilogram), yerli.aciklama, yerli.is === null], [40.5, 'ORN iş', false]);
   assert.deepEqual([yersiz.kilogram, yersiz.aciklama, yersiz.is], [null, 'ORN iş · 40,5 kg', null]);
+  const noktasiz = await tablo(await ac({ tur: 'malzeme', yon: 'gelis', firmaId: noktasizFirma, kilogram: 12 }));
+  assert.deepEqual([noktasiz.kilogram, noktasiz.aciklama, noktasiz.is], [null, 'ORN iş · 12 kg', null], 'kayıtlı ama haritada yeri olmayan firma');
   const firmaTasir = await tablo(await ac({ tur: 'numune', firmaId: firma, tasima: 'firma', kilogram: 7 }));
   assert.deepEqual([firmaTasir.is, firmaTasir.aciklama], [null, 'ORN iş · 7 kg']);
   for (const tur of ['numune', 'tamir', 'kalibrasyon', 'iade', 'diger']) {
     const s = await tablo(await ac({ tur, firmaId: firma }));
     assert.deepEqual([s.elleTuru, s.is, s.firmaAd], [tur, null, 'ORN Firma']);
   }
+  await assert.rejects(ac({ firmaId: 999_999 }), /Firma bulunamadı/);
   await assert.rejects(ac({}), /Firmayı seçin ya da adresi yazın/);
 });
 

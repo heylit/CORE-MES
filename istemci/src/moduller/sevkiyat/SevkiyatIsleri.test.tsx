@@ -374,6 +374,29 @@ describe('Sevkiyat işleri: yeni iş', () => {
     expect(yazmalar(istekler)).toHaveLength(1);
   });
 
+  it('K14: "bir malzeme daha" ile kaydedilen iki iş birlikte araca gider', async () => {
+    const satirlar = [...SATIRLAR], istekler = sunucuKur(TAM, satirlar), asil = globalThis.fetch;
+    const yerli = (id: number, aciklama: string) => ({ ...ADRESLI, anahtar: `kalem:${String(id)}`, kalemId: id, elleTuru: 'malzeme' as const, yon: 'gelis' as const, aciklama, noktaId: 5, yer: { noktaId: 5, ad: 'ORN Sanayi 12', adres: null } });
+    let no = 69;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      if (!adres.endsWith('/tum-isler/elle')) return asil(adres, ayar);
+      const g = JSON.parse(String(ayar!.body)) as { aciklama: string };
+      istekler.push({ yontem: 'POST', yol: '/sevkiyat/tum-isler/elle', govde: g });
+      satirlar.push(yerli(no += 1, g.aciklama));
+      return json(200, { kalemIdleri: [no] });
+    }));
+    await ac();
+    const form = await formuAc();
+    fireEvent.click(form.getByRole('button', { name: 'Kayıtlı değil, adres yazacağım' }));
+    yaz(form, /yer ya da adres/, 'ORN Sanayi 12'); yaz(form, /^Ne \*/, 'ORN lama');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet, bir malzeme daha' }));
+    await waitFor(() => expect((form.getByLabelText(/^Ne \*/) as HTMLInputElement).value).toBe(''));
+    yaz(form, /^Ne \*/, 'ORN kare');
+    fireEvent.submit(screen.getByRole('form', { name: 'Yeni iş' }));
+    expect(await screen.findByRole('dialog', { name: /^2 iş/ })).toBeTruthy();
+    expect(yazmalar(istekler)).toHaveLength(2);
+  });
+
   it('K14: evrak ve araç bakımında ölçü, miktar ve ağırlık sorulmaz; tür değişmeden yazılmış olan da gitmez', async () => {
     const istekler = sunucuKur(TAM);
     await ac();

@@ -729,7 +729,13 @@ export async function firmaNoktalari(db: Db, firmaIdleri: readonly number[]): Pr
 export async function adliNokta(db: Db, ad: string): Promise<number | null> {
   return (await db.tek<{ id: number }>("SELECT id FROM sevkiyat_noktasi WHERE aktif AND tur <> 'fabrika' AND public.arama_sade(ad) = public.arama_sade($1) ORDER BY id LIMIT 1", [ad]))?.id ?? null;
 }
-// Aynı adrese yazılmış, yeri bekleyen bütün açık işler. Kimlik sırasıyla kilitlenir: iki işaretleme birbirini kilitlemez.
+export const fabrikaAdiMi = async (db: Db, ad: string): Promise<boolean> =>
+  (await db.tek<{ var: boolean }>("SELECT EXISTS (SELECT 1 FROM sevkiyat_noktasi WHERE tur = 'fabrika' AND public.arama_sade(ad) = public.arama_sade($1)) AS var", [ad]))!.var;
+// İşaretleme aynı adresteki bütün işleri yazar. Hepsi baştan, kimlik sırasıyla kilitlenir; önce tek kalem kilitlenseydi aynı adresi aynı anda işaretleyen iki kişi birbirini beklerdi.
+export const ayniYerdekileriKilitle = (db: Db, id: number): Promise<unknown> => db.sorgu(
+  `SELECT b.id FROM sevkiyat_bekleyen b WHERE b.yer_metni IS NOT NULL
+      AND public.arama_sade(b.yer_metni) = (SELECT public.arama_sade(x.yer_metni) FROM sevkiyat_bekleyen x WHERE x.id = $1) ORDER BY b.id FOR UPDATE OF b`, [id]);
+// Aynı adrese yazılmış, yeri bekleyen bütün açık işler.
 export const yerinNoktasiniYaz = (db: Db, yerMetni: string, noktaId: number): Promise<unknown> => db.sorgu(
   `WITH acik AS (SELECT b.id FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_noktasi n ON n.id = b.nokta_id
       WHERE b.yer_metni IS NOT NULL AND n.aktif IS NOT TRUE AND b.is_id IS NULL AND b.kaldirildi IS NULL AND b.depo_zamani IS NULL
