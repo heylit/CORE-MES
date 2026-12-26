@@ -63,8 +63,9 @@ export function donenParcaOrtami(sema: string) {
   const sayKapat = async (k: Emir, adet: number): Promise<void> => { await baslat(k); await say(k, adet); await kapat(k); };
   // Ailenin ürününün stoktaki toplamı, konum başına.
   const stokta = async (e: Emir): Promise<Record<string, number>> => Object.fromEntries((await o().vt.sorgu<{ tur: string; m: string }>(
-    `SELECT k.tur, sum(b.miktar)::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id JOIN uretim_emri e ON e.id = p.uretim_emri_id
-      WHERE b.malzeme_id = $1 AND (e.id = $2 OR e.ust_emir_id = $2 OR e.ust_emir_id IN (SELECT id FROM uretim_emri WHERE ust_emir_id = $2)) GROUP BY 1 HAVING sum(b.miktar) <> 0`, [e.malzeme, e.id])).map((x) => [x.tur, Number(x.m)]));
+    `WITH RECURSIVE aile(id) AS (SELECT $2::int UNION SELECT u.id FROM uretim_emri u JOIN aile ON u.ust_emir_id = aile.id)
+     SELECT k.tur, sum(b.miktar)::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
+      WHERE b.malzeme_id = $1 AND p.uretim_emri_id IN (SELECT id FROM aile) GROUP BY 1 HAVING sum(b.miktar) <> 0`, [e.malzeme, e.id])).map((x) => [x.tur, Number(x.m)]));
 
   const toplam = async (e: Emir): Promise<number> => Object.values(await stokta(e)).reduce((t, x) => t + x, 0);
   const kabulKonumu = (): Promise<number> => ekle("SELECT id FROM stok_konum WHERE kod = 'KABUL'");
