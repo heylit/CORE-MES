@@ -92,6 +92,15 @@ tlAmacUygula();
 /* 4381 a: taban gün adımındır (işlemin günü); firmanın senaryo gecikmesi (ekGun) donusGunu'nde */
 const tmSureFas = (f, adet, A, c) => (donusGunu(c, f, FASON_VARSAYILAN_GUN) * (f && f.terminKat != null ? +f.terminKat : A.katFas) + (f && f.terminEk != null ? +f.terminEk : A.ekFas) * adet / 100) * 24;
 /* motora bağlanan kısım (ana iş parçacığı ve işçi): genel gider her tezgâh saatine yük olarak, termin uyarıları, fason dönüşü */
+/* 3330 a, 5186: açık siparişin firma tarihi dönüştür. Parça o saatte daha çıkmamışsa tarih tutamaz: dönüş fasonun kendi süresiyle hesaplanır,
+   uyarı verilir. Firmadaki parça o gün içinde de dönebilir: tarih ancak gün bitince geçmiş sayılır. */
+const siparisDonusu = (st, id, S) => {
+  const fs = st.fasonSiparis, T = fs && fs[id] ? parseT(st.D, fs[id]) : null, firmada = st.fasonGidis != null && st.fasonGidis[id] != null;
+  const tutar = T != null && (T >= S + 1 || (firmada && st.now < (Math.floor(T / 24) + 1) * 24));
+  return { T: tutar ? T : null, yetismez: T != null && !tutar };
+};
+/* 5186: elle girilen dönüş termini, sipariş günü tutmadığında ve kendisi tutuyorsa */
+const elleDonusu = (st, id, S) => { const k = st.D.fasonTermin && st.D.fasonTermin[id], T = k ? parseT(st.D, k) : null; return T != null && T >= S + 1 ? T : null; };
 function terminUygula() {
   if (self.__tmU) return; self.__tmU = 1;
   const e0 = evaluate;
@@ -107,7 +116,9 @@ function terminUygula() {
       for (const w of st.tmUyari || []) e.warn.push(w);
       /* 3355 a: firması belirlenmemiş fason adım yerleşir; uyarı listesinde adım başına not */
       for (const id in plan.ops) { const r = plan.ops[id]; if (!r || r.m !== '@~belirsiz') continue;
-        e.warn.push({ t: 'Firma belirlenmedi', j: r.job, fason: id, txt: `${id}: fason firması belirlenmedi; ${fasonSureMetni(r)} planlandı. Firma rotada ya da satın alma siparişinde seçilince kesinleşir.` }); } }
+        e.warn.push({ t: 'Firma belirlenmedi', j: r.job, fason: id, txt: `${id}: fason firması belirlenmedi; ${fasonSureMetni(r)} planlandı. Firma rotada ya da satın alma siparişinde seçilince kesinleşir.` }); }
+      for (const id in st.fasonSiparis || {}) { const r = plan.ops[id]; if (!r || !r.fas || r.done || !siparisDonusu(st, id, r.S).yetismez) continue;
+        e.warn.push({ t: 'Dönüş günü yetişmiyor', j: r.job, fason: id, txt: `${id}: siparişteki dönüş günü (${fmtDT(D, parseT(D, st.fasonSiparis[id]))}) yetişmiyor; ${elleDonusu(st, id, r.S) != null ? 'elle girilen günle' : 'fasonun kendi süresiyle'} ${fmtDT(D, r.C)} dönecek sayıldı.` }); } }
     return e;
   };
   const f0 = tFason;
@@ -115,9 +126,9 @@ function terminUygula() {
   tFason = function (o, c, cx, ctx, b) {
     const r = f0(o, c, cx, ctx, b); const A = cx.st.tmP; if (!r || !A) return r;
     /* 3330 a: açık siparişin firma tarihi her fasoncuda (hemen çıkan dahil) mutlak dönüştür ve elle girilen dönüş termininin önündedir */
-    const D = cx.st.D, fs = cx.st.fasonSiparis, Ts = fs && fs[o.id] ? parseT(D, fs[o.id]) : null;
+    const D = cx.st.D, { T: Ts, yetismez } = siparisDonusu(cx.st, o.id, r.S);
     if (cx.FS[c.m.slice(1)].hemen && Ts == null) return r;
-    const k = D.fasonTermin && D.fasonTermin[o.id]; const T = Ts != null ? Ts : k ? parseT(D, k) : null;
+    const k = D.fasonTermin && D.fasonTermin[o.id], T = Ts != null ? Ts : yetismez ? elleDonusu(cx.st, o.id, r.S) : k ? parseT(D, k) : null;
     const sure = tmSureFas(cx.FS[c.m.slice(1)], o.adet, A, c);
     const C = T != null ? Math.max(r.S + 1, T) : c.gidis != null ? gidistenDonus(r.S, sure, c, cx.st.now) : r.S + sure;
     r.C = r.lot1 = C; r.run = C - r.S; if (r.gk && T != null) r.gk = Ts != null ? 'siparis' : 'termin'; return r;

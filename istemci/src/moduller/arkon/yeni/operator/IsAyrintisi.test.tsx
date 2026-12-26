@@ -27,7 +27,7 @@ const is = (no: string, state: Is['state'], emirId: number, ek: Partial<Is> = {}
 const ISLER = [is('UE-ORN-50', 'running', 9904), is('UE-ORN-47', 'done', 9907), is('UE-ORN-51', 'queued', 9905), is('UE-ORN-52', 'queued', 9906, { urgent: true })];
 const EKRAN_ROTASI: AdimDurumuTerminalCevabi = { emirId: 9904, adimlar: [adim(1, 10, 'Testere', 'bitti'), adim(2, 20, 'Freze', 'uretimde'), adim(3, 30, 'Delik', 'onceki')] };
 
-function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'benim'; sekme?: 'aktif' | 'isler' | 'rota' | 'bildirim'; rotaIsi?: number; rotaHatasi?: boolean } = {}) {
+function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'benim'; sekme?: 'aktif' | 'isler' | 'rota' | 'bildirim'; rotaIsi?: number; rotaHatasi?: boolean; eylemler?: Parameters<typeof IsAyrintisi>[0]['eylemler'] } = {}) {
   const olan: string[] = [];
   const liste = Array.from({ length: ek.benim ?? 0 }, (_, i) => ({
     emirId: 9800 + i, isEmriId: 1, istasyon: i === 0 ? 'ORN-TORNA-1' : 'ORN-T1', istasyonAd: 'ORN istasyon', mc: null, makineAd: null, emirNo: `UE-ORN-8${String(i)}`, opNo: 10,
@@ -44,6 +44,7 @@ function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'be
       }}
       rotaIsi={{ secili: ek.rotaIsi ?? 0, sec: (i) => olan.push(`rotaSec:${String(i)}`), ekranHatasi: ek.rotaHatasi ?? false }}
       bildirim={{ satirlar: [{ anahtar: 'hz', simge: 'x', metin: 'ORN eksik', ton: 'durdu', ac: () => olan.push('hz') }, { anahtar: 'not', simge: 'alert', metin: 'ORN not', ton: 'ayar' }], ek: null, ekSayisi: 3 }}
+      eylemler={ek.eylemler}
       benim={{ liste: liste as never, ortam: { istasyon: 'ORN-TORNA-1', ekrandaki: null, gecilebilir: [] }, gec: (s) => olan.push(`benim:${s.emirNo}`), suzgec: ek.suzgec ?? 'istasyon', suzgecYaz: () => olan.push('suzgec') }} />,
   );
   return olan;
@@ -72,6 +73,21 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
     await waitFor(() => { expect(within(satir('UE-ORN-51')).getByText('1/2')).toBeTruthy(); });
     expect(rotaOzeti(undefined)).toBeNull();
     expect(rotaOzeti({ emirId: 1, adimlar: [] })).toBeNull();
+  });
+
+  it('Başlat yalnız başlayabilen iş seçiliyken vardır, pencereyi kapatıp işi başlatır; engelde kapalıdır ve nedeni yazar', () => {
+    const basla: number[] = [];
+    const olan = ciz({ eylemler: { dugme: (i) => (i === 0 ? null : { tur: 'baslat', engel: i === 3 ? 'Emir beklemede · ORN' : null }), baslat: (i) => { basla.push(i); } } });
+    const dugme = () => screen.queryByRole<HTMLButtonElement>('button', { name: 'Başlat' });
+    expect(dugme()).toBeNull();
+    fireEvent.click(satir('UE-ORN-50'));
+    expect(dugme()).toBeNull();
+    fireEvent.click(satir('UE-ORN-52'));
+    expect(dugme()!.disabled).toBe(true);
+    expect(screen.getByRole('status').textContent).toContain('Emir beklemede · ORN');
+    fireEvent.click(satir('UE-ORN-51'));
+    fireEvent.click(dugme()!);
+    expect([olan, basla]).toEqual([['kapat'], [2]]);
   });
 
   it('satıra dokunmak yalnız seçer; ekrandaki iş seçiliyken geçiş kapalı; Bu işe geç pencereyi kapatıp o işe geçer', () => {

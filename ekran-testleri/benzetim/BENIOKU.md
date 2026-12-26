@@ -6,7 +6,7 @@ ADR 0019. Rol senaryolarını gün döngüsüyle, aynı anda koşturur; sonucu d
 1. Boş test veritabanı (`TMIV2_PG_DATABASE`, adı `tmiv2_<ek>`; `tmiv2` reddedilir), `TMIV2_ORTAM=gelistirme` ya da `test`.
 2. `npm run goc`, `npm run ekran:hazirla`, `npm run derle:istemci`.
 3. `npm run robot`. Koşu klasörü ekrana yazılır.
-4. `node ekran-testleri/benzetim/rapor.ts <sonuç kökü ya da koşu klasörü>`: her türün son koşusunun tablosu. Biri yeşil değilse çıkış kodu 1.
+4. `node ekran-testleri/benzetim/rapor.ts <sonuç kökü ya da koşu klasörü>`: her türün son koşusunun tablosu. Biri yeşil değilse çıkış kodu 1. Hata çıktısına panonun okuduğu iki tek satır basar: `tur-ozeti` ve istek kaydı varsa `tur-kapsami` (`tur-ozeti.ts`).
 
 Her gece ana dalda bütün turlar, ana dala giren her paketten sonra kısa tur (tıklayan operatörün altı senaryosu) kendiliğinden koşar
 (`.github/workflows/test-gecesi.yml`); GitHub'da "Run workflow" ile tur seçilerek elle de başlar. Hiçbiri birleştirmeyi durdurmaz.

@@ -10,7 +10,7 @@ import { baslamamisUyarisi, ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilma
 import { saklanmayanKayitDegeri } from './motor-ayari-kurallar.ts';
 import { calismaPlani, type CalismaPlani } from './plan-girdisi.ts';
 import { kilitKaldirmaDenetimi, PLANLAMA_ANAHTARI, planlamaGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
-import { acikEkAdimlar, canliyaAl, canliyaAlOnizlemesi, gunSonu, motorNumaralariOku, onayaGonder, oncultenBekleyenler, plan as planOku, planlanacakIsler } from './servis.ts';
+import { acikEkAdimlar, canliyaAl, canliyaAlOnizlemesi, gunSonu, motorNumaralariOku, onayaGonder, oncultenBekleyenler, plan as planOku, plandanDonusYaz, planlanacakIsler } from './servis.ts';
 import { taslagiUygula, taslakUygulanirsa, taslakUygulanmisi } from './taslak.ts';
 import * as sorgular from './sorgular.ts';
 import type { YerlesimSatiri } from './sorgular.ts';
@@ -171,6 +171,7 @@ async function taslagaCevir(db: Db, kullanici: Kullanici, g: CalismaTaslagiGovde
   const y = await calismaTaslagiYaz(db, kullanici, {
     ad: g.ad, kuyruklar, calismaSurumu: surum, ...(g.planSurumu === undefined ? {} : { planSurumu: g.planSurumu }), ekMesai: ek.satirlar, sabitler, kilitAnlari, simdi: an,
   });
+  const fasonDonusu = await plandanDonusYaz(db, y.taslak.id, plan, (saat) => Date.parse(planAni(plan.baslangic, saat)), simdi);
   uyarilar.push(...yazilmayanUyarilari(y.yerlesmeyen ?? []));
   const takilan = y.yakinsamadi === undefined ? null : yakinsamadiUyarisi(y.yakinsamadi);
   if (takilan !== null) uyarilar.push(takilan);
@@ -185,13 +186,6 @@ async function taslagaCevir(db: Db, kullanici: Kullanici, g: CalismaTaslagiGovde
       const a = no.get(x.isEmriId);
       return a === undefined ? [] : [[a, { baslangic: Date.parse(x.baslangic), bitis: Date.parse(x.bitis) }] as const];
     }));
-    const fasonDonusu = new Map<string, number>();
-    for (const o of plan.ops ?? []) {
-      const a = plan.kimlik[o.id];
-      if (a === undefined || o.bitti || !o.m.startsWith('@')) continue;
-      const emirNo = a.slice(0, a.lastIndexOf('|'));
-      fasonDonusu.set(emirNo, Math.max(fasonDonusu.get(emirNo) ?? -Infinity, Date.parse(planAni(plan.baslangic, o.C))));
-    }
     const f = canliSaatFarki(
       isler.filter((i) => !hedefsizCalismaIsi(i, adetler)), yazilanlar, plan.baslangic, new Set([...calisanlar, ...(y.itilen ?? []).map((x) => `${x.emirNo}|${String(x.opNo)}`)]),
       new Map(acik.map((i) => [`${i.emirNo}|${i.opNo}`, { emirNo: i.emirNo, opNo: i.opNo, termin: i.teslim, terminSonu: i.teslim === null ? null : gunSonu(i.teslim) }])), fasonDonusu,

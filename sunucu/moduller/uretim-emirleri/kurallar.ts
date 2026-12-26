@@ -3,7 +3,7 @@ import type { DonusKontrolu, FasonKontrol, FasonYolu, KontrolModeli } from '#pay
 import { sayilmayanMetni, type HataliSayilmayan } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
-import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
+import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, ELLE_DEGISMEZ_MADDELER, TALIMAT_OKUNDU, AZAMI_LISTE_MADDESI, BEKLEME_NEDENI_ADLARI, HAZIRLIK_MADDELERI, MUAF_TUTULABILEN_MADDELER, OPERASYONA_OZGU_MADDELER, OPERASYONA_OZGU_MADDE_ADI, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi, listeKontrolSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { ListeKanitiGirdisi, ListeKontrolu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -2011,6 +2011,69 @@ export function fasonGidisAni(
   return null;
 }
 
+// 5217: emrin sonundaki dış işler. Fason ve dış kontrol adımı canlı plana yazılmaz; ardında plana giren açık iş kalmayan dış adımın dönüşü emrin
+// bitişidir. Dönüş plan motorunun kuralıyla hesaplanır (motor/kancalar.js, engine.js tFason): siparişteki gün tutuyorsa o, yoksa süre;
+// gitmemişte öncülünün bitişinden, gitmişte gidişten. Firmanın çıkış gününü yalnız motor bilir (plan kayıtlı dönüşü okur).
+export type DisZincirAdimi = BeklemeAdimi & { id: number; gidis: number | null; siparisGelisi: number | null; tahminGun: number | null };
+const disAdimMi = (x: BeklemeAdimi): boolean => fasonMu(x) || x.kontrolDisi === true;
+const planaGirmezMi = (x: BeklemeAdimi): boolean => x.tur !== undefined && otomatikKontrolMu({ tur: x.tur, ekAciklama: x.ekAciklama ?? null });
+export const bittiMi = (x: BeklemeAdimi): boolean => x.durum === 'tamam' || x.durum === 'iptal';
+export function sondakiDisAdimlar<T extends DisZincirAdimi>(adimlar: readonly T[]): T[] {
+  const ardindaAcik = (x: T): boolean => adimlar.some((y) => adetOnculleri(adimlar, y).some((o) => o.id === x.id) && ((!bittiMi(y) && !planaGirmezMi(y)) || ardindaAcik(y)));
+  return adimlar.filter((x) => disAdimMi(x) && !bittiMi(x) && !ardindaAcik(x));
+}
+// Son dış adımdan geriye, plana giren ilk açık işlere kadar açık dış adımlar (son adım başta) ve o işler.
+export function disZincir<T extends DisZincirAdimi>(adimlar: readonly T[], son: T): { zincir: T[]; onculler: T[] } {
+  const zincir: T[] = [], onculler: T[] = [], gorulen = new Set<number>();
+  const gez = (x: T): void => {
+    if (gorulen.has(x.id)) return;
+    gorulen.add(x.id);
+    if (!bittiMi(x) && !disAdimMi(x) && !planaGirmezMi(x)) { onculler.push(x); return; }
+    if (bittiMi(x)) return;
+    if (disAdimMi(x)) zincir.push(x);
+    for (const o of adetOnculleri(adimlar, x)) gez(o);
+  };
+  gez(son);
+  return { zincir, onculler: onculler.sort((a, b) => a.id - b.id) };
+}
+// Kayıtlı dönüşün bugünkü işe ait olup olmadığı bununla anlaşılır: her dış adımın firması, gün sayısı, siparişteki günü ve son adımın gönderilmesi.
+export function disZincirIzi(adimlar: readonly DisZincirAdimi[], son: DisZincirAdimi): string {
+  return disZincir(adimlar, son).zincir.map((x) =>
+    [x.id, x.fasonFirmaId ?? '-', x.terminGun ?? '-', x.kontrolBeklemeGun ?? 0, x.siparisGelisi ?? '-', x.id === son.id && x.gidis !== null ? 'gitti' : ''].join(':')).join('|');
+}
+// bitisi: plana giren açık işin plandaki bitişi (ms); yeri yoksa null, dönüş de bilinmez. siparisten: dönüş siparişteki gündür.
+export function disDonus(adimlar: readonly DisZincirAdimi[], son: DisZincirAdimi, bitisi: (isEmriId: number) => number | null, simdi: number, varsayilanGun: number = FASON_VARSAYILAN_GUN): { an: number; siparisten: boolean } | null {
+  const SAAT = GUN_MS / 24;
+  const bitis = (x: DisZincirAdimi): number | null => {
+    if (bittiMi(x)) return x.bitis ? Date.parse(x.bitis) : simdi;
+    if (disAdimMi(x)) return donus(x)?.an ?? null;
+    return planaGirmezMi(x) ? hazir(x) : bitisi(x.id);
+  };
+  const hazir = (x: DisZincirAdimi): number | null => {
+    let an = -Infinity;
+    for (const o of adetOnculleri(adimlar, x)) { const b = bitis(o); if (b === null) return null; an = Math.max(an, b); }
+    return Number.isFinite(an) ? an : simdi;
+  };
+  const donus = (x: DisZincirAdimi): { an: number; siparisten: boolean } | null => {
+    const gun = x.terminGun ?? x.tahminGun;
+    if (x.kontrolDisi === true) {
+      const gecen = disKontrolGecenGun(adimlar, x, simdi), h = gecen === null ? hazir(x) : simdi;
+      return h === null ? null : { an: Math.max(h, simdi) + Math.max(0, (gun ?? varsayilanGun) - (gecen ?? 0)) * GUN_MS, siparisten: false };
+    }
+    const sure = (gun === null ? varsayilanGun : gun + (x.kontrolBeklemeGun ?? 0)) * GUN_MS;
+    if (x.gidis !== null) {
+      if (x.siparisGelisi !== null && tesisGunu(simdi) <= tesisGunu(x.siparisGelisi)) return { an: Math.max(x.siparisGelisi, simdi + SAAT), siparisten: true };
+      return { an: Math.max(simdi, x.gidis + sure), siparisten: false };
+    }
+    const h = hazir(x);
+    if (h === null) return null;
+    const cikis = Math.max(h, simdi);
+    if (x.siparisGelisi !== null && x.siparisGelisi >= cikis + SAAT) return { an: x.siparisGelisi, siparisten: true };
+    return { an: cikis + sure, siparisten: false };
+  };
+  return donus(son);
+}
+
 // 4194 a: fasonBeklemesi'nin yalnız kaynağında muayene payı (gün). Motor rotadaki fasonun süresini kendisi bilir; ona yalnız bu pay
 // ek bekleme olarak verilir (plan girdisi fasonBekleme.muayeneGun).
 export function muayeneBeklemesi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, simdi?: number, varsayilanGun: number = FASON_VARSAYILAN_GUN): number {
@@ -2055,7 +2118,9 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
     // 4477: GKK'ya dönen fasonda kontrol için bekleme (gün) dönüşün ardından beklenir; adım kararla bitince düşer.
     const kontrol = x.kontrolBeklemeGun ?? 0;
     const gelis = simdi === undefined ? null : siparisGelisi(x);
-    if (gelis !== null) return Math.max(0, (gelis - simdi!) / GUN_MS) + kontrol + bekleme(x);
+    // 5186: geçmiş dönüş günü tutamaz, fasonun kendi süresi sayılır. Firmadaki parçada gün ancak bitince geçmiştir.
+    const tutar = gelis !== null && (gelis > simdi! || (x.baslama != null && tesisGunu(new Date(simdi!)) <= tesisGunu(new Date(gelis))));
+    if (tutar) return Math.max(0, gelis - simdi!) / GUN_MS + kontrol + bekleme(x);
     const sure = x.terminGun ?? (x.fasonFirmaId === null ? null : tahmin({ sira: x.sira, fasonFirmaId: x.fasonFirmaId })) ?? varsayilanGun;
     const gecen = simdi !== undefined && x.baslama ? Math.max(0, (simdi - Date.parse(x.baslama)) / GUN_MS) : 0;
     return Math.max(0, sure + kontrol - gecen) + bekleme(x);

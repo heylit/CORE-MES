@@ -223,6 +223,26 @@ export const tabanYaz = (db: Db, senaryoId: number, adimlar: readonly { isEmriId
     [senaryoId, adimlar.map((a) => a.isEmriId), adimlar.map((a) => a.uretimEmriId), kisiId],
   );
 
+// 5217: sondaki dış işin plandaki dönüşü. senaryoId null: canlı plan.
+const FD_SUTUN = 'is_emri_id, onculler, izi, cikis, donus';
+export const fasonDonusleri = (db: Db, senaryoId: number | null): Promise<{ isEmriId: number; onculler: number[]; izi: string; cikis: Date; donus: Date }[]> =>
+  db.sorgu(`SELECT is_emri_id AS "isEmriId", onculler, izi, cikis, donus FROM ${senaryoId === null ? 'plan_fason_donusu' : 'plan_senaryo_fason_donusu WHERE senaryo_id = $1'}`,
+    senaryoId === null ? [] : [senaryoId]);
+// kalan: kaydı duran son dış işler; ötekilerin (yeniden yazılan, bitmiş ya da kalkmış) kaydı silinir.
+export async function fasonDonusleriYaz(db: Db, senaryoId: number, kalan: readonly number[], l: readonly { isEmriId: number; onculler: readonly number[]; izi: string; cikis: Date; donus: Date }[]): Promise<void> {
+  await db.sorgu('DELETE FROM plan_senaryo_fason_donusu WHERE senaryo_id = $1 AND NOT is_emri_id = ANY($2::int[])', [senaryoId, [...kalan]]);
+  for (const x of l) {
+    await db.sorgu(`INSERT INTO plan_senaryo_fason_donusu (senaryo_id, ${FD_SUTUN}) VALUES ($1, $2, $3, $4, $5, $6)`, [senaryoId, x.isEmriId, [...x.onculler], x.izi, x.cikis, x.donus]);
+  }
+}
+// Kuyruğu yeniden yazılan işin ardındaki dönüş eski planındır.
+export const fasonDonusuEskit = (db: Db, senaryoId: number, isEmriIdleri: readonly number[]) =>
+  db.sorgu('DELETE FROM plan_senaryo_fason_donusu WHERE senaryo_id = $1 AND onculler && $2::int[]', [senaryoId, [...isEmriIdleri]]);
+export async function fasonDonusleriniCanliyaYaz(db: Db, senaryoId: number): Promise<void> {
+  await db.sorgu('DELETE FROM plan_fason_donusu');
+  await db.sorgu(`INSERT INTO plan_fason_donusu (${FD_SUTUN}) SELECT ${FD_SUTUN} FROM plan_senaryo_fason_donusu WHERE senaryo_id = $1`, [senaryoId]);
+}
+
 export interface TabanSatiri {
   isEmriId: number; uretimEmriId: number; kaynak: Kaynak; baslangic: string; bitis: string; planSurumu: number; senaryoId: number;
   yazanKisiId: number; zaman: string;
@@ -314,6 +334,7 @@ export const acikSenaryoSayisi = async (db: Db): Promise<number> =>
 const CANLIYI_KOPYALA = `INSERT INTO plan_senaryo_yerlesimi (${SY_SUTUN})
   SELECT $1, is_emri_id, makine_id, kisi_id, baslangic, bitis, kilitli, dondurulmus, elle_sira, elle_istasyon_id, elle_kaynak FROM plan_yerlesimi`;
 const CANLI_PARCALARI_KOPYALA = `INSERT INTO plan_senaryo_yerlesim_parcasi (senaryo_id, ${PARCA_SUTUN}) SELECT $1, ${PARCA_SUTUN} FROM plan_yerlesim_parcasi`;
+const CANLI_DONUSLERI_KOPYALA = `INSERT INTO plan_senaryo_fason_donusu (senaryo_id, ${FD_SUTUN}) SELECT $1, ${FD_SUTUN} FROM plan_fason_donusu`;
 
 // Yeni taslak canlının tam kopyasıdır: yerleşimler, ayar ve ek vardiyalar; taban, açıldığı andaki canlı plan sürümüdür.
 export async function senaryoAc(db: Db, ad: string, aciklama: string | null, kisiId: number): Promise<number> {
@@ -323,6 +344,7 @@ export async function senaryoAc(db: Db, ad: string, aciklama: string | null, kis
   ))!.id;
   await db.sorgu(CANLIYI_KOPYALA, [id]);
   await db.sorgu(CANLI_PARCALARI_KOPYALA, [id]);
+  await db.sorgu(CANLI_DONUSLERI_KOPYALA, [id]);
   await db.sorgu(`INSERT INTO plan_senaryo_ayari (senaryo_id, ${AYAR_SUTUN}) SELECT $1, ${AYAR_SUTUN} FROM plan_ayari`, [id]);
   await ekMesaiKopyala(db, null, id);
   return id;
@@ -340,6 +362,7 @@ export async function senaryoCogalt(db: Db, kaynakId: number, ad: string, kisiId
   [kaynakId, id]);
   await db.sorgu(`INSERT INTO plan_senaryo_yerlesim_parcasi (senaryo_id, ${PARCA_SUTUN})
                   SELECT $2, ${PARCA_SUTUN} FROM plan_senaryo_yerlesim_parcasi WHERE senaryo_id = $1`, [kaynakId, id]);
+  await db.sorgu(`INSERT INTO plan_senaryo_fason_donusu (senaryo_id, ${FD_SUTUN}) SELECT $2, ${FD_SUTUN} FROM plan_senaryo_fason_donusu WHERE senaryo_id = $1`, [kaynakId, id]);
   await db.sorgu(`INSERT INTO plan_senaryo_ayari (senaryo_id, ${AYAR_SUTUN}) SELECT $2, ${AYAR_SUTUN} FROM plan_senaryo_ayari WHERE senaryo_id = $1`, [kaynakId, id]);
   await db.sorgu(`INSERT INTO plan_senaryo_degisikligi (senaryo_id, tur, ozet, is_emri_idleri, veri, yazan_kisi_id)
                   SELECT $2, tur, ozet, is_emri_idleri, veri, yazan_kisi_id FROM plan_senaryo_degisikligi WHERE senaryo_id = $1 AND kaldirma IS NULL ORDER BY id`,
@@ -378,8 +401,10 @@ export const tabanYenile = (db: Db, id: number) =>
 export async function senaryoSifirla(db: Db, id: number, kisiId: number): Promise<void> {
   await db.sorgu('DELETE FROM plan_senaryo_yerlesimi WHERE senaryo_id = $1', [id]);
   await db.sorgu('DELETE FROM plan_senaryo_yerlesim_parcasi WHERE senaryo_id = $1', [id]);
+  await db.sorgu('DELETE FROM plan_senaryo_fason_donusu WHERE senaryo_id = $1', [id]);
   await db.sorgu(CANLIYI_KOPYALA, [id]);
   await db.sorgu(CANLI_PARCALARI_KOPYALA, [id]);
+  await db.sorgu(CANLI_DONUSLERI_KOPYALA, [id]);
   await ayariCanlidanAl(db, id);
   await bedelTaslaktanSil(db, id);
   await carpanTaslaktanSil(db, id, null);
@@ -396,6 +421,9 @@ export async function canlidanAl(db: Db, id: number, isEmriIdleri: readonly numb
                   SELECT $1, is_emri_id, makine_id, kisi_id, baslangic, bitis, kilitli, dondurulmus, elle_sira, elle_istasyon_id, elle_kaynak FROM plan_yerlesimi
                    WHERE is_emri_id = ANY($2::int[])`, [id, [...isEmriIdleri]]);
   await db.sorgu(`${CANLI_PARCALARI_KOPYALA} WHERE is_emri_id = ANY($2::int[])`, [id, [...isEmriIdleri]]);
+  await db.sorgu(`DELETE FROM plan_senaryo_fason_donusu t WHERE senaryo_id = $1 AND (onculler && $2::int[]
+                    OR EXISTS (SELECT 1 FROM plan_fason_donusu c WHERE c.is_emri_id = t.is_emri_id AND c.onculler && $2::int[]))`, [id, [...isEmriIdleri]]);
+  await db.sorgu(`${CANLI_DONUSLERI_KOPYALA} WHERE onculler && $2::int[]`, [id, [...isEmriIdleri]]);
 }
 
 /* ---------------- değişiklik defteri ---------------- */

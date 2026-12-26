@@ -67,8 +67,10 @@ function calisaniKurSahte(surum = 'yeni', veri: () => Promise<unknown> = () => P
   const acilan: string[] = [];
   const cevap: CalisanCevabi = { ok: true, type: 'basic', clone: () => cevap };
   const getir = vi.fn(() => Promise.resolve(cevap));
-  const pencere = { url: 'https://tmi.yerel/plan', focus: vi.fn(() => Promise.resolve()), navigate: vi.fn(() => Promise.resolve()) };
-  let acikPencereler: (typeof pencere)[] = [pencere];
+  const pencereAc = (url: string, frameType = 'top-level') => ({ url, frameType, focus: vi.fn(() => Promise.resolve()), navigate: vi.fn(() => Promise.resolve()) });
+  const cerceve = pencereAc('https://tmi.yerel/gosterim.html', 'nested');
+  const pencere = pencereAc('https://tmi.yerel/plan');
+  let acikPencereler: (typeof pencere)[] = [cerceve, pencere];
   const ortam: CalisanOrtami = {
     konum: 'https://tmi.yerel/sw.js',
     dinle: (ad: string, fn: (olay: never) => void) => { dinleyiciler.set(ad, fn); },
@@ -111,7 +113,7 @@ function calisaniKurSahte(surum = 'yeni', veri: () => Promise<unknown> = () => P
     await bekle;
   }
   async function bildirimeBas(data: unknown, pencereYok = false) {
-    if (pencereYok) acikPencereler = [];
+    if (pencereYok) acikPencereler = [cerceve];
     let bekle: Promise<unknown> = Promise.resolve();
     const kapat = vi.fn();
     dinleyiciler.get('notificationclick')?.({ notification: { data, close: kapat }, waitUntil: (s: Promise<unknown>) => { bekle = s; } } as never);
@@ -123,7 +125,7 @@ function calisaniKurSahte(surum = 'yeni', veri: () => Promise<unknown> = () => P
     dinleyiciler.get('push')?.({ waitUntil: (s: Promise<unknown>) => { bekle = s; } } as never);
     await bekle;
   }
-  return { iste, etkinlestir, bildirimeBas, sinyal, onbellekler, acilan, getir, ortam, pencere };
+  return { iste, etkinlestir, bildirimeBas, sinyal, onbellekler, acilan, getir, ortam, pencere, cerceve };
 }
 
 describe('service worker önbelleği', () => {
@@ -169,6 +171,7 @@ describe('service worker cihaz bildirimi (342 a)', () => {
     expect(c.pencere.focus).toHaveBeenCalled();
     expect(c.pencere.navigate).toHaveBeenCalledWith('https://tmi.yerel/istasyonlar');
     expect(c.ortam.pencereler.ac).not.toHaveBeenCalled();
+    expect(c.cerceve.navigate).not.toHaveBeenCalled();
   });
 
   it('açık pencere yoksa sayfa yeni pencerede açılır', async () => {

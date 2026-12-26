@@ -108,6 +108,19 @@ export const useIsMalzemeleri = (istasyonId: number | null, uretimEmriId: number
   retry: false,
 });
 
+// İş listesinin kartları: bütün işler istasyonun tek okumasından. İşin sırası gelmemişse ya da okunamadıysa null.
+export function useKartMalzemeleri(istasyonKodu: string | null): (uretimEmriId: number | null) => BaslatmaMalzemesi | null {
+  const { kutu } = useTeslimKutusu(istasyonKodu !== null);
+  const istasyonId = kutu.data?.istasyonlar.find((i) => i.kod === istasyonKodu)?.id ?? null;
+  const { data, isError } = useIsMalzemeleri(istasyonId, istasyonId);
+  return (emir) => (isError || !data || emir === null || !data.isler.some((x) => x.uretimEmriId === emir && x.siradaki === true) ? null : baslatmaMalzemesi(data, emir));
+}
+export function kartMalzemeMetni(d: BaslatmaMalzemesi): { metin: string; ton: 'uyari' | 'tamam' } | null {
+  if (d.hal === 'okunamadi') return null;
+  if (d.hal === 'tamam') return { metin: 'Malzeme hazır', ton: 'tamam' };
+  return { metin: d.eksik === 0 ? 'Malzeme istendi' : `${String(d.eksik)} girdi eksik`, ton: 'uyari' };
+}
+
 // Kişinin kapsamındaki istasyonlar ve bekleyen teslimler; malzeme yetkisi yoksa okunmaz.
 export function useTeslimKutusu(gerekli: boolean) {
   const yetkili = (useOturum().data?.islemler ?? []).includes('stok.istek');

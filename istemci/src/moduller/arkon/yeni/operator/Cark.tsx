@@ -153,7 +153,7 @@ export function IsEylemi({ ekranda, don, gec }: { ekranda: boolean; don: () => v
       <span className="tc-ay1-tcark-not"><Simge ad="eye" boyut="k" />Önizleme · ekrandaki iş değişmez</span>
       <span className="tc-ay1-tcark-dugmeler">
         <Dugme onClick={don}>Ekrandakine dön</Dugme>
-        {gec ? <Dugme tur="birincil" simge="next" onClick={gec}>Bu işe geç</Dugme> : null}
+        {gec ? <Dugme tur="birincil" simge="chev-right" onClick={gec}>Bu işe geç</Dugme> : null}
       </span>
     </>
   );
@@ -181,7 +181,7 @@ export function IstasyonEylemi({ bu, gec }: { bu: boolean; gec: () => void }) {
   return (
     <>
       <span className="tc-ay1-tcark-not">Geçince kayıtlar bu istasyona yazılır</span>
-      <span className="tc-ay1-tcark-dugmeler"><Dugme tur="birincil" simge="next" onClick={gec}>Bu istasyona geç</Dugme></span>
+      <span className="tc-ay1-tcark-dugmeler"><Dugme tur="birincil" simge="chev-right" onClick={gec}>Bu istasyona geç</Dugme></span>
     </>
   );
 }
@@ -221,7 +221,7 @@ export function IsimEylemi({ isim, gec }: { isim: CarkIsim; gec: (() => void) | 
     <>
       <span className="tc-ay1-tcark-not"><Simge ad="pin" boyut="k" />{isim.durum === 'burada' ? 'Bu istasyonda · sayaç ekrandaki işe yazılır' : `${isim.istasyon} istasyonunda · geçince ekran o istasyonla kurulur`}</span>
       <span className="tc-ay1-tcark-dugmeler">
-        <Dugme tur="birincil" simge="next" onClick={gec}>{isim.durum === 'burada' ? 'Bu işe geç' : 'İstasyona geç'}</Dugme>
+        <Dugme tur="birincil" simge="chev-right" onClick={gec}>{isim.durum === 'burada' ? 'Bu işe geç' : 'İstasyona geç'}</Dugme>
       </span>
     </>
   );

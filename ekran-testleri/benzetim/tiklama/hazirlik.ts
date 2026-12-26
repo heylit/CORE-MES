@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Cookie, PlaywrightWorkerArgs } from '@playwright/test';
 import { oturumDosyasi } from '../../yollar.ts';
 import { alan, bosPlanlamaCalismasi, gunEkle, kartGovdesi, liste, PLANLAMA_KAYDI, sayi, siparisGovdesi, yetkinlikBirlesimi } from '../senaryolar/uretim.ts';
+import type { KartTuru } from '../senaryolar/uretim.ts';
 import { gkkBekleyenleri } from '../ortak-adimlar.ts';
 import { ADRES, HazirlikHatasi } from './istemci.ts';
 import type { Istemci } from './istemci.ts';
@@ -65,21 +66,22 @@ export async function planlamaKaydiAc(i: Istemci, bugun: string): Promise<void> 
   if (c.durum !== 200 && c.durum !== 409) throw new HazirlikHatasi(`planlama çalışması açılmadı: ${String(c.durum)}`);
 }
 
-async function kartAc({ i, r }: Kurulum, tur: 'mamul' | 'hammadde'): Promise<{ no: number; kod: string; ad: string }> {
+async function kartAc({ i, r }: Kurulum, tur: KartTuru): Promise<{ no: number; kod: string; ad: string }> {
   const kimlik = r.kod('kart').toLowerCase();
-  const ad = r.kod(tur === 'mamul' ? 'parca' : 'cubuk');
+  const ad = r.kod({ mamul: 'parca', yarimamul: 'yari', hammadde: 'cubuk' }[tur]);
   const yol = `/malzeme-katalogu-kartlari/${kimlik}/kaydet`;
   const govde = (kod: string, durum: string, surum: number | null): Kayit => {
     const g = kartGovdesi(tur, kimlik, kod, ad, durum, surum);
-    if (tur === 'mamul') {
+    if (tur !== 'hammadde') {
       const m = g['kayit'] as Kayit;
+      if (tur === 'yarimamul') return { ...g, kayit: { ...m, g: { ...(m['g'] as Kayit), tip: 'Mil' } } };
       return { ...g, kayit: { ...m, ops: [...(m['ops'] as Kayit[]), { no: 30, kod: 'BM', ad: 'Son kontrol' }] } };
     }
     // Hammadde kilogramla tutulur ve giriş kontrolü istemez: senaryonun konusu ikisi de değildir.
     const kayit = g['kayit'] as Kayit;
     return { ...g, kayit: { ...kayit, com: { ...(kayit['com'] as Kayit), birim: 'kg' } }, ozet: { ...(g['ozet'] as Kayit), gkk_gerekli: false } };
   };
-  const taslak = await i.yaz(PLANLAMA, yol, govde(tur === 'mamul' ? 'MM-BNZ-00001' : 'HM-BNZ-00001', 'taslak', null));
+  const taslak = await i.yaz(PLANLAMA, yol, govde({ mamul: 'MM-BNZ-00001', yarimamul: 'YM-BNZ-00001', hammadde: 'HM-BNZ-00001' }[tur], 'taslak', null));
   const kod = String(alan(taslak, 'stok_kodu'));
   const onayda = await i.yaz(PLANLAMA, yol, govde(kod, 'onayda', sayi(taslak, 'surum')));
   await i.yaz(KALITE, yol, govde(kod, 'aktif', sayi(onayda, 'surum')));
@@ -97,11 +99,13 @@ async function taslakAc(i: Istemci, mamulNo: number): Promise<number> {
   return sayi(taslak, 'id');
 }
 
-// OP 10 torna, OP 20 freze, OP 30 son kontrol; parça başına 2,5 kg hammadde OP 10'a girer.
-export async function parcaKur(k: Kurulum, t: Tesis): Promise<Parca> {
+// OP 10 torna, OP 20 freze, OP 30 son kontrol; parça başına 2,5 kg hammadde OP 10'a girer. `op10Karti`: OP 10'un çıktısı statüsüz, kendi
+// yarı mamul kartıdır.
+export async function parcaKur(k: Kurulum, t: Tesis, { op10Karti = false } = {}): Promise<Parca> {
   const { i, r } = k;
   const mamul = await kartAc(k, 'mamul');
   const hammadde = await kartAc(k, 'hammadde');
+  const yarimamul = op10Karti ? await kartAc(k, 'yarimamul') : null;
   const secenek = await i.oku(PLANLAMA, '/rota/secenekler');
   const tip = (kod: string): number => sayi(liste(secenek, 'operasyonTipleri').find((x) => alan(x, 'kod') === kod), 'id');
   const adim = (opNo: number, tipKodu: string, ad: string, makineId: number, giren: number | null): Kayit => ({
@@ -113,7 +117,7 @@ export async function parcaKur(k: Kurulum, t: Tesis): Promise<Parca> {
   const yol = `/rota/revizyonlar/${String(revizyonId)}`;
   const kayit = await i.yaz(PLANLAMA, `${yol}/kaydet`, {
     surum: sayi(await i.oku(PLANLAMA, yol), 'revizyon', 'surum'), aciklama: r.kod('rota'),
-    adimlar: [adim(10, 'TRN', 'Tornalama', t.torna.makineId, hammadde.no), adim(20, 'FRZ', 'Frezeleme', t.freze.makineId, null), adim(30, 'BM', 'Son kontrol', t.kontrol.makineId, null)],
+    adimlar: [{ ...adim(10, 'TRN', 'Tornalama', t.torna.makineId, hammadde.no), ...(yarimamul === null ? {} : { ciktiMalzemeId: yarimamul.no }) }, adim(20, 'FRZ', 'Frezeleme', t.freze.makineId, null), adim(30, 'BM', 'Son kontrol', t.kontrol.makineId, null)],
   });
   const gonder = await i.yaz(PLANLAMA, `${yol}/onaya-gonder`, { surum: sayi(kayit, 'surum') });
   await i.yaz(MUDUR, `${yol}/onayla`, { surum: sayi(gonder, 'surum'), yururlugeAl: true });

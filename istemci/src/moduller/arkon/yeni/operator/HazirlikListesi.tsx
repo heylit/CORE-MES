@@ -58,18 +58,19 @@ export function hazirlikOzeti(l: readonly HazirlikSatiri[]): { ton: Ton; simge: 
 }
 
 // Önizlemede ve emirsiz işte sorulmaz; okunamazsa liste çizilmez (başlatma denetimi sunucuda değişmeden durur).
-export function useHazirlik(emirId: number | null, yenidenSor: unknown): { v: HazirlikCevabi | null; zaman: number | null; yenile: () => void } {
+export function useHazirlik(emirId: number | null, yenidenSor: unknown): { v: HazirlikCevabi | null; okunamadi: boolean; zaman: number | null; yenile: () => void } {
   const [d, dYaz] = useState<{ v: HazirlikCevabi; zaman: number } | null>(null);
+  const [okunamadi, okunamadiYaz] = useState(false);
   const [n, nYaz] = useState(0);
   useEffect(() => {
-    dYaz(null);
+    dYaz(null); okunamadiYaz(false);
     if (emirId === null) return;
     let canli = true;
-    api.get<HazirlikCevabi>(`/adimli-emirler/${String(emirId)}/hazirlik`).then((v) => { if (canli) dYaz({ v, zaman: Date.now() }); }).catch(() => undefined);
+    api.get<HazirlikCevabi>(`/adimli-emirler/${String(emirId)}/hazirlik`).then((v) => { if (canli) dYaz({ v, zaman: Date.now() }); }).catch(() => { if (canli) okunamadiYaz(true); });
     return () => { canli = false; };
   }, [emirId, yenidenSor, n]);
   const yenile = useCallback(() => nYaz((x) => x + 1), []);
-  return { v: d?.v ?? null, zaman: d?.zaman ?? null, yenile };
+  return { v: d?.v ?? null, okunamadi, zaman: d?.zaman ?? null, yenile };
 }
 
 export function HazirlikCipi({ satirlar, ac }: { satirlar: readonly HazirlikSatiri[]; ac: () => void }) {

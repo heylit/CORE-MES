@@ -38,10 +38,8 @@
 .tc-ie-ad > small, .tc-ie-kimlik { color: var(--muted); font-size: var(--yazi-m); }
 .tc-ie-kimlik { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--b-3); }
 .tc-ie-kimlik > h2 { margin: 0; font-size: inherit; font-weight: 700; white-space: nowrap; }
-/* Yazı kadar yer tutar, dokunma alanı satırın altına taşar. */
-.tc-ie-kimlik > button { position: relative; text-decoration: underline; text-underline-offset: var(--pay-ince); }
+.tc-ie-kimlik > button { min-block-size: var(--dokunma); text-decoration: underline; text-underline-offset: var(--pay-ince); }
 .tc-ie-kimlik > button > span { white-space: nowrap; }
-.tc-ie-kimlik > button::after { content: ""; position: absolute; inset: calc(var(--b-2) * -1) 0; }
 .tc-ie-acil { color: var(--stop); font-size: var(--yazi-m); }
 
 .tc-ie-sayac-ic { display: grid; align-content: center; gap: var(--b-2); block-size: 100%; }
@@ -108,7 +106,7 @@ button.tc-ie-sayi { cursor: pointer; }
 .tc-ay1-dar .tc-ay1-uretim > .tc-ie-sayac { flex: 1 0 auto; }
 /* Alttaki uyarı kartı görünümü kısaltır; içerik üstten dizilir ki kart gelince sayı yerinden oynamasın. */
 .tc-ay1-dar .tc-ie-sayac-ic { align-content: start; }
-.tc-ay1-dar .tc-ie-ad { align-content: center; min-block-size: var(--dokunma); }
+.tc-ie-ad { align-content: center; min-block-size: var(--dokunma); }
 .tc-ay1-dar .tc-ay1-alt > .tc-ie-eylemler { padding-inline: var(--b-2); }
 @container ie-sayac (max-inline-size: 479px) {
   .tc-ie-geri > small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }

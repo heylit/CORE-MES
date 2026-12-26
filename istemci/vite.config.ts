@@ -67,7 +67,8 @@ export default {
   preview: { port: 4101, strictPort: true, headers: ONIZLEME_BASLIKLARI },
   // Hata yığınında işlev adları kalır: aynı hata her sürümde aynı sorun kaydına düşer (kart 5110). Dosya adı ve satır her derlemede değişir.
   esbuild: { keepNames: true },
-  build: { outDir: 'dist', emptyOutDir: true },
+  // İkinci sayfa, anlatımlı gösterimin yalıtılmış çerçevesidir (src/gosterim.ts).
+  build: { outDir: 'dist', emptyOutDir: true, rollupOptions: { input: [`${kok}index.html`, `${kok}gosterim.html`] } },
   test: {
     // Arkon testleri Arkon kaynağını göreli yolla dinamik ithal eder; vitest 4 kök (istemci) dışına çıkan yolu kökten başlayan
     // `/arkon/web/...` adresine çevirir. Adres yalnız testte Arkon klasörüne bağlanır; derleme ve geliştirme sunucusu etkilenmez.
