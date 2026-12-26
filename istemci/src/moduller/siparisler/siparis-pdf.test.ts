@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { satinAlmaFormPdf } from '#paylasilan/satin-alma-form-pdf.ts';
+import { siparisOzeti } from './siparis-ozeti.ts';
 import { siparisDosyaAdi, siparisKagidi, varsayilanSiparisMetni, type KagitVerisi } from './siparis-pdf.ts';
 import { kagitMetinleri } from './teklif-pdf.ts';
 import { testFormYaziTipleri } from './test-yazi-tipi.ts';
@@ -66,6 +67,13 @@ describe('Sipariş onayı kâğıdı (4457)', () => {
     expect(fiyat('0,1255')).toBe('0,1255');
     expect(fiyat('1.250')).toBe('1.250');
     expect(fiyat('abc')).toBe('abc');
+  });
+
+  it('5254: basılan satır tutarlarının toplamı "Toplam (KDV hariç)" ile aynıdır', () => {
+    const kalemler = [1, 2].map((n) => ({ kod: null, ad: `Deneme saç ${String(n)}`, miktar: '1,5', birim: 'kg', birimFiyat: '3,33', termin: null, aciklama: '' }));
+    const k = siparisKagidi({ ...VERI, kalemler, ozet: siparisOzeti(kalemler, '20') }, KURUM);
+    expect(k.satirlar.map((s) => s.hucreler[6])).toEqual(['5,00', '5,00']);
+    expect(k.toplamlar.map((t) => t.degerler[0])).toEqual(['10,00', '2,00', '12,00']);
   });
 
   it('fiyat yetkisi olmayanda fiyat, KDV, tutar, toplam ve vade yok; kayıtsız taslakta numara "Taslak"; firma bilgisi yoksa kutusu ve cümlesi yok', () => {

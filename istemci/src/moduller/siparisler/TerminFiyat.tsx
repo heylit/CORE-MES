@@ -6,10 +6,11 @@ import { api } from '../../ortak/veri/api.ts';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { girilenFiyat, kalemMiktarMetni, satisBirimiKisa } from './satis-birimi.ts';
-import { BELIRSIZ_SAYI, belirsizSayi, fiyatMetni, miktarMetni, paraMetni, sayiGirdisi } from './gorunum.ts';
+import { BELIRSIZ_SAYI, belirsizSayi, fiyatMetni, girdiMetni, miktarMetni, paraMetni, sayiGirdisi } from './gorunum.ts';
 import type { OdemeListeleri } from './odeme-kosulu.ts';
 import { CubukHatasi, GonderimHatasi } from './GonderimHatasi.tsx';
 import { KosulAlanlari, kosulAlaniEsle, kosulGovdesi, kosulHatalari, type KosulDegerleri } from './TeklifKosullari.tsx';
+import { teklifOzeti } from './siparis-ozeti.ts';
 import { fiyatGirdisi, oncekiSurum, sonSurumKosullari, surumOnayiBekler } from './surum-kosullari.ts';
 import { eskiyseYenile } from './yazma.ts';
 
@@ -33,7 +34,7 @@ type TalepSatiri = TeklifAyrintiCevabi['satirlar'][number];
 // 4341: satış birimli kalemde miktar ve fiyat satış birimindedir; yanında kalemin birimindeki karşılık yazılır.
 const girilenMiktar = (s: TalepSatiri): string => s.siparisBirimi?.miktar ?? s.miktar;
 const fiyatEtiketi = (s: TalepSatiri, pb: string): string => `${s.tanim} birim fiyat (${pb}${s.siparisBirimi === null ? '' : ` / ${satisBirimiKisa(s.siparisBirimi.ad)}`})`;
-const tutarMetni = (n: number | null, pb: string): string => (n === null || !Number.isFinite(n) ? '—' : paraMetni(n.toFixed(2), pb));
+const tutarMetni = (t: string | null, pb: string): string => (t === null ? '—' : paraMetni(t, pb));
 
 function dogrula(odemeListeleri: OdemeListeleri) {
   return (d: Degerler): AlanHatalari => {
@@ -88,16 +89,11 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
   const kok = useRef<HTMLFormElement>(null);
   useHataOdagi(form.hataNo, kok);
 
-  const fiyatlar = teklif.satirlar.map((s, i) => {
-    const f = sayiGirdisi(d.fiyatlar[i] ?? '');
-    return f === '' || Number.isNaN(Number(f)) ? null : Number(f) * Number(girilenMiktar(s));
-  });
-  const fiyatsiz = fiyatlar.filter((f) => f === null).length;
-  const satis = fiyatsiz > 0 ? null : fiyatlar.reduce<number>((a, f) => a + (f ?? 0), 0);
-  const iskonto = Number(sayiGirdisi(d.iskontoOrani) || '0');
-  const net = satis === null ? null : satis * (1 - iskonto / 100);
-  const kdv = d.kdvOrani.trim() === '' || belirsizSayi(d.kdvOrani) ? null : Number(sayiGirdisi(d.kdvOrani));
-  const kdvDahil = net === null || kdv === null || !Number.isFinite(kdv) ? null : net * (1 + kdv / 100);
+  const kalemler = teklif.satirlar.map((s, i) => ({ miktar: girdiMetni(girilenMiktar(s)), birimFiyat: d.fiyatlar[i] ?? '' }));
+  // Belirsiz sayı ("10.500") fiyatsız sayılmaz: gönderim açık kalır, alanın kendi iletisi yazar.
+  const fiyatsiz = d.fiyatlar.filter((f) => sayiGirdisi(f) === '' || Number.isNaN(Number(sayiGirdisi(f)))).length;
+  const { toplam, iskontolu, kdvDahil } = teklifOzeti(kalemler, d.iskontoOrani, d.kdvOrani);
+  const kdv = kdvDahil === null ? null : miktarMetni(sayiGirdisi(d.kdvOrani));
   // Fiyatsız kalem ya da kaydedilmemiş talep varken sürüm verilmez; neden alt çubukta yazar.
   const gecilmez = fiyatsiz > 0 ? `${String(fiyatsiz)} kalemin birim fiyatı yok; fiyat girilince teklif verilir.`
     : talepKirli ? 'Önce talebi kaydedin; sürüm kayıtlı kalemlere verilir.' : null;
@@ -132,8 +128,8 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
           </div>
           {/* Dar ekranda çubuktan çıkan tutar ve iskontolu tutar burada da yazar. */}
           <dl className="tc-sp-tutar-ozet" aria-label="Tutar özeti">
-            <div><dt>Teklif tutarı</dt><dd>{tutarMetni(satis, pb)}</dd></div>
-            <div><dt>{`İskontolu (%${miktarMetni(sayiGirdisi(d.iskontoOrani) || '0')})`}</dt><dd>{tutarMetni(net, pb)}</dd></div>
+            <div><dt>Teklif tutarı</dt><dd>{tutarMetni(toplam, pb)}</dd></div>
+            <div><dt>{`İskontolu (%${miktarMetni(sayiGirdisi(d.iskontoOrani) || '0')})`}</dt><dd>{tutarMetni(iskontolu, pb)}</dd></div>
           </dl>
         </Kart>
       </section>
@@ -144,9 +140,9 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
         {gecilmez !== null && <p className="tc-sp-ipucu" role="status">{gecilmez}</p>}
         <div className="tc-sp-alt-cubuk">
           <dl className="tc-sp-cubuk-tutar" aria-label="Tutar">
-            <div className="tc-sp-cubuk-ek"><dt>Teklif tutarı</dt><dd>{tutarMetni(satis, pb)}</dd></div>
-            <div className="tc-sp-cubuk-ek"><dt>{`İskontolu (%${miktarMetni(sayiGirdisi(d.iskontoOrani) || '0')})`}</dt><dd>{tutarMetni(net, pb)}</dd></div>
-            <div><dt>{kdv === null ? 'KDV dahil' : `KDV dahil (%${miktarMetni(String(kdv))})`}</dt><dd>{tutarMetni(kdvDahil, pb)}</dd></div>
+            <div className="tc-sp-cubuk-ek"><dt>Teklif tutarı</dt><dd>{tutarMetni(toplam, pb)}</dd></div>
+            <div className="tc-sp-cubuk-ek"><dt>{`İskontolu (%${miktarMetni(sayiGirdisi(d.iskontoOrani) || '0')})`}</dt><dd>{tutarMetni(iskontolu, pb)}</dd></div>
+            <div><dt>{kdv === null ? 'KDV dahil' : `KDV dahil (%${kdv})`}</dt><dd>{tutarMetni(kdvDahil, pb)}</dd></div>
           </dl>
           <Dugme tur="birincil" type="submit" simge="check" yukleniyor={form.gonderiliyor} disabled={gecilmez !== null}>{ilk ? 'Teklifi ver' : `Sürüm ${(teklif.sonSurumNo ?? 0) + 1} olarak ver`}</Dugme>
         </div>
