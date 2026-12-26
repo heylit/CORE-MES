@@ -114,6 +114,11 @@ export const ilkKarantinaKonumu = async (db: Db): Promise<number | null> =>
 export const suresiDolanTeslimler = (db: Db, dakika: number): Promise<TeslimHam[]> =>
   db.sorgu(`${TESLIM_SECIMI} WHERE t.durum = 'yolda' AND NOT t.okutarak AND t.gonderim + $1 * interval '1 minute' < now()
     ORDER BY t.gonderim, t.id LIMIT 200 FOR UPDATE OF t SKIP LOCKED`, [dakika]);
+// Son dakikalarda alınmadan ya da eksik alınarak kapanan, işi olan teslimler; iş ve malzeme başına bir satır.
+export const kaynagindaKalanTeslimler = (db: Db, dakika: number): Promise<{ uretimEmriId: number; malzemeId: number; kisiId: number }[]> =>
+  db.sorgu(`SELECT uretim_emri_id AS "uretimEmriId", malzeme_id AS "malzemeId", max(kapatan_kisi_id) AS "kisiId" FROM stok_teslim
+             WHERE kapanis > now() - $1 * interval '1 minute' AND uretim_emri_id IS NOT NULL AND (durum IN ('iptal', 'red') OR alinan < miktar)
+             GROUP BY 1, 2 ORDER BY 2, 1`, [dakika]);
 export const teslimAraAlanlari = (db: Db): Promise<{ id: number; kod: string; ad: string | null }[]> =>
   db.sorgu("SELECT id, kod, ad FROM stok_konum WHERE aktif AND tur = 'ara_alan' ORDER BY kod");
 export const konumdakiPartiler = async (db: Db, malzemeId: number, konumId: number, statuId: number | null, kalite: KaliteDurumu = 'serbest'): Promise<(number | null)[]> =>
