@@ -1165,6 +1165,40 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K19: [b('makine BNZ-MAK-1', 'aynı anda tek kullanım', 'BNZ-2 ve BNZ-1')] },
   },
   {
+    ad: 'K21: kasadan içindekinden fazla para çıktı',
+    boz(v) { yaz(v, 'finans_virman', 1, { tutar: 500 }); },
+    yanan: { K21: [b('hesap BNZ kasa', 'kasa en az 0', '-10.00')] },
+  },
+  {
+    ad: 'K21: karşılıksız çekin tahsilatı iptal edilmedi',
+    boz(v) { yaz(v, 'finans_cek', 1, { durum: 'karsiliksiz' }); },
+    yanan: { K21: [b('çek BNZ-C1', 'karsiliksiz: 0 ödeme, 0 ciro, tutarı çekle aynı', '1 ödeme, 0 ciro')] },
+  },
+  {
+    ad: 'K21: cirosu geri alınan çekin ciro ödemesi yaşıyor',
+    boz(v) { yaz(v, 'finans_cek', 2, { durum: 'portfoy' }); },
+    yanan: { K21: [b('çek BNZ-C2', 'portfoy: 1 ödeme, 0 ciro, tutarı çekle aynı', '1 ödeme, 1 ciro')] },
+  },
+  {
+    ad: 'K21: kilitli aya sonradan virman yazıldı',
+    boz(v) { yaz(v, 'finans_virman', 1, { tarih: '2025-12-20' }); },
+    yanan: { K21: [b('virman #1', '2025-12 kilitli, kayıt değişmez', 'kilitten sonra yazıldı')] },
+  },
+  {
+    ad: 'K21: aynı güne bölünen iki ödeme birlikte eşiği aştı, onay yok',
+    boz(v) { yaz(v, 'finans_odeme', 5, { tutar_tl: 950, tarih: '2026-01-05' }); },
+    yanan: { K21: [b('firma #2, 2026-01-05', '1000.00 ve üstü ikinci kişinin onayıyla', '1060.00, kullanılmış onay yok')] },
+  },
+  {
+    ad: 'K21: aynı ödeme onaylı talebin uygulanmasıyla yazıldı; kilitten önce yazılan Aralık kaydı durur',
+    boz(v) {
+      yaz(v, 'finans_odeme', 5, { tutar_tl: 950, tarih: '2026-01-05' });
+      ekle(v, 'finans_onay', { id: 1, tur: 'odeme', durum: 'kullanildi', kullanim_zamani: '2026-01-05T09:00:00Z' });
+      yaz(v, 'finans_virman', 1, { tarih: '2025-12-20', olusturma: '2025-12-20T09:00:00Z' });
+    },
+    yanan: {},
+  },
+  {
     ad: 'K20: 60 kg gelen lotun giriş kontrolünde 50 kabul, 5 hatalı yazıldı',
     boz(v) { yaz(v, 'kalite_merkezi_giris_karari', 1, { kabul_miktar: 50, hatali_miktar: 5 }); },
     yanan: { K20: [b('mal kabul MK-1 satır 1', 'giriş kontrolünde 60', '50 kabul, 5 hatalı')] },

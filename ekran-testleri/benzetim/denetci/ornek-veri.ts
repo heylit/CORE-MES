@@ -25,7 +25,7 @@ const HAM = 1, URUN = 2, STOK = 3;
 const KABUL = 1, RAF = 2, TORNA = 3, FREZE = 4, TASLAMA = 5, FIRMA = 6, SEVK = 7, KARANTINA = 8, YOLDA = 9;
 const IST_T = 1, IST_F = 2, IST_S = 3, IST_D = 4, IST_K = 5;
 const S = 'serbest', B = 'karar_bekliyor';
-const AN = '2026-01-05T08:00:00Z', SAYIM = '2026-01-05T11:00:00Z', GIDIS = '2026-01-05T12:00:00Z', TASIMA = '2026-01-05T11:59:59.984Z', DONUS = '2026-01-06T08:00:00Z';
+const AN = '2026-01-05T08:00:00Z', KAYIT = '2026-01-05T09:00:00Z', SAYIM = '2026-01-05T11:00:00Z', GIDIS = '2026-01-05T12:00:00Z', TASIMA = '2026-01-05T11:59:59.984Z', DONUS = '2026-01-06T08:00:00Z';
 // Fasona gidiş hareket 17'dir, saati gidiş kaydından biraz öncedir (işlemin başı); öncekiler o an yazılmıştır, sonrakiler değil.
 const hareketAni = (id: Deger | undefined): string => (Number(id) < 17 ? SAYIM : Number(id) === 17 ? TASIMA : DONUS);
 const TALEP = '00000000-0000-4000-8000-000000000001', TEKLIF = '00000000-0000-4000-8000-000000000002';
@@ -84,7 +84,17 @@ export const ornekVeri = (): OrnekVeri => ({
   finans_belge: tablo('id belge_no yon tur durum siparis_id sevkiyat_isi_id iade_belge_id para_birimi tutar kdv_orani toplam',
     [1, 'FTR-1', 'gelir', 'fatura', 'acik', 1, 1, null, 'TRY', 960.3, 20, 1152.36], [2, 'GDR-1', 'gider', 'fatura', 'kapandi', null, null, null, 'TRY', 100, 10, 110],
     [3, 'IAD-1', 'gider', 'iade', 'acik', null, null, 1, 'TRY', 10.05, 20, 12.06]),
-  finans_odeme: tablo('id yon para_birimi tutar', [1, 'gelir', 'TRY', 500], [2, 'gider', 'TRY', 110]),
+  // Kasa 100 ile açıldı; 500 tahsilat girdi, 110 ödeme çıktı, 300 bankaya aktarıldı: 190 kaldı. Çek 1 portföyde, çek 2 ciro edildi.
+  finans_odeme: tablo('id yon para_birimi tutar tutar_tl firma_id tarih yontem hesap_id cek_id olusturma', [1, 'gelir', 'TRY', 500, 500, 1, '2026-01-05', 'nakit', 1, null, KAYIT],
+    [2, 'gider', 'TRY', 110, 110, 2, '2026-01-05', 'nakit', 1, null, KAYIT], [3, 'gelir', 'TRY', 400, 400, 1, '2026-01-05', 'cek', null, 1, KAYIT],
+    [4, 'gelir', 'TRY', 250, 250, 1, '2026-01-05', 'cek', null, 2, KAYIT], [5, 'gider', 'TRY', 250, 250, 2, '2026-01-06', 'ciro', null, 2, KAYIT]),
+  finans_hesap: tablo('id ad tur acilis_bakiyesi', [1, 'BNZ kasa', 'kasa', 100], [2, 'BNZ banka', 'banka', 0]),
+  finans_virman: tablo('id kaynak_hesap_id hedef_hesap_id tarih tutar olusturma', [1, 1, 2, '2026-01-05', 300, KAYIT]),
+  finans_cek: tablo('id yon tutar durum seri_no', [1, 'alinan', 400, 'portfoy', 'BNZ-C1'], [2, 'alinan', 250, 'ciro', 'BNZ-C2']),
+  // Aralık kilitlidir, Ocak açıktır. 1000 ve üstü ödeme onay ister.
+  finans_donem_kilidi: tablo('id donem islem zaman', [1, '2025-12', 'kilitle', '2026-01-04T08:00:00Z']),
+  finans_onay_ayari: tablo('id esik_odeme guncelleme', [1, 1000, '2026-01-02T08:00:00Z']),
+  finans_onay: tablo('id tur durum kullanim_zamani'),
   finans_odeme_dagilimi: tablo('id odeme_id belge_id belge_tutari odeme_tutari', [1, 1, 1, 500, 500], [2, 2, 2, 110, 110]),
   satin_alma_siparis: tablo('id talep_id teklif_id siparis_no kdv_orani vade_baslangici', [1, TALEP, TEKLIF, 'SAS-1', 20, 'teslim']),
   satin_alma_teklif: tablo('talep_id id iskonto_yuzdesi nakliye diger_masraf nakliye_dahil vade_gun firma_id', [TALEP, TEKLIF, 0, 0, 0, true, 30, 2]),

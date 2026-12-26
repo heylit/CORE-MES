@@ -1,5 +1,7 @@
 import type { DenetciVt } from '../denetci/kural.ts';
 import { PARCA_BASI } from './dunya.ts';
+import { finansOku } from './finans-durumu.ts';
+import type { FinansDurumu } from './finans-durumu.ts';
 
 // Dizinin o anda dokunabileceği kayıtlar. Ekranların okuma uçlarından değil, denetçinin salt okunur bağlantısından okunur: ekranın gizlediği
 // kayıt da aday olur ve iki sürümde aynı seçim aynı kaydı bulur. Yalnız dizilerin fabrikası okunur, örnek veriye dokunulmaz.
@@ -58,6 +60,8 @@ export interface Durum {
   plansizIsler: { isEmriId: number; istasyonId: number }[];
   tezgahlar: { id: number; istasyonId: number }[];
   taslaklar: Taslak[];
+  // Finans fabrikası dışında null.
+  finans: FinansDurumu | null;
   noktaId: number | null;
   fasoncular: number[];
   hammaddeNo: number;
@@ -152,6 +156,7 @@ export async function durumOku(vt: DenetciVt): Promise<Durum> {
       WHERE e.id IN ${EMIR} AND i.durum = 'bekliyor' AND i.fason_firma_id IS NULL AND i.istasyon_id IS NOT NULL AND NOT EXISTS (SELECT FROM plan_yerlesimi y WHERE y.is_emri_id = i.id) ORDER BY i.id`),
     tezgahlar: await oku(`SELECT id, istasyon_id AS "istasyonId" FROM makine WHERE aktif AND istasyon_id IN (SELECT istasyon_id FROM uretim_emirleri_is_emri WHERE uretim_emri_id IN ${EMIR}) ORDER BY id`),
     taslaklar: await oku("SELECT id, surum, durum FROM plan_senaryosu WHERE durum IN ('acik', 'onayda') ORDER BY id"),
+    finans: await finansOku(vt),
     noktaId: (await oku<{ id: number }>("SELECT id FROM sevkiyat_noktasi WHERE ad = 'BNZ zorlama noktası'"))[0]?.id ?? null,
     fasoncular: (await oku<{ id: number }>("SELECT id FROM musteri_tedarikci_firma WHERE ad LIKE 'BNZ zorlama fasoncusu%' ORDER BY id")).map((x) => x.id),
   };
