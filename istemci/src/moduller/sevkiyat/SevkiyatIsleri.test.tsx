@@ -20,7 +20,7 @@ const OKUYUCU: Kullanici = { id: 4, ad: 'Deneme Okuyucu', islemler: ['sayfa.sevk
 const FIRMA = { id: 9, ad: 'Örnek Firma B', kod: 'DENEME-F9', tur: 'musteri', fason: false, adres: null, ilce: null, il: null, noktaId: 3 } satisfies FirmaAramaCevabi['firmalar'][number];
 
 const is = (id: number, tarih = BUGUN) => ({ id, tarih, durum: 'planlandi' as const, tetiklendi: null });
-const ARAC = { id: 1, ad: 'ORN Kamyonet', plaka: null, sira: 2, onayli: false, sofor: null, yolaCikis: null };
+const ARAC = { id: 1, ad: 'ORN Kamyonet', plaka: null, sira: 2, onayli: false, sofor: null, yolaCikis: null, seferNo: 1 };
 const HAZIR = satir({ anahtar: 'urun:11', kaynak: 'urun', yon: 'gidis', asama: 'hazir', durum: 'hazir', uretimEmriId: 11, emirNo: 'DENEME-UE-11', istenenTarih: BUGUN });
 const HAZIR_DEGIL = satir({ anahtar: 'fason:70', kaynak: 'fason', yon: 'gidis', asama: 'hazir-degil', durum: 'hazir-degil', uretimEmriId: 12, emirNo: 'DENEME-UE-12', isEmriId: 70, opNo: 40, hazirTarihi: BUGUN, ilerleme: 'OP 30 bitti' });
 const ARACTA = satir({ anahtar: 'kalem:41', kalemId: 41, kaynak: 'urun', yon: 'gidis', asama: 'planlandi', durum: 'aracta', emirNo: 'DENEME-UE-13', tasima: 'biz', is: is(6), arac: ARAC, kilogram: '85.50', palet: 1 });

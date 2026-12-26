@@ -5,7 +5,7 @@ import { cakisma, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import type { AracaVerGovdesi, GunPlaniCevabi, IsTuru } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { aracaKoy, aracaVermeEngeli, araDonusleriTemizle, type PlanRotasiGirdisi } from './kurallar.ts';
 import { planaAl } from './plana-al.ts';
-import { aracOnayli, coz, cozucuIsNo, ONAYLI_ARAC, gunPlani, gunVerisi, isDurumlariniPlanaEsitle, planYazmayaAc, soforsuzAraclar, type GunVerisi, type HaritaKaynagi } from './servis.ts';
+import { aracDondu, aracOnayli, coz, cozucuIsNo, DONMUS_ARAC, ONAYLI_ARAC, gunPlani, gunVerisi, isDurumlariniPlanaEsitle, planYazmayaAc, soforsuzAraclar, type GunVerisi, type HaritaKaynagi } from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import type { Yazan } from './tum-isler.ts';
 
@@ -36,7 +36,7 @@ export async function aracaVer(db: Db, yazan: Yazan, tarih: string, govde: Araca
 
   const v = await gunVerisi(db, tarih, plan);
   if (govde.aracId !== null && !v.araclar.some((a) => a.id === govde.aracId)) throw gecersiz('Araç aktif değil ya da yok.');
-  if (govde.aracId !== null && aracOnayli(v, govde.aracId)) throw gecersiz(ONAYLI_ARAC);
+  if (govde.aracId !== null && aracOnayli(v, govde.aracId)) throw gecersiz(aracDondu(v, govde.aracId) ? DONMUS_ARAC : ONAYLI_ARAC);
   const isler = v.isler.filter((i) => secilen.has(i.id)).map((i) => ({ id: i.id, tur: i.tur as IsTuru, noktaId: i.birakisNoktasiId ?? i.alisNoktasiId }));
   if (isler.length !== secilen.size) throw cakisma('Seçilen işlerden biri artık araca verilecek durumda değil; listeyi yenileyin.');
   const kalan = v.rotalar.map((r) => (aracOnayli(v, r.aracId) ? r : { ...r, ogeler: araDonusleriTemizle(r.ogeler.filter((o) => 'araDonus' in o || !secilen.has(o.isId))) }));

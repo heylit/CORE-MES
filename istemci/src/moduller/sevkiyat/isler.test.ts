@@ -89,9 +89,9 @@ describe('metinler', () => {
 
   it('yol: giden işte depo çıkışı teslimden önce, gelen işte kabul alıştan sonra; kalemsiz işte depo adımı yok', () => {
     const adlar = (r: SevkiyatIsi) => yolAdimlari(r).map((a) => `${a.durum === 'simdi' ? '>' : ''}${a.ad}`);
-    expect(adlar(is('a', B, { kalemId: 3, asama: 'depoda', durum: 'onayli' }))).toEqual(['Üretim emri biter', 'Sevke gönderilir', 'Araca verilir', 'Plan onaylanır', '>Depo çıkışı', 'Teslim edilir']);
-    expect(adlar(is('b', B, { yon: 'gelis', kaynak: 'alim', kalemId: 4, asama: 'depoda', durum: 'depoda' }))).toEqual(['Satın alma siparişi verilir', 'Sevke gönderilir', 'Araca verilir', 'Plan onaylanır', 'Alınır', '>Depo kabulü']);
-    expect(adlar(is('c', B, { kaynak: 'elle', kalemId: null }))).toEqual(['İş elle girilir', 'Araca verilir', '>Plan onaylanır', 'Teslim edilir']);
+    expect(adlar(is('a', B, { kalemId: 3, asama: 'depoda', durum: 'onayli' }))).toEqual(['Üretim emri biter', 'Sevke gönderilir', 'Araca verilir', 'Araç onaylanır', '>Depo çıkışı', 'Teslim edilir']);
+    expect(adlar(is('b', B, { yon: 'gelis', kaynak: 'alim', kalemId: 4, asama: 'depoda', durum: 'depoda' }))).toEqual(['Satın alma siparişi verilir', 'Sevke gönderilir', 'Araca verilir', 'Araç onaylanır', 'Alınır', '>Depo kabulü']);
+    expect(adlar(is('c', B, { kaynak: 'elle', kalemId: null }))).toEqual(['İş elle girilir', 'Araca verilir', '>Araç onaylanır', 'Teslim edilir']);
     expect(adlar(kalem('d', { kalemId: 5, asama: 'depoda', durum: 'depoda', tasima: 'firma' }))).toEqual(['Üretim emri biter', 'Sevke gönderilir', '>Depo çıkışı']);
   });
 });

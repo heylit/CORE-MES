@@ -79,11 +79,19 @@ function usePlanYazildi(tarih: string) {
 // Yalnız kimlik, ad ve o gün izinli ya da raporlu olup olmadığı gelir.
 export const useSoforler = (tarih: string, etkin: boolean) =>
   useQuery({ queryKey: anahtarlar.soforler(tarih), enabled: etkin, staleTime: 60_000, queryFn: () => api.get<SoforlerCevabi>(`/sevkiyat/soforler?tarih=${tarih}`), select: (c) => c.soforler });
-export type SeferKomutu = { tur: 'sofor'; govde: SeferGovdesi } | { tur: 'yola-cikti' | 'yola-cikisi-geri-al' | 'onayla' | 'onayi-kaldir'; govde: { surum: number } };
+export type SeferKomutu = { tur: 'sofor'; govde: SeferGovdesi } | { tur: 'yola-cikti' | 'yola-cikisi-geri-al' | 'onayla' | 'onayi-kaldir' | 'yeni-sefer' | 'yeni-seferi-kaldir'; govde: { surum: number } };
 export function useSeferKomutu(tarih: string, aracId: number) {
   const yazildi = usePlanYazildi(tarih);
   return useMutation({
     mutationFn: (komut: SeferKomutu) => (komut.tur === 'sofor' ? api.post<GunPlaniCevabi> : korumaliPost<GunPlaniCevabi>)(`/sevkiyat/planlar/${tarih}/araclar/${String(aracId)}/${komut.tur}`, komut.govde),
+    onSuccess: yazildi,
+  });
+}
+// Araca ver penceresi: dönen araca basılınca seferi açılır, iş ikinci basışta verilir ki yarım kalan iki adım olmasın.
+export function useYeniSefer(tarih: string) {
+  const yazildi = usePlanYazildi(tarih);
+  return useMutation({
+    mutationFn: ({ aracId, surum }: { aracId: number; surum: number }) => korumaliPost<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}/araclar/${String(aracId)}/yeni-sefer`, { surum }),
     onSuccess: yazildi,
   });
 }
