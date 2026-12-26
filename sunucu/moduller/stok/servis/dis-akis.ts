@@ -20,6 +20,7 @@ import { fasonDonusEpostasi } from '../mal-kabul-epostasi-kurallar.ts';
 import { FASON_ALANI, RAFA_HEDEF_TURLERI, binde, bindenMetin, birimTopla, BIRLESTIRME_AKTARILMAZ, BIRLESTIRME_DOGRUDAN_SEVK, birlestirmeEksikDal, dalYolu, gelenBirimi, planPayi, stoklanirMi, kaynaklardanAl, adetMiktari, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, fasonDonusParcaGitmedi, FASON_DONUS_HEPSI_DONDU, fasondaRedVar, fasonRedDondu, karantinaYokIletisi, kaliteSirasi, tasinanAdet, gidisGeriMiktari, gidisLotKalanlari, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli, adetleSayilirMi, uretimGirisiKesirEngeli, fasonDonusPayi, type FasonDonusPayi } from '../kurallar.ts';
 import type { FasonKaynakYerleri, SevkBakiyesi, UretimAdimPlani } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { baskasininArtani } from './artan-kapisi.ts';
 import { siparisAyirmasiniTeslimEt, siparisAyirmaTesliminiGeriAl } from './kontrol.ts';
 import { anaDepo, karantinaEksigiNedeni } from './depo.ts';
@@ -148,6 +149,7 @@ export async function numuneKarariYansit(db: Db, g: NumuneKarariYansimasi): Prom
     if (kapanan === null) throw cakisma('Numunenin teslimi bu arada değişti; yeniden deneyin.');
     await yoldaGoreviniKapat(db, t);
     await sorgular.teslimeNotYaz(db, t.id, 'Numune onaylandı; parça istasyonda kaldı');
+    if (t.partiId !== null && t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, g.kisiId, t.uretimEmriId, t.malzemeId);
     return { iptal: { id: t.id, no: t.no } };
   }
   if (t.durum === 'yolda') {

@@ -6,7 +6,7 @@ import type { AkisDuzeltGovdesi, AkisDuzeltYerleriCevabi } from '#paylasilan/soz
 import type { HareketCevabi, KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { UretimAkisiStokDuzeltmeTuru } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
 import { KAPANIS_KILITLI, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
-import { akisDuzeltBilgisi, binde, bindenMetin, EMIRSIZ_FASON_DUZELTILMEZ, emirsizFasonHareketiMi } from '../kurallar.ts';
+import { akisDuzeltBilgisi, binde, bindenMetin, elleHedefEngeli, EMIRSIZ_FASON_DUZELTILMEZ, emirsizFasonHareketiMi } from '../kurallar.ts';
 import type { AkisDuzeltBilgisi, AkisDuzeltEylemi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import * as ua from '../sorgular/uretim-akisi/sorgular.ts';
@@ -83,9 +83,14 @@ function yeniHal(h: HareketHam, g: AkisDuzeltGovdesi): Yeni {
 const anahtar = (h: HareketHam): ua.AkisDuzeltAnahtari => ({
   malzemeId: h.malzemeId, partiId: h.partiId, statuId: h.kaynakStatuId, kalite: h.kaynakKaliteDurumu ?? 'serbest',
 });
+// Listede olmayan yer: fason konumuysa kişiye doğru yol söylenir (4731).
+const yerYok = async (db: Db, konumId: number): Promise<Error> => {
+  const k = await sorgular.konumBul(db, konumId);
+  return dogrulama((k ? elleHedefEngeli(k.tur) : null) ?? AKIS_DUZELT_YER_YOK, 'konumId');
+};
 async function yerDenetle(db: Db, h: HareketHam, eylem: 'nereye' | 'nereden', konumId: number): Promise<void> {
   if (!(await ua.akisDuzeltYerleriOku(db, anahtar(h), eylem)).some((y) => y.konumId === konumId)) {
-    throw eylem === 'nereden' ? cakisma(AKIS_DUZELT_PARTI_YOK) : dogrulama(AKIS_DUZELT_YER_YOK, 'konumId');
+    throw eylem === 'nereden' ? cakisma(AKIS_DUZELT_PARTI_YOK) : await yerYok(db, konumId);
   }
 }
 
@@ -196,7 +201,7 @@ export async function akisTeslimiDuzelt(db: Db, k: Kullanici, teslimId: number, 
     if (g.konumId === t.hedefKonumId) throw dogrulama(AKIS_DUZELT_AYNI_YER, 'konumId');
     if (g.konumId === t.kaynakKonumId) throw dogrulama('Bu yer teslimin çıktığı yer; Geri çek yeter.', 'konumId');
     const a = { malzemeId: t.malzemeId, partiId: t.partiId, statuId: t.statuId, kalite: t.kaliteDurumu };
-    if (!(await ua.akisDuzeltYerleriOku(db, a, 'nereye')).some((y) => y.konumId === g.konumId)) throw dogrulama(AKIS_DUZELT_YER_YOK, 'konumId');
+    if (!(await ua.akisDuzeltYerleriOku(db, a, 'nereye')).some((y) => y.konumId === g.konumId)) throw await yerYok(db, g.konumId);
   }
   await teslimIptal(db, k, teslimId, { surum: t.surum });
   if (g.eylem === 'geri_cek') return { hareketIdler: [], onayliEksi: false };

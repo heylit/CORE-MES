@@ -273,7 +273,7 @@ async function hedefRafiDenetle(db: Db, hedef: MalKabulKomutu['satirlar'][number
   if (!rafaHedefOlurMu(konum.tur)) throw dogrulama(RAFA_HEDEF_GECERSIZ, alan);
   return Number(hedef);
 }
-// Fasona giden yarı mamul: fason konumunda durur (oraya taşımayla gider); dönüşte o konumdan düşülür.
+// Fasona giden yarı mamul: fason konumunda durur (oraya Depo işleri'nden gider); dönüşte o konumdan düşülür.
 export interface FasonGideni { malzemeId: number; konumId: number; partiId: number | null; secim: string | null; miktar: string }
 export async function fasonGideni(db: Db, f: NonNullable<MalKabulKomutu['satirlar'][number]['fason']>, donenMiktar: string, alan: string, herKalite = false): Promise<FasonGideni> {
   const malzemeId = Number(f.malzemeId);

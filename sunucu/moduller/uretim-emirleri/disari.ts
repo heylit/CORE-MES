@@ -67,7 +67,14 @@ export async function acikEmirKimlikleri(db: Db, id?: number): Promise<AcikEmirK
     const e = await emirBul(db, id);
     if (e !== null && (ACIK_EMIR_DURUMLARI as readonly string[]).includes(e.durum)) satirlar.push(e);
   } else for (const durum of ACIK_EMIR_DURUMLARI) satirlar.push(...await emirleriGetir(db, durum, false));
-  return satirlar.filter((e) => !e.ustKayit).map((e) => ({ id: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, acilma: e.acilma, baslama: e.baslama }));
+  return satirlar.filter((e) => !e.ustKayit).map(kimligi);
+}
+const kimligi = (e: EmirSatiri): AcikEmirKimligi => ({ id: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, acilma: e.acilma, baslama: e.baslama });
+// 5138: partilere dağıtılmış ana iş ayrı gelir. Malzemesini kendisi çektiği için karşılanmamış kısmı yalnız onda görünür.
+export async function acikEmirlerVeUstler(db: Db): Promise<{ emirler: AcikEmirKimligi[]; ustler: AcikEmirKimligi[] }> {
+  const satirlar: EmirSatiri[] = [];
+  for (const durum of ACIK_EMIR_DURUMLARI) satirlar.push(...await emirleriGetir(db, durum, false));
+  return { emirler: satirlar.filter((e) => !e.ustKayit).map(kimligi), ustler: satirlar.filter((e) => e.ustKayit).map(kimligi) };
 }
 
 // 4704: kart okutma ekranının emri ve adımları; yetki ve kapsam denetlemez (stok okutma okutanın kapsamıyla sınırlar).
@@ -850,6 +857,7 @@ export const emirIptalEt = isEmri.adimliIptal;
 export const emirNolari = isEmri.emirNolari;
 export const isEmriOzeti = isEmri.isEmriOzeti;
 export const adimdakiAdet = isEmri.adimdakiAdet;
+export const acikKolaAyrilan = isEmri.acikKolaAyrilan;
 // Toplu sürüm (2431): satın alma kalem bağları gibi listeler iş emri başına sorgu atmasın.
 export const isEmriOzetleri = isEmri.isEmriOzetleri;
 // 3346: SmartES gönderim rozeti; emirlerin adımları ve emrin durumu, yetki denetlemez.
@@ -1118,6 +1126,8 @@ export interface AdimDugumu { dugum: string; malzemeNo: number; kaynakOpNo: numb
 export async function emirDugumleri(db: Db, uretimEmriId: number, zincirle = false): Promise<Map<number, AdimDugumu>> {
   return (await isEmri.emirlerinDugumleri(db, [uretimEmriId], zincirle)).get(uretimEmriId) ?? new Map<number, AdimDugumu>();
 }
+// 5199: stok, hatalı parçanın çektiğini malzemeyi isteyen adıma yazar. Yetki denetlemez.
+export { hataliAdimlarinAsilOpNosu } from './sorgular.ts';
 // 4335: stok, emrin sarfında ve fason dönüşünü almasında üste birleşmiş kolların partisini de emrinki sayar (kolun parçası birleşmede
 // üstte sürer). Yetki denetlemez.
 export { ayrildigiKardesKol, birlesmeBaglari, birlesmisKolKimlikleri as emrinBirlesmisKollari } from './sorgular.ts';

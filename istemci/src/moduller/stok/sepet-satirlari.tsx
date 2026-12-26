@@ -18,9 +18,10 @@ import { useKontrol } from './kontrol.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import { urunSatiri, useAraStok } from './statu.ts';
 import { AraStokRozeti, StatuGosterimi } from './ara-stok.tsx';
+import { FasonTasimaPenceresi } from './FasonTasima.tsx';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
 import { teslimsizEtiketlenir, UretimEtiketiEylemi } from './uretim-etiketi.tsx';
-import { kaliteGovdesi, satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
+import { fasonaHazir, fasonIsEmri, kaliteGovdesi, satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 
 // Malzeme · Teslim panelinin ve terminalin iki sepetinin (745) ortak satırları: gelen teslim, önceki istasyonda bekleyen, istasyonda duran.
 const yeniKimlik = yeniIstekKimligi;
@@ -181,14 +182,14 @@ export function OncekiSepetSatiri({ istasyonId, x, sade = false }: { istasyonId:
   );
 }
 
-// 4565: aynı istasyondaki sonraki adım ve fason adım bu satırdan gönderilmez (düğme yoktur); ileti gerçek sonraki adımı OP no ve adıyla
-// söyler, var olmayan bir düğmeyi göstermez. Fasona gönderim üretim emrinde adımın "Fasona gönder" düğmesiyledir.
-export function sonrakiYokIletisi(x: Pick<IstasyonSepetiSatiri, 'sonrakiYok' | 'sonrakiAdim'>): string | null {
+// 4565: aynı istasyondaki sonraki adım ve fason adım bu satırdan gönderilmez; ileti gerçek sonraki adımı OP no ve adıyla söyler, var
+// olmayan bir düğmeyi göstermez. 5031: fasona gidecek uygun parçanın nerede bekleyeceği yazar; onu depo alır.
+export function sonrakiYokIletisi(x: Pick<IstasyonSepetiSatiri, 'sonrakiYok' | 'sonrakiAdim' | 'koken' | 'miktar' | 'kaliteDurumu'>): string | null {
   const adim = x.sonrakiAdim ? `OP ${x.sonrakiAdim.opNo}${x.sonrakiAdim.ad ? ` ${x.sonrakiAdim.ad}` : ''}` : null;
   switch (x.sonrakiYok) {
     case 'son-adim': return 'Rotanın son adımı: depoya ya da sevke teslim edin.';
     case 'ayni-istasyon': return `Sonraki: ${adim ?? 'sonraki adım'}, aynı istasyonda. Teslim gerekmez; ${x.sonrakiAdim ? `OP ${x.sonrakiAdim.opNo}` : 'sonraki adımı'} bu istasyonda başlatın.`;
-    case 'fason': return `Sonraki adım fason${adim ? ` (${adim})` : ''}: fasona gönderim üretim emrinde adımın Fasona gönder düğmesiyle yapılır.`;
+    case 'fason': return `Sıradaki: ${adim === null ? 'fason' : `${adim}, fason`}.${!fasonaHazir(x) ? '' : x.sonrakiAdim?.fason?.cikisAlani ? ' Parçayı istasyonun çıkış alanına koyun; depo alacak.' : ' Parçayı istasyonda bırakın; depo alacak.'}`;
     case 'rota-disi': case null: return null;
   }
 }
@@ -238,6 +239,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
   const not = sonrakiYokIletisi(x);
   const baskaYer = baskaYerIletisi(x);
   const kapali = kapaliIsNotu(x);
+  const alana = fasonIsEmri(x) !== null && <FasonAlanaGotur istasyonId={istasyonId} x={x} kilitli={kilitli} />;
   const serbestVar = Number(x.miktar) > 0;
   const hedef = yerCoz(yer);
   const [degistir, setDegistir] = useState(false);
@@ -272,6 +274,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
             </div>
           )}
           {x.koken === 'teslim' && serbestVar ? <span className="tc-stok-not">Teslim alındı; burada işlenince teslim edilir.</span> : not && <span className="tc-stok-not">{not}</span>}
+          {alana}
           {teslimsizEtiketlenir(x) && <UretimEtiketiEylemi istasyonId={istasyonId} x={x} kilitli={kilitli} />}
         </div>
         {kontrol.pencere}
@@ -327,11 +330,25 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
       {urunAlti}
       {durum}
       {eylem}
+      {alana && <div className="tc-stok-kart-eylem">{alana}</div>}
       {teslimsizEtiketlenir(x) && <div className="tc-stok-kart-eylem"><UretimEtiketiEylemi istasyonId={istasyonId} x={x} kilitli={kilitli} /></div>}
       <details className="tc-stok-kart-ayrinti"><summary>Ayrıntı</summary>{ayrinti}</details>
       {kontrol.pencere}
         {gonder.onayPenceresi}
     </li>
+  );
+}
+
+// 5031: operatör gerekirse parçayı sevkiyat alanına kendi götürür; asıl yol deponundur, bu yüzden düğme ikincildir.
+function FasonAlanaGotur({ istasyonId, x, kilitli }: { istasyonId: number; x: IstasyonSepetiSatiri; kilitli: boolean }) {
+  const [acik, setAcik] = useState(false);
+  const isEmriId = fasonIsEmri(x);
+  if (isEmriId === null) return null;
+  return (
+    <>
+      <Dugme tur="ikincil" simge="pallet" disabled={kilitli} onClick={() => { setAcik(true); }}>Sevkiyat alanına götür</Dugme>
+      {acik && <FasonTasimaPenceresi soz="götür" isEmriId={isEmriId} yer={{ istasyonId, malzemeId: x.malzemeId, statuId: x.statuId }} kapat={() => { setAcik(false); }} />}
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, arzliAgacYapraklari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
+import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, arzliAgacYapraklari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
 
 // 1472 M1: malzeme ihtiyacı (brüt, net) kuralı. Veriler uydurmadır.
 
@@ -463,5 +463,29 @@ describe('plan: MRP sahipsiz lot ağaçta (4620 D7d2b)', () => {
     assert.deepEqual([satir(emniyetli, YARI)!.net, satir(emniyetli, YARI)!.emniyetPayi], [15, 5]);
     assert.equal(yuvarla(satir(emniyetli, HAM)!.brut), 1.6, '10 x 0,4 - 2,4; emniyet ağaca açılsaydı oran 15 x 0,16 = 2,4 olurdu');
     assert.equal(yuvarla(satir(mrpSatirlari({ ...g, ...ek }), HAM)!.brut), 1.6, 'emniyetsiz aynı');
+  });
+});
+
+describe('5138 dağıtılmış ana işin ihtiyacı', () => {
+  const satir = (malzemeNo: number, opNo: number, brut: string) => ({ malzemeNo, opNo, brut });
+  const sarf = (emirId: number, malzemeId: number, miktar: string) => ({ emirId, malzemeId, miktar });
+  const tamam = [10, 20].map((opNo) => ({ uretimEmriId: 2, opNo, durum: 'tamam' }));
+  test('bitmemiş adımın malzemesi istenmez; o adımın satırı bitmiş adımın karşılanmasını değiştirmez', () => {
+    const l = new Map([[2, [satir(HAM, 10, '45'), satir(HAM, 20, '2'), satir(HAM2, 20, '2')]]]);
+    for (const durum of ['bekliyor', 'calisiyor']) {
+      const adimlar = [tamam[0]!, { uretimEmriId: 2, opNo: 20, durum }, { uretimEmriId: 1, opNo: 20, durum: 'tamam' }];
+      assert.deepEqual(ustKayitIhtiyaclari(l, adimlar, [2], [sarf(2, HAM, '45')]).get(2), []);
+      assert.deepEqual(ustKayitIhtiyaclari(l, adimlar, [2], [sarf(2, HAM, '30')]).get(2), [satir(HAM, 10, '45')]);
+    }
+  });
+  test('yalnız karşılanmamış malzemenin satırları kalır, öteki emirlere dokunulmaz', () => {
+    const acik = [satir(HAM, 10, '45')];
+    const l = ustKayitIhtiyaclari(new Map([[1, acik], [2, [satir(HAM, 10, '45'), satir(HAM2, 20, '18')]], [3, null]]), tamam, [2, 3], [sarf(1, HAM, '45'), sarf(2, HAM, '20'), sarf(2, HAM, '10'), sarf(2, HAM2, '18')]);
+    assert.deepEqual([...l], [[1, acik], [2, [satir(HAM, 10, '45')]], [3, []]]);
+  });
+  test('malzeme iki adımda isteniyorsa toplamına bakılır; birkaç gram kalan satır açmaz', () => {
+    const iki = [satir(HAM, 10, '30'), satir(HAM, 20, '15')];
+    assert.deepEqual(ustKayitIhtiyaclari(new Map([[2, iki]]), tamam, [2], [sarf(2, HAM, '30')]).get(2), iki);
+    assert.deepEqual(ustKayitIhtiyaclari(new Map([[2, iki]]), tamam, [2], [sarf(2, HAM, '44.998')]).get(2), []);
   });
 });
