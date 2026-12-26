@@ -200,6 +200,20 @@ describe('5164 dalın içinden ayrılan kol (gerçek PostgreSQL)', () => {
       for (const [op, n] of [[250, 2], [300, 4], [500, 4], [600, 4]] as const) await t.say(x.id, n, 0, op);
       await son(x, 4);
     });
+  for (const k of ['rework', 'kabul'] as const) for (const ne of ['önce', 'sonra'] as const)
+    test(`kol ana işte hatalı bulunduktan sonra ayrılır (karar ${k}, ayrılmadan ${ne}): iş durmadan biter`, async () => {
+      const x = await t.kur({ adet: 4, stok: '20', adimlar: UCLU });
+      await t.say(x.id, 4, 0, 100);
+      const [b] = await t.hataliylaBitir(x.id, 2, 2);
+      if (ne === 'önce') await t.karar(b!, k);
+      const [{ sira }] = await sorgu<{ sira: number }>('SELECT sira FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 250', [x.id]) as [{ sira: number }];
+      const kol = await t.kolAyir(x.id, sira, 1, 500);
+      if (ne === 'sonra') await t.karar(b!, k);
+      if (k === 'rework') await t.kalaniSay(b!.kol, 2);
+      await t.say(kol, 1, 0, 250);
+      for (const [op, n] of [[250, 3], [300, 4], [500, 4], [600, 4]] as const) await t.say(x.id, n, 0, op);
+      await son(x, 4);
+    });
   test('kolda ve ana işte birer hatalı: ana işin rework adımı yalnız kendi 2 parçasını bekler, iş uyarısız biter', async () => {
     const x = await t.kur({ adet: 4, stok: '20', adimlar: UCLU });
     const kol = await t.kolAyir(x.id, 1, 2, 500);

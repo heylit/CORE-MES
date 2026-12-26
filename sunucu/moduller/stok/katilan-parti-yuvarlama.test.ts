@@ -44,6 +44,19 @@ describe('5211 katılan partili işte yuvarlama (gerçek PostgreSQL)', { timeout
       await temiz(x.ham);
     });
   }
+  for (const once of [false, true]) test(`parti ${once ? 'üretildikten' : 'üretilmeden'} ayrılır, 1 hatalı rework'ten geçer`, async () => {
+    const x = await kur('1.6666');
+    if (once) await t.say(x.id, ADET);
+    const p = await t.kolAyir(x.id, 2, PARTI, 50);
+    if (!once) await t.say(x.id, ADET);
+    const h = await hataliAyir(p, 1);
+    await t.karar(h, 'rework');
+    await partiyiBitir(p, PARTI - 1);
+    await t.kalaniSay(h.kol, 1);
+    for (let i = 0; i < 2; i += 1) await t.say(p, PARTI);
+    for (const adet of [3, 3, 3, ADET]) await t.say(x.id, adet);
+    await temiz(x.ham);
+  });
   test('parti içinde parti, bir hurda: uyarısız biter', async () => {
     const x = await kur('1.6666');
     await t.say(x.id, ADET);
