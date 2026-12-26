@@ -541,6 +541,15 @@ export function awardOrders(r: PurchaseRequest): OrderInfo[] {
   if (!q) return [];
   return [{ qid: q.id, q, supplierId: q.supplierId, items: (r.items ?? []).filter((it) => isNum(q.prices?.[it.id])), orderNo: a.orderNo ?? "", poNo: a.poNo ?? "", orderDate: a.orderDate ?? "", expectedDate: a.expectedDate ?? "", deliveredDate: a.deliveredDate ?? "", quality: a.quality ?? "", gkkBekleyen: a.gkkBekleyen ?? 0, excess: a.excess ?? [], logo: a.logo ?? null, siparisId: a.siparisId ?? null, grup: a.grup ?? null, degerlendirme: a.degerlendirme ?? null }];
 }
+/** Siparişe yazılan miktar ve birim fiyat (2975): sipariş satırı varsa onun miktarı ve o miktarın kademesi (sunucudaki sipariş tutarı gibi);
+ *  yoksa alınacak miktar (en az miktar dahil) ve onun kademesi. Fiyatı ya da miktarı yoksa null. */
+export function siparisKalemFiyati(r: PurchaseRequest, o: Pick<OrderInfo, "qid" | "q">, it: RequestItem): { miktar: number | null; fiyat: number | null } {
+  const satirMiktari = (r.award?.lines ?? []).find((l) => l.itemId === it.id && l.quoteId === o.qid)?.qty;
+  if (satirMiktari !== undefined) return { miktar: satirMiktari, fiyat: basamakFiyati({ ...o.q, minQty: {} }, it.id, satirMiktari)?.unit ?? null };
+  const istenen = parseNum(it.qty);
+  const b = basamakFiyati(o.q, it.id, istenen ?? 0);
+  return { miktar: istenen === null ? null : b?.alinan ?? istenen, fiyat: b?.unit ?? null };
+}
 export function orderDue(o: { q: Quote; expectedDate: string; orderDate: string }): string {
   const ld = parseNum(o.q.leadDays);
   return o.expectedDate || (o.orderDate && ld !== null ? addDays(o.orderDate, ld) : "");

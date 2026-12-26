@@ -81,7 +81,7 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
   };
 
   // Teklif A ve B firmasından istenmiş, karar A (K1 10 x 10 TL, K2 4 x 5 TL, iskonto %10, nakliye 40 TL dahil değil), müdür onaylı.
-  async function onayli(ekA: Record<string, unknown> = {}): Promise<{ t: Talep; k1: string; k2: string; a: string; b: string }> {
+  async function onayli(ekA: Record<string, unknown> = {}, kademe: { esik: string; birimFiyat: string }[] = []): Promise<{ t: Talep; k1: string; k2: string; a: string; b: string }> {
     const g: TalepGovdesi = {
       id: randomUUID(), baslik: 'ORN belge talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
@@ -90,6 +90,7 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', g));
     const [k1, k2] = t.kalemler.map((k) => k.id) as [string, string];
     const a = teklif(firmaA, 'ORN Tedarik A', [[k1, '10'], [k2, '5']], ekA);
+    if (kademe.length > 0) a.fiyatlar = a.fiyatlar.map((f) => (f.kalemId === k1 ? { ...f, basamaklar: kademe } : f));
     const b = teklif(firmaB, 'ORN Tedarik B', [[k1, '12'], [k2, '5']]);
     const istekler = [{ firmaId: firmaA, gonderim: '2026-11-01', sonTarih: '2026-11-10' }, { firmaId: firmaB, gonderim: '2026-11-01', sonTarih: null }];
     const deg = tamam<Talep>(await kaydet(c.sa, { ...govde(t), durum: 'degerlendirme', teklifIstekleri: istekler, teklifler: [a, b] }));
@@ -408,6 +409,18 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.deepEqual(g.kalemler.map((x) => [x.ad, x.miktar, x.net]), [['ORN-MIL-20', 10, 9], ['ORN-PUL-8', 4, 4.5]]);
     assert.equal(g.nakliye, 40);
     assert.equal((await girdi({ nakliyeDahil: true })).nakliye, null);
+  });
+
+  test('5258: kademeli kalem Sipariş Emri\'ne sipariş miktarının kademesiyle yazılır; eşiğin altında taban fiyat', async () => {
+    const ayar = { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '', teslimYeri: '', kdvOrani: '20', sartname: '', genelSartlar: [] };
+    const net = async (esikler: { esik: string; birimFiyat: string }[]) => {
+      const { t, k1, k2, a } = await onayli({}, esikler);
+      await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
+      const kayit = (await vt().tx((db) => talepOku(db, t.id)))!;
+      return siparisEmriGirdisi(kayit, firmaA, ayar, { unvan: 'ORN Kurum', eposta: '' }, { ad: 'ORN', eposta: '' }).kalemler.map((x) => [x.miktar, x.net]);
+    };
+    assert.deepEqual(await net([{ esik: '5', birimFiyat: '8' }, { esik: '10', birimFiyat: '6' }, { esik: '50', birimFiyat: '4' }]), [[10, 5.4], [4, 4.5]]);
+    assert.deepEqual(await net([{ esik: '11', birimFiyat: '8' }]), [[10, 9], [4, 4.5]]);
   });
 
   test('4581: Formlar\'da şartname metni yazılınca şartname aynı form düzeninde Sipariş Emri\'nin arkasına basılır (yüklü PDF yerine); seçim kapalıysa yok; kâğıt ucu ve e-posta penceresi aynı; metin silinince yüklü PDF döner', async () => {

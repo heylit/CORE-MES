@@ -8,7 +8,7 @@ import type { OnayFormuBandi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { PurchaseRequest } from "./tipler.ts";
 import { OPEN, PRIO } from "./constants.ts";
 import { nameOf } from "./store.ts";
-import { approvalState, awardOrders, awardTotals, evaluate, kurKilitli, payText, requiredApprover, supName } from "./calc.ts";
+import { approvalState, awardOrders, awardTotals, evaluate, kurKilitli, payText, requiredApprover, siparisKalemFiyati, supName } from "./calc.ts";
 import { odemeHucreleri } from "./docs.ts";
 import { PRESETS } from "./views.ts";
 import { altBilgi, bilgi, kunye, kutu, satirlar, tutarMetni, ustBant } from "./belge-parcalari.ts";
@@ -45,7 +45,7 @@ export function onayFormuHTML(r: PurchaseRequest, k: OnayFormuKaynagi): string {
     const c = tt?.ev.all.find((x) => x.q.id === o.qid)?.c;
     let ara = 0;
     const kalemler = o.items.map((it) => {
-      const p = o.q.prices[it.id] ?? 0, qty = parseNum(it.qty) || 0, tl = p * qty * (c ? c.unitTRY : 1);
+      const kf = siparisKalemFiyati(r, o, it), p = kf.fiyat ?? 0, qty = kf.miktar ?? 0, tl = p * qty * (c ? c.unitTRY : 1);
       ara += tl;
       sira += 1;
       return `<tr><td class="c">${String(sira)}</td><td><b>${esc(it.name)}</b>${it.spec ? `<div class="ekf-ek">${esc(it.spec)}</div>` : ""}</td>`
