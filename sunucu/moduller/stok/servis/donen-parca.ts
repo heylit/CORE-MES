@@ -31,7 +31,8 @@ export async function donenAilesiniKilitle(db: Db, emirler: readonly number[]): 
 }
 // 5235: hurda sayımının gözüyle okuma. isEmriId: hurdanın yazıldığı adım, fark: kaydı yazılmış bu hurda. gecilen: parçanın hurdaya ayrıldığı adım
 // (kararda hatalı adım); o adımdan geçmiş parça hurdanın değildir. Hatalı ayrılan parça o adımda sayılmamıştır, kararı verilince ayrıca eklenmez.
-export interface HurdaGozu { isEmriId: number; fark: bigint; gecilen: number }
+// duzeltme: ailenin düşmemiş hurdaları boşa çıkan parçayı sırayla alır; biri ötekini harcanmış saydırmaz.
+export interface HurdaGozu { isEmriId: number; fark: bigint; gecilen: number; duzeltme: boolean }
 // Ailenin üyeleri ile son adımları. saglam: son adımın sağlam, karar bekleyen ve red toplamı.
 export interface DonenUyesi { id: number; sonIsEmriId: number | null; saglam: bigint }
 export interface DonenHavuzu { sayilmamis: bigint; aile: EmirAilesi; uyeler: DonenUyesi[]; fireler: sorgular.UrunFiresi[] }
@@ -63,7 +64,7 @@ export async function donenHavuzu(db: Db, d: Pick<DonenSayimi, 'malzemeId' | 'ur
     const digerFire = enAz(topla((f) => f.tur !== 'sayim'), art(eldeki - art(saglam - girisler)));
     const elle = enAz(digerFire, topla((f) => f.tur === 'elle'));
     const hurdasi = async (adim: number): Promise<bigint> =>
-      art(await oncekiSayilan(db, id, adim, 'hurda', adim === hurda?.isEmriId ? hurda.fark : 0n) - topla((f) => f.tur === 'sayim' && f.isEmriId === adim) - elle);
+      hurda?.duzeltme === true ? 0n : art(await oncekiSayilan(db, id, adim, 'hurda', adim === hurda?.isEmriId ? hurda.fark : 0n) - topla((f) => f.tur === 'sayim' && f.isEmriId === adim) - elle);
     const sonda = saglam + (son === undefined ? 0n : await hurdasi(son));
     const gecen = gecilen === undefined || gecilen === son ? 0n : await saglami(gecilen) + await hurdasi(gecilen);
     paylar.push({
@@ -83,6 +84,7 @@ async function yerindeSayilan(db: Db, d: DonenSayimi): Promise<bigint> {
 // Parçanın lotu işin ya da (bölünen işte) üst işlerinindir.
 export const lotlari = (soy: readonly number[]) => (b: { partiEmriId: number | null }): boolean => b.partiEmriId !== null && soy.includes(b.partiEmriId);
 
+const serbestOnce = <T extends { kaliteDurumu: KaliteDurumu }>(l: readonly T[]): T[] => [...l].sort((a, b) => FASON_KALITELERI.indexOf(a.kaliteDurumu) - FASON_KALITELERI.indexOf(b.kaliteDurumu));
 type DuranParca = { konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string; pay: bigint };
 // 3888 a: yalnız GKK'nın kabule bıraktığı fason dönüşü alınır (anahtar başına, alınmış olan düşülür); kabuldeki başka parça kalır.
 // 4298 (D4 h, Risk k2): 'rota' emirde dönüş GKK'sız da kabule girer; alınabilir, emrin kabule net girişidir (giren eksi çıkan, son adımın
@@ -90,7 +92,7 @@ type DuranParca = { konumId: number; partiId: number; statuId: number | null; ka
 export async function kabuldekiDonenler(db: Db, d: { malzemeId: number; uretimEmriId: number }, adiyla: readonly number[], soy: readonly number[]): Promise<DuranParca[]> {
   const rota = rotaKontrollu((await uretimEmriOzeti(db, d.uretimEmriId))?.kontrolModeli);
   const alinabilir = new Map((await (rota ? sorgular.emrinKabuldekiNeti : sorgular.alinabilirDonenler)(db, d.malzemeId, adiyla)).map((x) => [anahtari(x), binde(x.miktar)]));
-  return (await sorgular.kabuldekiEmirBakiyeleri(db, d.malzemeId, soy)).map((b) => ({ ...b, pay: alinabilir.get(anahtari(b)) ?? 0n }));
+  return serbestOnce((await sorgular.kabuldekiEmirBakiyeleri(db, d.malzemeId, soy)).map((b) => ({ ...b, pay: alinabilir.get(anahtari(b)) ?? 0n })));
 }
 // Emrin rafa kaldırılmış ya da istasyona alınmış, statüsü değişmemiş parçası.
 export async function depodakiDonenler(db: Db, malzemeId: number, emirId: number): Promise<DuranParca[]> {
