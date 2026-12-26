@@ -28,7 +28,7 @@ const ONCELIK: Record<NonNullable<Talebim['oncelik']>, { metin: string; ton: Roz
   acil: { metin: 'Acil', ton: 'hata' }, normal: { metin: 'Normal', ton: 'bilgi' }, dusuk: { metin: 'Düşük', ton: 'pasif' },
 };
 type Kapsam = 'herkes' | 'benim';
-type TalepDurumSuzgeci = 'on' | 'sizde' | 'acik' | 'satin' | 'yolda' | 'geldi' | 'iptal' | 'hepsi';
+type TalepDurumSuzgeci = 'on' | 'sizde' | 'acik' | 'talep-onayi' | 'satin' | 'yolda' | 'geldi' | 'iptal' | 'hepsi';
 // 4763: Logo'dan eksik gelenlerin seçenekleri; yalnız karşılığı varken (ya da seçiliyken) çizilir.
 type LogoDurumu = 'logo-eksik' | 'logo-cift' | 'logo-gecmis';
 export type Durum = TalepDurumSuzgeci | LogoDurumu;
@@ -36,7 +36,7 @@ export type Durum = TalepDurumSuzgeci | LogoDurumu;
 export type TalepKaynagi = 'talep' | 'on' | 'logo';
 const HEPSI_GELSIN: readonly TalepKaynagi[] = ['talep', 'on', 'logo'];
 const DURUM_KAYNAKLARI: Record<Durum, readonly TalepKaynagi[]> = {
-  on: ['on'], sizde: ['talep'], acik: HEPSI_GELSIN, satin: ['talep'], yolda: ['talep'], geldi: ['talep'], iptal: ['talep', 'logo'], hepsi: HEPSI_GELSIN,
+  on: ['on'], sizde: ['talep'], acik: HEPSI_GELSIN, 'talep-onayi': ['talep'], satin: ['talep'], yolda: ['talep'], geldi: ['talep'], iptal: ['talep', 'logo'], hepsi: HEPSI_GELSIN,
   'logo-eksik': ['talep', 'logo'], 'logo-cift': ['logo'], 'logo-gecmis': ['logo'],
 };
 const HEPSI_GELDI: ReadonlySet<TalepKaynagi> = new Set();
@@ -46,8 +46,8 @@ const LOGO_DURUMLARI: readonly (readonly [LogoDurumu, string])[] = [['logo-eksik
 const ACIK_HALLER: ReadonlySet<LogoBekleyenHali> = new Set(['eksik', 'oneri', 'cift-sayim', 'okunamadi']);
 // Sizi bekliyor: kendi talebinde onayınızı bekleyen şartlı alternatif (bugünkü kalem grubu talep satırına taşındı).
 export const bekleyenIzin = (t: Talebim): number => (t.benim ? t.kalemler.reduce((n, k) => n + (k.sartliAlternatifler ?? []).filter((a) => a.izin === null).length, 0) : 0);
-const durumGrubu = (t: Talebim): Exclude<TalepDurumSuzgeci, 'on' | 'acik' | 'hepsi'> => (bekleyenIzin(t) > 0 ? 'sizde' : t.durum === 'iptal' ? 'iptal' : t.durum === 'teslim_alindi' ? 'geldi' : t.durum === 'siparis_verildi' ? 'yolda' : 'satin');
-const DURUM_ADI: Record<Exclude<TalepDurumSuzgeci, 'hepsi'>, string> = { on: 'Ön talep', sizde: 'Sizi bekliyor', acik: 'Açık', satin: 'Satın almada', yolda: 'Siparişte', geldi: 'Geldi', iptal: 'İptal' };
+const durumGrubu = (t: Talebim): Exclude<TalepDurumSuzgeci, 'on' | 'acik' | 'hepsi'> => (bekleyenIzin(t) > 0 ? 'sizde' : t.durum === 'iptal' ? 'iptal' : t.durum === 'teslim_alindi' ? 'geldi' : t.durum === 'siparis_verildi' ? 'yolda' : t.durum === 'talep_onayda' ? 'talep-onayi' : 'satin');
+const DURUM_ADI: Record<Exclude<TalepDurumSuzgeci, 'hepsi'>, string> = { on: 'Ön talep', sizde: 'Sizi bekliyor', acik: 'Açık', 'talep-onayi': 'Talep onayında', satin: 'Satın almada', yolda: 'Siparişte', geldi: 'Geldi', iptal: 'İptal' };
 
 // "3 kalem · 1 açık · 2 siparişte": kalem kalem nerede olduğu (talep edenin dili; fiyatlı kalem sayısı yok).
 export function kalemOzeti(t: Talebim): string {
@@ -203,7 +203,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
     if (d === 'logo-cift') return false;
     if (x.tur === 'on') return d === 'on' || d === 'acik' || d === 'hepsi';
     const t = x.t;
-    return d === 'hepsi' ? true : d === 'on' ? false : d === 'acik' ? ['sizde', 'satin', 'yolda'].includes(durumGrubu(t)) : durumGrubu(t) === d;
+    return d === 'hepsi' ? true : d === 'on' ? false : d === 'acik' ? ['sizde', 'talep-onayi', 'satin', 'yolda'].includes(durumGrubu(t)) : durumGrubu(t) === d;
   };
   const metin = ara.trim().toLocaleLowerCase('tr');
   const aranan = (x: TalepSatiri) => (x.tur === 'logo' ? [x.b.no ?? '', x.b.logoNo, logoCsv('konu', x.b)] : x.tur === 'on'
@@ -214,9 +214,9 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   // "Benim"de yalnız kişinin kendi talepleri sayılır; öteki kaynakların eksiği o sayıyı değiştirmez.
   const bilinir = (l: readonly TalepKaynagi[]) => !l.some((k) => gelmeyen.has(k) && (kapsam === 'herkes' || k === 'talep'));
   const say = (d: Durum): number | null => (!bilinir(DURUM_KAYNAKLARI[d]) ? null : d === 'logo-gecmis' ? logoVerisi?.senkronOncesi ?? 0 : kapsamda.filter((x) => uyar(x, d)).length);
-  const durumlar: FiltreCipi<Durum>[] = [...(['on', 'sizde', 'acik', 'satin', 'yolda', 'geldi', 'iptal', 'hepsi'] as const)
+  const durumlar: FiltreCipi<Durum>[] = [...(['on', 'sizde', 'acik', 'talep-onayi', 'satin', 'yolda', 'geldi', 'iptal', 'hepsi'] as const)
     // Talep açan "Ön talep" süzgecini ön talep kalmasa da görür: Yoksayılanlar o süzgecin altındadır.
-    .filter((d) => (d !== 'sizde' || (say('sizde') ?? 0) > 0) && (d !== 'on' || onTalepler.length > 0 || cevir !== null))
+    .filter((d) => (d !== 'sizde' || (say('sizde') ?? 0) > 0) && (d !== 'talep-onayi' || d === durum || (say(d) ?? 0) > 0) && (d !== 'on' || onTalepler.length > 0 || cevir !== null))
     .map((d) => ({ deger: d, baslik: sayili(d === 'hepsi' ? 'Hepsi' : DURUM_ADI[d], say(d)) })),
   ...LOGO_DURUMLARI.filter(([d]) => d === durum || (say(d) ?? 0) > 0).map(([d, ad]) => ({ deger: d, baslik: sayili(ad, say(d)) }))];
   const kapsamlar: FiltreCipi<Kapsam>[] = [
