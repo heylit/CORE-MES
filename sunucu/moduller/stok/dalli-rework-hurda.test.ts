@@ -25,7 +25,8 @@ describe('5112 dallı rotada rework\'ün ara adımında hurda (gerçek PostgreSQ
       await t.sayimYaz(h.kol, g.adet, 'hurda');
       if (yol === 'geri') { await t.sayimYaz(h.kol, -g.adet, 'hurda'); await t.sayimYaz(h.kol, g.adet, 'hurda'); }
       await t.bitir(h.kol);
-      await basla(); await t.bitir(h.kol);
+      // 5166: bütün parçaları hurda olan kol, boş tekrar adımı beklemeden kapanır.
+      await assert.rejects(basla(), /Yalnız planlı emir başlatılır/);
     }
     const ara = await miktarlar();
     if (g.op === 10) await t.say(x.id, PARCA - g.adet, 0, 20);
@@ -102,7 +103,8 @@ describe('5112 dallı rotada rework\'ün ara adımında hurda (gerçek PostgreSQ
       await basla(); await t.sayimYaz(e, g.hurda, 'hurda');
       if (kalan > 0) await t.sayimYaz(e, kalan);
       await t.bitir(e);
-      await basla(); if (kalan > 0) await t.sayimYaz(e, kalan); await t.bitir(e);
+      if (kalan === 0) { await assert.rejects(basla(), /Emir durdu/); continue; }
+      await basla(); await t.sayimYaz(e, kalan); await t.bitir(e);
     }
     assert.deepEqual(t.uyarilar.splice(0), []);
     return { ham: Object.values(await t.stok(x.ham)).map(Number), ikinci: Object.values(await t.stok(x.ikinci)).map(Number) };

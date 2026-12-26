@@ -350,7 +350,7 @@ export interface AltPartiSatiri {
   durum: EmirDurumu;
   birlesmeOpNo: number | null;
   // 5069: adedi parça olan kol; üst emrin mamul adediyle toplanmaz.
-  parcaKolu: boolean;
+  parcaKolu: boolean; parcaEmirId: number | null;
 }
 
 // Verilen emirlerin bütün alt partileri (torunlar dahil); bölme ağacı derinlik sınırsızdır.
@@ -362,7 +362,7 @@ export function altPartilerGetir(db: Db, idler: readonly number[]): Promise<AltP
        UNION
        SELECT e.id, e.ust_emir_id, e.bolunme_sira, e.adet, e.durum, e.birlesme_op_no, e.parca_emir_id FROM uretim_emri e JOIN agac a ON e.ust_emir_id = a.id
      )
-     SELECT id, ust_emir_id AS "ustEmirId", bolunme_sira AS "bolunmeSira", adet, durum, birlesme_op_no AS "birlesmeOpNo", parca_emir_id IS NOT NULL AS "parcaKolu" FROM agac ORDER BY id`,
+     SELECT id, ust_emir_id AS "ustEmirId", bolunme_sira AS "bolunmeSira", adet, durum, birlesme_op_no AS "birlesmeOpNo", parca_emir_id IS NOT NULL AS "parcaKolu", parca_emir_id AS "parcaEmirId" FROM agac ORDER BY id`,
     [[...idler]],
   );
 }
@@ -391,6 +391,16 @@ export function hataliKoluIptalYaz(db: Db, id: number, surum: number): Promise<{
 // Dalın parçasını taşıyan kol ayrı ilerleyince adedi mamule çevrilir; sürümünü birleşme planının yazımı artırır.
 export function parcaKolunuMamuleCevir(db: Db, id: number, adet: number): Promise<unknown> {
   return db.sorgu('UPDATE uretim_emri SET adet = $2, parca_emir_id = NULL, parca_carpani = NULL WHERE id = $1', [id, adet]);
+}
+
+// Birleşmeden iptal edilmiş kollar (mamul adediyle): emrin adedi onlar kadar düşmüştür. Hatalı kaydı iptal edilen kolun adedi emre dönmüştür, gelmez.
+export function vazgecilenKollar(db: Db, emirId: number): Promise<{ sira: number; mamul: number }[]> {
+  return db.sorgu(
+    `SELECT k.bolunme_sira AS sira, k.adet AS mamul FROM uretim_emri k
+      WHERE k.ust_emir_id = $1 AND k.durum = 'iptal' AND k.birlestigi_emir_id IS NULL AND k.parca_emir_id IS NULL AND k.bolunme_sira IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = k.id AND h.uretim_emri_id <> k.id AND h.iptal_zamani IS NOT NULL)`,
+    [emirId],
+  );
 }
 
 // Birleşme adımının op numarası kaynakta kalır: hedef o adıma gelen sağlamı buradan sayar (UE-PB7). parcaKalir: kol dalda iş yapıp üste döndü,
@@ -473,8 +483,9 @@ export function emirlereBirlesenKollar(db: Db, hedefIdleri: readonly number[]): 
 
 // 5069, 5164: adedi parça olan kollar emir başına. kaynak: parça bu emirden ayrıldı (adımı burada yapılmadı); gelir: kol bu emre katılır.
 // Kolun son adımından ayrılan parça kardeş koldur: kaynağı kol, katılacağı yer üst emirdir. sira: ayrıldığı adımın bu emirdeki sırası: hatalı
-// parçada hatalı adım, planlamanın kolunda bölünme sırası. siralar: bu emrin adımlarından kolun yaptıkları. cikan: kolun getirdiği parça, katılana
-// kadar null. Hatalı kaydı koldan sonra yazılır; o ana kadar adım kolun kopyasından okunur. Kaydı iptal edilen kolun parçası emre dönmüştür, gelmez.
+// parçada hatalı adım, planlamanın kolunda bölünme sırası. siralar: bu emrin adımlarından kolun yaptıkları; ardlarına emrin kalan parçası için
+// girmiş kalite ve rework adımları da sayılır, kolun parçası onlardan geçmez (5196). cikan: kolun getirdiği parça, katılana kadar null.
+// Hatalı kaydı koldan sonra yazılır; o ana kadar adım kolun kopyasından okunur. Kaydı iptal edilen kolun parçası emre dönmüştür, gelmez.
 export interface ParcaKoluSatiri {
   emirId: number; id: number; kaynak: boolean; gelir: boolean; sira: number | null; birlesmeOpNo: number | null; adet: number; carpan: number; acik: boolean; cikan: number | null;
   siralar: number[];
@@ -482,8 +493,11 @@ export interface ParcaKoluSatiri {
 export function parcaKollariGetir(db: Db, emirIdleri: readonly number[]): Promise<ParcaKoluSatiri[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu<ParcaKoluSatiri>(
-    `SELECT p.*, ARRAY(SELECT a.sira FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = p."emirId" AND (a.sira = p.sira OR (a.tur = 'rota' AND a.sira > p.sira
-                         AND (p."birlesmeOpNo" IS NULL OR a.op_no < p."birlesmeOpNo") AND EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = p.id AND i.op_no = a.op_no)))
+    `SELECT p.*, ARRAY(SELECT a.sira FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = p."emirId" AND (a.sira = p.sira OR (a.sira > p.sira
+                         AND (p."birlesmeOpNo" IS NULL OR a.op_no < p."birlesmeOpNo") AND CASE WHEN a.tur = 'rota'
+                         THEN EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = p.id AND i.op_no = a.op_no)
+                         ELSE (SELECT r.sira <= p.sira OR EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = p.id AND i.op_no = r.op_no)
+                                 FROM uretim_emirleri_is_emri r WHERE r.uretim_emri_id = a.uretim_emri_id AND r.tur = 'rota' AND r.sira < a.sira ORDER BY r.sira DESC LIMIT 1) END))
                         ORDER BY a.sira) AS siralar
        FROM (SELECT x.id AS "emirId", k.id, k.parca_emir_id = x.id AS kaynak, COALESCE(k.birlestigi_emir_id, k.ust_emir_id) = x.id AS gelir,
             CASE WHEN h.op_no IS NULL AND k.ust_emir_id = x.id THEN k.bolunme_sira ELSE (SELECT a.sira FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = x.id AND a.op_no = COALESCE(h.op_no,
@@ -513,6 +527,17 @@ export async function birlesmisKolKimlikleri(db: Db, emirId: number): Promise<nu
 // 5176: seçimsiz emir diliminin birleşme bağları (arşiv dışı, kartlı kol); kol kapalı emirdir, açık emirlerin diliminde yoktur.
 export const birlesmeBaglari = (db: Db): Promise<{ id: number; birlestigiEmirId: number }[]> =>
   db.sorgu('SELECT id, birlestigi_emir_id AS "birlestigiEmirId" FROM uretim_emri WHERE birlestigi_emir_id IS NOT NULL AND NOT arsiv AND malzeme_no IS NOT NULL ORDER BY id DESC');
+
+// 5167: adımdan önce ya da o adımda katılmış kollar, içlerine katılmış olanlarla: bu adımda işlenecek parçada onların hurdası da eksiktir.
+export async function adimdaKatilmisKollar(db: Db, isEmriId: number): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>(
+    `WITH RECURSIVE k AS (SELECT e.id FROM uretim_emirleri_is_emri a JOIN uretim_emri e ON e.birlestigi_emir_id = a.uretim_emri_id
+                            JOIN uretim_emirleri_is_emri b ON b.uretim_emri_id = a.uretim_emri_id AND b.op_no = e.birlesme_op_no AND b.sira <= a.sira WHERE a.id = $1
+                          UNION SELECT e.id FROM uretim_emri e JOIN k ON e.birlestigi_emir_id = k.id)
+     SELECT id FROM k ORDER BY id`,
+    [isEmriId],
+  )).map((r) => r.id);
+}
 
 export function birlesmisKollar(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kolId: number }[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);

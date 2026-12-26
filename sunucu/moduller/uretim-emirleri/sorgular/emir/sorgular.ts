@@ -563,13 +563,13 @@ export function sayaclariGetir(db: Db, emirIdleri: readonly number[]): Promise<S
 
 // İş emri başına işlenen net adet (sağlam, hurda, karar bekleyen, red; düzeltme dahil) ve son sayım anı: karar satırları karar bekleyenden
 // düşüp sağlam ya da redde yazıldığı için toplam değişmez. Liste boşken de koşar: plan okumasının sorgu sayısı sabit kalır.
-export async function islenenAdetleriGetir(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { adet: number; hurda: number; sonAn: string }>> {
-  const satirlar = await db.sorgu<{ id: number; adet: number; hurda: number; sonAn: Date }>(
-    `SELECT is_emri_id AS id, COALESCE(sum(adet), 0)::int AS adet, COALESCE(sum(adet) FILTER (WHERE tur = 'hurda'), 0)::int AS hurda, max(zaman) AS "sonAn" FROM uretim_sayimi
+export async function islenenAdetleriGetir(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { adet: number; kayip: number; sonAn: string }>> {
+  const satirlar = await db.sorgu<{ id: number; adet: number; kayip: number; sonAn: Date }>(
+    `SELECT is_emri_id AS id, COALESCE(sum(adet), 0)::int AS adet, COALESCE(sum(adet) FILTER (WHERE tur IN ('hurda', 'red')), 0)::int AS kayip, max(zaman) AS "sonAn" FROM uretim_sayimi
       WHERE is_emri_id = ANY($1::int[]) AND tur IN ('saglam', 'hurda', 'karar_bekliyor', 'red') GROUP BY is_emri_id`,
     [[...isEmriIdleri]],
   );
-  return new Map(satirlar.map((r) => [r.id, { adet: r.adet, hurda: r.hurda, sonAn: new Date(r.sonAn).toISOString() }]));
+  return new Map(satirlar.map((r) => [r.id, { adet: r.adet, kayip: r.kayip, sonAn: new Date(r.sonAn).toISOString() }]));
 }
 
 // 3649: iş emri başına kurulumun yeniden başladığı olaylar: durdur, devam ve makine devri. Duraklatma sırasında (sonraki devama kadar) aynı makineyi

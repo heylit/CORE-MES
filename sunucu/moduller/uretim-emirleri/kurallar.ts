@@ -1319,9 +1319,9 @@ export interface BolmeDurumu {
   bolunenIslenen?: number;
   // 5069: adedi parça olan kollar; katilanYapti onların bu adımda yapmadığını mamulle içerir.
   parcaKollari?: readonly ParcaKolu[];
-  // 5180: bu adımı kendisi yapmayan partilerin adedi: emrin adedinden düşmüştür, parçası bu adımda hâlâ emrin elindedir. bolunenHurda: bu adımda sayılmış hurda, ana işin payındandır. kolParcasi: emir de parça koludur.
+  // 5180: bu adımı kendisi yapmayan partilerin adedi: emrin adedinden düşmüştür, parçası bu adımda hâlâ emrin elindedir. bolunenKayip: bu adımda sayılmış hurda ve reddedilmiş ilk parça, ana işin payındandır. kolParcasi: emir de parça koludur.
   kolIcin?: number;
-  bolunenHurda?: number;
+  bolunenKayip?: number;
   kolParcasi?: boolean;
 }
 
@@ -1676,6 +1676,18 @@ export const DAL_KOLU_AYRILAMAZ = 'Bu kol işin yalnız bir dalının parçasın
 export function ayriIlerleyenAdet(kol: { adet: number; parcaCarpani: number | null }, ustAdet: number): number | string {
   const mamul = kol.adet / (kol.parcaCarpani ?? 1);
   return Number.isInteger(mamul) && mamul < ustAdet ? mamul : DAL_KOLU_AYRILAMAZ;
+}
+
+// Birleşmeden iptal edilen kollarla işin vazgeçtiği mamul: aynı yoldaki kayıplar toplanır, ayrı dallarda eksilen aynı mamuldür (en çoğu sayılır).
+export function vazgecilenMamul(
+  adimlar: readonly { id?: number; sira: number; onculler?: readonly { id: number }[] | null }[], iptaller: readonly { sira: number; mamul: number }[],
+): number {
+  const kayip = new Map<number, number>();
+  for (const a of [...adimlar].sort((x, y) => x.sira - y.sira)) {
+    const burada = iptaller.reduce((t, k) => t + (k.sira === a.sira ? k.mamul : 0), 0);
+    kayip.set(a.sira, burada + Math.max(0, ...adetOnculleri(adimlar, a).map((o) => kayip.get(o.sira) ?? 0)));
+  }
+  return Math.max(0, ...kayip.values());
 }
 
 // ustteAdimVar: kol birleşme adımı ve sonrasını üstten kopyalar; adım üstte yoksa kol o işi görmeden biterdi.
@@ -2954,7 +2966,7 @@ export function hataliIhlali(d: BolmeDurumu, adimSira: number, adet: number, rot
 
 // Ayrılmış partinin payı hatalıya buradan geçmez: hangi partinin eksileceğini planlama belirler. Parça kolunun adedi hatalı kadar düşer, sıfıra inemez.
 export const hataliPayi = (d: BolmeDurumu, adimSira: number): number => Math.max(0, Math.floor(eldekiParca(d, adimSira, d.kolIcin)
-  - (d.kolIcin ?? 0) * adimCarpani(d, adimSira) - (d.bolunenHurda ?? 0) + 1e-9) - (d.kolParcasi === true ? 1 : 0));
+  - (d.kolIcin ?? 0) * adimCarpani(d, adimSira) - (d.bolunenKayip ?? 0) + 1e-9) - (d.kolParcasi === true ? 1 : 0));
 export const hataliPayIletisi = (pay: number): string =>
   `${pay === 0 ? 'Bu işten hatalı ayrılacak parça kalmadı' : `Bu işten en çok ${String(pay)} hatalı ayrılır`}; öteki parçalar ayrılmış partinindir. Fazlası için önce partiyi bu işe katın ya da planlamaya bildirin.`;
 export const hataliYolu = (d: BolmeDurumu, adimSira: number, adet: number): HataliYolu => (adet < eldekiParca(d, adimSira, d.kolIcin) ? 'kol' : 'kok');

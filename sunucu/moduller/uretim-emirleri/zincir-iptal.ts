@@ -8,7 +8,7 @@ import { acikTalepler } from './adim-durumu.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
 import { EMIR_YOK, ZINCIR_LISTE_DEGISTI, acikEmirIhlali, zincirIptalIhlali, zincirListesiAyni } from './kurallar.ts';
 import type { ZincirDugumu } from './kurallar.ts';
-import { adimliIptal, iptaldeUstuKilitle } from './is-emri-servis.ts';
+import { adimliIptal, iptaldeUstuKilitle, iptalKolunAdediniDus } from './is-emri-servis.ts';
 import { smartesKapanisEngeli } from './smartes-kapanis.ts';
 import { kapatilabilirTalepler, talepleriKapat, talepleriOnceKilitle } from './talep-kapatma.ts';
 import type { KapatilacakTalep } from './talep-kapatma.ts';
@@ -99,5 +99,6 @@ export async function altlariylaIptal(db: Db, kullanici: Kullanici, id: number, 
     if (e.acilisKaynagi === 'smartes' && await s.uretimIziVarMi(db, e.id)) await s.kapanisAc(db, e.id);
   }
   // Zincirin altları kökle birlikte iptal edildi; yalnız kökün üstü (üst kayıtsa) kapanabilir.
+  await iptalKolunAdediniDus(db, kok);
   await ustKaydiKapat(db, kok.id);
 }

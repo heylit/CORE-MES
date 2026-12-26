@@ -54,6 +54,27 @@ describe('5164 dalın içinden ayrılan kol (gerçek PostgreSQL)', () => {
     } finally { t.kanalSec('ret'); }
   });
 
+  const iptalEt = async (kol: number): Promise<void> => {
+    const c = await t.istek('yonetici', 'POST', `/adimli-emirler/${String(kol)}/iptal`, { surum: await t.surum(kol) });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+  };
+  // Kollar: işin adım sırası ve mamul adedi. Ayrı dallarda eksilen aynı mamuldür, aynı daldakiler toplanır.
+  for (const [ad, carpan, kollar, kalan] of [
+    ['tek dal', 1, [[2, 1]], 3], ['iki dal', 1, [[1, 1], [2, 1]], 3], ['iki dal, ikincisi çok', 1, [[1, 1], [2, 2]], 2], ['aynı dal', 1, [[2, 1], [2, 1]], 2], ['mamul başına 3 parça', 3, [[2, 1]], 3],
+  ] as const) test(`dalın kolu iptal edilir (${ad}): iş adedi vazgeçilen mamul kadar düşer, dallar o adede işler`, async () => {
+    const x = await t.kur({ adet: 4, stok: '20', adimlar: DALLI.map((a) => (a.op === 30 && carpan > 1 ? { ...a, carpan } : a)) });
+    const idler: number[] = [];
+    for (const [sira, n] of kollar) idler.push(await t.kolAyir(x.id, sira, n, 50));
+    assert.equal(await adet(x.id), 4);
+    for (const k of idler) await iptalEt(k);
+    assert.equal(await adet(x.id), kalan);
+    await t.say(x.id, kalan, 0, 10); await t.say(x.id, kalan * carpan, 0, 30);
+    await t.say(x.id, kalan);
+    assert.deepEqual([await durum(x.id), await urun(x.id)], ['bitti', kalan]);
+    assert.deepEqual(await t.stok(x.ham), { null: (4 - kalan) * 5 });
+    assert.deepEqual(t.uyarilar.splice(0), []);
+  });
+
   test('A dalında fazla sayılırsa uyarı yine çıkar', async () => {
     const x = await t.kur({ adet: 2, stok: '15', adimlar: DALLI });
     await t.kolAyir(x.id, 2, 1, 50);
