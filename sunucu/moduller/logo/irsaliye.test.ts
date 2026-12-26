@@ -63,7 +63,7 @@ describe('Logo irsaliyeleri: okuma işi ve sayfa uçları (gerçek PostgreSQL, s
     arpName: 'ORN Tedarikçi', invoiceNo: null, eDespatch: true, modifiedAt: `2026-11-10T09:00:${String(ref % 60).padStart(2, '0')}.000`, lines: satirlar, ...ek,
   });
   const satir = (ref: number, ek: Record<string, unknown> = {}): Record<string, unknown> => ({
-    logicalRef: ref, itemCode: 'ORN-M-1', itemName: 'ORN Malzeme', quantity: 30, unitCode: 'ADET', price: 12.5, currency: 0, currencyPrice: null,
+    logicalRef: ref, itemCode: 'ORN-M-1', itemName: 'ORN Malzeme', quantity: 30, unitCode: 'ADET', price: 4713.25, currency: 0, currencyPrice: null,
     orderRef: 500, orderLineRef: 9001, orderNo: 'ORN-LS-1', ...ek,
   });
 
@@ -264,9 +264,9 @@ describe('Logo irsaliyeleri: okuma işi ve sayfa uçları (gerçek PostgreSQL, s
     const ic = d.json<IrsaliyeCevabi>();
     assert.equal(ic.fiyatGorunur, true);
     assert.deepEqual(ic.satirlar.map((x) => [x.kayitNo, x.durum, x.neden, x.fiyat, x.tutar]), [
-      [1001, 'eslesti', null, '12.5', '375.0'],
-      [1002, 'fark', 'Logo net 30, CORE teslim 28', '12.5', '375.0'],
-      [1003, 'eslesmedi', 'Siparişsiz satır', '12.5', '375.0'],
+      [1001, 'eslesti', null, '4713.25', '141397.50'],
+      [1002, 'fark', 'Logo net 30, CORE teslim 28', '4713.25', '141397.50'],
+      [1003, 'eslesmedi', 'Siparişsiz satır', '4713.25', '141397.50'],
     ]);
     assert.deepEqual(ic.satirlar[0]?.core, { tur: 'siparis', id: ic.satirlar[0]?.core?.id, no: 'SP-2026-901' });
 
@@ -275,7 +275,7 @@ describe('Logo irsaliyeleri: okuma işi ve sayfa uçları (gerçek PostgreSQL, s
     const dic = dc.json<IrsaliyeCevabi>();
     assert.equal(dic.fiyatGorunur, false);
     assert.ok(dic.satirlar.length === 3 && dic.satirlar.every((x) => x.fiyat === null && x.tutar === null && x.dovizFiyati === null && x.dovizTuru === null));
-    assert.ok(!dc.body.includes('12.5'), 'fiyat cevapta hiç yok');
+    assert.ok(!dc.body.includes('4713.25'), 'fiyat cevapta hiç yok');
     assert.equal((await oku('/logo/irsaliyeler?yon=alis', depocu)).statusCode, 200);
 
     assert.equal((await oku('/logo/irsaliyeler/1/1/201')).statusCode, 404, 'ölçülmemiş konsinye kaydı açılmaz');
@@ -299,30 +299,30 @@ describe('Logo irsaliyeleri: okuma işi ve sayfa uçları (gerçek PostgreSQL, s
     assert.match(ic.baslik.okumaZamani, /(Z|[+-]\d{2}:\d{2})$/);
   });
   test('fiyat yetkisi yöne göre: alışta satin-alma.fiyat-oku/yaz/onayla, satışta siparisler.fiyat-oku; döviz fiyatı ve tutar da maskelenir', async () => {
-    const doviz = { currency: 1, currencyPrice: 0.4 };
+    const doviz = { currency: 1, currencyPrice: 163.73 };
     kopru.irsaliyeler = [irsaliye(601, 1, {}, [satir(6001, doviz)]), irsaliye(602, 8, {}, [satir(6002, { ...doviz, orderLineRef: null })])];
     await tur();
     const alis = (await oku('/logo/irsaliyeler/1/1/601', alisci)).json<IrsaliyeCevabi>();
     assert.equal(alis.fiyatGorunur, true);
-    assert.deepEqual([alis.satirlar[0]?.fiyat, alis.satirlar[0]?.tutar, alis.satirlar[0]?.dovizTuru, alis.satirlar[0]?.dovizFiyati], ['12.5', '375.0', 1, '0.4']);
+    assert.deepEqual([alis.satirlar[0]?.fiyat, alis.satirlar[0]?.tutar, alis.satirlar[0]?.dovizTuru, alis.satirlar[0]?.dovizFiyati], ['4713.25', '141397.50', 1, '163.73']);
     const satisCevabi = await oku('/logo/irsaliyeler/1/1/602', alisci);
     assert.equal(satisCevabi.statusCode, 200, satisCevabi.body);
     const satis = satisCevabi.json<IrsaliyeCevabi>();
     assert.equal(satis.fiyatGorunur, false, 'satın alma okuyan satış fiyatını görmez');
     assert.deepEqual([satis.satirlar[0]?.fiyat, satis.satirlar[0]?.tutar, satis.satirlar[0]?.dovizTuru, satis.satirlar[0]?.dovizFiyati], [null, null, null, null]);
-    assert.ok(!satisCevabi.body.includes('12.5') && !satisCevabi.body.includes('0.4'), 'fiyat cevapta hiç yok');
+    assert.ok(!satisCevabi.body.includes('4713.25') && !satisCevabi.body.includes('163.73'), 'fiyat cevapta hiç yok');
     const planAlis = await oku('/logo/irsaliyeler/1/1/601', planci);
     assert.equal(planAlis.statusCode, 200, planAlis.body);
     const plan = planAlis.json<IrsaliyeCevabi>();
     assert.equal(plan.fiyatGorunur, false, 'yalnız satin-alma.oku (planlama) alış fiyatını görmez');
     assert.deepEqual([plan.satirlar[0]?.fiyat, plan.satirlar[0]?.tutar, plan.satirlar[0]?.dovizTuru, plan.satirlar[0]?.dovizFiyati], [null, null, null, null]);
-    assert.ok(!planAlis.body.includes('12.5') && !planAlis.body.includes('375'), 'planlama cevabında fiyat yok');
+    assert.ok(!planAlis.body.includes('4713.25') && !planAlis.body.includes('141397'), 'planlama cevabında fiyat yok');
     for (const cerez of [yazar, onayci]) {
       const k = (await oku('/logo/irsaliyeler/1/1/601', cerez)).json<IrsaliyeCevabi>();
-      assert.deepEqual([k.fiyatGorunur, k.satirlar[0]?.fiyat], [true, '12.5']);
+      assert.deepEqual([k.fiyatGorunur, k.satirlar[0]?.fiyat], [true, '4713.25']);
     }
     const yoneticiSatis = (await oku('/logo/irsaliyeler/1/1/602')).json<IrsaliyeCevabi>();
-    assert.deepEqual([yoneticiSatis.fiyatGorunur, yoneticiSatis.satirlar[0]?.dovizFiyati], [true, '0.4']);
+    assert.deepEqual([yoneticiSatis.fiyatGorunur, yoneticiSatis.satirlar[0]?.dovizFiyati], [true, '163.73']);
   });
 
   test('Logo net miktarı: iade düşer; iptal ve Logo\'da olmayan irsaliye nete girmez', async () => {
