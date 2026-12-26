@@ -149,7 +149,42 @@ describe('Sayım ve düzeltme sayfası (3417 a)', () => {
     act(() => { window.dispatchEvent(new Event('visibilitychange')); });
     await waitFor(() => expect(okunan()).toBeGreaterThan(once));
     await screen.findByRole('option', { name: /B-02-1/ });
+    const gorunenGoz = () => screen.getByLabelText<HTMLSelectElement>('Göz').selectedOptions[0]?.textContent;
+    expect(gorunenGoz()).toContain('A-01-1');
     fireEvent.click(await screen.findByRole('button', { name: /Sayımı kaydet/ }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/sayim')?.govde).toMatchObject({ konumId: 41 }));
+    // Kayıttan sonra da ekranda hangi göz yazıyorsa sonraki sayım ona gider.
+    const kutu = await screen.findByLabelText<HTMLInputElement>('Sayılan Deneme flanş LOT-DENEME-77');
+    await waitFor(() => expect(kutu.value).toBe(''));
+    fireEvent.change(kutu, { target: { value: '4' } });
+    const yazan = gorunenGoz();
+    fireEvent.click(screen.getByRole('button', { name: /Sayımı kaydet/ }));
+    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST' && i.yol === '/stok/sayim')).toHaveLength(2));
+    const ikinci = istekler.filter((i) => i.yontem === 'POST' && i.yol === '/stok/sayim')[1]!.govde as { konumId: number };
+    expect(yazan).toContain(ikinci.konumId === 41 ? 'A-01-1' : 'B-02-1');
+  });
+
+  it('kendiliğinden açılan göze yalnız kayıtsız malzeme eklenmişken de göz değişmez (kart 5290)', async () => {
+    const yer = { id: 1, malzemeId: 921, malzemeAd: 'Deneme flanş', konumId: 41, konumKod: 'A-01-1', konumAd: null };
+    let yerler = [yer];
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': () => json(200, KONUMLAR), 'GET /stok/konumlar/41': () => json(200, KONUM),
+      'GET /stok/konumlar/42': () => json(200, { ...KONUM, konum: { ...KONUM.konum, id: 42, kod: 'B-02-1' } }),
+      'GET /stok/konum-malzemeleri': () => json(200, { satirlar: yerler, toplam: yerler.length, sayfa: 1, sayfaBoyu: 200 }),
+      'GET /stok/malzemeler/921/ozet': () => json(200, { ozet: { ...OZET.ozet, id: 921, ad: 'Deneme flanş' } }),
+      'GET /stok/malzemeler/930/ozet': () => json(200, OZET), 'POST /stok/sayim': () => json(200, { onayaGiden: 0 }),
+    });
+    ac('/stok/sayim-duzeltme?sekme=say&malzeme=921');
+    fireEvent.change(await screen.findByLabelText('Sistemde olmayan malzeme ekle'), { target: { value: '930' } });
+    const ekle = screen.getByRole<HTMLButtonElement>('button', { name: /Sayıma ekle/ });
+    await waitFor(() => expect(ekle.disabled).toBe(false));
+    fireEvent.click(ekle);
+    await screen.findByText('Kayıt yok');
+    yerler = [{ ...yer, id: 2, konumId: 42, konumKod: 'B-02-1' }];
+    act(() => { window.dispatchEvent(new Event('visibilitychange')); });
+    await screen.findByRole('option', { name: /B-02-1/ });
+    fireEvent.change(await screen.findByLabelText('Sayılan Örnek eldiven'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: /Sayımı kaydet/ }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/sayim')?.govde).toMatchObject({ konumId: 41 }));
   });
 

@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { KonfigurasyonCevabi, SonUrunlerCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { RotaEkrani } from '../../ortak/rota/rota-ekrani.tsx';
+import { analizRotalari } from './analiz-rotalari.ts';
 import { Konfigurasyon } from './Konfigurasyon.tsx';
 
 // Sentetik veri; biçim sözleşmenin cevap tipidir.
@@ -101,6 +103,26 @@ describe('Konfigürasyon', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DENEME-2', hidden: true }));
     expect((await screen.findByRole<HTMLInputElement>('checkbox', { name: /DENEME-2/ })).checked).toBe(true);
     expect(screen.queryByRole('checkbox', { name: /DENEME-1/ })).toBeNull();
+  });
+
+  it('öteki ürüne geçince ürün listesi yeniden kurulmaz, odak basılan üründe kalır (kart 5290)', async () => {
+    sunucuKur({
+      '/degisiklik-yonetimi/son-urunler': () => json(200, urunler),
+      '/degisiklik-yonetimi/konfigurasyon/5': () => json(200, konfig()),
+      '/degisiklik-yonetimi/konfigurasyon/6': () => json(200, konfig({ sonUrun: { malzemeId: 6, kod: 'DENEME-2', ad: 'Deneme flanş' } })),
+    });
+    const rota = analizRotalari.find((r) => r.yol === '/degisiklik-yonetimi/konfigurasyon/:malzemeId')!;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici>
+        <MemoryRouter initialEntries={['/degisiklik-yonetimi/konfigurasyon/5']}><Routes><Route path={rota.yol} element={<RotaEkrani rota={rota} />} /></Routes></MemoryRouter>
+      </BildirimSaglayici></QueryClientProvider>,
+    );
+    await screen.findByText(/^DENEME-1 Deneme montaj$/);
+    const oteki = screen.getByRole('button', { name: 'DENEME-2' });
+    oteki.focus();
+    fireEvent.click(oteki);
+    await screen.findByText(/^DENEME-2 Deneme flanş$/);
+    expect(document.activeElement).toBe(oteki);
   });
 
   it('ürün seçilmemişse listenin ilkini açar; şerit, geçerlilik sınırı, baseline ve açık değişiklikler görünür', async () => {
