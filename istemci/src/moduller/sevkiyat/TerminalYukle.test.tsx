@@ -73,6 +73,17 @@ describe('terminalde yükleme (3389 a)', () => {
     ]);
   });
 
+  it('K16: yalnız evrak ya da araç işi olan durakta yüklenecek kalem 0 sayılır; aynı duraktaki mal yine sayılır', async () => {
+    const evrak = kalem({ kaynak: 'elle', elleTuru: 'evrak', asama: 'planlandi', uretimEmriId: null, emirNo: null, aciklama: 'ORN sözleşme' });
+    kur({ satirlar: [evrak, kalem({ anahtar: 'kalem:32', kalemId: 32, kaynak: 'elle', elleTuru: 'arac', asama: 'planlandi', uretimEmriId: null, emirNo: null })] });
+    sar(<Duraklar />);
+    await waitFor(() => expect(screen.getByLabelText('duraklar').textContent).toContain('Kamyonet 1 3 Örnek Müşteri A 0/0'));
+    cleanup();
+    kur({ satirlar: [evrak, kalem({})] });
+    sar(<Duraklar />);
+    await waitFor(() => expect(screen.getByLabelText('duraklar').textContent).toContain('Kamyonet 1 3 Örnek Müşteri A 0/1'));
+  });
+
   it('onaylı araç yokken iş yoktur, neden söylenir', async () => {
     kur({ onayli: false });
     sar(<Duraklar />);

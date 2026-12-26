@@ -17,7 +17,7 @@ type Girdi = ElleKalemGovdesi & { yerMetni: string | null; kilogram: number | nu
 export async function elleKalemAc(db: Db, yazan: Yazan, g: Girdi): Promise<number[]> {
   const ihlal = elleKalemIhlalleri(g);
   if (ihlal.length) throw dogrulama(ihlal[0]!.ileti, ihlal[0]!.alan, ihlal);
-  if (g.firmaId !== null && !(await firmaVarMi(db, g.firmaId))) throw dogrulama('Firma bulunamadı.', 'firmaId');
+  if (g.firmaId !== null && !(await firmaVarMi(db, g.firmaId)).var) throw dogrulama('Firma bulunamadı.', 'firmaId');
   const noktaId = g.yerMetni === null ? null : await sorgu.adliNokta(db, g.yerMetni);
   const yerVar = noktaId !== null || (g.firmaId !== null && (await sorgu.firmaNoktalari(db, [g.firmaId])).has(g.firmaId));
   // Ağırlık işin alanıdır. Yeri bilinmeyen ya da firmanın taşıdığı kalem işe çevrilmez; ağırlığı açıklamada durur, kaybolmaz.
@@ -37,10 +37,12 @@ export async function elleKalemAc(db: Db, yazan: Yazan, g: Girdi): Promise<numbe
 }
 
 export async function yerIsaretle(db: Db, id: number, g: YerGovdesi): Promise<TumIsSatiri> {
+  await sorgu.ayniYerdekileriKilitle(db, id);
   const k = await sorgu.bekleyenKilitle(db, id);
   if (k === null || k.kaldirildi !== null) throw bulunamadi('Kalem bulunamadı.');
   const ihlal = yerIsaretlemeIhlali(k);
   if (ihlal !== null) throw cakisma(ihlal);
+  if (await sorgu.fabrikaAdiMi(db, k.yerMetni!)) throw cakisma('Yazılan ad fabrikanın adıdır, ikinci kez işaretlenmez. İşi kaldırıp adresi farklı adla yazın.');
   const noktaId = await sorgu.adliNokta(db, k.yerMetni!) ?? (await noktaEkle(db, {
     ad: k.yerMetni!, tur: 'diger', enlem: g.enlem, boylam: g.boylam, adres: null, durakSuresiDakika: OTOMATIK_DURAK_SURESI, firmaId: null, adresId: null,
   })).id;
