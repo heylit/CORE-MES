@@ -519,6 +519,13 @@ export function isEmriBitir(db: Db, id: number, saglamAdet: number, an: string):
   );
 }
 
+// 5166: işleyecek parçası kalmayan bekleyen adım, başlamadan sıfır sağlamla biter.
+export function bosAdimiBitir(db: Db, id: number, an: string): Promise<unknown> {
+  return db.sorgu(
+    `UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = $2::timestamptz, bitis = $2::timestamptz, saglam_adet = 0, surum = surum + 1 WHERE id = $1 AND durum = 'bekliyor'`, [id, an],
+  );
+}
+
 // 4695: biten adım yeniden açılır; başlama anı ve sayımlar kalır, bitiş ve kapanış adedi boşalır.
 export function isEmriniYenidenAc(db: Db, id: number): Promise<unknown> {
   return db.sorgu(
