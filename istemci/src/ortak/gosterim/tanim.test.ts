@@ -15,6 +15,14 @@ describe('gösterim listesi', () => {
     expect(gorunenGosterimler(liste, [{ yol: '/stok' }], ['stok.transfer'])).toEqual([]);
   });
 
+  it('açık sayfanın gösterimi başa gelir', () => {
+    const liste = [tanim({ ad: 'kalite', yol: '/kalite', islemler: [] }), tanim({ islemler: [] })];
+    const adlar = (yol?: string) => gorunenGosterimler(liste, SAYFALAR, [], yol).map((g) => g.ad);
+    expect(adlar()).toEqual(['kalite', 'ornek']);
+    expect(adlar('/stok/raflar')).toEqual(['ornek', 'kalite']);
+    expect(adlar('/stoklar')).toEqual(['kalite', 'ornek']);
+  });
+
   it('bozuk modül dosyası sessizce atlanmaz', () => {
     expect(() => gosterimleriTopla({ 'a/izle.ts': {} }, SAYFALAR)).toThrow(/gosterimler/);
     expect(() => gosterimleriTopla({ 'a/izle.ts': { gosterimler: [tanim({ yol: '/yok' })] } }, SAYFALAR)).toThrow(/sayfa değil/);
@@ -36,6 +44,7 @@ describe.each(tumGosterimler.map((g) => [g.ad, g] as const))('%s', (_ad, g) => {
 
   it('dokunulan düğmenin adı metinde geçer', () => {
     for (const a of adimlar) {
+      if (a.eylem === 'yaz') { expect(a.metin).toContain(a.deger); continue; }
       if (a.eylem === undefined || !('dugme' in a.hedef)) continue;
       // Rakam tuşları tek tek söylenmez, yazılacak sayı söylenir.
       const tuslar = [a.hedef.dugme, ...(a.sonraki ?? [])];
