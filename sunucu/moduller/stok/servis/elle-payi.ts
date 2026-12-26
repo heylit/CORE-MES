@@ -34,7 +34,7 @@ export interface ElleZinciri {
   // elle: hammadde hâlindeki elle verilen (kendi, bölmede gelen eksi giden); ihtiyac: emrin hammadde ihtiyacı (firesiz); fireli: fire payıyla.
   elle: bigint; ihtiyac: bigint; fireli: bigint; gelen: Map<number | null, bigint>; giden: Map<number | null, bigint>;
   miras: { havuz: number | null } | null;
-  // dalOp: dallı rotada zincir tek dalın yoludur (yalnız fasonda kurulur); dal başının op numarası.
+  // dalOp: dallı rotada zincir tek dalın yoludur (yalnız fasonda kurulur); dal başının rotadaki op numarası.
   dalOp: number | null;
 }
 const ELLE_HAVUZU_KILIDI = 'stok_elle_havuzu';
@@ -219,6 +219,10 @@ const dalEki = (z: ElleZinciri): { fasonda?: true; dalOp?: number } => (z.dalOp 
 // Dallı rotada elle verilen sayımda emir geneli birikimle düşülür (adimPlaniKur); hâl hâl hesap yalnız fasona giden parça için, o dalın
 // yolunda kurulur (5019 A4).
 // kilitle: yazan yol; verilmezse yalnız okur. opNo: hesabı isteyen adım (bilgi verilmezse emrin ilk adımı).
+// Dal başka işten sorulur: tekrar adımının numarası yalnız kendi işindedir, aradaki ortak ad hatalı adımın numarasıdır (5197).
+const dalAdi = (opNo: number | undefined, kendi: readonly AdimBilgisi[]): number | null => (opNo === undefined ? null : kendi.find((b) => b.opNo === opNo)?.yerineOpNo ?? opNo);
+const dalAdimi = (dalOp: number, bilgi: AdimBilgisi, kendi: readonly AdimBilgisi[]): number =>
+  (bilgi.emirAdimlari.some((a) => a.opNo === dalOp) ? dalOp : kendi.find((b) => !b.zincirDisi && b.yerineOpNo === dalOp)?.opNo ?? dalOp);
 export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g: { bilgi?: AdimBilgisi; malzemeId?: number; kilitle: boolean; yalnizOku: boolean; fasonda?: true; dalOp?: number }): Promise<ElleZinciri | null> {
   if (g.bilgi !== undefined && ((g.bilgi.onculOpNolari !== null && g.fasonda !== true) || g.bilgi.tasinan === null)) return null;
   const birim = await birimi(db, uretimEmriId);
@@ -235,7 +239,7 @@ export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g
   if (bilgi === undefined || bilgi.tasinan === null) return null;
   const dalli = bilgi.onculOpNolari !== null;
   if (dalli && g.fasonda !== true) return null;
-  const yol = !dalli || (await emirDugumleri(db, uretimEmriId)).size > 0 ? null : dalYolu(bilgi.emirAdimlari, g.dalOp ?? bilgi.opNo);
+  const yol = !dalli || (await emirDugumleri(db, uretimEmriId)).size > 0 ? null : dalYolu(bilgi.emirAdimlari, dalAdimi(g.dalOp ?? bilgi.opNo, bilgi, kendi));
   if (dalli && yol === null) return null;
   const tasinan: ReceteGirdisi = yol === null ? bilgi.tasinan : yol.girdi;
   if (tasinan.malzemeNo !== aranan) return null;
@@ -316,7 +320,7 @@ export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g
   const yeri = tekraraTasi(sayilan, new Set(adimlar.map((a) => a.opNo)), kendi);
   return {
     uretimEmriId, malzemeId, tasinan, opNo: yeri((bilgi.zincirDisi ? null : bilgi.yerineOpNo) ?? bilgi.opNo), ilkOpNo, adimlar, sayilan, birim, ustler, saglayanlar, cocuklu: cocuklar.length > 0,
-    elle, ihtiyac: sifirdan(ihtiyac), fireli: sifirdan(ihtiyac + firePayi), gelen, giden, miras, dalOp: yol?.adimlar[0]!.opNo ?? null,
+    elle, ihtiyac: sifirdan(ihtiyac), fireli: sifirdan(ihtiyac + firePayi), gelen, giden, miras, dalOp: dalAdi(yol?.adimlar[0]!.opNo, kendi),
   };
 }
 const parcaMiktari = (z: ElleZinciri, a: HavuzAdimi, adet: bigint): bigint => birikimliMiktar(adet, 0n, z.tasinan.miktar, z.tasinan.bolen, a.oran);
