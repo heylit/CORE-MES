@@ -404,7 +404,7 @@
 .tc-ay2-gonder { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); padding-block: var(--b-3); }
 .tc-ay2-gonder > div { display: grid; gap: var(--b-1); flex: 1 1 var(--sutun-genis); min-width: 0; }
 .tc-ay2-gonder small { color: var(--muted); }
-.tc-ay2-gonder-not { display: flex; align-items: center; gap: var(--b-1); margin: 0; font-size: var(--yazi-sm); }
+.tc-ay2-gonder-not { display: flex; align-items: center; gap: var(--b-1); margin: 0; font-size: var(--yazi-s); }
 .tc-ay2-gonder-not[data-ton="hata"] { color: var(--stop); }
 .tc-ay2-gonder-not[data-ton="uyari"] { color: var(--muted); }
 .tc-ay2-gecmis summary { cursor: pointer; font-weight: 700; min-block-size: var(--dokunma); display: flex; align-items: center; }

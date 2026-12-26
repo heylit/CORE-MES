@@ -1036,7 +1036,7 @@ button.tc-stok-bekleyen { cursor: pointer; }
 .tc-stok-is-tur { display: inline-flex; align-items: center; gap: var(--b-2); white-space: nowrap; }
 .tc-stok-ozet-serit { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-5); margin: 0 0 var(--b-3); }
 .tc-stok-ozet-serit div { display: grid; gap: var(--b-1); }
-.tc-stok-ozet-serit dt { color: var(--ink-2); font-size: var(--yazi-k); }
+.tc-stok-ozet-serit dt { color: var(--muted); font-size: var(--yazi-s); }
 .tc-stok-ozet-serit dd { margin: 0; font-weight: 600; }
 .tc-stok-bolum-sar, .tc-stok-bolum { display: grid; gap: var(--b-3); min-width: 0; }
 

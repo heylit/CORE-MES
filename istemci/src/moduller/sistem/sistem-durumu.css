@@ -183,7 +183,7 @@
 .tc-izleme-dar { display: none; }
 .tc-izleme-kompakt { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-2); }
 .tc-izleme-kompakt li { display: grid; gap: var(--b-1); border: 1px solid var(--edge); border-radius: var(--yari-1); padding: var(--b-2) var(--b-3); background: var(--panel); overflow-wrap: anywhere; }
-.tc-izleme-kompakt li[data-secili] { border-color: var(--accent); background: var(--panel2); }
+.tc-izleme-kompakt li[data-secili] { border-color: var(--hazard); background: var(--panel2); }
 .tc-izleme-kompakt-liste { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-4); margin: 0; }
 .tc-izleme-kompakt-liste div { display: flex; gap: var(--b-1); }
 .tc-izleme-kompakt-liste dt { color: var(--muted); }

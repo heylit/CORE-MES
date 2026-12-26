@@ -4,7 +4,7 @@
 .sa-ifa-cift { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-3); }
 .sa-ifa-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .sa-ifa-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
-.sa-ifa-hata { margin: 0; color: var(--risk); }
+.sa-ifa-hata { margin: 0; color: var(--stop); }
 .sa-ifa-sag { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
 .sa-ifa-sol { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 .sa-ifa-sartname { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); overflow-wrap: anywhere; }

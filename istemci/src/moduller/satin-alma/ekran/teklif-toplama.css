@@ -141,5 +141,5 @@
   .sa-teklif-toplama .tc-tablo-kap[data-kaydir] tr > :first-child .sa-tt-firma-baslik b { overflow-wrap: anywhere; }
 }
 /* 4658 D2: sipariş düzenleme penceresinde engel ve uyarı, sayfada önceki siparişin Logo iptali uyarısı. */
-.sa-tt-uyari { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-2); margin: 0; padding: var(--b-2) var(--b-3); border: 1px solid var(--edge); border-left: var(--b-1) solid var(--warn); border-radius: var(--yari-2); background: var(--panel2); font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.sa-tt-uyari { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-2); margin: 0; padding: var(--b-2) var(--b-3); border: 1px solid var(--edge); border-left: var(--b-1) solid var(--uyari); border-radius: var(--yari-2); background: var(--panel2); font-size: var(--yazi-s); overflow-wrap: anywhere; }
 .sa-tt-uyari .tc-rozet { flex: none; white-space: nowrap; }
