@@ -170,7 +170,9 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
     await kisitlariAc();
     await isEmirleriAc([yeniAdim({ kaynak: ist('D'), ayarSuresiDk: 0, birimSureDk: 9 })], 60, gun(20), { oncelik: 3 });
     const [acil] = await isEmirleriAc([yeniAdim({ kaynak: ist('E'), ayarSuresiDk: 0, birimSureDk: 9 })], 60, gun(9), { oncelik: 1 }) as [number];
-    await isEmirleriAc([yeniAdim({ kaynak: ist('EL'), ayarSuresiDk: 0, birimSureDk: 5 })], 10, gun(9));
+    // El işi de makine işleri gibi tam gün sürer: kısa olsaydı hafta içi vardiya saatinde onlardan önceki güne yerleşir, kişi kuyruğu makine işleriyle
+    // aynı güne denk gelmezdi.
+    await isEmirleriAc([yeniAdim({ kaynak: ist('EL'), ayarSuresiDk: 0, birimSureDk: 9 })], 60, gun(9));
     const canli = [...(await canliAyni(await planla(), 'kişi kuyruklu')).values()];
     assert.ok(canli.some((y) => y.kaynak.tur === 'kisi'));
     const makineli = canli.filter((y) => y.kaynak.tur === 'makine').sort((a, b) => Date.parse(a.baslangic) - Date.parse(b.baslangic));
