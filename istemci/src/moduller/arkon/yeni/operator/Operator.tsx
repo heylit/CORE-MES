@@ -1157,10 +1157,16 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     tabYaz(Panel ? 'st' : 'draw');
   }, [o.no]);
   const stUpd = (f: (x: Is) => Partial<Is>) => iseYaz(o, f);
+  const panelIletisi = useRef<number | null>(null);
   const stApi: PanelArayuzu = {
     is: o, paket: (o.pkg || {}) as Pkg, ayar: istasyonAyari(o.pkg), kayit: (o.sr || {}) as IstasyonKaydi,
     yap: (etiket, simge, ton, f) => undoable(etiket, simge, ton, () => stUpd(f)), sessiz: (f) => stUpd(f),
+    sunucuSaydi: (f) => { autoRef.current.cnt = true; stUpd(f); },
     soyle: (m, ton) => say(m, 'alert', ton), okut: (x) => scanYaz(x),
+    sonIleti: (m, ton) => {
+      if (panelIletisi.current !== null) kaldir(panelIletisi.current);
+      panelIletisi.current = m === null ? null : say(m, 'check', ton);
+    },
   };
   // 3703: mal kabul modundaki depo adımı: Bitir doğrudan bitirmez, "Kabulü yaz" penceresini açar (kayıt Stok'undur).
   const kabulAdimi = !pv && kabulAdimiMi(opT, stApi.ayar);

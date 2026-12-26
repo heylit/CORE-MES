@@ -8,6 +8,7 @@ import {
   blokGorurMu, devredenVardiya, goruntuyuSuz, isEtiketi, isleriAyir, mesajSatiri, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde, hazirlikGoruntuBlogu, hazirlikKaynaklari, hazirlikSatirlariniSuz, projeHazirlikBlogu, projesizHazirlikBlogu,
   rfqDosyaBlogu, rfqOnTeknikBlogu, rfqOzetBlogu, rfqsizBlok, GOREVI_BITTI, GOREVI_BITTI_PROJESIZ, aksiyonDurumuReddi, kopyaDosyaAdi, kopyaKaydi, kopyaYazilirMi,
 } from './kurallar.ts';
+import { uretimBlogu } from './girdiler.ts';
 import type { GirdiBloguVerisi } from '#paylasilan/sozlesme/toplantilar.ts';
 
 test('TOP-1: toplantı tesis saatiyle aynı gün biter', () => {
@@ -262,6 +263,12 @@ test('TOP-28 (4973): görevi bitmiş aksiyon toplantıdan açılmaz ve iptal edi
 test('TOP-29 (4974): projesiz görevi bitmiş aksiyon yeniden açılır; açılmadan iptal edilmez', () => {
   const gorev = { durum: 'bitti', toplantidanAcilir: true };
   assert.deepEqual((['acik', 'bitti', 'iptal'] as const).map((y) => aksiyonDurumuReddi(y, gorev)), [null, null, GOREVI_BITTI_PROJESIZ]);
+});
+
+test('üretim girdisi bütün sayılanı yazar: vardiyası girilmemiş makinenin adedi orana girmese de toplantıda görünür (4924 D3)', () => {
+  const istasyon = { saglam: 0, hurda: 0, red: 0, sayilan: { saglam: 12, hurda: 5 } } as Parameters<typeof uretimBlogu>[0][number];
+  const b = uretimBlogu([istasyon, { ...istasyon, saglam: 80, sayilan: { saglam: 80, hurda: 3 } }]);
+  assert.deepEqual([b.ozet, ...b.satirlar.map((x) => x.deger)], ['92 sağlam', '92', '8', '%8']);
 });
 
 test('TOP-34 (4129-5): kopya yalnız yapılmış toplantıda; dosya adı çizim, madde, tarih ve başlıktır, aynı adlı iki çizim ayrı dosyadır, Windows\'ta geçersiz harf kalmaz; kayıt RFQ, proje, firma sırasıyla', () => {

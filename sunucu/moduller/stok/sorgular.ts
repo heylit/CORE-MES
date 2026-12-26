@@ -37,8 +37,9 @@ export {
 } from './sorgular/iade/sorgular.ts';
 export {
   isKutusuSayilari, stokMiktarlari, stoguOlanMalzemeler, malzemeToplamlari, serbestRevizyonBakiyeleri, dusukStokSayisi, emirlerinNetSarfi, emirlerinSarfCikislari, emirlerinZincirdekiMiktari, sonBitisteKalkanAyrilan, emirlerinHamdanCekileni, emirlerinKapanistaBirakilani, statuluStoklar, statuSonHareketleri, emrinStatuAkisi, emirlerinFisHareketleri, emrinPartileri, type AkisHareketi,
+  emirlerinHammaddeLotlari, emirlerinUretimLotNolari,
   emrinAkisHareketleri, refakatCiktiPartiIdleri, type KartTeslimi, kartTeslimleri, type EmirTeslimSatiri, emirTeslimleri, type EmirIstekSatiri,
-  emirIstekleri, emirlerinTeslimAlinani, emrinNetTeslimi, emirlerinSonRezerveFisi, partiGirisZamanlari, partiKimlikleri, sonPartiler, emirTamamlamaKilidi, emirUretimGirisi, emirlerinUretimGirisi, konumKodlari, bakiyeDefterFarki,
+  emirIstekleri, emirlerinTeslimAlinani, emrinNetTeslimi, emirlerinSonRezerveFisi, type EmirHammaddesi, emrinHammaddeGirisleri, sonHareketId, partiGirisZamanlari, partiKaynaklari, partiKimlikleri, sonPartiler, emirTamamlamaKilidi, emirUretimGirisi, emirlerinUretimGirisi, konumKodlari, bakiyeDefterFarki,
   type EmirHareketiHam, emrinHareketleri, type EmirRezerveKaydi, emrinRezerveKayitlari, emrinRezerveToplamlari, emrinRezerveSatirlari, emirRezerveIstegiSil,
 } from './sorgular/emir/sorgular.ts';
 export {

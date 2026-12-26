@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type {
-  AlanGovdesi, BirimDurumu, BirimOlayi, BirimOlayKaydi, MarkalamaAlani, MarkalamaBirimi, SayacKapsami,
+  AlanGovdesi, BirimDurumu, BirimOlayi, BirimOlayKaydi, HurdaYazilmamaNedeni, MarkalamaAlani, MarkalamaBirimi, SayacKapsami,
 } from '#paylasilan/sozlesme/markalama.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
@@ -230,13 +230,15 @@ export interface BirimYazimi {
   istasyonId: number | null;
   sira: number;
   durum: BirimDurumu;
+  // Hatalı markalamanın hurdasının yazıldığı iş emri.
+  hurdaIsEmriId: number | null;
 }
 
 export async function birimEkle(db: Db, y: BirimYazimi, kisiId: number): Promise<MarkalamaBirimi> {
   const satir = await db.tek<MarkalamaBirimi>(
-    `INSERT INTO markalama_birimi (seri_no, tanim_id, malzeme_id, uretim_emri_id, istasyon_id, sira, durum, kisi_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${BIRIM_SUTUNLARI}`,
-    [y.seriNo, y.tanimId, y.malzemeId, y.uretimEmriId, y.istasyonId, y.sira, y.durum, kisiId],
+    `INSERT INTO markalama_birimi (seri_no, tanim_id, malzeme_id, uretim_emri_id, istasyon_id, sira, durum, kisi_id, hurda_is_emri_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${BIRIM_SUTUNLARI}`,
+    [y.seriNo, y.tanimId, y.malzemeId, y.uretimEmriId, y.istasyonId, y.sira, y.durum, kisiId, y.hurdaIsEmriId],
   );
   if (satir === null) throw new Error('markalama_birimi eklenemedi');
   return satir;
@@ -284,6 +286,25 @@ export async function emirSeriOzetleri(db: Db, emirler: readonly { uretimEmriId:
   );
 }
 
+const ACIKLAMA_METNI = "CASE WHEN o.olay = 'yeniden_yazildi' THEN 'Yeniden yazıldı: ' || o.aciklama ELSE o.aciklama END";
+// Markalayan ve birimin açıklamaları (gerekçe, yeniden yazım nedeni, hurda ya da red notu) yazılış sırasıyla.
+export function birimIzleri(db: Db, idler: readonly number[]): Promise<{ birimId: number; kisiId: number; aciklama: string | null }[]> {
+  return idler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT b.id AS "birimId", b.kisi_id AS "kisiId",
+        (SELECT string_agg(${ACIKLAMA_METNI}, ' · ' ORDER BY o.id) FROM markalama_birim_olayi o WHERE o.birim_id = b.id AND o.aciklama IS NOT NULL) AS aciklama
+       FROM markalama_birimi b WHERE b.id = ANY($1::int[])`, [[...idler]]);
+}
+// Emir ve tanım başına markalayanlar ve yazılmış açıklamalar; ikisi de ilk geçtiği sıradadır.
+export function grupIzleri(db: Db, emirIdleri: readonly number[]): Promise<{ uretimEmriId: number; tanimId: number; kisiler: number[]; aciklamalar: string[] }[]> {
+  return emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT b.uretim_emri_id AS "uretimEmriId", b.tanim_id AS "tanimId",
+        (SELECT array_agg(k.kisi_id ORDER BY k.ilk) FROM (SELECT x.kisi_id, min(x.id) AS ilk FROM markalama_birimi x
+           WHERE x.uretim_emri_id = b.uretim_emri_id AND x.tanim_id = b.tanim_id GROUP BY x.kisi_id) k) AS kisiler,
+        COALESCE((SELECT array_agg(a.aciklama ORDER BY a.ilk) FROM (SELECT ${ACIKLAMA_METNI} AS aciklama, min(o.id) AS ilk FROM markalama_birim_olayi o JOIN markalama_birimi x ON x.id = o.birim_id
+           WHERE x.uretim_emri_id = b.uretim_emri_id AND x.tanim_id = b.tanim_id AND o.aciklama IS NOT NULL GROUP BY 1) a), '{}') AS aciklamalar
+       FROM (SELECT DISTINCT uretim_emri_id, tanim_id FROM markalama_birimi WHERE uretim_emri_id = ANY($1::int[])) b`, [[...emirIdleri]]);
+}
+
 // Genel arama: seri noda geçen birimler, tam eşleşme ve baştan eşleşme önde. Seri yalnız markalanabilir ASCII'dir;
 // sadeleştirme gerekmez, büyük harfe çevrilir.
 export function seriKayitAra(db: Db, q: string, sinir: number): Promise<{ id: number; seriNo: string; durum: BirimDurumu; uretimEmriId: number }[]> {
@@ -305,6 +326,13 @@ export function birimDurumuYaz(db: Db, id: number, durum: BirimDurumu): Promise<
 export function birimDogrulandi(db: Db, id: number): Promise<MarkalamaBirimi | null> {
   return db.tek<MarkalamaBirimi>(
     `UPDATE markalama_birimi SET dogrulama_zamani = now(), surum = surum + 1 WHERE id = $1 RETURNING ${BIRIM_SUTUNLARI}`, [id],
+  );
+}
+
+// Marka değişti: önceki okutma yeni yazımı doğrulamaz.
+export function birimYenidenYazildi(db: Db, id: number): Promise<MarkalamaBirimi | null> {
+  return db.tek<MarkalamaBirimi>(
+    `UPDATE markalama_birimi SET dogrulama_zamani = NULL, surum = surum + 1 WHERE id = $1 RETURNING ${BIRIM_SUTUNLARI}`, [id],
   );
 }
 
@@ -333,6 +361,44 @@ export async function emirSayilari(
        FROM markalama_birimi WHERE uretim_emri_id = $1 AND ($2::int IS NULL OR tanim_id = $2) GROUP BY durum`,
     [emirId, tanimId],
   );
+}
+
+export async function verilenSeriler(db: Db, emirId: number, tanimIdleri: readonly number[]): Promise<{ verilen: number; iyi: number }> {
+  return (await db.tek<{ verilen: number; iyi: number }>(
+    `SELECT count(*)::int AS verilen, count(*) FILTER (WHERE durum <> 'hurda')::int AS iyi
+       FROM markalama_birimi WHERE uretim_emri_id = $1 AND tanim_id = ANY($2::int[])`,
+    [emirId, tanimIdleri],
+  )) ?? { verilen: 0, iyi: 0 };
+}
+
+// Emrin hurda birimleri. eskiHatali: iş emri bağı tutulmadan önce hatalı markalanıp nedeniyle emrin hurdasına yazılmış; bağı da nedeni de
+// boş olan ötekiler emre hiç yazılmamış eski kayıttır.
+export interface HurdaBirimi {
+  id: number; seriNo: string; tanimId: number; malzemeId: number; isEmriId: number | null; ayniBirimId: number | null; yazilmamaNedeni: HurdaYazilmamaNedeni | null; eskiHatali: boolean;
+}
+export function hurdaBirimleri(db: Db, emirId: number): Promise<HurdaBirimi[]> {
+  return db.sorgu<HurdaBirimi>(
+    `SELECT b.id, b.seri_no AS "seriNo", b.tanim_id AS "tanimId", b.malzeme_id AS "malzemeId", b.hurda_is_emri_id AS "isEmriId",
+            b.hurda_ayni_birim_id AS "ayniBirimId", b.hurda_yazilmama_nedeni AS "yazilmamaNedeni",
+            b.hurda_is_emri_id IS NULL AND b.hurda_yazilmama_nedeni IS NULL
+              AND EXISTS (SELECT 1 FROM markalama_birim_olayi o WHERE o.birim_id = b.id AND o.olay = 'hatali_markalama')
+              AND EXISTS (SELECT 1 FROM markalama_birim_olayi o WHERE o.birim_id = b.id AND o.olay = 'hurda') AS "eskiHatali"
+       FROM markalama_birimi b WHERE b.uretim_emri_id = $1 AND b.durum = 'hurda' ORDER BY b.id`,
+    [emirId],
+  );
+}
+
+export function birimiHurdayaAyir(
+  db: Db, id: number, h: { isEmriId: number | null; ayniBirimId: number | null; yazilmamaNedeni: HurdaYazilmamaNedeni | null },
+): Promise<MarkalamaBirimi | null> {
+  return db.tek<MarkalamaBirimi>(
+    `UPDATE markalama_birimi SET durum = 'hurda', surum = surum + 1, hurda_is_emri_id = $2, hurda_ayni_birim_id = $3, hurda_yazilmama_nedeni = $4
+      WHERE id = $1 RETURNING ${BIRIM_SUTUNLARI}`, [id, h.isEmriId, h.ayniBirimId, h.yazilmamaNedeni],
+  );
+}
+
+export async function birimiMarkalayan(db: Db, id: number): Promise<number | null> {
+  return (await db.tek<{ kisiId: number }>('SELECT kisi_id AS "kisiId" FROM markalama_birimi WHERE id = $1', [id]))?.kisiId ?? null;
 }
 
 // Arşivdeki silinmiş malzeme kartlarının bu modüldeki izi (2114c); malzemeler kablolamadan okur.

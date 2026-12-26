@@ -305,11 +305,12 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.deepEqual(await sonuc(x, [x.e, x.kol]), { sarf: ['10.000', '0'], istasyonda: [], mamul: '10.000' });
   });
 
+  const op30Burada = async (y: Awaited<ReturnType<typeof ayriKur>>) => {
+    const op30 = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 30', [y.e]))!.id;
+    await o().vt.tx(async (db) => isEmriKaynagiYaz(db, await yonetici(), op30, { tur: 'makine', id: y.b.makine }));
+  };
   test('4909 birleşme adımı aynı istasyondaysa teslim istenmez; kol bitmeden basılan etiket kol katılınca da sayılır, ikinci kez basılmaz', async () => {
-    const x = await kolKur(30, 3, async (y) => {
-      const op30 = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 30', [y.e]))!.id;
-      await o().vt.tx(async (db) => isEmriKaynagiYaz(db, await yonetici(), op30, { tur: 'makine', id: y.b.makine }));
-    });
+    const x = await kolKur(30, 3, op30Burada);
     await x.basla(x.kol);
     await x.say(x.kol, 4);
     const s = (await x.cikan(x.kol))[0]!;
@@ -325,6 +326,22 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     const e2 = await bas(x.e);
     assert.equal(e2.durum, 200, JSON.stringify(e2.govde));
     assert.deepEqual([Number(e2.govde.etiket.miktar), Number(e2.govde.etiketsiz)], [6, 0], 'kolun etiketli 4 parçası yeniden basılmaz');
+  });
+
+  test('4909 kolun etiketli parçası kol katıldıktan sonra emirden gönderilince etiketi de gider; kalan 6 parça etiketsizdir', async () => {
+    const x = await kolKur(30, 3, op30Burada);
+    await x.basla(x.kol);
+    await x.say(x.kol, 4);
+    const s = (await x.cikan(x.kol))[0]!;
+    const e = await istek<Hata>('operator', 'POST', '/stok/uretim-etiketleri', {
+      istasyonId: x.b.id, malzemeId: s.malzemeId, partiId: s.partiId, statuId: s.statuId, uretimEmriId: x.kol, kaynakKimligi: randomUUID(),
+    });
+    assert.equal(e.durum, 200, JSON.stringify(e.govde));
+    await x.kapat(x.kol);
+    const ozet = async () => (await x.sepet(x.b.id, x.e)).map((r) => [Number(r.miktar), Number(r.etiketlenen ?? 0)]);
+    assert.deepEqual(await ozet(), [[10, 4]]);
+    await x.gonder(x.e, 4);
+    assert.deepEqual(await ozet(), [[6, 0]]);
   });
 
   test('4909 kolun kalanından biri hurda çıkınca birleşme adımına giden parça sahipsiz kalmaz; iki kol ayrı satırdır', async () => {

@@ -123,6 +123,14 @@ export async function istasyonKonumlari(db: Db, istasyonIdler: readonly number[]
 }
 // Üretim emrine sarf olarak çıkan partiler (net: geri alınan düşülür). Parti izi emirden partiye okunur (DEP-25).
 export const emrinPartileri = (db: Db, uretimEmriId: number) => sorgular.emrinPartileri(db, uretimEmriId);
+// Markalama takip listesi: emirlerin üretim lotları ve net sarfın hammadde lotları. Yetki denetlemez.
+type HammaddeLotu = Omit<Awaited<ReturnType<typeof sorgular.emirlerinHammaddeLotlari>>[number], 'emirId'>;
+export async function emirlerinTakipLotlari(db: Db, emirIdler: readonly number[]): Promise<Map<number, { uretim: string[]; hammadde: HammaddeLotu[] }>> {
+  const m = new Map(emirIdler.map((id) => [id, { uretim: [] as string[], hammadde: [] as HammaddeLotu[] }]));
+  for (const x of await sorgular.emirlerinUretimLotNolari(db, emirIdler)) m.get(x.emirId)?.uretim.push(x.lotNo);
+  for (const { emirId, ...x } of await sorgular.emirlerinHammaddeLotlari(db, emirIdler)) m.get(emirId)?.hammadde.push(x);
+  return m;
+}
 // Proje maliyeti: emirlere verilmiş net sarf, emir ve malzeme başına (geri alınan düşülür) ve ilk sarf zamanı (ISO; sarf çıkışı yoksa null). Yetki denetlemez.
 // 335: Logo'ya gidecek emir başına sarf ve üretimden giriş fişinin satırları (malzeme, stok kodu, birim, net miktar; düzeltme düşülmüş).
 // Sarf, emre bağlı üretime sarf ve fire çıkışıdır (elle yollar dahil); hurda, sarfın içindeki fire payıdır (girdi biriminde). Salt okur.
@@ -211,6 +219,21 @@ export async function isEmriTeslimleri(
 export async function partiGirisZamanlari(db: Db, partiIdler: number[]): Promise<Map<number, { lotNo: string; malKabulZamani: string | null }>> {
   if (partiIdler.length === 0) return new Map();
   return new Map((await sorgular.partiGirisZamanlari(db, [...new Set(partiIdler)])).map(({ partiId, ...p }) => [partiId, p]));
+}
+
+// Üretim lotunun partisinin mal kabulle gelen kaynak partileri (akış süresi). Kaynağı olmayan parti haritada yoktur.
+export async function partiKaynaklari(db: Db, partiIdler: number[]): Promise<Map<number, number[]>> {
+  const kaynaklar = new Map<number, number[]>();
+  if (partiIdler.length === 0) return kaynaklar;
+  for (const k of await sorgular.partiKaynaklari(db, [...new Set(partiIdler)])) kaynaklar.set(k.partiId, [...(kaynaklar.get(k.partiId) ?? []), k.kaynakId]);
+  return kaynaklar;
+}
+
+// 4924 D3: elle üretim girişinin hammadde sorusu. Girişten önce çağrılır; dönen okuma, girişin yazdığı çıkışların partisini ayırır.
+export type { EmirHammaddesi } from './sorgular.ts';
+export async function hammaddeGirisiIzle(db: Db): Promise<(uretimEmriId: number, urunId: number) => Promise<sorgular.EmirHammaddesi[]>> {
+  const son = await sorgular.sonHareketId(db);
+  return (uretimEmriId, urunId) => sorgular.emrinHammaddeGirisleri(db, uretimEmriId, urunId, son);
 }
 
 // 3118: partinin tedarikçi parti no, döküm no ve sertifika no'su (Kalite Merkezi GKK formu). Olmayan parti haritada yoktur; yetki denetlemez.
@@ -739,6 +762,8 @@ export const istasyonlaraYoldaki = (db: Db, istasyonIdleri: readonly number[]): 
   (istasyonIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlaraYoldaki(db, istasyonIdleri));
 export const istasyonlardanEmirTeslimleri = (db: Db, emirIdleri: readonly number[]): Promise<sorgular.IstasyondanCikanTeslim[]> =>
   (emirIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlardanEmirTeslimleri(db, emirIdleri));
+// 4961: üretim girişi tablosunun yazması; seri numarasıyla hurdaya ayrılan parça da bu yoldan yazılır. Uç yetkisini çağıran arar.
+export { uretimGirisiniKaydet, uretimGirisiniKontrolEt } from './servis/uretim-girisi-yaz.ts';
 
 // 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
 export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

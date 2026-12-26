@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ComponentType, type FormEvent } from 'react';
 import { Dugme, Qr, Simge } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
-import { IS_TANIMI_YOK_ILETISI, tanimOzeti, useTerminalMarkalama, type TerminalMarkalamaIsi } from '../../../markalama/disari.ts';
+import { IS_TANIMI_YOK_ILETISI, SeriSiniriSeridi, sonNumaraIletisi, sonSaglam, tanimOzeti, useMarkalamaSorulari, useTerminalMarkalama, type TerminalMarkalamaIsi } from '../../../markalama/disari.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
+import { sayimKartAlani } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
 import { YOK, sayi } from '../cekirdek/bicim.ts';
 import { bip } from '../cekirdek/ses.ts';
 import { useSimdi } from '../veri/baglam.ts';
@@ -38,7 +39,11 @@ export interface PanelArayuzu {
   // act: geri alınabilir kayıt ve bildirim; act0: sessiz kayıt.
   yap(etiket: string, simge: SimgeAdi, ton: Ton, f: IsDegisikligi): void;
   sessiz(f: IsDegisikligi): void;
+  // Sunucunun zaten yazdığı sayım: ekran değişir, sayım kaydı gönderilmez.
+  sunucuSaydi(f: IsDegisikligi): void;
   soyle(metin: string, ton: Ton): void;
+  // Panelin tek yenilenen bildirimi: yenisi eskisinin yerine geçer, null kaldırır.
+  sonIleti(metin: string | null, ton?: Ton): void;
   okut(o: { baslik: string; ipucu?: string; okundu: (kod: string) => void }): void;
 }
 export interface PanelOzellikleri { api: PanelArayuzu; kurallar?: IsKurallari | null }
@@ -182,7 +187,20 @@ const saatMetni = (zaman: string) => new Date(zaman).toLocaleTimeString('tr-TR',
 export function MarkaPaneli({ api }: PanelOzellikleri) {
   const { paket } = api;
   const is = markalamaIsi(paket);
-  const m = useTerminalMarkalama(is);
+  const m = useTerminalMarkalama(is, sayimKartAlani((api.is as { kart?: unknown }).kart)?.refakatPartisiId ?? null);
+  const sorular = useMarkalamaSorulari({
+    gonder: m.markala, siradaki: m.veri?.siradakiler[0] ?? null,
+    basarili: (b) => {
+      const ok = b.durum !== 'hurda';
+      bip(ok ? 'ok' : 'nok');
+      api.sonIleti(sonNumaraIletisi(b), ok ? 'run' : 'hold');
+      if (ok) api.sessiz((x) => ({ good: x.good + 1 })); else api.sunucuSaydi((x) => ({ scrap: x.scrap + 1 }));
+    },
+    hata: (h) => { bip('nok'); api.soyle(hataIletisi(h, 'Seri verilemedi.'), 'stop'); },
+    acilirken: () => api.sonIleti(null),
+    onceki: sonSaglam(m.veri?.sonSeriler),
+    yenidenYazildi: (b) => { bip('ok'); api.sonIleti(`${b.seriNo} yeniden yazıldı, sayım değişmedi`, 'run'); },
+  });
   if (is === null) return <div className="tc-ay2-panel tc-ay2-marka"><p className="tc-ay2-soluk">Bu iş CORE emrine bağlı değil; seri verilmez.</p></div>;
   if (m.okunuyor) return <div className="tc-ay2-panel tc-ay2-marka"><p className="tc-ay2-soluk">Markalama bilgisi okunuyor…</p></div>;
   if (m.okumaHatasi != null || m.veri === undefined) {
@@ -197,14 +215,6 @@ export function MarkaPaneli({ api }: PanelOzellikleri) {
   const oz = tanimOzeti(tanim);
   const sn = v.siradakiler[0] ?? null;
   const sonIyi = v.sonSeriler.find((b) => b.durum !== 'hurda') ?? null;
-  const markala = (ok: boolean) => {
-    m.markala(ok ? 'iyi' : 'hatali').then((b) => {
-      if (b === null) return;
-      bip(ok ? 'ok' : 'nok');
-      api.soyle((ok ? 'Markalandı · ' : 'Hatalı markalama · hurda · ') + b.seriNo, ok ? 'run' : 'stop');
-      api.sessiz((x) => (ok ? { good: x.good + 1 } : { scrap: x.scrap + 1 }));
-    }, (h: unknown) => { bip('nok'); api.soyle(hataIletisi(h, 'Seri verilemedi.'), 'stop'); });
-  };
   const dogrula = () => api.okut({
     baslik: 'Markayı doğrula', ipucu: 'Parçadaki QR kodu okut ya da seri numarasını yaz · son markalanan: ' + (sonIyi ? sonIyi.seriNo : YOK),
     okundu: (kod) => {
@@ -230,9 +240,11 @@ export function MarkaPaneli({ api }: PanelOzellikleri) {
         </div>
         {sn !== null ? <Qr metin={sn} boyut={150} /> : null}
       </div>
+      {v.sinir !== null ? <SeriSiniriSeridi sinir={v.sinir} /> : null}
+      {sorular.pencere}
       <div className="tc-ay2-marka-eylem">
-        <Dugme boyut="ana" simge="check" disabled={kapali} yukleniyor={m.markalaniyor === 'iyi'} onClick={() => markala(true)}>Markalandı</Dugme>
-        <Dugme boyut="ana" tur="tehlike" simge="trash" disabled={kapali} yukleniyor={m.markalaniyor === 'hatali'} onClick={() => markala(false)}>Hatalı · hurda</Dugme>
+        <Dugme boyut="ana" simge="check" disabled={kapali} yukleniyor={m.markalaniyor === 'iyi'} onClick={() => sorular.markala('iyi')}>Markalandı</Dugme>
+        <Dugme boyut="ana" tur="tehlike" simge="alert" disabled={kapali || m.yenileniyor} yukleniyor={m.markalaniyor === 'hatali'} onClick={() => sorular.markala('hatali')}>Hatalı markalama</Dugme>
         {tanim.dogrulama ? <Dugme boyut="ana" tur="ikincil" simge="scan" disabled={!m.yazabilir || m.dogrulaniyor} onClick={dogrula}>Doğrula</Dugme> : null}
         <Dugme boyut="ana" tur="ikincil" simge="download" disabled={sonIyi === null} onClick={() => { if (sonIyi) etiketYazdir([etiketSvg(sonIyi.seriNo, paket, oz.yer ?? '')]); }}>Etiket</Dugme>
       </div>
