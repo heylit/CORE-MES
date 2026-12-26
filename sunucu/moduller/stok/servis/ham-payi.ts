@@ -23,7 +23,7 @@ async function yerOlaylari(db: Db, yerler: readonly HamYeri[], isi: (emir: numbe
   for (const x of await sorgular.istasyonHamOlaylari(db, [...new Map(yerler.map((y) => [yeri(y), y])).values()])) {
     const l = olaylar.get(yeri(x)) ?? [];
     olaylar.set(yeri(x), l);
-    l.push({ is: x.uretimEmriId === null ? null : isi(x.uretimEmriId), kalite: x.kaliteDurumu, miktar: binde(x.miktar), cikis: x.cikis, sarf: x.sarf });
+    l.push({ is: x.uretimEmriId === null ? null : isi(x.uretimEmriId), kalite: x.kaliteDurumu, miktar: binde(x.miktar), tur: x.tur, sarf: x.sarf });
   }
   return olaylar;
 }

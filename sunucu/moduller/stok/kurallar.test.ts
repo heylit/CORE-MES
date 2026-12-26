@@ -2296,49 +2296,74 @@ describe('4866: hamPaylari', () => {
 });
 
 describe('5283: payindanGidenler', () => {
-  type O = [is: number | null, miktar: bigint, cikis?: HamOlayi['cikis'], ek?: { kalite?: string; sarf?: boolean }];
-  const giden = (olaylar: O[], ihtiyac: [number, bigint | null][] = []) => payindanGidenler(
-    olaylar.map(([is, miktar, cikis = null, ek = {}]) => ({ is, miktar, cikis, kalite: ek.kalite ?? 'serbest', sarf: ek.sarf ?? false })), new Map(ihtiyac)).map((x) => [x.is, x.kalite, x.miktar]);
+  type O = [is: number | null, miktar: bigint, tur?: HamOlayi['tur'] | 'sarf', kalite?: string];
+  const olay = ([is, miktar, tur = miktar < 0n ? 'giden' : 'gelen', kalite = 'serbest']: O): HamOlayi => (
+    { is, miktar, kalite, tur: tur === 'sarf' ? 'giden' : tur, sarf: tur === 'sarf' || tur === 'borc' || tur === 'donen' });
+  const giden = (olaylar: O[], ihtiyac: [number, bigint | null][] = []) => payindanGidenler(olaylar.map(olay), new Map(ihtiyac)).map((x) => [x.is, x.kalite, x.miktar]);
+  // Düzeltilmiş payı kalan işler.
+  const kalanlar = (olaylar: O[], ihtiyac: [number, bigint | null][] = []): Record<string, bigint> => {
+    const netler = new Map<number, bigint>();
+    for (const [is, x] of [...olaylar, ...giden(olaylar, ihtiyac).map(([is, , x]) => [is, x])] as [number | null, bigint][]) if (is !== null) netler.set(is, (netler.get(is) ?? 0n) + x);
+    return Object.fromEntries([...netler].filter(([, x]) => x !== 0n).map(([is, x]) => [String(is), x]));
+  };
   test('işin kendi götürdüğü ve ortaktan giden başkasının payına dokunmaz', () => {
-    assert.deepEqual(giden([[1, 4n], [1, -4n, 'tasinan']]), []);
-    assert.deepEqual(giden([[1, 4n], [null, 5n], [null, -5n, 'tasinan']]), []);
-    assert.deepEqual(giden([[1, 4n], [2, 3n], [2, -3n, 'tasinan']]), []);
+    assert.deepEqual(giden([[1, 4n], [1, -4n]]), []);
+    assert.deepEqual(giden([[1, 4n], [null, 5n], [null, -5n]]), []);
+    assert.deepEqual(giden([[1, 4n], [2, 3n], [2, -3n]]), []);
   });
   test('işsiz ya da başka iş adına giden, payın sahibinden düşer; götüren işin eksisi borç kalmaz', () => {
-    assert.deepEqual(giden([[1, 4n], [null, -4n, 'tasinan']]), [[1, 'serbest', -4n]]);
-    assert.deepEqual(giden([[1, 4n], [2, -4n, 'tasinan']]), [[1, 'serbest', -4n], [2, 'serbest', 4n]]);
-    assert.deepEqual(giden([[null, 4n], [2, -4n, 'tasinan']]), [[2, 'serbest', 4n]]);
+    assert.deepEqual(giden([[1, 4n], [null, -4n]]), [[1, 'serbest', -4n]]);
+    assert.deepEqual(giden([[1, 4n], [2, -4n]]), [[1, 'serbest', -4n], [2, 'serbest', 4n]]);
+    assert.deepEqual(giden([[null, 4n], [2, -4n]]), [[2, 'serbest', 4n]]);
   });
-  test('lotlu satırdan başkasının harcadığı da payın sahibinden düşer; lotsuz satırda gelmeden harcanan düşmez', () => {
-    assert.deepEqual(giden([[1, 4n], [2, -3n, 'harcanan', { sarf: true }]]), [[1, 'serbest', -3n], [2, 'serbest', 3n]]);
-    assert.deepEqual(giden([[1, 4n], [2, -3n, null, { sarf: true }]]), []);
+  test('duran parçadan harcanan da öyledir; gelmeden harcanan (onaylı eksi) kimseden düşmez, borç kalır', () => {
+    assert.deepEqual(giden([[1, 4n], [2, -3n, 'sarf']]), [[1, 'serbest', -3n], [2, 'serbest', 3n]]);
+    assert.deepEqual(kalanlar([[1, 4n], [2, -3n, 'borc']]), { 1: 4n, 2: -3n });
+    assert.deepEqual(kalanlar([[1, 4n], [null, 2n], [2, -2n, 'sarf'], [2, -3n, 'borc'], [2, 5n]]), { 1: 4n, 2: 2n });
   });
   test('önce ihtiyacı aşan, sonra malzemesi en önce gelen iş eksilir; işin sonradan harcadığı o gün ihtiyacıydı', () => {
-    assert.deepEqual(giden([[3, 3n], [1, 10n], [null, -6n, 'tasinan']], [[1, 4n], [3, 3n]]), [[1, 'serbest', -6n]]);
-    assert.deepEqual(giden([[3, 3n], [1, 4n], [null, -4n, 'tasinan']], [[1, 4n], [3, 3n]]), [[3, 'serbest', -3n], [1, 'serbest', -1n]]);
-    assert.deepEqual(giden([[3, 3n], [1, 4n], [null, -3n, 'tasinan'], [1, -4n, 'harcanan', { sarf: true }]], [[1, 0n], [3, 3n]]), [[3, 'serbest', -3n]]);
+    assert.deepEqual(giden([[3, 3n], [1, 10n], [null, -6n]], [[1, 4n], [3, 3n]]), [[1, 'serbest', -6n]]);
+    assert.deepEqual(giden([[3, 3n], [1, 4n], [null, -4n]], [[1, 4n], [3, 3n]]), [[3, 'serbest', -3n], [1, 'serbest', -1n]]);
+    assert.deepEqual(giden([[3, 3n], [1, 4n], [null, -3n], [1, -4n, 'sarf']], [[1, 0n], [3, 3n]]), [[3, 'serbest', -3n]]);
   });
   test('giden kalitenin neti önce düşer; kalite değişimi çıkış değildir', () => {
-    assert.deepEqual(giden([[1, 4n], [1, 4n, null, { kalite: 'red' }], [null, -4n, 'tasinan', { kalite: 'red' }]]), [[1, 'red', -4n]]);
-    assert.deepEqual(giden([[1, 4n], [null, -4n, 'tasinan', { kalite: 'sartli' }]]), [[1, 'serbest', -4n]]);
+    assert.deepEqual(giden([[1, 4n], [1, 4n, 'gelen', 'red'], [null, -4n, 'giden', 'red']]), [[1, 'red', -4n]]);
+    assert.deepEqual(giden([[1, 4n], [null, -4n, 'giden', 'sartli']]), [[1, 'serbest', -4n]]);
+    assert.deepEqual(giden([[1, 4n], [1, -4n, 'degisen'], [1, 4n, 'degisen', 'sartli']]), []);
   });
-  test('rastgele: lotlu satırda payların toplamı duranı aşmaz, boşalan satırda pay kalmaz, hiçbir iş getirdiğinden çok pay almaz', () => {
+  test('sayımı azaltılan üretimden dönen, harcanırken kimdense onundur; son harcanan önce döner', () => {
+    assert.deepEqual(kalanlar([[null, 4n], [3, 2n], [2, -4n, 'sarf'], [2, 3n, 'donen']]), { 3: 2n });
+    assert.deepEqual(kalanlar([[1, 4n], [2, -4n, 'sarf'], [2, 3n, 'donen']]), { 1: 3n });
+    assert.deepEqual(kalanlar([[2, 2n], [null, 2n], [2, -4n, 'sarf'], [2, 3n, 'donen']]), { 2: 1n });
+    assert.deepEqual(kalanlar([[null, 2n], [2, -2n, 'sarf'], [2, -3n, 'borc'], [2, 4n, 'donen']]), {});
+  });
+  test('istasyon sayımında eksik çıkan sonra fazla çıkarsa önceki sahibine döner; eksik çıkmamışsa ortaktır', () => {
+    assert.deepEqual(kalanlar([[1, 4n], [null, -3n, 'eksik'], [null, 3n, 'fazla']]), { 1: 4n });
+    assert.deepEqual(kalanlar([[1, 4n], [null, -3n, 'eksik'], [3, 3n], [null, 5n, 'fazla']]), { 1: 4n, 3: 3n });
+    assert.deepEqual(kalanlar([[1, 4n], [null, 2n], [null, -3n, 'eksik'], [null, 1n, 'fazla']]), { 1: 4n });
+    assert.deepEqual(kalanlar([[1, 4n], [null, 3n, 'fazla']]), { 1: 4n });
+  });
+  test('rastgele: payların toplamı duranı aşmaz, boşalan satırda pay kalmaz, hiçbir iş getirdiğinden çok pay almaz', () => {
     let tohum = 5283;
     const sayi = (n: number): number => { tohum = (tohum * 1103515245 + 12345) % 2147483648; return Math.floor(tohum / 65536) % n; };
     for (let d = 0; d < 60; d += 1) {
       const olaylar: O[] = [];
-      let duran = 0n;
+      const harcanan = new Map<number, bigint>();
+      let [duran, eksik] = [0n, 0n];
       for (let i = 0; i < 25; i += 1) {
-        const [is, m] = [[null, 1, 2, 3][sayi(4)]!, BigInt(1 + sayi(6))];
-        if (sayi(2) === 0) olaylar.push([is, m]);
-        else if (duran > 0n) olaylar.push([is, -(m < duran ? m : duran), is === null || sayi(2) === 0 ? 'tasinan' : 'harcanan']);
+        const [is, m, ne] = [[null, 1, 2, 3][sayi(4)]!, BigInt(1 + sayi(6)), sayi(4)];
+        const [cikan, donebilen] = [m < duran ? m : duran, is === null ? eksik : harcanan.get(is) ?? 0n];
+        if (ne < 2) olaylar.push([is, m]);
+        else if (ne === 2 && donebilen > 0n) olaylar.push([is, m < donebilen ? m : donebilen, is === null ? 'fazla' : 'donen']);
+        else if (cikan > 0n) olaylar.push([is, -cikan, sayi(2) === 0 ? 'giden' : is === null ? 'eksik' : 'sarf']);
         else continue;
-        duran += olaylar.at(-1)![1];
-        const netler = new Map<number, bigint>();
-        for (const [k, x] of olaylar) if (k !== null) netler.set(k, (netler.get(k) ?? 0n) + x);
-        for (const [k, , x] of giden(olaylar, [[1, 5n], [2, null], [3, 2n]]) as [number, string, bigint][]) netler.set(k, netler.get(k)! + x);
-        assert.ok([...netler.values()].reduce((t, x) => t + (x > 0n ? x : 0n), 0n) <= duran, JSON.stringify([d, i, String(duran), [...netler].map(String)]));
-        for (const [k, x] of netler) assert.ok(x <= olaylar.reduce((t, [is, m]) => (is === k && m > 0n ? t + m : t), 0n), JSON.stringify([d, i, k, String(x)]));
+        const [, x, tur] = olaylar.at(-1)!;
+        duran += x;
+        if (tur === 'eksik' || tur === 'fazla') eksik -= x;
+        if (tur === 'sarf' || tur === 'donen') harcanan.set(is!, (harcanan.get(is!) ?? 0n) - x);
+        const paylar = kalanlar(olaylar, [[1, 5n], [2, null], [3, 2n]]);
+        assert.ok(Object.values(paylar).every((p) => p >= 0n) && Object.values(paylar).reduce((t, p) => t + p, 0n) <= duran, JSON.stringify([d, i, String(duran), Object.entries(paylar).map(String)]));
+        for (const [k, p] of Object.entries(paylar)) assert.ok(p <= olaylar.reduce((t, [o, y, z]) => (String(o) === k && y > 0n && z !== 'donen' ? t + y : t), 0n), JSON.stringify([d, i, k, String(p)]));
       }
     }
   });
