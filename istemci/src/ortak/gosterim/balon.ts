@@ -2,6 +2,8 @@ export interface Kutu { x: number; y: number; en: number; boy: number }
 
 export const KENAR = 8;
 const ARA = 18;
+// Üstte daha çok pay: alanın ve düğmenin adı hemen üstünde yazar.
+const UST_ARA = 34;
 const BALON_EN = 400;
 export const kutuOku = (e: Element): Kutu => { const k = e.getBoundingClientRect(); return { x: k.x, y: k.y, en: k.width, boy: k.height }; };
 export const ayniMi = (a: Kutu | null, b: Kutu | null): boolean => a === b || (a !== null && b !== null && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.en - b.en) + Math.abs(a.boy - b.boy) < 0.5);
@@ -21,7 +23,7 @@ export function balonYeri({ ekran, balonBoy, hedef, bak, capa }: { ekran: { en: 
   const ortaX = Math.max(1.5 * KENAR, Math.min(ekran.en - en - 1.5 * KENAR, c.x + c.en / 2 - en / 2));
   const ortaY = Math.max(KENAR, Math.min(ekran.boy - balonBoy - KENAR, c.y + c.boy / 2 - balonBoy / 2));
   const adaylar: Kutu[] = ([
-    [ortaX, c.y + c.boy + ARA, en], [ortaX, c.y - balonBoy - ARA, en],
+    [ortaX, c.y + c.boy + ARA, en], [ortaX, c.y - balonBoy - UST_ARA, en],
     [ortaX, alt + KENAR, en], [ortaX, ust - balonBoy - KENAR, en],
     [sag + ARA, ortaY, en], [sol - en - ARA, ortaY, en],
     [1.5 * KENAR, KENAR, genis], [1.5 * KENAR, ekran.boy - balonBoy - KENAR, genis],

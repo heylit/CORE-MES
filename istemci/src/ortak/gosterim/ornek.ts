@@ -3,11 +3,18 @@
 export interface OrnekIstegi { yontem: string; yol: string; arama: URLSearchParams; govde: unknown }
 export interface OrnekKisi { id: number; ad: string; islemler: readonly string[]; roller: readonly string[]; cihazProfili: string }
 
+// Sunucunun soruya çevrilen reddi (ör. siparişten fazla mal kabul): ekran asıl sunucudaki gibi sorar.
+export class OrnekRet {
+  readonly durum: number;
+  readonly govde: { kod: string; mesaj: string; ayrinti?: unknown };
+  constructor(durum: number, govde: OrnekRet['govde']) { this.durum = durum; this.govde = govde; }
+}
+
 export interface Ornek {
   kisi: Omit<OrnekKisi, 'cihazProfili'>;
   // Ekranın cihazda beklediği kayıtlar (ör. istasyon seçimi).
   depo?: Readonly<Record<string, string>>;
-  // undefined: bu uç örnekte yok; ekran 404 görür ve test düşer.
+  // OrnekRet: sunucunun kuralla durdurduğu komut. undefined: bu uç örnekte yok; ekran 404 görür ve test düşer.
   cevapla(istek: OrnekIstegi): unknown;
 }
 // Bölüm sırası (0'dan) verilir: her bölüm, başındaki hazır hâliyle kurulur.

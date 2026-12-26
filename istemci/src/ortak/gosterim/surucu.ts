@@ -23,18 +23,23 @@ export function dugmeAdi(e: Element): string {
   return yaziHali(topla(e));
 }
 
+const yaziAlanlari = (kok: ParentNode, etiket: string): HTMLInputElement[] => [...kok.querySelectorAll('input')].filter((e) =>
+  gorunurMu(e) && [e.getAttribute('aria-label') ?? '', ...[...e.labels ?? []].map((l) => l.textContent)].some((ad) => yaziHali(ad).startsWith(etiket)));
+
 export function hedefiBul(belge: Document, h: Hedef): HTMLElement[] {
   const kok: ParentNode | null = h.pencere === true ? ustPencere(belge) : belge.body;
   if (kok === null) return [];
   if ('secici' in h) return [...kok.querySelectorAll<HTMLElement>(h.secici)].filter(gorunurMu);
+  if ('alan' in h) return yaziAlanlari(kok, h.alan).filter((e) => !e.disabled);
   const uyar = (ad: string): boolean => (h.tam === true ? ad === h.dugme : ad === h.dugme || ad.startsWith(h.dugme));
   return [...kok.querySelectorAll('button')].filter((d) => !d.disabled && gorunurMu(d) && uyar(dugmeAdi(d)));
 }
 
-export const hedefAdi = (h: Hedef): string => ('dugme' in h ? h.dugme : h.secici);
+export const hedefAdi = (h: Hedef): string => ('dugme' in h ? h.dugme : 'alan' in h ? h.alan : h.secici);
 
 export function beklentiTuttuMu(belge: Document, b: Beklenti): boolean {
   if ('pencere' in b) return [...belge.querySelectorAll('[role="dialog"]')].filter(gorunurMu).length === b.pencere;
+  if ('alan' in b) return yaziAlanlari(belge, b.alan).some((e) => e.value === b.deger);
   const yazilar = [...belge.querySelectorAll(b.secici)].filter(gorunurMu).map((e) => yaziHali(e.textContent ?? ''));
   return 'metin' in b ? yazilar.includes(b.metin) : yazilar.some((y) => y.includes(b.icerir));
 }
@@ -65,4 +70,12 @@ export function dokun(e: HTMLElement): void {
   bas(e, true);
   bas(e, false);
   e.click();
+}
+
+// React alanın değerini kendi izler; değer yazılınca değişikliği görsün diye tarayıcının asıl yazıcısı kullanılır.
+export function yaz(e: HTMLInputElement, deger: string): void {
+  const pencere = e.ownerDocument.defaultView as (Window & typeof globalThis) | null;
+  if (pencere === null) return;
+  Object.getOwnPropertyDescriptor(pencere.HTMLInputElement.prototype, 'value')?.set?.call(e, deger);
+  e.dispatchEvent(new pencere.Event('input', { bubbles: true }));
 }
