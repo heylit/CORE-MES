@@ -219,6 +219,9 @@ describe('uretim-emirleri hatalı kaydı iptali (4637 D6; gerçek PostgreSQL)', 
     await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: -1 }));
     assert.deepEqual([Date.parse((await isi(sonra))!.baslama), (await isi(sonra))!.iyi], [Date.parse(sonra), 3], 'vardiya başından önceki üç adet yapılan sayılmaz');
     assert.deepEqual([Date.parse((await isi(once))!.baslama), (await isi(once))!.iyi], [ilk, 0], 'sayım başı kaydırmaz');
+    await o().sahip.sorgu(`INSERT INTO uretim_sayimi (emir_id, is_emri_id, kisi_id, istasyon_id, tur, adet, zaman)
+      SELECT emir_id, is_emri_id, kisi_id, istasyon_id, 'karar_bekliyor', 10, $2::timestamptz - interval '1 minute' FROM uretim_sayimi WHERE is_emri_id = $1 LIMIT 1`, [ie2, sonra]);
+    assert.equal((await isi(sonra))!.iyi, 13, 'terminalin sayısı karar bekleyeni içerir; önceki vardiyanınki bu vardiyada yapılmış görünmez');
     const bekleyen = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira DESC LIMIT 1', [id]))!.id;
     assert.equal(terminalVardiyaCevabi.parse((await vardiya(ist, once, bekleyen)).govde).is, null);
   });

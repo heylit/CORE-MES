@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { AlanGovdesi } from '#paylasilan/sozlesme/markalama.ts';
 import {
-  alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, hurdaNedeniHatasi, revizyonAnahtari, isoHafta, kapsamAnahtari, normalHatasi, olcuHatasi, sablonHatasi, sablonCakismasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec,
-  adetMetni, aralikKesintiliMi, sevkSuzgecindenGecer,
+  alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, hurdaOnSecimi, tanimAdimi, yalnizSeriKarari, revizyonAnahtari, isoHafta, kapsamAnahtari, normalHatasi, olcuHatasi, sablonHatasi, sablonCakismasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec,
+  adetMetni, aralikKesintiliMi, sevkSuzgecindenGecer, asimNotu, hataliNedeniHatasi, HATALI_NEDEN_GEREKLI, numaraDegistiHatasi, seriAsimi, seriSiniri, yenidenYazimHatasi,
 } from './kurallar.ts';
 import type { SablonAdayi, TanimAdayi } from './kurallar.ts';
 
@@ -12,6 +12,46 @@ const alan = (a: Partial<AlanGovdesi> = {}): AlanGovdesi => ({
 });
 
 describe('markalama kuralları', () => {
+  test('MRK-17: seri sayısı gelen parçayla ve emrin adediyle sınırlıdır; hatalı da gelen parçayı tüketir', () => {
+    const d = (g: Partial<Parameters<typeof seriSiniri>[0]>) => seriSiniri({ hedef: 10, giren: 10, ilkAdim: true, onayBekleyen: 0, verilen: 0, iyi: 0, ...g });
+    const tablo: [string, Partial<Parameters<typeof seriSiniri>[0]>, kalan: number, iyi: RegExp | null, hatali: RegExp | null][] = [
+      ['ilk adım, son parça', { verilen: 9, iyi: 9 }, 1, null, null],
+      ['ilk adım, emrin adedi doldu', { verilen: 10, iyi: 10 }, 0, /^Emrin adedi 10, 10 numara verildi\.$/, /Emrin adedi 10/],
+      ['hatalı da parça tüketir', { verilen: 10, iyi: 9 }, 0, /10 numara verildi/, /10 numara verildi/],
+      ['önceki adım hiç saymadı', { ilkAdim: false, giren: 0 }, 0, /^Önceki adımdan 0 parça geldi, 0 numara verildi\.$/, /0 parça geldi/],
+      ['ilk parça kararı bekliyor', { ilkAdim: false, giren: 0, onayBekleyen: 1 }, 0, /İlk parça onayı bekleyen 1 adet var\.$/, /onayı bekleyen 1/],
+      ['önceki adım fazla üretti', { ilkAdim: false, giren: 12, verilen: 10, iyi: 10 }, 0, /^Emrin adedi 10, 10 sağlam numara verildi\.$/, null],
+      ['dal adımının hedefi çarpanlı', { ilkAdim: false, hedef: 20, giren: 20, verilen: 10, iyi: 10 }, 10, null, null],
+      ['gelen sonradan düştü', { ilkAdim: false, giren: 4, verilen: 5, iyi: 5 }, -1, /4 parça geldi, 5 numara/, /4 parça geldi/],
+      ['emirde operasyon yok: gelen bilinmez', { giren: null, verilen: 9, iyi: 9 }, 1, null, null],
+      ['emirde operasyon yok, adet doldu', { giren: null, verilen: 10, iyi: 10 }, 0, /10 sağlam numara/, null],
+    ];
+    for (const [ad, g, kalan, iyi, hatali] of tablo) {
+      const x = d(g);
+      assert.equal(x.kalan, kalan, ad);
+      for (const [sonuc, beklenen] of [['iyi', iyi], ['hatali', hatali]] as const) {
+        const ileti = seriAsimi(x, sonuc);
+        if (beklenen === null) assert.equal(ileti, null, `${ad} (${sonuc})`); else assert.match(ileti ?? '', beklenen, `${ad} (${sonuc})`);
+      }
+    }
+    assert.equal(asimNotu(d({ giren: null, verilen: 10 }), 'Fazla üretildi'), 'Sınır aşıldı (emir 10, gelen bilinmiyor, verilen 10): Fazla üretildi');
+  });
+
+  test('MRK-23: yeniden yazım hurdayla birlikte girilmez; parçadaki numara sıradaki numara olmalıdır', () => {
+    assert.equal(yenidenYazimHatasi('iyi', {}), null);
+    assert.equal(yenidenYazimHatasi('hatali', null), null);
+    assert.match(yenidenYazimHatasi('hatali', {}) ?? '', /ikisi birlikte girilmez/);
+    assert.equal(numaraDegistiHatasi('ORN-5', 'ORN-5'), null);
+    assert.equal(numaraDegistiHatasi('ORN-5', 'ORN-6'), 'Sıradaki numara değişti: parçada ORN-5, şimdi ORN-6. Numara verilmedi; vazgeçin ve parçayı ORN-6 numarasıyla yeniden yazın.');
+  });
+
+  test('MRK-18: hatalı markalama hurda nedeni ister, sağlam numara neden taşımaz', () => {
+    assert.equal(hataliNedeniHatasi('hatali', null), HATALI_NEDEN_GEREKLI);
+    assert.equal(hataliNedeniHatasi('hatali', 9), null);
+    assert.equal(hataliNedeniHatasi('iyi', null), null);
+    assert.match(hataliNedeniHatasi('iyi', 9) ?? '', /nedeni verilmez/);
+  });
+
   test('MRK-01: geçerli şablon kabul edilir; parça kodu, tek sıra ve kapsam parçası zorunlu', () => {
     assert.equal(sablonHatasi('{PARCA}-{YY}{WW}-{SEQ:5}', 'malzeme'), null);
     assert.equal(sablonHatasi('{PARCA}-{EMIR}-{SEQ}', 'emir'), null);
@@ -60,11 +100,34 @@ describe('markalama kuralları', () => {
     for (const k of ['red', 'rework', 'kabul', 'hurda'] as const) assert.equal(durumGecisi('hurda', k), null);
   });
 
-  test('MRK-05: hurda nedeni yalnız hurdada ve orada zorunlu', () => {
-    assert.equal(hurdaNedeniHatasi('hurda', 3), null);
-    assert.equal(hurdaNedeniHatasi('red', null), null);
-    assert.match(hurdaNedeniHatasi('hurda', null) ?? '', /neden/);
-    assert.match(hurdaNedeniHatasi('red', 3) ?? '', /yalnız hurda/);
+  test('MRK-19: sayılmış mı sorusunda yalnız sayılardan kesin çıkan hâl önerilir; bağsız hurda varken öneri yok', () => {
+    const sec = (saglam: number | null, kalan: number | null, bagsizHurda = 0) => hurdaOnSecimi({ saglam, kalan, bagsizHurda });
+    assert.deepEqual([sec(null, 5), sec(0, 5), sec(0, 0)], ['sayilmadi', 'sayilmadi', 'sayilmadi']);
+    assert.deepEqual([sec(3, 0), sec(3, -1)], ['saglam', 'saglam']);
+    assert.deepEqual([sec(3, 2), sec(3, null)], [null, null]);
+    assert.deepEqual([sec(0, 0, 1), sec(3, 0, 1)], [null, null]);
+  });
+
+  test('MRK-20: tanımın emirdeki operasyonu kimliğiyle bulunur; numara yalnız kimlik yokken', () => {
+    const adimlar = [{ opNo: 20, operasyonId: 7 }, { opNo: 30, operasyonId: 8 }, { opNo: 40, operasyonId: null }];
+    assert.equal(tanimAdimi(adimlar, { opNo: 30, operasyonId: 7 })?.opNo, 20);
+    assert.equal(tanimAdimi(adimlar, { opNo: 30, operasyonId: 99 }), null, 'numara başka operasyonun');
+    assert.equal(tanimAdimi(adimlar, { opNo: 30, operasyonId: null })?.opNo, 30);
+    assert.equal(tanimAdimi(adimlar, { opNo: 40, operasyonId: 99 })?.opNo, 40);
+  });
+
+  test('MRK-21: yalnız seri kaydı ancak hiçbir operasyona yazılamıyorsa; bağsız hurda, istasyonsuz ve onay bekleyen operasyon açmaz', () => {
+    const adim = { kilit: null as string | null, smartes: false, istasyonsuz: false, bagsizHurda: 0, kararBekleyen: 0 };
+    const kilitli = { ...adim, kilit: 'Deneme' };
+    const karar = (kapali: 'emir-kapali' | null, ...adimlar: (typeof adim)[]) => yalnizSeriKarari({ kapali, adimlar });
+    assert.deepEqual(karar(null, adim, kilitli), { karar: 'dene' });
+    assert.deepEqual(karar('emir-kapali', adim), { karar: 'acik', neden: 'emir-kapali' });
+    assert.deepEqual(karar('emir-kapali', { ...adim, bagsizHurda: 1 }), { karar: 'acik', neden: 'emir-kapali' });
+    assert.deepEqual(karar(null, { ...adim, bagsizHurda: 1 }), { karar: 'kapali' });
+    assert.deepEqual(karar(null, kilitli), { karar: 'acik', neden: 'kilitli' });
+    assert.deepEqual(karar(null, kilitli, { ...kilitli, smartes: true }), { karar: 'acik', neden: 'smartes' });
+    assert.deepEqual(karar(null, { ...kilitli, istasyonsuz: true }), { karar: 'kapali' });
+    assert.deepEqual(karar(null, { ...adim, kararBekleyen: 2 }), { karar: 'kapali' });
   });
 
   test('MRK-12: işaretlenen yerin yüzey yönü sıfır olamaz; yeri olmayan marka denetlenmez', () => {

@@ -15,8 +15,8 @@ const rapor = {
     ],
     eksikler: [{ isEmriId: 5, emirId: 3, emirNo: 'ORN-UE-0003', parca: 'ORN-Gelecek parça', opNo: 20, opAd: 'CNC Freze', kaynak: 'ORN-M1', hedef: 60, yapilan: 40 }],
   },
-  oncekiOzet: { hafta: '2030-W01', tamamlanan: 3, zamaninda: 1, saglam: 90, hurda: 1, geciken: null, hedef: 100, yapilan: 95 },
-  ozet: { tamamlanan: 2, zamaninda: 0.5, terminiYok: 0, saglam: 110, hurda: 4, bitenAdim: 9, geciken: null, nedensiz: null },
+  oncekiOzet: { hafta: '2030-W01', tamamlanan: 3, zamaninda: 1, saglam: 90, hurda: { hurda: 1, sayilan: 100, oran: 0.01 }, geciken: null, hedef: 100, yapilan: 95 },
+  ozet: { tamamlanan: 2, zamaninda: 0.5, terminiYok: 0, saglam: 110, hurda: { hurda: 6, sayilan: 240, oran: 0.025 }, bitenAdim: 9, geciken: null, nedensiz: null },
   tamamlananlar: [
     { emirId: 1, emirNo: 'ORN-UE-0001', parca: `ORN-${'Uzun parça adı '.repeat(5)}son`, adet: 100, saglam: 98, hurda: 2, termin: '2030-01-09', bitis: '2030-01-09', sapma: 0 },
     { emirId: 2, emirNo: 'ORN-UE-0002', parca: 'ORN-Kısa', adet: 14, saglam: 12, hurda: 2, termin: '2030-01-08', bitis: '2030-01-10', sapma: 2 },

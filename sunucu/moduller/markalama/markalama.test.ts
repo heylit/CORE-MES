@@ -14,7 +14,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { kayitAramaKaynaklari, markalamaEcoKapisiKaydet, markalamaOperasyonCozucusu, parcaninMarkalamaTanimlari } from './disari.ts';
 import type { MarkalamaEcoKapisiGirdisi } from './disari.ts';
 
@@ -142,7 +142,13 @@ describe('markalama (gerçek PostgreSQL)', () => {
   async function markala(ad: string, tanimId: number, uretimEmriId: number, sonuc = 'iyi', kimlik?: string): Promise<Cevap<MarkalamaBirimi>> {
     // 2036 a: seri yalnız markalama istasyonunda verilir; testler son kurulan markalama istasyonunu kullanır.
     const ist = await o().sahip.tek<{ id: number }>("SELECT id FROM istasyon WHERE tip = 'markalama' AND aktif ORDER BY id DESC LIMIT 1");
-    return istek<MarkalamaBirimi>(ad, 'POST', '/markalama/birimler/markala', { tanimId, uretimEmriId, istasyonId: ist?.id ?? null, sonuc }, kimlik);
+    const neden = sonuc === 'hatali' ? await o().vt.tek<{ id: number }>('SELECT id FROM hurda_nedeni WHERE aktif ORDER BY id LIMIT 1') : null;
+    return istek<MarkalamaBirimi>(ad, 'POST', '/markalama/birimler/markala', { tanimId, uretimEmriId, istasyonId: ist?.id ?? null, sonuc, hurdaNedeniId: neden?.id ?? null }, kimlik);
+  }
+
+  // Hatalı markalama emrin hurdasına yazılır; operasyon terminalde başlatılmış olmalıdır.
+  async function baslat(emirId: number): Promise<void> {
+    await o().vt.tx(async (db) => { await emirBaslat(db, (await kullaniciYukle(db, yoneticiId))!, emirId); });
   }
 
   before(async () => {
@@ -189,6 +195,7 @@ describe('markalama (gerçek PostgreSQL)', () => {
     assert.equal((await istek('gercek-gorevli', 'POST', '/markalama/birimler/dogrula', { tanimId: t.id, seriNo: b.govde.seriNo })).durum, 200);
     const durum = await istek('gercek-gorevli', 'POST', `/markalama/birimler/${b.govde.id}/durum`, { komut: 'red', aciklama: 'deneme', surum: b.govde.surum });
     assert.equal(durum.durum, 403);
+    assert.equal((await istek('kalite', 'POST', '/markalama/birimler/1/yeniden-yazildi', { neden: 'Silik', surum: 1 })).durum, 403, 'yeniden yazım numara verme yetkisidir');
   });
 
   test('MRK-U2: tanım şablonu, adım tekilliği ve sürüm denetlenir; 3B yer saklanır', async () => {
@@ -362,11 +369,14 @@ describe('markalama (gerçek PostgreSQL)', () => {
     const oz = emirOzetiCevabi.parse((await istek('kalite', 'GET', `/markalama/emirler/${emir}/ozet?tanimId=${t2.id}`)).govde);
     assert.deepEqual(oz.sayilar, { saglam: 1, red: 0, rework: 0, hurda: 0 });
     assert.equal((await istek('kalite', 'GET', '/markalama/emirler/2147483647/ozet')).durum, 404);
-    const neden = await o().vt.tek<{ id: number; kod: string; ad: string }>('SELECT id, kod, ad FROM hurda_nedeni ORDER BY id LIMIT 1');
-    const h = await istek<MarkalamaBirimi>('kalite', 'POST', `/markalama/birimler/${a.id}/durum`, { komut: 'hurda', hurdaNedeniId: neden!.id, surum: a.surum });
+    const neden = await o().vt.tek<{ id: number; kod: string; ad: string }>('SELECT id, kod, ad FROM hurda_nedeni WHERE aktif ORDER BY id LIMIT 1');
+    const isEmriId = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [emir]))!.id;
+    const h = await istek<MarkalamaBirimi>('yonetici', 'POST', `/markalama/birimler/${a.id}/hurda`, {
+      hurdaNedeniId: neden!.id, surum: a.surum, hurda: { yol: 'sayilmadi', isEmriId, operatorId: yoneticiId, gorulen: { saglam: null, hurda: null }, lotlar: [], onaylanan: [] },
+    });
     assert.equal(h.durum, 200, JSON.stringify(h.govde));
     const ayr = birimAyrintisiCevabi.parse((await istek('kalite', 'GET', `/markalama/birimler/${a.id}`)).govde);
-    assert.deepEqual(ayr.olaylar.map((x) => x.kisiAd), ['Deneme operator', 'Deneme kalite']);
+    assert.deepEqual(ayr.olaylar.map((x) => x.kisiAd), ['Deneme operator', 'Deneme Yönetici']);
     assert.equal(ayr.olaylar[1]?.hurdaNedeni, `${neden!.kod} · ${neden!.ad}`);
   });
 
@@ -455,6 +465,7 @@ describe('markalama (gerçek PostgreSQL)', () => {
     assert.equal(a.durum, 200, JSON.stringify(a.govde));
     const tekrar = await markala('operator', t.id, emir, 'iyi', kimlik);
     assert.equal(tekrar.govde.seriNo, a.govde.seriNo, 'aynı istek kimliği ilk cevabı döner');
+    await baslat(emir);
     const b = await markala('operator', t.id, emir, 'hatali');
     const c = await markala('operator', t.id, emir);
     assert.deepEqual([a, b, c].map((x) => birimSemasi.parse(x.govde).seriNo), [`${kod}-00001`, `${kod}-00002`, `${kod}-00003`]);
@@ -473,6 +484,7 @@ describe('markalama (gerçek PostgreSQL)', () => {
     const t = await tanimAc(m);
     const emir = await emirAc(m);
     const iyi = (await markala('operator', t.id, emir)).govde;
+    await baslat(emir);
     const hurda = (await markala('operator', t.id, emir, 'hatali')).govde;
     const d = await istek<MarkalamaBirimi>('operator', 'POST', '/markalama/birimler/dogrula', { tanimId: t.id, seriNo: iyi.seriNo });
     assert.equal(d.durum, 200, JSON.stringify(d.govde));
@@ -486,7 +498,7 @@ describe('markalama (gerçek PostgreSQL)', () => {
     assert.ok(ayr.emirNo, 'emir no okunur ad olarak gelir');
   });
 
-  test('MRK-U5: red, rework, kabul ve hurda geçişi; geçersiz geçiş, eksik neden ve eski sürüm reddedilir', async () => {
+  test('MRK-U5: red, rework ve kabul geçişi; geçersiz geçiş ve eski sürüm reddedilir, hurda bu uçtan girilmez', async () => {
     const m = await malzemeAc();
     const t = await tanimAc(m);
     const emir = await emirAc(m);
@@ -504,19 +516,12 @@ describe('markalama (gerçek PostgreSQL)', () => {
     assert.equal(b.durum, 'rework');
     c = await durum('kabul'); b = c.govde;
     assert.equal(b.durum, 'saglam');
-    assert.equal((await durum('hurda')).durum, 400, 'hurda nedeni zorunlu');
-    assert.equal((await durum('red', { hurdaNedeniId: 1 })).durum, 400, 'neden yalnız hurdada');
-    const neden = await o().vt.tek<{ id: number }>('SELECT id FROM hurda_nedeni ORDER BY id LIMIT 1');
-    assert.ok(neden, 'göçle gelen hurda nedeni var');
-    c = await durum('hurda', { hurdaNedeniId: neden.id }); b = c.govde;
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    assert.equal((await durum('kabul')).durum, 409, 'hurda son durumdur');
+    assert.equal((await durum('hurda', { hurdaNedeniId: 1 })).durum, 400, 'hurda kendi ucundan');
     const ayr = birimAyrintisiCevabi.parse((await istek('kalite', 'GET', `/markalama/birimler/${b.id}`)).govde);
-    assert.deepEqual(ayr.olaylar.map((x) => x.olay), ['markalandi', 'red', 'rework', 'kabul', 'hurda']);
-    assert.equal(ayr.olaylar[4]?.hurdaNedeniId, neden.id);
+    assert.deepEqual(ayr.olaylar.map((x) => x.olay), ['markalandi', 'red', 'rework', 'kabul']);
     await markala('operator', t.id, emir);
     const oz = emirOzetiCevabi.parse((await istek('kalite', 'GET', `/markalama/emirler/${emir}/ozet`)).govde);
-    assert.deepEqual(oz.sayilar, { saglam: 1, red: 0, rework: 0, hurda: 1 });
+    assert.deepEqual(oz.sayilar, { saglam: 2, red: 0, rework: 0, hurda: 0 });
     const liste = (await istek<{ birimler: MarkalamaBirimi[] }>('kalite', 'GET', `/markalama/birimler?seriNo=${encodeURIComponent(b.seriNo)}`)).govde;
     assert.deepEqual(liste.birimler.map((x) => x.id), [b.id]);
   });

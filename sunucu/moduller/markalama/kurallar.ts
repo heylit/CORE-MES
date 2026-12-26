@@ -1,4 +1,4 @@
-import type { AlanGovdesi, BirimDurumu, DurumKomutu, SayacKapsami } from '#paylasilan/sozlesme/markalama.ts';
+import type { AlanGovdesi, BirimDurumu, DurumKomutu, HurdaYazilmamaNedeni, HurdaYazmaYolu, SayacKapsami, SeriSiniri } from '#paylasilan/sozlesme/markalama.ts';
 
 // MRK-01: şablonun parçaları bilinir, sıra numarası tek kez geçer. Sayaç malzeme başına olduğundan (806 2a) parça kodu
 // zorunludur; emir ya da yıl kapsamında o kapsamın parçası da şablonda olmalıdır, yoksa iki kapsam aynı numarayı üretir.
@@ -119,6 +119,10 @@ export function seriNoUret(sablon: string, b: SeriBaglami, sira: number): string
   });
 }
 
+// MRK-22: aralıktan sonraki numara. Son numara bugünkü şablondan çıkmıyorsa (şablon ya da parça kodu değişmiş) bilinmez, uydurulmaz.
+export const sonrakiSeri = (sablon: string, b: SeriBaglami, sonSira: number, sonSeri: string): string | null =>
+  seriNoUret(sablon, b, sonSira) === sonSeri ? seriNoUret(sablon, b, sonSira + 1) : null;
+
 export function kapsamAnahtari(kapsam: SayacKapsami, uretimEmriId: number, gun: string): string {
   if (kapsam === 'emir') return `E${uretimEmriId}`;
   if (kapsam === 'yil') return `Y${gun.slice(0, 4)}`;
@@ -138,11 +142,32 @@ export function durumGecisi(durum: BirimDurumu, komut: DurumKomutu): BirimDurumu
   return GECISLER[durum][komut] ?? null;
 }
 
-// MRK-05: hurdanın nedeni zorunludur; başka komutta neden yazılmaz.
-export function hurdaNedeniHatasi(komut: DurumKomutu, hurdaNedeniId: number | null): string | null {
-  if (komut === 'hurda' && hurdaNedeniId === null) return 'Hurda için neden seçilmeli.';
-  if (komut !== 'hurda' && hurdaNedeniId !== null) return 'Hurda nedeni yalnız hurda kaydında yazılır.';
-  return null;
+// MRK-19: parçanın o operasyonda sağlam sayılıp sayılmadığı kayıtta yoktur. Yalnız sayılardan kesin çıkan hâl önerilir; seriye bağlanmamış
+// hurda varsa bu parçanınki olabilir, öneri çıkmaz.
+export function hurdaOnSecimi(a: { saglam: number | null; kalan: number | null; bagsizHurda: number }): HurdaYazmaYolu | null {
+  if (a.bagsizHurda > 0) return null;
+  if ((a.saglam ?? 0) === 0) return 'sayilmadi';
+  return a.kalan !== null && a.kalan <= 0 ? 'saglam' : null;
+}
+
+// MRK-20: tanımın emirdeki operasyonu kalıcı kimliğiyle bulunur; numara yalnız ikisinden birinin kimliği yokken karşılaştırılır.
+export function tanimAdimi<T extends { opNo: number; operasyonId: number | null }>(adimlar: readonly T[], tanim: { opNo: number; operasyonId: number | null }): T | null {
+  const kimlikli = tanim.operasyonId === null ? undefined : adimlar.find((a) => a.operasyonId === tanim.operasyonId);
+  return kimlikli ?? adimlar.find((a) => a.opNo === tanim.opNo && (a.operasyonId === null || tanim.operasyonId === null)) ?? null;
+}
+
+// MRK-21: seri kaydı yalnız emrin hiçbir operasyonuna yazılamıyorsa tek başına hurda olur. Açık emirde seriye bağlanmamış hurda varsa
+// ona bağlanır; kapalı emirdeki hurda başka parçanın olabilir, kişi ikisinden birini seçer. İstasyonu seçilince ya da onay verilince
+// yazılabilecek operasyon bu yolu açmaz. dene: önce yazma denenir.
+export type YalnizSeriKarari = { karar: 'kapali' } | { karar: 'acik'; neden: HurdaYazilmamaNedeni } | { karar: 'dene' };
+export function yalnizSeriKarari(e: {
+  kapali: HurdaYazilmamaNedeni | null; adimlar: readonly { kilit: string | null; smartes: boolean; istasyonsuz: boolean; bagsizHurda: number; kararBekleyen: number }[];
+}): YalnizSeriKarari {
+  if (e.kapali !== null) return { karar: 'acik', neden: e.kapali };
+  if (e.adimlar.some((a) => a.bagsizHurda > 0)) return { karar: 'kapali' };
+  if (e.adimlar.some((a) => a.istasyonsuz || (a.kilit === null && a.kararBekleyen > 0))) return { karar: 'kapali' };
+  if (e.adimlar.some((a) => a.kilit === null)) return { karar: 'dene' };
+  return { karar: 'acik', neden: e.adimlar.some((a) => a.smartes) ? 'smartes' : 'kilitli' };
 }
 
 // MRK-13 (3788): teknik resim revizyon kodu boşluk ve büyük-küçük harf ayırmadan karşılaştırılır ("c" ile "C" aynı revizyondur).
@@ -212,4 +237,36 @@ export const DONEM_GUNLERI: Readonly<Record<'7' | '30' | '90' | 'hepsi', number 
 export function adetMetni(adet: string | null): string | null {
   if (adet === null || !adet.includes('.')) return adet;
   return adet.replace(/0+$/, '').replace(/\.$/, '');
+}
+
+// MRK-17: seri sayısı operasyona giren parçayla ve emrin adediyle sınırlıdır. Hatalı markalanan da giren parçayı tüketir; emrin adedine sayılmaz.
+// hedef: emrin bu operasyondan beklediği adet (dal adımında çarpanlı). Emirde operasyon yoksa giren bilinmez, yalnız emrin adedi sınırdır.
+export function seriSiniri(g: { hedef: number; giren: number | null; ilkAdim: boolean; onayBekleyen: number; verilen: number; iyi: number }): SeriSiniri {
+  const kalan = Math.min(g.hedef - g.iyi, g.giren === null ? Infinity : g.giren - g.verilen);
+  return { emirAdedi: g.hedef, giren: g.giren, ilkAdim: g.ilkAdim, onayBekleyen: g.onayBekleyen, verilen: g.verilen, iyi: g.iyi, kalan };
+}
+
+export function seriAsimi(x: SeriSiniri, sonuc: 'iyi' | 'hatali'): string | null {
+  if (x.giren !== null && x.verilen >= x.giren) {
+    if (x.ilkAdim) return `Emrin adedi ${x.giren}, ${x.verilen} numara verildi.`;
+    const bekleyen = x.onayBekleyen > 0 ? ` İlk parça onayı bekleyen ${x.onayBekleyen} adet var.` : '';
+    return `Önceki adımdan ${x.giren} parça geldi, ${x.verilen} numara verildi.${bekleyen}`;
+  }
+  return sonuc === 'iyi' && x.iyi >= x.emirAdedi ? `Emrin adedi ${x.emirAdedi}, ${x.iyi} sağlam numara verildi.` : null;
+}
+
+// MRK-23: yeniden yazım numarayı sağlam parçaya verir; hatalı sonuçla birlikte gelmez, parçadaki numara sıradaki numara olmalıdır.
+export const yenidenYazimHatasi = (sonuc: 'iyi' | 'hatali', yenidenYazim: object | null): string | null =>
+  sonuc === 'hatali' && yenidenYazim !== null ? 'Parça ya yeniden yazılmıştır ya da hurdadır; ikisi birlikte girilmez.' : null;
+export const numaraDegistiHatasi = (parcadaki: string, siradaki: string): string | null =>
+  parcadaki === siradaki ? null : `Sıradaki numara değişti: parçada ${parcadaki}, şimdi ${siradaki}. Numara verilmedi; vazgeçin ve parçayı ${siradaki} numarasıyla yeniden yazın.`;
+
+export const asimNotu = (x: SeriSiniri, gerekce: string): string =>
+  `Sınır aşıldı (emir ${x.emirAdedi}, gelen ${x.giren ?? 'bilinmiyor'}, verilen ${x.verilen}): ${gerekce}`;
+
+// MRK-18: hatalı markalama hurdadır ve nedensiz hurda olmaz; sağlam numarada neden verilmez.
+export const HATALI_NEDEN_GEREKLI = 'Hurda nedeni seçin; hatalı markalanan parça emrin hurdasına yazılır.';
+export function hataliNedeniHatasi(sonuc: 'iyi' | 'hatali', hurdaNedeniId: number | null): string | null {
+  if (sonuc === 'hatali') return hurdaNedeniId === null ? HATALI_NEDEN_GEREKLI : null;
+  return hurdaNedeniId === null ? null : 'Sağlam numarada hurda nedeni verilmez.';
 }

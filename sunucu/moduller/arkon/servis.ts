@@ -42,7 +42,7 @@ import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, 
 import { basladigiGunTakvimi, basladigiGunTakvimleri, calismaTakvimi, calismaTakvimleri, takvimGunleri, vardiyaMatrisi, vardiyaTanimlari } from '../vardiya/disari.ts';
 import { genelIzinTuru, izinliKisiler, kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni } from '../ik/disari.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
-import { ekipCagrisiBildir } from '../bildirim/disari.ts';
+import { cagriEkibindeMi, ekipCagrisiBildir } from '../bildirim/disari.ts';
 import { kayitlaraBagliBelgeler, yayindakiBelgeDosyasi, yayindakiBelgeler, yayindaOzetMi } from '../belge-merkezi/disari.ts';
 import { depoDolulugu, eksikDosyalar as kisininEksikDosyalari, modulDeposuTutamagi } from '../dosya/disari.ts';
 import type { BagSiniri, SaklananTur } from '../dosya/disari.ts';
@@ -61,7 +61,7 @@ import { adimSmartesCalismalari } from '../smartes/disari.ts';
 import { planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz } from '../vardiya/disari.ts';
 import type { ArkonDurusHedefi, PlanliDurusKaydi } from '../vardiya/disari.ts';
 import {
-  ILETILER, ILETI_YENIDEN_YUKLE, cagriBildirimi, cagriIletisi, cagriIletisiMi, belgedenDurusa, durusBelgeKimligi, durusBelgeKimligindenId, durustenBelgeye, iletiBasi, iletiKacirildi, KONUMLU_DEPOLAR, KONUMLU_KAYITLAR, KONUMSUZ, arkonRoluSec, belgeBicimiHatasi, belgeKonumu, kayitBicimiHatasi, durusNedenleriniCevir,
+  ILETILER, ILETI_YENIDEN_YUKLE, cagriBildirimi, cagriIletisi, cagriIletisiMi, belgedenDurusa, durusBelgeKimligi, durusBelgeKimligindenId, durustenBelgeye, iletiBasi, iletiKacirildi, KONUMLU_DEPOLAR, KONUMLU_KAYITLAR, KONUMSUZ, arkonRoluSec, belgeBicimiHatasi, belgeKonumu, kayitBicimiHatasi, durusNedenleriniCevir, cagriAmiriMi, cagriUstlenmesi,
   GERI_ALMA_NEDENI, yenidenAcilanSonuc, sayimiDusenSonuc,
   adimEmirDurumu, emirPaketKimligi, hazirlikEksigi, parcaPaketKimligi, paketParcasi, butunPaketSablonu, parcaYayini, parcaSayimReddi, parcaOlayKarari, emirdenTaslakPaket, isEmriPaketKimligi, isEmrindenTaslakPaket, depoArdiliVar, paketTuru, paketinEmri, paketIsEmri, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI,
   ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinKapali, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
@@ -218,7 +218,7 @@ export async function gondermeKurallari(db: Db, kullanici: Kullanici): Promise<A
 export async function ben(db: Db, kullanici: Kullanici): Promise<ArkonKisi> {
   const rol = await rolGerekli(db, kullanici);
   return {
-    kimlik: String(kullanici.id), ad: kullanici.ad, rol, isMerkezleri: await isMerkeziKodlari(db, kullanici.id),
+    kimlik: String(kullanici.id), ad: kullanici.ad, rol, ...(await cagriAmiri(db, kullanici) ? { cagriAmiri: true } : {}), isMerkezleri: await isMerkeziKodlari(db, kullanici.id),
     istasyon: (await kisiIstasyonlari(db, kullanici.id)).get(kullanici.id) ?? null,
     istasyonlar: (await yetkiliIstasyonKodlari(db, kullanici.id)).get(kullanici.id) ?? [],
     ...(await kisiBayrakliMi(db, kullanici.id) ? {} : { makineler: (await calisabildigiMakineler(db))(kullanici.id) }), aktif: true,
@@ -2655,6 +2655,18 @@ async function cagriIletisiGonder(
   });
 }
 
+// "Çağrıyı aldı" iletisini yalnız sunucu, üstlenme kaydıyla aynı işlemde yayar: terminal reddedilen üstlenmeyi görmez, ad oturumdandır.
+const cagriAmiri = async (db: Db, kullanici: Kullanici): Promise<boolean> =>
+  cagriAmiriMi((await kisilerinRolIslemleri(db, kullanici.id)).get(kullanici.id) ?? [], kullanici.islemler);
+async function cagriUstlen(db: Db, kullanici: Kullanici, govde: Record<string, unknown>, sinir: KapsamSiniri | null, kaynak: string): Promise<void> {
+  const cagriNo = govde['callId'];
+  const u = cagriUstlenmesi(govde, typeof cagriNo === 'string' ? await sorgular.cagriAsamalari(db, cagriNo) : [], await cagriAmiri(db, kullanici));
+  if ('ret' in u) throw cakisma(ILETILER[u.ret]);
+  if (u.ekipSorulur && (u.ekip === null || !await cagriEkibindeMi(db, u.ekip, kullanici.id))) throw yetkiYok(ILETILER.cagriEkibiDegil);
+  if (sinir !== null) await sinir.reddet(kayitKonumu(u.acilis));
+  await sorgular.iletiEkle(db, kaynak, { type: 'call-ack', machine: u.acilis['machine'] ?? null, t0: Number(cagriNo), who: kullanici.ad });
+}
+
 export async function kayitEkle(
   db: Db, kullanici: Kullanici, tur: ArkonKayitTuru, satirlar: readonly Record<string, unknown>[], kaynak: string, gunluk: Gunluk,
 ): Promise<KayitEkleCevabi> {
@@ -2732,6 +2744,7 @@ export async function kayitEkle(
     yazilanlar.push(kayitId);
     yazilanCidler.add(sutunlar.cid);
     const cagri = tur === 'calls' ? cagriBildirimi(govde) : null;
+    if (tur === 'calls' && govde['phase'] === 'ack') await cagriUstlen(db, kullanici, govde, sinir, kaynak);
     if (tur === 'calls' && cagriIletisiMi(govde)) await cagriIletisiGonder(db, kullanici, govde, sinir, kaynak, `satirlar.${sira}.note`);
     if (cagri !== null && await ekipCagrisiBildir(db, { ...cagri, haric: kullanici.id }) === 0) ekler.set(sutunlar.cid, { ...ekler.get(sutunlar.cid), uyari: ILETILER.cagriAlicisiYok });
     // Sayımın kararı kaydedilen gövdeden yeniden kurulur: karar bekleyen kısmı yalnız sunucu yazar (istemcinin alanı `kayitGovdesi`nde atılır).
@@ -3095,6 +3108,8 @@ export async function iletiGonder(db: Db, kullanici: Kullanici, ileti: Record<st
   const rol = await rolGerekli(db, kullanici);
   iletiHiziniDenetle(kullanici.id);
   if (sunucuIletisiMi(ileti)) throw dogrulama(ILETILER.sunucuIletisi, 'ileti.type');
+  // Güncellemeden önce açık kalan sekme "çağrıyı aldı" iletisini kendisi de yollar; hata görmesin diye kabul edilir, yayılmaz (cagriUstlen yayar).
+  if (ileti['type'] === 'call-ack') return;
   const ret = iletiReddi(ileti, rol);
   if (ret === 'iletiRolu') throw yetkiYok(ILETILER.iletiRolu);
   if (ret !== null) throw dogrulama(ILETILER[ret], 'ileti.type');

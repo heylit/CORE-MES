@@ -140,7 +140,7 @@ async function makineBolumu(db: Db, kullanici: Kullanici, g: {
         }),
       };
     }),
-    oee: { tesis: oee?.tesis ?? bos, makineler: (oee?.makineler ?? []).filter((m) => gorunen.has(m.makineId)) },
+    oee: { tesis: oee?.tesis ?? bos, vardiyasiz: oee?.vardiyasiz ?? 0, makineler: (oee?.makineler ?? []).filter((m) => gorunen.has(m.makineId)) },
     cagrilar: acikCagrilar(cagriKayitlari, g.yerler, g.simdi),
     plansizDuruslar: await plansizDuruslar(db, [...g.yerler.istasyonMakineleri.keys()], g.tarih, g.simdi),
   };

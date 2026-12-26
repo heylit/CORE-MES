@@ -5,8 +5,11 @@ import { HUCRE_TURLERI, TOPLAM_TURLERI, type HucreTuru, type TelafiKipi, type To
 import type { UretimGirisiKontrolGirdisi, UretimGirisiSecimi } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { elleAsimIletisi, ELLE_HURDA_NEDENI, elleDuzeltmeIhlali } from './elle-hareket-kurallar.ts';
 import { duzeltmeHazirla, duzeltmeUygula, duzeltmeYaz, elleGirdiDenetle, elleHareketYaz, girenAsimlari, ilkParcaBekliyor, netDenetle } from './elle-hareket.ts';
+import { hurdaTabaniniKoru } from './hurda-tabani.ts';
+import { hammaddeOnceSorusu } from './hammadde-once.ts';
 import { adimaGiren, dogrudanAltPartiler, emirdenGiren, fasonaGidenleKoru, fasonOzeti, oncekiAdim } from './is-emri-servis.ts';
 import { adimTuketimi, fasonMu, IS_EMRI_YOK, KAPANIS_KILITLI, karantinaGkkFasonu, kontrolAdimiMi, UST_KAYIT_ISLEM } from './kurallar.ts';
+import { elleEngelIzleri, elleEngelleriyle } from './kural-gecisi.ts';
 import * as servis from './servis.ts';
 import { smartesYazariyla } from './smartes-kaynagi.ts';
 import * as s from './sorgular.ts';
@@ -129,7 +132,7 @@ async function emriYaz(db: Db, kullanici: Kullanici, emirId: number, degisen: re
   const once = await girenAsimlari(db, emirId, await s.isEmirleriGetir(db, [emirId]));
   // SmartES'e göre fark, sayım yazılmadan önceki toplamdan hesaplanır.
   for (const d of degisen) if (d.telafi !== null) await adiyla(d.adim, () => bag.telafiYaz({ isEmriId: d.adim.id, fark: d.fark, kip: d.telafi!.kip, neden: g.neden!, kisiId: kullanici.id, emirBitti: d.telafi!.emirBitti }));
-  await fasonaGidenleKoru(db, emirId, async () => {
+  await hurdaTabaniniKoru(db, emirId, () => fasonaGidenleKoru(db, emirId, async () => {
     const dusen: DusulenKayit[] = [];
     for (const d of [...degisen].reverse()) {
       const f = d.fason;
@@ -167,7 +170,7 @@ async function emriYaz(db: Db, kullanici: Kullanici, emirId: number, degisen: re
       }
       if (artan.saglam + artan.hurda > 0) await adiyla(d.adim, () => (d.telafi !== null ? telafiEkle : ekle)(db, kullanici, emirId, d, artan, g, sonuc));
     }
-  });
+  }));
   await netDenetle(db, emirId, degisen.map((d) => d.adim.id), once);
   sonuc.yazilan += degisen.reduce((n, d) => n + degisenHucreler(d), 0);
 }
@@ -277,12 +280,15 @@ async function tasi(
   const hurdaNedeniId = tur === 'hurda' ? g.hurdaNedeniId : null;
   const giris = { saglam: tur === 'saglam' ? adet : 0, hurda: tur === 'hurda' ? adet : 0, hurdaNedeniId, operatorId: g.operatorId!, baslangic: null, bitis: g.tarih };
   await servis.kapsaminda(db, kullanici.id, istasyonId);
-  const { zaman } = await elleGirdiDenetle(db, giris);
+  const { zaman, ureten } = await elleGirdiDenetle(db, giris);
   const an = new Date(zaman.sayim).toISOString();
   const kararBekliyor = tur === 'saglam' && await ilkParcaBekliyor(db, emirId, d.adim);
   if (kararBekliyor && d.yolu === 'duzeltme') throw cakisma(d.telafi !== null ? TOPLAM_TELAFI_ILK_PARCA : TOPLAM_ILK_PARCA);
   // SmartES'in saydığı operasyonun başlangıcı SmartES'ten gelir.
   const oneCekilen = d.telafi !== null ? null : await s.baslamayiOneCek(db, emirId, d.adim.id, an);
+  // SmartES telafisi seçilen günde değil, SmartES'in saydığı işte durur: hammadde sorusu yoktur.
+  const urunId = d.telafi === null ? (await s.ustEmirBul(db, emirId))!.malzemeNo : null;
+  const hammaddeyiSor = urunId === null ? null : await hammaddeOnceSorusu(db, { id: emirId, urunId }, giris);
   for (const p of paylar) {
     const satir = { emirId, isEmriId: d.adim.id, istasyonId, kisiId: giris.operatorId, makineId: d.adim.makineId, refakatPartisiId: p.refakatPartisiId };
     const uyari = await telafiKapsami(db, d, () => duzeltmeYaz(db, satir, tur, p.adet, hurdaNedeniId, an, { kararBekliyor, telafi: d.telafi !== null }));
@@ -292,4 +298,9 @@ async function tasi(
     uretimEmriId: emirId, isEmriId: d.adim.id, tur: 'uretim', baslangic: null, bitis: null, saglamAdet: giris.saglam, hurdaAdet: giris.hurda, hurdaNedeniId,
     operatorId: giris.operatorId, makineId: d.adim.makineId, neden: g.neden, duzeltilenId: null, girenId: kullanici.id, bitisGun: g.tarih, kayitAni: an, oneCekilen,
   }));
+  if (hammaddeyiSor === null) return;
+  // Bağlam yalnız soruyu sarar: düzeltmenin yazması elle girişin öteki geçişlerini almaz.
+  const { engeller } = await elleEngelleriyle(db, hammaddeyiSor);
+  await elleEngelIzleri(db, engeller, { uretimEmriId: emirId, isEmriId: d.adim.id, girenId: kullanici.id, ureten: ureten.ad });
+  sonuc.engeller.push(...engeller.map((e) => ({ isEmriId: d.adim.id, metin: `OP ${String(d.adim.opNo)}: ${e.metin}` })));
 }
