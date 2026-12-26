@@ -2610,7 +2610,7 @@ async function degisiklikOnerisiKarari(db: Db, k: Kullanici, eski: Talep, o: s.S
   if (o.yeniTutar !== null && (tutar.sonra === null || tutar.sonra > Number(o.yeniTutar) + 0.005)) throw gecersiz(DEGISIKLIK_ILETILERI.oneriTutarAsti);
   const vekaletSecimi = (asanlar: readonly ButceSinirSatiri[]) =>
     vekaletleKarar(db, k, { kararVeren: o.onerenKisiId, talepEdenler, sonuc: 'onay', tutar: async () => tutar.sonra, denetim: true, asanlar });
-  const v = vekaletli ? await vekaletSecimi([]) : null;
+  let v = vekaletli ? await vekaletSecimi([]) : null;
   if (!vekaletli && await sistemAyariOku(db, 'satin-alma.onay-kademesi')) {
     const kademe = onayKademesiReddi(true, 'onay', tutar.sonra, await s.onayLimitleri(db), await kisininRolleri(db, k.id), k.id);
     if (kademe !== null) throw yetkiYok(kademe);
@@ -2619,7 +2619,7 @@ async function degisiklikOnerisiKarari(db: Db, k: Kullanici, eski: Talep, o: s.S
   const cikis = await degisikligiUygula(db, k, guncel, kayit.yazim, plan, tutar, {
     sonuc: 'onaylandi', yapanKisiId: o.onerenKisiId, onaylayanKisiId: k.id, dortGozsuz: v === null ? sonuc === 'dortGozsuz' : v.dortGozsuz, oneriZamani: o.zaman,
     kararNotu: g.notlar, vekaletId: v?.vekaletId ?? null,
-    butce: async (sinir) => (vekaletli || await asimiVekaletleMi(db, k, sinir.asanlar) ? vekaletSecimi(sinir.asanlar) : kendiButceKarari(db, k)(sinir)),
+    butce: async (sinir) => (vekaletli || await asimiVekaletleMi(db, k, sinir.asanlar) ? (v = await vekaletSecimi(sinir.asanlar)) : kendiButceKarari(db, k)(sinir)),
   }, izYaz);
   await kapat(v);
   await oneriSonucunuBildir(db, k, eski, { ne: 'sipariş değişikliği', anahtar: 'siparis-degisikligi', sonuc: 'onay', onerenKisiId: o.onerenKisiId, neden: null });

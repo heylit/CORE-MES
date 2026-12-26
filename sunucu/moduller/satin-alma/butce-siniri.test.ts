@@ -106,7 +106,9 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
   // Onaylı yıl bütçesi doğrudan yazılır; giriş ve onay kuralları finansın testindedir. Yeni sürüm öncekinin yerine geçer.
   async function butce(hucreler: [birimNo: number | null, kalem: string, tutar: number][], y = yil): Promise<number> {
     const { id, no } = (await ortam!.sahip.tek<{ id: number; no: number }>(
-      `INSERT INTO finans_yil_butcesi (yil, surum_no, hazirlayan_id) VALUES ($1, (SELECT coalesce(max(surum_no), 0) + 1 FROM finans_yil_butcesi WHERE yil = $1), $2) RETURNING id, surum_no AS no`, [y, kisi.muhasebe!]))!;
+      `INSERT INTO finans_yil_butcesi (yil, surum_no, hazirlayan_id, onceki_id, baslangic_ayi)
+       SELECT $1, coalesce(max(surum_no), 0) + 1, $2, (array_agg(id ORDER BY surum_no DESC))[1], CASE WHEN count(*) > 0 THEN 1 END FROM finans_yil_butcesi WHERE yil = $1
+       RETURNING id, surum_no AS no`, [y, kisi.muhasebe!]))!;
     for (const [birimNo, kalem_, tutar] of hucreler) await s('INSERT INTO finans_yil_butcesi_satiri (butce_id, birim_no, kalem, ay, tutar, yazan_id) VALUES ($1, $2, $3, 1, $4, $5)', [id, birimNo, kalem_, tutar, kisi.muhasebe!]);
     for (const [islem, k] of [['gonder', kisi.muhasebe!], ['onayla', kisi.genelmudur!]] as const) await s('INSERT INTO finans_yil_butcesi_olayi (butce_id, islem, kisi_id) VALUES ($1, $2, $3)', [id, islem, k]);
     return no;
@@ -171,6 +173,9 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
     'SELECT islem, durum, butce::text AS butce, kalan::text AS kalan, artis::text AS artis FROM satin_alma_onay_butcesi WHERE talep_id = $1 ORDER BY id', [a.t.id]);
   const uretim = (): number => birimler['Deneme Üretim']!;
 
+  // Kapanan onay görevinin vekaleten kişisi; onaylayanların hepsinde aynı olmalı.
+  const gorevVereni = async (a: Alim, ek: 'siparis' | 'siparis-degisikligi') => (await ortam!.sahip.sorgu<{ veren: number | null }>(
+    "SELECT DISTINCT karar_vekaleten_kisi_id AS veren FROM bildirim_kaydi WHERE tur = 'satin-alma.talep-onay-bekliyor' AND right(tekil_anahtar, length($1)) = $1 AND karar_sonucu = 'onaylandi'", [`${a.t.id}:${ek}`])).map((x) => x.veren);
   afterEach(async () => { await alimlariKapat(); await vekaletleriBitir(); });
 
   test('onaylı yıl bütçesi yokken onay değişmez, dayanak yazılmaz', async () => {
@@ -453,6 +458,7 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
       await vekaletVer(kisi.genelmudur!, kisi[vekil]!);
       tamam(await oneriKarari(c[vekil], a));
       assert.equal(await dayanakVereni(a), kisi.genelmudur);
+      assert.deepEqual(await gorevVereni(a, 'siparis'), [kisi.genelmudur]);
       await vekaletleriBitir();
       if (vekil === 'vekil') await vekaletVer(kisi.mudur!, kisi.vekil!);
       tamam(await siparisDegistir(a, '102'));
@@ -461,6 +467,7 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
       tamam(await oneriKarari(c[vekil], a));
       assert.equal(await dayanakVereni(a), kisi.genelmudur);
       assert.equal((await dayanak(a)).at(-1)!.islem, 'degisiklik');
+      assert.deepEqual(await gorevVereni(a, 'siparis-degisikligi'), [kisi.genelmudur]);
       await vekaletleriBitir();
       await alimlariKapat();
     }
