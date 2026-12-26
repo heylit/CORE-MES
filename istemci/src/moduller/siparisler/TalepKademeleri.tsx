@@ -371,7 +371,9 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
   const fiyatsiz = fiyatli ? fiyatsizSayisi(d) : 0;
   const tutarlar = d.satirlar.map(kalemTutari);
   const projeAdi = (deger: string) => (deger === 'yeni' ? 'Ayrı yeni proje' : projeler.find((p) => p.deger === deger)?.baslik ?? '—');
-  const { toplam, iskontolu } = teklifOzeti(d.satirlar, d.iskontoOrani, d.kdvOrani);
+  const { toplam, iskontolu } = teklifOzeti(
+    d.satirlar.map((s) => ({ ...s, katsayi: satisBirimiListesi.find((b) => b.id === s.siparisBirimiId)?.katsayi })), d.iskontoOrani, d.kdvOrani,
+  );
   const pb = d.paraBirimi.trim().toUpperCase();
   const degisen = verilmis ? degisenler(ilk, d) : [];
   const sonNo = String(teklif?.sonSurumNo ?? '');
