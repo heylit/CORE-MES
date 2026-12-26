@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { derle, girdiKur, planOku, plandanBitenler } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
 import { calismaOku } from '../durum.ts';
+import type { FirmaYazisi } from './kurallar.ts';
 import {
   acilisAni,
-  firmaYazilari, adimBaglari, baslamaSaatleri, adimBeklemesi, aralikYuku, bagimlilik, okUcu, okYolu, aramaUyar, darbogaz, emirGunleri, enCokBekleyen, tezgahGunundeMi, durumYazisi, ilkBosluk, matrisSirasi, modelKur, olcekKomsusu, onizlemeBitisi, satirKimligi, sayim, sorunlular, sureYaz,
+  firmaSatiri, firmaYazilari, adimBaglari, baslamaSaatleri, adimBeklemesi, aralikYuku, bagimlilik, okUcu, okYolu, aramaUyar, darbogaz, emirGunleri, enCokBekleyen, tezgahGunundeMi, durumYazisi, ilkBosluk, matrisSirasi, modelKur, olcekKomsusu, onizlemeBitisi, satirKimligi, sayim, sorunlular, sureYaz,
   acigaOtur, agacAdimBasligi, agacNotlari, emirNotlari, sonDurumYazisi, SON_DURUM_KISA, kolNotlari, durusOkunmadi, DURUS_OKUNMADI, durdurmaBekleyenler, durusYazisi, ekMesaiYazisi, mesaiButcesi, operatorSorunu, uygunOperatorler, vardiyaAdi, planliDurusYazisi, hucreler3B, suAndakiDurus, onayliGecSayisi, yeriDegisti, tasimaSaati, tasinabilir, turAdaylari, yukSinifi, yukYuzdesi, SAAT_ENI, YAKIN_EN_AZ, YAKIN_EN_COK, sigdirma, surguDegeri, surgudenEn, yakinOlcegi, yakinSinirla, ustBeklemeleri, ustEmirNotu, type AdimBeklemesi, type KokpitEmri, type KokpitIsi, type KokpitModeli,
 } from './kurallar.ts';
 
@@ -512,9 +513,11 @@ describe('Kokpit firma tarihi yazısı (3330-3c)', () => {
   const id = `${s.id}.30`;
   const yer = (fasonSiparis?: unknown): unknown => ({ orders: [], opStatus: {}, opYer: { [`${s.id}|root|3`]: { fasonId: '5', terminGun: 2, stationId: null, setup: null, cycle: null, ...(fasonSiparis ? { fasonSiparis } : {}) } } });
 
+  const an = (t: string): number => (Date.parse(t) - Date.parse(c.D.meta!.baslangic!.slice(0, 10))) / 3_600_000 + 8;
+
   it('tarih ve sipariş numarası yazar; numara gelmediyse yalnız tarih; sipariş yoksa adım haritada yoktur', () => {
-    expect(firmaYazilari(c, yer({ tarih: '2026-11-24', siparisNo: 'ORN-SA-7' }), '2026-11-20')).toEqual({ [id]: { yazi: 'Firma tarihi 24.11 · sipariş ORN-SA-7', gecti: false, gun: '24.11' } });
-    expect(firmaYazilari(c, yer({ tarih: '2026-11-24', siparisNo: null }), '2026-11-20')[id]).toEqual({ yazi: 'Firma tarihi 24.11', gecti: false, gun: '24.11' });
+    expect(firmaYazilari(c, yer({ tarih: '2026-11-24', siparisNo: 'ORN-SA-7' }), '2026-11-20')).toEqual({ [id]: { yazi: 'Firma tarihi 24.11 · sipariş ORN-SA-7', gecti: false, gun: '24.11', an: an('2026-11-24'), elle: null } });
+    expect(firmaYazilari(c, yer({ tarih: '2026-11-24', siparisNo: null }), '2026-11-20')[id]).toEqual({ yazi: 'Firma tarihi 24.11', gecti: false, gun: '24.11', an: an('2026-11-24'), elle: null });
     expect(firmaYazilari(c, yer(), '2026-11-20')).toEqual({});
     expect(firmaYazilari(c, null, '2026-11-20')).toEqual({});
   });
@@ -526,13 +529,30 @@ describe('Kokpit firma tarihi yazısı (3330-3c)', () => {
 
   it('elle girilmiş dönüş termini firma tarihinden farklıysa ikisi de yazar; aynı günse yalnız firma tarihi', () => {
     const elle = (gun: string) => ({ ...c, D: { ...c.D, fasonTermin: { [id]: `${gun} 16:00` } } }) as typeof c;
-    expect(firmaYazilari(elle('2026-11-26'), yer({ tarih: '2026-11-24', siparisNo: 'ORN-SA-7' }), '2026-11-20')[id]?.yazi).toBe('Firma 24.11 · elle 26.11, plan firma tarihine göre');
+    expect(firmaYazilari(elle('2026-11-26'), yer({ tarih: '2026-11-24', siparisNo: 'ORN-SA-7' }), '2026-11-20')[id]).toMatchObject({ yazi: 'Firma 24.11 · elle 26.11', elle: { gun: '26.11', an: an('2026-11-26') + 8 } });
     expect(firmaYazilari(elle('2026-11-24'), yer({ tarih: '2026-11-24', siparisNo: 'ORN-SA-7' }), '2026-11-20')[id]?.yazi).toBe('Firma tarihi 24.11 · sipariş ORN-SA-7');
+  });
+
+  it('5186: satır planın neye göre dizildiğini yazar: sipariş günü, o tutmuyorsa elle girilen gün, o da tutmuyorsa fasonun kendi süresi', () => {
+    const f = (elleGun: string | null, gecti = false): FirmaYazisi => ({ yazi: elleGun ? `Firma 24.11 · elle ${elleGun}` : 'Firma tarihi 24.11', gecti, gun: '24.11', an: 100, elle: elleGun ? { gun: elleGun, an: 150 } : null });
+    const satir = (S: number, x: ReturnType<typeof f>, donusGunu = '28.11') => firmaSatiri(x, { S, donusGunu }).yazi;
+    expect(satir(99, f('26.11'), '24.11')).toBe('Firma 24.11 · elle 26.11, plan firma tarihine göre');
+    expect(satir(99.5, f('26.11'))).toBe('Firma 24.11 · elle 26.11 · siparişteki dönüş günü yetişmiyor, plan elle girilen güne göre');
+    expect(satir(149.5, f('26.11'))).toBe('Firma 24.11 · elle 26.11 · siparişteki dönüş günü yetişmiyor, plan fasonun kendi süresine göre');
+    expect(satir(120, f('26.11', true))).toBe('Firma 24.11 · elle 26.11 · firma tarihi geçti, plan elle girilen güne göre');
+    expect(satir(149.5, f('26.11', true))).toBe('Firma 24.11 · elle 26.11 · firma tarihi geçti, plan fasonun kendi süresine göre');
+    expect(satir(120, f(null))).toBe('Firma tarihi 24.11 · siparişteki dönüş günü yetişmiyor');
+    // Elle girilen saat siparişle aynı gündeyse gün iki kez yazılmaz, dayanak yine söylenir.
+    expect(satir(105, { ...f(null), elle: { gun: null, an: 108 } })).toBe('Firma tarihi 24.11 · siparişteki dönüş günü yetişmiyor, plan elle girilen güne göre');
+    // Firmadaki parça bugün dönecekse gün bitene dek söz tutar.
+    expect(satir(101, f(null), '24.11')).toBe('Firma tarihi 24.11');
+    // Planda yeri olmayan adımda dayanak bilinmez.
+    expect(firmaSatiri(f('26.11', true), undefined).yazi).toBe('Firma 24.11 · elle 26.11 · firma tarihi geçti');
   });
 
   it('çok katmanlı emrin alt düğümünde tarih siparişin dugumFirma alanından okunur, kökün yerinden değil', () => {
     const dugumlu = { ...c, D: { ...c.D, siparisler: c.D.siparisler.map((x) => (x.id === s.id ? { ...x, dugum: 'Y1', dugumFirma: { 30: '2026-12-01' } } : x)) } } as typeof c;
-    expect(firmaYazilari(dugumlu, yer({ tarih: '2026-11-24', siparisNo: 'ORN-SA-7' }), '2026-11-20')).toEqual({ [id]: { yazi: 'Firma tarihi 01.12', gecti: false, gun: '01.12' } });
+    expect(firmaYazilari(dugumlu, yer({ tarih: '2026-11-24', siparisNo: 'ORN-SA-7' }), '2026-11-20')).toEqual({ [id]: { yazi: 'Firma tarihi 01.12', gecti: false, gun: '01.12', an: an('2026-12-01'), elle: null } });
   });
 });
 
