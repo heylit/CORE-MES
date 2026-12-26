@@ -232,9 +232,12 @@ describe('sipariş adedi ile sevk, üretim ve faturanın yarışı (4895, gerçe
         paraBirimi: 'TRY', kur: 1, tutar, kdvOrani, ...(siparisId === null ? {} : { siparisId }), ...ek,
       }))).belge;
     };
+    // Aynı firmaya aynı gün aynı tutarda ikinci fatura uyarı verir; kullanıcı gibi onaylanır.
+    let onaylananUyarilar: string[] = [];
     for (const [kdv, yol] of [[20, 'iade'], [0, 'iptal']] as const) {
       const s = await siparisAc([20], kdv);
-      const f = await belge(s.id, kdv, 1500, {});
+      const f = await belge(s.id, kdv, 1500, { onaylananUyarilar });
+      onaylananUyarilar = [`ayni-fatura:${String(f.id)}`];
       const ret = await (await azalt(s.id, [12]))();
       assert.deepEqual([ret.durum, ret.govde.alan], [409, 'satirlar.0.miktar'], JSON.stringify(ret.govde));
       assert.match(ret.govde.mesaj ?? '', /iade faturası kesin ya da faturayı iptal edin/);
