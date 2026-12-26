@@ -55,6 +55,11 @@ export const STOK_AYARLARI = {
     modul: 'stok', tur: 'boolean', varsayilan: false, baslik: 'Sayım ve sıfırlama onayında dört göz kuralı',
     aciklama: 'Açıkken sayımı yapan ya da sıfırlamayı gönderen kişi kendi farkını onaylayamaz ve reddedemez; sayım onay yetkisi olan kişinin kendi sayımındaki her fark, eşik içinde olsa da ikinci yetkiliyi bekler. Kapalıyken (varsayılan) sayım onay yetkisi olan kişi kendi gönderdiğini de karara bağlar; kayıtta dört gözsüz olarak işaretlenir.',
   },
+  // 5202: kullanıcı kararı 26.12, bekleyen stok düzeltmeleri kurulduktan sonra açılır.
+  'stok.gece-is-karsilastirmasi': {
+    modul: 'stok', tur: 'boolean', varsayilan: false, baslik: 'Gece iş ve stok karşılaştırması',
+    aciklama: 'Açıkken her gece 02:00\'den sonra her işin sayımlarından olması gereken stok yeniden hesaplanır; yazılan stokla farkı Malzemeler, Defter farkları görünümünde listelenir. Hiçbir kaydı değiştirmez. Kapalıyken (varsayılan) hesap yapılmaz, liste görünmez.',
+  },
   'stok.yolda-suresi-dk': {
     modul: 'stok', tur: 'sayi', varsayilan: null, enAz: 1, enCok: 10080, ondalik: 0, baslik: 'Yolda süresi (dakika)',
     aciklama: 'Gönderilip bu süre içinde alınmayan teslim "süre doldu" notuyla iptal olur, stok kaynakta kalır, istek yeniden açılır. Boşsa teslim kendiliğinden düşmez.',

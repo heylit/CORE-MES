@@ -1357,6 +1357,8 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 /* Depo ve emir karşılaştırması (4967): ikincil bilgi hücrenin alt satırında, fark uyarı renginde. */
 .tc-stok-karsi-alt { display: block; color: var(--muted); font-size: var(--yazi-s); }
 .tc-stok-karsi-aciklama { margin-block-end: var(--b-3); }
+/* 5202: hesaplanamayan işlerin nedeni ve numaraları; uzun liste satıra sığmazsa kırılır. */
+.tc-stok-is-neden { margin: 0; overflow-wrap: anywhere; }
 .tc-stok-karsi-fark { color: var(--uyari-ink); }
 .tc-stok-karsi-emirler { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-1); }
 

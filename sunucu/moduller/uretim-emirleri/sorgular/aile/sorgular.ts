@@ -1,0 +1,44 @@
+import type { Db } from '#cekirdek/db.ts';
+
+// 5202: iş ailesinin (iş, partileri, kolları) ham kaydı. Gece stok karşılaştırması adımın aslını buradan kendisi bulur; sayımın yolundaki
+// bağ sorgularını (ASLI, YERINE_OP_NO) kullanmaz ki onların hatası da fark olarak görünsün.
+export interface AileEmri { id: number; kokId: number; ustId: number | null; bolunmeSira: number | null; no: string; malzemeNo: number | null; durum: string; bitis: string | null; parcaKolu: boolean }
+// saglam ve hurda: adımın sayımları; fasonda dönüşleri (parça dönünce stokta hâl değiştirir, adım sonra kapanır). onculler: öncül adımların kimliği;
+// dalsız rotada null.
+export interface AileAdimi {
+  id: number; emirId: number; opNo: number; sira: number; tur: string; kontrolDisi: boolean; altParca: boolean; sinirli: boolean; saglam: number; hurda: number; sayimlar: number; onculler: number[] | null;
+}
+// İptal edilmiş kayıt önce gelir: adımları işin kendi adımı sanılmaz, aynı adımın süren kaydı onu ezer.
+export interface AileHatalisi { isEmriId: number; kaliteId: number; reworkId: number | null; tekrarId: number | null; karar: string | null }
+export async function aileKayitlariGetir(db: Db, kokIdler: readonly number[]): Promise<{ emirler: AileEmri[]; adimlar: AileAdimi[]; hatalilar: AileHatalisi[] }> {
+  const emirler = await db.sorgu<AileEmri>(
+    `WITH RECURSIVE a(id, kok) AS (
+       SELECT e.id, e.id FROM uretim_emri e WHERE e.id = ANY($1::int[])
+       UNION ALL SELECT e.id, a.kok FROM a JOIN uretim_emri e ON e.ust_emir_id = a.id)
+     SELECT e.id, a.kok AS "kokId", e.ust_emir_id AS "ustId", e.bolunme_sira AS "bolunmeSira", e.emir_no AS no, e.malzeme_no AS "malzemeNo", e.durum, e.bitis::text AS bitis, e.parca_emir_id IS NOT NULL AS "parcaKolu"
+       FROM a JOIN uretim_emri e ON e.id = a.id ORDER BY a.kok, e.id`, [[...kokIdler]]);
+  const idler = emirler.map((e) => e.id);
+  const adimlar = await db.sorgu<AileAdimi>(
+    `SELECT i.id, i.uretim_emri_id AS "emirId", i.op_no AS "opNo", i.sira, i.tur, i.kontrol_disi AS "kontrolDisi",
+            i.dugum IS NOT NULL AND i.dugum <> '0' AS "altParca", i.stoga_yansiyan IS NOT NULL AS sinirli,
+            COALESCE(f.saglam, s.saglam, 0)::int AS saglam, COALESCE(f.hurda, s.hurda, 0)::int AS hurda, (COALESCE(s.sayimlar, 0) + COALESCE(f.sayimlar, 0))::int AS sayimlar,
+            CASE WHEN EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id)
+                 THEN ARRAY(SELECT o.oncul_is_emri_id FROM uretim_emirleri_is_emri_onculu o WHERE o.is_emri_id = i.id ORDER BY o.oncul_is_emri_id) END AS onculler
+       FROM uretim_emirleri_is_emri i
+       LEFT JOIN LATERAL (SELECT sum(y.adet) FILTER (WHERE y.tur <> 'hurda') AS saglam, sum(y.adet) FILTER (WHERE y.tur = 'hurda') AS hurda, count(*) AS sayimlar
+                            FROM uretim_sayimi y WHERE y.is_emri_id = i.id) s ON true
+       LEFT JOIN LATERAL (SELECT sum(y.adet) AS saglam, sum(y.hurda_adet) AS hurda, count(*) AS sayimlar
+                            FROM uretim_emirleri_fason_hareketi y WHERE y.is_emri_id = i.id AND y.yon = 'donus' HAVING count(*) > 0) f ON true
+      WHERE i.uretim_emri_id = ANY($1::int[]) ORDER BY i.uretim_emri_id, i.sira`, [idler]);
+  const hatalilar = await db.sorgu<AileHatalisi>(
+    `SELECT h.is_emri_id AS "isEmriId", h.kalite_is_emri_id AS "kaliteId", h.rework_is_emri_id AS "reworkId", h.tekrar_is_emri_id AS "tekrarId", h.karar
+       FROM uretim_emirleri_hatali_kaydi h WHERE h.uretim_emri_id = ANY($1::int[]) ORDER BY h.iptal_zamani IS NULL, h.id`, [idler]);
+  return { emirler, adimlar, hatalilar };
+}
+// Karşılaştırılacak ailelerin kökleri: açık üyesi olan ya da son üyesi verilen günden beri kapanan.
+export const karsilastirilacakKokler = (db: Db, gun: number): Promise<{ id: number }[]> => db.sorgu(
+  `WITH RECURSIVE u(id, ust) AS (
+     SELECT e.id, e.ust_emir_id FROM uretim_emri e
+      WHERE e.malzeme_no IS NOT NULL AND (e.durum IN ('planli', 'basladi') OR COALESCE(e.bitis, e.iptal) >= now() - make_interval(days => $1))
+     UNION SELECT e.id, e.ust_emir_id FROM u JOIN uretim_emri e ON e.id = u.ust)
+   SELECT id FROM u WHERE ust IS NULL ORDER BY id`, [gun]);
