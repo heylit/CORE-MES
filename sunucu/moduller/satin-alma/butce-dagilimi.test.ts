@@ -385,6 +385,11 @@ describe('4947 alımın bütçe dağılımı ve gerçekleşme raporu (gerçek Po
     assert.deepEqual(await taahhut(a), [24_167, 4833]);
     await kapat(a);
     assert.deepEqual(await taahhut(a), [0, 0]);
+    // Bir kısmı gelip kapatılan siparişte iki masraf tam sayılır, mal gelen kadar: 90 + 141,67 ve 0 + 28,33.
+    const yarim = await masrafli();
+    await teslim(yarim.satirlar[0], 9, `${YIL}-02-01`);
+    await kapat(yarim);
+    assert.deepEqual(await taahhut(yarim), [23_167, 2833]);
     // Bedelsiz malda ağırlık yoktur; başkasına ödenen yine bütçeden düşer.
     const bedelsiz = await masrafli(0, 120);
     await s('UPDATE satin_alma_teklif_satiri SET birim_fiyat = 0 WHERE teklif_id = $1', [bedelsiz.teklifId]);
