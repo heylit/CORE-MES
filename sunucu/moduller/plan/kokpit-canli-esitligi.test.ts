@@ -782,6 +782,23 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
       });
     }
 
+    test('süren öncülün eski plandaki bitişi dönüş kaydını yazdırmaktan alıkoymaz', async () => {
+      await kur();
+      const [a, b] = await isEmirleriAc([ic(60), fason(4)], 20, gun(20)) as [number, number];
+      await canliAyni(await planla(), 'başlamadan');
+      await s().sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = $2, makine_id = $3 WHERE id = $1", [a, an(8), makineler['ES-D1']]);
+      await gonder(b, 1);
+      const surum = await planla(), { calisma } = await calismaOku(), D = calisma['D'] as { meta: { baslangic: string } };
+      const [j] = Object.values(calisma.plan!['J'] as Record<string, { C: number }>) as [{ C: number }], kokpitte = Date.parse(`${D.meta.baslangic}T00:00:00+03:00`) + j.C * 3_600_000;
+      // Eski bitişten sayılan dönüş Kokpit'inkiyle aynı saate düşer; canlıya alınca işin bitişi, onunla da hesap değişir.
+      const eski = kokpitte - 4 * GUN_MS;
+      await s().sorgu('UPDATE plan_yerlesimi SET baslangic = $2, bitis = $3 WHERE is_emri_id = $1', [a, new Date(eski - 60_000), new Date(eski)]);
+      await tamam(c.planlama, 'POST', CANLIYA, govde({ calismaSurumu: surum }));
+      assert.deepEqual((await kayitlar()).map((x) => x.is_emri_id), [b]);
+      const { bitis } = [...(await emirBitisleri()).values()][0]!;
+      assert.ok(bitis !== null && Math.abs(bitis - kokpitte) <= DONUS_FARK_DK * 60_000, `Kokpit ${new Date(kokpitte).toISOString()}, canlı ${bitis === null ? 'yok' : new Date(bitis).toISOString()}`);
+    });
+
     test('sonda fason ardında dış kontrol ve muayene beklemesi olan emir Kokpit ile aynı bitişi verir', async () => {
       await kur();
       const dis = (terminGun: number) => yeniAdim({ ad: 'ORN dış kontrol', operasyonTipiId: o.tip('KYM'), kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun, kontrolDisi: true, bilesenler: [] });
