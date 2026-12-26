@@ -353,6 +353,13 @@ export async function karesiOlanlar(db: Db, revizyonIdler: readonly number[]): P
   return new Set(satirlar.map((s) => s.id));
 }
 
+// Listenin izi: açan ve açılış satırdan.
+export function belgeAcanlari(db: Db, idler: readonly number[]): Promise<{ id: number; acanId: number; acilis: string }[]> {
+  return db.sorgu(
+    `SELECT id, olusturan_id AS "acanId", ${zamanMetni('olusturuldu')} AS acilis FROM belge_merkezi_belge WHERE id = ANY($1::int[])`, [idler],
+  );
+}
+
 // İkinci menü sayacı: etkin belgeler türüne göre, arşiv ayrı.
 export function sayaclar(db: Db): Promise<{ tur: BelgeTuru; aktif: boolean; n: number }[]> {
   return db.sorgu('SELECT tur, aktif, count(*)::int AS n FROM belge_merkezi_belge GROUP BY tur, aktif');

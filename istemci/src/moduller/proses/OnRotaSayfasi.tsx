@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { OnRotaCevabi, OnRotaListeCevabi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import {
-  DurumKutusu, Dugme, Kart, OnayPenceresi, Rozet, Tablo, useBildirim, type Sutun, type TabloAraci, type TabloSuzgeci,
+  DurumKutusu, Dugme, Kart, OnayPenceresi, Rozet, Tablo, kayitIziSutunu, useBildirim, type Sutun, type TabloAraci, type TabloSuzgeci,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -64,6 +64,7 @@ const SUTUNLAR: Sutun<Satir>[] = [
   { anahtar: 'sure', baslik: 'Tahmini süre', kartta: false, csv: (r) => sureOzeti(r.ozet), hucre: (r) => sureOzeti(r.ozet) },
   { anahtar: 'sertifika', baslik: 'Sertifika', kartta: false, csv: (r) => r.sertifikalar.join(' '), hucre: (r) => liste(r.sertifikalar.map((s) => SERTIFIKA_ADI[s])) },
   { anahtar: 'durum', baslik: 'Durum', csv: (r) => ON_ROTA_DURUM[r.durum].metin, hucre: (r) => <Rozet ton={ON_ROTA_DURUM[r.durum].ton} gorunum="cizgi">{ON_ROTA_DURUM[r.durum].metin}</Rozet> },
+  kayitIziSutunu((r) => r.iz),
 ];
 
 function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {

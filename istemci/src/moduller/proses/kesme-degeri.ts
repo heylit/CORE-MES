@@ -2,6 +2,7 @@ import {
   capliSinif, KESME_CAP_EN_COK, KESME_ILERLEME_EN_COK, KESME_KAYNAK_EN_AZ, KESME_KAYNAK_EN_COK, KESME_VC_EN_COK,
   type KesmeIslemesi, type KesmeMalzemeGrubu, type KesmeTakimSinifi, type TakimMalzemesi,
 } from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import type { KesmeDegeri } from '#paylasilan/sozlesme/proses-kesme.ts';
 import { sayiCoz, type DuzenSutunu } from '../../ortak/arayuz/index.ts';
 
@@ -26,6 +27,8 @@ export interface KesmeSatiri {
   malzemeGrubu: KesmeMalzemeGrubu;
   aktif: boolean;
   hucreler: KesmeHucreleri;
+  // Yalnız sunucudan gelen satırda; düzenlenirken karşılaştırılmaz ve gönderilmez.
+  iz?: KayitIzi | undefined;
 }
 
 const secenekler = (ad: Readonly<Record<string, string>>) => Object.entries(ad).map(([deger, baslik]) => ({ deger, baslik }));
@@ -46,7 +49,7 @@ export const ilerlemeBirimi = ({ hucreler: h }: KesmeSatiri): string => (h.takim
 const capsiz = (sinif: string): boolean => sinif !== '' && !capliSinif(sinif as KesmeTakimSinifi);
 
 export const satirYap = (d: KesmeDegeri, anahtar: string): KesmeSatiri => ({
-  anahtar, kayit: { id: d.id, surum: d.surum }, malzemeGrubu: d.malzemeGrubu, aktif: d.aktif,
+  anahtar, kayit: { id: d.id, surum: d.surum }, malzemeGrubu: d.malzemeGrubu, aktif: d.aktif, iz: d.iz,
   hucreler: {
     takimSinifi: d.takimSinifi, capAlt: sayiYaz(d.capAlt), capUst: sayiYaz(d.capUst), takimMalzemesi: d.takimMalzemesi, isleme: d.isleme,
     vc: sayiYaz(d.vc), ilerleme: sayiYaz(d.ilerleme), kaynak: d.kaynak,

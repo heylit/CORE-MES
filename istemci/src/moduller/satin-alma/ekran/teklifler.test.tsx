@@ -218,11 +218,25 @@ describe('Teklifler (4418)', () => {
 
   it('4813: sütun sırası; RFQ no solda, İşlem sağda yapışık; firma adı aramada bulunur', () => {
     ciz();
-    expect(sutunBasliklari()).toEqual(['Ayrıntı', 'RFQ no', 'Kaynak', 'RFQ tarihi', 'Durum', 'Konu', 'Son gün', 'Gecikme', 'Firma', 'Teklif veren', 'Talep no', 'Tedarikçi', 'Kalemler', 'Miktar', 'Fiyatlı kalem', 'Son teklif', 'İşlem']);
+    expect(sutunBasliklari()).toEqual(['Ayrıntı', 'RFQ no', 'Kaynak', 'RFQ tarihi', 'Durum', 'Konu', 'Son gün', 'Gecikme', 'Firma', 'Teklif veren', 'Talep no', 'Tedarikçi', 'Kalemler', 'Miktar', 'Fiyatlı kalem', 'Son teklif', 'Açan / düzenleyen', 'İşlem']);
     const tablo = screen.getByRole('table', { name: 'Teklifler' });
     expect([...tablo.querySelectorAll('thead th.tc-tablo-sabit-sag')].map((h) => h.textContent)).toEqual(['İşlem']);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Tekliflerde ara' }), { target: { value: 'ORN İki' } });
     expect(satirlar().map((r) => hucre(r, 'talep'))).toEqual(['ST-ORN-A']);
+  });
+
+  it('5047: talep satırında tekliflerin ilk açanı ve son değiştireni, firma satırında o firmanınki; teklifsiz firmada çizgi', () => {
+    S.teklifIzleri = new Map([['a:q2', { acan: { ad: 'Örnek Açan', zaman: '2026-11-20T08:00:00Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-11-21T08:00:00Z' } }]]);
+    bump();
+    ciz();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Tekliflerde ara' }), { target: { value: 'ORN İki' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    const izler = [...document.querySelectorAll('td[data-baslik="Açan / düzenleyen"]')].map((td) => td.textContent ?? '');
+    expect(izler).toHaveLength(3);
+    expect(izler[0]).toMatch(/Örnek Açan.*Örnek Düzenleyen/);
+    expect(izler[1]).toBe('—');
+    expect(izler[2]).toMatch(/Örnek Açan.*Örnek Düzenleyen/);
+    S.teklifIzleri = undefined;
   });
 });
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 import {
@@ -46,6 +47,7 @@ export const kesmeDegeri = z.object({
   surum: z.number().int(),
   guncelleme: zamanSemasi,
   guncelleyen: z.string().nullable(),
+  iz: kayitIziSemasi.optional(),
 });
 export const kesmeDegerleriCevabi = z.object({ degerler: z.array(kesmeDegeri) });
 

@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { IkDepartmanButceleriCevabi } from '#paylasilan/sozlesme/ik.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { izSutunlari } from '../ortak/iz-sutunu.ts';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
 import { OnayPenceresi } from '../../../../ortak/arayuz/OnayPenceresi.tsx';
 import { Rozet, type RozetTonu } from '../../../../ortak/arayuz/Rozet.tsx';
 import { Simge } from '../../../../ortak/arayuz/Simge.tsx';
 import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
+import { useListeKipi } from '../../../../ortak/arayuz/liste-kipi.ts';
 import { Tablo, type Sutun } from '../../../../ortak/arayuz/Tablo.tsx';
 import { api } from '../../../../ortak/veri/api.ts';
 import { useSayfaKomutlari, type SayfaKomutu } from '../../../../ortak/rota/sayfa-komutlari.ts';
@@ -70,6 +72,7 @@ export function Organizasyon(o: IkEkranOzellikleri) {
   const isaretsiz = isaretsizler.length;
   const gorunen = yalnizIsaretsiz && isaretsiz > 0 ? isaretsizler : satirlar;
 
+  const kip = useListeKipi();
   const sutunlar: Sutun<DepartmanSatiri>[] = [
     { anahtar: 'ad', baslik: 'Departman', hucre: (r) => <b>{r.d.ad ?? ''}</b>, csv: (r) => r.d.ad ?? '' },
     { anahtar: 'iscilik', baslik: 'İşçilik', kirilmaz: true, hucre: (r) => <Rozet ton={iscilik(r.d).ton}>{iscilik(r.d).ad}</Rozet>, csv: (r) => iscilik(r.d).ad },
@@ -91,6 +94,7 @@ export function Organizasyon(o: IkEkranOzellikleri) {
     },
     { anahtar: 'brut', baslik: 'Aylık brüt toplamı', hizala: 'sag', hucre: (r) => paraKisa(r.brut), csv: (r) => r.brut },
     { anahtar: 'butce', baslik: onayli ? `${String(onayli.yil)} personel bütçesi` : 'Yıllık bütçe', hizala: 'sag', hucre: (r) => { const t = butcesi(r.d); return t === null ? YOK : paraKisa(t); }, csv: (r) => butcesi(r.d) },
+    ...izSutunlari(depo, (r: DepartmanSatiri) => r.d.id),
   ];
 
   const pozisyonlar = siraliPozisyonTanimi(depo.tur('title'), departmanAdi);
@@ -118,6 +122,7 @@ export function Organizasyon(o: IkEkranOzellikleri) {
     { anahtar: 'yaka', baslik: 'Yaka tipi', hucre: (t) => t.yakaTipi || YOK, csv: (t) => t.yakaTipi ?? null },
     { anahtar: 'kademe', baslik: 'Rol kademesi', hucre: (t) => t.kademe || YOK, csv: (t) => t.kademe ?? null },
     { anahtar: 'calisan', baslik: 'Çalışan', hizala: 'sag', hucre: (t) => pozisyondakiCalisan(t, aktifler), csv: (t) => pozisyondakiCalisan(t, aktifler) },
+    ...izSutunlari(depo, (t: PozisyonTanimi) => t.id),
   ];
 
   const { kokler, altlar } = orgAgaci(aktifler);
@@ -170,7 +175,7 @@ export function Organizasyon(o: IkEkranOzellikleri) {
         {butceler.isError && <p className="tc-ikp-uyari" role="status"><Simge ad="alert" /> Departman bütçeleri okunamadı. <Dugme onClick={() => { void butceler.refetch(); }}>Yeniden dene</Dugme></p>}
         {onayli?.onay && <p className="tc-ikp-ipucu">{`${String(onayli.yil)} personel bütçesi finansın onaylı yıl bütçesindendir (onay ${tarih(tesisGunu(Date.parse(onayli.onay)))}).`}</p>}
         <Tablo
-          etiket="Departmanlar" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(r) => r.d.id}
+          etiket="Departmanlar" kip={kip} sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(r) => r.d.id}
           satirSec={yetki.personelYaz ? (r) => { formYaz({ kayit: r.d }); } : undefined}
           bosMesaj="Departman yok. Hazır listeyi ekleyin ya da personeli gruplamak için departman girin."
         />
@@ -185,7 +190,7 @@ export function Organizasyon(o: IkEkranOzellikleri) {
         ) : undefined}
       >
         <Tablo
-          etiket="Pozisyonlar" sutunlar={pozisyonSutunlari} satirlar={pozisyonlar} satirAnahtari={(t) => t.id}
+          etiket="Pozisyonlar" kip={kip} sutunlar={pozisyonSutunlari} satirlar={pozisyonlar} satirAnahtari={(t) => t.id}
           satirSec={yetki.personelYaz ? (t) => { pozisyonFormuYaz({ kayit: t }); } : undefined}
           bosMesaj="Pozisyon tanımı yok. Hazır listeyi ekleyin ya da personel kartında seçilecek unvanları tek tek girin."
         />

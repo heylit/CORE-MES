@@ -7,7 +7,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { BelgeAyrintisi, KucukResimlerCevabi, MalzemeBelgeleriCevabi } from '#paylasilan/sozlesme/belge-merkezi.ts';
+import type { BelgeAyrintisi, BelgeListesiCevabi, KucukResimlerCevabi, MalzemeBelgeleriCevabi } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -122,6 +122,21 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
     const ret = await gonder(operator, '/cizimler', { ad: 'Yetkisiz', tur: 'teknik-resim', ozet, dosyaAdi: 'x.pdf' });
     assert.equal(ret.statusCode, 403, ret.body);
     assert.deepEqual(await vt().tek('SELECT count(*)::int AS n FROM belge_merkezi_belge'), once);
+  });
+
+  test('CZ-41 (5047) listede açan ve son düzenleyen: yeni belgede düzenleyen boş; yeni revizyon ve arşiv düzenleme sayılır', async () => {
+    const b = await belgeAc(yonetici, 'kroki', pdf(), 'ORN iz denemesi');
+    const izi = async (arsiv: string) => {
+      const iz = (await oku(yonetici, `/cizimler?ara=ORN%20iz%20denemesi&arsiv=${arsiv}`)).json<BelgeListesiCevabi>().satirlar.find((x) => x.id === b.id)?.iz;
+      return [iz?.acan.ad ?? null, iz?.duzenleyen?.ad ?? null];
+    };
+    assert.deepEqual(await izi('hayir'), ['Deneme cizim-1', null]);
+    const r = await revizyonEkle(ikinciYonetici, b, pdf());
+    assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual(await izi('hayir'), ['Deneme cizim-1', 'Deneme cizim-2']);
+    const a = await gonder(yonetici, `/cizimler/${b.id}/arsivle`, { surum: r.json<BelgeAyrintisi>().surum });
+    assert.equal(a.statusCode, 200, a.body);
+    assert.deepEqual(await izi('evet'), ['Deneme cizim-1', 'Deneme cizim-1']);
   });
 
   test('CZ-02 sayfası ya da okuma işlemi olan listeler ve okur; olmayan 403 alır, menü sayacı boş döner', async () => {

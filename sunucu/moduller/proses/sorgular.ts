@@ -447,6 +447,24 @@ export async function pfmeaYayinYaz(db: Db, malzemeId: number, pfmeaSurum: numbe
   return r!.revizyon;
 }
 
+/* ---------------- Açan ve düzenleyen (5047) ---------------- */
+
+const IZ_TABLOLARI = {
+  kesme: { tablo: 'proses_kesme_degeri', kimlik: 'id' },
+  kural: { tablo: 'proses_operasyon_kurali', kimlik: 'id' },
+  nc: { tablo: 'proses_nc_programi', kimlik: 'id' },
+  onRota: { tablo: 'proses_on_rota', kimlik: 'id' },
+  pfmea: { tablo: 'proses_pfmea', kimlik: 'malzeme_id' },
+} as const;
+export type IzliProsesListesi = keyof typeof IZ_TABLOLARI;
+export interface ProsesIzi { kimlik: number; acanId: number; acilis: string; duzenleyenId: number; duzenleme: string }
+export function prosesIzleri(db: Db, liste: IzliProsesListesi): Promise<ProsesIzi[]> {
+  const { tablo, kimlik } = IZ_TABLOLARI[liste];
+  return db.sorgu<ProsesIzi>(
+    `SELECT ${kimlik} AS kimlik, olusturan_kisi_id AS "acanId", ${zamanMetni('olusturma')} AS acilis,
+       guncelleyen_kisi_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme FROM ${tablo}`);
+}
+
 /* ---------------- Proses panosu (3923-1) ---------------- */
 
 export interface PfmeaPanoSatiri { malzemeId: number; siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number; geciken: number; gerekce: boolean }

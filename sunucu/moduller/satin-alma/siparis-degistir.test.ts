@@ -407,4 +407,46 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     const r = await degistir(c.sa, yerel, a, (x) => (x.kalemId === k2 ? { ...x, birimFiyat: '4' } : x));
     assert.deepEqual([r.statusCode, (r.json() as { mesaj?: string }).mesaj], [422, ILETILER.kayitsizSiparisDegismez]);
   });
+
+  test('5047: listede siparişi veren ve son değiştiren; Logo eşitlemesi düzenleme sayılmaz', async () => {
+    const { t, k2, a } = await siparisli();
+    const izi = async () => {
+      const cevap = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis'));
+      const iz = cevap.siparisIzleri!.find((x) => x.talepId === t.id && x.teklifId === a)!.iz;
+      return [iz.acan.ad, iz.duzenleyen?.ad ?? null];
+    };
+    assert.deepEqual(await izi(), ['Deneme satinalma', null]);
+    await vt().tx(async (db) => {
+      await db.sorgu("SELECT set_config('tmiv2.kisi_id', $1, true)", [String(yoneticiId)]);
+      await db.sorgu("UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'hata', logo_hata = 'ORN', logo_gonderim_zamani = now() WHERE talep_id = $1", [t.id]);
+    });
+    assert.deepEqual(await izi(), ['Deneme satinalma', null]);
+    tamam<Talep>(await degistir(c.yonetici, t, a, (x) => (x.kalemId === k2 ? { ...x, birimFiyat: '4' } : x)));
+    assert.deepEqual(await izi(), ['Deneme satinalma', 'Deneme Yönetici']);
+  });
+
+  test('5047: teklifi giren ve son değiştiren; ilk kayıtta hesaplanan toplam düzenleme sayılmaz, dokunulmayan teklif değişmez', async () => {
+    const { t, a, b } = await onayli();
+    const izi = async (teklifId: string) => {
+      const iz = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).teklifIzleri!.find((x) => x.talepId === t.id && x.teklifId === teklifId)!.iz;
+      return [iz.acan.ad, iz.duzenleyen?.ad ?? null];
+    };
+    assert.deepEqual(await izi(a), ['Deneme satinalma', null]);
+    await vt().tx(async (db) => {
+      await db.sorgu("SELECT set_config('tmiv2.kisi_id', $1, true)", [String(yoneticiId)]);
+      await db.sorgu('UPDATE satin_alma_teklif SET termin_gun = 9 WHERE talep_id = $1 AND id = $2', [t.id, a]);
+    });
+    assert.deepEqual([await izi(a), await izi(b)], [['Deneme satinalma', 'Deneme Yönetici'], ['Deneme satinalma', null]]);
+  });
+
+  test('5047: sipariş ve teklif izleri yalnız bütün talepleri görene gider; yalnız ayar yetkisi olan açılışı izsiz alır, talep açan 403 alır', async () => {
+    await siparisli();
+    assert.equal((await istek(c.talep, 'GET', '/satin-alma-acilis')).statusCode, 403);
+    const rol = (await ortam!.sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('orn_sa_ayar', 'ORN yalnız ayar') RETURNING id"))!;
+    await ortam!.sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'satin-alma.ayar')", [rol.id]);
+    const cevap = tamam<AcilisCevabi>(await istek(await rolluKisi('yalnizayar', 'orn_sa_ayar'), 'GET', '/satin-alma-acilis'));
+    assert.deepEqual([cevap.siparisIzleri, cevap.teklifIzleri], [undefined, undefined]);
+    const tam = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis'));
+    assert.ok((tam.siparisIzleri ?? []).length > 0 && (tam.teklifIzleri ?? []).length > 0);
+  });
 });

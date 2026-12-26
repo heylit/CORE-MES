@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { DurumKutusu, Dugme, Rozet, SayiKarti, Secim, Sekmeler, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { izSutunlari } from '../ortak/iz-sutunu.ts';
+import { DurumKutusu, Dugme, Rozet, SayiKarti, Secim, Sekmeler, Tablo, useBildirim, useListeKipi, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { useSayfaKomutlari } from '../../../../ortak/rota/sayfa-komutlari.ts';
 import { adSoyad, paraKisa, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
@@ -70,6 +71,7 @@ export function IseAlimSayfasi(o: IkEkranOzellikleri) {
     if (engel) { bildir('hata', engel); return; }
     void komut.kaydet({ ...a, asama: hedef });
   };
+  const kip = useListeKipi();
   const [sekme, sekmeYaz] = useState<IseAlimSekmesi>(sonSekme);
   const [pozisyonSuz, pozisyonSuzYaz] = useState('');
   const [kars, karsYaz] = useState({ pozisyon: '', reddedilen: false });
@@ -162,6 +164,7 @@ export function IseAlimSayfasi(o: IkEkranOzellikleri) {
       { anahtar: 'tur', baslik: 'Görüşme', hucre: (g) => g.tur ?? '' },
       { anahtar: 'puan', baslik: 'Puan', kirilmaz: true, hucre: (g) => <Puan deger={puanOrtalamasi(g.skorlar)} /> },
       { anahtar: 'oneri', baslik: 'Öneri', hucre: (g) => (g.oneri ? <OneriRozeti oneri={g.oneri} /> : '—') },
+      ...izSutunlari(depo, (g: Gorusme) => g.id),
     ];
     icerik = (
       <>
@@ -180,7 +183,7 @@ export function IseAlimSayfasi(o: IkEkranOzellikleri) {
           ))}
         </Bolum>
         <Tablo<Gorusme>
-          etiket="Son 30 günde tamamlanan görüşmeler" sutunlar={sutunlar} satirlar={son30} satirAnahtari={(g) => g.id}
+          etiket="Son 30 günde tamamlanan görüşmeler" kip={kip} sutunlar={sutunlar} satirlar={son30} satirAnahtari={(g) => g.id}
           bosMesaj="Son 30 günde tamamlanan görüşme yok." satirSec={(g) => { if (g.candId) git('aday', g.candId); }}
         />
       </>
@@ -241,12 +244,13 @@ export function IseAlimSayfasi(o: IkEkranOzellikleri) {
       { anahtar: 'son', baslik: 'Son başvuru', hucre: (p) => (p.sonBasvuru ? <span className="tc-ika-satir">{tarih(p.sonBasvuru)}{p.sonBasvuru < gun && p.durum === 'Açık' && <Rozet ton="hata">geçti</Rozet>}</span> : '—') },
       { anahtar: 'acik', baslik: 'Açık kalma', hizala: 'sag', hucre: (p) => (p.durum === 'Açık' && p.acilis ? `${gunFarki(p.acilis, gun) ?? 0} gün` : '—') },
       { anahtar: 'durum', baslik: 'Durum', hucre: (p) => { const r = pozisyonDurumRozeti(p.durum); return <Rozet ton={r.ton}>{r.etiket}</Rozet>; } },
+      ...izSutunlari(depo, (p: PozisyonKaydi) => p.id),
     ];
     icerik = pozisyonlar.length === 0 ? (
       <DurumKutusu durum="bos" mesaj="Henüz pozisyon yok. Kadro talebi oluşturup ilanı hazırlayarak işe alıma başlayın.">
         {yaz && <Dugme tur="birincil" simge="plus" onClick={() => { pencereYaz({ tur: 'pozisyon' }); }}>Pozisyon aç</Dugme>}
       </DurumKutusu>
-    ) : <Tablo<PozisyonKaydi> etiket="Pozisyonlar" sutunlar={sutunlar} satirlar={pozisyonlar} satirAnahtari={(p) => p.id} satirSec={(p) => { git('pozisyon', p.id); }} />;
+    ) : <Tablo<PozisyonKaydi> etiket="Pozisyonlar" kip={kip} sutunlar={sutunlar} satirlar={pozisyonlar} satirAnahtari={(p) => p.id} satirSec={(p) => { git('pozisyon', p.id); }} />;
   } else {
     icerik = <SoruBankasi o={o} />;
   }

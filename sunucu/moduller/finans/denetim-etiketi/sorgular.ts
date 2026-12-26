@@ -8,3 +8,7 @@ export const siparisOdemesiEtiketleri = (db: Db, idler: readonly number[]): Prom
 export const tedarikciAlacagiEtiketleri = (db: Db, idler: readonly number[]): Promise<KayitEtiketSatiri[]> => db.sorgu<KayitEtiketSatiri>(
   `SELECT id, siparis_no AS ad, satin_alma_talep_id::text AS ust FROM finans_tedarikci_alacagi WHERE id = ANY($1::int[]) AND siparis_no <> ''`, [idler],
 );
+export const hesapEtiketleri = (db: Db, idler: readonly number[]): Promise<KayitEtiketSatiri[]> =>
+  db.sorgu<KayitEtiketSatiri>('SELECT id, ad FROM finans_hesap WHERE id = ANY($1::int[])', [idler]);
+export const sabitKiymetEtiketleri = (db: Db, idler: readonly number[]): Promise<KayitEtiketSatiri[]> =>
+  db.sorgu<KayitEtiketSatiri>('SELECT id, ad FROM finans_sabit_kiymet WHERE id = ANY($1::int[])', [idler]);

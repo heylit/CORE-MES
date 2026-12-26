@@ -491,6 +491,8 @@ async function yukle(): Promise<void> {
   S.istekFormu = a.teklifIstekFormu ?? null;
   S.onayFormuBandi = a.onayFormuBandi ?? null;
   S.siparisFasonlari = new Map((a.siparisFasonlari ?? []).map((f) => [`${f.talepId}:${f.teklifId}`, f]));
+  S.siparisIzleri = new Map((a.siparisIzleri ?? []).map((x) => [`${x.talepId}:${x.teklifId}`, x.iz]));
+  S.teklifIzleri = new Map((a.teklifIzleri ?? []).map((x) => [`${x.talepId}:${x.teklifId}`, x.iz]));
   // 3279 a: Kalite rehberi; okunamazsa rehber çıkmaz (kimse onaylı sayılmaz), ekranın geri kalanı açılır.
   // Eksik ya da beklenmeyen cevap (ör. uç henüz olmayan sunucu) rehbersiz açılır; kimse onaylı sayılmaz.
   try {

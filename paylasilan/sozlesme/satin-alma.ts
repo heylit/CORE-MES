@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { SARTNAME_METNI_EN_COK } from './belge-eposta-sabitleri.ts';
 import { siparisDegerlendirmesiSemasi, type SiparisDegerlendirmesi, type SiparisDegerlendirYazimi } from './satin-alma-siparis-degerlendirmesi.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { dosyaOzeti } from './dosya.ts';
@@ -1041,6 +1042,10 @@ export const acilisCevabi = z.object({
   siparisFasonlari: z.array(z.object({
     talepId: uuid, teklifId: uuid, giden: z.number().int(), donen: z.number().int(), firmada: z.number().int(), ortak: z.boolean(),
   })).optional(),
+  // 5047: verilmiş siparişlerin açanı ve son düzenleyeni.
+  siparisIzleri: z.array(z.object({ talepId: uuid, teklifId: uuid, iz: kayitIziSemasi })).optional(),
+  // 5047: tekliflerin açanı ve son düzenleyeni; fiyat taşımaz.
+  teklifIzleri: z.array(z.object({ talepId: uuid, teklifId: uuid, iz: kayitIziSemasi })).optional(),
 });
 
 // Tedarikçi eklerken finanstaki firmayı seçmek için arama (kullanıcı kararı S1, 07.10.2026).
@@ -1308,6 +1313,8 @@ export const talebimSemasi = z.object({
   }).optional(),
   ihtiyacTarihi: z.string().nullable(),
   olusturma: z.string(),
+  // 5047: talebi açan ve son düzenleyen (Talepler'in sütunu); talep eden başka kişi olabilir.
+  iz: kayitIziSemasi.optional(),
   uretimEmriNo: z.string().nullable(),
   // 4507 (madde 1): talebin projesi; emirli talepte emrin projesi. Projesizse null; eski sunucu göndermez.
   proje: projeSecenegiSemasi.nullable().optional(),
