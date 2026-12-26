@@ -17,6 +17,25 @@ const yeri = (x: HamYeri): string => [x.malzemeId, x.konumId, x.partiId].join(':
 const anahtar = (x: HamYeri): string => `${yeri(x)}:${x.kaliteDurumu}`;
 export const hamKullanilir = (k: KaliteDurumu): boolean => k === 'serbest' || k === 'sartli';
 
+// Yer ve lot başına, satırın hareketleri zaman sırasıyla. isi: hareketin emrinden payın sahibi (null: ortak).
+async function yerOlaylari(db: Db, yerler: readonly HamYeri[], isi: (emir: number) => number | null): Promise<Map<string, HamOlayi[]>> {
+  const olaylar = new Map<string, HamOlayi[]>();
+  for (const x of await sorgular.istasyonHamOlaylari(db, [...new Map(yerler.map((y) => [yeri(y), y])).values()])) {
+    const l = olaylar.get(yeri(x)) ?? [];
+    olaylar.set(yeri(x), l);
+    l.push({ is: x.uretimEmriId === null ? null : isi(x.uretimEmriId), kalite: x.kaliteDurumu, miktar: binde(x.miktar), cikis: x.cikis, sarf: x.sarf });
+  }
+  return olaylar;
+}
+// 5283: emirlerin istasyondaki hammadde netinden, başkasının adıyla (ya da işi yazılmadan) giden kadarı düşülür. Kapanış kapanan emrin kalanını
+// da sorduğu için burada kapalı emrin neti de kendisinindir.
+export async function gidenHamDusulmus<T extends HamYeri & { uretimEmriId: number; statuId: number | null; net: bigint; bakiye: bigint }>(db: Db, satirlar: readonly T[]): Promise<T[]> {
+  const olaylar = await yerOlaylari(db, satirlar.filter((x) => x.statuId === null && x.bakiye > 0n), (emir) => emir);
+  const duzeltmeler = new Map([...olaylar].map(([y, l]) => [y, payindanGidenler(l, new Map())]));
+  return satirlar.map((x) => ({
+    ...x, net: x.statuId !== null ? x.net : (duzeltmeler.get(yeri(x)) ?? []).reduce((t, g) => (g.is === x.uretimEmriId && g.kalite === x.kaliteDurumu ? t + g.miktar : t), x.net),
+  }));
+}
 // Sorgu sayısı malzeme, emir ve satır sayısından bağımsızdır; başka emrin hammaddesi yoksa tek okumadır. tekIs (5059): satırda başka işin payı
 // yokken de işin kendi payı ortaktan ayrılır ve birlikte bölünmüş öteki emre açıkça ayrılmış hammadde bu payın dışında tutulur.
 export async function hamPaylariniOku(db: Db, istenen: readonly { malzemeId: number; emirler: readonly number[] }[], g: { tekIs?: boolean } = {}): Promise<HamPaylariOkuyucu> {
@@ -48,13 +67,7 @@ export async function hamPaylariniOku(db: Db, istenen: readonly { malzemeId: num
   const tuketim = new Map((await sorgular.emirlerinHamTuketimi(db, bolunen, [...new Set([...aciklar, ...[...katilan.values()].flat()])])).map((x) => [`${String(x.malzemeId)}:${String(x.uretimEmriId)}`, binde(x.miktar)]));
   // Giden hammaddenin payı gidenle gider (5283): yalnız işlerin malzeme getirdiği, bölünen satırların hareketi okunur.
   const payliYerler = new Set(netler.filter((n) => binde(n.net) > 0n || n.giden).map(yeri));
-  const olaylar = new Map<string, HamOlayi[]>();
-  for (const x of await sorgular.istasyonHamOlaylari(db, [...new Map(satirlar.filter((s) => s.partiEmriId === null && payliYerler.has(yeri(s))).map((s) => [yeri(s), s])).values()])) {
-    const is = x.uretimEmriId === null ? null : isi(x.uretimEmriId);
-    const l = olaylar.get(yeri(x)) ?? [];
-    olaylar.set(yeri(x), l);
-    l.push({ is: is !== null && acikIsler.has(is) ? is : null, kalite: x.kaliteDurumu, miktar: binde(x.miktar), cikis: x.cikis, sarf: x.sarf });
-  }
+  const olaylar = await yerOlaylari(db, satirlar.filter((s) => s.partiEmriId === null && payliYerler.has(yeri(s))), (emir) => (acikIsler.has(isi(emir)) ? isi(emir) : null));
   const bolme = new Map(bolunen.flatMap((malzemeId) => {
     // İhtiyacı okunamayan (reçetesiz, muadil malzeme) işte sınır yoktur: getirilen kadarı korunur.
     const kalan = new Map<number, bigint | null>();
