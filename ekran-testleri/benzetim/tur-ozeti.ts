@@ -26,6 +26,8 @@ export function turAdi(o: Pick<KosuOzeti, 'kosuId' | 'senaryolar'>): string {
   if (o.kosuId.includes('-zorlama-')) return 'zorlama';
   if (o.kosuId.startsWith('telefon-')) return 'telefon';
   if (o.kosuId.endsWith('-plan-esitligi')) return 'plan-esitligi';
+  // Gösterimler tıklayan operatörle aynı işte koşar.
+  if (o.kosuId.startsWith('gosterim-')) return 'tiklama';
   if (!o.kosuId.startsWith('tiklama-')) return 'robot';
   const kodlar = o.senaryolar.map((s) => KOD.exec(s)?.[0] ?? '');
   if (kodlar.length > 0 && kodlar.every((k) => k === YERLESIM_KODU)) return 'yerlesim';
@@ -44,6 +46,7 @@ function anahtar(a: AdimSatiri, rastgele: boolean): string {
   return (adim === '' ? a.senaryo : `${a.senaryo} / ${adim}`).replace(/\s+/g, ' ').trim().slice(0, ANAHTAR_SINIRI);
 }
 
+const satirSirasi = (x: OzetSatiri, y: OzetSatiri): number => TIPLER.indexOf(x.tip) - TIPLER.indexOf(y.tip) || y.adet - x.adet || x.anahtar.localeCompare(y.anahtar);
 const kotuluk = (s: SenaryoSonucu): number => (s === 'gecti' ? TIPLER.length : TIPLER.indexOf(s));
 
 export interface TurOzeti {
@@ -73,12 +76,27 @@ export function turOzeti(o: KosuOzeti, adimlar: readonly AdimSatiri[], karar: st
   }
   // Denenmeyen ekili hata (süre doldu, yeri değişmiş) puana girmez; kendi satırında görünür.
   const ekili = adimlar.filter((a) => a.senaryo === 'sinav' && /^B\d+ /.test(a.adim) && a.sonuc !== 'denenmedi');
-  const hepsi = [...satirlar.values()].sort((x, y) => TIPLER.indexOf(x.tip) - TIPLER.indexOf(y.tip) || y.adet - x.adet || x.anahtar.localeCompare(y.anahtar));
+  const hepsi = [...satirlar.values()].sort(satirSirasi);
   const { 'ara-sira': araSira, ...sayac } = o.sayac;
   return {
     s: BICIM, tur, surum: o.taban, karar, sayac: { ...sayac, araSira }, satirlar: hepsi.slice(0, SATIR_SINIRI), fazla: Math.max(0, hepsi.length - SATIR_SINIRI),
     senaryolar: Object.keys(senaryolar).length === 0 ? null : senaryolar, sinav: ekili.length === 0 ? null : [ekili.filter((a) => a.sonuc === 'gecti').length, ekili.length],
   };
+}
+
+// Pano iş başına tek özet okur: aynı turun kayıtları birleşir, en kötü karar kalır.
+const KARARLAR = ['tamamlanmadi', 'kaldi', 'denenmedi', 'gecti'];
+export function ozetleriBirlestir(l: readonly TurOzeti[]): TurOzeti[] {
+  const turlar = new Map<string, TurOzeti>();
+  for (const o of l) {
+    const x = turlar.get(o.tur);
+    turlar.set(o.tur, x === undefined ? o : {
+      ...x, karar: KARARLAR.find((k) => k === x.karar || k === o.karar) ?? x.karar, satirlar: [...x.satirlar, ...o.satirlar].sort(satirSirasi), fazla: x.fazla + o.fazla,
+      sayac: Object.fromEntries(Object.entries(x.sayac).map(([ad, n]) => [ad, n + (o.sayac[ad] ?? 0)])),
+      senaryolar: x.senaryolar === null && o.senaryolar === null ? null : { ...x.senaryolar, ...o.senaryolar }, sinav: x.sinav ?? o.sinav,
+    });
+  }
+  return [...turlar.values()];
 }
 
 export interface TurKapsami { s: typeof BICIM; tur: string; surum: string | null; yazma: [number, number]; okuma: [number, number]; moduller: Record<string, [number, number[]]> }

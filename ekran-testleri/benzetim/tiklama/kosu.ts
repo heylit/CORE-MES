@@ -16,7 +16,7 @@ import { senaryoSec, sinirli } from './tur.ts';
 const DEPO_KOKU = fileURLToPath(new URL('../../../', import.meta.url));
 const SENARYO_SURESI = 8 * 60_000;
 
-function taban(): string | null {
+export function taban(): string | null {
   try {
     return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: DEPO_KOKU, encoding: 'utf8' }).trim();
   } catch {
