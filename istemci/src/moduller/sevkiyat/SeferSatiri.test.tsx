@@ -60,6 +60,13 @@ describe('Araç seferi satırı (5104 D3)', () => {
   it('günü gelmemiş araçta "Yola çıktı" kapalıdır', async () => {
     ac({ sofor: A }, { onayli: true, plan: { tarih: gunKaydir(BUGUN, 1) } });
     expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Yola çıktı' })).disabled).toBe(true);
+    expect(screen.getByText(/^Araç .* yola çıkar$/)).toBeTruthy();
+  });
+
+  it('fabrikanın konumu yokken saat hesaplanmaz, elle yazılacağı söylenir', async () => {
+    ac({ cikisSaati: null }, { plan: { fabrika: null } });
+    await sofor();
+    expect(screen.getByText('Saat hesaplanamıyor, elle yazın')).toBeTruthy();
   });
 
   it('yoldaki araçta şoför ve saat değişmez, kimin çıkardığı yazar; sonuç girilmişse yola çıkış geri alınmaz', async () => {
@@ -72,6 +79,10 @@ describe('Araç seferi satırı (5104 D3)', () => {
     const isId = GUN_PLANI.rotalar.find((r) => r.aracId === 1)!.ogeler.flatMap((o) => ('isId' in o ? [o.isId] : []))[0]!;
     ac(yolda, { onayli: true, plan: { sonuclar: [{ isId, sonuc: 'tamamlandi', not: null }] } });
     expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Geri al' })).disabled).toBe(true);
+    cleanup();
+    ac({ sofor: A, cikisSaati: '10:30' }, { onayli: true, plan: { sonuclar: [{ isId, sonuc: 'yapilamadi', not: null }] } });
+    await sofor();
+    expect(saat().disabled).toBe(true);
   });
 
   it('onaylı araçta şoförü yalnız onaylayan değiştirir, şoförsüz bırakamaz; sonradan pasif olan yazar', async () => {

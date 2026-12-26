@@ -93,6 +93,7 @@
 .tc-si-arac-ad { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-2); overflow-wrap: anywhere; }
 .tc-si-arac-ozet { grid-column: 1 / -1; }
 .tc-si-arac-yuk { white-space: nowrap; }
+.tc-si-soforsuz { color: var(--hold); }
 /* Telefonda kart iki satırdır: plaka ve yük araç açılınca görünür. */
 @media (max-width: 480px) { .tc-si-arac-ad small, .tc-si-arac-yuk { display: none; } }
 .tc-si-bos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
@@ -104,7 +105,8 @@
 .tc-si-ver-gun { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .tc-si-ver-gun input { width: auto; }
 .tc-si-verilmez, .tc-si-ver-not { padding: var(--b-2) var(--b-3); border: thin solid var(--hold); border-radius: var(--yari-1); font-size: var(--yazi-s); }
-@media (min-width: 1025px) and (max-height: 900px) { .tc-si-harita { min-height: calc(var(--b-6) * 7 + var(--b-4)); } }
+/* Alçak ekranda dört araçla da en az iki iş satırı ilk ekranda görünür. */
+@media (min-width: 1025px) and (max-height: 900px) { .tc-sevkiyat.tc-si { gap: var(--b-2); } .tc-si-harita { min-height: calc(var(--b-6) * 7 + var(--b-4)); } }
 @media (max-width: 1024px) {
   .tc-si-ust { grid-template-columns: minmax(0, 1fr); }
   .tc-si-harita { min-height: calc(var(--b-6) * 8); }
