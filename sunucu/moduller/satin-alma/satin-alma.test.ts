@@ -25,6 +25,8 @@ import { uclar } from './uclar.ts';
 import * as servis from './servis.ts';
 import { tedarikciDegerlendirmeDurumlari, tedarikciOnayDurumlari } from '../kalite-merkezi/disari.ts';
 import { ILETILER, karneTeslimOlayi, onayliTalepGelisi, talepEdenGorunumu } from './kurallar.ts';
+import { ONAYLI_TEKLIF_ILETILERI } from './onayli-teklif-kurallar.ts';
+import { DEGISIKLIK_ILETILERI } from './siparis-kurallar.ts';
 import { kablola } from '../../kablolama.ts';
 import { UST_KAYIT_ISLEM } from '../uretim-emirleri/disari.ts';
 import type { LogoBagliAcikKayit, LogoDevirBagi, LogoDevirEslemesi } from './disari.ts';
@@ -103,6 +105,21 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const o = tamam<Talep>(await istek(c.mudur, 'POST', `/satin-alma-talepleri/${id}/siparis-kalemi-degistir`, { birim: 'adet', gerekce: 'Deneme', ...g, surum: t.surum }));
     if (o.siparisOnerisi?.tur !== 'siparis-degistir') return o;
     return tamam<Talep>(await istek(c.yonetici, 'POST', `/satin-alma-talepleri/${id}/siparis-onerisi-karari`, { sonuc: 'onay', notlar: '', surum: o.surum }));
+  };
+  // Siparişin satırları "Siparişi düzenle" ile değişir; tutarı artıran değişiklik öneri olur, ikinci onay yetkilisi onaylayınca uygulanır.
+  const siparisDuzenle = async (t: Talep, teklifId: string, satir: (kalemId: string) => { birimFiyat?: string; iptal?: boolean }) => {
+    const q = t.teklifler.find((x) => x.id === teklifId)!, sip = siparisi(t, teklifId);
+    const r = await istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/siparis-degistir`, {
+      teklifId, gerekce: 'Deneme', teyitKisi: '', teyitTarihi: null, surum: t.surum,
+      baslik: { vadeGun: q.vadeGun, kdvOrani: sip.kdvOrani ?? null, teslimYeri: sip.teslimYeri ?? '', tedarikciNotu: sip.tedarikciNotu ?? '', icNot: sip.icNot ?? '' },
+      satirlar: sip.satirlar.map((x) => ({
+        kalemId: x.kalemId, miktar: x.miktar, birim: x.birim, birimFiyat: q.fiyatlar.find((f) => f.kalemId === x.kalemId)!.birimFiyat,
+        beklenenTeslim: x.beklenenTeslim ?? null, notlar: x.notlar ?? '', iptal: false, ...satir(x.kalemId),
+      })),
+    });
+    const o = r.statusCode === 200 ? r.json() as Talep : null;
+    return o?.siparisOnerisi?.tur !== 'siparis-degistir' ? r
+      : istek(c.yonetici, 'POST', `/satin-alma-talepleri/${t.id}/siparis-onerisi-karari`, { sonuc: 'onay', notlar: '', surum: o.surum });
   };
   // 2413 a: iptalden dönüş yalnız gerekçeli komutla.
   const iptalGeriAl = (cerez: string, t: Talep, gerekce = 'Yanlışlıkla iptal') => istek(cerez, 'POST', `/satin-alma-talepleri/${t.id}/iptali-geri-al`, { gerekce, surum: t.surum });
@@ -3573,7 +3590,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   const guncellemeKuyrugu = async (idler: number[]) => (await vt().tx((db) => logoyaGuncellemeGidecekSiparisler(db, 10000))).filter((x) => idler.includes(x.id));
   const guncellemeSonucu = (id: number, sonuc: Parameters<typeof siparisLogoGuncellemeSonucu>[2]) => vt().tx((db) => siparisLogoGuncellemeSonucu(db, id, sonuc));
 
-  test('#205 S2 b: Logo\'ya gitmiş siparişin fiyatı, iskontosu, miktarı ve termini değişir ve düzenleme kuyruğuna girer; tedarikçi ve para birimi değişmez, sipariş karardan çıkmaz', async () => {
+  test('#205 S2 b: Logo\'ya gitmiş siparişin fiyatı, miktarı ve termini değişir ve düzenleme kuyruğuna girer; tedarikçi ve para birimi değişmez, sipariş karardan çıkmaz', async () => {
     const { s, k1, k2, a, b } = await bolunmusSiparis();
     const [ia, ib] = [await siparisNo(s.id, a), await siparisNo(s.id, b)];
     const satirA = siparisi(s, a).satirlar[0]!.id;
@@ -3593,7 +3610,16 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     // Değişmeden kaydetmek düzenleme göndermez.
     const ayni = tamam<Talep>(await kaydet(c.sa, govde(t)));
     assert.equal(siparisi(ayni, a).logo?.guncellemeDurumu, null);
-    const fiyat = tamam<Talep>(await kaydet(c.sa, teklifDegis(ayni, a, (q) => ({ fiyatlar: q.fiyatlar.map((f) => (f.kalemId === k2 ? { ...f, birimFiyat: '5.5' } : f)) }))));
+    // 5270: siparişteki fiyat ve iskonto talep kaydıyla değişmez, kuyruğa bir şey girmez; fiyat "Siparişi düzenle" ile değişir.
+    for (const [ad, d] of [
+      ['fiyat', (q) => ({ fiyatlar: q.fiyatlar.map((f) => (f.kalemId === k2 ? { ...f, birimFiyat: '5.5' } : f)) })],
+      ['iskonto', () => ({ iskontoYuzdesi: '3' })],
+    ] as [string, (q: Talep['teklifler'][number]) => Record<string, unknown>][]) {
+      const r = await kaydet(c.sa, teklifDegis(ayni, a, d));
+      assert.deepEqual([r.statusCode, (r.json() as { mesaj: string }).mesaj], [422, ONAYLI_TEKLIF_ILETILERI.sipariste], ad);
+    }
+    assert.deepEqual(await guncellemeKuyrugu([ia, ib]), []);
+    const fiyat = tamam<Talep>(await siparisDuzenle(ayni, a, () => ({ birimFiyat: '5.5' })));
     assert.deepEqual([siparisi(fiyat, a).logo?.guncellemeDurumu, siparisi(fiyat, b).logo?.guncellemeDurumu], ['bekliyor', null]);
     const [g] = await guncellemeKuyrugu([ia, ib]);
     assert.deepEqual({ ...g!, satirlar: undefined }, {
@@ -3604,8 +3630,8 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     await guncellemeSonucu(ia, { satirlar: [] });
     assert.deepEqual(siparisi(await acilistaki(s.id), a).logo, { durum: 'gonderildi', kayitNo: '5001', hata: null, iptalDurumu: null, iptalHata: null, guncellemeDurumu: 'gonderildi', guncellemeHata: null, kapatmaDurumu: null, kapatmaHata: null, bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null, logodanAlindi: false });
     assert.deepEqual(await guncellemeKuyrugu([ia]), []);
-    const iskonto = tamam<Talep>(await kaydet(c.sa, teklifDegis(await acilistaki(s.id), a, () => ({ iskontoYuzdesi: '3' }))));
-    assert.equal(siparisi(iskonto, a).logo?.guncellemeDurumu, 'bekliyor');
+    const indirim = tamam<Talep>(await siparisDuzenle(await acilistaki(s.id), a, () => ({ birimFiyat: '5.25' })));
+    assert.equal(siparisi(indirim, a).logo?.guncellemeDurumu, 'bekliyor');
     await guncellemeSonucu(ia, { hata: 'Logo kilitli' });
     assert.deepEqual([siparisi(await acilistaki(s.id), a).logo?.guncellemeDurumu, siparisi(await acilistaki(s.id), a).logo?.guncellemeHata], ['hata', 'Logo kilitli']);
     assert.equal((await guncellemeKuyrugu([ia]))[0]?.durum, 'hata');
@@ -3632,8 +3658,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const id = await siparisNo(s.id, qid);
     await logoSonucu(id, { kayitNo: '5201', satirlar: [{ satirId: r1!.id, logoSatirRef: '521' }, { satirId: r2!.id, logoSatirRef: '522' }] });
     const t = await acilistaki(s.id);
-    const azaldi = tamam<Talep>(await kaydet(c.sa, { ...govde(t),
-      teklifler: t.teklifler.map((q) => (q.id === qid ? { ...q, fiyatlar: q.fiyatlar.filter((f) => f.kalemId !== r1!.kalemId) } : q)) }));
+    const azaldi = tamam<Talep>(await siparisDuzenle(t, qid, (kalemId) => ({ iptal: kalemId === r1!.kalemId })));
     assert.deepEqual([siparisi(azaldi, qid).satirlar.map((r) => r.id), siparisi(azaldi, qid).logo?.guncellemeDurumu], [[r2!.id], 'bekliyor']);
     const [g] = await guncellemeKuyrugu([id]);
     assert.deepEqual([g!.kaldirilanSatirRefleri, g!.satirlar.map((r) => r.logoSatirRef)], [['521'], ['522']]);
@@ -5189,12 +5214,12 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
        VALUES ('gider', 'fatura', 'mal_alimi', $1, '2026-10-23', '2026-11-20', 'USD', 30, 5, 0, $2, $3, $4) RETURNING id`, [firmaA, b.talepId, b.teklifId, yoneticiId]))!.id;
     tamam(await istek(c.yonetici, 'POST', `/satin-alma-fatura-eslemeleri/${usd}/kaydet`, { surum: 0, satirlar: [{ siparisSatiriId: b.hizmet, tutar: '5' }] }));
     assert.equal((await oku()).satirlar.find((r) => r.siparisSatiriId === b.hizmet)?.baskaBelgelerden, '20.00');
-    // Veri K1: eşlenmiş satır (A'da yalnız kaldırılmış eşleme, B'de etkin) talep kaydında siparişten çıkarılamaz: 409.
+    // Veri K1: eşlenmiş satır (A'da yalnız kaldırılmış eşleme, B'de etkin) siparişten çıkarılamaz.
     for (const [x, satirId] of [[a, a.hizmet], [b, b.hizmet]] as const) {
       const t = await acilistaki(x.talepId);
       const kalemId = siparisi(t, x.teklifId).satirlar.find((r) => r.id === satirId)!.kalemId;
-      const red = await kaydet(c.sa, { ...govde(t), teklifler: t.teklifler.map((q) => (q.id === x.teklifId ? { ...q, fiyatlar: q.fiyatlar.filter((f) => f.kalemId !== kalemId) } : q)) });
-      assert.deepEqual([red.statusCode, (red.json() as { mesaj: string }).mesaj], [409, ILETILER.eslemeliSatir]);
+      const red = await siparisDuzenle(t, x.teklifId, (id) => ({ iptal: id === kalemId }));
+      assert.deepEqual([red.statusCode, (red.json() as { mesaj: string }).mesaj], [422, DEGISIKLIK_ILETILERI.faturaliIptal('Deneme hizmet')]);
     }
     // Veri 3: kaldırma dışındaki alan değişmez (tetik, adlı kısıt).
     await assert.rejects(ortam!.sahip.sorgu('UPDATE satin_alma_fatura_eslemesi SET tutar = 1 WHERE belge_id = $1', [belgeId]), kisitla('satin_alma_fatura_eslemesi_kaldirma'));
