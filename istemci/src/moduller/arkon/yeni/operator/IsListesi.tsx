@@ -19,14 +19,14 @@ export function IsListesi({ suzgec, suzgecYaz, istasyonIsleri, benim, isimYok }:
   const suzgecVar = seritGerekir(benim.liste, benim.ortam);
   const etkin: ListeSuzgeci = suzgecVar ? suzgec : 'istasyon';
   const acik = istasyonIsleri.isler.filter((x) => !x.empty && x.state !== 'done').length;
+  const tus = isimYok === null ? null : <IsimYokTusu ac={isimYok} />;
   return (
     <>
       {suzgecVar ? (
         <Sekmeler etiket="İş listesi süzgeci" secili={etkin} sec={suzgecYaz}
           sekmeler={[{ anahtar: 'istasyon', baslik: 'Bu istasyon', simge: 'list', sayi: acik }, { anahtar: 'benim', baslik: 'Benim işlerim', simge: 'layers', sayi: benim.liste.length }]} />
       ) : null}
-      {etkin === 'benim' ? <BenimIslerim liste={benim.liste} ortam={benim.ortam} gec={benim.gec} /> : <IsKuyrugu {...istasyonIsleri} />}
-      {isimYok === null ? null : <IsimYokTusu ac={isimYok} />}
+      {etkin === 'benim' ? <><BenimIslerim liste={benim.liste} ortam={benim.ortam} gec={benim.gec} />{tus}</> : <IsKuyrugu {...istasyonIsleri} son={tus} />}
     </>
   );
 }

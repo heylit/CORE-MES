@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { arkonAc, OPERATOR, sunucuKur, type Deneme } from '../test-ortak.tsx';
-import { isimYokNotu, listedekiIs } from './IsimYok.tsx';
+import { isimYokNotu, listedekiIsler } from './IsimYok.tsx';
 import type { Is } from './tipler.ts';
 
 // 5148 D4: işini listede bulamayan operatör vardiya amirine haber verir. Paket ve adlar uydurmadır.
@@ -72,16 +72,39 @@ describe('5148 D4: işim listede yok', () => {
     const satirlar = await ac(2);
     const p = await pencere();
     fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'ue-orn-702' } });
-    expect(within(p).queryByRole('button', { name: 'Vardiya amirine bildir' })).toBeNull();
+    expect(within(p).getByRole('status').textContent).toBe('Listede var: UE-ORN-702, ORN parça 2');
     fireEvent.click(within(p).getByRole('button', { name: 'UE-ORN-702 işini aç' }));
     await waitFor(() => { expect(document.querySelector('.tc-ie-kimlik')?.textContent).toContain('UE-ORN-702'); }, uzun);
     expect(satirlar).toEqual([]);
   }, 40000);
 
-  it('yalnız tek uyan, bitmemiş iş önerilir; not sınırlıdır', () => {
+  it('numara listedeki işin parçasına uysa da başka iş için amire bildirilir', async () => {
+    const satirlar = await ac(2);
+    const p = await pencere();
+    fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'ORN-P-2' } });
+    expect(within(p).getByRole('status').textContent).toBe('Benzer iş: UE-ORN-702, ORN parça 2');
+    fireEvent.click(within(p).getByRole('button', { name: 'Bu değil, amire bildir' }));
+    await waitFor(() => { expect(satirlar.map((s) => s.note)).toEqual(['İşim listede yok · ORN-P-2']); }, uzun);
+  }, 40000);
+
+  it('birden çok iş uyunca hangileri olduğu yazar, bildirme tuşu durur', async () => {
+    await ac(2);
+    const p = await pencere();
+    fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'UE-ORN' } });
+    expect(within(p).getByRole('status').textContent).toMatch(/^Benzer işler: UE-ORN-70[12] Op 10, UE-ORN-70[12] Op 10$/);
+    expect(within(p).getByRole('button', { name: 'Vardiya amirine bildir' })).toBeTruthy();
+  }, 40000);
+
+  it('bitmemiş uyan işler bulunur; not sınırlıdır', () => {
     const is = (no: string, partNo: string, state = 'queued') => ({ no, state, pkg: { partNo } }) as unknown as Is;
-    const l = [is('UE-ORN-1', 'ORN-P-10'), is('UE-ORN-2', 'ORN-P-20'), is('UE-ORN-3', 'ORN-P-30', 'done')];
-    expect([listedekiIs(l, 'orn-p-20'), listedekiIs(l, 'UE-ORN'), listedekiIs(l, 'ORN-P-30'), listedekiIs(l, 'P-2')]).toEqual([1, -1, -1, -1]);
+    const l = [is('UE-ORN-12/1', 'orn-mil-10'), is('UE-ORN-120', 'ORN-P-20'), is('UE-ORN-3', 'ORN-P-30', 'done'), is('UE-ORN-20', 'ORN-P-40'), is('UE-ORN-201', 'ORN-P-50')];
+    const bul = (s: string) => { const { ayni, siralar } = listedekiIsler(l, s); return [ayni, ...siralar]; };
+    // Numarası yazılanı yalnız içinde taşıyan iş aynı iş değildir.
+    expect(bul('UE-ORN-12')).toEqual([false, 0, 1]);
+    expect(bul('ue-orn-20')).toEqual([true, 3]);
+    expect(bul('ORN-MIL-10')).toEqual([false, 0]);
+    expect(bul('orn-mil-10')).toEqual([false, 0]);
+    expect([bul('ORN-P-30'), bul('P-2')]).toEqual([[false], [false]]);
     expect(isimYokNotu('  ')).toBe('İşim listede yok');
     expect(isimYokNotu('X'.repeat(500)).length).toBeLessThanOrEqual(200);
   });
