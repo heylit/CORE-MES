@@ -397,6 +397,30 @@ describe('4467 sipariş penceresi', () => {
     kapat();
   });
 
+  it('4947: sunucu gerekçe isteyince odak gerekçe alanındadır; bekleyen işler alan çizilmeden önce çalışsa da', async () => {
+    butceyiAsar = true;
+    const { kapat } = await bagla();
+    siparisVerAc(TALEP.id);
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('KDV %20'));
+    // Yavaş makinedeki sıra: süresiz bekletilen iş, React yeni alanı çizmeden çalışır.
+    const gercek = globalThis.setTimeout;
+    const sira = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((is: () => void, ms?: number) => { if (ms) return gercek(is, ms); is(); return 0; }) as unknown as typeof setTimeout);
+    try {
+      bas(dugmesi(pencere()!, 'Siparişi ver')!);
+      await vi.waitFor(() => expect(pencere()?.querySelector('[name="sv-gerekce"]')).not.toBeNull());
+      await vi.waitFor(() => expect(document.activeElement?.getAttribute('name')).toBe('sv-gerekce'));
+      // Boş gerekçeyle yeniden basılınca da odak alana döner.
+      dugmesi(pencere()!, 'Vazgeç')!.focus();
+      bas(dugmesi(pencere()!, 'Onaya gönder')!);
+      await vi.waitFor(() => expect(document.activeElement?.getAttribute('name')).toBe('sv-gerekce'));
+    } finally {
+      sira.mockRestore();
+      butceyiAsar = false;
+      taslagiBirak(TALEP.id);
+      kapat();
+    }
+  });
+
   it('Siparişi düzenle: değişiklik yoksa kapanmaz; üst bilgi kaydedilir; sunucu reddinde pencere açık kalır; miktar artışı Onaya gönder; Logo irsaliyeli sipariş kilitli', async () => {
     const siparis = (ek: Record<string, unknown> = {}): Talep => ({ ...TALEP, durum: 'siparis_verildi', karar: { ...TALEP.karar!, siparisler: [{ teklifId: QA, no: 'SP-ORN-4467', siparisNo: '', siparisTarihi: '2026-12-07',
       beklenenTeslim: '2026-12-20', vadeBaslangici: 'teslim', teslimDurumu: 'bekleniyor', kalite: null, logo: null,
