@@ -17,6 +17,8 @@ düğme, yazı üstüne yazı, açık pencerenin kendi taşması.
 Zorlama rastgele iş dizilerini, yarıda kesilen ve aynı anda gelen komutları dener; hata veren diziyi kısaltıp koşu klasörüne yazar. Yinelemek için
 `node ekran-testleri/benzetim/zorlama/zorla.ts dizi <tohum>`. Her diziyi veritabanının kopyasında koşar; yerelde `TMIV2_ROBOT_VT_KURUCU_PAROLASI` ister.
 
+Plan karşılaştırması 24 rastgele planı Kokpit'te ve canlıda dizip saatlerini karşılaştırır: `node ekran-testleri/benzetim/plan-esitligi.ts [plan no]`.
+
 SmartES ve Logo senaryoları kendi taklidini açar; `TMIV2_SMARTES_ADRESI`, `TMIV2_LOGO_KOPRU_ADRESI` ve `TMIV2_LOGO_KOPRU_ANAHTARI` tanımlı
 değilse `denenmedi` yazarlar.
 
