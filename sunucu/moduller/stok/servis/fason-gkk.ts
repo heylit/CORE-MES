@@ -5,6 +5,7 @@ import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirAdimlari, fasonDonusuBeklenir, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, fasonYoluOku, isEmriOzeti, karantinaGkkAdimiMi } from '../../uretim-emirleri/disari.ts';
 import { FASON_GKK_GOREVI, FASON_OLCEK, binde, bindenMetin, fasonAdedi, fasonKusurati, gkkKararMiktari, fasonGkkBekleyeni, fasonGkkKarariEngeli, fasonGkkKaynagi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { cozumKapsaminda } from './adim-okumasi.ts';
 import { fasonDonenKartlari, fasonDonusMiktari, fasonYariMiktari } from './dis-akis.ts';
 import { aktifKonum, bakiyeDegistir, hareket, kabulKonumu, siraliKilitle } from './ortak.ts';
 
@@ -62,7 +63,10 @@ const redDonenAdedi = async (db: Db, uretimEmriId: number, opNo: number, isEmriI
 
 // Fason adımının GKK durumu (adetle): karar bekleyen ve sağlamı (serbest + şartlı kararlanan, uygunsuzluğu kullan diye kapanan). Adet başına
 // miktar bulunamazsa bekleyen null.
-export async function fasonGkkDurumu(db: Db, isEmriId: number): Promise<{ bekleyenAdet: number | null; kabulAdet: number; redAdet: number }> {
+// 5170: durum ve özet dönüş planını birkaç kez kurar; rota ve emir çağrı süresince bir kez okunur. İkisi de yazmaz.
+interface FasonGkkDurumu { bekleyenAdet: number | null; kabulAdet: number; redAdet: number }
+export const fasonGkkDurumu = (db: Db, isEmriId: number): Promise<FasonGkkDurumu> => cozumKapsaminda(db, () => gkkDurumu(db, isEmriId));
+async function gkkDurumu(db: Db, isEmriId: number): Promise<FasonGkkDurumu> {
   const is = await isEmriOzeti(db, isEmriId);
   if (is === null || is.kaynak?.tur !== 'fason') return { bekleyenAdet: null, kabulAdet: 0, redAdet: 0 };
   const anahtarlar = await sorgular.fasonGkkAnahtarlari(db, is.uretimEmriId, is.opNo);
@@ -132,12 +136,14 @@ export async function karantinadakiFasonPaylari(
 
 // 4477: fason adımının GKK özeti (adetle): karar bekleyen, sonuç başına kararlanan ve son karar. Adet başına miktar bulunamazsa adetler null.
 // 4825: red dönen ve uygunsuzluk kapanışıyla serbest kalan GKK kararı değildir, ayrı okunur.
-export async function fasonGkkOzeti(db: Db, isEmriId: number): Promise<{
+interface FasonGkkOzeti {
   bekleyenAdet: number | null; serbest: number | null; sartli: number | null; red: number | null; redDonen: number | null; ncrSerbest: number | null; son: { kisiId: number; zaman: string } | null;
-}> {
+}
+export const fasonGkkOzeti = (db: Db, isEmriId: number): Promise<FasonGkkOzeti> => cozumKapsaminda(db, () => gkkOzeti(db, isEmriId));
+async function gkkOzeti(db: Db, isEmriId: number): Promise<FasonGkkOzeti> {
   const is = await isEmriOzeti(db, isEmriId);
   if (is === null || is.kaynak?.tur !== 'fason') return { bekleyenAdet: null, serbest: null, sartli: null, red: null, redDonen: null, ncrSerbest: null, son: null };
-  const { bekleyenAdet } = await fasonGkkDurumu(db, isEmriId);
+  const { bekleyenAdet } = await gkkDurumu(db, isEmriId);
   const kararlar = await sorgular.fasonGkkAdimKararlari(db, is.uretimEmriId, is.opNo);
   const adetBasina = await fasonDonusMiktari(db, isEmriId, FASON_OLCEK);
   const toplam = (h: FasonGkkSonucu): number | null => fasonAdedi(kararlar.filter((k) => k.hedef === h).reduce((t, k) => t + binde(k.miktar), 0n), adetBasina);
