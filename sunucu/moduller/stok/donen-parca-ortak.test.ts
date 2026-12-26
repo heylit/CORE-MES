@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { emirBaslat, emirBitir, emirSayim } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, hataliKarariVer } from '../uretim-emirleri/disari.ts';
 import { sartliFasonOrtami, type Cevap, type Emir } from './sartli-fason-ortak.test.ts';
 
 // Girdisiz rotada fasona giden, dönen, bölünen ve son adımda sayılan işin ortak kurulumu (5231, 5235). Veriler uydurmadır (ORN-).
@@ -76,5 +76,44 @@ export function donenParcaOrtami(sema: string) {
     assert.equal(g.durum, 200, JSON.stringify(g.govde));
     return () => olur(istek('alan', 'POST', `/stok/teslimler/${String(g.govde.teslim.id)}/teslim-al`, { surum: g.govde.teslim.surum, alinan: String(adet) }));
   };
-  return { ...ortam, surum, gonder, kabul, don, git, bitir, teslimEt, rafa, tekFason, parti, bolunmus, donmus, sonIstasyon, istasyona, ayriTezgah, baslat, say, kapat, sayKapat, stokta, toplam, kabulKonumu, yolla };
+  const hurda = (k: Emir, adet: number): Promise<string | null> => say(k, adet, 'hurda');
+  const hatali = async (id: number, adet: number): Promise<{ kayit: number; kol: number }> => {
+    const h = await istek<{ kayitId: number; hedefEmir: { id: number } }>('operator', 'POST', `/uretim-emirleri/${String(id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet });
+    assert.equal(h.durum, 200, JSON.stringify(h.govde));
+    return { kayit: h.govde.kayitId, kol: h.govde.hedefEmir.id };
+  };
+  const karar = async (h: { kayit: number }, k: 'kabul' | 'rework' | 'hurda', gorulen: { adet?: number; beklenenAdet?: number } = {}): Promise<void> => {
+    const y = await kisi('yonetici');
+    await o().vt.tx((db) => hataliKarariVer(db, y, h.kayit, { karar: k, not: 'ORN', ncrKimlik: null, ...gorulen }));
+  };
+  // Rework kolunun sıradaki adımını son istasyonda kendi tezgahına alıp başlatır.
+  const kolBaslat = async (kol: number, e: Emir): Promise<Kol> => {
+    const { istasyon } = await sonIstasyon(e);
+    const makine = await ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $1, $2) RETURNING id', [`RW${randomUUID().slice(0, 8).toUpperCase()}`, istasyon]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND durum = 'bekliyor'", [kol, makine, istasyon]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1 AND istasyon_id IS NULL', [kol, istasyon]);
+    const k = { ...e, id: kol, adet: 0 };
+    await baslat(k);
+    return k;
+  };
+  const kolAdimi = async (kol: number, e: Emir, saglam: number): Promise<void> => { const k = await kolBaslat(kol, e); await say(k, saglam); await kapat(k); };
+  const fire = async (e: Emir, konumId: number, adet: number, emirli = true): Promise<number> => {
+    const c = await istek('yonetici', 'POST', '/stok/cikis', {
+      malzemeId: e.malzeme, miktar: String(adet), konumId, partiId: e.parti, cikisNedeni: 'fire', aciklama: 'ORN', ...(emirli ? { uretimEmriId: e.id } : {}),
+    });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return ekle("SELECT max(id)::int AS id FROM stok_hareketi WHERE malzeme_id = $1 AND tur = 'cikis' AND cikis_nedeni = 'fire'", [e.malzeme]);
+  };
+  // Kurulumdan önceki hurda sayımı: kayıt vardır, stok hareketi yoktur.
+  const eskiHurda = async (e: Emir, adet: number, op = 30): Promise<void> => {
+    await o().sahip.sorgu(`INSERT INTO uretim_sayimi (emir_id, is_emri_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme)
+      SELECT i.uretim_emri_id, i.id, $2, m.istasyon_id, 'hurda', $3::int, (SELECT id FROM hurda_nedeni WHERE kod = 'ORN-HN'), $3::int < 0 FROM uretim_emirleri_is_emri i JOIN makine m ON m.id = i.makine_id WHERE i.uretim_emri_id = $1 AND i.op_no = $4`, [e.id, (await kisi('operator')).id, adet, op]);
+  };
+  const hazir = async (teslimli = false, ara = false): Promise<Emir> => {
+    const e = await tekFason('rota', ara);
+    await donmus(e, 10, 'rota');
+    if (teslimli) await istasyona(e, 10);
+    return e;
+  };
+  return { ...ortam, surum, gonder, kabul, don, git, bitir, teslimEt, rafa, tekFason, parti, bolunmus, donmus, sonIstasyon, istasyona, ayriTezgah, baslat, say, kapat, sayKapat, stokta, toplam, kabulKonumu, yolla, hurda, hatali, karar, kolBaslat, kolAdimi, fire, eskiHurda, hazir };
 }
