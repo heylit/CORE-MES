@@ -66,8 +66,11 @@ for (let parca = 0; parca < PARCA; parca += 1) {
     expect(yollar.length).toBeGreaterThan(20);
     // Planlama sayfalarındaki birincil sayısı çalışma olup olmamasına bağlıdır: sonuç veritabanındaki duruma ve spec sırasına bağlı
     // kalmasın diye çalışma her koşuda açılır (var olan çalışmaya dokunmaz).
-    const calisma = await page.request.post(`${ADRES}/api/plan/planlama-calismasi/olustur`, { headers: { 'istek-kimligi': randomUUID() } });
-    expect(calisma.status()).toBe(200);
+    // Dört parça yan yana koşar: ilk kaydı aynı anda açan parçalardan biri 409 alır, kayıt o an vardır ve ikinci istek onu döner.
+    const olustur = () => page.request.post(`${ADRES}/api/plan/planlama-calismasi/olustur`, { headers: { 'istek-kimligi': randomUUID() } });
+    let calisma = await olustur();
+    if (calisma.status() === 409) calisma = await olustur();
+    expect(calisma.status(), await calisma.text()).toBe(200);
     // Planlama'nın alt görünümleri yalnız ikinci menüdedir (B-2483-48): menüden toplanır, kök sayfayla birlikte ölçülür.
     await ac('/plan');
     // Planlama kabı (.tc-py) da, içindeki motor tahtası (.tc-pym) da data-gorunum taşır; yalnız kap beklenir.
