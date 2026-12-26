@@ -1,4 +1,4 @@
-import { Fragment, useReducer, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useReducer, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Dugme, Girdi, KalemTablosu, Pencere, Rozet, Secim, CokSatir, Simge, type KalemSutunu } from '../../../ortak/arayuz/index.ts';
 import { S, backend, scheduleRender } from '../merkez/store.ts';
@@ -123,8 +123,10 @@ function Govde({ r }: { r: PurchaseRequest }) {
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [denendi, denendiYaz] = useState(false);
   const [sonuc, sonucYaz] = useState<'verildi' | 'onayda' | null>(null);
-  // Aşımı yalnız sunucu hesaplar; gerekçe alanı onun cevabıyla açılır.
+  // Aşımı yalnız sunucu hesaplar; gerekçe alanı onun cevabıyla açılır. Odak alan çizildikten sonra verilir: çizim gecikirse
+  // zamanlayıcı alanı bulamaz, imleç hiç gelmez.
   const [butceAsar, butceAsarYaz] = useState(false);
+  useEffect(() => { if (butceAsar) odakla('sv-gerekce'); }, [butceAsar]);
   // Sipariş Emri ayarı (teslim yeri) açılış verisiyle siparişi verene gelir; ayar yetkisi gerekmez.
   const ayar = S.istekFormu ? siparisEmriAyari(S.istekFormu.icerik) : null;
   const t = taslak(r);
@@ -181,7 +183,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
     void backend.siparisVer(r.id, siparisGovdesi(r, t)).then((s) => {
       gonderiliyorYaz(false);
       if (!s) { void tdSorgu.refetch(); return; }
-      if (s === 'gerekce') { butceAsarYaz(true); setTimeout(() => { odakla('sv-gerekce'); }, 0); return; }
+      if (s === 'gerekce') { butceAsarYaz(true); return; }
       taslagiBirak(r.id);
       sonucYaz(s);
     });
