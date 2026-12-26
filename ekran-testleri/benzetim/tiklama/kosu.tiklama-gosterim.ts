@@ -1,10 +1,12 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { gosterimler as kaliteGosterimleri } from '../../../istemci/src/moduller/kalite-merkezi/izle.ts';
 import { gosterimler as malKabulGosterimleri } from '../../../istemci/src/moduller/stok/izle.ts';
 import type { GosterimTanimi } from '../../../istemci/src/ortak/gosterim/tipler.ts';
 import { gosterimler } from '../../../istemci/src/moduller/arkon/izle.ts';
-import { emirAc, firmaAc, kartAc, hammaddeGir, parcaKur, terminaleGonder, tesisGunu, tesisKur, yetkinlikVer, istasyonKonumu, PARCA_BASI_KG, type Kurulum } from './hazirlik.ts';
+import { emirAc, firmaAc, kartAc, hammaddeGir, parcaKur, terminaldeEmir, terminaleGonder, tesisGunu, tesisKur, yetkinlikVer, istasyonKonumu, PARCA_BASI_KG, type Kurulum } from './hazirlik.ts';
 import { istemciAc } from './istemci.ts';
 import { kararKur, kayitGovdesi, onayEkle, siparisEkle, talepBul, talepOku, teklifKur } from '../senaryolar/tedarik.ts';
+import { alan, liste } from '../senaryolar/uretim.ts';
 import { rastgeleUret } from '../tohum.ts';
 import { gosterimiYap } from '../../gosterim-ortak.ts';
 import { expect, test } from '../../ortak.ts';
@@ -44,6 +46,10 @@ test('Üretim Terminali gösteriminin adımları asıl sunucuda aynı sonucu ver
 });
 });
 
+// Örnekte adı geçen kaydın yerine asıl kaydınki konur; adımlar aynı kalır.
+const uyarla = (tanim: GosterimTanimi, adlar: readonly (readonly [string, string])[]): GosterimTanimi =>
+  JSON.parse(adlar.reduce((t, [ornek, asil]) => t.replaceAll(ornek, asil), JSON.stringify(tanim))) as GosterimTanimi;
+
 // Talepten siparişe satın almanın kendi uçlarıyla: mal kabulde açık bir sipariş satırı bırakır.
 async function siparisVer({ i, r, bugun }: Kurulum, malzemeNo: number, miktar: number, tedarikci: { id: number; ad: string }): Promise<void> {
   const id = randomUUID(), yol = `/satin-alma-talepleri/${id}`;
@@ -74,10 +80,42 @@ test.describe('mal kabul', () => {
     const siparisNo = acik.satirlar.find((s) => s.malzemeId === ilk.no)?.siparisNo ?? '';
     await i.kapat();
 
-    const adlar = [['ORN-SIP-101', siparisNo], ['ORN çubuk Ø50', ilk.ad], ['ORN levha', ikinci.ad], ['levha', ikinci.ad], ['30 adet', '30 kg'], ['ORN-IRS-', kurulum.r.kod('irs')]] as const;
-    const tanim = JSON.parse(adlar.reduce((t, [ornek, asil]) => t.replaceAll(ornek, asil), JSON.stringify(malKabulGosterimleri[0]!))) as GosterimTanimi;
+    const tanim = uyarla(malKabulGosterimleri[0]!, [['ORN-SIP-101', siparisNo], ['ORN çubuk Ø50', ilk.ad], ['ORN levha', ikinci.ad], ['levha', ikinci.ad], ['30 adet', '30 kg'], ['ORN-IRS-', kurulum.r.kod('irs')]]);
     await ac(tanim.yol);
     await gosterimiYap(page, tanim);
-    expect(ag.hatalar.filter((h) => !/409/.test(h))).toEqual([]);
+    // Tek beklenen ret siparişten fazla sorusudur; tarayıcının konsol satırı ucun adını taşımaz.
+    expect(ag.hatalar.filter((h) => !/^409 POST .*\/stok\/mal-kabul|^konsol: .* 409 /.test(h))).toEqual([]);
+  });
+});
+
+test.describe('kalite kararı', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  test('kalite kararı gösteriminin adımları asıl sunucuda aynı sonucu verir', async ({ page, ac, ag, playwright }) => {
+    test.setTimeout(120_000);
+    const i = istemciAc(playwright);
+    const kurulum = { i, r: rastgeleUret(randomInt(1_000_000)), bugun: tesisGunu() };
+    const tesis = await tesisKur(kurulum);
+    await yetkinlikVer(i, [tesis]);
+    const { emir } = await terminaldeEmir(kurulum, tesis, 10);
+    const op10 = emir.isEmirleri.find((x) => x.opNo === 10)!;
+    const terminalden = (tur: 'events' | 'counts', satir: Record<string, unknown>) => i.yaz('ornek.operator1', `/arkon/kayitlar/${tur}/ekle`, { satirlar: [{ cid: kurulum.r.kod('cid'), pkgId: op10.paket, machine: tesis.torna.kod, ...satir }], kaynak: 'y1' });
+    await terminalden('events', { state: 'running' });
+    // Örnekteki gibi: operatör beş parçayı hatalı ayırır.
+    const neden = liste(await i.oku('ornek.operator1', '/hurda-nedenleri'), 'nedenler').find((n) => alan(n, 'aktif') !== false);
+    const kayit = await i.yaz('ornek.operator1', `/uretim-emirleri/${String(emir.id)}/hatali`, { isEmriId: op10.id, hurdaNedeniKodu: alan(neden, 'kod'), adet: 5, aciklama: null });
+    await i.kapat();
+
+    // Turun öteki senaryolarının bekleyen işleri gizlenir: karar bitince ekran sıradaki işi kendisi açar.
+    for (const [yol, ad] of [['hatali', 'kayitlar'], ['ilk-parca', 'emirler'], ['giris', 'kayitlar']] as const) {
+      await page.route(`**/api/kalite-merkezi/${yol}/bekleyenler`, async (r) => {
+        const cevap = await r.fetch();
+        const govde = await cevap.json() as Record<string, { id: number }[]>;
+        await r.fulfill({ response: cevap, json: { ...govde, [ad]: (govde[ad] ?? []).filter((x) => yol === 'hatali' && x.id === alan(kayit, 'kayitId')) } });
+      });
+    }
+    const tanim = uyarla(kaliteGosterimleri[0]!, [['Ölçü dışı', String(alan(neden, 'ad'))]]);
+    await ac(tanim.yol);
+    await gosterimiYap(page, tanim);
+    expect(ag.hatalar).toEqual([]);
   });
 });
