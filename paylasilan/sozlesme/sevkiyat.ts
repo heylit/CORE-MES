@@ -38,6 +38,8 @@ export const noktaSemasi = z.object({
   adres: z.string().nullable(), durakSuresiDakika: z.number().int(), aktif: z.boolean(),
   // Bağlı firma; bağlıysa ad firmanın güncel adıdır, adres ve konum seçilen firma adresinden (yoksa merkezden) okunur (1289 a).
   firmaId: z.number().int().nullable(), surum: z.number().int(),
+  // Fabrikadan tek yön; harita paketinin dışındaki yerde tahminin yerine geçer. Sunucu her zaman yazar.
+  elleKilometre: z.number().nullable().optional(), elleDakika: z.number().int().nullable().optional(),
   // Sunucu her zaman yazar; isteğe bağlı olması alandan önce yazılmış istemci örneklerini kırmamak içindir.
   adresId: z.number().int().nullable().optional(),
   konumlar: z.array(firmaKonumuSemasi).optional(),
@@ -50,6 +52,8 @@ export const noktaGovdesi = z.object({
   firmaId: kimlik.nullable().prefault(null),
   // Firmanın adresi; null merkez adresidir. Yalnız firmaya bağlı noktada verilir.
   adresId: kimlik.nullable().prefault(null),
+  // Fabrikadan tek yön; ikisi birlikte verilir, gönderilmezse kayıttaki kalır.
+  elleKilometre: z.number().min(0.1).max(3000).multipleOf(0.1).nullable().optional(), elleDakika: z.number().int().min(1).max(2880).nullable().optional(),
 });
 export const noktaGuncelleGovdesi = noktaGovdesi.extend({ surum: surumAlani });
 // Noktaya bağlanacak firma (finansın müşteri ve tedarikçileri); nokta türü önerisi firmanın türünden.
