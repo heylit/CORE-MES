@@ -206,20 +206,20 @@ describe('4414 (C1) T14: GET /satin-alma-taleplerim/:id/surec iskeleti (gerçek 
     const teklif = {
       id: randomUUID(), firmaId: firmaA, tedarikciAdi: 'Deneme Tedarik A', teklifTarihi: '2026-10-08', gecerlilik: null, paraBirimi: 'TRY', kur: null, iskontoYuzdesi: '0',
       nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: 7, vadeGun: 30, avansYuzdesi: '0', garantiAy: null, teknikUygun: true, notlar: '',
-      ilkToplam: null, revizyon: 0, fiyatlar: [{ kalemId: t.kalemler[0]!.id, birimFiyat: '12.5' }],
+      ilkToplam: null, revizyon: 0, fiyatlar: [{ kalemId: t.kalemler[0]!.id, birimFiyat: '7319.25' }],
     };
     tamam<Talep>(await kaydet({ ...govde(t), durum: 'degerlendirme', teklifler: [teklif],
       hareketler: [...t.hareketler, { id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Deneme satın alma notu' }] }));
     const talepEden = tamam<TalepSureci>(await al(c.talep2, t.id));
     assert.deepEqual([talepEden.satinAlmaGorur, talepEden.fiyatGorur, talepEden.teklifler?.rfqNo, talepEden.teklifler?.soruldu, talepEden.teklifler?.fiyatVeren], [false, false, t.rfqNo, 2, 1]);
     assert.deepEqual(talepEden.teklifler!.firmalar.map((f) => [f.ad, f.fiyatVerdi, f.secildi, f.toplam]), [[null, true, null, null], [null, false, null, null]]);
-    assert.doesNotMatch(JSON.stringify(talepEden), /Deneme Tedarik|Deneme satın alma notu|12\.5/);
+    assert.doesNotMatch(JSON.stringify(talepEden), /Deneme Tedarik|Deneme satın alma notu|7319\.25|73192\.50/);
     assert.deepEqual(talepEden.gecmis.filter((o) => o.olay === 'teklif_istendi' || o.olay === 'fiyat_geldi').map((o) => o.ayrinti), ['2 firmaya', '1 firmadan']);
     const plan = tamam<TalepSureci>(await al(c.plan, t.id));
     assert.deepEqual(plan.teklifler!.firmalar.map((f) => [f.ad, f.toplam]), [['Deneme Tedarik A', null], ['Deneme Tedarik B', null]]);
     assert.equal(plan.gecmis.find((o) => o.olay === 'not' && o.kisiAdi === 'Deneme satinalma')?.ayrinti, null);
     const sa = tamam<TalepSureci>(await al(c.sa, t.id));
-    assert.deepEqual([sa.fiyatGorur, sa.teklifler!.firmalar[0]!.toplam, sa.teklifler!.firmalar[0]!.paraBirimi], [true, '125.00', 'TRY']);
+    assert.deepEqual([sa.fiyatGorur, sa.teklifler!.firmalar[0]!.toplam, sa.teklifler!.firmalar[0]!.paraBirimi], [true, '73192.50', 'TRY']);
     assert.ok(sa.gecmis.some((o) => o.ayrinti === 'Deneme satın alma notu'));
   });
 
