@@ -49,7 +49,7 @@ export const z18: TiklamaSenaryosu = {
     await s.adim(YER, async () => {
       const malzeme = await t.malzemeGorunumu();
       const teslim = dugme(malzeme, /^Teslim et: /);
-      const fason = malzeme.getByText(/Sonraki adım fason \(OP 20/);
+      const fason = malzeme.getByText(/Sıradaki: OP 20 .*, fason\./);
       await bekleGorunsun('Çıkan parçanın sonraki yeri', teslim.or(fason));
       await s.esit('Teslim et düğmesi', 0, () => teslim.filter({ visible: true }).count(), 0);
     });
