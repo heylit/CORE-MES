@@ -14,6 +14,8 @@
   .tc-stok-bas > .tc-stok-eylem { flex: 0 1 auto; justify-content: flex-end; }
   .tc-stok-bas .tc-stok-baslik { flex: none; font-size: var(--yazi-xl); }
   .tc-stok-bas .tc-stok-alt { margin: 0; min-width: 0; font-size: var(--yazi-s); }
+  .tc-stok-bas:has(.tc-stok-aciklama[data-uzun]) > div:first-child { display: contents; }
+  .tc-stok-bas .tc-stok-aciklama[data-uzun] { order: 1; flex: 1 0 100%; }
   .tc-stok-sekme-satiri { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
   .tc-stok-sekme-satiri > .tc-sekmeler { flex: 1 1 auto; }
 }
