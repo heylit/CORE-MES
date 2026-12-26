@@ -23,7 +23,8 @@ const UST_SINIR = { timeout: 15_000 };
 // geriAlmaReddi: sorgulara cevap verir, yalnız ROLLBACK'i sunucu hatasıyla reddeder.
 // cevapVerir: her sorguya cevap verir; sus() çağrılınca açık ve yeni bağlantılarda susar (gelen sorguyu yine kaydeder).
 // sinirDolu: açılışta bağlantı sınırı hatası verip kapatır.
-type Kip = 'sessiz' | 'elSikis' | 'geriAlmaReddi' | 'cevapVerir' | 'sinirDolu';
+// kurulurkenKeser: ilk bağlantıda el sıkışmasını ve kapanış iletisini tek pakette yollar (o anda yeniden başlayan sunucu); sonrakiler cevap verir.
+type Kip = 'sessiz' | 'elSikis' | 'geriAlmaReddi' | 'cevapVerir' | 'sinirDolu' | 'kurulurkenKeser';
 
 interface SahteSunucu {
   pg: PgAyari;
@@ -46,6 +47,7 @@ const HAZIR = ileti('Z', Buffer.from('I'));
 const KIMLIK_TAMAM = ileti('R', Buffer.from([0, 0, 0, 0]));
 const TAMAMLANDI = ileti('C', Buffer.from('TAMAM\0'));
 const SINIR_DOLU = ileti('E', Buffer.from('SFATAL\0VFATAL\0C53300\0Msorry, too many clients already\0\0'));
+const KAPANIYOR = ileti('E', Buffer.from('SFATAL\0VFATAL\0C57P01\0Mterminating connection due to administrator command\0\0'));
 const SUNUCU_HATASI = ileti('E', Buffer.from('SERROR\0VERROR\0CXX000\0Mreddedildi\0\0'));
 
 async function sahteSunucu(t: TestContext, sure: { baglantiSureMs: number; sorguSureMs: number }, kip: Kip): Promise<SahteSunucu> {
@@ -65,6 +67,7 @@ async function sahteSunucu(t: TestContext, sure: { baglantiSureMs: number; sorgu
     soket.once('data', () => {
       if (kip === 'sinirDolu') { soket.end(SINIR_DOLU); return; }
       if (sustu) return;
+      if (kip === 'kurulurkenKeser' && acilan === 1) { soket.end(Buffer.concat([KIMLIK_TAMAM, HAZIR, KAPANIYOR])); return; }
       soket.write(Buffer.concat([KIMLIK_TAMAM, HAZIR]));
       soket.on('data', (parca) => {
         // Yalnız basit sorgu iletisi ('Q') okunur; testler parametresiz sorgu gönderir.
@@ -73,7 +76,7 @@ async function sahteSunucu(t: TestContext, sure: { baglantiSureMs: number; sorgu
         sorgular.push(sql);
         if (sustu) return;
         if (kip === 'geriAlmaReddi') soket.write(Buffer.concat([sql === 'ROLLBACK' ? SUNUCU_HATASI : TAMAMLANDI, HAZIR]));
-        if (kip === 'cevapVerir') soket.write(Buffer.concat([TAMAMLANDI, HAZIR]));
+        if (kip === 'cevapVerir' || kip === 'kurulurkenKeser') soket.write(Buffer.concat([TAMAMLANDI, HAZIR]));
       });
     });
   });
@@ -467,6 +470,16 @@ test('ulaşılamadı yüklemi: kapalı port, susan sunucu ve sırada cevapsız b
   for (const hata of [...reddedilenler, new TypeError('okunamadi'), new Error('baska'), null, 'metin']) {
     assert.deepEqual([vtUlasilamadi(hata), vtBaglantisindanMi(hata)], [false, false], String(hata));
   }
+});
+
+test('kurulduğu anda kesilen bağlantı süreci düşürmez: istek ulaşılamadı der, sonraki istek yeni bağlantıyla koşar (5282)', UST_SINIR, async (t) => {
+  const sunucu = await sahteSunucu(t, { baglantiSureMs: 3000, sorguSureMs: 3000 }, 'kurulurkenKeser');
+  const db = veritabaniAc({ pg: sunucu.pg }, { havuzBoyutu: 2 });
+  t.after(() => db.kapat());
+  await assert.rejects(db.sorgu('SELECT 1'), (hata) => vtUlasilamadi(hata));
+  await db.sorgu('SELECT 2');
+  assert.equal(sunucu.acilan(), 2);
+  assert.deepEqual(sunucu.sorgular().filter((s) => s === 'SELECT 1'), []);
 });
 
 // Sunucu ödünçteki bağlantıyı keserse (yeniden başlama, düşme) aynı transaction'daki sonraki sorgu ve o an süren sorgu
