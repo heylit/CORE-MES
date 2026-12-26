@@ -693,6 +693,8 @@ export function belgedekiAlimlar(D: PlanVerisi, taban: number): AcikAlim[] {
   const l = Array.isArray(D.satinalma) ? (D.satinalma as unknown[]) : [];
   return l.flatMap((p) => {
     if (!nesneMi(p) || typeof p.kod !== 'string') return [];
+    // Onaylı ama siparişi verilmemiş talep (anahtarı eksi) açık talep olarak ayrıca düşülür.
+    if (typeof p.kim === 'number' && p.kim < 0) return [];
     const tedarikci = typeof p.tedarikci === 'string' && p.tedarikci !== '' ? p.tedarikci : null;
     return [{
       kod: p.kod, miktar: sayiOku(p.miktar), soz: saatOku(taban, p.gelis), tedarikci, gecikme: tedarikci === null ? 0 : ted(tedarikci),

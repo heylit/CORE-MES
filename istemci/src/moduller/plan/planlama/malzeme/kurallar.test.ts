@@ -349,6 +349,11 @@ describe('girdi', () => {
     expect(s && [...s.bakiye]).toEqual([['11', 7], ['13', 4]]);
   });
 
+  it('5213: belgedeki onaylı talep satırı açık sipariş sayılmaz; açık talep olarak ayrıca düşülür', () => {
+    const belge: PlanVerisi = { ...D, satinalma: [{ kod: '11', miktar: 5, gelis: null, no: 'S1', sunucu: true, kim: 3 }, { kod: '11', miktar: 60, gelis: null, no: 'SAT-1', sunucu: true, kim: -3 }, { kod: '11', miktar: 2, gelis: null }] };
+    expect(kaynakKur(belge, taban, null).alimlar.map((a) => a.miktar)).toEqual([5, 2]);
+  });
+
   it('5195: açık siparişi okuyamayan (satın alma rolleri) kalanı ve stoğu yine sahibinden alır; yalnız siparişler belgedendir', async () => {
     const kalan = { emirler: { 1: [{ kod: '11', dugum: null, opNo: 10, kalan: 60 }] }, stok: { 11: { serbest: 60, yolda: 2 } } }; const temel = okuyucu([stokSatiri(11, 'HM-11', '100'), stokSatiri(13, 'HM-13', '4')]);
     const k = kaynakKur(D, taban, await stokOku({ get: <T,>(yol: string) => (yol === '/stok/acik-siparis-satirlari' ? Promise.reject(new Error('403')) : yol === '/plan/malzeme-kalani' ? Promise.resolve(kalan as T) : temel.get<T>(yol)) }));
