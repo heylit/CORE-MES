@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS } from './constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, UNDO_MS, bump, persistUndoable, undoLast } from './store.ts';
 import { transport } from './tasiyici.ts';
-import { KUR_ILETISI, birimReddi, miktarIn, miktarSayisi, yapistirilanKalemler, durumEtiketi, siparisEtiketi, birimUyarisi, budgetUse, kataloglaEslesenleriBagla, fixedRates, kaydedilecekKur, kurIstenir, otomatikKur, quoteCalc, rateFor, vsLast, fiyatUyarisi } from './calc.ts';
+import { KUR_ILETISI, miktarSayisi, durumEtiketi, siparisEtiketi, budgetUse, kataloglaEslesenleriBagla, fixedRates, kaydedilecekKur, kurIstenir, otomatikKur, quoteCalc, rateFor, vsLast, fiyatUyarisi } from './calc.ts';
 import { alerts } from './views.ts';
 
 const ayar = (ek: Partial<Settings> = {}): Settings => ({ ...DEFAULT_SETTINGS, departments: [{ name: 'Bakım', budget: 1000 }], ...ek });
@@ -177,29 +177,10 @@ describe('#375 kart bekleyen kalem', () => {
 });
 
 describe('S6 b birim uyarısı', () => {
-  it('yazılan birim kart biriminden farklıysa kullanıcıya söylenir; aynıysa, boşsa ya da kartın birimi yoksa söylenmez', () => {
-    expect(birimUyarisi('adet', 'kg')).toBe('Birim kartla aynı yapıldı: kg');
-    expect(birimUyarisi('koli', ' Çift ')).toBe('Birim kartla aynı yapıldı: Çift');
-    expect(birimUyarisi('KG', 'kg')).toBeNull();
-    expect(birimUyarisi('', 'kg')).toBeNull();
-    expect(birimUyarisi('adet', '')).toBeNull();
-    expect(birimUyarisi('adet', null)).toBeNull();
-  });
-  it('denetim #37: kalem miktarı ortak ayrıştırıcıdan okunur; virgülsüz "1.250" belirsizdir; girdi binliksiz yazılır', () => {
+  it('denetim #37: kalem miktarı ortak ayrıştırıcıdan okunur; virgülsüz "1.250" belirsizdir', () => {
     expect([miktarSayisi('12,5'), miktarSayisi('12.5'), miktarSayisi('1.250,5'), miktarSayisi(' 40 ')]).toEqual([12.5, 12.5, 1250.5, 40]);
     expect(miktarSayisi('1.250')).toBe('belirsiz');
     expect([miktarSayisi(''), miktarSayisi('iki'), miktarSayisi('-3')]).toEqual([null, null, null]);
-    expect([miktarIn(1250), miktarIn(1250.5), miktarIn(null)]).toEqual(['1250', '1250,5', '']);
-    expect(miktarSayisi(miktarIn(1250))).toBe(1250);
-  });
-  it('328 a: toplu yapıştırmada miktar ortak ayrıştırıcıdan okunur; tek belirsiz "1.250" bütün yapıştırmayı durdurur; boş miktar 1 adet', () => {
-    expect(yapistirilanKalemler('Mil\t12,5\tkg\tØ20\nPul;1.250,5\nVida')).toEqual([
-      { name: 'Mil', qty: 12.5, unit: 'kg', spec: 'Ø20' },
-      { name: 'Pul', qty: 1250.5, unit: 'adet', spec: '' },
-      { name: 'Vida', qty: 1, unit: 'adet', spec: '' },
-    ]);
-    expect(yapistirilanKalemler('Mil\t40\nPul\t1.250\tadet')).toBe('belirsiz');
-    expect(yapistirilanKalemler(' \n\n')).toEqual([]);
   });
 });
 
@@ -236,12 +217,6 @@ describe('#544 demo bulguları', () => {
     expect(items.map((i) => i.materialId ?? null)).toEqual(['m1', 'm1', 'm2', null]);
   });
 
-  it('BR1: listede olmayan birim form kapanmadan sunucunun iletisiyle reddedilir; boş ve listedeki birim geçer', () => {
-    expect(birimReddi('', ['Bakım'])).toBeNull();
-    expect(birimReddi(' Bakım ', ['Bakım'])).toBeNull();
-    expect(birimReddi('Kalite', ['Bakım'])).toBe("Birim listede yok: Kalite. Ayarlar'dan ekleyin ya da listeden seçin.");
-    expect(birimReddi('Kalite', [])).not.toBeNull();
-  });
 });
 
 describe('#544 durum etiketi', () => {

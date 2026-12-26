@@ -199,6 +199,38 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
     assert.deepEqual(await dayanak(sonraki), [{ islem: 'onay', durum: 'asiyor', butce: '100.00', kalan: '0.00', artis: '1.00' }]);
   });
 
+  test('5124: talep onayı kaldırılınca tutar bütçeye döner; yeniden fiyat onayı eski onayı saymadan bütün tutarla denetlenir', async () => {
+    await butce([[uretim(), URETIM, 100]]);
+    const komut = async (cerez: string, id: string, yol: string, ek: object = {}) => tamam<Talep>(await istek(cerez, 'POST', `/satin-alma-talepleri/${id}/${yol}`, { ...ek, surum: (await oku(id)).surum }));
+    const ayar = (deger: string) => s("UPDATE ayar SET deger = $1::jsonb WHERE anahtar = 'satin-alma.talep-onayi'", [deger]);
+    // Kalanı ölçen yardımcı talebi doğrudan satın almaya düşürür.
+    const kalanBu = async () => { await ayar('false'); const x = await kalan(); await ayar('true'); return x; };
+    await ayar('true');
+    try {
+      const g = {
+        id: randomUUID(), baslik: 'ORN bütçe talebi', birim: 'Deneme Üretim', kategori: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak',
+        iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '1')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
+        hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
+      } as unknown as TalepGovdesi;
+      const { id } = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', g));
+      const onay = { sonuc: 'onay', notlar: '' };
+      await komut(c.mudur, id, 'talep-onayi', onay);
+      const a = await kararaGotur(await oku(id), () => '60');
+      tamam(await karar(c.mudur, a));
+      assert.equal(await kalanBu(), '40.00');
+      await komut(c.sa, id, 'onayi-kaldir', { gerekce: 'ORN miktar yanlış' });
+      assert.equal(await kalanBu(), '100.00');
+      await komut(c.sa, id, 'onaya-gonder');
+      await komut(c.mudur, id, 'talep-onayi', onay);
+      assert.equal(await kalanBu(), '100.00', 'talep onayı bütçeden tutar almaz');
+      const t = await oku(id);
+      tamam(await kaydet(c.sa, { ...govde(t), durum: 'onayda', teklifler: t.teklifler.map((q) => ({ ...q, fiyatlar: q.fiyatlar.map((f) => ({ ...f, birimFiyat: '120' })) })) }));
+      asar(await karar(c.mudur, a), /Bütçe aşımı/);
+      tamam(await karar(c.gm, a));
+      assert.deepEqual((await dayanak(a)).at(-1), { islem: 'onay', durum: 'asiyor', butce: '100.00', kalan: '100.00', artis: '120.00' });
+    } finally { await ayar('false'); }
+  });
+
   test('onaylanmış alım siparişi açılınca iki kez düşmez; iptali kalanı geri verir, geri alınması yeniden denetlenir', async () => {
     await butce([[uretim(), URETIM, 100]]);
     const a = await bekleyen('Deneme Üretim', '60');

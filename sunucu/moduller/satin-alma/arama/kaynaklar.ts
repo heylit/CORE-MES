@@ -2,13 +2,13 @@ import type { Db } from '#cekirdek/db.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
-import type { TalepDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { GorunenTalepDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { alimAra, talepAra } from './sorgular.ts';
 
 // Satın Alma Merkezi'nin durum adları (istemci merkez/constants.ts STATUSES): sonuç açılan ekranla aynı adı yazar.
-const DURUM_ADI: Record<TalepDurumu, string> = {
-  taslak: 'Satın almada', talep_onayda: 'Talep onayı bekliyor', teklif_isteniyor: 'Teklif toplanıyor', degerlendirme: 'Değerlendirme', onayda: 'Teklif onayında',
+const DURUM_ADI: Record<GorunenTalepDurumu, string> = {
+  taslak: 'Satın almada', talep_onayda: 'Talep onayı bekliyor', onayi_kaldirildi: 'Onayı kaldırıldı', teklif_isteniyor: 'Teklif toplanıyor', degerlendirme: 'Değerlendirme', onayda: 'Teklif onayında',
   siparis_verildi: 'Sipariş verildi', teslim_alindi: 'Teslim alındı', iptal: 'İptal',
 };
 const MERKEZ: readonly Islem[] = ['satin-alma.oku', 'satin-alma.yaz'];
