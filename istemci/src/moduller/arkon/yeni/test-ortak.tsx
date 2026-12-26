@@ -17,7 +17,7 @@ import { depoModulu } from './veri/depo.ts';
 // Yeni Arkon ekranının ekran testleri için ortak kurulum (A0 ve parçalar kullanır). TMI uçları sahte fetch'le cevaplanır;
 // belgeler `belgeler` ile, kayıtlar `kayitlar` ile verilir. Kişi adları uydurmadır.
 
-export interface Deneme { kullanici: Kullanici; rol: ArkonRolu; istasyon?: string | null }
+export interface Deneme { kullanici: Kullanici; rol: ArkonRolu; istasyon?: string | null; cagriAmiri?: boolean }
 
 const ARKON_HEPSI: Islem[] = ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk', 'arkon.yonetici', 'arkon.yansima-oku'];
 export const YONETICI: Deneme = { rol: 'admin', kullanici: { id: 1, ad: 'Deneme Yonetici', islemler: [...ARKON_HEPSI, YENI_EKRAN_ISLEMI] } };
@@ -45,7 +45,7 @@ const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govd
 
 export function arkonKisisi(d: Deneme): ArkonKisi {
   return {
-    kimlik: String(d.kullanici.id), ad: d.kullanici.ad, rol: d.rol, isMerkezleri: [],
+    kimlik: String(d.kullanici.id), ad: d.kullanici.ad, rol: d.rol, ...(d.cagriAmiri === true ? { cagriAmiri: true } : {}), isMerkezleri: [],
     istasyon: d.istasyon ?? null, istasyonlar: d.istasyon ? [d.istasyon] : [], aktif: true,
   };
 }

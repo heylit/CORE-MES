@@ -123,7 +123,7 @@ describe('4693 iş başına tek makine', () => {
       window.localStorage.setItem('arkon:machine', JSON.stringify('MK-2'));
       const istekler = kur(ISTASYONLU);
       arkonAc('/uretim-terminali');
-      const yer = () => (dar ? screen.findByRole('button', { name: /^Makine .*, değiştir$/ }, { timeout: 10000 }) : kutu('Makine · dokununca seçilir'));
+      const yer = () => (dar ? screen.findByRole('button', { name: /^Makine MK-.*, değiştir$/ }, { timeout: 10000 }) : kutu('Makine · dokununca seçilir'));
       expect((await yer()).textContent).toMatch(/MK-1/);
       expect(window.localStorage.getItem('arkon:machine')).toBeNull();
       expect(await screen.findByText("MK-1'de başlayacak")).toBeTruthy();

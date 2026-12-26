@@ -4,14 +4,14 @@ import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  BASLATMA_DURUMU, BITIRME_DURUMU, DURAKLI_DURDUR, MAKINEDE_AYNI_IS, MAKINE_DOLU, ISTASYON_PASIF_ACMA, ISTASYON_PASIF_BASLATMA, ISTASYON_YOK,
+  ayrilanKol, BASLATMA_DURUMU, BITIRME_DURUMU, DURAKLI_DURDUR, MAKINEDE_AYNI_IS, MAKINE_DOLU, ISTASYON_PASIF_ACMA, ISTASYON_PASIF_BASLATMA, ISTASYON_YOK,
   AYAR_PLANLI_DEGIL, AYAR_YINELENDI, REFAKAT_IPTAL, adimliOzetSay, ayarIhlali, isEmriSureOzeti, refakatIhlali, refakatQrMetni,
   acmaIstasyonIhlali, adimDegisiyorMu, adimIhlali, adimNotuIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, bitirmeIhlali, calismaDurumu, devamIhlali, duraklatmaIhlali,
   durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, calisilacakMakineler, devamMakinesi, makineDoluIhlali, saglamToplamIhlali, sayimIhlali, toplamAsimiIhlali,
   KAYIT_ANI_ESKI, KAYIT_ANI_GECERSIZ, KAYIT_ANI_ILERI, kayitAniIhlali, ADIM_GIRDI_ASIMI, adimGirdiAsimiIhlali, kartAdimi, kartDagilimi, kartSiniri,
   SAYIM_KATILIMSIZ, sayimYetkiIhlali, kararAnlari, fasonSirasindaMi, fasonGidisAcikMi, fasonaGidenAltinaIhlali, siradakiFasonAdimi, siradakiFasonEngeli, firmaBekleniyorMetni, ELLE_KAYNAK, TERMINAL_KAYNAK, kaynakReddi, sahipReddiMetni } from './kurallar.ts';
 import { terminKarariAnahtari, terminOnerisiVarMi } from './kurallar.ts';
-import { adimUretenleri, uretenAdaylariSec } from './kurallar.ts';
+import { adimUretenleri, hurdaTabaniIhlali, uretenAdaylariSec } from './kurallar.ts';
 import { DUGUM_GECERSIZ, dugumGirdisiIhlali, kaynakSuresi, kararBekleyenBitisIhlali, malzemeIhtiyaci } from './kurallar.ts';
 import { LISTE_ADIM_BITTI, LISTE_DOLU, LISTE_ZATEN, kanitMetni, listeEkleReddi, listeIsaretReddi, ATLAMA_TEK_IS_EMRI, atlamaIhlali } from './kurallar.ts';
 import type { SureGirdisi, SureSayimi } from './kurallar.ts';
@@ -28,6 +28,17 @@ describe('üretim emri kuralları', () => {
   test('4827: dönüşte bildirilen fazla toplanır; biri bile kabul edilmediyse açık kalır', () => {
     const ozet = (...l: (number | null)[]) => { const o = fazlaBildirimiOzeti(l.map((kabulKisiId) => ({ fazlaAdet: 2, kabulKisiId }))); return [o.bildirilen, o.durum]; };
     assert.deepEqual([ozet(null), ozet(7, null), ozet(7, 8)], [[2, 'acik'], [4, 'acik'], [4, 'kabul']]);
+  });
+  test('4959: hatalı markalamadan gelen hurdanın altına düzeltilmez; seriler iletide, zaten altındaysa düşürmeyen yazma geçer', () => {
+    const taban = [{ opNo: 40, adet: 2, seriler: ['ORN-1', 'ORN-2'] }];
+    const o = (hurda: number, opNo = 40) => [{ opNo, hurda }];
+    assert.equal(hurdaTabaniIhlali(taban, o(3), o(2)), null);
+    assert.match(hurdaTabaniIhlali(taban, o(3), o(1)) ?? '', /^OP 40: 2 parça seri numarasıyla hurdada \(ORN-1, ORN-2\)/);
+    assert.equal(hurdaTabaniIhlali(taban, o(1), o(1)), null);
+    assert.notEqual(hurdaTabaniIhlali(taban, o(1), o(0)), null);
+    assert.equal(hurdaTabaniIhlali(taban, [...o(2), ...o(5, 20)], [...o(2), ...o(0, 20)]), null);
+    const cok = [{ opNo: 40, adet: 7, seriler: ['1', '2', '3', '4', '5', '6', '7'] }];
+    assert.match(hurdaTabaniIhlali(cok, o(7), o(6)) ?? '', /\(1, 2, 3, 4, 5 ve 2 seri daha\)/);
   });
   test('185 a: sayımı işe katılan ya da düzeltme işlemi olan yazar', () => {
     assert.equal(sayimYetkiIhlali(true, false), null);
@@ -546,4 +557,9 @@ test('4693: birden çok makinede durmuş iş tek makinede sürer: atanmış maki
   assert.deepEqual(devamMakinesi([1, 2], 2), [2]);
   assert.equal(devamMakinesi([1, 2], 3), 'secilmeli');
   assert.equal(devamMakinesi([1, 2], null), 'secilmeli');
+});
+
+test('4924: ana emre parça getiren kol "Birleşti" kalır; bütün adedi ayrılan kol hurda ya da reddir', () => {
+  assert.deepEqual([[10, 2, 0], [10, 0, 0], [10, 2, 7], [10, 10, 0], [10, 3, 7], [10, 0, 10]].map(([adet, hurda, red]) => ayrilanKol({ adet: adet!, hurda: hurda!, red: red! })),
+    [null, null, null, 'hurda', 'hurda', 'red']);
 });

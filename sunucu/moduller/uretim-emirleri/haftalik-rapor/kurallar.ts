@@ -54,12 +54,11 @@ export const sonrakiHafta = (a: HaftaAraligi): HaftaAraligi => gununHaftasi(gunE
 export const sapmaGunu = (bitis: string, termin: string | null): number | null =>
   termin === null ? null : Math.round((Date.parse(`${tesisGunu(Date.parse(bitis))}T00:00:00Z`) - Date.parse(`${termin}T00:00:00Z`)) / GUN_MS);
 
-export interface SayimGirdisi { saglam: number | null; hurda: number; termin: string | null; bitis: string }
-export interface Ozet { tamamlanan: number; zamaninda: number | null; terminiYok: number; saglam: number | null; hurda: number | null }
+export interface SayimGirdisi { saglam: number | null; termin: string | null; bitis: string }
+export interface Ozet { tamamlanan: number; zamaninda: number | null; terminiYok: number; saglam: number | null }
 // Zamanında oranı yalnız termini olan emirlerdendir; termini olan yoksa null (sıfır uydurulmaz). Sağlamı bilinmeyen emir toplamı
 // boşaltmaz, bilinen yoksa null.
-// 4391: satırsız hurda (kapanan üst kaydın dağıtımdan önceki hurdası) toplam hurdaya eklenir; satır ve sağlam değişmez.
-export function ozetle(emirler: readonly SayimGirdisi[], satirsizHurda = 0): Ozet {
+export function ozetle(emirler: readonly SayimGirdisi[]): Ozet {
   const terminli = emirler.filter((e) => e.termin !== null);
   const zamaninda = terminli.filter((e) => (sapmaGunu(e.bitis, e.termin) ?? 1) <= 0).length;
   const saglamlar = emirler.flatMap((e) => (e.saglam === null ? [] : [e.saglam]));
@@ -68,8 +67,15 @@ export function ozetle(emirler: readonly SayimGirdisi[], satirsizHurda = 0): Oze
     zamaninda: terminli.length === 0 ? null : zamaninda / terminli.length,
     terminiYok: emirler.length - terminli.length,
     saglam: saglamlar.length === 0 ? null : saglamlar.reduce((t, x) => t + x, 0),
-    hurda: emirler.length === 0 && satirsizHurda === 0 ? null : emirler.reduce((t, e) => t + e.hurda, satirsizHurda),
   };
+}
+
+// Haftanın hurda oranı: hurda / (sağlam + hurda), bütün operasyonlarda. Sayım yoksa ya da geçmiş haftanın düzeltmesi bu haftanın adedini
+// eksiye düşürdüyse oran bilinmez (null): eksi ya da %100'ü aşan yüzde gösterilmez.
+export interface HaftaHurdasi { hurda: number; sayilan: number; oran: number | null }
+export function haftaHurdasi(s: { saglam: number; hurda: number }): HaftaHurdasi {
+  const sayilan = s.saglam + s.hurda;
+  return { hurda: s.hurda, sayilan, oran: s.saglam < 0 || s.hurda < 0 || sayilan === 0 ? null : s.hurda / sayilan };
 }
 
 // Emrin plan bitişi, planda yeri olan adımlarından en geç bitenin tesis günüdür; hiçbirinin yeri yoksa null (gün uydurulmaz).

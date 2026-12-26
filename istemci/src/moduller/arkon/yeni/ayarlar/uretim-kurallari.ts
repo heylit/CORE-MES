@@ -98,7 +98,7 @@ export function kuralMatrisi(c: TerminalKurallariCevabi): KuralGrubu[] {
   const uretim = TERMINAL_URETIM_SIRASINDA.flatMap((a) => ayarKurali(a, 'uretim'));
   const uretimKilit: Kural[] = [...KILITLI_URETIM_SIRASINDA, ...KILITLI_TERMINAL_KURALLARI.filter(([ad]) => !BASLATIRKEN_KILITLI.has(ad))]
     .map(([ad, neden]) => ({ kod: `kilit:${ad}`, ad, aciklama: null, hucre: { uretim: { tur: 'kilit', neden }, ...elleIle(KILIT_ELLE[ad]) } }));
-  const yalnizElle: Kural[] = (['hazirlik', 'makine-dolu', 'istasyon-dolu', 'cizim', 'ilk-parca', 'smartes-makinesi', 'kapsam', 'yetkinlik', 'atama-disi', 'makine-ayrimi', 'malzeme-yok'] as const)
+  const yalnizElle: Kural[] = (['hazirlik', 'makine-dolu', 'istasyon-dolu', 'cizim', 'ilk-parca', 'smartes-makinesi', 'kapsam', 'yetkinlik', 'atama-disi', 'makine-ayrimi', 'malzeme-yok', 'hammadde-once'] as const)
     .filter((k) => !kullanilanElle.has(k)).flatMap((k) => {
       const h = elle(k);
       return h && h.tur === 'elle' ? [{ kod: `elle:${k}`, ad: ELLE_ENGEL_ADI[k], aciklama: h.satir.ayar.aciklama ?? null, hucre: { elle: h } }] : [];

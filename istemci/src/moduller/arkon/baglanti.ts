@@ -67,7 +67,7 @@ const ret = (durum: number, mesaj: string): Cevap => ({ durum, govde: { error: m
 const yolParcasi = (p: string): string => encodeURIComponent(p);
 export const listeKesildi = (n: number): string => `Liste en yeni ${n} kayıtla sınırlandı; daha eskisi için tarih aralığını daraltın.`;
 
-export const arkonKisisi = (k: ArkonKisi) => ({ id: k.kimlik, name: k.ad, role: k.rol, wcs: k.isMerkezleri, st: k.istasyon, sts: k.istasyonlar ?? [], ...(k.makineler === undefined ? {} : { mks: k.makineler }), active: k.aktif });
+export const arkonKisisi = (k: ArkonKisi) => ({ id: k.kimlik, name: k.ad, role: k.rol, ...(k.cagriAmiri === true ? { amir: true } : {}), wcs: k.isMerkezleri, st: k.istasyon, sts: k.istasyonlar ?? [], ...(k.makineler === undefined ? {} : { mks: k.makineler }), active: k.aktif });
 
 export function base64Yaz(veri: Uint8Array): string {
   let ikili = '';
@@ -388,8 +388,11 @@ export async function cevapla(istemci: Istemci, g: IstekGirdisi, cikis?: () => v
 const SESSIZ_DURUMLAR: ReadonlySet<number> = new Set([401, 404, 409]);
 const NE_YAZILDI: Record<string, string> = { doc: 'Belge', log: 'Kayıt', bus: 'İleti', blob: 'Dosya' };
 
-// Çağrı kaydının gönderilen aşaması: mesajın reddi çağrının reddi gibi söylenmez.
-const cagriMesajiMi = (govde: unknown): boolean => typeof govde === 'string' && /"phase":"msg"/.test(govde);
+// Çağrı kaydının gönderilen aşaması: mesajın ve üstlenmenin reddi çağrının reddi gibi söylenmez.
+const cagriRetBasligi = (govde: unknown): string => {
+  const asama = typeof govde === 'string' ? /"phase":"(msg|ack)"/.exec(govde)?.[1] : undefined;
+  return asama === 'msg' ? 'Mesaj gönderilemedi' : asama === 'ack' ? 'Çağrı üstlenilemedi' : 'Çağrı iletilemedi';
+};
 
 export function reddiBildirimi(yontem: string, yol: string, cevap: Cevap, gonderilen?: unknown): string | null {
   if (yontem === 'GET' || cevap.durum < 400) return null;
@@ -402,7 +405,7 @@ export function reddiBildirimi(yontem: string, yol: string, cevap: Cevap, gonder
   if (ilk === 'blob' && ikinci === 'missing') return null;
   const hata = (cevap.govde as { error?: unknown } | undefined)?.error;
   const neden = typeof hata === 'string' && hata !== '' ? hata : `HTTP ${cevap.durum}`;
-  if (ilk === 'log' && ikinci === 'calls') return `${cagriMesajiMi(gonderilen) ? 'Mesaj gönderilemedi' : 'Çağrı iletilemedi'}: ${neden}`;
+  if (ilk === 'log' && ikinci === 'calls') return `${cagriRetBasligi(gonderilen)}: ${neden}`;
   return `${NE_YAZILDI[ilk]} kaydedilmedi${ikinci === undefined ? '' : ` (${ikinci})`}: ${neden}`;
 }
 

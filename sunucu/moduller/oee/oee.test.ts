@@ -11,6 +11,7 @@ import type { OeeCevabi } from '#paylasilan/sozlesme/oee.ts';
 import type { TakvimCevabi } from '#paylasilan/sozlesme/vardiya.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { durusNedeniniDuzelt } from '../uretim-emirleri/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { istasyonOeeleri, panoOeesi, tezgahCalismaCozucusuKaydet } from './disari.ts';
@@ -143,8 +144,7 @@ describe('oee (gerçek PostgreSQL)', () => {
     assert.equal(m1.teep, 0);
     assert.equal(m1.kalite, null);
     const b = g.makineler.find((m) => m.id === makineB)!;
-    assert.equal(b.planliDk, 0);
-    assert.equal(b.oee, null);
+    assert.deepEqual([b.vardiyaTanimli, b.planliDk, b.oee, b.teep, m1.vardiyaTanimli], [false, null, null, null, true]);
     const ist = g.istasyonlar.find((i) => i.id === istasyonA)!;
     assert.equal(ist.planliDk, 3 * 480);
   });
@@ -192,9 +192,50 @@ describe('oee (gerçek PostgreSQL)', () => {
     });
     await assert.rejects(cagir('operator'), (h: UygulamaHatasi) => h.durum === 403);
     await assert.rejects(cagir('yonetici', GELECEK_SALI, GELECEK_PAZARTESI), (h: UygulamaHatasi) => h.durum === 400);
-    assert.deepEqual(await cagir('yonetici'), (await sayisal()).istasyonlar);
+    assert.deepEqual((await cagir('yonetici')).map(({ sayilan: _, ...i }) => i), (await sayisal()).istasyonlar);
     const kisitli = await cagir('kisitli');
     assert.ok(kisitli.length > 0 && kisitli.every((i) => i.isMerkeziId === merkezA));
+  });
+
+  test('OE-22 (4924): vardiyası girilmemiş merkezin makinesi üst toplama girmez, adedi satırında ve toplantı girdisinde durur; tatildeki makine girer', async () => {
+    const sahip = ortam!.sahip;
+    const bas = '2099-10-19';
+    const bit = '2099-10-20';
+    const oku = (ad = 'yonetici', baslangic = bas, bitis = bit) => vt().tx(async (db) =>
+      oee(db, (await kullaniciYukle(db, ad === 'yonetici' ? yoneticiId : kisiler[ad]!))!, { baslangic, bitis }, SONRA));
+    const onceki = (await oku()).tesis;
+    await sahip.sorgu("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('OE-V', 'Vardiyasız tip', 'TAL')");
+    const istasyonB = (await sahip.tek<{ id: number }>('SELECT istasyon_id::int AS id FROM makine WHERE id = $1', [makineB]))!.id;
+    const emir = (await sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, durum) VALUES ('ORN-VY', 'Deneme parça', 100, $1, $2, 'planli') RETURNING id", [istasyonB, yoneticiId]))!.id;
+    const isEmri = (await sahip.tek<{ id: number }>(
+      `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, istasyon_id, makine_id, birim_sure_dk)
+       SELECT $1, 1, 10, id, 'Tornalama', $2, $3, 1.5 FROM istasyonlar_operasyon_tipi WHERE kod = 'OE-V' RETURNING id`, [emir, istasyonB, makineB]))!.id;
+    const an = (saat: string) => `${bas}T${saat}:00+03:00`;
+    await sahip.sorgu(
+      `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama, bitis, kapatan_id)
+       VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz, $5)`, [emir, isEmri, istasyonB, makineB, yoneticiId, an('09:00'), an('11:00')]);
+    await sahip.sorgu(
+      `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, zaman, is_emri_id, kaynak)
+       SELECT $1, $2, $3, x.tur, x.adet, CASE WHEN x.tur = 'hurda' THEN (SELECT min(id) FROM hurda_nedeni) END, $4::timestamptz, $5, 'terminal'
+         FROM (VALUES ('saglam', 12), ('hurda', 3), ('red', 2)) AS x(tur, adet)`,
+      [emir, yoneticiId, istasyonB, an('10:00'), isEmri]);
+    const g = await oku();
+    const b = g.makineler.find((m) => m.id === makineB)!;
+    assert.deepEqual([b.vardiyaTanimli, b.saglam, b.calismaDk, b.planliDk, b.oee, b.veriEksik], [false, 12, 120, null, null, false]);
+    assert.deepEqual(g.tesis, onceki, 'vardiyasız makinenin süresi, adedi ve maliyeti tesise karışmaz');
+    assert.equal(g.tesis.takvimDk, g.makineler.filter((m) => m.vardiyaTanimli).length * 2 * 24 * 60);
+    const merkez = g.isMerkezleri.find((m) => m.id === b.isMerkeziId)!;
+    assert.deepEqual([merkez.planliDk, merkez.oee, merkez.makineMaliyeti], [null, null, null]);
+    const ist = await vt().tx(async (db) => istasyonOeeleri(db, (await kullaniciYukle(db, yoneticiId))!, { baslangic: bas, bitis: bit }, SONRA));
+    assert.deepEqual(ist.find((i) => i.id === istasyonB)!.sayilan, { saglam: 12, hurda: 5 }, 'red hurdayla sayılır');
+    // Matriste yalnız pazartesi açık: perşembe çalışılmayan gündür, vardiyasızlık değildir.
+    const persembe = await oku('yonetici', '2099-10-22', '2099-10-22');
+    const m1 = persembe.makineler.find((m) => m.id === makineler[0])!;
+    assert.deepEqual([m1.vardiyaTanimli, m1.planliDk, persembe.tesis.planliDk], [true, 0, 0]);
+    assert.equal(persembe.tesis.takvimDk, persembe.makineler.filter((m) => m.vardiyaTanimli).length * 24 * 60);
+    // Kapsam dışı merkezin makinesi vardiyasız diye de görünmez.
+    assert.ok((await oku('kisitli')).makineler.every((m) => m.vardiyaTanimli));
   });
 
   test('OE-15, OE-16: vardiya içi çalışma ve sayım OEE\'ye, vardiya dışı ayrı alana düşer; red kalite kaybıdır', async () => {
@@ -242,6 +283,98 @@ describe('oee (gerçek PostgreSQL)', () => {
     assert.equal(ist.vardiyaDisi.saglam, 30);
   });
 
+  describe('OE-21 (4924): duruş nedenleri', () => {
+    // Her sınama kendi pazartesisindedir (vardiya 08:00-16:00).
+    const gun = (hafta: number) => new Date(Date.parse(`${GELECEK_PAZARTESI}T00:00:00Z`) + hafta * 7 * 86_400_000).toISOString().slice(0, 10);
+    const an = (hafta: number, saat: string) => `${gun(hafta)}T${saat}:00+03:00`;
+    let neden: Record<'takim' | 'ariza' | 'devir', number>;
+    let tip = 0;
+    before(async () => {
+      const n = await ortam!.sahip.sorgu<{ id: number }>(`INSERT INTO durus_nedeni (kod, ad, kategori, sira) VALUES
+        ('OE-D1', 'Deneme takım bekleme', 'plansiz', 981), ('OE-D2', 'Deneme arıza', 'plansiz', 982), ('OE-D3', 'Deneme devir', 'plansiz', 983) RETURNING id`);
+      neden = { takim: n[0]!.id, ariza: n[1]!.id, devir: n[2]!.id };
+      tip = (await ortam!.sahip.tek<{ id: number }>('SELECT id FROM istasyonlar_operasyon_tipi ORDER BY id LIMIT 1'))!.id;
+    });
+    const isKur = async (hafta: number, makineId: number) => {
+      const sahip = ortam!.sahip;
+      const emir = (await sahip.tek<{ id: number }>(
+        "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, durum) VALUES ('P-OE-D', 'Deneme parça', 100, $1, $2, 'planli') RETURNING id", [istasyonA, yoneticiId]))!.id;
+      const isEmri = (await sahip.tek<{ id: number }>(
+        `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, istasyon_id, makine_id, birim_sure_dk)
+         VALUES ($1, 1, 10, $2, 'Tornalama', $3, $4, 1.5) RETURNING id`, [emir, tip, istasyonA, makineId]))!.id;
+      return {
+        emir,
+        calisti: (b: string, e: string, makine = makineId) => sahip.sorgu(
+          `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama, bitis, kapatan_id)
+           VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz, $5)`, [emir, isEmri, istasyonA, makine, yoneticiId, an(hafta, b), an(hafta, e)]),
+        olay: async (tur: 'durdur' | 'devam' | 'duraklat', saat: string, nedenId: number | null = null) => (await sahip.tek<{ id: number }>(
+          'INSERT INTO uretim_olayi (emir_id, is_emri_id, istasyon_id, kisi_id, olay, durus_nedeni_id, zaman) VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz) RETURNING id',
+          [emir, isEmri, istasyonA, yoneticiId, tur, nedenId, an(hafta, saat)]))!.id,
+      };
+    };
+    const duruslar = async (hafta: number, makineId: number, simdi = SONRA) => {
+      const y = (await vt().tx((db) => kullaniciYukle(db, yoneticiId)))!;
+      const g = await vt().tx((db) => oee(db, y, { baslangic: gun(hafta), bitis: gun(hafta) }, simdi));
+      const d = g.makineler.find((x) => x.id === makineId)!.duruslar;
+      return [d.nedenler.map((n) => [n.neden, n.dk]), d.toplamDk];
+    };
+
+    test('duruş, durdurmanın bıraktığı makineye nedeniyle yazılır; vardiya dışı ve duraklama sayılmaz, süren duruş okuma anında biter', async () => {
+      const [m1, m2] = makineler as [number, number];
+      const a = await isKur(1, m1);
+      // 08-09 çalışır, 30 dk takım bekler; 09:30-10 çalışır, duraklar (duruş değil); 11-12 çalışır, arıza vardiya sonunu (16:00) aşar.
+      await a.calisti('08:00', '09:00');
+      await a.olay('durdur', '09:00', neden.takim);
+      await a.olay('devam', '09:30');
+      await a.calisti('09:30', '10:00');
+      await a.olay('duraklat', '10:00');
+      await a.olay('devam', '11:00');
+      await a.calisti('11:00', '12:00');
+      await a.olay('durdur', '12:00', neden.ariza);
+      assert.deepEqual(await duruslar(1, m1), [[['Deneme arıza', 240], ['Deneme takım bekleme', 30]], 270]);
+      assert.deepEqual(await duruslar(1, m1, Date.parse(an(1, '12:10'))), [[['Deneme takım bekleme', 30], ['Deneme arıza', 10]], 40], 'süren duruş okuma anına kadar');
+      assert.deepEqual(await duruslar(1, m2), [[], 0], 'aynı istasyonun öbür makinesine yazılmaz');
+    });
+
+    test('makinede başka iş başlayınca duruş biter, o iş bitince geri gelmez; devralınan makine hiç durmamıştır', async () => {
+      const [m1, m2] = makineler as [number, number];
+      const a = await isKur(2, m1);
+      const b = await isKur(2, m1);
+      await a.calisti('08:00', '10:00');
+      await a.olay('durdur', '10:00', neden.takim);
+      await b.calisti('10:30', '11:00');
+      await a.olay('devam', '12:00');
+      assert.deepEqual(await duruslar(2, m1), [[['Deneme takım bekleme', 30]], 30]);
+      const c = await isKur(2, m2);
+      const d = await isKur(2, m2);
+      await c.calisti('08:00', '10:00');
+      await c.olay('durdur', '10:00', neden.devir);
+      await d.calisti('10:00', '11:00');
+      assert.deepEqual(await duruslar(2, m2), [[], 0]);
+    });
+
+    test('durdur bütün açık makineleri durdurur; önceden bırakılmış makineye yazılmaz', async () => {
+      const [m1, m2, m3] = makineler as [number, number, number];
+      const a = await isKur(3, m1);
+      await a.calisti('08:00', '10:00');
+      await a.calisti('08:00', '10:00', m2);
+      await a.calisti('08:00', '09:00', m3);
+      await a.olay('durdur', '10:00', neden.ariza);
+      await a.olay('devam', '10:20');
+      assert.deepEqual([await duruslar(3, m1), await duruslar(3, m2), await duruslar(3, m3)], [[[['Deneme arıza', 20]], 20], [[['Deneme arıza', 20]], 20], [[], 0]]);
+    });
+
+    test('neden düzeltilince süre yeni nedene geçer; iptal edilen işin duruşu iptalde biter', async () => {
+      const [m1] = makineler as [number];
+      const a = await isKur(4, m1);
+      await a.calisti('08:00', '10:00');
+      const olayId = await a.olay('durdur', '10:00', neden.takim);
+      await vt().tx((db) => durusNedeniniDuzelt(db, yoneticiId, olayId, neden.ariza, 'Deneme düzeltmesi'));
+      await ortam!.sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = $2::timestamptz WHERE id = $1", [a.emir, an(4, '11:00')]);
+      assert.deepEqual(await duruslar(4, m1), [[['Deneme arıza', 60]], 60]);
+    });
+  });
+
   test('Üretim panosu (4714): OEE sayfasını görmeyen Pano rolü günün dört oranını OEE ile aynı görür; Pano işlemi olmayana null', async () => {
     const yonetici = (await vt().tx((db) => kullaniciYukle(db, yoneticiId)))!;
     const simdi = Date.parse(`${GELECEK_PAZARTESI}T20:00:00+03:00`);
@@ -250,7 +383,7 @@ describe('oee (gerçek PostgreSQL)', () => {
     const p = (await vt().tx((db) => panoOeesi(db, panocu, simdi)))!;
     const dort = (o: { oee: number | null; kullanilabilirlik: number | null; performans: number | null; kalite: number | null }) =>
       ({ oee: o.oee, kullanilabilirlik: o.kullanilabilirlik, performans: o.performans, kalite: o.kalite });
-    assert.deepEqual(p, { tesis: dort(g.tesis), makineler: g.makineler.map((m) => ({ makineId: m.id, kararBekleyen: m.kararBekleyen, ...dort(m) })) });
+    assert.deepEqual(p, { tesis: dort(g.tesis), vardiyasiz: 1, makineler: g.makineler.map((m) => ({ makineId: m.id, kararBekleyen: m.kararBekleyen, ...dort(m) })) });
     assert.equal(p.makineler.find((m) => m.makineId === makineler[2])!.kalite, 0.8889);
     assert.equal(p.makineler.find((m) => m.makineId === makineler[2])!.kararBekleyen, 6);
     assert.equal(await vt().tx((db) => panoOeesi(db, { ...yonetici, islemler: ['oee.oku' as const, 'terminal.uret' as const] }, simdi)), null);

@@ -323,8 +323,8 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: ret })); } catch (x) {}
   }
   const kuyrukDegisti = (): void => { try { window.dispatchEvent(new CustomEvent(KUYRUK_BITTI_OLAYI, { detail: { kesin: 0, karar: 0 } })); } catch (x) {} };
-  // Çağrı iletisi üretim kaydı değildir: karar beklemez, düşer; terminal gönderilemediğini iletinin yanında yazar.
-  const cagriIletisiOgesi = (it: OutboxItem): it is Extract<OutboxItem, { op: 'log' }> => it.op === 'log' && it.kind === 'calls' && it.row.phase === 'msg';
+  // Çağrı iletisi ve üstlenmesi üretim kaydı değildir: karar beklemez, düşer; ekran gönderilemediğini iletinin ya da çağrının yanında gösterir.
+  const cagriIletisiOgesi = (it: OutboxItem): it is Extract<OutboxItem, { op: 'log' }> => it.op === 'log' && it.kind === 'calls' && (it.row.phase === 'msg' || it.row.phase === 'ack');
   let flushing = false;
   async function flush() {
     if (!SRV.on || flushing || !session) return; flushing = true;

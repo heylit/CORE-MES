@@ -246,6 +246,73 @@ describe('akis emir yolculuğu (gerçek PostgreSQL)', () => {
     assert.equal(Date.parse(a.damgalar.uretimBasladi), Date.parse(emir.govde.emir.baslama));
   });
 
+  test('4924: ofisten girilen üretimin saati makine kullanımından okunur; saatsiz girişin süresi uydurulmaz', async () => {
+    const m1 = await makineKur();
+    const m2 = await makineKur();
+    const { uretimEmriId: id, isEmriIdleri } = await o().vt.tx((db) => uretimEmriAc(db, kullanicilar.get('planlama_proje')!, {
+      malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: revizyonId, projeId,
+      isEmirleri: [adim(1, { tur: 'makine', id: m1 }), adim(2, { tur: 'makine', id: m2 })],
+    }));
+    // saat-serbest: anlar şimdiden saatler öncedir, yalnız aralık uzunlukları sınanır
+    const once = (saat: number): string => new Date(Date.now() - saat * 3_600_000).toISOString();
+    const gir = async (sira: number, baslangic: string | null, bitis: string | null, saglam: number) => {
+      const r = await istek('planlama_proje', 'POST', `/adimli-emirler/${id}/elle-hareket`,
+        { isEmriId: isEmriIdleri[sira], baslangic, bitis, saglam, hurda: 0, hurdaNedeniId: null, operatorId: kullanicilar.get('operator')!.id, makineId: null, not: null });
+      assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    };
+    const oku = async () => emirAkisiCevabi.parse((await istek('yonetici', 'GET', `/akis/emirler/${id}`)).govde);
+    const adimBolumleri = (a: Awaited<ReturnType<typeof oku>>, opNo: number) => a.seritler.find((s) => s.baslik === `OP${opNo}`)!.bolumler;
+
+    await gir(0, null, null, 4);
+    assert.equal((await oku()).adimlar[0]?.islemeDk, null, 'saatsiz girişte süre bilinmez');
+    await gir(0, once(5), once(4), 3);
+    const acik = await oku();
+    assert.deepEqual([acik.adimlar[0]?.islemeDk, adimBolumleri(acik, 10).map((b) => b.acik)], [60, [false]], 'bitmemiş adım sürüyor görünmez');
+    await gir(0, once(3), once(2), 3);
+    const biten = await oku();
+    assert.equal(biten.adimlar[0]?.islemeDk, 120, 'iki girişin arası işleme değildir');
+    assert.equal(biten.olculer.islemeToplamDk, 120);
+
+    // Saatsiz bitirilen ikinci adımın süresi yoktur ama önündeki bekleme başladığı anda biter.
+    await gir(1, null, null, 10);
+    const son = await oku();
+    assert.deepEqual([son.adimlar[1]?.islemeDk, adimBolumleri(son, 20).filter((b) => b.acik)], [null, []]);
+  });
+
+  test("4924: SmartES'in sürdürdüğü adımın makinesi başka işe geçince makinesiz süre işleme olmaz ama adım sürüyor görünür", async () => {
+    const m1 = await makineKur();
+    const { uretimEmriId: id, isEmriIdleri } = await o().vt.tx((db) => uretimEmriAc(db, kullanicilar.get('planlama_proje')!, {
+      malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: revizyonId, projeId, isEmirleri: [adim(1, { tur: 'makine', id: m1 })],
+    }));
+    // saat-serbest: anlar şimdiden saatler öncedir, yalnız aralık uzunlukları sınanır
+    const once = (saat: number): string => new Date(Date.now() - saat * 3_600_000).toISOString();
+    const kisi = kullanicilar.get('operator')!.id;
+    const yer = (await o().sahip.tek<{ istasyon: number }>('SELECT istasyon_id AS istasyon FROM makine WHERE id = $1', [m1]))!.istasyon;
+    await o().sahip.sorgu(
+      "INSERT INTO uretim_kaydi (emir_id, is_emri_id, istasyon_id, kisi_id, olay, zaman, baslatan_kaynak) VALUES ($1, $2, $3, $4, 'baslat', $5::timestamptz, 'smartes')",
+      [id, isEmriIdleri[0], yer, kisi, once(3)]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = $2::timestamptz WHERE id = $1", [isEmriIdleri[0], once(3)]);
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama, bitis, kapatan_id)
+       VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz, $5)`, [id, isEmriIdleri[0], yer, m1, kisi, once(3), once(1)]);
+    const a = emirAkisiCevabi.parse((await istek('yonetici', 'GET', `/akis/emirler/${id}`)).govde);
+    assert.equal(a.adimlar[0]?.islemeDk, 120);
+    assert.deepEqual(a.seritler.find((x) => x.baslik === 'OP10')!.bolumler.filter((x) => x.tur === 'isleme').map((x) => x.acik), [true]);
+  });
+
+  test('4924: liste süzgeci "baslamis" planlı ve iptal emri göstermez; verilmezse hepsi gelir', async () => {
+    const planli = await fasonluEmir();
+    const baslayan = await fasonluEmir();
+    assert.equal((await terminal(baslayan.id, 'baslat')).durum, 200);
+    const idler = async (sorgu: string) => emirListesiCevabi.parse((await istek('yonetici', 'GET', `/akis/emirler${sorgu}`)).govde);
+    const suzulu = await idler('?goster=baslamis');
+    assert.deepEqual([suzulu.satirlar.some((e) => e.id === planli.id), suzulu.satirlar.some((e) => e.id === baslayan.id)], [false, true]);
+    assert.ok(suzulu.satirlar.every((e) => e.durum === 'basladi' || e.durum === 'bitti'));
+    assert.equal(suzulu.toplam, suzulu.satirlar.length, 'sayı süzülmüş listenindir');
+    for (const s of ['', '?goster=hepsi']) assert.ok((await idler(s)).satirlar.some((e) => e.id === planli.id));
+    assert.equal((await istek('yonetici', 'GET', '/akis/emirler?goster=x')).durum, 400);
+  });
+
   test('2224-1 b: emir akışı emrin stok hareketlerini konumlarıyla, zaman sırasıyla taşır (Parçayı izle)', async () => {
     const { id } = await fasonluEmir();
     const konum = async (kod: string): Promise<number> => (await o().sahip.tek<{ id: number }>(

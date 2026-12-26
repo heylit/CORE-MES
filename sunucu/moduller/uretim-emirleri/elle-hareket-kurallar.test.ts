@@ -4,7 +4,7 @@ import {
   ELLE_BITMIS_ADIM, ELLE_BOS, ELLE_FASON, ELLE_HURDA_NEDENI, ELLE_ISTASYONSUZ, ELLE_NEDEN_FAZLA, ELLE_SURE_UZUN, ELLE_ZAMAN_ESKI,
   ELLE_ZAMAN_ILERI, ELLE_ZAMAN_SIRASI, elleAdetIhlali, elleAdimIhlali, elleAsimIletisi, elleGirenAsimi, elleZamanlari,
   DUZELT_DUZELTME, DUZELT_EMIR, DUZELT_GECMIS, DUZELT_KALITE, DUZELT_KAYNAKSIZ, DUZELT_SMARTES, DUZELT_SONRAKI, DUZELT_TUR, DUZELT_YETKI,
-  elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, sonrakiAsimIhlali,
+  baslamaGunluMu, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, hammaddeOnceIhlali, sonrakiAsimIhlali,
 } from './elle-hareket-kurallar.ts';
 
 const SIMDI = Date.parse('2026-10-20T12:00:00Z');
@@ -93,4 +93,33 @@ test('4394 madde 3: adıma hiç parça girmemişse ileti önceki adımı söyler
   assert.equal(elleAsimIletisi(0, 0, null), 'Önceki adım henüz parça vermedi; önce onu girin.');
   assert.equal(elleAsimIletisi(30, 10, 20), elleGirenAsimi(20));
   assert.equal(elleAsimIletisi(30, 30, 20), elleGirenAsimi(0));
+});
+
+test('4924 D3: hammadde sorusu en erken mal kabule, tüketilen sonraki partide en geç gelene bakar', () => {
+  const p = (lotNo: string, malKabulZamani: string, tuketildi = false) => ({ lotNo, malKabulZamani, tuketildi });
+  const lot = (zaman: { baslangic: string | null; bitis: string | null }, ...g: ReturnType<typeof p>[]) => /parti (\S+)\)/.exec(hammaddeOnceIhlali(zaman, g) ?? '')?.[1] ?? null;
+  const [a, b, c] = [p('A', '2026-10-18T07:00:00Z'), p('B', '2026-10-19T07:00:00Z', true), p('C', '2026-10-20T07:00:00Z', true)];
+  const bitis = (z2: string) => ({ baslangic: null, bitis: z2 });
+  assert.equal(lot(bitis('2026-10-18T12:00:00+03:00'), a), null);
+  assert.equal(lot(bitis('2026-10-18T12:00:00+03:00'), c, a, b), 'C', 'tüketilenlerin en geç geleni');
+  assert.equal(lot(bitis('2026-10-19T12:00:00+03:00'), a, b), null, 'tüketilen parti önce gelmiş');
+  assert.equal(lot(bitis('2026-10-18T12:00:00+03:00'), a, { ...b, tuketildi: false }), null, 'tüketilmeyen sonraki parti');
+  assert.equal(lot(bitis('2026-10-17T12:00:00+03:00'), { ...b, tuketildi: false }, a), 'A', 'en erken mal kabul');
+  assert.equal(lot({ baslangic: '2026-10-18T09:59:59+03:00', bitis: '2026-10-20T12:00:00+03:00' }, a), 'A', 'başlangıç esas');
+  assert.equal(lot(bitis('2026-10-18T10:00:00+03:00'), a), null, 'eşit an');
+  assert.equal(lot({ baslangic: null, bitis: null }, a), null);
+  assert.equal(lot(bitis('2026-10-17T12:00:00+03:00')), null, 'mal kabullü parti yok');
+  // Tesis günü: UTC'de 18'i, tesiste 19'u.
+  const gece = p('G', '2026-10-18T21:30:00Z');
+  assert.equal(lot(bitis('2026-10-18'), gece), 'G');
+  assert.equal(lot(bitis('2026-10-19'), gece), null);
+});
+
+test('4924 D3: başlamayı günüyle yazılmış giriş verdiyse saati bilinmez', () => {
+  const bas = iso(GUN_BASI);
+  assert.equal(baslamaGunluMu(bas, [{ baslangicGun: '2026-10-20', an: null }]), true);
+  assert.equal(baslamaGunluMu(bas, [{ baslangicGun: '2026-10-19', an: bas }]), false, 'başlangıç günü varken kayıt anına bakılmaz');
+  assert.equal(baslamaGunluMu(bas, [{ baslangicGun: null, an: bas }]), true);
+  assert.equal(baslamaGunluMu(bas, [{ baslangicGun: null, an: iso(GUN_BASI + 1) }, { baslangicGun: null, an: null }]), false);
+  assert.equal(baslamaGunluMu(null, [{ baslangicGun: null, an: null }]), false);
 });

@@ -147,6 +147,20 @@ describe('uretim-emirleri liste ekleri (4081, gerçek PostgreSQL)', () => {
     assert.deepEqual(satirlar.find((x) => x.id === id)?.bitenUrun, { adet: 11, opNo: null }, 'biten emirde kapanış adedi');
   });
 
+  test('4990: üretimi başlamış emir iptal edilince Bitenler listesinde ve emir sayfasında biten ürün boştur', async () => {
+    const { uretimEmriId: id } = await o().vt.tx((db) => uretimEmriAc(db, planlamaci, {
+      malzemeNo: urunNo, adet: 12, teslim: null, kaynakRotaRevizyonId: revId, projeId, isEmirleri: [adim(1), adim(2)],
+    }));
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, zaman, is_emri_id)
+       SELECT $1, $2, $3, 'saglam', 7, false, '2026-12-05T08:00:00Z', min(id) FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1`, [id, yoneticiId, istasyonId]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE uretim_emri_id = $1 AND id <> (SELECT min(id) FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1)", [id]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [id]);
+    const { satirlar } = await o().vt.tx((db) => bitenEmirler(db, { durum: null, ara: null }, true, { sayfa: 1 }));
+    const sayfa = (await o().vt.tx((db) => emirAyrintisi(db, id))).emir;
+    assert.deepEqual([satirlar.find((x) => x.id === id)?.bitenUrun, sayfa.bitenUrun], [{ adet: null, opNo: null }, { adet: null, opNo: null }]);
+  });
+
   test('iş emirsiz emir: hatalı adet, termin ve plan null; tamamlanmış kapanışın anı gelir, açık kapanışta null', async () => {
     const { emir } = await o().vt.tx((db) => emirAc(db, yoneticiId, { parcaNo: 'ORN-1', parcaAd: 'Deneme Parçası', adet: 5, istasyonId }));
     let e = await listedeki(emir.id);

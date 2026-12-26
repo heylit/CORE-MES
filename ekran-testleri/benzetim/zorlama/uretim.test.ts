@@ -218,6 +218,9 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     assert.equal(bak({ kural: 'K11', yer: 'emir 3, OP 10', beklenen: 'hammaddenin lotu yazılı' }), null, 'yer başka');
     assert.equal(bak({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, new Set(['say-saglam'])), null, 'iş bitirilmedi');
     assert.equal(bak({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, serbest' }, bitir, '2'), null, 'kayıtlı dizi başka kartın');
+    const yalniz: BilinenAcik[] = [{ kart: 3, kural: 'K1', yer: /./, islemler: [['bitir']], yalnizDizi: true, ne: 'örnek' }];
+    assert.equal(bilinenAcik({ kural: 'K1', yer: 'x' }, bitir, undefined, yalniz), null, 'rastgele dizide düştü kalır');
+    assert.equal(bilinenAcik({ kural: 'K1', yer: 'x' }, bitir, '3', yalniz)?.kart, 3);
     for (const d of kayitliDiziler()) {
       const b = bilinenAcik(d, new Set(d.dizi.map((a) => a.islem)), d.kart);
       assert.ok(b === null || String(b.kart) === d.kart, `${d.ad}: kapanmış ${String(d.kart)} başka kartın arkasında kalır`);

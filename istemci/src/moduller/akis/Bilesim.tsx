@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AdimOlcusu, EmirAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
-import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
+import { TARIHLER_TUTMUYOR, tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { adimParcalari, DAGILIM_ADLARI, type Parca, sureMetni, yuzdeMetni } from './gorunum.ts';
 
 // 4079: akış süresinin infografiği. Çubuklar SVG'dir (genişlik veriden; ekran ölçü yazmaz), renkler bölüm sınıflarından.
@@ -63,6 +63,7 @@ export function KilometreTaslari({ a }: { a: EmirAkisiCevabi }) {
           <li key={k} className={z === null ? 'tc-akis-tas-yok' : undefined}>
             <b>{ad}</b>
             <span>{z === null ? 'bekleniyor' : tarihSaatMetni(z)}</span>
+            {ara?.ters === true && <small className="tc-akis-tas-ara">{TARIHLER_TUTMUYOR}</small>}
             {ara !== undefined && ara !== null && ara.dk !== null && <small className="tc-akis-tas-ara">{sureMetni(ara.dk)}{ara.acik ? ' (sürüyor)' : ''}</small>}
           </li>
         );

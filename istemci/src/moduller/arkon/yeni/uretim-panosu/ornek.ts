@@ -30,7 +30,7 @@ export function ornekCevap(kapali: readonly (keyof PanoBolumleri)[] = []): Ureti
   const tum: PanoBolumleri = {
     makine: {
       durumlar: [durum(1, 'calisiyor', { isEmriId: 11, beri: '2026-12-21T05:30:00.000Z', bugunHatali: 3 }), durum(2, 'durdu', { neden: 'Takım kırıldı', hal: 'ariza' }), durum(3, 'is-yok')],
-      oee: { tesis: { oee: 0.5, kullanilabilirlik: 0.6, performans: 0.9, kalite: 1 }, makineler: [{ makineId: 1, kararBekleyen: 0, oee: 0.525, kullanilabilirlik: 0.6, performans: 0.9, kalite: 0.97 }] },
+      oee: { tesis: { oee: 0.5, kullanilabilirlik: 0.6, performans: 0.9, kalite: 1 }, vardiyasiz: 0, makineler: [{ makineId: 1, kararBekleyen: 0, oee: 0.525, kullanilabilirlik: 0.6, performans: 0.9, kalite: 0.97 }] },
       cagrilar: [{ id: 'c1', ekip: 'bakim', istasyonId: 1, makineId: 2, acilis: '2026-12-21T06:40:00.000Z', ustlenildi: false, yukseltildi: true, acan: 'ORN Kişi A', ustlenen: null, not: 'ORN takım değişsin' }],
       plansizDuruslar: [{ istasyonId: 1, dakika: 95 }],
     },
