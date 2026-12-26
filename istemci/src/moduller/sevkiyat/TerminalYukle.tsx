@@ -205,7 +205,7 @@ export function DurakBitir({ durak, eksik, irsaliyeYazar, vazgec, bitti }: {
   };
   // Tamamlanmış işin numarası değişmez: durağın eksiği yalnız onlardaysa yazılacak alan yoktur.
   const engel = !gerek ? null : !irsaliyeYazar ? 'İrsaliye no için sevkiyat işi yazma yetkisi gerekir.'
-    : alanlar.length === 0 ? 'Numarası eksik kalemin teslim sonucu girilmiş; irsaliye no için Sevk planında sonucu geri alın.' : null;
+    : alanlar.length === 0 ? 'Numarası eksik kalemin teslim sonucu girilmiş; irsaliye no için Sevkiyat › Hafta’da günün planında sonucu geri alın.' : null;
   const yazar = gerek && engel === null;
   if (listede) return <DurakListesiAdimi durak={durak} vazgec={vazgec} bitti={bitti} />;
   return (

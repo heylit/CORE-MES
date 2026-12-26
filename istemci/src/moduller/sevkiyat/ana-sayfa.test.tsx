@@ -25,7 +25,7 @@ describe('Sevkiyat pano kartları', () => {
     expect(kart('Gecikmiş sevkiyat işi').textContent).toContain('2');
     expect(kart('Araca verilmemiş sevkiyat işi').getAttribute('href')).toBe('/sevkiyat');
     expect(kart('Geciken sevkiyat').textContent).toContain('5 iş araca verilmemiş');
-    expect(kart('Geciken sevkiyat').getAttribute('href')).toBe('/sevkiyat');
+    expect(kart('Geciken sevkiyat').getAttribute('href')).toBe('/sevkiyat/tum-isler?gun=geciken');
     expect(f.mock.calls.map((c) => String((c as unknown as [string])[0]))).toEqual(['/api/sevkiyat/ozet']);
   });
 

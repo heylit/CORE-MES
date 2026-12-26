@@ -13,6 +13,7 @@ import { bugun as bugunGetir, gunKaydir, miktarMetni } from './bicim.ts';
 import { aracaVerilmez, durakMetni, verilecekGun } from './arac-paneli.ts';
 import { AracaVerPenceresi } from './AracaVerPenceresi.tsx';
 import { DigerPenceresi } from './DigerPenceresi.tsx';
+import { DigerSayfalar } from './DigerSayfalar.tsx';
 import { DonusPenceresi } from './DonusPenceresi.tsx';
 import { EksikListeler } from './EksikListeler.tsx';
 import { YeniIsFormu } from './YeniIsFormu.tsx';
@@ -57,7 +58,7 @@ export function SevkiyatIsleri() {
   const dar = useAraGenislik();
   const [parametreler, setParametreler] = useSearchParams();
   const gelen = gelenArama(parametreler);
-  const [cip, cipYaz] = useState<GunCipi>(gelen === null ? 'bugun' : 'hepsi');
+  const [cip, cipYaz] = useState<GunCipi>(gelen !== null ? 'hepsi' : parametreler.get('gun') === 'geciken' ? 'geciken' : 'bugun');
   const [donem, donemYaz] = useState<Donem>(gelen === null ? 'yakin' : 'tumu');
   const [ara, araYaz] = useState(gelen ?? '');
   const [acik, acikYaz] = useState<ReadonlySet<string>>(new Set());
@@ -197,11 +198,11 @@ export function SevkiyatIsleri() {
         yukleniyor={komut.isPending && komut.variables.tur === 'serbest-birak' && komut.variables.govde.anahtarlar.includes(r.anahtar)} onClick={() => { serbestBirak([r.anahtar], 'biz'); }}>Sevke gönder</Dugme>;
     }
     if (!yetki.isYaz || r.tasima === 'firma' || bitti(r) || r.asama === 'bekliyor') return null;
-    if (r.is !== null) return <Dugme simge="expand" onClick={() => { void yonlendir(`/sevkiyat?tarih=${r.is!.tarih}`); }}>Gününde aç</Dugme>;
+    if (r.is !== null) return <Dugme simge="expand" onClick={() => { void yonlendir(`/sevkiyat/hafta?tarih=${r.is!.tarih}`); }}>Gününde aç</Dugme>;
     if (kalemId === null) return null;
     return guneAlGovdesi(r, bugun) !== null
       ? <Dugme tur="birincil" simge="plus" title="Bugünün sevk planına iş olarak girer" yukleniyor={isKomutu.isPending && isKomutu.variables.tur === 'ise-cevir' && isKomutu.variables.bekleyenId === kalemId} onClick={() => { void guneAl(r, kalemId); }}>Bugüne al</Dugme>
-      : <Dugme simge="list" title="Sevk noktası olmayan iş, Sevk planındaki bekleme listesinden nokta seçilerek açılır" onClick={() => { void yonlendir('/sevkiyat'); }}>İşe çevir</Dugme>;
+      : <Dugme simge="list" title="Sevk noktası olmayan iş, günün planındaki bekleme listesinden nokta seçilerek açılır" onClick={() => { void yonlendir('/sevkiyat/hafta?gorunum=gun'); }}>İşe çevir</Dugme>;
   }
   function digerEylemler(r: SevkiyatIsi): MenuOgesi[] {
     const l: MenuOgesi[] = [];
@@ -214,7 +215,7 @@ export function SevkiyatIsleri() {
     if (etiketBasar && r.kalemId !== null && r.yon === 'gidis' && (r.kaynak === 'urun' || (r.kaynak === 'elle' && !malsizMi(r))) && r.asama !== 'tamamlandi') {
       l.push({ anahtar: 'etiket', baslik: 'Koli etiketi', simge: 'printer', sec: () => { void yonlendir(`/etiket-merkezi?tur=sevk-koli&id=${String(r.kalemId)}`); } });
     }
-    if (r.is !== null && (!yetki.isYaz || r.asama === 'depoda' || bitti(r) || r.durum === 'yolda' || (yetki.planYaz && r.durum === 'aracta'))) l.push({ anahtar: 'gun', baslik: 'Gününde aç', simge: 'expand', sec: () => { void yonlendir(`/sevkiyat?tarih=${r.is!.tarih}`); } });
+    if (r.is !== null && (!yetki.isYaz || r.asama === 'depoda' || bitti(r) || r.durum === 'yolda' || (yetki.planYaz && r.durum === 'aracta'))) l.push({ anahtar: 'gun', baslik: 'Gününde aç', simge: 'expand', sec: () => { void yonlendir(`/sevkiyat/hafta?tarih=${r.is!.tarih}`); } });
     return l;
   }
   const eylem = (r: SevkiyatIsi) => {
@@ -277,8 +278,8 @@ export function SevkiyatIsleri() {
   return (
     <div className="tc-sevkiyat tc-si">
       <SayfaBasligi baslik="Sevkiyat işleri" simge="layers"
-        ek={eksikListeler !== undefined && eksikListeler.eksikler.length > 0
-          ? <Dugme simge="clipboard-check" title="Kontrol listesi doldurulmadan ya da eksik doldurularak giden mal" onClick={() => { setParametreler((o) => { const s = new URLSearchParams(o); s.set('kontrol', 'eksik'); return s; }, { replace: true }); }}>Eksik kontrol listesi · {eksikListeler.eksikler.length}</Dugme> : undefined}
+        ek={<>{eksikListeler !== undefined && eksikListeler.eksikler.length > 0
+          && <Dugme simge="clipboard-check" title="Kontrol listesi doldurulmadan ya da eksik doldurularak giden mal" onClick={() => { setParametreler((o) => { const s = new URLSearchParams(o); s.set('kontrol', 'eksik'); return s; }, { replace: true }); }}>Eksik kontrol listesi · {eksikListeler.eksikler.length}</Dugme>}<DigerSayfalar /></>}
         {...(yetki.isYaz ? { birincil: { etiket: 'Yeni iş', simge: 'plus' as const, yap: () => { elleAcikYaz(true); } } } : {})} />
       <div className="tc-si-suzgec">
         <FiltreCipleri etiket="Gün" secenekler={cipler} secili={cip} sec={(c) => { cipYaz(c); secimYaz({ aracId: null, noktaId: null }); }} />

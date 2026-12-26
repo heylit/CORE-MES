@@ -12,7 +12,7 @@ export function sevkiyatKalemleri(o: OzetCevabi): IsKalemi[] {
   if (o.gecikmis > 0) {
     kalemler.push({
       anahtar: 'gecikmis', baslik: `${o.gecikmis.toLocaleString('tr-TR')} sevkiyat işi gecikti`, ayrinti: 'İstenen günü geçmiş, yola çıkmamış',
-      aciliyet: 'gecikmis', sonTarih: null, yol: '/sevkiyat', eylem: 'Araca ver', neden: null,
+      aciliyet: 'gecikmis', sonTarih: null, yol: '/sevkiyat/tum-isler?gun=geciken', eylem: 'Araca ver', neden: null,
     });
   }
   const bekleyen = o.bekleyen - o.gecikmis;
