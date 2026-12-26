@@ -19,7 +19,8 @@ const kap = () => document.querySelector('[data-gorunum]');
 // Parçalar testlerden önce bir kez yüklenir.
 beforeAll(async () => {
   await Promise.all([import('./bolumlu-sayfalar.tsx'), import('./siparis/index.tsx'), import('./sevkiyat/index.tsx'), import('./malzeme/index.tsx'),
-    import('./maliyet/index.tsx'), import('./ufuk/index.tsx')]);
+    import('./maliyet/index.tsx'), import('./ufuk/index.tsx'), import('./satis/index.tsx'), import('./tedarik/index.tsx'), import('./kapasite/index.tsx'),
+    import('./motor/olay/OlayFormu.tsx'), import('./motor/ust/PlanSeridi.tsx')]);
 }, 30000);
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
