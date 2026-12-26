@@ -23,6 +23,7 @@ import * as sorgu from './sorgular.ts';
 import { onayKalkincaTetikGeriAl, onaydaTetikle } from './tum-isler.ts';
 import { izgaraKaynagi } from './test-agi.ts';
 import { FIRMA_TASIYOR, planaAl } from './plana-al.ts';
+import { soforluOnayla } from './sofor-ortak.test.ts';
 import { emirBaslat, emirBitir, emirNolari, emirSayim, fasonDonusuKaydet, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 
@@ -323,10 +324,10 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
       assert.deepEqual(olaylar, [], 'taslak plana almak bildirilmez');
       // Risk K1: depoya düşemeyen (hazır olmayan) ürünlü iş onaylanmaz; stok onayda oynamaz.
       await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET adet = NULL WHERE id = $1', [b.id]);
-      await assert.rejects(o().vt.tx((db) => servis.onayla(db, tarih, p.surum!, kaynak, depoId)), /depoya düşemeyen ürün/);
+      await assert.rejects(o().vt.tx((db) => soforluOnayla(db, tarih, p.surum!, kaynak, depoId)), /depoya düşemeyen ürün/);
       assert.deepEqual(olaylar, [], 'reddedilen onay stok bildirmez');
       await o().sahip.sorgu("UPDATE sevkiyat_bekleyen SET adet = '6' WHERE id = $1", [b.id]);
-      const onayli = await o().vt.tx((db) => servis.onayla(db, tarih, p.surum!, kaynak, depoId));
+      const onayli = await o().vt.tx((db) => soforluOnayla(db, tarih, p.surum!, kaynak, depoId));
       assert.equal('uyarilar' in onayli, false, 'depoya düşen ürün onayda stok uyarısı üretmez');
       assert.equal((await o().sahip.tek<{ d: boolean }>('SELECT tetiklendi IS NOT NULL AS d FROM sevkiyat_isi WHERE id = $1', [is.id]))?.d, true);
       // Risk K2: onaylı plandaki işin tetiği elle geri alınmaz (onay kaldırma yazılmamış yola hareketini geri almasın).

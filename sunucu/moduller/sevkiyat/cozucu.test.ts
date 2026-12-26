@@ -17,7 +17,7 @@ const is = (anahtar: string, g: Partial<CozucuIsi> = {}): CozucuIsi => ({
   alisPenceresi: null, birakisPenceresi: null, sabitArac: null, ...g,
 });
 const arac = (anahtar: string, g: Partial<CozucuAraci> = {}): CozucuAraci => ({
-  anahtar, ad: anahtar, tur: 'kamyonet', kapasiteKilogram: 1500, kapasitePalet: 4, musaitBaslangic: 480, musaitBitis: 1080, oranlar: {}, ...g,
+  anahtar, ad: anahtar, tur: 'kamyonet', kapasiteKilogram: 1500, kapasitePalet: 4, musaitBaslangic: 480, musaitBitis: 1080, sabitCikis: null, oranlar: {}, ...g,
 });
 const SECENEK: FiloSecenegi = { gun: 'hafta-ici', amac: 'sure', kip: 'dagit', yinelemeSiniri: 300, tohum: 7 };
 const coz = (isler: CozucuIsi[], araclar: CozucuAraci[], g: Partial<FiloSecenegi> = {}) =>

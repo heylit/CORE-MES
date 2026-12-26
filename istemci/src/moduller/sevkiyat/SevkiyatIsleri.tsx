@@ -202,13 +202,14 @@ export function SevkiyatIsleri() {
       hucre: (r) => <span className="tc-si-iki tc-si-sar">{r.firmaAd === null ? <span className="tc-si-soluk">Firma yok</span> : <b>{r.firmaAd}</b>}<small className="tc-si-tur"><Simge ad={YON_SIMGESI[r.yon]} boyut="k" />{isTuru(r)}</small></span> },
     { anahtar: 'malzeme', baslik: 'Malzeme', kartta: true, sirala: true, csv: (r) => [parcaAdi(r), r.malzemeAd === null ? null : r.aciklama, miktarOlcu(r)].filter(Boolean).join(' · '), suzgecMetni: (r) => [parcaAdi(r), r.malzemeAd === null ? null : r.aciklama].filter(Boolean).join(' · '),
       hucre: (r) => <span className="tc-si-iki tc-si-sar"><span>{parcaAdi(r)}</span>{miktarOlcu(r) !== null && <small>{miktarOlcu(r)}</small>}{r.satisSatirId != null && r.fazla !== undefined && <FazlaRozeti ozet={r.fazla} hedef={{ satisSatirId: r.satisSatirId }} ad={parcaAdi(r)} />}</span> },
-    { anahtar: 'durum', baslik: 'Araç ve durum', kirilmaz: true, sirala: true, kartta: true, csv: (r) => [durumRozeti(r).ad, r.arac?.ad].filter(Boolean).join(' · '),
+    { anahtar: 'durum', baslik: 'Araç ve durum', kirilmaz: true, sirala: true, kartta: true, csv: (r) => [durumRozeti(r).ad, r.arac?.ad, r.arac?.sofor].filter(Boolean).join(' · '),
       hucre: (r) => {
         const z = durumRozeti(r), e = listeEksigi(r);
         return (
           <span className="tc-si-iki tc-si-durum">
             <span className="tc-si-tur"><Rozet ton={z.ton} {...(z.cizgi ? { gorunum: 'cizgi' as const } : {})}>{z.ad}</Rozet>{r.arac !== null && <small>{r.arac.sira}. durak</small>}</span>
             {r.arac !== null && <span className="tc-si-tur"><Simge ad="truck" boyut="k" />{r.arac.ad}</span>}
+            {r.arac?.sofor != null && <small>{r.arac.sofor}</small>}
             {r.tasima === 'firma' && r.durum !== 'tamamlandi' && <small>{tasimaAdi(r.tasima, r.yon)}</small>}
             {(r.durum === 'hazir-degil' || (r.durum === 'hazir' && r.kaynak === 'alim')) && r.ilerleme !== null && <small>{r.ilerleme}</small>}
             {r.yapilamadi !== null && r.durum !== 'tamamlandi' && <small data-gec>{r.yapilamadi.sayi} kez yapılamadı</small>}
@@ -239,6 +240,7 @@ export function SevkiyatIsleri() {
   });
   const bagliAc = (b: SevkiyatIsi) => { izgara.suzgeciTemizle(); cipYaz('hepsi'); donemYaz('tumu'); araYaz(ilgiliNo(b) ?? ''); acikYaz(new Set([b.anahtar])); };
 
+  const bitenSayisi = gorunen.filter((r) => r.durum === 'tamamlandi').length;
   const cipler: { deger: GunCipi; baslik: string }[] = ([['geciken', 'Geciken'], ['bugun', 'Bugün'], ['yarin', 'Yarın'], ['hepsi', 'Hepsi']] as const).map(([deger, ad]) => ({ deger, baslik: `${ad} ${String(cipSayisi(hepsi, deger, bugun, aralik))}` }));
   if (fazlaSayisi > 0 || cip === 'fazla') cipler.push({ deger: 'fazla', baslik: `Fazla ${String(fazlaSayisi)}` });
   const secimAdi = secim.aracId === null && secim.noktaId === null ? null : secim.ad ?? 'seçilen';
@@ -257,6 +259,7 @@ export function SevkiyatIsleri() {
             {DONEMLER.map((d) => <option key={d.kod} value={d.kod}>{d.ad}</option>)}
           </select>
         )}
+        {cip !== 'fazla' && bitenSayisi > 0 && <small className="tc-si-soluk">Biten {bitenSayisi} iş altta</small>}
         <Dugme simge="pin" aria-pressed={haritaAcik} onClick={() => { haritaAcikYaz(!haritaAcik); }}>{haritaAcik ? 'Haritayı gizle' : 'Haritayı göster'}</Dugme>
       </div>
       <HaritaVeAraclar tarih={planGunu} bugun={bugun} satirlar={ciptekiler} secim={secim} secimYaz={secimYaz} haritaAcik={haritaAcik} ver={verilecekYaz} />

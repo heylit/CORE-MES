@@ -20,7 +20,7 @@ const OKUYUCU: Kullanici = { id: 4, ad: 'Deneme Okuyucu', islemler: ['sayfa.sevk
 const FIRMA = { id: 9, ad: 'Örnek Firma B', kod: 'DENEME-F9', tur: 'musteri', fason: false, adres: null, ilce: null, il: null, noktaId: 3 } satisfies FirmaAramaCevabi['firmalar'][number];
 
 const is = (id: number, tarih = BUGUN) => ({ id, tarih, durum: 'planlandi' as const, tetiklendi: null });
-const ARAC = { id: 1, ad: 'ORN Kamyonet', plaka: null, sira: 2, onayli: false };
+const ARAC = { id: 1, ad: 'ORN Kamyonet', plaka: null, sira: 2, onayli: false, sofor: null, yolaCikis: null };
 const HAZIR = satir({ anahtar: 'urun:11', kaynak: 'urun', yon: 'gidis', asama: 'hazir', durum: 'hazir', uretimEmriId: 11, emirNo: 'DENEME-UE-11', istenenTarih: BUGUN });
 const HAZIR_DEGIL = satir({ anahtar: 'fason:70', kaynak: 'fason', yon: 'gidis', asama: 'hazir-degil', durum: 'hazir-degil', uretimEmriId: 12, emirNo: 'DENEME-UE-12', isEmriId: 70, opNo: 40, hazirTarihi: BUGUN, ilerleme: 'OP 30 bitti' });
 const ARACTA = satir({ anahtar: 'kalem:41', kalemId: 41, kaynak: 'urun', yon: 'gidis', asama: 'planlandi', durum: 'aracta', emirNo: 'DENEME-UE-13', tasima: 'biz', is: is(6), arac: ARAC, kilogram: '85.50', palet: 1 });
@@ -76,7 +76,7 @@ describe('Sevkiyat işleri: liste', () => {
     ]);
     await ac();
     expect(cip(/^Bugün 8$/).getAttribute('aria-pressed')).toBe('true');
-    expect(sat('DENEME-UE-13').textContent).toMatch(/Müşteriye sevk.*Deneme mamul.*Araçta.*2\. durak.*ORN Kamyonet.*Bugün.*85,5 kg.*1 palet/);
+    expect(sat('DENEME-UE-13').textContent).toMatch(/Müşteriye sevk.*Deneme mamul.*Araca verildi.*2\. durak.*ORN Kamyonet.*Bugün.*85,5 kg.*1 palet/);
     expect(sat('DENEME-UE-14').textContent).toContain('Fasondan dönüş');
     expect(sat('ORN-Numune kutusu').textContent).toMatch(/Örnek Firma C.*Elle iş.*Araç bekliyor.*Bilinmiyor.*Siparişsiz/);
     expect(sat('DENEME-UE-80').textContent).toMatch(/Yüklendi.*Deneme Depocu\d\d\.\d\d\.\d{4} 08:20/);
@@ -92,6 +92,18 @@ describe('Sevkiyat işleri: liste', () => {
     await ac();
     expect(sat('ORN-Kaplanacak mil').textContent).toContain('Fason');
     expect(sat('ORN-Kaplama hizmeti').textContent).toContain('Fasonda kayıtlı gönderim var');
+  });
+
+  it('biten iş çip sayısına girmez, altta kaldığı yazar; araçta kalan yükün son aracı ayrıntıda', async () => {
+    sunucuKur(OKUYUCU, [
+      satir({ anahtar: 'kalem:92', kalemId: 92, kaynak: 'urun', yon: 'gidis', asama: 'tamamlandi', durum: 'tamamlandi', emirNo: 'DENEME-UE-92', tasima: 'biz', is: is(92) }),
+      satir({ anahtar: 'kalem:93', kalemId: 93, kaynak: 'urun', yon: 'gidis', asama: 'tamamlandi', durum: 'yuklendi', aractaKaldi: true, emirNo: 'DENEME-UE-93', tasima: 'biz', is: { ...is(93), durum: 'havuzda' }, yapilamadi: { sayi: 1, not: null, aracAd: 'ORN Kamyonet' } }),
+    ]);
+    await ac();
+    expect(cip(/^Bugün 1$/)).toBeTruthy();
+    expect(screen.getByText('Biten 1 iş altta')).toBeTruthy();
+    ayrintiAc('DENEME-UE-93');
+    expect(bilgi('Son araç')).toBe('ORN Kamyonet');
   });
 
   it('gün çipleri listeyi daraltır, sayısı açık işlerdir; dönem yalnız "Hepsi"ndedir', async () => {

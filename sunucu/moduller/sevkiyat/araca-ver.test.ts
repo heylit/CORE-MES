@@ -13,6 +13,7 @@ import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import { izgaraKaynagi } from './test-agi.ts';
 import type { Yazan } from './tum-isler.ts';
+import { eksikSoforleriSec, soforluOnayla } from './sofor-ortak.test.ts';
 
 const BUGUN = '2026-12-09';
 const kaynak = izgaraKaynagi();
@@ -48,8 +49,11 @@ const isAc = async (tarih: string, kilogram: number | null, noktaId = nokta.A) =
 }))).id;
 const surumu = async (tarih: string) => (await tx((db) => sorgu.planGetir(db, tarih)))?.surum ?? null;
 const ver = async (tarih: string, aracId: number | null, s: { isIdleri?: number[]; anahtarlar?: string[]; surum?: number | null }, ek: { yazan?: Yazan; kaynak?: HaritaKaynagi } = {}): Promise<GunPlaniCevabi> => {
+  // Şoför bu testlerin konusu değildir: her aracın şoförü vardır.
+  await tx(async (db) => { if (aracId === null && s.surum === undefined) await sorgu.planOlustur(db, tarih, 'sure'); await eksikSoforleriSec(db, tarih); });
   const govde: AracaVerGovdesi = { anahtarlar: s.anahtarlar ?? [], isIdleri: s.isIdleri ?? [], aracId, amac: 'sure', surum: s.surum === undefined ? await surumu(tarih) : s.surum };
-  return tx((db) => aracaVer(db, ek.yazan ?? yazan(), tarih, govde, ek.kaynak ?? kaynak, BUGUN));
+  const cevap = await tx((db) => aracaVer(db, ek.yazan ?? yazan(), tarih, govde, ek.kaynak ?? kaynak, BUGUN));
+  return { ...cevap, onayEngelleri: cevap.onayEngelleri.filter((e) => !e.endsWith('şoför seçilmedi.')) };
 };
 const aractaki = (p: GunPlaniCevabi, aracId: number) => p.rotalar.find((r) => r.aracId === aracId)!.ogeler.map((o) => ('isId' in o ? o.isId : 0));
 const isDurumu = async (id: number) => { const i = (await tx((db) => sorgu.isGetir(db, id)))!; return [i.durum, i.tarih]; };
@@ -130,7 +134,7 @@ test('K6: pasif noktanın işi araçtaki yerini ve ara dönüşünü korur; dağ
 test('K6: onaylı güne iş verilmez, araçları ve saatleri aynı kalır; yoldaki iş başka güne de verilmez', async () => {
   const T = '2026-12-15', a = await isAc(T, 10), b = await isAc(T, 10, nokta.B);
   await ver(T, buyuk, { isIdleri: [a] });
-  await tx(async (db) => servis.onayla(db, T, (await sorgu.planGetir(db, T))!.surum, kaynak, kisiId));
+  await tx(async (db) => soforluOnayla(db, T, (await sorgu.planGetir(db, T))!.surum, kaynak, kisiId));
   const once = (await tx((db) => servis.gunPlani(db, T, kaynak))).rotalar;
   await assert.rejects(ver(T, buyuk, { isIdleri: [b] }), /önce onayı kaldırın/);
   await assert.rejects(ver(T, null, { isIdleri: [b] }), /önce onayı kaldırın/);

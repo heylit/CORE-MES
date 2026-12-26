@@ -6,12 +6,13 @@ import type { Konum } from '../../ortak/harita/Harita.tsx';
 import { useHarita } from '../../ortak/harita/veri.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { AracRotasi } from './AracRotasi.tsx';
-import { aracBekler, aracOzeti, aracRenkleri, aracYukKisa, dagitmaKapali, gununAraclari, haritaKatmani, paketteki, yukuBilinmeyenMetni } from './arac-paneli.ts';
+import { aracBekler, aracOzeti, aracRenkleri, aracYukKisa, dagitmaKapali, gununAraclari, haritaKatmani, paketteki, YOLDAKI_VAR, yoldakiVar, yukuBilinmeyenMetni } from './arac-paneli.ts';
 import { rotaKilometresi, saatMetni } from './bicim.ts';
 import { HaritaPaneli } from './HaritaPaneli.tsx';
 import { durumRozeti, gununIsi, isTuru, parcaAdi } from './isler.ts';
 import { araDonusEkle, bekleyeneAl, isiTasi, kilitDegistir, ogeyiSil, ogeyiTasi, plandakiRotalar, yukuBilinmeyenler, type Rotalar } from './rota-duzeni.ts';
 import { isKalemleri } from './TetikDugmesi.tsx';
+import { SeferSatiri } from './SeferSatiri.tsx';
 import { useAracaVer, useDurakPaletiYaziliyor, useGunPlani, usePlanKomutu, useYetki } from './veri.ts';
 
 export interface PanelSecimi { aracId: number | null; noktaId: number | null; ad?: string }
@@ -94,7 +95,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
           <span className="tc-si-eylem">
             {yetki.planYaz && !onayli && bekleyen.length > 0 && veri.araclar.length > 0 && <Dugme tur="birincil" simge="bolt" disabled={dagitmaYok !== null || !duzenlenebilir} yukleniyor={dagitim.calisiyor} title={dagitmaYok ?? 'Her işi yolu en az uzatan araca koyar; araçlardaki işlere dokunmaz'} onClick={() => { void dagit(); }}>Araçlara dağıt</Dugme>}
             {yetki.onayla && !onayli && dolu && <Dugme tur={yetki.planYaz && bekleyen.length > 0 ? 'ikincil' : 'birincil'} simge="check" disabled={komut.isPending || paletYaziliyor || veri.onayEngelleri.length > 0} title={veri.onayEngelleri.join('\n') || 'Araçlar kilitlenir, gidecekler depo işlerine düşer'} onClick={() => { onaySoruYaz(true); }}>Onayla</Dugme>}
-            {yetki.onayla && onayli && <Dugme simge="lock" disabled={komut.isPending || veri.sonuclar.length > 0} title={veri.sonuclar.length > 0 ? 'Teslim sonucu girilmiş; önce sonuçlar geri alınır' : 'Araçları yeniden düzenlenir yapar'} onClick={() => { onayDegistir('onayi-kaldir'); }}>Onayı kaldır</Dugme>}
+            {yetki.onayla && onayli && <Dugme simge="lock" disabled={komut.isPending || veri.sonuclar.length > 0 || yoldakiVar(veri)} title={veri.sonuclar.length > 0 ? 'Teslim sonucu girilmiş; önce sonuçlar geri alınır' : yoldakiVar(veri) ? YOLDAKI_VAR : 'Araçları yeniden düzenlenir yapar'} onClick={() => { onayDegistir('onayi-kaldir'); }}>Onayı kaldır</Dugme>}
           </span>
         </header>
         {!onayli && dolu && veri.onayEngelleri.length > 0 && <ul className="tc-si-engel" aria-label="Onay engelleri">{veri.onayEngelleri.map((e) => <li key={e}>{e}</li>)}</ul>}
@@ -107,7 +108,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
             return (
               <div key={a.id} data-acik="">
                 <AracRotasi arac={a} renk={renk} rota={rota} secili vurgulu={null} isler={isler} noktalar={noktalar} kalemler={kalemler} araclar={veri.araclar} duzenlenebilir={duzenlenebilir}
-                  isYazabilir={false} tarih={tarih} amac={veri.amac} sonuclar={null} sonucYazabilir={false}
+                  isYazabilir={false} tarih={tarih} amac={veri.amac} sonuclar={null} sonucYazabilir={false} sefer={<SeferSatiri veri={veri} arac={a} kapali={komut.isPending || dagitim.calisiyor || paletYaziliyor} />}
                   islem={{
                     sec, kilit: () => { kaydet(kilitDegistir(rotalar, a.id)); },
                     isiTasi: (isId, hedef, sira) => { kaydet(hedef === null ? bekleyeneAl(rotalar, isId) : isiTasi(rotalar, isId, isler.get(isId)?.tur ?? 'teslimat', hedef, sira)); },
@@ -120,8 +121,8 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
           }
           return (
             <button key={a.id} type="button" className="tc-si-arac" data-renk={renk} aria-expanded={false} title={o.bilinmeyen > 0 ? yukuBilinmeyenMetni(o.bilinmeyen) : undefined} onClick={sec}>
-              <span className="tc-si-arac-ad"><i className="tc-si-renk" aria-hidden="true" /><b>{a.ad}</b>{a.plaka !== null && <small>{a.plaka}</small>}</span>
-              {o.uyari > 0 ? <Rozet ton="uyari" gorunum="cizgi">{o.uyari} uyarı</Rozet> : <Rozet ton={onayli ? 'tamam' : 'bilgi'} gorunum="cizgi">{onayli ? 'Onaylı' : 'Taslak'}</Rozet>}
+              <span className="tc-si-arac-ad"><i className="tc-si-renk" aria-hidden="true" /><b>{a.ad}</b>{a.plaka !== null && <small>{a.plaka}</small>}{rota?.sofor != null && <small>{rota.sofor.ad}</small>}</span>
+              {rota?.yolaCikis != null ? <Rozet ton="tamam" gorunum="cizgi">Yolda</Rozet> : o.uyari > 0 ? <Rozet ton={o.engel ? 'hata' : 'uyari'} gorunum="cizgi">{o.uyari} {o.engel ? 'engel' : 'uyarı'}</Rozet> : <Rozet ton={onayli ? 'tamam' : 'bilgi'} gorunum="cizgi">{onayli ? 'Onaylı' : 'Taslak'}</Rozet>}
               <Simge ad="next" boyut="k" />
               <small className="tc-si-arac-ozet">
                 {o.durak} durak{h === null ? '' : ` · ${rotaKilometresi(h)} · dönüş ${saatMetni(h.donus)}`}<span className="tc-si-arac-yuk"> · <span {...(o.asiyor ? { 'data-gec': true } : {})}>{aracYukKisa(o, a.kapasiteKilogram)}</span></span>

@@ -1,0 +1,88 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import type { GunPlaniCevabi, PlanRotasi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { bugun, gunKaydir } from './bicim.ts';
+import { SeferSatiri } from './SeferSatiri.tsx';
+import { GUN_PLANI } from './test-verisi.ts';
+
+const BUGUN = bugun(), ARAC = GUN_PLANI.araclar.find((a) => a.id === 1)!;
+const A = { id: 7, ad: 'ORN Şoför A', uyari: null };
+interface Istek { yol: string; govde: unknown }
+function ac(rota: Partial<PlanRotasi>, { onayli = false, yetkiler = ['sevkiyat.plan-yaz', 'sevkiyat.onayla'], plan = {} }: { onayli?: boolean; yetkiler?: string[]; plan?: Partial<GunPlaniCevabi> } = {}) {
+  const veri: GunPlaniCevabi = { ...GUN_PLANI, tarih: BUGUN, onaylandi: onayli ? '2026-10-08T07:00:00.000+03:00' : null, rotalar: GUN_PLANI.rotalar.map((r) => (r.aracId === 1 ? { ...r, ...rota } : r)), ...plan };
+  const yazilan: Istek[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+    const yol = adres.replace('/api', ''), json = (g: unknown) => new Response(JSON.stringify(g), { status: 200 });
+    if (ayar?.method === 'POST') { yazilan.push({ yol, govde: JSON.parse(String(ayar.body)) }); return json(veri); }
+    if (yol === '/oturum') return json({ kullanici: { id: 3, ad: 'ORN Kişi', islemler: yetkiler } });
+    if (yol.startsWith('/sevkiyat/soforler?')) return json({ soforler: [{ id: 7, ad: 'ORN Şoför A', yok: false }, { id: 8, ad: 'ORN Şoför B', yok: true }] });
+    return json(veri);
+  }));
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><SeferSatiri veri={veri} arac={ARAC} kapali={false} /></BildirimSaglayici></QueryClientProvider>);
+  return yazilan;
+}
+const sofor = () => screen.findByLabelText(`${ARAC.ad} şoförü`), saat = () => screen.getByLabelText<HTMLInputElement>(`${ARAC.ad} çıkış saati`);
+const yol = (son: string) => `/sevkiyat/planlar/${BUGUN}/araclar/1/${son}`;
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('Araç seferi satırı (5104 D3)', () => {
+  it('şoför seçilince yazılır, girilmiş çıkış saati korunur; o gün izinli olan yalnız "o gün yok" diye işaretlidir', async () => {
+    const yazilan = ac({ cikisSaati: '10:30' });
+    await screen.findByRole('option', { name: 'ORN Şoför B (o gün yok)' });
+    fireEvent.change(await sofor(), { target: { value: '8' } });
+    await waitFor(() => { expect(yazilan).toEqual([{ yol: yol('sofor'), govde: { surum: GUN_PLANI.surum, soforKisiId: 8, cikisSaati: '10:30' } }]); });
+  });
+
+  it('çıkış saati yazarken değil kutudan çıkınca gider; boşaltınca yeniden hesaplanır', async () => {
+    const yazilan = ac({ sofor: A, cikisSaati: '10:30' });
+    await sofor();
+    fireEvent.change(saat(), { target: { value: '11:15' } });
+    expect(yazilan).toEqual([]);
+    fireEvent.blur(saat());
+    await waitFor(() => { expect(yazilan.map((y) => y.govde)).toEqual([{ surum: GUN_PLANI.surum, soforKisiId: 7, cikisSaati: '11:15' }]); });
+    await waitFor(() => { expect(saat().disabled).toBe(false); });
+    fireEvent.click(screen.getByRole('button', { name: `${ARAC.ad} çıkış saatini boşalt` }));
+    await waitFor(() => { expect(yazilan[1]?.govde).toEqual({ surum: GUN_PLANI.surum, soforKisiId: 7, cikisSaati: null }); });
+  });
+
+  it('depo çıkışı bekleyen kalem varken "Yola çıktı" kapalıdır ve sayıyı yazar; kalmayınca basılır', async () => {
+    ac({ sofor: A, depoBekleyen: 2 }, { onayli: true });
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: '2 kalem depodan çıkacak' })).disabled).toBe(true);
+    cleanup();
+    const yazilan = ac({ sofor: A }, { onayli: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Yola çıktı' }));
+    await waitFor(() => { expect(yazilan).toEqual([{ yol: yol('yola-cikti'), govde: { surum: GUN_PLANI.surum } }]); });
+  });
+
+  it('günü gelmemiş araçta "Yola çıktı" kapalıdır', async () => {
+    ac({ sofor: A }, { onayli: true, plan: { tarih: gunKaydir(BUGUN, 1) } });
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Yola çıktı' })).disabled).toBe(true);
+  });
+
+  it('yoldaki araçta şoför ve saat değişmez, kimin çıkardığı yazar; sonuç girilmişse yola çıkış geri alınmaz', async () => {
+    const yolda = { sofor: A, cikisSaati: '10:30', yolaCikis: '2026-10-08T07:42:00.000Z', yolaCikaran: 'ORN Ofis' };
+    ac(yolda, { onayli: true });
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Geri al' })).disabled).toBe(false);
+    expect(screen.getByRole('status').textContent).toMatch(/Yola çıktı .*10:42 · ORN Ofis/);
+    expect(screen.queryByLabelText(`${ARAC.ad} şoförü`)).toBeNull();
+    cleanup();
+    const isId = GUN_PLANI.rotalar.find((r) => r.aracId === 1)!.ogeler.flatMap((o) => ('isId' in o ? [o.isId] : []))[0]!;
+    ac(yolda, { onayli: true, plan: { sonuclar: [{ isId, sonuc: 'tamamlandi', not: null }] } });
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Geri al' })).disabled).toBe(true);
+  });
+
+  it('onaylı araçta şoförü yalnız onaylayan değiştirir, şoförsüz bırakamaz; sonradan pasif olan yazar', async () => {
+    ac({ sofor: A }, { onayli: true, yetkiler: ['sevkiyat.plan-yaz'] });
+    expect(await screen.findByText('ORN Şoför A')).toBeTruthy();
+    expect(screen.queryByLabelText(`${ARAC.ad} şoförü`)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yola çıktı' })).toBeNull();
+    cleanup();
+    ac({ sofor: { ...A, id: 9, ad: 'ORN Ayrılan', uyari: 'pasif' } }, { onayli: true });
+    expect((await sofor()).textContent).toContain('ORN Ayrılan');
+    expect(screen.queryByRole('option', { name: 'Şoför seçin' })).toBeNull();
+    expect(screen.getByText('ORN Ayrılan artık pasif; başka şoför seçin.')).toBeTruthy();
+  });
+});

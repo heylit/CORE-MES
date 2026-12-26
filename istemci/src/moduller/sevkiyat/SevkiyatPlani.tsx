@@ -8,6 +8,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import type { Amac, Bekleyen, GunPlaniCevabi, Is } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { CokSatir, Dugme, DurumKutusu, Menu, OnayPenceresi, Pencere, Rozet, Sekmeler, Simge, useBildirim, type MenuOgesi } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
+import { YOLDAKI_VAR, yoldakiVar } from './arac-paneli.ts';
+import { SeferSatiri } from './SeferSatiri.tsx';
 import { AracRotasi } from './AracRotasi.tsx';
 import { BekleyenIsler, isBasligi } from './BekleyenIsler.tsx';
 import { AMAC_ADI, AMACLAR, GUN_TIPI_ADI, bugun, gunAdi, gunKaydir, isaretli, kilometreMetni, paraMetni, rotaKilometresi, sureMetni, yaklasikMi, yukuBilinmeyenMetni } from './bicim.ts';
@@ -301,7 +303,7 @@ function GunPlani() {
         <div className="tc-sevkiyat-eylemler">
           {yetki.isYaz && !onayli && <Dugme simge="plus" onClick={() => setForm({ is: null })}>Yeni iş</Dugme>}
           {yetki.onayla && onayli && (
-            <Dugme simge="lock" disabled={komut.isPending || veri.sonuclar.length > 0} title={veri.sonuclar.length ? 'Teslim sonucu girilmiş plan onaydan çıkarılamaz; önce sonuçları geri alın.' : 'Planı yeniden düzenlenebilir yapar'} onClick={() => gonder({ tur: 'onayi-kaldir', govde: { surum: veri.surum! } }, () => 'Onay kaldırıldı; plan yeniden düzenlenebilir.')}>Onayı kaldır</Dugme>
+            <Dugme simge="lock" disabled={komut.isPending || veri.sonuclar.length > 0 || yoldakiVar(veri)} title={veri.sonuclar.length ? 'Teslim sonucu girilmiş plan onaydan çıkarılamaz; önce sonuçları geri alın.' : yoldakiVar(veri) ? YOLDAKI_VAR : 'Planı yeniden düzenlenebilir yapar'} onClick={() => gonder({ tur: 'onayi-kaldir', govde: { surum: veri.surum! } }, () => 'Onay kaldırıldı; plan yeniden düzenlenebilir.')}>Onayı kaldır</Dugme>
           )}
         </div>
       </div>
@@ -409,7 +411,7 @@ function GunPlani() {
               data-bos={!veri.rotalar.some((r) => r.aracId === a.id && r.ogeler.length > 0) || undefined}>
               <AracRotasi arac={a} renk={renkler.get(a.id) ?? 1} rota={veri.rotalar.find((r) => r.aracId === a.id)} secili={secili === a.id} vurgulu={vurgulu}
                 isler={isler} noktalar={noktalar} kalemler={kalemler} araclar={veri.araclar} duzenlenebilir={duzenlenebilir}
-                isYazabilir={yetki.isYaz && !onayli} tarih={tarih} amac={amac} sonuclar={onayli ? sonucHaritasi : null} sonucYazabilir={yetki.isYaz && !ileriTarihli} tetik={tetik}
+                isYazabilir={yetki.isYaz && !onayli} tarih={tarih} amac={amac} sonuclar={onayli ? sonucHaritasi : null} sonucYazabilir={yetki.isYaz && !ileriTarihli} tetik={tetik} sefer={<SeferSatiri veri={veri} arac={a} kapali={komut.isPending || paletYaziliyor} />}
                 islem={{
                   ...islemler,
                   sec: () => setSecili(secili === a.id ? null : a.id),

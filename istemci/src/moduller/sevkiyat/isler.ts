@@ -74,7 +74,7 @@ export function cipte(r: SevkiyatIsi, cip: GunCipi, bugun: string, aralik: reado
     case 'yarin': return g === gunKaydir(bugun, 1);
     // 4827: tamamlanmış sevkte de görünür, hata çoğunlukla ondadır.
     case 'fazla': return r.fazla?.durum === 'acik';
-    case 'hepsi': return g === null || (g >= aralik[0] && g <= aralik[1]) || geciktiMi(r, bugun) || r.asama === 'hazir' || r.asama === 'depoda' || r.durum === 'yuklendi';
+    case 'hepsi': return g === null || (g >= aralik[0] && g <= aralik[1]) || geciktiMi(r, bugun) || r.asama === 'hazir' || r.asama === 'depoda' || r.durum === 'yuklendi' || r.durum === 'yolda';
   }
 }
 // Günün aracına kendiliğinden dağıtılacak iş: bugünde günü gelmiş ve tarihsiz işler de vardır, ileri günde yalnız o günün işleri.
@@ -84,7 +84,7 @@ export const cipSayisi = (satirlar: readonly SevkiyatIsi[], cip: GunCipi, bugun:
   satirlar.filter((r) => cipte(r, cip, bugun, aralik) && (cip === 'fazla' || r.durum !== 'tamamlandi')).length;
 
 const DURUM_SIRASI: Record<SevkiyatIsiDurumu, number> = {
-  yuklendi: 0, onayli: 1, aracta: 2, depoda: 3, 'arac-bekliyor': 4, hazir: 5, bekliyor: 6, 'hazir-degil': 7, tamamlandi: 8,
+  yolda: 0, yuklendi: 1, onayli: 2, aracta: 3, depoda: 4, 'arac-bekliyor': 5, hazir: 6, bekliyor: 7, 'hazir-degil': 8, tamamlandi: 9,
 };
 // Önce geciken, sonra gün, aynı günde elde olan iş; biten iş en altta.
 export function isleriSirala(satirlar: readonly SevkiyatIsi[], bugun: string): SevkiyatIsi[] {
@@ -101,9 +101,10 @@ export function durumRozeti(r: SevkiyatIsi): { ad: string; ton: RozetTonu; cizgi
     case 'bekliyor': return { ad: 'Hazır olunca', ton: 'pasif', cizgi: true };
     case 'hazir': return { ad: 'Sevkiyata hazır', ton: 'tamam' };
     case 'arac-bekliyor': return { ad: 'Araç bekliyor', ton: 'uyari' };
-    case 'aracta': return { ad: 'Araçta', ton: 'bilgi' };
+    case 'aracta': return { ad: 'Araca verildi', ton: 'bilgi' };
     case 'onayli': return { ad: 'Onaylı', ton: 'bilgi' };
     case 'yuklendi': return r.aractaKaldi ? { ad: 'Araçta kaldı', ton: 'hata' } : { ad: 'Yüklendi', ton: 'bilgi' };
+    case 'yolda': return { ad: 'Yolda', ton: 'tamam' };
     case 'depoda': return { ad: r.yon === 'gelis' ? 'Depo kabulü bekliyor' : 'Depo çıkışı bekliyor', ton: 'uyari' };
     case 'tamamlandi': return { ad: r.tasima === 'firma' ? (r.yon === 'gelis' ? 'Firma getirdi' : 'Firma aldı') : 'Tamamlandı', ton: 'tamam' };
   }
@@ -169,7 +170,7 @@ export function guneAlGovdesi(r: SevkiyatIsi, tarih: string): IsGovdesi | null {
 export function yolAdimlari(r: SevkiyatIsi): { ad: string; alt?: string; durum: 'tamam' | 'simdi' | 'sonra' }[] {
   const ilk: Record<KalemKaynagi, string> = { urun: 'Üretim emri biter', fason: 'Önceki adım biter', 'fason-donus': 'Fason firması adımı bitirir', alim: 'Satın alma siparişi verilir', elle: 'İş elle girilir', siparis: 'Satış siparişi onaylanır' };
   const aday = adayMi(r), firma = r.tasima === 'firma', kapali = r.asama === 'tamamlandi', kalemsiz = r.kalemId === null && r.is !== null;
-  const aractaMi = r.durum === 'aracta' || r.durum === 'onayli' || r.durum === 'yuklendi' || r.durum === 'depoda' || r.durum === 'tamamlandi';
+  const aractaMi = r.durum === 'aracta' || r.durum === 'onayli' || r.durum === 'yuklendi' || r.durum === 'yolda' || r.durum === 'depoda' || r.durum === 'tamamlandi';
   const adimlar: { ad: string; alt?: string | undefined; bitti: boolean }[] = kalemsiz ? [{ ad: 'İş elle girilir', bitti: true }] : [
     { ad: ilk[r.kaynak], alt: r.asama === 'hazir-degil' && gunu(r) ? `Tahmini ${tarihMetni(gunu(r)!)}` : undefined, bitti: r.asama !== 'hazir-degil' && r.asama !== 'bekliyor' },
     { ad: 'Sevke gönderilir', alt: aday ? `${KAYNAK[r.kaynak].sahip} ya da sevkiyat` : undefined, bitti: !aday },

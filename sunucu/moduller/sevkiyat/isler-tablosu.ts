@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { SevkiyatIsi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { malzemeOzellikleri } from '../malzemeler/disari.ts';
+import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { isYonu, sevkiyatIsiDurumu } from './kurallar.ts';
 import { noktalariOku } from './servis.ts';
@@ -20,6 +21,7 @@ export async function sevkiyatIsleri(db: Db, aralik: { baslangic: string; bitis:
     is: { id: i.id, tarih: i.tarih, durum: i.durum, tetiklendi: null },
   }))];
   const isler = new Map((await sorgu.islerinAyrintilari(db, dolu(satirlar.map((x) => x.is?.id ?? null)))).map((x) => [x.id, x]));
+  const soforler = await kisiAdlari(db, dolu([...isler.values()].map((i) => i.soforKisiId)));
   const ozellikler = await malzemeOzellikleri(db, dolu(satirlar.map((x) => x.malzemeNo)));
   const noktalar = new Map((await noktalariOku(db)).map((n) => [n.id, n]));
   return satirlar.map((x): SevkiyatIsi => {
@@ -29,6 +31,7 @@ export async function sevkiyatIsleri(db: Db, aralik: { baslangic: string; bitis:
       ...x,
       ...sevkiyatIsiDurumu({
         asama: x.asama, yon: x.yon, tasima: x.tasima, kalemli: x.kalemId !== null,
+        aracYolda: i?.yolaCikis != null,
         is: x.is === null ? null : { durum: x.is.durum, yapilamadiSayisi: i?.yapilamadiSayisi ?? 0 },
       }),
       olcu: x.malzemeNo === null ? null : ozellikler.get(x.malzemeNo)?.olcu ?? null, belgeNo: i?.belgeNo ?? null,
@@ -37,8 +40,8 @@ export async function sevkiyatIsleri(db: Db, aralik: { baslangic: string; bitis:
       saat: i === undefined || (i.enErken === null && i.enGec === null) ? null : { enErken: i.enErken, enGec: i.enGec },
       // Havuza dönen işin eski onaylı plandaki durağı geçmiştir; iş şu an hiçbir araçta değildir.
       arac: i === undefined || i.aracId === null || x.is!.durum === 'havuzda' ? null
-        : { id: i.aracId, ad: i.aracAd!, plaka: i.plaka, sira: i.sira!, onayli: i.onayli! },
-      yapilamadi: i === undefined || i.yapilamadiSayisi === 0 ? null : { sayi: i.yapilamadiSayisi, not: i.sonNot },
+        : { id: i.aracId, ad: i.aracAd!, plaka: i.plaka, sira: i.sira!, onayli: i.onayli!, sofor: i.soforKisiId === null ? null : soforler.get(i.soforKisiId) ?? null, yolaCikis: i.yolaCikis },
+      yapilamadi: i === undefined || i.yapilamadiSayisi === 0 ? null : { sayi: i.yapilamadiSayisi, not: i.sonNot, aracAd: i.sonAracAd },
     };
   });
 }

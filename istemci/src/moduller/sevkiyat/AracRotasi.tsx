@@ -46,6 +46,8 @@ export interface AracRotasiOzellikleri {
   // Onaylı planda durakların sonucu (iş başına) ve sonucu işaretleme yetkisi; taslakta null.
   sonuclar: ReadonlyMap<number, { sonuc: 'tamamlandi' | 'yapilamadi'; not: string | null }> | null; sonucYazabilir: boolean;
   islem: AracRotasiIslemleri;
+  // Aracın şoförü, çıkış saati ve yola çıkışı.
+  sefer: ReactNode;
   // Tüm işler kalemi taşıyan işin tetik düğmesi (960); iki uçlu işte bırakış satırında.
   tetik?: (is: Is) => ReactNode;
 }
@@ -105,7 +107,7 @@ const kalanMetni = (bilinen: number, bilinmeyen: number, birim: string, ad: stri
 
 const pencereMetni = (bas: string | null, son: string | null) => (bas && son ? `${bas}–${son}` : '');
 
-export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar, kalemler, araclar, duzenlenebilir, isYazabilir, tarih, amac, sonuclar, sonucYazabilir, islem, tetik }: AracRotasiOzellikleri) {
+export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar, kalemler, araclar, duzenlenebilir, isYazabilir, tarih, amac, sonuclar, sonucYazabilir, islem, sefer, tetik }: AracRotasiOzellikleri) {
   const ogeler = rota?.ogeler ?? [], hesap = rota?.hesap ?? null;
   // Hesap satırları işin ucuyla eşlenir; ara dönüşler sırasıyla.
   const durakBul = new Map((hesap?.duraklar ?? []).filter((d) => d.isId !== null).map((d) => [`${d.isId}:${d.alis}`, d]));
@@ -120,9 +122,9 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
   const durakYeri = new Map(duraklar.flatMap((d, i) => d.siralar.map((sira, n) => [sira, { no: i + 1, devam: n > 0, ortak: d.isler.length > 1, durak: d, sirasi: n }] as const)));
   // Harita paketi yokken hesap gelmez; yük çubuğu atanmış işlerden sayılır.
   const yuk = hesap ? { kilogram: hesap.enCokKilogram, palet: hesap.enCokPalet, bilinmeyenKilogram: hesap.bilinmeyenKilogram, bilinmeyenPalet: hesap.bilinmeyenPalet } : yukTepesi(ogeler, (id) => isler.get(id));
-  // Tek birincil düğme: sonucu girilen satırlar arasında (bırakış, alımda alış) sıradaki ilk durak.
+  // Tek birincil düğme: araç yola çıkana kadar "Yola çıktı", sonra sonucu girilen satırlar arasında (bırakış, alımda alış) sıradaki ilk durak.
   const sonucSatiriMi = (alis: boolean, is: Is) => !alis || is.tur === 'alim';
-  const siradakiSonuc = sonuclar ? ogeler.flatMap((o) => {
+  const siradakiSonuc = sonuclar && rota?.yolaCikis != null ? ogeler.flatMap((o) => {
     if (araDonusMu(o)) return [];
     const x = isler.get(o.isId);
     return x && sonucSatiriMi(o.alis, x) ? [x] : [];
@@ -190,13 +192,14 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
             </small>
           </span>
         </button>
-        {uyariSayisi > 0 && <Rozet ton="uyari">{uyariSayisi} uyarı</Rozet>}
+        {uyariSayisi > 0 && <Rozet ton={uyariTonu ?? 'hata'}>{uyariSayisi} {uyariTonu === undefined ? 'engel' : 'uyarı'}</Rozet>}
         {hesap && hesap.seferler.length > 0 && <SurucuBaglantisi arac={arac} seferler={hesap.seferler} noktalar={noktalar} tarih={tarih} amac={amac} />}
         {duzenlenebilir && ogeler.length > 0 && (
           <Dugme simge="lock" aria-pressed={rota?.kilitli ?? false} aria-label={rota?.kilitli ? `${arac.ad} kilidini aç` : `${arac.ad} rotasını kilitle`}
             title={rota?.kilitli ? 'Kilitli: otomatik dağıtma bu rotaya dokunmaz. Açmak için tıklayın.' : 'Kilitle: otomatik dağıtma bu rotaya dokunmasın'} onClick={islem.kilit} />
         )}
       </header>
+      {sefer}
       {ogeler.length > 0 && (
         <div className="tc-sevkiyat-arac-yuk">
           <Olcer bilinen={yuk.kilogram} kapasite={kapasite} birim="kg" bilinmeyen={yuk.bilinmeyenKilogram} ad="ağırlık" adi="ağırlığı" />
@@ -206,7 +209,7 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
       {hesap?.uyarilar.map((u) => <p key={u} className="tc-sevkiyat-uyari" data-ton={uyariTonu}>{u}</p>)}
       {ogeler.length > 0 ? (
         <ol className="tc-sevkiyat-duraklar">
-          <li className="tc-sevkiyat-fabrika-satiri"><time>{hesap ? saatMetni(hesap.cikis) : '--:--'}</time> Fabrikadan çıkış</li>
+          <li className="tc-sevkiyat-fabrika-satiri"><time>{hesap ? saatMetni(hesap.seferler[0]?.cikis ?? hesap.cikis) : '--:--'}</time> Fabrikadan çıkış</li>
           {ogeler.map((oge, sira) => {
             if (araDonusMu(oge)) {
               const donus = donusler[donusNo++];

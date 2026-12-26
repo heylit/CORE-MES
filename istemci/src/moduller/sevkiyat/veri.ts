@@ -4,7 +4,7 @@ import { useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from
 import type {
   AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
-  SoforKimligiDurumu, TrafikCevabi, SevkiyatIsi, SevkiyatIsleriCevabi, AracaVerGovdesi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi,
+  SoforKimligiDurumu, TrafikCevabi, SevkiyatIsi, SevkiyatIsleriCevabi, AracaVerGovdesi, SeferGovdesi, SoforlerCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { IrsaliyeGonderimDurumuCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { DepoCikisCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -65,17 +65,34 @@ export type PlanKomutu =
   | { tur: 'kaydet'; govde: KaydetGovdesi }
   | { tur: 'onayla' | 'onayi-kaldir'; govde: { surum: number } };
 
-export function usePlanKomutu(tarih: string) {
+// Plan değişince onu gösteren öteki ekranlar da yenilenir.
+function usePlanYazildi(tarih: string) {
   const istemci = useQueryClient();
+  return (plan: GunPlaniCevabi) => {
+    istemci.setQueryData(anahtarlar.gunPlani(tarih), plan);
+    void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'hafta'] });
+    // G7: onay (ve kaldırılması) işlerin kalemlerini depoya düşürür ya da geri alır, dağıtım ve kayıt işin aracını değiştirir; Yükle adımı
+    // eski "Hazır değil"i, Sevkiyat işleri eski aracı göstermesin.
+    void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'tum-isler'] });
+  };
+}
+// Yalnız kimlik, ad ve o gün izinli ya da raporlu olup olmadığı gelir.
+export const useSoforler = (tarih: string, etkin: boolean) =>
+  useQuery({ queryKey: anahtarlar.soforler(tarih), enabled: etkin, staleTime: 60_000, queryFn: () => api.get<SoforlerCevabi>(`/sevkiyat/soforler?tarih=${tarih}`), select: (c) => c.soforler });
+export type SeferKomutu = { tur: 'sofor'; govde: SeferGovdesi } | { tur: 'yola-cikti' | 'yola-cikisi-geri-al'; govde: { surum: number } };
+export function useSeferKomutu(tarih: string, aracId: number) {
+  const yazildi = usePlanYazildi(tarih);
+  return useMutation({
+    mutationFn: (komut: SeferKomutu) => (komut.tur === 'sofor' ? api.post<GunPlaniCevabi> : korumaliPost<GunPlaniCevabi>)(`/sevkiyat/planlar/${tarih}/araclar/${String(aracId)}/${komut.tur}`, komut.govde),
+    onSuccess: yazildi,
+  });
+}
+
+export function usePlanKomutu(tarih: string) {
+  const yazildi = usePlanYazildi(tarih);
   return useMutation({
     mutationFn: (komut: PlanKomutu) => (komut.tur === 'onayla' || komut.tur === 'onayi-kaldir' ? korumaliPost<GunPlaniCevabi> : api.post<GunPlaniCevabi>)(`/sevkiyat/planlar/${tarih}/${komut.tur}`, komut.govde),
-    onSuccess: (plan) => {
-      istemci.setQueryData(anahtarlar.gunPlani(tarih), plan);
-      void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'hafta'] });
-      // G7: onay (ve kaldırılması) işlerin kalemlerini depoya düşürür ya da geri alır, dağıtım ve kayıt işin aracını değiştirir; Yükle adımı
-      // eski "Hazır değil"i, Sevkiyat işleri eski aracı göstermesin.
-      void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'tum-isler'] });
-    },
+    onSuccess: yazildi,
   });
 }
 

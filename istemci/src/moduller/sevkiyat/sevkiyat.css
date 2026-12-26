@@ -188,6 +188,12 @@
 .tc-sevkiyat-arac-adi-metni em { font-size: var(--yazi-xs); }
 .tc-sevkiyat-arac-adi-metni small { display: block; color: var(--muted); font-size: var(--yazi-xs); font-family: var(--font-mono); }
 .tc-sevkiyat-renk { flex: none; display: inline-block; width: var(--b-3); height: var(--b-3); border-radius: var(--yari-tam); background: var(--arac-rengi, var(--idle)); }
+.tc-sevkiyat-arac-seferi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); min-width: 0; font-size: var(--yazi-s); }
+.tc-sevkiyat-arac-seferi label { display: inline-flex; align-items: center; gap: var(--b-1); min-width: 0; color: var(--muted); }
+.tc-sevkiyat-arac-seferi label:has(select) { flex: 1 1 calc(var(--b-6) * 6); }
+.tc-sevkiyat-arac-seferi select { flex: 1; min-width: 0; }
+.tc-sevkiyat-arac-seferi input { width: auto; }
+.tc-sevkiyat-arac-seferi small { color: var(--muted); }
 .tc-sevkiyat-arac-yuk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-1) var(--b-3); font-size: var(--yazi-xs); color: var(--muted); }
 .tc-sevkiyat-olcer { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); align-items: center; gap: var(--b-2); }
 .tc-sevkiyat-olcer meter { width: 100%; }
@@ -311,7 +317,7 @@
 .tc-sevkiyat-etiket[data-tur="fabrika"] { background: var(--hazard); color: var(--on-hazard); border-color: var(--hazard); }
 .tc-sevkiyat-arac-etiketi { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-sevkiyat-arama { display: grid; gap: var(--b-1); }
-.tc-sevkiyat-arama-sonuclari { display: grid; gap: var(--b-1); }
+.tc-sevkiyat-arama-sonuclari { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
 .tc-sevkiyat-arama-sonuclari button {
   display: grid; width: 100%; min-height: var(--dokunma); padding: var(--b-1) var(--b-2); text-align: left;
   background: var(--panel2); color: var(--ink); border: thin solid var(--edge); border-radius: var(--yari-1); font: inherit; cursor: pointer;

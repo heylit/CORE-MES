@@ -8,13 +8,15 @@ import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   Arac, AracGovdesi, AramaCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi, KonumOnerisiCevabi, NoktalarCevabi, Bekleyen, BekleyenBolCevabi, BekleyenBolGovdesi, FirmaSecenegi, DagitGovdesi, GunPlaniCevabi, Harita, IsDurumuGovdesi, IsGovdesi, Is, IsCevabi, KaydetGovdesi, Nokta, NoktaGovdesi,
-  OzetCevabi, SoforKimligiDurumu, RotaHesabi, Tasima, TekRotaCevabi, TrafikCevabi, UrunSevki,
+  OzetCevabi, SoforKimligiDurumu, PlanRotasi, RotaHesabi, Tasima, TekRotaCevabi, TrafikCevabi, UrunSevki,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { durakPaletiGecerli } from '#paylasilan/sevk-yuku.ts';
 import { duraklaraAyir, irsaliyeAnahtari, ortakOlmayanNumara } from '#paylasilan/sevk-duragi.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { kimlikCoz, kimlikGecerliMi, kimlikSifrele, KIMLIK_SAKLAMA_GUN } from './kimlik-sifre.ts';
+import { izinliKisiler } from '../ik/disari.ts';
+import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { acikSevkFaturaNolari } from '../finans/disari.ts';
 import { firmaAdlari, firmaAra, firmaKonumlari, firmaOzeti, firmaOzetleri, firmaVarMi, tumFirmalar } from '../musteri-tedarikci/disari.ts';
@@ -32,8 +34,8 @@ import { ayriCoz } from './cozucu-isci.ts';
 import type { CozucuAraci, CozucuIsi, CozucuNoktasi, CozumKipi, FiloPlani, FiloRotasi, Matris } from './cozucu.ts';
 import {
   AKTIF_FABRIKA_KALDIRILAMAZ, ARAC_HIZ_KATSAYISI, FABRIKA_KONUMU_AYARDA, AMACLAR, bolmeIhlali, kapanisSevki, DUZENLENEMEZ_IS, durumGecisiIhlali, firmaBaglanabilir, ileriSonucIhlali, isDuzenlenebilir, isIptalIhlali, kalanSevk, yeniIsDurumu, VARSAYILAN_MALIYET, fabrikaKaldirilir, onayliPlanIletisi, aracIhlalleri, araDonusleriTemizle, cozucuOgeleri, fabrikayaCevrilemez, gunTipi, ikinciFabrikaMi, isDegistirilebilir, isIhlalleri,
+  ADRES_FIRMADA_YOK, ADRES_FIRMASIZ, fasonDonmusUyarisi, NOKTA_FIRMASI_GEREKIR, FABRIKA_NOKTASI_ADI, OTOMATIK_DURAK_SURESI, adresAramaMetinleri, firmaNoktaTuru, otomatikKonumSec, otomatikNoktaAdi, isNoktasiIhlali, noktaFirmasizMi, noktaKonumuSec, onayEngelleri, soforEngelleri, plandanCikarilmali, surumGuncel,
   EMIRSIZ_DONUS_ISTE, EMIRSIZ_DONUS_KALKMAZ, emirsizDonusMu, emirsizFasonMu,
-  ADRES_FIRMADA_YOK, ADRES_FIRMASIZ, fasonDonmusUyarisi, NOKTA_FIRMASI_GEREKIR, FABRIKA_NOKTASI_ADI, OTOMATIK_DURAK_SURESI, adresAramaMetinleri, firmaNoktaTuru, otomatikKonumSec, otomatikNoktaAdi, isNoktasiIhlali, noktaFirmasizMi, noktaKonumuSec, onayEngelleri, plandanCikarilmali, surumGuncel,
   planDegistirilebilir, planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi, korunanOranlar, COZUCU_SURE_SINIRI_MS, urunKalemiFarki,
 } from './kurallar.ts';
 import type { Amac, AracTuru, IsDurumu, IsTuru, KuralIhlali, PlanRotasiGirdisi } from './kurallar.ts';
@@ -131,10 +133,10 @@ function cozucuIsi(i: IsSatiri): CozucuIsi {
   };
 }
 const sayiYaDaNull = (x: string | null) => (x === null ? undefined : Number(x));
-function cozucuAraci(a: AracSatiri): CozucuAraci {
+function cozucuAraci(a: AracSatiri, cikisSaati: string | null): CozucuAraci {
   return {
     anahtar: String(a.id), ad: a.ad, tur: a.tur as AracTuru, kapasiteKilogram: Number(a.kapasiteKilogram), kapasitePalet: a.kapasitePalet,
-    musaitBaslangic: saattenDakika(a.musaitBaslangic)!, musaitBitis: saattenDakika(a.musaitBitis)!,
+    musaitBaslangic: saattenDakika(a.musaitBaslangic)!, musaitBitis: saattenDakika(a.musaitBitis)!, sabitCikis: saattenDakika(cikisSaati),
     oranlar: { kilometre: sayiYaDaNull(a.kilometreMaliyeti), saat: sayiYaDaNull(a.saatMaliyeti), gunluk: sayiYaDaNull(a.gunlukMaliyet) },
   };
 }
@@ -886,6 +888,17 @@ export interface GunVerisi {
   sonuclar: sorgu.DurakSonucuSatiri[];
   // Önceki günlerin onaylı seferinden bu güne sarkan araçlar; dakika fabrikaya yaklaşık dönüştür, bu günün başından.
   donmemis: Map<number, { tarih: string; dakika: number }>;
+  // Plandaki araçların şoförü, çıkış saati ve yola çıkışı; kisiler yalnız bu satırlarda adı geçenlerdir.
+  seferler: Map<number, sorgu.PlanAraciSatiri>;
+  kisiler: Map<number, { id: number; ad: string; aktif: boolean; yok: boolean }>;
+  depoBekleyen: Map<number, number>;
+}
+
+async function seferKisileri(db: Db, tarih: string, seferler: readonly sorgu.PlanAraciSatiri[]): Promise<GunVerisi['kisiler']> {
+  const idler = varolan(seferler.flatMap((s) => [s.soforKisiId, s.yolaCikaranKisiId]));
+  if (idler.length === 0) return new Map();
+  const adlar = await kisiAdlari(db, idler), aktif = new Set((await kisiSecenekleri(db)).map((k) => k.id)), izinli = new Set(await izinliKisiler(db, tarih));
+  return new Map([...adlar].map(([id, ad]) => [id, { id, ad, aktif: aktif.has(id), yok: izinli.has(id) }]));
 }
 
 // Dönüş = son durağın onaydaki ayrılışı + o yerden fabrikaya yaklaşık yol; gün içinde biten sefer sarkmaz.
@@ -908,8 +921,9 @@ export async function gunVerisi(db: Db, tarih: string, plan: PlanSatiri | null):
   const gecerliIs = new Set(isler.map((i) => i.id));
   let rotalar: PlanRotasiGirdisi[] = [];
   const onaySaatleri = new Map<number, ({ varis: number; ayrilis: number } | null)[]>();
+  const planArac = plan ? await sorgu.planAraclari(db, plan.id) : [];
   if (plan) {
-    const planArac = await sorgu.planAraclari(db, plan.id), durak = await sorgu.planDuraklari(db, plan.id);
+    const durak = await sorgu.planDuraklari(db, plan.id);
     rotalar = planArac.map((planAraci) => {
       // Günün geçerli işi olmayan satır (iptal ya da gün değişikliği) ve kalan anlamsız ara dönüşler ayıklanır.
       const satirlar = durak.filter((d) => d.aracId === planAraci.aracId && (d.isId === null || gecerliIs.has(d.isId)));
@@ -931,14 +945,24 @@ export async function gunVerisi(db: Db, tarih: string, plan: PlanSatiri | null):
     tarih, plan, fabrika: noktalar.find((n) => n.tur === 'fabrika' && n.aktif) ?? null, noktalar, araclar: gorunenAraclar,
     isler: planlanabilir, kapali: isler.filter((i) => !rotadaki.has(i.id) && i.durum === 'tamamlandi'), rotalar, onaySaatleri, sonuclar,
     donmemis: donusleriTahminEt(await sorgu.acikSeferler(db, tarih), noktalar, araclar),
+    seferler: new Map(planArac.map((a) => [a.aracId, a])), kisiler: await seferKisileri(db, tarih, planArac),
+    depoBekleyen: new Map(plan && onayli ? (await sorgu.depoBekleyenSayilari(db, plan.id)).map((x) => [x.aracId, x.sayi]) : []),
   };
 }
+
+// Kendiliğinden dağıtma şoförü seçilmemiş araca iş vermez; onun rotası kilitli gibi olduğu yerde kalır.
+export function soforsuzAraclar(v: GunVerisi): { idler: number[]; not: string } {
+  const l = v.araclar.filter((a) => v.seferler.get(a.id)?.soforKisiId == null);
+  if (l.length > 0 && l.length === v.araclar.length) throw gecersiz(SOFORSUZ_DAGITIM);
+  return { idler: l.map((a) => a.id), not: l.length === 0 ? '' : ` Şoförü seçilmediği için atlanan: ${l.map((a) => a.ad).join(', ')}.` };
+}
+export const SOFORSUZ_DAGITIM = 'Hiçbir araca şoför seçilmemiş; işler kendiliğinden dağıtılamıyor. Önce şoför seçin ya da aracı seçerek verin.';
 
 function cozucuGirdisi(v: GunVerisi) {
   return {
     fabrika: cozucuNoktasi(v.fabrika!),
     noktalar: v.noktalar.filter((n) => n.aktif && n.tur !== 'fabrika').map(cozucuNoktasi),
-    isler: v.isler.map(cozucuIsi), araclar: v.araclar.map(cozucuAraci),
+    isler: v.isler.map(cozucuIsi), araclar: v.araclar.map((a) => cozucuAraci(a, v.seferler.get(a.id)?.cikisSaati ?? null)),
     baslangic: v.rotalar.map((r) => ({ arac: String(r.aracId), ogeler: cozucuOgeleri(r.ogeler) })),
   };
 }
@@ -977,7 +1001,16 @@ function rotaHesabi(paket: HaritaPaketi, v: GunVerisi, r: FiloRotasi): RotaHesab
   };
 }
 
-async function gunPlaniCevabi(v: GunVerisi, kaynak: HaritaKaynagi): Promise<GunPlaniCevabi> {
+// Şoför engelleri onaylı planda da sınanır: onaydan sonra değişen şoför aynı kurala uyar.
+export function soforleriDenetle(v: GunVerisi, rotalar: readonly { aracId: number; ogeler: PlanRotasiGirdisi['ogeler']; hesap: { cikis: number; donus: number } | null }[]): string[] {
+  const ad = new Map(v.araclar.map((a) => [a.id, a.ad]));
+  return soforEngelleri(rotalar.filter((r) => r.ogeler.some((o) => 'isId' in o)).map((r) => {
+    const id = v.seferler.get(r.aracId)?.soforKisiId ?? null;
+    return { aracAdi: ad.get(r.aracId)!, sofor: id === null ? null : v.kisiler.get(id) ?? null, cikis: r.hesap?.cikis ?? 0, donus: r.hesap?.donus ?? 0 };
+  }));
+}
+
+export async function gunPlaniCevabi(v: GunVerisi, kaynak: HaritaKaynagi): Promise<GunPlaniCevabi> {
   const amac = (v.plan?.amac ?? 'sure') as Amac;
   const yerdekiler = new Set(v.rotalar.flatMap((r) => r.ogeler.flatMap((o) => ('araDonus' in o ? [] : [o.isId]))));
   const paket = v.fabrika ? await kaynak() : null;
@@ -993,8 +1026,12 @@ async function gunPlaniCevabi(v: GunVerisi, kaynak: HaritaKaynagi): Promise<GunP
   }
   const hesapBul = new Map((hesap?.rotalar ?? []).map((r) => [Number(r.arac), r]));
   const rotalar = v.araclar.map((a) => {
-    const h = hesapBul.get(a.id);
-    return { aracId: a.id, kilitli: kilitli.get(a.id) ?? false, ogeler: ogeler.get(a.id) ?? [], hesap: h && paket ? rotaHesabi(paket, v, h) : null, onaySaatleri: v.onaySaatleri.get(a.id) ?? null };
+    const h = hesapBul.get(a.id), s = v.seferler.get(a.id), sofor = v.kisiler.get(s?.soforKisiId ?? 0);
+    return {
+      sofor: sofor === undefined ? null : { id: sofor.id, ad: sofor.ad, uyari: !sofor.aktif ? 'pasif' as const : sofor.yok ? 'yok' as const : null },
+      cikisSaati: s?.cikisSaati ?? null, yolaCikis: s?.yolaCikis ?? null, yolaCikaran: v.kisiler.get(s?.yolaCikaranKisiId ?? 0)?.ad ?? null, depoBekleyen: v.depoBekleyen.get(a.id) ?? 0,
+      aracId: a.id, kilitli: kilitli.get(a.id) ?? false, ogeler: ogeler.get(a.id) ?? [], hesap: h && paket ? rotaHesabi(paket, v, h) : null, onaySaatleri: v.onaySaatleri.get(a.id) ?? null,
+    };
   });
   const isNoktalari = new Map(v.noktalar.map((n) => [n.id, n]));
   const pasifNoktali = (i: IsSatiri) => [i.alisNoktasiId, i.birakisNoktasiId].some((n) => n !== null && !isNoktalari.get(n)?.aktif);
@@ -1012,11 +1049,11 @@ async function gunPlaniCevabi(v: GunVerisi, kaynak: HaritaKaynagi): Promise<GunP
     rotalar, bekleyen: v.isler.filter((i) => !yerdekiler.has(i.id)).map((i) => i.id), atanamayan, yerlesemeyen: [],
     toplam: hesap ? { toplamDakika: hesap.toplamDakika, surusDakika: hesap.surusDakika, kilometre: hesap.kilometre, maliyet: hesap.maliyet, kullanilanArac: hesap.kullanilanArac } : null,
     karsilastirma,
-    onayEngelleri: v.plan?.onaylandi ? [] : onayEngelleri(
+    onayEngelleri: v.plan?.onaylandi ? [] : [...onayEngelleri(
       (hesap?.rotalar ?? []).map((r) => ({ aracAdi: aracAdi.get(Number(r.arac)) ?? r.arac, kurallaraUygun: r.kurallaraUygun })),
       paket !== null, v.fabrika !== null, planda.filter(pasifNoktali).length, rotalar.some((r) => r.ogeler.some((o) => !('araDonus' in o))),
       planda.filter((i) => !pasifNoktali(i) && yolsuz.has(i.id)).map((i) => yolsuz.get(i.id)!),
-    ),
+    ), ...soforleriDenetle(v, rotalar)],
   };
 }
 
@@ -1053,8 +1090,8 @@ export async function dagit(db: Db, tarih: string, govde: DagitGovdesi, kip: Exc
   const paket = await kaynak();
   if (!paket) throw gecersiz('Harita paketi yüklü değil; otomatik dağıtma yapılamıyor.');
   const aktif = new Set(v.araclar.map((a) => a.id));
-  const kilitli = govde.kilitliAraclar.filter((id) => aktif.has(id));
-  const [sonuc] = await coz(paket, v, [govde.amac], kip, kilitli);
+  const kilitli = govde.kilitliAraclar.filter((id) => aktif.has(id)), soforsuz = soforsuzAraclar(v);
+  const [sonuc] = await coz(paket, v, [govde.amac], kip, [...new Set([...kilitli, ...soforsuz.idler])]);
   if (!sonuc) throw new Error('Rota çözücüsü sonuç vermedi.');
   const yeni = new Map<number, PlanRotasiGirdisi>();
   for (const r of sonuc.rotalar) {
@@ -1067,7 +1104,7 @@ export async function dagit(db: Db, tarih: string, govde: DagitGovdesi, kip: Exc
   await isDurumlariniPlanaEsitle(db, plan);
   await sorgu.planSurumunuArtir(db, plan.id, govde.amac);
   const cevap = await gunPlani(db, tarih, kaynak);
-  return { ...cevap, yerlesemeyen: sonuc.atanamayan.map((a) => ({ isId: Number(a.is), neden: a.neden })) };
+  return { ...cevap, yerlesemeyen: sonuc.atanamayan.map((a) => ({ isId: Number(a.is), neden: a.neden + soforsuz.not })) };
 }
 
 export async function kaydet(db: Db, tarih: string, govde: KaydetGovdesi, kaynak: HaritaKaynagi): Promise<GunPlaniCevabi> {
@@ -1083,17 +1120,10 @@ export async function kaydet(db: Db, tarih: string, govde: KaydetGovdesi, kaynak
   return gunPlani(db, tarih, kaynak);
 }
 
-export async function onayla(db: Db, tarih: string, surum: number, kaynak: HaritaKaynagi, kisiId: number | null = null): Promise<GunPlaniCevabi> {
-  const plan = await sorgu.planKilitle(db, tarih);
-  if (!plan) throw bulunamadi('Bu gün için plan yok.');
-  if (!surumGuncel(plan.surum, surum)) throw cakisma('Plan bu arada değiştirildi; ekranı yenileyip yeniden deneyin.');
-  if (!planDegistirilebilir(plan.onaylandi)) throw gecersiz('Plan zaten onaylı.');
-  const v = await gunVerisi(db, tarih, plan);
-  const cevap = await gunPlaniCevabi(v, kaynak);
-  if (cevap.onayEngelleri.length) throw gecersiz(cevap.onayEngelleri.join(' '));
-  // Onay anının saatleri durak satırlarına yazılır; rota ile hesap bire bir eşleşmeli.
+// Onay anının saatleri durak satırlarına yazılır; rota ile hesap bire bir eşleşmeli.
+export function durakSaatleri(rotalar: readonly PlanRotasi[]): { aracId: number; sira: number; varis: number; ayrilis: number }[] {
   const saatler: { aracId: number; sira: number; varis: number; ayrilis: number }[] = [];
-  for (const r of cevap.rotalar) {
+  for (const r of rotalar) {
     if (!r.ogeler.length) continue;
     const d = r.hesap?.duraklar ?? [];
     if (d.length !== r.ogeler.length) throw gecersiz('Plan hesabı rotayla eşleşmiyor; planı yeniden kaydedin.');
@@ -1103,6 +1133,17 @@ export async function onayla(db: Db, tarih: string, surum: number, kaynak: Harit
       saatler.push({ aracId: r.aracId, sira: i + 1, varis: h.varis, ayrilis: h.ayrilis });
     });
   }
+  return saatler;
+}
+export async function onayla(db: Db, tarih: string, surum: number, kaynak: HaritaKaynagi, kisiId: number | null = null): Promise<GunPlaniCevabi> {
+  const plan = await sorgu.planKilitle(db, tarih);
+  if (!plan) throw bulunamadi('Bu gün için plan yok.');
+  if (!surumGuncel(plan.surum, surum)) throw cakisma('Plan bu arada değiştirildi; ekranı yenileyip yeniden deneyin.');
+  if (!planDegistirilebilir(plan.onaylandi)) throw gecersiz('Plan zaten onaylı.');
+  const v = await gunVerisi(db, tarih, plan);
+  const cevap = await gunPlaniCevabi(v, kaynak);
+  if (cevap.onayEngelleri.length) throw gecersiz(cevap.onayEngelleri.join(' '));
+  const saatler = durakSaatleri(cevap.rotalar);
   // Satırlar sıra numarası boşluksuz olacak biçimde yeniden yazılır; saatler bu sıraya göredir.
   await sorgu.planRotalariniYaz(db, plan.id, tarih, v.rotalar);
   await sorgu.tahminiSaatleriYaz(db, plan.id, saatler);
@@ -1131,6 +1172,7 @@ export async function onayiKaldir(db: Db, tarih: string, surum: number, kaynak: 
   if (!surumGuncel(plan.surum, surum)) throw cakisma('Plan bu arada değiştirildi; ekranı yenileyip yeniden deneyin.');
   if (planDegistirilebilir(plan.onaylandi)) throw gecersiz('Plan onaylı değil.');
   if (await sorgu.plandaSonucVarMi(db, plan.id)) throw gecersiz('Teslim sonucu girilmiş plan onaydan çıkarılamaz; önce sonuçları geri alın.');
+  if (await sorgu.yoldakiAracVarMi(db, plan.id)) throw gecersiz('Yola çıkmış araç var; onay kaldırılamaz. Yanlış basıldıysa önce aracın yola çıkışı geri alınır.');
   await sorgu.onayKaldir(db, plan.id);
   // Sonuçlu plan onaydan çıkamadığı için bu işlerin hepsi yoldaydı.
   const donen = await sorgu.plandakiIslerinDurumu(db, plan.id, 'planlandi', null);
