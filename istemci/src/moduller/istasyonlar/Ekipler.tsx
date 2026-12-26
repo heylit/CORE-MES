@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { EkipGovdesi, EkiplerCevabi, IstasyonlarCevabi, SurumluEkip } from '#paylasilan/sozlesme/istasyonlar.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { DurumKutusu, Girdi, IsaretKutusu, Secim, Tablo } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -52,7 +53,7 @@ export function EkipFormu({ kayit, kapat }: { kayit: SurumluEkip | null; kapat: 
 
 export function Ekipler({ yazabilir }: { yazabilir: boolean }) {
   const [secili, seciliYaz] = useState<SurumluEkip | 'yeni' | null>(null);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [istasyon, istasyonYaz] = useState('');
   const liste = useQuery({
     queryKey: anahtarlar.ekipler,

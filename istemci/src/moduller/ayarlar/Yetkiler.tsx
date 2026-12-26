@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { RolIslemiGovdesi, RolIslemleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { grupAdi, islemAdi, islemGrubu } from '#paylasilan/islem-adlari.ts';
 import { kapaliModulYoluMu } from '#paylasilan/sayfalar.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -50,7 +51,7 @@ export function Yetkiler() {
     onSuccess: (guncel) => { istemci.setQueryData(anahtarlar.rolIslemleri, guncel); },
     onError: (hata) => { bildir('hata', hataIletisi(hata, 'Yetki değiştirilemedi.')); },
   });
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const [aciklar, aciklarYaz] = useState<ReadonlySet<string>>(() => new Set());
   const [rolSecimi, rolSecimiYaz] = useState('');
   const [rolEkleniyor, rolEkleniyorYaz] = useState(false);

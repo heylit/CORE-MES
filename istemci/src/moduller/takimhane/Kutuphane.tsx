@@ -5,6 +5,7 @@ import { Dugme, Girdi, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } f
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import type { GirisCevabi, KartAcCevabi, RafGozleriCevabi, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { bilemede, teslimAlinir, teslimEdilir } from './envanter.ts';
@@ -88,7 +89,7 @@ export function KutuphaneListesi({ satirlar, satirSec, ac, hazirlanacak = BOS_KU
 }) {
   const [suzgec, suzgecYaz] = useState<ListeSuzgeci>(() => ilkSuzgec(satirlar));
   const [raf, rafYaz] = useState('');
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [sayfa, sayfaYaz] = useState(1);
   const raflar = useMemo(() => [...new Set(satirlar.map((s) => s.raf))], [satirlar]);
   const liste = useMemo(() => suz(satirlar, { suzgec, raf, ara }), [satirlar, suzgec, raf, ara]);

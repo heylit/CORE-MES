@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type {
   GirisListeCevabi, KilitAcCevabi, KilitAcGovdesi, KilitListeCevabi, OturumKapatGovdesi, OturumlarCevabi, RetListeCevabi,
 } from '#paylasilan/sozlesme/guvenlik.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
@@ -27,7 +28,7 @@ export function GuvenlikGirisler() {
   const [sayfa, sayfaYaz] = useState(1);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [sonuc, sonucYaz] = useState('');
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const sorgu = useQuery({
     queryKey: anahtarlar.girisler(sayfa, sonuc, ara.trim(), siralama),
     queryFn: () => {
@@ -88,7 +89,7 @@ export function GuvenlikReddedilenler() {
   const [sayfa, sayfaYaz] = useState(1);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [neden, nedenYaz] = useState('');
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const sorgu = useQuery({
     queryKey: anahtarlar.reddedilen(sayfa, neden, ara.trim(), siralama),
     queryFn: () => {
@@ -136,7 +137,7 @@ export function GuvenlikOturumlar() {
   const [kapanacak, kapanacakYaz] = useState<OturumSatiri | null>(null);
   const [sayfa, sayfaYaz] = useState(1);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const sorgu = useQuery({
     queryKey: anahtarlar.oturumListesi(sayfa, ara.trim(), siralama),
     queryFn: () => {

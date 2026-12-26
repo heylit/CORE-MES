@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import type { KapaliSayfalarCevabi, KapaliSayfalarGovdesi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
@@ -31,7 +32,7 @@ function sunucuKur(baslangic: string[], okumaDurumu = 200) {
 
 function ac() {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><SayfaAyarlari /></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><SayfaAyarlari /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   return istemci;
 }
 
@@ -123,7 +124,7 @@ describe('sayfa ayarları', () => {
     sunucuKur([altli.yol]);
     const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     istemci.setQueryData<KapaliSayfalarCevabi>(ortakAnahtarlar.kapaliSayfalar, { kapali: [] });
-    render(<QueryClientProvider client={istemci}><BildirimSaglayici><SayfaAyarlari /></BildirimSaglayici></QueryClientProvider>);
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><SayfaAyarlari /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
     const anahtar = screen.getByRole('switch', { name: altli.baslik });
     expect((anahtar as HTMLButtonElement).disabled).toBe(true);
     await waitFor(() => expect(anahtar.getAttribute('aria-checked')).toBe('false'));

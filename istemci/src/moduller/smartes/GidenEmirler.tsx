@@ -6,6 +6,7 @@ import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Simge, Tablo, useBildi
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { NumaraDuzeltme } from './NumaraDuzeltme.tsx';
 import { YOK, sayiMetni, zamanMetni } from './gosterim.ts';
@@ -166,7 +167,7 @@ function EmirGrubu({ e, gonderir }: { e: Emir; gonderir: boolean }) {
 // İş emri gönderimi: üretim emri başına grup, içinde operasyon operasyon gönderim ayrıntısı. Sorunlu emirler üstte ve açık gelir.
 export function Giden() {
   const [sayfa, sayfaYaz] = useState(1);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const oturum = useOturum();
   const gonderir = oturum.data?.islemler.includes('ayarlar.yaz') === true;
   const liste = useQuery({

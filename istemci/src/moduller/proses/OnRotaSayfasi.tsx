@@ -8,6 +8,7 @@ import {
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { OnRotaAktarPenceresi } from './OnRotaAktarPenceresi.tsx';
 import { OnRotaFormu } from './OnRotaFormu.tsx';
@@ -181,7 +182,7 @@ export function OnRotaSayfasi() {
   const [adres, adresYaz] = useSearchParams();
   const secili = adrestekiParca(adres.get('id'));
   const sorgu = useQuery({ queryKey: anahtarlar.onRotalar(), queryFn: () => api.get<OnRotaListeCevabi>('/proses/on-rotalar') });
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const [suzgec, suzgecYaz] = useState<Suzgec>('hepsi');
   const [form, formYaz] = useState<{ onRota: OnRota | null; ustId: number | null } | null>(null);
   const tumu = useMemo(() => sorgu.data?.onRotalar ?? [], [sorgu.data]);
