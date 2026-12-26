@@ -183,6 +183,43 @@ describe('5164 dalın içinden ayrılan kol (gerçek PostgreSQL)', () => {
     await son(x, n);
   });
 
+  // Ana işin hatalı parçası için eklenen adımlar kolun işi değildir: kolun son adımı birleşme sanılıp parçanın malzemesini erken harcamaz.
+  const UCLU: DalAdimi[] = [...DERIN.slice(0, 2), { op: 250, dal: 'A', oncul: [200] }, DERIN[2]!, { op: 500, oncul: [250, 300] }, DERIN[4]!];
+  for (const [kolun, k, ne] of [[2, 'rework', 'önce'], [1, 'rework', 'önce'], [0, 'rework', 'önce'], [2, 'kabul', 'sonra'], [2, 'kabul', 'önce']] as const)
+    test(`ana işte hatalı parça varken kol OP ${[100, 200, 250][kolun]}'den sürer (karar ${k}, sayımdan ${ne}): iş durmadan biter`, async () => {
+      const x = await t.kur({ adet: 4, stok: '20', adimlar: UCLU });
+      const kol = await t.kolAyir(x.id, 1, 2, 500);
+      const oplar = [100, 200, 250];
+      for (const op of oplar.slice(0, kolun)) await t.say(kol, 2, 0, op);
+      await t.say(x.id, 2, 0, 100);
+      const b = await t.hataliylaKolsuz(x.id, 2);
+      if (ne === 'önce') await t.karar(b, k);
+      for (const op of oplar.slice(kolun)) await t.say(kol, 2, 0, op);
+      if (ne === 'sonra') await t.karar(b, k);
+      if (k === 'rework') { await t.say(x.id, 2); await t.say(x.id, 2); }
+      for (const [op, n] of [[250, 2], [300, 4], [500, 4], [600, 4]] as const) await t.say(x.id, n, 0, op);
+      await son(x, 4);
+    });
+  test('kolda ve ana işte birer hatalı: ana işin rework adımı yalnız kendi 2 parçasını bekler, iş uyarısız biter', async () => {
+    const x = await t.kur({ adet: 4, stok: '20', adimlar: UCLU });
+    const kol = await t.kolAyir(x.id, 1, 2, 500);
+    await t.say(kol, 2, 0, 100);
+    await t.say(kol, 2, 0, 200);
+    await ac(kol, 250);
+    const a = await t.hatali(kol, 1);
+    await t.say(x.id, 2, 0, 100);
+    const b = await t.hataliylaKolsuz(x.id, 2);
+    assert.equal(b.kolAcildi, false);
+    await t.karar(b, 'rework');
+    const adimlar = await sorgu<{ id: number }>("SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND tur <> 'rota' AND durum = 'bekliyor'", [x.id]);
+    const kalan = await t.tx((db) => acikAdimKalanlari(db, [x.id]));
+    assert.deepEqual(adimlar.map((i) => kalan.get(i.id)?.kalan), [2, 2]);
+    await t.karar(a, 'kabul');
+    await say(kol, 1); await t.bitir(kol);
+    for (const [op, n] of [[undefined, 2], [undefined, 2], [250, 2], [300, 4], [500, 4], [600, 4]] as const) await t.say(x.id, n, 0, op);
+    await son(x, 4);
+  });
+
   test('öteki dalın hurdası kolla örtülmez', async () => {
     const x = await t.kur({ adet: 3, stok: '15', adimlar: DALLI });
     const kol = await t.kolAyir(x.id, 2, 1, 50);
