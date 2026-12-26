@@ -180,8 +180,9 @@ describe('satın alma analizi (gerçek PostgreSQL)', () => {
     assert.deepEqual(r.fiyatSapmasi.donem.simdi, { satir: 1, toplamTl: 0, bantDisi: 0, endeksYok: 0 });
     assert.deepEqual([r.fiyatSapmasi.kalemler[0]!.kurEtkisiTl, r.fiyatSapmasi.kalemler[0]!.bant], [300, 'icinde']);
     assert.equal(r.fiyatSapmasi.esikYuzde, 10);
-    assert.equal(r.kuralDisi.enAzTeklif, 3);
-    assert.deepEqual([r.kuralDisi.donem.simdi.azTeklif.siparis, r.kuralDisi.donem.simdi.talepOncesi.siparis], [4, 0]);
+    // 4921: başlangıç değeri 2 (satın alma prosedürü mümkünse en az iki teklif ister); iki teklifli sipariş kural dışı sayılmaz.
+    assert.equal(r.kuralDisi.enAzTeklif, 2);
+    assert.deepEqual([r.kuralDisi.donem.simdi.azTeklif.siparis, r.kuralDisi.donem.simdi.talepOncesi.siparis], [3, 0]);
   });
 
   test('uç: satın almayı okuyan görür, yetkisiz 403', async () => {
