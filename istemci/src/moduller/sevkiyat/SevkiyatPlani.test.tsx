@@ -52,6 +52,14 @@ const SEVKE_HAZIR = { bekleyenler: [
 ] } satisfies BekleyenlerCevabi;
 
 describe('SevkiyatPlani', () => {
+  it("5104 K21: havuzdaki işin araç seçiminde İdari İşler'de kapalı araç seçilemez ve nedeni yazar", async () => {
+    const kapali = GUN_PLANI.rotalar[0]!.aracId;
+    sunucuKur(PLANCI, undefined, { ...GUN_PLANI, rotalar: GUN_PLANI.rotalar.map((r) => (r.aracId === kapali ? { ...r, idari: { engel: "İdari İşler'de serviste", uyarilar: [] } } : r)) });
+    ac();
+    const secim = within(await screen.findByRole('region', { name: 'Sevkiyat havuzu' })).getAllByRole('combobox', { name: /işinin aracı$/ })[0]!;
+    expect(within(secim).getAllByRole<HTMLOptionElement>('option').filter((o) => o.disabled).map((o) => [o.value, o.textContent!.endsWith('(serviste)')])).toEqual([[String(kapali), true]]);
+  });
+
   it('4316 madde 5: adım şeridi dört adımdır (Hazırla yok); plana alınacak kayıt Araca ver adımında havuzun üstünde kısa listedir', async () => {
     const bos: GunPlaniCevabi = { ...GUN_PLANI, isler: [], bekleyen: [], rotalar: GUN_PLANI.rotalar.map((r) => ({ ...r, ogeler: [], hesap: null })) };
     sunucuKur(PLANCI, undefined, bos, SEVKE_HAZIR);
