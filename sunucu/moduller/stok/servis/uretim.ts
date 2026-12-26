@@ -19,7 +19,7 @@ import { bildirimGonder, bildirimKapat } from '../../bildirim/disari.ts';
 import { kisiAdlari, kisilerinIslemleri, rollerdekiKisiler, rollerVeBayraklari } from '../../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  adimdaKatilmisKollar, adimdakiParcaKollari, acikAdimKalanlari, acikKolaAyrilan, adimdakiAdet, araAdimKokleri, hurdaKararlari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, adimKokleri, adimUretimBilgisi, adimliEmirAyrintisi, baslatmaDenetle, bolunmeAilesi, bolunmeAileleri, emirDilimi, emirDurumlari, emirMalzemeIhtiyaci, emirlerinMalzemeIhtiyaci, emirOzeti, isEmriOzeti, uretimEmriOzeti, uretimEmriOzetleri, emirDugumleri, emirNolari, kapanisSonuclari, emirMalzemeleri, ustleriyleStoktanOnceKilitle,
+  adimdakiPay, adimdaKatilmisKollar, adimdakiParcaKollari, acikAdimKalanlari, acikKolaAyrilan, adimdakiAdet, araAdimKokleri, hurdaKararlari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, adimKokleri, adimUretimBilgisi, adimliEmirAyrintisi, baslatmaDenetle, bolunmeAilesi, bolunmeAileleri, emirDilimi, emirDurumlari, emirMalzemeIhtiyaci, emirlerinMalzemeIhtiyaci, emirOzeti, isEmriOzeti, uretimEmriOzeti, uretimEmriOzetleri, emirDugumleri, emirNolari, kapanisSonuclari, emirMalzemeleri, ustleriyleStoktanOnceKilitle,
   aralikAdetleri, adimKararSayaclari, bilesenIkameleri, adimUretimBilgileri, emirlerinDugumleri, emirlerinIsEmriIdleri, emrinBirlesmisKollari, UST_KAYIT_ISLEM, emirlerinBirlesmisKollari,
   usttenGelenOnculler, birlesmeBaglari,
 } from '../../uretim-emirleri/disari.ts';
@@ -2341,7 +2341,8 @@ export interface UretimYazimi {
 // aranmaz. Yetmeyen varsa sayım yazılmaz (kart 3340).
 // 4248 STK-UA6 (4218 ek 2 a): önceki adımın parçası (tasinan) istasyondan sonra aynı emrin akıştan bırakıldığı ara alanlardan da düşülür;
 // ham madde ve ilk adım kuralı değişmez, iz yoksa yalnız istasyon (bugünkü davranış).
-const kolunAdimi = (y: UretimYazimi) => ({ uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, kisiId: y.kisiId });
+// Kalite kararında parça, ayrıldığı işin hatalı adımından geçer; payı da oradan aranır (5198).
+const kolunAdimi = (y: UretimYazimi) => ({ uretimEmriId: y.uretimEmriId, isEmriId: y.parcaninAdimi?.isEmriId ?? y.isEmriId ?? null, kisiId: y.kisiId, ayrildigiEmirId: y.parcaninAdimi?.uretimEmriId ?? y.uretimEmriId });
 async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, tasinan = false, mirastan: MirasKabulu = kabulYok): Promise<SecilenGirdi[]> {
   return eksikseKilitliSec(db, y, malzemeId, statuId, istenen, async () => {
     const hak = await kullanilabilirStatu(db, malzemeId, statuId, y.uretimEmriId, istenen);
@@ -3810,16 +3811,19 @@ async function ustPayiKilidi(db: Db, uretimEmriId: number, ustEmirler: readonly 
 // ustPayiKilidi ile, bakiyeden önce sıraya girer. Malzemenin ayrılan kilidi burada alınmaz: gönderme onu bakiyeden sonra alır, sayım burada
 // alsaydı ikisi birbirini beklerdi. Geçiş ayrılanların toplamını değiştirmediği için öteki emirlerin sınırı etkilenmez.
 export async function ustPayiniGecir(
-  db: Db, g: { uretimEmriId: number; isEmriId: number | null; kisiId: number }, kalemler: readonly { malzemeId: number; statuId: number | null; miktar: bigint }[],
+  db: Db, g: { uretimEmriId: number; isEmriId: number | null; kisiId: number; ayrildigiEmirId?: number },
+  kalemler: readonly { malzemeId: number; statuId: number | null; miktar: bigint }[],
 ): Promise<void> {
   if (g.isEmriId === null || kalemler.length === 0) return;
-  const { ustEmirler } = await tasinanEkKonumlari(db, g.uretimEmriId, g.isEmriId, null);
-  const ustler = ustEmirler.filter((id) => id !== g.uretimEmriId);
-  if (ustler.length === 0) return;
+  const parti = g.ayrildigiEmirId ?? g.uretimEmriId;
+  const { ustEmirler } = await tasinanEkKonumlari(db, parti, g.isEmriId, null);
+  const partininUstleri = ustEmirler.filter((id) => id !== parti && id !== g.uretimEmriId);
+  if (partininUstleri.length === 0) return;
+  const ustler = parti === g.uretimEmriId ? partininUstleri : [parti, ...partininUstleri];
   const kol = await uretimEmriOzeti(db, g.uretimEmriId);
   if (kol === null) return;
   await ustPayiKilidi(db, g.uretimEmriId, ustler);
-  const hak = await adimGirdiPayi(db, g.uretimEmriId, g.isEmriId, await adimdakiAdet(db, g.isEmriId, kol.adet)) ?? [];
+  const hak = await adimGirdiPayi(db, parti, g.isEmriId, await adimdakiPay(db, g.isEmriId, g.uretimEmriId)) ?? [];
   const nolar = await emirNolari(db, [g.uretimEmriId, ...ustler]);
   const no = (id: number): string | number => nolar.get(id) ?? id;
   for (const k of [...kalemler].sort((a, b) => a.malzemeId - b.malzemeId)) {
