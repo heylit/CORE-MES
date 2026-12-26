@@ -208,7 +208,9 @@ export const TASIMA = z.enum(['biz', 'firma']);
 // Taşımayı son yazanın yeri (959 b): Tüm işler, satın alma siparişinin teslim yöntemi, sevkiyat ekranı; göç öncesi kayıtlar otomatik.
 export const SON_YAZAN_YERI = z.enum(['tum-isler', 'satin-alma', 'sevkiyat', 'otomatik']);
 // fason (4731): üretim emri olmayan parçanın fasona gönderimi; yalnız stokun Depo işleri komutu açar, elle iş formu açmaz.
-export const ELLE_TURU = z.enum(['numune', 'tamir', 'kalibrasyon', 'iade', 'diger', 'fason']);
+// malzeme, evrak, arac: siparişsiz malzeme alma, evrak ve araç bakımı. Depo işi doğurmaz, stok yazmaz; işin sonucu girilince kapanır.
+export const ELLE_TURU = z.enum(['numune', 'tamir', 'kalibrasyon', 'iade', 'diger', 'fason', 'malzeme', 'evrak', 'arac']);
+export const DEPOSUZ_ELLE_TURLERI: readonly ElleTuru[] = ['malzeme', 'evrak', 'arac'];
 export const ELLE_ACILAN_TUR = ELLE_TURU.exclude(['fason']);
 // hazir-degil: kaynağı bitmedi (erken serbest bırakılabilir); hazir: serbest bırakılabilir; bekliyor: önceden bırakıldı, kaynağı bitince düşer;
 // havuzda, planlandi, yolda: sevkiyat işinin durumu; depoda: tetiklendi, depo çıkış ya da kabul bekliyor; tamamlandi: depo yaptı.
@@ -288,10 +290,13 @@ export const planaAlGovdesi = z.object({
 });
 export const planaAlCevabi = z.object({ isIdleri: z.array(z.number().int()), noktasiz: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });
 // Elle iş (958 a): numune, tamir, kalibrasyon gibi gidişler dönüşlü açılabilir; dönüş bağlı geliş kalemidir. İade dönüşsüzdür.
+// Yeri kayıtlı firma ya da elle yazılan adrestir (yerMetni); ikisinden biri verilir.
 export const elleKalemGovdesi = z.object({
-  tur: ELLE_ACILAN_TUR, yon: KALEM_YONU, firmaId: kimlik, malzemeNo: kimlik.nullable(), adet: ondalikMetinSemasi.nullable(),
+  tur: ELLE_ACILAN_TUR, yon: KALEM_YONU, firmaId: kimlik.nullable(), yerMetni: bosOlabilir(120).prefault(null), kilogram: z.number().positive().max(1_000_000).nullable().prefault(null), malzemeNo: kimlik.nullable(), adet: ondalikMetinSemasi.nullable(),
   istenenTarih: tarih, aciklama: metinAlani(400), tasima: TASIMA, donusTarihi: tarih.nullable(),
 });
+// Elle yazılan adresin haritada işaretlenen yeri.
+export const yerGovdesi = z.object({ enlem: z.number().min(-90).max(90), boylam: z.number().min(-180).max(180) });
 // Sevkiyatçının taşıma değişimi (Sevk / Al ile sevk yok arası); depo yaptıktan sonra değişmez.
 export const tasimaGovdesi = z.object({ tasima: TASIMA });
 export const kalemCevabi = z.object({ satir: tumIsSatiri });
@@ -514,6 +519,7 @@ export type SerbestBirakCevabi = z.output<typeof serbestBirakCevabi>;
 export type PlanaAlGovdesi = z.input<typeof planaAlGovdesi>;
 export type PlanaAlCevabi = z.output<typeof planaAlCevabi>;
 export type ElleKalemGovdesi = z.input<typeof elleKalemGovdesi>;
+export type YerGovdesi = z.output<typeof yerGovdesi>;
 export type TasimaGovdesi = z.input<typeof tasimaGovdesi>;
 export type KalemCevabi = z.output<typeof kalemCevabi>;
 export type HaftaDurumu = z.output<typeof HAFTA_DURUMU>;

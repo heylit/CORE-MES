@@ -10,7 +10,8 @@ import { Dugme, Girdi, Pencere, Rozet, Simge, useBildirim, type RozetTonu } from
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { durakYukMetinleri, miktarMetni } from './bicim.ts';
-import { durakBasligi, durakIrsaliyeleri, durakKalemleri, duzeltilecekIsler, isAdi, onayliYukler, oncekiMetni, type Durak, type Irsaliye, type IsKalemleri } from './duraklar.ts';
+import { durakBasligi, durakIrsaliyeleri, durakKalemleri, duzeltilecekIsler, isAdi, malliDurak, malsizIs, onayliYukler, oncekiMetni, type Durak, type Irsaliye, type IsKalemleri } from './duraklar.ts';
+import { deposuzMu } from './isler.ts';
 import { durakListesi, listeRozeti, useGunKontrolu, type DurakListesi } from './kontrol-listesi.ts';
 import { KontrolPenceresi } from './KontrolListesi.tsx';
 import { LogoIrsaliyeAciklamasi, LogoIrsaliyeRozeti, logoIrsaliyeSatiri } from './LogoIrsaliyeDurumu.tsx';
@@ -21,8 +22,9 @@ export interface YukDurumu { ton: RozetTonu; metin: string; cikis: TumIsSatiri |
 
 // Durağın yük durumu: kalemsiz iş elle açılmıştır (depo kalemi yok); firma taşıması bu listede değildir.
 export function yukDurumu(kalemler: readonly TumIsSatiri[] | undefined): YukDurumu {
-  const k = kalemler ?? [];
-  if (!k.length) return { ton: 'pasif', metin: 'Kalemsiz iş', cikis: null, kabul: null, bitti: true };
+  const hepsi = kalemler ?? [], k = hepsi.filter((x) => !deposuzMu(x));
+  if (!hepsi.length) return { ton: 'pasif', metin: 'Kalemsiz iş', cikis: null, kabul: null, bitti: true };
+  if (!k.length) return { ton: 'pasif', metin: 'Depo işi yok', cikis: null, kabul: null, bitti: true };
   const cikis = k.find((x) => x.yon === 'gidis' && x.asama === 'depoda') ?? null;
   const kabul = k.find((x) => x.yon === 'gelis' && x.asama === 'depoda') ?? null;
   if (k.every((x) => x.asama === 'tamamlandi')) return { ton: 'tamam', metin: k.every((x) => x.yon === 'gelis') ? 'Kabul edildi' : 'Çıktı', cikis, kabul, bitti: true };
@@ -42,7 +44,7 @@ export function aracOzeti(duraklar: readonly Durak[], kalemler: IsKalemleri, kon
     if (d.cikis) cikis += 1;
     else if (!d.bitti) hazirDegil += 1;
     irsaliye += durakIrsaliyeleri(durak, kalemler).filter((x) => x.eksik).length;
-    if (durakListesi(durak, kontrol)?.durum === 'bekliyor') liste += 1;
+    if (durakListesi(malliDurak(durak, kalemler), kontrol)?.durum === 'bekliyor') liste += 1;
   }
   return { cikis, hazirDegil, irsaliye, liste };
 }
@@ -60,7 +62,7 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
   // Pencere: irsaliyenin değişecek işleri; ayri iken her işin kendi numarası yazılır.
   const [irsaliye, setIrsaliye] = useState<{ baslik: string; isler: Is[]; onceki: { belgeNo: string; metin: string } | null; tekKalem: string | null; ayri: boolean; nolar: string[] } | null>(null);
   // 3694: Logo irsaliye durumu. Ayar ve ölçüm kapısı kapalıyken acik=false: rozet, açıklama ve kimlik alanı hiç çizilmez.
-  const araclar = onayliYukler(veri, isler), sevkIsIdleri = araclar.flatMap((a) => a.duraklar.flatMap((x) => x.isler.flatMap((is) => (is.tur === 'alim' ? [] : [is.id]))));
+  const araclar = onayliYukler(veri, isler), sevkIsIdleri = araclar.flatMap((a) => a.duraklar.flatMap((x) => x.isler.flatMap((is) => (is.tur === 'alim' || malsizIs(is, kalemler) ? [] : [is.id]))));
   const logoDurumu = useLogoIrsaliyeDurumu(onayli ? [...new Set(sevkIsIdleri)] : []);
   const logoAcik = logoDurumu.data?.acik === true;
   const kontrol = useGunKontrolu(veri.tarih, onayli).data;
@@ -110,7 +112,7 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
               </Rozet>
             </header>
             <ol className="tc-sevkiyat-duraklar">
-              {a.duraklar.flatMap((durak, i) => { const yukler = durakYukMetinleri(durak.isler); const dl = durakListesi(durak, kontrol); return durak.isler.map((is, n) => {
+              {a.duraklar.flatMap((durak, i) => { const yukler = durakYukMetinleri(durak.isler); const dl = durakListesi(malliDurak(durak, kalemler), kontrol); return durak.isler.map((is, n) => {
                 const kalemi = durak.alis && is.tur === 'aktarma' ? [] : kalemler.get(is.id) ?? [];
                 const d = yukDurumu(kalemi);
                 const birincil = !birincilVerildi && d.cikis !== null && cikisYapar;
