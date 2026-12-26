@@ -147,6 +147,18 @@ export const donenAkislari = (db: Db, malzemeId: number, emirler: readonly numbe
      SELECT emir AS "uretimEmriId", COALESCE(sum(m) FILTER (WHERE giris), 0)::text AS girilen, (sum(m) - LEAST(min(yuruyen), 0))::text AS eldeki,
             (-LEAST(min(yuruyen), 0))::text AS "usttenAlinan", bool_or(NOT giris AND m > 0) AS dondu
        FROM y GROUP BY emir`, [malzemeId, emirler]);
+// 5235: emirlerin ürününün işletmeden fire çıkışları. sayim: hurda sayımınınki; elle: sağlam ya da şartlı parçanın elle çıkışı; diger: reddedilen parçanınki.
+// Firmada hasarlı çıkan parça işletmeye dönmemiştir, girmez.
+export interface UrunFiresi { uretimEmriId: number; isEmriId: number | null; tur: 'sayim' | 'elle' | 'diger'; miktar: string }
+export const urunFireleri = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<UrunFiresi[]> =>
+  db.sorgu(
+    `SELECT h.uretim_emri_id AS "uretimEmriId", h.is_emri_id AS "isEmriId",
+            CASE WHEN h.aciklama LIKE '${HURDA_ACIKLAMASI}%' THEN 'sayim' WHEN h.is_emri_id IS NULL AND COALESCE(h.kaynak_kalite_durumu, 'serbest') IN ('serbest', 'sartli') THEN 'elle' ELSE 'diger' END AS tur,
+            sum(h.miktar)::text AS miktar
+       FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
+      WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'cikis' AND h.cikis_nedeni = 'fire' AND k.firma_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+      GROUP BY 1, 2, 3`, [malzemeId, emirler]);
 // 5231: emirlerin sayımının yeni ürün olarak yazdığı, geri alınmamış girişi.
 export const sayimGirisleri = async (db: Db, malzemeId: number, emirler: readonly number[]): Promise<string> => (await db.tek<{ m: string }>(
   `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h
@@ -537,6 +549,7 @@ const ESKI_PARTILERIYLE = `WITH RECURSIVE soy(lot) AS (
 export const eskiPartileriyle = async (db: Db, partiId: number): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(`${ESKI_PARTILERIYLE} SELECT id::int FROM partiler ORDER BY id`, [partiId])).map((p) => p.id);
 // Canlı sayımın yazdığı giriş açıklamasıyla ayrılır.
+export const HURDA_ACIKLAMASI = 'Hurda sayımı';
 export const URETIM_SAYIMI = 'Üretim sayımı · emir ';
 // Bölünen lotun parçası üst lotun girişinden doğmuştur. ust: üst lotun (numarası değiştiyse yenisinin de) girişi; partinin kendi girişlerinden sonra gelir.
 // Konumda emrin partisine (ve lotunun eski partilerine) yazılmış, geri alınmamış üretim girişleri. Düzeltme önce sayımın kendi girişlerinden,
