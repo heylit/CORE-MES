@@ -62,7 +62,7 @@ it('yazı alanı etiketinin başıyla bulunur; yazılan değeri ekran girişten 
 });
 
 it('açılan menünün kenarında yarım kalan hedef kaydırılır; bütünüyle görünen ve kutudan uzun olan kaydırılmaz', () => {
-  ciz('<main style="overflow-y: auto" data-kutu="0 500"><div role="menu" style="position: fixed; overflow-y: auto" data-kutu="100 200"><p id="tam" data-kutu="110 150"></p><p id="yarim" data-kutu="160 210"></p><p id="uzun" data-kutu="90 230"></p></div></main>');
+  ciz('<main style="overflow-y: auto" data-kutu="0 140"><div role="menu" style="position: fixed; overflow-y: auto" data-kutu="100 200"><p id="tam" data-kutu="110 150"></p><p id="yarim" data-kutu="160 210"></p><p id="uzun" data-kutu="90 230"></p></div></main>');
   vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function kutu(this: HTMLElement) {
     const [ust = 0, alt = 0] = (this.dataset['kutu'] ?? '').split(' ').map(Number);
     return new DOMRect(0, ust, 10, alt - ust);
