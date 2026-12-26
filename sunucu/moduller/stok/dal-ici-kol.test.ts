@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { emirBaslat, hataliKarariVer, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
+import { acikAdimKalanlari, emirBaslat, hataliKarariVer, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
 import type { DalAdimi, Dizi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami, type Ayrilan } from './hatali-parca-elle-ortak.test.ts';
 
@@ -156,6 +156,31 @@ describe('5164 dalın içinden ayrılan kol (gerçek PostgreSQL)', () => {
     await t.kalaniSay(kol, 1);
     await t.say(x.id, 4); await t.say(x.id, 4);
     await son(x, 4);
+  });
+
+  // Kolun içinden ayrılan parça ana işten kolla birlikte, kolun ayrıldığı adımda çıkmıştır.
+  for (const [k, n] of [['kabul', 4], ['hurda', 3], ['rework', 4]] as const) test(`kolun ikinci adımında 1 hatalı (${k}): ana işin hedefleri değişmez, uyarısız biter`, async () => {
+    const x = await t.kur({ adet: 4, stok: '20', adimlar: DERIN });
+    const hedefler = async (ne: string): Promise<void> => {
+      const adimlar = await sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no IN (100, 200) ORDER BY op_no', [x.id]);
+      const kalan = await t.tx((db) => acikAdimKalanlari(db, [x.id]));
+      assert.deepEqual(adimlar.map((a) => kalan.get(a.id)?.kalan), [2, 2], ne);
+    };
+    const kol = await t.kolAyir(x.id, 1, 2, 500);
+    await t.say(kol, 2, 0, 100);
+    await ac(kol, 200);
+    const a = await t.hatali(kol, 1);
+    await hedefler('kararsız');
+    await t.karar(a, k);
+    if (k === 'rework') await t.kalaniSay(a.kol, 1);
+    await hedefler(k);
+    await say(kol, 1); await t.bitir(kol);
+    await hedefler('kol bitti');
+    await t.say(x.id, 2, 0, 100);
+    await t.say(x.id, 2, 0, 200);
+    await t.say(x.id, 4, 0, 300);
+    await t.say(x.id, n); await t.say(x.id, n);
+    await son(x, n);
   });
 
   test('öteki dalın hurdası kolla örtülmez', async () => {
