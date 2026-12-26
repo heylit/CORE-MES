@@ -7,7 +7,7 @@ import { geriGonderimOrtami } from './geri-gonderilen-ortak.test.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 
 describe('stok: üst işin bölünmeden sonra götürdüğü parça (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { yer, alindi, basla, depoya, emirAc, geri, hazirla, istek, kolAyir, liste, o, op10, gonder, satirlar, say, statu, surumu, tx, kisiler } = geriGonderimOrtami('stok_ustun_goturdugu');
+  const { yer, alindi, basla, bitir, depoya, emirAc, geri, hazirla, istek, kolAyir, liste, o, op10, gonder, satirlar, say, statu, surumu, tx, kisiler } = geriGonderimOrtami('stok_ustun_goturdugu');
   beforeEach(hazirla);
   type Cevap = { durum: number; govde: { mesaj?: string; teslim?: Teslim } };
   const yolla = (e: Emir, miktar: number, g: { emir?: number | null; kaynak?: Yer; hedef?: Yer } = {}): Promise<Cevap> => istek('yonetici', 'POST', '/stok/teslimler/gonder', {
@@ -307,6 +307,19 @@ describe('stok: üst işin bölünmeden sonra götürdüğü parça (gerçek Pos
         oteki = [[null, 2]];
       } else await sahipsizGetir(e, 2, yer.depo);
       assert.deepEqual([await listesi(yer.freze), await listesi(yer.kalite)], [[[kol, 3], ...oteki], [[e.id, 1], [kol, 1]]]);
+    });
+  }
+  for (const sahipsiz of [0, 2]) {
+    test(`başka işin lotsuz eksisi varken üst yalnız kendininkini ve ${String(sahipsiz)} sahipsizi götürür`, async () => {
+      const diger = await emirAc(3);
+      await op10(diger, 3);
+      await kolSayar(diger.id, 3);
+      await bitir(diger.id);
+      const { e, kollar: [kol] } = await kur([4]);
+      if (sahipsiz > 0) await sahipsizGetir(e, sahipsiz);
+      assert.equal(await kaciGider(e), 1 + sahipsiz);
+      await kolSayar(kol!, 4);
+      assert.deepEqual(await satirlar(yer.freze.konum), [-3]);
     });
   }
   test('kolun şartlı parçası varken üst depoya bıraktığının hepsini geri alır', async () => {
