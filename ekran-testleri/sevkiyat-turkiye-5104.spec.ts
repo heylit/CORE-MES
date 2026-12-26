@@ -32,6 +32,9 @@ for (const yazi of [100, 130]) {
     const form = page.getByRole('form', { name: 'Noktayı düzenle' });
     await expect(form.getByLabel(/^Enlem/)).toHaveValue('39.9');
     await expect(form.getByLabel(/^Fabrikadan km/)).toHaveCount(0);
+    await form.getByRole('button', { name: 'Fabrikadan km ve süreyi elle yaz' }).click();
+    await expect(form.getByLabel(/^Fabrikadan km/)).toHaveValue('');
+    expect(await kutusundanTasanlar(page, '.tc-sevkiyat-form, .tc-sevkiyat-form > *')).toEqual([]);
     await form.getByRole('button', { name: 'Vazgeç' }).click();
     await page.getByRole('button', { name: 'ORN Uzak Yer noktasını düzenle' }).click();
     await form.getByLabel(/^Fabrikadan km/).fill('350');
