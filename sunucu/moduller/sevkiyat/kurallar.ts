@@ -332,6 +332,31 @@ export function onayEngelleri(
   return engel;
 }
 
+// Onay şoförsüz, pasif şoförlü ve aynı şoförü saatleri çakışan iki araca yazan planı durdurur; biri biterken öteki başlıyorsa çakışma değildir.
+export interface SeferSoforu { aracAdi: string; sofor: { id: number; ad: string; aktif: boolean } | null; cikis: number; donus: number }
+export function soforEngelleri(seferler: readonly SeferSoforu[]): string[] {
+  const engel: string[] = [];
+  seferler.forEach((s, i) => {
+    if (s.sofor === null) { engel.push(`${s.aracAdi}: şoför seçilmedi.`); return; }
+    if (!s.sofor.aktif) engel.push(`${s.aracAdi}: ${s.sofor.ad} artık pasif; başka şoför seçin.`);
+    for (const o of seferler.slice(i + 1)) {
+      if (o.sofor?.id === s.sofor.id && s.cikis < o.donus && o.cikis < s.donus) engel.push(`${s.sofor.ad} aynı saatlerde iki araçta: ${s.aracAdi} ve ${o.aracAdi}.`);
+    }
+  });
+  return engel;
+}
+// Yola çıkış: onaylı araç, şoförü belli, gidecek yükü depodan çıkmış; bir kez.
+export function yolaCikisEngeli(k: { onayli: boolean; isVar: boolean; soforVar: boolean; yolda: boolean; depoBekleyen: number }): string | null {
+  if (!k.onayli) return 'Araç onaylanmadan yola çıkamaz.';
+  if (!k.isVar) return 'Araçta iş yok.';
+  if (k.yolda) return 'Araç zaten yolda.';
+  if (!k.soforVar) return 'Önce şoför seçin.';
+  return k.depoBekleyen > 0 ? `Gidecek ${String(k.depoBekleyen)} kalem depodan çıkmadı; önce depo çıkışı yapılır.` : null;
+}
+export function cikisSaatiIhlali(cikis: string, arac: { musaitBaslangic: string; musaitBitis: string }): string | null {
+  return cikis < arac.musaitBaslangic || cikis >= arac.musaitBitis ? `Çıkış saati aracın müsait saatleri içinde olmalı (${arac.musaitBaslangic}-${arac.musaitBitis}).` : null;
+}
+
 // İptal edilen iş onaylı planda olamaz; taslak plandaysa plandan çıkar.
 export const isDegistirilebilir = (planOnayli: boolean): boolean => !planOnayli;
 
@@ -508,10 +533,13 @@ export function tumIsAsamasi(k: AsamaGirdisi): TumIsAsamasi {
 export interface GorunenGirdi {
   asama: TumIsAsamasi; yon: KalemYonu; tasima: Tasima | null; kalemli: boolean;
   is: { durum: IsDurumu; yapilamadiSayisi: number } | null;
+  // İşin aracı yola çıktı ve işin sonucu daha yazılmadı.
+  aracYolda: boolean;
 }
 export function sevkiyatIsiDurumu(k: GorunenGirdi): { durum: SevkiyatIsiDurumu; aractaKaldi: boolean } {
   const sade = (durum: SevkiyatIsiDurumu) => ({ durum, aractaKaldi: false });
   const aracli = k.is !== null && k.tasima !== 'firma';
+  if (aracli && k.aracYolda && k.is!.durum === 'yolda') return sade('yolda');
   if (k.asama === 'tamamlandi') {
     if (!aracli || !k.kalemli || k.yon === 'gelis' || k.is!.durum === 'tamamlandi') return sade('tamamlandi');
     return { durum: 'yuklendi', aractaKaldi: k.is!.yapilamadiSayisi > 0 && k.is!.durum !== 'yolda' };

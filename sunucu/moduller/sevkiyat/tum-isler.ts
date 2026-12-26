@@ -675,6 +675,7 @@ export async function depoCikisiniGeriAl(db: Db, id: number): Promise<DepoKalemi
   const donus = (await sorgu.kalemleriKilitle(db, (await sorgu.donusleri(db, [id])).map((d) => d.id)))[0];
   const ihlal = depoGeriAlIhlali({ yon: k.yon, depoTamam: k.depoZamani !== null }, donus !== undefined && (donus.depoZamani !== null || donus.kabulAdet !== null));
   if (ihlal) throw cakisma(ihlal);
+  if (await sorgu.kalemYoldaMi(db, id)) throw cakisma('Kalem yola çıkmış araçta; depo çıkışı geri alınamaz. Yanlış basıldıysa önce aracın yola çıkışı geri alınır.');
   await sorgu.depoGeriAl(db, id);
   await kontrolKalemGeriAlindi(db, id);
   if (k.kaynak === 'urun' && k.uretimEmriId !== null && (await uretimEmriOzeti(db, k.uretimEmriId))?.durum !== 'bitti') await sorgu.kalemAdediYaz(db, id, null);

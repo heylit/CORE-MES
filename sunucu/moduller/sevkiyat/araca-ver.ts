@@ -5,7 +5,7 @@ import { cakisma, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import type { AracaVerGovdesi, GunPlaniCevabi, IsTuru } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { aracaKoy, aracaVermeEngeli, araDonusleriTemizle, type PlanRotasiGirdisi } from './kurallar.ts';
 import { planaAl } from './plana-al.ts';
-import { coz, gunPlani, gunVerisi, isDurumlariniPlanaEsitle, planYazmayaAc, type GunVerisi, type HaritaKaynagi } from './servis.ts';
+import { coz, gunPlani, gunVerisi, isDurumlariniPlanaEsitle, planYazmayaAc, soforsuzAraclar, type GunVerisi, type HaritaKaynagi } from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import type { Yazan } from './tum-isler.ts';
 
@@ -63,7 +63,8 @@ async function cozucuyle(v: GunVerisi, secilen: ReadonlySet<number>, govde: Arac
   const rotadaki = new Set(v.rotalar.flatMap((r) => r.ogeler.flatMap((o) => ('araDonus' in o ? [] : [o.isId]))));
   const isler = v.isler.filter((i) => rotadaki.has(i.id) || secilen.has(i.id)).map((i) => (govde.aracId !== null && secilen.has(i.id) ? { ...i, sabitAracId: null } : i));
   const kilitliler = new Set(v.rotalar.filter((r) => r.kilitli).map((r) => r.aracId));
-  const kapali = v.araclar.map((a) => a.id).filter((id) => (govde.aracId === null ? kilitliler.has(id) : id !== govde.aracId));
+  const soforsuz = govde.aracId === null ? soforsuzAraclar(v) : { idler: [], not: '' };
+  const kapali = v.araclar.map((a) => a.id).filter((id) => (govde.aracId === null ? kilitliler.has(id) || soforsuz.idler.includes(id) : id !== govde.aracId));
   const [sonuc] = await coz(paket, { ...v, isler }, [govde.amac], 'yerlestir', kapali);
   if (sonuc === undefined) throw new Error('Rota çözücüsü sonuç vermedi.');
   const cozulen = new Map(sonuc.rotalar.map((r): [number, PlanRotasiGirdisi['ogeler']] => [Number(r.arac), r.duraklar.map((d) => (d.is === null ? { araDonus: true } : { isId: Number(d.is), alis: d.alis }))]));
@@ -75,5 +76,5 @@ async function cozucuyle(v: GunVerisi, secilen: ReadonlySet<number>, govde: Arac
     const gelen = new Set(yeni.flatMap((o) => ('isId' in o ? [o.isId] : [])));
     return { ...once, ogeler: araDonusleriTemizle([...yeni, ...once.ogeler.filter((o) => 'isId' in o && !gelen.has(o.isId))]) };
   });
-  return { rotalar, yerlesemeyen: sonuc.atanamayan.filter((a) => secilen.has(Number(a.is))).map((a) => ({ isId: Number(a.is), neden: a.neden })) };
+  return { rotalar, yerlesemeyen: sonuc.atanamayan.filter((a) => secilen.has(Number(a.is))).map((a) => ({ isId: Number(a.is), neden: a.neden + soforsuz.not })) };
 }

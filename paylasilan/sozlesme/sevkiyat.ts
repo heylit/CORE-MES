@@ -249,7 +249,7 @@ export const tumIslerCevabi = z.object({ satirlar: z.array(tumIsSatiri) });
 // Bütün işlerin tek tablosu: Tüm işler satırı ile kalemi olmayan araç işleri ("is:<id>"); araç, yük, saat, ölçü ve yer birlikte gelir.
 // arac-bekliyor: sevkiyatta, araca verilmedi; aracta: taslak planda; onayli: planı onaylandı; yuklendi: depodan çıktı, teslimi yazılmadı;
 // depoda: araçsız depo hareketi bekliyor (firma taşıması ya da gelen malın kabulü). Yola çıkış ayrıca yazılmadığı için "yolda" yoktur.
-export const SEVKIYAT_ISI_DURUMU = z.enum(['hazir-degil', 'hazir', 'bekliyor', 'arac-bekliyor', 'aracta', 'onayli', 'yuklendi', 'depoda', 'tamamlandi']);
+export const SEVKIYAT_ISI_DURUMU = z.enum(['hazir-degil', 'hazir', 'bekliyor', 'arac-bekliyor', 'aracta', 'onayli', 'yuklendi', 'yolda', 'depoda', 'tamamlandi']);
 export const sevkiyatIsiSemasi = tumIsSatiri.extend({
   durum: SEVKIYAT_ISI_DURUMU,
   // Depodan çıkmış, götürülememiş ve araçta kalmış yük; yeniden araca verilir, ikinci depo çıkışı istenmez.
@@ -262,8 +262,9 @@ export const sevkiyatIsiSemasi = tumIsSatiri.extend({
   // Palet durağa bir kez girildi: aynı sayı durağın öteki işlerinde de yazar, toplanmaz.
   paletOrtak: z.boolean(),
   saat: z.object({ enErken: saat.nullable(), enGec: saat.nullable() }).nullable(),
-  arac: z.object({ id: z.number().int(), ad: z.string(), plaka: z.string().nullable(), sira: z.number().int(), onayli: z.boolean() }).nullable(),
-  yapilamadi: z.object({ sayi: z.number().int(), not: z.string().nullable() }).nullable(),
+  arac: z.object({ id: z.number().int(), ad: z.string(), plaka: z.string().nullable(), sira: z.number().int(), onayli: z.boolean(),
+    sofor: z.string().nullable(), yolaCikis: z.string().nullable() }).nullable(),
+  yapilamadi: z.object({ sayi: z.number().int(), not: z.string().nullable(), aracAd: z.string().nullable() }).nullable(),
 });
 export const sevkiyatIsleriCevabi = z.object({ satirlar: z.array(sevkiyatIsiSemasi) });
 export type SevkiyatIsiDurumu = z.infer<typeof SEVKIYAT_ISI_DURUMU>;
@@ -330,6 +331,12 @@ export const aracaVerGovdesi = z.object({
 }).refine((x) => x.anahtarlar.length + x.isIdleri.length > 0, 'En az bir iş seçin.');
 export const onayGovdesi = z.object({ surum: z.number().int().positive() });
 
+// Aracın o günkü şoförü ve çıkış saati; ikisi birlikte yazılır.
+export const aracParametresi = z.object({ tarih, aracId: kimlik });
+export const seferGovdesi = z.object({ surum: z.number().int().positive().nullable(), soforKisiId: kimlik.nullable(), cikisSaati: saat.nullable() });
+export const soforlerSorgusu = z.object({ tarih });
+export const soforlerCevabi = z.object({ soforler: z.array(z.object({ id: z.number().int(), ad: z.string(), yok: z.boolean() })) });
+
 export const planDuragiSemasi = z.object({
   // null: fabrikaya ara dönüş
   isId: z.number().int().nullable(), alis: z.boolean(), noktaId: z.number().int(),
@@ -354,6 +361,13 @@ export const planRotasiSemasi = z.object({
   aracId: z.number().int(), kilitli: z.boolean(), ogeler: z.array(rotaOgesiSemasi), hesap: rotaHesabiSemasi.nullable(),
   // Onaylı planda onay anında kaydedilen saatler (dakika, gün başından; gece yarısını aşabilir), ogeler ile hizalı; taslakta null.
   onaySaatleri: z.array(z.object({ varis: z.number(), ayrilis: z.number() }).nullable()).nullable(),
+  // uyari 'yok': o gün izinli ya da raporlu; izin türü verilmez.
+  sofor: z.object({ id: z.number().int(), ad: z.string(), uyari: z.enum(['pasif', 'yok']).nullable() }).nullable(),
+  // Elle verilen fabrikadan çıkış; null ise hesaplanır.
+  cikisSaati: saat.nullable(),
+  yolaCikis: z.string().nullable(), yolaCikaran: z.string().nullable(),
+  // Araçta olup depo çıkışı bekleyen gidiş kalemi; sıfır olunca araç yola çıkabilir.
+  depoBekleyen: z.number().int(),
 });
 export const planToplamiSemasi = z.object({ toplamDakika: z.number(), surusDakika: z.number(), kilometre: z.number(), maliyet: z.number().nullable(), kullanilanArac: z.number().int() });
 export const gunPlaniCevabi = z.object({
@@ -502,6 +516,8 @@ export type RotaOgesi = z.output<typeof rotaOgesiSemasi>;
 export type DagitGovdesi = z.input<typeof dagitGovdesi>;
 export type AracaVerGovdesi = z.input<typeof aracaVerGovdesi>;
 export type KaydetGovdesi = z.input<typeof kaydetGovdesi>;
+export type SeferGovdesi = z.input<typeof seferGovdesi>;
+export type SoforlerCevabi = z.output<typeof soforlerCevabi>;
 export type OnayGovdesi = z.input<typeof onayGovdesi>;
 export type PlanRotasi = z.output<typeof planRotasiSemasi>;
 export type RotaHesabi = z.output<typeof rotaHesabiSemasi>;
