@@ -110,6 +110,34 @@ describe('stok: sayımdan sonra iş adına gelen hammadde (gerçek PostgreSQL)',
     await alindi(urun, 2);
     assert.deepEqual((await satirlar(e.ist.konum)).filter((m) => m < 0), [-2]);
   });
+  test('hammadde sayımdan önce yola çıkıp sonra alınırsa da eksi kapanır', async () => {
+    const e = await emirAc(8, { hamYeri: yer.depo });
+    await gelsin(e, 3, null);
+    const yolda = await ham(e, 2);
+    await basla(e.id);
+    await say(e.id, 5);
+    const urun = await urunu(e, 2);
+    await alindi(yolda, 2);
+    await alindi(urun, 2);
+    assert.deepEqual(await satirlar(e.ist.konum), []);
+  });
+  for (const isOrtak of [true, false]) test(`önce ortak stoktan kullanan öteki işin parçası korunur (${isOrtak ? 'iş de ortaktan kullanmış' : 'iş kullanmamış'})`, async () => {
+    const e = await emirAc(8, { hamYeri: yer.depo });
+    const diger = await emirAc(8, { ist: e.ist, parti: e.parti, hamYeri: yer.depo });
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2 WHERE uretim_emri_id = $1 AND op_no = 10', [diger.id, await makineEkle(e.ist.id)]);
+    await gelsin(diger, 3, null);
+    await basla(diger.id);
+    await say(diger.id, 3);
+    await basla(e.id);
+    if (isOrtak) { await gelsin(e, 3, null); await say(e.id, 3); }
+    await say(e.id, 2);
+    const urun = await urunu(e, 2);
+    await gelsin(diger, 2);
+    await gelsin(e, 2);
+    await alindi(await gonder(e, 2, { statuId: null, uretimEmriId: null, kaynak: { istasyonId: e.ist.id }, hedef: { istasyonId: yer.depo.id } }), 2);
+    await alindi(urun, 2);
+    assert.deepEqual(await satirlar(e.ist.konum), [-2, 2]);
+  });
   test('ikinci teslimde de aynı kural: her ürün kendi eksisini kapatır', async () => {
     const e = await kur();
     await say(e.id, 2);
