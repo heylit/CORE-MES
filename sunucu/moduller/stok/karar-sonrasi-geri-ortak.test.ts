@@ -137,6 +137,16 @@ export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[])
       await t.bitir(x.id);
       await bitince(x);
     });
+    // Yalnız işin sonuna bakmak yetmez: son karar ya da son geri alma ara adımda kalan parçayı da eksiyi de kapatır.
+    for (const [ne, bekleyenVar, fazla] of [['ikinci hatalı karar beklerken', true, 1], ['ikinci fazla dururken', false, 2]] as const) test(`${rota}, elle verilen 5 kg: ${ne} geri alınan fazladan parça da eksi de kalmaz`, async () => {
+      const x = await hazirla({ rota, adet: 3, elle: '5', oncedenHurda: false });
+      const h = await t.hatali(x.id, 1);
+      if (bekleyenVar) await t.hatali(x.id, 1);
+      await t.sayimYaz(x.id, fazla);
+      await t.karar(h, 'hurda');
+      await t.sayimYaz(x.id, -1);
+      assert.deepEqual(await stok(x), { ham: 10, parca: [] });
+    });
     test(`${rota}: karar bekleyen parça varken geri alınan, kararı verilene değil bekleyene kalır`, async () => {
       const x = await hazirla({ rota, adet: 3 });
       const h1 = await t.hatali(x.id, 1), h2 = await t.hatali(x.id, 1);
