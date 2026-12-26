@@ -1386,7 +1386,7 @@ export async function sevkiyatinDepoSatirlari(db: Db): Promise<DepoSevkSatiri[]>
     isEmriId: k.isEmriId, opNo: k.isEmriId === null ? null : adimlar.get(k.isEmriId) ?? null, malzemeId: k.malzemeNo,
     malzemeAd: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.ad ?? null, birim: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.birim ?? null,
     adet: k.adet, kabulAdet: k.kabulAdet,
-    firmaId: k.firmaId, firmaAd: k.firmaId === null ? null : firmalar.get(k.firmaId) ?? null, tasima: k.tasima, tetiklendi: k.tetiklendi, erken: k.erken,
+    firmaId: k.firmaId, firmaAd: k.firmaId === null ? k.yerMetni : firmalar.get(k.firmaId) ?? null, tasima: k.tasima, tetiklendi: k.tetiklendi, erken: k.erken,
     siparisSatirId: k.siparisSatiriId, ...(k.kaynak === 'fason' && k.fasonHareketId !== null ? { adetSabit: true } : {}), ...(k.emirsizFason ? { emirsizGidis: { konumKod: cikisYerleri.get(k.cikisKonumId!) ?? null } } : {}),
   }));
 }

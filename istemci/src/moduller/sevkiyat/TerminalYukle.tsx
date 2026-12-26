@@ -10,9 +10,10 @@ import { isKalemleri } from './TetikDugmesi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { adetleSayilir, cikisMiktariOku, cikistanKalan, gonderilenMiktar, miktarEtiketi, miktarGirdisi, tamMiktar } from './cikis-miktari.ts';
 import {
-  adetMetni, aractaOlmayanlar, durakBasligi, durakIrsaliyeleri, durakKalemleri, irsaliyeAdi, irsaliyeMetni, isAdi, kalemAdi, numarasizIsler, oncekiMetni, onayliYukler,
+  adetMetni, aractaOlmayanlar, durakBasligi, durakIrsaliyeleri, durakKalemleri, irsaliyeAdi, irsaliyeMetni, isAdi, kalemAdi, malliDurak, numarasizIsler, oncekiMetni, onayliYukler,
   type AracYuku, type Durak, type Irsaliye, type IsKalemleri,
 } from './duraklar.ts';
+import { deposuzMu } from './isler.ts';
 import { durakListesi, kayittanIsaretler, useGunKontrolu, useKontrolKaydi, type DurakListesi } from './kontrol-listesi.ts';
 import { KontrolFormu } from './KontrolListesi.tsx';
 import { useDepoCikisi, useIrsaliyeNolari } from './veri.ts';
@@ -29,7 +30,7 @@ export const cikisBekleyenler = (k: readonly TumIsSatiri[] | undefined): TumIsSa
 // Durak, çıkış bekleyen kalemi kalmayınca, irsaliye no'ları (gerekiyorsa) yazılınca ve kontrol listesi (tanımlıysa) doldurulunca biter. Eksik
 // doldurulan liste de doldurulmuş sayılır; liste yola çıkışı ve teslimi durdurmaz (4935).
 export const durakBitti = (d: Durak, kalemler: IsKalemleri, kontrol?: KontrolListesiCevabi): boolean =>
-  cikisBekleyenler(durakKalemleri(d, kalemler)).length === 0 && durakIrsaliyeleri(d, kalemler).every((i) => !i.eksik) && durakListesi(d, kontrol)?.durum !== 'bekliyor';
+  cikisBekleyenler(durakKalemleri(d, kalemler)).length === 0 && durakIrsaliyeleri(d, kalemler).every((i) => !i.eksik) && durakListesi(malliDurak(d, kalemler), kontrol)?.durum !== 'bekliyor';
 export const aracBitti = (a: AracYuku, kalemler: IsKalemleri, kontrol?: KontrolListesiCevabi): boolean => a.duraklar.every((d) => durakBitti(d, kalemler, kontrol));
 
 // Okutulan kod durağın çıkış bekleyen kalemleriyle eşlenir: kalem anahtarı, emir no, sipariş no ya da malzeme no (VARSAYIM: etiket
@@ -72,7 +73,7 @@ export interface YukDuragi {
   bekleyen: TumIsSatiri[]; toplam: number; cikan: number; irsaliyeler: Irsaliye[]; kalan: TumIsSatiri[]; bitti: boolean;
   liste: DurakListesi | null;
 }
-const depoKalemi = (x: TumIsSatiri): boolean => x.yon === 'gidis' && x.kalemId !== null;
+const depoKalemi = (x: TumIsSatiri): boolean => x.yon === 'gidis' && x.kalemId !== null && !deposuzMu(x);
 export function yukDuraklari(araclar: readonly AracYuku[], kalemler: IsKalemleri, noktalar: ReadonlyMap<number, Nokta>, satirlar: readonly TumIsSatiri[], kontrol?: KontrolListesiCevabi): YukDuragi[] {
   return araclar.flatMap((a) => a.duraklar.map((durak, i): YukDuragi => {
     const k = durakKalemleri(durak, kalemler);
@@ -80,7 +81,7 @@ export function yukDuraklari(araclar: readonly AracYuku[], kalemler: IsKalemleri
     const toplam = k.filter(depoKalemi).length;
     return {
       durak, arac: a.ad, sira: i + 1, durakSayisi: a.duraklar.length, baslik: durakBasligi(durak, noktalar), kalemler: k, isKalemleri: kalemler, bekleyen, toplam, cikan: toplam - bekleyen.length,
-      irsaliyeler: durakIrsaliyeleri(durak, kalemler), kalan: aractaOlmayanlar(k, satirlar), bitti: durakBitti(durak, kalemler, kontrol), liste: durakListesi(durak, kontrol),
+      irsaliyeler: durakIrsaliyeleri(durak, kalemler), kalan: aractaOlmayanlar(k, satirlar), bitti: durakBitti(durak, kalemler, kontrol), liste: durakListesi(malliDurak(durak, kalemler), kontrol),
     };
   }));
 }

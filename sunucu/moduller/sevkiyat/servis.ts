@@ -817,8 +817,8 @@ export async function bekleyenleriListele(db: Db): Promise<Bekleyen[]> {
   return satirlar.map((b) => ({
     id: b.id, kaynak: b.kaynak, yon: b.yon, uretimEmriId: b.uretimEmriId, emirNo: b.uretimEmriId === null ? null : emirler.get(b.uretimEmriId) ?? null,
     talepId: b.talepId, talepNo: b.talepId === null ? null : talepler.get(b.talepId) ?? null, malzemeNo: b.malzemeNo, malzemeAd: b.malzemeNo === null ? null : malzemeler.get(b.malzemeNo) ?? null,
-    firmaId: b.firmaId, firmaAd: b.firmaId === null ? null : firmalar.get(b.firmaId) ?? null,
-    noktaId: b.firmaId === null ? null : noktalar.get(b.firmaId) ?? null,
+    firmaId: b.firmaId, firmaAd: b.firmaId === null ? b.yerMetni : firmalar.get(b.firmaId) ?? null,
+    noktaId: b.firmaId === null ? b.noktaId : noktalar.get(b.firmaId) ?? null,
     adet: b.adet, birim: b.malzemeNo === null ? null : kartlar.get(b.malzemeNo)?.birim ?? null,
     istenenTarih: b.istenenTarih, hazirZamani: b.hazirZamani, aciklama: b.aciklama,
   }));

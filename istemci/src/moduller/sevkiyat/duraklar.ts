@@ -3,6 +3,7 @@ import type { GunPlaniCevabi, Is, Nokta, TumIsSatiri } from '#paylasilan/sozlesm
 import { duraklaraAyir, irsaliyeAnahtari, irsaliyelereAyir, irsaliyeTuru, type DurakIrsaliyesi, type SevkDuragi } from '#paylasilan/sevk-duragi.ts';
 import { durakPaletiGecerli } from '#paylasilan/sevk-yuku.ts';
 import { miktarMetni, tarihMetni } from './bicim.ts';
+import { malsizMi } from './isler.ts';
 
 export type Durak = SevkDuragi<Is>;
 export type Irsaliye = DurakIrsaliyesi<Is>;
@@ -27,7 +28,10 @@ export const durakPaletiGecerliMi = (is: Is, yukler: readonly AracYuku[]): boole
 // Aktarma iki durakta geçer: kalemi ve irsaliyesi bırakışındadır, alış durağında yüklenecek kalem yoktur.
 export const durakKalemleri = (d: Durak, kalemler: IsKalemleri): TumIsSatiri[] =>
   d.isler.flatMap((is) => (d.alis && is.tur === 'aktarma' ? [] : kalemler.get(is.id) ?? []));
-export const durakIrsaliyeleri = (d: Durak, kalemler: IsKalemleri): Irsaliye[] => irsaliyelereAyir(d, (is) => irsaliyeAnahtari(kalemler.get(is.id)?.[0]));
+export const malsizIs = (is: Is, kalemler: IsKalemleri): boolean => (kalemler.get(is.id) ?? []).some(malsizMi);
+// İrsaliye ve kontrol listesi yalnız mal taşınan işlerde sorulur.
+export const malliDurak = (d: Durak, kalemler: IsKalemleri): Durak => ({ ...d, isler: d.isler.filter((is) => !malsizIs(is, kalemler)) });
+export const durakIrsaliyeleri = (d: Durak, kalemler: IsKalemleri): Irsaliye[] => irsaliyelereAyir(malliDurak(d, kalemler), (is) => irsaliyeAnahtari(kalemler.get(is.id)?.[0]));
 
 export function durakBasligi(d: Durak, noktalar: ReadonlyMap<number, Nokta>): string {
   const ad = (id: number | null) => (id === null ? '?' : noktalar.get(id)?.ad ?? '?');

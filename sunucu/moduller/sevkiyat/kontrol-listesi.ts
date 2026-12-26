@@ -180,7 +180,7 @@ export function kontrolIsTeslimi(db: Db, isId: number, teslim: boolean, kisiId: 
   return guvenli(db, gunluk, async () => {
     if (!teslim) { await ks.listesiziSil(db, { isId, kalemId: null }); return; }
     const [is] = await ks.kontrolIsleri(db, [isId]);
-    if (is === undefined || is.tur === 'alim' || (await ks.etkinMaddeler(db)).length === 0) return;
+    if (is === undefined || is.tur === 'alim' || is.malsiz || (await ks.etkinMaddeler(db)).length === 0) return;
     await listesizTeslim(db, isYeri(is), { isId, kalemId: null }, kisiId);
   });
 }

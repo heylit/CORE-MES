@@ -6,7 +6,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
   aracCevabi, aracGovdesi, aracGuncelleGovdesi, araclarCevabi, aramaCevabi, aramaSorgusu, bekleyenBolCevabi, bekleyenBolGovdesi, bekleyenKaldirCevabi, bekleyenlerCevabi, belgeNolariCevabi, belgeNolariGovdesi, dagitGovdesi, durakPaletiGovdesi, gunPlaniCevabi, haritaCevabi, idParametresi, isCevabi,
   isBelgeNoGovdesi, isDurumuGovdesi, isGovdesi, isGuncelleGovdesi, iseCevirGovdesi, kaydetGovdesi, firmaAramaCevabi, firmaAramaSorgusu, konumOnerisiCevabi, konumOnerisiSorgusu, noktaCevabi, noktaGovdesi, noktaGuncelleGovdesi, noktalarCevabi, onayGovdesi, ozetCevabi, tarihParametresi, tekRotaCevabi, tekRotaSorgusu,
-  trafikCevabi, trafikSorgusu, urunSevkleriCevabi, urunSevkleriSorgusu, elleKalemGovdesi, kalemCevabi, serbestBirakCevabi, serbestBirakGovdesi, tasimaGovdesi,
+  trafikCevabi, trafikSorgusu, urunSevkleriCevabi, urunSevkleriSorgusu, elleKalemGovdesi, kalemCevabi, serbestBirakCevabi, serbestBirakGovdesi, tasimaGovdesi, yerGovdesi,
   tumIslerCevabi, sevkiyatIsleriCevabi, aracaVerGovdesi, aracParametresi, seferGovdesi, soforlerCevabi, soforlerSorgusu, tumIslerSorgusu, haftaCevabi, haftaSorgusu, planaAlCevabi, planaAlGovdesi, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { fazlaAyrintisiCevabi, satisFazlaDogruGovdesi, satisFazlaSorgusu } from '#paylasilan/sozlesme/fazla.ts';
@@ -23,6 +23,7 @@ import { satisFazlaAyrintisi, satisFazlaDogru } from './fazla.ts';
 import { hafta } from './hafta.ts';
 import { aracaVer } from './araca-ver.ts';
 import * as sefer from './sefer.ts';
+import { elleKalemAc, yerIsaretle } from './elle-is.ts';
 import { planaAl } from './plana-al.ts';
 import { fazlaSevkDenetle, kalemlerinSatirlariniKilitle } from './fazla-sevk.ts';
 
@@ -137,7 +138,12 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     }),
     uc({
       yontem: 'POST', yol: '/sevkiyat/tum-isler/elle', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, govde: elleKalemGovdesi, cevap: serbestBirakCevabi,
-      isle: async ({ db, govde, kullanici }) => ({ kalemIdleri: await tumIsler.elleKalemAc(db, yazan(kullanici), govde) }),
+      isle: async ({ db, govde, kullanici }) => ({ kalemIdleri: await elleKalemAc(db, yazan(kullanici), govde) }),
+    }),
+    // 5104 D4: adresi elle yazılmış işin haritadaki yeri; nokta açtığı için nokta tanımlayanın işidir.
+    uc({
+      yontem: 'POST', yol: '/sevkiyat/kalemler/:id/yer', yetki: 'sevkiyat.tanim-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: idParametresi, govde: yerGovdesi, cevap: kalemCevabi,
+      isle: async ({ db, parametre, govde }) => ({ satir: await yerIsaretle(db, parametre.id, govde) }),
     }),
     uc({
       yontem: 'POST', yol: '/sevkiyat/kalemler/:id/tasima', yetki: 'sevkiyat.is-yaz', parametre: idParametresi, govde: tasimaGovdesi, cevap: kalemCevabi,

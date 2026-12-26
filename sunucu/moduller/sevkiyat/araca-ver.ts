@@ -11,7 +11,7 @@ import type { Yazan } from './tum-isler.ts';
 
 export const FABRIKASIZ_DAGITIM = 'Fabrikanın konumu girilmemiş; işler kendiliğinden dağıtılamıyor. Aracı seçerek verin.';
 export const HARITASIZ_DAGITIM = 'Harita paketi yüklü değil; işler kendiliğinden dağıtılamıyor. Aracı seçerek verin.';
-export const NOKTASIZ = 'Seçilen işlerden birinin sevk noktası yok; önce Noktalar sayfasında yerini tanımlayın.';
+export const NOKTASIZ = 'Seçilen işlerden birinin haritada yeri yok; önce yerini işaretleyin ya da Noktalar sayfasında tanımlayın.';
 
 export async function aracaVer(db: Db, yazan: Yazan, tarih: string, govde: AracaVerGovdesi, kaynak: HaritaKaynagi, verilenBugun?: string): Promise<GunPlaniCevabi> {
   const bugun = verilenBugun ?? await sorgu.bugun(db);

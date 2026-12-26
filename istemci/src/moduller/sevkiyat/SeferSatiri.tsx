@@ -6,6 +6,8 @@ import { hataIletisi } from '../../ortak/veri/api.ts';
 import { saatMetni as saatOku } from '../../ortak/veri/zaman-metni.ts';
 import { aracOnayliMi, seferMetni } from './arac-paneli.ts';
 import { bugun, gunAdi, saatMetni } from './bicim.ts';
+import { kisaTarih } from './donem.ts';
+import { tesisGunu } from './isler.ts';
 import { useGunPlani, useSeferKomutu, useSoforler, useYetki } from './veri.ts';
 
 export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac: Arac; kapali: boolean }) {
@@ -28,7 +30,7 @@ export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac
 
   return (
     <div className="tc-sevkiyat-arac-seferi">
-      {oncekiler.map((s) => <small key={s.seferNo} className="tc-sevkiyat-onceki-sefer">{oncekiSeferMetni(s)}</small>)}
+      {oncekiler.map((s) => <small key={s.seferNo} className="tc-sevkiyat-onceki-sefer">{oncekiSeferMetni(s, veri.tarih)}</small>)}
       {sefer !== null && <b>{sefer}</b>}
       {yazar ? (
         <>
@@ -45,7 +47,7 @@ export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac
         </>
       ) : <span>{sofor === null ? 'Şoför seçilmedi' : sofor.ad}{rota?.cikisSaati == null ? '' : ` · çıkış ${rota.cikisSaati}`}</span>}
       {uyari !== null && <small className="tc-sevkiyat-uyari" data-ton="uyari">{uyari}</small>}
-      {yolda && <span role="status">Yola çıktı {saatOku(rota.yolaCikis!)}{rota.yolaCikaran === null ? '' : ` · ${rota.yolaCikaran}`}{dondu ? ' · döndü' : ''}</span>}
+      {yolda && <span role="status">Yola çıktı {cikisMetni(rota.yolaCikis!, veri.tarih)}{rota.yolaCikaran === null ? '' : ` · ${rota.yolaCikaran}`}{dondu ? ' · döndü' : ''}</span>}
       {!onayli && yetki.onayla && isVar && veri.surum !== null && (
         <Dugme simge="check" disabled={engelli || engeller.length > 0} yukleniyor={komut.isPending && komut.variables?.tur === 'onayla'} aria-label={`${arac.ad} aracını onayla`}
           title={engeller.join('\n') || 'Yalnız bu araç kilitlenir, gidecekleri depo işlerine düşer'}
@@ -78,9 +80,11 @@ export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac
   );
 }
 
-function oncekiSeferMetni(s: GunPlaniCevabi['oncekiSeferler'][number]): string {
+// Geç yazılan çıkışın günü plan gününden farklıysa saat tek başına yanıltır; gün de yazılır.
+const cikisMetni = (iso: string, planGunu: string): string => (tesisGunu(iso) === planGunu ? saatOku(iso) : `${kisaTarih(tesisGunu(iso))} ${saatOku(iso)}`);
+function oncekiSeferMetni(s: GunPlaniCevabi['oncekiSeferler'][number], planGunu: string): string {
   const say = (sonuc: 'tamamlandi' | 'yapilamadi' | null) => s.isler.filter((i) => i.sonuc === sonuc).length, olmayan = say('yapilamadi'), acilan = say(null);
-  return [`${String(s.seferNo)}. sefer`, s.sofor, s.yolaCikis === null ? null : saatOku(s.yolaCikis), `${String(say('tamamlandi'))} iş yapıldı`,
+  return [`${String(s.seferNo)}. sefer`, s.sofor, s.yolaCikis === null ? null : cikisMetni(s.yolaCikis, planGunu), `${String(say('tamamlandi'))} iş yapıldı`,
     olmayan > 0 ? `${String(olmayan)} yapılamadı` : null, acilan > 0 ? `${String(acilan)} yeniden açıldı` : null].filter(Boolean).join(' · ');
 }
 

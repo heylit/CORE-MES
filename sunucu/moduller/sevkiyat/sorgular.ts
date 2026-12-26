@@ -2,7 +2,8 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
-import type { Tasima } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { DEPOSUZ_ELLE_TURLERI } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { ElleTuru, Tasima } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { DonusKalemi } from './kurallar.ts';
 import type { DurakPaleti } from '#paylasilan/sozlesme/sevkiyat.ts';
 
@@ -437,11 +438,13 @@ export async function yolaCikisYaz(db: Db, planId: number, aracId: number, kisiI
   await db.sorgu(
     `UPDATE sevkiyat_plan_araci SET yola_cikis = CASE WHEN $3::int IS NULL THEN NULL ELSE now() END, yola_cikaran_kisi_id = $3 WHERE plan_id = $1 AND arac_id = $2 AND ${SON_SEFER('sevkiyat_plan_araci')}`, [planId, aracId, kisiId]);
 }
+// Evrak ve araç işi depodan çıkmaz (kurallar.deposuzMu); aracın yola çıkması onu beklemez.
+const DEPOLU = `(b.elle_turu = ANY('{${DEPOSUZ_ELLE_TURLERI.join(',')}}')) IS NOT TRUE`;
 // Araçtaki gidiş kalemlerinden depo çıkışı bekleyenler; götürülemeyen iş havuza döndüğünden bu aracın yükü değildir. Kalemler kilitlenir: aynı anda geri alınan depo çıkışı araç yola çıktıktan sonra yazılamaz.
 export async function aracinDepoBekleyeni(db: Db, planId: number, aracId: number): Promise<number> {
   const l = await db.sorgu<{ bekler: boolean }>(
     `SELECT b.depo_zamani IS NULL AS bekler FROM sevkiyat_bekleyen b
-      WHERE b.yon = 'gidis' AND b.kaldirildi IS NULL AND b.is_id IN (SELECT is_id FROM sevkiyat_plan_duragi WHERE plan_id = $1 AND arac_id = $2 AND ${SON_SEFER('sevkiyat_plan_duragi')} AND is_id IS NOT NULL AND sonuc IS DISTINCT FROM 'yapilamadi')
+      WHERE b.yon = 'gidis' AND b.kaldirildi IS NULL AND ${DEPOLU} AND b.is_id IN (SELECT is_id FROM sevkiyat_plan_duragi WHERE plan_id = $1 AND arac_id = $2 AND ${SON_SEFER('sevkiyat_plan_duragi')} AND is_id IS NOT NULL AND sonuc IS DISTINCT FROM 'yapilamadi')
       ORDER BY b.id FOR UPDATE`, [planId, aracId]);
   return l.filter((x) => x.bekler).length;
 }
@@ -449,7 +452,7 @@ export async function aracinDepoBekleyeni(db: Db, planId: number, aracId: number
 export function depoBekleyenSayilari(db: Db, planId: number): Promise<{ aracId: number; sayi: number }[]> {
   return db.sorgu(
     `SELECT d.arac_id AS "aracId", count(DISTINCT b.id)::int AS sayi FROM sevkiyat_plan_duragi d JOIN sevkiyat_bekleyen b ON b.is_id = d.is_id
-      WHERE d.plan_id = $1 AND ${SON_SEFER('d')} AND b.yon = 'gidis' AND b.kaldirildi IS NULL AND b.depo_zamani IS NULL AND d.sonuc IS DISTINCT FROM 'yapilamadi' GROUP BY d.arac_id`, [planId]);
+      WHERE d.plan_id = $1 AND ${SON_SEFER('d')} AND b.yon = 'gidis' AND b.kaldirildi IS NULL AND ${DEPOLU} AND b.depo_zamani IS NULL AND d.sonuc IS DISTINCT FROM 'yapilamadi' GROUP BY d.arac_id`, [planId]);
 }
 export async function aractaSonucVarMi(db: Db, planId: number, aracIdleri: readonly number[]): Promise<boolean> {
   return (await db.tek<{ var: boolean }>(
@@ -559,7 +562,7 @@ export interface BekleyenSatiri {
   id: number; kaynak: KalemKaynagi; yon: 'gidis' | 'gelis'; uretimEmriId: number | null; fasonHareketId: number | null; talepId: string | null;
   firmaId: number | null; malzemeNo: number | null; adet: string | null; istenenTarih: string | null; hazirZamani: string;
   isId: number | null; kaldirildi: string | null; ustBekleyenId: number | null;
-  isEmriId: number | null; siparisSatiriId: number | null; gidisBekleyenId: number | null; elleTuru: 'numune' | 'tamir' | 'kalibrasyon' | 'iade' | 'diger' | 'fason' | null;
+  isEmriId: number | null; siparisSatiriId: number | null; gidisBekleyenId: number | null; elleTuru: ElleTuru | null;
   aciklama: string | null; serbestZamani: string | null; tasima: 'biz' | 'firma' | null;
   sonYazanKisiId: number | null; sonYazanYer: SonYazanYeri | null; sonYazanZamani: string | null;
   erkenZamani: string | null; erkenKisiId: number | null; erkenGerekce: string | null;
@@ -568,6 +571,8 @@ export interface BekleyenSatiri {
   satisSiparisSatiriId: number | null;
   // 4731: emirsiz fason gönderiminin partisi ve çıkacağı stok konumu; öteki kalemde boş.
   partiId: number | null; cikisKonumId: number | null;
+  // Elle yazılan adres ve haritada işaretlenen aktif noktası.
+  yerMetni: string | null; noktaId: number | null;
 }
 const bekleyenAlanlari = (t: string) => `${t}.id, ${t}.kaynak, ${t}.yon, ${t}.uretim_emri_id AS "uretimEmriId", ${t}.fason_hareket_id AS "fasonHareketId",
   ${t}.talep_id AS "talepId", ${t}.firma_id AS "firmaId", ${t}.malzeme_no AS "malzemeNo", ${t}.adet::text AS adet, ${t}.istenen_tarih AS "istenenTarih",
@@ -576,7 +581,8 @@ const bekleyenAlanlari = (t: string) => `${t}.id, ${t}.kaynak, ${t}.yon, ${t}.ur
   ${t}.aciklama, ${zamanMetni(`${t}.serbest_zamani`)} AS "serbestZamani", ${t}.tasima, ${t}.son_yazan_kisi_id AS "sonYazanKisiId",
   ${t}.son_yazan_yer AS "sonYazanYer", ${zamanMetni(`${t}.son_yazan_zamani`)} AS "sonYazanZamani", ${zamanMetni(`${t}.erken_zamani`)} AS "erkenZamani",
   ${t}.erken_kisi_id AS "erkenKisiId", ${t}.erken_gerekce AS "erkenGerekce", ${zamanMetni(`${t}.depo_zamani`)} AS "depoZamani", ${t}.depo_kisi_id AS "depoKisiId",
-  ${t}.kabul_adet::text AS "kabulAdet", ${t}.satis_siparis_satiri_id AS "satisSiparisSatiriId", ${t}.parti_id AS "partiId", ${t}.cikis_konum_id AS "cikisKonumId"`;
+  ${t}.kabul_adet::text AS "kabulAdet", ${t}.satis_siparis_satiri_id AS "satisSiparisSatiriId", ${t}.parti_id AS "partiId", ${t}.cikis_konum_id AS "cikisKonumId", ${t}.yer_metni AS "yerMetni",
+  (SELECT yn.id FROM sevkiyat_noktasi yn WHERE yn.id = ${t}.nokta_id AND yn.aktif) AS "noktaId"`;
 const BEKLEYEN_ALANLARI = bekleyenAlanlari('sevkiyat_bekleyen');
 // Serbest bırakma (960): taşıma, yazan ve yeri; erken çıkışta kişi ve gerekçe. Boşsa kalem serbest değildir (Tüm işlerde bekler).
 export interface SerbestYazisi { tasima: 'biz' | 'firma'; yer: SonYazanYeri; kisiId: number | null; erken: { kisiId: number; gerekce: string } | null }
@@ -585,6 +591,7 @@ export interface BekleyenYazisi {
   firmaId: number | null; malzemeNo: number | null; adet: string | null; istenenTarih: string | null; isId: number | null;
   isEmriId?: number | null; siparisSatiriId?: number | null; gidisBekleyenId?: number | null; elleTuru?: BekleyenSatiri['elleTuru']; aciklama?: string | null;
   satisSiparisSatiriId?: number | null; satisTakvimId?: number | null; partiId?: number | null; cikisKonumId?: number | null;
+  yerMetni?: string | null; noktaId?: number | null;
   serbest: SerbestYazisi | null;
 }
 // Aynı emrin ürünü ikinci kez düşmez (sevkiyat_bekleyen_urun_tek, kök kayıt). Emir bitmeden önceden bırakılmış (adedi boş) kök kayda
@@ -594,16 +601,16 @@ export function bekleyenEkle(db: Db, b: BekleyenYazisi): Promise<BekleyenSatiri 
   return db.tek<BekleyenSatiri>(
     `INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, fason_hareket_id, talep_id, firma_id, malzeme_no, adet, istenen_tarih, is_id,
        is_emri_id, siparis_satiri_id, gidis_bekleyen_id, elle_turu, aciklama, serbest_zamani, tasima, son_yazan_kisi_id, son_yazan_yer, son_yazan_zamani,
-       erken_zamani, erken_kisi_id, erken_gerekce, satis_siparis_satiri_id, satis_takvim_id, parti_id, cikis_konum_id)
+       erken_zamani, erken_kisi_id, erken_gerekce, satis_siparis_satiri_id, satis_takvim_id, parti_id, cikis_konum_id, yer_metni, nokta_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CASE WHEN $16::text IS NULL THEN NULL ELSE now() END, $16, $17, $18,
-       CASE WHEN $18::text IS NULL THEN NULL ELSE now() END, CASE WHEN $19::int IS NULL THEN NULL ELSE now() END, $19, $20, $21, $22, $23, $24)
+       CASE WHEN $18::text IS NULL THEN NULL ELSE now() END, CASE WHEN $19::int IS NULL THEN NULL ELSE now() END, $19, $20, $21, $22, $23, $24, $25, $26)
      ON CONFLICT (uretim_emri_id) WHERE kaynak = 'urun' AND ust_bekleyen_id IS NULL
        DO UPDATE SET adet = EXCLUDED.adet, istenen_tarih = COALESCE(sevkiyat_bekleyen.istenen_tarih, EXCLUDED.istenen_tarih), hazir_zamani = now()
        WHERE sevkiyat_bekleyen.adet IS NULL AND EXCLUDED.adet IS NOT NULL
      RETURNING ${BEKLEYEN_ALANLARI}`,
     [b.kaynak, b.yon, b.uretimEmriId, b.fasonHareketId, b.talepId, b.firmaId, b.malzemeNo, b.adet, b.istenenTarih, b.isId,
       b.isEmriId ?? null, b.siparisSatiriId ?? null, b.gidisBekleyenId ?? null, b.elleTuru ?? null, b.aciklama ?? null,
-      s?.tasima ?? null, s?.kisiId ?? null, s?.yer ?? null, s?.erken?.kisiId ?? null, s?.erken?.gerekce ?? null, b.satisSiparisSatiriId ?? null, b.satisTakvimId ?? null, b.partiId ?? null, b.cikisKonumId ?? null],
+      s?.tasima ?? null, s?.kisiId ?? null, s?.yer ?? null, s?.erken?.kisiId ?? null, s?.erken?.gerekce ?? null, b.satisSiparisSatiriId ?? null, b.satisTakvimId ?? null, b.partiId ?? null, b.cikisKonumId ?? null, b.yerMetni ?? null, b.noktaId ?? null],
   );
 }
 // 5136: kalemi depoya düşüren: işi tetikleyen, tetik yoksa serbest bırakan (kalemi son yazan). Kendiliğinden düşen kalemde kişi yoktur.
@@ -718,6 +725,16 @@ export async function firmaNoktalari(db: Db, firmaIdleri: readonly number[]): Pr
   );
   return new Map(satirlar.map((s) => [s.firmaId, s.id]));
 }
+// Elle yazılan adresle aynı adı taşıyan aktif nokta (büyük küçük harf ve Türkçe harf farkı sayılmaz): aynı yer ikinci kez işaretlenmez.
+export async function adliNokta(db: Db, ad: string): Promise<number | null> {
+  return (await db.tek<{ id: number }>("SELECT id FROM sevkiyat_noktasi WHERE aktif AND tur <> 'fabrika' AND public.arama_sade(ad) = public.arama_sade($1) ORDER BY id LIMIT 1", [ad]))?.id ?? null;
+}
+// Aynı adrese yazılmış, yeri bekleyen bütün açık işler. Kimlik sırasıyla kilitlenir: iki işaretleme birbirini kilitlemez.
+export const yerinNoktasiniYaz = (db: Db, yerMetni: string, noktaId: number): Promise<unknown> => db.sorgu(
+  `WITH acik AS (SELECT b.id FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_noktasi n ON n.id = b.nokta_id
+      WHERE b.yer_metni IS NOT NULL AND n.aktif IS NOT TRUE AND b.is_id IS NULL AND b.kaldirildi IS NULL AND b.depo_zamani IS NULL
+        AND public.arama_sade(b.yer_metni) = public.arama_sade($1) ORDER BY b.id FOR UPDATE OF b)
+   UPDATE sevkiyat_bekleyen b SET nokta_id = $2 FROM acik WHERE b.id = acik.id`, [yerMetni, noktaId]);
 export async function bugun(db: Db): Promise<string> {
   return (await db.tek<{ gun: string }>(`SELECT to_char(current_date, 'YYYY-MM-DD') AS gun`))!.gun;
 }

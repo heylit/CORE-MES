@@ -112,11 +112,14 @@ export const islerinYerleri = (db: Db, isIdleri: readonly number[]): Promise<{ d
 // onaylı planında yapılamamış, sonra elle kapatılmıştır); durağı yoktur.
 export interface KontrolIsi {
   id: number; tur: 'teslimat' | 'alim' | 'aktarma'; durum: string; tarih: string; noktaId: number | null; aracId: number | null; seferNo: number | null;
+  // Evrak ve araç işinde kontrol edilecek mal yoktur.
+  malsiz: boolean;
 }
 export const kontrolIsleri = (db: Db, idler: readonly number[]): Promise<KontrolIsi[]> =>
   db.sorgu<KontrolIsi>(
     `SELECT i.id, i.tur, i.durum, to_char(i.tarih, 'YYYY-MM-DD') AS tarih, CASE WHEN i.tur = 'aktarma' THEN i.alis_noktasi_id ELSE i.birakis_noktasi_id END AS "noktaId",
-            durak.arac_id AS "aracId", durak.sefer_no AS "seferNo"
+            durak.arac_id AS "aracId", durak.sefer_no AS "seferNo",
+            EXISTS (SELECT 1 FROM sevkiyat_bekleyen b WHERE b.is_id = i.id AND b.elle_turu IN ('evrak', 'arac')) AS malsiz
        FROM sevkiyat_isi i LEFT JOIN LATERAL (
             SELECT d.arac_id, d.sefer_no FROM sevkiyat_plan_duragi d JOIN sevkiyat_plani p ON p.id = d.plan_id
                JOIN sevkiyat_plan_araci pa ON pa.plan_id = d.plan_id AND pa.arac_id = d.arac_id AND pa.sefer_no = d.sefer_no

@@ -2,7 +2,7 @@
 import { createElement, Fragment } from 'react';
 import { useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
+  AracCevabi, AracGovdesi, ElleKalemGovdesi, YerGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
   SoforKimligiDurumu, TrafikCevabi, SevkiyatIsi, SevkiyatIsleriCevabi, AracaVerGovdesi, SeferGovdesi, SoforlerCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
@@ -228,6 +228,7 @@ export const useSevkiyatIsleri = (baslangic: string, bitis: string) =>
 export type KalemKomutu =
   | { tur: 'serbest-birak'; govde: SerbestBirakGovdesi }
   | { tur: 'elle'; govde: ElleKalemGovdesi }
+  | { tur: 'yer'; kalemId: number; govde: YerGovdesi }
   | { tur: 'tasima'; kalemId: number; tasima: Tasima }
   | { tur: 'tetikle' | 'tetigi-geri-al'; isId: number };
 
@@ -268,9 +269,11 @@ export function useKalemKomutu() {
     mutationFn: (komut: KalemKomutu): Promise<SerbestBirakCevabi | KalemCevabi | TumIslerCevabi> =>
       komut.tur === 'serbest-birak' ? korumaliPost<SerbestBirakCevabi>('/sevkiyat/tum-isler/serbest-birak', komut.govde)
         : komut.tur === 'elle' ? korumaliPost<SerbestBirakCevabi>('/sevkiyat/tum-isler/elle', komut.govde)
+        : komut.tur === 'yer' ? korumaliPost<KalemCevabi>(`/sevkiyat/kalemler/${String(komut.kalemId)}/yer`, komut.govde)
         : komut.tur === 'tasima' ? api.post<KalemCevabi>(`/sevkiyat/kalemler/${komut.kalemId}/tasima`, { tasima: komut.tasima })
           : korumaliPost<TumIslerCevabi>(`/sevkiyat/isler/${komut.isId}/${komut.tur}`),
-    onSuccess: () => {
+    onSuccess: (_c, komut) => {
+      if (komut.tur === 'yer') tanimDegisti(istemci);
       for (const anahtar of [['sevkiyat', 'tum-isler'], anahtarlar.bekleyenler, ['sevkiyat', 'plan'], ['sevkiyat', 'hafta']]) void istemci.invalidateQueries({ queryKey: anahtar });
     },
   });

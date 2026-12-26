@@ -3,7 +3,7 @@ import { duraklaraAyir } from '#paylasilan/sevk-duragi.ts';
 import type { AracaVerGovdesi, GunPlaniCevabi, Harita as HaritaVerisi, SevkiyatIsi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { HaritaCizgisi, HaritaIsareti, Konum } from '../../ortak/harita/Harita.tsx';
 import { sayiMetni, yukuBilinmeyenMetni } from './bicim.ts';
-import { adayMi, bitti, gunAdi, noktasiz, serbestKapaliNedeni } from './isler.ts';
+import { adayMi, bitti, gunAdi, noktasiz, yeriIsaretlenecek, serbestKapaliNedeni } from './isler.ts';
 import { yukTepesi } from './rota-duzeni.ts';
 
 const RENK_SAYISI = 6;
@@ -19,6 +19,7 @@ export function aracaVerilmez(r: SevkiyatIsi, isYaz: boolean): string | null {
   if (r.asama === 'depoda') return 'Depo işlemi bekliyor';
   const kapali = serbestKapaliNedeni(r);
   if (kapali !== null) return kapali;
+  if (yeriIsaretlenecek(r)) return 'Haritada yeri yok; önce satırındaki "Yerini işaretle" ile işaretlenir';
   if (noktasiz(r) || r.yer === null) return 'Haritada yeri yok; önce Noktalar sayfasında tanımlanır';
   return isYaz ? null : 'Önce sevke gönderilir';
 }

@@ -115,3 +115,9 @@
   .tc-si-araclar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :is(.tc-si-araclar-bas, .tc-si-engel, .tc-si-bos, .tc-si-araclar > [data-acik]) { grid-column: 1 / -1; }
 }
+/* Yerini işaretle penceresi: harita pencerenin eninde durur, arama ve düğmeler onunla birlikte görünür. */
+.tc-si-isaretle { display: grid; gap: var(--b-2); min-width: 0; }
+.tc-si-isaretle .tc-sevkiyat-harita-paneli { position: relative; top: auto; }
+.tc-si-isaretle .tc-harita { aspect-ratio: 16 / 9; }
+@media (max-width: 480px) { .tc-si-isaretle .tc-harita { aspect-ratio: 1; } }
+@media (min-width: 1024px) { .tc-si-isaretle .tc-harita { aspect-ratio: 5 / 2; } }

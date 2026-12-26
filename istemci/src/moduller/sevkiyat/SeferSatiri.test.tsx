@@ -113,10 +113,14 @@ describe('Araç seferi satırı (5104 D3)', () => {
         expect(screen.queryByRole('button', { name: 'Yeni sefer' })).toBeNull();
       }
     });
+    it('çıkış plan günündeyse yalnız saat, başka gündeyse gün de yazar', async () => {
+      ac({ sofor: A, seferNo: 2, ogeler: [] }, { plan: { oncekiSeferler: [ilkSefer], tarih: '2026-10-08' } });
+      expect((await screen.findByText(/^1\. sefer/)).textContent).toContain('A · 08:10 ·');
+    });
     it('önceki sefer kimin çıktığı ve kaç işin yapıldığıyla yazar; boş yeni sefer kaldırılır, iş varken kaldırılmaz', async () => {
       const yeni = { sofor: A, seferNo: 2, ogeler: [] }, plan = { oncekiSeferler: [ilkSefer, { ...ilkSefer, aracId: 2, sofor: 'ORN Başka' }] };
       const yazilan = ac(yeni, { plan });
-      expect((await screen.findByText(/^1\. sefer/)).textContent).toMatch(/^1\. sefer · ORN Şoför A · 08:10 · 2 iş yapıldı · 1 yapılamadı$/);
+      expect((await screen.findByText(/^1\. sefer/)).textContent).toMatch(/^1\. sefer · ORN Şoför A · 08\.10 08:10 · 2 iş yapıldı · 1 yapılamadı$/);
       expect(screen.getByText('2. sefer')).toBeTruthy();
       expect(screen.queryByText(/ORN Başka/)).toBeNull();
       fireEvent.click(await screen.findByRole('button', { name: 'Yeni seferi kaldır' }));

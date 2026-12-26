@@ -2,6 +2,7 @@
 // Algoritma dosyaları (yol-agi.ts, cozucu.ts) kural sabitlerini buradan alır.
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { DEPOSUZ_ELLE_TURLERI } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { Arac, ElleTuru, GunPlaniCevabi, HaftaDurumu, HaftaPlani, KalemKaynagi, KalemYonu, SevkiyatIsiDurumu, Tasima, TekRotaCevabi, TumIsAsamasi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { RotaOgesi } from './cozucu.ts';
 import { sadelestir } from './arama.ts';
@@ -633,11 +634,12 @@ const HAZIR_DEGIL = 'Kalem hazır değil: fason önceki adım, ürün bütün ad
 const ERKEN_YETKISIZ = 'Hazır olmayan kalemi erken çıkışa yalnız sevkiyat sorumlusu ya da yönetici verir.';
 
 // Tetik (Sevk et / Al): işin bütün kalemleri çıkabilir olmalı; dönüş, gidişi depodan çıkmadan alınmaz.
-export interface TetikKalemi { hazir: boolean; erken: boolean; gidisCikti: boolean | null }
+export interface TetikKalemi { hazir: boolean; erken: boolean; gidisCikti: boolean | null; deposuz?: boolean }
 export function tetikIhlali(is: { durum: IsDurumu; tetiklendi: boolean }, kalemler: readonly TetikKalemi[]): string | null {
   if (is.tetiklendi) return 'Bu iş zaten tetiklendi.';
   if (is.durum === 'tamamlandi') return 'Tamamlanmış iş tetiklenmez.';
   if (kalemler.length === 0) return 'İşte serbest bırakılmış kalem yok; tetik yalnız Tüm işler kalemi taşıyan işte verilir.';
+  if (kalemler.some((k) => k.deposuz)) return 'Bu işin depo hareketi yok; sonucu girilince kapanır.';
   if (kalemler.some((k) => !k.hazir && !k.erken)) return 'İşte hazır olmayan kalem var; hazır olunca ya da erken çıkışla tetiklenir.';
   if (kalemler.some((k) => k.gidisCikti === false)) return 'Gidiş henüz depodan çıkmadı; dönüş alınamaz.';
   return null;
@@ -646,21 +648,41 @@ export const tetikGeriAlIhlali = (is: { tetiklendi: boolean }, depoYapildi: bool
   !is.tetiklendi ? 'Bu iş tetiklenmemiş.' : depoYapildi ? 'Depo çıkışı ya da kabulü yapılmış iş geri alınmaz; önce depoda geri alın.' : null;
 // Taşıma depo yapmadan değişir. Tetiklenmiş işin kalemi önce tetiği geri alır; firma taşımasında bırakma tetik sayılır, depo
 // başlamadıysa (kısmi kabul yok) sevkiyata geri alınabilir.
-export function tasimaIhlali(k: { asama: TumIsAsamasi; tasima: Tasima | null; depoBasladi: boolean }, yeni: Tasima): string | null {
+export function tasimaIhlali(k: { asama: TumIsAsamasi; tasima: Tasima | null; depoBasladi: boolean; deposuz?: boolean }, yeni: Tasima): string | null {
   if (k.tasima === yeni) return null;
+  if (k.deposuz) return DEPOSUZ_TASIMA;
   if (k.asama === 'tamamlandi' || k.depoBasladi) return 'Depo yapmış kalemin taşıması değişmez.';
   if (k.asama === 'depoda' && k.tasima !== 'firma') return 'Depoda bekleyen kalemin taşıması değişmez; önce tetiği geri alın.';
   if (k.asama === 'hazir' || k.asama === 'hazir-degil') return 'Taşıma serbest bırakılırken seçilir.';
   return null;
 }
 
+// Siparişsiz malzeme alma, evrak ve araç bakımının depo hareketi yoktur (5104 K16); firma taşımasını kapatan yalnız depo olduğundan araçla yapılır.
+export const deposuzMu = (k: { elleTuru: ElleTuru | null }): boolean => k.elleTuru !== null && DEPOSUZ_ELLE_TURLERI.includes(k.elleTuru);
+export const DEPOSUZ_TASIMA = 'Malzeme alma, evrak ve araç işi bizim araçla yapılır; firma getirecekse bu işe gerek yok.';
 // Elle iş (958 a): iade dönüşsüzdür, dönüş yalnız gidişte açılır ve gidişten önce olamaz.
-export function elleKalemIhlalleri(g: { tur: Exclude<ElleTuru, 'fason'>; yon: KalemYonu; istenenTarih: string; donusTarihi: string | null }): KuralIhlali[] {
+export function elleKalemIhlalleri(g: {
+  tur: Exclude<ElleTuru, 'fason'>; yon: KalemYonu; istenenTarih: string; donusTarihi: string | null; firmaId: number | null; yerMetni: string | null; tasima: Tasima;
+}): KuralIhlali[] {
+  if (g.firmaId === null && g.yerMetni === null) return [{ alan: 'firmaId', ileti: 'Firmayı seçin ya da adresi yazın.' }];
+  if (g.firmaId !== null && g.yerMetni !== null) return [{ alan: 'yerMetni', ileti: 'Kayıtlı firma seçildi; ayrıca adres yazılmaz.' }];
+  if (g.tur === 'malzeme' && g.yon === 'gidis') return [{ alan: 'yon', ileti: 'Malzeme alma geliş işidir.' }];
+  if (g.tur === 'arac' && g.yon === 'gelis') return [{ alan: 'yon', ileti: 'Araç bakımı gidiş işidir.' }];
+  if (deposuzMu({ elleTuru: g.tur })) {
+    if (g.tasima === 'firma') return [{ alan: 'tasima', ileti: DEPOSUZ_TASIMA }];
+    if (g.donusTarihi !== null) return [{ alan: 'donusTarihi', ileti: 'Bu türde dönüş açılmaz; gerekirse ikinci iş girin.' }];
+  }
   if (g.donusTarihi === null) return [];
   if (g.tur === 'iade') return [{ alan: 'donusTarihi', ileti: 'İade dönüşsüzdür.' }];
   if (g.yon === 'gelis') return [{ alan: 'donusTarihi', ileti: 'Dönüş yalnız gidişte açılır.' }];
   if (g.donusTarihi < g.istenenTarih) return [{ alan: 'donusTarihi', ileti: 'Dönüş günü gidişten önce olamaz.' }];
   return [];
+}
+
+export function yerIsaretlemeIhlali(k: { yerMetni: string | null; noktaId: number | null; isId: number | null; depoZamani: string | null }): string | null {
+  if (k.yerMetni === null) return 'Bu işin yeri kayıtlı firmadır; konumu Noktalar sayfasında verilir.';
+  if (k.noktaId !== null || k.isId !== null) return 'Bu işin yeri işaretlenmiş; değişecekse Noktalar sayfasında düzeltin.';
+  return k.depoZamani !== null ? 'Depodan çıkmış işin yeri işaretlenmez.' : null;
 }
 
 // Aday (kalemi olmayan kaynak). Fason adımı sırası gelmiş ve gidecek parça varsa hazırdır; emir bitince ürün kalemi kendiliğinden açılır,
