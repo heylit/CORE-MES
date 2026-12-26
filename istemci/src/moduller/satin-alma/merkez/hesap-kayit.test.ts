@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS } from './constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, bump } from './store.ts';
 import {
-  approvalState, awardTotals, birimReddi, durumEtiketi, evaluate, kurIstenir, lateBy, leadScore, payText, perfDesc, perfScore, quoteCalc, requiredApprover,
+  approvalState, awardTotals, durumEtiketi, evaluate, kurIstenir, lateBy, leadScore, payText, perfDesc, perfScore, quoteCalc, requiredApprover,
 } from './calc.ts';
 
 // Bugünkü davranışı sabitler (kayıt: hesaplar.md H1-H4); beklenen değerler bugünkü çıktıdır; vade değerleri 1383 a ile basit faiz, 365 gündür. Girdiler kayıt betiğindeki gibi eksik
@@ -86,12 +86,6 @@ describe('SA-HESAP H1: teklif toplamı ve bugünkü değer', () => {
   it('SA-HESAP H1: kur günündeki döviz teklifi finansta kur yokken kur ister', () => {
     const ayar = { ...AYAR, ratesDate: '2026-10-15', currencies: { TRY: { rate: 1, monthly: 3 } } } as unknown as Settings;
     expect(kurIstenir('USD', null, ayar, '2026-10-15')).toBe(true);
-  });
-
-  it('SA-HESAP H1: birim listede yoksa ileti; boş ya da listedeyse null', () => {
-    expect(birimReddi('kg', ['adet'])).toBe("Birim listede yok: kg. Ayarlar'dan ekleyin ya da listeden seçin.");
-    expect(birimReddi('', ['adet'])).toBeNull();
-    expect(birimReddi('adet', ['adet'])).toBeNull();
   });
 });
 

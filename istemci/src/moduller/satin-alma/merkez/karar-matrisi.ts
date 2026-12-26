@@ -16,7 +16,7 @@ import {
 } from "./calc.ts";
 import { $, deltaHTML, esc, fmtDate, isNum, kokIcinde, money, nf0, numIn, parseNum, pct, todayStr } from "./util.ts";
 import { parcaAltSatiri } from "./kalem-bagi.ts";
-import { secilemezAlternatif } from "./alternatif.ts";
+import { eskiFiyat, secilemezAlternatif, secilemezSatir } from "./alternatif.ts";
 import { rehberRozetleri } from "./onayli-ekran.ts";
 import { PRESETS, UI, alternatifRozeti, faizUyarisi, kademeRozeti, render } from "./views.ts";
 import { closeModal, eylemCalistir, openModal, toast } from "./ui.ts";
@@ -77,6 +77,12 @@ export function taslakKarari(r: PurchaseRequest, ev: Evaluation): { secilen: Req
   return { secilen, kalan, kullanilan, plan, award };
 }
 
+/** Eski karar ya da öneri, talebi değişen kaleme dayanabilir; seçim görünür kalır ama fiyatı yenilenmeden gönderilmez. */
+function degisenKalemNedeni(ev: Evaluation, t: Taslak, secilen: readonly RequestItem[]): string | null {
+  const it = secilen.find((y) => ev.elig.some((x) => x.q.id === t.atama[y.id] && eskiFiyat(x.q, y.id)));
+  return it === undefined ? null : `Talep değişti: ${it.name}. Fiyatı yenileyin ya da başka tedarikçi seçin.`;
+}
+
 /** Gerekçe: önerilen tek teklif ya da seçilen kalemlerin en uygun dağılımı seçilmediyse zorunlu. */
 function gerekceGerekir(r: PurchaseRequest, ev: Evaluation, k: ReturnType<typeof taslakKarari>): boolean {
   if (!k.award) return false;
@@ -89,9 +95,9 @@ function gerekceGerekir(r: PurchaseRequest, ev: Evaluation, k: ReturnType<typeof
 
 /* ---------------- tablo ---------------- */
 function enUcuzMu(ev: Evaluation, it: RequestItem, x: EvalRow): boolean {
-  const l = ev.elig.filter((y) => !secilemezAlternatif(y.q.altResults?.[it.id])).map((y) => itemCost(y, it)).filter(isNum);
+  const l = ev.elig.filter((y) => !secilemezSatir(y.q, it.id)).map((y) => itemCost(y, it)).filter(isNum);
   const u = itemCost(x, it);
-  return l.length >= 2 && u !== null && Math.abs(u - Math.min(...l)) < 0.005 && !secilemezAlternatif(x.q.altResults?.[it.id]);
+  return l.length >= 2 && u !== null && Math.abs(u - Math.min(...l)) < 0.005 && !secilemezSatir(x.q, it.id);
 }
 function nitelik(r: PurchaseRequest, x: EvalRow): string[] {
   const v = validity(x.q), fl: string[] = [];
@@ -120,7 +126,7 @@ function ust(x: EvalRow, it: RequestItem): string {
 function hucre(r: PurchaseRequest, ev: Evaluation, t: Taslak, it: RequestItem, x: EvalRow, kilit: boolean): string {
   const u = itemCost(x, it);
   if (u === null) return '<span class="faint small">teklif yok</span>';
-  const secilemez = secilemezAlternatif(x.q.altResults?.[it.id]);
+  const secilemez = secilemezSatir(x.q, it.id);
   const secili = t.atama[it.id] === x.q.id, eu = enUcuzMu(ev, it, x), tutar = itemLineCost(x, it);
   const onerilen = sonOneri(r)?.oneri?.atama[it.id] === x.q.id;
   const etiket = `${it.name}, ${supName(x.q)}, birim ${money(u)}${eu ? ", en ucuz" : ""}${secili ? ", seçili" : ""}${onerilen ? ", onaylayanın önerisi" : ""}`;
@@ -133,7 +139,7 @@ const miktarMetni = (it: RequestItem): string => (isNum(it.qty) ? `${numIn(it.qt
 /** Son alışa göre en ucuz geçerli fiyat (eski karşılaştırmadaki "son alış"). */
 function sonAlis(r: PurchaseRequest, it: RequestItem): string {
   const ev = evaluate(r);
-  const u = ev.elig.map((x) => (secilemezAlternatif(x.q.altResults?.[it.id]) ? null : itemCost(x, it))).filter(isNum);
+  const u = ev.elig.map((x) => (secilemezSatir(x.q, it.id) ? null : itemCost(x, it))).filter(isNum);
   if (!u.length) return "";
   const d = vsLast(r, it, Math.min(...u));
   return d ? ` · son alış ${money(d.last.unitTRY)} ${deltaHTML(d.pct)}` : "";
@@ -235,7 +241,8 @@ export function secimDurumu(r: PurchaseRequest): SecimDurumu {
   // N1 b: kalan kalemler ayrılsa da basamak ailenin toplamından; kalan kalemin en düşük teklifi sayılır (sunucu aynı kuralı uygular).
   const kalanEnAz = k.kalan.reduce((a, it) => { const f = ev.elig.map((x) => itemLineCost(x, it)).filter(isNum); return a + (f.length ? Math.min(...f) : 0); }, 0);
   const ap = tutar !== null ? requiredApprover(tutar + kalanEnAz) : null;
-  const neden = !k.award ? "Karara dahil her kaleme bir tedarikçi seçin." : ister && !t.gerekce.trim() ? "Önerilen seçim değiştirildi; gerekçe yazın." : "";
+  const degisen = degisenKalemNedeni(ev, t, k.secilen);
+  const neden = !k.award ? "Karara dahil her kaleme bir tedarikçi seçin." : degisen !== null ? degisen : ister && !t.gerekce.trim() ? "Önerilen seçim değiştirildi; gerekçe yazın." : "";
   const decided = !!r.award && OPEN.includes(r.status) && r.status !== "eval";
   const etiket = k.kalan.length ? `Seçilenleri onaya gönder (${k.secilen.length}/${n})` : approvalState(r).state === "rejected" ? "Yeniden onaya gönder" : decided ? "Kararı güncelle ve onaya gönder" : "Onaya gönder";
   return { ozet, alt, ister, tutar, onaylayan: ap ? ap.role : null, neden, etiket, gerekce: t.gerekce, kilitli: kilitli(r) };
@@ -254,6 +261,7 @@ export function secilemezNedeni(r: PurchaseRequest, kalemId: string, teklifId: s
   const x = ev.elig.find((z) => z.q.id === teklifId);
   if (!x || itemCost(x, it) === null) return 'Bu kalem için fiyat yok';
   if (secilemezAlternatif(x.q.altResults?.[kalemId])) return 'Alternatif onaylanmadı';
+  if (eskiFiyat(x.q, kalemId)) return 'Talep değişti; fiyatı yenileyin';
   return null;
 }
 export function secilemezMi(r: PurchaseRequest, kalemId: string, teklifId: string): boolean {
@@ -319,7 +327,7 @@ function degistirPenceresi(r: PurchaseRequest, it: RequestItem): void {
   const bolNeden = bolunemezNedeni(it) ?? bolmeKapaliNedeni(r);
   openModal(`<div class="mh"><h2>${esc(it.name)}</h2><span class="spacer"></span><button class="btn ghost" data-act="close" aria-label="Kapat">${ik("x")}</button></div>
     <div class="mb stack"><p class="small muted">${isNum(it.qty) ? `${nf0.format(it.qty)} ${esc(it.unit)}` : ""}. Tedarikçiye basın: kalem o tedarikçiye verilir.</p>
-    <ul class="sa-kr-liste">${sira.map((x) => `<li><button class="sa-kr-hucre sa-kr-sec${t.atama[it.id] === x.q.id ? " sec" : ""}" data-act="kr-ata" data-item="${it.id}" data-qid="${x.q.id}" aria-pressed="${t.atama[it.id] === x.q.id}" ${secilemezAlternatif(x.q.altResults?.[it.id]) ? "disabled" : ""}>
+    <ul class="sa-kr-liste">${sira.map((x) => `<li><button class="sa-kr-hucre sa-kr-sec${t.atama[it.id] === x.q.id ? " sec" : ""}" data-act="kr-ata" data-item="${it.id}" data-qid="${x.q.id}" aria-pressed="${t.atama[it.id] === x.q.id}" ${secilemezSatir(x.q, it.id) ? "disabled" : ""}>
       <b>${esc(supName(x.q))}</b><span class="num">${money(itemCost(x, it))}</span><span class="num small muted">${money(itemLineCost(x, it), "TRY", 0)}</span>${enUcuzMu(ev, it, x) ? `<span class="sa-kr-eu small">${ik("down", 12)} en ucuz</span>` : ""}</button></li>`).join("")}</ul></div>
     <div class="mf">${bolNeden ? `<span class="small muted">${esc(bolNeden)}</span>` : `<button class="btn" data-act="kk-bol" data-item="${it.id}">${ik("route", 14)} Miktarı böl</button>`}<span class="spacer"></span><button class="btn primary" data-act="close">Tamam</button></div>`, true);
 }
@@ -334,6 +342,8 @@ function gonderPenceresi(r: PurchaseRequest, k: ReturnType<typeof taslakKarari>)
 function gonder(r: PurchaseRequest, kesin: boolean): void {
   const ev = evaluate(r), t = taslak(r, ev), k = taslakKarari(r, ev);
   if (!k.award) { toast("Karara dahil her kaleme bir tedarikçi seçin."); return; }
+  const degisen = degisenKalemNedeni(ev, t, k.secilen);
+  if (degisen !== null) { toast(degisen); return; }
   if (gerekceGerekir(r, ev, k) && !t.gerekce.trim()) { toast("Önerilen seçim değiştirildi; kısa bir gerekçe yazın."); $<HTMLTextAreaElement>("[data-kr-gerekce], .sa-teklif-toplama .sa-tt-karar:not(.sa-tt-onay) textarea")?.focus(); return; }
   // 4661 a: seçili kayıtlı olmayan tedarikçi önce firmaya bağlanır; pencerede hepsi bağlanınca aynı gönderim sürer.
   if (kayitsizsaDurdur(r, k.kullanilan, { etiket: k.kalan.length ? "Seçilenleri onaya gönder" : "Onaya gönder", yap: () => { const g = S.requests[r.id]; if (g) gonder(g, kesin); } })) return;
@@ -385,7 +395,7 @@ document.addEventListener("click", (e) => {
   if (act === "kr-form") { formuGoster(r); return; }
   if (kilitli(r)) return;
   if (act === "kr-ata") { sec(t, el.dataset.item!, el.dataset.qid!); t.onceki = null; if (el.closest("#modal-root")) closeModal(); guncelle(); }
-  else if (act === "kr-tek") { for (const it of r.items ?? []) if (ev.elig.some((x) => x.q.id === el.dataset.qid && itemCost(x, it) !== null && !secilemezAlternatif(x.q.altResults?.[it.id]))) sec(t, it.id, el.dataset.qid!); t.onceki = null; guncelle(); }
+  else if (act === "kr-tek") { for (const it of r.items ?? []) if (ev.elig.some((x) => x.q.id === el.dataset.qid && itemCost(x, it) !== null && !secilemezSatir(x.q, it.id))) sec(t, it.id, el.dataset.qid!); t.onceki = null; guncelle(); }
   else if (act === "kr-uygula" && ev.split) { t.onceki = secimKopyasi(t); for (const [id, qid] of Object.entries(ev.split.plan.assign)) sec(t, id, qid); guncelle(); }
   else if (act === "kr-oneri-uygula") { const o = sonOneri(r)?.oneri; if (o) { t.onceki = secimKopyasi(t); for (const [kalemId, teklifId] of Object.entries(o.atama)) if (ev.elig.some((x) => x.q.id === teklifId && itemCost(x, (r.items ?? []).find((i) => i.id === kalemId)!) !== null)) sec(t, kalemId, teklifId); toast("Öneri matrise işlendi; göndermeden önce gözden geçirin"); guncelle(); } }
   else if (act === "kr-oneri-yok") { GIZLI_ONERILER.add(el.dataset.oneri!); guncelle(); }
