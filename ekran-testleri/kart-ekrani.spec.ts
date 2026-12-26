@@ -14,7 +14,7 @@ const KART = {
   sertifikaNo: null, lotaBaglanmaZamani: null, verilen: '20', adet: 20, durum: 'acik', surum: 1, kayitZamani: '2026-12-22T07:40:00+03:00', ust: null, birlestigi: null, birlesmeZamani: null,
 };
 const adim = (isEmriId: number, opNo: number, ad: string, istasyon: typeof FREZE, ek: Record<string, unknown> = {}) => ({
-  isEmriId, opNo, ad, istasyon: { id: istasyon.id, ad: istasyon.ad }, fason: false, durum: 'bekliyor', hedef: 20, biten: 0, hatali: 0, baslatilabilir: false, calisma: null, ...ek,
+  isEmriId, opNo, ad, istasyon: { id: istasyon.id, ad: istasyon.ad }, fason: false, durum: 'bekliyor', hedef: 20, biten: 0, hatali: 0, kalan: 20, baslatilabilir: false, calisma: null, ...ek,
 });
 const TORNALAMA = adim(41, 10, 'Tornalama', TORNA, { durum: 'tamam', biten: 20 });
 const emir = (hedefAdimlar: number[], adimlar: unknown[]) => ({
@@ -118,7 +118,7 @@ test('4704: çalışan adımın durumu ve süresi büyük yazıda da adım kutus
   await yazi130(page);
   await ac('/');
   // saat-serbest: geçen sürenin değeri değil, sığması ölçülür
-  const calisan = adim(42, 20, 'Frezeleme', FREZE, { durum: 'calisiyor', biten: 12, hatali: 1, calisma: { durum: 'calisiyor', an: '2026-12-22T08:00:00+03:00' } });
+  const calisan = adim(42, 20, 'Frezeleme', FREZE, { durum: 'calisiyor', biten: 12, hatali: 1, kalan: 7, calisma: { durum: 'calisiyor', an: '2026-12-22T08:00:00+03:00' } });
   const { kart } = await kartiOkut(page, cevap(emir([42], [TORNALAMA, calisan])));
   const kutu = kart.getByRole('region', { name: 'Bu istasyondaki adım' });
   await expect(kutu.getByText(/Çalışıyor/)).toBeVisible();
