@@ -47,7 +47,8 @@ function ortam(ad: string) {
     }
     return e;
   };
-  return { ...t, alinan, isiKur };
+  const lotsuzSatir = async (): Promise<number> => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NULL AND miktar <> 0', [hm()]))!.n;
+  return { ...t, alinan, isiKur, lotsuzSatir };
 }
 for (const [paket, durumlar] of Object.entries(PAKETLER)) describe(`stok: bölünmüş işin reddedilen parçası, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
   const { alinan, hatali, isiKur, karar, ret, reworkSay, say } = ortam(`stok_bolunmus_red_${paket}`);
@@ -100,8 +101,7 @@ describe('stok: parçası taşınmış kolun reddi (gerçek PostgreSQL)', { time
 
 // 5137, 5144: ana emrin adıyla kolların parçası da durur; yine de başka istasyona kendi adıyla getirdiği sağlam onundur ve lotuyla sayılır.
 describe('stok: parçası taşınmış ana emir (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { alinan, ekle, gonder, hm, isiKur, istasyon, kisi, o, ret, say, statu, tasi } = ortam('stok_bolunmus_red_ana_tasima');
-  const lotsuzSatir = async (): Promise<number> => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NULL AND miktar <> 0', [hm()]))!.n;
+  const { alinan, hm, isiKur, istasyon, kisi, lotsuzSatir, o, ret, say, statu, tasi } = ortam('stok_bolunmus_red_ana_tasima');
   for (const d of [
     { tasima: 2, red: 4, sira: ['ust', 'kol', 'kardes', 'b'] }, { tasima: 4, red: 1, sira: ['ust', 'kol', 'kardes', 'b'] }, { tasima: 4, red: 4, sira: ['ust', 'b', 'kardes', 'kol'] },
     { tasima: 4, red: 2, sira: ['b', 'ust', 'kol', 'kardes'], fazla: true }, { tasima: 4, red: 0, sira: ['ust', 'kol', 'b', 'kardes'] }, { tasima: 2, red: 0, sira: ['kardes', 'ust', 'b', 'kol'] },
@@ -145,7 +145,10 @@ describe('stok: parçası taşınmış ana emir (gerçek PostgreSQL)', { timeout
     for (const [ad, adet] of [['ust', 4], ['kol', kalan], ['kardes', 2], ['b', 5]] as const) assert.equal(await alinan(e[ad].id), adet, `${ad} yalnız kendi payını, lotuyla alır`);
     assert.equal(await lotsuzSatir(), 0, 'lotsuz satır kalmaz');
   });
+});
 
+describe('stok: parçası taşınmış ana emir, kolun yeni istasyonu ve geri taşıma (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
+  const { alinan, ekle, gonder, isiKur, istasyon, kisi, lotsuzSatir, o, ret, say, tasi } = ortam('stok_bolunmus_red_ana_yeni_istasyon');
   for (const { kol, tasima } of [{ kol: 'kardes', tasima: 1 }, { kol: 'kol', tasima: 2 }] as const) test(`ana emir ${tasima} parçasını, ${kol} bütün parçasını aynı yeni istasyona taşır; öteki kol eskide kalır`, async () => {
     const yeni = await istasyon('talasli');
     const e = await isiKur({ ust: yeni, [kol]: yeni });

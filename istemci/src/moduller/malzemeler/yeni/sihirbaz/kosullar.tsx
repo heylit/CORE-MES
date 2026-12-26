@@ -129,7 +129,7 @@ export function KosullarBolumu({ kartlar, deger, degistir, set, bildir, onaysiz 
             {deger.musteriler.length > 0 && <CipAlani baslik="Seçili müşteriler" degerler={deger.musteriler.map((m) => String(m.id))} secili={deger.musteriler.map((m) => String(m.id))}
               ad={(x) => deger.musteriler.find((m) => String(m.id) === x)?.ad ?? x} degistir={(x) => { yaz({ musteriler: deger.musteriler.filter((m) => String(m.id) !== x) }); }} />}
             <div className="tc-kalt-bagla tc-kalt-aralik">
-              <Girdi etiket="Müşteri ara" value={ara} maxLength={80} placeholder="ad ya da kod" onChange={(e) => { araYaz(e.target.value); }} />
+              <Girdi etiket="Müşteri ara" type="search" value={ara} maxLength={80} placeholder="ad ya da kod" onChange={(e) => { araYaz(e.target.value); }} />
               <Secim etiket="Müşteri ekle" value="" bosSecenek={musteriSecenekleri.length ? 'Müşteri seçin' : 'Uyan müşteri yok'}
                 secenekler={musteriSecenekleri.map((m) => ({ deger: String(m.id), baslik: m.kod ? `${m.kod} · ${m.ad}` : m.ad }))}
                 onChange={(e) => { const m = musteriSecenekleri.find((x) => String(x.id) === e.target.value); if (m) yaz({ musteriler: [...deger.musteriler, { id: m.id, ad: m.ad }] }); }} />

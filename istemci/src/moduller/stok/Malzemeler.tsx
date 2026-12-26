@@ -5,12 +5,12 @@ import type { MalzemeSiralamaAlani, MalzemelerCevabi, MalzemeStokSatiri, PanelCe
 import { Dugme, DurumKutusu, Kart, Menu, Pencere, Sekmeler, tabloCsvSatirlari, useBildirim } from '../../ortak/arayuz/index.ts';
 import { StokKontrol } from './StokKontrol.tsx';
 import { api } from '../../ortak/veri/api.ts';
+import { CSV_AZAMI_SATIR, tumSatirlar } from '../../ortak/veri/butun-sayfalar.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { STOK_DURUMLARI } from './gorunum.ts';
 import { EtiketMerkeziDugmesi, etiketMerkeziAdresi, useEtiketMerkezi } from './Etiketler.tsx';
-import { CSV_AZAMI_SATIR, tumSatirlar } from './Hareketler.tsx';
 import { MalzemeSekmeleri, malzemeTuruOku } from './MalzemeSekmeleri.tsx';
 import { TurListesi } from './TurListesi.tsx';
 import { SahipsizStatulu } from './SahipsizStatulu.tsx';

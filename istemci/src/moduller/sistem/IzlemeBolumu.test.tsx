@@ -6,6 +6,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { DisBaglantilarCevabi, EkranHatalariCevabi, GunlukCevabi, KapanmaAyrintisi, KapanmalarCevabi, OlculerCevabi, SuAnCevabi, VeritabaniCevabi, YukCevabi } from '#paylasilan/sozlesme/saglik.ts';
 import type { SorunlarCevabi } from '#paylasilan/sozlesme/sorun.ts';
 import type { ZamanindaCevabi } from '#paylasilan/sozlesme/plan.ts';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { IzlemeBolumu } from './IzlemeBolumu.tsx';
 import { izlemeYolu, sekmeAdresi, type SekmeAnahtari } from './kapanma-yorumu.ts';
 
@@ -103,10 +104,10 @@ function ac(bolum: (typeof BOLUMLER)[number], sorgu = '') {
   const p = new URLSearchParams(sorgu);
   render(
     <QueryClientProvider client={istemci}>
-      <MemoryRouter initialEntries={[izlemeYolu(sekmeAdresi(bolum, p))]}>
+      <BildirimSaglayici><MemoryRouter initialEntries={[izlemeYolu(sekmeAdresi(bolum, p))]}>
         <main><Routes>{BOLUMLER.map((b) => <Route key={b} path={izlemeYolu({ sekme: b, kayit: null, suzgec: {} })} element={<IzlemeBolumu bolum={b} />} />)}</Routes></main>
         <Adres />
-      </MemoryRouter>
+      </MemoryRouter></BildirimSaglayici>
     </QueryClientProvider>,
   );
 }

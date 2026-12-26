@@ -385,7 +385,7 @@ export function TeslimPenceresi({ istek, kapat, elle, hazirLot }: { istek: Malze
           <>
             <div className="tc-stok-tp-liste-ust">
               <SiraSecimi t={t} />
-              <Girdi etiket="Lot ya da konum ara" value={ara} onChange={(o) => setAra(o.target.value)} />
+              <Girdi etiket="Lot ya da konum ara" type="search" value={ara} onChange={(o) => setAra(o.target.value)} />
             </div>
             <KodOkuyucu okundu={t.okundu} alansiz kameraAcik={t.kamera} bekliyor={t.cozuluyor} />
             <IletiSatiri t={t} />

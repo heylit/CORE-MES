@@ -130,7 +130,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
     if (s.gozler.length > OKUMA_SINIRI) sinirAsildi?.();
     return s.gozler.slice(0, OKUMA_SINIRI).map((g) => ({ ...sayimIsi(g, s.gun), zaman: sayimDustu(g.sonSayim, s.gun) }));
   },
-  'sayim-farki': async (db) => (await sayimFarklari(db)).farklar.filter((f) => f.durum === 'bekliyor').map((f) => ({ ...sayimFarkiIsi(f), gelis: adGelisi(f.sayanAd) })),
+  'sayim-farki': async (db) => (await sayimFarklari(db)).farklar.filter((f) => f.durum === 'bekliyor').map((f) => ({ ...sayimFarkiIsi(f), malzemeId: f.malzemeId, gelis: adGelisi(f.sayanAd) })),
   defter: async (db) => { const d = await defterFarklari(db); return d.karsilastirma === null ? [] : d.farklar.map((f) => defterIsi(f, d.karsilastirma!.zaman)); },
   pano: async (db, k) => panoIsleri(await isKutusu(db, k.islemler, k.id)),
   fazla: (db) => fazlaIsleri(db),
@@ -169,16 +169,19 @@ async function projeleriYaz(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): P
   }
 }
 // 4643, 4690: satırın malzeme kodu, kalitesi ve ölçüsü tek seferde. Okunamazsa boş gelir (iş listesi düşmez); kartta yazmayan değer uydurulmaz.
-async function malzemeOzellikleriOku(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<{ malzemeKod: string | null; kalite: string | null; olcu: string | null }[]> {
+// İstek, teslim ve sayım farkının miktarı kartın stok birimindedir ama kaydında birim yoktur: birim karttan okunur.
+const birimiKarttan = (s: KaynakIsi): boolean => s.tur === 'istek' || s.tur === 'teslim' || s.tur === 'sayim';
+async function malzemeOzellikleriOku(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<{ malzemeKod: string | null; kalite: string | null; olcu: string | null; birim: string | null }[]> {
   const idler = [...new Set(l.flatMap((s) => (s.malzemeId == null ? [] : [s.malzemeId])))];
-  const bos = l.map(() => ({ malzemeKod: null, kalite: null, olcu: null }));
+  const bos = l.map((s) => ({ malzemeKod: null, kalite: null, olcu: null, birim: s.birim }));
   if (idler.length === 0) return bos;
   try {
     const o = await malzemeOzellikleri(db, idler);
     const ozet = await malzemeOzetleri(db, idler);
     return l.map((s) => {
       const x = s.malzemeId == null ? undefined : o.get(s.malzemeId);
-      return { malzemeKod: s.malzemeId == null ? null : ozet.get(s.malzemeId)?.kod ?? null, kalite: x?.kalite ?? null, olcu: x?.olcu ?? null };
+      const kart = s.malzemeId == null ? undefined : ozet.get(s.malzemeId);
+      return { malzemeKod: kart?.kod ?? null, kalite: x?.kalite ?? null, olcu: x?.olcu ?? null, birim: s.birim ?? (birimiKarttan(s) ? kart?.birim ?? null : null) };
     });
   } catch (hata) {
     gunluk?.uyar('stok işleri: malzeme bilgisi okunamadı', hata);

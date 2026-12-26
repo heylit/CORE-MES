@@ -181,7 +181,7 @@ export function CizimEklePenceresi({ t, kapat }: { t: Toplanti; kapat: () => voi
         secenekler={[{ deger: '', baslik: 'Genel' }, ...t.gundem.map((g, i) => ({ deger: String(i + 1), baslik: `${String(i + 1)}. ${g}` }))]}
       />
       <form className="tc-top-ekle" role="search" onSubmit={(e) => { e.preventDefault(); arananYaz(ara.trim()); }}>
-        <Girdi etiket="Çizim Merkezi'nde ara" value={ara} maxLength={60} onChange={(e) => araYaz(e.target.value)} placeholder="Ad ya da parça kodu" />
+        <Girdi etiket="Çizim Merkezi'nde ara" type="search" value={ara} maxLength={60} onChange={(e) => araYaz(e.target.value)} placeholder="Ad ya da parça kodu" />
         <Dugme simge="search" type="submit">Ara</Dugme>
       </form>
       {secici.isPending && <DurumKutusu durum="yukleniyor" />}

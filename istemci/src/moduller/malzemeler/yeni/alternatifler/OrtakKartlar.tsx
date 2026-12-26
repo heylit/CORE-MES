@@ -140,7 +140,7 @@ export function BaglaPenceresi({ kayit, kartlar, kapat }: { kayit: OrtakAlternat
       <div className="tc-alt-form">
         <p className="tc-kalt-ozet">{ortakOzetMetni(kayit)}</p>
         <p className="tc-alt-not">Seçilen her malzemede bu ortak karta bağlı bir alternatif kartı açılır. Aralık mm olarak geçer; malzemenin ölçüsü aralığın dışındaysa bağlanmaz.</p>
-        <Girdi etiket="Malzeme ara" placeholder="Stok kodu, ad ya da kalite" value={ara} onChange={(e) => araYaz(e.target.value)} />
+        <Girdi etiket="Malzeme ara" type="search" placeholder="Stok kodu, ad ya da kalite" value={ara} onChange={(e) => araYaz(e.target.value)} />
         {bulunan.length === 0 ? <p className="tc-alt-soluk">Bağlanabilecek aktif hammadde kartı yok.</p> : (
           <fieldset className="tc-kalt-liste" aria-label="Bağlanacak malzemeler">
             {bulunan.slice(0, GOSTERILEN).map((k) => (

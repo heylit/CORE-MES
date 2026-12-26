@@ -11,6 +11,7 @@ import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import { IS_TURLERI, type YapilanGorunumu, type YapilanIs, type AcikSiparisSatiri, type DefterFarki, type DepoSevkSatiri, type IsEylemiAnahtari, type IslerCevabi, type IsKutusuCevabi, type IsSatiri, type IsTuru, type LotSirasi, type MalzemeIstegi, type SayimFarki as SayimFarkiSatiri, type Teslim, type ToplamaOzeti } from '#paylasilan/sozlesme/stok.ts';
 import type { DisFirmaIsi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
+import { sadeMiktar } from './kabul-asimi-kurallar.ts';
 
 // ---- Miktar: numeric(14,3) metni binde tam sayıya çevrilir; ondalık hata payı olmaz ------------------------------
 const MIKTAR = /^(-)?(\d+)(?:\.(\d{1,3}))?$/;
@@ -3944,7 +3945,7 @@ export function istekIsi(i: MalzemeIstegi): IsSatiri {
   return {
     anahtar: `istek:${i.id}`, tur: 'istek', no: i.no, ozet: i.istasyonAd ? `${i.istasyonAd} istiyor` : 'Malzeme istendi',
     malzeme: i.malzemeAd, miktar: kismi?.kalan ?? i.miktar, birim: null, nereden: 'Depo', nereye: i.istasyonAd,
-    aciklama: kismi === null ? metin : `${kismiMetni(kismi)}. ${metin}`,
+    aciklama: kismi === null ? metin : `${kismiMetni({ yolda: sadeMiktar(kismi.yolda), kalan: sadeMiktar(kismi.kalan) })}. ${metin}`,
     durum: kismi !== null ? 'Kısmen yolda' : i.durum === 'stok_yok' ? 'Stok yok' : 'Açık', ton: i.durum === 'stok_yok' ? 'uyari' : 'bilgi', zaman: i.acilis,
     eylemler: [{ anahtar: 'teslim-et', kayitId: i.id }],
     etiket: null,
@@ -3980,7 +3981,7 @@ export function sayimIsi(g: { konumId: number; kod: string; sonSayim: string | n
 export function sayimFarkiIsi(f: SayimFarkiSatiri): IsSatiri {
   return {
     anahtar: `sayim-farki:${f.id}`, tur: 'sayim', no: f.konumKod, ozet: 'Sayım farkı onay bekliyor', malzeme: f.malzemeAd, miktar: f.fark, birim: null,
-    nereden: f.konumKod, nereye: null, aciklama: `Sistem ${f.sistemMiktar}, sayılan ${f.sayilanMiktar}${f.sayanAd ? `; ${f.sayanAd} saydı` : ''}.`,
+    nereden: f.konumKod, nereye: null, aciklama: `Sistem ${sadeMiktar(f.sistemMiktar)}, sayılan ${sadeMiktar(f.sayilanMiktar)}${f.sayanAd ? `; ${f.sayanAd} saydı` : ''}.`,
     durum: 'Onay bekliyor', ton: 'uyari', zaman: f.sayimZamani, eylemler: [{ anahtar: 'incele', kayitId: f.id }],
     etiket: f.partiId === null || f.partiEtiketi === null ? null : { partiId: f.partiId, no: f.partiEtiketi.split(' · ')[0] ?? f.partiEtiketi },
   };
@@ -3988,7 +3989,7 @@ export function sayimFarkiIsi(f: SayimFarkiSatiri): IsSatiri {
 export function defterIsi(f: DefterFarki, zaman: string): IsSatiri {
   return {
     anahtar: `defter:${f.malzemeId}:${f.konumId}:${f.partiId ?? 0}:${f.statuId ?? 0}:${f.kaliteDurumu}`, tur: 'uyari', no: f.konumKod ?? '-', ozet: 'Defter farkı',
-    malzeme: f.malzemeAd, miktar: null, birim: null, nereden: f.konumKod, nereye: null, aciklama: `Bakiye ${f.bakiye}, hareket defteri ${f.defter}.`,
+    malzeme: f.malzemeAd, miktar: null, birim: null, nereden: f.konumKod, nereye: null, aciklama: `Bakiye ${sadeMiktar(f.bakiye)}, hareket defteri ${sadeMiktar(f.defter)}.`,
     durum: 'Fark var', ton: 'hata', zaman, eylemler: [{ anahtar: 'incele', kayitId: f.malzemeId }],
     etiket: f.partiId === null || f.lotNo === null ? null : { partiId: f.partiId, no: f.lotNo },
   };
@@ -4011,9 +4012,9 @@ export const RAFA_ISI_OZETI = 'Rafa yerleştir';
 // 4682 b: mal kabulde seçilen hedef raf önerinin önüne geçer; depocu pencerede değiştirebilir.
 export function rafaYerlestirIsi(l: KabuldekiLot, gkk: RafaGkkOzeti | null, oneriKod: string | null, hedefKod: string | null = null): IsSatiri {
   const sartli = l.kaliteDurumu === 'sartli';
-  const hatali = gkk?.hataliMiktar !== null && gkk?.hataliMiktar !== undefined && binde(gkk.hataliMiktar) > 0n ? `, ${gkk.hataliMiktar} hatalı` : '';
+  const hatali = gkk?.hataliMiktar !== null && gkk?.hataliMiktar !== undefined && binde(gkk.hataliMiktar) > 0n ? `, ${sadeMiktar(gkk.hataliMiktar)} hatalı` : '';
   const kontrol = l.teslimNo != null ? `${l.teslimNo} ile depoya teslim edildi.` : l.depoIstasyonunda === true ? 'Depo istasyonunda duruyor.' : gkk === null ? 'GKK kaydı yok.'
-    : `${gkk.gkkNo ?? 'GKK'}: ${gkk.kabulMiktar === null ? 'kabul' : `${gkk.kabulMiktar} kabul`}${hatali}${gkk.karar === 'sartli_kabul' ? ' (şartlı kabul)' : ''}.`;
+    : `${gkk.gkkNo ?? 'GKK'}: ${gkk.kabulMiktar === null ? 'kabul' : `${sadeMiktar(gkk.kabulMiktar)} kabul`}${hatali}${gkk.karar === 'sartli_kabul' ? ' (şartlı kabul)' : ''}.`;
   return {
     anahtar: `rafa:${l.bakiyeId}`, tur: 'mal_kabul', no: l.lotNo ?? l.belgeNo ?? `Bakiye ${l.bakiyeId}`, ozet: RAFA_ISI_OZETI,
     malzeme: l.malzemeAd, miktar: l.miktar, birim: l.birim, nereden: l.konumKod, nereye: hedefKod ?? oneriKod,

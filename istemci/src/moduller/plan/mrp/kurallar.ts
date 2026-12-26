@@ -39,6 +39,12 @@ export function serbestNotlari(s: Pick<MrpSatiri, 'revizyon' | 'disarida'>): str
   return [...(s.disarida === null || s.disarida === 0 ? [] : [`Ayrıca fasonda ${sayiMetni(s.disarida)}`]), ...revizyonNotlari(s)];
 }
 
+// 5221: çıktısı fasondan dönecek üretim ihtiyacı günü sorulmadan kapatır; satır bunu açıkça söyler ki gecikme görülsün.
+const fasondanMi = (s: Pick<MrpSatiri, 'fasondan'>) => s.fasondan !== null && s.fasondan > 0;
+export function fasondanNotlari(s: Pick<MrpSatiri, 'fasondan' | 'malzeme'>): string[] {
+  return fasondanMi(s) ? [`${sayiMetni(s.fasondan!)} ${s.malzeme.birim ?? ''}`.trim() + ' fasondan gelecek, günü belirsiz'] : [];
+}
+
 // MRP sayısının altındaki kısa not; ek (emir no) ayrı satırda kırılmadan durur.
 export interface MrpNotu { metin: string; ek: string | null }
 
@@ -64,15 +70,17 @@ export interface MrpOzeti {
   malzeme: number;
   // Görmeyene null (kart "Veri yok" der).
   eksik: number | null;
+  // İhtiyacı günü belirsiz fason dönüşüyle kapanan malzeme; eksik sayılmaz. Görmeyene null.
+  fasondan: number | null;
   // Görmeyene null; görüp eksiği olmayana 'yok'; eksik var ama hiçbirinin tüketim günü bilinmiyorsa 'bilinmiyor' (1786 PLN-3: "Eksik yok" denmez).
   ilkEksikGunu: string | 'yok' | 'bilinmiyor' | null;
 }
 
 export function mrpOzeti(c: MrpIhtiyaciCevabi): MrpOzeti {
-  if (!netGorunur(c)) return { malzeme: c.satirlar.length, eksik: null, ilkEksikGunu: null };
+  if (!netGorunur(c)) return { malzeme: c.satirlar.length, eksik: null, fasondan: null, ilkEksikGunu: null };
   const eksikler = c.satirlar.filter(eksikMi);
   const gunler = eksikler.flatMap((s) => (s.eksikTarihi === null ? [] : [s.eksikTarihi])).sort();
-  return { malzeme: c.satirlar.length, eksik: eksikler.length, ilkEksikGunu: gunler[0] ?? (eksikler.length ? 'bilinmiyor' : 'yok') };
+  return { malzeme: c.satirlar.length, eksik: eksikler.length, fasondan: c.satirlar.filter(fasondanMi).length, ilkEksikGunu: gunler[0] ?? (eksikler.length ? 'bilinmiyor' : 'yok') };
 }
 
 // Görünmeyen alanların notu; hepsi görünürse null.
@@ -89,7 +97,7 @@ export function yetkiNotu(c: Pick<MrpIhtiyaciCevabi, 'stokGorunur' | 'satinAlmaG
 
 export function suz(satirlar: readonly MrpSatiri[], suzgec: MrpSuzgeci, ara: string): MrpSatiri[] {
   const aranan = ara.trim().toLocaleLowerCase('tr-TR');
-  return satirlar.filter((s) => (suzgec !== 'eksik' || (s.net !== null && s.net > 0))
+  return satirlar.filter((s) => (suzgec !== 'eksik' || (s.net !== null && s.net > 0) || fasondanMi(s))
     && (suzgec !== 'agac' || s.acildi || s.acilanlar.length > 0)
     && (aranan === '' || `${s.malzeme.kod ?? ''} ${s.malzeme.ad ?? ''}`.toLocaleLowerCase('tr-TR').includes(aranan)));
 }

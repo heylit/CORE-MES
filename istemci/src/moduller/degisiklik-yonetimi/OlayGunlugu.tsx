@@ -4,8 +4,9 @@ import { OLAY_ILGILILERI, OLAY_TURLERI } from '#paylasilan/sozlesme/degisiklik-y
 import type {
   OlayIlgilisi, OlayListeCevabi, OlaySatiri, OlayTuru, OlaylarSorgusu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
-import { DurumKutusu, Kart, Rozet, SayfaBasligi, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Kart, Rozet, SayfaBasligi, Secim, Tablo, useSayfaliCsv, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { listeSayfasi } from '../../ortak/veri/butun-sayfalar.ts';
 import { sorguMetni, type SiralamaYonu } from '../../ortak/veri/liste-durumu.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { analizAnahtarlari } from './analiz-anahtarlari.ts';
@@ -35,6 +36,7 @@ const TUR_SECENEKLERI = OLAY_TURLERI.map((t) => ({ deger: t, baslik: OLAY_TURU_A
 
 // İç olay günlüğü: değişikliğin hangi modülü ilgilendirdiğini yazar; salt okunur, hiçbir olay dışarı gönderilmez.
 export function OlayGunlugu() {
+  const csv = useSayfaliCsv();
   const [sayfa, sayfaYaz] = useState(1);
   const [yon, yonYaz] = useState<SiralamaYonu | null>(null);
   const [ilgili, ilgiliYaz] = useState<OlayIlgilisi | null>(null);
@@ -70,7 +72,7 @@ export function OlayGunlugu() {
                     onChange={(o) => suz(() => turYaz(o.target.value === '' ? null : o.target.value as OlayTuru))}
                   />
                 ),
-                csv: { ad: 'degisiklik-olaylari' },
+                csv: csv({ ad: 'degisiklik-olaylari', sutunlar: SUTUNLAR, oku: listeSayfasi<OlaySatiri>(`${KOK}/olaylar`, sorgu) }),
               }}
               sayfalama={liste.data && { sayfa: liste.data.sayfa, sayfaBoyu: liste.data.sayfaBoyu, toplam: liste.data.toplam, degistir: sayfaYaz, etiket: 'Olay sayfaları' }}
             />

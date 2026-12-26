@@ -40,7 +40,7 @@ function TakimSecimi({ takimlar, son, secili, sec }: {
   return (
     <div className="tc-tkm-secim">
       <div className="tc-tkm-secim-ust">
-        <Girdi etiket="Takım ya da aparat" placeholder="Kod ya da ad yazın" value={ara} onChange={(e) => { araYaz(e.target.value); }} />
+        <Girdi etiket="Takım ya da aparat" type="search" placeholder="Kod ya da ad yazın" value={ara} onChange={(e) => { araYaz(e.target.value); }} />
         <Dugme simge="scan" onClick={() => { okutMesajYaz(null); okutAcikYaz(true); }}>Okut</Dugme>
       </div>
       {aranan === '' && son.length > 0 && (

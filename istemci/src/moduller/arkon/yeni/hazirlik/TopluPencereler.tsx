@@ -213,7 +213,7 @@ export function BenzerPaketPenceresi({ hedef, paketler, kapat, uygula }: {
       <div className="tc-ay2-toplu-ic">
         {adaylar.length ? (
           <>
-            <input className="tc-ay2-toplu-ara" placeholder="Parça, emir ya da istasyon ara" aria-label="Benzer paketlerde ara" value={ara} onChange={(o) => araYaz(o.target.value)} />
+            <input className="tc-ay2-toplu-ara" type="search" placeholder="Parça, emir ya da istasyon ara" aria-label="Benzer paketlerde ara" value={ara} onChange={(o) => araYaz(o.target.value)} />
             <div role="radiogroup" aria-label="Benzer paketler" className="tc-ay2-toplu-adaylar">
               {gorunen.map((a, i) => {
                 const baslik = a.derece !== onceki ? DERECE_ADI[a.derece] : null;

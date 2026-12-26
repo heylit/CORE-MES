@@ -537,13 +537,13 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
         try {
           await firmaAyari('Kaplama', { ...VARSAYILAN, kapasite });
           await canliAyni(await planla(), ad);
-          const l = await fasonlar(), giden = gidisler.filter((x) => x !== null).length;
+          const l = (await fasonlar() as (Fason & { job: string })[]).sort((x, y) => Number(x.job) - Number(y.job));
           assert.equal(l.length, 3);
-          const yeni = l.filter((f) => f.S % 24 === 16);
-          assert.equal(yeni.length, 3 - giden);
+          // Gidip gitmediği emirden bilinir, saatten değil: test çıkış saatinde koşarsa gitmiş fason da 16 görünür.
+          const yeni = l.filter((_, i) => gidisler[i] === null);
+          for (const f of yeni) assert.equal(f.S % 24, 16);
           for (const f of yeni) assert.ok(l.filter((x) => x !== f && x.S <= f.S && x.C > f.S).length < kapasite, JSON.stringify(l));
-          const acil = (l as (Fason & { job: string })[]).sort((x, y) => Number(x.job) - Number(y.job))[terminler.indexOf(4)]!;
-          assert.equal(acil.S, yeni[0]!.S, 'acil emir ilk çıkışta gider');
+          assert.equal(l[terminler.indexOf(4)]!.S, Math.min(...yeni.map((f) => f.S)), 'acil emir ilk çıkışta gider');
         } finally { await firmaAyari('Kaplama', VARSAYILAN); }
       });
     }

@@ -20,7 +20,7 @@ describe('stok: üst işin bölünmeden sonra götürdüğü parça (gerçek Pos
   };
   const gitmez = async (e: Emir, miktar: number, g: Parameters<typeof yolla>[2] = {}): Promise<void> => { const c = await yolla(e, miktar, g); assert.equal(c.durum, 400, JSON.stringify(c.govde)); };
   const lotsuz = async (): Promise<number[]> => (await o().vt.sorgu<{ m: number }>(
-    'SELECT miktar::float AS m FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NULL AND miktar <> 0', [yer.hm])).map((x) => x.m);
+    'SELECT miktar::float AS m FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NULL AND miktar <> 0 ORDER BY 1', [yer.hm])).map((x) => x.m);
   const listesi = async (y: Yer): Promise<[number | null, number][]> => (await istek<{ satirlar: { malzemeId: number; statuId: number | null; uretimEmriId: number | null; miktar: string }[] }>(
     'yonetici', 'GET', `/stok/teslim-kutusu/yerdeki-stok?istasyonId=${String(y.id)}`)).govde.satirlar
     .filter((x) => x.malzemeId === yer.hm && x.statuId === statu.get(10)).map((x): [number | null, number] => [x.uretimEmriId, Number(x.miktar)]);
