@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { api } from '../../../../ortak/veri/api.ts';
 import { merkezKontrolIstegi, merkezUyarilari, type MerkezDosyasi } from '../../../../ortak/cizim/cekirdek/cizim-merkezi.ts';
+import type { TerminalOeeCevabi } from '#paylasilan/sozlesme/rapor.ts';
 import type { SikNedenlerCevabi, TerminalVardiyaCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kayitIlgili, seyrelt } from '../../../../../../arkon/web/src/data/log-tepki.ts';
 import type { DurumOlayi, SayimKaydi } from '../cekirdek/oee.ts';
@@ -62,6 +63,22 @@ export function useTerminalVardiyasi(istasyon: string, baslangic: number | null,
   useEffect(() => { oku(); }, [oku, tazele]);
   useEffect(() => () => { sira.current++; }, []);
   return { hatali: hatali.yer === yer ? hatali.adet : null, is: is?.yer === isYeri ? is.bas : undefined, oku };
+}
+
+// Vardiyanın oranları sunucudandır: terminal günlüğü kalite reddini, elle ve SmartES'ten gelen üretimi taşımaz. Yalnız oranı gösteren
+// ekran açıkken okunur. Okunmadıysa ya da okunamadıysa null; geç gelen eski cevap yenisini ezmez.
+export function useTerminalOeesi(istasyon: string, vardiya: { s: number; e: number } | null, acik: boolean, tazele: unknown): TerminalOeeCevabi | null {
+  const bas = vardiya?.s ?? null, bit = vardiya?.e ?? null;
+  const yer = `${istasyon}|${String(bas)}|${String(bit)}`;
+  const [d, dYaz] = useState<{ yer: string; c: TerminalOeeCevabi | null }>({ yer: '', c: null });
+  useEffect(() => {
+    if (!acik || istasyon === '' || bas === null || bit === null) return undefined;
+    let bitti = false;
+    api.get<TerminalOeeCevabi>(`/oee/terminal?istasyon=${encodeURIComponent(istasyon)}&baslangic=${encodeURIComponent(new Date(bas).toISOString())}&bitis=${encodeURIComponent(new Date(bit).toISOString())}`)
+      .then((c) => { if (!bitti) dYaz({ yer, c }); }, () => { if (!bitti) dYaz({ yer, c: null }); });
+    return () => { bitti = true; };
+  }, [istasyon, bas, bit, acik, yer, tazele]);
+  return d.yer === yer ? d.c : null;
 }
 
 const SIK_NEDEN_YENILEME_MS = 30 * 60000;

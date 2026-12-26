@@ -71,7 +71,7 @@ import {
 import { YerelAdimlar } from './Adimlar.tsx';
 import { OlcuListesi } from './OlcuListesi.tsx';
 import { Analiz } from './Analiz.tsx';
-import { useDarEkran, useMerkezUyarilari, useSikNedenler, useTerminalVardiyasi, useVardiyaKaydi, useYanPanelSigar } from './kancalar.ts';
+import { useDarEkran, useMerkezUyarilari, useSikNedenler, useTerminalOeesi, useTerminalVardiyasi, useVardiyaKaydi, useYanPanelSigar } from './kancalar.ts';
 import { eylemiGeriAl } from './es-cihaz.ts';
 import { analizIstegi, ozetimIstegi, uzakModIstegi } from './hesap-istekleri.ts';
 import { vardiyaOzetiAcicisiKaydet } from './vardiya-ozeti-istegi.ts';
@@ -82,7 +82,7 @@ import { beklenenAdimMetni, bekleyenIsMetni, ekrandakiBekleyen, siradakiIs, useS
 import {
   DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, hazirlikMetni,
   bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, ilkParcaKalemleri, ilkParcaKapisi, uzakKendiligindenAcilir, isSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni, olcumuGeriAl, kontrolTakvimi, numuneAraligi, gitmemisSayimVar, simgeSec, bekletmeGorevi, bekletmeNotu, BEKLEMEDE_KAPALI,
-  takimUyarilari, tonAdi, uyariAnahtari, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, sayilmamisAdet, sayimKaydiKimligi, sayimsizBitirme, fazlaMetni, FAZLA_ARTI, hedefiSifirMi, hedefDoluMu, tmiIlkParcaGerekli,
+  takimUyarilari, tonAdi, uyariAnahtari, sunucuOraniniYaz, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, sayilmamisAdet, sayimKaydiKimligi, sayimsizBitirme, fazlaMetni, FAZLA_ARTI, hedefiSifirMi, hedefDoluMu, tmiIlkParcaGerekli,
   type IsAdimi,
   hataliNedenleri, hataliUstSiniri, hedefteDuranHatali, sekmeKarari,
   acilisIsSirasi, acilistaKisininIsi, emirdeSeciliMakineler, GIZLI_SAAT_MS, sahaDevriIletisi,
@@ -419,13 +419,16 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const SL = useVardiyaKaydi(MACHINE, pv);
   const ortam = useMemo(() => ({ planliMi, durusPencereleri: (f: number, t: number) => durusPencereleri(MACHINE, f, t, ayarlar.planliDuruslar, tesis) }), [planliMi, MACHINE, ayarlar.planliDuruslar, tesis]);
   const ceyrek = Math.floor(simdi / 15000);
-  // eslint olmayan bağımlılık: hesap 15 saniyede bir tazelenir (eski ekran gibi).
-  const SC = useMemo(() => vardiyaHesabi(SL, Date.now(), ortam), [SL, ortam, ceyrek]);
   const shiftNow = Math.min(480, 312 + (simdi - (since ?? simdi)) / 60000);
   const vardiya = anlikVardiya(simdi, ayarlar.vardiyalar, ayarlar.tatiller);
   const tmiAdimi = sunucuIsEmriId(o.pkg);
   const sikNedenler = useSikNedenler(MACHINE, !pv && depo.status().mode === 'server');
-  const vardiyaSayilari = useTerminalVardiyasi(MACHINE, pv || vardiya.tanimsiz || depo.status().mode !== 'server' ? null : vardiya.s, tmiAdimi, SL);
+  const sunucuVardiyasi = pv || vardiya.tanimsiz || depo.status().mode !== 'server' ? null : vardiya.s;
+  const vardiyaSayilari = useTerminalVardiyasi(MACHINE, sunucuVardiyasi, tmiAdimi, SL);
+  const sunucuOeesi = useTerminalOeesi(MACHINE, sunucuVardiyasi === null ? null : vardiya, mv === 'ana' || ov === 'shift', SL);
+  const vardiyaninHesabi = () => { const h = vardiyaHesabi(SL, Date.now(), ortam); return sunucuVardiyasi === null ? h : sunucuOraniniYaz(h, sunucuOeesi); };
+  // Hesap 15 saniyede bir tazelenir.
+  const SC = useMemo(vardiyaninHesabi, [SL, ortam, ceyrek, sunucuVardiyasi, sunucuOeesi]);
   const vardiyaBasiRef = useRef(vardiya.s);
   vardiyaBasiRef.current = vardiya.s;
 
@@ -1433,7 +1436,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   }, [cagrilar.map((c) => `${String(c.t0)}:${String(c.stage)}:${c.esc ? '1' : '0'}`).join(',')]);
 
   /* vardiya özeti */
-  const shiftStats = () => vardiyaOzeti(vardiyaHesabi(SL, Date.now(), ortam), {
+  const shiftStats = () => vardiyaOzeti(vardiyaninHesabi(), {
     kisi: ME, istasyon: MACHINE, cevrim: o.cycle, olcumUygun: shiftRef.current.mOk, olcumRed: shiftRef.current.mNok,
     cagriSureleri: callLog.map((x) => x.ms), cagriAcik: cagrilar.length > 0, nedenAdi: (k) => nedenAdiYaz(k, nedenAdiOku),
     // 1190: TMI işindeyken ya da vardiyada hatalı girildiyse kutu "hatalı" der; TMI dışı istasyonda hurda kalır.
@@ -1500,7 +1503,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const yuzenVar = yuzenBildirimVarMi({ onizleme: pv, depo: depoIsi !== null, uzak: away && gorunur });
   useEffect(() => { terminalde(yuzenVar); }, [yuzenVar, terminalde]);
   const takimKarti = kaliteIstasyonu ? null : <TakimKarti takimlar={RL.prod.tools} is={o} degisti={changeTool} kilitli={!uretir} />;
-  const analiz = <Analiz c={SC} simdi={simdi} duruslar={durusPencereleri(MACHINE, SC.sh.s, SC.sh.e, ayarlar.planliDuruslar, tesis)} nedenAdiOku={nedenAdiOku} planliMi={planliMi} />;
+  const analiz = <Analiz c={SC} sunucu={sunucuOeesi} simdi={simdi} duruslar={durusPencereleri(MACHINE, SC.sh.s, SC.sh.e, ayarlar.planliDuruslar, tesis)} nedenAdiOku={nedenAdiOku} planliMi={planliMi} />;
   // Dar düzende resmi olmayan işin ölçüleri listelenir, ikisi de yoksa nedeni yazar. Resmin hangi işin olduğu üstünde durur.
   const resimIsi = b ?? o;
   const resimYok = (dar || (yanda && acilirSekme === null)) && !resimIsi.pkg?.files?.length;

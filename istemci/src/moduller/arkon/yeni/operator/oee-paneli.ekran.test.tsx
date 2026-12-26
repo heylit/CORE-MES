@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { TerminalOeeCevabi } from '#paylasilan/sozlesme/rapor.ts';
+import type { PlannedDown } from '../cekirdek/tipler.ts';
+import { arkonAc, OPERATOR, sunucuKur, type Deneme } from '../test-ortak.tsx';
+import { Analiz } from './Analiz.tsx';
+import { analizIstegi } from './hesap-istekleri.ts';
+import { sunucuOraniniYaz, vardiyaHesabi } from './kurallar.ts';
+import { vardiyaOzetiAcilabilirMi, vardiyaOzetiniAc } from './vardiya-ozeti-istegi.ts';
+
+// 5251: terminalin OEE parçaları sunucudandır, OEE sayfasıyla aynı çıkar. Paket ve kişi adları uydurmadır.
+// Analiz paneli dar düzendedir; genişte aynı oranları vardiya özeti yazar.
+beforeEach(() => { Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true }); });
+afterEach(() => { Reflect.deleteProperty(window, 'innerWidth'); cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
+
+const ARA = { timeout: 10000 };
+const OLCU: TerminalOeeCevabi = {
+  planliDk: 450, calismaDk: 390, kullanilabilirlik: 0.8667, performans: 0.923, kalite: 0.8889, oee: 0.7111, saglam: 80, hurda: 10, vardiyasiz: false,
+};
+type Cevap = TerminalOeeCevabi | null | Promise<TerminalOeeCevabi>;
+let no = 0;
+async function ac(oee: (sira: number) => Cevap) {
+  const istasyon = `OP-${String((no += 1))}`;
+  const paket = {
+    id: 'tmi-ie-92', no: 'UE-DENEME-91', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: istasyon,
+    target: 5000, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '', plan: [], steps: [], status: 'published', version: 1, dirty: false,
+    createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: { emirId: 91, isEmriId: 92, saglam: 12, hatali: 0 },
+  };
+  const kisi: Deneme = { ...OPERATOR, istasyon, kullanici: { ...OPERATOR.kullanici, islemler: [...OPERATOR.kullanici.islemler, 'terminal.uret'] } };
+  sunucuKur(kisi, { belgeler: {
+    pkgs: [{ kimlik: paket.id, surum: 1, govde: paket }],
+    results: [{ kimlik: paket.id, surum: 1, govde: { id: paket.id, no: paket.no, good: 12, scrap: 0, state: 'running' } }],
+    kv: [
+      { kimlik: 'plant', surum: 1, govde: { v: { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: istasyon, name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] } } },
+      { kimlik: 'shifts', surum: 1, govde: { v: [{ name: 'A', start: '00:00', end: '12:00', breaks: [] }, { name: 'B', start: '12:00', end: '00:00', breaks: [] }] } },
+    ],
+  } });
+  const asil = globalThis.fetch;
+  const sorulan: URLSearchParams[] = [];
+  const cevap = (govde: unknown, kod = 200) => new Response(JSON.stringify(govde), { status: kod, headers: { 'Content-Type': 'application/json' } });
+  vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+    const u = new URL(adres, 'http://tmi.yerel');
+    if (u.pathname === '/api/uretim-emirleri/terminal-vardiyasi') return cevap({ hatali: 0, is: null });
+    if (u.pathname !== '/api/oee/terminal') return asil(adres, istek);
+    sorulan.push(u.searchParams);
+    const c = await oee(sorulan.length);
+    return c === null ? cevap({ kod: 'SUNUCU', mesaj: 'x' }, 500) : cevap(c);
+  });
+  arkonAc('/uretim-terminali');
+  expect(await screen.findByRole('heading', { name: /UE-DENEME-91/ }, ARA)).toBeTruthy();
+  return { istasyon, sorulan };
+}
+const analiziAc = async () => {
+  await waitFor(() => { expect(analizIstegi.acilabilirMi()).toBe(true); });
+  act(() => { analizIstegi.ac(); });
+  await waitFor(() => { expect(document.querySelector('.tc-ay1-oee')).not.toBeNull(); }, ARA);
+};
+const parca = (ad: string) => [...document.querySelectorAll('.tc-ay1-oee-liste li')].find((l) => l.textContent.startsWith(ad));
+const oranlar = () => [document.querySelector('.tc-ay1-oee-deger')?.textContent, ...['Kullanılabilirlik', 'Performans', 'Kalite'].map((a) => parca(a)?.querySelector('b')?.textContent)];
+const bekle = (ms: number) => act(() => new Promise<void>((r) => { setTimeout(r, ms); }));
+
+describe('5251 terminalde OEE', () => {
+  it('oranlar, süre ve adet sunucudandır; panel açılmadan sorulmaz, vardiyanın iki ucu birden sorulur', async () => {
+    const { istasyon, sorulan } = await ac(() => OLCU);
+    await bekle(400);
+    expect(sorulan).toEqual([]);
+    await analiziAc();
+    await waitFor(() => { expect(oranlar()).toEqual(['71%', '87%', '92%', '89%']); }, ARA);
+    expect(parca('Kullanılabilirlik')!.getAttribute('title')).toBe('Çalışma 390 / planlı 450 dk');
+    expect(parca('Kalite')!.getAttribute('title')).toBe('80 iyi · 10 hurda ve red');
+    expect(document.querySelector('.tc-ay1-gosterge')!.textContent).toMatch(/^Vardiya üretimi · bu makine80iyi.*10 hurda ve red$/);
+    expect(sorulan[0]!.get('istasyon')).toBe(istasyon);
+    expect(Date.parse(sorulan[0]!.get('bitis')!) - Date.parse(sorulan[0]!.get('baslangic')!)).toBe(12 * 3600e3);
+  }, 40000);
+
+  it('okunamazsa oranlar "—" kalır, terminalin kendi hesabı yazılmaz', async () => {
+    const { sorulan } = await ac(() => null);
+    await analiziAc();
+    await waitFor(() => { expect(sorulan.length).toBeGreaterThan(0); }, ARA);
+    await bekle(200);
+    expect(oranlar()).toEqual(['—', '—', '—', '—']);
+    expect(parca('Kullanılabilirlik')!.getAttribute('title')).toBe('Okunmadı');
+  }, 40000);
+
+  it('sayımı olup çalışma kaydı olmayan makinede adet görünür, oran boştur; vardiyası girilmemişse nedeni yazar', async () => {
+    const bos = { ...OLCU, planliDk: null, calismaDk: 0, kullanilabilirlik: null, performans: null, kalite: null, oee: null };
+    await ac(() => bos);
+    await analiziAc();
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-gosterge b')!.textContent).toBe('80iyi'); }, ARA);
+    expect(oranlar()).toEqual(['—', '—', '—', '—']);
+    expect(document.querySelector('.tc-ay1-gosterge-alt')!.textContent).toBe('10 hurda ve red');
+    expect(screen.queryByText(/vardiya girilmemiş/)).toBeNull();
+    cleanup();
+    await ac(() => ({ ...bos, vardiyasiz: true }));
+    await analiziAc();
+    expect(await screen.findByText(/vardiya girilmemiş; OEE hesaplanmaz/, undefined, ARA)).toBeTruthy();
+  }, 60000);
+
+  it('sayımdan sonra yeniden okunur; geç gelen eski cevap yenisini ezmez', async () => {
+    let birak: (c: TerminalOeeCevabi) => void = () => undefined;
+    const { sorulan } = await ac((sira) => (sira === 1 ? new Promise((r) => { birak = r; }) : { ...OLCU, saglam: 81 }));
+    await analiziAc();
+    await waitFor(() => { expect(sorulan.length).toBe(1); }, ARA);
+    fireEvent.click(screen.getAllByRole('button', { name: /İyi \+1/ })[0]!);
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-gosterge b')!.textContent).toBe('81iyi'); }, ARA);
+    birak({ ...OLCU, saglam: 5 });
+    await bekle(200);
+    expect(document.querySelector('.tc-ay1-gosterge b')!.textContent).toBe('81iyi');
+  }, 40000);
+
+  it('vardiya özeti panel açılmadan da sunucunun oranını yazar', async () => {
+    await ac(() => OLCU);
+    await waitFor(() => { expect(vardiyaOzetiAcilabilirMi()).toBe(true); });
+    act(() => { vardiyaOzetiniAc(); });
+    expect(await screen.findByText(/OEE 71% · kullanılabilirlik 87%, performans 92%, kalite 89%\./, undefined, ARA)).toBeTruthy();
+  }, 40000);
+
+  it('"OEE dışı" yalnız takvimdeki planlı duruştur; planlı nedenle durdurmak ayrı yazılır', () => {
+    const dk = 60e3, planliMi = (k: string | null | undefined) => k === 'P';
+    const takvim = [{ s: 100 * dk, e: 120 * dk, d: { title: 'Bakım' } as PlannedDown }];
+    const h = vardiyaHesabi({
+      ev: [{ at: 0, state: 'running' }, { at: 200 * dk, state: 'stopped', reason: 'P' }, { at: 230 * dk, state: 'running' }], cn: [],
+      sh: { name: 'A', s: 0, e: 480 * dk, breaks: [], label: 'Vardiya A', tanimsiz: false },
+    }, 300 * dk, { planliMi, durusPencereleri: () => takvim });
+    const ciz = (sunucu: TerminalOeeCevabi | null, c = h) => {
+      render(<Analiz c={c} sunucu={sunucu} simdi={300 * dk} duruslar={takvim} nedenAdiOku={() => null} planliMi={planliMi} />);
+      const metin = [...document.querySelectorAll('.tc-ay1-gosterge-alt')].at(-1)!.textContent;
+      cleanup();
+      return metin;
+    };
+    expect(ciz(OLCU, sunucuOraniniYaz(h, OLCU))).toBe('Duruş yok · takvimde planlı 20 dk (OEE dışı) · planlı nedenle 30 dk');
+    expect(ciz(null)).toBe('Duruş yok · planlı 50 dk (OEE dışı)');
+  });
+});
