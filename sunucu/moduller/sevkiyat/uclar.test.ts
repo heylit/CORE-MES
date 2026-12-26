@@ -78,6 +78,11 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /sevkiyat/planlar/:tarih/kaydet': 'sevkiyat.plan-yaz',
   'POST /sevkiyat/planlar/:tarih/onayla': 'sevkiyat.onayla',
   'POST /sevkiyat/planlar/:tarih/onayi-kaldir': 'sevkiyat.onayla',
+  'GET /sevkiyat/soforler': { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] },
+  // Taslakta plan-yaz, onaylı araçta onayla; hangisinin arandığı serviste.
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/sofor': { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] },
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/yola-cikti': 'sevkiyat.onayla',
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/yola-cikisi-geri-al': 'sevkiyat.onayla',
   'GET /sevkiyat/tek-rota': 'sevkiyat.oku',
   'GET /sevkiyat/harita': 'sevkiyat.oku',
   'GET /sevkiyat/trafik': 'sevkiyat.oku',
@@ -173,7 +178,13 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal((await y('POST', '/sevkiyat/isler/ekle', isGovdesi)).statusCode, 200);
     assert.equal((await y('POST', '/sevkiyat/isler/ekle', { ...isGovdesi, tarih: '2026-02-30' })).statusCode, 400);
 
-    const dagit = await y('POST', `/sevkiyat/planlar/${TARIH}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: null });
+    const soforsuz = await y('POST', `/sevkiyat/planlar/${TARIH}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: null });
+    assert.match(soforsuz.json().mesaj, /şoför seçilmemiş/);
+    const soforler = (await y('GET', `/sevkiyat/soforler?tarih=${TARIH}`)).json().soforler as Record<string, unknown>[];
+    assert.ok(soforler.length > 0 && soforler.every((k) => Object.keys(k).sort().join() === 'ad,id,yok'), 'şoför listesi yalnız kimlik, ad ve o gün yok bilgisini taşır');
+    const sofor = await y('POST', `/sevkiyat/planlar/${TARIH}/araclar/${arac.json().arac.id}/sofor`, { surum: null, soforKisiId: kisi, cikisSaati: null });
+    assert.equal(sofor.statusCode, 200, sofor.body.slice(0, 400));
+    const dagit = await y('POST', `/sevkiyat/planlar/${TARIH}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: sofor.json().surum });
     assert.equal(dagit.statusCode, 200, dagit.body.slice(0, 400));
     assert.equal(dagit.json().rotalar[0].hesap.seferler[0].google.startsWith('https://www.google.com/maps/dir/'), true);
     const okunan = (await y('GET', `/sevkiyat/planlar/${TARIH}`)).json();
@@ -288,7 +299,10 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
       alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null, belgeNo: null, aciklama: null, sabitAracId: null,
     });
     assert.equal(is.statusCode, 200, is.body);
-    const dagit = await p('POST', `/sevkiyat/planlar/${gun}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: null });
+    const surucu = (await p('GET', `/sevkiyat/soforler?tarih=${gun}`)).json().soforler[0].id as number;
+    const soforlu = await p('POST', `/sevkiyat/planlar/${gun}/araclar/${eklenen.id}/sofor`, { surum: null, soforKisiId: surucu, cikisSaati: null });
+    assert.equal(soforlu.statusCode, 200, soforlu.body.slice(0, 400));
+    const dagit = await p('POST', `/sevkiyat/planlar/${gun}/dagit`, { amac: 'maliyet', kilitliAraclar: [], surum: soforlu.json().surum });
     assert.equal(dagit.statusCode, 200, dagit.body.slice(0, 400));
     const gizliPlan = dagit.json();
     const hesaplar = gizliPlan.rotalar.filter((r: { hesap: unknown }) => r.hesap !== null);
