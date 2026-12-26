@@ -21,6 +21,7 @@ import { kablola } from '../../kablolama.ts';
 import { satinAlmaBelgesi } from './disari.ts';
 import { siparisEmriGirdisi, teklifTalebiGirdisi } from './belge-pdf.ts';
 import { talepOku } from './servis.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 // 4425 E5 (Risk k1): e-postaya eklenen belge sunucuda üretilir; sürüm, "yalnız o tedarikçinin siparişi" ve yetki sunucuda.
 // 1x1 PNG (tarayıcının yeniden çizdiği biçim) ve 1x1 WebP; logo ayarı ikisini de kabul eder.
@@ -123,6 +124,7 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_belge_pdf');
+    await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
@@ -408,6 +410,34 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.deepEqual(g.kalemler.map((x) => [x.ad, x.miktar, x.net]), [['ORN-MIL-20', 10, 9], ['ORN-PUL-8', 4, 4.5]]);
     assert.equal(g.nakliye, 40);
     assert.equal((await girdi({ nakliyeDahil: true })).nakliye, null);
+  });
+
+  test('4921: Sipariş Emri KDV oranı: siparişte seçilen, yoksa finansın sipariş günündeki genel oranı, o da yoksa şablondaki', async () => {
+    const { t, k1, k2, a } = await onayli();
+    await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
+    const oku = async () => (await vt().tx((db) => talepOku(db, t.id)))!;
+    const oran = (kayit: Talep) => siparisEmriGirdisi(kayit, firmaA, { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '', teslimYeri: '', kdvOrani: '18', sartname: '', genelSartlar: [] },
+      { unvan: 'ORN Kurum', eposta: '' }, { ad: 'ORN Tedarik A', eposta: '' }).kdvOrani;
+    const kayit = await oku();
+    const siparis = kayit.karar!.siparisler[0]!;
+    assert.equal(siparis.kdvOrani ?? null, null);
+    assert.equal(siparis.genelKdvOrani, '20');
+    assert.equal(oran(kayit), 20);
+    const degisen = (ek: object): Talep => ({ ...kayit, karar: { ...kayit.karar!, siparisler: [{ ...siparis, ...ek }] } });
+    assert.equal(oran(degisen({ kdvOrani: '10' })), 10);
+    assert.equal(oran(degisen({ genelKdvOrani: null })), 18);
+    // Oran sipariş gününe göredir: ertesi gün başlayan yeni genel oran verilmiş siparişi değiştirmez, o gün başlayan değiştirir.
+    const gun = siparis.siparisTarihi;
+    const yaz = (fark: number) => ortam!.sahip.sorgu(`INSERT INTO finans_kdv_orani (oran, gecerlilik_baslangic) VALUES (25, $1::date + $2::int)`, [gun, fark]);
+    await yaz(1);
+    try {
+      assert.equal(oran(await oku()), 20);
+      await ortam!.sahip.sorgu('DELETE FROM finans_kdv_orani WHERE oran = 25');
+      await yaz(0);
+      assert.equal(oran(await oku()), 25);
+    } finally {
+      await ortam!.sahip.sorgu('DELETE FROM finans_kdv_orani WHERE oran = 25');
+    }
   });
 
   test('4581: Formlar\'da şartname metni yazılınca şartname aynı form düzeninde Sipariş Emri\'nin arkasına basılır (yüklü PDF yerine); seçim kapalıysa yok; kâğıt ucu ve e-posta penceresi aynı; metin silinince yüklü PDF döner', async () => {

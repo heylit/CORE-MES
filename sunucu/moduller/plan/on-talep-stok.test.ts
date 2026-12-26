@@ -5,6 +5,7 @@ import type { MalzemeIhtiyaciCevabi } from '#paylasilan/sozlesme/recete-rota.ts'
 import type { PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { OnTalepleriCevabi, PlanOnTalep, TedarikTerminleriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { isiBirKezCalistir, modulIsleriniKesfet } from '#cekirdek/zamanlayici.ts';
 import { planIhtiyaciCozucusu } from '../satin-alma/disari.ts';
 import { canliPlanIhtiyaclari } from './plan-ihtiyaci.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
@@ -37,6 +38,8 @@ describe('plan ön talebi ve stok (4890, gerçek PostgreSQL)', () => {
     if (!hazir) {
       await durum().ortam!.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'satin-alma.talep-onayi', 'false', min(id) FROM kisi");
       firmaId = (await tamam<{ firma: { id: number } }>(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'ORN Tedarikci', tur: 'tedarikci' })).firma.id;
+      // Onaylı olmayan tedarikçiye sipariş gerekçe ister (4872 madde 17 a); bu dosyanın konusu değildir.
+      await durum().ortam!.sahip.sorgu("INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, gerekce, kisi_id) SELECT $1, 'onayli', 'elle', 'Deneme', min(id) FROM kisi", [firmaId]);
       const { ayarlar } = await tamam<{ ayarlar: { agirliklar: unknown; surum: number } }>(c.yonetici, 'GET', '/satin-alma-acilis');
       await tamam(c.yonetici, 'POST', '/satin-alma-ayarlari/kaydet', {
         sirket: '', agirliklar: ayarlar.agirliklar, gecerlilikGun: 15, enAzTeklif: 1, fiyatUyariYuzdesi: '10',
@@ -247,10 +250,88 @@ describe('plan ön talebi ve stok (4890, gerçek PostgreSQL)', () => {
     await tamam(c.yonetici, 'POST', '/satin-alma-on-talepleri/yoksay', { kaynak: 'plan', malzemeNo: ham, neden: 'ORN' });
     await digerGiris(ham, '50');
     await cikis(ham, '30', null);
-    assert.equal(await istenen(ham), null, 'bilinen sınır: 30 yeniden gerekir ama 50 yoksayılmıştır');
+    assert.equal(await istenen(ham), null, 'iki bakış arasında bitip yeniden doğan ihtiyaç kararı bitirmez');
     const id = (await durum().ortam!.sahip.tek<{ id: number }>('SELECT id FROM satin_alma_on_talep_yoksay WHERE malzeme_no = $1', [ham]))!.id;
     await tamam(c.yonetici, 'POST', '/satin-alma-on-talepleri/geri-al', { id });
     assert.equal(await istenen(ham), 30);
+  });
+
+  // 4905 a: ihtiyaç sıfıra inince yoksayma biter. İş gerçek tanımıyla, zamanlayıcının tek turuyla koşar.
+  const yoksay = (ham: number) => tamam(c.yonetici, 'POST', '/satin-alma-on-talepleri/yoksay', { kaynak: 'plan', malzemeNo: ham, neden: 'ORN' });
+  const isKos = async (): Promise<void> => {
+    const is = (await modulIsleriniKesfet()).find((x) => x.ad === 'satin-alma-yoksayma-bitisi');
+    assert.ok(is, 'iş tanımlı');
+    assert.equal(await isiBirKezCalistir(durum().ortam!.vt, is), 'tamam');
+  };
+  const yoksayilanlar = async (): Promise<number[]> =>
+    (await durum().ortam!.sahip.sorgu<{ no: number }>("SELECT malzeme_no AS no FROM satin_alma_on_talep_yoksay WHERE kaynak = 'plan'")).map((x) => x.no);
+
+  test('4905 A1, A5: malzeme gelip ihtiyaç bitince yoksayma biter, yeniden doğan ihtiyaç tam görünür; ötekinin kararı sürer', async () => {
+    const ham = await ihtiyac();
+    const diger = await ihtiyac();
+    await yoksay(ham);
+    await yoksay(diger);
+    await digerGiris(ham, '50');
+    await digerGiris(diger, '20');
+    await isKos();
+    assert.deepEqual((await yoksayilanlar()).filter((x) => x === ham || x === diger), [diger]);
+    await cikis(ham, '30', null);
+    assert.equal(await istenen(ham), 30);
+    await cikis(diger, '20', null);
+    assert.equal(await istenen(diger), null, '50 yoksayılmıştı, 30 a inip 50 ye çıktı');
+    const iz = await durum().ortam!.sahip.sorgu<{ kisi: number | null; govde: { silinen: { malzemeNo: number; neden: string }[] } }>(
+      "SELECT kisi_id AS kisi, govde FROM denetim_kaydi WHERE yol = '/is/satin-alma-yoksayma-bitisi'");
+    assert.deepEqual(iz.filter((x) => x.govde.silinen.some((y) => y.malzemeNo === ham)).map((x) => [x.kisi, x.govde.silinen.map((y) => y.neden)]), [[null, ['ORN']]]);
+  });
+
+  test('4905 A2, A10: emir iptal edilince yoksayma işle biter; canlıya alma aynı işi beklemeden yapar', async () => {
+    const iptal = async (ham: number): Promise<void> => {
+      const id = await emri(ham);
+      const { emir } = await tamam<{ emir: { surum: number } }>(c.yonetici, 'GET', `/adimli-emirler/${String(id)}`);
+      await tamam(c.yonetici, 'POST', `/adimli-emirler/${String(id)}/iptal`, { surum: emir.surum });
+    };
+    const ham = await ihtiyac();
+    await yoksay(ham);
+    await iptal(ham);
+    await isKos();
+    assert.ok(!(await yoksayilanlar()).includes(ham));
+
+    const ham2 = await ihtiyac();
+    await yoksay(ham2);
+    await iptal(ham2);
+    assert.ok((await yoksayilanlar()).includes(ham2), 'iş koşmadı');
+    await isEmirleriAc([yeniAdim({ bilesenler: [{ malzemeId: await kartAc('hammadde'), miktar: 1, fireYuzde: 0 }] })], 1);
+    await canliyaAl(await taslaktaOner());
+    assert.ok(!(await yoksayilanlar()).includes(ham2));
+    await isEmirleriAc([yeniAdim({ bilesenler: [{ malzemeId: ham2, miktar: 10, fireYuzde: 0 }] })], 3);
+    await canliyaAl(await taslaktaOner());
+    assert.equal(await istenen(ham2), 30);
+  });
+
+  test('4905 A3: eksik sürerken açılan talep kalanı sıfırlar ama yoksaymayı bitirmez', async () => {
+    const ham = await ihtiyac();
+    await yoksay(ham);
+    await tamam(c.yonetici, 'POST', '/satin-alma-talepleri/hizli-ac', {
+      id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
+      kalemler: [{ ad: '', birim: '', miktar: '50', malzemeNo: ham, uygulananMalzemeNo: null, isEmriId: null }],
+    });
+    await isKos();
+    assert.ok((await yoksayilanlar()).includes(ham));
+    assert.equal(await istenen(ham), null);
+  });
+
+  test('4905 A11: girişte kalite kararı bekleyen mal ihtiyacı kapatır, yoksayma biter; reddedilince ihtiyaç görünür', async () => {
+    const ham = await ihtiyac();
+    await gkkIste(ham);
+    const satir = await siparisVer(ham, '20');
+    await yoksay(ham);
+    const { belge } = await malKabul(ham, '20', satir);
+    await digerGiris(ham, '30');
+    await isKos();
+    assert.ok(!(await yoksayilanlar()).includes(ham));
+    const id = await kontrolSatiri(belge.no);
+    await tamam(c.yonetici, 'POST', `/kalite-merkezi/giris/${String(id)}/gkk`, { kabul: '0', hatali: '20' });
+    assert.equal(await istenen(ham), 20);
   });
 
   test('M2: plan bağı kurulmamışsa liste boş dönmez, hata verir', async () => {

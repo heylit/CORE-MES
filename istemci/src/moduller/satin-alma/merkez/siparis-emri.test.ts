@@ -112,6 +112,12 @@ describe('siparisEmriGirdisi', () => {
     expect(siparisEmriToplami(g)).toMatchObject({ ara: 357.94, kdv: 71.59, genel: 429.53 });
   });
 
+  it('4921: oran siparişte seçilmediyse finansın genel oranı basılır, şablondaki yalnız ikisi de yoksa', () => {
+    const kdv = (kdvOrani: string | null, genelKdvOrani: string | null) =>
+      siparisEmriGirdisi({ ...r, siparisGecmisi: { q1: { no: 0, kdvOrani, genelKdvOrani, degisiklikler: null } } }, o, '', '', { ...kaynak, ayar: { ...kaynak.ayar, kdvOrani: '18' } }).kdvOrani;
+    expect([kdv('10', '20'), kdv(null, '20'), kdv(null, null), kdv('0', '20')]).toEqual([10, 20, 18, 0]);
+  });
+
   it('siparişte girilen KDV oranı şablonun önüne geçer; son kayıt ret ise onaylayan yok', () => {
     const r2 = { ...r, siparisGecmisi: { q1: { no: 0, kdvOrani: '10', degisiklikler: null } }, award: { ...r.award!, approvals: [{ id: 'a', at: 1, by: 'u', name: 'ORN', decision: 'rejected', note: '' }] } } as unknown as PurchaseRequest;
     const g = siparisEmriGirdisi(r2, o, '2027-03-01', '', kaynak);
