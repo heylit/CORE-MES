@@ -3,7 +3,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { type EmirAilesi, emirAilesi } from './kol-emri.ts';
-import { emirlerinIsEmriIdleri, emirlerinKatildigi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { emirlerinIsEmriIdleri, emirlerinKatildigi, kabulEdilenKaliteAdimlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, type DonenPayi, enKotuKalite, RAFA_HEDEF_TURLERI, sayilmamisDonen } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
@@ -15,7 +15,7 @@ import { adimBilgileri, oncekiSayilan, statuCevir } from './uretim.ts';
 // Kaç adedin yeni olmadığını yer değil toplam söyler: elle girilen ve dönen eksi sayılan (sayilmamis). Parça yolda ya da bulunamıyorsa da yeni
 // giriş yazılmaz. Bulunan son istasyona alınır: önce istasyonda duran, sonra işin, sonra üst işin adıyla kabulde, depoda
 // ve öteki istasyonlarda duran.
-// onceki: son adımın bu sayımdan önceki sağlam, karar bekleyen ve red toplamı. emirler: iş ve ona katılmış kolları (4335).
+// onceki: son adımın bu sayımdan önceki sağlam (kabul edilen hatalı dahil), karar bekleyen ve red toplamı. emirler: iş ve ona katılmış kolları (4335).
 export interface DonenSayimi {
   malzemeId: number; konumId: number; uretimEmriId: number; statuId: number | null; kalite: KaliteDurumu; aciklama: string; emirler: readonly number[]; onceki: bigint;
 }
@@ -33,8 +33,8 @@ export async function donenAilesiniKilitle(db: Db, emirler: readonly number[]): 
 // (kararda hatalı adım); o adımdan geçmiş parça hurdanın değildir. Hatalı ayrılan parça o adımda sayılmamıştır, kararı verilince ayrıca eklenmez.
 // duzeltme: ailenin düşmemiş hurdaları boşa çıkan parçayı sırayla alır; biri ötekini harcanmış saydırmaz.
 export interface HurdaGozu { isEmriId: number; fark: bigint; gecilen: number; duzeltme: boolean }
-// Ailenin üyeleri ile son adımları. saglam: son adımın sağlam, karar bekleyen ve red toplamı.
-export interface DonenUyesi { id: number; sonIsEmriId: number | null; saglam: bigint }
+// Ailenin üyeleri ile son adımları. dondu: kendi adıyla fasondan parça döndürmüş; ötekiler üst işin parçasını kullanır. saglam: son adımın sağlam, karar bekleyen ve red toplamı.
+export interface DonenUyesi { id: number; sonIsEmriId: number | null; saglam: bigint; dondu: boolean }
 export interface DonenHavuzu { sayilmamis: bigint; aile: EmirAilesi; uyeler: DonenUyesi[]; fireler: sorgular.UrunFiresi[] }
 // Ailenin sayılmamış dönen parçasından işe düşen; iş fasondan dönmüş ürünle yürümüyorsa null (eski kural).
 // Hurda çıkışı yazılan parça elden de sayılandan da düşer. Elle fire çıkışı yalnız henüz sayılmamış parçayı azaltır ve düşmemiş hurdanın yerine geçer.
@@ -46,6 +46,8 @@ export async function donenHavuzu(db: Db, d: Pick<DonenSayimi, 'malzemeId' | 'ur
   const adimlar = await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, uyeler)).values()].flat());
   const katildigi = await emirlerinKatildigi(db, uyeler);
   const fireler = await sorgular.urunFireleri(db, d.malzemeId, uyeler);
+  // 5268: hatalı ayrılıp kabul edilen parça son adımdan kararla geçer; sayımı kalite adımındadır, son adımın sağlamına girmez.
+  const kabuller = (await kabulEdilenKaliteAdimlari(db, uyeler)).filter((k) => adimlar.get(k.kaliteIsEmriId)?.sonAdim === true);
   const gecilenOp = hurda === undefined ? undefined : adimlar.get(hurda.gecilen)?.opNo;
   const paylar: DonenPayi[] = [];
   const okunan: DonenUyesi[] = [];
@@ -57,9 +59,14 @@ export async function donenHavuzu(db: Db, d: Pick<DonenSayimi, 'malzemeId' | 'ur
     const girisler = binde(await sorgular.sayimGirisleri(db, d.malzemeId, [id]));
     const fire = fireler.filter((f) => f.uretimEmriId === id);
     const topla = (uyar: (f: sorgular.UrunFiresi) => boolean): bigint => fire.reduce((t, f) => (uyar(f) ? t + binde(f.miktar) : t), 0n);
-    const saglami = async (adim: number): Promise<bigint> =>
-      id === d.uretimEmriId && adim === son && d.onceki !== undefined ? d.onceki : oncekiSayilan(db, id, adim, 'saglam', 0n);
-    const saglam = son === undefined ? 0n : await saglami(son);
+    const saglami = async (adim: number): Promise<bigint> => oncekiSayilan(db, id, adim, 'saglam', 0n);
+    const kabul = kabuller.filter((k) => adimlar.get(k.kaliteIsEmriId)?.uretimEmriId === id);
+    const okunanSaglam = async (): Promise<bigint> => {
+      let toplami = son === undefined ? 0n : await saglami(son);
+      for (const k of kabul) toplami += await saglami(k.kaliteIsEmriId);
+      return toplami;
+    };
+    const saglam = id === d.uretimEmriId && d.onceki !== undefined ? d.onceki : await okunanSaglam();
     const eldeki = binde(x?.eldeki ?? '0') - topla((f) => f.tur === 'sayim');
     const digerFire = enAz(topla((f) => f.tur !== 'sayim'), art(eldeki - art(saglam - girisler)));
     const elle = enAz(digerFire, topla((f) => f.tur === 'elle'));
@@ -71,7 +78,7 @@ export async function donenHavuzu(db: Db, d: Pick<DonenSayimi, 'malzemeId' | 'ur
       id, ustleri: aile.ustleri(id), katildigi: katildigi.get(id)?.emirId ?? null, eldeki: eldeki - digerFire, usttenAlinan: binde(x?.usttenAlinan ?? '0'),
       sayilan: art((sonda > gecen ? sonda : gecen) - girisler),
     });
-    okunan.push({ id, sonIsEmriId: son ?? null, saglam });
+    okunan.push({ id, sonIsEmriId: son ?? kabul[0]?.hataliIsEmriId ?? null, saglam, dondu: x?.dondu ?? false });
   }
   return { sayilmamis: sayilmamisDonen(d.uretimEmriId, paylar), aile, uyeler: okunan, fireler };
 }

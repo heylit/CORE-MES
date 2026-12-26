@@ -127,7 +127,9 @@ export async function donenHurdayiDus(db: Db, h: DonenHurdasi, miktar: bigint, a
     }
   };
   const benim: number[] = [];
-  for (const adiyla of [emirler, ...ustler.map((u) => [u])]) {
+  // 5268: üst işin paylaşılmamış parçasını kardeş kendi adıyla taşımış olabilir; başka yerde kalmadıysa oradan düşer.
+  const ortaklar = havuz.uyeler.filter((u) => !u.dondu && !soy.includes(u.id)).map((u) => u.id);
+  for (const adiyla of [emirler, ...ustler.map((u) => [u]), ortaklar]) {
     benim.push(...adiyla);
     if (kalan > 0n) await istasyondan(h.konumId, benim);
     if (kalan > 0n) for (const b of await kabuldekiDonenler(db, d, adiyla, soy)) await dus(b, enAz(kalan, art(binde(b.miktar) - binde(b.ayrilan)), b.pay));
