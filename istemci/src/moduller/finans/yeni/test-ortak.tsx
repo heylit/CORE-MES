@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { configure, render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
@@ -10,6 +10,9 @@ import type { FinansHamVerisi } from './donustur.ts';
 import { rotalar } from '../rotalar.tsx';
 import { ornekHamVeri } from './ornek-ham-veri.ts';
 import { LISTELER } from './veri.ts';
+
+// İlk çizim bütün finans hesabını koşar: yüklü makinede varsayılan bir saniyelik beklemeyi aşar, test ekran doğruyken düşer.
+configure({ asyncUtilTimeout: 5_000 });
 
 // Yeni finans ekranı testlerinin ortak kurulumu (F1-F4 de kullanır). Kullanıcılar uydurmadır.
 const kisi = (id: number, islemler: string[]): Kullanici => ({ id, ad: `Deneme ${id}`, islemler: islemler as Kullanici['islemler'] });
@@ -60,6 +63,7 @@ export function sunucuKur(kullanici: Kullanici, yazmalar: Record<string, (govde:
       if (satirlar) return json(200, { satirlar, toplam: satirlar.length, sayfaBoyu: 200 });
       if (yol === '/finans/ayar') return json(200, { ayar: ham.ayar });
       if (yol === '/finans/amortisman') return json(200, { aylar: ham.amortisman });
+      if (yol === '/finans/gecerli-butce') return json(200, ham.butce);
       if (yol === '/finans/kur-ozeti') return json(200, ham.kurOzeti);
       // 2238: kur çifti ve oran matrisi (değerler uydurmadır).
       if (yol === '/finans/kur-ciftleri') return json(200, { satirlar: ORNEK_KUR_CIFTLERI, toplam: ORNEK_KUR_CIFTLERI.length, sayfaBoyu: 200 });

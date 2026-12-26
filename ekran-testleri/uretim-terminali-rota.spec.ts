@@ -52,7 +52,7 @@ async function kur(page: Page): Promise<void> {
   await page.route('**/api/uretim-emirleri/9902/is-emirleri/*/ders-seridi', (r) => r.fulfill({ json: { malzemeNo: null, bilgiSayisi: 0, uygulanmali: [], onaylayabilir: true } }));
 }
 
-// 4637 F: geniş düzende rota satırı ve sıra şeridi yok; iş kartında Op altındaki "Rota 4/9" işareti Rota penceresini açar.
+// 4637 F: geniş düzende rota satırı ve sıra şeridi yok; alttaki Rota sekmesi Rota penceresini açar.
 // Sayfa yatay taşmaz. Malzeme görünümünde Giren tüpü Elde malzemenin yettiği adedi yazar (3986 a, 4564: 9 adetlik, kalan 10 adet).
 const GIREN = /^Giren: elde 9 \(1 eksik\)/;
 const ayri = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x + a.width <= b.x + 1 || a.y + a.height <= b.y + 1;
@@ -67,8 +67,8 @@ async function tuplerAyri(page: Page): Promise<void> {
 async function genisPanel(page: Page, proje: string): Promise<void> {
   await expect(page.getByRole('region', { name: 'Rota', exact: true })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
-  const isaret = page.locator('.tc-ay1-isaret', { hasText: /^Rota 4\/9/ });
-  await expect(isaret).toBeVisible();
+  const isaret = page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Rota/ });
+  await expect(page.locator('.tc-ie-bant')).toContainText('adım 6/9');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
   if (klasor) await page.screenshot({ path: `${klasor}/rota-${proje}.png` });
@@ -82,15 +82,15 @@ async function genisPanel(page: Page, proje: string): Promise<void> {
 
 test.describe('rota şeridi elle kayar', () => {
   test.use({ hesap: 'ornek.operator1' });
-  test('9 adımda: genişte iş kartında Rota 4/9 işareti; darda adım sırası kartta; sayfa taşmaz', async ({ page, ag, ac }, bilgi) => {
+  test('9 adımda: adım sırası iş bandında, genişte Rota sekmesi adımları açar; sayfa taşmaz', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await panelKapali(page);
     await ac('/uretim-terminali');
-    await expect(page.locator('.tc-ik')).toContainText(/Rota 4\/9|adım 6\/9/, { timeout: 15_000 });
-    // 4637 F: geniş düzende rota iş kartındaki işarettir.
+    await expect(page.locator('.tc-ie-bant')).toContainText('Op 60', { timeout: 15_000 });
+    // 4637 F: geniş düzende rota alttaki Rota sekmesindedir.
     if (bilgi.project.name === 'g1280') { await genisPanel(page, bilgi.project.name); expect(ag.hatalar).toEqual([]); return; }
     // 4870: telefonda ve dik tablette kart yalnız adımın sırasını yazar (dört adım bitti, ekrandaki altıncı); adım kartları operasyon satırından açılır.
-    await expect(page.locator('.tc-ik')).toContainText('adım 6/9');
+    await expect(page.locator('.tc-ie-bant')).toContainText('adım 6/9');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'İş ve makine çarkı' })).toHaveCount(0);
@@ -104,7 +104,7 @@ test.describe('rota şeridi elle kayar', () => {
   test('Talimatlar: üç grup, açık olan işin durumundan; zorunlu eksik Başlat altında yazar; sayfa taşmaz', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
-    await expect(page.locator('.tc-ik')).toContainText(/Rota 4\/9|adım 6\/9/, { timeout: 15_000 });
+    await expect(page.locator('.tc-ie-bant')).toContainText('Op 60', { timeout: 15_000 });
     await isAdimi(page, 'hazirlik').click();
     const once = page.getByRole('button', { name: /^Başlamadan önce/ });
     await expect(once).toBeVisible();

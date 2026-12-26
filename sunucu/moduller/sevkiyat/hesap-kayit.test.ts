@@ -92,8 +92,8 @@ test('SV-HESAP: yoğunluk profili gün tipine ve saate göre', () => {
   ]);
 });
 
-test('SV-HESAP: saat metni; gün sonuna yuvarlanan dakika 00:00 olur', () => {
-  assert.deepEqual([saatMetni(585), saatMetni(1439.6), saatMetni(0)], ['09:45', '00:00', '00:00']);
+test('SV-HESAP: saat metni; gün sonuna yuvarlanan dakika ertesi günün 00:00\'ıdır', () => {
+  assert.deepEqual([saatMetni(585), saatMetni(1439.6), saatMetni(0)], ['09:45', '00:00 (+1 gün)', '00:00']);
 });
 
 test('SV-HESAP: sokak bağlantısı 18 km/sa, en çok 15 dakika', () => {

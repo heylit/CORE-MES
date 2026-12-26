@@ -20,7 +20,7 @@ import { baskasininKayitSayisi } from './bekleyen-kayit';
 import { bekleyenKararla, diskKopyasi, diskteDurur, kararKuyrukta, karariAyir, kayitsizKarar, kuyrukGonderilir, silinecekler, suresiGecti, SURESI_GECTI_ILETISI, type KararliOge, type Silinme } from './kuyruk';
 import { bekleyenKayitlar, cozulmusEskidi, gecikmeliRet, KAYIT_SONUCU_OLAYI, kararBekler, kararBekleyenKayitMi, KUYRUK_BITTI_OLAYI, logRetleri, SAYIM_YENIDEN_YAZILDI_OLAYI, type BekleyenKayit, type KuyrukReddi } from './biten-is';
 import { oturumKisisi } from './oturum-kisisi';
-import { ORTAK_CIHAZDA_KALAN_DEPOLAR, anahtarKalir, bekleyenKuyrukVar, yerelVeriyiTemizle, type KuyrukOgesi } from './yerel-temizlik';
+import { ORTAK_CIHAZDA_KALAN_DEPOLAR, anahtarKalir, bekleyenKuyrukVar, oturumIziniSil, yerelVeriyiTemizle, type KuyrukOgesi } from './yerel-temizlik';
 import { anilanOzetler, silinecekDosyalar } from './dosya-temizligi';
 import type { DepodakiDosya } from './dosya-temizligi';
 /* Belgeler bu katmanda biçimden bağımsız taşınır (IndexedDB ↔ sunucu); alan tipleri @shared/model'dedir.
@@ -168,6 +168,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   async function cikisTemizligi(): Promise<void> {
     if (!SRV.on) return;
     if (useMem) bellegiTemizle();
+    oturumIziniSil();
     try { await yerelVeriyiTemizle(localStorage, typeof indexedDB === 'undefined' ? undefined : indexedDB, cihazKipi === 'ortak' ? ORTAK_CIHAZDA_KALAN_DEPOLAR : undefined); } catch (e: any) { console.warn('yerel veri temizlenemedi', e); }
   }
   // Bellek kipinde de çıkan kişinin verisi aynı sekmede sonraki kişiye kalmaz; gönderilmemiş kuyruk ve belgesi kalır.
@@ -322,8 +323,8 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: ret })); } catch (x) {}
   }
   const kuyrukDegisti = (): void => { try { window.dispatchEvent(new CustomEvent(KUYRUK_BITTI_OLAYI, { detail: { kesin: 0, karar: 0 } })); } catch (x) {} };
-  // Çağrı iletisi üretim kaydı değildir: karar beklemez, düşer; terminal gönderilemediğini iletinin yanında yazar.
-  const cagriIletisiOgesi = (it: OutboxItem): it is Extract<OutboxItem, { op: 'log' }> => it.op === 'log' && it.kind === 'calls' && it.row.phase === 'msg';
+  // Çağrı iletisi ve üstlenmesi üretim kaydı değildir: karar beklemez, düşer; ekran gönderilemediğini iletinin ya da çağrının yanında gösterir.
+  const cagriIletisiOgesi = (it: OutboxItem): it is Extract<OutboxItem, { op: 'log' }> => it.op === 'log' && it.kind === 'calls' && (it.row.phase === 'msg' || it.row.phase === 'ack');
   let flushing = false;
   async function flush() {
     if (!SRV.on || flushing || !session) return; flushing = true;
@@ -463,8 +464,11 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     const v = await aynaCoz(s, await L.get(s, k));
     return s === 'results' ? bekleyenKararla(v, (await L.all('outbox')) as KararliOge[], k) : v;
   }
-  async function aynadanHepsi(s: string): Promise<Doc[]> { const out: Doc[] = []; for (const v of await L.all(s)) out.push(await aynaCoz(s, v)); return out; }
+  // Cihaz kopyasından gelen liste, sunucuya ulaşılamadığında bile hata vermez; ekran onu sunucunun cevabından bununla ayırır.
+  const aynadanGelen = new WeakSet<Doc[]>();
+  async function aynadanHepsi(s: string): Promise<Doc[]> { const out: Doc[] = []; for (const v of await L.all(s)) out.push(await aynaCoz(s, v)); aynadanGelen.add(out); return out; }
   const DB = {
+    aynadanMi: (liste: Doc[]): boolean => aynadanGelen.has(liste),
     async all(s: string): Promise<Doc[]> {
       if (okunmaz(s)) return [];
       if (!remoteOk(s)) return aynadanHepsi(s);

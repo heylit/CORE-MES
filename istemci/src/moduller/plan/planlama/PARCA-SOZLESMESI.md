@@ -14,7 +14,10 @@ Seridin sirasi, basligi ve simgesi ikinci menunun Planlama grubundan gelir (`ONE
 | P5 | ufuk/ | `YillikPlan`, `Ufuk` | yillik, ufuk | tc-pyu- |
 | P6 | sevkiyat/ | `Sevkiyat` | sevkiyat | tc-pyv- |
 | P7 | kokpit/ | `Kokpit` | kokpit | tc-pyq- |
-| P8 | ayarlar/ | `PlanlamaAyarlari` | ayarlar | tc-pya- |
+| P8 | ayarlar/ | `AyarlarVeRaporlar` | ayarlar | tc-pya-, tc-ypa- |
+
+Maliyet, Genel gider, Raporlar, Gecmis ve Plan verisi ayri menu maddesi degildir: hepsi `/plan/ayarlar?yer=<anahtar>` altindadir
+(`ayarlar/yerler.ts`); ad ve yetki menu verisinden, grup ve aciklama oradan gelir. Eski adresler `gorunumler.ts`'te yeni yere yonlenir.
 
 P1'in ic sayfalari (`motor/`, `ic/`) kendi oneklerini kullanir (tc-pym-, tc-pyi-, tc-pyh-, tc-pyo-, tc-pyt- tahta kartlari, tc-pyr- tezgah sirasi); P2-P6 oneki
 yalniz kendi klasorunun css'inde ve iskelette yazilir: butun planlama css'i ayni sayfada yuklu kalir, baska parcanin onekiyle yazilan kural o

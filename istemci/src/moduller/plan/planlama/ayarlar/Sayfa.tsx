@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import type { MotorAyarlariCevabi, PlanSistemAyarlariCevabi, PlanSistemAyariSatiri } from '#paylasilan/sozlesme/plan.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { EtkiBolumu, useEtki } from '../kokpit/etki.tsx';
@@ -11,7 +11,7 @@ import {
   GENEL_KISITLAR, KAYNAK_KISITLARI, alanAnahtari, alanDegeri, alanYaz, ayarTaslagi, farklar, kaynakAdi, kaynakSecimi, kipYaz, kisitYaz, panelKisitAdi, sayiOku, type AyarAlani, type AyarTaslagi,
 } from './alanlar.ts';
 import {
-  BOLUMLER, BOLUM_KAPILARI, acikKisitOzeti, bedelKontrolSatirlari, bedelSatirlari, bolumAlanlari, bolumBasligi, bolumFarklari, bolumOku, calismaSatirlari, motorSatirlari,
+  BOLUM_KAPILARI, acikKisitOzeti, bedelKontrolSatirlari, bedelSatirlari, bolumAlanlari, bolumBasligi, bolumYolu, calismaSatirlari, motorSatirlari,
   sistemSatirlari, suz, zamanYazisi, type BedelSatiri, type BolumAnahtari, type CalismaBolumu, type KontrolSatiri, type KontrolSuzgeci,
 } from './bolumler.ts';
 import { useOku } from './kullan-oku.ts';
@@ -20,32 +20,28 @@ import { MotorBolumu } from './MotorBolumu.tsx';
 import { SistemBolumu } from './SistemBolumu.tsx';
 import './ayarlar.css';
 
-// Planlama ayarları (3561): planın nasıl kurulduğunu belirleyen her ayar tek sayfada: değiştir (etkisini görerek) ve kontrol et (geçerli değer, kaynak,
-// son değiştiren, taslakta fark). Yerleşim Ana ve ayrıntı (3558 b): solda gruplar, sağda seçili bölüm; telefonda iki adım (liste, ayrıntı) ve adres
-// tarayıcı geri tuşuyla bağlıdır (?bolum=). Çalışma ayarları kişinin taslağına yazılır, motor ve sistem ayarı kendi kaydına.
-// Kokpit'in Araçlar > Ayarlar maddesi bu sayfayı açar; yön seçici Kokpit'te kalır.
+// Planlama ayarları (3561): planın nasıl kurulduğunu belirleyen ayarların bölümleri; Ayarlar ve raporlar'ın yerleridir (`?yer=`). Değiştir
+// (etkisini görerek) ve kontrol et (geçerli değer, kaynak, son değiştiren, taslakta fark). Çalışma ayarları kişinin taslağına yazılır, motor
+// ve sistem ayarı kendi kaydına. Kokpit'in Araçlar > Ayarlar maddesi sayfayı açar; yön seçici Kokpit'te kalır.
 
 // Taslak varken gösterilen çalışma taslağın görünümüdür (Kokpit ile aynı); yoksa ortak çalışma. Yazamayan taslak açmaz.
-export function PlanlamaAyarlari(o: PlanlamaEkranOzellikleri) {
-  return o.calisma === null ? <AyarlarGovdesi o={o} ortak={null} c={null} taslak={null} /> : <Taslakli o={o} ortak={o.calisma} />;
+export function PlanlamaAyarlari({ bolum, ...o }: PlanlamaEkranOzellikleri & { bolum: BolumAnahtari }) {
+  return o.calisma === null ? <AyarlarGovdesi o={o} bolum={bolum} ortak={null} c={null} taslak={null} /> : <Taslakli o={o} bolum={bolum} ortak={o.calisma} />;
 }
 
-function Taslakli({ o, ortak }: { o: PlanlamaEkranOzellikleri; ortak: PlanlamaCalismasi }) {
+function Taslakli({ o, bolum, ortak }: { o: PlanlamaEkranOzellikleri; bolum: BolumAnahtari; ortak: PlanlamaCalismasi }) {
   const { bildir } = useBildirim();
   const yazabilir = o.yetki.planYaz && o.komut !== null;
   const tk = useTaslak(yazabilir, (ileti) => { bildir('hata', ileti); });
   const ham = tk.cevap?.taslak ? tk.cevap.calisma : null;
   const gorunum = useMemo(() => (ham === null ? null : calismaOku(ham)), [ham]) ?? ortak;
-  return <AyarlarGovdesi o={o} ortak={ortak} c={gorunum} taslak={yazabilir ? tk : null} />;
+  return <AyarlarGovdesi o={o} bolum={bolum} ortak={ortak} c={gorunum} taslak={yazabilir ? tk : null} />;
 }
 
 const BEDEL_OKUYAN = ['plan.yaz', 'finans.maliyet-oku', 'plan.bedel-ayari'] as const;
 type Bedel = Parameters<typeof bedelSatirlari>[0];
 
-export function AyarlarGovdesi({ o, ortak, c, taslak }: { o: PlanlamaEkranOzellikleri; ortak: PlanlamaCalismasi | null; c: PlanlamaCalismasi | null; taslak: TaslakYazici | null }) {
-  const [sorgu] = useSearchParams();
-  const bolumParam = sorgu.get('bolum');
-  const bolum = bolumOku(bolumParam);
+export function AyarlarGovdesi({ o, bolum, ortak, c, taslak }: { o: PlanlamaEkranOzellikleri; bolum: BolumAnahtari; ortak: PlanlamaCalismasi | null; c: PlanlamaCalismasi | null; taslak: TaslakYazici | null }) {
   const { islemVar } = o.yetki;
 
   const motor = useOku<MotorAyarlariCevabi>('/plan/motor-ayarlari', true, 'Motor ayarı okunamadı.');
@@ -58,81 +54,54 @@ export function AyarlarGovdesi({ o, ortak, c, taslak }: { o: PlanlamaEkranOzelli
     ...(bedel.okuma.durum === 'tamam' ? bedelKontrolSatirlari(bedelSatirlari(bedel.okuma.veri)) : []),
     ...(sistem.okuma.durum === 'tamam' ? sistemSatirlari(sistem.okuma.veri.ayarlar) : []),
   ], [ortak, c, motor.okuma, bedel.okuma, sistem.okuma]);
-  const rozetler = useMemo(() => bolumFarklari(satirlar), [satirlar]);
+  const farkli = satirlar.filter((s) => s.taslakta !== null); const taslakFarki = farkli.length; const bolumFarki = farkli.filter((s) => s.bolum === bolum).length;
   const kisitOzeti = ortak !== null && c !== null ? acikKisitOzeti(ortak, c) : null;
   const motorVeri = motor.okuma.durum === 'tamam' ? motor.okuma.veri : null;
   const sistemVeri = sistem.okuma.durum === 'tamam' ? sistem.okuma.veri : null;
   const motorSurumu = motorVeri === null ? null : motorVeri.guncel;
 
-  const adim = bolumParam === null ? 'liste' : 'ayrinti';
-  // Telefonda grup değişince bakılan öğe DOM'dan kalkar: odak yeni ayrıntı başlığına, listeye dönüşte seçili gruba gider.
-  const kap = useRef<HTMLDivElement>(null);
-  const ilk = useRef(true);
-  const sonGrup = useRef<string | null>(bolumParam);
-  useEffect(() => {
-    const onceki = sonGrup.current;
-    if (bolumParam !== null) sonGrup.current = bolumParam;
-    if (ilk.current) { ilk.current = false; return; }
-    const hedef = bolumParam === null ? kap.current?.querySelector<HTMLElement>(`.tc-pya-liste a[href$="?bolum=${onceki ?? 'kontrol'}"]`) : kap.current?.querySelector<HTMLElement>('.tc-pya-ayrinti h3');
-    hedef?.focus();
-  }, [bolumParam]);
   const calismaYok = ortak === null || c === null;
   return (
-    <div className="tc-pya" data-adim={adim} data-bolum={bolum} ref={kap}>
-      <header className="tc-pya-ust">
-        <h2><Simge ad="gear" boyut="k" /> Planlama ayarları</h2>
-        <p>Planın nasıl kurulduğunu belirleyen ayarlar; değiştirilen ayar önce etkisiyle gösterilir.</p>
-      </header>
-      {rozetler.kontrol > 0 && (
+    <div className="tc-pya" data-bolum={bolum}>
+      {taslakFarki > 0 && (
         <p className="tc-pya-serit" role="status">
-          <Simge ad="edit" boyut="k" /> <span>Taslakta {rozetler.kontrol} ayar farkı</span> <Link to="/plan">Kokpit&apos;te gör</Link>
+          <Simge ad="edit" boyut="k" /> <span>Taslakta {taslakFarki} ayar farkı{bolumFarki > 0 && bolum !== 'kontrol' ? `, ${String(bolumFarki)} tanesi burada` : ''}</span>
+          {bolum !== 'kontrol' && <Link to={bolumYolu('kontrol')}>Hepsini gör</Link>} <Link to="/plan">Kokpit&apos;te gör</Link>
         </p>
       )}
-      <section className="tc-pya-ozet" aria-label="Kontrol özeti">
-        {!calismaYok && <span><b>{rozetler.kontrol}</b> taslakta fark</span>}
+      {bolum === 'kontrol' && <section className="tc-pya-ozet" aria-label="Kontrol özeti">
+        {!calismaYok && <span><b>{taslakFarki}</b> taslakta fark</span>}
         {motorSurumu !== null && <span>Motor <b>{motorSurumu.surumId === null ? 'varsayılan' : `v${String(motorSurumu.surumId)}`}</b>{motorSurumu.zaman !== null && ` ${zamanYazisi(motorSurumu.zaman)}`}</span>}
         {kisitOzeti !== null && <span><b>{kisitOzeti.acik} / {kisitOzeti.toplam}</b> kısıt açık{kisitOzeti.taslakta !== null && ` (taslakta ${String(kisitOzeti.taslakta)})`}</span>}
         <small>Sayılar kayıtlı değerdir; taslak ayrı yazılır.</small>
-      </section>
-      <div className="tc-pya-ana">
-        <Gruplar bolum={bolum} rozetler={rozetler} />
-        <div className="tc-pya-ayrinti">
-          <Link className="tc-pya-geri" to="?"><Simge ad="chev-left" boyut="k" /> Gruplar</Link>
-          {bolum === 'kontrol' && <KontrolTablosu calismaYok={calismaYok} satirlar={satirlar} bekliyor={motor.okuma.durum === 'bekliyor' || sistem.okuma.durum === 'bekliyor'} hatalar={[motor.okuma, sistem.okuma].flatMap((x) => (x.durum === 'hata' ? [x.ileti] : []))} />}
-          {(bolum === 'zaman' || bolum === 'tampon' || bolum === 'kisitlar') && (
-            ortak === null || c === null
-              ? <section className="tc-pya-bolum"><h3 tabIndex={-1}>{bolumBasligi(bolum)}</h3><DurumKutusu durum="bos" mesaj="Planlama çalışması henüz açılmadı; bu ayarlar çalışmada durur." /></section>
-              : <CalismaFormu key={bolum} bolum={bolum} c={c} taslak={taslak} yazabilir={o.yetki.planYaz && taslak !== null} satirlar={satirlar} />
-          )}
-          {bolum === 'motor' && (
-            <section className="tc-pya-bolum">
-              <Baslik b="motor" />
-              {!islemVar(BOLUM_KAPILARI.motor.islem) && <KapiSatiri b="motor" />}
-              {motorVeri !== null
-                ? <MotorBolumu g={motorVeri.guncel} yazabilir={islemVar(BOLUM_KAPILARI.motor.islem)} kaydedildi={(g) => { motor.koy({ ...motorVeri, guncel: g }); o.yenile(); }} />
-                : <OkumaDurumu okuma={motor.okuma} yenile={motor.yenile} />}
-            </section>
-          )}
-          {bolum === 'oncelik' && <OncelikBolumu okuma={bedel.okuma} okuyabilir={BEDEL_OKUYAN.some(islemVar)} yazabilir={islemVar(BOLUM_KAPILARI.oncelik.islem)} yenile={bedel.yenile} />}
-          {bolum === 'sistem' && (
-            <section className="tc-pya-bolum">
-              <Baslik b="sistem" />
-              {sistemVeri !== null
-                ? <SistemBolumu satirlar={sistemVeri.ayarlar} islemVar={islemVar} yenile={sistem.yenile}
-                  degisti={(s: PlanSistemAyariSatiri) => { sistem.koy({ ayarlar: sistemVeri.ayarlar.map((x) => (x.ayar.anahtar === s.ayar.anahtar ? s : x)) }); }} />
-                : <OkumaDurumu okuma={sistem.okuma} yenile={sistem.yenile} />}
-            </section>
-          )}
-        </div>
-      </div>
+      </section>}
+      {bolum === 'kontrol' && <KontrolTablosu calismaYok={calismaYok} satirlar={satirlar} bekliyor={motor.okuma.durum === 'bekliyor' || sistem.okuma.durum === 'bekliyor'} hatalar={[motor.okuma, sistem.okuma].flatMap((x) => (x.durum === 'hata' ? [x.ileti] : []))} />}
+      {(bolum === 'zaman' || bolum === 'tampon' || bolum === 'kisitlar') && (
+        ortak === null || c === null
+          ? <section className="tc-pya-bolum"><DurumKutusu durum="bos" mesaj="Planlama çalışması henüz açılmadı; bu ayarlar çalışmada durur." /></section>
+          : <CalismaFormu key={bolum} bolum={bolum} c={c} taslak={taslak} yazabilir={o.yetki.planYaz && taslak !== null} satirlar={satirlar} />
+      )}
+      {bolum === 'motor' && (
+        <section className="tc-pya-bolum">
+          {!islemVar(BOLUM_KAPILARI.motor.islem) && <KapiSatiri b="motor" />}
+          {motorVeri !== null
+            ? <MotorBolumu g={motorVeri.guncel} yazabilir={islemVar(BOLUM_KAPILARI.motor.islem)} kaydedildi={(g) => { motor.koy({ ...motorVeri, guncel: g }); o.yenile(); }} />
+            : <OkumaDurumu okuma={motor.okuma} yenile={motor.yenile} />}
+        </section>
+      )}
+      {bolum === 'oncelik' && <OncelikBolumu okuma={bedel.okuma} okuyabilir={BEDEL_OKUYAN.some(islemVar)} yazabilir={islemVar(BOLUM_KAPILARI.oncelik.islem)} yenile={bedel.yenile} />}
+      {bolum === 'sistem' && (
+        <section className="tc-pya-bolum">
+          {sistemVeri !== null
+            ? <SistemBolumu satirlar={sistemVeri.ayarlar} islemVar={islemVar} yenile={sistem.yenile}
+              degisti={(s: PlanSistemAyariSatiri) => { sistem.koy({ ayarlar: sistemVeri.ayarlar.map((x) => (x.ayar.anahtar === s.ayar.anahtar ? s : x)) }); }} />
+            : <OkumaDurumu okuma={sistem.okuma} yenile={sistem.yenile} />}
+        </section>
+      )}
     </div>
   );
 }
 
-function Baslik({ b }: { b: BolumAnahtari }) {
-  const bl = BOLUMLER.find((x) => x.anahtar === b)!;
-  return <h3 tabIndex={-1}><Simge ad={bl.simge} boyut="k" /> {bl.baslik}</h3>;
-}
 const KapiSatiri = ({ b }: { b: 'motor' | 'oncelik' | CalismaBolumu }) => <p className="tc-pya-kilit"><Simge ad="lock" boyut="k" /> Bu bölümü {BOLUM_KAPILARI[b].kim} değiştirir; değerler salt okunur.</p>;
 
 function OkumaDurumu({ okuma, yenile }: { okuma: { durum: string; ileti?: string }; yenile: () => void }) {
@@ -140,38 +109,18 @@ function OkumaDurumu({ okuma, yenile }: { okuma: { durum: string; ileti?: string
   return <DurumKutusu durum="yukleniyor" />;
 }
 
-function Gruplar({ bolum, rozetler }: { bolum: BolumAnahtari; rozetler: Record<BolumAnahtari, number> }) {
-  return (
-    <nav className="tc-pya-liste" aria-label="Ayar grupları">
-      <ul>
-        {BOLUMLER.map((b) => (
-          <li key={b.anahtar}>
-            <Link to={`?bolum=${b.anahtar}`} aria-current={b.anahtar === bolum ? 'page' : undefined}>
-              <Simge ad={b.simge} boyut="k" />
-              <span>{b.baslik}</span>
-              {rozetler[b.anahtar] > 0 && b.anahtar !== 'kontrol' && <small className="tc-pya-rozet">{rozetler[b.anahtar]} taslakta</small>}
-              {rozetler[b.anahtar] > 0 && b.anahtar === 'kontrol' && <small className="tc-pya-rozet">{rozetler[b.anahtar]} fark</small>}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
 // --- Kontrol: geçerli değer, kaynak, son değiştiren, taslakta fark ---
 function KontrolTablosu({ calismaYok, satirlar, bekliyor, hatalar }: { calismaYok: boolean; satirlar: readonly KontrolSatiri[]; bekliyor: boolean; hatalar: readonly string[] }) {
   const [suzgec, setSuzgec] = useState<KontrolSuzgeci>('hepsi');
   const liste = suz(satirlar, suzgec);
   return (
-    <section className="tc-pya-bolum" aria-label="Kontrol">
-      <h3 tabIndex={-1}><Simge ad="list" boyut="k" /> Kontrol: tüm ayarlar</h3>
+    <section className="tc-pya-bolum" aria-label={bolumBasligi('kontrol')}>
       <div className="tc-pya-ciplar" role="group" aria-label="Süzgeç">
         {([['hepsi', 'Hepsi'], ['taslakta', 'Taslakta fark']] as const).map(([k, ad]) => (
           <button key={k} type="button" aria-pressed={suzgec === k} onClick={() => { setSuzgec(k); }}>{ad}</button>
         ))}
       </div>
-      {calismaYok && <p className="tc-pya-not">Planlama çalışması açılmadı: Zaman, Tampon ve Kısıtlar ayarları çalışma açılınca bu tabloda listelenir.</p>}
+      {calismaYok && <p className="tc-pya-not">Planlama çalışması açılmadı: Yön ve zaman, Tampon ve Uyulacak kurallar çalışma açılınca bu tabloda listelenir.</p>}
       {hatalar.map((h) => <p key={h} className="tc-pya-hata" role="alert">{h}</p>)}
       {bekliyor && <DurumKutusu durum="yukleniyor" />}
       {liste.length === 0 ? <p className="tc-pya-not">{suzgec === 'taslakta' ? 'Taslakta bekleyen ayar farkı yok.' : 'Gösterilecek ayar yok.'}</p> : (
@@ -180,7 +129,7 @@ function KontrolTablosu({ calismaYok, satirlar, bekliyor, hatalar }: { calismaYo
           <tbody role="rowgroup">
             {liste.map((s) => (
               <tr key={s.id} role="row" data-fark={s.taslakta !== null ? '' : undefined}>
-                <th role="rowheader" scope="row"><Link to={`?bolum=${s.bolum}`}>{s.ad}</Link></th>
+                <th role="rowheader" scope="row"><Link to={bolumYolu(s.bolum)}>{s.ad}</Link></th>
                 <td role="cell" data-etiket="Geçerli değer">{s.deger}</td>
                 <td role="cell" data-etiket="Taslakta" data-bos={s.taslakta === null ? '' : undefined}>{s.taslakta ?? '—'}</td>
                 <td role="cell" data-etiket="Kaynak">{s.kaynak === 'Çalışma' ? `Çalışma · ${bolumBasligi(s.bolum)}` : s.kaynak}</td>
@@ -267,12 +216,11 @@ function CalismaFormu({ bolum, c, taslak, yazabilir, satirlar }: {
 
   return (
     <section className="tc-pya-bolum" aria-label={bolumBasligi(bolum)}>
-      <Baslik b={bolum} />
       {!yazabilir && <KapiSatiri b={bolum} />}
       <div className="tc-pya-alanlar">{bolumAlanlari(bolum).map(alan)}</div>
       {bolum === 'kisitlar' && (
         <>
-          <h4>Aparat, takım ve ölçü aleti</h4>
+          <h3>Aparat, takım ve ölçü aleti</h3>
           <p className="tc-pya-kaynak-not">Eskiden "kapalı" işaretli aparat ve ölçü aleti Uyarı olarak okunur: plan sınırlamaz, kullanım izlenir. Kapalı yeni seçimdir: plan hiç saymaz.</p>
           <div className="tc-pya-kaynak-satir">
             {KAYNAK_KISITLARI.map((k) => (
@@ -283,7 +231,7 @@ function CalismaFormu({ bolum, c, taslak, yazabilir, satirlar }: {
               </div>
             ))}
           </div>
-          <h4>Açılıp kapanan kısıtlar</h4>
+          <h3>Açılıp kapanan kısıtlar</h3>
           {yazabilir ? (
             <div className="tc-pya-kisitlar">
               {GENEL_KISITLAR.map((k) => (
@@ -327,7 +275,6 @@ function OncelikBolumu({ okuma, okuyabilir, yazabilir, yenile }: {
   const satirlar: BedelSatiri[] = okuma.durum === 'tamam' ? bedelSatirlari(okuma.veri) : [];
   return (
     <section className="tc-pya-bolum">
-      <Baslik b="oncelik" />
       {!yazabilir && <KapiSatiri b="oncelik" />}
       {!okuyabilir ? <p className="tc-pya-not">Öncelik ayarını görmek için planı yazma ya da maliyet görme yetkisi gerekir.</p>
         : okuma.durum === 'tamam' ? (

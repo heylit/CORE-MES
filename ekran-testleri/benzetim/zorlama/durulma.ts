@@ -2,6 +2,7 @@ import type { DenetciVt } from '../denetci/kural.ts';
 import { PARCA_BASI } from './dunya.ts';
 import { durumOku } from './durum.ts';
 import type { Bakiye, Durum, Emir, Is } from './durum.ts';
+import { sayilmadanBiten } from './islemler.ts';
 import type { Istek } from './islemler.ts';
 
 // "Durulunca" kuralları yarım işte meşru olarak tutmaz (Test E2). Dizi bitince yarım kalan iş insanın yapacağı gibi kapatılır: yoldaki teslim
@@ -13,6 +14,8 @@ export interface Durulma {
   aciklananStatuler: Set<number | null>;
   // Bir adımında kendisine gelenden fazla parça işlenmiş ailelerin ana emirleri; operasyon dengesi eksik parça üretilene dek tutmaz.
   erkenEmirler: Set<string>;
+  // Sayılacak parçası dururken bitirilen ana emirler ve sayılmayan adet: parça istasyonda kimsenin olmadan kalır.
+  sayilmayan: Map<string, number>;
   kalan: string[];
 }
 
@@ -83,6 +86,17 @@ export function gonderilecek(d: Durum, b: Bakiye, r: { emirId: number; miktar: n
   return borc > 0 ? Math.min(r.miktar, borc) : r.miktar;
 }
 
+// Sayılmadan bitirilen adet kadar artı açıklanır; her artık payı düşürür, payı aşan söylenir.
+export function artikPayi(sayilmayan: ReadonlyMap<string, number>): (emirNo: string, miktar: number) => boolean {
+  const pay = new Map([...sayilmayan].map(([no, adet]) => [no, adet * PARCA_BASI]));
+  return (emirNo, miktar) => {
+    const kalan = pay.get(emirNo) ?? 0;
+    if (miktar > kalan) return false;
+    pay.set(emirNo, kalan - miktar);
+    return true;
+  };
+}
+
 export async function durul(a: { vt: DenetciVt; yap: Yap; kimlik: (ad: string) => string }): Promise<Durulma> {
   const kalan = new Set<string>();
   for (let tur = 0; tur < TUR_SINIRI; tur += 1) {
@@ -116,7 +130,11 @@ export async function durul(a: { vt: DenetciVt; yap: Yap; kimlik: (ad: string) =
     let ilerledi = false;
     for (const i of isler) {
       const c = await a.yap(i);
-      if (c.kabul) ilerledi = true;
+      if (c.kabul) { ilerledi = true; continue; }
+      // Kaynağında parçası kalmayan teslim alınamaz; ürün kapatılmasını ister. Açık kalsa arkasındaki hiçbir parça yerine gitmezdi.
+      const no = /^\/api\/stok\/teslimler\/(\d+)\/teslim-al$/.exec(i.yol)?.[1];
+      const surum = (i.govde as { surum?: number } | undefined)?.surum;
+      if (no !== undefined && (await a.yap({ ...i, yol: `/api/stok/teslimler/${no}/reddet`, govde: { surum, neden: 'BNZ durulma' } })).kabul) ilerledi = true;
       else kalan.add(`${i.yol.replace(/\d+/g, ':id')}: ${c.ileti}`);
     }
     if (!ilerledi) break;
@@ -133,5 +151,5 @@ export async function durul(a: { vt: DenetciVt; yap: Yap; kimlik: (ad: string) =
     if (ayni.reduce((t, x) => t + x.miktar, 0) < -PARCA_BASI / 1000 || !ayni.some((x) => x.miktar > 0 && x.konumId === b.konumId && kapatabilen(d, b, x) > 0)) aciklanan.add(b.statuId);
   }
   if (d.yoldakiler.length + d.hatalilar.length + d.sayimFarklari.length > 0) kalan.add('kapanmayan teslim, karar ya da sayım farkı kaldı');
-  return { aciklananStatuler: aciklanan, erkenEmirler: new Set(erken.map((x) => x.emir)), kalan: [...kalan] };
+  return { aciklananStatuler: aciklanan, erkenEmirler: new Set(erken.map((x) => x.emir)), sayilmayan: sayilmadanBiten(d), kalan: [...kalan] };
 }

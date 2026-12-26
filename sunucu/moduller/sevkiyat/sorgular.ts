@@ -287,6 +287,18 @@ export async function isleriBaskaTaslaklardanCikar(db: Db, planId: number): Prom
     [planId],
   );
 }
+// Başka günün aracına verilen işler önce eski gününün taslağından havuza alınır ki yeni günün listesine girsin.
+export async function isleriBaskaGundenAl(db: Db, planId: number, isIdleri: readonly number[]): Promise<void> {
+  await db.sorgu(
+    `WITH silinen AS (
+       DELETE FROM sevkiyat_plan_duragi d USING sevkiyat_plani p
+        WHERE d.plan_id = p.id AND p.id <> $1 AND p.onaylandi IS NULL AND d.is_id = ANY($2::int[])
+       RETURNING d.plan_id)
+     UPDATE sevkiyat_plani SET surum = surum + 1 WHERE id IN (SELECT plan_id FROM silinen)`,
+    [planId, isIdleri],
+  );
+  await planlananlariEsitle(db);
+}
 // Taslak plandaki iş "planlandı" olur ve planın gününe taşınır; hiçbir taslakta kalmayan planlanmış iş havuza döner.
 export async function planlananlariEsitle(db: Db, plan?: { id: number; tarih: string }): Promise<void> {
   if (plan) {
@@ -302,6 +314,10 @@ export async function planlananlariEsitle(db: Db, plan?: { id: number; tarih: st
       WHERE i.durum = 'planlandi' AND NOT EXISTS (
         SELECT 1 FROM sevkiyat_plan_duragi d JOIN sevkiyat_plani p ON p.id = d.plan_id WHERE d.is_id = i.id AND p.onaylandi IS NULL)`,
   );
+}
+// İleri tarihli havuz işi verildiği aracın gününe çekilir; istenen günü değişmez.
+export async function havuzIsleriniGuneCek(db: Db, isIdleri: readonly number[], tarih: string): Promise<void> {
+  await db.sorgu("UPDATE sevkiyat_isi SET tarih = $2, surum = surum + 1 WHERE id = ANY($1::int[]) AND durum = 'havuzda' AND tarih > $2", [isIdleri, tarih]);
 }
 // Onayla plandaki işler yola çıkar; onay kalkınca yeniden planlanmış olur.
 // Durumu değişen işler döner.
@@ -389,6 +405,19 @@ export function planDuraklari(db: Db, planId: number): Promise<PlanDuragiSatiri[
             (extract(epoch FROM tahmini_ayrilis - tarih::timestamptz) / 60)::float8 AS "tahminiAyrilis"
        FROM sevkiyat_plan_duragi WHERE plan_id = $1 ORDER BY arac_id, sira`,
     [planId],
+  );
+}
+
+// Son yedi günün onaylı seferlerinde sonucu girilmemiş son durak: ayrılışı bu günün başından dakikadır, gece yarısından önceyse eksi. Yalnız uyarı içindir.
+export interface AcikSeferSatiri { aracId: number; tarih: string; noktaId: number; ayrilis: number }
+export function acikSeferler(db: Db, tarih: string): Promise<AcikSeferSatiri[]> {
+  return db.sorgu(
+    `SELECT DISTINCT ON (d.arac_id, d.plan_id) d.arac_id AS "aracId", d.tarih::text AS tarih, CASE WHEN d.alis THEN i.alis_noktasi_id ELSE i.birakis_noktasi_id END AS "noktaId",
+            (extract(epoch FROM d.tahmini_ayrilis - $1::date::timestamptz) / 60)::float8 AS ayrilis
+       FROM sevkiyat_plan_duragi d JOIN sevkiyat_plani p ON p.id = d.plan_id JOIN sevkiyat_isi i ON i.id = d.is_id
+      WHERE p.onaylandi IS NOT NULL AND p.tarih BETWEEN $1::date - 7 AND $1::date - 1 AND d.sonuc IS NULL AND d.tahmini_ayrilis IS NOT NULL
+      ORDER BY d.arac_id, d.plan_id, d.tahmini_ayrilis DESC`,
+    [tarih],
   );
 }
 
@@ -946,14 +975,55 @@ const KALEM_KAYNAKLARI = `sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id =
 const EMIRSIZ_DONUS = "(b.elle_turu IS NOT DISTINCT FROM 'fason' AND b.yon = 'gelis')";
 const IS_BITISI = `CASE WHEN i.durum = 'tamamlandi' AND NOT ${EMIRSIZ_DONUS} THEN i.durum_zamani END`;
 // Açık kalemler ve aralıkta biten kalemler (depo yaptı ya da eski akışta iş tamamlandı); gün tesis gününe göre.
-export function tumIsKalemleri(db: Db, aralik: { baslangic: string; bitis: string }): Promise<KalemSatiri[]> {
+// teslimsiz: depodan çıkmış ama teslimi yazılmamış (yolda, havuza dönmüş ya da yeniden araca verilmiş) kalem, çıkış günü aralık dışında kalsa da gelir.
+export function tumIsKalemleri(db: Db, aralik: { baslangic: string; bitis: string }, teslimsiz = false): Promise<KalemSatiri[]> {
   return db.sorgu<KalemSatiri>(
     `SELECT ${KALEM_ALANLARI} FROM ${KALEM_KAYNAKLARI}
       WHERE b.kaldirildi IS NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)
         AND (COALESCE(b.depo_zamani, ${IS_BITISI}) IS NULL
-          OR (COALESCE(b.depo_zamani, i.durum_zamani) AT TIME ZONE 'Europe/Istanbul')::date BETWEEN $1::date AND $2::date)
+          OR (COALESCE(b.depo_zamani, i.durum_zamani) AT TIME ZONE 'Europe/Istanbul')::date BETWEEN $1::date AND $2::date
+          OR ($3::boolean AND b.yon = 'gidis' AND i.durum <> 'tamamlandi'))
       ORDER BY b.id`,
-    [aralik.baslangic, aralik.bitis],
+    [aralik.baslangic, aralik.bitis, teslimsiz],
+  );
+}
+// 5104: işlerin tablodaki ayrıntısı. Araç, işin son planındaki duraktır; yapılamadı yazılmış durak geçmiştir, iş o araçta değildir.
+// Durak numarası ardışık aynı nokta ve yönü tek durak sayar (alış ile bırakış ayrıdır), fabrikaya ara dönüşü saymaz (gün planındaki sayım).
+export interface IsAyrintisiSatiri {
+  id: number; belgeNo: string | null; kilogram: string | null; palet: number | null; paletOrtak: boolean; enErken: string | null; enGec: string | null;
+  noktaId: number | null; yapilamadiSayisi: number; sonNot: string | null;
+  aracId: number | null; aracAd: string | null; plaka: string | null; sira: number | null; onayli: boolean | null;
+}
+export function islerinAyrintilari(db: Db, isIdleri: readonly number[]): Promise<IsAyrintisiSatiri[]> {
+  if (isIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<IsAyrintisiSatiri>(
+    `WITH isler AS (SELECT * FROM sevkiyat_isi WHERE id = ANY($1::int[])),
+     son AS (
+       SELECT DISTINCT ON (d.is_id) d.is_id, d.plan_id, d.arac_id, d.sira, p.onaylandi IS NOT NULL AS onayli
+         FROM sevkiyat_plan_duragi d JOIN sevkiyat_plani p ON p.id = d.plan_id
+        WHERE d.is_id = ANY($1::int[]) AND d.sonuc IS DISTINCT FROM 'yapilamadi'
+        ORDER BY d.is_id, p.tarih DESC, d.sira),
+     durak AS (
+       SELECT d.plan_id, d.arac_id, d.sira, d.is_id, d.alis, CASE WHEN d.alis THEN x.alis_noktasi_id ELSE x.birakis_noktasi_id END AS nokta_id
+         FROM sevkiyat_plan_duragi d LEFT JOIN sevkiyat_isi x ON x.id = d.is_id
+        WHERE (d.plan_id, d.arac_id) IN (SELECT plan_id, arac_id FROM son)),
+     isaretli AS (
+       SELECT *, (is_id IS NOT NULL AND (nokta_id IS DISTINCT FROM lag(nokta_id) OVER w OR alis IS DISTINCT FROM lag(alis) OVER w))::int AS yeni
+         FROM durak WINDOW w AS (PARTITION BY plan_id, arac_id ORDER BY sira)),
+     sirali AS (SELECT plan_id, arac_id, sira, sum(yeni) OVER (PARTITION BY plan_id, arac_id ORDER BY sira)::int AS no FROM isaretli)
+     SELECT i.id, i.belge_no AS "belgeNo", NULLIF(i.agirlik_kilogram, 0)::text AS kilogram, i.palet_sayisi AS palet, i.palet_grubu IS NOT NULL AS "paletOrtak",
+            to_char(CASE WHEN i.tur = 'alim' THEN i.alis_en_erken ELSE i.birakis_en_erken END, 'HH24:MI') AS "enErken",
+            to_char(CASE WHEN i.tur = 'alim' THEN i.alis_en_gec ELSE i.birakis_en_gec END, 'HH24:MI') AS "enGec",
+            CASE WHEN i.tur = 'alim' THEN i.alis_noktasi_id ELSE i.birakis_noktasi_id END AS "noktaId",
+            (SELECT count(*)::int FROM sevkiyat_plan_duragi y WHERE y.is_id = i.id AND y.sonuc = 'yapilamadi' AND y.alis = (i.tur = 'alim')) AS "yapilamadiSayisi",
+            (SELECT y.sonuc_notu FROM sevkiyat_plan_duragi y WHERE y.is_id = i.id AND y.sonuc = 'yapilamadi' ORDER BY y.sonuc_zamani DESC LIMIT 1) AS "sonNot",
+            a.id AS "aracId", a.ad AS "aracAd", a.plaka, s.no AS sira, son.onayli
+       FROM isler i
+       LEFT JOIN son ON son.is_id = i.id
+       LEFT JOIN sirali s ON s.plan_id = son.plan_id AND s.arac_id = son.arac_id AND s.sira = son.sira
+       LEFT JOIN sevkiyat_araci a ON a.id = son.arac_id
+      ORDER BY i.id`,
+    [[...new Set(isIdleri)]],
   );
 }
 // 4767: fason adımlarının dönüş kalemleri (fason dönüşü ve siparişin alımı), kapananlar dahil; iptal edilen işteki kalemin yükü yeni kayıttadır.
@@ -1354,8 +1424,8 @@ export interface KalemsizIsSatiri {
   belgeNo: string | null; aciklama: string | null; firmaId: number | null; noktaAd: string | null;
 }
 // Kalemi olmayan (Sevk planında elle açılan) iptal edilmemiş işler: aralıktakiler ve aralıktan önce kalmış açık olanlar (gecikmiş).
-// Firma, işin fabrika dışındaki ucunun noktasından: alımda alış, ötekilerde bırakış.
-export function kalemsizIsler(db: Db, aralik: { baslangic: string; bitis: string }): Promise<KalemsizIsSatiri[]> {
+// teslimsiz: aralıktan önceki onaylı (yolda) iş de gelir. Firma, işin fabrika dışındaki ucunun noktasından: alımda alış, ötekilerde bırakış.
+export function kalemsizIsler(db: Db, aralik: { baslangic: string; bitis: string }, teslimsiz = false): Promise<KalemsizIsSatiri[]> {
   return db.sorgu<KalemsizIsSatiri>(
     `SELECT i.id, to_char(i.tarih, 'YYYY-MM-DD') AS tarih, to_char(i.istenen_tarih, 'YYYY-MM-DD') AS "istenenTarih", i.tur, i.durum,
             i.belge_no AS "belgeNo", i.aciklama, n.firma_id AS "firmaId", n.ad AS "noktaAd"
@@ -1363,9 +1433,9 @@ export function kalemsizIsler(db: Db, aralik: { baslangic: string; bitis: string
        LEFT JOIN sevkiyat_noktasi n ON n.id = CASE WHEN i.tur = 'alim' THEN i.alis_noktasi_id ELSE i.birakis_noktasi_id END
       WHERE i.iptal_edildi IS NULL
         AND NOT EXISTS (SELECT 1 FROM sevkiyat_bekleyen b WHERE b.is_id = i.id)
-        AND (i.tarih BETWEEN $1::date AND $2::date OR (i.durum IN ('havuzda', 'planlandi') AND i.tarih < $1::date))
+        AND (i.tarih BETWEEN $1::date AND $2::date OR ((i.durum IN ('havuzda', 'planlandi') OR ($3::boolean AND i.durum = 'yolda')) AND i.tarih < $1::date))
       ORDER BY i.tarih, i.id`,
-    [aralik.baslangic, aralik.bitis],
+    [aralik.baslangic, aralik.bitis, teslimsiz],
   );
 }
 export interface HaftaPlanSatiri { tarih: string; onayli: boolean; aracSayisi: number }

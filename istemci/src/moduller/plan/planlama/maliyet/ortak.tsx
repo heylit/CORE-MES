@@ -194,7 +194,9 @@ function AcilimKutusu({ A, cagri, sec, tur, formSec, kapat, geriYok, son, yenide
 
 // Isı haritalı görünümün tamamı (isSayfa): başlık ve küçük alt başlık, durum satırı ve satırdaki tek düğme, ızgara, "Tüm satırlar".
 // Seçilen hücrede ilk izinli form kendiliğinden açılır (isIlkForm); Esc açılımı kapatır ve odağı hücreye geri verir (isKapat).
-export function IsiSayfasi<V>({ ad, simge, veri, acilim, ustEylem, tum, planEski = false, iyilestir = false }: {
+export function IsiSayfasi<V>({ ad, simge, veri, acilim, ustEylem, tum, planEski = false, iyilestir = false, basliksiz = false }: {
+  // Adı sayfanın kendi başlığında yazıyorsa burada yazılmaz ve satırlar açık gelir.
+  basliksiz?: boolean;
   ad: string; simge: SimgeAdi; veri: IsiVerisi<V> | IsiBos;
   acilim: (r: IsiSatiri<V>, ck: string) => Acilim | null;
   ustEylem?: ReactNode;
@@ -206,7 +208,7 @@ export function IsiSayfasi<V>({ ad, simge, veri, acilim, ustEylem, tum, planEski
 }) {
   const [sec, secYaz] = useState<{ rk: string; ck: string; fi: number; tur: number } | null>(null);
   const [hepsi, hepsiYaz] = useState(false);
-  const [tumAcik, tumAcikYaz] = useState(false);
+  const [tumAcik, tumAcikYaz] = useState(basliksiz);
   const kok = useRef<HTMLDivElement>(null);
   const V = 'bos' in veri ? null : veri;
   const secSatir = V && sec ? V.satirlar.find((r) => r.k === sec.rk) ?? null : null;
@@ -239,7 +241,7 @@ export function IsiSayfasi<V>({ ad, simge, veri, acilim, ustEylem, tum, planEski
   return (
     <div className="tc-pyk" ref={kok}>
       <header className="tc-pyk-ust">
-        <h2><Simge ad={simge} boyut="k" />{ad}{V && <small>{V.baslik}</small>}</h2>
+        {!basliksiz && <h2><Simge ad={simge} boyut="k" />{ad}{V && <small>{V.baslik}</small>}</h2>}
         {V && (
           <p className="tc-pyk-durum" data-ton={V.ust.ton || undefined} role="status">
             <Simge ad={V.ust.simge} boyut="k" /><span>{V.ust.metin}</span>{ustEylem}

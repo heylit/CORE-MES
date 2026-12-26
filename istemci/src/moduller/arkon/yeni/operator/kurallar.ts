@@ -636,9 +636,6 @@ export function tekTusDuzeni(durum: string, s: {
   const ana = l.find((d) => d.ana) ?? null;
   return { genis: ana && { tur: 'durum', d: ana }, yuvarlak: null, alt: [...hurda, ...ogeler(yenidenAc, cubuktaBitir, durdur, bul('setup')), ...cagri], diger };
 }
-// Şimdi bandının eylemi geniş tuşla aynıysa (Başlat, Devam Et, Yeniden Başlat) bant ikinci kez söylemez.
-export const simdiTekrariMi = (d: TekTusDuzeni, act: GorevEylemi | null | undefined): boolean =>
-  act != null && d.genis?.tur === 'durum' && d.genis.d.eylem === act;
 // Durum düğmesinin geri alınabilir iletisi ve simgesi (act içindeki sözlükler).
 // 3744: hazırlıkta, çalışan, duraklamış ya da duruştaki iş başlamıştır; refakat kartıyla açılması yeniden başlatma değildir.
 export const isBasladiMi = (durum: string): boolean => durum !== 'queued' && durum !== 'done';

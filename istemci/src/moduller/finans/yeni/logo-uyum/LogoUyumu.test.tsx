@@ -7,6 +7,7 @@ import type { FaturaEslesmeCevabi, FaturaEslesmeSatiri } from '#paylasilan/sozle
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { aciklama, bayatMi, farkKurusu, farkMetni, turAdi } from './kurallar.ts';
 import { LogoUyumu } from './LogoUyumu.tsx';
+import type { EkranOzellikleri } from '../sekmeler.ts';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
@@ -58,6 +59,7 @@ const CEVAP: FaturaEslesmeCevabi = {
   okuma: { acik: true, sonOkuma: new Date(simdi - 20 * 60_000).toISOString() },
 };
 
+let gitmeyen: { durum: string }[] = [];
 const json = (kod: number, govde: unknown) => new Response(JSON.stringify(govde), { status: kod });
 function sunucuKur(kullanici: Kullanici, kaynak: FaturaEslesmeCevabi | ((yol: string) => Response | FaturaEslesmeCevabi) = CEVAP) {
   const istekler: { yol: string; yontem: string }[] = [];
@@ -65,6 +67,8 @@ function sunucuKur(kullanici: Kullanici, kaynak: FaturaEslesmeCevabi | ((yol: st
     const yol = adres.replace('/api', '');
     istekler.push({ yol, yontem: secenek?.method ?? 'GET' });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
+    if (yol === '/logo/bekleyen-alis-faturalari') return json(200, { satirlar: [], okumaAcik: true });
+    if (yol === '/logo/gitmeyen-belgeler') return json(200, { belgeler: gitmeyen, kesildi: false });
     if (yol.startsWith('/logo/fatura-eslesme?')) {
       const c = typeof kaynak === 'function' ? kaynak(yol) : kaynak;
       return c instanceof Response ? c : json(200, c);
@@ -73,15 +77,16 @@ function sunucuKur(kullanici: Kullanici, kaynak: FaturaEslesmeCevabi | ((yol: st
   }));
   return istekler;
 }
+const OZELLIK: EkranOzellikleri = { finans: null, yetki: { oku: true } as EkranOzellikleri['yetki'], kayitGir: () => undefined };
 function ciz() {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const sonuc = render(<QueryClientProvider client={istemci}><MemoryRouter><LogoUyumu /></MemoryRouter></QueryClientProvider>);
+  const sonuc = render(<QueryClientProvider client={istemci}><MemoryRouter><LogoUyumu {...OZELLIK} /></MemoryRouter></QueryClientProvider>);
   return { ...sonuc, istemci };
 }
 const SAYAC_GRUBU = { name: /bir duruma dokununca/ } as const;
 const eslesmeIstekleri = (i: { yol: string }[]) => i.filter((x) => x.yol.startsWith('/logo/fatura-eslesme?')).map((x) => new URLSearchParams(x.yol.split('?')[1]));
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { gitmeyen = []; cleanup(); vi.unstubAllGlobals(); });
 
 describe('Logo uyumu: kurallar', () => {
   it('fark Logo eksi finanstır; bir taraf yoksa, cari kodu yoksa ve para birimi farklıysa "—", eşitse "0,00"', () => {
@@ -142,7 +147,7 @@ describe('Logo uyumu: ekran', () => {
     expect(within(kdvSatiri).getAllByText(/765,00 ₺|720,00 ₺|\+45,00/)).toHaveLength(3);
     expect(within(within(alan).getByRole('rowheader', { name: /^Net$/ }).closest('tr') as HTMLElement).queryByText('farklı')).toBeNull();
     expect(within(alan).getByText(/KDV, Toplam tutarı iki tarafta farklı girilmiş/)).toBeTruthy();
-    expect(within(alan).getByText(/Salt okunur/)).toBeTruthy();
+    expect(within(alan).getByText(/Karşılaştırma Logo'ya ya da finansa hiçbir şey yazmaz/)).toBeTruthy();
     fireEvent.click(dugme);
     expect(screen.queryByRole('region', { name: 'ORN-B-0087 ayrıntısı' })).toBeNull();
   });
@@ -154,7 +159,7 @@ describe('Logo uyumu: ekran', () => {
     fireEvent.click(within(within(liste).getByText('ORN-A-0420').closest('li') as HTMLElement).getByRole('button'));
     const logoda = screen.getByRole('region', { name: 'ORN-A-0420 ayrıntısı' });
     expect(within(logoda).getAllByText('Kayıt yok').length).toBeGreaterThanOrEqual(5);
-    expect(within(logoda).getByText(/Faturayı finansa elle girmek gerekir; bu ekran yazmaz/)).toBeTruthy();
+    expect(within(logoda).getByText(/Faturayı finansa elle girmek gerekir/)).toBeTruthy();
     fireEvent.click(within(within(liste).getByText('ORN-A-0398').closest('li') as HTMLElement).getByRole('button'));
     expect(within(screen.getByRole('region', { name: 'ORN-A-0398 ayrıntısı' })).getByText(/Logo TRY, finans EUR/)).toBeTruthy();
     fireEvent.click(within(within(liste).getByText('ORN-B-0089').closest('li') as HTMLElement).getByRole('button'));
@@ -282,6 +287,32 @@ describe('Logo uyumu: ekran', () => {
     expect(within((within(liste).getByText('ORN-A-0398').closest('li') as HTMLElement)).getByText(/^Logo: 1\.416,00 ₺ · Finans: 1\.416,00 €$/)).toBeTruthy();
     expect(screen.queryAllByText(/^son 90 gün$/)).toHaveLength(0);
     expect(screen.getAllByText(/Son 90 günde/)).toHaveLength(1);
+  });
+
+  it('4947 madde 23: Logo\'ya gitmeyen belge sayısı ve listesinin yolu üstte durur; yalnız sırada olan ya da izin yoksa çizilmez', async () => {
+    const gorur = { ...OKUYAN, islemler: [...OKUYAN.islemler, 'logo.giden-oku'] } as Kullanici;
+    gitmeyen = [{ durum: 'durdu' }, { durum: 'kart-bekliyor' }, { durum: 'sirada' }];
+    sunucuKur(gorur);
+    ciz();
+    expect(await screen.findByText('2 belge Logo\'ya gitmedi, 1 tanesi durdu.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Listeyi aç' }).getAttribute('href')).toBe('/satin-alma/logoya-gitmeyen');
+    cleanup();
+    gitmeyen = [{ durum: 'sirada' }];
+    const sirada = sunucuKur(gorur);
+    ciz();
+    await screen.findByRole('list', { name: 'Fatura karşılaştırması' });
+    await waitFor(() => { expect(sirada.some((i) => i.yol === '/logo/gitmeyen-belgeler')).toBe(true); });
+    expect(screen.queryByText(/Logo'ya gitmedi/)).toBeNull();
+    cleanup();
+    const izinsiz = sunucuKur(OKUYAN);
+    ciz();
+    await screen.findByRole('list', { name: 'Fatura karşılaştırması' });
+    expect(izinsiz.some((i) => i.yol === '/logo/gitmeyen-belgeler')).toBe(false);
+    cleanup();
+    gitmeyen = [{ durum: 'durdu' }, { durum: 'durdu' }];
+    sunucuKur(gorur);
+    ciz();
+    expect(await screen.findByText('2 belge Logo\'ya gitmedi; hepsi durdu.')).toBeTruthy();
   });
 
   it('Cari kodu yok sayacı seçilince açıklama gelir (ayrı uyarı şeridi yok)', async () => {

@@ -9,7 +9,7 @@ import { useBekleyenKarari } from '../motor/coz.ts';
 import { bitenler, derle, girdiKur, plandanBitenler, yerlesmeyenSiparisler, type OkunanPlan } from '../motor/kurallar.ts';
 import type { OkunanFark } from '../motor/atolye/canli-farki.ts';
 import { gunSaat, onizlemeEngeli, useGondermeOnizlemesi } from '../motor/atolye/canli-onizleme.ts';
-import { CanliOnizleme, type TaslakKilitleri } from '../motor/atolye/CanliOnizleme.tsx';
+import { CanliOnizleme, TerminHukumleri, type TaslakKilitleri } from '../motor/atolye/CanliOnizleme.tsx';
 import { calismayiYolla, canliDegistiOku, GonderHatasi, gonderHataIletisi, gonderIletisi, type GonderHedefi, type GorulenSurumler } from '../motor/atolye/gonder.ts';
 import {
   calismaEkMesai, ekMesaiKontrol, paAdaylar, paCalismaKontrol, paGecmisler, paRedVar, paRozet, PLAN_GUNCEL, planFarki, yerlesmeyenAyrintisi, type KontrolMaddesi, type PlanFarki, type SunucuSenaryosu,
@@ -379,8 +379,8 @@ function KendiPlani({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, ustteG
     } finally { gonderiliyor.current = false; setGidiyor(null); }
   };
   const geciken = sen?.canli?.geciken ?? null;
-  const gecikenYazisi = p === null ? null : geciken === null || canliKayit || geciken === p.ozet.late ? `Geciken sipariş ${String(p.ozet.late)}${geciken === null || canliKayit ? '' : ', değişmiyor'}` : `Geciken sipariş ${String(geciken)} → ${String(p.ozet.late)}`;
-  const bekle = mesgul || gidiyor !== null;
+  const gecikenYazisi = p === null ? null : geciken === null || canliKayit || geciken === p.ozet.late ? `Kokpit'te geciken sipariş ${String(p.ozet.late)}${geciken === null || canliKayit ? '' : ', değişmiyor'}` : `Kokpit'te geciken sipariş ${String(p.ozet.late)}, bugün canlıda ${String(geciken)}`;
+  const bekle = mesgul || gidiyor !== null, onizlenir = yazP && !canliKayit && onizleme.tur !== 'secim' && eskidi === null;
   return (
     <>
       <div className="ypn-govde">
@@ -400,7 +400,7 @@ function KendiPlani({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, ustteG
         {p !== null && (
           <section className="ypn-kontrol" aria-label="Sonuç ve kontrol">
             <h3>Sonuç ve kontrol</h3>
-            <ul className="ypn-ozet"><li><Simge ad="clock" boyut="k" /><span>{gecikenYazisi}</span></li></ul>
+            <ul className="ypn-ozet"><li><Simge ad="clock" boyut="k" /><span>{gecikenYazisi}</span></li>{onizlenir && etkin && <TerminHukumleri durum={onizleme} />}</ul>
             {oz.bozuk.map((b, i) => (
               <p key={`${String(i)}-${b.ne}`} className="ypn-hata" role="alert"><Simge ad="alert" boyut="k" /><span>{`Artık geçerli değil: ${b.ne} (${b.hata}). Geri al ile geri alın ya da değişiklikleri silin.`}</span></p>
             ))}
@@ -425,7 +425,7 @@ function KendiPlani({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, ustteG
             {/* Veri güncel, saatler geride: iki satır yan yana çelişkili okunur, yalnız eskime söylenir. */}
             <Kontrol K={eskidi === null ? kontrol : kontrol.filter(([, yazi]) => yazi !== PLAN_GUNCEL)} />
             {bekleyen.length > 0 && !oz.bayat && <Bekleyenler c={c} l={bekleyen} karar={karar} gidiyor={gidiyor !== null} />}
-            {yazP && !canliKayit && onizleme.tur !== 'secim' && eskidi === null && <CanliOnizleme o={o} c={c} p={p} durum={onizleme} yenidenDene={yenidenDene} etkin={etkin} taslak={kilitler} />}
+            {onizlenir && <CanliOnizleme o={o} c={c} p={p} durum={onizleme} yenidenDene={yenidenDene} etkin={etkin} taslak={kilitler} />}
           </section>
         )}
         {alti}

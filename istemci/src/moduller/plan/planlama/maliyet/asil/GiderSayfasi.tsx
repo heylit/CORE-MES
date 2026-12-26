@@ -16,12 +16,12 @@ import { Alan, AltNot, AsilKart, Kilit, Kpi, MetinGir, Not, SayiGir, SecimGir } 
 
 type Y = (f: (z: Yaz) => boolean) => boolean;
 const SAYFA: Partial<Record<string, [PlanlamaGorunumu, string]>> = {
-  giderler: ['giderler', 'Genel gider'], maliyet: ['maliyet', 'Maliyetler'], mesaiplan: ['mesaiplan', 'Ek mesai planı'], ysiparis: ['ysiparis', 'Siparişler'],
+  maliyet: ['maliyet', 'Birim maliyetler'], ysiparis: ['ysiparis', 'Satış siparişleri'],
 };
 
 export function GiderSayfasi({ c, G, para, yaz, git }: { c: PlanlamaCalismasi; G: GenelGiderHesabi | null; para: boolean; yaz: Yaz | null; git: (g: PlanlamaGorunumu) => void }) {
   if (!para) return <Kilit ad="Genel gider ve amortisman" />;
-  if (!G) return <AsilKart simge="layers" baslik="Genel gider"><Not>Plan verisi derlenemedi.</Not></AsilKart>;
+  if (!G) return <Not>Plan verisi derlenemedi.</Not>;
   const D = c.D;
   const M = maliyetSistemi(D);
   const kapali = !yaz;

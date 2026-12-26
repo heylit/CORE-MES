@@ -240,6 +240,9 @@ describe('üretim panosu (gerçek PostgreSQL)', () => {
     const bugun = p.tarih;
     // Vardiya dışında oranlar null'dur; dolu değerlerin eşitliğini oee.test.ts sabit saatle ölçer.
     const oee = (await oku<OeeCevabi>(`/oee?baslangic=${bugun}&bitis=${bugun}`)).makineler;
+    const vardiyasiz = oee.filter((m) => !m.vardiyaTanimli).length;
+    assert.ok(vardiyasiz > 0, 'testin makinelerine vardiya girilmedi');
+    assert.equal(p.makine!.oee.vardiyasiz, vardiyasiz);
     assert.deepEqual(p.makine!.oee.makineler.map((m) => [m.makineId, m.kalite]), oee.map((m) => [m.id, m.kalite]));
   });
 
@@ -433,6 +436,8 @@ describe('üretim panosu (gerçek PostgreSQL)', () => {
     const cagri = await cagriAc(y);
     const yersiz = await cagriAc({ kod: 'UPN-YOK' });
     const { cerez: k } = await kisiKur('ustlenen', ['arkon.kalite', 'sayfa.arkon']);
+    // 4911: çağrıyı ancak gittiği ekibin rolündeki kişi (ya da amir) üstlenir.
+    await o().sahip.sorgu("INSERT INTO bildirim_cagri_alicisi (ekip, rol_id) SELECT 'kalite', id FROM rol WHERE kod = 'gecici_ustlenen'");
     const ustlen = (cr: string, at: number) => app.inject({
       method: 'POST', url: '/api/arkon/kayitlar/calls/ekle', headers: { cookie: cr, 'istek-kimligi': randomUUID() },
       payload: { satirlar: [{ cid: randomUUID(), at, callId: cagri, team: 'kalite', phase: 'ack', machine: y.kod }], kaynak: 'upn' },

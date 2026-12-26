@@ -15,7 +15,7 @@ import * as sorgu from './sorgular.ts';
 import { serbestBirak } from './tum-isler.ts';
 import type { Yazan } from './tum-isler.ts';
 
-export const FIRMA_TASIYOR = 'Bu kalemi firma taşıyor; önce Sevk taleplerinden taşımayı değiştirin.';
+export const FIRMA_TASIYOR = 'Bu kalemi firma taşıyor; önce Sevkiyat işlerinden taşımayı değiştirin.';
 export const ONAYLI_GUN = 'Bu günün planı onaylı; plana almak için önce onayı kaldırın ya da başka gün seçin.';
 export const GECMIS_GUN = 'Geçmiş güne plana alınmaz.';
 export const ADAY_DEGIL = 'Kalem artık plana alınacak durumda değil; listeyi yenileyin.';

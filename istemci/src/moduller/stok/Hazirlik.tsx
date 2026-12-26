@@ -94,7 +94,7 @@ function HedefSecimi({ deger, degistir, sevkOlur }: { deger: Hedef; degistir: (h
       </div>
       {deger.tur === 'istasyon' && <Secim etiket="İstasyon" bosSecenek="Seçin" value={deger.istasyonId} onChange={(e) => degistir({ tur: 'istasyon', istasyonId: e.target.value })}
         secenekler={(kutu.data?.hedefIstasyonlar ?? []).map((i) => ({ deger: String(i.id), baslik: `${i.ad} (${i.kod})` }))} required />}
-      {deger.tur === 'konum' && <KonumSecici etiket="Konum" deger={deger.konum} degistir={(konum) => degistir({ tur: 'konum', konum })} zorunlu />}
+      {deger.tur === 'konum' && <KonumSecici elleHedef etiket="Konum" deger={deger.konum} degistir={(konum) => degistir({ tur: 'konum', konum })} zorunlu />}
     </div>
   );
 }

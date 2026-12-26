@@ -104,8 +104,8 @@ describe('Engeller (3457-1 A)', () => {
     expect(DUZELTME_YERLERI.malzeme).toEqual([{ tur: 'adres', baslik: 'Stoku aç', sayfa: 'Stok', yol: '/stok/malzemeler', islem: 'sayfa.stok' }]);
   });
 
-  it('nedeni ölçülemeyen adım Veri sağlığı sayfasının planlanamayan emirlerine gider (4109 B)', () => {
-    expect(DUZELTME_YERLERI.bilinmiyor).toEqual([{ tur: 'adres', baslik: 'Planlanamayan emirleri aç', sayfa: 'Veri sağlığı', yol: '/plan/veri-sagligi', islem: 'plan.planlama-oku' }]);
+  it('nedeni ölçülemeyen adım Eksik veriler\'deki planlanamayan emirlere gider (4109 B)', () => {
+    expect(DUZELTME_YERLERI.bilinmiyor).toEqual([{ tur: 'adres', baslik: 'Planlanamayan emirleri aç', sayfa: 'Eksik veriler', yol: '/plan/ayarlar?yer=eksik', islem: 'plan.planlama-oku' }]);
   });
 
   it('ufka taşan adımın ardılları onun satırında sayılır; plansız emir termin satırına girmez; ufuk uyarısı ayrı satır olmaz', () => {

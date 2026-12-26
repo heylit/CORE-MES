@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { LOGO_IRSALIYE_TURLERI, type IRSALIYE_ESLESME_DURUMLARI, type SiparisLogoKalemDurumu } from '#paylasilan/sozlesme/logo.ts';
 import type { DevreyeLogoFisi, FisGonderimSekli, LogoFisBilgisi, LogoFisDurumu, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
-import type { LogoBelgeAramaTuru, LogodakiHal, LogoRozetDurumu, LogoRozetTuru } from '#paylasilan/sozlesme/logo.ts';
+import type { LogoBelgeAramaTuru, LogodakiHal, LogoRozetDurumu, LogoRozetTuru, GitmeyenNedeni } from '#paylasilan/sozlesme/logo.ts';
 import { LISANS_DOLU_BASLIGI, LISANS_DOLU_ILETISI, lisansDoluMetniMi, lisansDoluMu } from '#paylasilan/logo-baglanti-metni.ts';
 import type { EntegrasyonGunlukSatiri } from '#paylasilan/sozlesme/entegrasyon.ts';
 import { olcekle, olcekliMetin } from '#paylasilan/ondalik.ts';
@@ -435,6 +435,18 @@ const DURDU_ADIMLARI: readonly (readonly [RegExp, string])[] = [
   [/kayıt numarası/i, 'Belgenin Logo kaydını Logo\'da denetleyin; kayıt silinmişse belgeyi CORE\'da yeniden onaylayın.'],
   [/kart|malzeme|stok kodu/i, 'Kartı Logo geçişinde kodla canlı arayıp eşleyin ya da kartı Logo\'ya gönderin, sonra "Yeniden gönder".'],
 ];
+// 4947 madde 23 a: duran belgenin nedeni, ham hata metni gösterilmeden. Sıra DURDU_ADIMLARI ile aynıdır: özel kalıp önce.
+const GITMEYEN_KALIPLARI: readonly (readonly [RegExp, GitmeyenNedeni])[] = [
+  [/hizmet kartının yönü/i, 'hizmet-yonu'], [/Logo yardımcısı güncellenmeli|hizmet türünde|karşılama.*hizmet|hizmet satırının talep karşılaması|satırlar.*tutmuyor|elle bakın|kayıt numarası/i, 'diger'],
+  [/cari/i, 'cari'], [/birim/i, 'birim'], [/kart|malzeme|stok kodu/i, 'kart'],
+];
+export function gitmeyenNedeni(hata: string | null): GitmeyenNedeni {
+  if (hata === null) return 'diger';
+  // Belge Logo'da olabilir: düzeltip yeniden girmek ikinci belge açar.
+  if (hata.startsWith(SONUCU_BILINMIYOR)) return 'belirsiz';
+  return GITMEYEN_KALIPLARI.find(([kalip]) => kalip.test(hata))?.[1] ?? 'diger';
+}
+
 export function durduNeYapmali(neden: string | null): string {
   const bulunan = neden === null ? undefined : DURDU_ADIMLARI.find(([kalip]) => kalip.test(neden));
   if (bulunan === undefined && gonderilmediMi(neden)) return 'Gönderilmedi (Logo\'ya sorulmadı). Nedeni düzeltin, sonra "Yeniden gönder".';
@@ -2978,7 +2990,7 @@ export type FaturaFarkKodu = 'iptal' | 'para-birimi' | 'tarih' | 'net' | 'kdv' |
 export interface FaturaEslesmeSonucu {
   durum: 'eslesti' | 'farkli' | 'logoda-var-finansta-yok' | 'finansta-var-logoda-yok' | 'cari-kodu-yok';
   yon: 'gelir' | 'gider'; iade: boolean; faturaNo: string; tarih: string; cariKodu: string | null;
-  logo: { net: string; kdv: string; toplam: string; paraBirimi: string; iptal: boolean } | null;
+  logo: { tarih: string; net: string; kdv: string; toplam: string; paraBirimi: string; iptal: boolean } | null;
   finans: { belgeId: number; net: string; kdv: string; toplam: string; paraBirimi: string; iptal: boolean } | null;
   farklar: FaturaFarkKodu[]; farkTutari: string | null;
 }
@@ -3001,6 +3013,50 @@ const etkinOlan = <T extends { iptal: boolean }>(harita: Map<string, T>, anahtar
   if (var_ === undefined || var_.iptal || !yeni.iptal) harita.set(anahtar, yeni);
 };
 const kodsuzAnahtar = (yon: string, iade: boolean, no: string): string => `${yon}|${iade ? 'iade' : 'fatura'}|${no.trim().toLocaleUpperCase('tr')}`;
+
+// 4947 LOG-3 a: finansa girilmeyi bekleyen alış faturaları (iade ve Logo'da iptal edilen girmez; finansta iptal edilen yeniden bekler).
+// Kişi formda firmayı kendisi seçebildiği için kaydedilen belge Logo'nun cari koduyla eşleşmeyebilir: Logo'da karşılığı olmayan aynı numaralı
+// bir belge varsa ve günü ya da toplamı tutuyorsa o fatura girilmiş sayılır. Bir belge yalnız bir faturayı düşürür. Yalnız numarası benzeyen
+// (günü ve toplamı başka) belge faturayı saklamaz: borç gizli kalmasın.
+export type BekleyenAlis = FaturaEslesmeSonucu & { logo: NonNullable<FaturaEslesmeSonucu['logo']> };
+export function bekleyenAlisFaturalari(eslesmeler: readonly FaturaEslesmeSonucu[]): BekleyenAlis[] {
+  const alis = eslesmeler.filter((x) => x.yon === 'gider' && !x.iade);
+  const puan = (l: BekleyenAlis['logo'], belge: { tarih: string; toplam: string }): number =>
+    (l.tarih === belge.tarih ? 1 : 0) + (kurusKarsiligi(l.toplam) === kurusKarsiligi(belge.toplam) ? 1 : 0);
+  const bekleyen = new Set(alis.filter((x): x is BekleyenAlis => x.logo !== null && (x.durum === 'logoda-var-finansta-yok'
+    || (x.durum === 'farkli' && !x.logo.iptal && x.finans?.iptal === true)
+    || (x.durum === 'cari-kodu-yok' && x.finans !== null && puan(x.logo, { tarih: x.tarih, toplam: x.finans.toplam }) === 0))));
+  const no = (x: FaturaEslesmeSonucu): string => x.faturaNo.trim().toLocaleUpperCase('tr');
+  for (const belge of alis) {
+    if (belge.logo !== null || belge.finans === null) continue;
+    const b = { tarih: belge.tarih, toplam: belge.finans.toplam };
+    const aday = [...bekleyen].filter((x) => no(x) === no(belge) && puan(x.logo, b) > 0).sort((x, y) => puan(y.logo, b) - puan(x.logo, b))[0];
+    if (aday) bekleyen.delete(aday);
+  }
+  return [...bekleyen].sort((a, b) => a.logo.tarih.localeCompare(b.logo.tarih) || a.faturaNo.localeCompare(b.faturaNo));
+}
+// Logo faturasının kendisi olabilecek numarasız belge: aynı firma, para birimi, gün ve toplam (1 kuruş). Düzenli ödemenin (kira, elektrik) günü
+// dönem günü, tutarı tahmindir: onda aynı ay yeter. Bir belge yalnız bir faturaya önerilir; önce tam tutan, sonra tutarı en yakın olan alır.
+export function numarasizBelgeleriBul(
+  faturalar: readonly { firmaId: number | null; tarih: string; paraBirimi: string; toplam: string }[],
+  belgeler: readonly { id: number; firmaId: number; belgeTarihi: string; paraBirimi: string; toplam: string; duzenli: boolean }[],
+): (number | null)[] {
+  const ciftler = faturalar.flatMap((f, sira) => belgeler.flatMap((b) => {
+    if (b.firmaId !== f.firmaId || b.paraBirimi !== f.paraBirimi) return [];
+    const fark = Math.abs(kurusKarsiligi(b.toplam) - kurusKarsiligi(f.toplam));
+    const tam = b.belgeTarihi === f.tarih && fark <= 1;
+    return tam || (b.duzenli && b.belgeTarihi.slice(0, 7) === f.tarih.slice(0, 7)) ? [{ sira, id: b.id, tam, fark }] : [];
+  })).sort((a, b) => Number(b.tam) - Number(a.tam) || a.fark - b.fark || a.sira - b.sira || a.id - b.id);
+  const bulunan = faturalar.map((): number | null => null);
+  const verilen = new Set<number>();
+  for (const c of ciftler) {
+    if (bulunan[c.sira] !== null || verilen.has(c.id)) continue;
+    bulunan[c.sira] = c.id;
+    verilen.add(c.id);
+  }
+  return bulunan;
+}
+
 export function faturaEslesmeleri(logo: readonly EslesmeLogoFaturasi[], finans: readonly EslesmeFinansFaturasi[], tolerans = 1): FaturaEslesmeSonucu[] {
   const finansBul = new Map<string, EslesmeFinansFaturasi & { iptal: boolean }>();
   const logoBul = new Map<string, EslesmeLogoFaturasi>();
@@ -3009,7 +3065,7 @@ export function faturaEslesmeleri(logo: readonly EslesmeLogoFaturasi[], finans: 
     etkinOlan(finansBul, eslesmeAnahtari(f.yon, f.tur === 'iade', f.cariKodu, f.belgeNo), { ...f, iptal: f.durum === 'iptal' });
   }
   for (const l of logo) etkinOlan(logoBul, eslesmeAnahtari(logoYonu(l.tur), l.tur.endsWith('-iade'), l.cariKodu, l.faturaNo), l);
-  const logoTarafi = (l: EslesmeLogoFaturasi) => ({ net: l.net, kdv: l.kdv, toplam: l.brut, paraBirimi: logoParaBirimi(l.dovizTuru), iptal: l.iptal });
+  const logoTarafi = (l: EslesmeLogoFaturasi) => ({ tarih: l.tarih, net: l.net, kdv: l.kdv, toplam: l.brut, paraBirimi: logoParaBirimi(l.dovizTuru), iptal: l.iptal });
   const finansTarafi = (f: EslesmeFinansFaturasi) => ({ belgeId: f.belgeId, net: f.tutar, kdv: f.kdvTutari, toplam: kurusMetni(kurusKarsiligi(f.tutar) + kurusKarsiligi(f.kdvTutari)), paraBirimi: f.paraBirimi, iptal: f.durum === 'iptal' });
   const kullanilan = new Set<string>();
   const sonuc: FaturaEslesmeSonucu[] = [];

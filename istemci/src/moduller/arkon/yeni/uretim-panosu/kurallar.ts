@@ -52,7 +52,7 @@ export function tesiseGore(c: UretimPanosuCevabi, istasyondaMi: ((kod: string) =
       durumlar: c.makine.durumlar.filter((d) => makineVar.has(d.makineId)), cagrilar: c.makine.cagrilar.filter(kayitta),
       plansizDuruslar: c.makine.plansizDuruslar.filter((d) => hepsi || istasyonVar.has(d.istasyonId)),
       // Tesis toplamı bütün makinelerindir; seçili tesiste onun yerine sayı uydurulmaz.
-      oee: { tesis: hepsi ? c.makine.oee.tesis : BOS_ORAN, makineler: c.makine.oee.makineler.filter((m) => makineVar.has(m.makineId)) },
+      oee: { tesis: hepsi ? c.makine.oee.tesis : BOS_ORAN, vardiyasiz: hepsi ? c.makine.oee.vardiyasiz : 0, makineler: c.makine.oee.makineler.filter((m) => makineVar.has(m.makineId)) },
     },
     hedef: c.hedef === null ? null : { kaynaklar: c.hedef.kaynaklar.filter((k) => hepsi || (k.tur === 'makine' ? makineVar.has(k.id) : k.makineler.some((m) => makineKodlari.has(m)))) },
     sapma: c.sapma === null ? null : {
@@ -225,6 +225,10 @@ export function kutuSatirlari(c: UretimPanosuCevabi, bakis: Bakis, kutu: Kutu | 
 // alt: her satırı ayrı yazılır.
 export interface KutuGorunumu { kutu: Kutu; ad: string; deger: string; alt: string; ton: 'run' | 'stop' | 'hold' | null }
 export const yuzde = (o: number | null | undefined): string | null => (o == null ? null : `%${String(Math.round(o * 100))}`);
+const oeeMetni = (c: UretimPanosuCevabi): string => {
+  const vardiyasiz = c.makine?.oee.vardiyasiz ?? 0;
+  return `OEE ${yuzde(c.makine?.oee.tesis.oee) ?? '—'}${vardiyasiz > 0 ? `, vardiyasız ${sayi(vardiyasiz)} makine hesapta yok` : ''}`;
+};
 // Kapalı bölümün kutusu çizilmez.
 export function kutuGorunumleri(c: UretimPanosuCevabi, gun: Gun = 'bugun'): KutuGorunumu[] {
   const o = c.ozet;
@@ -234,7 +238,7 @@ export function kutuGorunumleri(c: UretimPanosuCevabi, gun: Gun = 'bugun'): Kutu
   const geride = c.hedef?.kaynaklar.filter((k) => k.tur === 'makine' && (k.planaGore ?? 0) < 0).length ?? 0;
   return [
     ...(o.makine === null ? [] : [
-      { kutu: 'calisan' as const, ad: 'Çalışan makine', deger: `${sayi(o.makine.calisiyor)} / ${sayi(o.makine.toplam)}`, alt: `OEE ${yuzde(c.makine?.oee.tesis.oee) ?? '—'}`, ton: o.makine.calisiyor > 0 ? 'run' as const : null },
+      { kutu: 'calisan' as const, ad: 'Çalışan makine', deger: `${sayi(o.makine.calisiyor)} / ${sayi(o.makine.toplam)}`, alt: oeeMetni(c), ton: o.makine.calisiyor > 0 ? 'run' as const : null },
     ]),
     ...(o.hedef === null ? [] : gun === 'yarin' ? [{ kutu: 'geride' as const, ad: 'Yarının hedefi', deger: o.hedef.planlanan === null ? '—' : sayi(o.hedef.planlanan), alt: `${sayi(hedefsiz(c).size)} makine hedefsiz`, ton: null }] : [{ kutu: 'geride' as const, ad: 'Bugün yapılan', deger: `${sayi(o.hedef.yapilan)} / ${o.hedef.planlanan === null ? '—' : sayi(o.hedef.planlanan)}`, alt: [...oranDisi(o.hedef), ...(hatali > 0 ? [`${sayi(hatali)} hatalı`] : []), `${sayi(geride)} makine geride`].join('\n'), ton: uyari(geride, 'stop') }]),
     ...(o.makine === null ? [] : [

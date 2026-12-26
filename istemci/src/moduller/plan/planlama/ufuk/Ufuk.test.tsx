@@ -9,13 +9,13 @@ const BEKLE = { timeout: 10000 };
 describe('Ufuk', () => {
   it('plan yoksa ufuk kurulmaz', async () => {
     sunucuKur(YONETICI, calismaKaydi());
-    ac('/plan/ufuk');
+    ac('/plan/kapasite?eski=ufuk');
     expect(await screen.findByText('Önce plan kurulmalı.', {}, BEKLE)).toBeTruthy();
   }, 20000);
 
   it('yük ızgarası grup ve hafta; hücre o haftanın işlerini açar; malzeme görünümü netleştirmeyi ve TL\'yi gösterir', async () => {
     sunucuKur(YONETICI, calismaKaydi({}, { plan: PLAN }));
-    ac('/plan/ufuk');
+    ac('/plan/kapasite?eski=ufuk');
     const hucre = await screen.findByRole('button', { name: /^torna, 05\.10 haftası: plan 8 sa/ }, BEKLE);
     fireEvent.click(hucre);
     const kart = screen.getByRole('heading', { name: 'torna · 05.10 haftası' }).closest('section') as HTMLElement;
@@ -31,7 +31,7 @@ describe('Ufuk', () => {
   it('plan.yaz olan kişi ufku 26 haftaya çevirir: yalnız ufuk ayarı yazılır', async () => {
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, calismaKaydi({}, { plan: PLAN }), { govdeler });
-    ac('/plan/ufuk');
+    ac('/plan/kapasite?eski=ufuk');
     fireEvent.click(within(await screen.findByRole('group', { name: 'Ufuk' }, BEKLE)).getByRole('button', { name: '26 hafta' }));
     await waitFor(() => { expect(govdeler).toHaveLength(1); }, { timeout: 5000 });
     expect(govdeler[0]).toMatchObject({ beklenenSurum: 4, deger: { D: { ufuk: { hafta: 26, kuyruk: 1 } }, plan: { dataVer: 4 } } });
@@ -39,7 +39,7 @@ describe('Ufuk', () => {
 
   it('plan.yaz ve maliyet okuması olmayan kişi: ayarlar kapalı, malzemede TL yok (reddedilen)', async () => {
     sunucuKur(MALIYETSIZ, calismaKaydi({}, { plan: PLAN }));
-    ac('/plan/ufuk');
+    ac('/plan/kapasite?eski=ufuk');
     const grup = await screen.findByRole('group', { name: 'Ufuk' }, BEKLE);
     expect((within(grup).getByRole('button', { name: '26 hafta' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByLabelText('Adım başı bekleme, iş günü') as HTMLInputElement).disabled).toBe(true);

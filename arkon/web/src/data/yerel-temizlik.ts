@@ -5,6 +5,11 @@
 /** Arkon'un localStorage anahtar öneki (store.ts LS). */
 const ONEK = 'arkon:';
 const KUYRUK = 'outbox';
+// Kişinin geçici istasyonu (sessionStorage): sayfa yenilenince kalır, çıkışta silinir.
+export const GECICI_ISTASYON_ANAHTARI = 'arkon:geciciIstasyon';
+export function oturumIziniSil(): void {
+  try { sessionStorage.removeItem(GECICI_ISTASYON_ANAHTARI); } catch { /* depolama kapalıysa silinecek bir şey de yoktur */ }
+}
 const VT_ADI = 'arkon-mes';
 
 /* Silinmeyen anahtarlar. Cihaz ayarı: sunucu adresi, tema, istasyon seçimi, performans ve görünüm ayarları. Cihazın kimliği de

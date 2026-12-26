@@ -44,7 +44,7 @@ export type { DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
 // AQL lot planı ve lot kararı (564 2 a, 4 a, 6 a): Arkon kalite istasyonu numune sayısını ve kabul sayısını buradan alır, lot kararını
 // buraya lot kabul kaydı olarak yazar. Plan uygulamanın varsayılan AQL ayarından (ya da Hazırlık'ın değiştirdiği ayardan) ve parti
 // büyüklüğünden; karar sunucuda hesaplanır. Stok yansıması çağıranındır. Yetkiyi çağıranın ucu denetler.
-export { lotKarariYaz, muayenePlaniOner } from './servis.ts';
+export { lotKarariYaz, muayenePlaniOner, topluMuayeneOkumasi } from './servis.ts';
 // 4367: opun AQL lot kuralı (numune planı); Arkon terminalin lot planını, Plan opun süresini (numune başına) buradan okur. Yetki denetlemez.
 export { aqlKurallari } from './studyo.ts';
 // 4367 (D2): plan süresi kalite adımının lot numunesiyle (yalnız AQL lot kuralı olan op); Plan adım adedini verir. Yetki denetlemez.

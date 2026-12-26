@@ -1,6 +1,7 @@
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi as sayiYaz } from '../cekirdek/bicim.ts';
 import { adimMalzemesiniIste, CikanSepet, EtiketSatiri, useAdimMalzemeSayilari, useIsMalzemeDurumu, useIstasyonSepetiSayilari } from '../../baglanti.ts';
+import './sepet-tupleri.css';
 
 // Malzemeyi açanlar hangi yöne bakıldığını söyler; içeriği terminal gösterir (Malzeme görünümü).
 export type MalzemeYonu = 'gelen' | 'cikan';

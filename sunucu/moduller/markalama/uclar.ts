@@ -1,13 +1,14 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  birimAyrintisiCevabi, birimSemasi, birimSorgusu, birimlerCevabi, dogrulaGovdesi, durumGovdesi, emirAraCevabi, emirAraSorgusu, emirOzetiCevabi,
-  emirOzetiSorgusu, emirParametresi, idParametresi, istasyonOperasyonlariCevabi, isTanimiCevabi, isTanimiSorgusu, malzemeParametresi, operasyonlarCevabi, markalaGovdesi, onizlemeCevabi, onizlemeSorgusu, tanimAktiflikGovdesi, tanimEkleGovdesi, tanimKaydetGovdesi, tanimSemasi, tanimSorgusu,
-  tanimEmirleriCevabi, tanimlarCevabi, markalananMalzemeSorgusu, markalananMalzemelerCevabi,
+  birimAyrintisiCevabi, birimHurdaCevabi, birimHurdaGovdesi, hurdaKontrolCevabi, hurdaKontrolGovdesi, hurdaSecenekleriCevabi, birimSemasi, birimSorgusu, birimlerCevabi, dogrulaGovdesi, durumGovdesi, emirAraCevabi, emirAraSorgusu, emirOzetiCevabi,
+  emirOzetiSorgusu, emirParametresi, idParametresi, istasyonOperasyonlariCevabi, isTanimiCevabi, isTanimiSorgusu, malzemeParametresi, operasyonlarCevabi, markalaCevabi, markalaGovdesi, onizlemeCevabi, onizlemeSorgusu, tanimAktiflikGovdesi, tanimEkleGovdesi, tanimKaydetGovdesi, tanimSemasi, tanimSorgusu,
+  tanimEmirleriCevabi, tanimlarCevabi, markalananMalzemeSorgusu, markalananMalzemelerCevabi, yenidenYazildiGovdesi,
 } from '#paylasilan/sozlesme/markalama.ts';
 import {
   birimGetir, birimler, dogrula, durumDegistir, emirAra, emirOperasyonlari, emirOzeti, isTanimi, istasyonOperasyonlari, malzemeOperasyonlari, markala, onizleme, tanimAktiflik, tanimEkle, tanimEmirleri, tanimGetir, tanimKaydet,
-  tanimlar, markalananMalzemeler,
+  tanimlar, markalananMalzemeler, yenidenYazildi,
 } from './servis.ts';
+import { birimHurda, hurdaKontrol, hurdaSecenekleri } from './seri-hurdasi.ts';
 
 // Okuma sayfayı görenedir; Aşama 2'de Arkon markalama paneli ve Kalite Merkezi `disari.ts` ile okur.
 const OKUMA = { biri: ['sayfa.markalama'] } as const;
@@ -47,7 +48,7 @@ export const uclar = [
   // Aynı dokunuşun yinelenmesi ikinci numara yakmasın: istek kimliğiyle tek kez uygulanır.
   uc({
     yontem: 'POST', yol: '/markalama/birimler/markala', yetki: 'markalama.seri-ver', tekrarKorumali: true, govde: markalaGovdesi,
-    cevap: birimSemasi,
+    cevap: markalaCevabi,
     isle: ({ db, kullanici, govde }) => markala(db, kullanici, govde),
   }),
   uc({
@@ -55,9 +56,29 @@ export const uclar = [
     isle: ({ db, kullanici, govde }) => dogrula(db, kullanici, govde),
   }),
   uc({
+    yontem: 'POST', yol: '/markalama/birimler/:id/yeniden-yazildi', yetki: 'markalama.seri-ver', tekrarKorumali: true, parametre: idParametresi,
+    govde: yenidenYazildiGovdesi, cevap: birimSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => yenidenYazildi(db, kullanici, parametre.id, govde),
+  }),
+  uc({
     yontem: 'POST', yol: '/markalama/birimler/:id/durum', yetki: 'markalama.durum-yaz', parametre: idParametresi,
     govde: durumGovdesi, cevap: birimSemasi,
     isle: ({ db, kullanici, parametre, govde }) => durumDegistir(db, kullanici, parametre.id, govde),
+  }),
+  // Hurda emrin sayımını ve stoğu da yazar: servis ayrıca üretim girişi yetkisini arar (bitmiş operasyonu açmak terminal üretim yetkisi ister).
+  uc({
+    yontem: 'GET', yol: '/markalama/birimler/:id/hurda', yetki: 'markalama.durum-yaz', parametre: idParametresi, cevap: hurdaSecenekleriCevabi,
+    isle: ({ db, kullanici, parametre }) => hurdaSecenekleri(db, kullanici, parametre.id),
+  }),
+  uc({
+    yontem: 'POST', yol: '/markalama/birimler/:id/hurda/kontrol', yetki: 'markalama.durum-yaz', tekrarKorumali: true, kilitlenmedeYinele: true,
+    parametre: idParametresi, govde: hurdaKontrolGovdesi, cevap: hurdaKontrolCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => hurdaKontrol(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/markalama/birimler/:id/hurda', yetki: 'markalama.durum-yaz', tekrarKorumali: true, kilitlenmedeYinele: true,
+    parametre: idParametresi, govde: birimHurdaGovdesi, cevap: birimHurdaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => birimHurda(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'GET', yol: '/markalama/birimler', yetki: OKUMA, sorgu: birimSorgusu, cevap: birimlerCevabi,

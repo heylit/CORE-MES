@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { GunluBaslama } from '../../elle-hareket-kurallar.ts';
 import type { AdimOnculu } from '../../kurallar.ts';
 import type { ZincirAdimSatiri } from '../../stok-zinciri-kurallar.ts';
 import { DAL_VE_ONCUL, PARCA_EMRI, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
@@ -20,7 +21,10 @@ export interface AkisIsEmriSatiri {
 export interface AkisOlaySatiri {
   isEmriId: number | null; zaman: string; olay: 'baslat' | 'bitir' | 'duraklat' | 'durdur' | 'devam' | 'ayar';
   durusNedeniId: number | null; istasyonId: number | null; kisiId: number;
+  // Başlatmanın kaynağı; başlatma dışındaki olayda null. Ofisten başlatılan adımın olay anı çalışma saati değildir.
+  baslatanKaynak: string | null;
 }
+export interface AkisKullanimSatiri { isEmriId: number; baslama: string; bitis: string | null }
 // Refakat kartıyla sayılmışsa kartı (kart #708: Akış Süresi kartın akışını kartla sayılanlardan ölçer); kartsız sayımda null.
 export interface AkisSayimSatiri {
   isEmriId: number | null; zaman: string; tur: 'saglam' | 'hurda'; adet: number; duzeltme: boolean; refakatPartisiId: number | null; kisiId: number; hurdaNedeniId: number | null;
@@ -32,6 +36,19 @@ export function akisEmriGetir(db: Db, emirId: number): Promise<AkisEmirSatiri | 
     `SELECT e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.adet, e.durum, ${ISO('e.acilma')} AS acilma,
             ${NULLU_ISO('e.baslama')} AS baslama, ${NULLU_ISO('e.bitis')} AS bitis, ${TARIH('e.teslim')} AS teslim
        FROM uretim_emri e WHERE e.id = $1`,
+    [emirId],
+  );
+}
+
+// Yalnız günüyle yazılmış girişlerin verdiği başlamalar (elle giriş ve geri alınmamış Geçmiş giriş).
+export function gunluBaslamalariGetir(db: Db, emirId: number): Promise<GunluBaslama[]> {
+  return db.sorgu<GunluBaslama>(
+    `SELECT ${TARIH('h.baslangic_gun')} AS "baslangicGun", ${NULLU_ISO('h.kayit_ani')} AS an FROM uretim_emirleri_elle_hareket h
+      WHERE h.uretim_emri_id = $1 AND h.tur = 'uretim' AND h.baslangic IS NULL AND (h.baslangic_gun IS NOT NULL OR h.bitis_gun IS NOT NULL)
+     UNION ALL
+     SELECT NULL, ${NULLU_ISO('i.baslama')} FROM uretim_emirleri_gecmis_giris x JOIN uretim_emirleri_is_emri i ON i.id = x.is_emri_id
+      WHERE x.uretim_emri_id = $1 AND x.geri_alinan_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_gecmis_giris y WHERE y.geri_alinan_id = x.id)`,
     [emirId],
   );
 }
@@ -48,13 +65,25 @@ export function akisIsEmirleriGetir(db: Db, emirId: number): Promise<AkisIsEmriS
 
 export function akisOlaylariGetir(db: Db, emirId: number): Promise<AkisOlaySatiri[]> {
   return db.sorgu<AkisOlaySatiri>(
-    `SELECT "isEmriId", ${ISO('zaman')} AS zaman, olay, "durusNedeniId", "istasyonId", "kisiId" FROM (
-       SELECT k.is_emri_id AS "isEmriId", k.zaman, k.olay, NULL::int AS "durusNedeniId", k.istasyon_id AS "istasyonId", k.kisi_id AS "kisiId", 0 AS defter, k.id
+    `SELECT "isEmriId", ${ISO('zaman')} AS zaman, olay, "durusNedeniId", "istasyonId", "kisiId", "baslatanKaynak" FROM (
+       SELECT k.is_emri_id AS "isEmriId", k.zaman, k.olay, NULL::int AS "durusNedeniId", k.istasyon_id AS "istasyonId", k.kisi_id AS "kisiId",
+              CASE WHEN k.olay = 'baslat' THEN k.baslatan_kaynak END AS "baslatanKaynak", 0 AS defter, k.id
          FROM uretim_kaydi k WHERE k.emir_id = $1
        UNION ALL
-       SELECT o.is_emri_id, o.zaman, o.olay, o.durus_nedeni_id, o.istasyon_id, o.kisi_id, 1, o.id FROM uretim_olayi_gecerli o WHERE o.emir_id = $1
+       SELECT o.is_emri_id, o.zaman, o.olay, o.durus_nedeni_id, o.istasyon_id, o.kisi_id, NULL, 1, o.id FROM uretim_olayi_gecerli o WHERE o.emir_id = $1
      ) t ORDER BY t.zaman, t.defter, t.id`,
     [emirId],
+  );
+}
+
+// Adımların yer kullanımları (OEE'nin çalışma saatini okuduğu kayıt); açık kullanımda bitiş null, sıfır süreli kullanım satır vermez.
+export function akisKullanimlariGetir(db: Db, isEmriIdleri: readonly number[]): Promise<AkisKullanimSatiri[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<AkisKullanimSatiri>(
+    `SELECT k.is_emri_id AS "isEmriId", ${ISO('k.baslama')} AS baslama, ${NULLU_ISO('k.bitis')} AS bitis
+       FROM uretim_emirleri_makine_kullanimi k
+      WHERE k.is_emri_id = ANY($1::int[]) AND (k.bitis IS NULL OR k.bitis > k.baslama) ORDER BY k.baslama, k.id`,
+    [[...isEmriIdleri]],
   );
 }
 

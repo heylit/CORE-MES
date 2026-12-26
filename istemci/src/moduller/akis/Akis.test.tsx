@@ -3,9 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { EmirAkisiCevabi, EmirListesiCevabi } from '#paylasilan/sozlesme/akis.ts';
+import { csvIndir } from '../../ortak/veri/csv.ts';
 import { AkisEmirleri, EmirYolculugu } from './Akis.tsx';
 import { adimParcalari, parcalar, sureMetni, yolculukDagilimi } from './gorunum.ts';
 import { bilesimBasligi } from './Bilesim.tsx';
+
+vi.mock('../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
 
 type Ozet = EmirListesiCevabi['satirlar'][number]['ozet'];
 const BOS_DAGILIM = { hammadde: null, bekleme: null, hazirlik: null, isleme: null, duraklama: null, durus: null, fason: null, sevk: null };
@@ -69,6 +72,14 @@ const AKIS_FASON: EmirAkisiCevabi = {
   adimlar: [AKIS_IKI.adimlar[0]!, { ...AKIS_IKI.adimlar[1]!, istasyon: null, fason: true, islemeDk: 5, hazirlikDk: null, fasonDk: 2880 }],
 };
 
+// Mal kabul üretimden, sevk hazırdan önce değil: sıra ters.
+const TERS = { dk: null, acik: false, ters: true };
+const AKIS_TERS: EmirAkisiCevabi = {
+  ...AKIS,
+  olculer: { ...AKIS.olculer, uctanUca: TERS, hammaddeBekleme: TERS },
+  hammadde: [{ ...AKIS.hammadde[0]!, beklemeDk: null, ters: true }],
+};
+
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
 function sunucuKur() {
@@ -82,6 +93,7 @@ function sunucuKur() {
       return json(200, { ...LISTE, toplam: 1, satirlar: LISTE.satirlar.filter((e) => ara === '' || e.urun.includes('flanş')) });
     }
     if (yol === '/akis/emirler/5') return json(200, AKIS);
+    if (yol === '/akis/emirler/11') return json(200, AKIS_TERS);
     if (yol === '/akis/emirler/7') return json(200, AKIS_IKI);
     if (yol === '/akis/emirler/9001') return json(200, AKIS_FASON);
     if (yol === '/akis/emirler/8') return json(500, { kod: 'SUNUCU', mesaj: 'Sunucu hatası.' });
@@ -119,6 +131,23 @@ describe('Akış Süresi', () => {
     await waitFor(() => expect(screen.queryByText('UE-000005')).toBeNull(), { timeout: 2000 });
     expect(screen.getByText('UE-000006')).toBeTruthy();
     expect(istekler.some((y) => y.startsWith('/akis/emirler?') && new URLSearchParams(y.split('?')[1]).get('ara') === 'FLANS')).toBe(true);
+  });
+
+  // 4924: taslak, planlı ve iptal emirlerde ölçü yoktur; liste onlarla dolu açılıyordu.
+  it('4924: liste başlamış ve bitenlerle açılır; boşsa "Hepsine bak" bütün emirleri ister', async () => {
+    const goster = (y: string) => new URLSearchParams(y.split('?')[1]).get('goster');
+    const istekler: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+      istekler.push(adres);
+      return json(200, goster(adres) === 'hepsi' ? LISTE : { ...LISTE, toplam: 0, satirlar: [] });
+    }));
+    ac('/akis');
+    expect(await screen.findByText('Başlamış ya da biten emir bulunamadı.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Başlamış ve biten' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Hepsine bak' }));
+    expect(await screen.findByText('UE-000005')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hepsi' }).getAttribute('aria-pressed')).toBe('true');
+    expect(istekler.map(goster)).toEqual(['baslamis', 'hepsi']);
   });
 
   // 4388: partilere dağıtılmış ana emir (üst kayıt) listede "0" yazmaz; partileriyle yazar, partilerin adedi değişmez.
@@ -227,6 +256,27 @@ describe('Akış Süresi', () => {
     expect(within(screen.getByRole('table', { name: 'Hammadde partileri' })).getByText('LT-000007')).toBeTruthy();
     // Ortak pano grafiğinin .tc-akis / .tc-akis-alt kuralları (flex-wrap) sayfayı dar ekranda yana taşırıyordu.
     expect(document.querySelector('.tc-akis, .tc-akis-alt')).toBeNull();
+  });
+
+  it('4924 D3: sıra tersse kartta, kilometre taşında ve hammadde tablosunda süre yerine "Tarihler tutmuyor" yazar', async () => {
+    sunucuKur();
+    ac('/akis/11');
+    const taslar = await screen.findByRole('list', { name: 'Yolculuk' });
+    expect(within(within(taslar).getByText('Mal kabul').closest('li')!).getByText('Tarihler tutmuyor')).toBeTruthy();
+    expect(within(taslar).getAllByText(/^\d{2}\.\d{2}\.\d{4} /).length).toBe(2);
+    expect(within(screen.getByRole('table', { name: 'Hammadde partileri' })).getByText('Tarihler tutmuyor')).toBeTruthy();
+    expect(screen.getAllByText('Tarihler tutmuyor').length).toBe(4);
+  });
+
+  it('4924 D3: listede ve CSV dökümünde de süre yerine "Tarihler tutmuyor" yazar', async () => {
+    const [ilk, ...oteki] = LISTE.satirlar;
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(json(200, { ...LISTE, satirlar: [{ ...ilk!, ozet: { ...ilk!.ozet, uctanUca: { dk: null, acik: false, ters: true } } }, ...oteki] }))));
+    ac('/akis');
+    const satir = (await screen.findByText('UE-000005')).closest('tr')!;
+    expect(within(satir).getByText('Tarihler tutmuyor')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).getByRole('button', { name: 'CSV dışa aktar' }));
+    const [, basliklar, satirlar] = vi.mocked(csvIndir).mock.lastCall!;
+    expect(satirlar.map((r) => r[basliklar.indexOf('Uçtan uca')])).toEqual(['Tarihler tutmuyor', 4380]);
   });
 
   it('olmayan emirde sunucunun iletisi ve listeye dönüş çıkar; yeniden dene sunulmaz', async () => {

@@ -8,7 +8,7 @@ import { Dugme, DurumKutusu, Kart, Rozet, Tablo, type Sutun } from '../../../../
 import '../../../../ortak/arayuz/tablo.css';
 import { kisaTarih, paraMetni, sayiMetni, tarih, tl, YOK } from '../bicim.ts';
 import { sayi, type BeklenenOdeme } from '../donustur.ts';
-import { yelpaze } from '../gorunum.ts';
+import { YENI_SATIS_YOK, yelpaze } from '../gorunum.ts';
 import { addDays, fmtK, pct, sum, type FinansMotoru, type Senaryo } from '../motor.ts';
 import { yeniYol, type EkranOzellikleri } from '../sekmeler.ts';
 import type { FinansVerisi } from '../veri.ts';
@@ -66,10 +66,11 @@ function GenelGorunum({ finans }: { finans: FinansVerisi }) {
       <Kart baslik="Olası nakit seyri" baslikEki={<span className="tc-fy-not">{sayiMetni(mc.N)} simülasyon</span>}>
         <YelpazeGrafigi motor={motor} />
         <p className="tc-fy-not">
-          Her simülasyonda müşterilerin ödeme günleri kendi geçmiş gecikmelerinden, yeni satışlar geçmiş oynaklıktan, çeklerin karşılıksız çıkması
+          Her simülasyonda müşterilerin ödeme günleri kendi geçmiş gecikmelerinden, {mc.profile.yeniSatis && 'yeni satışlar geçmiş oynaklıktan, '}çeklerin karşılıksız çıkması
           ayarlardaki olasılıktan rastgele çekilir. Sabit ödemeler, açık borçlar ve tahmini KDV her senaryoda aynıdır.{' '}
           <Link to={`${yeniYol('tahminler')}#m-mc`}>Yöntemin ayrıntısı</Link>
         </p>
+        {!mc.profile.yeniSatis && <p className="tc-fy-not">{YENI_SATIS_YOK}</p>}
       </Kart>
       <NakitKoprusu motor={motor} />
     </>
@@ -169,6 +170,7 @@ function HaftaHafta({ finans }: { finans: FinansVerisi }) {
   const [acikHafta, acikHaftaYaz] = useState<number | null>(null);
   const th = Number(motor.durum.company.threshold) || 0;
   const f = useMemo(() => motor.forecast(senaryo), [motor, senaryo]);
+  const yeniSatis = useMemo(() => motor.salesProfile().yeniSatis, [motor]);
   const sp = useMemo(() => motor.siparisPlani(siparisListesi(V.beklenenOdemeler)), [motor, V]);
   const spVar = sp.toplam > 0 || sp.kursuz > 0 || sp.gecikmis > 0;
   const spK = useMemo(() => motor.siparisDahilKapanis(f, sp), [motor, f, sp]);
@@ -177,6 +179,8 @@ function HaftaHafta({ finans }: { finans: FinansVerisi }) {
     + (sp.kursuz ? ` ${sp.kursuz} kalemin kuru girilmediği için katılmadı.` : '')
     + (sp.gecikmis ? ` Vadesi geçmiş ${sp.gecikmis} kalem katılmadı; listede kontrol edin.` : '')
     + ' Firmaya ödenmiş avans düşülür. Fatura gelince açık borç olarak plana zaten girer ve bu satırdan düşer.';
+
+  const gecikmis = -sum(f.weeks, (w) => sum(w.items.filter((x) => x.vade !== undefined), (x) => x.amt));
 
   const kolon = spVar ? 8 : 7;
   const ac = (i: number) => acikHaftaYaz((o) => (o === i ? null : i));
@@ -199,15 +203,15 @@ function HaftaHafta({ finans }: { finans: FinansVerisi }) {
             </label>
           ))}
           <label className="tc-fc-onay">
-            <input type="checkbox" checked={senaryo.newBiz} onChange={(e) => { const v = e.target.checked; senaryoYaz((o) => ({ ...o, newBiz: v })); }} />
-            <span>Yeni satış ve alımları da kat<small className="tc-fy-not">Kapalıyken yalnızca kayıtlı faturalar ve sabit ödemeler hesaplanır</small></span>
+            <input type="checkbox" checked={senaryo.newBiz && yeniSatis} disabled={!yeniSatis} onChange={(e) => { const v = e.target.checked; senaryoYaz((o) => ({ ...o, newBiz: v })); }} />
+            <span>Yeni satış ve alımları da kat<small className="tc-fy-not">{yeniSatis ? 'Kapalıyken yalnızca kayıtlı faturalar ve sabit ödemeler hesaplanır' : YENI_SATIS_YOK}</small></span>
           </label>
         </div>
       </Kart>
       <OzetSeridi etiket="13 haftalık plan" hucreler={[
         { etiket: 'Bugünkü nakit', deger: tl(f.open) },
         { etiket: '13 hafta giriş', deger: tl(sum(f.weeks, (w) => w.inflow)), ton: 'arti' },
-        { etiket: '13 hafta çıkış', deger: tl(sum(f.weeks, (w) => w.outflow)), ton: 'eksi' },
+        { etiket: '13 hafta çıkış', deger: tl(sum(f.weeks, (w) => w.outflow)), alt: gecikmis > 0 ? `Gecikmiş ${tl(gecikmis)} dahil` : '', ton: 'eksi' },
         { etiket: 'En düşük nokta', deger: tl(f.min.close), alt: `${f.min.i + 1}. hafta, ${kisaTarih(f.min.start)}`, ton: ton(f.min.close) },
         {
           etiket: '13. hafta sonu', deger: tl(f.end),
@@ -230,7 +234,7 @@ function HaftaHafta({ finans }: { finans: FinansVerisi }) {
             </thead>
             <tbody>
               {f.weeks.map((w) => {
-                const kalemler = [...w.items, ...sp.weeks[w.i]!.items].sort((a, b) => a.amt - b.amt);
+                const kalemler: typeof w.items = [...w.items, ...sp.weeks[w.i]!.items].sort((a, b) => a.amt - b.amt);
                 return (
                   <Fragment key={w.i}>
                     <tr
@@ -252,7 +256,7 @@ function HaftaHafta({ finans }: { finans: FinansVerisi }) {
                           {kalemler.length ? (
                             <ul className="tc-fc-satirlar" aria-label={`${w.i + 1}. hafta kalemleri`}>
                               {kalemler.map((x, i) => (
-                                <li key={i} className="tc-fc-satir"><span>{kisaTarih(x.date)} · {x.label}</span><b className={`tc-fc-tutar ${x.amt < 0 ? 'tc-fc-eksi' : 'tc-fc-arti'}`}>{tl(x.amt)}</b></li>
+                                <li key={i} className="tc-fc-satir"><span>{kisaTarih(x.date)} · {x.label}{x.vade !== undefined && ` · vadesi ${kisaTarih(x.vade)} geçti`}</span><b className={`tc-fc-tutar ${x.amt < 0 ? 'tc-fc-eksi' : 'tc-fc-arti'}`}>{tl(x.amt)}</b></li>
                               ))}
                             </ul>
                           ) : 'Kalem yok'}

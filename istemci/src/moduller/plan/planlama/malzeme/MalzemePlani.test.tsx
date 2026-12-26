@@ -92,7 +92,7 @@ describe('Malzeme satın alma planı: Liste (3537 a)', () => {
     const istekler = sunucuKur(TALEPCI, kayit());
     stokSun();
     talepSun(0);
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     const tablo = await screen.findByRole('table', { name: 'Malzemeler' }, { timeout: 10000 });
     // 20 kg gerekir: 6 stoktan, 4 açık siparişten (2099'da gelir, işi geciktirir), 10 yeni alım: durum Eksik.
     const satirlar = within(tablo).getAllByRole('row').slice(1);
@@ -116,7 +116,7 @@ describe('Malzeme satın alma planı: Liste (3537 a)', () => {
     sunucuKur(YONETICI, kayit());
     stokSun();
     talepSun(0);
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     fireEvent.click(await screen.findByRole('button', { name: /^11 Deneme cubuk/ }, { timeout: 10000 }));
     const acilim = screen.getByRole('region', { name: '11 · Eksik' });
     expect(within(acilim).getByText(/Açık sipariş işin en geç başlayabileceği günden sonra geliyor/)).toBeTruthy();
@@ -134,21 +134,21 @@ describe('Malzeme satın alma planı: Liste (3537 a)', () => {
     sunucuKur(TALEPCI, kayit());
     stokSun();
     talepSun(10);
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     expect(await screen.findByRole('link', { name: 'Talepte 10 kg' }, { timeout: 10000 })).toBeTruthy();
     expect(document.querySelectorAll('.tc-pyz .tc-dugme-birincil')).toHaveLength(0);
     cleanup();
     sunucuKur(TALEPCI, kayit());
     stokSun();
     talepSun(null);
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     expect(await screen.findByText(/Açık talepler okunamadı/, {}, { timeout: 10000 })).toBeTruthy();
     // Açık talepler okunurken talep açılmaz: taslak düşülmeden dolardı (3537-2 Risk).
     cleanup();
     sunucuKur(TALEPCI, kayit());
     stokSun();
     talepSun('bekle');
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     const d = await screen.findByRole('button', { name: 'Talep aç: günü geçen ve eksik (1)' }, { timeout: 10000 });
     expect((d as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '11 için talep aç' }) as HTMLButtonElement).disabled).toBe(true);
@@ -158,7 +158,7 @@ describe('Malzeme satın alma planı: Liste (3537 a)', () => {
     sunucuKur(YONETICI, kayit());
     stokSun();
     talepSun(0);
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     const ara = await screen.findByRole('searchbox', { name: 'Ara' }, { timeout: 10000 });
     fireEvent.change(ara, { target: { value: 'boru' } });
     expect(screen.getByText(/Süzgece uyan malzeme yok/)).toBeTruthy();
@@ -170,7 +170,7 @@ describe('Malzeme satın alma planı: Liste (3537 a)', () => {
 
   it('plan yoksa ya da çalışma kaydı yoksa plan kurulmasını ister; şerit Planı kur yerine Kokpit\'e bağlantı verir', async () => {
     sunucuKur(YONETICI, kayit(false));
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     expect(await screen.findByText('Önce plan kurulmalı.', {}, { timeout: 10000 })).toBeTruthy();
     // Çalışma okunurken de sayfa "plan yok" çizer; plan şeridi çalışma gelince çıkar (4198: karışık sırada okuma daha geç bitiyordu).
     const serit = await screen.findByRole('toolbar', { name: 'Plan çubuğu' }, { timeout: 10000 });
@@ -179,7 +179,7 @@ describe('Malzeme satın alma planı: Liste (3537 a)', () => {
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan'); }, { timeout: 10000 });
     cleanup();
     sunucuKur(YONETICI, []);
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     expect(await screen.findByText('Önce plan kurulmalı.', {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByText('Planlama çalışması yok.')).toBeNull();
   }, 20000);
@@ -189,7 +189,7 @@ describe('Malzeme satın alma planı: Liste (3537 a)', () => {
     sunucuKur(YONETICI, [{ anahtar: PLANLAMA_ANAHTARI, bicim: 'json' as const, deger: { ...c, dataVer: 2 }, surum: 4 }]);
     stokSun();
     talepSun(0);
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     expect(await screen.findByRole('table', { name: 'Malzemeler' }, { timeout: 10000 })).toBeTruthy();
     const serit = await screen.findByRole('toolbar', { name: 'Plan çubuğu' }, { timeout: 10000 });
     expect(serit.querySelectorAll('.tc-dugme-birincil')).toHaveLength(0);
@@ -227,7 +227,7 @@ describe('Malzeme ihtiyacı ve satın alma: Matris ve Bütçe', () => {
     sunucuKur(YONETICI, kayit());
     stokSun();
     talepSun(0);
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     fireEvent.click(within(await screen.findByRole('group', { name: 'Görünüm' }, { timeout: 10000 })).getByRole('button', { name: 'Bütçe' }));
     expect(screen.getByText(/Stok ve açık satın alma siparişleri stoktan okundu\./)).toBeTruthy();
     expect(screen.getAllByText('100 TL').length).toBeGreaterThan(0);
@@ -242,14 +242,14 @@ describe('Malzeme ihtiyacı ve satın alma: Matris ve Bütçe', () => {
     sunucuKur(YONETICI, kayit());
     stokSun();
     talepSun(0);
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     expect(await screen.findByRole('table', { name: 'Malzeme dağılımı' }, { timeout: 10000 })).toBeTruthy();
   }, 20000);
 
   it('Bütçe: maliyet görmeyen kişide tutar yoktur, kalem sayısı vardır; stok okunamazsa planın kopyası kullanılır', async () => {
     localStorage.setItem(GORUNUM_ANAHTARI, 'butce');
     sunucuKur(MALIYETSIZ, kayit(), { ret: (y) => y.startsWith('/stok/') });
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     expect(await screen.findByText(/planın kendi kopyası kullanılıyor/, {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByText(/ TL$/)).toBeNull();
     expect(screen.getAllByText(/kalem$/).length).toBeGreaterThan(0);
@@ -261,7 +261,7 @@ describe('Malzeme ihtiyacı ve satın alma: Matris ve Bütçe', () => {
     stokSun();
     talepSun(0);
     mrpSun();
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     const tablo = await screen.findByRole('table', { name: 'Günlük tüketim' }, { timeout: 10000 });
     expect(within(tablo).getByText('Deneme cubuk')).toBeTruthy();
     expect(within(tablo).getByText(/Stok yeter:/)).toBeTruthy();
@@ -282,7 +282,7 @@ describe('Matris bugünü gerçek saatten alır (3666 K1)', () => {
     stokSun();
     talepSun(0);
     mrpSun();
-    ac('/plan/malzplan');
+    ac('/plan/malzeme?eski=malzplan');
     const tablo = await screen.findByRole('table', { name: 'Günlük tüketim' }, { timeout: 10000 });
     expect(within(tablo).getByText('Deneme cubuk')).toBeTruthy();
   }, 20000);

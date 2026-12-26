@@ -1807,7 +1807,7 @@ export function adimKalanIhtiyaci(
 // Reçete girdisi; bolen: adımın kendi dal çarpanı (1532 a, adetMiktari), yoksa 1.
 export interface ReceteGirdisi { malzemeNo: number; miktar: string; bolen?: number }
 // miras (5019): parça üst emirden gelir (MirasParca). birim: öncülün bir adedinin miktarı; oncekiIstenen: bu adımın önceki sayımlarının istediği.
-export type PlanMirasi = MirasParca & { miktar: string; bolen?: number; oncekiIstenen: bigint };
+export type PlanMirasi = MirasParca & { miktar: string; bolen?: number; oran?: GelenOrani; oncekiIstenen: bigint };
 export interface UretimAdimPlani {
   // tasinan: önceki adımlardan gelen parça; statüsüz olsa da istasyonda ya da üretim çıkışında bulunabilir.
   // birim: miktarı yuvarlanan kalemde bir adedin miktarı (bolunmePayi).
@@ -1909,15 +1909,29 @@ export function dalYolu<T extends ZincirAdimi>(zincir: readonly T[], opNo: numbe
 }
 // Üst emrin parçasından ilerletilen hâlde kabul edilen eksik: öncül adımın bırakması gerekenle bıraktığı arasındaki, bu adımda henüz
 // eksik sayılmamış fark.
-export function mirasEksigi(g: { beklenen: bigint; akis: readonly HavuzAkisi[]; statuId: number; hedefStatuId: number | null; oncekiIstenen: bigint }): bigint {
+export interface MirasHali { beklenen: bigint; akis: readonly HavuzAkisi[]; statuId: number; hedefStatuId: number | null }
+function mirasHareketi(g: MirasHali): { girmeyen: bigint; cekilen: bigint } {
   let giren = 0n, cekilen = 0n;
   for (const a of g.akis) {
     if (a.kaynakStatuId === g.statuId) { if (a.tur === 'cikis' || (g.hedefStatuId !== null && a.hedefStatuId === g.hedefStatuId)) cekilen += a.miktar; else giren -= a.miktar; }
     else if (a.tur === 'transfer' && a.hedefStatuId === g.statuId) { if (g.hedefStatuId !== null && a.kaynakStatuId === g.hedefStatuId) cekilen -= a.miktar; else giren += a.miktar; }
   }
-  const fark = (g.beklenen - giren) - (g.oncekiIstenen - cekilen);
-  return fark > 0n ? fark : 0n;
+  return { girmeyen: g.beklenen - giren, cekilen };
 }
+export function mirasEksigi(g: MirasHali & { oncekiIstenen: bigint }): bigint {
+  const { girmeyen, cekilen } = mirasHareketi(g);
+  return sifirdan(girmeyen - (g.oncekiIstenen - cekilen));
+}
+export const mirasCekileni = (g: MirasHali): bigint => mirasHareketi(g).cekilen;
+// 5152: sayılanın stoktan çekmiş olması gereken miktar. Öncülün hiç bırakmadığı (elle verilenle yapılmış) parça aranmaz.
+export const mirastanCekilecek = (g: MirasHali, istenen: bigint): bigint => sifirdan(istenen - sifirdan(mirasHareketi(g).girmeyen));
+// 5152: azalışta geri verilen pay, düşülenin kalan sayımın gerektirdiğini aşan kadarıdır: hiç düşülmemiş parça geri gelmez.
+// fazla: hiç düşülmemiş sayılabilecek en çok miktar; istenenin onu aşanı her durumda geri verilir.
+export const mirasGeriPayi = (istenen: bigint, dusulen: bigint, gereken: bigint, fazla = istenen): bigint => {
+  const sinirli = enAzi(istenen, sifirdan(dusulen - gereken));
+  const kesin = sifirdan(istenen - fazla);
+  return kesin > sinirli ? kesin : sinirli;
+};
 // 1360 (1257 a): öncülden gelen parça adedi = adım adedi x öncül çarpanı / adım çarpanı (uretim-emirleri onculdenGelen'in tersi; boş çarpan 1).
 // Bindelik adet tam sayıya aşağı yuvarlanır.
 export interface GelenOrani { pay: number; payda: number }
@@ -1978,7 +1992,7 @@ export function dalliAdimPlani(g: {
   const onceki = g.onceki ?? 0n;
   const sarflar: UretimAdimPlani['sarflar'] = [];
   const mirasi = (p: (typeof g.gelenler)[number]): { miras?: PlanMirasi } => (p.miras === undefined ? {}
-    : { miras: { ...p.miras, miktar: p.miktar, ...(p.bolen === undefined ? {} : { bolen: p.bolen }), oncekiIstenen: birikimliMiktar(onceki, 0n, p.miktar, p.bolen, p.oran) } });
+    : { miras: { ...p.miras, miktar: p.miktar, ...(p.bolen === undefined ? {} : { bolen: p.bolen }), ...(p.oran === undefined ? {} : { oran: p.oran }), oncekiIstenen: birikimliMiktar(onceki, 0n, p.miktar, p.bolen, p.oran) } });
   let tasinanGirdide = false;
   for (const x of g.girdiler) {
     if (ilk && cevirmeli && !tasinanGirdide && x.malzemeNo === g.tasinan.malzemeNo) { tasinanGirdide = true; continue; }
@@ -2066,6 +2080,12 @@ export function statuAkisi(akis: readonly HavuzAkisi[], statu: number): { giren:
   for (const n of farklar.values()) if (n > 0n) cekilen += n; else giren -= n;
   return { giren, cekilen };
 }
+// 5163, 5165: sayımın kayıtlı hareketi, düzeltmeden sonra kalan adedin isteyebileceğini aşamaz. Mahsup hesabı elle verilen hangi parçada
+// kullanıldı diye bakar; parçanın kendisi stoktan çıkmışsa aşan kadarı her durumda geri verilir. Birkaç gramlık fark yuvarlamadır.
+export const enAzGeriPayi = (istenen: bigint, kayitli: bigint, kalanGereken: bigint): bigint => {
+  const asan = enAzi(istenen, sifirdan(kayitli - kalanGereken));
+  return asan > 5n ? asan : 0n;
+};
 export function havuzGeriPayi(g: { q: bigint; kota: bigint; cekilen: bigint; sayilanOnce: bigint }): bigint {
   const fazla = enAzi(g.q, sifirdan(g.cekilen - g.kota));
   return enAzi(g.q - fazla, sifirdan(g.sayilanOnce - g.cekilen));
@@ -2246,6 +2266,9 @@ export function karantinaEngeli(kaynakTuru: KonumTuru, g: { cikisNedeni: string 
   return ('cikisNedeni' in g ? g.cikisNedeni === 'fire' : g.hedefTuru === 'hurda') ? null : KARANTINA_ENGELI;
 }
 // ---- Emirsiz fason (4731) --------------------------------------------------------------------------------------------------------
+// Fasona gidiş kaydı olmayan parçanın dönüşü hiçbir listede beklemez; bu yüzden elle seçilen hedef fason konumu olamaz.
+export const FASONA_ELLE_KAPALI = "Fasona gidecek parçayı Depo işleri'nden gönderin; elle taşınırsa dönüşü listede beklemez.";
+export const elleHedefEngeli = (tur: KonumTuru): string | null => (tur === 'fason' ? FASONA_ELLE_KAPALI : null);
 export const EMIRSIZ_FASON_KAYNAK = 'Parça zaten firmanın konumunda; çıkacağı depo yerini seçin.';
 export const EMIRSIZ_FASON_KARANTINA = 'Karantinadaki parça fasona çıkamaz; kalite kararını bekleyin.';
 export const EMIRSIZ_FASON_AKISTA = 'Bu parçanın üretim emri sürüyor; üretim akışından gönderin.';
@@ -2447,6 +2470,8 @@ export function sevkAdediBinde(adet: string): bigint | null {
 
 // Fasona giden parçanın istasyondan sonra arandığı yerler. Sevkiyat alanı ayrı bir liste ister: rafa yerleştirme, öneri ve ayırma orayı yer saymaz.
 export interface FasonKaynakYerleri { turler: readonly KonumTuru[]; istasyonlar: readonly number[]; konumlar: readonly number[] }
+// Alana taşıma kaydının notu; adım rotadan silinse de taşınanın bitmemiş parça olduğu buradan okunur.
+export const FASON_ICIN_TASINDI = 'Fasona gidecek parça';
 export const FASON_ALANI: FasonKaynakYerleri = { turler: ['sevkiyat'], istasyonlar: [], konumlar: [] };
 
 // 5031: açık fason adımının gideceği parça müşteriye çıkmaz. gidecek: önceki adımın sağlamından firmaya gitmeyen (stok miktarı, binde). Satırlar
@@ -3695,11 +3720,11 @@ export function isEylemiIslemleri(tur: IsTuru, eylem: IsEylemiAnahtari): readonl
   if (eylem === 'sevk-et' || eylem === 'fason-hurda') return ['stok.cikis'];
   if (eylem === 'transfer-et' || eylem === 'teslim-et' || eylem === 'rafa-yerlestir' || eylem === 'uretime-ver') return ['stok.transfer'];
   if (eylem === 'say') return ['stok.sayim'];
-  if (eylem === 'malzeme-hazirla' || eylem === 'parca-hazirla' || eylem === 'fasona-gonder' || eylem === 'sevkiyata-birak') return ['stok.transfer'];
+  if (eylem === 'malzeme-hazirla' || eylem === 'parca-hazirla' || eylem === 'fasona-gonder' || eylem === 'alana-al' || eylem === 'sevkiyata-birak') return ['stok.transfer'];
   return null;
 }
 // 4638 D3 (Risk 2): "Malzeme hazırla" istek açar ve hazırlar; iki yetki birlikte gerekir (uç ikisini ayrı denetler).
-const EYLEMIN_EK_ISLEMI: Partial<Record<IsEylemiAnahtari, string>> = { 'malzeme-hazirla': 'stok.istek', 'parca-hazirla': 'stok.istek', 'uretime-ver': 'stok.istek' };
+const EYLEMIN_EK_ISLEMI: Partial<Record<IsEylemiAnahtari, string>> = { 'malzeme-hazirla': 'stok.istek', 'parca-hazirla': 'stok.istek', 'uretime-ver': 'stok.istek', 'alana-al': 'stok.istek' };
 export function isEylemiYetkisiVarMi(tur: IsTuru, eylem: IsEylemiAnahtari, islemler: readonly string[]): boolean {
   const g = isEylemiIslemleri(tur, eylem);
   const ek = EYLEMIN_EK_ISLEMI[eylem];
@@ -3834,7 +3859,8 @@ const FASON_GIDIS_DURUMU = {
 // 4699: önceki adımın ürettiği sağlamdan gönderilmeyen kadarı "Fasona gidecek" satırıdır; sipariş yoksa da görünür. Depoda son çıkış
 // bekleyen kısım sevk listesinin satırıdır, burada ikinci satır olmaz. Hiç parça gitmemiş ve henüz üretilmemiş adımda satır yalnız
 // siparişin dönüş satırıyla birleşmek içindir (fasonBekliyor).
-export function fasonaIsi(g: FasonGidisGirdisi, nereden: string | null = 'Depo'): (IsSatiri & FasonEsi) | null {
+// alanDisinda (5031): gidecek parçadan sevkiyat alanında olmayan var; aynı satırdan alana alınır.
+export function fasonaIsi(g: FasonGidisGirdisi, nereden: string | null = 'Depo', alanDisinda = false): (IsSatiri & FasonEsi) | null {
   const bekliyor = g.gidecek === 0 && g.gonderilen === 0;
   if (!bekliyor && (g.gidecek === 0 || g.asama === null || g.asama === 'depoda')) return null;
   const d = bekliyor ? { durum: 'Üretim bekliyor', ton: 'pasif' as const } : FASON_GIDIS_DURUMU[g.asama as keyof typeof FASON_GIDIS_DURUMU];
@@ -3842,8 +3868,8 @@ export function fasonaIsi(g: FasonGidisGirdisi, nereden: string | null = 'Depo')
     anahtar: `fasona:${String(g.isEmriId)}`, tur: 'fason', no: fasonSiparisNo(g.siparisler) ?? g.emirNo, ozet: fasonaOzeti(g.fasonda),
     malzeme: g.malzemeAd, miktar: bekliyor ? null : String(g.gidecek), birim: bekliyor ? null : 'adet', nereden, nereye: fasonFirmasi(g.firmaAd, g.siparisler),
     aciklama: fasonSiparisMetni(g.siparisler), durum: d.durum, ton: d.ton, zaman: null,
-    eylemler: g.birak === null ? [] : [{ anahtar: 'fasona-gonder', kayitId: null }], birak: g.birak, etiket: null,
-    isEmriId: g.isEmriId, fasonGidisi: true, fasonda: g.fasonda, ...(bekliyor ? { fasonBekliyor: true } : {}),
+    eylemler: [...(g.birak === null ? [] : [{ anahtar: 'fasona-gonder' as const, kayitId: null }]), ...(alanDisinda && !bekliyor ? [{ anahtar: 'alana-al' as const, kayitId: g.isEmriId }] : [])],
+    birak: g.birak, etiket: null, isEmriId: g.isEmriId, fasonGidisi: true, fasonda: g.fasonda, ...(bekliyor ? { fasonBekliyor: true } : {}),
   };
 }
 // 4746: firmada duran parçanın dönüşü siparişe ya da sevkiyat kalemine bağlı olmasa da depo işidir; "Kabul et" mal kabulü o fason işiyle açar.

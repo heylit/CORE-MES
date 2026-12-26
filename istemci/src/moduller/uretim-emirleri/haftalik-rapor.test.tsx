@@ -12,7 +12,7 @@ import { HaftalikRapor } from './HaftalikRapor.tsx';
 const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200 });
 const BOS: HaftalikRaporCevabi = {
   hafta: '2026-W49', baslangic: '2026-11-30', bitis: '2026-12-06', suruyor: false, hedef: null, oncekiOzet: null, onceki: '2026-W48', sonraki: null,
-  ozet: { tamamlanan: 0, zamaninda: null, terminiYok: 0, saglam: null, hurda: null, bitenAdim: 0, geciken: null, nedensiz: null },
+  ozet: { tamamlanan: 0, zamaninda: null, terminiYok: 0, saglam: null, hurda: { hurda: 0, sayilan: 0, oran: null }, bitenAdim: 0, geciken: null, nedensiz: null },
   tamamlananlar: [], gecikenGruplari: [], gecikenler: [], gelecek: [], istasyonlar: [],
 };
 type Hucre = HaftalikHedef['kaynaklar'][number]['gunler'][number];
@@ -36,6 +36,7 @@ function kur(cevap: (yol: string) => HaftalikRaporCevabi, adres = '/uretim-emirl
   render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[adres]}><HaftalikRapor /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   return yollar;
 }
+const kartin = (baslik: string): HTMLElement => { const k = screen.getByText(baslik).closest<HTMLElement>('.tc-sayi-govde'); if (k === null) throw new Error(`${baslik} kartı yok`); return k; };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('haftalık rapor (4318)', () => {
@@ -53,11 +54,14 @@ describe('haftalık rapor (4318)', () => {
   it('dolu hafta: zamanında yüzdesi, geç biten emir sapma rozeti, termin sonrası plan uyarısı', async () => {
     kur(() => ({
       ...BOS,
-      ozet: { ...BOS.ozet, tamamlanan: 2, zamaninda: 0.5, saglam: 90, hurda: 10, bitenAdim: 7, geciken: 3, nedensiz: 1 },
+      ozet: { ...BOS.ozet, tamamlanan: 2, zamaninda: 0.5, saglam: 90, hurda: { hurda: 3, sayilan: 15, oran: 0.2 }, bitenAdim: 7, geciken: 3, nedensiz: 1 },
       tamamlananlar: [{ emirId: 1, emirNo: 'ORN-UE-1', parca: 'ORN-Parça', adet: 100, saglam: 90, hurda: 10, termin: '2026-12-01', bitis: '2026-12-03', sapma: 2 }],
       gelecek: [{ emirId: 2, emirNo: 'ORN-UE-2', parca: 'ORN-Parça 2', termin: '2026-12-10', kalanAdim: 3, planBitis: '2026-12-12', risk: true }],
     }));
     expect(await screen.findByText('%50')).toBeTruthy();
+    // 4924: oran biten emirlerden (90 sağlam, 10 hurda) değil, o hafta sayılandan.
+    expect(within(kartin('Hurda oranı')).getByText('%20')).toBeTruthy();
+    expect(kartin('Hurda oranı').textContent).toContain('3 hurda / 15 sayılan, fason dahil');
     expect(screen.getByRole('link', { name: 'ORN-UE-1, 2 gün geç' }).textContent).toBe('+2');
     expect(screen.getAllByText('+2 gün').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/12.12.2026 · termin sonrası/).length).toBeGreaterThan(0);
@@ -65,6 +69,22 @@ describe('haftalık rapor (4318)', () => {
     expect(screen.getByText('1 emir · 1 emrin planı termin sonrası')).toBeTruthy();
     expect(within(screen.getByRole('link', { name: /ORN-UE-2.*3 adım kaldı/ })).getByText('Plan 12.12.2026')).toBeTruthy();
     expect(screen.getByText(/1 işin nedeni girilmedi/)).toBeTruthy();
+  });
+
+  it('4924 hurda oranı: geçen haftayla fark aynı hesaptan; sayım yoksa boş, geçen hafta satırı yok', async () => {
+    const once = { hafta: '2026-W48', tamamlanan: 3, zamaninda: null, saglam: 99, hurda: { hurda: 1, sayilan: 10, oran: 0.1 }, geciken: null, hedef: null, yapilan: null };
+    kur((yol) => ({ ...BOS, hafta: yol.includes('W48') ? '2026-W48' : '2026-W49', oncekiOzet: once, ozet: { ...BOS.ozet, hurda: yol.includes('W48') ? BOS.ozet.hurda : { hurda: 1, sayilan: 8, oran: 0.125 } } }));
+    await screen.findByText('%12,5');
+    expect(kartin('Hurda oranı').textContent).toContain('1 hurda / 8 sayılan, fason dahil, geçen hafta %10 (+2,5\u00a0puan)');
+    fireEvent.click(screen.getByRole('button', { name: 'Önceki hafta' }));
+    await vi.waitFor(() => { expect(kartin('Hurda oranı').textContent).toContain('—'); });
+    expect(kartin('Hurda oranı').textContent).not.toMatch(/sayılan|geçen hafta|%\d|Düzeltme/);
+  });
+
+  it('4924 hurda oranı: geçmiş haftanın düzeltmesi adedi eksiye düşürdüyse nedeni yazar', async () => {
+    kur(() => ({ ...BOS, ozet: { ...BOS.ozet, hurda: { hurda: -3, sayilan: 5, oran: null } } }));
+    expect(await screen.findByText('Düzeltme nedeniyle hesaplanamadı')).toBeTruthy();
+    expect(kartin('Hurda oranı').textContent).toContain('—');
   });
 
   it('gecikenler: grup rozeti, kayda bağlantı, bugünkü gecikme günü, nedeni girilmemiş iş; sıfır gecikmede "yok" metni', async () => {
@@ -91,7 +111,7 @@ describe('haftalık rapor (4318)', () => {
   });
 
   it('üretim hedefi: hafta oranı ve gün gün hücreler; hedefi olmayan gün çizgi ve neden, %0 ya da %100 değil; eksiye düşen gün çizimi bozmaz', async () => {
-    kur(() => ({ ...BOS, hedef: HEDEF, oncekiOzet: { hafta: '2026-W48', tamamlanan: 3, zamaninda: null, saglam: null, hurda: null, geciken: null, hedef: 100, yapilan: 75 } }));
+    kur(() => ({ ...BOS, hedef: HEDEF, oncekiOzet: { hafta: '2026-W48', tamamlanan: 3, zamaninda: null, saglam: null, hurda: BOS.ozet.hurda, geciken: null, hedef: 100, yapilan: 75 } }));
     const karne = await screen.findByRole('region', { name: 'Haftanın üretim hedefi' });
     expect(within(karne).getByText('%93')).toBeTruthy();
     expect(within(karne).getByText('Geçen hafta %75')).toBeTruthy();
@@ -117,8 +137,8 @@ describe('haftalık rapor (4318)', () => {
       gunler: m.map((c, i) => ({ ...c, tarih: GUNLER[i] ?? '', hal: i === 1 ? 'kayit-yok' : c.hedef === null ? 'plansiz' : 'kayit' })),
       kaynaklar: [{ tur: 'makine', id: 1, kod: 'ORN-M1', ad: 'ORN-Torna', istasyon: null, makineler: [], hedef: 40, yapilan: 40, hedefsiz: 0, devreden: 0, gunler: m }],
     };
-    const once = { hafta: '2026-W48', tamamlanan: 3, zamaninda: null, saglam: 0, hurda: 0, geciken: null, hedef: null, yapilan: null };
-    const ozet = { ...BOS.ozet, tamamlanan: 3, saglam: 0, hurda: 0 };
+    const once = { hafta: '2026-W48', tamamlanan: 3, zamaninda: null, saglam: 0, hurda: { hurda: 1, sayilan: 10, oran: 0.1 }, geciken: null, hedef: null, yapilan: null };
+    const ozet = { ...BOS.ozet, tamamlanan: 3, saglam: 0 };
     kur((yol) => ({ ...BOS, ozet, hedef, oncekiOzet: yol.includes('W48') ? null : once }));
     const olc = async (): Promise<void> => {
       const karne = await screen.findByRole('region', { name: 'Haftanın üretim hedefi' });

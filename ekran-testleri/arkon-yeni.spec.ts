@@ -177,8 +177,10 @@ test.describe('A1 Operatör', () => {
       plan: [{ id: 1, nom: '20', tol: '0.1', min: 19.9, max: 20.1, tool: 'Kumpas', freq: 'Her 100 parça' }], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
       status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Ekran',
     });
-    const ac900 = async (page: Page, ac: (yol: string) => Promise<void>, n: number, boy = { width: page.viewportSize()?.width ?? 1280, height: 900 }) => {
+    const ac900 = async (page: Page, ac: (yol: string) => Promise<void>, n: number, boy = { width: page.viewportSize()?.width ?? 1280, height: 900 }, calisir = false) => {
       await page.setViewportSize(boy);
+      if (calisir) await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: paket(0).id, surum: 1,
+        govde: { id: paket(0).id, no: paket(0).no, state: 'running', good: 4, scrap: 1, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }));
       await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: Array.from({ length: n }, (_, i) => ({ kimlik: paket(i).id, surum: 1, govde: paket(i) })) } }));
       await ac('/uretim-terminali');
       await expect(page.locator('.tc-ay1-istasyon, .tc-ay1-yer').first()).toBeVisible();
@@ -189,7 +191,7 @@ test.describe('A1 Operatör', () => {
 
     // Görünen bölümler birbirinin üstüne çıkmaz: şerit, iş kimliği, Şimdi şeridi ve sayaç.
     const altAlta = async (page: Page) => {
-      const kutular = await page.evaluate(() => ['.tc-ay1-sira', '.tc-ik', '.tc-ay1-simdi', ':is(.tc-ay1-sayac, .tc-ay1-f-sol > .tc-sp-alan)', '.tc-ay1-f-sag']
+      const kutular = await page.evaluate(() => ['.tc-ay1-sira', '.tc-ie-bant', '.tc-ay1-simdi', '.tc-ie-sayac', '.tc-ie-eylemler']
         .map((s) => document.querySelector(s)?.getBoundingClientRect())
         .filter((b): b is DOMRect => !!b && b.height > 0)
         .map((b) => [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)] as const));
@@ -222,7 +224,7 @@ test.describe('A1 Operatör', () => {
       const serit = await ac900(page, ac, 1);
       // 4294 (sürüm 3 a; 3583 yerine): telefonda sıra şeridi yok (işler İşler sekmesinde); kalan bölümler üst üste binmez.
       if (await darMi(page)) {
-        await expect(page.locator('.tc-ik')).toBeVisible();
+        await expect(page.locator('.tc-ie-bant')).toBeVisible();
         await expect(serit).toHaveCount(0);
         await altAlta(page);
         expect(await tasma(page)).toBeLessThanOrEqual(0);
@@ -230,9 +232,9 @@ test.describe('A1 Operatör', () => {
         expect(ag.hatalar).toEqual([]);
         return;
       }
-      // 4637 F: genişte sıra şeridi yok; iş kartında "Sıradaki işler 1" işareti, İşler penceresinde tek satır ve ekrandaki iş.
+      // 4637 F: genişte sıra şeridi yok; işler alttaki Sıradaki sekmesindedir.
       await expect(serit).toHaveCount(0);
-      await expect(page.getByRole('button', { name: /^Sıradaki işler/ }).locator('em')).toHaveText('1');
+      await expect(page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Sıradaki/ })).toBeVisible();
       await altAlta(page);
       expect(await tasma(page)).toBeLessThanOrEqual(0);
       expect(yazmalar(ag.yazmalar)).toEqual([]);
@@ -307,46 +309,36 @@ test.describe('A1 Operatör', () => {
       });
     });
 
-    // 4637 F2 (kart a 20.12): düzeltme yetkisi olan kişide sağdaki tuş sütununda beş tuş durur: üstte en büyük İyi +1, altında Hurda +1;
-    // ayrı "Düzelt" grubunda tek kısa sırada İyi −1, Hurda −1 ve Toplu giriş (+1'lerden uzak). Tuş sütunu sayı alanına binmez, kaymaz.
+    // Düzeltme yetkisi olan kişide de sayım tuşları iki tanedir: İyi +1 en büyük, Hurda +1 küçük; −1'ler Düzelt'in arkasındadır, +1'lerin yerine
+    // gelmez. Tuşlar sayı alanına binmez, kaymaz.
     test.describe('düzeltme tuşlarıyla', () => {
       test.use({ hesap: 'ornek.yonetici' });
       for (const boy of [{ width: 1280, height: 900 }, { width: 1600, height: 1000 }, { width: 1920, height: 1080 }]) {
-        test(`${String(boy.width)}x${String(boy.height)}: sayım tuşları tuş sütunundadır, Düzelt grubu ayrı ve kısadır`, async ({ page, ag, ac }, bilgi) => {
+        test(`${String(boy.width)}x${String(boy.height)}: −1 tuşları Düzelt'in arkasındadır, açılınca +1'lerin yerine gelmez`, async ({ page, ag, ac }, bilgi) => {
           test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
           await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
-          await ac900(page, ac, 2, boy);
-          const sag = page.locator('.tc-ay1-f-sag');
-          await expect(sag.locator('.tc-ay1-tus')).toHaveCount(5);
-          await expect(page.locator('.tc-ay1-f-sol .tc-ay1-tus')).toHaveCount(0);
-          const sira = await sag.locator('.tc-ay1-tus').evaluateAll((ts) => ts.map((t) => {
-            const b = t.getBoundingClientRect();
-            return { ad: t.textContent, ust: Math.round(b.top), boy: Math.round(b.height) };
-          }));
-          const s = JSON.stringify(sira);
-          expect(sira.map((t) => t.ad), s).toEqual(['İyi +1', 'Hurda +1', 'İyi −1', 'Hurda −1', 'Toplu giriş']);
-          // İyi +1 en büyük ve üstte; Hurda +1 altında; düzeltme tuşları tek sırada, ikisinden de kısa.
-          expect(sira[1]!.ust, s).toBeGreaterThan(sira[0]!.ust);
-          expect(sira[0]!.boy, s).toBeGreaterThan(sira[1]!.boy);
-          expect(sira[2]!.ust, s).toBe(sira[3]!.ust);
-          expect(sira[4]!.ust, s).toBe(sira[2]!.ust);
-          expect(sira[2]!.ust, s).toBeGreaterThan(sira[1]!.ust);
-          expect(sira[2]!.boy, s).toBeLessThan(sira[1]!.boy);
-          await expect(sag.getByRole('group', { name: 'Düzelt' })).toBeVisible();
+          await ac900(page, ac, 2, boy, true);
+          const grup = page.getByRole('group', { name: 'İş durumu' });
+          const kutu = async (ad: string) => { const b = await grup.getByRole('button', { name: ad, exact: true }).boundingBox(); if (!b) throw new Error(`${ad} yok`); return b; };
+          const [iyi, hurda] = [await kutu('İyi +1'), await kutu('Hurda +1')];
+          expect(iyi.width * iyi.height).toBeGreaterThan(2 * hurda.width * hurda.height);
+          await expect(grup.getByRole('button', { name: /eksi bir$/ })).toHaveCount(0);
+          await grup.getByRole('button', { name: 'Düzelt' }).click();
+          const duzelt = page.getByRole('group', { name: 'Sayımı düzelt' });
+          await expect(duzelt.getByRole('button', { name: /eksi bir$/ })).toHaveCount(2);
+          expect([await kutu('İyi +1'), await kutu('Hurda +1')], 'Düzelt açılınca +1 tuşları yerinde').toEqual([iyi, hurda]);
+          const d = (await duzelt.boundingBox())!;
+          for (const b of [iyi, hurda]) expect(d.y >= b.y + b.height || d.y + d.height <= b.y, 'Düzelt satırı +1 tuşlarına binmez').toBe(true);
           const o = await page.evaluate(() => {
-            const k = (s: string) => { const b = document.querySelector(s)!.getBoundingClientRect(); return { sol: Math.round(b.left), sag: Math.round(b.right), ust: Math.round(b.top), alt: Math.round(b.bottom), boy: Math.round(b.height) }; };
-            // Tuş sütunu kaydırmaz; hiçbir düğmesi sütunun altından taşmaz (alttaki rıhtıma binmez).
-            const f = document.querySelector('.tc-ay1-f-sag')!.getBoundingClientRect();
-            const tasan = [...document.querySelectorAll('.tc-ay1-f-sag button')].filter((d) => d.getBoundingClientRect().bottom > f.bottom + 1).length;
-            return { solAlan: k('.tc-ay1-f-sol'), sagAlan: k('.tc-ay1-f-sag'), duzelt: k('.tc-ay1-f-sag [data-grup="duzelt"]'), grup: k('[role="group"][aria-label="İş durumu"]'), sayi: k('.tc-ay1-f-sol .tc-sp-sayi'), tasan };
+            const f = document.querySelector('.tc-ie-eylemler')!.getBoundingClientRect();
+            const s = document.querySelector('.tc-ie-sayi > b')!.getBoundingClientRect(), sayac = document.querySelector('.tc-ie-sayac')!.getBoundingClientRect();
+            return { tasan: [...document.querySelectorAll('.tc-ie-eylemler button')].filter((e) => e.getBoundingClientRect().bottom > f.bottom + 1).length, sayi: s.height,
+              biner: sayac.left < f.right - 1 && f.left < sayac.right - 1 && sayac.top < f.bottom - 1 && f.top < sayac.bottom - 1 };
           });
-          const m = JSON.stringify(o);
-          expect(o.sagAlan.sol, m).toBeGreaterThanOrEqual(o.solAlan.sag);
-          expect(o.grup.ust, m).toBeGreaterThanOrEqual(o.duzelt.alt);
-          expect(o.grup.alt, m).toBeLessThanOrEqual(o.sagAlan.alt);
-          expect(o.tasan, m).toBe(0);
+          expect(o.tasan).toBe(0);
+          expect(o.biner, 'tuşlar sayaca biniyor').toBe(false);
           // Sayı paneli okunur boyda kalır (4052 a).
-          expect(o.sayi.boy, m).toBeGreaterThanOrEqual(24);
+          expect(o.sayi).toBeGreaterThanOrEqual(24);
           expect(await tasma(page)).toBeLessThanOrEqual(0);
           expect(yazmalar(ag.yazmalar)).toEqual([]);
           expect(ag.hatalar).toEqual([]);
@@ -363,19 +355,10 @@ test.describe('A1 Operatör', () => {
           test(`${String(boy.width)}x${String(boy.height)}: durum düğmeleri kaydırmadan görünür`, async ({ page, ag, ac }, bilgi) => {
             test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
             await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
-            await ac900(page, ac, 2, boy);
+            await ac900(page, ac, 2, boy, true);
             const grup = page.getByRole('group', { name: 'İş durumu' });
             await expect(grup).toBeInViewport({ ratio: 1 });
-            const olc = () => page.evaluate(() => {
-              const k = (s: string) => { const b = document.querySelector(s)!.getBoundingClientRect(); return { ust: Math.round(b.top), alt: Math.round(b.bottom) }; };
-              // 4637 F: durum düğmeleri sağdaki tuş sütununun altındadır; sayım tuşları onların üstünde.
-              const t = [...document.querySelectorAll('.tc-ay1-f-sag > .tc-ay1-tuslar')].at(-1)!.getBoundingClientRect();
-              return { orta: k('.tc-ay1-f-sag'), grup: k('[role="group"][aria-label="İş durumu"]'), tuslar: { ust: Math.round(t.top), alt: Math.round(t.bottom) } };
-            });
-            const o = await olc();
-            expect(o.grup.alt, JSON.stringify(o)).toBeLessThanOrEqual(o.orta.alt);
-            // Tuş sütunu kaymaz: durum düğmeleri sayım tuşlarının altında, sütunun içinde ilk ekrandadır.
-            expect(o.grup.ust, JSON.stringify(o)).toBeGreaterThanOrEqual(o.tuslar.alt);
+            for (const ad of [/^İyi \+1$/, /^Hurda \+1$/, /^Durdur$/, /^Toplu giriş$/, /^Düzelt$/, /^Bitir/]) await expect(grup.getByRole('button', { name: ad }), String(ad)).toBeInViewport({ ratio: 1 });
             expect(await tasma(page)).toBeLessThanOrEqual(0);
             expect(yazmalar(ag.yazmalar)).toEqual([]);
             expect(ag.hatalar).toEqual([]);
@@ -445,20 +428,10 @@ test.describe('A1 Operatör', () => {
               // 4213-3: hedefe ulaşmadan bitirme varsayılanı Direkt geç; pencere sorulmaz.
               await expect(page.getByText('İş emri tamamlandı')).toBeVisible();
               await page.keyboard.press('Escape');
-              await expect(grup.getByRole('button', { name: /Sıradaki İş/ })).toBeVisible();
+              await expect(grup.getByRole('button', { name: /^Sıradaki işi aç/ })).toBeVisible();
               await expect.poll(() => kayanlar(page), 'bitince').toEqual([]);
             });
             await expect(grup).toBeInViewport({ ratio: 1 });
-            // 4637 F: tuş sütunundaki durum düğmesinde simge üstte, yazı altında ve yatayda ortalı; simge düğmeden taşmaz.
-            const orb = await grup.getByRole('button', { name: /Sıradaki İş/ }).evaluate((d) => {
-              const r = d.getBoundingClientRect();
-              const y = d.querySelector('.tc-orb-yuz')!.getBoundingClientRect();
-              const e = d.querySelector('.tc-orb-etiket')!.getBoundingClientRect();
-              return { tasan: Math.max(r.top - y.top, y.bottom - r.bottom, e.bottom - r.bottom), ust: y.bottom - e.top, kayma: Math.abs((e.left + e.right) / 2 - (y.left + y.right) / 2) };
-            });
-            expect(orb.ust, JSON.stringify(orb)).toBeLessThanOrEqual(1);
-            expect(orb.tasan, JSON.stringify(orb)).toBeLessThanOrEqual(0);
-            expect(orb.kayma, JSON.stringify(orb)).toBeLessThanOrEqual(2);
             expect(await tasma(page)).toBeLessThanOrEqual(0);
             // 4637: teknik resim açılır sekmeden pencerede açılır; araç çubuğu ekranda, resim kutusu taşanı keser.
             await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Resim ve ölçü/ }).click();

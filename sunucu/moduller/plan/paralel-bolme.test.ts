@@ -96,6 +96,53 @@ describe('plan: paralel bölme planlama atölyesinde (1952 iş 2a)', () => {
     assert.equal(p.ops['O1.10']!.m, '100');
   });
 
+  describe('5194: tek tezgâha düşen bölme takvimi her dizmede baştan derletmez', () => {
+    type Plan = { ops: Record<string, Yer>; cx: { byId: unknown; kesik?: unknown } };
+    const kapali = (son: number) => [{ id: 'd-1', neden: 'ariza', m: '101', from: 0, to: son }, { id: 'd-2', neden: 'ariza', m: '102', from: 0, to: son }];
+    const kur = () => {
+      const m = motorYukle(), st = girdi({ istasyon: '10', adet: 9 }).st;
+      (st.down as unknown[]).push(...kapali(5000));
+      const cx = m.compile(m.stHazirla(st)) as object;
+      return { st, cx, diz: (durum: object, derleme: object) => m.schedule(durum as typeof st, 'yeni', null, { cx: derleme } as never) as unknown as Plan };
+    };
+    const yerler = (p: Plan) => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(p.ops).map(([id, r]) => [id, [r.m, r.S, r.C]])))) as Record<string, unknown>;
+
+    test('aynı durumda bir kez derlenir, plan aynı kalır; yalnız dondurması ayrı durum da aynı derlemeyi kullanır', () => {
+      const { st, cx, diz } = kur();
+      const bir = diz(st, cx), iki = diz(st, cx);
+      const pencere = diz({ ...st, w: { ...(st.w as object), dondurma: 4 } }, cx);
+      assert.deepEqual(Object.keys(bir.ops).filter((id) => id.startsWith('O1.10')), ['O1.10']);
+      assert.deepEqual(yerler(iki), yerler(bir));
+      assert.equal(iki.cx.byId, bir.cx.byId);
+      assert.equal(pencere.cx.byId, bir.cx.byId);
+    });
+    test('planı etkileyen her değişiklikte yeniden derlenir; ilk duruma dönülünce ilk plan aynen gelir', () => {
+      const { st, cx, diz } = kur();
+      const D = st['D'] as { tatiller: string[]; siparisler: { adet: number }[]; urunler: { rota: { tezgahlar: { cevrim: number }[] }[] }[] };
+      const w = st['w'] as Record<string, unknown>, ilk = diz(st, cx);
+      const degisiklikler: Record<string, Record<string, unknown>> = {
+        durus: { down: kapali(6000) }, ekMesai: { ekMesai: [{ m: '100', gun: 5, vardiya: '3' }] }, kayit: { gercek: { 'O1.10': { m: '100', S: 0 } } }, kilit: { locks: { 'O1.20': { m: '300', S: 40 } } },
+        bolmeSayisi: { w: { ...w, bolMaks: 2 } }, elleBolme: { elleBol: { 'O1.10': [{ adet: 6, m: '100' }, { adet: 3, m: '100' }] } },
+        tatil: { D: { ...D, tatiller: ['2026-10-19'] } }, vardiya: { D: { ...D, vardiyalar: [{ id: '3', bas: '10:00', bit: '14:00', molalar: [] }] } },
+        adet: { D: { ...D, siparisler: D.siparisler.map((s) => ({ ...s, adet: 12 })) } },
+        sure: { D: { ...D, urunler: D.urunler.map((u) => ({ ...u, rota: u.rota.map((r) => ({ ...r, minParti: 2, tezgahlar: r.tezgahlar.map((t) => ({ ...t, cevrim: 60 })) })) })) } },
+      };
+      for (const [ad, ek] of Object.entries(degisiklikler)) {
+        assert.notEqual(diz({ ...st, ...ek }, cx).cx.byId, ilk.cx.byId, ad);
+        assert.deepEqual(yerler(diz(st, cx)), yerler(ilk), `${ad}: ilk duruma dönünce`);
+      }
+    });
+    test('pencere araması yalnız penceredeki işleri dizer; penceredeki pay bölünmemiş adım olarak gelir', () => {
+      const { st, cx, diz } = kur();
+      const derleme = cx as { ops: { id: string }[] }, kesik = { 'O1.10~2': 1 };
+      const p = diz(st, { ...derleme, kesik, ops: derleme.ops.filter((o) => o.id in kesik) });
+      assert.ok(diz(st, cx).ops['O1.20'], 'bütün planda ardıl da vardır');
+      const q = diz(st, { ...derleme, kesik, ops: derleme.ops.filter((o) => o.id in kesik) });
+      assert.deepEqual(Object.keys(q.ops), ['O1.10']);
+      assert.ok(p.ops['O1.20'] === undefined);
+    });
+  });
+
   test('3793 (istek 4): ayrı tezgâhlardaki paylar pay numarası sırasıyla başlar', () => {
     for (const m of ['100', '101', '102']) {
       const { p, paylar } = planla({ istasyon: '10', adet: 9, down: [{ m, from: 0, to: 40 }] });

@@ -223,4 +223,39 @@ describe('uretim-emirleri fason ve dallı rota (1345, 1346; gerçek PostgreSQL)'
     const okut = await tx((db) => siradakiFason(db, id));
     assert.ok((okut?.gonderilen ?? 0) <= (okut?.gonderilebilir ?? 0), `gönderilen ${String(okut?.gonderilen)} sağlamı ${String(okut?.gonderilebilir)} geçmez`);
   });
+
+  // 5193: liste okuması önceki adımların sayımını bütün işler için bir kez okur. Sayım yalnız önceki adım CORE'da hiç başlamamışken sonucu
+  // değiştirir (SmartES'ten devralınan iş, 4679); burada o hâl doğrudan kurulur.
+  test('5193 toplu fason okuması: başlamamış önceki adımın sağlamı sırayı açar; karar bekleyen, hurda, net sıfır ve öteki emrin sayımı açmaz', async () => {
+    const { ist, makine } = await tezgah();
+    const m = (sira: number, ek: Partial<IsEmriGirdisi> = {}) => adim(sira, { tur: 'makine', id: makine }, ek);
+    const neden = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('FD-5193', 'ORN neden', 993) RETURNING id"))!.id;
+    const say = (db: Db, emir: number, ie: number, tur: string, adet: number) => db.sorgu(
+      'INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, zaman, is_emri_id, hurda_nedeni_id) VALUES ($1, $2, $3, $4, $5, $6, now(), $7, $8)',
+      [emir, yoneticiId, ist, tur, adet, adet < 0, ie, tur === 'hurda' ? neden : null]);
+    const dalli = () => ac([m(1, { dal: 'A', onculler: [] }), m(2, { dal: 'B', onculler: [] }), fason(3, { onculler: [bekle(10), bekle(20)] })]);
+    const hat = () => ac([m(1), fason(2)]);
+    const isler = {
+      sagla: await hat(), sayimsiz: await hat(), bekleyen: await hat(), hurda: await hat(), netSifir: await hat(),
+      tekDal: await dalli(), ikiDal: await dalli(), fasonArkasi: await ac([m(1), fason(2), fason(3)]),
+    };
+    const oku = async (db: Db) => {
+      const l = Object.entries(isler).map(([ad, e]) => ({ ad, isEmriId: e.ie.at(-1)!, uretimEmriId: e.id, adet: 10 }));
+      const g = await fasonGonderimleri(db, l);
+      return Object.fromEntries(l.map((x) => [x.ad, [g.get(x.isEmriId)?.siradaki, g.get(x.isEmriId)?.gonderilebilir]]));
+    };
+    await tx(async (db) => {
+      assert.deepEqual(new Set(Object.values(await oku(db)).map((x) => JSON.stringify(x))), new Set(['[false,0]']), 'sayımdan önce hepsi kapalı');
+      await say(db, isler.sagla.id, isler.sagla.ie[0]!, 'saglam', 4);
+      await say(db, isler.bekleyen.id, isler.bekleyen.ie[0]!, 'karar_bekliyor', 3);
+      await say(db, isler.hurda.id, isler.hurda.ie[0]!, 'hurda', 2);
+      for (const adet of [4, -4]) await say(db, isler.netSifir.id, isler.netSifir.ie[0]!, 'saglam', adet);
+      await say(db, isler.tekDal.id, isler.tekDal.ie[0]!, 'saglam', 5);
+      for (const [n, adet] of [5, 3].entries()) await say(db, isler.ikiDal.id, isler.ikiDal.ie[n]!, 'saglam', adet);
+      await say(db, isler.fasonArkasi.id, isler.fasonArkasi.ie[0]!, 'saglam', 6);
+      assert.deepEqual(await oku(db), {
+        sagla: [true, 4], sayimsiz: [false, 0], bekleyen: [false, 0], hurda: [false, 0], netSifir: [false, 0], tekDal: [false, 0], ikiDal: [true, 3], fasonArkasi: [false, 0],
+      }, 'aynı işlemdeki ikinci okuma yeni sayımı görür');
+    });
+  });
 });

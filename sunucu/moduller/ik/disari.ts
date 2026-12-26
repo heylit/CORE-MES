@@ -53,7 +53,11 @@ export async function kisilerinDepartmanlari(db: Db, kisiIdleri: readonly number
   if (tekil.length === 0) return new Map();
   return new Map((await kisilerinDepartmanSatirlari(db, tekil)).map((r) => [r.kisi_id, r.departman_no]));
 }
+export { departmanButceKaynagi } from './servis.ts';
+export type { DepartmanButceKaynagi } from './servis.ts';
 export const departmanListesi = (db: Db): Promise<{ no: number; ad: string }[]> => departmanSatirlari(db);
+// 4947 madde 22 (Soru 1 a): birim müdürü yalnız yöneticisi olduğu departmanın bütçe sonucunu görür. Yetki denetlemez.
+export { yonetilenDepartmanSatirlari as yonettigiDepartmanlar } from './sorgular.ts';
 // 2452 (S3 a): vardiyası bulunamayan kişinin iş günü İK ayarıyla sayılır (pazartesi-cuma, ayar açıksa cumartesi).
 export { cumartesiIsGunu } from './servis.ts';
 

@@ -89,13 +89,13 @@ describe('yeni ekranda kabuğun ikinci menü şeridi (soru 315 a)', () => {
   });
 
   it('Planlama ayrı sayfadır (658 b): şeridi kendi menüsüdür, Reçete ve Rota şeridi çizilmez', () => {
-    adreste('/plan/veri');
+    adreste('/plan/ayarlar');
     expect(serit('Reçete ve Rota')).toBeNull();
     const menu = serit('Planlama');
     expect(menu).not.toBeNull();
-    expect(within(menu as HTMLElement).getByRole('link', { name: /^Plan verisi$/ }).getAttribute('aria-current')).toBe('page');
-    // Adı ve adresi benzeyen komşu sayfa seçili sayılmaz.
-    expect(within(menu as HTMLElement).getByRole('link', { name: /^Raporlar/ }).getAttribute('aria-current')).toBeNull();
+    expect(within(menu as HTMLElement).getByRole('link', { name: /^Ayarlar ve raporlar/ }).getAttribute('aria-current')).toBe('page');
+    // Komşu sayfa seçili sayılmaz.
+    expect(within(menu as HTMLElement).getByRole('link', { name: /^Kapasite/ }).getAttribute('aria-current')).toBeNull();
   });
 });
 

@@ -33,14 +33,21 @@ const kur = (ozel: (yol: string) => Response | Promise<Response> | null) => vi.s
 const cipler = (ad: string) => within(screen.getByRole('group', { name: ad })).getAllByRole('button').map((b) => b.textContent);
 
 describe('Talepler: gelmeyen kaynağın sayısı (5178)', () => {
-  it('talep listesine yetkisi olmayan okuyana (Muhasebe) "yetkiniz yok" denir; hiçbir çipte 0 ve "talep yok" cümlesi yoktur', async () => {
+  it('talep listesine yetkisi olmayan okuyana (Muhasebe) tek cümleyle "yetkiniz yok" denir; boş tablo, süzgeç ve "talep yok" cümlesi çizilmez (5191)', async () => {
     kur((yol) => (yol.startsWith('/satin-alma-taleplerim?') ? json({ kod: 'YETKI', mesaj: 'Bu işlem için yetkiniz yok.' }, 403) : null));
     ciz(OKUYAN);
-    expect((await screen.findByRole('alert')).textContent).toContain('Görme yetkiniz yok: Talepler.');
+    expect((await screen.findByRole('alert')).textContent).toBe('Görme yetkiniz yok: Talepler.');
+    expect(screen.queryByRole('group', { name: 'Durum' })).toBeNull();
+    expect(screen.queryByText(/talep yok|gösterilemiyor/)).toBeNull();
+  });
+
+  it('talepler düşüp ön talep gelince liste ön taleple çizilir ve eksik olduğu yazar (5191)', async () => {
+    kur((yol) => (yol.startsWith('/satin-alma-taleplerim?') ? json({ kod: 'SUNUCU', mesaj: 'ORN' }, 500) : null));
+    ciz(HEPSI);
+    expect((await screen.findByRole('alert')).textContent).toContain('Alınamadı: Talepler. Liste eksiktir.');
+    expect(await screen.findByRole('button', { name: 'Ön talep 1' })).toBeTruthy();
     expect(cipler('Kimin')).toEqual(['Herkes', 'Benim']);
-    expect(cipler('Durum').join()).not.toMatch(/\d/);
-    expect(screen.queryByText('Bu süzgeçle talep yok.')).toBeNull();
-    expect(screen.getByText('Talepler gösterilemiyor.')).toBeTruthy();
+    expect(cipler('Durum').filter((x) => x !== 'Ön talep 1').join()).not.toMatch(/\d/);
   });
 
   it('ön talepler düşünce yalnız ona bağlı sayılar kalkar; talebin kendi durum sayıları durur', async () => {

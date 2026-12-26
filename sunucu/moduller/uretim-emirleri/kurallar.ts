@@ -1312,6 +1312,8 @@ export interface BolmeDurumu {
   birlesenGelen?: number;
   // Bu adımı kendisi yapıp emre katılmış kolların adedi: emir adedindedir ama burada işlenmez (4694, katilaninYaptigi).
   katilanYapti?: number;
+  // 5192: o kolların getirdiği sağlam (katilaninGetirdigi): kabul edilen, rework'ten dönen ya da kolda biten parça.
+  katilanGetirdi?: number;
   // Bölünen adımda sayılmış adet (sağlam, hurda, karar bekleyen, red), parça: çalışan adımda üretilen bölünemez (kart #125, Soru 121 a).
   bolunenIslenen?: number;
   // 5069: adedi parça olan kollar; katilanYapti onların bu adımda yapmadığını mamulle içerir.
@@ -1426,11 +1428,15 @@ export function ustKaydinOzeti(partiler: readonly { durum: string; birlesti: boo
   return { parti: sayilan.length, adet: sayilan.reduce((t, p) => t + p.adet, 0) };
 }
 
+// Bölünen (çalışan) adımda sayılmış adet. Sıfırsa o adımın işi bütünüyle partilerdedir: makine, kişi ve istasyonu partiler alır.
+export function bolunendeSayilan(d: BolmeDurumu, adimSira: number): number {
+  const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
+  return bolunen === undefined || bolunen.durum === 'bekliyor' ? 0 : Math.max(d.bolunenIslenen ?? 0, 0);
+}
+
 // Bölünen adımda dağıtılacak adet: elde kalan, o adımda sayılmış olan (çalışan adım) düşülerek.
 export function dagitilacakAdet(d: BolmeDurumu, adimSira: number): number {
-  const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
-  const islenen = bolunen === undefined || bolunen.durum === 'bekliyor' ? 0 : Math.max(d.bolunenIslenen ?? 0, 0);
-  return Math.max(Math.floor((eldekiParca(d, adimSira) - islenen) / adimCarpani(d, adimSira) + 1e-9), 0);
+  return Math.max(Math.floor((eldekiParca(d, adimSira) - bolunendeSayilan(d, adimSira)) / adimCarpani(d, adimSira) + 1e-9), 0);
 }
 
 export function dagitimIhlali(d: BolmeDurumu, adimSira: number, adetler: readonly number[]): string | null {
@@ -1447,11 +1453,10 @@ export function dagitimIhlali(d: BolmeDurumu, adimSira: number, adetler: readonl
   return toplam === hedef ? null : dagitimToplamIletisi(hedef, toplam);
 }
 
-// Dağıtımdan sonra ana emrin adedi ve üst kayıt olup olmadığı: bölünen adımda sayılmış adet ana emirde üretilmeye devam eder.
+// Dağıtımdan sonra ana emrin adedi ve üst kayıt olup olmadığı: bölünen adımda sayılmış adet ve emre katılmış kolun getirdiği parça hiçbir
+// partiye girmez, ana emirde üretilmeye devam eder (5192). Kolu hurdayla kapanan ana üst kayıttır: üretecek parçası yoktur.
 export function dagitimSonrasiAna(d: BolmeDurumu, adimSira: number, toplam: number): { adet: number; ustKayit: boolean } {
-  const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
-  const islenen = bolunen === undefined || bolunen.durum === 'bekliyor' ? 0 : Math.max(d.bolunenIslenen ?? 0, 0);
-  return { adet: d.adet - toplam, ustKayit: islenen === 0 };
+  return { adet: d.adet - toplam, ustKayit: bolunendeSayilan(d, adimSira) === 0 && (d.katilanGetirdi ?? 0) <= 0 };
 }
 
 export interface BirlestirmeTarafi {
@@ -1657,22 +1662,43 @@ export const TESLIMSIZ_BASLATMA_UYARISI = 'Önceki adımın parçası bu istasyo
 // 4694-1 a: kalitede (ya da rework'te) bekleyen hatalı parçanın birleşeceği adım parça gelmeden biterse birleşme sıradaki bitmemiş adıma
 // kayar ve parça aradaki adımları (kopya) kendi kolunda yapar. null: kaymaz, adım parçayı bekler (BIRLESME_GELMEDI): son adım, dallı
 // rota (sıradaki adım başka dalın olabilir), arada ya da hedefte kontrol adımı (kararı fasonun gidişine bağlıdır) ve kolda aynı OP'nin varlığı.
+// kararAdimlari (5161): emrin kendisindeki hatalı parçanın kalite, rework ve tekrar adımları, yerine geçtikleri hatalı adımla. Onlar emrin kendi
+// parçasınındır: kalite adımı kararla kapanır ve kolu beklemez. Birleşme onları atlar; arkalarında adım yoksa oraya konur, kol rotayı kendisi bitirir (5096).
 export function birlesmeKaymasi<T extends {
   id: number; opNo: number; sira: number; durum: string; tur: string; ekAciklama: string | null; kontrolDisi?: boolean; onculler: readonly { id: number }[] | null;
-}>(adimlar: readonly T[], adim: { sira: number }, kolOplari: ReadonlySet<number>): { hedef: T; kopya: T[] } | null {
-  const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
-  if (sirali.some((i, n) => i.onculler !== null && (n === 0 ? i.onculler.length > 0 : i.onculler.length !== 1 || i.onculler[0]!.id !== sirali[n - 1]!.id))) return null;
-  const hedef = sirali.find((i) => i.sira > adim.sira && i.durum !== 'tamam');
+}>(adimlar: readonly T[], adim: { sira: number }, kolOplari: ReadonlySet<number>, kararAdimlari: ReadonlyMap<number, number> = new Map()): { hedef: T; kopya: T[] } | null {
+  const asil = (id: number): number => { const a = kararAdimlari.get(id); return a === undefined ? id : asil(a); };
+  const butun = [...adimlar].sort((a, b) => a.sira - b.sira);
+  const sirali = butun.filter((i) => !kararAdimlari.has(i.id));
+  if (sirali.some((i, n) => i.onculler !== null && (n === 0 ? i.onculler.length > 0 : i.onculler.length !== 1 || asil(i.onculler[0]!.id) !== sirali[n - 1]!.id))) return null;
+  const bekler = (i: T): boolean => i.sira > adim.sira && i.durum !== 'tamam';
+  const hedef = sirali.find(bekler) ?? butun.find(bekler);
   if (hedef === undefined) return null;
   const kopya = sirali.filter((i) => i.sira >= adim.sira && i.sira < hedef.sira);
   return [...kopya, hedef].some((i) => kontrolAdimiMi(i)) || kopya.some((i) => kolOplari.has(i.opNo)) ? null : { hedef, kopya };
 }
 
-// UE-PB2: ileri adımdan bölünen kol, üst emrin bölünme adımından önceki adımı bitmeden başlamaz.
-export function kolBaslamaIhlali(bolunmeSira: number | null, ustIsEmirleri: readonly PartiAdimi[] | null): string | null {
+// UE-PB2: ileri adımdan bölünen kol, üst emrin bölünme adımının öncülleri bitmeden başlamaz. Öncül adetOnculleri'ndendir: dallı rotada
+// sıradaki önceki adım başka dalın adımı olabilir. Veride bölünme sırası kaymış kol (5164) yanlış adımı bekleyip kilitlenmesin: kolun üstte
+// karşılığı olan ilk adımının öncülleri bittiyse de başlar.
+export function kolBaslamaIhlali(
+  bolunmeSira: number | null, ustIsEmirleri: readonly (PartiAdimi & { onculler?: readonly { id: number }[] | null })[] | null, kolIsEmirleri: readonly { opNo: number; sira: number }[] = [],
+): string | null {
   if (bolunmeSira === null || ustIsEmirleri === null) return null;
-  const onceki = [...ustIsEmirleri].filter((i) => i.sira < bolunmeSira).sort((a, b) => b.sira - a.sira)[0];
-  return onceki === undefined || onceki.durum === 'tamam' ? null : KOL_ONCEKI_BITMEDI;
+  const hazir = (adim: { sira: number; onculler?: readonly { id: number }[] | null }): boolean => adetOnculleri(ustIsEmirleri, adim).every((o) => o.durum === 'tamam');
+  const karsiligi = [...kolIsEmirleri].sort((a, b) => a.sira - b.sira).flatMap((k) => ustIsEmirleri.filter((i) => i.opNo === k.opNo))[0];
+  return hazir(ustIsEmirleri.find((i) => i.sira === bolunmeSira) ?? { sira: bolunmeSira }) || (karsiligi !== undefined && hazir(karsiligi)) ? null : KOL_ONCEKI_BITMEDI;
+}
+
+// Emrin adım sıraları değişince ondan bölünmüş kolların bölünme sırası da aynı adımla gider (5164): sıra yerinde kalırsa başka adımı gösterir,
+// kol o adımı bekler ve adedi o adımdan düşer. Bölündüğü adım silindiyse kol arkasındaki ilk kalan adımdan bölünmüş sayılır.
+export function bolunmeSiralari(once: readonly { id: number; sira: number }[], simdi: ReadonlyMap<number, number>): { eski: number; yeni: number }[] {
+  const sirali = [...once].sort((a, b) => a.sira - b.sira);
+  return sirali.flatMap((a, n) => {
+    const kalan = sirali.slice(n).find((x) => simdi.has(x.id));
+    const yeni = kalan === undefined ? Math.max(0, ...simdi.values()) + 1 : simdi.get(kalan.id)!;
+    return yeni === a.sira ? [] : [{ eski: a.sira, yeni }];
+  });
 }
 
 // Bölünen parti kolu üstün numarasını taşır; kaçıncı kol olduğu sona eklenir (katılan ve iptal kollar da sayılır, numara yeniden verilmez).
@@ -1829,6 +1855,10 @@ export const katilmaIhlali = (durum: EmirDurumu, calisma: CalismaDurumu, acikVar
 // Katılmış kolların bu adımda kendilerinin yaptığı adet (bölündüğü adım dahil, katıldığı adım hariç).
 export const katilaninYaptigi = (katilanlar: readonly KatilanKol[], sira: number): number =>
   katilanlar.reduce((t, k) => t + (k.ilkSira <= sira && sira < k.katilmaSira ? k.adet : 0), 0);
+// 5192: bu adımı kendisi yapıp emre katılmış kolların getirdiği sağlam; hurda ve red ile kapanan kol bir şey getirmez.
+export const katilaninGetirdigi = (kollar: readonly KatilanKol[], parcaKollari: readonly ParcaKolu[], sira: number): number =>
+  kollar.reduce((t, k) => t + (k.adimKaybi !== true && k.ilkSira <= sira && sira < k.katilmaSira ? Math.max(0, k.adet - k.kayip) : 0), 0)
+  + parcaKollari.reduce((t, k) => t + (k.gelir && k.sira === sira ? (k.cikan ?? 0) / k.carpan : 0), 0);
 
 // Her adımın işleyeceği adet: taban (emir adedi ve bu adımı birlikte yapan kollar) önceki bitmiş adımın kaybı kadar azalır. Kayıp,
 // bitmiş adımın tabanı ile sağlamı arasındaki farktır ve bitmemiş adımlardan sonrakilere taşınır; adet tabanı aşmaz (deneme "sonraki
@@ -1960,6 +1990,25 @@ export function disKontrolGecenGun(
   const bitisler = onc.every((y) => y.durum === 'tamam') ? onc.map((y) => (y.bitis ? Date.parse(y.bitis) : Number.NaN)) : [];
   const bas = x.baslama ? Date.parse(x.baslama) : bitisler.length > 0 && bitisler.every(Number.isFinite) ? Math.max(...bitisler) : null;
   return bas === null ? null : Math.max(0, (simdi - bas) / GUN_MS);
+}
+
+// 5186, 5222: bitmemiş fason adımın gidişi, yalnız işin tamamı gittiyse: öncüllerin hepsi bitmiş ve geri alınmamış gidişler adımın işleyeceği
+// adede ulaşmış olmalı. Kısmi gidişte kalan parçalar daha gitmedi, adım plan motorunda gönderilmemiş gibi sonraki çıkışı bekler. Gidiş anı
+// adedi tamamlayan gidişindir. Hareketi olmayan başlamış adımda (eski kayıt) adımın başlamasıdır.
+export function fasonGidisAni(
+  emrinIsEmirleri: readonly BeklemeAdimi[], x: Pick<BeklemeAdimi, 'id' | 'sira' | 'onculler' | 'baslama'>,
+  hareketler: readonly { id: number; yon: string; adet: number; zaman: string; tersHareketId: number | null }[] = [], hedef = 0,
+): string | null {
+  if (!x.baslama || !adetOnculleri(emrinIsEmirleri, x).every((y) => y.durum === 'tamam')) return null;
+  const gidisler = hareketler.filter((h) => h.yon === 'gidis');
+  if (gidisler.length === 0) return x.baslama;
+  let giden = 0;
+  for (const g of gidisler.filter((h) => h.tersHareketId === null).sort((a, b) => Date.parse(a.zaman) - Date.parse(b.zaman) || a.id - b.id)) {
+    const net = g.adet + gidisler.filter((h) => h.tersHareketId === g.id).reduce((t, h) => t + h.adet, 0);
+    giden += net;
+    if (net > 0 && giden >= hedef) return g.zaman;
+  }
+  return null;
 }
 
 // 4194 a: fasonBeklemesi'nin yalnız kaynağında muayene payı (gün). Motor rotadaki fasonun süresini kendisi bilir; ona yalnız bu pay
@@ -2516,6 +2565,8 @@ export function sayimAsimiUyarisi(giren: number | null, mevcut: number, fark: nu
   return `Bu adımda sayılan ${mevcut + fark}, önceki adımdan gelen ${giren}; ${mevcut + fark - giren} fazla${opNo === null ? '' : ` (OP ${opNo})`}. Önceki adımın sayımı eksik girilmiş olabilir.`;
 }
 
+export const HURDA_SONRASI_AZALTMA = 'Sayılmış parça hurdaya çıktıysa sağlam sayıyı azaltın.';
+
 // 4514 b: adımın stoğa yansıyanı. sayilan sağlam akışıdır (sağlam + karar bekleyen + red; stokla aynı ölçü), girmis şimdiye kadar
 // stoğa yansıyan, giren adıma girenin stoğa yansımış kısmı (öncülsüz adımda null: sınır yok). Sınırlar'da hurda giren parçayı önce
 // tüketir, sağlam kalana sınırlanır. Yansıyan yalnız sayılan onun altına inince düşer: giren ya da hedef azalınca stoktan düşülmez
@@ -2879,13 +2930,25 @@ export function kismiKararIhlali(
 }
 
 // Yeni kolun adımlarının okunduğu liste: hatalı kayıtların kalite, rework ve tekrar adımları (cikan) kola kopyalanmaz. Listede onlara bağlı
-// adımlar yerine geçtikleri hatalı adıma bağlanır; sıra yeniden dizilir (öncül, listesi olmayan adımda bir önceki sıradır).
+// adımlar kendi kayıtlarının hatalı adımına bağlanır (cikan'ın değeri; o da çıkmışsa onunkine, null ise bağ düşer): dallı işte başka dalın kaydı
+// başka adımındır. Sıra yeniden dizilir (öncül, listesi olmayan adımda bir önceki sıradır).
 export function kismiKolKaynagi<T extends { id: number; sira: number; onculler: readonly { id: number }[] | null }>(
-  adimlar: readonly T[], cikan: ReadonlySet<number>, hataliAdimId: number | null, ilkSira = 1,
+  adimlar: readonly T[], cikan: ReadonlyMap<number, number | null>, ilkSira = 1,
 ): T[] {
+  const yerine = (id: number): number | null => {
+    const gecilen = new Set<number>();
+    let son: number | null = id;
+    while (son !== null && cikan.has(son)) {
+      // Kendine dönen kayıtta bağ düşer.
+      if (gecilen.has(son)) return null;
+      gecilen.add(son);
+      son = cikan.get(son)!;
+    }
+    return son;
+  };
   return adimlar.filter((i) => !cikan.has(i.id)).sort((a, b) => a.sira - b.sira).map((i, n) => {
     if (i.onculler === null) return { ...i, sira: ilkSira + n };
-    const onculler = i.onculler.flatMap((o) => (!cikan.has(o.id) ? [o] : hataliAdimId === null ? [] : [{ ...o, id: hataliAdimId }]));
+    const onculler = i.onculler.flatMap((o) => { const id = yerine(o.id); return id === null ? [] : [{ ...o, id }]; });
     return { ...i, sira: ilkSira + n, onculler: onculler.filter((o, k) => onculler.findIndex((x) => x.id === o.id) === k) };
   });
 }
@@ -3048,11 +3111,12 @@ export const ayrilanKol = (k: { adet: number; hurda: number; red: number }): 'hu
   (k.hurda + k.red < k.adet || k.hurda + k.red <= 0 ? null : k.hurda > 0 ? 'hurda' : 'red');
 
 // 4710, 4922: biten ürün emrin kendi (dalsız) son adımından çıkan sağlamdır; o anki adımın sayacı biten ürün değildir. Biten emirde kapanış adedi,
-// iş emri olmayan emirde sayaçtır (başlamamışsa bilinmez).
+// iş emri olmayan emirde sayaçtır (başlamamışsa bilinmez). İptal emrin iptal edilmemiş son adımı ara adımdır; biten ürünü yoktur (4990).
 export function bitenUrun(
   e: { durum: EmirDurumu; saglamAdet: number | null }, sayac: number | null, ilerleme: EmirIlerlemesi | null,
 ): { adet: number | null; opNo: number | null } {
   if (e.durum === 'bitti') return { adet: e.saglamAdet, opNo: null };
+  if (e.durum === 'iptal') return { adet: null, opNo: null };
   const son = ilerleme?.adimlar.filter((a) => a.dal === null && a.durum !== 'iptal').at(-1);
   return son === undefined ? { adet: e.durum === 'basladi' ? sayac : null, opNo: null } : { adet: son.yapilan, opNo: son.opNo };
 }
@@ -3563,3 +3627,19 @@ export function grupla<A, T>(satirlar: Iterable<T>, anahtar: (x: T) => A): Map<A
 // 4620 D5c2 (karar madde 3 a, KURGU T8): üretim lotunda hurda -K lotu ve kalite kararıyla ayrılır; operatörün hurda sayımı kural geçişidir.
 export const LOTTA_HURDA = 'Üretim lotunda hurda sayılmaz: hatalı parçayı Hatalı ile ayırın (-H lotu), kalite karar verir.';
 export const LOTTA_HURDA_UYARISI = 'Üretim lotunda hurda yazıldı; hatalı parça normalde Hatalı ile -H lotuna ayrılır. Geçiş iş geçmişine yazıldı.';
+
+// Hatalı markalamadan gelen hurda (operasyon başına adet ve seriler) sayım düzeltmesiyle düşürülemez. Zaten altındaysa (eski kayıt) düşürmeyen
+// yazma geçer.
+export interface HurdaTabani { opNo: number; adet: number; seriler: readonly string[] }
+export function hurdaTabaniIhlali(
+  taban: readonly HurdaTabani[], once: readonly { opNo: number; hurda: number }[], sonra: readonly { opNo: number; hurda: number }[],
+): string | null {
+  for (const t of taban) {
+    const o = once.find((x) => x.opNo === t.opNo)?.hurda ?? 0;
+    const y = sonra.find((x) => x.opNo === t.opNo)?.hurda ?? 0;
+    if (y >= t.adet || y >= o) continue;
+    const seriler = t.seriler.slice(0, 5).join(', ') + (t.seriler.length > 5 ? ` ve ${String(t.seriler.length - 5)} seri daha` : '');
+    return `OP ${String(t.opNo)}: ${String(t.adet)} parça seri numarasıyla hurdada (${seriler}); hurda bunun altına düşürülmez.`;
+  }
+  return null;
+}

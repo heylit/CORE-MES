@@ -119,6 +119,20 @@ describe('KayitCekmecesi', () => {
   const firmaSec = (p: HTMLElement) => fireEvent.change(within(p).getByLabelText(/^Müşteri/), { target: { value: ORNEK.V.etiket.get(1) } });
   const secili = (p: HTMLElement) => within(within(p).getByRole('group', { name: 'Para ne zaman geliyor?' })).getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true')?.textContent;
 
+  it('fatura no boşken tutar yazılınca uyarır, kaydı durdurmaz; no yazılınca uyarı kalkar', async () => {
+    const istekler = sunucuKur(YAZAN, { 'GET /musteri-tedarikci/firmalar/1': firmaCevabi(45), 'POST /finans/belgeler/ekle': () => json(200, {}) });
+    const p = ac('satis');
+    expect(within(p).queryByText('Fatura no boş')).toBeNull();
+    firmaSec(p);
+    fireEvent.change(within(p).getByLabelText(/^Tutar/), { target: { value: '100' } });
+    expect(within(p).getByText('Fatura no boş')).toBeTruthy();
+    fireEvent.change(within(p).getByLabelText(/^Fatura no/), { target: { value: 'ORN-1' } });
+    expect(within(p).queryByText('Fatura no boş')).toBeNull();
+    fireEvent.change(within(p).getByLabelText(/^Fatura no/), { target: { value: '' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Satışı kaydet' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ belgeNo: null, tutar: 100 }));
+  });
+
   it('2132-3: satışta firma seçilince vade firmanın vade günüyle dolar; fatura tarihi değişince kayar', async () => {
     sunucuKur(YAZAN, { 'GET /musteri-tedarikci/firmalar/1': firmaCevabi(45) });
     const p = ac('satis');

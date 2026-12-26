@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MALIYET_ISLEMI, PLANLAMA_ISLEMI } from '../planlama-menusu.ts';
-import { gorunumAcik } from './gorunumler.ts';
+import { yerListesi } from './ayarlar/yerler.ts';
 import { yetkiKur } from './yetki.ts';
 
-describe('yetkiKur ve gorunumAcik', () => {
+describe('yetkiKur', () => {
   it('bayraklar ortak işlemlerden okunur', () => {
     const y = yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz']);
     expect(y).toMatchObject({ planlamaOku: true, maliyetOku: false, planYaz: true, planCanliyaAl: false, calismaYazabilir: true });
@@ -14,12 +14,10 @@ describe('yetkiKur ve gorunumAcik', () => {
     expect(yetkiKur([PLANLAMA_ISLEMI, 'plan.kilitle']).calismaYazabilir).toBe(false);
   });
 
-  it('maliyet görünümü maliyet okuması ister (izinli ve reddedilen); öteki görünüm planlama okuması', () => {
-    const planlamaci = yetkiKur([PLANLAMA_ISLEMI]);
-    const mudur = yetkiKur([PLANLAMA_ISLEMI, MALIYET_ISLEMI]);
-    expect(gorunumAcik('maliyet', planlamaci)).toBe(false);
-    expect(gorunumAcik('maliyet', mudur)).toBe(true);
-    expect(gorunumAcik('sevkiyat', planlamaci)).toBe(true);
-    expect(gorunumAcik('sevkiyat', yetkiKur([]))).toBe(false);
+  it('maliyet yerleri maliyet okuması ister (izinli ve reddedilen); öteki yerler planlama okumasıyla görünür', () => {
+    const yerler = (l: string[]) => yerListesi(yetkiKur(l as never).islemVar, '').flatMap((g) => g.yerler.map((y) => y.k));
+    const para = ['maliyet', 'plan-maliyeti', 'gider']; const mudur = yerler([PLANLAMA_ISLEMI, MALIYET_ISLEMI]);
+    expect(mudur).toEqual(expect.arrayContaining(para));
+    expect(yerler([PLANLAMA_ISLEMI])).toEqual(mudur.filter((k) => !para.includes(k)));
   });
 });

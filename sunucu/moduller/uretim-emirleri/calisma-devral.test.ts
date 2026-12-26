@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
-import { calismaDevral, emirBaslat, katilimDuraklat, katilimlar, uretimEmriAc } from './disari.ts';
+import { calismaDevral, emirBaslat, emirBitir, emirDevam, emirDurdur, katilimDuraklat, katilimlar, makineDevral, makineDuruslari, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 
 // ARK-5 b: makineli istasyonda başkasının açık çalışmasıyla süren iş devralınır; iş durmaz, çalışma ve makine kullanımı devralana geçer. Adlar uydurmadır.
@@ -133,5 +133,55 @@ describe('uretim-emirleri çalışma devralma (gerçek PostgreSQL)', () => {
     await tx((db) => katilimDuraklat(db, ali, id, undefined, ie));
     await reddeder(tx((db) => calismaDevral(db, veli, id, undefined, ie)), /devralınacak başka bir çalışma yok/);
     assert.deepEqual((await tx((db) => katilimlar(db, id))).katilimlar.filter((k) => k.cikis === null), []);
+  });
+
+  // OEE'nin duruş nedenleri (4924) bu okumadan gelir; terminal komutlarının yazdığı kayıtla sınanır.
+  describe('4924 makine duruşları', () => {
+    // saat-serbest: anlar şimdiden dakikalar öncedir, yalnız aralık uzunlukları sınanır
+    const once = (dk: number): string => new Date(Date.now() - dk * 60_000).toISOString();
+    const isAc = async (makineId: number) => {
+      const r = await tx((db) => uretimEmriAc(db, planlama, {
+        malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri: [adim(makineId)], projeId,
+      }));
+      return { id: r.uretimEmriId, ie: r.isEmriIdleri[0]! };
+    };
+    const neden = async (kod: string) => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO durus_nedeni (kod, ad, kategori, sira) VALUES ($1, 'Deneme duruşu', 'plansiz', 990) RETURNING id", [kod]))!.id;
+    const duruslar = async (makineId: number) => ((await tx((db) => makineDuruslari(db, [makineId], once(600), once(0)))).get(makineId) ?? [])
+      .map((d) => [d.durusNedeniId, Math.round((Date.parse(d.bitis) - Date.parse(d.baslangic)) / 60_000)]);
+
+    test('duran işin makinesinde başka iş başlayınca duruş orada biter; iş sonra devam edince geri gelmez', async () => {
+      const { makineId } = await makine();
+      const a = await isAc(makineId);
+      const b = await isAc(makineId);
+      const n = await neden('CDV-D1');
+      await tx((db) => emirBaslat(db, ali, a.id, [makineId], once(120), a.ie));
+      await tx((db) => emirDurdur(db, ali, a.id, n, once(90), a.ie));
+      await tx((db) => emirBaslat(db, veli, b.id, [makineId], once(60), b.ie));
+      await tx((db) => emirDurdur(db, veli, b.id, n, once(30), b.ie));
+      await tx((db) => emirDevam(db, ali, a.id, [makineId], once(20), a.ie));
+      assert.deepEqual(await duruslar(makineId), [[n, 30], [n, 10]], 'ilki öteki iş başlayana, ikincisi ilk iş makineye dönene kadar');
+    });
+
+    test('duruşta bitirilen işin duruşu bitişte biter', async () => {
+      const { makineId } = await makine();
+      const a = await isAc(makineId);
+      const n = await neden('CDV-D2');
+      await tx((db) => emirBaslat(db, ali, a.id, [makineId], once(120), a.ie));
+      await tx((db) => emirDurdur(db, ali, a.id, n, once(90), a.ie));
+      await tx((db) => emirBitir(db, ali, a.id, 10, once(50), a.ie));
+      assert.deepEqual(await duruslar(makineId), [[n, 40]]);
+    });
+
+    test('devralınan makine durmamıştır: "Başka cihaza devredildi" duruşu süre vermez', async () => {
+      const { makineId } = await makine();
+      const a = await isAc(makineId);
+      const b = await isAc(makineId);
+      await tx((db) => emirBaslat(db, ali, a.id, [makineId], once(120), a.ie));
+      const kullanim = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_makine_kullanimi WHERE makine_id = $1 AND bitis IS NULL', [makineId]))!.id;
+      await tx((db) => makineDevral(db, veli, b.id, kullanim, once(60), b.ie));
+      assert.equal((await o().sahip.tek<{ olay: string }>('SELECT olay FROM uretim_olayi WHERE emir_id = $1 ORDER BY id DESC LIMIT 1', [a.id]))?.olay, 'durdur');
+      assert.deepEqual((await duruslar(makineId)).filter(([, dk]) => dk !== 0), []);
+    });
   });
 });

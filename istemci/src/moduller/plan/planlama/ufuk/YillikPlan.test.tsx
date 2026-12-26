@@ -41,7 +41,7 @@ describe('Yıllık plan', () => {
     sunucuKur(YONETICI, calismaKaydi());
     const yollar: string[] = [];
     const cozumler = cozucuKur([], TL_UCU, yollar);
-    ac('/plan/yillik');
+    ac('/plan/kapasite?sure=yil');
     expect(await screen.findByText(/^Yıllık plan henüz hesaplanmadı; hesaplanınca/, {}, BEKLE)).toBeTruthy();
     expect(screen.queryByRole('tablist', { name: 'Görünüm' })).toBeNull();
     const harita = screen.getByRole('region', { name: 'Isı haritası' });
@@ -73,7 +73,7 @@ describe('Yıllık plan', () => {
   it('kişi sınırlı grup satırda kişi ve tezgâh saatini, açılımda tam cümleyi yazar (4950 PL-7)', async () => {
     sunucuKur(YONETICI, calismaKaydi({ personel: [{ id: 'P1', vardiya: 'V1', gruplar: ['torna', 'freze'] }] }, { kisitSurum: 2 }));
     cozucuKur();
-    ac('/plan/yillik');
+    ac('/plan/kapasite?sure=yil');
     fireEvent.click(within(await screen.findByRole('region', { name: 'Isı haritası' }, BEKLE)).getByRole('button', { name: 'Yıllık planı çöz' }));
     const izgara = await screen.findByRole('group', { name: 'Tezgâh grubu × dönem, kapasite kullanımı' });
     expect(within(izgara).getAllByTitle('kişi 20 / tezgâh 34,1 sa').length).toBeGreaterThan(0);
@@ -88,7 +88,7 @@ describe('Yıllık plan', () => {
       const k = /k_\S+_0: \+? ?([\d.]+) x_(\S+)_0 .*<= ([\d.]+)/.exec(lp);
       return k && w === `x_${k[2]!}_0` ? (Number(k[3]) / Number(k[1])) * kat : 0;
     });
-    ac('/plan/yillik');
+    ac('/plan/kapasite?sure=yil');
     fireEvent.click(within(await screen.findByRole('region', { name: 'Isı haritası' }, BEKLE)).getByRole('button', { name: 'Yıllık planı çöz' }));
     const izgara = await screen.findByRole('group', { name: 'Tezgâh grubu × dönem, kapasite kullanımı' });
     const dolu = within(izgara).getAllByRole('button').find((x) => x.getAttribute('aria-label')?.includes(`%${String(Math.round(kat * 100))} dolu`));
@@ -100,7 +100,7 @@ describe('Yıllık plan', () => {
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, calismaKaydi(), { govdeler });
     cozucuKur();
-    ac('/plan/yillik');
+    ac('/plan/kapasite?sure=yil');
     fireEvent.click(within(await screen.findByRole('region', { name: 'Isı haritası' }, BEKLE)).getByRole('button', { name: 'Yıllık planı çöz' }));
     const izgara = await screen.findByRole('group', { name: 'Tezgâh grubu × dönem, kapasite kullanımı' });
     fireEvent.click(within(izgara).getAllByRole('button')[0] as HTMLElement);
@@ -129,7 +129,7 @@ describe('Yıllık plan', () => {
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, calismaKaydi(), { govdeler });
     cozucuKur();
-    ac('/plan/yillik');
+    ac('/plan/kapasite?sure=yil');
     fireEvent.click(within(await screen.findByRole('region', { name: 'Isı haritası' }, BEKLE)).getByRole('button', { name: 'Yıllık planı çöz' }));
     const izgara = await screen.findByRole('group', { name: 'Tezgâh grubu × dönem, kapasite kullanımı' });
     const hucre = within(izgara).getAllByRole('button')[0] as HTMLElement;
@@ -146,7 +146,7 @@ describe('Yıllık plan', () => {
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, calismaKaydi(), { govdeler });
     cozucuKur();
-    ac('/plan/yillik');
+    ac('/plan/kapasite?sure=yil');
     fireEvent.click((await screen.findAllByRole('button', { name: 'Yıllık planı çöz' }, BEKLE)).at(-1) as HTMLElement);
     await screen.findByText('Grup yükü, kapasitenin %\'si');
     const grup = screen.getByRole('group', { name: 'Talep tahmini' });
@@ -161,7 +161,7 @@ describe('Yıllık plan', () => {
     sunucuKur(MALIYETSIZ, calismaKaydi());
     const yollar: string[] = [];
     const cozumler = cozucuKur([], SIRA_UCU, yollar);
-    ac('/plan/yillik');
+    ac('/plan/kapasite?sure=yil');
     fireEvent.click(await screen.findByRole('button', { name: 'Yıllık planı çöz' }, BEKLE));
     await screen.findByRole('group', { name: 'Tezgâh grubu × dönem, kapasite kullanımı' });
     expect(yollar).toContain('/plan/mesai-grup-sirasi');
@@ -176,7 +176,7 @@ describe('Yıllık plan', () => {
   it('sırası bilinmeyen grup adıyla yazılır ve ek mesai açılmaz', async () => {
     sunucuKur(MALIYETSIZ, calismaKaydi());
     const cozumler = cozucuKur([], { '/plan/mesai-grup-sirasi': { durum: 200, govde: { ay: '2026-10', gruplar: [{ grup: 'torna', sira: null }] } } });
-    ac('/plan/yillik');
+    ac('/plan/kapasite?sure=yil');
     fireEvent.click(await screen.findByRole('button', { name: 'Yıllık planı çöz' }, BEKLE));
     await screen.findByRole('group', { name: 'Tezgâh grubu × dönem, kapasite kullanımı' });
     expect(document.body.textContent).toContain('Mesai bedeli bilinmiyor, ek mesai önerilmedi: torna. Bu gruplarda açık geç teslim ya da acil kapasite olarak görünür.');
@@ -187,7 +187,7 @@ describe('Yıllık plan', () => {
   it('mesai değeri okunamazsa (403 ya da uç yok) hiçbir grupta ek mesai önerilmez ve neden ayrı yazılır', async () => {
     sunucuKur(YONETICI, calismaKaydi());
     const cozumler = cozucuKur([], { '/plan/mesai-saat-degerleri': { durum: 403, govde: { kod: 'YETKI', mesaj: 'Bu işlem için yetkiniz yok.' } } });
-    ac('/plan/yillik');
+    ac('/plan/kapasite?sure=yil');
     fireEvent.click(within(await screen.findByRole('region', { name: 'Isı haritası' }, BEKLE)).getByRole('button', { name: 'Yıllık planı çöz' }));
     await screen.findByRole('group', { name: 'Tezgâh grubu × dönem, kapasite kullanımı' });
     expect(screen.getByText(/^Mesai bedeli bu rolde okunamıyor; ek mesai önerilmedi\./)).toBeTruthy();
@@ -199,7 +199,7 @@ describe('Yıllık plan', () => {
     cleanup(); yillikDurumSifirla();
     sunucuKur(YONETICI, calismaKaydi());
     cozucuKur();
-    ac('/plan/yillik');
+    ac('/plan/kapasite?sure=yil');
     fireEvent.click(within(await screen.findByRole('region', { name: 'Isı haritası' }, BEKLE)).getByRole('button', { name: 'Yıllık planı çöz' }));
     await screen.findByRole('group', { name: 'Tezgâh grubu × dönem, kapasite kullanımı' });
     expect(screen.getByText(/^Mesai bedeli okunamadı, yeniden çözün; ek mesai önerilmedi\./)).toBeTruthy();
@@ -208,7 +208,7 @@ describe('Yıllık plan', () => {
   it('plan.yaz ve maliyet okuması olmayan kişi: haritada çöz düğmesi ve form yok, açılımda yetki notu; ayarlar kapalı, TL görünmez (reddedilen)', async () => {
     sunucuKur(MALIYETSIZ, calismaKaydi());
     cozucuKur();
-    ac('/plan/yillik');
+    ac('/plan/kapasite?sure=yil');
     const harita = await screen.findByRole('region', { name: 'Isı haritası' }, BEKLE);
     expect(within(harita).queryByRole('button', { name: 'Yıllık planı çöz' })).toBeNull();
     const grup = screen.getByRole('group', { name: 'Talep tahmini' });
@@ -227,7 +227,7 @@ describe('Yıllık plan', () => {
 
   it('sunucuda çözüm ucu yoksa çöz düğmeleri kapanır ve nedeni yazılır; ekranın geri kalanı açık kalır', async () => {
     const istekler = sunucuKur(YONETICI, calismaKaydi());
-    ac('/plan/yillik');
+    ac('/plan/kapasite?sure=yil');
     const harita = await screen.findByRole('region', { name: 'Isı haritası' }, BEKLE);
     fireEvent.click(within(harita).getByRole('button', { name: 'Yıllık planı çöz' }));
     expect((await screen.findAllByText('Yıllık plan çözücüsü sunucuya bağlanınca açılır.')).length).toBeGreaterThan(0);
@@ -238,7 +238,7 @@ describe('Yıllık plan', () => {
 
   it('çalışmanın başlangıç günü yoksa yıllık plan kurulmaz', async () => {
     sunucuKur(YONETICI, calismaKaydi({ meta: {} }));
-    ac('/plan/yillik');
+    ac('/plan/kapasite?sure=yil');
     expect(await screen.findByText('Planın başlangıç günü okunamadı; yıllık plan kurulamıyor.', {}, BEKLE)).toBeTruthy();
   }, 20000);
 });

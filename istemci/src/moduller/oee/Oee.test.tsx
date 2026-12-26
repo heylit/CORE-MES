@@ -19,8 +19,8 @@ const cevap = (maliyetGorunur: boolean): OeeCevabi => ({
   isMerkezleri: [{ id: 1, kod: 'IM-A', ad: 'Deneme merkez', ...olcu() }],
   istasyonlar: [{ id: 2, kod: 'IS-A', ad: 'Deneme istasyon', isMerkeziId: 1, ...olcu({ suresizSaglam: 4 }) }],
   makineler: [
-    { id: 3, kod: 'M-1', ad: 'Deneme makine 1', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, standartAsildi: false, ...olcu({ oee: 0.5 }) },
-    { id: 4, kod: 'M-2', ad: 'Deneme makine 2', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, standartAsildi: false, ...olcu({ planliDk: null, oee: null, kisiPayi: null }) },
+    { id: 3, kod: 'M-1', ad: 'Deneme makine 1', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, vardiyaTanimli: true, standartAsildi: false, ...olcu({ oee: 0.5 }) },
+    { id: 4, kod: 'M-2', ad: 'Deneme makine 2', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, vardiyaTanimli: true, standartAsildi: false, ...olcu({ planliDk: null, oee: null, kisiPayi: null }) },
   ],
 });
 
@@ -67,8 +67,8 @@ describe('OEE ekranı', () => {
     donemiUnut();
     const c = cevap(true);
     c.makineler[0] = { ...c.makineler[0]!, kaynak: 'tezgah' };
-    c.makineler[1] = { ...c.makineler[1]!, kaynak: 'karma', veriBosluguDk: 90, standartAsildi: false };
-    c.makineler.push({ ...c.makineler[1]!, id: 5, kod: 'M-3', ad: 'Deneme makine 3', kaynak: 'terminal', veriBosluguDk: 0, standartAsildi: false });
+    c.makineler[1] = { ...c.makineler[1]!, kaynak: 'karma', veriBosluguDk: 90, vardiyaTanimli: true, standartAsildi: false };
+    c.makineler.push({ ...c.makineler[1]!, id: 5, kod: 'M-3', ad: 'Deneme makine 3', kaynak: 'terminal', veriBosluguDk: 0, vardiyaTanimli: true, standartAsildi: false });
     vi.unstubAllGlobals();
     sunucuKur(() => json(200, c));
     cizdir(<Oee />);
@@ -220,8 +220,42 @@ describe('OEE ekranı', () => {
     sunucuKur(() => json(200, c));
     cizdir(<Oee />);
     expect(await screen.findByText(/Maliyeti eksik: M-2 \(/)).toBeTruthy();
-    expect(screen.getByText('Planlı 8 makine-sa')).toBeTruthy();
-    expect(screen.getByText('Takvim 48 makine-sa')).toBeTruthy();
+    expect(screen.getByText('Planlı 8 makine-saat')).toBeTruthy();
+    expect(screen.getByText('Takvim 48 makine-saat')).toBeTruthy();
+  });
+
+  it('4924: makine satırı açılınca duruş nedenleri uzundan kısaya; beşin dışında kalan "Öbür nedenler"; duruşu olmayanda yazıyla', async () => {
+    const c = cevap(true);
+    c.makineler[0] = { ...c.makineler[0]!, duruslar: { nedenler: [{ neden: 'Örnek arıza', dk: 90 }, { neden: 'Örnek takım', dk: 20 }], toplamDk: 125 } };
+    sunucuKur(() => json(200, c));
+    cizdir(<Oee />);
+    const satir = (await screen.findByText('M-1', { selector: '.tc-oee-ad *' })).closest('tr')!;
+    fireEvent.click(within(satir).getByRole('button', { name: /ç/ }));
+    const liste = await screen.findByRole('list', { name: 'M-1 duruş nedenleri' });
+    expect(within(liste).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Örnek arıza1,5 sa', 'Örnek takım20 dk', 'Öbür nedenler15 dk']);
+    const satir2 = screen.getByText('M-2', { selector: '.tc-oee-ad *' }).closest('tr')!;
+    fireEvent.click(within(satir2).getByRole('button', { name: /ç/ }));
+    expect(await screen.findByText('Bu dönemde vardiya içinde duruş kaydı yok.')).toBeTruthy();
+  });
+
+  it('4924: Performans kartının altındaki standart, yüzdeyle aynı sonucu verir (12 sağlam, 3 hurda, 3 dk, 2 saat)', async () => {
+    const c = cevap(true);
+    c.tesis = { ...c.tesis, calismaDk: 120, standartDk: 36, saglam: 12, hurda: 3, performans: 0.375, kalite: 0.8 };
+    sunucuKur(() => json(200, c));
+    cizdir(<Oee />);
+    expect(await screen.findByText('Standart 0,75 makine-saat, hurda dahil')).toBeTruthy();
+  });
+
+  it('4924: "Bugün" yalnız bugünü okur ve sürdüğünü yazar; açılışta Son 7 gün seçilidir, açıklama kapalıdır', async () => {
+    const yollar = sunucuKur(() => json(200, cevap(true)));
+    cizdir(<Oee />);
+    await screen.findByText('OEE (vardiyaya göre)');
+    expect(screen.queryByText(/^Sürüyor: saat/)).toBeNull();
+    expect(screen.getByText('Nasıl hesaplanır?').closest('details')!.open).toBe(false);
+    fireEvent.click(screen.getByText('Bugün'));
+    expect(await screen.findByText(/^Sürüyor: saat \d{2}[:.]\d{2}/)).toBeTruthy();
+    const son = new URLSearchParams(yollar.at(-1)!.split('?')[1]);
+    expect(son.get('baslangic')).toBe(son.get('bitis'));
   });
 
   it('tarih seçici bugünden ileri gün sunmaz', async () => {

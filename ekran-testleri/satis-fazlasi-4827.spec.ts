@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { siparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
 import { fazlaAyrintisiCevabi, type FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
-import { tumIslerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { sevkiyatIsleriCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { birlesikSiparisCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { expect, kutusundanTasanlar, tasmaOlc, test } from './ortak.ts';
 
@@ -31,18 +31,19 @@ const ayrinti = (kabul: boolean) => fazlaAyrintisiCevabi.parse({
       sevk: { is: { id: 5, tarih: '2026-12-21', durum: 'tamamlandi' }, cikti: true, emirNo: 'ORN-UE-4827/1', teslim: null } },
   ],
 });
-const isler = (kabul: boolean) => tumIslerCevabi.parse({
+const isler = (kabul: boolean) => sevkiyatIsleriCevabi.parse({
   satirlar: [2, 1].map((n) => ({
     anahtar: `kalem:${String(90 + n)}`, kalemId: 90 + n, kaynak: 'urun', yon: 'gidis', asama: 'havuzda', hazirTarihi: null, istenenTarih: null, uretimEmriId: 60 + n, emirNo: `ORN-UE-4827/${String(n)}`,
     isEmriId: null, opNo: null, adim: null, ilerleme: null, siparisNo: NO, malzemeNo: 5, malzemeAd: 'ORN Flanş', adet: '22', birim: 'adet', firmaId: 9, firmaAd: 'ORN Uzun Adlı Müşteri Sanayi ve Ticaret Firması', noktaId: 3,
-    tasima: 'biz', elleTuru: null, aciklama: null, is: null, depo: null, erken: null, sonYazan: null, bagliAnahtar: null, ...(n === 2 ? { satisSatirId: 71, fazla: ozet(kabul) } : {}),
+    tasima: 'biz', elleTuru: null, aciklama: null, is: null, depo: null, erken: null, sonYazan: null, bagliAnahtar: null,
+    durum: 'arac-bekliyor', aractaKaldi: false, olcu: null, belgeNo: null, yer: null, kilogram: null, palet: null, paletOrtak: false, saat: null, arac: null, yapilamadi: null, ...(n === 2 ? { satisSatirId: 71, fazla: ozet(kabul) } : {}),
   })),
 });
 async function kur(page: Page) {
   const d = { kabul: false, komutlar: [] as unknown[], listeler: [] as string[] };
   await page.route('**/api/siparisler/birlesik?*', (r) => { d.listeler.push(new URL(r.request().url()).search); return r.fulfill({ json: liste }); });
   await page.route('**/api/akis/siparis-asamalari?*', (r) => r.fulfill({ json: asamalar(d.kabul) }));
-  await page.route('**/api/sevkiyat/tum-isler?*', (r) => r.fulfill({ json: isler(d.kabul) }));
+  await page.route('**/api/sevkiyat/isler-tablosu?*', (r) => r.fulfill({ json: isler(d.kabul) }));
   await page.route('**/api/sevkiyat/fazla?*', (r) => r.fulfill({ json: ayrinti(d.kabul) }));
   await page.route('**/api/sevkiyat/fazla/dogru', (r) => { d.komutlar.push(r.request().postDataJSON()); d.kabul = true; return r.fulfill({ json: ayrinti(true) }); });
   return d;
@@ -74,12 +75,12 @@ test.describe('sevkiyat yazabilen', () => {
     await expect(page.getByText('Fazla +12 adet, kabul edildi')).toBeVisible();
   });
 
-  test('4827 D3: sevk işlerinde "Fazla" kutusu süzer; penceredeki bağ sevk işini emriyle açar', async ({ page, ac }) => {
+  test('4827 D3: sevkiyat işlerinde "Fazla" çipi süzer; penceredeki bağ sevk işini emriyle açar', async ({ page, ac }) => {
     await kur(page);
     await ac('/sevkiyat/tum-isler');
-    await page.getByRole('group', { name: 'Özet süzgeci' }).getByRole('button', { name: /Fazla/ }).click();
-    const tablo = page.getByRole('table', { name: 'Sevkiyattaki işler' });
-    await expect(tablo.locator('tr[data-is]')).toHaveCount(1);
+    await page.getByRole('group', { name: 'Gün' }).getByRole('button', { name: 'Fazla 1' }).click();
+    const tablo = page.getByRole('table', { name: 'Sevkiyat işleri' });
+    await expect(tablo.getByText('ORN Flanş')).toHaveCount(1);
     const rozet = tablo.getByRole('button', { name: /Fazla \+12 adet/ });
     await rozet.scrollIntoViewIfNeeded();
     await tasmaz(page);

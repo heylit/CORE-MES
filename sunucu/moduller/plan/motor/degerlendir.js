@@ -43,7 +43,7 @@ function dengeKilit(st, geriyiKaydir = false) {
      ya da önündeki boşluğa yeni iş girerdi (4 saat kuralı). Bölgenin dışına kayan iş ve kilitsiz kalan işin ardılı kilitlenmez, motor dizer.
      Geride iş yoksa kilitler bugünkü yerindedir. Elle kilit ve başlamış iş yerinde kalır, kayan iş onlarla ve birbiriyle çakışmaz. Kayıtlı planı çözen
      hesaplar (lnsDecode) geride işi yerinde tutar; onlarda kaydırılmaz. */
-  if (!geride.size) { for (const r of gecici) st.locks[r.id] = { m: r.m, S: r.S, gecici: 1 }; return st; }
+  if (!geride.size) { for (const r of gecici) st.locks[r.id] = { m: r.m, S: r.S, gecici: 1, donuk: 1 }; return st; }
   /* Kilitli işin bitişi motorun kilit yeridir (kilitYeri: tezgâhın takvimi ve molası dahil); çalışan işin bitişi kayıtlı plandakidir, en az şimdi. */
   const cx = cxAl(), byId = cx.byId, sure = r => Math.max(0, r.C - r.S);
   const ucu = (id, m, t) => { const o = byId[id], k = o && kilitYeri(o, { m, S: t }, cx), r = S.plan.ops[id]; return k ? k.C : t + (r ? sure(r) : 0); };
@@ -61,7 +61,7 @@ function dengeKilit(st, geriyiKaydir = false) {
     if (o) for (const [p] of o.pr) if (bitis[p] != null) t = Math.max(t, bitis[p]);
     for (let k = true; k;) { k = false; const e = ucu(r.id, r.m, t); for (const [s, c] of dolu[m] || []) if (t < c - 1e-9 && e > s + 1e-9) { t = c; k = true; break; } }
     if (t >= b) { serbest.add(r.id); continue; }
-    st.locks[r.id] = { m: r.m, S: t, gecici: 1 };
+    st.locks[r.id] = { m: r.m, S: t, gecici: 1, donuk: 1 };
     ekle(r.id, m, t, ucu(r.id, r.m, t));
   }
   return st;
@@ -536,14 +536,19 @@ function planKur() {
 /* 3498: kayıtlı planı çözen hesap geçici kilitli işi ve başlaması geçmiş, başlamamış işi (çalışıyor sayılır) eski yerinde tutar. Öncülü o
    saatte bitmiyorsa (geç biten iş, saati geçip yeniden dizilen adım, dönüşü kayan fason) ardıl öncülünden önce başlar; tezgâhında başka
    iş sürüyorsa onunla çakışır. Çözülen planda böyle kalan iş bulunur: geçici kilidi kalkar, geride iş yeniden dizilir. Elle kilit,
-   başlamış ve bitmiş iş gerçektir, yerinde kalır. Dönen liste: [işlem, 'kilit' | 'geride']. */
+   başlamış ve bitmiş iş gerçektir, yerinde kalır. 5187: akışlı ardıl ilk partiyle başlasa da öncülün son partisi gelmeden bitemez; öncülü
+   uzayan ardıl da serbest kalır (tMach'ın bitiş kuralı, bir dakikalık yuvarlama payıyla). Dönen liste: [işlem, 'kilit' | 'geride']. */
 /** @param {any} p @param {MotorDurumu} st @param {Derleme} cx */
 function yerindeTutmaBozuklari(p, st, cx) {
   const tur = r => r.act || r.done || r.fas ? null : st.locks[r.id] ? (st.locks[r.id].gecici ? 'kilit' : null) : r.pin && !r.frz && !r.kilit && r.S < st.now - 1e-9 ? 'geride' : null;
   const out = {};
   for (const id in p.ops) {
     const r = p.ops[id], o = cx.byId[id], t = o && tur(r); if (!t) continue;
-    for (const [pid, ty] of o.pr) { const q = p.ops[pid]; if (q && dkSayi(ty === 'o' && !q.fas ? q.lot1 : q.C) > dkSayi(r.S)) { out[id] = t; break; } }
+    const c = o.c.find(x => x.m === r.m), run = !c ? 0 : o.fai ? Math.max(0, c.run - c.cyc) : c.run, sonParti = c ? Math.min(run, c.tbRun) : 0;
+    for (const [pid, ty] of o.pr) {
+      const q = p.ops[pid], akisli = ty === 'o'; if (!q) continue;
+      if (dkSayi(akisli && !q.fas ? q.lot1 : q.C) > dkSayi(r.S) || (akisli && !q.fas && dkSayi(q.C + (+cx.A.tasimaSaat || 0) + sonParti) > dkSayi(r.C) + 1)) { out[id] = t; break; }
+    }
   }
   const byM = {}; for (const r of Object.values(p.ops)) if (!r.fas && isFinite(r.S) && isFinite(r.C)) (byM[r.m] = byM[r.m] || []).push(r);
   for (const m in byM) {
@@ -761,6 +766,7 @@ function planIyilestir() {
    taşınanlar yerinde tutulup çevre kısa süre toparlanır, yalnız daha iyiyse alınır. */
 function dgHamle(mods) {
   const st = stHazirla(stOf());
+  st.elleYer = Object.fromEntries(mods.map(([id, m]) => [id, m]));
   const cx = compile(st); let p = tutulamayaniOnar(lnsDecode(st, { ops: S.plan.ops, fail: S.plan.fail || [] }, mods, cx, true, true), st, cx, true);
   const tas = +cx.A.tasimaSaat || 0, tasinan = new Set(mods.map(x => x[0]));
   for (let i = 0; i < 4; i++) {
@@ -843,7 +849,7 @@ function siraDegistir(m, sira) {
     if (r.done || r.act || r.fas || (S.gercek && S.gercek[id])) return bos(`${id} başlamış, bitmiş ya da fason; yeri değişmez.`);
     if (r.m !== m) {
       if (kilit[id]) return bos(`${id} sabit; başka tezgâha taşınmaz.`);
-      if (!o.c.some(c => c.m === m && !c.fas)) return bos(`${id} bu tezgâhta yapılamaz.`);
+      if (![...o.c, ...(o.elleAday || [])].some(c => c.m === m && !c.fas)) return bos(`${id} bu tezgâhta yapılamaz.`);
       if (st.pref && st.pref[id] && st.pref[id] !== m) return bos(`${id} başka tezgâha bağlı.`);
     }
   }

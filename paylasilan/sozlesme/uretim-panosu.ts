@@ -64,7 +64,8 @@ export const makineBolumu = z.object({
     bugunHatali: z.number().int(),
   })),
   // Bugünün sunucu OEE'si (OEE sayfasıyla aynı hesap); oranlar 0-1 arasındadır. Karar bekleyen parça kalite oranına girmez.
-  oee: z.object({ tesis: oeeOranlari, makineler: z.array(oeeOranlari.extend({ makineId: kimlik, kararBekleyen: z.number().int() })) }),
+  // vardiyasiz: vardiyası girilmediği için tesis oranına girmeyen makine sayısı.
+  oee: z.object({ tesis: oeeOranlari, vardiyasiz: z.number().int(), makineler: z.array(oeeOranlari.extend({ makineId: kimlik, kararBekleyen: z.number().int() })) }),
   // makineId null: çağrı istasyondan açıldı ve istasyonda birden çok makine var.
   cagrilar: z.array(z.object({
     id: z.string(), ekip: z.string(), istasyonId: kimlik.nullable(), makineId: kimlik.nullable(), acilis: zamanSemasi, ustlenildi: z.boolean(), yukseltildi: z.boolean(),

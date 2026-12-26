@@ -1,7 +1,8 @@
 import type { FirmaTuru } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
-import { durumKur, verileriHazirla, yuvarla, type FinansHamVerisi, type FirmaCekirdegi } from '#paylasilan/finans-motor/donustur.ts';
+import { durumKur, kategoriKalemi, verileriHazirla, yuvarla, type FinansHamVerisi, type FirmaCekirdegi } from '#paylasilan/finans-motor/donustur.ts';
 import { kdvDahildenNet, olcekli } from '#paylasilan/finans-motor/kdv.ts';
 import { finansMotoru } from '#paylasilan/finans-motor/motor.ts';
+import { BUTCE_DISI_KATEGORILER, type ButceGiderKalemi } from '#paylasilan/sozlesme/finans.ts';
 import { aylikFaizdenGunluk, gunlukFaizdenAylik } from '#paylasilan/sozlesme/finansman.ts';
 
 // Finans iş kuralları (saf). Numara (FNS-n) ON-PAKET-finans ve KURAL-TEST.md ile aynıdır.
@@ -215,6 +216,26 @@ export function belgeDuzeltmeHatasi(b: BelgeKilitDurumu, paraAlaniDegisti: boole
   return null;
 }
 
+// 4947 madde 22: birim ve bütçe kalemi yalnız gerçekleşen gidere yazılır. İadeninki asıl faturadan okunur; iki yerde durursa ayrışır.
+export interface ButceAlanlari { butceBirimNo: number | null; butceKalemi: ButceGiderKalemi | null }
+export const butceAlaniOlurMu = (b: { yon: Yon; tur: string; kategori: string }): boolean =>
+  b.yon === 'gider' && b.tur !== 'iade' && !(BUTCE_DISI_KATEGORILER as readonly string[]).includes(b.kategori);
+export function butceAlaniHatasi(b: { yon: Yon; tur: string; kategori: string }, a: ButceAlanlari): string | null {
+  if ((a.butceBirimNo === null && a.butceKalemi === null) || butceAlaniOlurMu(b)) return null;
+  if (b.tur === 'iade') return 'İade faturası asıl faturanın birimini ve bütçe kalemini kullanır; ayrıca yazılmaz.';
+  if (b.yon === 'gelir') return 'Birim ve bütçe kalemi yalnız gider belgesine yazılır.';
+  return 'KDV ödemesi ve kredi anaparası bütçeye girmez; birim ve bütçe kalemi yazılmaz.';
+}
+
+// Birim başına personel gideri yalnız bütün bütçeyi görene açıktır: ötekine giden belge ve düzenli ödemede personel kaleminin birimi boştur,
+// yoksa belgeler birime göre toplanıp raporda gizlenen tutar bulunurdu.
+export const butceninTamaminiGorurMu = (islemler: readonly string[]): boolean => islemler.includes('finans.butce-yaz') || islemler.includes('finans.butce-onayla');
+const personelGideriMi = (b: { kategori: string; butceKalemi: ButceGiderKalemi | null }): boolean => (b.butceKalemi ?? kategoriKalemi(b.kategori)) === 'personel';
+export const personelBirimiGizle = <T extends ButceAlanlari & { kategori: string }>(tam: boolean, b: T): T => (tam || !personelGideriMi(b) ? b : { ...b, butceBirimNo: null });
+// Gizli birimi boş gören yazarsa kayıttaki birim silinmez.
+export const birimiKoru = (tam: boolean, eski: (ButceAlanlari & { kategori: string }) | null, gelen: number | null | undefined): number | null | undefined =>
+  (!tam && gelen === null && eski !== null && personelGideriMi(eski) ? undefined : gelen);
+
 // K-9: dağıtım satırı belgenin para biriminde kapanan ve ödemenin para biriminde ödenen tutarı ve aradaki kuru taşır.
 // Aynı para biriminde kur 1, iki tutar eşittir; farklı para biriminde kur zorunludur ve ödenen = kapanan x kur.
 export interface DagitimIstegi { belgeId: number; belgeTutari: string; caprazKur: string | null }
@@ -251,6 +272,7 @@ export function toplamOdeme(dagitimlar: readonly { odemeTutari: string }[]): str
   return tl(dagitimlar.reduce((a, d) => a + kurus(d.odemeTutari), 0));
 }
 export function asiyorMu(a: string, sinir: string): boolean { return kurus(a) > kurus(sinir); }
+export function toplamTutar(a: string, b: string): string { return tl(kurus(a) + kurus(b)); }
 export function farkTutar(a: string, b: string): string { return tl(kurus(a) - kurus(b)); }
 
 // K-12: mahsupta aynı para biriminde iki taraf eşit kapanır; farklı para biriminde alış tarafı tutarı zorunludur.
@@ -580,6 +602,12 @@ export function tlKarsiligi(tutar: string, kur: string): string { return tl(Math
 export function esikKuru(girilen: string, kayitli: string | null): string {
   return kayitli !== null && Number(kayitli) > Number(girilen) ? kayitli : girilen;
 }
+// Elle yazılan kur kayıtlı kurdan bu orandan çok saparsa sorulur (yanlış basamak, ters kur); sınırın kendisi sapma sayılmaz.
+export const KUR_SAPMA_SINIRI = 0.2;
+export function kurSapmasi(girilen: string, kayitli: string): number | null {
+  const oran = Math.abs(Number(girilen) / Number(kayitli) - 1);
+  return oran > KUR_SAPMA_SINIRI + 1e-9 ? oran : null;
+}
 export function onayDurumuHatasi(durum: string): string | null {
   switch (durum) {
     case 'onaylandi': return null;
@@ -588,4 +616,11 @@ export function onayDurumuHatasi(durum: string): string | null {
     case 'kullanildi': return 'Bu onay bir kez kullanıldı; yeni işlem için yeni onay isteyin.';
     default: return 'Onay talebinden vazgeçilmiş.';
   }
+}
+
+// 5001: düzenli ödemeye bağlanamayan fatura yine gösterilir (ikinci gider yazılmasın), neden bağlanmadığı ve ne yapılacağı yazılır.
+// Bağlanan belge kendi ayını kapatır (finans_belge_duzenli_donem); başka ayın faturası o ayı dolu gösterirdi.
+export function duzenliFaturaEngeli(ayniAy: boolean, paraBirimi: string): string | null {
+  if (paraBirimi !== 'TRY') return 'Dövizli fatura buradan kapanmaz; "Ödeme gir" ile kurunu yazarak ödeyin.';
+  return ayniAy ? null : 'Başka ayın tarihini taşıyor; bu ödemeninse "Ödeme gir" ile o faturayı ödeyin.';
 }

@@ -119,6 +119,8 @@ export class CalismaYazici implements CalismaKomutu {
   readonly #a: Required<Omit<YaziciAyari, 'gecmis'>>;
   #calisma: PlanlamaCalismasi;
   #surum: number | null;
+  // Sunucunun kabul ettiği son çalışma: açılışta okunan ya da en son yazılan.
+  #kayitli: PlanlamaCalismasi;
   readonly #geri = new GeriAlYigini<GeriAdimi>(VERI_GERI_ALMA);
   // Geri alınan adımın geri almadan önceki alanları; en son geri alınan en üstte.
   readonly #ileri = new GeriAlYigini<GeriAdimi>(VERI_GERI_ALMA);
@@ -144,6 +146,7 @@ export class CalismaYazici implements CalismaKomutu {
     this.#a = { beklemeMs: BEKLEME_MS, azamiBayt: AZAMI_BAYT, simdi: () => Date.now(), bildir: () => {}, catismadaYenile: () => {}, ...a };
     this.#yenileVar = ayar.catismadaYenile !== undefined;
     this.#calisma = ayar.calisma;
+    this.#kayitli = ayar.calisma;
     this.#surum = ayar.surum;
     if (gecmis) {
       for (const g of gecmis.geri) this.#geri.koy(g);
@@ -182,6 +185,7 @@ export class CalismaYazici implements CalismaKomutu {
   get surum(): number | null { return this.#surum; }
   // Sürüm çatışmasından sonra yazma durur: başkasının yazdığının üstüne yazılmaz, ekran yenilenmelidir.
   get durdu(): boolean { return this.#durdu; }
+  get kayitli(): PlanlamaCalismasi { return this.#kayitli; }
   // Sunucuya gitmemiş ya da yolda olan değişiklik var mı (sayfadan çıkarken uyarı için).
   get bekleyenVar(): boolean { return this.#kirli || this.#yolda !== null; }
 
@@ -360,7 +364,7 @@ export class CalismaYazici implements CalismaKomutu {
     const kararlar = this.#kararlar;
     const birak = () => { this.#kararlar = this.#kararlar.filter((k) => !kararlar.includes(k)); };
     this.#yolda = this.#a.yaz({ anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger, beklenenSurum: this.#surum, ...(kararlar.length > 0 ? { kararlar } : {}) }).then(
-      (cevap) => { this.#surum = cevap.kayit.surum; birak(); },
+      (cevap) => { this.#surum = cevap.kayit.surum; this.#kayitli = deger; birak(); },
       (e: unknown) => {
         const durum = e instanceof ApiHatasi ? e.durum : null;
         if (durum === 409) birak();
@@ -372,7 +376,7 @@ export class CalismaYazici implements CalismaKomutu {
         }
         if (this.#calisma === deger) this.#kirli = true;
         if (!sessiz) this.#yalnizSessiz = false;
-        if (durum === 409) { this.#durdu = true; this.#a.uyar(CATISMA); }
+        if (durum === 409) { this.#durdu = true; this.#goster(this.#calisma); this.#a.uyar(CATISMA); }
         else if (durum === 401) this.#a.uyar(OTURUM);
         // Sunucu bu kayda plan.yaz ister (287 a); yetki açılıştan sonra alınmış olabilir.
         else if (durum === 403) this.#a.uyar(PLAN_YETKI);

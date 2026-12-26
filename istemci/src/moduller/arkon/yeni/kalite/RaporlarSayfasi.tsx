@@ -12,6 +12,7 @@ import { useArkon } from '../veri/baglam.ts';
 import {
   GUNLER, IsMerkeziSuzgeci, SayfaCercevesi, Secmeli, VardiyaTanimsiz, csvIndir, useSoyle, useYerelSecim, type CsvHucresi, type Renk,
 } from '../pano/index.tsx';
+import { vardiyasizCumlesi } from '../../../oee/disari.ts';
 import { ARALIKLAR, aralik, paretoYuzde80, raporHesapla, raporSinirlari, sunucuOlculeriniYaz, type AralikAnahtari, type Rapor, type RaporSuzgeci, type RaporVerisi } from './kurallar.ts';
 import './kalite.css';
 
@@ -175,9 +176,11 @@ function RaporGovdesi({ R }: { R: Rapor }) {
   const per = R.per.slice().sort((a, b) => (b.c.planned > 1 ? 1 : 0) - (a.c.planned > 1 ? 1 : 0) || (a.c.oee ?? 2) - (b.c.oee ?? 2));
   const ad = `rapor-${gunAy(R.from).replace('.', '')}-${gunAy(R.to).replace('.', '')}`;
   const nedenL = (k: string) => durusNedeni(ayarlar, k)?.l ?? null;
+  const vardiyasiz = vardiyasizCumlesi(R.vardiyasiz ?? []);
   const toplamDurus = R.pareto.reduce((a, x) => a + x.ms, 0);
   return (
     <div className="tc-ay3-sayfa">
+      {vardiyasiz !== null && <p className="tc-ay4-uyari" role="status">{vardiyasiz}.</p>}
       <div className="tc-ay3-ozet">
         <Kpi etiket="OEE" deger={verisiz(t) ? 'Veri yok' : yuzdeMetni(t.oee)} alt={`Kullanılabilirlik ${yuzdeMetni(oran(t, t.A))}`} />
         <Kpi etiket="Performans" deger={yuzdeMetni(t.P)} alt={`Kalite ${yuzdeMetni(t.Q)}`} />

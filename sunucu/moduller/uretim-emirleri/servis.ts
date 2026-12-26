@@ -27,11 +27,12 @@ import {
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
   bekletmeBaslatmaIhlali, bekletmeIhlali, ayrilanKol, bitenUrun, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
-import { grupla, ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsimiIhlali, hedefAsimiUyarisi, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, emirBeklemedeMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
+import { grupla, HURDA_SONRASI_AZALTMA, ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsimiIhlali, hedefAsimiUyarisi, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, emirBeklemedeMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
-import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimAciklari, adimaGiren, birlesmeAdimiBiterMi, emirdenGiren, kolAdimiBaslarMi, kolSonuysaKatil, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
+import { hurdaTabaniniKoru } from './hurda-tabani.ts';
+import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimAciklari, adimaGiren, birlesmeAdimiBiterMi, emirdenGiren, kolAdimiBaslarMi, kolSonuysaKatil, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, oncekiAdim, ustuOnceKilitle } from './is-emri-servis.ts';
 import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, sayimLotuBagli, stokUzlastir } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
@@ -681,6 +682,24 @@ async function adimGirisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri
     return hepsi.some((i) => i.sira < adim.sira) ? emirdenGiren(db, emir, hepsi, adim) : null;
   }
   return adimaGiren(db, emir.id, hepsi, adim);
+}
+
+// Operasyona giren parça (seri verme denetimi): önceki adım varsa onun sağlamı, yoksa emirden giren. onayBekleyen: önceki adımda ilk parça
+// kararı bekleyen, henüz sağlam sayılmayan adet. hedef: emrin bu operasyondan beklediği adet. Emirde o operasyon yoksa null.
+export interface OperasyonGirisi { isEmriId: number; giren: number; ilkAdim: boolean; onayBekleyen: number; hedef: number }
+export async function operasyonGirisi(db: Db, emirId: number, isEmriId: number): Promise<OperasyonGirisi | null> {
+  const emir = await sorgular.emirBul(db, emirId);
+  if (emir === null) return null;
+  const hepsi = await sorgular.isEmirleriGetir(db, [emirId]);
+  const adim = hepsi.find((i) => i.id === isEmriId && i.durum !== 'iptal');
+  if (adim === undefined) return null;
+  const hedef = await emirdenGiren(db, emir, hepsi, adim);
+  const oncekinden = adim.bagimlilik === 'bagimsiz' ? null : await adimaGiren(db, emirId, hepsi, adim);
+  const onceki = oncekinden === null ? undefined : oncekiAdim(hepsi, adim);
+  return {
+    isEmriId: adim.id, giren: oncekinden ?? hedef, ilkAdim: oncekinden === null,
+    onayBekleyen: onceki === undefined ? 0 : (await sayaclar(db, emirId, onceki.id)).kararBekliyor, hedef,
+  };
 }
 
 // Denetim #31, 647 a: adımın sağlamı ve karar bekleyeni adıma girenle sınırlıdır. Aşım reddedilmez, uyarı döner; iz sayım defterindedir
@@ -1625,6 +1644,11 @@ type SayimSecenegi = { kararBekliyor?: boolean; duzeltebilir?: boolean; isEmriId
 // kilidi altında, gidişle aynı kilit.
 export async function emirSayim(db: Db, kisiId: number, id: number, govde: SayimKaydi, secenek: SayimSecenegi = {}): Promise<{ emir: Emir; uyari: string | null }> {
   if (govde.adet > 0) await sorgular.ustleriPaylas(db, id);
+  if (govde.tur === 'hurda' && govde.adet < 0) {
+    await ustuOnceKilitle(db, id);
+    await sorgular.emirKilitle(db, id);
+    return hurdaTabaniniKoru(db, id, () => emirSayimYaz(db, kisiId, id, govde, secenek));
+  }
   if (govde.tur !== 'saglam' || govde.adet >= 0) return emirSayimYaz(db, kisiId, id, govde, secenek);
   await ustuOnceKilitle(db, id);
   await sorgular.emirKilitle(db, id);
@@ -1663,7 +1687,9 @@ async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKayd
     const asim = toplamAsimiIhlali((await sayaclar(db, id, adimId)).hurda, govde.adet);
     if (asim !== null) throw cakisma(asim);
     // 5097: rework ve tekrar adımında parça hazırdır; fazla hurda, bekleyen öteki parçaların malzemesini düşer. Sağlamdaki gibi (647 a) reddedilmez, uyarır.
-    if (adim !== null && adim.tur !== 'rota') asimUyarisi = await adimGirdisiUyarisi(db, emir, hepsi, adim, govde.adet, true);
+    // 5153: rota adımında sayılmış parça sonradan hurdaya çıkmış olabilir; sağlam sayı azaltılmazsa toplam gelenden çok kalır.
+    asimUyarisi = await adimGirdisiUyarisi(db, emir, hepsi, adim, govde.adet, true);
+    if (asimUyarisi !== null && adim?.tur === 'rota') asimUyarisi = `${asimUyarisi} ${HURDA_SONRASI_AZALTMA}`;
     // 4620 D5c2 (KURGU T8): üretim lotunda hurda -K ve kalite kararıyla ayrılır. Uyarır'da sayım yazılır ve iz kalır, Durdurur'da ikisi de
     // yazılmaz (sayımdan önce atılır). SmartES ve elle kanal bu satırı okumaz (kendi kanal kuralları).
     if (govde.adet > 0 && !kayitKaynaklari.has(db) && !elleKanalindaMi(db) && await lotluSayimMi(db, { uretimEmriId: id, ustEmirId: (await sorgular.ustEmirBul(db, id))?.ustEmirId ?? null, refakatPartisiId })) {

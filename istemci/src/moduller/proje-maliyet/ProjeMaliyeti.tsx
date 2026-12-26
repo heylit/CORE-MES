@@ -31,7 +31,7 @@ const EKSIK_METNI: Record<EksikVeri, string> = {
   is_emri_yok: 'Projenin üretim emri yok; maliyet ve gelir emir açılınca hesaplanır.',
   plan_tarihi_yok: 'Bazı iş emirleri canlı planda değil; bu işlerin bekleme finansmanı planı hesaplanmadı.',
   fason_siparisi_yok: 'Bazı fason işlerin siparişi açılmamış; fason tutarı ve katkı payı bilinmez.',
-  iscilik_plani_yok: 'Rotada işçilik (kişi) süresi planlanmamış; katkı payı ve kâr riski plan girilince hesaplanır.',
+  iscilik_plani_yok: 'Rotada işçilik (kişi) süresi planlanmamış; gerçek katkı payı ve kâr riski plan girilince hesaplanır.',
 };
 
 // Hesaplanamayan sayının yerine nedeni yazılır: eksik bilgi listesi kapalı gelir, boş kart tek başına anlaşılmalı (PM-1 a, 4947).
@@ -123,6 +123,7 @@ export function ProjeMaliyeti({ projeId }: { projeId: number }) {
   if (!m) return <DurumKutusu durum="yukleniyor" />;
 
   const g = m.genelGiderGizli;
+  const iscilikHaric = m.katkiPayi === null ? m.iscilikHaricKatki : null;
   const planaOran = bolum(m.gerceklesen, m.hedef);
   const kalemNoktalari = m.kalemler.flatMap((k) => (k.plan === null || k.gerceklesen === null || (k.plan === 0 && k.gerceklesen === 0)
     ? [] : [{ etiket: KALEM_ADI[k.kalem], birinci: k.plan, ikinci: k.gerceklesen }]));
@@ -168,10 +169,10 @@ export function ProjeMaliyeti({ projeId }: { projeId: number }) {
             altMetin={`${m.telafi.emirSayisi} emir · plan ${gizliVeyaDeger(tl(m.telafi.plan), g)} · toplamlara dahil`} />
         )}
         {m.fiyatGorunur && (
-          <SayiKarti baslik="Tahmini katkı payı" simge="target"
-            metin={g ? GIZLI : nedenliTutar(m, m.katkiPayi, KATKI_NEDENLERI)}
-            altMetin={`${gizliVeyaDeger(yuzde(m.katkiOrani), g)} · planlanan ${gizliVeyaDeger(yuzde(m.planlananKatkiOrani), g && m.butce === null)}`}
-            ton={m.katkiPayi !== null && m.katkiPayi < 0 ? 'hata' : 'bilgi'} />
+          <SayiKarti baslik={iscilikHaric === null ? 'Tahmini katkı payı' : 'Katkı payı (işçilik hariç)'} simge="target"
+            metin={g ? GIZLI : iscilikHaric !== null ? tl(iscilikHaric) : nedenliTutar(m, m.katkiPayi, KATKI_NEDENLERI)}
+            altMetin={iscilikHaric !== null ? 'İşçilik planı yok; gerçek katkı bundan düşüktür' : `${gizliVeyaDeger(yuzde(m.katkiOrani), g)} · planlanan ${gizliVeyaDeger(yuzde(m.planlananKatkiOrani), g && m.butce === null)}`}
+            ton={(m.katkiPayi ?? iscilikHaric ?? 0) < 0 ? 'hata' : 'bilgi'} />
         )}
         {m.fiyatGorunur && (
           <SayiKarti baslik="Bugüne kadarki sapma" simge="gauge" metin={g ? GIZLI : m.sapma === null ? '—' : `${m.sapma > 0 ? '+' : ''}${tl(m.sapma)}`}

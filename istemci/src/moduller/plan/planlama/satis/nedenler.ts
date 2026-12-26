@@ -1,7 +1,7 @@
 import { firmaSiparisleri } from '../kokpit/kurallar.ts';
 import { ayristir, type Derleme, type OkunanPlan } from '../motor/kurallar.ts';
 import { darbogaz, fasonDurumu, fasonSatirlari, gunYaz, saatOku, tarihGirdisi, type FasonSatiri, type KayitliPlan } from '../siparis/kurallar.ts';
-import { adimAdi, siparisRotasi, type PlanlamaCalismasi } from '../tipler.ts';
+import { adimAdi, siparisRotasi, type PlanVerisi, type PlanlamaCalismasi } from '../tipler.ts';
 
 // Satış siparişleri: iş emrinin neden geciktiği ya da neyi beklediği. Hesap plan ekranlarının kural dosyalarındadır; burada yalnız hangi
 // nedenin önce söyleneceği seçilir.
@@ -53,6 +53,9 @@ export function fasonGunleri(c: PlanlamaCalismasi, p: KayitliPlan | null, emirle
   });
 }
 
+// Firma tarihi plana o günün 08:00'i olarak girer (motor/girdi.js FASON_DONUS_SAATI); FasonSatiri yalnız elle girileni taşır.
+export const etkinFason = (D: PlanVerisi, x: FasonGunu): FasonSatiri => (x.siparisten ? { ...x.f, T: saatOku(D, `${x.gun ?? ''} 08:00`) } : x.f);
+
 // Gecikme fasondan mı: siparişin zincirinde fasonda geçen süre çıkınca iş yetişirdi ve hiçbir bekleme tek başına bunu sağlamazdı.
 // Ayırt edilemiyorsa hayır denir: satırda Kokpit düğmesi fazladan durur, eksik kalmaz.
 export function gecikmeFasondanMi(p: OkunanPlan | null, cx: Derleme | null, job: string, gec: number): boolean {
@@ -83,8 +86,7 @@ export function emirNedenleri(g: NedenGirdisi, isler: readonly string[], ana: st
   const gecti = gunlu.filter((x) => (x.gun as string) < g.bugun).sort((a, b) => (a.gun as string).localeCompare(b.gun as string))[0];
   if (gecti !== undefined) l.push({ tur: 'fason-gecti', yazi: `Fasondan geliş günü geçti, ${gunAy(gecti.gun as string)}` });
   const fasondan = gecMi && gecikmeFasondanMi(g.plan, g.cx, ana, gec);
-  // Günü firmadan gelen adımın durumu da o günle ölçülür; FasonSatiri yalnız elle girileni taşır.
-  const geciktirir = gunlu.some((x) => fasonDurumu(x.siparisten ? { ...x.f, T: saatOku(g.c.D, x.gun) } : x.f)[0] === 'Siparişi geciktirir');
+  const geciktirir = gunlu.some((x) => fasonDurumu(etkinFason(g.c.D, x))[0] === 'Siparişi geciktirir');
   const gunsuz = f.filter((x) => x.gun === null);
   // Girilen gün plana henüz işlenmemişken sipariş zamanında görünür; geciktirdiği yine de söylenir.
   if (geciktirir || (fasondan && gunlu.length > 0 && gunsuz.length === 0)) l.push({ tur: 'fason-gec', yazi: 'Fasondan geç geliyor' });

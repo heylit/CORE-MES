@@ -7,7 +7,7 @@ import { Terminal } from '../tiklama/terminal.ts';
 export type Durak = (ad: string, gorunsun?: Readonly<Record<string, string>>) => Promise<void>;
 export interface TelefonIsi { ad: string; hesap: Hesap; kos(sayfa: Page, durak: Durak): Promise<void> }
 
-const SAYAC = { 'iyi parça sayısı': '.tc-sp-sayi' } as const;
+const SAYAC = { 'iyi parça sayısı': '.tc-ie-sayi > b' } as const;
 const SAYARKEN = { ...SAYAC, 'İyi +1 düğmesi': 'button[aria-label^="İyi +1"], button:has-text("İyi +1")' } as const;
 
 export const ISLER: readonly TelefonIsi[] = [

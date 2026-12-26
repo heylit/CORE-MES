@@ -76,15 +76,6 @@ describe('tahsis (matAlloc)', () => {
     expect(t.alimlar[0]).toMatchObject({ varis: 6 * G, isler: [{ j: 'E2', q: 2 }, { j: 'E1', q: 10 }] });
   });
 
-  it('sunucunun net eksiği geldiyse toplam eksik ona iner; fazla önce önceliği yüksek siparişten düşer (B-2483-67)', () => {
-    const m = (mrpEksik: unknown) => girdi({ malzemeler: [{ kod: 'M1', stok: 8, tedarikGun: 3, muayeneGun: 1, mrpEksik }] });
-    const t = tahsisEt(m(4), taban);
-    expect([t.isler.get('E1')?.[0]?.eksik, t.isler.get('E3')?.[0]?.eksik]).toEqual([3, 1]);
-    expect(tahsisEt(m(0), taban).isler.get('E3')?.[0]?.eksik).toBe(0);
-    // Alan yoksa ya da null ise ekranın brüt hesabı kalır; sunucu daha büyük eksik derse ekran eksiği büyütmez.
-    for (const x of [undefined, null, 50]) expect(tahsisEt(m(x), taban).isler.get('E1')?.[0]?.eksik).toBe(10);
-  });
-
   it('erken gelen tedarikçi (eksi gecikme) sözden önce sayılmaz', () => {
     const t = tahsisEt(girdi({ alimlar: [{ kod: 'M1', miktar: 1, soz: 4 * G, tedarikci: 'T1', gecikme: -2 * G }] }), taban);
     expect(t.alimlar[0]?.varis).toBe(5 * G);
@@ -356,6 +347,33 @@ describe('girdi', () => {
   it('bakiye malzeme numarasıyla eşlenir; stok kodu olmayan kartın bakiyesi de sayılır', async () => {
     const s = await stokOku(okuyucu([stokSatiri(11, 'HM-11', '5'), stokSatiri(11, 'HM-11', '2'), stokSatiri(13, null, '4')]));
     expect(s && [...s.bakiye]).toEqual([['11', 7], ['13', 4]]);
+  });
+
+  it('5213: belgedeki onaylı talep satırı açık sipariş sayılmaz; açık talep olarak ayrıca düşülür', () => {
+    const belge: PlanVerisi = { ...D, satinalma: [{ kod: '11', miktar: 5, gelis: null, no: 'S1', sunucu: true, kim: 3 }, { kod: '11', miktar: 60, gelis: null, no: 'SAT-1', sunucu: true, kim: -3 }, { kod: '11', miktar: 2, gelis: null }] };
+    expect(kaynakKur(belge, taban, null).alimlar.map((a) => a.miktar)).toEqual([5, 2]);
+  });
+
+  it('5195: açık siparişi okuyamayan (satın alma rolleri) kalanı ve stoğu yine sahibinden alır; yalnız siparişler belgedendir', async () => {
+    const kalan = { emirler: { 1: [{ kod: '11', dugum: null, opNo: 10, kalan: 60 }] }, stok: { 11: { serbest: 60, yolda: 2 } } }; const temel = okuyucu([stokSatiri(11, 'HM-11', '100'), stokSatiri(13, 'HM-13', '4')]);
+    const k = kaynakKur(D, taban, await stokOku({ get: <T,>(yol: string) => (yol === '/stok/acik-siparis-satirlari' ? Promise.reject(new Error('403')) : yol === '/plan/malzeme-kalani' ? Promise.resolve(kalan as T) : temel.get<T>(yol)) }));
+    expect([k.nereden, k.alimNereden]).toEqual(['sahip', 'belge']); expect(k.kalan).toEqual(kalan.emirler);
+    expect(k.malzemeler.map((m) => m.stok)).toEqual([62, 4]); expect(k.alimlar).toEqual(belgedekiAlimlar(D, taban));
+    expect(await stokOku({ get: () => Promise.reject(new Error('403')) })).toBeNull();
+  });
+
+  it('5195: açık sipariş stoktan, stok kalandan önce okunur; ihtiyacı olan malzemenin stoğu kalanla aynı okumadandır, okunamazsa ayrı bakiyedir', async () => {
+    const yollar: string[] = []; const temel = okuyucu([stokSatiri(11, 'HM-11', '100'), stokSatiri(13, 'HM-13', '4')]);
+    const oku = (kalan: unknown): Okuyucu => ({ get: <T,>(yol: string) => { yollar.push(yol.split('?')[0]!); return yol === '/plan/malzeme-kalani' ? (kalan === 'hata' ? Promise.reject(new Error('yok')) : Promise.resolve(kalan as T)) : temel.get<T>(yol); } });
+    // İhtiyaç 100, stok 100 iken bakiye okunduktan sonra 40 sayılır: kalan 60, aynı okumada serbest 60. Eski bakiye 100 kullanılmaz.
+    const kalan = { emirler: { 1: [{ kod: '11', dugum: null, opNo: 10, kalan: 60 }] }, stok: { 11: { serbest: 60, yolda: 2 } } };
+    const k = kaynakKur(D, taban, await stokOku(oku(kalan)));
+    expect(yollar).toEqual(['/stok/acik-siparis-satirlari', '/stok/malzemeler', '/plan/malzeme-kalani']);
+    expect(k.malzemeler.map((m) => [m.kod, m.stok])).toEqual([['11', 62], ['13', 4]]); expect(k.yolda('11')).toBe(2); expect(k.kalan).toEqual(kalan.emirler);
+    for (const x of ['hata', { emirler: null, stok: null }]) {
+      const y = kaynakKur(D, taban, await stokOku(oku(x)));
+      expect([y.nereden, y.kalan, y.malzemeler[0]!.stok]).toEqual(['sahip', null, 100]);
+    }
   });
 
   // Ekran denetiminde (main 44ef834, örnek veri) eski çerçeve stoğu 800 ve 280 kg görüp "0 malzeme için sipariş verilmedi" dedi; yeni

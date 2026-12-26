@@ -1,0 +1,46 @@
+/* Malzeme ve fason (tc-ypt-): 14 günlük tablo ve ayrıntının listeleri. Tablo ve durum yazısı satis/satis.css'tekiyle aynıdır. */
+.tc-ypt-kap { overflow-x: auto; border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel); }
+.tc-ypt-gunler { inline-size: 100%; border-collapse: separate; border-spacing: var(--b-1); }
+.tc-ypt-gunler th { padding: var(--b-1); font-size: var(--yazi-s); font-weight: 600; }
+.tc-ypt-gunler thead th { color: var(--muted); }
+.tc-ypt-gunler thead th[data-bugun] { color: var(--hazard); }
+.tc-ypt-gunler thead span { display: block; }
+.tc-ypt-gunler :is(tbody th, thead th:first-child) { position: sticky; inset-inline-start: 0; z-index: 1; min-inline-size: calc(var(--dokunma) * 3.25); background: var(--panel); text-align: start; }
+.tc-ypt-gunler tbody th button { display: block; min-block-size: var(--dokunma); padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.tc-ypt-gunler small { display: block; color: var(--muted); font-weight: 400; }
+.tc-ypt-gunler td { padding: 0; }
+.tc-ypt-gunler td button { inline-size: 100%; min-inline-size: var(--dokunma); min-block-size: var(--dokunma); border: 0; border-radius: var(--b-1); background: color-mix(in srgb, var(--run) 9%, transparent); color: var(--ink); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+:is(.tc-ypt-gunler td button, .tc-ypt-aciklama i)[data-kd='3'] { background: color-mix(in srgb, var(--hold) 26%, transparent); }
+:is(.tc-ypt-gunler td button, .tc-ypt-aciklama i)[data-kd='4'] { background: color-mix(in srgb, var(--stop) 24%, transparent); }
+.tc-ypt-aciklama { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--yazi-s); }
+.tc-ypt-aciklama i { padding-inline: var(--b-1); border-radius: var(--b-1); color: var(--ink); font-style: normal; }
+
+.tc-ypt-termin { display: grid; gap: var(--b-1); font-weight: 600; }
+.tc-ypt-termin small { color: var(--muted); font-size: var(--yazi-s); font-weight: 400; }
+.tc-ypt-bolum { border-block-start: 1px solid var(--edge); }
+.tc-ypt-bolum > summary { display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma); font-weight: 600; cursor: pointer; }
+.tc-ypt-bolum > summary::before { content: '›'; font-weight: 700; }
+.tc-ypt-bolum[open] > summary::before { rotate: 90deg; }
+:is(.tc-ypt-bolum ul, .tc-ypt-liste) { display: grid; margin: 0; padding: 0; list-style: none; }
+:is(.tc-ypt-bolum, .tc-ypt-liste) li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-1) var(--b-2); padding-block: var(--b-2); border-block-end: 1px solid var(--edge); font-size: var(--yazi-s); }
+.tc-ypt-bolum li b { overflow-wrap: anywhere; }
+.tc-ypt-bolum li small { flex: 1 0 100%; color: var(--muted); font-size: inherit; }
+.tc-ypt-bolum li[data-ton='hata'] small { color: var(--stop); }
+.tc-ypt-liste li span { flex: 1; min-inline-size: 0; }
+.tc-ypt-liste input { inline-size: auto; }
+.tc-ypt-liste small { display: block; color: var(--muted); }
+.tc-ypt-bag { min-block-size: var(--dokunma); padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-align: start; text-decoration: underline; cursor: pointer; }
+.tc-ypt-karar { display: grid; gap: var(--b-3); }
+.tc-ypt-karar p { margin: 0; }
+.tc-ypt-bos { display: grid; justify-items: center; gap: var(--b-3); }
+
+
+/* Durum ve düğme tek satırda durur; kalan genişlik ada ve ayrıntıya düşer. */
+.tc-ypt-tablo.tc-yps-tablo thead th[data-dikkat] { inline-size: auto; }
+@container (min-width: 901px) {
+  .tc-ypt-tablo.tc-yps-tablo tbody th { inline-size: 45%; }
+  .tc-ypt-tablo.tc-yps-tablo td[data-dikkat] { min-inline-size: calc(var(--dokunma) * 3); }
+}
+@container (min-width: 780px) {
+  .tc-ypt-tablo.tc-yps-tablo :is(td:first-child, td[data-eylem]) > * { max-inline-size: none; white-space: nowrap; }
+}

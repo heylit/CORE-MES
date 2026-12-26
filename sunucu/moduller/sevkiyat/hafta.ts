@@ -1,4 +1,4 @@
-// Hafta görünümü (4316): sevkiyatçı haftanın yedi gününde ne gidecek, ne gelecek tek bakışta görür. Kalemler Sevk taleplerinin
+// Hafta görünümü (4316): sevkiyatçı haftanın yedi gününde ne gidecek, ne gelecek tek bakışta görür. Kalemler Sevkiyat işlerinin
 // hesabından gelir (aynı aşama, aynı gün); Sevk planında elle açılan kalemsiz işler de eklenir. Yalnız okur.
 import type { Db } from '#cekirdek/db.ts';
 import type { HaftaCevabi, HaftaOgesi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';

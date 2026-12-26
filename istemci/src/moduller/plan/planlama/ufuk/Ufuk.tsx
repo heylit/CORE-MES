@@ -18,8 +18,8 @@ const KATMAN: [UfukKatmani, string][] = [['plan', 'Plan'], ['kaba', 'Plan dış�
 const KATMAN_AD: Record<UfukKatmani, string> = { plan: 'Plan', kaba: 'Plan dışı sipariş', ongoru: 'Öngörü' };
 const miktar = (q: number, b: string): string => `${sayi(q, q < 10 ? 1 : 0)} ${b}`.trim();
 
-export function Ufuk({ calisma, komut, yetki, git }: PlanlamaEkranOzellikleri) {
-  const [gor, gorYaz] = useState<'yuk' | 'malzeme'>('yuk');
+export function Ufuk({ calisma, komut, yetki, git, acilis = 'yuk' }: PlanlamaEkranOzellikleri & { acilis?: 'yuk' | 'malzeme' }) {
+  const [gor, gorYaz] = useState<'yuk' | 'malzeme'>(acilis);
   const [ongoru, ongoruYaz] = useState(true);
   const [sec, secYaz] = useState<{ g: string; w: number } | null>(null);
   const { bildir } = useBildirim();
@@ -46,7 +46,7 @@ export function Ufuk({ calisma, komut, yetki, git }: PlanlamaEkranOzellikleri) {
             sec={(h) => { ayarDegistir(`hafta: ${A.hafta} → ${h}`, (u) => { u.hafta = Number(h); }); secYaz(null); }} />
           <IsaretKutusu etiket="Öngörüyü göster" checked={ongoru} onChange={(o) => { ongoruYaz(o.target.checked); }} />
         </div>
-        {gor === 'yuk' ? <YukGorunumu v={v} elle={yillikAyarOku(calisma.D).tahmin === 'elle'} ongoru={ongoru} sec={sec} secYaz={secYaz} /> : <MalzemeGorunumu v={v} z={z} calisma={calisma} fg={fg} ongoru={ongoru} />}
+        {gor === 'yuk' ? <YukGorunumu v={v} verim={kullanilabilirlik(calisma.D)} elle={yillikAyarOku(calisma.D).tahmin === 'elle'} ongoru={ongoru} sec={sec} secYaz={secYaz} /> : <MalzemeGorunumu v={v} z={z} calisma={calisma} fg={fg} ongoru={ongoru} />}
         <p className="tc-pyu-not">{notlar}</p>
       </Kart>
       {gor === 'yuk' && sec && <HaftaSecimi v={v} calisma={calisma} sec={sec} kapat={() => { secYaz(null); }} ongoru={ongoru} git={git} />}
@@ -88,7 +88,7 @@ function ufukNotlari(c: PlanlamaCalismasi, v: UfukVerisi, ongoru: boolean): stri
   ].filter(Boolean).join(' ');
 }
 
-function YukGorunumu({ v, elle, ongoru, sec, secYaz }: { v: UfukVerisi; elle: boolean; ongoru: boolean; sec: { g: string; w: number } | null; secYaz: (s: { g: string; w: number } | null) => void }) {
+function YukGorunumu({ v, verim, elle, ongoru, sec, secYaz }: { v: UfukVerisi; verim: number; elle: boolean; ongoru: boolean; sec: { g: string; w: number } | null; secYaz: (s: { g: string; w: number } | null) => void }) {
   const ad = useKaynakAdlari();
   const top = (k: UfukKatmani): number => v.sat.reduce((a, s) => a + s.w.reduce((b, c) => b + c[k], 0), 0);
   const asim = v.sat.reduce((a, s) => a + s.w.filter((c) => c.o > 1.0001).length, 0);
@@ -156,7 +156,7 @@ function YukGorunumu({ v, elle, ongoru, sec, secYaz }: { v: UfukVerisi; elle: bo
         {katmanlar.map(([k, ad]) => <li key={k}><i className={`tc-pyu-kat-${k}`} />{ad}</li>)}
         <li><i className="tc-pyu-kat-kaba-desen" />{ufukGunu()}. günden sonrası kaba</li>
       </ul>
-      <p className="tc-pyu-not">Hücre: haftanın yükü, kapasitenin %'si; alttaki çizgi katmanların payı. Taralı sütunlar motorun ufku dışıdır. Hücreye basınca o haftanın işleri aşağıda listelenir.</p>
+      <p className="tc-pyu-not">Hücre: haftanın yükü, kapasitenin %'si; kapasite çalışma saatinin %{sayi(verim, 0)}'idir (Ayarlar'daki kullanılabilirlik). Alttaki çizgi katmanların payı. Taralı sütunlar motorun ufku dışıdır. Hücreye basınca o haftanın işleri aşağıda listelenir.</p>
     </>
   );
 }

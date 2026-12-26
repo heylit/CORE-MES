@@ -65,8 +65,8 @@ export const GIZLI_SEKMELER = [
 // 4101-2: içeriği başka sayfada olan bölümler; eski adres ve iç bağlantı oraya gider (yer imleri kırılmasın).
 export const YONLENENLER = {
   kapanis: '/uretim-emirleri/kapanis',
-  // 4109 B: planlanamayan emirler Plan > Veri sağlığı sayfasının bölümüdür.
-  planlanabilirlik: '/plan/veri-sagligi',
+  // 4109 B: planlanamayan emirler Planlama > Ayarlar ve raporlar > Eksik veriler'in bölümüdür.
+  planlanabilirlik: '/plan/ayarlar?yer=eksik',
   // 4108 a: Reçete ve Rota'nın elle statü tanımı ekranı kalktı (veri ve uçlar kalır); eski adres Stok ayarlarını açar.
   ayarlar: '/stok/ayarlar',
   // 4967 RT-1: ikisi de asıl sayfasının salt okunur kopyasıydı.

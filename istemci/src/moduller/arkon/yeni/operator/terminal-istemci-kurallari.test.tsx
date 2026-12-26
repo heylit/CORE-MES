@@ -75,14 +75,25 @@ async function baslat(istekler: Istek[]): Promise<void> {
   fireEvent.change(within(k).getByLabelText(/^Malzeme kartı$/), { target: { value: 'RP:5' } });
   fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
   await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
+  await tusAcilsin();
 }
+// Büyük tuşun işi değişince kısa süre basılmaz (5148).
+const tusAcilsin = () => waitFor(() => { expect(document.querySelector('.tc-ie-ana > :not([data-kilitli], :disabled)')).not.toBeNull(); }, { timeout: 5000 });
 async function bitir(): Promise<void> {
-  const b = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });
+  await tusAcilsin();
+  const b = await waitFor(() => grup().getByRole('button', { name: /[Bb]itir/ }), { timeout: 10000 });
   fireEvent.click(b);
   fireEvent.click(b);
 }
 const HEDEF_DOLDU = /^Hedef doldu, işi bitir/;
-const fazla = () => screen.getByRole('button', { name: 'Fazla +1' });
+// Fazla sayım Düzelt'in içindedir.
+const duzeltAc = async () => {
+  const d = screen.queryByRole('button', { name: 'Düzelt' });
+  if (d === null) return;
+  fireEvent.click(d);
+  await waitFor(() => { expect(document.querySelector('[data-duzelt]:not(:has([data-kilitli]))')).not.toBeNull(); });
+};
+const fazla = async () => { await duzeltAc(); return screen.getByRole('button', { name: 'Fazla +1' }); };
 const arti = () => screen.getByRole('button', { name: 'İyi +1' });
 // Sayım iletisi "İyi parça +1 · <toplam>" sayının ekrana girdiğini söyler.
 const sayildi = async (n: number) => { expect(await screen.findByText(new RegExp(`\\+1 · ${String(n)}$`), undefined, { timeout: 10000 })).toBeTruthy(); };
@@ -144,10 +155,11 @@ describe('4695 D2 eksik bitirilen işe devam', () => {
     const { istekler } = kur({ [BITIRME]: 'gec' }, 20);
     const gelen = geriAlUcu();
     await eksikBitir(istekler);
-    fireEvent.click(screen.getByRole('button', { name: 'Devam et · 20 adet eksik' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Devam et · 20 adet eksik' }));
     await waitFor(() => { expect(olaylar(istekler).map((e) => e.state)).toEqual(['running', 'done', 'running']); }, { timeout: 10000 });
     expect(gelen).toEqual(['/79/is-emirleri/790/bitisi-geri-al']);
     expect(screen.queryByText('İş emri tamamlandı')).toBeNull();
+    await tusAcilsin();
     fireEvent.click(arti());
     await sayildi(1);
   }, 40000);
@@ -157,11 +169,12 @@ describe('4695 D2 eksik bitirilen işe devam', () => {
     const gelen = geriAlUcu('Üretim emri tamamlandı; adım yeniden açılmaz.');
     await eksikBitir(istekler);
     fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Devam et' }, { timeout: 10000 }));
+    await tusAcilsin();
+    fireEvent.click(await waitFor(() => grup().getByRole('button', { name: 'Devam et · 20 adet eksik' }), { timeout: 10000 }));
     expect(await screen.findByText(/adım yeniden açılmaz/, undefined, { timeout: 10000 })).toBeTruthy();
     expect(gelen).toHaveLength(1);
     expect(olaylar(istekler).map((e) => e.state)).toEqual(['running', 'done']);
-    expect(grup().getByRole('button', { name: /Sıradaki İş/ })).toBeTruthy();
+    expect(grup().getByRole('button', { name: 'Sıradaki işi aç' })).toBeTruthy();
   }, 40000);
 
   it('adedi tamam işte "Devam et" yoktur', async () => {
@@ -170,6 +183,7 @@ describe('4695 D2 eksik bitirilen işe devam', () => {
     fireEvent.click(arti());
     await sayildi(1);
     const b = await screen.findByRole('button', { name: HEDEF_DOLDU }, { timeout: 10000 });
+    await tusAcilsin();
     fireEvent.click(b); fireEvent.click(b);
     expect(await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Devam et/ })).toBeNull();
@@ -240,6 +254,7 @@ describe('4755 işlenecek parçası kalmayan iş', () => {
     expect(screen.queryByText(/^Vardiya hedefi/)).toBeNull();
     expect(screen.getByText('Önceki adımdan sağlam parça gelmedi')).toBeTruthy();
     expect(screen.queryByText(/0 kaldı/)).toBeNull();
+    await duzeltAc();
     const f = screen.queryByRole('button', { name: 'Fazla +1' });
     expect(f !== null).toBe(fazla);
     if (f === null) return;
@@ -282,8 +297,10 @@ describe('4213-3 B2 hedefi aşan sağlam sayım', () => {
     fireEvent.click(arti());
     const b = await screen.findByRole('button', { name: HEDEF_DOLDU }, { timeout: 10000 });
     expect(screen.queryByRole('button', { name: 'İyi +1' })).toBeNull();
+    await duzeltAc();
     expect(screen.queryByRole('button', { name: 'Fazla +1' })).toBeNull();
-    expect(within(b.closest('[role=group]') as HTMLElement).getByRole('button', { name: /Hatalı|Hurda/ })).toBeTruthy();
+    expect(grup().getByRole('button', { name: /^(Hatalı|Hurda \+1)$/ })).toBeTruthy();
+    await tusAcilsin();
     fireEvent.click(b, { detail: 1 });
     expect(screen.queryByText('İş emri tamamlandı')).toBeNull();
     fireEvent.click(b);
@@ -297,6 +314,7 @@ describe('4213-3 B2 hedefi aşan sağlam sayım', () => {
     await baslat(istekler);
     fireEvent.click(arti());
     await screen.findByRole('button', { name: HEDEF_DOLDU }, { timeout: 10000 });
+    await duzeltAc();
     fireEvent.click(screen.getByRole('button', { name: 'İyi parça eksi bir' }));
     await waitFor(() => { expect(arti()).toBeTruthy(); }, { timeout: 10000 });
     expect(screen.queryByRole('button', { name: HEDEF_DOLDU })).toBeNull();
@@ -307,14 +325,14 @@ describe('4213-3 B2 hedefi aşan sağlam sayım', () => {
     await baslat(istekler);
     fireEvent.click(arti());
     await sayildi(1);
-    expect((fazla() as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(fazla());
+    expect((await fazla() as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(await fazla());
     const p = await screen.findByRole('dialog', { name: 'Hedef adede ulaşıldı' }, { timeout: 10000 });
     fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'ORN fazla parça istendi' } });
     fireEvent.click(within(p).getByRole('button', { name: 'Gerekçeyle say' }));
     await sayildi(2);
     expect(gecisler).toEqual([expect.objectContaining({ kural: 'hedef-asimi', eylem: 'sayim', gerekce: 'ORN fazla parça istendi' })]);
-    fireEvent.click(fazla());
+    fireEvent.click(await fazla());
     await sayildi(3);
     expect(screen.queryByRole('dialog', { name: 'Hedef adede ulaşıldı' })).toBeNull();
   }, 40000);
@@ -325,7 +343,7 @@ describe('4213-3 B2 hedefi aşan sağlam sayım', () => {
     fireEvent.click(arti());
     await sayildi(1);
     expect(screen.getByRole('button', { name: HEDEF_DOLDU })).toBeTruthy();
-    fireEvent.click(fazla());
+    fireEvent.click(await fazla());
     await sayildi(2);
     expect(screen.queryByRole('dialog', { name: 'Hedef adede ulaşıldı' })).toBeNull();
   }, 40000);
@@ -335,7 +353,7 @@ describe('4213-3 B2 hedefi aşan sağlam sayım', () => {
 async function topluGrup(): Promise<ReturnType<typeof within>> {
   const g = screen.queryByRole('group', { name: 'Toplu giriş' });
   if (g) return within(g);
-  fireEvent.click(await screen.findByRole('button', { name: /Toplu giriş/ }, { timeout: 10000 }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Toplu giriş' }, { timeout: 10000 }));
   return within(await screen.findByRole('group', { name: 'Toplu giriş' }, { timeout: 10000 }));
 }
 async function duzeltmeAc(): Promise<ReturnType<typeof within>> {
@@ -504,7 +522,7 @@ describe('5031 terminal açılınca kuyruğun başı önceki adımı bekliyorsa'
     kur({ [BITIRME]: 'gec' }, 20, [], false, [baska]);
     pano();
     expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 10000 })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^Sıradaki işler/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Sıradaki/ }));
     const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı/ }, { timeout: 10000 });
     fireEvent.click(within(p).getAllByRole('row').find((r) => (r.textContent ?? '').includes('UE-DENEME-79'))!);
     fireEvent.click(within(p).getByRole('button', { name: 'Bu işe geç' }));
@@ -561,13 +579,13 @@ describe('5031 ekrandaki iş yenilenen listede yoksa', () => {
     await yenile([is40, baska], true);
     expect(screen.getByText('Op 10 · Torna')).toBeTruthy();
     expect(screen.queryByText('Op 40 · Torna')).toBeNull();
-    fireEvent.click(grup().getByRole('button', { name: /Sıradaki İş/ }));
+    fireEvent.click(grup().getByRole('button', { name: 'Sıradaki işi aç' }));
     expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 10000 })).toBeTruthy();
   }, 60000);
 
   it('biten işin ardındaki adım fasonu bekliyorsa ekran değişmez', async () => {
     await yenile([is40], true);
-    fireEvent.click(grup().getByRole('button', { name: /Sıradaki İş/ }));
+    fireEvent.click(grup().getByRole('button', { name: 'Sıradaki işi aç' }));
     expect((await screen.findAllByText(/^Op 20 Kaplama \(fason\) bekleniyor · UE-DENEME-79$/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
     expect(screen.getByText('Op 10 · Torna')).toBeTruthy();
     expect(screen.queryByText('Op 40 · Torna')).toBeNull();
@@ -644,7 +662,8 @@ describe('4213-3 B2 hedef üst sınırı (toplu giriş, sayı düzeltme)', () =>
     fireEvent.click(within(p).getByRole('button', { name: 'Kalan 2 adedi yaz' }));
     await waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/kayitlar/counts/ekle' && JSON.stringify(i.govde).includes('"delta":2'))).toBe(true); }, { timeout: 10000 });
     expect(gecisler).toEqual([]);
-    fireEvent.click(await screen.findByRole('button', { name: 'Fazla +1' }, { timeout: 10000 }));
+    await screen.findByRole('button', { name: HEDEF_DOLDU }, { timeout: 10000 });
+    fireEvent.click(await fazla());
     expect(within(await screen.findByRole('dialog', { name: 'Hedef adede ulaşıldı' })).getByRole('button', { name: 'İşi bitir' })).toBeTruthy();
   }, 40000);
 

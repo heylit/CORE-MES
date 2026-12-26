@@ -1,0 +1,19 @@
+/* Kapasite (tc-ypk-): doluluk ızgarası ve ek mesai bölümü. Izgaranın ve listelerin kalıbı tedarik.css'tedir. */
+/* Gün ve hafta sütunları eşit genişliktedir. */
+.tc-ypk-izgara thead th:not(:first-child) { inline-size: 5.5%; }
+.tc-ypk-izgara[data-boy='hafta'] thead th:not(:first-child) { inline-size: 9%; }
+.tc-ypk-izgara td button { min-inline-size: calc(var(--dokunma) * 1.1); }
+.tc-ypk-izgara td button:not([data-kd]) { background: none; border: 1px dashed var(--edge); }
+.tc-ypk-izgara td button[data-kd='0'] { background: none; color: var(--muted); font-weight: 400; }
+.tc-ypk-izgara td button[data-kd='2'] { background: color-mix(in srgb, var(--run) 22%, transparent); }
+.tc-ypk-izgara td button[data-acik] { outline: 2px solid var(--hazard); }
+.tc-ypk-mesai, .tc-ypk-ek, .tc-ypk-pencere { display: grid; justify-items: start; gap: var(--b-2); }
+.tc-ypk-pencere { justify-items: stretch; gap: var(--b-4); padding: var(--b-4); }
+.tc-ypk-ek { padding-block: var(--b-2); border-block-end: 1px solid var(--edge); }
+:is(.tc-ypk-ek, .tc-ypk-ekle) p { margin: 0; font-size: var(--yazi-s); }
+:is(.tc-ypk-ek, .tc-ypk-ekle) p[data-ton='hata'] { color: var(--stop); }
+.tc-ypk-ekle { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-3); }
+.tc-ypk-ekle p { flex: 1 0 100%; }
+.tc-ypk-mesai summary { min-block-size: var(--dokunma); align-content: center; font-weight: 600; cursor: pointer; }
+.tc-ypt-liste.tc-ypk-isler li > span { flex: 1 0 auto; max-inline-size: 100%; }
+.tc-ypt-liste.tc-ypk-isler li > span:last-child { flex-grow: 0; }

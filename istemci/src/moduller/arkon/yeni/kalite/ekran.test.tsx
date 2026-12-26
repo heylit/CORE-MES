@@ -100,7 +100,7 @@ describe('A4 sayfaları', () => {
 
   const olcu = (saglam: number, oee: number | null) => ({ planliDk: 480, calismaDk: 240, kullanilabilirlik: 0.5, performans: 0.9, kalite: 0.95, oee, saglam, hurda: 4 });
   const raporCevabi = {
-    tesis: olcu(114, 0.43), gunler: [], istasyonlar: [{ kod: 'S1', ...olcu(114, 0.43) }],
+    tesis: olcu(114, 0.43), vardiyasizMakineler: ['ORN-M3', 'ORN-M7'], gunler: [], istasyonlar: [{ kod: 'S1', ...olcu(114, 0.43) }],
     hurdaNedenleri: [{ ad: 'ORN ölçü dışı', adet: 4 }], hurdaParcalari: [{ ad: 'ORN Flanş', adet: 4 }],
   };
 
@@ -109,6 +109,7 @@ describe('A4 sayfaları', () => {
     arkonAc('/arkon/raporlar');
     const b = await bolum('Raporlar');
     expect(await within(b).findByRole('region', { name: 'OEE · günlük' }, { timeout: 10000 })).toBeTruthy();
+    expect(within(b).getByText('Vardiyası girilmemiş, hesaba girmedi: ORN-M3, ORN-M7.')).toBeTruthy();
     expect(within(b).getByRole('region', { name: 'Duruş nedenleri · Pareto' })).toBeTruthy();
     // Duruşu olmayan aralıkta kutu uyarı renginde değildir.
     expect(within(b).getByText('Plansız duruş', { selector: '.tc-ay3-ozet-kutu *' }).closest('.tc-ay3-ozet-kutu')!.getAttribute('data-renk')).toBeNull();

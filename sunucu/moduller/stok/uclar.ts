@@ -21,7 +21,7 @@ import {
   araCevabi, araSorgusu, sayimBekleyenlerCevabi, yerlesimCevabi, yerlesimKaydetGovdesi, adimToplaGovdesi, toplamaAcGovdesi, toplamaAdimParametresi, toplamaAyrintiCevabi, toplamaKapatGovdesi, toplamalarCevabi, toplamalarSorgusu,
   fisAyrintiCevabi, fisCevabi, fislerCevabi, fislerSorgusu, kodCozCevabi, kodCozSorgusu, okutCozCevabi, kisiKoduCevabi, sepetCevabi, sepetDegistirGovdesi, sepetDevralGovdesi, goturulecekCevabi, sepetEkleGovdesi, sepetTeslimCevabi, stoktanDusGovdesi, teslimGovdesi,
   istekTeslimGovdesi, stokOzetiCevabi, malzemeIstegiCevabi, malzemeIstekleriCevabi, malzemeIstekleriSorgusu,
-  istasyonSepetiCevabi, istasyonSepetiSorgusu, istasyonSepetleriCevabi, istasyonEtiketleriCevabi, istasyonSepetleriSorgusu, gelecekSepetCevabi, isMalzemeleriCevabi, isMalzemesiIsteGovdesi, sepettenCekGovdesi, uretimHazirligiCevabi, uretimHazirligiGovdesi, istekAcGovdesi, istekMalzemeleriCevabi, istekMalzemeSorgusu, teslimAlGovdesi, teslimCevabi, teslimGonderGovdesi, teslimKutusuCevabi, teslimReddetGovdesi, yerdekiStokCevabi, yerdekiStokSorgusu,
+  fasonTasiCevabi, fasonTasiGovdesi, fasonTasimaCevabi, istasyonSepetiCevabi, istasyonSepetiSorgusu, istasyonSepetleriCevabi, istasyonEtiketleriCevabi, istasyonSepetleriSorgusu, gelecekSepetCevabi, isMalzemeleriCevabi, isMalzemesiIsteGovdesi, sepettenCekGovdesi, uretimHazirligiCevabi, uretimHazirligiGovdesi, istekAcGovdesi, istekMalzemeleriCevabi, istekMalzemeSorgusu, teslimAlGovdesi, teslimCevabi, teslimGonderGovdesi, teslimKutusuCevabi, teslimReddetGovdesi, yerdekiStokCevabi, yerdekiStokSorgusu,
   istekKabulGovdesi, istekReddetGovdesi, malzemeYerleriSorgusu, malzemeYerleriCevabi, okutarakAlSorgusu, okutarakAlCevabi, okutarakAlGovdesi, itirazGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { depoCikisCevabi, emirsizFasonCevabi, emirsizFasonGovdesi, emirsizFasonSecenekleriCevabi, emirsizFasonSecenekleriSorgusu, fasonHurdaCevabi, fasonHurdaGovdesi, depoCikisGovdesi, depoSevkCevabi, sonIslemlerimCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -465,6 +465,9 @@ export const uclar = [
   // 4570: teslimsiz üretim etiketi kaydı; basmak Etiket Merkezi'nin ucundandır (etiket-merkezi.bas). Kayıt açmak teslim göndermenin işlemidir.
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/uretim-etiketleri', yetki: 'stok.istek', govde: uretimEtiketiGovdesi, cevap: uretimEtiketiCevabi, isle: ({ db, kullanici, govde }) => s.uretimEtiketiBas(db, kullanici, govde) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/teslimler/gonder', yetki: 'stok.istek', govde: teslimGonderGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, govde }) => s.teslimGonder(db, kullanici, govde) }),
+  // 5031: fasona gidecek parça sevkiyat alanına. Depo ve operatör aynı komutla taşır; istasyon kapsamı ve depo yetkisi teslim göndermeninkidir.
+  uc({ yontem: 'GET', yol: '/stok/fason-adimlari/:id/tasima', yetki: 'stok.istek', parametre: kimlikParametresi, cevap: fasonTasimaCevabi, isle: ({ db, kullanici, parametre }) => s.fasonTasimaOku(db, kullanici, parametre.id) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/fason-adimlari/:id/alana-tasi', yetki: 'stok.istek', parametre: kimlikParametresi, govde: fasonTasiGovdesi, cevap: fasonTasiCevabi, isle: ({ db, kullanici, parametre, govde }) => s.fasonuAlanaTasi(db, kullanici, parametre.id, govde) }),
   // 3187 a: teslim penceresi. Okuma çıkış önerisiyle aynı yetkidedir (yeni veri açmaz); gönderim tek lotlu gönderimle aynı yetki ve denetimlerdedir.
   uc({ yontem: 'GET', yol: '/stok/malzemeler/:id/teslim-lotlari', yetki: OKUMA, parametre: kimlikParametresi, sorgu: teslimLotlariSorgusu, cevap: teslimLotlariCevabi, isle: ({ db, parametre, sorgu }) => s.teslimLotlariOku(db, parametre.id, sorgu.miktar, sorgu.sira, sorgu.uretimEmriId) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/malzeme-istekleri/:id/lotlarla-gonder', yetki: 'stok.istek', parametre: kimlikParametresi, govde: istegeLotlarlaGonderGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.istegeLotlarlaGonder(db, kullanici, parametre.id, govde) }),
@@ -482,7 +485,7 @@ export const uclar = [
   // Depo yerleşimi: düzenleyici tek komutla kaydeder (raf tanımı işlemi). Kare adı dama tahtası içindir.
   uc({ yontem: 'GET', yol: '/stok/yerlesim', yetki: OKUMA, cevap: yerlesimCevabi, isle: ({ db }) => s.yerlesimOku(db) }),
   uc({ yontem: 'POST', yol: '/stok/yerlesim/kaydet', yetki: 'stok.harita-yaz', govde: yerlesimKaydetGovdesi, cevap: yerlesimCevabi, isle: ({ db, govde }) => s.yerlesimKaydet(db, govde) }),
-  uc({ yontem: 'GET', yol: '/stok/ara', yetki: OKUMA, sorgu: araSorgusu, cevap: araCevabi, isle: ({ db, sorgu }) => s.ara(db, sorgu.q) }),
+  uc({ yontem: 'GET', yol: '/stok/ara', yetki: OKUMA, sorgu: araSorgusu, cevap: araCevabi, isle: ({ db, sorgu }) => s.ara(db, sorgu.q, sorgu.elleHedef === '1') }),
   uc({ yontem: 'GET', yol: '/stok/sayim-bekleyenler', yetki: OKUMA, cevap: sayimBekleyenlerCevabi, isle: ({ db }) => s.sayimBekleyenler(db) }),
   // 3398-2: teklif öncesi satın alma kalemleri stokla; fiyat yok. Satın almayı okuyan da görür.
   uc({ yontem: 'GET', yol: '/stok/kontrol-ihtiyaclari', yetki: { biri: [...KONTROL_OKUMA.biri, 'satin-alma.oku'] }, cevap: ihtiyaclarCevabi, isle: ({ db }) => s.ihtiyaclar(db) }),

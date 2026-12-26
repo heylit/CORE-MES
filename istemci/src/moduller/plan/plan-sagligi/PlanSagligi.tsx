@@ -4,11 +4,11 @@ import type { PlanSagligiCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { DurumKutusu } from '../../../ortak/arayuz/DurumKutusu.tsx';
 import { GrafikKarti } from '../../../ortak/arayuz/GrafikKarti.tsx';
 import { Kart } from '../../../ortak/arayuz/Kart.tsx';
-import { SayfaBasligi } from '../../../ortak/arayuz/SayfaBasligi.tsx';
 import { SayiKarti } from '../../../ortak/arayuz/SayiKarti.tsx';
 import { Tablo } from '../../../ortak/arayuz/Tablo.tsx';
 import { api } from '../../../ortak/veri/api.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
+import { RaporUstu } from '../raporlar/RaporUstu.tsx';
 import { egilimNoktalari, ogrenmeMetni, olcumYok, saatMetni, tablolarGorunur, tarihMetni, yuzdeMetni } from './kurallar.ts';
 
 // Plan sağlığı (1478): planın ne kadar tuttuğu ve ne kadar oynadığı, son 8 hafta. Yalnız okur; her kart neyi neden ölçtüğünü yazar.
@@ -23,11 +23,10 @@ export function PlanSagligi() {
   const oturum = useOturum();
   const yenile = () => { void q.refetch(); };
   return (
-    <div>
-      <SayfaBasligi baslik="Plan sağlığı" simge="gauge" alt="Canlı plan: ne kadar tuttu, ne kadar oynadı, son 8 hafta. Atölyedeki taslak plan canlıya alınınca burada görünür."
-        birincil={{ etiket: 'Yenile', simge: 'rotate', yap: yenile, yukleniyor: q.isFetching }} />
+    <div className="tc-plan-rapor">
+      <RaporUstu yenile={yenile} okunuyor={q.isFetching}>Canlı plan: ne kadar tuttu, ne kadar oynadı, son 8 hafta. Atölyedeki taslak plan canlıya alınınca burada görünür.</RaporUstu>
       {q.isPending ? <DurumKutusu durum="yukleniyor" />
-        : q.isError ? <DurumKutusu durum="hata" mesaj="Plan sağlığı alınamadı" hata={q.error} yenile={yenile} />
+        : q.isError ? <DurumKutusu durum="hata" mesaj="Rapor alınamadı" hata={q.error} yenile={yenile} />
           : <Rapor c={q.data} tablolar={tablolarGorunur(gorunumRolKodlari(oturum.data ?? {}))} />}
     </div>
   );
@@ -55,7 +54,7 @@ function Rapor({ c, tablolar }: { c: PlanSagligiCevabi; tablolar: boolean }) {
           ozet={yuzdeMetni(uyum.yuzde)}
           altMetin={uyum.olculenAdim === 0 ? 'Planda yeri olan biten adım yok.'
             : `${String(uyum.olculenAdim)} biten adım; tezgâh dışı ${String(uyum.tezgahDisi)}, sıra dışı ${String(uyum.siraDisi)}, 8 saatten çok kayan ${String(uyum.kaymaDisi)}. Atölyenin plana uyma oranı.`} />
-        <SayiKarti baslik="Veri eksikleri" simge="alert" sayi={veri.eksikKonu} ton="uyari" yol="/plan/veri-sagligi"
+        <SayiKarti baslik="Veri eksikleri" simge="alert" sayi={veri.eksikKonu} ton="uyari" yol="/plan/ayarlar?yer=eksik"
           altMetin={[
             'Planın varsayımla çalıştığı konu sayısı',
             veri.okunamayanKonu > 0 ? `${String(veri.okunamayanKonu)} konu okunamadı` : null,

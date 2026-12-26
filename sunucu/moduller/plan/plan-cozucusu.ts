@@ -4,7 +4,7 @@ import { hedefMotorAyari } from './motor-ayari.ts';
 import { calismayaMotorAyari } from './motor-ayari-kurallar.ts';
 import { kisiTezgahiCoz } from './girdi/kaynaklar-kurallar.ts';
 import { planAni } from './planlama-kurallar.ts';
-import { hedef, istasyonKisiVardiyasiz, surenOncul, istasyonPasif, makineYok, yetkinKisiYok, NEDEN_OLCULEMEDI, sureBos, yerlesmemeNedeni, zamanNedeni, type YerlesmemeNedeni, type ZamanAdayi } from './planlanamama-kurallar.ts';
+import { hedef, istasyonKisiVardiyasiz, surenOncul, istasyonPasif, makineYok, seciliMakineYok, yetkinKisiYok, NEDEN_OLCULEMEDI, sureBos, yerlesmemeNedeni, zamanNedeni, type YerlesmemeNedeni, type ZamanAdayi } from './planlanamama-kurallar.ts';
 import { cozumHazirligi, type EkAdim, type PlanBenzetimi } from './plan-girdisi.ts';
 import { hazirlaVeCoz, type MotorDurumu, type MotorPlani } from './plan-motoru.ts';
 import { hesapSuresiMs } from './hesap-suresi.ts';
@@ -202,14 +202,14 @@ function zamanOlcumu(plan: Pick<MotorPlani, 'fail' | 'olcu' | 'buyumeKesildi'>):
   return Object.fromEntries((plan.fail ?? []).map((ham, n) => {
     const x = o.olculer[n] ?? null;
     if (x === null) return [String(ham), null];
-    const adaylar: ZamanAdayi[] = x.adaylar.map((a) => ({ makine: hedef('makine', a.m, a.ad), acikSaat: a.acikSaat, sureSaat: a.sureSaat, personelYok: a.personelYok, blok: a.blok, ayarci: a.ayarci }));
+    const adaylar: ZamanAdayi[] = x.adaylar.map((a) => ({ makine: hedef('makine', a.m, a.ad), acikSaat: a.acikSaat, sureSaat: a.sureSaat, personelYok: a.personelYok, kisi: a.kisi, blok: a.blok, ayarci: a.ayarci }));
     return [String(ham), { ufukGun: x.ufukGun, malzemeHazirSaat: x.malzemeHazirSaat, adaylar, takvimSinirda: o.sinirda, buyumeKesildi: plan.buyumeKesildi === true }];
   }));
 }
 
 // Kaynak okumasının (planlama sayfasının çerçeve biçimi) adayı belirleyen alanları; motor/girdi.js rrCevir ve rrKaynagiCevir aynı alanları okur.
 export interface AdayKaynagi { durum: unknown; ek: unknown }
-interface KaynakAdimi { opNo?: unknown; stationId?: unknown; fasonId?: unknown; proc?: unknown; chg?: unknown; cycle?: unknown; alts?: unknown; altTimes?: unknown }
+interface KaynakAdimi { opNo?: unknown; stationId?: unknown; machineId?: unknown; fasonId?: unknown; proc?: unknown; chg?: unknown; cycle?: unknown; alts?: unknown; altTimes?: unknown }
 const bosSure = (x: unknown): boolean => x === null || x === undefined || x === '' || !Number.isFinite(Number(x));
 // B-2482-32: motorun 'aday' nedeni ("işi yapabilecek tezgâh ya da fasoncu yok") için kaynaktaki sebep. Sıra: adımın işlem süresi boş (1737 c:
 // süresiz aday plana girmez), insanlı istasyonda vardiyası olan yetkin kişi yok (1952), istasyonun aktif makinesi yok. Adım ya da emir
@@ -217,7 +217,7 @@ const bosSure = (x: unknown): boolean => x === null || x === undefined || x === 
 export function adayNedeni(kaynak: AdayKaynagi | null, anahtar: string): YerlesmemeNedeni | null {
   const d = (kaynak?.durum ?? null) as {
     routes?: Record<string, { steps?: KaynakAdimi[] }>; stations?: { id: string; name?: string; code?: string; aktif?: boolean }[];
-    machines?: { stationId: string; aktif?: boolean }[]; people?: { id: string; active?: boolean; skills?: string[] }[];
+    machines?: { id?: string; stationId: string; aktif?: boolean }[]; people?: { id: string; active?: boolean; skills?: string[] }[];
     emirler?: { orders?: { no: string; itemId: string }[] };
   } | null;
   const ek = (kaynak?.ek ?? null) as { insanliIstasyonlar?: unknown[]; takvim?: { kisiVardiyasi?: Record<string, string>; donemler?: { kisiVardiyasi?: Record<string, string> }[] } | null } | null;
@@ -244,5 +244,6 @@ export function adayNedeni(kaynak: AdayKaynagi | null, anahtar: string): Yerlesm
     return yetkin.length === 0 ? yetkinKisiYok(ist) : istasyonKisiVardiyasiz(ist);
   }
   const makineVar = istasyon !== undefined && (d?.machines ?? []).some((m) => m.stationId === adim.stationId && m.aktif !== false);
+  if (makineVar && ist !== null && typeof adim.machineId === 'string' && !(d?.machines ?? []).some((m) => m.id === adim.machineId && m.aktif !== false)) return seciliMakineYok(ist);
   return makineVar || ist === null ? null : makineYok(ist);
 }

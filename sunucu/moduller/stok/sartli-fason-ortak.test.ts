@@ -20,7 +20,7 @@ import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, uretimGirisi } from './servis.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 
-// 4800, 4844, 4825: fasona giden parçanın kalitesi ve gidiş düzeltmesi. Testleri sartli-fason ve fason-red-donusu dosyalarındadır.
+// 4800, 4844, 4825: fasona giden parçanın kalitesi ve gidiş düzeltmesi. Testleri sartli-fason* ve fason-red-donusu dosyalarındadır.
 // Girdili rotada parça emirsiz satın alma lotundaki hammaddedir (adet başına 2,5), girdisiz rotada emrin ürünüdür. Veriler uydurmadır (ORN-).
 testAcilisKontrolModeli('eski');
 const PAROLA = 'dogru-parola-1';

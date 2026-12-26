@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aracOranlari, FABRIKA_YOLA_BAGLANMIYOR, filoPlani, NOKTA_YOLA_BAGLANMIYOR, rotaMaliyeti } from './cozucu.ts';
-import { EN_COK_SEFER } from './kurallar.ts';
+import { aracOranlari, FABRIKA_YOLA_BAGLANMIYOR, filoPlani, NOKTA_TURKIYE_DISINDA, rotaMaliyeti, YOL_BAGLANTISI_NEDENLERI } from './cozucu.ts';
+import { ARAC_HIZ_KATSAYISI, EN_COK_SEFER } from './kurallar.ts';
 import type { CozucuAraci, CozucuIsi, CozucuNoktasi, FiloSecenegi } from './cozucu.ts';
 import { izgaraYolVerisi } from './test-agi.ts';
 import { YUK_ORNEKLERI } from '#paylasilan/test-fiksturleri/sevk-yuku-ornekleri.ts';
-import { yolAgiKur } from './yol-agi.ts';
+import { metreArasi, yolAgiKur } from './yol-agi.ts';
 
 const ag = yolAgiKur(izgaraYolVerisi());
 const nokta = (anahtar: string, satir: number, sutun: number): CozucuNoktasi =>
@@ -172,19 +172,37 @@ test('çözücü bir araca günde en çok 3 sefer verir; dördüncü seferlik i�
 // Izgaranın çok dışındaki nokta en yakın düğümü bulamaz (dugum -1); çözücü bunu matrise sokmamalı.
 const UZAK = { anahtar: 'U', ad: 'U', boylam: 29.0, enlem: 41.0, durakSuresiDakika: 10 } satisfies CozucuNoktasi;
 
-test('yol ağına bağlanamayan noktanın işi atanamaz, nedeni yazılır; öbür işler planlanır', () => {
-  for (const kip of ['dagit', 'degerlendir'] as const) {
-    const p = filoPlani(ag, FABRIKA, [...NOKTALAR, UZAK], [is('uzak', { birakisNoktasi: 'U' }), is('yakin')], [arac('K1')], { ...SECENEK, kip,
-      baslangic: kip === 'degerlendir' ? [{ arac: 'K1', ogeler: [{ is: 'uzak', alis: false }, { is: 'yakin', alis: false }] }] : [] });
-    assert.deepEqual(p.atanamayan, [{ is: 'uzak', neden: NOKTA_YOLA_BAGLANMIYOR }], kip);
-    assert.deepEqual(islerOf(p as ReturnType<typeof coz>, 'K1'), ['yakin'], kip);
+test('K23: yolların dışındaki nokta her amaçta kuş uçuşu x 1,3 km ve 75 km/sa ile hesaplanır; içerdeki rota tahmin sayılmaz', () => {
+  for (const amac of ['sure', 'mesafe', 'maliyet'] as const) {
+    const p = filoPlani(ag, FABRIKA, [...NOKTALAR, UZAK], [is('uzak', { birakisNoktasi: 'U' }), is('yakin')], [arac('K1'), arac('K2')], { ...SECENEK, amac, kip: 'degerlendir',
+      baslangic: [{ arac: 'K1', ogeler: [{ is: 'uzak', alis: false }] }, { arac: 'K2', ogeler: [{ is: 'yakin', alis: false }] }] });
+    assert.deepEqual(p.atanamayan, [], amac);
+    const [uzak, yakin] = [p.rotalar.find((r) => r.arac === 'K1')!, p.rotalar.find((r) => r.arac === 'K2')!];
+    const beklenen = 2 * 1.3 * metreArasi([FABRIKA.boylam, FABRIKA.enlem], [UZAK.boylam, UZAK.enlem]) / 1000;
+    assert.ok(Math.abs(uzak.kilometre - beklenen) < 0.1, `${amac} ${uzak.kilometre} ${beklenen}`);
+    assert.ok(Math.abs(uzak.surusDakika * ARAC_HIZ_KATSAYISI[arac('K1').tur] - (beklenen / 75) * 60) < 0.1, amac);
+    assert.deepEqual([uzak.yaklasik, yakin.yaklasik], [true, false], amac);
   }
 });
 
-test('al-bırak işinin bir ucu ağa bağlanamıyorsa iş atanamaz', () => {
-  const p = filoPlani(ag, FABRIKA, [...NOKTALAR, UZAK], [is('ab', { tur: 'aktarma', alisNoktasi: 'A', birakisNoktasi: 'U' })], [arac('K1')], SECENEK);
-  assert.deepEqual(p.atanamayan, [{ is: 'ab', neden: NOKTA_YOLA_BAGLANMIYOR }]);
-  assert.equal(p.rotalar.length, 0);
+test('K23: Türkiye dışında görünen konum tahmin edilmez, konumu düzeltilsin diye nedeniyle döner', () => {
+  const TERS = { ...UZAK, enlem: UZAK.boylam, boylam: UZAK.enlem };
+  const p = filoPlani(ag, FABRIKA, [...NOKTALAR, TERS], [is('ters', { birakisNoktasi: 'U' }), is('yakin')], [arac('K1')], { ...SECENEK, kip: 'degerlendir', baslangic: [{ arac: 'K1', ogeler: [{ is: 'ters', alis: false }, { is: 'yakin', alis: false }] }] });
+  assert.deepEqual([p.atanamayan, p.rotalar[0]!.duraklar.map((d) => d.is), YOL_BAGLANTISI_NEDENLERI.has(NOKTA_TURKIYE_DISINDA)], [[{ is: 'ters', neden: NOKTA_TURKIYE_DISINDA }], ['yakin'], true]);
+});
+
+test('K23: tahmini rotada saat uyarısı kural ihlali sayılmaz, kapasite aşımı sayılır; bilinen yolda ikisi de sayılır', () => {
+  const uygun = (nokta: string, ek: Partial<CozucuIsi>, a = arac('K1')) => {
+    const p = filoPlani(ag, FABRIKA, [...NOKTALAR, UZAK], [is('x', { birakisNoktasi: nokta, ...ek })], [a], { ...SECENEK, kip: 'degerlendir', baslangic: [{ arac: 'K1', ogeler: [{ is: 'x', alis: false }] }] });
+    const r = p.rotalar[0]!;
+    const uyarilar = [...r.uyarilar, ...r.duraklar.flatMap((d) => d.uyarilar)];
+    const notlu = uyarilar.filter((u) => u.endsWith('(yol tahmini, onayı durdurmaz)'));
+    assert.equal(notlu.some((u) => u.includes('kapasite')), false, 'kapasite aşımı durdurur');
+    return [uyarilar.length > 0, r.kurallaraUygun, notlu.length > 0];
+  };
+  assert.deepEqual(uygun('U', { birakisPenceresi: [480, 485] }), [true, true, true]);
+  assert.deepEqual(uygun('U', { kilogram: 1e6 }), [true, false, true], 'kapasite yine engel');
+  assert.deepEqual(uygun('A', { birakisPenceresi: [1, 2] }), [true, false, false]);
 });
 
 test('fabrika ağa bağlanamıyorsa bütün işler atanamaz ve çözücü çökmez', () => {

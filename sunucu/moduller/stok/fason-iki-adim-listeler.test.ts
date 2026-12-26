@@ -397,7 +397,7 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("UPDATE satin_alma_siparis p SET no = $2 FROM satin_alma_siparis_satiri s WHERE s.id = $1 AND p.talep_id = s.talep_id", [sip.siparisSatirId, `ORN-4699-${String(e.id)}`]);
     await o().sahip.sorgu("UPDATE satin_alma_teklif t SET tedarikci_adi = 'ORN Fasoncu' FROM satin_alma_siparis_satiri s WHERE s.id = $1 AND t.id = s.teklif_id", [sip.siparisSatirId]);
     const l = await depoSatirlari(e.id);
-    assert.deepEqual(ozet(l), [['Gidecek', '5', ['fasona-gonder']]], 'gidiş ve dönüş tek satır; parça gitmeden Kabul et yok');
+    assert.deepEqual(ozet(l), [['Gidecek', '5', ['fasona-gonder', 'alana-al']]], 'gidiş ve dönüş tek satır; parça gitmeden Kabul et yok');
     assert.equal(l[0]!.no, `ORN-4699-${String(e.id)}`);
     const op = await emirOp(e.id);
     assert.deepEqual([op.durumMetni, op.siparisler], ['Gidecek 5', [{ no: `ORN-4699-${String(e.id)}`, firma: 'ORN Fasoncu', miktar: '10', birim: 'adet' }]]);
@@ -417,7 +417,7 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     assert.equal(c1.durum, 200, JSON.stringify(c1.govde));
     assert.deepEqual([await gidenler(e.fasonIsEmriId), await beklenenDonus(e.fasonIsEmriId)], [[5], 5]);
     assert.equal(await bakiye('k.kod', `FSN-${String(f.firmaId)}`, e.id), 5);
-    assert.deepEqual(ozet(await depoSatirlari(e.id)), [['Gidecek', '2', ['fasona-gonder', 'kabul-et']]], 'kalan gider, firmadaki aynı satırdan kabul edilir');
+    assert.deepEqual(ozet(await depoSatirlari(e.id)), [['Gidecek', '2', ['fasona-gonder', 'alana-al', 'kabul-et']]], 'kalan gider, firmadaki aynı satırdan kabul edilir');
     assert.equal((await emirOp(e.id)).durumMetni, 'Fasonda 5 · Gidecek 2');
 
     // K1: kalan 3 de üretilir; ikinci gidiş 5. Adet verilmezse o an gidecek adet yazılır.
@@ -820,7 +820,7 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     const b1 = await birakFirma((await depoSatirlari(e.id))[0]!.birak!);
     assert.equal((await cikisYap(b1.govde.kalemIdleri[0]!, 4)).durum, 200);
     assert.deepEqual([await gidenler(e.fasonIsEmriId), await bakiye('k.kod', `FSN-${String(f.firmaId)}`, e.id)], [[4], 4]);
-    assert.deepEqual(ozet(await depoSatirlari(e.id)), [['Gidecek', '5', ['fasona-gonder']]], 'kalan yeniden gönderilebilir');
+    assert.deepEqual(ozet(await depoSatirlari(e.id)), [['Gidecek', '5', ['fasona-gonder', 'alana-al']]], 'kalan yeniden gönderilebilir');
     assert.deepEqual(await fisler(), once, 'fason çıkışı Logo fişi açmaz, var olanı değiştirmez');
 
     const b2 = await birakFirma((await depoSatirlari(e.id))[0]!.birak!);
@@ -863,9 +863,9 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(await gidenler(firma.fasonIsEmriId), [5]);
 
     const biz = await siparisli('biz');
-    assert.deepEqual(await satirlar(biz.id), [[biz.no, 'Sevk bekliyor', '5', null, []]]);
+    assert.deepEqual(await satirlar(biz.id), [[biz.no, 'Sevk bekliyor', '5', null, ['alana-al']]]);
     await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET serbest_zamani = NULL, tasima = NULL WHERE id = $1', [biz.kalemId]);
-    assert.deepEqual(await satirlar(biz.id), [[biz.no, 'Gidecek', '5', `kalem:${String(biz.kalemId)}`, ['fasona-gonder']]]);
+    assert.deepEqual(await satirlar(biz.id), [[biz.no, 'Gidecek', '5', `kalem:${String(biz.kalemId)}`, ['fasona-gonder', 'alana-al']]]);
     assert.deepEqual((await birakFirma(`kalem:${String(biz.kalemId)}`)).govde.kalemIdleri, [biz.kalemId], 'var olan kalem bırakılır, ikincisi açılmaz');
     assert.deepEqual(await satirlar(biz.id), [[biz.no, 'Gidecek', '5', null, ['sevk-et']]]);
 
@@ -1043,7 +1043,7 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     const e = await surenEmir(null);
     await e.uret(5);
     const l = await depoSatirlari(e.id);
-    assert.deepEqual(l.map((s) => [s.durum, s.miktar, s.nereye, s.birak ?? null, s.eylemler]), [['Firma seçilmedi', '5', null, null, []]]);
+    assert.deepEqual(l.map((s) => [s.durum, s.miktar, s.nereye, s.birak ?? null, s.eylemler.map((y) => y.anahtar)]), [['Firma seçilmedi', '5', null, null, ['alana-al']]]);
     assert.deepEqual((await emirOp(e.id)).isler.map((s) => [s.anahtar, s.durum, s.miktar]), l.map((s) => [s.anahtar, s.durum, s.miktar]));
   });
 

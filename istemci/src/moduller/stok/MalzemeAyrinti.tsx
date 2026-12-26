@@ -151,7 +151,7 @@ export function CikisFormu({ b, kapat }: { b: BakiyeSatiri; kapat: () => void })
 }
 
 export function TasimaFormu({ b, kapat }: { b: BakiyeSatiri; kapat: () => void }) {
-  const konumlar = useKonumSecenekleri().filter((k) => k.deger !== String(b.konumId));
+  const konumlar = useKonumSecenekleri(['fason']).filter((k) => k.deger !== String(b.konumId));
   const [miktar, setMiktar] = useState(miktarMetni(b.miktar).replace(/\./g, ''));
   const [hedef, setHedef] = useState('');
   const { komut, onayPenceresi } = useStokKomutu((g: TasimaGovdesi) => korumaliPost<HareketCevabi>('/stok/tasima', g), 'Taşındı.', kapat);

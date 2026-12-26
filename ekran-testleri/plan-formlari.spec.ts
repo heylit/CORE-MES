@@ -50,9 +50,8 @@ test.describe('4095 Planlama formları', () => {
 
   test('Genel gider: gider kalemi formu etiketli; boş gönderimde hata kalem adının altında', async ({ page, ag, ac }) => {
     await ac('/plan/giderler');
-    const kap = page.locator('[data-gorunum="giderler"]');
+    const kap = page.locator('[data-yer="gider"]');
     await expect(kap.getByRole('heading', { name: 'Genel gider', level: 2 })).toBeVisible({ timeout: 20_000 });
-    await kap.getByText('Tüm satırlar').click();
     const form = kap.getByRole('form', { name: 'Gider kalemi ekle' });
     await form.scrollIntoViewIfNeeded();
     await dugmeDuzeni(page, form, 'Ekle');
@@ -63,7 +62,7 @@ test.describe('4095 Planlama formları', () => {
   });
 
   test('Takvim: arıza formunda bitiş başlangıçtan önceyse hata bitişin altında; düğme kendi satırında', async ({ page, ag, ac }) => {
-    await ac('/plan/veri?bolum=takvim');
+    await ac('/plan/ayarlar?yer=takvim');
     const form = page.getByRole('form', { name: 'Arıza ya da bakım ekle' });
     await expect(form).toBeVisible({ timeout: 20_000 });
     await form.scrollIntoViewIfNeeded();

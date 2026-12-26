@@ -11,6 +11,7 @@ import { sahteTaslak } from '../kokpit/taslak-test-yardim.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { yetkiKur } from '../yetki.ts';
 import { AyarlarGovdesi } from './Sayfa.tsx';
+import type { BolumAnahtari } from './bolumler.ts';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); planKurSifirla(); });
 
@@ -30,7 +31,7 @@ const SISTEM: PlanSistemAyarlariCevabi = {
 const BEDEL = { tabanBedelSaat: null, finansmanOraniGun: null, karRiskiOraniGun: null, yuksekEsigi: 1.5, dusukEsigi: 0.5, yuksekCarpani: 2, normalCarpani: 1, dusukCarpani: 0.5 };
 
 const PLAN_YAZAR = ['plan.planlama-oku', 'plan.yaz', 'plan.motor-ayari'];
-function kur(islemler: string[], bolum: string | null, c: PlanlamaCalismasi | null = ornekCalisma(), taslakVar = true, sistem: PlanSistemAyarlariCevabi = SISTEM) {
+function kur(islemler: string[], bolum: BolumAnahtari, c: PlanlamaCalismasi | null = ornekCalisma(), taslakVar = true, sistem: PlanSistemAyarlariCevabi = SISTEM) {
   vi.spyOn(api, 'get').mockImplementation(((yol: string) => {
     if (yol === '/plan/motor-ayarlari') return Promise.resolve(motorCevabi);
     if (yol === '/plan/sistem-ayarlari') return Promise.resolve(sistem);
@@ -41,35 +42,26 @@ function kur(islemler: string[], bolum: string | null, c: PlanlamaCalismasi | nu
   const yenile = vi.fn();
   const o = { yetki: yetkiKur(islemler), yenile } as unknown as PlanlamaEkranOzellikleri;
   render(
-    <MemoryRouter initialEntries={[bolum === null ? '/plan/ayarlar' : `/plan/ayarlar?bolum=${bolum}`]}>
-      <BildirimSaglayici><AyarlarGovdesi o={o} ortak={c} c={c} taslak={c !== null && taslakVar ? t : null} /></BildirimSaglayici>
+    <MemoryRouter>
+      <BildirimSaglayici><AyarlarGovdesi o={o} bolum={bolum} ortak={c} c={c} taslak={c !== null && taslakVar ? t : null} /></BildirimSaglayici>
     </MemoryRouter>,
   );
   return { t, yazilan, yenile };
 }
 
 describe('Planlama ayarları sayfası (3561)', () => {
-  it('gruplar listesi yedi bölümü taşır; seçili bölüm adresten gelir ve işaretlenir', () => {
-    kur(PLAN_YAZAR, 'tampon');
-    const liste = screen.getByRole('navigation', { name: 'Ayar grupları' });
-    expect(within(liste).getAllByRole('link').map((a) => a.textContent)).toEqual([
-      'Kontrol: tüm ayarlar', 'Planlama yönü ve zaman', 'Tampon ve risk', 'Kısıtlar', 'Motor', 'Öncelik ve bedel', 'Sistem']);
-    expect(within(liste).getByRole('link', { name: 'Tampon ve risk' }).getAttribute('aria-current')).toBe('page');
-    expect(within(liste).getByRole('link', { name: 'Tampon ve risk' }).getAttribute('href')).toBe('/plan/ayarlar?bolum=tampon');
-  });
-
   it('Kontrol: her ayarın geçerli değeri, kaynağı ve son değiştireni; taslakta fark ayrı sütunda ve süzülebilir', async () => {
     const ortak = ornekCalisma();
     const gorunum: PlanlamaCalismasi = { ...ortak, w: { ...ortak.w, dondurma: 9 } };
     vi.spyOn(api, 'get').mockImplementation(((yol: string) => Promise.resolve(yol === '/plan/motor-ayarlari' ? motorCevabi : yol === '/plan/sistem-ayarlari' ? SISTEM : BEDEL)) as typeof api.get);
     const { t } = sahteTaslak(ortak.dataVer);
-    render(<MemoryRouter initialEntries={['/plan/ayarlar?bolum=kontrol']}><BildirimSaglayici><AyarlarGovdesi o={{ yetki: yetkiKur(PLAN_YAZAR), yenile: vi.fn() } as unknown as PlanlamaEkranOzellikleri} ortak={ortak} c={gorunum} taslak={t} /></BildirimSaglayici></MemoryRouter>);
+    render(<MemoryRouter><BildirimSaglayici><AyarlarGovdesi o={{ yetki: yetkiKur(PLAN_YAZAR), yenile: vi.fn() } as unknown as PlanlamaEkranOzellikleri} bolum="kontrol" ortak={ortak} c={gorunum} taslak={t} /></BildirimSaglayici></MemoryRouter>);
     const tablo = await screen.findByRole('table');
     await within(tablo).findByText('Plan onayında dört göz kuralı');
     const satir = (ad: string | RegExp) => within(tablo).getByRole('link', { name: ad }).closest('tr')!;
     // Dondurulmuş bölge: çalışmada 4 sa, taslakta 9 sa; kaynak Çalışma.
     const d = within(satir(/Dondurulmuş bölge/)).getAllByRole('cell').map((x) => x.textContent);
-    expect(d.slice(0, 3)).toEqual(['4 sa', '9 sa', 'Çalışma · Planlama yönü ve zaman']);
+    expect(d.slice(0, 3)).toEqual(['4 sa', '9 sa', 'Çalışma · Yön ve zaman']);
     // Motor ve sistem satırları kaydı yazanla gelir; hiç değiştirilmemiş ayarda "—".
     expect(within(satir('Sıralama kuralı')).getAllByRole('cell').map((x) => x.textContent)).toEqual(['ATCS (öncelik, termin ve süre birlikte)', '—', 'Motor', expect.stringContaining('ORN-Kişi-02')]);
     expect(within(satir('Plan onayında dört göz kuralı')).getAllByRole('cell').map((x) => x.textContent)).toEqual(['kapalı', '—', 'Sistem', expect.stringContaining('ORN-Kişi-01')]);
@@ -146,7 +138,6 @@ describe('Planlama ayarları sayfası (3561)', () => {
     fireEvent.click(olcu.getByRole('radio', { name: 'Kapalı' }));
     expect(screen.getByText('Ölçü aleti: Açık → Kapalı')).toBeTruthy();
     expect(screen.getByText(/Kapalı: plan ölçü aletini hiç saymaz, uyarı da yazmaz/)).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: 'Kısıtlar' })[0]).toBeTruthy();
     cleanup();
     kur(['plan.planlama-oku'], 'kisitlar', ornekCalisma(), false);
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
@@ -225,12 +216,5 @@ describe('Planlama ayarları sayfası (3561)', () => {
   it('sistem uyarısı sunucu açıklamasındaki cümleyi yinelemez (Z6)', async () => {
     const { SISTEM_UYARILARI } = await import('./bolumler.ts');
     for (const u of Object.values(SISTEM_UYARILARI)) expect(u).toBe('Değişiklik sonraki Planı güncelle ile plana girer.');
-  });
-
-  it('listeye dönüşte odak önceki gruba gider (R1)', async () => {
-    kur(PLAN_YAZAR, 'motor');
-    await screen.findByLabelText('Sıralama kuralı');
-    fireEvent.click(screen.getByRole('link', { name: /Gruplar/ }));
-    await vi.waitFor(() => { expect(document.activeElement?.getAttribute('href')).toMatch(/bolum=motor$/); });
   });
 });

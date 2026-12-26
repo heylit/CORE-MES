@@ -25,7 +25,9 @@ const tam = {
       { k: '20', ad: 'Kaplama', fason: 'F1', bag: [['10', 'FS']] },
     ] }],
     malzemeler: [{ kod: 'M1', ad: 'Deneme cubuk', birim: 'kg', stok: 3, tedarikGun: 5, muayeneGun: 1, fire: 10, birimFiyat: 42, tedarikci: 'TD1', saTermin: '2026-11-02', saSurum: 2, saAciklama: 'Deneme not' }],
-    satinalma: [{ kod: 'M1', miktar: 4, gelis: '2026-10-22 08:00', tedarikci: 'TD1', no: 'SA-0001', birimFiyat: 41, tutar: 164 }],
+    satinalma: [{ kod: 'M1', miktar: 4, gelis: '2026-10-22 08:00', tedarikci: 'TD1', no: 'SA-0001', birimFiyat: 41, tutar: 164, sunucu: true, kim: 12 },
+      // 5213: onaylı talebin satırı; ekranda açık talep olarak ayrıca düşülür.
+      { kod: 'M1', miktar: 60, gelis: null, tedarikci: '', no: 'SAT-0001', sunucu: true, kim: -7 }],
     tedarikciler: [{ id: 'TD1', ad: 'Deneme tedarikci', ortGecikmeGun: 1, iban: 'TR00' }],
     fasoncular: [{ id: 'F1', ad: 'Deneme fasoncu', sureGun: 3, kapasite: 2, fiyat: 8, saatFiyat: 90, tasima: 15 }],
     tezgahlar: [{ id: 'T1', ad: 'Deneme tezgah', ucret: 500 }],

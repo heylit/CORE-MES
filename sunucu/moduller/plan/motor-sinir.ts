@@ -65,7 +65,7 @@ const saatDegeri = z.custom<number>((x) => typeof x === 'number' && !Number.isNa
 const saatSiniri = z.object({ gerekSaat: saatDegeri, enUzunSaat: saatDegeri }).nullable();
 const zamanOlcusu = z.object({
   ufukGun: saatDegeri, malzemeHazirSaat: saatDegeri.nullable(),
-  adaylar: z.array(z.object({ m: z.string(), ad: z.string().nullable(), acikSaat: saatDegeri, sureSaat: saatDegeri, personelYok: z.boolean(), blok: saatSiniri, ayarci: saatSiniri })),
+  adaylar: z.array(z.object({ m: z.string(), ad: z.string().nullable(), acikSaat: saatDegeri, sureSaat: saatDegeri, personelYok: z.boolean(), kisi: saatSiniri, blok: saatSiniri, ayarci: saatSiniri })),
 });
 const yerlesmemeOlcusu = z.object({ gelmeyen: z.array(z.string()), sinirda: z.boolean(), olculer: z.array(zamanOlcusu.nullable()) }).optional().catch(undefined);
 export const motorPlani = z.object({

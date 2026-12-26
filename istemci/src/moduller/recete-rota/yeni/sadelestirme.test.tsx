@@ -58,10 +58,10 @@ describe('4101-2 Reçete ve Rota menüsü sadeleşir', () => {
     }
   });
 
-  it('Planlanabilirlik Plan > Veri sağlığı\'na yönlenir (4109 B)', () => {
+  it('Planlanabilirlik Planlama > Ayarlar ve raporlar\'a yönlenir (4109 B)', () => {
     ac('/recete-rota/planlanabilirlik');
-    expect(screen.getByTestId('adres').textContent).toBe('/plan/veri-sagligi');
-    expect(sekmeAdresi('planlanabilirlik')).toBe('/plan/veri-sagligi');
+    expect(screen.getByTestId('adres').textContent).toBe('/plan/ayarlar?yer=eksik');
+    expect(sekmeAdresi('planlanabilirlik')).toBe('/plan/ayarlar?yer=eksik');
     expect(sekmeBul('/recete-rota/planlanabilirlik')).toBeUndefined();
   });
 

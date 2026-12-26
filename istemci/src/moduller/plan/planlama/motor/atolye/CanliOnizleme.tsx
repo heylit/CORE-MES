@@ -6,7 +6,7 @@ import { useEmirNo } from '../../ortak/emir-no.ts';
 import { altEkranAdresi, type PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import { kisitAdi, saatYaz, simdiSaati, type OkunanPlan } from '../kurallar.ts';
-import { adimAdi, careCumlesi, gunSaat, itilenSatiri, kaydirmaDugmesi, kaydirmaSaati, kaydirmaIsleri, kapaliListeFarkli, kilidiKaldir, kilitCakismasiIsi, kilitCakismasiNedeni, oneriYokMetni, kilitleriKaydir, komsuAdi, komsuKilitKaymalari, nedenCumlesi, yazilanOneri, type Ihlal, type ItilenPay, type KilitCakismasi, type OnizlemeDurumu } from './canli-onizleme.ts';
+import { adimAdi, careCumlesi, gunSaat, itilenSatiri, kaydirmaDugmesi, kaydirmaSaati, kaydirmaIsleri, kapaliListeFarkli, kilidiKaldir, kilitCakismasiIsi, kilitCakismasiNedeni, oneriYokMetni, kilitleriKaydir, komsuAdi, komsuKilitKaymalari, nedenCumlesi, yazilanOneri, hukumSatiri, onizlemeVerisi, saatFarkiSatiri, type SaatFarki, type Ihlal, type ItilenPay, type KilitCakismasi, type OnizlemeDurumu } from './canli-onizleme.ts';
 import { gonderHataIletisi } from './gonder.ts';
 
 // 3669: canlıya alma şeridinde gönderme öncesi iki parça. Kalıcı satır: kapalı kısıt varken plan o kısıtları saymadan çözülür (canlıya çıkacak saatler
@@ -92,6 +92,32 @@ function ItilenAdimlar({ itilen }: { itilen: readonly ItilenPay[] }) {
       <Simge ad="clock" boyut="k" />{` ${String(adimSayisi)} adım Kokpit'teki saatinde öncülünden önce kalıyordu; canlıya alınınca öncülün arkasına itilir. Bir şey yapmanız gerekmez.`}
       <ul className="tc-pym-pa-oneri">{(hepsi ? itilen : itilen.slice(0, 5)).map((x) => <li key={`${x.emirNo}|${String(x.opNo)}|${String(x.parca)}`}>{itilenSatiri(x)}</li>)}</ul>
       {itilen.length > 5 && !hepsi && <button type="button" className="tc-dugme tc-pym-kucuk" onClick={() => { setHepsi(true); }}>{`${String(itilen.length - 5)} tane daha`}</button>}
+    </div>
+  );
+}
+
+// 5184: iki plan ayrı saat gösterecekse planlamacı canlıya almadan görür. Termin durumu değişen emir özet listesinde, Kokpit'in geciken
+// sayısının hemen altındadır: gecikecek olan uyarı, artık gecikmeyen bilgi tonunda. Saati ayrılan işler denetim bölümünde okunur.
+export function TerminHukumleri({ durum }: { durum: OnizlemeDurumu }) {
+  const emirler = onizlemeVerisi(durum)?.saatFarki?.emirler ?? [];
+  return [true, false].map((gecikir) => {
+    const l = emirler.filter((x) => x.gecikir === gecikir);
+    return l.length === 0 ? null : (
+      <li key={String(gecikir)} {...(gecikir ? { 'data-d': 'uyari' } : {})}>
+        <Simge ad={gecikir ? 'alert' : 'check'} boyut="k" />
+        <div>{`Canlıda ${String(l.length)} emir ${gecikir ? 'gecikir' : 'artık gecikmez'}`}<ul className="ypn-hukum">{l.map((x) => <li key={x.emirNo}>{hukumSatiri(x)}</li>)}</ul></div>
+      </li>
+    );
+  });
+}
+function SaatFarkiKarti({ isler }: { isler: SaatFarki['isler'] }) {
+  const [hepsi, setHepsi] = useState(false);
+  if (isler.length === 0) return null;
+  return (
+    <div className="tc-pym-pa-kucuk tc-pym-pa-fark" role="status" aria-label="Kokpit'ten ayrılan saatler">
+      <span><Simge ad="clock" boyut="k" />{`${String(isler.length)} iş canlıda Kokpit'tekinden ayrı saatte olur:`}</span>
+      <ul>{(hepsi ? isler : isler.slice(0, ILK_IHLAL)).map((x) => <li key={`${x.emirNo}|${String(x.opNo)}`}>{saatFarkiSatiri(x)}</li>)}</ul>
+      {isler.length > ILK_IHLAL && !hepsi && <button type="button" className="tc-dugme tc-pym-kucuk" onClick={() => { setHepsi(true); }}>{`${String(isler.length - ILK_IHLAL)} tane daha`}</button>}
     </div>
   );
 }
@@ -199,7 +225,7 @@ export function CanliOnizleme({ o, c, p, durum, yenidenDene, etkin = true, tasla
   const [hepsi, setHepsi] = useState(false);
   // Kaydır gönderildiği an düğmenin bağlı olduğu sonuç; yeni önizleme (yeni nesne) gelene kadar düğme kapalı kalır (ikinci tıklama olmaz).
   const [kaydirmaSonucu, setKaydirmaSonucu] = useState<object | null>(null);
-  const veri = durum.tur === 'hazir' ? durum.veri : durum.tur === 'yukleniyor' ? durum.onceki : null;
+  const veri = onizlemeVerisi(durum);
   const eski = durum.tur === 'yukleniyor';
   const komut = o.komut;
   const emirNo = useEmirNo(o.depo.receteRotaKaydi, o.depo.durum?.emirler);
@@ -262,6 +288,7 @@ export function CanliOnizleme({ o, c, p, durum, yenidenDene, etkin = true, tasla
       {durum.tur === 'yukleniyor' && <p className="tc-pym-pa-kucuk" role="status">{veri === null ? 'Sıra denetimi yapılıyor…' : 'Sıra denetimi yenileniyor; aşağıdaki sonuç eski olabilir.'}</p>}
       {veri !== null && ihlaller.length === 0 && durum.tur === 'hazir' && <p className="tc-pym-pa-kucuk" role="status"><Simge ad="check" boyut="k" />{' Sıraya aykırı adım yok.'}</p>}
       <ItilenAdimlar itilen={veri?.itilen ?? []} />
+      <SaatFarkiKarti isler={veri?.saatFarki?.isler ?? []} />
       {(veri?.uyarilar?.length ?? 0) > 0 && (
         <div className="tc-pym-pa-kucuk" role="status" aria-label="Yazım uyarıları">
           <Simge ad="alert" boyut="k" />{' Canlıya alınırken:'}

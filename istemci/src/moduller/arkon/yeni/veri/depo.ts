@@ -45,6 +45,8 @@ export interface TmiKanit { olcum?: number; secim?: string }
 export interface ArkonDeposu {
   DB: {
     all(depo: string): Promise<unknown[]>;
+    // `all` sunucuya ulaşamadığı için cihazdaki kopyayı mı döndürdü.
+    aynadanMi(liste: unknown[]): boolean;
     get(depo: string, kimlik: string): Promise<unknown>;
     put(depo: string, belge: unknown, kimlik?: string): Promise<void>;
     del(depo: string, kimlik: string): Promise<void>;

@@ -123,7 +123,7 @@ describe('4693 iş başına tek makine', () => {
       window.localStorage.setItem('arkon:machine', JSON.stringify('MK-2'));
       const istekler = kur(ISTASYONLU);
       arkonAc('/uretim-terminali');
-      const yer = () => (dar ? screen.findByRole('button', { name: /^Makine .*, değiştir$/ }, { timeout: 10000 }) : kutu('Makine · dokununca seçilir'));
+      const yer = () => (dar ? screen.findByRole('button', { name: /^Makine MK-.*, değiştir$/ }, { timeout: 10000 }) : kutu('Makine · dokununca seçilir'));
       expect((await yer()).textContent).toMatch(/MK-1/);
       expect(window.localStorage.getItem('arkon:machine')).toBeNull();
       expect(await screen.findByText("MK-1'de başlayacak")).toBeTruthy();
@@ -212,10 +212,11 @@ describe('5172 makine belli değilken başlatma', () => {
     expect(screen.queryByText(/MK-1'de/)).toBeNull();
     baslat();
     const p = await soru();
-    expect(p.textContent).toContain("MK-3'te başlatılamaz; başka makine seçin");
+    expect(p.textContent).toContain("MK-3'te başlatılamaz; başka makine seç");
     expect(p.textContent).toContain('UE-ORNEK-9');
     expect(baslatmalar(istekler)).toHaveLength(0);
     fireEvent.click(makine(p, 'MK-2'));
+    expect(p.textContent).toContain("MK-3'te başlatılamaz; başka makine seç");
     fireEvent.click(within(p).getByRole('button', { name: "MK-2'de başlat" }));
     expect(await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 })).toBeTruthy();
     expect(screen.getByText("MK-2'de başlayacak")).toBeTruthy();

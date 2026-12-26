@@ -128,6 +128,8 @@ describe('aday nedeni (saf)', () => {
   test('YN-08 (Mimar N2): süre kuralı motorunkiyle aynı; işlem ya da değişim dolu, çevrim boşsa süre nedeni değildir', () => {
     const makinesiz = { makineler: [] };
     assert.deepEqual(adayNedeni(k({ adimlar: [adim(10, null, { proc: 30 })], ...makinesiz }), 'E-1|10'), MAKINESIZ);
+    // 5185: istasyonda başka makine olsa da rotada seçili makine pasif ya da yoksa neden odur.
+    assert.deepEqual(adayNedeni(k({ adimlar: [adim(10, null, { proc: 30, machineId: 'yok' })] }), 'E-1|10'), neden('makine-yok', 'Rotada seçili makine pasif ya da Torna istasyonunda değil.', TORNA));
     assert.deepEqual(adayNedeni(k({ adimlar: [adim(10, null, { proc: null, chg: 5 })], ...makinesiz }), 'E-1|10'), MAKINESIZ);
     const { proc: _p, ...islemsiz } = adim(10, 30);
     assert.deepEqual(adayNedeni(k({ adimlar: [islemsiz], ...makinesiz }), 'E-1|10'), MAKINESIZ, 'işlem alanı olmayan eski kayıtta çevrim');

@@ -31,17 +31,13 @@ const darMi = (ad: string) => ad !== 'g1280';
 test.describe('Üretim Terminali SmartES çalışması (4623 B3)', () => {
   test.use({ hesap: 'ornek.operator1' });
 
-  test('SmartES başlattı: satır saat ve kullanıcıyı yazar, Başlat kapalı', async ({ page, ac }, bilgi) => {
+  test('SmartES başlattı: satır saat ve kullanıcıyı yazar, Başlat yok', async ({ page, ac }) => {
     await kur(page, { uretimKaynagi: 'smartes', smartesCalisma: calisma({}) });
     await ac('/uretim-terminali');
     await expect(satir(page)).toContainText('SmartES’te başladı · 10:42 · ORN-OP1', { timeout: 15_000 });
-    // Genişte düğme kapalı; darda tek tuş yerine "Üretim SmartES’ten" bilgisi durur, Başlat yoktur.
-    if (darMi(bilgi.project.name)) {
-      await expect(page.getByText('Üretim SmartES’ten').first()).toBeVisible();
-      await expect(page.getByRole('button', { name: /İşi Başlat/ })).toHaveCount(0);
-    } else {
-      await expect(page.getByRole('button', { name: /İşi Başlat/ }).first()).toBeDisabled();
-    }
+    // Büyük tuşun yerinde "Üretim SmartES’ten" bilgisi durur, Başlat yoktur.
+    await expect(page.getByText('Üretim SmartES’ten').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /İşi Başlat/ })).toHaveCount(0);
   });
 
   test('kişi eşlemesi bekliyor: Başlat açık, satır kişi eşlemesi ve eski bilgiyle başlar, metin görünür kalır', async ({ page, ac }, bilgi) => {

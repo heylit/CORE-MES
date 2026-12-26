@@ -1061,7 +1061,9 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
   };
 
   // Bir işlem kilidi tutarken istekler gönderilir; tutucuyu (dolaylı olarak) bekleyen bağlantılar görülünce kilit
-  // bırakılır (sabit bekleme yok). Yoklama yalnız bu tutucuya bağlı bekleyenleri sayar: başka dosyaların bekleyişi karışmaz.
+  // bırakılır (sabit bekleme yok). Yazacağı olmadığı için kilide uğramadan biten istek beklenmez: beklenirse kilit yoklama bitene kadar
+  // tutulur, yavaş makinede öteki isteğin sorgu süresi dolar (503). Yoklama yalnız bu tutucuya bağlı bekleyenleri sayar: başka dosyaların
+  // bekleyişi karışmaz.
   // Kilit her durumda `finally` ile bırakılır.
   async function beklet<T extends readonly Promise<unknown>[]>(
     tut: (db: Db) => Promise<unknown>, bekleyenSayisi: number, istekler: () => readonly [...T],
@@ -1081,7 +1083,8 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
     await Promise.race([hazir, ilk]);
     let bekleyenler: Promise<unknown>[] = [];
     try {
-      bekleyenler = [...istekler()];
+      let suren = bekleyenSayisi;
+      bekleyenler = istekler().map((i) => i.finally(() => { suren -= 1; }));
       for (let i = 0; i < 500; i += 1) {
         const n = (await sahip().tek<{ n: number }>(
           `WITH RECURSIVE b(pid) AS (
@@ -1089,7 +1092,7 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
              UNION
              SELECT l.pid FROM pg_locks l JOIN b ON b.pid = ANY(pg_blocking_pids(l.pid)) WHERE NOT l.granted
            ) SELECT count(DISTINCT pid)::int AS n FROM b`, [tutucuPid]))?.n ?? 0;
-        if (n >= bekleyenSayisi) break;
+        if (n >= Math.min(bekleyenSayisi, suren)) break;
         await new Promise((coz) => setTimeout(coz, 10));
       }
     } finally {

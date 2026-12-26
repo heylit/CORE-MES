@@ -120,6 +120,9 @@ export async function istasyonYerleri(db: Db, salonId: number | null = null): Pr
   return (await sorgular.istasyonYerleri(db, salonId)).map(({ istasyonId, salonId: s, x, z }) => ({ istasyonId, salonId: s, x, z }));
 }
 
+// İstasyonun haritada çizili çıkış alanı var mı: terminal biten parçanın nereye konacağını bununla söyler.
+export const cikisAlaniCiziliMi = (db: Db, istasyonId: number): Promise<boolean> => sorgular.istasyonunAlaniVar(db, istasyonId, 'cikis');
+
 export type { ZeminBolumu, ZeminNesnesi } from './servis.ts';
 export const zemin = (db: Db) => servis.zemin(db);
 

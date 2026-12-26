@@ -6,6 +6,7 @@ import { testVeritabaniKur } from './cekirdek/test-vt.ts';
 import type { TestVeritabani } from './cekirdek/test-vt.ts';
 import { uygulamaKur } from './cekirdek/uygulama.ts';
 import type { Kullanici } from './cekirdek/yetki.ts';
+import { yaz as kaliteKaydiYaz } from './moduller/kalite-merkezi/sorgular.ts';
 import { kullaniciYukle, yoneticiOlustur } from './moduller/kisiler/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from './moduller/uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from './moduller/uretim-emirleri/disari.ts';
@@ -19,6 +20,7 @@ const UCLAR = [
   '/api/adimli-emirler/adim-matrisi',
   '/api/adimli-emirler/elle-hareket/secenekler',
   '/api/akis/uretim-akisi/csv',
+  '/api/arkon/belgeler/pkgs',
   '/api/kapanislar',
   '/api/plan/mesai-grup-sirasi',
   '/api/plan/mesai-saat-degerleri',
@@ -28,17 +30,20 @@ const UCLAR = [
   '/api/plan/planlanabilirlik',
   '/api/satin-alma-dis-operasyonlar',
   '/api/satin-alma-on-talepleri',
+  '/api/sevkiyat/tum-isler?baslangic=2000-01-01&bitis=2000-01-31',
   '/api/stok/uretim-emri-isleri',
   '/api/stok/uretim-girisi-tablosu?suzgec=hepsi',
 ] as const;
 // Cevabı gün ya da kurulum özetidir, emir listelemez; hesabı yine bütün açık emirleri okur.
 const EMIR_LISTELEMEYEN: readonly string[] = ['/api/plan/mesai-grup-sirasi', '/api/plan/mesai-saat-degerleri'];
+// Ölçüm yolu desenle tutar.
+const DESENLER: Readonly<Record<string, string>> = { '/api/arkon/belgeler/pkgs': '/api/arkon/belgeler/:depo' };
 const ILK = 2;
 const HEPSI = 5;
 const PAROLA = 'dogru-parola-1';
 
 interface Urun { no: number; hammadde: number; revizyon: number }
-interface Hazir { rotali: Urun; tek: Urun; makineler: [number, number] }
+interface Hazir { rotali: Urun; tek: Urun; makineler: [number, number]; satir: number }
 
 describe('toplu okuma uçları: sorgu sayısı emir sayısıyla büyümez (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
@@ -48,6 +53,7 @@ describe('toplu okuma uçları: sorgu sayısı emir sayısıyla büyümez (gerç
   let projeId = 0;
   let firmaId = 0;
   let tipId = 0;
+  let kaliteTipi = 0;
   const istasyonlar: number[] = [];
   let sira = 0;
   const hazir: Hazir[] = [];
@@ -60,6 +66,15 @@ describe('toplu okuma uçları: sorgu sayısı emir sayısıyla büyümez (gerç
       `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
        VALUES ($1, $2, 'TOB-', $3, 'aktif', $4, $5, $5) RETURNING no AS id`,
       [`tob-${String(sira)}`, tur, sira, JSON.stringify({ id: `tob-${String(sira)}`, com: { ad: `ORN kart ${String(sira)}`, birim: 'adet' } }), yonetici.id]);
+  }
+  // Müşteri AQL listesi dolu: opun kendi kuralı olmayan kalite adımında emrin müşterisi aranır.
+  const kaliteAyariYaz = (musteriId: number) => o().vt.tx((db) => kaliteKaydiYaz(
+    db, 'settings', 'genel', { seviye: 'II', musteriAql: [{ firmaId: musteriId, firma: 'ORN müşteri', seviye: 'II', kritik: '%100', major: '0.65', minor: '2.5' }] }, yonetici.id));
+  async function satirAc(musteriId: number, malzemeNo: number, i: number): Promise<number> {
+    const siparis = await ekle(
+      `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
+       VALUES ($1, 'onayli', $2, current_date, current_date + 30, 20, $3, $3, now()) RETURNING id`, [`SS-TOB-${String(i)}`, musteriId, yonetici.id]);
+    return ekle('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 10, 1) RETURNING id', [siparis, malzemeNo]);
   }
   // Yürürlükteki rota; ilk adım hammaddeyi alır. Ara adımların statüsü bu revizyondan çözülür.
   async function urun(oplar: readonly number[], istasyon: number): Promise<Urun> {
@@ -83,13 +98,22 @@ describe('toplu okuma uçları: sorgu sayısı emir sayısıyla büyümez (gerç
     bilesenler: girdi === undefined ? [] : [{ malzemeNo: girdi, miktar: '1' }],
   });
 
-  // Bir takım: ilk adımı planda bölünmüş ve sayılmış, fasonu ve son adımı bekleyen açık emir; ayrıca biten tek adımlı emir (kapanışı açık).
+  // Bir takım: ilk adımı planda bölünmüş ve sayılmış, fasonu ve son adımı bekleyen açık emir; aynısının hiç başlamamışı; ayrıca biten tek
+  // adımlı emir (kapanışı açık).
   async function emirleriAc(h: Hazir): Promise<void> {
     const tx = o().vt.tx;
-    const acik = await tx((db) => uretimEmriAc(db, yonetici, {
+    const rotaliAc = () => tx((db) => uretimEmriAc(db, yonetici, {
       malzemeNo: h.rotali.no, adet: 10, teslim: null, kaynakRotaRevizyonId: h.rotali.revizyon, projeId,
-      isEmirleri: [adim(1, 10, { tur: 'makine', id: h.makineler[0] }, h.rotali.hammadde), adim(2, 20, { tur: 'fason', id: firmaId }), adim(3, 30, { tur: 'makine', id: h.makineler[1] })],
+      isEmirleri: [adim(1, 10, { tur: 'makine', id: h.makineler[0] }, h.rotali.hammadde), adim(2, 20, { tur: 'fason', id: firmaId }), { ...adim(3, 30, { tur: 'makine', id: h.makineler[1] }), operasyonTipiId: kaliteTipi }],
     }));
+    const acik = await rotaliAc();
+    await rotaliAc();
+    // Müşterinin kalite kuralı emrin sipariş satırından okunur.
+    await o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2 WHERE id = $1', [acik.uretimEmriId, h.satir]);
+    // Kayıtlı paket ile taslak aynı listede okunur.
+    const kimlik = `tmi-ie-${String(acik.isEmriIdleri[2])}`;
+    await o().sahip.sorgu("INSERT INTO arkon_belge (depo, kimlik, govde, surum, degistiren_id) VALUES ('pkgs', $1, $2::jsonb, 1, $3)",
+      [kimlik, JSON.stringify({ id: kimlik, tmi: { isEmriId: acik.isEmriIdleri[2] } }), yonetici.id]);
     const ilk = acik.isEmriIdleri[0]!;
     await o().sahip.sorgu(
       "INSERT INTO plan_yerlesimi (is_emri_id, makine_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, now(), now() + interval '2 hours', $3)", [ilk, h.makineler[0], yonetici.id]);
@@ -110,7 +134,7 @@ describe('toplu okuma uçları: sorgu sayısı emir sayısıyla büyümez (gerç
     await tx((db) => emirBitir(db, yonetici, biten.uretimEmriId, undefined, undefined, tek));
   }
 
-  const sorguToplami = (yol: string): number => istekBoyutlari().find((b) => b.yontem === 'GET' && b.yol === yol.split('?', 1)[0])?.toplamSorgu ?? 0;
+  const sorguToplami = (yol: string): number => istekBoyutlari().find((b) => b.yontem === 'GET' && b.yol === (DESENLER[yol] ?? yol.split('?', 1)[0]))?.toplamSorgu ?? 0;
   async function olc(yol: string): Promise<{ sorgu: number; bayt: number }> {
     const oku = async () => {
       const c = await app.inject({ method: 'GET', url: yol, headers: { cookie: cerez } });
@@ -134,14 +158,20 @@ describe('toplu okuma uçları: sorgu sayısı emir sayısıyla büyümez (gerç
     projeId = await ekle("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORN.TOB', 'ORN proje', $1) RETURNING id", [yonetici.id]);
     firmaId = await ekle("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('ORN fasoncu', 'tedarikci', $1, true) RETURNING id", [yonetici.id]);
     tipId = await ekle("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('TOB', 'ORN tip', 'TAL') RETURNING id");
+    kaliteTipi = await ekle("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('TOBK', 'ORN kalite', 'KAL') RETURNING id");
+    // Terminal ve SmartES'in birlikte saydığı makineler: paket listesi çalışmanın sahibini de okur.
+    await sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('smartes.sayim-aktarimi', 'true', $1) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger", [yonetici.id]);
+    const musteriId = await ekle("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN müşteri', 'musteri', $1) RETURNING id", [yonetici.id]);
+    await kaliteAyariYaz(musteriId);
     const merkez = await ekle("INSERT INTO is_merkezi (kod, ad) VALUES ('TOBM', 'ORN merkez') RETURNING id");
     for (const kod of ['TOB1', 'TOB2']) istasyonlar.push(await ekle('INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ($1, $2, $3, true) RETURNING id', [kod, `ORN ${kod}`, merkez]));
     await sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT $1, unnest($2::int[])', [yonetici.id, istasyonlar]);
     await sahip.sorgu(`INSERT INTO stok_konum (depo_id, kod, tur, ad, istasyon_id) SELECT d.id, 'IST-' || i, 'istasyon', 'ORN istasyon', i FROM stok_depo d, unnest($1::int[]) i WHERE d.kod = 'ANA'
       ON CONFLICT ON CONSTRAINT stok_konum_istasyon_tek DO NOTHING`, [istasyonlar]);
     for (let i = 0; i < HEPSI; i += 1) {
-      const makine = (n: number) => ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`TOB-${String(i)}-${String(n)}`, 'ORN tezgah', istasyonlar[n]]);
-      hazir.push({ rotali: await urun([10, 20, 30], istasyonlar[0]!), tek: await urun([10], istasyonlar[1]!), makineler: [await makine(0), await makine(1)] });
+      const makine = (n: number) => ekle("INSERT INTO makine (kod, ad, istasyon_id, uretim_kaynagi, uretim_kaynagi_gecerlilik) VALUES ($1, $2, $3, 'ikisi', now()) RETURNING id", [`TOB-${String(i)}-${String(n)}`, 'ORN tezgah', istasyonlar[n]]);
+      const rotali = await urun([10, 20, 30], istasyonlar[0]!);
+      hazir.push({ rotali, tek: await urun([10], istasyonlar[1]!), makineler: [await makine(0), await makine(1)], satir: await satirAc(musteriId, rotali.no, i) });
     }
     app = await uygulamaKur(uygulamaSecenekleri(vt, ayar));
     const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });

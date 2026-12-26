@@ -5,7 +5,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { MALIYET_KALEMLERI, PROJE_MASRAF_KATEGORILERI } from '#paylasilan/sozlesme/proje-maliyet.ts';
 import type {
-  EksikVeri, MaliyetKalemi, MaliyetOzeti, MasrafSecenekleriCevabi, ProjeMaliyetCevabi, Taban,
+  EksikVeri, HedefYuzdesiCevabi, MaliyetKalemi, MaliyetOzeti, MasrafSecenekleriCevabi, ProjeMaliyetCevabi, Taban,
 } from '#paylasilan/sozlesme/proje-maliyet.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { birimMaliyetleri, faizGetir, genelGiderOrani, giderBelgeleri, giderBelgesiSecenekleri, kurGetir, siparisFaturalari } from '../finans/disari.ts';
@@ -17,7 +17,7 @@ import { malzemeMaliyetBilgileri, malzemeOzetleri } from '../malzemeler/disari.t
 import { isEmriFasonTutarlari, malzemeBirimFiyatlari, siparisBirimFiyatlari, stokBirimiBasinaKg } from '../satin-alma/disari.ts';
 import { emirSarfSonAlisTutarlari } from '../stok/disari.ts';
 import { siparisAyrintisi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { bitenIsEmirleri, emirlerinIsEmriIdleri, emirlerinMalzemeIhtiyaci, emirlerinProjeleri, isEmriPlanBilgileri, isEmriSureleri, projeninIsEmirleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { bitenIsEmirleri, emirlerinIsEmriIdleri, emirlerinMalzemeIhtiyaci, emirlerinProjeleri, isEmriPlanBilgileri, isEmriSureleri, projeninIsEmirleri, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import type { ProjeIsEmri } from '../uretim-emirleri/disari.ts';
 import { defterdekiIsEmirleri, defterOku, defterYaz, malzemeDefteriOku, malzemeDefterindekiEmirler, malzemeDefterYaz } from './sorgular.ts';
 import * as sorgular from './sorgular.ts';
@@ -26,7 +26,8 @@ import {
 } from './kurallar.ts';
 import { MASRAF_YOK, aramaKalibi, bilesenTutariBilinmiyor, gercekBilesenFiyatlari, gercekCiftTutarlari, butceTl, maliyetFarki, masrafReddi, masrafSayilmaz, tabanKarari } from './kurallar.ts';
 import { faturaDurumu, genelGiderGizliMaskesi, genelGiderGizliMi, tabanMaskesi } from './kurallar.ts';
-import { MASRAF_KALDIRMA_YETKISI, projeMasrafReddi, telafiPayi } from './kurallar.ts';
+import { iscilikHaricKatki, MASRAF_KALDIRMA_YETKISI, projeMasrafReddi, telafiPayi } from './kurallar.ts';
+import { harcananMaliyet, hedefYuzdesi, HEDEF_YUZDESI_YETKISI } from './kurallar.ts';
 import { fasonEksikleri, faturalananTutar, kalemdenFazlaAdet, kalemGelirleri, planGelirPaylari } from './kurallar.ts';
 import { siparisSatirlarininGelirEmirleri, siparisSatirlarininGelirTelafileri } from '../uretim-emirleri/disari.ts';
 import type { FaturaDurumu, FaturaKaydi, FaturaPayi, GelirPayi, MalzemeBileseni, MaliyetKaydi, ProjeGeliri as ProjeGeliriSonucu, TalasAdedi } from './kurallar.ts';
@@ -166,9 +167,10 @@ async function malzemeKayitlari(
 async function malzemeHazirla(db: Db, emirIdleri: readonly number[], ekNolar: readonly number[] = []) {
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, [...emirIdleri]);
   const urunler = new Map<number, { malzemeNo: number | null; adet: number } | null>();
+  const ozetler = await uretimEmriOzetleri(db, emirIdleri);
   for (const id of emirIdleri) {
-    const o = await uretimEmriOzeti(db, id);
-    urunler.set(id, o === null ? null : { malzemeNo: o.malzemeNo, adet: o.adet });
+    const o = ozetler.get(id);
+    urunler.set(id, o === undefined ? null : { malzemeNo: o.malzemeNo, adet: o.adet });
   }
   const icUrunler = new Set([...urunler.values()].flatMap((u) => (u?.malzemeNo == null ? [] : [u.malzemeNo])));
   const nolar = [...new Set([...icUrunler, ...[...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((b) => b.malzemeNo)), ...ekNolar])];
@@ -302,15 +304,28 @@ async function gelirHesapla(db: Db, isler: readonly ProjeIsEmri[], bugun: string
   return { ...projeGeliri(paylar), ...faturalananTutar(faturaPaylari), fazlaAdet: kalemdenFazlaAdet(paylar) };
 }
 
-type Hesap = Omit<ProjeMaliyetCevabi, 'ozet'> & { isEmriSayisi: number };
+// harcanan: PM-57, bütün kalemlerin gerçekleşeni; maliyet cevabına girmez.
+type Hesap = Omit<ProjeMaliyetCevabi, 'ozet'> & { isEmriSayisi: number; harcanan: number | null };
 
 // Projenin maliyet özeti (197 a): salt okuma; hesap kurallar.ts'tedir. Gelir sipariş para biriminden TRY'ye: faturalanan kısım fatura kuruyla,
 // kalanı bugünün kuruyla (1398 a).
 export async function projeMaliyeti(db: Db, kullanici: Kullanici, projeId: number, simdi = Date.now()): Promise<ProjeMaliyetCevabi> {
-  const { isEmriSayisi: _sayi, ...gercek } = await hesapla(db, kullanici, projeId, simdi);
+  const { isEmriSayisi: _sayi, harcanan: _harcanan, ...gercek } = await hesapla(db, kullanici, projeId, simdi);
   // 2661 a: maske cevabın tamamına bir kez uygulanır; özet (tahmini son, fark) maskelenmiş toplamlardan kurulur.
   const h = gercek.genelGiderGizli ? genelGiderGizliMaskesi(gercek) : gercek;
   return { ...h, ozet: await maliyetOzeti(db, projeId, h) };
+}
+
+// PM-57 (4947 madde 25 a): tutarlar burada kalır; dışarı yalnız yüzde, aşım ve boşsa nedeni çıkar.
+export async function projeHedefYuzdesi(db: Db, kullanici: Kullanici, projeId: number, simdi = Date.now()): Promise<HedefYuzdesiCevabi> {
+  if (!islemVarMi(kullanici, 'projeler.oku')) throw yetkiYok(HEDEF_YUZDESI_YETKISI);
+  const h = await hesapla(db, kullanici, projeId, simdi);
+  // Üretim dışı masraf da harcanmıştır (PM-42 son gerçekleşen).
+  const { sonGerceklesen } = await maliyetOzeti(db, projeId, { gerceklesen: h.harcanan, kalanPlan: null });
+  return hedefYuzdesi({
+    emirVar: h.isEmriSayisi > 0, gizli: h.genelGiderGizli, butce: h.butce, butceKuruYok: h.eksikler.includes('butce_kuru_yok'),
+    plan: h.eksikKalemler.length === 0 ? h.plan : null, harcanan: sonGerceklesen,
+  });
 }
 
 async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: number): Promise<Hesap> {
@@ -343,10 +358,12 @@ async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: num
   if (planTarihiEksik(isKayitlari)) eksikler.push('plan_tarihi_yok');
   if (iscilikPlaniEksik(isKayitlari)) eksikler.push('iscilik_plani_yok');
   const tabanEksik = eksikKalemler(isKayitlari);
-  const finansman = beklemeFinansmani(
-    isKayitlari, MALIYET_KALEMLERI.filter((k) => !tabanEksik.includes(k)), gunlukFaizOrani(faiz === null ? null : Number(faiz.aylikYuzde)),
-    siparis?.odemeVadesiGun ?? 0, bugun,
+  const finansmanHesabi = (taban: readonly MaliyetKalemi[]): MaliyetKaydi | null => beklemeFinansmani(
+    isKayitlari, taban, gunlukFaizOrani(faiz === null ? null : Number(faiz.aylikYuzde)), siparis?.odemeVadesiGun ?? 0, bugun,
   );
+  const finansman = finansmanHesabi(MALIYET_KALEMLERI.filter((k) => !tabanEksik.includes(k)));
+  // Harcananın finansmanı planı bilinmeyen kalemi de (işçilik) taşır: harcanan her kalemi sayar.
+  const harcananFinansmani = finansmanHesabi(MALIYET_KALEMLERI);
   const kayitlar = finansman === null ? isKayitlari : [...isKayitlari, finansman];
   const eksik = eksikKalemler(kayitlar);
   const dahil = MALIYET_KALEMLERI.filter((k) => !eksik.includes(k));
@@ -382,6 +399,7 @@ async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: num
     kalanPlan: g.kalanPlan,
     sapma: fiyat(g.sapma),
     katkiPayi: fiyat(g.katkiPayi),
+    iscilikHaricKatki: fiyat(iscilikHaricKatki(kayitlar, gelir, finansman !== null)),
     katkiOrani: fiyat(g.katkiOrani),
     planlananKatkiOrani: fiyat(g.planlananKatkiOrani),
     karRiski: {
@@ -399,6 +417,7 @@ async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: num
     telafi: telafiPayi(kayitlar, new Map(isler.map((i) => [i.isEmriId, i.uretimEmriId])),
       new Set(isler.filter((i) => i.emirTuru === 'telafi').map((i) => i.uretimEmriId)), dahil, g.plan !== null),
     isEmriSayisi: isler.length,
+    harcanan: harcananMaliyet(harcananFinansmani === null ? isKayitlari : [...isKayitlari, harcananFinansmani]),
     fiyatsizMalzemeler: await fiyatsizMalzemeler(db, fiyatsiz),
   };
 }

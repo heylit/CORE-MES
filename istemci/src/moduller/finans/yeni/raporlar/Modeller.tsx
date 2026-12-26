@@ -41,7 +41,7 @@ function MonteCarlo({ A }: { A: Analiz }) {
           <Satir ad="Riskteki nakit, %5 (CFaR)">{fmt(mc.cfar5)}</Satir>
           <Satir ad="Riskteki nakit, %10">{fmt(mc.cfar10)}</Satir>
           <Satir ad="Ortanca en düşük bakiye">{fmt(mc.minP50)}</Satir>
-          <Satir ad="Haftalık yeni satış ortalaması / oynaklık (σ)">{fmtK(mc.wkMean)} / {nf(mc.sig, 2)}</Satir>
+          <Satir ad="Haftalık yeni satış ortalaması / oynaklık (σ)">{mc.profile.yeniSatis ? `${fmtK(mc.wkMean)} / ${nf(mc.sig, 2)}` : 'Katılmadı (geçmiş üç aydan az)'}</Satir>
           <Satir ad="Ortalama tahsil / ödeme günü">{nf(mc.profile.collectDays)} / {nf(mc.profile.payDays)} gün</Satir>
         </div>
         <div>

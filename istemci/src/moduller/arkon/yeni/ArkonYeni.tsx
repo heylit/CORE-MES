@@ -98,6 +98,7 @@ function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
   const tmiRetiniUstlen = useCallback((ileti: string) => {
     // Kayıttan önce gelen reddi köprü kendi önekiyle söyler ("Kayıt kaydedilmedi (events): ...").
     const onekli = ['events', 'counts'].map((tur) => reddiBildirimi('POST', `/log/${tur}`, { durum: 409, govde: { error: ileti } }));
+    onekli.push(reddiBildirimi('POST', '/log/calls', { durum: 409, govde: { error: ileti } }, '{"phase":"ack"}'));
     for (const metin of [tmiRetMetni(ileti), ...onekli]) {
       const no = metin === null ? undefined : retBildirimleri.current.get(metin);
       if (metin === null || no === undefined) continue;

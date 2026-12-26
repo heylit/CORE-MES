@@ -230,7 +230,7 @@ function TumAyrintilar(p: Ortak) {
   const notMetni = gecmisNotu(calisma, z, A);
   return (
     <div className="tc-pyu-govde">
-      <Kart baslik="Varsayımlar" sag={<Dugme tur="birincil" simge="cpu" onClick={coz} disabled={yok} yukleniyor={y?.durum === 'hesap'}>{b ? 'Yeniden çöz' : 'Yıllık planı çöz'}</Dugme>}>
+      <Kart baslik="Varsayımlar" sag={<Dugme tur={b ? 'birincil' : 'ikincil'} simge="cpu" onClick={coz} disabled={yok} yukleniyor={y?.durum === 'hesap'}>{b ? 'Yeniden çöz' : 'Yıllık planı çöz'}</Dugme>}>
         <div className="tc-pyu-sira">
           <span className="tc-pyu-kucuk">Talep tahmini</span>
           <SecimDugmeleri etiket="Talep tahmini" kapali={!yaz} secili={A.tahmin} secenekler={[['gecmis', 'Geçmişten'], ['elle', 'Elle']]}

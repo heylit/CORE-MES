@@ -9,7 +9,7 @@ import { hataIletisi } from '../../ortak/veri/api.ts';
 import { BeklemeListesi } from './BeklemeListesi.tsx';
 import { bugun, gunAdi, miktarMetni, tarihMetni } from './bicim.ts';
 import { fazlaSevkOku, useFazlaSevkOnayi } from './FazlaSevkOnayi.tsx';
-import { donemAraligi } from './tum-isler.ts';
+import { donemAraligi } from './donem.ts';
 import { useBekleyenler, useIsKomutu, useKalemKomutu, usePlanaAl, useTumIsler } from './veri.ts';
 
 export { hizliIsGovdesi } from '#paylasilan/sevkiyat-is.ts';
@@ -125,7 +125,7 @@ export function HazirlaAdimi({ tarih, isYazabilir, iseCevir }: { tarih: string; 
           </ul>
         </section>
       )}
-      <p className="tc-sevkiyat-ince"><Link to="/sevkiyat/tum-isler">Sevk talepleri</Link>'nde bütün kalemler, süzgeç ve geçmiş durur.</p>
+      <p className="tc-sevkiyat-ince"><Link to="/sevkiyat/tum-isler">Sevkiyat işleri</Link>'nde bütün kalemler, süzgeç ve geçmiş durur.</p>
     </div>
   );
 }

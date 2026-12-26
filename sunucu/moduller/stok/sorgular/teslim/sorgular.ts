@@ -114,6 +114,11 @@ export const ilkKarantinaKonumu = async (db: Db): Promise<number | null> =>
 export const suresiDolanTeslimler = (db: Db, dakika: number): Promise<TeslimHam[]> =>
   db.sorgu(`${TESLIM_SECIMI} WHERE t.durum = 'yolda' AND NOT t.okutarak AND t.gonderim + $1 * interval '1 minute' < now()
     ORDER BY t.gonderim, t.id LIMIT 200 FOR UPDATE OF t SKIP LOCKED`, [dakika]);
+// Son dakikalarda alınmadan ya da eksik alınarak kapanan, işi olan lotlu teslimler; iş ve malzeme başına bir satır.
+export const kaynagindaKalanTeslimler = (db: Db, dakika: number): Promise<{ uretimEmriId: number; malzemeId: number; kisiId: number }[]> =>
+  db.sorgu(`SELECT uretim_emri_id AS "uretimEmriId", malzeme_id AS "malzemeId", max(kapatan_kisi_id) AS "kisiId" FROM stok_teslim
+             WHERE kapanis > now() - $1 * interval '1 minute' AND uretim_emri_id IS NOT NULL AND parti_id IS NOT NULL AND (durum IN ('iptal', 'red') OR alinan < miktar)
+             GROUP BY 1, 2 ORDER BY 2, 1`, [dakika]);
 export const teslimAraAlanlari = (db: Db): Promise<{ id: number; kod: string; ad: string | null }[]> =>
   db.sorgu("SELECT id, kod, ad FROM stok_konum WHERE aktif AND tur = 'ara_alan' ORDER BY kod");
 export const konumdakiPartiler = async (db: Db, malzemeId: number, konumId: number, statuId: number | null, kalite: KaliteDurumu = 'serbest'): Promise<(number | null)[]> =>
@@ -279,9 +284,9 @@ export const kodDenetiminiAc = (db: Db): Promise<unknown[]> => db.sorgu('SET CON
 // ---- Arama ----------------------------------------------------------------------------------------------------------------
 // $1 sade metin (tam eşleşme), $2 baştan, $3 içinde, $4 kaçırılmış sade metin ("-" ile biten kod sonu için).
 const aramaDesenleri = (q: string): [string, string, string, string] => [aramaSade(q), basDeseni(q), icindeDeseni(q), icindeDeseni(q).slice(1, -1)];
-export const konumAra = (db: Db, q: string): Promise<{ konumId: number; kod: string; ad: string | null; satirSayisi: number }[]> => db.sorgu(
+export const konumAra = (db: Db, q: string, fasonsuz = false): Promise<{ konumId: number; kod: string; ad: string | null; satirSayisi: number }[]> => db.sorgu(
   `SELECT k.id AS "konumId", k.kod, k.ad, (SELECT count(*)::int FROM stok_bakiye b WHERE b.konum_id = k.id) AS "satirSayisi"
-   FROM stok_konum k WHERE k.aktif AND (${S('k.kod')} LIKE $2 OR ${S('k.kod')} LIKE '%-' || $4 OR ${S('k.ad')} LIKE $3)
+   FROM stok_konum k WHERE k.aktif ${fasonsuz ? "AND k.tur <> 'fason' " : ''}AND (${S('k.kod')} LIKE $2 OR ${S('k.kod')} LIKE '%-' || $4 OR ${S('k.ad')} LIKE $3)
    ORDER BY (${S('k.kod')} = $1) DESC, k.kod LIMIT 6`, aramaDesenleri(q));
 export const rafAra = (db: Db, q: string): Promise<{ rafId: number; kod: string; rafTuru: 'palet' | 'celik' | 'konsol' | 'zemin' }[]> =>
   db.sorgu(`SELECT id AS "rafId", kod, tur AS "rafTuru" FROM stok_raf WHERE aktif AND (${S('kod')} = $1 OR ${S("'RAF ' || kod")} = $1) ORDER BY id LIMIT 3`, [aramaSade(q)]);

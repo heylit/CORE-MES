@@ -339,6 +339,8 @@ export interface EmirKaydi {
     onculler?: readonly { opNo: number }[] | null;
     // 4362: dış kontrol adımı ve beklemesinin başlangıcından geçen gün (uretim-emirleri; başlamadıysa null). Plan motoru adımı fason gibi kurar.
     kontrolDisi?: true; disKontrolGecenGun?: number | null;
+    // 5186: gönderilmiş, dönmemiş fasonun gidişi; gönderilmemişse alan yok.
+    fasonGidis?: string;
     // 4366 a: bitmiş adımın kalan beklemesi (saat); yoksa alan yok. beklemeDk: adımdan sonraki bekleme (numeric metni; boş = yok).
     beklemeKalanSaat?: number; beklemeDk?: string | null;
   }[];
@@ -543,6 +545,7 @@ function emirYeri(i: EmirKaydi['isEmirleri'][number]): NonNullable<DurumEmirleri
     setup: metindenSayi(i.ayarSuresiDk), cycle: metindenSayi(i.birimSureDk),
     ...(fason !== null && i.terminGun == null && i.tahminGun != null ? { tahminGun: i.tahminGun } : {}),
     ...(fason !== null && i.fasonSiparis != null ? { fasonSiparis: i.fasonSiparis } : {}),
+    ...(fason !== null && i.fasonGidis !== undefined ? { gidis: i.fasonGidis } : {}),
     // 4362: dış kontrol motorda fason gibi gün beklemesidir; geçen gün süresinden düşülür.
     ...(dis ? { kontrolDisi: true as const, ...(i.disKontrolGecenGun != null ? { gecenGun: i.disKontrolGecenGun } : {}) } : {}),
     // 4366 a: emrin beklemesi (alan gelmezse motor rotanınkini kullanır).

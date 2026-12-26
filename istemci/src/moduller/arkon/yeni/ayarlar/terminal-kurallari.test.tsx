@@ -79,7 +79,7 @@ function sahteSunucu(yazabilir: boolean, etkiler: readonly unknown[] = etkiAyarl
 // terminal kurallarının ucundan, ekranın gördüğü değerle; yetkisiz salt okunur.
 const ELLE_IKI = [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'uyar', etiket: 'Uyarıyla geç' }];
 const elleSatirlari = (uyaran: readonly string[] = []) => ['ilk-parca', 'makine-dolu', 'istasyon-dolu', 'yetkinlik', 'kapsam', 'smartes-makinesi', 'hazirlik', 'cizim', 'malzeme-yok',
-  'atama-disi', 'makine-ayrimi']
+  'atama-disi', 'makine-ayrimi', 'hammadde-once']
   .map((k) => ({
     ayar: { anahtar: `uretim-emirleri.elle-engel-${k}`, tur: 'secim', deger: uyaran.includes(k) ? 'uyar' : 'durdur', baslik: `Elle üretim girişi: ${k}`, aciklama: `ORN ${k} açıklaması.`, secenekler: ELLE_IKI, degistirenEkran: 'Arkon' },
     guncelleyen: null, zaman: null,
@@ -188,6 +188,7 @@ describe('4471 Üretim kuralları tablosu', () => {
     expect(within(fason).getByTitle('Gidiş ve dönüş stok kaydıyla ilerler.')).toBeTruthy();
     // Elle girişte terminal karşılığı olmayan engel kendi satırındadır; uyaran hücre gevşek işaretli değil (kurulum notu yalnız etki hücresinde).
     expect(hucre(k, 'Makine o saatte dolu: Elle girişte').value).toBe('uyar');
+    expect(hucre(k, 'Üretim, hammadde girişinden önce: Elle girişte')).toBeTruthy();
     expect(within(k).queryByRole('combobox', { name: 'Aparat: Başlatırken' })).toBeNull();
     expect(within(k).getByText(/Kapalı hazırlık maddesi 1/)).toBeTruthy();
     expect(hucre(k, 'ORN özel madde: Başlatırken')).toBeTruthy();

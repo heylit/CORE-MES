@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
+import { vtGeciciCakisma } from '#cekirdek/db.ts';
+import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { rolluGiris, uclarinYetkisiniDene } from '#cekirdek/test-yetki.ts';
@@ -47,6 +49,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /sevkiyat/kontrol-maddeleri': { biri: ['sevkiyat.oku', 'stok.cikis'] },
   'POST /sevkiyat/kontrol-maddeleri': 'sevkiyat.tanim-yaz',
   'GET /sevkiyat/tum-isler': { biri: ['sevkiyat.oku', 'sevkiyat.is-yaz', 'uretim-emirleri.duzenle', 'uretim-emirleri.fason', 'satin-alma.yaz'] },
+  'GET /sevkiyat/isler-tablosu': { biri: ['sevkiyat.oku', 'sevkiyat.is-yaz', 'uretim-emirleri.duzenle', 'uretim-emirleri.fason', 'satin-alma.yaz'] },
   // 4655 D4: depo (stok.transfer) yalnız emre bağlı hazır ürün ve fason kalemini bırakır; kalem başına denetim serviste.
   'POST /sevkiyat/tum-isler/serbest-birak': { biri: ['sevkiyat.is-yaz', 'uretim-emirleri.duzenle', 'uretim-emirleri.fason', 'satin-alma.yaz', 'stok.transfer'] },
   'GET /sevkiyat/hafta': 'sevkiyat.oku',
@@ -71,6 +74,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /sevkiyat/planlar/:tarih': 'sevkiyat.oku',
   'POST /sevkiyat/planlar/:tarih/dagit': 'sevkiyat.plan-yaz',
   'POST /sevkiyat/planlar/:tarih/yerlestir': 'sevkiyat.plan-yaz',
+  'POST /sevkiyat/planlar/:tarih/araca-ver': 'sevkiyat.plan-yaz',
   'POST /sevkiyat/planlar/:tarih/kaydet': 'sevkiyat.plan-yaz',
   'POST /sevkiyat/planlar/:tarih/onayla': 'sevkiyat.onayla',
   'POST /sevkiyat/planlar/:tarih/onayi-kaldir': 'sevkiyat.onayla',
@@ -189,7 +193,10 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal((await y('GET', '/sevkiyat/arama?metin=nokta')).json().sonuclar.length > 0, true);
   });
 
-  // Planın işini tutan başka bir işlem planı isteyince ikisi birbirini bekler. İlk bekleyen istektir, veritabanı onu keser.
+  // Kurban her zaman istektir, hız fark etmez. Veritabanı her bekleyeni bir kez, deadlock_timeout dolunca denetler; döngüyü ilk bulan düşer.
+  // İşi iki işlem tutar (önceki ve rakip); istek sırayla bekler, önce öncekini. Rakip planı o sırada ister, denetimi döngü yokken geçer.
+  // Önceki ancak bundan sonra bırakır: istek rakibi beklemeye başlar, döngü kapanır ve onu yalnız isteğin denetimi bulur.
+  // Beklemeler saatle kesilmez: yol hesabı yüklü makinede uzun sürer; istek beklemeden biterse durum kurulamamıştır, test düşer.
   test('5169: plan onayı ve onayı kaldırma, başka işlemle kilitlenince kendiliğinden yeniden denenir', async () => {
     const y = (method: 'GET' | 'POST', url: string, payload?: unknown) => iste(hedef, method, url, yonetici, payload);
     const gun = '2026-11-05';
@@ -204,16 +211,35 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
     const isDurumu = async () => (await ortam.vt.tek<{ durum: string }>('SELECT durum FROM sevkiyat_isi WHERE tarih = $1', [gun]))!.durum;
     let surum: number = (await y('GET', `/sevkiyat/planlar/${gun}`)).json().surum;
     for (const [komut, durum] of [['onayla', 'yolda'], ['onayi-kaldir', 'planlandi']] as const) {
-      const istek = await ortam.vt.tx(async (db) => {
-        const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
-        await db.sorgu('SELECT id FROM sevkiyat_isi WHERE tarih = $1 FOR UPDATE', [gun]);
-        const cevap = y('POST', `/sevkiyat/planlar/${gun}/${komut}`, { surum });
-        const bekleyen = async () => (await ortam.vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid]))!.n;
-        for (const son = Date.now() + 8000; await bekleyen() === 0;) assert.ok(Date.now() < son, `${komut} işin satırını beklemedi`);
-        await db.sorgu('SELECT id FROM sevkiyat_plani WHERE tarih = $1 FOR UPDATE', [gun]);
-        return { cevap };
+      const isiTut = async (db: Db): Promise<number> => {
+        await db.sorgu('SET LOCAL idle_in_transaction_session_timeout = 0');
+        await db.sorgu('SELECT id FROM sevkiyat_isi WHERE tarih = $1 FOR SHARE', [gun]);
+        return (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      };
+      let istekBitti = false;
+      const olunca = async (kosul: string, pid: number, ileti: string): Promise<void> => {
+        while (!(await ortam.vt.tek<{ oldu: boolean }>(`SELECT EXISTS (${kosul}) AS oldu`, [pid]))!.oldu) assert.equal(istekBitti, false, `${komut}: ${ileti}`);
+      };
+      const { cevap, rakip } = await ortam.vt.tx(async (onceki) => {
+        const oncekiPid = await isiTut(onceki);
+        let rakipTuttu: (pid: number) => void = () => undefined;
+        const rakipPid = new Promise<number>((coz) => { rakipTuttu = coz; });
+        let planiIste: () => void = () => undefined;
+        const istekBekliyor = new Promise<void>((coz) => { planiIste = coz; });
+        // Kesilen isteğin yeni denemesi planı rakipten önce kaparsa ikinci bir kilitlenme çıkar; onda rakibin düşmesi sonucu değiştirmez.
+        const rakip = ortam.vt.tx(async (db) => {
+          rakipTuttu(await isiTut(db));
+          await istekBekliyor;
+          await db.sorgu('SELECT id FROM sevkiyat_plani WHERE tarih = $1 FOR UPDATE', [gun]);
+        }).catch((hata: unknown) => { if (!vtGeciciCakisma(hata)) throw hata; });
+        const pid = await rakipPid;
+        const cevap = y('POST', `/sevkiyat/planlar/${gun}/${komut}`, { surum }).finally(() => { istekBitti = true; });
+        await olunca('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', oncekiPid, 'istek işin satırını beklemedi').finally(planiIste);
+        await olunca("SELECT 1 FROM pg_locks WHERE pid = $1 AND NOT granted AND waitstart < clock_timestamp() - 2 * current_setting('deadlock_timeout')::interval", pid, 'rakip planı beklemedi');
+        return { cevap, rakip };
       });
-      const c = await istek.cevap;
+      await rakip;
+      const c = await cevap;
       assert.equal(c.statusCode, 200, `${komut}: ${c.body.slice(0, 300)}`);
       assert.equal(await isDurumu(), durum, komut);
       surum = c.json().surum;

@@ -50,7 +50,8 @@ export interface Siparis extends ExtraAlanlar {
   iptal?: boolean;
   gelir?: number | null;
   cezaGun?: number | null;
-  malzeme?: { kod: string; miktar: number }[];
+  // adim: tüketen rota adımının anahtarı. gun yalnız ekranın malzeme hesabındadır (malzeme/kalan.ts), kayda yazılmaz: gerektiği plan saati.
+  malzeme?: { kod: string; miktar: number; adim?: string; gun?: number }[];
   // Emirde yeri değişen adımların farkı (adım anahtarı -> değişen alanlar, null = yok; motor/girdi.js rrCevir).
   adimYeri?: Record<string, { tezgahlar?: AdimTezgahi[] | null; fason?: string | null; fasonGun?: number | null; bekleme?: number | null }>;
 }

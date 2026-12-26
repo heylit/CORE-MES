@@ -2,10 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import type { PlanAnaliziCevabi } from '#paylasilan/sozlesme/plan-analiz.ts';
 import { DurumKutusu } from '../../../ortak/arayuz/DurumKutusu.tsx';
 import { Kart } from '../../../ortak/arayuz/Kart.tsx';
-import { SayfaBasligi } from '../../../ortak/arayuz/SayfaBasligi.tsx';
 import { SayiKarti } from '../../../ortak/arayuz/SayiKarti.tsx';
 import { CizgiGrafikKarti } from '../../../ortak/arayuz/grafik/grafikler.tsx';
 import { api } from '../../../ortak/veri/api.ts';
+import { RaporUstu } from '../raporlar/RaporUstu.tsx';
 import { DAR_ESIK, darbogazMetni, doluluk, egilimMetni, haftaEtiketi, hucreAciklamasi, olcumEtiketi, saatMetni, yuzdeMetni } from './kurallar.ts';
 import './analiz.css';
 
@@ -16,9 +16,8 @@ export function PlanAnalizi() {
   const q = useQuery({ queryKey: ['plan', 'analiz'], queryFn: () => api.get<PlanAnaliziCevabi>(PLAN_ANALIZI_YOLU) });
   const yenile = () => { void q.refetch(); };
   return (
-    <div>
-      <SayfaBasligi baslik="Planlama analizi" simge="chart" alt="Canlı plan: tezgâh doluluğu 8 hafta gerçek, 8 hafta plan; plan güvenilirliğinin eğilimi. Atölyedeki taslak plan canlıya alınınca burada görünür."
-        birincil={{ etiket: 'Yenile', simge: 'rotate', yap: yenile, yukleniyor: q.isFetching }} />
+    <div className="tc-plan-rapor">
+      <RaporUstu yenile={yenile} okunuyor={q.isFetching}>Canlı plan: tezgâh doluluğu 8 hafta gerçek, 8 hafta plan; plan güvenilirliğinin eğilimi. Atölyedeki taslak plan canlıya alınınca burada görünür.</RaporUstu>
       {q.isPending ? <DurumKutusu durum="yukleniyor" />
         : q.isError ? <DurumKutusu durum="hata" mesaj="Planlama analizi alınamadı" hata={q.error} yenile={yenile} />
           : <Rapor c={q.data} />}

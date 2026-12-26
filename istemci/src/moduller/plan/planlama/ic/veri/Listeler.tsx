@@ -2,10 +2,10 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Dugme, Girdi, OnayPenceresi, Pencere, Rozet } from '../../../../../ortak/arayuz/index.ts';
 import type { CalismaKomutu } from '../../kayit.ts';
 import { saatYaz, type Derleme, type OkunanPlan } from '../../motor/kurallar.ts';
-import type { PlanlamaCalismasi, Siparis, Tezgah } from '../../tipler.ts';
+import type { PlanlamaCalismasi, Tezgah } from '../../tipler.ts';
 import {
-  GUN_AD, LISTE_TANIMI, ONCELIK, SIPARIS_SUZGECLERI, aparatlar, devamsizliklar, kapasiteMatrisi, karsilama, listeFormuOku, listeYaz, listedenSil,
-  satinalmalar, siparisDurumu, siparisSuz, silmeEngeli, tedarikciler, type Aparat, type Karsilama, type ListeTuru, type SatinAlma, type SiparisSuzgeci,
+  GUN_AD, LISTE_TANIMI, aparatlar, devamsizliklar, kapasiteMatrisi, karsilama, listeFormuOku, listeYaz, listedenSil,
+  satinalmalar, silmeEngeli, tedarikciler, type Aparat, type Karsilama, type ListeTuru, type SatinAlma,
   type Tedarikci,
 } from './kurallar.ts';
 import { gercekFasoncular, useKaynakAdlari } from '../../kaynak-kodu.tsx';
@@ -24,52 +24,10 @@ export interface ListeOzellikleri {
   planYaz: boolean;
   maliyet: boolean;
   uyar: (ileti: string) => void;
-  cizelgede: (siparis: string) => void;
 }
 
 const mono = (x: string) => <b className="mono">{x}</b>;
 const islem = <S,>(hucre: (s: S) => ReactNode): Sutun<S> => ({ anahtar: 'islem', baslik: 'İşlem', gizliBaslik: true, hucre: (s) => <div className="tc-pyi-dugmeler">{hucre(s)}</div> });
-
-// --- Siparişler ---
-export function SiparisListesi({ c, p, cizelgede }: ListeOzellikleri) {
-  const [suz, suzYaz] = useState<SiparisSuzgeci>('hepsi');
-  const [ara, araYaz] = useState('');
-  const D = c.D; const J = p?.J ?? null; const ad = useKaynakAdlari();
-  const urunAd = (id: string) => D.urunler.find((u) => u.id === id)?.ad ?? id;
-  const l = siparisSuz(D.siparisler, J ?? {}, suz, ara, urunAd, ad.emir);
-  const sutunlar: Sutun<Siparis>[] = [
-    { anahtar: 'id', baslik: 'Sipariş', hucre: (s) => mono(ad.emir(s.id)) },
-    { anahtar: 'urun', baslik: 'Ürün', hucre: (s) => urunAd(s.urun) },
-    { anahtar: 'adet', baslik: 'Adet', sag: true, hucre: (s) => sayiYazi(s.adet) },
-    { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, hucre: (s) => terminYazi(s.termin) },
-    { anahtar: 'oncelik', baslik: 'Öncelik', hucre: (s) => { const o = ONCELIK[Number(s.oncelik)]; return o ? <Rozet ton={o[1]}>{o[0]}</Rozet> : '—'; } },
-    { anahtar: 'serbest', baslik: 'Serbest', kirilmaz: true, hucre: (s) => (s.serbest ? terminYazi(s.serbest) : 'hemen') },
-    { anahtar: 'bitis', baslik: 'Planlanan bitiş', kirilmaz: true, hucre: (s) => (s.iptal !== true && J?.[s.id]?.C != null ? saatYaz(D, J[s.id]?.C) : '—') },
-    { anahtar: 'durum', baslik: 'Durum', hucre: (s) => { const d = siparisDurumu(J, s.id, s.iptal === true); return d ? <Rozet ton={d.ton}>{d.ad}</Rozet> : '—'; } },
-    islem((s) => (
-      <>
-        {p && s.iptal !== true && <KucukDugme ad="Kokpit'te göster" simge="target" yap={() => { cizelgede(s.id); }} />}
-        <SahipDugmesi ad="Sil" simge="trash" />
-      </>
-    )),
-  ];
-  return (
-    <div className="tc-pyi-dik">
-      <div className="tc-pyi-sira">
-        <div className="tc-pyi-seg" role="group" aria-label="Süzgeç">
-          {SIPARIS_SUZGECLERI.map(([k, ad]) => <button key={k} type="button" aria-pressed={suz === k} onClick={() => { suzYaz(k); }}>{ad}</button>)}
-        </div>
-        <input className="tc-alan-kutu tc-pyi-ara" type="search" placeholder="Sipariş no ya da ürün ara" aria-label="Sipariş ara" value={ara} onChange={(e) => { araYaz(e.target.value); }} />
-        <SahipDugmesi ad="Yeni sipariş" simge="plus" metin="Yeni sipariş" />
-      </div>
-      <VeriKarti baslik="Siparişler" ek={`${l.length} / ${D.siparisler.length}`}>
-        <VeriTablosu etiket="Siparişler" sutunlar={sutunlar} satirlar={l} anahtar={(s) => s.id} />
-      </VeriKarti>
-      <SahipNotu>Sipariş, termin ve adet Üretim emirlerinden gelir; önem ve fiyat Siparişler (plan) sayfasında değişir.</SahipNotu>
-      <p className="tc-pyi-k">Öncelik gecikmenin ağırlığıdır: yüksek önceliğin bir saati normalin iki, düşüğün dört saati sayılır.</p>
-    </div>
-  );
-}
 
 // --- Tezgâhlar ---
 export function TezgahListesi({ c, maliyet }: ListeOzellikleri) {
@@ -90,7 +48,7 @@ export function TezgahListesi({ c, maliyet }: ListeOzellikleri) {
         <span className="tc-pyi-alt tc-pyi-ara">{l.length} tezgâh, {new Set(l.map((t) => t.grup)).size} grup. Tezgâh kodu rotada kullanılır; kod değişmez.</span>
         <SahipDugmesi ad="Yeni tezgâh" simge="plus" metin="Yeni tezgâh" />
       </div>
-      <VeriKarti baslik="Tezgâhlar"><VeriTablosu etiket="Tezgâhlar" sutunlar={sutunlar} satirlar={l} anahtar={(x) => x.id} /></VeriKarti>
+      <VeriKarti><VeriTablosu etiket="Tezgâhlar" sutunlar={sutunlar} satirlar={l} anahtar={(x) => x.id} /></VeriKarti>
       <SahipNotu />
     </div>
   );

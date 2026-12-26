@@ -18,6 +18,8 @@
 .ypn-kontrol li { display: flex; align-items: flex-start; gap: var(--b-2); padding: var(--b-1) 0; }
 .ypn-kontrol svg { flex: none; margin-block-start: var(--pay-ince); color: var(--done); }
 .ypn-kontrol > .tc-pym-pa-bolum { margin-block-start: var(--b-3); }
+.ypn-kontrol .tc-pym-pa-fark li { padding: 0; }
+.ypn-kontrol .ypn-hukum li { padding: 0; font-weight: 400; }
 .ypn-kontrol li[data-d="uyari"] { font-weight: 600; } .ypn-kontrol li[data-d="uyari"] svg { color: var(--uyari-ink); }
 .ypn-onay { flex: none; display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma); padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--uyari); border-radius: var(--yari-1); background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
 .ypn-onay > span { flex: 1 1 0; min-width: 0; display: grid; } .ypn-onay small { color: var(--muted); font-size: var(--yazi-s); }

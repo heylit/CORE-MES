@@ -6,12 +6,13 @@ import { bilinenAcik, type BilinenAcik } from './bilinen-aciklar.ts';
 import { BOZMALAR, bozulmus } from './bozmalar.ts';
 import { diziCoz, kayitliDiziler } from './diziler.ts';
 import type { Durum } from './durum.ts';
-import { ISLEMLER } from './islemler.ts';
+import { ISLEMLER, sayilmadanBiten } from './islemler.ts';
+import { beklenenFark } from './karsilik.ts';
 import { kopyaVtAc } from './kopya.ts';
 import { durumOzeti, ozetFarki } from './ozet.ts';
 import type { KIPLER} from './sinir-degerler.ts';
 import { disarida, govdeKur } from './sinir-degerler.ts';
-import { sinavTohumlari } from './sinav.ts';
+import { denemeler, sinavTohumlari } from './sinav.ts';
 import { sunucuOrtami } from './sunucu.ts';
 import { yazmaUclari } from './uc-listesi.ts';
 import { tohumunIslemleri, ureticiAc } from './uretici.ts';
@@ -65,6 +66,32 @@ describe('Zorlama üreticisi', () => {
     ];
     const govde = say?.istek({ d, kimlik: (x) => x, bugun: '2026-12-23' }, [0, 0, 0, 0])?.govde as { satirlar: { delta: number }[] };
     assert.equal(govde.satirlar[0]?.delta, 10);
+  });
+
+  test('birleşen kolun aynı adımda işlediği parça yeniden sayılmaz', () => {
+    const say = ISLEMLER.find((i) => i.ad === 'say-saglam');
+    const d = durum();
+    d.emirler = [
+      { id: 1, no: 'E1', adet: 10, durum: 'basladi', surum: 1, ustId: null, birlestigiId: null, isler: [is(11, 10, { durum: 'calisiyor' })] },
+      { id: 3, no: 'E1/1', adet: 4, durum: 'iptal', surum: 1, ustId: 1, birlestigiId: 1, isler: [is(31, 10, { durum: 'tamam', saglam: 4, islenen: 4 })] },
+    ];
+    const govde = say?.istek({ d, kimlik: (x) => x, bugun: '2026-12-23' }, [0, 0, 0, 0])?.govde as { satirlar: { delta: number }[] };
+    assert.equal(govde.satirlar[0]?.delta, 6);
+  });
+
+  test('biten emirde sayılmayan parça emir başına, operasyonların en çoğuyla söylenir; süren emirde söylenmez', () => {
+    const d = durum();
+    const e = { id: 1, no: 'E1', adet: 10, durum: 'bitti', surum: 1, ustId: null, birlestigiId: null, isler: [is(11, 10, { durum: 'tamam', saglam: 10, islenen: 10 }), is(12, 20, { durum: 'tamam', saglam: 7, islenen: 7 })] };
+    d.emirler = [e];
+    assert.deepEqual([...sayilmadanBiten(d)], [['E1', 3]]);
+    d.emirler = [{ ...e, durum: 'basladi' }];
+    assert.deepEqual([...sayilmadanBiten(d)], []);
+  });
+
+  test('ağırlığı 0 olan işlem rastgele dizide çekilmez', () => {
+    const sifir = ISLEMLER.filter((i) => i.agirlik === 0).map((i) => i.ad);
+    assert.ok(sifir.length > 0);
+    for (let t = 0; t < 30; t += 1) assert.equal(sifir.some((ad) => diziUret(t, 40).includes(`"${ad}"`)), false);
   });
 
   test('hatalı parçanın kontrol adımı sonraki adımın öncülü değildir; kabul edilen parça çıkandan sayılır, tekrar adımı öncül kalır', () => {
@@ -134,6 +161,17 @@ describe('Denetçinin sınavı', () => {
     });
     assert.deepEqual(eskimis.map((b) => `${b.no} ${b.dosya}`), []);
   });
+  test('bozma için kurulmuş dizi, o bozmanın kuralını arar ve tohumlardan önce denenir', () => {
+    const kurulmus = kayitliDiziler().filter((d) => d.sinar !== null);
+    assert.ok(kurulmus.length > 0);
+    for (const d of kurulmus) {
+      const b = BOZMALAR.find((x) => x.no === d.sinar);
+      assert.ok(b, `${d.ad}: ${String(d.sinar)} listede yok`);
+      assert.equal(b.kural, d.kural, d.ad);
+      assert.ok(d.dizi.every((a) => ISLEMLER.find((i) => i.ad === a.islem)?.susturur?.includes(d.kural) !== true), `${d.ad}: dizi kendi kuralını susturuyor`);
+      assert.equal(denemeler(b)[0]?.dizi?.sinar, b.no, d.ad);
+    }
+  });
   test('bozma, beklenen kuralın susmadığı tohumlarda aranır', () => {
     for (const kural of new Set(BOZMALAR.map((b) => b.kural))) for (const t of sinavTohumlari(kural)) {
       if (kural === 'K16') { assert.ok(tohumunIslemleri(t).some((i) => i.ad === 'hareketi-geri-al')); continue; }
@@ -155,6 +193,16 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     b.bakiyeler = b.bakiyeler.map((x) => ({ ...x, miktar: 7.5 }));
     assert.deepEqual(ozetFarki(durumOzeti(a), durumOzeti(b)), [{ yer: 'stok 1, konum 5, OP 10, serbest', beklenen: '10', gelen: '7.5' }]);
   });
+  test('hatalı kaydı geri alınınca kalan boş iptal kol fark sayılmaz; sayılmış ya da açık kol sayılır', () => {
+    const fark = (yer: string, gelen: string) => ({ yer, beklenen: 'yok', gelen });
+    const iptal = { 'emir 3 kolu 1': '1 adet, iptal' };
+    assert.equal(beklenenFark('hatali-ayir-iptal', fark('emir 3 kolu 1', '1 adet, iptal'), iptal), true);
+    assert.equal(beklenenFark('hatali-ayir-iptal', fark('emir 3 kolu 1, OP 5', 'bekliyor, sağlam 0, firmada 0'), iptal), true);
+    assert.equal(beklenenFark('hatali-ayir-iptal', fark('emir 3 kolu 1, OP 5', 'tamam, sağlam 1, firmada 0'), iptal), false);
+    assert.equal(beklenenFark('hatali-ayir-iptal', fark('emir 3 kolu 1', '1 adet, planli'), { 'emir 3 kolu 1': '1 adet, planli' }), false);
+    assert.equal(beklenenFark('hatali-ayir-iptal', { yer: 'emir 3', beklenen: '8 adet, basladi', gelen: '7 adet, basladi' }, iptal), false);
+    assert.equal(beklenenFark('say-geri-say', fark('emir 3 kolu 1', '1 adet, iptal'), iptal), false);
+  });
   test('bilinen hata yalnız kendi kuralında, yerinde ve işlemiyle tanınır', () => {
     const bitir = new Set(['bitir', 'say-saglam']);
     const liste: BilinenAcik[] = [
@@ -170,6 +218,9 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     assert.equal(bak({ kural: 'K11', yer: 'emir 3, OP 10', beklenen: 'hammaddenin lotu yazılı' }), null, 'yer başka');
     assert.equal(bak({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, new Set(['say-saglam'])), null, 'iş bitirilmedi');
     assert.equal(bak({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, serbest' }, bitir, '2'), null, 'kayıtlı dizi başka kartın');
+    const yalniz: BilinenAcik[] = [{ kart: 3, kural: 'K1', yer: /./, islemler: [['bitir']], yalnizDizi: true, ne: 'örnek' }];
+    assert.equal(bilinenAcik({ kural: 'K1', yer: 'x' }, bitir, undefined, yalniz), null, 'rastgele dizide düştü kalır');
+    assert.equal(bilinenAcik({ kural: 'K1', yer: 'x' }, bitir, '3', yalniz)?.kart, 3);
     for (const d of kayitliDiziler()) {
       const b = bilinenAcik(d, new Set(d.dizi.map((a) => a.islem)), d.kart);
       assert.ok(b === null || String(b.kart) === d.kart, `${d.ad}: kapanmış ${String(d.kart)} başka kartın arkasında kalır`);

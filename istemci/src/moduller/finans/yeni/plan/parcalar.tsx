@@ -28,16 +28,17 @@ export function OzetSeridi({ etiket, hucreler }: { etiket: string; hucreler: rea
   );
 }
 
-export function SecimSeridi<D extends string>({ etiket, secenekler, secili, sec }: {
+export function SecimSeridi<D extends string>({ etiket, secenekler, secili, sec, pasif = false }: {
   etiket: string;
   secenekler: readonly (readonly [D, string])[];
   secili: D;
   sec: (d: D) => void;
+  pasif?: boolean;
 }) {
   return (
     <div className="tc-fc-serit" role="group" aria-label={etiket}>
       {secenekler.map(([d, b]) => (
-        <button key={d} type="button" className="tc-fc-serit-dugme" aria-pressed={d === secili} onClick={() => sec(d)}>{b}</button>
+        <button key={d} type="button" className="tc-fc-serit-dugme" aria-pressed={d === secili} disabled={pasif && d !== secili} onClick={() => sec(d)}>{b}</button>
       ))}
     </div>
   );

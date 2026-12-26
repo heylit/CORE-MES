@@ -3,8 +3,8 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
-import { MaliyetSayfasi } from './maliyet/asil/MaliyetSayfasi.tsx';
-import { fasonIsleri, isTanimlari, maliyetBaglami, takvimKur } from './maliyet/kurallar.ts';
+import { BirimMaliyetKartlari } from './maliyet/asil/MaliyetSayfasi.tsx';
+import { fasonIsleri, isTanimlari, takvimKur } from './maliyet/kurallar.ts';
 import { ornekCalisma } from './maliyet/test-verisi.ts';
 import { fasonSatirlari, kayitliPlan } from './siparis/kurallar.ts';
 import { calismaKur } from './siparis/test-veri.ts';
@@ -60,7 +60,7 @@ describe('4381: fason dönüş günü adım başına', () => {
 
   it('maliyet sayfasının fason fiyatları tablosunda firmanın süresi yok', () => {
     const c = ornekCalisma();
-    render(<QueryClientProvider client={new QueryClient()}><BildirimSaglayici><MemoryRouter><MaliyetSayfasi c={c} b={maliyetBaglami(c)} para yaz={() => true} kim="deneme" git={() => undefined} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><BildirimSaglayici><MemoryRouter><BirimMaliyetKartlari c={c} yaz={() => true} kim="deneme" git={() => undefined} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
     const tablo = screen.getAllByRole('table').find((t) => t.querySelector('th')?.textContent === 'Fasoncu');
     expect([...(tablo?.querySelectorAll('th') ?? [])].map((h) => h.textContent)).toEqual(['Fasoncu', 'Fiyat', 'Taşıma']);
     expect(tablo?.textContent).not.toContain('gün');
@@ -69,7 +69,7 @@ describe('4381: fason dönüş günü adım başına', () => {
   it('fason fiyatları: satın alınmayan motor hatları (bekleme, dış kontrol) yok, firması belirlenmemiş hat fiyatlanır', () => {
     const c = ornekCalisma();
     c.D.fasoncular = [...(c.D.fasoncular ?? []), { id: '~belirsiz', ad: 'Firma belirlenmedi' }, { id: '~dis-kontrol', ad: 'Dış kontrol' }, { id: '~bekleme', ad: 'Bekleme' }, { id: 'F9', ad: 'Deneme muayene', satinAlinmaz: true }];
-    render(<QueryClientProvider client={new QueryClient()}><BildirimSaglayici><MemoryRouter><MaliyetSayfasi c={c} b={maliyetBaglami(c)} para yaz={() => true} kim="deneme" git={() => undefined} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><BildirimSaglayici><MemoryRouter><BirimMaliyetKartlari c={c} yaz={() => true} kim="deneme" git={() => undefined} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
     const tablo = screen.getAllByRole('table').find((t) => t.querySelector('th')?.textContent === 'Fasoncu');
     const adlar = [...(tablo?.querySelectorAll('tbody tr td:first-child b') ?? [])].map((b) => b.textContent);
     expect(adlar).toEqual(['Deneme kaplama', 'Firma belirlenmedi']);

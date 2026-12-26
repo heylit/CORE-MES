@@ -5,10 +5,10 @@ import type { VeriSagligiCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { DurumKutusu } from '../../../ortak/arayuz/DurumKutusu.tsx';
 import { Kart } from '../../../ortak/arayuz/Kart.tsx';
 import { Rozet } from '../../../ortak/arayuz/Rozet.tsx';
-import { SayfaBasligi } from '../../../ortak/arayuz/SayfaBasligi.tsx';
 import { Tablo } from '../../../ortak/arayuz/Tablo.tsx';
 import { api } from '../../../ortak/veri/api.ts';
 import { useYetki, Yetkili } from '../../../ortak/veri/yetki.ts';
+import { RaporUstu } from '../raporlar/RaporUstu.tsx';
 import { DUZELTME_YERI, durumu, ozet, type VeriSagligiKategorisi } from './kurallar.ts';
 
 // Planlanamayan emirler uçlarının işlemleri (sunucu plan/uclar.ts PLANLANABILIRLIK_OKUR).
@@ -23,11 +23,10 @@ export function VeriSagligi() {
   const q = useQuery({ queryKey: ['plan', 'veri-sagligi'], queryFn: () => api.get<VeriSagligiCevabi>(VERI_SAGLIGI_YOLU) });
   const yenile = () => { void q.refetch(); };
   return (
-    <div>
-      <SayfaBasligi baslik="Veri sağlığı" simge="alert" alt="Planın kaynakta bulamadığı veriler ve motorun yerine koyduğu varsayımlar."
-        birincil={{ etiket: 'Yenile', simge: 'rotate', yap: yenile, yukleniyor: q.isFetching }} />
+    <div className="tc-plan-rapor">
+      <RaporUstu yenile={yenile} okunuyor={q.isFetching}>Planın kaynakta bulamadığı veriler ve motorun yerine koyduğu varsayımlar.</RaporUstu>
       {q.isPending ? <DurumKutusu durum="yukleniyor" />
-        : q.isError ? <DurumKutusu durum="hata" mesaj="Veri sağlığı alınamadı" hata={q.error} yenile={yenile} />
+        : q.isError ? <DurumKutusu durum="hata" mesaj="Eksik veriler alınamadı" hata={q.error} yenile={yenile} />
           : <Rapor c={q.data} />}
       <Yetkili islem={PLANLANAMAYAN_GOREN}>
         <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><PlanlanamayanEmirler /></Suspense>
@@ -44,7 +43,7 @@ function Rapor({ c }: { c: VeriSagligiCevabi }) {
       <p role="status">{ozet(c)}</p>
       {c.malzemeKesildi && <p role="alert">Malzeme listesi üst sınırda kesildi; sınırın ötesindeki kartlar plana hiç gelmiyor ve sayılamadı.</p>}
       <Tablo<VeriSagligiKategorisi>
-        etiket="Veri sağlığı"
+        etiket="Eksik veriler"
         satirlar={c.kategoriler}
         satirAnahtari={(k) => k.anahtar}
         sutunlar={[

@@ -1,0 +1,12 @@
+{
+  "tohum": 29062, "surum": "7c9a9e597", "kart": "5218", "kural": "K1", "yer": "HM-BNZ-00001, IST-6, serbest", "bitir": true,
+  "dizi": [
+    {"islem":"kismi-fason","secim":[664,531,0,0]},
+    {"islem":"baslat","secim":[750,0,0,0]},
+    {"islem":"hatali-ayir","secim":[0,518,0,0]},
+    {"islem":"baslat","secim":[829,0,0,0]},
+    {"islem":"say-saglam","secim":[0,0,0,0]},
+    {"islem":"bitir","secim":[0,0,0,0]},
+    {"islem":"teslim-gonder","secim":[0,800,0,0]}
+  ]
+}

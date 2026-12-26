@@ -28,6 +28,16 @@ describe('plan şeridinin durum ışığı', () => {
     }
   });
 
+  it('iş emri durumu gelmediyse yeşil "yolunda" yanmaz, ışık renksizdir; kayıtlı planın gösterdiği gecikme yine uyarır (5191)', () => {
+    for (const [late, beklenen, ad] of [[0, 'belirsiz', 'belirsiz'], [1, 'dikkat', 'dikkat'], [3, 'sorun', 'sorun var']] as const) {
+      render(<Cubuk plan guncel planYaz nabiz={nabiz(late)} nabizAcik={false} nabizAc={() => {}} ozeteGit={() => {}} refSec={null} sabitle={null} sabitAd={null} emirEksigi="ORN neden" />);
+      expect(isik().getAttribute('data-isik')).toBe(beklenen);
+      expect(within(isik()).getByText(ad)).toBeTruthy();
+      expect(screen.getByRole('status').textContent).toBe('Kayıtlı plana göre · ORN neden');
+      cleanup();
+    }
+  });
+
   it('plana alınmamış siparişin sayısı ve yakın termini yazar, listesini açar; yakın termin varken ışık yeşil yanmaz (4948)', () => {
     const git = vi.fn();
     const seritle = (termin: string, kisa: string) => render(<Cubuk plan guncel planYaz nabiz={nabiz(0)} nabizAcik={false} nabizAc={() => {}} ozeteGit={() => {}} refSec={null} sabitle={null} sabitAd={null}
