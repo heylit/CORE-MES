@@ -560,6 +560,7 @@ export const uclar: Uc[] = [
   }),
   uc({
     yontem: 'POST',
+    kilitlenmedeYinele: true,
     yol: '/kalite-merkezi/hatali/:kayitId/karar',
     yetki: 'kalite-merkezi.onayla',
     // Karar bir kezdir; cevabı kaybolan isteğin yinelemesi çakışma yerine ilk cevabı alsın.
