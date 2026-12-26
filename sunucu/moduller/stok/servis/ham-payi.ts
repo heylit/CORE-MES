@@ -16,6 +16,15 @@ export interface HamBolmesi { kendi: bigint; ortak: bigint }
 export type HamPaylariOkuyucu = (yer: HamYeri, emirler: readonly number[]) => HamBolmesi | null;
 const yeri = (x: HamYeri): string => [x.malzemeId, x.konumId, x.partiId].join(':');
 const anahtar = (x: HamYeri): string => `${yeri(x)}:${x.kaliteDurumu}`;
+function satirlara<T extends HamYeri>(l: readonly T[]): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const x of l) {
+    const satir = m.get(anahtar(x));
+    if (satir) satir.push(x);
+    else m.set(anahtar(x), [x]);
+  }
+  return m;
+}
 export const hamKullanilir = (k: KaliteDurumu): boolean => k === 'serbest' || k === 'sartli';
 
 // 5283: satırlardan gidenlerin paylarda yaptığı düzeltme.
@@ -81,10 +90,11 @@ export async function hamNetleriniDuzelt<T extends HamYeri & { uretimEmriId: num
   const netler = await sorgular.istasyonHamNetleri(db, malzemeler);
   const { isi, ustleri, ihtiyaclar } = await isleriOku(db, malzemeler, [...new Set([...netler, ...hamlar].map((x) => x.uretimEmriId))]);
   const duzeltmesi = await gidenDuzeltmeleri(db, hamlar, isi);
+  const satirinNetleri = satirlara(netler);
   return satirlar.map((x) => {
     if (!hamlar.includes(x)) return x;
     const is = isi(x.uretimEmriId);
-    const ailesi = new Map([[x.uretimEmriId, 0n], ...netler.filter((n) => anahtar(n) === anahtar(x) && isi(n.uretimEmriId) === is).map((n): [number, bigint] => [n.uretimEmriId, binde(n.net)])]);
+    const ailesi = new Map([[x.uretimEmriId, 0n], ...(satirinNetleri.get(anahtar(x)) ?? []).filter((n) => isi(n.uretimEmriId) === is).map((n): [number, bigint] => [n.uretimEmriId, binde(n.net)])]);
     const duzeltme = duzeltmesi(x, ihtiyaclar.get(x.malzemeId)!).reduce((t, g) => (g.is === is && g.kalite === x.kaliteDurumu ? t + g.miktar : t), 0n);
     return { ...x, net: x.net - ailesi.get(x.uretimEmriId)! + aileNetleri(ailesi, duzeltme, ustleri).get(x.uretimEmriId)! };
   });
@@ -106,11 +116,12 @@ export async function hamPaylariniOku(db: Db, istenen: readonly { malzemeId: num
   // Giden hammaddenin payı gidenle gider (5283): yalnız işlerin malzeme getirdiği, bölünen satırların hareketi okunur.
   const payliYerler = new Set(netler.filter((n) => binde(n.net) > 0n || n.giden).map(yeri));
   const duzeltmesi = await gidenDuzeltmeleri(db, satirlar.filter((s) => s.partiEmriId === null && payliYerler.has(yeri(s))), isi);
+  const satirinNetleri = satirlara(netler);
   const bolme = new Map(bolunen.flatMap((malzemeId) => {
     const ihtiyac = ihtiyaclar.get(malzemeId)!;
     const l = satirlar.filter((x) => x.malzemeId === malzemeId).map((x): HamSatir => {
       const m = new Map<number, bigint>();
-      for (const n of netler) if (anahtar(n) === anahtar(x)) m.set(isi(n.uretimEmriId), (m.get(isi(n.uretimEmriId)) ?? 0n) + binde(n.net));
+      for (const n of satirinNetleri.get(anahtar(x)) ?? []) m.set(isi(n.uretimEmriId), (m.get(isi(n.uretimEmriId)) ?? 0n) + binde(n.net));
       for (const d of duzeltmesi(x, ihtiyac)) if (d.kalite === x.kaliteDurumu) m.set(d.is, (m.get(d.is) ?? 0n) + d.miktar);
       return { anahtar: anahtar(x), yer: yeri(x), kullanilir: hamKullanilir(x.kaliteDurumu), miktar: binde(x.serbest), sahibi: x.partiEmriId === null ? null : isi(x.partiEmriId), netler: new Map([...m].filter(([is]) => acikIsler.has(is))) };
     });
