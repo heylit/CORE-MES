@@ -7,8 +7,9 @@ const YENI: Hedef = { dugme: 'Yeni talep', tam: true };
 const MALZEME: Extract<Hedef, { alan: string }> = { alan: 'Malzeme', pencere: true }, MIKTAR: Extract<Hedef, { alan: string }> = { alan: 'Miktar', pencere: true };
 const BULUNAN = '.sa-talep-sonuc', KALEM = '.sa-talep-malzeme', LISTE = '.sa-taleplerim tbody';
 const SON = `${LISTE} tr[data-satir]:first-child`;
-const DURUMU: Pick<Adim, 'hedef' | 'bak'> = { hedef: { secici: `${SON} [data-sutun="durum"]` }, bak: [{ secici: `${SON} [data-sutun="talep"]` }] };
-const gonder = (metin: string, ad: string): Adim => ({ metin, hedef: { dugme: 'Talebi gönder', tam: true, pencere: true }, eylem: 'dokun', sonuc: [kapali, { secici: LISTE, icerir: ad }] });
+// Telefonda satır kısa kayıttır: durum rozette, ad başlıktadır.
+const DURUMU: Pick<Adim, 'hedef' | 'bak'> = { hedef: { secici: `${SON} [data-sutun="durum"], ${SON} .tc-kisa-rozet` }, bak: [{ secici: `${SON} [data-sutun="talep"], ${SON} .tc-kisa-baslik` }] };
+const gonder = (metin: string, ad: string): Adim => ({ metin, hedef: { dugme: 'Talebi gönder', tam: true, pencere: true }, eylem: 'dokun', sonuc: [kapali, { secici: SON, icerir: ad }] });
 
 export const gosterimler: readonly GosterimTanimi[] = [
   {
