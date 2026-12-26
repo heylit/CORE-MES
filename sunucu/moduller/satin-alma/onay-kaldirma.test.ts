@@ -408,6 +408,17 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
     assert.deepEqual([s.kalemler[0]!.uygulananMalzemeNo, await isaretler(h)], [kart.b, ['fiyat']]);
   });
 
+  test('T14: termin uyarısı onaylı kararda da teklifin teslim süresi yenilenince kalkar', async () => {
+    const o = await teklifli();
+    tamam(await kaldir(o.id));
+    tamam(await duzenle('satinalma', o.id, { 0: { ihtiyacTarihi: '2026-12-25' } }, { gonder: true }));
+    tamam(await karar('mudur', o.id));
+    const t = await kararla(o.id, o.a, true);
+    assert.deepEqual([t.durum, await isaretler(o.id)], ['onayda', ['termin', null, 'termin', null]]);
+    const yeni = tamam<Talep>(await kaydet('satinalma', t, { teklifler: t.teklifler.map((q) => (q.id === o.a ? { ...q, terminGun: 5 } : q)) }));
+    assert.deepEqual([yeni.durum, yeni.teklifler[0]!.terminGun, await isaretler(o.id)], ['onayda', 5, [null, null, 'termin', null]]);
+  });
+
   test('T14: çizim talebin içeriğidir; onaylıyken eklenmez, onay kalkınca eklenir ve bütün fiyatları işaretler; gitmiş çizim kaldırılmaz', async () => {
     const icerik = Buffer.from('%PDF-1.7\nORN deneme çizimi');
     const ozet = createHash('sha256').update(icerik).digest('hex');
@@ -520,6 +531,17 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
     try { tamam(await kaldir(id)); } finally { birak(); }
     assert.equal(await gelir(), false);
     assert.ok(bildirilen.includes(kart.a!));
+  });
+
+  test('içeriği düzenleyen kişi kararı veren olmaz: seçili kalem silinse de seçen satın almacı kayıtlı kalır', async () => {
+    const { id, k1, k2, a } = await teklifli();
+    const secilen = tamam<Talep>(await kaydet('satinalma', await oku(id), { durum: 'onayda', karar: { ...tekKarar(a), mod: 'bolunmus', teklifId: null, bolunme: [{ kalemId: k1, teklifId: a }, { kalemId: k2, teklifId: a }] } }));
+    const veren = secilen.karar?.kararVerenKisiId ?? null;
+    assert.notEqual(veren, null);
+    tamam(await kaldir(id));
+    tamam(await duzenle('talep', id, { 0: null }));
+    const t = await oku(id);
+    assert.deepEqual([t.karar?.bolunme.map((x) => x.kalemId), t.karar?.kararVerenKisiId], [[k2], veren]);
   });
 
   test('B14: kararda seçili kalem silinir, yeni kalem eklenir: karar ve istek tutarlı kalır, fiyatsız kalemle onaya gidilmez', async () => {
