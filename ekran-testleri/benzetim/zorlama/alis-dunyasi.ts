@@ -57,7 +57,9 @@ async function siparisVer(c: Cagir, a: { hammaddeNo: number; tedarikciler: reado
   const t3 = talepOku(await c(MUDUR, 'POST', `${yol}/kaydet`, onayEkle(t2, 'onay', '')));
   const kalemId = alan(t3, 'kalemler', 0, 'id');
   const verilen = talepOku(await c(SATIN_ALMA, 'POST', `${yol}/siparis-ver`, {
-    siparisler: teklifler.map((t, i) => ({ teklifId: t.id, yeniFirma: null, siparisNo: `${a.no}-${String(i + 1)}`, siparisTarihi: a.bugun, beklenenTeslim: a.bugun, vadeBaslangici: 'teslim', teslimYeri: '', tedarikciNotu: '', icNot: '' })),
+    siparisler: teklifler.map((t, i) => ({ teklifId: t.id, yeniFirma: null, siparisNo: `${a.no}-${String(i + 1)}`, siparisTarihi: a.bugun, beklenenTeslim: a.bugun, vadeBaslangici: 'teslim', teslimYeri: '', tedarikciNotu: '', icNot: '',
+      // Koşunun açtığı tedarikçinin değerlendirmesi yoktur; onaylı olmayan tedarikçi gerekçe ister.
+      tedarikciGerekcesi: 'ORN zorlama koşusu' })),
     paylar: teklifler.map((t, i) => ({ kalemId, teklifId: t.id, miktar: kg(a.paylar[i] ?? 0), birimFiyat: alan(liste(t, 'fiyatlar')[0], 'birimFiyat'), beklenenTeslim: null, notlar: '' })),
     gerekce: 'ORN zorlama koşusu', surum: t3.surum,
   }));
