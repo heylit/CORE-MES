@@ -24,7 +24,7 @@ const GORUNUM_MADDELERI = MADDELER.filter((m): m is Extract<MenuMaddesi, { anaht
 // açılışıdır, adresi sorgusuzdur. Bölüm anahtarı menü anahtarıyla aynı olamaz: eski adres bölüme yönlenir, menü maddesi de bölümü bulur.
 // Bölümler menü verisindedir (paylasilan/sayfalar/plan.ts `bolumler`): genel arama sekmeyi oradan bulur.
 export interface BolumTanimi { readonly anahtar: string; readonly baslik: string; readonly simge: SimgeAdi }
-// Satış siparişleri (5121) bölümlü değildir: menüdeki alt maddeleri tek sayfanın görünümleridir (`?bakis=takvim`).
+// Satış siparişleri (5121) bölümlü değildir: menüdeki alt maddeleri tek sayfanın görünümleridir (`?bakis=takvim`, `?bakis=maliyet`).
 type BolumluMadde = Exclude<Extract<MenuMaddesi, { anahtar: MenuGorunumu; bolumler: readonly unknown[] }>, { anahtar: 'siparisler' }>;
 export type BolumluSayfa = BolumluMadde['anahtar'];
 export const BOLUMLU_SAYFALAR = Object.fromEntries(
@@ -43,14 +43,14 @@ export function bolumOku<S extends BolumluSayfa>(sayfa: S, q: URLSearchParams): 
   const b = q.get('bolum');
   return (liste.find((x) => x.anahtar === b) ?? BOLUMLU_SAYFALAR[sayfa][0]).anahtar as SayfaninBolumu<S>;
 }
-// Satış siparişleri'nin yerine geçtiği iki eski ekran. Adresleri kalıcı olarak yeni sayfaya gider; ekranlar `?eski=<ad>` ile açık kalır.
-const ESKI_SIPARIS_EKRANLARI = { ysiparis: `${KOK}/siparisler`, sevkiyat: `${KOK}/siparisler?bakis=takvim` } as const;
+// Satış siparişleri'nin yerine geçtiği eski ekranlar. Adresleri kalıcı olarak yeni sayfaya gider; ekranlar `?eski=<ad>` ile açık kalır.
+const ESKI_SIPARIS_EKRANLARI = { ysiparis: `${KOK}/siparisler`, sevkiyat: `${KOK}/siparisler?bakis=takvim`, denge: `${KOK}/siparisler?bakis=maliyet` } as const;
 export type EskiSiparisEkrani = keyof typeof ESKI_SIPARIS_EKRANLARI;
 export const eskiSiparisEkraniMi = (x: string | undefined | null): x is EskiSiparisEkrani => x != null && Object.hasOwn(ESKI_SIPARIS_EKRANLARI, x);
 export const eskiEkranYolu = (e: EskiSiparisEkrani): string => `${KOK}/siparisler?eski=${e}`;
-// Eski adresin (`/plan/sevkiyat`, `/plan/siparisler?bolum=sevkiyat`) yeni yeri; adresin öteki sorguları korunur. Eski adres değilse null.
+// Eski adresin (`/plan/sevkiyat`, `/plan/siparisler?bolum=sevkiyat`, `/plan/maliyetler?bolum=denge`) yeni yeri; adresin öteki sorguları korunur. Eski adres değilse null.
 export function siparisYonlendirmesi(parca: string | undefined, q: URLSearchParams): string | null {
-  const eski = parca === 'siparisler' ? q.get('bolum') : parca;
+  const eski = parca === 'siparisler' || parca === 'maliyetler' ? q.get('bolum') : parca;
   if (!eskiSiparisEkraniMi(eski)) return null;
   const [yol = '', hedef = ''] = ESKI_SIPARIS_EKRANLARI[eski].split('?'); const s = new URLSearchParams(q);
   s.delete('bolum');

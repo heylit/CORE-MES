@@ -9,7 +9,7 @@ const CALISMA = {
   surum: 2, dataVer: 3, simdi: 7,
   D: {
     meta: { baslangic: '2099-03-02' },
-    siparisler: [{ id: '10', urun: 'U1', adet: 10, termin: '2099-03-04 22:00' }, { id: '20', urun: 'U2', adet: 4, termin: '2099-03-20 17:00' }, { id: '30', urun: 'U2', adet: 4, termin: '2099-03-21 17:00', havuz: true }],
+    siparisler: [{ id: '10', urun: 'U1', adet: 10, termin: '2099-03-04 22:00', gelir: 1_250_000 }, { id: '20', urun: 'U2', adet: 4, termin: '2099-03-20 17:00' }, { id: '30', urun: 'U2', adet: 4, termin: '2099-03-21 17:00', havuz: true }],
     urunler: [
       { id: 'U1', ad: 'ORNEK Mil', rota: [{ k: 'a1', ad: 'Torna', tezgahlar: [{ id: 'M1', ayar: 0, cevrim: 60 }] }, { k: 'a2', ad: 'Kaplama', fason: 'F1', bag: [['a1', 'b']] }] },
       { id: 'U2', ad: 'ORNEK Burç', rota: [{ k: 'b1', ad: 'Freze', tezgahlar: [{ id: 'M1', ayar: 0, cevrim: 60 }] }] },
@@ -96,4 +96,34 @@ test('ayrıntıda fasondan geliş günü girilir: neden kalkar, plan eskir, kayd
   // Telefonda ayrıntı pencerededir: plan durumu pencere kapanınca okunur.
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Plan eskidi, 1 değişiklik' })).toBeVisible();
+});
+
+test('Maliyet görünümü: tutar, eksik yazısı ve ayrıntıda Maliyet ve kâr görünür; adımlar ve pencereler açılır; sayfa taşmaz, yazma gitmez', async ({ page, ac, ag }) => {
+  await kur(page); await ac('/plan/siparisler?liste=hepsi');
+  await page.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Maliyet' }).click();
+  await expect(page).toHaveURL(/bakis=maliyet/);
+  const satir = page.locator('main').getByRole('table').first().getByRole('row');
+  const gec = satir.filter({ hasText: 'ORN-SS-7' });
+  await expect(gec.getByText('1.250.000 TL')).toBeVisible();
+  await expect(satir.filter({ hasText: 'ORN-SS-8' }).getByText('Fiyat eksik')).toBeVisible();
+  await expect(satir.filter({ hasText: 'ORN-SS-9' }).getByText('Plan dışı iş var')).toBeVisible();
+  await tasmaz(page);
+  await gec.getByRole('button', { name: 'ORN-SS-7' }).click();
+  await expect(page.getByLabel(/ödeme vadesi$/)).toBeVisible();
+  await tasmaz(page);
+  await page.locator('summary').filter({ hasText: 'ORN-10' }).click();
+  await page.getByText(/^Adımlar \(2\)/).click();
+  await expect(page.getByText('Kaplama', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Partiye bölmeyi dene' }).click();
+  await expect(page.getByRole('button', { name: 'Etkisini hesapla' })).toBeVisible();
+  await tasmaz(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Etkisini hesapla' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Diğer işlemler' }).click();
+  await page.getByRole('menuitem', { name: 'Plan seçenekleri' }).click();
+  await expect(page.getByRole('button', { name: 'Seçenekleri hesapla' })).toBeVisible();
+  await tasmaz(page);
+  expect(ag.yazmalar).toEqual([]);
+  expect(ag.hatalar).toEqual([]);
 });

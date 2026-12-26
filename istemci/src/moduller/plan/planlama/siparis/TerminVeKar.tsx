@@ -23,7 +23,7 @@ const MOTORLA_OLC = 'Uzatma etkisini motorla ölç';
 
 const OLCEK = [0, 25, 50, 75, 100] as const;
 
-function DengeCubugu({ c, komut, yazabilir }: { c: PlanlamaCalismasi; komut: CalismaKomutu | null; yazabilir: boolean }) {
+export function DengeCubugu({ c, komut, yazabilir }: { c: PlanlamaCalismasi; komut: CalismaKomutu | null; yazabilir: boolean }) {
   const d0 = planDengesi(c); const etkin = dengeEtkin(c.D);
   const [d, dYaz] = useState(d0);
   const [onceki, oncekiYaz] = useState(d0);

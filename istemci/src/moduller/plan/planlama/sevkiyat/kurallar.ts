@@ -101,7 +101,7 @@ export interface SevkListesi { satirlar: SevkSatiri[]; taban: number }
 
 const bitisKaydi = (x: unknown): x is BitisKaydi => nesneMi(x) && sayiMi(x.C) && sayiMi(x.t);
 
-function gecmisOku(c: PlanlamaCalismasi, id: string): BitisKaydi[] {
+export function gecmisOku(c: PlanlamaCalismasi, id: string): BitisKaydi[] {
   const iz = c.sevkIz;
   if (!nesneMi(iz) || !Array.isArray(iz[id])) return [];
   return (iz[id] as unknown[]).filter(bitisKaydi).map((x) => ({ C: x.C, t: x.t, kaynak: metin(x.kaynak) ?? 'plan', kim: metin(x.kim) ?? '—' }));

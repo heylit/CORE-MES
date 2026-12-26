@@ -21,10 +21,14 @@ export function menuIslemleri(kok: string, islemler: readonly string[]): readonl
   return sayfa === undefined ? islemler : kokIslemleri(sayfa, islemler);
 }
 
+const bolumleriSuz = (m: MenuMaddesi, islemler: readonly string[]): MenuMaddesi =>
+  m.bolumler?.some((b) => b.islem !== undefined && !islemler.includes(b.islem)) === true
+    ? { ...m, bolumler: m.bolumler.filter((b) => b.islem === undefined || islemler.includes(b.islem)) } : m;
+
 export function ikinciMenuyuSuz(tanim: IkinciMenu, islemler: readonly string[]): IkinciMenu | null {
   const gecerli = menuIslemleri(tanim.kok, islemler);
   const gruplar = tanim.gruplar
-    .map((g) => ({ ...g, maddeler: g.maddeler.filter((m) => maddeGorunurMu(m, gecerli)) }))
+    .map((g) => ({ ...g, maddeler: g.maddeler.filter((m) => maddeGorunurMu(m, gecerli)).map((m) => bolumleriSuz(m, gecerli)) }))
     .filter((g) => g.maddeler.length > 0);
   return gruplar.length === 0 ? null : { ...tanim, gruplar };
 }

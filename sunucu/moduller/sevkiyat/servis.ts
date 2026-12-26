@@ -32,10 +32,12 @@ import { ayriCoz } from './cozucu-isci.ts';
 import type { CozucuAraci, CozucuIsi, CozucuNoktasi, CozumKipi, FiloPlani, FiloRotasi, Matris } from './cozucu.ts';
 import {
   AKTIF_FABRIKA_KALDIRILAMAZ, FABRIKA_KONUMU_AYARDA, AMACLAR, bolmeIhlali, kapanisSevki, DUZENLENEMEZ_IS, durumGecisiIhlali, firmaBaglanabilir, ileriSonucIhlali, isDuzenlenebilir, isIptalIhlali, kalanSevk, yeniIsDurumu, VARSAYILAN_MALIYET, fabrikaKaldirilir, onayliPlanIletisi, aracIhlalleri, araDonusleriTemizle, cozucuOgeleri, fabrikayaCevrilemez, gunTipi, ikinciFabrikaMi, isDegistirilebilir, isIhlalleri,
+  EMIRSIZ_DONUS_ISTE, EMIRSIZ_DONUS_KALKMAZ, emirsizDonusMu, emirsizFasonMu,
   ADRES_FIRMADA_YOK, ADRES_FIRMASIZ, fasonDonmusUyarisi, NOKTA_FIRMASI_GEREKIR, FABRIKA_NOKTASI_ADI, OTOMATIK_DURAK_SURESI, adresAramaMetinleri, firmaNoktaTuru, otomatikKonumSec, otomatikNoktaAdi, isNoktasiIhlali, noktaFirmasizMi, noktaKonumuSec, onayEngelleri, plandanCikarilmali, surumGuncel,
   planDegistirilebilir, planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi, korunanOranlar, COZUCU_SURE_SINIRI_MS, urunKalemiFarki,
 } from './kurallar.ts';
 import type { Amac, AracTuru, IsDurumu, IsTuru, KuralIhlali, PlanRotasiGirdisi } from './kurallar.ts';
+import { gonderimleKapsananAlimlar } from './emirsiz-fason.ts';
 import { fasonSevkiBildir, urunSevkiBildir } from './sevk-olaylari.ts';
 import { satisSatirlariniKilitle } from './fazla-sevk.ts';
 import { kontrolIsTeslimi } from './kontrol-listesi.ts';
@@ -796,7 +798,8 @@ export async function bekleyenleriListele(db: Db): Promise<Bekleyen[]> {
   const bekleyenler = await sorgu.acikBekleyenler(db);
   // 4767, 4769: dönüşü ya da malı kabul edilmiş kaleme araç planlanmaz.
   const kabuller = await gelenKabulleri(db, bekleyenler);
-  const satirlar = await musteriliSatirlar(db, bekleyenler.filter((b) => kabuller.get(b.id)?.tamam !== true));
+  const kapsanan = await gonderimleKapsananAlimlar(db, bekleyenler);
+  const satirlar = await musteriliSatirlar(db, bekleyenler.filter((b) => kabuller.get(b.id)?.tamam !== true && !kapsanan.has(b.id)));
   const emirler = await emirNolari(db, varolan(satirlar.map((b) => b.uretimEmriId)));
   const malzemeler = await malzemeAdlari(db, varolan(satirlar.map((b) => b.malzemeNo)));
   const kartlar = await malzemeOzetleri(db, varolan(satirlar.map((b) => b.malzemeNo)));
@@ -860,8 +863,13 @@ export async function bekleyeniBol(db: Db, id: number, govde: BekleyenBolGovdesi
 
 // İşe çevrilmeden kaldırma (ör. müşteri kendisi aldı); kaldıran kişi yazılır.
 export async function bekleyeniKaldir(db: Db, id: number, kisiId: number): Promise<{ id: number }> {
-  await acikBekleyen(db, id);
+  const b = await acikBekleyen(db, id);
+  if (emirsizDonusMu(b)) throw cakisma(EMIRSIZ_DONUS_KALKMAZ);
+  // 4731: çıkmamış fason gönderiminden vazgeçilince beklenen dönüşü de kalkar.
+  const donus = emirsizFasonMu(b) ? (await sorgu.kalemleriKilitle(db, (await sorgu.donusleri(db, [id])).map((d) => d.id)))[0] : undefined;
+  if (donus !== undefined && donus.isId !== null) throw cakisma(EMIRSIZ_DONUS_ISTE);
   await sorgu.bekleyeniKaldir(db, id, kisiId);
+  if (donus !== undefined) await sorgu.bekleyeniKaldir(db, donus.id, kisiId);
   return { id };
 }
 

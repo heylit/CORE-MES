@@ -46,6 +46,18 @@ describe('aramaDizini', () => {
     expect(yollar(aramaDizini(STOK, [sekmeli], ['ornek.oku']))).not.toContain('/stok/mal?bolum=gider');
   });
 
+  it('5121: bölümün kendi işlemi varsa o bölüm yalnız o işlemi taşıyana çıkar, maddesi ve öteki bölümleri kalır', () => {
+    const sekmeli: IkinciMenu = { ...MENU, gruplar: [{ maddeler: [
+      { anahtar: 'sip', baslik: 'Siparişler', yol: '/stok/sip', simge: 'list', islem: 'ornek.oku', bolumler: [
+        { anahtar: 'liste', baslik: 'Sipariş listesi', yol: '/stok/sip', simge: 'list' },
+        { anahtar: 'para', baslik: 'Sipariş maliyeti', yol: '/stok/sip?bakis=maliyet', simge: 'lira', islem: 'ornek.yonet' },
+      ] },
+    ] }] };
+    const adlar = (islemler: string[]): string[] => aramaDizini(STOK, [sekmeli], islemler).filter((d) => d.yol.startsWith('/stok/sip')).map((d) => d.baslik);
+    expect(adlar(['ornek.oku', 'ornek.yonet'])).toEqual(['Siparişler', 'Sipariş listesi', 'Sipariş maliyeti']);
+    expect(adlar(['ornek.oku'])).toEqual(['Siparişler', 'Sipariş listesi']);
+  });
+
   it('reddedilen: menüde gizli (bekletilen) sayfa dizinde yoktur', () => {
     const gizli = STOK.map((s) => (s.yol === '/recete-rota' ? { ...s, menudeGizli: true as const } : s));
     expect(yollar(aramaDizini(gizli, [], []))).toEqual(['/stok']);

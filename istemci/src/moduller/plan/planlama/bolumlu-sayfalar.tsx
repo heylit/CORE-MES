@@ -14,7 +14,6 @@ const MALZEME: Record<SayfaninBolumu<'malzeme'>, Bilesen> = {
 const MALIYET: Record<SayfaninBolumu<'maliyetler'>, Bilesen> = {
   maliyet: yukle(() => import('./maliyet/index.tsx'), 'Maliyetler'),
   giderler: yukle(() => import('./maliyet/index.tsx'), 'GenelGider'),
-  denge: yukle(() => import('./siparis/index.tsx'), 'TerminVeKar'),
 };
 
 export function MalzemeSayfasi(o: PlanlamaEkranOzellikleri) {

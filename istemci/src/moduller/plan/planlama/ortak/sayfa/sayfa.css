@@ -22,7 +22,7 @@ button.tc-yp-plan { cursor: pointer; }
 .tc-yp-cipler button[aria-pressed='true'] { background: var(--kusak); border-color: transparent; color: var(--parlak); }
 .tc-yp-cipler button[aria-pressed='true'] :is(b, em) { color: inherit; }
 .tc-yp-ara { margin-inline-start: auto; flex: 1 1 200px; max-inline-size: 300px; }
-.tc-yp-gecis { gap: 0; border: 1px solid var(--edge); border-radius: var(--yari-2); overflow: hidden; background: var(--panel); }
+.tc-yp-gecis { flex-wrap: nowrap; gap: 0; border: 1px solid var(--edge); border-radius: var(--yari-2); overflow: hidden; background: var(--panel); }
 .tc-yp-gecis button { display: inline-flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma); padding-inline: var(--b-3); border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--yazi-s); font-weight: 600; cursor: pointer; }
 .tc-yp-gecis button[aria-pressed='true'] { background: color-mix(in srgb, var(--hazard) 14%, transparent); color: var(--ink); }
 
@@ -50,6 +50,7 @@ button.tc-yp-plan { cursor: pointer; }
 @media (max-width: 767px) {
   .tc-yp { padding: var(--b-3) var(--b-3) var(--b-6); }
   .tc-yp-ust h1 { flex: 1 0 60%; }
+  .tc-yp-gecis svg { display: none; }
   .tc-yp-cipler { flex-wrap: nowrap; overflow-x: auto; inline-size: 100%; }
   .tc-yp-cipler button { flex: none; }
   .tc-yp-ara { flex: 1 1 100%; max-inline-size: none; }

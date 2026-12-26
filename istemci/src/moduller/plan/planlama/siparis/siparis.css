@@ -139,6 +139,7 @@ button.tc-pys-h:hover { border-color: var(--ink); }
 .tc-pys-tumsat-ic { display: grid; gap: var(--b-3); min-width: 0; padding-bottom: var(--b-3); }
 
 .tc-pys-kucuk { margin: var(--b-2) 0 0; font-size: var(--yazi-xs); color: var(--muted); }
+.tc-pys-kucuk > .tc-simge { display: inline-block; vertical-align: middle; }
 .tc-pys-not { display: block; font-size: var(--yazi-xs); color: var(--muted); }
 /* modul.stil .pm-ym-dok, .pm-ag-gec: maliyet ve bekleme dökümü, gecikme saati. */
 .tc-pys-dok { display: block; color: var(--muted); font-size: var(--yazi-s); line-height: 1.35; white-space: normal; }

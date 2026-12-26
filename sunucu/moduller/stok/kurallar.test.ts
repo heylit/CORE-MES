@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
+import { emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -10,7 +10,7 @@ import {
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, kapananEmrinIstegiDuserMi, adimMiktarEngeli, istekKarsilamalari,
   adetMiktari, bolunmePayi, eksilenAdet, hurdaDahaCok, hurdaliIhtiyac, hurdayiCevir, birimTopla, birlestirmeEksikDal, birimSayisi, gelenBirimi, oranliGirdi, planPayi, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
-  sevkAdediBinde, sevkKaynaklariSec, fasonaAyir, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
+  sevkAdediBinde, sevkKaynaklariSec, fasonaAyir, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli, emirsizFasonAciklamasi, emirsizFasonHareketiMi, emirsizHurdaAciklamasi, FASONDA_KAYITLI, kayitliFasonEngeli, kaliteDokumu, kaliteyeDagit,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
   sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi, kartFazlaNotu, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir, sepetSatiriSec, fasonRedBolumleri,
@@ -23,6 +23,20 @@ describe('4680: mal kabulün emre ayırma seçimi (saf)', () => {
     assert.deepEqual([...s.onde], [[1, new Set([31])], [2, new Set([33])]]);
     assert.deepEqual([...s.haric], [[1, new Set([32])], [2, new Set([31])]]);
     assert.deepEqual(rezerveSecimi([]), { onde: new Map(), haric: new Map() });
+  });
+});
+
+describe('4731: emirsiz fasonun Depo işleri satırı (saf)', () => {
+  const d = { kalemId: 7, siparisNo: null, malzemeAd: 'ORN parça', birim: null, firmaAd: 'ORN Fason', adet: '2.5', kalan: '1', islem: 'ORN kaplama', donusTarihi: null, gonderildi: '2026-12-23T08:00:00.000Z', acildi: '2026-12-22T08:00:00.000Z' };
+  test('satır siparişsizken kalem numarasını, giden ve kapanan miktarı yazar; gidişi çıkmamışsa eylemi yoktur', () => {
+    const s = emirsizDonusIsi(d);
+    assert.deepEqual([s.no, s.miktar, s.birim, s.aciklama, s.zaman], ['Kalem 7', '1', 'adet', 'ORN kaplama · 2,5 adet gitti, 1,5 kapandı', d.gonderildi]);
+    const b = emirsizDonusIsi({ ...d, gonderildi: null, kalan: '2.5', siparisNo: 'ORN-SIP' });
+    assert.deepEqual([b.no, b.aciklama, b.zaman, b.eylemler], ['ORN-SIP', 'ORN kaplama', d.acildi, []]);
+  });
+  test('kabul olağan mal kabul yetkisi, hurda depo çıkış yetkisi ister; dar fason dönüşü yetkisi yetmez', () => {
+    const e = (...y: string[]) => isEylemleriniSuz(emirsizDonusIsi(d), y).eylemler.map((x) => x.anahtar);
+    assert.deepEqual([e('stok.fason-donus'), e('stok.giris'), e('stok.cikis')], [[], ['kabul-et'], ['fason-hurda']]);
   });
 });
 
@@ -997,6 +1011,25 @@ describe('DEP-55 geri düşme kodları', () => {
     assert.equal(siparisBagiEngeli('diger', null), null);
     assert.equal(siparisBagiEngeli('iade', null), null);
     assert.match(siparisBagiEngeli('diger', 5) ?? '', /yalnız satın alma/);
+    // 4731: firmada bekleyen emirsiz gönderimin dönüşü de siparişsiz yazılır.
+    assert.equal(siparisBagiEngeli('satin_alma', null, false, true), null);
+  });
+  test('4731: fason konumundan kayıtlı gönderimin parçası eksilmez, kayıtsız fazlası eksilir; kaydı olmayan yer serbesttir', () => {
+    assert.equal(kayitliFasonEngeli(15000n, 5000n, 10000n), null);
+    assert.equal(kayitliFasonEngeli(15000n, 5001n, 10000n), FASONDA_KAYITLI);
+    assert.equal(kayitliFasonEngeli(5000n, 9000n, 0n), null, 'kayıt yokken eksiye onay bugünkü gibi kalır');
+  });
+  test('4731: karışık kaliteden dönen miktar en sıkı kaliteden başlar; eldeki yetmezse dağıtılmaz', () => {
+    const l = [{ kaliteDurumu: 'serbest', miktar: '6' }, { kaliteDurumu: 'sartli', miktar: '1.5' }, { kaliteDurumu: 'red', miktar: '2' }, { kaliteDurumu: 'karar_bekliyor', miktar: '1' }] as const;
+    const dagit = (m: bigint) => { const p = kaliteyeDagit(l, m); return p === null ? null : kaliteDokumu(p); };
+    assert.deepEqual([dagit(1000n), dagit(4000n), dagit(10_500n), dagit(10_501n), kaliteyeDagit([], 1n)],
+      ['1 red', '2 red, 1 karar bekliyor, 1 şartlı', '2 red, 1 karar bekliyor, 1.5 şartlı, 6 serbest', null, null]);
+  });
+  test('4731: gönderimin, geri almasının ve firmada hurdanın hareketi tanınır; emirli fason çıkışı ve elle yazılmış not tanınmaz', () => {
+    const mi = (akis: string | null, aciklama: string | null) => emirsizFasonHareketiMi({ akis, aciklama });
+    assert.deepEqual([mi('fason', emirsizFasonAciklamasi(7)), mi('fason', 'Depo çıkışı geri alındı · kalem 7 · emirsiz fason'), mi('fason', emirsizHurdaAciklamasi(7, 'ORN')), mi('fason', 'Firmada hurda geri alındı · kalem 7')], [true, true, true, true]);
+    assert.deepEqual([mi('fason', 'Depo çıkışı · kalem 7'), mi(null, emirsizFasonAciklamasi(7)), mi('fason', null)], [false, false, false]);
+    assert.equal(emirsizHurdaAciklamasi(7, 'x'.repeat(300)).length, 200);
   });
   test('614 1a tek kart: refakat kartında gelen teslim önce alınır, malzeme kapsamdaki istasyondaysa iş açılır, yoksa teslim edilir', () => {
     const kapsam = new Set([7]);
