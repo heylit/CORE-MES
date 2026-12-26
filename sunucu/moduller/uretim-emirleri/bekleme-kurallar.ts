@@ -8,8 +8,9 @@ import { BEKLEME_NEDENI_ADLARI, ELLE_BEKLEME_NEDENLERI, type BeklemeNedeni } fro
 export const NEDEN_KAYNAKLARI: Readonly<Record<BeklemeNedeni, KademeKaynagi | null>> = {
   malzeme: 'uretim-emirleri.bekleme-malzeme', fason: 'uretim-emirleri.bekleme-fason', takim: 'uretim-emirleri.bekleme-takim',
   kalite: 'uretim-emirleri.bekleme-kalite', muhendislik: 'uretim-emirleri.bekleme-muhendislik', teslim: 'uretim-emirleri.bekleme-teslim',
-  // Karar beklemesi bekletme defterinde değildir; kademeli uyarısı yoktur (4943).
-  musteri: null, diger: null, degisiklik: null,
+  // 5041: değişiklik emri kararı da kalite kararıdır; bekletme defterinde değildir, süresi yayından sayılır.
+  degisiklik: 'uretim-emirleri.bekleme-kalite',
+  musteri: null, diger: null,
 };
 export const SUREN_BEKLEME_KAYNAGI = 'uretim-emirleri.bekleme-suruyor' satisfies KademeKaynagi;
 // Aynı neden bu kadar iş günü sürünce yöneticiye çıkar (v4.7 "tekrar ekseni").
@@ -87,8 +88,19 @@ export function beklemeKaydi(emir: { id: number; emirNo: string }, b: SurenBekle
   };
 }
 
+// 5041: değişiklik emri kararı bekleyen emir. Kayıt emir ve değişiklik emridir; numarası bekletme kimliğiyle karışmaz. Yapan, kararı
+// verebilenlerdir; kimse yoksa değişiklik emrini yayınlayan.
+export function kararBeklemeKaydi(
+  emir: { id: number; emirNo: string }, d: { no: string; ad: string; kisiId: number; zaman: string }, gun: (an: string) => string, kararVerenler: readonly number[],
+): BeklemeKaydi {
+  return {
+    kayit: `${String(emir.id)}:degisiklik:${d.no}`, no: emir.emirNo, baslik: `${emir.emirNo} beklemede: ${d.ad}`, yol: `/uretim-emirleri/${String(emir.id)}`,
+    baslangic: gun(d.zaman), baslangicAni: d.zaman, yapanlar: kararVerenler.length > 0 ? [...kararVerenler] : [d.kisiId], yoneticiler: [],
+  };
+}
+
 // Kaynağın kayıtları: neden kaynağı yalnız kendi nedenini, süren bekleme kaynağı beklemeSuruyorNedenleri'ni alır.
 export function kaynagaGirerMi(kaynak: KademeKaynagi, neden: BeklemeNedeni): boolean {
-  if (kaynak === SUREN_BEKLEME_KAYNAGI) return beklemeSuruyorNedenleri().includes(neden);
+  if (kaynak === SUREN_BEKLEME_KAYNAGI) return beklemeSuruyorNedenleri().includes(neden === 'degisiklik' ? 'kalite' : neden);
   return NEDEN_KAYNAKLARI[neden] === kaynak;
 }
