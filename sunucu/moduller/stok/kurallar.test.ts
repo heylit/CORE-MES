@@ -2296,9 +2296,9 @@ describe('4866: hamPaylari', () => {
 });
 
 describe('5283: payindanGidenler', () => {
-  type O = [is: number | null, miktar: bigint, tur?: HamOlayi['tur'] | 'sarf', kalite?: string];
-  const olay = ([is, miktar, tur = miktar < 0n ? 'giden' : 'gelen', kalite = 'serbest']: O): HamOlayi => (
-    { is, miktar, kalite, tur: tur === 'sarf' ? 'giden' : tur, sarf: tur === 'sarf' || tur === 'borc' || tur === 'donen' });
+  type O = [is: number | null, miktar: bigint, tur?: HamOlayi['tur'] | 'sarf', kalite?: string, oteki?: number];
+  const olay = ([is, miktar, tur = miktar < 0n ? 'giden' : 'gelen', kalite = 'serbest', oteki = -1]: O): HamOlayi => (
+    { is, miktar, kalite, oteki: oteki === -1 ? null : oteki, tur: tur === 'sarf' ? 'giden' : tur, sarf: tur === 'sarf' || tur === 'borc' || tur === 'donen' });
   const giden = (olaylar: O[], ihtiyac: [number, bigint | null][] = []) => payindanGidenler(olaylar.map(olay), new Map(ihtiyac)).map((x) => [x.is, x.kalite, x.miktar]);
   // Düzeltilmiş payı kalan işler.
   const kalanlar = (olaylar: O[], ihtiyac: [number, bigint | null][] = []): Record<string, bigint> => {
@@ -2337,6 +2337,20 @@ describe('5283: payindanGidenler', () => {
     assert.deepEqual(kalanlar([[2, 2n], [null, 2n], [2, -4n, 'sarf'], [2, 3n, 'donen']]), { 2: 1n });
     assert.deepEqual(kalanlar([[null, 2n], [2, -2n, 'sarf'], [2, -3n, 'borc'], [2, 4n, 'donen']]), {});
   });
+  test('işin götürdüğünü aynı yerden geri getirmesi iadedir, giderken kimdense onundur; başka yerden getirdiği kendisinindir', () => {
+    const tasi = (is: number | null, m: bigint, oteki: number): O => [is, m, undefined, undefined, oteki];
+    assert.deepEqual(kalanlar([[null, 8n], tasi(2, -8n, 50), tasi(2, 4n, 50)]), {});
+    assert.deepEqual(kalanlar([[null, 8n], tasi(2, -8n, 50), tasi(2, 4n, 60)]), { 2: 4n });
+    assert.deepEqual(kalanlar([[1, 4n], tasi(2, -4n, 50), tasi(2, 4n, 50)]), { 1: 4n });
+    assert.deepEqual(kalanlar([[1, 4n], tasi(2, -4n, 50), tasi(2, 6n, 50)]), { 1: 4n, 2: 2n });
+    assert.deepEqual(kalanlar([[1, 4n], tasi(null, -4n, 50), tasi(null, 4n, 50)]), {});
+  });
+  test('depoda sahibin payı gidenle gider ama götüren bağışlanmaz: alıp fazlasını bıraktığı depo malıdır', () => {
+    const duzelt = (olaylar: O[]) => payindanGidenler(olaylar.map(olay), new Map(), true).map((x) => [x.is, x.miktar]);
+    assert.deepEqual(duzelt([[null, 9n], [2, -8n], [2, 4n]]), []);
+    assert.deepEqual(duzelt([[1, 4n], [null, -4n], [3, 3n]]), [[1, -4n]]);
+    assert.deepEqual(duzelt([[1, 4n], [2, -4n]]), [[1, -4n]]);
+  });
   test('istasyon sayımında eksik çıkan sonra fazla çıkarsa önceki sahibine döner; eksik çıkmamışsa ortaktır', () => {
     assert.deepEqual(kalanlar([[1, 4n], [null, -3n, 'eksik'], [null, 3n, 'fazla']]), { 1: 4n });
     assert.deepEqual(kalanlar([[1, 4n], [null, -3n, 'eksik'], [3, 3n], [null, 5n, 'fazla']]), { 1: 4n, 3: 3n });
@@ -2353,9 +2367,9 @@ describe('5283: payindanGidenler', () => {
       for (let i = 0; i < 25; i += 1) {
         const [is, m, ne] = [[null, 1, 2, 3][sayi(4)]!, BigInt(1 + sayi(6)), sayi(4)];
         const [cikan, donebilen] = [m < duran ? m : duran, is === null ? eksik : harcanan.get(is) ?? 0n];
-        if (ne < 2) olaylar.push([is, m]);
+        if (ne < 2) olaylar.push([is, m, 'gelen', 'serbest', sayi(2)]);
         else if (ne === 2 && donebilen > 0n) olaylar.push([is, m < donebilen ? m : donebilen, is === null ? 'fazla' : 'donen']);
-        else if (cikan > 0n) olaylar.push([is, -cikan, sayi(2) === 0 ? 'giden' : is === null ? 'eksik' : 'sarf']);
+        else if (cikan > 0n) olaylar.push(sayi(2) === 0 ? [is, -cikan, 'giden', 'serbest', sayi(2)] : [is, -cikan, is === null ? 'eksik' : 'sarf']);
         else continue;
         const [, x, tur] = olaylar.at(-1)!;
         duran += x;
