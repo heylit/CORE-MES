@@ -4,9 +4,14 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { saatiSabitle } from '../test-saati.ts';
 import { MALIYETSIZ, YONETICI, ac, sunucuKur } from '../test-ortak.tsx';
 import { emir } from '../satis/test-veri.ts';
+import type * as kokpitteModulu from '../kokpitte.ts';
+import { kokpitteGoster } from '../kokpitte.ts';
 import { PLANLAMA_ANAHTARI } from '../veri.ts';
 import { calismaDegeri, calismaKur } from './test-veri.ts';
 
+// Kokpit'e hangi emrin seçili gittiği gerçek işlevi saran casusla okunur.
+vi.mock('../kokpitte.ts', async (gercek) => { const m = await gercek<typeof kokpitteModulu>(); return { ...m, kokpitteGoster: vi.fn(m.kokpitteGoster) }; });
+const verilenEmir = () => vi.mocked(kokpitteGoster).mock.calls.at(-1)?.[1];
 const BEKLE = { timeout: 10000 };
 type Ayar = NonNullable<Parameters<typeof calismaDegeri>[0]>;
 function kur(kisi: Kullanici = YONETICI, x: Ayar = {}, yazabilir = true): { D?: unknown; ekMesai?: unknown }[] {
@@ -23,7 +28,7 @@ const sec = (grup: string, ad: string): void => { fireEvent.click(within(screen.
 const menu = (ad: string): void => { fireEvent.click(screen.getByRole('button', { name: 'Diğer işlemler' })); fireEvent.click(screen.getByRole('menuitem', { name: ad })); };
 
 saatiSabitle(() => calismaKur());
-beforeAll(async () => { await import('./index.tsx'); await import('./araclar.tsx'); await import('../ufuk/YillikPlan.tsx'); }, 60000);
+beforeAll(async () => { await import('./Kapasite.tsx'); await import('./araclar.tsx'); await import('../ufuk/YillikPlan.tsx'); }, 60000);
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Kapasite', () => {
@@ -42,7 +47,7 @@ describe('Kapasite', () => {
     kur(); ac('/plan/kapasite'); await izgara(); fireEvent.click(hucre(/^ORN-T1, 20\.10 Sal/));
     const p = within(screen.getByRole('dialog', { name: 'ORN-T1, 20.10 Sal' }));
     expect(p.getByText('%50 dolu')).toBeTruthy(); expect(p.getByText('Günün işleri (1)')).toBeTruthy();
-    fireEvent.click(p.getByRole('button', { name: 'ORN-S1' })); await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan'); }, BEKLE);
+    fireEvent.click(p.getByRole('button', { name: 'ORN-S1' })); expect(verilenEmir()).toBe('S1'); await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan'); }, BEKLE);
   }, 20000);
 
   it('kapalı günde ek mesai açılır ve kaldırılır: yalnız ek mesai yazılır', async () => {
@@ -92,8 +97,10 @@ describe('Kapasite', () => {
   it('8 hafta: plana alınmamış siparişi söyler, uzun dönem yükü açar', async () => {
     kur(); ac('/plan/kapasite?sure=hafta'); await izgara('8 haftalık doluluk'); expect(hucre(/^ORN-T1, 19\.10 haftası: yüzde 30 dolu/)).toBeTruthy();
     expect(screen.getByText(/^1 sipariş plana alınmadı/)).toBeTruthy(); fireEvent.click(screen.getByRole('button', { name: 'Uzun dönem yükü aç' }));
-    await screen.findByRole('dialog', { name: 'Uzun dönem yük' }, BEKLE); expect(screen.getByText(/kapasite çalışma saatinin %85'idir/)).toBeTruthy();
+    await screen.findByRole('dialog', { name: 'Uzun dönem yük' }, BEKLE); expect(screen.getByText(/kapasite = çalışma saati × %85/)).toBeTruthy();
     const p = within(await screen.findByRole('dialog', { name: 'Uzun dönem yük' }, BEKLE)); expect(p.getByRole('heading', { name: 'Yük haritası' })).toBeTruthy();
+    // Grup satırı Kapasite'nin grup görünümüyle aynı sayar: kişi tezgâh sayılmaz.
+    expect(p.getByRole('rowheader', { name: /^torna/ }).textContent).toMatch(/\d+ tezgâh, 1 kişi$/);
   }, 20000);
 
   it('8 haftada grup yüzdesinin neye bölündüğü yazar; hücrede ek mesai açılmaz; süre değişince ayrıntı kapanır', async () => {
@@ -103,12 +110,17 @@ describe('Kapasite', () => {
     sec('Süre', '14 gün'); expect(screen.queryByRole('dialog')).toBeNull();
   }, 20000);
 
+  it('planın uzanmadığı hafta yüzde 0 yazmaz, nedenini söyler', async () => {
+    kur(YONETICI, { ufukGun: 28 }); ac('/plan/kapasite?sure=hafta'); await izgara('8 haftalık doluluk');
+    expect(hucre(/^ORN-T1, 09\.11 haftası: yüzde 0 dolu/).textContent).toBe('%0'); expect(hucre(/^ORN-T1, 16\.11 haftası: plan bu tarihe uzanmıyor/).textContent).toBe('');
+  }, 20000);
+
   it('Yıl: yıllık plan gömülüdür, süzgeç satırı ve kaynak seçimi yoktur', async () => {
     kur(); ac('/plan/kapasite?sure=yil'); expect((await screen.findAllByRole('heading', { name: 'Yıllık plan' }, BEKLE)).length).toBeGreaterThan(0);
     expect(screen.queryByRole('group', { name: 'Süzgeç' })).toBeNull(); expect(screen.queryByRole('searchbox')).toBeNull(); expect(screen.queryByRole('group', { name: 'Neyin doluluğu' })).toBeNull();
   }, 20000);
 
-  it('menü: ek mesailer penceresinden ileri güne mesai eklenir; kurallar, malzeme ihtiyacı ve eski ekranlar açılır', async () => {
+  it('menü: ek mesailer penceresinden ileri güne mesai eklenir; kurallar ve malzeme ihtiyacı açılır', async () => {
     const g = kur(); ac('/plan/kapasite'); await izgara(); menu('Ek mesailer'); let p = within(await screen.findByRole('dialog', { name: 'Ek mesailer' }, BEKLE));
     fireEvent.click(p.getByRole('button', { name: 'Ek mesai ekle' })); expect(p.getByRole('alert').textContent).toBe('Tezgâh seçin.');
     // Tezgâhın o gün zaten çalıştığı vardiya reddedilir, yazma gitmez.
@@ -123,7 +135,6 @@ describe('Kapasite', () => {
     fireEvent.click(p.getAllByRole('button', { name: 'Kapat' })[0]!);
     menu('Uzun dönem malzeme ihtiyacı'); p = within(await screen.findByRole('dialog', { name: 'Uzun dönem malzeme ihtiyacı' }, BEKLE)); expect(p.getByText('Ufukta malzeme ihtiyacı yok.')).toBeTruthy();
     fireEvent.click(p.getAllByRole('button', { name: 'Kapat' })[0]!);
-    menu('Eski görünüm: Ek mesai'); fireEvent.click(await screen.findByRole('link', { name: 'Yeni Kapasite sayfasına dön' }, BEKLE)); await izgara();
   }, 30000);
 
   it('ek mesai konusu yoksa işler üstte yazar; açıklama ek mesaiyi yalnız yazabilene söyler; Kişi\'ye geçince ek mesai süzgeci düşer', async () => {
@@ -134,6 +145,12 @@ describe('Kapasite', () => {
     cleanup(); vi.unstubAllGlobals();
     kur(MALIYETSIZ, { vardiyaTek: true }, false); ac('/plan/kapasite'); await izgara(); expect(screen.queryByText(/basınca ek mesai/)).toBeNull();
     fireEvent.click(hucre(/^ORN-T2, 20\.10 Sal/)); expect(basliklar()).toEqual(['Günün işleri (1)', 'Ek mesai']);
+  }, 20000);
+
+  it('mesai kurallarını (ücret) yalnız maliyet gören görür; kişi sayacı herkese açıktır', async () => {
+    kur(MALIYETSIZ); ac('/plan/kapasite'); await izgara(); menu('Mesai kuralları ve kişi sayacı');
+    const p = within(await screen.findByRole('dialog', { name: 'Mesai kuralları ve kişi sayacı' }, BEKLE));
+    expect(p.getByRole('heading', { name: 'Fazla mesai sayacı' })).toBeTruthy(); expect(p.queryByRole('heading', { name: 'Mesai kuralları' })).toBeNull(); expect(p.queryByText(/TL/)).toBeNull();
   }, 20000);
 
   it('plan yoksa ne olacağını söyler ve Kokpit\'e götürür', async () => {

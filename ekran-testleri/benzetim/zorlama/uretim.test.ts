@@ -12,6 +12,12 @@ import { kopyaVtAc } from './kopya.ts';
 import { durumOzeti, ozetFarki } from './ozet.ts';
 import type { KIPLER} from './sinir-degerler.ts';
 import { disarida, govdeKur } from './sinir-degerler.ts';
+import { ALIS_ISLEMLERI } from './alis-islemleri.ts';
+import { alisDizisiIslemleri } from './alis-dunyasi.ts';
+import { FINANS_ISLEMLERI, oncekiAy } from './finans-islemleri.ts';
+import { finansDizisiIslemleri } from './finans-dunyasi.ts';
+import { PLAN_ISLEMLERI } from './plan-islemleri.ts';
+import { planDizisiIslemleri } from './plan-dunyasi.ts';
 import { sevkDizisiIslemleri } from './sevk-dunyasi.ts';
 import { SEVK_ISLEMLERI } from './sevk-islemleri.ts';
 import { denemeler, sinavTohumlari } from './sinav.ts';
@@ -32,7 +38,7 @@ const durum = (): Durum => ({
   bakiyeler: [{ malzemeId: 1, tur: 'hammadde', konumId: 5, konumTur: 'istasyon', istasyonId: 10, partiId: 7, statuId: 100, kalite: 'serbest', miktar: 10, yolda: 0, sahipler: [{ emirId: 1, miktar: 10 }], borclular: [] }],
   konumlar: [{ id: 5, tur: 'istasyon', istasyonId: 10 }, { id: 6, tur: 'istasyon', istasyonId: 20 }],
   yoldakiler: [], teslimAlinanlar: [], hatalilar: [], hareketler: [], sayimlar: [], sayimFarklari: [], rezerveler: [], statuler: [{ id: 100, opNo: 10 }], kartlar: [], bekleyenler: [], sevkler: [],
-  fasonGidisleri: [], fasonKontrolleri: [], satisSatirlari: [], noktaId: null, fasoncular: [3], hammaddeNo: 1, mamulNo: 2,
+  fasonGidisleri: [], fasonKontrolleri: [], satisSatirlari: [], alisSatirlari: [], alisOnerileri: [], gelenMallar: [], planIsleri: [], plansizIsler: [], tezgahlar: [], taslaklar: [], finans: null, noktaId: null, fasoncular: [3], hammaddeNo: 1, mamulNo: 2,
 });
 function diziUret(tohum: number, n: number): string {
   const u = ureticiAc(tohum);
@@ -111,7 +117,7 @@ describe('Zorlama üreticisi', () => {
   test('işlemlerin ve gövdelerin ucu bugünkü yazma uçları arasındadır', async () => {
     const uclar = new Set((await yazmaUclari(KOK)).map((u) => `${u.yontem} ${u.yol}`));
     assert.ok(uclar.size > 1000, `yalnız ${String(uclar.size)} uç bulundu`);
-    assert.deepEqual([...ISLEMLER, ...SEVK_ISLEMLERI].map((i) => i.uc).filter((u) => !uclar.has(u)), []);
+    assert.deepEqual([...ISLEMLER, ...SEVK_ISLEMLERI, ...ALIS_ISLEMLERI, ...PLAN_ISLEMLERI, ...FINANS_ISLEMLERI].map((i) => i.uc).filter((u) => !uclar.has(u)), []);
   });
 });
 
@@ -182,8 +188,8 @@ describe('Sevk dizileri', () => {
     }
     assert.throws(() => adimIstegi(b, { islem: 'plana-al', secim: [0, 0, 0, 0] }, ISLEMLER), /listesinde yok/);
   });
-  test('sevk ve üretim listelerinde aynı ad iki kez geçmez', () => {
-    const adlar = [...ISLEMLER, ...SEVK_ISLEMLERI].map((i) => i.ad);
+  test('üretim, sevk, alış, plan ve finans listelerinde aynı ad iki kez geçmez', () => {
+    const adlar = [...ISLEMLER, ...SEVK_ISLEMLERI, ...ALIS_ISLEMLERI, ...PLAN_ISLEMLERI, ...FINANS_ISLEMLERI].map((i) => i.ad);
     assert.equal(new Set(adlar).size, adlar.length);
   });
   test('onay isteyen sevk, kişinin gördüğü fazlayı onaylar; her dört kişiden biri vazgeçer', () => {
@@ -194,10 +200,78 @@ describe('Sevk dizileri', () => {
   });
 });
 
+describe('Alış dizileri', () => {
+  const gelen = (id: number, siparisSatirId: number | null, gkk: 'bekliyor' | 'karar' | null) => ({ id, belgeId: 7, siparisSatirId, tedarikciPartiNo: `tp-${String(id)}`, miktar: 25, gkk });
+  const alista = (): Durum => ({
+    ...durum(), hammaddeNo: 1,
+    alisSatirlari: [{ id: 5, talepId: 't', teklifId: 'f', kalemId: 'k', surum: 2, miktar: 50, gelen: 25, birimFiyat: '3', vadeGun: 30 }],
+    gelenMallar: [gelen(1, 5, 'bekliyor'), gelen(2, 5, 'karar'), gelen(3, null, 'karar')],
+  });
+  const istek = (ad: string, s: number[]) => ALIS_ISLEMLERI.find((x) => x.ad === ad)?.istek({ d: alista(), kimlik: (x) => x, bugun: '2026-12-23' }, s);
+  test('bu dizilerde hiçbir denetçi kuralı susmaz', () => {
+    assert.ok(alisDizisiIslemleri().every((i) => i.susturur === undefined));
+  });
+  test('kontrol bekleyen ve karar bekleyen mal ayrı işlemdedir; siparişsiz malın reddinde yenisi sorulmaz', () => {
+    assert.equal(istek('giris-kontrolu', [2, 0, 1, 0])?.yol, '/api/kalite-merkezi/giris/1/gkk');
+    assert.deepEqual([0, 1].map((n) => istek('giris-karari', [n, 0, 0, 0])).map((x) => [x?.yol, (x?.govde as Record<string, unknown>)['yenisiBeklenir']]),
+      [['/api/kalite-merkezi/giris/2/karar', true], ['/api/kalite-merkezi/giris/3/karar', undefined]]);
+  });
+  test('düzeltme belgenin bütün satırlarını taşır, yalnız seçilenin miktarı değişir', () => {
+    const g = istek('kabulu-duzelt', [1, 1, 0, 0])?.govde as { satirlar: { miktar: string }[] };
+    assert.deepEqual(g.satirlar.map((x) => x.miktar), ['25', '12.5', '25']);
+  });
+});
+
+describe('Plan dizileri', () => {
+  const is = (isEmriId: number, makineId: number, saat: number) => ({ isEmriId, emirNo: `E${String(isEmriId)}`, opNo: 10, istasyonId: 4, makineId, kilitli: false, baslangic: new Date(Date.now() + saat * 3_600_000).toISOString() }); // saat-serbest: işlem de başlangıcı şu ana göre süzer, beklenti aynı ana görelidir
+  const planda = (): Durum => ({ ...durum(), planIsleri: [is(1, 7, -1), is(2, 7, 5), is(3, 8, 6)], tezgahlar: [{ id: 7, istasyonId: 4 }, { id: 8, istasyonId: 4 }, { id: 9, istasyonId: 5 }], taslaklar: [{ id: 21, surum: 3, durum: 'acik' }] });
+  const istek = (ad: string, s: number[]) => PLAN_ISLEMLERI.find((x) => x.ad === ad)?.istek({ d: planda(), kimlik: (x) => x, bugun: '2026-12-23' }, s);
+  const govde = (ad: string, s: number[]) => istek(ad, s)?.govde as Record<string, unknown>;
+  test('bu dizilerde hiçbir denetçi kuralı susmaz', () => {
+    assert.ok(planDizisiIslemleri().every((i) => i.susturur === undefined));
+  });
+  test('taşınan iş yalnız kendi istasyonunun tezgâhına gider; tek sayılı seçimde oradaki işin tam üstüne konur', () => {
+    assert.equal(istek('plan-tasi', [2, 0, 1, 1])?.yol, '/api/plan/is-emirleri/3/tasi');
+    const g = govde('plan-tasi', [2, 2, 1, 1]);
+    assert.deepEqual([g['kaynak'], g['taslak']], [{ tur: 'makine', id: 7 }, { id: 21, surum: 3 }]);
+    assert.ok(Math.abs(Date.parse(String(g['baslangic'])) - Date.now() - 5 * 3_600_000) < 60_000, 'geçmişteki 1. iş değil, 2. iş');
+    assert.equal(govde('plan-tasi', [2, 2, 1, 0])['taslak'], null);
+  });
+  test('kuyruk yazılırken tezgâhtaki işler birlikte gider, dörtte birinde anılmaz', () => {
+    const isler = (n: number) => (govde('plan-kuyruk-yaz', [2, 0, n, 1])['kuyruklar'] as { isler: { emirNo: string }[] }[])[0]?.isler.map((x) => x.emirNo);
+    assert.deepEqual([isler(0), isler(4), isler(20)], [['E3'], ['E3', 'E1', 'E2'], ['E1', 'E2', 'E3']]);
+  });
+});
+
+describe('Finans dizileri', () => {
+  const parada = (): Durum => ({ ...durum(), finans: {
+    firmaId: 5, kilitliAylar: [], hesaplar: [{ id: 1, tur: 'kasa', bakiye: 5000 }, { id: 2, tur: 'banka', bakiye: 60_000 }],
+    belgeler: [{ id: 11, surum: 1, yon: 'gelir', tarih: '2026-12-23', kalan: 1200, durum: 'acik' }, { id: 12, surum: 1, yon: 'gider', tarih: '2026-12-23', kalan: 0, durum: 'kapandi' }, { id: 13, surum: 1, yon: 'gider', tarih: '2026-11-11', kalan: 300.01, durum: 'acik' }],
+    odemeler: [], dagitimlar: [{ id: 71 }], mahsuplar: [], virmanlar: [], onaylar: [{ id: 91, surum: 1, durum: 'bekliyor' }],
+    cekler: [{ id: 81, surum: 2, yon: 'verilen', durum: 'bekliyor', tutar: 100 }, { id: 82, surum: 3, yon: 'alinan', durum: 'portfoy', tutar: 200 }],
+  } });
+  const istek = (ad: string, s: number[], d = parada()) => FINANS_ISLEMLERI.find((x) => x.ad === ad)?.istek({ d, kimlik: (x) => x, bugun: '2026-12-23' }, s) ?? null;
+  test('bu dizilerde hiçbir denetçi kuralı susmaz; para fabrikası dışında işlem çıkmaz', () => {
+    assert.ok(finansDizisiIslemleri().every((i) => i.susturur === undefined));
+    assert.ok(FINANS_ISLEMLERI.every((i) => i.istek({ d: durum(), kimlik: (x) => x, bugun: '2026-12-23' }, [1, 1, 1, 1]) === null));
+  });
+  test('ödeme kapanmamış belgeye, yönüne uygun yazılır; geçen ay yıl başında da doğrudur', () => {
+    const g = istek('odeme-yaz', [3, 1, 0, 0])?.govde as Record<string, unknown>;
+    assert.deepEqual([g['yon'], g['yontem'], g['tutar'], g['tarih'], g['dagitimlar']], ['gider', 'banka', 300.01, '2026-11-20', [{ belgeId: 13, belgeTutari: 300.01 }]]);
+    assert.equal(oncekiAy('2027-01-31'), '2026-12');
+  });
+  test('çek komutu durumu uyan çeke gider, onda birinde uymayana da; onayı müdür verir', () => {
+    assert.equal(istek('cek-ciro', [0, 0, 1, 1])?.yol, '/api/finans/cekler/82/ciro');
+    assert.equal(istek('cek-ciro', [0, 0, 1, 10])?.yol, '/api/finans/cekler/81/ciro');
+    assert.equal(istek('onay-ver', [0, 0, 0, 0])?.hesap, 'ornek.mudur');
+    assert.equal(istek('onayi-uygula', [0, 0, 0, 0]), null);
+  });
+});
+
 describe('Denetçinin sınavı', () => {
-  test('22 bozmanın yeri bugünkü kodda durur ve metni değiştirir', () => {
-    assert.equal(BOZMALAR.length, 22);
-    assert.equal(new Set(BOZMALAR.map((b) => b.no)).size, 22);
+  test('31 bozmanın yeri bugünkü kodda durur ve metni değiştirir', () => {
+    assert.equal(BOZMALAR.length, 31);
+    assert.equal(new Set(BOZMALAR.map((b) => b.no)).size, 31);
     const eskimis = BOZMALAR.filter((b) => {
       const dosya = `${KOK}${b.dosya}`;
       const asil = existsSync(dosya) ? readFileSync(dosya, 'utf8') : '';

@@ -28,32 +28,29 @@ function surumKur(cevap: PlanSurumCevabi): void {
     adres.replace(/^\/api/, '') === '/plan/surum' ? new Response(JSON.stringify(cevap), { status: 200 }) : ortak(adres, istek))));
 }
 
-const canliSatiri = () => document.querySelector('[data-canli="eski"]');
-
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('PlanlamaYeni canlı plan bayat işareti', () => {
-  it('bayat cevapta şeridin ikinci satırı eskidiğini söyler ve olayları açar', async () => {
+  it('bayat cevapta sayfanın plan durumu eskidiğini söyler ve olayları açar', async () => {
     sunucuKur(YONETICI, [PLANLI]);
     surumKur(BAYAT);
-    ac('/plan/siparisler?eski=sevkiyat');
-    expect(await screen.findByText(/Canlı plan son canlıya almadan sonra eskidi/, {}, { timeout: 10000 })).toBeTruthy();
-    expect(document.querySelector('.tc-py-ds')?.getAttribute('data-durum')).toBe('eski');
-    fireEvent.click(screen.getByRole('button', { name: 'Olaylar' }));
+    ac('/plan/siparisler');
+    fireEvent.click(await screen.findByRole('button', { name: 'Canlı plan eskidi' }, { timeout: 10000 }));
+    expect(screen.getByText(/Canlı plan son canlıya almadan sonra eskidi/)).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Canlı planı eskiten olaylar' }).querySelectorAll('li').length).toBe(3);
   }, 20000);
 
-  it('alan yoksa ya da bayat değilse ikinci satır çıkmaz', async () => {
+  it('alan yoksa ya da bayat değilse plan güncel yazar', async () => {
     sunucuKur(YONETICI, [PLANLI]);
-    ac('/plan/siparisler?eski=sevkiyat');
-    await screen.findByRole('region', { name: 'Değişiklik akışı' }, { timeout: 10000 });
-    expect(canliSatiri()).toBeNull();
+    ac('/plan/siparisler');
+    expect(await screen.findByText('Plan güncel', {}, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByText(/Canlı plan/)).toBeNull();
     cleanup(); vi.unstubAllGlobals();
     sunucuKur(YONETICI, [PLANLI]);
     surumKur({ ...BAYAT, bayat: { ...BAYAT.bayat!, bayat: false, sayilar: { 'emir-bitti': 0, 'fason-donusu': 0, durus: 0, 'rota-degisti': 0, 'adim-bitti': 0, 'emir-iptal': 0, 'satin-alma-termini': 0, 'fason-termini': 0, 'vardiya-duzeni': 0 }, olaylar: [] } });
-    ac('/plan/siparisler?eski=sevkiyat');
-    await screen.findByRole('region', { name: 'Değişiklik akışı' }, { timeout: 10000 });
-    expect(canliSatiri()).toBeNull();
+    ac('/plan/siparisler');
+    expect(await screen.findByText('Plan güncel', {}, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByText(/Canlı plan/)).toBeNull();
   }, 20000);
 
   // 3317-1b: Motor'da ayrı satır çizilmez; bekleyenler ve eskiten olaylar plan şeridindeki listededir.
@@ -63,7 +60,6 @@ describe('PlanlamaYeni canlı plan bayat işareti', () => {
     ac('/plan/plan');
     const ozet = await vi.waitFor(() => { const x = document.querySelector('[data-degisiklik-ozeti]'); expect(x?.textContent ?? '').toMatch(/2 saha/); return x as HTMLElement; }, { timeout: 10000 });
     expect(ozet.closest('[role="toolbar"]')?.getAttribute('aria-label')).toBe('Plan çubuğu');
-    expect(screen.queryByRole('region', { name: 'Değişiklik akışı' })).toBeNull();
-    expect(canliSatiri()).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Planı eskiten değişiklikler' })).toBeNull();
   }, 20000);
 });

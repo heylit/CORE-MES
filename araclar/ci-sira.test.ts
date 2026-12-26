@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ciSiraAdimlari, parcaninAdimlari, parcaOku, SIRA_DOSYA_SINIRI, yalnizIstemciMi } from './ci-sira.ts';
+import { ESLIK_TABLOSU } from './teslim-eslik.ts';
 
 const bul = (desen: string): string[] => (desen.startsWith('sunucu/moduller/stok/') ? ['sunucu/moduller/stok/a.test.ts', 'sunucu/moduller/stok/b.test.ts', 'sunucu/moduller/stok/c.test.ts'] : []);
 
@@ -61,6 +62,26 @@ test('parcaninAdimlari: iki parçanın birleşimi bütün Node dosyalarıdır, h
 test('parcaninAdimlari: Node dosyaları adımlar arasında sayılır, tek dosyalı adımlar aynı makinede toplanmaz', () => {
   const adimlar = ['a', 'b', 'c', 'd'].map((d) => ({ ad: d, cagrilar: [['node', '--test', d]] }));
   assert.deepEqual(['1/2', '2/2'].map((p) => parcaninAdimlari(adimlar, parcaOku(p)).map((a) => a.ad)), [['a · parça 1/2', 'c · parça 1/2'], ['b · parça 2/2', 'd · parça 2/2']]);
+});
+
+test('parcaninAdimlari (5243): boş parçayı geçiremeyen vitest çağrısı bölünmez, ilk parçada bir kez koşar; Node sayacı kaymaz', () => {
+  const tek = ['vitest', 'run', 'a.test.ts'];
+  const grup = ['vitest', 'run', '--passWithNoTests', 'src/moduller/stok/'];
+  const adimlar = [{ ad: 'n1', cagrilar: [['node', '--test', 'x']] }, { ad: 'tek', cagrilar: [tek] }, { ad: 'grup', cagrilar: [grup] }, { ad: 'n2', cagrilar: [['node', '--test', 'y']] }];
+  const [ilk, ikinci] = ['1/2', '2/2'].map((p) => parcaninAdimlari(adimlar, parcaOku(p)));
+  assert.deepEqual(ilk?.map((a) => a.cagrilar), [[['node', '--test', 'x']], [tek], [[...grup, '--shard=1/2']]]);
+  assert.deepEqual(ikinci?.map((a) => a.cagrilar), [[[...grup, '--shard=2/2']], [['node', '--test', 'y']]]);
+});
+
+test('parcaninAdimlari (5243): eşlik tablosundaki her vitest satırı iki parçanın yalnız birinde, bölünmeden koşar', () => {
+  const vitest = ESLIK_TABLOSU.filter((e) => e.argv.includes('vitest'));
+  assert.ok(vitest.length > 0);
+  for (const e of vitest) {
+    const tam = ciSiraAdimlari([e.ornek.yol], () => true, 7, () => []);
+    const cagrilar = ['1/2', '2/2'].map((p) => parcaninAdimlari(tam, parcaOku(p)).flatMap((a) => a.cagrilar).filter((c) => c.includes(e.argv.at(-1) ?? '')));
+    assert.deepEqual(cagrilar.map((c) => c.length), [1, 0], e.hedef);
+    assert.ok(!cagrilar.flat(2).some((x) => x.startsWith('--shard')), e.hedef);
+  }
 });
 
 test('parcaOku: bölmesiz çağrı bütün adımları koşar; bozuk parça hata verir', () => {

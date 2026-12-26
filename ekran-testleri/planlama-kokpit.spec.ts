@@ -1937,7 +1937,7 @@ test('Planlama ayarları 3561: çalışma açıkken Kontrol, Zaman çubuğu, Kı
   await cek('zaman-cubuk');
   const gec = async (adi: RegExp, bolum: string): Promise<void> => {
     const liste = page.getByRole('navigation', { name: 'Ayarlar ve raporlar', exact: true });
-    if (!(await liste.isVisible())) await page.getByRole('link', { name: 'Bütün ayarlar' }).click();
+    if (!(await liste.isVisible())) await page.getByRole('link', { name: 'Listeye dön' }).click();
     await liste.getByRole('link', { name: adi }).click();
     await expect(page).toHaveURL(new RegExp(`yer=${bolum}$`));
   };

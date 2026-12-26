@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
-// Planlama TS ekranı, P5 (Yıllık plan, Ufuk). Örnek veride planlama çalışması ya da çözülmüş plan olmayabilir; ekran o durumda "yok" der.
+// Planlama TS ekranı, P5 (Yıllık plan). Örnek veride planlama çalışması ya da çözülmüş plan olmayabilir; ekran o durumda "yok" der.
 // Ölçüt: görünüm açılır, sayfa yatay taşmaz, açılış yazma yapmaz ve hata vermez (her genişlikte: 360, 768, 1280).
 test.use({ hesap: 'ornek.yonetici' });
 
@@ -21,7 +21,7 @@ const SENTETIK = {
   },
 };
 
-test.describe('P5 yıllık plan ve ufuk', () => {
+test.describe('P5 yıllık plan', () => {
   test('yıllık plan bugünkü ısı haritası düzeninde açılır; sayfa taşmaz, açılış yazmaz', async ({ page, ac, ag }) => {
     await ac('/plan/kapasite?sure=yil');
     const gorunum = page.locator('[data-gorunum="kapasite"]');
@@ -62,22 +62,6 @@ test.describe('P5 yıllık plan ve ufuk', () => {
     await expect(gorunum.getByRole('heading', { name: 'Varsayımlar' })).toBeVisible();
     expect(await tasma(page)).toBeLessThanOrEqual(0);
     expect(ag.yazmalar.every((y) => y === 'POST /api/plan/yillik-plan/coz')).toBe(true);
-    expect(ag.hatalar).toEqual([]);
-  });
-
-  test('ufuk açılır; plan varsa yük ızgarası ve malzeme görünümü, yoksa "önce plan" der; sayfa taşmaz', async ({ page, ac, ag }) => {
-    await ac('/plan/kapasite?eski=ufuk');
-    const gorunum = page.locator('[data-gorunum="ufuk"]');
-    await expect(gorunum).toBeVisible();
-    const secim = gorunum.getByRole('group', { name: 'Görünüm' });
-    const yok = gorunum.getByText(/Önce plan kurulmalı|Planlama çalışması yok|başlangıç günü okunamadı/);
-    await expect(secim.or(yok).first()).toBeVisible();
-    if (await secim.isVisible()) {
-      await secim.getByRole('button', { name: 'Malzeme' }).click();
-      await expect(secim.getByRole('button', { name: 'Malzeme' })).toHaveAttribute('aria-pressed', 'true');
-    }
-    expect(await tasma(page)).toBeLessThanOrEqual(0);
-    expect(ag.yazmalar).toEqual([]);
     expect(ag.hatalar).toEqual([]);
   });
 });

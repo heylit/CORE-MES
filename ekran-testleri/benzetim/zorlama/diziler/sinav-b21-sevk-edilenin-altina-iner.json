@@ -1,5 +1,5 @@
 {
-  "tohum": 486311, "surum": "e1c3a2e2a", "kart": null, "sinar": "B21", "kural": "K8", "yer": "sipariş adedi ile sevk edilen", "bitir": false, "sevk": true,
+  "tohum": 486311, "surum": "e1c3a2e2a", "kart": null, "sinar": "B21", "kural": "K8", "yer": "sipariş adedi ile sevk edilen", "bitir": false, "dunya": "sevk",
   "dizi": [
     {"islem":"plana-al","secim":[0,0,0,0]},
     {"islem":"sevk-et","secim":[0,0,0,0]},

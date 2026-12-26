@@ -6,7 +6,7 @@ const YERLER = [
   ['eksik', 'Eksik veriler'], ['denetim', 'Veri hataları'], ['saglik', 'Plan ne kadar tuttu'], ['analiz', 'Planlama analizi'],
   ['zaman', 'Yön ve zaman'], ['tampon', 'Tampon'], ['kisit', 'Uyulacak kurallar'], ['oncelik', 'Öncelik ve bedel'], ['fason', 'Fason süreleri'], ['motor', 'Motor'], ['sistem', 'Sistem'],
   ['kontrol', 'Bütün plan ayarları'], ['tezgahlar', 'Tezgâhlar'], ['rotalar', 'Ürün ve rota'], ['takvim', 'Takvim ve duruşlar'], ['personel', 'Personel'], ['malzeme', 'Malzeme'],
-  ['aparat', 'Fasoncu ve aparat'], ['matris', 'Ayar süreleri'], ['katalog', 'Kısıt listesi'], ['maliyet', 'Birim maliyetler'], ['plan-maliyeti', 'Planın maliyeti'], ['gider', 'Genel gider'],
+  ['aparat', 'Fasoncu ve aparat'], ['matris', 'Tezgâh ayar süreleri'], ['katalog', 'Kural açıklamaları'], ['maliyet', 'Birim maliyetler'], ['plan-maliyeti', 'Planın maliyeti'], ['gider', 'Genel gider'],
   ['defter', 'Kararlar'], ['iz', 'Kim ne değiştirdi'],
 ] as const;
 
@@ -25,7 +25,7 @@ test.describe('yönetici', () => {
     await expect(liste.getByRole('link')).toHaveText([/^Genel gider/]);
     await liste.getByRole('searchbox', { name: 'Ayar ya da rapor ara' }).fill('');
     for (const [yer, ad] of YERLER) {
-      if (!(await liste.isVisible())) await page.getByRole('link', { name: 'Bütün ayarlar' }).click();
+      if (!(await liste.isVisible())) await page.getByRole('link', { name: 'Listeye dön' }).click();
       await liste.locator(`a[href="/plan/ayarlar?yer=${yer}"]`).click();
       await expect(page).toHaveURL(new RegExp(`yer=${yer}$`));
       const ic = page.locator(`[data-yer="${yer}"]`);

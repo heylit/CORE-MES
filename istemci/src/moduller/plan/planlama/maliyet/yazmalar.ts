@@ -124,15 +124,6 @@ export function netKgYaz(yaz: Yaz, D: PlanVerisi, id: string, v: number | null):
   }, MS);
 }
 
-// Sipariş tutarı ve vadesi çalışmada kalır: kaynak okuması yalnız yeni siparişte gelir'i boş kurar (girdi.betik siparisler).
-export function siparisFiyatYaz(yaz: Yaz, D: PlanVerisi, id: string, gelir: number, vade: number | null): boolean {
-  const s = D.siparisler.find((z) => z.id === id);
-  if (!s) return false;
-  return yaz('Sipariş fiyatı değişti', `${id}: ${tl(s.gelir ?? null)} → ${tl(gelir)}, vade ${yok(s.vade)} → ${yok(vade)} gün`, (x) => {
-    x.D = { ...x.D, siparisler: x.D.siparisler.map((z) => { if (z.id !== id) return z; const y: Nesne = { ...z, gelir }; if (vade === null) delete y.vade; else y.vade = vade; return y as typeof z; }) };
-  });
-}
-
 // ---------- Genel gider (msDeg: plan korunur) ----------
 export function verimYaz(yaz: Yaz, D: PlanVerisi, v: number): boolean {
   return yaz('Kapasite verimi', `%${String(maliyetSistemi(D).verim)} → %${String(v)}`, (x) => { msYaz(x, (M) => { M.verim = v; }); }, MS);
@@ -237,14 +228,5 @@ export function fasonKararKaldirYaz(yaz: Yaz, id: string): boolean {
     delete k[id];
     dYaz(x, { fasonKarar: k });
     return true;
-  });
-}
-// Boş gün termini siler (tm-fason).
-export function fasonTerminYaz(yaz: Yaz, id: string, gun: string, ref: string | null): boolean {
-  return yaz(gun ? 'Fason dönüş termini girildi' : 'Fason dönüş termini silindi', `${id}: ${gun || '—'}`, (x) => {
-    const k: Nesne = { ...(nesneMi(x.D.fasonTermin) ? x.D.fasonTermin : {}) };
-    if (gun) k[id] = `${gun} 16:00`; else delete k[id];
-    const r: Nesne = nesneMi(x.D.fasonRef) ? x.D.fasonRef : {};
-    dYaz(x, { fasonTermin: k, ...(gun && ref !== null && r[id] === undefined ? { fasonRef: { ...r, [id]: ref } } : {}) });
   });
 }

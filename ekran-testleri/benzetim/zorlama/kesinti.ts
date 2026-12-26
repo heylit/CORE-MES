@@ -39,7 +39,7 @@ const BEKLEME_MS = 8000;
 const bekle = (ms: number): Promise<void> => new Promise((coz) => { setTimeout(coz, ms); });
 
 // İki komutun ortak kaydı: aynı emir, iş, teslim ya da stok satırı.
-const ADLAR = /^(uretimEmriId|isEmriId|pkgId|partiId|sayimId|kaynakEmirId)$/;
+const ADLAR = /^(uretimEmriId|isEmriId|pkgId|partiId|sayimId|kaynakEmirId|siparisSatirId)$/;
 export function dokunduklari(i: Istek, d: Durum): Set<string> {
   const s = new Set<string>();
   for (const m of i.yol.matchAll(/\/([a-z-]+)\/(\d+)/g)) s.add(`${m[1] ?? ''}:${m[2] ?? ''}`);
@@ -53,9 +53,16 @@ export function dokunduklari(i: Istek, d: Durum): Set<string> {
   };
   gez(i.govde);
   for (const e of d.emirler) if (s.has(`adimli-emirler:${String(e.id)}`) || s.has(`uretimEmriId:${String(e.id)}`) || e.isler.some((x) => s.has(`pkgId:tmi-ie-${String(x.id)}`))) s.add(`emir:${String(e.id)}`);
+  // Canlı plan tektir: bütün plan komutları aynı kaydı değiştirir.
+  if (i.yol.startsWith('/api/plan/')) s.add('plan');
+  // Para fabrikasında tek firma, bir kasa ve bir banka vardır: her komut onlara dokunur.
+  if (i.yol.startsWith('/api/finans/')) s.add('para');
   // Sevk kaleminin üç adı (bekleyen, depo çıkışı, taşıdığı iş) ve ürününün siparişi aynı kaydı değiştirir.
   for (const b of d.bekleyenler) if ([`bekleyenler:${String(b.id)}`, `kalemler:${String(b.id)}`, `depo-sevk:${String(b.id)}`, `isler:${String(b.isId)}`].some((x) => s.has(x))) { s.add(`bekleyenler:${String(b.id)}`); if (b.satisSatiriId !== null) s.add(`satis:${String(b.satisSatiriId)}`); }
   for (const x of d.satisSatirlari) if (s.has(`siparisler:${String(x.siparisId)}`)) s.add(`satis:${String(x.satirId)}`);
+  // Sipariş satırı, talebi, gelen malı ve onun belgesi aynı alışın kayıtlarıdır.
+  for (const x of d.alisSatirlari) if (i.yol.includes(x.talepId)) s.add(`siparisSatirId:${String(x.id)}`);
+  for (const x of d.gelenMallar) if (x.siparisSatirId !== null && (s.has(`giris:${String(x.id)}`) || s.has(`mal-kabuller:${String(x.belgeId)}`))) s.add(`siparisSatirId:${String(x.siparisSatirId)}`);
   return s;
 }
 

@@ -21,12 +21,12 @@ describe('matrisDurumu', () => {
     expect(matrisDurumu('verilmeli', 15, 40)).toEqual({ ad: 'Talepte, yetmiyor', ton: 'uyari' });
   });
   it('talep yokken liste durumunun sözcüğünü alır; stokta Yetiyor olur', () => {
-    expect(matrisDurumu('gecti', 20, 0)).toEqual({ ad: 'Sipariş günü geçti', ton: 'hata' });
+    expect(matrisDurumu('gecti', 20, 0)).toEqual({ ad: 'Satın alma günü geçti', ton: 'hata' });
     expect(matrisDurumu('stokta', 0, 0)).toEqual({ ad: 'Yetiyor', ton: 'tamam' });
     expect(matrisDurumu('geliyor', 0, 0)).toEqual({ ad: 'Geliyor', ton: 'bilgi' });
   });
-  it('satın alma satırı olmayan malzeme eksiği varsa Sipariş verilmeli, yoksa Yetiyor', () => {
-    expect(matrisDurumu(null, 5, 0).ad).toBe('Sipariş verilmeli');
+  it('satın alma satırı olmayan malzeme eksiği varsa Satın alınmalı, yoksa Yetiyor', () => {
+    expect(matrisDurumu(null, 5, 0).ad).toBe('Satın alınmalı');
     expect(matrisDurumu(null, 0, 0).ad).toBe('Yetiyor');
   });
 });
