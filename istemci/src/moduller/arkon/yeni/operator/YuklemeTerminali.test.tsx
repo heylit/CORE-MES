@@ -15,7 +15,7 @@ const nokta = (id: number, ad: string) => ({ id, ad, tur: 'musteri', enlem: 39.9
 const PLAN = {
   tarih: '2026-11-17', onaylandi: '2026-11-17T07:00:00+03:00', isler: [is(1, 'teslimat', 2), is(2, 'teslimat', 3, 'ORN-IRS-1')],
   noktalar: [nokta(2, 'ORN Müşteri A'), nokta(3, 'ORN Müşteri B')], araclar: [{ id: 1, ad: 'ORN Kamyonet' }],
-  rotalar: [{ aracId: 1, kilitli: false, ogeler: [{ isId: 1, alis: false }, { isId: 2, alis: false }], hesap: null, onaylandi: '2026-10-08T07:00:00+03:00', onayEngelleri: [], onaySaatleri: null }],
+  rotalar: [{ aracId: 1, kilitli: false, ogeler: [{ isId: 1, alis: false }, { isId: 2, alis: false }], hesap: null, onaylandi: '2026-11-17T07:00:00+03:00', onayEngelleri: [], onaySaatleri: null }], sonuclar: [],
 };
 const kalem = (kalemId: number, isId: number, ad: string, asama = 'depoda') => ({
   anahtar: `kalem:${String(kalemId)}`, kalemId, kaynak: 'urun', yon: 'gidis', asama, hazirTarihi: null, istenenTarih: null, uretimEmriId: 7, emirNo: `ORN-UE-${String(kalemId)}`,
