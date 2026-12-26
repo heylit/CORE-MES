@@ -67,7 +67,7 @@ async function cozucuyle(v: GunVerisi, secilen: ReadonlySet<number>, govde: Arac
   const rotadaki = new Set(v.rotalar.flatMap((r) => r.ogeler.flatMap((o) => ('araDonus' in o ? [] : [o.isId]))));
   const isler = v.isler.filter((i) => rotadaki.has(i.id) || secilen.has(i.id)).map((i) => (govde.aracId !== null && secilen.has(i.id) ? { ...i, sabitAracId: null } : i));
   const kilitliler = new Set(v.rotalar.filter((r) => r.kilitli).map((r) => r.aracId));
-  const atlanan = govde.aracId === null ? atlananAraclar(v) : { idler: [], not: '' };
+  const atlanan = govde.aracId === null ? atlananAraclar(v) : { idler: [], nedeni: (neden: string) => neden };
   const kapali = v.araclar.map((a) => a.id).filter((id) => aracOnayli(v, id) || (govde.aracId === null ? kilitliler.has(id) || atlanan.idler.includes(id) : id !== govde.aracId));
   const [sonuc] = await coz(paket, { ...v, isler }, [govde.amac], 'yerlestir', kapali);
   if (sonuc === undefined) throw new Error('Rota çözücüsü sonuç vermedi.');
@@ -80,5 +80,5 @@ async function cozucuyle(v: GunVerisi, secilen: ReadonlySet<number>, govde: Arac
     const gelen = new Set(yeni.flatMap((o) => ('isId' in o ? [o.isId] : [])));
     return { ...once, ogeler: araDonusleriTemizle([...yeni, ...once.ogeler.filter((o) => 'isId' in o && !gelen.has(o.isId))]) };
   });
-  return { rotalar, yerlesemeyen: sonuc.atanamayan.filter((a) => secilen.has(Number(a.is))).map((a) => ({ isId: Number(a.is), neden: a.neden + atlanan.not })) };
+  return { rotalar, yerlesemeyen: sonuc.atanamayan.filter((a) => secilen.has(Number(a.is))).map((a) => ({ isId: Number(a.is), neden: atlanan.nedeni(a.neden) })) };
 }

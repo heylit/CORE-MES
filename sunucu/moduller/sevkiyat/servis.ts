@@ -1021,16 +1021,15 @@ export async function gunVerisi(db: Db, tarih: string, plan: PlanSatiri | null):
 }
 
 // Kendiliğinden dağıtma şoförü seçilmemiş ya da İdari İşler'de kapalı araca iş vermez; onun rotası kilitli gibi olduğu yerde kalır.
-export function atlananAraclar(v: GunVerisi): { idler: number[]; not: string } {
+export function atlananAraclar(v: GunVerisi): { idler: number[]; nedeni: (neden: string) => string } {
   const soforsuz = v.araclar.filter((a) => v.seferler.get(a.id)?.soforKisiId == null);
   if (soforsuz.length > 0 && soforsuz.length === v.araclar.length) throw gecersiz(SOFORSUZ_DAGITIM);
   const engelli = v.araclar.flatMap((a) => { const engel = v.idari.get(a.id)?.engel ?? null; return engel === null || aracOnayli(v, a.id) ? [] : [{ ...a, engel }]; });
   const idler = [...new Set([...soforsuz, ...engelli].map((a) => a.id))];
-  if (engelli.length > 0 && idler.length === v.araclar.length) throw gecersiz(`${KAPALI_DAGITIM} ${engelli.map((a) => `${a.ad}: ${a.engel}`).join('; ')}.`);
-  return {
-    idler, not: (soforsuz.length === 0 ? '' : ` Şoförü seçilmediği için atlanan: ${soforsuz.map((a) => a.ad).join(', ')}.`)
-      + (engelli.length === 0 ? '' : ` Seçilemediği için atlanan: ${engelli.map((a) => `${a.ad} (${a.engel})`).join(', ')}.`),
-  };
+  if (engelli.length > 0 && v.araclar.every((a) => idler.includes(a.id) || aracOnayli(v, a.id))) throw gecersiz(`${KAPALI_DAGITIM} ${[...engelli.map((a) => `${a.ad}: ${a.engel}`), ...v.araclar.filter((a) => aracOnayli(v, a.id)).map((a) => `${a.ad}: onaylı`)].join('; ')}.`);
+  const not = (soforsuz.length === 0 ? '' : ` Şoförü seçilmediği için atlanan: ${soforsuz.map((a) => a.ad).join(', ')}.`)
+    + (engelli.length === 0 ? '' : ` Seçilemediği için atlanan: ${engelli.map((a) => `${a.ad} (${a.engel})`).join(', ')}.`);
+  return { idler, nedeni: (neden) => (not === '' ? neden : `${neden.replace(/\.$/, '')}.${not}`) };
 }
 export const KAPALI_DAGITIM = 'İş verilebilecek araç yok; işler kendiliğinden dağıtılamıyor.';
 export const SOFORSUZ_DAGITIM = 'Hiçbir araca şoför seçilmemiş; işler kendiliğinden dağıtılamıyor. Önce şoför seçin ya da aracı seçerek verin.';
@@ -1202,7 +1201,7 @@ export async function dagit(db: Db, tarih: string, govde: DagitGovdesi, kip: Exc
   await isDurumlariniPlanaEsitle(db, plan);
   await sorgu.planSurumunuArtir(db, plan.id, govde.amac);
   const cevap = await gunPlani(db, tarih, kaynak);
-  return { ...cevap, yerlesemeyen: sonuc.atanamayan.filter((a) => !kopyaMi(a.is)).map((a) => ({ isId: cozucuIsNo(a.is), neden: a.neden + atlanan.not })) };
+  return { ...cevap, yerlesemeyen: sonuc.atanamayan.filter((a) => !kopyaMi(a.is)).map((a) => ({ isId: cozucuIsNo(a.is), neden: atlanan.nedeni(a.neden) })) };
 }
 
 export const ONAYLI_ARAC = 'Araç onaylı; işleri ve sırası değişmez. Önce onayını kaldırın.';

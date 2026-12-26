@@ -89,7 +89,31 @@ test('K21: dağıtma kapalı aracı atlar ve adıyla söyler; başka araç yoksa
     alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null, belgeNo: null, aciklama: 'ORN ağır', sabitAracId: null }));
   const c = await dagit(gun);
   assert.deepEqual([isleri(c, k1), isleri(c, k2).sort((x, y) => x - y)], [[], [a, b]]);
-  assert.match(c.yerlesemeyen.find((y) => y.isId === agir.id)!.neden, /Seçilemediği için atlanan: ORN Araç 1 \(İdari İşler'de serviste\)\.$/);
+  assert.match(c.yerlesemeyen.find((y) => y.isId === agir.id)!.neden, /[^.]\. Seçilemediği için atlanan: ORN Araç 1 \(İdari İşler'de serviste\)\.$/);
+  await idariYaz(i1, 'musait');
+});
+
+test('K21: öteki araç onaylıyken serviste olan yine atlanır; neden dolu araç değil, kapalı araç diye yazar', async () => {
+  const gun = '2099-03-18', a = await isAc(gun);
+  await ver(gun, [a], k2); await sofor(gun, k2, veli); await onayla(gun, k2);
+  await sofor(gun, k1, ali);
+  await idariYaz(i1, 'serviste');
+  const b = await isAc(gun);
+  const neden = { kod: 'GECERSIZ', message: "İş verilebilecek araç yok; işler kendiliğinden dağıtılamıyor. ORN Araç 1: İdari İşler'de serviste; ORN Araç 2: onaylı." };
+  await assert.rejects(ver(gun, [b], null), neden);
+  await assert.rejects(dagit(gun), neden);
+  await idariYaz(i1, 'musait');
+  assert.deepEqual(isleri(await ver(gun, [b], null), k1), [b]);
+});
+
+test('K21: onaylanmış araç servise girince de atlananlar arasında sayılmaz', async () => {
+  const gun = '2099-03-19', a = await isAc(gun);
+  await ver(gun, [a], k1); await sofor(gun, k1, ali); await onayla(gun, k1);
+  await idariYaz(i1, 'serviste'); await sofor(gun, k2, veli);
+  const agir = await tx((db) => servis.isEkle(db, { tarih: gun, tur: 'teslimat', alisNoktasiId: null, birakisNoktasiId: nokta, agirlikKilogram: 5000, paletSayisi: null, durakSuresiDakika: null,
+    alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null, belgeNo: null, aciklama: 'ORN ağır', sabitAracId: null }));
+  const neden = (await dagit(gun)).yerlesemeyen.find((y) => y.isId === agir.id)!.neden;
+  assert.doesNotMatch(neden, /atlanan/);
   await idariYaz(i1, 'musait');
 });
 
