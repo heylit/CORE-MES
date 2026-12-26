@@ -44,5 +44,16 @@ describe('5218: işin satırda bıraktığı parça', () => {
     assert.deepEqual(sonuc(h(2, { birim: 3 }), h(2), h(-3, { birim: 2 })), [[1, 1]]);
     assert.deepEqual(sonuc(h(2), h(1, { birim: 2 }), h(-1, { birim: 2 })), [[1, 2]]);
   });
+  test('sayılıp azaltılan parça sıradaki yerini korur: üçüncünün fazlası yine en eskiden düşer', () => {
+    const iki = (m: number): SatirHareketi => h(m, { birim: 2, ...URUN });
+    const kalan = sonuc(h(4), h(2, { birim: 2 }), h(-4, { birim: 3 }));
+    assert.deepEqual(kalan, [[2, 2]]);
+    assert.deepEqual(sonuc(h(4), h(2, { birim: 2 }), iki(-1), iki(1), h(-4, { birim: 3 })), kalan);
+    assert.deepEqual(sonuc(h(4), h(2, { birim: 2 }), iki(-2), iki(2), h(-4, { birim: 3 })), kalan);
+  });
+  test('bağsız giriş, başka hâle ya da başka birimin yaptığı çıkışı geri almaz', () => {
+    assert.deepEqual(sonuc(h(-3, { karsi: '20' }), h(2, { karsi: '0' })), [[1, 2]]);
+    assert.deepEqual(sonuc(h(-3, { birim: 2, ...URUN }), h(2, URUN)), [[1, 2]]);
+  });
   test('kesirli kiloda artan binde kalmaz', () => { assert.deepEqual(sonuc(h(-1000), h(333), h(333), h(334), h(-333)), [[1, 667]]); });
 });
