@@ -5,6 +5,8 @@
 .sa-kok #sa-ekran:not(:empty) + .sa-icerik { padding-top: 0; }
 .sa-kok #sa-ekran:not(:empty) + .sa-icerik:empty { display: none; }
 .sa-ekran { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
+/* 5205: bilgisayarda başlık ile süzgeçler arasında tek boşluk kalır. */
+@media (min-width: 1024px) { .sa-ekran > .tc-sbaslik { margin-bottom: 0; } }
 
 .sa-ekran-sayilar { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--b-3); }
 .sa-ekran-govde { display: flex; flex-direction: column; min-width: 0; gap: var(--cizgi-kalin); }

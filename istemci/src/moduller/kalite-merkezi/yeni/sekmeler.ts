@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { MenuOgesi } from '../../../ortak/arayuz/Menu.tsx';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { Arsiv, ArsivSayaci } from './arsiv/index.tsx';
@@ -43,6 +43,8 @@ export interface EkranOzellikleri {
   atolye: boolean;
   // Üst eylem satırını (Atölye modu, Yeni) kendi çizen görünüme verilir (Resim ve modeller, 3907): satır ayrıca çizilmez.
   ustEylem?: KmUstEylem;
+  // Üst eylem düğmeleri görünümün başlık satırında çizilecekse (`ustBaslikta`) buradan gelir.
+  ustDugmeler?: ReactNode;
 }
 
 export interface KmUstEylem {
@@ -63,6 +65,8 @@ export interface KmGorunumTanimi {
   sayac: KmSayaci;
   // Görünüm üst eylem satırını kendi çizer (ustEylem alır).
   kendiUstu?: true;
+  // Geniş ekranda üst eylem düğmeleri görünümün kendi başlık satırındadır; ayrı satır çizilmez.
+  ustBaslikta?: true;
 }
 
 export const BOLUMLER: readonly { anahtar: KmBolumu; baslik: string; simge: SimgeAdi }[] = [
@@ -77,7 +81,7 @@ export const BOLUMLER: readonly { anahtar: KmBolumu; baslik: string; simge: Simg
 
 // Sıra uygulamanın bölüm ve alt sekme sırasıdır (SECTIONS).
 export const GORUNUMLER: readonly KmGorunumTanimi[] = [
-  { anahtar: 'bugun', baslik: 'Kalite işleri', bolum: 'bugun', ekran: Bugun, sayac: BugunSayaci },
+  { anahtar: 'bugun', baslik: 'Kalite işleri', bolum: 'bugun', ekran: Bugun, sayac: BugunSayaci, ustBaslikta: true },
   { anahtar: 'parcalar', baslik: 'Parçalar', bolum: 'parca', ekran: Parcalar, sayac: ParcalarSayaci },
   { anahtar: 'ppap', baslik: 'PPAP dosyaları', bolum: 'parca', ekran: PpapDosyalari, sayac: PpapDosyalariSayaci },
   { anahtar: 'resimler', baslik: 'Resim ve modeller', bolum: 'resim', ekran: ResimVeModellerSayfasi, sayac: ResimVeModellerSayaci, kendiUstu: true },

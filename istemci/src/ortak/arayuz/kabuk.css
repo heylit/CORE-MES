@@ -151,6 +151,11 @@
 /* Konumlu: ekran okuyucuya ayrılan gizli öğeler (mutlak konumlu tablo başlığı gibi) içerik alanında kalır. Konumsuzken
    belgeyi uzatıyordu; telefonda sayfanın kendisi kayıyor, alt menü ve üst çubuk onunla birlikte gidiyordu. */
 .tc-kabuk-icerik { grid-area: icerik; position: relative; overflow: auto; padding: var(--b-5); min-width: 0; }
+/* 5205: bilgisayarda sayfanın üst boşluğu yarıya iner; liste ilk ekranda daha yukarıda başlar. */
+@media (min-width: 1024px) {
+  .tc-kabuk-icerik { padding-top: var(--b-3); }
+  .tc-kabuk-icerik > .tc-kart:first-child, .tc-kabuk-icerik > * > .tc-kart:first-child { padding-top: var(--b-4); }
+}
 .tc-kabuk-alt { display: none; }
 .tc-kabuk-tum { display: none; }
 
