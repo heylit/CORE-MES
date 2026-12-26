@@ -1827,8 +1827,9 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
       await geriDonenAyirmayiSinirla(db, g.uretimEmriId, async () => {
         const hurda: HurdaYansimasi = { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, istasyonId: g.istasyonId, kisiId: g.kisiId, fark: '0' };
         const duzeltme = parca === undefined ? await hurdayiYerineKoy(db, hurda, -fark) : null;
-        const { adet: borcAdedi, borclar } = parca !== undefined || g.isEmriId === null || bilgi === null ? { adet: 0n, borclar: [] }
+        const kararlar: KararBorclari = parca !== undefined || g.isEmriId === null || bilgi === null ? { adet: 0n, bekleyen: 0n, borclar: [] }
           : await kararBorclari(db, { ...hurda, isEmriId: g.isEmriId }, { opNo: bilgi.opNo, isEmriId: g.isEmriId, saglam: onceki, azalan: -fark });
+        const { adet: borcAdedi, borclar } = kararlar;
         const kararDuzeltmeleri: { b: KararBorcu; adet: bigint; duzeltme: HurdaDuzeltmesi }[] = [];
         let kalanBorc = duzeltme === null ? borcAdedi : 0n;
         for (const b of borclar) {
@@ -1837,7 +1838,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
           if (yerine !== null) { kararDuzeltmeleri.push({ b, adet, duzeltme: yerine }); kalanBorc -= adet; }
         }
         const kendiLotu = duzeltme === null || kart.yalniz === true ? {} : { kart: { ...kart, partiler: [...duzeltme.partiler, ...kart.partiler], once: [...duzeltme.partiler, ...(kart.once ?? kart.partiler)] } };
-        const gelenler = await uretimAdiminiGeriAl(db, { ...y, ...kendiLotu }, plan, z, { adet: -fark, kalan: onceki, durdurmaz: g.ayrilanDurdurmaz === true }, borclar);
+        const gelenler = await uretimAdiminiGeriAl(db, { ...y, ...kendiLotu }, plan, z, { adet: -fark, kalan: onceki, durdurmaz: g.ayrilanDurdurmaz === true }, kararlar);
         for (const [m, eksik] of duzeltme?.eksikler ?? []) {
           const gelen = gelenler.get(m) ?? 0n;
           if (gelen > 0n) duzeltme!.miktarlar.set(m, (duzeltme!.miktarlar.get(m) ?? 0n) + (gelen < eksik ? gelen : eksik));
@@ -2034,30 +2035,34 @@ async function hurdayiYerineKoy(db: Db, g: HurdaYansimasi, azalan: bigint, karar
   return duzeltme.miktarlar.size + duzeltme.eksikler.size === 0 ? null : duzeltme;
 }
 // 5210, 5242: hatalı parçanın payını fazla sağlam sayım almışken verilen kararın sayımı onu bulamamış ya da hammaddeden, eksiden düşmüştür. Fazla
-// geri alınınca parça o kararındır. Karar bekleyenin payı önce ayrılır: kararı gelince ondan düşer. azalan: bu düzeltmede geri alınan adet.
+// geri alınınca parça o kararındır. azalan: bu düzeltmede geri alınan adet.
 interface KararBorcu { sayim: HurdaYansimasi; saglam: bigint; hurda: bigint }
-async function kararBorclari(db: Db, g: HurdaYansimasi & { isEmriId: number }, d: MirasDuzeltmesi): Promise<{ adet: bigint; borclar: KararBorcu[] }> {
+// bekleyen: kararı verilmemiş, sayımı yansımamış adet.
+interface KararBorclari { adet: bigint; bekleyen: bigint; borclar: KararBorcu[] }
+async function kararBorclari(db: Db, g: HurdaYansimasi & { isEmriId: number }, d: MirasDuzeltmesi): Promise<KararBorclari> {
   const { butunu, hedef } = await adimSayisi(db, g.uretimEmriId, d);
   const fazla = butunu.saglam + butunu.hurda + d.azalan - hedef;
-  if (fazla <= 0n) return { adet: 0n, borclar: [] };
+  if (fazla <= 0n) return { adet: 0n, bekleyen: 0n, borclar: [] };
   const opNo = await duzeltilenOp(db, d);
-  const kollar = [...new Set((await parcayiUsttenAlanKollar(db, g.uretimEmriId, false)).map((k) => k.emirId))];
+  const ayrilanlar = await parcayiUsttenAlanKollar(db, g.uretimEmriId, false), kollar = [...new Set(ayrilanlar.map((k) => k.emirId))];
   const sayilanlar = [...await adimSayilanlari(db, [g.uretimEmriId, ...kollar], opNo)].filter(([id, s]) => id !== g.isEmriId && s.saglam + s.hurda > 0n);
   const kokler = new Map((await araAdimKokleri(db, [g.uretimEmriId, ...kollar])).map((k) => [k.isEmriId, k.hataliIsEmriId]));
   const bilgiler = await adimBilgileri(db, sayilanlar.flatMap(([id]) => [id, kokler.get(id) ?? id]));
   const durumlar = await emirDurumlari(db, kollar);
   const acik = (emirId: number): boolean => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(emirId) ?? '');
   const borclar: KararBorcu[] = [];
-  let bekleyen = BigInt(await acikKolaAyrilan(db, g.isEmriId)) * 1000n;
+  const adimdan = new Set<number>();
+  for (const k of ayrilanlar) if (k.isEmriId === g.isEmriId || adimdan.has(k.adimEmriId)) adimdan.add(k.emirId);
+  let bekleyen = 0n;
+  for (const kol of adimdan) if (acik(kol)) bekleyen += BigInt(Math.round(await adimdakiPay(db, g.isEmriId, kol) * 1000));
   for (const [isEmriId, s] of sayilanlar) {
     const b = bilgiler.get(isEmriId), hatali = kokler.get(isEmriId), kok = hatali === undefined ? undefined : bilgiler.get(hatali);
     if (b === undefined) continue;
-    if (b.uretimEmriId !== g.uretimEmriId && acik(b.uretimEmriId)) bekleyen -= s.saglam + s.hurda;
+    if (adimdan.has(b.uretimEmriId) && acik(b.uretimEmriId)) bekleyen -= s.saglam + s.hurda;
     const karar = b.zincirDisi && kok !== undefined ? { parcaninAdimi: { uretimEmriId: kok.uretimEmriId, isEmriId: hatali! } } : {};
     borclar.push({ sayim: { ...g, uretimEmriId: b.uretimEmriId, isEmriId, ...karar }, ...s });
   }
-  const adet = (d.azalan < fazla ? d.azalan : fazla) - (bekleyen > 0n ? bekleyen : 0n);
-  return { adet: adet > 0n ? adet : 0n, borclar };
+  return { adet: d.azalan < fazla ? d.azalan : fazla, bekleyen: bekleyen > 0n ? bekleyen : 0n, borclar };
 }
 // Dallı rotada kabul edilenin parçası stokta bulunmadığı için düşülmemişse dönen parçadan düşer; katılmış kolun yapılmış parçası işindir.
 const kararaDevret = (db: Db, k: { malzemeId: number; statuId: number | null; miktar: bigint; kisiId: number }, kaynakId: number, hedefId: number): Promise<bigint> =>
@@ -3244,11 +3249,12 @@ async function cevirmeyiGeriAl(db: Db, y: UretimYazimi, c: Cevirme & { miktar: b
   }
   return donenler.reduce((t, a) => t + a.miktar, 0n);
 }
-// İşe katılmamış kolların kararlarının (hurda, bekleyen rework) adımda istediği ve gerçek stoktan çektiği.
-async function kararlarinPayi(db: Db, y: UretimYazimi, kararlar: readonly KararBorcu[], s: { malzemeId: number; statuId: number; miktar: bigint }, adet: bigint): Promise<{ cikan: bigint; cekilen: bigint }> {
+// İşe katılmamış kolların kararlarının (hurda, bekleyen rework) adımda istediği ve gerçek stoktan çektiği. Karar bekleyenin payı da istenir:
+// kararı gelince elle verilenden düşer, dönen parçayı almaz.
+async function kararlarinPayi(db: Db, y: UretimYazimi, { bekleyen, borclar }: KararBorclari, s: { malzemeId: number; statuId: number; miktar: bigint }, adet: bigint): Promise<{ cikan: bigint; cekilen: bigint }> {
   const birim = await birimi(db, y.uretimEmriId);
-  let cikan = 0n, cekilen = 0n;
-  for (const { sayim, saglam, hurda } of kararlar) {
+  let cikan = kalanSarfi(s.miktar, { onceki: bekleyen, adet }), cekilen = 0n;
+  for (const { sayim, saglam, hurda } of borclar) {
     if (sayim.isEmriId === null || birim.includes(sayim.uretimEmriId)) continue;
     cikan += kalanSarfi(s.miktar, { onceki: saglam + hurda, adet });
     const cikislar = [...(await sorgular.geriAlinmamisSarflar(db, sayim.uretimEmriId, s.malzemeId)).filter((h) => h.isEmriId === sayim.isEmriId),
@@ -3261,7 +3267,7 @@ async function kararlarinPayi(db: Db, y: UretimYazimi, kararlar: readonly KararB
 // en son sarflar en yenisinden geri alınır.
 // 4235: havuz hesabı olan taşınanda yalnız mahsup edilmemiş pay geri verilir (havuzGeriPayi); mahsup edilen pay için hareket yazılmamıştır.
 // Döner: girdilerin kart başına geri gelen miktarı.
-async function uretimAdiminiGeriAl(db: Db, y: UretimYazimi, plan: UretimAdimPlani, z: ElleZinciri | null = null, azalis: Azalis | null = null, kararlar: readonly KararBorcu[] = []): Promise<Map<number, bigint>> {
+async function uretimAdiminiGeriAl(db: Db, y: UretimYazimi, plan: UretimAdimPlani, z: ElleZinciri | null = null, azalis: Azalis | null = null, kararlar: KararBorclari = { adet: 0n, bekleyen: 0n, borclar: [] }): Promise<Map<number, bigint>> {
   const gelenler = new Map<number, bigint>();
   if (plan.giris !== null) {
     const malzemeId = plan.giris.malzemeId ?? y.malzemeId;
