@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { enAzGeriPayi, mirasGeriPayi, mirastanCekilecek, emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
+import { enAzGeriPayi, mirasGeriPayi, mirastanCekilecek, emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, payindanGidenler, type HamOlayi, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -2291,6 +2291,54 @@ describe('4866: hamPaylari', () => {
         assert.ok([...paylar, p.ortak].every((x) => x >= 0n));
       }
       assert.ok([...l.values()].reduce((t, p) => t + (p.paylar.get(3) ?? 0n), 0n) <= 2n);
+    }
+  });
+});
+
+describe('5283: payindanGidenler', () => {
+  type O = [is: number | null, miktar: bigint, cikis?: HamOlayi['cikis'], ek?: { kalite?: string; sarf?: boolean }];
+  const giden = (olaylar: O[], ihtiyac: [number, bigint | null][] = []) => payindanGidenler(
+    olaylar.map(([is, miktar, cikis = null, ek = {}]) => ({ is, miktar, cikis, kalite: ek.kalite ?? 'serbest', sarf: ek.sarf ?? false })), new Map(ihtiyac)).map((x) => [x.is, x.kalite, x.miktar]);
+  test('işin kendi götürdüğü ve ortaktan giden başkasının payına dokunmaz', () => {
+    assert.deepEqual(giden([[1, 4n], [1, -4n, 'tasinan']]), []);
+    assert.deepEqual(giden([[1, 4n], [null, 5n], [null, -5n, 'tasinan']]), []);
+    assert.deepEqual(giden([[1, 4n], [2, 3n], [2, -3n, 'tasinan']]), []);
+  });
+  test('işsiz ya da başka iş adına giden, payın sahibinden düşer; götüren işin eksisi borç kalmaz', () => {
+    assert.deepEqual(giden([[1, 4n], [null, -4n, 'tasinan']]), [[1, 'serbest', -4n]]);
+    assert.deepEqual(giden([[1, 4n], [2, -4n, 'tasinan']]), [[1, 'serbest', -4n], [2, 'serbest', 4n]]);
+    assert.deepEqual(giden([[null, 4n], [2, -4n, 'tasinan']]), [[2, 'serbest', 4n]]);
+  });
+  test('lotlu satırdan başkasının harcadığı da payın sahibinden düşer; lotsuz satırda gelmeden harcanan düşmez', () => {
+    assert.deepEqual(giden([[1, 4n], [2, -3n, 'harcanan', { sarf: true }]]), [[1, 'serbest', -3n], [2, 'serbest', 3n]]);
+    assert.deepEqual(giden([[1, 4n], [2, -3n, null, { sarf: true }]]), []);
+  });
+  test('önce ihtiyacı aşan, sonra malzemesi en önce gelen iş eksilir; işin sonradan harcadığı o gün ihtiyacıydı', () => {
+    assert.deepEqual(giden([[3, 3n], [1, 10n], [null, -6n, 'tasinan']], [[1, 4n], [3, 3n]]), [[1, 'serbest', -6n]]);
+    assert.deepEqual(giden([[3, 3n], [1, 4n], [null, -4n, 'tasinan']], [[1, 4n], [3, 3n]]), [[3, 'serbest', -3n], [1, 'serbest', -1n]]);
+    assert.deepEqual(giden([[3, 3n], [1, 4n], [null, -3n, 'tasinan'], [1, -4n, 'harcanan', { sarf: true }]], [[1, 0n], [3, 3n]]), [[3, 'serbest', -3n]]);
+  });
+  test('giden kalitenin neti önce düşer; kalite değişimi çıkış değildir', () => {
+    assert.deepEqual(giden([[1, 4n], [1, 4n, null, { kalite: 'red' }], [null, -4n, 'tasinan', { kalite: 'red' }]]), [[1, 'red', -4n]]);
+    assert.deepEqual(giden([[1, 4n], [null, -4n, 'tasinan', { kalite: 'sartli' }]]), [[1, 'serbest', -4n]]);
+  });
+  test('rastgele: lotlu satırda payların toplamı duranı aşmaz, boşalan satırda pay kalmaz, düzeltilmiş net eksi olmaz', () => {
+    let tohum = 5283;
+    const sayi = (n: number): number => { tohum = (tohum * 1103515245 + 12345) % 2147483648; return Math.floor(tohum / 65536) % n; };
+    for (let d = 0; d < 60; d += 1) {
+      const olaylar: O[] = [];
+      let duran = 0n;
+      for (let i = 0; i < 25; i += 1) {
+        const [is, m] = [[null, 1, 2, 3][sayi(4)]!, BigInt(1 + sayi(6))];
+        if (sayi(2) === 0) olaylar.push([is, m]);
+        else if (duran > 0n) olaylar.push([is, -(m < duran ? m : duran), is === null || sayi(2) === 0 ? 'tasinan' : 'harcanan']);
+        else continue;
+        duran += olaylar.at(-1)![1];
+        const netler = new Map<number, bigint>();
+        for (const [k, x] of olaylar) if (k !== null) netler.set(k, (netler.get(k) ?? 0n) + x);
+        for (const [k, , x] of giden(olaylar, [[1, 5n], [2, null], [3, 2n]]) as [number, string, bigint][]) netler.set(k, netler.get(k)! + x);
+        assert.ok([...netler.values()].reduce((t, x) => t + (x > 0n ? x : 0n), 0n) <= duran, JSON.stringify([d, i, String(duran), [...netler].map(String)]));
+      }
     }
   });
 });
