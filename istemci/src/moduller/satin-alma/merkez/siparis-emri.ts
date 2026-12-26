@@ -6,7 +6,7 @@
  */
 import { eksikBelgeUyarisi, siparisEmriBasligi } from "#paylasilan/satin-alma-belgeleri.ts";
 import type { TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
-import type { OrderInfo } from "./calc.ts";
+import { siparisKalemFiyati, type OrderInfo } from "./calc.ts";
 import type { PurchaseRequest } from "./tipler.ts";
 import { altBilgi, bilgi, kunye, kutu, paraAdi, satirlar, tutarMetni, ustBant, yuvarla2, type BelgeBandi } from "./belge-parcalari.ts";
 import { teklifMetniSatirlari } from "./kalem-bagi.ts";
@@ -120,11 +120,11 @@ export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: s
   const satirlar = (a?.lines ?? []).filter((l) => l.quoteId === o.qid);
   const kalemler = o.items.map((it): SiparisEmriKalemi => {
     const satir = satirlar.find((l) => l.itemId === it.id);
-    const fiyat = o.q.prices[it.id];
+    const { miktar, fiyat } = siparisKalemFiyati(r, o, it);
     const kod = [it.malzeme?.kart?.com.kod ?? "", it.malzeme?.olcu ?? "", it.spec].filter(Boolean).join(" · ");
     return {
-      ad: it.name, kod, ek: teklifMetniSatirlari(it, satir?.parcaRevizyonu ?? null), miktar: parseNum(it.qty), birim: it.unit,
-      net: typeof fiyat === "number" ? fiyat * (1 - isk) : null,
+      ad: it.name, kod, ek: teklifMetniSatirlari(it, satir?.parcaRevizyonu ?? null), miktar, birim: it.unit,
+      net: fiyat === null ? null : fiyat * (1 - isk),
       teslim: satir?.expectedDate || beklenen || it.istenenTermin || r.needDate || "",
     };
   });
