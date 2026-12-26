@@ -34,13 +34,13 @@ export default kural({
     const kilitli = await vt.sorgu<{ yer: string; ay: string }>(HAREKETLER.map(([ad, tablo, tarih]) => `
       SELECT '${ad} #' || x.id AS yer, k.donem::text AS ay FROM ${tablo} x JOIN (SELECT DISTINCT ON (donem) donem, islem, zaman FROM finans_donem_kilidi ORDER BY donem, id DESC) k
         ON k.donem = to_char(x.${tarih}, 'YYYY-MM') AND k.islem = 'kilitle' WHERE GREATEST(x.olusturma${tablo === 'finans_bakiye_esitleme' ? '' : ', x.iptal_zamani'}) > k.zaman + ${KILIT_PAYI}`).join(' UNION ALL ') + ' ORDER BY 1');
-    // Aynı firmaya aynı gün ödenenler birlikte sayılır: eşiğe varan gün ancak onaylı bir komutla o hâle gelebilir
-    // (onay, ödemeyle aynı işlemde kullanılır). Onay ayarından önceki gün ve firmasız ödeme bakılmaz.
+    // Aynı firmaya aynı gün ödenenler birlikte sayılır: günü eşiğe vardıran ödeme ve ondan sonraki her ödeme onaylı bir komutla yazılır
+    // (onay, ödemeyle aynı işlemde kullanılır). Onay ayarından önceki ve firmasız ödeme bakılmaz.
     const onaysiz = await vt.sorgu<OnaySatiri>(`
-      SELECT 'firma ' || COALESCE((SELECT f.ad FROM musteri_tedarikci_firma f WHERE f.id = o.firma_id), '#' || o.firma_id) || ', ' || o.tarih AS yer, sum(o.tutar_tl)::text AS toplam, a.esik_odeme::text AS esik FROM finans_odeme o CROSS JOIN finans_onay_ayari a
-      WHERE o.yon = 'gider' AND o.iptal_zamani IS NULL AND o.firma_id IS NOT NULL AND a.esik_odeme IS NOT NULL
-      GROUP BY o.firma_id, o.tarih, a.esik_odeme, a.guncelleme HAVING min(o.olusturma) > a.guncelleme AND sum(o.tutar_tl) >= a.esik_odeme
-        AND NOT EXISTS (SELECT FROM finans_onay t WHERE t.tur = 'odeme' AND t.kullanim_zamani = ANY (array_agg(o.olusturma))) ORDER BY 1`);
+      SELECT DISTINCT ON (o.firma_id, o.tarih) 'firma ' || COALESCE((SELECT f.ad FROM musteri_tedarikci_firma f WHERE f.id = o.firma_id), '#' || o.firma_id) || ', ' || o.tarih AS yer, o.toplam::text AS toplam, a.esik_odeme::text AS esik
+      FROM (SELECT firma_id, tarih, olusturma, sum(tutar_tl) OVER (PARTITION BY firma_id, tarih ORDER BY olusturma) AS toplam FROM finans_odeme WHERE yon = 'gider' AND iptal_zamani IS NULL AND firma_id IS NOT NULL) o CROSS JOIN finans_onay_ayari a
+      WHERE a.esik_odeme IS NOT NULL AND o.olusturma > a.guncelleme AND o.toplam >= a.esik_odeme
+        AND NOT EXISTS (SELECT FROM finans_onay t WHERE t.tur = 'odeme' AND t.kullanim_zamani = o.olusturma) ORDER BY o.firma_id, o.tarih, o.olusturma`);
     const cekHatasi = (c: CekSatiri): string | null => {
       const olmali = c.durum === 'iptal' || c.durum === 'karsiliksiz' ? 0 : 1;
       const ciroOlmali = c.durum === 'ciro' ? 1 : 0;

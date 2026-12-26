@@ -1,0 +1,9 @@
+{
+  "tohum": 329, "surum": "8f37fba96", "kart": "5244", "kural": "K22", "yer": "HM-BNZ-00001, KABUL, lot LT-000006", "bitir": false, "dunya": "depo",
+  "dizi": [
+    {"islem":"emre-malzeme-hazirla","secim":[0,0,0,0]},
+    {"islem":"arabaya-al","secim":[3,0,0,0]},
+    {"islem":"istege-gonder","secim":[0,0,0,0]},
+    {"islem":"arabayi-yerine-koy","secim":[0,1,0,0]}
+  ]
+}

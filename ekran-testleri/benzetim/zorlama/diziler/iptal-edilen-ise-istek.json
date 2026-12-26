@@ -1,0 +1,7 @@
+{
+  "tohum": 303, "surum": "8f37fba96", "kart": "5245", "kural": "K14", "yer": "malzeme isteği, emir 1", "bitir": false, "ayniAnda": true, "dunya": "depo",
+  "dizi": [
+    {"islem":"emir-iptal","secim":[0,0,0,0]},
+    {"islem":"depodan-iste","secim":[0,0,0,0]}
+  ]
+}

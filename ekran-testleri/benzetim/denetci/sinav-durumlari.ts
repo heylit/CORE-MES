@@ -140,6 +140,8 @@ function cevapYaz(c: OrnekCevaplar, yol: string, alan: string, sira: number, yen
 }
 // 4 adetlik yeni emir: OP 10'da sayılan parçadan OP 20'nin fasonuna giden yazılır, giden adedin tasinan kadarı firmaya geçer.
 const ONCE = '2026-01-05T11:00:00Z', GIDIS_ANI = '2026-01-05T12:00:00Z', TASIMA_ANI = '2026-01-05T11:59:59.984Z', SONRA = '2026-01-05T13:00:00Z';
+// Yola çıkan teslim gözündedir.
+const RAFTAN = { statu_id: 4, kaynak_konum_id: 2, parti_id: 1, kalite_durumu: 'serbest', miktar: 20 };
 function fasonaGiden(v: OrnekVeri, sayilan: number, giden: number, tasinan: number, sayimAni = ONCE): void {
   ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-3', malzeme_no: 2, adet: 4, durum: 'basladi' });
   ekle(v, 'uretim_emirleri_is_emri', { id: 51, uretim_emri_id: 5, sira: 1, op_no: 10, operasyon_id: 201, tur: 'rota', durum: 'calisiyor', fason_firmasiz: false, kontrol_disi: false, istasyon_id: 1 },
@@ -738,12 +740,12 @@ export const DURUMLAR: readonly SinavDurumu[] = [
   },
   {
     ad: 'K7: kalan 2 parça gidiş anında yoldaki teslime ayrılmıştı',
-    boz(v) { fasonaGiden(v, 3, 3, 1); ekle(v, 'stok_teslim', { id: 3, no: 'TS-3', malzeme_id: 1, miktar: 5, statu_id: 3, uretim_emri_id: 5, durum: 'teslim', gonderim: ONCE, kapanis: SONRA }); },
+    boz(v) { fasonaGiden(v, 3, 3, 1); ekle(v, 'stok_teslim', { id: 9, no: 'TS-9', malzeme_id: 1, miktar: 5, statu_id: 3, uretim_emri_id: 5, durum: 'teslim', gonderim: ONCE, kapanis: SONRA }); },
     yanan: {},
   },
   {
     ad: 'K7: teslim gidişten önce kapanmıştı; parça yerindeydi',
-    boz(v) { fasonaGiden(v, 3, 3, 1); ekle(v, 'stok_teslim', { id: 3, no: 'TS-3', malzeme_id: 1, miktar: 5, statu_id: 3, uretim_emri_id: 5, durum: 'teslim', gonderim: '2026-01-05T10:00:00Z', kapanis: ONCE }); },
+    boz(v) { fasonaGiden(v, 3, 3, 1); ekle(v, 'stok_teslim', { id: 9, no: 'TS-9', malzeme_id: 1, miktar: 5, statu_id: 3, uretim_emri_id: 5, durum: 'teslim', gonderim: '2026-01-05T10:00:00Z', kapanis: ONCE }); },
     yanan: { K7: [b('emir BNZ-3, OP 20', 'firmada 3 adet (gönderilen 3, dönen 0, hurda 0)', '1 adet')] },
   },
   {
@@ -994,7 +996,7 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     boz(v) {
       yaz(v, 'uretim_emirleri_is_emri', 21, { durum: 'bekliyor' });
       yaz(v, 'stok_malzeme_istegi', 1, { durum: 'acik' });
-      yaz(v, 'stok_teslim', 2, { durum: 'yolda' });
+      yaz(v, 'stok_teslim', 2, { ...RAFTAN, durum: 'yolda' });
     },
     yanan: {
       K14: [b('emir BNZ-1, hatalı kaydı 1', 'kalite adımı kapalı (karar hurda)', 'bekliyor'), b('malzeme isteği MI-1, emir BNZ-1', 'kapalı (emir bitti)', 'acik'),
@@ -1003,17 +1005,17 @@ export const DURUMLAR: readonly SinavDurumu[] = [
   },
   {
     ad: 'K14: emir kapanırken yoldaki teslime uyarı yazıldı; alınana ya da iptal edilene kadar açık kalır',
-    boz(v) { yaz(v, 'stok_teslim', 2, { durum: 'yolda', aciklama: 'Emir kapandı: teslimi alın ya da iptal edin · acele' }); },
+    boz(v) { yaz(v, 'stok_teslim', 2, { ...RAFTAN, durum: 'yolda', aciklama: 'Emir kapandı: teslimi alın ya da iptal edin · acele' }); },
     yanan: {},
   },
   {
     ad: 'K14: kapanan emrin kalan parçası sonradan depoya gönderildi',
-    boz(v) { yaz(v, 'uretim_emri', 1, { bitis: ONCE }); yaz(v, 'stok_teslim', 2, { durum: 'yolda', gonderim: SONRA }); },
+    boz(v) { yaz(v, 'uretim_emri', 1, { bitis: ONCE }); yaz(v, 'stok_teslim', 2, { ...RAFTAN, durum: 'yolda', gonderim: SONRA }); },
     yanan: {},
   },
   {
     ad: 'K14: emir kapanmadan gönderilen teslim uyarısız yolda kaldı',
-    boz(v) { yaz(v, 'uretim_emri', 1, { bitis: SONRA }); yaz(v, 'stok_teslim', 2, { durum: 'yolda', gonderim: ONCE }); },
+    boz(v) { yaz(v, 'uretim_emri', 1, { bitis: SONRA }); yaz(v, 'stok_teslim', 2, { ...RAFTAN, durum: 'yolda', gonderim: ONCE }); },
     yanan: { K14: [b('teslim TS-2, emir BNZ-1', 'kapalı (emir bitti)', 'yolda')] },
   },
   {
@@ -1205,9 +1207,59 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: {},
   },
   {
+    ad: 'K19: planlamacı çalışan işi ileriye sıraladı, aynı saate başka iş kondu',
+    boz(v) { ekle(v, 'plan_yerlesimi', { id: 3, is_emri_id: 42, makine_id: 1, baslangic: '2126-01-06T11:00:00Z', bitis: '2126-01-06T13:00:00Z' }); yaz(v, 'plan_yerlesimi', 2, { baslangic: '2126-01-06T12:00:00Z', bitis: '2126-01-06T14:00:00Z' }); },
+    yanan: { K19: [b('makine BNZ-MAK-1', 'canlı planda aynı anda tek iş', 'BNZ-2 OP 20 ve BNZ-2 OP 30')] },
+  },
+  {
     ad: 'K19: bir makinede iki iş aynı anda çalıştı (T22)',
     boz(v) { yaz(v, 'uretim_emirleri_makine_kullanimi', 3, { makine_id: 1 }); },
     yanan: { K19: [b('makine BNZ-MAK-1', 'aynı anda tek kullanım', 'BNZ-2 ve BNZ-1')] },
+  },
+  {
+    ad: 'K22: istek 20 karşılandı yazıldı, istasyon 15 aldı',
+    boz(v) { yaz(v, 'stok_teslim', 3, { alinan: 15 }); },
+    yanan: { K22: [b('istek MI-3', 'karşılanan 15', '20')] },
+  },
+  {
+    ad: 'K22: gönderilenin hepsi alındı, istek açık kaldı',
+    boz(v) { yaz(v, 'stok_teslim', 4, { durum: 'teslim', alinan: 2 }); },
+    yanan: { K22: [b('istek MI-4', 'gönderilenin hepsi alındı, istek kapanır', 'hazirlaniyor')] },
+  },
+  {
+    ad: 'K22: eksik alınan isteğin kalanı açılmadı',
+    boz(v) { yaz(v, 'stok_malzeme_istegi', 4, { kaynak_kimligi: 'i4' }); },
+    yanan: { K22: [b('istek MI-3', 'kalan 2 tek istekle açılır', '0 istek, toplam 0')] },
+  },
+  {
+    ad: 'K22: eksik alınan isteğin kalanı iki kez açıldı',
+    boz(v) { ekle(v, 'stok_malzeme_istegi', { id: 5, no: 'MI-5', malzeme_id: 4, miktar: 2, durum: 'acik', kaynak_kimligi: 'i5~k3' }); },
+    yanan: { K22: [b('istek MI-3', 'kalan 2 tek istekle açılır', '2 istek, toplam 4')] },
+  },
+  {
+    ad: 'K22: aynı isteği iki depocu ayrı ayrı gönderdi',
+    boz(v) { ekle(v, 'stok_teslim', { id: 5, no: 'TS-5', malzeme_id: 4, miktar: 2, istek_id: 4, kaynak_konum_id: 2, kalite_durumu: 'serbest', durum: 'yolda' }); },
+    yanan: { K22: [b('istek MI-4', 'gönderilen istenene varınca yenisi çıkmaz: istenen 2', 'son teslimden önce 2 gitmiş')] },
+  },
+  {
+    ad: 'K22: istek tek seferde fazlasıyla gönderildi; emri biten isteğin kalanı aranmaz',
+    boz(v) {
+      yaz(v, 'stok_teslim', 4, { miktar: 6 });
+      ekle(v, 'stok_malzeme_istegi', { id: 5, no: 'MI-5', malzeme_id: 4, miktar: 5, uretim_emri_id: 1, durum: 'teslim', karsilanan: 3, kaynak_kimligi: 'i5' });
+      ekle(v, 'stok_teslim', { id: 5, no: 'TS-5', malzeme_id: 4, miktar: 3, alinan: 3, istek_id: 5, uretim_emri_id: 1, durum: 'teslim' });
+      yaz(v, 'uretim_emri', 1, { bitis: ONCE });
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K22: yoldaki parça gözünde yok, gözdeki ikinci kez gönderilmiş',
+    boz(v) { yaz(v, 'stok_teslim', 4, { miktar: 7 }); },
+    yanan: { K22: [b('BNZ-SARF, RAF', 'yoldaki 7 yerinde durur', '6')] },
+  },
+  {
+    ad: 'K22: işlere ayrılan hammadde eldekinden fazla',
+    boz(v) { ekle(v, 'stok_rezerve', { id: 2, malzeme_id: 4, uretim_emri_id: 4, miktar: 11 }); },
+    yanan: { K22: [b('BNZ-SARF', 'ayrılan 12 eldekini aşmaz', '6')] },
   },
   {
     ad: 'K21: kasadan içindekinden fazla para çıktı',
@@ -1242,6 +1294,25 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       yaz(v, 'finans_virman', 1, { tarih: '2025-12-20', olusturma: '2025-12-20T09:00:00Z' });
     },
     yanan: {},
+  },
+  {
+    ad: 'K21: onaylı ödemeden sonra aynı güne onaysız ödeme yazıldı',
+    boz(v) {
+      yaz(v, 'finans_odeme', 5, { tutar_tl: 950, tarih: '2026-01-05', olusturma: '2026-01-05T09:30:00Z' });
+      ekle(v, 'finans_onay', { id: 1, tur: 'odeme', durum: 'kullanildi', kullanim_zamani: '2026-01-05T09:30:00Z' });
+      yaz(v, 'finans_odeme', 2, { olusturma: '2026-01-05T09:40:00Z' });
+    },
+    yanan: { K21: [b('firma #2, 2026-01-05', '1000.00 ve üstü ikinci kişinin onayıyla', '1060.00, kullanılmış onay yok')] },
+  },
+  {
+    ad: 'K21: kasaya tahsil edilen çek kasadan çıkanı karşılar',
+    boz(v) { yaz(v, 'finans_virman', 1, { tutar: 500 }); yaz(v, 'finans_cek', 1, { durum: 'tahsil', sonuc_hesap_id: 1 }); },
+    yanan: {},
+  },
+  {
+    ad: 'K21: çekin ödemesi çekin tutarından farklı',
+    boz(v) { yaz(v, 'finans_cek', 1, { tutar: 390 }); },
+    yanan: { K21: [b('çek BNZ-C1', 'portfoy: 1 ödeme, 0 ciro, tutarı çekle aynı', '1 ödeme, 0 ciro, tutarı farklı')] },
   },
   {
     ad: 'K20: 60 kg gelen lotun giriş kontrolünde 50 kabul, 5 hatalı yazıldı',

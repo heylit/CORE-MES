@@ -1,0 +1,11 @@
+{
+  "tohum": 71017, "surum": "716be7572", "kart": "5252", "kural": "K22", "yer": "HM-BNZ-00001, IST-8, statü OP 20", "bitir": false,
+  "dizi": [
+    {"islem":"baslat","secim":[190,0,0,0]},
+    {"islem":"say-erken","secim":[0,0,0,0]},
+    {"islem":"baslat","secim":[769,0,0,0]},
+    {"islem":"sepetten-cek","secim":[0,0,0,0]},
+    {"islem":"teslim-gonder","secim":[0,0,0,0]},
+    {"islem":"hurda-say","secim":[0,0,0,0]}
+  ]
+}

@@ -10,23 +10,22 @@ export interface BilinenAcik {
   beklenen?: string;
   // Dizide geçmesi gereken işlemler; biri yoksa ihlal bu hata değildir.
   islemler: readonly (readonly string[])[];
+  // Kaydı bozan adım bunlardan biri olmalı. Dizi ilk ihlalde durduğundan bozan, kabul edilen son adımdır; aynı belirtiyi başka adım verirse düştü kalır.
+  sonIslem?: readonly string[];
   // Belirtisi başka hatalarla aynı olan kart yalnız kendi kayıtlı dizisinde bilinir; rastgele dizide düştü kalır.
   yalnizDizi?: true;
   ne: string;
 }
 
 export const BILINEN_ACIKLAR: readonly BilinenAcik[] = [
-  {
-    kart: 5208, kural: 'K1', yer: /^HM-BNZ-\d+, IST-\d+, statü OP \d+, serbest$/, islemler: [['teslim-geri-cek', 'teslim-reddet'], ['say-saglam', 'hurda-say']],
-    ne: 'yoldayken eksi yazdıran parça, teslim geri çekilince ya da reddedilince istasyona döner; eksi kapanmaz',
-  },
-  { kart: 5218, kural: 'K1', yer: /^HM-BNZ-\d+, IST-\d+, serbest$/, islemler: [['say-saglam', 'say-erken', 'bitir']], ne: 'hammadde sonradan gelince işin eksisi yarım kapanır' },
-  { kart: 5218, kural: 'K11', yer: /^emir \d+$/, beklenen: 'hammaddenin lotu yazılı', islemler: [['say-saglam', 'say-erken', 'bitir']], ne: 'hammadde sonradan gelince işin eksisi yarım kapanır' },
-  { kart: 5219, kural: 'K5', yer: /^emir \d+, HM-BNZ-\d+, IST-\d+, lot LT-\d+, statü OP \d+$/, islemler: [['kismi-fason']], ne: 'onayla fazla gönderilen fason kolu, üst işin orada duran parçasını kullanmaz' },
-  { kart: 5220, kural: 'K1', yer: /^HM-BNZ-\d+, IST-\d+, statü OP \d+, serbest$/, islemler: [['kismi-fason', 'emir-bol']], yalnizDizi: true, ne: 'işin depoya gitmiş kendi parçası, kendi eksisi yüzünden geri gönderilemez' },
+  { kart: 5244, kural: 'K22', yer: /^HM-BNZ-\d+, [\w-]+, lot LT-\d+$/, islemler: [['istege-gonder', 'istege-lotlarla-gonder', 'arabayi-yola-cikar']], sonIslem: ['arabayi-yerine-koy'], ne: 'yoldaki mal depocunun arabasıyla ikinci kez taşınır' },
+  { kart: 5245, kural: 'K14', yer: /^malzeme isteği, emir \d+$/, islemler: [['emir-iptal'], ['depodan-iste', 'istasyondan-iste']], ne: 'iptal edilirken istenen malzemenin isteği açık kalır' },
+  { kart: 5246, kural: 'K5', yer: /^emir \d+, HM-BNZ-\d+, IST-\d+, statü OP \d+$/, islemler: [['emir-bol']], yalnizDizi: true, ne: 'bölünmüş işin kolu başka işin parçasını kullanır' },
+  { kart: 5246, kural: 'K6', yer: /^HM-BNZ-\d+, IST-\d+, lot LT-\d+, statü OP \d+, emir \d+$/, islemler: [['emir-bol']], yalnizDizi: true, ne: 'parçası başka işin koluna giden işin ayırması karşılıksız kalır' },
+  { kart: 5252, kural: 'K22', yer: /^HM-BNZ-\d+, IST-\d+, statü OP \d+$/, islemler: [['teslim-gonder']], sonIslem: ['say-saglam', 'say-erken', 'hurda-say'], ne: 'teslime çıkmış parça sayımla stoktan düşer' },
 ];
 
-// Kayıtlı dizi yalnız kendi kartıyla bilinir: kapanmış hatanın dönüşü, deseni benzeyen açık kartın arkasında kalmaz.
-export const bilinenAcik = (i: Pick<Ihlal, 'kural' | 'yer'> & Partial<Pick<Ihlal, 'beklenen'>>, islemler: ReadonlySet<string>, diziKarti?: string | null, liste: readonly BilinenAcik[] = BILINEN_ACIKLAR): BilinenAcik | null =>
+// `islemler` dizinin sırasıyla gelir. Kayıtlı dizi yalnız kendi kartıyla bilinir: kapanmış hatanın dönüşü, deseni benzeyen açık kartın arkasında kalmaz.
+export const bilinenAcik = (i: Pick<Ihlal, 'kural' | 'yer'> & Partial<Pick<Ihlal, 'beklenen'>>, islemler: readonly string[], diziKarti?: string | null, liste: readonly BilinenAcik[] = BILINEN_ACIKLAR): BilinenAcik | null =>
   liste.find((b) => (diziKarti === undefined ? b.yalnizDizi !== true : String(b.kart) === diziKarti) && b.kural === i.kural && b.yer.test(i.yer) && (b.beklenen === undefined || b.beklenen === i.beklenen)
-    && b.islemler.every((l) => l.some((x) => islemler.has(x)))) ?? null;
+    && b.islemler.every((l) => l.some((x) => islemler.includes(x))) && (b.sonIslem === undefined || b.sonIslem.includes(islemler.at(-1) ?? ''))) ?? null;

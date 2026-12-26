@@ -62,12 +62,12 @@ export class Yazici {
     this.kayit.adim({ gun: 1, rol: 'zorlama', senaryo, adim, tur: 'degismez', sonuc, sureMs: 0, yontem: null, yol: null, beklenen: null, gelen: null, ileti: null, ek: [], ...ek });
   }
   // İhlal yoksa geçti, denenmediyse nedeni; her ihlal ayrı satır.
-  deney(senaryo: string, adim: string, s: { ihlaller: readonly Ihlal[]; denenmedi: string | null; sureMs: number; iz?: readonly string[] }, islemler: ReadonlySet<string> = new Set(), diziKarti?: string | null): void {
+  deney(senaryo: string, adim: string, s: { ihlaller: readonly Ihlal[]; denenmedi: string | null; sureMs: number; iz?: readonly string[] }, islemler: readonly string[] = [], diziKarti?: string | null): void {
     const ek = s.ihlaller.length > 0 && s.iz !== undefined ? [this.kayit.ek(`${senaryo}-${adim}.txt`, s.iz.join('\n'))] : [];
     for (const i of s.ihlaller) this.ihlal(senaryo, adim, i, islemler, { sureMs: s.sureMs, ek }, diziKarti);
     if (s.ihlaller.length === 0) this.yaz(senaryo, adim, s.denenmedi === null ? 'gecti' : 'denenmedi', { ileti: s.denenmedi, sureMs: s.sureMs });
   }
-  ihlal(senaryo: string, adim: string, i: Ihlal, islemler: ReadonlySet<string>, ek: { sureMs?: number; ek?: string[]; ileti?: string } = {}, diziKarti?: string | null): void {
+  ihlal(senaryo: string, adim: string, i: Ihlal, islemler: readonly string[], ek: { sureMs?: number; ek?: string[]; ileti?: string } = {}, diziKarti?: string | null): void {
     const b = bilinenAcik(i, islemler, diziKarti);
     this.yaz(senaryo, `${adim}: ${i.kural} ${i.yer}`, b === null ? 'dustu' : 'denenmedi', { beklenen: i.beklenen, gelen: i.gelen, ...ek, ileti: b === null ? ek.ileti ?? null : `bilinen hata, kart ${String(b.kart)}: ${b.ne}` });
   }
@@ -82,7 +82,7 @@ async function tekDizi(c: Pick<Calisma, 'dunyalar' | 'kopya'>, ad: string, k: Ka
   try { return await diziKos(o, k); } finally { await o.kapat(); }
 }
 const durulmaNotu = (s: DiziSonucu): string => s.durulmadi.length === 0 ? '' : `; sonunda kapanmayan: ${s.durulmadi.join(' | ').slice(0, 400)}`;
-const islemleri = (dizi: readonly Adim[]): Set<string> => new Set(dizi.map((a) => a.islem));
+const islemleri = (dizi: readonly Adim[]): string[] => dizi.map((a) => a.islem);
 
 // Her aşama kendi hatasını kendi yazar: bir deneyin çökmesi ötekileri denenmemiş bırakmaz ve ihlal gibi görünmez.
 async function deneyler<T>(c: Calisma, senaryo: string, isler: readonly T[], ad: (x: T) => string, kos: (x: T, isci: number) => Promise<void>): Promise<void> {
@@ -162,7 +162,7 @@ async function sinirDegerler(c: Calisma): Promise<void> {
   const uclar = await yazmaUclari(c.sinanan.kok);
   await deneyler(c, 'sinir-degerler', Array.from({ length: c.isci }, (_, i) => i), (i) => `bölüm ${String(i + 1)}`, async (i, n) => {
     const s = await sinirlariKos({ sinanan: c.sinanan, kopya: c.kopya, ad: `sinir_${String(n)}`, uclar: uclar.filter((_, k) => k % c.isci === i), tohum: c.tohum, sonMs: c.sonMs });
-    for (const x of s.ihlaller) c.y.ihlal('sinir-degerler', `${x.uc} ${x.kip}`, x.ihlal, new Set(), { ek: [c.y.dosya(`sinir-${x.uc}-${x.kip}.json`, x.istek)] });
+    for (const x of s.ihlaller) c.y.ihlal('sinir-degerler', `${x.uc} ${x.kip}`, x.ihlal, [], { ek: [c.y.dosya(`sinir-${x.uc}-${x.kip}.json`, x.istek)] });
     const kabul = [...s.denenen.values()].filter((v) => v.kabul > 0).length;
     c.y.yaz('sinir-degerler', `bölüm ${String(i + 1)}`, 'gecti', { ileti: `${String(s.denenen.size)} yazma ucuna 6 türde istek; ${String(kabul)} uçta kabul edilen istek oldu, ötekiler yalnız ret verdi` });
     if (s.denenmeyen.length > 0) c.y.yaz('sinir-degerler', 'süre yetmeyen uçlar', 'denenmedi', { ileti: s.denenmeyen.join(', ') });

@@ -39,7 +39,8 @@ const BEKLEME_MS = 8000;
 const bekle = (ms: number): Promise<void> => new Promise((coz) => { setTimeout(coz, ms); });
 
 // İki komutun ortak kaydı: aynı emir, iş, teslim ya da stok satırı.
-const ADLAR = /^(uretimEmriId|isEmriId|pkgId|partiId|sayimId|kaynakEmirId|siparisSatirId)$/;
+const ADLAR = /^(uretimEmriId|isEmriId|pkgId|partiId|sayimId|kaynakEmirId|siparisSatirId|istekId|satirId)$/;
+const ISTEK = 'istekId:';
 export function dokunduklari(i: Istek, d: Durum): Set<string> {
   const s = new Set<string>();
   for (const m of i.yol.matchAll(/\/([a-z-]+)\/(\d+)/g)) s.add(`${m[1] ?? ''}:${m[2] ?? ''}`);
@@ -53,6 +54,9 @@ export function dokunduklari(i: Istek, d: Durum): Set<string> {
   };
   gez(i.govde);
   for (const e of d.emirler) if (s.has(`adimli-emirler:${String(e.id)}`) || s.has(`uretimEmriId:${String(e.id)}`) || e.isler.some((x) => s.has(`pkgId:tmi-ie-${String(x.id)}`))) s.add(`emir:${String(e.id)}`);
+  // İstek, arabadaki satırı ve iki depocunun aynı istek için aldığı mal tek kayıttır.
+  for (const x of d.istekler) if (s.has(`malzeme-istekleri:${String(x.id)}`)) s.add(`istekId:${String(x.id)}`);
+  for (const x of d.araba) if (s.has(`satirlar:${String(x.id)}`) || s.has(`satirId:${String(x.id)}`)) { s.add(`satirId:${String(x.id)}`); if (x.istekId !== null) s.add(`istekId:${String(x.istekId)}`); }
   // Canlı plan tektir: bütün plan komutları aynı kaydı değiştirir.
   if (i.yol.startsWith('/api/plan/')) s.add('plan');
   // Para fabrikasında tek firma, bir kasa ve bir banka vardır: her komut onlara dokunur.
@@ -102,9 +106,15 @@ async function kos(a: Kosu): Promise<void> {
   if (a.tur === 'ayni-anda' || a.tur === 'ayni-anda-ters') {
     const kayitlari = dokunduklari(ilk.istek, d);
     let ikinci = null;
-    for (let i = 0; i < 60 && ikinci === null; i += 1) {
+    // Lot her depo komutunda ortaktır; tohumların yarısı aynı isteğe dokunan ikinci komutu arar, bulamazsa ilk ortak kayıtla yetinir.
+    const istek = a.tohum % 2 === 1 && [...kayitlari].some((k) => k.startsWith(ISTEK));
+    for (let i = 0; i < 60; i += 1) {
       const aday = uretici.sonraki({ d, kimlik, bugun });
-      if (aday !== null && [...dokunduklari(aday.istek, d)].some((k) => kayitlari.has(k))) ikinci = aday;
+      const ortak = aday === null ? [] : [...dokunduklari(aday.istek, d)].filter((k) => kayitlari.has(k));
+      if (ortak.length === 0) continue;
+      const aranan = !istek || ortak.some((k) => k.startsWith(ISTEK));
+      if (ikinci === null || aranan) ikinci = aday;
+      if (aranan) break;
     }
     if (ikinci === null) { s.denenmedi = 'aynı kayda dokunan ikinci işlem yok'; return; }
     isler = a.tur === 'ayni-anda' ? [ilk, ikinci] : [ikinci, ilk];

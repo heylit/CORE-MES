@@ -4,7 +4,7 @@ import { islemBul } from './islemler.ts';
 import type { Adim } from './uretici.ts';
 
 // Dizinin başladığı fabrika: işleri başlamamış, işleri bitip sevki kalmış, siparişi verilip malı gelmemiş ya da planı değişen (`dunyalar.ts`).
-export const DUNYA_ADLARI = ['uretim', 'sevk', 'alis', 'plan', 'finans'] as const;
+export const DUNYA_ADLARI = ['uretim', 'sevk', 'alis', 'plan', 'finans', 'depo'] as const;
 export type DunyaAdi = (typeof DUNYA_ADLARI)[number];
 
 // Bir kez yakalanmış en kısa dizi ya da denetçinin sınavı için elle kurulmuş dizi (`sinar`). Klasördeki dosya bulunur, liste yoktur; her koşuda yeni tohumlardan önce koşar.

@@ -1,0 +1,8 @@
+{
+  "tohum": 0, "surum": "8f37fba96", "kart": null, "sinar": "B35", "kural": "K22", "yer": "aynı isteğin iki gönderimi", "bitir": false, "ayniAnda": true, "dunya": "depo",
+  "dizi": [
+    {"islem":"depodan-iste","secim":[0,0,3,0]},
+    {"islem":"istege-gonder","secim":[0,0,0,0]},
+    {"islem":"istege-gonder","secim":[0,1,0,2]}
+  ]
+}
