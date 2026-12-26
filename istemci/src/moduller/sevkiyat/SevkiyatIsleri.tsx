@@ -24,7 +24,7 @@ import {
 } from './isler.ts';
 import { listeRozeti, useEksikListeler } from './kontrol-listesi.ts';
 import { DONEMLER, donemAraligi, uzunTarih, type Donem } from './donem.ts';
-import { kabulYolu, useAractanAl, useDepoCikisi, useIsKomutu, useKalemKomutu, useSevkiyatIsleri, useYetki } from './veri.ts';
+import { kabulYolu, useAractanAl, useDepoCikisi, useGunPlani, useIsKomutu, useKalemKomutu, useSevkiyatIsleri, useYetki } from './veri.ts';
 import './sevkiyat.css';
 import './isler.css';
 
@@ -93,7 +93,10 @@ export function SevkiyatIsleri() {
   const [bas, son] = aralik;
   const planGunu = cip === 'yarin' ? gunKaydir(bugun, 1) : bugun;
   const ciptekiler = useMemo(() => hepsi.filter((r) => cipte(r, cip, bugun, [bas, son])), [hepsi, cip, bugun, bas, son]);
-  const gorunen = useMemo(() => ciptekiler.filter((r) => (secim.aracId === null || (r.arac?.id === secim.aracId && r.is?.tarih === planGunu)) && (secim.noktaId === null || r.yer?.noktaId === secim.noktaId)), [ciptekiler, secim, planGunu]);
+  // Boş araç (yeni açılmış sefer de) listeyi süzmez: verilecek işler görünür kalır.
+  const gunPlani = useGunPlani(planGunu).data;
+  const suzenArac = secim.aracId !== null && gunPlani !== undefined && !(gunPlani.rotalar.find((r) => r.aracId === secim.aracId)?.ogeler ?? []).some((o) => 'isId' in o) ? null : secim.aracId;
+  const gorunen = useMemo(() => ciptekiler.filter((r) => (suzenArac === null || (r.arac?.id === suzenArac && r.is?.tarih === planGunu)) && (secim.noktaId === null || r.yer?.noktaId === secim.noktaId)), [ciptekiler, suzenArac, secim.noktaId, planGunu]);
   const fazlaSayisi = cipSayisi(hepsi, 'fazla', bugun, aralik);
 
   // 941 c: kalemi sahibi modül ve sevkiyat serbest bırakır; 956 b, 963 a: erkeni yalnız sevkiyat.onayla zorlar; 965 a: depo stok.cikis / stok.giris.
@@ -243,7 +246,7 @@ export function SevkiyatIsleri() {
   const bitenSayisi = gorunen.filter((r) => r.durum === 'tamamlandi').length;
   const cipler: { deger: GunCipi; baslik: string }[] = ([['geciken', 'Geciken'], ['bugun', 'Bugün'], ['yarin', 'Yarın'], ['hepsi', 'Hepsi']] as const).map(([deger, ad]) => ({ deger, baslik: `${ad} ${String(cipSayisi(hepsi, deger, bugun, aralik))}` }));
   if (fazlaSayisi > 0 || cip === 'fazla') cipler.push({ deger: 'fazla', baslik: `Fazla ${String(fazlaSayisi)}` });
-  const secimAdi = secim.aracId === null && secim.noktaId === null ? null : secim.ad ?? 'seçilen';
+  const secimAdi = suzenArac === null && secim.noktaId === null ? null : secim.ad ?? 'seçilen';
   const digerSatir = diger === null ? null : anahtarla.get(diger) ?? null;
 
   return (

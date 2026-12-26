@@ -206,6 +206,10 @@ for (const yazi of [100, 130]) {
       return r.fulfill({ json: { ...ilk, rotalar: ilk.rotalar.map((x) => (x.aracId === 1 ? { ...x, ogeler: [], sofor: { ...SOFOR, uyari: null }, seferNo: 2 } : x)),
         oncekiSeferler: [{ aracId: 1, seferNo: 1, sofor: SOFOR.ad, yolaCikis: '2026-12-01T05:10:00.000Z', isler: [{ isId: 1, sonuc: 'tamamlandi' }, { isId: 2, sonuc: 'yapilamadi' }] }] } satisfies GunPlaniCevabi });
     });
+    await page.route('**/api/sevkiyat/isler-tablosu?*', (r) => {
+      const tarih = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' }).format(), yapilan = satir(1, 2, { asama: 'tamamlandi', durum: 'tamamlandi', arac: { ...ARAC, onayli: true, yolaCikis: '2026-12-01T05:10:00.000Z' }, is: { id: 1, tarih, durum: 'tamamlandi', tetiklendi: '2026-12-01T05:00:00.000Z' }, depo: { kisiAd: 'ORN Depo', zaman: '2026-12-01T05:05:00.000Z', kabulAdet: null } });
+      return r.fulfill({ json: { satirlar: [yapilan, satir(2, 3), satir(3, 3)] } satisfies SevkiyatIsleriCevabi });
+    });
     await ac('/sevkiyat/tum-isler');
     const kart = page.getByRole('region', { name: 'Harita ve araçlar' }).getByRole('button', { name: /ORN Kamyonet/ });
     await expect(kart).toContainText('Döndü');
@@ -215,11 +219,15 @@ for (const yazi of [100, 130]) {
       expect((await tasmaOlc(page)).belge, `${ne}: yatay taşma`).toBeLessThanOrEqual(0);
       expect(await kutusundanTasanlar(page, '.tc-si-arac, .tc-sevkiyat-arac-seferi, .tc-sevkiyat-arac-seferi > *'), `${ne}: kutusundan taşan`).toEqual([]);
     };
+    await expect(page.getByRole('button', { name: 'Araçtan al' })).toHaveCount(0);
     await tasma('döndü');
     await sefer.getByRole('button', { name: 'Yeni sefer' }).click();
     await expect(sefer.getByText('2. sefer', { exact: true })).toBeVisible();
     await expect(sefer.getByText(/^1\. sefer .*1 iş yapıldı · 1 yapılamadı$/)).toBeVisible();
     await expect(sefer.getByRole('button', { name: 'Yeni seferi kaldır' })).toBeVisible();
+    // Boş sefer listeyi süzmez: verilecek iş ve düğmesi görünür.
+    await expect(page.getByText('Aşağıdaki işlerde “Araca ver”e basın.')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Araca ver/ }).first()).toBeVisible();
     await tasma('yeni sefer');
     expect(istekler).toEqual([{ yol: 'yeni-sefer', govde: { surum: 2 } }]);
   });
