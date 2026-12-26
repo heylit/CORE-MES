@@ -65,8 +65,10 @@ const MIL_HATTI = { id: 3, ad: 'Mil hattı', varsayilan: true, surum: 1, aciklam
 
 describe('5088 kaynak seçimi', () => {
   it('şablonlar okunurken kendiliğinden seçilen kaynak uygulanamaz; okununca düğme açılır', async () => {
+    // Cevap istekten önce verilse de kaybolmaz.
     let coz: (r: Response) => void = () => undefined;
-    kur([], YONETICI, kaynak, () => new Promise<Response>((r) => { coz = r; }));
+    const bekleyen = new Promise<Response>((r) => { coz = r; });
+    kur([], YONETICI, kaynak, () => bekleyen);
     const b = await bolgeAc();
     const p = await within(b).findByRole('region', { name: 'Rotaya başla' }, BEKLE);
     expect(within(p).getByRole('region', { name: 'Seçilen: MM-0014' })).toBeTruthy();
@@ -77,8 +79,10 @@ describe('5088 kaynak seçimi', () => {
   });
 
   it('şablonlar okunurken dokunulan kaynak uygulanır ve şablonlar gelince değişmez', async () => {
+    // Cevap istekten önce verilse de kaybolmaz.
     let coz: (r: Response) => void = () => undefined;
-    kur([], YONETICI, kaynak, () => new Promise<Response>((r) => { coz = r; }));
+    const bekleyen = new Promise<Response>((r) => { coz = r; });
+    kur([], YONETICI, kaynak, () => bekleyen);
     const b = await bolgeAc();
     const p = await within(b).findByRole('region', { name: 'Rotaya başla' }, BEKLE);
     fireEvent.click(within(p).getByRole('radio', { name: /MM-0013/ }));
