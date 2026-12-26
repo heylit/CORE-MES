@@ -1,7 +1,8 @@
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { kolBaglami, senaryo } from '../senaryo.ts';
+import { Yarim, bul, dizi, kayit, kisiNo, kollariKos, sayi } from '../ofis/kol.ts';
+import { senaryo } from '../senaryo.ts';
 import { gunEkle } from './finans.ts';
-import type { SenaryoBaglami } from '../senaryo.ts';
+import type { Kayit, Kol } from '../ofis/kol.ts';
 import type { Hesap } from '../../hesaplar.ts';
 
 // Üretim dışındaki modüllerin temel işi baştan sona: araç görevi, bakım talebi, zimmet, ziyaretçi, takım çıkışı, izin ve toplantı.
@@ -15,71 +16,6 @@ const DEPO: Hesap = 'ornek.depo';
 const API = '/api';
 
 export const SON_ADIM = 'ofis günü: bütün işler kapandı';
-
-type Kayit = Record<string, unknown>;
-type Deger = string | number | boolean | null;
-export const kayit = (d: unknown): Kayit => (typeof d === 'object' && d !== null && !Array.isArray(d) ? (d as Kayit) : {});
-export const dizi = (d: unknown, alan: string): Kayit[] => { const v = kayit(d)[alan]; return Array.isArray(v) ? v.map(kayit) : []; };
-
-// yazildi: düşen adım kendi satırını yazdı, iş ayrıca yazılmaz.
-export class Yarim extends Error {
-  readonly yazildi: boolean;
-  constructor(ileti: string, yazildi = false) { super(ileti); this.yazildi = yazildi; }
-}
-
-export function sayi(d: unknown, alan: string): number {
-  const v = kayit(d)[alan];
-  if (typeof v !== 'number') throw new Yarim(`cevapta ${alan} yok`);
-  return v;
-}
-
-const bul = (liste: readonly Kayit[], id: number, ne: string): Kayit => {
-  const k = liste.find((x) => x['id'] === id);
-  if (k === undefined) throw new Yarim(`${ne} ${String(id)} listede yok`);
-  return k;
-};
-
-// Beklenen alanların gelen kayıttaki farkı; fark yoksa null.
-export function farklar(beklenen: Readonly<Record<string, Deger>>, gelen: unknown): string | null {
-  const g = kayit(gelen);
-  const fark = Object.entries(beklenen).filter(([k, v]) => g[k] !== v).map(([k, v]) => `${k}: ${JSON.stringify(g[k])}, beklenen ${JSON.stringify(v)}`);
-  return fark.length === 0 ? null : fark.join('; ');
-}
-
-// Adımı düşen iş burada durur: arkasındaki adımlar olmayan kaydı arayıp boş yere düşmez.
-const kolKur = (b: SenaryoBaglami) => {
-  const iste = async (rol: Hesap, ad: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown): Promise<unknown> => {
-    const c = await b.bekle(rol, ad, yontem, `${API}${yol}`, 200, govde);
-    if (c === null) throw new Yarim(ad, true);
-    return c;
-  };
-  return {
-    b, iste,
-    oku: (rol: Hesap, yol: string): Promise<unknown> => iste(rol, `oku ${yol.replace(/\d+/g, ':id')}`, 'GET', yol),
-    // Kurala aykırı istek sunucuda durur ve nedenini söyler; "geçti" ancak beklenen iletiyle.
-    red: async (rol: Hesap, ad: string, yol: string, govde: unknown, ileti: RegExp): Promise<void> => {
-      const tamam = await b.adim(rol, ad, async () => {
-        const c = await b.rol(rol).istek('POST', `${API}${yol}`, govde);
-        const gelen = JSON.stringify(c.govde);
-        const dogru = c.durum >= 400 && c.durum < 500 && ileti.test(gelen);
-        return { yontem: 'POST', yol: `${API}${yol}`, beklenen: `ret: ${ileti.source}`, gelen: `${String(c.durum)} ${gelen.slice(0, 200)}`, ...(dogru ? {} : { sonuc: 'dustu' as const }) };
-      });
-      if (!tamam) throw new Yarim(ad, true);
-    },
-    denk: async (rol: Hesap, ad: string, beklenen: Readonly<Record<string, Deger>>, gelen: unknown): Promise<void> => {
-      const tamam = await b.adim(rol, ad, () => {
-        const fark = farklar(beklenen, gelen);
-        return Promise.resolve({ beklenen: JSON.stringify(beklenen), gelen: fark ?? 'aynı', ...(fark === null ? {} : { sonuc: 'dustu' as const }) });
-      });
-      if (!tamam) throw new Yarim(ad, true);
-    },
-  };
-};
-type Kol = ReturnType<typeof kolKur>;
-
-async function kisiNo(k: Kol, rol: Hesap): Promise<number> {
-  return sayi(kayit(await k.oku(rol, '/oturum'))['kullanici'], 'id');
-}
 
 async function aracGorevi(k: Kol, bugun: string): Promise<void> {
   const r = k.b.rastgele;
@@ -258,16 +194,6 @@ export default senaryo({
       ['arac', (k) => aracGorevi(k, bugun)], ['talep', bakimTalebi], ['zimmet', (k) => zimmet(k, bugun)], ['ziyaretci', ziyaretci],
       ['takim', takimhane], ['izin', (k) => izin(k, bugun)], ['toplanti', (k) => toplanti(k, bugun)],
     ];
-    const biten = await Promise.all(kollar.map(async ([ad, is]) => {
-      try {
-        await is(kolKur(kolBaglami(b, ad)));
-        return true;
-      } catch (h) {
-        if (!(h instanceof Yarim)) throw h;
-        if (!h.yazildi) await b.adim(YONETICI, `${ad}: iş yarım kaldı`, () => Promise.resolve({ sonuc: 'dustu' as const, ileti: h.message }));
-        return false;
-      }
-    }));
-    if (biten.every(Boolean)) await b.adim(YONETICI, SON_ADIM, () => Promise.resolve({ beklenen: String(kollar.length), gelen: String(biten.length) }));
+    await kollariKos(b, YONETICI, SON_ADIM, kollar);
   },
 });
