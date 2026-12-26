@@ -8,8 +8,16 @@ export type IsUcu = { isId: number; alis: boolean };
 
 export const araDonusMu = (oge: RotaOgesi): oge is { araDonus: true } => 'araDonus' in oge;
 
+const butunRotalar = (plan: GunPlaniCevabi): Rotalar => plan.rotalar.map((r) => ({ aracId: r.aracId, kilitli: r.kilitli, ogeler: [...r.ogeler] }));
+// Onaylı araç gönderilmez: sunucu onu olduğu gibi bırakır.
 export function plandakiRotalar(plan: GunPlaniCevabi): Rotalar {
-  return plan.rotalar.map((r) => ({ aracId: r.aracId, kilitli: r.kilitli, ogeler: [...r.ogeler] }));
+  const onayli = new Set(plan.rotalar.filter((r) => r.onaylandi !== null).map((r) => r.aracId));
+  return butunRotalar(plan).filter((r) => !onayli.has(r.aracId));
+}
+// İş taslak araçta değilse bütün araçlar gönderilir ki sunucu "araç onaylı" diye reddetsin, istek sessizce boşa gitmesin.
+export function aractanAlinmis(plan: GunPlaniCevabi, isId: number): Rotalar {
+  const taslak = plandakiRotalar(plan), taslakta = taslak.some((r) => r.ogeler.some((o) => !araDonusMu(o) && o.isId === isId));
+  return bekleyeneAl(taslakta ? taslak : butunRotalar(plan), isId);
 }
 
 // İşin rotaya giren uçları: teslimat bırakış, alım alış, al-bırak ikisi (önce alış).

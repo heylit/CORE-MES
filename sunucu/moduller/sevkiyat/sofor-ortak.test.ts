@@ -24,3 +24,13 @@ export const soforluDagit: typeof servis.dagit = async (db, tarih, govde, ...ger
   await eksikSoforleriSec(db, tarih);
   return servis.dagit(db, tarih, yeni === null ? govde : { ...govde, surum: yeni.surum }, ...gerisi);
 };
+// Sonuç yalnız yola çıkmış araçta girilir; yola çıkışın konu olmadığı testte işin aracı önce yola çıkarılır.
+export const yoldaSonuc: typeof servis.isDurumuDegistir = async (db, isId, govde, ...gerisi) => {
+  if (govde.durum === 'tamamlandi' || govde.durum === 'yapilamadi') {
+    await db.sorgu(
+      `UPDATE sevkiyat_plan_araci pa SET yola_cikis = now(), yola_cikaran_kisi_id = pa.sofor_kisi_id
+        WHERE pa.onaylandi IS NOT NULL AND pa.yola_cikis IS NULL AND EXISTS (
+          SELECT 1 FROM sevkiyat_plan_duragi d WHERE d.plan_id = pa.plan_id AND d.arac_id = pa.arac_id AND d.sefer_no = pa.sefer_no AND d.is_id = $1)`, [isId]);
+  }
+  return servis.isDurumuDegistir(db, isId, govde, ...gerisi);
+};

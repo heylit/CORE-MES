@@ -1,6 +1,6 @@
 // Hafta görünümünün gruplaması (saf): şerit (plana alınacak), gecikmiş ve her günün Gidecek / Gelecek listesi.
 // Bir öğe tek yerde görünür: plana alınacak kalem şeritte, geçmiş günden kalmış açık öğe Gecikmiş'te, kalanı kendi gününde.
-import type { HaftaGunu, HaftaOgesi, HaftaPlani, Is, IsGuncelleGovdesi, KalemYonu } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { HaftaGunu, HaftaOgesi, Is, IsGuncelleGovdesi, KalemYonu } from '#paylasilan/sozlesme/sevkiyat.ts';
 
 export interface HaftaGunGrubu { gun: HaftaGunu; gidis: HaftaOgesi[]; gelis: HaftaOgesi[] }
 export interface HaftaGorunumu { serit: HaftaOgesi[]; gecikmis: HaftaOgesi[]; gunler: HaftaGunGrubu[] }
@@ -21,15 +21,12 @@ export function haftaGorunumu(ogeler: readonly HaftaOgesi[], gunler: readonly Ha
   };
 }
 
-// Gün taşıma (4316 K4): yalnız havuzdaki iş (araca verilmemiş) başka güne geçer; onaylı günün işi taşınmaz. Kaynak günün planı
-// haftanın dışındaysa (gecikmiş iş) bilinmez: sunucu karar verir.
-export const tasinabilirMi = (o: HaftaOgesi, kaynakPlan: HaftaPlani | null): boolean =>
-  o.isId !== null && o.gun !== null && o.durum === 'planda' && kaynakPlan !== 'onayli';
+// Gün taşıma (4316 K4): yalnız havuzdaki iş (araca verilmemiş) başka güne geçer. Onay araçlarındır; bütünü onaylı eski günü sunucu reddeder.
+export const tasinabilirMi = (o: HaftaOgesi): boolean => o.isId !== null && o.gun !== null && o.durum === 'planda';
 
 export function hedefPasifNedeni(o: HaftaOgesi, g: HaftaGunu, bugun: string): string | null {
   if (g.tarih === o.gun) return 'İşin şimdiki günü';
   if (g.tarih < bugun) return 'Geçmiş gün';
-  if (g.plan === 'onayli') return 'Plan onaylı';
   return null;
 }
 

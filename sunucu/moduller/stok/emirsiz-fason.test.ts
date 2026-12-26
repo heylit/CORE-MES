@@ -692,6 +692,19 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     assert.deepEqual([(await kalem(c.kalemId)).kalkti, (await kalem(c.donusKalemId)).kalkti, await toplam(p.malzemeId)], [true, true, 10]);
   });
 
+  test('T18b araçla alınıp depoya kabul edilmeyen dönüş, işi günler önce bitmiş olsa da sevkiyat işlerinde bekler', async () => {
+    const p = await parca(), firmaId = await firma(), c = tamam(await gonder(p, firmaId, 10, { tasima: 'biz' }));
+    const gidis = await isAc(c.kalemId, firmaId, true);
+    tamam(await cikis(c.kalemId));
+    const bitir = async (isId: number) => tamam(await istek('POST', `/sevkiyat/isler/${String(isId)}/durum`, { durum: 'tamamlandi', tarih: bugun(), not: null }));
+    await bitir(gidis);
+    const donus = await isAc(c.donusKalemId, firmaId, false);
+    await bitir(donus);
+    await o().sahip.sorgu("UPDATE sevkiyat_isi SET durum_zamani = now() - interval '10 days', tarih = current_date - 10 WHERE id = ANY($1::int[])", [[gidis, donus]]);
+    const { satirlar } = tamam(await istek<{ satirlar: { kalemId: number | null }[] }>('GET', `/sevkiyat/isler-tablosu?baslangic=${bugun()}&bitis=${bugun()}`));
+    assert.equal(satirlar.filter((x) => x.kalemId === c.donusKalemId).length, 1);
+  });
+
   test('T19 araçla giden gönderim depodan çıkmadan teslim edildi yapılamaz', async () => {
     const p = await parca();
     const firmaId = await firma();

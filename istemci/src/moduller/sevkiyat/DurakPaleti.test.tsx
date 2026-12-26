@@ -204,7 +204,7 @@ describe('Sevk planında yük (4935)', () => {
     expect(onayla().disabled).toBe(true);
     expect(yazmalar).toHaveLength(1);
     birak(new Response(JSON.stringify({ isler: [] }), { status: 200 }));
-    expect(await within(pencere).findByText('Onaylanan plan kilitlenir.')).toBeTruthy();
+    expect(await within(pencere).findByText(/^Onaylanan araçlar kilitlenir/)).toBeTruthy();
     fireEvent.click(onayla());
     await waitFor(() => expect(yazmalar.map((y) => [y.yol, (y.govde as { surum?: number }).surum])).toEqual([['/sevkiyat/isler/durak-paleti', undefined], [`/sevkiyat/planlar/${TARIH}/onayla`, 9]]));
     expect(await screen.findByText(/^Plan onaylandı/)).toBeTruthy();

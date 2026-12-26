@@ -23,7 +23,7 @@ import * as sorgu from './sorgular.ts';
 import { onayKalkincaTetikGeriAl, onaydaTetikle } from './tum-isler.ts';
 import { izgaraKaynagi } from './test-agi.ts';
 import { FIRMA_TASIYOR, planaAl } from './plana-al.ts';
-import { soforluOnayla } from './sofor-ortak.test.ts';
+import { soforluOnayla, yoldaSonuc } from './sofor-ortak.test.ts';
 import { emirBaslat, emirBitir, emirNolari, emirSayim, fasonDonusuKaydet, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 
@@ -300,9 +300,9 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     const satir = { isId: is.id, uretimEmriId: emirId, adet: '6.0000', firmaId };
     try {
       // Elle teslim ve yeniden açma.
-      await o().vt.tx((db) => servis.isDurumuDegistir(db, is.id, { durum: 'tamamlandi', tarih, not: null }, depoId));
+      await o().vt.tx((db) => yoldaSonuc(db, is.id, { durum: 'tamamlandi', tarih, not: null }, depoId));
       await o().vt.tx((db) => servis.isDurumuDegistir(db, is.id, { durum: 'havuzda', tarih, not: null }, depoId));
-      await o().vt.tx((db) => servis.isDurumuDegistir(db, urunsuz.id, { durum: 'tamamlandi', tarih, not: null }, depoId));
+      await o().vt.tx((db) => yoldaSonuc(db, urunsuz.id, { durum: 'tamamlandi', tarih, not: null }, depoId));
       assert.deepEqual(olaylar, [
         { satirlar: [satir], onceki: 'havuzda', yeni: 'tamamlandi', kisiId: depoId },
         { satirlar: [satir], onceki: 'tamamlandi', yeni: 'havuzda', kisiId: depoId },
@@ -464,7 +464,7 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     const tarih = (await o().sahip.tek<{ g: string }>("SELECT to_char(current_date + 7, 'YYYY-MM-DD') AS g"))!.g;
     const is = isCevabi.parse((await istek('depo', 'POST', `/sevkiyat/bekleyenler/${kok.id}/ise-cevir`, isGovdesi(tarih, nokta))).govde).is;
     // Yola çıkıp havuza dönen işte sevk anı müşterisi yazılmıştır; dönen yük müşterisiz açılır.
-    await o().vt.tx((db) => servis.isDurumuDegistir(db, is.id, { durum: 'tamamlandi', tarih, not: null }, yoneticiId));
+    await o().vt.tx((db) => yoldaSonuc(db, is.id, { durum: 'tamamlandi', tarih, not: null }, yoneticiId));
     await o().vt.tx((db) => servis.isDurumuDegistir(db, is.id, { durum: 'havuzda', tarih, not: null }, yoneticiId));
     assert.equal((await bekleyenler()).some((x) => x.uretimEmriId === emirId), false);
 

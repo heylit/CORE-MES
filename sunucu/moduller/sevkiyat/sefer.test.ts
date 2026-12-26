@@ -68,9 +68,9 @@ test('K13: şoför kuralı: şoförsüz, pasif şoförlü ya da saatleri çakı�
   assert.deepEqual(soforEngelleri([s('A', 599, 700), s('B', 480, 600)]), ['Ş1 aynı saatlerde iki araçta: A ve B.']);
   assert.deepEqual(soforEngelleri([s('A', 480, 600), s('B', 600, 700)]), []);
   const yalnizA = [s('B', 480, 600, 2, false), s('C', 480, 600, null), s('A', 480, 600), s('D', 480, 600, 2)];
-  assert.deepEqual(soforEngelleri(yalnizA, 'A'), []);
-  assert.deepEqual(soforEngelleri([...yalnizA, s('E', 500, 520)], 'A'), ['Ş1 aynı saatlerde iki araçta: A ve E.']);
-  assert.deepEqual(soforEngelleri([...yalnizA.slice(0, 2), s('A', 480, 600, 2, false)], 'A'), ['Ş2 aynı saatlerde iki araçta: B ve A.', 'A: Ş2 artık pasif; başka şoför seçin.']);
+  assert.deepEqual(soforEngelleri(yalnizA, new Set(['A'])), []);
+  assert.deepEqual(soforEngelleri([...yalnizA, s('E', 500, 520)], new Set(['A'])), ['Ş1 aynı saatlerde iki araçta: A ve E.']);
+  assert.deepEqual(soforEngelleri([...yalnizA.slice(0, 2), s('A', 480, 600, 2, false)], new Set(['A'])), ['Ş2 aynı saatlerde iki araçta: B ve A.', 'A: Ş2 artık pasif; başka şoför seçin.']);
 });
 
 test('K12: yola çıkış kapısı ve çıkış saati sınırı', () => {
@@ -94,6 +94,9 @@ test('K13: şoför taslakta yazılır, plan yeniden kaydedilince ve son iş alı
   const bos = await kaydet(T, {});
   assert.deepEqual([rota(bos, k1).sofor?.id, rota(bos, k1).cikisSaati, rota(bos, k2).sofor], [ali, '10:30', null]);
   await assert.rejects(tx((db) => seferYaz(db, hepsi, T, k1, { surum: 1, soforKisiId: veli, cikisSaati: null }, kaynak)), /bu arada değiştirildi/);
+  const pasiflik = (aktif: boolean) => ortam.sahip.sorgu('UPDATE sevkiyat_araci SET aktif = $2 WHERE id = $1', [k2, aktif]);
+  await pasiflik(false);
+  try { await assert.rejects(sofor(T, k2, { soforKisiId: veli }), /Araç aktif değil/); } finally { await pasiflik(true); }
 });
 
 test('K13: çıkış saati verilen araç fabrikadan o saatte ayrılır, yükleme öncesindedir; boşaltılınca yine hesaplanır', async () => {
@@ -115,7 +118,7 @@ test('K13: şoförsüz araç ve aynı saatte iki araca yazılan şoför onaylanm
   await sofor(T, k2, { soforKisiId: ali });
   await assert.rejects(onayla(T), /aynı saatlerde iki araçta/);
   await sofor(T, k2, { soforKisiId: ali, cikisSaati: '14:00' });
-  assert.ok((await onayla(T)).onaylandi);
+  assert.ok((await onayla(T)).rotalar.every((r) => r.onaylandi !== null));
 });
 
 test('K13: pasif kişi seçilemez; sonradan pasif olan taslağı durdurur, onaylı araçta uyarı olur; o gün izinli olan yalnız uyarıdır', async () => {
@@ -181,11 +184,12 @@ test('Onaylı günde bir araca şoför yazmak öteki aracın eksiğine takılmaz
   assert.equal(rota(await haritasiz(k2, veli), k2).sofor?.id, veli);
 });
 
-test('Sonucu girilmiş araçta çıkış saati değişmez, şoför değişir; götürülemeyen işin yükü beklenmez', async () => {
+test('Sonucu girilmiş araçta çıkış saati değişmez, şoför değişir; götürülemeyen işin yükü beklenmez (yola çıkışsız sonuç yalnız bütünü onaylı eski günde vardır)', async () => {
   const T = '2026-11-19', a = await isAc(T), b = await isAc(T, noktaB);
   await kaydet(T, { [k1]: [a, b] }); await sofor(T, k1, { soforKisiId: ali });
   await kalemBagla(a);
-  await onayla(T);
+  await ortam.sahip.sorgu("UPDATE sevkiyat_isi SET durum = 'yolda' WHERE id = ANY($1::int[])", [[a, b]]);
+  await ortam.sahip.sorgu('UPDATE sevkiyat_plani SET onaylandi = now() WHERE tarih = $1', [T]);
   await assert.rejects(cikti(T, k1), /1 kalem/);
   await tx((db) => servis.isDurumuDegistir(db, a, { durum: 'yapilamadi', tarih: T, not: 'ORN yetişmedi' }));
   const once = rota(await plan(T), k1);
@@ -207,6 +211,8 @@ test('K12: araç, gidecek kalemi depodan çıkmadan yola çıkmaz; çıkınca i�
   await assert.rejects(cikti(T, k1), /1 kalem depodan çıkmadı/);
   await depodanCikar(gidis);
   await assert.rejects(cikti(T, k1, '2026-11-09'), /günü gelmeden/);
+  const guncel = await surum(T);
+  await assert.rejects(tx((db) => yolaCikti(db, ofis, T, k1, guncel! - 1, kaynak, T)), /bu arada değiştirildi/);
   const p = await cikti(T, k1);
   assert.ok(rota(p, k1).yolaCikis); assert.equal(rota(p, k1).yolaCikaran, 'ORN Ofis');
   await assert.rejects(cikti(T, k1), /zaten yolda/);
@@ -220,6 +226,7 @@ test('K12: yoldaki araçta şoför, onay ve depo çıkışı değişmez; yanlı�
   await onayla(T); await depodanCikar(g); await cikti(T, k1);
   await assert.rejects(sofor(T, k1, { soforKisiId: veli }), /yola çıkmış/);
   const s = await surum(T);
+  await assert.rejects(tx((db) => yolaCikisiGeriAl(db, T, k1, s! - 1, kaynak)), /bu arada değiştirildi/);
   await assert.rejects(tx((db) => servis.onayiKaldir(db, T, s!, kaynak)), /Yola çıkmış araç var/);
   await assert.rejects(tx((db) => depoCikisiniGeriAl(db, g)), /yola çıkmış araçta/);
   await tx((db) => servis.isDurumuDegistir(db, a, { durum: 'tamamlandi', tarih: T, not: null }));
@@ -267,12 +274,13 @@ test('G1a: veritabanı onaylı araçta yalnız şoför, saat ve yola çıkışı
   await durak("tahmini_varis = tahmini_varis + interval '1 minute', tahmini_ayrilis = tahmini_ayrilis + interval '1 minute'");
   await assert.rejects(yaz('kilitli = NOT kilitli'), kisit('sevkiyat_onayli_plan_degismez'));
   await assert.rejects(durak('sira = sira + 1'), kisit('sevkiyat_onayli_plan_degismez'));
-  await assert.rejects(yaz(`sofor_kisi_id = NULL, ${cikis}`), kisit('sevkiyat_plan_araci_yoldaki_sofor'));
+  await assert.rejects(yaz(`sofor_kisi_id = NULL, ${cikis}`), kisit('sevkiyat_plan_araci_onayli_sofor'));
   await yaz(cikis);
   await assert.rejects(yaz(`sofor_kisi_id = ${String(ali)}`), kisit('sevkiyat_onayli_plan_degismez'));
   await assert.rejects(yaz("cikis_saati = '10:00'"), kisit('sevkiyat_onayli_plan_degismez'));
   await assert.rejects(durak("tahmini_varis = tahmini_varis + interval '1 minute'"), kisit('sevkiyat_onayli_plan_degismez'));
   await yaz('yola_cikis = NULL, yola_cikaran_kisi_id = NULL');
-  await assert.rejects(ortam.sahip.sorgu('UPDATE sevkiyat_plani SET tarih = tarih + 1 WHERE id = $1', [id]), kisit('sevkiyat_onayli_plan_satiri_degismez'));
+  await assert.rejects(ortam.sahip.sorgu('UPDATE sevkiyat_plani SET tarih = tarih + 400 WHERE id = $1', [id]), kisit('sevkiyat_plan_duragi_plan_tarihi'));
+  await ortam.sahip.sorgu('UPDATE sevkiyat_plani SET onaylandi = now() WHERE id = $1', [id]);
   await assert.rejects(ortam.sahip.sorgu("UPDATE sevkiyat_plani SET onaylandi = onaylandi + interval '1 hour' WHERE id = $1", [id]), kisit('sevkiyat_onayli_plan_satiri_degismez'));
 });

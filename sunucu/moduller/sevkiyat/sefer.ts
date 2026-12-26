@@ -4,7 +4,7 @@ import { cakisma, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import type { Amac, GunPlaniCevabi, SeferGovdesi, SoforlerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { izinliKisiler } from '../ik/disari.ts';
 import { kisiSecenekleri } from '../kisiler/disari.ts';
-import { cikisSaatiIhlali, planDegistirilebilir, surumGuncel, yolaCikisEngeli } from './kurallar.ts';
+import { cikisSaatiIhlali, surumGuncel, yolaCikisEngeli } from './kurallar.ts';
 import { durakSaatleri, gunPlani, gunPlaniCevabi, gunVerisi, planYazmayaAc, soforleriDenetle, type HaritaKaynagi } from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import type { Yazan } from './tum-isler.ts';
@@ -22,9 +22,10 @@ export async function soforler(db: Db, tarih: string): Promise<SoforlerCevabi['s
 export async function seferYaz(db: Db, yazan: Yazan, tarih: string, aracId: number, govde: SeferGovdesi, kaynak: HaritaKaynagi): Promise<GunPlaniCevabi> {
   const arac = (await sorgu.araclariGetir(db)).find((a) => a.id === aracId);
   if (!arac) throw gecersiz('Araç bulunamadı.');
-  const plan = await sorgu.planKilitle(db, tarih), onayli = plan !== null && !planDegistirilebilir(plan.onaylandi);
+  const plan = await sorgu.planKilitle(db, tarih), onceki = plan === null ? undefined : (await sorgu.planAraclari(db, plan.id)).find((a) => a.aracId === aracId);
+  // Bütünü onaylı eski günde planda olmayan araç da kapalıdır; taslak sayılmaz.
+  const onayli = plan !== null && (plan.onaylandi !== null || (onceki?.onaylandi ?? null) !== null);
   if (!yazan.yetkili(onayli ? 'sevkiyat.onayla' : 'sevkiyat.plan-yaz')) throw yetkiYok(onayli ? 'Onaylı araçta şoförü ya da saati değiştirmek için plan onaylama yetkisi gerekir.' : 'Şoför seçmek için sevk planı yazma yetkisi gerekir.');
-  const onceki = plan === null ? undefined : (await sorgu.planAraclari(db, plan.id)).find((a) => a.aracId === aracId);
   if (govde.soforKisiId !== null && govde.soforKisiId !== onceki?.soforKisiId && !(await kisiSecenekleri(db)).some((k) => k.id === govde.soforKisiId)) throw gecersiz('Şoför aktif değil ya da yok.');
   const ihlal = govde.cikisSaati === null ? null : cikisSaatiIhlali(govde.cikisSaati, arac);
   if (ihlal !== null) throw gecersiz(ihlal);
@@ -39,11 +40,11 @@ export async function seferYaz(db: Db, yazan: Yazan, tarih: string, aracId: numb
   if (onceki === undefined) throw gecersiz('Araç bu günün onaylı planında yok.');
   if (onceki.yolaCikis !== null) throw gecersiz(ARAC_YOLDA);
   if (govde.soforKisiId === null) throw gecersiz('Onaylı araç şoförsüz kalamaz; başka şoför seçin.');
-  if (govde.cikisSaati !== onceki.cikisSaati && await sorgu.aractaSonucVarMi(db, plan.id, aracId)) throw gecersiz(SONUCLU_ARACTA_SAAT);
+  if (govde.cikisSaati !== onceki.cikisSaati && await sorgu.aractaSonucVarMi(db, plan.id, [aracId])) throw gecersiz(SONUCLU_ARACTA_SAAT);
   await sorgu.onayliSeferYaz(db, plan.id, aracId, govde.soforKisiId, govde.cikisSaati);
   await sorgu.planSurumunuArtir(db, plan.id, plan.amac);
   const v = await gunVerisi(db, tarih, await sorgu.planGetir(db, tarih)), cevap = await gunPlaniCevabi(v, kaynak);
-  const engel = soforleriDenetle(v, cevap.rotalar, aracId), rota = cevap.rotalar.find((r) => r.aracId === aracId)!;
+  const engel = soforleriDenetle(v, cevap.rotalar, [aracId]), rota = cevap.rotalar.find((r) => r.aracId === aracId)!;
   if (engel.length) throw gecersiz(engel.join(' '));
   if (govde.cikisSaati === onceki.cikisSaati) return cevap;
   // Saat değişince durak saatleri onaydaki gibi yeniden yazılır; kurala uymayan saat onaylı plana girmez.
@@ -64,7 +65,7 @@ export async function yolaCikti(db: Db, kisiId: number, tarih: string, aracId: n
   const { plan, arac } = await onayliAracKilitle(db, tarih, aracId, surum);
   if (tarih > (verilenBugun ?? await sorgu.bugun(db))) throw gecersiz('Araç günü gelmeden yola çıkmış sayılmaz.');
   const engel = yolaCikisEngeli({
-    onayli: !planDegistirilebilir(plan.onaylandi), isVar: (await sorgu.planDuraklari(db, plan.id)).some((d) => d.aracId === aracId && d.isId !== null),
+    onayli: arac.onaylandi !== null, isVar: (await sorgu.planDuraklari(db, plan.id)).some((d) => d.aracId === aracId && d.isId !== null),
     soforVar: arac.soforKisiId !== null, yolda: arac.yolaCikis !== null, depoBekleyen: await sorgu.aracinDepoBekleyeni(db, plan.id, aracId),
   });
   if (engel !== null) throw gecersiz(engel);
@@ -75,7 +76,7 @@ export async function yolaCikti(db: Db, kisiId: number, tarih: string, aracId: n
 export async function yolaCikisiGeriAl(db: Db, tarih: string, aracId: number, surum: number, kaynak: HaritaKaynagi): Promise<GunPlaniCevabi> {
   const { plan, arac } = await onayliAracKilitle(db, tarih, aracId, surum);
   if (arac.yolaCikis === null) throw gecersiz('Araç yola çıkmamış.');
-  if (await sorgu.aractaSonucVarMi(db, plan.id, aracId)) throw gecersiz('Araçta sonucu girilmiş iş var; önce sonuçları geri alın.');
+  if (await sorgu.aractaSonucVarMi(db, plan.id, [aracId])) throw gecersiz('Araçta sonucu girilmiş iş var; önce sonuçları geri alın.');
   await sorgu.yolaCikisYaz(db, plan.id, aracId, null);
   await sorgu.planSurumunuArtir(db, plan.id, plan.amac);
   return gunPlani(db, tarih, kaynak);

@@ -57,19 +57,17 @@ describe('haftaGorunumu', () => {
 });
 
 describe('gün taşıma (K4)', () => {
-  it('yalnız işi olan havuzdaki öğe taşınır; onaylı kaynak günde taşınmaz, plan bilinmiyorsa sunucu karar verir', () => {
-    expect(tasinabilirMi(oge({ isId: 5 }), 'taslak')).toBe(true);
-    expect(tasinabilirMi(oge({ isId: 5 }), null)).toBe(true);
-    expect(tasinabilirMi(oge({ isId: 5 }), 'onayli')).toBe(false);
-    expect(tasinabilirMi(oge({ isId: null }), 'yok')).toBe(false);
-    for (const durum of ['plana-alinacak', 'hazir-olunca', 'aracta', 'yolda', 'depoda', 'tamamlandi'] as const) expect(tasinabilirMi(oge({ isId: 5, durum }), 'yok')).toBe(false);
+  it('yalnız işi olan havuzdaki öğe taşınır; aracı onaylı iş havuzda değildir', () => {
+    expect(tasinabilirMi(oge({ isId: 5 }))).toBe(true);
+    expect(tasinabilirMi(oge({ isId: null }))).toBe(false);
+    for (const durum of ['plana-alinacak', 'hazir-olunca', 'aracta', 'yolda', 'depoda', 'tamamlandi'] as const) expect(tasinabilirMi(oge({ isId: 5, durum }))).toBe(false);
   });
-  it('hedef gün: kendi günü, geçmiş gün ve onaylı plan pasif ve nedenli', () => {
+  it('hedef gün: kendi günü ve geçmiş gün pasif ve nedenli; araçları onaylı güne havuzdan iş geçer', () => {
     const o = oge({ isId: 5, gun: '2026-12-10' });
     const g = (tarih: string, plan: HaftaGunu['plan'] = 'yok'): HaftaGunu => ({ tarih, plan, aracSayisi: 0 });
     expect(hedefPasifNedeni(o, g('2026-12-10'), '2026-12-09')).toBe('İşin şimdiki günü');
     expect(hedefPasifNedeni(o, g('2026-12-08'), '2026-12-09')).toBe('Geçmiş gün');
-    expect(hedefPasifNedeni(o, g('2026-12-11', 'onayli'), '2026-12-09')).toBe('Plan onaylı');
+    expect(hedefPasifNedeni(o, g('2026-12-11', 'onayli'), '2026-12-09')).toBeNull();
     expect(hedefPasifNedeni(o, g('2026-12-09', 'taslak'), '2026-12-09')).toBeNull();
   });
   it('taşıma gövdesi işin bütün alanlarını korur, yalnız günü değiştirir, sürümü taşır', () => {

@@ -77,10 +77,10 @@ describe('Araç seferi satırı (5104 D3)', () => {
     expect(screen.queryByLabelText(`${ARAC.ad} şoförü`)).toBeNull();
     cleanup();
     const isId = GUN_PLANI.rotalar.find((r) => r.aracId === 1)!.ogeler.flatMap((o) => ('isId' in o ? [o.isId] : []))[0]!;
-    ac(yolda, { onayli: true, plan: { sonuclar: [{ isId, sonuc: 'tamamlandi', not: null }] } });
+    ac(yolda, { onayli: true, plan: { sonuclar: [{ aracId: 1, isId, sonuc: 'tamamlandi', not: null }] } });
     expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Geri al' })).disabled).toBe(true);
     cleanup();
-    ac({ sofor: A, cikisSaati: '10:30' }, { onayli: true, plan: { sonuclar: [{ isId, sonuc: 'yapilamadi', not: null }] } });
+    ac({ sofor: A, cikisSaati: '10:30' }, { onayli: true, plan: { sonuclar: [{ aracId: 1, isId, sonuc: 'yapilamadi', not: null }] } });
     await sofor();
     expect(saat().disabled).toBe(true);
   });

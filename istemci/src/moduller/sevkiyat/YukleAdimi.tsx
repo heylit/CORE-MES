@@ -10,7 +10,7 @@ import { Dugme, Girdi, Pencere, Rozet, Simge, useBildirim, type RozetTonu } from
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { durakYukMetinleri, miktarMetni } from './bicim.ts';
-import { aracYukleri, durakBasligi, durakIrsaliyeleri, durakKalemleri, duzeltilecekIsler, isAdi, oncekiMetni, type Durak, type Irsaliye, type IsKalemleri } from './duraklar.ts';
+import { durakBasligi, durakIrsaliyeleri, durakKalemleri, duzeltilecekIsler, isAdi, onayliYukler, oncekiMetni, type Durak, type Irsaliye, type IsKalemleri } from './duraklar.ts';
 import { durakListesi, listeRozeti, useGunKontrolu, type DurakListesi } from './kontrol-listesi.ts';
 import { KontrolPenceresi } from './KontrolListesi.tsx';
 import { LogoIrsaliyeAciklamasi, LogoIrsaliyeRozeti, logoIrsaliyeSatiri } from './LogoIrsaliyeDurumu.tsx';
@@ -60,15 +60,14 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
   // Pencere: irsaliyenin değişecek işleri; ayri iken her işin kendi numarası yazılır.
   const [irsaliye, setIrsaliye] = useState<{ baslik: string; isler: Is[]; onceki: { belgeNo: string; metin: string } | null; tekKalem: string | null; ayri: boolean; nolar: string[] } | null>(null);
   // 3694: Logo irsaliye durumu. Ayar ve ölçüm kapısı kapalıyken acik=false: rozet, açıklama ve kimlik alanı hiç çizilmez.
-  const sevkIsIdleri = veri.rotalar.flatMap((r) => r.ogeler.flatMap((o) => ('isId' in o && isler.get(o.isId)?.tur !== 'alim' && isler.has(o.isId) ? [o.isId] : [])));
+  const araclar = onayliYukler(veri, isler), sevkIsIdleri = araclar.flatMap((a) => a.duraklar.flatMap((x) => x.isler.flatMap((is) => (is.tur === 'alim' ? [] : [is.id]))));
   const logoDurumu = useLogoIrsaliyeDurumu(onayli ? [...new Set(sevkIsIdleri)] : []);
   const logoAcik = logoDurumu.data?.acik === true;
   const kontrol = useGunKontrolu(veri.tarih, onayli).data;
   const [liste, setListe] = useState<{ baslik: string; liste: DurakListesi } | null>(null);
   if (!onayli) {
-    return <p className="tc-sevkiyat-bos">Yükleme plan onaylanınca başlar: onayla birlikte araçtaki kalemler depoya düşer.</p>;
+    return <p className="tc-sevkiyat-bos">Yükleme araç onaylanınca başlar: onayla birlikte araçtaki kalemler depoya düşer.</p>;
   }
-  const araclar = aracYukleri(veri, isler);
   // Tek birincil düğme: ilk çıkış bekleyen satırınki.
   let birincilVerildi = false;
   const cikisYap = (k: TumIsSatiri) => {

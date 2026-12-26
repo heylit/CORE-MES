@@ -78,6 +78,8 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /sevkiyat/planlar/:tarih/kaydet': 'sevkiyat.plan-yaz',
   'POST /sevkiyat/planlar/:tarih/onayla': 'sevkiyat.onayla',
   'POST /sevkiyat/planlar/:tarih/onayi-kaldir': 'sevkiyat.onayla',
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/onayla': 'sevkiyat.onayla',
+  'POST /sevkiyat/planlar/:tarih/araclar/:aracId/onayi-kaldir': 'sevkiyat.onayla',
   'GET /sevkiyat/soforler': { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] },
   // Taslakta plan-yaz, onaylı araçta onayla; hangisinin arandığı serviste.
   'POST /sevkiyat/planlar/:tarih/araclar/:aracId/sofor': { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] },
@@ -190,9 +192,14 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
     const okunan = (await y('GET', `/sevkiyat/planlar/${TARIH}`)).json();
     const onay = await y('POST', `/sevkiyat/planlar/${TARIH}/onayla`, { surum: okunan.surum });
     assert.equal(onay.statusCode, 200, onay.body.slice(0, 400));
-    assert.equal((await y('POST', `/sevkiyat/planlar/${TARIH}/kaydet`, { amac: 'sure', rotalar: [], surum: onay.json().surum })).statusCode, 422);
+    assert.equal((await y('POST', `/sevkiyat/planlar/${TARIH}/kaydet`, { amac: 'sure', rotalar: [{ aracId: arac.json().arac.id, kilitli: false, ogeler: [] }], surum: onay.json().surum })).statusCode, 422);
     // Eski sürümle gelen komut çakışmadır.
     assert.equal((await y('POST', `/sevkiyat/planlar/${TARIH}/onayi-kaldir`, { surum: okunan.surum })).statusCode, 409);
+    const aracYolu = `/sevkiyat/planlar/${TARIH}/araclar/${arac.json().arac.id}`;
+    const taslak = await y('POST', `${aracYolu}/onayi-kaldir`, { surum: onay.json().surum });
+    assert.deepEqual([taslak.statusCode, taslak.json().rotalar[0].onaylandi], [200, null], taslak.body.slice(0, 400));
+    const yeniden = await y('POST', `${aracYolu}/onayla`, { surum: taslak.json().surum });
+    assert.deepEqual([yeniden.statusCode, typeof yeniden.json().rotalar[0].onaylandi], [200, 'string'], yeniden.body.slice(0, 400));
 
     const tek = await y('GET', `/sevkiyat/tek-rota?tarih=${TARIH}&cikis=08:30&arac=kamyon&amac=maliyet&fabrikayaDon=1&siraKorunur=0&duraklar=${a.id}s20b1,${b.id}a1`);
     assert.equal(tek.statusCode, 200, tek.body.slice(0, 400));

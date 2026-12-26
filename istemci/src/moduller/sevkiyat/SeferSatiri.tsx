@@ -4,19 +4,22 @@ import type { Arac, GunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
+import { aracOnayliMi } from './arac-paneli.ts';
 import { bugun, gunAdi, saatMetni } from './bicim.ts';
 import { useGunPlani, useSeferKomutu, useSoforler, useYetki } from './veri.ts';
 
 export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac: Arac; kapali: boolean }) {
   const yetki = useYetki(), komut = useSeferKomutu(veri.tarih, arac.id), plan = useGunPlani(veri.tarih), { bildir } = useBildirim();
-  const rota = veri.rotalar.find((r) => r.aracId === arac.id), onayli = veri.onaylandi !== null, yolda = rota?.yolaCikis != null, sofor = rota?.sofor ?? null;
+  const rota = veri.rotalar.find((r) => r.aracId === arac.id), onayli = aracOnayliMi(veri, arac.id), yolda = rota?.yolaCikis != null, sofor = rota?.sofor ?? null;
   const yazar = !yolda && (onayli ? yetki.onayla : yetki.planYaz), soforler = useSoforler(veri.tarih, yazar), engelli = kapali || komut.isPending;
-  const gonder = (k: Parameters<typeof komut.mutate>[0], olmadi: string) => { komut.mutate(k, { onError: (h) => { bildir('hata', hataIletisi(h, olmadi)); void plan.refetch(); } }); };
+  const gonder = (k: Parameters<typeof komut.mutate>[0], olmadi: string, oldu?: string) => {
+    komut.mutate(k, { onSuccess: (p) => { if (oldu !== undefined) bildir('tamam', oldu); for (const u of p.uyarilar ?? []) bildir('uyari', u); }, onError: (h) => { bildir('hata', hataIletisi(h, olmadi)); void plan.refetch(); } });
+  };
   const yaz = (ek: { soforKisiId?: number | null; cikisSaati?: string | null }) => {
     gonder({ tur: 'sofor', govde: { surum: veri.surum, soforKisiId: sofor?.id ?? null, cikisSaati: rota?.cikisSaati ?? null, ...ek } }, 'Şoför ya da saat yazılamadı');
   };
-  const isVar = (rota?.ogeler ?? []).some((o) => 'isId' in o), kalan = rota?.depoBekleyen ?? 0, isIdleri = new Set((rota?.ogeler ?? []).flatMap((o) => ('isId' in o ? [o.isId] : [])));
-  const sonuclu = veri.sonuclar.some((s) => isIdleri.has(s.isId)), ileri = veri.tarih > bugun(), ileriNot = `Araç ${gunAdi(veri.tarih)} yola çıkar`;
+  const isVar = (rota?.ogeler ?? []).some((o) => 'isId' in o), kalan = rota?.depoBekleyen ?? 0, engeller = rota?.onayEngelleri ?? [];
+  const sonuclu = veri.sonuclar.some((s) => s.aracId === arac.id), ileri = veri.tarih > bugun(), ileriNot = `Araç ${gunAdi(veri.tarih)} yola çıkar`;
   const uyari = sofor?.uyari === 'pasif' ? `${sofor.ad} artık pasif${yolda ? '.' : '; başka şoför seçin.'}` : sofor?.uyari === 'yok' ? `${sofor.ad} o gün yok.` : null;
   const hesaplanan = rota?.hesap?.seferler[0]?.cikis;
   const liste = soforler.data ?? [];
@@ -39,6 +42,15 @@ export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac
       ) : <span>{sofor === null ? 'Şoför seçilmedi' : sofor.ad}{rota?.cikisSaati == null ? '' : ` · çıkış ${rota.cikisSaati}`}</span>}
       {uyari !== null && <small className="tc-sevkiyat-uyari" data-ton="uyari">{uyari}</small>}
       {yolda && <span role="status">Yola çıktı {tarihSaatMetni(rota.yolaCikis!)}{rota.yolaCikaran === null ? '' : ` · ${rota.yolaCikaran}`}</span>}
+      {!onayli && yetki.onayla && isVar && veri.surum !== null && (
+        <Dugme simge="check" disabled={engelli || engeller.length > 0} yukleniyor={komut.isPending && komut.variables?.tur === 'onayla'} aria-label={`${arac.ad} aracını onayla`}
+          title={engeller.join('\n') || 'Yalnız bu araç kilitlenir, gidecekleri depo işlerine düşer'}
+          onClick={() => { gonder({ tur: 'onayla', govde: { surum: veri.surum! } }, 'Onaylanamadı', `${arac.ad} onaylandı; gidecekler depo işlerine düştü.`); }}>Bu aracı onayla</Dugme>
+      )}
+      {onayli && veri.onaylandi === null && yetki.onayla && !yolda && (
+        <Dugme simge="lock" disabled={engelli} title="Yalnız bu araç yeniden düzenlenir" aria-label={`${arac.ad} onayını kaldır`}
+          onClick={() => { gonder({ tur: 'onayi-kaldir', govde: { surum: veri.surum! } }, 'Onay kaldırılamadı', `${arac.ad} onayı kaldırıldı; yeniden düzenlenir.`); }}>Onayı kaldır</Dugme>
+      )}
       {onayli && yetki.onayla && isVar && !yolda && (
         <Dugme tur="birincil" simge="truck" disabled={engelli || kalan > 0 || ileri} yukleniyor={komut.isPending && komut.variables?.tur === 'yola-cikti'}
           title={kalan > 0 ? 'Gidecek kalemlerin depo çıkışı yapılınca açılır' : ileri ? ileriNot : 'Şoför, saat ve duraklar artık değişmez'}

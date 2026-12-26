@@ -5,7 +5,7 @@ import { cakisma, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import type { AracaVerGovdesi, GunPlaniCevabi, IsTuru } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { aracaKoy, aracaVermeEngeli, araDonusleriTemizle, type PlanRotasiGirdisi } from './kurallar.ts';
 import { planaAl } from './plana-al.ts';
-import { coz, gunPlani, gunVerisi, isDurumlariniPlanaEsitle, planYazmayaAc, soforsuzAraclar, type GunVerisi, type HaritaKaynagi } from './servis.ts';
+import { aracOnayli, coz, cozucuIsNo, ONAYLI_ARAC, gunPlani, gunVerisi, isDurumlariniPlanaEsitle, planYazmayaAc, soforsuzAraclar, type GunVerisi, type HaritaKaynagi } from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import type { Yazan } from './tum-isler.ts';
 
@@ -36,13 +36,14 @@ export async function aracaVer(db: Db, yazan: Yazan, tarih: string, govde: Araca
 
   const v = await gunVerisi(db, tarih, plan);
   if (govde.aracId !== null && !v.araclar.some((a) => a.id === govde.aracId)) throw gecersiz('Araç aktif değil ya da yok.');
+  if (govde.aracId !== null && aracOnayli(v, govde.aracId)) throw gecersiz(ONAYLI_ARAC);
   const isler = v.isler.filter((i) => secilen.has(i.id)).map((i) => ({ id: i.id, tur: i.tur as IsTuru, noktaId: i.birakisNoktasiId ?? i.alisNoktasiId }));
   if (isler.length !== secilen.size) throw cakisma('Seçilen işlerden biri artık araca verilecek durumda değil; listeyi yenileyin.');
-  const kalan = v.rotalar.map((r) => ({ ...r, ogeler: araDonusleriTemizle(r.ogeler.filter((o) => 'araDonus' in o || !secilen.has(o.isId))) }));
+  const kalan = v.rotalar.map((r) => (aracOnayli(v, r.aracId) ? r : { ...r, ogeler: araDonusleriTemizle(r.ogeler.filter((o) => 'araDonus' in o || !secilen.has(o.isId))) }));
   const c = await cozucuyle({ ...v, rotalar: kalan }, secilen, govde, kaynak);
   if (c === null && govde.aracId === null) throw gecersiz(v.fabrika ? HARITASIZ_DAGITIM : FABRIKASIZ_DAGITIM);
   let rotalar = c?.rotalar ?? kalan;
-  const yerlesen = new Set(rotalar.flatMap((r) => r.ogeler.flatMap((o) => ('araDonus' in o ? [] : [o.isId]))));
+  const yerlesen = new Set(rotalar.filter((r) => !aracOnayli(v, r.aracId)).flatMap((r) => r.ogeler.flatMap((o) => ('araDonus' in o ? [] : [o.isId]))));
   // Kişi aracı seçtiyse sığmayan iş de o araca girer: karar kişinindir, aşımı plan uyarısı ve onay engeli söyler.
   if (govde.aracId !== null) {
     const noktalar = new Map(v.isler.map((i) => [i.id, i.birakisNoktasiId ?? i.alisNoktasiId]));
@@ -64,15 +65,15 @@ async function cozucuyle(v: GunVerisi, secilen: ReadonlySet<number>, govde: Arac
   const isler = v.isler.filter((i) => rotadaki.has(i.id) || secilen.has(i.id)).map((i) => (govde.aracId !== null && secilen.has(i.id) ? { ...i, sabitAracId: null } : i));
   const kilitliler = new Set(v.rotalar.filter((r) => r.kilitli).map((r) => r.aracId));
   const soforsuz = govde.aracId === null ? soforsuzAraclar(v) : { idler: [], not: '' };
-  const kapali = v.araclar.map((a) => a.id).filter((id) => (govde.aracId === null ? kilitliler.has(id) || soforsuz.idler.includes(id) : id !== govde.aracId));
+  const kapali = v.araclar.map((a) => a.id).filter((id) => aracOnayli(v, id) || (govde.aracId === null ? kilitliler.has(id) || soforsuz.idler.includes(id) : id !== govde.aracId));
   const [sonuc] = await coz(paket, { ...v, isler }, [govde.amac], 'yerlestir', kapali);
   if (sonuc === undefined) throw new Error('Rota çözücüsü sonuç vermedi.');
-  const cozulen = new Map(sonuc.rotalar.map((r): [number, PlanRotasiGirdisi['ogeler']] => [Number(r.arac), r.duraklar.map((d) => (d.is === null ? { araDonus: true } : { isId: Number(d.is), alis: d.alis }))]));
+  const cozulen = new Map(sonuc.rotalar.map((r): [number, PlanRotasiGirdisi['ogeler']] => [Number(r.arac), r.duraklar.map((d) => (d.is === null ? { araDonus: true } : { isId: cozucuIsNo(d.is), alis: d.alis }))]));
   const eski = new Map(v.rotalar.map((r) => [r.aracId, r]));
   // Çözücü noktası pasif işi rotadan düşürür; yeni iş almayan aracın satırı olduğu gibi kalır ki iş kaybolmasın.
   const rotalar = v.araclar.map((a): PlanRotasiGirdisi => {
     const once = eski.get(a.id) ?? { aracId: a.id, kilitli: kilitliler.has(a.id), ogeler: [] }, yeni = cozulen.get(a.id) ?? [];
-    if (!yeni.some((o) => 'isId' in o && secilen.has(o.isId))) return once;
+    if (aracOnayli(v, a.id) || !yeni.some((o) => 'isId' in o && secilen.has(o.isId))) return once;
     const gelen = new Set(yeni.flatMap((o) => ('isId' in o ? [o.isId] : [])));
     return { ...once, ogeler: araDonusleriTemizle([...yeni, ...once.ogeler.filter((o) => 'isId' in o && !gelen.has(o.isId))]) };
   });

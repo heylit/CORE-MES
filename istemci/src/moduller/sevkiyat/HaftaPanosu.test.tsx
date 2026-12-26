@@ -216,7 +216,7 @@ describe('HaftaPanosu', () => {
     expect(istenen.yazilan.at(-1)).toMatchObject({ fazlaOnayi: [{ satirId: 31, takvimId: null, fazla: 3 }, { satirId: 32, takvimId: null, fazla: 1 }] });
   });
 
-  it('Taşı: havuzdaki iş menüden başka güne; gövde işin alanları, yeni gün ve sürüm; araçtaki ve onaylı gündeki işte menü yok', async () => {
+  it('Taşı: havuzdaki iş menüden başka güne; gövde işin alanları, yeni gün ve sürüm; araçtaki işte menü yok, araçları onaylı güne ve günden geçer', async () => {
     const istenen = sunucuKur((b) => [
       oge(gunKaydir(b, 3), { parca: 'ORN-TASI', isId: 11 }),
       oge(gunKaydir(b, 3), { parca: 'ORN-ARAC', isId: 12, durum: 'aracta' }),
@@ -226,10 +226,10 @@ describe('HaftaPanosu', () => {
     await waitFor(() => expect(kartlar(sutunlar()[3]!)).toHaveLength(2));
     const bas = istenen[0]!;
     expect(within(sutunlar()[3]!).queryByRole('button', { name: 'ORN-ARAC: başka güne taşı' })).toBeNull();
-    expect(within(sutunlar()[1]!).queryByRole('button', { name: 'ORN-ONAYLI: başka güne taşı' })).toBeNull();
+    expect(within(sutunlar()[1]!).getByRole('button', { name: 'ORN-ONAYLI: başka güne taşı' })).toBeTruthy();
     fireEvent.click(within(sutunlar()[3]!).getByRole('button', { name: 'ORN-TASI: başka güne taşı' }));
     const menu = await screen.findByRole('menu');
-    for (const [i, ad] of [[0, 'Pzt'], [1, 'Sal'], [3, 'Per']] as const) {
+    for (const [i, ad] of [[0, 'Pzt'], [3, 'Per']] as const) {
       expect(within(menu).getByRole('menuitem', { name: new RegExp(`${ad} ${kisaTarih(gunKaydir(bas, i))}`) }).getAttribute('aria-disabled')).toBe('true');
     }
     fireEvent.click(within(menu).getByRole('menuitem', { name: new RegExp(`Cum ${kisaTarih(gunKaydir(bas, 4))}`) }));

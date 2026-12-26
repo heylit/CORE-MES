@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   sevkKalanlari, sevkFazlalari, artanFazlalar, fazlaOnayliMi, fazlaSevkIletisi, adetTopla, alimdanKalan, donusKalani, emirsizDonusSec,
   adresAramaMetinleri, firmaNoktaTuru, kabulGeriAlimi, otomatikKonumSec, otomatikNoktaAdi,
-  aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDegistirilebilir, isDuzenlenebilir, isIhlalleri, isIptalIhlali, kalanSevk, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
+  aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDuzenlenebilir, isIhlalleri, isIptalIhlali, kalanSevk, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
   planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi,
   depoGeriAlIhlali, elleKalemIhlalleri, kapanisSevki, serbestBirakmaIhlali, tasimaIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi,
   teslimDepoIhlali, TESLIM_CIKISSIZ, TESLIM_DEPOSUZ, TESLIM_HAZIRSIZ, depoIhlali, KALEM_DEPODA_DEGIL, alimKabulleri, kabulluAsama, kalemsizKabuller,
@@ -121,8 +121,6 @@ test('baştaki, sondaki ve art arda ara dönüş temizlenir', () => {
 test('onaylı plan ve onaylı plandaki iş değiştirilemez', () => {
   assert.equal(planDegistirilebilir(null), true);
   assert.equal(planDegistirilebilir('2026-10-06T09:00:00+03:00'), false);
-  assert.equal(isDegistirilebilir(false), true);
-  assert.equal(isDegistirilebilir(true), false);
 });
 
 test('onay: fabrika, yol ağı ve en az bir rota gerekir; kural ihlali olan rota ve noktası pasif iş onayı engeller', () => {

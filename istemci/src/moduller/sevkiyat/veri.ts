@@ -16,7 +16,7 @@ import { korumaliPost } from './korumali-post.ts';
 import { useCikisListesi } from './KontrolListesi.tsx';
 import { tasimaGovdesi } from './hafta-gorunumu.ts';
 import { aracaVerGovdesi } from './arac-paneli.ts';
-import { bekleyeneAl, plandakiRotalar } from './rota-duzeni.ts';
+import { aractanAlinmis } from './rota-duzeni.ts';
 
 export const useGunPlani = (tarih: string) =>
   useQuery({ queryKey: anahtarlar.gunPlani(tarih), queryFn: () => api.get<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}`) });
@@ -79,7 +79,7 @@ function usePlanYazildi(tarih: string) {
 // Yalnız kimlik, ad ve o gün izinli ya da raporlu olup olmadığı gelir.
 export const useSoforler = (tarih: string, etkin: boolean) =>
   useQuery({ queryKey: anahtarlar.soforler(tarih), enabled: etkin, staleTime: 60_000, queryFn: () => api.get<SoforlerCevabi>(`/sevkiyat/soforler?tarih=${tarih}`), select: (c) => c.soforler });
-export type SeferKomutu = { tur: 'sofor'; govde: SeferGovdesi } | { tur: 'yola-cikti' | 'yola-cikisi-geri-al'; govde: { surum: number } };
+export type SeferKomutu = { tur: 'sofor'; govde: SeferGovdesi } | { tur: 'yola-cikti' | 'yola-cikisi-geri-al' | 'onayla' | 'onayi-kaldir'; govde: { surum: number } };
 export function useSeferKomutu(tarih: string, aracId: number) {
   const yazildi = usePlanYazildi(tarih);
   return useMutation({
@@ -121,7 +121,7 @@ export function useAractanAl() {
   return useMutation({
     mutationFn: async ({ isId, tarih }: { isId: number; tarih: string }) => {
       const plan = await api.get<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}`);
-      return api.post<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}/kaydet`, { amac: plan.amac, surum: plan.surum, rotalar: bekleyeneAl(plandakiRotalar(plan), isId) });
+      return api.post<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}/kaydet`, { amac: plan.amac, surum: plan.surum, rotalar: aractanAlinmis(plan, isId) });
     },
     onSuccess: (plan, { tarih }) => {
       istemci.setQueryData(anahtarlar.gunPlani(tarih), plan);
