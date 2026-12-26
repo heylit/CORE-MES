@@ -52,7 +52,7 @@ const DURUM_ADI: Record<Exclude<TalepDurumSuzgeci, 'hepsi'>, string> = { on: 'Ö
 // Sunucunun birleştirme kuralının (birlestirmeReddi) "Satın almada" süzgecindeki talepte bilinen kısmı; son sözü sunucu söyler.
 function birlesmezNedeni(t: Pick<Talebim, 'durum' | 'birlesme' | 'teklifOzeti' | 'kalemler'>): string | null {
   if (t.birlesme) return `${t.birlesme.no} ile birleştirildi`;
-  if ((t.durum !== 'taslak' && t.durum !== 'teklif_isteniyor') || t.teklifOzeti) return 'Teklif aşamasına geçti; birleştirilemez';
+  if ((t.durum !== 'taslak' && t.durum !== 'teklif_isteniyor') || t.teklifOzeti) return 'Teklif istendi; birleştirilemez';
   return t.kalemler.length === 0 ? 'Kalemi yok; birleştirilemez' : null;
 }
 
@@ -323,7 +323,8 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   const toplu = durum === 'on' && cevir
     ? { eylemler: [{ anahtar: 'on-birlestir', baslik: 'Tek talepte birleştir', simge: 'layers' as const, ton: 'birincil' as const, yap: onBirlestir }] }
     : durum === 'satin' && birlestir
-      ? { eylemler: [{ anahtar: 'birlestir', baslik: 'Birleştir', simge: 'layers' as const, ton: 'birincil' as const, yap: talepBirlestir }], buyukSecim: true, secilmez: birlesmezSatir }
+      ? { eylemler: [{ anahtar: 'birlestir', baslik: 'Birleştir', simge: 'layers' as const, ton: 'birincil' as const, yap: talepBirlestir }], buyukSecim: true,
+        secilmez: { neden: birlesmezSatir, bildir: (x: TalepSatiri, neden: string) => { bildir('uyari', x.tur === 'talep' ? `${x.t.no}: ${neden}` : neden); } } }
       : durum === 'logo-eksik' && malzemeYazar
         ? { eylemler: [{ anahtar: 'malzeme', baslik: 'Malzemeleri ekle', simge: 'box' as const, yap: malzemesiEklenecekYaz }], buyukSecim: true }
         : undefined;
