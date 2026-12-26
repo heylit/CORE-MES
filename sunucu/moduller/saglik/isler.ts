@@ -6,9 +6,12 @@ import { ekranAcilisTemizligi } from './ekran-acilis.ts';
 import { ekranHatasiTemizligi } from './ekran-hatasi.ts';
 import { kapanmaTemizligi } from './kapanma.ts';
 import { vtIstatistigiOku } from './sorgular.ts';
+import { UC_OLCUSU_ARALIGI_MS, UC_OLCUSU_ISI, UcOlcusuYazici } from './performans/servis.ts';
 import { SORUN_ISI } from './sorun/kurallar.ts';
 import { SORUN_YAZIM_TURU_MS, sorunTemizligi, surecYazici } from './sorun/servis.ts';
 import { surecYuku } from './yuk.ts';
+
+const ucOlcusu = new UcOlcusuYazici(() => ({ hazir: surecYazici.surumOkundu(), commit: surecYazici.calisan().commit }));
 
 // Dakikalık metrik turu (kart 1660-1663): ölçer, dakikayı ve bitmiş saatin özetini yazar, süresi geçeni siler;
 // eşik aşılınca bildirim ve olay günlüğü (1663).
@@ -38,4 +41,6 @@ export const isler = [
     ilkGecikmeMs: 0,
     txDisi: (vt, gunluk) => surecYazici.tur(vt, gunluk),
   }),
+  // Uçların saatlik hız ölçüsü (5110 D5). Ayrı iştir: başka ölçünün hatası bu turu geri almasın.
+  isTanimi({ ad: UC_OLCUSU_ISI, aralikMs: UC_OLCUSU_ARALIGI_MS, txDisi: (vt) => ucOlcusu.tur(vt) }),
 ];

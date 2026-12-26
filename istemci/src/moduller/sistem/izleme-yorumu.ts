@@ -1,6 +1,6 @@
 import type { DisBaglanti, KapanmaSatiri, SuAnCevabi, TakilmaKaydi } from '#paylasilan/sozlesme/saglik.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
-import { NEDEN_BILGISI, SAYAC_GUNU, yerelGun, yerelSaat } from './kapanma-yorumu.ts';
+import { NEDEN_BILGISI, yerelGun, yerelSaat } from './kapanma-yorumu.ts';
 import { baytMetni } from './saglik-ozeti.ts';
 import { sureMetni } from './sure.ts';
 
@@ -26,39 +26,6 @@ export const HEAP_HATA_YUZDE = 90;
 
 export function bellekTonu(yuzde: number): KutuTonu {
   return yuzde >= HEAP_HATA_YUZDE ? 'hata' : yuzde >= HEAP_UYARI_YUZDE ? 'uyari' : 'tamam';
-}
-
-const plansiz = (k: Pick<KapanmaSatiri, 'neden'>): boolean => !NEDEN_BILGISI[k.neden].planli;
-
-// Özet'in üç kutusu. Kapanma listesi okunamadıysa (undefined) ilgili kutu "bilinmiyor" der; sıfır uydurulmaz.
-export function ozetKutulari(
-  kapanmalar: readonly Pick<KapanmaSatiri, 'kapandiAn' | 'neden'>[] | undefined, suAn: Pick<SuAnCevabi, 'bellek' | 'sunucuAcilis'> | undefined, simdi: number,
-): Kutu[] {
-  const son24 = kapanmalar?.filter((k) => plansiz(k) && simdi - Date.parse(k.kapandiAn) <= GUN_MS).length;
-  const son7 = kapanmalar?.filter((k) => plansiz(k) && simdi - Date.parse(k.kapandiAn) <= SAYAC_GUNU * GUN_MS).length;
-  const acik = suAn === undefined ? null : Math.max(0, Math.floor((simdi - Date.parse(suAn.sunucuAcilis)) / 1000));
-  const sunucu: Kutu = son24 === undefined
-    ? { anahtar: 'sunucu', baslik: 'Sunucu', hukum: 'Bilinmiyor', yorum: 'Kapanma kayıtları okunamadı.', ton: 'pasif' }
-    // Başlık şimdiki durumu söyler (cevap veren sunucu çalışıyordur); geçmiş kapanma altta ve uyarı renginde kalır.
-    : son24 > 0
-      ? { anahtar: 'sunucu', baslik: 'Sunucu', hukum: 'Çalışıyor', yorum: `Son 24 saatte ${String(son24)} plansız kapanma.`, ton: 'uyari' }
-      : { anahtar: 'sunucu', baslik: 'Sunucu', hukum: 'Çalışıyor', yorum: acik === null ? 'Son 24 saatte plansız kapanma yok.' : `Son 24 saatte plansız kapanma yok; açık kalma süresi ${sureMetni(acik)}.`, ton: 'tamam' };
-  let bellek: Kutu;
-  if (suAn === undefined || suAn.bellek.yiginSiniriBayt <= 0) bellek = { anahtar: 'bellek', baslik: 'Bellek', hukum: 'Bilinmiyor', yorum: 'Bellek ölçüsü alınamadı.', ton: 'pasif' };
-  else {
-    const yuzde = Math.round((suAn.bellek.yiginBayt / suAn.bellek.yiginSiniriBayt) * 100);
-    const ton = bellekTonu(yuzde);
-    bellek = {
-      anahtar: 'bellek', baslik: 'Bellek', hukum: `%${String(yuzde)}`, ton,
-      yorum: `${baytMetni(suAn.bellek.yiginBayt)} / ${baytMetni(suAn.bellek.yiginSiniriBayt)} kullanımda${ton === 'tamam' ? '.' : '; sınıra yaklaşıyor.'}`,
-    };
-  }
-  const hata: Kutu = son7 === undefined
-    ? { anahtar: 'hata', baslik: 'Kapanmalar', hukum: 'Bilinmiyor', yorum: 'Kapanma kayıtları okunamadı.', ton: 'pasif' }
-    : son7 > 0
-      ? { anahtar: 'hata', baslik: 'Kapanmalar', hukum: `${String(son7)} plansız`, yorum: `Son ${String(SAYAC_GUNU)} günde; ayrıntı Kapanmalar sekmesinde.`, ton: 'hata' }
-      : { anahtar: 'hata', baslik: 'Kapanmalar', hukum: 'Sorunsuz', yorum: `Son ${String(SAYAC_GUNU)} günde plansız kapanma yok.`, ton: 'tamam' };
-  return [sunucu, bellek, hata];
 }
 
 export type OlayTuru = 'kapanma' | 'guncelleme' | 'takilma';

@@ -384,7 +384,7 @@ describe('sağlık (gerçek PostgreSQL)', () => {
     assert.equal(kabul.statusCode, 200);
     const govde = kabul.json();
     assert.deepEqual(Object.keys(govde).sort(), [
-      'bellek', 'calismaSuresiSn', 'commit', 'geriYuklemeDenemesi', 'gunIciKoruma', 'isler', 'olayDongusuGecikmeMs', 'ortam', 'otomatikAcilis', 'sonGoc', 'uyarilar', 'veritabaniBuyumesi', 'veritabaniDiski', 'veritabaniGecikmeMs',
+      'bellek', 'calismaSuresiSn', 'commit', 'geriYuklemeDenemesi', 'gunIciKoruma', 'isler', 'olayDongusuGecikmeMs', 'ortam', 'otomatikAcilis', 'sonGoc', 'uyarilar', 'uzakBekci', 'veritabaniBuyumesi', 'veritabaniDiski', 'veritabaniGecikmeMs',
       'vtBaglantiSayisi', 'yayin', 'yedekDiski',
     ]);
     assert.equal(Number.isInteger(govde.veritabaniGecikmeMs) && govde.veritabaniGecikmeMs >= 0, true);
@@ -574,7 +574,7 @@ describe('sağlık (gerçek PostgreSQL)', () => {
     });
     const isle = (d: ReturnType<typeof dakika>[]) => vt.tx((db) => esikleriIsle(db, izleyici, d, cikis));
     const sayi = async () => (await vt.tek<{ n: number }>(
-      "SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'saglik.esik-uyarisi' AND tekil_anahtar = 'saglik.esik-uyarisi:yanit-suresi'",
+      "SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'saglik.esik-uyarisi' AND tekil_anahtar = 'saglik.esik-uyarisi:yanit-suresi' AND yol = '/sistem/performans/yuk'",
     ))?.n;
     const yavas = Array.from({ length: 5 }, () => dakika(2500));
     assert.deepEqual(await isle(yavas), { acilan: ['yanit-suresi'], kapanan: [] });
