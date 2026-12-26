@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
-import { MALZEME_YERI_TURLERI, RAFA_HEDEF_TURLERI, type FasonKaynakYerleri, type HamOlayi, type SevkBakiyesi } from '../../kurallar.ts';
+import { EKSI_KAPANDI, MALZEME_YERI_TURLERI, RAFA_HEDEF_TURLERI, type FasonKaynakYerleri, type HamOlayi, type SevkBakiyesi } from '../../kurallar.ts';
 import { FASON_GKK_ACIKLAMASI, FASON_NCR_KALIBI } from '../fason-gkk/sorgular.ts';
 import { AYRILMIS_SQL, KULLANILABILIR_SQL, TAKIM_YERI_SQL, devreyeFisiSql } from '../ortak/sorgular.ts';
 
@@ -381,6 +381,18 @@ export const emirlerinSatirNetleri = (db: Db, malzemeIdler: readonly number[], e
        FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.emir = ANY($2::int[]) AND a.statu IS NOT NULL AND a.kalite = 'serbest'
       GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler, emirIdler]);
+// 5252: işin, teslim yola çıktıktan sonra kaynaktaki lotsuz satırdan saydığı (sarf, hurda ve ürüne çevirme). Geri alınan ve başka teslimle yerine
+// dönmüş olan düşülür: bir sayım iki teslimi karşılamaz.
+export const yoldaykenSayilan = async (db: Db, t: { id: number; emirler: readonly number[]; malzemeId: number; statuId: number | null; konumId: number }): Promise<string> => (await db.tek<{ miktar: string }>(
+  `SELECT GREATEST(COALESCE(sum(CASE WHEN h.kaynak_konum_id = $5::int AND h.kaynak_statu_id IS NOT DISTINCT FROM $4::int THEN h.miktar ELSE -h.miktar END), 0), 0)::text AS miktar
+     FROM stok_hareketi h JOIN stok_teslim t ON t.id = $1
+    WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $3 AND h.parti_id IS NULL AND h.zaman > t.gonderim
+      AND ((h.kaynak_konum_id = $5::int AND h.kaynak_statu_id IS NOT DISTINCT FROM $4::int AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = 'serbest'
+            AND ((h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id))
+              OR (h.tur = 'transfer' AND h.hedef_statu_id IS DISTINCT FROM h.kaynak_statu_id)))
+        OR (h.tur = 'transfer' AND h.hedef_konum_id = $5::int AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int
+            AND (h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id OR h.aciklama LIKE '%${EKSI_KAPANDI}%')))`,
+  [t.id, [...t.emirler], t.malzemeId, t.statuId, t.konumId]))!.miktar;
 // 5226: üst emrin, kol ayrıldıktan sonra kendi adıyla başka yerden getirdiği serbest parçanın satırları. yeni: o andan sonra satırdaki artışı. Teslim,
 // gönderildiği andadır: kol ayrılırken yoldaki parça önceden gitmiştir. emir: üst emir ya da ona katılmış kol.
 export const ayrilmadanSonraGelenler = (
