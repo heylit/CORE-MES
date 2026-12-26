@@ -11,7 +11,10 @@ const BOLEN = 10n ** BigInt(OLCEK);
 function olcekli(metin: string): bigint | null {
   const t = metin.trim();
   if (t === '' || belirsizSayi(t)) return null;
-  const s = sayiGirdisi(t);
+  return noktaliOlcekli(sayiGirdisi(t));
+}
+// Sunucunun noktalı metni ("10.000" on demektir; form girdisi olsaydı belirsiz sayılırdı).
+function noktaliOlcekli(s: string): bigint | null {
   const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(s);
   if (m === null) return null;
   const [, isaret = '', tam = '0', ondalik = ''] = m;
@@ -75,10 +78,12 @@ export function siparisOzeti(kalemler: readonly OzetKalemi[], kdvOrani: string):
   };
 }
 
-// Teklif formunun tutarları; iskonto birim fiyattan düşer ve iskontolu fiyat dört ondalığa yuvarlanır (verilen teklifin tutarıyla aynı).
+// Teklif formunun tutarları (verilen teklifin tutarıyla aynı): iskonto kalemin birimindeki fiyattan düşer, iskontolu fiyat dört ondalığa
+// yuvarlanır. Satış birimiyle girilen kalemde `katsayi` (sunucunun metni) verilir; fiyat ve miktar önce kalemin birimine çevrilir.
 // Fiyatsız ya da okunamayan kalem varken tutar yoktur; boş iskonto sıfırdır.
 export interface TeklifOzeti { toplam: string | null; iskontolu: string | null; kdvDahil: string | null }
-export function teklifOzeti(kalemler: readonly OzetKalemi[], iskontoOrani: string, kdvOrani: string): TeklifOzeti {
+export interface TeklifKalemi extends OzetKalemi { katsayi?: string | null | undefined }
+export function teklifOzeti(kalemler: readonly TeklifKalemi[], iskontoOrani: string, kdvOrani: string): TeklifOzeti {
   const iskonto = iskontoOrani.trim() === '' ? 0n : olcekli(iskontoOrani);
   let toplam = 0n;
   let net = 0n;
@@ -87,7 +92,10 @@ export function teklifOzeti(kalemler: readonly OzetKalemi[], iskontoOrani: strin
     const f = olcekli(k.birimFiyat);
     if (m === null || f === null) return { toplam: null, iskontolu: null, kdvDahil: null };
     toplam += satirKurusu(m, f);
-    if (iskonto !== null) net += satirKurusu(m, bol(f * (100n * BOLEN - iskonto), 10000n * BOLEN) * 100n);
+    if (iskonto === null) continue;
+    const birim = noktaliOlcekli(k.katsayi ?? '1') || BOLEN;
+    const temelFiyat = bol(f * BOLEN, birim * 100n) * 100n;
+    net += satirKurusu(bol(m * birim, BOLEN), bol(temelFiyat * (100n * BOLEN - iskonto), 10000n * BOLEN) * 100n);
   }
   const kdv = olcekli(kdvOrani);
   return {
