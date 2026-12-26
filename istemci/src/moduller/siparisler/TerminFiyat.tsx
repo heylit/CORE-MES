@@ -89,7 +89,7 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
   const kok = useRef<HTMLFormElement>(null);
   useHataOdagi(form.hataNo, kok);
 
-  const kalemler = teklif.satirlar.map((s, i) => ({ miktar: girdiMetni(girilenMiktar(s)), birimFiyat: d.fiyatlar[i] ?? '' }));
+  const kalemler = teklif.satirlar.map((s, i) => ({ miktar: girdiMetni(girilenMiktar(s)), birimFiyat: d.fiyatlar[i] ?? '', katsayi: s.siparisBirimi?.katsayi }));
   // Belirsiz sayı ("10.500") fiyatsız sayılmaz: gönderim açık kalır, alanın kendi iletisi yazar.
   const fiyatsiz = d.fiyatlar.filter((f) => sayiGirdisi(f) === '' || Number.isNaN(Number(sayiGirdisi(f)))).length;
   const { toplam, iskontolu, kdvDahil } = teklifOzeti(kalemler, d.iskontoOrani, d.kdvOrani);
