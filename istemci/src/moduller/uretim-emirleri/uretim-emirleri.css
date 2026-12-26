@@ -4,6 +4,12 @@
 .tc-emir-kod { font-family: var(--font-mono); font-size: var(--yazi-s); white-space: nowrap; }
 .tc-emir-form { display: grid; gap: var(--b-4); }
 .tc-emir-hata { color: var(--stop); margin: 0; overflow-wrap: anywhere; }
+/* 5205: sayfanın adı üst çubukta yazar; bilgisayarda yeni emir düğmesi sekmelerin satırındadır. */
+@media (min-width: 1024px) {
+  .tc-emir-sekme-satiri { display: flex; align-items: center; gap: var(--b-3); min-width: 0; }
+  .tc-emir-sekme-satiri > .tc-sekmeler { flex: 1 1 0; }
+  .tc-emir-sekme-satiri > .tc-kart-ust { order: 1; flex: none; margin: 0; }
+}
 .tc-emir-ust { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
 /* Kart başlığı sarmaz; başlıktaki eylemler daralır ve dar ekranda düğme yazısı alt satıra geçer (kart dışına taşmaz). */
 .tc-emir-ust-sag { min-width: 0; justify-content: flex-end; }

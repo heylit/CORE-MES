@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import type { FirmaListesiCevabi, FirmaSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Secim, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Secim, Simge, Tablo, useGenisEkran, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -124,6 +124,7 @@ export function Firmalar() {
   // Ctrl K buraya `yeni=1` (komut: form açılır) ya da `firma=<id>` (kayıt sonucu: kart açılır) ile gelir. İstek bir kez
   // karşılanır ve adresten düşer: geri ya da yenileme formu yeniden açmaz. Yetki oturum gelince bilinir; o zamana kadar beklenir.
   const [adres, adresYaz] = useSearchParams();
+  const genis = useGenisEkran();
   const oturumHazir = useOturum().data !== undefined;
   useEffect(() => {
     const yeniIstegi = adres.get('yeni') === '1';
@@ -213,6 +214,7 @@ export function Firmalar() {
               satirlar={firmalar.data?.satirlar ?? []}
               satirAnahtari={(f) => f.id}
               satirSec={(f) => seciliYaz(f.id)}
+              {...(genis ? { kip: 'kayit' as const } : {})}
               arac={{ gorunum: { anahtar: 'musteri-tedarikci-firmalar' } }}
               mesgul={firmalar.isPending}
               bosMesaj={firmalar.isPending ? 'Yükleniyor' : 'Bu süzgece uyan firma yok.'}

@@ -176,7 +176,7 @@ describe('Malzemeler', () => {
     ac('/stok/malzemeler?durum=kritik');
     fireEvent.click(await screen.findByRole('button', { name: 'Bütün kartlar' }));
     await waitFor(() => expect(istekler.some((i) => i.yol.includes('kapsam=kartlar') && !i.yol.includes('durum='))).toBe(true));
-    expect(await screen.findByText(/stoklanır malzeme kartı; stoğu olmayanlar 0 görünür/)).toBeTruthy();
+    expect(await screen.findByText(/malzeme kartı; stoğu olmayan 0 görünür/)).toBeTruthy();
   });
   it('serbest, statüde, rezerve ve toplam ayrı sütunlardır (2905)', async () => {
     sunucuKur(OKUYUCU, { 'GET /stok/malzemeler': () => json(200, { satirlar: [{ ...SATIR, toplam: '5', serbest: '3', statude: '2', rezerve: '1.5' }], toplam: 1, sayfa: 1, sayfaBoyu: 50 } satisfies MalzemelerCevabi), 'GET /stok/panel': () => json(200, PANEL) });

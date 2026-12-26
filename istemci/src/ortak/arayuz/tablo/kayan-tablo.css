@@ -26,6 +26,14 @@
 .tc-tablo-kap[data-kaydir] .tc-tablo[data-genislikli] .tc-tablo-sinir { display: block; overflow: hidden; text-overflow: ellipsis; }
 /* Tek satır: uzun yazı sütun genişliğinde "…" ile biter. */
 .tc-tablo-kap[data-kaydir] .tc-tablo-kes { display: block; max-inline-size: var(--menu-genis); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 5205: sağdaki yapışık sütunun altında devam eden sütun keskin kesilmez; hücrenin kendi zemini kenarda solar. Sona kaydırılınca kalkar. */
+@media (min-width: 1024px) {
+  .tc-tablo-kap[data-devam] .tc-tablo .tc-tablo-sabit-sag { border-left-color: transparent; }
+  .tc-tablo-kap[data-devam] .tc-tablo .tc-tablo-sabit-sag::before {
+    content: ""; position: absolute; inset-block: 0; inset-inline-end: 100%; inline-size: var(--b-6); pointer-events: none;
+    background: inherit; mask-image: linear-gradient(to left, var(--ink) 15%, transparent);
+  }
+}
 /* Yapışık sütunlar kabın çoğunu tutunca aradaki sütunlar hiç tam görünmez: orta ekranda sağdaki sütun satırla birlikte akar
    ve kaydırarak ulaşılır. Başlığı yalnız üstte yapışık kalır. */
 @media (max-width: 1023px) {

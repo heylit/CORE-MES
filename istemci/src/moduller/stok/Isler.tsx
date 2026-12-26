@@ -209,7 +209,7 @@ export function Isler() {
   ];
   return (
     <section className="tc-stok tc-stok-isler tc-stok-depo-isleri">
-      <SayfaBasi baslik="Depo işleri" alt="Mal kabul, sevk, transfer, malzeme isteği ve sayım: bekleyen her iş tek satırda, yanında yapılacak düğmeyle."
+      <SayfaBasi baslik="Depo işleri" alt="Bekleyen her iş tek satırda, yapılacak düğme yanında."
         sag={<>
           {malKabul && <Dugme tur="birincil" simge="truck" onClick={() => hedefeGit({ pencere: 'mal-kabul' })}>Mal kabul</Dugme>}
           {transfer && <Dugme simge="pallet" onClick={() => hedefeGit({ pencere: 'transfer' })}>Transfer</Dugme>}

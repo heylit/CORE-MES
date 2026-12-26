@@ -99,3 +99,14 @@ button.tc-km1-olcu-satir:focus-visible { outline: var(--cizgi-orta) solid var(--
 .tc-km1-son > span:not(.tc-rozet) { flex: 1 1 calc(var(--dokunma) * 4); min-width: 0; overflow-wrap: anywhere; }
 .tc-km1-panel-alt-metin { flex: 1 1 calc(var(--dokunma) * 5); align-self: center; margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-km1-panel .tc-km-gkk-kagit { max-width: none; padding: 0; border: 0; }
+/* 5205: bilgisayarda kısayol ve özet tek ince sıradır; kısayolun açıklaması ipucundadır. Atölye modu büyük kalır. */
+@media (min-width: 1024px) {
+  .tc-km1-bugun { gap: var(--b-3); }
+  .tc-km1-bugun > .tc-sbaslik { margin-bottom: 0; }
+  .tc-km1-bugun > .tc-sbaslik > .tc-sbaslik-bas { display: flex; align-items: baseline; gap: var(--b-3); }
+  .tc-km:not(.tc-km-atolye) .tc-km1-kisayollar { gap: var(--b-2); }
+  .tc-km:not(.tc-km-atolye) .tc-km1-kisayol { flex-direction: row; align-items: center; gap: var(--b-2); min-height: var(--dokunma); padding: 0 var(--b-3); font-size: var(--yazi-s); }
+  .tc-km:not(.tc-km-atolye) .tc-km1-kisayol small { display: none; }
+  .tc-km:not(.tc-km-atolye) .tc-km1-serit-oge { align-items: center; padding-block: 0; }
+  .tc-km:not(.tc-km-atolye) .tc-km1-serit-oge b { font-size: var(--yazi-l); }
+}
