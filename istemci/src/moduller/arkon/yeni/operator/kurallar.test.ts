@@ -74,7 +74,7 @@ describe('A1 operatör kuralları', () => {
 
   it('5251: oran, planlı süre ve beklenen adet sunucudan; okunmadıysa oran yazılmaz', () => {
     const yerel = vardiyaHesabi({ ev: [{ at: 0, state: 'running' }], cn: [{ kind: 'good', delta: 5, planMs: 60e3 }], sh: { ...VARDIYA, s: 0 } }, 3600e3, ortam);
-    const o = { planliDk: 50, calismaDk: 40, kullanilabilirlik: 0.8, performans: 0.9, kalite: 0.5, oee: 0.36, saglam: 9, hurda: 9, vardiyasiz: false };
+    const o = { planliDk: 50, calismaDk: 40, kullanilabilirlik: 0.8, performans: 0.9, kalite: 0.5, oee: 0.36, saglam: 9, hurda: 9, kararBekleyen: 0, vardiyasiz: false };
     expect(sunucuOraniniYaz(yerel, o)).toMatchObject({ A: 0.8, P: 0.9, Q: 0.5, oee: 0.36, good: 9, expected: 50, sureDk: { calisma: 40, planli: 50 }, segs: yerel.segs });
     expect(sunucuOraniniYaz(yerel, { ...o, planliDk: null }).expected).toBeNull();
     expect(sunucuOraniniYaz(yerel, null)).toMatchObject({ A: null, P: null, Q: null, oee: null, sureDk: null, good: 5, expected: yerel.expected });

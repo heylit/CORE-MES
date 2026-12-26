@@ -84,7 +84,7 @@ export async function rapor(db: Db, kullanici: Kullanici, sorgu: RaporSorgusu, s
     const adet = (sagla: boolean) => sayimlar.reduce((t, x) => t + ((x.tur === 'saglam') === sagla ? x.adet : 0), 0);
     return {
       planliDk: o.planliDk, calismaDk: o.calismaDk, kullanilabilirlik: o.kullanilabilirlik, performans: o.performans, kalite: o.kalite, oee: o.oee,
-      saglam: adet(true), hurda: adet(false),
+      saglam: adet(true), hurda: adet(false), kararBekleyen: o.kararBekleyen,
     };
   };
 

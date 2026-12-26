@@ -24,6 +24,8 @@ const raporOlcusu = z.object({
   kullanilabilirlik: oran, performans: oran, kalite: oran, oee: oran,
   // Pencerede sayılan bütün adet, vardiya dışı ve makinesiz istasyon dahil. Hurda kalite reddini de içerir. Düzeltme eksi olabilir.
   saglam: z.number().int(), hurda: z.number().int(),
+  // Vardiya içinde ayrılmış, kalitenin karar vermediği hatalı: orana girmez, yanında yazılır (4804).
+  kararBekleyen: z.number().int(),
 });
 const hurdaSatiri = z.object({ ad: z.string(), adet: z.number().int().positive() });
 

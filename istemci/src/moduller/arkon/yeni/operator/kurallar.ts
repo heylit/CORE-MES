@@ -869,7 +869,7 @@ export interface VardiyaOzetGirdisi {
 }
 // Sunucunun kalite oranı (0-1) ve hurda ile kalite reddinin toplamı (okunmadıysa null): kutudaki kalite başlıktakiyle aynıdır. Karar bekleyen
 // hatalı orana girmez, yanında yazılır. Alan yoksa (sunucusuz ön izleme) kutu kendi sayılarından hesaplar.
-export interface SunucuKalitesi { kalite: number | null; kayip: number | null }
+export interface SunucuKalitesi { kalite: number | null; kayip: number | null; kararBekleyen: number | null }
 export interface VardiyaOzeti {
   title: string; machine: string; good: number; scrap: number; best: number | string; std: number | string; mOk: number; mNok: number;
   stopMin: number; stops: number; topReason: string | null; calls: number; callAvg: string; goal: number; headline: string; hatali?: number | null;
@@ -881,6 +881,8 @@ export function vardiyaOzeti(c: VardiyaHesabi, g: VardiyaOzetGirdisi): VardiyaOz
   const headline = c.sh.tanimsiz ? 'Vardiya tanımsız; OEE hesaplanmadı.'
     : !c.has ? 'Bu vardiyada henüz üretim kaydı yok.'
     : c.oee != null ? `OEE ${yuzde(c.oee)} · kullanılabilirlik ${yuzde(c.A)}, performans ${yuzde(c.P && Math.min(1, c.P))}, kalite ${yuzde(c.Q)}.`
+    : c.sureDk === null ? 'OEE okunmadı.'
+    : c.sureDk.calisma === 0 ? 'Vardiya içinde çalışma kaydı yok; OEE hesaplanmadı.'
     : 'Kayıtlar toplanıyor.';
   return {
     title: `Vardiya özeti · ${g.kisi.split(' ')[0] ?? ''}`, machine: g.istasyon, good, scrap: c.scrap, best: c.best ? Math.round(c.best / 1000) : '—',
