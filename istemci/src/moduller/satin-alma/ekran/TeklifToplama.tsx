@@ -516,7 +516,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         alt={<>
           <Dugme onClick={() => { gecisFirmaYaz(null); }}>Girişe dön</Dugme>
           <Dugme tur="tehlike" onClick={() => { const f = gecisFirma; gecisFirmaYaz(null); if (f) giris.ac(f); }}>Kaydetmeden geç</Dugme>
-          <Dugme tur="birincil" simge="check" onClick={() => { const f = gecisFirma; gecisFirmaYaz(null); if (f && giris.kaydet()) giris.ac(f); }}>Kaydet ve geç</Dugme>
+          <Dugme tur="birincil" simge="check" disabled={giris.kilit !== null} onClick={() => { const f = gecisFirma; gecisFirmaYaz(null); if (f && giris.kaydet()) giris.ac(f); }}>Kaydet ve geç</Dugme>
         </>}>
         <p>{`${firmaAdi(giris.firmaId)} teklifinde kaydedilmemiş değişiklik var. ${firmaAdi(gecisFirma)} teklifine geçilecek.`}</p>
       </Pencere>
