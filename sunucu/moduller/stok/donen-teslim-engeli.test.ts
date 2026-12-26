@@ -6,7 +6,7 @@ import { ayrilanParcaOrtami } from './ayrilan-parca-ortak.test.ts';
 import type { Emir, Teslim } from './karar-eksisi-ortak.test.ts';
 
 describe('stok: sayıldığı yere dönen parçanın teslimi (gerçek PostgreSQL)', { timeout: 300_000 }, () => {
-  const { istasyon, yer, alindi, basla, denge, emirAc, gonder, istek, o, op10, say, yeniFreze } = ayrilanParcaOrtami('stok_donen_teslim');
+  const { istasyon, makineEkle, yer, alindi, basla, denge, emirAc, gonder, istek, o, op10, say, yeniFreze } = ayrilanParcaOrtami('stok_donen_teslim');
   beforeEach(yeniFreze);
 
   type Ret = { mesaj?: string };
@@ -51,6 +51,16 @@ describe('stok: sayıldığı yere dönen parçanın teslimi (gerçek PostgreSQL
     await alindi(t, g.alinan ?? 10);
     return { e, t, hedef, h: await tasimasi(t), freze: await kodu(yer.freze.konum) };
   };
+  // İş, parça gittikten sonra başka istasyona alınır; OP 20 artık orada sayılır.
+  const isiTasi = async (e: Emir, hedef: Yer): Promise<void> => {
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND op_no = 20', [e.id, await makineEkle(hedef.id), hedef.id]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1', [e.id, hedef.id]);
+    await o().sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE rota_is_emri_yeri DISABLE TRIGGER USER');
+      await db.sorgu('UPDATE rota_is_emri_yeri SET giris_konum_id = $2 WHERE is_emri_id = (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20)', [e.id, hedef.konum]);
+      await db.sorgu('ALTER TABLE rota_is_emri_yeri ENABLE TRIGGER USER');
+    });
+  };
   const YENI = (n: number, freze: string) => `Bu teslimin ${String(n)} parçası (${freze}) alınmadan sayıldığı için sayıldığı yere döndü. Teslim geri alınmaz; kalanı yeni teslimle gönderin.`;
 
   test('teslim de kapanışın her hareketi de aynı yolu söyler; sayım düşse de değişmez; yazının dediği yapılınca parça frezede sayılır', async () => {
@@ -64,12 +74,24 @@ describe('stok: sayıldığı yere dönen parçanın teslimi (gerçek PostgreSQL
       for (const id of kapananlari) assert.equal(await redde(() => geri(id)), kapanis);
       for (const g of [{ eylem: 'miktar', miktar: '2' }, { eylem: 'nereye', konumId: yer.depo.konum }]) await redde(() => akistan(h, g));
     }
-    await alindi(await yolla(e, 9, yer.freze, hedef), 9);
+    const donus = await yolla(e, 9, yer.freze, hedef);
+    assert.match(await redde(() => geri(h)), /döndü\. Geri alınacak bir şey kalmadı\.$/u, 'kalan yoldayken');
+    await alindi(donus, 9);
     assert.deepEqual([await duran(yer.hm, yer.freze.konum), await duran(yer.hm, hedef.konum)], [[10, 0], [0, 0]]);
     assert.match(await redde(() => geri(h)), /döndü\. Geri alınacak bir şey kalmadı\.$/u);
     await say(e.id, 10);
     assert.deepEqual(await duran(yer.hm, yer.freze.konum), [10, 0]);
     await denge();
+  });
+  test('biri dönmüş, üçü gittiği yerde sayılmışken önce o sayım, düşünce yeni teslim', async () => {
+    const { e, hedef, h, freze } = await kur();
+    await isiTasi(e, hedef);
+    await say(e.id, 3);
+    const ileti = await redde(() => geri(h));
+    assert.match(ileti, /^Bu teslimin 3 parçası \S+ OP 20 sayımında\. Önce sayımı düşürün: /u);
+    assert.ok(ileti.endsWith(`. 1 parçası (${freze}) alınmadan sayıldığı için sayıldığı yere döndü: sayım düşünce kalanı yeni teslimle gönderin.`), ileti);
+    await say(e.id, -3);
+    assert.equal(await redde(() => geri(h)), YENI(1, freze));
   });
   test('eksik alınan teslimde ve hepsi sayılmışken', async () => {
     const az = await kur({ alinan: 8 });
@@ -101,6 +123,54 @@ describe('stok: sayıldığı yere dönen parçanın teslimi (gerçek PostgreSQL
     assert.equal(await redde(() => geri(h)), 'Bu teslimden 3 adet bu yerde aynı lotla durmuyor; önce sonraki hareketi geri alın.');
     await olur(geri((await o().vt.tek<{ id: number }>("SELECT max(id)::int AS id FROM stok_hareketi WHERE malzeme_id = $1 AND tur = 'cikis'", [yer.hm]))!.id));
     assert.equal(await redde(() => geri(h)), yeni);
+  });
+  // Rafta iki teslimin parçası bir aradadır: 1'i dönmüş ilk teslim (5) ve dönmemiş ikinci (5).
+  const ikiTeslim = async () => {
+    const hedef = await istasyon('talasli');
+    const e = await frezede(10);
+    const [t1, t2] = [await yolla(e, 5, hedef), await yolla(e, 5, hedef)];
+    await basla(e.id);
+    await say(e.id, 1);
+    await alindi(t1, 5);
+    await alindi(t2, 5);
+    return { e, hedef, h1: await tasimasi(t1), h2: await tasimasi(t2), freze: await kodu(yer.freze.konum) };
+  };
+  test('dönen parça yalnız kendi tesliminde yazar: öteki, sonraki hareket geri alınınca geri alınır', async () => {
+    const { e, hedef, h1, h2, freze } = await ikiTeslim();
+    const ileri = await yolla(e, 5, await istasyon('talasli'), hedef);
+    await alindi(ileri, 5);
+    assert.equal(await redde(() => geri(h1)), YENI(1, freze));
+    assert.equal(await redde(() => geri(h2)), 'Bu teslimin 1 parçası bu yerde aynı lotla durmuyor; önce sonraki hareketi geri alın.');
+    await olur(geri(await tasimasi(ileri)));
+    await olur(geri(h2));
+    assert.equal(await redde(() => geri(h1)), YENI(1, freze));
+  });
+  test('sayılan, teslimin kalanından çoksa dönen parça sayılmışa eklenmez', async () => {
+    const { e, hedef, h1, freze } = await ikiTeslim();
+    await isiTasi(e, hedef);
+    await say(e.id, 7);
+    // Teslimin 5 parçası: 1 döndü, 2 duruyor, 2 sayıldı.
+    const ileti = await redde(() => geri(h1));
+    assert.match(ileti, /^Bu teslimin 2 parçası \S+ OP 20 sayımında\. /u);
+    assert.ok(ileti.includes(`1 parçası (${freze}) alınmadan sayıldığı için`), ileti);
+  });
+  test('aynı teslimin gittiği yerde kapanan sayımı, dönen parçanın yazısını almaz', async () => {
+    const hedef = await istasyon('talasli');
+    const e = await frezede(10);
+    const t = await yolla(e, 10, hedef);
+    await basla(e.id);
+    await say(e.id, 1);
+    await isiTasi(e, hedef);
+    await say(e.id, 2);
+    await alindi(t, 10);
+    const freze = await kodu(yer.freze.konum);
+    const yerinde = (await o().vt.sorgu<{ id: number }>('SELECT id::int AS id FROM stok_hareketi WHERE id = ANY($1) AND COALESCE(hedef_konum_id, kaynak_konum_id) = $2', [await kapananlar(t), hedef.konum])).map((x) => x.id);
+    assert.ok(yerinde.length > 0);
+    for (const id of await kapananlar(t)) {
+      const ileti = await redde(() => geri(id));
+      if (yerinde.includes(id)) assert.match(ileti, /^Bu hareketi eksi kapatma yazdı, geri alınmaz ve düzeltilmez\. \S+ OP 20 sayımı yanlışsa: /u);
+      else assert.ok(ileti.includes(`1 parçası (${freze}) alınmadan sayıldığı için sayıldığı yere döndü`), ileti);
+    }
   });
   for (const once of ['ilk', 'ikinci'] as const) {
     test(`aynı yere iki teslim, birinin parçası sayılmış; ${once} teslim önce geri alınırsa öteki yeni teslim der`, async () => {

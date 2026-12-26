@@ -220,12 +220,12 @@ export const satirdanDonen = (db: Db, a: { hareketId: number; malzemeId: number;
   db.sorgu(SAYILDIGI_YERE_DONEN(`t.malzeme_id = $3 AND t.hedef_konum_id = $4 AND (t.hareket_id = $2 OR (t.durum = 'iptal' AND t.hareket_id IS NOT NULL))
       AND h.parti_id IS NOT DISTINCT FROM $5::int AND h.kaynak_statu_id IS NOT DISTINCT FROM $6::int AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $7`),
   [EKSI_KAPANDI, a.hareketId, a.malzemeId, a.konumId, a.partiId, a.statuId, a.kaliteDurumu]);
-// Teslimden sonra aynı satırdan teslimin çıktığı yere geri gönderilen.
+// Teslimden sonra aynı satırdan teslimin çıktığı yere geri gönderilen; yoldaki de gönderilmiştir.
 export const cikisYerineGonderilen = async (db: Db, a: { hareketId: number; malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string }): Promise<string> => (await db.tek<{ m: string }>(
-  `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_teslim t JOIN stok_teslim g ON g.kaynak_konum_id = t.hedef_konum_id AND g.hedef_konum_id = t.kaynak_konum_id AND g.durum = 'teslim'
-     JOIN stok_hareketi h ON h.id = g.hareket_id AND h.id > t.hareket_id
-    WHERE t.hareket_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id = $3 AND h.parti_id IS NOT DISTINCT FROM $4::int AND h.kaynak_statu_id IS NOT DISTINCT FROM $5::int
-      AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $6`, [a.hareketId, a.malzemeId, a.konumId, a.partiId, a.statuId, a.kaliteDurumu]))!.m;
+  `SELECT COALESCE(sum(COALESCE(h.miktar, g.miktar)), 0)::text AS m FROM stok_teslim t JOIN stok_teslim g ON g.kaynak_konum_id = t.hedef_konum_id AND g.hedef_konum_id = t.kaynak_konum_id
+     LEFT JOIN stok_hareketi h ON h.id = g.hareket_id
+    WHERE t.hareket_id = $1 AND (g.durum = 'yolda' OR (g.durum = 'teslim' AND h.id > t.hareket_id)) AND g.malzeme_id = $2 AND g.kaynak_konum_id = $3 AND g.parti_id IS NOT DISTINCT FROM $4::int
+      AND g.statu_id IS NOT DISTINCT FROM $5::int AND g.kalite_durumu = $6`, [a.hareketId, a.malzemeId, a.konumId, a.partiId, a.statuId, a.kaliteDurumu]))!.m;
 // 5007: eksi kapanışı çıkışı geri alıp yeniden yazar; geri alma aynı işlemde, çıkıştan önceki son satırdır. Zincir yazılmış ilk çıkışa iner. Onu sayım
 // yazmadıysa (akışı ve iş emri adımı yoktur) kişi elle yazmıştır.
 const AYNI_ISLEMDE = (hareket: string, tur: string, y: string): string => `stok_hareket_fisi_satiri hs JOIN stok_hareket_fisi hf ON hf.id = hs.fis_id
