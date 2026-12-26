@@ -293,7 +293,8 @@ describe('5148 D2: listeden Başlat', () => {
       await screen.findByText('Malzeme hazır', undefined, uzun);
       expect(screen.getByText('1 girdi eksik')).toBeTruthy();
       await dur(800);
-      const n = okunan.length;
+      // İleti yoklaması saatle çalışır; sayısı listenin uzunluğundan değil geçen süreden gelir.
+      const n = okunan.filter((a) => !a.includes('/arkon/iletiler')).length;
       cleanup();
       return n;
     };
