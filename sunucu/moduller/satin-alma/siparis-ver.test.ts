@@ -15,6 +15,7 @@ import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { malzemeGelisTarihleri } from './disari.ts';
 import { SIPARIS_ILETILERI } from './siparis-kurallar.ts';
 import { ILETILER } from './kurallar.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 // 3574-1: sipariş satırları (siparis-ver komutu, onaya düşen sipariş, R1 plan gelişi, R2 sipariş kaynaklı teklif, S2 kalem azaltma).
 const PAROLA = 'dogru-parola-1';
@@ -100,6 +101,7 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_siparis_satirlari');
+    await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));

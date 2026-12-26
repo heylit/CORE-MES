@@ -42,7 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   company: "",
   currencies: { TRY: { rate: 1, monthly: 3 }, USD: { rate: null, monthly: 0.4 }, EUR: { rate: null, monthly: 0.3 }, GBP: { rate: null, monthly: 0.4 } },
   weights: { cost: 50, lead: 20, supplier: 20, warranty: 10 },
-  validityDays: 15, minQuotes: 3, ratesDate: "", priceAlertPct: 10,
+  validityDays: 15, minQuotes: 2, ratesDate: "", priceAlertPct: 10,
   categories: ["Bakım ve yedek parça", "Hırdavat ve sarf", "Elektrik", "Ambalaj", "Hammadde", "Ofis ve kırtasiye", "Hizmet", "Yatırım / makine"],
   departments: [{ name: "Bakım", budget: 0 }, { name: "Üretim", budget: 0 }, { name: "Lojistik", budget: 0 }, { name: "İdari işler", budget: 0 }],
   approvalLimits: [{ max: 50000, role: "Satın alma uzmanı" }, { max: 250000, role: "Satın alma müdürü" }, { max: 1000000, role: "Genel müdür yardımcısı" }, { max: null, role: "Genel müdür" }],
