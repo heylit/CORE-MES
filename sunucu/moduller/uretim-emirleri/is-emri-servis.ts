@@ -42,7 +42,7 @@ import {
   adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisAsimi, fasonGidisAsimMetni, fasonGidisIhlali, fasonTamamIhlali, FASON_BIRLESTIRME_TASINMAZ, FASON_GIDIS_ASIMI, fasonGidisFazlasi, fazlaBildirimiOzeti,
   gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, adayListesiIhlali, ADAY_BIRINCIL, isEmriDuzenlemeIhlali, emirDuzenlemeIhlali, emirKilitleri, isEmriKilitleri, DUZENLE_BEKLEYENDE, EMIR_TESLIM_BAGLI, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, kalemTermini, kalemProjesiFarkiUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
   BIRLESME_ADIMI_YOK, BIRLESME_BEKLENIYOR, BIRLESME_PLANI_KOLDA, HATALI_EMIR_DURDU, parcasizAdaylar, kayipKarari, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, dagitimKatilacakKol, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
-  ayriIlerleyenAdet, ekAdimKaldirIhlali, bolunmeSiralari, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
+  ayriIlerleyenAdet, vazgecilenMamul, ekAdimKaldirIhlali, bolunmeSiralari, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SMARTESE_BAGLI, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri, katilanKollar, katilaninYaptigi, acilanParcaKolu, kolaAyrilan, kolunGetirdigi, parcaKollariYaptigi, BIRLESTIRME_PARCA_KOLU,
   adimEksigi, adimKalani, adimTuketimi, raftakiHatali, hedefiSifirlayanOp, GIREN_BILINMIYOR, girenAsimi, girenSiniri, reworkAdimiIhlali, reworkTermini, adimArdillari, adimOnculleri, fasonSirasindaMi, fasonGidisAcikMi, siradakiFasonEngeli, fasonaGidenAltinaIhlali, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali, birlesmeKaymasi,
   SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, TESLIM_TERMINSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, FASON_DEGIL, firmaBekleniyorMetni, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, kismiFasonBirlesmesi, KISMI_FASON_ZATEN, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARETSIZ, GIDIS_FIRMASI_ISARET_YETKISI, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, kontrolAdimiMi, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni, fasonAcigi,
@@ -1091,6 +1091,7 @@ export async function adimliIptal(db: Db, kullanici: Kullanici, id: number, suru
   } else {
     await yaz();
   }
+  await iptalKolunAdediniDus(db, e);
   await ustKaydiKapat(db, id);
 }
 
@@ -1545,6 +1546,17 @@ export async function emirdenGiren(
 export async function adimdakiAdet(db: Db, isEmriId: number, emirAdedi: number): Promise<number> {
   const [adim] = await s.isEmirleriBul(db, [isEmriId]);
   return adim === undefined ? emirAdedi : dalBasiAdedi(emirAdedi, adim);
+}
+
+// 5164: emrin parça sayan kolları bu adımda: işledikleri emrin adımından düşer (adımın birimiyle); islemeyen, adımı emirde yapılan kollardır.
+export async function adimdakiParcaKollari(db: Db, isEmriId: number): Promise<{ islenen: number; islemeyen: number[] }> {
+  const [adim] = await s.isEmirleriBul(db, [isEmriId]);
+  if (adim === undefined) return { islenen: 0, islemeyen: [] };
+  const kollar = (await s.parcaKollariGetir(db, [adim.uretimEmriId])).filter((k) => k.kaynak);
+  return {
+    islenen: Math.round(dalBasiAdedi(katilaninYaptigi(parcaKollariYaptigi(kollar), adim.sira), adim)),
+    islemeyen: kollar.filter((k) => !k.siralar.includes(adim.sira)).map((k) => k.id),
+  };
 }
 
 // adimaGiren'in okumaları. Tekil: her çağrı kendi sorgusunu atar (yazan komut güncel hâli görür). Toplu: verilen emirlerin hepsi ilk
@@ -2138,12 +2150,17 @@ interface DogrudanAltParti { id: number; bolunmeSira: number; adet: number; birl
 // Katılacak kolun partilere dağıtılmış adedi bu emre gelmez: kol iki satırdır, birleşme adımıyla yalnız gelecek adedi (kendisi ve ona
 // katılacak kolları), birleşmesiz kalanı. Bitmiş kol katılmamıştır, artık beklenmez.
 export function dogrudanAltPartiler(agac: readonly AltPartiSatiri[], emirId: number): DogrudanAltParti[] {
-  const cocuklar = (id: number): AltPartiSatiri[] => agac.filter((a) => a.ustEmirId === id);
+  const dogrudan = (id: number): AltPartiSatiri[] => agac.filter((a) => a.ustEmirId === id);
+  const alttaki = new Set<number>();
+  const ekle = (id: number): void => { for (const a of dogrudan(id)) if (!alttaki.has(a.id)) { alttaki.add(a.id); ekle(a.id); } };
+  ekle(emirId);
+  // Partinin içinden ayrılan parça kolu partinin adedinden düşmemiştir; ayrıca toplansa parça iki kez sayılırdı.
+  const cocuklar = (id: number): AltPartiSatiri[] => dogrudan(id).filter((a) => a.parcaEmirId === null || !alttaki.has(a.parcaEmirId));
   const kendi = (a: AltPartiSatiri): number => (a.durum === 'iptal' ? 0 : a.adet);
   const katilacak = (a: AltPartiSatiri): boolean => a.birlesmeOpNo !== null && a.durum !== 'iptal' && a.durum !== 'bitti';
   const toplam = (a: AltPartiSatiri): number => kendi(a) + cocuklar(a.id).reduce((t, c) => t + toplam(c), 0);
   const gelecek = (a: AltPartiSatiri): number => kendi(a) + cocuklar(a.id).filter(katilacak).reduce((t, c) => t + gelecek(c), 0);
-  return cocuklar(emirId).flatMap((a) => {
+  return dogrudan(emirId).flatMap((a) => {
     const satir = (adet: number, birlesmeOpNo: number | null): DogrudanAltParti => ({ id: a.id, bolunmeSira: a.bolunmeSira, adet, birlesmeOpNo, parcaKolu: a.parcaKolu });
     const gelmeyen = toplam(a) - (katilacak(a) ? gelecek(a) : 0);
     return [...(katilacak(a) ? [satir(gelecek(a), a.birlesmeOpNo)] : []), ...(gelmeyen > 0 || (a.durum !== 'iptal' && !katilacak(a)) ? [satir(gelmeyen, null)] : [])];
@@ -2510,7 +2527,7 @@ export async function bolmeDurumu(db: Db, e: UstEmirSatiri, kendi: readonly IsEm
   const parcaKollari = await s.parcaKollariGetir(db, [e.id]);
   const katilanYapti = katilaninYaptigi(katilanKollar(e.id, kendi, await s.birlesenKollarGetir(db, e.id), parcaKollari), adimSira);
   return { durum: e.durum, arsiv: e.arsiv, adet: e.adet, isEmirleri: kendi, ayniSiradanBolunen: ayniSiradanBolunen + kardese, birlesenGelen: gelen, katilanYapti, bolunenIslenen: islenen?.adet ?? 0, parcaKollari,
-    bolunenHurda: islenen?.hurda ?? 0, kolIcin: kolIcinYapilan(partiler, kendi, adimSira), kolParcasi: e.parcaEmirId !== null };
+    bolunenKayip: islenen?.kayip ?? 0, kolIcin: kolIcinYapilan(partiler, kendi, adimSira), kolParcasi: e.parcaEmirId !== null };
 }
 
 // Bölme (kilitli emir üzerinde, yetkisi çağıranda): planlamanın bölmesi ve terminalin hatalı parçası (1033 a) aynı kuralla böler.
@@ -3163,8 +3180,8 @@ export async function hataliDurdu(db: Db, emirId: number, adimId?: number, adiml
 async function parcasiKalmadi(db: Db, emirId: number, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri): Promise<boolean> {
   if (adim.durum !== 'tamam' || (adim.saglamAdet ?? 0) > 0) return false;
   if (fasonMu(adim)) return true;
-  const hurda = (await s.islenenAdetleriGetir(db, [adim.id])).get(adim.id)?.hurda ?? 0;
-  return hurda > 0 && hurda >= (await adimaGiren(db, emirId, hepsi, adim) ?? hurda);
+  const kayip = (await s.islenenAdetleriGetir(db, [adim.id])).get(adim.id)?.kayip ?? 0;
+  return kayip > 0 && kayip >= (await adimaGiren(db, emirId, hepsi, adim) ?? kayip);
 }
 // 5166: hatalı parçanın kolunda işlenecek parça kalmadıysa bekleyen adımları kalkar; kol, hurda kararındaki gibi parçasız kapanır, üst iş onu
 // beklemez ve boş tekrar adımı için malzeme istenmez. Kola katılacak başka kol varsa adımlar onun parçası için kalır.
@@ -3193,6 +3210,23 @@ export async function ustuOnceKilitle(db: Db, emirId: number): Promise<void> {
 export async function iptaldeUstuKilitle(db: Db, emirId: number): Promise<void> {
   const e = await s.ustEmirBul(db, emirId);
   if (e !== null && e.ustEmirId !== null) await s.ustEmirBul(db, e.ustEmirId, true);
+  if (e !== null && e.parcaEmirId !== null && e.parcaEmirId !== e.ustEmirId) await s.ustEmirBul(db, e.parcaEmirId, true);
+}
+
+// Birleşmeden iptal edilen kolun adedinden vazgeçilir. Parça sayan kol ayrılırken işin adedi düşmemişti; o parçayla bitecek mamul iptalde düşer.
+export async function iptalKolunAdediniDus(db: Db, kol: Pick<UstEmirSatiri, 'id' | 'adet' | 'ustEmirId' | 'bolunmeSira' | 'parcaEmirId' | 'parcaCarpani'>): Promise<void> {
+  if (kol.parcaEmirId === null) return;
+  const is = await s.ustEmirBul(db, kol.parcaEmirId, true);
+  if (is === null || acikEmirIhlali(is.durum, is.arsiv) !== null) return;
+  const mamul = kol.adet / (kol.parcaCarpani ?? 1);
+  const once = kol.ustEmirId === is.id ? await s.vazgecilenKollar(db, is.id) : [];
+  const adimlar = await s.isEmirleriGetir(db, [is.id]);
+  const dusen = kol.ustEmirId === is.id && kol.bolunmeSira !== null
+    ? vazgecilenMamul(adimlar, [...once, { sira: kol.bolunmeSira, mamul }]) - vazgecilenMamul(adimlar, once) : mamul;
+  // Tam mamul etmeyen ya da işin son mamulünü götüren parça, hurda gibi yalnız sonraki adımların hedefinden düşer.
+  if (!Number.isInteger(mamul) || is.adet - dusen < 1) return;
+  await s.parcaKolunuMamuleCevir(db, kol.id, mamul);
+  if (dusen > 0 && (await s.adetYaz(db, is.id, is.adet - dusen, is.surum)) === null) throw eskiSurum();
 }
 
 // 4726: ürünün depo çıkışı emrin bitişiyle sıralanır (stok çağırır).
