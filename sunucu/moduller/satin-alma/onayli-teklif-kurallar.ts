@@ -10,11 +10,11 @@ export const ONAYLI_TEKLIF_ILETILERI = {
 } as const;
 
 // Kaydın değiştirebildiği alanlar adıyla yazılır; burada yazmayan alan (sözleşmeye sonradan eklenen de) kilitlidir.
-export const TEKLIFTE_ACIK = ['terminGun', 'teslimSekli', 'odemeYontemi', 'notlar'] as const;
-export const FIYATTA_ACIK = ['terminGun'] as const;
+const TEKLIFTE_ACIK = ['terminGun', 'teslimSekli', 'odemeYontemi', 'notlar'] as const;
+const FIYATTA_ACIK = ['terminGun'] as const;
 // Sunucunun alanları: gövdede gelen değer yazılmaz (ilk toplam ve revizyon SAT-13), bu yüzden kıyaslanmaz.
-export const TEKLIFTE_SUNUCUNUN = ['kaynak', 'ilkToplam', 'revizyon'] as const;
-export const FIYATTA_SUNUCUNUN = ['alternatifSonucu'] as const;
+const TEKLIFTE_SUNUCUNUN = ['kaynak', 'ilkToplam', 'revizyon'] as const;
+const FIYATTA_SUNUCUNUN = ['alternatifSonucu'] as const;
 const TEKLIFTE_KIYASSIZ: ReadonlySet<string> = new Set([...TEKLIFTE_ACIK, ...TEKLIFTE_SUNUCUNUN]);
 const FIYATTA_KIYASSIZ: ReadonlySet<string> = new Set([...FIYATTA_ACIK, ...FIYATTA_SUNUCUNUN]);
 // "10" ile "10.0000" aynıdır. Listede olmayan alan metin olarak kıyaslanır: yeni ondalık alan unutulursa kayıt reddedilir, kilit açılmaz.
