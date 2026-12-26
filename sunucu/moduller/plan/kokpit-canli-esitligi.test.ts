@@ -5,7 +5,7 @@ import type { GondermeOnizlemesiSonucu } from '#paylasilan/sozlesme/planlama.ts'
 import { taslaktanCanliyaOrtami } from './taslaktan-canliya-ortak.test.ts';
 
 // 5190: Kokpit'in gösterdiği plan canlıya alınınca aynı tezgâhta, aynı saatte durur. Canlıya alma planı sunucu motoruyla yeniden dizer; iki
-// hesap ayrı kural kullanırsa fark burada görünür. Fason sonrası adım ile makinesi rotada seçili adım bu denemede yoktur. Rastgele planların sayısı TMIV2_PLAN_ESITLIK_TOHUM ile artar (gece koşusu). Veriler uydurmadır.
+// hesap ayrı kural kullanırsa fark burada görünür. Fason sonrası adım bu denemede yoktur. Rastgele planların sayısı TMIV2_PLAN_ESITLIK_TOHUM ile artar (gece koşusu). Veriler uydurmadır.
 const TOHUM_SAYISI = Number(process.env['TMIV2_PLAN_ESITLIK_TOHUM'] ?? 2);
 const FARK_DK = 1;
 type Adim = Parameters<ReturnType<typeof taslaktanCanliyaOrtami>['isEmirleriAc']>[0][number];
@@ -14,6 +14,8 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
   const o = taslaktanCanliyaOrtami();
   const { c, tamam, istek, yeniAdim, isEmirleriAc, temizle, planla, calismaOku, calismaKaydet, CANLIYA, govde, ortamAl } = o;
   const istasyon: Record<string, number> = {};
+  const makineler: Record<string, number> = {};
+  const makine = (kod: string) => ({ tur: 'makine' as const, id: makineler[kod]! });
   let gunduz = 0, gece = 0;
   const gun = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
   const ist = (ad: string): Adim['kaynak'] => ({ tur: 'istasyon', id: istasyon[ad]! });
@@ -30,7 +32,7 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
     for (const [id, son] of [[gunduz, 5], [gece, 4]]) await s.sorgu('INSERT INTO vardiya_matrisi (is_merkezi_id, gun, vardiya_id) SELECT $1, g, $2 FROM generate_series(1, $3::int) g', [merkez.id, id, son]);
     for (const [ad, sayi] of [['C', 3], ['D', 1], ['E', 2]] as const) {
       istasyon[ad] = (await tamam<{ id: number }>(c.yonetici, 'POST', '/istasyonlar', { kod: `ES-${ad}`, ad: `ORN ${ad}`, isMerkeziId: merkez.id })).id;
-      for (let i = 1; i <= sayi; i += 1) await tamam(c.yonetici, 'POST', '/makineler', { kod: `ES-${ad}${String(i)}`, ad: `ORN ${ad}${String(i)}`, istasyonId: istasyon[ad] });
+      for (let i = 1; i <= sayi; i += 1) makineler[`ES-${ad}${String(i)}`] = (await tamam<{ id: number }>(c.yonetici, 'POST', '/makineler', { kod: `ES-${ad}${String(i)}`, ad: `ORN ${ad}${String(i)}`, istasyonId: istasyon[ad] })).id;
     }
     istasyon['EL'] = (await tamam<{ id: number }>(c.yonetici, 'POST', '/istasyonlar', { kod: 'ES-EL', ad: 'ORN el istasyonu', isMerkeziId: merkez.id })).id;
     await s.sorgu("UPDATE istasyon SET kapasite_kaynagi = 'insan' WHERE id = $1", [istasyon['EL']]);
@@ -112,6 +114,38 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
     assert.equal(makineli[0]!.isEmriId, acil);
   });
 
+  test('5185: rotada makinesi seçili işler Kokpit\'te de o makinede art arda durur; aday makine kendi süresiyle kullanılır', async () => {
+    await temizle();
+    const e1 = makine('ES-E1'), e2 = makine('ES-E2'), c2 = makine('ES-C2');
+    const bagli = () => yeniAdim({ kaynak: e1, ayarSuresiDk: 0, birimSureDk: 6 });
+    for (let n = 0; n < 2; n += 1) await isEmirleriAc([bagli()], 30, gun(9));
+    const canli = [...(await canliAyni(await planla(), 'tek makine')).values()].sort((a, b) => Date.parse(a.baslangic) - Date.parse(b.baslangic));
+    assert.deepEqual(canli.map((y) => y.kaynak), [e1, e1].map((k) => ({ tur: 'makine', id: k.id })));
+    assert.ok(Date.parse(canli[0]!.bitis) <= Date.parse(canli[1]!.baslangic));
+
+    await temizle();
+    const [bir, iki] = [await isEmirleriAc([bagli()], 60, gun(9)), await isEmirleriAc([yeniAdim({ kaynak: e1, ayarSuresiDk: 0, birimSureDk: 6, adaylar: [{ kaynak: c2, ayarSuresiDk: 0, birimSureDk: 3 }] })], 60, gun(9))];
+    const adayli = [...(await canliAyni(await planla(), 'aday makine')).values()];
+    assert.deepEqual(adayli.find((y) => y.isEmriId === bir[0])!.kaynak.id, e1.id);
+    assert.deepEqual(adayli.find((y) => y.isEmriId === iki[0])!.kaynak.id, c2.id, 'hızlı aday makineye kendi süresiyle gider');
+    assert.ok(!adayli.some((y) => y.kaynak.id === e2.id));
+  });
+
+  test('5185: planlamacının istasyonun başka makinesine elle koyduğu iş orada kalır, canlı da orada gösterir', async () => {
+    const e1 = makine('ES-E1'), e2 = makine('ES-E2');
+    for (const elle of ['kilit', 'sıra'] as const) {
+      await temizle();
+      await isEmirleriAc([yeniAdim({ kaynak: e1, ayarSuresiDk: 0, birimSureDk: 6 })], 30, gun(9));
+      await planla();
+      const { calisma, surum } = await calismaOku();
+      const [id, r] = Object.entries(calisma.plan!.ops)[0]!;
+      assert.equal(String(r.m), String(e1.id));
+      await calismaKaydet(elle === 'kilit' ? { ...calisma, locks: { [id]: { m: String(e2.id), S: r.S } } } : { ...calisma, w: { ...(calisma['w'] as object), istSira: { [String(e2.id)]: [id] } } }, surum);
+      const [y] = [...(await canliAyni(await planla(), elle)).values()];
+      assert.equal(y!.kaynak.id, e2.id, elle);
+    }
+  });
+
   test('5182: yarım dakikalı sürede canlıya alma, basılan saniyeye bakmaz', async () => {
     await temizle();
     await operatorler([{ vardiya: gunduz, istasyonlar: ['D'] }, { vardiya: gunduz, istasyonlar: ['E'] }]);
@@ -146,7 +180,7 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
       await kisitlariAc();
       for (let e = 0; e < 6; e += 1) {
         const adimlar = Array.from({ length: 2 + Math.floor(r() * 3) }, (_, k) => yeniAdim({
-          ad: `ORN işlem ${String(k + 1)}`, kaynak: ist(sec(['C', 'D', 'E'])), ayarSuresiDk: sec([0, 15, 30, 45]), birimSureDk: sec([2, 3.5, 7, 12]),
+          ad: `ORN işlem ${String(k + 1)}`, kaynak: r() < 0.3 ? makine(sec(['ES-C1', 'ES-C2', 'ES-E1', 'ES-E2'])) : ist(sec(['C', 'D', 'E'])), ayarSuresiDk: sec([0, 15, 30, 45]), birimSureDk: sec([2, 3.5, 7, 12]),
           ...(k > 0 && r() < 0.4 ? { bagimlilik: 'akisli' as const, devirAdedi: sec([3, 5]) } : {}), ...(k > 0 ? { bilesenler: [] } : {}),
         }));
         await isEmirleriAc(adimlar, sec([5, 12, 30, 47]), gun(sec([2, 5, 9, 15])), { oncelik: sec([1, 2, 3]) });

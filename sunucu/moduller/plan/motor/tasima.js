@@ -19,8 +19,9 @@ function sunucuTasimaTakvimi(S, now) {
     onculler[o.id] = o.pr.filter(([p]) => cx.byId[p] && cx.byId[p].job === o.job).map(([p, t]) => [p, t === 'o' ? 'o' : 'b']);
   }
   const yer = (id, m, t) => {
-    const o = cx.byId[id];
-    if (!o) return null;
+    const o0 = cx.byId[id];
+    if (!o0) return null;
+    const o = o0.elleAday ? { ...o0, c: [...o0.c, ...o0.elleAday] } : o0; /* 5185 */
     const c = o.c.find(x => x.m === m && !x.fas), M = c && cx.M[c.m];
     if (!M) return null;
     const a = openAt(c.su > 0 || o.fai ? M.sw : M.rw, Math.max(t, now));

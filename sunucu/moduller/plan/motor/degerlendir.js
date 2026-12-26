@@ -761,6 +761,7 @@ function planIyilestir() {
    taşınanlar yerinde tutulup çevre kısa süre toparlanır, yalnız daha iyiyse alınır. */
 function dgHamle(mods) {
   const st = stHazirla(stOf());
+  st.elleYer = Object.fromEntries(mods.map(([id, m]) => [id, m]));
   const cx = compile(st); let p = tutulamayaniOnar(lnsDecode(st, { ops: S.plan.ops, fail: S.plan.fail || [] }, mods, cx, true, true), st, cx, true);
   const tas = +cx.A.tasimaSaat || 0, tasinan = new Set(mods.map(x => x[0]));
   for (let i = 0; i < 4; i++) {
@@ -843,7 +844,7 @@ function siraDegistir(m, sira) {
     if (r.done || r.act || r.fas || (S.gercek && S.gercek[id])) return bos(`${id} başlamış, bitmiş ya da fason; yeri değişmez.`);
     if (r.m !== m) {
       if (kilit[id]) return bos(`${id} sabit; başka tezgâha taşınmaz.`);
-      if (!o.c.some(c => c.m === m && !c.fas)) return bos(`${id} bu tezgâhta yapılamaz.`);
+      if (![...o.c, ...(o.elleAday || [])].some(c => c.m === m && !c.fas)) return bos(`${id} bu tezgâhta yapılamaz.`);
       if (st.pref && st.pref[id] && st.pref[id] !== m) return bos(`${id} başka tezgâha bağlı.`);
     }
   }

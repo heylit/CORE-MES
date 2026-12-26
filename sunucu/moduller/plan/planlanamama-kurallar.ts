@@ -26,6 +26,7 @@ export const sureBos = (istasyon: PlanlanamamaHedefi | null) =>
   yerlesmemeNedeni('sure-bos', `Adımın ${istasyon === null ? '' : `${istasyon.ad} istasyonundaki `}işlem süresi girilmemiş.`, istasyon);
 export const istasyonPasif = (istasyon: PlanlanamamaHedefi) => yerlesmemeNedeni('istasyon-pasif', `${istasyon.ad} istasyonu pasif.`, istasyon);
 export const makineYok = (istasyon: PlanlanamamaHedefi) => yerlesmemeNedeni('makine-yok', `${istasyon.ad} istasyonunda aktif makine yok.`, istasyon);
+export const seciliMakineYok = (istasyon: PlanlanamamaHedefi) => yerlesmemeNedeni('makine-yok', `Rotada seçili makine pasif ya da ${istasyon.ad} istasyonunda değil.`, istasyon);
 export const yetkinKisiYok = (istasyon: PlanlanamamaHedefi) =>
   yerlesmemeNedeni('yetkin-kisi-yok', `${istasyon.ad} insanlı istasyonunda yetkin kişi tanımlı değil.`, istasyon);
 // 4869, 4880: önceki adım sürüyor ama bitişi bilinmiyor (kaynağının vardiyası, süresi ya da kaynağı eksik); ardıl bekler.

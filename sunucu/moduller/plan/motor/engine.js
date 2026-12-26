@@ -138,6 +138,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {Record<string, string>} [yersiz] 4869: sunucuda vardiyası tanımsız tezgâhın kuyruğundaki iş -> tezgâhı
     @property {Record<string, number>} [tekPay]
     @property {number} [siraKur] 4824: 1 ise elle sıra plana dayatılır (planı kuran, uygulayan ve iyileştiren hesap)
+    @property {Record<string, string>} [elleYer] 5185: bu hesapta istenen elle taşıma (iş -> tezgâh)
     @property {Record<string, {m: string, n: number}>} [istYer] 4818: istasyonda elle sıradaki iş -> tezgâhı ve sırası (w.istSira)
     @property {any} [saGecik]
     @property {any} [ggP]
@@ -235,6 +236,13 @@ function ilkRun(o,c,cx){
     for(const [sid,t] of (cx.succ&&cx.succ[o.id])||[]){if(t!=='o')continue;const s=cx.byId[sid];if(!s)continue;const v=devirPartisi(s.devirAdedi,o.adet,cx.A.transferOran);if(q==null||v>q)q=v;}
     o.ilkAdet=q==null?devirPartisi(o.devirAdedi,o.adet,cx.A.transferOran):q;}
   return sureAdedi(o,o.ilkAdet,true)*c.cyc;}
+/* 5185: adıma elle ya da sahada verilen tezgâhlar; bölünmüş adımın payları kendi kimlikleriyle de (id~2) kilitlenir. */
+/** @param {any} st @param {string} id @returns {Set<string>} */
+function elleYerleri(st,id){const l=new Set(),ekle=(/** @type {any} */m)=>{if(m!=null&&typeof m!=='object')l.add(String(m));};
+  for(const t of [st.locks,st.pref,st.istYer,st.sabitYer,st.elleYer])for(const k in t||{})if(k===id||k.startsWith(id+'~')){const y=t[k];ekle(y&&typeof y==='object'?y.m:y);}
+  const g=(st.gercek||{})[id],e=(st.elleBol||{})[id];if(g){ekle(g.m);for(const m in g.paylar||{})ekle(m);}
+  if(Array.isArray(e))for(const p of e)ekle(p&&p.m);
+  return l;}
 /* Emirde yeri değişen adım (siparişin adimYeri'ndeki fark, girdi.js rrCevir) ürünün adımının yerine geçer. */
 /** @param {any} j @param {any} adim @returns {any} */
 const emirAdimi=(j,adim)=>j.adimYeri&&j.adimYeri[adim.k]?{...adim,...j.adimYeri[adim.k]}:adim;
@@ -369,7 +377,10 @@ function compile(st){olcekKur(st.w);
       /* adımın işleyeceği adet (24 a): önceki biten adımın hurdası düşülmüş; verilmezse sipariş adedi */
       const ad0=D.opAdet&&D.opAdet[id]!=null&&isFinite(+D.opAdet[id])?+D.opAdet[id]:j.adet;
       const nu=D.opNumune&&D.opNumune[id],so=nu&&isFinite(+nu.n)&&+nu.N>0?{n:Math.min(+nu.N,Math.max(0,+nu.n)),N:+nu.N,...(Array.isArray(nu.basamaklar)?{basamaklar:nu.basamaklar}:{})}:null,os=so==null?o:{...o,numune:so};
-      const adaylar=o.fason?[]:(o.tezgahlar||[]).filter(t=>M[t.id]);
+      /* 5185: rotada makinesi seçili adımın istasyonundaki öteki makineler (yalnizElle) motorun adayı değildir; planlamacının verdiği yer (kilit,
+         istasyon sırası, elle bölme, istenen taşıma) ya da sahada başladığı makine adaydır. Kalanı op.elleAday'da durur (elle taşımanın hedefleri). */
+      const butunu=o.fason?[]:(o.tezgahlar||[]).filter(t=>M[t.id]),verilen=butunu.some(t=>t.yalnizElle)?elleYerleri(st,id):null;
+      const adaylar=verilen?butunu.filter(t=>!t.yalnizElle||verilen.has(String(t.id))):butunu,otoSayisi=butunu.filter(t=>!t.yalnizElle).length;
       /* 1952 (1956 a, 1958 a): rotada "paralel böl" adımı adayları arasında N paya bölünür; N = aday sayısı, adet / en küçük parça ve
          bölme sınırının (st.w.bolMaks) en küçüğü. Elle kilitli, çalışan
          ve yeri sabit adım bölünmez: yeri tek kaynaktadır. Geçici kilit (denge bölgesi, yerinde tutma) bölmeyi bozmaz: kayıtlı plandaki
@@ -393,7 +404,7 @@ function compile(st){olcekKur(st.w);
       }
       const birlesik=Array.isArray(kayit)&&kayit.length===1;
       /* 3793 (istek 4): bütün payları tek kaynağa düşen otomatik bölme (st.tekPay, schedule) bölünmez: aynı tezgâhta iki pay iki ayar ve ters sıra demektir */
-      const N=eb?eb.length:birlesik?1:st.w.bol&&o.bol&&!o.fason&&!sabit&&!(st.tekPay&&st.tekPay[id])?Math.max(1,Math.min(adaylar.length,Math.floor(ad0/Math.max(1,+o.minParti||1)),Math.max(1,+st.w.bolMaks||1))):1;
+      const N=eb?eb.length:birlesik?1:st.w.bol&&o.bol&&!o.fason&&!sabit&&!(st.tekPay&&st.tekPay[id])?Math.max(1,Math.min(otoSayisi,Math.floor(ad0/Math.max(1,+o.minParti||1)),Math.max(1,+st.w.bolMaks||1))):1;
       if(N>1)bolunen[id]=[];
       if(N>1&&!eb)otoBolunen[id]=bolunen[id];
       for(let p=0;p<N;p++){
@@ -405,14 +416,16 @@ function compile(st){olcekKur(st.w);
       if(o.fason){const f=fasonFirmasi(o,id),h=FS[f];c.push((f===FASON_BELIRSIZ||f===FASON_DIS_KONTROL)&&+o.fasonGun>0?{m:'@'+f,fas:1,gun:+o.fasonGun}
         :h&&!h.hemen?{m:'@'+f,fas:1,gun:+o.fasonGun>0?+o.fasonGun:FS[FASON_BELIRSIZ].sureGun}:{m:'@'+f,fas:1});
         if(st.kontrolGecen&&st.kontrolGecen[id]>0)c[0].gecen=st.kontrolGecen[id];}
-      else for(const t of ep?adaylar.filter(t=>t.id===ep.m):adaylar){const mm=M[t.id];const cyc=(+t.cevrim||0)/60*x/(1-mm.pay);
-        c.push({m:t.id,run:sureAdedi(os,ad)*cyc/mm.verim+(p===0?ekS:0),cyc:cyc/mm.verim,su:(+t.ayar||0)/60,tbRun:sureAdedi(os,tb,true)*cyc/mm.verim,pay:mm.pay});}
+      const tezgahta=t=>{const mm=M[t.id];const cyc=(+t.cevrim||0)/60*x/(1-mm.pay);
+        return {m:t.id,run:sureAdedi(os,ad)*cyc/mm.verim+(p===0?ekS:0),cyc:cyc/mm.verim,su:(+t.ayar||0)/60,tbRun:sureAdedi(os,tb,true)*cyc/mm.verim,pay:mm.pay};};
+      if(!o.fason)for(const t of ep?adaylar.filter(t=>t.id===ep.m):adaylar)c.push(tezgahta(t));
+      const elleAday=verilen&&!ep?butunu.filter(t=>!adaylar.includes(t)).map(tezgahta):[];
       if(talasHatti)c.push({m:talasHatti,fas:1,opt:1});
       const lr=(st.ogren||{})[j.urun+' '+o.k];const sig=lr&&lr.n>=3&&lr.v!=null?Math.sqrt(lr.v)/Math.max(.3,lr.f):(+st.w.mcSigma||0);
       const pr=(o.bag||[]).map(([k,t])=>[j.id+'.'+k,t==='o'&&lotKarariBekler(D,j.id+'.'+k)?'b':t]),prK=pr.filter(([p])=>(!bitti[p]&&!kolDisi[p])||bekleme[p]);
       const ik=D.opKaynak&&Array.isArray(D.opKaynak[id])&&D.opKaynak[id].length?D.opKaynak[id]:null;
       const op={id:pid,job:j.id,k:o.k,ad:o.ad,c,sig,pr:prK,aile:o.aile||'',aparat:o.aparat||null,ik,
-        program:o.program!==false,fai:!!o.fai,adet:ad,...(+o.cevrimde>1?{cevrimde:+o.cevrimde}:{}),...(so!=null?{numune:so}:{}),devirAdedi:+o.transfer>0?+o.transfer:null,x,matYok:prK.length<pr.length,ayarsiz:o.ayarci===false,ayarSaat:o.ayarDk!=null&&isFinite(+o.ayarDk)?Math.max(0,+o.ayarDk)/60:null,...(N===1&&gB&&gB.n>0?{sayilan:gB.n}:{}),...(elenen[id]?{elenenPay:elenen[id]}:{}),...(N>1&&!eb&&p>0?{oncekiPay:p===1?id:id+'~'+p}:{}),...(N>1?{parca:p+1,parcaAdedi:N,asil:id,bolToplam:ad0,...(ep?{elle:1,bolAdet:ep.adet,kalanAdet:ep.kalan,...(ep.basladi?{sayilan:ep.sayilan}:{})}:{})}:{})};
+        program:o.program!==false,fai:!!o.fai,adet:ad,...(+o.cevrimde>1?{cevrimde:+o.cevrimde}:{}),...(so!=null?{numune:so}:{}),devirAdedi:+o.transfer>0?+o.transfer:null,x,matYok:prK.length<pr.length,ayarsiz:o.ayarci===false,ayarSaat:o.ayarDk!=null&&isFinite(+o.ayarDk)?Math.max(0,+o.ayarDk)/60:null,...(N===1&&gB&&gB.n>0?{sayilan:gB.n}:{}),...(elenen[id]?{elenenPay:elenen[id]}:{}),...(elleAday.length?{elleAday}:{}),...(N>1&&!eb&&p>0?{oncekiPay:p===1?id:id+'~'+p}:{}),...(N>1?{parca:p+1,parcaAdedi:N,asil:id,bolToplam:ad0,...(ep?{elle:1,bolAdet:ep.adet,kalanAdet:ep.kalan,...(ep.basladi?{sayilan:ep.sayilan}:{})}:{})}:{})};
       if(ep&&gB)bolunmusPayKur(st,gB,ep,p,id,pid,c,ad0,os);
       if(N>1)bolunen[id].push(pid);
       ops.push(op);jobs[j.id].ops.push(op);}
@@ -1138,7 +1151,7 @@ function schedule(st,mode,base,opt={}){
          planın kurulduğu andaki adedindir: emir bölününce ya da adedi düzeltilince iş eski süresiyle kalır, plan bitişi yanlış gösterirdi.
          Ayar yapılmış sayılır, tabandaki süresiyle kalır. Yenilenen bitiş şimdiyi aşmıyorsa iş bitmiş sayılmaz (kaydı yok): saati geçmiş
          iş gibi şimdiden sonraya yeniden dizilir; tezgâhında süresine yetecek çalışma saati kalmamış iş de öyle (4869). */
-      const M=cx.M[b.m],c=M&&o.c.find(x=>x.m===b.m&&!x.fas);
+      const M=cx.M[b.m],c=M&&[...o.c,...(o.elleAday||[])].find(x=>x.m===b.m&&!x.fas);
       const run=c?(o.fai?Math.max(0,c.run-c.cyc):c.run):b.run,yeni=Math.abs(run-b.run)>1e-6;
       if(M&&(hit||yeni||uzar)){const Su=adv(M.sw,b.S,b.su),C=adv(M.rw,Su,run);
         if(!isFinite(C)||(yeni&&!(C>now+1e-9))){gecmis.add(o.id);continue;}

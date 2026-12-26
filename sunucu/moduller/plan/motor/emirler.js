@@ -96,6 +96,8 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   fasonBeklemeleriniEkle(st.D, istek, opOf);
   /* 690 b: emirler arası öncül (parti kolu, Motor A'nın B7 kuralı); motor öncülü yalnız rotadan, emrin içinde kurar */
   st.ekOncul = (istek.baglar || []).map(x => [opOf[x.anahtar], opOf[x.oncul]]).filter(([a, p]) => a && p && a !== p);
+  /* 5185: kuyruğun makinesi planın verdiği yerdir; rotada başka makine seçili olsa da iş orada dizilir */
+  st.elleYer = Object.fromEntries(istek.kuyruklar.flatMap(q => q.anahtarlar.flatMap(a => (opOf[a] ? [[opOf[a], String(q.makineId)]] : []))));
   const cx = compile(st);
   const kimlik = {};
   for (const [a, id] of Object.entries(opOf)) kimlik[id] = a;
@@ -287,6 +289,7 @@ function emirYerleriniEkle(D, emirler, k) {
       const grupOf = id => (D.tezgahlar.find(m => String(m.id) === String(id)) || {}).grup;
       const oteki = fason ? [] : (u.rota[i].tezgahlar || []).filter(t => String(grupOf(t.id)) !== ist);
       r.tezgahlar = [...makineler.map(m => ({ id: m.id, ayar, cevrim })), ...oteki];
+      if (!fason && ist === String(a.stationId)) r.tezgahlar = makineSecimiUygula(r.tezgahlar, a, grupOf);
       delete r.fason;
     }
     if (bekFarki) { if (bek > 0) r.bekleme = bek; else delete r.bekleme; }
