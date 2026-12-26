@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { EskimisSenaryo, SayiHatasi, bekleGorunsun, sayfaAc } from '../../tiklama/ekran.ts';
 import { terminaldeEmir } from '../../tiklama/hazirlik.ts';
@@ -26,7 +27,8 @@ const y15 = (ad: string, genislik: string, ek: object): TiklamaSenaryosu => ({
     let sayfalar!: Page[];
     await s.adim(HAZIRLIK_ADIMI, async () => {
       // Listeler boşken taşmaz: siparişi, emri, planı ve stoğu olan bir iş önce kurulur.
-      await terminaldeEmir(s.k, s.tesis, 4);
+      const { parca } = await terminaldeEmir(s.k, s.tesis, 4);
+      await s.k.i.yaz('ornek.satinalma', '/satin-alma-katalogu/kaydet', { id: randomUUID(), malzemeNo: parca.hammaddeNo, ozellik: 'ORN çap 40', notlar: '', takmaAdlari: [], surum: null });
       sayfalar = await Promise.all(Array.from({ length: AYNI_ANDA }, async () => (await s.cihaz('ornek.yonetici', ek)).sayfa));
       const ilk = sayfalar[0] as Page;
       await sayfaAc(ilk, '/');
