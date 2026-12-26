@@ -125,6 +125,8 @@ export interface FasonGidisiDuzeltildiOlayi {
   // Düşülen adet (artı) ve gidişin düzeltmeden sonraki net adedi.
   adet: number;
   net: number;
+  // Dönen parçaya kalite kararı verilmiş mi.
+  kararVar: boolean;
   // Fason adımından önceki iş emri (varsayılan hedef: onun istasyonu); fason ilk adımsa null.
   oncekiIsEmriId: number | null;
   // Kullanıcının seçtiği stok konumu; null ise önceki adımın istasyon konumu.
