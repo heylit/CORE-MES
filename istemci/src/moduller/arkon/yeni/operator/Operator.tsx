@@ -71,7 +71,7 @@ import {
 import { YerelAdimlar } from './Adimlar.tsx';
 import { OlcuListesi } from './OlcuListesi.tsx';
 import { Analiz } from './Analiz.tsx';
-import { useDarEkran, useMerkezUyarilari, useSikNedenler, useTerminalOeesi, useTerminalVardiyasi, useVardiyaKaydi, useYanPanelSigar } from './kancalar.ts';
+import { useDarEkran, useMerkezUyarilari, useSikNedenler, useTerminalOeesi, useTerminalVardiyasi, useVardiyaKaydi, useYanPanelSigar, useYatikTelefon } from './kancalar.ts';
 import { eylemiGeriAl } from './es-cihaz.ts';
 import { analizIstegi, ozetimIstegi, uzakModIstegi } from './hesap-istekleri.ts';
 import { vardiyaOzetiAcicisiKaydet } from './vardiya-ozeti-istegi.ts';
@@ -216,6 +216,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const [bildirimYuvasi, bildirimYuvasiYaz] = useState<HTMLElement | null>(null);
   const terminalde = useTerminalBildirimYeri();
   const dar = useDarEkran();
+  const yatikTelefon = useYatikTelefon();
   const pv = onizleme !== null;
   const tesis = ayarlar.tesis;
   const POLICY = ayarlar.kurallar;
@@ -2505,7 +2506,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     const cubuk = gor === 'prod' && buyukTus !== null ? <div className="tc-ie-eylemler" role="group" aria-label="İş eylemleri">{sikTuslar}{buyukTus}</div> : null;
     const cubuktaCagri = cubuk !== null && isDuzeni.sik.some((x) => x.tur === 'cagri');
     // Çağır üst çubuktayken ileti alttaki alanın üstündedir: yardım çağırmayı, geri düğmesini ve ölçü kutusunu örtmez, görünüm onun üstünde biter.
-    const iletiAltta = !cubuktaCagri && !depoIsi && !pv;
+    // İşin öteki istasyonda olduğunu söyleyen ileti dik telefonda hep alttadır: düğmesiyle dar üst çubuğa sığmaz, altına taşınca sekmeleri örter.
+    // Yan tutulan telefonda hep üst çubuktadır: alt sütunda yer yoktur, büyük tuşu iş akışının altına iterdi.
+    const yerIletisi = darBildirimler.some((u) => telefonIletileri.current.has(u.metin));
+    const iletiAltta = (yerIletisi ? !yatikTelefon : !cubuktaCagri) && !depoIsi && !pv;
     // Bitmiş işte alttaki düğme işi değiştirir ("Sıradaki İş"), yazmaz; eksik bitmişte Devam et yalnız tam ekrandadır.
     const yazanDugmeVar = uretir && !smartesIs && !o.empty && (gor === 'prod' ? cubuk !== null && (o.state !== 'done' || eksikBitti) : o.state !== 'done');
     return (

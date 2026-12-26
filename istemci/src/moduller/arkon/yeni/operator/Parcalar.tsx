@@ -19,7 +19,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { DurusGerceklesmesi } from '../cekirdek/vardiya.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { useSimdi } from '../veri/baglam.ts';
-import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, hedefiSifirMi, sabitDugmeler, tonDurumu, type DurumDugmesi } from './kurallar.ts';
+import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, hedefiSifirMi, sabitDugmeler, tonDurumu, yuzde, type DurumDugmesi } from './kurallar.ts';
 import type { Cagri, Gorev, GorevEylemi, Is } from './tipler.ts';
 import { gorevKimligi } from './simdi.ts';
 import type { SiraNedeni } from './sira-nedeni.ts';
@@ -279,7 +279,7 @@ function MiniHalka({ oran }: { oran: number }) {
         <circle className="tc-ay1-halka-yol" cx="26" cy="26" r={r} fill="none" strokeWidth="4" />
         <circle className="tc-ay1-halka-yay" cx="26" cy="26" r={r} fill="none" strokeWidth="4" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - v)} transform="rotate(-90 26 26)" />
       </svg>
-      <span>{Math.round(v * 100)}%</span>
+      <span>{yuzde(v)}</span>
     </span>
   );
 }

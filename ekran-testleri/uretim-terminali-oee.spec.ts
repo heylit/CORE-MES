@@ -5,7 +5,7 @@ import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 test.use({ hesap: 'ornek.operator1' });
 
 const OLCU = { planliDk: 450, calismaDk: 390, kullanilabilirlik: 0.8667, performans: 0.923, kalite: 0.8889, oee: 0.7111, saglam: 80, hurda: 10, kararBekleyen: 0, vardiyasiz: false };
-const DEGERLER = ['71%', '87%', '92%', '89%'];
+const DEGERLER = ['%71', '%87', '%92', '%89'];
 const okunan = (page: Page) => page.evaluate(() => [document.querySelector('.tc-ay1-oee-deger')?.textContent, ...[...document.querySelectorAll('.tc-ay1-oee-liste li b')].map((b) => b.textContent)]);
 async function hesaptan(page: Page, ad: string): Promise<void> {
   await page.getByRole('button', { name: 'Hesap' }).click();
@@ -42,7 +42,7 @@ test('panel asıl sunucunun cevabını yazar', async ({ page, ac }, bilgi) => {
   const c = await gelen;
   expect(c.status()).toBe(200);
   const o = await c.json() as typeof OLCU;
-  const yaz = (v: number | null) => (v === null ? '—' : v > 0 && v < 0.005 ? '<1%' : `${String(Math.round(v * 100))}%`);
+  const yaz = (v: number | null) => (v === null ? '—' : v > 0 && v < 0.005 ? '<%1' : `%${String(Math.round(v * 100))}`);
   await expect.poll(() => okunan(page)).toEqual([o.oee, o.kullanilabilirlik, o.performans, o.kalite].map(yaz));
 });
 
@@ -50,5 +50,8 @@ test('vardiya özeti aynı oranları yazar', async ({ page, ac }) => {
   await page.route('**/api/oee/terminal?*', (r) => r.fulfill({ json: OLCU }));
   await terminal(page, ac);
   await hesaptan(page, 'Vardiya özeti ve devir');
-  await expect(page.getByRole('dialog')).toContainText('OEE 71% · kullanılabilirlik 87%, performans 92%, kalite 89%.');
+  await expect(page.getByRole('dialog')).toContainText('OEE %71 · kullanılabilirlik %87, performans %92, kalite %89.');
+  // Kutular birbirine yapışmaz.
+  const ara = await page.getByRole('dialog').locator('.tc-ay1-vardiya + .tc-ay1-ekip').evaluate((e) => e.getBoundingClientRect().top - e.previousElementSibling!.getBoundingClientRect().bottom);
+  expect(ara).toBeGreaterThanOrEqual(8);
 });
