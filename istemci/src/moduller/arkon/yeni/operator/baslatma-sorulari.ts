@@ -41,5 +41,5 @@ export const eksikMetni = (b: BaslatmaSorusu, s: SoruHali): string => (
 export const bolumleriBirlestir = (once: readonly BaslatmaSorusu[], acik: ReadonlySet<BaslatmaSorusu>): BaslatmaSorusu[] =>
   BASLATMA_SORULARI.filter((x) => once.includes(x) || acik.has(x));
 export const secilenKartMetni = (k: KartSecimiAlani, kartlar: readonly { id: number; etiket: string }[]): string =>
-  'kart' in k ? `Seçilen kart: ${kartlar.find((x) => x.id === k.kart)?.etiket ?? `RP ${String(k.kart)}`}`
-    : 'kartsizGerekce' in k ? `Kartsız başlayacak: ${k.kartsizGerekce}` : 'Yetkili kartsız başlatmaya izin verdi.';
+  'kart' in k ? kartlar.find((x) => x.id === k.kart)?.etiket ?? `RP ${String(k.kart)}`
+    : 'kartsizGerekce' in k ? `Kartsız: ${k.kartsizGerekce}` : 'Kartsız, yetkili izniyle';

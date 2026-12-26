@@ -46,7 +46,7 @@ export function BaslatmaSayfasi({ no, parca, bolumler, acilan, hal, ozet, gerekc
       <>
         {hata === null ? null : <p role="alert" className="tc-ay1-bs-hata"><Simge ad="alert" boyut="k" /><span><b>Başlatılamadı.</b> {hata} İş başlamadı; yazdıklarınız duruyor.</span></p>}
         <Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>
-        {eksik !== null ? <Dugme tur="ikincil" data-eksik="" onClick={() => { eksigeGit(eksik); }}>{eksikMetni(eksik, hal)}</Dugme> : (
+        {eksik !== null ? <Dugme tur="ikincil" data-eksik="" onClick={() => { if (eksik === 'madde' && hal.maddeKipi === 'durdur') talimatlaraDon(); else eksigeGit(eksik); }}>{eksikMetni(eksik, hal)}</Dugme> : (
           <Dugme tur="birincil" simge="play" yukleniyor={yaziliyor} disabled={hal.engel !== null} data-kilitli={kilitli || undefined} aria-disabled={kilitli || undefined}
             onClick={() => { if (!kilitli && !yaziliyor) baslat(); }}>{hal.engel ?? etiket}</Dugme>
         )}
