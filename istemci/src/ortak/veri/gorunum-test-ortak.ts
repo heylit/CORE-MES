@@ -4,7 +4,7 @@ import { LISTE_DOLU_ILETISI, LISTE_GORUNUMU_LISTE_SINIRI } from '#paylasilan/lis
 // Test: kişinin hesabındaki kayıtlı görünümleri bellekte tutan sunucu. `kapi` cevabı bekletir ya da bozar; istek işlendikten sonra
 // cevap döner, böylece geç gelen cevap o anki değil işlendiği andaki listeyi taşır.
 interface Kayit { ad: string; deger: unknown }
-interface Istek { uc: 'oku' | 'kaydet' | 'sil' | 'tasi'; tablo: string; ad?: string; gorunumler?: Kayit[] }
+interface Istek { uc: 'oku' | 'kaydet' | 'sil' | 'tasi'; tablo: string; kisiId: number; ad?: string; gorunumler?: Kayit[] }
 export const yanit = (durum: number, govde: unknown = { kod: 'SUNUCU', mesaj: `Hata ${String(durum)}` }): Response =>
   new Response(JSON.stringify(govde), { status: durum, headers: { 'Content-Type': 'application/json' } });
 
@@ -12,6 +12,8 @@ export function sahteHesap(baslangic: Record<string, Kayit[]> = {}) {
   const hesap = {
     listeler: new Map(Object.entries(baslangic)),
     istekler: [] as Istek[],
+    // Verilirse hesap bu kişinindir: başka kişinin ekranından gelen istek reddedilir.
+    kisi: null as number | null,
     // Verilirse istek işlenmeden önce çağrılır; döndürdüğü cevap hesaba dokunmadan gider.
     red: null as ((i: Istek) => Response | null) | null,
     kapi: null as ((i: Istek) => Promise<void> | undefined) | null,
@@ -21,13 +23,17 @@ export function sahteHesap(baslangic: Record<string, Kayit[]> = {}) {
     async cevapla(yol: string, govdeMetni?: string | null): Promise<Response | null> {
       const [ad, sorgu] = yol.replace(/^\/api/, '').split('?') as [string, string?];
       if (!ad.startsWith('/profil/liste-gorunum')) return null;
-      const govde = JSON.parse(govdeMetni ?? '{}') as { tablo?: string; ad?: string; deger?: unknown; gorunumler?: Kayit[] };
+      const govde = JSON.parse(govdeMetni ?? '{}') as { tablo?: string; kisiId?: number; ad?: string; deger?: unknown; gorunumler?: Kayit[] };
       const uc = ad.endsWith('leri') ? 'oku' : ad.split('-').at(-1) as Istek['uc'];
-      const tablo = govde.tablo ?? new URLSearchParams(sorgu).get('tablo') ?? '';
-      const istek: Istek = { uc, tablo, ...(govde.ad === undefined ? {} : { ad: govde.ad }), ...(govde.gorunumler ? { gorunumler: govde.gorunumler } : {}) };
+      const alanlar = new URLSearchParams(sorgu);
+      const tablo = govde.tablo ?? alanlar.get('tablo') ?? '';
+      const kisiId = govde.kisiId ?? Number(alanlar.get('kisiId') ?? NaN);
+      if (!Number.isInteger(kisiId)) return yanit(400);
+      const istek: Istek = { uc, tablo, kisiId, ...(govde.ad === undefined ? {} : { ad: govde.ad }), ...(govde.gorunumler ? { gorunumler: govde.gorunumler } : {}) };
       hesap.istekler.push(istek);
       const red = hesap.red?.(istek);
       if (red) return red;
+      if (hesap.kisi !== null && hesap.kisi !== kisiId) return yanit(409, { kod: 'CAKISMA', mesaj: 'Bu tarayıcıda başka biri oturum açmış. Sayfayı yenileyin.' });
       const once = hesap.liste(tablo);
       let cevap: unknown = { tamam: true };
       if (uc === 'oku') cevap = { gorunumler: once };

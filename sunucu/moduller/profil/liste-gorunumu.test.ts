@@ -39,15 +39,16 @@ describe('kayıtlı liste görünümü (gerçek PostgreSQL, gerçek giriş)', ()
     });
     return { durum: c.statusCode, govde: c.json() };
   }
-  const kaydet = (kisi: string, ad: string, deger: unknown, tablo = KARTLAR) => istek(kisi, 'POST', 'liste-gorunumu-kaydet', { tablo, ad, deger });
-  const sil = (kisi: string, ad: string, tablo = KARTLAR) => istek(kisi, 'POST', 'liste-gorunumu-sil', { tablo, ad });
+  const kaydet = (kisi: string, ad: string, deger: unknown, tablo = KARTLAR) => istek(kisi, 'POST', 'liste-gorunumu-kaydet', { tablo, kisiId: kisiler.get(kisi), ad, deger });
+  const sil = (kisi: string, ad: string, tablo = KARTLAR) => istek(kisi, 'POST', 'liste-gorunumu-sil', { tablo, kisiId: kisiler.get(kisi), ad });
   async function tasi(kisi: string, gorunumler: { ad: string; deger: unknown }[], tablo = KARTLAR): Promise<ListeGorunumuTasiCevabi['tasinmayan']> {
-    const c = await istek(kisi, 'POST', 'liste-gorunumu-tasi', { tablo, gorunumler });
+    const c = await istek(kisi, 'POST', 'liste-gorunumu-tasi', { tablo, kisiId: kisiler.get(kisi), gorunumler });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return listeGorunumuTasiCevabi.parse(c.govde).tasinmayan;
   }
+  const okumaYolu = (kisi: string, tablo = KARTLAR) => `liste-gorunumleri?tablo=${encodeURIComponent(tablo)}&kisiId=${String(kisiler.get(kisi))}`;
   async function oku(kisi: string, tablo = KARTLAR): Promise<[string, unknown][]> {
-    const c = await istek(kisi, 'GET', `liste-gorunumleri?tablo=${encodeURIComponent(tablo)}`);
+    const c = await istek(kisi, 'GET', okumaYolu(kisi, tablo));
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return listeGorunumleriCevabi.parse(c.govde).gorunumler.map((g) => [g.ad, g.deger]);
   }
@@ -95,7 +96,7 @@ describe('kayıtlı liste görünümü (gerçek PostgreSQL, gerçek giriş)', ()
     assert.deepEqual(await adlar('birinci'), ['Bekleyen']);
   });
 
-  test('PRF-14: kişi yalnız kendi görünümünü okur, yeniler, siler ve taşır; başkası hiçbir girdiyle seçilemez', async () => {
+  test('PRF-14: kişi yalnız kendi görünümünü okur, yeniler, siler ve taşır', async () => {
     tamam(await kaydet('birinci', 'Mil', { ara: 'birincinin' }));
     assert.deepEqual(await oku('ikinci'), []);
     tamam(await kaydet('ikinci', 'Mil', { ara: 'ikincinin' }));
@@ -105,20 +106,34 @@ describe('kayıtlı liste görünümü (gerçek PostgreSQL, gerçek giriş)', ()
     assert.deepEqual(await oku('ikinci'), [['Mil', { ara: 'ikincinin' }], ['Mil (2)', { ara: 'birincinin' }]]);
     tamam(await sil('ikinci', 'Mil'));
     assert.deepEqual(await oku('birinci'), [['Mil', { ara: 'birincinin' }]]);
-    const birinci = kisiler.get('birinci');
-    assert.equal((await istek('ikinci', 'POST', 'liste-gorunumu-kaydet', { tablo: KARTLAR, ad: 'Mil', deger: {}, kisiId: birinci })).durum, 400);
-    assert.equal((await istek('ikinci', 'POST', 'liste-gorunumu-sil', { tablo: KARTLAR, ad: 'Mil', kisiId: birinci })).durum, 400);
-    assert.equal((await istek('ikinci', 'POST', 'liste-gorunumu-tasi', { tablo: KARTLAR, gorunumler: [{ ad: 'X', deger: {} }], kisiId: birinci })).durum, 400);
-    const sorgulu = await istek('ikinci', 'GET', `liste-gorunumleri?tablo=${KARTLAR}&kisiId=${String(birinci)}`);
-    assert.deepEqual(sorgulu.govde, { gorunumler: [{ ad: 'Mil (2)', deger: { ara: 'birincinin' } }] });
+  });
+
+  test('PRF-15: ekrandaki kişi oturumdakinden ayrıysa dört uç da reddeder, hiçbir hesap değişmez; numara verilmezse istek geçersizdir', async () => {
+    tamam(await kaydet('birinci', 'Mil', { ara: 'birincinin' }));
+    tamam(await kaydet('ikinci', 'Mil', { ara: 'ikincinin' }));
+    // Öteki sekmede ikinci kişi girdi; bu sekme hâlâ birinciyi çiziyor.
+    const uclar: ['GET' | 'POST', string, object | undefined][] = [
+      ['GET', `liste-gorunumleri?tablo=${KARTLAR}`, undefined],
+      ['POST', 'liste-gorunumu-kaydet', { tablo: KARTLAR, ad: 'Mil', deger: { ara: 'yeni' } }],
+      ['POST', 'liste-gorunumu-sil', { tablo: KARTLAR, ad: 'Mil' }],
+      ['POST', 'liste-gorunumu-tasi', { tablo: KARTLAR, gorunumler: [{ ad: 'Tasinan', deger: {} }] }],
+    ];
+    for (const [yontem, yol, govde] of uclar) {
+      const c = govde ? await istek('ikinci', yontem, yol, { ...govde, kisiId: kisiler.get('birinci') }) : await istek('ikinci', yontem, okumaYolu('birinci'));
+      assert.deepEqual([c.durum, c.govde.mesaj], [409, 'Bu tarayıcıda başka biri oturum açmış. Sayfayı yenileyin.'], yol);
+      assert.equal((await istek('ikinci', yontem, yol, govde)).durum, 400, yol);
+    }
+    assert.deepEqual(await oku('birinci'), [['Mil', { ara: 'birincinin' }]]);
+    assert.deepEqual(await oku('ikinci'), [['Mil', { ara: 'ikincinin' }]]);
   });
 
   test('PRF-14: dört uç oturum ister; Telefon profilindeki cihaza kapalıdır', async () => {
+    const kisiId = kisiler.get('birinci');
     const uclar: ['GET' | 'POST', string, unknown][] = [
-      ['GET', `liste-gorunumleri?tablo=${KARTLAR}`, undefined],
-      ['POST', 'liste-gorunumu-kaydet', { tablo: KARTLAR, ad: 'Mil', deger: {} }],
-      ['POST', 'liste-gorunumu-sil', { tablo: KARTLAR, ad: 'Mil' }],
-      ['POST', 'liste-gorunumu-tasi', { tablo: KARTLAR, gorunumler: [{ ad: 'Mil', deger: {} }] }],
+      ['GET', okumaYolu('birinci'), undefined],
+      ['POST', 'liste-gorunumu-kaydet', { tablo: KARTLAR, kisiId, ad: 'Mil', deger: {} }],
+      ['POST', 'liste-gorunumu-sil', { tablo: KARTLAR, kisiId, ad: 'Mil' }],
+      ['POST', 'liste-gorunumu-tasi', { tablo: KARTLAR, kisiId, gorunumler: [{ ad: 'Mil', deger: {} }] }],
     ];
     for (const [yontem, yol, govde] of uclar) {
       assert.equal((await istek(null, yontem, yol, govde)).durum, 401, yol);
@@ -193,7 +208,7 @@ describe('kayıtlı liste görünümü (gerçek PostgreSQL, gerçek giriş)', ()
       { ad: '   ', deger: {} },
       { ad: 'B'.repeat(41), deger: {} },
       { ad: 'a\nb', deger: {} },
-      { ad: 'Ikinci gecerli', deger: {} },
+      { ad: '  Ikinci gecerli ', deger: {} },
     ]), [
       { sira: 0, neden: 'buyuk' }, { sira: 2, neden: 'gecersiz' }, { sira: 3, neden: 'gecersiz' },
       { sira: 4, neden: 'gecersiz' }, { sira: 5, neden: 'gecersiz' }, { sira: 6, neden: 'gecersiz' },
@@ -201,7 +216,7 @@ describe('kayıtlı liste görünümü (gerçek PostgreSQL, gerçek giriş)', ()
     assert.deepEqual(await adlar('birinci'), ['Gecerli', 'Ikinci gecerli']);
     // Saklanamayan karakter denetim kaydını da düşüreceği için istek baştan reddedilir, 500 dönmez.
     for (const bozuk of [{ ad: 'Nul', deger: { ara: 'a\u0000b' } }, { ad: 'Nul\u0000', deger: {} }]) {
-      const c = await istek('birinci', 'POST', 'liste-gorunumu-tasi', { tablo: KARTLAR, gorunumler: [{ ad: 'Ucuncu', deger: {} }, bozuk] });
+      const c = await istek('birinci', 'POST', 'liste-gorunumu-tasi', { tablo: KARTLAR, kisiId: kisiler.get('birinci'), gorunumler: [{ ad: 'Ucuncu', deger: {} }, bozuk] });
       assert.deepEqual([c.durum, c.govde.alan], [400, 'gorunumler']);
     }
     assert.deepEqual(await adlar('birinci'), ['Gecerli', 'Ikinci gecerli']);
@@ -235,7 +250,7 @@ describe('kayıtlı liste görünümü (gerçek PostgreSQL, gerçek giriş)', ()
 
     for (const tablo of ['', 'Stok', 'a b', '-stok', 'a'.repeat(81)]) {
       assert.equal((await kaydet('birinci', 'Mil', {}, tablo)).durum, 400, tablo);
-      assert.equal((await istek('birinci', 'GET', `liste-gorunumleri?tablo=${encodeURIComponent(tablo)}`)).durum, 400, tablo);
+      assert.equal((await istek('birinci', 'GET', okumaYolu('birinci', tablo))).durum, 400, tablo);
       await assert.rejects(dogrudan(tablo, 'Mil', '{}'), /profil_liste_gorunumu_tablo_gecerli/);
     }
     for (const ad of ['', '   ', 'a'.repeat(41), 'a\nb', 'a\u0000b']) assert.equal((await kaydet('birinci', ad, {})).durum, 400, JSON.stringify(ad));

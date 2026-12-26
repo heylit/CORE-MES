@@ -408,3 +408,155 @@ it('sunucunun tanımadığı liste adı geliştirmede hemen düşer', () => {
   for (const ad of ['Stok', 'stok kartlar', 'satış']) expect(() => ac({ tablo: ad }), ad).toThrow(/Liste adı kurala uymuyor/);
   vi.restoreAllMocks();
 });
+
+describe('öteki sekmede başkası girince (PRF-15)', () => {
+  it('taşınmamış görünüm onun hesabına gitmez, kopyası ve bekleyişi durur; kendi oturumunda geçer', async () => {
+    const hesap = sahteHesap({ [TABLO]: [g('Sekizin')] }); hesap.kur();
+    hesap.kisi = 8;
+    tarayiciya([g('Yedinin')]);
+    ac();
+    await waitFor(() => { expect(hesap.sayi('tasi')).toBe(1); });
+    await dur();
+    expect(hesap.adlar(TABLO)).toEqual(['Sekizin']);
+    expect(localStorage.getItem(anahtar('gorunum-tasindi'))).toBeNull();
+    expect(sekmeler()).toEqual(['Tümü', 'Yedinin']);
+    expect(depodaki(anahtar('gorunumler')).map((k) => k.ad)).toEqual(['Yedinin']);
+
+    hesap.kisi = 7;
+    hesap.listeler.clear();
+    ac();
+    await waitFor(() => { expect(hesap.adlar(TABLO)).toEqual(['Yedinin']); });
+    await bekleSekmeler(['Tümü', 'Yedinin']);
+  });
+
+  it('listesi okunmaz; kaydetmek ve silmek nedenini yazar, iki kişinin görünümü de değişmez', async () => {
+    const hesap = sahteHesap({ [TABLO]: [g('Yedinin')] }); hesap.kur();
+    ac();
+    await bekleSekmeler(['Tümü', 'Yedinin']);
+    hesap.kisi = 8;
+    hesap.listeler.set(TABLO, [g('Sekizin')]);
+    ac();
+    await waitFor(() => { expect(hesap.sayi('oku')).toBe(2); });
+    await dur();
+    expect(sekmeler()).toEqual(['Tümü', 'Yedinin']);
+    fireEvent.click(sekme('Görünümü sil: Yedinin')!);
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toMatch(/^Yedinin: Bu tarayıcıda başka biri oturum açmış/); });
+    kaydet('Yeni');
+    await screen.findByText('Bu tarayıcıda başka biri oturum açmış. Sayfayı yenileyin.');
+    expect(sekmeler()).toEqual(['Tümü', 'Yedinin']);
+    expect(hesap.adlar(TABLO)).toEqual(['Sekizin']);
+  });
+});
+
+describe('5240: kopya, işaret ve kişi ayrımı', () => {
+  // Bellek boşalmadan yeniden açılan liste (sayfa yenilenmedi).
+  const yenidenAc = (o: EkranOzellikleri = {}) => { cleanup(); return render(<Ekran {...o} />); };
+
+  it('taşınmadan önce telefon ekranında yapılan kayıt, hesaba geçmemiş görünümleri kopyadan silmez', async () => {
+    const hesap = sahteHesap({ [TABLO]: [g('Hesaptaki')] }); hesap.kur();
+    tarayiciya([g('Taşınmamış')]);
+    hesap.red = (i) => (i.uc === 'tasi' ? yanit(404) : null);
+    telefonEkrani();
+    ac();
+    await waitFor(() => { expect(hesap.sayi('tasi')).toBe(1); });
+    kaydet('Cepten');
+    await waitFor(() => { expect(kutu()).toBeNull(); });
+    expect(sekmeler()).toEqual(['Tümü', 'Taşınmamış', 'Cepten']);
+    expect(depodaki(anahtar('gorunumler')).map((k) => k.ad)).toEqual(['Taşınmamış', 'Cepten']);
+  });
+
+  it('hesaba geçmiş cihaz Telefon profiline alınıp geri dönünce orada kaydedilen de hesaba geçer', async () => {
+    const hesap = sahteHesap({ [TABLO]: [g('A')] }); hesap.kur();
+    ac();
+    await bekleSekmeler(['Tümü', 'A']);
+    expect(localStorage.getItem(anahtar('gorunum-tasindi'))).toBe('1');
+    ac({ profil: 'telefon' });
+    kaydet('Cepten');
+    await bekleSekmeler(['Tümü', 'A', 'Cepten']);
+    kaydet('İkinci');
+    await bekleSekmeler(['Tümü', 'A', 'Cepten', 'İkinci']);
+    ac();
+    await waitFor(() => { expect(hesap.adlar(TABLO)).toEqual(['A', 'Cepten', 'İkinci']); });
+    await bekleSekmeler(['Tümü', 'A', 'Cepten', 'İkinci']);
+  });
+
+  it('öteki sekme taşıdıysa bu sekme yeniden taşımaz: hesapta silinen geri gelmez', async () => {
+    const hesap = sahteHesap(); hesap.kur();
+    tarayiciya([g('Silinen'), g('Kalan')]);
+    hesap.red = (i) => (i.uc === 'tasi' ? yanit(404) : null);
+    ac();
+    await waitFor(() => { expect(hesap.sayi('tasi')).toBe(1); });
+    await dur();
+    // Öteki sekme taşıdı, kişi orada birini sildi.
+    hesap.red = null;
+    localStorage.setItem(anahtar('gorunum-tasindi'), '1');
+    hesap.listeler.set(TABLO, [g('Kalan')]);
+    yenidenAc();
+    await bekleSekmeler(['Tümü', 'Kalan']);
+    expect(hesap.sayi('tasi')).toBe(1);
+  });
+
+  it('kişi taşıma sürerken değişirse önceki kişinin okuması gitmez; yeni kişinin görünümü onun kopyasına yazılmaz', async () => {
+    const hesap = sahteHesap(); hesap.kur();
+    tarayiciya([g('Yedinin')]);
+    const kapi = kapiKur();
+    hesap.kapi = (i) => (i.uc === 'tasi' ? kapi.bekle : undefined);
+    const { rerender } = ac();
+    await waitFor(() => { expect(hesap.sayi('tasi')).toBe(1); });
+    hesap.listeler.set(TABLO, [g('Sekizin')]);
+    rerender(<Ekran kisi={8} />);
+    await bekleSekmeler(['Tümü', 'Sekizin']);
+    const once = hesap.sayi('oku');
+    kapi.ac();
+    await dur();
+    expect(hesap.sayi('oku')).toBe(once);
+    expect(depodaki(anahtar('gorunumler')).map((k) => k.ad)).toEqual(['Yedinin']);
+  });
+
+  it('kutusu kapatılan kayıt başarısız olursa neden yine yazar', async () => {
+    const hesap = sahteHesap(); hesap.kur();
+    ac();
+    const kapi = kapiKur();
+    hesap.kapi = (i) => (i.uc === 'kaydet' ? kapi.bekle.then(() => { throw new TypeError('Failed to fetch'); }) : undefined);
+    kaydet('Kapanan');
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    kapi.ac();
+    expect((await screen.findByRole('alert', {}, { timeout: 4000 })).textContent).toMatch(/^Kapanan: /);
+  });
+
+  it('aynı listeyi çizen iki şerit ve hemen yeniden açılan liste hesabı bir kez okur', async () => {
+    const hesap = sahteHesap({ [TABLO]: [g('A')] }); hesap.kur();
+    ac();
+    render(<Ekran />);
+    await bekleSekmeler(['Tümü', 'A', 'Tümü', 'A']);
+    yenidenAc();
+    await dur();
+    expect(hesap.sayi('oku')).toBe(1);
+  });
+
+  it('ikinci taşımada sığmayan, ilk taşımadan kalanın üstüne yazılmaz', async () => {
+    const hesap = sahteHesap({ [TABLO]: Array.from({ length: 12 }, (_, i) => g(`H${String(i)}`)) }); hesap.kur();
+    localStorage.setItem(anahtar('gorunum-kalan'), JSON.stringify([g('İlk kalan')]));
+    ac({ profil: 'telefon' });
+    kaydet('Cepten');
+    await waitFor(() => { expect(kutu()).toBeNull(); });
+    ac();
+    await waitFor(() => { expect(localStorage.getItem(anahtar('gorunum-tasindi'))).toBe('1'); });
+    await waitFor(() => { expect(depodaki(anahtar('gorunum-kalan')).map((k) => k.ad)).toEqual(['İlk kalan', 'Cepten']); });
+  });
+
+  it('Telefon profilinden dönen cihaz, bu arada hesapta silineni geri getirmez; orada kaydedilen kaybolmaz', async () => {
+    const hesap = sahteHesap({ [TABLO]: [g('A'), g('B')] }); hesap.kur();
+    ac();
+    await bekleSekmeler(['Tümü', 'A', 'B']);
+    ac({ profil: 'telefon' });
+    kaydet('Cepten');
+    await bekleSekmeler(['Tümü', 'A', 'B', 'Cepten']);
+    hesap.listeler.set(TABLO, [g('B')]);
+    ac();
+    await waitFor(() => { expect(hesap.sayi('oku')).toBe(2); });
+    await waitFor(() => { expect(sekme('A')).toBeNull(); });
+    expect(hesap.adlar(TABLO)).not.toContain('A');
+    expect(sekmeler().some((x) => x?.startsWith('Cepten'))).toBe(true);
+  });
+});
