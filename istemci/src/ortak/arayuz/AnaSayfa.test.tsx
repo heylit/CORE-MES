@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { SayiKarti } from './SayiKarti.tsx';
@@ -8,7 +8,7 @@ import { AnaSayfa } from './AnaSayfa.tsx';
 import { kiyasYonu } from './olcu-bicimi.ts';
 import { useKaynakBildir, type KaynakVerisi } from './pano-baglami.ts';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const ekran = (metin: string) => () => <section aria-label={metin}>{metin}</section>;
 const KARTLAR: AnaSayfaKarti[] = [
@@ -184,6 +184,21 @@ describe('AnaSayfa rol panosu, Komuta merkezi (kart 1585, 4594 a)', () => {
     render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[olcuKaynagi(() => yedi)]} islemler={[]} /></MemoryRouter>);
     const bolge = screen.getByRole('region', { name: 'Göstergeler' });
     expect(within(bolge).getAllByRole('button', { name: /^Ölçü / }).map((b) => b.getAttribute('aria-label')?.split(':')[0])).toEqual(['Ölçü a', 'Ölçü b', 'Ölçü c', 'Ölçü d', 'Ölçü e', 'Ölçü f']);
+  });
+
+  it('telefonda isler halkalarin ustunde, atolye en altta; genis ekranda halkalar once gelir (5239)', () => {
+    const kaynaklar = [
+      olcuKaynagi(() => [olcu()]), isKaynagi('kalite-is', 'Kalite', () => [kalem('k1', 'gecikmis')]), grafik('istasyonlar-makine-grafik', 'Makine haritası'),
+    ];
+    const sira = () => {
+      render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={kaynaklar} islemler={[]} /></MemoryRouter>);
+      return bolgeler().filter((b) => b !== 'Makine haritası');
+    };
+    expect(sira()).toEqual(['Göstergeler', 'Bugün dikkat', 'Canlı atölye']);
+    cleanup();
+
+    vi.stubGlobal('matchMedia', (metin: string) => ({ matches: metin === '(max-width: 767px)' }));
+    expect(sira()).toEqual(['Bugün dikkat', 'Göstergeler', 'Canlı atölye']);
   });
 
   it('gecmisi olmayan plansiz olcunun halkasi dolmaz; yuzde olcusu degeriyle dolar', () => {

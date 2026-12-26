@@ -5,6 +5,7 @@ import type { AnaSayfaKaynagi, IsSatiri } from '../rota/ana-sayfa.ts';
 import { birimli, kiyasYonu } from './olcu-bicimi.ts';
 import { useSayac } from './grafik/hareket.ts';
 import { Simge } from './Simge.tsx';
+import { useTelefon } from './telefon.ts';
 import './komuta-merkezi.css';
 
 // Rol panosunun düzeni (4594 a): koyu sahne, canlı saat ve günün ilerleyişi, sayarak gelen halka göstergeler, "Bugün dikkat"
@@ -140,6 +141,7 @@ function ilgiliGrafik(satir: OlcuSatiri | undefined, grafikler: readonly AnaSayf
 
 export function KomutaMerkezi({ veri, tumGrafikler }: { veri: PanoVerisi; tumGrafikler: readonly AnaSayfaKaynagi[] }) {
   const simdi = useSimdi();
+  const telefon = useTelefon();
   const halkalar = veri.olcular.filter((o) => o.olcu.dagilim.length === 0).slice(0, 6);
   const [secili, seciliYaz] = useState<string | null>(null);
   const seciliSatir = halkalar.find((h) => h.olcu.anahtar === secili);
@@ -154,6 +156,52 @@ export function KomutaMerkezi({ veri, tumGrafikler }: { veri: PanoVerisi; tumGra
   const gecikmis = veri.isler.filter((s) => s.kalem.aciliyet === 'gecikmis').length;
   const saat = simdi.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
   const tarih = simdi.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const gostergeler = (halkalar.length > 0 || veri.alinamayanOlcu.length > 0) && (
+    <section aria-label="Göstergeler">
+      <ul className="tc-km-halkalar">
+        {halkalar.map((h) => (
+          <Halka key={h.olcu.anahtar} satir={h} secili={h.olcu.anahtar === secili}
+            sec={() => seciliYaz((s) => (s === h.olcu.anahtar ? null : h.olcu.anahtar))} />
+        ))}
+      </ul>
+      {veri.alinamayanOlcu.length > 0 && <p className="tc-km-hata" role="alert"><Simge ad="alert" boyut="k" />Alınamadı: {veri.alinamayanOlcu.join(', ')}</p>}
+      {seciliSatir !== undefined && (
+        <div className="tc-km-derin">
+          <h2 className="tc-km-baslik"><Simge ad="zin" boyut="k" />{seciliSatir.olcu.ad}: ayrıntı</h2>
+          {derin !== undefined ? <derin.kaynak /> : <p className="tc-km-bos">Bu ölçünün ayrıntı grafiği yok; Yönetim panosunda bakın.</p>}
+        </div>
+      )}
+    </section>
+  );
+  const dikkatler = (
+    <section className="tc-km-kutu tc-km-dikkatler" aria-label="Bugün dikkat">
+      <h2 className="tc-km-baslik">
+        <Simge ad="bolt" boyut="k" />Bugün dikkat
+        {veri.isler.length > 0 && <span className="tc-km-sayac" data-kirmizi={gecikmis > 0 || undefined}>{veri.isler.length}</span>}
+      </h2>
+      {veri.yukleniyor && veri.isler.length === 0 && <p className="tc-km-bos">Yükleniyor…</p>}
+      {!veri.yukleniyor && veri.isler.length === 0 && <p className="tc-km-bos" data-tamam><Simge ad="check" />Her şey yolunda; bekleyen iş yok.</p>}
+      {veri.isler.length > 0 && <ol className="tc-km-dikkat-listesi">{gorunenIsler.map((s) => <Dikkat key={`${s.kaynak.anahtar}:${s.kalem.anahtar}`} satir={s} />)}</ol>}
+      {veri.isler.length > DIKKAT_SINIRI && (
+        <button type="button" className="tc-km-arac tc-km-tumu" aria-expanded={tumIsler} onClick={() => tumIslerYaz((t) => !t)}>
+          <Simge ad={tumIsler ? 'minus' : 'plus'} boyut="k" />{tumIsler ? 'Daha az göster' : `${veri.isler.length - DIKKAT_SINIRI} iş daha`}
+        </button>
+      )}
+      {veri.alinamayanIs.length > 0 && <p className="tc-km-hata"><Simge ad="alert" boyut="k" />Alınamadı: {veri.alinamayanIs.join(', ')}</p>}
+      {isiOlcu !== undefined && <IsiSeridi olcu={isiOlcu} />}
+    </section>
+  );
+  const sag = (atolye !== undefined || yanGrafik !== undefined) && (
+    <div className="tc-km-sag">
+      {atolye !== undefined && (
+        <section className="tc-km-kutu tc-km-atolye" aria-label="Canlı atölye">
+          <h2 className="tc-km-baslik"><span className="tc-km-canli" aria-hidden="true" />Canlı atölye</h2>
+          <atolye.kaynak />
+        </section>
+      )}
+      {yanGrafik !== undefined && <yanGrafik.kaynak />}
+    </div>
+  );
   return (
     <div className="tc-km">
       <header className="tc-km-ust">
@@ -177,53 +225,8 @@ export function KomutaMerkezi({ veri, tumGrafikler }: { veri: PanoVerisi; tumGra
         </div>
       </header>
 
-      {(halkalar.length > 0 || veri.alinamayanOlcu.length > 0) && (
-        <section aria-label="Göstergeler">
-          <ul className="tc-km-halkalar">
-            {halkalar.map((h) => (
-              <Halka key={h.olcu.anahtar} satir={h} secili={h.olcu.anahtar === secili}
-                sec={() => seciliYaz((s) => (s === h.olcu.anahtar ? null : h.olcu.anahtar))} />
-            ))}
-          </ul>
-          {veri.alinamayanOlcu.length > 0 && <p className="tc-km-hata" role="alert"><Simge ad="alert" boyut="k" />Alınamadı: {veri.alinamayanOlcu.join(', ')}</p>}
-          {seciliSatir !== undefined && (
-            <div className="tc-km-derin">
-              <h2 className="tc-km-baslik"><Simge ad="zin" boyut="k" />{seciliSatir.olcu.ad}: ayrıntı</h2>
-              {derin !== undefined ? <derin.kaynak /> : <p className="tc-km-bos">Bu ölçünün ayrıntı grafiği yok; Yönetim panosunda bakın.</p>}
-            </div>
-          )}
-        </section>
-      )}
-
-      <div className="tc-km-izgara">
-        <section className="tc-km-kutu tc-km-dikkatler" aria-label="Bugün dikkat">
-          <h2 className="tc-km-baslik">
-            <Simge ad="bolt" boyut="k" />Bugün dikkat
-            {veri.isler.length > 0 && <span className="tc-km-sayac" data-kirmizi={gecikmis > 0 || undefined}>{veri.isler.length}</span>}
-          </h2>
-          {veri.yukleniyor && veri.isler.length === 0 && <p className="tc-km-bos">Yükleniyor…</p>}
-          {!veri.yukleniyor && veri.isler.length === 0 && <p className="tc-km-bos" data-tamam><Simge ad="check" />Her şey yolunda; bekleyen iş yok.</p>}
-          {veri.isler.length > 0 && <ol className="tc-km-dikkat-listesi">{gorunenIsler.map((s) => <Dikkat key={`${s.kaynak.anahtar}:${s.kalem.anahtar}`} satir={s} />)}</ol>}
-          {veri.isler.length > DIKKAT_SINIRI && (
-            <button type="button" className="tc-km-arac tc-km-tumu" aria-expanded={tumIsler} onClick={() => tumIslerYaz((t) => !t)}>
-              <Simge ad={tumIsler ? 'minus' : 'plus'} boyut="k" />{tumIsler ? 'Daha az göster' : `${veri.isler.length - DIKKAT_SINIRI} iş daha`}
-            </button>
-          )}
-          {veri.alinamayanIs.length > 0 && <p className="tc-km-hata"><Simge ad="alert" boyut="k" />Alınamadı: {veri.alinamayanIs.join(', ')}</p>}
-          {isiOlcu !== undefined && <IsiSeridi olcu={isiOlcu} />}
-        </section>
-        {(atolye !== undefined || yanGrafik !== undefined) && (
-          <div className="tc-km-sag">
-            {atolye !== undefined && (
-              <section className="tc-km-kutu tc-km-atolye" aria-label="Canlı atölye">
-                <h2 className="tc-km-baslik"><span className="tc-km-canli" aria-hidden="true" />Canlı atölye</h2>
-                <atolye.kaynak />
-              </section>
-            )}
-            {yanGrafik !== undefined && <yanGrafik.kaynak />}
-          </div>
-        )}
-      </div>
+      {/* Telefonda önce yapılacak işler gelir (5239); ekranın sırası değişince okuma ve sekme sırası da değişsin diye yalnız biçimle taşınmaz. */}
+      {telefon ? <>{dikkatler}{gostergeler}{sag}</> : <>{gostergeler}<div className="tc-km-izgara">{dikkatler}{sag}</div></>}
 
       {altGrafikler.length > 0 && (
         <div className="tc-km-grafikler">{altGrafikler.map((g) => <g.kaynak key={g.anahtar} />)}</div>
