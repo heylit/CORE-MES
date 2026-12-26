@@ -159,6 +159,17 @@ test('K2, K4: onaylanıp sonucu yazılmayan eski iş (yüklü kalemli, kalemsiz)
   assert.equal((await oku(SONRA)).filter((x) => x.aciklama?.startsWith('ORN sonucu yazılmayan')).length, 0);
 });
 
+test('K4: "Geciken" kartının saydığı iş tabloda da gelir: istenen günü geçmiş, araca aralıktan sonraki bir gün için verilmiş', async () => {
+  const DAR = { baslangic: '2026-12-01', bitis: '2026-12-31' };
+  const say = async () => (await tx((db) => sorgu.ozetSay(db))).gecikmis;
+  const once = await say(), { id } = await kalemsizIs('ORN ileri güne kalan', '2099-05-04');
+  assert.equal(await say(), once);
+  assert.equal((await oku(DAR)).some((x) => x.is?.id === id), false);
+  await ortam.sahip.sorgu("UPDATE sevkiyat_isi SET istenen_tarih = current_date - 1 WHERE id = $1", [id]);
+  assert.equal(await say(), once + 1);
+  assert.deepEqual((({ is, istenenTarih }) => [is?.tarih, is?.durum, istenenTarih !== null])(await bul('ORN ileri güne kalan', DAR)), ['2099-05-04', 'havuzda', true]);
+});
+
 test('K2: görünen durum kuralı', () => {
   const g = (ek: Partial<GorunenGirdi>): GorunenGirdi => ({ asama: 'havuzda', yon: 'gidis', tasima: 'biz', kalemli: true, aracYolda: false, is: { durum: 'havuzda', yapilamadiSayisi: 0 }, ...ek });
   const is = (durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi', yapilamadiSayisi = 0) => ({ durum, yapilamadiSayisi });
