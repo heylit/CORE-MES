@@ -40,6 +40,7 @@ const ZODSUZ = [
   'kimlik-no',
   'km-operasyon',
   'kod-sozlugu',
+  'liste-gorunumu',
   'logo-baglanti-metni',
   'lsv2-makineleri',
   'malzeme-alternatif-ozeti',

@@ -10,6 +10,7 @@ import type { TeklifAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { firmaLogoParcalariniKur } from '../../ortak/arayuz/firma-logo-yuvasi.tsx';
 import { malzemeLogoParcalariniKur } from '../../ortak/arayuz/malzeme-logo-yuvasi.tsx';
+import { sahteHesap } from '../../ortak/veri/gorunum-test-ortak.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { rotalar } from './rotalar.tsx';
@@ -137,11 +138,13 @@ describe('Teklifler: eksik Logo teklifi listede (4763 S6)', () => {
 
   it('kayıtlı görünüm basılı çipi de saklar', async () => {
     const istekler = ac('/siparisler/teklifler?kume=eksik', FIYATLI);
+    sahteHesap().kur(fetch);
     await screen.findByText('TK-2026-0070');
     fireEvent.click(within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).getByRole('button', { name: 'Görünümü kaydet' }));
     fireEvent.click(within(screen.getByRole('group', { name: 'Teklifler: kayıtlı görünümler' })).getByRole('button', { name: /Görünümü kaydet/ }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'ORN eksikler' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await screen.findByRole('button', { name: 'ORN eksikler' });
     fireEvent.click(await screen.findByRole('button', { name: 'Varsayılan' }));
     await waitFor(() => expect(listeIstegi(istekler)).not.toContain('kume='));
     fireEvent.click(screen.getByRole('button', { name: 'ORN eksikler' }));

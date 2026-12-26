@@ -4,6 +4,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { YENI_EKRAN_ISLEMI } from '../../../../ortak/rota/yeni-ekran.tsx';
 import { ORNEK_AYAR, ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
 import { OKUYAN, YAZAN, YONETICI, json, sunucuKur, yeniEkranAc, type Yanit } from '../test-ortak.tsx';
+import { sahteHesap } from '../../../../ortak/veri/gorunum-test-ortak.ts';
 import { tabloTercihleriniSifirla } from '../../../../ortak/veri/tablo-tercihi.ts';
 
 // Çizim merkezinin parçaları kendi testlerinde sınanır; burada hangi kart no'larıyla ve nerede çağrıldıkları ölçülür.
@@ -846,6 +847,7 @@ describe('3881 b: katalog veri ızgarası', () => {
 
   test('hazır "Onay bekleyen" görünümü onaydaki kartları, "Tümü" hepsini gösterir; kayıtlı görünüm süzgeci geri kurar', async () => {
     kur(OKUYAN, liste());
+    sahteHesap().kur(fetch);
     yeniEkranAc(KOK);
     await screen.findByText('HM-IZG-00001');
     const gorunumler = within(digerAc()).getByRole('group', { name: 'Kayıtlı görünümler' });
@@ -859,6 +861,7 @@ describe('3881 b: katalog veri ızgarası', () => {
     fireEvent.click(within(gorunumler).getByRole('button', { name: 'Görünümü kaydet' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Plastikler' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await within(gorunumler).findByRole('button', { name: 'Plastikler' });
     fireEvent.click(within(gorunumler).getByRole('button', { name: 'Tümü' }));
     expect(kodlar()).toHaveLength(3);
     fireEvent.click(within(gorunumler).getByRole('button', { name: 'Plastikler' }));
