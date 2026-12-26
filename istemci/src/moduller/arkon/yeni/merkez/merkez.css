@@ -9,10 +9,8 @@
 .tc-uh-merkez-saat { display: flex; align-items: center; gap: var(--b-3); margin-inline-start: auto; }
 .tc-uh-merkez-tesis { flex: 1 0 100%; min-width: 0; overflow-x: auto; }
 .tc-uh-merkez-tesis .tc-ay3-secmeli { flex-wrap: nowrap; inline-size: max-content; }
-/* Tablette ve telefonda vardiya adı saatin altında sarar; saat bloğu genişleyip temayı alt satıra itmez (3959 ile aynı). */
-@media (max-width: 1023px) {
-  .tc-uh-merkez-saat .tc-ay-saat small { max-inline-size: calc(var(--b-6) * 4); text-align: end; }
-}
+/* Vardiya adı saatin altında sarar; saat bloğu genişleyip temayı (3959 ile aynı) ya da iş merkezi seçimini alt satıra itmez. */
+.tc-uh-merkez-saat .tc-ay-saat small { max-inline-size: calc(var(--b-6) * 4); text-align: end; }
 /* 5205: bilgisayarda iş merkezi seçimi sekmelerin yanındadır; sığmazsa onların altına iner, saat bloğu yerinde kalır. */
 @media (min-width: 1024px) {
   .tc-uh-merkez-sekmeler { flex-wrap: nowrap; align-items: flex-start; }
@@ -20,6 +18,7 @@
   .tc-uh-merkez-sol > .tc-sekmeler { flex: 0 1 auto; min-width: 0; }
   .tc-uh-merkez-tesis { flex: 0 1 auto; }
   .tc-uh-merkez-tesis .tc-ay3-secmeli { padding: 0; }
+  .tc-uh-merkez-tesis .tc-ay3-secmeli button { padding-inline: var(--b-2); font-size: var(--yazi-s); }
   .tc-uh-merkez-saat { flex: none; }
   .tc-uh-merkez-govde { gap: var(--b-3); }
 }
