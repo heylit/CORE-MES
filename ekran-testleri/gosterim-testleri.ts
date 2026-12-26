@@ -39,6 +39,21 @@ const balonKusuru = (page: Page): Promise<string | null> => page.evaluate(() => 
   // Işık çerçevesi düğmenin 8 px dışındadır. Ekrandan uzun yer bütünüyle sığmaz.
   const sigar = isik.height - 16 <= sahne.height;
   if (isik.left + 8 < sahne.left - 1 || isik.right - 8 > sahne.right + 1 || sigar && (isik.top + 8 < sahne.top - 1 || isik.bottom - 8 > sahne.bottom + 1)) return `hedef ekranın dışında: ${metin}`;
+  // Açılan menünün ya da listenin kenarında yarım kalan hedef de görünmüyor sayılır.
+  const cerceve = document.querySelector('iframe'), belge = cerceve?.contentDocument;
+  if (cerceve && belge) {
+    const c = cerceve.getBoundingClientRect(), yakin = (a: number, b: number) => Math.abs(a - b) < 1.5;
+    const oran = c.width / belge.documentElement.clientWidth;
+    const hedef = [...belge.querySelectorAll('body *')].find((e) => {
+      const r = e.getBoundingClientRect();
+      return yakin(c.left + r.left * oran, isik.left + 8) && yakin(c.top + r.top * oran, isik.top + 8) && yakin(r.width * oran, isik.width - 16) && yakin(r.height * oran, isik.height - 16);
+    });
+    for (let kutu = hedef?.parentElement ?? null; hedef !== undefined && kutu !== null; kutu = kutu.parentElement) {
+      const h = hedef.getBoundingClientRect(), r = kutu.getBoundingClientRect();
+      if (/^(auto|scroll)$/.test(getComputedStyle(kutu).overflowY) && h.height <= r.height && (h.top < r.top - 2 || h.bottom > r.bottom + 2)) return `hedef kutusunda yarım: ${metin}`;
+      if (getComputedStyle(kutu).position === 'fixed') break;
+    }
+  }
   const en = Math.min(balon.right, isik.right - 8) - Math.max(balon.left, isik.left + 8), boy = Math.min(balon.bottom, isik.bottom - 8) - Math.max(balon.top, isik.top + 8);
   if (en > 1 && boy > 1) return `balon hedefi örtüyor: ${metin}`;
   return balon.left < 0 || balon.right > window.innerWidth + 1 || balon.top < sahne.top - 1 || balon.bottom > sahne.bottom + 1 ? `balon taşıyor: ${metin}` : null;
@@ -95,6 +110,7 @@ export function gosterimTestleri(tanim: GosterimTanimi, yerlesti?: (page: Page) 
       const kusurlar = new Set<string>();
       const metinler = new Set<string>();
       const okunanlar = new Set<string>();
+      const cevapsizlar = new Set<string>();
       await expect(async () => {
         for (let n = 0; n < 4; n += 1) {
           await page.clock.runFor(250);
@@ -110,6 +126,8 @@ export function gosterimTestleri(tanim: GosterimTanimi, yerlesti?: (page: Page) 
           const m = await page.locator('.tc-gst-balon').textContent({ timeout: 50 }).catch(() => null);
           if (m !== null) metinler.add(m);
           okunanlar.add(await oynatici(page, tanim).getByRole('status').first().textContent() ?? '');
+          // Yazarken bekleyip giden aramalar yalnız oynatıcının hızında çıkar; hızlı yürüyen adım denemesi onları görmez.
+          for (const y of await page.evaluate(() => ((document.querySelector('iframe')?.contentWindow as unknown as { tmiGosterimKayitlari?: GosterimCevabi[] } | null)?.tmiGosterimKayitlari ?? []).filter((k) => k.cevap === undefined).map((k) => `${k.yontem} ${k.yol}`))) cevapsizlar.add(y);
         }
         expect(await oynatici(page, tanim).getAttribute('data-hal')).toMatch(/^(bitti|hata)$/);
       }).toPass({ timeout: 100_000, intervals: [0] });
@@ -117,6 +135,7 @@ export function gosterimTestleri(tanim: GosterimTanimi, yerlesti?: (page: Page) 
       okunanlar.add(await oynatici(page, tanim).getByRole('status').first().textContent() ?? '');
       expect(await oynatici(page, tanim).getAttribute('data-hal'), await oynatici(page, tanim).innerText()).toBe('bitti');
       expect([...kusurlar]).toEqual([]);
+      expect([...cevapsizlar]).toEqual([]);
       expect([...metinler]).toEqual([...new Set(tanim.bolumler.flatMap((b) => b.adimlar.map((a) => a.metin)))]);
       // Balonu görmeyen kişi aynı cümleleri ekran okuyucudan alır.
       expect([...metinler, tanim.bitis].filter((m) => !okunanlar.has(m))).toEqual([]);

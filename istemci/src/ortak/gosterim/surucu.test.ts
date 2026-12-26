@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { beklentiTuttuMu, dokun, dugmeAdi, hedefiBul, yaz } from './surucu.ts';
+import { beklentiTuttuMu, dokun, dugmeAdi, goster, hedefiBul, yaz } from './surucu.ts';
 
 // jsdom öğeleri ölçmez: görünür sayılanın kutusu vardır, `hidden` olanın yoktur.
 beforeEach(() => {
@@ -59,4 +59,17 @@ it('yazı alanı etiketinin başıyla bulunur; yazılan değeri ekran girişten 
   expect(gelen).toEqual(['28', 'Çap büyük']);
   expect(beklentiTuttuMu(document, { alan: 'Sayılan miktar', deger: '28' })).toBe(true);
   expect(beklentiTuttuMu(document, { alan: 'Sayılan miktar', deger: '30' })).toBe(false);
+});
+
+it('açılan menünün kenarında yarım kalan hedef kaydırılır; bütünüyle görünen ve kutudan uzun olan kaydırılmaz', () => {
+  ciz('<main style="overflow-y: auto" data-kutu="0 500"><div role="menu" style="position: fixed; overflow-y: auto" data-kutu="100 200"><p id="tam" data-kutu="110 150"></p><p id="yarim" data-kutu="160 210"></p><p id="uzun" data-kutu="90 230"></p></div></main>');
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function kutu(this: HTMLElement) {
+    const [ust = 0, alt = 0] = (this.dataset['kutu'] ?? '').split(' ').map(Number);
+    return new DOMRect(0, ust, 10, alt - ust);
+  });
+  document.elementFromPoint = () => null;
+  const kaydirilan: string[] = [];
+  Element.prototype.scrollIntoView = function kaydir(this: Element) { kaydirilan.push(this.id); };
+  for (const p of document.querySelectorAll('p')) goster(p);
+  expect(kaydirilan).toEqual(['yarim']);
 });
