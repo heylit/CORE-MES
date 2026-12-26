@@ -120,6 +120,42 @@ export const alinmisDonenler = (db: Db, malzemeId: number, emirler: readonly num
      )
      SELECT konum AS "konumId", parti AS "partiId", statu AS "statuId", kalite AS "kaliteDurumu", sum(m)::text AS miktar
        FROM h GROUP BY 1, 2, 3, 4 HAVING sum(m) > 0 ORDER BY max(id) DESC NULLS LAST`, [malzemeId, emirler]);
+// 5231: emirlerin istasyona başka yerlerden taşınan parçası, karşı konum başına. gelen: oradan ilk kez gelen (oraya gidip dönen bir kez sayılır);
+// giden: oraya gidip dönmeyen. Son adımın sayımının ve geri almasının taşıdığı girmez.
+export const istasyonaGelenler = (db: Db, malzemeId: number, konumId: number, emirler: readonly number[]): Promise<{ konumId: number; gelen: string; giden: string }[]> =>
+  db.sorgu(
+    `WITH h AS (
+       SELECT h.id, CASE WHEN h.hedef_konum_id = $2 THEN h.kaynak_konum_id ELSE h.hedef_konum_id END AS karsi, CASE WHEN h.hedef_konum_id = $2 THEN h.miktar ELSE -h.miktar END AS m
+         FROM stok_hareketi h
+        WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($3::int[]) AND h.tur = 'transfer' AND h.kaynak_konum_id <> h.hedef_konum_id AND $2 IN (h.kaynak_konum_id, h.hedef_konum_id)
+          AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+          AND (h.aciklama IS NULL OR (h.aciklama NOT LIKE '%${DONEN_ALINDI}' AND h.aciklama NOT LIKE '%${DONEN_GERI}'))
+     ), y AS (SELECT karsi, m, sum(m) OVER (PARTITION BY karsi ORDER BY id) AS yuruyen FROM h)
+     SELECT karsi AS "konumId", GREATEST(max(yuruyen), 0)::text AS gelen, (GREATEST(max(yuruyen), 0) - sum(m))::text AS giden
+       FROM y GROUP BY karsi ORDER BY karsi`, [malzemeId, konumId, emirler]);
+// 5231: emir başına ürünün işletmedeki akışı: elle üretim girişi (girilen) ile firmaya giden ve dönen. eldeki: girilen ve dönenden kalan, usttenAlinan
+// ile birlikte; usttenAlinan: emrin firmaya kendi elindekinden fazla gönderdiği, bölünen işte üst işin parçasıdır.
+export const donenAkislari = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{ uretimEmriId: number; girilen: string; eldeki: string; usttenAlinan: string; dondu: boolean }[]> =>
+  db.sorgu(
+    `WITH h AS (
+       SELECT h.id, h.uretim_emri_id AS emir, h.tur = 'giris' AS giris, CASE WHEN h.tur = 'giris' OR kk.firma_id IS NOT NULL THEN h.miktar ELSE -h.miktar END AS m
+         FROM stok_hareketi h LEFT JOIN stok_konum kk ON kk.id = h.kaynak_konum_id LEFT JOIN stok_konum hk ON hk.id = h.hedef_konum_id
+        WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+          AND ((h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND COALESCE(h.aciklama, '') NOT LIKE '${URETIM_SAYIMI}%')
+            OR (h.tur = 'transfer' AND (kk.firma_id IS NULL) <> (hk.firma_id IS NULL)))
+     ), y AS (SELECT h.*, sum(m) OVER (PARTITION BY emir ORDER BY id) AS yuruyen FROM h)
+     SELECT emir AS "uretimEmriId", COALESCE(sum(m) FILTER (WHERE giris), 0)::text AS girilen, (sum(m) - LEAST(min(yuruyen), 0))::text AS eldeki,
+            (-LEAST(min(yuruyen), 0))::text AS "usttenAlinan", bool_or(NOT giris AND m > 0) AS dondu
+       FROM y GROUP BY emir`, [malzemeId, emirler]);
+// 5231: emirlerin sayımının yeni ürün olarak yazdığı, geri alınmamış girişi.
+export const sayimGirisleri = async (db: Db, malzemeId: number, emirler: readonly number[]): Promise<string> => (await db.tek<{ m: string }>(
+  `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h
+    WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.aciklama LIKE '${URETIM_SAYIMI}%'
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [malzemeId, emirler]))!.m;
+export const sayimGirisliPartiler = async (db: Db, malzemeId: number, emirler: readonly number[]): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  `SELECT DISTINCT h.parti_id::int AS id FROM stok_hareketi h
+    WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.aciklama LIKE '${URETIM_SAYIMI}%'
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [malzemeId, emirler])).map((x) => x.id);
 export const konumFirmasi = async (db: Db, konumId: number): Promise<number | null> =>
   (await db.tek<{ f: number | null }>('SELECT firma_id AS f FROM stok_konum WHERE id = $1', [konumId]))?.f ?? null;
 // Konumda bir malzemenin tek statüdeki, verilen kalitelerdeki bakiyeleri (kaliteler verilen sırayla, içinde en eski önce), partinin emriyle.
