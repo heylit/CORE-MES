@@ -1,6 +1,7 @@
+import type { DunyaAdi } from './diziler.ts';
 import type { Tetik } from './kopya.ts';
 
-// Denetçinin sınavı (T32): koda bilerek konan 22 hata. Hepsi sınavdan önce yazılmıştır; yakalanmayan silinmez, adıyla raporlanır.
+// Denetçinin sınavı (T32): koda bilerek konan 26 hata. Hepsi sınavdan önce yazılmıştır; yakalanmayan silinmez, adıyla raporlanır.
 // Yalnız atılacak bir çalışma ağacında uygulanır, hiçbir dala itilmez (`sinav.ts`).
 export interface Bozma {
   no: string;
@@ -14,8 +15,8 @@ export interface Bozma {
   yerine: string;
   // Hangi zorlama yakalamalı: rastgele diziler ya da kesinti deneyleri.
   yol: 'dizi' | 'kesinti';
-  // İşi bitmiş, sevk bekleyen fabrikada denenir (`sevk-dunyasi.ts`).
-  sevk?: true;
+  // Denendiği özel fabrika (`dunyalar.ts`); yoksa üretim.
+  dunya?: DunyaAdi;
   // Ürünün kendi veritabanı bekçisi bu bozmayı komutu reddederek durdurur; denetçi sınanabilsin diye kopyada bekçi kapatılır.
   kapaliTetikler?: readonly Tetik[];
 }
@@ -48,8 +49,12 @@ export const BOZMALAR: readonly Bozma[] = [
   { no: 'B18', kural: 'K7', yol: 'dizi', dosya: DIS, ne: 'Firmaya giden parça emre bağlanmaz', sonra: 'async function yariParcayiTasi(', bul: 'hedefKaliteDurumu: hedefKalite, uretimEmriId: d.uretimEmriId,', yerine: 'hedefKaliteDurumu: hedefKalite, uretimEmriId: null,' },
   { no: 'B19', kural: 'TEKRAR', yol: 'kesinti', dosya: 'sunucu/moduller/istek-kimligi/sorgular.ts', ne: 'Aynı istek ikinci kez gelince yeniden uygulanır', sonra: 'export async function anahtarEkle(', bul: 'return satir !== null;', yerine: 'return satir !== undefined;' },
   { no: 'B20', kural: 'K2', yol: 'kesinti', kapaliTetikler: BEKCI, dosya: BAKIYE, ne: 'Stok satırı kilitlenmeden okunur; aynı anda iki sayımdan biri kaybolur', sonra: 'export const bakiyeKilitle =', bul: 'AND b.kalite_durumu = $5 FOR UPDATE OF b`', yerine: 'AND b.kalite_durumu = $5`' },
-  { no: 'B21', kural: 'K8', yol: 'dizi', sevk: true, dosya: 'sunucu/moduller/siparisler/siparis-adedi-kurallar.ts', ne: 'Sipariş adedi sevk edilenin altına indirilebilir (SIP-79)', sonra: 'export function sevkAltReddi(', bul: 'if (d.yeni >= cikan) return null;', yerine: 'if (d.yeni >= 0) return null;' },
-  { no: 'B22', kural: 'K8', yol: 'dizi', sevk: true, dosya: DIS, ne: 'Depo çıkışı geri alınınca ilk parti stoğa dönmez', sonra: 'export async function depoCikisiniGeriAlYap(', bul: 'depoCikisAciklamasi(kalemId, emir.emirNo), RED_EKI))', yerine: 'depoCikisAciklamasi(kalemId, emir.emirNo), RED_EKI).then((l) => l.slice(1)))' },
+  { no: 'B21', kural: 'K8', yol: 'dizi', dunya: 'sevk', dosya: 'sunucu/moduller/siparisler/siparis-adedi-kurallar.ts', ne: 'Sipariş adedi sevk edilenin altına indirilebilir (SIP-79)', sonra: 'export function sevkAltReddi(', bul: 'if (d.yeni >= cikan) return null;', yerine: 'if (d.yeni >= 0) return null;' },
+  { no: 'B22', kural: 'K8', yol: 'dizi', dunya: 'sevk', dosya: DIS, ne: 'Depo çıkışı geri alınınca ilk parti stoğa dönmez', sonra: 'export async function depoCikisiniGeriAlYap(', bul: 'depoCikisAciklamasi(kalemId, emir.emirNo), RED_EKI))', yerine: 'depoCikisAciklamasi(kalemId, emir.emirNo), RED_EKI).then((l) => l.slice(1)))' },
+  { no: 'B23', kural: 'K20', yol: 'dizi', dunya: 'alis', dosya: 'sunucu/moduller/satin-alma/servis.ts', ne: 'Tedarikçiye iade edilen mal siparişten düşmez (4829)', sonra: 'export async function iadeHazirla(', bul: 'yaz: dusum === null ? null :', yerine: 'yaz: dusum !== undefined ? null :' },
+  { no: 'B24', kural: 'K20', yol: 'dizi', dunya: 'alis', dosya: 'sunucu/moduller/stok/servis/giris.ts', ne: 'Reddedilen malın yarısı karantinada kalır', sonra: 'export async function redCikisi(', bul: 'let kalan = binde(g.miktar);', yerine: 'let kalan = binde(g.miktar) / 2n;' },
+  { no: 'B25', kural: 'K20', yol: 'dizi', dunya: 'alis', dosya: 'sunucu/moduller/stok/servis/giris.ts', ne: 'Siparişten fazla gelen mal sorulmadan alınır (4820)', sonra: 'async function kabulAsiminiDenetle(', bul: 'if (teslimler.length === 0) return [];', yerine: 'if (teslimler.length >= 0) return [];' },
+  { no: 'B26', kural: 'K20', yol: 'dizi', dunya: 'alis', dosya: 'sunucu/moduller/satin-alma/servis.ts', ne: 'Düzeltilen kabulün eski teslimi siparişte kalır', sonra: 'export async function teslimleriGeriAl(', bul: 'miktar: ters(n.net), stokMiktar:', yerine: 'miktar: n.net, stokMiktar:' },
 ];
 
 // Bozulmuş metin; yer bulunamazsa null (kod değişmiş, bozma eskimiş).

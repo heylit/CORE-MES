@@ -1,5 +1,5 @@
 import { SEVK_ISLEMLERI } from './sevk-islemleri.ts';
-import { ISLEMLER, islemBul } from './islemler.ts';
+import { islemBul } from './islemler.ts';
 import type { Islem } from './islemler.ts';
 import type { Durum } from './durum.ts';
 import type { KopyaVt } from './kopya.ts';
@@ -49,4 +49,3 @@ export const sevkDizisiIslemleri = (): readonly Islem[] => [
   sirasiGelen('sevki-geri-al', 1, () => true), sirasiGelen('sevk-sonucu-yaz', 5, (b) => b.depoda),
   ...SEVK_ISLEMLERI.filter((x) => x.ad !== 'sevk-sonucu-yaz'),
 ];
-export const diziIslemleri = (sevk: boolean): readonly Islem[] => (sevk ? sevkDizisiIslemleri() : ISLEMLER);

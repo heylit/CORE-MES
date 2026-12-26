@@ -101,6 +101,9 @@ export const ornekVeri = (): OrnekVeri => ({
   stok_mal_kabul: tablo('id no tur zaman', [1, 'MK-1', 'satin_alma', AN], [2, 'MK-2', 'satin_alma', AN]),
   stok_mal_kabul_satiri: tablo('id mal_kabul_id sira malzeme_id sayilan_miktar parti_id hareket_id siparis_satir_id', [1, 1, 1, HAM, 60, 1, 1, 1], [2, 2, 1, STOK, 6, null, 23, 2]),
   satin_alma_siparis_satiri: tablo('id miktar birim talep_id teklif_id kalem_id', [1, 24, 'boy', TALEP, TEKLIF, KALEM1], [2, 6, 'adet', TALEP, TEKLIF, KALEM2]),
+  // MK-1 giriş kontrolünden eksiksiz geçti: 60 kg kabul.
+  kalite_merkezi_giris_karari: tablo('id mal_kabul_satiri_id asama kabul_miktar hatali_miktar', [1, 1, 'gkk', 60, 0]),
+  satin_alma_fazla_kabulu: tablo('id siparis_satiri_id siparis_miktari fazla kaynak'),
   satin_alma_teslim: tablo('id siparis_satiri_id mal_kabul_satiri_id miktar stok_miktar zaman', [1, 1, 1, 24, 60, AN], [2, 2, 2, 6, null, AN]),
   // Satır 1: 3 paket x 3 = 9 adet, emir 1'in ürünü. Satır 2: 5 adet sipariş, 6 sevk; fazla 1 adet onaylı.
   siparisler_siparis: tablo('id no durum para_birimi', [1, 'SIP-1', 'onayli', 'TRY']),

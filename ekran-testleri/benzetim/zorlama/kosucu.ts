@@ -110,7 +110,7 @@ export async function gonder(i: Istemci, x: Istek, secenek: IstekSecenegi = {}):
 export function yerAdi(yer: string, d: Durum, dunyaLotlari: ReadonlySet<string>): string {
   let ad = yer.replace(/statü (\d+)/g, (tam, id: string) => { const op = d.statuler.find((s) => s.id === Number(id))?.opNo; return op === undefined ? tam : `statü OP ${String(op)}`; });
   ad = ad.replace(/lot ([^,\s]+)/g, (tam, lot: string) => (dunyaLotlari.has(lot) ? tam : 'lot yeni'));
-  ad = ad.replace(/\b(hareket|hatalı kaydı|teslim|malzeme isteği|geri alınan) [A-Z0-9-]*\d+/g, '$1');
+  ad = ad.replace(/\b(hareket|mal kabul|hatalı kaydı|teslim|malzeme isteği|geri alınan) [A-Z0-9-]*\d+/g, '$1');
   const kokler = d.emirler.filter((e) => e.ustId === null);
   for (const e of [...d.emirler].sort((x, y) => y.no.length - x.no.length)) {
     let kok = e;

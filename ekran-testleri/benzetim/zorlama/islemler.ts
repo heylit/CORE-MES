@@ -1,5 +1,6 @@
 import type { Hesap } from '../../hesaplar.ts';
 import { alan } from '../senaryolar/uretim.ts';
+import { ALIS_ISLEMLERI } from './alis-islemleri.ts';
 import { PARCA_BASI } from './dunya.ts';
 import type { Yontem } from './istemci.ts';
 import type { Bakiye, Durum, Emir, Is } from './durum.ts';
@@ -559,7 +560,7 @@ export const adimIstegi = (b: Baglam, a: { islem: string; secim: Secim }, isleml
 };
 
 export const islemBul = (ad: string): Islem => {
-  const i = ISLEMLER.find((x) => x.ad === ad) ?? SEVK_ISLEMLERI.find((x) => x.ad === ad);
+  const i = ISLEMLER.find((x) => x.ad === ad) ?? SEVK_ISLEMLERI.find((x) => x.ad === ad) ?? ALIS_ISLEMLERI.find((x) => x.ad === ad);
   if (i === undefined) throw new Error(`Bilinmeyen işlem: ${ad}`);
   return i;
 };

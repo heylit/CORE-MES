@@ -879,12 +879,12 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       yaz(v, 'stok_mal_kabul_satiri', 2, { sayilan_miktar: 7 });
       yaz(v, 'satin_alma_teslim', 2, { miktar: 7 });
     },
-    yanan: { K13: [b('mal kabul MK-2 satır 1', 'stok hareketi 7', '6')] },
+    yanan: { K13: [b('mal kabul MK-2 satır 1', 'stok hareketi 7', '6')], K20: [b('sipariş SAS-1', 'en çok 6 adet', '7')] },
   },
   {
     ad: 'K13: 25 boy geldi, 24 boyun kilosu yazıldı',
     boz(v) { yaz(v, 'satin_alma_teslim', 1, { miktar: 25 }); },
-    yanan: { K13: [b('mal kabul MK-1 satır 1, BNZ-HAM', '62.5 kg (25 boy x 2.5)', '60')] },
+    yanan: { K13: [b('mal kabul MK-1 satır 1, BNZ-HAM', '62.5 kg (25 boy x 2.5)', '60')], K20: [b('sipariş SAS-1', 'en çok 24 boy', '25')] },
   },
   {
     ad: 'K3, K11: sevk edilen parçanın taşlama sayımı yok',
@@ -912,7 +912,7 @@ export const DURUMLAR: readonly SinavDurumu[] = [
   {
     ad: 'K13: boyla alınan hammaddenin kg karşılığı yazılmadı (4828)',
     boz(v) { yaz(v, 'satin_alma_teslim', 1, { stok_miktar: null }); },
-    yanan: { K13: [b('mal kabul MK-1 satır 1, BNZ-HAM', '60 kg (24 boy x 2.5)', '24 boy, stok karşılığı yazılmamış')] },
+    yanan: { K13: [b('mal kabul MK-1 satır 1, BNZ-HAM', '60 kg (24 boy x 2.5)', '24 boy, stok karşılığı yazılmamış')], K20: [b('mal kabul MK-1 satır 1', 'siparişe 60 teslim', '24')] },
   },
   {
     ad: 'K13: fason dönüşü iki harekette girdi, satır sonuncusuna bağlı; toplam tutuyor',
@@ -1155,6 +1155,39 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     ad: 'K19: bir makinede iki iş aynı anda çalıştı (T22)',
     boz(v) { yaz(v, 'uretim_emirleri_makine_kullanimi', 3, { makine_id: 1 }); },
     yanan: { K19: [b('makine BNZ-MAK-1', 'aynı anda tek kullanım', 'BNZ-2 ve BNZ-1')] },
+  },
+  {
+    ad: 'K20: 60 kg gelen lotun giriş kontrolünde 50 kabul, 5 hatalı yazıldı',
+    boz(v) { yaz(v, 'kalite_merkezi_giris_karari', 1, { kabul_miktar: 50, hatali_miktar: 5 }); },
+    yanan: { K20: [b('mal kabul MK-1 satır 1', 'giriş kontrolünde 60', '50 kabul, 5 hatalı')] },
+  },
+  {
+    ad: 'K20: 5 kg reddedildi, yenisi bekleniyor; ne stoktan çıktı ne siparişten düştü (4829)',
+    boz(v) {
+      yaz(v, 'kalite_merkezi_giris_karari', 1, { kabul_miktar: 55, hatali_miktar: 5 });
+      ekle(v, 'kalite_merkezi_giris_karari', { id: 2, mal_kabul_satiri_id: 1, asama: 'karar', karar: 'red', yenisi_beklenir: true });
+    },
+    yanan: { K20: [b('lot L1', 'tedarikçiye iade 5', '0'), b('mal kabul MK-1 satır 1', 'siparişten iade 5', '0')] },
+  },
+  {
+    ad: 'K20: 6 adet gelen malın teslimi siparişe iki kayıtta 7 yazıldı',
+    boz(v) {
+      yaz(v, 'satin_alma_siparis_satiri', 2, { miktar: 7 });
+      yaz(v, 'finans_siparis_odemesi', 1, { tutar: 1482 });
+      yaz(v, 'satin_alma_teslim', 2, { miktar: 3 });
+      ekle(v, 'satin_alma_teslim', { id: 3, siparis_satiri_id: 2, mal_kabul_satiri_id: 2, miktar: 4, zaman: '2026-01-05T08:00:00Z' });
+    },
+    yanan: { K20: [b('mal kabul MK-2 satır 1', 'siparişe 6 teslim', '7')] },
+  },
+  {
+    ad: 'K20: sipariş 4, gelen 6, fazlayı kimse onaylamadı (4820)',
+    boz(v) { yaz(v, 'satin_alma_siparis_satiri', 2, { miktar: 4 }); yaz(v, 'finans_siparis_odemesi', 1, { tutar: 1464 }); },
+    yanan: { K20: [b('sipariş SAS-1', 'en çok 4 adet', '6')] },
+  },
+  {
+    ad: 'K20: sipariş 4, gelen 6, fazla 2 onaylı (4820)',
+    boz(v) { yaz(v, 'satin_alma_siparis_satiri', 2, { miktar: 4 }); yaz(v, 'finans_siparis_odemesi', 1, { tutar: 1464 }); ekle(v, 'satin_alma_fazla_kabulu', { id: 1, siparis_satiri_id: 2, siparis_miktari: 4, fazla: 2, kaynak: 'kabul-onayi' }); },
+    yanan: {},
   },
   {
     ad: 'K12: sunucu 32,5 kg yerine 35 kg söylüyor (T19)',
