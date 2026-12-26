@@ -756,6 +756,7 @@ export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: F
   }
   // B-002: açılış taslaktan geçiştir; onaya ve siparişe açılışta geçilmez.
   if (!gecisVarMi('taslak', gelen.durum)) throw gecersiz(ILETILER.acilisDurumu);
+  if (!secenek.talepOnayisiz && (gelen.karar?.siparisler ?? []).length > 0) throw gecersiz(ILETILER.onaysizSiparis);
   const esikRed = basamakEsigiReddi(gelen);
   if (esikRed !== null) throw gecersiz(esikRed);
   istekKalemleriniDenetle(gelen, null);

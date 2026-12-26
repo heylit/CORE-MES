@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TALEP_DURUMLARI, teklifSemasi, type TalepDurumu, type TalepYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
-import { masrafTasindiMi, ONAYLI_TEKLIF_ILETILERI as ILETI, onayliTeklifReddi, siparisListesiReddi } from './onayli-teklif-kurallar.ts';
+import { ILETILER } from './kurallar.ts';
+import { masrafTasindiMi, ONAYLI_TEKLIF_ILETILERI as ILETI, onayliTeklifReddi, siparisBelgesiVarMi, siparisListesiReddi } from './onayli-teklif-kurallar.ts';
 
 type Teklif = TalepYazimi['teklifler'][number];
 type Fiyat = Teklif['fiyatlar'][number];
@@ -186,7 +187,7 @@ test('talep kaydında sipariş yalnız kararın teklifine yazılır; verilmiş s
   const dene = (eski: Kayit, ids: string[], durum: TalepDurumu = 'siparis_verildi', ek: Partial<Karar> = {}) => siparisListesiReddi(eski, siparisli(durum, ids, ek));
   const bolunmus = { mod: 'bolunmus' as const, teklifId: null, bolunme: [{ kalemId: 'k1', teklifId: 'A' }, { kalemId: 'k2', teklifId: 'B' }] };
   const onayda = kayit('onayda');
-  assert.deepEqual([dene(onayda, ['A']), dene(onayda, ['A', 'B']), dene(onayda, ['B']), dene(onayda, ['B'], 'onayda')], [null, ILETI.siparisKararin, ILETI.siparisKararin, ILETI.siparisKararin]);
+  assert.deepEqual([dene(onayda, ['A']), dene(onayda, ['A', 'B']), dene(onayda, ['B'])], [null, ILETI.siparisKararin, ILETI.siparisKararin]);
   assert.equal(dene(siparisli('onayda', [], bolunmus), ['A', 'B'], 'siparis_verildi', bolunmus), null);
   for (const durum of ['siparis_verildi', 'teslim_alindi'] as const) {
     const eski = siparisli(durum, ['A']);
@@ -199,4 +200,18 @@ test('talep kaydında sipariş yalnız kararın teklifine yazılır; verilmiş s
   assert.deepEqual([dene(acilan, ['B'], 'degerlendirme'), dene(siparisli('onayda', ['B']), ['B']), dene(siparisli('onayda', ['B']), ['A'])], [null, ILETI.siparisKararin, null]);
   const iptal = siparisli('iptal', ['A']);
   assert.deepEqual([dene(iptal, ['A'], 'iptal'), dene(iptal, ['A']), dene(iptal, ['A', 'B'], 'iptal'), dene(kayit('iptal'), ['A'], 'iptal')], [null, null, ILETI.iptal, ILETI.iptal]);
+});
+
+test('sipariş yalnız siparişe geçerken yazılır; belgesi verilmiş siparişindir', () => {
+  const siparisli = (durum: TalepDurumu, ids: string[]) => kayit(durum, { karar: karar({ siparisler: ids.map((teklifId) => ({ teklifId })) as Karar['siparisler'] }) });
+  const HEPSI: readonly TalepDurumu[] = ['taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'];
+  const VERILMEMIS = HEPSI.filter((x) => x !== 'siparis_verildi' && x !== 'teslim_alindi');
+  for (const eski of VERILMEMIS.filter((x) => x !== 'iptal')) for (const yeni of VERILMEMIS) {
+    assert.equal(siparisListesiReddi(kayit(eski), siparisli(yeni, ['A'])), ILETILER.onaysizSiparis, `${eski} > ${yeni}`);
+    // Listede önceden duran sipariş kaydı durdurmaz.
+    assert.equal(siparisListesiReddi(siparisli(eski, ['A']), siparisli(yeni, ['A'])), null, `${eski} > ${yeni}`);
+  }
+  for (const yeni of VERILMEMIS) assert.equal(siparisListesiReddi(siparisli('siparis_verildi', ['A']), siparisli(yeni, ['A'])), null, yeni);
+  assert.deepEqual(HEPSI.filter((x) => siparisBelgesiVarMi(x, null)), ['siparis_verildi', 'teslim_alindi', 'iptal']);
+  assert.deepEqual(HEPSI.filter((x) => siparisBelgesiVarMi('iptal', x)), ['siparis_verildi', 'teslim_alindi']);
 });
