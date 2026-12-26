@@ -21,7 +21,6 @@ describe('5108 rework\'ün ara adımında hurda (gerçek PostgreSQL)', () => {
     await t.karar(h, 'rework');
     const basla = async (): Promise<void> => { await t.makineVer(h.kol); await t.yolla((db) => emirBaslat(db, t.kim('operator'), h.kol)); };
     await basla(); await t.sayimYaz(h.kol, g.adet, 'hurda'); await t.bitir(h.kol);
-    await basla(); await t.bitir(h.kol);
     for (const [i, e] of p.entries()) await t.say(e, n[i]!, 0, 30);
     return x;
   };
