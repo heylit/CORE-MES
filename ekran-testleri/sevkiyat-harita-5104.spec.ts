@@ -112,7 +112,7 @@ const HESAP: NonNullable<GunPlaniCevabi['rotalar'][number]['hesap']> = {
   cikis: 480, donus: 649, kilometre: 141.3, yaklasik: false, surusDakika: 120, beklemeDakika: 0, maliyet: null, enCokKilogram: 248, enCokPalet: 1, bilinmeyenKilogram: 0, bilinmeyenPalet: 0,
   duraklar: [], seferler: [], uyarilar: [], kesin: true, kurallaraUygun: true, cizgi: [],
 };
-test('dört araç yüklüyken 1280x800 ilk ekranda en az iki iş satırı görünür', async ({ page, ac }) => {
+for (const soforlu of [false, true]) test(`dört yüklü araç ${soforlu ? 'şoförlüyken' : 'şoförsüzken'} 1280x800 ilk ekranda en az iki iş satırı görünür`, async ({ page, ac }) => {
   test.skip(page.viewportSize()!.width !== 1280, 'yalnız masaüstü ölçüsü');
   await page.setViewportSize({ width: 1280, height: 800 });
   await kur(page);
@@ -120,10 +120,12 @@ test('dört araç yüklüyken 1280x800 ilk ekranda en az iki iş satırı görü
     const tarih = new URL(r.request().url()).pathname.split('/').at(-1)!, ilk = gunPlani(tarih);
     const araclar = [1, 2, 3, 4].map((id) => ({ ...ilk.araclar[0]!, id, ad: `ORN Kamyonet ${String(id)}`, plaka: `06 ORN 00${String(id)}` }));
     const isler = araclar.map((a) => ({ ...ilk.isler[0]!, id: a.id }));
-    return r.fulfill({ json: { ...ilk, fabrika: ilk.noktalar[0]!, araclar, isler, bekleyen: [], rotalar: araclar.map((a) => ({ aracId: a.id, kilitli: false, ogeler: [{ isId: a.id, alis: false }], hesap: HESAP, onaySaatleri: null, sofor: null, cikisSaati: null, yolaCikis: null, yolaCikaran: null, depoBekleyen: 0 })) } satisfies GunPlaniCevabi });
+    return r.fulfill({ json: { ...ilk, fabrika: ilk.noktalar[0]!, araclar, isler, bekleyen: [], onayEngelleri: soforlu ? [] : ['4 araçta şoför seçilmedi.'], rotalar: araclar.map((a) => ({ aracId: a.id, kilitli: false, ogeler: [{ isId: a.id, alis: false }], hesap: HESAP, onaySaatleri: null, sofor: soforlu ? { id: a.id, ad: `ORN Şoför ${String(a.id)}`, uyari: null } : null, cikisSaati: null, yolaCikis: null, yolaCikaran: null, depoBekleyen: 0 })) } satisfies GunPlaniCevabi });
   });
   await ac('/sevkiyat/tum-isler');
   await expect(page.locator('.tc-si-arac')).toHaveCount(4);
+  await expect(page.locator('.tc-si-arac').filter({ hasText: soforlu ? /ORN Şoför \d/ : 'Şoför yok' })).toHaveCount(4);
+  if (!soforlu) await expect(page.getByRole('list', { name: 'Onay engelleri' })).toContainText('4 araçta şoför seçilmedi.');
   const satirlar = page.getByRole('table', { name: 'Sevkiyat işleri' }).locator('tbody tr');
   await expect(satirlar.first()).toBeVisible();
   const gorunen = await satirlar.evaluateAll((l) => l.filter((x) => x.getBoundingClientRect().bottom <= window.innerHeight).length);

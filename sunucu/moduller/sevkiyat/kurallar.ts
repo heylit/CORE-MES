@@ -334,13 +334,17 @@ export function onayEngelleri(
 
 // Onay şoförsüz, pasif şoförlü ve aynı şoförü saatleri çakışan iki araca yazan planı durdurur; biri biterken öteki başlıyorsa çakışma değildir.
 export interface SeferSoforu { aracAdi: string; sofor: { id: number; ad: string; aktif: boolean } | null; cikis: number; donus: number }
-export function soforEngelleri(seferler: readonly SeferSoforu[]): string[] {
-  const engel: string[] = [];
+// yalniz verilirse öteki araçların eksiği sayılmaz: onaylı günde bir aracın şoförü, başka araç eksik ya da yolda diye kilitlenmez.
+export function soforEngelleri(seferler: readonly SeferSoforu[], yalniz?: string): string[] {
+  const ilgili = (s: SeferSoforu) => yalniz === undefined || s.aracAdi === yalniz;
+  // Şoförsüz araçlar tek satırdır: her yeni gün böyle başlar, araç başına satır iş tablosunu ekrandan iter. Hangisi olduğu araç kartında yazar.
+  const soforsuz = seferler.filter((s) => s.sofor === null && ilgili(s));
+  const engel: string[] = soforsuz.length === 0 ? [] : [soforsuz.length === 1 ? `${soforsuz[0]!.aracAdi}: şoför seçilmedi.` : `${String(soforsuz.length)} araçta şoför seçilmedi.`];
   seferler.forEach((s, i) => {
-    if (s.sofor === null) { engel.push(`${s.aracAdi}: şoför seçilmedi.`); return; }
-    if (!s.sofor.aktif) engel.push(`${s.aracAdi}: ${s.sofor.ad} artık pasif; başka şoför seçin.`);
+    if (s.sofor === null) return;
+    if (!s.sofor.aktif && ilgili(s)) engel.push(`${s.aracAdi}: ${s.sofor.ad} artık pasif; başka şoför seçin.`);
     for (const o of seferler.slice(i + 1)) {
-      if (o.sofor?.id === s.sofor.id && s.cikis < o.donus && o.cikis < s.donus) engel.push(`${s.sofor.ad} aynı saatlerde iki araçta: ${s.aracAdi} ve ${o.aracAdi}.`);
+      if (o.sofor?.id === s.sofor.id && s.cikis < o.donus && o.cikis < s.donus && (ilgili(s) || ilgili(o))) engel.push(`${s.sofor.ad} aynı saatlerde iki araçta: ${s.aracAdi} ve ${o.aracAdi}.`);
     }
   });
   return engel;

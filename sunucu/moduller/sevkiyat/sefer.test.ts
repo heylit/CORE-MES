@@ -62,10 +62,15 @@ test('K13: şoför kuralı: şoförsüz, pasif şoförlü ya da saatleri çakı�
   const s = (aracAdi: string, cikis: number, donus: number, id: number | null = 1, aktif = true): SeferSoforu => ({ aracAdi, cikis, donus, sofor: id === null ? null : { id, ad: `Ş${String(id)}`, aktif } });
   assert.deepEqual(soforEngelleri([s('A', 480, 600), s('B', 480, 600, 2)]), []);
   assert.deepEqual(soforEngelleri([s('A', 480, 600, null)]), ['A: şoför seçilmedi.']);
+  assert.deepEqual(soforEngelleri([s('A', 480, 600, null), s('B', 480, 600, 1, false), s('C', 480, 600, null)]), ['2 araçta şoför seçilmedi.', 'B: Ş1 artık pasif; başka şoför seçin.']);
   assert.deepEqual(soforEngelleri([s('A', 480, 600, 1, false)]), ['A: Ş1 artık pasif; başka şoför seçin.']);
   assert.deepEqual(soforEngelleri([s('A', 480, 600), s('B', 599, 700)]), ['Ş1 aynı saatlerde iki araçta: A ve B.']);
   assert.deepEqual(soforEngelleri([s('A', 599, 700), s('B', 480, 600)]), ['Ş1 aynı saatlerde iki araçta: A ve B.']);
   assert.deepEqual(soforEngelleri([s('A', 480, 600), s('B', 600, 700)]), []);
+  const yalnizA = [s('B', 480, 600, 2, false), s('C', 480, 600, null), s('A', 480, 600), s('D', 480, 600, 2)];
+  assert.deepEqual(soforEngelleri(yalnizA, 'A'), []);
+  assert.deepEqual(soforEngelleri([...yalnizA, s('E', 500, 520)], 'A'), ['Ş1 aynı saatlerde iki araçta: A ve E.']);
+  assert.deepEqual(soforEngelleri([...yalnizA.slice(0, 2), s('A', 480, 600, 2, false)], 'A'), ['Ş2 aynı saatlerde iki araçta: B ve A.', 'A: Ş2 artık pasif; başka şoför seçin.']);
 });
 
 test('K12: yola çıkış kapısı ve çıkış saati sınırı', () => {
@@ -104,7 +109,7 @@ test('K13: çıkış saati verilen araç fabrikadan o saatte ayrılır, yükleme
 test('K13: şoförsüz araç ve aynı saatte iki araca yazılan şoför onaylanmaz; saatler ayrılınca onaylanır', async () => {
   const T = '2026-11-04', a = await isAc(T), b = await isAc(T, noktaB);
   const p = await kaydet(T, { [k1]: [a], [k2]: [b] });
-  assert.deepEqual(p.onayEngelleri, ['ORN Araç 1: şoför seçilmedi.', 'ORN Araç 2: şoför seçilmedi.']);
+  assert.deepEqual(p.onayEngelleri, ['2 araçta şoför seçilmedi.']);
   await assert.rejects(onayla(T), /şoför seçilmedi/);
   await sofor(T, k1, { soforKisiId: ali });
   await sofor(T, k2, { soforKisiId: ali });
@@ -152,6 +157,43 @@ test('K13: onaylı araçta şoför ve saat onaylama yetkisiyle değişir, durak 
   assert.ok(rota(sonra, k1).onaySaatleri![0]!.varis > rota(once, k1).onaySaatleri![0]!.varis);
   assert.deepEqual(rota(sonra, k2), rota(once, k2), 'öteki araç değişmez');
   assert.ok(sonra.surum! > once.surum!);
+});
+
+// Şoför zorunlu olmadan onaylanmış gün: onay doğrudan yazılır.
+const eskiGun = async (tarih: string, yuk: Record<number, number[]>) => {
+  await kaydet(tarih, yuk);
+  await ortam.sahip.sorgu('UPDATE sevkiyat_plani SET onaylandi = now() WHERE tarih = $1', [tarih]);
+  await ortam.sahip.sorgu("UPDATE sevkiyat_isi SET durum = 'yolda' WHERE id = ANY($1::int[])", [Object.values(yuk).flat()]);
+};
+test('Onaylı günde bir araca şoför yazmak öteki aracın eksiğine takılmaz, çakışmaya takılır; haritasız günde de', async () => {
+  const T = '2026-11-17', a = await isAc(T), b = await isAc(T, noktaB), gecici = await tx((db) => soforAc(db, 'ORN Giden'));
+  await eskiGun(T, { [k1]: [a], [k2]: [b] });
+  await sofor(T, k1, { soforKisiId: gecici });
+  await cikti(T, k1);
+  await ortam.sahip.sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [gecici]);
+  assert.equal(rota(await sofor(T, k2, { soforKisiId: ali }), k2).sofor?.id, ali);
+
+  const U = '2026-11-18', c = await isAc(U), e = await isAc(U, noktaB);
+  await eskiGun(U, { [k1]: [c], [k2]: [e] });
+  const haritasiz = async (aracId: number, kisi: number) => { const s = await surum(U); return tx((db) => seferYaz(db, hepsi, U, aracId, { surum: s, soforKisiId: kisi, cikisSaati: null }, () => Promise.resolve(null))); };
+  await haritasiz(k1, ali);
+  await assert.rejects(haritasiz(k2, ali), /aynı saatlerde iki araçta/);
+  assert.equal(rota(await haritasiz(k2, veli), k2).sofor?.id, veli);
+});
+
+test('Sonucu girilmiş araçta çıkış saati değişmez, şoför değişir; götürülemeyen işin yükü beklenmez', async () => {
+  const T = '2026-11-19', a = await isAc(T), b = await isAc(T, noktaB);
+  await kaydet(T, { [k1]: [a, b] }); await sofor(T, k1, { soforKisiId: ali });
+  await kalemBagla(a);
+  await onayla(T);
+  await assert.rejects(cikti(T, k1), /1 kalem/);
+  await tx((db) => servis.isDurumuDegistir(db, a, { durum: 'yapilamadi', tarih: T, not: 'ORN yetişmedi' }));
+  const once = rota(await plan(T), k1);
+  await assert.rejects(sofor(T, k1, { soforKisiId: ali, cikisSaati: '14:00' }), /sonucu girilmiş iş var/);
+  const p = await sofor(T, k1, { soforKisiId: veli });
+  assert.deepEqual([rota(p, k1).sofor?.id, rota(p, k1).onaySaatleri], [veli, once.onaySaatleri]);
+  assert.equal(rota(p, k1).depoBekleyen, 0);
+  assert.ok(rota(await cikti(T, k1), k1).yolaCikis);
 });
 
 test('K12: araç, gidecek kalemi depodan çıkmadan yola çıkmaz; çıkınca iş "Yolda" olur, bir kez, günü gelince', async () => {

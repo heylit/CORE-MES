@@ -412,11 +412,11 @@ export async function yolaCikisYaz(db: Db, planId: number, aracId: number, kisiI
   await db.sorgu(
     'UPDATE sevkiyat_plan_araci SET yola_cikis = CASE WHEN $3::int IS NULL THEN NULL ELSE now() END, yola_cikaran_kisi_id = $3 WHERE plan_id = $1 AND arac_id = $2', [planId, aracId, kisiId]);
 }
-// Araçtaki gidiş kalemlerinden depo çıkışı bekleyenler. Kalemler kilitlenir: aynı anda geri alınan depo çıkışı araç yola çıktıktan sonra yazılamaz.
+// Araçtaki gidiş kalemlerinden depo çıkışı bekleyenler; götürülemeyen iş havuza döndüğünden bu aracın yükü değildir. Kalemler kilitlenir: aynı anda geri alınan depo çıkışı araç yola çıktıktan sonra yazılamaz.
 export async function aracinDepoBekleyeni(db: Db, planId: number, aracId: number): Promise<number> {
   const l = await db.sorgu<{ bekler: boolean }>(
     `SELECT b.depo_zamani IS NULL AS bekler FROM sevkiyat_bekleyen b
-      WHERE b.yon = 'gidis' AND b.kaldirildi IS NULL AND b.is_id IN (SELECT is_id FROM sevkiyat_plan_duragi WHERE plan_id = $1 AND arac_id = $2 AND is_id IS NOT NULL)
+      WHERE b.yon = 'gidis' AND b.kaldirildi IS NULL AND b.is_id IN (SELECT is_id FROM sevkiyat_plan_duragi WHERE plan_id = $1 AND arac_id = $2 AND is_id IS NOT NULL AND sonuc IS DISTINCT FROM 'yapilamadi')
       ORDER BY b.id FOR UPDATE`, [planId, aracId]);
   return l.filter((x) => x.bekler).length;
 }
@@ -424,7 +424,7 @@ export async function aracinDepoBekleyeni(db: Db, planId: number, aracId: number
 export function depoBekleyenSayilari(db: Db, planId: number): Promise<{ aracId: number; sayi: number }[]> {
   return db.sorgu(
     `SELECT d.arac_id AS "aracId", count(DISTINCT b.id)::int AS sayi FROM sevkiyat_plan_duragi d JOIN sevkiyat_bekleyen b ON b.is_id = d.is_id
-      WHERE d.plan_id = $1 AND b.yon = 'gidis' AND b.kaldirildi IS NULL AND b.depo_zamani IS NULL GROUP BY d.arac_id`, [planId]);
+      WHERE d.plan_id = $1 AND b.yon = 'gidis' AND b.kaldirildi IS NULL AND b.depo_zamani IS NULL AND d.sonuc IS DISTINCT FROM 'yapilamadi' GROUP BY d.arac_id`, [planId]);
 }
 export async function aractaSonucVarMi(db: Db, planId: number, aracId: number): Promise<boolean> {
   return (await db.tek<{ var: boolean }>(

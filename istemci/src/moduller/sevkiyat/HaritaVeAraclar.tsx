@@ -119,13 +119,14 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
               </div>
             );
           }
+          // Kapalı kart iki satırdır ki dört araçla iş tablosu ilk ekranda kalsın; şoför seçilince plaka yalnız açık kartta yazar.
           return (
             <button key={a.id} type="button" className="tc-si-arac" data-renk={renk} aria-expanded={false} title={o.bilinmeyen > 0 ? yukuBilinmeyenMetni(o.bilinmeyen) : undefined} onClick={sec}>
-              <span className="tc-si-arac-ad"><i className="tc-si-renk" aria-hidden="true" /><b>{a.ad}</b>{a.plaka !== null && <small>{a.plaka}</small>}{rota?.sofor != null && <small>{rota.sofor.ad}</small>}</span>
+              <span className="tc-si-arac-ad"><i className="tc-si-renk" aria-hidden="true" /><b>{a.ad}</b>{(rota?.sofor?.ad ?? a.plaka) !== null && <small>{rota?.sofor?.ad ?? a.plaka}</small>}</span>
               {rota?.yolaCikis != null ? <Rozet ton="tamam" gorunum="cizgi">Yolda</Rozet> : o.uyari > 0 ? <Rozet ton={o.engel ? 'hata' : 'uyari'} gorunum="cizgi">{o.uyari} {o.engel ? 'engel' : 'uyarı'}</Rozet> : <Rozet ton={onayli ? 'tamam' : 'bilgi'} gorunum="cizgi">{onayli ? 'Onaylı' : 'Taslak'}</Rozet>}
               <Simge ad="next" boyut="k" />
               <small className="tc-si-arac-ozet">
-                {o.durak} durak{h === null ? '' : ` · ${rotaKilometresi(h)} · dönüş ${saatMetni(h.donus)}`}<span className="tc-si-arac-yuk"> · <span {...(o.asiyor ? { 'data-gec': true } : {})}>{aracYukKisa(o, a.kapasiteKilogram)}</span></span>
+                {rota?.sofor == null && <><b className="tc-si-soforsuz">Şoför yok</b> · </>}{o.durak} durak{h === null ? '' : ` · ${rotaKilometresi(h)} · dönüş ${saatMetni(h.donus)}`}<span className="tc-si-arac-yuk"> · <span {...(o.asiyor ? { 'data-gec': true } : {})}>{aracYukKisa(o, a.kapasiteKilogram)}</span></span>
               </small>
             </button>
           );

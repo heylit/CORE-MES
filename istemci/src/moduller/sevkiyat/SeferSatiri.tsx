@@ -16,7 +16,7 @@ export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac
     gonder({ tur: 'sofor', govde: { surum: veri.surum, soforKisiId: sofor?.id ?? null, cikisSaati: rota?.cikisSaati ?? null, ...ek } }, 'Şoför ya da saat yazılamadı');
   };
   const isVar = (rota?.ogeler ?? []).some((o) => 'isId' in o), kalan = rota?.depoBekleyen ?? 0, isIdleri = new Set((rota?.ogeler ?? []).flatMap((o) => ('isId' in o ? [o.isId] : [])));
-  const sonuclu = veri.sonuclar.some((s) => isIdleri.has(s.isId)), ileri = veri.tarih > bugun();
+  const sonuclu = veri.sonuclar.some((s) => isIdleri.has(s.isId)), ileri = veri.tarih > bugun(), ileriNot = `Araç ${gunAdi(veri.tarih)} yola çıkar`;
   const uyari = sofor?.uyari === 'pasif' ? `${sofor.ad} artık pasif${yolda ? '.' : '; başka şoför seçin.'}` : sofor?.uyari === 'yok' ? `${sofor.ad} o gün yok.` : null;
   const hesaplanan = rota?.hesap?.seferler[0]?.cikis;
   const liste = soforler.data ?? [];
@@ -32,18 +32,19 @@ export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac
               {liste.map((k) => <option key={k.id} value={k.id}>{k.ad}{k.yok ? ' (o gün yok)' : ''}</option>)}
             </select>
           </label>
-          <CikisSaati key={rota?.cikisSaati ?? ''} ad={arac.ad} deger={rota?.cikisSaati ?? ''} engelli={engelli} yaz={(s) => { yaz({ cikisSaati: s }); }} />
-          {rota?.cikisSaati == null && <small>{hesaplanan === undefined ? 'Boşsa hesaplanır' : `Hesaplanan ${saatMetni(hesaplanan)}`}</small>}
-          {rota?.cikisSaati != null && <Dugme simge="x" aria-label={`${arac.ad} çıkış saatini boşalt`} title="Boşaltılınca saat hesaplanır" disabled={engelli} onClick={() => { yaz({ cikisSaati: null }); }} />}
+          <span className="tc-sevkiyat-arac-cikis"><CikisSaati key={rota?.cikisSaati ?? ''} ad={arac.ad} deger={rota?.cikisSaati ?? ''} engelli={engelli || sonuclu} yaz={(s) => { yaz({ cikisSaati: s }); }} />
+          {rota?.cikisSaati != null && <Dugme simge="x" aria-label={`${arac.ad} çıkış saatini boşalt`} title="Boşaltılınca saat hesaplanır" disabled={engelli || sonuclu} onClick={() => { yaz({ cikisSaati: null }); }} />}</span>
+          {rota?.cikisSaati == null && <small>{veri.fabrika === null || !veri.haritaVar ? 'Saat hesaplanamıyor, elle yazın' : hesaplanan === undefined ? 'Boşsa hesaplanır' : `Hesaplanan ${saatMetni(hesaplanan)}`}</small>}
         </>
       ) : <span>{sofor === null ? 'Şoför seçilmedi' : sofor.ad}{rota?.cikisSaati == null ? '' : ` · çıkış ${rota.cikisSaati}`}</span>}
       {uyari !== null && <small className="tc-sevkiyat-uyari" data-ton="uyari">{uyari}</small>}
       {yolda && <span role="status">Yola çıktı {tarihSaatMetni(rota.yolaCikis!)}{rota.yolaCikaran === null ? '' : ` · ${rota.yolaCikaran}`}</span>}
       {onayli && yetki.onayla && isVar && !yolda && (
         <Dugme tur="birincil" simge="truck" disabled={engelli || kalan > 0 || ileri} yukleniyor={komut.isPending && komut.variables?.tur === 'yola-cikti'}
-          title={kalan > 0 ? 'Gidecek kalemlerin depo çıkışı yapılınca açılır' : ileri ? `Araç ${gunAdi(veri.tarih)} yola çıkar` : 'Şoför, saat ve duraklar artık değişmez'}
+          title={kalan > 0 ? 'Gidecek kalemlerin depo çıkışı yapılınca açılır' : ileri ? ileriNot : 'Şoför, saat ve duraklar artık değişmez'}
           onClick={() => { gonder({ tur: 'yola-cikti', govde: { surum: veri.surum! } }, 'Yola çıkış yazılamadı'); }}>{kalan > 0 ? `${String(kalan)} kalem depodan çıkacak` : 'Yola çıktı'}</Dugme>
       )}
+      {onayli && yetki.onayla && isVar && !yolda && ileri && <small>{ileriNot}</small>}
       {yolda && yetki.onayla && (
         <Dugme simge="rotate" disabled={engelli || sonuclu} title={sonuclu ? 'Araçta sonucu girilmiş iş var; önce sonuçlar geri alınır' : 'Yanlış basıldıysa araç yeniden "yola çıkmadı" olur'}
           onClick={() => { gonder({ tur: 'yola-cikisi-geri-al', govde: { surum: veri.surum! } }, 'Geri alınamadı'); }}>Geri al</Dugme>

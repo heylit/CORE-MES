@@ -1002,12 +1002,13 @@ function rotaHesabi(paket: HaritaPaketi, v: GunVerisi, r: FiloRotasi): RotaHesab
 }
 
 // Şoför engelleri onaylı planda da sınanır: onaydan sonra değişen şoför aynı kurala uyar.
-export function soforleriDenetle(v: GunVerisi, rotalar: readonly { aracId: number; ogeler: PlanRotasiGirdisi['ogeler']; hesap: { cikis: number; donus: number } | null }[]): string[] {
-  const ad = new Map(v.araclar.map((a) => [a.id, a.ad]));
+export function soforleriDenetle(v: GunVerisi, rotalar: readonly { aracId: number; ogeler: PlanRotasiGirdisi['ogeler']; hesap: { cikis: number; donus: number } | null }[], yalnizArac?: number): string[] {
+  // Harita paketi yokken saat hesaplanmaz. Taslağın onayı zaten kapalıdır; onaylı araçta sefer bütün günü kaplar sayılır.
+  const ad = new Map(v.araclar.map((a) => [a.id, a.ad])), hesapsizDonus = yalnizArac === undefined ? 0 : Infinity;
   return soforEngelleri(rotalar.filter((r) => r.ogeler.some((o) => 'isId' in o)).map((r) => {
     const id = v.seferler.get(r.aracId)?.soforKisiId ?? null;
-    return { aracAdi: ad.get(r.aracId)!, sofor: id === null ? null : v.kisiler.get(id) ?? null, cikis: r.hesap?.cikis ?? 0, donus: r.hesap?.donus ?? 0 };
-  }));
+    return { aracAdi: ad.get(r.aracId)!, sofor: id === null ? null : v.kisiler.get(id) ?? null, cikis: r.hesap?.cikis ?? 0, donus: r.hesap?.donus ?? hesapsizDonus };
+  }), yalnizArac === undefined ? undefined : ad.get(yalnizArac));
 }
 
 export async function gunPlaniCevabi(v: GunVerisi, kaynak: HaritaKaynagi): Promise<GunPlaniCevabi> {
