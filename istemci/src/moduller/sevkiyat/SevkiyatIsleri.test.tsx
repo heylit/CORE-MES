@@ -324,6 +324,12 @@ describe('Sevkiyat işleri: araç ve depo', () => {
     await waitFor(() => expect(adres()).toBe('/stok/mal-kabul?sevkKalemi=47'));
     expect(yazmalar(istekler)).toHaveLength(0);
     cleanup();
+    sunucuKur(SEVKIYATCI, [gelen]);
+    await ac();
+    fireEvent.click(screen.getByRole('button', { name: 'DENEME-SA-47: diğer işlemler' }));
+    await screen.findByRole('menuitem', { name: 'Gününde aç' });
+    expect(screen.queryByRole('menuitem', { name: 'Kabul et' })).toBeNull();
+    cleanup();
     sunucuKur(OKUYUCU, [gelen]);
     await ac();
     expect(screen.queryByRole('button', { name: 'Sonucu gir' })).toBeNull();
