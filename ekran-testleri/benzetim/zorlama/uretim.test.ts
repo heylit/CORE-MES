@@ -223,7 +223,7 @@ describe('Alış dizileri', () => {
 });
 
 describe('Plan dizileri', () => {
-  const is = (isEmriId: number, makineId: number, saat: number) => ({ isEmriId, emirNo: `E${String(isEmriId)}`, opNo: 10, istasyonId: 4, makineId, kilitli: false, baslangic: new Date(Date.now() + saat * 3_600_000).toISOString() });
+  const is = (isEmriId: number, makineId: number, saat: number) => ({ isEmriId, emirNo: `E${String(isEmriId)}`, opNo: 10, istasyonId: 4, makineId, kilitli: false, baslangic: new Date(Date.now() + saat * 3_600_000).toISOString() }); // saat-serbest: işlem de başlangıcı şu ana göre süzer, beklenti aynı ana görelidir
   const planda = (): Durum => ({ ...durum(), planIsleri: [is(1, 7, -1), is(2, 7, 5), is(3, 8, 6)], tezgahlar: [{ id: 7, istasyonId: 4 }, { id: 8, istasyonId: 4 }, { id: 9, istasyonId: 5 }], taslaklar: [{ id: 21, surum: 3, durum: 'acik' }] });
   const istek = (ad: string, s: number[]) => PLAN_ISLEMLERI.find((x) => x.ad === ad)?.istek({ d: planda(), kimlik: (x) => x, bugun: '2026-12-23' }, s);
   const govde = (ad: string, s: number[]) => istek(ad, s)?.govde as Record<string, unknown>;
