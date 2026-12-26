@@ -1092,7 +1092,8 @@ export function go(page: Page, id?: string | null, tab?: string | null): void {
   if (page === "request" && id && talepYonlendirici?.(id, tab ?? null)) return;
   sayfayaGit(page, id, tab);
 }
-function sayfayaGit(page: Page, id?: string | null, tab?: string | null, siparis: string | null = null): void { partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; V.siparis = siparis; V.siparisSekme = "kalemler"; UI.wDraft = null; $("#gres").hidden = true; render(); icerikBasinaKaydir(document.querySelector("[data-sa-merkez]")); }
+// Açık pencerenin düğmeleri V.id'deki talebe yazar: pencere öteki talebe geçince kapanır (yazılan gerekçe onu reddetmesin).
+function sayfayaGit(page: Page, id?: string | null, tab?: string | null, siparis: string | null = null): void { if ((V.page !== page || V.id !== (id || null)) && document.querySelector("#modal-root")?.firstChild) closeModal(); partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; V.siparis = siparis; V.siparisSekme = "kalemler"; UI.wDraft = null; $("#gres").hidden = true; render(); icerikBasinaKaydir(document.querySelector("[data-sa-merkez]")); }
 /** 4453: Siparişler listesinden tek siparişin sayfası (talebin içinde, yalnız o tedarikçinin siparişi). */
 export function siparisAc(talepId: string, teklifId: string): void { sayfayaGit("request", talepId, "order", teklifId); }
 document.addEventListener("click", (e) => {

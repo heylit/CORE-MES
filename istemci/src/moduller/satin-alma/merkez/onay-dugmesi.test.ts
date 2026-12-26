@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
+import { merkezAdresi } from './bagla.ts';
 import { YAZAN_OTURUM, ekranliBagla, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
 
 const K1 = '00000000-0000-4000-8000-0000000000c1';
@@ -105,6 +106,26 @@ describe('3466-1: telefondaki ret penceresi', () => {
     document.querySelector<HTMLElement>('#modal-root [data-act="reject"][data-not="ap-ret-notu"]')!.click();
     await vi.waitFor(() => expect(fetch.mock.calls.some((c) => c[1]?.method === 'POST' && String(c[1]?.body).includes('ORN- vade kısa'))).toBe(true));
     expect(fetch.mock.calls.some((c) => c[1]?.method === 'POST' && String(c[1]?.body).includes('ORN- önceki not'))).toBe(false);
+    expect(document.getElementById('modal-root')?.childElementCount ?? 0).toBe(0);
+    kapat();
+  });
+
+  it('adres öteki talebe geçince açık pencere kapanır; yazılan gerekçe öteki talebi reddetmez (5295)', async () => {
+    const oteki: Talep = { ...t, id: '00000000-0000-4000-8000-000000000303', no: 'ST-2026-003', baslik: 'Öteki talep' };
+    const fetch = vi.fn(async (_yol: string, _secenek?: RequestInit) => new Response(JSON.stringify({ ...acilis, talepler: [t, oteki] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetch);
+    window.history.replaceState(null, '', `/satin-alma/onaylar?talep=${t.id}`);
+    const kok = document.createElement('div');
+    document.body.append(kok);
+    const kapat = ekranliBagla(kok, { rol: 'approver', sayfa: 'dash', yol: '/satin-alma/onaylar', git: () => {}, onaylayabilir: true });
+    await vi.waitFor(() => expect(kok.querySelector('.sa-oy-alt [data-act="ret-penceresi"]')).not.toBeNull());
+    kok.querySelector<HTMLElement>('.sa-oy-alt [data-act="ret-penceresi"]')!.click();
+    document.querySelector<HTMLTextAreaElement>('#modal-root #ap-ret-notu')!.value = 'ORN- birincinin gerekçesi';
+    merkezAdresi({ talep: oteki.id, bolum: null });
+    await vi.waitFor(() => expect(kok.querySelector('.sa-kimlik-no')?.textContent).toBe('ST-2026-003'));
+    document.querySelector<HTMLElement>('#modal-root [data-act="reject"]')?.click();
+    await new Promise((bitti) => { setTimeout(bitti, 50); });
+    expect(fetch.mock.calls.filter((c) => c[1]?.method === 'POST').map((c) => c[0])).toEqual([]);
     expect(document.getElementById('modal-root')?.childElementCount ?? 0).toBe(0);
     kapat();
   });
