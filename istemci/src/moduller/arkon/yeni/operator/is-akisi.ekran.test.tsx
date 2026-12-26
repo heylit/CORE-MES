@@ -51,7 +51,8 @@ function ac({ paketler, durum = 'queued', iyi = 0, cikan = [], edilen = [], kisi
   };
   const asil = globalThis.fetch;
   vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
-    const c = uclar[new URL(String(adres), 'http://x').pathname.replace(/^\/api/, '')];
+    const u = uclar[new URL(String(adres), 'http://x').pathname.replace(/^\/api/, '')];
+    const c = typeof u === 'function' ? await (u as () => unknown)() : u;
     if (c === undefined || (istek?.method ?? 'GET') !== 'GET') return asil(adres, istek);
     return c === 'bozuk' ? new Response(JSON.stringify({ kod: 'HATA', mesaj: 'x' }), { status: 500 }) : new Response(JSON.stringify(c), { status: 200 });
   });
@@ -171,6 +172,46 @@ describe('iş akışı ekranda (5114)', () => {
     await bas('uretim');
     expect(await screen.findByRole('group', { name: 'İş eylemleri' }, uzun)).toBeTruthy();
     expect([yazilar()[2], document.querySelector('[data-basla-isigi]'), istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle')]).toEqual(['3 / 20', null, []]);
+  }, 40000);
+
+  // Malzemesi eksik (elde 12, gereken 20) ya da yeten (20) iş; önceki istasyonda 5 parça bekler. Şerit ile basınca açılan yer aynı kurala bakar.
+  const onceden = { malzemeId: 7, kod: 'ORN-HM', ad: 'Örnek çubuk', partiId: null, partiEtiketi: null, statuId: null, miktar: '5.000', yolda: '0', uretimEmriId: 61, emirNo: 'UE-DENEME-61', urunAd: null, getiren: null, gelis: null, koken: 'uretim',
+    sonraki: null, sonrakiYok: null, sonrakiAdim: null, kaliteDurumu: 'serbest', kaynak: { id: 41, kod: 'IST-0', ad: 'Örnek kesim', istasyonId: 9 } };
+  const bekleyenli = (istasyonda: string, satir: object = onceden) => ({
+    '/stok/teslim-kutusu/is-malzemeleri': { isler: [isi(61, 'Örnek çubuk', istasyonda)] }, '/stok/teslim-kutusu/sepet/gelecek': { satirlar: [satir] },
+    '/stok/teslim-kutusu/istasyon-sepetleri': { istasyon: YERI, gelen: { bekleyen: [satir], yolda: [] }, cikan: [], edilen: [] },
+  });
+  it.each<[string, Record<string, unknown>, string, boolean]>([
+    ['eldeki yetmiyor', bekleyenli('12.000'), '5 geldi', true],
+    ['eldeki yetiyor', bekleyenli('20.000'), 'Elde 20', false],
+    ['bekleyen hiçbir girdinin değil', bekleyenli('12.000', { ...onceden, malzemeId: 99, kod: 'ORN-BASKA' }), '8 eksik', false],
+  ])('önceki istasyonda bekleyen parça: %s', async (_ad, stok, yazi, alinir) => {
+    const istekler = ac({ paketler: [paket(61)], stok: { ...stok, '/uretim-emirleri/61': { adimlar: [] } } });
+    await gelsin([yazi, 'Tamam', 'Başlamadı', 'Parça yok']);
+    expect(adim('al')?.dataset['hal'] === 'simdi').toBe(alinir);
+    await bas('al');
+    // "geldi" diyen şerit alınacak tek parçanın onayını sorar; demeyen yalnız malzeme listesini açar.
+    await waitFor(() => { expect([screen.queryByText('Teslim alıyor musun?') !== null, document.querySelector('.tc-ay1-malzeme') !== null]).toEqual([alinir, !alinir]); }, uzun);
+    expect(istekler.filter((i) => i.yontem === 'POST' && i.yol.startsWith('/stok/'))).toEqual([]);
+  }, 40000);
+
+  it('malzeme listesinde olmayan iş: önce "Okunuyor", yeniden okununca gerçek hâl; bu arada Teslim et bildiğini yazar', async () => {
+    let sira = 0, birak: (c: object) => void = () => undefined;
+    const yeni = new Promise<object>((r) => { birak = r; });
+    const stok = { '/uretim-emirleri/61': { adimlar: [] }, '/stok/teslim-kutusu/is-malzemeleri': () => ((sira += 1) === 1 ? { isler: [isi(62, 'Örnek levha', '20.000')] } : yeni) };
+    ac({ paketler: [paket(61)], cikan: [parca()], stok });
+    await gelsin(['Okunuyor', 'Tamam', 'Başlamadı', '3 hazır']);
+    await waitFor(() => { expect(sira).toBeGreaterThan(1); }, uzun);
+    birak({ isler: [isi(61, 'Örnek çubuk', '0.000')] });
+    await gelsin(['20 eksik', 'Tamam', 'Başlamadı', '3 hazır']);
+  }, 40000);
+
+  it.each<[string, object, string]>([
+    ['bekleyen parça sayılmaz', { bekleyen: [onceden], yolda: [] }, 'Bitti'],
+    ['yoldaki teslim sayılır', { bekleyen: [onceden], yolda: [{ id: 81, no: 'TS-ORN-1', malzemeId: 7, kod: 'ORN-HM', malzemeAd: 'Örnek çubuk', birim: 'adet', miktar: '5.000' }] }, 'Geldi'],
+  ])('biten işte %s', async (_ad, gelen, yazi) => {
+    ac({ paketler: [paket(61)], durum: 'done', iyi: 20, stok: { '/stok/teslim-kutusu/is-malzemeleri': { isler: [] }, '/stok/teslim-kutusu/istasyon-sepetleri': { istasyon: YERI, gelen, cikan: [], edilen: [] } } });
+    await waitFor(() => { expect(yazilar()[0]).toBe(yazi); }, uzun);
   }, 40000);
 
   // T9, T20: şerit yalnız emirli işte; olmayan her hâlde bilgisayarda Malzeme ve Talimatlar'a yol vardır, telefonda sekmeler üstte kalır.
