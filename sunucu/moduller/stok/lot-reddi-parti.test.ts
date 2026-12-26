@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
@@ -102,6 +103,14 @@ for (const rota of ['düz', 'öncüllü', 'dallı'] as const) describe(`stok: b�
     assert.equal(await ret(a!, 3), '3');
     assert.deepEqual(await stok(k), beklenen(3, 3), 'reworkteki parça ve öteki partinin iki parçası serbest kalır');
   });
+  // Bir parçası sayılmış, biri hurdaya ayrılmış partinin OP 20'den çıkmış tek parçası kalır; lot iki parçalıktır.
+  test('partinin kendi lotunda eksik parça öteki partininkiyle tamamlanmaz', async () => {
+    const { k, p: [a] } = await partiler([3, 2]);
+    await t.basla(a!, 30);
+    await t.karar(await t.hatali(a!, 1), 'hurda');
+    assert.equal(await ret(a!, 2, 20), '1');
+    assert.deepEqual(await stok(k), beklenen(1, 2, 20));
+  });
   for (const sirasi of ['önce öteki', 'önce ayıran'] as const) test(`iki lot art arda reddedilir: ${sirasi}`, async () => {
     const { k, p: [a, b] } = await partiler([3, 2]);
     await hataliKapat(a!, 'hurda');
@@ -123,14 +132,54 @@ for (const rota of ['düz', 'öncüllü', 'dallı'] as const) describe(`stok: b�
     await t.karar(await t.hatali(a!, 1), 'hurda');
     await t.sayimYaz(a!, 2);
     assert.equal(await ret(b!, 2), '1');
-    assert.equal((await stok(k))['red'], 5);
+    const { red, serbest } = await stok(k);
+    assert.deepEqual({ red, serbest }, { red: 5, serbest: 20 });
   });
-  test('bir partinin fazlası, sayılmamış üçüncü partinin parçasında gizlenmez', async () => {
-    const { k, p: [a, b] } = await partiler([3, 2, 2], { baskaIs: 20 });
+  test('fazla sayım geri alınınca lotun hepsi kızarır', async () => {
+    const { k, p: [a, b] } = await partiler([3, 2], { baskaIs: 20 });
     await t.basla(a!, 30);
-    await t.sayimYaz(a!, 3);
-    assert.equal(await ret(b!, 2), '1');
-    assert.equal((await stok(k))['red'], 5);
+    const h = await t.hatali(a!, 1);
+    await t.sayimYaz(a!, 2);
+    await t.karar(h, 'hurda');
+    await t.sayimYaz(a!, -1);
+    assert.equal(await ret(b!, 2), '2');
+    const { red, serbest } = await stok(k);
+    assert.deepEqual({ red, serbest }, { red: 10, serbest: 20 });
+  });
+  test('ret ile öteki partinin hurda kararı aynı anda', async () => {
+    const { k, p: [a, b] } = await partiler([3, 2]);
+    const h = await t.hataliylaKolsuz(a!, 1);
+    const [adet] = await Promise.all([ret(b!, 2), t.karar(h, 'hurda')]);
+    assert.equal(adet, '2');
+    assert.deepEqual(await stok(k), beklenen(2, 2));
+  });
+  for (const hatali of ['hatalı yok', 'hurda'] as const) test(`üç partide bir partinin fazlası iki kardeşin lotundan bir kez düşer; ${hatali}`, async () => {
+    const { k, p: [a, b, c] } = await partiler([3, 2, 2], { baskaIs: 20 });
+    await t.basla(a!, 30);
+    if (hatali === 'hurda') await t.karar(await t.hatali(a!, 1), 'hurda');
+    await t.sayimYaz(a!, hatali === 'hurda' ? 2 : 3);
+    // İstasyonda ailenin üç parçası, yanında başka işin dört parçası duruyor.
+    assert.equal(await ret(b!, 2), '2');
+    assert.equal(await ret(c!, 2), '1');
+    const { red, serbest } = await stok(k);
+    assert.deepEqual({ red, serbest }, { red: 15, serbest: 20 });
+  });
+  if (rota === 'düz') test('parçalar teslimle sonraki adımın ortak istasyonuna geçmişken oradaki parçanın hepsi kızarır', async () => {
+    const { k, p } = await partiler([3, 2], { adimlar: ROTALAR.düz.map((a) => (a.op === 30 ? { ...a, ayriIstasyon: true } : a)) });
+    await t.o().sahip.sorgu(`UPDATE uretim_emirleri_is_emri x SET makine_id = a.makine_id, istasyon_id = a.istasyon_id FROM uretim_emirleri_is_emri a
+      WHERE a.uretim_emri_id = $1 AND a.op_no = 30 AND x.op_no = 30 AND x.uretim_emri_id = ANY($2)`, [k.id, p]);
+    for (const [i, adet] of [3, 2].entries()) {
+      const { istasyonId } = await lot(p[i]!, 30);
+      const g = await t.istek<{ teslim: { id: number; surum: number } }>('yonetici', 'POST', '/stok/teslimler/gonder', {
+        malzemeId: k.ham, miktar: String(5 * adet), statuId: k.hal, partiId: null, kaynak: { konumId: k.konum }, hedef: { istasyonId }, uretimEmriId: p[i], kartOnayi: true, not: null, kaynakKimligi: randomUUID(),
+      });
+      assert.equal(g.durum, 200, JSON.stringify(g.govde));
+      const al = await t.istek('yonetici', 'POST', `/stok/teslimler/${String(g.govde.teslim.id)}/teslim-al`, { surum: g.govde.teslim.surum, alinan: String(5 * adet) });
+      assert.equal(al.durum, 200, JSON.stringify(al.govde));
+    }
+    await hataliKapat(p[0]!, 'hurda');
+    assert.equal(await ret(p[1]!, 2), '2');
+    assert.deepEqual(await stok(k), beklenen(2, 2));
   });
   if (rota === 'düz') test('üçten az üyeli ailede birim ayrıca okunmaz', async () => {
     const k = await t.kur({ adimlar: ROTALAR[rota], adet: 2, stok: '10' });
