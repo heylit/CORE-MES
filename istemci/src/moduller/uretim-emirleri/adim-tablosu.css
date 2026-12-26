@@ -40,6 +40,8 @@
   font-size: var(--yazi-xs); font-weight: 800; color: var(--secili-yazi); background: var(--secili-zemin);
 }
 .tc-at-cipler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+/* Çok çip alt satıra iner: sütun genişleyip sağa sabit düğmelerin altına girmez. Kartta genişlik kartındır. */
+.tc-tablo-kap:not([data-kip]) .tc-at-cipler { max-inline-size: calc(var(--b-6) * 9); }
 .tc-at-cip {
   --c: var(--idle); display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma-yogun); padding: var(--b-1) var(--b-2); font: inherit; font-size: var(--yazi-s); font-weight: 600;
   color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--panel-solid)); border: thin solid var(--c); border-radius: var(--yari-2); cursor: pointer;
