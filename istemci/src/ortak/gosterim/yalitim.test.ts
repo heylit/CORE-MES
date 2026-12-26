@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { OrnekRet } from './ornek.ts';
 import { yalit } from './yalitim.ts';
 
 let cerceve: HTMLIFrameElement;
@@ -32,4 +33,13 @@ it('istek örnek cevapla biter, sunucuya açılan öteki yollar kapalıdır', as
   expect(pencere.tmiGosterimKayitlari?.map((k) => k.yol)).toEqual(['/stok/bilinen', '/stok/yok']);
   expect([pencere.EventSource, pencere.XMLHttpRequest, pencere.BroadcastChannel, pencere.indexedDB]).toEqual([undefined, undefined, undefined, undefined]);
   expect(pencere.open('http://localhost/')).toBeNull();
+});
+
+it('örneğin kuralla durdurduğu komut ekrana sunucunun reddi gibi gelir', async () => {
+  const govde = { kod: 'ONAY_GEREKLI', mesaj: 'Kabul siparişi aşıyor.' };
+  yalit(pencere).cevaplayaniKur(() => new OrnekRet(409, govde));
+  const c = await pencere.fetch('http://localhost/api/stok/mal-kabul', { method: 'POST', body: '{}' });
+  expect(c.status).toBe(409);
+  expect(await c.json()).toEqual(govde);
+  expect(pencere.tmiGosterimKayitlari).toEqual([{ yontem: 'POST', yol: '/stok/mal-kabul', govde: {}, cevap: govde, ret: true }]);
 });

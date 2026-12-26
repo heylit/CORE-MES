@@ -7,7 +7,7 @@ export const rehber: readonly SayfaRehberi[] = [
     nasil: [
       '"Bugün"de bekleyen işleri, kritik stoku ve son hareketleri görün.',
       '"Okut"ta ürün ya da raf kodunu okutun (kamera, fotoğraf ya da el okuyucu); "Sepete ekle" ya da "Stoktan düş".',
-      '"Mal kabul"de malı sayıp "Teslim al"a, ardından "Etiket bas"a basın.',
+      '"Mal kabul"de malı sayıp "Kabul et"e, ardından "Lot etiketlerini bas"a basın.',
       '"Malzeme istekleri"nde üretimden gelen istekleri görün: tek isteği "Teslim et" ile götürün ya da birkaçını seçip "Liste aç"ın, raf sırasıyla toplayıp "Bitir"e basın.',
       'Üretim lotu akışı açıksa emre verilen malzemenin kartı "Bitir"de ya da teslimde bu cihazın yazıcısından çıkar; yazıcı seçili değilse Etiket Merkezi\'nde "Basılacaklar"da bekler.',
       '"Transfer" kişisel taşıma sepetidir: Okut\'ta "Sepete ekle" dedikleriniz buraya gelir; her satıra yer seçip "Hepsini taşı". İstek gerekmez.',
