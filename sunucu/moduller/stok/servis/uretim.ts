@@ -19,7 +19,7 @@ import { bildirimGonder, bildirimKapat } from '../../bildirim/disari.ts';
 import { kisiAdlari, kisilerinIslemleri, rollerdekiKisiler, rollerVeBayraklari } from '../../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  adimdakiPay, adimdaKatilmisKollar, adimdakiParcaKollari, acikAdimKalanlari, acikKolaAyrilan, adimdakiAdet, araAdimKokleri, hurdaKararlari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, adimKokleri, adimUretimBilgisi, adimliEmirAyrintisi, baslatmaDenetle, bolunmeAilesi, bolunmeAileleri, emirDilimi, emirDurumlari, emirMalzemeIhtiyaci, emirlerinMalzemeIhtiyaci, emirOzeti, isEmriOzeti, uretimEmriOzeti, uretimEmriOzetleri, emirDugumleri, emirNolari, kapanisSonuclari, emirMalzemeleri, ustleriyleStoktanOnceKilitle,
+  adimdakiPay, adimdaKatilmisKollar, emirlerinKatildigi, adimdakiParcaKollari, acikAdimKalanlari, acikKolaAyrilan, adimdakiAdet, araAdimKokleri, hurdaKararlari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, adimKokleri, adimUretimBilgisi, adimliEmirAyrintisi, baslatmaDenetle, bolunmeAilesi, bolunmeAileleri, emirDilimi, emirDurumlari, emirMalzemeIhtiyaci, emirlerinMalzemeIhtiyaci, emirOzeti, isEmriOzeti, uretimEmriOzeti, uretimEmriOzetleri, emirDugumleri, emirNolari, kapanisSonuclari, emirMalzemeleri, ustleriyleStoktanOnceKilitle,
   aralikAdetleri, adimKararSayaclari, bilesenIkameleri, adimUretimBilgileri, emirlerinDugumleri, emirlerinIsEmriIdleri, emrinBirlesmisKollari, UST_KAYIT_ISLEM, emirlerinBirlesmisKollari,
   usttenGelenOnculler, birlesmeBaglari,
 } from '../../uretim-emirleri/disari.ts';
@@ -3831,7 +3831,9 @@ export async function ustPayiniGecir(
   if (g.isEmriId === null || kalemler.length === 0) return;
   const parti = g.ayrildigiEmirId ?? g.uretimEmriId;
   const { ustEmirler } = await tasinanEkKonumlari(db, parti, g.isEmriId, null);
-  const partininUstleri = ustEmirler.filter((id) => id !== parti && id !== g.uretimEmriId);
+  // İşe katılan parti ayrılanını da ona bırakmıştır: kararı sonradan verilen hatalının parçası katıldığı işin adına durur (5206).
+  const katildigi = [...(await emirlerinKatildigi(db, (await parcayiBirakanEmirler(db, g.uretimEmriId)).filter((id) => id !== g.uretimEmriId))).values()].map((k) => k.emirId);
+  const partininUstleri = [...new Set([...ustEmirler, ...katildigi])].filter((id) => id !== parti && id !== g.uretimEmriId);
   if (partininUstleri.length === 0) return;
   const ustler = parti === g.uretimEmriId ? partininUstleri : [parti, ...partininUstleri];
   const kol = await uretimEmriOzeti(db, g.uretimEmriId);
