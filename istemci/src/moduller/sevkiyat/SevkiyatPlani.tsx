@@ -20,6 +20,7 @@ import {
   araDonusEkle, bekleyeneAl, isiTasi, kilitDegistir, kilitsizleriBosalt, ogeyiSil, ogeyiTasi, plandakiRotalar, type Rotalar, yukuBilinmeyenler,
 } from './rota-duzeni.ts';
 import { HazirlaAdimi } from './HazirlaAdimi.tsx';
+import { DigerSayfalar } from './DigerSayfalar.tsx';
 import { HaftaPanosu } from './HaftaPanosu.tsx';
 import { TetikDugmesi, isKalemleri } from './TetikDugmesi.tsx';
 import { aracYukleri, durakPaletiGecerliMi, onayliYukler } from './duraklar.ts';
@@ -38,15 +39,18 @@ function ozetMetni(plan: GunPlaniCevabi, kip: 'dagit' | 'yerlestir', amac: Amac)
     + `${plan.toplam ? ` · ${rotaKilometresi({ kilometre: plan.toplam.kilometre, yaklasik: yaklasikMi(plan) })}` : ''}${plan.yerlesemeyen.length ? ` · ${plan.yerlesemeyen.length} iş yerleşemedi` : ''}${bilinmeyen ? ` · ${yukuBilinmeyenMetni(bilinmeyen)}` : ''}`;
 }
 
-// 4316: Sevk planı haftayla açılır; gün başlığı ya da "Gün" seçimi günün ekranını açar (adres ?tarih= ya da ?gorunum=gun).
+// 4316: Hafta sayfası haftayla açılır; gün başlığı ya da "Gün" seçimi günün ekranını açar (adres ?tarih= ya da ?gorunum=gun).
 export function SevkiyatPlani() {
   const [adres, setAdres] = useSearchParams();
   const kip = adres.get('gorunum') === 'gun' || adres.has('tarih') ? 'gun' : 'hafta';
   return (
     <div className="tc-hf-sayfa">
-      <div className="tc-hf-kip" role="group" aria-label="Görünüm">
-        <Dugme simge="calendar" aria-pressed={kip === 'hafta'} onClick={() => setAdres({})}>Hafta</Dugme>
-        <Dugme simge="route" aria-pressed={kip === 'gun'} onClick={() => setAdres({ gorunum: 'gun' })}>Gün</Dugme>
+      <div className="tc-hf-ust">
+        <div className="tc-hf-kip" role="group" aria-label="Görünüm">
+          <Dugme simge="calendar" aria-pressed={kip === 'hafta'} onClick={() => setAdres({})}>Hafta</Dugme>
+          <Dugme simge="route" aria-pressed={kip === 'gun'} onClick={() => setAdres({ gorunum: 'gun' })}>Gün</Dugme>
+        </div>
+        <DigerSayfalar />
       </div>
       {kip === 'hafta' ? <HaftaPanosu gunuAc={(t) => setAdres({ tarih: t })} /> : <GunPlani />}
     </div>
