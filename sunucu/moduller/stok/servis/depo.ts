@@ -18,6 +18,7 @@ import {
 import { bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, karePlani, kareMerkezi, kareKoduOner, kareyiKaplayan, type KareBolumu, konumTurDegisimEngeli, konumKapatmaRetNedeni, konumPasifEngeli, SON_KARANTINA_UYARISI, koduDegisenler, karantinaEksigi, type KarantinaEksigi, HARITADA_KABUL_YOK_UYARISI } from '../kurallar.ts';
 import { aktifIstasyonlar } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { alandakiFasonlar } from './fason-tasima.ts';
 import * as sorgular from '../sorgular.ts';
 import { istasyonKonumunuSil } from '../sorgular/depo/sorgular.ts';
 import { korumali, adlar, emirNoHaritasi, bakiyeSatiri, gozBakiyeleri } from './ortak.ts';
@@ -111,6 +112,7 @@ export async function konumAyrintisi(db: Db, id: number): Promise<KonumAyrintiCe
     haritaYeri: konum.haritaGozId !== null ? (await haritaGozAdresi(db, konum.haritaGozId))?.adres ?? null
       : konum.haritaAlanId !== null ? (await haritaAlanlari(db)).find((a) => a.id === konum.haritaAlanId)?.ad ?? null : null,
     pasif: await konumPasifDurumu(db, konum),
+    ...(konum.tur === 'sevkiyat' ? { fasonlar: await alandakiFasonlar(db, id, b) } : {}),
   };
 }
 export async function konumMalzemeleri(db: Db, s: KonumMalzemeleriListesi): Promise<SayfaliListe<KonumMalzemesi>> {

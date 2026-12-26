@@ -1,6 +1,6 @@
 import { expect, isAdimi, kontrolKutusu, malzemeAc, test, ustCubukCakisanlar, yazi130 } from './ortak.ts';
 import type { Locator, Page } from '@playwright/test';
-import { sahteTerminal } from './sahte-terminal.ts';
+import { parca, sahteTerminal } from './sahte-terminal.ts';
 
 // 4870 T4b, 5114: malzeme almak, istemek ve biten parçayı teslim etmek işin ekranındadır; sayaç ve tuşlar yerinde kalır.
 const gorunmeyen = (page: Page, secici: string) => page.locator(secici).evaluateAll((l) => l.filter((e) => (e as HTMLElement).offsetParent !== null).flatMap((e) => {
@@ -106,6 +106,39 @@ test.describe('işin malzemesi', () => {
       expect(await bozukDugmeler(page, '.tc-ay1-malzeme')).toEqual([]);
       await page.locator('.tc-ay1-geri-basligi button').click();
       await expect(page.locator('.tc-ay1-malzeme')).toHaveCount(0);
+    });
+  }
+
+  // 5031: fasona gidecek parçanın yeri yazar; operatör gerekirse sevkiyat alanına götürür.
+  for (const [en, boy, buyuk] of [[1280, 800, false], [768, 1024, false], [360, 780, false], [360, 780, true]] as const) {
+    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: fasona gidecek parça çıkış alanına bırakılır, sevkiyat alanı penceresi taşmadan açılır`, async ({ page, ac }, bilgi) => {
+      test.skip(bilgi.project.name !== (en === 1280 ? 'g1280' : 'g360'), 'pencere boyu testin kendisinde');
+      await page.setViewportSize({ width: en, height: boy });
+      if (buyuk) await yazi130(page);
+      await sahteTerminal(page, {}, { gelen: false, eksik: false, cikan: [{ ...parca, sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 20, ad: 'ORN Kaplama', fason: { isEmriId: 70, cikisAlani: true } } }] });
+      await page.route('**/api/stok/fason-adimlari/70/tasima', (r) => r.fulfill({ json: { isEmriId: 70, emirNo: 'ORN-UE-009908', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 3, alanlar: [{ konumId: 90, ad: 'ORN Sevk alanı' }],
+        kaynaklar: [39, 40].map((konumId) => ({ konumId, istasyonId: konumId - 29, ad: konumId === 40 ? 'ORN Torna' : 'ORN Freze', malzemeId: 905, statuId: 2, dallar: [], kalan: konumId === 40 ? 4 : 9, alinir: true })) } }));
+      const govdeler: unknown[] = [];
+      await page.route('**/api/stok/fason-adimlari/70/alana-tasi', (r) => { govdeler.push(r.request().postDataJSON()); return r.fulfill({ json: { teslimler: [] } }); });
+      await ac('/uretim-terminali');
+      await malzemeAc(page);
+      const bolum = page.getByRole('region', { name: 'Teslim et', exact: true }).filter({ visible: true });
+      await expect(bolum).toContainText('Sıradaki: OP 20 ORN Kaplama, fason. Parçayı istasyonun çıkış alanına koyun; depo alacak.');
+      const dugme = bolum.getByRole('button', { name: /^Sevkiyat alanına götür/ });
+      await dugme.scrollIntoViewIfNeeded();
+      const tasma = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(await tasma()).toBeLessThanOrEqual(0);
+      expect(await bozukDugmeler(page, '.tc-ay1-malzeme')).toEqual([]);
+      const ad = `fason-${String(en)}${buyuk ? '-130' : ''}`;
+      await page.screenshot({ path: bilgi.outputPath(`${ad}.png`) });
+      await dugme.click();
+      const pencere = page.getByRole('dialog', { name: /^Sevkiyat alanına götür/ });
+      await expect(pencere.getByLabel('Adet')).toHaveValue('4');
+      expect(await tasma()).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: bilgi.outputPath(`${ad}-pencere.png`) });
+      await pencere.getByRole('button', { name: 'Sevkiyat alanına götür' }).click();
+      await expect(pencere).toHaveCount(0);
+      expect(govdeler).toMatchObject([{ kaynakKonumId: 40, hedefKonumId: 90, adet: 4, gorulenKalan: 4 }]);
     });
   }
 

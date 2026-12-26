@@ -21,6 +21,7 @@ import { kodTuru, type KodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { aktifIstasyonlar, istasyonAdlari, istasyonGetir, istasyonKisiAtamalari, istasyondakiKisiler, istasyonlar as tumIstasyonlar, kisininIzinliIsMerkezleri, makineGetir, makineKisiAtamalari } from '../../istasyonlar/disari.ts';
+import { cikisAlaniCiziliMi } from '../../atolye/disari.ts';
 import { bildirimGonder, kararMetni } from '../../bildirim/disari.ts';
 import { basladigiGunTakvimi } from '../../vardiya/disari.ts';
 import { kisiAdlari, kisiAdSirasi } from '../../kisiler/disari.ts';
@@ -1399,7 +1400,18 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
     const s = hammaddeninSonrakiYeri(rota, ist.id, new Set(girdiler.filter((g) => g.malzemeler.includes(x.malzemeId)).map((g) => g.opNo)));
     Object.assign(x, sonrakiAlanlari(kolunSonrakiYeri(s, rota, birlesmeler.get(x.uretimEmriId!) ?? null, ist.id), adlar));
   }
+  await fasonBilgisiEkle(db, ist.id, cevap.satirlar, bellek);
   return { cevap, sonuclar, islenmemisler, konumId };
+}
+// 5031: fasona gidecek satır, sevkiyat alanına taşımanın yazılacağı adımı ve parçanın nerede bekleyeceğini de söyler.
+async function fasonBilgisiEkle(db: Db, istasyonId: number, satirlar: IstasyonSepetiSatiri[], bellek: SepetBellegi): Promise<void> {
+  const gidecek = satirlar.filter((x) => x.sonrakiYok === 'fason' && x.sonrakiAdim);
+  if (gidecek.length === 0) return;
+  const cikisAlani = await cikisAlaniCiziliMi(db, istasyonId);
+  for (const x of gidecek) {
+    const adim = bellek.adimlar.get(x.uretimEmriId!)?.adimlar.find((a) => a.opNo === x.sonrakiAdim!.opNo);
+    if (adim) x.sonrakiAdim = { ...x.sonrakiAdim!, fason: { isEmriId: adim.id, cikisAlani } };
+  }
 }
 async function istasyonEmirleri(db: Db, istasyonId: number, bellek?: SepetBellegi): Promise<{ id: number; emirNo: string }[]> {
   if (bellek && bellek.dilim === null) bellek.dilim = emirDilimi(db, 'acik');
