@@ -162,6 +162,23 @@ export function planlanacakIsEmirleriGetir(db: Db, taslakDahil: boolean): Promis
   );
 }
 
+// 5217: bitmemiş fason ya da dış kontrol adımı olan, plana giren emirler (planlanacakIsEmirleriGetir ile aynı emir koşulu); iç işi kalmamış
+// emir de gelir.
+export type DisIsliEmir = Pick<PlanEmriBilgisi, 'id' | 'emirNo' | 'adet' | 'teslim' | 'oncelik' | 'siparisSatiriId'> & { malzemeNo: number; kaynakRotaRevizyonId: number };
+export function disIsliEmirler(db: Db, taslakDahil: boolean): Promise<DisIsliEmir[]> {
+  return db.sorgu(
+    `SELECT e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.adet, ${TARIH('e.teslim')} AS teslim, e.oncelik,
+            e.kaynak_rota_revizyonu_id AS "kaynakRotaRevizyonId", e.siparis_satiri_id AS "siparisSatiriId"
+       FROM uretim_emri e
+      WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.malzeme_no IS NOT NULL AND e.kaynak_rota_revizyonu_id IS NOT NULL
+        AND (e.durum IN ('planli', 'basladi') OR ($1 AND e.durum = 'taslak'))
+        AND EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum NOT IN ('tamam', 'iptal')
+                       AND (i.fason_firma_id IS NOT NULL OR i.fason_firmasiz OR i.kontrol_disi))
+      ORDER BY e.id`,
+    [taslakDahil],
+  );
+}
+
 export interface IsEmriYazisi {
   sira: number;
   opNo: number;

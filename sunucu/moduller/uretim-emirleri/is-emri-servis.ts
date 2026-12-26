@@ -47,6 +47,7 @@ import {
   fasonGidisAni,
   adimEksigi, adimKalani, adimTuketimi, raftakiHatali, hedefiSifirlayanOp, GIREN_BILINMIYOR, girenAsimi, girenSiniri, reworkAdimiIhlali, reworkTermini, adimArdillari, adimOnculleri, fasonSirasindaMi, fasonGidisAcikMi, siradakiFasonEngeli, fasonaGidenAltinaIhlali, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali, birlesmeKaymasi,
   SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, TESLIM_TERMINSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, FASON_DEGIL, firmaBekleniyorMetni, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, kismiFasonBirlesmesi, KISMI_FASON_ZATEN, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARETSIZ, GIDIS_FIRMASI_ISARET_YETKISI, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, kontrolAdimiMi, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni, fasonAcigi,
+  bittiMi, disDonus, disZincir, disZincirIzi, sondakiDisAdimlar, type DisZincirAdimi,
 } from './kurallar.ts';
 import { stokZinciri } from './stok-zinciri-kurallar.ts';
 import { kolAdimlariDegistiBildir, emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirBolunduBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
@@ -852,12 +853,12 @@ const baglilar = (emirler: readonly UstEmirSatiri[], olan: ReadonlySet<number>):
   [...new Set(emirler.flatMap((e) => [e.ustEmirId, e.birlestigiEmirId]).filter((id): id is number => id !== null && !olan.has(id)))];
 
 // 5222: tamamı firmaya gitmiş, bitmemiş fason adımların gidiş anı (isEmriId -> an). Firmada iş yoksa sorgu yapılmaz.
-async function tamGidisler(db: Db, emirler: readonly UstEmirSatiri[], isEmirleri: readonly IsEmriSatiri[]): Promise<Map<number, string>> {
+async function tamGidisler(db: Db, adimAdedi: ReadonlyMap<number, ReadonlyMap<number, number>> | readonly UstEmirSatiri[], isEmirleri: readonly IsEmriSatiri[]): Promise<Map<number, string>> {
   const giden = isEmirleri.filter((i) => fasonMu(i) && i.durum !== 'tamam' && i.baslama !== null);
   if (giden.length === 0) return new Map();
   const emirIdleri = new Set(giden.map((i) => i.uretimEmriId));
   const butun = isEmirleri.filter((i) => emirIdleri.has(i.uretimEmriId));
-  const hedefler = await emirlerinAdimAdetleri(db, new Map(emirler.filter((e) => emirIdleri.has(e.id)).map((e) => [e.id, e.adet])), butun);
+  const hedefler = Array.isArray(adimAdedi) ? await emirlerinAdimAdetleri(db, new Map((adimAdedi as readonly UstEmirSatiri[]).filter((e) => emirIdleri.has(e.id)).map((e) => [e.id, e.adet])), butun) : adimAdedi as ReadonlyMap<number, ReadonlyMap<number, number>>;
   const hareketler = grupla(await s.fasonHareketleriGetir(db, giden.map((i) => i.id)), (h) => h.isEmriId);
   return new Map(giden.flatMap((i) => {
     const an = fasonGidisAni(butun.filter((x) => x.uretimEmriId === i.uretimEmriId), i, hareketler.get(i.id) ?? [], hedefler.get(i.uretimEmriId)?.get(i.sira) ?? 0);
@@ -3450,6 +3451,78 @@ async function islenenParcalar(db: Db, isEmriIdleri: readonly number[]): Promise
   }));
 }
 
+async function fasonTahminleri(
+  butun: readonly IsEmriSatiri[], emirler: ReadonlyMap<number, { malzemeNo: number | null; adet: number }>, adimAdedi: ReadonlyMap<number, ReadonlyMap<number, number>>, fasonTahmini: FasonTahmini,
+): Promise<Map<string, number | null>> {
+  const sorulacak = butun.filter((x) => x.fasonFirmaId !== null && x.terminGun === null && x.durum !== 'tamam' && emirler.get(x.uretimEmriId)?.malzemeNo != null);
+  const cevap = sorulacak.length === 0 ? [] : await fasonTahmini(sorulacak.map((x) => ({
+    malzemeNo: emirler.get(x.uretimEmriId)!.malzemeNo!, operasyonTipiId: x.operasyonTipiId, firmaId: x.fasonFirmaId!,
+    adet: adimAdedi.get(x.uretimEmriId)?.get(x.sira) ?? emirler.get(x.uretimEmriId)!.adet,
+  })));
+  return new Map(sorulacak.map((x, n) => [`${x.uretimEmriId}|${x.sira}`, cevap[n] ?? null]));
+}
+
+// 3257 a: siparişteki teslim günü, malzeme gelişiyle aynı biçimde o günün sabahı 08:00 (tesis saati) dönüş sayılır.
+async function fasonSiparisGelisleri(butun: readonly IsEmriSatiri[], fasonSiparisTermini: FasonSiparisTermini): Promise<Map<number, number>> {
+  const acik = butun.filter((x) => x.durum !== 'tamam').map((x) => x.id);
+  if (acik.length === 0) return new Map();
+  const adimlar = new Map(butun.map((x) => [x.id, x]));
+  // 3708: kaynağında muayene ve kontrolsüz seçimde sonraki adım fasonsa parça TMI'ye dönmez; dönüş payı eklenmez.
+  const sonrakiFason = (x: { uretimEmriId: number; sira: number }): boolean => {
+    const sonraki = butun.filter((y) => y.uretimEmriId === x.uretimEmriId && y.sira > x.sira && y.tur === 'rota').sort((a, b) => a.sira - b.sira)[0];
+    return sonraki !== undefined && fasonMu(sonraki);
+  };
+  return new Map([...await fasonSiparisTermini(acik)].map(([id, gun]) => {
+    const adim = adimlar.get(id);
+    return [id, tesisGunBasi(gun) + (adim === undefined ? FASON_DONUS_SAATI_MS : fasonDonusPayiMs(adim.kontrolTuru, sonrakiFason(adim), FASON_DONUS_SAATI_MS))];
+  }));
+}
+
+// 5217: emrin sonundaki fason ve dış kontrol adımları; canlı plan emrin bitişini bunların dönüşüyle bilir. İç işi kalmamış emir de gelir.
+export interface EmirSonu extends Pick<s.DisIsliEmir, 'emirNo' | 'malzemeNo' | 'adet' | 'teslim' | 'oncelik' | 'kaynakRotaRevizyonId' | 'siparisSatiriId'> {
+  uretimEmriId: number; isEmriId: number; opNo: number;
+  // Zincirin beklediği, plana giren açık işler.
+  oncullerIdleri: number[];
+  // Emrin bitmiş adımları.
+  bitenIdleri: number[];
+  // Zincirin en az bir adımının parçası firmada.
+  zincirdeGiden: boolean;
+  // Zincirin dış adımları, son adım başta.
+  zincirIdleri: number[];
+  izi: string;
+  adimlar: readonly (DisZincirAdimi & { opNo: number })[];
+}
+export async function emirSonlari(
+  db: Db, secenek: { taslakDahil?: boolean; fasonTahmini?: FasonTahmini; fasonSiparisTermini?: FasonSiparisTermini } = {},
+): Promise<EmirSonu[]> {
+  const emirler = new Map((await s.disIsliEmirler(db, secenek.taslakDahil ?? false)).map((e) => [e.id, e]));
+  if (emirler.size === 0) return [];
+  const hepsi = grupla(await s.isEmirleriGetir(db, [...emirler.keys()]), (i) => i.uretimEmriId);
+  const bos = { gidis: null, siparisGelisi: null, tahminGun: null };
+  const sonlu = new Set([...hepsi].flatMap(([id, l]) => (sondakiDisAdimlar(l.map((x) => ({ ...x, ...bos }))).length > 0 ? [id] : [])));
+  if (sonlu.size === 0) return [];
+  const butun = [...hepsi].flatMap(([id, l]) => (sonlu.has(id) ? l : [])), kalan = [...sonlu].map((id) => emirler.get(id)!);
+  const adimAdedi = await emirlerinAdimAdetleri(db, new Map(kalan.map((e) => [e.id, e.adet])), butun);
+  const tahminler = secenek.fasonTahmini ? await fasonTahminleri(butun, emirler, adimAdedi, secenek.fasonTahmini) : new Map<string, number | null>();
+  const gelisler = secenek.fasonSiparisTermini ? await fasonSiparisGelisleri(butun, secenek.fasonSiparisTermini) : new Map<number, number>();
+  const gidisler = await tamGidisler(db, adimAdedi, butun);
+  return kalan.flatMap((e) => {
+    const adimlar = hepsi.get(e.id)!.map((x) => {
+      const gidis = gidisler.get(x.id);
+      return { ...x, gidis: gidis === undefined ? null : Date.parse(gidis), siparisGelisi: gelisler.get(x.id) ?? null, tahminGun: tahminler.get(`${e.id}|${x.sira}`) ?? null };
+    });
+    // Bütün parçası hurda olan emrin dışarıda bekleyeni yoktur.
+    return sondakiDisAdimlar(adimlar).filter((son) => (adimAdedi.get(e.id)?.get(son.sira) ?? e.adet) > 0).map((son): EmirSonu => ({
+      uretimEmriId: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, adet: e.adet, teslim: e.teslim, oncelik: e.oncelik, kaynakRotaRevizyonId: e.kaynakRotaRevizyonId,
+      siparisSatiriId: e.siparisSatiriId, isEmriId: son.id, opNo: son.opNo, oncullerIdleri: disZincir(adimlar, son).onculler.map((x) => x.id), bitenIdleri: adimlar.filter(bittiMi).map((x) => x.id), zincirIdleri: disZincir(adimlar, son).zincir.map((x) => x.id),
+      zincirdeGiden: disZincir(adimlar, son).zincir.some((x) => x.gidis !== null), izi: disZincirIzi(adimlar, son), adimlar,
+    }));
+  });
+}
+// Kayıtsız dönüş: gün sayısından (disDonus). bitisi: plana giren işin plandaki bitişi (ms).
+export const emirSonuDonusu = (x: Pick<EmirSonu, 'adimlar' | 'isEmriId'>, bitisi: (isEmriId: number) => number | null, simdi: number, varsayilanGun?: number) =>
+  disDonus(x.adimlar, x.adimlar.find((y) => y.id === x.isEmriId)!, bitisi, simdi, varsayilanGun);
+
 async function acikAdimlar<R extends number | null>(
   db: Db, taslakDahil: boolean, revizyonUyar: (r: number | null) => r is R, fasonTahmini?: FasonTahmini, fasonSiparisTermini?: FasonSiparisTermini, fasonGun?: number,
 ): Promise<(Omit<PlanIsEmri, 'kaynakRotaRevizyonId'> & { kaynakRotaRevizyonId: R })[]> {
@@ -3462,33 +3535,8 @@ async function acikAdimlar<R extends number | null>(
   const adetler = new Map(satirlar.map((i) => [i.emir.id, i.emir.adet]));
   const adimAdedi = await emirlerinAdimAdetleri(db, adetler, butun);
   // Termini olmayan bitmemiş fason adımlar tek çağrıda sorulur; anahtar emir ve sıra.
-  const tahminler = new Map<string, number | null>();
-  if (fasonTahmini) {
-    const malzeme = new Map(satirlar.map((i) => [i.emir.id, i.emir.malzemeNo]));
-    const sorulacak = butun.filter((x) => x.fasonFirmaId !== null && x.terminGun === null && x.durum !== 'tamam' && malzeme.get(x.uretimEmriId) != null);
-    const cevap = sorulacak.length === 0 ? [] : await fasonTahmini(sorulacak.map((x) => ({
-      malzemeNo: malzeme.get(x.uretimEmriId)!, operasyonTipiId: x.operasyonTipiId, firmaId: x.fasonFirmaId!,
-      adet: adimAdedi.get(x.uretimEmriId)?.get(x.sira) ?? adetler.get(x.uretimEmriId)!,
-    })));
-    sorulacak.forEach((x, n) => tahminler.set(`${x.uretimEmriId}|${x.sira}`, cevap[n] ?? null));
-  }
-  // 3257 a: siparişteki teslim günü, malzeme gelişiyle aynı biçimde o günün sabahı 08:00 (tesis saati) dönüş sayılır.
-  const siparisGelisleri = new Map<number, number>();
-  if (fasonSiparisTermini) {
-    const acik = butun.filter((x) => x.durum !== 'tamam').map((x) => x.id);
-    const adimlar = new Map(butun.map((x) => [x.id, x]));
-    // 3708: kaynağında muayene ve kontrolsüz seçimde sonraki adım fasonsa parça TMI'ye dönmez; dönüş payı eklenmez.
-    const sonrakiFason = (x: { uretimEmriId: number; sira: number }): boolean => {
-      const sonraki = butun.filter((y) => y.uretimEmriId === x.uretimEmriId && y.sira > x.sira && y.tur === 'rota').sort((a, b) => a.sira - b.sira)[0];
-      return sonraki !== undefined && fasonMu(sonraki);
-    };
-    if (acik.length > 0) {
-      for (const [id, gun] of await fasonSiparisTermini(acik)) {
-        const adim = adimlar.get(id);
-        siparisGelisleri.set(id, tesisGunBasi(gun) + (adim === undefined ? FASON_DONUS_SAATI_MS : fasonDonusPayiMs(adim.kontrolTuru, sonrakiFason(adim), FASON_DONUS_SAATI_MS)));
-      }
-    }
-  }
+  const tahminler = fasonTahmini ? await fasonTahminleri(butun, new Map(satirlar.map((i) => [i.emir.id, i.emir])), adimAdedi, fasonTahmini) : new Map<string, number | null>();
+  const siparisGelisleri = fasonSiparisTermini ? await fasonSiparisGelisleri(butun, fasonSiparisTermini) : new Map<number, number>();
   const simdi = Date.now();
   const calisanlar = satirlar.filter((i) => i.durum === 'calisiyor').map((i) => i.id);
   const islenen = await s.islenenAdetleriGetir(db, calisanlar);

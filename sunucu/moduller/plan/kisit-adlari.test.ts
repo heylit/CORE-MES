@@ -27,4 +27,18 @@ describe('plan anahtar adları (gerçek PostgreSQL)', () => {
       ['plan_senaryo_yerlesimi', 'plan_senaryo_yerlesimi_tekil', 'PRIMARY KEY (senaryo_id, is_emri_id)'],
     ]);
   });
+
+  test('5217: fason dönüşü çıkıştan önce olamaz, izi boş olamaz, işe bağlıdır; geçerli satır girer', async () => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
+    const { sahip } = ortam;
+    const satirlar = await sahip.sorgu<{ ad: string }>(
+      `SELECT conname AS ad FROM pg_constraint WHERE conrelid = ANY (ARRAY['plan_fason_donusu', 'plan_senaryo_fason_donusu']::regclass[]) AND contype IN ('p', 'f', 'c') ORDER BY 1`);
+    assert.deepEqual(satirlar.map((x) => x.ad), ['plan_fason_donusu_is_emri', 'plan_fason_donusu_izi_dolu', 'plan_fason_donusu_sirasi', 'plan_fason_donusu_tekil',
+      'plan_senaryo_fason_donusu_is_emri', 'plan_senaryo_fason_donusu_izi_dolu', 'plan_senaryo_fason_donusu_senaryo', 'plan_senaryo_fason_donusu_sirasi', 'plan_senaryo_fason_donusu_tekil']);
+    const yaz = (izi: string, donus: string) => sahip.sorgu("INSERT INTO plan_fason_donusu (is_emri_id, onculler, izi, cikis, donus) VALUES (1, '{}', $1, '2030-01-02', $2)", [izi, donus]);
+    await assert.rejects(yaz('a', '2030-01-01'), /plan_fason_donusu_sirasi/);
+    await assert.rejects(yaz(' ', '2030-01-03'), /plan_fason_donusu_izi_dolu/);
+    // Olmayan iş emrine satır yalnız yabancı anahtara takılır: satırın kendisi geçerlidir.
+    await assert.rejects(yaz('a', '2030-01-02'), /plan_fason_donusu_is_emri/);
+  });
 });

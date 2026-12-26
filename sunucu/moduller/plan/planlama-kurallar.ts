@@ -325,11 +325,11 @@ export const saatiDegisenler = (
 // 5184: canlıya alma planı sunucuda yeniden dizer. Yazılacak saati Kokpit'tekinden bir dilimden çok ayrılan işler ve gecikme hükmü bu yüzden
 // değişen emirler planlamacıya söylenir. Sahada süren iş sayımından yeniden hesaplanır, itilen iş ayrıca söylenir; ikisi iş listesine girmez.
 // Hüküm iki yanda aynı kuralla, emrin iki yerde de yeri olan işlerinin son bitişinden okunur; biri yazılamayan emrin hükmü yoktur.
-// fasonDonusu: fason adım canlıya yazılmaz; emir onunla bitiyorsa dönüş, son yazılan işin kayması kadar kayar.
+// fasonDonusu: fason adım canlıya yazılmaz; emir onunla bitiyorsa Kokpit'teki ve canlının sayacağı dönüş (5217).
 type Saatler = { baslangic: number; bitis: number };
 export function canliSaatFarki(
   isler: readonly CalismaIsi[], yazilan: ReadonlyMap<string, Saatler>, baslangic: string, atlanan: ReadonlySet<string>,
-  emirler: ReadonlyMap<string, { emirNo: string; opNo: number; termin: string | null; terminSonu: number | null }>, fasonDonusu: ReadonlyMap<string, number> = new Map(),
+  emirler: ReadonlyMap<string, { emirNo: string; opNo: number; termin: string | null; terminSonu: number | null }>, fasonDonusu: ReadonlyMap<string, { kokpit: number; canli: number | null }> = new Map(),
 ): NonNullable<CanliyaAlOnizlemesiCevabi['saatFarki']> {
   const kokpit = new Map<string, Saatler & { k: string }>();
   for (const i of isler) {
@@ -352,8 +352,9 @@ export function canliSaatFarki(
     son.set(e.emirNo, { termin: e.termin, terminSonu: e.terminSonu, kokpit: Math.max(o?.kokpit ?? -Infinity, a.bitis), canli: Math.max(o?.canli ?? -Infinity, c.bitis) });
   }
   for (const [emirNo, x] of son) {
-    const donus = Math.max(0, (fasonDonusu.get(emirNo) ?? -Infinity) - x.kokpit);
-    son.set(emirNo, { ...x, kokpit: x.kokpit + donus, canli: x.canli + donus });
+    const d = fasonDonusu.get(emirNo);
+    if (d?.canli === null) eksik.add(emirNo);
+    else if (d !== undefined) son.set(emirNo, { ...x, kokpit: Math.max(x.kokpit, d.kokpit), canli: Math.max(x.canli, d.canli) });
   }
   // Bir dakikalık yuvarlama hükmü değiştirmez.
   const gec = (bitis: number, sinir: number) => bitis > sinir + 60_000;
