@@ -150,6 +150,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {any} [montaj]
     @property {any} [kol]
     @property {any} [kolDisi]
+    @property {Record<string, number>} [matOran]
     @property {any} [ekOncul]
     @property {any} [yHedef]
     @property {any} [tmUyari]
@@ -485,6 +486,9 @@ function bagEkle(c,a0,p0){const B=c.bekleme||{},P=c.bolunen||{};
   for(const a of P[a0]||[a0])for(const p of onculler){const o=c.byId[a];
     if(!o||!c.byId[p]||a===p||o.pr.some(([q])=>q===p))continue;
     o.pr.push([p,'b']);if(c.succ)(c.succ[p]=c.succ[p]||[]).push([a,'b']);}}
+/* 5195: satırın birim ihtiyacından işe henüz verilmemiş olan (st.matOran: "sipariş.adım|kod" -> 0-1; girdi.js tmiBitenler). Kaydı olmayan satır bütündür. */
+/** @param {any} st @param {string} sid @param {any} r */
+function matBirim(st,sid,r){const o=st.matOran&&r.adim!=null?st.matOran[sid+'.'+r.adim+'|'+r.kod]:null;return (+r.miktar||0)*(o==null?1:o);}
 /** @param {MotorDurumu} [st] @param {any} [jobs] */
 function matAlloc(st,jobs){
   // etkin geliş = söz tarihi + tedarikçinin ortalama gecikmesi + giriş muayenesi (+ olay gecikmesi, risk sapması)
@@ -503,13 +507,15 @@ function matAlloc(st,jobs){
   for(const j of order){let ready=st.now;const det=[],op={};
     const kok=(j.ops||[]).filter(o=>!o.pr.length&&!o.matYok).map(o=>o.id);
     for(const r of j.malzeme||[]){const ad=r.adim!=null?j.id+'.'+r.adim:null;if(ad&&(bitti[ad]||kolDisi[ad]===2))continue;
+      /* 5195: işe verilmiş malzeme beklenmez, başka işin malzemesini de azaltmaz; hepsi verilmişse satır yoktur. Bedel (fiyat) işin bütün malzemesinindir */
+      const birim=matBirim(st,j.id,r);if(!birim&&+r.miktar)continue;
       /* 3734: bölünmüş adımın payları (pay sırasıyla) satırın malzemesini sırayla paylaşır (payHazir) */
       const paylar=ad?(j.ops||[]).filter(o=>o.id===ad||o.asil===ad).sort((a,b)=>(a.parca||1)-(b.parca||1)):[];
       const ops=ad?paylar.map(o=>o.id):kok;
-      const need=(+r.miktar||0)*j.adet,s=sup[r.kod]||[];let rem=need,t=-1e9;const use=[],parti=[];
+      const need=birim*j.adet,s=sup[r.kod]||[];let rem=need,t=-1e9;const use=[],parti=[];
       for(const x of s){if(rem<=1e-9)break;if(x.kalan<=1e-9)continue;const q=Math.min(x.kalan,rem);x.kalan-=q;rem-=q;use.push({k:x.k,i:x.i,q});parti.push({q,t:x.t,x});t=Math.max(t,x.t);}
       const eksikQ=rem>1e-9?rem:0;const tt=eksikQ?null:Math.max(t,st.now);
-      const ph=paylar.length>1?payHazir(paylar.map(o=>(+r.miktar||0)*o.adet),parti,need,st.now):null;
+      const ph=paylar.length>1?payHazir(paylar.map(o=>birim*o.adet),parti,need,st.now):null;
       parti.forEach((u,k)=>{if(u.x.k==='sa')u.x.jobs.push({j:j.id,q:u.q,kod:r.kod,ops:ph?ops.filter((_,n)=>ph.parti[n].includes(k)):ops});});
       const kaynak=eksikQ?'eksik':tt<=st.now+1e-9&&!use.some(u=>u.k==='sa'&&po[u.i].tb)?'stok':'satın alma';
       det.push({kod:r.kod,need,t:tt,kaynak,eksikQ,use,ad:mats[r.kod]?mats[r.kod].ad:r.kod,birim:mats[r.kod]?mats[r.kod].birim:'',adim:r.adim??null,ops});

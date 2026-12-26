@@ -31,6 +31,7 @@ import { ikincilEkiOku } from './girdi/ikincil.ts';
 import { takvimEki, takvimVardiyalari, type PlanDuzenleri } from './girdi/duzenler.ts';
 import { kaynakDilimiOku } from './girdi/kaynaklar.ts';
 import { kapasitedenIzinler, type KaynakDilimiOkumasi } from './girdi/kaynaklar-kurallar.ts';
+import { motorMalzemeKalani } from './malzeme-kalani.ts';
 import { hedefMotorAyari } from './motor-ayari.ts';
 import { brutAlanlariniCikar, calismayaMotorAyari, mesaiSaatiniCikar, saklanmayanAlanlariCikar, saklanmayanKayitDegeri, type MotorOlcegi } from './motor-ayari-kurallar.ts';
 import { sureOgrenmesi } from './ogrenme.ts';
@@ -367,11 +368,13 @@ async function kaynakOkuKur(db: Db, kullanici: Kullanici): Promise<KaynakOkumasi
     : acik.some((i) => (i.tur ?? 'rota') !== 'rota')
       ? (await acikEkAdimlar(db, kullanici)).map(({ kaynak, yazilir: _, ...e }) => ({ ...e, m: String(kaynak.id), onculler: e.onculler.map((a) => esle.get(a) ?? a), ardillar: e.ardillar.map((a) => esle.get(a) ?? a) }))
       : [];
+  const malzemeKalan = await motorMalzemeKalani(db, (d.emirler?.orders ?? []).filter((e) => e.status !== 'tamam' && e.status !== 'iptal').map((e) => e.kayitNo));
   // 1329: fiyat alanı birleştirmede hep bulunur (malzemeyi okuyamayanda null): girdi.betik önceki kayıttaki fiyatı taşımaz.
   return {
     // Ekrana giden okuma (planlamaKaynagi) emrin numarasını korur; yalnız motora giden kopya rotanın numarasına çevrilir.
     durum: { ...d, ...(d.adimAdetleri == null ? {} : { adimAdetleri: adimAdetleriMotora(d.adimAdetleri, esle) }),
-      ...(d.calisanAdimlar == null ? {} : { calisanAdimlar: d.calisanAdimlar.map((c) => ({ ...c, anahtar: esle.get(c.anahtar) ?? c.anahtar })) }) },
+      ...(d.calisanAdimlar == null ? {} : { calisanAdimlar: d.calisanAdimlar.map((c) => ({ ...c, anahtar: esle.get(c.anahtar) ?? c.anahtar })) }),
+      ...(d.emirler == null ? {} : { emirler: { ...d.emirler, malzemeKalan } }) },
     ek: { takvim: null, makineNotu, kisiGorevi: gorev, insanliIstasyonlar, ekipUyeleri: ekipUyeleriEki, kapasite: await kapasite(db, kullanici), malzemeFiyatlari: null, ...sa, siparisBedelleri: await siparisBedelleri(db, kullanici), siparisBedeliGizli: !yetkiliMi(kullanici, KAYNAK_OKUMA.emir) || !yetkiliMi(kullanici, SIPARIS_FIYATI_OKUMA), bakimlar, planliDuruslar, planliDurusSonu, ikincil, numuneAdetleri, ekAdimlar },
   };
 }
