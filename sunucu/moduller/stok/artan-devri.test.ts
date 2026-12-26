@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { artanOrtami } from './artan-ortak.test.ts';
 import { stokDurumlari } from './kapanis.ts';
 import { kopmaAraParcaCikar, kopmaAraParcalari } from './servis/smartes-kopma.ts';
-import { emrinStatuNeti } from './sorgular.ts';
+import { emrinStatuNeti, lotSatiriHareketleri } from './sorgular.ts';
 
 // 4985: bitmiş ya da iptal edilmiş işten artan işlenmiş parça yalnız Planlama onayıyla başka işe geçer; onay geri alınabilir.
 describe('stok: artan parçayı onayla başka işe verme (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
@@ -24,6 +24,9 @@ describe('stok: artan parçayı onayla başka işe verme (gerçek PostgreSQL)', 
     const { a, b, l1 } = await artanli({ nerede: 'freze' });
     const c = await olur(ver(a.id, b.id, 3, { konum: freze().konum, parti: l1 }));
     assert.deepEqual([c.eksiKalan, await artanlar(), await ayrilan(b.id)], [false, [], 3]);
+    // 5218: eksi kapanışının okuduğu satırda parça artık B'nindir.
+    const satir = await lotSatiriHareketleri(o().vt, { emirler: [a.id, b.id], konumId: freze().konum, malzemeId: yer.hm, statuId: statu.get(10)!, partiId: l1 });
+    assert.deepEqual([a, b].map((e) => satir.reduce((t, h) => (h.uretimEmriId === e.id ? t + Number(h.miktar) : t), 0)), [0, 3]);
     await almadanSay(b, 3);
     assert.deepEqual([await bakiye(freze().konum, null), await bakiye(freze().konum, l1), await ayrilan(b.id)], [0, 0, 0]);
     assert.deepEqual(await o().vt.sorgu("SELECT parti_id AS p, sum(miktar)::int AS m FROM stok_hareketi WHERE uretim_emri_id = $1 AND hedef_statu_id = (SELECT id FROM recete_rota_statu WHERE kaynak_adim = 'orn-ke-20') GROUP BY 1", [b.id]), [{ p: l1, m: 3 }]);

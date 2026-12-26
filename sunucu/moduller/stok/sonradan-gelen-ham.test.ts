@@ -5,6 +5,7 @@ import { emirSayim } from '../uretim-emirleri/disari.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 import { kararEksisiOrtami } from './karar-eksisi-ortak.test.ts';
 import { lotaDevret } from './servis/uretim-lotu.ts';
+import * as sorgular from './sorgular.ts';
 
 describe('stok: sayımdan sonra iş adına gelen hammadde (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
   const { yer, alindi, basla, bitir, emirAc, gonder, istek, kisi, makineEkle, o, say, statu, surumu, tx, yeniFreze } = kararEksisiOrtami('stok_sonradan_ham');
@@ -152,6 +153,15 @@ describe('stok: sayımdan sonra iş adına gelen hammadde (gerçek PostgreSQL)',
     await tx((db) => lotaDevret(db, y.id, { malzemeId: yer.hm, konumId: e.ist.konum, kaynakParti: kaynak, hedefParti: lot, miktar: '2', uretimEmriId: e.id, aciklama: 'ORN' }));
     await alindi(urun, 2);
     assert.deepEqual(await satirlar(e.ist.konum), []);
+  });
+  test('yoldaki parça yalnız serbestse serbest satırdan düşülür', async () => {
+    const e = await emirAc(8, { hamYeri: yer.depo });
+    await gelsin(e, 3);
+    const t = await gonder(e, 2, { statuId: null, kaynak: { istasyonId: e.ist.id }, hedef: { istasyonId: yer.depo.id } });
+    const satirda = async (): Promise<number> => (await sorgular.lotSatiriHareketleri(o().vt, { emirler: [e.id], konumId: e.ist.konum, malzemeId: yer.hm, statuId: null })).reduce((x, h) => x + Number(h.miktar), 0);
+    assert.equal(await satirda(), 1);
+    await o().sahip.sorgu("UPDATE stok_teslim SET kalite_durumu = 'sartli' WHERE id = $1", [t.id]);
+    assert.equal(await satirda(), 3);
   });
   test('ikinci teslimde de aynı kural: her ürün kendi eksisini kapatır', async () => {
     const e = await kur();

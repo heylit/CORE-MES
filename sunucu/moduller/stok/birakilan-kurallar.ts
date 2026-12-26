@@ -6,7 +6,7 @@
 export interface SatirHareketi { id: string | null; birim: number; miktar: bigint; geriAlma: boolean; geriAlinan: string | null; karsi: string | null }
 
 interface Pay { birim: number; miktar: bigint }
-interface Cikis { id: string | null; karsi: string | null; birim: number; ortak: bigint; paylar: Pay[] }
+interface Cikis { id: string | null; karsi: string | null; birim: number; ortak: bigint; paylar: { pay: Pay; miktar: bigint }[] }
 const enAzi = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 
 export function birimlerinBiraktigi(hareketler: readonly SatirHareketi[]): Map<number, bigint> {
@@ -19,11 +19,12 @@ export function birimlerinBiraktigi(hareketler: readonly SatirHareketi[]): Map<n
       if (m <= 0n) continue;
       p.miktar -= m;
       kalan -= m;
-      c.paylar.push({ birim: p.birim, miktar: m });
+      c.paylar.push({ pay: p, miktar: m });
     }
     return kalan;
   };
-  // Geri gelen, çıkışın alış sırasının tersiyle yerine döner: önce ortak stoktan alınan.
+  // Geri gelen, çıkışın alış sırasının tersiyle yerine döner: önce ortak stoktan alınan. Alındığı paya
+  // eklenir: sayılıp azaltılan parça, ailenin sırasındaki yerini korur.
   const geriVer = (c: Cikis, miktar: bigint): bigint => {
     const ortak = enAzi(c.ortak, miktar);
     c.ortak -= ortak;
@@ -31,7 +32,7 @@ export function birimlerinBiraktigi(hareketler: readonly SatirHareketi[]): Map<n
     while (kalan > 0n && c.paylar.length > 0) {
       const p = c.paylar.at(-1)!;
       const m = enAzi(p.miktar, kalan);
-      duran.unshift({ birim: p.birim, miktar: m });
+      p.pay.miktar += m;
       p.miktar -= m;
       kalan -= m;
       if (p.miktar === 0n) c.paylar.pop();
