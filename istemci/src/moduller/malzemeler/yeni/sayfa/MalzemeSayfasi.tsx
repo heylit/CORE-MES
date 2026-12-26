@@ -61,7 +61,7 @@ export function MalzemeSayfasi({ ortam, yetki, git }: EkranOzellikleri) {
   const b = useKuralBaglami({ ortam, kartlar, kisi, birim, yetki });
   const kart = kartlar.find((k) => k.kimlik === kimlik);
   const yonlendir = useNavigate();
-  const geri = { etiket: 'Malzeme Kataloğu', yap: () => { katalogaDonuluyor(); void yonlendir(YENI_KOK); } };
+  const geri = { etiket: 'Malzeme Kataloğu', yap: () => { void yonlendir(`${YENI_KOK}${katalogaDonuluyor()}`); } };
 
   if (kartlarSorgusu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (kartlarSorgusu.isError) return <DurumKutusu durum="hata" yenile={() => void kartlarSorgusu.refetch()} />;

@@ -9,6 +9,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { eskiGovdesi, NcFormu } from './NcFormu.tsx';
 import { OnRotaNc, ProgramDuzenle } from './OnRotaNc.tsx';
 import { NcSekmesi } from './NcSekmesi.tsx';
@@ -71,7 +72,7 @@ function Kutuphane({ onRotaSec }: { onRotaSec: (id: number) => void }) {
   const [yeni, yeniYaz] = useState(false);
   const [duzenlenen, duzenlenenYaz] = useState<number | null>(null);
   const sorgu = useQuery({ queryKey: anahtarlar.ncKutuphanesi(), queryFn: () => api.get<NcKutuphaneCevabi>('/proses/nc-programlari') });
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const [suzgec, suzgecYaz] = useState<Suzgec>('dogrulandi');
   const programlar = useMemo(() => sorgu.data?.programlar ?? [], [sorgu.data]);
   const satirlar = useMemo(() => {

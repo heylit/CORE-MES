@@ -4,6 +4,7 @@ import { NEDEN_KULLANIM_GUNU } from '#paylasilan/sozlesme/durus-nedenleri-sabitl
 import type {
   DurusNedeni, DurusNedenleriCevabi, HurdaNedeni, HurdaNedenleriCevabi, NedenKullanimiCevabi, NedenTasiGovdesi,
 } from '#paylasilan/sozlesme/durus-nedenleri.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { Dugme, DurumKutusu, Kart, Rozet, Simge, Tablo, type Sutun, type TabloAraci, type TabloSuzgeci, useBildirim } from '../../ortak/arayuz/index.ts';
 import { SIMGELER, type SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -92,7 +93,7 @@ const kucuk = (metin: string) => metin.toLocaleLowerCase('tr');
 
 // Liste küçüktür ve tamamı gelir; arama (kod ya da ad) ve durum süzgeci istemcide uygulanır.
 function useSuzulmus<N extends { kod: string; ad: string; aktif: boolean }>(nedenler: readonly N[] | undefined, aramaEtiketi: string) {
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [durum, durumYaz] = useState<DurumSuzgeci>('aktif');
   const aranan = kucuk(ara.trim());
   const satirlar = (nedenler ?? []).filter((n) =>

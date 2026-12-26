@@ -125,6 +125,16 @@ describe('Pencere: yazılan sorulmadan silinmez', () => {
     expect(soru()).toBeTruthy();
   });
 
+  it('sürüklenip bırakılan dosyayı bağlayan istek metni kaydedilmiş saymaz', async () => {
+    render(<Sonda kapat={vi.fn()} />);
+    yaz('Not', 'Fiyat ektedir');
+    fireEvent.focusOut(screen.getByLabelText('Not'));
+    fireEvent.drop(screen.getByLabelText('Dosya'), { dataTransfer: { files: [new File(['a'], 'orn.pdf')] } });
+    await act(async () => { await api.post('/orn/belge-bagla', {}); });
+    carpi();
+    expect(soru()).toBeTruthy();
+  });
+
   it('dosyayı bağlayan istek yalnız dosyanın kaydıdır; yükleme sürerken başka alana geçilse de metin sorulur, sonra Kaydet hepsini kaydeder', async () => {
     const kapat = vi.fn();
     render(<Sonda kapat={kapat} />);

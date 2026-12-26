@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { FirmaListesiCevabi, FirmaSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
@@ -20,13 +20,15 @@ export interface ListeSuzgeci { tur: string; aktif: string; ara: string; sayfa: 
 // Kart açılıp listeye dönülünce süzgeç yerinde kalır (prototipteki gibi): durum bir üstte, Firmalar'dadır.
 export const ILK_SUZGEC: ListeSuzgeci = { tur: 'musteri', aktif: 'true', ara: '', sayfa: 1, siralama: { alan: 'ad', yon: 'artan' } };
 
-export function FirmaListesi({ finans, yetki, ac, yeni, s, sYaz }: Pick<EkranOzellikleri, 'finans' | 'yetki'> & {
+export function FirmaListesi({ finans, yetki, ac, yeni, s, sYaz, arama, aramaYaz }: Pick<EkranOzellikleri, 'finans' | 'yetki'> & {
   ac: (id: number) => void;
   yeni: () => void;
   s: ListeSuzgeci;
   sYaz: Dispatch<SetStateAction<ListeSuzgeci>>;
+  // Kutudaki metin; `s.ara` yazma durunca ondan dolar ve sunucuya gider.
+  arama: string;
+  aramaYaz: (metin: string) => void;
 }) {
-  const [arama, aramaYaz] = useState(s.ara);
   useEffect(() => {
     const sayac = setTimeout(() => { if (arama.trim() !== s.ara) sYaz((o) => ({ ...o, ara: arama.trim(), sayfa: 1 })); }, 300);
     return () => clearTimeout(sayac);

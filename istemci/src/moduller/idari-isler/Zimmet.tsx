@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
 import type {
   Demirbas, DemirbasCevabi, DemirbasDurumu, DemirbasEkleGovdesi, DemirbaslarCevabi, DemirbasTuru, ElleDurum, IadeDurumu, KisiSecenekleriCevabi,
   Zimmet as ZimmetKaydi, ZimmetCevabi, ZimmetlerCevabi,
 } from '#paylasilan/sozlesme/idari-isler.ts';
 import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
   DEMIRBAS_DURUMLARI, DEMIRBAS_DURUMU, DEMIRBAS_TURLERI, DEMIRBAS_TURU, IADE_DURUMLARI, IADE_DURUMU, SINIR, bugunTarihi, tarihMetni, tlMetni, tutarGirdisi,
@@ -24,8 +24,7 @@ const kucuk = (m: string) => m.toLocaleLowerCase('tr-TR');
 export function Zimmet() {
   const yazar = useIslemVar('idari-isler.zimmet-yaz');
   // Personel ekranındaki pasife alma sorusu kişinin adıyla açar.
-  const [adres] = useSearchParams();
-  const [ara, araYaz] = useState(() => adres.get('ara') ?? '');
+  const [ara, araYaz] = useAdresAramasi();
   const [durum, durumYaz] = useState<DemirbasDurumu | null>(null);
   const [secili, seciliYaz] = useState<number | null>(null);
   const [form, formYaz] = useState<{ demirbas: Demirbas | null } | null>(null);

@@ -7,6 +7,7 @@ import { adSoyad, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { MOTOR_HAZIRLANIYOR } from '../motor.ts';
 import { KisiHucresi } from '../ortak/KisiHucresi.tsx';
+import { useAramaliSuzgec } from '../../../../ortak/veri/adres-aramasi.ts';
 import type { Izin, Personel } from '../tipler.ts';
 import { aktifPersonel, bakiye, isGunuMu, listeler, type IzinBakiyesi } from './hesap.ts';
 import { IzinFormu } from './IzinFormu.tsx';
@@ -25,7 +26,7 @@ export function Izinler(o: IkEkranOzellikleri) {
   const bugun = tesisGunu(Date.now());
   const l = listeler();
   const [sekme, sekmeYaz] = useState<IzinSekmesi>('talepler');
-  const [suzgec, suzgecYaz] = useState({ ara: '', durum: '', tur: '', yil: yilVeSonrasi(bugun.slice(0, 4)) });
+  const [suzgec, suzgecYaz] = useAramaliSuzgec({ ara: '', durum: '', tur: '', yil: yilVeSonrasi(bugun.slice(0, 4)) });
   const [ay, ayYaz] = useState(bugun.slice(0, 7));
   const [yeni, yeniYaz] = useState(false);
   const [duzenle, duzenleYaz] = useState<Izin | null>(null);

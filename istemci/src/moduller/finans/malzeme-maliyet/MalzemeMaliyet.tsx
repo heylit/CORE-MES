@@ -6,6 +6,7 @@ import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Tablo, 
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
+import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import { tutarGirdisi } from '../saatlik-maliyet/SaatlikMaliyet.tsx';
 import '../finans.css';
 import '../saatlik-maliyet/saatlik-maliyet.css';
@@ -47,7 +48,7 @@ export function MalzemeMaliyet() {
   });
   const [duzenlenen, setDuzenlenen] = useState<MalzemeMaliyetSatiri | null>(null);
   const [kaldirilan, setKaldirilan] = useState<MalzemeMaliyetSatiri | null>(null);
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const [tur, turYaz] = useState('');
   const [girilmemis, girilmemisYaz] = useState(false);
 

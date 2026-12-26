@@ -132,6 +132,16 @@ describe('3839 malzeme sayfası: sekmeler ve yetki', () => {
 });
 
 describe('3839 malzeme sayfası: kataloga dönüş', () => {
+  test('katalog araması adreste durur: adresle açılan katalog süzülü gelir, geri bağlantısı aynı adrese döner (5237)', async () => {
+    sunucuKur(OKUYAN);
+    yeniEkranAc('/malzemeler?ara=C45');
+    expect(((await screen.findByRole('searchbox', { name: 'Katalogda ara' })) as HTMLInputElement).value).toBe('C45');
+    fireEvent.click(await screen.findByText('HM-MET-C45-0001'));
+    await sayfa();
+    fireEvent.click(screen.getByRole('button', { name: 'Malzeme Kataloğu' }));
+    await waitFor(() => { expect([screen.getByTestId('adres').textContent, screen.getByTestId('arama').textContent]).toEqual(['/malzemeler', '?ara=C45']); });
+  });
+
   test('geri bağlantısı katalogu aynı aramayla açar; menüden gelen katalog temiz açılır', async () => {
     sunucuKur(OKUYAN);
     yeniEkranAc('/malzemeler');

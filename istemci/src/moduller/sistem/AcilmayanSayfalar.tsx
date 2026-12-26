@@ -3,6 +3,7 @@ import type { AcilmayanSayfa, AcilmayanSayfalarCevabi } from '#paylasilan/sozles
 import { yolKapaliMi } from '#paylasilan/sayfalar.ts';
 import { Bant, DurumKutusu, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useKapaliSayfalar } from '../../ortak/veri/kapali-sayfalar.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { useAcilmayanSayfalar } from './hiz-sorgusu.ts';
 import { sayiMetni } from './performans.ts';
 import './sistem-durumu.css';
@@ -32,7 +33,7 @@ function KayitSuresi({ kayit }: { kayit: NonNullable<AcilmayanSayfalarCevabi['ka
 
 function Liste({ v }: { v: AcilmayanSayfalarCevabi & { kayit: NonNullable<AcilmayanSayfalarCevabi['kayit']> } }) {
   const kapali = useKapaliSayfalar();
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [suzgec, suzgecYaz] = useState<Suzgec>('hepsi');
   const [sayfa, sayfaYaz] = useState(1);
   const aranan = ara.trim().toLocaleLowerCase('tr');

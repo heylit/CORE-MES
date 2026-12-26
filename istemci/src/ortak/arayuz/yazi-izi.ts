@@ -50,6 +50,8 @@ export function useYaziIzi(kutu: RefObject<HTMLElement | null>, acik: boolean, e
       if (alan.type === 'file') { basildi = sira; dosyaBekler = true; }
       bak();
     };
+    // Bırakılan dosya alana yazılmaz, `input` olayı gelmez.
+    const birakti = (o: DragEvent) => { if ((o.dataTransfer?.files.length ?? 0) > 0) { basildi = sira; dosyaBekler = true; } };
     const cikti = () => { basildi = sira; };
     const basti = (o: Event) => {
       cikti();
@@ -78,6 +80,7 @@ export function useYaziIzi(kutu: RefObject<HTMLElement | null>, acik: boolean, e
     el.addEventListener('focusin', odaklandi);
     el.addEventListener('focusout', cikti);
     el.addEventListener('input', yazdi, true);
+    el.addEventListener('drop', birakti, true);
     el.addEventListener('click', basti, true);
     el.addEventListener('submit', basti, true);
     el.addEventListener('keydown', tus, true);
@@ -86,6 +89,7 @@ export function useYaziIzi(kutu: RefObject<HTMLElement | null>, acik: boolean, e
       el.removeEventListener('focusin', odaklandi);
       el.removeEventListener('focusout', cikti);
       el.removeEventListener('input', yazdi, true);
+      el.removeEventListener('drop', birakti, true);
       el.removeEventListener('click', basti, true);
       el.removeEventListener('submit', basti, true);
       el.removeEventListener('keydown', tus, true);

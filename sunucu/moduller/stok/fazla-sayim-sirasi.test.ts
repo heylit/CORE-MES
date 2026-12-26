@@ -26,7 +26,8 @@ const BOLUMLER: readonly (readonly [ad: string, isler: typeof ISLER])[] = [
   ['düz, bölünmemiş', ISLER.filter(([[rota, , , p]]) => rota === 'düz' && p.length === 1)],
   ['düz, partili, OP 20', ISLER.filter(([[rota, op, , p]]) => rota === 'düz' && op === 20 && p.length > 1)],
   ['düz, partili, OP 30', ISLER.filter(([[rota, op, , p]]) => rota === 'düz' && op === 30 && p.length > 1)],
-  ['dallı', ISLER.filter(([[rota]]) => rota === 'dallı')],
+  ['dallı, bölünmemiş', ISLER.filter(([[rota, , , p]]) => rota === 'dallı' && p.length === 1)],
+  ['dallı, partili', ISLER.filter(([[rota, , , p]]) => rota === 'dallı' && p.length > 1)],
 ];
 for (const kanal of ['terminal', 'ret'] as const) for (const [no, [ad, isler]] of BOLUMLER.entries()) describe(`elle malzemeli işte sayım sırası, ${ad}, ${kanal} kanalı (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
   const { kanalSec, kur, dagit, verildi, uyarilar, sayimYaz, basla, say, hal } = hurdaAzaltmaOrtami(`stok_fazla_sayim_sirasi_${kanal}_${String(no)}`);
