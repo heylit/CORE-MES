@@ -35,7 +35,7 @@ const KILITLI = [['onayda', ILETI.onayli], ['siparis_verildi', ILETI.sipariste],
 
 // Kayıtla değişebilen ve sunucunun yazdığı alanlar. Koddaki listeden okunmaz: oraya yanlışlıkla eklenen alan burada düşer.
 const SERBEST = new Set(['terminGun', 'teslimSekli', 'odemeYontemi', 'notlar', 'kaynak', 'ilkToplam', 'revizyon']);
-const SATIRDA_SERBEST = new Set(['terminGun', 'alternatifSonucu']);
+const SATIRDA_SERBEST = new Set(['terminGun', 'alternatifSonucu', 'talepDegisimi']);
 
 // Değer alanın türünden türetilir: sözleşmeye eklenen alan burada yazılmadan denenir.
 function baskasi(v: unknown): unknown {

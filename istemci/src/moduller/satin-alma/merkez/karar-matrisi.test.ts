@@ -158,6 +158,10 @@ describe('teklif tablosundan seçim karar adımıyla aynı (4418 D9)', () => {
     expect(l.filter((x) => x.yontem !== 'GET')).toEqual([]);
     kalemiAta(r, K1, QB);
     expect(secimDurumu(r).neden).not.toContain('Fiyatı yenileyin');
+    // "Tümünü ver" eski fiyatlı kalemi atlar; verdiği kalem kişinin seçimidir, öneri değişince yerinde kalır.
+    k.kok.querySelector<HTMLButtonElement>(`.sa-kr-genis [data-act="kr-tek"][data-qid="${QA}"]`)!.click();
+    expect([seciliTeklif(r, K1), seciliTeklif(r, K2)]).toEqual([QB, QA]);
+    expect(taslak(r, evaluate(r)).oneri[K2]).toBeUndefined();
     k.kapat();
   });
 
