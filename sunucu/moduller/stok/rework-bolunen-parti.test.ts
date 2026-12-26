@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
+import { aileleriKarsilastir } from './gece-karsilastirma.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 
 // 5103: 9 parçanın hepsi hatalı ayrılıp rework'e gönderildi, iş rework ya da tekrar adımından bölündü. Partideki adımlar kopyadır; rework
@@ -32,6 +33,8 @@ describe('5103 rework adımından bölünen parti (gerçek PostgreSQL)', () => {
     assert.deepEqual(await stok(k.ham), {});
     assert.equal((await o().sahip.tek<{ m: number }>(
       'SELECT COALESCE(sum(miktar), 0)::float8 AS m FROM stok_bakiye WHERE malzeme_id = (SELECT malzeme_no FROM uretim_emri WHERE id = $1)', [k.id]))!.m, urun);
+    // 5202: gece karşılaştırması partinin kopya adımını da, elle eklenmiş adımı da kendi yolundan tanır.
+    assert.deepEqual((await o().vt.okumaTx(async (db) => aileleriKarsilastir(db, [k.id]))).map((x) => x.farklar), [[]]);
   };
 
   for (const elle of [null, '10', '45']) {
