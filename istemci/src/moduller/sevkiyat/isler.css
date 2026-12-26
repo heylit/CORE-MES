@@ -53,7 +53,7 @@
   .tc-si-sar { max-width: calc(var(--b-6) * 5); }
   .tc-si-durum { width: max-content; max-width: calc(var(--b-6) * 5 + var(--b-5)); }
 }
-@media (min-width: 1025px) and (max-width: 1400px) { .tc-si [data-baslik="İş"] .tc-si-sar { max-width: calc(var(--b-6) * 6); } }
+@media (min-width: 1025px) and (max-width: 1400px) { .tc-si [data-baslik="İş"] .tc-si-sar { max-width: calc(var(--b-6) * 5.5); } }
 .tc-si-durum .tc-si-tur { white-space: normal; overflow-wrap: anywhere; }
 [data-kip="kart"] .tc-si-durum { min-width: 0; max-width: 100%; }
 /* Ara genişlikte iş, durum ve işlem kaydırmadan yan yana sığar: durum alt satıra iner, öteki işlemler ana düğmenin altına geçer. */

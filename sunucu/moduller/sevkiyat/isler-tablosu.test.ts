@@ -14,7 +14,7 @@ import type { HaritaKaynagi } from './servis.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import { izgaraKaynagi } from './test-agi.ts';
-import { soforluOnayla } from './sofor-ortak.test.ts';
+import { soforluOnayla, yoldaSonuc } from './sofor-ortak.test.ts';
 
 const BUGUN = '2026-12-09';
 const TUM = { baslangic: '2000-01-01', bitis: '2099-12-31' };
@@ -113,11 +113,11 @@ test('K2: depodan çıkan iş yüklüdür; götürülemezse yük araçta kalır,
   const yuklu = await bul('ORN götürülemeyen');
   assert.deepEqual([yuklu.durum, yuklu.aractaKaldi, yuklu.depo?.kisiAd], ['yuklendi', false, 'Deneme Yönetici']);
 
-  await tx((db) => servis.isDurumuDegistir(db, isId, { durum: 'yapilamadi', tarih: T, not: 'ORN kapalıydı' }, kisiId));
+  await tx((db) => yoldaSonuc(db, isId, { durum: 'yapilamadi', tarih: T, not: 'ORN kapalıydı' }, kisiId));
   const donen = await bul('ORN götürülemeyen', { baslangic: '2027-03-01', bitis: '2027-03-31' });
   assert.deepEqual([donen.durum, donen.aractaKaldi, donen.arac, donen.yapilamadi], ['yuklendi', true, null, { sayi: 1, not: 'ORN kapalıydı', aracAd: 'ORN Araç' }]);
 
-  await tx((db) => servis.isDurumuDegistir(db, isId, { durum: 'tamamlandi', tarih: '2026-12-16', not: null }, kisiId));
+  await tx((db) => yoldaSonuc(db, isId, { durum: 'tamamlandi', tarih: '2026-12-16', not: null }, kisiId));
   const biten = await bul('ORN götürülemeyen');
   assert.deepEqual([biten.durum, biten.aractaKaldi], ['tamamlandi', false]);
 });
@@ -128,7 +128,7 @@ test('K2: yapılamayan iş ertesi gün başka araca verilince yeni aracı ve gü
   const is = await kalemsizIs('ORN yeniden verilen', T);
   await planla(T, [{ isId: is.id, alis: false }]);
   await onayla(T);
-  await tx((db) => servis.isDurumuDegistir(db, is.id, { durum: 'yapilamadi', tarih: T, not: 'ORN kapalıydı' }, kisiId));
+  await tx((db) => yoldaSonuc(db, is.id, { durum: 'yapilamadi', tarih: T, not: 'ORN kapalıydı' }, kisiId));
   await tx((db) => aracaVer(db, { kisiId, yetkili: () => true }, ERTESI, { anahtarlar: [], isIdleri: [is.id], aracId: ikinci, amac: 'sure', surum: null }, haritasiz, BUGUN));
   const x = await bul('ORN yeniden verilen');
   assert.deepEqual([x.arac?.ad, x.is?.tarih, x.yapilamadi?.aracAd], ['ORN İkinci Araç', ERTESI, 'ORN Araç']);
@@ -141,7 +141,7 @@ test('K2: teslimi geri alınıp havuza dönen iş eski aracında görünmez', as
   const is = await kalemsizIs('ORN yeniden açılan', T);
   await planla(T, [{ isId: is.id, alis: false }]);
   await onayla(T);
-  await tx((db) => servis.isDurumuDegistir(db, is.id, { durum: 'tamamlandi', tarih: T, not: null }, kisiId));
+  await tx((db) => yoldaSonuc(db, is.id, { durum: 'tamamlandi', tarih: T, not: null }, kisiId));
   assert.equal((await bul('ORN yeniden açılan')).arac?.ad, 'ORN Araç');
   await tx((db) => servis.isDurumuDegistir(db, is.id, { durum: 'havuzda', tarih: T, not: null }, kisiId));
   const acilan = await bul('ORN yeniden açılan');
@@ -155,7 +155,7 @@ test('K2, K4: onaylanıp sonucu yazılmayan eski iş (yüklü kalemli, kalemsiz)
   await onayla(T);
   await ortam.sahip.sorgu("UPDATE sevkiyat_bekleyen SET depo_zamani = '2026-12-21T06:00:00Z', depo_kisi_id = $2 WHERE id = $1", [k, kisiId]);
   assert.deepEqual([(await bul('ORN sonucu yazılmayan', SONRA)).durum, (await bul('ORN sonucu yazılmayan kalemsiz', SONRA)).durum], ['yuklendi', 'onayli']);
-  for (const id of [isId, kalemsiz]) await tx((db) => servis.isDurumuDegistir(db, id, { durum: 'tamamlandi', tarih: T, not: null }, kisiId));
+  for (const id of [isId, kalemsiz]) await tx((db) => yoldaSonuc(db, id, { durum: 'tamamlandi', tarih: T, not: null }, kisiId));
   assert.equal((await oku(SONRA)).filter((x) => x.aciklama?.startsWith('ORN sonucu yazılmayan')).length, 0);
 });
 

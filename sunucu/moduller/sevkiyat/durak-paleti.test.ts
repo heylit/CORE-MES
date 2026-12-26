@@ -11,7 +11,7 @@ import type { HaritaKaynagi } from './servis.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import { izgaraKaynagi } from './test-agi.ts';
-import { soforluOnayla } from './sofor-ortak.test.ts';
+import { soforluOnayla, yoldaSonuc } from './sofor-ortak.test.ts';
 
 let ortam: TestVeritabani;
 let vt: Veritabani;
@@ -110,7 +110,7 @@ test('P9, F1, F3, F14: kalemi başka araca, sefere, havuza giden, iptal edilen y
   await planla([k1, [b(y), b(x)]]);
   assert.deepEqual(await yuk(), [2, 0, 2], 'yan yana gelince sayı geri gelir');
   await tx(async (db) => soforluOnayla(db, T, (await sorgu.planGetir(db, T))!.surum, kaynak));
-  await tx((db) => servis.isDurumuDegistir(db, x.id, { durum: 'yapilamadi', tarih: T, not: null }));
+  await tx((db) => yoldaSonuc(db, x.id, { durum: 'yapilamadi', tarih: T, not: null }));
   assert.equal((await oku(x))[0]!.durum, 'havuzda');
   const ertesi = `2026-11-${T.slice(8)}`;
   await tx(async (db) => servis.kaydet(db, ertesi, { amac: 'sure', surum: (await sorgu.planGetir(db, ertesi))?.surum ?? null, rotalar: [{ aracId: k1, kilitli: false, ogeler: [b(x)] }] }, haritasiz));
@@ -142,7 +142,7 @@ test('P11: eksik, fazla ya da başka duraktan iş, araçsız iş, eski sürüm, 
   await tx((db) => servis.isIptalEt(db, havuzda.id));
   await assert.rejects(yaz(2, havuzda), hata('BULUNAMADI'));
   await tx(async (db) => soforluOnayla(db, T, (await sorgu.planGetir(db, T))!.surum, kaynak));
-  await assert.rejects(yaz(2, x, y), hata('GECERSIZ', 'Plan onaylı'));
+  await assert.rejects(yaz(2, x, y), hata('GECERSIZ', 'Araç onaylı'));
 });
 
 test('P11: onayı kaldırılmış günde sonuçlanmış iş varsa durağın paleti yazılmaz', async () => {
@@ -233,7 +233,7 @@ test('P18: yükü bilinmeyen plan onaylanır ve kurallara uygun kalır; bilinen 
   p = await haritali();
   assert.match(p.rotalar.find((r) => r.aracId === k1)!.hesap!.uyarilar.join(' '), /en az 1\.200 \/ 1\.000 kg$/);
   p = await planla([k1, [b(x)]]);
-  assert.ok((await tx((db) => soforluOnayla(db, T, p.surum!, kaynak))).onaylandi);
+  assert.ok((await tx((db) => soforluOnayla(db, T, p.surum!, kaynak))).rotalar.find((r) => r.aracId === k1)!.onaylandi);
 });
 
 // İlk komut kilidini tutarken ikincisi beklemeye başlar; ilk biter, ikincinin sonucu döner.

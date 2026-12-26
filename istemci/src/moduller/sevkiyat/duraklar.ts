@@ -13,6 +13,12 @@ export function aracYukleri(veri: GunPlaniCevabi, isler: ReadonlyMap<number, Is>
   return veri.rotalar.filter((r) => r.ogeler.length > 0)
     .map((r) => ({ aracId: r.aracId, ad: veri.araclar.find((a) => a.id === r.aracId)?.ad ?? 'Araç', duraklar: duraklaraAyir(r.ogeler, isler) }));
 }
+// Yüklenecek araçlar: yalnız onaylılar. Götürülemeyen işin durağı geçmiştir, yükü bu araçta beklenmez.
+export function onayliYukler(veri: GunPlaniCevabi, isler: ReadonlyMap<number, Is>): AracYuku[] {
+  const kalmayan = new Set(veri.sonuclar.filter((s) => s.sonuc === 'yapilamadi').map((s) => `${String(s.aracId)}|${String(s.isId)}`));
+  return aracYukleri({ ...veri, rotalar: veri.rotalar.filter((r) => veri.onaylandi !== null || r.onaylandi !== null)
+    .map((r) => ({ ...r, ogeler: r.ogeler.filter((o) => !('isId' in o) || !kalmayan.has(`${String(r.aracId)}|${String(o.isId)}`)) })) }, isler);
+}
 
 // Durağa bir kez girilen palet sayısı kayıtlı planda bu iş için geçerli mi; kalemlerinden biri ayrılmışsa geçersizdir.
 export const durakPaletiGecerliMi = (is: Is, yukler: readonly AracYuku[]): boolean =>
