@@ -3,7 +3,7 @@
 // 899 px ve altında günler alt alta açılır kapanır; bugün açık gelir. Havuzdaki iş başka güne sürüklenir ya da kartın "Taşı" menüsüyle
 // taşınır (dokunmatikte ve klavyede menü).
 import { useMemo, useState, type DragEvent, type MouseEvent } from 'react';
-import type { HaftaDurumu, HaftaGunu, HaftaOgesi, HaftaPlani, KalemYonu } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { HaftaDurumu, HaftaGunu, HaftaOgesi, KalemYonu } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, DurumKutusu, Menu, Rozet, Simge, useBildirim, type MenuOgesi, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { bugun as bugunGetir, gunKaydir } from './bicim.ts';
@@ -124,13 +124,12 @@ export function HaftaPanosu({ gunuAc }: { gunuAc: (tarih: string) => void }) {
   };
   const gunMenusu: MenuOgesi[] = gunler.map((g, i) => ({
     anahtar: g.tarih, baslik: `${GUN_KISA[i] ?? ''} ${kisaTarih(g.tarih)}${g.tarih === bugun ? ' (bugün)' : ''}`, simge: 'calendar',
-    pasif: g.tarih < bugun || g.plan === 'onayli',
-    ...(g.tarih < bugun ? { pasifNedeni: 'Geçmiş gün' } : g.plan === 'onayli' ? { pasifNedeni: 'Plan onaylı' } : {}),
+    pasif: g.tarih < bugun,
+    ...(g.tarih < bugun ? { pasifNedeni: 'Geçmiş gün' } : {}),
     sec: () => { void guneAl(g, i); },
   }));
   const isTasi = useIsTasi();
   const [suruklenen, setSuruklenen] = useState<HaftaOgesi | null>(null);
-  const planOf = (tarih: string | null): HaftaPlani | null => gunler.find((g) => g.tarih === tarih)?.plan ?? null;
   const tasi = (o: HaftaOgesi, g: HaftaGunu) => {
     if (o.isId === null || o.gun === null || hedefPasifNedeni(o, g, bugun) !== null) return;
     const i = gunler.indexOf(g);
@@ -142,7 +141,7 @@ export function HaftaPanosu({ gunuAc }: { gunuAc: (tarih: string) => void }) {
       onError: (h) => bildir('hata', h instanceof IsBulunamadi ? h.message : hataIletisi(h, 'Taşınamadı')),
     });
   };
-  const tasima = (o: HaftaOgesi): Tasima | undefined => (!yetki.isYaz || !veri || !tasinabilirMi(o, planOf(o.gun))) ? undefined : {
+  const tasima = (o: HaftaOgesi): Tasima | undefined => (!yetki.isYaz || !veri || !tasinabilirMi(o)) ? undefined : {
     basla: () => setSuruklenen(o), bitir: () => setSuruklenen(null),
     ogeler: gunler.map((g, i) => {
       const neden = hedefPasifNedeni(o, g, bugun);

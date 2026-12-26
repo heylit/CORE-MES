@@ -73,10 +73,10 @@ describe('terminalde yükleme (3389 a)', () => {
     ]);
   });
 
-  it('onaysız planda iş yoktur, neden söylenir', async () => {
+  it('onaylı araç yokken iş yoktur, neden söylenir', async () => {
     kur({ onayli: false });
     sar(<Duraklar />);
-    expect(await screen.findByText(/Plan onaylanmadı/)).toBeTruthy();
+    expect(await screen.findByText(/Onaylı araç yok/)).toBeTruthy();
   });
 
   it('çıkış onayla yazılır; çift dokunuş tek çıkıştır', async () => {

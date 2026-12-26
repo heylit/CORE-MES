@@ -9,7 +9,7 @@ import type { HaritaKaynagi } from './servis.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import { izgaraKaynagi, otoyolluIzgaraYolVerisi } from './test-agi.ts';
-import { soforluOnayla, soforluDagit } from './sofor-ortak.test.ts';
+import { soforluOnayla, soforluDagit, yoldaSonuc } from './sofor-ortak.test.ts';
 import { gunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
@@ -53,6 +53,8 @@ before(async () => {
   k2 = (await tx((db) => servis.aracEkle(db, { ...ARAC, ad: 'Araç 2', tur: 'kamyon', kapasiteKilogram: 5000, kapasitePalet: 10 }))).id;
 });
 after(() => ortam.kaldir());
+
+const onayliAraclar = (p: { rotalar: { aracId: number; onaylandi: string | null }[] }): number[] => p.rotalar.filter((r) => r.onaylandi !== null).map((r) => r.aracId);
 
 test('SVK-1: aktif fabrika tektir: servis çakışma verir, veritabanı da reddeder; pasifleşen nokta listede pasif görünür', async () => {
   await assert.rejects(nokta('İkinci Fabrika', 1, 1, 'fabrika'), hata('CAKISMA'));
@@ -308,28 +310,27 @@ test('SVK-17, SVK-34: gün planı: dağıt, sürüm denetimi, kaydet, onayla, on
 
   await assert.rejects(tx((db) => soforluOnayla(db, T, p3.surum! - 1, kaynak)), hata('CAKISMA'));
   const onayli = await tx((db) => soforluOnayla(db, T, p3.surum!, kaynak));
-  assert.ok(onayli.onaylandi);
+  assert.deepEqual(onayliAraclar(onayli).sort(), [k1, k2].sort());
   assert.deepEqual(onayli.rotalar.map((r) => r.ogeler), p3.rotalar.map((r) => r.ogeler));
   // Onay anının saatleri kaydedilir ve geri okunur.
   for (const r of onayli.rotalar.filter((x) => x.ogeler.length)) {
     assert.deepEqual(r.onaySaatleri!.map((x) => [Math.round(x!.varis), Math.round(x!.ayrilis)]), r.hesap!.duraklar.map((d) => [Math.round(d.varis), Math.round(d.ayrilis)]));
   }
   assert.equal(taslakSaatleri(p3), true);
-  // Onaylı planın satırı da değişmez ve silinmez.
-  await assert.rejects(tx((db) => db.sorgu("UPDATE sevkiyat_plani SET amac = 'maliyet' WHERE tarih = $1", [T])), kisit('sevkiyat_onayli_plan_satiri_degismez'));
-  await assert.rejects(tx((db) => db.sorgu('DELETE FROM sevkiyat_plani WHERE tarih = $1', [T])), kisit('sevkiyat_onayli_plan_satiri_degismez'));
+  // Onaylı aracı olan plan silinmez.
+  await assert.rejects(tx((db) => db.sorgu('DELETE FROM sevkiyat_plani WHERE tarih = $1', [T])), kisit('sevkiyat_onayli_plan_degismez'));
 
   // Onaylı plan ve içindeki iş değişmez (servis ve veritabanı).
-  await assert.rejects(tx((db) => servis.kaydet(db, T, { amac: 'sure', surum: onayli.surum, rotalar: [] }, kaynak)), hata('GECERSIZ'));
+  await assert.rejects(tx((db) => servis.kaydet(db, T, { amac: 'sure', surum: onayli.surum, rotalar: [{ aracId: k1, kilitli: false, ogeler: [] }] }, kaynak)), hata('GECERSIZ'));
   await assert.rejects(tx((db) => servis.isIptalEt(db, t1.id)), hata('GECERSIZ'));
   await assert.rejects(tx(async (db) => servis.isGuncelle(db, t1.id, { surum: await surumu(db, 'sevkiyat_isi', t1.id), ...BOS_IS, tarih: T, tur: 'teslimat', birakisNoktasiId: a, agirlikKilogram: 5 })), hata('GECERSIZ'));
   const planId = (await tx((db) => sorgu.planGetir(db, T)))!.id;
-  await assert.rejects(tx((db) => sorgu.planRotalariniYaz(db, planId, T, [])), kisit('sevkiyat_onayli_plan_degismez'));
+  await assert.rejects(tx((db) => db.sorgu('DELETE FROM sevkiyat_plan_duragi WHERE plan_id = $1', [planId])), kisit('sevkiyat_onayli_plan_degismez'));
   await assert.rejects(tx((db) => sorgu.isIptalEt(db, t1.id)), kisit('sevkiyat_onayli_plandaki_is_degismez'));
 
   await assert.rejects(tx((db) => servis.onayiKaldir(db, T, onayli.surum! - 1, kaynak)), hata('CAKISMA'));
   const taslak = await tx((db) => servis.onayiKaldir(db, T, onayli.surum!, kaynak));
-  assert.equal(taslak.onaylandi, null);
+  assert.deepEqual(onayliAraclar(taslak), []);
 
   // Taslakta iptal edilen iş plandan çıkar; ara dönüş temizlenir ve plan yeniden onaylanabilir.
   await tx((db) => servis.isIptalEt(db, t3.id));
@@ -337,7 +338,7 @@ test('SVK-17, SVK-34: gün planı: dağıt, sürüm denetimi, kaydet, onayla, on
   assert.deepEqual(sonra.rotalar.find((r) => r.aracId === k1)!.ogeler, [{ isId: t1.id, alis: false }]);
   assert.equal(sonra.isler.some((i) => i.id === t3.id), false);
   const yeniden = await tx((db) => soforluOnayla(db, T, sonra.surum!, kaynak));
-  assert.ok(yeniden.onaylandi);
+  assert.deepEqual(onayliAraclar(yeniden), [k1, k2]);
 });
 
 test('ileri tarihli iş bugünün planına konamaz; işin aynı ucu planda iki kez yer almaz (veritabanı)', async () => {
@@ -375,14 +376,14 @@ test('havuz: geciken iş bugünün listesine düşer, plana alınınca o güne t
   assert.deepEqual(onayli.sonuclar, []);
 
   // Yoldaki iş: biri yapılamadı (havuza döner), öteki tamamlandı; yanlış sonuç geri alınır.
-  const xDondu = await tx((db) => servis.isDurumuDegistir(db, x.id, { durum: 'yapilamadi', tarih: T1, not: 'Müşteri kapalı' }));
+  const xDondu = await tx((db) => yoldaSonuc(db, x.id, { durum: 'yapilamadi', tarih: T1, not: 'Müşteri kapalı' }));
   assert.equal(xDondu.is.durum, 'havuzda');
-  await tx((db) => servis.isDurumuDegistir(db, y.id, { durum: 'tamamlandi', tarih: T1, not: null }));
+  await tx((db) => yoldaSonuc(db, y.id, { durum: 'tamamlandi', tarih: T1, not: null }));
   assert.equal((await tx((db) => servis.isDurumuDegistir(db, y.id, { durum: 'yolda', tarih: T1, not: null }))).is.durum, 'yolda');
-  await tx((db) => servis.isDurumuDegistir(db, y.id, { durum: 'tamamlandi', tarih: T1, not: null }));
+  await tx((db) => yoldaSonuc(db, y.id, { durum: 'tamamlandi', tarih: T1, not: null }));
   const gunSonu = await tx((db) => servis.gunPlani(db, T1, kaynak));
-  assert.deepEqual(gunSonu.sonuclar, [{ isId: x.id, sonuc: 'yapilamadi', not: 'Müşteri kapalı' }, { isId: y.id, sonuc: 'tamamlandi', not: null }]);
-  assert.deepEqual(gunSonu.bekleyen, [], 'yapılamayan iş o günün rotasında görünür, bekleyen değildir');
+  assert.deepEqual(gunSonu.sonuclar, [{ aracId: k1, isId: x.id, sonuc: 'yapilamadi', not: 'Müşteri kapalı' }, { aracId: k1, isId: y.id, sonuc: 'tamamlandi', not: null }]);
+  assert.deepEqual(gunSonu.bekleyen, [x.id], 'yapılamayan iş aynı gün başka araca verilebilsin diye bekleyenlerde durur');
   await assert.rejects(tx((db) => servis.onayiKaldir(db, T1, gunSonu.surum!, kaynak)), hata('GECERSIZ'));
   await assert.rejects(tx((db) => servis.isDurumuDegistir(db, ileri.id, { durum: 'yapilamadi', tarih: T1, not: null })), hata('GECERSIZ'));
 
@@ -406,7 +407,7 @@ test('havuz: geciken iş bugünün listesine düşer, plana alınınca o güne t
   assert.equal((await tx((db) => servis.isDurumuDegistir(db, y.id, { durum: 'havuzda', tarih: T2, not: null }))).is.durum, 'havuzda');
   assert.deepEqual((await tx((db) => servis.gunPlani(db, T1, kaynak))).sonuclar.map((s) => s.isId), [x.id]);
   assert.ok((await tx((db) => servis.gunPlani(db, T2, kaynak))).bekleyen.includes(y.id));
-  await tx((db) => servis.isDurumuDegistir(db, y.id, { durum: 'tamamlandi', tarih: T2, not: null }));
+  await tx((db) => yoldaSonuc(db, y.id, { durum: 'tamamlandi', tarih: T2, not: null }));
   const kapali = await tx((db) => servis.gunPlani(db, T2, kaynak));
   assert.equal(kapali.isler.find((i) => i.id === y.id)!.durum, 'tamamlandi');
   assert.equal(kapali.bekleyen.includes(y.id), false);
@@ -432,21 +433,21 @@ test('931 b: onay işe onaylayanı, sonuç sonucu yazanı yazar; onay kaldırma,
   assert.deepEqual(await kisiler(x.id), { o: null, s: null }, 'onay kalkınca onaylayan silinir');
   await tx((db) => soforluOnayla(db, T, taslak.surum!, kaynak, onaylayan));
 
-  await tx((db) => servis.isDurumuDegistir(db, x.id, { durum: 'tamamlandi', tarih: T, not: null }, yazan));
+  await tx((db) => yoldaSonuc(db, x.id, { durum: 'tamamlandi', tarih: T, not: null }, yazan));
   assert.deepEqual(await kisiler(x.id), { o: onaylayan, s: yazan });
   await tx((db) => servis.isDurumuDegistir(db, x.id, { durum: 'yolda', tarih: T, not: null }, onaylayan));
   assert.deepEqual(await kisiler(x.id), { o: onaylayan, s: null }, 'geri alınan sonucun yazanı silinir');
-  await tx((db) => servis.isDurumuDegistir(db, x.id, { durum: 'tamamlandi', tarih: T, not: null }, yazan));
+  await tx((db) => yoldaSonuc(db, x.id, { durum: 'tamamlandi', tarih: T, not: null }, yazan));
   await tx((db) => servis.isDurumuDegistir(db, x.id, { durum: 'havuzda', tarih: T, not: null }, onaylayan));
   assert.deepEqual(await kisiler(x.id), { o: null, s: null }, 'yeniden açılan iş onaylı planda değildir');
 
-  await tx((db) => servis.isDurumuDegistir(db, y.id, { durum: 'yapilamadi', tarih: T, not: 'Deneme notu' }, yazan));
+  await tx((db) => yoldaSonuc(db, y.id, { durum: 'yapilamadi', tarih: T, not: 'Deneme notu' }, yazan));
   assert.deepEqual(await kisiler(y.id), { o: null, s: yazan }, 'yapılamayan iş havuza döner, sonucu yazan kalır');
 });
 
 test('onaylı planda yalnız durağın sonucu yazılır (veritabanı)', async () => {
   const durak = await tx((db) => db.tek<{ planId: number; aracId: number; sira: number }>(
-    `SELECT d.plan_id AS "planId", d.arac_id AS "aracId", d.sira FROM sevkiyat_plan_duragi d JOIN sevkiyat_plani p ON p.id = d.plan_id
+    `SELECT d.plan_id AS "planId", d.arac_id AS "aracId", d.sira FROM sevkiyat_plan_duragi d JOIN sevkiyat_plan_araci p ON p.plan_id = d.plan_id AND p.arac_id = d.arac_id AND p.sefer_no = d.sefer_no
       WHERE p.onaylandi IS NOT NULL AND d.is_id IS NOT NULL LIMIT 1`));
   assert.ok(durak);
   const kosul = 'WHERE plan_id = $1 AND arac_id = $2 AND sira = $3';
@@ -498,7 +499,7 @@ test('SEV-1, K23: paketteki yolların dışındaki noktanın işi yaklaşık km 
   assert.ok(h.kilometre > 870 && h.kilometre < 900, String(h.kilometre));
   assert.deepEqual(h.cizgi[0], [[32.7, 39.9], [29, 41]], 'yolu bilinmeyen ayak düz çizgidir');
   const o = await tx((db) => soforluOnayla(db, T, q.surum!, kaynak));
-  assert.ok(o.onaylandi !== null);
+  assert.deepEqual(onayliAraclar(o), [k1]);
   await tx((db) => servis.onayiKaldir(db, T, o.surum!, kaynak));
   await tx((db) => servis.noktaPasiflestir(db, uzak.id));
 });
@@ -527,9 +528,9 @@ test('K23: önceki günün seferinden dönmemiş araç ertesi günün planında 
   await ortam.sahip.sorgu('UPDATE sevkiyat_plan_duragi SET sonuc = NULL, sonuc_zamani = NULL WHERE is_id = $1', [ilk.isler[0]]);
   assert.ok(donus > cikis && donus < 1440 * 2);
   assert.equal(await donusler('2026-10-29'), undefined);
-  for (const id of ilk.isler) await tx((db) => servis.isDurumuDegistir(db, id, { durum: 'tamamlandi', tarih: T, not: null }, null));
+  for (const id of ilk.isler) await tx((db) => yoldaSonuc(db, id, { durum: 'tamamlandi', tarih: T, not: null }, null));
   assert.deepEqual(await oku(), [[], []]);
-  assert.ok(o.onaylandi !== null);
+  assert.deepEqual(onayliAraclar(o), [k1]);
 });
 
 test('yol ağı yoksa plan kaydedilir ama saat hesaplanmaz, dağıtma ve onay yapılamaz', async () => {
@@ -617,7 +618,7 @@ test('iptal ile onay aynı anda: iptal edilen iş onaylı planda kalmaz', async 
   await Promise.allSettled([tx((db) => servis.isIptalEt(db, t2.id)), tx((db) => soforluOnayla(db, T, p.surum!, kaynak))]);
   const son = await tx((db) => servis.gunPlani(db, T, kaynak));
   const iptalEdildi = !son.isler.some((i) => i.id === t2.id), plandaki = son.rotalar.flatMap((r) => r.ogeler.flatMap((o) => ('isId' in o ? [o.isId] : [])));
-  assert.equal(son.onaylandi !== null && iptalEdildi, false, 'onaylı plan ile iptal birlikte olamaz');
+  assert.equal(onayliAraclar(son).length > 0 && iptalEdildi, false, 'onaylı plan ile iptal birlikte olamaz');
   if (iptalEdildi) assert.equal(plandaki.includes(t2.id), false);
 });
 
@@ -650,7 +651,7 @@ test('SVK-40: gece yarısını aşan elle rota uyarıyla döner; cevap sözleşm
 
 // Önceki testlerin bıraktığı bugün ve ileri tarihli onaylar kaldırılır: koruma kuralı test sırasından bağımsız sınansın.
 async function ileriOnaylariKaldir() {
-  const planlar = await vt.sorgu<{ tarih: string }>('SELECT tarih FROM sevkiyat_plani WHERE onaylandi IS NOT NULL AND tarih >= current_date');
+  const planlar = await vt.sorgu<{ tarih: string }>('SELECT DISTINCT p.tarih FROM sevkiyat_plani p JOIN sevkiyat_plan_araci a ON a.plan_id = p.id WHERE a.onaylandi IS NOT NULL AND p.tarih >= current_date');
   for (const { tarih } of planlar) {
     const p = await tx((db) => servis.gunPlani(db, tarih, kaynak));
     await tx((db) => servis.onayiKaldir(db, tarih, p.surum!, kaynak));

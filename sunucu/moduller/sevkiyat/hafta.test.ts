@@ -57,9 +57,11 @@ describe('hafta kuralları (saf)', () => {
   });
 
   test('gün planı: yok, taslak, onaylı', () => {
-    assert.equal(gunPlaniDurumu({ var: false, onayli: false }), 'yok');
-    assert.equal(gunPlaniDurumu({ var: true, onayli: false }), 'taslak');
-    assert.equal(gunPlaniDurumu({ var: true, onayli: true }), 'onayli');
+    assert.equal(gunPlaniDurumu(undefined), 'yok');
+    assert.equal(gunPlaniDurumu({ eskiOnayli: false, aracSayisi: 0, onayliArac: 0 }), 'taslak');
+    assert.equal(gunPlaniDurumu({ eskiOnayli: false, aracSayisi: 2, onayliArac: 1 }), 'taslak');
+    assert.equal(gunPlaniDurumu({ eskiOnayli: false, aracSayisi: 2, onayliArac: 2 }), 'onayli');
+    assert.equal(gunPlaniDurumu({ eskiOnayli: true, aracSayisi: 0, onayliArac: 0 }), 'onayli');
   });
 });
 
