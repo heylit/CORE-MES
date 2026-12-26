@@ -48,6 +48,19 @@ const adimlar = () => within(screen.getByRole('list', { name: 'İmza sırası' }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+describe('Arama adreste durur (5237)', () => {
+  it('iki görünümün araması ayrıdır: birinde yazılan ötekini süzmez, adresle açılan görünüm süzülü gelir', async () => {
+    await ac('/?gorunum=tablo&ara=tutarl%C4%B1');
+    const kutu = () => (screen.getByRole('searchbox', { name: 'İş ara' }) as HTMLInputElement).value;
+    expect(kutu()).toBe('tutarlı');
+    expect(screen.queryByText('ORN oranlı iş')).toBeNull();
+    cleanup();
+    await ac('/?gorunum=rol&ara=tutarl%C4%B1&gorev-ara=oranl%C4%B1');
+    expect(kutu()).toBe('oranlı');
+    expect(screen.queryByText('ORN tutarlı iş')).toBeNull();
+  });
+});
+
 describe('Kim imzalar? (4674 T14, T16, T17)', () => {
   it('iş, görünmeyen arama sözcüğüyle ve Türkçe harf ayrılmadan bulunur; tutar yazılınca imza sırası çıkar', async () => {
     await ac();

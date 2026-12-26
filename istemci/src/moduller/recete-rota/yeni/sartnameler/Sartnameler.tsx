@@ -4,6 +4,7 @@ import type {
 } from '#paylasilan/sozlesme/rota.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { CokSatir, DurumKutusu, Dugme, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import {
   anahtarUret, ATIF_ROLLERI, ATIF_ROLU_ADLARI, AZAMI_ATIF, AZAMI_BELGE, AZAMI_PARAMETRE, degerMetni, eslesir, KAPSAM_ADLARI, PARAMETRE_TURLERI,
   PARAMETRE_TURU_ADLARI, SARTNAME_KAPSAMLARI, sayiOku, SURUM_DURUMU_ADLARI,
@@ -24,7 +25,7 @@ interface Ozellikler {
 // istenen belgeleri. Yazma ve yayın düğmeleri yalnız işlemi olana görünür (976 a: yönetici); asıl denetim uçtadır.
 export function Sartnameler({ veri, yazabilir, yayinlayabilir, yeniAcik, yeniKapat }: Ozellikler) {
   const [kategori, setKategori] = useState<number | null>(null);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useAdresAramasi();
   const [seciliId, setSeciliId] = useState<number | null>(null);
   const gorunen = veri.sartnameler.filter((s) => (kategori === null || s.kategoriId === kategori) && eslesir(q, s.kod, s.ad, s.musteriBelgeNo));
   const id = seciliId ?? gorunen[0]?.id ?? null;

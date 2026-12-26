@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DurumKutusu, Dugme, Girdi, OnayPenceresi, Rozet, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import type { RrDurumu } from '../veri.ts';
 import { adimDegerleri, KATALOGDAN_YOK, type KatalogAlanlari } from '../rotalar/AdimOzeti.tsx';
@@ -167,7 +168,7 @@ function DuzenlemePaneli({ s, dosyadan, durum, opler, istasyonlar, kapat, sec }:
 
 export function RotaSablonlari(o: EkranOzellikleri) {
   const sorgu = useRotaSablonlari();
-  const [ara, setAra] = useState('');
+  const [ara, setAra] = useAdresAramasi();
   const [dosyaAcik, setDosyaAcik] = useState(false);
   const [duzenlenen, setDuzenlenen] = useState<Duzenlenen | null>(null);
   const opler = o.veri.durum.opdefs ?? [];
