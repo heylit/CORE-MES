@@ -81,7 +81,10 @@ async function hazirla({ kod, girdiler, kaynakDilimi }) {
     if (g === null || g.sira.length === 0) return;
     istek.durum = g.st; istek.taban = g.taban;
   }
-  parentPort.postMessage({ plan: cozum(istek) });
+  let plan;
+  // 'error' olayı iletilerden ayrı kapıdan gelir ve onları geçebilir: geçerse girdinin neden geçersiz olduğu kullanıcıya hiç ulaşmaz.
+  try { plan = cozum(istek); } catch (hata) { parentPort.postMessage({ hata }); return; }
+  parentPort.postMessage({ plan });
 })();
 function cozum({ durum, kip, taban, olcu }) {
 const b = vm.createContext({ GIRDI_SAAT_DILIMI: workerData.dilim });
@@ -159,7 +162,8 @@ function calistir(istek: PlanIstegi | HazirlikliIstek, sureMs: number, buyumeMs:
     const sonlan = (f: () => void, sonuc: HesapSonucu = 'hata'): void => { if (bitti) return; bitti = true; clearTimeout(sayac); bitir(sonuc); f(); void isci.terminate(); };
     const sayac = setTimeout(() => sonlan(() => reddet(yetismeyen), 'zaman-asimi'), kalan);
     let girdi: CozumGirdisi | null = null;
-    isci.on('message', (ileti: { girdi: CozumGirdisi | null } | { plan: unknown }) => {
+    isci.on('message', (ileti: { girdi: CozumGirdisi | null } | { hata: Error } | { plan: unknown }) => {
+      if ('hata' in ileti) { sonlan(() => reddet(ileti.hata)); return; }
       try {
         if ('girdi' in ileti) {
           ({ girdi } = ileti);
