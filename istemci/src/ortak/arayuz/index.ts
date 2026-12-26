@@ -101,5 +101,6 @@ export { EntegrasyonYonetimi, entegrasyonAnahtari } from './EntegrasyonYonetimi.
 export { EntegrasyonOzeti } from './EntegrasyonOzeti.tsx';
 export { SabitEylem } from './SabitEylem.tsx';
 export { useTelefon } from './telefon.ts';
+export { useListeKipi } from './liste-kipi.ts';
 export { MerkezBaglantisi } from './MerkezBaglantisi.tsx';
 export { GitBaglantisi } from './GitBaglantisi.tsx';
