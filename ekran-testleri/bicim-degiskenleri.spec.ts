@@ -27,7 +27,9 @@ test('yedeksiz kullanılan her biçim değişkeni bir yerde tanımlıdır', asyn
   expect(bicim.length, 'okunan biçim dosyası').toBeGreaterThan(50);
   const tanimli = new Set(bicim.flatMap(([, m]) => [...m.matchAll(/(?:^|[{;])\s*(--[\w-]+)\s*:|@property\s+(--[\w-]+)/g)].map((x) => x[1] ?? x[2])));
   for (const x of betik.matchAll(/["'`;\s](--[\w-]+)["'`]?\s*[:,\]]/g)) tanimli.add(x[1]);
+  // Betik adı parçadan da kurar (`--on-ek-${ad}`): o ön ekle başlayan adlar tanımlı sayılır.
+  const onEkler = [...new Set([...betik.matchAll(/(--[\w-]*\w-)\$\{/g)].map((x) => x[1]!))];
   expect(tanimli.has('--stop'), 'tasarım değişkenleri okundu').toBe(true);
-  const bilinmeyen = bicim.flatMap(([y, m]) => [...m.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)].filter((x) => !tanimli.has(x[1])).map((x) => `${x[1]!} (${y})`));
+  const bilinmeyen = bicim.flatMap(([y, m]) => [...m.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)].filter((x) => !tanimli.has(x[1]) && !onEkler.some((o) => x[1]!.startsWith(o))).map((x) => `${x[1]!} (${y})`));
   expect([...new Set(bilinmeyen)].sort()).toEqual([]);
 });
