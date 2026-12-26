@@ -29,3 +29,12 @@ for (const yol of ['/durus-nedenleri', '/istasyonlar', '/kalibrasyon', '/kalite-
     await expect(page).toHaveURL(/\/profil/);
   });
 }
+
+test('arama yazılıyken sekme değişir ve arama boşalır', async ({ page, ac }) => {
+  await ac('/istasyonlar/is-merkezleri');
+  await kutu(page).fill('ORN');
+  await expect(page).toHaveURL(/[?&]ara=ORN/);
+  await page.getByRole('tab', { name: 'İş merkezleri', exact: true }).click();
+  await expect(page).toHaveURL(/is-merkezleri\?sekme=is-merkezleri$/);
+  await expect(kutu(page)).toHaveValue('');
+});

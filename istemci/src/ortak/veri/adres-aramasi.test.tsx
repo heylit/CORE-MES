@@ -13,6 +13,13 @@ function Izle() {
   durum = y.state;
   return null;
 }
+// Aynı tıklamada hem aramayı hem adresi değiştiren düğmeler.
+const TIKLAMALAR: Record<string, (araYaz: (m: string) => void) => void> = {
+  'boşalt, sekme': (araYaz) => { araYaz(''); void git('/liste?sekme=b', { state: 'b' }); },
+  'sekme, boşalt': (araYaz) => { void git('/liste?sekme=b', { state: 'b' }); araYaz(''); },
+  'yaz, kayıt aç': (araYaz) => { araYaz('Torna'); void git('/liste?kayit=5'); },
+  'yaz, başka sayfa': (araYaz) => { araYaz('Torna'); void git('/oteki'); },
+};
 function Liste({ iki = false }: { iki?: boolean }) {
   const [ara, araYaz] = useAdresAramasi();
   const [agac, agacYaz] = useAdresAramasi('agac');
@@ -20,6 +27,7 @@ function Liste({ iki = false }: { iki?: boolean }) {
     <>
       <input aria-label="Ara" value={ara} onChange={(o) => { araYaz(o.target.value); }} />
       {iki && <input aria-label="Ağaç" value={agac} onChange={(o) => { agacYaz(o.target.value); }} />}
+      {Object.entries(TIKLAMALAR).map(([ad, tikla]) => <button key={ad} type="button" onClick={() => { tikla(araYaz); }}>{ad}</button>)}
     </>
   );
 }
@@ -70,6 +78,19 @@ describe('useAdresAramasi (kart 5237)', () => {
     expect(kutu().value).toBe('TORNA');
   });
 
+  it.each([
+    ['boşalt, sekme', '/liste?sekme=b', 'b'],
+    ['sekme, boşalt', '/liste?sekme=b', 'b'],
+    ['yaz, kayıt aç', '/liste?kayit=5&ara=Torna', null],
+    ['yaz, başka sayfa', '/oteki', null],
+  ])('aynı tıklama aramayı da adresi de değiştirince ikisi de olur: %s', (ad, beklenen, beklenenDurum) => {
+    ac('/liste?ara=ORN');
+    fireEvent.click(screen.getByRole('button', { name: ad }));
+    expect(adres).toBe(beklenen);
+    expect(durum).toBe(beklenenDurum);
+    if (beklenen.startsWith('/liste')) expect(kutu().value).toBe(new URLSearchParams(beklenen.split('?')[1]).get('ara') ?? '');
+  });
+
   it('bir harf yazıp silmek adresle yarışmaz', () => {
     ac('/liste');
     for (const m of ['a', 'ab', 'a', 'ab', '']) yaz(m);
@@ -83,11 +104,15 @@ describe('useAdresAramasi (kart 5237)', () => {
     expect(new URLSearchParams(adres.split('?')[1]).toString()).toBe('ara=ORN&agac=CNC');
   });
 
-  it('sayfa değişince ekranda kalan liste başka sayfanın adresine yazmaz', () => {
+  it('sayfa değişince ekranda kalan liste başka sayfanın adresine yazmaz, oradaki aramayı da almaz', () => {
     render(<MemoryRouter initialEntries={['/liste']}><Izle /><Liste /></MemoryRouter>);
     yaz('ORN');
     gez('/baska');
     expect([kutu().value, adres]).toEqual(['ORN', '/baska']);
+    gez('/baska?ara=Torna');
+    expect([kutu().value, adres]).toEqual(['ORN', '/baska?ara=Torna']);
+    gez('/liste');
+    expect([kutu().value, adres]).toEqual(['ORN', '/liste?ara=ORN']);
   });
 
   it('süzgeç nesnesinde yalnız arama adreste durur, öteki süzgeçler ekranda kalır', () => {
