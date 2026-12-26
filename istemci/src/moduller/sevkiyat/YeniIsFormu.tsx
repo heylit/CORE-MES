@@ -103,7 +103,7 @@ export function YeniIsFormu({ bugun, firmaArar, aracSecer, kapat, acildi }: {
   return (
     <Pencere acik kapat={() => { if (kayitVar) acildi([]); else kapat(); }} tur="yan" baslik="Yeni iş"
       alt={<>
-        {kayitVar ? <Dugme onClick={() => { acildi([...kaydedilenler]); }}>{sonraki !== null ? `Kaydedilen ${String(kaydedilenler.length)} işe araç seç` : 'Bitir'}</Dugme> : <Dugme onClick={kapat}>Vazgeç</Dugme>}
+        {kayitVar ? <Dugme onClick={() => { acildi([...kaydedilenler]); }}>{sonraki === null ? 'Bitir' : `Kaydedilen ${String(kaydedilenler.length)} ${sonraki === 'yer' ? 'işle devam et' : 'işe araç seç'}`}</Dugme> : <Dugme onClick={kapat}>Vazgeç</Dugme>}
         <Dugme type="submit" form={formKimligi} value="devam" disabled={!tamam || komut.isPending}>{t.tur === 'malzeme' ? 'Kaydet, bir malzeme daha' : 'Kaydet, bir iş daha'}</Dugme>
         <Dugme type="submit" form={formKimligi} tur="birincil" simge={sonraki === 'arac' ? 'truck' : sonraki === 'yer' ? 'pin' : 'check'} disabled={!tamam} yukleniyor={komut.isPending}>{sonraki === 'yer' ? 'Kaydet ve yerini işaretle' : sonraki === 'arac' ? 'Kaydet ve araç seç' : 'Kaydet'}</Dugme>
       </>}>

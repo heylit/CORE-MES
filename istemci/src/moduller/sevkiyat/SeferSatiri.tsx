@@ -6,11 +6,15 @@ import { hataIletisi } from '../../ortak/veri/api.ts';
 import { saatMetni as saatOku } from '../../ortak/veri/zaman-metni.ts';
 import { aracOnayliMi, seferMetni } from './arac-paneli.ts';
 import { bugun, gunAdi, saatMetni } from './bicim.ts';
+import { DonusPenceresi } from './DonusPenceresi.tsx';
 import { kisaTarih } from './donem.ts';
+import { sonucBekleyenler } from './donus.ts';
 import { tesisGunu } from './isler.ts';
+import { SeferKagidi } from './SeferKagidi.tsx';
 import { useGunPlani, useSeferKomutu, useSoforler, useYetki } from './veri.ts';
 
-export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac: Arac; kapali: boolean }) {
+// satirdaSonuc: durak satırlarında da sonuç düğmesi vardır; birincil olan oradadır.
+export function SeferSatiri({ veri, arac, kapali, satirdaSonuc = false }: { veri: GunPlaniCevabi; arac: Arac; kapali: boolean; satirdaSonuc?: boolean }) {
   const yetki = useYetki(), komut = useSeferKomutu(veri.tarih, arac.id), plan = useGunPlani(veri.tarih), { bildir } = useBildirim();
   const rota = veri.rotalar.find((r) => r.aracId === arac.id), onayli = aracOnayliMi(veri, arac.id), yolda = rota?.yolaCikis != null, sofor = rota?.sofor ?? null;
   const yazar = !yolda && (onayli ? yetki.onayla : yetki.planYaz), soforler = useSoforler(veri.tarih, yazar), engelli = kapali || komut.isPending;
@@ -27,6 +31,7 @@ export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac
   const oncekiler = veri.oncekiSeferler.filter((s) => s.aracId === arac.id), sefer = seferMetni(rota?.seferNo), dondu = rota?.dondu === true;
   const hesaplanan = rota?.hesap?.seferler[0]?.cikis;
   const liste = soforler.data ?? [];
+  const [acik, acikYaz] = useState<'kagit' | 'donus' | null>(null), sonucBekler = yetki.isYaz && sonucBekleyenler(veri, arac.id, bugun()).length > 0;
 
   return (
     <div className="tc-sevkiyat-arac-seferi">
@@ -72,10 +77,14 @@ export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac
           onClick={() => { gonder({ tur: 'yola-cikti', govde: { surum: veri.surum! } }, 'Yola çıkış yazılamadı'); }}>{kalan > 0 ? `${String(kalan)} kalem depodan çıkacak` : 'Yola çıktı'}</Dugme>
       )}
       {onayli && yetki.onayla && isVar && !yolda && ileri && <small>{ileriNot}</small>}
+      {sonucBekler && <Dugme tur={satirdaSonuc ? 'ikincil' : 'birincil'} simge="check" disabled={engelli} title="Sefer kâğıdındaki sonuçlar tek pencerede girilir" onClick={() => { acikYaz('donus'); }}>Döndü, sonucu gir</Dugme>}
+      {isVar && <Dugme simge="printer" aria-label={`${arac.ad} sefer kâğıdı`} onClick={() => { acikYaz('kagit'); }}>Sefer kâğıdı</Dugme>}
       {yolda && yetki.onayla && (
         <Dugme simge="rotate" disabled={engelli || sonuclu} title={sonuclu ? 'Araçta sonucu girilmiş iş var; önce sonuçlar geri alınır' : 'Yanlış basıldıysa araç yeniden "yola çıkmadı" olur'}
           onClick={() => { gonder({ tur: 'yola-cikisi-geri-al', govde: { surum: veri.surum! } }, 'Geri alınamadı'); }}>Çıkışı geri al</Dugme>
       )}
+      {acik === 'kagit' && <SeferKagidi veri={veri} aracId={arac.id} kapat={() => { acikYaz(null); }} />}
+      {acik === 'donus' && <DonusPenceresi tarih={veri.tarih} aracId={arac.id} kapat={() => { acikYaz(null); }} />}
     </div>
   );
 }
