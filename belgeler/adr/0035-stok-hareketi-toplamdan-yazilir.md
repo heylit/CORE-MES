@@ -32,8 +32,9 @@ Durum: kabul (kart 5247; kullanıcı kararı 26.12.2026: 5247 a). ADR 0001'i ve 
    hareketle döner (`cikislariGeriAl`); hareket silinmez.
 4. **Kapsam iş ve ona katılmış kollardır.** Öteki partinin ya da başka işin parçası hesaba girmez; aktarma ayrı işlemdir (ADR 0036).
 5. **Eksik düşülmüş sayılmaz.** Gereken miktar stokta yoksa sayımın geçip geçmeyeceğini malzeme kuralının ayarı belirler
-   (`uretim-emirleri.terminal-malzeme-yok`). Düşülemeyen miktar düşülmüş sayılmaz, geri almada da dönmez. Ortak hesaba geçmeden
-   önce sayılmış işte kalmış eski fark kendiliğinden yazılmaz (STK-5019b); listelenir ve sayımla kapanır.
+   (`uretim-emirleri.terminal-malzeme-yok`). Hareketi hiç yazılmayan miktar (STK-5019a) düşülmüş sayılmaz, geri almada da dönmez;
+   onaylı eksiyle yazılan miktar (STK-U4) düşülmüştür ve geri almada döner. Ortak hesaba geçmeden önce sayılmış işte kalmış eski
+   fark kendiliğinden yazılmaz (STK-5019b); listelenir ve sayımla kapanır.
 6. **Miktar adetten gelir.** Kilo, toplam adedin yuvarlanmış miktarlarının farkıdır (`adetMiktari`, `birikimliMiktar`); küsurat
    son parçayla kapanır. Parça başına yuvarlanmış miktarlar toplanmaz, yeni hoş görme payı eklenmez.
 7. **Yeni özel durum eklenmez.** Yanlış çıkan işlem sırası ortak hesabın testi olur ve hesap düzeltilir. Ortak hesaba geçen yolun
@@ -48,9 +49,10 @@ Durum: kabul (kart 5247; kullanıcı kararı 26.12.2026: 5247 a). ADR 0001'i ve 
   modülün `KURAL-TEST.md` satırında yazar.
 - Onaylı malzeme kuralları (hurdanın hangi hâlden düşeceği STK-U3, dallı adımda eksi yazılmaması STK-5019a) ortak hesabın
   içindedir, ayrı yol olarak kalmaz.
-- Denetim: durum üreteci (`durum-uretici.test.ts`) her işlemden sonra gereken ile yazılanı karşılaştırır. Gece denetçisi harcanan
-  malzemeyi ve geri almanın aynasını yoklar (`k04-hammadde-harcamasi.ts`, `k16-geri-alma-aynasi.ts`). Gece karşılaştırması aynı
-  işi canlı kayıtta yapar, yalnız haber verir.
+- Denetim: durum üreteci (`durum-uretici.test.ts`) her işlemden sonra gereken ile yazılanı karşılaştırır. Rastgele sıralarında
+  kapalı tuttuğu türler `NOBET_KAPALI` listesindedir; yolu ortak hesaba geçen tür o listeden çıkar. Gece denetçisi harcanan
+  malzemeyi ve geri almanın aynasını yoklar (`k04-hammadde-harcamasi.ts`, `k16-geri-alma-aynasi.ts`). Canlı kaydın gece
+  karşılaştırması kart 5202'nindir; yalnız haber verir.
 
 ## Vazgeçilenler
 
