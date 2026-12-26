@@ -664,7 +664,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
       tekrarKorumaliGonder((deneme) => cagri.post('/satin-alma-talepleri/hizli-ac', { govde, ...deneme, ...SURE }), { ...SURE, istekKimligi: govde.id }),
     onSuccess: async (t) => {
       await cizimleriBagla(t.id, t.no);
-      bildir('tamam', `${t.no} açıldı; satın almaya düştü.`);
+      bildir('tamam', `${t.no} açıldı; ${t.durum === 'talep_onayda' ? 'talep onayı bekliyor' : 'satın almaya düştü'}.`);
       temizle();
       void istemci.invalidateQueries({ queryKey: anahtarlar.taleplerimHepsi });
       void istemci.invalidateQueries({ queryKey: anahtarlar.ozet });
