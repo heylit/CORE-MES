@@ -59,7 +59,7 @@ describe('Noktalar', () => {
     expect(yazilan[0]).toEqual({ yol: '/sevkiyat/noktalar/ekle', govde: { ad: 'Örnek Kargo D', tur: 'kargo', enlem: 39.95, boylam: 32.81, adres: null, durakSuresiDakika: 20, firmaId: null, adresId: null } satisfies NoktaGovdesi });
   });
 
-  it('K23, K24: sokak haritasının dışındaki yerde fabrikadan km ve süre sorulur, biri yazılınca öteki zorunlu olur; içerideki yerde sorulmaz', async () => {
+  it('K23, K24: sokak haritasının dışındaki yerde fabrikadan km ve süre sorulur, biri yazılınca öteki zorunlu olur; içerideki yerde yalnız istenince açılır', async () => {
     const yazilan = sunucuKur(TANIMCI, undefined, undefined, BOS_HARITA);
     ac();
     fireEvent.click(await screen.findByRole('button', { name: 'Yeni nokta' }));
@@ -78,6 +78,27 @@ describe('Noktalar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazilan).toHaveLength(1));
     expect(yazilan[0]!.govde).toMatchObject({ enlem: 41, elleKilometre: 450.5, elleDakika: 300 });
+  });
+
+  it('K23: içerideki yerde km ve süre düğmeyle açılır, "Konum ara" sonucu seçilince boşalır', async () => {
+    const yazilan = sunucuKur(TANIMCI, undefined, undefined, BOS_HARITA);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni nokta' }));
+    expect(screen.queryByRole('button', { name: 'Fabrikadan km ve süreyi elle yaz' })).toBeNull();
+    doldur('Ad', 'Deneme Yer');
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'kargo' } });
+    doldur('Enlem', '39.95'); doldur('Boylam', '32.81');
+    fireEvent.click(screen.getByRole('button', { name: 'Fabrikadan km ve süreyi elle yaz' }));
+    const yaz = () => { doldur('Fabrikadan km', '77'); doldur('Gidiş süresi', '60'); };
+    const alanlar = () => [/^Fabrikadan km/, /^Gidiş süresi/].map((x) => screen.getByLabelText<HTMLInputElement>(x).value);
+    yaz();
+    fireEvent.change(screen.getByLabelText('Konum ara'), { target: { value: 'gazi' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Gazi/ }));
+    expect(alanlar()).toEqual(['', '']);
+    yaz();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazilan).toHaveLength(1));
+    expect(yazilan[0]!.govde).toMatchObject({ enlem: 39.93, elleKilometre: 77, elleDakika: 60 });
   });
 
   it('K23: elle yolu olan nokta düzenlenirken alanlar dolu gelir, boşaltılınca null gider', async () => {

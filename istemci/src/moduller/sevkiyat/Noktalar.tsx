@@ -75,6 +75,7 @@ export function Noktalar() {
   const { bildir } = useBildirim();
   const [taslak, setTaslak] = useState<Taslak | null>(null);
   const [haritadanSec, setHaritadanSec] = useState(false);
+  const [yolElle, setYolElle] = useState(false);
   const [suzgec, setSuzgec] = useState<Suzgec>('hepsi');
   const [pasifOnayi, setPasifOnayi] = useState<Nokta | null>(null);
   const noktalar = sorgu.data ?? [];
@@ -88,7 +89,7 @@ export function Noktalar() {
   const alan = <K extends keyof Taslak>(ad: K, deger: Taslak[K]) => setTaslak((t) => (t ? { ...t, [ad]: deger } : t));
   const yerYaz = (degistir: (t: Taslak) => Taslak) => setTaslak((t) => (t ? yerDegisince(t, degistir(t)) : t));
   const konumYaz = (enlem: number, boylam: number) => yerYaz((t) => ({ ...t, enlem: enlem.toFixed(6), boylam: boylam.toFixed(6) }));
-  const formAc = (yeni: Taslak) => { komut.reset(); setTaslak(yeni); };
+  const formAc = (yeni: Taslak) => { komut.reset(); setYolElle(false); setTaslak(yeni); };
   // Ctrl K komutu `?yeni=1` boş formu açar, yalnız tanım yazana (oturum gelmeden yetki boştur; sorgu o zamana kadar bekler).
   // `firma` verilirse form o firmayla dolu açılır (firma kartındaki "Sevk noktası ekle"); noktası olan firma listede yoktur, form boş açılır.
   // Açılınca sorgu silinir ki geri ve yenile formu yeniden açmasın.
@@ -111,7 +112,7 @@ export function Noktalar() {
   });
   const turSec = (tur: NoktaTuru) => setTaslak((t) => (t ? { ...t, tur, ...(FIRMALI_TURLER.includes(tur) ? {} : { firmaId: null, adresId: null, konumlar: [], oneriFirmaId: null }) } : t));
   const sinir = useHarita().data?.sinir;
-  const yolSorulur = taslak !== null && taslak.tur !== 'fabrika' && (taslak.elleKilometre !== '' || taslak.elleDakika !== ''
+  const yolSorulur = taslak !== null && taslak.tur !== 'fabrika' && (yolElle || taslak.elleKilometre !== '' || taslak.elleDakika !== ''
     || (sinir !== undefined && taslakKonumu !== null && paketteki([[taslakKonumu.boylam, taslakKonumu.enlem]], sinir).length === 0));
   const karttanKonum = taslak !== null && taslak.firmaId !== null && taslak.konumlar.length > 0;
 
@@ -222,8 +223,11 @@ export function Noktalar() {
                       <Girdi etiket="Fabrikadan km" type="number" inputMode="decimal" min={0.1} max={3000} step={0.1} required={taslak.elleDakika !== ''} value={taslak.elleKilometre} onChange={(e) => alan('elleKilometre', e.target.value)} />
                       <Girdi etiket="Gidiş süresi (dk)" type="number" min={1} max={2880} step={1} required={taslak.elleKilometre !== ''} value={taslak.elleDakika} onChange={(e) => alan('elleDakika', e.target.value)} />
                     </div>
-                    <p className="tc-sevkiyat-ince">Bu yer sokak haritasının dışında. Tek yön km ve süreyi birlikte, bir kez yazın; planlar bunu kullanır. İkisi de boş kalırsa kuş uçuşundan tahmin edilir ve “~” ile yazar.</p>
+                    <p className="tc-sevkiyat-ince">Tek yön km ve süreyi birlikte, bir kez yazın; planlar bunu kullanır. İkisi de boş kalırsa haritadan hesaplanır, yer yola bağlanmıyorsa kuş uçuşundan tahmin edilir ve “~” ile yazar.</p>
                   </>
+                )}
+                {!yolSorulur && taslakKonumu !== null && taslak.tur !== 'fabrika' && (
+                  <div className="tc-sevkiyat-satir"><Dugme simge="edit" onClick={() => setYolElle(true)}>Fabrikadan km ve süreyi elle yaz</Dugme></div>
                 )}
                 <Girdi etiket="Açık adres / tarif" maxLength={400} readOnly={karttanKonum} value={taslak.adres} onChange={(e) => alan('adres', e.target.value)} />
                 {komut.isError && <p role="alert" className="tc-sevkiyat-hata">{hataIletisi(komut.error, 'Nokta kaydedilemedi')}</p>}

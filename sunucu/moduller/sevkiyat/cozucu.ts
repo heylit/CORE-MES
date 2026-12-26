@@ -153,10 +153,13 @@ function agac(ag: YolAgi, s: number, kenarBedeli: (e: number, yon: number, d: nu
   return { onceki, onceYon };
 }
 
+// Kişinin yazdığı fabrika yolu, yer sokak haritasına bağlansa da hesabın yerine geçer.
+const yazilanYol = (a: CozucuNoktasi, b: CozucuNoktasi, fabrika: string) => (a.anahtar === fabrika ? b.elleYol : b.anahtar === fabrika ? a.elleYol : null) ?? null;
 // Yazılan yol fabrikayladır; paketteki öteki yerlerle arası için de en iyi tahmin odur (şehir içi pay düşük kalır), yalnız tahmin sayılır.
-function agDisiAyak(a: CozucuNoktasi, b: CozucuNoktasi, agda: readonly [boolean, boolean], fabrika: string): { metre: number; dakika: number; elle: boolean; tahmin: boolean } {
-  const yol = !agda[0] && !agda[1] ? null : (agda[0] ? b : a).elleYol ?? null;
-  if (yol !== null) return { metre: yol.kilometre * 1000, dakika: yol.dakika, elle: true, tahmin: (agda[0] ? a : b).anahtar !== fabrika };
+function yazilanAyak(a: CozucuNoktasi, b: CozucuNoktasi, agda: readonly [boolean, boolean], fabrika: string): { metre: number; dakika: number; elle: boolean; tahmin: boolean } {
+  const fabrikaYolu = yazilanYol(a, b, fabrika);
+  const yol = fabrikaYolu ?? (agda[0] === agda[1] ? null : (agda[0] ? b : a).elleYol ?? null);
+  if (yol !== null) return { metre: yol.kilometre * 1000, dakika: yol.dakika, elle: true, tahmin: fabrikaYolu === null };
   return { ...yaklasikAyak([a.boylam, a.enlem], [b.boylam, b.enlem]), elle: false, tahmin: true };
 }
 
@@ -173,8 +176,8 @@ export function matrisKur(ag: YolAgi, noktalar: CozucuNoktasi[], gun: GunTipi, f
     const agaclar = dugum[i]! < 0 ? [] : [...KAYNAK_SAATLER.map((d) => agac(ag, dugum[i]!, kenarSuresi, d)), agac(ag, dugum[i]!, kenarMesafesi, 0), agac(ag, dugum[i]!, kenarTlBedeli, 0)];
     for (let j = 0; j < n; j++) {
       const matrisBasi = (i * n + j) * ornekSayisi;
-      if (i !== j && (dugum[i]! < 0 || dugum[j]! < 0)) {
-        const y = agDisiAyak(noktalar[i]!, noktalar[j]!, [dugum[i]! >= 0, dugum[j]! >= 0], fabrika);
+      if (i !== j && (dugum[i]! < 0 || dugum[j]! < 0 || yazilanYol(noktalar[i]!, noktalar[j]!, fabrika) !== null)) {
+        const y = yazilanAyak(noktalar[i]!, noktalar[j]!, [dugum[i]! >= 0, dugum[j]! >= 0], fabrika);
         elle[i * n + j] = y.elle ? 1 : 0; tahmin[i * n + j] = y.tahmin ? 1 : 0;
         for (const sureler of [enHizli, enKisaSure, enUcuzSure]) sureler.fill(y.dakika, matrisBasi, matrisBasi + ornekSayisi);
         metre.fill(y.metre, (i * n + j) * yolSecenegiSayisi, (i * n + j + 1) * yolSecenegiSayisi);
@@ -232,7 +235,7 @@ function enHizliKm(matris: Matris, i: number, j: number, t: number): number {
 }
 function yolKenarlari(matris: Matris, i: number, j: number, t: number, tur: YolTuru): FiloAyagi | null {
   if (i === j) return null;
-  if (!matris.agda[i] || !matris.agda[j]) {
+  if (!matris.agda[i] || !matris.agda[j] || matris.elle[i * matris.noktaSayisi + j]) {
     const [a, b] = [matris.noktalar[i]!, matris.noktalar[j]!];
     return { kenarlar: [], metre: matris.metre[(i * matris.noktaSayisi + j) * matris.secenekSayisi]!, duz: [[a.boylam, a.enlem], [b.boylam, b.enlem]], tahmin: matris.tahmin[i * matris.noktaSayisi + j] === 1 };
   }
