@@ -4,6 +4,7 @@
  * kesin karar sunucudadır (S1 a, S2 a). Tutar tahmini siparişin kendi para birimindedir, KDV hariç.
  */
 import type { SiparisDegisikligi, SiparisDegisikligiOgesi, SiparisDegistirGovdesi, TeslimYontemi } from "#paylasilan/sozlesme/satin-alma.ts";
+import { siparisSatirTutari } from "#paylasilan/satin-alma-belgeleri.ts";
 import type { Currency, PriceTier, PurchaseRequest } from "./tipler.ts";
 import { awardOrders, kademeSec, orderDue, siparisEtiketi, supName } from "./calc.ts";
 import { esc, fmtDate, isNum, money, numIn } from "./util.ts";
@@ -19,6 +20,8 @@ export interface DSatir {
 export interface DBaslik { payDays: number; kdv: string; teslimYeri: string; teslimSekli: string; tedarikciNotu: string; icNot: string }
 export interface DTaslak {
   talepId: string; quoteId: string; etiket: string; firma: string; currency: Currency; no: number; siparisTarihi: string;
+  /** Teklifin genel iskontosu (%); siparişte değişmez, tutarlar iskontoludur. */
+  iskonto: number;
   satirlar: DSatir[]; baslik: DBaslik; ilkBaslik: DBaslik; gerekce: string; teyitKisi: string; teyitTarihi: string;
   /** Logo'da irsaliyeli: miktar, fiyat, termin, iptal, vade ve KDV kilitli; notlar, teslim yeri, yöntemi ve şekli açık. */
   irsaliyeli: boolean;
@@ -61,7 +64,7 @@ export function degisiklikTaslagiKur(r: PurchaseRequest, quoteId: string): DTasl
   const baslik: DBaslik = { payDays: o.q.payDays ?? 0, kdv: g?.kdvOrani ?? "", teslimYeri: ord.teslimYeri ?? "", teslimSekli: (o.q.deliveryTerm ?? "").trim(), tedarikciNotu: ord.tedarikciNotu ?? "", icNot: ord.icNot ?? "" };
   const logo = o.logo;
   return {
-    talepId: r.id, quoteId, etiket: siparisEtiketi(o) || "Sipariş", firma: supName(o.q), currency: o.q.currency, no: g?.no ?? 0, siparisTarihi: o.orderDate,
+    talepId: r.id, quoteId, etiket: siparisEtiketi(o) || "Sipariş", firma: supName(o.q), currency: o.q.currency, no: g?.no ?? 0, siparisTarihi: o.orderDate, iskonto: o.q.discountPct ?? 0,
     satirlar, baslik, ilkBaslik: { ...baslik }, gerekce: "", teyitKisi: "", teyitTarihi: "",
     irsaliyeli: !!logo?.kayitNo && satirlar.some((x) => x.received > 0 || x.iade),
     kapali: logo && (logo.iptalDurumu || logo.kapatmaDurumu) ? KAPALI_SIPARIS : null,
@@ -71,9 +74,10 @@ export function degisiklikTaslagiKur(r: PurchaseRequest, quoteId: string): DTasl
 
 const ayni = (a: number | null, b: number | null) => (a === null || b === null ? a === b : Math.abs(a - b) < 0.00005);
 type Tutarlanan = { qty: number; price: number | null; basamaklar: PriceTier[] | undefined };
-/** Satır tutarı miktarın kademesinden; fiyatı ya da miktarı yoksa null. */
-export const degisenSatirTutari = (x: Tutarlanan): number | null => (x.price === null || !isNum(x.qty) ? null : x.qty * kademeSec(x.price, x.basamaklar, x.qty).unit);
-const tutarOf = (satirlar: readonly Tutarlanan[]): number | null => satirlar.reduce<number | null>((t, x) => { const y = degisenSatirTutari(x); return t === null || y === null ? null : t + y; }, 0);
+const netFiyat = (x: Tutarlanan, iskonto: number): number | null => (x.price === null || !isNum(x.qty) ? null : kademeSec(x.price, x.basamaklar, x.qty).unit * (1 - iskonto / 100));
+/** Satır tutarı miktarın kademesinden, teklifin iskontosu düşülmüş (sipariş verirken ve Sipariş Emri'nde olduğu gibi); fiyatı ya da miktarı yoksa null. */
+export const degisenSatirTutari = (x: Tutarlanan, iskonto: number): number | null => { const n = netFiyat(x, iskonto); return n === null ? null : siparisSatirTutari(n, x.qty); };
+const topla = (tutarlar: readonly (number | null)[]): number | null => tutarlar.reduce<number | null>((t, y) => (t === null || y === null ? null : t + y), 0);
 
 /** Ekranın tahmini: sunucudaki sınıflama ile aynı kural (siparis-kurallar `siparisDegisikligiKur`, `degisiklikOnayNedenleri`). */
 export function degisiklikTahmini(t: DTaslak): DTahmin {
@@ -103,11 +107,14 @@ export function degisiklikTahmini(t: DTaslak): DTahmin {
   if (b.teslimSekli.trim() !== i.teslimSekli) ogeler.push({ alan: "teslimSekli", ad: null, once: i.teslimSekli, sonra: b.teslimSekli.trim(), onayaDusurur: false });
   if (b.tedarikciNotu !== i.tedarikciNotu) ogeler.push({ alan: "tedarikciNotu", ad: null, once: i.tedarikciNotu, sonra: b.tedarikciNotu, onayaDusurur: false });
   if (b.icNot !== i.icNot) ogeler.push({ alan: "icNot", ad: null, once: i.icNot, sonra: b.icNot, onayaDusurur: false });
-  const once = tutarOf(t.satirlar.map((s) => ({ qty: s.ilk.qty, price: s.ilk.price, basamaklar: s.basamaklar })));
-  const sonra = tutarOf(sonraSatirlar);
+  const onceSatirlar = t.satirlar.map((s) => ({ qty: s.ilk.qty, price: s.ilk.price, basamaklar: s.basamaklar }));
+  const once = topla(onceSatirlar.map((x) => degisenSatirTutari(x, t.iskonto)));
+  const sonra = topla(sonraSatirlar.map((x) => degisenSatirTutari(x, t.iskonto)));
+  // Artış yuvarlanmamış tutarla aranır: satırların kuruş yuvarlaması sunucunun görmediği bir artışı göstermesin.
+  const ham = (l: readonly Tutarlanan[]): number => l.reduce((a, x) => a + (netFiyat(x, t.iskonto) ?? 0) * x.qty, 0);
   const para = ogeler.some((x) => x.alan === "miktar" || x.alan === "birimFiyat" || x.alan === "iptal");
   if (para && (once === null || sonra === null)) nedenler.push("Tutar hesaplanamadı");
-  else if (para && sonra! > once! + 0.005) nedenler.push("Tutar artışı");
+  else if (para && ham(sonraSatirlar) > ham(onceSatirlar) + 0.005) nedenler.push("Tutar artışı");
   return { ogeler, nedenler, once, sonra };
 }
 
