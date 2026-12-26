@@ -9,7 +9,7 @@ import { aracaVer } from './araca-ver.ts';
 import { hafta } from './hafta.ts';
 import { sevkiyatIsleri } from './isler-tablosu.ts';
 import { yeniSeferCikisi, yeniSeferEngeli } from './kurallar.ts';
-import { seferYaz, yeniSefer, yeniSeferiKaldir, yolaCikti } from './sefer.ts';
+import { seferYaz, yeniSefer, yeniSeferiKaldir, yolaCikti, yolaCikisiGeriAl } from './sefer.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import { kontrolIsleri } from './sorgular/kontrol-listesi/sorgular.ts';
@@ -88,6 +88,7 @@ test('K13b: araç dönmeden yeni sefer açılmaz; dönünce boş, onaysız ve ay
   await kaydet(T, { [k1]: [a, b] }); await sofor(T, k1, ali);
   await assert.rejects(yeni(T, k1), /yola çıkmadı/);
   await onayla(T, k1); await assert.rejects(yeni(T, k1), /yola çıkmadı/);
+  await depodanCikar(await kalemBagla(a));
   await cikti(T, k1); await sonuc(a, 'tamamlandi', T);
   await assert.rejects(yeni(T, k1), /sonucu girilmemiş 1 iş/);
   assert.equal(rota(await plan(T), k1).dondu, false);
@@ -97,7 +98,9 @@ test('K13b: araç dönmeden yeni sefer açılmaz; dönünce boş, onaysız ve ay
   const eski = await surum(T);
   await assert.rejects(tx((db) => yeniSefer(db, T, k1, eski! - 1, kaynak, { bugun: T, simdi: 0 })), /bu arada değiştirildi/);
   await assert.rejects(yeni(T, k1, 0, '2026-11-03'), /Geçmiş güne/);
-  const once = (await seferler(T))[0];
+  // Bütün sütunlar: onay, şoför, çıkış saati, yola çıkış anı ve çıkaran.
+  const ilkSatir = () => ortam.sahip.tek('SELECT to_jsonb(a) AS satir FROM sevkiyat_plan_araci a JOIN sevkiyat_plani p ON p.id = a.plan_id WHERE p.tarih = $1 AND a.arac_id = $2 AND a.sefer_no = 1', [T, k1]);
+  const once = (await seferler(T))[0], ilkOnce = await ilkSatir();
   const p = await yeni(T, k1), r = rota(p, k1);
   assert.deepEqual([r.seferNo, r.dondu, r.ogeler, r.onaylandi, r.sofor?.id, r.yolaCikis, p.sonuclar], [2, false, [], null, ali, null, []]);
   assert.deepEqual(p.oncekiSeferler.map((o) => [o.aracId, o.seferNo, o.sofor, o.yolaCikis !== null, o.isler]), [[k1, 1, 'ORN Şoför A', true, [{ isId: a, sonuc: 'tamamlandi' }, { isId: b, sonuc: 'yapilamadi' }]]]);
@@ -108,14 +111,20 @@ test('K13b: araç dönmeden yeni sefer açılmaz; dönünce boş, onaysız ve ay
   await assert.rejects(cikti(T, k1), /1 kalem/);
   await kaldir(T, k1);
   assert.deepEqual([await durum(a), await durum(b)], ['tamamlandi', 'planlandi']);
-  await onayla(T, k1); await depodanCikar(kalem); await cikti(T, k1);
+  await onayla(T, k1); await depodanCikar(kalem);
+  assert.equal(rota(await sofor(T, k1, ali, '15:00'), k1).cikisSaati, '15:00');
+  await sofor(T, k1, veli); await cikti(T, k1);
+  const s = await surum(T);
+  assert.equal(rota(await tx((db) => yolaCikisiGeriAl(db, T, k1, s!, kaynak)), k1).yolaCikis, null);
+  await cikti(T, k1);
+  assert.deepEqual(await ilkSatir(), ilkOnce, 'ikinci seferin onayı, şoförü, saati ve yola çıkışı ilk sefere yazılmaz');
   assert.deepEqual((await tx((db) => kontrolIsleri(db, [a, b]))).map((x) => [x.aracId, x.seferNo]), [[k1, 1], [k1, 2]]);
   await sonuc(b, 'tamamlandi', T);
   assert.deepEqual(await seferler(T), [once, { arac: k1, sefer: 2, sofor: veli, onayli: true, yolda: true, isler: [b] }]);
   const son = await plan(T);
   assert.deepEqual([son.sonuclar, son.oncekiSeferler[0]!.isler[1]], [[{ aracId: k1, isId: b, sonuc: 'tamamlandi', not: null }], { isId: b, sonuc: 'yapilamadi' }]);
   const satir = (await tx((db) => sevkiyatIsleri(db, { baslangic: '2000-01-01', bitis: '2099-12-31' }))).filter((x) => x.is?.id === a || x.is?.id === b);
-  assert.deepEqual([a, b].map((id) => satir.find((x) => x.is!.id === id)!.arac?.seferNo), [1, 2]);
+  assert.deepEqual([a, b].map((id) => satir.find((x) => x.is!.id === id)!.arac).map((x) => [x?.seferNo, x?.sira]), [[1, 1], [2, 1]], 'durak numarası her seferde baştan başlar');
   assert.equal(rota(await yeni(T, k1), k1).seferNo, 3, 'üçüncü sefer de açılır');
 });
 
