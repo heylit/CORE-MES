@@ -37,9 +37,10 @@ for (const yazi of [100, 130]) {
     await form.getByLabel(/^Miktar/).fill('2 boy');
     expect(await tasan(page), 'formda taşan').toEqual([]);
     expect((await tasmaOlc(page)).belge, 'form açıkken yatay taşma').toBeLessThanOrEqual(0);
-    await form.getByRole('button', { name: 'Kaydet ve araç seç' }).click();
+    await form.getByRole('button', { name: 'Kaydet ve yerini işaretle' }).click();
 
-    const yer = page.getByRole('dialog', { name: `${ADRES}: yerini işaretle` });
+    const yer = page.getByRole('dialog', { name: 'Yerini işaretle' });
+    await expect(yer.getByText(ADRES, { exact: true })).toBeVisible();
     await expect(yer.getByRole('button', { name: 'Yerini kaydet' })).toBeDisabled();
     const harita = yer.locator('canvas').first();
     await harita.scrollIntoViewIfNeeded();
@@ -67,4 +68,17 @@ test('yeri belli olmayan iş satırında "Yerini işaretle" durur; araç verme d
   await expect(dugme).toBeInViewport({ ratio: 1 });
   await expect(tablo.getByRole('button', { name: 'Araca ver', exact: true })).toHaveCount(0);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+});
+
+test.describe('nokta tanımlayamayan kişi', () => {
+  test.use({ hesap: 'ornek.planlama' });
+  test('yeri belli olmayan işte düğme değil "Yeri işaretlenecek" yazısı durur', async ({ page, ac }) => {
+    await page.route('**/api/sevkiyat/isler-tablosu?*', (r) => r.fulfill({ json: { satirlar: [kalem(false)] } satisfies SevkiyatIsleriCevabi }));
+    await ac('/sevkiyat/tum-isler');
+    const tablo = page.getByRole('table', { name: 'Sevkiyat işleri' }), yazi = tablo.getByText('Yeri işaretlenecek', { exact: true }).last();
+    await yazi.scrollIntoViewIfNeeded();
+    await expect(yazi).toBeInViewport({ ratio: 1 });
+    await expect(tablo.getByRole('button', { name: /İşe çevir|Yerini işaretle|Araca ver/ })).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  });
 });

@@ -1,10 +1,10 @@
 // Yeni iş (958 a, 5104 D4): kaynağı olmayan araç işi. Numune, tamir, kalibrasyon, iade ve diğer iş depodan geçer, dönüşlü açılabilir;
 // malzeme alma, evrak ve araç bakımı depoya düşmez. Yer kayıtlı firmadır ya da adres yazılır, adres sonra haritada işaretlenir.
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import type { ElleKalemGovdesi, FirmaSecenegi, KalemYonu } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { CokSatir, Dugme, FiltreCipleri, FormHucre, FormIzgara, Girdi, IsaretKutusu, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
-import { YON_ADLARI } from './isler.ts';
+import { malsizMi, YON_ADLARI } from './isler.ts';
 import { useFirmaArama, useKalemKomutu } from './veri.ts';
 
 type ElleTuru = ElleKalemGovdesi['tur'];
@@ -24,11 +24,12 @@ interface Taslak {
 const SAYI = /^\d+([.,]\d+)?$/;
 const sayi = (m: string): string | null => (SAYI.test(m.trim()) && Number(m.trim().replace(',', '.')) > 0 ? m.trim().replace(',', '.') : null);
 export function yeniIsGovdesi(t: Taslak): ElleKalemGovdesi {
-  const adet = sayi(t.miktar), kg = sayi(t.kilogram);
+  // Evrak ve araç işinde taşınan mal yoktur; tür değişmeden yazılmış ölçü ve ağırlık da gitmez.
+  const mal = !malsizMi({ elleTuru: t.tur }), adet = mal ? sayi(t.miktar) : null, kg = mal ? sayi(t.kilogram) : null;
   return {
     tur: t.tur, yon: t.yon, firmaId: t.adresli ? null : t.firma?.id ?? null, yerMetni: t.adresli ? t.adres.trim() : null, kilogram: kg === null ? null : Number(kg),
     malzemeNo: null, adet, istenenTarih: t.istenenTarih,
-    aciklama: [t.ne, t.olcu, adet === null ? t.miktar : '', t.ilgili, t.not].map((x) => x.trim()).filter(Boolean).join(' · '),
+    aciklama: [t.ne, mal ? t.olcu : '', mal && adet === null ? t.miktar : '', t.ilgili, t.not].map((x) => x.trim()).filter(Boolean).join(' · '),
     tasima: 'biz', donusTarihi: donusAcilir(t) && t.donuslu ? t.donusTarihi : null,
   };
 }
@@ -37,7 +38,7 @@ const donusAcilir = (t: Pick<Taslak, 'tur' | 'yon'>): boolean => t.yon === 'gidi
 function FirmaAra({ etiket, secili, sec }: { etiket: string; secili: FirmaSecenegi | null; sec: (f: FirmaSecenegi | null) => void }) {
   const [metin, setMetin] = useState(''), [sorgu, setSorgu] = useState('');
   useEffect(() => { const h = setTimeout(() => setSorgu(metin), 250); return () => clearTimeout(h); }, [metin]);
-  const arama = useFirmaArama(sorgu, secili === null);
+  const arama = useFirmaArama(sorgu, secili === null && sorgu.trim() !== '');
   const liste = useId();
   if (secili) {
     return (
@@ -47,12 +48,12 @@ function FirmaAra({ etiket, secili, sec }: { etiket: string; secili: FirmaSecene
       </div>
     );
   }
-  const firmalar = arama.data?.firmalar ?? [];
+  const firmalar = metin.trim() === '' ? [] : arama.data?.firmalar ?? [];
   return (
     <div className="tc-sevkiyat-arama">
       <Girdi etiket={etiket} required type="search" value={metin} aria-controls={liste} placeholder="Müşteri ya da tedarikçi adı veya kodu" onChange={(e) => setMetin(e.target.value)} />
       {arama.isError && <p role="alert" className="tc-sevkiyat-hata">{hataIletisi(arama.error, 'Firmalar alınamadı')}</p>}
-      {arama.data && !firmalar.length && <p role="status" className="tc-sevkiyat-not">Firma bulunamadı. Finans &gt; Firmalar ekranından ekleyin.</p>}
+      {metin.trim() !== '' && arama.data && !firmalar.length && <p role="status" className="tc-sevkiyat-not">Firma bulunamadı. Finans &gt; Firmalar ekranından ekleyin.</p>}
       {firmalar.length > 0 && (
         <ul id={liste} className="tc-sevkiyat-arama-sonuclari" aria-label="Firmalar">
           {firmalar.map((f) => (
@@ -74,10 +75,10 @@ export function YeniIsFormu({ bugun, firmaArar, aracSecer, kapat, acildi }: {
   const { bildir } = useBildirim();
   const formKimligi = useId();
   // "Bir malzeme daha" ile kaydedilenler; araç hepsine birlikte seçilir.
-  const kaydedilenler = useRef<number[]>([]);
+  const [kaydedilenler, kaydedilenlerYaz] = useState<readonly number[]>([]);
   const alan = <K extends keyof Taslak>(ad: K) => (deger: Taslak[K]) => setT((x) => ({ ...x, [ad]: deger }));
   const turSec = (tur: ElleTuru) => { const y = TURLER.find((x) => x.deger === tur)?.yon; setT((x) => ({ ...x, tur, yon: y ?? (TURLER.find((z) => z.deger === x.tur)?.yon === undefined ? x.yon : 'gidis') })); };
-  const nereye = t.yon === 'gidis' ? 'Nereye' : 'Nereden', kgHatali = t.kilogram.trim() !== '' && sayi(t.kilogram) === null;
+  const nereye = t.yon === 'gidis' ? 'Nereye' : 'Nereden', malli = !malsizMi({ elleTuru: t.tur }), kgHatali = malli && t.kilogram.trim() !== '' && sayi(t.kilogram) === null;
   const tamam = (t.adresli ? t.adres.trim() !== '' : t.firma !== null) && t.ne.trim() !== '' && !kgHatali;
   const gonder = (devam: boolean) => {
     if (!tamam || komut.isPending) return;
@@ -85,9 +86,10 @@ export function YeniIsFormu({ bugun, firmaArar, aracSecer, kapat, acildi }: {
       onSuccess: (c) => {
         const idler = 'kalemIdleri' in c ? c.kalemIdleri : [];
         bildir('tamam', idler.length > 1 ? 'İş ve dönüşü kaydedildi.' : 'İş kaydedildi.');
-        kaydedilenler.current.push(...idler.slice(0, 1));
+        const hepsi = [...kaydedilenler, ...idler.slice(0, 1)];
+        kaydedilenlerYaz(hepsi);
         if (devam) setT((x) => ({ ...x, ne: '', olcu: '', miktar: '', kilogram: '' }));
-        else acildi(kaydedilenler.current);
+        else acildi(hepsi);
       },
     });
   };
@@ -95,12 +97,15 @@ export function YeniIsFormu({ bugun, firmaArar, aracSecer, kapat, acildi }: {
     e.preventDefault();
     gonder((e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'devam');
   };
+  const kayitVar = kaydedilenler.length > 0;
+  // Adresin yerini nokta tanımlayabilen (firma arayan) işaretler; ötekinde kayıttan sonra açılacak adım yoktur.
+  const sonraki = !aracSecer || (t.adresli && !firmaArar) ? null : t.adresli ? 'yer' : 'arac';
   return (
-    <Pencere acik kapat={() => { if (kaydedilenler.current.length > 0) acildi([]); else kapat(); }} tur="yan" baslik="Yeni iş"
+    <Pencere acik kapat={() => { if (kayitVar) acildi([]); else kapat(); }} tur="yan" baslik="Yeni iş"
       alt={<>
-        <Dugme onClick={() => { if (kaydedilenler.current.length > 0) acildi([]); else kapat(); }}>Vazgeç</Dugme>
+        {kayitVar ? <Dugme onClick={() => { acildi([...kaydedilenler]); }}>{sonraki !== null ? `Kaydedilen ${String(kaydedilenler.length)} işe araç seç` : 'Bitir'}</Dugme> : <Dugme onClick={kapat}>Vazgeç</Dugme>}
         <Dugme type="submit" form={formKimligi} value="devam" disabled={!tamam || komut.isPending}>{t.tur === 'malzeme' ? 'Kaydet, bir malzeme daha' : 'Kaydet, bir iş daha'}</Dugme>
-        <Dugme type="submit" form={formKimligi} tur="birincil" simge={aracSecer ? 'truck' : 'check'} disabled={!tamam} yukleniyor={komut.isPending}>{aracSecer ? 'Kaydet ve araç seç' : 'Kaydet'}</Dugme>
+        <Dugme type="submit" form={formKimligi} tur="birincil" simge={sonraki === 'arac' ? 'truck' : sonraki === 'yer' ? 'pin' : 'check'} disabled={!tamam} yukleniyor={komut.isPending}>{sonraki === 'yer' ? 'Kaydet ve yerini işaretle' : sonraki === 'arac' ? 'Kaydet ve araç seç' : 'Kaydet'}</Dugme>
       </>}>
       <form id={formKimligi} className="tc-sevkiyat-form" onSubmit={formGonder} aria-label="Yeni iş">
         <FiltreCipleri etiket="Ne işi" secenekler={TURLER} secili={t.tur} sec={turSec} />
@@ -112,9 +117,11 @@ export function YeniIsFormu({ bugun, firmaArar, aracSecer, kapat, acildi }: {
         {firmaArar && <div><Dugme simge={t.adresli ? 'search' : 'pin'} onClick={() => alan('adresli')(!t.adresli)}>{t.adresli ? 'Kayıtlı firma seçeceğim' : 'Kayıtlı değil, adres yazacağım'}</Dugme></div>}
         <FormIzgara>
           <FormHucre genislik="tam"><Girdi etiket="Ne" required maxLength={120} placeholder={t.tur === 'evrak' ? 'Ör. imzalı sözleşme' : t.tur === 'arac' ? 'Ör. yağ değişimi' : 'Ör. numune kutusu, çelik lama'} value={t.ne} onChange={(e) => alan('ne')(e.target.value)} /></FormHucre>
+          {malli && <>
           <FormHucre genislik="yarim"><Girdi etiket="Ölçü (varsa)" maxLength={60} value={t.olcu} onChange={(e) => alan('olcu')(e.target.value)} /></FormHucre>
           <FormHucre genislik="yarim"><Girdi etiket="Miktar" maxLength={30} placeholder="Ör. 3 ya da 2 boy" value={t.miktar} onChange={(e) => alan('miktar')(e.target.value)} /></FormHucre>
           <FormHucre genislik="yarim"><Girdi etiket="Ağırlık (kg)" inputMode="decimal" maxLength={9} value={t.kilogram} {...(kgHatali ? { hata: 'Sayı yazın, ör. 40 ya da 40,5.' } : { ipucu: 'Bilmiyorsanız boş bırakın.' })} onChange={(e) => alan('kilogram')(e.target.value)} /></FormHucre>
+          </>}
           <FormHucre genislik="yarim"><Girdi etiket="Gün" type="date" required value={t.istenenTarih} onChange={(e) => alan('istenenTarih')(e.target.value)} /></FormHucre>
           <FormHucre genislik="tam"><Girdi etiket="Sipariş ya da emir (varsa)" maxLength={40} value={t.ilgili} onChange={(e) => alan('ilgili')(e.target.value)} /></FormHucre>
           <FormHucre genislik="tam"><CokSatir etiket="Not" rows={2} maxLength={100} value={t.not} ipucu="Adres ve notu sevkiyatı gören herkes okur." onChange={(e) => alan('not')(e.target.value)} /></FormHucre>
