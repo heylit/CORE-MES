@@ -728,7 +728,8 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
       await kur();
       const [gec] = await isEmirleriAc([ic(), fason(6)], 10, gun(5)) as [number];
       await isEmirleriAc([ic(), fason(2)], 10, gun(20));
-      const [ikili] = await isEmirleriAc([ic(), fason(2), fason(3, 'Isıl işlem')], 10, gun(6)) as [number];
+      // İki fasonun toplamı 5 gündür: 4 günlük termin haftanın her günü kaçar, yalnız biri sayılsa tutar.
+      const [ikili] = await isEmirleriAc([ic(), fason(2), fason(3, 'Isıl işlem')], 10, gun(4)) as [number];
       await isEmirleriAc([ic(), fason(2), ic(6, ist('E'))], 10, gun(20));
       const canli = await canliAyni(await planla(), 'sonu fason');
       assert.deepEqual(donusUyarilari(canli), [gec, ikili].sort((a, b) => a - b));
