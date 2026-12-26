@@ -26,10 +26,6 @@ export const sonGelisGunu = (t: number | null): number | null => (t === null ? n
 
 export const miktarYaz = (d: Pick<MalzemeDurumu, 'birim'>, q: number, no: string): string => `${sayiYaz(q, q < 10 ? 1 : 0)} ${d.birim(no)}`.trim();
 
-// Eksiğin yalnız başlamamış işlere düşen kısmı: toplu talep penceresi bunu sayar, listedeki eksik başlamış işleri de sayar.
-export const baslamamisEksik = (d: Pick<MalzemeDurumu, 'plan'>, no: string): number => d.plan.satirlar.reduce((a, s) => (s.kod === no && s.j !== null && s.tur === 'yeni' ? a + s.q : a), 0);
-export const eksigiFarkli = (d: Pick<MalzemeDurumu, 'plan' | 'liste'>): MalzemeListeSatiri[] => d.liste.filter((m) => m.eksik - baslamamisEksik(d, m.kod) > ESIK);
-
 function malzemeKaydi(D: PlanVerisi, d: MalzemeDurumu, talep: number, m: MalzemeListeSatiri): TedarikKaydi {
   const kalan = talepEksigi(m, talep);
   const ortak = {

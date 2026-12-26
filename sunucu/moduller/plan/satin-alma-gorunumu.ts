@@ -68,7 +68,7 @@ function veri(D: Nesne, nolar: ReadonlyMap<string, string>): Nesne {
     siparisler: nesneler(D['siparisler']).filter((s) => s['havuz'] !== true).map((s) => ({
       ...sec(s, SIPARIS),
       ...(nolar.has(String(s['id'])) ? { no: nolar.get(String(s['id'])) } : {}),
-      malzeme: nesneler(s['malzeme']).map((r) => sec(r, ['kod', 'miktar'])),
+      malzeme: nesneler(s['malzeme']).map((r) => sec(r, ['kod', 'miktar', 'adim'])),
     })),
     urunler: nesneler(D['urunler']).map(urun),
     malzemeler: nesneler(D['malzemeler']).map((m) => sec(m, MALZEME)),

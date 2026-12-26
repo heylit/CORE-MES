@@ -28,7 +28,13 @@ const CALISMA = {
 };
 const kart = (malzemeId: number, ad: string, q: string) => ({ malzemeId, ad, stokKodu: `ORN-HM-${String(malzemeId)}`, tur: null, birim: 'kg', toplam: q, serbest: q, statude: '0', rezerve: '0', kritikSeviye: null, durum: 'yeterli', konumSayisi: 1, konumlar: [] });
 
-async function kur(page: Page): Promise<unknown[]> {
+// İşe henüz verilmemiş malzeme; kalan11 verilmezse hiç malzeme verilmemiştir (10 adet x 2 kg).
+const kalani = (kalan11: number) => ({
+  emirler: { 10: [{ kod: '11', dugum: null, opNo: 10, kalan: kalan11 }], 20: [{ kod: '12', dugum: null, opNo: 10, kalan: 4 }, { kod: '13', dugum: null, opNo: 10, kalan: 4 }] },
+  stok: { 11: { serbest: 5, yolda: 0 }, 12: { serbest: 100, yolda: 0 }, 13: { serbest: 0, yolda: 0 } },
+});
+
+async function kur(page: Page, kalan11: number | null = 20): Promise<unknown[]> {
   const yazilan: unknown[] = [];
   await page.route('**/api/plan/planlama-calismasi', (r) => r.fulfill({ json: { calisma: CALISMA, surum: 1 } }));
   await page.route('**/api/plan/planlama-kayitlari/yaz', (r) => {
@@ -42,6 +48,7 @@ async function kur(page: Page): Promise<unknown[]> {
   });
   await page.route('**/api/stok/malzemeler?*', (r) => r.fulfill({ json: { satirlar: [kart(11, 'ORNEK Çubuk', '5'), kart(12, 'ORNEK Levha', '100'), kart(13, 'ORNEK Boru', '0')], toplam: 3, sayfa: 1, sayfaBoyu: 200 } }));
   await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [{ id: 1, siparisNo: 'ORN-SA-1', talepNo: null, tedarikciAdi: 'ORNEK Tedarik', malzemeId: 13, malzemeTur: null, kalemAdi: 'ORNEK', miktar: '4', kalanMiktar: '4', birim: 'kg', beklenenTeslim: '2099-03-03' }] } }));
+  await page.route('**/api/plan/malzeme-kalani', (r) => (kalan11 === null ? r.fulfill({ json: { emirler: null, stok: null } }) : r.fulfill({ json: kalani(kalan11) })));
   await page.route('**/api/satin-alma-tedarik-terminleri', (r) => r.fulfill({ json: { takip: [] } }));
   await page.clock.setSystemTime(new Date('2099-03-02T07:00:00+03:00'));
   return yazilan;
@@ -103,4 +110,21 @@ test('Talep aç, satın almanın formunu malzeme, miktar ve iş emriyle dolu aç
   await expect(form.getByText('ORN-HM-11')).toBeVisible();
   await expect(form.getByText('ORN-10')).toBeVisible();
   await expect(form.getByLabel(/^Miktar/)).toHaveValue('15');
+});
+
+test('işe verilen malzeme eksikten düşer; talep formu kalanla açılır', async ({ page, ac }) => {
+  await kur(page, 12); await ac('/plan/malzeme');
+  await expect(page.locator('main').getByRole('table').first().getByText('7 kg alınmalı').filter({ visible: true })).toHaveCount(1, { timeout: 15_000 });
+  await tasmaz(page);
+  await page.getByRole('button', { name: 'ORN-HM-11 için talep aç' }).click();
+  await expect(page.getByRole('dialog', { name: 'Yeni talep' }).getByLabel(/^Miktar/)).toHaveValue('7');
+});
+
+test('işe verilen malzeme okunamazsa ekran bunu yazar ve toplu talep önermez', async ({ page, ac }) => {
+  await kur(page, null); await ac('/plan/malzeme');
+  await expect(page.getByText('İşe verilen malzeme okunamadı; miktar fazla olabilir.')).toBeVisible({ timeout: 15_000 });
+  await tasmaz(page);
+  await page.locator('main').getByRole('button', { name: 'Diğer işlemler' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Malzeme bütçesi' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Toplu talep hazırla' })).toHaveCount(0);
 });

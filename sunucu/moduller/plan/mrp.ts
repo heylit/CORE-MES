@@ -13,7 +13,7 @@ import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, emirlerinParalelOpl
 import { yerlesimler } from './sorgular.ts';
 
 // Stok ve satın almanın kendi okuma uçlarındaki işlemler (stok/uclar.ts OKUMA, satin-alma/uclar.ts).
-const STOK_OKUR: readonly Islem[] = ['sayfa.stok', ...STOK_ISLEMLERI];
+export const STOK_OKUR: readonly Islem[] = ['sayfa.stok', ...STOK_ISLEMLERI];
 const SATIN_ALMA_OKUR: readonly Islem[] = ['satin-alma.oku', 'satin-alma.yaz'];
 const birini = (k: Kullanici, l: readonly Islem[]) => l.some((i) => islemVarMi(k, i));
 

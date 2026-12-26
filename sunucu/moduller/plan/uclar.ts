@@ -11,7 +11,7 @@ import {
 } from '#paylasilan/sozlesme/plan.ts';
 import {
   calismaCanliyaAlGovdesi, calismaGeriAlCevabi, calismaGeriAlGovdesi, calismaGonderGovdesi, calismaGonderSonucu, calismaTaslagiCevabi, calismaTaslagiGovdesi, canliFarkiCevabi, canliFarkiSorgusu, gondermeOnizlemesiSonucu, type CalismaGonderSonucu, degerlendirmeBaslatCevabi, degisiklikDefteriCevabi, degisiklikDefteriSorgusu, duzenleyenCevabi, degerlendirmeDurumuCevabi, degerlendirmeGovdesi,
-  degerlendirmeParametresi, durumCevabi, kapasiteCevabi, planlamaCalismasiCevabi, planlamaSilGovdesi, planlamaYazGovdesi, satinAlmaEkiCevabi, tabanVeCanliCevabi,
+  degerlendirmeParametresi, durumCevabi, kapasiteCevabi, malzemeKalaniCevabi, planlamaCalismasiCevabi, planlamaSilGovdesi, planlamaYazGovdesi, satinAlmaEkiCevabi, tabanVeCanliCevabi,
   taslakCevabi, taslakDegerlendirmeGovdesi, taslakDizGovdesi, taslakKomutGovdesi, taslakSecimGovdesi, taslakSurumGovdesi, taslakUygulaCevabi, taslakUygulaGovdesi,
   taslaktanCalismayaCevabi, taslaktanCalismayaGovdesi, yillikCozBaslatCevabi, yillikCozDurumuCevabi, yillikCozGovdesi, yillikCozParametresi,
 } from '#paylasilan/sozlesme/planlama.ts';
@@ -35,6 +35,7 @@ import { grupSaatMaliyetleri } from './grup-saat-maliyeti.ts';
 import { mesaiGrupSirasi, mesaiMaliyeti, mesaiSaatDegerleri } from './mesai-maliyeti.ts';
 import { motorAyarlari, motorAyariYaz } from './motor-ayari.ts';
 import { sistemAyariniDegistir, sistemAyarlari } from './sistem-ayari.ts';
+import { malzemeKalani } from './malzeme-kalani.ts';
 import { emrinMrpIhtiyaci, mrpIhtiyaci } from './mrp.ts';
 import * as planlama from './planlama-servis.ts';
 import { takimKalanlari } from './girdi/ikincil.ts';
@@ -60,6 +61,8 @@ const PLAN_OKUR = { biri: PLAN_OKUMA_ISLEMLERI } as const;
 // Reçete ve Rota ekranı da birleşik durumu buradan okur.
 const KAYNAK_OKUR = { biri: ['sayfa.recete-rota', 'recete-rota.oku', 'recete-rota.yaz'] } as const;
 const PLANLAMA_OKUR = 'plan.planlama-oku';
+// Malzeme hesabını çizen iki sayfanın okuyucuları: Planlama ve Satın Alma'nın malzeme planı (planlama-calismasi/satin-alma).
+const MALZEME_KALANI_OKUR = { biri: [...KAYNAK_OKUR.biri, 'satin-alma.oku', 'satin-alma.yaz', PLANLAMA_OKUR] } as const;
 const PLANLANABILIRLIK_OKUR = { biri: [...KAYNAK_OKUR.biri, PLANLAMA_OKUR] } as const;
 // 933 a: projenin plan ve gerçekleşenini projeyi okuyan görür (Projeler'in okuma yetkisiyle aynı); salt okunur, plan yetkisi istemez.
 const PROJEYI_OKUR = { biri: ['sayfa.projeler', 'projeler.oku'] } as const;
@@ -228,6 +231,8 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/plan/planlama-kapasitesi', yetki: KAYNAK_OKUR, cevap: kapasiteCevabi, isle: ({ db, kullanici }) => planlama.kapasite(db, kullanici) }),
   // 525 1 a, 533 a: planın satın alma eki (açık sipariş gelişi, tedarik termini); çerçevenin kaynak okuması ister.
   uc({ yontem: 'GET', yol: '/plan/satin-alma-eki', yetki: KAYNAK_OKUR, cevap: satinAlmaEkiCevabi, isle: ({ db, kullanici }) => planlama.satinAlmaEki(db, kullanici) }),
+  // 5195: işlerin verilmemiş malzemesi ve aynı anın stoğu; ekranın malzeme ihtiyacı bundan hesaplanır.
+  uc({ yontem: 'GET', yol: '/plan/malzeme-kalani', yetki: MALZEME_KALANI_OKUR, cevap: malzemeKalaniCevabi, isle: ({ db, kullanici }) => malzemeKalani(db, kullanici) }),
   // Planlama çalışması ve sayfa tercihleri (662 a). Çalışma yalnız plan.yaz, öteki anahtarlar recete-rota.yaz ister (925 a,
   // planlamaYazmaDenetimi). Gövde deftere girmez (yüzlerce KB olabilir): anahtar ve beklenen sürüm girer.
   uc({ yontem: 'GET', yol: '/plan/planlama-kayitlari', yetki: KAYNAK_OKUR, cevap: kayitlarCevabi, isle: ({ db, kullanici }) => planlama.planlamaKayitlari(db, kullanici) }),

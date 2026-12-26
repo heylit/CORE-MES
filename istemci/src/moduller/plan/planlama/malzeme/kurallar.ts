@@ -1,6 +1,7 @@
 import { donemSecici, gununDuzeni } from '#paylasilan/vardiya-donemi.ts';
 import type { Malzeme, PlanlamaCalismasi, PlanVerisi, Siparis, Urun } from '../tipler.ts';
 import { kolYerleri, planDisi } from '../tipler.ts';
+import { kalanIsler, type KalanMalzeme } from './kalan.ts';
 
 // Malzeme satın alma planının hesabı (224 a: MRP Planlama'nındır; 205 a: saf işlev). Eski ekranın zt-malzeme-plan.betik'i ve motorun
 // matAlloc ile satinalmaListe'si (sunucu/moduller/plan/motor/engine.betik), satın alma planı zv-termin.betik'i aynı kuralla
@@ -123,6 +124,8 @@ export interface MrpGirdisi {
   simdi: number;
   // İşin öncülü olmayan (ilk) işlemleri (engine.betik compile `pr`); işin rotası bilinmiyorsa iş yoktur ve her işlemi ilk sayılır.
   kokler?: ReadonlyMap<string, ReadonlySet<string>>;
+  // Planda işlemi olmadığı için siparisler'den düşen iş sayısı (kalan.ts); verilmezse siparisler'den sayılır.
+  plansiz?: number;
 }
 
 const nesneMi = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -144,8 +147,9 @@ export function planIslemleri(plan: unknown): PlanIslemi[] {
 
 // ---- Tahsis (engine.betik matAlloc) -----------------------------------------------------------------------------
 export interface Kullanim { k: 'stok' | 'sa'; i: number | null; q: number }
-export interface MalzemeTahsisi { kod: string; gerekli: number; eksik: number; kullanim: Kullanim[] }
-export interface AlimTahsisi { i: number; varis: number; soz: number | null; gecikme: number; muayene: number; isler: { j: string; q: number }[] }
+// gun: ihtiyacın işin kalanından bilinen günü (kalan.ts); yoksa gün işin ilk adımınındır.
+export interface MalzemeTahsisi { kod: string; gerekli: number; eksik: number; kullanim: Kullanim[]; gun?: number }
+export interface AlimTahsisi { i: number; varis: number; soz: number | null; gecikme: number; muayene: number; isler: { j: string; q: number; gun?: number }[] }
 export interface Tahsis { isler: Map<string, MalzemeTahsisi[]>; alimlar: AlimTahsisi[] }
 
 interface Arz { t: number; kalan: number; k: 'stok' | 'sa'; i: number | null; alim: AlimTahsisi | null }
@@ -177,6 +181,7 @@ export function tahsisEt(g: Pick<MrpGirdisi, 'siparisler' | 'urunler' | 'malzeme
     const det: MalzemeTahsisi[] = [];
     for (const r of s.malzeme ?? []) {
       const gerekli = sayiOku(r.miktar) * sayiOku(s.adet);
+      const gun = r.gun === undefined ? {} : { gun: r.gun };
       let kalan = gerekli;
       const kullanim: Kullanim[] = [];
       for (const x of arz.get(r.kod) ?? []) {
@@ -185,32 +190,13 @@ export function tahsisEt(g: Pick<MrpGirdisi, 'siparisler' | 'urunler' | 'malzeme
         const q = Math.min(x.kalan, kalan);
         x.kalan -= q; kalan -= q;
         kullanim.push({ k: x.k, i: x.i, q });
-        x.alim?.isler.push({ j: s.id, q });
+        x.alim?.isler.push({ j: s.id, q, ...gun });
       }
-      det.push({ kod: r.kod, gerekli, eksik: kalan > ESIK ? kalan : 0, kullanim });
+      det.push({ kod: r.kod, gerekli, eksik: kalan > ESIK ? kalan : 0, kullanim, ...gun });
     }
     isler.set(s.id, det);
   }
-  sunucuEksiginiUygula(g.malzemeler, sira.map((x) => isler.get(x.s.id) ?? []));
   return { isler, alimlar };
-}
-
-// B-2483-67: siparişi verilmemiş eksiğin kuralı sunucudadır (mrp: başlamış emrin sarfı düşülmüş, emrin kopyası, fire). Ekran brüt
-// hesaplar; sunucunun net eksiği (malzemeler[].mrpEksik) geldiyse malzemenin toplam eksiği ona indirilir. Fazla, önceliği yüksek
-// siparişten başlayarak düşülür: brüt hesapta stoğu önce o alır, eksik sıradaki sona kalır. Alan yoksa ya da null ise brüt kalır.
-function sunucuEksiginiUygula(malzemeler: readonly Malzeme[], sirali: readonly (readonly MalzemeTahsisi[])[]): void {
-  for (const m of malzemeler) {
-    const net = sonlu(m['mrpEksik']);
-    if (net === null) continue;
-    const l = sirali.flatMap((det) => det.filter((d) => d.kod === m.kod && d.eksik > 0));
-    let fazla = l.reduce((t, d) => t + d.eksik, 0) - Math.max(0, net);
-    for (const d of l) {
-      if (fazla <= ESIK) break;
-      const q = Math.min(d.eksik, fazla);
-      d.eksik -= q; fazla -= q;
-      if (d.eksik <= ESIK) d.eksik = 0;
-    }
-  }
 }
 
 // ---- Plan satırları (zt mpVeri) ---------------------------------------------------------------------------------
@@ -256,9 +242,9 @@ export function malzemePlani(g: MrpGirdisi, taban: number, tahsis: Tahsis = tahs
   const planda = ilkBaslangiclar(g.islemler);
   const sat: Omit<PlanSatiri, 'fiyat' | 'tutar' | 'gecikti'>[] = [];
   for (const [j, det] of tahsis.isler) {
-    const ih = ilk.get(j);
-    if (ih === undefined) continue;
     for (const d of det) {
+      const ih = d.gun ?? ilk.get(j);
+      if (ih === undefined) continue;
       const m = mats.get(d.kod);
       const once = (sayiOku(m?.muayeneGun) + sayiOku(m?.tedarikGun)) * 24;
       for (const u of d.kullanim) {
@@ -286,7 +272,7 @@ export function malzemePlani(g: MrpGirdisi, taban: number, tahsis: Tahsis = tahs
     const fiyat = typeof bf === 'number' && Number.isFinite(bf) ? bf : null;
     return { ...s, fiyat, tutar: fiyat === null ? null : fiyat * s.q, gecikti: s.tur === 'yeni' && s.alim < g.simdi };
   });
-  const plansiz = g.siparisler.filter((s) => s.iptal !== true && (s.havuz === true || !planda.has(s.id))).length;
+  const plansiz = g.plansiz ?? g.siparisler.filter((s) => s.iptal !== true && (s.havuz === true || !planda.has(s.id))).length;
   return { satirlar, plansiz, fiyatsiz: [...new Set(satirlar.filter((s) => s.fiyat === null).map((s) => s.kod))] };
 }
 
@@ -418,20 +404,20 @@ export interface AlimPlaniSatiri {
 
 interface Ilk { s: number; l: number }
 
-function isIlkleri(g: MrpGirdisi, taban: number): Map<string, Ilk> {
+// İşin (varsa malzeme satırının kendi) ihtiyaç günü ve terminine kalan bolluk kadar geç hâli; planda günü olmayan iş undefined.
+function isGunleri(g: MrpGirdisi, taban: number): (j: string, gun?: number) => Ilk | undefined {
   const sip = new Map(g.siparisler.map((s) => [s.id, s]));
   const bit = new Map<string, number>();
   for (const r of g.islemler) bit.set(r.job, Math.max(bit.get(r.job) ?? -Infinity, r.C));
   const bas = ilkBaslangiclar(g.islemler, g.simdi, g.kokler);
-  const ilk = new Map<string, Ilk>();
-  for (const [j, s] of bas) {
+  return (j, gun) => {
+    const s = gun ?? bas.get(j);
+    if (s === undefined) return undefined;
     const C = bit.get(j) ?? -Infinity;
     const t = sip.get(j)?.termin;
     const due = t === undefined || t === null ? null : saatOku(taban, t);
-    const bolluk = due === null || !Number.isFinite(C) ? 0 : Math.max(0, due - C);
-    ilk.set(j, { s, l: s + bolluk });
-  }
-  return ilk;
+    return { s, l: s + (due === null || !Number.isFinite(C) ? 0 : Math.max(0, due - C)) };
+  };
 }
 
 // Girilmiş terminli satırın durumu (zt mpDurum).
@@ -456,15 +442,15 @@ export function terminDurumu(r: Pick<AlimPlaniSatiri, 'tm' | 'siparisGun' | 'tb'
 
 export function alimPlani(g: MrpGirdisi, taban: number, tahsis: Tahsis = tahsisEt(g, taban)): AlimPlaniSatiri[] {
   const mats = new Map(g.malzemeler.map((m) => [m.kod, m]));
-  const ilk = isIlkleri(g, taban);
+  const gunu = isGunleri(g, taban);
   const out: Omit<AlimPlaniSatiri, 'siparisGun' | 'durum'>[] = [];
   for (const x of tahsis.alimlar) {
     const a = g.alimlar[x.i];
     if (!a) continue;
-    const js = x.isler.flatMap((u) => { const f = ilk.get(u.j); return f ? [{ j: u.j, ...f }] : []; });
+    const js = x.isler.flatMap((u) => { const f = gunu(u.j, u.gun); return f ? [{ j: u.j, ...f }] : []; });
     out.push({
       tur: 'sa', alimNo: x.i, src: asilSira(a, x.i), tm: a.tm ?? 'termin', tb: a.tb === true, kod: a.kod, miktar: a.miktar, tedarikci: a.tedarikci,
-      no: a.no ?? null, verildi: a.verildi ?? null, ref: a.ref ?? null, isler: js.map((u) => u.j),
+      no: a.no ?? null, verildi: a.verildi ?? null, ref: a.ref ?? null, isler: [...new Set(js.map((u) => u.j))],
       gerekli: js.length ? Math.min(...js.map((u) => u.s)) - x.muayene : null, enGec: js.length ? Math.min(...js.map((u) => u.l)) - x.muayene : null,
       soz: x.soz, etkin: x.soz === null ? null : x.soz + x.gecikme,
     });
@@ -472,7 +458,7 @@ export function alimPlani(g: MrpGirdisi, taban: number, tahsis: Tahsis = tahsisE
   for (const [j, det] of tahsis.isler) {
     for (const d of det) {
       if (d.eksik <= 0) continue;
-      const f = ilk.get(j);
+      const f = gunu(j, d.gun);
       const mu = sayiOku(mats.get(d.kod)?.muayeneGun) * 24;
       out.push({
         tur: 'eksik', alimNo: null, src: null, tm: 'siparis-yok', tb: true, kod: d.kod, miktar: d.eksik, tedarikci: null, no: null, verildi: null, ref: null,
@@ -648,17 +634,22 @@ export interface MotorGirdisiKaynagi {
   biten: Bitenler;
   simdi: number;
   taban: number;
+  // 5195: işlerin henüz verilmemiş malzemesi (kalan.ts); okunamadıysa null: ihtiyaç verileni düşmeden hesaplanır.
+  kalan?: KalanMalzeme | null;
 }
 
-// Planın gördüğü girdi: havuz ve biten sipariş düşer (eksik satırı da biten siparişi saymaz, 483/1), fire uygulanır. Tarihsiz satın almaya
+// Planın gördüğü girdi: havuz ve biten sipariş düşer (eksik satırı da biten siparişi saymaz, 483/1), fire uygulanır (sunucudan gelen kalan ihtiyaç
+// fireyi içerir, ikinci kez eklenmez). Tarihsiz satın almaya
 // ve eksik malzemeye Satın Alma'nın malzeme termini (533 a, günün 08:00'i), yoksa olması gereken tarih yazılır (554 a: termin beklenen satır,
 // iş beklemez). Olması gereken tarih kayıtlı plandaki ilk işin başlangıcından muayene kadar öncedir, plan yoksa ilk vardiyanın başı (483/2).
 // Motor aynı tanımla değişir (durum.betik tmUygula).
 export function motorGirdisi(k: MotorGirdisiKaynagi): MrpGirdisi {
   const mats = new Map(k.malzemeler.map((m) => [m.kod, m]));
   const ted = tedarikciGecikmeleri(k.D);
-  const siparisler = k.D.siparisler.filter((s) => !planDisi(s) && !k.biten.siparis.has(s.id)).map((s): Siparis => {
-    if (!s.malzeme) return s;
+  const acik = k.D.siparisler.filter((s) => !planDisi(s) && !k.biten.siparis.has(s.id));
+  const kalanli = k.kalan ? kalanIsler(acik, k.kalan, k) : null;
+  const siparisler = (kalanli?.siparisler ?? acik).map((s): Siparis => {
+    if (!s.malzeme || kalanli?.isler.has(s.id)) return s;
     return { ...s, malzeme: s.malzeme.map((r) => { const f = sayiOku(mats.get(r.kod)?.fire); return f > 0 ? { ...r, miktar: sayiOku(r.miktar) * (1 + f / 100) } : r; }) };
   });
   const bas = ilkVardiyaBasi(k.D, k.taban);
@@ -666,9 +657,10 @@ export function motorGirdisi(k: MotorGirdisiKaynagi): MrpGirdisi {
   const ilk = ilkBaslangiclar(k.islemler);
   const gerekGunu = new Map<string, number>();
   for (const s of siparisler) {
-    const t = ilk.get(s.id);
-    if (t === undefined) continue;
-    for (const r of s.malzeme ?? []) gerekGunu.set(r.kod, Math.min(gerekGunu.get(r.kod) ?? Infinity, t));
+    for (const r of s.malzeme ?? []) {
+      const t = r.gun ?? ilk.get(s.id);
+      if (t !== undefined) gerekGunu.set(r.kod, Math.min(gerekGunu.get(r.kod) ?? Infinity, t));
+    }
   }
   const saTermini = (kod: string): number | null => { const t = mats.get(kod)?.saTermin; return typeof t === 'string' ? saatOku(k.taban, `${t} 08:00`) : null; };
   const gereken = (kod: string): number => { const h = gerekGunu.get(kod); return h === undefined ? bas : dakika(h - sayiOku(mats.get(kod)?.muayeneGun) * 24); };
@@ -690,6 +682,7 @@ export function motorGirdisi(k: MotorGirdisiKaynagi): MrpGirdisi {
   }
   return {
     siparisler, urunler: k.D.urunler, malzemeler: k.malzemeler, alimlar, islemler: k.islemler, simdi: k.simdi, kokler: ilkIslemler(k.D, siparisler, k.biten.adim),
+    ...(kalanli === null ? {} : { plansiz: kalanli.plansiz }),
   };
 }
 

@@ -79,6 +79,8 @@ export function Sayfa<K extends string>({ baslik, o, suzgecler, secili, sec, ara
 }
 
 export function Hal({ ton, children }: { ton: Ton; children: ReactNode }) { return <span className="tc-yp-hal" data-ton={ton}>{children}</span>; }
+// Sayıyı yanlış okutabilecek eksik okuma: simgeli ve uyarı renginde.
+export function Uyari({ children }: { children: ReactNode }) { return <p className="tc-yp-uyari" role="status"><Simge ad="alert" boyut="k" /><span>{children}</span></p>; }
 export function Gecis<K extends string>({ etiket, l, secili, sec }: { etiket: string; l: readonly (readonly [K, string, SimgeAdi])[]; secili: K; sec: (k: K) => void }) {
   return (
     <div className="tc-yp-gecis" role="group" aria-label={etiket}>

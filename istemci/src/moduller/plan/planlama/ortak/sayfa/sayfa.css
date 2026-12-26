@@ -7,6 +7,7 @@
 .tc-yp-ust, .tc-yp-suz { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); min-inline-size: 0; }
 .tc-yp-sag { display: flex; align-items: center; gap: var(--b-2); margin-inline-start: auto; }
 .tc-yp-plan { display: inline-flex; align-items: center; gap: var(--b-1); min-block-size: var(--dokunma); padding: 0; border: 0; background: none; font: inherit; font-size: var(--yazi-s); font-weight: 600; color: var(--muted); }
+.tc-yp-uyari { display: flex; align-items: center; gap: var(--b-1); font-size: var(--yazi-s); font-weight: 600; color: var(--hold); }
 button.tc-yp-plan { cursor: pointer; }
 .tc-yp-plan[data-ton='tamam'] svg { color: var(--run); }
 .tc-yp-plan[data-ton='uyari'] { color: var(--hold); }

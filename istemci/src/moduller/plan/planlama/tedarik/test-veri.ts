@@ -26,3 +26,9 @@ export const STOK_CEVAPLARI = {
   siparisler: { satirlar: [siparis(1, 13, '2026-10-20'), siparis(2, 14, null)] },
   talepler: { takip: [{ tur: 'malzeme', malzemeNo: 17, birim: 'kg', karsilayanlar: [{ tur: 'talep', miktar: '10', birim: 'kg' }] }] },
 };
+
+// Sunucunun verilmemiş malzeme cevabı: verilen'de olmayan malzemeye hiç verilmemiştir (iş -> malzeme -> verilen). Stok, stok kartlarınınkidir.
+export const kalanCevabi = (isler: readonly Is[], verilen: Readonly<Record<string, Readonly<Record<string, number>>>> = {}, yolda: Readonly<Record<string, number>> = {}) => ({
+  emirler: Object.fromEntries(isler.map((x) => [x.id, ((x.malzeme ?? []) as { kod: string; miktar: number }[]).map((r) => ({ kod: r.kod, dugum: null, opNo: 10, kalan: Math.max(0, r.miktar * 10 - (verilen[x.id]?.[r.kod] ?? 0)) }))])),
+  stok: Object.fromEntries(MALZEME_EKI.malzemeler.map((x) => [x.kod, { serbest: STOK[x.kod] ?? 0, yolda: yolda[x.kod] ?? 0 }])),
+});

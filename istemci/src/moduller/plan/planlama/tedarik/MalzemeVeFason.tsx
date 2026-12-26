@@ -8,8 +8,9 @@ import { kokpitteGoster } from '../kokpitte.ts';
 import { kovaBasi } from '../malzeme/kurallar.ts';
 import { gerekenGun, talepEksigi } from '../malzeme/liste.ts';
 import { TALEP_YOLU } from '../malzeme/TopluPlan.tsx';
+import { VERILEN_OKUNAMADI } from '../malzeme/kalan.ts';
 import { isoGun } from '../malzeme/toplu-talep.ts';
-import { Gecis, Hal, Sayfa } from '../ortak/sayfa/Sayfa.tsx';
+import { Gecis, Hal, Sayfa, Uyari } from '../ortak/sayfa/Sayfa.tsx';
 import { fasonGunYazisi } from '../satis/nedenler.ts';
 import { gunYaz } from '../siparis/kurallar.ts';
 import type { Arac } from './araclar.tsx';
@@ -66,6 +67,8 @@ function Icerik({ v, o }: { v: TedarikVerisi; o: PlanlamaEkranOzellikleri }) {
   };
   const talepAcar = o.yetki.islemVar('satin-alma.talep-ac'); const talepBekler = v.talepler === undefined;
   const talepAc = talepAcar ? (k: readonly TedarikKaydi[]): void => { void git(TALEP_YOLU, { state: { taslak: talepTaslagi(v, k) } }); } : null;
+  // İşe verilen malzeme bilinmiyorsa miktar fazla olabilir: tek tek açılır, toplu açılmaz.
+  const verilenYok = v.d !== null && v.d.k.kalan === null;
   const acil = v.kayitlar.filter((y) => y.eylem === 'talep' && y.ton === 'hata');
   const csv = (): void => {
     csvIndir('malzeme-ve-fason', ['Tür', 'Durum', 'Malzeme ya da fasoncu', 'Açıklama', 'Ayrıntı', 'Gereken gün', 'Fasondan geliş günü', 'Bekleyen iş emirleri'], l.map((y) => [
@@ -75,7 +78,7 @@ function Icerik({ v, o }: { v: TedarikVerisi; o: PlanlamaEkranOzellikleri }) {
   const aracOgesi = (anahtar: Arac, baslik: string, simge: MenuOgesi['simge']): MenuOgesi => ({ anahtar, baslik, simge, sec: () => { aracYaz(anahtar); } });
   const diger: MenuOgesi[] = [
     ...(o.yetki.planYaz ? [{ anahtar: 'olay', baslik: 'Olay ekle', simge: 'plus' as const, sec: () => { olayAc?.('ariza'); }, ...(olayAc === null ? { pasif: true, pasifNedeni: OLAY_YOK } : {}) }] : []),
-    aracOgesi('toplu', 'Toplu talep hazırla', 'box'), aracOgesi('one-cek', 'Öne çekme önerileri', 'truck'), aracOgesi('gunler', 'Tedarikçi geliş günleri', 'flag'), aracOgesi('butce', 'Malzeme bütçesi', 'lira'), aracOgesi('karar', 'Fason kararları', 'target'),
+    ...(verilenYok ? [] : [aracOgesi('toplu', 'Toplu talep hazırla', 'box')]), aracOgesi('one-cek', 'Öne çekme önerileri', 'truck'), aracOgesi('gunler', 'Tedarikçi geliş günleri', 'flag'), aracOgesi('butce', 'Malzeme bütçesi', 'lira'), aracOgesi('karar', 'Fason kararları', 'target'),
     { anahtar: 'csv', baslik: 'Listeyi indir (CSV)', simge: 'download', sec: csv },
     { anahtar: 'eski-malzeme', baslik: 'Eski görünüm: İhtiyaç ve satın alma', simge: 'box', sec: () => { void git(eskiEkranYolu('malzplan')); } },
     { anahtar: 'eski-termin', baslik: 'Eski görünüm: Terminler', simge: 'flag', sec: () => { void git(eskiEkranYolu('terminler')); } },
@@ -89,12 +92,15 @@ function Icerik({ v, o }: { v: TedarikVerisi; o: PlanlamaEkranOzellikleri }) {
       sag={(
         <>
           {/* Açık talepler okunamıyorsa toplu düğme çizilmez: talebi olan malzemeyi yeniden isterdi. */}
-          {talepAc !== null && v.talepler !== null && acil.length > 1 && <Dugme tur="birincil" simge="plus" disabled={talepBekler} onClick={() => { talepAc(acil); }}>{`${String(acil.length)} eksik için talep aç`}</Dugme>}
+          {talepAc !== null && v.talepler !== null && !verilenYok && acil.length > 1 && <Dugme tur="birincil" simge="plus" disabled={talepBekler} onClick={() => { talepAc(acil); }}>{`${String(acil.length)} eksik için talep aç`}</Dugme>}
           <Gecis<Bakis> etiket="Görünüm" secili={bakis} sec={(b) => { kapat(); adres({ bakis: b }); }} l={[['liste', 'Liste', 'list'], ['takvim', '14 gün', 'clock']]} />
         </>
       )}
       panel={x === null ? null : { ad: x.ad, icerik: <TedarikPaneli key={x.id} x={x} v={v} o={o} talepAc={talepAc} talepBekler={talepBekler} /> }} kapat={kapat}>
       {v.d?.k.nereden === 'belge' && <p className="tc-yp-soluk" role="status">Stok okunamadı; miktarlar planın kendi kaydındandır.</p>}
+      {v.d?.k.nereden === 'sahip' && v.d.k.alimNereden === 'belge' && <p className="tc-yp-soluk" role="status">Verilen satın alma siparişleri okunamadı; planın kaydındandır.</p>}
+      {verilenYok && <Uyari>{VERILEN_OKUNAMADI}</Uyari>}
+      {v.d !== null && v.d.plan.plansiz > 0 && <p className="tc-yp-soluk" role="status">{`Plana girmemiş ${String(v.d.plan.plansiz)} iş emrinin malzemesi bu listede yok.`}</p>}
       {v.talepler === null && <p className="tc-yp-soluk" role="status">Açık talepler okunamadı; eksikten düşülmedi.</p>}
       {!v.planVar ? <div className="tc-ypt-bos"><DurumKutusu durum="bos" mesaj="Plan yok. Kurulunca eksik malzeme ve fason işleri burada görünür." /><Dugme simge="target" onClick={() => { kokpitteGoster(o); }}>Kokpit'e git</Dugme></div>
         : bakis === 'takvim' ? <GunTablosu l={l} v={v} acik={x?.id ?? null} ac={ac} fasoncuAc={(ad) => { araYaz(ad); adres({ bakis: 'liste' }); }} />
