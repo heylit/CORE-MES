@@ -7,6 +7,7 @@ import { EMIR_SAYFASI, uretimEmriKimligi } from '../kokpit/hazirlik.ts';
 import { KOKPITTE_GOSTER_NOTU, kokpitteGoster } from '../kokpitte.ts';
 import { maliyetBaglami } from '../maliyet/kurallar.ts';
 import { Gecis, Hal, Sayfa, type SuzgecCipi } from '../ortak/sayfa/Sayfa.tsx';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { useSatisVerisi, type SatisVerisi } from './kanca.ts';
 import { SUZGECLER, acilisSuzgeci, ara as aramaSonucu, dikkatYazisi, emirEylemi, siparissizGec, suzgeceUyar, suzgecSayisi, type SatisKaydi, type Suzgec } from './kurallar.ts';
 import type { Arac } from './araclar.tsx';
@@ -60,7 +61,7 @@ function Tablo({ l, v, o, acik, ac, emirListesi }: { l: readonly SatisKaydi[]; v
 
 function Liste({ v, o }: { v: SatisVerisi; o: PlanlamaEkranOzellikleri }) {
   const [sorgu, sorguYaz] = useSearchParams(); const { bildir } = useBildirim(); const olayAc = useOlayAc();
-  const [ara, araYaz] = useState(''); const [acik, acikYaz] = useState<{ id: string; ad: string } | null>(null);
+  const [ara, araYaz] = useAdresAramasi(); const [acik, acikYaz] = useState<{ id: string; ad: string } | null>(null);
   // Açılış süzgeci bir kez seçilir: son geç sipariş düzelince liste kendiliğinden başka süzgece atlamasın.
   const [acilis] = useState(() => acilisSuzgeci(v.kayitlar));
   const istenen = sorgu.get('bakis'); const bakis: Bakis = istenen === 'takvim' || istenen === 'maliyet' ? istenen : 'liste'; const yazili = suzgecOku(sorgu.get('liste'));

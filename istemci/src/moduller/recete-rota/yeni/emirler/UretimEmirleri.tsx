@@ -6,6 +6,7 @@ import type { AcilisSecenekleri, EmirRevizyonu } from '#paylasilan/sozlesme/uret
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Secim, Simge, Tablo, useIzgaraListesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { AcilisDersSeridi, useAcilisDersleri } from '../../../uretim-emirleri/disari.ts';
 import { sayi, tarih } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
@@ -45,7 +46,7 @@ export function UretimEmirleri({ veri, yetki: tamYetki, git, kimlik }: EkranOzel
   const yonlen = useNavigate();
   const [durumSuzgeci, setDurumSuzgeci] = useState<DurumSuzgeci>('aktif');
   const [turSuzgeci, setTurSuzgeci] = useState('tum');
-  const [arama, setArama] = useState('');
+  const [arama, setArama] = useAdresAramasi();
   // Ürün ve rotalar'dan gelen "urun:<id>" yeni emir formunu o ürünle açar; ürün ve emir kimlikleri ayrı sayaçtır, çıplak kimlik emirdir.
   const yeniUrun = kimlik?.startsWith(URUN_ONEKI) ? kimlik.slice(URUN_ONEKI.length) : null;
   const kap = useRef<HTMLDivElement>(null);
