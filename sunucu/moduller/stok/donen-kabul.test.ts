@@ -4,7 +4,7 @@ import { donenParcaOrtami, type Kol } from './donen-parca-ortak.test.ts';
 
 // 5268: hatalı ayrılıp kabul edilen dönen parça sayılmış sayılır; sonraki sağlam ve hurda onu yeniden harcamaz. Veriler uydurmadır (ORN-).
 describe('stok: kabul edilen dönen parça bir kez sayılır (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { tekFason, bolunmus, donmus, ayriTezgah, istasyona, baslat, say, hurda, toplam, hatali, karar, hazir, kolAdimi, denge } = donenParcaOrtami('stok_donen_kabul');
+  const { tekFason, bolunmus, donmus, ayriTezgah, istasyona, baslat, say, hurda, toplam, hatali, karar, hazir, kolAdimi, kapat, yolla, kabulKonumu, sonIstasyon, denge } = donenParcaOrtami('stok_donen_kabul');
   const kur = async (istasyondaki: number, model: 'rota' | 'karantina' = 'rota') => {
     const e = await tekFason(model);
     await donmus(e, 10, model);
@@ -65,7 +65,24 @@ describe('stok: kabul edilen dönen parça bir kez sayılır (gerçek PostgreSQL
     await baslat(e);
     await karar(await hatali(e.id, 1), 'kabul');
     await say(e, 9);
+    await kapat(e);
+    await baslat(e);
+    await say(e, 10);
     assert.equal(await toplam(e), 10);
+    await say(e, 1);
+    assert.equal(await toplam(e), 11);
+    await denge();
+  });
+  test('hurda, kardeşin kendi adıyla fasondan döndürdüğünden düşmez: parça yoldaysa uyarılır', async () => {
+    const e = await tekFason('rota');
+    const [alti, dort] = await bolunmus(e, [6, 4]) as [Kol, Kol];
+    for (const k of [alti, dort]) { await donmus(k, k.adet, 'rota'); await ayriTezgah(k); }
+    await istasyona(alti, 6);
+    for (const k of [alti, dort]) await baslat(k);
+    await yolla(dort, await kabulKonumu(), { istasyonId: (await sonIstasyon(dort)).istasyon }, 4);
+    assert.match(await hurda(dort, 1) ?? '', /^Hurda sayılan 1 parça yolda/);
+    assert.equal(await toplam(e), 10);
+    await denge();
   });
   test('rework edilen parça kendi son adımında bir kez sayılır', async () => {
     const e = await hazir();
