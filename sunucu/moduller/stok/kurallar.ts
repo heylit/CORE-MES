@@ -1294,6 +1294,21 @@ export function sayimAzalisPlani(
   return plan;
 }
 
+// 5231: bölünme ailesinde bir işin son adımda sayabileceği, henüz sayılmamış mevcut parça. Kol önce kendi elindekini, yetmezse üst işinkini
+// harcar; kardeşlerin üst işten aldığı ve saydığı üst işin payından düşer. Üste katılmış kolun parçası katıldığı işindir (4335).
+export interface DonenPayi { id: number; ustleri: readonly number[]; katildigi: number | null; eldeki: bigint; usttenAlinan: bigint; sayilan: bigint }
+export function sayilmamisDonen(emirId: number, paylar: readonly DonenPayi[]): bigint {
+  const kalan = new Map(paylar.map((p) => [p.id, p.eldeki - p.sayilan]));
+  const ekle = (id: number | undefined, m: bigint): void => { if (id !== undefined) kalan.set(id, (kalan.get(id) ?? 0n) + m); };
+  for (const p of [...paylar].sort((a, b) => b.ustleri.length - a.ustleri.length)) {
+    const k = kalan.get(p.id)!;
+    ekle(p.ustleri[0], -p.usttenAlinan);
+    if (p.katildigi !== null && p.katildigi !== p.id) { ekle(p.katildigi, k); kalan.set(p.id, 0n); }
+    else if (k < 0n && p.ustleri.length > 0) { ekle(p.ustleri[0], k); kalan.set(p.id, 0n); }
+  }
+  return [emirId, ...paylar.find((p) => p.id === emirId)?.ustleri ?? []].reduce((t, id) => { const k = kalan.get(id) ?? 0n; return k > 0n ? t + k : t; }, 0n);
+}
+
 // ---- Hazırlık (toplama ve istek birleşik) ----------------------------------------------------------------------------------
 // STK-H1: açık hazırlık listesindeki istek tek başına teslim edilmez ve başka listeye girmez.
 // 4927: kapanan emrin isteği düşer. Üstüne ya da başka partiye katılan emrin parçası orada sürer, isteği açık kalır (4673); elle üst
