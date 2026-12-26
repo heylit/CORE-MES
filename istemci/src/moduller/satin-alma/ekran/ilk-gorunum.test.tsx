@@ -54,4 +54,24 @@ describe('5288: kayıtlı görünümü olmayan kişi satın alma listesinde ilk 
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(within(serit()!).getByRole('button', { name: 'ORN görünüm' }).getAttribute('aria-pressed')).toBe('true');
   });
+
+  it('kaydedilen görünüm listeye yeniden girilince kendiliğinden görünür, öteki listede çıkmaz', async () => {
+    ac(<Malzemeler />);
+    fireEvent.click(within(await screen.findByRole('group', { name: 'Tablo seçenekleri' })).getByRole('button', { name: 'Görünümü kaydet' }));
+    fireEvent.click(within(serit()!).getByRole('button', { name: 'Görünümü kaydet' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'ORN görünüm' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    cleanup();
+    ac(<Malzemeler />);
+    expect(within(await screen.findByRole('group', { name: 'Kayıtlı görünümler' })).getByRole('button', { name: 'ORN görünüm' })).toBeTruthy();
+    cleanup();
+    ac(<Tedarikciler />);
+    await screen.findByRole('group', { name: 'Tablo seçenekleri' });
+    expect(serit()).toBeNull();
+  });
+
+  it('oturum bilinmezken kaydetme sunulmaz: kaydın sahibi olmaz', () => {
+    ac(<Malzemeler />, null);
+    expect(screen.queryByRole('button', { name: 'Görünümü kaydet' })).toBeNull();
+  });
 });
