@@ -25,6 +25,7 @@ for (const buyuk of [false, true]) test(`İşim listede yok: tuş listenin altı
   await p.getByRole('textbox').fill('ORN-YOK-1');
   const bildir = p.getByRole('button', { name: 'Vardiya amirine bildir' });
   await expect(bildir).toBeInViewport({ ratio: 1 });
+  for (const l of [p.locator('.tc-pencere-alt .tc-dugme'), p.getByRole('textbox')]) for (const x of await l.evaluateAll((e) => e.map((y) => y.getBoundingClientRect().height))) expect(x).toBeGreaterThanOrEqual(DOKUNMA);
   expect(await tasmaOlc(page)).toMatchObject({ belgeFazla: 0, anaFazla: 0 });
   await bildir.click();
   await expect.poll(() => cagrilar.length).toBe(1);
