@@ -1,6 +1,6 @@
 import type { FrameLocator, Locator, Page } from '@playwright/test';
 import type { Adim, Beklenti, GosterimTanimi, Hedef } from '../istemci/src/ortak/gosterim/tipler.ts';
-import { expect } from './ortak.ts';
+import { expect, test } from './ortak.ts';
 
 // Gösterimin adımları burada gerçek tıklamayla koşar: Playwright örtülen, kilitli ya da birden çok eşleşen düğmeye basmaz.
 type Kok = Page | FrameLocator;
@@ -52,7 +52,7 @@ export async function gosterimiYap(k: Kok, tanim: GosterimTanimi, bolumAc?: (bol
   for (const [i, bolum] of tanim.bolumler.entries()) {
     await bolumAc?.(i);
     await beklentiler(k, tanim.hazir, 'ekran hazır');
-    for (const a of bolum.adimlar) await adimiYap(k, a);
+    for (const a of bolum.adimlar) await test.step(a.metin, () => adimiYap(k, a));
     await beklentiler(k, bolum.son, `"${bolum.baslik}" bölümünün sonu`);
   }
 }
