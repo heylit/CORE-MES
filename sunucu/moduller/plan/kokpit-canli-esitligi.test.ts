@@ -842,6 +842,15 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
       assert.deepEqual([gostergeler.emirSayisi, gostergeler.geciken], [2, 1]);
     });
 
+    test('bütün parçası hurda olan emrin fasonu beklenmez, emir sayılmaz', async () => {
+      await kur();
+      const [a] = await isEmirleriAc([ic(), fason(4)], 10, gun(2)) as [number];
+      await bitir(a);
+      assert.equal(await menuGeciken(), 1);
+      await s().sorgu('UPDATE uretim_emirleri_is_emri SET saglam_adet = 0 WHERE id = $1', [a]);
+      assert.equal(await menuGeciken(), 0);
+    });
+
     test('hiç iç işi olmayan emir: gönderilmemişken ve ilk fasondan dönmüşken Kokpit ile canlı aynı hükmü verir', async () => {
       await kur();
       await isEmirleriAc([yeniAdim({ ad: 'ORN Kaplama', kaynak: { tur: 'fason', id: fasoncu['Kaplama']! }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5 })], 10, gun(3));
@@ -869,6 +878,13 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
       const l = await tamam<SenaryolarCevabi>(c.planlama, 'POST', '/plan/senaryolar', { ad: 'ORN taslak' });
       const taslak = l.senaryolar.find((x) => x.ad === 'ORN taslak')!;
       assert.equal(Date.parse((await tamam<PlanCevabi>(c.planlama, 'GET', `/plan?taslak=${String(taslak.id)}`)).emirler.find((x) => x.isSayisi === 1)!.bitis!), kayitli);
+      // Çoğaltılan taslak dönüşü taşır; değişiklikleri atılan taslak canlının dönüşüne iner.
+      const donusu = async (id: number) => (await s().sorgu<{ donus: Date }>('SELECT donus FROM plan_senaryo_fason_donusu WHERE senaryo_id = $1', [id])).map((x) => x.donus.getTime());
+      await s().sorgu("UPDATE plan_senaryo_fason_donusu SET donus = donus + interval '1 day' WHERE senaryo_id = $1", [taslak.id]);
+      const kopya = (await tamam<SenaryolarCevabi>(c.planlama, 'POST', `/plan/senaryolar/${String(taslak.id)}/cogalt`, {})).senaryolar.find((x) => x.ad.startsWith('ORN taslak (kopya)'))!;
+      assert.deepEqual(await donusu(kopya.id), [kayitli + GUN_MS]);
+      await tamam(c.planlama, 'POST', `/plan/senaryolar/${String(taslak.id)}/degisiklikleri-at`, { surum: taslak.surum });
+      assert.deepEqual(await donusu(taslak.id), [kayitli]);
       // İş, firmaya çıkışı kaçırmadan kayarsa dönüş değişmez; kaçırırsa kaçırdığı kadar kayar.
       const { cikis } = (await s().tek<{ cikis: Date }>('SELECT cikis FROM plan_fason_donusu'))!;
       const kaydir = (bit: number) => s().sorgu('UPDATE plan_yerlesimi SET baslangic = $2, bitis = $3 WHERE is_emri_id = $1', [a, new Date(bit - 60_000), new Date(bit)]);
