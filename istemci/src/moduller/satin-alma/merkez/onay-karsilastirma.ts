@@ -95,6 +95,7 @@ function bolumler(r: PurchaseRequest, kartlar: EvalRow[]): Bolum[] {
         { ad: "Ödeme yöntemi", hucreler: od.map((o) => esc(o.yontem)) },
         { ad: "Avans", hucreler: od.map((o) => (o.avans ? `${money(o.avans.tl, "TRY", 0)}${sub(`%${nfx.format(o.avans.yuzde)}, sipariş günü`)}` : "–")) },
         { ad: "Vadeli ödeme", hucreler: od.map((o) => (o.kalan ? `${money(o.kalan.tl, "TRY", 0)}${sub(o.kalan.vadeGun ? (o.kalan.gun ? `${fmtDate(o.kalan.gun)}, tahmini` : "teslim günü bilinmiyor") : "teslimde")}` : "–")) },
+        ...(od.some((o) => o.baskasina > 0) ? [{ ad: "Başkasına ödenen masraf", hucreler: od.map((o) => (o.baskasina > 0 ? money(o.baskasina, "TRY", 0) : "–")) }] : []),
         { ad: "Aylık faiz", hucreler: od.map((o) => (o.aylikFaiz === null ? "girilmedi" : "%" + nfx.format(o.aylikFaiz))) },
         { ad: "Vade etkisi", yon: "max", degerler: kartlar.map((x) => (x.c.faizYok ? null : x.c.vadeGain)), hucreler: kartlar.map((x) => (x.c.faizYok ? "hesaba katılmadı" : x.c.vadeGain > 0.5 ? `−${money(x.c.vadeGain, "TRY", 0)}` : "–")) },
         { ad: "Net bugünkü maliyet", anahtar: true, yon: "min", degerler: kartlar.map((x) => (tam(x) ? x.c.pvTRY : null)), hucreler: kartlar.map((x) => `${money(x.c.pvTRY, "TRY", 0)}${tam(x) ? "" : sub("eksik kalemli, tek başına seçilemez")}`) },

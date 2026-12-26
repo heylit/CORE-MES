@@ -106,5 +106,33 @@ for (const buyuk of [false, true]) {
       await masraf.scrollIntoViewIfNeeded();
       await tasmasiz(page, bilgi, 'siparis-ver');
     });
+
+    test(`onay formunda avans ve vadeli yalnız tedarikçiye ödenenden${ek}`, async ({ page, ac }, bilgi) => {
+      await hazirla(page, 'degerlendirme', { ...AYRI, avansYuzdesi: '30' });
+      await ac(`/satin-alma/talepler?talep=${ID}&bolum=quotes`);
+      for (const kalem of ['ORN-MIL-20', 'ORN-PUL-8']) await page.getByRole('button', { name: `${kalem}: ORN Tedarik A teklifini seç` }).click();
+      const plan = page.locator('.doc-onay-formu .ekf-sec td').last();
+      await expect(async () => {
+        await page.getByRole('button', { name: 'Onay formu', exact: true }).click();
+        await expect(plan).toBeVisible({ timeout: 2000 });
+      }).toPass();
+      // Karar 290; tedarikçiye ödenen 170'in %30'u 51.
+      await expect(plan).toContainText(/avans 51 .*vadeli 119 .*başkasına ödenen 120 /);
+      await expect(page.getByText('Onay formu için önce karar verin.')).toHaveCount(0);
+      await plan.scrollIntoViewIfNeeded();
+      await tasmasiz(page, bilgi, 'onay-formu');
+    });
+
+    test(`hesap dökümünde masraf kime ödendiğine göre iki satırdır${ek}`, async ({ page, ac }, bilgi) => {
+      test.skip(page.viewportSize()!.width === 360, 'Dar listede "Hesabı göster" düğmesi yoktur');
+      await hazirla(page, 'degerlendirme', { ...AYRI, avansYuzdesi: '30' });
+      await ac(`/satin-alma/talepler?talep=${ID}&bolum=quotes`);
+      await page.getByText('Ayrıntılı karşılaştırma ve kalem bölme').click();
+      await page.locator(`[data-act="calc"][data-qid="${(R1['teklifler'] as { id: string }[])[0]!.id}"]:visible`).click();
+      const satir = page.locator('table.calc tr', { hasText: /^\s*Başkasına ödenen masraf/ });
+      await expect(satir).toContainText('120');
+      await satir.scrollIntoViewIfNeeded();
+      await tasmasiz(page, bilgi, 'hesap-dokumu');
+    });
   });
 }
