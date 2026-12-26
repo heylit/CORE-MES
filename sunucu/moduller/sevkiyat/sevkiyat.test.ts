@@ -405,7 +405,7 @@ test('havuz: geciken iş bugünün listesine düşer, plana alınınca o güne t
 
   // Tamamlanan iş yeniden açılınca havuza düşer; havuzdaki iş elle kapatılınca o günün listesinde kapalı görünür.
   assert.equal((await tx((db) => servis.isDurumuDegistir(db, y.id, { durum: 'havuzda', tarih: T2, not: null }))).is.durum, 'havuzda');
-  assert.deepEqual((await tx((db) => servis.gunPlani(db, T1, kaynak))).sonuclar.map((s) => s.isId), [x.id]);
+  assert.deepEqual((await tx((db) => servis.gunPlani(db, T1, kaynak))).sonuclar.map((s) => [s.isId, s.sonuc]), [[x.id, 'yapilamadi'], [y.id, 'yapilamadi']], 'yeniden açılan iş o araçtan düşer');
   assert.ok((await tx((db) => servis.gunPlani(db, T2, kaynak))).bekleyen.includes(y.id));
   await tx((db) => yoldaSonuc(db, y.id, { durum: 'tamamlandi', tarih: T2, not: null }));
   const kapali = await tx((db) => servis.gunPlani(db, T2, kaynak));
