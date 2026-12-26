@@ -1,13 +1,15 @@
 import type { z } from 'zod';
 import type {
-  amortismanCevabi, Belge, beklenenOdemelerCevabi, butceSatiri, Cek as SunucuCeki, dagilimSemasi, duzenliOdemeSemasi, esitlemeSemasi,
+  amortismanCevabi, Belge, beklenenOdemelerCevabi, ButceGiderKalemi, Cek as SunucuCeki, dagilimSemasi, duzenliOdemeSemasi, esitlemeSemasi,
   faizSatiri, hesapSemasi, kapanisSatiri, kdvOraniSatiri, KurFaizOzeti, kurSatiri, mahsupSemasi, Odeme, oneriDurumuSatiri, ayarSemasi,
   SabitKiymetSatiri, skorSatiri, virmanSemasi,
 } from '#paylasilan/sozlesme/finans.ts';
+import type { GecerliButce } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import type { FirmaSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kurlaKurus, kurusaCevir, kurusBol, kurusTl } from './kdv.ts';
 import type { DuzenliOdeme, FinansMotoru, Islem, IslemDurumu, MotorDurumu } from './motor.ts';
+import { KALEMSIZ_GIDER } from './motor.ts';
 
 // Sunucu verisi prototipin motor biçimine çevrilir: prototipte `verileriHazirla` ve `durumKur` (tam kip). Hesap ve sıra
 // prototiple aynıdır; istemcideki `donustur.test.ts` iki tarafı aynı girdiyle karşılaştırır. Sunucunun günlük skoru da buradan geçer (1456 b).
@@ -20,7 +22,6 @@ export type KurKaydi = z.output<typeof kurSatiri>;
 export type KdvOrani = z.output<typeof kdvOraniSatiri>;
 export type Faiz = z.output<typeof faizSatiri>;
 export type DuzenliKayit = z.output<typeof duzenliOdemeSemasi>;
-export type ButceKaydi = z.output<typeof butceSatiri>;
 export type Esitleme = z.output<typeof esitlemeSemasi>;
 export type OneriDurumu = z.output<typeof oneriDurumuSatiri>;
 export type KapanisKaydi = z.output<typeof kapanisSatiri>;
@@ -46,7 +47,7 @@ export interface FinansHamVerisi<F extends FirmaCekirdegi = FirmaSatiri> {
   kdvOranlari: KdvOrani[];
   faizler: Faiz[];
   duzenliOdemeler: DuzenliKayit[];
-  butce: ButceKaydi[];
+  butce: GecerliButce;
   esitlemeler: Esitleme[];
   oneriler: OneriDurumu[];
   kapanis: KapanisKaydi[];
@@ -69,6 +70,21 @@ export const KAT = {
 } as const;
 export type KategoriKodu = keyof typeof KAT;
 export const KAT_KOD: Record<string, KategoriKodu> = Object.fromEntries(Object.entries(KAT).map(([k, v]) => [v, k as KategoriKodu]));
+// 4947 madde 22: gider kategorisinin yıllık bütçedeki kalemi. Eğitim, bakım ve yatırım kategoriden çıkmaz, belgede seçilir.
+// KDV ödemesi ve kredi anaparası gider değildir; listede olmadıkları için kalemleri yoktur.
+const KATEGORI_KALEMI: Partial<Record<string, ButceGiderKalemi>> = {
+  mal_alimi: 'uretim_maliyeti', personel: 'personel', sgk_stopaj: 'personel', kira: 'genel_yonetim', enerji: 'genel_yonetim', lojistik: 'genel_yonetim',
+  pazarlama: 'genel_yonetim', faiz: 'genel_yonetim', diger_gider: 'genel_yonetim', kur_farki_gideri: 'genel_yonetim',
+};
+export const kategoriKalemi = (kategori: string): ButceGiderKalemi | null => KATEGORI_KALEMI[kategori] ?? null;
+const payOranlari = (paylar: GecerliButce['kalemPaylari'][number]['paylar'] | undefined): Islem['butcePaylari'] => {
+  const toplam = paylar?.reduce((t, x) => t + x.kurus, 0) ?? 0;
+  return toplam > 0 ? paylar!.map((x) => ({ kalem: x.kalem ?? KALEMSIZ_GIDER, oran: x.kurus / toplam })) : undefined;
+};
+export const GIDER_KALEMI_ADI: Record<ButceGiderKalemi, string> = {
+  uretim_maliyeti: 'Üretim maliyeti (malzeme, fason, takım)', personel: 'Personel', egitim: 'Eğitim', bakim_kalibrasyon: 'Bakım ve kalibrasyon',
+  genel_yonetim: 'Genel yönetim (kira, enerji, faiz, nakliye)', yatirim: 'Yatırım',
+};
 export const HESAP_TURU_ADI: Record<Hesap['tur'], string> = { kasa: 'Kasa', banka: 'Banka', kredi_karti: 'Kredi kartı' };
 export const TEVKIFATLAR: readonly (readonly [string, string])[] = [['', 'Tevkifat yok'], ['2/10', '2/10'], ['3/10', '3/10'], ['4/10', '4/10'], ['5/10', '5/10'], ['7/10', '7/10'], ['9/10', '9/10']];
 
@@ -162,7 +178,6 @@ function duzenliKur(V: HazirVeri<FirmaCekirdegi>, r: DuzenliKayit): DuzenliOdeme
 // Motor durumunu kurar ve motora verir. Belge parçalara bölünür: her dağıtım ve mahsup kapanan parça, kalan açık parça.
 // Tutarlar TL'dir; tevkifatlı belgede KDV oranı, KDV dahil tutar belge toplamına eşit olacak biçimde etkin orandır.
 export function durumKur(V: HazirVeri<FirmaCekirdegi>, motor: FinansMotoru): MotorDurumu {
-  const bugun = motor.bugun;
   const s = motor.normalize(motor.emptyState());
   const a = V.ayar;
   s.company = { name: V.sirketAdi ?? a.sirketAdi, openingCash: 0, openingDate: '1900-01-01', threshold: sayi(a.nakitEsigi), expSales: sayi(a.beklenenAylikSatis), expTerm: a.beklenenTahsilGunu ?? 30 };
@@ -180,14 +195,19 @@ export function durumKur(V: HazirVeri<FirmaCekirdegi>, motor: FinansMotoru): Mot
     (mahsuplar[m.satisBelgeId] = mahsuplar[m.satisBelgeId] ?? []).push({ tutar: m.satisTutari, tarih: m.tarih, id: m.id });
     (mahsuplar[m.alisBelgeId] = mahsuplar[m.alisBelgeId] ?? []).push({ tutar: m.alisTutari, tarih: m.tarih, id: m.id });
   }
+  const kalemPaylari = new Map(V.butce.kalemPaylari.map((x) => [x.belgeId, x.paylar]));
   for (const b of V.belgeler) {
     if (b.durum === 'iptal') continue;
     const netTl = sayi(b.tutar) * sayi(b.kur), toplamTl = sayi(b.toplamTl);
     const kdv = netTl > 0 ? (toplamTl / netTl - 1) * 100 : 0;
+    // Alış iadesi iade edilen belgenin kategorisinden ve bütçe kaleminden düşer.
+    const asil = b.tur === 'iade' ? V.belgeById.get(b.iadeBelgeId ?? 0) ?? b : b;
+    const butceKalemi = asil.yon === 'gider' ? asil.butceKalemi ?? kategoriKalemi(asil.kategori) : null;
     const temel = {
       type: b.yon, cat: kategoriAdi(b.kategori), party: firmaEtiketi(V, b.firmaId) || kategoriAdi(b.kategori), kdv, due: b.vade, date: b.belgeTarihi, np: b.tur === 'acilis',
       desc: belgeAciklamasi(V, b),
-      ...(b.tur === 'iade' ? { iadeCat: kategoriAdi(V.belgeById.get(b.iadeBelgeId ?? 0)?.kategori ?? b.kategori) } : {}),
+      ...(b.tur === 'iade' ? { iadeCat: kategoriAdi(asil.kategori) } : {}),
+      ...(butceKalemi === null ? {} : { butcePaylari: payOranlari(kalemPaylari.get(asil.id)) ?? [{ kalem: butceKalemi, oran: 1 }] }),
       ...(b.duzenliOdemeId === null ? {} : { recId: `r${b.duzenliOdemeId}` }),
       _belgeId: b.id, paraBirimi: b.paraBirimi,
     };
@@ -222,9 +242,14 @@ export function durumKur(V: HazirVeri<FirmaCekirdegi>, motor: FinansMotoru): Mot
   }
   for (const r of V.duzenliOdemeler) if (r.aktif) s.recurring.push(duzenliKur(V, r));
   s.bakiyeGunu = hesapBakiyeGunu(V, null, 'TRY');
-  const buAy = bugun.slice(0, 7) + '-01', gecerli: Record<string, ButceKaydi> = {};
-  for (const x of V.butce) { const o = gecerli[x.kategori]; if (x.baslangicAyi <= buAy && (!o || o.baslangicAyi < x.baslangicAyi)) gecerli[x.kategori] = x; }
-  for (const [k, x] of Object.entries(gecerli)) { if (k === 'satis_hedefi') s.revenueTarget = sayi(x.aylikTutar); else s.budget[kategoriAdi(k)] = sayi(x.aylikTutar); }
+  for (const x of V.butce.eski) { if (x.kategori === 'satis_hedefi') s.revenueTarget = sayi(x.tutar); else s.budget[kategoriAdi(x.kategori)] = sayi(x.tutar); }
+  s.yilButceleri = Object.fromEntries(V.butce.yillar.flatMap((y) => Array.from({ length: 12 }, (_, i) => {
+    const tutar = (kalem: string): number | null => { const t = y.satirlar.find((x) => x.ay === i + 1 && x.kalem === kalem); return t ? sayi(t.tutar) : null; };
+    return [`${y.yil}-${String(i + 1).padStart(2, '0')}`, {
+      yil: y.yil, onayGunu: tesisGunu(new Date(y.onay)), hedef: tutar('gelir'),
+      kalemler: Object.entries(GIDER_KALEMI_ADI).map(([kalem, ad]) => ({ kalem, ad: ad.split(' (')[0]!, butce: tutar(kalem) })),
+    }] as const;
+  })));
   for (const k of V.kapanis) { const donem = s.closing[k.donem] = s.closing[k.donem] ?? {}; donem[k.madde] = k.isaretli; }
   for (const o of V.oneriler) s.reco[o.bulguKimligi] = { st: o.durum === 'kapatildi' ? 'yoksay' : o.durum, until: o.erteleBitis };
   s.history = V.skorlar.map((x) => ({ d: x.gun, score: x.skor, cash: sayi(x.nakit), src: 'sunucu' }));

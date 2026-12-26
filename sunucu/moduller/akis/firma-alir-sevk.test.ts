@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { istekBoyutlari } from '#cekirdek/istek-olcumu.ts';
+import { yineDeKaydet } from '../../test-ortak.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
@@ -123,7 +124,7 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
   const secim = async (siparisId: number) => satisSevkleriCevabi.parse(tamam(await istek('GET', `/finans/satis-sevkleri?siparisId=${String(siparisId)}`))).sevkler;
   const faturala = (siparisId: number, bag: object) => {
     sayac += 1;
-    return istek<{ belge: unknown }>('POST', '/finans/belgeler/ekle', {
+    return yineDeKaydet((g) => istek<{ belge: unknown }>('POST', '/finans/belgeler/ekle', g), {
       yon: 'gelir', tur: 'fatura', kategori: 'urun_satisi', firmaId, belgeNo: `ORN-SF-${String(sayac)}`, aciklama: null, belgeTarihi: bugun(), vade: bugun(),
       paraBirimi: 'TRY', kur: 1, tutar: 100, kdvOrani: 20, siparisId, ...bag,
     });

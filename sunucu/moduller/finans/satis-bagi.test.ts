@@ -4,6 +4,7 @@ import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { yineDeKaydet } from '../../test-ortak.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Belge, SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
@@ -36,7 +37,7 @@ describe('finans satış faturası bağı ve iade (gerçek PostgreSQL)', () => {
     return { durum: c.statusCode, govde: (c.body ? c.json() : undefined) as T };
   }
   const tamam = <T>(c: Cevap<T>): T => { assert.ok(c.durum === 200, `${c.durum} ${JSON.stringify(c.govde)}`); return c.govde; };
-  const ekle = (g: Record<string, unknown>) => istek<{ belge: Belge } & Hata>('POST', '/finans/belgeler/ekle', {
+  const ekle = (g: Record<string, unknown>) => yineDeKaydet((x) => istek<{ belge: Belge } & Hata>('POST', '/finans/belgeler/ekle', x), {
     yon: 'gelir', kategori: 'urun_satisi', firmaId: firma, belgeTarihi: TARIH, vade: '2026-11-05', tutar: 1000, kdvOrani: 20, ...g,
   });
   const reddet = async (g: Record<string, unknown>, ileti: RegExp, alan?: string) => {

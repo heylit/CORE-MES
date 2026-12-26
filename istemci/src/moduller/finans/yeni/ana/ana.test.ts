@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { finansMotoru } from '../motor.ts';
 import { genisDurum, ornekDurum, ORNEK_BUGUN } from '../ornek-veri.ts';
 import { anaSayilar, borcAltMetni, gunuGecmisOdeme, nakitHukmu, selam } from './ozet.ts';
+import { veriTamligi } from './tamlik.ts';
 import { yapilacaklar } from './yapilacaklar.ts';
 
 function kur(genis: boolean) {
@@ -24,6 +25,16 @@ describe('F4 ana sayfa: sayılar ve metinler', () => {
     expect(s.borc).toBe(14400);
     expect(s.borcHafta).toBe(14400);
     expect(s.siparisHafta).toEqual({ adet: 0, tutar: 0 });
+  });
+
+  it('4947: veri tamlığı bu ayın onaylı yıl bütçesini bütçe sayar; başka yılın onayı yetmez', () => {
+    const { motor } = kur(false);
+    const butceli = (ay: string | null) => {
+      motor.durum.budget = {};
+      motor.durum.yilButceleri = ay === null ? {} : { [ay]: { yil: Number(ay.slice(0, 4)), onayGunu: '2026-01-05', hedef: null, kalemler: [] } };
+      return veriTamligi(motor).find((x) => x.baslik === 'Aylık gider bütçesi')!.ok;
+    };
+    expect([butceli(null), butceli('2099-01'), butceli(ORNEK_BUGUN.slice(0, 7))]).toEqual([false, false, true]);
   });
 
   it('"Borcum" kutusu günü geçmiş ödemeyi önce söyler; yoksa bu haftayı', () => {

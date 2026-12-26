@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
+import '../test-bolumler.ts';
 import { finansAc, json, sunucuKur, type Istek } from '../test-ortak.tsx';
 
 // Ayarlar finans.ayar ya da tanım eylemlerinden birini ister (menü işlemi); kur ve faiz girişi finans.kur-yaz. Kişiler uydurmadır.

@@ -153,6 +153,24 @@ export const logoGidenIzlemeCevabi = z.object({
   kesildi: z.boolean(),
 });
 export type LogoGidenIzlemeCevabi = z.output<typeof logoGidenIzlemeCevabi>;
+// 4947 madde 23 a: Logo'ya gitmeyen belgelerden okuyanın düzeltebildikleri. Logo'nun ham hata metni, deneme bilgisi ve yeniden gönderme yoktur.
+export const GITMEYEN_NEDENLERI = ['cari', 'birim', 'kart', 'hizmet-yonu', 'belirsiz', 'diger'] as const;
+export const gitmeyenBelgelerCevabi = z.object({
+  belgeler: z.array(z.object({
+    belge: z.string(),
+    belgeAdi: z.string(),
+    no: z.number().int(),
+    islem: z.enum(['gonder', 'pasif']),
+    durum: z.enum(LOGO_GIDEN_IZLEME_DURUMLARI),
+    // Yalnız duran ya da Logo'ya yazılıp yazılmadığı bilinmeyen (belirsiz) belgede.
+    neden: z.enum(GITMEYEN_NEDENLERI).nullable(),
+    kayit: gidenBelgeKaydi.nullable(),
+    eksikKartlar: logoGidenIzlemeCevabi.shape.belgeler.element.shape.eksikKartlar,
+  }).strict()),
+  kesildi: z.boolean(),
+}).strict();
+export type GitmeyenBelgelerCevabi = z.output<typeof gitmeyenBelgelerCevabi>;
+export type GitmeyenNedeni = (typeof GITMEYEN_NEDENLERI)[number];
 export type LogoGidenIzlemeDurumu = (typeof LOGO_GIDEN_IZLEME_DURUMLARI)[number];
 
 export type LogoHazirlikCevabi = z.output<typeof logoHazirlikCevabi>;
@@ -793,6 +811,23 @@ export const faturaEslesmeCevabi = z.object({
   okuma: z.object({ acik: z.boolean(), sonOkuma: zamanSemasi.nullable() }),
 });
 export type FaturaEslesmeCevabi = z.output<typeof faturaEslesmeCevabi>;
+
+// ---- 4947 LOG-3 a: Logo'dan okunan, finansa girilmemiş alış faturaları (yalnız okuma; kaydı kişi finans formundan açar) ----
+export const bekleyenAlisFaturasi = z.object({
+  faturaNo: z.string(),
+  tarih: tarihSemasi,
+  cariKodu: z.string().nullable(),
+  // Logo cari kodu hiçbir firmada yoksa null: firmayı kişi seçer.
+  firmaId: z.number().int().nullable(),
+  firmaAdi: z.string().nullable(),
+  net: ondalikMetinSemasi, kdv: ondalikMetinSemasi, toplam: ondalikMetinSemasi, paraBirimi: z.string(),
+  // Aynı firma, gün, toplam ve para biriminde numarasız girilmiş belge: ikinci kayıt yerine onun numarası yazılır.
+  numarasizBelgeId: z.number().int().nullable(),
+});
+export type BekleyenAlisFaturasi = z.output<typeof bekleyenAlisFaturasi>;
+// Logo okuması kapalıyken liste boştur: eski kopyadan borç kaydı istenmez.
+export const bekleyenAlisFaturalariCevabi = z.object({ satirlar: z.array(bekleyenAlisFaturasi), okumaAcik: z.boolean() });
+export type BekleyenAlisFaturalariCevabi = z.output<typeof bekleyenAlisFaturalariCevabi>;
 
 // 3694 ekran dilimi: sevkiyat durağındaki Logo irsaliye durumu. acik=false iken ekran hiçbir şey göstermez ve satır dönmez.
 export const IRSALIYE_GONDERIM_DURUMLARI = ['gitmedi', 'sirada', 'gitti', 'hata', 'belirsiz'] as const;

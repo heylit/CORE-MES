@@ -1,4 +1,9 @@
-import type { FaturaEslesmeSatiri } from '#paylasilan/sozlesme/logo.ts';
+import type { BekleyenAlisFaturasi, FaturaEslesmeSatiri } from '#paylasilan/sozlesme/logo.ts';
+import { kdvTutari } from '#paylasilan/finans-motor/kdv.ts';
+import { gecerliKdvOranlari, paraBirimleri, type AkisDegerleri } from '../akislar.ts';
+import type { Belge, HazirVeri } from '../donustur.ts';
+import { NO_EN_COK } from '../kayitlar/kurallar-duzelt.ts';
+import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 
 // 3675 D3: Logo uyumu ekranının saf kuralları (biçim, fark, tür adı). Veri sunucudan olduğu gibi gelir; sıfır uydurulmaz:
 // bir taraf yoksa fark "—", iki taraf eşitse "0,00".
@@ -88,7 +93,9 @@ export function ayrintiSatirlari(s: FaturaEslesmeSatiri): readonly AyrintiSatiri
 export function aciklama(s: FaturaEslesmeSatiri): string | null {
   switch (s.durum) {
     case 'eslesti': return null;
-    case 'logoda-var-finansta-yok': return 'Finansta karşılığı yok. Faturayı finansa elle girmek gerekir; bu ekran yazmaz.';
+    case 'logoda-var-finansta-yok': return s.yon === 'gider' && !s.iade
+      ? 'Finansta bu cari koduyla karşılığı yok. "Kayıt bekleyen alış faturaları" listesindeyse oradan "Kayıt aç" ile girin.'
+      : 'Finansta karşılığı yok. Faturayı finansa elle girmek gerekir.';
     case 'finansta-var-logoda-yok': return "Logo'da bu numarayla fatura yok. Logo okuması henüz bu faturayı getirmemiş olabilir.";
     case 'cari-kodu-yok': return s.logo === null
       ? "Firmanın Logo cari kodu tanımlı değil; Logo tarafında aynı numaralı fatura bulunamadı. Firma kartına Logo cari kodunu yazın."
@@ -103,6 +110,33 @@ export function aciklama(s: FaturaEslesmeSatiri): string | null {
       return parca.join(' ');
     }
   }
+}
+
+// Logo faturasının kendisi olabilecek numarasız kayıt. Düzenli ödemede gün ve tutar tutmayabilir: kişi neyle karşılaştırdığını görsün.
+export function numarasizMetni(f: BekleyenAlisFaturasi, b: Belge): string {
+  const fark = kurus(f.toplam) - kurus(b.toplam);
+  if (b.belgeTarihi === f.tarih && Math.abs(fark) <= 1) return 'Aynı gün ve tutarda numarasız bir kayıt var; bu fatura o olabilir.';
+  return `Aynı ay numarasız düzenli ödeme kaydı var: ${b.aciklama ?? 'adsız'}, ${tarihMetni(b.belgeTarihi)}, ${paraMetni(b.toplam, b.paraBirimi)}. Bu fatura o olabilir${
+    Math.abs(fark) <= 1 ? '' : `; tutarı kayıttan ${paraMetni((Math.abs(fark) / 100).toFixed(2), f.paraBirimi)} ${fark > 0 ? 'fazla' : 'eksik'}`}.`;
+}
+// Formun Logo'dan dolu açılamadığı satır: neden kişiye yazılır, düğme çizilmez.
+export function kayitEngeli(f: BekleyenAlisFaturasi, V: HazirVeri): string | null {
+  if (f.faturaNo.trim().length > NO_EN_COK) return `Fatura no ${NO_EN_COK} karakterden uzun; finansa bu numarayla yazılamaz.`;
+  return paraBirimleri(V).includes(f.paraBirimi) ? null : `Para birimi (${f.paraBirimi}) finansta tanımlı değil.`;
+}
+// Oran Logo'da yoktur: net ve KDV'yi kuruşuna tutturan tek geçerli oran varsa odur; karma oranlı ya da belirsiz faturada boş kalır, kişi seçer.
+export function kdvOraniBul(net: string, kdv: string, oranlar: readonly number[]): string {
+  const uyan = oranlar.filter((o) => Math.abs(kurus(kdvTutari(Number(net).toFixed(2), String(o))) - kurus(kdv)) <= 1);
+  return uyan.length === 1 ? String(uyan[0]) : '';
+}
+// Alış formunun ilk değerleri. Vade Logo'dan gelmez, boş açılır; döviz kuru yalnız fatura gününün kayıtlı kurudur, yoksa boştur.
+export function kayitDegerleri(f: BekleyenAlisFaturasi, V: HazirVeri): Partial<AkisDegerleri> {
+  const kur = V.kurlar_listesi.find((k) => k.paraBirimi === f.paraBirimi && k.tarih === f.tarih)?.kur;
+  return {
+    party: f.firmaId === null ? '' : V.etiket.get(f.firmaId) ?? '', fno: f.faturaNo.trim(), date: f.tarih, amount: String(Number(f.net)),
+    kdv: kdvOraniBul(f.net, f.kdv, gecerliKdvOranlari(V, f.tarih)), pb: f.paraBirimi, pbKur: f.paraBirimi === 'TRY' || kur === undefined ? '' : String(Number(kur)),
+    method: 'vadeli', due: '', logo: { toplam: f.toplam },
+  };
 }
 
 // Okuma bu süreden eskiyse liste bayattır (Logo okuması durmuş ya da hata veriyor olabilir).

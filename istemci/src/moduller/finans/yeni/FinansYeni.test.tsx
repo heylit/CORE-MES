@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -10,19 +10,11 @@ import { YENI_EKRAN_ILETISI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { skorTonu } from './FinansYeni.tsx';
 import { openFindings } from './gorunum.ts';
 import { SEKMELER } from './sekmeler.ts';
+import './test-bolumler.ts';
 import { BOLUMSUZ, FIRMACI, finansAc, json, komutToplayici, OKUYAN, sunucuKur, YAZAN, YONETEN, type Istek } from './test-ortak.tsx';
 import { finansiKur } from './veri.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-// Bölümler tembel yüklenir ve açılan bölümden sonra ötekiler arka planda istenir (sekmeler.ts hepsiniYukle). Önceki testin başlattığı
-// yükleme sürerken aynı modül yeniden istenirse vitest modül yükleyicisi yarım modül döndürür (dışa aktarımlar undefined); tarayıcıda
-// olmaz. Bölümler bir kez baştan yüklenir: sonuç dosya sırasına ve dönüştürme önbelleğine bağlı kalmaz.
-beforeAll(async () => {
-  await Promise.all([
-    import('./ana/index.tsx'), import('./ayarlar/index.tsx'), import('./cekler/index.tsx'), import('./firmalar/index.tsx'),
-    import('./kayitlar/index.tsx'), import('./plan/index.tsx'), import('./raporlar/index.tsx'), import('./genel-gider.tsx'),
-  ]);
-});
 
 // Firma 1'in listede görünen etiketi (aynı adlı iki firma kodla ayrılır).
 const MUSTERI = firmaEtiketleri(finansiKur(ornekHamVeri()).V, 'gelir').find((e) => e.includes('M1'))!;
@@ -302,6 +294,16 @@ describe('finans ekranı: skor ve kritik öneri rozeti', () => {
     finansAc();
     await acikBolum('Firmalar');
     expect(screen.queryByRole('link', { name: /Sağlık skoru/ })).toBeNull();
+  });
+});
+
+describe('finans ekranı: geçerli bütçe', () => {
+  it('4947 K23: bütçe bölümü sunucunun verdiği onaylı yılı gösterir', async () => {
+    const ham = ornekHamVeri(), yil = new Date().getFullYear(); // saat-serbest: ekran da bugünün yılını okur; iki yıl birden onaylı verildiği için yıl dönümünde de geçer
+    ham.butce.yillar = [yil - 1, yil].map((y) => ({ yil: y, surumNo: 1, onay: '2026-01-05T08:00:00.000Z', satirlar: [] }));
+    sunucuKur(YONETEN, {}, ham);
+    finansAc('/finans/butce');
+    expect(await screen.findByText(/^\d{4} bütçesi, onay 5 Oca 2026$/)).toBeTruthy();
   });
 });
 

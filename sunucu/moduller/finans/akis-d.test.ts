@@ -4,6 +4,7 @@ import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { yineDeKaydet } from '../../test-ortak.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
@@ -92,7 +93,7 @@ describe('akış D: finans uçtan uca, gerçek rollerle (gerçek PostgreSQL)', (
   test('muhasebe akışı yürütür: firma, iki satış ve bir alış faturası, tahsilat, ödeme, mahsup; kapanış ve bakiye doğru', async () => {
     const firma = tamam(await yaz<{ firma: { id: number } }>('muhasebe', '/musteri-tedarikci/firmalar/ekle', { ad: 'Akış D Deneme Firma', tur: 'ikisi' })).firma.id;
     const hesap = tamam(await yaz<{ hesap: { id: number } }>('muhasebe', '/finans/hesaplar/ekle', { ad: 'Akış D Banka', tur: 'banka', paraBirimi: 'TRY', acilisBakiyesi: 0, acilisTarihi: '2026-01-01' })).hesap.id;
-    const fatura = async (yon: 'gelir' | 'gider', kategori: string, tutar: number) => tamam(await yaz<{ belge: Belge }>('muhasebe', '/finans/belgeler/ekle', {
+    const fatura = async (yon: 'gelir' | 'gider', kategori: string, tutar: number) => tamam(await yineDeKaydet((g) => yaz<{ belge: Belge }>('muhasebe', '/finans/belgeler/ekle', g), {
       yon, kategori, firmaId: firma, belgeTarihi: TARIH, vade: '2026-11-05', tutar, kdvOrani: 20,
     })).belge;
     const satis1 = await fatura('gelir', 'urun_satisi', 1000);
@@ -118,7 +119,7 @@ describe('akış D: finans uçtan uca, gerçek rollerle (gerçek PostgreSQL)', (
     // Raporların okuduğu her liste müdürde aynı rakamla açılır; müdür hiçbir şey yazamaz.
     assert.equal((await bul<Hesap>('mudur', '/finans/hesaplar', hesap)).bakiye, '900.00');
     assert.equal((await bul<Belge>('mudur', '/finans/belgeler', satis2.id)).kalan, '900.00');
-    for (const yol of ['/finans/odemeler', '/finans/dagitimlar', '/finans/mahsuplar', '/finans/cekler', '/finans/kurlar', '/finans/butce', '/finans/ayar']) {
+    for (const yol of ['/finans/odemeler', '/finans/dagitimlar', '/finans/mahsuplar', '/finans/cekler', '/finans/kurlar', '/finans/gecerli-butce', '/finans/ayar']) {
       assert.equal((await oku('mudur', yol)).durum, 200, yol);
     }
     assert.equal((await yaz('mudur', '/finans/belgeler/ekle', { yon: 'gelir', kategori: 'urun_satisi', firmaId: firma, belgeTarihi: TARIH, vade: TARIH, tutar: 1, kdvOrani: 20 })).durum, 403);

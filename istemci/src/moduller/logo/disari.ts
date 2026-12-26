@@ -11,3 +11,5 @@ export {
   BEKLEYEN_HALI, EksikDugmesi, KalemKarti, LogoBelgeEksikleri, LogoBelgePenceresi, SiparisinLogoEksikleri, eksikHucreMetni, eksikHucresi, eksikOzeti, logoPenceresiIpucu, logodaKalanSatir, useLogoBekleyenleri, useLogoBelgesi, useSiparisinLogoEksigi,
 } from './LogoEksikleri.tsx';
 export { TopluMalzemePenceresi, type SeciliBelge } from './TopluAlma.tsx';
+// 4947 madde 23 a: Logo'ya gitmeyen kendi belgeleri; Satın Alma menüsünde sayfa.
+export { GitmeyenBelgeler } from './GitmeyenBelgeler.tsx';

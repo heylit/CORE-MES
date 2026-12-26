@@ -1,6 +1,7 @@
 // Firma kartı musteri-tedarikci modülündedir (kart #1164); firmayı gören finans rakamını görmez.
 // finans.oku: bütün rakamlar; finans.yaz: günlük kayıt; iptal, geri alma, tanım ve ayar sekiz yönetim eylemindedir (3165 a).
 // finans.kur-yaz: günlük kur ve faiz girer (satın alma da girer, kart #953); rakam açmaz.
+// finans.butce-yaz: yıllık bütçeyi girer ve onaya gönderir; finans.butce-onayla: gelen bütçeyi geri gönderir (4947 madde 22, Soru 1 a). Bütçeyi yalnız bu iki işlem görür.
 // finans.beyan-yaz: vergi son gününün beyanını "verildi" işaretler ya da işareti kaldırır (1846, TKV-2 a); rakam açmaz.
 // finans.donem-ac: kilitli finans dönemini gerekçeyle açar (3672); hiçbir role verilmez, yöneticide bayrakla vardır.
 // finans.onay: eşiği aşan ödeme, iptal ve bakiye eşitlemesinde ikinci kişi olarak karar verir (3673); Müdür ve Genel Müdür rolüne verilir (kullanıcı kararı), yöneticide bayrakla vardır.
@@ -21,6 +22,8 @@ const FINANS_YONETIM_ISLEMLERI = [
 const FINANS_ESKI_ISLEMLERI = ['finans.yonet'] as const;
 export const FINANS_ISLEMLERI = [
   'finans.beyan-yaz',
+  'finans.butce-onayla',
+  'finans.butce-yaz',
   'finans.donem-ac',
   'finans.kur-yaz',
   'finans.maliyet-oku',

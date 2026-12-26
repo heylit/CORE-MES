@@ -15,8 +15,8 @@ type Degerler = Record<string, unknown>;
 const ilk = (d: Departman | null): Degerler => Object.fromEntries(DEPARTMAN_ALANLARI.map((f) => [f.k, d?.[f.k] ?? '']));
 
 // Departman ekle ve düzenle; silme sunucuda iptaldir (IK-18) ve "Geri al" ile geri getirilir.
-export function DepartmanFormu({ acik, kayit, depo, motor, kapat }: {
-  acik: boolean; kayit: Departman | null; depo: IkDeposu; motor: IkMotoru | null; kapat(): void;
+export function DepartmanFormu({ acik, kayit, depo, motor, butceKapaliYil, kapat }: {
+  acik: boolean; kayit: Departman | null; depo: IkDeposu; motor: IkMotoru | null; butceKapaliYil: number | null; kapat(): void;
 }) {
   const komut = useIkKomutu();
   const { bildir } = useBildirim();
@@ -57,10 +57,11 @@ export function DepartmanFormu({ acik, kayit, depo, motor, kapat }: {
     <>
       <FormPenceresi acik={acik && !siliyor} kapat={kapat} form={form} baslik={kayit ? 'Departman düzenle' : 'Yeni departman'}>
         <div className="tc-ikp-form-alanlar">
-          {DEPARTMAN_ALANLARI.map((f) => (
+          {DEPARTMAN_ALANLARI.filter((f) => f.k !== 'butce' || butceKapaliYil === null).map((f) => (
             <AlanGirdisi key={f.k} f={f} deger={form.degerler[f.k]} degistir={(v) => { form.degistir({ [f.k]: v }); }} hata={form.hata(f.k)} b={baglam} />
           ))}
         </div>
+        {butceKapaliYil !== null && <p className="tc-ikp-ipucu">{`${String(butceKapaliYil)} bütçesi onaylandı; personel bütçesi ${String(butceKapaliYil)} yılından başlayarak Finans > Bütçe'den okunur, burada değişmez.`}</p>}
         {kayit && (
           <div className="tc-ikp-form-sil">
             <Dugme tur="tehlike" simge="trash" onClick={() => { siliyorYaz(true); }}>Sil</Dugme>
