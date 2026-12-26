@@ -28,13 +28,14 @@ test('malzeme çağrısını depo üstlenir; kalite ve operatör yetkisiz: band�
   const kalite = await bandiAc({ baglam: context, page }, false);
   const mudur = await kisiAc(browser, 'ornek.mudur', viewport);
   const t0 = Date.now() + viewport.width; // üç genişlik aynı anda koşar
-  const temel = { machine: 'ORN-TORNA-1', callId: String(t0), team: 'malzeme' };
+  // İstasyonu başka test kullanmaz: çağrının sonucu o istasyonun terminalinde Bildirim sayısına girer.
+  const temel = { machine: 'ORN-TAL', callId: String(t0), team: 'malzeme' };
   const kaydet = (kim: { baglam: BrowserContext }, satir: Record<string, unknown>) =>
     kim.baglam.request.post(`${ADRES}/api/arkon/kayitlar/calls/ekle`, { headers: { origin: ADRES }, data: { satirlar: [{ ...temel, ...satir }], kaynak: `ek-${String(t0)}` } });
 
   // Kaydı depocu açar: çağrıyı açana "Acil" penceresi gitmez. Operatör açarsa pencere aynı anda koşan testlerdeki depocuya da çıkar ve düğmeleri kapatır.
   expect((await kaydet(depo, { cid: `${String(t0)}-ac`, phase: 'open' })).status()).toBe(200);
-  const cagri = { type: 'call', k: 'malzeme', l: 'Malzeme', machine: 'ORN-TORNA-1', by: 'ORN Operatör', t0, note: `ORN ${String(t0)}` };
+  const cagri = { type: 'call', k: 'malzeme', l: 'Malzeme', machine: 'ORN-TAL', by: 'ORN Operatör', t0, note: `ORN ${String(t0)}` };
   const yayin = await operator.baglam.request.post(`${ADRES}/api/arkon/iletiler`, { headers: { origin: ADRES, 'istek-kimligi': randomUUID() }, data: { ileti: cagri, kaynak: `ek-${String(t0)}` } });
   expect(yayin.status(), await yayin.text()).toBe(200);
 
