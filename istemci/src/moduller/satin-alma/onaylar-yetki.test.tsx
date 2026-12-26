@@ -28,7 +28,7 @@ function ac(islemler: string[]) {
         <MemoryRouter initialEntries={['/satin-alma/onaylar']}>
           <Routes>
             <Route path="/satin-alma/onaylar" element={<OnaylarSayfasi />} />
-            <Route path="/satin-alma/talepler" element={<p>Talepler sayfası</p>} />
+            <Route path="/satin-alma" element={<p>Satın Alma kökü</p>} />
           </Routes>
         </MemoryRouter>
       </BildirimSaglayici>
@@ -38,15 +38,15 @@ function ac(islemler: string[]) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 
 describe('Onaylar sayfası adresle açılınca (kayıt: satın almacı onay sayfasını görüyor)', () => {
-  it('onay işlemi olmayan satın almacı Talepler\'e döner, onay ekranı çizilmez', async () => {
+  it('onay işlemi olmayan satın almacı Satın Alma köküne döner (kök kişiyi kendi sayfasına götürür), onay ekranı çizilmez', async () => {
     ac(['satin-alma.oku', 'satin-alma.yaz']);
-    await screen.findByText('Talepler sayfası');
+    await screen.findByText('Satın Alma kökü');
     expect(document.querySelector('.sa-kok')).toBeNull();
   });
 
   it('onaylayan onay ekranını görür', async () => {
     ac(['satin-alma.oku', 'satin-alma.onayla']);
     await waitFor(() => expect(document.querySelector('.sa-kok')).not.toBeNull());
-    expect(screen.queryByText('Talepler sayfası')).toBeNull();
+    expect(screen.queryByText('Satın Alma kökü')).toBeNull();
   });
 });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { VerilenDuzey } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import {
-  adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, firmaKlasorAdi, fiyatliFormlarDuzeyi, formAgacindaMi, formBolumuKlasorAdi, formSablonlariDuzeyi, gorunurMu, planSaati, projeKlasorAdi, rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, sistemAdi, yetkiKaynagi,
+  adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, firmaKlasorAdi, fiyatliFormlarDuzeyi, formAgacindaMi, formBolumuKlasorAdi, formSablonlariDuzeyi, gorunurMu, planSaati, projeKlasorAdi, rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, sistemAdi, toplantiKlasorAdi, toplantiYili, yetkiKaynagi,
 } from './kurallar.ts';
 import type { KlasorDugumu } from './kurallar.ts';
 
@@ -147,5 +147,17 @@ describe('Fiyatlı formlar kitlesi (kart 4038; ADR 0030 K3, 4026 a)', () => {
     assert.deepEqual([1, 2, 3, 4, 5, 99].map((id) => formAgacindaMi(id, k)), [true, true, true, false, false, false]);
     assert.equal(formBolumuKlasorAdi({ id: 7, ad: 'ORN Kalite / Muayene' }), 'ORN Kalite - Muayene');
     assert.equal(formBolumuKlasorAdi({ id: 7, ad: '  ' }), 'Bölüm 7');
+  });
+
+  test('TK-8 toplantı klasörü adı ve yılı (4146)', () => {
+    assert.equal(toplantiYili('2026-12-02'), 2026);
+    assert.deepEqual(['2026-02-30', '2026-13-01', '26-12-02', '2026-12-2', ''].map(toplantiYili), [null, null, null, null, null]);
+    assert.equal(toplantiYili('2028-02-29'), 2028);
+    const t = { toplantiId: 41, tarih: '2026-12-02', baslik: 'ORN Gözden / geçirme' };
+    assert.equal(toplantiKlasorAdi(t), '2026-12-02 ORN Gözden - geçirme');
+    assert.equal(toplantiKlasorAdi(t, true), '2026-12-02 ORN Gözden - geçirme (41)');
+    assert.equal(toplantiKlasorAdi({ ...t, baslik: '   ' }), '2026-12-02');
+    const uzun = toplantiKlasorAdi({ ...t, baslik: 'x'.repeat(200) }, true);
+    assert.ok([...uzun].length <= 120 && uzun.endsWith('(41)'));
   });
 });

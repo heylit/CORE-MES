@@ -338,6 +338,16 @@ describe('4421, 4436: Onaylar tablosu', () => {
     expect([hucre(k, 'tutar'), hucre(k, 'birim-fiyat'), hucre(k, 'fark')]).toEqual(['3.800 TL', '38,00 TL / kg', '—Girilmemiş']);
   });
 
+  it('4921: öneri penceresi onaylı olmayan tedarikçinin adını ve gerekçesini yazar; gerekçe yoksa satır yok', () => {
+    const baslik = { quoteId: 'q1', yeniFirmaId: null, currency: null, poNo: '', orderDate: '2026-12-01', expectedDate: '2026-12-10', teslimYeri: '', tedarikciNotu: '', icNot: '' };
+    zamCiz(zamliTalep({ tur: 'siparis-ver', degisiklik: null, basliklar: [{ ...baslik, tedarikciGerekcesi: 'ORN tek kaynak' }] }));
+    fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-z' }));
+    expect(ozetOku()).toMatchObject({ 'Onaylı olmayan tedarikçi': 'Deneme Tedarikçi: ORN tek kaynak' });
+    zamCiz(zamliTalep({ tur: 'siparis-ver', degisiklik: null, basliklar: [{ ...baslik, tedarikciGerekcesi: '' }] }));
+    fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-z' }));
+    expect(Object.keys(ozetOku())).not.toContain('Onaylı olmayan tedarikçi');
+  });
+
   it('4920, SA-6: öneri penceresi tedarikçiyi, önceki ve yeni tutarı, farkı, en düşük teklifi ve gerekçeyi yazar', () => {
     zamCiz(zamliTalep({}));
     fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-z' }));

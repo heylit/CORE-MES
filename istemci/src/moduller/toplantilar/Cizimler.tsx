@@ -9,6 +9,7 @@ import { ikiliOku } from '../../ortak/veri/dosya-aktarimi.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { IsaretliKopyalar, cizimDosyaYolu } from './Kopyalar.tsx';
 import {
   IsaretAraclari, IsaretKatmani, IsaretNotlari, IsaretNotuPenceresi, IsaretSilPenceresi, Raptiye3BNotlari, Raptiye3BNotuPenceresi, isaretHatasi,
   raptiye3BAdi, useCizimIsaretleri, useIsaretKomutu, yeniKimlik, type Arac,
@@ -25,7 +26,7 @@ const Model3B = lazy(async () => ({ default: (await import('../../ortak/cizim/Mo
 export const pdfMi = (c: Pick<ToplantiCizimi, 'dosyaTuru'>): boolean => c.dosyaTuru === 'pdf';
 export const maddeAdi = (t: Pick<Toplanti, 'gundem'>, sira: number | null): string => (sira === null ? 'Genel' : `${String(sira)}. ${t.gundem[sira - 1] ?? ''}`);
 const revMetni = (c: { revKodu: string | null }): string => (c.revKodu === null ? '' : ` · Rev ${c.revKodu}`);
-const dosyaYolu = (c: Pick<ToplantiCizimi, 'belgeId' | 'revizyonId'>): string => `/cizimler/${String(c.belgeId)}/revizyonlar/${String(c.revizyonId)}/dosya`;
+const dosyaYolu = cizimDosyaYolu;
 
 // Uç Çizim Merkezi okuma işlemi ister; işlemi olmayan istek atmaz (403 yerine yetki cümlesi).
 export const useCizimGorur = (): boolean => useYetki().herhangi(...CIZIM_GOREN_ISLEMLER);
@@ -388,6 +389,7 @@ export function ToplantiCizimleri({ t, tutanakYaz = false, tutanakEylemi }: { t:
         {pdf !== undefined && <PdfIsaretPaneli key={pdf.id} t={t} c={pdf} tutanakYaz={tutanakYaz} {...(tutanakEylemi ? { tutanakEylemi } : {})} />}
         {model !== undefined && <ModelIsaretPaneli key={model.id} t={t} c={model} tutanakYaz={tutanakYaz} {...(tutanakEylemi ? { tutanakEylemi } : {})} />}
       </div>
+      <IsaretliKopyalar t={t} veri={veri} />
     </section>
   );
 }

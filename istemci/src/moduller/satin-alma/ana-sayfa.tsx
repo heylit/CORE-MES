@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { AkisKarti } from '../../ortak/arayuz/PanoGrafikleri.tsx';
 import { SayiKarti } from '../../ortak/arayuz/SayiKarti.tsx';
+import { useOturum } from '../../ortak/veri/oturum.ts';
 import type { AnaSayfaKarti } from '../../ortak/rota/ana-sayfa.ts';
 import { SURE, anahtarlar, cagri } from './talep/ortak.ts';
 
@@ -48,9 +49,10 @@ function SirketOzeti() {
 function TedarikAkisi() {
   const o = useOzet();
   const d = o.data;
+  const talepGorur = useOturum().data?.islemler.includes('satin-alma.talep-ac') ?? false;
   return (
     <AkisKarti
-      baslik="Tedarik akışı" simge="truck" yol="/satin-alma/talepler" hata={o.isError}
+      baslik="Tedarik akışı" simge="truck" yol={talepGorur ? '/satin-alma/talepler' : '/satin-alma/siparisler'} hata={o.isError}
       adimlar={[
         { etiket: 'Açık talep', sayi: d?.acikTalep, altMetin: 'Sipariş verilmemiş' },
         { etiket: 'Onay bekleyen', sayi: d?.onayBekleyen, dikkat: true },

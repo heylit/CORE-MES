@@ -22,7 +22,9 @@ export const SATIN_ALMA_IKINCI_MENU = {
   gruplar: [
     {
       maddeler: [
-        { anahtar: 'talepler', baslik: 'Talepler', yol: '/satin-alma/talepler', simge: 'list', islem: 'satin-alma.oku', veya: ['sayfa.taleplerim'] },
+        // Liste talep açma yetkisiyle okunur; yalnız okuyan (muhasebe) maddeyi görmez; siparişin ve aramanın bölümlü bağlantısı
+        // (`?talep=&bolum=`) aynı adresten geçtiği için adres ona açık kalır.
+        { anahtar: 'talepler', baslik: 'Talepler', yol: '/satin-alma/talepler', simge: 'list', islem: 'satin-alma.talep-ac', veya: ['sayfa.taleplerim'], okur: ['/satin-alma-taleplerim'], adresiAcar: ['satin-alma.oku'] },
         // 4418: teklif toplama (RFQ) listesi; talep başına tek satır, satıra basınca talebin teklif adımı.
         { anahtar: 'teklifler', baslik: 'Teklifler', yol: '/satin-alma/teklifler', simge: 'tag', islem: 'satin-alma.oku' },
         // 2430: tedarikçiye verilen her sipariş bir satır; veri merkezin açılış verisinden.

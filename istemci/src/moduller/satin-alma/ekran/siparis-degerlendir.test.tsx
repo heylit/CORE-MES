@@ -11,6 +11,7 @@ import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, V, backend, bump } from '../merkez/store.ts';
 import { bildirimYoluKur } from '../merkez/ui.ts';
 import { Siparisler } from './Siparisler.tsx';
+import type { OnaysizTedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
 
 // 4509 D4: Siparişler'de "Değerlendirme bekliyor" durumu ve süzgeci, İşlem sütununda Değerlendir / Düzelt, değerlendirme penceresi (A).
 const teklif = (id: string, supplierId: string, kalem: string, currency: Quote['currency'] = 'TRY'): Quote => ({
@@ -22,7 +23,7 @@ const DEGERLENDIRILMIS: SiparisDegerlendirmesi = {
   bekliyor: false, oneri: { termin: true, kalite: true },
   kayit: { fiyat: true, vade: true, termin: true, kalite: false, dfYok: true, puan: 65, notlar: 'ORN yüzey', degerlendirenAdi: 'ORN Kişi', zaman: '2026-12-10T10:00:00.000+03:00', surum: 2 },
 };
-function siparisli(id: string, no: string, siparisId: number, ek: { teslim?: string; degerlendirme?: SiparisDegerlendirmesi; onayli?: boolean } = {}): PurchaseRequest {
+function siparisli(id: string, no: string, siparisId: number, ek: { teslim?: string; degerlendirme?: SiparisDegerlendirmesi; onayli?: boolean; onaysizTedarikci?: OnaysizTedarikci } = {}): PurchaseRequest {
   return {
     id, no: `ST-${id}`, title: `ORN talep ${id}`, department: '', requester: '', priority: 'normal', needDate: '2026-12-15', notes: '', status: ek.onayli ? 'approval' : 'ordered', projeId: null,
     items: [{ id: `${id}-k1`, materialId: null, name: 'ORN-MIL-20', spec: '', qty: 12, unit: 'adet' }],
@@ -33,6 +34,7 @@ function siparisli(id: string, no: string, siparisId: number, ek: { teslim?: str
       siparisId, grup: null,
       ...(ek.onayli ? { approvals: [{ id: 'o', at: 1, by: 'u', name: 'ORN Onaycı', decision: 'approved', note: '' }] } : {}),
       ...(ek.degerlendirme ? { degerlendirme: ek.degerlendirme } : {}),
+      ...(ek.onaysizTedarikci ? { onaysizTedarikci: ek.onaysizTedarikci } : {}),
     },
   } as unknown as PurchaseRequest;
 }
@@ -71,6 +73,18 @@ const sec = (olcut: string, deger: 'Uygun' | 'Uygun değil') =>
 const kaydetDugmesi = () => within(pencere()).getByRole('button', { name: /kaydet$/ }) as HTMLButtonElement;
 
 describe('4509 D4: Siparişler değerlendirme', () => {
+  it('4921: "Onaylı olmayan tedarikçi" sütunu yalnız böyle sipariş varken çizilir; durum hücrede, gerekçe, yazan ve zaman ipucunda', () => {
+    ciz(['satin-alma.yaz']);
+    expect(screen.queryByRole('columnheader', { name: /Onaylı olmayan tedarikçi/ })).toBeNull();
+    cleanup();
+    S.requests = { ...S.requests, f: siparisli('f', 'ORN-SP-6', 16, { onaysizTedarikci: { durum: 'aday', gerekce: 'ORN tek kaynak', kisiAdi: 'ORN Alıcı', zaman: new Date(2026, 11, 24, 9, 5).toISOString() } }) };
+    bump();
+    ciz(['satin-alma.yaz']);
+    expect(screen.getByRole('columnheader', { name: /Onaylı olmayan tedarikçi/ })).toBeTruthy();
+    expect(within(satir('ORN-SP-6')).getByText('Aday').title).toBe('Aday: ORN tek kaynak (ORN Alıcı, 24.12.2026 09:05)');
+    expect(within(satir('ORN-SP-3')).queryByText('Aday')).toBeNull();
+  });
+
   it('Durum seçiminde "Değerlendirme bekliyor 1"; seçilince yalnız bekleyen satır, uyarı rozeti ve Değerlendir düğmesi', () => {
     ciz(['satin-alma.oku', 'satin-alma.yaz']);
     expect(secenekler()).toContain('Değerlendirme bekliyor 1');

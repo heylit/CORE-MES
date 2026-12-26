@@ -66,7 +66,8 @@ test('fiyat onayı ve sipariş fiyat artışı aynı pencereden onaylanır; sat�
 
     const onayli = (await oku()).t;
     const verildi = await yaz<Talep>(sa, `/satin-alma-talepleri/${id}/siparis-ver`, {
-      siparisler: [{ teklifId, yeniFirma: null, siparisNo: '', siparisTarihi: gun(0), beklenenTeslim: gun(7), vadeBaslangici: 'teslim', teslimYeri: '', tedarikciNotu: '', icNot: '' }],
+      siparisler: [{ teklifId, yeniFirma: null, siparisNo: '', siparisTarihi: gun(0), beklenenTeslim: gun(7), vadeBaslangici: 'teslim', teslimYeri: '', tedarikciNotu: '', icNot: '',
+        tedarikciGerekcesi: 'ORN deneme tedarikçisi' }],
       paylar: [{ kalemId, teklifId, miktar: '100', birimFiyat: '38', beklenenTeslim: null, notlar: '' }], gerekce: '', surum: onayli.surum,
     });
     const teklif = verildi.teklifler.find((q) => q.id === teklifId)!;
