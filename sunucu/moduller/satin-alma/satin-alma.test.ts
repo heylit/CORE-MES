@@ -2285,6 +2285,13 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     // Açık sipariş tutarı TL: A siparişi 4 x 5, B siparişi 10 x 9 (iskonto, nakliye ve masraf sıfır).
     const tutar = (x: SatinAlmaOzetiCevabi) => Number(x.acikSiparisTutari);
     assert.equal(tutar(o) - tutar(sa0), 110);
+    // Nakliyesi fiyata dahil teklifte yazılı kalan nakliye tutara girmez; dahil değilse girer.
+    const nakliye = (dahil: boolean) => ortam!.sahip.sorgu('UPDATE satin_alma_teklif SET nakliye = 40, nakliye_dahil = $3 WHERE talep_id = $1 AND id = $2', [s.id, a, dahil]);
+    await nakliye(true);
+    assert.equal(tutar(await ozet(c.sa)) - tutar(sa0), 110);
+    await nakliye(false);
+    assert.equal(tutar(await ozet(c.sa)) - tutar(sa0), 150);
+    await ortam!.sahip.sorgu('UPDATE satin_alma_teklif SET nakliye = 0, nakliye_dahil = true WHERE talep_id = $1 AND id = $2', [s.id, a]);
     // Kısmi teslim satırı açık tutar; tamamı gelince satır ve sipariş kapanır.
     const satirA = siparisi(s, a).satirlar[0]!.id;
     await teslimEt(satirA, '3', 7301);

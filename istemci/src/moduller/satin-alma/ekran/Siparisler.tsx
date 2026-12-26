@@ -410,7 +410,7 @@ function SiparisListesi() {
     beklenen: (k) => (k.termin ? fmtDate(k.termin) : null),
     gecikme: (k) => { const g = kalemGecikmesi(k, bugun); return g !== null ? <Rozet ton="hata">{`${String(g)} gün gecikti`}</Rozet> : null; },
     gelen: (k) => `${k.gelen === null ? '—' : nfx.format(k.gelen)} / ${kalemMiktari(k, k.miktar)}`,
-    tutar: (k) => (k.fiyat !== null && k.miktar !== null ? money(k.fiyat * k.miktar, k.para) : null),
+    tutar: (k) => (k.tutar !== null ? money(k.tutar, k.para) : null),
     kalan: (k) => (k.miktar === null ? null : kalemMiktari(k, Math.max(0, k.miktar - (k.gelen ?? 0)))),
   };
   // 4763: neyin eksik olduğu; Logo'da kalan satır ya da bekleyen belgede düğme, eksiği tamamlama penceresini açar.
