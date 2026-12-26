@@ -1549,6 +1549,17 @@ export async function adimdakiAdet(db: Db, isEmriId: number, emirAdedi: number):
   return adim === undefined ? emirAdedi : dalBasiAdedi(emirAdedi, adim);
 }
 
+// 5198: emrin bu adımda kullanacağı adet: kendi adedi ve ileride ondan ayrılmış partilerinki (adım onlar için de burada yapılır). Adım hatalı
+// parçanın ayrıldığı işinkiyse kol o adımı kendi adedi kadar kullanır; parça saymayan eski kolun adedi mamuldür.
+export async function adimdakiPay(db: Db, isEmriId: number, emirId: number): Promise<number> {
+  const [adim] = await s.isEmirleriBul(db, [isEmriId]);
+  const emir = await s.ustEmirBul(db, emirId);
+  if (adim === undefined || emir === null) return emir?.adet ?? 0;
+  if (adim.uretimEmriId !== emirId) return emir.parcaCarpani === null ? dalBasiAdedi(emir.adet, adim) : emir.adet;
+  const partiler = dogrudanAltPartiler(await s.altPartilerGetir(db, [emirId]), emirId);
+  return dalBasiAdedi(emir.adet + kolIcinYapilan(partiler, await s.isEmirleriGetir(db, [emirId]), adim.sira), adim);
+}
+
 // 5164: emrin parça sayan kolları bu adımda: işledikleri emrin adımından düşer (adımın birimiyle); islemeyen, adımı emirde yapılan kollardır.
 export async function adimdakiParcaKollari(db: Db, isEmriId: number): Promise<{ islenen: number; islemeyen: number[] }> {
   const [adim] = await s.isEmirleriBul(db, [isEmriId]);
