@@ -77,10 +77,18 @@ for (const buyuk of [false, true]) {
   test(`oynatıcı baştan sona yürür, balon hiçbir düğmeyi örtmez${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac, ag }) => {
     test.setTimeout(120_000);
     if (buyuk) await yazi130(page);
+    // Örnek ekranın istasyonu kişininkiyle aynı adı taşıyabilir: asıl depoya yazması değerden değil, yazmanın kendisinden anlaşılır.
+    await page.addInitScript(() => {
+      if (window === window.top) return;
+      const yaz = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k: string, v: string) { window.top!.document.documentElement.dataset['ornekYazdi'] = k; yaz.call(this, k, v); };
+    });
     // Saat elle sarılır: iki dakikalık gösterim saniyelerde biter.
     await page.clock.install();
     await ac('/uretim-terminali');
     const depo = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+    // Terminal, oturumunu ve istasyonunu sunucudan okuyunca cihaza yazar; yavaş makinede bu yazma gösterimden sonraya kalıyordu.
+    await expect.poll(() => page.evaluate(() => ['arkon:session', 'arkon:station'].filter((k) => localStorage.getItem(k) === null)), { timeout: 30_000 }).toEqual([]);
     await yardimdanAc(page, /Baştan sona/);
     const once = await depo();
     ag.sifirla();
@@ -115,6 +123,7 @@ for (const buyuk of [false, true]) {
     await expect(oynatici(page).getByText(TANIM.bitis).first()).toBeVisible();
     // Kişinin cihazındaki kayıt ve sunucu gösterimden habersizdir.
     expect(await depo()).toBe(once);
+    expect(await page.locator('html').getAttribute('data-ornek-yazdi')).toBeNull();
     expect(ag.yazmalar.filter((y) => !/\/(oturum\/nabiz|saglik\/)/.test(y))).toEqual([]);
   });
 }
