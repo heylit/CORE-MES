@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TALEP_DURUMLARI, teklifSemasi, type TalepDurumu, type TalepYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
-import {
-  FIYATTA_ACIK, FIYATTA_SUNUCUNUN, ONAYLI_TEKLIF_ILETILERI as ILETI, TEKLIFTE_ACIK, TEKLIFTE_SUNUCUNUN, onayliTeklifReddi,
-} from './onayli-teklif-kurallar.ts';
+import { ONAYLI_TEKLIF_ILETILERI as ILETI, onayliTeklifReddi } from './onayli-teklif-kurallar.ts';
 
 type Teklif = TalepYazimi['teklifler'][number];
 type Fiyat = Teklif['fiyatlar'][number];
@@ -34,6 +32,10 @@ const kalemle = (k: Kayit, ek: Partial<Kalem>): Kayit => ({ ...k, kalemler: k.ka
 
 const KILITLI = [['onayda', ILETI.onayli], ['siparis_verildi', ILETI.sipariste], ['teslim_alindi', ILETI.sipariste], ['iptal', ILETI.iptal]] as const;
 
+// Kayıtla değişebilen ve sunucunun yazdığı alanlar. Koddaki listeden okunmaz: oraya yanlışlıkla eklenen alan burada düşer.
+const SERBEST = new Set(['terminGun', 'teslimSekli', 'odemeYontemi', 'notlar', 'kaynak', 'ilkToplam', 'revizyon']);
+const SATIRDA_SERBEST = new Set(['terminGun', 'alternatifSonucu']);
+
 // Değer alanın türünden türetilir: sözleşmeye eklenen alan burada yazılmadan denenir.
 function baskasi(v: unknown): unknown {
   if (typeof v === 'boolean') return !v;
@@ -47,16 +49,15 @@ for (const [durum, ileti] of KILITLI) {
   test(`5270 ${durum}: teklifin ve fiyat satırının sözleşmedeki bütün alanları denenir; yalnız açık listedekiler değişir`, () => {
     const eski = kayit(durum);
     assert.equal(onayliTeklifReddi(eski, structuredClone(eski)), null, 'değişmeyen kayıt geçer');
-    const serbest = new Set<string>([...TEKLIFTE_ACIK, ...TEKLIFTE_SUNUCUNUN]), satirdaSerbest = new Set<string>([...FIYATTA_ACIK, ...FIYATTA_SUNUCUNUN]);
     const alanlar = Object.keys(teklifSemasi.shape), satirAlanlari = Object.keys(teklifSemasi.shape.fiyatlar.element.shape);
     assert.ok(alanlar.length >= 22 && satirAlanlari.length >= 8);
     for (const alan of alanlar) {
       const yeni = teklifle(eski, 'A', { [alan]: baskasi(eski.teklifler[0]![alan as keyof Teklif]) });
-      assert.equal(onayliTeklifReddi(eski, yeni), serbest.has(alan) ? null : ileti, `teklif.${alan}`);
+      assert.equal(onayliTeklifReddi(eski, yeni), SERBEST.has(alan) ? null : ileti, `teklif.${alan}`);
     }
     for (const alan of satirAlanlari) {
       const yeni = fiyatla(eski, 'A', { [alan]: baskasi(eski.teklifler[0]!.fiyatlar[0]![alan as keyof Fiyat]) });
-      assert.equal(onayliTeklifReddi(eski, yeni), satirdaSerbest.has(alan) ? null : ileti, `fiyat.${alan}`);
+      assert.equal(onayliTeklifReddi(eski, yeni), SATIRDA_SERBEST.has(alan) ? null : ileti, `fiyat.${alan}`);
     }
     assert.equal(onayliTeklifReddi(eski, teklifle(eski, 'A', { sonradanEklenenAlan: '1' })), ileti, 'sözleşmeye eklenen yeni alan kilitlidir');
   });
