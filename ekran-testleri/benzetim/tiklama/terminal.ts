@@ -54,7 +54,7 @@ export class Terminal {
   }
 
   // Tüpler ve malzeme satırları işin Malzeme görünümündedir. Teslim et adımı onu her zaman açar; Teslim al tek teslim varken onay sorar.
-  private async malzemeAc(): Promise<Locator> {
+  async malzemeGorunumu(): Promise<Locator> {
     const gorunum = this.sayfa.locator('.tc-ay1-malzeme');
     if (await gorunum.filter({ visible: true }).count() === 0) await tikla('Teslim et adımı', this.adim('et'));
     return await bekleGorunsun('Malzeme görünümü', gorunum);
@@ -68,7 +68,7 @@ export class Terminal {
   private adim(id: 'uretim' | 'et'): Locator { return this.sayfa.locator(`.tc-akis [data-adim="${id}"]`); }
 
   private async tupler(): Promise<MalzemeSayilari> {
-    const g = await this.malzemeAc();
+    const g = await this.malzemeGorunumu();
     const [al, et] = await Promise.all([this.ad('Giren', g.getByRole('group', { name: /^Giren: / })), this.ad('Çıkan', g.getByRole('group', { name: /^Çıkan: / }))]);
     return { elde: tupSayisi(al, 'elde'), gelecek: tupSayisi(al, 'gelecek'), edildi: tupSayisi(et, 'edildi'), bekliyor: tupSayisi(et, 'bekliyor') };
   }
@@ -179,7 +179,7 @@ export class Terminal {
   // Bekleyen parçanın hepsi teslim edilir. Sayım çıkana birkaç saniyede düşer; operatör kutudaki adedi görmeden basmaz. Teslim yeri döner.
   async teslimEt(adet: number): Promise<string> {
     await sayiyiBekle('Teslim et: bekliyor', adet, async () => (await this.tupler()).bekliyor);
-    await tikla('Teslim et', dugme(await this.malzemeAc(), /^Teslim et: /));
+    await tikla('Teslim et', dugme(await this.malzemeGorunumu(), /^Teslim et: /));
     const p = await bekleGorunsun('Teslim ediyor musun? penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim ediyor musun?' }));
     await sayiyiBekle('Teslim edilen adet', String(adet), () => p.getByRole('textbox').first().inputValue(), BULMA_SURESI);
     const yer = await this.ad('Teslim yeri', dugme(p, /^Teslim yeri: /));
@@ -189,7 +189,7 @@ export class Terminal {
   }
 
   async teslimAl(): Promise<void> {
-    const al = await bekleGorunsun('Teslim al satırı', dugme(await this.malzemeAc(), /^Teslim al: /));
+    const al = await bekleGorunsun('Teslim al satırı', dugme(await this.malzemeGorunumu(), /^Teslim al: /));
     await yazmayiBekle('Teslim al', this.sayfa, TESLIM_ALMA, async () => { await tikla('Teslim al', al); await teslimiOnayla(this.sayfa); });
     await this.malzemeKapat();
   }

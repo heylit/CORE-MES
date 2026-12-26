@@ -807,7 +807,8 @@ export function mesaiButcesi(c: PlanlamaCalismasi, gun: number): { kullanilan: n
 // sunucunun emir okumasındadır (opYer; numara Satın Alma'yı göremeyene null gelir), çok katmanlı emrin alt düğümünde yalnız tarih vardır
 // (dugumFirma). Plan dönüşü o günün sabahına sabitler; elle girilmiş dönüş termini farklıysa ikisi de yazar. bugun: tesisin günü.
 // gun: firma tarihinin 'GG.AA' yazısı; planın dönüş günüyle kıyaslanır (plan tarih girilmeden önce dizildiyse farklıdır).
-export interface FirmaYazisi { yazi: string; gecti: boolean; gun: string }
+// an: firma tarihinin planın eksenindeki saati (o günün 08:00'i).
+export interface FirmaYazisi { yazi: string; gecti: boolean; gun: string; an: number | null; elle: { gun: string | null; an: number | null } | null }
 const gunAy = (t: string): string => `${t.slice(8, 10)}.${t.slice(5, 7)}`;
 // Adım kimliğiyle firma tarihi ('GGGG-AA-GG') ve siparişin numarası; siparişi ya da tarihi olmayan adım haritada yoktur.
 export function firmaSiparisleri(c: PlanlamaCalismasi, emirler: unknown): Record<string, { tarih: string; no: string | null }> {
@@ -827,14 +828,29 @@ export function firmaSiparisleri(c: PlanlamaCalismasi, emirler: unknown): Record
   return y;
 }
 export function firmaYazilari(c: PlanlamaCalismasi, emirler: unknown, bugun: string): Record<string, FirmaYazisi> {
-  const elle = nesneMi(c.D['fasonTermin']) ? c.D['fasonTermin'] : {};
+  const elle = nesneMi(c.D['fasonTermin']) ? c.D['fasonTermin'] : {}, bas = c.D.meta?.baslangic;
   return Object.fromEntries(Object.entries(firmaSiparisleri(c, emirler)).map(([id, { tarih, no }]): [string, FirmaYazisi] => {
-    const e = elle[id], elleGun = typeof e === 'string' && e.slice(0, 10) !== tarih ? e.slice(0, 10) : null;
+    const e = elle[id], elleTermin = typeof e === 'string' ? e : null, elleGun = elleTermin !== null && elleTermin.slice(0, 10) !== tarih ? gunAy(elleTermin.slice(0, 10)) : null;
+    const an = (gun: string, saat: number) => (bas === undefined ? null : (Date.parse(gun.slice(0, 10)) - Date.parse(bas.slice(0, 10))) / 3_600_000 + saat);
     return [id, {
-      yazi: elleGun !== null ? `Firma ${gunAy(tarih)} · elle ${gunAy(elleGun)}, plan firma tarihine göre` : `Firma tarihi ${gunAy(tarih)}${no !== null ? ` · sipariş ${no}` : ''}`,
-      gecti: tarih < bugun, gun: gunAy(tarih),
+      yazi: elleGun !== null ? `Firma ${gunAy(tarih)} · elle ${elleGun}` : `Firma tarihi ${gunAy(tarih)}${no !== null ? ` · sipariş ${no}` : ''}`,
+      gecti: tarih < bugun, gun: gunAy(tarih), an: an(tarih, 8),
+      elle: elleTermin === null ? null : { gun: elleGun, an: an(elleTermin, Number(elleTermin.slice(11, 13)) + Number(elleTermin.slice(14, 16)) / 60) },
     }];
   }));
+}
+// Fason satırının yazısı. Dönüş, çıkıştan en az bir saat sonra değilse tutamaz: plan sipariş gününü, o tutmuyorsa elle girilen günü, o da
+// tutmuyorsa fasonun kendi süresini sayar (motorun kuralıyla aynı: kancalar.js siparisDonusu). Firmadaki parça sipariş gününde de dönebilir: plan
+// dönüşü o güne koyduysa gün tutar. eski: plan firma tarihi girilmeden dizilmiş.
+export function firmaSatiri(f: FirmaYazisi, x: { S: number; donusGunu: string } | undefined): { yazi: string; tutmuyor: boolean; eski: boolean } {
+  const tutar = (an: number | null): boolean => x === undefined || an === null || an >= x.S + 1;
+  const tutmuyor = f.gecti || !(tutar(f.an) || x?.donusGunu === f.gun), elle = f.elle !== null && tutar(f.elle.an);
+  if (!tutmuyor) {
+    const eski = x !== undefined && x.donusGunu !== f.gun;
+    return { yazi: `${f.yazi}${f.elle?.gun ? ', plan firma tarihine göre' : ''}${eski ? ' · plan güncellenince dönüş bu güne kayar' : ''}`, tutmuyor, eski };
+  }
+  const dayanak = f.elle === null || x === undefined ? '' : elle ? ', plan elle girilen güne göre' : ', plan fasonun kendi süresine göre';
+  return { yazi: `${f.yazi} · ${f.gecti ? 'firma tarihi geçti' : 'siparişteki dönüş günü yetişmiyor'}${dayanak}`, tutmuyor, eski: false };
 }
 
 // --- 3681: bölünmüş adımın payları ---

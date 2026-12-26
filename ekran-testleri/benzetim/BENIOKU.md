@@ -6,7 +6,7 @@ ADR 0019. Rol senaryolarını gün döngüsüyle, aynı anda koşturur; sonucu d
 1. Boş test veritabanı (`TMIV2_PG_DATABASE`, adı `tmiv2_<ek>`; `tmiv2` reddedilir), `TMIV2_ORTAM=gelistirme` ya da `test`.
 2. `npm run goc`, `npm run ekran:hazirla`, `npm run derle:istemci`.
 3. `npm run robot`. Koşu klasörü ekrana yazılır.
-4. `node ekran-testleri/benzetim/rapor.ts <sonuç kökü ya da koşu klasörü>`: her türün son koşusunun tablosu. Biri yeşil değilse çıkış kodu 1.
+4. `node ekran-testleri/benzetim/rapor.ts <sonuç kökü ya da koşu klasörü>`: her türün son koşusunun tablosu. Biri yeşil değilse çıkış kodu 1. Hata çıktısına panonun okuduğu iki tek satır basar: `tur-ozeti` ve istek kaydı varsa `tur-kapsami` (`tur-ozeti.ts`).
 
 Her gece ana dalda bütün turlar, ana dala giren her paketten sonra kısa tur (tıklayan operatörün altı senaryosu) kendiliğinden koşar
 (`.github/workflows/test-gecesi.yml`); GitHub'da "Run workflow" ile tur seçilerek elle de başlar. Hiçbiri birleştirmeyi durdurmaz.
@@ -16,6 +16,8 @@ düğme, yazı üstüne yazı, açık pencerenin kendi taşması.
 
 Zorlama rastgele iş dizilerini, yarıda kesilen ve aynı anda gelen komutları dener; hata veren diziyi kısaltıp koşu klasörüne yazar. Yinelemek için
 `node ekran-testleri/benzetim/zorlama/zorla.ts dizi <tohum>`. Her diziyi veritabanının kopyasında koşar; yerelde `TMIV2_ROBOT_VT_KURUCU_PAROLASI` ister.
+Sevk dizileri işi bitmiş fabrikadan başlar, sevk sürerken siparişi değiştirir; yinelemesi `dizi sevk-<tohum>`.
+Aynı veritabanı kümesinde aynı anda tek zorlama koşusu olur: kopyaların adı sabittir, ikinci koşu birincininkini siler.
 
 SmartES ve Logo senaryoları kendi taklidini açar; `TMIV2_SMARTES_ADRESI`, `TMIV2_LOGO_KOPRU_ADRESI` ve `TMIV2_LOGO_KOPRU_ANAHTARI` tanımlı
 değilse `denenmedi` yazarlar.

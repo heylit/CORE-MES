@@ -23,6 +23,7 @@ export interface Bakiye { malzemeId: number; tur: string; konumId: number; konum
   borclular: { emirId: number; miktar: number }[];
 }
 export interface Teslim { id: number; surum: number; miktar: number; uretimEmriId: number | null }
+export interface SatisSatiri { siparisId: number; satirId: number; durum: string; surum: number; miktar: number }
 export interface Durum {
   emirler: Emir[];
   bakiyeler: Bakiye[];
@@ -37,11 +38,12 @@ export interface Durum {
   // Statü, parçayı o adımdan çıkmış sayar.
   statuler: { id: number; opNo: number }[];
   kartlar: { id: number; surum: number; emirId: number }[];
-  bekleyenler: { id: number; emirId: number | null; isId: number | null; depoda: boolean; adet: number }[];
+  bekleyenler: { id: number; emirId: number | null; isId: number | null; serbest: boolean; depoda: boolean; adet: number; satisSatiriId: number | null }[];
   sevkler: { id: number; durum: string; tetikli: boolean }[];
   fasonGidisleri: { id: number; emirId: number; isEmriId: number; adet: number }[];
   // Fasondan dönmüş, giriş kontrolünde karar bekleyen parça.
   fasonKontrolleri: { isEmriId: number; adet: number }[];
+  satisSatirlari: SatisSatiri[];
   noktaId: number | null;
   fasoncular: number[];
   hammaddeNo: number;
@@ -108,7 +110,8 @@ export async function durumOku(vt: DenetciVt): Promise<Durum> {
     rezerveler: await oku(`SELECT malzeme_id AS "malzemeId", statu_id AS "statuId", uretim_emri_id AS "emirId", miktar::float8 AS miktar FROM stok_rezerve WHERE malzeme_id IN ${KART} AND miktar > 0 ORDER BY id`),
     statuler: await oku(`SELECT s.id, substring(s.kaynak_adim FROM '[0-9]+$')::int AS "opNo" FROM recete_rota_statu s JOIN rota_revizyonu r ON r.id = s.rota_revizyonu_id WHERE r.malzeme_id IN ${KART} ORDER BY s.id`),
     kartlar: await oku(`SELECT id, surum, uretim_emri_id AS "emirId" FROM stok_refakat_partisi WHERE uretim_emri_id IN ${EMIR} AND iptal_zamani IS NULL AND birlesme_zamani IS NULL ORDER BY id`),
-    bekleyenler: await oku(`SELECT id, uretim_emri_id AS "emirId", is_id AS "isId", depo_zamani IS NOT NULL AS depoda, COALESCE(adet, 0)::float8 AS adet FROM sevkiyat_bekleyen WHERE malzeme_no IN ${KART} AND kaldirildi IS NULL ORDER BY id`),
+    bekleyenler: await oku(`SELECT id, uretim_emri_id AS "emirId", is_id AS "isId", serbest_zamani IS NOT NULL AS serbest, depo_zamani IS NOT NULL AS depoda, COALESCE(adet, 0)::float8 AS adet,
+      COALESCE(satis_siparis_satiri_id, (SELECT e.siparis_satiri_id FROM uretim_emri e WHERE e.id = uretim_emri_id)) AS "satisSatiriId" FROM sevkiyat_bekleyen WHERE malzeme_no IN ${KART} AND kaldirildi IS NULL ORDER BY id`),
     sevkler: await oku(`SELECT DISTINCT i.id, i.durum, i.tetiklendi IS NOT NULL AS tetikli FROM sevkiyat_isi i JOIN sevkiyat_bekleyen b ON b.is_id = i.id WHERE b.malzeme_no IN ${KART} AND i.iptal_edildi IS NULL ORDER BY i.id`),
     fasonGidisleri: await oku(`SELECT f.id, i.uretim_emri_id AS "emirId", f.is_emri_id AS "isEmriId", f.adet FROM uretim_emirleri_fason_hareketi f JOIN uretim_emirleri_is_emri i ON i.id = f.is_emri_id
       WHERE i.uretim_emri_id IN ${EMIR} AND f.yon = 'gidis' AND f.ters_hareket_id IS NULL ORDER BY f.id`),
@@ -116,6 +119,7 @@ export async function durumOku(vt: DenetciVt): Promise<Durum> {
         SELECT uretim_emri_id, sum(CASE WHEN hedef_kalite_durumu = 'karar_bekliyor' THEN miktar ELSE 0 END - CASE WHEN kaynak_kalite_durumu = 'karar_bekliyor' THEN miktar ELSE 0 END) AS miktar
         FROM stok_hareketi WHERE malzeme_id IN ${KART} GROUP BY 1) x JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = x.uretim_emri_id AND i.fason_firma_id IS NOT NULL
       WHERE x.miktar >= ${String(PARCA_BASI)} ORDER BY 1`),
+    satisSatirlari: await oku(`SELECT p.id AS "siparisId", s.id AS "satirId", p.durum, p.surum, s.miktar::float8 AS miktar FROM siparisler_siparis_satiri s JOIN siparisler_siparis p ON p.id = s.siparis_id WHERE s.malzeme_no IN ${KART} ORDER BY s.id`),
     noktaId: (await oku<{ id: number }>("SELECT id FROM sevkiyat_noktasi WHERE ad = 'BNZ zorlama noktası'"))[0]?.id ?? null,
     fasoncular: (await oku<{ id: number }>("SELECT id FROM musteri_tedarikci_firma WHERE ad LIKE 'BNZ zorlama fasoncusu%' ORDER BY id")).map((x) => x.id),
   };

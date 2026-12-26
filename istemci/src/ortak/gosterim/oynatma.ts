@@ -1,0 +1,182 @@
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { bas, dokun, goster, hedefAdi, hedefiBul, hepsiTuttuMu } from './surucu.ts';
+import { KART_MS, TUTMA_MS, adimSuresi, okumaSuresi, type Adim, type Beklenti, type GosterimTanimi, type Hedef } from './tanim.ts';
+
+export const HIZLAR = [1, 1.5, 0.75] as const;
+export type Hal = 'hazirlik' | 'kart' | 'adim' | 'bitti' | 'hata';
+export interface Yer { bolum: number; adim: number }
+
+const ACILIS_SINIRI_MS = 30_000;
+const HEDEF_SINIRI_MS = 6_000;
+const YOKLAMA_MS = 40;
+const BASIS_MS = 140;
+const ARA_DOKUNUS_MS = 420;
+// Okuma payının bu kadarı dokunuştan önce, kalanı ekran değiştikten sonradır.
+const ONCE_PAYI = 0.78;
+const SONRA_MS = 500;
+
+class Birakildi extends Error {}
+const uyu = (ms: number) => new Promise<void>((bitti) => { setTimeout(bitti, ms); });
+
+export interface Oynatma {
+  yer: Yer; hal: Hal; oynuyor: boolean; hiz: number; oran: number;
+  // Çerçevenin kuruluş sırası: değişince çerçeve sıfırdan açılır.
+  tur: number;
+  // İmlecin durumu: kaçıncı dokunuş, basılı mı.
+  imlec: { dokunus: number; tutuyor: boolean };
+  hedef: RefObject<HTMLElement | null>;
+  // Bölüm hep başındaki hazır hâliyle açılır; ortasındaki adıma, aradaki adımlar hızlıca yapılarak gelinir.
+  git: (bolum: number, adim: number) => void;
+  oynatDurdur: () => void;
+  duraklat: () => void;
+  hizDegistir: () => void;
+}
+
+export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: RefObject<HTMLIFrameElement | null>): Oynatma {
+  const [yer, yerYaz] = useState<Yer>({ bolum: ilkBolum, adim: 0 });
+  const [hal, halYaz] = useState<Hal>('hazirlik');
+  const [oynuyor, oynuyorYaz] = useState(true);
+  const [hizSirasi, hizSirasiYaz] = useState(0);
+  const [oran, oranYaz] = useState(0);
+  const [tur, turYaz] = useState(0);
+  const [imlec, imlecYaz] = useState({ dokunus: 0, tutuyor: false });
+  const hedef = useRef<HTMLElement | null>(null);
+  const canli = useRef({ kosu: 0, oynuyor: true, hiz: 1 as number });
+  canli.current.oynuyor = oynuyor;
+  canli.current.hiz = HIZLAR[hizSirasi] ?? 1;
+
+  const oynat = useCallback(async (hb: number, ha: number) => {
+    canli.current.kosu += 1;
+    const kosu = canli.current.kosu;
+    const surdur = () => { if (canli.current.kosu !== kosu) throw new Birakildi(); };
+    // Duraklatılınca süre durur; hız kalan süreye işler.
+    const bekle = async (ms: number, ilerle?: (gecen: number) => void) => {
+      let gecen = 0, son = performance.now();
+      while (gecen < ms || !canli.current.oynuyor) {
+        await uyu(YOKLAMA_MS);
+        surdur();
+        const simdi = performance.now();
+        if (canli.current.oynuyor) gecen += (simdi - son) * canli.current.hiz;
+        son = simdi;
+        ilerle?.(gecen);
+      }
+    };
+    const olsun = async (kosul: () => boolean, sinir: number, ne: string) => {
+      const son = performance.now() + sinir;
+      while (!kosul()) {
+        if (performance.now() > son) throw new Error(ne);
+        await uyu(YOKLAMA_MS);
+        surdur();
+      }
+    };
+    const belgesi = (): Document | null => {
+      const c = cerceve.current;
+      return c?.dataset['tur'] === String(kosu) ? c.contentDocument : null;
+    };
+    const tuttu = (l: readonly Beklenti[]) => { const b = belgesi(); return b?.body != null && hepsiTuttuMu(b, l); };
+    // Kısa süre kilitli duran tuş (aria-disabled) beklenir: dokunuş boşa gitmesin.
+    const bul = async (h: Hedef, basilacak: boolean): Promise<HTMLElement> => {
+      let e: HTMLElement | undefined;
+      let sayi = 0;
+      await olsun(() => {
+        const b = belgesi();
+        const l = b === null ? [] : hedefiBul(b, h);
+        sayi = l.length;
+        e = l[0];
+        return sayi === 1 && !(basilacak && e?.getAttribute('aria-disabled') === 'true');
+      }, HEDEF_SINIRI_MS, 'hedef').catch((x: unknown) => {
+        if (x instanceof Birakildi) throw x;
+        throw new Error(`"${hedefAdi(h)}" ${sayi > 1 ? `tek değil (${String(sayi)})` : 'bulunamadı ya da kilitli'}`);
+      });
+      if (e === undefined) throw new Error(`"${hedefAdi(h)}" yok`);
+      goster(e);
+      return e;
+    };
+    const yap = async (a: Adim, hizli: boolean) => {
+      if (a.eylem === undefined) return;
+      const pencere = a.hedef.pencere;
+      const hedefler: Hedef[] = [
+        ...Array.from({ length: a.kez ?? 1 }, () => a.hedef),
+        ...(a.sonraki ?? []).map((dugme): Hedef => ({ dugme, tam: true, ...(pencere === undefined ? {} : { pencere }) })),
+      ];
+      for (const [i, h] of hedefler.entries()) {
+        const e = await bul(h, true);
+        hedef.current = e;
+        if (!hizli && i > 0) await bekle(ARA_DOKUNUS_MS);
+        if (a.eylem === 'tut') {
+          imlecYaz((x) => ({ ...x, tutuyor: true }));
+          bas(e, true);
+          await uyu(TUTMA_MS);
+          bas(e, false);
+          imlecYaz((x) => ({ ...x, tutuyor: false }));
+        } else {
+          imlecYaz((x) => ({ ...x, dokunus: x.dokunus + 1 }));
+          if (!hizli) await uyu(BASIS_MS);
+          surdur();
+          dokun(e);
+        }
+        await uyu(YOKLAMA_MS);
+        surdur();
+      }
+      await olsun(() => tuttu(a.sonuc), HEDEF_SINIRI_MS, 'dokunuştan sonra ekran beklenen hâle gelmedi');
+    };
+
+    hedef.current = null;
+    halYaz('hazirlik');
+    yerYaz({ bolum: hb, adim: ha });
+    oranYaz(0);
+    turYaz(kosu);
+    try {
+      await olsun(() => tuttu(tanim.hazir), ACILIS_SINIRI_MS, 'örnek ekran açılmadı');
+      for (let b = hb; b < tanim.bolumler.length; b += 1) {
+        const bolum = tanim.bolumler[b];
+        if (bolum === undefined) break;
+        for (const [a, adim] of bolum.adimlar.entries()) {
+          if (b === hb && a < ha) { await yap(adim, true); continue; }
+          yerYaz({ bolum: b, adim: a });
+          oranYaz(0);
+          if (a === 0) {
+            hedef.current = null;
+            halYaz('kart');
+            await bekle(KART_MS);
+          }
+          hedef.current = await bul(adim.hedef, false);
+          halYaz('adim');
+          const okuma = okumaSuresi(adim), tam = adimSuresi(adim);
+          await bekle(okuma * ONCE_PAYI, (g) => { oranYaz(Math.min(ONCE_PAYI, g / tam)); });
+          await yap(adim, false);
+          await bekle(adim.eylem === undefined ? okuma * (1 - ONCE_PAYI) : SONRA_MS);
+          oranYaz(1);
+        }
+        await olsun(() => tuttu(bolum.son), HEDEF_SINIRI_MS, 'bölüm sonunda ekran beklenen hâlde değil');
+      }
+      hedef.current = null;
+      halYaz('bitti');
+    } catch (h) {
+      if (h instanceof Birakildi) return;
+      hedef.current = null;
+      console.error(`Gösterim durdu (${tanim.ad}): ${h instanceof Error ? h.message : String(h)}`);
+      halYaz('hata');
+    }
+  }, [tanim, cerceve]);
+
+  useEffect(() => {
+    void oynat(ilkBolum, 0);
+    const c = canli.current;
+    return () => { c.kosu += 1; };
+  }, [ilkBolum, oynat]);
+
+  const git = useCallback((bolum: number, adim: number) => {
+    oynuyorYaz(true);
+    void oynat(bolum, adim);
+  }, [oynat]);
+  const oynatDurdur = useCallback(() => {
+    if (hal === 'bitti' || hal === 'hata') git(0, 0);
+    else oynuyorYaz((o) => !o);
+  }, [git, hal]);
+  return {
+    yer, hal, oynuyor, hiz: HIZLAR[hizSirasi] ?? 1, oran, tur, imlec, hedef, git, oynatDurdur,
+    duraklat: useCallback(() => { oynuyorYaz(false); }, []),
+    hizDegistir: useCallback(() => { hizSirasiYaz((h) => (h + 1) % HIZLAR.length); }, []),
+  };
+}

@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { islemKilidiDene } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, SifirlamaNedeni } from '#paylasilan/sozlesme/stok.ts';
 import { AYRILMIS_SQL, DEFTER_FARKI_SECIMI, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
@@ -141,6 +142,11 @@ export const defterKarsilastirmaZamaniMi = async (db: Db, saat: number): Promise
   `SELECT extract(hour FROM now() AT TIME ZONE 'Europe/Istanbul') >= $1
       AND NOT EXISTS (SELECT 1 FROM stok_defter_karsilastirma WHERE (zaman AT TIME ZONE 'Europe/Istanbul')::date = (now() AT TIME ZONE 'Europe/Istanbul')::date) AS zamani`,
   [saat]))?.zamani ?? false;
+// Elle istenen tur en çok bu kadar yeni bir sonucu yinelemez.
+export const defterKarsilastirmaTazeMi = async (db: Db, dakika: number): Promise<boolean> => (await db.tek<{ taze: boolean }>(
+  'SELECT EXISTS (SELECT 1 FROM stok_defter_karsilastirma WHERE zaman > now() - make_interval(mins => $1)) AS taze', [dakika]))?.taze ?? false;
+export const defterKarsilastirmaKilidi = (db: Db): Promise<boolean> => islemKilidiDene(db, 'stok-defter-karsilastirma');
+export const stokSatiriSay = async (db: Db): Promise<number> => (await db.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye'))?.n ?? 0;
 // Karşılaştırmayı tek ifadede yazar: tur satırı ve farkları aynı anlık görüntüden.
 export const defterKarsilastir = async (db: Db): Promise<{ id: number; farkSayisi: number }> => (await db.tek<{ id: number; farkSayisi: number }>(
   `WITH f AS (${DEFTER_FARKI_SECIMI}),
@@ -158,6 +164,30 @@ export const defterFarklari = (db: Db, karsilastirmaId: number): Promise<DefterF
    FROM stok_defter_farki f LEFT JOIN malzeme_katalog_karti m ON m.no = f.malzeme_id LEFT JOIN stok_konum k ON k.id = f.konum_id
      LEFT JOIN stok_parti p ON p.id = f.parti_id
    WHERE f.karsilastirma_id = $1 ORDER BY k.kod NULLS LAST, f.malzeme_id, f.parti_id NULLS FIRST`, [karsilastirmaId]);
+
+// Geliştirme paketi (5110): büyük farktan başlayarak en çok `farkSiniri` satır ve her birinin son hareketleri. Hareket, karşılaştırmanın
+// saydığı eksenlerle (yer, lot, statü, kalite) eşleşir; başka eksendeki hareket farkı açıklamaz. Kart, lot, raf ve kişi adı dönmez.
+export interface FarkDokumuHam {
+  kalem: number; lotlu: boolean; statulu: boolean; kaliteDurumu: string; bakiye: string; defter: string; hareketSayisi: number;
+  hareketler: { tur: string; miktar: string; an: string }[];
+}
+export const defterFarkDokumu = (db: Db, karsilastirmaId: number, farkSiniri: number, hareketSiniri: number): Promise<FarkDokumuHam[]> => db.sorgu(
+  `WITH s AS (SELECT f.*, abs(f.bakiye - f.defter) AS buyukluk FROM stok_defter_farki f WHERE f.karsilastirma_id = $1),
+        k AS (SELECT malzeme_id, row_number() OVER (ORDER BY max(buyukluk) DESC, malzeme_id) AS kalem FROM s GROUP BY malzeme_id),
+        b AS (SELECT s.*, k.kalem FROM s JOIN k USING (malzeme_id)
+               ORDER BY s.buyukluk DESC, k.kalem, s.konum_id, s.parti_id NULLS FIRST, s.statu_id NULLS FIRST, s.kalite_durumu LIMIT $2)
+   SELECT s.kalem::int AS kalem, s.parti_id IS NOT NULL AS lotlu, s.statu_id IS NOT NULL AS statulu, s.kalite_durumu AS "kaliteDurumu",
+          s.bakiye::text AS bakiye, s.defter::text AS defter, COALESCE(x.sayi, 0)::int AS "hareketSayisi", COALESCE(x.hareketler, '[]'::json) AS hareketler
+     FROM b AS s CROSS JOIN LATERAL (
+       SELECT max(y.sayi) AS sayi, json_agg(json_build_object('tur', y.tur, 'miktar', y.etki::text, 'an', ${zamanMetni('y.zaman')}) ORDER BY y.zaman DESC, y.id DESC) AS hareketler
+         FROM (SELECT h.id, h.tur, h.zaman, e.etki, count(*) OVER () AS sayi
+                 FROM stok_hareketi h CROSS JOIN LATERAL (VALUES
+                   (h.hedef_konum_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id, COALESCE(h.hedef_kalite_durumu, 'serbest'), h.miktar),
+                   (h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar)) e (konum_id, parti_id, statu_id, kalite_durumu, etki)
+                WHERE h.malzeme_id = s.malzeme_id AND e.konum_id = s.konum_id AND e.parti_id IS NOT DISTINCT FROM s.parti_id
+                  AND e.statu_id IS NOT DISTINCT FROM s.statu_id AND e.kalite_durumu = s.kalite_durumu
+                ORDER BY h.zaman DESC, h.id DESC LIMIT $3) y) x
+    ORDER BY s.buyukluk DESC, s.kalem, s.konum_id, s.parti_id NULLS FIRST, s.statu_id NULLS FIRST, s.kalite_durumu`, [karsilastirmaId, farkSiniri, hareketSiniri]);
 
 // ---- Sayım ve düzeltme (3417 a) ---------------------------------------------------------------------------------------------
 export interface SifirlamaBakiyesiHam {

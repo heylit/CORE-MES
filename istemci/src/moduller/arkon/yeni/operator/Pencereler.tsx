@@ -19,6 +19,7 @@ import type { IsHazirligi } from './operator-hazirligi.ts';
 import { sikNedenleriAyir } from './sik-nedenler.ts';
 import type { TmiAdim } from '../veri/depo.ts';
 import type { Cagri, CagriIletisi, Is } from './tipler.ts';
+import { DUZELT_KILIDI_MS, useTusKilidi } from './tus-kilidi.ts';
 
 // Operatör ekranının pencereleri (operator-parcalar.ts ScrapOv, ReasonOv, CallOv, CallTrackOv, NextPrepOv, ShiftOv).
 
@@ -434,22 +435,27 @@ export function NumunePenceresi({ istasyon, numune, kapat }: { istasyon: string;
 
 // 684: başka işe geçerken çalışan iş kendiliğinden durmaz, operatöre sorulur. Devam ederse istasyonda birden çok iş açık
 // kalır; sayaç ve eylemler ekrandaki işe gider. 4649 2a: durdurursa neden hazır "İş değişimi"dir (duraklatma yok).
-export function GecisPenceresi({ calisanlar, hedef, kapat, devam, durdur }: {
-  calisanlar: readonly string[]; hedef: string; kapat: () => void; devam: () => void; durdur: () => void;
+export function GecisPenceresi({ calisanlar, hedef, baslat = false, kapat, devam, durdur }: {
+  calisanlar: readonly string[]; hedef: string;
+  // Listeden Başlat: seçim yalnız hatırlanır, çalışan iş yeni iş başlarken durur.
+  baslat?: boolean; kapat: () => void; devam: () => void; durdur: () => void;
 }) {
+  // Karttaki Başlat'a hızlı ikinci dokunuş bu pencerenin düğmesine düşmesin, dışına düşüp pencereyi de kapatmasın.
+  const kilitli = useTusKilidi('gecis', DUZELT_KILIDI_MS, baslat);
+  const bas = (f: () => void) => ({ 'data-kilitli': kilitli || undefined, 'aria-disabled': kilitli || undefined, onClick: () => { if (!kilitli) f(); } });
   return (
     <Pencere
-      acik kapat={kapat} baslik="Çalışan iş ne olsun?"
+      acik kapat={() => { if (!kilitli) kapat(); }} baslik="Çalışan iş ne olsun?"
       alt={(
         <>
           <Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>
-          <Dugme tur="ikincil" simge="stop" onClick={durdur}>Durdur ve geç</Dugme>
-          <Dugme simge="play" onClick={devam}>Devam etsin, geç</Dugme>
+          <Dugme tur="ikincil" simge="stop" {...bas(durdur)}>{baslat ? 'Durdur ve başlat' : 'Durdur ve geç'}</Dugme>
+          <Dugme simge="play" {...bas(devam)}>{baslat ? 'Çalışsın, başlat' : 'Devam etsin, geç'}</Dugme>
         </>
       )}
     >
-      <p>{calisanlar.join(', ')} çalışıyor; {hedef} işine geçiyorsun.</p>
-      <p className="tc-ay1-soluk">Durdurursan duruş nedeni "İş değişimi" yazılır. Devam ederse iki iş birlikte açık kalır. Sayaç ve düğmeler ekrandaki işe gider; öteki işe çarktan ya da İşler'den dönülür.</p>
+      <p className="tc-ay1-gecis">{calisanlar.join(', ')} çalışıyor; {baslat ? `${hedef} başlayacak.` : `${hedef} işine geçiyorsun.`}</p>
+      <p className="tc-ay1-soluk">Durdurursan duruş nedeni "İş değişimi" yazılır. {baslat ? 'Çalışırsa' : 'Devam ederse'} iki iş birlikte açık kalır.</p>
     </Pencere>
   );
 }

@@ -402,10 +402,12 @@ describe('planlama kuralları: canlıda ayrılan saat ve gecikme hükmü (5184)'
     const hukum = (C: number) => fark([is('A|10', 8, 10)], { 'A|10': yer(8, C) }).emirler.map((x) => x.gecikir);
     assert.deepEqual([hukum(24 - 1 / 60), hukum(24), hukum(24 + 2 / 60)], [[], [], [true]]);
   });
-  test('son işi fason olan emirde hüküm dönüşe göredir: son yazılan iş ne kadar kayarsa dönüş o kadar kayar', () => {
-    const f = (canli: number, donus: number) => canliSaatFarki([is('A|10', 8, 10)], new Map([['A|10', yer(8, canli)]]), GUN, new Set(), emirler, new Map([['A', an(donus)]])).emirler;
-    assert.deepEqual(f(14, 22), [{ emirNo: 'A', termin: GUN, gecikir: true, kokpit: new Date(an(22)).toISOString(), canli: new Date(an(26)).toISOString() }]);
-    assert.deepEqual(f(14, 30), [], 'fason yüzünden iki yerde de geç');
-    assert.deepEqual(f(25, 9).map((x) => x.canli), [new Date(an(25)).toISOString()], 'sonra gelen iş varsa fason sayılmaz');
+  test('son işi fason olan emirde hüküm iki yandaki dönüşe göredir (5217); canlıdaki dönüş bilinmiyorsa hüküm yok', () => {
+    const f = (canli: number, kokpit: number, donus: number | null) => canliSaatFarki([is('A|10', 8, 10)], new Map([['A|10', yer(8, canli)]]), GUN, new Set(), emirler,
+      new Map([['A', { kokpit: an(kokpit), canli: donus === null ? null : an(donus) }]])).emirler;
+    assert.deepEqual(f(14, 22, 26), [{ emirNo: 'A', termin: GUN, gecikir: true, kokpit: new Date(an(22)).toISOString(), canli: new Date(an(26)).toISOString() }]);
+    assert.deepEqual(f(14, 30, 34), [], 'fason yüzünden iki yerde de geç');
+    assert.deepEqual(f(25, 9, 9).map((x) => x.canli), [new Date(an(25)).toISOString()], 'sonra gelen iş varsa fason sayılmaz');
+    assert.deepEqual(f(14, 22, null), []);
   });
 });

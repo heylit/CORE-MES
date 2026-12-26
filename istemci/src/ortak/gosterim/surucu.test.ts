@@ -1,0 +1,48 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beklentiTuttuMu, dokun, dugmeAdi, hedefiBul } from './surucu.ts';
+
+// jsdom öğeleri ölçmez: görünür sayılanın kutusu vardır, `hidden` olanın yoktur.
+beforeEach(() => {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function kutu(this: Element) { return this.closest('[hidden]') === null ? new DOMRect(0, 0, 10, 10) : new DOMRect(0, 0, 0, 0); });
+});
+afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
+const ciz = (html: string) => { document.body.innerHTML = html; };
+
+describe('hedef', () => {
+  it('düğme ekran okuyucunun okuduğu adla bulunur; süs, gizli ve kilitli düğme sayılmaz', () => {
+    ciz(`<button><svg aria-hidden="true"><text>X</text></svg><b>Teslim</b> al</button><button hidden>Teslim al</button><button disabled>Teslim al</button><button aria-label="Kapat">x</button>`);
+    expect(hedefiBul(document, { dugme: 'Teslim al' })).toHaveLength(1);
+    expect(dugmeAdi(document.querySelectorAll('button')[3]!)).toBe('Kapat');
+  });
+
+  it('pencere istenince yalnız en üstteki açık pencerede aranır', () => {
+    ciz('<button>Kaydet</button><div role="dialog"><button>Kaydet</button></div><div role="dialog" id="ust"><button>Kaydet</button></div><div role="dialog" hidden><button>Kaydet</button></div>');
+    expect(hedefiBul(document, { dugme: 'Kaydet' })).toHaveLength(3);
+    expect(hedefiBul(document, { dugme: 'Kaydet', pencere: true }).map((e) => e.closest('[role=dialog]')?.id)).toEqual(['ust']);
+  });
+
+  it('tam ad istenirse başı benzeyen düğme alınmaz', () => {
+    ciz('<button>Teslim al</button><button>Teslim al: ORN çubuk</button>');
+    expect(hedefiBul(document, { dugme: 'Teslim al', tam: true })).toHaveLength(1);
+    expect(hedefiBul(document, { dugme: 'Teslim al' })).toHaveLength(2);
+  });
+});
+
+it('beklenti: açık pencere sayısı, tam yazı ve geçen söz', () => {
+  ciz('<div role="dialog"><p>İş  emri\ntamamlandı</p></div><p hidden>Gizli</p>');
+  expect(beklentiTuttuMu(document, { pencere: 1 })).toBe(true);
+  expect(beklentiTuttuMu(document, { pencere: 0 })).toBe(false);
+  expect(beklentiTuttuMu(document, { secici: 'p', metin: 'İş emri tamamlandı' })).toBe(true);
+  expect(beklentiTuttuMu(document, { secici: 'p', metin: 'İş emri' })).toBe(false);
+  expect(beklentiTuttuMu(document, { secici: 'p', icerir: 'emri' })).toBe(true);
+  expect(beklentiTuttuMu(document, { secici: 'p', icerir: 'Gizli' })).toBe(false);
+});
+
+it('dokunuş gerçek parmak gibi bas, bırak ve tıkla olaylarını sırayla verir', () => {
+  ciz('<button>İyi +1</button>');
+  const d = document.querySelector('button')!;
+  const olaylar: string[] = [];
+  for (const ad of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) d.addEventListener(ad, () => { olaylar.push(ad); });
+  dokun(d);
+  expect(olaylar).toEqual(['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
+});

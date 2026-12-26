@@ -207,8 +207,8 @@ describe('kapanma kaydı ve uçlar (gerçek PostgreSQL)', () => {
     assert.ok(id !== null);
     assert.equal(await vt.tx((db) => kapanmayiKaydet(db, { gunlukDizini: dizin, acilis })), null);
     assert.deepEqual((await readdir(join(dizin, 'cokus', 'arsiv'))).sort(), [`cokus-${String(Date.parse(kapandi))}.json`, `suren-istekler-${String(Date.parse(kapandi))}.json`]);
-    const b = await vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'saglik.sunucu-kapandi'");
-    assert.equal(b?.n, 1);
+    const b = await vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'saglik.sunucu-kapandi' AND yol = $1", [`/sistem/bakim/kapanmalar?kayit=${String(id)}`]);
+    assert.equal(b?.n, 1, 'bildirim kapanma kaydının kendisini açar');
 
     const liste = await uyg.inject({ method: 'GET', url: '/api/saglik/kapanmalar', headers: { cookie: yonetici } });
     assert.equal(liste.statusCode, 200, liste.body);

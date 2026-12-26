@@ -433,7 +433,10 @@ describe('4773 önizlemede düğmelerin yazdığı iş', () => {
   const onizle = async (p: { no: string; part: string }) => {
     await sekme('Sıradaki');
     fireEvent.click(await waitFor(() => { const b = screen.getAllByRole('button').find((x) => x.closest('.tc-ay1-gorunum') && (x.textContent ?? '').includes(p.no)); expect(b).toBeTruthy(); return b!; }, { timeout: 10000 }));
-    return screen.findByRole('region', { name: `Önizleme: ${p.part}` }, { timeout: 10000 });
+    const bolge = await screen.findByRole('region', { name: `Önizleme: ${p.part}` }, { timeout: 10000 });
+    // Büyük tuş, listede basılan kartın yerine çizilir; ilk anda kilitlidir.
+    await waitFor(() => { expect(document.querySelector('.tc-ie-buyuk[data-kilitli]')).toBeNull(); }, { timeout: 5000 });
+    return bolge;
   };
   const perms = (...izinler: string[]): Belge => ({ kimlik: 'perms', surum: 1, govde: { v: { operator: izinler } } });
   const istasyon = (t: string) => ({ wcs: TESIS.wcs, sts: [{ ...TESIS.sts[0]!, t }], mcs: [] });
@@ -477,7 +480,8 @@ describe('4773 önizlemede düğmelerin yazdığı iş', () => {
   it('önizleme açıkken Bitir satırdaki işi bitirir', async () => {
     const istekler = kur([A, B], [], { results: [sonuc(A, 'running', 10)] });
     await onizle(B);
-    const bitir = eylemler().getByRole('button', { name: /işi bitir/ });
+    const bitir = eylemler().getByRole<HTMLButtonElement>('button', { name: /işi bitir/ });
+    await waitFor(() => { expect(bitir.disabled).toBe(false); }, { timeout: 5000 });
     fireEvent.click(bitir);
     fireEvent.click(bitir);
     await waitFor(() => { expect(olaylar(istekler).filter((e) => e.state === 'done')).toMatchObject([{ pkgId: A.id }]); }, { timeout: 10000 });

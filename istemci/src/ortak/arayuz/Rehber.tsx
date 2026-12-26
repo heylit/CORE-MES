@@ -1,7 +1,9 @@
 import { birlesikAd } from '#paylasilan/uygulama.ts';
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { IzleListesi } from '../gosterim/IzleListesi.tsx';
+import type { GosterimTanimi } from '../gosterim/tanim.ts';
 import type { HizliIsGrubu } from '../rota/hizli-isler.ts';
 import { rehberAra, type GenelKonu, type RehberMaddesi } from '../rota/rehber.ts';
 import { rotaninSayfasi } from '../rota/sayfa.ts';
@@ -11,6 +13,8 @@ import { Simge } from './Simge.tsx';
 import { useKatman } from './katman.ts';
 import './rehber.css';
 
+const Oynatici = lazy(() => import('../gosterim/Oynatici.tsx').then((m) => ({ default: m.Oynatici })));
+
 interface Ozellikler {
   acik: boolean;
   kapat: () => void;
@@ -19,7 +23,11 @@ interface Ozellikler {
   kisayollar: readonly HizliIsGrubu[];
   tanitimiBaslat: () => void;
   kurumAdi?: string | null;
+  gosterimler?: readonly GosterimTanimi[];
+  cihazProfili?: string;
 }
+
+const GOSTERIMSIZ: readonly GosterimTanimi[] = [];
 
 function Liste({ baslik, ogeler }: { baslik: string; ogeler: readonly string[] }) {
   if (ogeler.length === 0) return null;
@@ -51,9 +59,10 @@ function Acilir({ simge, baslik, acik, children }: { simge: RehberMaddesi['simge
 }
 
 // Sağ üstteki Yardım. Açıldığı sayfanın tarifi en üsttedir; arama soru gibi yazılabilir ("nasıl izin isterim").
-export function RehberPenceresi({ acik, kapat, maddeler, konular, kisayollar, tanitimiBaslat, kurumAdi = null }: Ozellikler) {
+export function RehberPenceresi({ acik, kapat, maddeler, konular, kisayollar, tanitimiBaslat, kurumAdi = null, gosterimler = GOSTERIMSIZ, cihazProfili = 'tam' }: Ozellikler) {
   const [sorgu, sorguYaz] = useState('');
   const [kitap, kitapYaz] = useState(false);
+  const [izlenen, izlenenYaz] = useState<{ tanim: GosterimTanimi; bolum: number } | null>(null);
   const konum = useLocation();
   const git = useNavigate();
   const kimlik = useId();
@@ -68,13 +77,13 @@ export function RehberPenceresi({ acik, kapat, maddeler, konular, kisayollar, ta
   return (
     <>
       <Pencere
-        acik={acik && !kitap}
+        acik={acik && !kitap && izlenen === null}
         kapat={kapat}
         baslik="Yardım ve rehber"
         tur="yan"
         alt={(
           <>
-            <Dugme simge="play" onClick={() => { kapat(); tanitimiBaslat(); }}>Tanıtımı başlat</Dugme>
+            <Dugme simge="help" onClick={() => { kapat(); tanitimiBaslat(); }}>Yazılı tanıtım</Dugme>
             <Dugme simge="book" onClick={() => kitapYaz(true)}>Kitapçık</Dugme>
           </>
         )}
@@ -124,6 +133,7 @@ export function RehberPenceresi({ acik, kapat, maddeler, konular, kisayollar, ta
           </section>
         ) : (
           <>
+            <IzleListesi gosterimler={gosterimler} sec={(tanim, bolum) => izlenenYaz({ tanim, bolum })} />
             {buSayfa !== null && (
               <section className="tc-rehber-bolum" aria-label="Bu sayfa">
                 <h3 className="tc-rehber-bolum-ad">Bu sayfa: {buSayfa.baslik}</h3>
@@ -153,6 +163,14 @@ export function RehberPenceresi({ acik, kapat, maddeler, konular, kisayollar, ta
         )}
       </Pencere>
       {acik && kitap && <Kitapcik maddeler={maddeler} konular={konular} kurumAdi={kurumAdi} kapat={() => kitapYaz(false)} />}
+      {izlenen !== null && (
+        <Suspense fallback={null}>
+          <Oynatici
+            tanim={izlenen.tanim} bolum={izlenen.bolum} cihazProfili={cihazProfili} tarif={maddeler.find((m) => m.yol === izlenen.tanim.yol)?.nasil ?? []}
+            kapat={() => izlenenYaz(null)} iseDon={() => { izlenenYaz(null); kapat(); }}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

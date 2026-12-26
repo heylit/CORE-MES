@@ -1,14 +1,10 @@
-import type { ReactNode } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
-import type { Ayrinti, GeriYuklemeDenemesi, IsDurumuOzeti, TabloBuyuklugu, Uyari, VeritabaniBuyumesi } from '#paylasilan/sozlesme/saglik.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, Simge, Tablo } from '../../ortak/arayuz/index.ts';
+import type { Ayrinti, GeriYuklemeDenemesi, IsDurumuOzeti, TabloBuyuklugu, VeritabaniBuyumesi } from '#paylasilan/sozlesme/saglik.ts';
+import { Rozet, Simge, Tablo } from '../../ortak/arayuz/index.ts';
 import type { RozetTonu, Sutun } from '../../ortak/arayuz/index.ts';
-import { hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { isAdi, ortamAdi } from './is-adlari.ts';
 import { baytMetni } from './saglik-ozeti.ts';
-import { useSistemSagligi } from './saglik-sorgusu.ts';
-import { SaglikKutulari } from './SaglikKutulari.tsx';
 import { sureMetni } from './sure.ts';
 import './sistem-durumu.css';
 
@@ -90,11 +86,10 @@ const SONUC_SIRASI: Record<NonNullable<IsDurumuOzeti['sonSonuc']> | 'yok', numbe
 export const isSirasi = (isler: readonly IsDurumuOzeti[]): IsDurumuOzeti[] =>
   [...isler].sort((a, b) => SONUC_SIRASI[a.sonSonuc ?? 'yok'] - SONUC_SIRASI[b.sonSonuc ?? 'yok'] || isAdi(a.ad).localeCompare(isAdi(b.ad), 'tr'));
 
-function IsTablosu({ isler }: { isler: readonly IsDurumuOzeti[] }) {
+export function IsTablosu({ isler }: { isler: readonly IsDurumuOzeti[] }) {
   return (
     <section aria-label="Zamanlanmış işler">
       <h3 className="tc-sistem-baslik">Zamanlanmış işler</h3>
-      {/* Tablonun boş durumu ikinci bir durum bölgesi açar; kartın durumu tek kalsın diye boş liste düz metindir. */}
       {isler.length === 0
         ? <p>İş yok</p>
         : <Tablo etiket="Zamanlanmış işler" sutunlar={IS_SUTUNLARI} satirlar={isSirasi(isler)} satirAnahtari={(i) => i.ad} />}
@@ -138,59 +133,12 @@ function VeritabaniBuyumesiBolumu({ buyume }: { buyume: VeritabaniBuyumesi | nul
   );
 }
 
-// Uyarıyı sunucu hesaplar (yedek alınmadı, iş asıldı ya da hata verdi, disk az); ekran yalnız listeler.
-function UyariListesi({ uyarilar }: { uyarilar: readonly Uyari[] }) {
-  if (uyarilar.length === 0) return null;
-  return (
-    <section aria-labelledby="tc-sistem-uyarilar" className="tc-sistem-uyarilar">
-      <h3 id="tc-sistem-uyarilar" className="tc-sistem-baslik">Uyarılar</h3>
-      <ul>
-        {uyarilar.map((u) => <li key={`${u.tur}:${u.ileti}`}><Simge ad="alert" boyut="k" />{u.ileti}</li>)}
-      </ul>
-    </section>
-  );
-}
-
-// Destek ve inceleme için ölçüler: sürüm, göç, veritabanı büyümesi, zamanlanmış işler. Yorum eklenmez; değerler sunucudandır.
+// Destek ve inceleme için ölçüler: sürüm, göç, veritabanı büyümesi. Yorum eklenmez; değerler sunucudandır.
 export function TeknikAyrintilar({ ayrinti, saglikli }: { ayrinti: Ayrinti; saglikli: boolean }) {
   return (
     <section aria-label="Teknik ayrıntılar" className="tc-sistem-teknik">
       <AyrintiListesi ayrinti={ayrinti} saglikli={saglikli} />
       <VeritabaniBuyumesiBolumu buyume={ayrinti.veritabaniBuyumesi ?? null} />
-      <IsTablosu isler={ayrinti.isler} />
     </section>
-  );
-}
-
-// Hesap menüsündeki kısa özet (2231): durum, uyarılar ve altı kutu; grafikler ve kararlar Sistem ve Güvenlik sayfasındadır.
-// `sayfaBaglantisi` o sayfaya götüren bağlantıdır; sayfayı görme yetkisi olmayana verilmez.
-export function SistemDurumu({ sayfaBaglantisi }: { sayfaBaglantisi?: ReactNode }) {
-  const s = useSistemSagligi();
-  const ayrinti = s.ayrinti;
-  const hazir = s.saglikli !== null && ayrinti?.data !== undefined;
-
-  return (
-    <Kart sag={<Dugme simge="rotate" onClick={s.yenile} aria-label="Yenile" yukleniyor={s.saglik.isFetching} />}>
-      {s.saglikli === null && <DurumKutusu durum="yukleniyor" />}
-      {s.saglikli !== null && (
-        <p role="status">
-          {s.saglikli
-            ? <Rozet ton="tamam">Sistem çalışıyor</Rozet>
-            : <Rozet ton="hata">Sistemde sorun var</Rozet>}
-        </p>
-      )}
-      {hazir && ayrinti.data && (
-        <>
-          <UyariListesi uyarilar={ayrinti.data.uyarilar} />
-          <SaglikKutulari saglikli={s.saglikli} ayrinti={ayrinti.data} sonDakika={s.sonDakika} />
-          {sayfaBaglantisi}
-          <details className="tc-sistem-katli">
-            <summary>Teknik ayrıntılar</summary>
-            <TeknikAyrintilar ayrinti={ayrinti.data} saglikli={s.saglikli === true} />
-          </details>
-        </>
-      )}
-      {ayrinti?.isError && <p role="alert">{hataIletisi(ayrinti.error, 'Ayrıntı alınamadı')}</p>}
-    </Kart>
   );
 }

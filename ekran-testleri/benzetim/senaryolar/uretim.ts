@@ -55,7 +55,7 @@ export function gunEkle(tarih: string, gun: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export type KartTuru = 'hammadde' | 'mamul';
+export type KartTuru = 'hammadde' | 'mamul' | 'yarimamul';
 // Aynı ölçü ve kalitede ikinci hammadde kartı gerekçe ister; robotun her kopyası kendi kartını açar.
 const MUKERRER_GEREKCESI = 'Test robotunun kendi hammadde kartı';
 

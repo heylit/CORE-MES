@@ -9,7 +9,7 @@ import { biterAni, parcaSuresi, tempo, type IsEkraniDuzeni } from './is-ekrani.t
 import { BOS_ISTASYON, hedefiSifirMi, tonDurumu, type DurumDugmesi, type TekTusOgesi } from './kurallar.ts';
 import type { CevrimOlcer, SayimTusu } from './Parcalar.tsx';
 import type { Is } from './tipler.ts';
-import { DUZELT_KILIDI_MS, useTusKilidi } from './tus-kilidi.ts';
+import { DUZELT_KILIDI_MS, TUS_KILIDI_MS, useTusKilidi } from './tus-kilidi.ts';
 import './is-ekrani.css';
 
 // Durum bandı: uzaktan okunan renk, kelime ve süre; yanında işin kimliği. Renk tek başına durmaz, kelimeyle birliktedir.
@@ -76,9 +76,13 @@ interface TusGirdisi {
 }
 const ogeAnahtari = (x: TekTusOgesi | null): string => (x === null ? 'yok' : x.tur === 'durum' ? `${x.d.eylem}:${x.d.etiket}` : x.tur);
 // Büyük tuş: hep aynı yerde, sıradaki adım neyse o.
-export function BuyukTus({ duzen, isAnahtari, iyi, eylem, erken, bilgi, not, altYazi }: Omit<TusGirdisi, 'hurda' | 'cagir'> & { bilgi: string | null; not: string | null; altYazi: string | null }) {
+export function BuyukTus({ duzen, isAnahtari, iyi, eylem, erken, bilgi, not, altYazi, bakiliyor = false, listeden = false }: Omit<TusGirdisi, 'hurda' | 'cagir'> & {
+  bilgi: string | null; not: string | null; altYazi: string | null;
+  // bakiliyor: listeden başlatılan işin bilgisi okunuyor. listeden: tuş, listede basılan düğmenin yerine çizildi.
+  bakiliyor?: boolean; listeden?: boolean;
+}) {
   const x = duzen.buyuk, anahtar = `${isAnahtari}|${ogeAnahtari(x)}`;
-  const kilitli = useTusKilidi(anahtar);
+  const [basta] = useState(listeden), kilitli = useTusKilidi(anahtar, TUS_KILIDI_MS, basta);
   const tus = (ad: string, simge: SimgeAdi, ton: string, kapali: boolean, bas: () => void, alt: string | null) => (
     <button type="button" className="tc-ie-buyuk" data-ton={ton} data-kilitli={kilitli || undefined} aria-disabled={kilitli || undefined} disabled={kapali} onClick={() => { if (!kilitli) bas(); }}>
       <Simge ad={simge} /><span><b>{ad}</b>{alt === null ? null : <small>{alt}</small>}</span>
@@ -88,7 +92,8 @@ export function BuyukTus({ duzen, isAnahtari, iyi, eylem, erken, bilgi, not, alt
     : x.tur === 'iyi' ? iyi && tus(iyi.etiket, iyi.simge, 'iyi', iyi.kapali, iyi.bas, null)
       : x.tur !== 'durum' ? null
         : x.d.tut ? <Orb key={anahtar} simge={x.d.simge} etiket={x.d.etiket} ton={tonDurumu(x.d.ton)} disabled={!!x.d.kapali || kilitli} basiliTutMs={1200} tetikle={() => { eylem(x.d); }} erkenBirakinca={() => { erken(x.d.etiket); }} />
-          : tus(x.d.etiket, x.d.simge, 'basla', !!x.d.kapali, () => { eylem(x.d); }, x.d.eylem === 'start' ? altYazi : null);
+          : bakiliyor && x.d.eylem === 'start' ? tus('Bakılıyor', 'clock', 'basla', true, () => undefined, 'talimat ve hazırlık okunuyor')
+            : tus(x.d.etiket, x.d.simge, 'basla', !!x.d.kapali, () => { eylem(x.d); }, x.d.eylem === 'start' ? altYazi : null);
   if (govde === null && not === null) return null;
   return (
     <div className="tc-ie-ana" role="group" aria-label="Sıradaki adım">

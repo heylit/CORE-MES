@@ -16,6 +16,8 @@ export interface KayitliDizi {
   bitir: boolean;
   // Son iki adım aynı anda gönderilir (`kesinti.ts`, ayni-anda).
   ayniAnda: boolean;
+  // İşi bitmiş fabrikadan başlayan dizi (`sevk-dunyasi.ts`).
+  sevk: boolean;
   // Sınavda bu bozmayı yakalaması beklenen dizi: rastgele dizilerde gereken işlem sırası geçmiyor.
   sinar: string | null;
   dizi: Adim[];
@@ -31,7 +33,7 @@ export function diziCoz(metin: string, ad: string): KayitliDizi {
     islemBul(a.islem);
     if (!Array.isArray(a.secim) || !a.secim.every((x) => Number.isSafeInteger(x) && x >= 0)) throw new Error(`${ad}: ${a.islem} seçimi sayı listesi değil`);
   }
-  return { ad, tohum: d.tohum, surum: d.surum ?? '', kart: d.kart ?? null, kural: d.kural, yer: d.yer, bitir: d.bitir === true, ayniAnda: d.ayniAnda === true, sinar: d.sinar ?? null, dizi: d.dizi };
+  return { ad, tohum: d.tohum, surum: d.surum ?? '', kart: d.kart ?? null, kural: d.kural, yer: d.yer, bitir: d.bitir === true, ayniAnda: d.ayniAnda === true, sevk: d.sevk === true, sinar: d.sinar ?? null, dizi: d.dizi };
 }
 
 export const kayitliDiziler = (klasor: URL = KLASOR): KayitliDizi[] =>

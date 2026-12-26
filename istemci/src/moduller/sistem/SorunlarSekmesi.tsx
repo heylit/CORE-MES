@@ -60,7 +60,7 @@ function SorunListesi({ sec, simdi }: { sec: (id: number) => void; simdi: number
   return (
     <>
       {dolu && <Bant ton="uyari" baslik="Sorun listesi dolu">Yeni sorun eklenemiyor. Biten sorunları “Yok say” ya da “Çözüldü” ile kapatın; en eskileri yer açar.</Bant>}
-      {kaydedilemeyen > 0 && <Bant ton="uyari" baslik={`${kezMetni(kaydedilemeyen)} görülen hata listeye yazılamadı`}>Sunucu açıldığından beri. Sayılar eksik olabilir; sunucu hatalarının ayrıntısı Günlük sekmesindedir.</Bant>}
+      {kaydedilemeyen > 0 && <Bant ton="uyari" baslik={`${kezMetni(kaydedilemeyen)} görülen hata listeye yazılamadı`}>Sunucu açıldığından beri. Sayılar eksik olabilir; sunucu hatalarının ayrıntısı Bakım &gt; Günlük bölümündedir.</Bant>}
       <Tablo
         etiket="Sorunlar" kip="kayit" sutunlar={sutunlar(simdi)} satirlar={q.data.satirlar} satirAnahtari={(s) => s.id} satirSec={(s) => { sec(s.id); }}
         serit={(s) => DURUM_BILGISI[s.durum].ton} mesgul={q.isPlaceholderData}
@@ -89,7 +89,7 @@ export function SorunlarSekmesi({ adres, degistir, simdi = Date.now() }: { adres
   return (
     <div className="tc-sorunlar">
       <SorunListesi sec={(kayit) => { degistir({ ...adres, kayit }); }} simdi={simdi} />
-      <p className="tc-sistem-soluk">Aynı hata tek satırdır; farklı tarayıcıda ayrı satır olabilir. Dış izleyicinin ekranından ve dakikada 20'den çok hata gönderen ekrandan kayıt eksik gelebilir. Çözülen ve yok sayılan sorun 90 gün görülmezse silinir.</p>
+      <p className="tc-sistem-soluk" title="Çözülen ve yok sayılan sorun 90 gün görülmezse silinir. Dakikada 20'den çok hata gönderen ekranın sayısı eksik olabilir.">Aynı hata tek satırdır; farklı tarayıcıda ayrı satır olabilir.</p>
       <Dugme tur="ikincil" simge="laptop" onClick={() => { degistir({ sekme: 'sorunlar', kayit: null, suzgec: {}, eski: true }); }}>Eski ekran hataları</Dugme>
       {adres.kayit !== null && <SorunPenceresi id={adres.kayit} kapat={() => { degistir({ ...adres, kayit: null }); }} git={degistir} simdi={simdi} />}
     </div>

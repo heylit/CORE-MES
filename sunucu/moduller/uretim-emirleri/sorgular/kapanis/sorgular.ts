@@ -423,7 +423,7 @@ export const bolunmeAilesi = (db: Db, emirId: number): Promise<{ emirId: number;
 // 4746: verilen emirlerden bölünmüş olanların aileleri (üst, partiler, partinin partileri), tek sorguda; bölünmemiş emir gelmez.
 // kollariyla (4822): kolu verilmemiş en üst emrin ailesi de gelir. ayrildigi* (4980): hatalı ayrılan kolun parçasının geldiği emir (kardeş kolda
 // üst emir değildir) ve ayrıldığı adımın istasyonu; öteki kollarda null.
-export interface BolunmeUyesi { id: number; ustId: number | null; ustKayit: boolean; iptal: boolean; ayrildigiEmirId: number | null; ayrildigiIstasyonId: number | null }
+export interface BolunmeUyesi { id: number; ustId: number | null; ustKayit: boolean; iptal: boolean; acilma: string; ayrildigiEmirId: number | null; ayrildigiIstasyonId: number | null }
 export const bolunmeAileleri = (db: Db, emirIdleri: readonly number[], kollariyla = false): Promise<BolunmeUyesi[]> =>
   emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
     `WITH RECURSIVE a(id) AS (
@@ -433,7 +433,7 @@ export const bolunmeAileleri = (db: Db, emirIdleri: readonly number[], kollariyl
          SELECT e.ust_emir_id AS id FROM uretim_emri e WHERE e.id = a.id AND e.ust_emir_id IS NOT NULL
          UNION ALL
          SELECT e.id FROM uretim_emri e WHERE e.ust_emir_id = a.id) k)
-     SELECT e.id, e.ust_emir_id AS "ustId", e.ust_kayit AS "ustKayit", e.durum = 'iptal' AS iptal, h.emir AS "ayrildigiEmirId", h.istasyon AS "ayrildigiIstasyonId"
+     SELECT e.id, e.ust_emir_id AS "ustId", e.ust_kayit AS "ustKayit", e.durum = 'iptal' AS iptal, e.acilma::text AS acilma, h.emir AS "ayrildigiEmirId", h.istasyon AS "ayrildigiIstasyonId"
        FROM a JOIN uretim_emri e ON e.id = a.id
        LEFT JOIN (
          SELECT DISTINCT ON (x.hedef_emir_id) x.hedef_emir_id AS kol, x.uretim_emri_id AS emir, i.istasyon_id AS istasyon
