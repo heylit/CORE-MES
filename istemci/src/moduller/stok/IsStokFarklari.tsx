@@ -1,7 +1,7 @@
 // İşlere göre olması gereken stok (5202): gece her işin sayımlarından hesaplanan stok ile iş adına yazılmış stok. Yalnız gösterir; düzeltme düğmesi
 // bilerek yoktur, çünkü doğru stok yanlış bir satıra bakılarak bozulabilir.
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import type { IsStokFarki, IsStokKarsilastirmasi, IsStokNedeni } from '#paylasilan/sozlesme/stok.ts';
 import { DurumKutusu, Kart, Rozet, type Sutun } from '../../ortak/arayuz/index.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
@@ -33,6 +33,9 @@ const malzemeAdi = (f: IsStokFarki): string => f.malzemeAd ?? `Kart ${String(f.m
 export function IsStokFarklari({ isler }: { isler: IsStokKarsilastirmasi }) {
   const statuAdi = useStatuAdi();
   const [hepsi, setHepsi] = useState(false);
+  // İş kutusundan gelen doğrudan bu bölüme iner; üstteki kartın "Fark yok" yazısı bu farkların cevabı değildir.
+  const kok = useRef<HTMLDivElement>(null), { hash } = useLocation();
+  useEffect(() => { if (hash === '#is-stok-farklari') kok.current?.scrollIntoView?.({ block: 'start' }); }, [hash]);
   const bekleyen = isler.farklar.filter((f) => !f.sonradanSayildi);
   const sayilan = isler.farklar.length - bekleyen.length;
   const yer = (f: IsStokFarki): string => (f.yer === 'hal' ? statuAdi(f.statuId) : f.yer === 'urun' ? 'Biten parça' : 'Hammadde');
@@ -48,10 +51,10 @@ export function IsStokFarklari({ isler }: { isler: IsStokKarsilastirmasi }) {
     { anahtar: 'yazilan', baslik: 'Stoğa yazılan', hizala: 'sag', kartta: true, siraDegeri: (f) => Number(f.yazilan), csv: (f) => f.yazilan, hucre: (f) => netMetni(f, f.yazilan) },
     { anahtar: 'birim', baslik: 'Birim', kartta: true, hucre: (f) => f.birim ?? '—' },
   ];
-  if (isler.zaman === null) return <Kart baslik="İşlere göre olması gereken stok"><DurumKutusu durum="bos" mesaj="Henüz hesaplanmadı. Her gece 02:00'den sonra hesaplanır." /></Kart>;
+  if (isler.zaman === null) return <div ref={kok}><Kart baslik="İşlere göre olması gereken stok"><DurumKutusu durum="bos" mesaj="Henüz hesaplanmadı. Her gece 02:00'den sonra hesaplanır." /></Kart></div>;
   const nedenler = [...new Set(isler.hesaplanamayanlar.map((h) => h.neden))];
   return (
-    <Kart baslik={`İşlere göre olması gereken stok · ${zamanMetni(isler.zaman)}`}>
+    <div ref={kok}><Kart baslik={`İşlere göre olması gereken stok · ${zamanMetni(isler.zaman)}`}>
       {!isler.guncel && <Rozet ton="uyari">Son gecenin hesabı yapılamadı, liste eski</Rozet>}
       <p className="tc-stok-not tc-stok-karsi-aciklama">
         {isler.bakilan} işe bakıldı{isler.hesaplanamayanSayisi > 0 ? `, ${String(isler.hesaplanamayanSayisi)} iş hesaplanamadı` : ''}.
@@ -61,14 +64,14 @@ export function IsStokFarklari({ isler }: { isler: IsStokKarsilastirmasi }) {
       <StokIzgarasi
         anahtar="stok:is-stok-farklari" etiket="İşlere göre stok farkları" sutunlar={sutunlar} satirlar={hepsi ? isler.farklar : bekleyen}
         satirAnahtari={(f) => `${String(f.emirId)}-${String(f.malzemeId)}-${String(f.statuId ?? 0)}`} kip="kayit"
-        bosMesaj={isler.bakilan === isler.hesaplanamayanSayisi ? 'Hesaplanabilen iş yok.' : sayilan > 0 ? 'Bekleyen fark yok; sonradan sayılanlar gizli.' : 'Hesaplanan işlerde fark yok.'}
+        bosMesaj={isler.bakilan === isler.hesaplanamayanSayisi ? 'Hesaplanabilen iş yok.' : sayilan > 0 ? 'Düzeltilecek fark yok; sonradan sayılanlar gizli.' : 'Hesaplanan işlerde fark yok.'}
         gorunumler={{
-          hazir: [{ ad: 'Bekleyen', deger: false, etkin: !hepsi, sayi: bekleyen.length }, { ad: 'Sonradan sayılanlarla', deger: true, etkin: hepsi, sayi: isler.farklar.length }],
+          hazir: [{ ad: 'Düzeltilecek', deger: false, etkin: !hepsi, sayi: bekleyen.length }, { ad: 'Sonradan sayılanlarla', deger: true, etkin: hepsi, sayi: isler.farklar.length }],
           simdiki: () => hepsi, uygula: (d) => { setHepsi(d === true); },
         }}
       />
       {isler.hesaplanamayanlar.length > 0 && (
-        <details className="tc-stok-kart-ayrinti">
+        <details className="tc-stok-kart-ayrinti tc-stok-is-hesapsiz">
           <summary>Hesaplanamayan {isler.hesaplanamayanSayisi} iş</summary>
           <div className="tc-stok-kart-ayrinti-ic">
             <p className="tc-stok-not">Bu işlerde fark olup olmadığı bilinmiyor.</p>
@@ -80,6 +83,6 @@ export function IsStokFarklari({ isler }: { isler: IsStokKarsilastirmasi }) {
           </div>
         </details>
       )}
-    </Kart>
+    </Kart></div>
   );
 }
