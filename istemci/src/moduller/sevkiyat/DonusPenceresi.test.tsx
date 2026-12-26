@@ -28,7 +28,7 @@ const kalemleri = (l: SevkiyatIsi[]) => (id: number) => l.filter((k) => k.is?.id
 interface Istek { yol: string; govde: Record<string, unknown> }
 const TAM = ['sevkiyat.oku', 'sevkiyat.is-yaz', 'sevkiyat.onayla', 'stok.giris'];
 // Sunucu gibi: sonucu yazılan iş plandan düşer; `red` işi reddedilir.
-function ac(ilk: GunPlaniCevabi, { satirlar = KALEMLER, red = [], yetkiler = TAM }: { satirlar?: SevkiyatIsi[]; red?: number[]; yetkiler?: string[] } = {}): Istek[] {
+function ac(ilk: GunPlaniCevabi, { satirlar = KALEMLER, red = [], yetkiler = TAM, bitince }: { satirlar?: SevkiyatIsi[]; red?: number[]; yetkiler?: string[]; bitince?: Promise<void> } = {}): Istek[] {
   const yazilan: Istek[] = [], json = (g: unknown, status = 200) => new Response(JSON.stringify(g), { status });
   let veri = ilk;
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
@@ -36,6 +36,7 @@ function ac(ilk: GunPlaniCevabi, { satirlar = KALEMLER, red = [], yetkiler = TAM
     if (ayar?.method === 'POST') {
       const id = Number(yol.split('/')[3]), govde = JSON.parse(String(ayar.body)) as Istek['govde'];
       yazilan.push({ yol, govde });
+      await bitince;
       if (red.includes(id)) return json({ kod: 'GECERSIZ', mesaj: 'ORN reddedildi.' }, 400);
       const sonuc = govde.durum as 'tamamlandi' | 'yapilamadi';
       veri = { ...veri, isler: veri.isler.map((i) => (i.id === id ? { ...i, durum: sonuc === 'tamamlandi' ? 'tamamlandi' as const : 'havuzda' as const } : i)), sonuclar: [...veri.sonuclar, { aracId: 1, isId: id, sonuc, not: govde.not as string | null }] };
@@ -147,6 +148,32 @@ describe('Dönüş sonucu (5104 D5): pencere', () => {
     await p.findByRole('alert');
     fireEvent.click(p.getByRole('button', { name: 'Vazgeç' }));
     expect(await screen.findByText(/stoğa girecekse mal kabulden siparişsiz giriş yapın/)).toBeTruthy();
+  });
+
+  it('K16: kabul bekleyenler turlar arasında toplanır, vazgeçilince kalan iş söylenir; kayıt sürerken pencere kapanmaz', async () => {
+    const gelen = (id: number) => kalem(id, { kaynak: 'fason-donus', asama: 'depoda', malzemeAd: 'ORN mil' }), red = [1];
+    let birak: () => void = () => undefined;
+    ac(yolda(), { satirlar: [gelen(1), gelen(2)], red, bitince: new Promise((r) => { birak = r; }) }); let p = await pencereAc();
+    await p.findAllByRole('combobox');
+    fireEvent.click(p.getByRole('button', { name: 'Seferi kapat' }));
+    await waitFor(() => { expect(p.getByRole<HTMLButtonElement>('button', { name: 'Vazgeç' }).disabled).toBe(true); });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    birak();
+    await p.findByRole('alert');
+    red.length = 0;
+    await waitFor(() => { expect(p.getAllByRole('combobox')).toHaveLength(1); });
+    fireEvent.click(p.getByRole('button', { name: 'Seferi kapat' }));
+    expect(await screen.findByText(/^Gelen 2 kalem Depo işleri/)).toBeTruthy();
+    expect(screen.getByText('Sonuçlar yazıldı.')).toBeTruthy();
+    cleanup();
+    ac(yolda(), { satirlar: [gelen(1), gelen(2)], red: [1] }); p = await pencereAc();
+    await p.findAllByRole('combobox');
+    fireEvent.click(p.getByRole('button', { name: 'Seferi kapat' }));
+    await p.findByRole('alert');
+    await waitFor(() => { expect(p.getAllByRole('combobox')).toHaveLength(1); });
+    fireEvent.click(p.getByRole('button', { name: 'Vazgeç' }));
+    expect(await screen.findByText('Yazılanlar kaydedildi; 1 işin sonucu bekliyor.')).toBeTruthy();
   });
 
   it('henüz belli olmayan iş gönderilmez; elle neden yazılmadan kaydedilmez', async () => {
