@@ -5,7 +5,8 @@ import { kural } from '../kural.ts';
 // Firmada kalan = gönderilen - dönen sağlam - firmada hurda; kayıp hurda alanına yazılır.
 // Parçası firmadan firmaya geçen (aktarım) emir dışarıdadır: geçiş stok hareketi yazmaz.
 // Ürün, yerinde parça yokken de gidişi kabul eder ve olanı taşır. Gidiş anında önceki operasyondan çıkmış, yola ya da başka kola
-// ayrılmamış parça yetmiyorsa eksik kalan kadar az parça hata değildir; parça oradayken gitmediyse hatadır (4757).
+// ayrılmamış parça yetmiyorsa eksik kalan kadar az parça hata değildir; parça oradayken gitmediyse hatadır (4757). Önceki operasyonun
+// istasyonundan başka bir istasyona alınmış parça gidişin kaynağı değildir: ürün onu taşımaz ve gönderene söyler.
 export default kural({
   no: 'K7', ad: 'Fasonda gönderilen = dönen + firmada hurda + kayıp + firmada kalan', an: 'her-adim', dayanak: '4757',
   async kos(vt) {
@@ -54,7 +55,9 @@ export default kural({
         SELECT g.id, y.malzeme_id, y.uretim_emri_id, y.statu_id, sum(y.miktar) AS miktar
         FROM gidis g JOIN aile f ON f.ana_id = g.ana_id JOIN ayak y ON y.uretim_emri_id = f.emir_id JOIN stok_hareketi h ON h.id = y.hareket_id AND h.zaman < g.an
           JOIN stok_konum k ON k.id = y.konum_id AND k.tur NOT IN ('fason', 'yolda')
-        WHERE y.kalite IN ('serbest', 'sartli') AND (y.statu_id IN (SELECT s.statu_id FROM giden_statu s WHERE s.id = g.id)
+        WHERE y.kalite IN ('serbest', 'sartli') AND (k.tur <> 'istasyon' OR k.istasyon_id IN (SELECT o.istasyon_id FROM uretim_emirleri_is_emri o JOIN aile x ON x.emir_id = o.uretim_emri_id
+            WHERE x.ana_id = g.ana_id AND o.op_no = g.onceki_op))
+          AND (y.statu_id IN (SELECT s.statu_id FROM giden_statu s WHERE s.id = g.id)
           OR (y.statu_id IS NULL AND EXISTS (SELECT FROM stok_hareketi u JOIN aile z ON z.emir_id = u.uretim_emri_id WHERE z.ana_id = g.ana_id AND u.malzeme_id = y.malzeme_id AND u.giris_kaynagi = 'uretim')))
         GROUP BY 1, 2, 3, 4
       ),

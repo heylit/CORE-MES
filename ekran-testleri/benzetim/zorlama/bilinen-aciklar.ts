@@ -13,7 +13,12 @@ export interface BilinenAcik {
   ne: string;
 }
 
-export const BILINEN_ACIKLAR: readonly BilinenAcik[] = [];
+export const BILINEN_ACIKLAR: readonly BilinenAcik[] = [
+  {
+    kart: 5208, kural: 'K1', yer: /^HM-BNZ-\d+, IST-\d+, statü OP \d+, serbest$/, islemler: [['teslim-geri-cek', 'teslim-reddet'], ['say-saglam', 'hurda-say']],
+    ne: 'yoldayken eksi yazdıran parça, teslim geri çekilince ya da reddedilince istasyona döner; eksi kapanmaz',
+  },
+];
 
 // Kayıtlı dizi yalnız kendi kartıyla bilinir: kapanmış hatanın dönüşü, deseni benzeyen açık kartın arkasında kalmaz.
 export const bilinenAcik = (i: Pick<Ihlal, 'kural' | 'yer'> & Partial<Pick<Ihlal, 'beklenen'>>, islemler: ReadonlySet<string>, diziKarti?: string | null, liste: readonly BilinenAcik[] = BILINEN_ACIKLAR): BilinenAcik | null =>

@@ -8,7 +8,7 @@ import { durulupDenetle, gonder, kurallariKos, lotlariOku, ortamAc, susanKuralla
 import { durumOzeti, ozetFarki } from './ozet.ts';
 import type { Gonderim, Ihlal, Iz, Ortam, Sinanan } from './kosucu.ts';
 import { ureticiAc } from './uretici.ts';
-import type { Adim } from './uretici.ts';
+import type { Adim, Uretici } from './uretici.ts';
 
 // cevap-kayboldu: komut yazarken bağlantı kopar, kişi aynı isteği yineler.
 // sunucu-oldu: komut kalıcı olmadan sunucu öldürülür, açılınca istek yinelenir.
@@ -56,17 +56,27 @@ export function dokunduklari(i: Istek, d: Durum): Set<string> {
   return s;
 }
 
-interface Kosu { o: Ortam; kopya: KopyaVt; tur: KesintiTuru | 'kesintisiz'; tohum: number; s: KesintiSonucu; sonKayit?: Record<string, string> }
+interface Kosu { o: Ortam; kopya: KopyaVt; tur: KesintiTuru | 'kesintisiz'; tohum: number; dizi: readonly Adim[] | null; s: KesintiSonucu; sonKayit?: Record<string, string> }
 
 async function kos(a: Kosu): Promise<void> {
   const { o, s } = a;
   const r = rastgeleUret(a.tohum ^ 0x5f3759df);
-  const uretici = ureticiAc(a.tohum);
+  // Kayıtlı dizide adımlar bellidir: son ikisi aynı anda gider, öncekiler hazırlıktır.
+  const { dizi } = a;
+  let adim = 0;
+  const uretici: Uretici = dizi === null ? ureticiAc(a.tohum) : {
+    sonraki(b) {
+      const x = dizi[adim];
+      adim += 1;
+      const istek = x === undefined ? null : islemBul(x.islem).istek(b, x.secim);
+      return x === undefined || istek === null ? null : { adim: x, istek };
+    },
+  };
   const lotlar = await lotlariOku(o);
   const bugun = new Date().toISOString().slice(0, 10);
   let sira = 0;
   const kimlik = (ad: string): string => `bnz-${ad}-${String(sira += 1)}`;
-  for (let i = r.aralik(6, 30); i > 0; i -= 1) {
+  for (let i = dizi === null ? r.aralik(6, 30) : dizi.length - 2; i > 0; i -= 1) {
     const x = uretici.sonraki({ d: await durumOku(o.vt), kimlik, bugun });
     if (x === null) break;
     const c = await gonder(o.istemci, x.istek);
@@ -176,16 +186,16 @@ async function kos(a: Kosu): Promise<void> {
   s.ihlaller.push(...(await durulupDenetle(o, { kimlik, susan: susan(), lotlar, denetlenen: s.denetlenen })).ihlaller);
 }
 
-export async function kesintiKos(a: { sinanan: Sinanan; kopya: KopyaVt; ad: string; tur: KesintiTuru; tohum: number }): Promise<KesintiSonucu> {
+export async function kesintiKos(a: { sinanan: Sinanan; kopya: KopyaVt; ad: string; tur: KesintiTuru; tohum: number; dizi?: readonly Adim[] }): Promise<KesintiSonucu> {
   const bas = Date.now();
   const s: KesintiSonucu = { tur: a.tur, tohum: a.tohum, hazirlik: [], islemler: [], siralama: [], beklemeGoruldu: false, ihlaller: [], denetlenen: {}, denenmedi: null, sureMs: 0 };
   const o = await ortamAc(a.sinanan, a.kopya, a.ad);
-  const kosu: Kosu = { o, kopya: a.kopya, tur: a.tur, tohum: a.tohum, s };
+  const kosu: Kosu = { o, kopya: a.kopya, tur: a.tur, tohum: a.tohum, dizi: a.dizi ?? null, s };
   try { await kos(kosu); } finally { await o.kapat(); }
   // Aynı hazırlık ve aynı istek, kesintisiz ve bir kez: kesinti ile yinelemenin sonucu bundan farklı olamaz.
   if (kosu.sonKayit !== undefined) {
     const o2 = await ortamAc(a.sinanan, a.kopya, a.ad);
-    const olcu: Kosu = { o: o2, kopya: a.kopya, tur: 'kesintisiz', tohum: a.tohum, s: { ...s, hazirlik: [], islemler: [], siralama: [], ihlaller: [], denetlenen: {} } };
+    const olcu: Kosu = { o: o2, kopya: a.kopya, tur: 'kesintisiz', tohum: a.tohum, dizi: a.dizi ?? null, s: { ...s, hazirlik: [], islemler: [], siralama: [], ihlaller: [], denetlenen: {} } };
     try { await kos(olcu); } finally { await o2.kapat(); }
     if (olcu.sonKayit === undefined) s.denenmedi = 'kesintisiz ölçü alınamadı';
     else s.ihlaller.push(...ozetFarki(olcu.sonKayit, kosu.sonKayit).map((f) => ({ kural: COK_KAYIT, ...f })));

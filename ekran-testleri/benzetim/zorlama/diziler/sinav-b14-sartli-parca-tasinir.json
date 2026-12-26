@@ -1,0 +1,13 @@
+{
+  "tohum": 0, "surum": "9fe5e33d8", "kart": null, "sinar": "B14", "kural": "K15", "yer": "sonraki istasyon", "bitir": false,
+  "dizi": [
+    {"islem":"baslat","secim":[0,0,0,0]},
+    {"islem":"say-saglam","secim":[0,1,0,0]},
+    {"islem":"hatali-ayir","secim":[0,0,0,0]},
+    {"islem":"hatali-karar","secim":[0,4,0,0]},
+    {"islem":"teslim-gonder","secim":[0,0,0,0]},
+    {"islem":"teslim-gonder","secim":[1,0,0,0]},
+    {"islem":"teslim-al","secim":[0,0,0,0]},
+    {"islem":"teslim-al","secim":[0,0,0,0]}
+  ]
+}

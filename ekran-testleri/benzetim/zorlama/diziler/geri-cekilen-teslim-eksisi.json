@@ -1,0 +1,23 @@
+{
+  "tohum": 28022, "surum": "9fe5e33d8", "kart": "5208", "kural": "K1", "yer": "HM-BNZ-00001, IST-7, statü OP 10, serbest", "bitir": true,
+  "dizi": [
+    {"islem":"baslat","secim":[0,0,0,0]},
+    {"islem":"say-saglam","secim":[0,0,0,0]},
+    {"islem":"teslim-gonder","secim":[0,0,0,0]},
+    {"islem":"teslim-al","secim":[0,0,0,0]},
+    {"islem":"teslim-gonder","secim":[0,0,0,0]},
+    {"islem":"teslim-al","secim":[0,0,0,0]},
+    {"islem":"baslat","secim":[0,0,0,0]},
+    {"islem":"teslim-gonder","secim":[0,2,0,2]},
+    {"islem":"say-saglam","secim":[1,0,0,0]},
+    {"islem":"teslim-gonder","secim":[0,0,0,0]},
+    {"islem":"teslim-al","secim":[1,0,0,0]},
+    {"islem":"teslim-gonder","secim":[0,0,0,0]},
+    {"islem":"teslim-al","secim":[1,0,0,0]},
+    {"islem":"teslim-gonder","secim":[0,0,0,0]},
+    {"islem":"teslim-al","secim":[1,0,0,0]},
+    {"islem":"baslat","secim":[0,0,0,0]},
+    {"islem":"say-saglam","secim":[2,0,0,0]},
+    {"islem":"teslim-geri-cek","secim":[0,0,0,0]}
+  ]
+}

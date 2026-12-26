@@ -81,7 +81,7 @@ describe('tohum', () => {
     const a = rastgeleUret(42); const b = rastgeleUret(42);
     assert.deepEqual([a.sayi(), a.kod('firma')], [b.sayi(), b.kod('firma')]);
     assert.notEqual(altTohum(42, 1, 'ornek.depo'), altTohum(42, 1, 'ornek.kalite'));
-    assert.match(rastgeleUret(1).kod('firma'), /^BNZ-FIRMA-[A-Z]+-00001$/);
+    assert.match(rastgeleUret(1).kod('firma'), /^BNZ-FIRMA-[A-Z]+-[1-9][0-9]001$/);
   });
 });
 

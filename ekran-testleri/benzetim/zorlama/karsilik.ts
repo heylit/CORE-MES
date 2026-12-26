@@ -60,7 +60,13 @@ function yollar(tur: Karsilastirma, d: Durum, sec: (n: number) => number): Yolla
 }
 
 // Geri alınan sayımın hammaddesi emre ayrılı döner; önce ayrılmamış olsa da bu bir kayıp değil, ürünün seçimidir.
-const beklenenFark = (yer: string): boolean => /^rezerve .*, hammadde$/.test(yer);
+// Hatalı kaydı geri alınınca açılan kol silinmez, iptal görünür ve adımları bekler kalır (4637 D6); yalnız iptal olmuş, hiç sayılmamış yeni kol beklenir.
+export function beklenenFark(tur: Karsilastirma, f: { yer: string; beklenen: string; gelen: string }, sonra: Readonly<Record<string, string>>): boolean {
+  if (/^rezerve .*, hammadde$/.test(f.yer)) return true;
+  const kol = /^emir \d+ kolu \d+/.exec(f.yer)?.[0];
+  if (tur !== 'hatali-ayir-iptal' || kol === undefined || f.beklenen !== 'yok' || sonra[kol]?.endsWith(' adet, iptal') !== true) return false;
+  return f.yer === kol || f.gelen === 'bekliyor, sağlam 0, firmada 0';
+}
 
 export interface KarsilikSonucu { tur: Karsilastirma; tohum: number; ihlaller: Ihlal[]; iz: string[]; denenmedi: string | null; sureMs: number }
 
@@ -105,7 +111,7 @@ export async function karsilikKos(a: { sinanan: Sinanan; kopya: KopyaVt; ad: str
     } finally { await o.kapat(); }
   }
   const [ilk, ikinci] = sonuc;
-  if (ilk !== undefined && ikinci !== undefined) s.ihlaller = ozetFarki(ikinci, ilk).filter((f) => !beklenenFark(f.yer)).map((f) => ({ kural: KARSILIK, yer: `${a.tur}, ${f.yer}`, beklenen: f.beklenen, gelen: f.gelen }));
+  if (ilk !== undefined && ikinci !== undefined) s.ihlaller = ozetFarki(ikinci, ilk).filter((f) => !beklenenFark(a.tur, f, ilk)).map((f) => ({ kural: KARSILIK, yer: `${a.tur}, ${f.yer}`, beklenen: f.beklenen, gelen: f.gelen }));
   s.sureMs = Date.now() - bas;
   return s;
 }
