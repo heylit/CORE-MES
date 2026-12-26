@@ -33,7 +33,7 @@ function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'be
     emirId: 9800 + i, isEmriId: 1, istasyon: i === 0 ? 'ORN-TORNA-1' : 'ORN-T1', istasyonAd: 'ORN istasyon', mc: null, makineAd: null, emirNo: `UE-ORN-8${String(i)}`, opNo: 10,
   }));
   render(
-    <IsAyrintisi isimYok={() => undefined} istasyon="ORN-TORNA-1" isler={ISLER} ekranda={0} siradaki="pk-UE-ORN-51" rota={{ emirId: 9904, v: EKRAN_ROTASI }}
+    <IsAyrintisi isimYok={() => olan.push('isimYok')} istasyon="ORN-TORNA-1" isler={ISLER} ekranda={0} siradaki="pk-UE-ORN-51" rota={{ emirId: 9904, v: EKRAN_ROTASI }}
       yer={(i) => ({ istasyon: 'ORN-TORNA-1', makine: i === 3 ? null : 'ORN-CNC-01', makineAd: null })}
       neden={(i) => (ISLER[i]?.no === 'UE-ORN-51' ? 'Planda 2. · başlangıç 14:30' : null)}
       gec={(i) => olan.push(`gec:${String(i)}`)} kapat={() => olan.push('kapat')} onizleme={ek.onizleme ?? false}
@@ -52,6 +52,15 @@ function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'be
 const satir = (no: string) => screen.getAllByText(no).map((e) => e.closest('tr')).find((t) => t !== null)!;
 
 describe('İş ayrıntısı · İşler (4240 D1)', () => {
+  it('5148: "İşim listede yok" tablonun altındadır; salt okunur önizlemede yoktur', () => {
+    const olan = ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'İşim listede yok' }));
+    expect(olan).toEqual(['isimYok']);
+    cleanup();
+    ciz({ onizleme: true });
+    expect(screen.queryByRole('button', { name: 'İşim listede yok' })).toBeNull();
+  });
+
   it('başlık istasyonu yazar; açık işler sırayla, biten iş en altta ayrı grupta; ekranda, sıradaki ve acil etiketli', () => {
     ciz();
     expect(screen.getByRole('dialog', { name: 'İş ayrıntısı · ORN-TORNA-1' })).toBeTruthy();
