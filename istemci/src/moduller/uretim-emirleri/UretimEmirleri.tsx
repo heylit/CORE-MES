@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { KucukResim } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { AdimMatrisiCevabi, BitenEmirlerCevabi, BitenEmirlerSorgusu, EmirDurumu, IzlemeEmri, IzlemeListeCevabi, KapanisListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, uretimGirisiVarMi, UretimGirisiYuvasi, useIzgaraListesi, Yenile, type Sutun,
+  Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, uretimGirisiVarMi, UretimGirisiYuvasi, useGenisEkran, useIzgaraListesi, Yenile, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
@@ -202,6 +202,7 @@ export interface EmirAcmaYuvasi {
 export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const yonlendir = useNavigate();
   const acabilir = emirAcma?.acabilir ?? false;
+  const genis = useGenisEkran();
   const [adres, adresYaz] = useSearchParams();
   const [yeni, setYeni] = useState<YeniEmirIstegi | null>(null);
   useEffect(() => {
@@ -348,16 +349,24 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   );
 
   return (
-    <Kart
-      baslik="Üretim Emirleri"
-      sag={acabilir && (
-        <div className="tc-emir-ust tc-emir-ust-sag">
-          {emirAcma?.ciz(yeni, () => { setYeni(null); })}
-          <Dugme tur="birincil" simge="plus" onClick={() => { setYeni({ urun: null }); }}>Yeni üretim emri</Dugme>
-        </div>
-      )}
-    >
-      <Sekmeler etiket="Liste" sekmeler={sekmeler} secili={gorunum} sec={gorunumSec} />
+    <Kart>
+      {/* Kartın kendi başlığı yerine: genişlik değişince (tablet dönünce) düğme satır değiştirir ama yeniden kurulmaz, açık form kaybolmaz. */}
+      <div className="tc-emir-sekme-satiri">
+        {(!genis || acabilir) && (
+          <header className="tc-kart-ust">
+            {!genis && <div className="tc-kart-bas"><h2 className="tc-kart-baslik">Üretim Emirleri</h2></div>}
+            {acabilir && (
+              <div className="tc-kart-sag" key="sag">
+                <div className="tc-emir-ust tc-emir-ust-sag">
+                  {emirAcma?.ciz(yeni, () => { setYeni(null); })}
+                  <Dugme tur="birincil" simge="plus" onClick={() => { setYeni({ urun: null }); }}>Yeni üretim emri</Dugme>
+                </div>
+              </div>
+            )}
+          </header>
+        )}
+        <Sekmeler etiket="Liste" sekmeler={sekmeler} secili={gorunum} sec={gorunumSec} />
+      </div>
       {gorunum === 'akis' && girisGorur && <Sekmeler etiket="Üretim akışı görünümü" sekmeler={AKIS_GORUNUMLERI} secili={giriste ? 'giris' : 'kayitlar'} sec={akisSec} />}
       {gorunum === 'akis' && (giriste ? <UretimGirisiYuvasi ara={araHam} /> : <UretimAkisi ara={araHam} />)}
       {gorunum === 'smartes' && <SmartesEksikTablosu ara={araGirdi} araYaz={araYaz} />}

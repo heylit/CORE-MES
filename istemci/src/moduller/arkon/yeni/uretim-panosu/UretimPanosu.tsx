@@ -48,7 +48,7 @@ function Kutular({ l, secili, sec }: { l: readonly KutuGorunumu[]; secili: Kutu 
     <div className="tc-up-ozet" role="group" aria-label="Üretim özeti">
       {l.map((x) => (
         <button key={x.kutu} type="button" aria-pressed={secili === x.kutu} data-ton={x.ton ?? undefined} onClick={() => sec(secili === x.kutu ? null : x.kutu)}>
-          <span>{x.ad}</span><b>{x.deger}</b><small>{x.alt}</small>
+          <span>{x.ad}</span><b>{x.deger}</b><small>{x.alt.split('\n').map((s, i) => <span key={s}>{i > 0 ? ' ' : ''}{s}</span>)}</small>
         </button>
       ))}
     </div>

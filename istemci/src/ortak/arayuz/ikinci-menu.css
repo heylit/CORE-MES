@@ -46,3 +46,6 @@
 }
 @keyframes tc-ikinci-etkin { from { background: transparent; box-shadow: none; } }
 @keyframes tc-ikinci-vurgu { from { transform: scaleX(0); } }
+
+/* 5205: bilgisayarda şerit madde boyundadır; liste yukarıda başlar. */
+@media (min-width: 1024px) { .tc-ikinci { padding-block: 0; } }
