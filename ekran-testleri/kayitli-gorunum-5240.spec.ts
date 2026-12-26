@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { OnayliListeCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { TurListesiCevabi, TurListesiSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
+import { expect, tasmaOlc, test } from './ortak.ts';
 
 // 5240: 1280'de kaydedilen görünüm kişinin başka cihazında (boş tarayıcı deposu, projenin genişliği) hesaptan gelir; süzgeci çip
 // olarak görünür ve kaldırılır. Listelerin satırları sentetiktir (ORN-), kayıtlı görünüm uçları gerçektir.
@@ -18,7 +17,7 @@ const firma = (firmaId: number, ad: string): OnayliListeCevabi['firmalar'][numbe
 });
 const FIRMALAR: OnayliListeCevabi = { kaliteBagli: true, firmalar: [firma(1, 'ORN-Anka'), firma(2, 'ORN-Kuzey')], kategoriler: [], malzemeKategorileri: [], projeMusterileri: [] };
 
-interface Liste { ad: string; yol: string; uc: string; cevap: unknown; tablo: string; serit: string; sutun: string; kalan: string; giden: string; telefonda: 'kart' | 'kaydir'; ilkGorunum?: string }
+interface Liste { ad: string; yol: string; uc: string; cevap: unknown; tablo: string; serit: string; sutun: string; kalan: string; giden: string; telefonda: 'kart' | 'kaydir'; menudenAcilir?: true }
 const LISTELER: Liste[] = [
   {
     ad: 'Stok, telefonda kart', yol: '/stok/malzemeler?tur=takim', uc: '**/api/stok/tur-listeleri/takim', cevap: TAKIMLAR, tablo: 'Kesici takımlar', serit: 'Kesici takımlar görünümleri',
@@ -27,8 +26,7 @@ const LISTELER: Liste[] = [
   {
     ad: 'Satın Alma, telefonda kayan tablo', yol: '/satin-alma/tedarikciler?sekme=onayli', uc: '**/api/satin-alma-onayli-liste', cevap: FIRMALAR, tablo: 'Onaylı liste', serit: 'Kayıtlı görünümler',
     sutun: 'Firma', kalan: 'ORN-Anka', giden: 'ORN-Kuzey', telefonda: 'kaydir',
-    // Şerit bu listede yalnız kayıtlı görünüm varken çizilir; ilk görünüm uçtan yazılır.
-    ilkGorunum: 'satin-alma-onayli-liste',
+    menudenAcilir: true,
   },
 ];
 
@@ -37,11 +35,6 @@ for (const l of LISTELER) {
     const genislik = page.viewportSize()!;
     const ad = `ORN ${randomUUID().slice(0, 8)}`;
     await page.route(l.uc, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(l.cevap) }));
-    if (l.ilkGorunum) {
-      const { kullanici } = await (await page.request.get(`${ADRES}/api/oturum`)).json() as OturumCevabi;
-      const c = await page.request.post(`${ADRES}/api/profil/liste-gorunumu-kaydet`, { headers: { 'istek-kimligi': randomUUID() }, data: { tablo: l.ilkGorunum, kisiId: kullanici?.id, ad: 'ORN ilk', deger: {} } });
-      expect(c.status(), await c.text()).toBe(200);
-    }
     await page.setViewportSize({ width: 1280, height: 800 });
     await ac(l.yol);
     const serit = page.getByRole('group', { name: l.serit });
@@ -51,6 +44,15 @@ for (const l of LISTELER) {
     await page.getByRole('searchbox', { name: `${l.sutun} süzgeci` }).fill(l.kalan);
     await page.keyboard.press('Enter');
     await expect(satirlar).toHaveCount(1);
+    // Şerit bu listede kayıtlı görünüm varken çizilir; ilk görünüm Tablo seçenekleri menüsünden kaydedilir (5288).
+    if (l.menudenAcilir) {
+      const menu = page.getByTitle('Tablo seçenekleri');
+      await expect(serit.or(menu)).toBeVisible();
+      if (await serit.count() === 0) {
+        await menu.click();
+        await page.getByRole('group', { name: 'Tablo seçenekleri' }).getByRole('button', { name: 'Görünümü kaydet' }).click();
+      }
+    }
     await serit.getByRole('button', { name: 'Görünümü kaydet' }).click();
     await page.getByRole('textbox', { name: 'Görünüm adı' }).fill(ad);
     await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
