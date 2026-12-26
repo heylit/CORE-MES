@@ -18,8 +18,6 @@ export interface BilinenAcik {
 }
 
 export const BILINEN_ACIKLAR: readonly BilinenAcik[] = [
-  { kart: 5244, kural: 'K22', yer: /^HM-BNZ-\d+, [\w-]+, lot LT-\d+$/, islemler: [['istege-gonder', 'istege-lotlarla-gonder', 'arabayi-yola-cikar']], sonIslem: ['arabayi-yerine-koy'], ne: 'yoldaki mal depocunun arabasıyla ikinci kez taşınır' },
-  { kart: 5245, kural: 'K14', yer: /^malzeme isteği, emir \d+$/, islemler: [['emir-iptal'], ['depodan-iste', 'istasyondan-iste']], ne: 'iptal edilirken istenen malzemenin isteği açık kalır' },
   { kart: 5246, kural: 'K5', yer: /^emir \d+, HM-BNZ-\d+, IST-\d+, statü OP \d+$/, islemler: [['emir-bol']], yalnizDizi: true, ne: 'bölünmüş işin kolu başka işin parçasını kullanır' },
   { kart: 5246, kural: 'K6', yer: /^HM-BNZ-\d+, IST-\d+, lot LT-\d+, statü OP \d+, emir \d+$/, islemler: [['emir-bol']], yalnizDizi: true, ne: 'parçası başka işin koluna giden işin ayırması karşılıksız kalır' },
   { kart: 5252, kural: 'K22', yer: /^HM-BNZ-\d+, IST-\d+, statü OP \d+$/, islemler: [['teslim-gonder']], sonIslem: ['say-saglam', 'say-erken', 'hurda-say'], ne: 'teslime çıkmış parça sayımla stoktan düşer' },

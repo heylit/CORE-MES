@@ -343,7 +343,7 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     assert.equal(bilinenAcik({ kural: 'K1', yer: 'x' }, bitir, '3', yalniz)?.kart, 3);
     const yoldaki = { kural: 'K22', yer: 'HM-BNZ-00001, IST-8, statü OP 20' };
     for (const son of ['say-saglam', 'say-erken', 'hurda-say']) assert.equal(bilinenAcik(yoldaki, ['say-saglam', 'teslim-gonder', son])?.kart, 5252);
-    for (const son of ['kismi-fason', 'sepetten-cek', 'teslim-gonder']) assert.equal(bilinenAcik(yoldaki, ['teslim-gonder', 'say-saglam', son]), null, `${son} bozduysa başka hatadır`);
+    for (const son of ['kismi-fason', 'sepetten-cek', 'teslim-gonder']) assert.equal(bilinenAcik(yoldaki, ['say-saglam', 'teslim-gonder', son]), null, `${son} bozduysa başka hatadır`);
     for (const d of kayitliDiziler()) {
       const b = bilinenAcik(d, d.dizi.map((a) => a.islem), d.kart);
       assert.ok(b === null || String(b.kart) === d.kart, `${d.ad}: kapanmış ${String(d.kart)} başka kartın arkasında kalır`);
