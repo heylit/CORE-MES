@@ -282,6 +282,13 @@ export const emirlerinSatirNetleri = (db: Db, malzemeIdler: readonly number[], e
        FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.emir = ANY($2::int[]) AND a.statu IS NOT NULL AND a.kalite = 'serbest'
       GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler, emirIdler]);
+// 5220: emirlerin aynı hâlde başka yerden getirdiği serbest parçanın satırları, en son getirilen önce.
+export const emrinGetirdigiYerler = (db: Db, a: { emirler: readonly number[]; malzemeId: number; statuId: number }): Promise<{ konumId: number; partiId: number | null }[]> =>
+  db.sorgu(
+    `SELECT h.hedef_konum_id AS "konumId", COALESCE(h.hedef_parti_id, h.parti_id) AS "partiId" FROM stok_hareketi h
+      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.tur = 'transfer' AND h.kaynak_statu_id = $3 AND h.hedef_statu_id = $3
+        AND h.kaynak_konum_id <> h.hedef_konum_id AND COALESCE(h.hedef_kalite_durumu, 'serbest') = 'serbest'
+      GROUP BY 1, 2 ORDER BY max(h.id) DESC`, [[...a.emirler], a.malzemeId, a.statuId]);
 // 4748 D1b: verilen emirlerin dışındakilerin tek satırdaki (serbest) parçası, oradan yola çıkardığı düşülmüş.
 export const satirdakiOtekiNetler = (db: Db, a: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; emirler: readonly number[] }): Promise<{ uretimEmriId: number; net: string }[]> =>
   db.sorgu(

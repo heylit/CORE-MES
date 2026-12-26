@@ -33,7 +33,7 @@ export async function konumdakiSerbest(db: Db, konumId: number): Promise<(Bakiye
 // gelen: emrin o konuma aynı hâlde başka yerden getirdiği; konumun bütün lotları birlikte (lot numarası orada değişebilir).
 export type PaySatiri = Pick<BakiyeHam, 'id' | 'malzemeId' | 'konumId' | 'konumKod' | 'partiId' | 'statuId' | 'miktar'>;
 export interface EmirNeti { net: bigint; yolda: bigint; gelen: bigint }
-export type EmirNetleri = (satir: PaySatiri, uretimEmriId: number) => EmirNeti;
+export type EmirNetleri = (satir: Pick<PaySatiri, 'malzemeId' | 'konumId' | 'partiId' | 'statuId'>, uretimEmriId: number) => EmirNeti;
 export async function emirNetleri(db: Db, malzemeler: readonly number[], emirler: readonly number[], ustleri: EmirAilesi['ustleri'] = () => []): Promise<EmirNetleri> {
   const ust = new Map(emirler.map((id) => [id, id]));
   // Kolun kolu da listede olabilir: her hareket katılmamış en yakın emrindir.
@@ -622,7 +622,7 @@ export async function emrinSatirPayi(db: Db, malzemeId: number, statuId: number,
 // kalan, ya da ailenin buradaki kendi neti: iş yazılmadan taşınan parçadan sonra kalanın kimin olduğu bilinmez, pay sıradaki işe yazılır.
 // Aile içinde pay satıra bağlı değildir (iş kolun lotundan gönderirse kolun payı öteki lota geçer): iş, fasonda durmayan bütün payı
 // kadarını gönderir; parçası fasondayken kolununkini gönderemez. Kapanmış işin sınırı eksisidir (5000).
-export async function yerdekiPayiniAsmasin(db: Db, t: { malzemeId: number; statuId: number; uretimEmriId: number; miktar: bigint; konumId: number; partiId: number | null }): Promise<void> {
+export async function yerdekiPayiniAsmasin(db: Db, t: { malzemeId: number; statuId: number; uretimEmriId: number; miktar: bigint; konumId: number; partiId: number | null }, kendiParcasiMi: () => Promise<boolean>): Promise<void> {
   const serbestler = async (konumId: number) => (await konumdakiSerbest(db, konumId)).filter((x) => x.malzemeId === t.malzemeId && x.statuId === t.statuId && x.kaliteDurumu === 'serbest' && x.uretimEmriId === null);
   const satirlar = (await serbestler(t.konumId)).filter((x) => x.partiId === t.partiId);
   if (satirlar.length === 0) return;
@@ -648,7 +648,7 @@ export async function yerdekiPayiniAsmasin(db: Db, t: { malzemeId: number; statu
     const isin = buyuk(buyuk(kendi - baskaYerde, 0n) + pay(null), aileninki - akraba);
     if (isin < sinir) sinir = isin;
   }
-  if (t.miktar <= sinir) return;
+  if (t.miktar <= sinir || await kendiParcasiMi()) return;
   const digerleri = [...paylar].filter((x): x is [number, bigint] => x[0] !== null && x[0] !== t.uretimEmriId && x[1] > 0n);
   const nolar = await emirNoHaritasi(db, digerleri.map(([e]) => e));
   throw dogrulama(baskaIsinParcasi(bindenMetin(sinir), digerleri.map(([e, m]) => `${emirNoDe(nolar, e) ?? String(e)} (${bindenMetin(m)})`)), 'miktar');

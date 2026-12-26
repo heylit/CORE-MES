@@ -35,6 +35,7 @@ import {
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import { hurdaLotuMu, islenmisLotMetni, kaliteLotuEngeli, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
+import { birakanaGore } from './birakilan-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
@@ -1006,7 +1007,7 @@ export async function yerdekiStok(db: Db, k: Kullanici, yer: TeslimYeri): Promis
   }
   if (konumId === null) return { satirlar: [] };
   const bolum = await ortuluPaylarla(db, konumId, await kapaliIslerleBol(db, await emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId))));
-  const b = 'istasyonId' in yer ? bolum : await kapaliIslerinHammaddesiyle(db, bolum);
+  const b = 'istasyonId' in yer ? bolum : await kapaliIslerinHammaddesiyle(db, await birakanaGore(db, bolum));
   const kartlar = await malzemeOzetleri(db, [...new Set(b.map((x) => x.malzemeId))]);
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
   return {
