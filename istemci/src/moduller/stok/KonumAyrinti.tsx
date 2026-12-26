@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { BakiyeSatiri, ElleKonumTuru, HareketlerCevabi, Konum, KonumAyrintiCevabi, KonumDuzenleGovdesi, KonumPasifGovdesi, SayimCevabi, SayimGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Kart, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { beklemeMetni, ELLE_KONUM, ELLE_KONUM_TURLERI, KONUM_ETIKETI, miktarMetni, zamanMetni } from './gorunum.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
@@ -122,7 +123,7 @@ export function KonumAyrinti() {
   const [sayiyor, setSayiyor] = useState(false);
   const { bildir } = useBildirim();
   const [yerlestir, setYerlestir] = useState<number | null>(null);
-  const [ara, setAra] = useState('');
+  const [ara, setAra] = useAdresAramasi();
   const tasiyabilir = useIslem('stok.transfer');
   const tanimlar = useIslem('stok.konum-yaz');
   const [turAc, setTurAc] = useState(false);

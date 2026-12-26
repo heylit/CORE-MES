@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { GOREVLI_ADLARI, isAramayaUyarMi, type ImzaGorevlisi, type YetkiSatiri } from '#paylasilan/imza-yetkisi-hesap.ts';
 import type { ImzaIsi } from '#paylasilan/sozlesme/imza-yetkileri.ts';
 import { AramaKutusu, DurumKutusu, Kart, Secim } from '../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { PdfDugmesi } from './PdfDugmesi.tsx';
 import { rolPdfi, yetkiGrupListesi, type PdfKaynagi } from './cikti.ts';
 
@@ -30,7 +31,7 @@ function Grup({ baslik, satirlar, isAc }: { baslik: string; satirlar: readonly Y
 export function RolYetkileri({ kaynak, isAc }: { kaynak: PdfKaynagi; isAc: (id: number) => void }) {
   // Belgedeki görev uygulama rolüne bağlı değildir; kişi görevini kendi seçer.
   const [gorevli, gorevliYaz] = useState<ImzaGorevlisi>('birim-muduru');
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi('gorev-ara');
   const gruplar = yetkiGrupListesi(kaynak.r.isler.filter((i) => isAramayaUyarMi(i, ara)), gorevli);
   // Kart görevin bütün işlerini basar; aramaya uymaz.
   const belge = rolPdfi(kaynak, gorevli);
