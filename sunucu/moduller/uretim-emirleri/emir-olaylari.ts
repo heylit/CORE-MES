@@ -54,11 +54,14 @@ export interface EmirDagitildiOlayi {
 
 // 4641 D2: emir bölündü (planlamanın bölmesi ya da hatalı parça kolu; kilitliEmriBol). Kola giden parçalar üst emrin bölünmeden önceki
 // adımlarından geçmiştir: stok, kolun ilk adımının girdi payını üstün ayrılanından kola taşır. Bölmeyle aynı işlemdedir.
+// ayrildigiIsEmriId: hatalı parça bir kolun son adımından ayrıldıysa o adım (kısmi kararda kaydın hatalı adımı). Kardeş kol önceki
+// adımları bilmez, payı bu adımdan okunur.
 export interface EmirBolunduOlayi {
   uretimEmriId: number;
   kolEmirId: number;
   adet: number;
   kisiId: number;
+  ayrildigiIsEmriId?: number;
 }
 
 // 5022: "Ayrı ilerler" deyince ana işin kalan adımları kola kopyalanır; katılma planı kurulunca (geri) kol onları yeniden bırakır. Stok, yalnız
