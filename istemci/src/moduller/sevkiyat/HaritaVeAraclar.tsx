@@ -6,7 +6,7 @@ import type { Konum } from '../../ortak/harita/Harita.tsx';
 import { useHarita } from '../../ortak/harita/veri.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { AracRotasi } from './AracRotasi.tsx';
-import { aracBekler, aracOnayliMi, aracOzeti, aracRenkleri, aracYukKisa, dagitmaKapali, gununAraclari, haritaKatmani, hepsiOnayliMi, onaysizDolular, paketteki, seferMetni, YOLDAKI_VAR, yoldakiVar, yukuBilinmeyenMetni } from './arac-paneli.ts';
+import { aracBekler, aracOnayliMi, aracOzeti, aracRenkleri, aracYukKisa, dagitmaKapali, gununAraclari, haritaKatmani, hepsiOnayliMi, kapaliAraclar, onaysizDolular, paketteki, seferMetni, YOLDAKI_VAR, yoldakiVar, yukuBilinmeyenMetni } from './arac-paneli.ts';
 import { rotaKilometresi, saatMetni } from './bicim.ts';
 import { HaritaPaneli } from './HaritaPaneli.tsx';
 import { durumRozeti, gununIsi, isTuru, parcaAdi } from './isler.ts';
@@ -70,6 +70,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
   // Boş araç yer kaplamasın ki iş tablosu ilk ekranda görünsün; açılan boş araç kendi kutusuna geçer.
   const bosAraclar = veri.araclar.filter((a) => a.id !== secim.aracId && aracOzeti(veri, a.id).is === 0), gosterilen = veri.araclar.filter((a) => !bosAraclar.includes(a));
   const doluSayisi = veri.rotalar.filter((r) => r.ogeler.length > 0).length;
+  const kapali = kapaliAraclar(veri);
   const gun = gununAraclari(tarih, bugun), dagitmaYok = dagitmaKapali(veri);
 
   return (
@@ -110,7 +111,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
           if (acik) {
             return (
               <div key={a.id} data-acik="">
-                <AracRotasi arac={a} renk={renk} rota={rota} secili vurgulu={null} isler={isler} noktalar={noktalar} kalemler={kalemler} araclar={veri.araclar} duzenlenebilir={duzenlenebilir && !aracOnayliMi(veri, a.id)}
+                <AracRotasi arac={a} renk={renk} rota={rota} secili vurgulu={null} isler={isler} noktalar={noktalar} kalemler={kalemler} araclar={veri.araclar} kapali={kapali} duzenlenebilir={duzenlenebilir && !aracOnayliMi(veri, a.id)}
                   isYazabilir={false} bosMetin="Aşağıdaki işlerde “Araca ver”e basın." tarih={tarih} amac={veri.amac} sonuclar={null} sonucYazabilir={false} sefer={<SeferSatiri veri={veri} arac={a} kapali={komut.isPending || dagitim.calisiyor || paletYaziliyor} />}
                   islem={{
                     sec, kilit: () => { kaydet(kilitDegistir(rotalar, a.id)); },
@@ -129,7 +130,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
               {rota?.dondu ? <Rozet ton="pasif" gorunum="cizgi">Döndü</Rozet> : rota?.yolaCikis != null ? <Rozet ton="tamam" gorunum="cizgi">Yolda</Rozet> : aracOnayliMi(veri, a.id) ? <Rozet ton="tamam" gorunum="cizgi">Onaylı</Rozet> : o.uyari > 0 ? <Rozet ton={o.engel ? 'hata' : 'uyari'} gorunum="cizgi">{o.uyari} {o.engel ? 'engel' : 'uyarı'}</Rozet> : <Rozet ton="bilgi" gorunum="cizgi">Taslak</Rozet>}
               <Simge ad="next" boyut="k" />
               <small className="tc-si-arac-ozet">
-                {rota?.sofor == null && <><b className="tc-si-soforsuz">Şoför yok</b> · </>}{seferMetni(rota?.seferNo) !== null && `${seferMetni(rota?.seferNo)!} · `}{o.durak} durak{h === null ? '' : ` · ${rotaKilometresi(h)} · dönüş ${saatMetni(h.donus)}`}<span className="tc-si-arac-yuk"> · <span {...(o.asiyor ? { 'data-gec': true } : {})}>{aracYukKisa(o, a.kapasiteKilogram)}</span></span>
+                {kapali.has(a.id) && <><b className="tc-si-soforsuz">{kapali.get(a.id)}</b> · </>}{rota?.sofor == null && <><b className="tc-si-soforsuz">Şoför yok</b> · </>}{seferMetni(rota?.seferNo) !== null && `${seferMetni(rota?.seferNo)!} · `}{o.durak} durak{h === null ? '' : ` · ${rotaKilometresi(h)} · dönüş ${saatMetni(h.donus)}`}<span className="tc-si-arac-yuk"> · <span {...(o.asiyor ? { 'data-gec': true } : {})}>{aracYukKisa(o, a.kapasiteKilogram)}</span></span>
               </small>
             </button>
           );
@@ -139,7 +140,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
             <span>Boş:</span>
             {bosAraclar.map((a) => (
               <span key={a.id} data-renk={renkler.get(a.id)}>
-                <Dugme title={a.plaka ?? undefined} aria-expanded={false} onClick={() => { secimYaz({ aracId: a.id, noktaId: null, ad: a.ad }); }}><i className="tc-si-renk" aria-hidden="true" />{[a.ad, seferMetni(veri.rotalar.find((r) => r.aracId === a.id)?.seferNo)].filter(Boolean).join(' · ')}</Dugme>
+                <Dugme title={a.plaka ?? undefined} aria-expanded={false} onClick={() => { secimYaz({ aracId: a.id, noktaId: null, ad: a.ad }); }}><i className="tc-si-renk" aria-hidden="true" />{[a.ad, seferMetni(veri.rotalar.find((r) => r.aracId === a.id)?.seferNo), kapali.get(a.id)].filter(Boolean).join(' · ')}</Dugme>
               </span>
             ))}
           </div>

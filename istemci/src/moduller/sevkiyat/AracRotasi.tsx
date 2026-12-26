@@ -17,13 +17,17 @@ export const suruklemeOku = (e: DragEvent): Surukleme | null => {
 };
 export const suruklemeBaslat = (e: DragEvent, veri: Surukleme) => { e.dataTransfer.setData(SURUKLEME_TURU, JSON.stringify(veri)); e.dataTransfer.effectAllowed = 'move'; };
 
+// İş verilemeyen araçlar ve kısa nedeni; seçenekte adının yanında yazar.
+type KapaliAraclar = ReadonlyMap<number, string>;
+const kapaliEki = (kapali: KapaliAraclar | undefined, id: number): string => { const neden = kapali?.get(id); return neden === undefined ? '' : ` (${neden})`; };
+
 // İşin aracı: elle dağıtmanın tek denetimi. "yok" atanmamışlar demektir.
-export function AracSecimi({ isAdi, aracId, araclar, sec }: { isAdi: string; aracId: number | null; araclar: readonly Arac[]; sec: (aracId: number | null) => void }) {
+export function AracSecimi({ isAdi, aracId, araclar, kapali, sec }: { isAdi: string; aracId: number | null; araclar: readonly Arac[]; kapali?: KapaliAraclar | undefined; sec: (aracId: number | null) => void }) {
   return (
     <select className="tc-sevkiyat-menu tc-sevkiyat-arac-secimi" aria-label={`${isAdi} işinin aracı`} value={aracId === null ? 'yok' : String(aracId)}
       onChange={(e) => sec(e.target.value === 'yok' ? null : Number(e.target.value))}>
       <option value="yok">{aracId === null ? 'Araç seç…' : 'Havuza al'}</option>
-      {araclar.map((a) => <option key={a.id} value={a.id}>{a.ad}</option>)}
+      {araclar.map((a) => <option key={a.id} value={a.id} disabled={kapali?.has(a.id)}>{a.ad}{kapaliEki(kapali, a.id)}</option>)}
     </select>
   );
 }
@@ -41,7 +45,7 @@ export interface AracRotasiIslemleri {
 
 export interface AracRotasiOzellikleri {
   arac: Arac; renk: number; rota: PlanRotasi | undefined; secili: boolean; vurgulu: string | null;
-  isler: ReadonlyMap<number, Is>; noktalar: ReadonlyMap<number, Nokta>; kalemler: IsKalemleri; araclar: readonly Arac[];
+  isler: ReadonlyMap<number, Is>; noktalar: ReadonlyMap<number, Nokta>; kalemler: IsKalemleri; araclar: readonly Arac[]; kapali?: KapaliAraclar;
   duzenlenebilir: boolean; isYazabilir: boolean; tarih: string; amac: Amac;
   // Onaylı planda durakların sonucu (iş başına) ve sonucu işaretleme yetkisi; taslakta null.
   sonuclar: ReadonlyMap<number, { sonuc: 'tamamlandi' | 'yapilamadi'; not: string | null }> | null; sonucYazabilir: boolean;
@@ -109,7 +113,7 @@ const kalanMetni = (bilinen: number, bilinmeyen: number, birim: string, ad: stri
 
 const pencereMetni = (bas: string | null, son: string | null) => (bas && son ? `${bas}–${son}` : '');
 
-export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar, kalemler, araclar, duzenlenebilir, isYazabilir, tarih, amac, sonuclar, sonucYazabilir, islem, sefer, tetik, bosMetin }: AracRotasiOzellikleri) {
+export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar, kalemler, araclar, kapali, duzenlenebilir, isYazabilir, tarih, amac, sonuclar, sonucYazabilir, islem, sefer, tetik, bosMetin }: AracRotasiOzellikleri) {
   const ogeler = rota?.ogeler ?? [], hesap = rota?.hesap ?? null;
   // Hesap satırları işin ucuyla eşlenir; ara dönüşler sırasıyla.
   const durakBul = new Map((hesap?.duraklar ?? []).filter((d) => d.isId !== null).map((d) => [`${d.isId}:${d.alis}`, d]));
@@ -147,7 +151,7 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
       }}>
       <option value="">⋯</option>
       <optgroup label="Araç">
-        {araclar.filter((a) => a.id !== arac.id).map((a) => <option key={a.id} value={`arac:${a.id}`}>{a.ad} aracına ver</option>)}
+        {araclar.filter((a) => a.id !== arac.id).map((a) => <option key={a.id} value={`arac:${a.id}`} disabled={kapali?.has(a.id)}>{a.ad} aracına ver{kapaliEki(kapali, a.id)}</option>)}
         <option value="havuz">Havuza al</option>
       </optgroup>
       <optgroup label="Sıra">

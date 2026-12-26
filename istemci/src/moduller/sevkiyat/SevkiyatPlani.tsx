@@ -8,7 +8,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import type { Amac, Bekleyen, GunPlaniCevabi, Is } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { CokSatir, Dugme, DurumKutusu, Menu, OnayPenceresi, Pencere, Rozet, Sekmeler, Simge, useBildirim, type MenuOgesi } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
-import { aracOnayliMi, hepsiOnayliMi, onaysizDolular, YOLDAKI_VAR, yoldakiVar } from './arac-paneli.ts';
+import { aracOnayliMi, hepsiOnayliMi, kapaliAraclar, onaysizDolular, YOLDAKI_VAR, yoldakiVar } from './arac-paneli.ts';
 import { SeferSatiri } from './SeferSatiri.tsx';
 import { AracRotasi } from './AracRotasi.tsx';
 import { BekleyenIsler, isBasligi } from './BekleyenIsler.tsx';
@@ -204,6 +204,7 @@ function GunPlani() {
   // Rotadaki işler (götürülemeyen iş yeniden havuzdadır); elle kapatılıp rotada olmayan iş ne havuzdadır ne yerleşmiştir.
   const kalmayan = new Set(veri.sonuclar.filter((s) => s.sonuc === 'yapilamadi').map((s) => `${String(s.aracId)}|${String(s.isId)}`));
   const yerlesen = new Set(veri.rotalar.flatMap((r) => r.ogeler.flatMap((o) => ('isId' in o && !kalmayan.has(`${String(r.aracId)}|${String(o.isId)}`) ? [o.isId] : [])))).size;
+  const kapali = kapaliAraclar(veri);
   const onayli = hepsiOnayliMi(veri), onaysizlar = onaysizDolular(veri), onayliIsler = veri.rotalar.filter((r) => aracOnayliMi(veri, r.aracId) && r.ogeler.length > 0);
   const yoldaki = onayliIsler.reduce((t, r) => t + new Set(r.ogeler.flatMap((o) => ('isId' in o ? [o.isId] : []))).size, 0);
   const cikmayan = gunKilitli ? 0 : onayliIsler.filter((r) => r.yolaCikis === null).length;
@@ -415,7 +416,7 @@ function GunPlani() {
             <div key={a.id} className="tc-sevkiyat-sutun" data-gizli={acikSutun !== `arac-${a.id}` || undefined}
               data-bos={!veri.rotalar.some((r) => r.aracId === a.id && r.ogeler.length > 0) || undefined}>
               <AracRotasi arac={a} renk={renkler.get(a.id) ?? 1} rota={veri.rotalar.find((r) => r.aracId === a.id)} secili={secili === a.id} vurgulu={vurgulu}
-                isler={isler} noktalar={noktalar} kalemler={kalemler} araclar={veri.araclar} duzenlenebilir={duzenlenebilir && !aracOnayliMi(veri, a.id)}
+                isler={isler} noktalar={noktalar} kalemler={kalemler} araclar={veri.araclar} kapali={kapali} duzenlenebilir={duzenlenebilir && !aracOnayliMi(veri, a.id)}
                 isYazabilir={yetki.isYaz && !aracOnayliMi(veri, a.id)} tarih={tarih} amac={amac} sonuclar={aracOnayliMi(veri, a.id) ? sonucHaritasi(a.id) : null}
                 sonucYazabilir={yetki.isYaz && !ileriTarihli && (gunKilitli || veri.rotalar.some((r) => r.aracId === a.id && r.yolaCikis !== null))} tetik={tetik} sefer={<SeferSatiri satirdaSonuc veri={veri} arac={a} kapali={komut.isPending || paletYaziliyor} />}
                 islem={{
