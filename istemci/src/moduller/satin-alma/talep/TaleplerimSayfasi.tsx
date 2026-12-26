@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { EksikKaynaklar, gelmeyenKaynaklar, SayfaBasligi, useBildirim, type EkranKaynagi } from '../../../ortak/arayuz/index.ts';
+import { alinamayanKaynaklar, EksikKaynaklar, gelmeyenKaynaklar, SayfaBasligi, useBildirim, type EkranKaynagi } from '../../../ortak/arayuz/index.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { LogoSenkronDugmesi, useLogoBekleyenleri } from '../../logo/disari.ts';
@@ -101,6 +101,9 @@ export function TaleplerimSayfasi() {
     ...(onTalepGorur ? [{ anahtar: 'on' as const, ad: 'Ön talepler', sorgu: onTalepler }] : []),
     ...(okur ? [{ anahtar: 'logo' as const, ad: "Logo'dan eksik gelen talepler", sorgu: bekleyenler }] : []),
   ];
+  // Talepler alınamadı ve gösterecek başka satır da yoksa boş tablo ile süzgeçler çizilmez; nedeni bantta yazar.
+  const gosterilecekYok = alinamayanKaynaklar(kaynaklar).some((k) => k.anahtar === 'talep')
+    && (onTalepler.data?.onTalepler ?? []).length === 0 && (bekleyenler.data?.belgeler ?? []).length === 0;
   const logoKayitNo = Number(adres.get('logo') ?? '');
   if (okur && Number.isSafeInteger(logoKayitNo) && logoKayitNo > 0) {
     return (
@@ -117,11 +120,11 @@ export function TaleplerimSayfasi() {
         {...(okur ? {
           ek: <LogoSenkronDugmesi tur="satin-alma-talebi" turIster={yazar} tazeleniyor={talepler.isFetching} yenilendi={listeyiTazele} tabloda={() => { durumYaz('logo-eksik'); }} />,
         } : {})} />
-      <EksikKaynaklar kaynaklar={kaynaklar} etkisi="Liste eksiktir." />
-      <TalepListesi talepler={liste} onTalepler={onTalepGorur ? (onTalepler.data?.onTalepler ?? []) : []} yukleniyor={talepler.isPending} gelmeyen={gelmeyenKaynaklar(kaynaklar)}
+      <EksikKaynaklar kaynaklar={kaynaklar} {...(gosterilecekYok ? {} : { etkisi: 'Liste eksiktir.' })} />
+      {gosterilecekYok ? null : <TalepListesi talepler={liste} onTalepler={onTalepGorur ? (onTalepler.data?.onTalepler ?? []) : []} yukleniyor={talepler.isPending} gelmeyen={gelmeyenKaynaklar(kaynaklar)}
         durum={durum} durumYaz={durumYaz}
         logo={bekleyenler.data ? { veri: bekleyenler.data, belgeAc: (b) => { adresYaz({ logo: String(b.logoKayitNo) }); }, tazele: listeyiTazele } : null}
-        sec={(t) => seciliYaz(t.id)} cevir={onTalepGorur ? (l) => form.yeni(l) : null} yoksay={onTalepGorur ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />
+        sec={(t) => seciliYaz(t.id)} cevir={onTalepGorur ? (l) => form.yeni(l) : null} yoksay={onTalepGorur ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />}
       {form.pencere}
       {yoksay.pencere}
     </div>
