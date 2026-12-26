@@ -249,7 +249,7 @@ describe('4414 Talepler tek sayfa: liste', () => {
   });
 
   it('5286: onay bekleyen ve onayı kaldırılan talep "Talep onayında" süzgecindedir; "Satın almada" saymaz, birleştirmeye sunmaz, Açık ikisini de gösterir', async () => {
-    liste = [talep(1), talep(2, { durum: 'talep_onayda' }), talep(3, { durum: 'talep_onayda', onayiKaldirildi: true, benim: true }), talep(4, { durum: 'onayda' })];
+    liste = [talep(1), talep(2, { durum: 'talep_onayda' }), talep(3, { durum: 'talep_onayda', onayiKaldirildi: { kisiAdi: 'ORN Kişi', zaman: '2026-10-10T08:00:00Z', gerekce: 'ORN ölçü değişti', kaydedildi: false, surdur: false }, benim: true }), talep(4, { durum: 'onayda' })];
     sunucuKur();
     sar(<TaleplerimSayfasi />, SATIN_ALMA);
     await screen.findByText('ST-2026-004');
