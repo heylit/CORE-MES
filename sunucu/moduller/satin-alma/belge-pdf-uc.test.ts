@@ -11,7 +11,7 @@ import type { MalzemeSecenekleriCevabi, SartnameEkiCevabi, Talep, TalepGovdesi, 
 import { BELGE_EK_TOPLAM_EN_COK, SARTNAME_EKI_AZAMI_BAYT, SARTNAME_EKI_AZAMI_SAYFA, SARTNAME_METNI_EN_COK } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { BelgeEpostasiHazirligiCevabi, SatinAlmaBelgesiKagidiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { formYaziTipleri } from '#paylasilan/pdf/yazi-tipleri-oku.ts';
-import { satinAlmaBelgeDosyaAdi, teklifTalebiKagidi } from '#paylasilan/satin-alma-belgeleri.ts';
+import { satinAlmaBelgeDosyaAdi, siparisEmriToplami, teklifTalebiKagidi } from '#paylasilan/satin-alma-belgeleri.ts';
 import { satinAlmaFormGorunumu } from '#paylasilan/satin-alma-form-pdf.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -20,7 +20,9 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { satinAlmaBelgesi } from './disari.ts';
 import { siparisEmriGirdisi, teklifTalebiGirdisi } from './belge-pdf.ts';
+import { varsayilanOdemePlani } from './kurallar.ts';
 import { talepOku } from './servis.ts';
+import { siparisOdemeKosullari } from './sorgular.ts';
 
 // 4425 E5 (Risk k1): e-postaya eklenen belge sunucuda üretilir; sürüm, "yalnız o tedarikçinin siparişi" ve yetki sunucuda.
 // 1x1 PNG (tarayıcının yeniden çizdiği biçim) ve 1x1 WebP; logo ayarı ikisini de kabul eder.
@@ -421,6 +423,20 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     };
     assert.deepEqual(await net([{ esik: '5', birimFiyat: '8' }, { esik: '10', birimFiyat: '6' }, { esik: '50', birimFiyat: '4' }]), [[10, 5.4], [4, 4.5]]);
     assert.deepEqual(await net([{ esik: '11', birimFiyat: '8' }]), [[10, 9], [4, 4.5]]);
+  });
+
+  test('5257: Sipariş Emri\'nin genel toplamı siparişin ödeme planıyla kuruşu kuruşuna aynı', async () => {
+    const ayar = { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '', teslimYeri: '', kdvOrani: '20', sartname: '', genelSartlar: [] };
+    // 10 x 8,02 ve 4 x 5, %12,34 iskonto: 70,30332 -> 70,30 ve 17,532 -> 17,53; yuvarlanmadan toplansa ara toplam 1 kuruş fazla çıkardı.
+    const { t, k1, k2, a } = await onayli({ iskontoYuzdesi: '12.34' }, [{ esik: '5', birimFiyat: '8.02' }]);
+    await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
+    const kayit = (await vt().tx((db) => talepOku(db, t.id)))!;
+    const belge = siparisEmriToplami(siparisEmriGirdisi(kayit, firmaA, ayar, { unvan: 'ORN Kurum', eposta: '' }, { ad: 'ORN', eposta: '' }));
+    assert.deepEqual([belge.ara, belge.kdv, belge.genel], [127.83, 25.57, 153.4]);
+    const kosul = (await vt().tx((db) => siparisOdemeKosullari(db, t.id))).find((x) => x.teklifId === a)!;
+    assert.equal(kosul.toplam, '127.83');
+    const plan = varsayilanOdemePlani(kosul, '2026-11-22', '20');
+    assert.equal(plan.reduce((x, y) => x + Math.round(Number(y.tutar) * 100), 0), 15340);
   });
 
   test('4581: Formlar\'da şartname metni yazılınca şartname aynı form düzeninde Sipariş Emri\'nin arkasına basılır (yüklü PDF yerine); seçim kapalıysa yok; kâğıt ucu ve e-posta penceresi aynı; metin silinince yüklü PDF döner', async () => {

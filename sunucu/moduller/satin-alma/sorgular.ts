@@ -1733,13 +1733,13 @@ export function siparisOdemeKosullari(db: Db, talepId: string): Promise<SiparisO
   return db.sorgu<SiparisOdemeKosulu>(
     `WITH t AS (
        SELECT o.teklif_id, round(
-           COALESCE((SELECT sum(ss.miktar * ${etkin('ts', 'ss.miktar')} * (1 - COALESCE(ts.iskonto_yuzdesi, 0) / 100)) FROM satin_alma_siparis_satiri ss
+           COALESCE((SELECT sum(round(ss.miktar * ${etkin('ts', 'ss.miktar')} * (1 - COALESCE(ts.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100), 2)) FROM satin_alma_siparis_satiri ss
                        JOIN satin_alma_teklif_satiri ts ON ts.talep_id = ss.talep_id AND ts.teklif_id = ss.teklif_id AND ts.kalem_id = ss.kalem_id
-                      WHERE ss.talep_id = o.talep_id AND ss.teklif_id = o.teklif_id), 0) * (1 - q.iskonto_yuzdesi / 100)
+                      WHERE ss.talep_id = o.talep_id AND ss.teklif_id = o.teklif_id), 0)
            + CASE WHEN q.nakliye_dahil THEN 0 ELSE q.nakliye END + q.diger_masraf, 2) AS toplam,
          q.avans_yuzdesi, q.vade_gun, q.odeme_yontemi, o.siparis_tarihi, o.logo_kapatma_durumu IS NOT NULL AS kapali,
          (SELECT COALESCE(json_agg(json_build_object(
-                   'mal', (ss.miktar * ${etkin('ts', 'ss.miktar')} * (1 - COALESCE(ts.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100))::text,
+                   'mal', round(ss.miktar * ${etkin('ts', 'ss.miktar')} * (1 - COALESCE(ts.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100), 2)::text,
                    'miktar', ss.miktar::text,
                    'teslim', coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = ss.id), 0)::text) ORDER BY ss.id), '[]'::json)
             FROM satin_alma_siparis_satiri ss
