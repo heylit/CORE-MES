@@ -33,7 +33,7 @@ function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'be
     emirId: 9800 + i, isEmriId: 1, istasyon: i === 0 ? 'ORN-TORNA-1' : 'ORN-T1', istasyonAd: 'ORN istasyon', mc: null, makineAd: null, emirNo: `UE-ORN-8${String(i)}`, opNo: 10,
   }));
   render(
-    <IsAyrintisi istasyon="ORN-TORNA-1" isler={ISLER} ekranda={0} siradaki="pk-UE-ORN-51" rota={{ emirId: 9904, v: EKRAN_ROTASI }}
+    <IsAyrintisi isimYok={() => undefined} istasyon="ORN-TORNA-1" isler={ISLER} ekranda={0} siradaki="pk-UE-ORN-51" rota={{ emirId: 9904, v: EKRAN_ROTASI }}
       yer={(i) => ({ istasyon: 'ORN-TORNA-1', makine: i === 3 ? null : 'ORN-CNC-01', makineAd: null })}
       neden={(i) => (ISLER[i]?.no === 'UE-ORN-51' ? 'Planda 2. · başlangıç 14:30' : null)}
       gec={(i) => olan.push(`gec:${String(i)}`)} kapat={() => olan.push('kapat')} onizleme={ek.onizleme ?? false}

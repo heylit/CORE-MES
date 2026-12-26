@@ -292,6 +292,7 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 
 /* iş emirleri listesi */
 .tc-ay1-kuyruk { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; min-height: 0; }
+.tc-ay1-isim-yok > button { min-block-size: var(--dokunma); }
 .tc-ay1-kuyruk-ust { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); padding: var(--b-1) var(--b-2) 0; }
 .tc-ay1-kuyruk-liste { display: grid; gap: var(--b-3); align-content: start; min-height: 0; padding: var(--pay-ince); }
 .tc-ay1-kuyruk-alt { padding: var(--b-2) var(--b-2) 0; }
@@ -987,6 +988,8 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
 .tc-ay1-dar { box-sizing: border-box; display: flex; flex-direction: column; block-size: calc(var(--tc-ay-vh, 100vh) - var(--tc-ay-alt, 0px) - var(--b-4) * 2); overflow: clip; }
 .tc-ay1-dar > .tc-ay1-mobil-ust { flex: none; }
 .tc-ay1-dar > .tc-ay1-gorunum { flex: 1 1 0; min-block-size: 0; overflow-y: auto; align-content: start; }
+/* Liste sayfayla birlikte kayar: satır daralırsa kartlar altındaki tuşun üstüne taşar. */
+.tc-ay1-dar > .tc-ay1-gorunum:has(> .tc-ay1-isim-yok) { grid-auto-rows: max-content; }
 .tc-ay1-dar .tc-ay1-uretim { block-size: 100%; min-block-size: 0; gap: var(--b-2); }
 .tc-ay1-dar .tc-ay1-uretim > * { flex: none; }
 .tc-ay1-dar .tc-ay1-kimlik-alt > button.tc-ay1-rota-seridi { display: grid; gap: var(--b-1); }
