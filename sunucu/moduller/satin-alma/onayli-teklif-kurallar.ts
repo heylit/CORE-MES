@@ -6,6 +6,7 @@ import { kararDegistiMi, kararGecerliOnayliMi, kararTeklifIdleri, kilitliDurum, 
 export const ONAYLI_TEKLIF_ILETILERI = {
   onayli: 'Onaylanmış kararın kalemi, tedarikçisi, fiyatı, miktarı ve ödeme koşulu değişmez; değiştirmek için Düzenle ile değerlendirmeye alın, sonra yeniden onaya gönderin.',
   sipariste: 'Siparişi verilmiş talebin kalemi, tedarikçisi, fiyatı, miktarı ve ödeme koşulu talep kaydıyla değişmez; "Siparişi düzenle" ya da "Düzenlemeye aç" ile değiştirin.',
+  siparisKararin: 'Sipariş kararın tedarikçisine verilir; başka tedarikçiye vermek için sipariş penceresini kullanın.',
   iptal: 'İptal edilmiş talebin kalemi, teklifi ve kararı değişmez; önce iptali geri alın.',
 } as const;
 
@@ -73,4 +74,15 @@ export function onayliTeklifReddi(eski: Kayit & Parameters<typeof kararGecerliOn
   if (!kararDegistiMi(eski.karar, yeni.karar) && kalemlerAyniMi(eski.kalemler, yeni.kalemler, !iptal)
     && kilitliler.every((q) => teklifAyniMi(q, yeni.teklifler)) && (!iptal || eski.teklifler.length === yeni.teklifler.length)) return null;
   return iptal ? ONAYLI_TEKLIF_ILETILERI.iptal : onayda ? ONAYLI_TEKLIF_ILETILERI.onayli : ONAYLI_TEKLIF_ILETILERI.sipariste;
+}
+
+// Talep kaydı siparişi yalnız kararın teklifine açar; verilmiş sipariş yerinde kalır. Siparişe geçişte karar değişmeden önceki listeden kalan teklif sayılmaz.
+type Siparisli = { durum: TalepDurumu; karar: Parameters<typeof kararTeklifIdleri>[0] };
+export function siparisListesiReddi(eski: Siparisli, yeni: Siparisli): string | null {
+  const verilmis = (t: Siparisli) => t.durum === 'siparis_verildi' || t.durum === 'teslim_alindi';
+  const teklifleri = (t: Siparisli) => (t.karar?.siparisler ?? []).map((x) => x.teklifId);
+  const iptal = eski.durum === 'iptal';
+  const izinli = new Set([...(iptal || verilmis(eski) || !verilmis(yeni) ? teklifleri(eski) : []), ...(iptal ? [] : kararTeklifIdleri(yeni.karar))]);
+  if (teklifleri(yeni).every((id) => izinli.has(id))) return null;
+  return iptal ? ONAYLI_TEKLIF_ILETILERI.iptal : ONAYLI_TEKLIF_ILETILERI.siparisKararin;
 }

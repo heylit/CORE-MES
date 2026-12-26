@@ -169,6 +169,30 @@ describe('satin-alma onaylı kararın teklifi 5270 (gerçek PostgreSQL)', () => 
     });
   }
 
+  test('talep kaydında sipariş yalnız kararın teklifine yazılır; verilmiş sipariş yerinde kalır', async () => {
+    const siparis = (teklifId: string) => ({ teklifId, siparisNo: '', siparisTarihi: '2026-11-22', beklenenTeslim: '2026-12-05', vadeBaslangici: 'teslim' });
+    const listeyle = (t: Talep, ids: readonly string[]): Degisen => ({ karar: { ...t.karar!, siparisler: ids.map((id) => t.karar!.siparisler.find((x) => x.teklifId === id) ?? siparis(id)) } });
+    const acilanlar = async (id: string) => (await ortam!.sahip.sorgu<{ q: string }>('SELECT teklif_id AS q FROM satin_alma_siparis WHERE talep_id = $1 ORDER BY id', [id])).map((x) => x.q);
+    const o = await onayli();
+    for (const ids of [[o.a, o.b], [o.b]]) {
+      assert.deepEqual(ileti(await kaydet(o.t, { ...listeyle(o.t, ids), durum: 'siparis_verildi' })), [422, ILETI.siparisKararin]);
+      assert.deepEqual(ileti(await kaydet(o.t, listeyle(o.t, ids))), [422, ILETI.siparisKararin]);
+    }
+    assert.deepEqual([await oku(o.t.id), await acilanlar(o.t.id)], [o.t, []]);
+    const t = tamam<Talep>(await kaydet(o.t, { ...listeyle(o.t, [o.a]), durum: 'siparis_verildi' }));
+    const once = t.karar!.siparisler;
+    for (const ids of [[o.a, o.b], [o.b]]) assert.deepEqual(ileti(await kaydet(t, listeyle(t, ids))), [422, ILETI.siparisKararin]);
+    assert.deepEqual([(await oku(o.t.id)).karar!.siparisler, await acilanlar(o.t.id)], [once, [o.a]]);
+    // Bölünmüş kararda iki tedarikçiye de yazılır; değişmeyen liste geçer.
+    const b = await onayli({ bolunmus: true });
+    const iki = tamam<Talep>(await kaydet(b.t, { ...listeyle(b.t, [b.a, b.b]), durum: 'siparis_verildi' }));
+    assert.equal(tamam<Talep>(await kaydet(iki, { baslik: 'ORN başlık' })).karar!.siparisler.length, 2);
+    // İptal edilmiş talebe kararın teklifiyle de sipariş yazılmaz.
+    const i = await onayli();
+    const iptal = tamam<Talep>(await kaydet(i.t, { durum: 'iptal', iptalNedeni: 'ORN' }));
+    assert.deepEqual([ileti(await kaydet(iptal, listeyle(iptal, [i.a]))), await acilanlar(i.t.id)], [[422, ILETI.iptal], []]);
+  });
+
   test('5270: ilk toplam ve revizyon sunucunundur: onaylı kararda gelen değer yazılmaz', async () => {
     const { t, a } = await onayli();
     const once = t.teklifler.find((q) => q.id === a)!;
