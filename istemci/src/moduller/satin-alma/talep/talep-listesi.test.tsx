@@ -248,6 +248,38 @@ describe('4414 Talepler tek sayfa: liste', () => {
     expect(screen.queryByRole('checkbox', { name: 'Seç: ST-2026-001' }), 'yaz yoksa seçim sütunu yok').toBeNull();
   });
 
+  it('5286: onay bekleyen ve onayı kaldırılan talep "Talep onayında" süzgecindedir; "Satın almada" saymaz, birleştirmeye sunmaz, Açık ikisini de gösterir', async () => {
+    liste = [talep(1), talep(2, { durum: 'talep_onayda' }), talep(3, { durum: 'talep_onayda', onayiKaldirildi: true, benim: true }), talep(4, { durum: 'onayda' })];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, SATIN_ALMA);
+    await screen.findByText('ST-2026-004');
+    const cipler = () => within(screen.getByRole('group', { name: 'Durum' })).getAllByRole('button').map((b) => b.textContent?.trim());
+    const gorunen = () => [1, 2, 3, 4].filter((n) => screen.queryByText(`ST-2026-00${String(n)}`) !== null);
+    expect(cipler()).toEqual(expect.arrayContaining(['Talep onayında 2', 'Satın almada 2']));
+    expect(gorunen(), 'Açık').toEqual([1, 2, 3, 4]);
+    durumSec(/^Satın almada/);
+    expect(gorunen(), 'Satın almada').toEqual([1, 4]);
+    expect(screen.getAllByRole('checkbox', { name: /^Seç: ST-/ })).toHaveLength(2);
+    durumSec(/^Talep onayında/);
+    expect(gorunen(), 'Talep onayında').toEqual([2, 3]);
+    expect(screen.queryByRole('checkbox', { name: /^Seç: ST-/ }), 'sunucu onaysız talebi birleştirmez, seçim sunulmaz').toBeNull();
+  });
+
+  it('5286: onay bekleyen talep yoksa süzgeci çizilmez; seçiliyken son talep çıkarsa süzgeç yerinde kalır', async () => {
+    liste = [talep(1, { benim: true })];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, SATIN_ALMA);
+    await screen.findByText('ST-2026-001');
+    expect(screen.queryByRole('button', { name: /^Talep onayında/ })).toBeNull();
+    cleanup();
+    liste = [talep(1, { benim: true }), talep(2, { durum: 'talep_onayda' })];
+    sar(<TaleplerimSayfasi />, SATIN_ALMA);
+    await screen.findByText('ST-2026-002');
+    durumSec(/^Talep onayında 1/);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Kimin' })).getByRole('button', { name: /^Benim/ }));
+    expect(screen.getByRole('button', { name: 'Talep onayında 0' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('T27: eski satın alma Talepler ızgara kaydı varken sayfa açılır; yeni tablo o kaydı okumaz', async () => {
     localStorage.setItem('tmi:tablo:duzen:satin-alma-talepler', JSON.stringify({ sira: ['siradaki', 'kimde', 'yok'], genislik: { tutar: 999 }, sabit: { kimde: 'sol' } }));
     localStorage.setItem('tmi:tablo:sutun:satin-alma-talepler', JSON.stringify(['no', 'durum', 'talep']));
