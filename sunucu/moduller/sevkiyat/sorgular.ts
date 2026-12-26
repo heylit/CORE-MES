@@ -199,11 +199,13 @@ export function gununIsleri(db: Db, tarih: string): Promise<IsSatiri[]> {
     [tarih],
   );
 }
-// Bekleyen: bugüne kadarki havuz (gün listesindeki gibi); gecikmiş: istenen günü geçmiş, henüz yola çıkmamış iş.
+// İstenen günü geçmiş, henüz yola çıkmamış iş; ekranın geciken kuralı (istemci isler.ts istenenGunuGecti) aynı işi sayar.
+const GECIKEN_IS = "(durum IN ('havuzda', 'planlandi') AND istenen_tarih < current_date)";
+// Bekleyen: bugüne kadarki havuz (gün listesindeki gibi); gecikmiş: GECIKEN_IS.
 export async function ozetSay(db: Db): Promise<{ bekleyen: number; gecikmis: number }> {
   const satir = await db.tek<{ bekleyen: number; gecikmis: number }>(
     `SELECT count(*) FILTER (WHERE durum = 'havuzda' AND tarih <= current_date)::int AS bekleyen,
-            count(*) FILTER (WHERE durum IN ('havuzda', 'planlandi') AND istenen_tarih < current_date)::int AS gecikmis
+            count(*) FILTER (WHERE ${GECIKEN_IS})::int AS gecikmis
        FROM sevkiyat_isi WHERE iptal_edildi IS NULL`,
   );
   return satir!;
@@ -1543,7 +1545,7 @@ export interface KalemsizIsSatiri {
   belgeNo: string | null; aciklama: string | null; firmaId: number | null; noktaAd: string | null;
 }
 // Kalemi olmayan (Sevk planında elle açılan) iptal edilmemiş işler: aralıktakiler ve aralıktan önce kalmış açık olanlar (gecikmiş).
-// teslimsiz: aralıktan önceki onaylı (yolda) iş de gelir. Firma, işin fabrika dışındaki ucunun noktasından: alımda alış, ötekilerde bırakış.
+// teslimsiz: aralıktan önceki onaylı (yolda) iş ve istenen günü geçtiği hâlde aralıktan sonraya planlanmış iş de gelir. Firma, işin fabrika dışındaki ucunun noktasından: alımda alış, ötekilerde bırakış.
 export function kalemsizIsler(db: Db, aralik: { baslangic: string; bitis: string }, teslimsiz = false): Promise<KalemsizIsSatiri[]> {
   return db.sorgu<KalemsizIsSatiri>(
     `SELECT i.id, to_char(i.tarih, 'YYYY-MM-DD') AS tarih, to_char(i.istenen_tarih, 'YYYY-MM-DD') AS "istenenTarih", i.tur, i.durum,
@@ -1552,7 +1554,8 @@ export function kalemsizIsler(db: Db, aralik: { baslangic: string; bitis: string
        LEFT JOIN sevkiyat_noktasi n ON n.id = CASE WHEN i.tur = 'alim' THEN i.alis_noktasi_id ELSE i.birakis_noktasi_id END
       WHERE i.iptal_edildi IS NULL
         AND NOT EXISTS (SELECT 1 FROM sevkiyat_bekleyen b WHERE b.is_id = i.id)
-        AND (i.tarih BETWEEN $1::date AND $2::date OR ((i.durum IN ('havuzda', 'planlandi') OR ($3::boolean AND i.durum = 'yolda')) AND i.tarih < $1::date))
+        AND (i.tarih BETWEEN $1::date AND $2::date OR ((i.durum IN ('havuzda', 'planlandi') OR ($3::boolean AND i.durum = 'yolda')) AND i.tarih < $1::date)
+          OR ($3::boolean AND ${GECIKEN_IS}))
       ORDER BY i.tarih, i.id`,
     [aralik.baslangic, aralik.bitis, teslimsiz],
   );

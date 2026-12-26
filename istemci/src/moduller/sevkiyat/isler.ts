@@ -57,7 +57,11 @@ export function gunu(r: SevkiyatIsi): string | null {
   if (r.asama === 'tamamlandi' && r.depo?.zaman) return tesisGunu(r.depo.zaman);
   return r.hazirTarihi ?? r.istenenTarih;
 }
-export function geciktiMi(r: SevkiyatIsi, bugun: string): boolean {
+// Sevkiyata verilmiş, istenen günü geçmiş ve yola çıkmamış iş; araca ileri bir gün için verilmiş olsa da gecikmiştir.
+const istenenGunuGecti = (r: SevkiyatIsi, bugun: string): boolean =>
+  !bitti(r) && r.is !== null && (r.is.durum === 'havuzda' || r.is.durum === 'planlandi') && r.istenenTarih !== null && r.istenenTarih < bugun;
+export const geciktiMi = (r: SevkiyatIsi, bugun: string): boolean => gunuGecti(r, bugun) || istenenGunuGecti(r, bugun);
+function gunuGecti(r: SevkiyatIsi, bugun: string): boolean {
   if (adayMi(r)) return r.asama === 'hazir' && r.istenenTarih !== null && r.istenenTarih < bugun;
   const g = gunu(r);
   return !bitti(r) && r.asama !== 'bekliyor' && g !== null && g < bugun;
@@ -67,7 +71,7 @@ export const gecKalacakMi = (r: SevkiyatIsi): boolean =>
   r.asama === 'hazir-degil' && r.hazirTarihi !== null && r.istenenTarih !== null && r.hazirTarihi > r.istenenTarih;
 
 export type GunCipi = 'geciken' | 'bugun' | 'yarin' | 'hepsi' | 'fazla';
-// Bugün: günü bugün olanlar, gecikenler, araçta kalan yük ve günü gelmiş ya da tarihi olmayan bekleyen işler. Hazır olmayan kalemin günü
+// Bugün: günü bugün olanlar, günü geçenler, araçta kalan yük ve günü gelmiş ya da tarihi olmayan bekleyen işler. Hazır olmayan kalemin günü
 // tahmindir, geçmişse bugünün işi sayılmaz.
 export function cipte(r: SevkiyatIsi, cip: GunCipi, bugun: string, aralik: readonly [string, string]): boolean {
   const g = gunu(r);
@@ -75,7 +79,7 @@ export function cipte(r: SevkiyatIsi, cip: GunCipi, bugun: string, aralik: reado
     case 'geciken': return geciktiMi(r, bugun);
     case 'bugun':
       if (bitti(r)) return g === bugun;
-      if (geciktiMi(r, bugun) || r.aractaKaldi || g === bugun) return true;
+      if (gunuGecti(r, bugun) || r.aractaKaldi || g === bugun) return true;
       return r.asama !== 'hazir-degil' && (g === null || g < bugun);
     case 'yarin': return g === gunKaydir(bugun, 1);
     // 4827: tamamlanmış sevkte de görünür, hata çoğunlukla ondadır.
@@ -124,7 +128,7 @@ export function gunAdi(iso: string | null, bugun: string): string {
 // Günün altındaki tek satır: gecikme, istenen gün ya da saat aralığı.
 export function gunNotu(r: SevkiyatIsi, bugun: string): string | null {
   const g = gunu(r), ref = adayMi(r) ? r.istenenTarih : g;
-  if (geciktiMi(r, bugun) && ref !== null) return ref < bugun ? `${-fark(ref, bugun)} gün gecikti` : null;
+  if (geciktiMi(r, bugun) && ref !== null && ref < bugun) return `${-fark(ref, bugun)} gün gecikti`;
   if (gecKalacakMi(r)) return `istenen ${kisaTarih(r.istenenTarih!)} (+${fark(r.hazirTarihi!, r.istenenTarih!)} gün)`;
   return r.istenenTarih !== null && r.istenenTarih !== g ? `istenen ${kisaTarih(r.istenenTarih)}` : null;
 }
