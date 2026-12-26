@@ -4,6 +4,7 @@ import { beforeEach, describe, test } from 'node:test';
 import { emirSayim } from '../uretim-emirleri/disari.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 import { kararEksisiOrtami } from './karar-eksisi-ortak.test.ts';
+import { lotaDevret } from './servis/uretim-lotu.ts';
 
 describe('stok: sayımdan sonra iş adına gelen hammadde (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
   const { yer, alindi, basla, bitir, emirAc, gonder, istek, kisi, makineEkle, o, say, statu, surumu, tx, yeniFreze } = kararEksisiOrtami('stok_sonradan_ham');
@@ -137,6 +138,20 @@ describe('stok: sayımdan sonra iş adına gelen hammadde (gerçek PostgreSQL)',
     await alindi(await gonder(e, 2, { statuId: null, uretimEmriId: null, kaynak: { istasyonId: e.ist.id }, hedef: { istasyonId: yer.depo.id } }), 2);
     await alindi(urun, 2);
     assert.deepEqual(await satirlar(e.ist.konum), [-2, 2]);
+  });
+  test('gelen hammaddenin lotu yerinde değişse de (üretim lotu) eksi yeni lottan kapanır', async () => {
+    const e = await emirAc(8, { hamYeri: yer.depo });
+    await gelsin(e, 3, null);
+    await basla(e.id);
+    await say(e.id, 5);
+    const urun = await urunu(e, 2);
+    await gelsin(e, 2);
+    const kaynak = (await o().vt.tek<{ p: number }>('SELECT parti_id::int AS p FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND parti_id IS NOT NULL AND miktar = 2', [yer.hm, e.ist.konum]))!.p;
+    const y = await kisi('yonetici');
+    const lot = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id, uretim_emri_id) VALUES ($1, 'ORN-YENI-LOT-' || $3::int, $2, $3) RETURNING id::int", [yer.hm, y.id, e.id]))!.id;
+    await tx((db) => lotaDevret(db, y.id, { malzemeId: yer.hm, konumId: e.ist.konum, kaynakParti: kaynak, hedefParti: lot, miktar: '2', uretimEmriId: e.id, aciklama: 'ORN' }));
+    await alindi(urun, 2);
+    assert.deepEqual(await satirlar(e.ist.konum), []);
   });
   test('ikinci teslimde de aynı kural: her ürün kendi eksisini kapatır', async () => {
     const e = await kur();
