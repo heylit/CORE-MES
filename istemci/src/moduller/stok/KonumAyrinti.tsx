@@ -117,6 +117,11 @@ function FasonaGidecekler({ fasonlar, sayiyor, bakiyeler, malzemeBagi }: { fason
 // yazılmaz, Sayım onaylarında onay bekler.
 export function KonumAyrinti() {
   const id = Number(useParams().id);
+  // Geri ile bir konumdan ötekine rota değişmeden dönülür: yeniden kurulmazsa yarım sayım öteki konuma geçer.
+  return <KonumEkrani key={id} id={id} />;
+}
+
+function KonumEkrani({ id }: { id: number }) {
   const sayabilir = useIslem('stok.sayim');
   const onaylayan = useSayimOnaylayani(sayabilir);
   const [sayiyor, setSayiyor] = useState(false);
