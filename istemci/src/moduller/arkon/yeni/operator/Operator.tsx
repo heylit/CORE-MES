@@ -1505,7 +1505,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const yuzenVar = yuzenBildirimVarMi({ onizleme: pv, depo: depoIsi !== null, uzak: away && gorunur });
   useEffect(() => { terminalde(yuzenVar); }, [yuzenVar, terminalde]);
   const takimKarti = kaliteIstasyonu ? null : <TakimKarti takimlar={RL.prod.tools} is={o} degisti={changeTool} kilitli={!uretir} />;
-  const analiz = <Analiz c={SC} sunucu={sunucuOeesi} simdi={simdi} duruslar={durusPencereleri(MACHINE, SC.sh.s, SC.sh.e, ayarlar.planliDuruslar, tesis)} nedenAdiOku={nedenAdiOku} planliMi={planliMi} />;
+  const analiz = <Analiz c={SC} sunucu={sunucuOeesi ?? null} simdi={simdi} duruslar={durusPencereleri(MACHINE, SC.sh.s, SC.sh.e, ayarlar.planliDuruslar, tesis)} nedenAdiOku={nedenAdiOku} planliMi={planliMi} />;
   // Dar düzende resmi olmayan işin ölçüleri listelenir, ikisi de yoksa nedeni yazar. Resmin hangi işin olduğu üstünde durur.
   const resimIsi = b ?? o;
   const resimYok = (dar || (yanda && acilirSekme === null)) && !resimIsi.pkg?.files?.length;

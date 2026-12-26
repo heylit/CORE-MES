@@ -55,3 +55,22 @@ test('vardiya özeti aynı oranları yazar', async ({ page, ac }) => {
   const ara = await page.getByRole('dialog').locator('.tc-ay1-vardiya + .tc-ay1-ekip').evaluate((e) => e.getBoundingClientRect().top - e.previousElementSibling!.getBoundingClientRect().bottom);
   expect(ara).toBeGreaterThanOrEqual(8);
 });
+
+// Beklenen adet bilinmiyorken yüzde ve çubuk çizilmez; nedeni kutuya sığar.
+for (const buyuk of [false, true]) {
+  test(`ekip hedefi bilinmiyorsa nedenini yazar, taşmaz${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    let cevap: object | null = { ...OLCU, saglam: 0, performans: 0, kalite: 0, oee: 0 };
+    await page.route('**/api/oee/terminal?*', (r) => (cevap === null ? r.fulfill({ status: 503, json: { kod: 'HATA', mesaj: 'ORN deneme' } }) : r.fulfill({ json: cevap })));
+    for (const [c, neden] of [[cevap, 'Bu vardiyada iyi parça yok'], [{ ...OLCU, planliDk: null, kullanilabilirlik: null, performans: null, oee: null }, 'Planlı süre yok'], [null, 'Planlı süre okunmadı']] as const) {
+      cevap = c;
+      await terminal(page, ac);
+      await hesaptan(page, 'Vardiya özeti ve devir');
+      const kutu = page.getByRole('dialog').locator('.tc-ay1-ekip');
+      await expect(kutu).toHaveText(`Ekip hedefi—${neden}`);
+      await expect(kutu.getByRole('progressbar')).toHaveCount(0);
+      expect(await kutu.evaluate((e) => e.scrollWidth - e.clientWidth), neden).toBeLessThanOrEqual(0);
+      expect((await tasmaOlc(page)).belge).toBe(0);
+    }
+  });
+}

@@ -66,8 +66,8 @@ export function useTerminalVardiyasi(istasyon: string, baslangic: number | null,
 }
 
 // Vardiyanın oranları sunucudandır: terminal günlüğü kalite reddini, elle ve SmartES'ten gelen üretimi taşımaz. Yalnız oranı gösteren
-// ekran açıkken okunur. Okunmadıysa ya da okunamadıysa null; geç gelen eski cevap yenisini ezmez.
-export function useTerminalOeesi(istasyon: string, vardiya: { s: number; e: number } | null, acik: boolean, tazele: unknown): TerminalOeeCevabi | null {
+// ekran açıkken okunur. İlk cevap gelene kadar undefined, okunamadıysa null; geç gelen eski cevap yenisini ezmez.
+export function useTerminalOeesi(istasyon: string, vardiya: { s: number; e: number } | null, acik: boolean, tazele: unknown): TerminalOeeCevabi | null | undefined {
   const bas = vardiya?.s ?? null, bit = vardiya?.e ?? null;
   const yer = `${istasyon}|${String(bas)}|${String(bit)}`;
   const [d, dYaz] = useState<{ yer: string; c: TerminalOeeCevabi | null }>({ yer: '', c: null });
@@ -78,7 +78,7 @@ export function useTerminalOeesi(istasyon: string, vardiya: { s: number; e: numb
       .then((c) => { if (!bitti) dYaz({ yer, c }); }, () => { if (!bitti) dYaz({ yer, c: null }); });
     return () => { bitti = true; };
   }, [istasyon, bas, bit, acik, yer, tazele]);
-  return d.yer === yer ? d.c : null;
+  return d.yer === yer ? d.c : undefined;
 }
 
 const SIK_NEDEN_YENILEME_MS = 30 * 60000;

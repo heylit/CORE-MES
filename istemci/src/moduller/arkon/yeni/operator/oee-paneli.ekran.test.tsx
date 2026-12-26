@@ -18,7 +18,7 @@ const ARA = { timeout: 10000 };
 const OLCU: TerminalOeeCevabi = {
   planliDk: 450, calismaDk: 390, kullanilabilirlik: 0.8667, performans: 0.923, kalite: 0.8889, oee: 0.7111, saglam: 80, hurda: 10, kararBekleyen: 0, vardiyasiz: false,
 };
-type Cevap = TerminalOeeCevabi | null | Promise<TerminalOeeCevabi>;
+type Cevap = TerminalOeeCevabi | null | Promise<TerminalOeeCevabi | null>;
 let no = 0;
 async function ac(oee: (sira: number) => Cevap) {
   const istasyon = `OP-${String((no += 1))}`;
@@ -121,9 +121,9 @@ describe('5251 terminalde OEE', () => {
     const okunan = cevap;
     cevap = () => new Promise<Response>(() => undefined);
     rerender({ ist: 'OP-Y', v: A, n: 0 });
-    expect(result.current).toBeNull();
+    expect(result.current).toBeUndefined();
     rerender({ ist: 'OP-X', v: B, n: 0 });
-    expect(result.current).toBeNull();
+    expect(result.current).toBeUndefined();
     cevap = okunan;
     rerender({ ist: 'OP-X', v: B, n: 1 });
     await waitFor(() => { expect(result.current?.saglam).toBe(80); });
@@ -148,6 +148,44 @@ describe('5251 terminalde OEE', () => {
     act(() => { vardiyaOzetiniAc(); });
     expect(await screen.findByText(/OEE %71 · kullanılabilirlik %87, performans %92, kalite %89\./, undefined, ARA)).toBeTruthy();
     expect(screen.getByRole('dialog').textContent).toMatch(/Kalite%8910 hurda ve red/);
+  }, 40000);
+
+  // Terminal defteri boştur: sunucunun saydığı parçanın çevrimi bilinmez.
+  const ozetiAc = async () => {
+    await waitFor(() => { expect(vardiyaOzetiAcilabilirMi()).toBe(true); });
+    act(() => { vardiyaOzetiniAc(); });
+    const pencere = await screen.findByRole('dialog', undefined, ARA);
+    return () => [pencere.querySelector('.tc-ay1-ekip')!.textContent, pencere.querySelector('.tc-ay1-ekip [role="progressbar"]')];
+  };
+  it.each<[string, Cevap, string]>([
+    ['iyi parça yok', { ...OLCU, saglam: 0, performans: 0, kalite: 0, oee: 0 }, 'Bu vardiyada iyi parça yok'],
+    ['sayım terminal defterinde yok', { ...OLCU, saglam: 50 }, 'İşin planlı çevrimi bilinmiyor'],
+    ['planlı süre yok', { ...OLCU, planliDk: 0, kullanilabilirlik: null, performans: null, oee: null }, 'Planlı süre yok'],
+    ['okunamadı', null, 'Planlı süre okunmadı'],
+  ])('ekip hedefi uydurulmaz: %s', async (_ad, c, neden) => {
+    await ac(() => c);
+    const kutu = await ozetiAc();
+    await waitFor(() => { expect(kutu()).toEqual([`Ekip hedefi—${neden}`, null]); }, ARA);
+    cleanup();
+    await ac(() => c);
+    await analiziAc();
+    await bekle(200);
+    expect(document.querySelector('.tc-ay1-analiz')!.textContent).not.toMatch(/Planlı hızın/);
+  }, 60000);
+
+  it('cevap beklenirken "okunuyor", düşünce "okunmadı" yazar', async () => {
+    let birak: (c: null) => void = () => undefined;
+    await ac(() => new Promise<null>((r) => { birak = r; }));
+    const kutu = await ozetiAc();
+    await waitFor(() => { expect([screen.queryByText(/OEE okunuyor\./) !== null, kutu()[0]]).toEqual([true, 'Ekip hedefi—Planlı süre okunuyor']); }, ARA);
+    birak(null);
+    await waitFor(() => { expect([screen.queryByText(/OEE okunmadı\./) !== null, kutu()[0]]).toEqual([true, 'Ekip hedefi—Planlı süre okunmadı']); }, ARA);
+  }, 40000);
+
+  it.each([[0], [12]])('vardiyası girilmemiş makinede özetin başlığı nedeni yazar (%i sayım)', async (saglam) => {
+    await ac(() => ({ ...OLCU, planliDk: null, calismaDk: 0, kullanilabilirlik: null, performans: null, kalite: null, oee: null, saglam, hurda: 0, vardiyasiz: true }));
+    await ozetiAc();
+    expect(await screen.findByText(/Bu makinenin iş merkezine vardiya girilmemiş; OEE hesaplanmaz\./, undefined, ARA)).toBeTruthy();
   }, 40000);
 
   it('"OEE dışı" yalnız takvimdeki planlı duruştur; planlı nedenle durdurmak ayrı yazılır', () => {

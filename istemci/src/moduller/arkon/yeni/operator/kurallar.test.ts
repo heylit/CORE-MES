@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { TerminalOeeCevabi } from '#paylasilan/sozlesme/rapor.ts';
 import type { AnlikVardiya } from '../cekirdek/vardiya.ts';
 import {
   bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, okutulanNumuneler,
   bekletmeGorevi, bekletmeNotu, bitirmeEksigi, bitisOzeti, siradakiGorev, tmiIlkParcaGerekli,
-  cagriTonu, cubukDugmeleri, durumDugmeleri, sabitDugmeler, numuneAraligi, durusOnerileri, hurdaUyarisi, kalanSure, kaliteIstasyonuNumuneleri, kontrolTakvimi, lotKarariEksigi, lotKarariOku, lotSayisi, tonDurumu, sunucuOraniniYaz, vardiyaHesabi, vardiyaOzeti, type VardiyaOzetGirdisi,
+  cagriTonu, cubukDugmeleri, durumDugmeleri, sabitDugmeler, numuneAraligi, durusOnerileri, hurdaUyarisi, kalanSure, kaliteIstasyonuNumuneleri, kontrolTakvimi, lotKarariEksigi, lotKarariOku, lotSayisi, tonDurumu, sunucuOraniniYaz, hedefsizlikNedeni, vardiyaHesabi, vardiyaOzeti, type VardiyaOzetGirdisi,
   uzakKendiligindenAcilir, sekmeKarari,
   acilisIsSirasi, acilistaKisininIsi, isBasladiMi, basladiIletisi, sahaDevriIletisi,
   numuneBildirimi, bildirimGorevi, pencereBildirimleri, hazirlikMetni, hazirlikYarimdanAz,
@@ -77,7 +78,63 @@ describe('A1 operatör kuralları', () => {
     const o = { planliDk: 50, calismaDk: 40, kullanilabilirlik: 0.8, performans: 0.9, kalite: 0.5, oee: 0.36, saglam: 9, hurda: 9, kararBekleyen: 0, vardiyasiz: false };
     expect(sunucuOraniniYaz(yerel, o)).toMatchObject({ A: 0.8, P: 0.9, Q: 0.5, oee: 0.36, good: 9, expected: 50, sureDk: { calisma: 40, planli: 50 }, segs: yerel.segs });
     expect(sunucuOraniniYaz(yerel, { ...o, planliDk: null }).expected).toBeNull();
-    expect(sunucuOraniniYaz(yerel, null)).toMatchObject({ A: null, P: null, Q: null, oee: null, sureDk: null, good: 5, expected: yerel.expected });
+    expect(sunucuOraniniYaz(yerel, null)).toMatchObject({ A: null, P: null, Q: null, oee: null, sureDk: null, good: 5, expected: null });
+  });
+
+  describe('vardiyanın beklenen adedi', () => {
+    const DK = 60e3;
+    type Sayim = { kind: string; delta: number; planMs?: number | null; pkgId?: string; orderNo?: string };
+    const say = (pkgId: string, delta: number, sn: number | null, ek: object = {}): Sayim => ({ kind: 'good', pkgId, orderNo: `UE-${pkgId}`, delta, ...(sn === null ? {} : { planMs: sn * 1000 }), ...ek });
+    // Sunucunun cevabı: 50 dakika planlı süre; sağlam adet verilir.
+    const cevap = (saglam: number, planliDk: number | null = 50): TerminalOeeCevabi => ({ planliDk, calismaDk: 40, kullanilabilirlik: 0.8, performans: 0.9, kalite: 1, oee: 0.72, saglam, hurda: 0, kararBekleyen: 0, vardiyasiz: false });
+    const hesap = (cn: Sayim[], c: TerminalOeeCevabi | null | undefined) =>
+      sunucuOraniniYaz(vardiyaHesabi({ ev: [{ at: 0, state: 'running' }], cn, sh: { ...VARDIYA, s: 0 } }, 60 * DK, ortam), c);
+    const yuzdesi = (h: ReturnType<typeof hesap>) => (h.expected === null ? null : Math.round(h.good / h.expected * 1000) / 10);
+
+    it('tek işte planlı süre bölü çevrim; iki işte net iyi adetle ağırlıklı, sayım sırası değiştirmez', () => {
+      expect(hesap([say('a', 10, 60)], cevap(10)).expected).toBe(50);
+      const cn = [say('a', 10, 60), say('b', 3, 600)];
+      // Sunucu OEE'si: (10 x 60 + 3 x 600) / (50 x 60) = %80.
+      expect([hesap(cn, cevap(13)), hesap([...cn].reverse(), cevap(13))].map(yuzdesi)).toEqual([80, 80]);
+    });
+    it('hatalıya ayrılan sayım (çevrimsiz eksi satır) hedefi silmez, neti düşürür', () => {
+      const h = hesap([say('a', 10, 60), say('b', 3, 600), say('a', -1, null)], cevap(12));
+      expect(h.expected).toBeCloseTo(3000 / ((9 * 60 + 3 * 600) / 12), 6);
+      expect(hedefsizlikNedeni(h)).toBeNull();
+    });
+    it('çevrimsiz işin neti sıfırsa hedef bilinir, artıysa bilinmez; aynı emrin iki adımı ayrı iştir', () => {
+      expect(hesap([say('a', 10, 60), say('b', 2, null), say('b', -2, null)], cevap(10)).expected).toBe(50);
+      const eksik = hesap([say('a', 10, 60), say('b', 2, null)], cevap(12));
+      expect([eksik.expected, hedefsizlikNedeni(eksik)]).toEqual([null, 'İşin planlı çevrimi bilinmiyor']);
+      const ayniEmir = { orderNo: 'UE-ORN-1' };
+      expect(hesap([say('op10', 10, 60, ayniEmir), say('op20', 2, null, ayniEmir)], cevap(12)).expected).toBeNull();
+    });
+    it('vardiya içinde çevrimi değişen işte artı satırların ortalaması alınır', () => {
+      expect(hesap([say('a', 10, 60), say('a', 10, 90), say('a', -5, null)], cevap(15)).cevrimMs).toBe(75e3);
+    });
+    it('beklenen adet yuvarlanmaz: uzun çevrimde ve ilk dakikada yüzde OEE ile aynıdır, %100 olmaz', () => {
+      const uzun = hesap([say('a', 1, 400 * 60)], cevap(1, 450));
+      expect([uzun.expected, yuzdesi(uzun)]).toEqual([1.125, 88.9]);
+      expect(hesap([say('a', 1, 600)], cevap(1, 5)).expected).toBe(0.5);
+      const oz = vardiyaOzeti(hesap([say('a', 1, 600)], cevap(1, 0)), girdi);
+      expect([oz.goal, oz.hedefsiz]).toEqual([null, 'Planlı süre yok']);
+    });
+    it('neden ekrandaki iyi adede uyar; cevap okunmadıysa hedef de yazılmaz', () => {
+      const neden = (h: ReturnType<typeof hesap>) => { const o = vardiyaOzeti(h, girdi); return [o.goal, o.hedefsiz, o.headline]; };
+      expect(neden(hesap([], { ...cevap(0), oee: null, calismaDk: 40 }))).toEqual([null, 'Bu vardiyada iyi parça yok', 'Bu vardiyada henüz üretim kaydı yok.']);
+      // Elle girilen üretim terminal defterinde yoktur: "iyi parça yok" denmez.
+      expect(neden(hesap([], cevap(50))).slice(0, 2)).toEqual([null, 'İşin planlı çevrimi bilinmiyor']);
+      expect(neden(hesap([say('a', 10, 60)], cevap(10, null))).slice(0, 2)).toEqual([null, 'Planlı süre yok']);
+      expect(neden(hesap([say('a', 10, 60)], null))).toEqual([null, 'Planlı süre okunmadı', 'OEE okunmadı.']);
+      // Terminal defteri boş diye "kayıt yok" denmez: sunucu okunmadan bilinmez.
+      expect(neden(hesap([], null))[2]).toBe('OEE okunmadı.');
+      expect(neden(hesap([say('a', 10, 60)], undefined))).toEqual([null, 'Planlı süre okunuyor', 'OEE okunuyor.']);
+    });
+    it('vardiyası girilmemiş makinede başlık nedeni yazar, kayıt olsa da olmasa da', () => {
+      const vardiyasiz = { ...cevap(0, null), oee: null, vardiyasiz: true };
+      const bos = sunucuOraniniYaz(vardiyaHesabi({ ev: [], cn: [], sh: VARDIYA }, 3600e3, ortam), vardiyasiz);
+      expect([bos, hesap([say('a', 10, 60)], { ...vardiyasiz, saglam: 10 })].map((h) => vardiyaOzeti(h, girdi).headline)).toEqual(Array(2).fill('Bu makinenin iş merkezine vardiya girilmemiş; OEE hesaplanmaz.'));
+    });
   });
 
   it('kalan süre negatif adette sıfırdır', () => {

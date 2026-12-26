@@ -13,7 +13,7 @@ afterEach(() => { cleanup(); window.localStorage.clear(); });
 
 const ozet = (ek: Partial<VardiyaOzeti>): VardiyaOzeti => ({
   title: 'Vardiya özeti', machine: 'ORN-1', good: 0, scrap: 0, best: '—', std: 60, mOk: 0, mNok: 0,
-  stopMin: 0, stops: 0, topReason: null, calls: 0, callAvg: '', goal: 0, headline: '', ...ek,
+  stopMin: 0, stops: 0, topReason: null, calls: 0, callAvg: '', goal: null, hedefsiz: ek.goal ? null : 'Bu vardiyada iyi parça yok', headline: '', ...ek,
 });
 const ac = (o: VardiyaOzeti) => render(<VardiyaPenceresi ozet={o} vardiyaEtiketi="Vardiya" kapat={() => {}} devret={() => {}} />);
 
@@ -33,6 +33,16 @@ describe('Vardiya özeti', () => {
     expect(metin).toContain('42 sn');
     expect(metin).toContain('2/2');
     expect(metin).toContain('%50');
+  });
+  it('beklenen adet bilinmiyorsa ekip hedefi "—" ve nedenini yazar; çubuk ve %100 çıkmaz', () => {
+    const { baseElement } = ac(ozet({ good: 10, scrap: 2, hedefsiz: 'İşin planlı çevrimi bilinmiyor' }));
+    const kutu = baseElement.querySelector('.tc-ay1-ekip')!;
+    expect(kutu.textContent).toBe('Ekip hedefi—İşin planlı çevrimi bilinmiyor');
+    expect(within(kutu as HTMLElement).queryByRole('progressbar')).toBeNull();
+    cleanup();
+    const dolu = ac(ozet({ good: 1, goal: 1.125 })).baseElement.querySelector('.tc-ay1-ekip')!;
+    expect(dolu.textContent).toBe('Ekip hedefi%89Bireysel sıralama yok · hücre birlikte değerlendirilir');
+    expect(within(dolu as HTMLElement).getByRole('progressbar')).toBeTruthy();
   });
   it('CORE işinde hurda yerine hatalı yazar; hatalı kalite oranına girer (1190)', () => {
     const metin = ac(ozet({ good: 9, hatali: 1, goal: 18 })).baseElement.textContent ?? '';
