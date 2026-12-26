@@ -81,6 +81,36 @@ test('Müşteriler ve Tedarikçiler: tablo satırı yalnız bilgisayarda; tablet
   else await expect(kap).toHaveAttribute('data-kip', 'kart');
 });
 
+for (const gorunum of ['sahipsiz', 'defter']) {
+  test(`Malzemeler, ${gorunum} görünümü: uzun açıklama dar sütuna sıkışmaz`, async ({ page, ac }) => {
+    test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
+    await ac(`/stok/malzemeler?gorunum=${gorunum}`);
+    const aciklama = page.locator('.tc-stok-aciklama');
+    await expect(aciklama).toBeVisible();
+    for (const en of [1280, 1440]) {
+      await page.setViewportSize({ width: en, height: 800 });
+      expect(await aciklama.evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))), `${String(en)} pikselde satır`).toBeLessThanOrEqual(2);
+    }
+  });
+}
+
+test('Müşteriler ve Tedarikçiler: uzun unvan tabloyu yana kaydırmaz', async ({ page, ac }) => {
+  test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
+  await page.route(/\/api\/musteri-tedarikci\/firmalar(\?|$)/, async (r) => {
+    const c = await r.fetch();
+    const g = (await c.json()) as { satirlar: { ad: string }[] };
+    if (g.satirlar[0]) g.satirlar[0].ad = 'ORNEK Uzun Unvanlı Makina Metal Kaplama Isıl İşlem Sanayi ve Dış Ticaret Limited Şirketi';
+    await r.fulfill({ response: c, json: g });
+  });
+  await ac('/musteri-tedarikci');
+  const uzun = page.locator('.tc-mt-ad', { hasText: 'ORNEK Uzun Unvanlı' });
+  await expect(uzun).toBeVisible();
+  const sutun = async (ad: string) => (await page.getByRole('columnheader', { name: ad }).first().boundingBox())!;
+  const kap = (await page.locator('.tc-kabuk-icerik .tc-tablo-kap').first().boundingBox())!;
+  const il = await sutun('İl');
+  expect(il.x + il.width, 'İl sütunu kaydırmadan görünür').toBeLessThanOrEqual(kap.x + kap.width + 1);
+});
+
 // 5212: NC hazırlığı başlamış emirde çip sayısı artar; Hazırlık sütunu yine sağa sabit düğmelerin altına girmez.
 test('emir adımlarında çok eksik çip varken Hazırlık sütunu düğmelerin altında kalmaz', async ({ page, ac }) => {
   test.skip(!genisMi(page), 'yalnız geniş tablo');
