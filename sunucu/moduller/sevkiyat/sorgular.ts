@@ -115,11 +115,11 @@ export function noktaPasiflestir(db: Db, id: number): Promise<NoktaSatiri | null
 export interface AracSatiri {
   id: number; ad: string; tur: string; plaka: string | null; kapasiteKilogram: string; kapasitePalet: number;
   musaitBaslangic: string; musaitBitis: string;
-  kilometreMaliyeti: string | null; saatMaliyeti: string | null; gunlukMaliyet: string | null; aktif: boolean; surum: number;
+  kilometreMaliyeti: string | null; saatMaliyeti: string | null; gunlukMaliyet: string | null; idariAracId: number | null; aktif: boolean; surum: number;
 }
 const ARAC_ALANLARI = `id, ad, tur, plaka, kapasite_kilogram AS "kapasiteKilogram", kapasite_palet AS "kapasitePalet",
   to_char(musait_baslangic, 'HH24:MI') AS "musaitBaslangic", to_char(musait_bitis, 'HH24:MI') AS "musaitBitis",
-  kilometre_maliyeti AS "kilometreMaliyeti", saat_maliyeti AS "saatMaliyeti", gunluk_maliyet AS "gunlukMaliyet", aktif, surum`;
+  kilometre_maliyeti AS "kilometreMaliyeti", saat_maliyeti AS "saatMaliyeti", gunluk_maliyet AS "gunlukMaliyet", idari_arac_id AS "idariAracId", aktif, surum`;
 
 export function araclariGetir(db: Db): Promise<AracSatiri[]> {
   return db.sorgu<AracSatiri>(`SELECT ${ARAC_ALANLARI} FROM sevkiyat_araci ORDER BY aktif DESC, ad`);
@@ -129,9 +129,9 @@ export function aracGetir(db: Db, id: number): Promise<AracSatiri | null> {
 }
 export interface AracYazisi {
   ad: string; tur: string; plaka: string | null; kapasiteKilogram: number; kapasitePalet: number; musaitBaslangic: string; musaitBitis: string;
-  kilometreMaliyeti: number | null; saatMaliyeti: number | null; gunlukMaliyet: number | null;
+  kilometreMaliyeti: number | null; saatMaliyeti: number | null; gunlukMaliyet: number | null; idariAracId: number | null;
 }
-const aracDegerleri = (a: AracYazisi) => [a.ad, a.tur, a.plaka, a.kapasiteKilogram, a.kapasitePalet, a.musaitBaslangic, a.musaitBitis, a.kilometreMaliyeti, a.saatMaliyeti, a.gunlukMaliyet];
+const aracDegerleri = (a: AracYazisi) => [a.ad, a.tur, a.plaka, a.kapasiteKilogram, a.kapasitePalet, a.musaitBaslangic, a.musaitBitis, a.kilometreMaliyeti, a.saatMaliyeti, a.gunlukMaliyet, a.idariAracId];
 // Benzersiz dizinlerle (sevkiyat_araci_ad, sevkiyat_araci_plaka) aynı karşılaştırma; hangi alanın çakıştığını söylemek için.
 export async function aracCakismasi(db: Db, ad: string, plaka: string | null, haricId: number | null): Promise<{ ad: boolean; plaka: boolean }> {
   return (await db.tek<{ ad: boolean; plaka: boolean }>(
@@ -140,10 +140,14 @@ export async function aracCakismasi(db: Db, ad: string, plaka: string | null, ha
     [ad, plaka, haricId],
   ))!;
 }
+// İdari aracı tutan öteki aktif aracın adı.
+export async function idariAraciTutan(db: Db, idariAracId: number, haricId: number | null): Promise<string | null> {
+  return (await db.tek<{ ad: string }>('SELECT ad FROM sevkiyat_araci WHERE aktif AND idari_arac_id = $1 AND id IS DISTINCT FROM $2::int', [idariAracId, haricId]))?.ad ?? null;
+}
 export async function aracEkle(db: Db, a: AracYazisi): Promise<AracSatiri> {
   const satir = await db.tek<AracSatiri>(
-    `INSERT INTO sevkiyat_araci (ad, tur, plaka, kapasite_kilogram, kapasite_palet, musait_baslangic, musait_bitis, kilometre_maliyeti, saat_maliyeti, gunluk_maliyet)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${ARAC_ALANLARI}`,
+    `INSERT INTO sevkiyat_araci (ad, tur, plaka, kapasite_kilogram, kapasite_palet, musait_baslangic, musait_bitis, kilometre_maliyeti, saat_maliyeti, gunluk_maliyet, idari_arac_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING ${ARAC_ALANLARI}`,
     aracDegerleri(a),
   );
   return satir!;
@@ -151,7 +155,7 @@ export async function aracEkle(db: Db, a: AracYazisi): Promise<AracSatiri> {
 export function aracGuncelle(db: Db, id: number, surum: number, a: AracYazisi): Promise<AracSatiri | null> {
   return db.tek<AracSatiri>(
     `UPDATE sevkiyat_araci SET ad = $2, tur = $3, plaka = $4, kapasite_kilogram = $5, kapasite_palet = $6, musait_baslangic = $7, musait_bitis = $8,
-       kilometre_maliyeti = $9, saat_maliyeti = $10, gunluk_maliyet = $11, surum = surum + 1 WHERE id = $1 AND surum = $12 RETURNING ${ARAC_ALANLARI}`,
+       kilometre_maliyeti = $9, saat_maliyeti = $10, gunluk_maliyet = $11, idari_arac_id = $12, surum = surum + 1 WHERE id = $1 AND surum = $13 RETURNING ${ARAC_ALANLARI}`,
     [id, ...aracDegerleri(a), surum],
   );
 }

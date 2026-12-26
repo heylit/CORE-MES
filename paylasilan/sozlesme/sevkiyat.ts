@@ -80,18 +80,24 @@ export const aracSemasi = z.object({
   kilometreMaliyeti: ondalikMetinSemasi.nullable(), saatMaliyeti: ondalikMetinSemasi.nullable(), gunlukMaliyet: ondalikMetinSemasi.nullable(),
   // finans.maliyet-oku yoksa maliyet alanları null (180, 200 a).
   varsayilanMaliyet: maliyetOranlariSemasi.nullable(), aktif: z.boolean(), surum: z.number().int(),
+  // İdari İşler'deki aynı araç; boşsa bağlanmamıştır. Sunucu her zaman yazar.
+  idariAracId: z.number().int().nullable().optional(),
 });
 export const aracGovdesi = z.object({
   ad: metinAlani(80), tur: ARAC_TURU, plaka: bosOlabilir(20),
   kapasiteKilogram: z.number().positive().max(100000), kapasitePalet: z.number().int().min(0).max(100),
   musaitBaslangic: saat, musaitBitis: saat,
   kilometreMaliyeti: z.number().min(0).max(100000).nullable(), saatMaliyeti: z.number().min(0).max(100000).nullable(), gunlukMaliyet: z.number().min(0).max(1000000).nullable(),
+  // Gönderilmezse güncellemede var olan bağ kalır.
+  idariAracId: z.number().int().positive().nullable().optional(),
 });
 export const aracGuncelleGovdesi = aracGovdesi.extend({ surum: surumAlani });
 // ornekMaliyetler: araç kaydında oran girilmezse türe göre kullanılan örnek değerler.
 export const araclarCevabi = z.object({
   araclar: z.array(aracSemasi),
   ornekMaliyetler: z.object({ binek: maliyetOranlariSemasi, kamyonet: maliyetOranlariSemasi, kamyon: maliyetOranlariSemasi }).nullable(),
+  // Eşleme listesi; yalnız araç tanımlayabilene gelir.
+  idariAraclar: z.array(z.object({ id: z.number().int(), plaka: z.string(), markaModel: z.string().nullable(), pasif: z.boolean() })).nullable().optional(),
 });
 export const aracCevabi = z.object({ arac: aracSemasi });
 
@@ -377,6 +383,8 @@ export const planRotasiSemasi = z.object({
   seferNo: z.number().int(), dondu: z.boolean(),
   // Araçta olup depo çıkışı bekleyen gidiş kalemi; sıfır olunca araç yola çıkabilir.
   depoBekleyen: z.number().int(),
+  // İdari İşler'e bağlı aracın o günkü hâli: engel varsa yeni iş verilmez; onaylı araçta yalnız uyarıdır. Bağlı değilse null.
+  idari: z.object({ engel: z.string().nullable(), uyarilar: z.array(z.string()) }).nullable().optional(),
 });
 export const planToplamiSemasi = z.object({ toplamDakika: z.number(), surusDakika: z.number(), kilometre: z.number(), maliyet: z.number().nullable(), kullanilanArac: z.number().int() });
 export const gunPlaniCevabi = z.object({
