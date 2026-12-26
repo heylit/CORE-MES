@@ -113,6 +113,11 @@ export async function istasyonLotKarari(db: Db, g: IstasyonLotKarari): Promise<s
     return lotReddiAdedi(plan, y.cikti);
   }));
 }
+// 5293: redde geçmeyen parça kişiye yalnız lotun parçası stokta izleniyorsa söylenir; izlenmiyorsa redde geçecek bir şey zaten yoktur.
+export async function lotStoktaIzleniyorMu(db: Db, g: Omit<IstasyonLotKarari, 'karar' | 'kisiId' | 'lotNo'>): Promise<boolean> {
+  const y = await lotunYerleri(db, g);
+  return y !== null && sorgular.emirlerinHareketiVarMi(db, y.malzemeler, y.emirler);
+}
 
 // 4816: reddedilmiş lot ayıklanıp yeniden sunulur ve kabul edilirse kalan parça serbeste döner. Yalnız bu lotun kendi retlerinin (redler)
 // kızarttığı ve hâlâ red duran parça; ayıklanan (hatalı ayrılan) parça kendi kararını bekler, red kalır. Yoldaki, başka nedenle red ve açık

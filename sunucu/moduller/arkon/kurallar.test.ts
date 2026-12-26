@@ -11,7 +11,7 @@ import {
   cagriBildirimi, cagriIletisi, cagriIletisiMi, olcumAletKimligi, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, YOKLAMA_DENETIM_SURESI_MS, donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
 } from './kurallar.ts';
 import { dosyaTuruBul, numuneTeslimAlma, numuneTeslimAlindiDamgala, gelenIsaretiAt, hazirIsaretKaynagi, paketKayitIletisi, hazirVeriyiBol, hazirVeriyiDoldur } from './kurallar.ts';
-import { adimEmirDurumu, ilkParcaGereksinimi, ilkParcaKuraliDegisti, ilkParcaKuraliOku, ilkParcaSecimiCoz, istekKarari, istekKmPlani, kmKarariniAynala, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, malzemeCizimleri, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariDamgala, lotKarariGirdisi, lotKarariKoru, yenidenSunumNotu, lotPaketi, tmiAqlPlani, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri } from './kurallar.ts';
+import { adimEmirDurumu, eksikRetUyarisi, ilkParcaGereksinimi, ilkParcaKuraliDegisti, ilkParcaKuraliOku, ilkParcaSecimiCoz, istekKarari, istekKmPlani, kmKarariniAynala, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, malzemeCizimleri, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariDamgala, lotKarariGirdisi, lotKarariKoru, yenidenSunumNotu, lotPaketi, tmiAqlPlani, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri } from './kurallar.ts';
 import type { KatilimDurumu, TmiPlanDurumu } from './kurallar.ts';
 import { cagriAmiriMi, cagriUstlenmesi, iptalKapanisi, iptalKapanisiniKoru } from './kurallar.ts';
 import { gondermeEksikleri } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
@@ -1667,3 +1667,11 @@ test('4911 kapanan ya da iptal edilen çağrı üstlenilemez', () => {
   for (const asama of ['done', 'cancel']) assert.deepEqual(cagriUstlenmesi(ack, [acilis, { ...acilis, cid: 'k', asama, govde: { ...acilis.govde, phase: asama } }], true), { ret: 'cagriKapandi' });
   assert.equal('ret' in cagriUstlenmesi(ack, [acilis], true), false);
 });
+  test('5293: redde geçmeyen parça söylenir; binde eksik ve fazlası eksik parça değildir', () => {
+    assert.equal(eksikRetUyarisi('2', 2), null);
+    assert.equal(eksikRetUyarisi('1.999', 2), null);
+    assert.equal(eksikRetUyarisi('3', 2), null);
+    assert.equal(eksikRetUyarisi('0', 0), null);
+    assert.equal(eksikRetUyarisi('1.5', 2), 'Lotun 2 parçasından 1 parça redde geçti; kalan parça istasyondaysa elle ayırın.');
+    assert.equal(eksikRetUyarisi('0', 2), 'Lotun 2 parçasının hiçbiri redde geçmedi; istasyondaysa elle ayırın.');
+  });
