@@ -26,7 +26,7 @@ import { bildirimGonder, kararMetni } from '../../bildirim/disari.ts';
 import { basladigiGunTakvimi } from '../../vardiya/disari.ts';
 import { kisiAdlari, kisiAdSirasi } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emirlerinKatildigi, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar } from '../../uretim-emirleri/disari.ts';
+import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emriStoktanOnceKilitle, emirlerinKatildigi, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli, kapananEmrinIstegiDuserMi,
   istekKalani, istegeKalan, arabayaAlmaEngeli, arabadanBirakmaEngeli, ISTEK_KAPANDI_ARABADA, SATIR_BASKASINDA, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, ciktininSonrakiYeri, hammaddeninSonrakiYeri, kolunSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
@@ -301,13 +301,27 @@ async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean): Promise<{ 
   const satirinki = new Map<number, Ayirma[]>(satirlar.map((s) => [s.id, []]));
   const eksikler: { malzemeId: number; mevcut: string; istenen: string }[] = [];
   let kabul: number | null = null;
-  await siraliKilitle(db, ...satirlar.map((s) => ({ malzemeId: s.malzemeId, konumId: s.kaynakKonumId, partiId: s.partiId })));
+  // Yeri seçilmemiş satırın alınabileceği yerler de kilitlenir: aynı anda gönderilen mal, yer seçildikten sonra yola çıkmasın.
+  const adaylar: BakiyeHam[] = [];
+  for (const id of new Set(satirlar.filter((s) => s.kaynakKonumId === null).map((s) => s.malzemeId))) adaylar.push(...(await sorgular.serbestBakiyeler(db, id)).filter((x) => KULLANILABILIR.has(x.konumTur)));
+  await siraliKilitle(db, ...satirlar.map((s) => ({ malzemeId: s.malzemeId, konumId: s.kaynakKonumId, partiId: s.partiId })), ...adaylar.map((x) => ({ malzemeId: x.malzemeId, konumId: x.konumId, partiId: x.partiId })));
   // Aynı bakiyeden düşen satırlar birlikte denetlenir: tek tek yeten iki satır stoğu sessizce eksiye düşürmesin.
   const anahtar = (a: { malzemeId: number; konumId: number; partiId: number | null }): string => `${a.malzemeId}:${a.konumId}:${a.partiId ?? ''}`;
   const ayrilan = new Map<string, bigint>();
   const ayir = (a: Ayirma): void => {
     satirinki.get(a.satirId)!.push(a);
     ayrilan.set(anahtar(a), (ayrilan.get(anahtar(a)) ?? 0n) + binde(a.miktar));
+  };
+  // 5244: yoldaki teslime ayrılan miktar sepetten de alınmaz; tek satırlık taşımadaki gibi eksi onayı da bunu açmaz.
+  const yolda = new Map<string, bigint>();
+  const yoldaki = async (yer: { malzemeId: number; konumId: number; partiId: number | null }): Promise<bigint> => {
+    const m = yolda.get(anahtar(yer)) ?? binde(await sorgular.yoldaAyrilan(db, yer.malzemeId, yer.konumId, yer.partiId, null));
+    yolda.set(anahtar(yer), m);
+    return m;
+  };
+  const yoldakiEngeli = async (malzemeId: number, yer: string, eldeki: bigint, yoldaMiktar: bigint, miktar: string): Promise<void> => {
+    const engel = yoldaMiktar <= 0n ? null : serbestMiktarEngeli(bindenMetin(eldeki), bindenMetin(yoldaMiktar), miktar, 'yoldaki teslime ayrılmış');
+    if (engel) throw dogrulama(`${(await adlar(db, [malzemeId])).get(malzemeId) ?? `kart ${String(malzemeId)}`} (${yer}): ${engel}`, 'miktar');
   };
   // Yeri belli satırlar önce: kaynaksız satır onlardan kalanı, varsa başka gözü alır.
   const yetmeyen = new Map<string, { malzemeId: number; mevcut: bigint }>();
@@ -316,6 +330,7 @@ async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean): Promise<{ 
     const yer = { malzemeId: s.malzemeId, konumId: s.kaynakKonumId, partiId: s.partiId };
     const mevcut = binde((await sorgular.bakiyeKilitle(db, s.malzemeId, s.kaynakKonumId, s.partiId))?.miktar ?? '0');
     const kalan = mevcut - (ayrilan.get(anahtar(yer)) ?? 0n), yeterli = kalan >= binde(s.miktar);
+    await yoldakiEngeli(s.malzemeId, s.kaynakKonumKod ?? '', kalan, await yoldaki(yer), s.miktar);
     await eksiKaliteDenetle(db, yer, bindenMetin(kalan), s.miktar);
     if (!yeterli) yetmeyen.set(anahtar(yer), { malzemeId: s.malzemeId, mevcut });
     ayir({ satirId: s.id, ...yer, partiSecimi: s.partiId === null ? null : 'kisi', miktar: bindenMetin(binde(s.miktar)), onayliEksi: !yeterli });
@@ -324,8 +339,16 @@ async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean): Promise<{ 
   for (const s of satirlar) {
     if (s.kaynakKonumId !== null) continue;
     const b = await sorgular.serbestBakiyeler(db, s.malzemeId);
+    const kullanilabilir = b.filter((x) => KULLANILABILIR.has(x.konumTur));
+    for (const x of kullanilabilir) await yoldaki(x);
     const oner = (miktarOf: (x: BakiyeHam) => string) => cikisOnerisi(b.map((x) => ({ bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, partiEtiketi: null, miktar: miktarOf(x), ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma })), s.miktar, sktBugun());
-    const o = oner((x) => bindenMetin(binde(x.miktar) - (ayrilan.get(anahtar(x)) ?? 0n)));
+    const kalani = (x: BakiyeHam): bigint => binde(x.miktar) - (ayrilan.get(anahtar(x)) ?? 0n);
+    const o = oner((x) => bindenMetin(kalani(x) - (yolda.get(anahtar(x)) ?? 0n)));
+    if (!o.yeterli) {
+      const tutulan = kullanilabilir.filter((x) => (yolda.get(anahtar(x)) ?? 0n) > 0n);
+      await yoldakiEngeli(s.malzemeId, [...new Set(tutulan.map((x) => x.konumKod))].join(', '), binde(o.mevcut) + tutulan.reduce((t, x) => t + yolda.get(anahtar(x))!, 0n),
+        tutulan.reduce((t, x) => t + yolda.get(anahtar(x))!, 0n), s.miktar);
+    }
     let kalan = binde(s.miktar);
     for (const x of o.oneriler) { ayir({ satirId: s.id, malzemeId: s.malzemeId, konumId: x.konumId, partiId: x.partiId, partiSecimi: x.partiId === null ? null : 'en_eski', miktar: x.miktar, onayliEksi: false }); kalan -= binde(x.miktar); }
     if (kalan > 0n) {
@@ -522,6 +545,7 @@ export async function malzemeIstegiAc(db: Db, k: Kullanici, girdi: MalzemeIstegi
   const istasyon = await istasyonGetir(db, g.istasyonId);
   if (!istasyon || !istasyon.aktif) throw dogrulama('İstasyon bulunamadı ya da pasif.', 'istasyonId');
   kapsamDisiysaReddet(kapsam, istasyon.isMerkeziId);
+  await emriStoktanOnceKilitle(db, g.uretimEmriId);
   if (g.uretimEmriId !== null) await istenebilirEmir(db, g.uretimEmriId);
   const durum = istekAcilisDurumu(await depodakiMiktar(db, g.malzemeId), g.miktar);
   const id = await sorgular.istekAc(db, { no: await belgeNo(db, 'stok.malzeme-istegi-no', 'stok_malzeme_istegi'), kaynakKimligi: g.kaynakKimligi, malzemeId: g.malzemeId, miktar: g.miktar, istasyonId: g.istasyonId, uretimEmriId: g.uretimEmriId, aciklama: g.not ?? null, kisiId: k.id, durum });
@@ -714,7 +738,8 @@ export async function istekTeslimEt(db: Db, k: Kullanici, id: number, g: IstekTe
   return acilan === null ? cevap : { ...cevap, acilanKartlar: [acilan] };
 }
 
-// Biten ya da iptal edilen emre istek açılmaz (kart #1413): kapanınca açık istekleri de iptal olur.
+// Biten ya da iptal edilen emre istek açılmaz (kart #1413): kapanınca açık istekleri de iptal olur. İstek açan her yol, durumu okumadan önce
+// emri kilitler (5245): aynı anda kapanan emir isteği ya görüp kapatır ya da istek kapanışı görür.
 async function istenebilirEmir(db: Db, uretimEmriId: number): Promise<void> {
   const e = await uretimEmriOzeti(db, uretimEmriId);
   if (e === null) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
@@ -880,6 +905,7 @@ export async function genelIstekAc(db: Db, k: Kullanici, g: IstekAcGovdesi): Pro
     kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
   }
   const uretimEmriId = g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId);
+  await emriStoktanOnceKilitle(db, uretimEmriId);
   if (uretimEmriId !== null) await istenebilirEmir(db, uretimEmriId);
   // Soru 96 a: istasyondan istenen istek depo stoğuna bakmaz, açık açılır; o istasyonun yetkilisi karşılar. Kaynak istasyon kapsam dışı olabilir.
   const kaynakIstasyonId = g.kaynakIstasyonId === undefined || g.kaynakIstasyonId === null ? null : Number(g.kaynakIstasyonId);

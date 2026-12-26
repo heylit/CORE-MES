@@ -5,7 +5,7 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { EmirMalzemeHazirlaCevabi, EmirMalzemeHazirlaGovdesi, MalzemeIstegiDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
-import { acikEmirKimlikleri, bolunmeAileleri, emirlerinAdimIstasyonlari, emirlerinMalzemeIhtiyaci, hataliKolTekrarlari, type AcikEmirKimligi } from '../../uretim-emirleri/disari.ts';
+import { acikEmirKimlikleri, bolunmeAileleri, emriStoktanOnceKilitle, emirlerinAdimIstasyonlari, emirlerinMalzemeIhtiyaci, hataliKolTekrarlari, type AcikEmirKimligi } from '../../uretim-emirleri/disari.ts';
 import { ADIMA_VERILEN_TURLER, adimaVerilen, binde, bindenMetin, bolunenVerilenler, emreVerilen, ilkAdimaGiren, ilkHmAdimi, istegeKalan, istegiAdiminMi, istekAcilisDurumu, malzemeAdimlari, malzemeEngeli, type EmirIsiGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { belgeNo } from './ortak.ts';
@@ -138,6 +138,7 @@ export async function emirMalzemesiHazirla(db: Db, k: Kullanici, emirId: number,
   if (!islemVarMi(k, 'stok.istek')) throw yetkiYok();
   // Eksik, açık isteklerden hesaplanır; iki ayrı basış aynı anda okursa ikisi de aynı eksiği açar. Emir başına sıraya girer.
   await islemKilidiAl(db, 'stok.emir-malzeme-hazirla', emirId);
+  await emriStoktanOnceKilitle(db, emirId);
   const [e] = await acikEmirKimlikleri(db, emirId);
   if (e === undefined) throw gecersiz('Emir açık değil; malzeme hazırlanmaz.');
   const a = g.opNo === undefined ? (await ilkAdimlar(db, [e]))[0] : (await emirMalzemeAdimlari(db, [e])).find((x) => x.girdi.opNo === g.opNo);

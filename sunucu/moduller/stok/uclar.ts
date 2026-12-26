@@ -433,7 +433,7 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/malzeme-istekleri', yetki: OKUMA, sorgu: malzemeIstekleriSorgusu, cevap: malzemeIstekleriCevabi, isle: ({ db, kullanici, sorgu }) => s.malzemeIstekleriListesi(db, kullanici, sorgu) }),
   uc({ yontem: 'GET', yol: '/stok/malzeme-istekleri/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: malzemeIstegiCevabi, isle: ({ db, kullanici, parametre }) => s.malzemeIstegiGor(db, kullanici, parametre.id) }),
   // 4638 D3: depo emir satırından "Malzeme hazırla" (istek aç + hazırla tek işlemde); stok.istek servis içinde ayrıca denetlenir.
-  uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/uretim-emirleri/:id/malzeme-hazirla', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: emirMalzemeHazirlaGovdesi, cevap: emirMalzemeHazirlaCevabi,
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/uretim-emirleri/:id/malzeme-hazirla', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: emirMalzemeHazirlaGovdesi, cevap: emirMalzemeHazirlaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => emirMalzemesiHazirla(db, kullanici, parametre.id, govde) }),
   uc({ yontem: 'POST', yol: '/stok/malzeme-istekleri/:id/hazirla', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: surumGovdesi, cevap: malzemeIstegiCevabi, isle: ({ db, kullanici, parametre, govde }) => s.malzemeIstegiGecir(db, kullanici, parametre.id, 'hazirla', govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/malzeme-istekleri/:id/teslim-et', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: istekTeslimGovdesi, cevap: malzemeIstegiCevabi, isle: ({ db, kullanici, parametre, govde }) => s.istekTeslimEt(db, kullanici, parametre.id, govde) }),
@@ -461,7 +461,7 @@ export const uclar = [
   // adım ve malzemeyle tekildir, yinelenen çağrı ikinci istek açmaz.
   uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/uretim-hazirligi', yetki: 'terminal.uret', govde: uretimHazirligiGovdesi, cevap: uretimHazirligiCevabi, isle: ({ db, kullanici, govde }) => s.uretimHazirligi(db, kullanici, govde) }),
   uc({ yontem: 'GET', yol: '/stok/istek-malzemeleri', yetki: 'stok.istek', sorgu: istekMalzemeSorgusu, cevap: istekMalzemeleriCevabi, isle: ({ db, sorgu }) => s.istekMalzemeleri(db, sorgu.ara) }),
-  uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/malzeme-istekleri/ac', yetki: 'stok.istek', govde: istekAcGovdesi, cevap: malzemeIstegiCevabi, isle: ({ db, kullanici, govde }) => s.genelIstekAc(db, kullanici, govde) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/malzeme-istekleri/ac', yetki: 'stok.istek', govde: istekAcGovdesi, cevap: malzemeIstegiCevabi, isle: ({ db, kullanici, govde }) => s.genelIstekAc(db, kullanici, govde) }),
   // 4570: teslimsiz üretim etiketi kaydı; basmak Etiket Merkezi'nin ucundandır (etiket-merkezi.bas). Kayıt açmak teslim göndermenin işlemidir.
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/uretim-etiketleri', yetki: 'stok.istek', govde: uretimEtiketiGovdesi, cevap: uretimEtiketiCevabi, isle: ({ db, kullanici, govde }) => s.uretimEtiketiBas(db, kullanici, govde) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/teslimler/gonder', yetki: 'stok.istek', govde: teslimGonderGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, govde }) => s.teslimGonder(db, kullanici, govde) }),
