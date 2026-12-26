@@ -401,7 +401,7 @@ export function VardiyaPenceresi({ ozet, vardiyaEtiketi, kapat, devret }: {
   const kotu = ozet.scrap + (ozet.hatali ?? 0);
   const yerelKalite = ozet.hatali !== null && ozet.good + kotu ? ozet.good / (ozet.good + kotu) : null;
   const kalite = ozet.sunucu === undefined ? yerelKalite : ozet.sunucu.kalite;
-  const kotuYazi = ozet.sunucu !== undefined ? `${ozet.sunucu.kayip ?? '—'} hurda ve red${ozet.hatali === undefined ? '' : ` · ${ozet.hatali ?? '—'} hatalı ayrıldı`}`
+  const kotuYazi = ozet.sunucu !== undefined ? `${ozet.sunucu.kayip ?? '—'} hurda ve red${ozet.sunucu.kararBekleyen ? ` · ${ozet.sunucu.kararBekleyen} karar bekliyor` : ''}`
     : ozet.hatali === undefined ? `${ozet.scrap} hurda` : `${ozet.hatali ?? '—'} hatalı${ozet.scrap ? ` · ${ozet.scrap} hurda` : ''}`;
   const yuzde = ozet.goal > 0 ? Math.min(100, Math.round(ozet.good / ozet.goal * 100)) : null;
   const olcum = ozet.mOk + ozet.mNok;

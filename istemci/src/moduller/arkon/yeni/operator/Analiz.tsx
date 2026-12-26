@@ -20,7 +20,7 @@ export function VardiyaTanimsiz() {
 }
 
 // Sunucunun sayısı hurda ile kalite reddinin toplamıdır; karar bekleyen parça içinde değildir, o yüzden "hatalı" denmez.
-const kayipMetni = (c: VardiyaHesabi, sunucu: TerminalOeeCevabi | null): string => (sunucu === null ? `${c.scrap} hurda` : `${sayi(sunucu.hurda)} hurda ve red`);
+const kayipMetni = (c: VardiyaHesabi, sunucu: TerminalOeeCevabi | null): string => (sunucu === null ? `${c.scrap} hurda` : `${sayi(sunucu.hurda)} hurda ve red${sunucu.kararBekleyen ? ` · ${sayi(sunucu.kararBekleyen)} karar bekliyor` : ''}`);
 
 export function OeeHalkasi({ c, sunucu }: { c: VardiyaHesabi; sunucu: TerminalOeeCevabi | null }) {
   const parcalar = [

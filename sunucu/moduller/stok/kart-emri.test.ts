@@ -13,7 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 
 // 4704: okutma cevabı kartın emrini, adımlarını ve okutanın yapacağı adımı taşır; yalnız emrin bir adımı okutanın istasyonundaysa.
 // Veriler uydurmadır (ORN-).
@@ -187,6 +187,20 @@ describe('stok: okutulan kartın emri (gerçek PostgreSQL)', { timeout: 240_000 
     assert.equal((await sayilar())[3], 3);
     await say(3);
     assert.equal((await sayilar())[3], 0);
+  });
+
+  test('5253: adedi dolmadan bitirilen adımda kalan sıfırdır', async () => {
+    const k = await kurulum('40');
+    const e = await emir(k);
+    const r = await kartAc(e, k.lotNo);
+    await al(await gonder(k, r.id, '10', { istasyonId: k.a.id }));
+    const uretici = await kisi('yonetici');
+    const oku = async () => { const a = (await kartEmri('operator', `RP:${String(r.id)}`))!.adimlar[0]!; return [a.durum === 'tamam', a.hedef, a.biten, a.kalan]; };
+    await o().vt.tx((db) => emirBaslat(db, uretici, e, undefined, undefined, undefined, { refakatPartisiId: r.id, gerekce: null }));
+    await o().vt.tx((db) => emirSayim(db, uretici, e, sayimGovdesi.parse({ tur: 'saglam', adet: 6, refakatPartisiId: r.id }), { ilkParca: 'gerekmez' }));
+    assert.deepEqual(await oku(), [false, 10, 6, 4]);
+    await o().vt.tx((db) => emirBitir(db, uretici, e, undefined));
+    assert.deepEqual(await oku(), [true, 10, 6, 0]);
   });
 
   test('aynı anda açılabilen iki adım aynı istasyondaysa ikisi de gelir', async () => {

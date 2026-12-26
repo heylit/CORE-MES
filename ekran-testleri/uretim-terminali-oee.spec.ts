@@ -4,7 +4,7 @@ import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 // 5251: terminaldeki OEE parçaları asıl sunucudan okunur; örnek paket tarayıcıda uydurulur (ORN- sentetik).
 test.use({ hesap: 'ornek.operator1' });
 
-const OLCU = { planliDk: 450, calismaDk: 390, kullanilabilirlik: 0.8667, performans: 0.923, kalite: 0.8889, oee: 0.7111, saglam: 80, hurda: 10, vardiyasiz: false };
+const OLCU = { planliDk: 450, calismaDk: 390, kullanilabilirlik: 0.8667, performans: 0.923, kalite: 0.8889, oee: 0.7111, saglam: 80, hurda: 10, kararBekleyen: 0, vardiyasiz: false };
 const DEGERLER = ['71%', '87%', '92%', '89%'];
 const okunan = (page: Page) => page.evaluate(() => [document.querySelector('.tc-ay1-oee-deger')?.textContent, ...[...document.querySelectorAll('.tc-ay1-oee-liste li b')].map((b) => b.textContent)]);
 async function hesaptan(page: Page, ad: string): Promise<void> {

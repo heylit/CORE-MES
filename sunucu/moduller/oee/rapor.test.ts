@@ -70,7 +70,7 @@ describe('rapor (gerçek PostgreSQL)', () => {
      VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz, $5)`, [e.emir, e.is, istasyonId, makineId, yonetici.id, bas, bit]);
   let nedenId = 0;
   let smartesKimligi = 0;
-  const sayim = (e: { emir: number; is: number }, istasyonId: number, tur: 'saglam' | 'hurda' | 'red', adet: number, zaman: string, kaynak: 'terminal' | 'smartes' | 'elle' | 'gecmis' = 'terminal') => o().sahip.sorgu(
+  const sayim = (e: { emir: number; is: number }, istasyonId: number, tur: 'saglam' | 'hurda' | 'red' | 'karar_bekliyor', adet: number, zaman: string, kaynak: 'terminal' | 'smartes' | 'elle' | 'gecmis' = 'terminal') => o().sahip.sorgu(
     `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, zaman, is_emri_id, kaynak, kaynak_kimligi)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz, $9, $10, $11)`,
     [e.emir, yonetici.id, istasyonId, tur, adet, tur === 'hurda' ? nedenId : null, tur === 'red', zaman, e.is, kaynak, kaynak === 'smartes' ? (smartesKimligi += 1) : null]);
@@ -246,10 +246,11 @@ describe('rapor (gerçek PostgreSQL)', () => {
     await kullanim(e, ist, mk, an2('09:00'), an2('15:30'));
     await sayim(e, ist, 'saglam', 80, an2('11:00'));
     await sayim(e, ist, 'red', 10, an2('14:00'));
+    await sayim(e, ist, 'karar_bekliyor', 2, an2('14:10'));
     const c = await terminal('03-02', ['08:00', '16:00'], kod);
     const sayfa = (await tx((db) => oee(db, yonetici, { baslangic: '2020-03-02', bitis: '2020-03-02' }))).istasyonlar.find((i) => i.kod === kod)!;
     assert.deepEqual(dort(c), dort(sayfa));
-    assert.deepEqual([c.planliDk, c.calismaDk, c.saglam, c.hurda, c.vardiyasiz], [450, 360, 80, 10, false]);
+    assert.deepEqual([c.planliDk, c.calismaDk, c.saglam, c.hurda, c.kararBekleyen, c.vardiyasiz], [450, 360, 80, 10, 2, false]);
     assert.deepEqual([c.kullanilabilirlik, c.kalite], [0.8, 0.8889]);
     // Vardiya bitiminden sonra açılan özet: bitiş anındaki sayım girer, sonraki girmez.
     await sayim(e, ist, 'saglam', 1, an2('16:00'));
@@ -295,7 +296,7 @@ describe('rapor (gerçek PostgreSQL)', () => {
     assert.equal((await iste(yabanci.cerez, suren)).statusCode, 403);
     const c = await iste(operator.cerez, suren);
     assert.equal(c.statusCode, 200, c.body);
-    assert.deepEqual(Object.keys(c.json() as object).sort(), ['calismaDk', 'hurda', 'kalite', 'kullanilabilirlik', 'oee', 'performans', 'planliDk', 'saglam', 'vardiyasiz']);
+    assert.deepEqual(Object.keys(c.json() as object).sort(), ['calismaDk', 'hurda', 'kalite', 'kararBekleyen', 'kullanilabilirlik', 'oee', 'performans', 'planliDk', 'saglam', 'vardiyasiz']);
     await yaz(`/kisi-is-merkezleri/${operator.kisi.id}/belirle`, { isMerkeziIdleri: [ids.merkezB] });
     assert.equal((await iste(operator.cerez, suren)).statusCode, 200);
     assert.equal((await iste(operator.cerez, url('RPR-IA', saat(-1), saat(7)))).statusCode, 404);

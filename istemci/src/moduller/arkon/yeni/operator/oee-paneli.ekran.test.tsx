@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { TerminalOeeCevabi } from '#paylasilan/sozlesme/rapor.ts';
 import type { PlannedDown } from '../cekirdek/tipler.ts';
 import { arkonAc, OPERATOR, sunucuKur, type Deneme } from '../test-ortak.tsx';
 import { Analiz } from './Analiz.tsx';
 import { analizIstegi } from './hesap-istekleri.ts';
+import { useTerminalOeesi } from './kancalar.ts';
 import { sunucuOraniniYaz, vardiyaHesabi } from './kurallar.ts';
 import { vardiyaOzetiAcilabilirMi, vardiyaOzetiniAc } from './vardiya-ozeti-istegi.ts';
 
@@ -15,7 +16,7 @@ afterEach(() => { Reflect.deleteProperty(window, 'innerWidth'); cleanup(); vi.un
 
 const ARA = { timeout: 10000 };
 const OLCU: TerminalOeeCevabi = {
-  planliDk: 450, calismaDk: 390, kullanilabilirlik: 0.8667, performans: 0.923, kalite: 0.8889, oee: 0.7111, saglam: 80, hurda: 10, vardiyasiz: false,
+  planliDk: 450, calismaDk: 390, kullanilabilirlik: 0.8667, performans: 0.923, kalite: 0.8889, oee: 0.7111, saglam: 80, hurda: 10, kararBekleyen: 0, vardiyasiz: false,
 };
 type Cevap = TerminalOeeCevabi | null | Promise<TerminalOeeCevabi>;
 let no = 0;
@@ -106,6 +107,36 @@ describe('5251 terminalde OEE', () => {
     birak({ ...OLCU, saglam: 5 });
     await bekle(200);
     expect(document.querySelector('.tc-ay1-olcut b')!.textContent).toBe('81iyi');
+  }, 40000);
+
+  it('istasyon ya da vardiya değişince eski sayı kalmaz; okunduktan sonra okuma düşerse sayı silinir', async () => {
+    let cevap: () => Promise<Response> = () => Promise.resolve(new Response(JSON.stringify(OLCU), { headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', () => cevap());
+    const A = { s: 0, e: 3600e3 }, B = { s: 3600e3, e: 7200e3 };
+    const { result, rerender } = renderHook((p: { ist: string; v: { s: number; e: number }; n: number }) => useTerminalOeesi(p.ist, p.v, true, p.n), { initialProps: { ist: 'OP-X', v: A, n: 0 } });
+    await waitFor(() => { expect(result.current?.saglam).toBe(80); });
+    const okunan = cevap;
+    cevap = () => new Promise<Response>(() => undefined);
+    rerender({ ist: 'OP-Y', v: A, n: 0 });
+    expect(result.current).toBeNull();
+    rerender({ ist: 'OP-X', v: B, n: 0 });
+    expect(result.current).toBeNull();
+    cevap = okunan;
+    rerender({ ist: 'OP-X', v: B, n: 1 });
+    await waitFor(() => { expect(result.current?.saglam).toBe(80); });
+    cevap = () => Promise.resolve(new Response('{}', { status: 500 }));
+    rerender({ ist: 'OP-X', v: B, n: 2 });
+    await waitFor(() => { expect(result.current).toBeNull(); });
+  });
+
+  it('karar bekleyen hatalı orana girmez, özette ve panelde yanında yazılır', async () => {
+    await ac(() => ({ ...OLCU, hurda: 3, kararBekleyen: 2 }));
+    await analiziAc();
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-olcut')!.textContent).toMatch(/3 hurda ve red · 2 karar bekliyor$/); }, ARA);
+    act(() => { vardiyaOzetiniAc(); });
+    const pencere = await screen.findByRole('dialog', undefined, ARA);
+    await waitFor(() => { expect(pencere.textContent).toMatch(/Kalite89%3 hurda ve red · 2 karar bekliyor/); }, ARA);
+    expect(pencere.textContent).not.toMatch(/ayrıldı/);
   }, 40000);
 
   it('vardiya özeti panel açılmadan da sunucunun oranını yazar', async () => {
