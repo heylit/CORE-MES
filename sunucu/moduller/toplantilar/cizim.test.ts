@@ -98,12 +98,12 @@ describe('toplantı çizimleri (4129-2, gerçek PostgreSQL)', () => {
     await tamam(yazar.cerez, 'POST', yol, { ...resim, gundemSira: 1 });
     const l = await tamam<ToplantiCizimleriCevabi>(yazar.cerez, 'POST', yol, { ...model, gundemSira: null });
     assert.deepEqual(l.cizimler.map((c) => [c.gundemSira, c.ad, c.dosyaTuru, c.ekleyen.id]), [[null, 'ORN-PRC-1042 Model', 'step', yazar.id], [1, 'ORN-PRC-1042 Flanş', 'pdf', yazar.id]]);
-    assert.deepEqual(l.izinler, { ekle: true });
+    assert.deepEqual(l.izinler, { ekle: true, kopyaYaz: false });
 
     const okuyan = await tamam<ToplantiCizimleriCevabi>(okuyanKatilimci.cerez, 'GET', yol);
     assert.equal(okuyan.durum, 'tamam');
     assert.equal(okuyan.cizimler.length, 2);
-    assert.deepEqual(okuyan.izinler, { ekle: false });
+    assert.deepEqual(okuyan.izinler, { ekle: false, kopyaYaz: false });
     assert.equal((await istek(cizimsizKatilimci.cerez, 'GET', yol)).durum, 403);
     // Toplantı işlemi çizimi açmaz: toplantı yazarı da Çizim Merkezi okuma işlemi ister.
     assert.equal((await istek(cizimsizYazar.cerez, 'GET', `/toplantilar/${String((await toplanti(cizimsizYazar)).id)}/cizimler`)).durum, 403);
