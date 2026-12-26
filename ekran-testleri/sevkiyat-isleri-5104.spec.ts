@@ -11,17 +11,17 @@ const satir = (n: number, ek: Partial<SevkiyatIsi> = {}): SevkiyatIsi => ({
   firmaId: 9, firmaAd: UZUN, noktaId: 3, tasima: 'biz', elleTuru: null, aciklama: null, is: { id: n, tarih: '2026-12-01', durum: 'planlandi', tetiklendi: null }, depo: null, erken: null,
   sonYazan: { zaman: '2026-12-01T08:00:00+03:00', kisiAd: 'ORN Planlama Görevlisi', yer: 'tum-isler' }, bagliAnahtar: null, aractaKaldi: false, olcu: 'Ø40 x 210', belgeNo: null,
   yer: { noktaId: 3, ad: UZUN, adres: 'ORN Organize Sanayi Bölgesi 12. Cadde No: 34' }, kilogram: '248.00', palet: 1, paletOrtak: false, saat: { enErken: '10:00', enGec: '12:00' },
-  arac: { id: 1, ad: 'ORN Kamyonet', plaka: null, sira: 1, onayli: false }, yapilamadi: null, ...ek,
+  arac: { id: 1, ad: 'ORN Kamyonet', plaka: null, sira: 1, onayli: false, sofor: null, yolaCikis: null }, yapilamadi: null, ...ek,
 });
 const HAZIR = { asama: 'hazir', durum: 'hazir', kalemId: null, is: null, arac: null, tasima: null, saat: null, kilogram: null, palet: null, sonYazan: null } as const;
 const cevap: SevkiyatIsleriCevabi = { satirlar: [
   satir(1, { ...HAZIR, anahtar: 'siparis:1', kaynak: 'siparis', emirNo: null, uretimEmriId: null, adet: '412.5' }),
   satir(2, { ...HAZIR, anahtar: 'siparis:2', kaynak: 'siparis', emirNo: null, uretimEmriId: null, adet: '1030' }),
   satir(3, { ...HAZIR, anahtar: 'siparis:3', kaynak: 'siparis', emirNo: null, uretimEmriId: null, adet: '12345.75', birim: 'kg' }),
-  satir(4, { adet: '1234567', arac: { id: 2, ad: 'ORN Uzun Adlı Kamyonet 06', plaka: null, sira: 12, onayli: false } }),
+  satir(4, { adet: '1234567', arac: { id: 2, ad: 'ORN Uzun Adlı Kamyonet 06', plaka: null, sira: 12, onayli: false, sofor: null, yolaCikis: null } }),
   // 5158: uzun iş emri numarası telefonda kartı taşırmaz.
   satir(5, { emirNo: 'ORN-UE-2026-000123/12-PARTI-UZUN-NUMARA', kaynak: 'fason', opNo: 40, adim: 'Isıl işlem ve taşlama', asama: 'depoda', durum: 'onayli' }),
-  satir(6, { asama: 'tamamlandi', durum: 'yuklendi', aractaKaldi: true, depo: { kisiAd: 'ORN Depo Görevlisi', zaman: '2026-12-01T08:20:00+03:00', kabulAdet: null }, arac: null, yapilamadi: { sayi: 1, not: 'ORN kapalıydı' } }),
+  satir(6, { asama: 'tamamlandi', durum: 'yuklendi', aractaKaldi: true, depo: { kisiAd: 'ORN Depo Görevlisi', zaman: '2026-12-01T08:20:00+03:00', kabulAdet: null }, arac: null, yapilamadi: { sayi: 1, not: 'ORN kapalıydı', aracAd: 'ORN Kamyonet' } }),
 ] };
 
 test.beforeEach(async ({ page }) => { await page.route('**/api/sevkiyat/isler-tablosu?*', (r) => r.fulfill({ json: cevap })); });

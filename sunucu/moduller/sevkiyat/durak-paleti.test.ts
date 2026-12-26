@@ -11,6 +11,7 @@ import type { HaritaKaynagi } from './servis.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import { izgaraKaynagi } from './test-agi.ts';
+import { soforluOnayla } from './sofor-ortak.test.ts';
 
 let ortam: TestVeritabani;
 let vt: Veritabani;
@@ -68,7 +69,7 @@ test('P7, P8, P10: iki kalemli durağa 2 yazılınca araçta 2 palet olur; üç�
   assert.equal(yazilan[0]!.durakPaleti!.grup, yazilan[1]!.durakPaleti!.grup);
   assert.deepEqual(await yuk(), [2, 0, 2]);
   assert.equal(await surum(), p.surum! + 1, 'plan sürümü artar (P19)');
-  await assert.rejects(tx((db) => servis.onayla(db, T, p.surum!, kaynak)), hata('CAKISMA'));
+  await assert.rejects(tx((db) => soforluOnayla(db, T, p.surum!, kaynak)), hata('CAKISMA'));
   await planla([k1, [b(x), b(y), b(z)]]);
   assert.deepEqual([await yuk(), await haritaliYuk()], [[2, 1, 3], [2, 1, 3]]);
   await yaz(3, x, y, z);
@@ -108,7 +109,7 @@ test('P9, F1, F3, F14: kalemi başka araca, sefere, havuza giden, iptal edilen y
   assert.deepEqual(await yuk(), [0, 2, 2], 'araya fabrikaya dönüş girdi');
   await planla([k1, [b(y), b(x)]]);
   assert.deepEqual(await yuk(), [2, 0, 2], 'yan yana gelince sayı geri gelir');
-  await tx(async (db) => servis.onayla(db, T, (await sorgu.planGetir(db, T))!.surum, kaynak));
+  await tx(async (db) => soforluOnayla(db, T, (await sorgu.planGetir(db, T))!.surum, kaynak));
   await tx((db) => servis.isDurumuDegistir(db, x.id, { durum: 'yapilamadi', tarih: T, not: null }));
   assert.equal((await oku(x))[0]!.durum, 'havuzda');
   const ertesi = `2026-11-${T.slice(8)}`;
@@ -140,7 +141,7 @@ test('P11: eksik, fazla ya da başka duraktan iş, araçsız iş, eski sürüm, 
   assert.deepEqual(await oku(x, y, z, havuzda), once);
   await tx((db) => servis.isIptalEt(db, havuzda.id));
   await assert.rejects(yaz(2, havuzda), hata('BULUNAMADI'));
-  await tx(async (db) => servis.onayla(db, T, (await sorgu.planGetir(db, T))!.surum, kaynak));
+  await tx(async (db) => soforluOnayla(db, T, (await sorgu.planGetir(db, T))!.surum, kaynak));
   await assert.rejects(yaz(2, x, y), hata('GECERSIZ', 'Plan onaylı'));
 });
 
@@ -227,12 +228,12 @@ test('P18: yükü bilinmeyen plan onaylanır ve kurallara uygun kalır; bilinen 
   const haritali = async () => tx((db) => servis.gunPlani(db, T, kaynak));
   await planla([k1, [b(x)]]);
   let p = await haritali();
-  assert.deepEqual([p.onayEngelleri, p.rotalar.find((r) => r.aracId === k1)!.hesap!.kurallaraUygun], [[], true]);
+  assert.deepEqual([p.onayEngelleri, p.rotalar.find((r) => r.aracId === k1)!.hesap!.kurallaraUygun], [['Araç 1: şoför seçilmedi.'], true]);
   await planla([k1, [b(x), b(y)]]);
   p = await haritali();
   assert.match(p.rotalar.find((r) => r.aracId === k1)!.hesap!.uyarilar.join(' '), /en az 1\.200 \/ 1\.000 kg$/);
   p = await planla([k1, [b(x)]]);
-  assert.ok((await tx((db) => servis.onayla(db, T, p.surum!, kaynak))).onaylandi);
+  assert.ok((await tx((db) => soforluOnayla(db, T, p.surum!, kaynak))).onaylandi);
 });
 
 // İlk komut kilidini tutarken ikincisi beklemeye başlar; ilk biter, ikincinin sonucu döner.
@@ -265,9 +266,9 @@ test('eşzamanlı: iki kişi aynı durağa yazarsa ikincisi 409 alır, ilk sayı
 
 test('eşzamanlı: plan onaylanırken gelen palet yazılmaz; palet yazılırken gelen onay eski sürümle geçmez', async () => {
   const [x, y, s] = await ikiKalem(), g = await istek(2, x, y);
-  reddedildi(await yaris((db) => servis.durakPaletiYaz(db, g), () => tx((db) => servis.onayla(db, T, s, kaynak))), 'CAKISMA');
+  reddedildi(await yaris((db) => servis.durakPaletiYaz(db, g), () => tx((db) => soforluOnayla(db, T, s, kaynak))), 'CAKISMA');
   const g2 = await istek(5, x, y), s2 = (await surum())!;
-  reddedildi(await yaris((db) => servis.onayla(db, T, s2, kaynak), () => tx((db) => servis.durakPaletiYaz(db, g2))), 'GECERSIZ');
+  reddedildi(await yaris((db) => soforluOnayla(db, T, s2, kaynak), () => tx((db) => servis.durakPaletiYaz(db, g2))), 'GECERSIZ');
   assert.deepEqual((await oku(x, y)).map((i) => i.durakPaleti?.toplam), [2, 2]);
 });
 

@@ -35,6 +35,8 @@ interface AramaIsi extends CozucuIsi { aramaKilogrami: number; aramaPaleti: numb
 export interface CozucuAraci {
   anahtar: string; ad: string; tur: AracTuru; kapasiteKilogram: number; kapasitePalet: number;
   musaitBaslangic: number; musaitBitis: number;
+  // Elle verilen fabrikadan çıkış; yoksa müsaitlik içinde en iyisi aranır.
+  sabitCikis: number | null;
   oranlar: Partial<MaliyetOranlari>;
 }
 
@@ -343,7 +345,13 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
       bitis: t,
     };
   };
-  const bedel = (r: number, ziyaretDizisi: Ziyaret[]) => degerlendir(aracListesi[r]!, ziyaretDizisi, aracListesi[r]!.musaitBaslangic).bedel;
+  // Hesap yüklemeyle başlar; sabit çıkış fabrikadan ayrılıştır, yükleme ondan öncedir.
+  const basla = (a: CozucuAraci, dizi: Ziyaret[]): number => {
+    if (a.sabitCikis === null) return a.musaitBaslangic;
+    const ilkSefer = dizi.slice(0, dizi.findIndex((v) => v.is < 0) < 0 ? dizi.length : dizi.findIndex((v) => v.is < 0));
+    return a.sabitCikis - (ilkSefer.some((v) => isListesi[v.is]!.tur === 'teslimat') ? YUKLEME_DAKIKA : 0);
+  };
+  const bedel = (r: number, ziyaretDizisi: Ziyaret[]) => degerlendir(aracListesi[r]!, ziyaretDizisi, basla(aracListesi[r]!, ziyaretDizisi)).bedel;
 
   // Bir işi bir rotaya en iyi ekleme: mevcut seferlerin içine ya da yeni sefer olarak sona.
   const enIyiEkleme = (r: number, ziyaretDizisi: Ziyaret[], taban: number, j: number) => {
@@ -541,9 +549,9 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
   const rotalar: FiloRotasi[] = [];
   enIyi.rotalar.forEach((vs, r) => {
     if (!vs.length) return;
-    const a = aracListesi[r]!, ilkDeger = degerlendir(a, vs, a.musaitBaslangic);
-    let cikis = a.musaitBaslangic, sure = ilkDeger.bitis - a.musaitBaslangic;
-    if (ilkDeger.uygun) {
+    const a = aracListesi[r]!, ilk = basla(a, vs), ilkDeger = degerlendir(a, vs, ilk);
+    let cikis = ilk, sure = ilkDeger.bitis - ilk;
+    if (ilkDeger.uygun && a.sabitCikis === null) {
       for (let s = a.musaitBaslangic + 15; s <= a.musaitBitis; s += 15) { const d = degerlendir(a, vs, s); if (!d.uygun) continue; if (d.bitis - s < sure - 0.5) { sure = d.bitis - s; cikis = s; } }
     }
     const { duraklar, seferler, bitis, uyarilar, saatUyarilari, enCok } = ayrintili(a, vs, cikis);
@@ -571,7 +579,7 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
   const atanamayan = [...noktasiz];
   for (const j of kip === 'degerlendir' ? [] : enIyi.atanamayan) {
     const is = isListesi[j]!, adaylar = is.sabitArac ? aracListesi.filter((t) => t.anahtar === is.sabitArac) : aracListesi;
-    const nedenler = adaylar.map((a) => degerlendir(a, ziyaretler[j]!, a.musaitBaslangic).neden);
+    const nedenler = adaylar.map((a) => degerlendir(a, ziyaretler[j]!, basla(a, ziyaretler[j]!)).neden);
     const sigar = adaylar.some((a) => is.aramaKilogrami <= a.kapasiteKilogram && is.aramaPaleti <= a.kapasitePalet);
     const neden = is.sabitArac && !adaylar.length ? 'Sabitlendiği araç pasif ya da yok'
       : !aracListesi.length ? 'Aktif araç yok'
