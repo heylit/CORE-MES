@@ -60,6 +60,20 @@ export async function yetkinlikVer(i: Istemci, tesisler: readonly Tesis[]): Prom
   }
 }
 
+// Kişi tek ekipte olur ve yükü yüzde 100'ü geçmez: önceki ekibinden çıkarılır, istasyon ve makinesindeki payı ekibe yer açacak kadar iner.
+export async function ekibeAl({ i, r }: Kurulum, istasyonId: number, kisiler: readonly Hesap[]): Promise<void> {
+  const ekipId = sayi(await i.yaz(MUDUR, '/ekipler', { kod: r.kod('ekip'), ad: r.kod('ekip'), istasyonId }), 'id');
+  for (const h of kisiler) {
+    const kisiId = sayi(await i.oku(h, '/oturum'), 'kullanici', 'id');
+    const onun = async (yol: string): Promise<unknown[]> => liste(await i.oku(MUDUR, yol), 'kisiler').filter((x) => alan(x, 'kisiId') === kisiId);
+    for (const e of await onun('/ekip-uyeleri')) await i.yaz(MUDUR, `/ekipler/${String(sayi(e, 'ekipId'))}/uyeler/${String(kisiId)}/cikar`, {});
+    for (const [ad, anahtar, yer] of [['istasyon', 'istasyonId', 'istasyonlar'], ['makine', 'makineId', 'makineler']] as const) {
+      for (const x of await onun(`/${ad}-kisileri`)) await i.yaz(MUDUR, `/${yer}/${String(sayi(x, anahtar))}/kisiler/ata`, { kisiId, yuzde: '25' });
+    }
+    await i.yaz(MUDUR, `/ekipler/${String(ekipId)}/uyeler/ata`, { kisiId, yuzde: '50' });
+  }
+}
+
 // Sunucu motoru planlama sayfasının çalışma kaydı olmadan plan kurmaz; varsa üstüne yazılmaz.
 export async function planlamaKaydiAc(i: Istemci, bugun: string): Promise<void> {
   const c = await i.dene(PLANLAMA, '/plan/planlama-kayitlari/yaz', { anahtar: PLANLAMA_KAYDI, bicim: 'json', beklenenSurum: null, deger: bosPlanlamaCalismasi(bugun) });
