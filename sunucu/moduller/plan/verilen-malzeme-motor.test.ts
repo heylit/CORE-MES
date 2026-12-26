@@ -8,7 +8,7 @@ import { motorYukle } from './plan-motoru.ts';
 // 5195 (S2): işe verilmiş malzeme beklenmez ve başka işin malzemesini azaltmaz; yarısı verilen iş yalnız kalanı bekler. Veriler uydurmadır.
 // Eksen: 19.10 00:00 = 0 saat; tezgâhlar her gün 08:00-16:00, adet başına 30 dk. Her iş kendi tezgâhında, parça başına 1 kg ham.
 interface Kalan { kod: string; dugum: string | null; opNo: number; kalan: number }
-interface Is { id: string; adet: number; tezgah: string; oncelik?: number; adimlar?: { kod: string; miktar: number }[][]; durum?: Record<number, string>; alt?: number }
+interface Is { id: string; adet: number; tezgah: string; oncelik?: number; adimlar?: { kod: string; miktar: number }[][]; durum?: Record<number, string>; alt?: number; kol?: { n: number; m: number }; ust?: string }
 interface Girdi { isler: Is[]; stok?: Record<string, number>; siparisler?: unknown[]; terminler?: unknown[]; kalan?: Record<string, Kalan[]>; kapali?: string[]; elleBol?: Record<string, { adet: number; m: string }[]> }
 const HAM = ['H1', 'H2'];
 // 26.10 08:00: siparişin geldiği an.
@@ -38,7 +38,7 @@ function girdi(g: Girdi, kayitliPlan: unknown = null) {
     machines: tezgahlar.map((id) => ({ id, code: id, name: id, stationId: 'I1', status: 'aktif', aktif: true })),
     cal: { shifts: [{ id: '3', name: 'Gunduz', start: '08:00', end: '16:00', breaks: [] }], holidays: [] },
     emirler: {
-      orders: isler.map((x) => ({ id: x.id, no: `E-${x.id}`, itemId: `U${x.id}`, qty: x.adet, start: '2026-10-19', due: '2026-11-30', priority: x.oncelik, status: 'uretimde', kol: null, parentId: null,
+      orders: isler.map((x) => ({ id: x.id, no: `E-${x.id}`, itemId: `U${x.id}`, qty: x.adet, start: '2026-10-19', due: '2026-11-30', priority: x.oncelik, status: 'uretimde', kol: x.kol ?? null, parentId: x.ust ?? null,
         ...(x.alt ? { dugumler: [{ dugum: '0.1', itemId: `Y${x.id}`, carpan: x.alt, birim: x.alt, ust: '0', ustOpNo: 10, adimlar: [] }] } : {}) })),
       opStatus: Object.fromEntries(isler.flatMap((x) => Object.entries(x.durum).map(([yer, d]) => [`${x.id}|root|${yer}`, d]))), opProg: {},
       ...(g.kalan === undefined ? {} : { malzemeKalan: g.kalan }),
@@ -158,6 +158,25 @@ describe('plan motoru: işe verilmiş malzeme (5195)', () => {
     const p = await plan({ ...g, kalan: { A: [kalan(10), kalan(0, 30, 'H1', '0.1')] } });
     assert.equal(basi(p, 'A-Y1.10'), 8);
     assert.ok(basi(p, 'A.10') >= GELIS);
+  });
+
+  test('M7: ara adımdan ayrılan kolun payı üst emrin kalanından düşer; stoktaki malzeme öteki işe kalır', async () => {
+    const adimlar = [[{ kod: 'H1', miktar: 1 }], [], [], []];
+    const kurulan = (n: number | null) => plan({
+      isler: [{ ...A, adet: 6, adimlar }, { id: 'K', adet: 4, tezgah: 'T3', adimlar, ust: 'A', kol: { n: 1, m: 4 } }, { ...B, adet: 4 }],
+      stok: { H1: 4 }, siparisler: [siparis('H1', 100, '2026-10-26')], ...(n == null ? {} : { kalan: { A: [kalan(n)] } }),
+    });
+    const ister = (p: Sonuc) => ['A', 'K'].map((id) => Math.round((p.mal[id] ?? []).reduce((t, x) => t + x.need, 0) * 1000) / 1000);
+    assert.deepEqual(ister(await kurulan(null)), [6, 4]);
+    assert.deepEqual(ister(await kurulan(5)), [3, 2]);
+    const hepsi = await kurulan(0);
+    assert.deepEqual(ister(hepsi), [0, 0]);
+    assert.equal(basi(hepsi, 'B.10'), 8);
+    assert.equal(hepsi.mal.B![0]!.eksik, 0);
+    // Aynı malzeme kolun kendi adımında da var: kola verilen, üst emrin çektiği ilk adımın payını kapatmaz.
+    const iki = [[{ kod: 'H1', miktar: 1 }], [{ kod: 'H1', miktar: 1 }], [], []];
+    const p = await plan({ isler: [{ ...A, adet: 6, adimlar: iki }, { id: 'K', adet: 4, tezgah: 'T3', adimlar: iki, ust: 'A', kol: { n: 1, m: 4 } }], kalan: { K: [kalan(0, 20)] } });
+    assert.deepEqual(ister(p), [12, 4]);
   });
 
   test('işin malzeme bedeli verilen düşülmeden hesaplanır', () => {
