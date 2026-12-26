@@ -1,5 +1,7 @@
 // Sipariş formunun alttaki özeti ve basım kâğıdı için tutar ön hesabı. Kesin tutar sunucudadır; burada formdaki değerlerden
-// ondalık kayması olmadan (tam sayıyla) hesaplanır. Girdi formdaki metindir ("1.234,5" ya da "1234.5"); okunamayan değer hesaba girmez.
+// ondalık kayması olmadan (tam sayıyla) hesaplanır. Yuvarlama sunucununkiyle aynıdır (sipariş SECIM, teklif SURUM_TUTARI): satır tutarı
+// kuruşa yuvarlanır, toplam yuvarlanmış satırların toplamıdır, KDV toplamdan hesaplanır; yoksa kâğıttaki satırlar toplamı tutmaz.
+// Girdi formdaki metindir ("1.234,5" ya da "1234.5"); okunamayan değer hesaba girmez.
 import { belirsizSayi, sayiGirdisi } from './gorunum.ts';
 
 const OLCEK = 6;
@@ -18,14 +20,19 @@ function olcekli(metin: string): bigint | null {
   return isaret === '-' ? -deger : deger;
 }
 
-// 10^6 ölçekli tam sayıyı iki haneye yuvarlanmış "1234.50" metnine çevirir (sunucunun ondalık metniyle aynı biçim).
-function metne(deger: bigint): string {
-  const isaret = deger < 0n ? '-' : '';
-  const mutlak = deger < 0n ? -deger : deger;
-  const kurus = (mutlak + 5000n) / 10000n;
-  const tam = kurus / 100n;
-  const kesir = (kurus % 100n).toString().padStart(2, '0');
-  return `${isaret}${tam.toString()}.${kesir}`;
+// Yarım sıfırdan uzağa yuvarlayarak böler (PostgreSQL round ile aynı).
+function bol(deger: bigint, bolen: bigint): bigint {
+  const mutlak = (deger < 0n ? -deger : deger) * 2n + bolen;
+  const sonuc = mutlak / (2n * bolen);
+  return deger < 0n ? -sonuc : sonuc;
+}
+// Ölçekli miktar x fiyat, kuruş.
+const satirKurusu = (miktar: bigint, fiyat: bigint): bigint => bol(miktar * fiyat, (BOLEN * BOLEN) / 100n);
+const kdvKurusu = (toplam: bigint, oran: bigint): bigint => bol(toplam * oran, 100n * BOLEN);
+// Sunucunun ondalık metniyle aynı biçim: "1234.50".
+function metne(kurus: bigint): string {
+  const mutlak = kurus < 0n ? -kurus : kurus;
+  return `${kurus < 0n ? '-' : ''}${String(mutlak / 100n)}.${String(mutlak % 100n).padStart(2, '0')}`;
 }
 
 export interface OzetKalemi { miktar: string; birimFiyat: string }
@@ -41,7 +48,7 @@ export interface SiparisOzeti {
 export function kalemTutari(k: OzetKalemi): string | null {
   const m = olcekli(k.miktar);
   const f = olcekli(k.birimFiyat);
-  return m === null || f === null ? null : metne((m * f) / BOLEN);
+  return m === null || f === null ? null : metne(satirKurusu(m, f));
 }
 
 // Fiyatlı kalem yoksa tutarlar null: sıfır uydurulmaz.
@@ -52,19 +59,41 @@ export function siparisOzeti(kalemler: readonly OzetKalemi[], kdvOrani: string):
     const m = olcekli(k.miktar);
     const f = olcekli(k.birimFiyat);
     if (m === null || f === null) continue;
-    ara += (m * f) / BOLEN;
+    ara += satirKurusu(m, f);
     fiyatli += 1;
   }
   const kalemSayisi = kalemler.length;
   if (fiyatli === 0) return { kalemSayisi, fiyatsiz: kalemSayisi, araToplam: null, kdvTutari: null, genelToplam: null };
   const oran = olcekli(kdvOrani);
-  const kdv = oran === null ? null : (ara * oran) / (100n * BOLEN);
+  const kdv = oran === null ? null : kdvKurusu(ara, oran);
   return {
     kalemSayisi,
     fiyatsiz: kalemSayisi - fiyatli,
     araToplam: metne(ara),
     kdvTutari: kdv === null ? null : metne(kdv),
     genelToplam: kdv === null ? null : metne(ara + kdv),
+  };
+}
+
+// Teklif formunun tutarları; iskonto birim fiyattan düşer ve iskontolu fiyat dört ondalığa yuvarlanır (verilen teklifin tutarıyla aynı).
+// Fiyatsız ya da okunamayan kalem varken tutar yoktur; boş iskonto sıfırdır.
+export interface TeklifOzeti { toplam: string | null; iskontolu: string | null; kdvDahil: string | null }
+export function teklifOzeti(kalemler: readonly OzetKalemi[], iskontoOrani: string, kdvOrani: string): TeklifOzeti {
+  const iskonto = iskontoOrani.trim() === '' ? 0n : olcekli(iskontoOrani);
+  let toplam = 0n;
+  let net = 0n;
+  for (const k of kalemler) {
+    const m = olcekli(k.miktar);
+    const f = olcekli(k.birimFiyat);
+    if (m === null || f === null) return { toplam: null, iskontolu: null, kdvDahil: null };
+    toplam += satirKurusu(m, f);
+    if (iskonto !== null) net += satirKurusu(m, bol(f * (100n * BOLEN - iskonto), 10000n * BOLEN) * 100n);
+  }
+  const kdv = olcekli(kdvOrani);
+  return {
+    toplam: metne(toplam),
+    iskontolu: iskonto === null ? null : metne(net),
+    kdvDahil: iskonto === null || kdv === null ? null : metne(net + kdvKurusu(net, kdv)),
   };
 }
 

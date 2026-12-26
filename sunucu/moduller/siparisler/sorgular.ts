@@ -1300,14 +1300,14 @@ export interface AtolyeTaslagiSatiri {
 }
 
 // Atölyedeki satış taslakları: yer tutan ve onay bekleyenler, sonra son 30 günde süresi dolanlar. Yerine yenisi gelen (kalktı) gösterilmez.
-// Tutar sürümün iskonto sonrası toplamıdır (fiyat tablosu ve satır miktarı); fiyatı eksik satır varsa null.
+// Tutar sürümün iskonto sonrası toplamıdır (SURUM_TUTARI); fiyatı eksik satır varsa null.
 export function atolyeTaslaklari(db: Db): Promise<AtolyeTaslagiSatiri[]> {
   return db.sorgu<AtolyeTaslagiSatiri>(
     `SELECT t.id, t.teklif_id, k.no AS teklif_no, k.firma_id, k.para_birimi, ${GORUNUM} AS gorunum,
             (SELECT coalesce(jsonb_agg(jsonb_build_object('tanim', e->'tanim', 'adet', e->'adet') ORDER BY (e->>'sira')::int), '[]'::jsonb)
                FROM jsonb_array_elements(t.kalemler) e) AS kalemler,
             t.termin, t.gecerlilik, t.kar_orani,
-            (SELECT CASE WHEN count(f.satir_id) = count(*) THEN round(sum(f.birim_fiyat * s.miktar) * (1 - v.iskonto_orani / 100), 2)::text END
+            (SELECT CASE WHEN count(f.satir_id) = count(*) THEN ${SURUM_TUTARI}::text END
                FROM siparisler_teklif_satiri s LEFT JOIN siparisler_teklif_fiyati f ON f.satir_id = s.id AND f.surum_id = v.id
               WHERE s.teklif_id = t.teklif_id AND s.kalem_kumesi = v.kalem_kumesi) AS tutar,
             t.olusturan_id, ${zamanMetni('t.olusturma')} AS olusturma
@@ -1567,6 +1567,7 @@ export function logoSiparisTeklifSiralari(db: Db, siparisIdler: readonly number[
 }
 
 // 3360-2 a: Logo'ya elle bağlanacak belgenin en yeni sırası (teklifte son sürüm, siparişte siparişin sırası). Sıra yoksa null.
+// Tutar belgenin kendi tutarıdır (SURUM_TUTARI, SECIM); başka yuvarlama Logo kaydına haksız "Tutar farklı" dedirtirdi.
 export interface LogoBaglamaSirasi {
   id: number; durum: 'bekliyor' | 'gonderildi' | 'hata' | 'gonderilmeyecek'; logo_kayit_no: string | null; no: string; surum_no: number | null; firma_id: number | null; tarih: string;
   para_birimi: string; kdv_haric: string; kdv_dahil: string | null; logodan_alindi: boolean;
@@ -1575,20 +1576,18 @@ export function logoBaglamaSirasi(db: Db, tur: 'teklif' | 'siparis', belgeId: nu
   return db.tek<LogoBaglamaSirasi>(
     tur === 'teklif'
       ? `SELECT g.id, g.durum, g.logo_kayit_no, t.no, g.surum_no, t.firma_id, g.logodan_alindi, (v.olusturma AT TIME ZONE 'Europe/Istanbul')::date::text AS tarih, t.para_birimi,
-                round(coalesce((SELECT sum(r.miktar * f.birim_fiyat) FROM siparisler_teklif_satiri r
-                  JOIN siparisler_teklif_fiyati f ON f.surum_id = v.id AND f.satir_id = r.id WHERE r.teklif_id = t.id), 0) * (1 - v.iskonto_orani / 100), 2)::text AS kdv_haric,
-                round(round(coalesce((SELECT sum(r.miktar * f.birim_fiyat) FROM siparisler_teklif_satiri r
-                  JOIN siparisler_teklif_fiyati f ON f.surum_id = v.id AND f.satir_id = r.id WHERE r.teklif_id = t.id), 0) * (1 - v.iskonto_orani / 100), 2)
-                  * (1 + v.kdv_orani / 100), 2)::text AS kdv_dahil
+                x.toplam::text AS kdv_haric, (x.toplam + round(x.toplam * v.kdv_orani / 100, 2))::text AS kdv_dahil
            FROM siparisler_logo_gonderim g
            JOIN siparisler_teklif t ON t.id = g.teklif_id
            JOIN siparisler_teklif_surumu v ON v.teklif_id = g.teklif_id AND v.surum_no = g.surum_no
+           CROSS JOIN LATERAL (SELECT coalesce(${SURUM_TUTARI}, 0)::numeric(20,2) AS toplam) x
           WHERE g.tur = 'teklif' AND g.teklif_id = $1 ORDER BY g.surum_no DESC, g.id DESC LIMIT 1`
       : `SELECT g.id, g.durum, g.logo_kayit_no, s.no, g.surum_no, s.firma_id, g.logodan_alindi, s.siparis_tarihi::text AS tarih, s.para_birimi,
-                round(x.toplam, 2)::text AS kdv_haric, round(x.toplam * (1 + s.kdv_orani / 100), 2)::text AS kdv_dahil
+                x.toplam::text AS kdv_haric, (x.toplam + round(x.toplam * s.kdv_orani / 100, 2))::text AS kdv_dahil
            FROM siparisler_logo_gonderim g
            JOIN siparisler_siparis s ON s.id = g.siparis_id
-           CROSS JOIN LATERAL (SELECT coalesce(sum(r.miktar * r.birim_fiyat), 0) AS toplam FROM siparisler_siparis_satiri r WHERE r.siparis_id = s.id) x
+           CROSS JOIN LATERAL (SELECT coalesce(sum(round(r.miktar * r.birim_fiyat, 2)), 0)::numeric(20,2) AS toplam
+                                 FROM siparisler_siparis_satiri r WHERE r.siparis_id = s.id) x
           WHERE g.tur = 'siparis' AND g.siparis_id = $1 ORDER BY g.id DESC LIMIT 1`,
     [belgeId],
   );
