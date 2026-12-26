@@ -7,7 +7,8 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uclariKaydet } from '#cekirdek/uc.ts';
 import { hataYonetiminiKur, uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { PerformansAyrintisi, PerformansCevabi } from '#paylasilan/sozlesme/performans.ts';
+import { MENU_SAYFALARI } from '#paylasilan/ekran-yollari.ts';
+import type { AcilmayanSayfalarCevabi, PerformansAyrintisi, PerformansCevabi } from '#paylasilan/sozlesme/performans.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
@@ -217,5 +218,30 @@ describe('performans ölçüsü (5110 D5, gerçek PostgreSQL)', () => {
     assert.equal(await say({ tur: 'ekran', sayfa: '/siparisler/:id', uc: null }, beri), 2);
     assert.equal(await say({ tur: 'ekran', sayfa: 'bilinmeyen ekran', uc: null }, beri), null);
     assert.equal(await say({ tur: 'kapanma', sayfa: null, uc: null }, beri), null);
+  });
+
+  test('5203: hiç açılmayan sayfalar; yarıda bırakılan açılış da açılıştır; kayıt yoksa liste uydurulmaz, süre dolmadan tamam denmez', async () => {
+    const liste = async () => (await oku('/acilmayan')).json<AcilmayanSayfalarCevabi>();
+    const goc = '20261219160324_saglik_ekran_acilis.sql';
+    const [eski] = await acik().sahip.sorgu<{ an: Date }>('SELECT uygulandi AS an FROM goc_kaydi WHERE ad = $1', [goc]);
+    assert.ok(eski, 'açılış kaydının göçü bu adla uygulanmış olmalı');
+    const tabloGunu = (gun: number) => acik().sahip.sorgu('UPDATE goc_kaydi SET uygulandi = $1 WHERE ad = $2', [new Date(an.getTime() - gun * GUN), goc]);
+    try {
+      assert.deepEqual(await liste(), { kayit: null, sayfaSayisi: MENU_SAYFALARI.length, satirlar: [] });
+      await tabloGunu(12);
+      await acilis('/siparisler/:id', 1, 300, S1, new Date(an.getTime() - 12 * GUN));
+      await acilis('/plan', 1, 300, null, an, 'terk');
+      const c = await liste();
+      assert.deepEqual(c.kayit, { gun: 12, hedefGun: 90, tamam: false });
+      assert.equal(c.satirlar.length, MENU_SAYFALARI.length - 2);
+      assert.deepEqual(c.satirlar.filter((s) => ['/siparisler', '/plan'].includes(s.yol)), []);
+      assert.equal(c.satirlar.find((s) => s.yol === '/stok')?.altAcik, false);
+      await tabloGunu(120);
+      await acilis('/stok', 1, 300, S1, new Date(an.getTime() - 89.5 * GUN));
+      assert.deepEqual((await liste()).kayit, { gun: 90, hedefGun: 90, tamam: true });
+      assert.equal((await oku('/acilmayan', izleyen)).statusCode, 403);
+    } finally {
+      await acik().sahip.sorgu('UPDATE goc_kaydi SET uygulandi = $1 WHERE ad = $2', [eski.an, goc]);
+    }
   });
 });

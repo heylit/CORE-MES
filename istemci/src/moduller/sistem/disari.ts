@@ -9,6 +9,7 @@ export { gunluSaat } from './izleme-yorumu.ts';
 export { izlemeYolu } from './kapanma-yorumu.ts';
 export { sureMetni } from './sure.ts';
 export { girisYorumu, type Yorum } from './gidisat-yorum.ts';
+export { AcilmayanSayfalar } from './AcilmayanSayfalar.tsx';
 export { BakimIsleri } from './BakimIsleri.tsx';
 export { CizgiGrafik } from './CizgiGrafik.tsx';
 export { Gidisat } from './Gidisat.tsx';

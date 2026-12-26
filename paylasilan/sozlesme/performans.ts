@@ -43,3 +43,18 @@ export const performansAyrintisi = z.object({
   surumler: z.array(performansSurumu.extend({ olcu: hizOlcusu })),
 });
 export type PerformansAyrintisi = z.output<typeof performansAyrintisi>;
+
+// Kayıt süresince hiç açılmamış menü sayfaları (kart 5203).
+export const acilmayanSayfa = z.object({
+  yol: z.string(), ad: z.string(), yer: z.string(), ana: z.boolean(),
+  // Kendisi açılmadı ama altındaki bir sayfa açıldı.
+  altAcik: z.boolean(),
+});
+export type AcilmayanSayfa = z.output<typeof acilmayanSayfa>;
+export const acilmayanSayfalarCevabi = z.object({
+  // Hiç açılış kaydı yoksa null: o durumda satır da yoktur. `tamam`: kayıt saklama süresini (`hedefGun`) doldurdu.
+  kayit: z.object({ gun: sayi, hedefGun: sayi, tamam: z.boolean() }).nullable(),
+  sayfaSayisi: sayi,
+  satirlar: z.array(acilmayanSayfa),
+});
+export type AcilmayanSayfalarCevabi = z.output<typeof acilmayanSayfalarCevabi>;

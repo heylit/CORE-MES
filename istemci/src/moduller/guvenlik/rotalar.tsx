@@ -3,7 +3,7 @@ import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { MerkezDurum } from './Merkez.tsx';
 import { LogoGitmeyenSayfasi, SmartesGitmeyenSayfasi } from './MerkezBolumleri.tsx';
 import {
-  BakimBaglantilar, BakimDisBaglantilar, BakimGunluk, BakimKapanmalar, BakimKurulumlar, PerformansEkranlar, PerformansOlculer, PerformansSuAn, PerformansUclar,
+  BakimBaglantilar, BakimDisBaglantilar, BakimGunluk, BakimKapanmalar, BakimKurulumlar, PerformansAcilmayan, PerformansEkranlar, PerformansOlculer, PerformansSuAn, PerformansUclar,
   PerformansVeritabani, PerformansYuk, SistemAlarmlar, SistemBakim, SistemGirisler, SistemGuvenlik, SistemKoruma, SistemKurallar, SistemOturumlar, SistemReddedilen, SistemSorunlar,
   SistemTestler, SistemYoneticiIslemleri,
 } from './Sayfalar.tsx';
@@ -32,6 +32,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/sistem/performans/su-an', ekran: PerformansSuAn },
   { yol: '/sistem/performans/veritabani', ekran: PerformansVeritabani },
   { yol: '/sistem/performans/olculer', ekran: PerformansOlculer },
+  { yol: '/sistem/performans/acilmayan', ekran: PerformansAcilmayan },
   { yol: '/sistem/guvenlik', ekran: SistemGuvenlik },
   { yol: '/sistem/guvenlik/alarmlar', ekran: SistemAlarmlar },
   { yol: '/sistem/guvenlik/girisler', ekran: SistemGirisler },
