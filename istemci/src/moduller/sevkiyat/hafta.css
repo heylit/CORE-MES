@@ -105,6 +105,7 @@
 
 /* Hafta | Gün seçici: bitişik bölümlü düğme. */
 .tc-hf-sayfa { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-hf-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-hf-kip { display: inline-flex; align-self: flex-start; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); overflow: hidden; }
 .tc-hf-kip .tc-dugme { border: 0; border-radius: 0; background: transparent; color: var(--muted); }
 .tc-hf-kip .tc-dugme + .tc-dugme { border-left: var(--cizgi-ince) solid var(--edge); }

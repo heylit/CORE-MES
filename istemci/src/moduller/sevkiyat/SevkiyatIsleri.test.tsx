@@ -249,7 +249,7 @@ describe('Sevkiyat işleri: araç ve depo', () => {
     const istekler = sunucuKur(SEVKIYATCI);
     await ac();
     fireEvent.click(within(sat('DENEME-UE-13')).getByRole('button', { name: 'Gününde aç' }));
-    await waitFor(() => expect(adres()).toBe(`/sevkiyat?tarih=${BUGUN}`));
+    await waitFor(() => expect(adres()).toBe(`/sevkiyat/hafta?tarih=${BUGUN}`));
     expect(yazmalar(istekler)).toHaveLength(0);
   });
 
@@ -309,7 +309,7 @@ describe('Sevkiyat işleri: araç ve depo', () => {
     expect(screen.queryAllByRole('button', { name: /^(Sevke gönder|Çıkışı yap|Kabul et|Bugüne al|İşe çevir|Yeni iş)$/ })).toHaveLength(0);
     expect(within(screen.getByRole('table', { name: 'Sevkiyat işleri' })).queryByRole('checkbox')).toBeNull();
     await menudenSec('DENEME-UE-13', 'Gününde aç');
-    await waitFor(() => expect(adres()).toBe(`/sevkiyat?tarih=${BUGUN}`));
+    await waitFor(() => expect(adres()).toBe(`/sevkiyat/hafta?tarih=${BUGUN}`));
   });
 
   it('K17: yoldaki işin düğmesi aracının dönüş penceresini kendi gününde açar; kabul menüye iner, okuyan düğmeyi görmez', async () => {
