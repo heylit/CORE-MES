@@ -115,6 +115,10 @@ export const parcaSatirlariniKilitle = (db: Db, parcalar: readonly { malzemeId: 
     ORDER BY b.id FOR UPDATE OF b`,
   [parcalar.map((p) => p.malzemeId), parcalar.map((p) => p.statuId), konumlar === null ? null : [...konumlar]],
 );
+// 5235: emirlerin lotlarındaki parçanın dolu satırları, her yerde, kimlik sırasıyla.
+export const lotSatirlariniKilitle = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<unknown[]> => db.sorgu(
+  `SELECT b.id FROM stok_bakiye b WHERE b.malzeme_id = $1 AND b.miktar <> 0 AND b.parti_id IN (SELECT p.id FROM stok_parti p WHERE p.uretim_emri_id = ANY($2::int[]))
+    ORDER BY b.id FOR UPDATE OF b`, [malzemeId, [...emirler]]);
 export const bakiyeOku = (db: Db, malzemeId: number, konumId: number, partiId: number | null): Promise<BakiyeHam | null> =>
   db.tek(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 AND b.konum_id = $2 AND b.parti_id IS NOT DISTINCT FROM $3 AND b.statu_id IS NULL
             AND b.kalite_durumu = 'serbest'`, [malzemeId, konumId, partiId]);
