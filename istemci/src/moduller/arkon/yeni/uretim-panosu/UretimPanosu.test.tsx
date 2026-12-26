@@ -6,6 +6,7 @@ import { arkonAc, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
 import { depoModulu } from '../veri/depo.ts';
 import { haliUnut } from './donus.ts';
 import { ornekCevap } from './ornek.ts';
+import { sahteHesap } from '../../../../ortak/veri/gorunum-test-ortak.ts';
 
 // 4714: Üretim > Tablo ekranı. Sayılar sunucudan gelir; ekran yalnız okur. Veri uydurmadır (ornek.ts).
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.localStorage.clear(); haliUnut(); });
@@ -519,6 +520,7 @@ describe('Üretim tablosu (4714)', () => {
 
   it('4714: adlı görünüm Hazırlık kümesinde kaydedilir, uygulanır, silinir; öteki kümede şerit yoktur', async () => {
     const { b } = await ac(secimli(), HAZIRLIK);
+    sahteHesap().kur(fetch);
     const arama = () => within(b).getByRole<HTMLInputElement>('searchbox');
     fireEvent.change(arama(), { target: { value: 'ORN Mil' } });
     fireEvent.click(within(b).getByRole('button', { name: 'Görünümü kaydet', hidden: true }));
@@ -526,6 +528,7 @@ describe('Üretim tablosu (4714)', () => {
     fireEvent.click(within(serit()).getByRole('button', { name: /Görünümü kaydet/ }));
     fireEvent.change(within(serit()).getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'ORN görünüm' } });
     fireEvent.click(within(serit()).getByRole('button', { name: 'Kaydet' }));
+    await within(serit()).findByRole('button', { name: 'ORN görünüm' });
     fireEvent.click(within(serit()).getByRole('button', { name: 'Tümü' }));
     expect(arama().value).toBe('');
     fireEvent.click(within(serit()).getByRole('button', { name: 'ORN görünüm' }));

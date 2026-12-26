@@ -29,7 +29,7 @@ const seciliDurum = (k: HTMLElement) => Object.keys(DURUM_ADI).find((d) => durum
 const gun = (n: number) => addDays(BUGUN, n);
 // Logo senkronu şeridi (4419 S1) kendi ucunu sorar; kapalı cevap. Özet sayımından şerit ve "Logo'da ara" durum istekleri ayrılır.
 const AYNA_KAPALI = { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [] };
-const ozetDisi = (a: string) => a !== '/api/logo/belge-arama-durumu' && !a.startsWith('/api/logo/ayna');
+const ozetDisi = (a: string) => a !== '/api/logo/belge-arama-durumu' && !a.startsWith('/api/logo/ayna') && !a.startsWith('/api/profil/liste-gorunumleri');
 function teklif(id: string, firma: string, fiyatlar: Record<string, number>): Quote {
   return {
     id, supplierId: firma, supplierName: `Deneme ${firma}`, date: gun(-20), validUntil: '', currency: 'TRY', fxRate: null,

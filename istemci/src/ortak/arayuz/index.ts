@@ -53,7 +53,7 @@ export { useOkutmaGecmisi, okutmaSesi, type OkutmaGecmisi, type OkutmaKaydi, typ
 export { KOMUT_YOK, TUS_ARASI_MS, useOkuyucuKomutu, type KomutIsleyici, type KomutSonucu } from './okuyucu-komutu.ts';
 export { ParolaPenceresi } from './ParolaPenceresi.tsx';
 export { Menu, type MenuOgesi } from './Menu.tsx';
-export { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
+export { GorunumSekmeleri, GorunumSeridi } from './GorunumSekmeleri.tsx';
 export { OnayPenceresi } from './OnayPenceresi.tsx';
 export { benzerFirmaOku, useBenzerFirmaOnayi, type BenzerFirmaSonucu, type VarOlanSecimi } from './BenzerFirmaOnayi.tsx';
 export { AsimOnayi, type AsimSatiri } from './AsimOnayi.tsx';

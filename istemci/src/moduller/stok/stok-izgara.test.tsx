@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { MalzemelerCevabi, MalzemeStokSatiri, TurListesiCevabi, TurListesiSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { sahteHesap, yanit } from '../../ortak/veri/gorunum-test-ortak.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { DEPOCU, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
@@ -51,6 +52,8 @@ describe('Stok Merkezi ızgarası (3911 b)', () => {
 
   it('tür listesi: başlık menüsündeki süzgeç sütunla süzer, temizlenir; görünüm kaydedilir ve geri kurulur', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/tur-listeleri/kimyasal': () => json(200, KIMYASAL) });
+    const hesap = sahteHesap();
+    hesap.kur(fetch);
     ac('/stok/malzemeler/kimyasallar');
     const tablo = await screen.findByRole('table', { name: 'Kimyasallar' });
     fireEvent.click(within(tablo).getByRole('button', { name: 'Malzeme sütunu' }));
@@ -74,6 +77,20 @@ describe('Stok Merkezi ızgarası (3911 b)', () => {
     expect(within(sekmeler).getByRole('button', { name: 'Gresler' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(within(sekmeler).getByRole('button', { name: /^Tümü/ }));
     await waitFor(() => expect(within(tablo).getByText('ORN bor yağı')).toBeTruthy());
+
+    // 5240: kayıt hesaptadır; yazılamayan sekme olmaz, silinemeyen sekme ve seçimi yerinde kalır.
+    expect(hesap.adlar('stok:tur:kimyasal')).toEqual(['Gresler']);
+    fireEvent.click(within(sekmeler).getByRole('button', { name: 'Gresler' }));
+    hesap.red = (i) => (i.uc === 'oku' ? null : yanit(422, { kod: 'GECERSIZ', mesaj: 'Yazılamadı.' }));
+    fireEvent.click(within(sekmeler).getByRole('button', { name: 'Görünümü sil: Gresler' }));
+    expect((await within(sekmeler).findByRole('alert')).textContent).toBe('Gresler: Yazılamadı.');
+    expect(within(sekmeler).getByRole('button', { name: 'Gresler' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(sekmeler).getByRole('button', { name: /Görünümü kaydet/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Yağlar' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect((await within(sekmeler).findByText('Yazılamadı.')).getAttribute('role')).toBe('alert');
+    expect(within(sekmeler).queryByRole('button', { name: 'Yağlar' })).toBeNull();
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Görünüm adı' }).value).toBe('Yağlar');
   });
 
   it('sütun süzgeci hiçbir satıra uymazsa "kayıt yok" değil süzgeç iletisi ve temizleme düğmesi çıkar', async () => {
