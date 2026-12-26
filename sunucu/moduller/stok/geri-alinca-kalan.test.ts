@@ -9,6 +9,7 @@ describe('geri alınan sayımdan sonra kalan stok (gerçek PostgreSQL)', { timeo
   before(() => { kanalSec('terminal'); });
   const dalli = (ham: string, carpan: number): DalAdimi[] => [
     { op: 5, dal: 'B', oncul: [], ikinci: '2' }, { op: 10, dal: 'A', oncul: [], ham, carpan }, { op: 12, dal: 'A', oncul: [10], carpan: 3 }, { op: 30, oncul: [5, 12] }];
+  const uclu: DalAdimi[] = [{ op: 10, ham: '5', oncul: [] }, { op: 20, oncul: [10] }, { op: 30, oncul: [20], ikinci: '2' }];
   const sessiz = async (is: () => Promise<void>): Promise<void> => { uyarilar.splice(0); await is(); assert.deepEqual(uyarilar.splice(0), []); };
 
   test('5174: hurdası geri alınan parti, elle verilen yerine stoktan çektiğini geri verir', async () => {
@@ -24,7 +25,7 @@ describe('geri alınan sayımdan sonra kalan stok (gerçek PostgreSQL)', { timeo
     assert.deepEqual(await stok(k.ham), {});
   });
   test('5174: OP 20\'de fazla hurdalar geri alınınca yerine çekilen eksi de kapanır', async () => {
-    const k = await kur({ adimlar: [{ op: 10, ham: '5', oncul: [] }, { op: 20, oncul: [10] }, { op: 30, oncul: [20], ikinci: '2' }], adet: 3, stok: '25' });
+    const k = await kur({ adimlar: uclu, adet: 3, stok: '25' });
     await verildi(k, '5');
     const [a, b] = await dagit(k.id, [2, 1]) as [number, number];
     for (const [id, n] of [[a, 2], [b, 1]] as const) await say(id, n, 0, 10);
