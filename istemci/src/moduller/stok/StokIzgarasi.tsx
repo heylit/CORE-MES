@@ -1,8 +1,7 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { csvHucresi, Dugme, Simge, sutunSuzgeciUygula, Tablo } from '../../ortak/arayuz/index.ts';
+import { useMemo, useState } from 'react';
+import { csvHucresi, Dugme, GorunumSeridi, sutunSuzgeciUygula, Tablo } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { duzenCoz, useKayitliGorunumler, useTabloDuzeni } from '../../ortak/veri/tablo-tercihi.ts';
-import '../../ortak/arayuz/gorunum-sekmeleri.css';
+import { duzenCoz, useTabloDuzeni } from '../../ortak/veri/tablo-tercihi.ts';
 
 // 3911 b: Stok Merkezi listeleri Malzeme Kataloğu'nun veri ızgarasıyla (3881) çizilir: her genişlikte tablo, sütun başı
 // menüsü (sütun süzgeci dahil), genişlik ve sıra, üstte kayıtlı görünümler, araç çubuğunda Sütunlar ve CSV. Hazır görünümler
@@ -11,14 +10,13 @@ import '../../ortak/arayuz/gorunum-sekmeleri.css';
 type TabloOzellikleri<S> = Parameters<typeof Tablo<S>>[0];
 
 // Hazır görünüm ekranın süzgecidir: hangisinin etkin olduğunu ekran söyler (adresten gelen süzgeç de doğru vurgulanır),
-// sayısı varsa yanında yazar. Ortak GorunumSekmeleri seçimi kendi tutar ve sayı göstermez; bu yüzden burada aynı sınıflarla çizilir.
+// sayısı varsa yanında yazar. Ortak GorunumSekmeleri seçimi kendi tutar ve sayı göstermez; bu yüzden düğmeleri burada çizilir.
 export interface HazirGorunum { ad: string; deger: unknown; etkin: boolean; sayi?: number | null }
 export interface StokGorunumleri {
   hazir: readonly HazirGorunum[];
   simdiki: () => unknown;
   uygula: (deger: unknown) => void;
 }
-const KAYIT_SINIRI = 12;
 
 type Ozellikler<S> = Omit<TabloOzellikleri<S>, 'kip' | 'izgara'> & {
   // Düzenin ve kayıtlı görünümlerin saklandığı tablo adı (ekranlar arasında tekil, `stok:` önekli).
@@ -92,62 +90,19 @@ export function StokIzgarasi<S>({ anahtar, gorunumler, sayfali = false, gizle, c
   );
 }
 
-function Sekmeler({ etiket, tablo, hazir, simdiki, uygula, hazirSec }: {
+function Sekmeler({ hazir, hazirSec, ...serit }: {
   etiket: string; tablo: string; hazir: readonly HazirGorunum[]; simdiki: () => unknown; uygula: (d: unknown) => void; hazirSec: (g: HazirGorunum) => void;
 }) {
-  // Kayıtlar oturumdaki kullanıcıya göredir; oturum bilinmiyorsa yalnız hazır görünümler çıkar, kaydetme yoktur.
   const kullaniciNo = useOturum().data?.id ?? null;
-  const [kayitli, kayitliYaz] = useKayitliGorunumler(tablo, kullaniciNo);
+  // Seçili kayıtlı görünüm; yoksa hangi hazır görünümün etkin olduğunu ekran söyler.
   const [secili, seciliYaz] = useState<string | null>(null);
-  const [yeniAd, yeniAdYaz] = useState<string | null>(null);
-  const hazirAdlar = new Set(hazir.map((g) => g.ad));
-  const kullanici = kayitli.filter((g) => !hazirAdlar.has(g.ad));
-  const adHatali = yeniAd !== null && hazirAdlar.has(yeniAd.trim());
-  const kaydet = (o: FormEvent) => {
-    o.preventDefault();
-    const ad = (yeniAd ?? '').trim();
-    if (!ad || hazirAdlar.has(ad)) return;
-    kayitliYaz([...kullanici.filter((g) => g.ad !== ad), { ad, deger: simdiki() }].slice(-KAYIT_SINIRI));
-    seciliYaz(ad);
-    yeniAdYaz(null);
-  };
   return (
-    <div className="tc-gorunumler" role="group" aria-label={etiket}>
-      <div className="tc-gorunumler-liste">
-        {hazir.map((g) => (
-          <button key={`h:${g.ad}`} type="button" className="tc-gorunum" aria-pressed={secili === null && g.etkin} onClick={() => { seciliYaz(null); hazirSec(g); }}>
-            {g.ad}{g.sayi != null && <span className="tc-stok-gorunum-sayi">{g.sayi}</span>}
-          </button>
-        ))}
-        {kullanici.map((g) => (
-          <span key={`k:${g.ad}`} className="tc-gorunum-kayitli">
-            <button type="button" className="tc-gorunum" aria-pressed={secili === g.ad} onClick={() => { seciliYaz(g.ad); uygula(g.deger); }}>{g.ad}</button>
-            <button
-              type="button" className="tc-gorunum-sil" aria-label={`Görünümü sil: ${g.ad}`} title="Görünümü sil"
-              onClick={() => { kayitliYaz(kullanici.filter((k) => k.ad !== g.ad)); if (secili === g.ad) seciliYaz(null); }}
-            >
-              <Simge ad="x" boyut="k" />
-            </button>
-          </span>
-        ))}
-        {yeniAd === null && kullaniciNo !== null && (
-          <button type="button" className="tc-gorunum tc-gorunum-ekle" onClick={() => { yeniAdYaz(''); }}>
-            <Simge ad="plus" boyut="k" /> Görünümü kaydet
-          </button>
-        )}
-      </div>
-      {yeniAd !== null && (
-        <form className="tc-gorunum-form" onSubmit={kaydet}>
-          <input
-            className="tc-alan-kutu" aria-label="Görünüm adı" placeholder="Görünüm adı" maxLength={40} autoFocus value={yeniAd}
-            aria-invalid={adHatali || undefined} onChange={(o) => { yeniAdYaz(o.target.value); }}
-            onKeyDown={(o) => { if (o.key === 'Escape') { o.stopPropagation(); yeniAdYaz(null); } }}
-          />
-          <Dugme type="submit" tur="birincil" disabled={!yeniAd.trim() || adHatali}>Kaydet</Dugme>
-          <Dugme type="button" onClick={() => { yeniAdYaz(null); }}>Vazgeç</Dugme>
-          {adHatali && <span className="tc-gorunum-uyari" role="status">Bu ad hazır görünümde var.</span>}
-        </form>
-      )}
-    </div>
+    <GorunumSeridi {...serit} kullaniciNo={kullaniciNo} hazirAdlar={hazir.map((g) => g.ad)} secili={secili} seciliYaz={seciliYaz}>
+      {hazir.map((g) => (
+        <button key={g.ad} type="button" className="tc-gorunum" aria-pressed={secili === null && g.etkin} onClick={() => { seciliYaz(null); hazirSec(g); }}>
+          {g.ad}{g.sayi != null && <span className="tc-stok-gorunum-sayi">{g.sayi}</span>}
+        </button>
+      ))}
+    </GorunumSeridi>
   );
 }

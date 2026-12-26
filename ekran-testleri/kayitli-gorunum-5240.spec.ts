@@ -1,0 +1,80 @@
+import { randomUUID } from 'node:crypto';
+import type { OnayliListeCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { TurListesiCevabi, TurListesiSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
+
+// 5240: 1280'de kaydedilen görünüm kişinin başka cihazında (boş tarayıcı deposu, projenin genişliği) hesaptan gelir; süzgeci çip
+// olarak görünür ve kaldırılır. Listelerin satırları sentetiktir (ORN-), kayıtlı görünüm uçları gerçektir.
+test.use({ hesap: 'ornek.yonetici' });
+
+const malzeme = (malzemeId: number, ad: string): TurListesiSatiri => ({
+  malzemeId, ad, stokKodu: `ORN-T${String(malzemeId)}`, tur: 'sarf', birim: 'ad', toplam: '3', serbest: '3', statude: '0', rezerve: '0', kritikSeviye: null, durum: 'tanimsiz',
+  konumSayisi: 0, konumlar: [], kategoriAdi: null, kartDurumu: null, varsayilanKonum: null, sonHareket: null, alanlar: {}, sktTakipli: false, enYakinSkt: null, sktGecmisMiktar: '0',
+});
+const TAKIMLAR: TurListesiCevabi = { bugun: '2026-11-04', satirlar: [malzeme(1, 'ORN-Matkap'), malzeme(2, 'ORN-Freze')] };
+const firma = (firmaId: number, ad: string): OnayliListeCevabi['firmalar'][number] => ({
+  firmaId, ad, satinAlmaTedarikcisi: true, sonYil: { siparis: 0, teslim: 0, zamanindaYuzde: null, yetersizVeri: true }, kalite: null,
+});
+const FIRMALAR: OnayliListeCevabi = { kaliteBagli: true, firmalar: [firma(1, 'ORN-Anka'), firma(2, 'ORN-Kuzey')], kategoriler: [], malzemeKategorileri: [], projeMusterileri: [] };
+
+interface Liste { ad: string; yol: string; uc: string; cevap: unknown; tablo: string; serit: string; sutun: string; kalan: string; giden: string; telefonda: 'kart' | 'kaydir'; ilkGorunum?: string }
+const LISTELER: Liste[] = [
+  {
+    ad: 'Stok, telefonda kart', yol: '/stok/malzemeler?tur=takim', uc: '**/api/stok/tur-listeleri/takim', cevap: TAKIMLAR, tablo: 'Kesici takımlar', serit: 'Kesici takımlar görünümleri',
+    sutun: 'Malzeme', kalan: 'ORN-Matkap', giden: 'ORN-Freze', telefonda: 'kart',
+  },
+  {
+    ad: 'Satın Alma, telefonda kayan tablo', yol: '/satin-alma/tedarikciler?sekme=onayli', uc: '**/api/satin-alma-onayli-liste', cevap: FIRMALAR, tablo: 'Onaylı liste', serit: 'Kayıtlı görünümler',
+    sutun: 'Firma', kalan: 'ORN-Anka', giden: 'ORN-Kuzey', telefonda: 'kaydir',
+    // Şerit bu listede yalnız kayıtlı görünüm varken çizilir; ilk görünüm uçtan yazılır.
+    ilkGorunum: 'satin-alma-onayli-liste',
+  },
+];
+
+for (const l of LISTELER) {
+  test(`${l.ad}: 1280'de kaydedilen görünüm başka cihazda açılır, süzgeç çipi kaldırılır, silinen geri gelmez`, async ({ page, ag, ac }) => {
+    const genislik = page.viewportSize()!;
+    const ad = `ORN ${randomUUID().slice(0, 8)}`;
+    await page.route(l.uc, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(l.cevap) }));
+    if (l.ilkGorunum) {
+      const c = await page.request.post(`${ADRES}/api/profil/liste-gorunumu-kaydet`, { headers: { 'istek-kimligi': randomUUID() }, data: { tablo: l.ilkGorunum, ad: 'ORN ilk', deger: {} } });
+      expect(c.status(), await c.text()).toBe(200);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await ac(l.yol);
+    const serit = page.getByRole('group', { name: l.serit });
+    const sekme = serit.getByRole('button', { name: ad, exact: true });
+    const satirlar = page.locator('.tc-tablo-kap').filter({ has: page.getByRole('table', { name: l.tablo }) }).locator('tbody tr[data-satir]');
+    await page.getByRole('button', { name: `${l.sutun} sütunu` }).click();
+    await page.getByRole('searchbox', { name: `${l.sutun} süzgeci` }).fill(l.kalan);
+    await page.keyboard.press('Enter');
+    await expect(satirlar).toHaveCount(1);
+    await serit.getByRole('button', { name: 'Görünümü kaydet' }).click();
+    await page.getByRole('textbox', { name: 'Görünüm adı' }).fill(ad);
+    await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+    await expect(sekme).toHaveAttribute('aria-pressed', 'true');
+
+    // Başka cihaz: tarayıcıda görünüm yok, genişlik projenin.
+    await page.evaluate(() => { for (const a of Object.keys(localStorage)) if (a.includes(':tablo:')) localStorage.removeItem(a); });
+    await page.setViewportSize(genislik);
+    await ac(l.yol);
+    await expect(satirlar).toHaveCount(2);
+    if (genislik.width < 768) await expect(page.locator('.tc-tablo-kap').filter({ has: page.getByRole('table', { name: l.tablo }) })).toHaveAttribute(l.telefonda === 'kart' ? 'data-kip' : 'data-kaydir', l.telefonda === 'kart' ? 'kart' : '');
+    await sekme.click();
+    await expect(satirlar).toHaveCount(1);
+    await expect(satirlar.first()).toContainText(l.kalan);
+    const cip = page.getByRole('button', { name: `${l.sutun} süzgecini kaldır: "${l.kalan}"` });
+    await expect(cip).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    await cip.click();
+    await expect(satirlar).toHaveCount(2);
+    await expect(satirlar.filter({ hasText: l.giden })).toHaveCount(1);
+
+    await serit.getByRole('button', { name: `Görünümü sil: ${ad}` }).click();
+    await expect(sekme).toHaveCount(0);
+    await ac(l.yol);
+    await expect(satirlar).toHaveCount(2);
+    await expect(sekme).toHaveCount(0);
+    expect(ag.hatalar).toEqual([]);
+  });
+}
