@@ -193,7 +193,7 @@
 
 /* Form kurma: üstte sabit işlem çubuğu, ortada kâğıt, kâğıdın sonunda yazı kutusu, altta form ayarları. */
 .tc-frm-kur-cubuk {
-  position: sticky; inset-block-start: calc(-1 * var(--b-5)); z-index: var(--z-kabuk); display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2);
+  position: sticky; inset-block-start: calc(-1 * var(--sayfa-ust-pay, 0px)); z-index: var(--z-kabuk); display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2);
   margin-inline: calc(-1 * var(--b-5)); padding: var(--b-2) var(--b-5); background: var(--bg);
 }
 .tc-frm-kur-bant { order: 2; flex: 1 0 100%; min-width: 0; }
@@ -237,7 +237,7 @@
 @media (max-width: 767px) {
   .tc-frm-sutun { grid-template-columns: minmax(0, 1fr) auto; }
   .tc-frm-sutun > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
-  .tc-frm-kur-cubuk { inset-block-start: calc(-1 * var(--b-4)); margin-inline: calc(-1 * var(--b-4)); padding-inline: var(--b-4); }
+  .tc-frm-kur-cubuk { margin-inline: calc(-1 * var(--b-4)); padding-inline: var(--b-4); }
   .tc-frm-kur-kagit { padding: var(--b-2); }
   .tc-frm-kur-acik .tc-frm-kur-bas { flex-wrap: wrap; justify-content: end; }
   .tc-frm-kur-acik .tc-frm-kur-ad { order: 1; flex-basis: 100%; }

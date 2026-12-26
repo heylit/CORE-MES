@@ -35,7 +35,7 @@
 .tc-am-atlananlar { margin: 0; padding-left: var(--b-5); font-size: var(--yazi-s); overflow-wrap: anywhere; }
 /* Toplu şerit ve yazma sonucu şeridi tek kapta durur: aynı yerde yapışır (üstte; telefonda altta), üst üste biner. */
 .tc-am-seritlar {
-  position: sticky; top: calc(-1 * var(--b-5)); z-index: 4; display: grid; gap: var(--b-2); max-block-size: var(--ekran-boy-50); overflow: auto; overscroll-behavior: contain;
+  position: sticky; top: calc(-1 * var(--sayfa-ust-pay, 0px)); z-index: 4; display: grid; gap: var(--b-2); max-block-size: var(--ekran-boy-50); overflow: auto; overscroll-behavior: contain;
 }
 .tc-am-seritlar:not(:has(*)) { display: none; }
 .tc-am-son { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-3); align-items: center; min-height: 0; }

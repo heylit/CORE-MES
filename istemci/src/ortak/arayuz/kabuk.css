@@ -150,10 +150,11 @@
 .tc-kabuk-tema[aria-pressed="true"] { color: var(--hazard); border-color: var(--hazard); }
 /* Konumlu: ekran okuyucuya ayrılan gizli öğeler (mutlak konumlu tablo başlığı gibi) içerik alanında kalır. Konumsuzken
    belgeyi uzatıyordu; telefonda sayfanın kendisi kayıyor, alt menü ve üst çubuk onunla birlikte gidiyordu. */
-.tc-kabuk-icerik { grid-area: icerik; position: relative; overflow: auto; padding: var(--b-5); min-width: 0; }
-/* 5205: bilgisayarda sayfanın üst boşluğu yarıya iner; liste ilk ekranda daha yukarıda başlar. */
+.tc-kabuk-icerik { grid-area: icerik; position: relative; overflow: auto; padding: var(--b-5); padding-top: var(--sayfa-ust-pay); min-width: 0; --sayfa-ust-pay: var(--b-5); }
+/* 5205: bilgisayarda sayfanın üst boşluğu yarıya iner; liste ilk ekranda daha yukarıda başlar. Üstte yapışan şerit bu boşluğu
+   --sayfa-ust-pay ile geri alır; elle yazılan ölçü boşluk değişince şeridi keser. */
 @media (min-width: 1024px) {
-  .tc-kabuk-icerik { padding-top: var(--b-3); }
+  .tc-kabuk-icerik { --sayfa-ust-pay: var(--b-3); }
   .tc-kabuk-icerik > .tc-kart:first-child, .tc-kabuk-icerik > * > .tc-kart:first-child { padding-top: var(--b-4); }
 }
 .tc-kabuk-alt { display: none; }
@@ -202,7 +203,7 @@
 }
 /* Çerçeveli modül: içerik alanını çerçeve doldurur, kaydırmayı o yapar. Taşma gizlenmez: aynı kökte açılan doğal (TS) ekranın
    kendi kaydırması yoksa içerik alanı kaydırır; tam yükseklikteki çerçeve taşmadığından ikinci kaydırma çubuğu çıkmaz. */
-.tc-kabuk-icerik[data-cerceveli] { padding: 0; overflow: auto; }
+.tc-kabuk-icerik[data-cerceveli] { --sayfa-ust-pay: 0px; padding: 0; overflow: auto; }
 
 /* 1280'in altında sayfa başlığına yer kalmıyordu (ad "Fi..." diye kesiliyordu): Hesap menüsü maddesi olan modül düğmeleri
    orada Hesap menüsünden açılır; 'hesap' yerindeki düğme her genişlikte yalnız oradadır (516 a). Sarmalayıcı kutu çizmez;
@@ -262,7 +263,7 @@
   }
   /* Telefonda yalnız Geri kalır: ileri başlığın yerini almasın; telefonun geri hareketi aynı sıradadır. */
   .tc-kabuk-ileri { display: none; }
-  .tc-kabuk-icerik { padding: var(--b-4); }
+  .tc-kabuk-icerik { padding: var(--b-4); --sayfa-ust-pay: var(--b-4); }
   .tc-kabuk-icerik[data-cerceveli] { padding: 0; }
   .tc-kabuk-alt {
     grid-area: alt; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
