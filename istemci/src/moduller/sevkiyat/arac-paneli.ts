@@ -59,6 +59,7 @@ export const yoldakiVar = (plan: Pick<GunPlaniCevabi, 'rotalar'>): boolean => pl
 // İdari İşler'e bağlı aracın o günkü engeli ("İdari İşler'de serviste"); bağsız ya da açık araçta null.
 export const idariEngel = (plan: Pick<GunPlaniCevabi, 'rotalar'>, aracId: number): string | null => plan.rotalar.find((r) => r.aracId === aracId)?.idari?.engel ?? null;
 export const kisaEngel = (engel: string): string => engel.replace(/^İdari İşler'de /, '');
+export const ilkHarfiBuyuk = (metin: string): string => metin.charAt(0).toLocaleUpperCase('tr') + metin.slice(1);
 export const kapaliAraclar = (plan: Pick<GunPlaniCevabi, 'rotalar'>): ReadonlyMap<number, string> =>
   new Map(plan.rotalar.flatMap((r) => { const e = r.idari?.engel ?? null; return e === null ? [] : [[r.aracId, kisaEngel(e)] as const]; }));
 export const YOLDAKI_VAR = 'Yola çıkmış araç var; yanlış basıldıysa önce onun yola çıkışı geri alınır';
