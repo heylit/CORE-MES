@@ -21,6 +21,7 @@ const CALISMA = {
     ops: { '10.a1': { job: '10', m: 'M1', S: 8, C: 20 }, '10.a2': { job: '10', m: '@F1', S: 20, C: 80, fas: 1 }, '20.b1': { job: '20', m: 'M1', S: 20, C: 30 } },
     J: { 10: { C: 80, T: 10 }, 20: { C: 30, T: 0 } },
   },
+  sevkIz: { 10: [{ C: 56, t: Date.UTC(2099, 2, 1, 8), kaynak: 'plan', kim: 'ORNEK Kişi' }, { C: 80, t: Date.UTC(2099, 2, 1, 9), kaynak: 'plan', kim: 'ORNEK Kişi' }] },
 };
 
 // ek: listeyi uzatan, zamanında biten sipariş sayısı.
@@ -125,6 +126,13 @@ test('Maliyet görünümü: tutar, eksik yazısı ve ayrıntıda Maliyet ve kâr
   await page.getByRole('button', { name: 'Diğer işlemler' }).click();
   await page.getByRole('menuitem', { name: 'Plan seçenekleri' }).click();
   await expect(page.getByRole('button', { name: 'Seçenekleri hesapla' })).toBeVisible();
+  await tasmaz(page);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Diğer işlemler' }).click();
+  await page.getByRole('menuitem', { name: 'Bitiş günleri nasıl değişti' }).click();
+  const gecmis = page.getByRole('dialog', { name: 'Bitiş günleri nasıl değişti' });
+  await expect(gecmis.getByText('ORN-10').filter({ visible: true })).toHaveCount(1);
+  await expect(gecmis.getByText('05.03 Per 08:00').filter({ visible: true })).toBeVisible();
   await tasmaz(page);
   expect(ag.yazmalar).toEqual([]);
   expect(ag.hatalar).toEqual([]);

@@ -1,6 +1,9 @@
 /* Malzeme satın alma planı (P4, tc-pyz-). Ölçüler eski ekranın "malzeme planı" stilindendir (cerceve/planlama/stil/modul.stil v50 ve pm-seg),
    değerleri tasarım değişkenleriyle; renk, yazı ve kart görünüşü ortaktır. */
 .tc-pyz { display: grid; gap: var(--b-3); align-content: start; padding: var(--b-4); min-width: 0; }
+/* Pencerede kart çerçevesi ve ikinci pay çizilmez. */
+.tc-pyz[data-pencerede] { padding: 0; }
+.tc-pyz[data-pencerede] .tc-kart { padding: 0; border: 0; background: none; box-shadow: none; }
 .tc-pyz-kucuk { font-size: var(--yazi-xs); color: var(--muted); }
 .tc-pyz-kucuk[data-ton="uyari"] { color: var(--hold); }
 .tc-pyz-baslik { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); font-weight: 700; }
@@ -71,15 +74,11 @@
 .tc-pyz-tablo td small { color: var(--muted); }
 .tc-tablo tr:has(+ .tc-pyz-top) { --satir-cizgi: 0; }
 .tc-pyz-top td { border-top: var(--pay-ince) solid var(--edge2); }
-.tc-pyz-sa td small.tc-pyz-kucuk { display: inline-block; max-width: 28ch; }
-.tc-pyz-sa td > .mono { white-space: nowrap; }
 .tc-pyz tr[data-ton="hata"] td:first-child { box-shadow: inset calc(var(--pay-ince) + var(--cizgi-ince)) 0 0 var(--stop); }
 .tc-pyz span[data-ton="uyari"] { color: var(--hold); }
 /* Satın alma planının alt başlığı ve hücre notu (eski pm-tm-alt, pm-ag-not). */
 .tc-pyz-alt { display: flex; align-items: center; gap: var(--b-1); margin-block: var(--b-3) var(--b-1); font-size: var(--yazi-s); }
 .tc-pyz-not { display: block; color: var(--muted); font-size: var(--yazi-xs); line-height: 1.35; }
-.tc-pyz-ozet { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); margin-bottom: var(--b-2); font-size: var(--yazi-s); color: var(--muted); }
-.tc-pyz-ozet > span { display: inline-flex; align-items: center; gap: var(--b-1); }
 
 /* Öne çekme (eski pm-mo-). */
 .tc-pyz-mo-ozet { display: flex; align-items: flex-start; gap: var(--b-2); margin: 0 0 var(--b-2); font-size: var(--yazi-s); }
@@ -123,19 +122,23 @@
 }
 .tc-pyz-tp-kap[data-kaydir] { max-height: none; }
 .tc-pyz-tp-not { margin: 0; font-size: var(--yazi-s); color: var(--muted); }
+.tc-pyz-tp-not > summary { display: flex; align-items: center; gap: var(--b-2); min-height: var(--dokunma); cursor: pointer; }
+.tc-pyz-tp-not > summary::before { content: '›'; font-weight: 700; }
+.tc-pyz-tp-not[open] > summary::before { rotate: 90deg; }
+.tc-pyz-tp-not > ul { display: grid; gap: var(--b-1); margin: 0; padding-inline-start: var(--b-4); }
 @media (max-width: 767px) {
   .tc-pyz-tp-serit { flex-direction: column; align-items: stretch; }
   .tc-pyz-tp-serit { gap: var(--b-1); padding: var(--b-1) var(--b-2); }
-  .tc-pyz-tp-serit .tc-pyz-tp-grup { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--b-1); }
-  .tc-pyz-tp-serit .tc-pyz-tp-grup > * { width: 100%; min-width: 0; min-height: var(--dokunma); }
+  .tc-pyz-tp-serit .tc-pyz-tp-grup { display: flex; gap: var(--b-1); }
+  .tc-pyz-tp-serit .tc-pyz-tp-grup > * { flex: 1 1 auto; min-width: 0; min-height: var(--dokunma); white-space: nowrap; }
 }
 .tc-pyz-tp-kutu { flex: none; width: var(--b-5); height: var(--b-5); accent-color: var(--hazard); }
 .tc-pyz-tp-kutu-yer { flex: none; width: var(--b-5); }
 @media (max-width: 767px) {
   .tc-pyz-tp-serit { bottom: calc(var(--alt-cubuk) + var(--b-3)); }
+  .tc-pyz[data-pencerede] .tc-pyz-tp-serit { bottom: 0; }
   .tc-pyz-tp-tarihler { display: grid; width: 100%; }
   .tc-pyz-tp-tarihler input.tc-alan-kutu { width: 100%; min-width: 0; }
-  .tc-pyz-tp-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* 3537 a: Kokpit dili. Başlık ve nabız, şerit (görünüm, süzgeç çipleri, arama, tek birincil), malzeme başına tek satır ve açılımı. */

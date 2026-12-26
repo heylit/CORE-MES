@@ -14,14 +14,14 @@ const plan = (kod: string, j: string, ihtiyac: number, tur: PlanSatiri['tur'] = 
 });
 
 describe('malzeme listesi durumu (Kokpit dili)', () => {
-  it('verilecek siparişin günü geçtiyse "Sipariş günü geçti"', () => {
+  it('verilecek siparişin günü geçtiyse "Satın alma günü geçti"', () => {
     expect(listeDurumu([alim({ siparisGun: 40 })], SIMDI)).toBe('gecti');
   });
   it('tedarik süresi yoksa ya da açık sipariş işi geciktiriyorsa "Eksik"', () => {
     expect(listeDurumu([alim({ tur: 'eksik', siparisGun: null })], SIMDI)).toBe('eksik');
     expect(listeDurumu([acik({ durum: 'geciktirir' })], SIMDI)).toBe('eksik');
   });
-  it('günü gelmemiş verilecek sipariş "Sipariş verilmeli"; terminsiz açık sipariş "Termin yok"; terminli "Geliyor"; satırsız "Stokta"', () => {
+  it('günü gelmemiş verilecek sipariş "Satın alınmalı"; terminsiz açık sipariş "Termin yok"; terminli "Geliyor"; satırsız "Stokta"', () => {
     expect(listeDurumu([alim({})], SIMDI)).toBe('verilmeli');
     expect(listeDurumu([acik({ tb: true, durum: 'bekleniyor' })], SIMDI)).toBe('terminsiz');
     expect(listeDurumu([acik({})], SIMDI)).toBe('geliyor');

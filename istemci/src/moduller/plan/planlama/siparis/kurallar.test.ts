@@ -2,12 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
 import { KAYDEDILEMEDI, degerlendirici, degerlendirmeHatasi, esitPartiler, partiAdetleriDenetle, secenegiAl, type PlanSecenegi } from './degerlendirme.ts';
 import {
-  darbogaz, kasayaBol, partiKurali, partiKuraliDenetle, taramaKapsami, taramaSecenekSayisi,
-  dengeIsisi, dengeKatsayisi, fasonDurumu, fasonSatirlari, fasonTerminiYaz, kademe, kayitliPlan, planDengesi, saatOku, saatYaz,
-  fasonKalemleri, malzemeKalemleri, ortusmeAdaylari, partiBilgileri, partiBilgiYazisi, siparisIsisi, siparisMaliyetleri, terminIsisi, tl,
+  darbogaz, kasayaBol, partiKurali, partiKuraliDenetle,
+  dengeKatsayisi, fasonDurumu, fasonSatirlari, fasonTerminiYaz, kademe, kayitliPlan, planDengesi, saatOku, saatYaz,
+  partiBilgileri, partiBilgiYazisi,
 } from './kurallar.ts';
-import { kaynakKur } from '../malzeme/kaynak.ts';
-import { alimPlani, calismaSimdisi, motorGirdisi, planIslemleri, tabanMs } from '../malzeme/kurallar.ts';
 import { calismaKur } from './test-veri.ts';
 
 describe('P2 saf hesapları', () => {
@@ -27,13 +25,6 @@ describe('P2 saf hesapları', () => {
 
   it('kademe: zamanında 0, sekiz saatten az 1, üç günden çok 4; veri yoksa null', () => {
     expect([kademe(0), kademe(5), kademe(10), kademe(30), kademe(100), kademe(null)]).toEqual([0, 1, 2, 3, 4, null]);
-  });
-
-  it('sipariş ısısı geç siparişi üste koyar, zamanındakini gizli satır yapar', () => {
-    const c = calismaKur(); const V = siparisIsisi(c, kayitliPlan(c)!);
-    expect(V.satirlar.map((r) => [r.k, r.gizli])).toEqual([['S1', false], ['S2', true]]);
-    expect(V.ust.ton).toBe('uyari');
-    expect(V.ust.metin).toContain('S1');
   });
 
   it('fason satırı: dönüşü gereken an ardıl adımın başlangıcıdır; termin yoksa durum bekliyor', () => {
@@ -74,77 +65,6 @@ describe('P2 saf hesapları', () => {
     expect(planDengesi(calismaKur())).toBe(25);
     expect(planDengesi(calismaKur((x) => { Object.assign(x.D, { planDenge: 140 }); }))).toBe(100);
   });
-
-  it('denge ısısı yalnız geç siparişi gösterir; 1 gün uzatma 15 saatlik gecikmeyi kapatır', () => {
-    const c = calismaKur(); const V = dengeIsisi(c.D, kayitliPlan(c)!);
-    expect(V.satirlar.map((r) => r.k)).toEqual(['S1']);
-    expect(V.satirlar[0]!.h.u0).toMatchObject({ kd: 2 });
-    expect(V.satirlar[0]!.h.u1).toMatchObject({ iyi: true });
-  });
-
-  it('Kâr sütunu Maliyetler hesabının net kârıdır; maliyeti eksik siparişte "?" (486/1 a)', () => {
-    const eksik = calismaKur();
-    expect(dengeIsisi(eksik.D, kayitliPlan(eksik)!, siparisMaliyetleri(eksik)).satirlar[0]!.h.kar).toMatchObject({ sm: 'alert', v: '?' });
-    // Maliyet hesabı fason adımını "@<fasoncu>" tezgâhıyla tanır (motor kaydı gibi).
-    const c = calismaKur((x) => { Object.assign(x.D.tezgahlar[0]!, { ucret: 10 }); Object.assign(x.D.fasoncular[0]!, { fiyat: 1 }); x.plan.ops['S1.a2'].m = '@F1'; });
-    const M = siparisMaliyetleri(c); const m = M.get('S1')!;
-    expect(m.eksik).toEqual([]);
-    const v = m.net ?? m.kar!;
-    expect(dengeIsisi(c.D, kayitliPlan(c)!, M).satirlar[0]!.h.kar).toMatchObject({ etiket: `net ${tl(v)}`, ...(v < 0 ? { kd: 4 } : { iyi: true }) });
-    expect(dengeIsisi(c.D, kayitliPlan(c)!).sutunlar.some((x) => x.k === 'kar')).toBe(false);
-  });
-
-  it('örtüşme adayı: geciken, başlamamış, rotasında örtüşebilir bitince bağı olan; açık olan aday değildir', () => {
-    const ortus = (x: { D: { urunler: { rota: Record<string, unknown>[] }[] } }) => { Object.assign(x.D.urunler[0]!.rota[2]!, { ortusebilir: true }); };
-    expect(ortusmeAdaylari(calismaKur().D, kayitliPlan(calismaKur())!)).toEqual([]);
-    const c = calismaKur(ortus);
-    expect(ortusmeAdaylari(c.D, kayitliPlan(c)!).map((s) => s.id)).toEqual(['S1']);
-    const a = calismaKur((x) => { ortus(x); Object.assign(x.D.siparisler[0]!, { ortus: true }); });
-    expect(ortusmeAdaylari(a.D, kayitliPlan(a)!)).toEqual([]);
-    const b = calismaKur((x) => { ortus(x); Object.assign(x.D, { ortusAcik: { S1: true } }); });
-    expect(ortusmeAdaylari(b.D, kayitliPlan(b)!)).toEqual([]);
-  });
-
-  it('Terminler özeti eski sayımla: tahmini dönüşü olan fason kalemi tarihsiz sayılmaz (486/3 a)', () => {
-    const c = calismaKur();
-    expect(terminIsisi(c, fasonKalemleri(c.D, fasonSatirlari(c, kayitliPlan(c)!))).ust.metin).toMatch(/: dönüş tarihi girilmedi, plan .* istiyor\. 1 kalemin dönüş tarihi girilmedi\.$/);
-  });
-
-  // Eski çerçeve (zz30-isi ISI.terminler, zz29-gorsel gvTmKalemler) malzeme kalemini satın alma listesinden çizer; 44ef834'teki yeni ekran yerine
-  // hücreleri kapalı tek "Malzeme" satırı koyuyordu (malzeme kalemi 0). S1 malzemesi 2 x 10 = 20 kg, stok 5, eksik 15; sipariş verilmemiş ve
-  // Satın Alma termini yok: 554 a ile olması gereken tarihte (plan 8. saatte istiyor) gelmiş sayılır, bekleme yoktur. En geç sipariş günü geçti.
-  it('Terminler malzeme kalemini satın alma planından çizer; termini beklenen malzeme işi bekletmez (518 a, 554 a)', () => {
-    const c = calismaKur((x) => {
-      Object.assign(x.D.siparisler[0]!, { malzeme: [{ kod: '7', miktar: 2 }] });
-      Object.assign(x.D, { malzemeler: [{ kod: '7', ad: 'Deneme cubuk', birim: 'kg', stok: 5, tedarikGun: 3, muayeneGun: 0 }] });
-    });
-    const taban = tabanMs(c.D.meta!.baslangic as string)!;
-    const k = kaynakKur(c.D, taban, null);
-    const g = motorGirdisi({ D: c.D, malzemeler: k.malzemeler, alimlar: k.alimlar, islemler: planIslemleri(c.plan), biten: { siparis: new Set(), adim: new Set() }, simdi: calismaSimdisi(c), taban });
-    const K = malzemeKalemleri(c.D, alimPlani(g, taban), calismaSimdisi(c));
-    expect(malzemeKalemleri(c.D, alimPlani(g, taban), calismaSimdisi(c), (j) => j, (no) => (no === '7' ? 'ORN-M7' : null)).map((x) => x.ad)).toEqual(['ORN-M7']);
-    expect(K.map((x) => [x.ad, x.durum, x.ger, x.son, x.tahmini, x.alt])).toEqual([['7', 'Sipariş geç kaldı', 8, 8, true, 'Deneme cubuk · 15 kg']]);
-    const V = terminIsisi(c, [...K, ...fasonKalemleri(c.D, fasonSatirlari(c, kayitliPlan(c)!))]);
-    // Yeni: malzeme satırı gerçek kalemdir, kapalı yer tutucu yoktur.
-    expect(V.satirlar.map((r) => [r.k, r.simge])).toEqual([['m:0:7', 'box'], ['f:S1.a2', 'truck']]);
-    expect(V.satirlar.some((r) => Object.values(r.h).some((h) => h.kapali))).toBe(false);
-    expect(V.satirlar[0]!.h['g0']).toMatchObject({ sm: 'box', iyi: true, bayrak: true, tahmin: 'Satın Alma termini bekleniyor, olması gereken tarih' });
-    expect(V.ust.metin).toBe('En koyu satır 7: plan 19.10 Pzt istiyor, geliş 19.10 Pzt (zamanında). 1 kalemin sipariş günü geçti, 1 kalemin dönüş tarihi girilmedi.');
-  });
-
-  // 554 a: tedarik süresi olmayan malzemenin de geliş tarihi vardır (olması gereken); eski "!" hücresi (geliş tarihi yok) malzemede çıkmaz.
-  it('tedarik süresi olmayan, siparişi verilmemiş malzeme olması gereken tarihte gelmiş sayılır (554 a)', () => {
-    const c = calismaKur((x) => {
-      Object.assign(x.D.siparisler[0]!, { malzeme: [{ kod: '7', miktar: 2 }] });
-      Object.assign(x.D, { malzemeler: [{ kod: '7', birim: 'kg', stok: 0 }] });
-    });
-    const taban = tabanMs('2026-10-19')!;
-    const k = kaynakKur(c.D, taban, null);
-    const g = motorGirdisi({ D: c.D, malzemeler: k.malzemeler, alimlar: k.alimlar, islemler: planIslemleri(c.plan), biten: { siparis: new Set(), adim: new Set() }, simdi: calismaSimdisi(c), taban });
-    const V = terminIsisi(c, malzemeKalemleri(c.D, alimPlani(g, taban), calismaSimdisi(c)));
-    expect(V.satirlar[0]!.h['g0']).toMatchObject({ sm: 'box', iyi: true, bayrak: true });
-    expect(V.ust.metin).not.toMatch(/geliş tarihi yok|geç geliyor/);
-  });
 });
 
 describe('Parti bölme kuralları (zz4, zz14, zz11)', () => {
@@ -178,13 +98,6 @@ describe('Parti bölme kuralları (zz4, zz14, zz11)', () => {
     expect(partiKuraliDenetle([4, 6], 1, 5)).toBe('1. parti 4 adet; bu adımda en küçük parti 5.');
     expect(partiKuraliDenetle([3, 7], 2, 1)).toBe('1. parti 3 adet; kasa 2 adedin katı olmalı (son parti hariç).');
     expect(partiKuraliDenetle([4, 6], 2, 3)).toBeNull();
-  });
-
-  it('tarama seçenekleri: bölünmez + kurala uyan parti sayıları, seçenek tezgâh varsa iki kat; kapsam yalnız gecikenler', () => {
-    expect(taramaSecenekSayisi(10, null, { k: 'a1', qmin: 1, kasa: 1 })).toBe(10);
-    expect(taramaSecenekSayisi(10, { k: 'a3', m: 'M1', alt: ['M2'] }, { k: 'a3', qmin: 3, kasa: 1 })).toBe(5);
-    const c = calismaKur(); const p = kayitliPlan(c)!;
-    expect(taramaKapsami(c.D, p, 3).map((s) => s.id)).toEqual(['S1']);
   });
   it('3520 parti bilgisi: plandan yalnız geçerli kayıtlar okunur; erken ve yenilendi cümleleri', () => {
     const plan = { ops: {}, partiBilgi: [

@@ -1,5 +1,5 @@
 import type { KaynakAdlari } from '../kaynak-kodu.tsx';
-import { calisilir, ekMesailer, ekMesaiTezgahiMi, haftaGunu, normalVardiyadaMi, planIsleri, vardiyalar, type EkMesai, type PlanIsi, type Takvim, type Vardiya } from '../maliyet/kurallar.ts';
+import { calisilir, ekMesailer, ekMesaiTezgahiMi, haftaGunu, kaynakSayisi, normalVardiyadaMi, planIsleri, vardiyalar, type EkMesai, type PlanIsi, type Takvim, type Vardiya } from '../maliyet/kurallar.ts';
 import type { PlanlamaCalismasi, Tezgah } from '../tipler.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
 
@@ -36,13 +36,9 @@ export function hucreKur(T: Takvim, tezgahlar: readonly Tezgah[], isler: readonl
     for (const r of isler) if (r.m === t.id && r.C > a && r.S < x.b) dolu += calisilir(W, Math.max(r.S, a), Math.min(r.C, x.b));
   }
   const plansiz = x.a >= ufukGunu() * 24;
-  return { ...x, acik, dolu, plansiz, yuzde: acik > ACIK_ESIGI && !plansiz ? Math.min(100, Math.round((dolu / acik) * 100)) : null, ek: ek.filter(({ e }) => tezgahlar.some((t) => t.id === e.m) && e.gun * 24 >= x.a && e.gun * 24 < x.b) };
+  return { ...x, acik, dolu, plansiz, yuzde: acik > ACIK_ESIGI ? Math.min(100, Math.round((dolu / acik) * 100)) : null, ek: ek.filter(({ e }) => tezgahlar.some((t) => t.id === e.m) && e.gun * 24 >= x.a && e.gun * 24 < x.b) };
 }
 
-function grupAlti(l: readonly Tezgah[]): string {
-  const t = l.filter((x) => ekMesaiTezgahiMi(x.id)).length; const k = l.length - t;
-  return [t > 0 ? `${String(t)} tezgâh` : '', k > 0 ? `${String(k)} kişi` : ''].filter(Boolean).join(', ');
-}
 // Kimliği sayı olan vardiya sırasıyla, ötekiler kendi adıyla okunur; "Gündüz" ile "Gündüz vardiyası" aynı yazılır.
 export function vardiyaAdi(id: string): { yalin: string; i: string } {
   if (/^\d+$/.test(id)) return { yalin: `${id}. vardiya`, i: `${id}. vardiyayı` };
@@ -58,7 +54,7 @@ export function kapasiteSatirlari({ c, T, simdi, kaynak, boy, adlar }: { c: Plan
     const g = new Map<string, Tezgah[]>();
     // Kişiyle yürüyen iş de grubunun yüküdür.
     for (const t of c.D.tezgahlar) { const k = t.grup == null ? '' : String(t.grup); g.set(k, [...(g.get(k) ?? []), t]); }
-    for (const [k, tezgahlar] of g) kumeler.push({ id: k, ad: k === '' ? 'Grubu olmayan' : adlar.grup(k), alt: grupAlti(tezgahlar), tezgahlar });
+    for (const [k, tezgahlar] of g) kumeler.push({ id: k, ad: k === '' ? 'Grubu olmayan' : adlar.grup(k), alt: kaynakSayisi(tezgahlar), tezgahlar });
   } else {
     for (const t of kaynak === 'tezgah' ? makine : c.D.tezgahlar.filter((x) => !ekMesaiTezgahiMi(x.id))) {
       const ad = adlar.kaynak(t.id); const alt = t.ad ?? '';

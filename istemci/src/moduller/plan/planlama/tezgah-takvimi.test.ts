@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kapasiteMatrisi } from './ic/veri/kurallar.ts';
-import { mesaiIsisi } from './maliyet/EkMesaiPlani.tsx';
+import { kapasiteSatirlari } from './kapasite/kurallar.ts';
+import { KIMLIK_ADLARI } from './kaynak-kodu.tsx';
 import { genelGiderHesabi, normalVardiyadaMi, takvimKur } from './maliyet/kurallar.ts';
 import { ornekCalisma } from './maliyet/test-verisi.ts';
 import { acikSaat, derle, girdiKur, veriDenetimi } from './motor/kurallar.ts';
@@ -22,17 +23,16 @@ function calisma(D: Record<string, unknown> = {}, ek: Record<string, unknown> = 
 const kokpit = (c: PlanlamaCalismasi, t: string) => derle(girdiKur(c)).M[t]!.rw;
 
 describe('tezgâhın açık saatleri (4938)', () => {
-  // Ek mesai planı geçmiş günü göstermez; saat plan başlangıcının sabahına sabitlenir.
+  // Kapasite geçmiş saati saymaz; saat plan başlangıcının sabahına sabitlenir.
   beforeEach(() => { vi.useFakeTimers({ now: Date.parse('2026-01-05T08:00:00+03:00'), toFake: ['Date'] }); });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('günü 10 saat açık tornada 9,8 saat iş %98dir: Kokpit, Ek mesai planı ve yük haritası aynı saati sayar', () => {
+  it('günü 10 saat açık tornada 9,8 saat iş %98dir: Kokpit, Kapasite ve yük haritası aynı saati sayar', () => {
     const is = { id: 'S1.10', job: 'S1', m: 'T1', S: 8, C: 17.8, su: 0, run: 9.8 };
     const c = calisma({ maliyetSis: { verim: 100 } }, { plan: { dataVer: 1, ops: { 'S1.10': is }, J: { S1: { C: 17.8, T: 0 } } } });
     expect(acikSaat(kokpit(c, 'T1'), is.S, is.C) / acikSaat(kokpit(c, 'T1'), 0, 24)).toBeCloseTo(0.98);
-    const v = mesaiIsisi(c, takvimKur(c));
-    if (!('satirlar' in v)) throw new Error('ısı yok');
-    expect(Object.values(v.satirlar.find((r) => r.k === 'T1')!.h).flatMap((h) => (h.v ? [h.v] : []))[0]).toBe('98');
+    const h = kapasiteSatirlari({ c, T: takvimKur(c), simdi: 8, kaynak: 'tezgah', boy: 'gun', adlar: KIMLIK_ADLARI }).find((r) => r.id === 'T1')!.h[0]!;
+    expect([h.acik, h.dolu, Math.round(h.yuzde!)].map((x) => Math.round(x * 10) / 10)).toEqual([10, 9.8, 98]);
     const satir = ufukVerisi(c, zamanKur(c.D)!, false)!.sat;
     expect(satir.find((x) => x.g === 'TORNA')!.w[0]!.kap).toBe(50);
     expect(satir.find((x) => x.g === 'FREZE')!.w[0]!.kap).toBe(5 * 24);

@@ -1,18 +1,20 @@
 import { useMemo } from 'react';
-import { planGuncel } from '../durum.ts';
-import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
-import type { CalismaKomutu } from '../kayit.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { FasonSayfasi } from './asil/FasonSayfasi.tsx';
-import { gunSutunlari } from './EkMesaiPlani.tsx';
-import { fasonTerminFormu } from './formlar.ts';
 import {
-  baslangicMs, fasoncular, fasonDurumu, fasonIsleri, gunYaz, isoSaat, isTanimlari, kucukHarf, takvimKur,
+  baslangicMs, fasoncular, fasonDurumu, fasonIsleri, gunYaz, isTanimlari, kucukHarf, simdiSaati, takvimKur, zamanYaz,
   type FasoncuBilgisi, type FasonIsi, type IsTanimi,
 } from './kurallar.ts';
-import { hucreKoy, IsiSayfasi, yazici, type Acilim, type FormTanimi, type Hucre, type IsiBos, type IsiSatiri, type IsiVerisi } from './ortak.tsx';
-import { isAdi, useEmirNo, type EmirNo } from '../ortak/emir-no.ts';
-import { KOKPITTE_GOSTER_NOTU, kokpitteGoster } from '../kokpitte.ts';
+import { hucreKoy, IsiSayfasi, type Acilim, type Hucre, type IsiBos, type IsiSatiri, type IsiSutunu, type IsiVerisi } from './ortak.tsx';
+import { isAdi, type EmirNo } from '../ortak/emir-no.ts';
+
+// Şimdiki günden başlayan n günlük sütunlar (isGunSut).
+function gunSutunlari(c: PlanlamaCalismasi, n: number): { g0: number; l: (IsiSutunu & { g: number })[] } {
+  const g0 = Math.floor(simdiSaati(c, Date.now()) / 24);
+  const l: (IsiSutunu & { g: number })[] = [];
+  for (let g = g0; g < g0 + n; g++) { const s = zamanYaz(c.D, g * 24); l.push({ k: `g${String(g)}`, g, ad: s.slice(0, 5), alt: s.slice(6, 9).trim(), bugun: g === g0 }); }
+  return { g0, l };
+}
 
 interface Satir { f: FasoncuBilgisi; L: FasonIsi[]; kotu: number; ak: Record<string, FasonIsi[]> }
 interface Hazirlik { I: Map<string, IsTanimi>; L: FasonIsi[] }
@@ -68,25 +70,10 @@ export function fasonIsisi(c: PlanlamaCalismasi, h: Hazirlik): IsiVerisi<Satir> 
   };
 }
 
-export function FasonPlani(o: PlanlamaEkranOzellikleri) {
-  const emirNo = useEmirNo(o.depo.receteRotaKaydi, o.depo.durum?.emirler);
-  return <FasonPlaniGorunumu c={o.calisma} komut={o.komut} planYaz={o.yetki.planYaz} maliyetOku={o.yetki.maliyetOku} kokpitte={(j) => { kokpitteGoster(o, j); }} emirNo={emirNo} />;
-}
-
-// Satın Alma'nın sayfası (546 a) aynı görünümü daraltılmış çalışmayla, yazmasız çizer: kokpitte null ise planlamaya geçiş seçeneği çıkmaz.
-export function FasonPlaniGorunumu({ c, komut, planYaz, maliyetOku, kokpitte, emirNo = (j) => j }: {
-  c: PlanlamaCalismasi | null; komut: CalismaKomutu | null; planYaz: boolean; maliyetOku: boolean; kokpitte: ((siparis: string) => void) | null; emirNo?: EmirNo;
-}) {
+// Satın Alma'nın sayfası (546 a) daraltılmış çalışmayla çizer: yalnız okunur, tutar ve planlamaya geçiş yoktur. Geliş günü Malzeme ve fason'da girilir.
+export function FasonPlaniGorunumu({ c, emirNo = (j) => j }: { c: PlanlamaCalismasi | null; emirNo?: EmirNo }) {
   const H = useMemo(() => fasonHazirligi(c), [c]);
   const V = useMemo(() => (c && H ? fasonIsisi(c, H) : { bos: 'Plan kurulunca fasona giden işler burada gün gün görünür.' }), [c, H]);
-  const yaz = yazici(komut);
-  const yazabilir = komut !== null;
-  const F = useMemo(() => {
-    if (!c || !H || !yazabilir) return null;
-    const gy = (t: number | null) => gunYaz(c.D, t);
-    return { termin: fasonTerminFormu(c, H.L, yaz, gy, (t) => isoSaat(c.D, t)) };
-  // yaz her çizimde yeniden kurulur; formlar çalışma ve yetkiyle değişir.
-  }, [c, H, yazabilir]);
 
   const acilim = (r: IsiSatiri<Satir>, ck: string): Acilim | null => {
     if (!c) return null;
@@ -102,16 +89,14 @@ export function FasonPlaniGorunumu({ c, komut, planYaz, maliyetOku, kokpitte, em
         ? `${r.ad} ${gAd}: ${cel?.etiket ?? ''}. ${isAdi(emirNo, x.id, x.r.job)} ${kucukHarf(fasonDurumu(x)[0])}; dönüş ${gunYaz(D, x.T ?? x.r.C)}${x.T === null ? ' (tahmini)' : ''}, sonraki adım ${gunYaz(D, x.ger)}.`
         : `${r.ad} ${gAd}: iş yok.`,
       bilgi: ak.slice(0, 4).map((z) => [isAdi(emirNo, z.id, z.r.job), `${fasonDurumu(z)[0]} · dönüş ${gunYaz(D, z.T ?? z.r.C)}`]),
-      formlar: F?.termin ? ak.slice(0, 3).map((z) => ({ tanim: { ...(F.termin as FormTanimi), ad: `${isAdi(emirNo, z.id, z.r.job)} dönüş tarihi` }, deg: { is: z.id }, etki: 'Girilen gün kesin süre sayılır; plan onu kullanır.' })) : [],
-      secenekler: x && kokpitte ? [{ ad: `${emirNo(x.r.job)} Kokpit'te`, etki: KOKPITTE_GOSTER_NOTU, simge: 'target', yap: () => { kokpitte(x.r.job); } }] : [],
-      kilitli: ak.length > 0 && !yazabilir,
+      formlar: [],
     };
   };
 
   return (
     <IsiSayfasi
-      ad="Fason planı" simge="truck" veri={V} acilim={acilim} planEski={c !== null && c.plan !== null && !planGuncel(c)} iyilestir={planYaz}
-      tum={c ? <FasonSayfasi c={c} I={H?.I ?? null} L={H?.L ?? []} para={maliyetOku} yaz={yazabilir ? yaz : null} emirNo={emirNo} /> : null}
+      ad="Fason planı" simge="truck" veri={V} acilim={acilim}
+      tum={c ? <FasonSayfasi c={c} I={H?.I ?? null} L={H?.L ?? []} emirNo={emirNo} /> : null}
     />
   );
 }
