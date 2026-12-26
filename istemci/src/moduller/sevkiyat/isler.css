@@ -97,6 +97,7 @@
 /* Telefonda kart iki satırdır: plaka ve yük araç açılınca görünür. */
 @media (max-width: 480px) { .tc-si-arac-ad small, .tc-si-arac-yuk { display: none; } }
 .tc-si-bos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
+.tc-si-bos button { max-inline-size: 100%; white-space: normal; }
 .tc-si-yalniz { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; overflow-wrap: anywhere; }
 .tc-si-ver { display: grid; gap: var(--b-3); }
 .tc-si-ver p { margin: 0; }

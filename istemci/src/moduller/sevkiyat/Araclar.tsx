@@ -1,7 +1,7 @@
 // Araçlar: tür, kapasite, müsaitlik aralığı ve maliyet oranları (boşsa türün örnek değeri).
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { Arac, AracGovdesi, AracTuru } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { Arac, AracGovdesi, AraclarCevabi, AracTuru } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { ARAC_TURLERI, ARAC_TURU_ADI, sayiMetni } from './bicim.ts';
@@ -11,13 +11,18 @@ import './sevkiyat.css';
 interface Taslak {
   // surum: düzenlenen kaydın açıldığı sürüm (yeni kayıtta kullanılmaz).
   id: number | null; surum: number; ad: string; tur: AracTuru; plaka: string; kapasiteKilogram: string; kapasitePalet: string; musaitBaslangic: string; musaitBitis: string;
-  kilometreMaliyeti: string; saatMaliyeti: string; gunlukMaliyet: string;
+  kilometreMaliyeti: string; saatMaliyeti: string; gunlukMaliyet: string; idariAracId: string;
 }
-const bosTaslak = (): Taslak => ({ id: null, surum: 0, ad: '', tur: 'kamyonet', plaka: '', kapasiteKilogram: '', kapasitePalet: '', musaitBaslangic: '08:00', musaitBitis: '18:00', kilometreMaliyeti: '', saatMaliyeti: '', gunlukMaliyet: '' });
+const bosTaslak = (): Taslak => ({ id: null, surum: 0, ad: '', tur: 'kamyonet', plaka: '', kapasiteKilogram: '', kapasitePalet: '', musaitBaslangic: '08:00', musaitBitis: '18:00', kilometreMaliyeti: '', saatMaliyeti: '', gunlukMaliyet: '', idariAracId: '' });
 const taslakOf = (a: Arac): Taslak => ({
   id: a.id, surum: a.surum, ad: a.ad, tur: a.tur, plaka: a.plaka ?? '', kapasiteKilogram: a.kapasiteKilogram, kapasitePalet: String(a.kapasitePalet), musaitBaslangic: a.musaitBaslangic, musaitBitis: a.musaitBitis,
-  kilometreMaliyeti: a.kilometreMaliyeti ?? '', saatMaliyeti: a.saatMaliyeti ?? '', gunlukMaliyet: a.gunlukMaliyet ?? '',
+  kilometreMaliyeti: a.kilometreMaliyeti ?? '', saatMaliyeti: a.saatMaliyeti ?? '', gunlukMaliyet: a.gunlukMaliyet ?? '', idariAracId: a.idariAracId == null ? '' : String(a.idariAracId),
 });
+type IdariArac = NonNullable<AraclarCevabi['idariAraclar']>[number];
+const yalinPlaka = (p: string): string => p.replace(/[^0-9a-z]/gi, '').toUpperCase();
+// Aynı idari araç iki araca bağlanamaz; öteki aktif araçların tuttuğu seçenekte çıkmaz.
+const baglanabilir = (idari: readonly IdariArac[], araclar: readonly Arac[], kendiId: number | null): IdariArac[] =>
+  idari.filter((i) => !araclar.some((a) => a.aktif && a.id !== kendiId && a.idariAracId === i.id));
 const sayi = (x: string) => Number(x.replace(',', '.'));
 const sayiYaDaNull = (x: string) => (x.trim() === '' ? null : sayi(x));
 const TUR_SECENEKLERI = ARAC_TURLERI.map((t) => ({ deger: t, baslik: ARAC_TURU_ADI[t] }));
@@ -52,6 +57,7 @@ export function Araclar() {
       ad: taslak.ad, tur: taslak.tur, plaka: taslak.plaka.trim() || null, kapasiteKilogram: sayi(taslak.kapasiteKilogram), kapasitePalet: sayi(taslak.kapasitePalet),
       musaitBaslangic: taslak.musaitBaslangic, musaitBitis: taslak.musaitBitis,
       kilometreMaliyeti: sayiYaDaNull(taslak.kilometreMaliyeti), saatMaliyeti: sayiYaDaNull(taslak.saatMaliyeti), gunlukMaliyet: sayiYaDaNull(taslak.gunlukMaliyet),
+      ...(sorgu.data?.idariAraclar?.length ? { idariAracId: taslak.idariAracId === '' ? null : Number(taslak.idariAracId) } : {}),
     };
     komut.mutate(taslak.id === null ? { tur: 'ekle', govde } : { tur: 'guncelle', id: taslak.id, govde: { ...govde, surum: taslak.surum } }, { onSuccess: () => { bildir('tamam', `${govde.ad} kaydedildi.`); setTaslak(null); } });
   };
@@ -67,6 +73,8 @@ export function Araclar() {
   if (sorgu.isError) return <div className="tc-sevkiyat"><DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Araçlar alınamadı')} yenile={() => void sorgu.refetch()} /></div>;
   const { araclar, ornekMaliyetler } = sorgu.data;
   const aktifler = araclar.filter((a) => a.aktif);
+  const idari = sorgu.data.idariAraclar ?? [], secilebilir = taslak === null ? [] : baglanabilir(idari, araclar, taslak.id), bagsiz = idari.length === 0 ? 0 : aktifler.filter((a) => a.idariAracId == null).length;
+  const ayniPlaka = taslak === null || taslak.idariAracId !== '' || taslak.plaka.trim() === '' ? undefined : secilebilir.find((i) => yalinPlaka(i.plaka) === yalinPlaka(taslak.plaka));
 
   const sutunlar: Sutun<Arac>[] = [
     {
@@ -105,6 +113,7 @@ export function Araclar() {
   return (
     <div className="tc-sevkiyat">
       <Kart baslik={`Araçlar · ${aktifler.length}`} sag={yetki.tanimYaz ? <Dugme tur="birincil" simge="plus" onClick={() => formAc(bosTaslak())}>Yeni araç</Dugme> : undefined}>
+        {bagsiz > 0 && <p className="tc-sevkiyat-ince">{bagsiz} araç İdari İşler’deki kaydına bağlı değil; serviste ya da görevde olduğu burada görünmez. Aracı düzenleyip bağlayın.</p>}
         <Tablo etiket="Araçlar" sutunlar={sutunlar} satirlar={araclar} satirAnahtari={(a) => a.id} bosMesaj="Araç yok." />
       </Kart>
       <Pencere acik={taslak !== null} kapat={() => setTaslak(null)} tur="yan" baslik={taslak?.id === null ? 'Yeni araç' : 'Aracı düzenle'}
@@ -120,6 +129,13 @@ export function Araclar() {
               <Girdi etiket="Müsait başlangıç" type="time" required value={taslak.musaitBaslangic} onChange={(e) => alan('musaitBaslangic', e.target.value)} />
               <Girdi etiket="Müsait bitiş" type="time" required value={taslak.musaitBitis} onChange={(e) => alan('musaitBitis', e.target.value)} />
             </div>
+            {idari.length > 0 && (
+              <>
+                <Secim etiket="İdari İşler’deki araç" ipucu="Serviste, görevde ya da pasifse o gün iş verilmez; muayene ve bakım uyarısı görünür" bosSecenek="Bağlı değil"
+                  secenekler={secilebilir.map((i) => ({ deger: String(i.id), baslik: `${[i.plaka, i.markaModel].filter(Boolean).join(' · ')}${i.pasif ? ' (pasif)' : ''}` }))} value={taslak.idariAracId} onChange={(e) => alan('idariAracId', e.target.value)} />
+                {ayniPlaka !== undefined && <Dugme simge="car" onClick={() => alan('idariAracId', String(ayniPlaka.id))}>Plakası aynı: {ayniPlaka.plaka} ile bağla</Dugme>}
+              </>
+            )}
             {ornekMaliyetler && (
               <fieldset className="tc-sevkiyat-alan-grubu">
                 <legend>Maliyet oranları (boşsa türün örnek değeri)</legend>

@@ -91,4 +91,36 @@ describe('Araclar adresten açılan form (1239)', () => {
     await screen.findByRole('table', { name: 'Araçlar' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  const idari = (id: number, plaka: string, ek: { pasif?: boolean; markaModel?: string } = {}) => ({ id, plaka, markaModel: null, pasif: false, ...ek });
+  const bagli = (ek: Partial<AraclarCevabi> = {}): AraclarCevabi => ({
+    ...ARACLAR, araclar: ARACLAR.araclar.map((a, i) => ({ ...a, plaka: i === 0 ? '00 orn-01' : null, idariAracId: i === 1 ? 42 : null })),
+    idariAraclar: [idari(41, '00 ORN 01', { markaModel: 'ORN marka' }), idari(42, '00 ORN 02'), idari(43, '00 ORN 03', { pasif: true })], ...ek,
+  });
+  it('K22: plakası aynı idari araç önerilir ve bağlanır; başka araca bağlı olan listede çıkmaz', async () => {
+    const yazilan = sunucuKur(bagli()); ac();
+    fireEvent.click(await screen.findByRole('button', { name: `${ILK.ad} aracını düzenle` }));
+    const pencere = within(screen.getByRole('dialog', { name: 'Aracı düzenle' })), secim = pencere.getByLabelText<HTMLSelectElement>(/^İdari İşler/);
+    expect([...secim.options].map((x) => x.textContent)).toEqual(['Bağlı değil', '00 ORN 01 · ORN marka', '00 ORN 03 (pasif)']);
+    fireEvent.click(pencere.getByRole('button', { name: 'Plakası aynı: 00 ORN 01 ile bağla' }));
+    expect(secim.value).toBe('41');
+    expect(pencere.queryByRole('button', { name: /^Plakası aynı/ })).toBeNull();
+    fireEvent.click(pencere.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(yazilan).toHaveLength(1); });
+    expect(yazilan[0]!.govde).toMatchObject({ idariAracId: 41 });
+  });
+  it('K22: bağsız araç sayısı söylenir; İdari İşler listesi yoksa alan çıkmaz ve bağ gönderilmez', async () => {
+    const bagsiz = ARACLAR.araclar.filter((a) => a.aktif).length - 1;
+    sunucuKur(bagli()); ac();
+    expect(await screen.findByText(new RegExp(`^${String(bagsiz)} araç İdari İşler’deki kaydına bağlı değil`))).toBeTruthy();
+    cleanup();
+    const yazilan = sunucuKur(bagli({ idariAraclar: null })); ac();
+    fireEvent.click(await screen.findByRole('button', { name: `${ILK.ad} aracını düzenle` }));
+    expect(screen.queryByText(/kaydına bağlı değil/)).toBeNull();
+    const pencere = within(screen.getByRole('dialog', { name: 'Aracı düzenle' }));
+    expect(pencere.queryByLabelText(/^İdari İşler/)).toBeNull();
+    fireEvent.click(pencere.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(yazilan).toHaveLength(1); });
+    expect(yazilan[0]!.govde).not.toHaveProperty('idariAracId');
+  });
 });

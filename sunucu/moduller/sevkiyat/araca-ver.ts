@@ -3,9 +3,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import type { AracaVerGovdesi, GunPlaniCevabi, IsTuru } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { aracAcikOlmali } from './arac-bagi.ts';
 import { aracaKoy, aracaVermeEngeli, araDonusleriTemizle, type PlanRotasiGirdisi } from './kurallar.ts';
 import { planaAl } from './plana-al.ts';
-import { aracDondu, aracOnayli, coz, cozucuIsNo, DONMUS_ARAC, ONAYLI_ARAC, gunPlani, gunVerisi, isDurumlariniPlanaEsitle, planYazmayaAc, soforsuzAraclar, type GunVerisi, type HaritaKaynagi } from './servis.ts';
+import { aracDondu, aracOnayli, coz, cozucuIsNo, DONMUS_ARAC, ONAYLI_ARAC, gunPlani, gunVerisi, isDurumlariniPlanaEsitle, planYazmayaAc, atlananAraclar, type GunVerisi, type HaritaKaynagi } from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import type { Yazan } from './tum-isler.ts';
 
@@ -35,8 +36,10 @@ export async function aracaVer(db: Db, yazan: Yazan, tarih: string, govde: Araca
   await sorgu.havuzIsleriniGuneCek(db, govde.isIdleri, tarih);
 
   const v = await gunVerisi(db, tarih, plan);
-  if (govde.aracId !== null && !v.araclar.some((a) => a.id === govde.aracId)) throw gecersiz('Araç aktif değil ya da yok.');
+  const hedef = v.araclar.find((a) => a.id === govde.aracId);
+  if (govde.aracId !== null && hedef === undefined) throw gecersiz('Araç aktif değil ya da yok.');
   if (govde.aracId !== null && aracOnayli(v, govde.aracId)) throw gecersiz(aracDondu(v, govde.aracId) ? DONMUS_ARAC : ONAYLI_ARAC);
+  if (hedef !== undefined) aracAcikOlmali(hedef, v.idari);
   const isler = v.isler.filter((i) => secilen.has(i.id)).map((i) => ({ id: i.id, tur: i.tur as IsTuru, noktaId: i.birakisNoktasiId ?? i.alisNoktasiId }));
   if (isler.length !== secilen.size) throw cakisma('Seçilen işlerden biri artık araca verilecek durumda değil; listeyi yenileyin.');
   const kalan = v.rotalar.map((r) => (aracOnayli(v, r.aracId) ? r : { ...r, ogeler: araDonusleriTemizle(r.ogeler.filter((o) => 'araDonus' in o || !secilen.has(o.isId))) }));
@@ -64,8 +67,8 @@ async function cozucuyle(v: GunVerisi, secilen: ReadonlySet<number>, govde: Arac
   const rotadaki = new Set(v.rotalar.flatMap((r) => r.ogeler.flatMap((o) => ('araDonus' in o ? [] : [o.isId]))));
   const isler = v.isler.filter((i) => rotadaki.has(i.id) || secilen.has(i.id)).map((i) => (govde.aracId !== null && secilen.has(i.id) ? { ...i, sabitAracId: null } : i));
   const kilitliler = new Set(v.rotalar.filter((r) => r.kilitli).map((r) => r.aracId));
-  const soforsuz = govde.aracId === null ? soforsuzAraclar(v) : { idler: [], not: '' };
-  const kapali = v.araclar.map((a) => a.id).filter((id) => aracOnayli(v, id) || (govde.aracId === null ? kilitliler.has(id) || soforsuz.idler.includes(id) : id !== govde.aracId));
+  const atlanan = govde.aracId === null ? atlananAraclar(v) : { idler: [], not: '' };
+  const kapali = v.araclar.map((a) => a.id).filter((id) => aracOnayli(v, id) || (govde.aracId === null ? kilitliler.has(id) || atlanan.idler.includes(id) : id !== govde.aracId));
   const [sonuc] = await coz(paket, { ...v, isler }, [govde.amac], 'yerlestir', kapali);
   if (sonuc === undefined) throw new Error('Rota çözücüsü sonuç vermedi.');
   const cozulen = new Map(sonuc.rotalar.map((r): [number, PlanRotasiGirdisi['ogeler']] => [Number(r.arac), r.duraklar.map((d) => (d.is === null ? { araDonus: true } : { isId: cozucuIsNo(d.is), alis: d.alis }))]));
@@ -77,5 +80,5 @@ async function cozucuyle(v: GunVerisi, secilen: ReadonlySet<number>, govde: Arac
     const gelen = new Set(yeni.flatMap((o) => ('isId' in o ? [o.isId] : [])));
     return { ...once, ogeler: araDonusleriTemizle([...yeni, ...once.ogeler.filter((o) => 'isId' in o && !gelen.has(o.isId))]) };
   });
-  return { rotalar, yerlesemeyen: sonuc.atanamayan.filter((a) => secilen.has(Number(a.is))).map((a) => ({ isId: Number(a.is), neden: a.neden + soforsuz.not })) };
+  return { rotalar, yerlesemeyen: sonuc.atanamayan.filter((a) => secilen.has(Number(a.is))).map((a) => ({ isId: Number(a.is), neden: a.neden + atlanan.not })) };
 }

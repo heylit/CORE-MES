@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { GunPlaniCevabi, SevkiyatIsi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, DurumKutusu, FiltreCipleri, Pencere, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
-import { aracaVerilmez, aracOnayliMi, aracOzeti, aracRenkleri, aracYukMetni, dagitmaKapali, seferMetni } from './arac-paneli.ts';
+import { aracaVerilmez, aracOnayliMi, aracOzeti, aracRenkleri, aracYukMetni, dagitmaKapali, idariEngel, seferMetni } from './arac-paneli.ts';
 import { bugun as bugunGetir, gunKaydir, sayiMetni } from './bicim.ts';
 import { gunAdi, isBasligi } from './isler.ts';
 import { useAracaVer, useGunPlani, useYeniSefer } from './veri.ts';
@@ -52,17 +52,18 @@ export function AracaVerPenceresi({ satirlar, tarih: ilkTarih, isYaz, kapat, ver
               {gunKilitli && <p className="tc-si-ver-not" role="status">Bu günün planı onaylı; başka gün seçin ya da önce onayı kaldırın.</p>}
               {veri.araclar.length === 0 && <p>Tanımlı araç yok; Araçlar sayfasında eklenir.</p>}
               {veri.araclar.map((a) => {
-                const rota = veri.rotalar.find((r) => r.aracId === a.id), dondu = !gunKilitli && rota?.dondu === true, onayli = aracOnayliMi(veri, a.id), sefer = seferMetni(rota?.seferNo), o = aracOzeti(veri, a.id), toplam = o.kilogram + bilinen, asar = toplam > Number(a.kapasiteKilogram);
+                const rota = veri.rotalar.find((r) => r.aracId === a.id), dondu = !gunKilitli && rota?.dondu === true, onayli = aracOnayliMi(veri, a.id), sefer = seferMetni(rota?.seferNo), o = aracOzeti(veri, a.id), toplam = o.kilogram + bilinen, asar = toplam > Number(a.kapasiteKilogram), engel = idariEngel(veri, a.id), uyarilar = rota?.idari?.uyarilar ?? [];
                 return (
-                  <button key={a.id} type="button" className="tc-si-secenek" data-renk={renkler.get(a.id)} disabled={(onayli && !dondu) || uygun.length === 0 || ver.calisiyor || yeniSefer.isPending} onClick={() => { if (dondu) seferAc(a.id); else void gonder(a.id); }}>
+                  <button key={a.id} type="button" className="tc-si-secenek" data-renk={renkler.get(a.id)} disabled={(onayli && !dondu) || engel !== null || uygun.length === 0 || ver.calisiyor || yeniSefer.isPending} onClick={() => { if (dondu) seferAc(a.id); else void gonder(a.id); }}>
                     <i className="tc-si-renk" aria-hidden="true" />
-                    <span><b>{a.ad}{a.plaka === null ? '' : ` · ${a.plaka}`}</b><small>{sefer !== null && !dondu ? `${sefer} · ` : ''}{dondu ? `Döndü; basınca ${String((rota.seferNo) + 1)}. sefer açılır, sonra bir daha basın` : rota?.yolaCikis != null ? 'Yolda; dönünce yeni sefer açılır' : onayli ? 'Onaylı; önce onayı kaldırılır' : o.is === 0 ? (sefer === null ? 'Boş' : 'boş; vermek için basın') : `${o.durak} durak · ${aracYukMetni(o, a.kapasiteKilogram)}`}</small>
-                      {asar && !onayli && <small data-gec>Bu işlerle {sayiMetni(toplam)} / {sayiMetni(a.kapasiteKilogram)} kg; ikinci sefer gerekebilir</small>}</span>
+                    <span><b>{a.ad}{a.plaka === null ? '' : ` · ${a.plaka}`}</b><small>{engel !== null ? <span className="tc-si-soforsuz">Seçilemez: {engel}</span> : <>{sefer !== null && !dondu ? `${sefer} · ` : ''}{dondu ? `Döndü; basınca ${String((rota.seferNo) + 1)}. sefer açılır, sonra bir daha basın` : rota?.yolaCikis != null ? 'Yolda; dönünce yeni sefer açılır' : onayli ? 'Onaylı; önce onayı kaldırılır' : o.is === 0 ? (sefer === null ? 'Boş' : 'boş; vermek için basın') : `${o.durak} durak · ${aracYukMetni(o, a.kapasiteKilogram)}`}</>}</small>
+                      {engel === null && uyarilar.length > 0 && <small className="tc-si-soforsuz">{uyarilar.join(' · ')}</small>}
+                      {asar && !onayli && engel === null && <small data-gec>Bu işlerle {sayiMetni(toplam)} / {sayiMetni(a.kapasiteKilogram)} kg; ikinci sefer gerekebilir</small>}</span>
                   </button>
                 );
               })}
               {veri.araclar.length > 1 && uygun.length > 1 && (
-                <button type="button" className="tc-si-secenek" disabled={veri.araclar.every((a) => aracOnayliMi(veri, a.id)) || dagitmaKapali(veri) !== null || ver.calisiyor} onClick={() => { void gonder(null); }}>
+                <button type="button" className="tc-si-secenek" disabled={veri.araclar.every((a) => aracOnayliMi(veri, a.id) || idariEngel(veri, a.id) !== null) || dagitmaKapali(veri) !== null || ver.calisiyor} onClick={() => { void gonder(null); }}>
                   <span><b>Araçlara dağıt</b><small>{dagitmaKapali(veri) ?? 'Her işi yolu en az uzatan araca koyar; araçlardaki öteki işlere dokunmaz'}</small></span>
                 </button>
               )}

@@ -4,6 +4,7 @@ import { cakisma, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import type { Amac, GunPlaniCevabi, SeferGovdesi, SoforlerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { izinliKisiler } from '../ik/disari.ts';
 import { kisiSecenekleri } from '../kisiler/disari.ts';
+import { aracAcikOlmali, idariDurumlar } from './arac-bagi.ts';
 import { cikisSaatiIhlali, planDegistirilebilir, saattenDakika, surumGuncel, yeniSeferCikisi, yeniSeferEngeli, yolaCikisEngeli } from './kurallar.ts';
 import { durakSaatleri, gunPlani, gunPlaniCevabi, gunVerisi, planYazmayaAc, soforleriDenetle, type HaritaKaynagi } from './servis.ts';
 import * as sorgu from './sorgular.ts';
@@ -94,6 +95,7 @@ export async function yeniSefer(db: Db, tarih: string, aracId: number, surum: nu
   if (tarih < bugun) throw gecersiz('Geçmiş güne yeni sefer açılmaz.');
   if (!planDegistirilebilir(plan.onaylandi)) throw gecersiz('Bu günün onayı bütün araçlara birlikte verilmiş; yeni sefer açılmaz.');
   if (!tanim.aktif) throw gecersiz('Araç aktif değil.');
+  aracAcikOlmali(tanim, await idariDurumlar(db, [tanim], tarih));
   const sonuclu = new Set((await sorgu.planSonuclari(db, plan.id)).filter((s) => s.aracId === aracId && s.seferNo === arac.seferNo).map((s) => s.isId));
   const isler = new Set((await sorgu.planDuraklari(db, plan.id)).flatMap((d) => (d.aracId === aracId && d.seferNo === arac.seferNo && d.isId !== null ? [d.isId] : [])));
   const engel = yeniSeferEngeli({ yolda: arac.yolaCikis !== null, sonucsuz: [...isler].filter((id) => !sonuclu.has(id)).length });

@@ -28,7 +28,7 @@ const nokta = async (ad: string, satir: number, sutun: number, tur: 'fabrika' | 
   const firmaId = tur === 'fabrika' ? null : await firmaAc(ad);
   return tx((db) => servis.noktaEkle(db, { ad, tur, ...konum(satir, sutun), adres: null, durakSuresiDakika: 10, firmaId }));
 };
-const ARAC = { tur: 'kamyonet' as const, plaka: null, kapasiteKilogram: 1500, kapasitePalet: 4, musaitBaslangic: '08:00', musaitBitis: '18:00', kilometreMaliyeti: null, saatMaliyeti: null, gunlukMaliyet: null };
+const ARAC = { tur: 'kamyonet' as const, plaka: null, kapasiteKilogram: 1500, kapasitePalet: 4, musaitBaslangic: '08:00', musaitBitis: '18:00', kilometreMaliyeti: null, saatMaliyeti: null, gunlukMaliyet: null, idariAracId: null };
 const BOS_IS = { alisNoktasiId: null, birakisNoktasiId: null, agirlikKilogram: 100, paletSayisi: 1, durakSuresiDakika: null, alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null, belgeNo: null, aciklama: null, sabitAracId: null };
 // Taslakta kaydedilmiş saat yoktur.
 const taslakSaatleri = (p: { rotalar: { onaySaatleri: unknown }[] }) => p.rotalar.every((r) => r.onaySaatleri === null);

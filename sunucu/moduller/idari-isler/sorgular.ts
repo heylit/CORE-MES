@@ -430,6 +430,20 @@ export async function aracKilitle(db: Db, id: number): Promise<AracSatiri | null
   return db.tek<AracSatiri>(`${ARAC_SECIM} WHERE id = $1 FOR UPDATE`, [id]);
 }
 
+export async function araclariGetir(db: Db, idler: number[] | null): Promise<AracSatiri[]> {
+  return db.sorgu<AracSatiri>(`${ARAC_SECIM} WHERE $1::int[] IS NULL OR id = ANY($1) ORDER BY plaka`, [idler]);
+}
+
+// O gün onaylı ya da yoldaki görevi olan araçlar. Dönüşü yazılmamış yoldaki görev, günü geçse de bugüne kadar aracı tutar.
+export async function gorevdekiAraclar(db: Db, idler: number[], gun: string, bugun: string): Promise<number[]> {
+  return (await db.sorgu<{ arac_id: number }>(
+    `SELECT DISTINCT arac_id FROM idari_isler_arac_gorevi
+      WHERE arac_id = ANY($1::int[]) AND durum IN ('onaylandi', 'yolda') AND tarih <= $2::date
+        AND CASE WHEN durum = 'yolda' THEN GREATEST(donus_tarihi, $3::date) ELSE donus_tarihi END >= $2::date`,
+    [idler, gun, bugun],
+  )).map((s) => s.arac_id);
+}
+
 export async function aracVarMi(db: Db, id: number): Promise<boolean> {
   return (await db.tek<{ id: number }>('SELECT id FROM idari_isler_arac WHERE id = $1', [id])) !== null;
 }

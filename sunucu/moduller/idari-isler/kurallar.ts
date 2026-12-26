@@ -314,6 +314,15 @@ export function gorevTarihReddi(
 export function aracVerilemezMi(durum: AracDurumu): boolean {
   return durum === 'pasif' || durum === 'serviste';
 }
+// 5104: aracın o gün sevkiyata verilmesini durduran hâl. Servisin bitiş günü tutulmadığından servisteki araç ileri günlere de verilmez;
+// geçmiş gün değişmeyeceği için engel taşımaz. Saatli görev de bütün günü tutar.
+export type AracEngeli = 'pasif' | 'serviste' | 'gorevde';
+export function aracEngeli(durum: AracDurumu, gorevVar: boolean, gun: string, bugun: string): AracEngeli | null {
+  if (gun < bugun) return null;
+  if (durum === 'pasif' || durum === 'serviste') return durum;
+  return gorevVar || (durum === 'gorevde' && gun === bugun) ? 'gorevde' : null;
+}
+
 export const MUAYENE_GECIYOR = 'Aracın muayenesi görev bitmeden sona eriyor; muayene tarihi Filo\'da güncellenmeden göreve verilmez.';
 export const SIGORTA_GECIYOR = 'Aracın sigortası görev bitmeden sona eriyor; sigorta tarihi Filo\'da güncellenmeden göreve verilmez.';
 // IDR-25: muayenesi ya da sigortası görevin son gününden önce biten araç göreve verilmez ve çıkamaz. Tarihi girilmemiş belge bilinmez,

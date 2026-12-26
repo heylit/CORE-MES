@@ -177,3 +177,43 @@ describe('Araç başına onay: günün planı', () => {
     expect(within(screen.getByRole('region', { name: 'Sevkiyat havuzu' })).getAllByRole('listitem')).toHaveLength(1);
   });
 });
+
+describe('İdari İşler bağı (5104 D6)', () => {
+  const SERVISTE = "İdari İşler'de serviste", idari = (engel: string | null, uyarilar: string[] = []) => ({ idari: { engel, uyarilar } });
+  // Kamyon 1 (2) taslak ve serviste, Kamyonet 1 (1) yalnız belge uyarılı.
+  const servisli = (kamyonet: Partial<PlanRotasi> = {}): GunPlaniCevabi => {
+    const p = yarim({ onaylandi: null, ...idari(null, ['Muayenesi 5 gün sonra bitiyor']), ...kamyonet });
+    return { ...p, rotalar: p.rotalar.map((r) => (r.aracId === 2 ? { ...r, ...idari(SERVISTE) } : r)) };
+  };
+  const satir = isSatiri({ anahtar: 'is:9', kaynak: 'elle', yon: 'gidis', asama: 'havuzda', durum: 'arac-bekliyor', is: { id: 9, tarih: BUGUN, durum: 'havuzda', tetiklendi: null } });
+  it('K21: araca ver penceresinde serviste olan seçilemez ve nedeni yazar; belge uyarısı seçimi durdurmaz', async () => {
+    const yazilan = ac(servisli(), <AracaVerPenceresi satirlar={[satir]} tarih={BUGUN} isYaz kapat={() => undefined} verildi={() => undefined} />);
+    const kamyon = await dugme(/^Kamyon 1/), kamyonet = await dugme(/^Kamyonet 1/);
+    expect([kamyon.disabled, kamyon.textContent!.includes(`Seçilemez: ${SERVISTE}`), kamyonet.disabled, kamyonet.textContent!.includes('Muayenesi 5 gün sonra bitiyor')]).toEqual([true, true, false, true]);
+    fireEvent.click(kamyonet);
+    await waitFor(() => { expect(yazilan.map((y) => (y.govde as { aracId: number }).aracId)).toEqual([1]); });
+  });
+  it('K21: kapalı araç kartında neden yazar, öteki aracın iş menüsünde seçilemez', async () => {
+    ac(servisli(), ust(1));
+    expect((await dugme(/^Kamyon 1/)).textContent).toContain('serviste · ');
+    const kart = within(screen.getByRole('region', { name: 'Kamyonet 1' }));
+    expect(kart.getByText('Muayenesi 5 gün sonra bitiyor.')).toBeTruthy();
+    const secenekler = (await kart.findAllByRole<HTMLOptionElement>('option', { name: 'Kamyon 1 aracına ver (serviste)' }));
+    expect(secenekler.every((s) => s.disabled)).toBe(true);
+  });
+  it('K22: onaylı araç servise girince uyarı görünür, onay ve yola çıkış durur; taslakta yeni iş verilmeyeceği yazar', async () => {
+    ac(servisli({ onaylandi: ONAY, ...idari(SERVISTE, ['Bakım kilometresi geçmiş']) }), ust(1));
+    expect(await screen.findByText(`${SERVISTE} · Bakım kilometresi geçmiş.`)).toBeTruthy();
+    expect((await dugme('Yola çıktı')).disabled).toBe(false);
+    cleanup();
+    const p = servisli();
+    ac({ ...p, rotalar: p.rotalar.map((r) => (r.aracId === 2 ? { ...r, onayEngelleri: [`Kamyon 1: ${SERVISTE}.`, 'Kamyon 1: şoför seçilmedi.'] } : r)) }, ust(2));
+    expect(await screen.findByText(`${SERVISTE}. Yeni iş verilmez, araç onaylanmaz.`)).toBeTruthy();
+    expect(screen.getByText('Onaylanmaz: şoför seçilmedi.')).toBeTruthy();
+  });
+  it('K22: dönen araç servisteyse yeni sefer açılmaz', async () => {
+    ac(servisli({ onaylandi: ONAY, yolaCikis: ONAY, dondu: true, ...idari(SERVISTE) }), ust(1));
+    const yeni = await dugme('Yeni sefer');
+    expect([yeni.disabled, yeni.title]).toEqual([true, SERVISTE]);
+  });
+});

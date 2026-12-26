@@ -269,6 +269,12 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
     }
   });
 
+  test('5104 D6: İdari İşler araç listesi yalnız araç tanımlayabilene gelir; İdari İşler yetkisi gerekmez', async () => {
+    const liste = async (kim: string) => (await iste(hedef, 'GET', '/sevkiyat/araclar', kim)).json().idariAraclar as unknown;
+    assert.equal(await liste(await rolluKisi('aracgorur', ['sevkiyat.oku', 'sevkiyat.plan-yaz'])), null);
+    assert.deepEqual(await liste(await rolluKisi('aractanimlar', ['sevkiyat.oku', 'sevkiyat.tanim-yaz'])), []);
+  });
+
   test('180, 200 a: araç oranı ve rota maliyeti yalnız finans.maliyet-oku olana döner; öteki oranı silemez, göndermesi yazılmaz', async () => {
     const yetkiler = ['sevkiyat.oku', 'sevkiyat.tanim-yaz', 'sevkiyat.is-yaz', 'sevkiyat.plan-yaz'];
     const planci = await rolluKisi('maliyetsiz', yetkiler);
