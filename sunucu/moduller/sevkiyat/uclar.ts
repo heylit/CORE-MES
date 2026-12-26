@@ -266,7 +266,7 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
       isle: async ({ db, sorgu }) => ({ soforler: await sefer.soforler(db, sorgu.tarih) }),
     }),
     uc({
-      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/sofor', yetki: { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] }, parametre: aracParametresi, govde: seferGovdesi, cevap: gunPlaniCevabi,
+      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araclar/:aracId/sofor', yetki: { biri: ['sevkiyat.plan-yaz', 'sevkiyat.onayla'] }, tekrarKorumali: true, parametre: aracParametresi, govde: seferGovdesi, cevap: gunPlaniCevabi,
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, sefer.seferYaz(db, yazan(kullanici), parametre.tarih, parametre.aracId, govde, kaynak)),
     }),
     uc({
