@@ -91,7 +91,7 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/profil/liste-gorunumleri', yetki: 'oturum', sahiplik: 'kendi',
     sorgu: listeGorunumleriSorgusu, cevap: listeGorunumleriCevabi,
-    isle: ({ db, kullanici, sorgu }) => listeGorunumleri(db, kullanici, sorgu.tablo),
+    isle: ({ db, kullanici, sorgu }) => listeGorunumleri(db, kullanici, sorgu),
   }),
   uc({
     yontem: 'POST', yol: '/profil/liste-gorunumu-kaydet', yetki: 'oturum', sahiplik: 'kendi', tekrarKorumali: true,
