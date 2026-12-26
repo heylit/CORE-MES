@@ -134,6 +134,7 @@ import {
 } from '../../../uretim-emirleri/disari.ts';
 import { GerekceliOnay } from './GerekceliOnay.tsx';
 import { useBaslatmaIzi } from './kisi-izi.ts';
+import { IsimYokPenceresi } from './IsimYok.tsx';
 import { BaslatmaSayfasi } from './BaslatmaSayfasi.tsx';
 import { BASLATMA_SORULARI, bolumleriBirlestir, ilkEksik, secilenKartMetni, yeniTaslak, type BaslatmaSorusu, type BaslatmaTaslagi, type KartSecimiAlani, type SoruHali } from './baslatma-sorulari.ts';
 import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
@@ -1319,7 +1320,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   };
   const kartlaBaslatRef = useRef(kartlaBaslat);
   kartlaBaslatRef.current = kartlaBaslat;
-  const { cagirAc, cagriAc, startCall, cagriIletisiYolla, replyCall, endCall } = useCagrilar({
+  const { cagirAc, cagriAc, startCall, haberVer, cagriIletisiYolla, replyCall, endCall } = useCagrilar({
     depo, pv, ME, MACHINE, ist, nedenAdiOku, o, curMc, ovYaz, segs, cagrilar, cagrilarYaz, takipYaz, call, cagriYaz, callLogYaz, say,
   });
   const sendSample = async (gonderim: NumuneGonderimi) => {
@@ -2167,7 +2168,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const kartCevabi: (alan: KartSecimiAlani) => void = ov === 'basla' ? kartSecildiSayfada : kartlaBaslat;
   const nedenler = useMemo(() => siraNedenleri(isler, Date.now()), [isler, dakika]);
   const isListesi = (sec: (i: number) => void, kartla: ((i: number, k: RefakatKarti) => void) | null) => (
-    <IsListesi suzgec={suzgec} suzgecYaz={suzgecYaz} benim={{ liste: islerimListesi, ortam: islerimOrtami, gec: islerimGec }}
+    <IsListesi suzgec={suzgec} suzgecYaz={suzgecYaz} isimYok={pv ? null : () => { ovYaz('isimyok'); }} benim={{ liste: islerimListesi, ortam: islerimOrtami, gec: islerimGec }}
       istasyonIsleri={{ isler, aktif: ai, siradaki: nextOrder ? siraAnahtari(nextOrder) : undefined, onde: ondeNo, kartlar, yer: isYeri, nedenler, kartla, sec, makineler: makineGorunumu, eylemler: kartEylemleri }} />
   );
   const kuyruk = (
@@ -2239,7 +2240,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       ) : null}
       {ov === 'ayrinti' ? (
         <IsAyrintisi istasyon={MACHINE || '—'} isler={isler} ekranda={ai} siradaki={siradakiAnahtar} yer={isYeri} makineler={makineGorunumu} rota={{ emirId: tmiEmirId(o.pkg), v: emrinAdimlari }}
-          gec={(i) => isSec(i)} kapat={() => ovYaz(null)} onizleme={pv} eylemler={pv ? undefined : kartEylemleri}
+          gec={(i) => isSec(i)} kapat={() => ovYaz(null)} isimYok={() => ovYaz('isimyok')} onizleme={pv} eylemler={pv ? undefined : kartEylemleri}
           benim={{ liste: islerimListesi, ortam: islerimOrtami, gec: islerimGec, suzgec, suzgecYaz }}
           sekme={ayrintiSekmesi} sekmeYaz={ayrintiSekmesiYaz} neden={(i) => nedenler.get(isler[i]!)?.uzun ?? null}
           aktif={{
@@ -2307,6 +2308,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         <GecisPenceresi calisanlar={gecisteDuraklatilacaklar(isler, gecisSirasi).map((j) => isler[j]!.no)} hedef={gecis.no} baslat={gecis.baslat === true}
           kapat={() => { ovYaz(null); gecisYaz(null); }} devam={() => gecisiBitir(false)} durdur={() => gecisiBitir(true)} />
       ) : null}
+      {ov === 'isimyok' ? <IsimYokPenceresi isler={isler} kapat={() => ovYaz(null)} ac={(i) => { ovYaz(null); isSec(i, dar ? isEkraninaGec : undefined); }}
+        bildir={(not) => { ovYaz(null); haberVer(CAGRI_EKIPLERI.find((c) => c.k === 'amir')!, not); }} /> : null}
       {ov === 'call' ? <CagriPenceresi kapat={() => ovYaz(null)} cagir={(c) => { ovYaz(null); startCall(c); }} acik={cagrilar} takip={cagriAc} /> : null}
       {ov === 'calltrack' && call ? <CagriTakibi cagri={call} kapat={() => ovYaz(null)} yanitla={replyCall} yeniden={(m) => { if (m.cid) cagriIletisiYolla(call, { cid: m.cid, text: m.text, ...(m.sessiz ? { sessiz: true } : {}) }); }} bitir={() => endCall(call)} baska={() => ovYaz('call')} /> : null}
       {ov === 'prepnext' && nextOrder ? (
