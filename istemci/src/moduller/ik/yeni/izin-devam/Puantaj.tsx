@@ -67,7 +67,7 @@ export function Puantaj({ o, ay, ayYaz, bugun, sekmeler }: { o: IkEkranOzellikle
   const { veri, hata } = usePuantaj(ay);
   const yaz = yazabilir(o);
   const { personel, ad, isGunu, b } = useYardim(o, bugun);
-  const [ara, araYaz] = useAdresAramasi();
+  const [ara, araYaz] = useAdresAramasi('puantaj-ara');
   const [departman, departmanYaz] = useState('');
   const [gun, gunYaz] = useState<{ p: string; t: string } | null>(null);
   const [toplu, topluYaz] = useState(false);

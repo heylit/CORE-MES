@@ -234,8 +234,10 @@ describe('Türkiye görünümü', () => {
     await waitFor(() => { expect(turkiyeBasligi()).toBeTruthy(); });
     cleanup();
     sunucuKur(FIRMA_OKUR);
-    goster(<AtolyeHaritasi />, '/atolye/parcalar?bolum=turkiye');
+    // ?ara= haritanın aramasıdır; parça listesi onunla süzülü açılmaz (5237).
+    goster(<AtolyeHaritasi />, '/atolye/parcalar?bolum=turkiye&ara=ORN-YOK');
     await screen.findByRole('table', { name: 'Parçalar ve malzemeler' });
+    expect((screen.getByPlaceholderText('Kod, ad, göz adresi ya da makine') as HTMLInputElement).value).toBe('');
     expect(turkiyeBasligi()).toBeNull();
   });
 
