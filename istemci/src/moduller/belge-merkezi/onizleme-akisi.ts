@@ -43,7 +43,7 @@ export async function onizlemeGonder(
   const kareler = await kareleriUret(veri, r.dosyaTuru);
   const govde: OnizlemeGovdesi = { kareler: [] };
   for (const [kare, icerik] of kareler.entries()) govde.kareler.push({ kare, ozet: await dosyaYukle(icerik, () => {}) });
-  await api.post<unknown>(g.yazmaYolu, govde);
+  await api.post<unknown>(g.yazmaYolu, govde, { kayitDegil: true });
 }
 
 // Önizleme yayının parçası değil, yayından sonraki arka plan işidir: hata yayını geri almaz, yalnız bildirimle uyarır.

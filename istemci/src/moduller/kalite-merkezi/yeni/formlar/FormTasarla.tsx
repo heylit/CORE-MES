@@ -65,7 +65,7 @@ export function FormTasarla({ veri, yetki, form, kapat }: { veri: KmVerisi; yetk
 
   return (
     <>
-      <Pencere acik kapat={kapatmayiDene} baslik={form ? `${form.kod} formunu düzenle` : 'Yeni form tasarla'} tur="tam"
+      <Pencere acik kapat={kapatmayiDene} yaziSorusu={false} baslik={form ? `${form.kod} formunu düzenle` : 'Yeni form tasarla'} tur="tam"
         alt={<><Dugme onClick={kapatmayiDene}>Vazgeç</Dugme><span className="tc-km-bosluk" /><Dugme tur="birincil" yukleniyor={kaydediliyor} onClick={() => void kaydet()}>Kaydet</Dugme></>}>
         <div className="tc-km-form">
           <div className="tc-km-alanlar">

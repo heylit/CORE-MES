@@ -153,7 +153,7 @@ function Ekle({ revId, surum, opNo, satirlar }: { revId: number; surum: number; 
     <div className="tc-rr1-ekle">
       <Secim etiket="Tür" value={tur} secenekler={[{ deger: 'olcu_aleti', baslik: TUR_ADI.olcu_aleti }, { deger: 'aparat', baslik: TUR_ADI.aparat }, { deger: 'takim', baslik: TUR_ADI.takim }]}
         onChange={(e) => { setTur(e.target.value === 'aparat' ? 'aparat' : e.target.value === 'takim' ? 'takim' : 'olcu_aleti'); setSecilen(''); }} />
-      {kartliMi(tur) && <Girdi etiket={`${TUR_ADI[tur]} kartı ara`} placeholder="Kod ya da ad (en az 2 harf)" value={ara} onChange={(e) => { setAra(e.target.value); setSecilen(''); }} />}
+      {kartliMi(tur) && <Girdi etiket={`${TUR_ADI[tur]} kartı ara`} type="search" placeholder="Kod ya da ad (en az 2 harf)" value={ara} onChange={(e) => { setAra(e.target.value); setSecilen(''); }} />}
       <Secim etiket={kartliMi(tur) ? TUR_ADI[tur] : 'Ölçü aleti türü'} bosSecenek={secenekler.length ? 'Seç…' : 'Seçilebilir kayıt yok'} value={secilen}
         secenekler={secenekler} onChange={(e) => { setSecilen(e.target.value); }} />
       {kartliMi(tur) && (

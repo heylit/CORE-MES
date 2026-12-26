@@ -498,7 +498,7 @@ export function Olusturucu({ veri, bolum, ilkKaynak, sablonlar }: { veri: Sablon
       </div>
       <p className="tc-gizli-etiket" role="status">{duyuru}</p>
       {pencere === 'pdf' && <PdfOnizleme kagit={kagit} kapat={() => pencereYaz(null)} />}
-      {pencere === 'dene' && <Pencere acik kapat={() => pencereYaz(null)} tur="tam" baslik="Doldurmayı dene"><div className="tc-frm-rev-pencere"><p className="tc-frm-soluk">Buraya yazılanlar kaydedilmez.</p>{baslik}<DoldurmaDenemesi ogeler={ogeler} /></div></Pencere>}
+      {pencere === 'dene' && <Pencere acik kapat={() => pencereYaz(null)} yaziSorusu={false} tur="tam" baslik="Doldurmayı dene"><div className="tc-frm-rev-pencere"><p className="tc-frm-soluk">Buraya yazılanlar kaydedilmez.</p>{baslik}<DoldurmaDenemesi ogeler={ogeler} /></div></Pencere>}
       {pencere === 'yayim' && <YayimPenceresi taban={taban} icerik={is.icerik} bugun={bugun()} bekliyor={bekliyor} hata={hata} yayimla={(rev) => birKez(() => yayinla.mutateAsync({ g: is, rev }))} kapat={() => { if (!bekliyor) pencereYaz(null); }} />}
       {acikRev !== null && taban !== null && <RevizyonPenceresi veri={taban} revId={acikRev} taslak={is.icerik} bolum={bolumKaydi?.ad ?? null} kapat={() => acikRevYaz(null)} />}
       <OnayPenceresi acik={cikis.hedef !== null} baslik="Kaydedilmemiş değişiklikler var" onayMetni="Kaydetmeden çık" tehlikeli onayla={() => { birak.current = true; cikis.hedef?.(); }} vazgec={cikis.vazgec}>

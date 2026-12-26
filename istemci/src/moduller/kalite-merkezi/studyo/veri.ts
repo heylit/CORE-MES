@@ -354,7 +354,7 @@ export function useResimKaldir() {
 
 // CMM sonuç dönüşü (1439 a): önizleme yazmaz; yazma tekrar korumalıdır ve emrin ölçümlerini yeniler.
 export function useCmmOnizle() {
-  return useMutation({ mutationFn: (govde: KmCmmOnizleGovdesi) => api.post<KmCmmOnizlemeCevabi>('/kalite-merkezi/studyo/olcumler/cmm-onizle', govde) });
+  return useMutation({ mutationFn: (govde: KmCmmOnizleGovdesi) => api.post<KmCmmOnizlemeCevabi>('/kalite-merkezi/studyo/olcumler/cmm-onizle', govde, { kayitDegil: true }) });
 }
 
 export function useCmmYaz() {

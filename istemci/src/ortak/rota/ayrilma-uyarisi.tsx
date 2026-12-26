@@ -1,21 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { createPath, UNSAFE_NavigationContext, useLocation, type To } from 'react-router-dom';
 import { OnayPenceresi } from '../arayuz/OnayPenceresi.tsx';
+import { kirliAdlar, useAyrilmaUyarisi } from './kaydedilmemis-is.ts';
 
-// Kaydedilmemiş işi olan ekranlar; korumanın kendisi kabukta tektir, ekran yalnız adını bildirir.
-const kirliler = new Map<object, string>();
-export const kirliAdlar = (): string[] => [...new Set(kirliler.values())];
-
-// Ekranda yazılıp kaydedilmeyen bir şey varken tarayıcının Geri ve İleri düğmesi, telefonun geri hareketi, sayfanın yenilenmesi ve
-// kapanması önce sorar. `ad` soruda görünür. Kayıttan hemen sonraki dönüş sorulmasın diye bildirim çizimle birlikte işlenir.
-export function useAyrilmaUyarisi(ad: string, kirli: boolean): void {
-  useLayoutEffect(() => {
-    if (!kirli) return undefined;
-    const kimlik = {};
-    kirliler.set(kimlik, ad);
-    return () => { kirliler.delete(kimlik); };
-  }, [ad, kirli]);
-}
+export { kirliAdlar, useAyrilmaUyarisi };
 
 // `cikis`: kişi başka sayfaya değil, oturumdan çıkıyor.
 export function AyrilmaSorusu({ adlar, cikis = false, gec, kal }: { adlar: readonly string[] | null; cikis?: boolean; gec: () => void; kal: () => void }) {
@@ -69,7 +57,7 @@ export function AyrilmaKorumasi({ children }: { children?: ReactNode }) {
   const [bekleyen, bekleyenYaz] = useState<{ git: () => void; adlar: string[]; cikis?: boolean } | null>(null);
 
   const ayril = useCallback((git: () => void, cikis = false) => {
-    if (kirliler.size === 0) git(); else bekleyenYaz({ git, adlar: kirliAdlar(), cikis });
+    if (kirliAdlar().length === 0) git(); else bekleyenYaz({ git, adlar: kirliAdlar(), cikis });
   }, []);
   const cik = useCallback((is: () => void) => { ayril(is, true); }, [ayril]);
   // Asıl gidişler bir kez alınır: Ayarlar kendi sayfasında gezgini sarar, ikisi üst üste sormaz. Kalan üyeler (adres, geçmiş) asıl gezgindendir.
@@ -110,7 +98,7 @@ export function AyrilmaKorumasi({ children }: { children?: ReactNode }) {
         return;
       }
       // Uygulamanın kendi duyurduğu adım (kartla kişi değişimi, 1898 a) kişinin Geri'si değildir: önceki kişinin yarım işi durdurmaz.
-      if (!olay.isTrusted || adim === 0 || kirliler.size === 0 || yeni === izinliSira.current) {
+      if (!olay.isTrusted || adim === 0 || kirliAdlar().length === 0 || yeni === izinliSira.current) {
         izinliSira.current = null;
         geriAlinan.current = null;
         window.clearTimeout(zaman);
@@ -133,7 +121,7 @@ export function AyrilmaKorumasi({ children }: { children?: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const sor = (olay: BeforeUnloadEvent) => { if (kirliler.size > 0) olay.preventDefault(); };
+    const sor = (olay: BeforeUnloadEvent) => { if (kirliAdlar().length > 0) olay.preventDefault(); };
     window.addEventListener('beforeunload', sor);
     return () => { window.removeEventListener('beforeunload', sor); };
   }, []);

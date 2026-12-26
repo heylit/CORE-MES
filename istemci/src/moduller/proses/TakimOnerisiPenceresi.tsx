@@ -115,7 +115,7 @@ export function TakimOnerisiPenceresi({ baslik, malzemeNo, operasyonlar, tipler,
   ];
   const gosterilmeyen = (d?.gereksinimler ?? []).reduce((t, g) => t + g.gosterilmeyen, 0);
   return (
-    <Pencere acik kapat={kapat} baslik={`Takım önerisi · ${baslik}`} tur="yan" genis
+    <Pencere acik kapat={kapat} yaziSorusu={false} baslik={`Takım önerisi · ${baslik}`} tur="yan" genis
       alt={(
         <>
           {!salt && engel !== null && d?.sekil === 'tamam' && <p className="tc-proses-alt-neden" role="status">{engel}</p>}

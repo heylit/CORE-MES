@@ -58,7 +58,7 @@ export function Sayfalama({ sayfa: hamSayfa, sayfaBoyu: hamBoy, toplam: hamTopla
       {boy && (
         <span className="tc-sayfalama-boy">
           <Secim
-            etiket="Sayfa boyu" value={String(sayfaBoyu)} onChange={(o) => { boy.degistir(Number(o.target.value)); }}
+            data-yazi-degil="" etiket="Sayfa boyu" value={String(sayfaBoyu)} onChange={(o) => { boy.degistir(Number(o.target.value)); }}
             secenekler={boy.secenekler.map((b) => ({ deger: String(b), baslik: `${sayi(b)} satır` }))}
           />
         </span>

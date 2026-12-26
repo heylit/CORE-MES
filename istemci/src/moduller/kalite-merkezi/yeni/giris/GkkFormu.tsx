@@ -564,7 +564,7 @@ function GkkPenceresi({ baslik, yazildi, bekliyor, kapat, metin, eylemler, child
   return (
     <>
       <Pencere
-        acik tur="yan" baslik={baslik} kapat={() => { if (!bekliyor) cikis.kapat(); }}
+        acik tur="yan" baslik={baslik} kapat={() => { if (!bekliyor) cikis.kapat(); }} yaziSorusu={false}
         alt={<>{metin !== null && <p className="tc-km1-panel-alt-metin" role="status">{metin}</p>}{eylemler ?? <Dugme onClick={cikis.kapat}>Kapat</Dugme>}</>}
       >
         <div className="tc-km1-panel"><SonIs yazildi={yazildi} />{children}</div>

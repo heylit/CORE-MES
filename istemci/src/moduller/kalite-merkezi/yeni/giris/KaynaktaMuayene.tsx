@@ -43,7 +43,7 @@ export function KaynaktaMuayene({ satir, kapat, bitti }: { satir: KmKaynaktaMuay
   return (
     <>
     <Pencere
-      acik tur="yan" kapat={() => { if (!onayla.isPending) cikis.kapat(); }}
+      acik tur="yan" kapat={() => { if (!onayla.isPending) cikis.kapat(); }} yaziSorusu={false}
       baslik={`Kaynağında muayene · ${satir.emirNo} · Op ${String(satir.opNo)}`}
       alt={(
         <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={onayla.isPending} disabled={kapali} aria-describedby={ozetId}>

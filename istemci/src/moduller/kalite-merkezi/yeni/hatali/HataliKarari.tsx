@@ -84,7 +84,7 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
   return (
     <>
       <Pencere
-        acik tur="yan" baslik={baslik} kapat={() => { if (!yaz.isPending) cikis.kapat(); }}
+        acik tur="yan" baslik={baslik} kapat={() => { if (!yaz.isPending) cikis.kapat(); }} yaziSorusu={false}
         alt={(
           <>
             <p className="tc-km1-panel-alt-metin" role="status">{eksik ?? `${kararEtkisi(karar!, kararlanan!)}${kalan > 0 ? ` Kalan ${String(kalan)} adet karar bekler.` : ''} Karar geri alınamaz; uygunsuzluk kaydı açılır.`}</p>
