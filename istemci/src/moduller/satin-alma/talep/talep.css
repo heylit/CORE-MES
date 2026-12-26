@@ -380,6 +380,10 @@
 .sa-tl-tek { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sa-tl-tek > .sa-talep-uyari { display: inline-flex; vertical-align: middle; margin-inline-end: var(--b-1); }
 .sa-tl-ayrinti { display: inline-flex; align-items: center; gap: var(--b-1) var(--b-3); white-space: nowrap; }
+/* 5238 telefonda kısa kayıt: başlık sarılır, durumun bekleme günü rozetin altında sağa yaslanır, ön talep ayrıntısı "Ayrıntı"da alt alta iner. */
+.tc-kisa-baslik .sa-tl-tek { display: inline; white-space: normal; }
+.tc-kisa-rozet .sa-tl-durum { align-items: flex-end; }
+[data-kompakt] tr[data-kisa] .sa-tl-ayrinti { flex-wrap: wrap; white-space: normal; }
 
 /* 4439: tek çerçeve, tek tablo. Hücreler arasındaki çizgi ızgaranın kendi zemininden gelir (1 çizgilik boşluk), kutu ve yarıçap yok. */
 .sa-talep-belge { display: grid; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); overflow: clip; background: var(--edge); gap: var(--cizgi-ince); min-width: 0; }

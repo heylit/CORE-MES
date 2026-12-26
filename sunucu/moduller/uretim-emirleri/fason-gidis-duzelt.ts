@@ -5,7 +5,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
 import { fasonGidisiDuzeltildiBildir } from './emir-olaylari.ts';
 import type { FasonGidisiDuzeltildiOlayi } from './emir-olaylari.ts';
-import { fasonBaglami, fasonKarnesiniYaz } from './is-emri-servis.ts';
+import { fasonBaglami, fasonKarnesiniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
 import { FASON_TERS_DIS_ISLEM, FASON_TERS_GIDIS_DEGIL, FASON_TERS_TERSE, KAPANIS_KILITLI, fasonTersIhlali } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
@@ -22,6 +22,7 @@ export async function fasonGidisDuzelt(
 ): Promise<{ tersHareketId: number; net: number; uyarilar: string[] }> {
   if (!islemVarMi(kullanici, 'uretim-emirleri.fason') || !islemVarMi(kullanici, 'stok.geri-al')) throw yetkiYok(FASON_TERS_YETKI);
   if (g.eksiOnay === true && !islemVarMi(kullanici, 'stok.eksi-onayla')) throw yetkiYok('Stoğu eksiye düşürme onayı yetkiniz yok; müdür onaylar.');
+  await ustuOnceKilitle(db, emirId);
   const { isEmri, durum, oncekiIsEmriId } = await fasonBaglami(db, emirId, isEmriId);
   if ((await s.kapanisBul(db, emirId))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
   const h = await s.fasonHareketiBul(db, hareketId);
@@ -39,7 +40,7 @@ export async function fasonGidisDuzelt(
     isEmriId, yon: 'gidis', adet: -adet, hurdaAdet: null, kisiId: kullanici.id, an: await s.anAl(db), tersHareketId: hareketId, gerekce,
   });
   const olay: FasonGidisiDuzeltildiOlayi = {
-    tersHareketId, gidisHareketId: hareketId, isEmriId, uretimEmriId: emirId, firmaId: isEmri.fasonFirmaId, adet, net: g.dogruAdet, oncekiIsEmriId,
+    tersHareketId, gidisHareketId: hareketId, isEmriId, uretimEmriId: emirId, firmaId: isEmri.fasonFirmaId, adet, net: g.dogruAdet, kararVar: isEmri.gkkKabulAdet !== null, oncekiIsEmriId,
     hedefKonumId: g.hedefKonumId ?? null, gidisIslemi: (await s.fasonHareketiIslemi(db, hareketId)) ?? '', gidisZamani: h.zaman, eksiOnay: g.eksiOnay === true, kisiId: kullanici.id, uyarilar: [],
   };
   await fasonGidisiDuzeltildiBildir(db, olay);

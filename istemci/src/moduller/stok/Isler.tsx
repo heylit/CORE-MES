@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { FASON_SIPARISI_YOK, isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { EmirMalzemeHazirlaCevabi, KaliteDurumu, HaritaOzetiCevabi, IsEylemiAnahtari, IsKutusuCevabi, IslerCevabi, IsSatiri, IsTuru, MalzemeIstegiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, FazlaPenceresi, Menu, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, useIzgaraListesi, type RozetTonu, type SayiTonu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, FazlaPenceresi, Menu, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, useIzgaraListesi, useTelefon, type RozetTonu, type SayiTonu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
@@ -23,6 +23,7 @@ import { IstekTeslimi, MalzemeIstekleri } from './Hazirlik.tsx';
 import { SayimDuzeltme } from './SayimDuzeltme.tsx';
 import { SeriListeler } from './SeriListeler.tsx';
 import { KomutKarti } from './KomutKarti.tsx';
+import { kisaIs } from './kisa-is.tsx';
 import { paneliAc, type PanelIstegi } from './panel-olayi.ts';
 import { MalKabul } from './MalKabul.tsx';
 import { ParcaHazirlaPenceresi } from './ParcaHazirla.tsx';
@@ -101,7 +102,7 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
     : { birak: { urun: { anahtar: s.birak, baslik: `${s.no}${s.malzeme ? ` · ${s.malzeme}` : ''}${s.nereye ? ` → ${s.nereye}` : ''}` } } }) },
 };
 
-const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
+export const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
   mal_kabul: { ad: 'Mal kabul', simge: 'truck' },
   sevk: { ad: 'Sevk', simge: 'route' },
   transfer: { ad: 'Transfer', simge: 'pallet' },
@@ -210,7 +211,7 @@ export function Isler() {
   ];
   return (
     <section className="tc-stok tc-stok-isler tc-stok-depo-isleri">
-      <SayfaBasi baslik="Depo işleri" alt="Mal kabul, sevk, transfer, malzeme isteği ve sayım: bekleyen her iş tek satırda, yanında yapılacak düğmeyle."
+      <SayfaBasi baslik="Depo işleri" alt="Bekleyen her iş tek satırda, yapılacak düğme yanında."
         sag={<>
           {malKabul && <Dugme tur="birincil" simge="truck" onClick={() => hedefeGit({ pencere: 'mal-kabul' })}>Mal kabul</Dugme>}
           {transfer && <Dugme simge="pallet" onClick={() => hedefeGit({ pencere: 'transfer' })}>Transfer</Dugme>}
@@ -260,9 +261,14 @@ const PANO: readonly { tur: IsTuru; baslik: string; alt: string; hep?: boolean; 
   { tur: 'uyari', baslik: 'Uyarı', alt: 'Eksi, kritik, Logo', ton: 'hata' },
 ];
 function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hata: boolean; tur: IsTuru | ''; turSec: (t: IsTuru | '') => void }) {
-  const kartlar = PANO.filter((k) => k.hep || (c?.sayilar[k.tur] ?? 0) > 0 || tur === k.tur);
+  const acik = PANO.filter((k) => k.hep || (c?.sayilar[k.tur] ?? 0) > 0 || tur === k.tur);
+  // Telefonda sayılar tek ince sıradadır ve hepsi sığmaz: işi olan uyarı türü ekran dışında kalmasın diye öndedir, sayısı 0 olan sonda.
+  // Okunamayan tür işi varmış gibi yerini korur.
+  const isi = (k: (typeof PANO)[number]): number => (c === undefined || c.okunamayanlar.includes(k.tur) ? 1 : c.sayilar[k.tur]);
+  const yeri = (k: (typeof PANO)[number]): number => (isi(k) === 0 ? 3 : k.ton === 'hata' ? 0 : k.ton === 'uyari' ? 1 : 2);
+  const kartlar = useTelefon() ? [...acik].sort((a, b) => yeri(a) - yeri(b)) : acik;
   return (
-    <OzetSeridi etiket="Depo işleri özeti">
+    <OzetSeridi etiket="Depo işleri özeti" ince>
       {kartlar.map((k) => (
         <SayiKarti key={k.tur} baslik={k.baslik} simge={TUR[k.tur].simge} altMetin={k.alt} ton={k.ton ?? 'bilgi'} hata={hata}
           sayi={c === undefined ? undefined : c.okunamayanlar.includes(k.tur) ? null : c.sayilar[k.tur]}
@@ -275,7 +281,7 @@ function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hat
 // Malzeme adının altındaki soluk satır: fason satırında işlenen malzeme (4661 D3; kodu içindedir), öbür işte malzemenin kodu (4690).
 // Aramada ve CSV'de de bu metin geçer: kodla bulunan satırda kod görünür. Kartın adı yoksa malzeme zaten koddur, yinelenmez.
 // 4699: fasona gidecek satırda önce firma (ve siparişi yoksa o): Nereye sütunu 1280'in ilk ekranına sığmaz.
-const malzemeAltYazisi = (s: IsSatiri): { metin: string; ipucu: string } | null => {
+export const malzemeAltYazisi = (s: IsSatiri): { metin: string; ipucu: string } | null => {
   const alt = malzemeKimligi(s);
   if (s.emirsizDonus === true) return { metin: [s.nereden, s.aciklama].filter(Boolean).join(' · '), ipucu: `Fason firması: ${s.nereden ?? 'bilinmiyor'}` };
   if (!/^(fasona|fason|sevk):/.test(s.anahtar) || s.tur !== 'fason') return alt;
@@ -404,7 +410,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
       {eslenmemis > 0 && (
         <p className="tc-stok-bilgi">{eslenmemis} harita yeri stok konumu değil; Sistem Ayarları &gt; Stok'ta "Eksik konumları tamamla" ile eklenir. <Link to="/ayarlar?sekme=moduller&modul=stok">Sistem Ayarları</Link></p>
       )}
-      <Tablo etiket="Bekleyen depo işleri" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.anahtar} izgara={izgara.izgara}
+      <Tablo etiket="Bekleyen depo işleri" kip="kayit" kisa={kisaIs} sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.anahtar} izgara={izgara.izgara}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir}
         bosMesaj={izgara.suzuluyor ? 'Aramaya ya da süzgece uyan iş yok.' : emirId !== null ? 'Bu emrin burada bekleyen işi yok.' : tur ? 'Bu türde bekleyen iş yok.' : 'Bekleyen depo işi yok.'}
         arac={{ ...(izgara.arama ? { arama: izgara.arama } : {}), csv: { ad: 'depo-isleri' }, gorunum: izgara.gorunum }} />
