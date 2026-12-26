@@ -21,8 +21,12 @@ const kayit = (id: number, adet: number, karar: string | null, dk: number) => ({
   kararKisi: karar ? { id: 6, ad: 'Örnek Kaliteci' } : null, kararZamani: karar ? new Date().toISOString() : null, kararNotu: karar ? 'Delik çapı üst sınırın üzerinde, parça kurtarılamaz' : null, ncrKimlik: null, arsivde: false,
 });
 
+// Ertesi günün başlangıcı günüyle yazılır ve satır uzar; testin sonucu koştuğu saate bağlı kalmasın diye başlangıç bugün içinde kalır (İstanbul UTC+3).
+// saat-serbest: yalnız gece yarısına kalan süre için; saatin değeri ölçülmez.
+const gunSonunaDk = (): number => 1440 - Math.floor(((Date.now() + 180 * 60_000) % 86_400_000) / 60_000);
+
 async function terminal(page: Page, ayar: { okur?: boolean } = {}): Promise<void> {
-  const isler = [is(1, plan(1, -30)), is(2, plan(2, 60)), is(3, plan(null))];
+  const isler = [is(1, plan(1, -30)), is(2, plan(2, Math.min(60, gunSonunaDk() - 1))), is(3, plan(null))];
   const an = Date.now() - 1000;
   // Operatör kendi yetkisiyle okur; yetkisiz hâl oturumdan işlem çıkarılarak denenir.
   if (ayar.okur === false) {
