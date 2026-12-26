@@ -13,6 +13,7 @@ import { BenimIslerim, seritGerekir } from './BenimIslerim.tsx';
 import { hazirlikMetni } from './kurallar.ts';
 import { BITEN_GRUBU, grupBasligi, isGrubu, isleriGrupla, makineyeGoreMi, type MakineGorunumu } from './is-gruplari.ts';
 import { MakineSuzgeci } from './MakineSuzgeci.tsx';
+import { IsimYokTusu } from './IsimYok.tsx';
 import type { IsYeriBilgisi, KartEylemleri } from './Parcalar.tsx';
 import type { Is, IsDurumu } from './tipler.ts';
 import type { ListeSuzgeci } from './IsListesi.tsx';
@@ -40,7 +41,7 @@ const yok = <span className="tc-ay1-ia-yok" aria-label="Yok">—</span>;
 export const rotaOzeti = (r: RotaCevabi | null | undefined): string | null =>
   r && r.adimlar.length ? `${String(r.adimlar.filter((a) => a.statu === 'bitti').length)}/${String(r.adimlar.length)}` : null;
 
-export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec, kapat, onizleme, benim, sekme, sekmeYaz, aktif, rotaIsi, bildirim, neden, makineler, eylemler }: {
+export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec, kapat, onizleme, isimYok, benim, sekme, sekmeYaz, aktif, rotaIsi, bildirim, neden, makineler, eylemler }: {
   istasyon: string;
   sekme: AyrintiSekmesi;
   sekmeYaz: (s: AyrintiSekmesi) => void;
@@ -64,6 +65,7 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
   // Ekrandaki işi i yapar; bugünkü geçiş sorusu Operator'dadır. Pencere önce kapanır.
   gec: (i: number) => void;
   kapat: () => void;
+  isimYok: () => void;
   // Önizlemede (salt okunur terminal) geçiş yoktur.
   onizleme: boolean;
   benim: { liste: readonly IslerimSatiri[]; ortam: IsimOrtami; gec: (s: IslerimSatiri) => void; suzgec: ListeSuzgeci; suzgecYaz: (s: ListeSuzgeci) => void };
@@ -205,6 +207,7 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
             />
           </>
         )}
+        {sekme !== 'isler' || onizleme ? null : <IsimYokTusu ac={isimYok} />}
       </div>
     </Pencere>
   );
