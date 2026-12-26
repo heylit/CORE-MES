@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinBirlesmisKollari, emirlerinMalzemeIhtiyaci } from '../../uretim-emirleri/disari.ts';
+import { bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinBirlesmisKollari, emirlerinMalzemeIhtiyaci, hataliAdimlarinAsilOpNosu } from '../../uretim-emirleri/disari.ts';
 import { BITIS_GERI_ALINDI_NEDENI, BOSTA_KALMADI_NEDENI, EMIR_BITTI_NEDENI, binde, bindenMetin, ihtiyacToplami } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { acikAdimIhtiyaci, agactaVerilen, kapananIhtiyac, type AgacUyesi } from '../verilen-kurallar.ts';
@@ -103,9 +103,12 @@ async function verilenHesabi(db: Db, emirIdler: readonly number[]): Promise<{ ve
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, idler);
   // İşlenmiş hâle geçiş hareketi iş emrini taşımaz: malzemeyi isteyen ilk adımındır.
   const ilkOp = (id: number, malzemeId: number): number => Math.min(...(ihtiyaclar.get(id) ?? []).filter((s) => s.malzemeNo === malzemeId).map((s) => s.opNo));
+  // 5199: hatalı ayrılan parçanın çektiği, kendi kalite ya da rework adımına yazılır; malzemeyi isteyen, ayrıldığı adımdır.
+  const asilOpu = new Map((await hataliAdimlarinAsilOpNosu(db, [...new Set(cekilen.flatMap((x) => x.isEmriId ?? []))])).map((a) => [a.isEmriId, a.opNo]));
   topla('bitende', cekilen.filter((x) => {
     const id = kendisi(x.emirId);
-    return bitenOplar.has(`${String(id)}:${String((x.isEmriId === null ? undefined : adimOpu.get(x.isEmriId)) ?? ilkOp(id, x.malzemeId))}`);
+    const op = x.isEmriId === null ? undefined : asilOpu.get(x.isEmriId) ?? adimOpu.get(x.isEmriId);
+    return bitenOplar.has(`${String(id)}:${String(op ?? ilkOp(id, x.malzemeId))}`);
   }));
 
   const agaclar: { malzemeId: number; uyeler: (Omit<AgacUyesi, 'ihtiyac'> & Miktarlar)[] }[] = [];
