@@ -4,7 +4,7 @@ import type { Komut } from '../../ortak/rota/komutlar.ts';
 export const komutlar: readonly Komut[] = [
   {
     anahtar: 'sevkiyat-yeni-is', sira: 10, baslik: 'Yeni sevkiyat işi', aciklama: 'Bugünün planında yeni iş formunu açar.',
-    sozcukler: ['teslimat', 'alım', 'irsaliye'], simge: 'truck', yol: '/sevkiyat?yeni=1', islem: 'sevkiyat.is-yaz',
+    sozcukler: ['teslimat', 'alım', 'irsaliye'], simge: 'truck', yol: '/sevkiyat/hafta?yeni=1', islem: 'sevkiyat.is-yaz',
   },
   {
     anahtar: 'sevkiyat-elle-is', sira: 20, baslik: 'Siparişsiz araç işi gir', aciklama: 'Malzeme alma, evrak, araç bakımı, numune ya da tamir işini açar.',

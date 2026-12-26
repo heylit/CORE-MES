@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import type { HaftaCevabi, HaftaOgesi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// Sevk planı haftayla açılır (4316): yedi gün, her günde Gidecek/Gelecek sayısı, plan durumu ve kartlar; gün başlığı günün planını açar.
+// Hafta sayfası haftayla açılır (4316): yedi gün, her günde Gidecek/Gelecek sayısı, plan durumu ve kartlar; gün başlığı günün planını açar.
 // 899 px ve altında aynı günler alt alta açılır kapanır listedir; bugün açık gelir.
 // Hafta ağ katmanında uydurmadır (page.route, ORN- veri); veritabanına yazılmaz. Bugün haftanın çarşambasıdır.
 test.use({ hesap: 'ornek.yonetici' });
@@ -30,11 +30,11 @@ async function ac(page: Page, git: (yol: string) => Promise<void>): Promise<stri
     istenen.push(bas);
     return r.fulfill({ json: hafta(bas) });
   });
-  await git('/sevkiyat');
+  await git('/sevkiyat/hafta');
   return istenen;
 }
 
-test.describe('Sevk planı · Hafta', () => {
+test.describe('Sevkiyat · Hafta', () => {
   test('hafta açılır: yedi gün, sayılar, plan durumu ve kartlar; yatay taşma yok', async ({ page, ac: git, ag }) => {
     const istenen = await ac(page, git);
     const pano = page.getByRole('region', { name: 'Haftalık sevk planı' });
