@@ -495,13 +495,13 @@ export function parcaKollariGetir(db: Db, emirIdleri: readonly number[]): Promis
   return db.sorgu<ParcaKoluSatiri>(
     `SELECT p.*, ARRAY(SELECT a.sira FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = p."emirId" AND (a.sira = p.sira OR (a.sira > p.sira
                          AND (p."birlesmeOpNo" IS NULL OR a.op_no < p."birlesmeOpNo") AND CASE WHEN a.tur = 'rota'
-                         THEN EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = p.id AND i.op_no = a.op_no)
-                         ELSE (SELECT r.sira <= p.sira OR EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = p.id AND i.op_no = r.op_no)
+                         THEN EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY(p.zincir) AND i.op_no = a.op_no)
+                         ELSE (SELECT r.sira <= p.sira OR EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY(p.zincir) AND i.op_no = r.op_no)
                                  FROM uretim_emirleri_is_emri r WHERE r.uretim_emri_id = a.uretim_emri_id AND r.tur = 'rota' AND r.sira < a.sira ORDER BY r.sira DESC LIMIT 1) END))
                         ORDER BY a.sira) AS siralar
        FROM (SELECT x.id AS "emirId", k.id, k.parca_emir_id = x.id AS kaynak, COALESCE(k.birlestigi_emir_id, k.ust_emir_id) = x.id AS gelir,
-            CASE WHEN h.op_no IS NULL AND k.ust_emir_id = x.id THEN k.bolunme_sira ELSE (SELECT a.sira FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = x.id AND a.op_no = COALESCE(h.op_no,
-              (SELECT i.op_no FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = k.id ORDER BY i.sira DESC LIMIT 1))) END AS sira,
+            CASE WHEN b.op_no IS NULL AND b.ust_emir_id = x.id THEN b.bolunme_sira ELSE (SELECT a.sira FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = x.id AND a.op_no = COALESCE(b.op_no,
+              (SELECT i.op_no FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = b.id ORDER BY i.sira DESC LIMIT 1))) END AS sira, b.zincir,
             k.birlesme_op_no AS "birlesmeOpNo", k.adet, k.parca_carpani AS carpan, k.durum NOT IN ('iptal', 'bitti') AS acik,
             CASE WHEN k.birlestigi_emir_id IS NOT NULL THEN COALESCE((SELECT i.saglam_adet FROM uretim_emirleri_is_emri i
               WHERE i.uretim_emri_id = k.id AND i.durum = 'tamam' ORDER BY i.sira DESC LIMIT 1), k.adet) END AS cikan
@@ -509,6 +509,14 @@ export function parcaKollariGetir(db: Db, emirIdleri: readonly number[]): Promis
        JOIN unnest($1::int[]) x(id) ON x.id IN (k.parca_emir_id, COALESCE(k.birlestigi_emir_id, k.ust_emir_id))
        LEFT JOIN LATERAL (SELECT i.op_no, h.iptal_zamani FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
                            WHERE h.hedef_emir_id = k.id AND h.uretim_emri_id <> k.id ORDER BY h.id LIMIT 1) h ON true
+       JOIN LATERAL (WITH RECURSIVE z AS (
+                       SELECT k.id, k.ust_emir_id, k.bolunme_sira, ARRAY[k.id] AS zincir
+                       UNION ALL
+                       SELECT u.id, u.ust_emir_id, u.bolunme_sira, z.zincir || u.id FROM z JOIN uretim_emri u ON u.parca_emir_id = x.id AND u.id <> ALL(z.zincir)
+                          AND u.id = COALESCE((SELECT y.uretim_emri_id FROM uretim_emirleri_hatali_kaydi y WHERE y.hedef_emir_id = z.id AND y.uretim_emri_id <> z.id ORDER BY y.id LIMIT 1), z.ust_emir_id))
+                     SELECT z.*, (SELECT i.op_no FROM uretim_emirleri_hatali_kaydi y JOIN uretim_emirleri_is_emri i ON i.id = y.is_emri_id
+                                   WHERE y.hedef_emir_id = z.id AND y.uretim_emri_id <> z.id ORDER BY y.id LIMIT 1) AS op_no
+                       FROM z ORDER BY cardinality(z.zincir) DESC LIMIT 1) b ON true
       WHERE k.parca_emir_id IS NOT NULL AND h.iptal_zamani IS NULL) p ORDER BY p.id`,
     [[...new Set(emirIdleri)]],
   );
