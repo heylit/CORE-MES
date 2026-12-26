@@ -14,6 +14,8 @@ import type { KIPLER} from './sinir-degerler.ts';
 import { disarida, govdeKur } from './sinir-degerler.ts';
 import { ALIS_ISLEMLERI } from './alis-islemleri.ts';
 import { alisDizisiIslemleri } from './alis-dunyasi.ts';
+import { PLAN_ISLEMLERI } from './plan-islemleri.ts';
+import { planDizisiIslemleri } from './plan-dunyasi.ts';
 import { sevkDizisiIslemleri } from './sevk-dunyasi.ts';
 import { SEVK_ISLEMLERI } from './sevk-islemleri.ts';
 import { denemeler, sinavTohumlari } from './sinav.ts';
@@ -34,7 +36,7 @@ const durum = (): Durum => ({
   bakiyeler: [{ malzemeId: 1, tur: 'hammadde', konumId: 5, konumTur: 'istasyon', istasyonId: 10, partiId: 7, statuId: 100, kalite: 'serbest', miktar: 10, yolda: 0, sahipler: [{ emirId: 1, miktar: 10 }], borclular: [] }],
   konumlar: [{ id: 5, tur: 'istasyon', istasyonId: 10 }, { id: 6, tur: 'istasyon', istasyonId: 20 }],
   yoldakiler: [], teslimAlinanlar: [], hatalilar: [], hareketler: [], sayimlar: [], sayimFarklari: [], rezerveler: [], statuler: [{ id: 100, opNo: 10 }], kartlar: [], bekleyenler: [], sevkler: [],
-  fasonGidisleri: [], fasonKontrolleri: [], satisSatirlari: [], alisSatirlari: [], alisOnerileri: [], gelenMallar: [], noktaId: null, fasoncular: [3], hammaddeNo: 1, mamulNo: 2,
+  fasonGidisleri: [], fasonKontrolleri: [], satisSatirlari: [], alisSatirlari: [], alisOnerileri: [], gelenMallar: [], planIsleri: [], plansizIsler: [], tezgahlar: [], taslaklar: [], noktaId: null, fasoncular: [3], hammaddeNo: 1, mamulNo: 2,
 });
 function diziUret(tohum: number, n: number): string {
   const u = ureticiAc(tohum);
@@ -113,7 +115,7 @@ describe('Zorlama üreticisi', () => {
   test('işlemlerin ve gövdelerin ucu bugünkü yazma uçları arasındadır', async () => {
     const uclar = new Set((await yazmaUclari(KOK)).map((u) => `${u.yontem} ${u.yol}`));
     assert.ok(uclar.size > 1000, `yalnız ${String(uclar.size)} uç bulundu`);
-    assert.deepEqual([...ISLEMLER, ...SEVK_ISLEMLERI, ...ALIS_ISLEMLERI].map((i) => i.uc).filter((u) => !uclar.has(u)), []);
+    assert.deepEqual([...ISLEMLER, ...SEVK_ISLEMLERI, ...ALIS_ISLEMLERI, ...PLAN_ISLEMLERI].map((i) => i.uc).filter((u) => !uclar.has(u)), []);
   });
 });
 
@@ -184,8 +186,8 @@ describe('Sevk dizileri', () => {
     }
     assert.throws(() => adimIstegi(b, { islem: 'plana-al', secim: [0, 0, 0, 0] }, ISLEMLER), /listesinde yok/);
   });
-  test('üretim, sevk ve alış listelerinde aynı ad iki kez geçmez', () => {
-    const adlar = [...ISLEMLER, ...SEVK_ISLEMLERI].map((i) => i.ad);
+  test('üretim, sevk, alış ve plan listelerinde aynı ad iki kez geçmez', () => {
+    const adlar = [...ISLEMLER, ...SEVK_ISLEMLERI, ...ALIS_ISLEMLERI, ...PLAN_ISLEMLERI].map((i) => i.ad);
     assert.equal(new Set(adlar).size, adlar.length);
   });
   test('onay isteyen sevk, kişinin gördüğü fazlayı onaylar; her dört kişiden biri vazgeçer', () => {
@@ -218,10 +220,31 @@ describe('Alış dizileri', () => {
   });
 });
 
+describe('Plan dizileri', () => {
+  const is = (isEmriId: number, makineId: number, saat: number) => ({ isEmriId, emirNo: `E${String(isEmriId)}`, opNo: 10, istasyonId: 4, makineId, kilitli: false, baslangic: new Date(Date.now() + saat * 3_600_000).toISOString() });
+  const planda = (): Durum => ({ ...durum(), planIsleri: [is(1, 7, -1), is(2, 7, 5), is(3, 8, 6)], tezgahlar: [{ id: 7, istasyonId: 4 }, { id: 8, istasyonId: 4 }, { id: 9, istasyonId: 5 }], taslaklar: [{ id: 21, surum: 3, durum: 'acik' }] });
+  const istek = (ad: string, s: number[]) => PLAN_ISLEMLERI.find((x) => x.ad === ad)?.istek({ d: planda(), kimlik: (x) => x, bugun: '2026-12-23' }, s);
+  const govde = (ad: string, s: number[]) => istek(ad, s)?.govde as Record<string, unknown>;
+  test('bu dizilerde hiçbir denetçi kuralı susmaz', () => {
+    assert.ok(planDizisiIslemleri().every((i) => i.susturur === undefined));
+  });
+  test('taşınan iş yalnız kendi istasyonunun tezgâhına gider; tek sayılı seçimde oradaki işin tam üstüne konur', () => {
+    assert.equal(istek('plan-tasi', [2, 0, 1, 1])?.yol, '/api/plan/is-emirleri/3/tasi');
+    const g = govde('plan-tasi', [2, 2, 1, 1]);
+    assert.deepEqual([g['kaynak'], g['taslak']], [{ tur: 'makine', id: 7 }, { id: 21, surum: 3 }]);
+    assert.ok(Math.abs(Date.parse(String(g['baslangic'])) - Date.now() - 5 * 3_600_000) < 60_000, 'geçmişteki 1. iş değil, 2. iş');
+    assert.equal(govde('plan-tasi', [2, 2, 1, 0])['taslak'], null);
+  });
+  test('kuyruk yazılırken tezgâhtaki işler birlikte gider, dörtte birinde anılmaz', () => {
+    const isler = (n: number) => (govde('plan-kuyruk-yaz', [2, 0, n, 1])['kuyruklar'] as { isler: { emirNo: string }[] }[])[0]?.isler.map((x) => x.emirNo);
+    assert.deepEqual([isler(0), isler(4), isler(20)], [['E3'], ['E3', 'E1', 'E2'], ['E1', 'E2', 'E3']]);
+  });
+});
+
 describe('Denetçinin sınavı', () => {
-  test('26 bozmanın yeri bugünkü kodda durur ve metni değiştirir', () => {
-    assert.equal(BOZMALAR.length, 26);
-    assert.equal(new Set(BOZMALAR.map((b) => b.no)).size, 26);
+  test('27 bozmanın yeri bugünkü kodda durur ve metni değiştirir', () => {
+    assert.equal(BOZMALAR.length, 27);
+    assert.equal(new Set(BOZMALAR.map((b) => b.no)).size, 27);
     const eskimis = BOZMALAR.filter((b) => {
       const dosya = `${KOK}${b.dosya}`;
       const asil = existsSync(dosya) ? readFileSync(dosya, 'utf8') : '';
