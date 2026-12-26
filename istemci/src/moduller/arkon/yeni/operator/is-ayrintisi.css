@@ -60,7 +60,7 @@ button.tc-ay1-sira-ust { min-height: var(--dokunma); padding: 0; border: 0; back
 .tc-ay1-ai-ton[data-ton="uyari"] { color: var(--hold); font-weight: 700; }
 
 /* Alt çubuk düğmeleri dokunma ölçüsünde (Arayüz bakışı 4240-D1: "Bu işe geç" 34 px idi). */
-.tc-pencere:has(.tc-ay1-ia) .tc-pencere-alt .tc-dugme { min-block-size: var(--dokunma); }
+.tc-pencere:has(.tc-ay1-ia, .tc-ay1-gecis) .tc-pencere-alt .tc-dugme { min-block-size: var(--dokunma); }
 
 @media (max-width: 1000px) {
   .tc-ay1-ai-izgara { grid-template-columns: repeat(2, minmax(0, 1fr)); }

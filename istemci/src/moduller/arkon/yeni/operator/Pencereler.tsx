@@ -454,8 +454,8 @@ export function GecisPenceresi({ calisanlar, hedef, baslat = false, kapat, devam
         </>
       )}
     >
-      <p>{calisanlar.join(', ')} çalışıyor; {baslat ? `${hedef} başlayacak.` : `${hedef} işine geçiyorsun.`}</p>
-      <p className="tc-ay1-soluk">Durdurursan duruş nedeni "İş değişimi" yazılır{baslat ? `; ${hedef} başlayana kadar çalışmaya devam eder` : ''}. {baslat ? 'Çalışırsa' : 'Devam ederse'} iki iş birlikte açık kalır. Sayaç ve düğmeler ekrandaki işe gider; öteki işe çarktan ya da İşler'den dönülür.</p>
+      <p className="tc-ay1-gecis">{calisanlar.join(', ')} çalışıyor; {baslat ? `${hedef} başlayacak.` : `${hedef} işine geçiyorsun.`}</p>
+      <p className="tc-ay1-soluk">Durdurursan duruş nedeni "İş değişimi" yazılır. {baslat ? 'Çalışırsa' : 'Devam ederse'} iki iş birlikte açık kalır.</p>
     </Pencere>
   );
 }

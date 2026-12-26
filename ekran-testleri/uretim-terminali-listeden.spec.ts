@@ -59,12 +59,22 @@ for (const [ad, en, boyu, buyuk] of [['1280x720', 1280, 720, false], ['1024x768'
   await page.getByRole('button', { name: /^Sıradaki/ }).first().click();
   const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı/ });
   await expect(pencere.getByRole('button', { name: 'Başlat' })).toHaveCount(0);
+  // Rozetin yazısı zeminin üstünde okunur: çizilen rengi tasarımın o zemine ayırdığı renktir.
+  const [yazi, beklenen] = await pencere.locator('.tc-ay1-tcark-ekranda').first().evaluate((e) => {
+    const olcu = document.body.appendChild(document.createElement('i'));
+    olcu.style.color = 'var(--on-hazard)';
+    const b = getComputedStyle(olcu).color;
+    olcu.remove();
+    return [getComputedStyle(e).color, b];
+  });
+  expect(yazi).toBe(beklenen);
   await pencere.getByText('UE-ORN-IKI').click();
   const baslat = pencere.getByRole('button', { name: 'Başlat' });
   await expect(baslat).toBeInViewport({ ratio: 1 });
   await baslat.click();
   await expect(page.getByRole('dialog', { name: 'Çalışan iş ne olsun?' })).toBeVisible();
   expect(kayit.olaylar).toEqual([]);
+  expect(Math.min(...await boy(page, '.tc-pencere-alt .tc-dugme'))).toBeGreaterThanOrEqual(DOKUNMA);
 });
 
 test('geniş terminalde iş adı ve operasyon dokunma ölçüsündedir', async ({ page, ac }, bilgi) => {

@@ -158,7 +158,7 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
           </>
         ) : <span>Bir iş seç</span>}
       </span>
-      <Dugme tur={baslatma ? 'ikincil' : 'birincil'} simge="next" aria-describedby={nedenKimligi} disabled={!gecilir} onClick={() => { if (secilen && gecilir) { kapat(); gec(secilen.i); } }}>Bu işe geç</Dugme>
+      <Dugme tur={baslatma ? 'ikincil' : 'birincil'} simge="chev-right" aria-describedby={nedenKimligi} disabled={!gecilir} onClick={() => { if (secilen && gecilir) { kapat(); gec(secilen.i); } }}>Bu işe geç</Dugme>
       {baslatma && secilen ? <Dugme tur="birincil" simge="play" aria-describedby={nedenKimligi} disabled={baslatma.engel !== null} onClick={() => { kapat(); eylemler?.baslat(secilen.i); }}>Başlat</Dugme> : null}
     </>
   );

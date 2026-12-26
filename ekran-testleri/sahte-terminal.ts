@@ -22,7 +22,7 @@ export interface SahteHal {
   durum?: 'queued' | 'running'; iyi?: number;
   gelen?: boolean; cikan?: object[]; eksik?: boolean; maddeler?: object[]; stokBozuk?: boolean;
   // Aynı istasyonun ek işleri: paketin farkı ve işin hâli.
-  digerleri?: readonly { ek: { no: string } & Record<string, unknown>; durum?: 'queued' | 'running' | 'paused' }[];
+  digerleri?: readonly { ek: { no: string } & Record<string, unknown>; durum?: 'queued' | 'setup' | 'running' | 'paused' }[];
 }
 export async function sahteTerminal(page: Page, ek: object = {}, hal: SahteHal = {}): Promise<SahteKayit> {
   const { durum = 'running', iyi = 4, eksik = true, maddeler = [], stokBozuk = false, digerleri = [] } = hal;

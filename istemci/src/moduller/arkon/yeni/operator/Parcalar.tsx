@@ -14,6 +14,7 @@ import { topluGirisHatasi, topluGirisSayilari } from '../../../../../../arkon/we
 import { iki, sayi, sure } from '../cekirdek/bicim.ts';
 import { IS_DURUMLARI, type IsDurumu } from '../cekirdek/sabitler.ts';
 import type { ScrapReason } from '../cekirdek/tipler.ts';
+import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { DurusGerceklesmesi } from '../cekirdek/vardiya.ts';
 import { yerel } from '../cekirdek/yerel.ts';
@@ -329,7 +330,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
           {yer ? <IsYeri yer={gruplu ? { ...yer(i), istasyon: '' } : yer(i)} /> : null}
           {/* 3126: satırda malzeme kodu, proje ve iyi / hedef adet de yazar; boş alan yazılmaz. */}
           <span className="tc-ay1-is-ayrinti">
-            {[o.op, o.pkg?.partNo, o.pkg?.proje, o.empty ? null : `${sayi(o.good)} / ${sayi(o.target)} adet`, o.due ? `Termin ${o.due}` : null]
+            {[o.op, o.pkg?.partNo, o.pkg?.proje, o.empty ? null : `${sayi(o.good)} / ${sayi(o.target)} adet`, o.due ? `Termin ${tarihMetni(o.due)}` : null]
               .filter((x): x is string => !!x).map((x) => <span key={x}>{x}</span>)}
           </span>
           {neden ? <span className="tc-ay1-is-neden" data-ilk={ilk ? '' : undefined}>{ilk ? neden.uzun : neden.kisa}</span> : null}
@@ -352,7 +353,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
       <div className="tc-ay1-is-eylem">
         <button type="button" data-tur={eylem.tur} disabled={bakiliyor || (eylem.tur === 'baslat' && eylem.engel !== null)}
           aria-label={`${o.no} · ${eylem.tur === 'baslat' ? 'başlat' : 'aç'}`} onClick={() => { if (eylem.tur === 'baslat') eylemler.baslat(i); else eylemler.ac(i); }}>
-          <Simge ad={bakiliyor ? 'clock' : eylem.tur === 'baslat' ? 'play' : 'next'} boyut="k" />{bakiliyor ? 'Bakılıyor' : eylem.tur === 'baslat' ? 'Başlat' : 'Aç'}
+          <Simge ad={bakiliyor ? 'clock' : eylem.tur === 'baslat' ? 'play' : 'chev-right'} boyut="k" />{bakiliyor ? 'Bakılıyor' : eylem.tur === 'baslat' ? 'Başlat' : 'Aç'}
         </button>
         {engel === null ? null : <small>{engel}</small>}
       </div>

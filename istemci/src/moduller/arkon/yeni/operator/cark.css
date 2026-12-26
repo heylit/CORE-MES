@@ -41,7 +41,8 @@
   display: grid; align-content: start; gap: var(--b-1); padding: var(--b-4); min-width: 0;
   border: var(--cizgi-ince) solid var(--sig, var(--edge)); border-radius: var(--yari-3); background: var(--panel-solid); box-shadow: var(--shadow);
 }
-.tc-ay1-tcark-ekranda { background: var(--hazard); color: var(--on-hazard); }
+/* Rozetin genel renginden sonra gelsin diye iki sınıfla yazılır; koyu zeminde koyu yazı okunmaz. */
+.tc-ay1-etiket.tc-ay1-tcark-ekranda { background: var(--hazard); color: var(--on-hazard); }
 .tc-ay1-tcark-ilerleme {
   appearance: none; inline-size: 100%; block-size: var(--b-1); border: 0; border-radius: var(--yari-tam); overflow: hidden; background: var(--edge);
 }
