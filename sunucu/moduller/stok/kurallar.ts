@@ -2257,7 +2257,7 @@ export function hamPaylari(satirlar: readonly HamSatir[], kalanIhtiyac: Readonly
 // payından gitmiştir. Düşülmezse giden parçanın payı kayıtta kalır ve sonradan başka iş için geleni kapatır. Önce ötekilerin ihtiyacını aşanı,
 // sonra malzemesi en önce gelen iş eksilir. Götürenin bu yüzden doğan eksisi borç değildir: sonra getirdiği yine onundur. Götürdüğünü aynı yerden
 // kendi adıyla geri getirirse iadedir, giderken kimdense ona döner. Depoda götüren bağışlanmaz: işin alıp fazlasını bıraktığı depo malı onun
-// değildir. Olaylar tek yer ve lotundur, zaman sırasıyla; is null işsizdir (ortak); oteki, taşımanın öteki istasyonudur (depo değilse).
+// değildir. Olaylar tek yer ve lotundur, yazılma sırasıyla; is null işsizdir (ortak); oteki, taşımanın öteki istasyonudur (depo değilse).
 // kalanIhtiyac'ta olmayan iş kapanmıştır, artanı ortak gibi önce gider; null, ihtiyacı okunamayan iştir.
 // giden: taşınan, işsiz çıkan ya da duran parçadan harcanan. borc: gelmeden harcanan (onaylı eksi), kimsenin payından gitmez. donen: sayımı
 // azaltılan üretimden geri gelen; işin son harcadığı kimdense ona döner. eksik, fazla: istasyon sayımı; fazla çıkan, önceki eksiğin sahibine

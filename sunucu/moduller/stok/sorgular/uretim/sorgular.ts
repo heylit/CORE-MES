@@ -218,7 +218,7 @@ export const istasyonHamSatirlari = (
       WHERE b.malzeme_id = ANY($1::int[]) AND b.statu_id IS NULL AND b.miktar > 0 AND k.tur = 'istasyon'
       ORDER BY b.ilk_giris, b.id`, [malzemeIdler]);
 // 4866: emirlerin bu satırlara getirdiği eksi harcadığı (yoldaki düşülmüş); eksiye düşmüş emir de gelir. giden (5283): iş buraya getirmiş,
-// buradan da taşımış ya da getirdiğinden çoğunu harcamıştır; neti sıfır da olsa gelir, çünkü sonradan getirdiği yine onundur.
+// buradan da taşımış ya da getirdiğinden çoğunu harcamıştır; neti sıfır da olsa (lot orada duruyorsa) gelir, çünkü sonradan getirdiği yine onundur.
 export const istasyonHamNetleri = (
   db: Db, malzemeIdler: readonly number[],
 ): Promise<{ malzemeId: number; konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; uretimEmriId: number; net: string; giden: boolean }[]> =>
@@ -229,8 +229,11 @@ export const istasyonHamNetleri = (
          FROM (SELECT a.*, sum(a.m) OVER (PARTITION BY a.malzeme, a.konum, a.parti, a.kalite, a.emir ORDER BY a.id) AS yuruyen
                  FROM (${EMIRLI_AKIS_SQL}) a JOIN stok_konum k ON k.id = a.konum WHERE a.statu IS NULL AND k.tur = 'istasyon') a
         GROUP BY 1, 2, 3, 4, 5) n
-      WHERE n.toplam <> 0 OR n.giden ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler]);
-// 5283: istasyondaki lotun hammadde satırlarına giren ve çıkanlar, zaman sırasıyla. Teslim, gönderildiği anda çıkmıştır (yoldaki de çıkandır).
+      WHERE n.toplam <> 0 OR (n.giden AND (n."malzemeId", n."konumId", COALESCE(n."partiId", 0)) IN (
+        SELECT b.malzeme_id, b.konum_id, COALESCE(b.parti_id, 0) FROM stok_bakiye b WHERE b.malzeme_id = ANY($1::int[]) AND b.statu_id IS NULL AND b.miktar > 0))
+      ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler]);
+// 5283: istasyondaki lotun hammadde satırlarına giren ve çıkanlar, yazıldıkları sırayla (kimlik bakiye kilidi altında verilir; zaman işlemin
+// başladığı andır, kilit bekleyen işlemde yanıltır). Teslim, gönderildiği anda çıkmıştır (yoldaki de çıkandır).
 // Geri alınan hareket ve geri alması yazılmaz. Lotun yerindeki kalite değişimi çıkış değildir: işsizse yazılmaz, işin adıylaysa payı taşınır.
 const KALITE_DEGISIMI = (h: string): string => `(${h}.kaynak_konum_id IS NOT DISTINCT FROM ${h}.hedef_konum_id AND ${h}.kaynak_statu_id IS NOT DISTINCT FROM ${h}.hedef_statu_id
   AND COALESCE(${h}.hedef_parti_id, ${h}.parti_id) IS NOT DISTINCT FROM ${h}.parti_id)`;
@@ -245,18 +248,19 @@ export const istasyonHamOlaylari = (
         o AS (
           SELECT h.id, h.zaman, h.malzeme_id AS malzeme, h.hedef_konum_id AS konum, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.uretim_emri_id AS emir,
                  COALESCE(h.hedef_kalite_durumu, 'serbest') AS kalite, h.miktar AS m,
-                 CASE WHEN ${KALITE_DEGISIMI('h')} THEN 'degisen' WHEN h.tur = 'sayim_fazla' THEN 'fazla' WHEN h.kaynak_statu_id IS NOT NULL THEN 'donen' ELSE 'gelen' END AS tur, h.kaynak_statu_id IS NOT NULL AS sarf, h.kaynak_konum_id AS oteki
+                 CASE WHEN ${KALITE_DEGISIMI('h')} THEN 'degisen' WHEN h.tur = 'sayim_fazla' THEN 'fazla' WHEN h.kaynak_statu_id IS NOT NULL THEN 'donen' ELSE 'gelen' END AS tur, h.kaynak_statu_id IS NOT NULL AS sarf, h.kaynak_konum_id AS oteki, false AS teslimle
             FROM h WHERE h.hedef_konum_id IS NOT NULL AND h.hedef_statu_id IS NULL
           UNION ALL
           SELECT h.id, COALESCE(t.gonderim, h.zaman), h.malzeme_id, h.kaynak_konum_id, h.parti_id, h.uretim_emri_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar,
                  CASE WHEN ${KALITE_DEGISIMI('h')} THEN 'degisen' WHEN h.tur = 'sayim_eksik' THEN 'eksik' WHEN h.uretim_emri_id IS NOT NULL AND h.onayli_eksi THEN 'borc' ELSE 'giden' END,
-                 h.hedef_statu_id IS NOT NULL OR h.cikis_nedeni IS NOT DISTINCT FROM 'uretime_sarf', h.hedef_konum_id
+                 h.hedef_statu_id IS NOT NULL OR h.cikis_nedeni IS NOT DISTINCT FROM 'uretime_sarf', h.hedef_konum_id, t.gonderim IS NOT NULL
             FROM h LEFT JOIN t ON t.hareket_id = h.id WHERE h.kaynak_konum_id IS NOT NULL AND h.kaynak_statu_id IS NULL
           UNION ALL
-          SELECT NULL, t.gonderim, t.malzeme_id, t.kaynak_konum_id, t.parti_id, t.uretim_emri_id, t.kalite_durumu, -t.miktar, 'giden', false, t.hedef_konum_id
-            FROM stok_teslim t WHERE t.durum = 'yolda' AND t.malzeme_id = ANY($1::int[]) AND t.kaynak_konum_id = ANY($2::int[]) AND t.statu_id IS NULL)
+          SELECT NULL, t.gonderim, t.malzeme_id, t.kaynak_konum_id, t.parti_id, t.uretim_emri_id, t.kalite_durumu, -t.miktar, 'giden', false, t.hedef_konum_id, true
+            FROM stok_teslim t WHERE t.durum = 'yolda' AND t.malzeme_id = ANY($1::int[]) AND t.kaynak_konum_id = ANY($2::int[]) AND t.statu_id IS NULL),
+        s AS (SELECT o.*, CASE WHEN o.teslimle THEN COALESCE(max(o.id) FILTER (WHERE NOT o.teslimle) OVER (PARTITION BY o.malzeme, o.konum, o.parti ORDER BY o.zaman), 0) ELSE o.id END AS sira FROM o)
    SELECT o.malzeme AS "malzemeId", o.konum AS "konumId", o.parti AS "partiId", o.emir AS "uretimEmriId", o.kalite AS "kaliteDurumu", o.m::text AS miktar, o.tur, o.sarf, k.id AS oteki
-     FROM o LEFT JOIN stok_konum k ON k.id = o.oteki AND k.tur = 'istasyon' JOIN y ON y.malzeme = o.malzeme AND y.konum = o.konum AND y.parti IS NOT DISTINCT FROM o.parti ORDER BY o.zaman, o.id`,
+     FROM s o LEFT JOIN stok_konum k ON k.id = o.oteki AND k.tur = 'istasyon' JOIN y ON y.malzeme = o.malzeme AND y.konum = o.konum AND COALESCE(y.parti, 0) = COALESCE(o.parti, 0) ORDER BY o.sira, o.teslimle, o.zaman, o.id`,
   [yerler.map((x) => x.malzemeId), yerler.map((x) => x.konumId), yerler.map((x) => x.partiId)]));
 // 4866: emirlerin harcadığı hammadde: sarf edilen ve bir adımın hâline çevrilen, geri alınanı düşülmüş. Hurda sayılmaz: yerine yeni malzeme gerekir.
 export const emirlerinHamTuketimi = (db: Db, malzemeIdler: readonly number[], emirIdler: readonly number[]): Promise<{ malzemeId: number; uretimEmriId: number; miktar: string }[]> =>
