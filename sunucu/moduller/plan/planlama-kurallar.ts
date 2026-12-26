@@ -469,6 +469,15 @@ export function calismaKilitleri(kayit: unknown): Set<string> {
   return new Set(Object.entries(l ?? {}).filter(([, v]) => { const x = nesne(v); return x !== null && !x['gecici']; }).map(([k]) => k));
 }
 
+// Kalıcı kilitlerin planlamacının koyduğu saati (iş anahtarı -> an). Motor saati geçmiş kilidi ileri koyar; kilidin kendi saati değişmez.
+export function calismaKilitAnlari(kayit: unknown, baslangic: string, kimlik: Readonly<Record<string, string>>): Map<string, number> {
+  const l = nesne(nesne(kayit)?.['locks']) ?? {};
+  return new Map([...calismaKilitleri(kayit)].flatMap((k) => {
+    const S = nesne(l[k])?.['S'], anahtar = kimlik[k];
+    return typeof S === 'number' && Number.isFinite(S) && anahtar !== undefined ? [[anahtar, Date.parse(planAni(baslangic, S))] as const] : [];
+  }));
+}
+
 // 3803 N6: çalışma yazması kayıtlı (kalıcı) bir kilidi kaldırıyorsa plan kilitleme yetkisi gerekir; kilit taşımak ya da eklemek
 // plan yazma ile kalır. Motorun geçici kilidi sayılmaz.
 export function kaldirilanKilitler(onceki: unknown, yeni: unknown): string[] {

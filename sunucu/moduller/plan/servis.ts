@@ -2163,10 +2163,28 @@ export function planSirasinaDon(db: Db, k: Kullanici, g: { taslak: TaslakGirdisi
 export async function kuyruklariYaz(db: Db, k: Kullanici, g: KuyrukYazGovdesi): Promise<KuyrukYazCevabi> {
   return (await kuyruklariYazIc(db, k, g, false)).cevap;
 }
+// Çalışmanın canlıya koyduğu kilit çalışmayla değişir: kilidi kaldırılan, taşınan ya da bölünen işin eski kilidi yazımdan önce düşer, iş
+// kilitsiz gibi yazılır (hâlâ kilitliyse yeni yerinde yeniden kilitlenir). Yeri değişmeyen kilide (saati geçtiği için motorun
+// ileri koyduğu dahil) ve taslakta konmuş kilide dokunulmaz.
+async function calismaKilitleriniCoz(db: Db, id: number, g: KuyrukYazGovdesi, bul: ReadonlyMap<string, readonly Is[]>, sabitler: ReadonlySet<string>, kilitAnlari: ReadonlyMap<string, number>): Promise<void> {
+  const kilitliler = new Map((await s.yerlesimler(db, id)).filter((y) => y.kilitli && !y.dondurulmus).map((y) => [y.isEmriId, y]));
+  const degisen = g.kuyruklar.flatMap(({ kaynak, isler }) => isler.flatMap((x) => {
+    const anahtar = `${x.emirNo}|${x.opNo}`;
+    const is = bul.get(anahtar)?.[0];
+    const y = is?.durum === 'planli' ? kilitliler.get(is.id) : undefined;
+    if (y === undefined) return [];
+    const yerinde = (an: number | undefined) => an !== undefined && Math.abs(an - y.baslangic.getTime()) <= YUVARLAMA_DK * 60_000;
+    const ayni = sabitler.has(anahtar) && !x.parca && ayniKaynak(y.kaynak, kaynak)
+      && (x.onizleme === undefined || yerinde(Date.parse(x.onizleme.baslangic)) || yerinde(kilitAnlari.get(anahtar)));
+    return ayni ? [] : [y.isEmriId];
+  }));
+  const kendi = await s.calismadanKilitliler(db, [...new Set(degisen)]);
+  if (kendi.length > 0) await s.isaretYaz(db, id, kendi, { kilitli: false });
+}
 // 512 1 a: kabul edilen ek vardiya kuyruklardan önce yazılır, kuyruklar onun kapasitesiyle dizilir. Uçta yazılamayan satır reddedilir;
 // çalışmadan gelen (503 a, gevsek) atlanır: çalışma sunucuda olmayan makine ya da vardiya taşıyabilir.
 // B-2500-1: sabitler (yalnız çalışmadan, 503 a) önizlemedeki saatinde yerleşir ve kilitlenir; motor ve dizme onları sabit sayar.
-export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi, gevsek: boolean, sabitler: ReadonlySet<string> = new Set(), simdi: number = Date.now()): Promise<{ cevap: KuyrukYazCevabi; ekMesai: { yazilan: number; atlanan: number } }> {
+export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi, gevsek: boolean, sabitler: ReadonlySet<string> = new Set(), simdi: number = Date.now(), kilitAnlari: ReadonlyMap<string, number> = new Map()): Promise<{ cevap: KuyrukYazCevabi; ekMesai: { yazilan: number; atlanan: number } }> {
   const ekMesai = { yazilan: 0, atlanan: 0 };
   if (g.kuyruklar.some((q) => q.isler.some((i) => i.dondurulmus)) && !islemVarMi(k, 'plan.kilitle')) throw yetkiYok('Dondurmak plan kilitleme yetkisi ister.');
   if (new Set(g.kuyruklar.map((q) => kaynakAnahtari(q.kaynak))).size !== g.kuyruklar.length) throw dogrulama('Bir kaynak yalnız bir kez yazılır.', 'kuyruklar');
@@ -2188,10 +2206,11 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
         Object.assign(ekMesai, { yazilan: gecerli.length, atlanan: hatali.length });
         b = await baglamKur(db, k, id, { ...baglamOrtagi(), simdi });
       }
-      const hepsi = await s.yerlesimler(db, id);
-      const yerler = hepsi.map((y) => yerOf(b, y));
       const bul = new Map<string, Is[]>();
       for (const i of b.isler.values()) bul.set(`${i.emirNo}|${i.opNo}`, [...(bul.get(`${i.emirNo}|${i.opNo}`) ?? []), i]);
+      if (gevsek) await calismaKilitleriniCoz(db, id, g, bul, sabitler, kilitAnlari);
+      const hepsi = await s.yerlesimler(db, id);
+      const yerler = hepsi.map((y) => yerOf(b, y));
       const goruldu = new Set<string>();
       const kuyruklar = g.kuyruklar.map((q) => ({
         q,
