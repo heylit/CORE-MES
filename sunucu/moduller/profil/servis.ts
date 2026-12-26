@@ -4,7 +4,7 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { bulunamadi, dogrulama, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
-import { LISTE_GORUNUMU_BOYUT_SINIRI, LISTE_GORUNUMU_LISTE_SINIRI, LISTE_GORUNUMU_TOPLAM_SINIRI } from '#paylasilan/liste-gorunumu.ts';
+import { LISTE_DOLU_ILETISI, LISTE_GORUNUMU_BOYUT_SINIRI, LISTE_GORUNUMU_LISTE_SINIRI, LISTE_GORUNUMU_TOPLAM_SINIRI } from '#paylasilan/liste-gorunumu.ts';
 import { GERI_BILDIRIM_DURUMLARI, listeGorunumuAdiGecerliMi } from '#paylasilan/sozlesme/profil.ts';
 import type {
   GeriBildirim, GeriBildirimAyrintiCevabi, GeriBildirimDurumu, GeriBildirimGonderGovdesi, GeriBildirimKategoriEkleGovdesi,
@@ -299,7 +299,7 @@ export async function listeGorunumleri(db: Db, kullanici: Kullanici, tablo: stri
 }
 
 const SINIR_ILETISI = {
-  'liste-dolu': `Bu listede en çok ${String(LISTE_GORUNUMU_LISTE_SINIRI)} görünüm saklanır, önce birini silin.`,
+  'liste-dolu': LISTE_DOLU_ILETISI,
   'toplam-dolu': `Bütün listelerde en çok ${String(LISTE_GORUNUMU_TOPLAM_SINIRI)} görünüm saklanır, önce birini silin.`,
 } as const;
 

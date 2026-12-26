@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
-import { LISTE_GORUNUMU_AD_SINIRI, LISTE_GORUNUMU_LISTE_SINIRI, saklanabilirMi } from '../liste-gorunumu.ts';
+import { LISTE_ADI_BICIMI, LISTE_GORUNUMU_AD_SINIRI, LISTE_GORUNUMU_LISTE_SINIRI, saklanabilirMi } from '../liste-gorunumu.ts';
 import { MENU_SIK_SINIRI } from '../rol-gorunumleri.ts';
 
 // Profil: her çalışanın kendi sayfası (İK bilgileri, izin, fazla mesai, şikayet/istek/öneri geçmişi) ve üst çubuktaki
@@ -216,7 +216,7 @@ export const menuSecGovdesi = z.object({
 // Kayıtlı liste görünümü (5240): kişinin bir listede adıyla sakladığı süzgeç, sıralama ve sütun düzeni hesabındadır. Değer
 // ekranındır: sunucu içeriğini yorumlamaz, yalnız nesne, saklanabilir metin ve boyut denetler (boyutu veritabanı ölçer).
 const SAKLANAMAZ = 'Görünüm saklanamayan bir karakter taşıyor; aramayı ya da süzgeci düzeltin.';
-const listeAdi = z.string().regex(/^[a-z0-9][a-z0-9:._-]{0,79}$/);
+const listeAdi = z.string().regex(LISTE_ADI_BICIMI);
 const gorunumAdi = z.string().trim().min(1, 'Görünüme ad verin.')
   .max(LISTE_GORUNUMU_AD_SINIRI, `Görünüm adı en çok ${String(LISTE_GORUNUMU_AD_SINIRI)} karakter olabilir.`)
   .regex(/^\P{Cc}*$/u, 'Görünüm adında satır sonu ve denetim karakteri olamaz.');
