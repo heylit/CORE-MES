@@ -229,6 +229,22 @@ test('K23: elle yazılan yol iki yönde de tahminin yerine geçer, süresi araç
   assert.equal(kapasite.kurallaraUygun, false, 'kapasite yine engel');
 });
 
+test('K23: elle yazılan yol, yer sokak haritasına bağlansa da hesabın yerine geçer; öteki yerlerle arası haritadan kalır', () => {
+  const YOL = { kilometre: 77, dakika: 60 };
+  for (const [ad, yer] of [['haritanın kenarı', nokta('U', 10, 12)], ['haritanın içi', nokta('U', 2, 8)], ['haritanın dışı', UZAK]] as const) {
+    const coz2 = (u: CozucuNoktasi, ogeler: string[], amac: 'sure' | 'mesafe' | 'maliyet' = 'sure') => filoPlani(ag, FABRIKA, [...NOKTALAR, u], [is('yazili', { birakisNoktasi: 'U' }), is('yakin')].filter((i) => ogeler.includes(i.anahtar)), [arac('K1')],
+      { ...SECENEK, amac, kip: 'degerlendir', baslangic: [{ arac: 'K1', ogeler: ogeler.map((x) => ({ is: x, alis: false })) }] }).rotalar[0]!;
+    const bagli = ad !== 'haritanın dışı';
+    assert.equal(coz2(yer, ['yazili']).ayaklar[0]!.kenarlar.length > 0, bagli, `${ad}: km yazılmadan`);
+    for (const amac of ['sure', 'mesafe', 'maliyet'] as const) {
+      const r = coz2({ ...yer, elleYol: YOL }, ['yazili'], amac);
+      assert.deepEqual([r.kilometre, r.surusDakika, r.yaklasik, r.ayaklar.map((a) => a.duz !== undefined)], [154, 120, false, [true, true]], `${ad} ${amac}`);
+    }
+    const ara = coz2({ ...yer, elleYol: YOL }, ['yakin', 'yazili']);
+    assert.deepEqual([ara.ayaklar[1]!.kenarlar.length > 0, ara.ayaklar[2]!.metre], [bagli, 77_000], `${ad}: iki yer arası`);
+  }
+});
+
 test('fabrika ağa bağlanamıyorsa bütün işler atanamaz ve çözücü çökmez', () => {
   const p = filoPlani(ag, { ...UZAK, anahtar: 'F' }, NOKTALAR, [is('t1'), is('t2', { birakisNoktasi: 'C' })], [arac('K1')], SECENEK);
   assert.deepEqual(p.atanamayan.map((a) => a.neden), [FABRIKA_YOLA_BAGLANMIYOR, FABRIKA_YOLA_BAGLANMIYOR]);
