@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type {
@@ -107,7 +107,13 @@ export function sunucuKur(kullanici: Kullanici, veri: IkVeriCevabi = ornekVeri()
 // Sorgu dizgisi gizli öğede: e-postadaki eylemin adresten silindiği ölçülür (3431 a).
 function Arama() { return <p data-testid="arama" hidden>{useLocation().search}</p>; }
 
-export function ikAc(adres: string, { kullanici = IK_YONETICI, veri, okumalar }: { kullanici?: Kullanici; veri?: IkVeriCevabi; okumalar?: Okumalar } = {}) {
+function Oteki({ adres }: { adres: string }) {
+  const git = useNavigate();
+  return <button type="button" onClick={() => { void git(adres); }}>Öteki kayıt</button>;
+}
+
+// oteki: sayfa açıkken arama ya da bildirimle gidilen adres.
+export function ikAc(adres: string, { kullanici = IK_YONETICI, veri, okumalar, oteki }: { kullanici?: Kullanici; veri?: IkVeriCevabi; okumalar?: Okumalar; oteki?: string } = {}) {
   const yazmalar = sunucuKur(kullanici, veri, okumalar);
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const sonuc = render(
@@ -115,6 +121,7 @@ export function ikAc(adres: string, { kullanici = IK_YONETICI, veri, okumalar }:
       <BildirimSaglayici>
         <MemoryRouter initialEntries={[adres]}>
           <Arama />
+          {oteki !== undefined && <Oteki adres={oteki} />}
           <Suspense fallback={null}>
             <Routes>{rotalar.map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}</Routes>
           </Suspense>

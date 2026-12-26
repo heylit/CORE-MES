@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import type { FaturaEslemesiCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { kirliAdlar } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
+import { RotaEkrani } from '../../../ortak/rota/rota-ekrani.tsx';
 import { FaturaEslemesi, kalaniDagit, tutarCoz } from './FaturaEslemesi.tsx';
 import { ESLEME_ROTASI, eslemeYolu } from './acik.ts';
 import { EslemeBaglantisi, eslemeyeUygun } from './EslemeBaglantisi.tsx';
@@ -20,6 +21,10 @@ const CEVAP: FaturaEslemesiCevabi = {
   bayat: [], eslenmemisKalan: '132.00', oran: 0.166667, esleme: 'yok',
 };
 
+function OtekiFatura() {
+  const git = useNavigate();
+  return <button type="button" onClick={() => { void git(eslemeYolu(8)); }}>Öteki fatura</button>;
+}
 interface Istek { yontem: string; yol: string; govde: unknown }
 function ac(islemler: string[], cevap: () => Response = () => json(200, CEVAP), kapali: string[] | null = null) {
   const istekler: Istek[] = [];
@@ -35,8 +40,8 @@ function ac(islemler: string[], cevap: () => Response = () => json(200, CEVAP), 
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[eslemeYolu(7)]}>
-        <BildirimSaglayici><Routes>
-          <Route path={ESLEME_ROTASI} element={<FaturaEslemesi />} />
+        <BildirimSaglayici><OtekiFatura /><Routes>
+          <Route path={ESLEME_ROTASI} element={<RotaEkrani rota={{ yol: ESLEME_ROTASI, ekran: FaturaEslemesi }} />} />
           <Route path="/finans/kayitlar" element={<p>Kayıtlar sayfası</p>} />
         </Routes></BildirimSaglayici>
       </MemoryRouter>
@@ -59,6 +64,26 @@ describe('2642 b, 2675: fatura eşlemesi ekranı (Finans)', () => {
     // Stok satırına 100 girildi: kalan 32 yalnız boş hizmet satırına; girilen alan aynı kalır.
     expect(kalaniDagit(CEVAP.satirlar, '132.00', { 1: '100' })).toEqual({ 1: '100', 2: '32,00' });
     expect(kalaniDagit(CEVAP.satirlar, '132.00', { 1: '140' })).toEqual({ 1: '140' });
+  });
+
+  it('kayıt sürerken öteki faturaya geçilince cevap o faturanın sayfasına yazılmaz (kart 5290)', async () => {
+    let bitir = (_: Response): void => {};
+    ac(['finans.oku', 'finans.yaz']);
+    const asil = vi.mocked(fetch).getMockImplementation()!;
+    vi.stubGlobal('fetch', vi.fn((adres: string, i?: RequestInit) => {
+      if (adres === '/api/satin-alma-fatura-eslemeleri/8') return Promise.resolve(json(200, { ...CEVAP, belgeId: 8, belgeNo: 'DNM-8' }));
+      if (i?.method === 'POST') return new Promise<Response>((r) => { bitir = r; });
+      return asil(adres, i);
+    }));
+    fireEvent.change(await screen.findByLabelText(/^Deneme stoklu: faturaya düşen/), { target: { value: '100' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, x]) => x?.method === 'POST')).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Öteki fatura' }));
+    await screen.findByText(/DNM-8/);
+    bitir(json(200, { ...CEVAP, surum: 1 }));
+    await screen.findByText('Eşleme kaydedildi.');
+    expect(screen.getByText(/DNM-8/)).toBeTruthy();
+    expect(screen.queryByText(/DNM-2642/)).toBeNull();
   });
 
   it('para birimi farklı siparişte mükerrer notu çıkmaz (Maliyet)', async () => {

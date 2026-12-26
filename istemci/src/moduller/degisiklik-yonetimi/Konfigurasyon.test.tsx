@@ -84,6 +84,25 @@ function cizdir(adres: string) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Konfigürasyon', () => {
+  it('talep penceresi açıkken öteki ürüne geçilince pencere o ürünün parçasıyla kurulur (kart 5290)', async () => {
+    sunucuKur({
+      '/oturum': () => json(200, { kullanici: { id: 3, ad: 'Deneme Yazar', islemler: ['degisiklik-yonetimi.talep-ac'] } }),
+      '/degisiklik-yonetimi/son-urunler': () => json(200, urunler),
+      '/degisiklik-yonetimi/konfigurasyon/5': () => json(200, konfig()),
+      '/degisiklik-yonetimi/konfigurasyon/6': () => json(200, konfig({ sonUrun: { malzemeId: 6, kod: 'DENEME-2', ad: 'Deneme flanş' } })),
+    });
+    // Öteki ürün daha önce açıldı: verisi hazırdır, pencere arada kapanmaz.
+    cizdir('/degisiklik-yonetimi/konfigurasyon/6');
+    await screen.findByText(/^DENEME-2 Deneme flanş$/);
+    fireEvent.click(screen.getByRole('button', { name: 'DENEME-1' }));
+    await screen.findByText(/^DENEME-1 Deneme montaj$/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Değişiklik talebi aç' }));
+    expect((await screen.findByRole<HTMLInputElement>('checkbox', { name: /DENEME-1/ })).checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'DENEME-2', hidden: true }));
+    expect((await screen.findByRole<HTMLInputElement>('checkbox', { name: /DENEME-2/ })).checked).toBe(true);
+    expect(screen.queryByRole('checkbox', { name: /DENEME-1/ })).toBeNull();
+  });
+
   it('ürün seçilmemişse listenin ilkini açar; şerit, geçerlilik sınırı, baseline ve açık değişiklikler görünür', async () => {
     const yollar = sunucuKur({
       '/degisiklik-yonetimi/son-urunler': () => json(200, urunler),

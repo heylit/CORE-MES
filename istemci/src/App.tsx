@@ -16,6 +16,7 @@ import { IKINCI_MENU_TANIMLARI, TELEFON_MENU_TANIMLARI, adresMaddesiKapaliMi } f
 import { KaliciEkranlar } from './ortak/rota/kalici.tsx';
 import { komutlar } from './ortak/rota/komutlar.ts';
 import { ustEylemler } from './ortak/rota/ust-eylemler.ts';
+import { RotaEkrani } from './ortak/rota/rota-ekrani.tsx';
 import { rolSeritleri, ustSeritler } from './ortak/rota/ust-seritler.ts';
 import { hataIletisi } from './ortak/veri/api.ts';
 import { baglantiDonusunuSeyrekDinle } from './ortak/veri/baglanti.ts';
@@ -151,7 +152,7 @@ function Icerik({ rotalar, kartlar, yonlendirici: Yonlendirici }: { rotalar: rea
             <Route path="/pano" element={<YonetimPanosu kaynaklar={rolKaynaklari(anaSayfaKaynaklari, rolGorunumu.kaynaklar)} islemler={panoIslemleri} />} />
             <Route path="/is-akisi" element={<IsAkisiHaritasi />} />
             {plan.ekranlar.map((r) => (
-              <Route key={r.yol} path={r.yol} element={r.kalici === true ? null : <r.ekran />} />
+              <Route key={r.yol} path={r.yol} element={r.kalici === true ? null : <RotaEkrani rota={r} />} />
             ))}
             {plan.yerTutucular.map((s) => (
               <Route key={s.yol} path={s.yol} element={<YapimAsamasinda baslik={s.baslik} />} />

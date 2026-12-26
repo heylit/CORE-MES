@@ -11,6 +11,8 @@ export interface ModulRotasi {
   // Kalıcı ekranın ağır parçasını (prototip belgesi gibi) önceden indirir; kabuk, sayfayı görebilen kişide boşta bir kez
   // çağırır. Ekranı kurmaz: açılışta aynı yükleme önbellekten döner.
   onYukle?: () => Promise<unknown>;
+  // Kaydı yanındaki listeden seçilen ekran başka kayda geçince yeniden kurulmaz: listenin yeri ve odak kalır (rota-ekrani.tsx).
+  yanListe?: boolean;
 }
 
 export interface RotaPlani {
