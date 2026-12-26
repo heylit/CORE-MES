@@ -80,7 +80,7 @@ export function TopluGiris({ kalemler }: { kalemler: readonly KutuphaneSatiri[] 
     mutationFn: async (f: File) => {
       const c = await dosyaCoz(f, kalemler);
       const giden = gonderilecek(c.satirlar);
-      const denetim = giden.length === 0 ? null : await api.post<TopluGirisCevabi>('/takimhane/toplu/denetle', { satirlar: giden });
+      const denetim = giden.length === 0 ? null : await api.post<TopluGirisCevabi>('/takimhane/toplu/denetle', { satirlar: giden }, { kayitDegil: true });
       const sonuc = new Map(denetim?.satirlar.map((s) => [s.sira, s]) ?? []);
       return { ad: f.name, ozet: c.ozet, istekKimligi: yeniIstekKimligi(), satirlar: c.satirlar.map((s) => {
         const r = sonuc.get(s.sira);

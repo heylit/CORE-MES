@@ -157,7 +157,7 @@ export function Pencere({ acik, kapat: kapatmayiBitir, baslik, tur = 'orta', gen
             </>
           )}
         >
-          <p>Çıkılsın mı? Çıkarsanız yazdıklarınız silinir.</p>
+          <p>Çıkarsanız yazdıklarınız silinir.</p>
         </Pencere>
       )}
     </>

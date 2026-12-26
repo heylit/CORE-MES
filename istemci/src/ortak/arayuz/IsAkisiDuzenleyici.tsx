@@ -186,7 +186,7 @@ function SayfaEkle({ mevcut, ekle, vazgec }: { mevcut: readonly AkisAdimi[]; ekl
   };
   return (
     <div className="tc-akis-duzen-secici" role="group" aria-label="Sayfa ekle">
-      <Girdi etiket="Sayfa ara" value={arama} autoFocus onChange={(e) => { aramaYaz(e.target.value); }} aria-controls={listeKimligi}
+      <Girdi etiket="Sayfa ara" type="search" value={arama} autoFocus onChange={(e) => { aramaYaz(e.target.value); }} aria-controls={listeKimligi}
         ipucu={`${String(sayi)} sayfa ve alt sayfa`} />
       <ul id={listeKimligi} className="tc-akis-duzen-adaylar" aria-label="Bulunan sayfalar">
         {gruplar.length === 0 && <li className="tc-akis-harita-bilgi">Bu adla sayfa yok</li>}

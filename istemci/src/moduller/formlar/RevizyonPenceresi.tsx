@@ -42,7 +42,7 @@ export function RevizyonPenceresi({ veri, revId, taslak, bolum, kapat }: {
   };
   const baslik = veri.revizyonlar.find((x) => x.id === revId);
   return (
-    <Pencere acik kapat={kapat} tur="tam" baslik={`Rev ${baslik?.revNo ?? ''} · ${veri.bilgi.kod}`}
+    <Pencere acik kapat={kapat} yaziSorusu={false} tur="tam" baslik={`Rev ${baslik?.revNo ?? ''} · ${veri.bilgi.kod}`}
       alt={<Dugme tur="birincil" simge="download" disabled={!r} onClick={() => { void indir(); }}>PDF indir</Dugme>}>
       {rev.isError && <DurumKutusu durum="hata" mesaj="Revizyon açılamadı." />}
       {!rev.isError && !r && <DurumKutusu durum="yukleniyor" mesaj="Revizyon yükleniyor" />}

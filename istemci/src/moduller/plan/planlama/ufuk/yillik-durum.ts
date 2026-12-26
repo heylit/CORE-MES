@@ -41,7 +41,7 @@ const bekle = (ms: number): Promise<void> => new Promise((t) => { setTimeout(t, 
 export const sunucuCoz: Cozucu = async (lp, sure, want) => {
   let is: string;
   try {
-    ({ is } = await api.post<{ is: string }>(YILLIK_COZ_YOLU, { lp, sure, want: [...want] }, { zamanAsimiMs: 30_000 }));
+    ({ is } = await api.post<{ is: string }>(YILLIK_COZ_YOLU, { lp, sure, want: [...want] }, { zamanAsimiMs: 30_000, kayitDegil: true }));
   } catch (e) {
     if (e instanceof ApiHatasi && (e.durum === 404 || e.durum === 405)) throw new CozucuYok(COZUCU_YOK);
     throw e;

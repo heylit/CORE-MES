@@ -101,6 +101,8 @@ export interface YazmaSecenegi extends IstekSecenegi {
   // Kullanıcının göndermediği, ekranın kendiliğinden attığı yazma (açılışta denenen hazırlık gibi): ulaşılamazsa ya da süresi dolarsa
   // "sonucu bilinmeyen kayıt" sayılmaz; kullanıcı yeniden girecek bir şey göndermedi. Bağlantı durumu yine güncellenir.
   arkaPlan?: boolean;
+  // Bitince kişinin yazdığı hâlâ kaydedilmemiştir: önizleme, denetim, deneme, dosya içeriğinin yüklenmesi (yazmaDinle'ye haber verilmez).
+  kayitDegil?: boolean;
 }
 
 // Okuma yinelenebilir, kimlik taşımaz: yazma seçeneği değişkenle de okumaya verilemez.
@@ -113,7 +115,7 @@ const yazmaBilgisi = (yontem: string, secenek: YazmaSecenegi): { istekKimligi?: 
   yontem === 'GET' || secenek.arkaPlan === true ? null : { ...(secenek.istekKimligi === undefined ? {} : { istekKimligi: secenek.istekKimligi }) };
 
 // Kişinin gönderdiği yazmanın başlangıcını duyar; dönen işlev yazma başarıyla bitince çağrılır (yazi-izi.ts).
-type YazmaDinleyicisi = (yol: string) => (() => void) | undefined;
+type YazmaDinleyicisi = () => (() => void) | undefined;
 const yazmaDinleyicileri = new Set<YazmaDinleyicisi>();
 export function yazmaDinle(dinleyici: YazmaDinleyicisi): () => void {
   yazmaDinleyicileri.add(dinleyici);
@@ -146,7 +148,7 @@ async function istek<T>(yontem: string, yol: string, govde?: unknown, secenek: Y
   sinyal?.addEventListener('abort', iptalEt, { once: true });
   const sayac = zamanAsimiMs === undefined ? undefined : setTimeout(() => { kes('zaman-asimi'); }, zamanAsimiMs);
   // Nabız ve ölçüm gibi ekranın kendi gönderimi (arkaPlan ve oturumBitirmez birlikte) kişinin kaydı değildir.
-  const bitenler = yontem === 'GET' || (secenek.arkaPlan === true && secenek.oturumBitirmez === true) ? [] : [...yazmaDinleyicileri].map((d) => d(yol));
+  const bitenler = yontem === 'GET' || secenek.kayitDegil === true || (secenek.arkaPlan === true && secenek.oturumBitirmez === true) ? [] : [...yazmaDinleyicileri].map((d) => d());
   let cevap: Response;
   let metin: string;
   try {

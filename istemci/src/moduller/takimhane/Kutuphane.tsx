@@ -286,7 +286,7 @@ export function BaglaPenceresi({ takim, kalemler, kapat }: { takim: TakimSatiri 
             </div>
           ) : (
             <>
-              <Girdi etiket="Kütüphane kalemi" placeholder="Kod ya da ad yazın" value={ara} onChange={(e) => { araYaz(e.target.value); }} />
+              <Girdi etiket="Kütüphane kalemi" type="search" placeholder="Kod ya da ad yazın" value={ara} onChange={(e) => { araYaz(e.target.value); }} />
               {sonuc.length > 0 && (
                 <ul className="tc-tkm-sonuc" aria-label="Kütüphane kalemleri">
                   {sonuc.map((k) => (

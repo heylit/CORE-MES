@@ -65,7 +65,7 @@ function SistemDugmesiGovdesi({ adres, adresYaz, acmaIstegi }: DugmeOzellikleri)
         {sayi > 0 && <span className="tc-sistem-sayac" aria-hidden="true">{sayi > 99 ? '99+' : sayi}</span>}
       </button>
       {adres !== null && (
-        <Pencere acik kapat={() => { adresYaz(null); }} baslik="Sistem izleme" tur="tam">
+        <Pencere acik kapat={() => { adresYaz(null); }} yaziSorusu={false} baslik="Sistem izleme" tur="tam">
           <SistemIzleme adres={adres} degistir={adresYaz} sayfaBaglantisi={<SayfaBaglantisi kapat={() => { adresYaz(null); }} />} />
         </Pencere>
       )}

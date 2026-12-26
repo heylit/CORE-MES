@@ -98,12 +98,12 @@ export async function dosyaYukle(veri: Uint8Array, ilerleme: (oran: number) => v
   if (veri.length > AZAMI_BAYT) throw new DosyaHatasi('Dosya 200 MB sınırını aşıyor.');
   const ozet = await sha256(veri);
   const eksik: EksiklerGovdesi = { ozetler: [ozet] };
-  const { eksikler } = await api.post<{ eksikler: string[] }>('/dosyalar/eksikler', eksik);
+  const { eksikler } = await api.post<{ eksikler: string[] }>('/dosyalar/eksikler', eksik, { kayitDegil: true });
   if (eksikler.length === 0) { ilerleme(1); return ozet; }
   const toplam = parcaSayisi(veri.length);
   for (let sira = 0; sira < toplam; sira++) {
     const parca: DosyaParcasiGovdesi = { sira, toplam, veri: base64Yaz(veri.subarray(sira * PARCA_BAYT, (sira + 1) * PARCA_BAYT)) };
-    await api.post<{ tamam: boolean }>(`/dosyalar/${ozet}/parca`, parca);
+    await api.post<{ tamam: boolean }>(`/dosyalar/${ozet}/parca`, parca, { kayitDegil: true });
     ilerleme((sira + 1) / toplam);
   }
   return ozet;

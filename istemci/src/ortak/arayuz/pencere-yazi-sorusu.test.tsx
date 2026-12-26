@@ -3,17 +3,18 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { useState } from 'react';
 import { kirliAdlar } from '../rota/ayrilma-uyarisi.tsx';
 import { api } from '../veri/api.ts';
+import { dosyaYukle } from '../veri/dosya-aktarimi.ts';
 import { useForm } from '../veri/form.ts';
 import { Girdi } from './Alan.tsx';
 import { FormPenceresi } from './FormPenceresi.tsx';
-import { Pencere } from './index.ts';
+import { KodOkuyucu, Pencere, Sayfalama } from './index.ts';
 
 // Yazılanın sorulmadan silinmemesi (kart 5237).
 const SORU = 'Yazdıklarınız kaydedilmedi';
 const soru = () => screen.queryByRole('dialog', { name: SORU });
 let cevap: () => Response;
 
-function Sonda({ kapat, yol = '/orn/kaydet', bitince, yaziSorusu }: { kapat: () => void; yol?: string; bitince?: () => void; yaziSorusu?: boolean }) {
+function Sonda({ kapat, kayitDegil, bitince, yaziSorusu }: { kapat: () => void; kayitDegil?: boolean; bitince?: () => void; yaziSorusu?: boolean }) {
   const [ad, adYaz] = useState('Kira');
   const [ara, araYaz] = useState('');
   const [not, notYaz] = useState('');
@@ -25,7 +26,7 @@ function Sonda({ kapat, yol = '/orn/kaydet', bitince, yaziSorusu }: { kapat: () 
       <label>Gün<input type="date" defaultValue="" /></label>
       <label>Tür<select defaultValue="a"><option value="a">a</option><option value="b">b</option></select></label>
       <label>Dosya<input type="file" /></label>
-      <button type="button" onClick={() => { void api.post(yol, { ad }).then(bitince, () => undefined); }}>Kaydet</button>
+      <button type="button" onClick={() => { void api.post('/orn/kaydet', { ad }, { kayitDegil }).then(bitince, () => undefined); }}>Kaydet</button>
     </Pencere>
   );
 }
@@ -100,6 +101,64 @@ describe('Pencere: yazılan sorulmadan silinmez', () => {
     expect((document.querySelector('.tc-pencere') as HTMLElement).style.getPropertyValue('--pencere-cek')).toBe('0px');
   });
 
+  it('dosyanın yüklenmesi yazılan metnin kaydı değildir', async () => {
+    cevap = () => new Response(JSON.stringify({ eksikler: ['x'], tamam: true }), { status: 200 });
+    const kapat = vi.fn();
+    let ozet: Promise<string> | null = null;
+    render(<div onInput={(o) => { if ((o.target as HTMLInputElement).type === 'file') ozet = dosyaYukle(new Uint8Array([1, 2, 3]), () => undefined); }}><Sonda kapat={kapat} /></div>);
+    yaz('Not', 'Fiyat ektedir');
+    fireEvent.input(screen.getByLabelText('Dosya'));
+    await act(async () => { await ozet; });
+    expect(vi.mocked(fetch).mock.calls.map(([yol]) => String(yol).split('/').at(-1))).toEqual(['eksikler', 'parca']);
+    carpi();
+    expect(kapat).not.toHaveBeenCalled();
+    expect(soru()).toBeTruthy();
+  });
+
+  it('sürüklenip bırakılan dosyanın yüklenmesi de metnin kaydı değildir', async () => {
+    cevap = () => new Response(JSON.stringify({ eksikler: ['x'], tamam: true }), { status: 200 });
+    render(<Sonda kapat={vi.fn()} />);
+    yaz('Not', 'Fiyat ektedir');
+    fireEvent.focusOut(screen.getByLabelText('Not'));
+    await act(async () => { await dosyaYukle(new Uint8Array([1, 2, 3]), () => undefined); });
+    carpi();
+    expect(soru()).toBeTruthy();
+  });
+
+  it('dosyayı bağlayan istek yalnız dosyanın kaydıdır; yükleme sürerken başka alana geçilse de metin sorulur, sonra Kaydet hepsini kaydeder', async () => {
+    const kapat = vi.fn();
+    render(<Sonda kapat={kapat} />);
+    yaz('Not', 'Fiyat ektedir');
+    fireEvent.input(screen.getByLabelText('Dosya'));
+    fireEvent.click(screen.getByLabelText('Ad'));
+    yaz('Ad', 'Elektrik');
+    fireEvent.keyDown(screen.getByLabelText('Not'), { key: 'Enter' });
+    await act(async () => { await api.post('/orn/belge-bagla', {}); });
+    carpi();
+    expect(soru()).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Yazmaya dön' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Kaydet' })); });
+    carpi();
+    expect(soru()).toBeNull();
+    expect(kapat).toHaveBeenCalledOnce();
+  });
+
+  it('kod okutma, tablo sıralaması ve sayfa boyu bakmak içindir, soru çıkarmaz', () => {
+    const kapat = vi.fn();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    render(
+      <Pencere acik kapat={kapat} baslik="Kayıt">
+        <KodOkuyucu okundu={() => undefined} />
+        <Sayfalama etiket="Sayfalar" sayfa={1} sayfaBoyu={50} toplam={300} degistir={() => undefined} boy={{ secenekler: [50, 100], degistir: () => undefined }} />
+      </Pencere>,
+    );
+    yaz('Kod', 'ORN-1');
+    yaz('Sayfa boyu', '100');
+    carpi();
+    expect(soru()).toBeNull();
+    expect(kapat).toHaveBeenCalledOnce();
+  });
+
   it('pencerenin kendi Vazgeç düğmesi açık karardır, sormaz', () => {
     const kapat = vi.fn();
     render(<Sonda kapat={kapat} />);
@@ -119,9 +178,9 @@ describe('Pencere: yazılan sorulmadan silinmez', () => {
 });
 
 describe('Pencere: kayıttan sonra gereksiz soru yok', () => {
-  const kaydet = async (kapat: () => void, ek: { yol?: string; bitince?: () => void } = {}) => {
+  const kaydet = async (kapat: () => void, ek: { kayitDegil?: boolean; bitince?: () => void } = {}) => {
     const bitince = ek.bitince ?? vi.fn();
-    render(<Sonda kapat={kapat} yol={ek.yol} bitince={bitince} />);
+    render(<Sonda kapat={kapat} kayitDegil={ek.kayitDegil} bitince={bitince} />);
     yaz('Ad', 'Elektrik');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Kaydet' })); await Promise.resolve(); });
     return bitince;
@@ -156,8 +215,8 @@ describe('Pencere: kayıttan sonra gereksiz soru yok', () => {
     expect(kapat).not.toHaveBeenCalled();
   });
 
-  it('önizleme isteği kayıt sayılmaz', async () => {
-    const bitince = await kaydet(vi.fn(), { yol: '/orn/onizle' });
+  it('kayıt olmadığını söyleyen istek (önizleme, denetim) izi silmez', async () => {
+    const bitince = await kaydet(vi.fn(), { kayitDegil: true });
     await waitFor(() => { expect(bitince).toHaveBeenCalled(); });
     carpi();
     expect(soru()).toBeTruthy();

@@ -163,7 +163,7 @@ export function AcilisOkut({ komut }: { komut?: KomutIsleyici }) {
             </div>
           ) : (
             <>
-              <Girdi etiket="Malzeme ara" placeholder="Kod ya da ad, Enter" onKeyDown={(e) => { if (e.key === 'Enter') void ara((e.target as HTMLInputElement).value); }} />
+              <Girdi etiket="Malzeme ara" type="search" placeholder="Kod ya da ad, Enter" onKeyDown={(e) => { if (e.key === 'Enter') void ara((e.target as HTMLInputElement).value); }} />
               {adaylar.length > 0 && (
                 <div className="tc-stok-dugmeler" role="group" aria-label="Bulunan kartlar">
                   {adaylar.map((k) => <Dugme key={k.id} onClick={() => malzemeSec(k)}>{`${k.kod}${k.ad ? ` · ${k.ad}` : ''}`}</Dugme>)}

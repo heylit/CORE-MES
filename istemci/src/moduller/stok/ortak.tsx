@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { FasonFazlasiPenceresi, fasonFazlasiBilgisi, fasonFazlasiOnayliMi, fasonFazlasiSonucu, fasonFazlasiniOnayla, OnayPenceresi, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
 import { AraDugmesi, AramaPenceresi, useAramaKisayolu } from './Arama.tsx';
-import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ApiHatasi, api, hataIletisi, type YazmaSecenegi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -25,12 +25,12 @@ import { EmirSecimiPenceresi, emirSecimiBilgisi, type EmirSecimi } from './EmirS
 // (ağ kopuk, zaman aşımı, 5xx) komut sunucuda yazılmış olabilir: kullanıcının aynı komutu elle yeniden göndermesi de aynı
 // kimliği taşır, yoksa ağ dönünce ikinci mal kabul yazılırdı. Kimlik başarıda ya da sunucunun kararıyla (4xx) bırakılır.
 const sonucuBilinmeyenler = new Map<string, string>();
-export async function korumaliPost<T>(yol: string, govde: unknown): Promise<T> {
+export async function korumaliPost<T>(yol: string, govde: unknown, secenek: Pick<YazmaSecenegi, 'kayitDegil'> = {}): Promise<T> {
   const anahtar = `${yol}\n${JSON.stringify(govde)}`;
   const istekKimligi = sonucuBilinmeyenler.get(anahtar) ?? yeniIstekKimligi();
   sonucuBilinmeyenler.set(anahtar, istekKimligi);
   try {
-    const cevap = await tekrarKorumaliGonder((deneme) => api.post<T>(yol, govde, deneme), { istekKimligi });
+    const cevap = await tekrarKorumaliGonder((deneme) => api.post<T>(yol, govde, { ...deneme, ...secenek }), { istekKimligi });
     sonucuBilinmeyenler.delete(anahtar);
     return cevap;
   } catch (hata) {

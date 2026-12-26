@@ -45,7 +45,7 @@ export function useGondermeOnizlemesi(a: { gorulen: GorulenSurumler | null; etki
       asim = setTimeout(() => { if (!iptal) setKayit((k) => (k !== null && k.anahtar === anahtar ? k : { anahtar, tur: 'hata', ileti: 'Sıra denetimi zamanında dönmedi; yeniden deneyin.', kilit: null })); }, ONIZLEME_ZAMAN_ASIMI_MS);
       void api.post<GondermeOnizlemesiSonucu>(GONDERME_ONIZLEME_YOLU, {
         ad, calismaSurumu: g.calismaSurumu, planSurumu: g.planSurumu, ...(g.taslakSurumu === null ? {} : { taslak: { surum: g.taslakSurumu } }),
-      }).then((veri) => {
+      }, { kayitDegil: true }).then((veri) => {
         if (iptal) return;
         if ('durum' in veri) { setKayit({ anahtar, tur: 'secim', catismalar: veri.catismalar }); return; }
         sonVeri.current = veri;

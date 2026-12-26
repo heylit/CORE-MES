@@ -132,7 +132,7 @@ function DuzenlemePenceresi({ d, setSatirlar, kapat, yuklendi }: {
     const no = ++sira.current;
     setDenetleniyor(true);
     const t = setTimeout(() => {
-      korumaliPost<BaslangicDenetleCevabi>('/stok/baslangic-stogu/denetle', { satirlar: giden, dosyaOzeti: d.ozet })
+      korumaliPost<BaslangicDenetleCevabi>('/stok/baslangic-stogu/denetle', { satirlar: giden, dosyaOzeti: d.ozet }, { kayitDegil: true })
         .then((c) => { if (no !== sira.current) return; setDenetim(new Map(c.satirlar.map((x) => [x.sira, x]))); setTekrar(c.tekrar); setDenetimHatasi(null); })
         .catch((e: unknown) => { if (no === sira.current) setDenetimHatasi(hataIletisi(e, 'Denetlenemedi. Bağlantıyı kontrol edip yeniden deneyin.')); })
         .finally(() => { if (no === sira.current) setDenetleniyor(false); });

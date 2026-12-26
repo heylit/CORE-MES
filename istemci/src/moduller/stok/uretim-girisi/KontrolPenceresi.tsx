@@ -60,7 +60,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   const kontrol = useQuery({
     queryKey: ['uretim-girisi-kontrolu', govde], enabled: denenir, gcTime: 0, staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
     // Her deneme kendi kimliğiyle gider: aynı kimlik, araya giren kayıttan önceki sonucu geri verirdi.
-    queryFn: () => api.post<UretimGirisiKontrolCevabi>('/stok/uretim-girisi-tablosu/kontrol', { ...govde, neden: nedenli ? 'Kontrol' : null } satisfies UretimGirisiKontrolGirdisi, { arkaPlan: true, istekKimligi: yeniIstekKimligi() }),
+    queryFn: () => api.post<UretimGirisiKontrolCevabi>('/stok/uretim-girisi-tablosu/kontrol', { ...govde, neden: nedenli ? 'Kontrol' : null } satisfies UretimGirisiKontrolGirdisi, { arkaPlan: true, kayitDegil: true, istekKimligi: yeniIstekKimligi() }),
   });
   const k = denenir ? kontrol.data : undefined;
 

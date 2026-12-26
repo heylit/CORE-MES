@@ -332,6 +332,6 @@ export function useSoforKimligiKomutu(isIdleri: readonly number[]) {
   // Kimlik değeri (gövde ve cevap) mutation önbelleğinde kalmasın: gcTime 0; ekran işlem bitince reset ile de boşaltır.
   const kaydet = useMutation({ gcTime: 0, mutationFn: (kimlik: string) => hepsine((isId) => api.post(`/sevkiyat/isler/${isId}/sofor-kimligi`, { kimlik })) });
   const sil = useMutation({ mutationFn: () => hepsine((isId) => korumaliPost(`/sevkiyat/isler/${isId}/sofor-kimligi/sil`)) });
-  const oku = useMutation({ gcTime: 0, mutationFn: () => api.post<{ kimlik: string }>(`/sevkiyat/isler/${isIdleri[0]}/sofor-kimligi/oku`) });
+  const oku = useMutation({ gcTime: 0, mutationFn: () => api.post<{ kimlik: string }>(`/sevkiyat/isler/${isIdleri[0]}/sofor-kimligi/oku`, undefined, { kayitDegil: true }) });
   return { kaydet, sil, oku };
 }

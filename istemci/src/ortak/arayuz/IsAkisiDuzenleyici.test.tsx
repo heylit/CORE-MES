@@ -96,7 +96,7 @@ describe('akis haritasi duzenleme (3874 a)', () => {
     fireEvent.change(akis.getByRole('textbox', { name: 'Akış adı' }), { target: { value: 'ORN-Satış' } });
     fireEvent.click(akis.getByRole('button', { name: 'Sayfa ekle' }));
     const secici = within(screen.getByRole('group', { name: 'Sayfa ekle' }));
-    fireEvent.change(secici.getByRole('textbox', { name: 'Sayfa ara' }), { target: { value: 'sevkiyat' } });
+    fireEvent.change(secici.getByRole('searchbox', { name: 'Sayfa ara' }), { target: { value: 'sevkiyat' } });
     fireEvent.click(secici.getAllByRole('button', { name: /Sevk planı/ })[0] as HTMLElement);
     fireEvent.change(secici.getByRole('textbox', { name: 'Haritada görünecek ad' }), { target: { value: 'Sevk' } });
     fireEvent.click(secici.getByRole('button', { name: 'Ekle' }));
@@ -166,10 +166,10 @@ describe('akis haritasi duzenleme (3874 a)', () => {
     expect(secici.getByText(`${String(adimAdaylari().length)} sayfa ve alt sayfa`)).toBeTruthy();
     const siparis = within(secici.getByRole('list', { name: 'Siparişler ve alt sayfaları' }));
     expect(siparis.getByRole('button', { name: /^Teklifler/ })).toBeTruthy();
-    fireEvent.change(secici.getByRole('textbox', { name: 'Sayfa ara' }), { target: { value: 'teklif' } });
+    fireEvent.change(secici.getByRole('searchbox', { name: 'Sayfa ara' }), { target: { value: 'teklif' } });
     expect(secici.getAllByRole('list', { name: / ve alt sayfaları$/ }).map((x) => x.getAttribute('aria-label'))).toEqual(['Siparişler ve alt sayfaları', 'Satın Alma ve alt sayfaları']);
     expect(secici.getAllByText('Teklif', { selector: 'mark' }).length).toBeGreaterThan(0);
-    fireEvent.change(secici.getByRole('textbox', { name: 'Sayfa ara' }), { target: { value: 'ORN-yok' } });
+    fireEvent.change(secici.getByRole('searchbox', { name: 'Sayfa ara' }), { target: { value: 'ORN-yok' } });
     expect(secici.getByText('Bu adla sayfa yok')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Yeni akış' }).getAttribute('title')).toBe('Yeni akış');
     expect(screen.getByRole('button', { name: 'Varsayılana dön' }).getAttribute('title')).toBe('Varsayılana dön');
@@ -182,7 +182,7 @@ describe('akis haritasi duzenleme (3874 a)', () => {
     const akis = within(await screen.findByRole('region', { name: 'ORN-Akış akışı' }));
     fireEvent.click(akis.getByRole('button', { name: 'Sayfa ekle' }));
     const secici = within(screen.getByRole('group', { name: 'Sayfa ekle' }));
-    fireEvent.change(secici.getByRole('textbox', { name: 'Sayfa ara' }), { target: { value: 'teklif' } });
+    fireEvent.change(secici.getByRole('searchbox', { name: 'Sayfa ara' }), { target: { value: 'teklif' } });
     // Aranan metin <mark> ile bölündüğünden düğme metin içeriğiyle bulunur.
     const teklif = secici.getAllByRole('button').find((x) => x.textContent.startsWith('Teklifler'));
     if (teklif === undefined) throw new Error('Teklifler satiri yok');

@@ -55,6 +55,16 @@ describe('Logo\'da belge arama (3360 a)', () => {
     expect(within(pencere).getByText("CORE'dan gitmedi")).toBeTruthy();
   });
 
+  it('5237: yalnız arayan kişiye kapatırken "yazdıklarınız kaydedilmedi" sorulmaz', async () => {
+    sunucuKur(true, { durum: 'tamam', ileti: null, fiyatGorunur: true, belgeler: [], baglanacak: null });
+    ciz('satis-siparisi');
+    fireEvent.click(await screen.findByRole('button', { name: "Logo'da ara" }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.input(within(pencere).getByLabelText(/Aranan/), { target: { value: 'ORN' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kapat' }));
+    expect(screen.queryByRole('dialog', { name: 'Yazdıklarınız kaydedilmedi' })).toBeNull();
+  });
+
   it('talepte tutar sütunu yok; kapalı cevabın iletisi yazılır', async () => {
     sunucuKur(true, { durum: 'kapali', ileti: 'Logo\'da belge araması Sistem Ayarları\'nda kapalı.', fiyatGorunur: false, belgeler: [], baglanacak: null });
     ciz('talep');

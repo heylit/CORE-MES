@@ -312,7 +312,7 @@ export function useKmKomutu(rol = ''): KmKomutu {
         const toplam = Math.max(1, Math.ceil(veri.length / DOSYA_PARCASI));
         for (let sira = 0; sira < toplam; sira++) {
           const p = veri.subarray(sira * DOSYA_PARCASI, (sira + 1) * DOSYA_PARCASI);
-          const { tamam } = await api.post<{ tamam: boolean }>(`/dosyalar/${ozet}/parca`, { sira, toplam, veri: base64Yaz(p) });
+          const { tamam } = await api.post<{ tamam: boolean }>(`/dosyalar/${ozet}/parca`, { sira, toplam, veri: base64Yaz(p) }, { kayitDegil: true });
           if (tamam) break;
         }
         await api.post<KmDosyaCevabi>(`/kalite-merkezi/dosyalar/${parca(id)}/bagla`, { ozet, ad: id });

@@ -63,7 +63,7 @@ function HesapEylemleri({ kayitli }: { kayitli: boolean }) {
     onError: (e) => { bildir('hata', hataIletisi(e, 'Hesap silinemedi.')); },
   });
   const dene = useMutation({
-    mutationFn: () => api.post<PostaDenemeCevabi>('/bildirimler/posta-hesabim/dene', {}),
+    mutationFn: () => api.post<PostaDenemeCevabi>('/bildirimler/posta-hesabim/dene', {}, { kayitDegil: true }),
     onSuccess: (r) => {
       bildir(r.sonuc === 'gonderildi' ? 'tamam' : 'hata', r.sonuc === 'gonderildi' ? 'Deneme postası adresinize gönderildi.' : `Deneme postası gitmedi: ${r.neden ?? ''}`);
       void istemci.invalidateQueries({ queryKey: anahtarlar.postaHesabi });
