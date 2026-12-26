@@ -37,6 +37,8 @@ export interface SiparisEmriGirdisi {
   kalemler: SiparisEmriKalemi[];
   // Fiyata dahil değilse nakliye (sipariş para biriminde); yoksa null.
   nakliye: number | null;
+  // Tedarikçiye ödenen masraf; yoksa ya da kime ödendiği bilinmiyorsa null (belgeye yazılmaz).
+  digerMasraf: number | null;
   // Yüzde; bilinmiyorsa null (KDV boş kalır).
   kdvOrani: number | null;
   // Son onaylayan; onaysız siparişte null. Tarih ve saat çağıranın İstanbul saatine çevirdiği metindir (saf kalsın diye).
@@ -47,13 +49,18 @@ export interface SiparisEmriGirdisi {
 export interface SiparisEmriToplami { satirlar: { tutar: number | null }[]; ara: number | null; kdv: number | null; genel: number | null }
 
 // Satır tutarı kuruşa yuvarlanır. Çarpımın kayan nokta gürültüsü (ör. 1.0049999999999999) önce atılır: PostgreSQL numeric ile aynı kuruş.
-export const siparisSatirTutari = (net: number, miktar: number): number => Number(yuvarla(Number((net * miktar).toPrecision(13)), 2));
+// Gürültü 16. basamaktadır; daha az basamak tutulursa milyonluk tutarda gerçek kesir yarım kuruşa yuvarlanır.
+export const siparisSatirTutari = (net: number, miktar: number): number => Number(yuvarla(Number((net * miktar).toPrecision(15)), 2));
+
+// Teklifte tedarikçiye ödenen masrafın belgeye yazılanı. Başkasına ödenen boşsa kayıt eskidir: masrafın kime ödendiği bilinmez, yazılmaz.
+export const belgeMasrafi = (digerMasraf: number | null, baskaMasraf: string | number | null | undefined): number | null =>
+  ((baskaMasraf ?? null) !== null && digerMasraf !== null && digerMasraf > 0 ? digerMasraf : null);
 
 // Sipariş Emri'nin tek hesabı (basılan form, PDF): ara toplam yuvarlanmış satırların toplamıdır, KDV ondan bir kez alınır (finansla aynı kural).
 // Fiyatı ya da miktarı olmayan kalem varsa toplam null (eksik toplam tam sanılmasın).
-export function siparisEmriToplami(g: { kalemler: readonly Pick<SiparisEmriKalemi, 'net' | 'miktar'>[]; nakliye: number | null; kdvOrani: number | null }): SiparisEmriToplami {
+export function siparisEmriToplami(g: { kalemler: readonly Pick<SiparisEmriKalemi, 'net' | 'miktar'>[]; nakliye: number | null; digerMasraf: number | null; kdvOrani: number | null }): SiparisEmriToplami {
   const satirlar = g.kalemler.map((k) => ({ tutar: k.net === null || k.miktar === null ? null : siparisSatirTutari(k.net, k.miktar) }));
-  const tutarlar = [...satirlar.map((s) => s.tutar), ...(g.nakliye === null ? [] : [g.nakliye])];
+  const tutarlar = [...satirlar.map((s) => s.tutar), ...[g.nakliye, g.digerMasraf].filter((x) => x !== null)];
   if (tutarlar.some((t) => t === null)) return { satirlar, ara: null, kdv: null, genel: null };
   const ara = tutarlar.reduce((t, x) => t + kurusaCevir(x ?? 0), 0n);
   const kdv = g.kdvOrani === null ? null : kdvKurus(ara, g.kdvOrani);
@@ -177,6 +184,7 @@ export function siparisEmriKagidi(g: SiparisEmriGirdisi, a: SiparisEmriAyari, lo
     toplamEtiketSutunu: 6,
     toplamlar: [
       ...(g.nakliye === null ? [] : [{ etiket: 'Nakliye', degerler: [sayi(yuvarla2(g.nakliye)), para] }]),
+      ...(g.digerMasraf === null ? [] : [{ etiket: 'Diğer masraf', degerler: [sayi(yuvarla2(g.digerMasraf)), para] }]),
       { etiket: 'Ara toplam', degerler: [sayi(t.ara), para] }, { etiket: 'KDV', degerler: [sayi(t.kdv), para] },
       { etiket: 'Genel toplam', degerler: [sayi(t.genel), para], vurgu: true },
     ],

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TALEP_DURUMLARI, teklifSemasi, type TalepDurumu, type TalepYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
-import { ONAYLI_TEKLIF_ILETILERI as ILETI, onayliTeklifReddi, siparisListesiReddi } from './onayli-teklif-kurallar.ts';
+import { masrafTasindiMi, ONAYLI_TEKLIF_ILETILERI as ILETI, onayliTeklifReddi, siparisListesiReddi } from './onayli-teklif-kurallar.ts';
 
 type Teklif = TalepYazimi['teklifler'][number];
 type Fiyat = Teklif['fiyatlar'][number];
@@ -16,7 +16,7 @@ const fiyat = (kalemId: string, ek: Partial<Fiyat> = {}): Fiyat => ({
 });
 const teklif = (id: string, ek: Partial<Teklif> = {}): Teklif => ({
   id, firmaId: 1, tedarikciAdi: `ORN ${id}`, teklifTarihi: '2026-12-01', gecerlilik: '2026-12-31', paraBirimi: 'EUR', kur: '40', iskontoYuzdesi: '2', nakliye: '15',
-  digerMasraf: '3', teslimSekli: 'FCA', nakliyeDahil: false, terminGun: 10, vadeGun: 30, avansYuzdesi: '10', odemeYontemi: null, garantiAy: 12, teknikUygun: true,
+  digerMasraf: '3', baskaMasraf: '0', teslimSekli: 'FCA', nakliyeDahil: false, terminGun: 10, vadeGun: 30, avansYuzdesi: '10', odemeYontemi: null, garantiAy: 12, teknikUygun: true,
   notlar: '', ilkToplam: '100', revizyon: 1, kaynak: 'teklif', fiyatlar: [fiyat('k1'), fiyat('k2')], ...ek,
 });
 const karar = (ek: Partial<Karar> = {}): Karar => ({
@@ -153,6 +153,32 @@ test('5270: onayı geçerli olmayan karar kilitli sayılmaz: onaysız, reddedilm
   assert.equal(fiyatli(kayit('onayda', { onaylar: [] })), null);
   assert.equal(fiyatli(kayit('onayda', { onaylar: [ONAY, { sonuc: 'ret', zaman: '2026-12-02T10:00:00Z' }] })), null);
   assert.equal(fiyatli(kayit('onayda', { karar: karar({ kurKilidi: '2026-12-02T11:00:00Z' }) })), null);
+});
+
+for (const [durum, ileti] of KILITLI) {
+  test(`5259 ${durum}: masraf bir kutudan ötekine yalnız onaylı kararda ve toplamı aynı kalarak geçer`, () => {
+    const eski = teklifle(kayit(durum), 'A', { digerMasraf: '170', baskaMasraf: null });
+    const dene = (digerMasraf: string, baskaMasraf: string | null, k = eski) => onayliTeklifReddi(k, teklifle(k, 'A', { digerMasraf, baskaMasraf }));
+    const gecer = durum === 'onayda' ? null : ileti;
+    assert.deepEqual([dene('50', '120'), dene('0', '170.00'), dene('170.0', '0')], [gecer, gecer, gecer]);
+    assert.deepEqual([dene('50', '121'), dene('50', '119.9999'), dene('170', '0.0001'), dene('169', null)], [ileti, ileti, ileti, ileti]);
+    const ayrik = teklifle(eski, 'A', { digerMasraf: '50', baskaMasraf: '120' });
+    assert.deepEqual([dene('50.0', '120.0', ayrik), dene('120', '50', ayrik)], [null, gecer]);
+    // Taşınan masrafın yanında başka alan değişemez.
+    assert.equal(onayliTeklifReddi(eski, teklifle(eski, 'A', { digerMasraf: '50', baskaMasraf: '120', nakliye: '16' })), ileti);
+  });
+}
+
+test('5259: masrafın kime ödendiği değişince geçmişe yazılır; değişmeyende, seçilmeyen teklifte ve onay düşerken yazılmaz', () => {
+  const eski = teklifle(kayit('onayda'), 'A', { digerMasraf: '170', baskaMasraf: null });
+  const yeni = teklifle(eski, 'A', { digerMasraf: '50', baskaMasraf: '120' });
+  assert.equal(masrafTasindiMi(eski, yeni), true);
+  assert.equal(masrafTasindiMi(eski, eski), false);
+  assert.equal(masrafTasindiMi(yeni, teklifle(yeni, 'A', { baskaMasraf: '120.00' })), false);
+  assert.equal(masrafTasindiMi(eski, teklifle(eski, 'B', { baskaMasraf: '5' })), false);
+  assert.equal(masrafTasindiMi(eski, { ...yeni, durum: 'degerlendirme' }), false);
+  assert.equal(masrafTasindiMi({ ...eski, onaylar: [] }, yeni), false);
+  assert.equal(masrafTasindiMi({ ...eski, durum: 'degerlendirme' }, yeni), false);
 });
 
 test('talep kaydında sipariş yalnız kararın teklifine yazılır; verilmiş sipariş yerinde kalır', () => {

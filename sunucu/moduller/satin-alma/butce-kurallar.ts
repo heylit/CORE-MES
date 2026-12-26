@@ -43,17 +43,21 @@ export function faturaDagilimi(belgeKurus: number, satirlar: readonly PaySatiri[
   }
   return { kaynak: sayilan.length === 0 ? 'siparis' : dagitilan > 0 ? 'kismi' : 'esleme', paylar: [...toplam.values()].filter((p) => p.kurus !== 0), belgeyeKalan: artan - dagitilan, satirPaylari };
 }
-// Yuvarlama farkı son satıra yazılır; paylar bölünen tutara kuruşuna eşittir.
+// Tutarı ağırlıklarıyla böler; hiç ağırlık yoksa eşit. Yuvarlama farkı son paya yazılır; paylar bölünen tutara kuruşuna eşittir.
+export function payla(tutar: number, agirliklar: readonly number[]): number[] {
+  const toplam = agirliklar.reduce((t, a) => t + a, 0);
+  let verilen = 0;
+  return agirliklar.map((a, i) => {
+    const kurus = i === agirliklar.length - 1 ? tutar - verilen : Math.round(toplam > 0 ? (tutar * a) / toplam : tutar / agirliklar.length);
+    verilen += kurus;
+    return kurus;
+  });
+}
 function oranla(tutar: number, hepsi: readonly PaySatiri[]): { satirId: number; kurus: number }[] {
   const kalanli = hepsi.some((r) => r.kalan === null) ? [] : hepsi.filter((r) => r.kalan! > 0);
   const [satirlar, agirlik] = kalanli.length > 0 ? [kalanli, (r: PaySatiri) => r.kalan!] : [hepsi, (r: PaySatiri) => r.mal];
-  const toplam = satirlar.reduce((t, r) => t + agirlik(r), 0);
-  let verilen = 0;
-  return satirlar.map((r, i) => {
-    const kurus = i === satirlar.length - 1 ? tutar - verilen : Math.round((tutar * agirlik(r)) / toplam);
-    verilen += kurus;
-    return { satirId: r.satirId, kurus };
-  });
+  const paylar = payla(tutar, satirlar.map(agirlik));
+  return satirlar.map((r, i) => ({ satirId: r.satirId, kurus: paylar[i]! }));
 }
 
 // Faturada miktar tutulmaz; faturalanmamış bölüm tutar ve teslimden çıkarılır. Tutarlar sipariş para biriminde, kuruş.
@@ -76,6 +80,12 @@ export function baglananTutar(g: BaglananGirdisi): Baglanan {
   const eski = kurus > 0 && g.teslimBitti && g.sonTeslim !== null && gunFarki(g.sonTeslim, g.bugun) > FATURASIZ_TESLIM_GUNU;
   return { kurus, durum: eski ? 'faturasi_baglanmamis' : 'acik', faturasiEksik: kurus > 0 && !eski && sonFaturaGeldi };
 }
+
+// Başkasına (ör. gümrükçü) ödenen masrafın faturası siparişe bağlanamaz, bağlanandan faturayla düşemez. Faturasının girilmesine son
+// teslimden sonra bu kadar gün tanınır; sonra yalnız gerçek faturası sayılır. Süre tahmindir.
+export const BASKASININ_FATURA_GUNU = 30;
+export const baskasinaKalan = (g: { pay: number; teslimBitti: boolean; sonTeslim: string | null; bugun: string }): number =>
+  (g.teslimBitti && (g.sonTeslim === null || gunFarki(g.sonTeslim, g.bugun) > BASKASININ_FATURA_GUNU) ? 0 : g.pay);
 
 // 4947 madde 22, Soru 2 a: onaylı bütçeyi aşan alımı yalnız bütçe onay yetkisi olan onaylar. Kıyaslanan, alımın o birim ve kalemdeki
 // artışıdır: tutarı düşen ya da aynı kalan alım, bütçe önceden aşılmış olsa da serbesttir.

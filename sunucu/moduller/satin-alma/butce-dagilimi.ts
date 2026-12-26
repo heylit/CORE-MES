@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { AlimKalemi } from '#paylasilan/sozlesme/finans.ts';
 import { departmanListesi } from '../ik/disari.ts';
-import { baglananTutar, faturaDagilimi, satirKalemi, type Baglanan, type ButceHedefi, type FaturaDagilimi, type PaySatiri } from './butce-kurallar.ts';
+import { baglananTutar, baskasinaKalan, faturaDagilimi, payla, satirKalemi, type Baglanan, type ButceHedefi, type FaturaDagilimi, type PaySatiri } from './butce-kurallar.ts';
 import { birimDepartmanlari, gerceklesenPay } from './hesap-kurallar.ts';
 import { eslemeSayilirMi } from './kurallar.ts';
 import { anahtardanSiparis, ayarlariKur, belgeSiparisKumeleri, birlesikSiparis, dagitilmisSiparisler, siparisAnahtari, yollariDagit, type DagitilmisSiparis } from './servis.ts';
@@ -11,6 +11,8 @@ import * as s from './sorgular.ts';
 export interface SiparisliBelge { belgeId: number; talepId: string; teklifId: string; kdvHaricTutar: string; paraBirimi: string; kur: string; tarih: string }
 export type BelgeButcePayi = Omit<FaturaDagilimi, 'satirPaylari'>;
 export interface BaglananSatiri extends ButceHedefi, Pick<Baglanan, 'durum' | 'faturasiEksik'> {
+  satirId: number;
+  // Başkasına ödenen masraf ayrı kayıttır: numarasında yazar, firması yoktur (tedarikçiye borç değildir).
   siparisNo: string; firmaId: number | null; termin: string | null;
   // Daha teslim beklenmiyor: miktarı geldi ya da kalanı kapatıldı.
   teslimBitti: boolean;
@@ -73,11 +75,16 @@ export async function alimButceDagilimi(db: Db, belgeler: readonly SiparisliBelg
   }
   return { paylar, eslenmemisBirim: birimler.filter((b) => !departman.has(b.ad)).length, baglananlar: verilmis.flatMap((v) => siparisinBaglanani(v, siparisler.get(siparisAnahtari(v)), hedef, masraflar, satirFaturalari, bugun)) };
 }
-// Siparişin masrafı satırlarına mal değeriyle bölünür.
+// Siparişin tedarikçiye ödenen masrafı satırlarına mal değeriyle bölünür.
 function satirMasraflari(p: DagitilmisSiparis): (readonly [number, number])[] {
   const tumMal = p.satirlar.reduce((t, r) => t + Number(r.mal), 0);
   return p.satirlar.map((r) => [r.satirId, tumMal > 0 ? (p.masraf * Number(r.mal)) / tumMal : 0]);
 }
+// Başkasına ödenenin satır payları, kuruş. Kalanı kapatılmış ve hiç teslimi olmayan siparişte sıfırdır (gerceklesenPay ile aynı kural).
+const baskasininPaylari = (p: DagitilmisSiparis, kapali: boolean, teslimVar: boolean): Map<number, number> => {
+  const paylar = payla(kapali && !teslimVar ? 0 : kurus(p.baskaMasraf), p.satirlar.map((r) => Number(r.mal)));
+  return new Map(p.satirlar.map((r, i) => [r.satirId, paylar[i]!]));
+};
 
 type HedefBul = (r: DagitilmisSiparis['satirlar'][number]) => Omit<ButceHedefi, 'kalem'> & { kalem: AlimKalemi | null };
 async function hedefleriKur(db: Db) {
@@ -93,13 +100,15 @@ function hedefBul(departman: ReadonlyMap<string, number>, kategoriler: readonly 
   });
 }
 
-// Satırın masraflı tutarı; kalanı kapatılmış siparişte yalnız teslim alınanın. Siparişin para biriminde kuruş.
+// Satırın tedarikçiye ödenecek tutarı; kalanı kapatılmış siparişte yalnız teslim alınanın. Siparişin para biriminde kuruş.
 const satirDegeri = (r: DagitilmisSiparis['satirlar'][number], masraf: number, kapali: boolean, teslimVar: boolean): number =>
   kurus(kapali ? gerceklesenPay(Number(r.mal), masraf, Number(r.miktar) > 0 ? Number(r.teslim) / Number(r.miktar) : 0, teslimVar) : Number(r.mal) + masraf);
 
 function siparisinBaglanani(v: s.VerilmisSiparis, p: DagitilmisSiparis | undefined, hedef: HedefBul, masraflar: ReadonlyMap<number, number>, faturalar: ReadonlyMap<number, SatirFaturasi>, bugun: string): BaglananSatiri[] {
   if (p === undefined) return [];
-  const teslimVar = p.satirlar.some((r) => Number(r.teslim) > 0), kur = siparisKuru(v);
+  const teslimVar = p.satirlar.some((r) => Number(r.teslim) > 0), kur = siparisKuru(v), baskasinin = baskasininPaylari(p, v.kapali, teslimVar);
+  // Kapatılmış siparişin gelmeyen satırı siparişin son tesliminden sayılır.
+  const sonTeslim = Object.values(v.sonTeslimler).reduce((a, b) => (a === null || (b !== null && b > a) ? b : a), null);
   return p.satirlar.flatMap((r): BaglananSatiri[] => {
     const miktar = Number(r.miktar), teslim = Number(r.teslim), masraf = masraflar.get(r.satirId)!;
     const f = faturalar.get(r.satirId), teslimBitti = v.kapali || teslim >= miktar;
@@ -107,8 +116,12 @@ function siparisinBaglanani(v: s.VerilmisSiparis, p: DagitilmisSiparis | undefin
       deger: satirDegeri(r, masraf, v.kapali, teslimVar),
       faturalanan: f?.kurus ?? 0, teslimBitti, sonTeslim: v.sonTeslimler[r.satirId] ?? null, sonFatura: f?.son ?? null, bugun,
     });
-    if (kalan === 0) return [];
-    return [{ ...hedef(r), ...durum, siparisNo: v.no, firmaId: v.firmaId, termin: v.terminler[r.satirId] ?? null, teslimBitti, tl: kur === null ? null : Math.round(kalan * kur), yaklasik: f?.yaklasik ?? false }];
+    const baskasina = baskasinaKalan({ pay: baskasinin.get(r.satirId)!, teslimBitti, sonTeslim: v.sonTeslimler[r.satirId] ?? (v.kapali ? sonTeslim : null), bugun });
+    const ortak = { ...hedef(r), satirId: r.satirId, termin: v.terminler[r.satirId] ?? null, teslimBitti }, tl = (k: number): number | null => (kur === null ? null : Math.round(k * kur));
+    return [
+      ...(kalan === 0 ? [] : [{ ...ortak, ...durum, siparisNo: v.no, firmaId: v.firmaId, tl: tl(kalan), yaklasik: f?.yaklasik ?? false }]),
+      ...(baskasina === 0 ? [] : [{ ...ortak, durum: 'acik' as const, faturasiEksik: false, siparisNo: `${v.no} (başkasına ödenen masraf)`, firmaId: null, tl: tl(baskasina), yaklasik: false }]),
+    ];
   });
 }
 
@@ -117,8 +130,9 @@ function siparisinBaglanani(v: s.VerilmisSiparis, p: DagitilmisSiparis | undefin
 export interface TaahhutSatiri { talepId: string; birimNo: number | null; birimYazili: boolean; kalem: AlimKalemi | null; termin: string | null; teslimBitti: boolean; paraBirimi: string; deger: number; tl: number | null }
 const taahhutSatirlari = (p: DagitilmisSiparis, hedef: HedefBul, kur: number | null, satir: (r: DagitilmisSiparis['satirlar'][number]) => { termin: string | null; kapali: boolean }): TaahhutSatiri[] => {
   const masraflar = new Map(satirMasraflari(p)), teslimVar = p.satirlar.some((r) => Number(r.teslim) > 0);
+  const baskasinin = baskasininPaylari(p, p.satirlar.every((r) => satir(r).kapali), teslimVar);
   return p.satirlar.map((r) => {
-    const { termin, kapali } = satir(r), deger = satirDegeri(r, masraflar.get(r.satirId)!, kapali, teslimVar);
+    const { termin, kapali } = satir(r), deger = satirDegeri(r, masraflar.get(r.satirId)!, kapali, teslimVar) + baskasinin.get(r.satirId)!;
     return { talepId: p.talepId, ...hedef(r), birimYazili: r.talepBirimi !== null, termin, teslimBitti: kapali || Number(r.teslim) >= Number(r.miktar), paraBirimi: p.paraBirimi, deger, tl: kur === null ? null : Math.round(deger * kur) };
   });
 };

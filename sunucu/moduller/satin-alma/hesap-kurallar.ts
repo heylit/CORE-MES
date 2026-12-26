@@ -7,7 +7,7 @@ export type Kriter = 'maliyet' | 'termin' | 'tedarikci' | 'garanti';
 export type Agirliklar = Readonly<Record<Kriter, number>>;
 
 export interface HesapKalemi { id: string; miktar: string | null }
-export type HesapTeklifi = Pick<Teklif, 'id' | 'firmaId' | 'paraBirimi' | 'kur' | 'iskontoYuzdesi' | 'nakliye' | 'digerMasraf' | 'nakliyeDahil'
+export type HesapTeklifi = Pick<Teklif, 'id' | 'firmaId' | 'paraBirimi' | 'kur' | 'iskontoYuzdesi' | 'nakliye' | 'digerMasraf' | 'baskaMasraf' | 'nakliyeDahil'
   | 'terminGun' | 'vadeGun' | 'avansYuzdesi' | 'garantiAy' | 'teknikUygun' | 'fiyatlar'>;
 
 export interface HesapOrtami {
@@ -54,6 +54,7 @@ export interface TeklifHesabi {
   araToplam: number;
   net: number;
   nakliye: number;
+  // Tedarikçiye ve başkasına ödenen birlikte: alımın maliyeti ikisidir.
   digerMasraf: number;
   toplam: number;
   tlToplam: number | null;
@@ -102,7 +103,7 @@ export function teklifHesabi(q: HesapTeklifi, kalemler: readonly HesapKalemi[], 
   const araToplam = ham.reduce((t, x) => t + x.satirTutari, 0);
   const net = araToplam * (1 - genel);
   const nakliye = q.nakliyeDahil ? 0 : Number(q.nakliye);
-  const digerMasraf = Number(q.digerMasraf);
+  const digerMasraf = Number(q.digerMasraf) + (sayi(q.baskaMasraf) ?? 0);
   const toplam = net + nakliye + digerMasraf;
   const tlToplam = kur === null ? null : toplam * kur;
   const bugunkuDeger = tlToplam === null ? null : tlToplam * carpan;

@@ -1,7 +1,7 @@
 // 5270: kararı onaylanmış, siparişi verilmiş ya da iptal edilmiş talepte kalemler ve kararın teklifleri talep kaydında salt okunurdur.
 // Değişikliğin yolu onaylıda "Düzenle", siparişte "Siparişi düzenle" ya da "Düzenlemeye aç", iptalde önce "İptali geri al"dır.
 import type { TalepDurumu, TalepYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
-import { kararDegistiMi, kararGecerliOnayliMi, kararTeklifIdleri, kilitliDurum, ondalikKiyas, teklifKuru } from './kurallar.ts';
+import { kararDegistiMi, kararGecerliOnayliMi, kararTeklifIdleri, kilitliDurum, ondalikKiyas, ondalikTopla, teklifKuru } from './kurallar.ts';
 
 export const ONAYLI_TEKLIF_ILETILERI = {
   onayli: 'Onaylanmış kararın kalemi, tedarikçisi, fiyatı, miktarı ve ödeme koşulu değişmez; değiştirmek için Düzenle ile değerlendirmeye alın, sonra yeniden onaya gönderin.',
@@ -19,7 +19,7 @@ const FIYATTA_SUNUCUNUN = ['alternatifSonucu'] as const;
 const TEKLIFTE_KIYASSIZ: ReadonlySet<string> = new Set([...TEKLIFTE_ACIK, ...TEKLIFTE_SUNUCUNUN]);
 const FIYATTA_KIYASSIZ: ReadonlySet<string> = new Set([...FIYATTA_ACIK, ...FIYATTA_SUNUCUNUN]);
 // "10" ile "10.0000" aynıdır. Listede olmayan alan metin olarak kıyaslanır: yeni ondalık alan unutulursa kayıt reddedilir, kilit açılmaz.
-const ONDALIK: ReadonlySet<string> = new Set(['kur', 'iskontoYuzdesi', 'nakliye', 'digerMasraf', 'avansYuzdesi', 'birimFiyat', 'enAzMiktar', 'esik', 'miktar']);
+const ONDALIK: ReadonlySet<string> = new Set(['kur', 'iskontoYuzdesi', 'nakliye', 'digerMasraf', 'baskaMasraf', 'avansYuzdesi', 'birimFiyat', 'enAzMiktar', 'esik', 'miktar']);
 
 type Teklif = TalepYazimi['teklifler'][number];
 type Fiyat = Teklif['fiyatlar'][number];
@@ -48,10 +48,14 @@ const kuru = (q: Teklif, eski: Teklif): string | null => {
   const k = teklifKuru(q, eski);
   return q.paraBirimi === 'TRY' || k.tur === 'finans' ? null : k.kur;
 };
-const teklifAyniMi = (eski: Teklif, yeni: readonly Teklif[]): boolean => {
+// Onaylı kararda masrafın kime ödendiği düzeltilir, toplamı değişmez. Verilmiş siparişte bu da kilitlidir: masraf belgenin satırıdır.
+const masraflari = (q: Teklif, tasinir: boolean) =>
+  (tasinir ? { digerMasraf: ondalikTopla([q.digerMasraf, q.baskaMasraf ?? '0']), baskaMasraf: null } : {});
+const teklifAyniMi = (eski: Teklif, yeni: readonly Teklif[], masrafTasinir: boolean): boolean => {
   const [y, ...fazla] = yeni.filter((q) => q.id === eski.id);
   return y !== undefined && fazla.length === 0 && fiyatlarAyniMi(eski.fiyatlar, y.fiyatlar)
-    && ayniMi({ ...eski, kur: kuru(eski, eski), fiyatlar: null }, { ...y, kur: kuru(y, eski), fiyatlar: null }, '', TEKLIFTE_KIYASSIZ);
+    && ayniMi({ ...eski, ...masraflari(eski, masrafTasinir), kur: kuru(eski, eski), fiyatlar: null },
+      { ...y, ...masraflari(y, masrafTasinir), kur: kuru(y, eski), fiyatlar: null }, '', TEKLIFTE_KIYASSIZ);
 };
 // Kartı olmayan kalem sonradan karta bağlanır (sipariş kart ister); bağlı kart değişmez.
 function kalemlerAyniMi(eski: readonly Kalem[], yeni: readonly Kalem[], kartBaglanir: boolean): boolean {
@@ -72,7 +76,7 @@ export function onayliTeklifReddi(eski: Kayit & Parameters<typeof kararGecerliOn
   const kararin = new Set([...kararTeklifIdleri(eski.karar), ...(eski.karar?.siparisler ?? []).map((x) => x.teklifId)]);
   const kilitliler = iptal ? eski.teklifler : eski.teklifler.filter((q) => kararin.has(q.id));
   if (!kararDegistiMi(eski.karar, yeni.karar) && kalemlerAyniMi(eski.kalemler, yeni.kalemler, !iptal)
-    && kilitliler.every((q) => teklifAyniMi(q, yeni.teklifler)) && (!iptal || eski.teklifler.length === yeni.teklifler.length)) return null;
+    && kilitliler.every((q) => teklifAyniMi(q, yeni.teklifler, onayda)) && (!iptal || eski.teklifler.length === yeni.teklifler.length)) return null;
   return iptal ? ONAYLI_TEKLIF_ILETILERI.iptal : onayda ? ONAYLI_TEKLIF_ILETILERI.onayli : ONAYLI_TEKLIF_ILETILERI.sipariste;
 }
 
@@ -85,4 +89,13 @@ export function siparisListesiReddi(eski: Siparisli, yeni: Siparisli): string | 
   const izinli = new Set([...(iptal || verilmis(eski) || !verilmis(yeni) ? teklifleri(eski) : []), ...(iptal ? [] : kararTeklifIdleri(yeni.karar))]);
   if (teklifleri(yeni).every((id) => izinli.has(id))) return null;
   return iptal ? ONAYLI_TEKLIF_ILETILERI.iptal : ONAYLI_TEKLIF_ILETILERI.siparisKararin;
+}
+
+// Onaylı kararın teklifinde masraf bir kutudan ötekine geçti (ya da eski kaydın masrafı ilk kez ayrıldı); talep geçmişine tutarsız yazılır.
+export const MASRAF_TASINDI = 'Masrafın kime ödendiği değişti.';
+export function masrafTasindiMi(eski: Kayit & Parameters<typeof kararGecerliOnayliMi>[0], yeni: Kayit): boolean {
+  if (eski.durum !== 'onayda' || !kilitliDurum(yeni.durum) || !kararGecerliOnayliMi(eski)) return false;
+  const kararin = new Set(kararTeklifIdleri(eski.karar));
+  return eski.teklifler.some((q) => kararin.has(q.id)
+    && yeni.teklifler.some((y) => y.id === q.id && !ayniMi(q.baskaMasraf, y.baskaMasraf, 'baskaMasraf')));
 }

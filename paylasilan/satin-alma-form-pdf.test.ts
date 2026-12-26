@@ -19,7 +19,7 @@ const siparis = (n: number): SiparisEmriGirdisi => ({
   tedarikci: { ad: 'ORN Tedarikçi', kod: 'ORN-CARI-1', eposta: 'teklif@orn.example' },
   veren: { kurum: 'ORN Kurum', birim: 'Satın Alma', hazirlayan: 'ORN Hazırlayan', eposta: 'satinalma@orn.example' },
   odeme: '60 gün vade', paraBirimi: 'TRY', teslimYeri: 'ORN Depo', not: 'ORN not', kalemler: Array.from({ length: n }, (_, i) => kalem(i + 1)),
-  nakliye: null, kdvOrani: 20, onaylayan: { ad: 'ORN Onaycı', tarih: '12.12.2026', saat: '14:30' },
+  nakliye: null, digerMasraf: null, kdvOrani: 20, onaylayan: { ad: 'ORN Onaycı', tarih: '12.12.2026', saat: '14:30' },
 });
 async function ciz(n: number, ayar: SiparisEmriAyari = AYAR): Promise<{ sayfa: number; kayit: CizimKaydi[]; pdf: Uint8Array }> {
   const kayit: CizimKaydi[] = [];

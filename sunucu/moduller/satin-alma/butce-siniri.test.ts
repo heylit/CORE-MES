@@ -478,6 +478,8 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
       ['döviz', '10', { pb: 'USD' }, 400],
       ['nakliye', '90', { teklif: { nakliye: '10', nakliyeDahil: false } }, 100],
       ['iskonto ve nakliye', '100', { teklif: { iskontoYuzdesi: '10', nakliye: '10', nakliyeDahil: false } }, 100],
+      ['iki masraf', '120', { teklif: { digerMasraf: '50', baskaMasraf: '120' } }, 290],
+      ['kime ödendiği bilinmeyen masraf', '120', { teklif: { digerMasraf: '170' } }, 290],
     ];
     for (const [ad, fiyat, ek, tutar] of satirlar) {
       await butce([[uretim(), URETIM, tutar - 0.01]]);
