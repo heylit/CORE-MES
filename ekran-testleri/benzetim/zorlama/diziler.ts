@@ -3,6 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { islemBul } from './islemler.ts';
 import type { Adim } from './uretici.ts';
 
+// Dizinin başladığı fabrika: işleri başlamamış, işleri bitip sevki kalmış ya da siparişi verilip malı gelmemiş (`dunyalar.ts`).
+export const DUNYA_ADLARI = ['uretim', 'sevk', 'alis'] as const;
+export type DunyaAdi = (typeof DUNYA_ADLARI)[number];
+
 // Bir kez yakalanmış en kısa dizi ya da denetçinin sınavı için elle kurulmuş dizi (`sinar`). Klasördeki dosya bulunur, liste yoktur; her koşuda yeni tohumlardan önce koşar.
 export interface KayitliDizi {
   ad: string;
@@ -16,8 +20,7 @@ export interface KayitliDizi {
   bitir: boolean;
   // Son iki adım aynı anda gönderilir (`kesinti.ts`, ayni-anda).
   ayniAnda: boolean;
-  // İşi bitmiş fabrikadan başlayan dizi (`sevk-dunyasi.ts`).
-  sevk: boolean;
+  dunya: DunyaAdi;
   // Sınavda bu bozmayı yakalaması beklenen dizi: rastgele dizilerde gereken işlem sırası geçmiyor.
   sinar: string | null;
   dizi: Adim[];
@@ -29,11 +32,13 @@ export function diziCoz(metin: string, ad: string): KayitliDizi {
   const d = JSON.parse(metin) as Partial<KayitliDizi>;
   if (typeof d.kural !== 'string' || typeof d.yer !== 'string' || typeof d.tohum !== 'number' || !Array.isArray(d.dizi) || d.dizi.length === 0) throw new Error(`${ad}: kural, yer, tohum ve dizi gerekir`);
   if (d.ayniAnda === true && d.dizi.length < 2) throw new Error(`${ad}: aynı anda gidecek iki adım gerekir`);
+  const dunya = d.dunya ?? 'uretim';
+  if (!DUNYA_ADLARI.includes(dunya)) throw new Error(`${ad}: bilinmeyen dünya ${String(dunya)}`);
   for (const a of d.dizi) {
     islemBul(a.islem);
     if (!Array.isArray(a.secim) || !a.secim.every((x) => Number.isSafeInteger(x) && x >= 0)) throw new Error(`${ad}: ${a.islem} seçimi sayı listesi değil`);
   }
-  return { ad, tohum: d.tohum, surum: d.surum ?? '', kart: d.kart ?? null, kural: d.kural, yer: d.yer, bitir: d.bitir === true, ayniAnda: d.ayniAnda === true, sevk: d.sevk === true, sinar: d.sinar ?? null, dizi: d.dizi };
+  return { ad, tohum: d.tohum, surum: d.surum ?? '', kart: d.kart ?? null, kural: d.kural, yer: d.yer, bitir: d.bitir === true, ayniAnda: d.ayniAnda === true, dunya, sinar: d.sinar ?? null, dizi: d.dizi };
 }
 
 export const kayitliDiziler = (klasor: URL = KLASOR): KayitliDizi[] =>
