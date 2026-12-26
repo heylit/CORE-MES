@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
-import type { DemirbasTuru } from '#paylasilan/sozlesme/idari-isler.ts';
-import { demirbasNo } from './kurallar.ts';
+import type { AracUyarisi, DemirbasTuru } from '#paylasilan/sozlesme/idari-isler.ts';
+import { aracEngeli, aracUyarilari, demirbasNo, type AracEngeli } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 export interface AcikZimmet {
@@ -25,4 +25,22 @@ export async function kisilerinAcikZimmetleri(db: Db, kisiIdleri: number[]): Pro
     harita.set(s.kisi_id, liste);
   }
   return harita;
+}
+
+export type { AracEngeli };
+export interface AracUygunlugu { engel: AracEngeli | null; uyarilar: AracUyarisi[] }
+
+// 5104: aracın verilen gün başka işe verilip verilemeyeceği. Görevin amacı, yeri ve kişisi dışarı çıkmaz. Olmayan araç haritada yoktur.
+export async function aracUygunluklari(db: Db, idler: number[], gun: string, bugun: string): Promise<Map<number, AracUygunlugu>> {
+  if (idler.length === 0) return new Map();
+  const gorevde = new Set(await sorgular.gorevdekiAraclar(db, idler, gun, bugun));
+  return new Map((await sorgular.araclariGetir(db, idler)).map((a) => [a.id, {
+    engel: aracEngeli(a.durum, gorevde.has(a.id), gun, bugun),
+    uyarilar: aracUyarilari({ durum: a.durum, km: a.km, sonrakiBakimKm: a.sonraki_bakim_km, muayeneTarihi: a.muayene_tarihi, sigortaTarihi: a.sigorta_tarihi }, gun),
+  }]));
+}
+
+// 5104: eşleme listesi; plaka, marka ve pasifliği dışında alan verilmez.
+export async function aracSecenekleri(db: Db): Promise<{ id: number; plaka: string; markaModel: string | null; pasif: boolean }[]> {
+  return (await sorgular.araclariGetir(db, null)).map((a) => ({ id: a.id, plaka: a.plaka, markaModel: a.marka_model, pasif: a.durum === 'pasif' }));
 }
