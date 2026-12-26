@@ -452,6 +452,11 @@ export function eksiKapanisiCikisNotu(teslimNo: string | null, aciklama: string 
 // İşaret notun başında ya da sonundadır; kişinin kendi açıklamasında geçen söz sayılmaz.
 const KAPANIS_NOTU = new RegExp(`^(İlerleyen parça|Teslim \\S+) ${EKSI_KAPANDI}( · |$)|(^| · )(İlerleyen parça|Teslim \\S+) ${EKSI_KAPANDI}$`, 'u');
 export const eksiKapanisiMi = (aciklama: string | null): boolean => aciklama !== null && KAPANIS_NOTU.test(aciklama);
+// Kapanışı yazan teslimin numarası; ilerleyen parçanın kapanışında teslim yoktur.
+export function kapatanTeslimNo(aciklama: string | null): string | null {
+  const m = aciklama === null ? null : KAPANIS_NOTU.exec(aciklama);
+  return /^Teslim (\S+)$/u.exec(m?.[1] ?? m?.[4] ?? '')?.[1] ?? null;
+}
 
 // 5007: sayılmış parçanın teslimi, sayım düşmeden geri alınmaz. eksik: teslim miktarından, o yerde aynı lot ve hâlde duran ve işin olan kısım düşülür.
 // oteki: lotsuz satırda öteki işlerin eksisi, duran parçayı gizler. emirsiz: hiçbir işe bağlı olmayan duran parça; iş onu harcadıysa kendi
@@ -475,18 +480,29 @@ function dusurmeYolu(y: SayimDusmesi): string {
   if (y.yer === 'terminal') return `${kapanis}Önce sayımı düşürün: terminalden ya da Üretim akışında "Düzelt" ile${kimler}`;
   return `${kapanis}Üretim akışında "Düzelt" ile ${ustenAsagi(y.dusurulecekOplar)} sayımını düşürün${kimler}`;
 }
-export function sayilmisTeslimEngeli(g: { miktar: string; parca: boolean; birim: string | null; yol: SayimDusmesi | null }): string {
-  const ne = g.parca ? `Bu teslimin ${g.miktar} parçası` : `Bu teslimden ${[g.miktar, g.birim].filter((x) => x !== null).join(' ')}`;
+// 5280: alınmadan sayılan parça, teslim alınırken sayıldığı yere lotuyla döner; gittiği yerde hiç durmadığı için teslim, sayım düşse de bütün
+// miktarıyla geri alınmaz.
+export interface SayildigiYereDonen { yer: string; miktar: string }
+const birimli = (miktar: string, parca: boolean, birim: string | null): string => (parca ? `${miktar} parçası` : [miktar, birim].filter((x) => x !== null).join(' '));
+const donenMetni = (g: { donenler: readonly SayildigiYereDonen[]; parca: boolean; birim: string | null }): string =>
+  `${g.donenler.map((d) => `${birimli(d.miktar, g.parca, g.birim)} (${d.yer})`).join(', ')} alınmadan sayıldığı için sayıldığı yere döndü`;
+export const donenTeslimEngeli = (g: { donenler: readonly SayildigiYereDonen[]; parca: boolean; birim: string | null; kalanVar: boolean }): string =>
+  `Bu teslim${g.parca ? 'in' : 'den'} ${donenMetni(g)}. ${g.kalanVar ? 'Teslim geri alınmaz; kalanı yeni teslimle gönderin.' : 'Geri alınacak bir şey kalmadı.'}`;
+export function sayilmisTeslimEngeli(g: { miktar: string; parca: boolean; birim: string | null; yol: SayimDusmesi | null; donenler?: readonly SayildigiYereDonen[] }): string {
+  const ne = `Bu teslim${g.parca ? 'in' : 'den'} ${birimli(g.miktar, g.parca, g.birim)}`;
   if (g.yol === null) return `${ne} bu yerde aynı lotla durmuyor; önce sonraki hareketi geri alın.`;
-  return `${ne} ${g.yol.emirNo} OP ${String(g.yol.opNo)} sayımında. ${dusurmeYolu(g.yol)}, sonra teslimi geri alın.`;
+  const bas = `${ne} ${g.yol.emirNo} OP ${String(g.yol.opNo)} sayımında. ${dusurmeYolu(g.yol)}`;
+  return g.donenler === undefined || g.donenler.length === 0 ? `${bas}, sonra teslimi geri alın.` : `${bas}. ${donenMetni({ ...g, donenler: g.donenler })}: sayım düşünce kalanı yeni teslimle gönderin.`;
 }
 export const ELLE_CIKIS_DURUYOR = 'Bu taşıma, elle yazılan çıkışın lotunu yerine getirdi; önce o çıkışı geri alın.';
+const KAPANIS_GERI_ALINMAZ = 'Bu hareketi eksi kapatma yazdı, geri alınmaz ve düzeltilmez.';
+export const donenKapanisEngeli = (teslimNo: string, g: { donenler: readonly SayildigiYereDonen[]; parca: boolean; birim: string | null }): string =>
+  `${KAPANIS_GERI_ALINMAZ} Teslim ${teslimNo}: ${donenMetni(g)}. Sayım yanlışsa sayımı düzeltin; teslim yanlışsa kalanı yeni teslimle gönderin.`;
 // teslimli: kapanış teslim alınınca yazılmıştır; ilerleyen parçanın kapanışında geri alınacak teslim yoktur.
 export function eksiKapanisiEngeli(aciklama: string | null, yol: SayimDusmesi | null): string {
-  const bas = 'Bu hareketi eksi kapatma yazdı, geri alınmaz ve düzeltilmez.';
-  if (yol === null) return `${bas} Sayım yanlışsa sayımı düzeltin.`;
+  if (yol === null) return `${KAPANIS_GERI_ALINMAZ} Sayım yanlışsa sayımı düzeltin.`;
   const teslimli = aciklama !== null && !aciklama.includes(eksiKapanisiIsareti(null));
-  return `${bas} ${yol.emirNo} OP ${String(yol.opNo)} sayımı yanlışsa: ${dusurmeYolu(yol)}${teslimli ? ', sonra teslimi geri alın' : ''}.`;
+  return `${KAPANIS_GERI_ALINMAZ} ${yol.emirNo} OP ${String(yol.opNo)} sayımı yanlışsa: ${dusurmeYolu(yol)}${teslimli ? ', sonra teslimi geri alın' : ''}.`;
 }
 export function geriAlmaEngeli(h: GeriAlinacak): string | null {
   if (h.tur === 'geri_alma') return 'Geri alma hareketi geri alınmaz.';
