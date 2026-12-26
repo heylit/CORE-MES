@@ -22,12 +22,11 @@ export function useAdresAramasi(ad = 'ara'): [string, (metin: string) => void] {
     if (adreste !== '' && !yazilan.current.has(adreste)) metinYaz(adreste);
   }
   useEffect(() => {
-    if (adreste === metin) { yazilan.current.clear(); return; }
     const { location: simdi } = navigator as unknown as { location: Location<unknown> };
     if (pathname !== yer || simdi.pathname !== yer) return;
-    yazilan.current.add(metin);
     const p = new URLSearchParams(simdi.search);
-    if ((p.get(ad) ?? '') === metin) return;
+    if ((p.get(ad) ?? '') === metin) { if (adreste === metin) yazilan.current.clear(); return; }
+    yazilan.current.add(metin);
     if (metin === '') p.delete(ad); else p.set(ad, metin);
     void git({ search: p.toString(), hash: simdi.hash }, { replace: true, state: simdi.state });
   }, [ad, adreste, git, metin, navigator, pathname, search, yer]);
