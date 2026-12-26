@@ -26,12 +26,13 @@ export async function firmadakiPay(
 }
 export const kendiEmirleri = async (db: Db, a: FasonAdimi): Promise<number[]> => [a.uretimEmriId, ...await emrinBirlesmisKollari(db, a.uretimEmriId)];
 // Adımın parçasının partisi emrin, üste katılmış kollarının ya da (kolun ilk adımında) parçayı bırakan üst emrin olabilir.
-// 5219: üst işte parçayı isteyen kalmamışsa onaylı fazla da önce onun artanından gider.
-export async function fasonPartiEmirleri(db: Db, a: FasonAdimi): Promise<number[]> {
-  const hepsi = [a.uretimEmriId, ...await adimParcasininEmirleri(db, a.uretimEmriId, a.isEmriId)];
-  if (a.yalnizKendi !== true) return hepsi;
-  const kendi = await kendiEmirleri(db, a);
-  return [...new Set([...kendi, ...await istemeyenUstler(db, hepsi.filter((e) => !kendi.includes(e)), kendi)])];
+export const fasonPartiEmirleri = async (db: Db, a: FasonAdimi): Promise<number[]> =>
+  a.yalnizKendi === true ? kendiEmirleri(db, a) : [a.uretimEmriId, ...await adimParcasininEmirleri(db, a.uretimEmriId, a.isEmriId)];
+// 5219: üst işte parçayı isteyen kalmamışsa onaylı fazla, emrin kendi parçasından sonra o üstün artanından gider.
+export async function fazlaninUstleri(db: Db, a: FasonAdimi): Promise<number[]> {
+  if (a.yalnizKendi !== true) return [];
+  const [kendi, hepsi] = [await kendiEmirleri(db, a), await adimParcasininEmirleri(db, a.uretimEmriId, a.isEmriId)];
+  return istemeyenUstler(db, [...new Set(hepsi)].filter((e) => !kendi.includes(e)), kendi);
 }
 
 // İstasyondan fasona giden kalite: serbest, sonra şartlı kabul. Karar bekleyen ve red parça girdili rotada fasona gitmez.
