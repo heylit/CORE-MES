@@ -333,7 +333,9 @@ describe('Habersiz ziyaretçi (195 a)', () => {
     await screen.findByText(/içeri alınamadı|ulaşılamadı|bağlan/i);
     await waitFor(() => expect((iceri as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(iceri);
-    await waitFor(() => expect(istekler.length).toBeGreaterThan(3));
+    // İkinci basışın üç denemesi de burada biter; yarıda kalan deneme sonraki testin isteklerine karışır.
+    await waitFor(() => expect(istekler).toHaveLength(6), { timeout: 5000 });
+    await waitFor(() => expect((iceri as HTMLButtonElement).disabled).toBe(false));
     expect(istekler[3]).toEqual(istekler[0]);
     expect(istekler[0]!.kimlik).toMatch(/^[0-9a-f-]{36}$/);
   }, 15_000);

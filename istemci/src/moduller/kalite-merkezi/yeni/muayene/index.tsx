@@ -14,6 +14,7 @@ import { FaiPaketi, faiIcerigi } from './FaiPaketi.tsx';
 import { kayitCsvIndir, type CsvSutunlari } from './csv.ts';
 import { ilkGecis, muayeneAranan, muayeneSirasi, retNcrOnDegeri, sonucTonu, type MuayeneDegeri } from './hesap.ts';
 import { KILIT_YASAK, kilitKarari } from './Kilit.tsx';
+import { kisaMuayene } from './kisa-muayene.tsx';
 import { MuayeneBelgesi } from './MuayeneBelgesi.tsx';
 import { MuayeneFormu } from './MuayeneFormu.tsx';
 import './muayene.css';
@@ -57,6 +58,21 @@ export function Muayeneler({ veri, yetki, gecis, gecisTamam, git }: EkranOzellik
     void komut.izYaz({ islem: 'FAI paketi oluşturma', col: 'insp', id: i._id, no: i.no });
   };
 
+  // Satır tıklaması kaydı açar; satırdaki düğme yalnız kendi işini yapsın. `kisa`: telefonda kapalı kayıtta en çok basılanlar, düzenleme
+  // yalnız simgeyle; FAI paketi ve Sil "Ayrıntı"dadır.
+  const eylemler = (i: Muayene, kisa = false) => (
+    <span className="tc-km2-eylemler" onClick={(e) => { e.stopPropagation(); }}>
+      {i.adimli && i.sonuc === 'Devam ediyor' && !!i.cizimId && yetki.yaz && (
+        <Dugme simge="ruler" onClick={() => { git('resimler'); }}>Ölçüme devam</Dugme>
+      )}
+      {!kisa && i.tur === 'FAI' && i.sonuc !== 'Devam ediyor' && <Dugme simge="file" onClick={() => { fai(i); }}>FAI paketi</Dugme>}
+      {yetki.yaz && (kisa ? <Dugme simge="edit" aria-label="Düzenle" title="Düzenle" onClick={() => { duzenle(i); }} />
+        : <Dugme simge="edit" onClick={() => { duzenle(i); }}>Düzenle</Dugme>)}
+      <Dugme simge="printer" onClick={() => { rapor(i); }}>Rapor</Dugme>
+      {!kisa && yetki.silebilir('insp') && <Dugme tur="tehlike" simge="trash" onClick={() => { silinecekYaz(i); }}>Sil</Dugme>}
+    </span>
+  );
+
   const sutunlar: Sutun<Muayene>[] = [
     { anahtar: 'no', baslik: 'Muayene', hucre: (i) => <><span className="tc-km2-kod">{i.no}</span><span className="tc-km2-iki">{trd(i.tarih)}</span></>, kirilmaz: true },
     { anahtar: 'tur', baslik: 'Tür', hucre: (i) => <>{i.tur}{i.tur === 'FAI' && i.faiNeden && <span className="tc-km2-iki">{i.faiNeden}</span>}</> },
@@ -72,20 +88,7 @@ export function Muayeneler({ veri, yetki, gecis, gecisTamam, git }: EkranOzellik
       },
     },
     { anahtar: 'sonuc', baslik: 'Sonuç', hucre: (i) => <Rozet ton={sonucTonu(i.sonuc)}>{i.sonuc ?? YOK}</Rozet> },
-    {
-      anahtar: 'islem', baslik: '', hucre: (i) => (
-        // Satır tıklaması kaydı açar; satırdaki düğme yalnız kendi işini yapsın.
-        <span className="tc-km2-eylemler" onClick={(e) => { e.stopPropagation(); }}>
-          {i.adimli && i.sonuc === 'Devam ediyor' && !!i.cizimId && yetki.yaz && (
-            <Dugme simge="ruler" onClick={() => { git('resimler'); }}>Ölçüme devam</Dugme>
-          )}
-          {i.tur === 'FAI' && i.sonuc !== 'Devam ediyor' && <Dugme simge="file" onClick={() => { fai(i); }}>FAI paketi</Dugme>}
-          {yetki.yaz && <Dugme simge="edit" onClick={() => { duzenle(i); }}>Düzenle</Dugme>}
-          <Dugme simge="printer" onClick={() => { rapor(i); }}>Rapor</Dugme>
-          {yetki.silebilir('insp') && <Dugme tur="tehlike" simge="trash" onClick={() => { silinecekYaz(i); }}>Sil</Dugme>}
-        </span>
-      ),
-    },
+    { anahtar: 'islem', baslik: '', hucre: (i) => eylemler(i) },
   ];
 
   const fpy = ilkGecis(veri.insp);
@@ -102,6 +105,7 @@ export function Muayeneler({ veri, yetki, gecis, gecisTamam, git }: EkranOzellik
         etiket="Muayeneler"
         satirlar={muayeneSirasi(veri.insp)}
         sutunlar={sutunlar}
+        kisa={kisaMuayene((i) => eylemler(i, true))}
         arsivli
         ara={muayeneAranan}
         aramaYeri="Muayene, parça, lot veya muayeneci ara"

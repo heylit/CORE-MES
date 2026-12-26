@@ -126,7 +126,7 @@ export function DisOperasyonlar() {
               arama: { deger: metin, degistir: metinYaz, etiket: 'Dış operasyonlarda ara', yerTutucu: 'Emir, ürün, adım, firma ya da sipariş' },
               suzgec: { etiket: 'Durum', secili: durum, sec: (d) => durumYaz(d as Durum), secenekler: DURUMLAR.map((d) => ({ deger: d.deger, baslik: d.baslik })) },
               csv: { ad: 'dis-operasyonlar' },
-              sag: izgara.araclar,
+              ...izgara.arac,
             }}
           />
         )}

@@ -15,6 +15,7 @@ import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { useKorumaliKomut, useTekGonderim } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { LOGO_GELEN_ANAHTARI } from './LogodanGelenler.tsx';
 
 // Logo geçişi, malzeme sekmesi (3068). Logo kartları CORE karşılığıyla yan yana; liste Logo'ya istek atmaz, logo modülünün okuduğu
@@ -76,7 +77,7 @@ export function LogoMalzemeGecisi({ turAdlari }: Ozellikler) {
   const oturum = useOturum();
   // Boşken sunucu seçer: kullanım izi okunduysa "Kullanılanlar", okunmadıysa "Stoğu olanlar" (3079 a).
   const [suzgec, suzgecYaz] = useState<LogoGecisSuzgeci | null>(null);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [sayfa, sayfaYaz] = useState(1);
   const [toplu, topluYaz] = useState<{ tur: 'bagla' | 'al'; secili: readonly Satir[] } | null>(null);
   const [sonuc, sonucYaz] = useState<TopluSonuc | null>(null);

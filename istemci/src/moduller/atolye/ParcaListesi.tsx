@@ -3,6 +3,7 @@ import type { KalemGorunumu, KalemMalzemesi } from '#paylasilan/sozlesme/atolye.
 import type { Emir } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Dugme, DurumKutusu, Girdi, Rozet, Tablo, useBildirim } from '../../ortak/arayuz/index.ts';
 import type { Sutun } from '../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { KalemGorunumuFormu } from './KalemGorunumu.tsx';
 import { AMBALAJ_ADI, parcaListesi, saatMetni, sayi, sayiMetni } from './kurallar.ts';
 import type { ParcaGozu, ParcaSatiri } from './kurallar.ts';
@@ -69,7 +70,7 @@ function ParcaModeli({ g }: { g: KalemGorunumu }) {
 }
 
 export function ParcaListesi({ stok, gorunumler, emirler, emirHatasi, tekBolum, yazabilir, gozeGit, istasyonaGit }: Ozellikler) {
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi('parca-ara');
   const [secili, seciliYaz] = useState<string | null>(null);
   const [yeni, yeniYaz] = useState(false);
   const [kutuphane, kutuphaneYaz] = useState(false);

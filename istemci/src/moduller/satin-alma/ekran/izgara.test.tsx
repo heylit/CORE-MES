@@ -28,8 +28,7 @@ function Liste() {
     <>
     <button type="button" onClick={() => { gizle('no', false); duzenYaz(null); }}>Tercihleri sıfırla</button>
     <Tablo kip="kaydir" izgara={izgara.izgara} etiket="Deneme" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(s) => s.no}
-      arac={{ arama: { deger: ara, degistir: araYaz, etiket: 'Ara' }, gorunum: { anahtar: 'deneme-3906' }, sag: izgara.araclar,
-        ...(izgara.gorunumKaydet ? { gorunumKaydet: izgara.gorunumKaydet } : {}) }} />
+      arac={{ arama: { deger: ara, degistir: araYaz, etiket: 'Ara' }, gorunum: { anahtar: 'deneme-3906' }, ...izgara.arac }} />
     </>
   );
 }

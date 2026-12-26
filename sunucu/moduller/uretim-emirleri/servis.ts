@@ -21,7 +21,7 @@ import {
   duraklatmaIhlali, durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, hurdaToplamIhlali, HURDA_NEDENI_YOK, katilimUyarisi, katilmaIhlali, makineDoluIhlali, elleAralikCakismasi, saglamToplamIhlali,
   adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, sahipReddiMetni, tezgahKaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
-  MAKINEDE_SMARTES_ISI, ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
+  MAKINEDE_SMARTES_ISI, ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksikleri, adimKalani, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
   bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
   KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, adimIlerlemeleri, emirIlerlemesi, ILERLEME_ESASI, katilanKollar,
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
@@ -921,6 +921,8 @@ export async function kartEmri(db: Db, emirId: number): Promise<KartEmri | null>
     const a = satirlar.find((x) => x.id === i.id);
     calismalar.set(i.id, { durum: calismaDurumu(a?.sonOlay ?? null), an: son?.zaman ?? i.baslama });
   }
+  // 521 2 b: sayımla girilen hurda, terminaldeki gibi kalanı azaltmaz.
+  const sayaclar = new Map((await sorgular.adimSayaclariGetir(db, satirlar.map((a) => a.id))).map((x) => [x.isEmriId, { ...x, hurda: 0 }]));
   const adlar = await adlariAl(db);
   const rev = (await listeParcaRevizyonlari(db, [e.id])).get(e.id)?.parcaRevizyonu ?? null;
   return {
@@ -929,7 +931,8 @@ export async function kartEmri(db: Db, emirId: number): Promise<KartEmri | null>
       const s = sayilar.get(a.id);
       return s === undefined ? [] : [{
         isEmriId: a.id, opNo: a.opNo, ad: a.ad, istasyon: a.istasyonId === null ? null : adli(adlar.istasyon, a.istasyonId, 'İstasyon'),
-        fason: fason.has(a.id), durum: a.durum, hedef: s.hedef, biten: s.yapilan, hatali: a.hatali, baslatilabilir: baslar.has(a.id),
+        fason: fason.has(a.id), durum: a.durum, hedef: s.hedef, biten: s.yapilan, hatali: a.hatali,
+        kalan: a.durum === 'tamam' ? 0 : adimKalani(s.hedef, sayaclar.get(a.id)), baslatilabilir: baslar.has(a.id),
         calisma: calismalar.get(a.id) ?? null,
       }];
     }),

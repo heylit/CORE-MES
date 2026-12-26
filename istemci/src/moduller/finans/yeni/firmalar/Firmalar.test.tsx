@@ -47,6 +47,25 @@ describe('Firmalar listesi', () => {
   });
 });
 
+describe('Firma araması adreste durur (5237)', () => {
+  const istenen = () => vi.mocked(fetch).mock.calls.map(([adres]) => String(adres)).filter((a) => a.includes('/musteri-tedarikci/firmalar?'));
+  const kutu = async () => (await screen.findByRole('searchbox', { name: 'Firma ara' })) as HTMLInputElement;
+
+  it('kart açılıp kapanınca arama durur; adresle açılan liste ilk istekte süzülür', async () => {
+    sunucuKur(FIRMACI, { 'GET /musteri-tedarikci/firmalar/1': kartCevabi() });
+    finansAc(`${LISTE}?ara=Deneme`);
+    expect((await kutu()).value).toBe('Deneme');
+    fireEvent.click(await screen.findByRole('row', { name: /M1 Deneme Musteri/ }));
+    await screen.findByRole('heading', { name: 'Deneme Musteri' });
+    expect(new URLSearchParams(screen.getByTestId('adres').textContent!.split('?')[1]).get('firma')).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Firmalar' }));
+    expect((await kutu()).value).toBe('Deneme');
+    expect(screen.getByTestId('adres').textContent).toBe(`${LISTE}?ara=Deneme`);
+    expect(istenen().length).toBeGreaterThan(0);
+    expect(istenen().filter((a) => new URLSearchParams(a.split('?')[1]).get('ara') !== 'Deneme')).toEqual([]);
+  });
+});
+
 describe('Firma kartı', () => {
   it('yetkisiz: düzenle ve durum düğmeleri görünmez, cari hesap rakamları finans.oku ister', async () => {
     sunucuKur(FIRMACI, { 'GET /musteri-tedarikci/firmalar/1': kartCevabi() });

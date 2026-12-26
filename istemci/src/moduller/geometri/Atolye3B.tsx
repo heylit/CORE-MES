@@ -9,6 +9,7 @@ import { DurumKutusu, Dugme, Girdi, Kart, Rozet, SayfaBasligi, Sayfalama, Secim,
 import { api, ApiHatasi, hataIletisi, OTURUM_BITTI } from '../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { useYetki, Yetkili } from '../../ortak/veri/yetki.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
 import { yerlesikKaliteYogunlugu } from '../malzemeler/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -43,7 +44,7 @@ const yetkiyse = (hata: unknown, ekran: string): string =>
 
 function ModelListesi({ secili, sec, bulundu }: { secili: number | null; sec: (s: GeometriModelSatiri) => void; bulundu: (s: GeometriModelSatiri, yayinlayanlar: readonly string[] | undefined) => void }) {
   const [sayfa, sayfaYaz] = useState(1);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [durum, durumYaz] = useState('');
   const sorgu = useQuery({
     queryKey: anahtarlar.modeller(sayfa, ara, durum),

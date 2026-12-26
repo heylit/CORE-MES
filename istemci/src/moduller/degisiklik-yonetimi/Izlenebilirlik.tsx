@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type {
   IzlenebilirlikCevabi, RevizyonStokSatiri, SapmaSatiri, SeriListeCevabi, SeriListeSatiri, SoyOperasyonu, StokHali,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { DurumKutusu, Kart, Rozet, SayfaBasligi, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni } from '../../ortak/veri/liste-durumu.ts';
@@ -145,7 +146,7 @@ export function Izlenebilirlik() {
   const [adres, adresYaz] = useSearchParams();
   const urunId = kimlikOku(adres.get('urun'));
   const seriNo = adres.get('seri');
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const [sayfa, sayfaYaz] = useState(1);
   const ara = arama.trim();
   const sorgu = { sayfa, ...(ara ? { ara } : {}) };

@@ -542,12 +542,14 @@ export type AdimCevabi = z.output<typeof adimCevabi>;
 export const ONCELIKLER = [1, 2, 3, 4] as const;
 export const IS_EMRI_DURUMLARI = ['bekliyor', 'calisiyor', 'tamam', 'iptal'] as const;
 // 4704: okutulan kartın emri ve adımları. Emir okuma yetkisi olmayan okutana da gider; bu yüzden fiyat, müşteri ve sipariş alanı eklenmez.
-// biten sağlam adettir; hedef önceki biten adımın kaybı düşülmüş adet (ilerleme çubuklarıyla aynı).
+// biten sağlam adettir; hedef önceki biten adımın ve kola ayrılan hatalının kaybı düşülmüş adet (ilerleme çubuklarıyla aynı). kalan daha
+// işlenecek adettir ve sunucudan gelir: hatali hedeften düşülmüş payı da içerdiğinden ekranda hedef, biten ve hataliden hesaplanamaz.
 export const kartEmriSemasi = z.object({
   uretimEmriId: z.number().int(), parcaNo: z.string(), parcaAd: z.string(), revizyon: z.string().nullable(), adet: z.number().int(), durum: z.enum(EMIR_DURUMLARI),
   adimlar: z.array(z.object({
     isEmriId: z.number().int(), opNo: z.number().int(), ad: z.string(), istasyon: z.object({ id: z.number().int(), ad: z.string() }).nullable(), fason: z.boolean(),
-    durum: z.enum(IS_EMRI_DURUMLARI), hedef: z.number().int(), biten: z.number().int(), hatali: z.number().int(), baslatilabilir: z.boolean(),
+    durum: z.enum(IS_EMRI_DURUMLARI), hedef: z.number().int(), biten: z.number().int(), hatali: z.number().int(), kalan: z.number().int().nonnegative(),
+    baslatilabilir: z.boolean(),
     // Yalnız başlamış adımda: şimdiki hâli ve ne zamandan beri (son olay; yoksa adımın başlaması).
     calisma: z.object({ durum: z.enum(CALISMA_DURUMLARI), an: zamanSemasi.nullable() }).nullable(),
   })),

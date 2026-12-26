@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { OkutCozCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { adetToplami, gelenMetni, girenAdet, kalanAdet, kartEkraniMi, kartHali, kartinSatiri, parcaGirdileri, terminalAdresi, URETIM_YETKISI_YOK, yerMetni, type KartAdimi, type KartEmri } from './kart-ekrani-kurallar.ts';
+import { adetToplami, gelenMetni, cubukToplami, girenAdet, kartEkraniMi, kartHali, kartinSatiri, parcaGirdileri, terminalAdresi, URETIM_YETKISI_YOK, yerMetni, type KartAdimi, type KartEmri } from './kart-ekrani-kurallar.ts';
 
 // 4704: okutulan kartın ekranı duruma göre tek ana düğme gösterir; düğme açılacak adımı taşır.
 const adim = (isEmriId: number, ek: Partial<KartAdimi> = {}): KartAdimi => ({
-  isEmriId, opNo: isEmriId * 10, ad: `Adım ${String(isEmriId)}`, istasyon: { id: 4, ad: 'Freze 2' }, fason: false, durum: 'bekliyor', hedef: 20, biten: 0, hatali: 0, baslatilabilir: true, calisma: null, ...ek,
+  isEmriId, opNo: isEmriId * 10, ad: `Adım ${String(isEmriId)}`, istasyon: { id: 4, ad: 'Freze 2' }, fason: false, durum: 'bekliyor', hedef: 20, biten: 0, hatali: 0, kalan: 20, baslatilabilir: true, calisma: null, ...ek,
 });
 const emir = (adimlar: KartAdimi[], ek: Partial<KartEmri> = {}): KartEmri => ({
   uretimEmriId: 30, parcaNo: 'ORN-1', parcaAd: 'Örnek mil', revizyon: null, adet: 20, durum: 'basladi', adimlar, kartAdedi: 20, hedefAdimlar: adimlar.map((a) => a.isEmriId), engel: null, ...ek,
@@ -57,10 +57,16 @@ describe('4704 kart ekranı kuralları', () => {
     expect(hal(emir([adim(2)], { durum: 'iptal' }), { burada: true })).toMatchObject({ ana: [], neden: 'Emir iptal; iş açılmaz.' });
   });
 
-  it('Giren: işlenen ile eldekinin toplamı, hedefi aşmaz; elde bilinmiyorsa "bilinmiyor", biten adımda işlenen', () => {
-    const a = { hedef: 20, biten: 5, hatali: 1, durum: 'calisiyor' as const };
-    expect([girenAdet(a, 4), girenAdet(a, 100), girenAdet(a, null), girenAdet({ ...a, durum: 'tamam' }, null), girenAdet({ ...a, biten: 19 }, null)]).toEqual([10, 20, null, 6, 20]);
-    expect([kalanAdet(a), kalanAdet({ hedef: 20, biten: 25, hatali: 0 })]).toEqual([14, 0]);
+  it('Giren: işlenen ile eldekinin toplamı, kalanı aşmaz; elde bilinmiyorsa "bilinmiyor", kalanı olmayan adımda işlenen', () => {
+    const a = { biten: 5, hatali: 1, kalan: 14 };
+    expect([girenAdet(a, 4), girenAdet(a, 100), girenAdet(a, null), girenAdet({ ...a, kalan: 0 }, null)]).toEqual([10, 20, null, 6]);
+  });
+
+  it('5253: kola ayrılan hatalı hedeften bir kez düşülür; çubukta ayrı yer tutar', () => {
+    // 40 parçalık iş, 30 sağlam, 2 hatalı kola ayrıldı: sunucunun hedefi 38, kalanı 8'dir.
+    const a = { hedef: 38, biten: 30, hatali: 2, kalan: 8 };
+    expect(girenAdet(a, 8)).toBe(40);
+    expect([cubukToplami(a), cubukToplami({ ...a, biten: 38, kalan: 0 }), cubukToplami({ hedef: 40, biten: 30, hatali: 2, kalan: 8 })]).toEqual([40, 40, 40]);
   });
 
   it('Giren\'in girdisi önceki adımın parçası, yoksa kartın malzemesi, yoksa hepsi; yan malzeme saymaz', () => {

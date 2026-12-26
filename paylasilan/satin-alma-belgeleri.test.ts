@@ -49,6 +49,7 @@ describe('satın alma belge modeli (4425 E5)', () => {
     assert.equal(siparisSatirTutari(8.575, 1), 8.58);
     assert.equal(siparisSatirTutari(100.35 * (1 - 0.1), 1), 90.32);
     assert.equal(siparisSatirTutari(0.333, 3), 1);
+    assert.equal(siparisSatirTutari(4.6 * (1 - 0.125), 7), 28.18);
   });
 
   test('fiyatı ya da miktarı olmayan kalem varsa toplam boş; KDV oranı yoksa KDV ve genel toplam boş', () => {

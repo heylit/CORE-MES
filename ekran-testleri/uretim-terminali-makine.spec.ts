@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ADRES, expect, panelKapali, test, yazi130 } from './ortak.ts';
+import { sahteTerminal } from './sahte-terminal.ts';
 import type { Page } from '@playwright/test';
 
 // 4693: bir iş tek makineye yazılır; istasyon yönetimi olmayan operatör makineyi telefonda da tablette de seçer; eski sürümden kalan makine bağı yok sayılır ve silinir.
@@ -195,13 +196,39 @@ for (const buyuk of [false, true]) test(`5172: "Oraya geç" iletisi işin nerede
   await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [paket('orn-g-1', 1, 'ORN-CNC-T1'), { ...paket('orn-g-2', 2, 'ORN-CNC-F1'), machine: 'ORN-FREZE-1', tmi: { emirId: 902, isEmriId: 9002 } }].map((govde) => ({ kimlik: govde.id, surum: 1, govde })) } }));
   await page.reload();
   await expect(makineYeri(page)).toContainText('ORN-CNC-T1', { timeout: 20_000 });
+  const yerleri = () => page.locator('.tc-ay1-alt-gezinme button, .tc-ie-eylemler button').evaluateAll((l) => l.map((e) => { const k = e.getBoundingClientRect(); return [k.x, k.y, k.width].map(Math.round).join(); }));
+  const once = await yerleri();
   await page.evaluate(() => { (window as unknown as { __tmiEmirSec: number }).__tmiEmirSec = 902; window.dispatchEvent(new Event('tmi-emir-sec')); });
   const kart = page.getByRole('region', { name: 'Yeni bildirimler' });
   const yazi = kart.locator('.tc-ay1-yuzen-metin > span:visible');
   await expect(yazi).toHaveText(bilgi.project.name === 'g360' ? "Bu iş ORN-FREZE-1'de" : /^Bu iş .*ORN-FREZE-1/);
   expect(await yazi.evaluate((e) => [e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth].every((x) => x <= 1))).toBe(true);
+  // İleti açıkken Okut, sekmeler ve alttaki düğmeler örtülmez, yerlerinden oynamaz.
+  if (bilgi.project.name === 'g360') {
+    for (const l of [page.getByRole('button', { name: /^Okut/ }).first(), ...await page.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button').all(), ...await page.locator('.tc-ie-eylemler button').all()]) {
+      expect(await l.evaluate((e) => { const k = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(k.x + k.width / 2, k.y + k.height / 2)); }), await l.innerText()).toBe(true);
+    }
+    expect(await yerleri()).toEqual(once);
+  }
   await kart.getByRole('button', { name: 'Oraya geç' }).click();
   await expect(page.getByRole('heading', { name: /ORN-UE-46932/ }).first()).toBeVisible({ timeout: 20_000 });
+});
+
+test('yan tutulan telefonda "Oraya geç" iletisi üst çubuktadır: Çağır, büyük tuş ve iş akışı örtülmez', async ({ page, ac: git }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'ölçü testin içinde verilir');
+  await sahteTerminal(page, {}, { digerleri: [{ ek: { no: 'UE-ORN-UZAK', part: 'ORN mil', machine: 'ORN-FREZE-1', tmi: { emirId: 902, isEmriId: 9002, opNo: 10 } } }] });
+  await ikiIstasyonlu(page);
+  for (const [en, boy] of [[568, 320], [844, 390]] as const) {
+    await page.setViewportSize({ width: en, height: boy });
+    await git('/uretim-terminali');
+    await expect(page.locator('.tc-ie-sayi').first()).toBeVisible({ timeout: 20_000 });
+    await page.evaluate(() => { (window as unknown as { __tmiEmirSec: number }).__tmiEmirSec = 902; window.dispatchEvent(new Event('tmi-emir-sec')); });
+    const kart = page.getByRole('region', { name: 'Yeni bildirimler' });
+    await expect(kart.locator('.tc-ay1-yuzen-metin > span:visible')).toHaveText("Bu iş ORN-FREZE-1'de");
+    for (const l of [page.getByRole('button', { name: 'Çağır' }), page.getByRole('button', { name: /^İyi \+1/ }), page.locator('.tc-akis > button').first(), page.locator('.tc-ie-sayi').first(), kart.getByRole('button', { name: 'Oraya geç' })]) {
+      expect(await l.evaluate((e) => { const k = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(k.x + k.width / 2, k.y + k.height / 2)); }), `${String(en)} ${await l.innerText()}`).toBe(true);
+    }
+  }
 });
 
 // Paketler tarayıcıda uydurulur; olay ve adet gerçekten sunucuya yazılır ve oradan okunur.

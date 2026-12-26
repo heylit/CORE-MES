@@ -481,7 +481,8 @@ describe('SmartES listeleri', () => {
       }] }],
     };
     sunucuKur(YONETICI, (yol) => (yol.startsWith('/smartes/giden/emirler') ? json(200, cevap) : null));
-    ac(<MemoryRouter><Giden /></MemoryRouter>);
+    // Sistem Ayarları'nın başka sekmesinde kalan arama bu listeyi süzmez (5237).
+    ac(<MemoryRouter initialEntries={['/ayarlar?ara=STOK']}><Giden /></MemoryRouter>);
     expect(await screen.findByText('E-9')).toBeTruthy();
     expect(screen.getAllByText('Güncelleme bekliyor').length).toBeGreaterThan(0);
     expect(screen.getByText(neden)).toBeTruthy();

@@ -13,6 +13,7 @@ import * as K from '../kurallar/index.ts';
 import { useKuralBaglami, type KuralBaglami } from '../kurallar/index.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import type { EkranOzellikleri, YeniKartSecenegi } from '../sekmeler.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import type { Siralama } from '../../../../ortak/veri/liste-durumu.ts';
 import { standartAdlari } from '../standart-adlari.ts';
 import { useGenis } from '../genis.ts';
@@ -240,11 +241,11 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const { bildir } = useBildirim();
   const telefon = useTelefon();
   const yonlendir = useNavigate();
-  // Malzeme sayfasının geri bağlantısıyla dönülünce liste aynı arama, süzgeç, sıra ve sayfayla açılır (3839).
+  // Malzeme sayfasının geri bağlantısıyla dönülünce liste aynı arama (adreste), süzgeç, sıra ve sayfayla açılır (3839).
   const [donus] = useState(katalogDurumunuAl);
   const [birim, birimYaz] = useBirimSistemi();
   const [adres, adresYaz] = useSearchParams();
-  const [ara, araYaz] = useState(donus?.ara ?? '');
+  const [ara, araYaz] = useAdresAramasi();
   const [sec, secYaz] = useState<FiltreSecimi>(donus?.sec ?? {});
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(new Set());
   const [sayfa, sayfaYaz] = useState(donus?.sayfa ?? 1);

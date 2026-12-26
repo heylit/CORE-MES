@@ -19,7 +19,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { DurusGerceklesmesi } from '../cekirdek/vardiya.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { useSimdi } from '../veri/baglam.ts';
-import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, hedefiSifirMi, sabitDugmeler, tonDurumu, type DurumDugmesi } from './kurallar.ts';
+import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, hedefiSifirMi, sabitDugmeler, tonDurumu, yuzde, type DurumDugmesi } from './kurallar.ts';
 import type { Cagri, Gorev, GorevEylemi, Is } from './tipler.ts';
 import { gorevKimligi } from './simdi.ts';
 import type { SiraNedeni } from './sira-nedeni.ts';
@@ -279,7 +279,7 @@ function MiniHalka({ oran }: { oran: number }) {
         <circle className="tc-ay1-halka-yol" cx="26" cy="26" r={r} fill="none" strokeWidth="4" />
         <circle className="tc-ay1-halka-yay" cx="26" cy="26" r={r} fill="none" strokeWidth="4" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - v)} transform="rotate(-90 26 26)" />
       </svg>
-      <span>{Math.round(v * 100)}%</span>
+      <span>{yuzde(v)}</span>
     </span>
   );
 }
@@ -305,10 +305,12 @@ export interface KartEylemleri {
   bakilan: string | null; malzeme: (i: number) => { metin: string; ton: 'uyari' | 'tamam' } | null; bekleyen: (i: number) => string | null;
 }
 
-export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, yer, nedenler, makineler, eylemler = null }: {
+export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, yer, nedenler, makineler, eylemler = null, son = null }: {
   isler: readonly Is[]; aktif: number; sec: (i: number) => void; siradaki: string | undefined; onde: string | null;
   kartlar: readonly RefakatKarti[]; kartla: ((i: number, k: RefakatKarti) => void) | null; yer?: (i: number) => IsYeriBilgisi;
   nedenler?: ReadonlyMap<Is, SiraNedeni>; makineler?: MakineGorunumu | undefined; eylemler?: KartEylemleri | null;
+  // Listenin sonunda onunla birlikte kayan parça.
+  son?: ReactNode;
 }) {
   const { acik, biten } = bitenleriAyir(isler);
   const gruplu = makineyeGoreMi(makineler) ? isleriGrupla(isler, (i) => yer?.(i).makine ?? null, makineler) : null;
@@ -353,7 +355,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
       <div className="tc-ay1-is-eylem">
         <button type="button" data-tur={eylem.tur} disabled={bakiliyor || (eylem.tur === 'baslat' && eylem.engel !== null)}
           aria-label={`${o.no} · ${eylem.tur === 'baslat' ? 'başlat' : 'aç'}`} onClick={() => { if (eylem.tur === 'baslat') eylemler.baslat(i); else eylemler.ac(i); }}>
-          <Simge ad={bakiliyor ? 'clock' : eylem.tur === 'baslat' ? 'play' : 'chev-right'} boyut="k" />{bakiliyor ? 'Bakılıyor' : eylem.tur === 'baslat' ? 'Başlat' : 'Aç'}
+          <span><Simge ad={bakiliyor ? 'clock' : eylem.tur === 'baslat' ? 'play' : 'chev-right'} boyut="k" />{bakiliyor ? 'Bakılıyor' : eylem.tur === 'baslat' ? 'Başlat' : 'Aç'}</span>
         </button>
         {engel === null ? null : <small>{engel}</small>}
       </div>
@@ -395,6 +397,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
             {biten.map(kart)}
           </>
         )}
+        {son}
       </div>
     </section>
   );

@@ -5,10 +5,11 @@
  * ve küçük "Sipariş bilgileri" alanı. Firmanın beklenen teslimi en geç satır terminidir, girilmez. Kayıt tek komuttur (POST /siparis-ver); onaylı tutarı aşan ya da yeni firmaya
  * giden sipariş onaya düşer (S1 a), bunun kesin kararı sunucudadır; ekrandaki rozet tahmindir.
  */
+import { butceEngeli } from "./onay-butcesi.ts";
 import type { SiparisVerGovdesi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { Currency, PurchaseRequest, Quote, RequestItem } from "./tipler.ts";
 import { S } from "./store.ts";
-import { awardTotals, matOf, supName } from "./calc.ts";
+import { awardTotals, matOf, payHesabi, supName } from "./calc.ts";
 import { sekilElleYazildi, yonteminSekli } from "./teslim-sekli.ts";
 import { addDays, esc, fmtDate, isNum, money, numIn, parseNum, todayStr, uid } from "./util.ts";
 
@@ -20,6 +21,8 @@ export interface Baslik {
   quoteId: string; yeni?: YeniFirma; poNo: string; orderDate: string; teslimYeri: string; tedarikciNotu: string; icNot: string; kosul?: Kosul;
   /** 4467 D3: seçilen KDV oranı; boş ya da yoksa sipariş günündeki genel oran. */
   kdv?: string;
+  /** 4921 (4872 madde 17 a): onaylı olmayan ya da değerlendirmesi olmayan tedarikçide zorunlu gerekçe. */
+  tedarikciGerekcesi?: string;
 }
 export interface Taslak {
   version: number | undefined; pays: Pay[]; heads: Baslik[]; gerekce: string;
@@ -251,9 +254,10 @@ export interface SiparisOzeti {
   hataAlanlari: string[];
 }
 const satirTutari = (q: Quote | undefined, currency: Currency, p: Pay, r: PurchaseRequest): number | null => {
-  if (!isNum(p.qty) || !isNum(p.price)) return null;
+  const h = payHesabi(q, p.itemId, p.qty, p.price);
+  if (h === null) return null;
   const kur = currency === "TRY" ? 1 : r.award?.fx?.[currency] ?? q?.fxRate ?? null;
-  return isNum(kur) ? p.qty * p.price * kur : null;
+  return isNum(kur) ? h.miktar * h.birim * kur : null;
 };
 export function siparisOzeti(r: PurchaseRequest, t: Taslak): SiparisOzeti {
   const k = kapsam(r);
@@ -310,7 +314,7 @@ export function siparisGovdesi(r: PurchaseRequest, t: Taslak): Omit<SiparisVerGo
       yeniFirma: h.yeni ? { firmaId: Number(h.yeni.supplierId), paraBirimi: h.yeni.currency, vadeGun: h.yeni.payDays, terminGun: null } : null,
       siparisNo: h.poNo.trim(), siparisTarihi: h.orderDate || todayStr(), beklenenTeslim: beklenenTeslim(t, h.quoteId), vadeBaslangici: h.kosul?.vadeBaslangici ?? r.award?.vadeBaslangici ?? "teslim",
       teslimYeri: h.teslimYeri.trim(), tedarikciNotu: h.tedarikciNotu.trim(), icNot: h.icNot.trim(), kdvOrani: h.kdv || null,
-      kosul: kosulGovdesi(r.quotes.find((q) => q.id === h.quoteId), h),
+      kosul: kosulGovdesi(r.quotes.find((q) => q.id === h.quoteId), h), tedarikciGerekcesi: (h.tedarikciGerekcesi ?? "").trim(),
     })),
     paylar: t.pays.map((p) => ({ kalemId: p.itemId, teklifId: p.quoteId, miktar: ond(p.qty ?? 0), birimFiyat: ond(p.price ?? 0), beklenenTeslim: p.exp || null, notlar: p.note.trim() })),
     gerekce: t.gerekce.trim(),
@@ -401,7 +405,7 @@ export function siparisSatirlariHTML(r: PurchaseRequest, t: Taslak): string {
       const it = r.items.find((x) => x.id === p.itemId);
       const satirTl = satirTutari(q, pb, p, r);
       return `<tr><td class="lead" data-l="Kalem">${esc(it?.name ?? "")}</td><td class="r num" data-l="Miktar">${isNum(p.qty) ? `${numIn(p.qty)} ${esc(it?.unit ?? "")}` : "–"}</td>
-        <td class="r num" data-l="Birim fiyat">${isNum(p.price) ? money(p.price, pb) : "–"}</td><td class="num" data-l="Termin">${p.exp ? fmtDate(p.exp) : '<span class="flag bad">girilmedi</span>'}</td>
+        <td class="r num" data-l="Birim fiyat">${isNum(p.price) ? money(payHesabi(q, p.itemId, p.qty, p.price)?.birim ?? p.price, pb) : "–"}</td><td class="num" data-l="Termin">${p.exp ? fmtDate(p.exp) : '<span class="flag bad">girilmedi</span>'}</td>
         <td class="r num" data-l="Tutar (TL)">${satirTl === null ? "–" : money(satirTl, "TRY", 0)}</td></tr>`;
     }).join("");
     const beklenen = beklenenTeslim(t, h.quoteId);
@@ -457,12 +461,12 @@ export function siparisOnerisiSatirlariHTML(r: PurchaseRequest): string {
         const tutar = satirTutari(q, pb, { id: "", itemId: p.itemId, quoteId: p.quoteId, qty: p.qty, price: p.price, exp: p.exp, note: p.note }, r);
         const teklifDisi = !q || q.source === "siparis" || !isNum(q.prices[p.itemId]) || Math.abs(p.price - q.prices[p.itemId]!) > 0.00005;
         return `<tr><td class="lead" data-l="Firma">${esc(ad(p.quoteId))}${teklifDisi ? ' <span class="flag warn">teklif dışı</span>' : ""}</td>
-          <td class="r num" data-l="Miktar (${esc(it.unit)})">${numIn(p.qty)}</td><td class="r num" data-l="Birim fiyat (${esc(pb)})">${money(p.price, pb)}</td>
+          <td class="r num" data-l="Miktar (${esc(it.unit)})">${numIn(p.qty)}</td><td class="r num" data-l="Birim fiyat (${esc(pb)})">${money(payHesabi(q, p.itemId, p.qty, p.price)?.birim ?? p.price, pb)}</td>
           <td class="num" data-l="Termin">${p.exp ? fmtDate(p.exp) : '<span class="muted">siparişin</span>'}</td><td data-l="Not">${p.note ? esc(p.note) : "–"}</td>
           <td class="r num" data-l="Tutar (TL)">${tutar === null ? "–" : money(tutar, "TRY", 0)}</td></tr>`;
       }).join("");
   }).join("");
-  const basliklar = o.basliklar.map((h) => `<li><b>${esc(ad(h.quoteId))}</b>${h.yeniFirmaId ? ' <span class="flag warn">yeni firma</span>' : ""}: beklenen teslim ${fmtDate(h.expectedDate)}${h.poNo ? `, no ${esc(h.poNo)}` : ""}${h.teslimYeri ? `, teslim yeri ${esc(h.teslimYeri)}` : ""}${h.tedarikciNotu ? `, tedarikçiye not: ${esc(h.tedarikciNotu)}` : ""}${h.icNot ? `, iç not: ${esc(h.icNot)}` : ""}</li>`).join("");
+  const basliklar = o.basliklar.map((h) => `<li><b>${esc(ad(h.quoteId))}</b>${h.yeniFirmaId ? ' <span class="flag warn">yeni firma</span>' : ""}: beklenen teslim ${fmtDate(h.expectedDate)}${h.poNo ? `, no ${esc(h.poNo)}` : ""}${h.teslimYeri ? `, teslim yeri ${esc(h.teslimYeri)}` : ""}${h.tedarikciNotu ? `, tedarikçiye not: ${esc(h.tedarikciNotu)}` : ""}${h.icNot ? `, iç not: ${esc(h.icNot)}` : ""}${h.tedarikciGerekcesi ? `, onaylı olmayan tedarikçi gerekçesi: ${esc(h.tedarikciGerekcesi)}` : ""}</li>`).join("");
   return `<div class="stack" data-sa-siparis-onerisi-satirlari><div class="tw"><table class="itbl rt sp-tablo"><caption class="sr-only">Onay bekleyen sipariş satırları</caption><thead><tr><th>Kalem / firma</th><th class="r">Miktar</th><th class="r">Birim fiyat</th><th>Termin</th><th>Not</th><th class="r">Tutar</th></tr></thead>
     <tbody>${satirlar}</tbody></table></div><ul class="small">${basliklar}</ul></div>`;
 }
@@ -472,8 +476,9 @@ export function siparisOnerisiHTML(r: PurchaseRequest, onaylayabilir: boolean, b
   const o = r.siparisOnerisi;
   if (!o) return "";
   return `<div class="callout stack" data-sa-siparis-onerisi><p><b>Sipariş onay bekliyor.</b> Öneren ${esc(o.onerenAdi)}. Tutar ${o.onayliTutar === null ? "–" : money(o.onayliTutar, "TRY", 0)} → ${o.yeniTutar === null ? "–" : money(o.yeniTutar, "TRY", 0)}${o.yeniFirmalar.length ? `; yeni firma: ${esc(o.yeniFirmalar.join(", "))}` : ""}. Gerekçe: ${esc(o.gerekce)}</p>
+    ${o.butceAsimi ? `<p class="small sa-oi-uyari" id="sp-butce-asimi"><b>${esc(o.butceAsimi)}</b></p>` : ""}
     ${siparisOnerisiSatirlariHTML(r)}
     ${onaylayabilir && !benimMi ? `<label class="f"><span>Not <small>— ret için zorunlu</small></span><input type="text" id="sp-oneri-not" maxlength="500" placeholder="Örn. fiyat yüksek, önce pazarlık"></label>
-    <div class="row"><button class="btn good" data-act="sp-oneri-onayla">Onayla ve siparişi ver</button><button class="btn bad" data-act="sp-oneri-reddet">Reddet</button></div>`
+    <div class="row"><button class="btn good" data-act="sp-oneri-onayla"${butceEngeli(r) ? ' disabled aria-describedby="sp-butce-asimi"' : ""}>Onayla ve siparişi ver</button><button class="btn bad" data-act="sp-oneri-reddet">Reddet</button></div>`
       : `<p class="small muted">${benimMi ? "Onay, onay yetkisi olan başka bir kişide." : "Onay, onay yetkisi olan kişide."} Onaylanana kadar sipariş verilmemiş sayılır.</p>`}</div>`;
 }

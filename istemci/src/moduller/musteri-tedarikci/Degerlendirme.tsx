@@ -12,6 +12,7 @@ import { csvIndir } from '../../ortak/veri/csv.ts';
 import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BILESEN_ADI, BILESEN_GRUBU, FirmaKarnesi, GRUP_ADI, SinifRozeti } from './FirmaKarnesi.tsx';
 import { FormPenceresi } from './FormPenceresi.tsx';
@@ -228,7 +229,7 @@ const GECMIS_SUTUNLARI: Sutun<KarneAgirlikSurumu>[] = [
 ];
 
 export function Degerlendirme() {
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const [sinif, sinifYaz] = useState('');
   const [secili, seciliYaz] = useState<number | null>(null);
   const sorgu = useQuery({

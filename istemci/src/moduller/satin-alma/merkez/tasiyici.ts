@@ -21,6 +21,7 @@ import type {
 } from './tipler.ts';
 
 import { ONAYLI } from './onayli.ts';
+import { ONAY_BUTCESI } from './onay-butcesi.ts';
 
 const uc = ucCagrisi<SatinAlmaUclari>();
 // Cevap bu sürede gelmezse istek kesilir (TMI kalıbı; modülün sabiti).
@@ -98,6 +99,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       logo: tekSiparis.logo,
       ...(tekSiparis.id === undefined ? {} : { siparisId: tekSiparis.id }), ...(tekSiparis.grup ? { grup: tekSiparis.grup } : {}),
       ...(tekSiparis.degerlendirme ? { degerlendirme: tekSiparis.degerlendirme } : {}),
+      ...(tekSiparis.onaysizTedarikci ? { onaysizTedarikci: tekSiparis.onaysizTedarikci } : {}),
     } : {}),
     lines: k.siparisler.flatMap((x) => x.satirlar.map((r) => ({
       id: r.id, itemId: r.kalemId, quoteId: x.teklifId, qty: Number(r.miktar), unit: r.birim, received: r.teslimAlinan === null ? null : Number(r.teslimAlinan),
@@ -111,6 +113,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
         orderNo: s.no ?? '', poNo: s.siparisNo, orderDate: s.siparisTarihi ?? '', expectedDate: s.beklenenTeslim ?? '', vadeBaslangici: s.vadeBaslangici, deliveredDate: teslimTarihi(s),
         quality: s.kalite ? KALITE_T[s.kalite] : '', gkkBekleyen: s.gkkBekleyen ?? 0, excess: fazlasi(s), logo: s.logo,
         ...(s.id === undefined ? {} : { siparisId: s.id }), ...(s.grup ? { grup: s.grup } : {}), ...(s.degerlendirme ? { degerlendirme: s.degerlendirme } : {}),
+        ...(s.onaysizTedarikci ? { onaysizTedarikci: s.onaysizTedarikci } : {}),
         teslimYeri: s.teslimYeri ?? '', tedarikciNotu: s.tedarikciNotu ?? '', icNot: s.icNot ?? '',
       }])),
     } : {}),
@@ -158,16 +161,16 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       compliant: q.teknikUygun, note: q.notlar, ...(q.ilkToplam !== null ? { firstTotal: Number(q.ilkToplam) } : {}), revisions: q.revizyon,
       ...(q.kaynak === 'siparis' ? { source: 'siparis' as const } : {}),
     })),
-    ...(k ? { siparisGecmisi: Object.fromEntries(k.siparisler.map((s) => [s.teklifId, { no: s.degisiklikNo ?? 0, kdvOrani: s.kdvOrani ?? null, degisiklikler: s.degisiklikler ?? null }])) } : {}),
+    ...(k ? { siparisGecmisi: Object.fromEntries(k.siparisler.map((s) => [s.teklifId, { no: s.degisiklikNo ?? 0, kdvOrani: s.kdvOrani ?? null, genelKdvOrani: s.genelKdvOrani ?? null, degisiklikler: s.degisiklikler ?? null }])) } : {}),
     siparisOnerisi: t.siparisOnerisi == null ? null : {
-      tur: t.siparisOnerisi.tur, degisiklik: t.siparisOnerisi.degisiklik ?? null,
+      tur: t.siparisOnerisi.tur, degisiklik: t.siparisOnerisi.degisiklik ?? null, butceAsimi: t.siparisOnerisi.butceAsimi ?? null,
       onayliTutar: sayi(t.siparisOnerisi.onayliTutar), yeniTutar: sayi(t.siparisOnerisi.yeniTutar), yeniFirmalar: t.siparisOnerisi.yeniFirmalar,
       gerekce: t.siparisOnerisi.gerekce, onerenId: kullaniciEkle(t.siparisOnerisi.onerenKisiId, t.siparisOnerisi.onerenAdi),
       onerenAdi: t.siparisOnerisi.onerenAdi ?? '', zaman: ms(t.siparisOnerisi.zaman),
       paylar: (t.siparisOnerisi.govde?.paylar ?? []).map((p) => ({ itemId: p.kalemId, quoteId: p.teklifId, qty: Number(p.miktar), price: Number(p.birimFiyat), exp: p.beklenenTeslim ?? '', note: p.notlar })),
       basliklar: (t.siparisOnerisi.govde?.siparisler ?? []).map((h) => ({
         quoteId: h.teklifId, yeniFirmaId: h.yeniFirma ? String(h.yeniFirma.firmaId) : null, currency: h.yeniFirma ? h.yeniFirma.paraBirimi as Currency : null, poNo: h.siparisNo,
-        orderDate: h.siparisTarihi, expectedDate: h.beklenenTeslim, teslimYeri: h.teslimYeri, tedarikciNotu: h.tedarikciNotu, icNot: h.icNot, kosul: h.kosul,
+        orderDate: h.siparisTarihi, expectedDate: h.beklenenTeslim, teslimYeri: h.teslimYeri, tedarikciNotu: h.tedarikciNotu, icNot: h.icNot, kosul: h.kosul, tedarikciGerekcesi: h.tedarikciGerekcesi,
       })),
     },
     award,
@@ -411,6 +414,7 @@ async function yaz(coll: Coll | 'settings', id: string, d: Veri, kimlik: string)
       ? await korumali((deneme) => uc.post('/satin-alma-talepleri/ac', { ...deneme, govde: g }), kimlik)
       : await uc.post('/satin-alma-talepleri/:id/kaydet', { parametre: { id }, govde: { ...g, surum: sun.surum }, ...sure });
     applyLocal('requests', id, talepEkrana(t));
+    onayButcesiYenile();
     return;
   }
   if (coll === 'materials') {
@@ -460,6 +464,16 @@ async function hata(h: unknown): Promise<void> {
 /* ---------------- yükleme ---------------- */
 const kimlikle = <T extends { id: string }>(l: T[]): Record<string, T> => Object.fromEntries(l.map((x) => [x.id, x]));
 
+// Fiyat görmeyen okuyamaz; okunamayan bütçe onayı kapatmaz, sunucu karar anında denetler.
+async function onayButcesiOku(): Promise<void> {
+  try {
+    const v = await uc.get('/satin-alma-onay-butcesi', sure);
+    ONAY_BUTCESI.veri = Array.isArray(v?.talepler) ? v : null;
+  } catch { ONAY_BUTCESI.veri = null; }
+}
+// Bir alımın kararı ya da siparişi öteki bekleyenlerin kalanını değiştirir.
+const onayButcesiYenile = (): void => { if (ONAY_BUTCESI.veri !== null) void onayButcesiOku().then(() => { S.ver++; scheduleRender(); }); };
+
 async function yukle(): Promise<void> {
   const a: AcilisCevabi = await uc.get('/satin-alma-acilis', sure);
   talepSunucu.clear(); sunucudaki.suppliers.clear(); sunucudaki.materials.clear();
@@ -482,6 +496,7 @@ async function yukle(): Promise<void> {
     const v = await uc.get('/satin-alma-onayli-liste', sure);
     ONAYLI.veri = Array.isArray(v?.firmalar) && Array.isArray(v.kategoriler) && Array.isArray(v.malzemeKategorileri) ? v : null;
   } catch { ONAYLI.veri = null; }
+  await onayButcesiOku();
   // Henüz gitmemiş değişiklik sunucudan gelen hâlin üstünde kalır: yeniden yükleme onu ekrandan silmez (S-07).
   for (const [anahtar, w] of Q) {
     const d = w.sonraki !== undefined ? w.sonraki : w.belirsiz?.d;
@@ -529,8 +544,11 @@ const backend: Backend = {
       try {
         const t = await uc.post('/satin-alma-talepleri/:id/siparis-ver', { parametre: { id }, govde: { ...govde, surum: sun.surum }, ...sure });
         applyLocal('requests', id, talepEkrana(t));
+        onayButcesiYenile();
         return t.siparisOnerisi ? 'onayda' : 'verildi';
       } catch (h) {
+        // Ekran onay gerekmediğini sanıyordu; bütçe aşımını sunucu bulur ve gerekçe ister. Girilenler durur.
+        if (h instanceof ApiHatasi && h.durum === 400 && (govde.gerekce ?? '').trim() === '' && (h.govde as { alan?: unknown } | null)?.alan === 'gerekce') return 'gerekce';
         await hata(h);
         return null;
       }
@@ -609,6 +627,7 @@ const backend: Backend = {
       try {
         const t = await uc.post('/satin-alma-talepleri/:id/siparis-onerisi-karari', { parametre: { id }, govde: { sonuc, notlar, surum: sun.surum }, ...sure });
         applyLocal('requests', id, talepEkrana(t));
+        onayButcesiYenile();
         return true;
       } catch (h) {
         await hata(h);

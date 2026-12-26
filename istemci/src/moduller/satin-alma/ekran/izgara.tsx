@@ -19,10 +19,9 @@ export interface IzgaraDurumu<S> {
   izgara: TabloIzgarasi;
   // Sütun süzgecini satırlara uygular (metin, sütunun CSV değeridir).
   suz: (satirlar: readonly S[]) => S[];
-  // Araç çubuğunun sağına: kayıtlı görünümler. 4547: şerit yalnız kayıtlı görünüm varken ya da kaydetme istenince çizilir.
-  araclar: ReactNode;
-  // 4547: "Görünümü kaydet" Tablo seçenekleri menüsündedir (4424); şerit açıkken verilmez.
-  gorunumKaydet?: () => void;
+  // Tablo'nun `arac` özelliğine yayılır; ayrı ayrı verilse biri unutulunca ilk görünüm kaydedilemez. 4547: `sag` kayıtlı görünümler
+  // şerididir, yalnız kayıtlı görünüm varken ya da kaydetme istenince çizilir; şerit yokken "Görünümü kaydet" menüdedir (4424).
+  arac: { sag: ReactNode; gorunumKaydet?: () => void };
 }
 
 // 4812: başlıktan sıralama. Sayı büyüklüğe, tarih zamana, metin Türkçe harf sırasına göre; `degerler`de olmayan sütun CSV değeriyle.
@@ -77,11 +76,13 @@ export function useSaIzgara<S>(
       },
     },
     suz: (satirlar) => { sonSatirlar = satirlar; return sutunSuzgeciUygula(sutunlar, satirlar, suzgec, metin, secim); },
-    araclar: seritte ? (
-      <span className="sa-izgara-arac">
-        <GorunumSekmeleri etiket="Kayıtlı görünümler" tablo={tablo} hazir={[]} simdiki={simdiki} uygula={uygula} />
-      </span>
-    ) : null,
-    ...(!seritte && kullaniciNo !== null ? { gorunumKaydet: () => { kaydetAcikYaz(true); } } : {}),
+    arac: {
+      sag: seritte ? (
+        <span className="sa-izgara-arac">
+          <GorunumSekmeleri etiket="Kayıtlı görünümler" tablo={tablo} hazir={[]} simdiki={simdiki} uygula={uygula} />
+        </span>
+      ) : null,
+      ...(!seritte && kullaniciNo !== null ? { gorunumKaydet: () => { kaydetAcikYaz(true); } } : {}),
+    },
   };
 }

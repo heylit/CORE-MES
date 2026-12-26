@@ -162,6 +162,7 @@ describe('4665 (T11, Risk 1) İncele ve onayla', () => {
 
 // 4557: Talepler tablosunun İşlem sütununda onay adımında Onayla ve Reddet; fiyat onayı aynı pencerede kararın özetiyle, karar-onayi ucuna.
 const KARAR = '00000000-0000-4000-8000-0000000000a1';
+const butcesiz = { asimiOnaylar: false, talepler: [] };
 const degerlendirme = {
   butce: [], kurKaynagi: 'guncel', kurKilidi: null, kilitUyarisi: null, agirliklar: { maliyet: 60, termin: 20, tedarikci: 10, garanti: 10 },
   teklifler: [KARAR, '00000000-0000-4000-8000-0000000000a2'].map((teklifId, i) => ({
@@ -181,7 +182,7 @@ describe('4557 Talepler tablosunda Onayla ve Reddet', () => {
 
   it('4918: sürüm gelmediyse fiyat kararı gönderilmez, neden yazılı', async () => {
     const yazmalar: string[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (adres: string, i?: RequestInit) => { if (i?.method === 'POST') yazmalar.push(adres); return json(200, degerlendirme); }));
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, i?: RequestInit) => { if (i?.method === 'POST') yazmalar.push(adres); return json(200, adres.includes('/satin-alma-onay-butcesi') ? butcesiz : degerlendirme); }));
     onayciIle(<TalepListesi talepler={[talep({ benim: false, durum: 'onayda', statu: undefined, kararOnayli: false, surum: undefined })]} onTalepler={[]} yukleniyor={false} durum="acik" durumYaz={() => undefined}
       sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
     fireEvent.click((await screen.findAllByRole('button', { name: 'ST-2026-001 fiyatı onayla' }))[0]!);
@@ -194,7 +195,7 @@ describe('4557 Talepler tablosunda Onayla ve Reddet', () => {
 
   it('4920: pencere yeniden açılınca tutar baştan okunur; okunurken eski tutar görünmez ve Onayla kapalıdır', async () => {
     const bekleyen: ((r: Response) => void)[] = [];
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((coz) => { bekleyen.push(coz); })));
+    vi.stubGlobal('fetch', vi.fn((adres: string) => (adres.includes('/satin-alma-onay-butcesi') ? Promise.resolve(json(200, butcesiz)) : new Promise<Response>((coz) => { bekleyen.push(coz); }))));
     onayciIle(<TalepListesi talepler={[talep({ benim: false, durum: 'onayda', statu: undefined, kararOnayli: false })]} onTalepler={[]} yukleniyor={false} durum="acik" durumYaz={() => undefined}
       sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
     const ac = async () => { fireEvent.click((await screen.findAllByRole('button', { name: 'ST-2026-001 fiyatı onayla' }))[0]!); return screen.findByRole('dialog'); };
@@ -217,6 +218,7 @@ describe('4557 Talepler tablosunda Onayla ve Reddet', () => {
     const gonderilen: { adres: string; govde: unknown }[] = [];
     vi.stubGlobal('fetch', vi.fn(async (adres: string, i?: RequestInit) => {
       if (adres.includes('/degerlendirme')) return json(200, degerlendirme);
+      if (adres.includes('/satin-alma-onay-butcesi')) return json(200, butcesiz);
       gonderilen.push({ adres, govde: JSON.parse(String(i?.body ?? 'null')) });
       return json(200, {});
     }));
@@ -233,5 +235,26 @@ describe('4557 Talepler tablosunda Onayla ve Reddet', () => {
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]!.adres).toContain('/satin-alma-talepleri/00000000-0000-4000-8000-000000000001/karar-onayi');
     expect(gonderilen[0]!.govde).toEqual({ sonuc: 'ret', notlar: 'Fiyat yüksek', surum: 4 });
+  });
+
+  it('4947: bütçeyi aşan kararda Onayla yalnız aşımı onaylayabilene açılır; ret açık kalır; bütçe, kalan ve bu alım yazılı', async () => {
+    const satir = { yil: 2030, birim: 'Deneme Üretim', birimYazili: true, kalem: 'Üretim maliyeti', durum: 'asiyor', butce: '100.00', kalan: '20.00', buAlim: '120.00', kursuz: 0 };
+    const ac = async (asimiOnaylar: boolean) => {
+      cleanup();
+      vi.stubGlobal('fetch', vi.fn(async (adres: string) => json(200, adres.includes('/satin-alma-onay-butcesi') ? { asimiOnaylar, talepler: [{ talepId: '00000000-0000-4000-8000-000000000001', satirlar: [satir] }] } : degerlendirme)));
+      onayciIle(<TalepListesi talepler={[talep({ benim: false, durum: 'onayda', statu: undefined, kararOnayli: false })]} onTalepler={[]} yukleniyor={false} durum="acik" durumYaz={() => undefined}
+        sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
+      fireEvent.click((await screen.findAllByRole('button', { name: 'ST-2026-001 fiyatı onayla' }))[0]!);
+      const pencere = await screen.findByRole('dialog');
+      await waitFor(() => { expect(pencere.textContent).toMatch(/Bütçe aşımı.*100,00.*kalan.*20,00.*bu alım.*120,00/); });
+      const kapali = (ad: string) => within(pencere).getByRole<HTMLButtonElement>('button', { name: ad }).disabled;
+      return { metin: pencere.textContent, onayla: kapali('Onayla'), reddet: kapali('Reddet') };
+    };
+    const mudur = await ac(false);
+    expect([mudur.onayla, mudur.reddet]).toEqual([true, false]);
+    expect(mudur.metin).toContain('Bütçe aşımı: Genel Müdür onaylar.');
+    const genelMudur = await ac(true);
+    expect([genelMudur.onayla, genelMudur.reddet]).toEqual([false, false]);
+    expect(genelMudur.metin).not.toContain('Genel Müdür onaylar.');
   });
 });

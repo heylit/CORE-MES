@@ -13,3 +13,29 @@
   .tc-ozet-seridi .tc-sayi-karti { align-items: flex-start; align-content: flex-start; min-height: var(--dokunma); }
   .tc-ozet-seridi .tc-sayi-deger[data-sayisal] { font-size: calc(var(--sayi-dev) * 0.8); }
 }
+/* 5205: bilgisayarda kart tek ince sıradır: sayı solda, adı ve alt yazısı yanında. Hiçbir yazı kesilmez; sığmayan alta iner. */
+@media (min-width: 1024px) {
+  .tc-ozet-seridi { gap: var(--b-2); }
+  .tc-ozet-seridi .tc-sayi-karti { align-items: center; padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); box-shadow: none; }
+  .tc-ozet-seridi .tc-sayi-simge { display: none; }
+  .tc-ozet-seridi .tc-sayi-govde { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--b-2); align-items: center; }
+  .tc-ozet-seridi .tc-sayi-deger { grid-area: 1 / 1 / span 2; }
+  .tc-ozet-seridi .tc-sayi-baslik, .tc-ozet-seridi .tc-sayi-alt { grid-column: 2; }
+}
+/* İnce şerit: liste ilk ekranda başlasın diye sayılar süzgeç çipi gibi tek sırada; sağ kenarın solması yana kaydığını gösterir. */
+@media (max-width: 767px) {
+  .tc-ozet-seridi[data-ince] {
+    display: flex; gap: var(--b-2); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+    padding-inline-end: var(--b-6); mask-image: linear-gradient(to left, transparent, var(--ink) var(--b-6));
+  }
+  .tc-ozet-seridi[data-ince] .tc-sayi-karti {
+    flex: none; align-items: center; align-content: center; inline-size: auto; min-height: var(--dokunma); padding: var(--b-1) var(--b-3);
+    border-radius: var(--yari-2);
+  }
+  .tc-ozet-seridi[data-ince] .tc-sayi-karti:not([aria-pressed="true"]) { box-shadow: none; }
+  /* Kayan kutu dışına taşan odak çizgisini keser; çizgi kartın içindedir. */
+  .tc-ozet-seridi[data-ince] .tc-sayi-karti:focus-visible { outline-offset: calc(var(--b-1) * -1); }
+  .tc-ozet-seridi[data-ince] .tc-sayi-govde { flex: none; flex-direction: row; align-items: center; gap: var(--b-2); min-width: 0; }
+  .tc-ozet-seridi[data-ince] .tc-sayi-deger[data-sayisal] { font-size: var(--yazi-l); }
+  .tc-ozet-seridi[data-ince] .tc-sayi-alt { display: none; }
+}

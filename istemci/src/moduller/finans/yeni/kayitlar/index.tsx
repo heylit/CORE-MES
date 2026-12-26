@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Dugme, DurumKutusu, Girdi, Kart, Rozet } from '../../../../ortak/arayuz/index.ts';
 import '../../../../ortak/arayuz/tablo.css';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { kisaTarih, tl, YOK } from '../bicim.ts';
 import type { Islem } from '../motor.ts';
 import { yeniYol, type EkranOzellikleri } from '../sekmeler.ts';
@@ -17,7 +18,7 @@ import './kayitlar.css';
 // Satıra tıklanınca düzeltme penceresi, cari adına tıklanınca firma kartı açılır.
 export function Kayitlar({ finans, yetki }: EkranOzellikleri) {
   const [suzgec, suzgecYaz] = useState<KayitSuzgeci>('tum');
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const [sinir, sinirYaz] = useState(ILK_SINIR);
   const [secili, seciliYaz] = useState<string | null>(null);
 

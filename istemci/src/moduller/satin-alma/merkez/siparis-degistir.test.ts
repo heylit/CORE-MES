@@ -4,7 +4,7 @@ import { S, V, backend } from './store.ts';
 import './ui.ts';
 import { setOnaylayabilir } from './roles.ts';
 import {
-  degisiklikGecmisiHTML, degisiklikGovdesi, degisiklikHatalari, degisiklikOnerisiHTML, degisiklikTahmini, degisiklikTaslagiKur,
+  degisiklikGecmisiHTML, degisiklikGovdesi, degisiklikHatalari, degisiklikOnerisiHTML, degisiklikTahmini, degisiklikTaslagiKur, degisenSatirTutari,
 } from './siparis-degistir.ts';
 import type { PurchaseRequest } from './tipler.ts';
 import { poText } from './docs.ts';
@@ -49,6 +49,37 @@ describe('3574-2a tahmin ve gövde', () => {
     t.satirlar[1]!.qty = 6; t.baslik.payDays = 45;
     x = degisiklikTahmini(t);
     expect(x.nedenler).toEqual(['Miktar artışı: ORN kalem B 4 → 6', 'Ödeme şartı: vade 30 → 45 gün']);
+  });
+
+  it('5260: kademeli kalemde tutar miktarın kademesinden; üst kademeye çıkınca tutar düşebilir, gövdede taban fiyat kalır', () => {
+    const r = talep();
+    r.quotes[0]!.tiers = { k1: [{ min: 5, price: 8 }, { min: 20, price: 3 }] };
+    const t = degisiklikTaslagiKur(r, 'qa')!;
+    expect(degisiklikTahmini(t).once).toBe(100);
+    t.satirlar[0]!.qty = 20;
+    const x = degisiklikTahmini(t);
+    expect([x.once, x.sonra]).toEqual([100, 80]);
+    expect(x.nedenler).toEqual(['Miktar artışı: ORN kalem A 10 → 20']);
+    t.satirlar[0]!.qty = 4;
+    expect(degisiklikTahmini(t).sonra).toBe(60);
+    expect(degisiklikGovdesi(t).satirlar[0]!.birimFiyat).toBe('10');
+  });
+
+  it('5263: iskontolu siparişte tutar iskontoludur; artış iskontolu ve yuvarlanmamış tutarla aranır', () => {
+    const r = talep();
+    r.quotes[0]!.discountPct = 5;
+    const t = degisiklikTaslagiKur(r, 'qa')!;
+    expect(degisenSatirTutari({ qty: 10, price: 10, basamaklar: undefined }, t.iskonto)).toBe(95);
+    // Sunucu da aynı siparişte 114 -> 112,10 yazar ve onaya düşürmez.
+    t.satirlar[0]!.price = 9; t.satirlar[1]!.price = 7;
+    const x = degisiklikTahmini(t);
+    expect(x.once).toBeCloseTo(114, 6); expect(x.sonra).toBeCloseTo(112.1, 6);
+    expect(x.nedenler).toEqual([]);
+    t.satirlar[0]!.price = 10.01; t.satirlar[1]!.price = 5;
+    expect(degisiklikTahmini(t).nedenler).toEqual(['Tutar artışı']);
+    // Kuruş yuvarlaması satırı 0,14'ten 0,15'e çıkarır; gerçek artış kuruşun ellide biridir, sunucu gibi artış sayılmaz.
+    Object.assign(t.satirlar[0]!, { qty: 1, price: 0.1527, ilk: { ...t.satirlar[0]!.ilk, qty: 1, price: 0.1525 } });
+    expect(degisiklikTahmini(t).nedenler).toEqual([]);
   });
 
   it('teslim altına inilmez, bütün satırlar iptal edilemez, gerekçe zorunlu; gövde bütün satırları taşır', () => {

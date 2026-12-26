@@ -4,10 +4,11 @@ import { csvIndir, type CsvDegeri } from '../veri/csv.ts';
 import { etkiAcik } from '../veri/etki.ts';
 import { useGizliSutunlar, useGrupSecimi, useTabloDuzeni, useYogunluk, type Yogunluk } from '../veri/tablo-tercihi.ts';
 import { sonrakiSiralama, type Siralama } from '../veri/liste-durumu.ts';
-import { Girdi, Secim } from './Alan.tsx';
+import { Girdi, Secim, type Secenek } from './Alan.tsx';
 import { Dugme } from './Dugme.tsx';
 import { DurumKutusu } from './DurumKutusu.tsx';
 import { FiltreCipleri, type FiltreCipi } from './FiltreCipleri.tsx';
+import { kisaAdi, kisaDuzen, KisaKayitIcerigi, type KisaTarif } from './KisaKayit.tsx';
 import type { RozetTonu } from './Rozet.tsx';
 import { Sayfalama, type SayfalamaOzellikleri } from './Sayfalama.tsx';
 import { Simge } from './Simge.tsx';
@@ -198,6 +199,10 @@ interface Ozellikler<S> {
   satirOncesi?: (satir: S) => ReactNode;
   // 3881: veri ızgarası (sütun genişliği, sırası, sabitleme, başlık menüsü ve içindeki sütun süzgeci); yalnız yana kayan tabloda etkilidir.
   izgara?: TabloIzgarasi;
+  // 5238: telefonda satır kısa kayıttır, `kip` ne olursa olsun; kısa kayıtta yazmayan sütunlar (kartta görünenler) ve `ayrinti` ile
+  // `altSatirlar` tek "Ayrıntı" düğmesiyle açılır. Süzgeci olan listede sıralama da süzgeç penceresine girer. Toplu seçim açıkken
+  // kart bugünkü gibi bütün alanlarıyla durur: seçilecek kayıt açılmadan okunur.
+  kisa?: KisaTarif<S>;
 }
 
 export interface TopluEylem<S> {
@@ -395,16 +400,35 @@ function EtkinSuzgecler<S>({ sutunlar, sz }: { sutunlar: readonly Sutun<S>[]; sz
   );
 }
 
-// 4284: telefonda (kart kipinde) sütun başlığı yoktur; süzgeçler araç satırındaki düğmeyle açılan yan pencerededir.
-function SuzgecPenceresi<S>({ sutunlar, sz }: { sutunlar: readonly Sutun<S>[]; sz: TabloSutunSuzgeci }) {
+interface SiraOzellikleri { siralama: Siralama | null; degistir: (siralama: Siralama | null) => void; secenekler: readonly Secenek[] }
+
+// Kartta sütun başlığı yoktur: sütun seçilir, yön yanındaki düğmeyle çevrilir. Seçim kaydedilecek bir yazı değildir (`data-yazi-degil`).
+function SiraSecimi({ siralama, degistir, secenekler }: SiraOzellikleri) {
+  return (
+    <div className="tc-tablo-siralar" role="group" aria-label="Sıralama">
+      <Secim etiket="Sırala" data-yazi-degil="" value={siralama?.alan ?? ''} bosSecenek="Seçiniz" secenekler={secenekler}
+        onChange={(o) => { degistir(o.target.value === '' ? null : { alan: o.target.value, yon: 'artan' }); }} />
+      {siralama && (
+        <Dugme simge={siralama.yon === 'artan' ? 'up' : 'down'} onClick={() => { degistir({ alan: siralama.alan, yon: siralama.yon === 'artan' ? 'azalan' : 'artan' }); }}>
+          {siralama.yon === 'artan' ? 'Artan' : 'Azalan'}
+        </Dugme>
+      )}
+    </div>
+  );
+}
+
+// 4284: telefonda (kart kipinde) sütun başlığı yoktur; süzgeçler araç satırındaki düğmeyle açılan yan pencerededir. `sira` verilince
+// (kısa kayıt) sıralama da aynı penceredir: listenin üstünde ayrı satır tutmaz.
+function SuzgecPenceresi<S>({ sutunlar, sz, sira }: { sutunlar: readonly Sutun<S>[]; sz: TabloSutunSuzgeci; sira?: SiraOzellikleri | undefined }) {
   const [acik, acikYaz] = useState(false);
   const liste = sutunlar.filter(suzulebilir);
   const sayi = liste.filter((s) => suzgecEtkin(sz, s.anahtar)).length;
-  if (liste.length === 0) return null;
+  if (liste.length === 0 && !sira) return null;
+  const ad = sira ? 'Süzgeç ve sırala' : 'Süzgeç';
   return (
     <>
-      <Dugme simge="suzgec" aria-haspopup="dialog" onClick={() => { acikYaz(true); }}>{sayi > 0 ? `Süzgeç (${String(sayi)})` : 'Süzgeç'}</Dugme>
-      <Pencere acik={acik} kapat={() => { acikYaz(false); }} baslik="Sütun süzgeçleri" tur="yan"
+      <Dugme simge="suzgec" aria-haspopup="dialog" onClick={() => { acikYaz(true); }}>{sayi > 0 ? `${ad} (${String(sayi)})` : ad}</Dugme>
+      <Pencere acik={acik} kapat={() => { acikYaz(false); }} baslik={sira ? ad : 'Sütun süzgeçleri'} tur="yan"
         alt={(
           <>
             {sayi > 0 && <Dugme simge="x" onClick={() => { for (const s of liste) { sz.degistir(s.anahtar, ''); sz.secimDegistir?.(s.anahtar, null); } }}>Tümünü temizle</Dugme>}
@@ -412,6 +436,7 @@ function SuzgecPenceresi<S>({ sutunlar, sz }: { sutunlar: readonly Sutun<S>[]; s
           </>
         )}>
         <div className="tc-tablo-suzgec-pencere">
+          {sira && sira.secenekler.length > 0 && <SiraSecimi {...sira} />}
           {liste.map((s) => (
             <details key={s.anahtar} className="tc-tablo-suzgec-bolum" open={suzgecEtkin(sz, s.anahtar) || undefined}>
               <summary>
@@ -431,11 +456,11 @@ function SuzgecPenceresi<S>({ sutunlar, sz }: { sutunlar: readonly Sutun<S>[]; s
   );
 }
 
-function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, grupSec, grupSecilir, suzgec: sutunSuzgeci, suzgecPenceresi }: {
+function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, grupSec, grupSecilir, suzgec: sutunSuzgeci, suzgecPenceresi, sira }: {
   arac: TabloAraci<S>; sutunlar: readonly Sutun<S>[]; satirlar: readonly S[];
   gizli: ReadonlySet<string>; gizle: (anahtar: string, gizli: boolean) => void;
   grupSecili: string; grupSec: (secim: string) => void; grupSecilir: boolean;
-  suzgec?: TabloSutunSuzgeci; suzgecPenceresi: boolean;
+  suzgec?: TabloSutunSuzgeci; suzgecPenceresi: boolean; sira: SiraOzellikleri | undefined;
 }) {
   const { arama, suzgec, csv, sag, sol, gorunum, gorunumKaydet, topluSec, secenekler } = arac;
   const aktarilan = csv?.satirlar ?? satirlar;
@@ -457,7 +482,7 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
       {(csv || sag || gorunum || gorunumKaydet || topluSec || secenekler || (sutunSuzgeci && suzgecPenceresi)) && (
         <div className="tc-tablo-arac-sag">
           {sag}
-          {sutunSuzgeci && suzgecPenceresi && <SuzgecPenceresi sutunlar={sutunlar} sz={sutunSuzgeci} />}
+          {sutunSuzgeci && suzgecPenceresi && <SuzgecPenceresi sutunlar={sutunlar} sz={sutunSuzgeci} sira={sira} />}
           {(gorunum || csv || gorunumKaydet || topluSec || secenekler) && (
             <TabloSecenekleri
               sutunlar={sutunlar} gizli={gizli} gizle={gizle} gruplar={gorunum && grupSecilir ? (gorunum.gruplar ?? []) : []}
@@ -596,7 +621,7 @@ function siralamaylaSigar(kap: HTMLElement, kayar = false): boolean {
 export function Tablo<S>({
   etiket, sutunlar: tumSutunlar, satirlar: verilenSatirlar, satirAnahtari, satirSec, bosMesaj, bosEylem, siralama: verilenSiralama = null,
   siralamaDegistir: ekranSiralar, sabitSira = false, sayfalama, butunSatirlar, mesgul = false, arac,
-  yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, satirTuru, grup: verilenGrup, ayrinti, altSatirlar, acikSatir, satirOncesi, izgara,
+  yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, satirTuru, grup: verilenGrup, ayrinti, altSatirlar, acikSatir, satirOncesi, izgara, kisa,
 }: Ozellikler<S>) {
   const [katli, katliYaz] = useState<ReadonlySet<string>>(() => new Set());
   const [gizliSutunlar, sutunGizle] = useGizliSutunlar(arac?.gorunum?.anahtar ?? null);
@@ -623,8 +648,10 @@ export function Tablo<S>({
     (arac?.gorunum && gizliSutunlar.has(s.anahtar)) || (s.bossaGizle && satirlar.length > 0 && satirlar.every((r) => bosDeger(s.hucre(r))))
   ));
   const telefon = useTelefon();
-  const kayitKarti = kip === 'kayit' && telefon;
-  const kaydir = kip === 'kaydir' || (kip === 'kayit' && !telefon);
+  const topluAcik = toplu !== undefined && toplu.eylemler.length > 0 && etkiAcik('toplu-islem');
+  const kisaTarif = telefon && !topluAcik ? kisa : undefined;
+  const kayitKarti = telefon && (kip === 'kayit' || kisaTarif !== undefined);
+  const kaydir = kisaTarif === undefined && (kip === 'kaydir' || (kip === 'kayit' && !telefon));
   const [duzen, duzenYaz] = useTabloDuzeni(izgara?.anahtar ?? null);
   const izgaraEtkin = izgara !== undefined && kaydir;
   const sutunlar = izgaraEtkin ? izgaraSirasi(gorunenSutunlar, duzen) : gorunenSutunlar;
@@ -636,16 +663,16 @@ export function Tablo<S>({
   const acikIsaretli = sutunlar.some((s) => s.kartta === true);
   const ilkUc = new Set(sutunlar.filter((s) => s.baslik !== '').slice(0, 3));
   const rozetMi = (s: Sutun<S>) => s.kartRozet === true || (s.anahtar === 'durum' && s.kartta !== false);
-  // Kompakt kartta sütunun görünürlüğü; kartta olmayan kiplerde yalnız `kartta: false` gizler.
-  const kartGizli = (s: Sutun<S>) => (kayitKarti
-    ? s.kartta === false || !(s === kartBasligi || rozetMi(s) || s.sabit === 'sag' || (acikIsaretli ? s.kartta === true : ilkUc.has(s)))
+  // Kompakt kartta sütunun görünürlüğü; kartta olmayan kiplerde yalnız `kartta: false` gizler. İşaretsiz listenin kısa kaydında üç sütun
+  // sınırı yoktur: kalanı "Ayrıntı"dadır.
+  const kartGizli = (s: Sutun<S>) => (kayitKarti && kip === 'kayit'
+    ? s.kartta === false || !(s === kartBasligi || rozetMi(s) || s.sabit === 'sag' || (acikIsaretli ? s.kartta === true : kisaTarif !== undefined || ilkUc.has(s)))
     : s.kartta === false);
   const kap = useRef<HTMLDivElement>(null);
   const [kart, kartYaz] = useState(false);
   const kaydirma = useSatirKaydirma(kart && satirEylemi !== undefined);
   useIzgaraOlcusu(kap, izgaraEtkin && !kart, duzen, `${sutunlar.map((s) => s.anahtar).join(',')}|${yogunluk ?? ''}`, satirlar);
   const imzalar = useRef<Map<string, { satir: S; imza: string | null }> | null>(null);
-  const topluAcik = toplu !== undefined && toplu.eylemler.length > 0 && etkiAcik('toplu-islem');
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(() => new Set());
   const kimlik = useId();
 
@@ -767,9 +794,18 @@ export function Tablo<S>({
   }, [suzgecImzasi]);
   const alt = sayfalama && <Sayfalama {...sayfalama} degistir={sayfaDegistir} satirSayisi={satirlar.length} />;
 
+  // Tek satırlık listede dizilecek bir şey yoktur; sıralama açıkken satır teke inerse düğme kalır ki kaldırılabilsin.
+  const kendiligindenSiralanir = (yerelSiralanir && (satirlar.length > 1 || siralama !== null)) || (ekranSiralar !== undefined && izgara?.butunListe === true);
+  const siralanan = kendiligindenSiralanir ? sutunlar.filter((s) => sutunSiralanir(s, satirlar))
+    : ekranSiralar ? sutunlar.filter((s) => s.sirala) : [];
   const sutunSuzgeci = izgara?.suzgec;
+  const siraOzellikleri = siralamaDegistir && {
+    siralama, degistir: siralamaDegistir, secenekler: siralanan.map((s) => ({ deger: s.anahtar, baslik: s.baslik })),
+  };
+  // Süzgeç penceresi araç satırındadır; araç satırı ya da süzgeci olmayan listede sıralama kartların üstünde kalır.
+  const siraPencerede = kisaTarif !== undefined && arac !== undefined && sutunSuzgeci !== undefined;
   const ust = arac && <AracCubugu arac={arac} sutunlar={tumSutunlar} satirlar={satirlar} gizli={gizliSutunlar} gizle={sutunGizle} grupSecili={grupSecili} grupSec={grupSec} grupSecilir={verilenGrup === undefined}
-    suzgec={sutunSuzgeci} suzgecPenceresi={!izgaraEtkin} />;
+    suzgec={sutunSuzgeci} suzgecPenceresi={!izgaraEtkin} sira={siraPencerede ? siraOzellikleri : undefined} />;
 
   if (bos && yukleniyor) {
     return <>{ust}{etkiAcik('tablo-iskelet') ? <TabloIskeleti etiket={etiket} sutunlar={sutunlar} /> : <DurumKutusu durum="yukleniyor" />}</>;
@@ -780,10 +816,6 @@ export function Tablo<S>({
   if (bos && !suzgecBos) return <>{ust}<DurumKutusu durum="bos" mesaj={bosMesaj}>{bosEylem}</DurumKutusu>{alt}</>;
 
   const sabitSinif = (s: Sutun<S>) => (kaydir && s.sabit ? `tc-tablo-sabit-${s.sabit}` : undefined);
-  // Tek satırlık listede dizilecek bir şey yoktur; sıralama açıkken satır teke inerse düğme kalır ki kaldırılabilsin.
-  const kendiligindenSiralanir = (yerelSiralanir && (satirlar.length > 1 || siralama !== null)) || (ekranSiralar !== undefined && izgara?.butunListe === true);
-  const siralanan = kendiligindenSiralanir ? sutunlar.filter((s) => sutunSiralanir(s, satirlar))
-    : ekranSiralar ? sutunlar.filter((s) => s.sirala) : [];
   const yon = (s: Sutun<S>) => (siralama?.alan === s.anahtar ? siralama.yon : null);
   const sirala = (s: Sutun<S>) => siralamaDegistir?.(sonrakiSiralama(siralama, s.anahtar));
   const ok = (s: Sutun<S>) => {
@@ -859,11 +891,13 @@ export function Tablo<S>({
     );
   };
   // Alt satırın boş hücresi boş kalır: kalem satırında üst satırın durum, işlem gibi sütunları çizgiyle dolup kalabalık etmesin.
-  const hucreler = (satir: S, alt = false) => sutunlar.map((s, i) => {
+  // `kalan`: kısa kaydın "Ayrıntı"sında açılan sütunlar; başlık ve rozet kısa kayıtta yazar, burada her sütun etiketli düz satırdır.
+  const hucreler = (satir: S, alt = false, kalan?: readonly Sutun<S>[]) => (kalan ?? sutunlar).map((s) => {
     const icerik = s.hucre(satir);
-    const sinif = [s.hizala === 'sag' && 'tc-tablo-sag', s.mono && 'mono', s.kirilmaz && 'tc-tablo-kirilmaz', s.kartTamSatir && 'tc-tablo-tam', kayitKarti && s === kartBasligi && 'tc-tablo-kart-baslik', sabitSinif(s)].filter(Boolean).join(' ');
+    const kartta = kayitKarti && kalan === undefined;
+    const sinif = [s.hizala === 'sag' && 'tc-tablo-sag', s.mono && 'mono', s.kirilmaz && 'tc-tablo-kirilmaz', s.kartTamSatir && 'tc-tablo-tam', kartta && s === kartBasligi && 'tc-tablo-kart-baslik', sabitSinif(s)].filter(Boolean).join(' ');
     return (
-      <td key={s.anahtar} data-sutun={s.anahtar} data-kimlik={i === 0 ? '' : undefined} data-durum={rozetMi(s) ? '' : undefined} data-baslik={s.baslik} data-kart-gizli={kartGizli(s) ? '' : undefined} data-kart-rozet={kayitKarti && rozetMi(s) && s !== kartBasligi ? '' : undefined} className={sinif || undefined}>
+      <td key={s.anahtar} data-sutun={s.anahtar} data-kimlik={s === sutunlar[0] ? '' : undefined} data-durum={rozetMi(s) ? '' : undefined} data-baslik={s.baslik} data-kart-gizli={kartGizli(s) ? '' : undefined} data-kart-rozet={kartta && rozetMi(s) && s !== kartBasligi ? '' : undefined} className={sinif || undefined}>
         {bosDeger(icerik) ? (alt ? null : <BosHucre />)
           : kaydir && s.kes ? <span className="tc-tablo-kes" title={kesIpucu(s, satir, icerik)}>{icerik}</span>
             : kaydir && !s.kirilmaz && duzMetin(icerik) ? <span className="tc-tablo-sinir">{icerik}</span> : icerik}
@@ -893,17 +927,31 @@ export function Tablo<S>({
       </tr>
     );
   };
+  // Kısa kaydın çizimi, "Ayrıntı"da açılacak sütunlar ve kapalıyken de görünen işlem sütunu. İşlemi kapalı kayıtta başka bir şey
+  // tutuyorsa (`sag`) sütunun kendisi "Ayrıntı"dadır. Boş işlem hücresi çizilmez.
+  const kisaKaydi = (tarif: KisaTarif<S>, satir: S) => {
+    const sutunu = (a: string) => tumSutunlar.find((s) => s.anahtar === a);
+    const hucre = (a: string) => sutunu(a)?.hucre(satir);
+    const duzen = kisaDuzen(tarif(satir, (a) => ({ icerik: hucre(a), sutunlar: [a] })), (a) => arac?.gorunum !== undefined && gizliSutunlar.has(a), hucre);
+    const acilan = sutunlar.filter((s) => !kartGizli(s) && !duzen.yazilan.has(s.anahtar));
+    const islem = acilan.filter((s) => s.sabit === 'sag' && !bosDeger(s.hucre(satir)));
+    const oteki = acilan.filter((s) => s.sabit !== 'sag');
+    const kalan = [...oteki.filter((s) => duzen.uyaran.has(s.anahtar)), ...oteki.filter((s) => !duzen.uyaran.has(s.anahtar))];
+    return duzen.sag === undefined ? { duzen, kalan, islem } : { duzen, kalan: [...kalan, ...islem], islem: [] };
+  };
   const satirCiz = (satir: S) => {
     if (grup && gizli(grup.yol(satir), false)) return null;
     const k = anahtar(satir);
     const icerik = ayrinti ? ayrinti(satir) : null;
     const altlar = altSatirlar?.(satir) ?? [];
-    const acilabilir = acilir && (!bosDeger(icerik) || altlar.length > 0);
+    const altVar = acilir && (!bosDeger(icerik) || altlar.length > 0);
+    const kk = kisaTarif ? kisaKaydi(kisaTarif, satir) : null;
+    const acilabilir = altVar || (kk !== null && kk.kalan.length > 0);
     const acik = acilabilir && (acikSatir?.acik ?? acikSatirlar).has(k);
     const once = satirOncesi?.(satir);
     const ayrintiKimligi = `${kimlik}-ayrinti-${k}`;
     const acilanlar = [...altlar.map((_, i) => `${ayrintiKimligi}-${i}`), ...(bosDeger(icerik) ? [] : [ayrintiKimligi])].join(' ');
-    const satirTiklama = satirSec ? () => satirSec(satir) : acilabilir ? (o: MouseEvent) => {
+    const satirTiklama = satirSec ? () => satirSec(satir) : altVar ? (o: MouseEvent) => {
       // Satırdaki bağlantı, düğme ya da girdiye basmak satırı açıp kapatmaz.
       if ((o.target as Element).closest('a, button, input, select, textarea, label')) return;
       acKapa(k);
@@ -917,10 +965,11 @@ export function Tablo<S>({
               data-satir={anahtar(satir)}
               data-secili={topluAcik && secili.has(anahtar(satir)) ? '' : undefined}
               data-serit={kayitKarti ? (serit?.(satir) ?? undefined) : undefined}
-              data-acik={acik ? '' : undefined}
+              data-acik={acik && altVar ? '' : undefined}
+              data-kisa={kk ? (acik ? 'acik' : acilabilir ? 'kapali' : 'tam') : undefined}
               data-tur={satirTuru?.(satir) || undefined}
               data-eylemli={kart && satirEylemi ? '' : undefined}
-              className={satirSec || acilabilir ? 'tc-tablo-secilir' : undefined}
+              className={satirSec || altVar ? 'tc-tablo-secilir' : undefined}
               tabIndex={satirSec ? 0 : undefined}
               {...kaydirma()}
               onClick={satirTiklama}
@@ -943,7 +992,17 @@ export function Tablo<S>({
                   />
                 </td>
               )}
-              {acilir && (
+              {kk && <td className="tc-tablo-kisa"><KisaKayitIcerigi d={kk.duzen} acik={acik} /></td>}
+              {kk && acilabilir && (
+                <td className="tc-tablo-ac" data-baslik="">
+                  <button type="button" className="tc-tablo-ac-dugme" aria-expanded={acik} aria-controls={acik && altVar ? acilanlar : undefined}
+                    aria-label={`${acik ? 'Ayrıntıyı gizle' : 'Ayrıntı'}: ${satirAdi(sutunlar[0], satir, kisaAdi(kk.duzen) || k)}`} onClick={(o) => { o.stopPropagation(); acKapa(k); }}>
+                    <Simge ad="chev-right" boyut="k" />
+                    <span className="tc-tablo-ac-metin" aria-hidden="true">{acik ? 'Ayrıntıyı gizle' : 'Ayrıntı'}</span>
+                  </button>
+                </td>
+              )}
+              {acilir && !kk && (
                 <td className="tc-tablo-ac" data-baslik="">
                   {acilabilir && (
                     <button type="button" className="tc-tablo-ac-dugme" aria-expanded={acik} aria-controls={acik ? acilanlar : undefined}
@@ -954,7 +1013,9 @@ export function Tablo<S>({
                   )}
                 </td>
               )}
-              {hucreler(satir)}
+              {!kk ? hucreler(satir)
+                : !acik && kk.duzen.sag !== undefined ? !bosDeger(kk.duzen.sag) && <td className="tc-tablo-kisa-sag">{kk.duzen.sag}</td>
+                  : hucreler(satir, false, acik ? [...kk.kalan, ...kk.islem] : kk.islem)}
               {kart && satirEylemi && (
                 <td className="tc-tablo-eylem">
                   <button
@@ -981,16 +1042,8 @@ export function Tablo<S>({
       {ust}
       <div ref={kap} className="tc-tablo-kap" data-olcer={kaydir ? undefined : ''} data-kaydir={kaydir ? '' : undefined} data-sabit-sol={kaydir && sutunlar.some((s) => s.sabit === 'sol') ? '' : undefined} data-kip={kart ? 'kart' : undefined} data-kompakt={kayitKarti ? '' : undefined} data-buyuk-secim={topluAcik && toplu?.buyukSecim ? '' : undefined} data-yogunluk={yogunluk ?? undefined} aria-busy={mesgul || undefined} {...(yerelSiralanir ? yerel.odak : {})}>
         {/* Kart kipinde sütun başlığı görünmez; sıralama düğmeleri kartların üstüne taşınır. */}
-        {kart && siralanan.length > 0 && (yerelSiralanir ? (satirlar.length >= KARTTA_SIRALANAN_EN_AZ || siralama !== null) && (
-          <div className="tc-tablo-siralar" role="group" aria-label="Sıralama">
-            <Secim data-yazi-degil="" etiket="Sırala" value={siralama?.alan ?? ''} bosSecenek="Seçiniz" secenekler={siralanan.map((s) => ({ deger: s.anahtar, baslik: s.baslik }))}
-              onChange={(o) => { yerel.degistir(o.target.value === '' ? null : { alan: o.target.value, yon: 'artan' }); }} />
-            {siralama && (
-              <Dugme simge={siralama.yon === 'artan' ? 'up' : 'down'} onClick={() => { yerel.degistir({ alan: siralama.alan, yon: siralama.yon === 'artan' ? 'azalan' : 'artan' }); }}>
-                {siralama.yon === 'artan' ? 'Artan' : 'Azalan'}
-              </Dugme>
-            )}
-          </div>
+        {kart && !siraPencerede && siralanan.length > 0 && (yerelSiralanir ? siraOzellikleri && (satirlar.length >= KARTTA_SIRALANAN_EN_AZ || siralama !== null) && (
+          <SiraSecimi {...siraOzellikleri} />
         ) : (
           <div className="tc-tablo-siralar" role="group" aria-label="Sıralama">
             {siralanan.map((s) => {

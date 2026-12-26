@@ -1,3 +1,4 @@
+import type { Hesap } from '../../hesaplar.ts';
 import type { DenetciVt } from '../denetci/kural.ts';
 import { PARCA_BASI } from './dunya.ts';
 import { finansOku } from './finans-durumu.ts';
@@ -33,6 +34,10 @@ export interface GelenMal { id: number; belgeId: number; siparisSatirId: number 
 // Canlı planda makinesi olan açık iş; bölünmüş işin payları dizilerde yoktur.
 export interface PlanIsi { isEmriId: number; emirNo: string; opNo: number; istasyonId: number | null; makineId: number; kilitli: boolean; baslangic: string }
 export interface Taslak { id: number; surum: number; durum: 'acik' | 'onayda' }
+// giden: yoldaki ve alınan parçası.
+export interface MalzemeIstegi { id: number; surum: number; durum: string; miktar: number; giden: number; istasyonId: number | null; kaynakIstasyonId: number | null; emirId: number | null }
+// Yola çıkmamış araba satırı; sahibi örnek hesaptır.
+export interface ArabaSatiri { id: number; kisiId: number; hesap: Hesap; miktar: number; istekId: number | null }
 export interface Durum {
   emirler: Emir[];
   bakiyeler: Bakiye[];
@@ -60,6 +65,8 @@ export interface Durum {
   plansizIsler: { isEmriId: number; istasyonId: number }[];
   tezgahlar: { id: number; istasyonId: number }[];
   taslaklar: Taslak[];
+  istekler: MalzemeIstegi[];
+  araba: ArabaSatiri[];
   // Finans fabrikası dışında null.
   finans: FinansDurumu | null;
   noktaId: number | null;
@@ -144,6 +151,10 @@ export async function durumOku(vt: DenetciVt): Promise<Durum> {
     alisSatirlari: await oku(`SELECT s.id, s.talep_id AS "talepId", s.teklif_id AS "teklifId", s.kalem_id AS "kalemId", t.surum, s.miktar::float8 AS miktar, f.birim_fiyat::text AS "birimFiyat", q.vade_gun AS "vadeGun",
       COALESCE((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id), 0)::float8 AS gelen FROM ${ALIS_SATIRI}
       JOIN satin_alma_teklif q ON q.talep_id = s.talep_id AND q.id = s.teklif_id JOIN satin_alma_teklif_satiri f ON f.talep_id = s.talep_id AND f.teklif_id = s.teklif_id AND f.kalem_id = s.kalem_id ORDER BY s.id`),
+    istekler: await oku(`SELECT i.id, i.surum, i.durum, i.miktar::float8 AS miktar, i.istasyon_id AS "istasyonId", i.kaynak_istasyon_id AS "kaynakIstasyonId", i.uretim_emri_id AS "emirId",
+      COALESCE((SELECT sum(COALESCE(t.alinan, t.miktar)) FROM stok_teslim t WHERE t.istek_id = i.id AND t.durum IN ('yolda', 'teslim')), 0)::float8 AS giden FROM stok_malzeme_istegi i WHERE i.malzeme_id IN ${KART} ORDER BY i.id`),
+    araba: (await oku<Omit<ArabaSatiri, 'hesap'> & { ad: string }>(`SELECT s.id::int AS id, s.kisi_id AS "kisiId", k.kullanici_adi AS ad, s.miktar::float8 AS miktar, s.istek_id AS "istekId"
+      FROM stok_sepet_satiri s JOIN kisi k ON k.id = s.kisi_id WHERE s.malzeme_id IN ${KART} ORDER BY s.id`)).map(({ ad, ...x }) => ({ ...x, hesap: ad as Hesap })),
     alisOnerileri: await oku(`SELECT DISTINCT o.talep_id AS "talepId", t.surum FROM satin_alma_siparis_onerisi o JOIN satin_alma_talep t ON t.id = o.talep_id WHERE o.talep_id IN (SELECT s.talep_id FROM ${ALIS_SATIRI}) ORDER BY 1`),
     gelenMallar: await oku(`SELECT s.id::int AS id, s.mal_kabul_id::int AS "belgeId", s.siparis_satir_id AS "siparisSatirId", p.tedarikci_parti_no AS "tedarikciPartiNo", s.sayilan_miktar::float8 AS miktar,
       CASE WHEN h.hedef_kalite_durumu IS DISTINCT FROM 'karar_bekliyor' THEN NULL WHEN g.id IS NULL THEN 'bekliyor' WHEN g.hatali_miktar > 0 AND NOT EXISTS (SELECT FROM kalite_merkezi_giris_karari r WHERE r.mal_kabul_satiri_id = s.id AND r.asama = 'karar') THEN 'karar' END AS gkk

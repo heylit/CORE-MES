@@ -7,6 +7,7 @@ import { tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir, type CsvDegeri } from '../../ortak/veri/csv.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { DONEM_ADLARI, MARKALAMA_DONEMLERI, SEVK_DURUM_ADLARI, SEVK_SUZGECLERI, SEVK_DURUM_TONLARI, SEVK_SUZGEC_ADLARI, sevkOzeti } from './adlar.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
@@ -142,7 +143,7 @@ function Ayrinti({ m, serileriGoster }: { m: MarkalananMalzeme; serileriGoster: 
 }
 
 export function MarkalananMalzemeler({ serileriGoster }: { serileriGoster: (emirId: number) => void }) {
-  const [metin, metinYaz] = useState('');
+  const [metin, metinYaz] = useAdresAramasi();
   const [donem, donemYaz] = useState<(typeof MARKALAMA_DONEMLERI)[number]>('30');
   const [sevk, sevkYaz] = useState<(typeof SEVK_SUZGECLERI)[number]>('hepsi');
   const [sayfa, sayfaYaz] = useState(1);

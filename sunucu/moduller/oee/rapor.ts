@@ -1,7 +1,8 @@
 import type { Db } from '#cekirdek/db.ts';
-import { dogrulama } from '#cekirdek/hata.ts';
+import { bulunamadi, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { RaporCevabi, RaporOlcusu, RaporSorgusu } from '#paylasilan/sozlesme/rapor.ts';
+import { terminalOeeOkunur } from '#paylasilan/sozlesme/rapor.ts';
+import type { RaporCevabi, RaporOlcusu, RaporSorgusu, TerminalOeeCevabi, TerminalOeeSorgusu } from '#paylasilan/sozlesme/rapor.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
 import { hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { istasyonSayimAnlari } from '../uretim-emirleri/disari.ts';
@@ -83,7 +84,7 @@ export async function rapor(db: Db, kullanici: Kullanici, sorgu: RaporSorgusu, s
     const adet = (sagla: boolean) => sayimlar.reduce((t, x) => t + ((x.tur === 'saglam') === sagla ? x.adet : 0), 0);
     return {
       planliDk: o.planliDk, calismaDk: o.calismaDk, kullanilabilirlik: o.kullanilabilirlik, performans: o.performans, kalite: o.kalite, oee: o.oee,
-      saglam: adet(true), hurda: adet(false),
+      saglam: adet(true), hurda: adet(false), kararBekleyen: o.kararBekleyen,
     };
   };
 
@@ -102,4 +103,15 @@ export async function rapor(db: Db, kullanici: Kullanici, sorgu: RaporSorgusu, s
     hurdaNedenleri: grupla((s) => (s.hurdaNedeniId === null ? RED_ADI : nedenler.get(s.hurdaNedeniId) ?? NEDENSIZ)),
     hurdaParcalari: grupla((s) => s.parcaAd),
   };
+}
+
+// Terminal kendi istasyonunun oranını hesaplamaz, rapordan okur. Kapsam dışındaki istasyon raporda hiç yoktur.
+export async function terminalOeesi(db: Db, kullanici: Kullanici, sorgu: TerminalOeeSorgusu, simdi = Date.now()): Promise<TerminalOeeCevabi> {
+  const bas = Date.parse(sorgu.baslangic);
+  if (!terminalOeeOkunur(bas, simdi)) throw dogrulama('Vardiya başlangıcı geçersiz.', 'baslangic');
+  const r = await rapor(db, kullanici, { sinirlar: [bas, Date.parse(sorgu.bitis)], istasyon: sorgu.istasyon }, simdi);
+  const istasyon = r.istasyonlar[0];
+  if (istasyon === undefined) throw bulunamadi('İstasyon bulunamadı.');
+  const { kod: _kod, ...olcu } = istasyon;
+  return { ...olcu, vardiyasiz: olcu.planliDk === null && r.vardiyasizMakineler.length > 0 };
 }

@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { HAT_ASAMALARI, type GorevKapsami } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import { islemAdi } from '#paylasilan/islem-adlari.ts';
 import type { GorevlerimCevabi, GorevSatiri } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { Dugme, DurumKutusu, Kart, Rozet, SayfaBasligi, SayiKarti, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -41,7 +42,7 @@ const icerir = (g: GorevSatiri, ara: string): boolean => {
 export function Gorevlerim() {
   const oturum = useOturum();
   const gezin = useNavigate();
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [yeni, yeniYaz] = useState(false);
   const talepAcabilir = oturum.data?.islemler.includes('degisiklik-yonetimi.talep-ac') === true;
   const [adres, adresYaz] = useSearchParams();

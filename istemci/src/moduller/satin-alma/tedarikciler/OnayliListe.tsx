@@ -256,10 +256,11 @@ export function OnayliListe() {
             arac={{
               arama: { deger: ara, degistir: araYaz, etiket: 'Firma ara', yerTutucu: 'Firma adı' },
               suzgec: { etiket: 'Durum', secenekler: SUZGECLER, secili: durum, sec: (d) => durumYaz(d as DurumSuzgeci) },
+              ...izgara.arac,
               // Ad ile eşlenen kayıt CSV'de onaylı sayılmaz (Risk K3); tablonun kendi CSV'si ekran metnini aldığından ayrı düğme.
               sag: (
                 <>
-                {izgara.araclar}
+                {izgara.arac.sag}
                 <span className="sa-ol-arac">
                   {onaySecimi.length > 2 && <Secim etiket="Onay" value={onay} onChange={(e) => onayYaz(e.target.value as OnaySuzgeci)} secenekler={onaySecimi} />}
                   <Dugme simge="download" onClick={() => csvIndir(csvAdi, CSV_BASLIKLARI, csvSatirlari(suzulmus, secili?.ad ?? null))}>Dışa aktar (CSV)</Dugme>

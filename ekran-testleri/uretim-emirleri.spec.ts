@@ -16,8 +16,8 @@ test('liste: açık emirler, sayılı durum çipleri, "Şu an" sütunu ve Bitenl
   await expect(page.getByRole('tab', { name: 'Açık emirler' })).toHaveAttribute('aria-selected', 'true');
   await expect(sayac(page)).toBeVisible();
   await expect(tablo.getByRole('link', { name: /^MM-ORN-/ }).first()).toBeVisible();
-  // Telefonda satır karttır, sütun başlığı yoktur; "Şu an" kartın alt satırında görünür.
-  if ((page.viewportSize()?.width ?? 1280) < 768) await expect(tablo.locator('td[data-baslik="Şu an"]').first()).toBeVisible();
+  // Telefonda satır kısa kayıttır (5238), sütun başlığı yoktur; emrin şu anki işi kapalı kaydın bilgi satırında görünür.
+  if ((page.viewportSize()?.width ?? 1280) < 768) await expect(tablo.locator('tr[data-kisa="kapali"] .tc-kisa-satir').filter({ hasText: /OP \d+/ }).first()).toBeVisible();
   else await expect(tablo.getByRole('columnheader', { name: 'Şu an' })).toBeVisible();
   // Emir no hücresinden taşıp yandaki sütunun üstüne binmez (telefonda sabit ilk sütun dardır).
   const no = tablo.getByRole('link', { name: /^MM-ORN-/ }).first();
@@ -79,8 +79,8 @@ test('süzgeç: Durum değer listesinden seçim, çip ve "Emirlerde ara"; telefo
   let kapsam;
   if (telefon) {
     await expect(page.getByRole('button', { name: 'Durum sütunu', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Süzgeç', exact: true }).click();
-    kapsam = page.getByRole('dialog', { name: 'Sütun süzgeçleri' });
+    await page.getByRole('button', { name: 'Süzgeç ve sırala', exact: true }).click();
+    kapsam = page.getByRole('dialog', { name: 'Süzgeç ve sırala' });
     await kapsam.locator('summary > span:first-child', { hasText: /^Durum$/ }).click();
   } else {
     await page.getByRole('button', { name: 'Durum sütunu', exact: true }).click();
@@ -93,7 +93,7 @@ test('süzgeç: Durum değer listesinden seçim, çip ve "Emirlerde ara"; telefo
   if (telefon) {
     await expect(kapsam.getByRole('button', { name: 'Tümünü temizle' })).toBeVisible();
     await kapsam.getByRole('button', { name: 'Sonuçları göster' }).click();
-    await expect(page.getByRole('button', { name: 'Süzgeç (1)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Süzgeç ve sırala (1)' })).toBeVisible();
   } else await page.keyboard.press('Escape');
   await expect(page.getByRole('status').filter({ hasText: /açık emir/ })).toHaveText(`${String(toplam - k)} / ${String(toplam)} açık emir`);
   const cip = page.getByRole('group', { name: 'Etkin sütun süzgeçleri' }).getByRole('button', { name: /^Durum süzgecini kaldır/ });
@@ -255,7 +255,8 @@ test.describe('bekletme (3050 a)', () => {
     const satir = tablo.getByRole('row').filter({ has: page.getByRole('link', { name: isaretli }) });
     await expect(tablo.getByRole('row').filter({ has: page.getByRole('link', { name: /^MM-ORN-/ }) })).toHaveCount(1);
     await expect(satir).toContainText('Beklemede: Müşteri onayı bekleniyor');
-    await expect(satir.locator('td[data-baslik="Durum"]')).toContainText('Beklemede');
+    // Telefonda durum kısa kaydın rozetidir (5238).
+    await expect(satir.locator('td[data-baslik="Durum"], .tc-kisa-rozet')).toContainText('Beklemede');
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar).toEqual([]);

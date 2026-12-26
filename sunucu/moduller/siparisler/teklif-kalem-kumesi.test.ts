@@ -166,6 +166,36 @@ describe('teklif kalem kümeleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(await tutar(), ['860.00']);
   });
 
+  // 5254: Logo'ya bağlama penceresi ile atölye taslağı belgenin kendi tutarını verir; satırlar yuvarlanmadan toplansa 9.29 ve 9.99 çıkardı.
+  test('5254: kesirli miktarda bağlama ve taslak tutarı teklifin ve siparişin tutarıyla aynıdır', async () => {
+    const c = await gonder('/siparisler/teklifler/ekle', {
+      firmaId: musteriId, baslik: 'Deneme kesirli', istenenTarih: kaydir('2026-11-30'), aciklama: null,
+      satirlar: [{ malzemeNo: a, tanim: 'Deneme parça A', miktar: '1.5' }, { malzemeNo: eski, tanim: 'Deneme parça B', miktar: '1.5' }],
+    });
+    assert.equal(c.statusCode, 200, c.body);
+    const acilan = c.json<TeklifAyrintisi>();
+    const ver = (t: TeklifAyrintisi, iskontoOrani: string) =>
+      komut(t, 'surum-ver', { fiyatlar: t.satirlar.map((s) => ({ satirId: s.id, birimFiyat: '3.33' })), iskontoOrani, kdvOrani: '20' });
+    const baglama = async (tur: 'teklif' | 'siparis', id: number) => {
+      const b = await o().vt.tx((db) => sorgular.logoBaglamaSirasi(db, tur, id));
+      return [b?.kdv_haric, b?.kdv_dahil];
+    };
+    const iskontolu = await ver(acilan, '7');
+    assert.equal(iskontolu.surumler.at(-1)?.toplam, '9.30');
+    assert.deepEqual(await baglama('teklif', acilan.id), ['9.30', '11.16']);
+    await o().sahip.sorgu(
+      `INSERT INTO siparisler_teklif_plan_taslagi (teklif_id, surum_id, tur, durum, plan_surumu, gecerlilik, kar_orani, kalemler, kayanlar, kilitler, olusturan_id, yerlesim)
+       SELECT $1, v.id, 'satis', 'aktif', 'deneme', current_date + 30, 10, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, $2, 'arkaya'
+         FROM siparisler_teklif_surumu v WHERE v.teklif_id = $1 AND v.surum_no = 1`, [acilan.id, kisiId]);
+    assert.deepEqual((await o().vt.tx((db) => sorgular.atolyeTaslaklari(db))).filter((x) => x.teklif_id === acilan.id).map((x) => x.tutar), ['9.30']);
+
+    const son = await ver(iskontolu, '0');
+    const d = await komut<SiparisDonusumCevabi>(await komut(son, 'kabul', { surumNo: 2 }), 'siparise-donustur', donusum);
+    const s = await oku<SiparisAyrintisi>(`/siparisler/${d.siparisId}`);
+    assert.deepEqual([s.araToplam, s.genelToplam], ['10.00', '12.00']);
+    assert.deepEqual(await baglama('siparis', d.siparisId), ['10.00', '12.00']);
+  });
+
   test('T8: malzeme süzgeci, açık teklif eşleşmesi ve projenin teklif sonucu yalnız geçerli kümeye bakar; eski sürüm kabul edilince onunkine', async () => {
     const [k1, k2, k3] = [await kartAc(), await kartAc(), await kartAc()];
     const { t, ilk } = await ikiKumeli([k1, k2, k3]);

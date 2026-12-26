@@ -1,7 +1,7 @@
 # ADR 0006 — Modüller arası akış
 
 Durum: kabul (yön ve döngü); ters yöndeki haber 16.10.2026'da güncellendi (madde 6, kullanıcı kararı "Güncellensin");
-katman tablosu 08.11.2026'da araçla girdi (karar 2270-1 a, 2270-2 a); açık madde bekliyor (07.10.2026, kart #167)
+katman tablosu 08.11.2026'da araçla girdi (karar 2270-1 a, 2270-2 a); açık madde katman tablosuyla kapandı (kart #167, kart 5247)
 
 ## Bağlam
 
@@ -86,11 +86,10 @@ Araç yolu yazar; çözüm sırayla denenir:
 3. İki modül de birbirinin kaydına muhtaçsa ortak kısım ikisinin altındaki bir modüle iner.
 4. Hiçbiri olmuyorsa karar kartı açılır; kural gevşetilmez, muaf listesi yazılmaz.
 
-## Açık
+## Kapanan açık madde
 
-Onaylı tasarımda (kart #94 Ç9, kart #36) üretim emirleri yayın denetimi için kontrol planını ve
-istasyon kayıtlarını çağırıyor; bu, yön kuralıyla çelişiyor. Kullanıcıya soruldu; cevap gelene kadar
-bu modüller arasındaki yön yazılmadı.
+Üretim emirleri, istasyonlar ve kalite merkezi arasındaki yön katman tablosuyla belirlendi: istasyonlar üretim emirlerinin
+altında, kalite merkezi üstündedir (`araclar/sinir-denetimi.ts` `KATMANLAR`).
 
 ## Sonuçlar
 

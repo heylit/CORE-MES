@@ -33,6 +33,11 @@ const RESTRICT_ANAHTARLARI = [
   'satin_alma_onay_limiti.rol_id -> rol',
   // 3442-7b a: onay basamağına yazılı kişi silinmez; silinse basamak sessizce gevşerdi.
   'satin_alma_onay_limiti_kisi.kisi_id -> kisi',
+  // 4921 (4872 madde 17): onaylı olmayan tedarikçiye verilen siparişin gerekçesi denetim kaydıdır; talebi, tedarikçisi ve yazanı silinmez.
+  // Gerçek ihlal testi satın almada: `onaysiz-tedarikci.test.ts` gerekçesi olan talebin silinmesini kısıt adıyla sınar.
+  'satin_alma_onaysiz_tedarikci_gerekcesi.firma_id -> musteri_tedarikci_firma',
+  'satin_alma_onaysiz_tedarikci_gerekcesi.kisi_id -> kisi',
+  'satin_alma_onaysiz_tedarikci_gerekcesi.talep_id -> satin_alma_talep',
   // 4217-2: üyesi olan sipariş grubu silinmez; silinse üye siparişler grubu sessizce yitirir (ayır grubu silmez, iptal eder).
   'satin_alma_siparis.grup_id -> satin_alma_siparis_grubu',
   // 4509: değerlendirilmiş sipariş silinmez; silinse tedarikçinin anlık puanı sessizce değişirdi. Gerçek ihlal testi satın almada:

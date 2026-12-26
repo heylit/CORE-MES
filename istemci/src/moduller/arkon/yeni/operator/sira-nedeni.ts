@@ -7,12 +7,12 @@ interface KuyrukIsi { state: string; pkg?: PlanliPaket | null; empty?: boolean }
 
 const GUN = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short' });
 const SAAT = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-// Geçmiş saat "başlayacak" gibi okunmasın; başka günün saati günüyle yazılır.
+// Geçmiş saat "başlayacak" gibi okunmasın; başka günün saati günüyle yazılır ve dar sütunda tek satıra sığacak kadar kısadır.
 function baslama(baslangic: string, simdi: number): string | null {
   const t = Date.parse(baslangic);
   if (Number.isNaN(t)) return null;
   if (t < simdi) return 'başlaması gecikti';
-  return `başlangıç ${GUN.format(t) === GUN.format(simdi) ? '' : `${GUN.format(t)} `}${SAAT.format(t)}`;
+  return GUN.format(t) === GUN.format(simdi) ? `başlangıç ${SAAT.format(t)}` : `${GUN.format(t)} ${SAAT.format(t)} başlar`;
 }
 
 export function siraNedenleri<T extends KuyrukIsi>(isler: readonly T[], simdi: number): Map<T, SiraNedeni> {

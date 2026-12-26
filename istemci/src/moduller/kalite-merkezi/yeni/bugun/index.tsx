@@ -8,6 +8,7 @@ import {
 } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { api } from '../../../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { trd } from '../bicim.ts';
 import { HataliKarari } from '../hatali/HataliKarari.tsx';
 import { HATALI_ANAHTARI, makineMetni } from '../hatali/ortak.ts';
@@ -98,7 +99,7 @@ const SUTUNLAR: Sutun<BugunSatiri>[] = [
 ];
 
 // Atölye modu düğmesi ve tercihi kabuktadır; Bugün'de özet şeridi gizlenir (uygulamadaki gibi).
-export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
+export function Bugun({ veri, yetki, git, atolye, ustDugmeler }: EkranOzellikleri) {
   const gezin = useNavigate();
   const [onaylanan, onaylananYaz] = useState<FormKaydi | null>(null);
   const istemci = useQueryClient();
@@ -238,9 +239,10 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
   // Seçili kategorinin işi kalmayınca (son karar verildi) çip kaybolur; tablo Tümü'ne döner, boş süzgeçte kalmaz.
   const etkinKategori = cipler.some((c) => c.deger === kategoriSecimi) ? kategoriSecimi : TUMU;
   const suzulmus = useMemo(() => (etkinKategori === TUMU ? satirlar : satirlar.filter((x) => x.kategori === etkinKategori)), [satirlar, etkinKategori]);
+  const [ara, araYaz] = useAdresAramasi();
   const izgara = useIzgaraListesi<BugunSatiri>({
     anahtar: 'km-kalite-isleri', sutunlar, satirlar: suzulmus, degerListesi: true,
-    arama: { yerTutucu: 'Kayıt no, parça, lot, kişi, konu' },
+    arama: { deger: ara, degistir: araYaz, yerTutucu: 'Kayıt no, parça, lot, kişi, konu' },
   });
 
   const bitti = async (b: Bitis) => {
@@ -283,11 +285,12 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
       <SayfaBasligi
         baslik="Kalite işleri" simge="bell"
         alt={`${tarihMetni()}${alinamayan ? ', bekleyen işlerin bir kısmı alınamadı' : gelmeyen.size > 0 ? '' : satirlar.length ? `, ${String(satirlar.length)} iş bekliyor` : ', bekleyen iş yok'}`}
+        ek={ustDugmeler}
       />
       {yetki.yaz && (
         <section className="tc-km1-kisayollar" aria-label="Hızlı işler">
           {kisayollar.map((k) => (
-            <button key={k.anahtar} type="button" className="tc-km1-kisayol" onClick={k.yap}>
+            <button key={k.anahtar} type="button" className="tc-km1-kisayol" title={k.alt} onClick={k.yap}>
               <Simge ad={k.simge} />
               <b>{k.baslik}</b>
               <small>{k.alt}</small>

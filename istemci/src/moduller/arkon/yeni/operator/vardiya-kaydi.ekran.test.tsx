@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { TerminalOeeCevabi } from '#paylasilan/sozlesme/rapor.ts';
 import type { IsMalzemeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { TerminalVardiyaCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { MALZEME_TESLIM_AC } from '../../../stok/disari.ts';
@@ -20,12 +21,12 @@ const malzeme = (ek: Partial<Malzeme>): Malzeme => ({ malzemeId: 1, kod: 'ORN-HM
 
 interface Hal {
   vardiya: ((isEmriId: string | null, baslangic: string) => TerminalVardiyaCevabi) | null;
-  malzemeler: Malzeme[]; siradaki: boolean; notlar: Record<string, { note: string; by: string; at: number }>; yazimReddi: boolean; istasyonsuz: boolean;
+  malzemeler: Malzeme[]; siradaki: boolean; notlar: Record<string, { note: string; by: string; at: number }>; yazimReddi: boolean; istasyonsuz: boolean; oee: TerminalOeeCevabi | null;
 }
 let no = 0;
 async function ac(ek: Partial<Hal> = {}, durum: 'running' | 'queued' = 'running') {
   const istasyon = `VK-${String((no += 1))}`;
-  const h: Hal = { vardiya: (_i, b) => ({ hatali: 0, is: { baslama: b, iyi: 0 } }), malzemeler: [], siradaki: true, notlar: {}, yazimReddi: false, istasyonsuz: false, ...ek };
+  const h: Hal = { vardiya: (_i, b) => ({ hatali: 0, is: { baslama: b, iyi: 0 } }), malzemeler: [], siradaki: true, notlar: {}, yazimReddi: false, istasyonsuz: false, oee: null, ...ek };
   const paket = {
     id: `tmi-ie-${String(ADIM)}`, no: 'UE-DENEME-81', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: istasyon,
     target: 5000, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '', plan: [], steps: [], status: 'published', version: 1, dirty: false,
@@ -52,6 +53,7 @@ async function ac(ek: Partial<Hal> = {}, durum: 'running' | 'queued' = 'running'
       sorulan.push(u.searchParams);
       return h.vardiya === null ? cevap({ kod: 'SUNUCU', mesaj: 'x' }, 500) : cevap(h.vardiya(u.searchParams.get('isEmriId'), u.searchParams.get('baslangic')!));
     }
+    if (yol === '/oee/terminal') return h.oee === null ? cevap({ kod: 'SUNUCU', mesaj: 'x' }, 500) : cevap(h.oee);
     if (yol === '/stok/teslim-kutusu') return cevap({ gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 4, kod: istasyon, ad: 'Deneme tezgah' }], hedefIstasyonlar: [], depoKonumlari: [], araAlanlar: [] });
     if (yol === '/stok/teslim-kutusu/is-malzemeleri') {
       return cevap({ isler: h.malzemeler.length === 0 ? [] : [{ uretimEmriId: EMIR, emirNo: paket.no, opNo: 10, adimAd: 'Torna', calisiyor: false, kalanAdet: 5, ...(h.siradaki ? { siradaki: true } : {}), malzemeler: h.malzemeler }] } satisfies IsMalzemeleriCevabi);
@@ -82,16 +84,19 @@ const bekle = (ms: number) => act(() => new Promise<void>((r) => { setTimeout(r,
 describe('4876 hatalı kutusu ve vardiya hedefi kayıttan', () => {
   it('ekran yeni açılmışken de vardiyanın hatalısı ve yapılanı görünür; ikinci açılışta aynıdır, cihaza yazılmaz', async () => {
     const vardiya: Hal['vardiya'] = (i, b) => ({ hatali: 7, is: i === String(ADIM) ? { baslama: b, iyi: 2 } : null });
-    const { istasyon, sorulan } = await ac({ vardiya });
+    // Kutunun sayıları OEE ölçüsündendir: kararı verilen ve bekleyen ayrı yazılır, aynı parça iki kez okunmaz (5251).
+    const oee = { planliDk: 480, calismaDk: 240, kullanilabilirlik: 0.5, performans: 0.5, kalite: 0.5, oee: 0.125, saglam: 5, hurda: 5, kararBekleyen: 2, vardiyasiz: false };
+    const kutu = async () => { const p = await ozet(); await waitFor(() => { expect(p.textContent).toContain('5 hurda ve red · 2 karar bekliyor'); }, ARA); };
+    const { istasyon, sorulan } = await ac({ vardiya, oee });
     await waitFor(() => { expect(hedef()).toMatch(/^Vardiya hedefi 10 \/ \d/); }, ARA);
     expect(sorulan[0]!.get('istasyon')).toBe(istasyon);
-    expect((await ozet()).textContent).toContain('7 hatalı');
+    await kutu();
     expect(Object.keys(window.localStorage).filter((k) => k.includes('vardiyaHedefiBasi'))).toEqual([]);
     cleanup();
     window.localStorage.clear();
-    await ac({ vardiya });
+    await ac({ vardiya, oee });
     await waitFor(() => { expect(hedef()).toMatch(/^Vardiya hedefi 10 \/ \d/); }, ARA);
-    expect((await ozet()).textContent).toContain('7 hatalı');
+    await kutu();
   }, 60000);
 
   it('sayım yapılanı hemen bir artırır; sunucunun başı değişmediği için ikinci kez artmaz', async () => {
@@ -111,13 +116,13 @@ describe('4876 hatalı kutusu ve vardiya hedefi kayıttan', () => {
     expect(sorulan).toEqual([]);
   }, 40000);
 
-  it('okunamazsa hatalı "—" yazar, kalite oranı ve hedef uydurulmaz', async () => {
+  it('okunamazsa hurda ve red "—" yazar, kalite oranı ve hedef uydurulmaz', async () => {
     const { sorulan } = await ac({ vardiya: null });
     await waitFor(() => { expect(sorulan.length).toBeGreaterThan(0); }, ARA);
     await bekle(300);
     expect(hedef()).toBeNull();
     const metin = (await ozet()).textContent ?? '';
-    expect(metin).toContain('— hatalı');
+    expect(metin).toContain('— hurda ve red');
     expect(metin).toContain('Kalite—');
   }, 40000);
 });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { AcilisCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -9,6 +9,7 @@ import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import type { Approval, PurchaseRequest, Quote, Supplier } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { setOnaylayabilir } from '../merkez/roles.ts';
+import { ONAY_BUTCESI } from '../merkez/onay-butcesi.ts';
 import { S, bump } from '../merkez/store.ts';
 import { rotalar } from '../rotalar.tsx';
 import { TumOnaylar, karsMetni } from './TumOnaylar.tsx';
@@ -75,6 +76,7 @@ describe('4436 a: Onaylar sayfası sekmeleri', () => {
 
 describe('4421, 4436: Onaylar tablosu', () => {
   beforeEach(() => {
+    ONAY_BUTCESI.veri = null;
     satirKarari.mockClear();
     setOnaylayabilir(true);
     S.requests = Object.fromEntries([
@@ -103,6 +105,23 @@ describe('4421, 4436: Onaylar tablosu', () => {
   it('bekleyen önce, kararlar yeniden eskiye; aralık dışı (60 gün önce) karar varsayılan aralıkta yok; vekaletli karar eki', () => {
     expect(nolar()).toEqual(['T-c', 'T-b', 'T-a']);
     expect(tablo().getByText(/vekaleten Deneme Müdür adına/)).toBeTruthy();
+  });
+
+  it('4947: bütçeyi aşan bekleyen onay rozetlidir; aşımı onaylayamayana Onayla kapalı ve nedeni yazılı, Reddet açık', async () => {
+    const satir = { yil: 2030, birim: 'Bakım', birimYazili: true, kalem: 'Üretim maliyeti', durum: 'asiyor' as const, butce: '100.00', kalan: '40.00', buAlim: '100.00', kursuz: 0 };
+    const ac = (asimiOnaylar: boolean) => {
+      act(() => { ONAY_BUTCESI.veri = { asimiOnaylar, talepler: [{ talepId: 'c', satirlar: [satir] }] }; bump(); });
+      fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-c' }));
+      const d = within(screen.getByRole('dialog'));
+      return ['Onayla', 'Reddet'].map((ad) => d.getByRole<HTMLButtonElement>('button', { name: ad }).disabled);
+    };
+    expect(ac(false)).toEqual([true, false]);
+    expect(screen.getByRole('note').textContent).toBe('Bütçe aşımı: Genel Müdür onaylar.');
+    expect(ozetOku()['Bütçe']).toMatch(/Bakım, Üretim maliyeti \(2030\).*100,00 TL.*kalan.*40,00 TL.*bu alım.*100,00 TL/);
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(tablo().getByText('Bütçe aşımı')).toBeTruthy();
+    expect(ac(true)).toEqual([false, false]);
   });
 
   it('süzgeçler: Yalnız vekaleten yalnız vekaletli kararı bırakır; durum seçimi yalnız o durumu', () => {
@@ -336,6 +355,16 @@ describe('4421, 4436: Onaylar tablosu', () => {
     expect(hucre(s, 'kars')).toBe('Ucuzu var%13 pahalı');
     const k = satir('o:oz:k1');
     expect([hucre(k, 'tutar'), hucre(k, 'birim-fiyat'), hucre(k, 'fark')]).toEqual(['3.800 TL', '38,00 TL / kg', '—Girilmemiş']);
+  });
+
+  it('4921: öneri penceresi onaylı olmayan tedarikçinin adını ve gerekçesini yazar; gerekçe yoksa satır yok', () => {
+    const baslik = { quoteId: 'q1', yeniFirmaId: null, currency: null, poNo: '', orderDate: '2026-12-01', expectedDate: '2026-12-10', teslimYeri: '', tedarikciNotu: '', icNot: '' };
+    zamCiz(zamliTalep({ tur: 'siparis-ver', degisiklik: null, basliklar: [{ ...baslik, tedarikciGerekcesi: 'ORN tek kaynak' }] }));
+    fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-z' }));
+    expect(ozetOku()).toMatchObject({ 'Onaylı olmayan tedarikçi': 'Deneme Tedarikçi: ORN tek kaynak' });
+    zamCiz(zamliTalep({ tur: 'siparis-ver', degisiklik: null, basliklar: [{ ...baslik, tedarikciGerekcesi: '' }] }));
+    fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-z' }));
+    expect(Object.keys(ozetOku())).not.toContain('Onaylı olmayan tedarikçi');
   });
 
   it('4920, SA-6: öneri penceresi tedarikçiyi, önceki ve yeni tutarı, farkı, en düşük teklifi ve gerekçeyi yazar', () => {

@@ -1,5 +1,5 @@
 import { TEMA_ANAHTARI } from '../veri/tema.ts';
-import type { OrnekIstegi } from './ornek.ts';
+import { OrnekRet, type OrnekIstegi } from './ornek.ts';
 
 // Gösterim çerçevesi aynı kökendendir: önlem alınmazsa çalışan uygulamanın deposunu, kanallarını ve sunucusunu paylaşır. Uygulama
 // kodu yüklenmeden önce hepsi bellek karşılığıyla değişir. Ağ ayrıca belgenin kendi ilkesiyle kapalıdır (gosterim.html,
@@ -8,7 +8,7 @@ import type { OrnekIstegi } from './ornek.ts';
 const GECIKME_MS = 60;
 export type Cevaplayan = (istek: OrnekIstegi) => unknown;
 // Tarayıcı testi bu kayıtla örnek cevapları ve gönderilen gövdeleri sunucunun şemalarıyla karşılaştırır.
-export interface GosterimKaydi { yontem: string; yol: string; govde: unknown; cevap: unknown }
+export interface GosterimKaydi { yontem: string; yol: string; govde: unknown; cevap: unknown; ret?: true }
 declare global { interface Window { tmiGosterimKayitlari?: GosterimKaydi[] } }
 
 function bellekDeposu(ilk: Readonly<Record<string, string>>): Storage {
@@ -59,6 +59,10 @@ export function yalit(pencere: Window & typeof globalThis): Yalitim {
     let govde: unknown = null;
     try { govde = typeof secenek?.body === 'string' ? JSON.parse(secenek.body) : null; } catch { /* gövde JSON değil: boş sayılır */ }
     const sonuc = cevapla({ yontem, yol, arama: adres.searchParams, govde });
+    if (sonuc instanceof OrnekRet) {
+      kayitlar.push({ yontem, yol, govde, cevap: sonuc.govde, ret: true });
+      return jsonCevap(sonuc.govde, sonuc.durum);
+    }
     kayitlar.push({ yontem, yol, govde, cevap: sonuc });
     return sonuc === undefined ? jsonCevap({ kod: 'BULUNAMADI', mesaj: 'Bu bilgi örnekte yok.' }, 404) : jsonCevap(sonuc, 200);
   });

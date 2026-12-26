@@ -16,7 +16,7 @@ function istasyonHali(isler: ReadonlyMap<string, { state: string; reason?: strin
   for (const s of ONCELIK) for (const h of isler.values()) if (h.state === s) return h;
   return son;
 }
-export interface SayimKaydi { kind: string; delta: number; planMs?: number | null; cycleMs?: number | null; reason?: string | null }
+export interface SayimKaydi { kind: string; delta: number; planMs?: number | null; cycleMs?: number | null; reason?: string | null; pkgId?: string | null; orderNo?: string | null }
 export interface OeePenceresi extends Aralik { breaks?: Aralik[] }
 export interface ZamanParcasi { f: number; t: number; s: string; n: string | null | undefined }
 

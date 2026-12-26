@@ -80,7 +80,7 @@ export async function planlamaKaydiAc(i: Istemci, bugun: string): Promise<void> 
   if (c.durum !== 200 && c.durum !== 409) throw new HazirlikHatasi(`planlama çalışması açılmadı: ${String(c.durum)}`);
 }
 
-async function kartAc({ i, r }: Kurulum, tur: KartTuru): Promise<{ no: number; kod: string; ad: string }> {
+export async function kartAc({ i, r }: Kurulum, tur: KartTuru): Promise<{ no: number; kod: string; ad: string }> {
   const kimlik = r.kod('kart').toLowerCase();
   const ad = r.kod({ mamul: 'parca', yarimamul: 'yari', hammadde: 'cubuk' }[tur]);
   const yol = `/malzeme-katalogu-kartlari/${kimlik}/kaydet`;

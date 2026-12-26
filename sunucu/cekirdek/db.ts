@@ -540,6 +540,10 @@ function ac(pgAyari: PgAyari, kimlik: PgGocKimligi, secenek: VeritabaniSecenegi,
       // Dinleyiciden çıkan hata süreci düşürür; bildirim yazılamasa da havuz sürer.
     }
   });
+  // Havuz yeni bağlantıyı teslim ederken kendi dinleyicisini kaldırır. Sunucu bağlantıyı tam o anda keserse (kapanış iletisi el
+  // sıkışmasıyla aynı pakette gelir) hata dinleyicisiz kalıp süreci düşürürdü (5282); ödünç alan kopmayı buradan öğrenir.
+  const kopanlar = new WeakSet<pg.PoolClient>();
+  havuz.on('connect', (istemci) => { istemci.on('error', () => { kopanlar.add(istemci); }); });
 
   // statement_timeout'u sunucu uygular; sunucu susarsa o da işlemez. İstemci sınırı ağ payı kadar
   // geç dolar ki yavaş sorguyu önce sunucu iptal etsin ve bağlantı kullanılır kalsın.
@@ -565,6 +569,7 @@ function ac(pgAyari: PgAyari, kimlik: PgGocKimligi, secenek: VeritabaniSecenegi,
     // havuz yalnız boştaki bağlantıyı dinler, dinleyicisiz kalan hata süreci düşürür.
     const koptu = (): void => { bozuk = true; ulasilamadi = true; };
     istemci.on('error', koptu);
+    if (kopanlar.has(istemci)) koptu();
     const calistir: Calistir = async (sql, parametreler, sureMs) => {
       if (bozuk) {
         const hata = new Error('Veritabanı bağlantısı kullanılamaz durumda');

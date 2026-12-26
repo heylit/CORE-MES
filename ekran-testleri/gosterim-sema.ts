@@ -1,8 +1,13 @@
 import { json } from 'node:stream/consumers';
+import { z } from 'zod';
 import { modulBasinaUclar } from '#cekirdek/uygulama.ts';
+import { kabulAsimiAyrintisi } from '#paylasilan/sozlesme/stok.ts';
 
 // Gösterimin örnek cevapları ve gönderdiği gövdeler sunucunun şemalarına uyuyor mu. Girdi: stdin'de kayıt dizisi; çıktı: kusur dizisi.
-export interface GosterimCevabi { yontem: string; yol: string; govde?: unknown; cevap?: unknown }
+export interface GosterimCevabi { yontem: string; yol: string; govde?: unknown; cevap?: unknown; ret?: boolean }
+
+// Örnekte geçen retler: ekranın soruya çevirdiği ayrıntı sunucununkiyle aynı biçimde olmalı.
+const RET = z.object({ kod: z.literal('ONAY_GEREKLI'), mesaj: z.string().min(1), ayrinti: kabulAsimiAyrintisi });
 
 async function semaKusurlari(kayit: readonly GosterimCevabi[]): Promise<string[]> {
   const uclar = (await modulBasinaUclar()).flatMap((m) => m.uclar);
@@ -17,7 +22,7 @@ async function semaKusurlari(kayit: readonly GosterimCevabi[]): Promise<string[]
     const ad = `${k.yontem} ${k.yol}`;
     if (uc === undefined) { kusur.add(`${ad}: sunucuda böyle uç yok`); continue; }
     if (k.cevap === undefined) { kusur.add(`${ad}: örnekte yok`); continue; }
-    const cevap = uc.cevap.safeParse(k.cevap);
+    const cevap = (k.ret === true ? RET : uc.cevap).safeParse(k.cevap);
     if (!cevap.success) kusur.add(`${ad} cevabı: ${cevap.error.issues.slice(0, 3).map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`);
     const govde = uc.govde?.safeParse(k.govde ?? {});
     if (govde?.success === false) kusur.add(`${ad} gövdesi: ${govde.error.issues.slice(0, 3).map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`);
