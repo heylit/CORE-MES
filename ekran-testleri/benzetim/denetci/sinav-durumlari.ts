@@ -55,6 +55,14 @@ function elleVerilmisEmir(v: OrnekVeri, sayilan: number, harcananKg: number): vo
   if (harcananKg === 7.5) sil(v, 'stok_bakiye', 1);
   ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 2, parti_id: 1, statu_id: 3, kalite_durumu: S, miktar: harcananKg });
 }
+// BNZ-3'ün rotası: verilen operasyonlar aynı yarı mamul kartını çıkarır.
+function kartliRota(v: OrnekVeri, revizyonId: number, ...operasyonlar: number[]): void {
+  yaz(v, 'uretim_emri', 5, { kaynak_rota_revizyonu_id: revizyonId });
+  for (const [i, operasyonId] of operasyonlar.entries()) {
+    ekle(v, 'rota_adimi', { id: i + 1, revizyon_id: revizyonId, operasyon_id: operasyonId });
+    ekle(v, 'rota_adim_ciktisi', { adim_id: i + 1, cikti_malzeme_id: 3 });
+  }
+}
 // Biten emrin 1 adetlik kolu birleşmeden iptal edildi; taşlamada duran parça sayısı verilir.
 function iptalKolunParcasi(v: OrnekVeri, duran: number): void {
   ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-1/3', malzeme_no: 2, adet: 1, durum: 'iptal', ust_emir_id: 1 });
@@ -391,13 +399,41 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     },
   },
   {
-    ad: 'K3: OP 10\'un çıktısı kendi yarı mamul kartıdır, statüyle aranan parça eksik görünse de yanlış alarm çıkmaz',
-    boz(v) {
-      elleVerilmisEmir(v, 4, 5);
-      ekle(v, 'rota_adimi', { id: 1, operasyon_id: 201 });
-      ekle(v, 'rota_adim_ciktisi', { adim_id: 1, cikti_malzeme_id: 3 });
-    },
+    ad: 'K3: iki operasyon aynı yarı mamul kartını çıkarıyor, statüyle aranan parça eksik görünse de yanlış alarm çıkmaz',
+    boz(v) { elleVerilmisEmir(v, 4, 5); kartliRota(v, 7, 201, 202); },
     yanan: { K4: [b('emir BNZ-3, OP 10, BNZ-HAM', '10 (4 adet x 2.5)', '7.5')] },
+  },
+  {
+    ad: 'K3: OP 10 kendi yarı mamul kartını çıkarıyor, biten 4 parça kartın stoğunda',
+    boz(v) {
+      elleVerilmisEmir(v, 4, 7.5); kartliRota(v, 7, 201);
+      ekle(v, 'stok_hareketi', { id: 103, tur: 'giris', giris_kaynagi: 'uretim', malzeme_id: 3, hedef_konum_id: 2, miktar: 4, onayli_eksi: false, uretim_emri_id: 5 });
+      ekle(v, 'stok_bakiye', { id: 12, malzeme_id: 3, konum_id: 2, kalite_durumu: S, miktar: 4 });
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K3: OP 10 kendi yarı mamul kartını çıkarıyor, biten 4 parçanın hiçbiri stoğa girmedi',
+    boz(v) { elleVerilmisEmir(v, 4, 7.5); kartliRota(v, 7, 201); },
+    yanan: { K3: [b('emir BNZ-3, OP 20', 'kalan 4 (giren 4, işlenen sağlam 0 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 0')] },
+  },
+  {
+    ad: 'K3: OP 20 kartın 1 parçasını saydı, kart onun statüsüne döndü; 1 parça da karttan elle verildi',
+    boz(v) {
+      elleVerilmisEmir(v, 4, 7.5); kartliRota(v, 7, 201);
+      ekle(v, 'uretim_emirleri_is_emri', { id: 53, uretim_emri_id: 5, sira: 3, op_no: 30, operasyon_id: 203, tur: 'rota', durum: 'bekliyor', fason_firmasiz: false, kontrol_disi: false });
+      ekle(v, 'uretim_sayimi', { id: 22, emir_id: 5, is_emri_id: 52, tur: 'saglam', adet: 1, duzeltme: false, kaynak: 'terminal' });
+      ekle(v, 'stok_hareketi', { id: 103, tur: 'giris', giris_kaynagi: 'uretim', malzeme_id: 3, hedef_konum_id: 2, miktar: 4, onayli_eksi: false, uretim_emri_id: 5 },
+        { id: 104, tur: 'cikis', cikis_nedeni: 'uretime_sarf', malzeme_id: 3, kaynak_konum_id: 2, miktar: 1, onayli_eksi: false, uretim_emri_id: 5 },
+        { id: 105, tur: 'transfer', malzeme_id: 3, kaynak_konum_id: 2, hedef_konum_id: 2, hedef_statu_id: 4, miktar: 1, onayli_eksi: false, uretim_emri_id: 5 });
+      ekle(v, 'stok_bakiye', { id: 12, malzeme_id: 3, konum_id: 2, kalite_durumu: S, miktar: 2 }, { id: 13, malzeme_id: 3, konum_id: 2, statu_id: 4, kalite_durumu: S, miktar: 1 });
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K3: kartı eski rota revizyonu çıkarıyordu, işin rotasında parça statüyle aranır',
+    boz(v) { elleVerilmisEmir(v, 4, 5); kartliRota(v, 7, 201); yaz(v, 'uretim_emri', 5, { kaynak_rota_revizyonu_id: 8 }); },
+    yanan: { K3: [b('emir BNZ-3, OP 20', 'kalan 4 (giren 4, işlenen sağlam 0 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 2')], K4: [b('emir BNZ-3, OP 10, BNZ-HAM', '10 (4 adet x 2.5)', '7.5')] },
   },
   {
     ad: 'K4: bir boydan 4 parça, 4 adet x 0,625 = 2,5 kg; çevrimdeki parça sayısı miktarı ikinci kez bölmez (T14)',
