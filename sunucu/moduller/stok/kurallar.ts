@@ -2243,16 +2243,17 @@ export function hamPaylari(satirlar: readonly HamSatir[], kalanIhtiyac: Readonly
 
 // 5283: istasyondan giden hammadde kimin adıyla yazılmış olursa olsun duran parçadır: gidenin kendi payı ile ortağı aşan kadarı ötekilerin
 // payından gitmiştir. Düşülmezse giden parçanın payı kayıtta kalır ve sonradan başka iş için geleni kapatır. Önce ötekilerin ihtiyacını aşanı,
-// sonra malzemesi en önce gelen iş eksilir. Götürenin bu yüzden doğan eksisi borç değildir: sonra getirdiği yine onundur. Olaylar tek yer ve
-// lotundur, zaman sırasıyla; is null işsiz ya da kapanmış iştir (ortak).
+// sonra malzemesi en önce gelen iş eksilir. Götürenin bu yüzden doğan eksisi borç değildir: sonra getirdiği yine onundur. Götürdüğünü aynı yerden
+// kendi adıyla geri getirirse iadedir, giderken kimdense ona döner. Depoda götüren bağışlanmaz: işin alıp fazlasını bıraktığı depo malı onun
+// değildir. Olaylar tek yer ve lotundur, zaman sırasıyla; is null işsiz ya da kapanmış iştir (ortak); oteki, taşımanın öteki istasyonudur (depo değilse).
 // giden: taşınan, işsiz çıkan ya da duran parçadan harcanan. borc: gelmeden harcanan (onaylı eksi), kimsenin payından gitmez. donen: sayımı
 // azaltılan üretimden geri gelen; işin son harcadığı kimdense ona döner. eksik, fazla: istasyon sayımı; fazla çıkan, önceki eksiğin sahibine
 // döner. degisen: yerinde kalite değişimi, çıkış değildir. sarf: işin ihtiyacından düşen harcama ve onun dönüşü.
-export interface HamOlayi { is: number | null; kalite: string; miktar: bigint; tur: 'gelen' | 'giden' | 'borc' | 'donen' | 'eksik' | 'fazla' | 'degisen'; sarf: boolean }
+export interface HamOlayi { is: number | null; kalite: string; miktar: bigint; tur: 'gelen' | 'giden' | 'borc' | 'donen' | 'eksik' | 'fazla' | 'degisen'; sarf: boolean; oteki: number | null }
 export interface PayDuzeltmesi { is: number; kalite: string; miktar: bigint }
 // Çıkanın bir kısmı kimindi. sahip: ortak ya da payı eksilen iş; kendi: çıkaranın payı ya da borcu.
 interface CikanKisim { sahip: number | 'ortak' | 'kendi'; kalite: string; miktar: bigint }
-export function payindanGidenler(olaylar: readonly HamOlayi[], kalanIhtiyac: ReadonlyMap<number, bigint | null>): PayDuzeltmesi[] {
+export function payindanGidenler(olaylar: readonly HamOlayi[], kalanIhtiyac: ReadonlyMap<number, bigint | null>, depoda = false): PayDuzeltmesi[] {
   const kucuk = (a: bigint, b: bigint): bigint => (a < b ? a : b);
   const arti = (x: bigint): bigint => (x > 0n ? x : 0n);
   const duzeltmeler: PayDuzeltmesi[] = [];
@@ -2278,18 +2279,24 @@ export function payindanGidenler(olaylar: readonly HamOlayi[], kalanIhtiyac: Rea
     const kalan = kalanIhtiyac.get(is) ?? null;
     return kalan === null ? 0n : arti(neti(is) - kalan - arti(harcanacak.get(is) ?? 0n));
   };
-  // Geri gelebilecek çıkanlar, son çıkan sonda: işin harcadıkları ve istasyon sayımının eksikleri.
-  const harcananlar = new Map<number | null, CikanKisim[]>();
-  const eksikler: CikanKisim[] = [];
-  const geriGelen = (is: number | null, kalite: string, miktar: bigint, cikanlar: CikanKisim[]): void => {
-    for (let kalan = miktar; kalan > 0n && cikanlar.length > 0;) {
-      const son = cikanlar.at(-1)!;
+  // Geri gelebilecek çıkanlar, son çıkan sonda: işin harcadıkları, işin aynı yere taşıdıkları ve istasyon sayımının eksikleri.
+  const cikanlar = new Map<string, CikanKisim[]>();
+  const yigini = (x: HamOlayi): CikanKisim[] => {
+    const anahtar = x.tur === 'eksik' || x.tur === 'fazla' ? 'sayim' : x.sarf ? `harcanan:${String(x.is)}` : x.is !== null && x.oteki !== null ? `tasinan:${String(x.is)}:${String(x.oteki)}` : null;
+    if (anahtar === null) return [];
+    const l = cikanlar.get(anahtar) ?? [];
+    cikanlar.set(anahtar, l);
+    return l;
+  };
+  const geriGelen = ({ is, kalite, miktar }: HamOlayi, yigin: CikanKisim[]): void => {
+    for (let kalan = miktar; kalan > 0n && yigin.length > 0;) {
+      const son = yigin.at(-1)!;
       const m = kucuk(kalan, son.miktar);
       kalan -= m;
       son.miktar -= m;
-      if (son.miktar === 0n) cikanlar.pop();
+      if (son.miktar === 0n) yigin.pop();
       if (son.sahip === 'kendi') continue;
-      if (is !== null) duzelt(is, kalite, -m);
+      if (is !== null && !depoda) duzelt(is, kalite, -m);
       if (son.sahip !== 'ortak') duzelt(son.sahip, son.kalite, m);
     }
   };
@@ -2302,15 +2309,14 @@ export function payindanGidenler(olaylar: readonly HamOlayi[], kalanIhtiyac: Rea
       ekle(x.is, x.kalite, x.miktar);
       if (x.sarf) harcanacak.set(x.is, harcanacak.get(x.is)! + x.miktar);
     }
-    if (x.sarf && !harcananlar.has(x.is)) harcananlar.set(x.is, []);
-    const cikanlar = x.tur === 'eksik' || x.tur === 'fazla' ? eksikler : x.sarf ? harcananlar.get(x.is)! : [];
-    if (x.tur === 'donen' || x.tur === 'fazla') geriGelen(x.is, x.kalite, x.miktar, cikanlar);
-    if (x.tur === 'borc') cikanlar.push({ sahip: 'kendi', kalite: x.kalite, miktar: -x.miktar });
+    const yigin = yigini(x);
+    if (x.tur === 'donen' || x.tur === 'fazla' || x.tur === 'gelen') geriGelen(x, yigin);
+    if (x.tur === 'borc') yigin.push({ sahip: 'kendi', kalite: x.kalite, miktar: -x.miktar });
     if (x.tur !== 'giden' && x.tur !== 'eksik') continue;
     const payiAsan = arti(-x.miktar - kendi);
     const ortaktan = kucuk(payiAsan, ortak);
     let baskasindan = payiAsan - ortaktan;
-    for (const c of [{ sahip: 'kendi', kalite: x.kalite, miktar: -x.miktar - payiAsan }, { sahip: 'ortak', kalite: x.kalite, miktar: ortaktan }] as const) if (c.miktar > 0n) cikanlar.push({ ...c });
+    for (const c of [{ sahip: 'kendi', kalite: x.kalite, miktar: -x.miktar - payiAsan }, { sahip: 'ortak', kalite: x.kalite, miktar: ortaktan }] as const) if (c.miktar > 0n) yigin.push({ ...c });
     const al = (is: number, enFazla: bigint): void => {
       let m = kucuk(enFazla, baskasindan);
       baskasindan -= m;
@@ -2318,14 +2324,14 @@ export function payindanGidenler(olaylar: readonly HamOlayi[], kalanIhtiyac: Rea
       for (const kalite of [x.kalite, ...[...kaliteler.keys()].filter((k) => k !== x.kalite)]) {
         const y = kucuk(m, arti(kaliteler.get(kalite) ?? 0n));
         duzelt(is, kalite, -y);
-        if (y > 0n) cikanlar.push({ sahip: is, kalite, miktar: y });
+        if (y > 0n) yigin.push({ sahip: is, kalite, miktar: y });
         m -= y;
       }
     };
     const otekiler = [...paylilar].filter((is) => is !== x.is);
     for (const is of otekiler) al(is, fazlasi(is));
     for (const is of otekiler) al(is, arti(neti(is)));
-    if (x.is !== null) duzelt(x.is, x.kalite, payiAsan);
+    if (x.is !== null && !depoda) duzelt(x.is, x.kalite, payiAsan);
   }
   return duzeltmeler;
 }

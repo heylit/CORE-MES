@@ -106,13 +106,21 @@ describe('stok: istasyondan giden hammaddenin payı (gerçek PostgreSQL)', { tim
     await getir(c, 3);
     assert.deepEqual(await paylar([c, a]), [[3, 0], [4, 0]]);
   });
-  test('B adına giden A malzemesi B adına geri gelir: B nindir, A nın payı geri gelmez', async () => {
+  test('B adına giden A malzemesi aynı yerden geri gelirse A nındır; B ye sonra gelen B nindir', async () => {
     const [a, b] = await emirler(4, 4) as [Emir, Emir];
     const oteki = await istasyon('talasli');
     await getir(a, 4);
     await alindi(await cikar(a, 4, b, oteki.id), 4);
     await alindi(await gonder(a, 4, { statuId: null, kaynak: { istasyonId: oteki.id }, hedef: { istasyonId: a.ist.id }, uretimEmriId: b.id }), 4);
-    assert.deepEqual(await paylar([b, a]), [[4, 0], [0, 0]]);
+    assert.deepEqual(await paylar([b, a]), [[0, 0], [4, 0]]);
+    await getir(b, 3);
+    assert.deepEqual(await paylar([b, a]), [[3, 0], [4, 0]]);
+  });
+  test('işin ortaktan alıp fazlasını geri götürdüğü yer işin payını almaz: istasyondaki payı durur', async () => {
+    const [a, c] = await emirler(4, 4) as [Emir, Emir];
+    await getir(a, 8);
+    await alindi(await cikar(a, 4, a, yer.depo.id), 4);
+    assert.deepEqual(await paylar([a, c]), [[4, 0], [0, 0]]);
   });
   test('ortak önce gider: 5 ortağın 5 i gidince A nın 4 ü durur; sonra gelen ortak ortaktır', async () => {
     const [a, b] = await emirler(4, 9) as [Emir, Emir];
@@ -151,6 +159,20 @@ describe('stok: istasyondan giden hammaddenin payı (gerçek PostgreSQL)', { tim
       await denge();
     });
   }
+  test('istasyonda başka işin malzemesi yokken de ortaktan sayan ya da gönderen işin sonra geleni onundur', async () => {
+    const [b, c] = await emirler(8, 8) as [Emir, Emir];
+    await getir(b, 4, { kimin: null });
+    await basla(b.id);
+    await say(b.id, 4);
+    await getir(b, 4);
+    assert.deepEqual(await paylar([b, c]), [[4, 0], [0, 0]]);
+    const [d, e] = await emirler(4, 4) as [Emir, Emir];
+    await getir(d, 4, { kimin: null });
+    const giden = await cikar(d, 4, d, (await istasyon('talasli')).id);
+    await getir(d, 4);
+    await alindi(giden, 4);
+    assert.deepEqual(await paylar([d, e]), [[4, 0], [0, 0]]);
+  });
   test('lotsuz: B gelmeden sayarsa eksisi borçtur; sonra geleni onu kapatır, A nın payı durur', async () => {
     const [a, b] = await emirler(4, 3) as [Emir, Emir];
     await lotsuzGiris();
