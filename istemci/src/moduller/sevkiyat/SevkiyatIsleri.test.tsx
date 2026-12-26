@@ -119,6 +119,14 @@ describe('Sevkiyat işleri: liste', () => {
     await waitFor(() => expect(istekler.at(-1)!.yol).toBe('/sevkiyat/isler-tablosu?baslangic=2000-01-01&bitis=2099-12-31'));
   });
 
+  it('K25: "Geciken" kartının adresi geciken çipini açar; ileri güne verilmiş geciken iş görünür, çip değişince adres sadeleşir', async () => {
+    sunucuKur(OKUYUCU, [ARACTA, satir({ ...ARACTA, anahtar: 'kalem:62', emirNo: 'DENEME-UE-62', istenenTarih: gunKaydir(BUGUN, -1), is: is(62, gunKaydir(BUGUN, 1)) })]);
+    await ac('/sevkiyat/tum-isler?gun=geciken&dil=x', /DENEME-UE-62/);
+    expect([cip(/^Geciken 1$/).getAttribute('aria-pressed'), screen.queryByText('DENEME-UE-13')]).toEqual(['true', null]);
+    fireEvent.click(cip(/^Bugün/));
+    expect([!!screen.getByText('DENEME-UE-13'), screen.queryByText('DENEME-UE-62'), adres()]).toEqual([true, null, '/sevkiyat/tum-isler?dil=x']);
+  });
+
   it('araca göre gruplanır; araçsız işler ayrı gruptadır', async () => {
     sunucuKur(OKUYUCU);
     await ac();
