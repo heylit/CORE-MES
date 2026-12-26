@@ -23,7 +23,7 @@ const cevap = (g: unknown, durum = 200) => new Response(JSON.stringify(g), { sta
 // Depo testler arasında yaşar; sonraki denemenin kaydı daha yeni sayılsın.
 let denemeNo = 0;
 // calisan: çalışan işler; 63 ve 64 kuyrukta. talimat: 63'ün maddeleri, `bekle` çözülünce gelir; null ise okuma düşer.
-async function ac({ calisan = [61], talimat = [], bekle = Promise.resolve(), kipler = {}, bekletme = null, ek = [], malzeme }: { calisan?: readonly number[]; talimat?: unknown[] | null; bekle?: Promise<void>; kipler?: Record<string, string>; bekletme?: string | null; ek?: readonly number[]; malzeme?: unknown } = {}) {
+async function ac({ calisan = [61], talimat = [], bekle = Promise.resolve(), kipler = {}, bekletme = null, ek = [], malzeme }: { calisan?: readonly number[]; talimat?: readonly unknown[] | null; bekle?: Promise<void>; kipler?: Record<string, string>; bekletme?: string | null; ek?: readonly number[]; malzeme?: unknown } = {}) {
   let sira: readonly number[] = [...calisan, 63, 64, ...ek], surum = (denemeNo += 10), kopuk = false;
   const okunan: string[] = [];
   let iletiler: unknown[] = [];

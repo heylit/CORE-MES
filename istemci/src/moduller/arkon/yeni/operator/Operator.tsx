@@ -2098,7 +2098,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       ) : null}
       {ov === 'ayrinti' ? (
         <IsAyrintisi istasyon={MACHINE || '—'} isler={isler} ekranda={ai} siradaki={siradakiAnahtar} yer={isYeri} makineler={makineGorunumu} rota={{ emirId: tmiEmirId(o.pkg), v: emrinAdimlari }}
-          gec={(i) => isSec(i)} kapat={() => ovYaz(null)} onizleme={pv}
+          gec={(i) => isSec(i)} kapat={() => ovYaz(null)} onizleme={pv} eylemler={pv ? undefined : kartEylemleri}
           benim={{ liste: islerimListesi, ortam: islerimOrtami, gec: islerimGec, suzgec, suzgecYaz }}
           sekme={ayrintiSekmesi} sekmeYaz={ayrintiSekmesiYaz} neden={(i) => nedenler.get(isler[i]!)?.uzun ?? null}
           aktif={{

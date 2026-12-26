@@ -440,12 +440,12 @@ export function GecisPenceresi({ calisanlar, hedef, baslat = false, kapat, devam
   // Listeden Başlat: seçim yalnız hatırlanır, çalışan iş yeni iş başlarken durur.
   baslat?: boolean; kapat: () => void; devam: () => void; durdur: () => void;
 }) {
-  // Karttaki Başlat'a hızlı ikinci dokunuş bu pencerenin düğmesine düşmesin.
+  // Karttaki Başlat'a hızlı ikinci dokunuş bu pencerenin düğmesine düşmesin, dışına düşüp pencereyi de kapatmasın.
   const kilitli = useTusKilidi('gecis', DUZELT_KILIDI_MS, baslat);
   const bas = (f: () => void) => ({ 'data-kilitli': kilitli || undefined, 'aria-disabled': kilitli || undefined, onClick: () => { if (!kilitli) f(); } });
   return (
     <Pencere
-      acik kapat={kapat} baslik="Çalışan iş ne olsun?"
+      acik kapat={() => { if (!kilitli) kapat(); }} baslik="Çalışan iş ne olsun?"
       alt={(
         <>
           <Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>

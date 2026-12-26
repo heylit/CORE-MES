@@ -13,7 +13,7 @@ import { BenimIslerim, seritGerekir } from './BenimIslerim.tsx';
 import { hazirlikMetni } from './kurallar.ts';
 import { BITEN_GRUBU, grupBasligi, isGrubu, isleriGrupla, makineyeGoreMi, type MakineGorunumu } from './is-gruplari.ts';
 import { MakineSuzgeci } from './MakineSuzgeci.tsx';
-import type { IsYeriBilgisi } from './Parcalar.tsx';
+import type { IsYeriBilgisi, KartEylemleri } from './Parcalar.tsx';
 import type { Is, IsDurumu } from './tipler.ts';
 import type { ListeSuzgeci } from './IsListesi.tsx';
 import { useEmirRotalari } from './emir-rotalari.ts';
@@ -40,7 +40,7 @@ const yok = <span className="tc-ay1-ia-yok" aria-label="Yok">—</span>;
 export const rotaOzeti = (r: RotaCevabi | null | undefined): string | null =>
   r && r.adimlar.length ? `${String(r.adimlar.filter((a) => a.statu === 'bitti').length)}/${String(r.adimlar.length)}` : null;
 
-export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec, kapat, onizleme, benim, sekme, sekmeYaz, aktif, rotaIsi, bildirim, neden, makineler }: {
+export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec, kapat, onizleme, benim, sekme, sekmeYaz, aktif, rotaIsi, bildirim, neden, makineler, eylemler }: {
   istasyon: string;
   sekme: AyrintiSekmesi;
   sekmeYaz: (s: AyrintiSekmesi) => void;
@@ -55,6 +55,8 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
   siradaki: string | undefined;
   yer: (i: number) => IsYeriBilgisi;
   makineler?: MakineGorunumu | undefined;
+  // Seçilen iş buradan da başlar; kart listesiyle aynı kural ve aynı yol.
+  eylemler?: Pick<KartEylemleri, 'dugme' | 'baslat'> | undefined;
   // Açık işin neden bu sırada olduğu; bilinmiyorsa null.
   neden: (i: number) => string | null;
   // Ekrandaki emrin rotası terminalde zaten okunmuştur; öteki emirler bilgi panelinin okuduğu uçtan pencere açıkken bir kez okunur.
@@ -143,19 +145,21 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
       <Dugme tur="ikincil" simge="route" onClick={() => { rotaIsi.sec(ekranda); sekmeYaz('rota'); }}>Rotayı gör</Dugme>
     </>
   );
+  const secilenEylem = secilen ? eylemler?.dugme(secilen.i) ?? null : null, baslatma = secilenEylem?.tur === 'baslat' ? secilenEylem : null;
   const islerAlt = sekme !== 'isler' || suzgec === 'benim' || onizleme ? null : (
     <>
       {/* Telefonda yazı yalnız düğme kapalıyken nedenini söyler ("Bir iş seç", "zaten ekranda"); seçili iş satırda işaretlidir (Arayüz bakışı 4240-D3). */}
-      <span className="tc-ay1-ia-alt-yazi" id={nedenKimligi} role="status" data-neden={!secilen || secilen.i === ekranda || undefined}>
+      <span className="tc-ay1-ia-alt-yazi" id={nedenKimligi} role="status" data-neden={!secilen || secilen.i === ekranda || !!baslatma?.engel || undefined}>
         {secilen ? (
           <>
             <Simge ad="check" boyut="k" />
-            <span className="tc-ay1-ia-alt-uzun">Seçili: <b className="tc-ay1-mono">{secilen.is.no}</b>{secilen.is.op ? ` · ${secilen.is.op}` : ''}{secilen.i === ekranda ? ' · zaten ekranda' : ''}</span>
-            {secilen.i === ekranda ? <span className="tc-ay1-ia-alt-kisa">Zaten ekranda</span> : null}
+            <span className="tc-ay1-ia-alt-uzun">Seçili: <b className="tc-ay1-mono">{secilen.is.no}</b>{secilen.is.op ? ` · ${secilen.is.op}` : ''}{secilen.i === ekranda ? ' · zaten ekranda' : ''}{baslatma?.engel ? ` · ${baslatma.engel}` : ''}</span>
+            {secilen.i === ekranda ? <span className="tc-ay1-ia-alt-kisa">Zaten ekranda</span> : baslatma?.engel ? <span className="tc-ay1-ia-alt-kisa">{baslatma.engel}</span> : null}
           </>
         ) : <span>Bir iş seç</span>}
       </span>
-      <Dugme tur="birincil" simge="next" aria-describedby={nedenKimligi} disabled={!gecilir} onClick={() => { if (secilen && gecilir) { kapat(); gec(secilen.i); } }}>Bu işe geç</Dugme>
+      <Dugme tur={baslatma ? 'ikincil' : 'birincil'} simge="next" aria-describedby={nedenKimligi} disabled={!gecilir} onClick={() => { if (secilen && gecilir) { kapat(); gec(secilen.i); } }}>Bu işe geç</Dugme>
+      {baslatma && secilen ? <Dugme tur="birincil" simge="play" aria-describedby={nedenKimligi} disabled={baslatma.engel !== null} onClick={() => { kapat(); eylemler?.baslat(secilen.i); }}>Başlat</Dugme> : null}
     </>
   );
 
@@ -186,7 +190,7 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
         ) : null}
         {sekme !== 'isler' ? null : suzgec === 'benim' ? <BenimIslerim liste={benim.liste} ortam={benim.ortam} gec={(s) => { kapat(); benim.gec(s); }} /> : (
           <>
-            {onizleme ? null : <p className="tc-ay1-ia-ipucu"><Simge ad="eye" boyut="k" />Satıra dokun, seç; ekrandaki iş yalnız “Bu işe geç” ile değişir.</p>}
+            {onizleme ? null : <p className="tc-ay1-ia-ipucu"><Simge ad="eye" boyut="k" />Satıra dokun, seç; ekrandaki iş yalnız {eylemler ? '“Bu işe geç” ya da “Başlat”' : '“Bu işe geç”'} ile değişir.</p>}
             {gruplu ? <MakineSuzgeci gorunum={makineler!} gizli={gruplu.gizli} bos={!gruplu.gruplar.some((g) => g.anahtar !== BITEN_GRUBU)} /> : null}
             <Tablo<Satir>
               etiket={`${istasyon} işleri`}

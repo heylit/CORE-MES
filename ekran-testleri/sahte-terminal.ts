@@ -21,19 +21,24 @@ export interface SahteHal {
   // Çalışan işte bir dakikadır 4 parça sayılmıştır; başlamamış işte kayıt yoktur.
   durum?: 'queued' | 'running'; iyi?: number;
   gelen?: boolean; cikan?: object[]; eksik?: boolean; maddeler?: object[]; stokBozuk?: boolean;
+  // Aynı istasyonun ek işleri: paketin farkı ve işin hâli.
+  digerleri?: readonly { ek: { no: string } & Record<string, unknown>; durum?: 'queued' | 'running' | 'paused' }[];
 }
 export async function sahteTerminal(page: Page, ek: object = {}, hal: SahteHal = {}): Promise<SahteKayit> {
-  const { durum = 'running', iyi = 4, eksik = true, maddeler = [], stokBozuk = false } = hal;
+  const { durum = 'running', iyi = 4, eksik = true, maddeler = [], stokBozuk = false, digerleri = [] } = hal;
   const id = `ekran-malzeme-${test.info().testId}-${String(Date.now())}`;
+  const isler = [{ govde: { ...paket, id, ...ek }, durum: durum as string, iyi }, ...digerleri.map((d, i) => ({
+    govde: { ...paket, id: `${id}-${String(i)}`, seq: i + 2, tmi: { emirId: EMIR + i + 1, isEmriId: 99801 + i, opNo: 10 }, ...d.ek }, durum: d.durum ?? 'queued', iyi: d.durum ? 3 : 0,
+  }))];
   const kayit: SahteKayit = { yazilan: [], okunan: [], olaylar: [] };
   let gelenler = hal.gelen === false ? [] : [gelen], cikan: object[] = hal.cikan ?? [parca];
   const tam = { istasyonda: '30.000' };
   const malzemeler = eksik ? [girdi(901, 'ORN çubuk Ø50', hal.gelen === false ? {} : { yolda: '22.000' }), girdi(902, 'ORN pim'), girdi(903, 'ORN conta')] : [girdi(901, 'ORN çubuk Ø50', tam)];
   const istek = { id: 7, no: 'MI-000007', durum: 'acik', yoldaTeslim: null };
   await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
-  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: id, surum: 1, govde: { ...paket, id, ...ek } }] } }));
-  await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { belgeler: durum === 'queued' ? [] : [{ kimlik: id, surum: 1,
-    govde: { id, no: paket.no, state: durum, good: iyi, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }) : r.fulfill({ json: { surum: 2 } })));
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: isler.map(({ govde }) => ({ kimlik: govde.id, surum: 1, govde })) } }));
+  await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { belgeler: isler.filter((x) => x.durum !== 'queued').map((x) => ({ kimlik: x.govde.id, surum: 1,
+    govde: { id: x.govde.id, no: x.govde.no, state: x.durum, good: x.iyi, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } })) } }) : r.fulfill({ json: { surum: 2 } })));
   await page.route('**/api/arkon/belgeler/results/*/yaz', (r) => r.fulfill({ json: { sonuc: 'yazildi', surum: Date.now() } }));
   await page.route('**/api/arkon/kayitlar/*/ekle', (r) => {
     if (r.request().url().includes('/events/')) kayit.olaylar.push(...(r.request().postDataJSON() as { satirlar: SahteKayit['olaylar'] }).satirlar);
@@ -45,6 +50,7 @@ export async function sahteTerminal(page: Page, ek: object = {}, hal: SahteHal =
   await page.route(`**/api/adimli-emirler/${String(EMIR)}/hazirlik`, (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
   await page.route(`**/api/adimli-emirler/${String(EMIR)}/is-emirleri/*/giren-siniri`, (r) => r.fulfill({ json: { giren: null, sayilan: 0, kesin: false } }));
   await page.route(`**/api/uretim-emirleri/${String(EMIR)}`, (r) => r.fulfill({ json: { adimlar: maddeler } }));
+  for (const n of digerleri.keys()) await page.route(new RegExp(`/api/(adimli-emirler|uretim-emirleri)/${String(EMIR + n + 1)}(/hazirlik)?$`), (r) => r.fulfill({ json: { adimlar: [], maddeler: [], muafiyetler: [], isEmirleri: [] } }));
   await page.route(/\/api\/stok\/(teslim-kutusu|teslimler)/, (r) => {
     const yol = new URL(r.request().url()).pathname.replace('/api/stok/', '');
     if (r.request().method() === 'GET') {
