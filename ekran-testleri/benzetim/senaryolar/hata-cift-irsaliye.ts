@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ATOLYE_ROLLERI, DEPO, MUDUR, hataKos } from '../hata/atolye.ts';
 import type { Atolye } from '../hata/atolye.ts';
-import { acikSatirBul, kararKur, kayitGovdesi, onayEkle, siparisEkle, siparisSatirIdsi, talepBul, talepOku, teklifKur } from './tedarik.ts';
+import { acikSatirBul, kararKur, kayitGovdesi, onayEkle, siparisKomutu, siparisSatirIdsi, talepBul, talepOku, teklifKur } from './tedarik.ts';
 import { alan, liste, sayi } from './uretim.ts';
 import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { senaryo } from '../senaryo.ts';
@@ -25,7 +25,7 @@ async function siparisVer(a: Atolye, malzemeNo: number, miktar: string): Promise
   const t1 = talepOku(await a.tamam(SATIN_ALMA, 'teklif gir', 'POST', kaydet, kayitGovdesi(talep, { durum: 'degerlendirme', teklifler: [teklif] })));
   const t2 = talepOku(await a.tamam(SATIN_ALMA, 'karar ver', 'POST', kaydet, kayitGovdesi(t1, { durum: 'onayda', karar: kararKur(String(teklif['id']), sayi(acilis, 'kullanici', 'id'), a.bugun) })));
   const t3 = talepOku(await a.tamam(MUDUR, 'kararı onayla', 'POST', kaydet, onayEkle(t2, 'onay', '')));
-  return siparisSatirIdsi(talepOku(await a.tamam(SATIN_ALMA, 'sipariş ver', 'POST', kaydet, siparisEkle(t3, a.kod('siparis'), a.bugun))));
+  return siparisSatirIdsi(talepOku(await a.tamam(SATIN_ALMA, 'sipariş ver', 'POST', `/api/satin-alma-talepleri/${id}/siparis-ver`, siparisKomutu(t3, a.kod('siparis'), a.bugun))));
 }
 
 // Y2 (4820 a): depocu aynı irsaliyeyi iki kez girer, sonra aynı kalemi tek belgede iki satır yazar. Kabul siparişi aşınca ve aynı kalem
