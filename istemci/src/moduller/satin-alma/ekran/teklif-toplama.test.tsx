@@ -584,6 +584,33 @@ describe('TeklifToplama teklif girişi (4442)', () => {
     expect(satiri('Birim fiyat')[0]!.textContent).toContain('10,00');
   });
 
+  it('5259: masrafın iki kutusu ayrı girilir; para birimi değişince kutuların yanındaki de değişir', () => {
+    kur(iki());
+    ciz();
+    ac();
+    yazKutu('ORN-K1: ORN Bir birim fiyat', '10');
+    digerAc();
+    const etiket = (ad: string) => kutu(ad).closest('.sa-tt-giris-alan')!.querySelector('small')!.textContent;
+    expect([etiket('ORN Bir: Tedarikçiye ödenen masraf'), etiket('ORN Bir: Başkasına ödenen masraf')]).toEqual(['tedarikçiye masraf, TRY', 'başkasına masraf, TRY']);
+    yazKutu('ORN Bir: Tedarikçiye ödenen masraf', '50');
+    yazKutu('ORN Bir: Başkasına ödenen masraf', '120');
+    fireEvent.change(screen.getByRole('combobox', { name: 'ORN Bir: Para birimi' }), { target: { value: 'EUR' } });
+    expect(etiket('ORN Bir: Başkasına ödenen masraf')).toBe('başkasına masraf, EUR');
+    fireEvent.change(screen.getByRole('combobox', { name: 'ORN Bir: Para birimi' }), { target: { value: 'TRY' } });
+    kaydet();
+    expect(S.requests.t1!.quotes).toMatchObject([{ otherCost: 50, thirdPartyCost: 120 }]);
+  });
+
+  it('5259: eski teklifin girişinde başkasına ödenen kutu boştur; dokunulmayınca kayıt değişmez', () => {
+    kur(iki({ status: 'eval', quotes: [{ ...teklif('q1', 'f1', { k1: 10 }), otherCost: 170 }] }));
+    ciz();
+    ac();
+    digerAc();
+    expect([kutu('ORN Bir: Tedarikçiye ödenen masraf').value, kutu('ORN Bir: Başkasına ödenen masraf').value, kutu('ORN Bir: Başkasına ödenen masraf').placeholder]).toEqual(['170', '', '']);
+    kaydet();
+    expect(yaz).not.toHaveBeenCalled();
+  });
+
   it('T5: dokunulmadan kaydet "Değişiklik yok", yazım yok ve kip kapanır', () => {
     kur(iki({ status: 'eval', quotes: [teklif('q1', 'f1', { k1: 10 })] }));
     ciz();

@@ -5,7 +5,7 @@ import type { PurchaseRequest } from "./tipler.ts";
 import { S, settings } from "./store.ts";
 import type { awardTotals } from "./calc.ts";
 import { awardOrders, orderDue, payText, siparisEtiketi, siparisKalemFiyati, siparisKalemTutari, supName, type OrderInfo } from "./calc.ts";
-import { siparisSatirTutari } from "#paylasilan/satin-alma-belgeleri.ts";
+import { belgeMasrafi, siparisSatirTutari } from "#paylasilan/satin-alma-belgeleri.ts";
 import { odemeAyrintisi } from "./karar-ayrintisi.ts";
 import { teklifMetniSatirlari } from "./kalem-bagi.ts";
 import { talepRehberi } from "./onayli-ekran.ts";
@@ -24,7 +24,7 @@ export function odemeHucreleri(r: PurchaseRequest, o: OrderInfo | undefined, tt:
   const faiz = d.aylikFaiz === null ? "" : `aylık faiz %${nfx.format(d.aylikFaiz)}`;
   return { tutar: money(tl, "TRY", 0), odeme: [d.yontem, kur, avans, kalan, faiz].filter(Boolean).map(esc).join("<br>") };
 }
-/** Siparişin kalem, iskonto ve nakliye satırları ile KDV hariç toplamı; sipariş metni ve grup metni ortak kullanır. */
+/** Siparişin kalem, iskonto, nakliye ve masraf satırları ile KDV hariç toplamı; sipariş metni ve grup metni ortak kullanır. */
 function siparisKalemSatirlari(r: PurchaseRequest, o: OrderInfo, rev: number, degisen: ReadonlySet<string>): { satirlar: string[]; toplam: number } {
   const L: string[] = [];
   const disc = (parseNum(o.q.discountPct) || 0) / 100;
@@ -43,7 +43,9 @@ function siparisKalemSatirlari(r: PurchaseRequest, o: OrderInfo, rev: number, de
   // İskonto, yazılan satırlarla Sipariş Emri'nin ara toplamı arasındaki farktır; metin ile belge aynı toplamı söyler.
   if (disc) L.push(`İskonto %${numIn(disc * 100)}: −${money(brut - mal, o.q.currency)}`);
   if (ship) L.push(`Nakliye: ${money(ship, o.q.currency)}`);
-  return { satirlar: L, toplam: mal + ship };
+  const masraf = belgeMasrafi(parseNum(o.q.otherCost), o.q.thirdPartyCost) ?? 0;
+  if (masraf) L.push(`Diğer masraf: ${money(masraf, o.q.currency)}`);
+  return { satirlar: L, toplam: mal + ship + masraf };
 }
 const odemeTeslimSatirlari = (o: OrderInfo): string[] => [`Ödeme: ${payText(o.q)}`, ...(o.q.deliveryTerm ? [`Teslim şekli: ${o.q.deliveryTerm}`] : [])];
 

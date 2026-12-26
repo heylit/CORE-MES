@@ -194,7 +194,11 @@ export interface Quote {
   altResults?: Record<string, AlternatifSonucu>;
   discountPct: number;
   shipping: number;
+  /** Tedarikçiye ödenen masraf. */
   otherCost: number;
+  /** Başkasına (ör. gümrükçü) ödenen masraf: maliyete ve bütçeye girer, tedarikçinin siparişine girmez. Boşsa eski kayıttır: masrafın
+   *  kime ödendiği bilinmez, tutarı `otherCost`tadır. */
+  thirdPartyCost?: number | null;
   deliveryTerm: string;
   deliveryIncluded: boolean;
   leadDays: number | null;

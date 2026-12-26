@@ -55,7 +55,7 @@ import "../../../ortak/arayuz/simge.css";
 import "../ekran/belge.css";
 import { belgeEpostasiAc, belgePenceresiAc } from "./belge-epostasi-kopru.ts";
 import { kayitsizsaDurdur } from "./kayitsiz-firma-kopru.ts";
-import { basamakHatasi, basamakTemiz, fiyatYapistir, kayitHatasi, sutunTeklifi, tekliftenSutun, topluBos, topluKayit, type TopluSutun } from "./toplu-teklif.ts";
+import { BOS_KALAN_ALANLAR, basamakHatasi, basamakTemiz, baskasininMasrafi, fiyatYapistir, kayitHatasi, sutunTeklifi, tekliftenSutun, topluBos, topluKayit, type TopluSutun } from "./toplu-teklif.ts";
 import { siparisDuzenleAc } from "./siparis-penceresi.ts";
 import { teklifFirmasi } from "./teklif-listesi.ts";
 import { teklifKilidi } from "./teklif-kilidi.ts";
@@ -185,7 +185,7 @@ const tedarikciAdi = (id: string): string => S.suppliers[id]?.name ?? FIRMA_KART
 let draftQ!: Quote;
 export function quoteModal(r: PurchaseRequest, q?: Quote | null, presetSup?: string): void {
   const set = settings();
-  draftQ = q ? clone(q) : { id: uid(), supplierId: presetSup || "", supplierName: "", date: todayStr(), validUntil: addDays(todayStr(), set.validityDays), currency: "TRY", fxRate: null, prices: {}, discountPct: 0, shipping: 0, otherCost: 0, deliveryTerm: DELIVERY[0] ?? "", deliveryIncluded: true, leadDays: null, payDays: 0, advancePct: 0, warrantyMonths: null, compliant: true, note: "" };
+  draftQ = q ? clone(q) : { id: uid(), supplierId: presetSup || "", supplierName: "", date: todayStr(), validUntil: addDays(todayStr(), set.validityDays), currency: "TRY", fxRate: null, prices: {}, discountPct: 0, shipping: 0, otherCost: 0, thirdPartyCost: 0, deliveryTerm: DELIVERY[0] ?? "", deliveryIncluded: true, leadDays: null, payDays: 0, advancePct: 0, warrantyMonths: null, compliant: true, note: "" };
   const sups = Object.values(S.suppliers).sort((a, b) => a.name.localeCompare(b.name, "tr"));
   const used = new Set((r.quotes || []).filter(x => x.id !== draftQ.id).map(x => x.supplierId));
   openModal(`<div class="mh"><h2>${q ? "Teklifi düzenle" : "Tek teklif formu"}</h2><span class="spacer"></span><span class="muted small">${esc(r.no)}, ${esc(r.title)}</span></div>
@@ -215,10 +215,13 @@ export function quoteModal(r: PurchaseRequest, q?: Quote | null, presetSup?: str
         <div class="grid g2"><label class="f"><span>Garanti (ay)</span><input type="number" min="0" id="q-war" value="${parseNum(draftQ.warrantyMonths) ?? ""}"></label><label class="f"><span>Teslim şekli</span><select id="q-dterm">${teslimSekliSecenekleri(draftQ.deliveryTerm || "")}</select></label></div>
       </fieldset>
     </div>
-    <div class="grid g3">
+    <div class="grid g2">
       <label class="chk" data-sa-y="29"><input type="checkbox" id="q-incl" ${draftQ.deliveryIncluded ? "checked" : ""}> Nakliye fiyata dahil</label>
-      <label class="f"><span>Nakliye bedeli <small>(teklif para biriminde)</small></span><input type="text" inputmode="decimal" id="q-ship" value="${numIn(parseNum(draftQ.shipping))}"></label>
-      <label class="f"><span>Diğer masraflar <small>(gümrük, montaj, ambalaj)</small></span><input type="text" inputmode="decimal" id="q-other" value="${numIn(parseNum(draftQ.otherCost))}"></label>
+      <label class="f"><span>Nakliye bedeli <small>(<span data-q-para></span>)</small></span><input type="text" inputmode="decimal" id="q-ship" value="${numIn(parseNum(draftQ.shipping))}"></label>
+    </div>
+    <div class="grid g2">
+      <label class="f"><span>Tedarikçiye ödenen masraf <small>(<span data-q-para></span>; montaj, ambalaj; Sipariş Emri'nde yazar)</small></span><input type="text" inputmode="decimal" id="q-other" value="${numIn(parseNum(draftQ.otherCost))}"></label>
+      <label class="f"><span>Başkasına ödenen masraf <small>(<span data-q-para></span>; gümrük; yalnız maliyete ve bütçeye girer)</small></span><input type="text" inputmode="decimal" id="q-third" value="${numIn(parseNum(draftQ.thirdPartyCost))}"></label>
     </div>
     <div class="grid g3">
       <label class="chk" data-sa-y="29"><input type="checkbox" id="q-comp" ${draftQ.compliant !== false ? "checked" : ""}> Teknik şartlara uygun</label>
@@ -254,7 +257,7 @@ async function teklifEkleriniGoster(talepId: string, teklifId: string): Promise<
   kutu.innerHTML = `<span class="small muted">Teklif PDF'i</span>${l.map(e => `<a href="/api/satin-alma-talepleri/${encodeURIComponent(talepId)}/teklifler/${encodeURIComponent(teklifId)}/ekler/${encodeURIComponent(e.ozet)}/dosya" download="${esc(e.ad)}">${PDF_SIMGESI}${esc(e.ad)} <span class="muted small">${esc(fmtDate(e.zaman.slice(0, 10)))}</span></a>`).join("")}`;
   kutu.hidden = false;
 }
-const EKSI_OLAMAZ = ["q-fx", "q-disc", "q-pay", "q-adv", "q-lead", "q-war", "q-ship", "q-other"];
+const EKSI_OLAMAZ = ["q-fx", "q-disc", "q-pay", "q-adv", "q-lead", "q-war", "q-ship", "q-other", "q-third"];
 // TMI A5: sunucu eksi değeri 400 ile reddeder ve ekran sunucudaki hâle döner (tasiyici `hata`), girilen her şey kaybolurdu;
 // değer kaydetmeden önce yakalanır, girilenler yerinde kalır, hatalı alan işaretlenir.
 function eksiAlanVar(alanlar: readonly (HTMLInputElement | null | undefined)[]): boolean {
@@ -318,6 +321,8 @@ function readQuoteForm(): void {
   draftQ.leadDays = parseNum(g("q-lead").value); draftQ.deliveryTerm = g("q-dterm").value.trim();
   draftQ.warrantyMonths = parseNum(g("q-war").value);
   draftQ.deliveryIncluded = g("q-incl").checked; draftQ.shipping = parseNum(g("q-ship").value) || 0; draftQ.otherCost = parseNum(g("q-other").value) || 0;
+  draftQ.thirdPartyCost = baskasininMasrafi(S.requests[V.id ?? ""]?.quotes.find((x) => x.id === draftQ.id), draftQ.otherCost, parseNum(g("q-third").value));
+  $$("#qform [data-q-para]").forEach((e) => { e.textContent = draftQ.currency; });
   draftQ.compliant = g("q-comp").checked; draftQ.note = g("q-note").value.trim();
   alternatifleriOku(draftQ, g("qform"));
   g("q-newsup-wrap").hidden = draftQ.supplierId !== "__new";
@@ -749,7 +754,7 @@ const BULK_FIELDS: [keyof BulkCol, string, BulkKind][] = [
   ["currency", "Para birimi", "cur"], ["fxRate", "Teklif günü kuru", "num"], ["discountPct", "İskonto %", "num"],
   ["payDays", "Vade (gün)", "int"], ["advancePct", "Avans %", "num"], ["leadDays", "Termin (gün)", "int"],
   ["warrantyMonths", "Garanti (ay)", "int"], ["deliveryTerm", "Teslim şekli", "text"], ["deliveryIncluded", "Nakliye fiyata dahil", "bool"],
-  ["shipping", "Nakliye bedeli", "num"], ["otherCost", "Diğer masraflar", "num"], ["date", "Teklif tarihi", "date"],
+  ["shipping", "Nakliye bedeli", "num"], ["otherCost", "Tedarikçiye ödenen masraf", "num"], ["thirdPartyCost", "Başkasına ödenen masraf", "num"], ["date", "Teklif tarihi", "date"],
   ["validUntil", "Geçerlilik", "date"], ["compliant", "Teknik şartlara uygun", "bool"], ["note", "Not", "text"]
 ];
 const bulkBlank = (supplierId?: string): BulkCol => topluBos(settings(), supplierId);
@@ -841,7 +846,7 @@ function bulkRead(): void {
     const cc = c as unknown as Record<string, unknown>;
     if (f === "supplierId" || f === "newName") cc[f] = i.value;
     else if (kind === "bool") cc[f] = i.checked;
-    else if (kind === "num" || kind === "int") { const v = parseNum(i.value); cc[f] = v === null ? (f === "leadDays" || f === "warrantyMonths" || f === "fxRate" ? null : 0) : (kind === "int" ? Math.round(v) : v); }
+    else if (kind === "num" || kind === "int") { const v = parseNum(i.value); cc[f] = v === null ? (BOS_KALAN_ALANLAR.includes(f) ? null : 0) : (kind === "int" ? Math.round(v) : v); }
     else cc[f] = i.value;
   });
   $$("#bulk [data-bi]").forEach(i => { const c = BULK!.cols[+i.dataset.col!]; if (!c) return; const k = i.dataset.bi!; const v = parseNum(i.value); if (v === null) delete c.prices[k]; else c.prices[k] = v; });
@@ -1010,7 +1015,8 @@ function calcModal(r: PurchaseRequest, qid: string | undefined): void {
       ${line("Ara toplam", money(c.sub, cur), "", "tot")}
       ${c.disc ? line("İskonto", "− " + money(c.sub * c.disc, cur), `%${nfx.format(c.disc * 100)}`) : ""}
       ${c.ship ? line("Nakliye", "+ " + money(c.ship, cur), "fiyata dahil değil") : ""}
-      ${c.other ? line("Diğer masraflar", "+ " + money(c.other, cur), "") : ""}
+      ${c.other - c.third ? line(isNum(q.thirdPartyCost) ? "Tedarikçiye ödenen masraf" : "Diğer masraflar", "+ " + money(c.other - c.third, cur), "") : ""}
+      ${c.third ? line("Başkasına ödenen masraf", "+ " + money(c.third, cur), "Sipariş Emri'nde yazmaz") : ""}
       ${line("Toplam", money(c.total, cur), "KDV hariç", "tot")}
       <tr class="sec"><td colspan="2"><b>2. TL karşılığı ve vade</b></td></tr>
       ${cur !== "TRY" ? line("Kur", nfx.format(c.rate), rateHow) : ""}

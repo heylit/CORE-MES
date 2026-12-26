@@ -15,7 +15,7 @@ const temel = (ek: Partial<SiparisEmriGirdisi> = {}): SiparisEmriGirdisi => ({
     { ad: 'ORN Malzeme 2', kod: '', ek: [], miktar: 3, birim: 'kg', net: 378, teslim: '2027-01-15' },
     { ad: 'ORN Hizmet', kod: '', ek: [], miktar: 1, birim: 'adet', net: 2500, teslim: '2027-01-20' },
   ],
-  nakliye: null, kdvOrani: 20, onaylayan: { ad: 'ORN Onaycı', zaman: Date.UTC(2026, 11, 12, 11, 30) }, ...ek,
+  nakliye: null, digerMasraf: null, kdvOrani: 20, onaylayan: { ad: 'ORN Onaycı', zaman: Date.UTC(2026, 11, 12, 11, 30) }, ...ek,
 });
 const metin = (html: string) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
 

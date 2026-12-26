@@ -229,7 +229,7 @@ export function varsayimTalebi(r: PurchaseRequest, t: Taslak): PurchaseRequest {
     if (!h.yeni) continue;
     quotes.push({
       id: h.quoteId, supplierId: h.yeni.supplierId, supplierName: h.yeni.name, date: todayStr(), validUntil: "", currency: h.yeni.currency, fxRate: null, prices: {},
-      discountPct: 0, shipping: 0, otherCost: 0, deliveryTerm: "", deliveryIncluded: true, leadDays: null, payDays: h.yeni.payDays, advancePct: 0,
+      discountPct: 0, shipping: 0, otherCost: 0, thirdPartyCost: 0, deliveryTerm: "", deliveryIncluded: true, leadDays: null, payDays: h.yeni.payDays, advancePct: 0,
       warrantyMonths: null, compliant: true, note: "", source: "siparis",
     });
   }
