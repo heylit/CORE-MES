@@ -10,7 +10,7 @@ import { testSemasiAc } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 
 const GOC_KLASORU = fileURLToPath(new URL('../../gocler/', import.meta.url));
-const GOC = '20261226040000_sevkiyat_yeni_is.sql';
+const GOC = '20261226190039_sevkiyat_yeni_is.sql';
 
 let ortam: TestVeritabani;
 let klasor = '';
