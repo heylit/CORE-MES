@@ -202,11 +202,51 @@ describe('stok: fasondan dönen parça son adımda bir kez sayılır (gerçek Po
     await denge();
   });
 
-  test('10: iki parti aynı anda sayar', async () => {
+  for (const once of [true, false]) for (const fazla of [0, 1, 3]) test(`10: fasondan ${once ? 'önce' : 'sonra'} bölünen iki parti aynı anda ${String(10 + fazla)} sayar`, async () => {
     const e = await tekFason('rota');
+    if (!once) await donmus(e, 10, 'rota');
     const kollar = await bolunmus(e, [6, 4]);
-    for (const k of kollar) { await donmus(k, k.adet, 'rota'); await ayriTezgah(k); await baslat(k); }
-    await Promise.all(kollar.map((k) => say(k, k.adet)));
+    for (const k of kollar) { if (once) await donmus(k, k.adet, 'rota'); await ayriTezgah(k); await baslat(k); }
+    await Promise.all(kollar.map((k, i) => say(k, k.adet + [fazla - (fazla >> 1), fazla >> 1][i]!)));
+    assert.deepEqual(await stokta(e), { istasyon: 10 + fazla });
+    await denge();
+  });
+
+  test('8: üst işin elindekinden sayan kolların saydığı, kolun kolundan yukarı, üst işin payından düşer', async () => {
+    const e = await tekFason('rota');
+    await donmus(e, 10, 'rota');
+    const [a, b] = await bolunmus(e, [6, 4]);
+    const [c, d] = await bolunmus(a!, [4, 2]);
+    for (const [k, adet] of [[c!, 4], [d!, 2], [b!, 5]] as const) { await ayriTezgah(k); await baslat(k); await say(k, adet); }
+    assert.deepEqual(await stokta(e), { istasyon: 11 });
+    for (const [k, adet] of [[c!, 4], [d!, 2], [b!, 5]] as const) await say(k, -adet);
+    assert.equal(await toplam(e), 10);
+    await denge();
+  });
+
+  test('8: fasondan sonra bölünen işte biri 4, öteki 7 sayar: biri yenidir', async () => {
+    const e = await tekFason('rota');
+    await donmus(e, 10, 'rota');
+    const [a, b] = await bolunmus(e, [6, 4]);
+    await sayKapat(b!, 4);
+    await baslat(a!);
+    await say(a!, 7);
+    assert.deepEqual(await stokta(e), { istasyon: 11 });
+    await say(a!, -7);
+    await say(a!, 6);
+    assert.deepEqual(await stokta(e), { istasyon: 10 });
+    await denge();
+  });
+
+  test('kol önce kendi adıyla raftakini, sonra üst işin kabuldekini alır', async () => {
+    const e = await tekFason('rota');
+    await donmus(e, 10, 'rota');
+    const [a, b] = await bolunmus(e, [6, 4]);
+    const raf = await oda();
+    await rafa(b!, raf, 2);
+    await sayKapat(b!, 4);
+    assert.deepEqual(await stokta(e), { istasyon: 4, kabul: 6 });
+    await sayKapat(a!, 6);
     assert.deepEqual(await stokta(e), { istasyon: 10 });
     await denge();
   });
