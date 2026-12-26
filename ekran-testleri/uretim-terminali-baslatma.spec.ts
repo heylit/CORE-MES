@@ -10,7 +10,7 @@ const madde = (id: number, ad: string) => ({ id, sira: id, ad, aciklama: null, a
 const kart = (id: number) => ({ id, uretimEmriId: EMIR, etiket: `ORN-UL-${String(id)}`, lotNo: 'ORN-LT', malzemeKod: 'ORN-MLZ', malzemeAd: 'ORN çubuk Ø50', adet: 10, birim: 'adet', verilen: '20', istasyondaSatirVar: true, sayilan: null, sinir: null });
 const ayar = (anahtar: string, deger: string) => ({ ayar: { anahtar: `uretim-emirleri.${anahtar}`, tur: 'secim', deger, baslik: 'B', aciklama: 'A', secenekler: [] }, guncelleyen: null, zaman: null });
 
-async function beslemeKur(page: Page): Promise<{ kayit: SahteKayit; gecisler: string[] }> {
+async function beslemeKur(page: Page, { kural = 'sor', bozuk = false }: { kural?: string; bozuk?: boolean } = {}): Promise<{ kayit: SahteKayit; gecisler: string[] }> {
   const gecisler: string[] = [];
   const kayit = await sahteTerminal(page, { mc: '', rules: { warns: [{ id: 'w1', t: 'ORN ayna basıncını 20 bara düşür', lvl: 'crit', when: 'start', n: 1, ack: true }] } }, { durum: 'queued', maddeler: [madde(1, 'ORN aparatı bağla'), madde(2, 'ORN soğutma sıvısını ölç')] });
   await page.route(/\/api\/arkon\/belgeler\/kv\/plant(\?.*)?$/, async (r) => {
@@ -19,10 +19,14 @@ async function beslemeKur(page: Page): Promise<{ kayit: SahteKayit; gecisler: st
     for (const kod of ['ORN-CNC-T8', 'ORN-CNC-T9']) j.belge.govde.v.mcs.push({ id: kod, name: `Örnek ${kod}`, st: 'ORN-TORNA-1' });
     await r.fulfill({ response: c, json: j });
   });
-  await page.route(/\/api\/uretim-emirleri\/terminal-kurallari$/, (r) => r.fulfill({ json: { ayarlar: [ayar('terminal-talimat-eksigi', 'sor'), ayar('terminal-kartsiz-baslatma', 'gec')], maddeler: [], yazabilir: false, gevsek: 0, sonYediGunGecis: 0 } }));
+  await page.route(/\/api\/uretim-emirleri\/terminal-kurallari$/, (r) => r.fulfill({ json: { ayarlar: [ayar('terminal-talimat-eksigi', kural), ayar('terminal-kartsiz-baslatma', 'gec')], maddeler: [], yazabilir: false, gevsek: 0, sonYediGunGecis: 0 } }));
   await page.route('**/api/arkon/refakat-kartlari*', (r) => r.fulfill({ json: { kartlar: [kart(1), kart(2)] } }));
   await page.route('**/api/arkon/makine-ayrimlari*', (r) => r.fulfill({ json: { planMakinesi: null, ayrimlar: [] } }));
-  for (const yol of ['terminal-gecis', 'talimat-atlama']) await page.route(`**/api/uretim-emirleri/${String(EMIR)}/${yol}`, (r) => { gecisler.push(yol); return r.fulfill({ json: { kayitId: 1 } }); });
+  for (const yol of ['terminal-gecis', 'talimat-atlama']) await page.route(`**/api/uretim-emirleri/${String(EMIR)}/${yol}`, (r) => {
+    if (bozuk) return r.fulfill({ status: 503, json: { hata: { kod: 'HATA', mesaj: 'ORN sunucuya ulaşılamadı.' } } });
+    gecisler.push(yol);
+    return r.fulfill({ json: { kayitId: 1 } });
+  });
   return { kayit, gecisler };
 }
 async function sayfayiAc(page: Page, git: (yol: string) => Promise<void>) {
@@ -56,6 +60,26 @@ test('dört soru tek sayfada cevaplanır; tek başlatma ve kayıtlar Başlat\'ta
   expect(kayit.olaylar).toMatchObject([{ state: 'running', mc: 'ORN-CNC-T9', refakatPartisiId: 2 }]);
   expect(gecisler).toEqual(['terminal-gecis', 'talimat-atlama']);
   await expect(p).toHaveCount(0);
+});
+
+test('alttaki tuş ilk eksiğe götürür; gerekçe yazılamazsa hata tuşun üstünde görünür', async ({ page, ac }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'ölçü testte verilir');
+  await page.setViewportSize({ width: 360, height: 640 });
+  const { kayit } = await beslemeKur(page, { bozuk: true });
+  const p = await sayfayiAc(page, ac);
+  const alt = p.locator('.tc-pencere-alt .tc-dugme').last();
+  await p.getByRole('radio', { name: /ORN-CNC-T9/ }).click();
+  await p.getByLabel(/Eksik maddeyle/).fill('ORN aparat serviste');
+  await p.getByRole('button', { name: 'Okudum, anladım' }).click();
+  await p.locator('.tc-pencere-govde').evaluate((e) => { e.scrollTop = 0; });
+  await expect(alt).toHaveText('Malzemeyi seç');
+  await alt.click();
+  await expect(p.getByRole('region', { name: 'Malzeme' }).getByRole('heading')).toBeInViewport();
+  await p.getByRole('button', { name: /ORN-UL-2/ }).click();
+  await alt.click();
+  await expect(p.getByRole('alert').filter({ hasText: 'İş başlamadı' })).toBeInViewport({ ratio: 1 });
+  await expect(alt).toBeInViewport({ ratio: 1 });
+  expect(kayit.olaylar).toEqual([]);
 });
 
 for (const [ad, en, boy, buyuk] of [['360x640', 360, 640, false], ['360 %130', 360, 780, true], ['768', 768, 1024, false], ['1280x720', 1280, 720, false]] as const) test(`${ad}: Başlat ve ilk eksik kaydırmadan görünür, taşma yok, tuşlar dokunma ölçüsünde`, async ({ page, ac }, bilgi) => {

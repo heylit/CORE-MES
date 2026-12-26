@@ -206,7 +206,7 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     const p = await screen.findByRole('dialog', { name: 'Başlamadan önce' }, { timeout: 10000 });
-    expect((within(p).getByRole('button', { name: 'Zorunlu maddeleri işaretle' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(p).getByRole('button', { name: 'Zorunlu maddeleri işaretle' })).toBeTruthy();
     expect(within(p).getByText(/işaretlenmeden iş başlamaz/)).toBeTruthy();
     expect(within(p).getByRole('button', { name: 'Talimatlara dön' })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 500));
@@ -223,7 +223,7 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
     const p = await screen.findByRole('dialog', { name: 'Başlamadan önce' }, { timeout: 10000 });
     fireEvent.change(within(p).getByLabelText(/^Malzeme kartı$/), { target: { value: 'RP:5' } });
     fireEvent.click(within(p).getByRole('button', { name: 'Kartı seç' }));
-    expect((await within(p).findByRole('button', { name: 'Gerekçe yaz' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(await within(p).findByRole('button', { name: 'Gerekçe yaz' })).toBeTruthy();
     fireEvent.change(within(p).getByLabelText(/^Eksik maddeyle/), { target: { value: 'ORN aparat başka tezgahta' } });
     await waitFor(() => { expect(within(p).getByRole('button', { name: 'İşi başlat' }).matches(':disabled, [data-kilitli]')).toBe(false); });
     expect(gecisler).toEqual([]);
