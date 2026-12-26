@@ -296,9 +296,11 @@ export async function uretimHazirligi(db: Db, k: Kullanici, g: UretimHazirligiGo
   const ist = await istasyonGetir(db, istasyonId);
   if (!ist || !ist.aktif) throw dogrulama('İstasyon bulunamadı ya da pasif.', 'istasyonId');
   kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
+  await emriStoktanOnceKilitle(db, Number(g.uretimEmriId));
   const emir = await uretimEmriOzeti(db, Number(g.uretimEmriId));
   if (!emir) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
-  if (emir.siradakiIsEmriId === null) return { hazir: true, eksikler: [] };
+  // Kapanan emre istek açılmaz (5245); başlatmayı emrin durumu reddeder.
+  if (emir.durum === 'bitti' || emir.durum === 'iptal' || emir.siradakiIsEmriId === null) return { hazir: true, eksikler: [] };
   // Sıradaki adım bu istasyonun değilse (önceki adım bitmedi) o adımın girdisi burada aranmaz, buraya istek açılmaz;
   // başlatmayı sıra kuralı reddeder ve operatör tek ileti görür (622).
   if ((await isEmriOzeti(db, emir.siradakiIsEmriId))?.istasyonId !== istasyonId) return { hazir: true, eksikler: [] };
@@ -799,6 +801,7 @@ function beklenenMiktardaMi(beklenen: string | undefined, yazilacak: bigint): vo
 // İşin malzemesini iste (kart #1418): depodan eksik miktarla istek; emrin rotasındaki başka istasyondan teslim kaydıyla alma.
 export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGovdesi): Promise<IsMalzemeleriCevabi> {
   const istasyonId = Number(g.istasyonId), uretimEmriId = Number(g.uretimEmriId), malzemeId = Number(g.malzemeId);
+  await emriStoktanOnceKilitle(db, uretimEmriId);
   const liste = await komuttaIsMalzemeleri(db, k, istasyonId);
   const is = liste.isler.find((x) => x.uretimEmriId === uretimEmriId && x.opNo === g.opNo);
   const m = is?.malzemeler.find((x) => x.malzemeId === malzemeId);
