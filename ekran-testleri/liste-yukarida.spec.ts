@@ -10,6 +10,7 @@ const genisMi = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 // Üst çubuğun altından ilk satıra kadar en çok kaç piksel. Eski düzende 324 ile 580 arasındaydı.
 const SAYFALAR = [
   { yol: '/arkon/uretim', enCok: 300 },
+  { yol: '/stok/isler', enCok: 345 },
   { yol: '/stok/depo', enCok: 345 },
   { yol: '/stok/malzemeler', enCok: 375 },
   { yol: '/kalite-merkezi', enCok: 345 },
