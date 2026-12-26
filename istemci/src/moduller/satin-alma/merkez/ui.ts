@@ -58,6 +58,7 @@ import { kayitsizsaDurdur } from "./kayitsiz-firma-kopru.ts";
 import { basamakHatasi, basamakTemiz, fiyatYapistir, kayitHatasi, sutunTeklifi, tekliftenSutun, topluBos, topluKayit, type TopluSutun } from "./toplu-teklif.ts";
 import { siparisDuzenleAc } from "./siparis-penceresi.ts";
 import { teklifFirmasi } from "./teklif-listesi.ts";
+import { teklifKilidi } from "./teklif-kilidi.ts";
 import { icerikBasinaKaydir } from "../../../ortak/arayuz/icerik-basi.ts";
 /* ================= modal altyapısı ================= */
 // Pencere ortak pencerenin (ortak/arayuz/Pencere.tsx) yapısını ve sınıflarını kullanır: perde, başlık satırı ve kapat düğmesi,
@@ -1264,6 +1265,9 @@ const ACTIONS: Record<string, Action> = {
   },
   "save-quote": (_el, r) => {
     if (!r) return; readQuoteForm(); const n = clone(r);
+    // Form açıkken karar onaylandıysa ya da talep iptal edildiyse yazılanlar formda kalır.
+    const kilit = teklifKilidi(r, draftQ.id);
+    if (kilit) { toast(kilit); return; }
     const altHata = altOnDenetim();
     if (altHata) { toast(altHata); return; }
     if (terminOnceVar([$<HTMLInputElement>("#q-lead-date")])) return;
