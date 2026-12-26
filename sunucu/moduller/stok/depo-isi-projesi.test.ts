@@ -228,6 +228,20 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
     assert.deepEqual([9050, 9051].map((i) => c.satirlar.find((x) => x.anahtar === `rafa:${i}`)?.birim), ['adet', null]);
   });
 
+  test('5249: sayım farkı satırı kartın birimini ve kodunu yazar; kartta birim yoksa null', async () => {
+    const s = o().sahip;
+    const konum = (await s.tek<{ id: number }>('SELECT id FROM stok_konum ORDER BY id LIMIT 1'))!.id;
+    const fark = async (malzeme: number): Promise<[string, string]> => {
+      const f = await s.tek<{ id: number }>('INSERT INTO stok_sayim_farki (konum_id, malzeme_id, sistem_miktar, sayilan_miktar, sayan_kisi_id) VALUES ($1, $2, 51, 48.5, $3) RETURNING id::int AS id', [konum, malzeme, kisi]);
+      return [`sayim-farki:${f!.id}`, (await s.tek<{ kod: string }>('SELECT stok_kodu AS kod FROM malzeme_katalog_karti WHERE no = $1', [malzeme]))!.kod];
+    };
+    const [[dolu, doluKod], [bos, bosKod]] = [await fark(await kart('hammadde', { birim: 'kg' })), await fark(await kart('hammadde'))];
+    const isler = (await al('depo', '/api/stok/isler', islerCevabi)).satirlar;
+    const oku = (a: string) => { const r = isler.find((y) => y.anahtar === a); return [r?.miktar, r?.birim, r?.malzemeKod, r?.aciklama]; };
+    assert.deepEqual(oku(dolu), ['-2.5', 'kg', doluKod, 'Sistem 51, sayılan 48,5; Deneme Yönetici saydı.']);
+    assert.deepEqual(oku(bos), ['-2.5', null, bosKod, 'Sistem 51, sayılan 48,5; Deneme Yönetici saydı.']);
+  });
+
   test('yetki: depo işleri ucu stok okuması olmayan role 403 verir, proje sızmaz', async () => {
     await siparisSatiri({ kalem: 'Deneme gizli', tedarikci: 'Deneme Celik', talepProjesi: await proje('ORN.4615Y', 'Gizli Deneme Projesi') });
     const c = await app.inject({ method: 'GET', url: '/api/stok/isler', headers: { cookie: cerezler.get('operator') ?? '' } });

@@ -135,6 +135,17 @@ test('4746: kısmi yoldaki istek kalanıyla yazar; kalan yoldaki ve alınandan �
   assert.deepEqual([s.durum, s.miktar, s.aciklama], ['Kısmen yolda', '70', '30 yolda, 70 kaldı. ORN not']);
 });
 
+// 5249: veritabanı miktarı üç ondalıklı metindir ("51.000"); açıklamaya olduğu gibi yazılırsa Türkçede elli bir bin okunur.
+test('5249: açıklamadaki miktar fazla sıfırsız ve virgüllü yazılır (sayım farkı, defter farkı, rafa yerleştirme, yoldaki kısım)', () => {
+  const fark = { id: 6, konumId: 11, konumKod: 'ORN-A-01', depoId: 1, malzemeId: 1, malzemeAd: 'ORN Çubuk', partiId: null, partiEtiketi: null, sistemMiktar: '51.000', sayilanMiktar: '48.500', fark: '-2.5', guncelMiktar: '51.000', sayanKisiId: 1, sayanAd: 'ORN Sayan', sayimZamani: Z } as never;
+  assert.equal(sayimFarkiIsi(fark).aciklama, 'Sistem 51, sayılan 48,5; ORN Sayan saydı.');
+  const defter = { malzemeId: 1, malzemeAd: 'ORN Çubuk', konumId: 11, konumKod: 'ORN-A-01', partiId: null, lotNo: null, statuId: null, kaliteDurumu: 'serbest', bakiye: '-1250.000', defter: '0.125' } as const;
+  assert.equal(defterIsi(defter, Z).aciklama, 'Bakiye -1250, hareket defteri 0,125.');
+  assert.equal(rafaYerlestirIsi(lot, { ...gkk, kabulMiktar: '8.000', hataliMiktar: '2.250' }, 'ORN-A-02').aciklama, 'ORN-GKK-1: 8 kabul, 2,25 hatalı.');
+  const kismi = istekIsi({ ...istek, yoldaTeslim: { id: 1, no: 'ORN-TS-1' }, yoldaKismi: yoldaKismi('1.500', { yolda: '1.125', alinan: '0.000' }) });
+  assert.equal(kismi.aciklama, '1,125 yolda, 0,375 kaldı. Hazırlanıp teslim edilecek.');
+});
+
 test('4746: emrin malzemesi yoldaysa düğme kalkar, bir kısmı yoldaysa kalanı teslim edilir', () => {
   const g = { emirId: 7, emirNo: 'ORN-UE-7', acilma: Z, opNo: 10, istasyonAd: 'ORN Torna', rezerveFisNo: null, malzemeler: [{ malzemeId: 1, ad: 'ORN çubuk', birim: 'adet', ihtiyac: 100_000n, verilen: 0n, rezerve: 0n }] };
   const oku = (yolda: bigint, kalan: bigint) => { const s = emirIsi({ ...g, istek: { id: 4, durum: 'acik', yolda, kalan } })!; return [s.durum, s.aciklama, s.eylemler.map((e) => e.anahtar)]; };

@@ -258,6 +258,15 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     await screen.findByText('ORN sac kabul');
     expect(within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual(['No', 'İş', 'Durum', 'Konu', 'Açıklama', 'İşlem']);
   });
+  it('5249: miktar fazla sıfırsız, virgüllü ve binliği ayrılmış yazılır; birimsiz işte yalnız sayı', async () => {
+    const miktarli = (n: number, miktar: string, birim: string | null) => isSatiri({ anahtar: `sayim-farki:${String(n)}`, tur: 'sayim', no: `ORN-A-0${String(n)}`, miktar, birim });
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([miktarli(1, '51.000', 'adet'), miktarli(2, '-12.500', 'kg'), miktarli(3, '1250.000', 'adet'), miktarli(4, '0.125', null)])),
+      'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    const oku = async (no: string) => (await within(tablo()).findByText(no, { selector: 'td[data-sutun="no"]' })).closest('tr')!.querySelector('td[data-sutun="miktar"]')?.textContent;
+    await screen.findByText('ORN-A-01');
+    expect([await oku('ORN-A-01'), await oku('ORN-A-02'), await oku('ORN-A-03'), await oku('ORN-A-04')]).toEqual(['51 adet', '-12,5 kg', '1.250 adet', '0,125']);
+  });
   it('4548: işlem sütununda yazılı düğme satırın birincil eylemidir, önce gelse de öteki eylem yalnız simge ve adıyla durur', async () => {
     const TERS = isSatiri({ anahtar: 'toplama:6', tur: 'transfer', no: 'TL-000006', ozet: 'ORN ters sıra', eylemler: [{ anahtar: 'incele', kayitId: 6 }, { anahtar: 'transfer-et', kayitId: 6 }] });
     sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([TERS])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
