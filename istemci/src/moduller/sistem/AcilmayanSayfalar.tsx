@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AcilmayanSayfa, AcilmayanSayfalarCevabi } from '#paylasilan/sozlesme/performans.ts';
 import { yolKapaliMi } from '#paylasilan/sayfalar.ts';
-import { Bant, DurumKutusu, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Bant, DurumKutusu, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useKapaliSayfalar } from '../../ortak/veri/kapali-sayfalar.ts';
 import { useAcilmayanSayfalar } from './hiz-sorgusu.ts';
 import { sayiMetni } from './performans.ts';
@@ -18,7 +18,7 @@ const notlar = (s: AcilmayanSayfa, kapali: readonly string[]): string =>
 const sutunlar = (kapali: readonly string[]): readonly Sutun<AcilmayanSayfa>[] => [
   { anahtar: 'ad', baslik: 'Sayfa', csv: (s) => s.ad, hucre: (s) => <span className="tc-sorun-iki"><b>{s.ad}</b><small className="mono">{s.yol}</small></span> },
   { anahtar: 'yer', baslik: 'Yeri', kartta: true, hucre: (s) => <span className="tc-sistem-yap">{s.yer}</span>, csv: (s) => s.yer },
-  { anahtar: 'not', baslik: 'Not', kartRozet: true, csv: (s) => notlar(s, kapali), hucre: (s) => (notlar(s, kapali) === '' ? null : <Rozet ton="pasif">{notlar(s, kapali)}</Rozet>) },
+  { anahtar: 'not', baslik: 'Not', kartRozet: true, csv: (s) => notlar(s, kapali), hucre: (s) => (notlar(s, kapali) === '' ? null : <span className="tc-sistem-yap">{notlar(s, kapali)}</span>) },
 ];
 
 function KayitSuresi({ kayit }: { kayit: NonNullable<AcilmayanSayfalarCevabi['kayit']> }) {
