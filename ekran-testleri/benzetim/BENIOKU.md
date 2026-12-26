@@ -16,6 +16,8 @@ düğme, yazı üstüne yazı, açık pencerenin kendi taşması.
 
 Zorlama rastgele iş dizilerini, yarıda kesilen ve aynı anda gelen komutları dener; hata veren diziyi kısaltıp koşu klasörüne yazar. Yinelemek için
 `node ekran-testleri/benzetim/zorlama/zorla.ts dizi <tohum>`. Her diziyi veritabanının kopyasında koşar; yerelde `TMIV2_ROBOT_VT_KURUCU_PAROLASI` ister.
+Sevk dizileri işi bitmiş fabrikadan başlar, sevk sürerken siparişi değiştirir; yinelemesi `dizi sevk-<tohum>`.
+Aynı veritabanı kümesinde aynı anda tek zorlama koşusu olur: kopyaların adı sabittir, ikinci koşu birincininkini siler.
 
 SmartES ve Logo senaryoları kendi taklidini açar; `TMIV2_SMARTES_ADRESI`, `TMIV2_LOGO_KOPRU_ADRESI` ve `TMIV2_LOGO_KOPRU_ANAHTARI` tanımlı
 değilse `denenmedi` yazarlar.

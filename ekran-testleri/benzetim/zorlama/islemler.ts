@@ -3,6 +3,9 @@ import { alan } from '../senaryolar/uretim.ts';
 import { PARCA_BASI } from './dunya.ts';
 import type { Yontem } from './istemci.ts';
 import type { Bakiye, Durum, Emir, Is } from './durum.ts';
+import { adetSec, eleman, kat, metin } from './secim.ts';
+import type { Secim } from './secim.ts';
+import { SEVK_ISLEMLERI } from './sevk-islemleri.ts';
 
 // Yazma uçlarından anlamlı iş dizisi kuran işlemler. Kaynağı canlıda çıkan hatalar değil yazma uçlarının listesidir: stok, üretim emri, terminal,
 // kalite ve sevkiyatta fabrikanın kaydını değiştiren uçlar burada; kalanını genel üretici (`genel-uclar.ts`) dener, adı raporda yazar.
@@ -18,9 +21,9 @@ const HURDA_NEDENI = 'H-08';
 
 // Ekran bazı gövdeleri önce okuduğu kayıttan kurar; `oku` o okumayı aynı hesapla yapar.
 export type Oku = (yol: string) => Promise<unknown>;
-export interface Istek { hesap: Hesap; yontem: Yontem; yol: string; govde?: unknown; govdeKur?: (oku: Oku) => Promise<unknown> }
-// Seçim sayıları 0'dan başlar ve o anki adaylara göre katlanır: dizi kısalınca kalan adımlar yine geçerli bir kayda düşer.
-export type Secim = readonly number[];
+export interface Istek { hesap: Hesap; yontem: Yontem; yol: string; govde?: unknown; govdeKur?: (oku: Oku) => Promise<unknown>;
+  // Sunucu yazmadan önce etkiyi sorarsa (ONAY_GEREKLI) kişinin "evet"i: aynı istek bu alanlarla yeniden gider. Yoksa kişi vazgeçmiştir.
+  onay?: (ayrinti: unknown) => Record<string, unknown> }
 export const SECIM_SAYISI = 4;
 export const SECIM_SINIRI = 1000;
 export interface Baglam { d: Durum; kimlik: (ad: string) => string; bugun: string }
@@ -35,16 +38,6 @@ export interface Islem {
   // İşlem kabul edildikten sonra bu dizide sonuç vermeyen kurallar: kural işlemin meşru sonucunu hatadan ayıramaz. Dizi yine öteki kurallarla sınanır.
   susturur?: readonly string[];
   istek(b: Baglam, s: Secim): Istek | null;
-}
-
-const kat = <T>(liste: readonly T[], n: number | undefined): T | null => (liste.length === 0 ? null : liste[(n ?? 0) % liste.length] ?? null);
-const eleman = (s: Secim, i: number): number => s[i] ?? 0;
-const metin = (n: number): string => String(n);
-
-// Adet seçimi: en sık tamamı ve yarısı, sonra sınırlar (bir, bir eksik, bir fazla).
-export function adetSec(ust: number, n: number): number {
-  const u = Math.max(1, Math.floor(ust));
-  return Math.max(1, [u, Math.ceil(u / 2), 1, u - 1, u, Math.ceil(u / 3), u + 1][n % 7] ?? u);
 }
 
 const sonraki = (e: Emir, i: Is): Is | undefined => e.isler.find((x) => x.sira > i.sira);
@@ -558,8 +551,15 @@ export const ISLEMLER: readonly Islem[] = [
   },
 ];
 
+// Yazılmış adım, onu seçen dizinin kendi listesiyle çözülür: özel listede aynı adlı işlem kayıtları süzer ve aynı seçim başka kayda düşerdi.
+export const adimIstegi = (b: Baglam, a: { islem: string; secim: Secim }, islemler: readonly Islem[]): Istek | null => {
+  const i = islemler.find((x) => x.ad === a.islem);
+  if (i === undefined) throw new Error(`Dizinin işlem listesinde yok: ${a.islem}`);
+  return i.istek(b, a.secim);
+};
+
 export const islemBul = (ad: string): Islem => {
-  const i = ISLEMLER.find((x) => x.ad === ad);
+  const i = ISLEMLER.find((x) => x.ad === ad) ?? SEVK_ISLEMLERI.find((x) => x.ad === ad);
   if (i === undefined) throw new Error(`Bilinmeyen işlem: ${ad}`);
   return i;
 };
