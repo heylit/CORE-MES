@@ -858,6 +858,7 @@ export const emirNolari = isEmri.emirNolari;
 export const isEmriOzeti = isEmri.isEmriOzeti;
 export const adimdakiAdet = isEmri.adimdakiAdet;
 export const acikKolaAyrilan = isEmri.acikKolaAyrilan;
+export const adimdakiPay = isEmri.adimdakiPay;
 export const adimdakiParcaKollari = isEmri.adimdakiParcaKollari;
 // Toplu sürüm (2431): satın alma kalem bağları gibi listeler iş emri başına sorgu atmasın.
 export const isEmriOzetleri = isEmri.isEmriOzetleri;
