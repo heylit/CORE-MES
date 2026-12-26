@@ -262,8 +262,12 @@ describe('P2 devam ve mesai', () => {
       ikAc('/ik/devam', { kullanici: IK_OKUYAN });
       puantajSun(ekim);
       await screen.findByRole('table', { name: 'Devam ve mesai kayıtları' });
+      // Kayıtlar'da aranan ad Puantaj'ı süzmez (5237).
+      fireEvent.change(screen.getByLabelText('Çalışan ara'), { target: { value: 'Mehmet' } });
       fireEvent.click(screen.getByRole('tab', { name: 'Puantaj' }));
       const tablo = await screen.findByRole('table', { name: /2026-10 puantajı/ });
+      expect((screen.getByLabelText('Çalışan ara') as HTMLInputElement).value).toBe('');
+      expect(within(tablo).getByText('Ayşe Örnek')).toBeTruthy();
       expect(within(tablo).queryAllByRole('button', { name: /, \d\d\.10\.2026/ })).toHaveLength(0);
       expect(screen.queryByText('Fazla mesai önerileri')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Toplu giriş' })).toBeNull();

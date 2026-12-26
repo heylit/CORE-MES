@@ -167,7 +167,7 @@ function EmirGrubu({ e, gonderir }: { e: Emir; gonderir: boolean }) {
 // İş emri gönderimi: üretim emri başına grup, içinde operasyon operasyon gönderim ayrıntısı. Sorunlu emirler üstte ve açık gelir.
 export function Giden() {
   const [sayfa, sayfaYaz] = useState(1);
-  const [ara, araYaz] = useAdresAramasi();
+  const [ara, araYaz] = useAdresAramasi('emir-ara');
   const oturum = useOturum();
   const gonderir = oturum.data?.islemler.includes('ayarlar.yaz') === true;
   const liste = useQuery({

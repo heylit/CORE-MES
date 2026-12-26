@@ -70,7 +70,7 @@ function ParcaModeli({ g }: { g: KalemGorunumu }) {
 }
 
 export function ParcaListesi({ stok, gorunumler, emirler, emirHatasi, tekBolum, yazabilir, gozeGit, istasyonaGit }: Ozellikler) {
-  const [arama, aramaYaz] = useAdresAramasi();
+  const [arama, aramaYaz] = useAdresAramasi('parca-ara');
   const [secili, seciliYaz] = useState<string | null>(null);
   const [yeni, yeniYaz] = useState(false);
   const [kutuphane, kutuphaneYaz] = useState(false);
