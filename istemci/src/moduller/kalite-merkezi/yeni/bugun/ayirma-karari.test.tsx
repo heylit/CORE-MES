@@ -53,6 +53,13 @@ describe('ayrılan parçanın kararı', () => {
     expect(ad({ acik: 0, kalan: [] })).toEqual([]);
   });
 
+  it('şeritteki İşler sayısı ayrılan parçayı da sayar: listedeki satır sayısıyla aynıdır', async () => {
+    const s = ac({ a: ayrinti() });
+    await satiri();
+    const n = within(screen.getByRole('table', { name: 'Kalite işleri' })).getAllByRole('row').length - 1;
+    await waitFor(() => { expect(s.serit.sayaclar).toMatchObject({ today: n }); });
+  });
+
   it('satır adedi, ölçüyü ve ayrılmayanı yazar; onay yetkisi olmayandan liste istenmez', async () => {
     ac({ a: ayrinti() });
     const s = within(await satiri());

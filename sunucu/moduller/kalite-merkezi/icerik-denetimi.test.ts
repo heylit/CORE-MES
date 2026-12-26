@@ -4,6 +4,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { KAPANAN_KALITE_FORMLARI } from '#paylasilan/kapanan-kalite-formlari.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { ILETILER } from './kurallar.ts';
 import * as servis from './servis.ts';
@@ -96,6 +97,27 @@ describe('Kalite Merkezi kayıt içeriği denetimi (gerçek PostgreSQL)', () => 
     await yaz(kaliteci, 'insp', 'insp_ue3', insp('MUA-UE3', 'ORN-ICD-UE-1', { chars: [kar('10', 'OK')], sonuc: 'Kabul' }), await surumu('insp_ue3'));
     assert.equal((await govde('insp', 'insp_ue3'))?.sonuc, 'Kabul', 'yarım kalan eski muayene bitirilir');
     await yaz(kaliteci, 'ncr', 'ncr_ue1', { no: 'NCR-UE1', emir: 'ORN-ICD-UE-1' });
+  });
+
+  test('4877 D5: bilgisi kayıttan dolan beş formdan yeni kayıt açılmaz; eskiden açılmış olan bitirilir, öteki formlar yazılır', async () => {
+    const kapali = Object.keys(KAPANAN_KALITE_FORMLARI);
+    assert.deepEqual(kapali, ['KF-10', 'KF-13', 'KF-19', 'KF-20', 'KF-21']);
+    for (const kod of kapali) {
+      for (const k of [kaliteci, yonetici]) {
+        await assert.rejects(yaz(k, 'frm', `frm_${kod}`, { kod, durum: 'Taslak' }), (h: { kod?: string; message?: string }) =>
+          h.kod === 'CAKISMA' && h.message?.startsWith(`${kod} formundan yeni kayıt açılmaz`) === true);
+      }
+      assert.equal(await govde('frm', `frm_${kod}`), null);
+    }
+    const acik = await yaz(kaliteci, 'frm', 'frm_d5_acik', { kod: 'KF-08', durum: 'Taslak' });
+    await reddedilir(yaz(kaliteci, 'frm', 'frm_d5_acik', { kod: 'KF-20', durum: 'Taslak' }, acik.surum), 'CAKISMA');
+
+    const eski = (await o().sahip.tek<{ surum: string }>(
+      "INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('frm', 'frm_d5_eski', $1, $2) RETURNING surum",
+      [JSON.stringify({ kod: 'KF-20', durum: 'Taslak' }), yonetici.id],
+    ))!;
+    await yaz(kaliteci, 'frm', 'frm_d5_eski', { kod: 'KF-20', durum: 'Onay bekliyor', liste: { '0_0': 'Evet' } }, Number(eski.surum));
+    assert.equal((await govde('frm', 'frm_d5_eski'))?.durum, 'Onay bekliyor', 'yarım kalan eski form bitirilir');
   });
 
   test('KM-1 muayene: satır sonucu ölçüm ve toleransa, genel sonuç satırlara ve belge kontrolüne uyar; miktar ve numune tutarlı', async () => {

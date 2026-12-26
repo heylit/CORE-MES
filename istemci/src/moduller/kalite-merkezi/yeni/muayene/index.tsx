@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Dugme, OnayPenceresi, Rozet, SayfaBasligi, useBildirim, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
@@ -6,14 +7,14 @@ import { trd, YOK } from '../bicim.ts';
 import { KayitListesi } from '../KayitListesi.tsx';
 import { useOnizleme } from '../Onizleme.tsx';
 import { INSP_TUR } from '../sabitler.ts';
-import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
+import { gorunumYolu, type EkranOzellikleri, type KmSayaci } from '../sekmeler.ts';
 import type { Muayene } from '../tipler.ts';
 import { useKmKomutu } from '../veri.ts';
 import { CubukGrafigi } from '../spc/Grafik.tsx';
 import { FaiPaketi, faiIcerigi } from './FaiPaketi.tsx';
 import { kayitCsvIndir, type CsvSutunlari } from './csv.ts';
 import { ilkGecis, muayeneAranan, muayeneSirasi, retNcrOnDegeri, sonucTonu, type MuayeneDegeri } from './hesap.ts';
-import { KILIT_YASAK, kilitKarari } from './Kilit.tsx';
+import { kilitKarari } from './Kilit.tsx';
 import { kisaMuayene } from './kisa-muayene.tsx';
 import { MuayeneBelgesi } from './MuayeneBelgesi.tsx';
 import { MuayeneFormu } from './MuayeneFormu.tsx';
@@ -28,28 +29,33 @@ export const MUAYENE_CSV: CsvSutunlari = [
   ['numune', 'Numune'], ['muayeneci', 'Muayeneci'], ['sonuc', 'Sonuç'],
 ];
 
+// Kararı verilen (Kabul, Ret) kayıtlara geçer; ölçümü süren ve belgesi eksik olan (Beklemede) işlerde kalır.
+const bitti = (i: Muayene): boolean => kilitKarari('insp', i) === 'yasak';
+
 type Form = { kayit: Muayene | null; on?: Partial<Muayene> } | null;
 
-export function Muayeneler({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikleri) {
+function Muayeneler({ veri, yetki, gecis, gecisTamam, git, biten }: EkranOzellikleri & { biten: boolean }) {
+  const gitAdres = useNavigate();
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
   const onizle = useOnizleme();
   const [form, formYaz] = useState<Form>(null);
   const [ret, retYaz] = useState<MuayeneDegeri | null>(null);
   const [silinecek, silinecekYaz] = useState<Muayene | null>(null);
+  const kayitlar = useMemo(() => veri.insp.filter((i) => bitti(i) === biten), [veri.insp, biten]);
+  const cihazKodlari = useMemo(() => new Map(veri.dev.map((d) => [d._id, d.kod])), [veri.dev]);
 
-  // Kilitli (sonuçlu) muayene düzenlenmez; düzeltme yeni kayıtla yapılır.
-  const duzenle = (i: Muayene) => {
-    if (kilitKarari('insp', i) === 'yasak') { bildir('hata', KILIT_YASAK); return; }
-    formYaz({ kayit: i });
-  };
+  const duzenle = (i: Muayene) => { formYaz({ kayit: i }); };
 
   useEffect(() => {
     if (!gecis) return;
+    const i = gecis.ac ? veri.insp.find((x) => x._id === gecis.ac) : undefined;
+    // Kaydı anan bağlantı, kayıt o arada sonuçlanmış olsa da onu açar; geri tuşu bağlantının olduğu sayfaya döner.
+    if (i && bitti(i) !== biten) { void gitAdres(gorunumYolu(biten ? 'muayeneler' : 'biten-muayeneler'), { replace: true, state: gecis }); return; }
     gecisTamam();
     if (gecis.ac === 'yeni') { if (yetki.yaz) formYaz({ kayit: null, on: gecis.on as Partial<Muayene> | undefined }); return; }
-    const i = gecis.ac ? veri.insp.find((x) => x._id === gecis.ac) : undefined;
-    if (i && yetki.yaz) duzenle(i);
+    if (!i) return;
+    if (biten) rapor(i); else if (yetki.yaz) duzenle(i);
   }, [gecis]);
 
   const rapor = (i: Muayene) => { onizle(`${i.no ?? ''} raporu`, `Muayene_${i.no ?? ''}`, <MuayeneBelgesi veri={veri} i={i} />); };
@@ -66,7 +72,8 @@ export function Muayeneler({ veri, yetki, gecis, gecisTamam, git }: EkranOzellik
         <Dugme simge="ruler" onClick={() => { git('resimler'); }}>Ölçüme devam</Dugme>
       )}
       {!kisa && i.tur === 'FAI' && i.sonuc !== 'Devam ediyor' && <Dugme simge="file" onClick={() => { fai(i); }}>FAI paketi</Dugme>}
-      {yetki.yaz && (kisa ? <Dugme simge="edit" aria-label="Düzenle" title="Düzenle" onClick={() => { duzenle(i); }} />
+      {/* Sonuçlanan muayene kilitlidir: düzeltme yeni kayıtla yapılır, Düzenle çizilmez. */}
+      {yetki.yaz && !biten && (kisa ? <Dugme simge="edit" aria-label="Düzenle" title="Düzenle" onClick={() => { duzenle(i); }} />
         : <Dugme simge="edit" onClick={() => { duzenle(i); }}>Düzenle</Dugme>)}
       <Dugme simge="printer" onClick={() => { rapor(i); }}>Rapor</Dugme>
       {!kisa && yetki.silebilir('insp') && <Dugme tur="tehlike" simge="trash" onClick={() => { silinecekYaz(i); }}>Sil</Dugme>}
@@ -96,25 +103,27 @@ export function Muayeneler({ veri, yetki, gecis, gecisTamam, git }: EkranOzellik
   return (
     <div className="tc-km2-muayene">
       <SayfaBasligi
-        baslik="Muayene ve FAI" simge="clipboard-check"
-        alt="Giriş, proses, final ve AS9102 ilk parça muayeneleri; karakteristik bazlı ölçüm, cihaz ve revizyon izlenebilirliğiyle."
-        birincil={yetki.yaz ? { etiket: 'Muayene kaydet', simge: 'plus', yap: () => { formYaz({ kayit: null }); } } : undefined}
-        eylemler={yetki.yaz ? [{ anahtar: 'fai', baslik: 'FAI kaydet', simge: 'file', sec: () => { formYaz({ kayit: null, on: { tur: 'FAI' } }); } }] : []}
+        baslik={biten ? 'Biten muayeneler' : 'Bekleyen muayeneler'} simge="clipboard-check"
+        alt={biten
+          ? 'Sonuçlanan kayıt değişmez; düzeltme yeni muayeneyle yapılır.'
+          : 'Süren muayeneler. Sonuçlanınca Kayıtlar ve raporlar’a geçer.'}
+        birincil={yetki.yaz && !biten ? { etiket: 'Muayene kaydet', simge: 'plus', yap: () => { formYaz({ kayit: null }); } } : undefined}
+        eylemler={yetki.yaz && !biten ? [{ anahtar: 'fai', baslik: 'FAI kaydet', simge: 'file', sec: () => { formYaz({ kayit: null, on: { tur: 'FAI' } }); } }] : []}
       />
       <KayitListesi<Muayene>
-        etiket="Muayeneler"
-        satirlar={muayeneSirasi(veri.insp)}
+        etiket={biten ? 'Biten muayeneler' : 'Bekleyen muayeneler'}
+        satirlar={muayeneSirasi(kayitlar)}
         sutunlar={sutunlar}
         kisa={kisaMuayene((i) => eylemler(i, true))}
         arsivli
-        ara={muayeneAranan}
-        aramaYeri="Muayene, parça, lot veya muayeneci ara"
+        ara={(i) => muayeneAranan(i, (k) => cihazKodlari.get(k))}
+        aramaYeri="Muayene, parça, lot, muayeneci veya cihaz ara"
         suzgec={{ etiket: 'Tür', ilk: '', uyar: (i, t) => i.tur === t, secenekler: [{ deger: '', baslik: 'Tüm türler' }, ...INSP_TUR.map((t) => ({ deger: t, baslik: t }))] }}
-        sag={<Dugme tur="ikincil" simge="download" onClick={() => { kayitCsvIndir('insp', veri.insp, MUAYENE_CSV); }}>CSV</Dugme>}
-        ac={yetki.yaz ? duzenle : rapor}
-        bos="Henüz muayene kaydı yok. Karakteristik bazlı ilk muayeneyi kaydedin; ret çıkarsa sistem NCR açmayı önerir."
+        sag={<Dugme tur="ikincil" simge="download" onClick={() => { kayitCsvIndir('insp', kayitlar, MUAYENE_CSV); }}>CSV</Dugme>}
+        ac={yetki.yaz && !biten ? duzenle : rapor}
+        bos={biten ? 'Henüz sonuçlanan muayene yok.' : 'Bekleyen muayene yok.'}
       />
-      <section className="tc-km2-panel">
+      {biten && <section className="tc-km2-panel">
         <h3 className="tc-km2-bolum">Kapı bazında ilk geçiş oranı</h3>
         <p className="tc-km2-kucuk">Tüm kayıtlar; kabul / toplam</p>
         {veri.insp.length ? (
@@ -124,7 +133,7 @@ export function Muayeneler({ veri, yetki, gecis, gecisTamam, git }: EkranOzellik
             seriler={[{ ad: 'İlk geçiş %', degerler: fpy.map((x) => x.oran ?? 0), renk: (i) => { const v = fpy[i]?.oran ?? 0; return v >= 95 ? 'tamam' : v >= 85 ? 'uyari' : 'hata'; } }]}
           />
         ) : <p className="tc-km2-kucuk">Henüz veri yok</p>}
-      </section>
+      </section>}
       {form && (
         <MuayeneFormu
           key={form.kayit?._id} veri={veri} yetki={yetki} kayit={form.kayit} on={form.on} kapat={() => { formYaz(null); }}
@@ -151,3 +160,6 @@ export function Muayeneler({ veri, yetki, gecis, gecisTamam, git }: EkranOzellik
     </div>
   );
 }
+
+export const BekleyenMuayeneler = (o: EkranOzellikleri) => <Muayeneler {...o} biten={false} />;
+export const BitenMuayeneler = (o: EkranOzellikleri) => <Muayeneler {...o} biten />;
