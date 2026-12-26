@@ -419,7 +419,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     // Taslaktan sipariş durumuna tek kayıtta geçilemez (SAT-07); satın alma adımları sırayla kaydeder.
     assert.equal((await kaydet(c.sa, g)).statusCode, 422);
     const ara = tamam<Talep>(await kaydet(c.sa, { ...g, durum: 'degerlendirme', karar: null }));
-    const onayda = tamam<Talep>(await kaydet(c.sa, { ...g, durum: 'onayda', surum: ara.surum }));
+    const onayda = tamam<Talep>(await kaydet(c.sa, { ...g, durum: 'onayda', karar: { ...g.karar, siparisler: [] }, surum: ara.surum }));
     // Sipariş onaylı karar ister (B-002): müdür onaylar, sonra satın alma siparişi kaydeder.
     const onayli = tamam<Talep>(await kaydet(c.mudur, { ...govde(onayda), onaylar: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, sonuc: 'onay', dortGozsuz: false, notlar: '' }] }));
     const son = tamam<Talep>(await kaydet(c.sa, { ...g, onaylar: onayli.onaylar, surum: onayli.surum }));

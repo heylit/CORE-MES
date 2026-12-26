@@ -1,7 +1,7 @@
 // 5270: kararı onaylanmış, siparişi verilmiş ya da iptal edilmiş talepte kalemler ve kararın teklifleri talep kaydında salt okunurdur.
 // Değişikliğin yolu onaylıda "Düzenle", siparişte "Siparişi düzenle" ya da "Düzenlemeye aç", iptalde önce "İptali geri al"dır.
 import type { TalepDurumu, TalepYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
-import { kararDegistiMi, kararGecerliOnayliMi, kararTeklifIdleri, kilitliDurum, ondalikKiyas, ondalikTopla, teklifKuru } from './kurallar.ts';
+import { ILETILER, kararDegistiMi, kararGecerliOnayliMi, kararTeklifIdleri, kilitliDurum, ondalikKiyas, ondalikTopla, teklifKuru } from './kurallar.ts';
 
 export const ONAYLI_TEKLIF_ILETILERI = {
   onayli: 'Onaylanmış kararın kalemi, tedarikçisi, fiyatı, miktarı ve ödeme koşulu değişmez; değiştirmek için Düzenle ile değerlendirmeye alın, sonra yeniden onaya gönderin.',
@@ -80,16 +80,21 @@ export function onayliTeklifReddi(eski: Kayit & Parameters<typeof kararGecerliOn
   return iptal ? ONAYLI_TEKLIF_ILETILERI.iptal : onayda ? ONAYLI_TEKLIF_ILETILERI.onayli : ONAYLI_TEKLIF_ILETILERI.sipariste;
 }
 
-// Talep kaydı siparişi yalnız kararın teklifine açar; verilmiş sipariş yerinde kalır. Siparişe geçişte karar değişmeden önceki listeden kalan teklif sayılmaz.
+const verilmisMi = (d: TalepDurumu): boolean => d === 'siparis_verildi' || d === 'teslim_alindi';
+
+// Talep kaydı siparişi yalnız siparişe geçerken ve kararın teklifine açar; verilmiş sipariş yerinde kalır. Siparişe geçişte karar değişmeden önceki listeden kalan teklif sayılmaz.
 type Siparisli = { durum: TalepDurumu; karar: Parameters<typeof kararTeklifIdleri>[0] };
 export function siparisListesiReddi(eski: Siparisli, yeni: Siparisli): string | null {
-  const verilmis = (t: Siparisli) => t.durum === 'siparis_verildi' || t.durum === 'teslim_alindi';
   const teklifleri = (t: Siparisli) => (t.karar?.siparisler ?? []).map((x) => x.teklifId);
-  const iptal = eski.durum === 'iptal';
-  const izinli = new Set([...(iptal || verilmis(eski) || !verilmis(yeni) ? teklifleri(eski) : []), ...(iptal ? [] : kararTeklifIdleri(yeni.karar))]);
+  const iptal = eski.durum === 'iptal', veriliyor = verilmisMi(yeni.durum);
+  const izinli = new Set([...(iptal || verilmisMi(eski.durum) || !veriliyor ? teklifleri(eski) : []), ...(iptal || !veriliyor ? [] : kararTeklifIdleri(yeni.karar))]);
   if (teklifleri(yeni).every((id) => izinli.has(id))) return null;
-  return iptal ? ONAYLI_TEKLIF_ILETILERI.iptal : ONAYLI_TEKLIF_ILETILERI.siparisKararin;
+  return iptal ? ONAYLI_TEKLIF_ILETILERI.iptal : veriliyor ? ONAYLI_TEKLIF_ILETILERI.siparisKararin : ILETILER.onaysizSiparis;
 }
+
+// Sipariş Emri verilmiş siparişin belgesidir; iptal edilen talepte sipariş iptalden önce verildiyse basılır. Eski iptalde önceki durum yazmaz, belge açık kalır.
+export const siparisBelgesiVarMi = (durum: TalepDurumu, iptalOncesi: TalepDurumu | null): boolean =>
+  verilmisMi(durum) || (durum === 'iptal' && (iptalOncesi === null || verilmisMi(iptalOncesi)));
 
 // Onaylı kararın teklifinde masraf bir kutudan ötekine geçti (ya da eski kaydın masrafı ilk kez ayrıldı); talep geçmişine tutarsız yazılır.
 export const MASRAF_TASINDI = 'Masrafın kime ödendiği değişti.';

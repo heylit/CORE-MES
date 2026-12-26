@@ -11,7 +11,8 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
-import { ILETILER } from './kurallar.ts';
+import { BELGE_ILETILERI } from './belge-pdf.ts';
+import { gecisVarMi, ILETILER } from './kurallar.ts';
 import { ONAYLI_TEKLIF_ILETILERI as ILETI } from './onayli-teklif-kurallar.ts';
 import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
@@ -169,14 +170,15 @@ describe('satin-alma onaylı kararın teklifi 5270 (gerçek PostgreSQL)', () => 
     });
   }
 
+  const siparis = (teklifId: string) => ({ teklifId, siparisNo: '', siparisTarihi: '2026-11-22', beklenenTeslim: '2026-12-05', vadeBaslangici: 'teslim' });
+  const listeyle = (t: Pick<Talep, 'karar'>, ids: readonly string[]) => ({ karar: { ...t.karar!, siparisler: ids.map((id) => t.karar!.siparisler.find((x) => x.teklifId === id) ?? siparis(id)) } });
+  const acilanlar = async (id: string) => (await ortam!.sahip.sorgu<{ q: string }>('SELECT teklif_id AS q FROM satin_alma_siparis WHERE talep_id = $1 ORDER BY id', [id])).map((x) => x.q);
+
   test('talep kaydında sipariş yalnız kararın teklifine yazılır; verilmiş sipariş yerinde kalır', async () => {
-    const siparis = (teklifId: string) => ({ teklifId, siparisNo: '', siparisTarihi: '2026-11-22', beklenenTeslim: '2026-12-05', vadeBaslangici: 'teslim' });
-    const listeyle = (t: Talep, ids: readonly string[]): Degisen => ({ karar: { ...t.karar!, siparisler: ids.map((id) => t.karar!.siparisler.find((x) => x.teklifId === id) ?? siparis(id)) } });
-    const acilanlar = async (id: string) => (await ortam!.sahip.sorgu<{ q: string }>('SELECT teklif_id AS q FROM satin_alma_siparis WHERE talep_id = $1 ORDER BY id', [id])).map((x) => x.q);
     const o = await onayli();
     for (const ids of [[o.a, o.b], [o.b]]) {
       assert.deepEqual(ileti(await kaydet(o.t, { ...listeyle(o.t, ids), durum: 'siparis_verildi' })), [422, ILETI.siparisKararin]);
-      assert.deepEqual(ileti(await kaydet(o.t, listeyle(o.t, ids))), [422, ILETI.siparisKararin]);
+      assert.deepEqual(ileti(await kaydet(o.t, listeyle(o.t, ids))), [422, ILETILER.onaysizSiparis]);
     }
     assert.deepEqual([await oku(o.t.id), await acilanlar(o.t.id)], [o.t, []]);
     const t = tamam<Talep>(await kaydet(o.t, { ...listeyle(o.t, [o.a]), durum: 'siparis_verildi' }));
@@ -191,6 +193,60 @@ describe('satin-alma onaylı kararın teklifi 5270 (gerçek PostgreSQL)', () => 
     const i = await onayli();
     const iptal = tamam<Talep>(await kaydet(i.t, { durum: 'iptal', iptalNedeni: 'ORN' }));
     assert.deepEqual([ileti(await kaydet(iptal, listeyle(iptal, [i.a]))), await acilanlar(i.t.id)], [[422, ILETI.iptal], []]);
+  });
+
+  test('sipariş yalnız siparişe geçerken yazılır; belgesi verilmiş siparişindir', async () => {
+    // [Sipariş Emri PDF'i, e-posta penceresinde belge var mı]
+    const belge = async (id: string) => {
+      const r = await istek(c.sa, 'GET', `/satin-alma-talepleri/${id}/belgeler/siparis-emri/pdf?firmaId=${String(firmaA)}`);
+      const h = tamam<{ belge: unknown }>(await istek(c.sa, 'GET', `/satin-alma-talepleri/${id}/belge-epostasi/siparis-emri?firmaId=${String(firmaA)}`));
+      if (r.statusCode !== 200) assert.equal(ileti(r)[1], BELGE_ILETILERI.siparisYok);
+      return [r.statusCode, h.belge !== null];
+    };
+    const iptalNedeni = 'ORN';
+    for (const bolunmus of [false, true]) {
+      const o = await onayli({ bolunmus });
+      const ids = bolunmus ? [o.a, o.b] : [o.a];
+      const { surum: _s, siparisOnerisi: _o, ...ilk } = govde(o.t);
+      for (const durum of ['taslak', 'teklif_isteniyor', 'degerlendirme', 'iptal'] as const) {
+        // Açılan talebin kalem ve teklifleri kendi kimlikleriyle yazılır.
+        const yeni = new Map([...o.t.kalemler, ...o.t.teklifler].map((x) => [x.id, randomUUID()]));
+        const acilan = JSON.parse(JSON.stringify({ ...ilk, id: randomUUID(), durum, iptalNedeni: durum === 'iptal' ? iptalNedeni : '', onaylar: [], hareketler: [], ...listeyle(o.t, ids) })
+          .replace(/[0-9a-f-]{36}/g, (x) => yeni.get(x) ?? x)) as { id: string; karar: object };
+        assert.deepEqual(ileti(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', acilan)), [422, ILETILER.onaysizSiparis], durum);
+        assert.equal(await oku(acilan.id), undefined, durum);
+        // Aynı talep sipariş listesi boşken açılır; sonraki kayıt da listeye sipariş yazamaz.
+        const t = tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', { ...acilan, karar: { ...acilan.karar, siparisler: [] } }));
+        if (durum === 'iptal') continue;
+        for (const sonra of (['taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda', 'iptal'] as const).filter((x) => x === durum || gecisVarMi(durum, x))) {
+          const r = await kaydet(t, { ...listeyle(t, ids.map((x) => yeni.get(x)!)), durum: sonra, ...(sonra === 'iptal' ? { iptalNedeni } : {}) });
+          assert.deepEqual(ileti(r), [422, ILETILER.onaysizSiparis], `${durum} > ${sonra}`);
+        }
+        assert.deepEqual([await oku(t.id), await acilanlar(t.id)], [t, []], durum);
+      }
+      // Onaylı karar da siparişe geçmeden liste almaz; "Düzenle" ile dönen talepte seçim aynı kayıtta değişse de.
+      for (const ek of [{}, { durum: 'degerlendirme' }, { durum: 'iptal', iptalNedeni }]) assert.deepEqual(ileti(await kaydet(o.t, { ...listeyle(o.t, ids), ...ek })), [422, ILETILER.onaysizSiparis]);
+      const acik = tamam<Talep>(await kaydet(o.t, { durum: 'degerlendirme' }));
+      const baska = { ...acik.karar!, mod: 'tek' as const, teklifId: o.b, bolunme: [] };
+      for (const ek of [listeyle(acik, ids), listeyle({ karar: baska }, [o.b])]) assert.deepEqual(ileti(await kaydet(acik, ek)), [422, ILETILER.onaysizSiparis]);
+      assert.deepEqual([await oku(o.t.id), await acilanlar(o.t.id), await belge(o.t.id)], [acik, [], [409, false]]);
+    }
+
+    // Listede önceden kalmış sipariş: kayıt durmaz, belge verilmiş sayılmaz; iptal de belgeyi açmaz.
+    const o = await onayli();
+    await ortam!.sahip.sorgu("INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, siparis_no, siparis_tarihi, vade_baslangici) VALUES ($1, $2, 'ORN-ESKI', '', '2026-11-22', 'teslim')", [o.t.id, o.a]);
+    const eski = tamam<Talep>(await kaydet(await oku(o.t.id), { baslik: 'ORN başlık' }));
+    assert.deepEqual([eski.karar!.siparisler.length, await belge(eski.id)], [1, [409, false]]);
+    tamam<Talep>(await kaydet(eski, { durum: 'iptal', iptalNedeni }));
+    assert.deepEqual(await belge(eski.id), [409, false]);
+    // Önceki durumu yazmayan eski iptal kaydında belge açık kalır.
+    await ortam!.sahip.sorgu('UPDATE satin_alma_talep SET iptal_oncesi_durum = NULL WHERE id = $1', [eski.id]);
+    assert.deepEqual(await belge(eski.id), [200, true]);
+
+    const s = await siparisli();
+    assert.deepEqual(await belge(s.t.id), [200, true]);
+    tamam<Talep>(await kaydet(s.t, { durum: 'iptal', iptalNedeni }));
+    assert.deepEqual(await belge(s.t.id), [200, true]);
   });
 
   test('5270: ilk toplam ve revizyon sunucunundur: onaylı kararda gelen değer yazılmaz', async () => {
