@@ -29,7 +29,7 @@
 }
 .tc-pya-serit {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge2);
-  border-inline-start: var(--cizgi-kalin) solid var(--d-risk); border-radius: var(--yari-1); background: var(--panel2); color: var(--ink); font-size: var(--yazi-s);
+  border-inline-start: var(--cizgi-kalin) solid var(--hold); border-radius: var(--yari-1); background: var(--panel2); color: var(--ink); font-size: var(--yazi-s);
 }
 .tc-pya-serit a { color: var(--ink); font-weight: 700; text-decoration: underline; }
 .tc-pya-ozet {
@@ -38,7 +38,7 @@
 }
 .tc-pya-ozet small { flex: 1 1 100%; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-pya-rozet {
-  display: inline-block; margin-inline-start: var(--b-1); padding: 0 var(--b-1); border: var(--cizgi-ince) solid var(--d-risk); border-radius: var(--yari-tam);
+  display: inline-block; margin-inline-start: var(--b-1); padding: 0 var(--b-1); border: var(--cizgi-ince) solid var(--hold); border-radius: var(--yari-tam);
   background: var(--panel2); color: var(--ink); font-size: var(--yazi-xs); font-weight: 600; white-space: nowrap;
 }
 .tc-pya-bolum {
@@ -51,7 +51,7 @@
 .tc-pya-alan label, .tc-pya-alan b { font-weight: 700; }
 .tc-pya-alan small { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-pya-alan .tc-pya-rozet { color: var(--ink); }
-.tc-pya-hata { margin: 0; color: var(--d-gec); }
+.tc-pya-hata, .tc-pya-alan .tc-pya-hata { margin: 0; color: var(--stop); }
 .tc-pya-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-pya-kilit { display: flex; align-items: center; gap: var(--b-1); margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-pya-salt-alan span { color: var(--ink); font-size: var(--yazi-m); }
@@ -76,8 +76,8 @@
 .tc-pya .tc-pyq-ayar-etki dl div { display: flex; justify-content: space-between; gap: var(--b-2); }
 .tc-pya .tc-pyq-ayar-etki dt { color: var(--muted); }
 .tc-pya .tc-pyq-ayar-etki dd { margin: 0; font-weight: 600; }
-.tc-pya .tc-pyq-ayar-etki dd[data-yon="iyi"] { color: var(--d-iyi); }
-.tc-pya .tc-pyq-ayar-etki dd[data-yon="kotu"] { color: var(--d-gec); }
+.tc-pya .tc-pyq-ayar-etki dd[data-yon="iyi"] { color: var(--done); }
+.tc-pya .tc-pyq-ayar-etki dd[data-yon="kotu"] { color: var(--stop); }
 .tc-pya .tc-pyq-ayar-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .tc-pya .tc-pyq-not { margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
 /* Kontrol tablosu */
