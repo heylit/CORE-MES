@@ -280,30 +280,32 @@ export function EmirTakimlariSayfasi() {
     queryKey: anahtarlar.emirListesi(emirId), enabled: emirId !== '',
     queryFn: () => api.get<EmirTakimListesi>(`/takimhane/emirler/${emirId}/takimlar`),
   });
-  const yenile = (c: EmirTakimListesi) => {
-    istemci.setQueryData(anahtarlar.emirListesi(emirId), c);
+  // Cevap isteğin gittiği emrindir: istek sürerken sayfa öteki emre geçmiş olabilir.
+  const emrinCevabi = async (istek: Promise<EmirTakimListesi>) => ({ id: emirId, c: await istek });
+  const yenile = ({ id, c }: { id: string; c: EmirTakimListesi }) => {
+    istemci.setQueryData(anahtarlar.emirListesi(id), c);
     void istemci.invalidateQueries({ queryKey: ['takimhane'], predicate: (q) => q.queryKey[1] !== 'emir' });
   };
   const kaydet = useMutation({
     mutationFn: (satirlar: { cep: string; kartKimlik: number; adet: number }[]) => {
       const istekKimligi = yeniIstekKimligi();
-      return api.post<EmirTakimListesi>(`/takimhane/emirler/${emirId}/takimlar`, { satirlar }, { istekKimligi });
+      return emrinCevabi(api.post<EmirTakimListesi>(`/takimhane/emirler/${emirId}/takimlar`, { satirlar }, { istekKimligi }));
     },
-    onSuccess: (c) => { yenile(c); duzenYaz(false); bildirim.bildir('tamam', 'Takım listesi kaydedildi.'); },
+    onSuccess: (s) => { yenile(s); if (s.id === emirId) duzenYaz(false); bildirim.bildir('tamam', 'Takım listesi kaydedildi.'); },
     onError: (h) => { bildirim.bildir('hata', hataIletisi(h, 'Takım listesi kaydedilemedi.')); },
   });
   // 4090-5 Hazırla: set toplandı işareti, sonra tezgâha tek tuşla gönderim (emre bağlı Takımhane çıkışı; tezgâh alınca stok yürür).
   const hazirla = useMutation({
-    mutationFn: () => api.post<EmirTakimListesi>(`/takimhane/emirler/${emirId}/hazirla`, {}, { istekKimligi: yeniIstekKimligi() }),
-    onSuccess: (c) => { yenile(c); bildirim.bildir('tamam', 'Takımlar hazırlandı.'); },
+    mutationFn: () => emrinCevabi(api.post<EmirTakimListesi>(`/takimhane/emirler/${emirId}/hazirla`, {}, { istekKimligi: yeniIstekKimligi() })),
+    onSuccess: (s) => { yenile(s); bildirim.bildir('tamam', 'Takımlar hazırlandı.'); },
     onError: (h) => { bildirim.bildir('hata', hataIletisi(h, 'Hazırlandı işareti konamadı.')); void liste.refetch(); },
   });
   const gonder = useMutation({
     mutationFn: (surum: number) => {
       const istekKimligi = yeniIstekKimligi();
-      return api.post<EmirTakimListesi>(`/takimhane/emirler/${emirId}/tezgaha-gonder`, { surum, istekKimligi }, { istekKimligi });
+      return emrinCevabi(api.post<EmirTakimListesi>(`/takimhane/emirler/${emirId}/tezgaha-gonder`, { surum, istekKimligi }, { istekKimligi }));
     },
-    onSuccess: (c) => { yenile(c); bildirim.bildir('tamam', `Takımlar ${c.istasyon} tezgâhına gönderildi; tezgâh alınca stoğa geçer.`); },
+    onSuccess: (s) => { yenile(s); bildirim.bildir('tamam', `Takımlar ${s.c.istasyon} tezgâhına gönderildi; tezgâh alınca stoğa geçer.`); },
     onError: (h) => { bildirim.bildir('hata', hataIletisi(h, 'Takımlar gönderilemedi.')); void liste.refetch(); },
   });
   const duzenlenir = yetki.var('takimhane.cikis-iade') && takimlar.data !== undefined;
