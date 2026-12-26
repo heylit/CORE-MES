@@ -200,6 +200,8 @@ for (const buyuk of [false, true]) test(`5172: "Oraya geç" iletisi işin nerede
   const yazi = kart.locator('.tc-ay1-yuzen-metin > span:visible');
   await expect(yazi).toHaveText(bilgi.project.name === 'g360' ? "Bu iş ORN-FREZE-1'de" : /^Bu iş .*ORN-FREZE-1/);
   expect(await yazi.evaluate((e) => [e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth].every((x) => x <= 1))).toBe(true);
+  // İleti açıkken Okut örtülmez.
+  if (bilgi.project.name === 'g360') expect(await page.getByRole('button', { name: /^Okut/ }).first().evaluate((e) => { const k = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(k.x + k.width / 2, k.y + k.height / 2)); })).toBe(true);
   await kart.getByRole('button', { name: 'Oraya geç' }).click();
   await expect(page.getByRole('heading', { name: /ORN-UE-46932/ }).first()).toBeVisible({ timeout: 20_000 });
 });

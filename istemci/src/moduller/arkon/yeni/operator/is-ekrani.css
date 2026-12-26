@@ -109,7 +109,7 @@ button.tc-ie-sayi { cursor: pointer; }
 .tc-ie-ad { align-content: center; min-block-size: var(--dokunma); }
 .tc-ay1-dar .tc-ay1-alt > .tc-ie-eylemler { padding-inline: var(--b-2); }
 @container ie-sayac (max-inline-size: 479px) {
-  .tc-ie-geri > small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .tc-ie-geri > small > span { display: none; }
   .tc-ie-olculer > div { padding-inline: var(--b-1); }
   .tc-ie-olculer dt { font-size: var(--yazi-xs); white-space: nowrap; }
 }
@@ -150,4 +150,14 @@ button.tc-ie-sayi { cursor: pointer; }
   .tc-ay1-dar .tc-ie-sayi > span { font-size: var(--yazi-baslik); }
   .tc-ay1-dar .tc-ie-olculer dt { font-size: var(--yazi-m); }
   .tc-ay1-dar .tc-ie-olculer dd { font-size: var(--yazi-baslik); }
+}
+
+/* Yatık telefon: iş bilgisi kısalır ki sayılan adet kaydırmadan görünsün. Operasyon düğmesinin dokunma yüksekliği korunur, yer tutmaz. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .tc-ay1-dar .tc-ie-is { padding-block: var(--b-1); }
+  .tc-ay1-dar .tc-ie-ad { min-block-size: 0; }
+  .tc-ay1-dar .tc-ie-ad > b { -webkit-line-clamp: 1; line-clamp: 1; }
+  .tc-ay1-dar .tc-ie-ad > small { display: none; }
+  .tc-ay1-dar .tc-ie-kimlik > button { margin-block: calc(var(--b-2) * -1); }
+  .tc-ay1-dar .tc-ie-sayac { padding-block: var(--b-1); }
 }

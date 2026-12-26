@@ -57,14 +57,14 @@ body:has(.tc-ay1-kabukta) > .tc-perde:not(:has(.tc-pencere-tam)), body:has(> .tc
 @container (max-inline-size: 13rem) {
   .tc-ay1-alt .tc-ay1-yuzen-kart:not(:has(> .tc-ay1-yuzen-eylem)) > .tc-ay1-yuzen-metin > span { -webkit-line-clamp: 3; line-clamp: 3; }
 }
-/* İşin yeri telefonda düğmenin yanında kesilmesin: bu ileti kapatılana kadar çubuğun tamamını kaplar. */
+/* İşin yeri telefonda düğmenin yanında kesilmesin: bu ileti kapatılana kadar çubuğun altında tam endedir; Okut açık kalır. */
 .tc-ay1-yuzen-metin > span[data-kisa] { display: none; }
 .tc-ay1-yuzen-kart[data-telefonda] > .tc-ay1-yuzen-metin > span { -webkit-line-clamp: 3; line-clamp: 3; }
 @media (max-width: 599px) {
   .tc-ay1-yuzen-kart[data-telefonda] > .tc-ay1-yuzen-metin > span[data-tam] { display: none; }
   .tc-ay1-yuzen-kart[data-telefonda] > .tc-ay1-yuzen-metin > span[data-kisa] { display: -webkit-box; }
   .tc-kabuk-ust .tc-ay1-kabukta:has([data-telefonda]) { z-index: var(--z-ust); }
-  .tc-ay1-dar > .tc-ay1-yuzen-yuva > .tc-ay1-yuzen:has(> [data-telefonda]) { position: fixed; inset-inline: var(--b-1); inline-size: auto; }
+  .tc-ay1-dar > .tc-ay1-yuzen-yuva > .tc-ay1-yuzen:has(> [data-telefonda]) { position: fixed; inset-inline: var(--b-1); inline-size: auto; translate: 0 calc(var(--dokunma) + var(--b-2)); }
 }
 .tc-ay1-yuzen-kart > .tc-ay1-yuzen-eylem { flex: none; min-block-size: var(--dokunma); padding-inline: var(--b-3); color: var(--hazard-ink); font-weight: 700; white-space: nowrap; }
 /* Alttaki alanda düğme yazının altına iner: yanında durunca yazıya yarım satır kalıyor, ileti ilk sözcüklerinde kesiliyordu. */

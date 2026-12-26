@@ -330,7 +330,7 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-dar .tc-ay1-is-ayrinti > span { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-ay1-is-neden { font-size: var(--yazi-xs); color: var(--muted); }
 .tc-ay1-is-neden[data-ilk] { color: var(--ink); font-weight: 600; }
-.tc-ay1-is-rozetler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-block-start: var(--b-2); }
+.tc-ay1-is-rozetler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-inline-size: 0; margin-block-start: var(--b-2); }
 .tc-ay1-is-govde .tc-ay1-adimtur { margin-block-start: var(--b-1); }
 .tc-ay1-halka { position: relative; display: block; inline-size: var(--halka-mini); block-size: var(--halka-mini); }
 .tc-ay1-halka svg { display: block; inline-size: 100%; block-size: 100%; }
@@ -339,11 +339,14 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-halka-yay { stroke: var(--sig); transition: stroke-dashoffset var(--hareket-panel); }
 .tc-ay1-is-sarmal { display: grid; gap: var(--b-1); container: is-karti / inline-size; }
 .tc-ay1-is-satir { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--b-2); }
+.tc-ay1-is-rozetler > .tc-ay1-cip { max-inline-size: 100%; min-block-size: 0; white-space: normal; }
 .tc-ay1-is-eylem { display: grid; grid-template-rows: minmax(var(--dokunma), 1fr) auto; gap: var(--b-1); inline-size: calc(var(--dokunma) * 2.25); }
 .tc-ay1-is-eylem > button {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--b-1); min-block-size: var(--dokunma); padding: var(--b-1);
   border: var(--cizgi) solid var(--edge2); border-radius: var(--yari-3); background: var(--panel); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer;
 }
+/* Uzun kart yarı kaydırılınca düğmenin yazısı görünen parçada kalır. */
+.tc-ay1-is-eylem > button > span { position: sticky; inset-block: var(--b-3); display: grid; justify-items: center; gap: var(--b-1); }
 .tc-ay1-is-eylem > button[data-tur="baslat"]:not(:disabled) { border-color: var(--run); color: var(--run); }
 .tc-ay1-is-eylem > button:disabled { color: var(--muted); cursor: default; }
 .tc-ay1-is-eylem > small { color: var(--muted); font-size: var(--yazi-xs); overflow-wrap: anywhere; }
@@ -351,7 +354,7 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 @container is-karti (max-inline-size: 339px) {
   .tc-ay1-is-satir { grid-template-columns: minmax(0, 1fr); }
   .tc-ay1-is-eylem { inline-size: 100%; }
-  .tc-ay1-is-eylem > button { flex-direction: row; gap: var(--b-2); }
+  .tc-ay1-is-eylem > button > span { display: flex; align-items: center; gap: var(--b-2); }
 }
 .tc-ay1-kartlar { display: grid; gap: var(--b-1); padding-inline-start: var(--b-5); }
 .tc-ay1-kart {
@@ -2136,5 +2139,5 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
   .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-ust > .tc-ay1-saat-buyuk { flex: 0 999 auto; min-inline-size: calc(var(--dokunma) * 1.75); padding-inline: var(--b-1); }
   /* Bağlantı durumu vardiyanın altında kendi satırındadır: kısalan yalnız vardiya yazısıdır, durum onun yanına kayıp kesilmez. */
   .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-saat-buyuk > .tc-ay1-saat-alt { min-inline-size: 0; max-inline-size: 100%; overflow: hidden; }
-  .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-saat-buyuk > .tc-ay1-saat-alt > small { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-saat-buyuk > .tc-ay1-saat-alt > small { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
 }
