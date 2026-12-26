@@ -1309,6 +1309,36 @@ describe('planlama değerlendirmesi: elle kilitli adımın öncülü (3502)', ()
     assert.ok(oncul > 0, 'öncülü yetişen kilit var');
   });
 
+  test('KZ-06: yeniden dizme kilitli adımın öncülünü kilitten sonraya itecekse plan olduğu gibi kalır (5294)', async () => {
+    // Üç operatör, üç istasyonda ikişer tezgâh. Öncül kilitten bir dilim önce biter; başlangıç sırasıyla dizilince operatörü başka işe gider.
+    const IST = ['10', '20', '30'], SAY = ['1', '2', '3'];
+    const makineler = IST.flatMap((ist) => ['0', '1'].map((n) => ({ id: ist + n, code: `T-${ist}${n}`, name: 'Ornek', stationId: ist })));
+    const kaynak = { durum: { ...KAYNAK.durum, stations: IST.map((id) => ({ id, code: id, name: id, wcId: '1', eff: 100, opPer: 1, count: 1, aktif: true })),
+      machines: makineler.map((x) => ({ ...x, status: 'aktif', aktif: true })), people: SAY.map((id) => ({ id, name: `ORN ${id}`, code: `K${id}`, wcId: '1', stationId: null, skills: IST, machines: [], active: true })),
+      cal: { shifts: [{ id: '3', name: 'Ornek', start: '08:00', end: '16:00', breaks: [] }], holidays: [] } },
+    ek: { takvim: { hafta: { 1: Object.fromEntries(['1', '2', '3', '4', '5'].map((g) => [g, ['3']])) }, kisiVardiyasi: Object.fromEntries(SAY.map((id) => [id, '3'])) }, makineNotu: null, kisiGorevi: null } };
+    // Emir: [adet, termin günü, öncelik, adımlar [istasyon, ayar dk, çevrim dk]].
+    const emirler: [number, number, number, [string, number, number][]][] = [
+      [4, 26, 1, [['20', 0, 10], ['30', 90, 20]]], [10, 20, 2, [['10', 90, 10]]], [20, 22, 3, [['10', 90, 30]]], [20, 20, 1, [['20', 0, 30]]],
+      [10, 20, 3, [['20', 90, 10], ['20', 60, 10], ['10', 90, 20]]], [4, 21, 3, [['30', 60, 30], ['30', 0, 30]]]];
+    const kayit = { version: 7, savedAt: 9, opdefs: [{ id: '13', name: 'Ornek' }], items: emirler.map((_, i) => ({ id: String(60 + i), code: `MM-${i}`, name: 'Ornek', type: 'mamul' })),
+      machines: makineler.map((x) => ({ ...x, plan: { id: x.id, ad: x.id, grup: x.stationId, ucret: null, verim: 1, vardiyalar: ['3'], opOran: 1 } })),
+      routes: Object.fromEntries(emirler.map(([, , , adimlar], i) => [String(60 + i), { base: null, steps: adimlar.map(([ist, ayar, cevrim], n) => adim(String(60 + i), 10 * (n + 1), ist, cevrim, ayar)) }])),
+      orders: emirler.map(([qty, gun, priority], i) => ({ id: `O${i}`, no: `E-${i}`, itemId: String(60 + i), qty, start: '2026-10-19', due: `2026-10-${gun}`, priority, status: 'serbest' })) };
+    const calisma = { ...calismaKur(), kisitSurum: 2, w: { famK: 0.3, mat: 'sert', dondurma: 0, sure: 0.001 }, locks: { 'O5.20': { m: '300', S: 39 } } };
+    const s = sonuc(await degerlendirmeYap({ calisma, kayit, kaynak, bugun: '2026-10-19', istek: { tur: 'plan-kur' } }, AN));
+    if (s.tur !== 'plan-kur') return assert.fail(s.tur);
+    const ops = s.plan['ops'] as Record<string, PlanIsi>;
+    assert.equal(ops['O5.20']!.S, 39, 'kilit yerinde');
+    assert.ok(ops['O5.10']!.C <= 39, `öncül kilitten önce biter: ${String(ops['O5.10']!.C)}`);
+    // Örnek kuralı hâlâ deniyor: aynı plan yeniden dizilseydi öncül kilitten sonra biterdi.
+    const g = planGirdisi({ calisma, kayit, kaynak, bugun: '2026-10-19' });
+    assert.ok(g);
+    Object.assign(g.st, { now: 9 });
+    const tekrar = motorYukle().schedule(g.st, 'sabit', { ops } as never).ops as Record<string, PlanIsi>;
+    assert.ok(tekrar['O5.10']!.C > 39, `yeniden dizmede öncül: ${String(tekrar['O5.10']!.C)}`);
+  });
+
   test('KZ-03: kayıtlı planda bir adım yerine kilitlenip değişiklik uygulanınca hiçbir işe kilit öncülü diye yer ayrılmaz', async () => {
     const c = guncelPlanli(kayit); const eski = (c['plan'] as { ops: Record<string, PlanIsi> }).ops;
     // Öncülü ile arasında boşluk olan adım: öncül kilide yaslansaydı ileri kayardı.
