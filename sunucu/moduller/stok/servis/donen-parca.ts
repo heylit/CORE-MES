@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { emirAilesi } from './kol-emri.ts';
@@ -12,7 +13,8 @@ import { adimBilgileri, oncekiSayilan, statuCevir } from './uretim.ts';
 
 // 3871 a, 5231: girdisiz rotada fasondan dönen parça zaten stoktadır; son adımın sayımı onu yeni ürün olarak yazmaz, yoksa stok iki kez sayılır.
 // Kaç adedin yeni olmadığını yer değil toplam söyler: elle girilen ve dönen eksi sayılan (sayilmamis). Parça yolda ya da bulunamıyorsa da yeni
-// giriş yazılmaz. Bulunan son istasyona alınır: önce istasyonda duran, sonra kabul, depo ve öteki istasyonlar.
+// giriş yazılmaz. Bulunan son istasyona alınır: önce istasyonda duran, sonra işin, sonra üst işin adıyla kabulde, depoda
+// ve öteki istasyonlarda duran.
 // onceki: son adımın bu sayımdan önceki sağlam, karar bekleyen ve red toplamı. emirler: iş ve ona katılmış kolları (4335).
 export interface DonenSayimi {
   malzemeId: number; konumId: number; uretimEmriId: number; statuId: number | null; kalite: KaliteDurumu; aciklama: string; emirler: readonly number[]; onceki: bigint;
@@ -22,6 +24,11 @@ const art = (x: bigint): bigint => (x > 0n ? x : 0n);
 const anahtari = (x: { konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu }): string =>
   `${String(x.konumId)}|${String(x.partiId)}|${String(x.statuId)}|${x.kaliteDurumu}`;
 
+// Kolların payı birbirinin sayımına bağlıdır: ailenin son adım sayımları sıraya girer. Üst iş satırını kollar paylaşımlı tuttuğundan o satır
+// yükseltilmez (iki kol birbirini kilitler); bakiyeler okunmadan önce alınır.
+export async function donenAilesiniKilitle(db: Db, emirler: readonly number[]): Promise<void> {
+  await islemKilidiAl(db, 'stok.donen-parca', Math.min(...emirler, ...(await emirAilesi(db, emirler)).uyeler));
+}
 // Ailenin sayılmamış dönen parçasından işe düşen; iş fasondan dönmüş ürünle yürümüyorsa null (eski kural).
 async function sayilmamis(db: Db, d: DonenSayimi): Promise<bigint | null> {
   const aile = await emirAilesi(db, d.emirler);
@@ -96,23 +103,29 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
   // 4298 (D4 h, Risk k2): 'rota' emirde dönüş GKK'sız da kabule girer; alınabilir, emrin kabule net girişidir (giren eksi çıkan, son adımın
   // aldığı ve geri taşıdığı dahil). Kol kendi adıyla getirdiğini, yetmezse üst işin adıyla duranı alır; kardeş partininkine dokunmaz.
   const rota = rotaKontrollu((await uretimEmriOzeti(db, d.uretimEmriId))?.kontrolModeli);
-  for (const adiyla of [d.emirler, ...(duran === null ? [] : ustler.map((u) => [u]))]) {
-    if (kalan === 0n) break;
+  const kabuldenAl = async (adiyla: readonly number[]): Promise<void> => {
     const alinabilir = new Map((await (rota ? sorgular.emrinKabuldekiNeti : sorgular.alinabilirDonenler)(db, d.malzemeId, adiyla)).map((x) => [anahtari(x), binde(x.miktar)]));
     for (const b of await sorgular.kabuldekiEmirBakiyeleri(db, d.malzemeId, soy)) {
       await istasyonaAl(b, enAz(kalan, binde(b.miktar) - binde(b.ayrilan), alinabilir.get(anahtari(b)) ?? 0n));
     }
+  };
+  if (duran === null) {
+    await kabuldenAl(d.emirler);
+    return miktar - kalan;
   }
-  if (duran === null) return miktar - kalan;
   // Rafa kaldırılmış ya da başka istasyona alınmış dönüş. Bu istasyondan oraya giden, sayılıp bitmiş parçadır; bir daha alınmaz.
   const yerler = { turler: [...RAFA_HEDEF_TURLERI, 'istasyon' as const], istasyonlar: await depoIstasyonlari(db), konumlar: [] };
   const biten = new Map(gelenler.map((g) => [g.konumId, enAz(binde(g.giden), d.onceki)]));
-  for (const emirId of soy) for (const kalite of FASON_KALITELERI) {
+  for (const adiyla of [d.emirler, ...ustler.map((u) => [u])]) {
     if (kalan === 0n) return miktar;
-    for (const b of await sorgular.emrinDepodakiPaylari(db, d.malzemeId, null, emirId, yerler, kalite)) {
-      if (b.partiId === null || b.konumId === d.konumId) continue;
-      const bitmis = d.emirler.includes(emirId) ? biten.get(b.konumId) ?? 0n : 0n;
-      await istasyonaAl({ ...b, partiId: b.partiId, statuId: null }, enAz(kalan, binde(b.miktar) - binde(b.ayrilan), art(binde(b.pay) - bitmis)));
+    await kabuldenAl(adiyla);
+    for (const emirId of adiyla) for (const kalite of FASON_KALITELERI) {
+      if (kalan === 0n) return miktar;
+      for (const b of await sorgular.emrinDepodakiPaylari(db, d.malzemeId, null, emirId, yerler, kalite)) {
+        if (b.partiId === null || b.konumId === d.konumId) continue;
+        const bitmis = d.emirler.includes(emirId) ? biten.get(b.konumId) ?? 0n : 0n;
+        await istasyonaAl({ ...b, partiId: b.partiId, statuId: null }, enAz(kalan, binde(b.miktar) - binde(b.ayrilan), art(binde(b.pay) - bitmis)));
+      }
     }
   }
   return miktar;
