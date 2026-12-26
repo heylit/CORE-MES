@@ -1,3 +1,4 @@
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { rastgeleUret } from '../tohum.ts';
 import { durumOku } from './durum.ts';
 import type { Durum } from './durum.ts';
@@ -87,7 +88,7 @@ async function kos(a: Kosu): Promise<void> {
     },
   };
   const lotlar = await lotlariOku(o);
-  const bugun = new Date().toISOString().slice(0, 10);
+  const bugun = tesisGunu(Date.now());
   let sira = 0;
   const kimlik = (ad: string): string => `bnz-${ad}-${String(sira += 1)}`;
   for (let i = dizi === null ? r.aralik(6, 30) : dizi.length - 2; i > 0; i -= 1) {
