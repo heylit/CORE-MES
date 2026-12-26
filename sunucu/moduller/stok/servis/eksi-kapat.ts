@@ -2,12 +2,12 @@ import { inspect } from 'node:util';
 import { kayitNoktasi, vtHataIzi, type Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { bolunmeAilesi, emirDurumlari, kollarinDallari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
+import { bolunmeAilesi, emirDurumlari, emirlerinKatildigi, kollarinDallari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, eksiKapanisiCikisNotu, eksiKapanisiNotu, eksiKapanisPayi, etiketsizKalan, lotsuzSatirAcigi } from '../kurallar.ts';
 import { birimlerinBiraktigi, type SatirHareketi } from '../birakilan-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { TeslimHam } from '../sorgular.ts';
-import { paylaraBol } from './kol-emri.ts';
+import { emirAilesi } from './kol-emri.ts';
 import { emrinDuranEksisi } from './rezerv-emri.ts';
 import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
 
@@ -224,6 +224,29 @@ async function lotlarinBirakilani(db: Db, y: { emirler: readonly number[]; konum
   }
   return sonuc;
 }
+// Lot satırında öteki açık emirlerin kendi bıraktığı; her bölünme ailesi kendi içinde okunur.
+async function otekilerinBirakilani(db: Db, y: { konumId: number; malzemeId: number; statuId: number | null; partiId: number; emirler: readonly number[] }): Promise<bigint> {
+  const satirdakiler = (await sorgular.lotSatirininEmirleri(db, y)).filter((e) => !y.emirler.includes(e));
+  if (satirdakiler.length === 0) return 0n;
+  const aile = await emirAilesi(db, satirdakiler);
+  const hepsi = [...new Set([...satirdakiler, ...aile.uyeler])];
+  const katildigi = await emirlerinKatildigi(db, hepsi);
+  const birimi = (e: number): number => katildigi.get(e)?.emirId ?? e;
+  const durumlar = await emirDurumlari(db, [...new Set(hepsi.map(birimi))]);
+  const acikMi = (birim: number): boolean => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(birim) ?? '');
+  const koku = (e: number): number => aile.ustleri(e).at(-1) ?? e;
+  const acikKokler = new Set(satirdakiler.filter((e) => acikMi(birimi(e))).map(koku));
+  const okunan = hepsi.filter((e) => acikKokler.has(koku(e)));
+  if (okunan.length === 0) return 0n;
+  const aileler = new Map<number, SatirHareketi[]>();
+  for (const h of await sorgular.lotSatiriHareketleri(db, { ...y, emirler: okunan })) {
+    const l = aileler.get(koku(h.uretimEmriId)) ?? [];
+    l.push({ ...h, birim: birimi(h.uretimEmriId), miktar: binde(h.miktar) });
+    aileler.set(koku(h.uretimEmriId), l);
+  }
+  const kendi = new Set(y.emirler.map(birimi));
+  return [...aileler.values()].flatMap((l) => [...birimlerinBiraktigi(l)]).reduce((t, [birim, m]) => (acikMi(birim) && !kendi.has(birim) && !y.emirler.includes(birim) ? t + m : t), 0n);
+}
 // Kaynakta duran, emrin (ona katılmış kollarla) oraya bıraktığı parça. Başkasının parçası emrin eksisini kapatmaz: emrinki oradan emirsiz
 // çıkmışsa aynı satırda kalan, öteki açık emrindir.
 async function kaynaktaKalan(db: Db, t: Gelen): Promise<bigint> {
@@ -234,9 +257,7 @@ async function kaynaktaKalan(db: Db, t: Gelen): Promise<bigint> {
   const emirler = [...new Set([t.uretimEmriId!, ...emrinBirimi(aile, t.uretimEmriId!).uyeler])];
   const net = t.partiId === null ? 0n : (await lotlarinBirakilani(db, { ...t, konumId: t.kaynakKonumId, emirler }, aile)).get(t.partiId) ?? 0n;
   if (net <= 0n) return 0n;
-  const otekiler = [...await paylaraBol(db, await sorgular.satirdakiOtekiNetler(db, { malzemeId: t.malzemeId, konumId: t.kaynakKonumId, partiId: t.partiId, statuId: t.statuId, emirler }))];
-  const durumlar = otekiler.length === 0 ? null : await emirDurumlari(db, otekiler.map(([e]) => e));
-  const bos = serbest - otekiler.reduce((x, [e, n]) => x + ((ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar?.get(e) ?? '') ? n : 0n), 0n);
+  const bos = serbest - await otekilerinBirakilani(db, { konumId: t.kaynakKonumId, malzemeId: t.malzemeId, statuId: t.statuId, partiId: t.partiId!, emirler });
   const enAz = bos < net ? bos : net;
   return enAz > 0n ? enAz : 0n;
 }
