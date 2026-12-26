@@ -36,6 +36,12 @@ export async function kontroluOnayla(page: Page): Promise<void> {
   await kontrolKutusu(page).locator('.tc-pencere-alt').getByRole('button').last().click();
 }
 
+// 5238: telefonda kısa kayıtta kalan sütunlar "Ayrıntı"da açılır; listenin bütün kayıtları açılır. Geniş ekranda düğme yoktur, sütunlar zaten görünür.
+export async function ayrintilariAc(liste: Locator): Promise<void> {
+  const dugme = liste.getByRole('button', { name: /^Ayrıntı: / });
+  while (await dugme.count() > 0) await dugme.first().click();
+}
+
 // Üretim Terminali'nde işin en alttaki adım şeridi. Malzeme görünümünü "et" adımı her zaman açar; "al" tek teslim varken onay sorar.
 export const isAdimi = (page: Page, id: 'al' | 'hazirlik' | 'uretim' | 'et'): Locator => page.locator(`.tc-akis [data-adim="${id}"]`);
 export async function malzemeAc(page: Page): Promise<Locator> {

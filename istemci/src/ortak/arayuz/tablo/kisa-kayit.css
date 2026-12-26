@@ -1,0 +1,41 @@
+/* 5238 telefonda kısa kayıt: başlık tam genişlikte, altında soluk kimlik ve durum, bir iki bilgi satırı; en altta solda "Ayrıntı", sağda işlem.
+   `data-kisa`: kapali, acik, tam ("Ayrıntı"da açılacak bir şeyi olmayan kayıt). */
+[data-kompakt] .tc-tablo tr[data-kisa] { grid-template-columns: auto minmax(0, 1fr); row-gap: var(--b-1); padding-block: var(--b-3) var(--b-1); }
+[data-kompakt] .tc-tablo tr[data-kisa="acik"] { row-gap: 0; }
+[data-kompakt] .tc-tablo tr[data-kisa] > td.tc-tablo-kisa { display: block; padding: 0; border-bottom: 0; text-align: left; }
+[data-kompakt] .tc-tablo tr[data-kisa] > td.tc-tablo-kisa:last-child { padding-bottom: var(--b-2); }
+[data-kompakt] .tc-tablo tr[data-kisa="acik"] > td.tc-tablo-kisa { margin-bottom: var(--b-2); }
+[data-kompakt] .tc-tablo tr[data-kisa] > td.tc-tablo-kisa::before { content: none; }
+
+.tc-kisa { display: flow-root; min-width: 0; }
+.tc-kisa > * + * { margin-block-start: calc(var(--b-1) / 2); }
+.tc-kisa-baslik { font-size: var(--yazi-m); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.tc-kisa-baslik :is(b, strong) { font-weight: inherit; }
+/* Rozet numaranın yanına sığmıyorsa bir alt satırın sağına kayar, yazı onun yanından akar; kayıt uzamaz. Satır boyu rozetinkinden kısa
+   olmaz: rozet alttaki satıra taşıp onu bölerdi. */
+.tc-kisa-rozet { float: inline-end; max-inline-size: 100%; margin-inline-start: var(--b-2); line-height: 1.4; text-align: end; }
+.tc-kisa-rozet > .tc-simge { display: inline-block; margin-inline: var(--b-1) calc(var(--b-1) * -1); color: var(--muted); vertical-align: middle; }
+:root [data-kompakt] .tc-tablo tr[data-kisa] :is(.tc-kisa, .tc-tablo-kisa-sag) .tc-rozet:not(.tc-rozet-cizgi) { padding: calc(var(--b-1) / 2) var(--b-2); font-size: var(--yazi-xs); }
+.tc-kisa-alt { color: var(--muted); font-size: var(--yazi-xs); line-height: 1.8; overflow-wrap: anywhere; }
+/* Numaranın bağlantısı yazı boyundadır; parmağın bastığı alan satırı büyütmeden üstüne ve altına taşar. */
+:root .tc-kisa-alt a { padding-block: calc((var(--dokunma) - var(--yazi-xs)) / 2); color: inherit; font: inherit; text-decoration: none; }
+.tc-kisa-satir { font-size: var(--yazi-s); line-height: 1.4; overflow-wrap: anywhere; }
+/* Hücrenin alt yazısı kısa kayıtta aynı satırda sürer. */
+.tc-kisa-satir small { display: inline; color: inherit; font-size: inherit; }
+.tc-kisa-satir small::before { content: ' · '; color: var(--muted); }
+.tc-kisa-ayrac { color: var(--muted); }
+/* Numara, tarih ve ayraçtan sonraki rozet bütün olarak alt satıra iner; satırdan uzun olan yine kendi içinde bölünür, kaydın dışına taşmaz. */
+.tc-kisa [data-tek] { display: inline-block; max-inline-size: 100%; }
+.tc-kisa-not { color: var(--muted); font-size: var(--yazi-xs); line-height: 1.4; overflow-wrap: anywhere; }
+/* Çok kalemli belgenin başlığı ve kişinin yazdığı uzun açıklama kapalı kaydı ekran boyu uzatmaz; açılınca bütünü okunur. */
+[data-kompakt] .tc-tablo tr[data-kisa="kapali"] :is(.tc-kisa-baslik, .tc-kisa-not) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+[data-kompakt] .tc-tablo tr[data-kisa="kapali"] .tc-kisa-baslik { -webkit-line-clamp: 3; }
+
+/* Son satır: "Ayrıntı" solda, işlem sağda. Açılınca kalan sütunlar etiketli satırlardır, "Ayrıntıyı gizle" en altta. */
+[data-kompakt] .tc-tablo tr[data-kisa] > td.tc-tablo-ac { justify-content: flex-start; min-height: var(--dokunma); padding: 0; }
+[data-kompakt] .tc-tablo tr[data-kisa] .tc-tablo-ac-dugme { padding-inline: 0 var(--b-3); }
+[data-kompakt] .tc-tablo tr[data-kisa="kapali"] > td.tc-tablo-ac { grid-column: 1; order: 0; }
+[data-kompakt] .tc-tablo tr[data-kisa]:not([data-kisa="acik"]) > td:not(.tc-tablo-kisa, .tc-tablo-ac, .tc-tablo-eylem) { grid-column: 2; justify-content: flex-end; padding: 0; border-bottom: 0; }
+[data-kompakt] .tc-tablo tr[data-kisa]:not([data-kisa="acik"]) > td:not(.tc-tablo-kisa, .tc-tablo-ac, .tc-tablo-eylem)::before { content: none; }
+[data-kompakt] .tc-tablo tr[data-kisa="acik"] > td.tc-tablo-ac + td { border-top: 1px solid var(--edge); }
+.tc-tablo-kisa-sag { font-size: var(--yazi-s); }

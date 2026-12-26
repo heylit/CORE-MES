@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { ayrintilariAc, expect, tasmaOlc, test } from './ortak.ts';
 
 // 3346: üretim emrinde SmartES rozeti. Listede "SmartES" sütunu (emrin toplamı), ayrıntıda başlık rozeti ve adım satırında rozet.
 // SmartES durumu sahte cevapla gelir (örnek veride SmartES izi yok); dört durum ve gönderilmez sırayla dağıtılır. Veriler uydurmadır.
@@ -35,16 +35,26 @@ test('liste: SmartES sütunu dört durumu ve gönderilmezi gösterir; OP kırıl
   await sahteDurumlar(page);
   await ac('/uretim-emirleri');
   const tablo = page.getByRole('table', { name: 'Üretim emirleri' });
-  if ((page.viewportSize()?.width ?? 1280) >= 768) await expect(tablo.getByRole('columnheader', { name: 'SmartES' })).toBeVisible();
-  const hucre = tablo.locator('td[data-baslik="SmartES"]');
+  const telefon = (page.viewportSize()?.width ?? 1280) < 768;
+  if (telefon) {
+    // 5238: kapalı kısa kayıtta yalnız sorunlu gönderim ve hangi adımda olduğu yazar; bütün durumlar "Ayrıntı"dadır.
+    const kapali = tablo.locator('tr[data-kisa="kapali"]');
+    await expect(kapali.getByText('SmartES: Durdu').first()).toBeVisible();
+    await expect(kapali.filter({ hasText: 'SmartES: Durdu' }).first()).toContainText('OP 20 Frezeleme');
+    await expect(kapali.getByText("SmartES'te")).toHaveCount(0);
+    await ayrintilariAc(tablo);
+  } else await expect(tablo.getByRole('columnheader', { name: 'SmartES' })).toBeVisible();
+  // "Ayrıntı" emrin adım satırlarını da açar; ölçülen emrin kendi hücresidir.
+  const hucre = tablo.locator(`${telefon ? 'tr[data-kisa] ' : ''}td[data-baslik="SmartES"]`);
   // İstek sıralı kimliklerle gider; durumlar listedeki sıraya değil kimliğe göre dağılır.
   const duran = hucre.filter({ hasText: 'Durdu' }).first();
   await expect(duran).toContainText('OP 20 Frezeleme');
   expect(await duran.locator('.tc-smartes-op').evaluate((e) => new Set([...e.getClientRects()].map((r) => Math.round(r.top))).size), 'OP ve adım adı tek satırda').toBe(1);
+  expect((await duran.locator('.tc-smartes-alt').boundingBox())!.height, 'neden okunur').toBeGreaterThan(8);
   if (await hucre.count() >= 5) {
     await expect(hucre.filter({ hasText: "SmartES'te" }).first()).toContainText('2/2 adım');
     // Telefonda kart gönderilmeyen emrin "—" işaretini göstermez (3676); geniş ekranda sütunda görünür.
-    if ((page.viewportSize()?.width ?? 1280) < 768) await expect(hucre.getByLabel(/eşlemesi yok/).first()).toBeHidden();
+    if (telefon) await expect(hucre.getByLabel(/eşlemesi yok/).first()).toBeHidden();
     else await expect(hucre.getByLabel(/eşlemesi yok/).first()).toBeVisible();
     await expect(hucre.filter({ hasText: 'Yeniden denenecek' }).first()).toBeVisible();
     await expect(hucre.filter({ hasText: 'Sırada' }).first()).toBeVisible();

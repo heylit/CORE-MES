@@ -25,6 +25,7 @@ import { EmirDuzenle } from './EmirDuzenle.tsx';
 import { AdimDurumuSekmesi } from './AdimDurumu.tsx';
 import { STATU } from './adim-durumu.ts';
 import { adimOzeti } from './adim-ozeti.ts';
+import { kisaEmir } from './kisa-emir.tsx';
 import './uretim-emirleri.css';
 
 type Gorunum = 'acik' | 'bitenler' | 'akis' | 'adim-durumu' | 'smartes';
@@ -376,7 +377,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       {(gorunum === 'acik' || gorunum === 'bitenler') && sorgu.isError && !sorgu.data && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Emirler alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}
       {gorunum === 'acik' && liste.data && (
         <>
-          <Tablo<EmirSatiri> etiket="Üretim emirleri" kip="kayit" serit={(e) => (e.ie ? undefined : seritTonu(e))} sutunlar={altSutunlar} satirlar={izgara.satirlar}
+          <Tablo<EmirSatiri> etiket="Üretim emirleri" kip="kayit" kisa={kisaEmir(smartes, matris)} serit={(e) => (e.ie ? undefined : seritTonu(e))} sutunlar={altSutunlar} satirlar={izgara.satirlar}
             satirAnahtari={(e) => (e.ie ? `ie${String(e.ie.i.id)}` : e.id)}
             satirSec={(e) => { void yonlendir(`/uretim-emirleri/${e.id}`); }}
             satirTuru={(e) => (e.ie ? 'is-emri' : undefined)}

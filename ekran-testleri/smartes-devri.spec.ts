@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
+import { ayrintilariAc, expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // 4850: SmartES'ten gelen emri CORE'a devralma SmartES sayımını değiştirme ve bağı koparma pencereleri; rozet ve geçmiş. SmartES verisi sahte cevapla gelir
 // (örnek veride SmartES izi yok), kodlar ve adlar uydurmadır.
@@ -151,7 +151,11 @@ test('emir listesinde yönetim rozeti okunur; büyük yazıda pencere yana taşm
   await sahte(page, true);
   await yazi130(page);
   await ac('/uretim-emirleri');
-  const rozet = page.getByRole('table', { name: 'Üretim emirleri' }).getByText('CORE yönetiyor, SmartES sayıyor').first();
+  const liste = page.getByRole('table', { name: 'Üretim emirleri' });
+  await expect(liste.getByRole('link', { name: /^MM-ORN-/ }).first()).toBeVisible();
+  // Sorunsuz SmartES durumu telefonda "Ayrıntı"dadır.
+  await ayrintilariAc(liste);
+  const rozet = liste.getByText('CORE yönetiyor, SmartES sayıyor').first();
   await rozet.scrollIntoViewIfNeeded();
   await expect(rozet).toBeInViewport();
   await resim(page, 'liste-rozet');

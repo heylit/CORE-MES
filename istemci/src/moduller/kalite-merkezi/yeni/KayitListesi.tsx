@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import type { KisaTarif } from '../../../ortak/arayuz/KisaKayit.tsx';
 import { Tablo, type Sutun, type TabloSuzgeci } from '../../../ortak/arayuz/Tablo.tsx';
 import { Rozet } from '../../../ortak/arayuz/Rozet.tsx';
 import { useArsivGorunumu } from './ArsivGorunumu.tsx';
@@ -20,10 +21,12 @@ interface Ozellikler<T extends KmKayit> {
   ac?: (satir: T) => void;
   bos: string;
   sag?: ReactNode;
+  // Telefonda kısa kayıt (5238); verilmezse kart bütün sütunlarıyla durur.
+  kisa?: KisaTarif<T>;
 }
 
 // Uygulamanın liste kalıbı: arama ve süzgeç (UI.f), arşiv süzgeci, CSV indir, satıra tıklayınca kayıt açılır.
-export function KayitListesi<T extends KmKayit>({ etiket, satirlar, sutunlar, ara, aramaYeri, suzgec, arsivli = false, csv, ac, bos, sag }: Ozellikler<T>) {
+export function KayitListesi<T extends KmKayit>({ etiket, satirlar, sutunlar, ara, aramaYeri, suzgec, arsivli = false, csv, ac, bos, sag, kisa }: Ozellikler<T>) {
   const [aranan, arananYaz] = useState('');
   const [secili, seciliYaz] = useState(suzgec?.ilk ?? '');
   const { goster: arsivGoster } = useArsivGorunumu();
@@ -42,6 +45,7 @@ export function KayitListesi<T extends KmKayit>({ etiket, satirlar, sutunlar, ar
       satirlar={gorunen}
       satirAnahtari={(r) => r._id}
       satirSec={ac}
+      kisa={kisa}
       bosMesaj={satirlar.length ? 'Aramaya uyan kayıt yok.' : bos}
       arac={{
         ...(ara ? { arama: { deger: aranan, degistir: arananYaz, yerTutucu: aramaYeri ?? 'Ara' } } : {}),

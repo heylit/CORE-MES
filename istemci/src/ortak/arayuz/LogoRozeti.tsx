@@ -47,6 +47,14 @@ export function useLogoRozetleri(tur: LogoRozetTuru, idler: readonly number[], e
   return { durum: (id) => harita.get(id) ?? null, hata: sorgu.isError, hazir: sorgu.data !== undefined };
 }
 
+// 5126: proje kodu yazılamamış belge uyarır; projesi beklenen belge bitmiş (yeşil) okunmasın, Logo'daki halin kendi uyarısı korunur.
+const logodaUyarir = (b: LogoRozetBilgisi): boolean => b.durum === 'logoda' && (b.logodaki?.farkli === true || b.projeNotu?.sorun === true);
+export function logoRozetTonu(b: LogoRozetBilgisi): RozetTonu {
+  if (logodaUyarir(b)) return 'uyari';
+  const halTonu = b.durum === 'logoda' && b.logodaki ? LOGODAKI_HAL[b.logodaki.hal].ton : LOGO_DURUM_TONU[b.durum];
+  return b.durum === 'logoda' && b.projeNotu !== undefined && halTonu === 'tamam' ? 'bilgi' : halTonu;
+}
+
 // Listede rozet; ayrıntı başlığında `baslik` ile "Logo: Durdu" biçimi (yalnız "Durdu" belgenin kendi durumu gibi okunur).
 // `kisa`: sütunun adı zaten "Logo"; Logo'daki hal "Logo'da" önekini almaz.
 export function LogoRozeti({ bilgi, hata = false, baslik = false, kisa = false }: { bilgi: LogoRozetBilgisi | null; hata?: boolean; baslik?: boolean; kisa?: boolean }) {
@@ -58,15 +66,11 @@ export function LogoRozeti({ bilgi, hata = false, baslik = false, kisa = false }
   const satirlar = [...(bilgi.logodaki === undefined ? [] : logodakiAyrinti(logodaki)), ...(bilgi.kayitNo === null ? [] : [`Logo kayıt ${bilgi.kayitNo}`])];
   const ipucu = bilgi.durum === 'logoda' ? satirlar.join(' ') : bilgi.neden;
   const ayrinti = not === undefined ? ipucu : <><span className="tc-logo-rozet-not">{not.metin}</span>{ipucu}</>;
-  // 5126: proje kodu yazılamamış belge uyarır; projesi beklenen belge bitmiş (yeşil) okunmasın, Logo'daki halin kendi uyarısı korunur.
-  const uyar = logodaki?.farkli === true || not?.sorun === true;
-  const halTonu = logodaki === null ? LOGO_DURUM_TONU[bilgi.durum] : LOGODAKI_HAL[logodaki.hal].ton;
-  const ton = uyar ? 'uyari' : not !== undefined && halTonu === 'tamam' ? 'bilgi' : halTonu;
-  const simge = bilgi.durum === 'logoda' ? (uyar ? 'alert' : not !== undefined || (logodaki !== null && BEKLEYEN_HAL.has(logodaki.hal)) ? undefined : 'check') : bilgi.durum === 'durdu' ? 'alert' : undefined;
+  const simge = bilgi.durum === 'logoda' ? (logodaUyarir(bilgi) ? 'alert' : not !== undefined || (logodaki !== null && BEKLEYEN_HAL.has(logodaki.hal)) ? undefined : 'check') : bilgi.durum === 'durdu' ? 'alert' : undefined;
   // 4468: neden ekranda yazılmaz (satırı uzatır); rozete basınca açılır, dokunmatikte de okunur.
   return (
     <span className="tc-logo-rozet">
-      <AyrintiliRozet ton={ton} metin={baslik && bilgi.durum !== 'logoda' && bilgi.durum !== 'gonderilmeyecek' ? `Logo: ${ad}` : ad}
+      <AyrintiliRozet ton={logoRozetTonu(bilgi)} metin={baslik && bilgi.durum !== 'logoda' && bilgi.durum !== 'gonderilmeyecek' ? `Logo: ${ad}` : ad}
         baslik="Logo durumu" {...(simge ? { simge } : {})} {...(ayrinti ? { ayrinti } : {})} />
     </span>
   );
