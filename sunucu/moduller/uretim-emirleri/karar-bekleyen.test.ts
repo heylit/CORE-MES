@@ -16,7 +16,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { adimDurumuTerminal } from './adim-durumu.ts';
-import { emirAyar, emirBaslat, emirBitir, emirDevam, emirDilimi, emirDuraklat, emirDurdur, emirSayim, fasonDonusuKaydet, kararliSayimiSonuclandir, makineDevral, uretimEmriAc } from './disari.ts';
+import { bekletmeKademeOkuyucusu, emirAyar, emirBaslat, emirBitir, emirDevam, emirDilimi, emirDuraklat, emirDurdur, emirSayim, fasonDonusuKaydet, kararliSayimiSonuclandir, makineDevral, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { gecmisGir } from './gecmis-giris.ts';
 import { hazirlikCozucusuKaydet, operasyonaOzguCozuculeriKaldir } from './hazirlik.ts';
@@ -278,14 +278,19 @@ describe('uretim-emirleri değişiklik emri kararı bekleyen emir (4943; gerçek
     const bekletme = async (id: number) => (await tx((db) => emirAyrintisi(db, id))).emir.bekletme;
     for (const x of [once, sonra]) {
       const b = await bekletme(x.id);
-      assert.deepEqual([b?.neden, b?.ad, b?.kisi.id, b?.isGunu], ['degisiklik', `Değişiklik emri kararı bekleniyor (${c.no})`, yonetici.id, null]);
+      assert.deepEqual([b?.neden, b?.ad, b?.kisi.id, b?.isGunu], ['degisiklik', `Değişiklik emri kararı bekleniyor (${c.no})`, yonetici.id, 0]);
       await durur(baslat(x.id), bekleniyor(c));
     }
+    // 5041: kademeli uyarı emrin tek nedenini, kararı, gerçek yayın anından sayar; karar verilince elle bekletme kendi kaydıyla kalır.
+    const uyari = async () => (await tx((db) => bekletmeKademeOkuyucusu('uretim-emirleri.bekleme-kalite')(db))).filter((r) => [once, sonra].some((x) => r.yol === `/uretim-emirleri/${String(x.id)}`));
+    const yayin = (await tx((db) => emirBeklemeleri(db, [once.id])))[0]!.zaman;
+    assert.deepEqual((await uyari()).map((r) => [r.kayit, r.baslangicAni]), [once, sonra].map((x) => [`${String(x.id)}:degisiklik:${c.no}`, yayin]));
     await tx((db) => emirBekletmeKaldir(db, yonetici.id, sonra.id));
     assert.equal((await bekletme(sonra.id))?.neden, 'degisiklik', 'elle kaldırma kararı kaldırmaz');
     await karar(c, once.id, 'eskiyle_tamamla');
     await karar(c, sonra.id, 'eskiyle_tamamla');
     assert.deepEqual([(await bekletme(once.id))?.neden, (await bekletme(once.id))?.ad, await bekletme(sonra.id)], ['kalite', undefined, null]);
+    assert.deepEqual((await uyari()).map((r) => r.kayit.split(':').slice(0, 2)), [[String(once.id), 'kalite']]);
     await durur(baslat(once.id), /beklemede/i);
     await baslat(sonra.id);
   });

@@ -62,8 +62,14 @@ describe('değişiklik emri kararıyla duran emir kuralları (4943)', () => {
     assert.deepEqual(['2026-12-09', '2026-12-10', '2026-12-11'].map((g) => durduranKararGunIhlali(d, g, '2026-12-10') === null), [true, false, false]);
   });
 
+  test('5041: karar yalnız durduranların hiçbiri verilmemişken beklenir; verilmiş hurda kararı varken beklenen ikinci karar sayılmaz', () => {
+    const bekler = (...l: DegisiklikKarari[]) => durduranKarar([halka(1)], l)?.kararBekler;
+    assert.deepEqual([bekler(karar('bekliyor')), bekler(karar('hurda')), bekler(karar('yeniden')), bekler(karar('serbest'))], [true, false, false, undefined]);
+    assert.deepEqual([bekler(karar('bekliyor'), { ...karar('hurda'), no: 'ECO-0002' }), bekler(karar('bekliyor'), { ...karar('serbest'), no: 'ECO-0002' })], [false, true]);
+  });
+
   test('ileti nedeni ve çıkışı yazar; SmartES bu nedeni ve verilmiş kararı iletiden tanır', () => {
-    const d = (etki: DurduranKarar['etki'], basladi = false): DurduranKarar => ({ no: 'ECO-0001', etki, kisiId: 7, zaman: ERKEN, basladi });
+    const d = (etki: DurduranKarar['etki'], basladi = false): DurduranKarar => ({ no: 'ECO-0001', etki, kisiId: 7, zaman: ERKEN, basladi, kararBekler: etki === 'bekliyor' });
     assert.deepEqual([d('bekliyor'), d('hurda'), d('yeniden')].map(durduranKararAdi), [
       'Değişiklik emri kararı bekleniyor (ECO-0001)', 'Değişiklik emri kararı: hurdaya ayrılacak (ECO-0001)', 'Değişiklik emri kararı: yeniden oluşturulacak (ECO-0001)']);
     assert.equal(durduranKararIletisi(d('bekliyor')),
