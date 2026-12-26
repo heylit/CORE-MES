@@ -91,6 +91,24 @@ describe('useAdresAramasi (kart 5237)', () => {
     if (beklenen.startsWith('/liste')) expect(kutu().value).toBe(new URLSearchParams(beklenen.split('?')[1]).get('ara') ?? '');
   });
 
+  // Tarayıcıdaki gibi: adresin çizimi daha gelmeden ikinci tuş basılır (`act` adresi hemen çizdirir, yarışı gizler).
+  it('adres daha çizilmeden silinen yazı geri gelmez', async () => {
+    ac('/liste');
+    const ortam = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const onceki = ortam.IS_REACT_ACT_ENVIRONMENT;
+    ortam.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      const deger = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+      for (const metin of ['O', '']) {
+        deger.set!.call(kutu(), metin);
+        kutu().dispatchEvent(new Event('input', { bubbles: true }));
+        await Promise.resolve();
+      }
+      await new Promise((bitti) => { setTimeout(bitti, 50); });
+    } finally { ortam.IS_REACT_ACT_ENVIRONMENT = onceki; }
+    expect([kutu().value, adres]).toEqual(['', '/liste']);
+  });
+
   it('bir harf yazıp silmek adresle yarışmaz', () => {
     ac('/liste');
     for (const m of ['a', 'ab', 'a', 'ab', '']) yaz(m);
