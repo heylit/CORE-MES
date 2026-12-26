@@ -232,6 +232,8 @@
 .tc-km-akis-yan .tc-km-adimlar { flex-wrap: nowrap; overflow-x: auto; }
 .tc-km-akis-yan .tc-km-adimlar button { white-space: nowrap; }
 .tc-km-akis-yan .tc-km-adimlar button[aria-current='step'] { background: var(--secili-zemin); color: var(--secili-yazi); }
+/* Dolu zeminde eksik sayısının durum renkli yazısı okunmaz; adımın yazı rengini alır. */
+.tc-km-akis-yan .tc-km-adimlar button[aria-current='step'] .tc-rozet { color: var(--secili-yazi); }
 .tc-km-uretim {
   display: grid; gap: var(--b-2); padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel2);
 }

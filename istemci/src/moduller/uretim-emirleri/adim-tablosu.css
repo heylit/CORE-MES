@@ -9,6 +9,8 @@
 .tc-at-sayac b { font-family: var(--font-mono); font-size: var(--yazi-m); }
 .tc-at-sayac .tc-rozet { display: inline-flex; align-items: center; gap: var(--b-1); }
 .tc-at-sayac[aria-pressed='true'] { background: var(--secili-zemin); color: var(--secili-yazi); border-color: var(--done); }
+/* Seçili sayacın zemini doludur: rozetin durum renkli yazısı orada okunmaz, sayacın kendi yazı rengini alır. */
+.tc-at-sayac[aria-pressed='true'] .tc-rozet { color: var(--secili-yazi); }
 .tc-at-sayac:disabled { opacity: var(--saydam-50); cursor: default; }
 .tc-at-sayac:focus-visible { outline: var(--cizgi-orta) solid var(--done); outline-offset: var(--cizgi); }
 
