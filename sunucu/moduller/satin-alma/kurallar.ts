@@ -218,6 +218,8 @@ export const ILETILER = {
   kurKaydi: (paraBirimi: string, yuzde: string): string => `${paraBirimi} kuru onaydan bu yana %${yuzde} değişti: talebi değerlendirmeye alıp yeniden onaya gönderin.`,
   kilittenOnceOnay: 'Karar yeniden onaya gönderildi; sipariş için yeni onay gerekir.',
   askidakiTedarikci: (adlar: readonly string[]): string => `Tedarikçi değerlendirmesinde Askıda, Uygun değil ya da Listeden çıkarıldı olan tedarikçiye sipariş verilmez: ${adlar.join(', ')}. Değerlendirmeyi güncelleyin ya da başka teklife karar verin.`,
+  onaysizTedarikciGerekcesi: (adlar: readonly string[]): string => `Onaylı olmayan tedarikçiye sipariş gerekçe ister: ${adlar.join(', ')}. Gerekçeyi sipariş penceresinde yazın.`,
+  oneriTedarikciDegisti: (adlar: readonly string[]): string => `Tedarikçinin değerlendirmesi öneriden sonra değişti ve gerekçesi yok: ${adlar.join(', ')}. Öneriyi reddedin; sipariş gerekçeyle yeniden verilsin.`,
   onayliKararDegismez: 'Onaylanmış karar değişmez; değiştirmek için önce Düzenle ile değerlendirmeye alın, sonra yeniden onaya gönderin.',
   kilitliBasamak: 'Onaydaki ya da siparişi verilmiş talepte kademeli fiyat değişmez.',
   formKalemiKilitli: 'Onaydaki, siparişi verilmiş ya da iptal edilmiş talepte teklif formunun kalem bilgisi değişmez.',
@@ -1027,16 +1029,16 @@ export function hizliBaslik(adlar: readonly string[]): string {
 // SAT-76 (karar 87): askıdaki tedarikçiye yeni sipariş verilmez. Yeni sipariş: talep siparişe girerken bütün siparişler, siparişteyken
 // eklenen ya da teklifinin firması değişen sipariş. Var olan sipariş tedarikçi sonradan askıya alınsa da sürer ve düzenlenir.
 type SiparisKiyasi = { durum: TalepDurumu; teklifler: readonly { id: string; firmaId: number | null }[]; karar: { siparisler: readonly { teklifId: string }[] } | null };
-export function yeniSiparisFirmalari(eski: SiparisKiyasi, yeni: SiparisKiyasi): number[] {
+export function yeniSiparisler(eski: SiparisKiyasi, yeni: SiparisKiyasi): { teklifId: string; firmaId: number | null }[] {
   const siparis = (d: TalepDurumu) => d === 'siparis_verildi' || d === 'teslim_alindi';
   if (!siparis(yeni.durum)) return [];
   const firma = (t: SiparisKiyasi, teklifId: string) => t.teklifler.find((q) => q.id === teklifId)?.firmaId ?? null;
   const onceki = new Set(siparis(eski.durum) ? (eski.karar?.siparisler ?? []).map((x) => `${x.teklifId}|${firma(eski, x.teklifId)}`) : []);
-  return [...new Set((yeni.karar?.siparisler ?? []).flatMap((x) => {
-    const f = firma(yeni, x.teklifId);
-    return f === null || onceki.has(`${x.teklifId}|${f}`) ? [] : [f];
-  }))];
+  return (yeni.karar?.siparisler ?? []).map((x) => ({ teklifId: x.teklifId, firmaId: firma(yeni, x.teklifId) }))
+    .filter((x) => !onceki.has(`${x.teklifId}|${x.firmaId}`));
 }
+export const yeniSiparisFirmalari = (eski: SiparisKiyasi, yeni: SiparisKiyasi): number[] =>
+  [...new Set(yeniSiparisler(eski, yeni).flatMap((x) => (x.firmaId === null ? [] : [x.firmaId])))];
 export const askidakiTedarikciReddi = (adlar: readonly string[]): string | null => (adlar.length === 0 ? null : ILETILER.askidakiTedarikci(adlar));
 // 236 a, 4513 madde 7 b: tedarikçi durumunun sahibi Kalite Merkezi'dir (değerlendirme). Sipariş yalnız seçilebilirliği "hayır" olan
 // durumda reddedilir (Askıda, Uygun değil, Listeden çıkarıldı); Aday, Onay bekliyor ve Şartlı onaylı uyarıyla geçer. Kaydı olmayan
@@ -1048,6 +1050,10 @@ export const kaliteSiparisReddi = (durum: TdDurumu | null | undefined): boolean 
 export const TEKLIF_SECIM_KAYIT_YOK = 'kayit_yok';
 export const teklifSecimIzi = (durum: TdDurumu | undefined): string | null =>
   (durum === undefined ? TEKLIF_SECIM_KAYIT_YOK : TD_SECILEBILIRLIK[durum].teklif === 'evet' ? null : durum);
+// 4921 (4872 madde 17 a): siparişte de aynı iz; seçilebilirliği "uyarı" olan ya da değerlendirmesi olmayan firmaya sipariş gerekçe ister.
+// Reddedilen durumda (kaliteSiparisReddi) iz yoktur: sipariş zaten verilmez.
+export const siparisSecimIzi = (durum: TdDurumu | undefined): string | null =>
+  (durum === undefined ? TEKLIF_SECIM_KAYIT_YOK : TD_SECILEBILIRLIK[durum].siparis === 'uyari' ? durum : null);
 // #375: kalem kartsızsa "kart bekliyor"dur; kart bağlanmadan talep siparişe dönmez (SA2 b: kopya tutulmaz, kartsız alım
 // stokta teslim alınamaz ve Logo'ya gidemez).
 export function kartsizSiparisReddi(eski: TalepDurumu, yeni: TalepDurumu, kalemler: readonly { ad: string; katalogId: string | null }[]): string | null {

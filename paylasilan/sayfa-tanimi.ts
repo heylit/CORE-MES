@@ -83,6 +83,9 @@ export interface IkinciMenuMaddesi<S extends string = string, I extends string =
   // Şeritte çizilmez; yolu, yetkisi ve hızlı işlerdeki yeri madde olarak kalır. Sayfanın kendi düğmesiyle açılan bölüm içindir
   // (katalogdaki "Yeni malzeme", 4520). Bu adreste şeritte en uzun yolu kapsayan görünür madde etkin görünür.
   gizli?: true;
+  // Maddeyi göremeyen ama bunlardan birini taşıyan kişi adresi açabilir: sayfa, menüdeki listeden başka bir ekranı (kaydın ayrıntısı)
+  // da aynı adreste çizer ve yetkiyi kendisi denetler.
+  adresiAcar?: readonly I[];
 }
 
 export interface IkinciMenuBolumu<S extends string = string, I extends string = string> {

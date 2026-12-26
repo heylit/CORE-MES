@@ -1213,6 +1213,12 @@ export async function kdvSecenekleri(db: Db, tarih: string): Promise<{ oranlar: 
   const l = await sorgular.kdvOranlari(db);
   return { oranlar: gecerliKdvOranlari(l, tarih), genel: genelKdvOrani(l, tarih) };
 }
+/** Çok siparişin genel oranı tek okumayla; anahtar tarihtir. */
+export async function genelKdvOranlari(db: Db, tarihler: readonly string[]): Promise<Map<string, string | null>> {
+  if (tarihler.length === 0) return new Map();
+  const l = await sorgular.kdvOranlari(db);
+  return new Map(tarihler.map((t) => [t, genelKdvOrani(l, t)]));
+}
 // İptal edilen siparişin beklenen ödemesi kalmaz: plan silinir. Faturası bağlanmış siparişin planı zaten beklenene girmez ve takipte
 // geçmiş olarak kalır, silinmez. Silme tekrarlanabilir; satın almanın ucu çağırır, finans siparişi okumaz.
 export function siparisOdemePlaniKaldir(db: Db, siparis: SiparisAnahtari): Promise<void> {

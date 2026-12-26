@@ -111,7 +111,8 @@ export interface SiparisEmriKaynagi {
 }
 /**
  * Talep ve siparişten belge girdisi. Teslim tarihi: satırın kendi termini, yoksa siparişin beklenen teslimi, yoksa kalemin istenen
- * teslimi ya da talebin ihtiyaç tarihi. KDV: siparişte girilen oran, yoksa şablondaki oran. Teslim yeri: siparişin, yoksa şablonun.
+ * teslimi ya da talebin ihtiyaç tarihi. KDV: siparişte seçilen oran, yoksa finansın sipariş
+ * günündeki genel oranı, o da yoksa şablondaki oran. Teslim yeri: siparişin, yoksa şablonun.
  */
 export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: string, odeme: string, k: SiparisEmriKaynagi): SiparisEmriGirdisi {
   const a = r.award;
@@ -130,7 +131,7 @@ export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: s
   });
   // Sipariş metniyle aynı (poText): nakliye fiyata dahil değilse yazılır.
   const masraf = o.q.deliveryIncluded ? 0 : parseNum(o.q.shipping) ?? 0;
-  const kdvMetni = r.siparisGecmisi?.[o.qid]?.kdvOrani ?? k.ayar.kdvOrani;
+  const kdvMetni = r.siparisGecmisi?.[o.qid]?.kdvOrani ?? r.siparisGecmisi?.[o.qid]?.genelKdvOrani ?? k.ayar.kdvOrani;
   const kdv = kdvMetni ? parseNum(kdvMetni.replace(",", ".")) : null;
   const son = (a?.approvals ?? []).slice(-1)[0];
   return {

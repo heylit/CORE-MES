@@ -33,6 +33,7 @@ import { tesisGunu } from '#paylasilan/zaman.ts';
 import { acikTalepMiktarlari, siparisOdemeKosullari, terminKalemleriOku } from './sorgular.ts';
 import * as sorgu from './sorgular.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 type Cevap = Awaited<ReturnType<FastifyInstance['inject']>>;
@@ -150,6 +151,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     kablola();
     // Rol x işlem satırları kisiler göçünden gelir (kart #223); test hiçbir role işlem eklemez.
     ortam = await testVeritabaniKur('satin_alma6');
+    await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     // 3478: olaylar varsayılan kapalıdır; bu dosya 3478'den önceki gibi açık olaylarla çalışır.
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
@@ -1364,7 +1366,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     `INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, gerekce, kisi_id) VALUES ($1, $2, 'elle', 'Deneme', $3)
      ON CONFLICT (firma_id) DO UPDATE SET durum = EXCLUDED.durum, zaman = clock_timestamp(), surum = kalite_merkezi_td_durum.surum + 1`, [firmaId, durum, kisi.sa!]);
 
-  test('SAT-76 (236 a, 4513 7 b): Askıda tedarikçiye sipariş verilmez; Aday uyarıyla verilir; var olan sipariş etkilenmez', async () => {
+  test('SAT-76 (236 a, 4513 7 b): Askıda tedarikçiye sipariş verilmez; var olan sipariş etkilenmez', async () => {
     kaliteBagla();
     const x = await tedarikciFirma('Deneme Askı Tedarik');
     const { onayli, siparis } = await kararliOnayli(x.id, 'Deneme Askı Tedarik');
@@ -1378,6 +1380,8 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.equal((await goster()).kaliteDurumu, 'Askıda');
     await durumYaz(x.id, 'aday');
     assert.equal((await goster()).kaliteDurumu, 'Aday');
+    // Onaylı olmayana sipariş gerekçeyle verilir (4872 madde 17 a, onaysiz-tedarikci.test.ts); düz kaydet gerekçe taşımaz.
+    await durumYaz(x.id, 'onayli');
     const s = tamam<Talep>(await sipariset(onayli));
     assert.equal(s.durum, 'siparis_verildi');
     // Sipariş verildikten sonra askıya alınan tedarikçinin siparişi düzenlenir (beklenen teslim).
@@ -1388,11 +1392,11 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     await x.pasifle();
   });
 
-  test('236 a: satın almanın eski durum alanı siparişi engellemez ve yazılmaz; Kalite Merkezi kaydı olmayan tedarikçiye sipariş verilir', async () => {
+  test('236 a: satın almanın eski durum alanı siparişi engellemez ve yazılmaz; engel yalnız değerlendirme durumundandır', async () => {
     kaliteBagla();
     const x = await tedarikciFirma('Deneme Eski Durum');
     const once = tamam<{ tedarikciler: Tedarikci[] }>(await istek(c.sa, 'GET', '/satin-alma-acilis')).tedarikciler.find((y) => y.firmaId === x.id)!;
-    assert.equal(once.kaliteDurumu, null);
+    assert.equal(once.kaliteDurumu, 'Onaylı');
     // Eski istemcinin gönderdiği durum yok sayılır.
     const yazilan = tamam<Tedarikci>(await istek(c.sa, 'POST', '/satin-alma-tedarikcileri/kaydet', {
       firmaId: x.id, durum: 'askida', puan: once.puan, notlar: once.notlar, kategoriler: once.kategoriler, degerlendirmeler: once.degerlendirmeler, surum: once.surum,
@@ -1408,6 +1412,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   test('E-13 (236 a, 4513 D6): eski Kalite kaydının onay alanı siparişi engellemez; engel değerlendirme durumundandır, durum dönünce verilir', async () => {
     kaliteBagla();
     const x = await tedarikciFirma('Deneme Kalite Askı');
+    await vt().sorgu('DELETE FROM kalite_merkezi_td_durum WHERE firma_id = $1', [x.id]);
     const { onayli, siparis } = await kararliOnayli(x.id, 'Deneme Kalite Askı');
     // Geçişten sonra yazılmış eski biçimli kayıt (adla, Askıda) artık durum vermez; geçiş göçü bunu bir kez taşır.
     await vt().sorgu("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('sup', 'sup_e13', jsonb_build_object('ad', ' deneme kalite ASKI ', 'onay', 'Askıda'), $1)", [kisi.sa!]);
@@ -2809,7 +2814,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     tamam(await kaydet(c.sa, { ...govde(t), durum: 'teklif_isteniyor', teklifler: [q] }));
     const sonra = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis'));
     const ted = sonra.tedarikciler.find((x) => x.firmaId === f)!;
-    assert.deepEqual([ted.ad, ted.kaliteDurumu, ted.puan, ted.notlar, ted.kategoriler, ted.degerlendirmeler], [ad, null, null, '', [], []]);
+    assert.deepEqual([ted.ad, ted.kaliteDurumu, ted.puan, ted.notlar, ted.kategoriler, ted.degerlendirmeler], [ad, 'Onaylı', null, '', [], []]);
     assert.equal(sonra.firmaKartlari.some((x) => x.id === f), false);
   });
 

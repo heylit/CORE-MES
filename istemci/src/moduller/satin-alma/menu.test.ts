@@ -33,7 +33,8 @@ describe('Satın Alma ikinci menüsü', () => {
     expect(gorunen(ROL_ISLEMLERI['mudur']!)).toEqual(['talepler', 'teklifler', 'siparisler', 'onaylar', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
     // 3401-1 a: yalnız okuyan planlama içeriği bütünüyle fiyat olan Raporlar'ı (Analiz sekmesiyle) menüde görmez; Kg fiyatları sekmesi de ona çizilmez.
     expect(gorunen(ROL_ISLEMLERI['planlama_proje']!)).toEqual(['talepler', 'teklifler', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler']);
-    expect(gorunen(ROL_ISLEMLERI['muhasebe_finans']!)).toEqual(['talepler', 'teklifler', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
+    // 4921: talep listesi talep açma yetkisiyle okunur; muhasebe o maddeyi görmez.
+    expect(gorunen(ROL_ISLEMLERI['muhasebe_finans']!)).toEqual(['teklifler', 'siparisler', 'dis-operasyonlar', 'malzemeler', 'tedarikciler', 'raporlar']);
     // 4513: kalite Tedarikçiler maddesini yalnız Değerlendirme sekmesi için görür (sayfa.tedarikci-degerlendirme).
     expect(gorunen(ROL_ISLEMLERI['kalite']!)).toEqual(['talepler', 'tedarikciler']);
   });
