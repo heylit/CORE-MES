@@ -248,20 +248,21 @@ describe('4414 Talepler tek sayfa: liste', () => {
     expect(screen.queryByRole('checkbox', { name: 'Seç: ST-2026-001' }), 'yaz yoksa seçim sütunu yok').toBeNull();
   });
 
-  it('5286: onay bekleyen ve onayı kaldırılan talep "Talep onayında" süzgecindedir; "Satın almada" saymaz, birleştirmeye sunmaz, Açık ikisini de gösterir', async () => {
-    liste = [talep(1), talep(2, { durum: 'talep_onayda' }), talep(3, { durum: 'talep_onayda', onayiKaldirildi: { kisiAdi: 'ORN Kişi', zaman: '2026-10-10T08:00:00Z', gerekce: 'ORN ölçü değişti', kaydedildi: false, surdur: false }, benim: true }), talep(4, { durum: 'onayda' })];
+  it('5286: onay bekleyen, onayı kaldırılan ve onayı reddedilen talep "Talep onayında" süzgecindedir; "Satın almada" saymaz, birleştirmeye sunmaz, Açık hepsini gösterir', async () => {
+    liste = [talep(1), talep(2, { durum: 'talep_onayda' }), talep(3, { durum: 'talep_onayda', onayiKaldirildi: { kisiAdi: 'ORN Kişi', zaman: '2026-10-10T08:00:00Z', gerekce: 'ORN ölçü değişti', kaydedildi: false, surdur: false }, benim: true }), talep(4, { durum: 'onayda' }),
+      talep(5, { durum: 'talep_onayda', talepOnayiReddi: 'ORN miktarı birimle yazın' })];
     sunucuKur();
     sar(<TaleplerimSayfasi />, SATIN_ALMA);
-    await screen.findByText('ST-2026-004');
+    await screen.findByText('ST-2026-005');
     const cipler = () => within(screen.getByRole('group', { name: 'Durum' })).getAllByRole('button').map((b) => b.textContent?.trim());
-    const gorunen = () => [1, 2, 3, 4].filter((n) => screen.queryByText(`ST-2026-00${String(n)}`) !== null);
-    expect(cipler()).toEqual(expect.arrayContaining(['Talep onayında 2', 'Satın almada 2']));
-    expect(gorunen(), 'Açık').toEqual([1, 2, 3, 4]);
+    const gorunen = () => [1, 2, 3, 4, 5].filter((n) => screen.queryByText(`ST-2026-00${String(n)}`) !== null);
+    expect(cipler()).toEqual(expect.arrayContaining(['Talep onayında 3', 'Satın almada 2']));
+    expect(gorunen(), 'Açık').toEqual([1, 2, 3, 4, 5]);
     durumSec(/^Satın almada/);
     expect(gorunen(), 'Satın almada').toEqual([1, 4]);
     expect(screen.getAllByRole('checkbox', { name: /^Seç: ST-/ })).toHaveLength(2);
     durumSec(/^Talep onayında/);
-    expect(gorunen(), 'Talep onayında').toEqual([2, 3]);
+    expect(gorunen(), 'Talep onayında').toEqual([2, 3, 5]);
     expect(screen.queryByRole('checkbox', { name: /^Seç: ST-/ }), 'sunucu onaysız talebi birleştirmez, seçim sunulmaz').toBeNull();
   });
 
