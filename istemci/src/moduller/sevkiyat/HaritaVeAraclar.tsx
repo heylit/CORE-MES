@@ -111,7 +111,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
             return (
               <div key={a.id} data-acik="">
                 <AracRotasi arac={a} renk={renk} rota={rota} secili vurgulu={null} isler={isler} noktalar={noktalar} kalemler={kalemler} araclar={veri.araclar} duzenlenebilir={duzenlenebilir && !aracOnayliMi(veri, a.id)}
-                  isYazabilir={false} tarih={tarih} amac={veri.amac} sonuclar={null} sonucYazabilir={false} sefer={<SeferSatiri veri={veri} arac={a} kapali={komut.isPending || dagitim.calisiyor || paletYaziliyor} />}
+                  isYazabilir={false} bosMetin="Aşağıdaki işlerde “Araca ver”e basın." tarih={tarih} amac={veri.amac} sonuclar={null} sonucYazabilir={false} sefer={<SeferSatiri veri={veri} arac={a} kapali={komut.isPending || dagitim.calisiyor || paletYaziliyor} />}
                   islem={{
                     sec, kilit: () => { kaydet(kilitDegistir(rotalar, a.id)); },
                     isiTasi: (isId, hedef, sira) => { kaydet(hedef === null ? bekleyeneAl(rotalar, isId) : isiTasi(rotalar, isId, isler.get(isId)?.tur ?? 'teslimat', hedef, sira)); },

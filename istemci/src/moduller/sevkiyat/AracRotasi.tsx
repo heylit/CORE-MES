@@ -45,6 +45,8 @@ export interface AracRotasiOzellikleri {
   duzenlenebilir: boolean; isYazabilir: boolean; tarih: string; amac: Amac;
   // Onaylı planda durakların sonucu (iş başına) ve sonucu işaretleme yetkisi; taslakta null.
   sonuclar: ReadonlyMap<number, { sonuc: 'tamamlandi' | 'yapilamadi'; not: string | null }> | null; sonucYazabilir: boolean;
+  // Boş düzenlenebilir araçta iş vermenin yolu; verilmezse havuzlu gün planının yolu yazar.
+  bosMetin?: string;
   islem: AracRotasiIslemleri;
   // Aracın şoförü, çıkış saati ve yola çıkışı.
   sefer: ReactNode;
@@ -107,7 +109,7 @@ const kalanMetni = (bilinen: number, bilinmeyen: number, birim: string, ad: stri
 
 const pencereMetni = (bas: string | null, son: string | null) => (bas && son ? `${bas}–${son}` : '');
 
-export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar, kalemler, araclar, duzenlenebilir, isYazabilir, tarih, amac, sonuclar, sonucYazabilir, islem, sefer, tetik }: AracRotasiOzellikleri) {
+export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar, kalemler, araclar, duzenlenebilir, isYazabilir, tarih, amac, sonuclar, sonucYazabilir, islem, sefer, tetik, bosMetin }: AracRotasiOzellikleri) {
   const ogeler = rota?.ogeler ?? [], hesap = rota?.hesap ?? null;
   // Hesap satırları işin ucuyla eşlenir; ara dönüşler sırasıyla.
   const durakBul = new Map((hesap?.duraklar ?? []).filter((d) => d.isId !== null).map((d) => [`${d.isId}:${d.alis}`, d]));
@@ -274,7 +276,7 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
           <li className="tc-sevkiyat-fabrika-satiri"><time>{hesap ? saatMetni(hesap.donus) : '--:--'}</time> Fabrikaya dönüş</li>
         </ol>
       ) : duzenlenebilir ? (
-        <p className="tc-sevkiyat-ince">Havuzdaki işin “Araç seç…” kutusundan {arac.ad} seçin ya da işi bu sütuna sürükleyin.</p>
+        <p className="tc-sevkiyat-ince">{bosMetin ?? `Havuzdaki işin “Araç seç…” kutusundan ${arac.ad} seçin ya da işi bu sütuna sürükleyin.`}</p>
       ) : null}
     </section>
   );

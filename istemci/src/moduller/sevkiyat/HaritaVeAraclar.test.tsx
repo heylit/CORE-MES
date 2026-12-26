@@ -117,6 +117,16 @@ describe('Harita ve araçlar', () => {
     expect(p.querySelector('.tc-si-bos')).toBeNull();
   });
 
+  it('boş araç (dönen aracın yeni seferi) açıkken tablo bütün işleri ve "Araca ver"i gösterir, kart yolu söyler', async () => {
+    ac([HAZIR, BEKLEYEN, { ...ARACTA, asama: 'tamamlandi', durum: 'tamamlandi', arac: { ...KAMYONET, onayli: true, yolaCikis: '2026-10-08T07:42:00.000Z' } }],
+      { plan: { ...PLAN, rotalar: PLAN.rotalar.map((r) => (r.aracId === 1 ? { ...r, seferNo: 2, ogeler: [] } : r)) } });
+    fireEvent.click(await within(await panel()).findByRole('button', { name: /Kamyonet 1/ }));
+    expect((await screen.findByRole('region', { name: 'Kamyonet 1' })).textContent).toContain('Aşağıdaki işlerde “Araca ver”e basın.');
+    expect(document.querySelector('.tc-si-yalniz')).toBeNull();
+    expect(within(await sat('DENEME-UE-51')).getByRole('button', { name: 'Araca ver' })).toBeTruthy();
+    expect(await gorunenler()).toContain('DENEME-UE-41');
+  });
+
   it('onayı durdurmayan uyarı engel rengiyle yazılmaz', async () => {
     const uyarili = (uygun: boolean): GunPlaniCevabi => ({ ...PLAN, rotalar: PLAN.rotalar.map((r) => (r.aracId === 1 ? { ...r, hesap: { ...r.hesap!, uyarilar: ['Deneme uyarısı'], kurallaraUygun: uygun } } : r)) });
     for (const [uygun, ton] of [[true, 'uyari'], [false, null]] as const) {

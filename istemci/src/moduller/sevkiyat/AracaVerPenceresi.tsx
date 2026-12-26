@@ -56,7 +56,7 @@ export function AracaVerPenceresi({ satirlar, tarih: ilkTarih, isYaz, kapat, ver
                 return (
                   <button key={a.id} type="button" className="tc-si-secenek" data-renk={renkler.get(a.id)} disabled={(onayli && !dondu) || uygun.length === 0 || ver.calisiyor || yeniSefer.isPending} onClick={() => { if (dondu) seferAc(a.id); else void gonder(a.id); }}>
                     <i className="tc-si-renk" aria-hidden="true" />
-                    <span><b>{a.ad}{a.plaka === null ? '' : ` · ${a.plaka}`}</b><small>{sefer !== null && !dondu ? `${sefer} · ` : ''}{dondu ? 'Döndü; basınca yeni sefer açılır' : rota?.yolaCikis != null ? 'Yolda; dönünce yeni sefer açılır' : onayli ? 'Onaylı; önce onayı kaldırılır' : o.is === 0 ? 'Boş' : `${o.durak} durak · ${aracYukMetni(o, a.kapasiteKilogram)}`}</small>
+                    <span><b>{a.ad}{a.plaka === null ? '' : ` · ${a.plaka}`}</b><small>{sefer !== null && !dondu ? `${sefer} · ` : ''}{dondu ? `Döndü; basınca ${String((rota.seferNo) + 1)}. sefer açılır, sonra bir daha basın` : rota?.yolaCikis != null ? 'Yolda; dönünce yeni sefer açılır' : onayli ? 'Onaylı; önce onayı kaldırılır' : o.is === 0 ? (sefer === null ? 'Boş' : 'boş; vermek için basın') : `${o.durak} durak · ${aracYukMetni(o, a.kapasiteKilogram)}`}</small>
                       {asar && !onayli && <small data-gec>Bu işlerle {sayiMetni(toplam)} / {sayiMetni(a.kapasiteKilogram)} kg; ikinci sefer gerekebilir</small>}</span>
                   </button>
                 );

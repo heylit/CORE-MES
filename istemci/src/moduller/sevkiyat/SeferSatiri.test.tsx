@@ -72,13 +72,13 @@ describe('Araç seferi satırı (5104 D3)', () => {
   it('yoldaki araçta şoför ve saat değişmez, kimin çıkardığı yazar; sonuç girilmişse yola çıkış geri alınmaz', async () => {
     const yolda = { sofor: A, cikisSaati: '10:30', yolaCikis: '2026-10-08T07:42:00.000Z', yolaCikaran: 'ORN Ofis' };
     ac(yolda, { onayli: true });
-    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Geri al' })).disabled).toBe(false);
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Çıkışı geri al' })).disabled).toBe(false);
     expect(screen.getByRole('status').textContent).toMatch(/Yola çıktı .*10:42 · ORN Ofis/);
     expect(screen.queryByLabelText(`${ARAC.ad} şoförü`)).toBeNull();
     cleanup();
     const isId = GUN_PLANI.rotalar.find((r) => r.aracId === 1)!.ogeler.flatMap((o) => ('isId' in o ? [o.isId] : []))[0]!;
     ac(yolda, { onayli: true, plan: { sonuclar: [{ aracId: 1, isId, sonuc: 'tamamlandi', not: null }] } });
-    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Geri al' })).disabled).toBe(true);
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Çıkışı geri al' })).disabled).toBe(true);
     cleanup();
     ac({ sofor: A, cikisSaati: '10:30' }, { onayli: true, plan: { sonuclar: [{ aracId: 1, isId, sonuc: 'yapilamadi', not: null }] } });
     await sofor();
@@ -109,14 +109,14 @@ describe('Araç seferi satırı (5104 D3)', () => {
       const yok: [Partial<PlanRotasi>, Parameters<typeof ac>[1]][] = [[{ ...donen, dondu: false }, {}], [donen, { plan: { tarih: gunKaydir(BUGUN, -1) } }], [donen, { yetkiler: ['sevkiyat.onayla'] }], [donen, { onayli: true }]];
       for (const [rota, ek] of yok) {
         cleanup(); ac(rota, ek);
-        await screen.findByRole('button', { name: 'Geri al' });
+        await screen.findByRole('button', { name: 'Çıkışı geri al' });
         expect(screen.queryByRole('button', { name: 'Yeni sefer' })).toBeNull();
       }
     });
     it('önceki sefer kimin çıktığı ve kaç işin yapıldığıyla yazar; boş yeni sefer kaldırılır, iş varken kaldırılmaz', async () => {
       const yeni = { sofor: A, seferNo: 2, ogeler: [] }, plan = { oncekiSeferler: [ilkSefer, { ...ilkSefer, aracId: 2, sofor: 'ORN Başka' }] };
       const yazilan = ac(yeni, { plan });
-      expect((await screen.findByText(/^1\. sefer/)).textContent).toMatch(/^1\. sefer · ORN Şoför A · .*08:10 · 2 iş yapıldı · 1 yapılamadı$/);
+      expect((await screen.findByText(/^1\. sefer/)).textContent).toMatch(/^1\. sefer · ORN Şoför A · 08:10 · 2 iş yapıldı · 1 yapılamadı$/);
       expect(screen.getByText('2. sefer')).toBeTruthy();
       expect(screen.queryByText(/ORN Başka/)).toBeNull();
       fireEvent.click(await screen.findByRole('button', { name: 'Yeni seferi kaldır' }));

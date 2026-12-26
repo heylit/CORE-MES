@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { Arac, GunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
-import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
+import { saatMetni as saatOku } from '../../ortak/veri/zaman-metni.ts';
 import { aracOnayliMi, seferMetni } from './arac-paneli.ts';
 import { bugun, gunAdi, saatMetni } from './bicim.ts';
 import { useGunPlani, useSeferKomutu, useSoforler, useYetki } from './veri.ts';
@@ -45,7 +45,7 @@ export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac
         </>
       ) : <span>{sofor === null ? 'Şoför seçilmedi' : sofor.ad}{rota?.cikisSaati == null ? '' : ` · çıkış ${rota.cikisSaati}`}</span>}
       {uyari !== null && <small className="tc-sevkiyat-uyari" data-ton="uyari">{uyari}</small>}
-      {yolda && <span role="status">Yola çıktı {tarihSaatMetni(rota.yolaCikis!)}{rota.yolaCikaran === null ? '' : ` · ${rota.yolaCikaran}`}{dondu ? ' · döndü' : ''}</span>}
+      {yolda && <span role="status">Yola çıktı {saatOku(rota.yolaCikis!)}{rota.yolaCikaran === null ? '' : ` · ${rota.yolaCikaran}`}{dondu ? ' · döndü' : ''}</span>}
       {!onayli && yetki.onayla && isVar && veri.surum !== null && (
         <Dugme simge="check" disabled={engelli || engeller.length > 0} yukleniyor={komut.isPending && komut.variables?.tur === 'onayla'} aria-label={`${arac.ad} aracını onayla`}
           title={engeller.join('\n') || 'Yalnız bu araç kilitlenir, gidecekleri depo işlerine düşer'}
@@ -72,7 +72,7 @@ export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac
       {onayli && yetki.onayla && isVar && !yolda && ileri && <small>{ileriNot}</small>}
       {yolda && yetki.onayla && (
         <Dugme simge="rotate" disabled={engelli || sonuclu} title={sonuclu ? 'Araçta sonucu girilmiş iş var; önce sonuçlar geri alınır' : 'Yanlış basıldıysa araç yeniden "yola çıkmadı" olur'}
-          onClick={() => { gonder({ tur: 'yola-cikisi-geri-al', govde: { surum: veri.surum! } }, 'Geri alınamadı'); }}>Geri al</Dugme>
+          onClick={() => { gonder({ tur: 'yola-cikisi-geri-al', govde: { surum: veri.surum! } }, 'Geri alınamadı'); }}>Çıkışı geri al</Dugme>
       )}
     </div>
   );
@@ -80,7 +80,7 @@ export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac
 
 function oncekiSeferMetni(s: GunPlaniCevabi['oncekiSeferler'][number]): string {
   const say = (sonuc: 'tamamlandi' | 'yapilamadi' | null) => s.isler.filter((i) => i.sonuc === sonuc).length, olmayan = say('yapilamadi'), acilan = say(null);
-  return [`${String(s.seferNo)}. sefer`, s.sofor, s.yolaCikis === null ? null : tarihSaatMetni(s.yolaCikis), `${String(say('tamamlandi'))} iş yapıldı`,
+  return [`${String(s.seferNo)}. sefer`, s.sofor, s.yolaCikis === null ? null : saatOku(s.yolaCikis), `${String(say('tamamlandi'))} iş yapıldı`,
     olmayan > 0 ? `${String(olmayan)} yapılamadı` : null, acilan > 0 ? `${String(acilan)} yeniden açıldı` : null].filter(Boolean).join(' · ');
 }
 
