@@ -13,6 +13,8 @@ export interface MatrisHucresi {
   teklif: Quote | null; fiyat: number | null; paraBirimi: string | null; terminGun: number | null; enIyi: boolean; secili: boolean; tl: number | null; sonAlis: number | null; basamak: number | null;
   /** Alınacak miktarın (en az miktar dahil) tutarı, teklif para biriminde, iskontosuz. */
   tutar: number | null;
+  /** Teklifin en az miktarı talepten büyükse o miktar; tutar onunladır. */
+  enAz: number | null;
   hedefFiyat: number | null; bugunBirim: number | null; bugunEnIyi: boolean; faizYok: boolean;
   // 4508: bu firmanın seçimli teklif isteği kalemi içermiyor; hücre "İstenmedi", fiyat girişi kapalı. Yalnız gösterimdir: tek tedarikçi
   // uygunluğu ve maliyet kıyası talebin bütün kalemlerine göre kalır (calc.ts evaluate).
@@ -42,7 +44,7 @@ export function teklifMatrisi(r: PurchaseRequest, firmaIdleri: readonly string[]
       const bolen = x && q?.currency === hedef ? x.c.rate : hk;
       const hedefFiyat = x && fiyat !== null && hk !== null && q?.currency !== hedef ? (fiyat * x.c.rate) / hk : null;
       const bugunBirim = net !== null && bolen !== null ? net / bolen : null;
-      hucreler[f] = { teklif: q, fiyat, paraBirimi: q?.currency ?? null, terminGun: q?.leadDays ?? null, enIyi: false, secili, tl, sonAlis: net === null ? null : vsLast(r, k, net)?.pct ?? null, basamak: gecerli?.tier ?? null, tutar: gecerli?.line ?? null,
+      hucreler[f] = { teklif: q, fiyat, paraBirimi: q?.currency ?? null, terminGun: q?.leadDays ?? null, enIyi: false, secili, tl, sonAlis: net === null ? null : vsLast(r, k, net)?.pct ?? null, basamak: gecerli?.tier ?? null, tutar: gecerli?.line ?? null, enAz: gecerli?.alinan ?? null,
         hedefFiyat, bugunBirim, bugunEnIyi: false, faizYok: x?.c.faizYok ?? false, istenmedi };
     }
     // Karar hesabıyla aynı kur (x.c.rate; tl alanı): bugünkü maliyetle iki farklı kur kullanılmaz (4510 Risk 3).

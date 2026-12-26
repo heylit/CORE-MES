@@ -6,11 +6,12 @@ import './ui.ts';
 import { siparisKalemBilgileri } from '../ekran/SatirAyrintisi.tsx';
 import { awardOrders, siparisKalemTutari, siparisListesi } from './calc.ts';
 import { poText } from './docs.ts';
+import { siparisKalemleriHTML } from './kalem-kalem.ts';
 import { siparisEmriGirdisi, type SiparisEmriKaynagi } from './siparis-emri.ts';
 import type { PriceTier, PurchaseRequest } from './tipler.ts';
 import { money } from './util.ts';
 
-// Aynı siparişin tutarını gösteren yerler (Sipariş Emri, sipariş metni, liste ve kalem satırları) aynı sayıyı söyler (ADR 0037).
+// Aynı siparişin tutarını gösteren yerler (Sipariş Emri, sipariş metni, liste ve kalem satırları) aynı sayıyı söyler.
 interface Satir { fiyat: number; miktar: number; basamaklar?: PriceTier[] }
 const siparis = (satirlar: readonly Satir[], ek: { iskonto?: number; nakliye?: number; dahil?: boolean } = {}): PurchaseRequest => {
   const k = (i: number) => `k${String(i)}`;
@@ -35,6 +36,15 @@ describe('5264: siparişin tutarı tek hesaptan', () => {
     const r = siparis([{ fiyat: 10, miktar: 10, basamaklar: [{ min: 5, price: 8 }] }], { iskonto: 5 });
     kaydet(r);
     expect(siparisKalemBilgileri(r.id, `${r.id}:qa`).map((x) => [x.fiyat, x.tutar])).toEqual([[8, 76]]);
+  });
+
+  it('sipariş sayfasının kalem tablosunda satır ve toplam iskontoludur', () => {
+    const r = siparis([{ fiyat: 10, miktar: 10, basamaklar: [{ min: 5, price: 8 }] }, { fiyat: 4, miktar: 4 }], { iskonto: 5 });
+    kaydet(r);
+    const kutu = document.createElement('div');
+    kutu.innerHTML = siparisKalemleriHTML(r, { ilerleme: true, teklifId: 'qa' });
+    expect([...kutu.querySelectorAll('[data-l="Birim fiyat"], [data-l="Tutar"]')].map((x) => x.textContent)).toEqual([money(8), money(76), money(4), money(15.2)]);
+    expect(kutu.querySelector('[data-l="Toplam tutar"]')!.textContent).toBe(money(91.2));
   });
 
   it('sipariş metninin toplamı Sipariş Emri ile aynıdır: 3 x 0,335 = 1,01; iki satır 2,02 (yuvarlanmadan 2,01)', () => {

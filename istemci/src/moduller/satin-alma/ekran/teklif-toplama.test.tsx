@@ -378,6 +378,14 @@ describe('TeklifToplama teklif geneli (4418 D9)', () => {
     expect(ekler).toHaveBeenCalledWith('t1', 'q1');
   });
 
+  it('en az miktar talepten büyükse kalemin toplamı onunla hesaplanır ve hücre bunu yazar', () => {
+    kur(talep({ quotes: [{ ...teklif('q1', 'f1', { k1: 10 }), minQty: { k1: 150 } }, teklif('q2', 'f2', { k1: 12 })] }));
+    ciz();
+    const [f1, f2] = satiri('Toplam');
+    expect(f1!.textContent).toBe('1.500,00 ₺en az 150 adet');
+    expect(f2!.textContent).toBe('24,00 ₺');
+  });
+
   it('son alış kaydı yoksa "–" ve işaret yok; proforma ekliyse indirme bağlantısı; net maliyette en iyi', async () => {
     ekler.mockResolvedValue([{ ozet: 'a'.repeat(64), ad: 'ORN-proforma.pdf', boyut: 10, zaman: '2026-12-08T09:00:00Z' }]);
     kur(talep({ status: 'eval', quotes: [q1(), { ...teklif('q2', 'f2', { k1: 90 }) }] }));
