@@ -15,7 +15,7 @@ const tohum = (t: number, ...yumusak: string[]): Nobet => ({ senaryo: senaryoUre
 interface Nobet { senaryo: Senaryo; yumusak: string[] }
 // yumusak: bugün beklenen, stoku bozmayan bulgular. Eşitlik aranır: yenisi çıkarsa da eskisi düzelirse de test düşer.
 const NOBET: Nobet[] = [
-  tohum(5), tohum(10), tohum(27), tohum(51), tohum(67, 'K3 hatali rota: Sonraki adım başladığı için hatalı parça bu adımdan ayrılamıyor; planlamaya bildirin.'), tohum(68), tohum(69),
+  tohum(5), tohum(10), tohum(27), tohum(51), tohum(67), tohum(68), tohum(69),
   { senaryo: elleSenaryo({ adet: 4 }, ['kol 0 1', 'kolIptal 0 0', 'say 0 0', 'kol 0 0', 'say 0 0']), yumusak: [] },
   { senaryo: elleSenaryo({ adet: 4 }, ['hatali 0 1', 'karar 0 2', 'say 1 0', 'bitir 0 0', 'hepsiHatali 1 0', 'karar 0 4']), yumusak: [] },
   // 5192: işe dönmüş parça (kabul, planlı kol) partilere dağıtımda ana işte kalır.
@@ -30,6 +30,9 @@ const NOBET: Nobet[] = [
   { senaryo: elleSenaryo({}, ['dagit 0 0', 'fazla 1 0', 'fazlaGeri 0 0']), yumusak: [] },
   { senaryo: elleSenaryo({ rota: 'dalli', elle: 'kismi' }, ['fazlaHurda 0 0', 'fazlaGeri 0 0']), yumusak: ['K5 fazlaHurda: fazla hurda stoktan düşmedi', 'K5 fazlaHurda: fazla hurda sağlam parçadan düştü'] },
   { senaryo: elleSenaryo({ adet: 3, elle: 'kismi' }, ['say 206 373', 'hurda 863 769', 'azalt 596 475', 'hurda 863 0'], 2208), yumusak: [] },
+  { senaryo: elleSenaryo({ rota: 'dalli' }, ['kol 1 0', 'say 0 0']), yumusak: [] },
+  { senaryo: elleSenaryo({}, ['hatali 0 0', 'karar 0 2', 'hurda 1 0']), yumusak: [] },
+  { senaryo: elleSenaryo({ aralik: 100, adet: 4, bir: '1.6666' }, ['dagit 498 333'], 405_809), yumusak: [] },
 ];
 
 test('aynı tohum aynı sırayı verir, kapalı işlem üretilmez', () => {
