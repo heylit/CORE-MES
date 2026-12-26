@@ -13,6 +13,7 @@ import { alan, liste } from '../senaryolar/uretim.ts';
 import { rastgeleUret } from '../tohum.ts';
 import { gosterimiYap } from '../../gosterim-ortak.ts';
 import { expect, test } from '../../ortak.ts';
+import type { Ag } from '../../ortak.ts';
 
 // 5207: gösterimin adımları asıl sunucuda ve asıl kayıtlarla da yürür. Ekran ya da kural değişip gösterim eskirse burada düşer.
 // İstasyon, emir ve teslim açar; ekran testlerinin ortak örnek verisinde değil, tıklama turunun kendi veritabanında koşar.
@@ -126,7 +127,7 @@ test.describe('kalite kararı', () => {
 test.describe('planlama', () => {
   test.use({ hesap: 'ornek.planlama' });
   // Önceki işler örnekteki gibi canlı planda durur: plan yoksa kurulur, varsa plansız emirler yerleştirilir.
-  async function planiCanliyaAl(page: Page, ac: (yol: string) => Promise<void>, planVar: boolean): Promise<void> {
+  async function planiCanliyaAl(page: Page, ac: (yol: string) => Promise<void>, ag: Ag, planVar: boolean): Promise<void> {
     if (!planVar) {
       await ac('/plan/plan');
       await page.getByRole('button', { name: 'Planı kur' }).first().click();
@@ -139,7 +140,17 @@ test.describe('planlama', () => {
     }
     await expect(page.locator('.ypn-kapi > button')).toContainText('Canlıya al', { timeout: 30_000 });
     await page.locator('.ypn-kapi > button').click();
-    await page.locator('.ypn-karar .tc-dugme-birincil').click({ timeout: 30_000 });
+    const canliyaAl = page.locator('.ypn-karar .tc-dugme-birincil');
+    await canliyaAl.click({ timeout: 30_000 });
+    // Mesai içinde önceki gösterimlerin işi 4 saatten yakındır; canlıya alma gerekçe ister.
+    const gerekce = page.getByLabel(/^Gerekçe \(zorunlu: 4 saat kuralı/);
+    await expect(page.locator('.ypn-sonuc').or(gerekce).first()).toBeVisible({ timeout: 30_000 });
+    if (await gerekce.isVisible()) {
+      await gerekce.fill('Gösterim öncesi hazırlık.');
+      expect(ag.hatalar.filter((h) => !/^(?:409 POST|konsol: .* 409 )/.test(h))).toEqual([]);
+      ag.sifirla();
+      await canliyaAl.click();
+    }
     await expect(page.locator('.ypn-sonuc')).toContainText('Plan canlıda', { timeout: 30_000 });
   }
 
@@ -155,7 +166,7 @@ test.describe('planlama', () => {
     const kayit = await i.oku('ornek.planlama', '/plan/planlama-calismasi') as { calisma: { plan: unknown } | null };
     // Kokpit kişinin ilk açılışındaki gibi emir tablosuyla açılır; ekran testlerinin ortak kurulumu onu Gantt'ta açar.
     await page.addInitScript((g) => { localStorage.setItem('coremes.kokpit-gorunum', g); }, JSON.stringify(ILK_GORUNUM));
-    await planiCanliyaAl(page, ac, (kayit.calisma?.plan ?? null) !== null);
+    await planiCanliyaAl(page, ac, ag, (kayit.calisma?.plan ?? null) !== null);
 
     // Yeni emir plan canlıdayken gelir: sayfa açılınca "başka sayfada değişti" satırı bekler, gönderme ilk basışta yine gitmelidir (5277).
     const yeni = await emirAc(kurulum, parca, 10);
