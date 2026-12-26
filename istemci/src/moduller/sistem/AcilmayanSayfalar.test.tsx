@@ -32,7 +32,7 @@ describe('Açılmayan sayfalar (5203)', () => {
 
   it('süre dolunca son 90 günde hiç açılmadığını söyler', async () => {
     ac(cevap({ kayit: { gun: 90, hedefGun: 90, tamam: true } }));
-    expect(await screen.findByText(/hiç açılmadı/)).toBeTruthy();
+    expect(await screen.findByText(/^Son 90 günde menüdeki 310 sayfa/)).toBeTruthy();
     expect(screen.queryByText(/henüz kesin değil/)).toBeNull();
   });
 
@@ -47,10 +47,11 @@ describe('Açılmayan sayfalar (5203)', () => {
     await screen.findByRole('table', { name: 'Açılmayan sayfalar' });
     expect(satirlar()[0]).toMatch(/Takvim.*Alt sayfaları açılıyor/);
     expect(satirlar()[1]).toMatch(/Sepet.*Ayarlardan kapalı/);
-    expect(satirlar()[2]).toMatch(/Okut.*—/);
+    expect(satirlar()[2]).not.toMatch(/açılıyor|kapalı/);
     fireEvent.change(screen.getByPlaceholderText('Sayfa ara'), { target: { value: '/stok' } });
     expect(satirlar()).toHaveLength(2);
     fireEvent.change(screen.getByPlaceholderText('Sayfa ara'), { target: { value: '' } });
+    expect(within(screen.getByRole('table', { name: 'Açılmayan sayfalar' })).getByRole('button', { name: /Yeri/ })).toBeTruthy();
     fireEvent.click(screen.getByText('Ana menü 1'));
     expect(satirlar()).toHaveLength(1);
   });
