@@ -74,16 +74,17 @@ async function boluneniVar(db: Db, uretimEmriId: number): Promise<boolean> {
 // kısmı. Hareket her satırda yeniden okunur; aynı malzeme sayımda iki kez geçerse ikincisi birincinin çektiğini görür.
 // bu null: sayılan emrin kendi adımı değildir (üstün parçasının kolda verilen kararı); sayılanı hesaba girmemiştir.
 export type ElleMahsubu = (malzemeId: number, statuId: number | null, q: bigint) => Promise<bigint>;
-export function elleMahsubu(db: Db, uretimEmriId: number, urunNo: number, bu: BuSayim | null, yon: 'ileri' | 'geri'): ElleMahsubu {
+interface HavuzHali { kota: bigint; cekilen: bigint; elleGecen: bigint; cikan: bigint }
+// Havuzun şu anki hâli; elle verilen ya da emrin ihtiyacı yoksa null.
+function havuzHaliOku(db: Db, uretimEmriId: number, urunNo: number, bu: BuSayim | null): (malzemeId: number, statuId: number | null) => Promise<HavuzHali | null> {
   let havuzlar: Havuzlar | null = null;
   let ihtiyaclar: Map<number, bigint> | null = null;
-  return async (malzemeId, statuId, q) => {
-    if (q <= 0n) return 0n;
+  return async (malzemeId, statuId) => {
     const { elle } = await elleSarfi(db, uretimEmriId, malzemeId);
-    if (elle <= 0n) return 0n;
+    if (elle <= 0n) return null;
     ihtiyaclar ??= await sayimIhtiyaci(db, uretimEmriId);
     const ihtiyac = ihtiyaclar.get(malzemeId);
-    if (ihtiyac === undefined) return 0n;
+    if (ihtiyac === undefined) return null;
     havuzlar ??= await havuzlariCikar(db, uretimEmriId, urunNo, bu);
     const h = havuzlar.get(anahtar(malzemeId, statuId)) ?? { cikan: 0n, giren: 0n, besleyen: undefined };
     const akis = (await sorgular.emrinHavuzAkisi(db, await birimi(db, uretimEmriId), malzemeId)).map((a) => ({ ...a, miktar: binde(a.miktar) }));
@@ -91,11 +92,24 @@ export function elleMahsubu(db: Db, uretimEmriId: number, urunNo: number, bu: Bu
     // Hâle girenin bölünen işe ayrılanını emir kullanmaz: stoktan alacağı, çektiği ve kendisine ayrılı kalandır (havuzDurumu'ndaki gibi).
     const kota = statuId === null ? sifirdan(ihtiyac - elle) : await boluneniVar(db, uretimEmriId)
       ? enAzi(giren, cekilen + ((await acikRezerveler(db, malzemeId, statuId)).get(uretimEmriId) ?? 0n)) : giren;
-    if (yon === 'geri') return havuzGeriPayi({ q, kota, cekilen, sayilanOnce: h.cikan + q });
     // Elle giriş önceki adım sayılmadan gelebilir (4275 D2c): elle verilenin hepsi bu hâle geçmiş sayılır.
     const elleGecen = statuId === null || elleKanalindaMi(db) ? elle : enAzi(elle, sifirdan(h.giren - giren));
-    return havuzPayi({ q, kota, cekilen, elleGecen, sayilanOnce: bu === null ? h.cikan : h.cikan - q });
+    return { kota, cekilen, elleGecen, cikan: h.cikan };
   };
+}
+export function elleMahsubu(db: Db, uretimEmriId: number, urunNo: number, bu: BuSayim | null, yon: 'ileri' | 'geri'): ElleMahsubu {
+  const oku = havuzHaliOku(db, uretimEmriId, urunNo, bu);
+  return async (malzemeId, statuId, q) => {
+    const h = q <= 0n ? null : await oku(malzemeId, statuId);
+    if (h === null) return 0n;
+    if (yon === 'geri') return havuzGeriPayi({ ...h, q, sayilanOnce: h.cikan + q });
+    return havuzPayi({ ...h, q, sayilanOnce: bu === null ? h.cikan : h.cikan - q });
+  };
+}
+// Havuzdan gerçek stoktan çekilenin, kalan sayımların elle verilenden sonra isteyebileceğini aşan kısmı. bu: düzeltmeden sonra kalan sayım.
+export async function havuzdaAsan(db: Db, uretimEmriId: number, urunNo: number, bu: BuSayim, malzemeId: number, statuId: number | null): Promise<bigint | null> {
+  const h = await havuzHaliOku(db, uretimEmriId, urunNo, bu)(malzemeId, statuId);
+  return h === null ? null : h.cekilen - enAzi(h.cikan, h.kota) - sifirdan(h.cikan - h.kota - h.elleGecen);
 }
 
 // 5024: malzemenin sayımlarda elle verilenden karşılanan kısmı, çekildiği hâl başına (statuId null: hammadde). Emrin ihtiyacında olmayan
