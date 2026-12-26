@@ -3,14 +3,14 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
-import { bulunamadi, dogrulama, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
 import { LISTE_DOLU_ILETISI, LISTE_GORUNUMU_BOYUT_SINIRI, LISTE_GORUNUMU_LISTE_SINIRI, LISTE_GORUNUMU_TOPLAM_SINIRI } from '#paylasilan/liste-gorunumu.ts';
 import { GERI_BILDIRIM_DURUMLARI, listeGorunumuAdiGecerliMi } from '#paylasilan/sozlesme/profil.ts';
 import type {
   GeriBildirim, GeriBildirimAyrintiCevabi, GeriBildirimDurumu, GeriBildirimGonderGovdesi, GeriBildirimKategoriEkleGovdesi,
   GeriBildirimKategoriGuncelleGovdesi, GeriBildirimKonusu, GeriBildirimListeSatiri, GeriBildirimNotGovdesi, GeriBildirimOzetiCevabi,
   GeriBildirimSecenekleriCevabi, GeriBildirimTakipGovdesi, GeriBildirimTuru, GeriBildirimYanitlaGovdesi, KendiGeriBildirimi,
-  ListeGorunumleriCevabi, ListeGorunumuKaydetGovdesi, ListeGorunumuSilGovdesi, ListeGorunumuTamamCevabi, ListeGorunumuTasiCevabi, ListeGorunumuTasiGovdesi,
+  ListeGorunumleriCevabi, ListeGorunumleriSorgusu, ListeGorunumuKaydetGovdesi, ListeGorunumuSilGovdesi, ListeGorunumuTamamCevabi, ListeGorunumuTasiCevabi, ListeGorunumuTasiGovdesi,
   MenuSecGovdesi, MenuTercihiCevabi, MiniPanoCevabi, MiniPanoSecGovdesi, ProfilCevabi, TemaCevabi, TemaSecGovdesi,
 } from '#paylasilan/sozlesme/profil.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -294,8 +294,16 @@ export async function menuTercihiSec(db: Db, kullanici: Kullanici, govde: MenuSe
 }
 
 // Kayıtlı liste görünümleri (5240): kişinin hesabında durur, başka bilgisayarda da görünür.
-export async function listeGorunumleri(db: Db, kullanici: Kullanici, tablo: string): Promise<ListeGorunumleriCevabi> {
-  return { gorunumler: await s.listeGorunumleri(db, kullanici.id, tablo, LISTE_GORUNUMU_LISTE_SINIRI) };
+
+// PRF-15: aynı tarayıcının öteki sekmesinde başkası girince çerez onun olur, bu sekme hâlâ önceki kişiyi çizer. Ekran görünümleri
+// kendiliğinden taşıyıp okuduğu için denetlenmezse bir kişininki ötekinin hesabına geçer.
+function ekrandakiKisiOlsun(kullanici: Kullanici, kisiId: number): void {
+  if (kisiId !== kullanici.id) throw cakisma('Bu tarayıcıda başka biri oturum açmış. Sayfayı yenileyin.');
+}
+
+export async function listeGorunumleri(db: Db, kullanici: Kullanici, sorgu: ListeGorunumleriSorgusu): Promise<ListeGorunumleriCevabi> {
+  ekrandakiKisiOlsun(kullanici, sorgu.kisiId);
+  return { gorunumler: await s.listeGorunumleri(db, kullanici.id, sorgu.tablo, LISTE_GORUNUMU_LISTE_SINIRI) };
 }
 
 const SINIR_ILETISI = {
@@ -307,6 +315,7 @@ const SINIR_ILETISI = {
 const gorunumKilidi = (db: Db, kullanici: Kullanici): Promise<void> => islemKilidiAl(db, 'profil.liste-gorunumu', kullanici.id);
 
 export async function listeGorunumuKaydet(db: Db, kullanici: Kullanici, govde: ListeGorunumuKaydetGovdesi): Promise<ListeGorunumuTamamCevabi> {
+  ekrandakiKisiOlsun(kullanici, govde.kisiId);
   const deger = JSON.stringify(govde.deger);
   if (await s.listeGorunumuBoyutu(db, deger) > LISTE_GORUNUMU_BOYUT_SINIRI) throw dogrulama('Görünüm çok büyük; sütun süzgecinde daha az değer seçin.', 'deger');
   await gorunumKilidi(db, kullanici);
@@ -319,11 +328,13 @@ export async function listeGorunumuKaydet(db: Db, kullanici: Kullanici, govde: L
 }
 
 export async function listeGorunumuSil(db: Db, kullanici: Kullanici, govde: ListeGorunumuSilGovdesi): Promise<ListeGorunumuTamamCevabi> {
+  ekrandakiKisiOlsun(kullanici, govde.kisiId);
   await s.listeGorunumuSil(db, kullanici.id, govde.tablo, govde.ad);
   return { tamam: true };
 }
 
 export async function listeGorunumuTasi(db: Db, kullanici: Kullanici, govde: ListeGorunumuTasiGovdesi): Promise<ListeGorunumuTasiCevabi> {
+  ekrandakiKisiOlsun(kullanici, govde.kisiId);
   const tasinmayan: ListeGorunumuTasiCevabi['tasinmayan'] = [];
   await gorunumKilidi(db, kullanici);
   for (const [sira, gorunum] of govde.gorunumler.entries()) {

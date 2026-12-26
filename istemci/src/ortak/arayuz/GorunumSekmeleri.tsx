@@ -78,7 +78,7 @@ export function GorunumSeridi({ etiket, tablo, kullaniciNo, hazirAdlar, secili, 
             <button
               type="button" className="tc-gorunum" aria-pressed={secili === kimlik(g)}
               onClick={() => { seciliYaz(kimlik(g)); uygula(telefon ? duzensiz(g.deger) : g.deger); }}
-              {...(g.yalnizBurada ? { title: 'Hesaba geçmedi. Yer açıp bu görünümü seçin ve aynı adla yeniden kaydedin.' } : {})}
+              {...(g.yalnizBurada ? { title: 'Hesaba geçmedi, yalnız bu tarayıcıda duruyor. Görünümü seçip yeniden kaydedin; kaydedilemezse nedeni yazar.' } : {})}
             >
               {hazirAdlar.includes(g.ad) ? `${g.ad} (kayıtlı)` : g.ad}
               {g.yalnizBurada && <span className="tc-gorunum-burada">yalnız bu tarayıcıda</span>}

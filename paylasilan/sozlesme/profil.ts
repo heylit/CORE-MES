@@ -221,14 +221,16 @@ const gorunumAdi = z.string().trim().min(1, 'Görünüme ad verin.')
   .max(LISTE_GORUNUMU_AD_SINIRI, `Görünüm adı en çok ${String(LISTE_GORUNUMU_AD_SINIRI)} karakter olabilir.`)
   .regex(/^\P{Cc}*$/u, 'Görünüm adında satır sonu ve denetim karakteri olamaz.');
 export const listeGorunumuAdiGecerliMi = (ad: string): boolean => gorunumAdi.safeParse(ad).success;
-export const listeGorunumleriSorgusu = z.object({ tablo: listeAdi });
+// Ekrandaki kişi: sunucu yalnız oturumdakiyle karşılaştırır, sorguda hep oturumdaki kişiyi kullanır.
+const ekrandakiKisi = z.number().int().positive();
+export const listeGorunumleriSorgusu = z.object({ tablo: listeAdi, kisiId: z.coerce.number().pipe(ekrandakiKisi) });
 export const listeGorunumleriCevabi = z.object({
   gorunumler: z.array(z.object({ ad: z.string(), deger: z.record(z.string(), z.unknown()) })),
 });
 export const listeGorunumuKaydetGovdesi = z.object({
-  tablo: listeAdi, ad: gorunumAdi, deger: z.record(z.string(), z.unknown()).refine(saklanabilirMi, SAKLANAMAZ),
+  tablo: listeAdi, kisiId: ekrandakiKisi, ad: gorunumAdi, deger: z.record(z.string(), z.unknown()).refine(saklanabilirMi, SAKLANAMAZ),
 }).strict();
-export const listeGorunumuSilGovdesi = z.object({ tablo: listeAdi, ad: gorunumAdi }).strict();
+export const listeGorunumuSilGovdesi = z.object({ tablo: listeAdi, kisiId: ekrandakiKisi, ad: gorunumAdi }).strict();
 // Cevap görünümleri taşımaz: tekrar korumasının sakladığı cevap büyümesin, istemci listeyi yeniden okur.
 export const listeGorunumuTamamCevabi = z.object({ tamam: z.literal(true) });
 // Tarayıcıda kalmış görünümlerin hesaba geçmesi. Her biri ayrı elenir: bozuk ya da sığmayan ötekileri durdurmaz, istekteki
@@ -237,7 +239,7 @@ export const listeGorunumuTamamCevabi = z.object({ tamam: z.literal(true) });
 export const LISTE_GORUNUMU_TASINMAMA_NEDENLERI = ['gecersiz', 'buyuk', 'liste-dolu', 'toplam-dolu'] as const;
 export type ListeGorunumuTasinmamaNedeni = (typeof LISTE_GORUNUMU_TASINMAMA_NEDENLERI)[number];
 export const listeGorunumuTasiGovdesi = z.object({
-  tablo: listeAdi,
+  tablo: listeAdi, kisiId: ekrandakiKisi,
   gorunumler: z.array(z.object({ ad: z.string(), deger: z.unknown() })).min(1).max(LISTE_GORUNUMU_LISTE_SINIRI).refine(saklanabilirMi, SAKLANAMAZ),
 }).strict();
 export const listeGorunumuTasiCevabi = z.object({
@@ -267,6 +269,7 @@ export type MiniPanoSecGovdesi = z.output<typeof miniPanoSecGovdesi>;
 export type MenuTercihiCevabi = z.output<typeof menuTercihiCevabi>;
 export type MenuSecGovdesi = z.output<typeof menuSecGovdesi>;
 export type TemaSecGovdesi = z.input<typeof temaSecGovdesi>;
+export type ListeGorunumleriSorgusu = z.output<typeof listeGorunumleriSorgusu>;
 export type ListeGorunumleriCevabi = z.output<typeof listeGorunumleriCevabi>;
 export type ListeGorunumuKaydetGovdesi = z.output<typeof listeGorunumuKaydetGovdesi>;
 export type ListeGorunumuSilGovdesi = z.output<typeof listeGorunumuSilGovdesi>;
