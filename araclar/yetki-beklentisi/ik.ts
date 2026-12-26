@@ -27,6 +27,7 @@ export const IK: RolParcasi = {
   satis: ['ik.bordro-gordum', 'ik.izin-talep', 'sayfa.ik-islemlerim'],
   sevkiyat: ['ik.bordro-gordum', 'ik.izin-talep', 'sayfa.ik-islemlerim'],
   takimhane_operatoru: ['ik.bordro-gordum', 'ik.izin-talep', 'sayfa.ik-islemlerim'],
+  tasarim: ['ik.bordro-gordum', 'ik.izin-talep', 'sayfa.ik-islemlerim'],
   uretim_muduru: ['ik.bordro-gordum', 'ik.devam-onay', 'ik.izin-onay', 'ik.izin-talep', 'ik.pozisyon-onay', 'sayfa.ik-islemlerim'],
   vardiya_sorumlusu: ['ik.bordro-gordum', 'ik.izin-talep', 'sayfa.ik-islemlerim'],
 };

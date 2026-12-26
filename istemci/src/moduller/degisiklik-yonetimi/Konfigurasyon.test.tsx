@@ -102,7 +102,7 @@ describe('Konfigürasyon', () => {
     const planli = within(serit).getByRole('button', { name: /^SN-0005/ });
     expect([planli.getAttribute('data-tur'), planli.getAttribute('data-renk')]).toEqual(['planli', '1']);
     expect(screen.getByText(/Mod 2 rev b/)).toBeTruthy();
-    const baseline = screen.getByRole('table', { name: 'Yürürlükteki baseline' });
+    const baseline = screen.getByRole('table', { name: 'Yürürlükteki konfigürasyon' });
     expect(within(baseline).getByText('DENEME-3 Deneme braket')).toBeTruthy();
     expect(within(baseline).getByText('Müşteri')).toBeTruthy();
     expect(screen.getAllByRole('link', { name: /ECO-0003/ }).every((l) => l.getAttribute('href') === '/degisiklik-yonetimi/degisiklikler/emirler/3')).toBe(true);

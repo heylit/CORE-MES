@@ -5,8 +5,9 @@ import type { NcDurumu, NcKutuphaneCevabi, NcProgramYazmaCevabi, ProsesNcProgram
 import {
   DurumKutusu, Dugme, Kart, MalzemeSecici, OnayPenceresi, Rozet, Sekmeler, Tablo, useBildirim, type SeciliKayit, type Sutun, type TabloAraci, type TabloSuzgeci,
 } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { api, ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { useYururlukOnayi } from '../../ortak/yururluk/YururlukUyarisi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { eskiGovdesi, NcFormu } from './NcFormu.tsx';
@@ -127,6 +128,7 @@ function Parca({ no, veri, revSec }: { no: number; veri: ProsesParcaCevabi; revS
   const [onaylanan, onaylananYaz] = useState<ProsesNcProgrami | null>(null);
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [istekKimligi, istekKimligiYaz] = useState(yeniIstekKimligi);
+  const yururlukOnayi = useYururlukOnayi((h) => (h instanceof ApiHatasi ? h.govde : null));
   const tazele = async () => {
     await istemci.invalidateQueries({ queryKey: anahtarlar.parca(no) });
     void istemci.invalidateQueries({ queryKey: anahtarlar.ncKutuphanesi() });
@@ -139,11 +141,13 @@ function Parca({ no, veri, revSec }: { no: number; veri: ProsesParcaCevabi; revS
   const onayla = async (p: ProsesNcProgrami) => {
     gonderiliyorYaz(true);
     try {
-      await tekrarKorumaliGonder((deneme) => api.post<NcProgramYazmaCevabi>(`/proses/nc-programlari/${String(p.id)}/onayla`, { surum: p.surum }, gonderSecenegi(deneme)),
-        { istekKimligi });
+      const c = await yururlukOnayi.sor((emirsizOnay) => tekrarKorumaliGonder(
+        (deneme) => api.post<NcProgramYazmaCevabi>(`/proses/nc-programlari/${String(p.id)}/onayla`, { surum: p.surum, ...(emirsizOnay && { emirsizOnay }) }, gonderSecenegi(deneme)),
+        { istekKimligi: emirsizOnay ? yeniIstekKimligi() : istekKimligi }));
+      onaylananYaz(null);
+      if (c === null) return;
       await tazele();
       istekKimligiYaz(yeniIstekKimligi());
-      onaylananYaz(null);
       bildirim.bildir('tamam', `${p.ad} onaylandı.`);
     } catch (e) {
       bildirim.bildir('hata', hataIletisi(e, 'Program onaylanamadı.'));
@@ -155,7 +159,8 @@ function Parca({ no, veri, revSec }: { no: number; veri: ProsesParcaCevabi; revS
     <>
       <RevizyonSecici veri={veri} sec={revSec} />
       <NcSekmesi veri={veri} eskiYap={eskiYap} onayla={(p) => { istekKimligiYaz(yeniIstekKimligi()); onaylananYaz(p); }} />
-      <OnayPenceresi acik={onaylanan !== null} baslik={`${onaylanan?.ad ?? ''} onayla`} onayMetni="Onayla" yukleniyor={gonderiliyor}
+      {yururlukOnayi.pencere}
+      <OnayPenceresi acik={onaylanan !== null && yururlukOnayi.pencere === null} baslik={`${onaylanan?.ad ?? ''} onayla`} onayMetni="Onayla" yukleniyor={gonderiliyor}
         onayla={() => { if (onaylanan !== null) void onayla(onaylanan); }} vazgec={() => { onaylananYaz(null); }}>
         <p>Program üretimde kullanılmak üzere adınızla ve şimdiki zamanla onaylanır. Program sonradan kaydedilirse onay düşer ve yeniden onay ister.</p>
       </OnayPenceresi>

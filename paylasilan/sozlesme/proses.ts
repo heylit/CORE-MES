@@ -97,7 +97,8 @@ export const ncProgramKaydetGovdesi = z.object({ surum: surumSemasi, ...ncProgra
 export const ncProgramParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
 export const ncProgramYazmaCevabi = z.object({ id: z.number().int(), surum: z.number().int() });
 // Onay (3923-5): okunan sürümle; yalnız doğrulanmış program.
-export const ncProgramOnaylaGovdesi = z.object({ surum: surumSemasi });
+// emirsizOnay: değişiklik emri olmayan sürüm uyarısını gören kişi sürdürdü (4952); öteki yürürlük komutlarında da aynı.
+export const ncProgramOnaylaGovdesi = z.object({ surum: surumSemasi, emirsizOnay: z.boolean().optional() });
 // Ön rota operasyonuna bağla ya da bağı kaldır (null); programın içeriği ve onayı değişmez.
 export const ncProgramOnRotaBaglaGovdesi = z.object({ surum: surumSemasi, onRota: onRotaBagi.nullable() });
 
@@ -346,7 +347,7 @@ export const pfmeaCevabi = z.object({
 });
 
 /* PFMEA adım 7 (3923-4): yayın; içerik yayın anında donar (yazdırma ve denetim için). */
-export const pfmeaYayinlaGovdesi = z.object({ surum: surumSemasi, bosOperasyonlar: z.array(bosOperasyonGerekcesi).max(200) });
+export const pfmeaYayinlaGovdesi = z.object({ surum: surumSemasi, bosOperasyonlar: z.array(bosOperasyonGerekcesi).max(200), emirsizOnay: z.boolean().optional() });
 export const pfmeaYayinlaCevabi = z.object({ revizyon: z.number().int() });
 export const pfmeaYayinSorgusu = z.object({ malzemeNo: kimlik, revizyon: z.coerce.number().int().positive() });
 export const pfmeaYayinCevabi = pfmeaYayinOzeti.extend({

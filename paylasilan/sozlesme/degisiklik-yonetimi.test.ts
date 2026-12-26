@@ -44,8 +44,11 @@ test('komut gövdeleri sürüm ister; fazla alan reddedilir', () => {
   assert.equal(gecer(siniflandirGovdesi, { sinif: 'P1', aciliyet: 'yuksek', cevaplar, surum: 1 }), true);
   assert.equal(gecer(siniflandirGovdesi, { sinif: 'P1', aciliyet: 'yuksek', cevaplar }), false);
   assert.equal(gecer(siniflandirGovdesi, { sinif: 'P1', aciliyet: 'yuksek', cevaplar: { ...cevaplar, cizim: 'belki' }, surum: 1 }), false);
-  assert.equal(gecer(ccbGovdesi, { karar: 'onay', surum: 2 }), true);
-  assert.equal(gecer(ccbGovdesi, { karar: 'beklet', surum: 2 }), false);
+  assert.equal(gecer(ccbGovdesi, { birim: 'kalite', karar: 'onay' }), true);
+  assert.equal(gecer(ccbGovdesi, { birim: 'kalite', karar: 'beklet' }), false);
+  assert.equal(gecer(ccbGovdesi, { birim: 'satis', karar: 'onay' }), false);
+  // Birimsiz eski tek imza gövdesi geçmez.
+  assert.equal(gecer(ccbGovdesi, { karar: 'onay', surum: 2 }), false);
   assert.equal(gecer(musteriOnayiGovdesi, { referans: '  ', surum: 1 }), false);
   assert.equal(gecer(geriGonderGovdesi, { aciklama: ' ', surum: 1 }), false);
   assert.equal(gecer(kalemKaydetGovdesi, {
@@ -74,7 +77,7 @@ test('cevaplar: bağlı olmayan modül alanları null olabilir', () => {
   assert.equal(gecer(talepCevabi, {
     id: 1, no: 'T-1', baslik: 'x', aciklama: null, onSinif: null, sinif: null, aciliyet: 'normal', durum: 'gonderildi',
     malzemeler: [{ malzemeId: 3, kod: null, ad: null, cizimRevizyonu: null, tasarimOtoritesi: null, sozlesmeKonfigurasyonu: null, kullanimYeri: null }],
-    cevaplar: null, musteriReferansi: null, acan: kisi, emirId: null,
+    cevaplar: null, musteriReferansi: null, acan: kisi, emirId: null, kurul: null,
     gecmis: [{ ...kisi, olay: 'talep_gonderildi', imzaAnlami: null, aciklama: null, ozet: 'Talep gönderildi' }], surum: 1,
     etki: {
       zaman: kisi.zaman, ustParcalar: null, emirler: null, stok: null, sahada: null, ncProgramlari: null, fai: 'gerekmez',
@@ -85,12 +88,12 @@ test('cevaplar: bağlı olmayan modül alanları null olabilir', () => {
     id: 1, no: 'E-1', baslik: 'x', sinif: 'D1', durum: 'karar', talep: null, musteriReferansi: null, kalemler: [],
     gecerlilik: { tur: 'seri', sonUrun: { malzemeId: 2, kod: null, ad: null }, ilkSeri: 34 },
     kararlar: [{
-      id: 1, hedef: 'stok', hedefId: 9, hedefEtiketi: null, onerilenKod: 'eski_yedek', mod: 'mrb', gerekce: 'x',
+      id: 1, hedef: 'stok', hedefId: 9, hedefEtiketi: null, hedefDurumu: null, onerilenKod: 'eski_yedek', mod: 'mrb', gerekce: 'x',
       izinliKodlar: ['eski_yedek', 'hurda'], verilenKod: null, veren: null, sapmaReferansi: null, not: null,
     }],
     fai: [{ id: 1, kalemId: 1, tur: 'tam', durum: 'bekliyor', kanitVar: null, onaylayan: null }],
-    kapanisKosullari: [{ kosul: 'uyumsuz_seri', durum: 'bilinmiyor', ayrinti: null }], ecn: null, ecnOnerisi: ['uretim'], ecnAsilabilir: false,
-    hurdaMaliyeti: null, reworkMaliyeti: null, koordinator: kisi, kapanis: null, gecmis: [], surum: 4,
+    kapanisKosullari: [{ kosul: 'uyumsuz_seri', durum: 'bilinmiyor', ayrinti: null }], ecn: null, ecnOnerisi: ['uretim'], gerekceyleKapanir: false,
+    hurdaMaliyeti: null, reworkMaliyeti: null, yayinBekleyen: [], koordinator: kisi, kapanis: null, gecmis: [], surum: 4,
   }), true);
 });
 
@@ -105,9 +108,9 @@ test('3832: ECN cevabı ve teyit gövdesi; yayında boş ya da tekrarlı bölüm
   assert.equal(gecer(yayinlaGovdesi, yayin), true, 'bölüm verilmezse öneri kullanılır');
   assert.equal(gecer(yayinlaGovdesi, { ...yayin, ecnBolumleri: [] }), false);
   assert.equal(gecer(yayinlaGovdesi, { ...yayin, ecnBolumleri: ['uretim', 'uretim'] }), false);
-  assert.equal(gecer(kapatGovdesi, { ecnAsma: true, surum: 1 }), false, 'yönetici aşması gerekçesiz olmaz');
-  assert.equal(gecer(kapatGovdesi, { ecnAsma: true, aciklama: '  ', surum: 1 }), false);
-  assert.equal(gecer(kapatGovdesi, { ecnAsma: true, aciklama: 'Bölümler bilgilendirildi', surum: 1 }), true);
+  assert.equal(gecer(kapatGovdesi, { gerekceyle: true, surum: 1 }), false, 'yönetici aşması gerekçesiz olmaz');
+  assert.equal(gecer(kapatGovdesi, { gerekceyle: true, aciklama: '  ', surum: 1 }), false);
+  assert.equal(gecer(kapatGovdesi, { gerekceyle: true, aciklama: 'Bölümler bilgilendirildi', surum: 1 }), true);
   assert.equal(gecer(kapatGovdesi, { surum: 1 }), true);
 });
 
@@ -206,7 +209,7 @@ test('görevlerim: kapsam varsayılanı benim; satır işlemi bekleyen adım iş
     tur: 'talep', id: 1, no: 'T-1', baslik: 'x', sinif: null, aciliyet: 'acil', adim: 'Sınıflandırma',
     islem: 'degisiklik-yonetimi.siniflandir', yasIsGunu: 2, hedefIsGunu: 1, gecikti: true,
   };
-  const cevap = { gorevler: [satir], benimSayisi: 1, ekipSayisi: 3, hat: [], kapanan90Gun: 0, sonKayitlar: [] };
+  const cevap = { gorevler: [satir], benimSayisi: 1, ekipSayisi: 3, hat: [], kapanan90Gun: 0, sonKayitlar: [], bekletilenEmir: 0, bekleyenIlkParca: 0 };
   assert.equal(gecer(gorevlerimCevabi, cevap), true);
   assert.equal(gecer(gorevlerimCevabi, { ...cevap, gorevler: [{ ...satir, islem: 'degisiklik-yonetimi.talep-ac' }] }), false);
   assert.equal(gecer(gorevlerimCevabi, { ...cevap, ekipSayisi: undefined }), false);

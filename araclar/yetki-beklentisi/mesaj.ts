@@ -23,6 +23,7 @@ export const MESAJ: RolParcasi = {
   satis: ['mesaj.oku', 'mesaj.yaz', 'sayfa.mesaj'],
   sevkiyat: ['mesaj.oku', 'mesaj.yaz', 'sayfa.mesaj'],
   takimhane_operatoru: ['mesaj.oku', 'mesaj.yaz', 'sayfa.mesaj'],
+  tasarim: ['mesaj.oku', 'mesaj.yaz', 'sayfa.mesaj'],
   uretim_muduru: ['mesaj.oku', 'mesaj.yaz', 'sayfa.mesaj'],
   vardiya_sorumlusu: ['mesaj.oku', 'mesaj.yaz', 'sayfa.mesaj'],
 };

@@ -28,6 +28,8 @@ export {
   fasonlaBitir, emirDurumlariGetir, ihtiyaciBitenEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, satirlarinAcikAdetleri, emirNolariGetir, type EtkilenenEmirSatiri, malzemelerinAcikEmirleriGetir, type KonfigurasyonEmriSatiri, malzemeninSonEmirleriGetir,
 } from './sorgular/ust-emir/sorgular.ts';
 // 4677: ayrı satırda; uzun ithal listesi her trende çakışmasın.
+export { kararZincirleri } from './sorgular/bekletme/sorgular.ts';
+export { malzemelerinAcikEmirleriniKilitle } from './sorgular/ust-emir/sorgular.ts';
 export { type AcikSmartesAdimi, acikSmartesAdimlari, emrinSmartesSatirlari, smartesEmriKapandiMi, uretimIziVarMi } from './sorgular/emir/sorgular.ts';
 export { bekleyenIsEmriIceriginiYaz } from './sorgular/is-emri/sorgular.ts';
 export { emirAlanlariYaz, ustleriPaylas } from './sorgular/ust-emir/sorgular.ts';

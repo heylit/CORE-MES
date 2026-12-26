@@ -21,6 +21,7 @@ export const ROL_ADLARI = {
   satis: 'Satış',
   sevkiyat: 'Sevkiyat',
   takimhane_operatoru: 'Takımhane Operatörü',
+  tasarim: 'Tasarım',
   uretim_muduru: 'Üretim Müdürü',
   vardiya_sorumlusu: 'Vardiya Sorumlusu',
 } as const;
