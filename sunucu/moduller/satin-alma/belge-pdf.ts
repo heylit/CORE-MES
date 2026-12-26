@@ -16,6 +16,7 @@ import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { kurumLogosuOku } from '../ayarlar/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { kisiIsEpostalari } from '../bildirim/disari.ts';
+import { etkinBirimFiyat } from './hesap-kurallar.ts';
 import { fiyatGorurMu } from './kurallar.ts';
 import { sartnameEki, sartnameOzeti, sartnameyleBirlestir } from './sartname-eki.ts';
 import { talepOku } from './servis.ts';
@@ -217,19 +218,21 @@ function kalemEkleri(t: Talep, kalemId: string, parcaRevizyonu: string | null, o
   return [ozellik, parca ? `Parça: ${parca}${rev ? ` rev. ${rev}` : ''}` : ''].filter((x) => x !== '');
 }
 
-// Basılan formla aynı hesap (`satin-alma/merkez/siparis-emri.ts` siparisEmriGirdisi): birim fiyat teklifteki fiyattan teklif iskontosu
-// düşülmüş nettir; nakliye fiyata dahil değilse yazılır; KDV siparişteki oran, yoksa şablondaki. Kalemler yalnız o firmanın siparişindir.
+// Basılan formla aynı hesap (`satin-alma/merkez/siparis-emri.ts` siparisEmriGirdisi): birim fiyat, sipariş miktarının düştüğü
+// kademenin fiyatından (2975) teklif iskontosu düşülmüş nettir; nakliye fiyata dahil değilse yazılır;
+// KDV siparişteki oran, yoksa şablondaki. Kalemler yalnız o firmanın siparişindir.
 export function siparisEmriGirdisi(t: Talep, firmaId: number, ayar: SiparisEmriAyari, kurum: { unvan: string; eposta: string }, ted: { ad: string; eposta: string; kod?: string }): SiparisEmriGirdisi {
   const teklifler = new Map(t.teklifler.filter((q) => q.firmaId === firmaId).map((q) => [q.id, q]));
   const siparis = (t.karar?.siparisler ?? []).find((s) => teklifler.has(s.teklifId));
   const q = siparis ? teklifler.get(siparis.teklifId) : undefined;
   if (!siparis || !q) throw cakisma(BELGE_ILETILERI.siparisYok);
   const iskonto = (sayi(q.iskontoYuzdesi) ?? 0) / 100;
-  const fiyat = new Map(q.fiyatlar.map((f) => [f.kalemId, sayi(f.birimFiyat)]));
+  const fiyat = new Map(q.fiyatlar.map((f) => [f.kalemId, f]));
   const termin = new Map((t.kalemTerminleri ?? []).map((x) => [x.kalemId, x.ihtiyacTarihi]));
   const kalemler = siparis.satirlar.map((s) => {
     const it = t.kalemler.find((x) => x.id === s.kalemId);
-    const f = fiyat.get(s.kalemId) ?? null;
+    const teklifSatiri = fiyat.get(s.kalemId);
+    const f = teklifSatiri === undefined ? null : etkinBirimFiyat(teklifSatiri, Number(s.miktar));
     return {
       ad: it?.ad ?? '', kod: it?.ozellik ?? '', ek: [...kalemEkleri(t, s.kalemId, s.parcaRevizyonu ?? null), s.notlar ?? ''].filter((x) => x.trim() !== ''),
       miktar: sayi(s.miktar), birim: s.birim, net: f === null ? null : f * (1 - iskonto),

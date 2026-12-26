@@ -40,6 +40,17 @@ const kutu = (el: HTMLElement, baslik: string) => [...el.querySelectorAll('.ekf-
 afterEach(() => { document.body.innerHTML = ''; });
 
 describe('3590 Satın Alma Onay Formu (4454 D3: referans form düzeninde)', () => {
+  it('5258: kademeli kalem onaylanan tutarla aynı kademeden yazılır', () => {
+    S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
+    const a = teklif(QA, 3, 'Deneme A', '12', '9');
+    a.fiyatlar[0] = { ...a.fiyatlar[0]!, basamaklar: [{ esik: '5', birimFiyat: '8' }] };
+    const el = form(talepEkrana(talep({ teklifler: [a, teklif(QB, 4, 'Deneme B', '12', '5')] })));
+    const satir = [...el.querySelectorAll('tr')].map(metin).find((x) => x.includes('Deneme kalem 1'))!;
+    expect(satir).toContain('8,00');
+    expect(satir).toContain('80,00');
+    expect(satir).not.toContain('120,00');
+  });
+
   it('kalemler tedarikçiye göre gruplanır, ara toplamlı; teklif ve ödeme tek tabloda, seçilen işaretli; gerekçe ağırlık adıyla; tek dipnot; üç imza', () => {
     S.settings = { ...DEFAULT_SETTINGS }; S.ready = true; bump();
     const el = form(talepEkrana(talep()));

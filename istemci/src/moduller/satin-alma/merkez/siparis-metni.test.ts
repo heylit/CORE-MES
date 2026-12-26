@@ -26,6 +26,14 @@ describe('Sipariş metni', () => {
     expect(metin).not.toContain('Teslimat adresi');
   });
 
+  it('5258: kademeli kalemin satırı ve toplamı sipariş miktarının kademesinden', () => {
+    const k = { ...o, q: { ...q, prices: { k1: 12 }, tiers: { k1: [{ min: 5, price: 8 }] } } } as OrderInfo;
+    const rk = { ...r, award: { mode: 'single', quoteId: 'q1', lines: [{ id: 1, itemId: 'k1', quoteId: 'q1', qty: 10 }] } } as unknown as PurchaseRequest;
+    const satir = poText(rk, k).split('\n').find((x) => x.startsWith('1. '))!;
+    expect(satir).toMatch(/10 adet × \D*8,00.* = \D*80,00/);
+    expect(poText(r, k).split('\n').find((x) => x.startsWith('1. '))).toMatch(/2 adet × \D*12,00.* = \D*24,00/);
+  });
+
   it('TMI A11: konu talep numarasını değil sipariş numarasını yazar; Logo numarası varsa yanında', () => {
     expect(poText(r, o).split('\n')[0]).toBe('Konu: Sipariş SA-1, Deneme talep');
     expect(poText(r, { ...o, poNo: 'LG-9' } as OrderInfo).split('\n')[0]).toBe('Konu: Sipariş SA-1 / LG-9, Deneme talep');

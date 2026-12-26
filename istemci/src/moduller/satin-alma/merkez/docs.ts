@@ -4,7 +4,7 @@
 import type { PurchaseRequest } from "./tipler.ts";
 import { S, settings } from "./store.ts";
 import type { awardTotals } from "./calc.ts";
-import { awardOrders, orderDue, payText, siparisEtiketi, supName, type OrderInfo } from "./calc.ts";
+import { awardOrders, orderDue, payText, siparisEtiketi, siparisKalemFiyati, supName, type OrderInfo } from "./calc.ts";
 import { odemeAyrintisi } from "./karar-ayrintisi.ts";
 import { teklifMetniSatirlari } from "./kalem-bagi.ts";
 import { talepRehberi } from "./onayli-ekran.ts";
@@ -28,7 +28,7 @@ function siparisKalemSatirlari(r: PurchaseRequest, o: OrderInfo, rev: number, de
   const L: string[] = [];
   let total = 0;
   o.items.forEach((it, i) => {
-    const p = o.q.prices[it.id] ?? 0, qty = parseNum(it.qty) || 0; total += p * qty;
+    const k = siparisKalemFiyati(r, o, it), p = k.fiyat ?? 0, qty = k.miktar ?? 0; total += p * qty;
     L.push(`${i + 1}. ${it.name}${it.spec ? ` (${it.spec})` : ""}: ${numIn(qty)} ${it.unit} × ${money(p, o.q.currency)} = ${money(p * qty, o.q.currency)}${degisen.has(it.id) ? ` [R${rev} değişti]` : ""}`);
     // 2875: fason firması hangi parçaya hangi işlemi yapacağını siparişte de görür; teklif isteme metniyle aynı satırlar.
     const satir = (r.award?.lines ?? []).find((l) => l.itemId === it.id && l.quoteId === o.qid);
