@@ -336,7 +336,9 @@ describe('SevkiyatPlani onaylı plan', () => {
     await screen.findByRole('button', { name: 'Onayı kaldır' });
     const kamyon = await aracAc('Kamyonet 1');
     expect(within(kamyon).getAllByRole('listitem').filter((li) => li.getAttribute('aria-label'))[0]!.querySelector('time')!.textContent).toBe('10:00');
-    expect(within(kamyon).queryAllByRole('combobox')).toHaveLength(0);
+    // Kalan tek seçim şoförünkidir: araç yola çıkana kadar onaylı planda da değişir.
+    expect(within(kamyon).queryAllByRole('combobox').map((x) => x.getAttribute('aria-label'))).toEqual(['Kamyonet 1 şoförü']);
+    expect([...kamyon.querySelectorAll('.tc-dugme-birincil')].map((x) => x.textContent)).toEqual([expect.stringContaining('Yola çıktı')]);
     expect(screen.queryByRole('button', { name: /Dağıtım ayarları|Otomatik dağıt|Havuzu yerleştir/ })).toBeNull();
   });
 
@@ -356,6 +358,7 @@ describe('SevkiyatPlani onaylı plan', () => {
     const yolda: GunPlaniCevabi = {
       ...GUN_PLANI, onaylandi: '2026-10-08T07:00:00.000+03:00',
       isler: GUN_PLANI.isler.map((i) => (rota.ogeler.some((o) => 'isId' in o && o.isId === i.id) ? { ...i, durum: 'yolda' as const } : i)),
+      rotalar: GUN_PLANI.rotalar.map((r) => (r.aracId === 1 ? { ...r, sofor: { id: 7, ad: 'Deneme Şoför', uyari: null }, yolaCikis: '2026-10-08T06:00:00.000Z', yolaCikaran: 'Deneme Ofis' } : r)),
     };
     const teslim = GUN_PLANI.isler.find((i) => i.tur === 'teslimat' && i.durum === 'planlandi')!;
     const alim = GUN_PLANI.isler.find((i) => i.tur === 'alim')!;

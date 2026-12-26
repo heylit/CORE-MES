@@ -6,6 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { RotaOgesi, SevkiyatIsi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
+import { aracaVer } from './araca-ver.ts';
 import { sevkiyatIsleri } from './isler-tablosu.ts';
 import { sevkiyatIsiDurumu, type GorunenGirdi } from './kurallar.ts';
 import { planaAl } from './plana-al.ts';
@@ -13,6 +14,7 @@ import type { HaritaKaynagi } from './servis.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import { izgaraKaynagi } from './test-agi.ts';
+import { soforluOnayla } from './sofor-ortak.test.ts';
 
 const BUGUN = '2026-12-09';
 const TUM = { baslangic: '2000-01-01', bitis: '2099-12-31' };
@@ -24,6 +26,8 @@ let firmaA = 0, firmaB = 0, noktasiz = 0, noktaB = 0;
 const tx = <T>(is: (db: Db) => Promise<T>) => ortam.vt.tx(is);
 const ekle = async (sql: string, d: unknown[]) => (await ortam.sahip.tek<{ id: number }>(`${sql} RETURNING id`, d))!.id;
 
+const aracAc = async (ad: string) => (await tx((db) => servis.aracEkle(db, { ad, tur: 'kamyonet', plaka: null, kapasiteKilogram: 1000, kapasitePalet: 4, musaitBaslangic: '08:00', musaitBitis: '18:00', kilometreMaliyeti: null, saatMaliyeti: null, gunlukMaliyet: null }))).id;
+
 before(async () => {
   ortam = await testVeritabaniKur('sevkiyat_isler_tablosu');
   kisiId = await tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: 'dogru-parola-1' }));
@@ -34,7 +38,7 @@ before(async () => {
   await nokta('ORN Fabrika', 'fabrika', 0, 0, null);
   await nokta('ORN Nokta A', 'musteri', 2, 9, firmaA);
   noktaB = await nokta('ORN Nokta B', 'musteri', 9, 3, firmaB);
-  aracId = (await tx((db) => servis.aracEkle(db, { ad: 'ORN Araç', tur: 'kamyonet', plaka: null, kapasiteKilogram: 1000, kapasitePalet: 4, musaitBaslangic: '08:00', musaitBitis: '18:00', kilometreMaliyeti: null, saatMaliyeti: null, gunlukMaliyet: null }))).id;
+  aracId = await aracAc('ORN Araç');
 });
 after(() => ortam.kaldir());
 
@@ -45,7 +49,7 @@ const planla = async (tarih: string, ogeler: RotaOgesi[]) => {
   const surum = (await tx((db) => sorgu.planGetir(db, tarih)))?.surum ?? null;
   return tx((db) => servis.kaydet(db, tarih, { amac: 'sure', surum, rotalar: [{ aracId, kilitli: false, ogeler }] }, haritasiz));
 };
-const onayla = async (tarih: string) => tx(async (db) => servis.onayla(db, tarih, (await sorgu.planGetir(db, tarih))!.surum, kaynak, kisiId));
+const onayla = async (tarih: string) => tx(async (db) => soforluOnayla(db, tarih, (await sorgu.planGetir(db, tarih))!.surum, kaynak, kisiId));
 const oku = (aralik = TUM) => tx((db) => sevkiyatIsleri(db, aralik));
 const bul = async (aciklama: string, aralik = TUM): Promise<SevkiyatIsi> => {
   const s = (await oku(aralik)).filter((x) => x.aciklama === aciklama);
@@ -111,11 +115,25 @@ test('K2: depodan çıkan iş yüklüdür; götürülemezse yük araçta kalır,
 
   await tx((db) => servis.isDurumuDegistir(db, isId, { durum: 'yapilamadi', tarih: T, not: 'ORN kapalıydı' }, kisiId));
   const donen = await bul('ORN götürülemeyen', { baslangic: '2027-03-01', bitis: '2027-03-31' });
-  assert.deepEqual([donen.durum, donen.aractaKaldi, donen.arac, donen.yapilamadi], ['yuklendi', true, null, { sayi: 1, not: 'ORN kapalıydı' }]);
+  assert.deepEqual([donen.durum, donen.aractaKaldi, donen.arac, donen.yapilamadi], ['yuklendi', true, null, { sayi: 1, not: 'ORN kapalıydı', aracAd: 'ORN Araç' }]);
 
   await tx((db) => servis.isDurumuDegistir(db, isId, { durum: 'tamamlandi', tarih: '2026-12-16', not: null }, kisiId));
   const biten = await bul('ORN götürülemeyen');
   assert.deepEqual([biten.durum, biten.aractaKaldi], ['tamamlandi', false]);
+});
+
+test('K2: yapılamayan iş ertesi gün başka araca verilince yeni aracı ve günü görünür; alım işinin saati alış saatidir', async () => {
+  const T = '2026-12-22', ERTESI = '2026-12-23';
+  const ikinci = await aracAc('ORN İkinci Araç');
+  const is = await kalemsizIs('ORN yeniden verilen', T);
+  await planla(T, [{ isId: is.id, alis: false }]);
+  await onayla(T);
+  await tx((db) => servis.isDurumuDegistir(db, is.id, { durum: 'yapilamadi', tarih: T, not: 'ORN kapalıydı' }, kisiId));
+  await tx((db) => aracaVer(db, { kisiId, yetkili: () => true }, ERTESI, { anahtarlar: [], isIdleri: [is.id], aracId: ikinci, amac: 'sure', surum: null }, haritasiz, BUGUN));
+  const x = await bul('ORN yeniden verilen');
+  assert.deepEqual([x.arac?.ad, x.is?.tarih, x.yapilamadi?.aracAd], ['ORN İkinci Araç', ERTESI, 'ORN Araç']);
+  await kalemsizIs('ORN saatli alım', T, { tur: 'alim', alisNoktasiId: noktaB, birakisNoktasiId: null, alisEnErken: '13:00', alisEnGec: '14:30' });
+  assert.deepEqual((await bul('ORN saatli alım')).saat, { enErken: '13:00', enGec: '14:30' });
 });
 
 test('K2: teslimi geri alınıp havuza dönen iş eski aracında görünmez', async () => {
@@ -142,7 +160,7 @@ test('K2, K4: onaylanıp sonucu yazılmayan eski iş (yüklü kalemli, kalemsiz)
 });
 
 test('K2: görünen durum kuralı', () => {
-  const g = (ek: Partial<GorunenGirdi>): GorunenGirdi => ({ asama: 'havuzda', yon: 'gidis', tasima: 'biz', kalemli: true, is: { durum: 'havuzda', yapilamadiSayisi: 0 }, ...ek });
+  const g = (ek: Partial<GorunenGirdi>): GorunenGirdi => ({ asama: 'havuzda', yon: 'gidis', tasima: 'biz', kalemli: true, aracYolda: false, is: { durum: 'havuzda', yapilamadiSayisi: 0 }, ...ek });
   const is = (durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi', yapilamadiSayisi = 0) => ({ durum, yapilamadiSayisi });
   const durum = (ek: Partial<GorunenGirdi>) => sevkiyatIsiDurumu(g(ek)).durum;
   assert.equal(durum({ asama: 'hazir', is: null }), 'hazir');
@@ -157,5 +175,10 @@ test('K2: görünen durum kuralı', () => {
   assert.deepEqual(sevkiyatIsiDurumu(g({ asama: 'tamamlandi', is: is('yolda') })), { durum: 'yuklendi', aractaKaldi: false });
   assert.deepEqual(sevkiyatIsiDurumu(g({ asama: 'tamamlandi', is: is('planlandi', 1) })), { durum: 'yuklendi', aractaKaldi: true });
   assert.deepEqual(sevkiyatIsiDurumu(g({ asama: 'tamamlandi', is: is('yolda', 1) })), { durum: 'yuklendi', aractaKaldi: false }, 'ikinci kez yola çıkan yük yoldadır');
+  assert.equal(durum({ asama: 'tamamlandi', aracYolda: true, is: is('yolda') }), 'yolda');
+  assert.equal(durum({ asama: 'yolda', kalemli: false, aracYolda: true, is: is('yolda') }), 'yolda', 'kalemsiz iş de aracıyla yola çıkar');
+  assert.equal(durum({ asama: 'tamamlandi', aracYolda: true, is: is('havuzda', 1) }), 'yuklendi', 'götürülemeyip havuza dönen iş yolda sayılmaz');
+  assert.equal(durum({ asama: 'tamamlandi', yon: 'gelis', aracYolda: true, is: is('tamamlandi') }), 'tamamlandi');
+  assert.equal(durum({ asama: 'depoda', tasima: 'firma', aracYolda: true, is: null }), 'depoda');
   assert.equal(durum({ asama: 'tamamlandi', kalemli: false, is: is('tamamlandi') }), 'tamamlandi');
 });

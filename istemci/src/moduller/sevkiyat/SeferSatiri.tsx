@@ -1,0 +1,65 @@
+// Aracın o günkü seferi (5104 D3): şoför, fabrikadan çıkış saati ve yola çıkış. İş tablosu sayfası ile Günün planı aynı satırı kullanır.
+import { useState } from 'react';
+import type { Arac, GunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { Dugme, useBildirim } from '../../ortak/arayuz/index.ts';
+import { hataIletisi } from '../../ortak/veri/api.ts';
+import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
+import { bugun, gunAdi, saatMetni } from './bicim.ts';
+import { useGunPlani, useSeferKomutu, useSoforler, useYetki } from './veri.ts';
+
+export function SeferSatiri({ veri, arac, kapali }: { veri: GunPlaniCevabi; arac: Arac; kapali: boolean }) {
+  const yetki = useYetki(), komut = useSeferKomutu(veri.tarih, arac.id), plan = useGunPlani(veri.tarih), { bildir } = useBildirim();
+  const rota = veri.rotalar.find((r) => r.aracId === arac.id), onayli = veri.onaylandi !== null, yolda = rota?.yolaCikis != null, sofor = rota?.sofor ?? null;
+  const yazar = !yolda && (onayli ? yetki.onayla : yetki.planYaz), soforler = useSoforler(veri.tarih, yazar), engelli = kapali || komut.isPending;
+  const gonder = (k: Parameters<typeof komut.mutate>[0], olmadi: string) => { komut.mutate(k, { onError: (h) => { bildir('hata', hataIletisi(h, olmadi)); void plan.refetch(); } }); };
+  const yaz = (ek: { soforKisiId?: number | null; cikisSaati?: string | null }) => {
+    gonder({ tur: 'sofor', govde: { surum: veri.surum, soforKisiId: sofor?.id ?? null, cikisSaati: rota?.cikisSaati ?? null, ...ek } }, 'Şoför ya da saat yazılamadı');
+  };
+  const isVar = (rota?.ogeler ?? []).some((o) => 'isId' in o), kalan = rota?.depoBekleyen ?? 0, isIdleri = new Set((rota?.ogeler ?? []).flatMap((o) => ('isId' in o ? [o.isId] : [])));
+  const sonuclu = veri.sonuclar.some((s) => isIdleri.has(s.isId)), ileri = veri.tarih > bugun();
+  const uyari = sofor?.uyari === 'pasif' ? `${sofor.ad} artık pasif${yolda ? '.' : '; başka şoför seçin.'}` : sofor?.uyari === 'yok' ? `${sofor.ad} o gün yok.` : null;
+  const hesaplanan = rota?.hesap?.seferler[0]?.cikis;
+  const liste = soforler.data ?? [];
+
+  return (
+    <div className="tc-sevkiyat-arac-seferi">
+      {yazar ? (
+        <>
+          <label>Şoför
+            <select className="tc-alan-kutu" aria-label={`${arac.ad} şoförü`} value={sofor?.id ?? ''} disabled={engelli} onChange={(e) => { yaz({ soforKisiId: e.target.value === '' ? null : Number(e.target.value) }); }}>
+              {(!onayli || sofor === null) && <option value="">Şoför seçin</option>}
+              {sofor !== null && !liste.some((k) => k.id === sofor.id) && <option value={sofor.id}>{sofor.ad}</option>}
+              {liste.map((k) => <option key={k.id} value={k.id}>{k.ad}{k.yok ? ' (o gün yok)' : ''}</option>)}
+            </select>
+          </label>
+          <CikisSaati key={rota?.cikisSaati ?? ''} ad={arac.ad} deger={rota?.cikisSaati ?? ''} engelli={engelli} yaz={(s) => { yaz({ cikisSaati: s }); }} />
+          {rota?.cikisSaati == null && <small>{hesaplanan === undefined ? 'Boşsa hesaplanır' : `Hesaplanan ${saatMetni(hesaplanan)}`}</small>}
+          {rota?.cikisSaati != null && <Dugme simge="x" aria-label={`${arac.ad} çıkış saatini boşalt`} title="Boşaltılınca saat hesaplanır" disabled={engelli} onClick={() => { yaz({ cikisSaati: null }); }} />}
+        </>
+      ) : <span>{sofor === null ? 'Şoför seçilmedi' : sofor.ad}{rota?.cikisSaati == null ? '' : ` · çıkış ${rota.cikisSaati}`}</span>}
+      {uyari !== null && <small className="tc-sevkiyat-uyari" data-ton="uyari">{uyari}</small>}
+      {yolda && <span role="status">Yola çıktı {tarihSaatMetni(rota.yolaCikis!)}{rota.yolaCikaran === null ? '' : ` · ${rota.yolaCikaran}`}</span>}
+      {onayli && yetki.onayla && isVar && !yolda && (
+        <Dugme tur="birincil" simge="truck" disabled={engelli || kalan > 0 || ileri} yukleniyor={komut.isPending && komut.variables?.tur === 'yola-cikti'}
+          title={kalan > 0 ? 'Gidecek kalemlerin depo çıkışı yapılınca açılır' : ileri ? `Araç ${gunAdi(veri.tarih)} yola çıkar` : 'Şoför, saat ve duraklar artık değişmez'}
+          onClick={() => { gonder({ tur: 'yola-cikti', govde: { surum: veri.surum! } }, 'Yola çıkış yazılamadı'); }}>{kalan > 0 ? `${String(kalan)} kalem depodan çıkacak` : 'Yola çıktı'}</Dugme>
+      )}
+      {yolda && yetki.onayla && (
+        <Dugme simge="rotate" disabled={engelli || sonuclu} title={sonuclu ? 'Araçta sonucu girilmiş iş var; önce sonuçlar geri alınır' : 'Yanlış basıldıysa araç yeniden "yola çıkmadı" olur'}
+          onClick={() => { gonder({ tur: 'yola-cikisi-geri-al', govde: { surum: veri.surum! } }, 'Geri alınamadı'); }}>Geri al</Dugme>
+      )}
+    </div>
+  );
+}
+
+// Saat yazılırken her tuşta istek gitmesin: kutudan çıkınca ya da Enter ile yazılır.
+function CikisSaati({ ad, deger, engelli, yaz }: { ad: string; deger: string; engelli: boolean; yaz: (s: string | null) => void }) {
+  const [metin, metinYaz] = useState(deger);
+  const bitir = () => { if (metin !== '' && metin !== deger) yaz(metin); };
+  return (
+    <label>Çıkış
+      <input className="tc-alan-kutu" type="time" aria-label={`${ad} çıkış saati`} value={metin} disabled={engelli} onChange={(e) => { metinYaz(e.target.value); }} onBlur={bitir}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); bitir(); } }} />
+    </label>
+  );
+}

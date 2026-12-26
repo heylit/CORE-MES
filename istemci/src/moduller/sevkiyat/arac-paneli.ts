@@ -32,7 +32,7 @@ export function aracaVerGovdesi(satirlar: readonly SevkiyatIsi[], aracId: number
   };
 }
 
-export interface AracOzeti { is: number; durak: number; kilogram: number; bilinmeyen: number; asiyor: boolean; uyari: number }
+export interface AracOzeti { is: number; durak: number; kilogram: number; bilinmeyen: number; asiyor: boolean; uyari: number; engel: boolean }
 export function aracOzeti(plan: GunPlaniCevabi, aracId: number): AracOzeti {
   const rota = plan.rotalar.find((r) => r.aracId === aracId), arac = plan.araclar.find((a) => a.id === aracId), isler = new Map(plan.isler.map((i) => [i.id, i]));
   const ogeler = rota?.ogeler ?? [], y = yukTepesi(ogeler, (id) => isler.get(id)), h = rota?.hesap ?? null;
@@ -40,10 +40,14 @@ export function aracOzeti(plan: GunPlaniCevabi, aracId: number): AracOzeti {
     is: new Set(ogeler.flatMap((o) => ('isId' in o ? [o.isId] : []))).size, durak: duraklaraAyir(ogeler, isler).length,
     kilogram: y.kilogram, bilinmeyen: Math.max(y.bilinmeyenKilogram, 0), asiyor: arac !== undefined && y.kilogram > Number(arac.kapasiteKilogram),
     uyari: h === null ? 0 : h.uyarilar.length + h.duraklar.filter((d) => d.uyarilar.length > 0).length,
+    // Tahmini yolun saat uyarısı onayı durdurmaz, engel sayılmaz.
+    engel: h !== null && !h.kurallaraUygun,
   };
 }
 export const aracYukMetni = (o: AracOzeti, kapasite: string): string =>
   `${o.bilinmeyen > 0 && o.kilogram > 0 ? 'en az ' : ''}${o.kilogram === 0 && o.bilinmeyen > 0 ? 'Ağırlık bilinmiyor' : `${sayiMetni(o.kilogram)} / ${sayiMetni(kapasite)} kg`}${o.bilinmeyen > 0 && o.kilogram > 0 ? ` · ${String(o.bilinmeyen)} işin yükü bilinmiyor` : ''}`;
+export const yoldakiVar = (plan: Pick<GunPlaniCevabi, 'rotalar'>): boolean => plan.rotalar.some((r) => r.yolaCikis !== null);
+export const YOLDAKI_VAR = 'Yola çıkmış araç var; yanlış basıldıysa önce onun yola çıkışı geri alınır';
 // Araç kartının tek satırı: kaç işin yükünün bilinmediği ipucuda durur.
 export const aracYukKisa = (o: AracOzeti, kapasite: string): string =>
   (o.kilogram === 0 && o.bilinmeyen > 0 ? 'yük bilinmiyor' : `${o.bilinmeyen > 0 ? 'en az ' : ''}${sayiMetni(o.kilogram)} / ${sayiMetni(kapasite)} kg`);
