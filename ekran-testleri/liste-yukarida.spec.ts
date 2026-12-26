@@ -79,3 +79,22 @@ test('Müşteriler ve Tedarikçiler: tablo satırı yalnız bilgisayarda; tablet
   if (genisMi(page)) await expect(kap).not.toHaveAttribute('data-kip', 'kart');
   else await expect(kap).toHaveAttribute('data-kip', 'kart');
 });
+
+// 5212: NC hazırlığı başlamış emirde çip sayısı artar; Hazırlık sütunu yine sağa sabit düğmelerin altına girmez.
+test('emir adımlarında çok eksik çip varken Hazırlık sütunu düğmelerin altında kalmaz', async ({ page, ac }) => {
+  test.skip(!genisMi(page), 'yalnız geniş tablo');
+  await page.route(/\/api\/adimli-emirler\/\d+\/adim-durumu(\?|$)/, async (r) => {
+    const c = await r.fetch();
+    const g = (await c.json()) as { adimlar?: { maddeler: { madde: string; hal: string; ham: string }[] }[] };
+    for (const m of (g.adimlar ?? []).flatMap((a) => a.maddeler)) if (['cnc', 'takim-hazirla', 'cizim'].includes(m.madde)) m.hal = m.ham = 'eksik';
+    await r.fulfill({ response: c, json: g });
+  });
+  await ac('/uretim-emirleri');
+  await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-00002/ }).first().click();
+  const cipler = page.getByRole('group', { name: 'OP 20 eksik hazırlık' });
+  await expect(cipler).toBeVisible();
+  expect(await cipler.getByRole('button').count()).toBeGreaterThanOrEqual(5);
+  const tablo = page.getByRole('table', { name: 'Adımlar ve hazırlık' });
+  const pay = await tablo.evaluate((t) => (t.querySelector('th[data-sutun="islem"]')?.getBoundingClientRect().left ?? -Infinity) - (t.querySelector('th[data-sutun="hazirlik"]')?.getBoundingClientRect().right ?? Infinity));
+  expect(pay, 'Hazırlık ile düğmeler arasındaki boşluk').toBeGreaterThanOrEqual(-1);
+});
