@@ -111,8 +111,8 @@ export function durumUreticiOrtami(ad: string) {
     };
     const sade = (m: string): string => m.replace(/\d+([.,]\d+)?/g, 'N').slice(0, 160);
     const komsuAdet = g.komsu ? 4 : 0;
-    const elleKg = g.elle === 'yok' ? 0 : g.elle === 'hepsi' ? yuvarla(g.adet * bir) : Math.max(1, Math.floor((g.adet * bir) / 3));
     const ustKg = (n: number): number => Math.ceil(yuvarla(n * bir) * 1000) / 1000;
+    const elleKg = g.elle === 'yok' ? 0 : g.elle === 'hepsi' ? ustKg(g.adet) : Math.max(1, Math.floor((g.adet * bir) / 3));
     const konan = yuvarla(ustKg(g.adet) + ustKg(komsuAdet) + g.bosta);
     const ikinciKonan = 200;
     const kur = { adet: g.adet, birAdet: g.bir, stok: String(konan), adimlar: rota.adimlar };
@@ -251,8 +251,11 @@ export function durumUreticiOrtami(ad: string) {
           const alt = hal === null ? bekle(null) - (elle > 0 ? izinli : 0) : elle > 0 ? b - elle : b, d = o < alt ? o - alt : o > b ? o - b : 0;
           // Girdisi kalmamış fazla hurda, boşta hammadde varsa ondan düşer (STK-U3 sırası); ara hâldeki parçalar yerinde kalır.
           const hurda = fazla?.tur === 'hurda' && g.bosta >= birim && malzeme === k.ham && ops.includes(fazlaOp!) && fazlaOp !== ops[0];
+          // Komşu işin aynı hâldeki parçası bu işin girdisi değildir; eksik, sayan işin kendi hesabından okunur.
+          const fazlaKok = fazla === null ? null : emirler.get(fazla.emir)!.kok;
+          const girdisiYok = fazlaKok !== null && hal !== null && uretilen(fazlaKok, hal) < coz(fazlaKok, ardil(hal)!);
           if (hurda && hal === null && Math.abs(d + birim) < 0.0205) serbestten = true;
-          else if (serbestten && izinli > 0 && Math.abs(d - birim) < 0.0205) serbestten = false;
+          else if (serbestten && izinli > 0 && girdisiYok && Math.abs(d - birim) < 0.0205) serbestten = false;
           else if (Math.abs(d) > 0.0005) {
             if (g.bir !== '5' && Math.abs(d) <= 0.0205 && malzeme === k.ham) { if (son) sonuc.yuvarlama = Math.max(sonuc.yuvarlama, Math.abs(yuvarla(d))); if (Math.abs(d) > 0.0055) bozul('K5', `yuvarlama ${d < 0 ? '-' : '+'} ${hal === null ? 'hammadde' : 'ara'}`, `OP ${String(hal)}: beklenen ${yuvarla(b)}, olan ${o}`); }
             else if (fazla?.tur === 'hurda' && izinli > 0 && Math.abs(d - birim) < 0.0205) yumusak('K5', 'fazla hurda stoktan düşmedi', `beklenen ${yuvarla(b)}, olan ${o}`);
