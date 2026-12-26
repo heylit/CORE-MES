@@ -13,6 +13,7 @@ import { bugun as bugunGetir, gunKaydir, miktarMetni } from './bicim.ts';
 import { aracaVerilmez, durakMetni, verilecekGun } from './arac-paneli.ts';
 import { AracaVerPenceresi } from './AracaVerPenceresi.tsx';
 import { DigerPenceresi } from './DigerPenceresi.tsx';
+import { DonusPenceresi } from './DonusPenceresi.tsx';
 import { EksikListeler } from './EksikListeler.tsx';
 import { YeniIsFormu } from './YeniIsFormu.tsx';
 import { YerIsaretlePenceresi } from './YerIsaretlePenceresi.tsx';
@@ -65,6 +66,7 @@ export function SevkiyatIsleri() {
   const [haritaAcik, haritaAcikYaz] = useState(() => !(typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 480px)').matches));
   const [secim, secimYaz] = useState<PanelSecimi>({ aracId: null, noktaId: null });
   const [verilecek, verilecekYaz] = useState<readonly SevkiyatIsi[] | null>(null);
+  const [donen, donenYaz] = useState<{ tarih: string; aracId: number } | null>(null);
   const [isaretlenecek, isaretlenecekYaz] = useState<SevkiyatIsi | null>(null);
   // Kaydedilen işler tablo yenilenince sırayla açılır: önce yeri işaretlenir, sonra araç seçilir.
   const [siradaki, siradakiYaz] = useState<readonly number[]>([]);
@@ -175,6 +177,8 @@ export function SevkiyatIsleri() {
   // Satırda sıradaki tek iş düğmesi; seyrek işler menüdedir.
   function anaEylem(r: SevkiyatIsi) {
     const { kalemId } = r;
+    // Araç dönünce önce sonuç girilir, gelen mal sonra kabul edilir.
+    if (r.durum === 'yolda' && yetki.isYaz && r.is !== null && r.arac !== null) return <Dugme simge="check" title="Aracın bütün işlerinin sonucu birlikte girilir" onClick={() => { donenYaz({ tarih: r.is!.tarih, aracId: r.arac!.id }); }}>Sonucu gir</Dugme>;
     if (r.asama === 'depoda' && kalemId !== null) {
       if (r.yon === 'gidis' && cikisYapar) return <Dugme tur="birincil" simge="upload" yukleniyor={cikis.isPending && cikis.variables === kalemId} title={`Stok ${r.kaynak === 'fason' ? 'fason firmasının konumuna' : 'depodan'} geçer`} onClick={() => { cikisYap(r, kalemId); }}>Çıkışı yap</Dugme>;
       if (r.yon === 'gelis' && kabulYapar) return <Dugme tur="birincil" simge="download" title={r.kaynak === 'fason-donus' ? 'Sarf, fire ve üretimden giriş' : 'Giriş fişi'} onClick={() => { void yonlendir(kabulYolu(kalemId)); }}>Kabul et</Dugme>;
@@ -201,6 +205,7 @@ export function SevkiyatIsleri() {
   }
   function digerEylemler(r: SevkiyatIsi): MenuOgesi[] {
     const l: MenuOgesi[] = [];
+    if (r.durum === 'yolda' && yetki.isYaz && r.asama === 'depoda' && r.yon === 'gelis' && kabulYapar && r.kalemId !== null) l.push({ anahtar: 'kabul', baslik: 'Kabul et', simge: 'download', sec: () => { void yonlendir(kabulYolu(r.kalemId!)); } });
     if (verilir(r) && r.arac !== null) l.push({ anahtar: 'baska', baslik: 'Başka araca ver', simge: 'truck', sec: () => { verilecekYaz([r]); } });
     if (verilir(r) && r.asama === 'hazir' && birakir(r)) l.push({ anahtar: 'gonder', baslik: 'Araç seçmeden sevke gönder', simge: 'route', sec: () => { serbestBirak([r.anahtar], 'biz'); } });
     if (adayMi(r) && birakir(r)) l.push({ anahtar: 'diger', baslik: r.asama === 'hazir' ? tasimaAdi('firma', r.yon) : 'Hazır olmadan çıkar', simge: r.asama === 'hazir' ? 'minus' : 'lock', sec: () => { digerYaz(r.anahtar); } });
@@ -209,7 +214,7 @@ export function SevkiyatIsleri() {
     if (etiketBasar && r.kalemId !== null && r.yon === 'gidis' && (r.kaynak === 'urun' || (r.kaynak === 'elle' && !malsizMi(r))) && r.asama !== 'tamamlandi') {
       l.push({ anahtar: 'etiket', baslik: 'Koli etiketi', simge: 'printer', sec: () => { void yonlendir(`/etiket-merkezi?tur=sevk-koli&id=${String(r.kalemId)}`); } });
     }
-    if (r.is !== null && (!yetki.isYaz || r.asama === 'depoda' || bitti(r) || (yetki.planYaz && r.durum === 'aracta'))) l.push({ anahtar: 'gun', baslik: 'Gününde aç', simge: 'expand', sec: () => { void yonlendir(`/sevkiyat?tarih=${r.is!.tarih}`); } });
+    if (r.is !== null && (!yetki.isYaz || r.asama === 'depoda' || bitti(r) || r.durum === 'yolda' || (yetki.planYaz && r.durum === 'aracta'))) l.push({ anahtar: 'gun', baslik: 'Gününde aç', simge: 'expand', sec: () => { void yonlendir(`/sevkiyat?tarih=${r.is!.tarih}`); } });
     return l;
   }
   const eylem = (r: SevkiyatIsi) => {
@@ -310,6 +315,7 @@ export function SevkiyatIsleri() {
       {elleAcik && <YeniIsFormu bugun={bugun} firmaArar={yetki.tanimYaz} aracSecer={yetki.planYaz} kapat={() => { elleAcikYaz(false); }} acildi={(idler) => { elleAcikYaz(false); cipYaz('hepsi'); siradakiYaz(idler); }} />}
       {isaretlenecek !== null && <YerIsaretlePenceresi r={isaretlenecek} kapat={() => { isaretlenecekYaz(null); siradakiYaz([]); }} tamam={() => { eskiVeriYaz(sorgu.dataUpdatedAt); isaretlenecekYaz(null); }} />}
       {verilecek !== null && <AracaVerPenceresi satirlar={verilecek} tarih={verilecekGun(verilecek, planGunu)} key={verilecek.map((r) => r.anahtar).join()} isYaz={yetki.isYaz} kapat={() => { verilecekYaz(null); }} verildi={() => { verilecekYaz(null); }} />}
+      {donen !== null && <DonusPenceresi {...donen} kapat={() => { donenYaz(null); }} />}
       {fazlaSevk.pencere}
       {cikis.pencere}
       {kontrolAcik && eksikListeler && <EksikListeler veri={eksikListeler} yazar={yetki.isYaz || cikisYapar} kapat={() => { parametreSil('kontrol'); }} />}

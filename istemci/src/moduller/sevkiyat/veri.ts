@@ -1,8 +1,8 @@
 // Modülün sunucu çağrıları. Yazma komutu dönen gün planını önbelleğe koyar; ekran yeniden sormaz.
-import { createElement, Fragment } from 'react';
+import { createElement, Fragment, useMemo } from 'react';
 import { useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  AracCevabi, AracGovdesi, ElleKalemGovdesi, YerGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
+  AracCevabi, AracGovdesi, ElleKalemGovdesi, YerGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, Is, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
   SoforKimligiDurumu, TrafikCevabi, SevkiyatIsi, SevkiyatIsleriCevabi, AracaVerGovdesi, SeferGovdesi, SoforlerCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
@@ -164,6 +164,30 @@ export function useIsKomutu() {
   });
 }
 
+// 5104 D5: aracın dönüş sonuçları. İşler sırayla yazılır; biri reddedilirse ötekiler yine yazılır, reddedilen nedeniyle döner. Plan bittikten
+// sonra bir kez yenilenir ki yazılmış iş yeniden gönderilmesin.
+export function useDonusSonucu(tarih: string) {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: async (sonuclar: readonly { is: Is; govde: IsDurumuGovdesi }[]) => {
+      const yazilan: { is: Is; durum: IsDurumuGovdesi['durum'] }[] = [], hatali: { isId: number; hata: unknown }[] = [], uyarilar: string[] = [];
+      for (const { is, govde } of sonuclar) {
+        try {
+          const c = await korumaliPost<IsCevabi>(`/sevkiyat/isler/${String(is.id)}/durum`, govde);
+          yazilan.push({ is, durum: govde.durum }); uyarilar.push(...(c.uyarilar ?? []));
+        } catch (hata) { hatali.push({ isId: is.id, hata }); }
+      }
+      return { yazilan, hatali, uyarilar: [...new Set(uyarilar)] };
+    },
+    onSettled: async () => {
+      for (const anahtar of [['sevkiyat', 'tum-isler'], ['sevkiyat', 'hafta'], ['sevkiyat', 'urun-sevkleri'], anahtarlar.kontrol]) void istemci.invalidateQueries({ queryKey: anahtar });
+      // Yapılamayan iş ertesi güne geçebilir: öteki günler de yenilenir, bu gün beklenir.
+      void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'plan'], predicate: (q) => q.queryKey.at(-1) !== tarih });
+      await istemci.invalidateQueries({ queryKey: anahtarlar.gunPlani(tarih) });
+    },
+  });
+}
+
 // 3348 a: irsaliye no yükleme anında yazılır (yoldaki işe de). 4935: durağın numaraları tek istektedir; hepsi yazılır ya da hiçbiri.
 export function useIrsaliyeNolari() {
   const istemci = useQueryClient();
@@ -224,6 +248,18 @@ export const useSevkiyatIsleri = (baslangic: string, bitis: string) =>
     queryKey: anahtarlar.isler(baslangic, bitis), placeholderData: (onceki) => onceki,
     queryFn: () => api.get<SevkiyatIsleriCevabi>(`/sevkiyat/isler-tablosu?baslangic=${baslangic}&bitis=${bitis}`), select: (c) => c.satirlar,
   });
+
+// Günün planındaki işin taşıdığı kalemler. Açık kalem aralıktan bağımsız gelir.
+const KALEM_YOK: readonly SevkiyatIsi[] = [];
+export function useIsinKalemleri(tarih: string) {
+  const sorgu = useSevkiyatIsleri(tarih, tarih);
+  const harita = useMemo(() => {
+    const m = new Map<number, SevkiyatIsi[]>();
+    for (const r of sorgu.data ?? []) if (r.is !== null && r.kalemId !== null) m.set(r.is.id, [...(m.get(r.is.id) ?? []), r]);
+    return m;
+  }, [sorgu.data]);
+  return { sorgu, harita, kalemleri: (isId: number): readonly SevkiyatIsi[] => harita.get(isId) ?? KALEM_YOK };
+}
 
 export type KalemKomutu =
   | { tur: 'serbest-birak'; govde: SerbestBirakGovdesi }

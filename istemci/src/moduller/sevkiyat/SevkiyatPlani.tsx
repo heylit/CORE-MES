@@ -417,7 +417,7 @@ function GunPlani() {
               <AracRotasi arac={a} renk={renkler.get(a.id) ?? 1} rota={veri.rotalar.find((r) => r.aracId === a.id)} secili={secili === a.id} vurgulu={vurgulu}
                 isler={isler} noktalar={noktalar} kalemler={kalemler} araclar={veri.araclar} duzenlenebilir={duzenlenebilir && !aracOnayliMi(veri, a.id)}
                 isYazabilir={yetki.isYaz && !aracOnayliMi(veri, a.id)} tarih={tarih} amac={amac} sonuclar={aracOnayliMi(veri, a.id) ? sonucHaritasi(a.id) : null}
-                sonucYazabilir={yetki.isYaz && !ileriTarihli && (gunKilitli || veri.rotalar.some((r) => r.aracId === a.id && r.yolaCikis !== null))} tetik={tetik} sefer={<SeferSatiri veri={veri} arac={a} kapali={komut.isPending || paletYaziliyor} />}
+                sonucYazabilir={yetki.isYaz && !ileriTarihli && (gunKilitli || veri.rotalar.some((r) => r.aracId === a.id && r.yolaCikis !== null))} tetik={tetik} sefer={<SeferSatiri satirdaSonuc veri={veri} arac={a} kapali={komut.isPending || paletYaziliyor} />}
                 islem={{
                   ...islemler,
                   sec: () => setSecili(secili === a.id ? null : a.id),
