@@ -102,9 +102,8 @@ export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[])
       await t.sayimYaz(x.id, 2);
       await t.karar(h, 'hurda');
       await t.sayimYaz(x.id, -1);
-      // Kalan fazla ya parçanın eksisidir ya da (iş adedini aşmıyorsa) hurdanın henüz düşülmemiş payıdır.
-      const { ham, parca } = await stok(x);
-      assert.deepEqual({ ham, parca }, { ham: 10, parca: oncedenHurda ? [] : [-5] });
+      // Kalan fazla parçanın eksisidir. İş adedini aşmıyorsa hurdanın payıdır: henüz düşülmemiştir, düz rotada hammaddeden düşülmüş olarak durur.
+      assert.deepEqual(await stok(x), !oncedenHurda ? { ham: 10, parca: [-5] } : { ham: rota === 'düz' ? 5 : 10, parca: [] });
       await t.sayimYaz(x.id, -1);
       await t.bitir(x.id);
       await bitince(x);
