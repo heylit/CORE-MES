@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { bolunmeAileleri, emirDurumlari, emirlerinBirlesmisKollari, emirlerinMalzemeIhtiyaci } from '../../uretim-emirleri/disari.ts';
-import { binde, type HamPay, type HamSatir, hamPaylari, ihtiyacToplami } from '../kurallar.ts';
+import { binde, type HamOlayi, type HamPay, type HamSatir, hamPaylari, ihtiyacToplami, payindanGidenler } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 
 // 4866 (kullanıcı 23.12): bir emir için istasyona getirilen hammaddeyi başka emir harcayamaz. Hammadde rezerve edilmediği için kimin olduğu
@@ -22,7 +22,7 @@ export const hamKullanilir = (k: KaliteDurumu): boolean => k === 'serbest' || k 
 export async function hamPaylariniOku(db: Db, istenen: readonly { malzemeId: number; emirler: readonly number[] }[], g: { tekIs?: boolean } = {}): Promise<HamPaylariOkuyucu> {
   const malzemeler = [...new Set(istenen.map((x) => x.malzemeId))];
   const netler = malzemeler.length === 0 ? [] : (await sorgular.istasyonHamNetleri(db, malzemeler));
-  const bolunen = malzemeler.filter((m) => netler.some((n) => n.malzemeId === m && binde(n.net) > 0n && istenen.some((x) => x.malzemeId === m && (g.tekIs === true || !x.emirler.includes(n.uretimEmriId)))));
+  const bolunen = malzemeler.filter((m) => netler.some((n) => n.malzemeId === m && (binde(n.net) > 0n || n.giden) && istenen.some((x) => x.malzemeId === m && (g.tekIs === true || !x.emirler.includes(n.uretimEmriId)))));
   if (bolunen.length === 0) return () => null;
   const duran = await sorgular.istasyonHamSatirlari(db, bolunen);
   // Neti olup bakiyesi kalmamış satır da listededir: kalitesi değişen parçanın neti partinin öteki kalitesine geçer.
@@ -46,6 +46,15 @@ export async function hamPaylariniOku(db: Db, istenen: readonly { malzemeId: num
   // Ana emre katılmış kolun adedi ana emrin ihtiyacındadır; harcadığı da ondan düşer.
   const katilan = await emirlerinBirlesmisKollari(db, aciklar);
   const tuketim = new Map((await sorgular.emirlerinHamTuketimi(db, bolunen, [...new Set([...aciklar, ...[...katilan.values()].flat()])])).map((x) => [`${String(x.malzemeId)}:${String(x.uretimEmriId)}`, binde(x.miktar)]));
+  // Giden hammaddenin payı gidenle gider (5283): yalnız işlerin malzeme getirdiği, bölünen satırların hareketi okunur.
+  const payliYerler = new Set(netler.filter((n) => binde(n.net) > 0n || n.giden).map(yeri));
+  const olaylar = new Map<string, HamOlayi[]>();
+  for (const x of await sorgular.istasyonHamOlaylari(db, [...new Map(satirlar.filter((s) => s.partiEmriId === null && payliYerler.has(yeri(s))).map((s) => [yeri(s), s])).values()])) {
+    const is = x.uretimEmriId === null ? null : isi(x.uretimEmriId);
+    const l = olaylar.get(yeri(x)) ?? [];
+    olaylar.set(yeri(x), l);
+    l.push({ is: is !== null && acikIsler.has(is) ? is : null, kalite: x.kaliteDurumu, miktar: binde(x.miktar), cikis: x.cikis, sarf: x.sarf });
+  }
   const bolme = new Map(bolunen.flatMap((malzemeId) => {
     // İhtiyacı okunamayan (reçetesiz, muadil malzeme) işte sınır yoktur: getirilen kadarı korunur.
     const kalan = new Map<number, bigint | null>();
@@ -59,6 +68,7 @@ export async function hamPaylariniOku(db: Db, istenen: readonly { malzemeId: num
     const l = satirlar.filter((x) => x.malzemeId === malzemeId).map((x): HamSatir => {
       const m = new Map<number, bigint>();
       for (const n of netler) if (anahtar(n) === anahtar(x)) m.set(isi(n.uretimEmriId), (m.get(isi(n.uretimEmriId)) ?? 0n) + binde(n.net));
+      for (const d of payindanGidenler(olaylar.get(yeri(x)) ?? [], kalan)) if (d.kalite === x.kaliteDurumu) m.set(d.is, (m.get(d.is) ?? 0n) + d.miktar);
       return { anahtar: anahtar(x), yer: yeri(x), kullanilir: hamKullanilir(x.kaliteDurumu), miktar: binde(x.serbest), sahibi: x.partiEmriId === null ? null : isi(x.partiEmriId), netler: new Map([...m].filter(([is]) => acikIsler.has(is))) };
     });
     return [...hamPaylari(l, kalan)];

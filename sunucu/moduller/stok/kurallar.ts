@@ -2241,6 +2241,69 @@ export function hamPaylari(satirlar: readonly HamSatir[], kalanIhtiyac: Readonly
   }));
 }
 
+// 5283: istasyondan giden hammadde kimin adıyla yazılmış olursa olsun duran parçadır: gidenin kendi payı ile ortağı aşan kadarı ötekilerin
+// payından gitmiştir. Düşülmezse giden parçanın payı kayıtta kalır ve sonradan başka iş için geleni kapatır. Önce ötekilerin ihtiyacını aşanı,
+// sonra malzemesi en önce gelen iş eksilir. Olaylar tek yer ve lotundur, zaman sırasıyla; is null işsiz ya da kapanmış iştir (ortak).
+// tasinan: başka yere taşınan ya da işsiz çıkan; karşılığı aynı satıra borç değildir, sonra gelen yine o işindir. harcanan: lotlu satırdan
+// harcanan. null: giren ya da lotsuz satırdan harcanan (gelmeden harcanmış olabilir, eksisi işin borcudur).
+export interface HamOlayi { is: number | null; kalite: string; miktar: bigint; cikis: 'tasinan' | 'harcanan' | null; sarf: boolean }
+export interface PayDuzeltmesi { is: number; kalite: string; miktar: bigint }
+export function payindanGidenler(olaylar: readonly HamOlayi[], kalanIhtiyac: ReadonlyMap<number, bigint | null>): PayDuzeltmesi[] {
+  const kucuk = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+  const arti = (x: bigint): bigint => (x > 0n ? x : 0n);
+  const duzeltmeler: PayDuzeltmesi[] = [];
+  const netler = new Map<number, Map<string, bigint>>();
+  const neti = (is: number): bigint => [...(netler.get(is)?.values() ?? [])].reduce((t, m) => t + m, 0n);
+  // Payı olan işler, malzemesi önce gelen önce.
+  const paylilar = new Set<number>();
+  const ekle = (is: number, kalite: string, miktar: bigint): void => {
+    const m = netler.get(is) ?? new Map<string, bigint>();
+    netler.set(is, m.set(kalite, (m.get(kalite) ?? 0n) + miktar));
+    if (neti(is) > 0n) paylilar.add(is);
+    else paylilar.delete(is);
+  };
+  const duzelt = (is: number, kalite: string, miktar: bigint): void => {
+    if (miktar === 0n) return;
+    ekle(is, kalite, miktar);
+    duzeltmeler.push({ is, kalite, miktar });
+  };
+  // İşin o andaki ihtiyacı: bugün kalanı ile o andan sonra bu satırdan harcadığı.
+  const harcanacak = new Map<number, bigint>();
+  for (const x of olaylar) if (x.is !== null && x.sarf) harcanacak.set(x.is, (harcanacak.get(x.is) ?? 0n) - x.miktar);
+  const fazlasi = (is: number): bigint => {
+    const kalan = kalanIhtiyac.get(is) ?? null;
+    return kalan === null ? 0n : arti(neti(is) - kalan - (harcanacak.get(is) ?? 0n));
+  };
+  let duran = 0n;
+  for (const x of olaylar) {
+    const kendi = x.is === null ? 0n : arti(neti(x.is));
+    const ortak = arti(duran - [...paylilar].reduce((t, is) => t + neti(is), 0n));
+    duran += x.miktar;
+    if (x.is !== null) {
+      ekle(x.is, x.kalite, x.miktar);
+      if (x.sarf) harcanacak.set(x.is, harcanacak.get(x.is)! + x.miktar);
+    }
+    if (x.cikis === null) continue;
+    const payiAsan = arti(-x.miktar - kendi);
+    let baskasindan = arti(payiAsan - ortak);
+    const al = (is: number, enFazla: bigint): void => {
+      let m = kucuk(enFazla, baskasindan);
+      baskasindan -= m;
+      const kaliteler = netler.get(is)!;
+      for (const kalite of [x.kalite, ...[...kaliteler.keys()].filter((k) => k !== x.kalite)]) {
+        const y = kucuk(m, arti(kaliteler.get(kalite) ?? 0n));
+        duzelt(is, kalite, -y);
+        m -= y;
+      }
+    };
+    const otekiler = [...paylilar].filter((is) => is !== x.is);
+    for (const is of otekiler) al(is, fazlasi(is));
+    for (const is of otekiler) al(is, arti(neti(is)));
+    if (x.is !== null) duzelt(x.is, x.kalite, x.cikis === 'tasinan' ? payiAsan : arti(payiAsan - ortak) - baskasindan);
+  }
+  return duzeltmeler;
+}
+
 // Rezerve sınırı: emir statüdeki toplamdan başka emirlere ayrılanı kullanamaz; istenen bunun üstündeyse kalan kadarı.
 export function rezerveSiniri(toplam: bigint, digerlerine: bigint, istenen: bigint): bigint {
   const serbest = toplam - digerlerine;
