@@ -21,7 +21,7 @@ const tablo = (basliklar: string, ...satirlar: Deger[][]): OrnekSatir[] => {
 };
 const kart = (no: number, kod: string, birim: string, alis: string | null, katsayi: number | null): Deger[] => [no, 'x', kod, { com: { birim } }, alis, katsayi];
 
-const HAM = 1, URUN = 2, STOK = 3;
+const HAM = 1, URUN = 2, STOK = 3, SARF = 4;
 const KABUL = 1, RAF = 2, TORNA = 3, FREZE = 4, TASLAMA = 5, FIRMA = 6, SEVK = 7, KARANTINA = 8, YOLDA = 9;
 const IST_T = 1, IST_F = 2, IST_S = 3, IST_D = 4, IST_K = 5;
 const S = 'serbest', B = 'karar_bekliyor';
@@ -33,7 +33,7 @@ const KALEM1 = '00000000-0000-4000-8000-000000000011', KALEM2 = '00000000-0000-4
 
 export const ornekVeri = (): OrnekVeri => ({
   malzeme_katalog_karti: tablo('no tur stok_kodu kayit alis_birimi alis_katsayisi',
-    kart(HAM, 'BNZ-HAM', 'kg', 'boy', 2.5), kart(URUN, 'BNZ-URUN', 'adet', null, null), kart(STOK, 'BNZ-STOK', 'adet', null, null)),
+    kart(HAM, 'BNZ-HAM', 'kg', 'boy', 2.5), kart(URUN, 'BNZ-URUN', 'adet', null, null), kart(STOK, 'BNZ-STOK', 'adet', null, null), kart(SARF, 'BNZ-SARF', 'adet', null, null)),
   stok_konum: tablo('id kod tur istasyon_id', [KABUL, 'KABUL', 'kabul'], [RAF, 'RAF', 'raf_gozu'], [TORNA, 'TORNA', 'istasyon', IST_T], [FREZE, 'FREZE', 'istasyon', IST_F],
     [TASLAMA, 'TASLAMA', 'istasyon', IST_S], [FIRMA, 'FIRMA', 'fason'], [SEVK, 'SEVK', 'raf_gozu'], [KARANTINA, 'KARANTINA', 'karantina'], [YOLDA, 'YOLDA', 'yolda']),
   stok_parti: tablo('id malzeme_id lot_no', [1, HAM, 'L1'], [2, URUN, 'L2']),
@@ -81,8 +81,9 @@ export const ornekVeri = (): OrnekVeri => ({
     [21, 'transfer', HAM, 1, RAF, TORNA, null, null, S, S, 5, false],
     [22, 'geri_alma', HAM, 1, TORNA, RAF, null, null, S, S, 5, false, null, null, null, null, 21],
     [23, 'giris', STOK, null, null, SEVK, null, null, null, S, 6, false, 'mal_kabul'],
-    [24, 'cikis', STOK, null, SEVK, null, null, null, S, null, 6, false, null, 'sevk']).map((h) => ({ ...h, zaman: hareketAni(h['id']) })),
-  stok_bakiye: tablo('id malzeme_id konum_id parti_id statu_id kalite_durumu miktar', [1, HAM, RAF, 1, null, S, 10], [2, HAM, RAF, 1, 4, S, 20], [3, HAM, FIRMA, 1, 3, S, 2.5]),
+    [24, 'cikis', STOK, null, SEVK, null, null, null, S, null, 6, false, null, 'sevk'],
+    [90, 'giris', SARF, null, null, RAF, null, null, null, S, 6, false, 'acilis']).map((h) => ({ ...h, zaman: hareketAni(h['id']) })),
+  stok_bakiye: tablo('id malzeme_id konum_id parti_id statu_id kalite_durumu miktar', [1, HAM, RAF, 1, null, S, 10], [2, HAM, RAF, 1, 4, S, 20], [3, HAM, FIRMA, 1, 3, S, 2.5], [4, SARF, RAF, null, null, S, 6]),
   finans_belge: tablo('id belge_no yon tur durum siparis_id sevkiyat_isi_id iade_belge_id para_birimi tutar kdv_orani toplam',
     [1, 'FTR-1', 'gelir', 'fatura', 'acik', 1, 1, null, 'TRY', 960.3, 20, 1152.36], [2, 'GDR-1', 'gider', 'fatura', 'kapandi', null, null, null, 'TRY', 100, 10, 110],
     [3, 'IAD-1', 'gider', 'iade', 'acik', null, null, 1, 'TRY', 10.05, 20, 12.06]),
@@ -124,8 +125,12 @@ export const ornekVeri = (): OrnekVeri => ({
   sevkiyat_bekleyen: tablo('id kaynak yon uretim_emri_id malzeme_no adet is_id depo_zamani satis_siparis_satiri_id is_emri_id',
     [1, 'urun', 'gidis', 1, URUN, 9, 1, AN], [2, 'siparis', 'gidis', null, STOK, 6, 1, AN, 2]),
   sevkiyat_fazla_onayi: tablo('id bekleyen_id satis_siparis_satiri_id siparis_adedi onceki_adet simdiki_adet fazla_adet', [1, 2, 2, 5, 0, 6, 1]),
-  stok_malzeme_istegi: tablo('id no malzeme_id miktar uretim_emri_id durum karsilanan', [1, 'MI-1', HAM, 25, 1, 'teslim', 25], [2, 'MI-2', HAM, 25, 4, 'teslim', 25]),
-  stok_teslim: tablo('id no malzeme_id miktar statu_id uretim_emri_id durum', [1, 'TS-1', HAM, 25, 1, 1, 'teslim'], [2, 'TS-2', HAM, 22.5, 2, 1, 'teslim']),
+  stok_malzeme_istegi: tablo('id no malzeme_id miktar uretim_emri_id durum karsilanan kaynak_kimligi', [1, 'MI-1', HAM, 25, 1, 'teslim', 25, 'i1'], [2, 'MI-2', HAM, 25, 4, 'teslim', 25, 'i2'],
+    // Eksik alınan istek ile kalanı için açılan istek; kalanı yoldadır.
+    [3, 'MI-3', SARF, 22, null, 'teslim', 20, 'i3'], [4, 'MI-4', SARF, 2, null, 'hazirlaniyor', null, 'i3~k3']),
+  stok_teslim: tablo('id no malzeme_id miktar statu_id uretim_emri_id durum alinan istek_id kaynak_konum_id parti_id kalite_durumu', [1, 'TS-1', HAM, 25, 1, 1, 'teslim', 25], [2, 'TS-2', HAM, 22.5, 2, 1, 'teslim', 22.5],
+    [3, 'TS-3', SARF, 20, null, null, 'teslim', 20, 3, RAF, null, S], [4, 'TS-4', SARF, 2, null, null, 'yolda', null, 4, RAF, null, S]),
+  stok_rezerve: tablo('id malzeme_id statu_id uretim_emri_id miktar', [1, SARF, null, 5, 1]),
   stok_rezerve_kaydi: tablo('id malzeme_id statu_id uretim_emri_id tur miktar zaman'),
 });
 
@@ -133,7 +138,7 @@ export const ornekVeri = (): OrnekVeri => ({
 export type OrnekCevaplar = Record<string, Record<string, Record<string, unknown>[]>>;
 const adet = (saglam: number, hurda = 0, red = 0): Record<string, unknown> => ({ saglam, hurda, red });
 export const ornekCevaplar = (): OrnekCevaplar => ({
-  '/api/stok/malzemeler': { satirlar: [{ malzemeId: HAM, toplam: '32.500' }] },
+  '/api/stok/malzemeler': { satirlar: [{ malzemeId: HAM, toplam: '32.500' }, { malzemeId: SARF, toplam: '6.000' }] },
   '/api/finans/belgeler': { satirlar: [{ id: 1, kapanan: '500.00', kalan: '652.36' }, { id: 2, kapanan: '110.00', kalan: '0.00' }, { id: 3, kapanan: '0.00', kalan: '12.06' }] },
   '/api/akis/siparis-asamalari': { asamalar: [{ siparisId: 1, kalemler: [{ satirId: 1, sevkEdilen: 9 }, { satirId: 2, sevkEdilen: 6 }] }] },
   '/api/oee': { makineler: [{ id: 1, ...adet(15), vardiyaDisi: adet(5) }, { id: 2, ...adet(9, 1), vardiyaDisi: adet(0) }] },
