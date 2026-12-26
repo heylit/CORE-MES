@@ -34,6 +34,10 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /profil/mini-pano-sec': 'oturum',
   'GET /profil/menu': 'oturum',
   'POST /profil/menu-sec': 'oturum',
+  'GET /profil/liste-gorunumleri': 'oturum',
+  'POST /profil/liste-gorunumu-kaydet': 'oturum',
+  'POST /profil/liste-gorunumu-sil': 'oturum',
+  'POST /profil/liste-gorunumu-tasi': 'oturum',
 };
 
 describe('profil uç yetkileri (gerçek giriş, gerçek PostgreSQL)', () => {

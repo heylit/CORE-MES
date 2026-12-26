@@ -348,3 +348,46 @@ export function menuTercihiGuncelle(db: Db, kisiId: number, sayfalar: readonly s
     [kisiId, sayfalar, surum],
   );
 }
+
+// Kayıtlı liste görünümleri (5240). Kişi her sorguda koşuldur; değer metin olarak gelir, jsonb'ye burada çevrilir.
+export interface ListeGorunumuSatiri { ad: string; deger: Record<string, unknown> }
+
+export function listeGorunumleri(db: Db, kisiId: number, tablo: string, sinir: number): Promise<ListeGorunumuSatiri[]> {
+  return db.sorgu<ListeGorunumuSatiri>(
+    'SELECT ad, deger FROM profil_liste_gorunumu WHERE kisi_id = $1 AND tablo = $2 ORDER BY id LIMIT $3', [kisiId, tablo, sinir],
+  );
+}
+
+// Kısıtın ölçtüğü boyut: jsonb metni boşluk ekler ve sayıları açar, istekteki metinden uzundur.
+export async function listeGorunumuBoyutu(db: Db, deger: string): Promise<number> {
+  return (await db.tek<{ boyut: number }>('SELECT octet_length($1::jsonb::text) AS boyut', [deger]))?.boyut ?? 0;
+}
+
+export async function listeGorunumuSayisi(db: Db, kisiId: number, tablo: string): Promise<{ liste: number; toplam: number }> {
+  return (await db.tek<{ liste: number; toplam: number }>(
+    'SELECT (count(*) FILTER (WHERE tablo = $2))::int AS liste, count(*)::int AS toplam FROM profil_liste_gorunumu WHERE kisi_id = $1', [kisiId, tablo],
+  )) ?? { liste: 0, toplam: 0 };
+}
+
+// Listedeki adlar ve değeri verilenle aynı olup olmadıkları; alan sırası fark sayılmaz.
+export function listeGorunumuAdlari(db: Db, kisiId: number, tablo: string, deger: string): Promise<{ ad: string; ayni: boolean }[]> {
+  return db.sorgu<{ ad: string; ayni: boolean }>(
+    'SELECT ad, deger = $3::jsonb AS ayni FROM profil_liste_gorunumu WHERE kisi_id = $1 AND tablo = $2', [kisiId, tablo, deger],
+  );
+}
+
+// Satır yerinde yenilenir: kimlik değişmez, görünümün şeritteki yeri korunur. Ad yoksa null.
+export function listeGorunumuYenile(db: Db, kisiId: number, tablo: string, ad: string, deger: string): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    'UPDATE profil_liste_gorunumu SET deger = $4::jsonb, guncellendi = now() WHERE kisi_id = $1 AND tablo = $2 AND ad = $3 RETURNING id',
+    [kisiId, tablo, ad, deger],
+  );
+}
+
+export async function listeGorunumuEkle(db: Db, kisiId: number, tablo: string, ad: string, deger: string): Promise<void> {
+  await db.sorgu('INSERT INTO profil_liste_gorunumu (kisi_id, tablo, ad, deger) VALUES ($1, $2, $3, $4::jsonb)', [kisiId, tablo, ad, deger]);
+}
+
+export async function listeGorunumuSil(db: Db, kisiId: number, tablo: string, ad: string): Promise<void> {
+  await db.sorgu('DELETE FROM profil_liste_gorunumu WHERE kisi_id = $1 AND tablo = $2 AND ad = $3', [kisiId, tablo, ad]);
+}
