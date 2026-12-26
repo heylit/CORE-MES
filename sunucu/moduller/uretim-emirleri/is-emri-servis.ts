@@ -3196,7 +3196,10 @@ export async function parcasizKoluKes(db: Db, emirId: number, adimId: number): P
   const kalan = hepsi.filter((i) => i.durum !== 'tamam');
   if (adim === undefined || kalan.length === 0 || kalan.some((i) => i.durum !== 'bekliyor') || !(await parcasiKalmadi(db, emirId, hepsi, adim))) return;
   if ((await birlesecekKollar(db, emirId)).length > 0 || (await besleyenOplar(db, emirId)).some((op) => kalan.some((i) => i.opNo === op))) return;
-  for (const i of kalan) await bekleyeniSil(db, i.id);
+  // İkinci hatalının tekrar adımı kaydının bağlı olduğu adımdır, silinemez: işleyecek parçası olmadığı için sayımsız biter.
+  const kayitli = new Set((await s.tekrarlarinAsillari(db, kalan.map((i) => i.id))).map((a) => a.isEmriId));
+  const an = kayitli.size === 0 ? '' : await s.anAl(db);
+  for (const i of kalan) { if (kayitli.has(i.id)) await s.bosAdimiBitir(db, i.id, an); else await bekleyeniSil(db, i.id); }
 }
 const acikKolBirlesmeleri = async (db: Db, emirId: number): Promise<number[]> => (await birlesecekKollar(db, emirId)).map((p) => p.birlesmeOpNo);
 
