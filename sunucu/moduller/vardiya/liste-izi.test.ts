@@ -38,12 +38,13 @@ describe('5047: fazla mesai ve planlı duruş listesinde açan ve düzenleyen (g
     assert.deepEqual(await izi(), ['Deneme Açan', 'Deneme Düzenleyen']);
   });
 
-  test('planlı duruş: açan defterden; defterden önce açılmış ve düzenlenmiş kayıtta açan boş kalır, uydurulmaz', async () => {
+  test('planlı duruş: açan defterden; defterden önce açılmış ve düzenlenmiş kayıtta açan boş kalır; düzenlenmemişse yazan açandır', async () => {
     const ekle = (ad: string) => kisiyle(acan, async (db) => (await db.tek<{ id: number }>(
       `INSERT INTO vardiya_planli_durus (baslik, kapsam, is_merkezi_id, baslangic, bitis, yazan_id)
        VALUES ($3, 'is-merkezi', $1, '2026-11-06T08:00:00Z', '2026-11-06T10:00:00Z', $2) RETURNING id`, [merkez, acan, ad]))!.id);
     const yeni = await ekle('Deneme bakım');
     const eski = await ekle('Deneme eski');
+    const eskiAcik = await ekle('Deneme eski, düzenlenmemiş');
     const izi = async (id: number) => {
       const liste = await ortam!.vt.tx((db) => planliDurusListesi(db, planliDurusListeSorgusu.parse({})));
       return adlar(liste.satirlar.find((d) => d.id === id)!.iz);
@@ -53,8 +54,9 @@ describe('5047: fazla mesai ve planlı duruş listesinde açan ve düzenleyen (g
       await kisiyle(duzenleyen, (db) => db.sorgu('UPDATE vardiya_planli_durus SET aktif = false, yazan_id = $2, yazildi = now(), surum = surum + 1 WHERE id = $1', [id, duzenleyen]));
     }
     await ortam!.sahip.sorgu('ALTER TABLE denetim_degisiklik DISABLE TRIGGER USER');
-    await ortam!.sahip.sorgu("DELETE FROM denetim_degisiklik WHERE tablo = 'vardiya_planli_durus' AND anahtar = jsonb_build_object('id', $1::int)", [eski]);
+    await ortam!.sahip.sorgu("DELETE FROM denetim_degisiklik WHERE tablo = 'vardiya_planli_durus' AND anahtar IN (jsonb_build_object('id', $1::int), jsonb_build_object('id', $2::int))", [eski, eskiAcik]);
     assert.deepEqual(await izi(yeni), ['Deneme Açan', 'Deneme Düzenleyen']);
     assert.deepEqual(await izi(eski), [null, 'Deneme Düzenleyen']);
+    assert.deepEqual(await izi(eskiAcik), ['Deneme Açan', null]);
   });
 });
