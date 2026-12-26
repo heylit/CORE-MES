@@ -2,6 +2,7 @@
 
 import { PLAN_ONAY_KOMUTLARI } from '#paylasilan/sozlesme/plan.ts';
 import type { PlanOnayKomutu, SenaryoDurumu, SenaryoYapabilir } from '#paylasilan/sozlesme/plan.ts';
+import { emrinBitisi } from './fason-donusu-kurallar.ts';
 
 // 280 a: planı, karşılaştırmayı, canlı yerleşimi ve senaryoları planı gören ya da yazan okur (uçlar ve Ortak Dosyalar plan listesi).
 export const PLAN_OKUMA_ISLEMLERI = ['plan.oku', 'plan.yaz'] as const;
@@ -631,13 +632,14 @@ export function arkaArkaya(sureler: readonly number[], baslangic: number, takvim
   return l;
 }
 
+// 5217: emrin bitişi sondaki fasonun dönüşünü de sayar (emrinBitisi); iç işi kalmamış emir isSayisi 0 ve dönüşüyle gelir.
 // Göstergeler (ilk sistem, P1 ile birlikte): emir düzeyinde zamanında oran ve geciken (yerleşmemiş işi olan emir engellidir ve
 // zamanında sayılmaz, PL-05), ortalama atölyede kalma (ilk işin başlangıcından son işin bitişine, gün), darboğaz (PL-11: en dolu
 // istasyon), en dolu kaynak. Personelin sınırladığı gün istasyon plan ayarı (operatör ihtiyacı) gelince hesaplanır; o zamana dek null.
 // Doluluk çalışma dakikasıdır (PL-04): işin vardiya dışında kalan süresi (gece, hafta sonu) yük, kaynağın vardiya dışı kapasite sayılmaz.
 // Çalışma kapasitesi olmayan kaynak ve istasyon sıralamaya girmez.
 export interface GostergeIsi extends Aralik { isEmriId: number; uretimEmriId: number; anahtar: string; ad: string; istasyon: { id: number; ad: string } | null }
-export function gostergeler(y: readonly GostergeIsi[], emirler: readonly { id: number; teslimDk: number | null; isSayisi: number }[], ufukDk: number,
+export function gostergeler(y: readonly GostergeIsi[], emirler: readonly { id: number; teslimDk: number | null; isSayisi: number; donusDk?: number | null }[], ufukDk: number,
   kaynakSayisi: (istasyonId: number) => number = () => 1,
   kapasite: { takvim?: (anahtar: string) => Takvim; istasyon?: (istasyonId: number) => number } = {},
   maliyet: (emirler: readonly { id: number; teslimDk: number | null; bit: number | null }[]) => { tl: number; bilinmeyen: number } | null = () => null,
@@ -658,8 +660,7 @@ export function gostergeler(y: readonly GostergeIsi[], emirler: readonly { id: n
   const dar = oranli([...istasyon].map(([id, v]) => ({ id, ...v, kap: kapasite.istasyon?.(id) ?? ufukDk * Math.max(1, kaynakSayisi(id)) })))[0];
   const emirSonu = emirler.map((e) => {
     const l = y.filter((x) => x.uretimEmriId === e.id);
-    const tam = new Set(l.map((x) => x.isEmriId)).size === e.isSayisi && e.isSayisi > 0;
-    return { ...e, tam, bas: l.length ? Math.min(...l.map((x) => x.baslangic)) : null, bit: tam ? Math.max(...l.map((x) => x.bitis)) : null };
+    return { ...e, bas: l.length ? Math.min(...l.map((x) => x.baslangic)) : null, bit: emrinBitisi(e, l) };
   });
   const teslimli = emirSonu.filter((e) => e.teslimDk !== null);
   const zamaninda = teslimli.filter((e) => e.bit !== null && e.bit <= (e.teslimDk ?? 0));
@@ -687,14 +688,13 @@ const tlGostergesi = (m: { tl: number; bilinmeyen: number } | null) =>
 export const ONCELIK_AGIRLIGI: Readonly<Record<number, number>> = { 1: 4, 2: 2, 3: 1 };
 export function ayarVeGecikme(
   y: readonly (Aralik & { isEmriId: number; uretimEmriId: number; ayarDk: number | null })[],
-  emirler: readonly { id: number; teslimDk: number | null; isSayisi: number; oncelik: number | null; pay: number }[],
+  emirler: readonly { id: number; teslimDk: number | null; isSayisi: number; donusDk?: number | null; oncelik: number | null; pay: number }[],
 ): { ayarSaat: number; agirlikliGecikmeSaat: number } {
   const ayarDk = y.reduce((t, x) => t + (x.ayarDk ?? 0), 0);
   let gecikme = 0;
   for (const e of emirler) {
-    const l = y.filter((x) => x.uretimEmriId === e.id);
-    if (e.teslimDk === null || e.isSayisi === 0 || new Set(l.map((x) => x.isEmriId)).size !== e.isSayisi) continue;
-    const bit = Math.max(...l.map((x) => x.bitis));
+    const bit = emrinBitisi(e, y.filter((x) => x.uretimEmriId === e.id));
+    if (e.teslimDk === null || bit === null) continue;
     gecikme += (Math.max(0, bit - e.teslimDk) / 60) * (ONCELIK_AGIRLIGI[e.oncelik ?? 0] ?? 1) * e.pay;
   }
   const bir = (x: number) => Math.round(x * 10) / 10;

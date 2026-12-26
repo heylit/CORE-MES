@@ -34,11 +34,11 @@ import { siparisKilitliAyrinti, siparisSatiriOzetleri, taslakSiparisAc } from '.
 import { dusukStokSayisi } from '../stok/disari.ts';
 import {
   adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, dagitilmamisTakvimler, emirlerinDugumleri, emirlerinIsEmriIdleri, emirOnceligiYaz, isEmriKaynagiYaz, smartesYonetilenEmirler, isEmriVarliklari, makineYetkinlikIhlali,
-  planlanacakIsEmirleri, rotadanAdimAdetleri,
+  emirSonlari, emirSonuDonusu, planlanacakIsEmirleri, rotadanAdimAdetleri,
 } from '../uretim-emirleri/disari.ts';
 import { basladigiGunTakvimleri, calismaTakvimleri, gunlerinVardiyaTanimlari, gunYaz, isMerkeziKisiPaylari, planDuzenleri, takvimAnahtari, takvimGunleri, type TakvimKaynagi } from '../vardiya/disari.ts';
 import type { BasladigiGun } from '../vardiya/disari.ts';
-import type { AdimDugumu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
+import type { AdimDugumu, EmirSonu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
 import {
   DORT_SAAT_GEREKCE_EN_COK, enUzunZincir, isiksizTezgahlar, kapaliKisitlar, kapaliSaatte, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, sirayaAykiri, gostergeler, isSuresi, numuneliAdet, planNumunesi, parcaSuresi, calismaBitisi, gercegeGoreTahmin,
   adetPayi, araliklaraEkle, ayarVeGecikme, bolmeAdetleri, EK_MESAI_HAFTA_SAAT, ekMesaiButcesi, vardiyaSaati, kapasiteBollugu, kapasiteKesri, kaynakAnahtari, kesisimDk, motorUyarilari, onayGecisiReddi, onayGecisleri, personelYuku, planMaliyeti, sabitYeri, sinirliGunSayisi, terminDakikasi, uyarilar, uzayanBosluk, verimliSure, kisiBaskaIstasyonda, yetkinlikUyarisi, yukYuzdesi,
@@ -54,6 +54,7 @@ import { hedefMotorAyari, taslagiGuncelSurumeBagla, taslakKuraliYaz } from './mo
 import * as s from './sorgular.ts';
 import { onayDefterSatiri } from './degisiklik-defteri-kurallar.ts';
 import { degisimler, emirBitisleri } from './olcum-kurallar.ts';
+import { emirDonusu, emrinBitisi, kayitGerekir, plandakiDisIsler, sondakiDonus, type DonusKaydi } from './fason-donusu-kurallar.ts';
 import type { BolmeParcasi, DegisiklikSatiri, Hedef, ParcaSatiri, YerlesimSatiri } from './sorgular.ts';
 import type { PlanBenzetimi } from './plan-girdisi.ts';
 
@@ -99,6 +100,8 @@ interface Baglam {
   izinli: number[];
   kapaliGunler: number[];
   // 196 a: emrin sipariş satırının gecikme bedeli verisi (tutar, para birimi, ceza oranı); satırsız emir yok.
+  // 5217: sonunda dış iş olan emirler ve taslağın (canlının) kayıtlı dönüşleri; iç işi kalmamış emir isler'de yoktur, burada vardır.
+  disSon: { sonlar: EmirSonu[]; kayitlar: Map<number, DonusKaydi>; fasonGun: number };
   siparisSatirlari: Map<number, BedelSatiri & { siparisId: number; cezaTavaniOrani: string | null; miktar: string; termin: string | null }>;
   // 180: planın TL toplamını yalnız fiyatı görebilen görür.
   fiyatGorur: boolean;
@@ -530,6 +533,43 @@ export function planlanacakIsler(db: Db, secenek: { taslakDahil?: boolean; fason
   const oku = () => planlanacakIsEmirleri(db, { taslakDahil, ...(secenek.fasonGun === undefined ? {} : { fasonGun: secenek.fasonGun }), ...(secenek.fasonTahmini ? { fasonTahmini: (q: Parameters<typeof fasonSuresiTahminleri>[1]) => fasonSuresiTahminleri(db, q), fasonSiparisTermini: async (idler: readonly number[]) => new Map([...await fasonSiparisTarihleri(db, idler)].map(([id, x]) => [id, x.tarih])) } : {}) });
   return istekBellegi(db, `isler|${String(taslakDahil)}|${String(secenek.fasonTahmini === true)}|${String(secenek.fasonGun ?? '')}`, oku);
 }
+// 5217: açık emirlerin sonundaki dış işler, planlanacak işlerle aynı tahmin ve sipariş günüyle.
+export const emirSonlariOku = (db: Db, taslakDahil: boolean): Promise<EmirSonu[]> => emirSonlari(db, {
+  taslakDahil, fasonTahmini: (q) => fasonSuresiTahminleri(db, q),
+  fasonSiparisTermini: async (idler) => new Map([...await fasonSiparisTarihleri(db, idler)].map(([id, x]) => [id, x.tarih])),
+});
+export const donusKayitlari = async (db: Db, hedef: Hedef): Promise<Map<number, DonusKaydi>> =>
+  new Map((await s.fasonDonusleri(db, hedef)).map((x) => [x.isEmriId, { ...x, cikis: x.cikis.getTime(), donus: x.donus.getTime() }]));
+// Emir kimliği -> dönüş (ms); null: bilinmiyor. bitisi: işin plandaki bitişi (ms), yeri yoksa null.
+export const emirDonusleri = (g: { sonlar: readonly EmirSonu[]; kayitlar: ReadonlyMap<number, DonusKaydi>; fasonGun: number }, bitisi: (isEmriId: number) => number | null, simdi: number) =>
+  emirDonusu(g.sonlar.map((x) => ({
+    uretimEmriId: x.uretimEmriId, donus: sondakiDonus(x, g.kayitlar.get(x.isEmriId), bitisi, simdi, () => emirSonuDonusu(x, bitisi, simdi, g.fasonGun)?.an ?? null),
+  })));
+
+// Çalışma planının dönüşleri taslağa yazılır; taslağın yerleşimleri yazıldıktan sonra çağrılır. Dönüş: emir no -> Kokpit'in ve bu taslağın
+// canlıda sayacağı dönüş.
+export async function plandanDonusYaz(
+  db: Db, senaryoId: number, plan: Parameters<typeof plandakiDisIsler>[0], ani: (saat: number) => number, simdi: number,
+): Promise<Map<string, { kokpit: number; canli: number | null }>> {
+  const sonlar = await emirSonlariOku(db, true);
+  const sonuc = new Map<string, { kokpit: number; canli: number | null }>();
+  const isler = plandakiDisIsler(plan), { fasonGun } = (await hedefMotorAyari(db, senaryoId)).degerler;
+  const bitis = new Map((await s.yerlesimler(db, senaryoId)).map((y) => [y.isEmriId, y.bitis.getTime()]));
+  const bitisi = (id: number) => bitis.get(id) ?? null;
+  const plandaki = sonlar.flatMap((x) => {
+    const son = isler.get(`${x.emirNo}|${String(x.opNo)}`);
+    if (son === undefined) return [];
+    const cikis = Math.min(...x.zincirIdleri.flatMap((id) => { const o = isler.get(`${x.emirNo}|${String(x.adimlar.find((a) => a.id === id)!.opNo)}`); return o === undefined ? [] : [o.S]; }));
+    return [{ x, cikis: ani(cikis), donus: ani(son.C) }];
+  });
+  await s.fasonDonusleriYaz(db, senaryoId, sonlar.filter((x) => !isler.has(`${x.emirNo}|${String(x.opNo)}`)).map((x) => x.isEmriId), plandaki.filter((p) => kayitGerekir(p.donus, emirSonuDonusu(p.x, bitisi, simdi, fasonGun)))
+    .map((p) => ({ isEmriId: p.x.isEmriId, onculler: p.x.oncullerIdleri, izi: p.x.izi, cikis: new Date(p.cikis), donus: new Date(Math.max(p.cikis, p.donus)) })));
+  if (sonlar.length === 0) return sonuc;
+  const canli = emirDonusleri({ sonlar, kayitlar: await donusKayitlari(db, senaryoId), fasonGun }, bitisi, simdi);
+  for (const { x, donus } of plandaki) sonuc.set(x.emirNo, { kokpit: Math.max(donus, sonuc.get(x.emirNo)?.kokpit ?? -Infinity), canli: canli.get(x.uretimEmriId) ?? null });
+  return sonuc;
+}
+
 // Bellek açık değilse (yazma transaction'ı ya da okumaBellegiyle dışı) her çağrı yeniden okur. Anahtar okumayı ve okuyanı ayırmalıdır.
 export function istekBellegi<T>(db: Db, anahtar: string, oku: () => Promise<T>): Promise<T> {
   const bellek = okumaBellekleri.get(db);
@@ -573,8 +613,10 @@ async function baglamKur(db: Db, kullanici: Kullanici | null, hedef: Hedef, orta
   // Termini girilmemiş fason adım: satın almanın geçmiş teslim tahmini, yoksa motor ayarının fason süresi (CA-2, 3355 a).
   const { fasonGun } = (await hedefMotorAyari(db, hedef)).degerler;
   const acik = await bir(`acik:${t}:${String(fasonGun)}`, () => planlanacakIsler(db, { taslakDahil: ayar.taslakEmirler, fasonTahmini: true, fasonGun }));
-  const eksikRevizyon = await bir(`eksik:${t}`, () => girdisiEksikRevizyonlar(db, acik.map((i) => i.kaynakRotaRevizyonId)));
-  const siparisSatirlari = await bir(`siparis:${t}`, () => siparisSatiriOzetleri(db, acik.flatMap((i) => (i.siparisSatiriId == null ? [] : [i.siparisSatiriId]))));
+  const tumSonlar = await bir(`emir-sonlari:${t}`, () => emirSonlariOku(db, ayar.taslakEmirler));
+  const eksikRevizyon = await bir(`eksik:${t}`, () => girdisiEksikRevizyonlar(db, [...acik, ...tumSonlar].map((i) => i.kaynakRotaRevizyonId)));
+  const sonlar = tumSonlar.filter((x) => !eksikRevizyon.get(x.kaynakRotaRevizyonId)).map((x) => ({ ...x }));
+  const siparisSatirlari = await bir(`siparis:${t}`, () => siparisSatiriOzetleri(db, [...acik, ...sonlar].flatMap((i) => (i.siparisSatiriId == null ? [] : [i.siparisSatiriId]))));
   // Kaynaklar ve ürün adları işlerden önce tek turda okunur: iş başına okuma olmasın.
   const istasyonMakineleri: IstasyonMakineleri = ortak?.istasyonMakineleri ?? new Map();
   const okunanKaynaklar = await bir('kaynaklar', () => kaynaklariOku(db, istasyonMakineleri));
@@ -592,7 +634,8 @@ async function baglamKur(db: Db, kullanici: Kullanici | null, hedef: Hedef, orta
     else isler.set(i.id, await isKur(db, adimDurumuyla(i), rotalar, urunler, istasyonMakineleri, dugumler, kapali, oranlar.get(i.id)));
   }
   const b: Baglam = {
-    simdi, okumaDk: ((ortak?.okumaAni ?? simdi) - simdi) / DK, gun0, hedef, ayar, isler, rotaEksik, eskiRota: new Map(), motorNo: new Map(), kaynaklar, defter, kapaliGunler: [], siparisSatirlari, bedelAyari: await s.bedelAyariOku(db, hedef),
+    simdi, okumaDk: ((ortak?.okumaAni ?? simdi) - simdi) / DK, gun0, hedef, ayar, isler, rotaEksik, eskiRota: new Map(), motorNo: new Map(), kaynaklar, defter, kapaliGunler: [], siparisSatirlari,
+    disSon: { sonlar, kayitlar: sonlar.length === 0 ? new Map() : await donusKayitlari(db, hedef), fasonGun }, bedelAyari: await s.bedelAyariOku(db, hedef),
     finansmanOraniGun: await bir('finansman', () => planFinansmanOrani(db, tesisGunu(simdi))), kurlar: await bir('kurlar', () => planKurlari(db, tesisGunu(simdi))),
     yetkinlik: await bir('yetkinlik', () => yetkinlikOku(db)),
     kisiIstasyonu: await bir('kisi-istasyonu', async () => new Map((await istasyonKisileri(db)).map((x) => [x.kisiId, x.istasyonId]))), yersiz: await s.yersizBolmeler(db, hedef), istasyonMakineleri,
@@ -600,12 +643,12 @@ async function baglamKur(db: Db, kullanici: Kullanici | null, hedef: Hedef, orta
     izinli: kullanici ? await bir('izinli', () => kisininIzinliIsMerkezleri(db, kullanici.id)) : [],
     fiyatGorur: kullanici !== null && islemVarMi(kullanici, 'siparisler.fiyat-oku'), katkilar: new Map(), gercek: gerceklesenler(simdi, acik, oranlar), fiili: fiiliKaynaklar(acik),
     bekleyenEmirler: await bekleyenEmirler(db, [...new Set([...isler.values()].map((i) => i.uretimEmriId))]), kapali,
-    gelirAdetleri: await bir(`gelir-adetleri:${t}`, () => gelirAdetleriOku(db, acik.flatMap((i) => (i.siparisSatiriId == null ? [] : [i.siparisSatiriId])))),
+    gelirAdetleri: await bir(`gelir-adetleri:${t}`, () => gelirAdetleriOku(db, [...acik, ...sonlar].flatMap((i) => (i.siparisSatiriId == null ? [] : [i.siparisSatiriId])))),
     takvimIsaretleri: await bir(`takvim-isareti:${t}`, () => dagitilmamisTakvimler(db, [...new Set(acik.map((i) => i.uretimEmriId))])),
   };
   if (tahminiMaliyet && malzemeMaliyeti) {
     const emirler = new Map<number, BedelSatiri & { kur: number | null }>();
-    for (const i of isler.values()) { const satir = emirSatiri(b, i); if (satir && !emirler.has(i.uretimEmriId)) emirler.set(i.uretimEmriId, satir); }
+    for (const i of [...isler.values(), ...sonlar]) { const satir = emirSatiri(b, i); if (satir && !emirler.has(i.uretimEmriId)) emirler.set(i.uretimEmriId, satir); }
     // 1379 a: katkı emrin bütün iş emrinin maliyetiyle hesaplanır (bitmiş ve fason dahil); yalnız plandaki kalan iş düşülürse yarı bitmiş
     // emir tam tutarına karşı kalan maliyetle kârlı görünür.
     // Defterden önceki işlerden kurulur: aynı ayarla her bağlamda aynıdır.
@@ -618,7 +661,7 @@ async function baglamKur(db: Db, kullanici: Kullanici | null, hedef: Hedef, orta
   for (const d of defter.filter((x) => BENZETIM.has(x.tur))) {
     const v = (d.veri ?? {}) as Record<string, unknown>;
     if (d.tur === 'oncelik' || d.tur === 'teslim') {
-      for (const i of isler.values()) {
+      for (const i of [...isler.values(), ...sonlar]) {
         if (i.uretimEmriId !== v.emirId) continue;
         if (d.tur === 'oncelik') i.oncelik = Number(v.oncelik);
         else i.teslim = String(v.teslim);
@@ -1369,9 +1412,22 @@ function planinMaliyeti(b: Baglam, emirler: readonly { id: number; teslimDk: num
   return b.fiyatGorur ? tlToplami(b, emirler) : null;
 }
 
+// Emrin bilgisi ilk işinden, iç işi kalmamışsa sondaki dış işinden (5217).
+type EmirBilgisi = Pick<Is, 'uretimEmriId' | 'siparisSatiriId' | 'adet' | 'oncelik' | 'teslim'>;
+function emirBilgileri(b: Baglam, isler: Iterable<Is>): Map<number, EmirBilgisi> {
+  const m = new Map<number, EmirBilgisi>();
+  for (const i of [...isler, ...b.disSon.sonlar]) if (!m.has(i.uretimEmriId)) m.set(i.uretimEmriId, i);
+  return m;
+}
+// Sonunda dış iş olan emirlerin dönüşü, simdi'ye göre dakika.
+function donuslerDk(b: Baglam, yerler: readonly Yer[]): Map<number, number | null> {
+  const bitis = new Map<number, number>();
+  for (const y of yerler) bitis.set(y.isEmriId, Math.max(bitis.get(y.isEmriId) ?? -Infinity, b.simdi + y.bitis * DK));
+  return new Map([...emirDonusleri(b.disSon, (id) => bitis.get(id) ?? null, b.simdi)].map(([id, an]) => [id, an === null ? null : (an - b.simdi) / DK]));
+}
+
 function tlToplami(b: Baglam, emirler: readonly { id: number; teslimDk: number | null; bit: number | null }[]): { tl: number; bilinmeyen: number } {
-  const ilkIs = new Map<number, Is>();
-  for (const i of b.isler.values()) if (!ilkIs.has(i.uretimEmriId)) ilkIs.set(i.uretimEmriId, i);
+  const ilkIs = emirBilgileri(b, b.isler.values());
   return planMaliyeti(emirler.map((e) => {
     const i = ilkIs.get(e.id);
     const satir = i ? emirSatiri(b, i) : null;
@@ -1386,13 +1442,15 @@ function tlToplami(b: Baglam, emirler: readonly { id: number; teslimDk: number |
 }
 
 function gosterge(b: Baglam, yerler: readonly Yer[]) {
-  const emirler = new Map<number, { id: number; teslimDk: number | null; isSayisi: number }>();
+  const emirler = new Map<number, { id: number; teslimDk: number | null; isSayisi: number; donusDk?: number | null }>();
   for (const i of b.isler.values()) {
     if (!planlanacak(i)) continue;
     const e = emirler.get(i.uretimEmriId) ?? { id: i.uretimEmriId, teslimDk: teslimDk(b, i.teslim), isSayisi: 0 };
     e.isSayisi += 1;
     emirler.set(i.uretimEmriId, e);
   }
+  const ilkIs = emirBilgileri(b, [...b.isler.values()].filter(planlanacak));
+  for (const [id, donusDk] of donuslerDk(b, yerler)) emirler.set(id, { ...(emirler.get(id) ?? { id, teslimDk: teslimDk(b, ilkIs.get(id)!.teslim), isSayisi: 0 }), donusDk });
   // Doluluğun paydası istasyonun aktif kaynaklarının ufuktaki çalışma dakikasıdır (PL-04).
   const t = anahtarTakvimi(b);
   const kaynakSayisi = new Map<number, number>();
@@ -1408,8 +1466,6 @@ function gosterge(b: Baglam, yerler: readonly Yer[]) {
   }), [...emirler.values()], UFUK_DK, (id) => kaynakSayisi.get(id) ?? 1, { takvim: (a) => t(a), istasyon: (id) => istasyonKapasitesi.get(id) ?? 0 }, (l) => planinMaliyeti(b, l));
   const personel = personelVerisi(b, yerler);
   // 507 1 a: ayar saati ve öncelik ağırlıklı gecikme, ağırlığın adet payı fiyat göstergesindekiyle aynı satırdan (adetPayi).
-  const ilkIs = new Map<number, Is>();
-  for (const i of b.isler.values()) if (planlanacak(i) && !ilkIs.has(i.uretimEmriId)) ilkIs.set(i.uretimEmriId, i);
   const ek = ayarVeGecikme(isgal(yerler.filter((y) => b.isler.has(y.isEmriId))).map((y) => {
     const i = b.isler.get(y.isEmriId)!;
     return { ...y, uretimEmriId: i.uretimEmriId, ayarDk: i.durum === 'planli' || kurulumBekliyor(i) ? i.ayarDk : 0 };
@@ -1440,6 +1496,7 @@ async function taslakOzeti(db: Db, b: Baglam, k: Kullanici | null) {
 
 /* ---------------- okuma ---------------- */
 
+const DONUS_GEC = 'Fasondan dönüş teslim tarihinden sonra.';
 function cevapKur(b: Baglam, satirlar: readonly YerlesimSatiri[]) {
   const ilgili = satirlar.filter((y) => b.isler.has(y.isEmriId));
   const yerler = ilgili.map((y) => yerOf(b, y));
@@ -1460,11 +1517,12 @@ function cevapKur(b: Baglam, satirlar: readonly YerlesimSatiri[]) {
   // Emir satırları (zaman çizelgesi): ilk işin başlangıcı, son işin bitişi, teslime kalan tampon; yerleşmemiş işi olan emir engellidir.
   const emirler = new Map<number, Is[]>();
   for (const i of b.isler.values()) if (planlanacak(i)) emirler.set(i.uretimEmriId, [...(emirler.get(i.uretimEmriId) ?? []), i]);
+  const donusler = donuslerDk(b, yerler);
   const emirSatirlari = [...emirler].map(([id, l]) => {
     const y = yerler.filter((x) => l.some((i) => i.id === x.isEmriId));
     const ilk = l[0]!;
     const engelli = y.length < l.length;
-    const bit = !engelli && y.length ? Math.max(...y.map((x) => x.bitis)) : null;
+    const bit = emrinBitisi({ isSayisi: l.length, donusDk: donusler.get(id) }, y);
     const t = teslimDk(b, ilk.teslim);
     return {
       uretimEmriId: id, emirNo: ilk.emirNo, urunKodu: ilk.urunKodu, urunAdi: ilk.urunAdi, adet: ilk.adet, teslim: ilk.teslim, oncelik: ilk.oncelik,
@@ -1473,6 +1531,13 @@ function cevapKur(b: Baglam, satirlar: readonly YerlesimSatiri[]) {
       tamponGun: t === null || bit === null ? null : Math.round(((t - bit) / GUN_DK) * 10) / 10, engelli, isSayisi: l.length, yerlesen: y.length,
     };
   }).sort((x, y) => (x.baslangic ?? '9').localeCompare(y.baslangic ?? '9'));
+  // 5217: iç işi terminde biten, dönüşü terminden sonra olan emrin uyarısı en son biten işindedir.
+  for (const [id, donus] of donusler) {
+    const l = emirler.get(id) ?? [], t = teslimDk(b, l[0]?.teslim ?? null), y = yerler.filter((x) => l.some((i) => i.id === x.isEmriId));
+    if (t === null || donus === null || donus <= t || y.length < l.length) continue;
+    const son = y.reduce((x, z) => (z.bitis > x.bitis ? z : x));
+    if (son.bitis <= t) yerlesimler.find((x) => x.isEmriId === son.isEmriId)?.uyarilar.push(DONUS_GEC);
+  }
   // Matris: istasyon x gün dolu dakika ve kapasite (aktif kaynakların o günkü vardiya dakikası; takvimi olmayan makine ya da kişi sunucu
   // motoru kayıtlıyken 0, motorsuz kurulumda tam gün).
   const istasyonlar = new Map<number, { istasyonId: number; kod: string; ad: string; kaynaklar: Kaynak[] }>();
@@ -2241,6 +2306,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
       }
       const sabitMi = (y: YerlesimSatiri | undefined) => y !== undefined && (y.kilitli || y.dondurulmus);
       const tasinacak = new Set(kuyruklar.flatMap(({ isler }) => isler.filter((i) => i.is.durum === 'planli' && !sabitMi(i.mevcut)).map((i) => i.is.id)));
+      if (tasinacak.size > 0) await s.fasonDonusuEskit(db, id, [...tasinacak]);
       const idler: number[] = [];
       // Rota sırası (motorla aynı, PL-02): adım emirdeki önceki iç adıma göre başlar; bekleyen bitişini, akışlı devrini bekler, bağımsız beklemez.
       // CA-2 (kullanıcı kararı): fason dönüşünü bekleyen adım önceki iç adımın bitişinden en az fason süresi kadar sonra başlar; firmanın çıkışını motor bekler.
@@ -3864,6 +3930,7 @@ export async function canliyaAl(db: Db, k: Kullanici, id: number, g: { surum: nu
   }
   const kapaliSaatKaydi = kapaliSaat.length > 0 ? `Kapalı saatte yayınlanan iş (${String(kapaliSaat.length)}): ${kapaliSaatOzeti(kapaliSaat, 3)}`.slice(0, 240) : null;
   await s.canliyaYaz(db, id, idler, k.id);
+  await s.fasonDonusleriniCanliyaYaz(db, id);
   // 4531 D3: SmartES'in yönettiği emir salt okunurdur (kaynağı ve önceliği SmartES'te); plan yerini tutar, emre yazmaz.
   const oncelikler = defter.filter((x) => x.tur === 'oncelik').map((d) => d.veri as unknown as { emirId: number; oncelik: number });
   const smartesten = await smartesYonetilenEmirler(db, [
@@ -3923,11 +3990,13 @@ async function olcumYaz(db: Db, b: Baglam, senaryoId: number, kisiId: number, es
   const ilkIs = new Map<number, Is>();
   for (const i of isler) if (!ilkIs.has(i.uretimEmriId)) ilkIs.set(i.uretimEmriId, i);
   const gelirsiz = [...ilkIs.values()].filter((i) => (i.siparisSatiriId == null ? null : b.siparisSatirlari.get(i.siparisSatiriId)?.tutar ?? null) === null).length;
+  const teslimler = emirBilgileri(b, isler);
+  const donusler = new Map([...donuslerDk(b, yeniCanli.map((y) => yerOf(b, y)))].map(([id, bitis]) => [id, { bitis, termin: teslimler.get(id)!.teslim }]));
   await s.olcumYaz(db, {
     senaryoId, yazanKisiId: kisiId, toplamIs: isler.length, yerlesmeyenIs: isler.filter((i) => !yerli.has(i.id)).length, gecikenEmir: g.geciken,
     zamanindaYuzde: g.zamanindaYuzde, agirlikliGecikmeSaat: g.agirlikliGecikmeSaat, degisenIs: d.degisen, yakinDegisenIs: d.yakinDegisen, yeniIs: d.yeni,
     vardiyasizIs, gelirsizEmir: gelirsiz,
-  }, emirBitisleri(isler.map((i) => ({ id: i.id, uretimEmriId: i.uretimEmriId, teslim: i.teslim })), yeni).map((e) => ({
+  }, emirBitisleri(isler.map((i) => ({ id: i.id, uretimEmriId: i.uretimEmriId, teslim: i.teslim })), yeni, donusler).map((e) => ({
     uretimEmriId: e.uretimEmriId, tahminiBitis: e.bitis === null ? null : new Date(b.simdi + e.bitis * DK), termin: e.termin === null ? null : e.termin.slice(0, 10),
   })));
 }
@@ -4105,19 +4174,28 @@ export async function vazgec(db: Db, k: Kullanici, id: number, surum: number) {
 
 // Canlı planda geciken emir sayısı, planın geciken göstergesiyle aynı: gösterge geciken için yalnız planlanacak işlere, emrin teslimine ve
 // yerleşimin zamanına bakar. Kaynak, vardiya ve rota okunmaz (menü sayacı plan sayfasında sık yenilenir).
-async function canliGecikenSayisi(db: Db): Promise<number> {
+export async function canliGecikenSayisi(db: Db): Promise<number> {
   const b = { simdi: Date.now() };
   const ayar = await s.ayarOku(db, null);
   const acik = await planlanacakIsler(db, { taslakDahil: ayar.taslakEmirler });
-  const eksikRevizyon = await girdisiEksikRevizyonlar(db, acik.map((i) => i.kaynakRotaRevizyonId));
+  const tumSonlar = await emirSonlariOku(db, ayar.taslakEmirler);
+  const eksikRevizyon = await girdisiEksikRevizyonlar(db, [...acik, ...tumSonlar].map((i) => i.kaynakRotaRevizyonId));
+  const sonlar = tumSonlar.filter((x) => !eksikRevizyon.get(x.kaynakRotaRevizyonId));
   const isler = new Map(acik.filter((i) => !eksikRevizyon.get(i.kaynakRotaRevizyonId)).map((i) => [i.id, i]));
-  const emirler = new Map<number, { id: number; teslimDk: number | null; isSayisi: number }>();
+  const emirler = new Map<number, { id: number; teslimDk: number | null; isSayisi: number; donusDk?: number | null }>();
   for (const i of isler.values()) {
     const e = emirler.get(i.uretimEmriId) ?? { id: i.uretimEmriId, teslimDk: teslimDk(b, i.teslim), isSayisi: 0 };
     e.isSayisi += 1;
     emirler.set(i.uretimEmriId, e);
   }
   const yerler = (await s.yerlesimler(db, null)).filter((y) => isler.has(y.isEmriId)).map((y) => yerOf(b, y));
+  if (sonlar.length > 0) {
+    const bitis = new Map(yerler.map((y) => [y.isEmriId, b.simdi + y.bitis * DK]));
+    const disSon = { sonlar, kayitlar: await donusKayitlari(db, null), fasonGun: (await hedefMotorAyari(db, null)).degerler.fasonGun };
+    for (const [id, an] of emirDonusleri(disSon, (x) => bitis.get(x) ?? null, b.simdi)) {
+      emirler.set(id, { ...(emirler.get(id) ?? { id, teslimDk: teslimDk(b, sonlar.find((x) => x.uretimEmriId === id)!.teslim), isSayisi: 0 }), donusDk: an === null ? null : (an - b.simdi) / DK });
+    }
+  }
   return gostergeler(isgal(yerler).map((y) => ({ ...y, uretimEmriId: isler.get(y.isEmriId)!.uretimEmriId, anahtar: kaynakAnahtari(y.kaynak), ad: '', istasyon: null })),
     [...emirler.values()], UFUK_DK).geciken;
 }

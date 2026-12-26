@@ -24,9 +24,10 @@ export function degisimler(eski: readonly OlcumYeri[], yeni: readonly OlcumYeri[
   return { degisen, yakinDegisen, yeni: yeniIs };
 }
 
-// Emrin tahmini bitişi işlerinin en geç bitişidir; planlanacak işlerinden biri yerleşmemişse bilinmez (null).
+// Emrin tahmini bitişi işlerinin ve sondaki dış işin dönüşünün (donusler, emir kimliğiyle) en geçidir; planlanacak işlerinden biri yerleşmemişse bilinmez (null).
 export function emirBitisleri(
   isler: readonly { id: number; uretimEmriId: number; teslim: string | null }[], yeni: readonly OlcumYeri[],
+  donusler: ReadonlyMap<number, { bitis: number | null; termin: string | null }> = new Map(),
 ): { uretimEmriId: number; bitis: number | null; termin: string | null }[] {
   const bitis = new Map(yeni.map((y) => [y.isEmriId, y.bitis]));
   const emirler = new Map<number, { bitis: number | null; termin: string | null }>();
@@ -35,6 +36,10 @@ export function emirBitisleri(
     const b = bitis.get(i.id);
     e.bitis = b === undefined || e.bitis === null ? null : Math.max(e.bitis, b);
     emirler.set(i.uretimEmriId, e);
+  }
+  for (const [id, d] of donusler) {
+    const e = emirler.get(id);
+    emirler.set(id, { termin: d.termin, bitis: d.bitis === null || e?.bitis === null ? null : Math.max(e?.bitis ?? -Infinity, d.bitis) });
   }
   return [...emirler].map(([uretimEmriId, e]) => ({ uretimEmriId, bitis: e.bitis, termin: e.termin }));
 }
