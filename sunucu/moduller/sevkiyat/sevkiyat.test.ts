@@ -6,6 +6,7 @@ import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { HaritaKaynagi } from './servis.ts';
+import { noktaGovdesi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import { izgaraKaynagi, otoyolluIzgaraYolVerisi } from './test-agi.ts';
@@ -480,6 +481,35 @@ test('yerleşemeyen iş nedeniyle döner, bekleyende kalır; okuma cevabında bu
   assert.deepEqual((await tx((db) => servis.gunPlani(db, T, kaynak))).yerlesemeyen, []);
 });
 
+test('K23, K24: elle km ve süre birlikte yazılır, plan onu kullanır; onaylı planda değişmez, alan gönderilmezse korunur', async () => {
+  const T = '2099-04-06';
+  await havuzuBosalt();
+  const G = { ad: 'Elle Yollu Nokta', tur: 'diger' as const, enlem: 41.2, boylam: 29.2, adres: null, durakSuresiDakika: 10, firmaId: null, adresId: null };
+  for (const [km, dk] of [[450, null], [null, 300]] as const) {
+    await assert.rejects(tx((db) => servis.noktaEkle(db, { ...G, elleKilometre: km, elleDakika: dk })), hata('DOGRULAMA'));
+  }
+  for (const kotu of [{ elleKilometre: 0, elleDakika: 300 }, { elleKilometre: -5, elleDakika: 300 }, { elleKilometre: 450, elleDakika: 0 }, { elleKilometre: 450, elleDakika: 1.5 }]) {
+    assert.equal(noktaGovdesi.safeParse({ ...G, ...kotu }).success, false, JSON.stringify(kotu));
+  }
+  for (const [km, dk, tur] of [[0, 300, 'diger'], [450, null, 'diger'], [450, 300, 'fabrika']] as const) {
+    await assert.rejects(tx((db) => db.sorgu('INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam, durak_suresi_dakika, aktif, elle_kilometre, elle_dakika) VALUES ($1, $2, 41, 29, 10, false, $3, $4)', [`Kısıt ${tur} ${String(dk)}`, tur, km, dk])), /sevkiyat_noktasi_elle_yol/);
+  }
+  const n = await tx((db) => servis.noktaEkle(db, { ...G, elleKilometre: 200.5, elleDakika: 150 }));
+  assert.deepEqual([n.elleKilometre, n.elleDakika], [200.5, 150]);
+  const is = await tx((db) => servis.isEkle(db, { ...BOS_IS, tarih: T, tur: 'teslimat', birakisNoktasiId: n.id }));
+  const p = await tx((db) => soforluDagit(db, T, { amac: 'sure', kilitliAraclar: [], surum: null }, 'dagit', kaynak));
+  const r = p.rotalar.find((x) => x.ogeler.length > 0)!;
+  assert.deepEqual([r.ogeler, r.hesap!.kilometre, r.hesap!.surusDakika, r.hesap!.yaklasik], [[{ isId: is.id, alis: false }], 401, 300, false]);
+  await tx((db) => soforluOnayla(db, T, p.surum!, kaynak));
+  await assert.rejects(tx((db) => servis.noktaGuncelle(db, n.id, { ...G, elleKilometre: 10, elleDakika: 10, surum: n.surum })), hata('GECERSIZ'));
+  const serbest = await tx((db) => servis.noktaEkle(db, { ...G, ad: 'Elle Yollu İki', elleKilometre: 90, elleDakika: 70 }));
+  const adi = await tx((db) => servis.noktaGuncelle(db, serbest.id, { ...G, ad: 'Elle Yollu Üç', surum: serbest.surum }));
+  assert.deepEqual([adi.ad, adi.elleKilometre, adi.elleDakika], ['Elle Yollu Üç', 90, 70]);
+  await assert.rejects(tx((db) => servis.noktaGuncelle(db, serbest.id, { ...G, elleKilometre: null, surum: adi.surum })), hata('DOGRULAMA'));
+  const bos = await tx((db) => servis.noktaGuncelle(db, serbest.id, { ...G, ad: 'Elle Yollu Üç', elleKilometre: null, elleDakika: null, surum: adi.surum }));
+  assert.deepEqual([bos.elleKilometre, bos.elleDakika], [null, null]);
+});
+
 test('SEV-1, K23: paketteki yolların dışındaki noktanın işi yaklaşık km ile planlanır, saat aşımı yazar ama günün onayını durdurmaz', async () => {
   const T = '2026-10-23';
   await havuzuBosalt();
@@ -527,6 +557,10 @@ test('K23: önceki günün seferinden dönmemiş araç ertesi günün planında 
   assert.equal(await donusler(ERTESI), undefined, 'sonucu girilen sefer sayılmaz');
   await ortam.sahip.sorgu('UPDATE sevkiyat_plan_duragi SET sonuc = NULL, sonuc_zamani = NULL WHERE is_id = $1', [ilk.isler[0]]);
   assert.ok(donus > cikis && donus < 1440 * 2);
+  // Noktaya süre elle yazıldıysa dönüş tahminle değil onunla sayılır; araç hızına bölünmez.
+  const elle = async (km: number | null, dk: number | null) => { await ortam.sahip.sorgu('UPDATE sevkiyat_noktasi SET elle_kilometre = $2, elle_dakika = $3 WHERE id = $1', [uzak.id, km, dk]); return (await donusler(ERTESI))!.dakika; };
+  const temel = await elle(900, 1500);
+  assert.deepEqual([(await elle(900, 1560)) - temel, Math.round(temel - ayrilis), await elle(null, null)], [60, 60, donus]);
   assert.equal(await donusler('2026-10-29'), undefined);
   for (const id of ilk.isler) await tx((db) => yoldaSonuc(db, id, { durum: 'tamamlandi', tarih: T, not: null }, null));
   assert.deepEqual(await oku(), [[], []]);
