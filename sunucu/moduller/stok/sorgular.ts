@@ -53,7 +53,7 @@ export {
 } from './sorgular/toplama/sorgular.ts';
 export {
   istasyonKonumlari, istasyonKonumu, konumaSonGirisler, istasyonKonumuAc, teslimUclari, turdekiAktifKonumlar, istekStoklari, depodakiKararBekleyen, type TeslimHam, teslimAc, teslimBul, teslimKaynaktan, teslimNoyla, sonrakiTeslim, emrinTeslimZinciri,
-  adiGecenKonumlar, teslimDepoKonumlari, haritaKabulKonumu, ilkKabulKonumu, ilkKarantinaKonumu, suresiDolanTeslimler, teslimAraAlanlari, konumdakiPartiler,
+  adiGecenKonumlar, teslimDepoKonumlari, haritaKabulKonumu, ilkKabulKonumu, ilkKarantinaKonumu, suresiDolanTeslimler, kaynagindaKalanTeslimler, teslimAraAlanlari, konumdakiPartiler,
   konumdakiPartiMiktarlari, teslimVarMi, type IstasyondanCikanTeslim, type IstasyonEmirTeslimi, istasyonlaraYoldaki, type YoldakiGirdi, yoldakiGirdiler, istasyonlardanEmirTeslimleri, yoldakiGelenler, okutarakAlinanlar, itirazYaz, iadeBagla, gonderdiklerim, type SonIslemHam, sonIslemlerim, teslimKapat, teslimeNotYaz, yoldaAyrilan,
   konumdakiYoldaAyrilanlar, konumlardakiYoldaAyrilanlar, baskaSepetlerdekiler, rafKoduyla, hareketinTeslimi, elleCikisKapanislari, satirdanSayanlar, teslimGeriAlindi, yoldakiTeslimSayisi, type YerlesimHam, yerlesim,
   depoBul, depoAdiYaz, yerlesimGuncelle, yerlesimVarMi, rafYeriYaz, type YerlesimRafHam, yerlesimRaflari, gozleriYenidenNumarala, kodDenetiminiErtele,

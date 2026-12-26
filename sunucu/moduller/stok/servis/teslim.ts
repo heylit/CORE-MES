@@ -35,6 +35,7 @@ import {
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import { hurdaLotuMu, islenmisLotMetni, kaliteLotuEngeli, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
+import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
@@ -1864,6 +1865,11 @@ export async function suresiDolanTeslimleriIptal(db: Db): Promise<number> {
     });
   }
   return n;
+}
+// 5208: kaynağında kalan parça, yoldayken yazılan eksiyi kapatır; teslimi kapatan işlem satırı kısa sürede kilitleyemezse iş bitmiş olabilir,
+// başka ilerleyiş gelmez. Kapanıştan sonraki on dakika boyunca dakikada bir yeniden denenir; süresi dolan teslimin eksisi yalnız burada kapanır.
+export async function donenlerinEksisiniKapat(db: Db): Promise<void> {
+  for (const x of await sorgular.kaynagindaKalanTeslimler(db, 10)) await ilerleyinceEksiyiKapat(db, x.kisiId, x.uretimEmriId, x.malzemeId);
 }
 // Telafi 3: kaynak istasyonun kapsamındaki kişi süre içinde bir kez itiraz eder. İtiraz geri almaz: malzeme alanın istasyonunda serbestse
 // alan kişiden kaynağa iade teslimi açılır (kaynak taraf teslim alır); kullanılmışsa yalnız itiraz kalır, alan kişi ve depo görür.
