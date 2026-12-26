@@ -112,10 +112,7 @@ for (const buyuk of [false, true]) {
       await ac(`/satin-alma/talepler?talep=${ID}&bolum=quotes`);
       for (const kalem of ['ORN-MIL-20', 'ORN-PUL-8']) await page.getByRole('button', { name: `${kalem}: ORN Tedarik A teklifini seç` }).click();
       const plan = page.locator('.doc-onay-formu .ekf-sec td').last();
-      await expect(async () => {
-        await page.getByRole('button', { name: 'Onay formu', exact: true }).click();
-        await expect(plan).toBeVisible({ timeout: 2000 });
-      }).toPass();
+      await page.getByRole('button', { name: 'Onay formu', exact: true }).click();
       // Karar 290; tedarikçiye ödenen 170'in %30'u 51.
       await expect(plan).toContainText(/avans 51 .*vadeli 119 .*başkasına ödenen 120 /);
       await expect(page.getByText('Onay formu için önce karar verin.')).toHaveCount(0);

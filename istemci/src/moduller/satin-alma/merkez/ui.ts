@@ -515,6 +515,14 @@ async function kurumLogosu(): Promise<string | null> {
 function istekKagidi(r: PurchaseRequest, t: IstekFormuTaslagi): string {
   return istekFormuHTML(r, S.suppliers[t.tedarikci], t.sonTarih, t.icerik, S.istekFormu!.kurum, settings().company, todayStr(), KURUM_LOGOSU ?? null);
 }
+/** 4454 D3: logo bir kez okunur (Teklif formundaki gibi); okunamazsa form logosuz açılır, sonraki açılışta yeniden denenir. */
+function onayFormuPenceresi(r: NonNullable<typeof ONIZLEME.talep>, logo: string | null): void {
+  const bantNotu = onayFormuBantEksik(S.onayFormuBandi) ? '<p class="sa-istek-uyari" role="note">Onay formunun doküman no ve revizyonu Sistem Ayarları &gt; Formlar &gt; Sipariş emri formu\'nda girilir; boşken bant hücreleri boş basılır.</p>' : "";
+  openModal(`<div class="mh"><h2>Onay formu</h2><span class="spacer"></span><span class="muted small">${esc(r.no)}</span></div>
+    <div class="mb">${bantNotu}<div class="doc-wrap" id="of-kagit" aria-label="Onay formunun ön izlemesi">${onayFormuHTML(r, { bant: S.onayFormuBandi ?? null, logo, kalanKalemSayisi: r.kalanKalemSayisi ?? 0 })}</div></div>
+    <div class="mf"><button class="btn primary" data-act="doc-print">Yazdır / PDF olarak kaydet</button><button class="btn" data-act="copy-summary">Metin olarak kopyala</button><span class="spacer"></span><button class="btn ghost" data-act="close">Kapat</button></div>`, "wide");
+  kagidiOlcekle($("#of-kagit"));
+}
 function istekFormuPenceresi(r: PurchaseRequest, t: IstekFormuTaslagi): void {
   const alan = (ad: "baslik" | "giris" | "kapanis", etiket: string, satir = 0) => satir
     ? `<label class="f"><span>${etiket}</span><textarea data-if="${ad}" rows="${String(satir)}">${esc(t.icerik[ad])}</textarea></label>`
@@ -1514,16 +1522,11 @@ const ACTIONS: Record<string, Action> = {
   "calc": (el, r) => { if (r) calcModal(r, el.dataset.qid); },
   "undo": () => undoLast(),
   "approval-form": (_el, gercek) => {
-    // 3590: karar çubuğundaki taslağın önizlemesi yalnız seçilen kalemlerle gelir (karar-matrisi.ts).
-    const r = ONIZLEME.talep ?? gercek;
+    // 3590: karar çubuğundaki taslağın önizlemesi yalnız seçilen kalemlerle gelir (karar-matrisi.ts); logo beklenirken bırakıldığı için burada tutulur.
+    const r = ONIZLEME.talep ?? gercek, sayfa = V.id;
     if (!r || !r.award) { toast("Onay formu için önce karar verin."); return; }
-    // 4454 D3: logo bir kez okunur (Teklif formundaki gibi); okunamazsa logosuz basılır.
-    if (KURUM_LOGOSU === undefined) { void kurumLogosu().then(() => { ACTIONS["approval-form"]?.(_el, gercek); }); return; }
-    const bantNotu = onayFormuBantEksik(S.onayFormuBandi) ? '<p class="sa-istek-uyari" role="note">Onay formunun doküman no ve revizyonu Sistem Ayarları &gt; Formlar &gt; Sipariş emri formu\'nda girilir; boşken bant hücreleri boş basılır.</p>' : "";
-    openModal(`<div class="mh"><h2>Onay formu</h2><span class="spacer"></span><span class="muted small">${esc(r.no)}</span></div>
-      <div class="mb">${bantNotu}<div class="doc-wrap" id="of-kagit" aria-label="Onay formunun ön izlemesi">${onayFormuHTML(r, { bant: S.onayFormuBandi ?? null, logo: KURUM_LOGOSU ?? null, kalanKalemSayisi: ONIZLEME.talep?.kalanKalemSayisi ?? 0 })}</div></div>
-      <div class="mf"><button class="btn primary" data-act="doc-print">Yazdır / PDF olarak kaydet</button><button class="btn" data-act="copy-summary">Metin olarak kopyala</button><span class="spacer"></span><button class="btn ghost" data-act="close">Kapat</button></div>`, "wide");
-    kagidiOlcekle($("#of-kagit"));
+    if (KURUM_LOGOSU !== undefined) { onayFormuPenceresi(r, KURUM_LOGOSU); return; }
+    void kurumLogosu().then((logo) => { if (V.id === sayfa) onayFormuPenceresi(r, logo); });
   },
   "doc-print": () => { const d = $("#modal-root .doc"); if (d) printDoc(d.outerHTML); },
   "po-text": (el, r) => {
