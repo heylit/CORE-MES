@@ -1,3 +1,5 @@
+import { kdvKurus, kurusaCevir, kurusTl } from './finans-motor/kdv.ts';
+import { yuvarla } from './ondalik.ts';
 import type { BelgeLogosu } from './pdf/belge-pdf.ts';
 import type { FormBlogu, FormKagidi, KalemSatiri, Kutu } from './satin-alma-form-pdf.ts';
 import type { TeklifIstekFormuIcerigi } from './sozlesme/satin-alma.ts';
@@ -12,7 +14,6 @@ const nf2 = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFr
 const birimFiyatBicimi = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const miktarBicimi = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 });
 export const tutarMetni = (n: number): string => nf2.format(n);
-// Kuruşa yuvarlama: tutar ve KDV kalem başına yuvarlanır (basılan formla aynı).
 export const yuvarla2 = (n: number): number => Math.round((n + (n >= 0 ? Number.EPSILON : -Number.EPSILON)) * 100) / 100;
 export const paraAdi = (c: string): string => (c === 'TRY' ? 'TL' : c);
 // YYYY-MM-DD -> GG.AA.YYYY; boş ya da biçimsiz değer boş.
@@ -43,21 +44,20 @@ export interface SiparisEmriGirdisi {
   // 4763: Logo'dan eksik gelen belgede neyin eksik olduğu ("2 satır"); doluysa kâğıt "EKSİK BELGE" ibaresi taşır.
   eksik?: string | null;
 }
-export interface SiparisEmriToplami { satirlar: { tutar: number | null; kdv: number | null }[]; ara: number | null; kdv: number | null; genel: number | null }
+export interface SiparisEmriToplami { satirlar: { tutar: number | null }[]; ara: number | null; kdv: number | null; genel: number | null }
 
+// Satır tutarı kuruşa yuvarlanır. Çarpımın kayan nokta gürültüsü (ör. 1.0049999999999999) önce atılır: PostgreSQL numeric ile aynı kuruş.
+export const siparisSatirTutari = (net: number, miktar: number): number => Number(yuvarla(Number((net * miktar).toPrecision(13)), 2));
+
+// Sipariş Emri'nin tek hesabı (basılan form, PDF): ara toplam yuvarlanmış satırların toplamıdır, KDV ondan bir kez alınır (finansla aynı kural).
 // Fiyatı ya da miktarı olmayan kalem varsa toplam null (eksik toplam tam sanılmasın).
-export function siparisEmriToplami(g: Pick<SiparisEmriGirdisi, 'kalemler' | 'nakliye' | 'kdvOrani'>): SiparisEmriToplami {
-  const kdvi = (t: number | null) => (t === null || g.kdvOrani === null ? null : yuvarla2(t * g.kdvOrani / 100));
-  const s = g.kalemler.map((k) => {
-    const tutar = k.net === null || k.miktar === null ? null : yuvarla2(k.net * k.miktar);
-    return { tutar, kdv: kdvi(tutar) };
-  });
-  const nak = g.nakliye === null ? null : { tutar: yuvarla2(g.nakliye), kdv: kdvi(yuvarla2(g.nakliye)) };
-  const hepsi = nak ? [...s, nak] : s;
-  const eksik = hepsi.some((x) => x.tutar === null);
-  const ara = eksik ? null : yuvarla2(hepsi.reduce((t, x) => t + (x.tutar ?? 0), 0));
-  const kdv = eksik || g.kdvOrani === null ? null : yuvarla2(hepsi.reduce((t, x) => t + (x.kdv ?? 0), 0));
-  return { satirlar: s, ara, kdv, genel: ara === null || kdv === null ? null : yuvarla2(ara + kdv) };
+export function siparisEmriToplami(g: { kalemler: readonly Pick<SiparisEmriKalemi, 'net' | 'miktar'>[]; nakliye: number | null; kdvOrani: number | null }): SiparisEmriToplami {
+  const satirlar = g.kalemler.map((k) => ({ tutar: k.net === null || k.miktar === null ? null : siparisSatirTutari(k.net, k.miktar) }));
+  const tutarlar = [...satirlar.map((s) => s.tutar), ...(g.nakliye === null ? [] : [g.nakliye])];
+  if (tutarlar.some((t) => t === null)) return { satirlar, ara: null, kdv: null, genel: null };
+  const ara = tutarlar.reduce((t, x) => t + kurusaCevir(x ?? 0), 0n);
+  const kdv = g.kdvOrani === null ? null : kdvKurus(ara, g.kdvOrani);
+  return { satirlar, ara: kurusTl(ara), kdv: kdv === null ? null : kurusTl(kdv), genel: kdv === null ? null : kurusTl(ara + kdv) };
 }
 
 export const SIPARIS_EMRI_BASLIGI = 'SATINALMA SİPARİŞ EMRİ';

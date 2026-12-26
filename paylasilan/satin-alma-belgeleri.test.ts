@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  GENEL_TEKLIF_FORMU_BASLIGI, ILK_ISTEK_FORMU_SABLONU, istekFormunuReferansaUyarla, istekMetniDoldur, TEKLIF_TALEBI_REFERANSI, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, siparisEmriToplami, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiGirdisi,
+  GENEL_TEKLIF_FORMU_BASLIGI, ILK_ISTEK_FORMU_SABLONU, istekFormunuReferansaUyarla, istekMetniDoldur, TEKLIF_TALEBI_REFERANSI, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, siparisEmriToplami, siparisSatirTutari, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiGirdisi,
 } from './satin-alma-belgeleri.ts';
+import { belgeToplami } from './finans-motor/kdv.ts';
 
-// 4425 E5, 4441: e-postaya eklenen belgenin kâğıdı; basılan formla aynı hesap (kalem başına yuvarlanan tutar ve KDV) ve fiyatsız teklif formu.
+// 4425 E5, 4441: e-postaya eklenen belgenin kâğıdı; basılan formla aynı hesap (satırda yuvarlanan tutar, ara toplamdan KDV) ve fiyatsız teklif formu.
 const BANT = { dokNo: 'ORN-F-01', revTarihi: '01.01.2026', revNo: '02', gizlilik: 'Hizmete özel', uyari: 'ORN uyarı' };
 const AYAR: SiparisEmriAyari = { ...BANT, teslimYeri: 'ORN Depo', kdvOrani: '20', sartname: '', genelSartlar: ['ORN şart 1'] };
 const SIPARIS: SiparisEmriGirdisi = {
@@ -20,12 +21,34 @@ const SIPARIS: SiparisEmriGirdisi = {
 };
 
 describe('satın alma belge modeli (4425 E5)', () => {
-  test('toplam kalem başına yuvarlanır: satır KDV toplamı ile toplamın KDV\'si ayrışan veride satırlar toplanır', () => {
-    // 3 x 0,335 = 1,005 -> 1,01 (KDV 0,20); 1 x 0,335 -> 0,34 (KDV 0,07); toplamın KDV'si 1,35 x %20 = 0,27 olurdu.
+  test('5257: tutar satırda kuruşa yuvarlanır, KDV ara toplamdan bir kez hesaplanır (finansla aynı)', () => {
+    // 3 x 0,335 = 1,005 -> 1,01; 1 x 0,335 -> 0,34; ara 1,35, KDV 0,27.
     const t = siparisEmriToplami(SIPARIS);
-    assert.deepEqual(t.satirlar, [{ tutar: 1.01, kdv: 0.2 }, { tutar: 0.34, kdv: 0.07 }]);
+    assert.deepEqual(t.satirlar, [{ tutar: 1.01 }, { tutar: 0.34 }]);
     assert.deepEqual([t.ara, t.kdv, t.genel], [1.35, 0.27, 1.62]);
     assert.deepEqual([siparisEmriToplami({ ...SIPARIS, nakliye: 40 }).ara, siparisEmriToplami({ ...SIPARIS, nakliye: 40 }).kdv], [41.35, 8.27]);
+  });
+
+  test('5257: KDV her ara toplamda finansın KDV kuralıyla aynı; kalem kalem yuvarlansa ayrışırdı', () => {
+    const kalem = (miktar: number, net: number) => ({ ad: 'ORN', kod: '', ek: [], miktar, birim: 'adet', net, teslim: '' });
+    // Üç kalem 0,04, %18: kalem kalem 0,03; ara toplamdan 0,12 x %18 = 0,0216 -> 0,02.
+    assert.deepEqual(siparisEmriToplami({ kalemler: [kalem(1, 0.04), kalem(1, 0.04), kalem(1, 0.04)], nakliye: null, kdvOrani: 18 }), { satirlar: [{ tutar: 0.04 }, { tutar: 0.04 }, { tutar: 0.04 }], ara: 0.12, kdv: 0.02, genel: 0.14 });
+    let tohum = 5257;
+    const rast = (n: number) => { tohum = (tohum * 48271) % 2147483647; return tohum % n; };
+    for (let i = 0; i < 2000; i += 1) {
+      const kalemler = Array.from({ length: 1 + rast(12) }, () => kalem((1 + rast(50_000)) / 1000, (1 + rast(9_999_999)) / 10_000));
+      const oran = [1, 10, 18, 20][rast(4)]!;
+      const t = siparisEmriToplami({ kalemler, nakliye: rast(2) === 0 ? null : rast(100_000) / 100, kdvOrani: oran });
+      const b = belgeToplami(t.ara!, oran);
+      assert.deepEqual([t.kdv, t.genel], [Number(b.kdv), Number(b.toplam)]);
+    }
+  });
+
+  test('5257: satır tutarı numeric ile aynı kuruş: kayan nokta gürültüsü yarımı düşürmez', () => {
+    assert.equal(siparisSatirTutari(1.005, 1), 1.01);
+    assert.equal(siparisSatirTutari(8.575, 1), 8.58);
+    assert.equal(siparisSatirTutari(100.35 * (1 - 0.1), 1), 90.32);
+    assert.equal(siparisSatirTutari(0.333, 3), 1);
   });
 
   test('fiyatı ya da miktarı olmayan kalem varsa toplam boş; KDV oranı yoksa KDV ve genel toplam boş', () => {

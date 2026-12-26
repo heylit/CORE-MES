@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PurchaseRequest, Quote } from './tipler.ts';
 import type { OrderInfo } from './calc.ts';
-import { BOS_SIPARIS_EMRI_AYARI, siparisEmriGirdisi, siparisEmriHTML, siparisEmriToplami, type SiparisEmriAyari, type SiparisEmriGirdisi } from './siparis-emri.ts';
+import { BOS_SIPARIS_EMRI_AYARI, siparisEmriGirdisi, siparisEmriHTML, type SiparisEmriAyari, type SiparisEmriGirdisi } from './siparis-emri.ts';
+import { siparisEmriToplami } from '#paylasilan/satin-alma-belgeleri.ts';
 
 // 4418 D6: Satınalma Sipariş Emri (eski form düzeni). Test tur 3-4 (kaçış), 3-5 (döviz, net fiyat, kalem başına KDV), Risk tur 3 (numarasız künye).
 const AYAR: SiparisEmriAyari = { ...BOS_SIPARIS_EMRI_AYARI, dokNo: 'ORN.FR.002', revTarihi: '01.01.2026', revNo: '00', gizlilik: 'ORN GİZLİLİK', uyari: 'ORN uyarı', sartname: 'ORN şartname atfı', genelSartlar: ['ORN şart 1', 'ORN şart 2'] };
@@ -22,12 +23,13 @@ describe('siparisEmriToplami', () => {
   it('Eski form örneği: ara toplam 5.434,00, KDV 1.086,80, genel 6.520,80', () => {
     expect(siparisEmriToplami(temel())).toMatchObject({ ara: 5434, kdv: 1086.8, genel: 6520.8 });
   });
-  it('KDV kalem başına kuruşa yuvarlanır, sonra toplanır (toplamdan hesaplanmaz)', () => {
-    // 0,04 x %18 = 0,0072 -> 0,01 (kalem başına), üç kalemde 0,03; toplamdan hesaplansa 0,12 x %18 = 0,0216 -> 0,02 olurdu.
+  it('5257: basılan formda KDV ara toplamdan bir kez hesaplanır, kalem kalem yuvarlanmaz', () => {
+    // 0,12 x %18 = 0,0216 -> 0,02; kalem kalem olsa 3 x 0,01 = 0,03 olurdu.
     const g = temel({ kdvOrani: 18, kalemler: [1, 2, 3].map((i) => ({ ad: `ORN ${String(i)}`, kod: '', ek: [], miktar: 1, birim: 'adet', net: 0.04, teslim: '' })) });
-    const t = siparisEmriToplami(g);
-    expect(t.satirlar.map((x) => x.kdv)).toEqual([0.01, 0.01, 0.01]);
-    expect(t).toMatchObject({ ara: 0.12, kdv: 0.03, genel: 0.15 });
+    expect(siparisEmriToplami(g)).toMatchObject({ ara: 0.12, kdv: 0.02, genel: 0.14 });
+    const basilan = metin(siparisEmriHTML(g, BOS_SIPARIS_EMRI_AYARI, null)).querySelector('tfoot')!.textContent;
+    expect(basilan).toContain('0,02');
+    expect(basilan).toContain('0,14');
     // Tutar = yuvarla(net x miktar): 0,333 x 3 = 0,999 -> 1,00.
     expect(siparisEmriToplami(temel({ kalemler: [{ ad: 'ORN', kod: '', ek: [], miktar: 3, birim: 'adet', net: 0.333, teslim: '' }] })).satirlar[0]!.tutar).toBe(1);
   });
@@ -108,7 +110,7 @@ describe('siparisEmriGirdisi', () => {
     const g = siparisEmriGirdisi(r, o, '', '30 gün vade', kaynak);
     expect(g.kalemler.map((k) => [k.net, k.teslim])).toEqual([[90, '2027-01-10'], [9.99 * 0.9, '2027-01-05']]);
     expect(g).toMatchObject({ siparisNo: null, rfqNo: 'ORN-RFQ-9', paraBirimi: 'USD', nakliye: 25, kdvOrani: 20, teslimYeri: 'ORN ambar', not: 'ORN not', onaylayan: { ad: 'ORN Onaycı' } });
-    // 8,991 x 7 = 62,937 -> 62,94; 90 x 3 = 270; + nakliye 25 = 357,94; KDV 54 + 12,59 + 5 = 71,59.
+    // 8,991 x 7 = 62,937 -> 62,94; 90 x 3 = 270; + nakliye 25 = 357,94; KDV 357,94 x %20 = 71,588 -> 71,59.
     expect(siparisEmriToplami(g)).toMatchObject({ ara: 357.94, kdv: 71.59, genel: 429.53 });
   });
 
