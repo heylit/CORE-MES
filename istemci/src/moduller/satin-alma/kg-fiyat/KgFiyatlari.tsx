@@ -425,7 +425,7 @@ function KgFiyatlariEkrani() {
         : <Tablo kip="kaydir" izgara={izgara.izgara} etiket="Kg fiyatları" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(x) => x.anahtar} mesgul={l.isPending}
           satirSec={(x) => { if (x.fiyat !== null) acikYaz({ tur: 'gecmis', x }); else if (yazar) acikYaz({ tur: 'yeni', x: { kaliteKodu: x.kaliteKodu, form: x.form } }); }}
           bosMesaj={hepsi.length === 0 ? 'Henüz kg fiyatı girilmedi.' : 'Bu süzgece uyan kalite yok.'}
-          arac={{ arama: { deger: ara, degistir: araYaz, etiket: 'Kalitelerde ara', yerTutucu: 'Kalite ya da form' }, csv: { ad: 'kg-fiyatlari' }, sag: izgara.araclar }} />}
+          arac={{ arama: { deger: ara, degistir: araYaz, etiket: 'Kalitelerde ara', yerTutucu: 'Kalite ya da form' }, csv: { ad: 'kg-fiyatlari' }, ...izgara.arac }} />}
       {acik?.tur === 'yeni' && <FiyatPenceresi ilk={acik.x} secenekler={kaliteSecenekleri(hepsi)} kapat={kapat} />}
       {acik?.tur === 'toplu' && <TopluGirisPenceresi sablon={[l.data?.fiyatlar ?? [], l.data?.fiyatsizKaliteler ?? []]} kapat={kapat} />}
       {acik?.tur === 'gecmis' && <GecmisPenceresi x={acik.x} kapat={kapat} />}

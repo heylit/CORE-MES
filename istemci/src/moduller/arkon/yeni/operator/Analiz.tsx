@@ -64,8 +64,9 @@ export function DurumSeridi({ c, simdi, duruslar, nedenAdiOku, planliMi }: {
   const sh = c.sh;
   const boy = sh.e - sh.s;
   const X = (t: number) => Math.max(0, Math.min(en, ((t - sh.s) / boy) * en));
-  // Dar şeritte saat yazıları sıkışıyordu: saat başına yaklaşık 56 px düşmüyorsa iki saatte bir yazılır; uçtaki yazı şeritten taşmaz.
-  const saatAdimi = en / Math.max(1, boy / 3600e3) < 56 ? 2 : 1;
+  // Saat yazısı yaklaşık 56 px ister: sığan en sık aralık seçilir (vardiya dışında şerit bütün gündür); uçtaki yazı şeritten taşmaz.
+  const saatEni = en / Math.max(1, boy / 3600e3);
+  const saatAdimi = [1, 2, 3, 4, 6].find((a) => a * saatEni >= 56) ?? 12;
   const saatler: number[] = [];
   for (let t = Math.ceil(sh.s / 3600e3) * 3600e3, i = 0; t <= sh.e; t += 3600e3, i++) if (i % saatAdimi === 0) saatler.push(t);
   const yaslama = (x: number) => (x < 24 ? 'start' : x > en - 24 ? 'end' : 'middle');

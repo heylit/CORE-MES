@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { api } from '../../../../ortak/veri/api.ts';
 import { merkezKontrolIstegi, merkezUyarilari, type MerkezDosyasi } from '../../../../ortak/cizim/cekirdek/cizim-merkezi.ts';
 import type { TerminalOeeCevabi } from '#paylasilan/sozlesme/rapor.ts';
@@ -66,8 +66,8 @@ export function useTerminalVardiyasi(istasyon: string, baslangic: number | null,
 }
 
 // Vardiyanın oranları sunucudandır: terminal günlüğü kalite reddini, elle ve SmartES'ten gelen üretimi taşımaz. Yalnız oranı gösteren
-// ekran açıkken okunur. Okunmadıysa ya da okunamadıysa null; geç gelen eski cevap yenisini ezmez.
-export function useTerminalOeesi(istasyon: string, vardiya: { s: number; e: number } | null, acik: boolean, tazele: unknown): TerminalOeeCevabi | null {
+// ekran açıkken okunur. İlk cevap gelene kadar undefined, okunamadıysa null; geç gelen eski cevap yenisini ezmez.
+export function useTerminalOeesi(istasyon: string, vardiya: { s: number; e: number } | null, acik: boolean, tazele: unknown): TerminalOeeCevabi | null | undefined {
   const bas = vardiya?.s ?? null, bit = vardiya?.e ?? null;
   const yer = `${istasyon}|${String(bas)}|${String(bit)}`;
   const [d, dYaz] = useState<{ yer: string; c: TerminalOeeCevabi | null }>({ yer: '', c: null });
@@ -78,7 +78,7 @@ export function useTerminalOeesi(istasyon: string, vardiya: { s: number; e: numb
       .then((c) => { if (!bitti) dYaz({ yer, c }); }, () => { if (!bitti) dYaz({ yer, c: null }); });
     return () => { bitti = true; };
   }, [istasyon, bas, bit, acik, yer, tazele]);
-  return d.yer === yer ? d.c : null;
+  return d.yer === yer ? d.c : undefined;
 }
 
 const SIK_NEDEN_YENILEME_MS = 30 * 60000;
@@ -135,6 +135,16 @@ export function useDarEkran(): boolean {
   }, [alan]);
   return alan ?? dar;
 }
+
+// Yan tutulan telefon: stillerdeki sorgunun aynısı (is-ekrani.css, is-akisi.css). Tuşlar sağ sütundadır ve orada ileti için boy yoktur.
+const YATIK_TELEFON = '(max-height: 480px) and (min-width: 560px)';
+const yatikSorgusu = (): MediaQueryList | null => (typeof window.matchMedia === 'function' ? window.matchMedia(YATIK_TELEFON) : null);
+const yatikAboneligi = (degisti: () => void): (() => void) => {
+  const m = yatikSorgusu();
+  m?.addEventListener('change', degisti);
+  return () => { m?.removeEventListener('change', degisti); };
+};
+export const useYatikTelefon = (): boolean => useSyncExternalStore(yatikAboneligi, () => yatikSorgusu()?.matches ?? false);
 
 // Sağdaki panel İşim'i tuşları kaydırtmadan ancak bu genişlikte daraltır; altında bugünkü pencere kullanılır. Ölçü yazı boyuna göredir: büyük
 // yazıda aynı ekrana daha az sığar.

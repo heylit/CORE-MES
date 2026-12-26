@@ -13,7 +13,7 @@ afterEach(() => { cleanup(); window.localStorage.clear(); });
 
 const ozet = (ek: Partial<VardiyaOzeti>): VardiyaOzeti => ({
   title: 'Vardiya özeti', machine: 'ORN-1', good: 0, scrap: 0, best: '—', std: 60, mOk: 0, mNok: 0,
-  stopMin: 0, stops: 0, topReason: null, calls: 0, callAvg: '', goal: 0, headline: '', ...ek,
+  stopMin: 0, stops: 0, topReason: null, calls: 0, callAvg: '', goal: null, hedefsiz: ek.goal ? null : 'Bu vardiyada iyi parça yok', headline: '', ...ek,
 });
 const ac = (o: VardiyaOzeti) => render(<VardiyaPenceresi ozet={o} vardiyaEtiketi="Vardiya" kapat={() => {}} devret={() => {}} />);
 
@@ -29,20 +29,30 @@ describe('Vardiya özeti', () => {
   it('veri varken oranları gösterir', () => {
     const { baseElement } = ac(ozet({ good: 9, scrap: 1, best: 42, mOk: 2, goal: 18 }));
     const metin = baseElement.textContent ?? '';
-    expect(metin).toContain('90%');
+    expect(metin).toContain('%90');
     expect(metin).toContain('42 sn');
     expect(metin).toContain('2/2');
     expect(metin).toContain('%50');
+  });
+  it('beklenen adet bilinmiyorsa ekip hedefi "—" ve nedenini yazar; çubuk ve %100 çıkmaz', () => {
+    const { baseElement } = ac(ozet({ good: 10, scrap: 2, hedefsiz: 'İşin planlı çevrimi bilinmiyor' }));
+    const kutu = baseElement.querySelector('.tc-ay1-ekip')!;
+    expect(kutu.textContent).toBe('Ekip hedefi—İşin planlı çevrimi bilinmiyor');
+    expect(kutu.querySelector('.tc-ay2-cubuk')).toBeNull();
+    cleanup();
+    const dolu = ac(ozet({ good: 1, goal: 1.125 })).baseElement.querySelector('.tc-ay1-ekip')!;
+    expect(dolu.textContent).toBe('Ekip hedefi%89Bireysel sıralama yok · hücre birlikte değerlendirilir');
+    expect(dolu.querySelector('.tc-ay2-cubuk')?.getAttribute('aria-label')).toBe('Ekip hedefi yüzde 89');
   });
   it('CORE işinde hurda yerine hatalı yazar; hatalı kalite oranına girer (1190)', () => {
     const metin = ac(ozet({ good: 9, hatali: 1, goal: 18 })).baseElement.textContent ?? '';
     expect(metin).toContain('1 hatalı');
     expect(metin).not.toContain('hurda');
-    expect(metin).toContain('90%');
+    expect(metin).toContain('%90');
     cleanup();
     const ikisi = ac(ozet({ good: 8, scrap: 1, hatali: 1 })).baseElement.textContent ?? '';
     expect(ikisi).toContain('1 hatalı · 1 hurda');
-    expect(ikisi).toContain('80%');
+    expect(ikisi).toContain('%80');
     cleanup();
     expect(ac(ozet({ good: 5, hatali: 0 })).baseElement.textContent).toContain('0 hatalı');
     cleanup();

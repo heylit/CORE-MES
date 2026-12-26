@@ -32,3 +32,20 @@ for (const buyuk of [false, true]) test(`İşim listede yok: tuş listenin altı
   expect(cagrilar).toMatchObject([{ phase: 'open', team: 'amir', note: 'İşim listede yok · ORN-YOK-1' }]);
   await expect(p).toBeHidden();
 });
+
+// Bulunan iş görünmezse listede olan iş "yok" diye bildirilir.
+for (const [en, boy, buyuk] of [[568, 320, false], [844, 390, true]] as const) test(`yatık telefon ${String(en)}x${String(boy)}${buyuk ? ' (%130 yazı)' : ''}: benzer işler kaydırmadan görünür`, async ({ page, ac }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'ölçü testin içinde kurulur');
+  await page.setViewportSize({ width: en, height: boy });
+  if (buyuk) await yazi130(page);
+  await sahteTerminal(page, {}, { digerleri: ['IKI', 'UC'].map((n) => ({ ek: { no: `UE-ORN-${n}`, part: 'ORN mil' } })) });
+  await ac('/uretim-terminali');
+  await page.locator('.tc-ie-bant').waitFor();
+  await page.getByRole('button', { name: /^Sıradaki/ }).first().click();
+  await page.getByRole('button', { name: 'İşim listede yok' }).click();
+  const p = page.getByRole('dialog', { name: 'İşim listede yok' });
+  await p.getByRole('textbox').fill('UE-ORN');
+  await expect(p.getByRole('status')).toHaveText(/^Benzer işler: /);
+  await expect(p.getByRole('status')).toBeInViewport({ ratio: 1 });
+  await expect(p.getByRole('button', { name: 'Vardiya amirine bildir' })).toBeInViewport({ ratio: 1 });
+});
