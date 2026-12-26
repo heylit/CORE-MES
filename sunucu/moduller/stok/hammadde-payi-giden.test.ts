@@ -271,6 +271,15 @@ describe('stok: istasyondan giden hammaddenin payı (gerçek PostgreSQL)', { tim
     await getir(c, 3);
     assert.deepEqual(await paylar([c, a]), [[3, 0], [0, 0]]);
   });
+  test('kapanış yazısı iki kalitede duran malzemeden gideni bir kez düşer', async () => {
+    const [a] = await emirler(12) as [Emir];
+    await getir(a, 10);
+    await tx((db) => kaliteDegistir(db, kisiler.get('yonetici')!, {
+      malzemeId: yer.hm, konumId: a.ist.konum, partiId: a.parti, statuId: null, kaynak: 'serbest', hedef: 'sartli', miktar: 4000n, uretimEmriId: a.id, aciklama: 'ORN karar' }));
+    assert.equal(await yazilan(a), 10);
+    await alindi(await cikar(a, 3, null, yer.depo.id), 3);
+    assert.equal(await yazilan(a), 7);
+  });
   test('kapanış yazısı gidenin yerine gelen malzemeyi A nın kalanı saymaz; kendi kalanını yazar', async () => {
     const [a, c] = await emirler(4, 3) as [Emir, Emir];
     await getir(a, 4);
