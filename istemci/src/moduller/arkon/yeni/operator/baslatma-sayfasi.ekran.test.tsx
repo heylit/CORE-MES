@@ -14,6 +14,8 @@ const bosKal = (dk: number) => { const asil = performance.timeOrigin; vi.spyOn(D
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
 
+// jsdom kaydırmaz.
+Element.prototype.scrollIntoView = () => undefined;
 const uzun = { timeout: 10000 } as const;
 const TALIMAT = 'uretim-emirleri.terminal-talimat-eksigi', KARTSIZ = 'uretim-emirleri.terminal-kartsiz-baslatma';
 const MADDE = { id: 1, sira: 1, ad: 'ORN aparatı bağla', aciklama: null, asama: 'on_hazirlik', zorunlu: true, kontrol: null, tamam: false, tamamlayan: null, tamamlanma: null, kanit: null, gecenNot: null, buNot: null, talimat: null };
@@ -67,8 +69,9 @@ async function ac({ makine = false, talimat = false, madde = null, uyari = false
 const sayfa = () => screen.findByRole('dialog', { name: 'Başlamadan önce' }, uzun);
 const bolum = (p: HTMLElement, ad: string) => within(p).getByRole('region', { name: ad });
 const alttaki = () => { const l = document.querySelectorAll<HTMLButtonElement>('.tc-pencere-alt .tc-dugme'); return l[l.length - 1]!; };
-const acilsin = async () => { await waitFor(() => { expect(alttaki().dataset['kilitli']).toBeUndefined(); expect(alttaki().disabled).toBe(false); }, uzun); };
-const kapali = (neden: string) => waitFor(() => { expect([alttaki().textContent, alttaki().disabled]).toEqual([neden, true]); }, uzun);
+const acilsin = async () => { await waitFor(() => { expect(alttaki().hasAttribute('data-eksik')).toBe(false); expect(alttaki().dataset['kilitli']).toBeUndefined(); expect(alttaki().disabled).toBe(false); }, uzun); };
+// Eksik varken alttaki tuş ilk eksiği yazar ve oraya götürür; iş başlatmaz.
+const kapali = (neden: string) => waitFor(() => { expect([alttaki().textContent, alttaki().hasAttribute('data-eksik')]).toEqual([neden, true]); }, uzun);
 const dur = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
 
 describe('5148 D3: başlamadan önce tek sayfa', () => {
@@ -141,11 +144,32 @@ describe('5148 D3: başlamadan önce tek sayfa', () => {
     const { kayitlar, olay } = await ac({ madde: 'durdur', uyari: true });
     const p = await sayfa();
     await kapali('Zorunlu maddeleri işaretle');
+    fireEvent.click(alttaki());
+    await dur(300);
+    expect(olay()).toEqual([]);
     expect(bolum(p, 'Zorunlu maddeler').hasAttribute('data-engel')).toBe(true);
     fireEvent.click(within(p).getByRole('button', { name: 'Talimatlara dön' }));
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Başlamadan önce' })).toBeNull(); }, uzun);
     expect([kayitlar, olay()]).toEqual([[], []]);
   }, 40000);
+
+  it('biten bölüm tek satıra iner, Değiştir yeniden açar; Talimatlara dönüp gelince yazılanlar durur', async () => {
+    await ac({ makine: true, madde: 'sor', uyari: true, kartlar: [lot(1), lot(2)] });
+    let p = await sayfa();
+    fireEvent.click(within(p).getByRole('radio', { name: /MK-2/ }));
+    await waitFor(() => { expect(bolum(p, 'Makine').textContent).toMatch(/MK-2Değiştir$/); });
+    fireEvent.click(within(bolum(p, 'Makine')).getByRole('button', { name: 'Değiştir' }));
+    fireEvent.click(within(p).getByRole('radio', { name: /MK-1/ }));
+    await waitFor(() => { expect(bolum(p, 'Makine').textContent).toMatch(/MK-1Değiştir$/); });
+    fireEvent.change(within(p).getByLabelText(/Eksik maddeyle/), { target: { value: 'ORN aparat' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Talimatlara dön' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Başlamadan önce' })).toBeNull(); }, uzun);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => { expect(document.querySelector('.tc-ie-buyuk:not([data-kilitli], :disabled)')).not.toBeNull(); }, uzun);
+    fireEvent.click(document.querySelector('.tc-ie-buyuk')!);
+    p = await sayfa();
+    expect(within(p).getByLabelText<HTMLTextAreaElement>(/Eksik maddeyle/).value).toBe('ORN aparat');
+  }, 60000);
 
   it('gerekçe yazılamazsa iş başlamaz, girilenler durur; yeniden denenince bir kez yazılır', async () => {
     let bozuk = true;
@@ -156,7 +180,7 @@ describe('5148 D3: başlamadan önce tek sayfa', () => {
     fireEvent.click(within(p).getByRole('button', { name: 'Okudum, anladım' }));
     await acilsin();
     fireEvent.click(alttaki());
-    expect(await within(p).findByText(/İş başlamadı; yazdıklarınız duruyor/, undefined, uzun)).toBeTruthy();
+    expect((await within(p).findByRole('alert', {}, uzun)).closest('.tc-pencere-alt')?.textContent).toContain('İş başlamadı; yazdıklarınız duruyor');
     expect(alan().value).toBe('ORN aparat serviste');
     expect(kayitlar.filter((x) => x === 'atlama')).toEqual([]);
     expect(olay()).toEqual([]);
