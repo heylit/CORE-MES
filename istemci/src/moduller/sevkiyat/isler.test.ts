@@ -46,6 +46,17 @@ describe('gün çipleri (K4)', () => {
     expect(cipSayisi([yuklu('2026-11-01')], 'geciken', B, ARALIK)).toBe(1);
   });
 
+  it('K4: istenen günü geçen iş ileri bir güne verilse de yola çıkana kadar gecikendir; bugünün işi sayılmaz', () => {
+    const ileri = (durum: 'havuzda' | 'planlandi' | 'yolda', istenenTarih: string) => is('a', '2026-12-26', { istenenTarih, is: { id: 1, tarih: '2026-12-26', durum, tetiklendi: null } });
+    for (const durum of ['havuzda', 'planlandi'] as const) {
+      expect(cipler(ileri(durum, '2026-12-24'))).toEqual(['geciken', 'yarin', 'hepsi']);
+      expect(cipler(ileri(durum, B))).toEqual(['yarin', 'hepsi']);
+    }
+    expect(cipler(ileri('yolda', '2026-12-24'))).toEqual(['yarin', 'hepsi']);
+    expect(gunNotu(ileri('planlandi', '2026-12-24'), B)).toBe('istenen 24.12');
+    expect(cipler(is('uzak', '2027-03-01', { istenenTarih: '2026-12-24' }))).toEqual(['geciken', 'hepsi']);
+  });
+
   it('gece yarısında gün döner: aynı iş 23:59\'da yarında, 00:00\'da bugünde, ertesi gün gecikmiştir', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const r = is('a', '2026-12-26');

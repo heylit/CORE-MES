@@ -17,11 +17,15 @@ for (const yazi of [100, 130]) {
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await page.getByRole('menuitem', { name: 'Araçlar' }).click();
     await expect(page).toHaveURL(/\/sevkiyat\/araclar$/);
+    // Adres değişince eski sayfa bir an daha görünür; menü yeni sayfada açılır.
+    const sayfada = (ad: string) => expect(page.getByRole('heading', { name: new RegExp(`^${ad}`), level: 2 })).toBeVisible();
+    await sayfada('Araçlar');
     // Şeritte olmayan sayfaların arasında da aynı menüyle geçilir.
     for (const [ad, yol] of [['Noktalar', 'noktalar'], ['Kontrol listesi', 'kontrol-listesi'], ['Rota hesapla', 'tek-rota']] as const) {
       await diger.click();
       await page.getByRole('menuitem', { name: ad }).click();
       await expect(page).toHaveURL(new RegExp(`/sevkiyat/${yol}$`));
+      await sayfada(ad);
       await expect(diger).toBeVisible();
       expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     }
