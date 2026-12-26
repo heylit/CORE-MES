@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { emirAilesi, type EmirAilesi } from './kol-emri.ts';
+import { emirAilesi } from './kol-emri.ts';
 import { lotsuzEksiler } from './lotsuz-eksi.ts';
 import { emirNetleri, kullanilabilirRezervler, ucHane, type RezervPayi } from './rezerv-emri.ts';
 import { acikRezerveler } from './uretim.ts';
@@ -10,13 +10,6 @@ import { acikRezerveler } from './uretim.ts';
 // 5220: satırın payı ayrılana göre bölünür; bölünmüş işte üst işin ayrılanı yoktur, depoya bıraktığı parça kolunun görünür.
 interface Satir { malzemeId: number; statuId: number; konumId: number; partiId: number | null }
 
-// İşin (ona katılmış kollarla) başka yerden kendi adıyla getirdiği parçanın durduğu satırlar, en son getirilen önce.
-type Netler = (y: { konumId: number; partiId: number | null }) => { net: bigint; yolda: bigint };
-async function getirdikleri(db: Db, y: Satir, uretimEmriId: number, aile: EmirAilesi): Promise<{ net: Netler; yerler: { konumId: number; partiId: number | null }[] }> {
-  const netler = await emirNetleri(db, [y.malzemeId], [...new Set([uretimEmriId, ...aile.uyeler])], aile.ustleri);
-  const yerler = await sorgular.emrinGetirdigiYerler(db, { emirler: [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)], malzemeId: y.malzemeId, statuId: y.statuId });
-  return { net: (x) => netler({ malzemeId: y.malzemeId, statuId: y.statuId, konumId: x.konumId, partiId: x.partiId }, uretimEmriId), yerler };
-}
 // İşin kalanı: hâlde gerçekten duran parçanın öteki işlere ayrılmayanı. Lotsuz eksi parçayı yerinden eksiltmediği için geri eklenir.
 async function kalani(db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<bigint> {
   const eksiler = (await lotsuzEksiler(db, [malzemeId])).filter((x) => x.statuId === statuId).flatMap((x) => [...x.eksiler.values()]).reduce((t, m) => t + m, 0n);
@@ -24,17 +17,22 @@ async function kalani(db: Db, malzemeId: number, statuId: number, uretimEmriId: 
   const ayrilan = await kullanilabilirRezervler(db, digerleri.map(([emir, m]) => ({ malzemeId, statuId, uretimEmriId: emir, miktar: bindenMetin(m) })));
   return binde(await sorgular.statuToplami(db, malzemeId, statuId)) + eksiler - ayrilan.reduce((t, r) => t + binde(r.miktar), 0n);
 }
-// Satırın payına bakmadan, işin kendi adıyla oradan yerini değiştirebileceği serbest parça. Kalanı önce en son getirdiği yerdedir: kendi parçasını
-// ileri götüren iş, geride kolu için kalanı alamaz.
+// Satırın payına bakmadan, işin (ona katılmış kollarla) başka yerden kendi adıyla getirdiği satırdan yerini değiştirebileceği serbest parça. İşin
+// bu satırdan sonra başka yere götürdüğü ve orada duran parça kalanından düşer: kendi parçasını ileri götüren iş, geride kolu için kalanı alamaz.
 export async function biraktigiPay(db: Db, y: Satir, uretimEmriId: number): Promise<bigint> {
   if (y.partiId === null) return 0n;
   const aile = await emirAilesi(db, [uretimEmriId]);
-  const { net, yerler } = await getirdikleri(db, y, uretimEmriId, aile);
-  const sira = yerler.findIndex((x) => x.konumId === y.konumId && x.partiId === y.partiId);
+  const netler = await emirNetleri(db, [y.malzemeId], [...new Set([uretimEmriId, ...aile.uyeler])], aile.ustleri);
+  const net = (x: Pick<Satir, 'konumId' | 'partiId'>) => netler({ malzemeId: y.malzemeId, statuId: y.statuId, konumId: x.konumId, partiId: x.partiId }, uretimEmriId);
+  const yerler = await sorgular.emrinGetirdigiYerler(db, { ...y, emirler: [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)] });
+  const burada = (x: Pick<Satir, 'konumId' | 'partiId'>): boolean => x.konumId === y.konumId && x.partiId === y.partiId;
   const m = net(y).net - net(y).yolda;
-  if (sira < 0 || m <= 0n) return 0n;
+  if (m <= 0n || !yerler.some(burada)) return 0n;
   let k = await kalani(db, y.malzemeId, y.statuId, uretimEmriId);
-  for (const [i, x] of yerler.entries()) { const n = net(x); k -= i < sira && n.net > n.yolda ? n.net : n.yolda; }
+  for (const x of yerler) {
+    const [{ yolda }, goturulen] = [net(x), burada(x) ? 0n : binde(x.yeni)];
+    k -= goturulen > yolda ? goturulen : yolda;
+  }
   if (k <= 0n) return 0n;
   // Kesirli miktar her üyede ayrı yuvarlanır: üye başına bir binde, parçayı yerinde bırakacak eksik değildir.
   return m - k > BigInt(aile.uyeler.length) ? k : m;
@@ -51,8 +49,9 @@ export async function birakanaGore<T extends YerSatiri>(db: Db, satirlar: readon
   const verilen = new Map<string, bigint>();
   for (const x of kollar) {
     const y = { malzemeId: x.malzemeId, statuId: x.statuId!, konumId: x.konumId, partiId: x.partiId };
+    const ayniSatir = (s: T, emir: number): boolean => s.uretimEmriId === emir && s.malzemeId === y.malzemeId && s.konumId === y.konumId && s.statuId === y.statuId && s.partiId === y.partiId && s.kaliteDurumu === x.kaliteDurumu;
     for (const ust of aile.ustleri(x.uretimEmriId!)) {
-      const i = sonuc.findIndex((s) => s.uretimEmriId === x.uretimEmriId && s.malzemeId === y.malzemeId && s.statuId === y.statuId && s.partiId === y.partiId && s.kaliteDurumu === x.kaliteDurumu);
+      const i = sonuc.findIndex((s) => ayniSatir(s, x.uretimEmriId!));
       if (i < 0) break;
       const kolda = binde(sonuc[i]!.miktar);
       const n = netler(y, x.uretimEmriId!);
@@ -62,8 +61,10 @@ export async function birakanaGore<T extends YerSatiri>(db: Db, satirlar: readon
       const m = pay < fazla ? pay : fazla;
       if (m <= 0n) continue;
       verilen.set(no, (verilen.get(no) ?? 0n) + m);
-      const ustunki = { ...sonuc[i]!, uretimEmriId: ust, miktar: ucHane(m) };
-      sonuc.splice(i, 1, ...(kolda > m ? [{ ...sonuc[i]!, miktar: ucHane(kolda - m) }] : []), ustunki);
+      const eski = sonuc.findIndex((s) => ayniSatir(s, ust));
+      const ustunki = { ...sonuc[i]!, uretimEmriId: ust, miktar: ucHane(m + (eski < 0 ? 0n : binde(sonuc[eski]!.miktar))) };
+      if (eski >= 0) sonuc[eski] = ustunki;
+      sonuc.splice(i, 1, ...(kolda > m ? [{ ...sonuc[i]!, miktar: ucHane(kolda - m) }] : []), ...(eski < 0 ? [ustunki] : []));
     }
   }
   return sonuc;
