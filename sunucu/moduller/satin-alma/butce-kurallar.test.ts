@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AlimKalemi } from '#paylasilan/sozlesme/finans.ts';
-import { artisSatirlari, baglananTutar, butceSiniri, faturaDagilimi, satirKalemi, type AlimPayiSatiri, type PaySatiri } from './butce-kurallar.ts';
+import { artisSatirlari, baglananTutar, baskasinaKalan, butceSiniri, faturaDagilimi, payla, satirKalemi, type AlimPayiSatiri, type PaySatiri } from './butce-kurallar.ts';
 
 const satir = (satirId: number, mal: number, birimNo: number | null = 1, kalem: PaySatiri['kalem'] = 'uretim_maliyeti'): PaySatiri => ({ satirId, mal, kalan: mal * 100, birimNo, kalem });
 
@@ -10,6 +10,21 @@ test('satirKalemi: üretime giden alım üretim maliyeti, genel gider kategorini
   assert.equal(satirKalemi('genel_gider', 'bakim_kalibrasyon'), 'bakim_kalibrasyon');
   assert.equal(satirKalemi('genel_gider', null), null);
   assert.equal(satirKalemi('bilinmiyor', 'egitim'), null);
+});
+
+test('5259 payla: ağırlıkla böler, kuruş kaybetmez; ağırlık yoksa eşit böler', () => {
+  assert.deepEqual(payla(10_000, [1, 1, 1]), [3333, 3333, 3334]);
+  assert.deepEqual(payla(12_000, [100, 20]), [10_000, 2000]);
+  assert.deepEqual(payla(10_000, [0, 0, 0]), [3333, 3333, 3334]);
+  assert.deepEqual([payla(10_000, [0, 5]), payla(0, [3, 4]), payla(500, [])], [[0, 10_000], [0, 0], []]);
+});
+
+test('5259 baskasinaKalan: teslim bitene dek ve son teslimden sonraki 30 gün sayılır, 31. gün düşer', () => {
+  const kalan = (bugun: string, teslimBitti = true, sonTeslim: string | null = '2026-11-01') => baskasinaKalan({ pay: 12_000, teslimBitti, sonTeslim, bugun });
+  assert.deepEqual([kalan('2026-11-01'), kalan('2026-11-30'), kalan('2026-12-01'), kalan('2026-12-02')], [12_000, 12_000, 12_000, 0]);
+  assert.equal(kalan('2027-06-01', false), 12_000, 'teslimi süren satır beklenir');
+  assert.equal(kalan('2027-06-01', false, null), 12_000);
+  assert.equal(kalan('2026-11-01', true, null), 0, 'hiç teslim almadan kapanan siparişte beklenmez');
 });
 
 test('faturaDagilimi: eşlenen satırlar kendi birimine, siparişi aşan tutar belgeye kalır; toplam faturaya eşit', () => {

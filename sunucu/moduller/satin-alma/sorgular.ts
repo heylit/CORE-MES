@@ -18,6 +18,8 @@ const etkin = (f: string, miktar: string): string =>
 // (s: sipariş satırı, f: teklif satırı; teklifin takma adı q'dur).
 const satirTutari = (s: string, f: string): string =>
   `round(${s}.miktar * ${etkin(f, `${s}.miktar`)} * (1 - COALESCE(${f}.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100), 2)`;
+// Tedarikçiye ödenen masraf: siparişin, ödeme planının ve tedarikçi faturasının tutarı bununla hesaplanır. Başkasına ödenen (baska_masraf)
+// yalnız alım maliyetine girer.
 const TEKLIF_MASRAFI = '(CASE WHEN q.nakliye_dahil THEN 0 ELSE q.nakliye END + q.diger_masraf)';
 
 // ---- Numaralar ayardaki kalıptan gelir (ayarlar numaraAl); kalıp değişince çakışan numara atlanır.
@@ -158,7 +160,7 @@ export async function altKayitlariOku(db: Db, idler: readonly string[]): Promise
           WHERE r.talep_id = i.talep_id AND r.firma_id = i.firma_id AND r.gonderim IS NULL)) AS "yenidenGonderilecek"
       FROM satin_alma_teklif_istegi i WHERE i.talep_id = ANY($1::uuid[]) ORDER BY i.talep_id, i.gonderim, i.firma_id`),
     teklifler: await q(`SELECT talep_id AS "talepId", id, firma_id AS "firmaId", tedarikci_adi AS "tedarikciAdi", teklif_tarihi AS "teklifTarihi",
-      gecerlilik, para_birimi AS "paraBirimi", kur, iskonto_yuzdesi AS "iskontoYuzdesi", nakliye, diger_masraf AS "digerMasraf",
+      gecerlilik, para_birimi AS "paraBirimi", kur, iskonto_yuzdesi AS "iskontoYuzdesi", nakliye, diger_masraf AS "digerMasraf", baska_masraf AS "baskaMasraf",
       teslim_sekli AS "teslimSekli", nakliye_dahil AS "nakliyeDahil", termin_gun AS "terminGun", vade_gun AS "vadeGun",
       avans_yuzdesi AS "avansYuzdesi", odeme_yontemi AS "odemeYontemi", garanti_ay AS "garantiAy", teknik_uygun AS "teknikUygun", notlar, ilk_toplam AS "ilkToplam", revizyon,
       kaynak
@@ -298,11 +300,11 @@ export const SIPARIS_SATIRI_GELISI = `(CASE WHEN ${SIPARIS_SATIRI_TERMINI} IS NO
 
 // 2611 a, 2637 a, 2638: filtreye uyan siparişlerin bütün satırları (masraf payı siparişin bütün malına oranlanır). Satırın genel iskontolu
 // mal tutarı, sipariş miktarı, net teslimi, kartı (kalemin katalog kartı), fason bağı (sipariş satırının ya da kalemin iş emri), emri
-// (KALEM_EMRI, 2624) ve talebin projesi; masraf siparişin nakliyesi (hariçse) ve diğer masrafı. İptal talep gelmez; birleşmiş kaynağın
+// (KALEM_EMRI, 2624) ve talebin projesi; masraf siparişin nakliyesi (hariçse) ve tedarikçiye ödenen masrafı, baskaMasraf başkasına ödenen. İptal talep gelmez; birleşmiş kaynağın
 // siparişi yoktur (siparişler birleşik taleptedir).
 export interface YolSatiri {
   satirId: number; kalemAdi: string; birim: string; talepId: string; teklifId: string; paraBirimi: string; mal: string; miktar: string; teslim: string;
-  malzemeNo: number | null; fason: boolean; emirId: number | null; projeId: number | null; masraf: string;
+  malzemeNo: number | null; fason: boolean; emirId: number | null; projeId: number | null; masraf: string; baskaMasraf: string;
   // Birleşik talepte kaynağın birimi ve kategorisi (V4 a).
   talepBirimi: string | null; talepKategorisi: string | null;
 }
@@ -324,7 +326,7 @@ export function siparisYolSatirlari(db: Db, f: YolFiltresi): Promise<YolSatiri[]
             coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id), 0)::text AS teslim,
             ${ALTERNATIF_KARTI('s')} AS "malzemeNo", (s.is_emri_id IS NOT NULL OR k.is_emri_id IS NOT NULL) AS fason,
             ${KALEM_EMRI} AS "emirId", t.proje_id AS "projeId",
-            ${TEKLIF_MASRAFI}::text AS masraf,
+            ${TEKLIF_MASRAFI}::text AS masraf, coalesce(q.baska_masraf, 0)::text AS "baskaMasraf",
             coalesce(kt.birim, t.birim) AS "talepBirimi", coalesce(kt.kategori, t.kategori) AS "talepKategorisi"
        ${YOL_KAYNAGI}
        JOIN secilen x ON x.talep_id = s.talep_id AND x.teklif_id = s.teklif_id
@@ -343,7 +345,7 @@ export const onayliTalepSatirlari = (db: Db, varsay: string | 'hepsi' | null, bu
   `SELECT -row_number() OVER (ORDER BY t.id, q.id, k.id)::int AS "satirId", k.ad AS "kalemAdi", k.birim, t.id AS "talepId", q.id AS "teklifId", q.para_birimi::text AS "paraBirimi",
           (m.miktar * ${etkin('f', 'm.miktar')} * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100))::text AS mal,
           m.miktar::text AS miktar, '0' AS teslim, coalesce(f.alternatif_kart_no, c.malzeme_no) AS "malzemeNo", k.is_emri_id IS NOT NULL AS fason,
-          ${KALEM_EMRI} AS "emirId", t.proje_id AS "projeId", (CASE WHEN q.nakliye_dahil THEN 0 ELSE q.nakliye END + q.diger_masraf)::text AS masraf,
+          ${KALEM_EMRI} AS "emirId", t.proje_id AS "projeId", ${TEKLIF_MASRAFI}::text AS masraf, coalesce(q.baska_masraf, 0)::text AS "baskaMasraf",
           coalesce(kt.birim, t.birim) AS "talepBirimi", coalesce(kt.kategori, t.kategori) AS "talepKategorisi",
           coalesce(sk.kur, q.kur)::text AS kur, to_char(coalesce($2::date + coalesce(f.termin_gun, q.termin_gun), ${KALEM_TERMINI}), 'YYYY-MM-DD') AS termin
      FROM satin_alma_talep t
@@ -547,18 +549,18 @@ export async function altKayitlariYaz(db: Db, t: TalepYazimi, yeniSiparisNo: () 
     await db.sorgu(
       `INSERT INTO satin_alma_teklif (talep_id, id, sira, firma_id, tedarikci_adi, teklif_tarihi, gecerlilik, para_birimi, kur, iskonto_yuzdesi,
          nakliye, diger_masraf, teslim_sekli, nakliye_dahil, termin_gun, vade_gun, avans_yuzdesi, garanti_ay, teknik_uygun, notlar, ilk_toplam, revizyon,
-         odeme_yontemi)
-       VALUES ($1, $2, $22, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $23)
+         odeme_yontemi, baska_masraf)
+       VALUES ($1, $2, $22, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $23, $24)
        ON CONFLICT (talep_id, id) DO UPDATE SET sira = EXCLUDED.sira, firma_id = EXCLUDED.firma_id, tedarikci_adi = EXCLUDED.tedarikci_adi,
          teklif_tarihi = EXCLUDED.teklif_tarihi, gecerlilik = EXCLUDED.gecerlilik, para_birimi = EXCLUDED.para_birimi, kur = EXCLUDED.kur,
          iskonto_yuzdesi = EXCLUDED.iskonto_yuzdesi, nakliye = EXCLUDED.nakliye, diger_masraf = EXCLUDED.diger_masraf,
          teslim_sekli = EXCLUDED.teslim_sekli, nakliye_dahil = EXCLUDED.nakliye_dahil, termin_gun = EXCLUDED.termin_gun,
          vade_gun = EXCLUDED.vade_gun, avans_yuzdesi = EXCLUDED.avans_yuzdesi, garanti_ay = EXCLUDED.garanti_ay,
          teknik_uygun = EXCLUDED.teknik_uygun, notlar = EXCLUDED.notlar, ilk_toplam = EXCLUDED.ilk_toplam, revizyon = EXCLUDED.revizyon,
-         odeme_yontemi = EXCLUDED.odeme_yontemi`,
+         odeme_yontemi = EXCLUDED.odeme_yontemi, baska_masraf = EXCLUDED.baska_masraf`,
       [id, q.id, q.firmaId, q.tedarikciAdi, q.teklifTarihi, q.gecerlilik, q.paraBirimi, q.kur, q.iskontoYuzdesi, q.nakliye, q.digerMasraf,
         q.teslimSekli, q.nakliyeDahil, q.terminGun, q.vadeGun, q.avansYuzdesi, q.garantiAy, q.teknikUygun, q.notlar, q.ilkToplam, q.revizyon, sira,
-        q.odemeYontemi ?? null],
+        q.odemeYontemi ?? null, q.baskaMasraf ?? null],
     );
     await db.sorgu('DELETE FROM satin_alma_teklif_satiri WHERE talep_id = $1 AND teklif_id = $2', [id, q.id]);
     await db.sorgu(
@@ -1763,7 +1765,7 @@ export interface SiparisOdemeKosulu {
   teklifId: string; toplam: string; avans: string; kalan: string; vadeGun: number; siparisTarihi: string | null; beklenenTeslim: string | null; malKabul: string | null; kdvOrani: string | null;
   vadeBaslangici: 'teslim' | 'siparis'; partiler: { gun: string; oran: string }[]; tamTeslim: boolean;
   // 2472: kalanı kapatılmış (Logo kapatma durumu dolu) siparişin gerçekleşen değeri kuralda hesaplanır; SQL satır değerlerini verir:
-  // satırın genel iskontolu mal tutarı, sipariş miktarı ve net teslimi; masraf nakliye (hariçse) ve diğer masraf.
+  // satırın genel iskontolu mal tutarı, sipariş miktarı ve net teslimi; masraf nakliye (hariçse) ve tedarikçiye ödenen masraf.
   kapali: boolean; satirlar: { mal: string; miktar: string; teslim: string }[]; masraf: string;
   odemeYontemi: OdemeYontemi | null;
 }
@@ -3135,10 +3137,10 @@ export async function kalemleriAyrilanTalebeTasi(db: Db, kaynakId: string, yeniI
   await db.sorgu(
     `INSERT INTO satin_alma_teklif (talep_id, id, sira, firma_id, tedarikci_adi, teklif_tarihi, gecerlilik, para_birimi, kur, iskonto_yuzdesi, nakliye,
        diger_masraf, teslim_sekli, nakliye_dahil, termin_gun, vade_gun, avans_yuzdesi, garanti_ay, teknik_uygun, notlar, ilk_toplam, revizyon, olusturma,
-       odeme_yontemi, kaynak)
+       odeme_yontemi, kaynak, baska_masraf)
      SELECT $2, m.yeni, t.sira, t.firma_id, t.tedarikci_adi, t.teklif_tarihi, t.gecerlilik, t.para_birimi, t.kur, t.iskonto_yuzdesi, t.nakliye,
        t.diger_masraf, t.teslim_sekli, t.nakliye_dahil, t.termin_gun, t.vade_gun, t.avans_yuzdesi, t.garanti_ay, t.teknik_uygun, t.notlar, t.ilk_toplam,
-       t.revizyon, t.olusturma, t.odeme_yontemi, t.kaynak
+       t.revizyon, t.olusturma, t.odeme_yontemi, t.kaynak, t.baska_masraf
        FROM unnest($3::uuid[], $4::uuid[]) AS m(eski, yeni) JOIN satin_alma_teklif t ON t.talep_id = $1 AND t.id = m.eski`,
     [kaynakId, yeniId, ...eslem]);
   const satirlar = await db.sorgu<Record<string, unknown>>(
