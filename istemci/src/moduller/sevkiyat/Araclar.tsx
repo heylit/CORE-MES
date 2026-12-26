@@ -5,6 +5,7 @@ import type { Arac, AracGovdesi, AraclarCevabi, AracTuru } from '#paylasilan/soz
 import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { ARAC_TURLERI, ARAC_TURU_ADI, sayiMetni } from './bicim.ts';
+import { DigerSayfalar } from './DigerSayfalar.tsx';
 import { useAracKomutu, useAraclar, useYetki } from './veri.ts';
 import './sevkiyat.css';
 
@@ -112,7 +113,7 @@ export function Araclar() {
 
   return (
     <div className="tc-sevkiyat">
-      <Kart baslik={`Araçlar · ${aktifler.length}`} sag={yetki.tanimYaz ? <Dugme tur="birincil" simge="plus" onClick={() => formAc(bosTaslak())}>Yeni araç</Dugme> : undefined}>
+      <Kart baslik={`Araçlar · ${aktifler.length}`} sag={<><DigerSayfalar />{yetki.tanimYaz && <Dugme tur="birincil" simge="plus" onClick={() => formAc(bosTaslak())}>Yeni araç</Dugme>}</>}>
         {bagsiz > 0 && <p className="tc-sevkiyat-ince">{bagsiz} araç İdari İşler’deki kaydına bağlı değil; serviste ya da görevde olduğu burada görünmez. Aracı düzenleyip bağlayın.</p>}
         <Tablo etiket="Araçlar" sutunlar={sutunlar} satirlar={araclar} satirAnahtari={(a) => a.id} bosMesaj="Araç yok." />
       </Kart>
