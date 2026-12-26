@@ -102,6 +102,8 @@ export async function butceRaporu(db: Db, k: Kullanici, g: Donem & { birim: Kaps
   const belgeKaydi = (b: sorgular.YilBelgesi): NottakiKayit => ({ firmaId: b.firmaId, no: b.belgeNo, tarih: b.tarih, kurus: gideriBol({ ...b, dagilim: null })[0]?.kurus ?? 0 });
   const siparisKaydi = (x: (typeof icindeki)[number]): NottakiKayit => ({ firmaId: x.firmaId, no: x.siparisNo, tarih: x.termin, kurus: x.tl });
   const kursuz = icindeki.filter((x) => x.tl === null);
+  // Bir sipariş satırının iki kaydı olabilir (tedarikçiye ve başkasına ödenen); notta satır sayılır.
+  const satirSayisi = (l: typeof icindeki): number => new Set(l.map((x) => x.satirId)).size;
 
   const r = v.rapor(kapsam), notlar = await notlariOku(db, g);
   const adlar = await kisiAdlari(db, notlar.map((n) => n.kisiId));
@@ -117,8 +119,8 @@ export async function butceRaporu(db: Db, k: Kullanici, g: Donem & { birim: Kaps
       siparisiBagsiz: { adet: bagsiz.length, tutar: tl(bagsiz.reduce((t, b) => t + gideriBol({ ...b, dagilim: null })[0]!.kurus, 0)) },
       faturasiBaglanmamis: { adet: eski.length, tutar: tl(eski.reduce((t, x) => t + (x.tl ?? 0), 0)) },
       faturasiEksik: { adet: eksik.length, tutar: tl(eksik.reduce((t, x) => t + (x.tl ?? 0), 0)) },
-      sonrakiYil: { adet: sonraki.length, tutar: tl(sonraki.reduce((t, x) => t + (x.tl ?? 0), 0)) },
-      hesaplanamayan: kursuz.length, yaklasik: icindeki.filter((x) => x.tl !== null && x.yaklasik).length,
+      sonrakiYil: { adet: satirSayisi(sonraki), tutar: tl(sonraki.reduce((t, x) => t + (x.tl ?? 0), 0)) },
+      hesaplanamayan: satirSayisi(kursuz), yaklasik: icindeki.filter((x) => x.tl !== null && x.yaklasik).length,
       eslenmemisBirim: kapsamda(null) ? v.dagilim.eslenmemisBirim : 0,
     },
     notKayitlari: goren.tam ? await notKayitlari(db, [
