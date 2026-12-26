@@ -79,6 +79,19 @@ test('dokuz alanlı form yazarak kurulur ve tek dokunuşla yayımlanır', async 
   expect(yazilan[2]?.govde).toMatchObject({ revNo: '00', ozet: 'İlk yayın' });
 });
 
+// Çubuk sayfanın üst boşluğunu geri alarak yapışır; boşluk değişip çubuk değişmezse üstü kesilir (5205).
+test('sayfa kayınca form kurma çubuğu üstte, kesilmeden durur', async ({ page, ac }) => {
+  await sahteUclar(page);
+  await ac('/formlar/tasarim/31');
+  await expect(page.getByRole('region', { name: 'Form', exact: true }).getByText('ORN-Etiket okunur')).toBeVisible();
+  const olc = () => page.locator('.tc-kabuk-icerik').evaluate((k) => {
+    k.scrollTop = 400;
+    return { kayan: k.scrollTop, ust: Math.round(k.querySelector('.tc-frm-kur-cubuk')!.getBoundingClientRect().top - k.getBoundingClientRect().top) };
+  });
+  await expect.poll(async () => (await olc()).kayan, 'sayfa kaymadı').toBeGreaterThan(200);
+  expect((await olc()).ust, 'çubuk içeriğin üst kenarında değil').toBe(0);
+});
+
 test('kâğıt görünümü taşmaz, düğmeler görünür alanda; alan açılıp ayarı değişir, PDF ve deneme pencerede gelir', async ({ page, ac }) => {
   await sahteUclar(page);
   await ac('/formlar/tasarim/31');
