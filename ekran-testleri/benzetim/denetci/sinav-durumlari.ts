@@ -391,6 +391,15 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     },
   },
   {
+    ad: 'K3: OP 10\'un çıktısı kendi yarı mamul kartıdır, statüyle aranan parça eksik görünse de yanlış alarm çıkmaz',
+    boz(v) {
+      elleVerilmisEmir(v, 4, 5);
+      ekle(v, 'rota_adimi', { id: 1, operasyon_id: 201 });
+      ekle(v, 'rota_adim_ciktisi', { adim_id: 1, cikti_malzeme_id: 3 });
+    },
+    yanan: { K4: [b('emir BNZ-3, OP 10, BNZ-HAM', '10 (4 adet x 2.5)', '7.5')] },
+  },
+  {
     ad: 'K4: bir boydan 4 parça, 4 adet x 0,625 = 2,5 kg; çevrimdeki parça sayısı miktarı ikinci kez bölmez (T14)',
     boz(v) {
       ekle(v, 'recete_rota_statu', { id: 5, operasyon_id: 301 });

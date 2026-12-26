@@ -37,6 +37,7 @@ export const z19: TiklamaSenaryosu = {
     let b!: Awaited<ReturnType<typeof terminaldeEmir>>;
     let t!: Terminal;
     const saglam = async (): Promise<number[]> => [(await sayimlar(i, a.emir.id))[10] ?? 0, (await sayimlar(i, b.emir.id))[10] ?? 0];
+    const gorunenler = (): Promise<string[]> => t.sayfa.evaluate(() => (globalThis as Izleyen).gorunenIsler ?? []);
     await s.adim(HAZIRLIK_ADIMI, async () => {
       a = await terminaldeEmir(s.k, s.tesis, 4);
       b = await terminaldeEmir(s.k, s.tesis, 2);
@@ -55,11 +56,12 @@ export const z19: TiklamaSenaryosu = {
       const onceki = isler.map((x) => x.paket);
       await i.yaz('ornek.planlama', '/arkon/kuyruk-sira/sirala', { istasyon: s.tesis.torna.kod, onceki, yeni: onceki.toReversed(), kaynak: 'tiklama' });
       await s.esit('Listenin ilk işi', b.emir.no, async () => { const m = await t.sayfa.locator('.tc-ay1-is').first().innerText(); return isler.find((x) => m.includes(x.no))?.no; });
-      await s.esit('Yenilenirken görünen işler', [a.emir.no], () => t.sayfa.evaluate(() => (globalThis as Izleyen).gorunenIsler ?? []), 0);
+      await s.esit('Yenilenirken görünen işler', [a.emir.no], gorunenler, 0);
     });
     await s.adim(SAYIM, async () => {
       await t.iyiArti();
       await s.esit('Sunucuda A ve B', [4, 0], saglam);
+      await s.esit('Sayımdan sonra görünen işler', [a.emir.no], gorunenler, 0);
       await t.bitir();
     });
     await s.adim(SON, async () => {
