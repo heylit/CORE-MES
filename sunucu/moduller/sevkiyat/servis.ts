@@ -312,9 +312,10 @@ async function firmaKonumuyla<T extends NoktaGovdesi>(db: Db, govde: T): Promise
   if (adresId !== null && konum === null) throw gecersiz(ADRES_FIRMADA_YOK);
   return konum ? { ...govde, adresId, enlem: konum.enlem, boylam: konum.boylam, adres: konum.adres } : { ...govde, adresId };
 }
-// Alan gönderilmezse kayıttaki kalır; fabrikaya çevrilen noktada anlamı kalmadığı için düşer.
+// Alan gönderilmezse kayıttaki kalır; yeri değişen ya da fabrikaya çevrilen noktada eski yerin yolu geçersizdir, düşer.
 function elleYolla(govde: NoktaGovdesi, onceki: NoktaSatiri | null) {
-  const eski = onceki === null ? { elleKilometre: null, elleDakika: null } : elleYolOf(onceki);
+  const ayniYer = onceki !== null && Number(onceki.enlem).toFixed(6) === govde.enlem.toFixed(6) && Number(onceki.boylam).toFixed(6) === govde.boylam.toFixed(6);
+  const eski = !ayniYer ? { elleKilometre: null, elleDakika: null } : elleYolOf(onceki);
   const yol = { elleKilometre: govde.elleKilometre === undefined ? eski.elleKilometre : govde.elleKilometre, elleDakika: govde.elleDakika === undefined ? eski.elleDakika : govde.elleDakika };
   const yazilan = govde.tur === 'fabrika' && govde.elleKilometre == null && govde.elleDakika == null ? { elleKilometre: null, elleDakika: null } : yol;
   const ihlal = elleYolIhlali(govde.tur, yazilan);
@@ -348,10 +349,9 @@ export async function noktaGuncelle(db: Db, id: number, govde: NoktaGovdesi & { 
   if (fabrikayaCevrilemez(onceki.tur, govde.tur, govde.tur === 'fabrika' && await sorgu.noktaIsteKullaniliyor(db, id))) {
     throw gecersiz('Bu nokta işlerde kullanılıyor; fabrika yapılamaz.');
   }
-  const yol = elleYolla(govde, onceki);
   await fabrikaCakismasi(db, govde, id);
   await firmaDenetle(db, govde, id);
-  const yazilan = await firmaKonumuyla(db, await fabrikaKonumuyla(db, govde, onceki));
+  const yazilan = await firmaKonumuyla(db, await fabrikaKonumuyla(db, govde, onceki)), yol = elleYolla(yazilan, onceki);
   return noktaCevabi(surumluYazildi(await sorgu.noktaGuncelle(db, id, govde.surum, { ...yazilan, ...yol, firmaId: yazilan.firmaId ?? null })));
 }
 // Açık soru 12: onaylı plandaki araç ve nokta, onay kaldırılmadan değişmez.

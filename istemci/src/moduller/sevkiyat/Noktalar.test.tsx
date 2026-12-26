@@ -93,6 +93,29 @@ describe('Noktalar', () => {
     expect(yazilan[0]!.govde).toMatchObject({ elleKilometre: null, elleDakika: null });
   });
 
+  it('K23: formda yer değişince km ve süre boşalır, ad ve adres metni değişince kalır', async () => {
+    const yazilan = sunucuKur(TANIMCI, undefined, { ...NOKTALAR, noktalar: NOKTALAR.noktalar.map((n) => (n.tur === 'fabrika' ? n : { ...n, tur: 'diger' as const, firmaId: null, enlem: 41, elleKilometre: 90.5, elleDakika: 70 })) }, BOS_HARITA);
+    ac();
+    fireEvent.click((await screen.findAllByRole('button', { name: /noktasını düzenle$/ })).at(-1)!);
+    const alanlar = () => [/^Fabrikadan km/, /^Gidiş süresi/].map((x) => screen.getByLabelText<HTMLInputElement>(x).value);
+    await screen.findByLabelText(/^Fabrikadan km/);
+    doldur('Ad', 'Deneme Yeni Ad');
+    doldur('Açık adres', 'Deneme Cad. 5');
+    doldur('Enlem', '41.000000');
+    expect(alanlar()).toEqual(['90.5', '70']);
+    doldur('Enlem', '41.5');
+    await waitFor(() => expect(alanlar()).toEqual(['', '']));
+    doldur('Fabrikadan km', '120');
+    doldur('Gidiş süresi', '95');
+    doldur('Boylam', '20.5');
+    expect(alanlar()).toEqual(['', '']);
+    doldur('Fabrikadan km', '130');
+    doldur('Gidiş süresi', '100');
+    fireEvent.submit(screen.getByRole('form', { name: 'Noktayı düzenle' }));
+    await waitFor(() => expect(yazilan).toHaveLength(1));
+    expect(yazilan[0]!.govde).toMatchObject({ enlem: 41.5, boylam: 20.5, elleKilometre: 130, elleDakika: 100 });
+  });
+
   it('firmadan alınan nokta firmanın adını, türünü ve adresini alır, konum firmanın ilçe ve iliyle aranır; noktası olan firma seçilemez', async () => {
     const yazilan = sunucuKur(TANIMCI);
     ac();
@@ -151,7 +174,8 @@ describe('Noktalar', () => {
     const yazilan = sunucuKur(TANIMCI);
     const KONUMLU = { ...FIRMALAR.firmalar[0]!, id: 13, ad: 'Örnek Adresli Firma', fason: false, tur: 'musteri' as const, konumlar: [
       { adresId: null, tur: 'merkez' as const, ad: 'Merkez', adres: 'Merkez Cad. 1', enlem: 39.91, boylam: 32.71 },
-      { adresId: 31, tur: 'teslim' as const, ad: 'Depo', adres: 'Depo Yolu 2', enlem: 39.97, boylam: 32.77 },
+      { adresId: 31, tur: 'teslim' as const, ad: 'Depo', adres: 'Depo Yolu 2', enlem: 41.97, boylam: 32.77 },
+      { adresId: 32, tur: 'sube' as const, ad: 'Şube', adres: 'Şube Yolu 3', enlem: 42.1, boylam: 33.1 },
     ] };
     vi.mocked(fetch).mockImplementation(async (adres, ayar) => {
       const yol = String(adres).replace('/api', '');
@@ -159,7 +183,7 @@ describe('Noktalar', () => {
       if (yol === '/oturum') return json(200, { kullanici: TANIMCI } satisfies OturumCevabi);
       if (yol === '/sevkiyat/noktalar') return json(200, NOKTALAR);
       if (yol.startsWith('/sevkiyat/firmalar')) return json(200, { firmalar: [KONUMLU] } satisfies FirmaAramaCevabi);
-      if (yol === '/sevkiyat/harita') return json(200, { harita: null } satisfies HaritaCevabi);
+      if (yol === '/sevkiyat/harita') return json(200, { harita: BOS_HARITA } satisfies HaritaCevabi);
       return json(200, { sonuclar: [], dizinVar: true, kisaBaglanti: false });
     });
     ac();
@@ -169,10 +193,14 @@ describe('Noktalar', () => {
     expect(screen.queryByLabelText(/^Enlem/)).toBeNull();
     expect((screen.getByLabelText(/^Açık adres/) as HTMLInputElement).readOnly).toBe(true);
     expect((screen.getByLabelText(/^Açık adres/) as HTMLInputElement).value).toBe('Merkez Cad. 1');
+    // Bir adrese yazılan km ve süre, başka adres seçilince kalmaz.
+    fireEvent.change(screen.getByLabelText('Firma adresi'), { target: { value: '32' } });
+    fireEvent.change(await screen.findByLabelText(/^Fabrikadan km/), { target: { value: '210' } });
+    fireEvent.change(screen.getByLabelText(/^Gidiş süresi/), { target: { value: '150' } });
     fireEvent.change(screen.getByLabelText('Firma adresi'), { target: { value: '31' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazilan).toHaveLength(1));
-    expect(yazilan[0]?.govde).toMatchObject({ firmaId: 13, adresId: 31, enlem: 39.97, boylam: 32.77, adres: 'Depo Yolu 2' });
+    expect(yazilan[0]?.govde).toMatchObject({ firmaId: 13, adresId: 31, enlem: 41.97, boylam: 32.77, adres: 'Depo Yolu 2', elleKilometre: null, elleDakika: null });
   });
 
   it('2133-2 a, 2133-3 a: konumu eksik firma listelenir; konum ver formu firmadan dolar, öneri seçilip kaydedilince nokta açılır', async () => {
