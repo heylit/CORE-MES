@@ -13,7 +13,7 @@ import type { RaporCevabi, RaporOlcusu } from '#paylasilan/sozlesme/rapor.ts';
 import type { TakvimCevabi } from '#paylasilan/sozlesme/vardiya.ts';
 import { uygulamaSecenekleri } from '../../uygulama-secenekleri.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
-import { rapor } from './rapor.ts';
+import { rapor, terminalOeesi } from './rapor.ts';
 import { oee } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -226,5 +226,81 @@ describe('rapor (gerçek PostgreSQL)', () => {
     for (const bozuk of [`${a}`, `${b},${a}`, `${a},${a}`, 'x,y', `${a},${a + 93 * 86_400_000}`]) {
       assert.equal((await iste(cerez, `/oee/rapor?sinirlar=${bozuk}`)).statusCode, 400, bozuk);
     }
+  });
+
+  // 5251: terminalin Analiz paneli.
+  const terminal = (gun: string, saatler: [string, string], istasyon = 'RPR-IA', simdi = `2020-${gun}T23:59:00+03:00`, kisi = yonetici) => tx((db) =>
+    terminalOeesi(db, kisi, { istasyon, baslangic: `2020-${gun}T${saatler[0]}:00+03:00`, bitis: `2020-${gun}T${saatler[1]}:00+03:00` }, Date.parse(simdi)));
+
+  test('terminal: oranlar OEE sayfasıyla aynıdır; mola boyunca açık kayıt molada çalışmaz, kalite reddi kaliteyi düşürür', async () => {
+    const t = await yaz<TakvimCevabi>('/vardiyalar', { ad: 'ORN Molalı', baslangic: '08:00', bitis: '16:00', molalar: [{ baslangic: '12:00', bitis: '12:30' }] }, { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() });
+    const vardiyaId = t.vardiyalar.find((v) => v.ad === 'ORN Molalı')!.id;
+    const kod = 'RPR-IM';
+    const merkez = await ekle("INSERT INTO is_merkezi (kod, ad) VALUES ('RPR-M', 'RPR-M') RETURNING id");
+    await yaz('/vardiya-matrisi/degistir', { isMerkeziId: merkez, gun: 1, vardiyaId, acik: true });
+    const ist = await ekle("INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif, tip) VALUES ($1, $1, $2, true, 'talasli') RETURNING id", [kod, merkez]);
+    const mk = await ekle("INSERT INTO makine (kod, ad, istasyon_id) VALUES ('RPR-MM', 'RPR-MM', $1) RETURNING id", [ist]);
+    const e = await emirAc(ist, mk, 'ORN Burç');
+    // 2020-03-02 pazartesi: 09.00-15.30 tek açık kayıt, 12.00-12.30 mola. Planlı 450, çalışma 360 dk.
+    const an2 = (saat: string) => `2020-03-02T${saat}:00+03:00`;
+    await kullanim(e, ist, mk, an2('09:00'), an2('15:30'));
+    await sayim(e, ist, 'saglam', 80, an2('11:00'));
+    await sayim(e, ist, 'red', 10, an2('14:00'));
+    const c = await terminal('03-02', ['08:00', '16:00'], kod);
+    const sayfa = (await tx((db) => oee(db, yonetici, { baslangic: '2020-03-02', bitis: '2020-03-02' }))).istasyonlar.find((i) => i.kod === kod)!;
+    assert.deepEqual(dort(c), dort(sayfa));
+    assert.deepEqual([c.planliDk, c.calismaDk, c.saglam, c.hurda, c.vardiyasiz], [450, 360, 80, 10, false]);
+    assert.deepEqual([c.kullanilabilirlik, c.kalite], [0.8, 0.8889]);
+    // Vardiya bitiminden sonra açılan özet: bitiş anındaki sayım girer, sonraki girmez.
+    await sayim(e, ist, 'saglam', 1, an2('16:00'));
+    await sayim(e, ist, 'saglam', 50, an2('16:10'));
+    assert.equal((await terminal('03-02', ['08:00', '16:00'], kod)).saglam, 81);
+    // Süren vardiya okuma anında kesilir.
+    const suren = await terminal('03-02', ['08:00', '16:00'], kod, an2('12:30'));
+    assert.deepEqual([suren.planliDk, suren.calismaDk, suren.saglam, suren.hurda], [240, 180, 80, 0]);
+  });
+
+  test('terminal: gece yarısını geçen vardiya tek penceredir', async () => {
+    const c = await tx((db) => terminalOeesi(db, yonetici, { istasyon: 'RPR-IA', baslangic: an('06', '22:00'), bitis: an('07', '06:00') }, ms('07', '09:00')));
+    const r = await oku([ms('06', '22:00'), ms('07', '06:00')], { istasyon: 'RPR-IA' });
+    assert.deepEqual(dort(c), dort(r.istasyonlar[0]!));
+    assert.deepEqual([c.saglam, c.calismaDk], [30, 120]);
+    assert.notEqual(c.oee, null);
+  });
+
+  test('terminal: vardiyasız istasyon, çalışma kaydı olmayan sayım ve boş vardiya birbirinden ayrılır', async () => {
+    const gun = (saat: string) => `2020-04-06T${saat}:00+03:00`;
+    const bos = await terminal('04-06', ['08:00', '16:00']);
+    assert.deepEqual([bos.vardiyasiz, bos.planliDk, bos.kullanilabilirlik, bos.oee, bos.performans, bos.kalite, bos.saglam], [false, 960, 0, 0, null, null, 0]);
+    const el = await terminal('04-06', ['08:00', '16:00'], 'RPR-EL');
+    assert.deepEqual([el.vardiyasiz, el.oee, el.kalite], [false, null, null]);
+    const vardiyasiz = await terminal('04-06', ['08:00', '16:00'], 'RPR-IB');
+    assert.deepEqual([vardiyasiz.vardiyasiz, vardiyasiz.oee], [true, null]);
+    for (const m of [ids.M1, ids.M2]) {
+      const e = await emirAc(ids.A, m, 'ORN Flanş');
+      // Sayımın makinesi işin son çalıştığı makinedir; o gün çalışma kaydı yoktur.
+      await kullanim(e, ids.A, m, '2020-04-05T09:00:00+03:00', '2020-04-05T10:00:00+03:00');
+      await sayim(e, ids.A, 'saglam', 6, gun('09:00'), 'elle');
+    }
+    const kayitsiz = await terminal('04-06', ['08:00', '16:00']);
+    assert.deepEqual([kayitsiz.vardiyasiz, kayitsiz.planliDk, kayitsiz.oee, kayitsiz.kalite, kayitsiz.saglam], [false, null, null, null, 12]);
+  });
+
+  test('terminal ucu: terminal işlemiyle açılır, kapsam dışı ya da olmayan istasyon 404, bozuk pencere 400', async () => {
+    const saat = (fark: number) => new Date(Date.now() + fark * 3_600_000).toISOString(); // saat-serbest: pencere şimdiye göredir, değer ölçülmez
+    const url = (istasyon: string, bas: string, bit: string) => `/oee/terminal?${new URLSearchParams({ istasyon, baslangic: bas, bitis: bit }).toString()}`;
+    const operator = await kisiKur('rpr_operator', 'terminal.uret');
+    const yabanci = await kisiKur('rpr_yabanci2', 'kisiler.oku');
+    const suren = url('RPR-IB', saat(-1), saat(7));
+    assert.equal((await iste(yabanci.cerez, suren)).statusCode, 403);
+    const c = await iste(operator.cerez, suren);
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual(Object.keys(c.json() as object).sort(), ['calismaDk', 'hurda', 'kalite', 'kullanilabilirlik', 'oee', 'performans', 'planliDk', 'saglam', 'vardiyasiz']);
+    await yaz(`/kisi-is-merkezleri/${operator.kisi.id}/belirle`, { isMerkeziIdleri: [ids.merkezB] });
+    assert.equal((await iste(operator.cerez, suren)).statusCode, 200);
+    assert.equal((await iste(operator.cerez, url('RPR-IA', saat(-1), saat(7)))).statusCode, 404);
+    assert.equal((await iste(cerez, url('RPR-YOK', saat(-1), saat(7)))).statusCode, 404);
+    for (const [b, s] of [[1, 9], [-1, -2], [-1, 24], [-60, -52]] as const) assert.equal((await iste(cerez, url('RPR-IA', saat(b), saat(s)))).statusCode, 400, `${String(b)} ${String(s)}`);
+    assert.equal((await iste(cerez, url('RPR-IA', 'dün', saat(1)))).statusCode, 400);
   });
 });

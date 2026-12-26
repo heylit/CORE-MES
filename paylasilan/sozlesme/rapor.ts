@@ -40,3 +40,15 @@ export const raporCevabi = z.object({
 });
 export type RaporOlcusu = z.output<typeof raporOlcusu>;
 export type RaporCevabi = z.output<typeof raporCevabi>;
+
+// 5251: Üretim Terminali'nin Analiz paneli. Vardiyanın başını ve sonunu terminal verir; oranlar aynı pencerede raporunkidir. Süren
+// vardiya okuma anında kesilir. Bitmiş vardiya kısa süre daha okunur: özet vardiya bitiminden sonra açılabilir.
+export const terminalOeeSorgusu = z.object({
+  istasyon: z.string().trim().min(1).max(40),
+  baslangic: z.iso.datetime({ offset: true }), bitis: z.iso.datetime({ offset: true }),
+}).strict().refine((s) => { const ms = Date.parse(s.bitis) - Date.parse(s.baslangic); return ms > 0 && ms <= GUN_MS; }, { message: 'Vardiya aralığı geçersiz.', path: ['bitis'] });
+export const terminalOeeOkunur = (baslangicMs: number, simdi: number): boolean => baslangicMs < simdi && simdi - baslangicMs <= 2 * GUN_MS;
+// vardiyasiz: istasyonun makinelerine vardiya girilmemiştir. Oranlar vardiya varken de boş olabilir: sayımı olup çalışma kaydı olmayan makine.
+export const terminalOeeCevabi = raporOlcusu.extend({ vardiyasiz: z.boolean() });
+export type TerminalOeeSorgusu = z.output<typeof terminalOeeSorgusu>;
+export type TerminalOeeCevabi = z.output<typeof terminalOeeCevabi>;

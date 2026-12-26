@@ -1,7 +1,8 @@
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { NEDEN_YOK, nedenAdi } from '../../../../../../arkon/web/src/data/durus-nedeni.ts';
+import type { TerminalOeeCevabi } from '#paylasilan/sozlesme/rapor.ts';
 import { iki, sayi } from '../cekirdek/bicim.ts';
-import type { DurusGerceklesmesi } from '../cekirdek/vardiya.ts';
+import { birlesimSuresi, type DurusGerceklesmesi } from '../cekirdek/vardiya.ts';
 import { useGenislik } from './kancalar.ts';
 import { yuzde, type VardiyaHesabi } from './kurallar.ts';
 import { durumAdi, durumRengi } from './Parcalar.tsx';
@@ -18,11 +19,14 @@ export function VardiyaTanimsiz() {
   );
 }
 
-export function OeeHalkasi({ c }: { c: VardiyaHesabi }) {
+// Sunucunun sayısı hurda ile kalite reddinin toplamıdır; karar bekleyen parça içinde değildir, o yüzden "hatalı" denmez.
+const kayipMetni = (c: VardiyaHesabi, sunucu: TerminalOeeCevabi | null): string => (sunucu === null ? `${c.scrap} hurda` : `${sayi(sunucu.hurda)} hurda ve red`);
+
+export function OeeHalkasi({ c, sunucu }: { c: VardiyaHesabi; sunucu: TerminalOeeCevabi | null }) {
   const parcalar = [
-    { l: 'Kullanılabilirlik', v: c.A, durum: 'calisiyor' as const, r: 62, d: `Çalışma ${Math.round(c.run / 60000)} / planlı ${Math.round(c.planned / 60000)} dk` },
+    { l: 'Kullanılabilirlik', v: c.A, durum: 'calisiyor' as const, r: 62, d: c.sureDk === null ? 'Okunmadı' : `Çalışma ${Math.round(c.sureDk.calisma)} / planlı ${c.sureDk.planli === null ? '—' : Math.round(c.sureDk.planli)} dk` },
     { l: 'Performans', v: c.P == null ? null : Math.min(1, c.P), durum: 'ayar' as const, r: 48, d: 'Planlı çevrimle yapılabilecek parçaya göre' },
-    { l: 'Kalite', v: c.Q, durum: 'bitti' as const, r: 34, d: `${c.good} iyi · ${c.scrap} hurda` },
+    { l: 'Kalite', v: c.Q, durum: 'bitti' as const, r: 34, d: `${sayi(c.good)} iyi · ${kayipMetni(c, sunucu)}` },
   ];
   return (
     <div className="tc-ay1-oee" title="OEE = Kullanılabilirlik × Performans × Kalite · bu vardiyanın kayıtlarından">
@@ -44,6 +48,7 @@ export function OeeHalkasi({ c }: { c: VardiyaHesabi }) {
         <ul className="tc-ay1-oee-liste">
           {parcalar.map((p) => <li key={p.l} title={p.d} data-durum={p.durum}><i aria-hidden="true" />{p.l}<b>{yuzde(p.v)}</b></li>)}
         </ul>
+        {sunucu?.vardiyasiz ? <small className="tc-ay1-soluk">Bu makinenin iş merkezine vardiya girilmemiş; OEE hesaplanmaz</small> : null}
         {!c.has ? <small className="tc-ay1-soluk">Bu vardiyada henüz kayıt yok</small> : null}
       </div>
     </div>
@@ -98,23 +103,27 @@ export function DurumSeridi({ c, simdi, duruslar, nedenAdiOku, planliMi }: {
   );
 }
 
-export function Analiz({ c, simdi, duruslar, nedenAdiOku, planliMi }: {
-  c: VardiyaHesabi; simdi: number; duruslar: readonly DurusGerceklesmesi[]; nedenAdiOku: (kod: string) => string | null; planliMi: (kod: string | null | undefined) => boolean;
+export function Analiz({ c, sunucu, simdi, duruslar, nedenAdiOku, planliMi }: {
+  c: VardiyaHesabi; sunucu: TerminalOeeCevabi | null; simdi: number; duruslar: readonly DurusGerceklesmesi[]; nedenAdiOku: (kod: string) => string | null; planliMi: (kod: string | null | undefined) => boolean;
 }) {
   if (c.sh.tanimsiz) return <div className="tc-ay1-analiz"><VardiyaTanimsiz /></div>;
-  const beklenen = c.expected;
+  const beklenen = c.expected, kayip = kayipMetni(c, sunucu);
   const fark = beklenen ? c.good / beklenen - 1 : null;
   const enUzun = c.topReason ? nedenAdi(c.topReason, nedenAdiOku) : null;
-  const planliDk = c.stopPMs > 60000 || c.downMs > 60000 ? ` · planlı ${Math.round(Math.max(c.stopPMs, c.downMs) / 60000)} dk (OEE dışı)` : '';
+  // Sunucu yalnız takvimdeki planlı duruşu OEE dışında tutar; planlı nedenle durdurmak planlı süreyi azaltmaz.
+  const takvimdeki = birlesimSuresi(duruslar, c.sh.s, Math.min(simdi, c.sh.e));
+  const planliDk = c.sunucudan
+    ? `${takvimdeki > 60000 ? ` · takvimde planlı ${Math.round(takvimdeki / 60000)} dk (OEE dışı)` : ''}${c.stopPMs > 60000 ? ` · planlı nedenle ${Math.round(c.stopPMs / 60000)} dk` : ''}`
+    : c.stopPMs > 60000 || c.downMs > 60000 ? ` · planlı ${Math.round(Math.max(c.stopPMs, c.downMs) / 60000)} dk (OEE dışı)` : '';
   return (
     <div className="tc-ay1-analiz">
       <div className="tc-ay1-ikili">
-        <OeeHalkasi c={c} />
+        <OeeHalkasi c={c} sunucu={sunucu} />
         <div className="tc-ay1-gostergeler">
           <div className="tc-ay1-gosterge">
             <span className="tc-ay1-ust-yazi">Vardiya üretimi · bu makine</span><b>{sayi(c.good)}<small>iyi</small></b>
             <span className="tc-ay1-gosterge-alt" data-durum={fark == null ? undefined : fark >= 0 ? 'calisiyor' : 'durakli'}>
-              {fark == null ? `${c.scrap} hurda` : `${fark >= 0 ? '▲ ' : '▼ '}Planlı hızın %${Math.abs(Math.round(fark * 100))}${fark >= 0 ? ' üstünde' : ' altında'} · ${c.scrap} hurda`}
+              {fark == null ? kayip : `${fark >= 0 ? '▲ ' : '▼ '}Planlı hızın %${Math.abs(Math.round(fark * 100))}${fark >= 0 ? ' üstünde' : ' altında'} · ${kayip}`}
             </span>
           </div>
           <div className="tc-ay1-gosterge">
