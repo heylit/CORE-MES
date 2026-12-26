@@ -706,7 +706,7 @@ function OlayPaneli({ satir, roller, kisiler, epostaRolleri, epostaKisileri, sab
     <>
     <Pencere
       acik
-      kapat={kapatIstegi}
+      kapat={kapatIstegi} yaziSorusu={false}
       baslik={satir.baslik}
       tur="yan"
       alt={kuralFormu ? undefined : (

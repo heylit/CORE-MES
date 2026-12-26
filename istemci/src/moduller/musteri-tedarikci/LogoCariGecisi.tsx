@@ -9,7 +9,7 @@ import type {
   LogoCariSonIslemCevabi, LogoCariTopluCevabi, LogoCariTopluSonucu,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import {
-  Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
+  Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Simge, Tablo, useBildirim, useSayfaliCsv, type RozetTonu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -60,14 +60,17 @@ export function LogoCariGecisi() {
   const yazabilir = oturum.data?.islemler.includes(YAZMA_YETKISI) === true;
   const ara = metin.trim().length >= 2 ? metin.trim() : undefined;
   const sorgu = { suzgec, ara, sayfa, siralama };
+  // Sunucuda sayfa sıfırdan başlar.
+  const sayfaOku = (no: number) => {
+    const p = new URLSearchParams({ suzgec, sayfa: String(no) });
+    if (ara !== undefined) p.set('ara', ara);
+    if (siralama !== null) { p.set('sirala', siralama.alan); p.set('yon', siralama.yon); }
+    return api.get<LogoCariListeCevabi>(`/musteri-tedarikci/logo-cari/liste?${p.toString()}`);
+  };
+  const csv = useSayfaliCsv();
   const liste = useQuery({
     queryKey: anahtarlar.logoCariListe(sorgu),
-    queryFn: () => {
-      const p = new URLSearchParams({ suzgec, sayfa: String(sayfa) });
-      if (ara !== undefined) p.set('ara', ara);
-      if (siralama !== null) { p.set('sirala', siralama.alan); p.set('yon', siralama.yon); }
-      return api.get<LogoCariListeCevabi>(`/musteri-tedarikci/logo-cari/liste?${p.toString()}`);
-    },
+    queryFn: () => sayfaOku(sayfa),
     enabled: yazabilir,
     placeholderData: keepPreviousData,
   });
@@ -243,7 +246,10 @@ export function LogoCariGecisi() {
                 secili: suzgec,
                 sec: (d) => suzgecSec(d as Suzgec),
               },
-              csv: { ad: 'logo-gecisi-cariler' },
+              csv: csv({
+                ad: 'logo-gecisi-cariler', sutunlar,
+                oku: async (no) => { const c = await sayfaOku(no - 1); return { satirlar: c.satirlar, toplam: c.uyan, sayfa: no, sayfaBoyu: LOGO_CARI_SAYFA_BOYU }; },
+              }),
             }}
             sayfalama={{ sayfa: sayfa + 1, sayfaBoyu: LOGO_CARI_SAYFA_BOYU, toplam: veri.uyan, degistir: (s) => sayfaYaz(s - 1), etiket: 'Cari sayfaları' }}
           />

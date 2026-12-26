@@ -8,7 +8,7 @@ import type {
 import { LOGO_GECIS_SAYFA_BOYU, LOGO_TOPLU_AZAMI, LOGOYA_GONDER_AZAMI } from '#paylasilan/sozlesme/logo-gecisi-sabitleri.ts';
 import type { LogoMalzemeAramaCevabi, LogoMalzemeEkleCevabi } from '#paylasilan/sozlesme/logo.ts';
 import {
-  AyrintiliRozet, Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
+  AyrintiliRozet, Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, useSayfaliCsv, type RozetTonu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
@@ -98,14 +98,17 @@ export function LogoMalzemeGecisi({ turAdlari }: Ozellikler) {
   });
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const aranan = ara.trim().length >= 2 ? ara.trim() : '';
+  // Sunucuda sayfa sıfırdan başlar.
+  const sayfaOku = (no: number) => api.get<LogoGecisCevabi>(`/malzeme-logo-gecisi?${new URLSearchParams({
+    ...(suzgec ? { suzgec } : {}), sayfa: String(no - 1), ...(aranan ? { ara: aranan } : {}),
+    ...(siralama ? { sirala: siralama.alan, yon: siralama.yon } : {}),
+  }).toString()}`);
   const liste = useQuery({
     queryKey: [...LOGO_GECIS_ANAHTARI, suzgec, aranan, sayfa, siralama],
-    queryFn: () => api.get<LogoGecisCevabi>(`/malzeme-logo-gecisi?${new URLSearchParams({
-      ...(suzgec ? { suzgec } : {}), sayfa: String(sayfa - 1), ...(aranan ? { ara: aranan } : {}),
-      ...(siralama ? { sirala: siralama.alan, yon: siralama.yon } : {}),
-    }).toString()}`),
+    queryFn: () => sayfaOku(sayfa),
     placeholderData: (onceki) => onceki,
   });
+  const csv = useSayfaliCsv();
   const durum = useQuery({ queryKey: ['malzemeler', 'logo-durumu'], queryFn: () => api.get<LogoDurumuCevabi>('/malzeme-logo-durumu') });
   const yenile = async () => {
     await istemci.invalidateQueries({ queryKey: LOGO_GECIS_ANAHTARI });
@@ -262,7 +265,10 @@ export function LogoMalzemeGecisi({ turAdlari }: Ozellikler) {
               secili: suzgec ?? veri.suzgec,
               sec: (d) => { suzgecYaz(d as LogoGecisSuzgeci); sayfaYaz(1); },
             },
-            csv: { ad: 'logo-gecisi-malzemeler' },
+            csv: csv({
+              ad: 'logo-gecisi-malzemeler', sutunlar,
+              oku: async (no) => { const c = await sayfaOku(no); return { satirlar: c.kartlar, toplam: c.uyan, sayfa: no, sayfaBoyu: LOGO_GECIS_SAYFA_BOYU }; },
+            }),
           }}
           sayfalama={{ sayfa, sayfaBoyu: LOGO_GECIS_SAYFA_BOYU, toplam: veri.uyan, degistir: sayfaYaz }}
         />

@@ -66,7 +66,7 @@ function AcPenceresi({ acik, kapat, acildi }: { acik: boolean; kapat: () => void
     if (c !== null) { kapat(); acildi(c.dosya.id); }
   };
   return (
-    <Pencere acik={acik} kapat={kapat} baslik="PPAP dosyası aç" alt={(
+    <Pencere acik={acik} kapat={kapat} yaziSorusu={false} baslik="PPAP dosyası aç" alt={(
       <>
         <Dugme onClick={kapat}>Vazgeç</Dugme>
         <Dugme tur="birincil" simge="plus" disabled={resimId === '' || mesgul} yukleniyor={mesgul} onClick={() => void ac()}>Dosyayı aç</Dugme>

@@ -10,6 +10,7 @@ import type {
   LogoCariSonIslemCevabi, LogoCariTopluCevabi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { csvSatirlari, sayfaVer } from '../../ortak/veri/csv-test-ortak.ts';
 import { LogoCariGecisi } from './LogoCariGecisi.tsx';
 import { cariDurumu, islemSecenekleri, onKontrolPlani, oneriIslemi } from './logo-cari-gecisi.ts';
 
@@ -60,14 +61,14 @@ let kartlar: (kodlar: string[]) => LogoCariKartlariCevabi = (kodlar) => ({
   durum: 'tamam', ileti: null, cariler: [K_YENI, K_BAGLANABILIR].filter((k) => kodlar.includes(k.kod)), okunamayan: [],
 });
 const json = (kod: number, govde: unknown) => new Response(JSON.stringify(govde), { status: kod });
-function sunucuKur(kullanici: Kullanici, listeCevabi: LogoCariListeCevabi = LISTE) {
+function sunucuKur(kullanici: Kullanici, listeCevabi: LogoCariListeCevabi | ((yol: string) => LogoCariListeCevabi) = LISTE) {
   const istekler: { yontem: string; yol: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
     const yontem = secenek?.method ?? 'GET';
     istekler.push({ yontem, yol, govde: secenek?.body ? JSON.parse(String(secenek.body)) as unknown : undefined });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
-    if (yol.startsWith('/musteri-tedarikci/logo-cari/liste?')) return json(200, listeCevabi);
+    if (yol.startsWith('/musteri-tedarikci/logo-cari/liste?')) return json(200, typeof listeCevabi === 'function' ? listeCevabi(yol) : listeCevabi);
     if (yol === '/musteri-tedarikci/logo-cari/son-islem') return json(200, sonIslem);
     if (yol.startsWith('/musteri-tedarikci/logo-cari/kartlar?')) {
       return json(200, kartlar(decodeURIComponent(yol.split('kodlar=')[1] ?? '').split(',')));
@@ -289,5 +290,17 @@ describe('Logo geçişi cariler sekmesi (3474-1)', () => {
     ciz();
     expect(await screen.findByText(/firma yazma yetkisi ister/)).toBeTruthy();
     expect(screen.queryByText('CRM bağı denetimi')).toBeNull();
+  });
+
+  it('5237: CSV süzgece uyan bütün carileri indirir', async () => {
+    sunucuKur(YAZAN, (yol) => {
+      const { satirlar, toplam, sayfa } = sayfaVer(yol, 120, (i) => liste(`ORN-S-${String(i)}`, 'yeni'), { ilkSayfa: 0 });
+      return { ...LISTE, satirlar, uyan: toplam, sayfa };
+    });
+    ciz();
+    await screen.findAllByText('ORN-S-1');
+    const satirlar = await csvSatirlari('logo-gecisi-cariler');
+    expect(satirlar).toHaveLength(120);
+    expect(satirlar.at(-1)).toContain('ORN-S-120 ');
   });
 });

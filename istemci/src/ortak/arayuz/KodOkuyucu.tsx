@@ -127,7 +127,7 @@ export function KodOkuyucu({ okundu: kodOkundu, bekliyor = false, ipucu, kendili
   const dosya = useRef<HTMLInputElement | null>(null);
   const gonder = (o: FormEvent) => { o.preventDefault(); if (elle.trim() !== '') { okundu(okutmaDuzelt(elle.trim())); setElle(''); } };
   const kodAlani = (
-    <Girdi etiket="Kod" placeholder={sik ? 'Kodu yaz ya da okut' : 'Kodu yaz ya da el okuyucuyla okut'} value={elle} onChange={(o) => setElle(o.target.value)} autoFocus={acilistaOdak}
+    <Girdi data-yazi-degil="" etiket="Kod" placeholder={sik ? 'Kodu yaz ya da okut' : 'Kodu yaz ya da el okuyucuyla okut'} value={elle} onChange={(o) => setElle(o.target.value)} autoFocus={acilistaOdak}
       {...(acilistaOdak ? { 'data-ilk-odak': '' } : {})} {...(ipucu ? { ipucu } : {})} />
   );
   const dosyaGirdisi = (

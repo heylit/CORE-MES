@@ -882,7 +882,7 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
   );
 
   return (
-    <Pencere acik kapat={pencereKapat} baslik={fabrikaMi ? 'Fabrika planını düzenle' : 'Yerleşimi düzenle'} tur="tam" ust={cubuk}>
+    <Pencere acik kapat={pencereKapat} yaziSorusu={false} baslik={fabrikaMi ? 'Fabrika planını düzenle' : 'Yerleşimi düzenle'} tur="tam" ust={cubuk}>
       <div className="tc-atolye-duzen-kap" onKeyDown={tus}>
       <div className="tc-atolye-duzen-govde">
         {paletAcik && (

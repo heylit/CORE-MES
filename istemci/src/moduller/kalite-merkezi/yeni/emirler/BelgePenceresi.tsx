@@ -90,7 +90,7 @@ export function BelgePenceresi<T extends BelgeVerisi>({ tur, uretimEmriId, basli
   return (
     <>
       <Pencere
-        acik tur="yan" baslik={baslik} kapat={() => { if (!cikar.isPending) cikis.kapat(); }}
+        acik tur="yan" baslik={baslik} kapat={() => { if (!cikar.isPending) cikis.kapat(); }} yaziSorusu={false}
         alt={veri && h!.bos === null && !cikti && (cikarabilir ? (
           <>
             <p className="tc-km2-rapor-alt" role="status">{durum!.metin}</p>

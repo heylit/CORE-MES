@@ -30,10 +30,10 @@ test.describe('yönetici', () => {
     await expect(ilkAdim).toHaveValue('ORN-Müşteri');
     await satis.getByRole('button', { name: 'Sayfa ekle' }).click();
     const secici = page.getByRole('group', { name: 'Sayfa ekle' });
-    await secici.getByRole('textbox', { name: 'Sayfa ara' }).fill('araçlar');
+    await secici.getByRole('searchbox', { name: 'Sayfa ara' }).fill('araçlar');
     await expect(secici.getByRole('button', { name: /Araçlar/ }).first()).toBeVisible();
     // 4312: liste sınırsız ve gruplu; akışta olan sayfa uyarıyla yine eklenir, iki adım da "Aynı sayfa" notunu taşır.
-    await secici.getByRole('textbox', { name: 'Sayfa ara' }).fill('');
+    await secici.getByRole('searchbox', { name: 'Sayfa ara' }).fill('');
     await expect(secici.getByRole('list', { name: 'Siparişler ve alt sayfaları' })).toBeVisible();
     // Uzun liste sayfayı değil kendi kutusunu kaydırır; kutu ekran genişliğini aşmaz.
     const kutu = secici.locator('.tc-akis-duzen-adaylar');
