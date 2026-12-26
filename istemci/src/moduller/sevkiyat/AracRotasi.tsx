@@ -184,7 +184,7 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
         <button type="button" className="tc-sevkiyat-arac-adi" aria-pressed={secili} onClick={islem.sec} title={secili ? 'Haritada bütün araçları göster' : 'Haritada bu aracı öne çıkar'}>
           <i className="tc-sevkiyat-renk" aria-hidden="true" />
           <span className="tc-sevkiyat-arac-adi-metni">
-            <b>{arac.ad}</b> <em>{ARAC_TURU_ADI[arac.tur]}{rota?.kilitli ? ' · kilitli' : ''}</em>
+            <b>{arac.ad}</b> <em>{ARAC_TURU_ADI[arac.tur]}{arac.plaka === null ? '' : ` · ${arac.plaka}`}{rota?.kilitli ? ' · kilitli' : ''}</em>
             <small>
               {hesap ? `${saatMetni(hesap.cikis)}–${saatMetni(hesap.donus)} · ${durakSayisi} durak · ${rotaKilometresi(hesap)}` : ogeler.length ? `${durakSayisi} durak` : `Boş · müsait ${arac.musaitBaslangic}–${arac.musaitBitis}`}
               {hesap && amac === 'maliyet' && hesap.maliyet !== null ? ` · ${paraMetni(hesap.maliyet)}` : ''}

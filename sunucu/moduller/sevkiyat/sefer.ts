@@ -11,6 +11,8 @@ import type { Yazan } from './tum-isler.ts';
 
 export const ARAC_YOLDA = 'Araç yola çıkmış; şoför ve çıkış saati değişmez. Yanlış basıldıysa önce yola çıkışı geri alın.';
 
+export const SONUCLU_ARACTA_SAAT = 'Araçta sonucu girilmiş iş var; çıkış saati değişmez.';
+
 // Etkin kişiler: yalnız kimlik, ad ve o gün izinli ya da raporlu olduğu; izin türü verilmez.
 export async function soforler(db: Db, tarih: string): Promise<SoforlerCevabi['soforler']> {
   const yok = new Set(await izinliKisiler(db, tarih));
@@ -37,10 +39,11 @@ export async function seferYaz(db: Db, yazan: Yazan, tarih: string, aracId: numb
   if (onceki === undefined) throw gecersiz('Araç bu günün onaylı planında yok.');
   if (onceki.yolaCikis !== null) throw gecersiz(ARAC_YOLDA);
   if (govde.soforKisiId === null) throw gecersiz('Onaylı araç şoförsüz kalamaz; başka şoför seçin.');
+  if (govde.cikisSaati !== onceki.cikisSaati && await sorgu.aractaSonucVarMi(db, plan.id, aracId)) throw gecersiz(SONUCLU_ARACTA_SAAT);
   await sorgu.onayliSeferYaz(db, plan.id, aracId, govde.soforKisiId, govde.cikisSaati);
   await sorgu.planSurumunuArtir(db, plan.id, plan.amac);
   const v = await gunVerisi(db, tarih, await sorgu.planGetir(db, tarih)), cevap = await gunPlaniCevabi(v, kaynak);
-  const engel = soforleriDenetle(v, cevap.rotalar), rota = cevap.rotalar.find((r) => r.aracId === aracId)!;
+  const engel = soforleriDenetle(v, cevap.rotalar, aracId), rota = cevap.rotalar.find((r) => r.aracId === aracId)!;
   if (engel.length) throw gecersiz(engel.join(' '));
   if (govde.cikisSaati === onceki.cikisSaati) return cevap;
   // Saat değişince durak saatleri onaydaki gibi yeniden yazılır; kurala uymayan saat onaylı plana girmez.
