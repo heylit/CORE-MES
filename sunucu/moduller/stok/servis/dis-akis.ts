@@ -20,7 +20,7 @@ import { fasonDonusEpostasi } from '../mal-kabul-epostasi-kurallar.ts';
 import { FASON_ALANI, RAFA_HEDEF_TURLERI, binde, bindenMetin, birimTopla, BIRLESTIRME_AKTARILMAZ, BIRLESTIRME_DOGRUDAN_SEVK, birlestirmeEksikDal, dalYolu, gelenBirimi, planPayi, stoklanirMi, kaynaklardanAl, adetMiktari, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, fasonDonusParcaGitmedi, FASON_DONUS_HEPSI_DONDU, fasondaRedVar, fasonRedDondu, karantinaYokIletisi, kaliteSirasi, tasinanAdet, gidisGeriMiktari, gidisLotKalanlari, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli, adetleSayilirMi, uretimGirisiKesirEngeli, fasonDonusPayi, type FasonDonusPayi } from '../kurallar.ts';
 import type { FasonKaynakYerleri, SevkBakiyesi, UretimAdimPlani } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
+import { ilerleyinceEksiyiKapat, ustunArtani } from './eksi-kapat.ts';
 import { baskasininArtani } from './artan-kapisi.ts';
 import { siparisAyirmasiniTeslimEt, siparisAyirmaTesliminiGeriAl } from './kontrol.ts';
 import { anaDepo, karantinaEksigiNedeni } from './depo.ts';
@@ -29,7 +29,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
 import { aktifKonum, belgeNo, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, uretimPartisi } from './ortak.ts';
 import { ailedenOrtulen, emrinOrtuluPayi } from './rezerv-emri.ts';
-import { type FasonAdimi, FASON_KALITELERI, firmadakiPay, firmadakiYariSatirlari, fasonPartiEmirleri, fasonUrunSatirlari, fasonYariSatirlari, kendiEmirleri } from './fason-payi.ts';
+import { type FasonAdimi, FASON_KALITELERI, firmadakiPay, firmadakiYariSatirlari, fasonPartiEmirleri, fazlaninUstleri, fasonUrunSatirlari, fasonYariSatirlari, kendiEmirleri } from './fason-payi.ts';
 import { elleHavuzunuOnceKilitle, elleyiStogaGecir, fasonaElleVerilen, type ElleStogu } from './elle-payi.ts';
 import { elleTamamlama } from '../elle-payi-kurallar.ts';
 import { emirsizDonusSevkSatirlari, emirsizFasonCikisi, emirsizFasonCikisiniGeriAl } from './emirsiz-fason.ts';
@@ -465,6 +465,15 @@ async function emirParcasiniDus(db: Db, kisiId: number, d: FasonAdimi & { malzem
     kalan -= dusulen;
   }
 }
+// 5219: parçasını artık istemeyen üstün yerlerdeki artanı. Üstün o yerdeki neti, kollarının ve partilerinin payını da taşır: artan kadar alınır.
+async function ustunArtanYerleri(db: Db, p: YariParca, ust: number, yerler: FasonKaynakYerleri): Promise<ParcaSatiri[]> {
+  const l: ParcaSatiri[] = [];
+  for (const b of await sorgular.emrinDepodakiPaylari(db, p.malzemeId, p.statuId, ust, yerler, 'serbest')) {
+    const artan = b.partiId === null ? 0n : await ustunArtani(db, { malzemeId: p.malzemeId, konumId: b.konumId, partiId: b.partiId, statuId: p.statuId }, ust);
+    if (artan > 0n) l.push({ ...b, pay: bindenMetin(artan) });
+  }
+  return l;
+}
 
 // 4657 D4 (Risk k4): istasyonda yetmeyen parça aynı emrin depodaki parçasından alınır: önceki adımın çıkış statüsü, istenen kalite, yoldaki
 // teslime ayrılmamış. Emrin partisi bütünüyle emrindir; satın alma lotundaki yarı parçadan yalnız emrin o yerdeki neti kadar alınır (4685,
@@ -481,6 +490,9 @@ async function depodanTasi(
       : await sartliPayla(db, p, emirId, d.kaliteDurumu, await sorgular.emrinDepodakiPaylari(db, p.malzemeId, p.statuId, emirId, d.yerler, d.kaliteDurumu));
     if (kaynaklar.length === 0) continue;
     kalan -= (await korumali(() => yariParcayiTasi(db, kisiId, p, { ...d, kaynaklar, miktar: kalan, kaliteler: [d.kaliteDurumu] }))).tasinan;
+  }
+  if (kalan > 0n && !p.emirPartisi && d.kaliteDurumu === 'serbest') for (const ust of await fazlaninUstleri(db, d)) {
+    kalan -= (await korumali(async () => yariParcayiTasi(db, kisiId, p, { ...d, kaynaklar: await ustunArtanYerleri(db, p, ust, d.yerler), miktar: kalan, kaliteler: ['serbest'] }))).tasinan;
   }
   return d.miktar - kalan;
 }

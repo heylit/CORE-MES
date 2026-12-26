@@ -148,12 +148,19 @@ async function emrinGidisEksisi(db: Db, t: Gelen, uretimEmriId: number, birim: B
   };
 }
 // Yerde duran lottan, hiçbir işin ayrılanı beklemeyen kadarı: öteki yerlerde duran ayrılanlara yetmiyorsa aradaki, bu lotu bekleyen işindir.
-async function ayrilmamis(db: Db, t: Gelen): Promise<bigint> {
+async function ayrilmamis(db: Db, t: Pick<Gelen, 'malzemeId' | 'partiId' | 'statuId' | 'kaynakKonumId'>): Promise<bigint> {
   const duranlar = (await sorgular.malzemeBakiyeleri(db, t.malzemeId)).filter((b) => b.statuId === t.statuId && b.kaliteDurumu === 'serbest' && binde(b.miktar) > 0n);
   const topla = (l: readonly { miktar: string }[]): bigint => l.reduce((x, b) => x + binde(b.miktar), 0n);
   const burada = (b: (typeof duranlar)[number]): boolean => b.konumId === t.kaynakKonumId && b.partiId === t.partiId;
   const bekleyen = topla((await sorgular.rezerveler(db, [t.malzemeId])).filter((r) => r.statuId === t.statuId)) - topla(duranlar.filter((b) => !burada(b)));
   return topla(duranlar.filter(burada)) - (bekleyen > 0n ? bekleyen : 0n);
+}
+// Artık parça istemeyen üstün yerdeki lota bıraktığından hiçbir işin ayrılanı beklemeyen: aynı lottaki başka işin parçası girmez.
+export async function ustunArtani(db: Db, y: { malzemeId: number; konumId: number; partiId: number; statuId: number | null }, ust: number): Promise<bigint> {
+  const aile = await emrinAilesi(db, ust);
+  const birakilan = (await lotlarinBirakilani(db, { ...y, emirler: emrinBirimi(aile, ust).uyeler }, aile)).get(y.partiId) ?? 0n;
+  const bos = await ayrilmamis(db, { ...y, kaynakKonumId: y.konumId });
+  return bos < birakilan ? bos : birakilan;
 }
 async function emrinEksisi(db: Db, t: Gelen, uretimEmriId: number, birim: Birim, aile: Aile, dallar?: Dallar): Promise<EmirEksisi> {
   const eksiler = await sorgular.emirlerinAcikEksileri(db, { emirler: [uretimEmriId], malzemeId: t.malzemeId, statuId: t.statuId, teslimId: t.id });

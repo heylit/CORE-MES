@@ -186,6 +186,23 @@ describe('stok: biten işin artanı ailenin onaylı eksisini kapatır (gerçek P
     assert.deepEqual([await durumu(e.id), await op10Hali(e)], ['bitti', [['freze', 'lot', 0.332]]]);
     await denge();
   });
+  for (const [durum, kalan] of [['iki parçası başka işe ayrılıysa yalnız kalanı', -2], ['başka işin ayrılanı kendi parçasından karşılanıyorsa hepsini', 0], ['depoya alınmışsa hiçbirini', -4]] as const) {
+    test(`artan, ${durum} kapatır`, async () => {
+      const e = await kur();
+      const [p1, p2] = await dagit(e, [5, 5]);
+      await gidis(p2, 9);
+      await adimiYap(p1, 1);
+      await adimiYap(p1, 1);
+      if (kalan === -2) {
+        const oteki = await emirAc(4, { ist: e.ist, parti: e.parti });
+        await olur(istek('yonetici', 'POST', '/stok/rezerve-et', { malzemeId: yer.hm, statuId: statu.get(10), uretimEmriId: oteki.id, miktar: '2' }));
+      } else if (kalan === 0) await op10(await emirAc(4, { ist: e.ist }), 4);
+      else await o().sahip.sorgu("UPDATE stok_konum SET tur = 'depo_zemini', istasyon_id = NULL WHERE id = $1", [yer.freze.konum]);
+      await kolDondu(p2, 9);
+      assert.equal((await op10Hali(e)).reduce((t, x) => t + Math.min(x[2], 0), 0), kalan);
+      await denge();
+    });
+  }
   test('ters sıra: iş bittikten sonra kolun fazlası işin artanından gider, eksi yazılmaz', async () => {
     const e = await kur();
     const [p1, p2] = await dagit(e, [5, 5]);
@@ -199,5 +216,41 @@ describe('stok: biten işin artanı ailenin onaylı eksisini kapatır (gerçek P
     assert.equal((await gidisDuzelt(p2, 0)).durum, 200);
     assert.deepEqual(await op10Hali(e), [['firma', 'lot', 5], ['onceki', 'lot', 4]]);
     await denge();
+  });
+  test('ters sıra: artan önceki istasyondan hiç alınmamışken de fazla ondan gider', async () => {
+    const e = await emirAc(10);
+    await op10(e, 10);
+    const [p1, p2] = await dagit(e, [5, 5]);
+    await gidis(p2, 5);
+    await alindi(await gonder({ ...e, id: p1 }, 1), 1);
+    await adimiYap(p1, 1);
+    await adimiYap(p1, 1);
+    assert.deepEqual((await op10Hali(e)).filter((x) => x[0] !== 'firma'), [['onceki', 'lot', 4]]);
+    await gidis(p2, 6);
+    assert.deepEqual((await op10Hali(e)).filter((x) => x[0] !== 'firma'), [['onceki', 'lotsuz', -2]]);
+    await denge();
+  });
+  test('ters sırada aynı lottaki başka işin parçası durur: fazlanın artanı aşan kısmı eksidir', async () => {
+    for (const fazla of [4, 5, 6]) for (const kaldir of [false, true]) {
+      await yeniFreze();
+      const e = await kur();
+      const oteki = await emirAc(5, { ist: e.ist, parti: e.parti });
+      await op10(oteki, 5);
+      await alindi(await gonder(oteki, 5), 5);
+      if (kaldir) await olur(istek('yonetici', 'POST', '/stok/rezerve-kaldir', { malzemeId: yer.hm, statuId: statu.get(10), uretimEmriId: oteki.id, miktar: '5', neden: 'Deneme' }));
+      const [p1, p2] = await dagit(e, [5, 5]);
+      await gidis(p2, 4);
+      await adimiYap(p1, 1);
+      await gidis(p2, 1);
+      await adimiYap(p1, 1);
+      await gidis(p2, fazla);
+      const eksi = fazla === 4 ? [] : [['onceki', 'lotsuz', 4 - fazla]];
+      const ad = `fazla ${String(fazla)}, ayrılanı ${kaldir ? 'yok' : 'var'}`;
+      assert.deepEqual((await op10Hali(e)).filter((x) => x[0] !== 'firma'), [['freze', 'lot', 5], ...eksi], ad);
+      await basla(oteki.id);
+      await say(oteki.id, 5);
+      assert.deepEqual((await op10Hali(e)).filter((x) => x[0] !== 'firma'), eksi, ad);
+      await denge();
+    }
   });
 });
