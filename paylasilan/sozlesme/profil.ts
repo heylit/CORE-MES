@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { LISTE_GORUNUMU_AD_SINIRI, LISTE_GORUNUMU_LISTE_SINIRI, saklanabilirMi } from '../liste-gorunumu.ts';
 import { MENU_SIK_SINIRI } from '../rol-gorunumleri.ts';
 
 // Profil: her çalışanın kendi sayfası (İK bilgileri, izin, fazla mesai, şikayet/istek/öneri geçmişi) ve üst çubuktaki
@@ -212,6 +213,37 @@ export const menuSecGovdesi = z.object({
   surum: z.number().int().min(0),
 }).strict();
 
+// Kayıtlı liste görünümü (5240): kişinin bir listede adıyla sakladığı süzgeç, sıralama ve sütun düzeni hesabındadır. Değer
+// ekranındır: sunucu içeriğini yorumlamaz, yalnız nesne, saklanabilir metin ve boyut denetler (boyutu veritabanı ölçer).
+const SAKLANAMAZ = 'Görünüm saklanamayan bir karakter taşıyor; aramayı ya da süzgeci düzeltin.';
+const listeAdi = z.string().regex(/^[a-z0-9][a-z0-9:._-]{0,79}$/);
+const gorunumAdi = z.string().trim().min(1, 'Görünüme ad verin.')
+  .max(LISTE_GORUNUMU_AD_SINIRI, `Görünüm adı en çok ${String(LISTE_GORUNUMU_AD_SINIRI)} karakter olabilir.`)
+  .regex(/^\P{Cc}*$/u, 'Görünüm adında satır sonu ve denetim karakteri olamaz.');
+export const listeGorunumuAdiGecerliMi = (ad: string): boolean => gorunumAdi.safeParse(ad).success;
+export const listeGorunumleriSorgusu = z.object({ tablo: listeAdi });
+export const listeGorunumleriCevabi = z.object({
+  gorunumler: z.array(z.object({ ad: z.string(), deger: z.record(z.string(), z.unknown()) })),
+});
+export const listeGorunumuKaydetGovdesi = z.object({
+  tablo: listeAdi, ad: gorunumAdi, deger: z.record(z.string(), z.unknown()).refine(saklanabilirMi, SAKLANAMAZ),
+}).strict();
+export const listeGorunumuSilGovdesi = z.object({ tablo: listeAdi, ad: gorunumAdi }).strict();
+// Cevap görünümleri taşımaz: tekrar korumasının sakladığı cevap büyümesin, istemci listeyi yeniden okur.
+export const listeGorunumuTamamCevabi = z.object({ tamam: z.literal(true) });
+// Tarayıcıda kalmış görünümlerin hesaba geçmesi. Her biri ayrı elenir: bozuk ya da sığmayan ötekileri durdurmaz, istekteki
+// sırası (0'dan) ve nedeniyle döner. Saklanamayan karakter bütün isteği düşürür (gövde denetim kaydına da yazılır); onu ekran
+// göndermeden eler.
+export const LISTE_GORUNUMU_TASINMAMA_NEDENLERI = ['gecersiz', 'buyuk', 'liste-dolu', 'toplam-dolu'] as const;
+export type ListeGorunumuTasinmamaNedeni = (typeof LISTE_GORUNUMU_TASINMAMA_NEDENLERI)[number];
+export const listeGorunumuTasiGovdesi = z.object({
+  tablo: listeAdi,
+  gorunumler: z.array(z.object({ ad: z.string(), deger: z.unknown() })).min(1).max(LISTE_GORUNUMU_LISTE_SINIRI).refine(saklanabilirMi, SAKLANAMAZ),
+}).strict();
+export const listeGorunumuTasiCevabi = z.object({
+  tasinmayan: z.array(z.object({ sira: z.number().int().min(0), neden: z.enum(LISTE_GORUNUMU_TASINMAMA_NEDENLERI) })),
+});
+
 export type GeriBildirimGonderGovdesi = z.input<typeof geriBildirimGonderGovdesi>;
 export type GeriBildirim = z.output<typeof geriBildirimSemasi>;
 export type GeriBildirimListeSorgusu = z.input<typeof geriBildirimListeSorgusu>;
@@ -235,3 +267,9 @@ export type MiniPanoSecGovdesi = z.output<typeof miniPanoSecGovdesi>;
 export type MenuTercihiCevabi = z.output<typeof menuTercihiCevabi>;
 export type MenuSecGovdesi = z.output<typeof menuSecGovdesi>;
 export type TemaSecGovdesi = z.input<typeof temaSecGovdesi>;
+export type ListeGorunumleriCevabi = z.output<typeof listeGorunumleriCevabi>;
+export type ListeGorunumuKaydetGovdesi = z.output<typeof listeGorunumuKaydetGovdesi>;
+export type ListeGorunumuSilGovdesi = z.output<typeof listeGorunumuSilGovdesi>;
+export type ListeGorunumuTamamCevabi = z.output<typeof listeGorunumuTamamCevabi>;
+export type ListeGorunumuTasiGovdesi = z.output<typeof listeGorunumuTasiGovdesi>;
+export type ListeGorunumuTasiCevabi = z.output<typeof listeGorunumuTasiCevabi>;

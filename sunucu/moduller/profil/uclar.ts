@@ -2,11 +2,13 @@ import { uc } from '#cekirdek/uc.ts';
 import {
   geriBildirimAyrintiCevabi, geriBildirimGonderCevabi, geriBildirimGonderGovdesi, geriBildirimIdParametresi, geriBildirimKategoriEkleGovdesi,
   geriBildirimKategoriGuncelleGovdesi, geriBildirimListeCevabi, geriBildirimListeSorgusu, geriBildirimNotGovdesi, geriBildirimOzetiCevabi,
-  geriBildirimSecenekleriCevabi, geriBildirimTakipGovdesi, geriBildirimYanitlaGovdesi, menuSecGovdesi, menuTercihiCevabi, miniPanoCevabi, miniPanoSecGovdesi, profilCevabi, temaCevabi, temaSecGovdesi,
+  geriBildirimSecenekleriCevabi, geriBildirimTakipGovdesi, geriBildirimYanitlaGovdesi, listeGorunumleriCevabi, listeGorunumleriSorgusu,
+  listeGorunumuKaydetGovdesi, listeGorunumuSilGovdesi, listeGorunumuTamamCevabi, listeGorunumuTasiCevabi, listeGorunumuTasiGovdesi, menuSecGovdesi, menuTercihiCevabi, miniPanoCevabi, miniPanoSecGovdesi, profilCevabi, temaCevabi, temaSecGovdesi,
 } from '#paylasilan/sozlesme/profil.ts';
 import {
   geriBildirimAyrinti, geriBildirimGonder, geriBildirimKategoriEkle, geriBildirimKategoriGuncelle, geriBildirimListesi, geriBildirimNotEkle,
-  geriBildirimOzeti, geriBildirimSecenekleri, geriBildirimTakipDegistir, geriBildirimYanitla, menuTercihiOku, menuTercihiSec, miniPanoOku, miniPanoSec, profilOku, temaOku, temaSec,
+  geriBildirimOzeti, geriBildirimSecenekleri, geriBildirimTakipDegistir, geriBildirimYanitla, listeGorunumleri, listeGorunumuKaydet, listeGorunumuSil,
+  listeGorunumuTasi, menuTercihiOku, menuTercihiSec, miniPanoOku, miniPanoSec, profilOku, temaOku, temaSec,
 } from './servis.ts';
 
 // Profil ve şikayet/istek/öneri kutusu her çalışanındır: okuma ve gönderme yalnız oturum ister, kişi her zaman oturumdan
@@ -83,5 +85,27 @@ export const uclar = [
     yontem: 'POST', yol: '/profil/menu-sec', yetki: 'oturum', sahiplik: 'kendi', tekrarKorumali: true,
     govde: menuSecGovdesi, cevap: menuTercihiCevabi,
     isle: ({ db, kullanici, govde }) => menuTercihiSec(db, kullanici, govde),
+  }),
+  // Kayıtlı liste görünümleri kişinindir (5240): dört uç yalnız oturum ister, kişi oturumdan gelir. Yetki vermez; listenin
+  // satırlarını yine o listenin kendi ucu döndürür.
+  uc({
+    yontem: 'GET', yol: '/profil/liste-gorunumleri', yetki: 'oturum', sahiplik: 'kendi',
+    sorgu: listeGorunumleriSorgusu, cevap: listeGorunumleriCevabi,
+    isle: ({ db, kullanici, sorgu }) => listeGorunumleri(db, kullanici, sorgu.tablo),
+  }),
+  uc({
+    yontem: 'POST', yol: '/profil/liste-gorunumu-kaydet', yetki: 'oturum', sahiplik: 'kendi', tekrarKorumali: true,
+    govde: listeGorunumuKaydetGovdesi, cevap: listeGorunumuTamamCevabi,
+    isle: ({ db, kullanici, govde }) => listeGorunumuKaydet(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/profil/liste-gorunumu-sil', yetki: 'oturum', sahiplik: 'kendi', tekrarKorumali: true,
+    govde: listeGorunumuSilGovdesi, cevap: listeGorunumuTamamCevabi,
+    isle: ({ db, kullanici, govde }) => listeGorunumuSil(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/profil/liste-gorunumu-tasi', yetki: 'oturum', sahiplik: 'kendi', tekrarKorumali: true,
+    govde: listeGorunumuTasiGovdesi, cevap: listeGorunumuTasiCevabi,
+    isle: ({ db, kullanici, govde }) => listeGorunumuTasi(db, kullanici, govde),
   }),
 ];

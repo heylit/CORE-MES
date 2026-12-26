@@ -1,13 +1,16 @@
 import type { Db } from '#cekirdek/db.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
-import { bulunamadi, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
-import { GERI_BILDIRIM_DURUMLARI } from '#paylasilan/sozlesme/profil.ts';
+import { bulunamadi, dogrulama, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
+import { LISTE_GORUNUMU_BOYUT_SINIRI, LISTE_GORUNUMU_LISTE_SINIRI, LISTE_GORUNUMU_TOPLAM_SINIRI } from '#paylasilan/liste-gorunumu.ts';
+import { GERI_BILDIRIM_DURUMLARI, listeGorunumuAdiGecerliMi } from '#paylasilan/sozlesme/profil.ts';
 import type {
   GeriBildirim, GeriBildirimAyrintiCevabi, GeriBildirimDurumu, GeriBildirimGonderGovdesi, GeriBildirimKategoriEkleGovdesi,
   GeriBildirimKategoriGuncelleGovdesi, GeriBildirimKonusu, GeriBildirimListeSatiri, GeriBildirimNotGovdesi, GeriBildirimOzetiCevabi,
   GeriBildirimSecenekleriCevabi, GeriBildirimTakipGovdesi, GeriBildirimTuru, GeriBildirimYanitlaGovdesi, KendiGeriBildirimi,
+  ListeGorunumleriCevabi, ListeGorunumuKaydetGovdesi, ListeGorunumuSilGovdesi, ListeGorunumuTamamCevabi, ListeGorunumuTasiCevabi, ListeGorunumuTasiGovdesi,
   MenuSecGovdesi, MenuTercihiCevabi, MiniPanoCevabi, MiniPanoSecGovdesi, ProfilCevabi, TemaCevabi, TemaSecGovdesi,
 } from '#paylasilan/sozlesme/profil.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -17,7 +20,7 @@ import { kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni, kisininPersonel
 import { kisiAdlari, kisiGorevi, kisilerinIslemleri, kisininRolleri, rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
   anaKayitHatasi, gelenBildirimTuru, kapanisBildirilir, kategoriSecilebilir, kayitDurumu, mesaiToplami, ortanca, ozetAylari, PROFIL_GERI_BILDIRIM_SINIRI, profilAraliklari,
-  acabildigiSayfalar, bilinmeyenMenuSayfalari, menuCevabiYap, miniPanoCevabiYap, temaCevabiYap, yanitImzasi, yanitSonrasiDurum,
+  acabildigiSayfalar, bilinmeyenMenuSayfalari, gorunumDegeriMi, gorunumSiniri, menuCevabiYap, miniPanoCevabiYap, tasinanGorunumAdi, temaCevabiYap, yanitImzasi, yanitSonrasiDurum,
 } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
@@ -288,4 +291,52 @@ export async function menuTercihiSec(db: Db, kullanici: Kullanici, govde: MenuSe
     : await s.menuTercihiGuncelle(db, kullanici.id, sayfalar, govde.surum);
   if (yazilan === null) throw eskiSurum();
   return menuCevabiYap(yazilan, acabildigi);
+}
+
+// Kayıtlı liste görünümleri (5240): kişinin hesabında durur, başka bilgisayarda da görünür.
+export async function listeGorunumleri(db: Db, kullanici: Kullanici, tablo: string): Promise<ListeGorunumleriCevabi> {
+  return { gorunumler: await s.listeGorunumleri(db, kullanici.id, tablo, LISTE_GORUNUMU_LISTE_SINIRI) };
+}
+
+const SINIR_ILETISI = {
+  'liste-dolu': `Bu listede en çok ${String(LISTE_GORUNUMU_LISTE_SINIRI)} görünüm saklanır, önce birini silin.`,
+  'toplam-dolu': `Bütün listelerde en çok ${String(LISTE_GORUNUMU_TOPLAM_SINIRI)} görünüm saklanır, önce birini silin.`,
+} as const;
+
+// Sınır sayılıp yazılır: aynı kişinin iki cihazı aynı anda sayarsa sınırı birlikte aşar. Kilit, sayan sorgudan önce ayrı sorguda alınır.
+const gorunumKilidi = (db: Db, kullanici: Kullanici): Promise<void> => islemKilidiAl(db, 'profil.liste-gorunumu', kullanici.id);
+
+export async function listeGorunumuKaydet(db: Db, kullanici: Kullanici, govde: ListeGorunumuKaydetGovdesi): Promise<ListeGorunumuTamamCevabi> {
+  const deger = JSON.stringify(govde.deger);
+  if (await s.listeGorunumuBoyutu(db, deger) > LISTE_GORUNUMU_BOYUT_SINIRI) throw dogrulama('Görünüm çok büyük; sütun süzgecinde daha az değer seçin.', 'deger');
+  await gorunumKilidi(db, kullanici);
+  if (await s.listeGorunumuYenile(db, kullanici.id, govde.tablo, govde.ad, deger) === null) {
+    const dolu = gorunumSiniri(await s.listeGorunumuSayisi(db, kullanici.id, govde.tablo));
+    if (dolu !== null) throw gecersiz(SINIR_ILETISI[dolu]);
+    await s.listeGorunumuEkle(db, kullanici.id, govde.tablo, govde.ad, deger);
+  }
+  return { tamam: true };
+}
+
+export async function listeGorunumuSil(db: Db, kullanici: Kullanici, govde: ListeGorunumuSilGovdesi): Promise<ListeGorunumuTamamCevabi> {
+  await s.listeGorunumuSil(db, kullanici.id, govde.tablo, govde.ad);
+  return { tamam: true };
+}
+
+export async function listeGorunumuTasi(db: Db, kullanici: Kullanici, govde: ListeGorunumuTasiGovdesi): Promise<ListeGorunumuTasiCevabi> {
+  const tasinmayan: ListeGorunumuTasiCevabi['tasinmayan'] = [];
+  await gorunumKilidi(db, kullanici);
+  for (const [sira, gorunum] of govde.gorunumler.entries()) {
+    const ad = gorunum.ad.trim();
+    if (!listeGorunumuAdiGecerliMi(ad) || !gorunumDegeriMi(gorunum.deger)) { tasinmayan.push({ sira, neden: 'gecersiz' }); continue; }
+    const deger = JSON.stringify(gorunum.deger);
+    if (await s.listeGorunumuBoyutu(db, deger) > LISTE_GORUNUMU_BOYUT_SINIRI) { tasinmayan.push({ sira, neden: 'buyuk' }); continue; }
+    const adlar = await s.listeGorunumuAdlari(db, kullanici.id, govde.tablo, deger);
+    const yeniAd = tasinanGorunumAdi(ad, new Set(adlar.map((a) => a.ad)), new Set(adlar.filter((a) => a.ayni).map((a) => a.ad)));
+    if (yeniAd === null) continue;
+    const dolu = gorunumSiniri(await s.listeGorunumuSayisi(db, kullanici.id, govde.tablo));
+    if (dolu !== null) { tasinmayan.push({ sira, neden: dolu }); continue; }
+    await s.listeGorunumuEkle(db, kullanici.id, govde.tablo, yeniAd, deger);
+  }
+  return { tasinmayan };
 }
