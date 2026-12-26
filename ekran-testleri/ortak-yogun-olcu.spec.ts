@@ -1,5 +1,6 @@
 import type { Locator } from '@playwright/test';
 import { expect, test } from './ortak.ts';
+import { sahteTerminal } from './sahte-terminal.ts';
 
 // Yoğun ölçü (kullanıcı kararı 25.10.2026): fareyle denetimler yoğun (düğme 32, işaret satırı 28), dokunmatikte ve `data-dokunmatik`
 // kökte 44 px kalır. Üretim Terminali parmakla kullanılır; masaüstünde de dokunma ölçüsünde kalmalıdır.
@@ -35,6 +36,8 @@ test.describe('fare', () => {
     test('masaüstünde de terminal düğmeleri dokunma ölçüsünde kalır', async ({ page, ag, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'fare ölçüsü masaüstünde sınanır');
       // Operatör yalnız yeni terminali görür (681 a).
+      // İş yokken terminal sayım düğmesi çizmez (5148).
+      await sahteTerminal(page);
       await ac('/uretim-terminali');
       const dugme = page.getByRole('region', { name: 'Üretim Terminali' }).getByRole('button', { name: 'İyi +1' });
       await expect(dugme).toBeVisible();
