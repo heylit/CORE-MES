@@ -211,6 +211,7 @@
 .tc-sevkiyat-kagit small { display: block; }
 .tc-sevkiyat-kagit-taslak { padding: var(--b-2); border: 1px dashed var(--edge2); font-weight: 600; }
 .tc-sevkiyat-kagit-kay { overflow-x: auto; }
+.tc-sevkiyat-kagit-sayfa { display: none; }
 .tc-sevkiyat-kagit table { inline-size: 100%; min-inline-size: calc(var(--b-6) * 18); border-collapse: collapse; }
 .tc-sevkiyat-kagit :is(th, td) { padding: var(--b-2); border: 1px solid var(--edge2); text-align: start; vertical-align: top; overflow-wrap: anywhere; }
 .tc-sevkiyat-kagit th { overflow-wrap: normal; white-space: nowrap; }
@@ -499,5 +500,7 @@
   .tc-sevkiyat-kagit-kay { overflow: visible; }
   .tc-sevkiyat-kagit table { min-inline-size: 0; }
   .tc-sevkiyat-kagit tr { break-inside: avoid; }
+  .tc-sevkiyat-kagit h3 { display: none; }
+  .tc-sevkiyat-kagit-sayfa { display: table-row; }
   .tc-sevkiyat-kagit td { block-size: calc(var(--b-6) * 2); }
 }

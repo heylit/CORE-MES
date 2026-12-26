@@ -95,6 +95,7 @@ test('baskıda yalnız kâğıt vardır, A4 enine sığar ve tek sayfadır', asy
   await page.emulateMedia({ media: 'print' });
   const kagit = page.locator('.tc-sevkiyat-kagit');
   await expect(kagit).toBeVisible();
+  await expect(kagit.getByText(/^ORN Uzun Adlı Kamyonet · 00 ORN 001 · \d\d\.\d\d\.\d{4}$/)).toBeVisible();
   for (const ad of ['Yazdır', 'Kapat', 'Yeni iş']) await expect(page.getByRole('button', { name: ad, exact: true })).toBeHidden();
   await expect(page.getByRole('table', { name: 'Sevkiyat işleri' })).toBeHidden();
   const kutu = (await kagit.boundingBox())!;

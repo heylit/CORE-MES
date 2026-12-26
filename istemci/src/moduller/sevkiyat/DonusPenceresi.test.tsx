@@ -94,6 +94,31 @@ describe('Dönüş sonucu (5104 D5): pencere', () => {
     expect(await p.findByRole('combobox', { name: 'Örnek Müşteri A, ORN parça, ORN-UE-1 sonucu' })).toBeTruthy();
   });
 
+  it('yapılamadı seçilen alım özete girmez; mal kabul yetkisi olmayana bağlantı çıkmaz', async () => {
+    ac(yolda());
+    let p = await pencereAc();
+    await p.findAllByRole('combobox');
+    sec(p, /Tedarikçi C/, 'Kapalıydı');
+    fireEvent.click(p.getByRole('button', { name: 'Seferi kapat' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    cleanup();
+    ac(yolda(), { yetkiler: TAM.filter((y) => y !== 'stok.giris') }); p = await pencereAc();
+    await p.findAllByRole('combobox');
+    fireEvent.click(p.getByRole('button', { name: 'Seferi kapat' }));
+    expect(await screen.findByText(/siparişsiz giriş yapın/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Mal kabulü aç' })).toBeNull();
+  });
+
+  it('K17, K20: evrak ve araç bakımında sonuç "Yapıldı"dır; kâğıtta araç işi "Yap" yazar, ikisinde de ağırlık yazmaz', async () => {
+    const evrak = kalem(1, { yon: 'gidis', elleTuru: 'evrak', malzemeNo: null, malzemeAd: null, adet: null, aciklama: 'ORN sözleşme' }), bakim = kalem(2, { yon: 'gidis', elleTuru: 'arac', malzemeNo: null, malzemeAd: null, adet: null, aciklama: 'ORN lastik' });
+    ac(yolda(), { satirlar: [evrak, bakim] });
+    const p = await pencereAc();
+    await p.findAllByRole('combobox');
+    for (const ad of [/ORN sözleşme/, /ORN lastik/]) expect(within(p.getByRole('combobox', { name: ad })).getAllByRole('option')[0]!.textContent).toBe('Yapıldı');
+    const isler = seferKagidi(yolda(), 1, kalemleri([evrak, bakim]))!.duraklar.flatMap((d) => d.isler).filter((i) => i.id !== 3);
+    expect(isler.map((i) => [i.yap, i.mal, i.alt])).toEqual([['Yap', 'ORN lastik', null], ['Bırak', 'ORN sözleşme', 'İrsaliye DENEME-1']]);
+  });
+
   it('bir iş reddedilirse nedeni satırında yazar, ötekiler yazılmıştır; yeniden gönderilince yalnız kalan gider', async () => {
     const red = [2], yazilan = ac(yolda(), { red }), p = await pencereAc();
     await p.findAllByRole('combobox');
@@ -170,6 +195,12 @@ describe('Sefer kâğıdı (5104 D5, K20)', () => {
     const k = seferKagidi(yolda({ hesap: null, onaySaatleri: null, ogeler: [{ isId: 1, alis: false }, { araDonus: true }, { isId: 2, alis: true }] }), 1, kalemleri(KALEMLER))!;
     expect(k.duraklar.map((d) => [d.no, d.ad, d.varis])).toEqual([[1, 'Örnek Müşteri A', null], [null, 'Fabrikaya dönüş, yeniden yükleme', null], [2, 'Örnek Tedarikçi C', null]]);
     expect([k.cikis, k.donus]).toEqual([null, null]);
+  });
+  it('K20: iki kalemli işin iki kalemi de kâğıtta yazar', async () => {
+    ac(yolda(), { satirlar: [URUN, { ...URUN, anahtar: 'kalem:11', kalemId: 11, malzemeAd: 'ORN burç', olcu: 'Ø20x30' }, LAMA] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Kamyonet 1 sefer kâğıdı' }));
+    const metin = (await within(await screen.findByRole('dialog', { name: 'Sefer kâğıdı' })).findByRole('table')).textContent;
+    for (const mal of ['ORN mil · 4 adet · Ø40x120', 'ORN burç · 4 adet · Ø20x30', 'ORN lama · 40x10']) expect(metin).toContain(mal);
   });
   it('kâğıtta şoför var, maliyet ve kimlik no yok; onaysız araçta taslak yazar; Yazdır tarayıcının baskısını açar', async () => {
     const yazdir = vi.fn(); vi.stubGlobal('print', yazdir);
