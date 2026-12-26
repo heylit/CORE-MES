@@ -41,7 +41,8 @@ test.describe('terminal', () => {
 
 test('depo araması ve yeni klasör: pencere açılınca yazılan kod alana gider, Enter kapatmaz', async ({ page, ac }) => {
   await ac('/stok/depo');
-  await expect(page.getByRole('heading').first()).toBeVisible();
+  // Kabuğun başlığı ekran dosyası inmeden görünür; "/" kısayolunu ekranın kendisi dinler.
+  await expect(page.getByRole('heading', { name: 'Depo ve konumlar' })).toBeVisible();
   await page.keyboard.press('/');
   const ara = page.getByRole('dialog', { name: 'Ara', exact: true });
   await expect(ara).toBeVisible();
