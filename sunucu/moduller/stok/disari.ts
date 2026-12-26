@@ -115,7 +115,8 @@ export const fasonGidisiDuzeltilinceBitir = (db: Db, olay: Parameters<typeof ser
 export const fasonGkkOzeti = (db: Db, isEmriId: number) => servis.fasonGkkOzeti(db, isEmriId);
 export type { FasonGkkSatiri, FasonGkkSonucu } from './servis.ts';
 export const fasonGkkKararHareketleri = (db: Db, a: { baslangic: string; bitis: string; sinir: number }) => servis.fasonGkkKararHareketleri(db, a);
-export const fasonGkkKarari = (db: Db, kisiId: number, g: Parameters<typeof servis.fasonGkkKarari>[2]) => akistan(db, 'kalite', () => servis.fasonGkkKarari(db, kisiId, g));
+export const fasonGkkKarari = (db: Db, kisiId: number, g: Parameters<typeof servis.fasonGkkKarari>[2]) =>
+  cozumKapsaminda(db, () => akistan(db, 'kalite', () => servis.fasonGkkKarari(db, kisiId, g)));
 export const girisKontroluUygula = (db: Db, kisiId: number, g: Parameters<typeof servis.girisKontroluUygula>[2]) => akistan(db, 'kalite', () => servis.girisKontroluUygula(db, kisiId, g));
 // Kalite Merkezi'nin serbest bırakma seçimi için konumlar ve karantina defterindeki hareketten partiye geçiş.
 export const karantinaDisiKonumlar = (db: Db) => sorgular.karantinaDisiKonumlar(db);
