@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { bolunmeAileleri, emirDurumlari, emirlerinBirlesmisKollari, emirlerinMalzemeIhtiyaci } from '../../uretim-emirleri/disari.ts';
-import { binde, type HamOlayi, type HamPay, type HamSatir, type PayDuzeltmesi, hamPaylari, ihtiyacToplami, payindanGidenler } from '../kurallar.ts';
+import { binde, type HamOlayi, type HamPay, type HamSatir, type PayDuzeltmesi, aileNetleri, hamPaylari, ihtiyacToplami, payindanGidenler } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { depoIstasyonlari } from './rafa.ts';
 
@@ -18,9 +18,9 @@ const yeri = (x: HamYeri): string => [x.malzemeId, x.konumId, x.partiId].join(':
 const anahtar = (x: HamYeri): string => `${yeri(x)}:${x.kaliteDurumu}`;
 export const hamKullanilir = (k: KaliteDurumu): boolean => k === 'serbest' || k === 'sartli';
 
-// 5283: satırlardan gidenlerin paylarda yaptığı düzeltme. isi: hareketin emrinden payın sahibi (null: ortak).
+// 5283: satırlardan gidenlerin paylarda yaptığı düzeltme.
 async function gidenDuzeltmeleri(
-  db: Db, yerler: readonly HamYeri[], isi: (emir: number) => number | null,
+  db: Db, yerler: readonly HamYeri[], isi: (emir: number) => number,
 ): Promise<(y: HamYeri, kalanIhtiyac: ReadonlyMap<number, bigint | null>) => PayDuzeltmesi[]> {
   if (yerler.length === 0) return () => [];
   const depolar = new Set((await sorgular.istasyonKonumlari(db, await depoIstasyonlari(db))).map((x) => x.konumId));
@@ -33,16 +33,61 @@ async function gidenDuzeltmeleri(
       oteki: x.oteki === null || depolar.has(x.oteki) ? null : x.oteki,
     });
   }
-  return (y, kalanIhtiyac) => payindanGidenler(olaylar.get(yeri(y)) ?? [], kalanIhtiyac, depolar.has(y.konumId));
+  const hesaplanan = new Map<string, PayDuzeltmesi[]>();
+  return (y, kalanIhtiyac) => {
+    const l = hesaplanan.get(yeri(y)) ?? payindanGidenler(olaylar.get(yeri(y)) ?? [], kalanIhtiyac, depolar.has(y.konumId));
+    hesaplanan.set(yeri(y), l);
+    return l;
+  };
 }
-// 5283: emirlerin istasyondaki hammadde netinden, başkasının adıyla (ya da işi yazılmadan) giden kadarı düşülür. Kapanış kapanan emrin kalanını
-// da sorduğu için burada kapalı emrin neti de kendisinindir.
-export async function gidenHamDusulmus<T extends HamYeri & { uretimEmriId: number; statuId: number | null; net: bigint; bakiye: bigint }>(db: Db, satirlar: readonly T[]): Promise<T[]> {
-  const hamlar = satirlar.filter((x) => x.statuId === null && x.bakiye > 0n);
-  const duzeltmesi = await gidenDuzeltmeleri(db, hamlar, (emir) => emir);
-  return satirlar.map((x) => ({
-    ...x, net: !hamlar.includes(x) ? x.net : duzeltmesi(x, new Map()).reduce((t, g) => (g.is === x.uretimEmriId && g.kalite === x.kaliteDurumu ? t + g.miktar : t), x.net),
+// Malzemelerin açık işleri ve daha ne kadarına ihtiyaçları olduğu. isi: emrin işi (birlikte bölünmüşlerin en üstü). ihtiyaclar'da
+// olmayan iş kapanmıştır.
+async function isleriOku(db: Db, malzemeler: readonly number[], emirler: readonly number[]) {
+  const uyeler = await bolunmeAileleri(db, emirler, true);
+  const ustu = new Map(uyeler.map((x) => [x.id, x.ustId]));
+  const ustleri = (emir: number): number[] => {
+    const l: number[] = [];
+    for (let u = ustu.get(emir) ?? null; u !== null && u !== emir && !l.includes(u); u = ustu.get(u) ?? null) l.push(u);
+    return l;
+  };
+  const isi = (emir: number): number => ustleri(emir).at(-1) ?? emir;
+  const hepsi = [...new Set([...emirler, ...uyeler.map((x) => x.id)])];
+  const durumlar = await emirDurumlari(db, hepsi);
+  const aciklar = hepsi.filter((e) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(e) ?? ''));
+  const receteler = await emirlerinMalzemeIhtiyaci(db, aciklar);
+  // Ana emre katılmış kolun adedi ana emrin ihtiyacındadır; harcadığı da ondan düşer.
+  const katilan = await emirlerinBirlesmisKollari(db, aciklar);
+  const tuketim = new Map((await sorgular.emirlerinHamTuketimi(db, malzemeler, [...new Set([...aciklar, ...[...katilan.values()].flat()])])).map((x) => [`${String(x.malzemeId)}:${String(x.uretimEmriId)}`, binde(x.miktar)]));
+  const ihtiyaclar = new Map(malzemeler.map((malzemeId) => {
+    // İhtiyacı okunamayan (reçetesiz, muadil malzeme) işte sınır yoktur: getirilen kadarı korunur.
+    const m = new Map<number, bigint | null>();
+    for (const e of aciklar) {
+      const brut = ihtiyacToplami((receteler.get(e) ?? []).map((x) => ({ malzemeId: x.malzemeNo, brut: x.brut }))).get(malzemeId);
+      const onceki = m.get(isi(e));
+      const harcanan = [e, ...(katilan.get(e) ?? []).filter((k) => !aciklar.includes(k))].reduce((t, k) => t + (tuketim.get(`${String(malzemeId)}:${String(k)}`) ?? 0n), 0n);
+      m.set(isi(e), brut === undefined ? onceki ?? null : (onceki ?? 0n) + brut - harcanan);
+    }
+    for (const [is, x] of m) if (x !== null && x < 0n) m.set(is, 0n);
+    return [malzemeId, m];
   }));
+  return { isi, ustleri, aciklar, acikIsler: new Set(aciklar.map(isi)), ihtiyaclar };
+}
+// 5283: kapanan emirlerin istasyondaki hammadde neti, satırdaki paylarla aynı kuralla: başkasının adıyla ya da işi yazılmadan giden, kolun
+// götürdüğü düşülür, ortaktan götürüp sonra getirdiği yine işin olur. Kapanış kapanan emrin kalanını da sorar, onun neti de kendisinindir.
+export async function hamNetleriniDuzelt<T extends HamYeri & { uretimEmriId: number; statuId: number | null; net: bigint; bakiye: bigint }>(db: Db, satirlar: readonly T[]): Promise<T[]> {
+  const hamlar = satirlar.filter((x) => x.statuId === null && x.bakiye > 0n);
+  if (hamlar.length === 0) return [...satirlar];
+  const malzemeler = [...new Set(hamlar.map((x) => x.malzemeId))];
+  const netler = await sorgular.istasyonHamNetleri(db, malzemeler);
+  const { isi, ustleri, ihtiyaclar } = await isleriOku(db, malzemeler, [...new Set([...netler, ...hamlar].map((x) => x.uretimEmriId))]);
+  const duzeltmesi = await gidenDuzeltmeleri(db, hamlar, isi);
+  return satirlar.map((x) => {
+    if (!hamlar.includes(x)) return x;
+    const is = isi(x.uretimEmriId);
+    const ailesi = new Map([[x.uretimEmriId, 0n], ...netler.filter((n) => anahtar(n) === anahtar(x) && isi(n.uretimEmriId) === is).map((n): [number, bigint] => [n.uretimEmriId, binde(n.net)])]);
+    const duzeltme = duzeltmesi(x, ihtiyaclar.get(x.malzemeId)!).reduce((t, g) => (g.is === is && g.kalite === x.kaliteDurumu ? t + g.miktar : t), 0n);
+    return { ...x, net: x.net - ailesi.get(x.uretimEmriId)! + aileNetleri(ailesi, duzeltme, ustleri).get(x.uretimEmriId)! };
+  });
 }
 // Sorgu sayısı malzeme, emir ve satır sayısından bağımsızdır; başka emrin hammaddesi yoksa tek okumadır. tekIs (5059): satırda başka işin payı
 // yokken de işin kendi payı ortaktan ayrılır ve birlikte bölünmüş öteki emre açıkça ayrılmış hammadde bu payın dışında tutulur.
@@ -57,42 +102,19 @@ export async function hamPaylariniOku(db: Db, istenen: readonly { malzemeId: num
   for (const x of duran) bosalan.delete(anahtar(x));
   const satirlar = [...duran, ...bosalan.values()];
   const emirler = [...new Set([...netler.map((n) => n.uretimEmriId), ...satirlar.flatMap((x) => (x.partiEmriId === null ? [] : [x.partiEmriId])), ...istenen.flatMap((x) => x.emirler)])];
-  const uyeler = await bolunmeAileleri(db, emirler, true);
-  const ustu = new Map(uyeler.map((x) => [x.id, x.ustId]));
-  const isi = (emir: number): number => {
-    const gorulen = new Set([emir]);
-    let e = emir;
-    for (let u = ustu.get(e) ?? null; u !== null && !gorulen.has(u); u = ustu.get(u) ?? null) { gorulen.add(u); e = u; }
-    return e;
-  };
-  const hepsi = [...new Set([...emirler, ...uyeler.map((x) => x.id)])];
-  const durumlar = await emirDurumlari(db, hepsi);
-  const aciklar = hepsi.filter((e) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(e) ?? ''));
-  const acikIsler = new Set(aciklar.map(isi));
-  const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, aciklar);
-  // Ana emre katılmış kolun adedi ana emrin ihtiyacındadır; harcadığı da ondan düşer.
-  const katilan = await emirlerinBirlesmisKollari(db, aciklar);
-  const tuketim = new Map((await sorgular.emirlerinHamTuketimi(db, bolunen, [...new Set([...aciklar, ...[...katilan.values()].flat()])])).map((x) => [`${String(x.malzemeId)}:${String(x.uretimEmriId)}`, binde(x.miktar)]));
+  const { isi, aciklar, acikIsler, ihtiyaclar } = await isleriOku(db, bolunen, emirler);
   // Giden hammaddenin payı gidenle gider (5283): yalnız işlerin malzeme getirdiği, bölünen satırların hareketi okunur.
   const payliYerler = new Set(netler.filter((n) => binde(n.net) > 0n || n.giden).map(yeri));
-  const duzeltmesi = await gidenDuzeltmeleri(db, satirlar.filter((s) => s.partiEmriId === null && payliYerler.has(yeri(s))), (emir) => (acikIsler.has(isi(emir)) ? isi(emir) : null));
+  const duzeltmesi = await gidenDuzeltmeleri(db, satirlar.filter((s) => s.partiEmriId === null && payliYerler.has(yeri(s))), isi);
   const bolme = new Map(bolunen.flatMap((malzemeId) => {
-    // İhtiyacı okunamayan (reçetesiz, muadil malzeme) işte sınır yoktur: getirilen kadarı korunur.
-    const kalan = new Map<number, bigint | null>();
-    for (const e of aciklar) {
-      const brut = ihtiyacToplami((ihtiyaclar.get(e) ?? []).map((m) => ({ malzemeId: m.malzemeNo, brut: m.brut }))).get(malzemeId);
-      const onceki = kalan.get(isi(e));
-      const harcanan = [e, ...(katilan.get(e) ?? []).filter((k) => !aciklar.includes(k))].reduce((t, k) => t + (tuketim.get(`${String(malzemeId)}:${String(k)}`) ?? 0n), 0n);
-      kalan.set(isi(e), brut === undefined ? onceki ?? null : (onceki ?? 0n) + brut - harcanan);
-    }
-    for (const [is, m] of kalan) if (m !== null && m < 0n) kalan.set(is, 0n);
+    const ihtiyac = ihtiyaclar.get(malzemeId)!;
     const l = satirlar.filter((x) => x.malzemeId === malzemeId).map((x): HamSatir => {
       const m = new Map<number, bigint>();
       for (const n of netler) if (anahtar(n) === anahtar(x)) m.set(isi(n.uretimEmriId), (m.get(isi(n.uretimEmriId)) ?? 0n) + binde(n.net));
-      for (const d of duzeltmesi(x, kalan)) if (d.kalite === x.kaliteDurumu) m.set(d.is, (m.get(d.is) ?? 0n) + d.miktar);
+      for (const d of duzeltmesi(x, ihtiyac)) if (d.kalite === x.kaliteDurumu) m.set(d.is, (m.get(d.is) ?? 0n) + d.miktar);
       return { anahtar: anahtar(x), yer: yeri(x), kullanilir: hamKullanilir(x.kaliteDurumu), miktar: binde(x.serbest), sahibi: x.partiEmriId === null ? null : isi(x.partiEmriId), netler: new Map([...m].filter(([is]) => acikIsler.has(is))) };
     });
-    return [...hamPaylari(l, kalan)];
+    return [...hamPaylari(l, ihtiyac)];
   }));
   const ayrilanlar = g.tekIs === true ? (await sorgular.rezerveler(db, bolunen)).filter((r) => r.statuId === null && aciklar.includes(r.uretimEmriId)) : [];
   return (yer, istek) => {

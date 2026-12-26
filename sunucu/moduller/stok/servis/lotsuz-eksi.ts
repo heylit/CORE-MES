@@ -3,7 +3,7 @@ import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirDurumlari, emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
 import { binde, eksiNeti, karsilanmayanEksiler, lotsuzSatirEksileri, ortuluPay } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { gidenHamDusulmus } from './ham-payi.ts';
+import { hamNetleriniDuzelt } from './ham-payi.ts';
 import { emirAilesi, emirleriyle } from './kol-emri.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 
@@ -128,7 +128,7 @@ export interface IstasyonArtisi extends Yer { uretimEmriId: number; konumKod: st
 // Kapanışın istasyon artıları (K-2 a): emrin orada duran parçası. Başka emrin eksisi onu azaltmaz; yalnız o emrin kapanışında "istasyonda eksi"
 // diye yazılan kadar, yoksa kapanış nedeni hiçbir yerde yazmayan bir parçayı bekler. bekleyen: satırda görünmeyen, beklenenler teslim alınca taşınabilen kısım.
 export async function istasyonArtilari(db: Db, emirler: readonly number[]): Promise<IstasyonArtisi[]> {
-  const satirlar = await gidenHamDusulmus(db, (await sorgular.emirlerinIstasyonNetleri(db, emirler)).map((x) => ({ ...x, net: binde(x.net), bakiye: binde(x.bakiye) })));
+  const satirlar = (await hamNetleriniDuzelt(db, (await sorgular.emirlerinIstasyonNetleri(db, emirler)).map((x) => ({ ...x, net: binde(x.net), bakiye: binde(x.bakiye) })))).filter((x) => x.net > 0n);
   const eksik = satirlar.filter((x) => x.ortak && x.net > x.bakiye);
   const eksililer = (await lotsuzEksiler(db, [...new Set(eksik.map((x) => x.malzemeId))], { halsiz: true })).flatMap((x) => [...x.eksiler.keys()]);
   const yazilanlar = yereGore(eksililer.length === 0 ? [] : await istasyonEksileri(db, [...new Set(eksililer)]));
