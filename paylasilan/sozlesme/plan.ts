@@ -733,6 +733,8 @@ export const mrpIhtiyaciCevabi = z.object({
     acikSiparis: z.number().nullable(),
     net: z.number().nullable(),
     emniyetPayi: z.number().nullable(),
+    // 5221: ihtiyaçtan düşen, açık emrin fasondan dönecek çıktısı; günü belirsizdir, ekran uyarır. Stok ya da satın alma görünmüyorsa null.
+    fasondan: z.number().nullable(),
     ihtiyacTarihi: tarih.nullable(),
     eksikTarihi: tarih.nullable(),
     emirler: z.array(z.string()),

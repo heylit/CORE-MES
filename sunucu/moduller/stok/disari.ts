@@ -275,6 +275,10 @@ export async function malzemeStokDurumlari(db: Db, malzemeIdler: number[]): Prom
 // 4889: serbestte sayılmayan ama açık bir işin adıyla dışarıda duran malzeme (fason, fasona yolda, dönüşte karantina), kart başına. Yalnız ihtiyaç
 // hesapları serbestin yanında arz olarak okur; ekranda serbest diye gösterilmez.
 export { islerinDisaridakiMalzemesi } from './servis/disaridaki.ts';
+// 5221: emrin serbest stoğa çıktısı (net), üretimden giren ve fasona giden parçası, emir ve kart başına. Yetki denetlemez.
+export interface EmirSerbestHareketi { emirId: number; malzemeId: number; net: number; uretim: number; fasona: number }
+export const emirlerinSerbestHareketleri = async (db: Db, emirIdler: readonly number[], malzemeIdler: readonly number[]): Promise<EmirSerbestHareketi[]> =>
+  emirIdler.length === 0 ? [] : (await sorgular.emirlerinSerbestHareketleri(db, [...new Set(emirIdler)], malzemeIdler)).map((x) => ({ ...x, net: Number(x.net), uretim: Number(x.uretim), fasona: Number(x.fasona) }));
 // Toplamı kritik seviyesinde ya da altında olan kart sayısı (stok paneliyle aynı sayı).
 export const dusukStokSayisi = (db: Db): Promise<number> => sorgular.dusukStokSayisi(db);
 
