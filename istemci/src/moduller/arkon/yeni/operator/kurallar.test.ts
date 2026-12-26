@@ -102,6 +102,10 @@ describe('A1 operatör kuralları', () => {
       expect(h.expected).toBeCloseTo(3000 / ((9 * 60 + 3 * 600) / 12), 6);
       expect(hedefsizlikNedeni(h)).toBeNull();
     });
+    it('hurda satırı ne nete ne çevrime girer', () => {
+      const h = hesap([say('a', 10, 60), say('b', 3, 600), { ...say('a', 4, null), kind: 'scrap' }, { ...say('c', 2, null), kind: 'scrap' }], cevap(13));
+      expect(h.expected).toBeCloseTo(3000 / ((10 * 60 + 3 * 600) / 13), 6);
+    });
     it('çevrimsiz işin neti sıfırsa hedef bilinir, artıysa bilinmez; aynı emrin iki adımı ayrı iştir', () => {
       expect(hesap([say('a', 10, 60), say('b', 2, null), say('b', -2, null)], cevap(10)).expected).toBe(50);
       const eksik = hesap([say('a', 10, 60), say('b', 2, null)], cevap(12));
