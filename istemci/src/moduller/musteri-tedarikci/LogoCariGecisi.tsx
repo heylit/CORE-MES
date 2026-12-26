@@ -49,7 +49,7 @@ export function LogoCariGecisi() {
   const istemci = useQueryClient();
   const navigate = useNavigate();
   const { bildir } = useBildirim();
-  const [metin, metinYaz] = useAdresAramasi();
+  const [metin, metinYaz] = useAdresAramasi('cari-ara');
   const [suzgec, suzgecYaz] = useState<Suzgec>('tumu');
   const [sayfa, sayfaYaz] = useState(0);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
