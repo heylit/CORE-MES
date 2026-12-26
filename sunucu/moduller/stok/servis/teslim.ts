@@ -341,11 +341,13 @@ async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean): Promise<{ 
     const b = await sorgular.serbestBakiyeler(db, s.malzemeId);
     const kullanilabilir = b.filter((x) => KULLANILABILIR.has(x.konumTur));
     for (const x of kullanilabilir) await yoldaki(x);
-    const oner = (miktarOf: (x: BakiyeHam) => string) => cikisOnerisi(b.map((x) => ({ bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, partiEtiketi: null, miktar: miktarOf(x), ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma })), s.miktar, sktBugun());
+    const oner = (miktarOf: (x: BakiyeHam) => string, istenen = s.miktar) => cikisOnerisi(b.map((x) => ({ bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, partiEtiketi: null, miktar: miktarOf(x), ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma })), istenen, sktBugun());
     const kalani = (x: BakiyeHam): bigint => binde(x.miktar) - (ayrilan.get(anahtar(x)) ?? 0n);
     const o = oner((x) => bindenMetin(kalani(x) - (yolda.get(anahtar(x)) ?? 0n)));
     if (!o.yeterli) {
-      const tutulan = kullanilabilir.filter((x) => (yolda.get(anahtar(x)) ?? 0n) > 0n);
+      // Öneriye girmeyen lotun (son kullanma tarihi geçmiş) yoldası eksiğin nedeni değildir.
+      const onerilebilir = new Set(oner((x) => x.miktar, bindenMetin(b.reduce((t, x) => t + (binde(x.miktar) > 0n ? binde(x.miktar) : 0n), 0n))).oneriler.map((x) => x.bakiyeId));
+      const tutulan = kullanilabilir.filter((x) => onerilebilir.has(x.id) && (yolda.get(anahtar(x)) ?? 0n) > 0n);
       await yoldakiEngeli(s.malzemeId, [...new Set(tutulan.map((x) => x.konumKod))].join(', '), binde(o.mevcut) + tutulan.reduce((t, x) => t + yolda.get(anahtar(x))!, 0n),
         tutulan.reduce((t, x) => t + yolda.get(anahtar(x))!, 0n), s.miktar);
     }
