@@ -151,5 +151,8 @@ tr:has(.tc-mt-ad[data-secili]) :is(.tc-rozet, .tc-mt-yok, .tc-mt-egilim) { color
 @media (min-width: 1024px) {
   .tc-mt-arac.tc-mt-arac-snf { margin-bottom: var(--b-2); }
   .tc-mt-arac.tc-mt-arac-snf > *, .tc-mt-arac.tc-mt-arac-snf > :nth-last-child(-n + 2) { flex: 1 1 8rem; }
+  .tc-mt-arac.tc-mt-arac-snf > :nth-last-child(-n + 3) { max-inline-size: 14rem; }
   .tc-mt-arac.tc-mt-arac-snf > :first-child { flex: 3 1 16rem; }
+  /* Uzun unvan tabloyu yana kaydırmaz, ikinci satıra iner. */
+  .tc-tablo-kap:not([data-kip]) .tc-mt-ad { max-inline-size: calc(var(--b-6) * 8); white-space: normal; overflow-wrap: break-word; }
 }
