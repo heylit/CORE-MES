@@ -213,6 +213,27 @@ describe('5180 bölünmüş işin önceki adımında hatalı parça (gerçek Pos
     await t.denkMi(x);
   });
 
+  test('doğrudan sayılmış hurda ana işin payındandır: pay bitince hatalı ayrılmaz', async () => {
+    const { x } = await kur(0);
+    await t.sayimYaz(x.id, 2, 'hurda');
+    const ayir = (adet: number) => t.istek<{ mesaj?: string }>('operator', 'POST', `/uretim-emirleri/${String(x.id)}/hatali`, { hurdaNedeniKodu: 'EP-H', adet });
+    const iki = await ayir(2);
+    assert.equal(iki.durum, 400); assert.match(iki.govde.mesaj ?? '', /en çok 1 hatalı/);
+    await t.sayimYaz(x.id, 1, 'hurda');
+    assert.match((await ayir(1)).govde.mesaj ?? '', /ayrılacak parça kalmadı/);
+    t.uyarilar.length = 0;
+  });
+
+  test('reddedilen ilk parça da ana işin payındandır', async () => {
+    const { x } = await kur(0);
+    await t.sayimYaz(x.id, 1);
+    await t.tx((db) => kararliSayimiSonuclandir(db, t.yonetici(), x.id, 'ret'));
+    const ayir = await t.istek<{ mesaj?: string }>('operator', 'POST', `/uretim-emirleri/${String(x.id)}/hatali`, { hurdaNedeniKodu: 'EP-H', adet: 3 });
+    assert.match(ayir.govde.mesaj ?? '', /en çok 2 hatalı/);
+    assert.equal((await t.hatali(x.id, 2)).kolAcildi, true);
+    t.uyarilar.length = 0;
+  });
+
   test('ana işin payı kararı beklerken OP 20 parçasız geçilmez; hurdadan sonra parti de iptalse iş durur', async () => {
     const { x, kol } = await kur(0);
     const h = await t.hatali(x.id, 3);

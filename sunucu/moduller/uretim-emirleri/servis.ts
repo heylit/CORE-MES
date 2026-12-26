@@ -1549,14 +1549,14 @@ export async function bitisiGeriAl(
   const sayac = await sayaclar(db, id, adim.id);
   const hedef = await emirdenGiren(db, emir, hepsi, adim);
   const smartesten = kayitKaynaklari.has(db);
+  // Hurdayla kapanan hatalı kolun sonraki adımları kalkmıştır (5166); açılsa parça tekrar adımını görmeden sağlam sayılırdı.
+  if ((emir.durum === 'bitti' || emir.durum === 'iptal') && adim.durum === 'tamam' && (adim.saglamAdet ?? 0) === 0 && (await hataliKolKararlari(db, [id])).length > 0) throw cakisma(GERI_AL_HURDAYLA_KAPANDI);
   const ihlal = bitisiGeriAlIhlali({ durum: emir.durum, arsiv: ust?.arsiv ?? false }, adim,
     smartesten ? null : { hedef, sayilan: sayac.saglam + sayac.kararBekliyor },
     emir.durum === 'bitti' ? await geriAlinanKapanis(db, id, emir.bitis, hepsi, adim) : null);
   if (ihlal !== null) throw cakisma(ihlal);
   const kayit = await sorgular.sonBitirmeKaydi(db, adim.id);
   if (kayit === null || adim.bitis === null || adim.baslama === null) throw cakisma(GERI_AL_TERMINALDEN_DEGIL);
-  // Hurdayla kapanan hatalı kolun sonraki adımları kalkmıştır (5166); açılsa parça tekrar adımını görmeden sağlam sayılırdı.
-  if (emir.durum === 'bitti' && (adim.saglamAdet ?? 0) === 0 && (await hataliKolKararlari(db, [id])).length > 0) throw cakisma(GERI_AL_HURDAYLA_KAPANDI);
   const telafi = await sorgular.acikTelafi(db, id);
   if (telafi !== null && !smartesten) throw cakisma(geriAlTelafi(telafi));
   const an = await komutAni(db, id);
