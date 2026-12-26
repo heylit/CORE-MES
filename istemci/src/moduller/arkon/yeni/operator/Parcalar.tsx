@@ -24,6 +24,7 @@ import { gorevKimligi } from './simdi.ts';
 import type { SiraNedeni } from './sira-nedeni.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
 import { BITEN_GRUBU, grupBasligi, isleriGrupla, makineyeGoreMi, type MakineGorunumu } from './is-gruplari.ts';
+import type { KartDugmesi } from './listeden-baslat.ts';
 import { MakineSuzgeci } from './MakineSuzgeci.tsx';
 
 // Operatör ekranının parçaları (bilesenler.ts Queue, EtkinKart, Dial, Orbs; operator-parcalar.ts TaskCard, PlanBanner, TopluPanel,
@@ -296,10 +297,17 @@ export function IsYeri({ yer }: { yer: IsYeriBilgisi }) {
   );
 }
 
-export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, yer, nedenler, makineler }: {
+// Karttaki düğme: Başlat işi tek dokunuşla başlatır, Aç yalnız ekrana getirir.
+export interface KartEylemleri {
+  dugme: (i: number) => KartDugmesi | null; baslat: (i: number) => void; ac: (i: number) => void;
+  // Bilgisi okunan iş; o sürerken öteki kartların Başlat'ı söylenerek reddedilir.
+  bakilan: string | null; malzeme: (i: number) => { metin: string; ton: 'uyari' | 'tamam' } | null; bekleyen: (i: number) => string | null;
+}
+
+export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, yer, nedenler, makineler, eylemler = null }: {
   isler: readonly Is[]; aktif: number; sec: (i: number) => void; siradaki: string | undefined; onde: string | null;
   kartlar: readonly RefakatKarti[]; kartla: ((i: number, k: RefakatKarti) => void) | null; yer?: (i: number) => IsYeriBilgisi;
-  nedenler?: ReadonlyMap<Is, SiraNedeni>; makineler?: MakineGorunumu | undefined;
+  nedenler?: ReadonlyMap<Is, SiraNedeni>; makineler?: MakineGorunumu | undefined; eylemler?: KartEylemleri | null;
 }) {
   const { acik, biten } = bitenleriAyir(isler);
   const gruplu = makineyeGoreMi(makineler) ? isleriGrupla(isler, (i) => yer?.(i).makine ?? null, makineler) : null;
@@ -309,6 +317,9 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     const pe = parcaEtiketi(o.pkg);
     const eksi = o.state !== 'done' ? eksiBakiye(o.pkg) : null;
     const neden = nedenler?.get(o), ilk = siraAnahtari(o) === siradaki;
+    const eylem = eylemler?.dugme(i) ?? null, bakiliyor = eylemler?.bakilan === siraAnahtari(o);
+    const malzeme = eylem?.tur === 'baslat' ? eylemler?.malzeme(i) ?? null : null, bekledigi = eylem?.tur === 'baslat' ? eylemler?.bekleyen(i) ?? null : null;
+    const engel = eylem === null ? null : eylem.tur === 'baslat' ? eylem.engel : eylem.not;
     const dugme = (
       <button key={siraAnahtari(o)} type="button" className="tc-ay1-is" data-durum={durumRengi(o.state)} aria-pressed={i === aktif} onClick={() => sec(i)}>
         <MiniHalka oran={o.target > 0 ? o.good / o.target : 0} />
@@ -329,16 +340,27 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
             {ilk ? <span className="tc-ay1-cip" data-durum="bitti"><i aria-hidden="true" />{hazirlikMetni(o) === null ? 'Sıradaki' : `Sıradaki · hazırlık ${hazirlikMetni(o)!}`}</span> : null}
             {siraAnahtari(o) === onde ? <span className="tc-ay1-cip" data-durum="ayar"><i aria-hidden="true" />Öne alındı</span> : null}
             {eksi !== null ? <span className="tc-ay1-cip" data-durum="durdu"><i aria-hidden="true" />{eksiBakiyeMetni(eksi)}</span> : null}
+            {malzeme ? <span className="tc-ay1-cip" data-durum={malzeme.ton === 'tamam' ? 'calisiyor' : 'ayar'}><i aria-hidden="true" />{malzeme.metin}</span> : null}
+            {bekledigi ? <span className="tc-ay1-cip" data-durum="ayar"><i aria-hidden="true" />{bekledigi}</span> : null}
             {o.state !== 'done' && eksikleGonderildi(o.pkg) ? <span className="tc-ay1-cip" data-durum="ayar"><i aria-hidden="true" />Eksikle gönderildi</span> : null}
           </span>
         </span>
       </button>
     );
-    if (!liste.length || !kartla) return dugme;
+    if ((!liste.length || !kartla) && eylem === null) return dugme;
+    const eylemDugmesi = eylem === null || !eylemler ? null : (
+      <div className="tc-ay1-is-eylem">
+        <button type="button" data-tur={eylem.tur} disabled={bakiliyor || (eylem.tur === 'baslat' && eylem.engel !== null)}
+          aria-label={`${o.no} · ${eylem.tur === 'baslat' ? 'başlat' : 'aç'}`} onClick={() => { if (eylem.tur === 'baslat') eylemler.baslat(i); else eylemler.ac(i); }}>
+          <Simge ad={bakiliyor ? 'clock' : eylem.tur === 'baslat' ? 'play' : 'next'} boyut="k" />{bakiliyor ? 'Bakılıyor' : eylem.tur === 'baslat' ? 'Başlat' : 'Aç'}
+        </button>
+        {engel === null ? null : <small>{engel}</small>}
+      </div>
+    );
     return (
       <div key={siraAnahtari(o)} className="tc-ay1-is-sarmal">
-        {dugme}
-        <div className="tc-ay1-kartlar" role="list" aria-label={`${o.no} malzeme kartları`}>
+        {eylemDugmesi === null ? dugme : <div className="tc-ay1-is-satir">{dugme}{eylemDugmesi}</div>}
+        {!liste.length || !kartla ? null : <div className="tc-ay1-kartlar" role="list" aria-label={`${o.no} malzeme kartları`}>
           {liste.map((k) => {
             const acikMi = i === aktif && o.kart === k.id;
             const s = sinirMetni(k);
@@ -351,7 +373,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
               </div>
             );
           })}
-        </div>
+        </div>}
       </div>
     );
   };

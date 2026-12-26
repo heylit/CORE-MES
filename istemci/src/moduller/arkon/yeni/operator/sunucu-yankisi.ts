@@ -11,7 +11,7 @@ import { useEsCihaz, useKayittanSonra, uzakHal } from './es-cihaz.ts';
 import type { useTerminalKurallari } from '../../../uretim-emirleri/disari.ts';
 import { useTerminalStokunuYenile } from '../../baglanti.ts';
 import type { Is } from './tipler.ts';
-import type { CanliEkran, Pencereler, Yaz } from './operator-ortak.ts';
+import type { CanliEkran, Pencereler, SonBaslatma, Yaz } from './operator-ortak.ts';
 
 interface SunucuYankisiGirdisi {
   depo: ArkonDeposu;
@@ -27,6 +27,8 @@ interface SunucuYankisiGirdisi {
   kurallariYenile: ReturnType<typeof useTerminalKurallari>['refetch'];
   live: MutableRefObject<CanliEkran>;
   kuyruktanAcilan: MutableRefObject<Set<string>>;
+  sonBaslatma: MutableRefObject<SonBaslatma | null>;
+  durdurulanaDon: (anahtar: string) => void;
   bekleyenKayit: MutableRefObject<Map<string, { t: ReturnType<typeof setTimeout>; yap: () => void }>>;
   yazilanSonuc: MutableRefObject<Set<string>>;
   kayitIzi: MutableRefObject<Map<string, string>>;
@@ -37,7 +39,7 @@ interface SunucuYankisiGirdisi {
 
 // Sunucunun reddi ve öteki cihazın yazdığı değişiklik ekrana uygulanır; ikisi de yeni kayıt doğurmaz.
 export function useSunucuYankisi({
-  depo, pv, MACHINE, islerHam, islerYaz, islerRef, halOncesi, ovYaz, bitenEmirYaz, retSoyleRef, kurallariYenile, live, kuyruktanAcilan,
+  depo, pv, MACHINE, islerHam, islerYaz, islerRef, halOncesi, ovYaz, bitenEmirYaz, retSoyleRef, kurallariYenile, live, kuyruktanAcilan, sonBaslatma, durdurulanaDon,
   bekleyenKayit, yazilanSonuc, kayitIzi, izOf, sonucYazRef, autoRef,
 }: SunucuYankisiGirdisi) {
   /* sunucu sayımı ya da başlatmayı reddetti: sayı ya da durum geri döner, ret metni gösterilir; geri alma yeni kayıt yazmaz */
@@ -57,14 +59,24 @@ export function useSunucuYankisi({
         bitenEmirYaz(null);
         return 'İş bitmedi · ';
       };
+      // Listeden başlatma bu iş için başkasını durdurduysa ret ikisini birlikte söyler ve duran iş ekrana gelir.
+      const baslamadi = (geriAlinan: Parameters<typeof geriAlinacakIs>[1]): string | null => {
+        const s = sonBaslatma.current;
+        const is = s === null ? undefined : islerRef.current.find((x) => siraAnahtari(x) === s.is);
+        if (!s || !is || s.durdurulan.length === 0 || !geriAlinacakIs(is, geriAlinan)) return null;
+        sonBaslatma.current = null;
+        if (live.current.o && siraAnahtari(live.current.o) === s.is) durdurulanaDon(s.durdurulan[0]!.anahtar);
+        return `${s.durdurulan.map((x) => x.no).join(', ')} durduruldu, ${s.no} başlamadı · `;
+      };
       // TMI işin hâlini bildirdiyse ekran ona eşitlenir (tek kaynak TMI). Yoksa başlatma geri alınır.
       const es = durumEsitleme(detay);
       if (es) {
         const a = live.current.o;
         if (a && a.state !== es.state && geriAlinacakIs(a, { ...es, pkgId: es.pkgId ?? null, alan: 'good', fark: 0 })) autoRef.current.state = true;
+        const ikisi = es.state === 'queued' || es.state === 'setup' ? baslamadi({ ...es, pkgId: es.pkgId ?? null, alan: 'good', fark: 0 }) : null;
         islerYaz((l) => durumEsitle(l, es));
         void kurallariYenile();
-        bip('nok'); retSoyleRef.current(`${bitmedi(es.state) ?? 'CORE kabul etmedi · '}${detay?.msg || ''}`, detay?.msg, true, bekledi);
+        bip('nok'); retSoyleRef.current(`${ikisi ?? bitmedi(es.state) ?? 'CORE kabul etmedi · '}${detay?.msg || ''}`, detay?.msg, true, bekledi);
         return;
       }
       const b = baslatmaGeriAlma(detay);
@@ -72,10 +84,11 @@ export function useSunucuYankisi({
         // Başlatma yazılmadı: iş geri döner; geri dönüş yeni durum kaydı yazmaz (TMI'de değişen bir şey yok).
         const a = live.current.o;
         if (a && a.state === 'running' && geriAlinacakIs(a, { ...b, alan: 'good', fark: 0 })) autoRef.current.state = true;
+        const ikisi = baslamadi({ ...b, alan: 'good', fark: 0 });
         islerYaz((l) => baslatmaGeriUygula(l, b));
         // 4697 D2: ayar terminal açıkken Durdur'a çekildiyse sonraki Başlat pencereyi açsın.
         void kurallariYenile();
-        bip('nok'); retSoyleRef.current(`İş başlamadı · ${detay?.msg || 'CORE kabul etmedi'}`, detay?.msg, true, bekledi);
+        bip('nok'); retSoyleRef.current(`${ikisi ?? 'İş başlamadı · '}${detay?.msg || 'CORE kabul etmedi'}`, detay?.msg, true, bekledi);
         return;
       }
       if (olay) {

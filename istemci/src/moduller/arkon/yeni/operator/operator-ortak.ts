@@ -29,6 +29,7 @@ export const kartCagrisi = (p: Parameters<typeof tmiEmirId>[0]): { emirId: numbe
   return emirId === null ? null : { emirId, isEmriId: tmiIsEmriId(p) };
 };
 
+export interface SonBaslatma { is: string; no: string; durdurulan: readonly { anahtar: string; no: string }[] }
 export type Yaz<T> = Dispatch<SetStateAction<T>>;
 export type Say = (m: string, simge?: SimgeAdi, ton?: Ton, ek?: Ek) => number;
 // Abonelikler ekran ömrünce bir kez kurulur; son çizimin değerlerini buradan okurlar.

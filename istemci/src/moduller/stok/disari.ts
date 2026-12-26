@@ -11,7 +11,7 @@ import { paneliAc, type PanelIstemi } from './panel-olayi.ts';
 export const MALZEME_TESLIM_AC = 'tmi:malzeme-teslim-ac';
 // malzemeId null: işin bütün malzemesi ("Bu iş" bölümü, terminalin malzeme çipi; 618).
 export interface MalzemeTeslimOdagi { istasyonId: number; uretimEmriId: number; malzemeId: number | null }
-export { baslatmaMalzemesiMetni, durumMetni, useBaslatmaMalzemesi, useIsMalzemeDurumu, useIsMalzemeleri, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
+export { baslatmaMalzemesiMetni, durumMetni, kartMalzemeMetni, useBaslatmaMalzemesi, useIsMalzemeDurumu, useIsMalzemeleri, useKartMalzemeleri, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
 export { buradaUretilen, CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri, type AdimMalzemeSayilari } from './IstasyonSepetleri.tsx';
 export { useIsinMalzemesi, type IsinMalzemeOzeti, type IsinMalzemesi, type MalzemePayi } from './isin-malzeme-ozeti.ts';
 export { EtiketSatiri } from './IstasyonEtiketleri.tsx';
