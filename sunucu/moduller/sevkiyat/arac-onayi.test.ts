@@ -219,6 +219,55 @@ test('K13c: götürülemeyen iş aynı gün öteki araca verilir, eski durağı 
   assert.deepEqual((await plan(T)).sonuclar.filter((s) => s.isId === a).map((s) => s.aracId), [k1], 'geri alınan, son aracın sonucudur');
 });
 
+test('K13c: teslimi geri açılan iş o araçtan düşer: bekler, aynı gün öteki araca verilir; ertesi günün aracındayken eski aracın onayı kalkmaz', async () => {
+  const T = '2026-11-20', { a, b } = await yarimGun(T), c = await isAc(T);
+  await ver(T, [c], k2); await onayla(T, k2);
+  await cikti(T, k1); await cikti(T, k2);
+  await sonuc(a, 'tamamlandi', T); await sonuc(a, 'havuzda', T);
+  // İkinci yol: götürülemeyen iş elle kapatılıp yeniden açılır.
+  await sonuc(c, 'yapilamadi', T); await sonuc(c, 'tamamlandi', T); await sonuc(c, 'havuzda', T);
+  const p = await plan(T);
+  assert.deepEqual([[a, c].every((id) => p.bekleyen.includes(id)), p.sonuclar.map((s) => [s.isId, s.sonuc]).sort()], [true, [[a, 'yapilamadi'], [c, 'yapilamadi']].sort()]);
+  await sonuc(b, 'tamamlandi', T);
+  const E = '2026-11-21';
+  await sofor(E, k2, veli); await ver(E, [a, c], k2); await onayla(E, k2);
+  await assert.rejects(kaldir(T, k1), /sonucu girilmiş/);
+  assert.deepEqual([await durum(a), await durum(c)], ['yolda', 'yolda']);
+
+  const G = '2026-11-22', gun = await yarimGun(G);
+  await cikti(G, k1); await sonuc(gun.a, 'tamamlandi', G); await sonuc(gun.a, 'havuzda', G);
+  assert.deepEqual(isleri(await ver(G, [gun.a], k2), k2).sort(), [gun.a, gun.b].sort());
+});
+
+test('Dağıtma: onaylı araçta götürülemeyen işin noktası kapanmışsa iş bir kez, numarasıyla yerleşemeyenlerde yazar', async () => {
+  const T = '2026-11-23', { a } = await yarimGun(T);
+  await cikti(T, k1); await sonuc(a, 'yapilamadi', T);
+  const aktiflik = (x: boolean) => ortam.sahip.sorgu('UPDATE sevkiyat_noktasi SET aktif = $2 WHERE id = $1', [noktaA, x]);
+  await aktiflik(false);
+  try {
+    const s = await surum(T), p = await tx((db) => servis.dagit(db, T, { surum: s, amac: 'sure', kilitliAraclar: [] }, 'dagit', kaynak));
+    assert.deepEqual([p.yerlesemeyen.filter((x) => !Number.isInteger(x.isId)), p.yerlesemeyen.filter((x) => x.isId === a).length], [[], 1]);
+  } finally { await aktiflik(true); }
+});
+
+test('Onay kaldırma işi kalemden önce kilitler: işi tutup kalemine geçen işlemle birbirini kilitlemez', async () => {
+  const T = '2026-11-24', { a } = await yarimGun(T), kalem = await kalemBagla(a), s = await surum(T);
+  let kaldirma: Promise<unknown> = Promise.resolve();
+  await tx(async (db) => {
+    await sorgu.isKilitle(db, a);
+    const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+    kaldirma = tx((ikinci) => servis.onayiKaldir(ikinci, T, s!, kaynak, ofis, k1));
+    kaldirma.catch(() => undefined);
+    for (let bekliyor = false; !bekliyor;) {
+      bekliyor = (await ortam.sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid]))!.n > 0;
+      if (!bekliyor) await new Promise((r) => setTimeout(r, 20));
+    }
+    await db.sorgu('SELECT id FROM sevkiyat_bekleyen WHERE id = $1 FOR UPDATE', [kalem]);
+  });
+  await kaldirma;
+  assert.equal(await durum(a), 'planlandi');
+});
+
 test('Onayı okuyan öteki yerler araca bakar: araç ve nokta kilidi, kontrol listesi, hafta, dönmemiş araç', async () => {
   const bugun = await tx((db) => sorgu.bugun(db));
   const { a, b } = await yarimGun(bugun);
