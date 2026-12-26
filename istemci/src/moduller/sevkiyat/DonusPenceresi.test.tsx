@@ -79,12 +79,19 @@ describe('Dönüş sonucu (5104 D5): pencere', () => {
     const yazilan = ac(yolda()), p = await pencereAc();
     const tamamlar = (await p.findAllByRole('combobox')).map((s) => within(s).getAllByRole('option')[0]!.textContent);
     expect(tamamlar).toEqual(['Yapıldı', 'Alındı', 'Teslim edildi']);
-    sec(p, /Örnek Müşteri A, ORN mil/, 'Kapalıydı');
+    sec(p, /Örnek Müşteri A, ORN mil.*, ORN-UE-1 sonucu$/, 'Kapalıydı');
     fireEvent.click(p.getByRole('button', { name: 'Seferi kapat' }));
     expect(await screen.findByText(/stoğa girecekse mal kabulden siparişsiz giriş yapın/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Mal kabulü aç' }).getAttribute('href')).toBe('/stok/mal-kabul');
     expect(yazilan).toEqual([3, 2, 1].map((id) => ({ yol: `/sevkiyat/isler/${String(id)}/durum`, govde: id === 1 ? { durum: 'yapilamadi', tarih: BUGUN, not: 'Kapalıydı' } : { durum: 'tamamlandi', tarih: BUGUN, not: null } })));
     expect(screen.getAllByText('ORN stok uyarısı')).toHaveLength(1);
+  });
+
+  it('açıklaması numara söylemeyen iş de emir numarasıyla ayrılır', async () => {
+    const v = yolda();
+    ac({ ...v, isler: v.isler.map((i) => (i.id === 1 ? { ...i, aciklama: 'ORN parça' } : i)) });
+    const p = await pencereAc();
+    expect(await p.findByRole('combobox', { name: 'Örnek Müşteri A, ORN parça, ORN-UE-1 sonucu' })).toBeTruthy();
   });
 
   it('bir iş reddedilirse nedeni satırında yazar, ötekiler yazılmıştır; yeniden gönderilince yalnız kalan gider', async () => {
@@ -96,6 +103,25 @@ describe('Dönüş sonucu (5104 D5): pencere', () => {
     red.length = 0; yazilan.length = 0;
     fireEvent.click(p.getByRole('button', { name: 'Seferi kapat' }));
     await waitFor(() => { expect(yazilan.map((y) => y.yol)).toEqual(['/sevkiyat/isler/2/durum']); });
+  });
+
+  it('K16: önce yazılan siparişsiz malzemenin hatırlatması, reddedilen iş sonradan yazılınca ya da vazgeçilince de çıkar', async () => {
+    const red = [1]; ac(yolda(), { red });
+    let p = await pencereAc();
+    await p.findAllByRole('combobox');
+    fireEvent.click(p.getByRole('button', { name: 'Seferi kapat' }));
+    await p.findByRole('alert');
+    red.length = 0;
+    await waitFor(() => { expect(p.getAllByRole('combobox')).toHaveLength(1); });
+    fireEvent.click(p.getByRole('button', { name: 'Seferi kapat' }));
+    expect(await screen.findByText(/stoğa girecekse mal kabulden siparişsiz giriş yapın/)).toBeTruthy();
+    cleanup();
+    ac(yolda(), { red: [1] }); p = await pencereAc();
+    await p.findAllByRole('combobox');
+    fireEvent.click(p.getByRole('button', { name: 'Seferi kapat' }));
+    await p.findByRole('alert');
+    fireEvent.click(p.getByRole('button', { name: 'Vazgeç' }));
+    expect(await screen.findByText(/stoğa girecekse mal kabulden siparişsiz giriş yapın/)).toBeTruthy();
   });
 
   it('henüz belli olmayan iş gönderilmez; elle neden yazılmadan kaydedilmez', async () => {

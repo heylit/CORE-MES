@@ -6,13 +6,15 @@ import { hataIletisi } from '../../ortak/veri/api.ts';
 import { bugun } from './bicim.ts';
 import { gelenler, ILK_SONUC, NEDENLER, sonucBekleyenler, sonucGovdesi, tamamAdi, type Sonuc } from './donus.ts';
 import { malVeNo } from './duraklar.ts';
+import { ilgiliNo } from './isler.ts';
 import { useDonusSonucu, useGunPlani, useIsinKalemleri, useYetki } from './veri.ts';
 
 export function DonusPenceresi({ tarih, aracId, kapat }: { tarih: string; aracId: number; kapat: () => void }) {
   const plan = useGunPlani(tarih), { kalemleri, harita, sorgu } = useIsinKalemleri(tarih), komut = useDonusSonucu(tarih), yetki = useYetki(), { bildir } = useBildirim();
   const [secilen, secilenYaz] = useState<ReadonlyMap<number, Sonuc>>(new Map());
   const [hatalar, hatalarYaz] = useState<ReadonlyMap<number, string>>(new Map());
-  const [ozet, ozetYaz] = useState<ReturnType<typeof gelenler> | null>(null);
+  // Reddedilen iş yeniden gönderilirken önce yazılanların hatırlatması kaybolmaz: özet bütün kayıtları toplar.
+  const [birikmis, birikmisYaz] = useState<ReturnType<typeof gelenler>>({ siparissiz: [], kabulBekleyen: 0 }), [ozet, ozetYaz] = useState(false);
   const veri = plan.data, arac = veri?.araclar.find((a) => a.id === aracId), isler = veri === undefined ? [] : sonucBekleyenler(veri, aracId, bugun());
   const noktalar = new Map((veri?.noktalar ?? []).map((n) => [n.id, n])), sonucu = (id: number) => secilen.get(id) ?? ILK_SONUC;
   const degistir = (id: number, ek: Partial<Sonuc>) => { secilenYaz((o) => new Map(o).set(id, { ...(o.get(id) ?? ILK_SONUC), ...ek })); };
@@ -23,25 +25,26 @@ export function DonusPenceresi({ tarih, aracId, kapat }: { tarih: string; aracId
     hatalarYaz(new Map(hatali.map((h) => [h.isId, hataIletisi(h.hata, 'Yazılamadı')])));
     for (const u of uyarilar) bildir('uyari', u);
     if (yazilan.length > 0) bildir('tamam', yazilan.length === isler.length ? `${arac?.ad ?? 'Araç'} döndü; sefer kapandı.` : `${String(yazilan.length)} sonuç yazıldı.`);
-    if (hatali.length > 0) return;
-    const g = gelenler(yazilan, kalemleri);
-    if (g.siparissiz.length > 0 || g.kabulBekleyen > 0) ozetYaz(g); else kapat();
+    const g = gelenler(yazilan, kalemleri), toplam = { siparissiz: [...birikmis.siparissiz, ...g.siparissiz], kabulBekleyen: birikmis.kabulBekleyen + g.kabulBekleyen };
+    birikmisYaz(toplam);
+    if (hatali.length === 0) bitir(toplam);
   };
+  const bitir = (b: typeof birikmis) => { if (b.siparissiz.length > 0 || b.kabulBekleyen > 0) ozetYaz(true); else kapat(); };
   const baslik = `${arac?.ad ?? 'Araç'}: dönüş sonuçları`;
-  if (ozet !== null) {
+  if (ozet) {
     return (
       <Pencere acik kapat={kapat} baslik={baslik} alt={<Dugme tur="birincil" onClick={kapat}>Tamam</Dugme>}>
         <div className="tc-sevkiyat tc-sevkiyat-donus">
           <p role="status">Sonuçlar yazıldı.</p>
-          {ozet.kabulBekleyen > 0 && <p>Gelen {ozet.kabulBekleyen} kalem Depo işleri’nde kabul bekliyor; stok kabulle oluşur.</p>}
-          {ozet.siparissiz.length > 0 && <p><b>{ozet.siparissiz.join(', ')}</b>: stoğa girecekse mal kabulden siparişsiz giriş yapın.{yetki.sahip('stok.giris') && <> <Link className="tc-sevkiyat-baglanti-yazisi" to="/stok/mal-kabul">Mal kabulü aç</Link></>}</p>}
+          {birikmis.kabulBekleyen > 0 && <p>Gelen {birikmis.kabulBekleyen} kalem Depo işleri’nde kabul bekliyor; stok kabulle oluşur.</p>}
+          {birikmis.siparissiz.length > 0 && <p><b>{birikmis.siparissiz.join(', ')}</b>: stoğa girecekse mal kabulden siparişsiz giriş yapın.{yetki.sahip('stok.giris') && <> <Link className="tc-sevkiyat-baglanti-yazisi" to="/stok/mal-kabul">Mal kabulü aç</Link></>}</p>}
         </div>
       </Pencere>
     );
   }
   return (
-    <Pencere acik kapat={kapat} baslik={baslik}
-      alt={<><Dugme onClick={kapat}>Vazgeç</Dugme>{isler.length > 0 && <Dugme tur="birincil" simge="check" disabled={yazilacak.length === 0 || nedensiz || !sorgu.isSuccess} yukleniyor={komut.isPending} onClick={() => { void kaydet(); }}>{yazilacak.length === isler.length ? 'Seferi kapat' : `${String(yazilacak.length)} sonucu kaydet`}</Dugme>}</>}>
+    <Pencere acik kapat={() => { bitir(birikmis); }} baslik={baslik}
+      alt={<><Dugme onClick={() => { bitir(birikmis); }}>Vazgeç</Dugme>{isler.length > 0 && <Dugme tur="birincil" simge="check" disabled={yazilacak.length === 0 || nedensiz || !sorgu.isSuccess} yukleniyor={komut.isPending} onClick={() => { void kaydet(); }}>{yazilacak.length === isler.length ? 'Seferi kapat' : `${String(yazilacak.length)} sonucu kaydet`}</Dugme>}</>}>
       <div className="tc-sevkiyat tc-sevkiyat-donus">
         {plan.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(plan.error, 'Araç alınamadı')} yenile={() => { void plan.refetch(); }} />
           : sorgu.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Malzemeler alınamadı')} yenile={() => { void sorgu.refetch(); }} />
@@ -51,11 +54,13 @@ export function DonusPenceresi({ tarih, aracId, kapat }: { tarih: string; aracId
               <p className="tc-sevkiyat-ince">Sefer kâğıdından girilir. Yapılamayan iş yeniden araç bekler; depodan çıkmış malı ikinci kez çıkarılmaz.</p>
               <ul>
                 {isler.map((is) => {
-                  const s = sonucu(is.id), yer = noktalar.get((is.tur === 'alim' ? is.alisNoktasiId : is.birakisNoktasiId) ?? -1)?.ad ?? '?', { mal } = malVeNo(is, harita), hata = hatalar.get(is.id);
+                  const s = sonucu(is.id), yer = noktalar.get((is.tur === 'alim' ? is.alisNoktasiId : is.birakisNoktasiId) ?? -1)?.ad ?? '?', { mal, no } = malVeNo(is, harita), hata = hatalar.get(is.id), [kalem] = kalemleri(is.id);
+                  // Aynı yere aynı parçadan iki iş ancak numarasıyla ayrılır.
+                  const numara = no || (kalem === undefined ? null : ilgiliNo(kalem)), ne = [mal, numara].filter(Boolean);
                   return (
                     <li key={is.id}>
-                      <span><b>{yer}</b><small>{mal}</small></span>
-                      <select className="tc-alan-kutu" aria-label={`${yer}, ${mal} sonucu`} value={s.secim} disabled={komut.isPending} onChange={(e) => { degistir(is.id, { secim: e.target.value }); }}>
+                      <span><b>{yer}</b><small>{ne.join(' · ')}</small></span>
+                      <select className="tc-alan-kutu" aria-label={`${[yer, ...ne].join(', ')} sonucu`} value={s.secim} disabled={komut.isPending} onChange={(e) => { degistir(is.id, { secim: e.target.value }); }}>
                         <option value="tamam">{tamamAdi(is, kalemleri(is.id))}</option>
                         <optgroup label="Yapılamadı">
                           {NEDENLER.map((n) => <option key={n} value={n}>{n}</option>)}
