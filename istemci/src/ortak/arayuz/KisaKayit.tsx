@@ -19,6 +19,9 @@ export interface KisaKayit {
   alt?: readonly Parca[];
   // Bilgi satırları; bir satırın parçaları "·" ile ayrılır, boş satır yer tutmaz.
   satirlar?: readonly (readonly Parca[])[];
+  // Uyarı satırları: kapalı kayıtta bilgi satırlarının altındadır. Bildirdikleri sütun "Ayrıntı"nın başında bütünüyle (nedeni ve
+  // düğmesiyle) durur; kayıt açılınca uyarı burada yinelenmez.
+  uyarilar?: readonly (readonly Parca[])[];
   // Serbest metin (kişinin yazdığı açıklama): kapalı kayıtta en çok iki satır, açılınca bütünü.
   not?: Parca;
   // Kapalı kayıtta "Ayrıntı"nın sağında duran; verilmezse sağa sabit sütunun (işlem) hücresi. null: orası boş kalır.
@@ -35,11 +38,14 @@ export interface KisaDuzen {
   rozet: ReactNode;
   alt: ReactNode[];
   satirlar: ReactNode[][];
+  uyarilar: ReactNode[][];
   not: ReactNode;
   sag: ReactNode;
   ok: boolean;
   // Kısa kayıtta yazdığı için "Ayrıntı"da yinelenmeyecek sütunlar.
   yazilan: ReadonlySet<string>;
+  // Uyarısı kapalı kayıtta yazan sütunlar; "Ayrıntı"da önce bunlar gelir ki uyarının nedeni aranmasın.
+  uyaran: ReadonlySet<string>;
 }
 
 // Tek başına çizgi de boştur: listenin "bilgi yok" hücresi kısa kayıtta satır tutmaz.
@@ -49,15 +55,17 @@ const bos = (d: ReactNode) => d === null || d === undefined || d === '' || d ===
 // `hucre`: listenin o sütundaki hücresi; boş hücrenin sütunu "Ayrıntı"da da sayılmaz.
 export function kisaDuzen(k: KisaKayit, gizli: (sutun: string) => boolean, hucre: (sutun: string) => ReactNode): KisaDuzen {
   const yazilan = new Set(k.baslik.sutunlar);
+  const cizilir = (p: KisaParca) => !bos(p.icerik) && !(p.sutunlar.length > 0 && p.sutunlar.every(gizli));
   const al = (p: Parca | undefined): ReactNode => {
     if (!p) return null;
-    const cizilir = !bos(p.icerik) && !(p.sutunlar.length > 0 && p.sutunlar.every(gizli));
-    for (const s of p.sutunlar) if (cizilir || bos(hucre(s))) yazilan.add(s);
-    return cizilir ? p.icerik : null;
+    for (const s of p.sutunlar) if (cizilir(p) || bos(hucre(s))) yazilan.add(s);
+    return cizilir(p) ? p.icerik : null;
   };
   const dizi = (l: readonly Parca[] | undefined) => (l ?? []).map(al).filter((x) => x !== null);
+  const uyarilar = (k.uyarilar ?? []).map((l) => l.flatMap((p) => (p && cizilir(p) ? [p] : []))).filter((l) => l.length > 0);
   return {
     baslik: k.baslik.icerik, rozet: al(k.rozet), alt: dizi(k.alt), satirlar: (k.satirlar ?? []).map(dizi).filter((l) => l.length > 0),
+    uyarilar: uyarilar.map((l) => l.map((p) => p.icerik)), uyaran: new Set(uyarilar.flat().flatMap((p) => p.sutunlar)),
     not: al(k.not), sag: k.sag, ok: k.ok === true, yazilan,
   };
 }
@@ -83,7 +91,7 @@ const diz = (parcalar: readonly ReactNode[], ilk = 0) => parcalar.map((p, i) => 
   );
 });
 
-export function KisaKayitIcerigi({ d }: { d: KisaDuzen }) {
+export function KisaKayitIcerigi({ d, acik }: { d: KisaDuzen; acik: boolean }) {
   return (
     <div className="tc-kisa">
       <div className="tc-kisa-baslik">{d.baslik}</div>
@@ -95,7 +103,7 @@ export function KisaKayitIcerigi({ d }: { d: KisaDuzen }) {
           {diz(d.alt.slice(1), 1)}
         </div>
       )}
-      {d.satirlar.map((l, i) => <div key={i} className="tc-kisa-satir">{diz(l)}</div>)}
+      {[...d.satirlar, ...(acik ? [] : d.uyarilar)].map((l, i) => <div key={i} className="tc-kisa-satir">{diz(l)}</div>)}
       {!bos(d.not) && <div className="tc-kisa-not">{d.not}</div>}
     </div>
   );

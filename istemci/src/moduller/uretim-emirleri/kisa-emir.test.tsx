@@ -26,6 +26,8 @@ const EMIRLER: IzlemeEmri[] = [
   // SmartES'ten gelen sayımı yazılamıyor.
   emir(4, { durum: 'basladi', baslama: '2026-10-06T09:00:00+00:00', termin: '2026-12-11' }),
   emir(5, { durum: 'taslak', termin: '2026-12-20' }),
+  // Biten adedi sunucudan gelmemiş emir.
+  emir(6, { durum: 'basladi', baslama: '2026-10-06T09:00:00+00:00', termin: '2026-12-22', bitenUrun: { adet: null, opNo: null } }),
 ];
 const NEDEN = 'Önceki adımın parçası (ORN-1) bu istasyonda yetmiyor; 281 eksik. Parçayı bu istasyona teslim ettirin.';
 const yazilamayan = (opNo: number, saglam: number, hatali: number, kisa: string, metin: string) =>
@@ -72,8 +74,9 @@ describe('Üretim emirleri, telefonda kısa kayıt (5238)', () => {
     const f = await kisaKayitFarki(() => sayfa());
     // Bu sütunlar telefon kartında bu değişiklikten önce de yoktu (`kartta` işareti yok); kısa kayıt onlara dokunmaz.
     const KARTTA_OLMAYAN = ['planBaslangic', 'hurda', 'hatali', 'istasyon', 'acan', 'acilma', 'baslama', 'bitis', 'bekleyen', 'sure'];
-    expect(f.yazmayan.filter((s) => !KARTTA_OLMAYAN.includes(s))).toEqual([]);
-    expect([f.gizliUyari, f.eksikEylem]).toEqual([[], []]);
+    // Yazılamayan sayımın "+1 adım" sözü telefonda açılınca o adımların kendisidir (aşağıda denenir); başka hiçbir şey kaybolmaz.
+    expect(f.yazmayan.filter((s) => !KARTTA_OLMAYAN.includes(s))).toEqual(['yazilamayan']);
+    expect([f.gizliUyari, f.eksikEylem, f.kaybolan]).toEqual([[], [], ['+1']]);
   });
 
   it('kapalı kayıt: parça, durum, numara, kaç bitti, termin ve şu anki iş; sorunsuz adım ve SmartES yazmaz', async () => {
@@ -83,6 +86,13 @@ describe('Üretim emirleri, telefonda kısa kayıt (5238)', () => {
     expect(oku(5)).toMatchObject({ satirlar: ['60 adet · Termin 20.12.2026'], sag: undefined });
     // Kısa kayıtta yazanlar (numara, durum, termin, adet, şu anki iş) "Ayrıntı"da yinelenmez.
     expect(acilan(2)).toEqual(['parca', 'planlanan', 'secilen', 'rota', 'parcaRev', 'planBitis', 'adimDurumu', 'sonDurum', 'smartes', 'yazilamayan']);
+  });
+
+  it('biten adedi bilinmeyen emirde yalnız adet yazar; sıfır uydurulmaz, boş "Biten adet" etiketi "Ayrıntı"da durmaz', async () => {
+    ekranOlsun(true);
+    await sayfa();
+    expect(oku(6).satirlar).toEqual(['60 adet · Termin 22.12.2026']);
+    expect(acilan(6)).not.toContain('saglam');
   });
 
   it('işi durduran adım durumu "Ayrıntı"nın sağında; sipariş termini notu olan emirde Termin "Ayrıntı"da da durur', async () => {
@@ -102,8 +112,9 @@ describe('Üretim emirleri, telefonda kısa kayıt (5238)', () => {
     expect(oku(3)).toMatchObject({ alt: 'ORN-UE-3Planlı Beklemede Rota bekliyor', sag: undefined });
     expect(oku(3).satirlar.at(-1)).toBe('SmartES: Durdu · OP 20 Freze');
     expect(oku(1).satirlar.join(' ')).not.toContain('SmartES');
-    acilan(3);
+    expect(acilan(3)[0], 'uyarının sütunu "Ayrıntı"nın başındadır').toBe('smartes');
     expect(satir(3).querySelector('td[data-sutun="smartes"]')?.textContent).toContain('ORN SmartES yanıtı');
+    expect(oku(3).satirlar.join(' '), 'açılınca uyarı yalnız kendi sütunundadır').not.toContain('SmartES');
   });
 
   it('yazılamayan sayım kapalıyken ilk adımı ve kısa nedeniyle yazar; bütün adımlar ve bağlantısı "Ayrıntı"da', async () => {
@@ -112,8 +123,10 @@ describe('Üretim emirleri, telefonda kısa kayıt (5238)', () => {
     expect(oku(4).satirlar.at(-1)).toBe('Yazılamayan sayım · OP 40 · 281 adet · Önceki adımın parçası bu istasyonda yetmiyor · +1 adım');
     expect(within(satir(4)).queryByRole('link', { name: /OP 40/ })).toBeNull();
     acilan(4);
+    expect(oku(4).satirlar.join(' ')).not.toContain('Yazılamayan');
     const bag = within(satir(4)).getByRole('link', { name: /OP 40/ });
     expect([bag.getAttribute('href'), [...bag.children].length]).toEqual(['/smartes/onay-bekleyenler?emir=4', 2]);
+    expect(bag.textContent).toContain(NEDEN);
   });
 
   it('SmartES okunamazsa kapalı kayıt sorun uydurmaz, "Okunamadı" "Ayrıntı"dadır', async () => {

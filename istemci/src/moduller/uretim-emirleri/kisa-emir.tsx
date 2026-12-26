@@ -40,11 +40,13 @@ export const kisaEmir = (smartes: { emir: (id: number) => SmartesEmirBilgisi | n
       // Sipariş termini notu yalnız Termin sütunundadır; notu olan emirde sütun "Ayrıntı"da kalır.
       [adetParcasi(e), e.termin == null ? null : kisaParca(`Termin ${tarihMetni(e.termin)}`, ...(musteriTerminiNotu(e) === null ? ['termin'] : []))],
       [sutun('suAn')],
+    ],
+    uyarilar: [
       t?.durum != null && sorunlu(SMARTES_DURUM_TONU[t.durum]) ? [
-        kisaParca(<SmartesRozeti durum={t.durum} gonderilmez={t.gonderilmez} ipucu={t.neden} emir baslik />),
-        kisaParca(smartesAdimi && `OP ${String(smartesAdimi.opNo)} ${smartesAdimi.ad}`),
+        kisaParca(<SmartesRozeti durum={t.durum} gonderilmez={t.gonderilmez} ipucu={t.neden} emir baslik />, 'smartes'),
+        kisaParca(smartesAdimi && `OP ${String(smartesAdimi.opNo)} ${smartesAdimi.ad}`, 'smartes'),
       ] : [],
-      yazilamayan.length === 0 ? [] : [kisaParca(<Rozet ton="hata" gorunum="cizgi">Yazılamayan sayım</Rozet>), ...yazilamayan.map((x) => kisaParca(x))],
+      yazilamayan.length === 0 ? [] : [kisaParca(<Rozet ton="hata" gorunum="cizgi">Yazılamayan sayım</Rozet>, 'yazilamayan'), ...yazilamayan.map((x) => kisaParca(x, 'yazilamayan'))],
     ],
     sag: duranAdim(matris?.get(e.id)),
   };

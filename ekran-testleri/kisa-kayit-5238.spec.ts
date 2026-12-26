@@ -163,6 +163,9 @@ test('Üretim Emirleri: durmuş SmartES gönderimi ve yazılamayan sayım kapal�
   const neden = kayit(1).locator('td[data-sutun="smartes"]').getByText(NEDEN);
   expect((await neden.boundingBox())!.height, 'neden okunur').toBeGreaterThan(8);
   await expect(kayit(2).locator('td[data-sutun="smartes"]')).toBeVisible();
+  // Açılan kayıtta uyarı yalnız kendi sütunundadır.
+  await expect(kayit(1).locator('.tc-kisa')).not.toContainText('SmartES');
+  await expect(kayit(2).locator('.tc-kisa')).not.toContainText('Yazılamayan');
   await expect(kayit(3).locator('td[data-sutun="smartes"]')).toBeHidden();
   expect((await kayit(1).boundingBox())!.height).toBeGreaterThan(boy);
   // Numaranın bağlantısı parmakla basılacak boydadır, "Ayrıntı" düğmesinin üstüne binmez.
@@ -187,4 +190,6 @@ test('Talepler: Logo\'da duran talep, emri iptal edilen ve acil talep kapalı ka
   await ayrintilariAc(tablo);
   expect(await kesilen(uzunBaslik)).toBeLessThanOrEqual(1);
   await expect(kayit(2).locator('td[data-sutun="logo"]')).toContainText('Sırada');
+  await expect(kayit(1).locator('td[data-sutun="logo"]')).toContainText('Durdu');
+  await expect(kayit(1).locator('.tc-kisa')).not.toContainText('Logo');
 });

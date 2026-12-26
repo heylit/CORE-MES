@@ -19,9 +19,11 @@ const talep = (n: number, ek: Partial<Talebim> = {}): Talebim => ({
 });
 const TALEPLER: Talebim[] = [
   talep(1, { oncelik: 'acil', benim: true, emirIptali: { iptal: 1, emirli: 1 }, uretimEmriNo: 'ORN-UE-1', proje: { id: 4, kod: 'ORN-P4', ad: 'ORN proje' } as Talebim['proje'] }),
-  // Müşteri termini olan, ihtiyaç tarihi boş talep; siparişi ve teklifi var.
+  // İhtiyaç tarihi ve talep edeni olmayan talep; siparişi ve teklifi var.
   talep(2, { ihtiyacTarihi: null, durum: 'siparis_verildi', rfqNo: 'ORN-RFQ-2', teklifOzeti: { soruldu: 3, fiyatVeren: 2 }, siparisler: [{ no: 'ORN-SA-2', teslimDurumu: 'bekliyor' as never }], talepEdenAdi: null }),
   talep(3, { baslik: 'ORN Logo talebi' }),
+  // İhtiyaç tarihi boş, bağlı siparişinin termini belli.
+  talep(4, { ihtiyacTarihi: null, kalemler: [{ ad: 'ORN rulman', miktar: '3', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, musteriTermini: '2027-01-20' }] }),
 ];
 const FASON: OnTalep = {
   kaynak: 'fason', isEmriId: 30, emirNo: 'ORN-UE-3', opNo: 30, adim: 'Isıl işlem', miktar: 24, birim: 'adet', gerekenTarih: '2026-01-05', terminGun: 5, firmaAdi: 'ORN Isıl', gidis: '2026-01-02',
@@ -70,7 +72,7 @@ const acilan = (k: string) => {
 
 describe('Talepler, telefonda kısa kayıt (5238)', () => {
   it('"Ayrıntı" açılınca geniş ekranda yazan her şey telefonda da yazar; uyarılar ve düğmeler kapalıyken de görünür', async () => {
-    expect(await kisaKayitFarki(() => sayfa())).toEqual({ yazmayan: [], gizliUyari: [], eksikEylem: [] });
+    expect(await kisaKayitFarki(() => sayfa())).toEqual({ yazmayan: [], gizliUyari: [], eksikEylem: [], kaybolan: [] });
   });
 
   it('kapalı talep: ne, durum, numara ve tarih, kaç kalem nerede, ihtiyaç ve kim; acil ve emir iptali görünür, kalanı "Ayrıntı"da', async () => {
@@ -90,6 +92,15 @@ describe('Talepler, telefonda kısa kayıt (5238)', () => {
     expect(satir(kimlik(2)).querySelector('td[data-sutun="logo"]')?.textContent).toContain('Sırada');
   });
 
+  it('ihtiyaç tarihi boş talepte sipariş termini kendi adıyla yazar, "Ayrıntı"da yinelenmez', async () => {
+    ekranOlsun(true);
+    await sayfa();
+    expect(oku(kimlik(4)).satirlar).toEqual(['1 kalem · 1 açık', 'Sipariş termini 20.01.2027 · ORN Kişi 4']);
+    // Hücrenin alt yazısı (`small`) kısa kayıtta başına ayraç alır; satır onunla başlamaz.
+    expect(satir(kimlik(4)).querySelector('.tc-kisa-satir small')).toBeNull();
+    expect(acilan(kimlik(4))).not.toContain('ihtiyac');
+  });
+
   it('Logo yalnız sorun varken yazar: "Logo: Durdu" ve Logo eksiği kapalıyken görünür; düğmeleri kaydı açmaz, kayda basmak talebi açar', async () => {
     ekranOlsun(true);
     await sayfa();
@@ -101,6 +112,9 @@ describe('Talepler, telefonda kısa kayıt (5238)', () => {
     expect(basilan).toEqual([]);
     fireEvent.click(satir(kimlik(3)).querySelector('.tc-kisa')!);
     expect(basilan).toEqual(['ORN-ST-3']);
+    expect(acilan(kimlik(3))).toContain('logo');
+    expect(oku(kimlik(3)).satirlar.slice(2), 'açılınca uyarı yalnız kendi sütunundadır').toEqual(['1 malzeme']);
+    expect(satir(kimlik(3)).querySelector('td[data-sutun="logo"]')?.textContent).toContain('Durdu');
   });
 
   it('Logo\'dan gelip talep olmamış belge: iki numarası, tarihi, kalemi ve eksiği kapalıyken yazar', async () => {

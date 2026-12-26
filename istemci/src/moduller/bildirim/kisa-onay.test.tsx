@@ -41,7 +41,7 @@ const oku = (id: number) => {
 
 describe('Bekleyen onaylar, telefonda kısa kayıt (5238)', () => {
   it('geniş ekranda yazan her şey telefonda "Ayrıntı"sız yazar', async () => {
-    expect(await kisaKayitFarki(sayfa)).toEqual({ yazmayan: [], gizliUyari: [], eksikEylem: [] });
+    expect(await kisaKayitFarki(sayfa)).toEqual({ yazmayan: [], gizliUyari: [], eksikEylem: [], kaybolan: [] });
     ekranOlsun(true);
     await sayfa();
     expect(screen.queryByRole('button', { name: /^Ayrıntı/ })).toBeNull();

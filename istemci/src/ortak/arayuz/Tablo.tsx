@@ -935,7 +935,8 @@ export function Tablo<S>({
     const duzen = kisaDuzen(tarif(satir, (a) => ({ icerik: hucre(a), sutunlar: [a] })), (a) => arac?.gorunum !== undefined && gizliSutunlar.has(a), hucre);
     const acilan = sutunlar.filter((s) => !kartGizli(s) && !duzen.yazilan.has(s.anahtar));
     const islem = acilan.filter((s) => s.sabit === 'sag' && !bosDeger(s.hucre(satir)));
-    const kalan = acilan.filter((s) => s.sabit !== 'sag');
+    const oteki = acilan.filter((s) => s.sabit !== 'sag');
+    const kalan = [...oteki.filter((s) => duzen.uyaran.has(s.anahtar)), ...oteki.filter((s) => !duzen.uyaran.has(s.anahtar))];
     return duzen.sag === undefined ? { duzen, kalan, islem } : { duzen, kalan: [...kalan, ...islem], islem: [] };
   };
   const satirCiz = (satir: S) => {
@@ -991,7 +992,7 @@ export function Tablo<S>({
                   />
                 </td>
               )}
-              {kk && <td className="tc-tablo-kisa"><KisaKayitIcerigi d={kk.duzen} /></td>}
+              {kk && <td className="tc-tablo-kisa"><KisaKayitIcerigi d={kk.duzen} acik={acik} /></td>}
               {kk && acilabilir && (
                 <td className="tc-tablo-ac" data-baslik="">
                   <button type="button" className="tc-tablo-ac-dugme" aria-expanded={acik} aria-controls={acik && altVar ? acilanlar : undefined}
