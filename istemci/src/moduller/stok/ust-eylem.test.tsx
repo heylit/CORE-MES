@@ -607,7 +607,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     const fasonlu = kartiBul(liste, 'Deneme fasonlu');
     expect(within(liste).queryByText('Deneme girdi')).toBeNull();
     expect(within(fasonlu).getByText('Sonraki: Torna 1')).toBeTruthy();
-    expect(katliMi(within(fasonlu).getByText('Sonraki adım fason: fasona gönderim üretim emrinde adımın Fasona gönder düğmesiyle yapılır.'))).toBe(true);
+    expect(katliMi(within(fasonlu).getByText('Sıradaki: fason. Parçayı istasyonda bırakın; depo alacak.'))).toBe(true);
     // Depodan gelen girdi gönderilecekler arasında değil, işlenecekler arasındadır.
     fireEvent.click(screen.getByRole('button', { name: 'İşlenecek 1' }));
     const girdi = kartiBul(await isleriAc('Freze 2 sepeti'), 'Deneme girdi');

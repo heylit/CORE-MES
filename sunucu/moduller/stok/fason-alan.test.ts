@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
-import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, KonumAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { emirBaslat, emirSayim } from '../uretim-emirleri/disari.ts';
@@ -81,6 +81,17 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
       await denge();
     });
   }
+
+  test('madde 10: alan ekranında aynı satırdaki bitmiş ürün fasona gidecek bölümüne girmez; iki bölümün toplamı alanın bakiyesidir', async () => {
+    const f = await firma();
+    const alan = await alanAc();
+    const e = await uretilen({ firma: f, rota: 'girdisiz' }, 4, 0);
+    await tasi(e, alan, 4);
+    await bitmis(e, 3, alan);
+    const c = await istek<KonumAyrintiCevabi>('yonetici', 'GET', `/stok/konumlar/${String(alan)}`);
+    assert.deepEqual([c.govde.fasonlar?.map((x) => [Number(x.miktar), x.opNo, x.kapali]), c.govde.bakiyeler.map((b) => Number(b.miktar))], [[[4, 20, false]], [7]]);
+    assert.equal(c.govde.fasonlar?.[0]?.bakiyeId, c.govde.bakiyeler[0]?.id);
+  });
 
   test('madde 3: 7 birden gönderilince alan ve istasyon birlikte boşalır; kendi kartlı yarı mamul de alanda bulunur', async () => {
     const f = await firma();
@@ -493,6 +504,21 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
       } finally { await o().sahip.sorgu('DROP TRIGGER orn_bekle ON stok_bakiye'); }
       assert.deepEqual([await yerde(e, { konum: alan }, e.parti), await yerde(e, { firma: f }, e.parti)], [{}, { serbest: 6 }]);
     }
+  });
+
+  test('bitmişin 1\'i hurda yerine taşınınca sevk 3 reddedilir; oradan çıkışı ikinci kez düşülmez, 2 çıkar', async () => {
+    const f = await firma();
+    const alan = await alanAc();
+    const e = await uretilen({ firma: f, rota: 'girdisiz' }, 4, 0);
+    await tasi(e, alan, 4);
+    await bitmis(e, 3, alan);
+    const hurda = await alanAc('hurda');
+    await olur(istek('yonetici', 'POST', '/stok/tasima', { malzemeId: e.malzeme, kaynakKonumId: alan, hedefKonumId: hurda, partiId: e.parti, miktar: '1' }));
+    await assert.rejects(sevk(e, 3), /4 adet fasona gidecek/);
+    await olur(cik(e, hurda, 'fire'));
+    assert.deepEqual(await sevk(e, 2), []);
+    assert.equal((await gonder(e, 4))[0], 0);
+    await denge();
   });
 
   for (const oteki of ['gönderim', 'sevk'] as const) test(`iki emirli sevk ile başka işin ${oteki}i aynı ürünü aynı anda alırken kilitlenmez`, async () => {

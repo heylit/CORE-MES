@@ -12,7 +12,7 @@ import { statuler } from './uretim.ts';
 // Lot teslimin partisinden; parti boşsa emrin tek açık refakat partisinden (Risk k2), birden çoksa boş kalır (uydurulmaz).
 export interface TeslimEtiketi {
   id: number; no: string; durum: TeslimDurumu; malzemeKod: string | null; malzemeAd: string | null; miktar: string; birim: string | null; statuAd: string | null;
-  kaynak: { ad: string; opNo: number | null; depo: boolean }; hedef: { ad: string; opNo: number | null; depo: boolean; sevk: boolean };
+  kaynak: { ad: string; opNo: number | null; depo: boolean }; hedef: { ad: string; opNo: number | null; depo: boolean; sevk: boolean; fason?: boolean };
   uretimEmriId: number | null; emirNo: string | null; lotNo: string | null; gonderenAd: string | null; gonderim: string;
   // 4706: parça bir üretim lotunun; etiket o lotun malzeme kartıdır.
   uretimLotu: boolean;
@@ -45,8 +45,10 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
     const adimlar = t.uretimEmriId === null ? [] : await teslimRotasi(db, t.uretimEmriId, t.statuId !== null);
     const op = teslimEtiketAdimlari(adimlar, k?.istasyonId ?? null, t.isEmriId, t.statuId);
     // 4666: adıma bağlanmamış teslimde sonraki rotadaki adımdır, bırakılan yer değil: etiket "OP 20 Isıl işlem" yazar.
-    const hedef = op.hedef !== null && !op.bagli
-      ? { ad: op.hedef.ad, opNo: op.hedef.opNo, depo: false, sevk: false }
+    // 5031: fason için sevkiyat alanına taşınan parça müşteriye değil firmaya gidecek: "FASON · OP 20 Kaplama".
+    const fasona = op.bagli && op.hedef !== null && op.hedef.istasyonId === null && h?.tur === 'sevkiyat';
+    const hedef = op.hedef !== null && (!op.bagli || fasona)
+      ? { ad: op.hedef.ad, opNo: op.hedef.opNo, depo: false, sevk: false, ...(fasona ? { fason: true } : {}) }
       : { ad: h?.ad ?? h?.kod ?? '', opNo: op.hedef?.opNo ?? null, depo: depoMu(h), sevk: h?.tur === 'sevkiyat' };
     const m = malzemeler.get(t.malzemeId);
     sonuc.push({

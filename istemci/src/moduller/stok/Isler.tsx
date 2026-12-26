@@ -30,13 +30,14 @@ import { UretimeVerPenceresi } from './UretimeVer.tsx';
 import type { HazirLot } from './teslim-plani.ts';
 import { Sepet } from './Sepet.tsx';
 import { isSatirindanGonderim } from './FasonGonder.tsx';
+import { FasonTasimaPenceresi } from './FasonTasima.tsx';
 import { useSevkiyataBirak, type BirakIstegi } from './SevkiyataBirak.tsx';
 import './stok.css';
 
 // Depo işleri tek tabloda (4470): her satır bir bekleyen iştir; eylem düğmesi var olan pencereyi ya da kaydı açar.
 // Pencere verilen eylemde iş bu sayfada yan pencerede yürür (seçim adreste durur); yoksa kaydın kendi sayfası ya da Okut paneli açılır.
-export type IsPenceresi = 'mal-kabul' | 'transfer' | 'rafa' | 'uretime' | 'parca' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger' | 'belgeler' | 'akis' | 'fazla';
-export const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'rafa', 'uretime', 'parca', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger', 'belgeler', 'akis', 'fazla'];
+export type IsPenceresi = 'mal-kabul' | 'transfer' | 'rafa' | 'uretime' | 'parca' | 'fason-alana' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger' | 'belgeler' | 'akis' | 'fazla';
+export const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'rafa', 'uretime', 'parca', 'fason-alana', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger', 'belgeler', 'akis', 'fazla'];
 // Pencerenin adres parametreleri; pencere kapanınca hepsi silinir.
 export const PENCERE_PARAMETRELERI = ['pencere', 'liste', 'kart', 'kabulSatiri', 'sevkKalemi', 'fasonIsEmri', 'istek', 'bakiye', 'parcaEmri', 'verilecek', 'sekme', 'logoDurumu', 'malzeme', 'fazlaSatiri', 'fazlaIsi'];
 // 4638 D3: "Malzeme hazırla" pencere açmaz, emrin ilk adımı için istek açıp hazırlar (komut).
@@ -90,6 +91,8 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
   'uretime-ver': { etiket: 'Üretime ver', simge: 'box', hedef: (_s, id) => (id === null ? null : { pencere: 'uretime', ek: { bakiye: String(id) } }) },
   // 4699, 4708: önceki adımın ürettiği fasona gönderilir; adet yazılır, taşıma seçilir (Üretim emri işleriyle aynı pencere).
   'fasona-gonder': { etiket: 'Fasona gönder', simge: 'building', birincil: true, hedef: (s) => { const g = isSatirindanGonderim(s, null); return g === null ? null : { birak: { fason: g } }; } },
+  // 5031: fasona gidecek parça firmaya gitmeden sevkiyat alanında bekler; gönderimin yanında ikinci düğmedir.
+  'alana-al': { etiket: 'Sevkiyat alanına al', simge: 'pallet', hedef: (_s, id) => (id === null ? null : { pencere: 'fason-alana', ek: { fasonIsEmri: String(id) } }) },
   // 4746: biten ürün sevkiyat planlamayı beklemeden bırakılır; taşıma seçilir.
   // 4731: firmada kalan parçanın gelmeyecek kısmı.
   'fason-hurda': { etiket: 'Firmada hurda / kayıp', kisa: 'Hurda', simge: 'trash', hedef: (s, id) => (id === null ? null : { hurda: hurdaSatiri(s, id) }) },
@@ -113,17 +116,18 @@ const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
 // Çip sırası TUR'un sırasıdır; sözleşmedeki liste değer olarak ithal edilmez (istemciye zod girmesin).
 const IS_TURLERI = Object.keys(TUR) as IsTuru[];
 
-const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim' | 'rafa' | 'uretime' | 'parca' | 'fazla'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı',
+const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim' | 'rafa' | 'uretime' | 'parca' | 'fason-alana' | 'fazla'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı',
   sayim: 'Sayım ve düzeltme', 'seri-listeler': 'Seri listeler', istekler: 'Malzeme istekleri', deger: 'Stok değeri', belgeler: 'Malzeme fişleri ve Logo', akis: 'Malzeme akışı (refakat kartları)' };
 // `ac` verilirse pencere başka pencereye geçebilir (4682: rafa ya da üretime; üretime verilen lot teslim penceresinde seçili gelir).
-export function IsPenceresiAc({ pencere, kabulSatiri, istek, bakiye, parcaEmri, verilecek = null, fazlaSatiri = null, fazlaIsi = null, kapat, ac }: {
-  pencere: IsPenceresi; kabulSatiri: number | null; istek: number | null; bakiye: number | null; parcaEmri: number | null; verilecek?: string | null; fazlaSatiri?: number | null; fazlaIsi?: number | null; kapat: () => void; ac?: (h: IsHedefi) => void;
+export function IsPenceresiAc({ pencere, kabulSatiri, istek, bakiye, parcaEmri, fasonIsEmri, verilecek = null, fazlaSatiri = null, fazlaIsi = null, kapat, ac }: {
+  pencere: IsPenceresi; kabulSatiri: number | null; istek: number | null; bakiye: number | null; parcaEmri: number | null; fasonIsEmri: number | null; verilecek?: string | null; fazlaSatiri?: number | null; fazlaIsi?: number | null; kapat: () => void; ac?: (h: IsHedefi) => void;
 }) {
   const uretimeVerir = useIslem('stok.istek');
   if (pencere === 'teslim') return istek === null ? null : <IstekTeslimPenceresi id={istek} kapat={kapat} {...(bakiye === null ? {} : { lot: { bakiyeId: bakiye, enFazla: verilecek } })} />;
   if (pencere === 'rafa') return bakiye === null ? null : <RafaYerlestirPenceresi bakiyeId={bakiye} kapat={kapat} uretimeVer={ac && uretimeVerir ? () => ac({ pencere: 'uretime', ek: { bakiye: String(bakiye) } }) : undefined} />;
   if (pencere === 'fazla') return fazlaSatiri === null && fazlaIsi === null ? null : <FazlaPenceresi hedef={fazlaSatiri === null ? { isEmriId: fazlaIsi! } : { siparisSatirId: fazlaSatiri }} kapat={kapat} />;
   if (pencere === 'parca') return bakiye === null || parcaEmri === null ? null : <ParcaHazirlaPenceresi bakiyeId={bakiye} emirId={parcaEmri} kapat={kapat} />;
+  if (pencere === 'fason-alana') return fasonIsEmri === null ? null : <FasonTasimaPenceresi isEmriId={fasonIsEmri} kapat={kapat} />;
   if (pencere === 'uretime') return bakiye === null || !ac ? null : <UretimeVerPenceresi bakiyeId={bakiye} kapat={kapat} teslimAc={(id, m) => ac({ pencere: 'teslim', ek: { istek: String(id), bakiye: String(bakiye), verilecek: m } })} />;
   return (
     <Pencere acik kapat={kapat} baslik={PENCERE_BASLIGI[pencere]} tur="yan" genis>
@@ -236,7 +240,7 @@ export function Isler() {
       {sevkiyataBirak.pencere}
       {emirsiz && <EmirsizFasonPenceresi kapat={() => setEmirsiz(false)} />}
       {hurda && <FasonHurdaPenceresi satir={hurda} kapat={() => setHurda(null)} />}
-      {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} parcaEmri={sayi('parcaEmri')} verilecek={p.get('verilecek')} fazlaSatiri={sayi('fazlaSatiri')} fazlaIsi={sayi('fazlaIsi')} kapat={pencereyiKapat} ac={hedefeGit} />}
+      {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} parcaEmri={sayi('parcaEmri')} fasonIsEmri={sayi('fasonIsEmri')} verilecek={p.get('verilecek')} fazlaSatiri={sayi('fazlaSatiri')} fazlaIsi={sayi('fazlaIsi')} kapat={pencereyiKapat} ac={hedefeGit} />}
     </section>
   );
 }

@@ -126,8 +126,10 @@ describe('4868 İşim: Gönder ve kaybolmaması gerekenler', () => {
       expect(isleri({ isler: [], sepet: { emirler: [], satirlar: [son(1), son(2)] } })).toEqual([['gonder', [12]]]);
       expect(topluya(gonderParcasi(son(1)))).toBe(false);
     });
-    it('fasona giden, kararı bekleyen ve red parça gönderme işi değildir', () => {
-      expect(isleri({ isler: [], sepet: { emirler: [], satirlar: [s({ sonraki: null, sonrakiYok: 'fason' }), s({ kaliteDurumu: 'red' }), s({ kaliteDurumu: 'karar_bekliyor' })] } })).toEqual([]);
+    it('fasona giden (5031: sevkiyat alanına götürme düğmesi olsa da), kararı bekleyen ve red parça gönderme işi değildir', () => {
+      const fasona = s({ sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'ORN Kaplama', fason: { isEmriId: 70, cikisAlani: true } } });
+      expect([fasona, { ...fasona, kaliteDurumu: 'red' as const }].map((x) => gonderParcasi(x).eylem)).toEqual(['fason-alana', null]);
+      expect(isleri({ isler: [], sepet: { emirler: [], satirlar: [fasona, s({ kaliteDurumu: 'red' }), s({ kaliteDurumu: 'karar_bekliyor' })] } })).toEqual([]);
     });
   });
 });
