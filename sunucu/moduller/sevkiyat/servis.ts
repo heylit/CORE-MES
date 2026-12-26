@@ -16,8 +16,9 @@ import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { aracAcikOlmali, bagDenetle, idariDurumlar, type IdariDurum } from './arac-bagi.ts';
 import { kimlikCoz, kimlikGecerliMi, kimlikSifrele, KIMLIK_SAKLAMA_GUN } from './kimlik-sifre.ts';
+import { defterIzleri } from '../denetim/disari.ts';
 import { izinliKisiler } from '../ik/disari.ts';
-import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
+import { izleriEkle, kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { acikSevkFaturaNolari } from '../finans/disari.ts';
 import { firmaAdlari, firmaAra, firmaKonumlari, firmaOzeti, firmaOzetleri, firmaVarMi, tumFirmalar } from '../musteri-tedarikci/disari.ts';
@@ -179,9 +180,14 @@ export async function noktalariOku(db: Db): Promise<KonumluNokta[]> {
     return konum ? { ...bagli, enlem: String(konum.enlem), boylam: String(konum.boylam), adres: konum.adres } : bagli;
   });
 }
+// Açan da düzenleyen de değişiklik defterindendir; deftere bağlanmadan önce açılan kayıtta açan bilinmez.
+async function izliListe<T extends { id: number }>(db: Db, tablo: 'sevkiyat_noktasi' | 'sevkiyat_araci', liste: readonly T[]) {
+  const defter = await defterIzleri(db, tablo, liste.map((s) => ({ id: s.id })));
+  return izleriEkle(db, liste, liste.map((s, i) => ({ ...defter[i]!, id: s.id })));
+}
 export async function noktalariListele(db: Db): Promise<NoktalarCevabi & { konumsuzFirmalar: FirmaSecenegi[] }> {
   const noktalar = await noktalariOku(db);
-  return { noktalar: noktalar.map(noktaCevabi), fabrikaAyardan: (await fabrikaAyari(db)) !== null, konumsuzFirmalar: await konumsuzFirmalar(db, noktalar) };
+  return { noktalar: await izliListe(db, 'sevkiyat_noktasi', noktalar.map(noktaCevabi)), fabrikaAyardan: (await fabrikaAyari(db)) !== null, konumsuzFirmalar: await konumsuzFirmalar(db, noktalar) };
 }
 // 2133-2 a: aktif noktası olmayan ve kartında koordinatlı adresi bulunmayan aktif firmalar; nokta açılmaz, listede konum beklenir.
 async function konumsuzFirmalar(db: Db, noktalar: readonly NoktaSatiri[]): Promise<FirmaSecenegi[]> {
@@ -374,7 +380,7 @@ export async function noktaPasiflestir(db: Db, id: number): Promise<Nokta> {
 export const ORNEK_MALIYETLER = VARSAYILAN_MALIYET;
 
 export async function araclariListele(db: Db): Promise<Arac[]> {
-  return (await sorgu.araclariGetir(db)).map(aracCevabi);
+  return izliListe(db, 'sevkiyat_araci', (await sorgu.araclariGetir(db)).map(aracCevabi));
 }
 // Benzersiz dizin yalnız genel "aynı bilgiler" iletisini verir; kullanıcı hangi alanı değiştireceğini bilsin.
 async function aracCakismasiDenetle(db: Db, govde: { ad: string; plaka: string | null }, kendiId: number | null): Promise<void> {

@@ -147,6 +147,14 @@ describe('Windows yazdırma (2904)', () => {
 });
 
 describe('USB yazıcı (2954)', () => {
+  it('5047: yazıcı listesinde açan ve son düzenleyen görünür', async () => {
+    const iz = { acan: { ad: 'Örnek Açan', zaman: '2026-10-01T08:00:00Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-10-02T08:00:00Z' } };
+    kur({ yazicilar: { ...YAZICILAR, yazicilar: YAZICILAR.yazicilar.map((y) => ({ ...y, iz })) } });
+    const tablo = await screen.findByRole('table', { name: 'Yazıcılar' });
+    expect(within(tablo).getAllByText(/Örnek Açan/).length).toBeGreaterThan(0);
+    expect(within(tablo).getAllByText(/Örnek Düzenleyen/).length).toBeGreaterThan(0);
+  });
+
   const ACIK = { ...YAZICILAR, usbBaski: true };
   const aygit = (ad = 'Deneme yazıcısı', ek: object = {}) => {
     const giden: number[][] = [];

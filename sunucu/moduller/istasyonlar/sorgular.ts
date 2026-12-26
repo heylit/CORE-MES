@@ -10,7 +10,7 @@ import type { AtamaSatiri, AtamaTuru, SecimSatiri, UretimKaynagi } from './kural
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
 // Veritabanı satırı: sorumlunun adını servis kisiler modülünden ekler.
-export type Istasyon = Omit<SurumluIstasyon, 'sorumluAd'>;
+export type Istasyon = Omit<SurumluIstasyon, 'sorumluAd' | 'iz'>;
 
 const IS_MERKEZI = 'id, kod, ad, aciklama, aktif, surum';
 const ISTASYON = `id, kod, ad, is_merkezi_id AS "isMerkeziId", tip, sorumlu_kisi_id AS "sorumluKisiId",

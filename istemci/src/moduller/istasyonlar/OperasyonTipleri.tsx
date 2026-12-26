@@ -5,7 +5,7 @@ import type {
 } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type { SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Secim, Tablo } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Secim, Tablo, kayitIziSutunu, useListeKipi } from '../../ortak/arayuz/index.ts';
 
 const AZAMI_BELGE = 10;
 const AZAMI_BELGE_ADI = 60;
@@ -124,6 +124,7 @@ function useAktiflik() {
 }
 
 export function OperasyonTipleri({ yazabilir }: { yazabilir: boolean }) {
+  const kip = useListeKipi();
   const [secili, seciliYaz] = useState<SurumluOperasyonTipi | 'yeni' | null>(null);
   const [ara, araYaz] = useAdresAramasi();
   const [grup, grupYaz] = useState<OperasyonGrubu | ''>('');
@@ -160,6 +161,7 @@ export function OperasyonTipleri({ yazabilir }: { yazabilir: boolean }) {
       {aktiflik.hata && <p className="tc-ist-hata" role="alert">{aktiflik.hata}</p>}
       <Tablo
         etiket="Operasyon tipleri"
+        kip={kip}
         satirlar={gorunen}
         satirAnahtari={(s) => s.id}
         satirSec={yazabilir ? seciliYaz : undefined}
@@ -185,6 +187,7 @@ export function OperasyonTipleri({ yazabilir }: { yazabilir: boolean }) {
               ),
             }
             : durumSutunu<SurumluOperasyonTipi>(),
+          kayitIziSutunu<SurumluOperasyonTipi>((s) => s.iz),
         ]}
       />
       {secili !== null && (

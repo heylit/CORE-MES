@@ -80,7 +80,11 @@ describe('değişiklik defterinin adları (gerçek PostgreSQL)', () => {
     const rfq = await tek("INSERT INTO siparisler_rfq (no, firma_id, konu, olusturan_id) VALUES ('ORN-RFQ-1', $1, 'ORN Flanş', $2) RETURNING id", [firma, kisi]);
     const kalem = await tek("INSERT INTO siparisler_rfq_kalemi (rfq_id, sira, tanim, miktar) VALUES ($1, 4, 'ORN Mil', 2) RETURNING id", [rfq]);
     const rota = await tek("INSERT INTO rota_tanimi (malzeme_id, ad, acan_kisi_id) VALUES ($1, 'Deneme rotası', $2) RETURNING id", [malzeme, kisi]);
+    // 5047: açan ve düzenleyen sütunu için deftere yeni yazılan tablo.
+    const aletTuru = await tek("INSERT INTO olcu_aleti_turu (ad) VALUES ('ORN Kumpas') RETURNING id");
+    const alet = await tek("INSERT INTO olcu_aleti (no, tur_id, periyot_gun) VALUES ('ORN-A-1', $1, 365) RETURNING id", [aletTuru]);
     const satirlar = [
+      ['olcu_aleti', alet, 'ORN-A-1', `/kalibrasyon?alet=${String(alet)}`],
       ['musteri_tedarikci_firma', firma, 'ORN-F-1', `/musteri-tedarikci?firma=${String(firma)}`],
       ['siparisler_siparis', siparis, 'ORN-SS-1', `/siparisler/${String(siparis)}`],
       ['siparisler_siparis_satiri', satir, 'ORN-SS-1 / 3. satır', `/siparisler/${String(siparis)}`],

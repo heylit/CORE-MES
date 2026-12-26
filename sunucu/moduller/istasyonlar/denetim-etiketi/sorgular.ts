@@ -11,3 +11,9 @@ export const istasyonEtiketleri = (db: Db, idler: readonly number[]): Promise<Ka
 export const makineEtiketleri = (db: Db, idler: readonly number[]): Promise<KayitEtiketSatiri[]> => db.sorgu<KayitEtiketSatiri>(
   `SELECT id, kod AS ad, id AS ust FROM makine WHERE id = ANY($1::int[])`, [idler],
 );
+export const ekipEtiketleri = (db: Db, idler: readonly number[]): Promise<KayitEtiketSatiri[]> => db.sorgu<KayitEtiketSatiri>(
+  `SELECT id, kod AS ad, id AS ust FROM ekip WHERE id = ANY($1::int[])`, [idler],
+);
+export const operasyonTipiEtiketleri = (db: Db, idler: readonly number[]): Promise<KayitEtiketSatiri[]> => db.sorgu<KayitEtiketSatiri>(
+  `SELECT id, kod AS ad, id AS ust FROM istasyonlar_operasyon_tipi WHERE id = ANY($1::int[])`, [idler],
+);

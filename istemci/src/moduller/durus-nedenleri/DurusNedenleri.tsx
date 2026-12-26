@@ -5,7 +5,7 @@ import type {
   DurusNedeni, DurusNedenleriCevabi, HurdaNedeni, HurdaNedenleriCevabi, NedenKullanimiCevabi, NedenTasiGovdesi,
 } from '#paylasilan/sozlesme/durus-nedenleri.ts';
 import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, Simge, Tablo, type Sutun, type TabloAraci, type TabloSuzgeci, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, Simge, Tablo, type Sutun, type TabloAraci, type TabloSuzgeci, useBildirim, kayitIziSutunu, useListeKipi } from '../../ortak/arayuz/index.ts';
 import { SIMGELER, type SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -20,7 +20,7 @@ const simgeMi = (ad: string): ad is SimgeAdi => ad in SIMGELER;
 const durumRozeti = (aktif: boolean) => <Rozet ton={aktif ? 'tamam' : 'pasif'}>{aktif ? 'Aktif' : 'Pasif'}</Rozet>;
 
 const DURUS_SUTUNLARI: readonly Sutun<DurusNedeni>[] = [
-  { anahtar: 'kod', baslik: 'Kod', mono: true, hucre: (n) => n.kod },
+  { anahtar: 'kod', baslik: 'Kod', mono: true, sabit: 'sol', hucre: (n) => n.kod },
   {
     anahtar: 'ad',
     baslik: 'Ad',
@@ -31,6 +31,8 @@ const DURUS_SUTUNLARI: readonly Sutun<DurusNedeni>[] = [
   { anahtar: 'gecikme', baslik: 'Gecikme', hucre: (n) => (n.cagriGecikmeDk === null ? null : `${n.cagriGecikmeDk} dk`) },
   { anahtar: 'durum', baslik: 'Durum', hucre: (n) => durumRozeti(n.aktif) },
 ];
+
+const IZ_SUTUNU = kayitIziSutunu<DurusNedeni>((n) => n.iz);
 
 const HURDA_SUTUNLARI: readonly Sutun<HurdaNedeni>[] = [
   { anahtar: 'kod', baslik: 'Kod', mono: true, hucre: (n) => n.kod },
@@ -67,7 +69,7 @@ function useSiraSutunu<N extends Neden>(bolum: Bolum, satirlar: readonly N[], go
   });
   if (!gorunur) return [];
   return [{
-    anahtar: 'sira', baslik: 'Sıra', csv: false, eylem: true,
+    anahtar: 'sira', baslik: 'Sıra', csv: false, eylem: true, sabit: 'sag',
     hucre: (n) => {
       const yer = satirlar.findIndex((s) => s.id === n.id);
       return (
@@ -115,6 +117,7 @@ function DurusBolumu({ yazabilir }: { yazabilir: boolean }) {
   const liste = useQuery({ queryKey: anahtarlar.durus, queryFn: () => api.get<DurusNedenleriCevabi>('/durus-nedenleri') });
   const suzulmus = useSuzulmus(liste.data?.nedenler, 'Duruş nedeni ara');
   const kullanim = useKullanimSutunu<DurusNedeni>('durus');
+  const kip = useListeKipi();
   const sira = useSiraSutunu('durus', suzulmus.satirlar, yazabilir && suzulmus.siralanir);
   if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (liste.isError) return <DurumKutusu durum="hata" yenile={() => { void liste.refetch(); }} />;
@@ -123,7 +126,8 @@ function DurusBolumu({ yazabilir }: { yazabilir: boolean }) {
       {yazabilir && <div><Dugme tur="birincil" simge="plus" onClick={() => duzenlenenYaz({ neden: null })}>Yeni duruş nedeni</Dugme></div>}
       <Tablo
         etiket="Duruş nedenleri"
-        sutunlar={[...DURUS_SUTUNLARI, kullanim, ...sira]}
+        sutunlar={[...DURUS_SUTUNLARI, kullanim, IZ_SUTUNU, ...sira]}
+        kip={kip}
         satirlar={suzulmus.satirlar}
         satirAnahtari={(n) => n.id}
         satirSec={yazabilir ? (n) => duzenlenenYaz({ neden: n }) : undefined}

@@ -186,12 +186,17 @@ describe('MSA çalışması (gerçek PostgreSQL, gerçek giriş)', () => {
     yakin(c1.sonuc?.tolerans, 0.2); yakin(c1.sonuc?.yuzdeGrrTolerans, 646.72, 0.05);
     const l = await liste(kalite, r0.id);
     assert.deepEqual([l.calismalar.map((x) => x.id), l.esikler], [[c1.id], { yeterli: 10, sinir: 30, ndcEnAz: 5 }]);
+    // 5047: açılışta son düzenleyen alanı da dolar, düzenleme sayılmaz.
+    assert.deepEqual([typeof l.calismalar[0]?.iz?.acan.ad, l.calismalar[0]?.iz?.duzenleyen], ['string', null]);
     // Yarım tablo kaydedilir; sonuç ve durum yoktur.
     const yarim = [[[10.0, null], [11.0, 11.0]], [[10.1, 10.1], [11.6, 11.6]]];
     const k = await yaz(kalite, `/kalite-merkezi/msa/calismalar/${String(c1.id)}/kaydet`, govde(r0.id, { surum: 1, olcumler: yarim, alet: '' }));
     assert.equal(k.statusCode, 200, k.body);
     const c2 = (k.json() as { calisma: KmMsaCalismasi }).calisma;
     assert.deepEqual([c2.surum, c2.alet, c2.sonuc, c2.durum, c2.olcumler], [2, null, null, null, yarim]);
+    await o().sahip.sorgu('UPDATE kalite_merkezi_msa_calismasi SET guncelleyen_id = $2 WHERE id = $1', [c1.id, yonId]);
+    const iz = (await liste(kalite, r0.id)).calismalar[0]?.iz;
+    assert.deepEqual([iz?.acan, iz?.duzenleyen?.ad], [l.calismalar[0]?.iz?.acan, 'Deneme Yönetici']);
     assert.equal((await yaz(kalite, `/kalite-merkezi/msa/calismalar/${String(c1.id)}/kaldir`, { surum: 1 })).statusCode, 409);
     assert.equal((await yaz(yazar, `/kalite-merkezi/msa/calismalar/${String(c1.id)}/kaldir`, { surum: 2 })).statusCode, 403);
     const kal = await yaz(kalite, `/kalite-merkezi/msa/calismalar/${String(c1.id)}/kaldir`, { surum: 2 });

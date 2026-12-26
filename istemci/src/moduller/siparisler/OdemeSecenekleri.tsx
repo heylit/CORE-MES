@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   OdemeSecenegi, OdemeSecenegiEkleGovdesi, OdemeSecenegiGuncelleGovdesi, OdemeSecenegiTuru, OdemeSecenekleriCevabi,
 } from '#paylasilan/sozlesme/siparisler.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Tablo, kayitIziSutunu, useBildirim, useListeKipi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import './siparis-birimleri.css';
@@ -71,24 +71,27 @@ function SecenekFormu({ form, bitti }: { form: Form; bitti: () => void }) {
 export function OdemeSecenekleri() {
   const sorgu = useQuery({ queryKey: anahtarlar.odemeSecenekleri, queryFn: () => api.get<OdemeSecenekleriCevabi>('/siparisler/odeme-secenekleri') });
   const [form, setForm] = useState<Form | null>(null);
+  const kip = useListeKipi();
   const durum = (s: OdemeSecenegi) => (s.aktif ? <Rozet ton="tamam">Aktif</Rozet> : <Rozet ton="pasif">Pasif</Rozet>);
   const duzenleDugmesi = (s: OdemeSecenegi) => <Dugme simge="edit" aria-label={`${s.ad} düzenle`} onClick={() => { setForm({ kip: 'duzenle', kayit: s }); }}>Düzenle</Dugme>;
   const cesitSutunlari: readonly Sutun<OdemeSecenegi>[] = [
     { anahtar: 'ad', baslik: 'Çeşit', hucre: (s) => <b>{s.ad}</b> },
     { anahtar: 'vade', baslik: 'Vade', hucre: (s) => (s.vadeli ? 'Süre sorulur' : '—') },
     { anahtar: 'durum', baslik: 'Durum', hucre: durum },
-    { anahtar: 'islem', baslik: 'İşlem', hucre: duzenleDugmesi },
+    kayitIziSutunu((s) => s.iz),
+    { anahtar: 'islem', baslik: 'İşlem', sabit: 'sag', hucre: duzenleDugmesi },
   ];
   const yontemSutunlari: readonly Sutun<OdemeSecenegi>[] = [
     { anahtar: 'ad', baslik: 'Yöntem', hucre: (s) => <b>{s.ad}</b> },
     { anahtar: 'durum', baslik: 'Durum', hucre: durum },
-    { anahtar: 'islem', baslik: 'İşlem', hucre: duzenleDugmesi },
+    kayitIziSutunu((s) => s.iz),
+    { anahtar: 'islem', baslik: 'İşlem', sabit: 'sag', hucre: duzenleDugmesi },
   ];
   const liste = (tur: OdemeSecenegiTuru) => (sorgu.data?.secenekler ?? []).filter((s) => s.tur === tur);
   const icerik = (tur: OdemeSecenegiTuru, sutunlar: readonly Sutun<OdemeSecenegi>[], etiket: string) => (
     sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
       : sorgu.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Ödeme seçenekleri alınamadı')} yenile={() => { void sorgu.refetch(); }} />
-        : <Tablo etiket={etiket} sutunlar={sutunlar} satirlar={liste(tur)} satirAnahtari={(s) => String(s.id)} bosMesaj="Seçenek yok. Formda yalnız elle yazılır." />
+        : <Tablo etiket={etiket} kip={kip} sutunlar={sutunlar} satirlar={liste(tur)} satirAnahtari={(s) => String(s.id)} bosMesaj="Seçenek yok. Formda yalnız elle yazılır." />
   );
   return (
     <div className="tc-sb">

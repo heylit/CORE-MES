@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   Statu, StatuAyariGovdesi, StatuEkleGovdesi, StatuGuncelleGovdesi, StatuListesiCevabi, StatuTonu,
 } from '#paylasilan/sozlesme/projeler.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Tablo, kayitIziSutunu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { STATU_AYAR_ISLEMI, STATU_TONLARI, STATU_TON_METNI } from './gosterim.ts';
@@ -32,6 +32,7 @@ export function StatuListesi() {
     { anahtar: 'ad', baslik: 'Statü', hucre: (s) => <StatuCipi statu={{ ad: s.ad, ton: s.ton, serbest: false }} />, csv: (s) => s.ad },
     { anahtar: 'ton', baslik: 'Renk', hucre: (s) => STATU_TON_METNI[s.ton] },
     { anahtar: 'etkin', baslik: 'Durum', hucre: (s) => (s.etkin ? <Rozet ton="tamam">Etkin</Rozet> : <Rozet ton="pasif">Kapalı</Rozet>) },
+    kayitIziSutunu((s) => s.iz),
   ];
 
   if (sorgu.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Statü listesi alınamadı')} yenile={() => { void sorgu.refetch(); }} />;

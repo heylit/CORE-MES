@@ -112,3 +112,9 @@ Mutasyon KS-12 (DOĞRULANDI, yerelde `node --test ozel-rol.test.ts kurallar.test
 |---|---|---|
 | Pasife alma sorusu kişinin açık zimmetlerini listeler (`kisiler.yaz`); zimmet pasife almayı engellemez, bağ yoksa cevap `null` | kisi-yonetimi.test.ts "KIS-1: ..."; istemci "KIS-1: soru ..." | aynı test: yetkisiz 403, bilinmeyen kişi 404 |
 | Kullanılan sicil no `alan: 'sicilNo'` taşır, hata alanın altında durur | istemci "KIS-3: ..." | kisi-yonetimi.test.ts sicil 409 testleri |
+
+## 5047: listede açan ve düzenleyen
+
+| Kural | Test |
+|---|---|
+| Personel listesi kişi kaydını açanı ve son düzenleyeni defterden verir; kişinin kendi PIN'ini belirlemesi ve taahhüdü onaylaması düzenleme sayılmaz, defterden önce açılmış kişide açan boş kalır; rol ataması kişi kaydının düzenlemesi değildir | `liste-izi.test.ts`, `degisiklik-defteri.test.ts`; ekran `Personel.test.tsx` 5047 |
