@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { MemoryRouter, parsePath, Route, Router, Routes, useLocation, useNavigate, type NavigateFunction, type Navigator, type To } from 'react-router-dom';
 import { useAdresAramasi, useAramaliSuzgec } from './adres-aramasi.ts';
 
 let git: NavigateFunction;
@@ -91,24 +91,6 @@ describe('useAdresAramasi (kart 5237)', () => {
     if (beklenen.startsWith('/liste')) expect(kutu().value).toBe(new URLSearchParams(beklenen.split('?')[1]).get('ara') ?? '');
   });
 
-  // Tarayıcıdaki gibi: adresin çizimi daha gelmeden ikinci tuş basılır (`act` adresi hemen çizdirir, yarışı gizler).
-  it('adres daha çizilmeden silinen yazı geri gelmez', async () => {
-    ac('/liste');
-    const ortam = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
-    const onceki = ortam.IS_REACT_ACT_ENVIRONMENT;
-    ortam.IS_REACT_ACT_ENVIRONMENT = false;
-    try {
-      const deger = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
-      for (const metin of ['O', '']) {
-        deger.set!.call(kutu(), metin);
-        kutu().dispatchEvent(new Event('input', { bubbles: true }));
-        await Promise.resolve();
-      }
-      await new Promise((bitti) => { setTimeout(bitti, 50); });
-    } finally { ortam.IS_REACT_ACT_ENVIRONMENT = onceki; }
-    expect([kutu().value, adres]).toEqual(['', '/liste']);
-  });
-
   it('bir harf yazıp silmek adresle yarışmaz', () => {
     ac('/liste');
     for (const m of ['a', 'ab', 'a', 'ab', '']) yaz(m);
@@ -147,5 +129,43 @@ describe('useAdresAramasi (kart 5237)', () => {
     yaz('izin', 'Tür');
     yaz('ORN');
     expect([kutu().value, kutu('Tür').value, adres]).toEqual(['ORN', 'izin', '/liste?ara=ORN']);
+  });
+});
+
+// Tarayıcıda yönlendirici yeni adresi sonra çizer; MemoryRouter testte hemen çizdiği için bu yarış elle kurulur.
+describe('useAdresAramasi, adres geç çizilirken (kart 5237)', () => {
+  const kur = () => {
+    const konum = (search: string) => ({ pathname: '/liste', search, hash: '', state: null, key: search });
+    const gecis = (hedef: To) => {
+      const s = (typeof hedef === 'string' ? parsePath(hedef) : hedef).search ?? '';
+      gezgin.location = konum(s === '' ? '' : `?${s.replace(/^\?/, '')}`);
+    };
+    const gezgin: Navigator & { location: ReturnType<typeof konum> } = { location: konum(''), createHref: String, go: () => undefined, push: gecis, replace: gecis };
+    const agac = (search: string) => <Router location={konum(search)} navigator={gezgin}><TekKutu /></Router>;
+    const { rerender } = render(agac(''));
+    return { gezgin, ciz: (search: string) => { rerender(agac(search)); } };
+  };
+  function TekKutu() {
+    const [ara, araYaz] = useAdresAramasi();
+    return <input aria-label="Ara" value={ara} onChange={(o) => { araYaz(o.target.value); }} />;
+  }
+
+  it('önce yazılan metin adrese geç gelirse kutudaki yeni metin silinmez', () => {
+    const { gezgin, ciz } = kur();
+    for (const m of ['T', 'To', 'Tor']) yaz(m);
+    for (const m of ['T', 'To', 'Tor']) {
+      ciz(`?ara=${m}`);
+      expect([kutu().value, gezgin.location.search]).toEqual(['Tor', '?ara=Tor']);
+    }
+  });
+
+  it('adres çizilmeden silinen yazı geri gelmez, adreste de kalmaz', () => {
+    const { gezgin, ciz } = kur();
+    yaz('T');
+    yaz('');
+    ciz('?ara=T');
+    expect(kutu().value).toBe('');
+    ciz(gezgin.location.search);
+    expect([kutu().value, gezgin.location.search]).toEqual(['', '']);
   });
 });
