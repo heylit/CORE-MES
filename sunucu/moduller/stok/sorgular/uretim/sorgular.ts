@@ -164,6 +164,13 @@ export const sayimGirisleri = async (db: Db, malzemeId: number, emirler: readonl
   `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h
     WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.aciklama LIKE '${URETIM_SAYIMI}%'
       AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [malzemeId, emirler]))!.m;
+// 5255: aynı girişler satır satır, son yazılan önce.
+export interface SayimGirisi { id: number; uretimEmriId: number; miktar: string; konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; aciklama: string }
+export const sayimGirisSatirlari = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<SayimGirisi[]> => db.sorgu(
+  `SELECT h.id::int AS id, h.uretim_emri_id AS "uretimEmriId", h.miktar::text AS miktar, h.hedef_konum_id AS "konumId", h.parti_id::int AS "partiId", h.hedef_statu_id AS "statuId",
+          COALESCE(h.hedef_kalite_durumu, 'serbest') AS "kaliteDurumu", h.aciklama FROM stok_hareketi h
+    WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.aciklama LIKE '${URETIM_SAYIMI}%' AND h.parti_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) ORDER BY h.id DESC`, [malzemeId, emirler]);
 export const sayimGirisliPartiler = async (db: Db, malzemeId: number, emirler: readonly number[]): Promise<number[]> => (await db.sorgu<{ id: number }>(
   `SELECT DISTINCT h.parti_id::int AS id FROM stok_hareketi h
     WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.aciklama LIKE '${URETIM_SAYIMI}%'

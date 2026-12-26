@@ -46,6 +46,7 @@ import type { BakiyeHam, IstekHam, TeslimHam } from '../sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { biraktigiPay } from './birakilan-parca.ts';
 import { emirAilesi, lotuEmriyle, lotunEmriniKilitle, paylaraBol } from './kol-emri.ts';
+import { fazlaGirisleriKaldir } from './donen-fazla.ts';
 import { azalaninHurdasiniDus, type DonenHurdasi, donenHurdayiDus, donenHurdayiGeriAl } from './donen-hurda.ts';
 import { donenAilesiniKilitle, donenParcayiAl, donenParcayiGeriTasi, type DonenSayimi } from './donen-parca.ts';
 import { ortuluParcalar } from './lotsuz-eksi.ts';
@@ -1840,9 +1841,9 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     return { uyari: y.uyarilar!.size === 0 ? null : [...y.uyarilar!].join(' ') };
   }
   // 5235: önce hurda, sonra sağlamın düzeltmesi girildiyse sağlamdan çıkan parça zaten hurdadır; hurdanın düşmemiş payı şimdi düşer.
-  const hurdasiniDus = async (): Promise<void> => {
-    if (fark >= 0n || g.isEmriId === null || bilgi === null || parca !== undefined) return;
-    await korumali(() => azalaninHurdasiniDus(db, donenHurdasi(g.isEmriId!, malzemeId, konumId, statuId, emir.emirNo, bilgi.opNo, g), -fark));
+  const hurdasiniDus = async (): Promise<bigint> => {
+    if (fark >= 0n || g.isEmriId === null || bilgi === null || parca !== undefined) return 0n;
+    return korumali(() => azalaninHurdasiniDus(db, donenHurdasi(g.isEmriId!, malzemeId, konumId, statuId, emir.emirNo, bilgi.opNo, g), -fark));
   };
   // Girdisiz rotada ara adım ürün girmez: emrin ürünü rotanın sonunda çıkar; yoksa her adımın sayımı mamulü yeniden ekler.
   if (bilgi !== null && !bilgi.sonAdim) {
@@ -1853,6 +1854,9 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   const emirler = [g.uretimEmriId, ...await emrinBirlesmisKollari(db, g.uretimEmriId)];
   const donen: DonenSayimi = { malzemeId, konumId, uretimEmriId: g.uretimEmriId, statuId, kalite, aciklama, emirler, onceki: fark > 0n ? onceki : onceki - fark };
   if (bilgi?.sonAdim === true) await donenAilesiniKilitle(db, emirler);
+  const azaldi = fark < 0n && bilgi?.sonAdim === true && parca === undefined;
+  const kendiGirisi = async (): Promise<bigint> => (azaldi ? binde(await sorgular.sayimGirisleri(db, malzemeId, emirler)) : 0n);
+  const oncekiGiris = await kendiGirisi();
   await korumali(async () => {
     const bakiyeler = kartOnce(await sorgular.istasyondakiEmirBakiyeleri(db, konumId, malzemeId, emirler), kart);
     if (fark > 0n) {
@@ -1894,7 +1898,8 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     for (const d of plan.donusumler) await statuCevir(db, g.kisiId, { malzemeId, konumId, ...d, aciklama, uretimEmriId: g.uretimEmriId });
     for (const x of plan.geriAlinacaklar) await uretimGirisiniDus(db, g.kisiId, { malzemeId, konumId, uretimEmriId: g.uretimEmriId, ...x, aciklama });
   });
-  await hurdasiniDus();
+  const dusen = await hurdasiniDus();
+  if (azaldi) return korumali(async () => fazlaGirisleriKaldir(db, { malzemeId, uretimEmriId: g.uretimEmriId, kisiId: g.kisiId }, -fark - (oncekiGiris - await kendiGirisi()) - dusen));
   if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId, fark);
   return yok;
 }
@@ -2068,14 +2073,10 @@ async function hurdayiYaz(db: Db, g: HurdaYansimasi, duzeltme: HurdaDuzeltmesi |
         if (uyari !== null) uyarilar.add(uyari);
         return;
       }
-      const fazla = await donenHurdayiGeriAl(db, h, -fark);
+      const gelen = await donenHurdayiGeriAl(db, h, -fark);
       if (parca !== undefined) return;
-      if (fazla > 0n && bilgi.sonAdim) {
-        const saglam = await oncekiSayilan(db, g.uretimEmriId, isEmriId, 'saglam', 0n);
-        const uzlasma = { uretimEmriId: g.uretimEmriId, isEmriId, istasyonId: g.istasyonId, kisiId: g.kisiId, fark: '0' };
-        await uretimSayimiYansit(db, { ...uzlasma, stokFarki: bindenMetin(-fazla), stokOncesi: bindenMetin(saglam) });
-        await uretimSayimiYansit(db, { ...uzlasma, stokFarki: bindenMetin(fazla), stokOncesi: bindenMetin(saglam - fazla) });
-      }
+      const { uyari } = await fazlaGirisleriKaldir(db, { malzemeId: emir.malzemeNo!, uretimEmriId: g.uretimEmriId, kisiId: g.kisiId }, gelen);
+      if (uyari !== null) uyarilar.add(uyari);
       await azalaninHurdasiniDus(db, h, -fark);
     });
   }
