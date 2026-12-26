@@ -473,6 +473,24 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('5259: dolu bütçede masraf kutular arasında kuruşuna aynı tutarla taşınır; toplam bir kuruş artarsa reddedilir', async () => {
+    const tasi = async (a: Alim, digerMasraf: string, baskaMasraf: string) => {
+      const t = await oku(a.t.id);
+      return kaydet(c.sa, { ...govde(t), teklifler: t.teklifler.map((q) => ({ ...q, digerMasraf, baskaMasraf })) });
+    };
+    // Üç eş satır: 100 TL masraf 33,33 + 33,33 + 33,33 diye bölünür.
+    for (const [d, b, yeniler] of [['100', undefined, [['0', '100'], ['50', '50'], ['100', '0']]], ['0', '100', [['33.35', '66.65'], ['100', '0']]]] as const) {
+      await butce([[uretim(), URETIM, 1000]]);
+      const g = { ...govde((await bekleyen('Deneme Üretim', '1')).t), id: randomUUID(), durum: 'taslak', kalemler: ['1', '2', '3'].map((n) => kalem(`ORN-MIL-${n}`, '1')), teklifler: [], karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }] };
+      const a = await kararaGotur(tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', g)), () => '1', { teklif: { digerMasraf: d, baskaMasraf: b } });
+      tamam(await karar(c.gm, a));
+      await butce([[uretim(), URETIM, 5]]);
+      for (const [x, y] of yeniler) assert.deepEqual([x, y, (await tasi(a, x, y)).statusCode], [x, y, 200]);
+      assert.equal((await tasi(a, '100.01', '0')).statusCode, 422);
+      await alimlariKapat();
+    }
+  });
+
   test('döviz kurla, masraf payı ve iskonto tutara girer; siparişi açılınca kalan değişmez', async () => {
     const satirlar: [string, string, { pb?: string; teklif?: object }, number][] = [
       ['döviz', '10', { pb: 'USD' }, 400],

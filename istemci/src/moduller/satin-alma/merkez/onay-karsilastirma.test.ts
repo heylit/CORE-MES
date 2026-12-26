@@ -55,6 +55,21 @@ describe('Onaylar ayrıntısı: tedarikçi kartları (3466-1)', () => {
     expect(sayi).toBe(k[0]!.children.length);
   });
 
+  it('5259: başkasına ödenen masraf varsa kendi satırında yazar, avans ve vadeliye girmez; yoksa satır açılmaz', () => {
+    expect(kartCiz().textContent).not.toContain('Başkasına ödenen masraf');
+    const a = S.requests.t1!.quotes.find((x) => x.id === 'qa')!;
+    const once = kartlar(kartCiz())[0]!.textContent!;
+    a.thirdPartyCost = 777;
+    bump();
+    const k = kartlar(kartCiz());
+    expect(new Set(k.map((x) => x.children.length)).size).toBe(1);
+    expect(k[0]!.textContent).toContain('Başkasına ödenen masraf');
+    expect(k[0]!.textContent).toContain(money(777, 'TRY', 0));
+    const vadeli = (t: string) => /Vadeli ödeme([^A-ZÇĞİÖŞÜ]*)/.exec(t)?.[1];
+    expect(vadeli(once)).toBeTruthy();
+    expect(vadeli(k[0]!.textContent!)).toBe(vadeli(once));
+  });
+
   it('dövizli teklifte kalem fiyatının büyük sayısı TL, özgün para alt satırda', () => {
     const b = kartlar(kartCiz()).find((x) => x.textContent?.includes('ORN-Tedarikçi fb'))!;
     const kalem = [...b.querySelectorAll('.sa-oy-satir')].find((s) => s.textContent?.includes('ORN- kalem 1'))!;

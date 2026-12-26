@@ -139,8 +139,8 @@ function Govde({ r }: { r: PurchaseRequest }) {
   const oz = { ...ozTaban, onayGerekir: ozTaban.onayGerekir || kosulFarki.length > 0 || butceAsar };
   const firmalar = t.heads.map((h) => firmaBilgisi(r, h));
   const cokFirma = firmalar.length > 1;
-  // Onay tutarı alımın bütün maliyetidir; siparişin toplamından farkı yazıyla söylenir.
-  const baskasinaVar = firmalar.some((f) => (f.q?.thirdPartyCost ?? 0) > 0);
+  // Onay tutarı alımın bütün maliyetidir; siparişin toplamından farkı yazıyla söylenir. Firma değişse de onaylı tutar kararın teklifinindir.
+  const baskasinaVar = [...firmalar, ...awardOrders(r)].some((f) => (f.q?.thirdPartyCost ?? 0) > 0);
   // 4921 (4872 madde 17 a): onaylı olmayan ya da değerlendirmesi olmayan tedarikçide uyarı ve zorunlu gerekçe. Durum okunamazsa (yetki, ağ)
   // alan zorunlu değildir; gerekçe gerekiyorsa sunucu söyler.
   const tdSorgu = useQuery({ queryKey: TD_LISTE_ANAHTARI, queryFn: () => api.get<TdListeCevabi>('/kalite-merkezi/tedarikci-degerlendirmeleri'), ...SURE });
