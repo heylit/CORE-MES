@@ -107,6 +107,31 @@ describe('4665 talep onayı bandı', () => {
     expect(kapali()).toEqual([false, false]);
   });
 
+  it('5124: yeniden onayda kaldıran, gerekçe ve doğru sonuç yazar; onaydan sonra kaldığı yerden sürer', async () => {
+    yazilan();
+    const yenidenOnay = { kisiAdi: 'ORN Alıcı', zaman: '2026-12-02T09:00:00Z', gerekce: 'ORN ölçü değişti' };
+    const t = talep({ benim: false, yenidenOnay, teklifOzeti: { soruldu: 3, fiyatVeren: 1 } });
+    bant(t);
+    const metin = screen.getByRole('region', { name: 'Talep onayı' }).textContent;
+    expect(metin).toMatch(/Yeniden onay bekliyor.*Onayı ORN Alıcı .* kaldırdı\. Gerekçe: ORN ölçü değişti.*kaldığı yerden sürer\. Teklifler duruyor\./);
+    expect(metin).not.toContain('satın almaya düşer');
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    expect(await screen.findByText(/onaylandı; kaldığı yerden sürüyor/)).toBeTruthy();
+    cleanup();
+    sar(<TalepOnayiBandi t={{ ...t, teklifOzeti: null }} />);
+    expect(screen.getByText('Yeniden onay bekliyor')).toBeTruthy();
+    expect(screen.queryByText(/teklif istenmez|Teklifler duruyor/)).toBeNull();
+  });
+
+  it('5124: içeriği değiştiren onay yetkilisinde Onayla kapalı, neden yazılı; Reddet açık', () => {
+    const l = yazilan();
+    bant(talep({ benim: false, kendiOnaylayamaz: true, degistirenOnaylayamaz: true }));
+    expect(['Onayla', 'Reddet'].map((ad) => (screen.getByRole('button', { name: ad }) as HTMLButtonElement).disabled)).toEqual([true, false]);
+    expect(screen.getByRole('status').textContent).toBe('Bu talebi siz değiştirdiniz; başka bir yetkili onaylar.');
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    expect(l).toEqual([]);
+  });
+
   it('4918: sürüm gelmediyse karar gönderilmez, neden yazılı', () => {
     const l = yazilan();
     bant(talep({ benim: false, surum: undefined }));

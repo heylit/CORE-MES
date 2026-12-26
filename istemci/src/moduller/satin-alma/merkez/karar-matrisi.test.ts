@@ -142,6 +142,25 @@ describe('teklif tablosundan seçim karar adımıyla aynı (4418 D9)', () => {
     k.kapat();
   });
 
+  it('5124: talebi değişen kalemin eski fiyatı seçilemez; yalnız tarih değiştiyse seçilir', async () => {
+    const l: Istek[] = [];
+    const eski = teklif(QA, 3, 'ORN A', '100', { fiyatlar: [{ kalemId: K1, birimFiyat: '100', talepDegisimi: 'fiyat' }, { kalemId: K2, birimFiyat: '100', talepDegisimi: 'termin' }] });
+    const t = talep({ karar: null, teklifler: [eski, teklif(QB, 4, 'ORN B', '150')] });
+    const k = await ac(t, l);
+    const r = S.requests[t.id]!;
+    expect(secilemezNedeni(r, K1, QA)).toBe('Talep değişti; fiyatı yenileyin');
+    expect(secilemezNedeni(r, K2, QA)).toBeNull();
+    expect(secilemezNedeni(r, K1, QB)).toBeNull();
+    // Kendiliğinden gelen seçim eski fiyata dayanıyorsa onaya gönderilmez.
+    expect(seciliTeklif(r, K1)).toBe(QA);
+    expect(secimDurumu(r).neden).toContain('Fiyatı yenileyin');
+    secimiOnayaGonder(r);
+    expect(l.filter((x) => x.yontem !== 'GET')).toEqual([]);
+    kalemiAta(r, K1, QB);
+    expect(secimDurumu(r).neden).not.toContain('Fiyatı yenileyin');
+    k.kapat();
+  });
+
   it('fiyatı olmayan kalem "Bu kalem için fiyat yok"; tek teklifli talepte Onaya dahil yok sayılır', async () => {
     const l: Istek[] = [];
     const t = talep({ teklifler: [teklif(QA, 3, 'ORN A', '100'), teklif(QB, 4, 'ORN B', '150', { fiyatlar: [{ kalemId: K1, birimFiyat: '150' }] })] });

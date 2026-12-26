@@ -34,7 +34,7 @@ export function kalemNerede(t: Talebim, k: Kalem): Nerede {
   // Kalemin siparişi varsa talep henüz "onayda" kalsa da kalem siparişte sayılır.
   if (beklenen !== null || t.durum === 'siparis_verildi') return { ...temel, sira: 3, metin: 'Siparişte', grup: izinBekliyor ? 'sizde' : 'yolda' };
   // 4665: onay bekleyen talepte teklif istenmez; kalem talep onayındadır.
-  if (t.durum === 'talep_onayda') return { ...temel, sira: 0, metin: 'Talep onayında', grup: izinBekliyor ? 'sizde' : 'satin' };
+  if (t.durum === 'talep_onayda') return { ...temel, sira: 0, metin: t.onayiKaldirildi ? 'Onayı kaldırıldı' : 'Talep onayında', grup: izinBekliyor ? 'sizde' : 'satin' };
   const sira = t.durum === 'taslak' ? 0 : t.durum === 'onayda' ? 2 : 1;
   const metin = sira === 0 ? 'Satın almada' : sira === 2 ? 'Onayda' : 'Teklif toplanıyor';
   return { ...temel, sira, metin, grup: izinBekliyor ? 'sizde' : 'satin' };

@@ -1268,6 +1268,7 @@ test('4661 a: firmaya bağlama yalnız firmasız teklifte; aynı firmanın ikinc
   assert.equal(firmaBaglamaReddi(t, 'q', f(2, false), new Set(['k2'])), ILETILER.fasonFirmaDegil('ORN 2'));
   assert.equal(firmaBaglamaReddi(t, 'q', f(2, true), new Set(['k2'])), null);
   assert.equal(firmaBaglamaReddi({ ...t, durum: 'iptal' }, 'q', f(2, true), new Set()), ILETILER.firmaBaglaIptal);
+  assert.equal(firmaBaglamaReddi({ ...t, durum: 'talep_onayda' }, 'q', f(2, true), new Set()), ILETILER.talepKalkmisOnay);
 });
 
 

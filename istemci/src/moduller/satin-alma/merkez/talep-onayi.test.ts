@@ -37,6 +37,8 @@ describe('4420 talep onayı: hâl ve yetki', () => {
     expect(talepOnayiHali(talep('a', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 7, 'miktar yok')] }))).toBe('reddedildi');
     expect(talepOnayiHali(talep('a', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 7, 'x'), kayit(3, 'gonder', 3)] }))).toBe('bekliyor');
     expect(talepOnayiHali(talep('a', { status: 'draft', talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'onay', 7)] }))).toBeNull();
+    const guncellenen = talep('a', { statu: 'onay_bekliyor', talepOnaylari: [kayit(1, 'gonder', 3), { ...kayit(2, 'ret', 8, 'çizim'), onayKaldirma: 'duzenleme' }] });
+    expect([talepOnayiHali(guncellenen), talepiOnaylayabilir(guncellenen, '7'), durumEtiketi(guncellenen)]).toEqual(['bekliyor', true, 'Talep onayı bekliyor']);
   });
 
   it('açan onaylayamaz; reddedilmiş talep onaylanamaz; oturum yoksa onay yok', () => {

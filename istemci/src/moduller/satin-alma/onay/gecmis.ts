@@ -1,3 +1,4 @@
+import { sonTalepOnayi } from '../merkez/talep-onayi.ts';
 import type { PurchaseRequest } from '../merkez/tipler.ts';
 
 // 4421 SAT-V6: "Tüm onaylar" satırları Onaylar sayfasının zaten yüklediği taleplerden türetilir (yeni uç yok). Üç onay türü:
@@ -5,7 +6,7 @@ import type { PurchaseRequest } from '../merkez/tipler.ts';
 // sipariş değişikliği (değişiklik geçmişi). 4420: talep onayı (talebin kendi onay defteri; her onay ve ret satır, son kaydı gönder olan
 // talep bekleyen; ret sonrası yeniden gönderim yeni bekleyendir). Bekleyenler: onaydaki karar ve onaya düşen öneri.
 export type OnayTuru = 'talep' | 'karar' | 'siparis' | 'degisiklik';
-export type OnayDurumu = 'bekliyor' | 'onaylandi' | 'reddedildi';
+export type OnayDurumu = 'bekliyor' | 'onaylandi' | 'reddedildi' | 'kaldirildi';
 export interface OnayGecmisiSatiri {
   anahtar: string; tur: OnayTuru; talepId: string; talepNo: string; baslik: string;
   /** TL, KDV hariç; hesaplanamazsa null. */
@@ -53,14 +54,16 @@ export function onayGecmisi(talepler: readonly PurchaseRequest[], o: GecmisOrtam
     // Talep onayı: her karar satırının göndereni ondan önceki son gönderimdir.
     let gonderen: { ad: string | null; an: number } | null = null;
     for (const x of r.talepOnaylari ?? []) {
+      // Onaysız talebin düzenlenmesi karar değildir.
+      if (x.onayKaldirma === 'duzenleme') continue;
       if (x.tur === 'gonder') { gonderen = { ad: x.kisiAdi, an: Date.parse(x.zaman) }; continue; }
       satirlar.push({
         ...ortak, anahtar: `t:${String(x.id)}`, tur: 'talep', tutar: null, gonderenAdi: gonderen?.ad ?? null, gonderim: gonderen?.an ?? null,
-        durum: x.tur === 'onay' ? 'onaylandi' : 'reddedildi', kararVerenAdi: x.kisiAdi, vekaletenAdi: x.vekaletenAdi, karar: Date.parse(x.zaman), not: x.notlar,
+        durum: x.onayKaldirma === 'kaldirma' ? 'kaldirildi' : x.tur === 'onay' ? 'onaylandi' : 'reddedildi', kararVerenAdi: x.kisiAdi, vekaletenAdi: x.vekaletenAdi, karar: Date.parse(x.zaman), not: x.notlar,
         dortGozsuz: x.dortGozsuz === true,
       });
     }
-    const son = r.talepOnaylari?.at(-1);
+    const son = sonTalepOnayi(r);
     if (r.status === 'reqApproval' && son?.tur === 'gonder') {
       satirlar.push({
         ...ortak, anahtar: `tb:${r.id}`, tur: 'talep', tutar: null, gonderenAdi: son.kisiAdi, gonderim: Date.parse(son.zaman),
