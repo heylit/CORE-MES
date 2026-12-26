@@ -6,7 +6,7 @@ import type { Konum } from '../../ortak/harita/Harita.tsx';
 import { useHarita } from '../../ortak/harita/veri.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { AracRotasi } from './AracRotasi.tsx';
-import { aracBekler, aracOzeti, aracRenkleri, aracYukKisa, dagitmaKapali, gununAraclari, haritaKatmani, paketteki, YOLDAKI_VAR, yoldakiVar, yukuBilinmeyenMetni } from './arac-paneli.ts';
+import { aracBekler, aracOnayliMi, aracOzeti, aracRenkleri, aracYukKisa, dagitmaKapali, gununAraclari, haritaKatmani, hepsiOnayliMi, onaysizDolular, paketteki, YOLDAKI_VAR, yoldakiVar, yukuBilinmeyenMetni } from './arac-paneli.ts';
 import { rotaKilometresi, saatMetni } from './bicim.ts';
 import { HaritaPaneli } from './HaritaPaneli.tsx';
 import { durumRozeti, gununIsi, isTuru, parcaAdi } from './isler.ts';
@@ -42,9 +42,10 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
   if (plan.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(plan.error, 'Araçlar alınamadı')} yenile={() => void plan.refetch()} />;
   if (veri === undefined || katman === null) return <div className="tc-si-ust"><DurumKutusu durum="yukleniyor" /></div>;
 
-  const onayli = veri.onaylandi !== null, renkler = aracRenkleri(veri), rotalar = plandakiRotalar(veri);
-  const duzenlenebilir = yetki.planYaz && !onayli && !komut.isPending && !dagitim.calisiyor && !paletYaziliyor;
-  const bekleyen = satirlar.filter((r) => gununIsi(r, tarih, bugun) && aracBekler(r, yetki.isYaz)), dolu = veri.rotalar.some((r) => r.ogeler.length > 0);
+  // Eski düzende bütün günü birlikte onaylanmış plan: onayı yine birlikte kalkar, iş eklenmez.
+  const gunKilitli = veri.onaylandi !== null, onaysizlar = onaysizDolular(veri), renkler = aracRenkleri(veri), rotalar = plandakiRotalar(veri);
+  const duzenlenebilir = yetki.planYaz && !gunKilitli && !komut.isPending && !dagitim.calisiyor && !paletYaziliyor;
+  const bekleyen = satirlar.filter((r) => gununIsi(r, tarih, bugun) && aracBekler(r, yetki.isYaz));
   const kaydet = (y: Rotalar) => { komut.mutate({ tur: 'kaydet', govde: { amac: veri.amac, rotalar: y, surum: veri.surum } }, { onError: (h) => { bildir('hata', hataIletisi(h, 'Araç değiştirilemedi')); void plan.refetch(); } }); };
   const onayDegistir = (tur: 'onayla' | 'onayi-kaldir') => {
     onaySoruYaz(false);
@@ -64,7 +65,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
     } catch (h) { bildir('hata', hataIletisi(h, 'Dağıtılamadı')); void plan.refetch(); }
   };
   const yerIsleri = secim.noktaId === null ? [] : satirlar.filter((r) => r.yer?.noktaId === secim.noktaId && r.tasima !== 'firma');
-  const verilecek = yerIsleri.filter((r) => aracBekler(r, yetki.isYaz)), bilinmeyen = yukuBilinmeyenler(veri.rotalar, (id) => isler.get(id));
+  const verilecek = yerIsleri.filter((r) => aracBekler(r, yetki.isYaz)), bilinmeyen = yukuBilinmeyenler(onaysizlar, (id) => isler.get(id));
   const yerSec = (id: number | null) => { secimYaz({ aracId: null, noktaId: id, ad: id === null ? undefined : noktalar.get(id)?.ad }); };
   // Boş araç yer kaplamasın ki iş tablosu ilk ekranda görünsün; açılan boş araç kendi kutusuna geçer.
   const bosAraclar = veri.araclar.filter((a) => a.id !== secim.aracId && aracOzeti(veri, a.id).is === 0), gosterilen = veri.araclar.filter((a) => !bosAraclar.includes(a));
@@ -91,14 +92,14 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
       <div className="tc-si-araclar">
         <header className="tc-si-araclar-bas">
           <span className="tc-si-iki"><b>{gun}</b><small>{bekleyen.length} iş araç bekliyor</small></span>
-          {onayli && <Rozet ton="tamam">Onaylı</Rozet>}
+          {hepsiOnayliMi(veri) && <Rozet ton="tamam">Onaylı</Rozet>}
           <span className="tc-si-eylem">
-            {yetki.planYaz && !onayli && bekleyen.length > 0 && veri.araclar.length > 0 && <Dugme tur="birincil" simge="bolt" disabled={dagitmaYok !== null || !duzenlenebilir} yukleniyor={dagitim.calisiyor} title={dagitmaYok ?? 'Her işi yolu en az uzatan araca koyar; araçlardaki işlere dokunmaz'} onClick={() => { void dagit(); }}>Araçlara dağıt</Dugme>}
-            {yetki.onayla && !onayli && dolu && <Dugme tur={yetki.planYaz && bekleyen.length > 0 ? 'ikincil' : 'birincil'} simge="check" disabled={komut.isPending || paletYaziliyor || veri.onayEngelleri.length > 0} title={veri.onayEngelleri.join('\n') || 'Araçlar kilitlenir, gidecekler depo işlerine düşer'} onClick={() => { onaySoruYaz(true); }}>Onayla</Dugme>}
-            {yetki.onayla && onayli && <Dugme simge="lock" disabled={komut.isPending || veri.sonuclar.length > 0 || yoldakiVar(veri)} title={veri.sonuclar.length > 0 ? 'Teslim sonucu girilmiş; önce sonuçlar geri alınır' : yoldakiVar(veri) ? YOLDAKI_VAR : 'Araçları yeniden düzenlenir yapar'} onClick={() => { onayDegistir('onayi-kaldir'); }}>Onayı kaldır</Dugme>}
+            {yetki.planYaz && !gunKilitli && bekleyen.length > 0 && veri.araclar.length > 0 && <Dugme tur="birincil" simge="bolt" disabled={dagitmaYok !== null || !duzenlenebilir} yukleniyor={dagitim.calisiyor} title={dagitmaYok ?? 'Her işi yolu en az uzatan araca koyar; araçlardaki işlere dokunmaz'} onClick={() => { void dagit(); }}>Araçlara dağıt</Dugme>}
+            {yetki.onayla && onaysizlar.length > 0 && <Dugme tur={yetki.planYaz && bekleyen.length > 0 ? 'ikincil' : 'birincil'} simge="check" disabled={komut.isPending || paletYaziliyor || veri.onayEngelleri.length > 0} title={veri.onayEngelleri.join('\n') || 'Onaysız araçların hepsini birden onaylar; tek araç kendi kartından onaylanır'} onClick={() => { onaySoruYaz(true); }}>Onayla</Dugme>}
+            {yetki.onayla && gunKilitli && <Dugme simge="lock" disabled={komut.isPending || veri.sonuclar.length > 0 || yoldakiVar(veri)} title={veri.sonuclar.length > 0 ? 'Teslim sonucu girilmiş; önce sonuçlar geri alınır' : yoldakiVar(veri) ? YOLDAKI_VAR : 'Araçları yeniden düzenlenir yapar'} onClick={() => { onayDegistir('onayi-kaldir'); }}>Onayı kaldır</Dugme>}
           </span>
         </header>
-        {!onayli && dolu && veri.onayEngelleri.length > 0 && <ul className="tc-si-engel" aria-label="Onay engelleri">{veri.onayEngelleri.map((e) => <li key={e}>{e}</li>)}</ul>}
+        {onaysizlar.length > 0 && veri.onayEngelleri.length > 0 && <ul className="tc-si-engel" aria-label="Onay engelleri">{veri.onayEngelleri.map((e) => <li key={e}>{e}</li>)}</ul>}
         {dagitmaYok !== null && veri.araclar.length > 0 && <p className="tc-si-soluk">{dagitmaYok}: saat, km ve dağıtma kapalı; araca elle verilir.</p>}
         {veri.araclar.length === 0 && <p className="tc-si-soluk">Tanımlı araç yok; Araçlar sayfasında eklenir.</p>}
         {gosterilen.map((a) => {
@@ -107,7 +108,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
           if (acik) {
             return (
               <div key={a.id} data-acik="">
-                <AracRotasi arac={a} renk={renk} rota={rota} secili vurgulu={null} isler={isler} noktalar={noktalar} kalemler={kalemler} araclar={veri.araclar} duzenlenebilir={duzenlenebilir}
+                <AracRotasi arac={a} renk={renk} rota={rota} secili vurgulu={null} isler={isler} noktalar={noktalar} kalemler={kalemler} araclar={veri.araclar} duzenlenebilir={duzenlenebilir && !aracOnayliMi(veri, a.id)}
                   isYazabilir={false} tarih={tarih} amac={veri.amac} sonuclar={null} sonucYazabilir={false} sefer={<SeferSatiri veri={veri} arac={a} kapali={komut.isPending || dagitim.calisiyor || paletYaziliyor} />}
                   islem={{
                     sec, kilit: () => { kaydet(kilitDegistir(rotalar, a.id)); },
@@ -121,9 +122,9 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
           }
           // Kapalı kart iki satırdır ki dört araçla iş tablosu ilk ekranda kalsın; şoför seçilince plaka yalnız açık kartta yazar.
           return (
-            <button key={a.id} type="button" className="tc-si-arac" data-renk={renk} aria-expanded={false} title={o.bilinmeyen > 0 ? yukuBilinmeyenMetni(o.bilinmeyen) : undefined} onClick={sec}>
+            <button key={a.id} type="button" className="tc-si-arac" data-renk={renk} aria-expanded={false} title={[a.plaka, o.bilinmeyen > 0 ? yukuBilinmeyenMetni(o.bilinmeyen) : null].filter(Boolean).join(' · ') || undefined} onClick={sec}>
               <span className="tc-si-arac-ad"><i className="tc-si-renk" aria-hidden="true" /><b>{a.ad}</b>{(rota?.sofor?.ad ?? a.plaka) !== null && <small>{rota?.sofor?.ad ?? a.plaka}</small>}</span>
-              {rota?.yolaCikis != null ? <Rozet ton="tamam" gorunum="cizgi">Yolda</Rozet> : o.uyari > 0 ? <Rozet ton={o.engel ? 'hata' : 'uyari'} gorunum="cizgi">{o.uyari} {o.engel ? 'engel' : 'uyarı'}</Rozet> : <Rozet ton={onayli ? 'tamam' : 'bilgi'} gorunum="cizgi">{onayli ? 'Onaylı' : 'Taslak'}</Rozet>}
+              {rota?.yolaCikis != null ? <Rozet ton="tamam" gorunum="cizgi">Yolda</Rozet> : aracOnayliMi(veri, a.id) ? <Rozet ton="tamam" gorunum="cizgi">Onaylı</Rozet> : o.uyari > 0 ? <Rozet ton={o.engel ? 'hata' : 'uyari'} gorunum="cizgi">{o.uyari} {o.engel ? 'engel' : 'uyarı'}</Rozet> : <Rozet ton="bilgi" gorunum="cizgi">Taslak</Rozet>}
               <Simge ad="next" boyut="k" />
               <small className="tc-si-arac-ozet">
                 {rota?.sofor == null && <><b className="tc-si-soforsuz">Şoför yok</b> · </>}{o.durak} durak{h === null ? '' : ` · ${rotaKilometresi(h)} · dönüş ${saatMetni(h.donus)}`}<span className="tc-si-arac-yuk"> · <span {...(o.asiyor ? { 'data-gec': true } : {})}>{aracYukKisa(o, a.kapasiteKilogram)}</span></span>
@@ -142,9 +143,9 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
           </div>
         )}
       </div>
-      <OnayPenceresi acik={onaySoru} baslik={`${gun} onaylansın mı?`} onayMetni="Onayla" yukleniyor={komut.isPending} vazgec={() => { onaySoruYaz(false); }} onayla={() => { onayDegistir('onayla'); }}>
-        <p>Araçlar kilitlenir, gidecekler depo işlerine düşer.</p>
-        {bekleyen.length > 0 && <p><b>{bekleyen.length} iş</b> araç bekliyor; onaydan sonra bu güne iş eklenmez.</p>}
+      <OnayPenceresi acik={onaySoru} baslik={onaysizlar.length === 1 ? `${veri.araclar.find((a) => a.id === onaysizlar[0]!.aracId)?.ad ?? 'Araç'} onaylansın mı?` : `${String(onaysizlar.length)} araç onaylansın mı?`} onayMetni="Onayla" yukleniyor={komut.isPending} vazgec={() => { onaySoruYaz(false); }} onayla={() => { onayDegistir('onayla'); }}>
+        <p>{onaysizlar.length === 1 ? 'Araç kilitlenir, gidecekleri' : 'Araçlar kilitlenir, gidecekler'} depo işlerine düşer.</p>
+        {bekleyen.length > 0 && <p><b>{bekleyen.length} iş</b> araç bekliyor; onaylı araca iş eklenmez.</p>}
         {bilinmeyen > 0 && <p>{yukuBilinmeyenMetni(bilinmeyen)}.</p>}
       </OnayPenceresi>
       {dagitim.pencere}

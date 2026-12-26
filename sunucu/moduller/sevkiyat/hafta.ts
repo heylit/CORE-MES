@@ -48,7 +48,7 @@ export async function hafta(db: Db, gun: string, verilenBugun?: string): Promise
   const gunler = Array.from({ length: 7 }, (_, i) => {
     const tarih = gunKaydir(baslangic, i);
     const p = planlar.get(tarih);
-    return { tarih, plan: gunPlaniDurumu({ var: p !== undefined, onayli: p?.onayli ?? false }), aracSayisi: p?.aracSayisi ?? 0 };
+    return { tarih, plan: gunPlaniDurumu(p), aracSayisi: p?.aracSayisi ?? 0 };
   });
   return { baslangic, bugun, gunler, ogeler };
 }

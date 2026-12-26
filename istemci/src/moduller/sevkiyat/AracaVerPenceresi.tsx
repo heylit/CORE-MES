@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { GunPlaniCevabi, SevkiyatIsi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, DurumKutusu, FiltreCipleri, Pencere, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
-import { aracaVerilmez, aracOzeti, aracRenkleri, aracYukMetni, dagitmaKapali } from './arac-paneli.ts';
+import { aracaVerilmez, aracOnayliMi, aracOzeti, aracRenkleri, aracYukMetni, dagitmaKapali } from './arac-paneli.ts';
 import { bugun as bugunGetir, gunKaydir, sayiMetni } from './bicim.ts';
 import { gunAdi, isBasligi } from './isler.ts';
 import { useAracaVer, useGunPlani } from './veri.ts';
@@ -15,7 +15,7 @@ export function AracaVerPenceresi({ satirlar, tarih: ilkTarih, isYaz, kapat, ver
   const [tarih, tarihYaz] = useState(ilkTarih);
   const plan = useGunPlani(tarih), ver = useAracaVer(), { bildir } = useBildirim();
   const uygun = satirlar.filter((r) => aracaVerilmez(r, isYaz) === null), uygunsuz = satirlar.filter((r) => aracaVerilmez(r, isYaz) !== null);
-  const veri = plan.data, renkler = aracRenkleri(veri), onayli = Boolean(veri?.onaylandi);
+  const veri = plan.data, renkler = aracRenkleri(veri), gunKilitli = Boolean(veri?.onaylandi);
   const bilinen = uygun.reduce((t, r) => t + Number(r.kilogram ?? 0), 0), bilinmeyen = uygun.filter((r) => r.kilogram === null).length;
   const gonder = async (aracId: number | null) => {
     if (!veri || uygun.length === 0) return;
@@ -45,20 +45,20 @@ export function AracaVerPenceresi({ satirlar, tarih: ilkTarih, isYaz, kapat, ver
           )}
           {plan.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(plan.error, 'Araçlar alınamadı')} yenile={() => void plan.refetch()} /> : veri === undefined ? <DurumKutusu durum="yukleniyor" /> : (
             <>
-              {onayli && <p className="tc-si-ver-not" role="status">Bu günün planı onaylı; başka gün seçin ya da önce onayı kaldırın.</p>}
+              {gunKilitli && <p className="tc-si-ver-not" role="status">Bu günün planı onaylı; başka gün seçin ya da önce onayı kaldırın.</p>}
               {veri.araclar.length === 0 && <p>Tanımlı araç yok; Araçlar sayfasında eklenir.</p>}
               {veri.araclar.map((a) => {
-                const o = aracOzeti(veri, a.id), toplam = o.kilogram + bilinen, asar = toplam > Number(a.kapasiteKilogram);
+                const onayli = aracOnayliMi(veri, a.id), o = aracOzeti(veri, a.id), toplam = o.kilogram + bilinen, asar = toplam > Number(a.kapasiteKilogram);
                 return (
                   <button key={a.id} type="button" className="tc-si-secenek" data-renk={renkler.get(a.id)} disabled={onayli || uygun.length === 0 || ver.calisiyor} onClick={() => { void gonder(a.id); }}>
                     <i className="tc-si-renk" aria-hidden="true" />
-                    <span><b>{a.ad}{a.plaka === null ? '' : ` · ${a.plaka}`}</b><small>{o.is === 0 ? 'Boş' : `${o.durak} durak · ${aracYukMetni(o, a.kapasiteKilogram)}`}</small>
-                      {asar && <small data-gec>Bu işlerle {sayiMetni(toplam)} / {sayiMetni(a.kapasiteKilogram)} kg; ikinci sefer gerekebilir</small>}</span>
+                    <span><b>{a.ad}{a.plaka === null ? '' : ` · ${a.plaka}`}</b><small>{onayli ? 'Onaylı; önce onayı kaldırılır' : o.is === 0 ? 'Boş' : `${o.durak} durak · ${aracYukMetni(o, a.kapasiteKilogram)}`}</small>
+                      {asar && !onayli && <small data-gec>Bu işlerle {sayiMetni(toplam)} / {sayiMetni(a.kapasiteKilogram)} kg; ikinci sefer gerekebilir</small>}</span>
                   </button>
                 );
               })}
               {veri.araclar.length > 1 && uygun.length > 1 && (
-                <button type="button" className="tc-si-secenek" disabled={onayli || dagitmaKapali(veri) !== null || ver.calisiyor} onClick={() => { void gonder(null); }}>
+                <button type="button" className="tc-si-secenek" disabled={veri.araclar.every((a) => aracOnayliMi(veri, a.id)) || dagitmaKapali(veri) !== null || ver.calisiyor} onClick={() => { void gonder(null); }}>
                   <span><b>Araçlara dağıt</b><small>{dagitmaKapali(veri) ?? 'Her işi yolu en az uzatan araca koyar; araçlardaki öteki işlere dokunmaz'}</small></span>
                 </button>
               )}

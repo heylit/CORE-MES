@@ -359,7 +359,9 @@ export const rotaHesabiSemasi = z.object({
 });
 export const planRotasiSemasi = z.object({
   aracId: z.number().int(), kilitli: z.boolean(), ogeler: z.array(rotaOgesiSemasi), hesap: rotaHesabiSemasi.nullable(),
-  // Onaylı planda onay anında kaydedilen saatler (dakika, gün başından; gece yarısını aşabilir), ogeler ile hizalı; taslakta null.
+  // Aracın onayı; eski düzende bütün güne verilmiş onay da burada görünür. onayEngelleri yalnız işi olan onaysız araçta dolar.
+  onaylandi: z.string().nullable(), onayEngelleri: z.array(z.string()),
+  // Onaylı araçta onay anında kaydedilen saatler (dakika, gün başından; gece yarısını aşabilir), ogeler ile hizalı; taslakta null.
   onaySaatleri: z.array(z.object({ varis: z.number(), ayrilis: z.number() }).nullable()).nullable(),
   // uyari 'yok': o gün izinli ya da raporlu; izin türü verilmez.
   sofor: z.object({ id: z.number().int(), ad: z.string(), uyari: z.enum(['pasif', 'yok']).nullable() }).nullable(),
@@ -374,7 +376,7 @@ export const gunPlaniCevabi = z.object({
   // Plan onayı ve onay kaldırmanın stok uyarıları (147 b); okumada yoktur.
   uyarilar: sevkUyarilari,
   tarih, gunTipi: GUN_TIPI, amac: AMAC,
-  // Plan kaydı yoksa surum null.
+  // Plan kaydı yoksa surum null. onaylandi yalnız eski düzende, bütün gün birlikte onaylandıysa doludur; araç onayı rotalar içindedir.
   surum: z.number().int().nullable(), onaylandi: z.string().nullable(),
   fabrika: noktaSemasi.nullable(), haritaVar: z.boolean(),
   isler: z.array(isSemasi), noktalar: z.array(noktaSemasi), araclar: z.array(aracSemasi),
@@ -389,9 +391,10 @@ export const gunPlaniCevabi = z.object({
   toplam: planToplamiSemasi.nullable(),
   // Aynı araç ve sırayla öteki amaçların yol seçimi.
   karsilastirma: z.array(z.object({ amac: AMAC, kilometre: z.number(), surusDakika: z.number(), maliyet: z.number().nullable() })),
+  // İşi olan onaysız araçların hepsini birden onaylamanın engelleri.
   onayEngelleri: z.array(z.string()),
-  // Onaylı planda durakların sonucu (iş başına).
-  sonuclar: z.array(z.object({ isId: z.number().int(), sonuc: z.enum(['tamamlandi', 'yapilamadi']), not: z.string().nullable() })),
+  // Onaylı araçlarda durakların sonucu (araç ve iş başına); götürülemeyen iş aynı gün başka araca verilebilir.
+  sonuclar: z.array(z.object({ aracId: z.number().int(), isId: z.number().int(), sonuc: z.enum(['tamamlandi', 'yapilamadi']), not: z.string().nullable() })),
 });
 
 // ---------- harita ve trafik ----------

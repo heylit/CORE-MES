@@ -46,6 +46,11 @@ export function aracOzeti(plan: GunPlaniCevabi, aracId: number): AracOzeti {
 }
 export const aracYukMetni = (o: AracOzeti, kapasite: string): string =>
   `${o.bilinmeyen > 0 && o.kilogram > 0 ? 'en az ' : ''}${o.kilogram === 0 && o.bilinmeyen > 0 ? 'Ağırlık bilinmiyor' : `${sayiMetni(o.kilogram)} / ${sayiMetni(kapasite)} kg`}${o.bilinmeyen > 0 && o.kilogram > 0 ? ` · ${String(o.bilinmeyen)} işin yükü bilinmiyor` : ''}`;
+type OnayBilgisi = Pick<GunPlaniCevabi, 'rotalar' | 'onaylandi'>;
+export const aracOnayliMi = (plan: OnayBilgisi, aracId: number): boolean => plan.onaylandi !== null || plan.rotalar.some((r) => r.aracId === aracId && r.onaylandi !== null);
+export const onaysizDolular = (plan: OnayBilgisi): GunPlaniCevabi['rotalar'] => plan.rotalar.filter((r) => r.ogeler.length > 0 && !aracOnayliMi(plan, r.aracId));
+// Gidecek bütün araçlar onaylı; boş araca o gün hâlâ iş verilebilir.
+export const hepsiOnayliMi = (plan: OnayBilgisi): boolean => plan.onaylandi !== null || (plan.rotalar.some((r) => r.ogeler.length > 0) && onaysizDolular(plan).length === 0);
 export const yoldakiVar = (plan: Pick<GunPlaniCevabi, 'rotalar'>): boolean => plan.rotalar.some((r) => r.yolaCikis !== null);
 export const YOLDAKI_VAR = 'Yola çıkmış araç var; yanlış basıldıysa önce onun yola çıkışı geri alınır';
 // Araç kartının tek satırı: kaç işin yükünün bilinmediği ipucuda durur.
