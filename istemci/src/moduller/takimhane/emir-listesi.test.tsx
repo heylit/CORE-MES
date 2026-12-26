@@ -85,4 +85,32 @@ describe('Takım listesi düzenlenirken öteki emre geçmek (5295)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Kaydet/ }));
     await waitFor(() => { expect(yazilan).toEqual([{ yol: '/api/takimhane/emirler/1/takimlar', govde: { satirlar: [{ cep: 'T1', kartKimlik: 1, adet: 1 }] } }]); });
   });
+
+  it('kayıt sürerken öteki emre geçilirse gelen liste o emrin listesi olmaz', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } });
+    istemci.setQueryData(ortakAnahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler: ['sayfa.takimhane', 'takimhane.cikis-iade'] });
+    istemci.setQueryData(anahtarlar.emirOzetleri, { emirler: EMIRLER });
+    istemci.setQueryData(anahtarlar.takimlar, { takimlar: [takim(1), takim(2)] });
+    for (const n of [1, 2]) istemci.setQueryData(anahtarlar.emirListesi(String(n)), liste(n));
+    let cevapla: (c: Response) => void = () => undefined;
+    const giden: string[] = [];
+    vi.stubGlobal('fetch', vi.fn((yol: string, s?: RequestInit) => (s?.method === 'POST'
+      ? new Promise<Response>((bitti) => { giden.push(yol); cevapla = bitti; })
+      : Promise.resolve(new Response('{}', { status: 404 })))));
+    render(
+      <QueryClientProvider client={istemci}><BildirimSaglayici>
+        <MemoryRouter initialEntries={['/takimhane/emirler?emir=1', '/takimhane/emirler?emir=2']}><Gecis /><EmirTakimlariSayfasi /></MemoryRouter>
+      </BildirimSaglayici></QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' }));
+    fireEvent.click(screen.getByRole('button', { name: /Kaydet/ }));
+    await waitFor(() => { expect(giden).toEqual(['/api/takimhane/emirler/2/takimlar']); });
+    fireEvent.click(screen.getByText('geri'));
+    await screen.findByText('ORN-UE-1 takım listesi');
+    cevapla(new Response(JSON.stringify(liste(2)), { status: 200, headers: { 'content-type': 'application/json' } }));
+    await screen.findByText('Takım listesi kaydedildi.');
+    expect(istemci.getQueryData<EmirTakimListesi>(anahtarlar.emirListesi('1'))?.emirNo).toBe('ORN-UE-1');
+    expect(istemci.getQueryData<EmirTakimListesi>(anahtarlar.emirListesi('2'))?.emirNo).toBe('ORN-UE-2');
+  });
 });

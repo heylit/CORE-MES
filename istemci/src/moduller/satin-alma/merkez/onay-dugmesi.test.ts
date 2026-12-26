@@ -129,6 +129,21 @@ describe('3466-1: telefondaki ret penceresi', () => {
     expect(document.getElementById('modal-root')?.childElementCount ?? 0).toBe(0);
     kapat();
   });
+
+  it('aynı talebin başka bölümüne geçince açık pencere ve yazılan durur (5295)', async () => {
+    const fetch = vi.fn(async (_yol: string, _secenek?: RequestInit) => new Response(JSON.stringify(acilis), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetch);
+    window.history.replaceState(null, '', `/satin-alma/onaylar?talep=${t.id}`);
+    const kok = document.createElement('div');
+    document.body.append(kok);
+    const kapat = ekranliBagla(kok, { rol: 'approver', sayfa: 'dash', yol: '/satin-alma/onaylar', git: () => {}, onaylayabilir: true });
+    await vi.waitFor(() => expect(kok.querySelector('.sa-oy-alt [data-act="ret-penceresi"]')).not.toBeNull());
+    kok.querySelector<HTMLElement>('.sa-oy-alt [data-act="ret-penceresi"]')!.click();
+    document.querySelector<HTMLTextAreaElement>('#modal-root #ap-ret-notu')!.value = 'ORN- yarım gerekçe';
+    merkezAdresi({ talep: t.id, bolum: 'compare' });
+    expect(document.querySelector<HTMLTextAreaElement>('#modal-root #ap-ret-notu')?.value).toBe('ORN- yarım gerekçe');
+    kapat();
+  });
 });
 
 describe('3431 a: onay yetkili satın almacıda e-postadaki eylem teklif toplamadaki onay bölümünde aynı denetimi bulur (4467 D4b)', () => {
