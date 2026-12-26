@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { StatuluKarsilastirmaCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { csvSatirlari } from '../../ortak/veri/csv-test-ortak.ts';
 import type { KarsilastirmaSatiri } from './karsilastirma.ts';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
@@ -52,6 +53,15 @@ describe('Depo ve emir karşılaştırması (4967 RT-1)', () => {
     expect([bilinmez?.[2], ...(bilinmez?.slice(4, 7) ?? [])]).toEqual(['—', '—Adım rotada yok', 'adet', '—']);
     expect(screen.getAllByRole('link', { name: 'ORN-61' })[0]?.getAttribute('href')).toBe('/uretim-emirleri/61');
     expect(screen.getByRole('link', { name: 'Deneme eksik' }).getAttribute('href')).toBe('/stok/malzemeler/12');
+  });
+
+  it('5265: CSV fark, depo ve emir miktarını ondalık virgülle yazar; bilinmeyen boş kalır', async () => {
+    kur(() => json(200, { emirGorunur: true, satirlar: [satir('kesirli', { depoda: '12.500', emirlere: '10.250', fark: '2.250' }), satir('bilinmez', { depoda: '1.500', emirlere: null, fark: null, neden: 'rotada-yok', emirler: [] })] }));
+    ac('/stok/malzemeler?gorunum=sahipsiz');
+    const tablo = await screen.findByRole('table', { name: AD });
+    const satirlar = await csvSatirlari('stok-statulu-karsilastirma', tablo.closest('section') as HTMLElement);
+    expect(satirlar[0]?.split(';').slice(2, 5)).toEqual(['"2,25"', '"12,5"', '"10,25"']);
+    expect(satirlar[1]?.split(';').slice(2, 5)).toEqual(['""', '"1,5"', '""']);
   });
 
   it('emir okuma yetkisi yoksa nedeni yazar ve bütün satırlar görünür', async () => {
