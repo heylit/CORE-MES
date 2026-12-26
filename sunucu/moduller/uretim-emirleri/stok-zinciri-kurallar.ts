@@ -20,9 +20,10 @@ type Dugum = Pick<ZincirAdimSatiri, 'id' | 'emirId' | 'sira' | 'opNo' | 'operasy
 const sirali = <T extends { sira: number }>(l: readonly T[]): T[] => [...l].sort((a, b) => a.sira - b.sira);
 
 // Bölünen adımdan öncül zinciriyle ulaşılanlar: bölünen işin yapacağı adımlar. Ötekiler paralel daldır, üst emirde yapılır.
+// Üstün hatalı parçasının kalite adımı öncülsüz yazılır, hatalı bulunduğu adıma bağlıdır; bölünen işin parçası o adımlardan geçmez.
 function ulasilanlar(kendi: readonly Dugum[], bolunmeSira: number): Set<number> {
   const s = new Set(kendi.filter((x) => x.sira === bolunmeSira).map((x) => x.id));
-  for (const x of sirali(kendi)) if (x.onculler?.some((o) => s.has(o)) === true) s.add(x.id);
+  for (const x of sirali(kendi)) if (x.onculler?.some((o) => s.has(o)) === true || (x.hataliAdimId !== null && s.has(x.hataliAdimId))) s.add(x.id);
   return s;
 }
 

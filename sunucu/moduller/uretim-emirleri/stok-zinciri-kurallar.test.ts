@@ -33,6 +33,17 @@ describe('stok zinciri', () => {
       .map((x) => ({ ...x, bolunmeSira: 4 }));
     assert.deepEqual(oncul([...ust, satir({ emirId: 2, id: 23, sira: 4, opNo: 30 })], 30), [10, 20]);
   });
+  test('üst işin kendi hatalı parçasının adımları (öncülsüz kalite, rework, tekrar) kolun zincirine girmez', () => {
+    const ust = [
+      satir({ emirId: 1, id: 11, sira: 1, opNo: 10, dal: 'A' }), satir({ emirId: 1, id: 12, sira: 2, opNo: 20, dal: 'A', onculler: [11] }),
+      satir({ emirId: 1, id: 13, sira: 3, opNo: 21, dal: 'A', hatali: true, hataliAdimId: 12 }), satir({ emirId: 1, id: 14, sira: 4, opNo: 22, dal: 'A', hatali: true, onculler: [13] }),
+      satir({ emirId: 1, id: 15, sira: 5, opNo: 23, dal: 'A', hataliAdimId: 12, onculler: [14] }), satir({ emirId: 1, id: 16, sira: 6, opNo: 30, dal: 'A', onculler: [15] }),
+      satir({ emirId: 1, id: 17, sira: 7, opNo: 40, dal: 'B' }), satir({ emirId: 1, id: 18, sira: 8, opNo: 60, onculler: [16, 17] }),
+    ].map((x) => ({ ...x, bolunmeSira: 1, birlesmeOpNo: 60 }));
+    const kol = [satir({ emirId: 2, id: 21, sira: 1, opNo: 10, dal: 'A' }), satir({ emirId: 2, id: 22, sira: 2, opNo: 20, dal: 'A', onculler: [21] }), satir({ emirId: 2, id: 23, sira: 3, opNo: 30, dal: 'A', onculler: [22] })];
+    assert.deepEqual(oncul([...ust, ...kol], 30), [20]);
+    assert.deepEqual(mirasOnculleri([...ust, ...kol], 23), []);
+  });
   test('doğrusal iş ve öncül satırı olmayan eski iş değişmez', () => {
     const eski = [satir({ emirId: 2, id: 21, sira: 1, opNo: 10, onculler: null }), satir({ emirId: 2, id: 22, sira: 2, opNo: 20, onculler: null })];
     assert.deepEqual(stokZinciri(eski).map((x) => [x.opNo, x.onculOpNolari, x.miras]), [[10, null, undefined], [20, null, undefined]]);
