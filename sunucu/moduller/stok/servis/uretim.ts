@@ -3071,12 +3071,23 @@ async function mirastaKabulEdilen(
     const kabul = mirasEksigi({ ...await mirasHali(db, y, k.malzemeId, k.statuId, k.hedefStatuId, k.miras), oncekiIstenen: await mirastanOncekiIstenen(db, y, k.miras, k.miktar) + yazilan });
     return kabul < eksik ? kabul : eksik;
   }
+  const kabul = eksik - await baskaYerdekiPayi(db, y, k, eksik);
+  if (kabul <= 0n) return 0n;
   const aile = (await bolunmeAilesi(db, y.uretimEmriId)).map((a) => a.emirId);
   const kart = await malzemeOzeti(db, k.malzemeId);
-  if (binde((await sorgular.emrinStatusuzSarfi(db, aile, k.malzemeId)).elle) < eksik) {
-    y.uyarilar?.add(mirasEksigiUyarisi(k.miras.opNo, bindenMetin(eksik), kart?.birim ?? null, kart?.kod ?? null));
+  if (binde((await sorgular.emrinStatusuzSarfi(db, aile, k.malzemeId)).elle) < kabul) {
+    y.uyarilar?.add(mirasEksigiUyarisi(k.miras.opNo, bindenMetin(kabul), kart?.birim ?? null, kart?.kod ?? null));
   }
-  return eksik;
+  return kabul;
+}
+// 5298: eksiğin, işe ayrılı olup istasyona daha gelmemiş (yolda ya da başka yerde duran) kadarı. O parça vardır: kabul edilirse teslim
+// alındığında bitmiş işin üstünde fazladan kalır. Ayrılanı durup kendisi stokta olmayan parça sayılmaz.
+async function baskaYerdekiPayi(db: Db, y: UretimYazimi, k: YazilanKalem, eksik: bigint): Promise<bigint> {
+  if (k.statuId === null) return 0n;
+  const ayrili = await kalanAyrilan(db, k.malzemeId, k.statuId, y.uretimEmriId);
+  if (ayrili <= 0n) return 0n;
+  const hak = await kullanilabilirStatu(db, k.malzemeId, k.statuId, y.uretimEmriId, eksik);
+  return [ayrili, hak, eksik].reduce((a, b) => (b < a ? b : a));
 }
 // Verilen emirlerin bir adımında sayılanlar (binde), adım kaydı başına. Hatalı adımın yerine geçen tekrar adımı ile kabul ve hurda kararının
 // kalite adımı da o adımın sayılanıdır. saglam: oncekiSayilan'ın toplamı; 4514 b: sınıra girmiş adımın stoğa yansıyanı sayılanın yerine geçer (dal
