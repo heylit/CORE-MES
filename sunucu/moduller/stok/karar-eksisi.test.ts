@@ -338,7 +338,7 @@ for (const paket of ['karar', 'urun'] as const) describe(`stok: hatalı ayrılan
       return { emirId: e.id, a: await al(t, 3), b: () => karar(k, 'kabul'), bak: async () => assert.deepEqual(await durum(), { girdi: [0, 0], urun: [['serbest', 'lotlu', 3]], cikis: [] }) };
     });
   });
-  test('teslim alma ile son adımın kolunun kararı aynı anda: karar yalnız kolu kilitler, eksi yine kalmaz', async () => {
+  test('teslim alma ile son adımın kolunun kararı aynı anda: kilitlenme olmaz, eksi yine kalmaz', async () => {
     await ikiSira(async () => {
       await yeniFreze();
       const e = await emirAc(3, { adimlar: 2 });
