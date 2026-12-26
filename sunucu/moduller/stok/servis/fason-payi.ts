@@ -41,8 +41,12 @@ export async function fasonYariSatirlari(
 ): Promise<Satir[]> {
   const emirler = await fasonPartiEmirleri(db, a);
   const firmada = await sorgular.konumFirmasi(db, konumId) !== null;
-  const hepsi = (await sorgular.konumdakiParcaBakiyeleri(db, konumId, p.malzemeId, p.statuId, firmada ? BUTUN_KALITELER : kaliteler))
-    .filter((b) => (b.partiEmriId === null ? !p.emirPartisi : emirler.includes(b.partiEmriId)));
+  const bakiyeler = await sorgular.konumdakiParcaBakiyeleri(db, konumId, p.malzemeId, p.statuId, firmada ? BUTUN_KALITELER : kaliteler);
+  const emrinLotu = (b: { partiEmriId: number | null }): boolean => (b.partiEmriId === null ? !p.emirPartisi : emirler.includes(b.partiEmriId));
+  // 5228: bölünen işin parçası sonraki adımlarda da üst işin lotundadır; firmada kolun kendi adıyla duranının lotu da okunur, pay aşağıda sınırlanır.
+  const kolunLotlari = firmada && p.emirPartisi && !bakiyeler.every(emrinLotu)
+    ? new Set((await sorgular.emrinKonumdakiNeti(db, await kendiEmirleri(db, a), [], konumId, p.malzemeId, p.statuId)).map((n) => n.partiId)) : new Set<number | null>();
+  const hepsi = bakiyeler.filter((b) => emrinLotu(b) || (b.partiEmriId !== null && kolunLotlari.has(b.partiId)));
   const satirlar = hepsi.filter((b) => kaliteler.includes(b.kaliteDurumu));
   const serbest = (b: (typeof satirlar)[number]): bigint => binde(b.miktar) - binde(b.ayrilan);
   if (satirlar.length === 0) return [];
@@ -111,5 +115,10 @@ export async function fasonUrunSatirlari(db: Db, konumId: number, malzemeId: num
     const serbest = binde(b.miktar) - binde(b.ayrilan);
     l.push({ ...b, pay: bindenMetin(firmada ? await firmadakiPay(db, { malzemeId, konumId, partiId: b.partiId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu }, serbest, kendi) : serbest) });
   }
-  return firmada ? l.sort((x, y) => kaliteSirasi(x.kaliteDurumu, y.kaliteDurumu)) : l;
+  if (!firmada) return l;
+  const okunan = new Set(satirlar.map((b) => b.partiId));
+  for (const b of await fasonYariSatirlari(db, konumId, { malzemeId, statuId: null, emirPartisi: true }, a, BUTUN_KALITELER)) {
+    if (b.partiId !== null && !okunan.has(b.partiId)) l.push({ ...b, partiId: b.partiId, statuId: null });
+  }
+  return l.sort((x, y) => kaliteSirasi(x.kaliteDurumu, y.kaliteDurumu));
 }
