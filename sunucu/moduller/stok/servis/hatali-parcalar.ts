@@ -1,8 +1,8 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ISTASYON_ETIKETI_EN_COK, type HataliEtiketHali, type IstasyonHataliParcasi } from '#paylasilan/sozlesme/stok.ts';
 import type { HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { emirlerinAdimIstasyonlari, emrinBirlesmisKollari, hataliKayitlari } from '../../uretim-emirleri/disari.ts';
-import { istasyonHatalilari } from '../malzeme-karti-kurallar.ts';
+import { emirlerinAdimIstasyonlari, emrinBirlesmisKollari, hataliKayitlari, istasyonunBekleyenHatalilari } from '../../uretim-emirleri/disari.ts';
+import { istasyonHatalilari, teslimBekliyorMu } from '../malzeme-karti-kurallar.ts';
 
 // Hatalı etiketi basıldı mı: baskı defteri ve kuralı Etiket Merkezi'nindir, kablolamayla okunur. Bağsız süreçte hal bilinmez.
 export type HataliEtiketHaliCozucusu = (db: Db, kayitlar: readonly HataliKaydiOzeti[]) => Promise<ReadonlyMap<number, HataliEtiketHali>>;
@@ -19,4 +19,9 @@ export async function istasyondakiHatalilar(db: Db, istasyonId: number, uretimEm
   const buradaki = new Set(adimlar.filter((a) => a.istasyon?.id === istasyonId).map((a) => a.id));
   // Bölünen kaydın hali kardeşlerine bağlıdır: hal bütün kayıtlardan okunur, istasyon sonra süzülür.
   return istasyonHatalilari(hepsi, buradaki, await etiketHalleri(db, hepsi)).slice(0, ISTASYON_ETIKETI_EN_COK);
+}
+
+export async function teslimBekleyenHatalilar(db: Db, istasyonId: number): Promise<IstasyonHataliParcasi[]> {
+  const kayitlar = await istasyonunBekleyenHatalilari(db, istasyonId);
+  return kayitlar.length === 0 ? [] : istasyonHatalilari(kayitlar, new Set(kayitlar.map((k) => k.isEmri.id)), await etiketHalleri(db, kayitlar)).filter(teslimBekliyorMu);
 }

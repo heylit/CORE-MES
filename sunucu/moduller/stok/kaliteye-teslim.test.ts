@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import type { HataliYeri } from '#paylasilan/sozlesme/hatali-yeri.ts';
-import { hataliTeslimCevabi, okutCozCevabi, teslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { hataliTeslimCevabi, okutCozCevabi, teslimBekleyenHatalilarCevabi, teslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { HATALI_ALINDI, HATALI_YOLDA, KARANTINA_ALANI_YOK } from './servis/kaliteye-teslim.ts';
 import { hataliLotOrtami, kaliteOrtami, type Kurulum } from './hatali-lot-ortak.test.ts';
@@ -50,6 +50,32 @@ describe('stok: hatalı parça kaliteye teslim edilir (gerçek PostgreSQL)', () 
     assert.equal((await yer(h.kayit))?.durum, 'karantinada');
     assert.equal(await ekle('SELECT konum_id AS id FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE p.refakat_partisi_id = $1 AND b.miktar > 0', [h.hLot!.id]), alanlar[0]);
     await defterTutar(x);
+  });
+
+  test('istasyonda bekleyenler: teslim edilince düşer, geri çekilince döner, alınınca ve karar verilince düşer; olmayan istasyon 404', async () => {
+    const { x, h } = await hataliKur();
+    const iste = (kim = 'operator', istasyonId = x.ist[0]!.id) => istek<unknown>(kim, 'GET', `/stok/hatali-parcalar/teslim-bekleyenler?istasyonId=${istasyonId}`);
+    const bekleyen = async (istasyonId?: number) => teslimBekleyenHatalilarCevabi.parse(await tamam(iste('operator', istasyonId))).hataliParcalar;
+    const [satir] = await bekleyen();
+    assert.deepEqual([satir!.id, satir!.adet, satir!.uretimEmri.id, satir!.yer?.durum, satir!.sonraki], [h.kayit, 1, x.e, 'istasyonda', null]);
+    assert.deepEqual(await bekleyen(x.ist[1]!.id), [], 'öteki istasyonda sorulmaz');
+    await eskiKayitYap(x, h);
+    assert.deepEqual((await bekleyen()).map((s) => [s.id, s.yer?.durum]), [[h.kayit, 'ayrilmadi']]);
+    const [t] = (await kaliteye(h.kayit)).teslimler;
+    assert.deepEqual(await bekleyen(), []);
+    const yoldaki = await yer(h.kayit);
+    assert.deepEqual([yoldaki?.teslim, yoldaki?.zaman], [{ id: t!.id, surum: t!.surum }, t!.gonderim]);
+    await tamam(istek('operator', 'POST', `/stok/teslimler/${yoldaki!.teslim!.id}/iptal-et`, { surum: yoldaki!.teslim!.surum }));
+    assert.equal((await bekleyen()).length, 1);
+    const alinan = (await al((await kaliteye(h.kayit)).teslimler[0]!)).teslim;
+    assert.deepEqual(await bekleyen(), []);
+    const alandaki = await yer(h.kayit);
+    assert.deepEqual([alandaki?.teslim, alandaki?.zaman], [null, alinan.kapanis]);
+    const iki = await hatali(x.e, 1, x.lot);
+    assert.deepEqual((await bekleyen()).map((s) => s.id), [iki.kayit]);
+    await karar(iki.kayit, 'hurda');
+    assert.deepEqual(await bekleyen(), []);
+    assert.equal((await iste('operator', 999999)).durum, 404);
   });
 
   test('H21: iki kez basılan ve aynı anda basılan "Kaliteye teslim et" tek teslim açar', async () => {

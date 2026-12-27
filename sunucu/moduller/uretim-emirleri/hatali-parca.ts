@@ -680,6 +680,8 @@ export async function hataliKayitlari(db: Db, secim: { acik: boolean; emirId: nu
   return ozetle(db, await s.hataliKayitlariGetir(db, secim));
 }
 
+export const istasyonunBekleyenHatalilari = async (db: Db, istasyonId: number): Promise<HataliKaydiOzeti[]> => ozetle(db, await s.istasyonunBekleyenHatalilari(db, istasyonId));
+
 export async function hataliKaydi(db: Db, id: number): Promise<HataliKaydiOzeti | null> {
   const satir = await s.hataliKaydiBul(db, id);
   return satir === null ? null : (await ozetle(db, [satir]))[0] ?? null;

@@ -58,7 +58,7 @@ export async function hataliYerleri(db: Db, kayitIdler: readonly number[]): Prom
   for (const kayitId of new Set(satirlar.map((r) => r.kayitId))) {
     sonuc.set(kayitId, hataliYeriSec(satirlar.filter((r) => r.kayitId === kayitId).map((r) => ({
       konum: r.konumId === null ? null : { karantina: r.konumTuru === 'karantina', kalite: r.istasyonId !== null && ist.get(r.istasyonId)?.tip === 'kalite', ad: ad(r.istasyonId, r.konumAd) },
-      yolda: r.teslimNo === null ? null : { no: r.teslimNo, hedef: ad(r.hedefIstasyonId, r.hedefAd) },
+      yolda: r.teslimNo === null ? null : { id: r.teslimId!, surum: r.teslimSurum!, no: r.teslimNo, hedef: ad(r.hedefIstasyonId, r.hedefAd), zaman: r.gonderim! }, alinma: r.alinma,
     }))));
   }
   return sonuc;

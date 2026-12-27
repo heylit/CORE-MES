@@ -13,7 +13,7 @@ import type {
   KaliteDurumu, FisAyrintiCevabi, FislerListesi, FisOzeti, MalzemeFisiAyrintiCevabi, KodCozCevabi, SepetCevabi, SepetEkleKomutu, SepetTeslimCevabi, SepetTeslimEtCevabi, SepetTeslimEtKomutu,
   StoktanDusKomutu, TeslimKomutu, MalzemeIstegi, MalzemeIstegiAcGirdisi, MalzemeIstegiCevabi, MalzemeIstegiDurumu, MalzemeIstekleriListesi, IstekAcGovdesi, IstekMalzemeleriCevabi, Teslim,
   TeslimCevabi, TeslimKutusuCevabi, SonIslemlerimCevabi, TeslimYeri, YerdekiStokCevabi, OkutCozCevabi, IstekKabulGovdesi, IstekReddetGovdesi, MalzemeYerleriCevabi, OkutarakAlCevabi, OkutarakAlGovdesi, ItirazGovdesi,
-  OkutYeri, KisiKoduCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, GelecekSepetCevabi, IstasyonSepetleriCevabi, IstasyonEtiketleriCevabi, SepettenCekGovdesi, AcilanKart,
+  OkutYeri, KisiKoduCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, GelecekSepetCevabi, IstasyonSepetleriCevabi, IstasyonEtiketleriCevabi, TeslimBekleyenHatalilarCevabi, SepettenCekGovdesi, AcilanKart,
   AkisBaskaYereGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { ISTASYON_ETIKETI_EN_COK, TESLIM_ZINCIRI_SINIRI, malzemeIstegiAcGirdisi, type TeslimZinciriCevabi, type BaslatmaKartiCevabi, type IstekTeslimGovdesi, type KartlaAlGovdesi, type RefakatKartSatiri, type RefakatPartisiCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -41,7 +41,7 @@ import { baskaIsiSorarak, baskaIstenEksilen, type BaskaIsSorusu } from './baska-
 import { birakanaGore } from './birakilan-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { konumunAcikEtiketleri } from './etiket-payi.ts';
-import { istasyondakiHatalilar } from './hatali-parcalar.ts';
+import { istasyondakiHatalilar, teslimBekleyenHatalilar } from './hatali-parcalar.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
 import { hataliTeslimininKaydi } from '../hatali-pay-kurallar.ts';
@@ -1591,6 +1591,13 @@ async function katildigiEmrinSatirlari(db: Db, satirlar: readonly IstasyonSepeti
     if (miktar > 0n) sonuc.push({ ...x, miktar: bindenMetin(miktar) });
   }
   return sonuc;
+}
+// 5349: istasyonda durup kaliteye teslim edilmemiş hatalılar; iş açık olmasa da sorulur. Kapsam istasyon sepetleriyle aynıdır.
+export async function istasyonunTeslimsizHatalilari(db: Db, k: Kullanici, istasyonId: number): Promise<TeslimBekleyenHatalilarCevabi> {
+  const ist = await istasyonGetir(db, istasyonId);
+  if (!ist) throw bulunamadi('İstasyon bulunamadı.');
+  kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
+  return { hataliParcalar: await teslimBekleyenHatalilar(db, ist.id) };
 }
 // 4569: terminalin Etiketler penceresi; kapsam istasyon sepetleriyle aynıdır. Üretim etiketi ile teslim etiketi tek listede, yeni önce.
 export async function istasyonEtiketleri(db: Db, k: Kullanici, istasyonId: number, uretimEmriId: number): Promise<IstasyonEtiketleriCevabi> {
