@@ -546,6 +546,43 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     assert.deepEqual(await etiketLotlari({ kalemId, uretimEmriId: id, adet: '6' }), [a]);
   });
 
+  test('5313: etikette yalnız emrin gerçekten bekleyen sevkleri toplanır: kaldırılan, işi iptal edilen, yola çıkmış ve başka emrin sevki sayılmaz; adedi bilinmeyen sayılır', async () => {
+    const [id, baska] = [await bitenEmir(6), await bitenEmir(9)];
+    const [a, b] = [await ilkLot(id), await ikinciLot(id, '4')];
+    const alan = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur) SELECT min(id), 'ORN-SEVK-5313-C', 'sevkiyat' FROM stok_depo RETURNING id::int AS id"))!.id;
+    await o().sahip.sorgu('UPDATE stok_bakiye SET konum_id = $1 FROM stok_parti p WHERE p.id = parti_id AND p.lot_no = $2', [alan, a]);
+    const ana = (await o().sahip.tek<{ id: number }>("UPDATE sevkiyat_bekleyen SET adet = 6 WHERE kaynak = 'urun' AND uretim_emri_id = $1 RETURNING id", [id]))!.id;
+    const etiket = async () => {
+      const m = await o().vt.tx((db) => sevkKalemlerininLotlari(db, [{ kalemId: ana, isId: null, uretimEmriId: id, adet: '6' }, { kalemId: 2147483007, isId: null, uretimEmriId: baska, adet: '9' }]));
+      return m.get(ana)!.toSorted();
+    };
+    assert.deepEqual(await etiket(), [a], 'öteki emrin 9 adedi bu emrin beklediğine katılmaz');
+    const kalem = async (adet: string | null, isId: number | null = null, kaldiran: number | null = null) => (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO sevkiyat_bekleyen (kaynak, uretim_emri_id, adet, ust_bekleyen_id, yon, is_id, kaldiran_kisi_id, kaldirildi, serbest_zamani, tasima, son_yazan_yer, son_yazan_zamani)
+       SELECT 'urun', $1, $2, $3, 'gidis', $4, $5::int, CASE WHEN $5::int IS NULL THEN NULL ELSE now() END, hazir_zamani, 'biz', 'otomatik', hazir_zamani FROM sevkiyat_bekleyen WHERE id = $3 RETURNING id`,
+      [id, adet, ana, isId, kaldiran]))!.id;
+    const nokta = (await o().sahip.tek<{ id: number }>("INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam, firma_id) SELECT 'ORN Nokta 5313', 'musteri', 39.95, 32.75, min(id) FROM musteri_tedarikci_firma RETURNING id"))!.id;
+    const yeniIs = async () => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO sevkiyat_isi (tarih, istenen_tarih, tur, birakis_noktasi_id, agirlik_kilogram, palet_sayisi) VALUES ('2026-11-10', '2026-11-10', 'teslimat', $1, 10, 1) RETURNING id", [nokta]))!.id;
+    await kalem('4', null, yoneticiId);
+    assert.deepEqual(await etiket(), [a], 'listeden kaldırılan');
+    const iptalIs = await yeniIs();
+    await kalem('4', iptalIs);
+    await o().sahip.sorgu('UPDATE sevkiyat_isi SET iptal_edildi = now() WHERE id = $1', [iptalIs]);
+    assert.deepEqual(await etiket(), [a], 'işi iptal edilen');
+    const son = await kalem(null);
+    assert.deepEqual(await etiket(), [a, b].toSorted(), 'adedi bilinmeyen sevk');
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET adet = 4 WHERE id = $1', [son]);
+    assert.deepEqual(await etiket(), [a, b].toSorted(), 'bekleyen ikinci sevk');
+    // Eski düzende yola çıkan sevkin parçası hareketle çıkar, depo çıkışı yazılmaz.
+    const yolaIs = await yeniIs();
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET is_id = $2 WHERE id = $1', [son, yolaIs]);
+    await o().sahip.sorgu('UPDATE stok_bakiye SET kalite_durumu = $1 FROM stok_parti p WHERE p.id = parti_id AND p.lot_no = $2', ['karar_bekliyor', a]);
+    await gecis({ isId: yolaIs, uretimEmriId: id, adet: '3', firmaId: null }, 'planlandi', 'tamamlandi');
+    await o().sahip.sorgu('UPDATE stok_bakiye SET kalite_durumu = $1 FROM stok_parti p WHERE p.id = parti_id AND p.lot_no = $2', ['serbest', a]);
+    assert.deepEqual(await etiket(), [a], 'hareketi olan sevk artık beklemez');
+  });
+
   test('5313: yola çıkışta stok taşınmamış sevkin lotu teslim hareketinden okunur', async () => {
     const id = await bitenEmir(6);
     const [a, b] = [await ilkLot(id), await ikinciLot(id, '4')];

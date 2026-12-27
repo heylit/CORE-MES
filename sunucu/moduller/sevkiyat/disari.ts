@@ -65,26 +65,26 @@ export { emirDagitildiYansit } from './dagitim.ts';
 // 2133-1 b ve 2133-4 a: firma kaydedilince firmanın, fabrika ayarı değişince fabrikanın noktası açılır ya da eşitlenir; bağ sunucu/kablolama.ts'te.
 export { ayarDegistiYansit, firmaDegistiYansit } from './servis.ts';
 
+// Kalemin müşterisi: kalemin ya da varış noktasının firması, ikisi de yoksa emrin siparişindeki müşteri (araca konmamış sevkin varış
+// noktası yoktur). Müşteri sipariş no emrin siparişinden gelir. Bilinmeyen null kalır.
+async function musterisiyle<T extends { firmaId: number | null; uretimEmriId: number | null }>(db: Db, okunan: readonly T[]): Promise<(T & { firmaAdi: string | null; musteriSiparisNo: string | null })[]> {
+  const siparisler = await emirSiparisleri(db, okunan.flatMap((s) => (s.uretimEmriId === null ? [] : [s.uretimEmriId])));
+  const satirlar = okunan.map((s) => {
+    const siparis = s.uretimEmriId === null ? undefined : siparisler.get(s.uretimEmriId);
+    return { ...s, firmaId: s.firmaId ?? siparis?.firmaId ?? null, musteriSiparisNo: siparis?.musteriSiparisNo ?? null };
+  });
+  const adlar = await firmaAdlari(db, [...new Set(satirlar.flatMap((s) => (s.firmaId === null ? [] : [s.firmaId])))]);
+  return satirlar.map((s) => ({ ...s, firmaAdi: s.firmaId === null ? null : adlar.get(s.firmaId) ?? null }));
+}
 // Koli etiketi (kart 1525, Etiket Merkezi okur): müşteriye giden kalemin işi, belge no, tarih ve firması; kimlik sırası korunmaz.
-// Müşteri sipariş no emrin siparişinden gelir; siparişsiz kalemde null.
 export type KoliKalemi = sorgu.KoliKalemiSatiri & { firmaAdi: string | null; musteriSiparisNo: string | null };
 export async function koliKalemleri(db: Db, kalemIdler: readonly number[]): Promise<KoliKalemi[]> {
-  if (kalemIdler.length === 0) return [];
-  const satirlar = await sorgu.koliKalemleri(db, kalemIdler);
-  const adlar = await firmaAdlari(db, [...new Set(satirlar.flatMap((s) => (s.firmaId === null ? [] : [s.firmaId])))]);
-  const siparisler = await emirSiparisleri(db, satirlar.flatMap((s) => (s.uretimEmriId === null ? [] : [s.uretimEmriId])));
-  return satirlar.map((s) => ({
-    ...s, firmaAdi: s.firmaId === null ? null : adlar.get(s.firmaId) ?? null, musteriSiparisNo: s.uretimEmriId === null ? null : siparisler.get(s.uretimEmriId)?.musteriSiparisNo ?? null,
-  }));
+  return kalemIdler.length === 0 ? [] : musterisiyle(db, await sorgu.koliKalemleri(db, kalemIdler));
 }
 
 // 5353: Etiket Merkezi'nin koli listesi. Emir ve malzeme adı sahiplerinden okunur, burada yalnız kimlikleri vardır.
 export type EtiketKolisi = Awaited<ReturnType<typeof sorgu.etiketKolileri>>[number] & { firmaAdi: string | null };
-export async function etiketKolileri(db: Db): Promise<EtiketKolisi[]> {
-  const satirlar = await sorgu.etiketKolileri(db);
-  const adlar = await firmaAdlari(db, [...new Set(satirlar.flatMap((s) => (s.firmaId === null ? [] : [s.firmaId])))]);
-  return satirlar.map((s) => ({ ...s, firmaAdi: s.firmaId === null ? null : adlar.get(s.firmaId) ?? null }));
-}
+export const etiketKolileri = async (db: Db): Promise<EtiketKolisi[]> => musterisiyle(db, await sorgu.etiketKolileri(db));
 
 // Satış faturası sevke bağlanırken (260 a, Finans): iş yoksa null; firma ve sipariş bilinmiyorsa null.
 export { sevkIsiOzeti } from './servis.ts';

@@ -301,7 +301,13 @@ describe('etiket-merkezi: seçim listesi', () => {
       const elle = (f: number | null, aciklama: string, ek: { is?: number; yon?: string; kaldirildi?: boolean } = {}) => tek(
         `INSERT INTO sevkiyat_bekleyen (kaynak, yon, firma_id, yer_metni, aciklama, elle_turu, adet, is_id, kaldirildi, kaldiran_kisi_id)
          VALUES ('elle', $1, $2, CASE WHEN $2::int IS NULL THEN 'ORN yer' END, $3, 'numune', 1, $4, CASE WHEN $5 THEN now() END, CASE WHEN $5 THEN $6::int END) RETURNING id`, [ek.yon ?? 'gidis', f, aciklama, ek.is ?? null, ek.kaldirildi ?? false, kisiId]);
-      const urun = await tek("INSERT INTO sevkiyat_bekleyen (kaynak, yon, firma_id, uretim_emri_id, malzeme_no, adet, istenen_tarih) VALUES ('urun', 'gidis', $1, $2, $3, 200, '2026-12-20') RETURNING id", [a, emir.bir, malzeme.flans]);
+      // Araca konmamış ürün kaleminin firması kayıtta boştur, müşterisi emrin siparişindedir.
+      const siparis = await tek(
+        `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
+         VALUES ('SP-ORN-5323-L', 'onayli', $1, '2026-12-01', '2026-12-31', 20, $2, $2, now()) RETURNING id`, [a, kisiId]);
+      const satir = await tek('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 200, 5) RETURNING id', [siparis, malzeme.flans]);
+      await o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2 WHERE id = $1', [emir.bir, satir]);
+      const urun = await tek("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, malzeme_no, adet, istenen_tarih) VALUES ('urun', 'gidis', $1, $2, 200, '2026-12-20') RETURNING id", [emir.bir, malzeme.flans]);
       const biten = await elle(null, 'ORN eski numune', { is: await is('ORN-IRS-1', '2026-12-28', 'tamamlandi') });
       const suren = await elle(null, 'ORN yeni numune', { is: await is('ORN-IRS-2', '2026-12-22') });
       await elle(a, 'ORN kaldırılan', { kaldirildi: true });
