@@ -48,7 +48,7 @@ export function kalabalikCevap(): UretimPanosuCevabi {
   c.sapma = null; c.hazirlik = null;
   c.bakim = { arizalar: [], planlar: [] };
   c.saha = {
-    makineler: saha, arizaliIstasyonlar: [], projeler: c.makineler.filter((m) => m.id % 4 !== 0).map((m) => ({ emirId: m.id, kod: `ORN-PR-${String(m.id)}`, ad: 'ORN Uzun adlı deneme projesi' })),
+    makineler: saha, arizaliIstasyonlar: [], sessizIstasyonlar: [], projeler: c.makineler.filter((m) => m.id % 4 !== 0).map((m) => ({ emirId: m.id, kod: `ORN-PR-${String(m.id)}`, ad: 'ORN Uzun adlı deneme projesi' })),
     istasyonlar: [{ istasyonId: 30, durum: 'is-yok', isEmriId: null, neden: null, beri: null, sonSayim: null, sayimsizBeri: null, calisanHali: null, calisanlar: [] }],
     kisiler: [...kisiler, ...(['acik-is-yok', 'acik-is-yok', 'bilinmiyor', 'vardiya-yok', 'bugun-yok'] as const).map((hal, n) => ({ id: 50 + n, ad: `ORN Bekleyen ${String(n + 1)}`, gorev: 'ORN Operatör', hal, isler: [], yerler: [`ORN-CNC-${String(13 + n)}`] }))],
   };

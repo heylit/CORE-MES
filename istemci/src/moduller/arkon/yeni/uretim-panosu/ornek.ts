@@ -60,7 +60,7 @@ export function ornekCevap(kapali: readonly (keyof PanoBolumleri)[] = []): Ureti
       { makineId: 2, ...acikIs, tezgahCalisiyor: false }, { makineId: 3, ...acikIs, tezgahCalisiyor: false },
     ],
     istasyonlar: [{ istasyonId: 3, durum: 'is-yok', isEmriId: null, neden: null, beri: null, ...acikIs }],
-    arizaliIstasyonlar: [],
+    arizaliIstasyonlar: [], sessizIstasyonlar: [],
     kisiler: [
       { id: 7, ad: 'ORN Kişi A', gorev: 'ORN Operatör', hal: 'iste', isler: [{ isEmriId: 11, makineId: 1, istasyonId: 1, suruyor: true }], yerler: ['ORN-M1'] },
       { id: 8, ad: 'ORN Kişi B', gorev: null, hal: 'acik-is-yok', isler: [], yerler: ['ORN-M3'] },

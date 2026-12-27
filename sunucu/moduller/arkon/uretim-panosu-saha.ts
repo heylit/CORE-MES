@@ -10,6 +10,7 @@ import {
 } from '../uretim-emirleri/disari.ts';
 import { andakiVardiyalar, takvimAnahtari, type IstasyonDurusu, type MakineDurusu } from '../vardiya/disari.ts';
 import * as sorgular from './sorgular.ts';
+import { terminaliSusanIstasyonlar } from './terminal-haberi.ts';
 import { bakimBolumuKur, durusAraligi, makineDurumu, makineninKapanisi, siradakiPlanliDurus, type DurumSonucu, type PanoYerleri } from './uretim-panosu-kurallar.ts';
 import { isinKisileri, kisiSatirlari, makinedekiKisiler, sayimsizBeri, type IsinKisileri, type KisiGirdisi } from './uretim-panosu-saha-kurallar.ts';
 
@@ -117,9 +118,11 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
   const projeleri = await emirlerinProjeleri(db, g.isler.map((i) => i.emirId));
   const projeler = await projeKodAdlari(db, [...projeleri.values()]);
   const projeAdiAcik = islemVarMi(kullanici, 'projeler.oku');
+  const sessizIstasyonlar = await terminaliSusanIstasyonlar(db, new Set(baslayan.map((i) => i.istasyonId).filter((id) => id !== null)), g.simdi);
   return {
     durumlar,
     saha: {
+      sessizIstasyonlar,
       makineler: durumlar.map(makineSatiri), istasyonlar: g.makinesiz.map(istasyonSatiri),
       arizaliIstasyonlar: [...new Set(arizalar.flatMap((a) => (a.makineId === null && a.istasyonId !== null && !g.makinesiz.includes(a.istasyonId) ? [a.istasyonId] : [])))],
       kisiler: satirlar.flatMap((k) => {

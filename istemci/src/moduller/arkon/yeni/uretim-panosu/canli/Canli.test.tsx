@@ -173,6 +173,11 @@ describe('Canlı (5338)', () => {
     c.saha!.arizaliIstasyonlar = [1];
     const { b } = await ac(c);
     expect(within(b).getByText(/Makinesi yazılmamış arıza: ORN İstasyon 1\./)).toBeTruthy();
+    expect(within(b).queryByText(/Terminalden haber yok/)).toBeNull();
+    cleanup();
+    c.saha!.sessizIstasyonlar = [1];
+    const { b: s } = await ac(c);
+    expect(within(s).getByText(/Terminalden haber yok: ORN İstasyon 1\. Oturum yok, tablet uykuda ya da bağlantı kesik\./)).toBeTruthy();
     cleanup();
     sunucuKur(YONETICI, { uclar: { 'GET /arkon/uretim-panosu': ornekCevap(['makine']) } });
     arkonAc('/arkon/uretim');
