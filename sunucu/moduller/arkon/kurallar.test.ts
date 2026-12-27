@@ -102,8 +102,11 @@ test('tesis kodlarla kurulur, istasyon CORE kimliğini taşır; iş merkezi ya d
 
 test('duruş nedeni Arkon biçimine çevrilir; boş alan yazılmaz', () => {
   assert.deepEqual(
-    durusNedenleriniCevir([{ id: 1, kod: 'D-01', ad: 'Arıza', simge: null, kategori: 'planli', cagriEkibi: 'bakim', cagriGecikmeDk: null, aktif: true, sira: 1, surum: 1 }]),
-    [{ code: 'D-01', l: 'Arıza', cat: 'p', team: 'bakim', active: true }],
+    durusNedenleriniCevir([
+      { id: 1, kod: 'D-01', ad: 'Arıza', simge: null, kategori: 'planli', cagriEkibi: 'bakim', cagriGecikmeDk: null, anahtar: null, aktif: true, sira: 1, surum: 1 },
+      { id: 2, kod: 'D-02', ad: 'Bakım', simge: null, kategori: 'planli', cagriEkibi: null, cagriGecikmeDk: null, anahtar: 'bakim', aktif: true, sira: 2, surum: 1 },
+    ]),
+    [{ code: 'D-01', l: 'Arıza', cat: 'p', team: 'bakim', active: true }, { code: 'D-02', l: 'Bakım', cat: 'p', active: true, k: 'bakim' }],
   );
 });
 

@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { DurusNedeni, HurdaNedeni } from '#paylasilan/sozlesme/durus-nedenleri.ts';
 
 const DURUS_SUTUNLARI = `id, kod, ad, simge, kategori, cagri_ekibi AS "cagriEkibi",
-  cagri_gecikme_dk AS "cagriGecikmeDk", aktif, sira, surum`;
+  cagri_gecikme_dk AS "cagriGecikmeDk", anahtar, aktif, sira, surum`;
 const HURDA_SUTUNLARI = 'id, kod, ad, aktif, sira, surum';
 
 export function durusNedenleriniOku(db: Db, yalnizAktif: boolean): Promise<DurusNedeni[]> {

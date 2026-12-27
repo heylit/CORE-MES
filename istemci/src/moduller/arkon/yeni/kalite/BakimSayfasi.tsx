@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { LogEvent, Maint, PlannedDown } from '../../../../../../arkon/shared/model.ts';
 import { Dugme, Girdi, OnayPenceresi, Secim, Simge } from '../../../../ortak/arayuz/index.ts';
+import { anahtarliNeden } from '../cekirdek/ayarlar.ts';
 import { dakika, dakikaMetni, gunAy, gunAySaat, yerelGirdi } from '../cekirdek/bicim.ts';
 import { aktif, istasyonBul } from '../cekirdek/tesis.ts';
 import { belgeSil, belgeYaz, useArkon, useBelgeler, useSimdi } from '../veri/baglam.ts';
@@ -172,9 +173,10 @@ export function PeriyodikBakim({ liste, yenile, soyle, makine }: { liste: Maint[
   const durusEkle = async () => {
     if (!dn || !yetkili('down.edit')) return;
     const p = dn.p;
-    const neden = ayarlar.durusNedenleri.find((r) => r.code === 'D-07') ?? ayarlar.durusNedenleri.find((r) => r.cat === 'p');
+    // Karşılığı yoksa nedensiz yazılır: sunucu planlı kategoride olmayan nedeni reddeder, başka planlı neden (mola) yanlış bilgi olurdu.
+    const neden = anahtarliNeden(ayarlar, 'bakim');
     const d: PlannedDown = {
-      id: `dn-${yeniKimlik()}`, title: `Bakım · ${p.title}`, reason: neden?.code ?? '', scope: 'st', target: p.st ?? '', from: dn.from, to: dn.from + dn.min * 60e3,
+      id: `dn-${yeniKimlik()}`, title: `Bakım · ${p.title}`, reason: neden?.cat === 'p' ? neden.code : '', scope: 'st', target: p.st ?? '', from: dn.from, to: dn.from + dn.min * 60e3,
       rep: 'none', note: p.mc, by: kisi?.name ?? '', at: Date.now(),
     };
     await belgeYaz(depo, 'downs', d);
