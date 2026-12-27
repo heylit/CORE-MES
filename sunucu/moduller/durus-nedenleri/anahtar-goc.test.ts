@@ -50,11 +50,18 @@ describe('5356: duruş nedeninin değişmeyen anahtarı (gerçek PostgreSQL)', (
       await eski.vt.sorgu(`UPDATE durus_nedeni n SET ad = y.ad, kategori = y.kategori, aktif = y.aktif, cagri_ekibi = NULL, cagri_gecikme_dk = NULL
         FROM (VALUES ('D-08', 'Planlı bakım', 'planli', false), ('D-13', 'Bakım', 'planli', true), ('D-09', 'ORN Yemek arası', 'planli', true),
           ('D-02', 'ORN Eğitim', 'plansiz', true), ('D-04', 'ORN Takım', 'planli', true)) AS y (kod, ad, kategori, aktif) WHERE n.kod = y.kod`);
+      // Değişiklik defteri tetiği (5047) göçten önce kurulmuş olabilir: doldurma deftere düşmez, tetik göçten sonra çalışır.
+      await eski.sahip.sorgu('CREATE TABLE orn_defter (id int); CREATE FUNCTION orn_defter_yaz() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO orn_defter VALUES (NEW.id); RETURN NULL; END $$');
+      await eski.sahip.sorgu('CREATE TRIGGER orn_degisiklik AFTER UPDATE ON durus_nedeni FOR EACH ROW EXECUTE FUNCTION orn_defter_yaz()');
       await copyFile(join(GOC_KLASORU, goc), join(klasor, goc));
       assert.deepEqual(await gocleriUygula(eski.ayar, klasor, { sema: eski.sema }), [goc]);
       assert.deepEqual(await anahtarlar(eski.vt), {
         bakim: 'D-13 Bakım', mola: 'D-09 ORN Yemek arası', kalite: 'D-05 Sonraki Operasyon İçin Makine Bekleme(Kalite Onay)', malzeme: 'D-01 Malzeme Bekleme (Depodan)',
       });
+      const defter = async () => (await eski.sahip.sorgu('SELECT id FROM orn_defter')).length;
+      assert.equal(await defter(), 0);
+      await eski.sahip.sorgu("UPDATE durus_nedeni SET sira = sira WHERE kod = 'D-01'");
+      assert.equal(await defter(), 1);
     } finally {
       await rm(klasor, { recursive: true, force: true });
       await eski.kaldir();
