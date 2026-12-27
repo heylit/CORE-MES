@@ -228,7 +228,7 @@ describe('ortak dosyalar fihristi (gerçek PostgreSQL, gerçek giriş)', () => {
   });
 
   test('OD-42 ağacın ve düz listenin toplamı aynı süzgeçte eşittir', async () => {
-    for (const p of [{}, { ara: 'orn' }, { bicim: 'pdf' }, { ara: 'ışık', bicim: 'ofis' }]) {
+    for (const p of [{}, { ara: 'orn' }, { bicim: 'pdf' }, { ara: 'ışık', bicim: 'ofis' }] as Record<string, string>[]) {
       for (const o of [operator, kalite, yonetici]) assert.equal((await agac(o, p)).toplam, (await liste(o, p)).toplam, JSON.stringify(p));
     }
   });

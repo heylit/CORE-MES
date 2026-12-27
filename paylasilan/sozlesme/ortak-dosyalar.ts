@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { dosyaOzeti } from './dosya.ts';
-import { aramaSade } from '../kayit-aramasi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 import { BAGLANABILIR_KAYITLAR, BILGI_AD_SINIRI, BILGI_ALANI_TURLERI, BILGI_METIN_SINIRI, TUR_ALAN_SINIRI } from './ortak-dosyalar-sabitleri.ts';
+import {
+  FIHRIST_ARAMA_SINIRI, FIHRIST_BICIMLERI, FIHRIST_KELIME_ILETISI, FIHRIST_KELIME_SINIRI, FIHRIST_KLASOR_SINIRI, FIHRIST_SIRALARI, fihristKelimeleri,
+} from './ortak-dosyalar-sabitleri.ts';
 
 // Ortak Dosyalar (kart 2067, ADR 0030): klasör ağacı, klasör x rol düzeyi, sürümlü dosya, önce arşiv; arşivdeki dosya kalıcı silinir (3443 a).
 // Düzeyler sıralıdır; üstteki alttakini içerir. `yok` satır olarak tutulmaz: satırı olmayan rol klasörü görmez.
@@ -100,22 +102,6 @@ export const arsivCevabi = dosyaListesiCevabi.extend({ silmeDortGoz: z.boolean()
 
 // Fihrist (kart 5362, ADR 0030): kişinin görebildiği bütün klasörler ve dosyalar tek sayfada. Klasör adları `/klasorler` cevabındandır; burada
 // yalnız sayılar ve hafif dosya satırları gelir. Müşteri ve proje bu cevaplarda yoktur.
-export const FIHRIST_BICIMLERI = ['pdf', 'cizim', 'resim', 'ofis', 'diger'] as const;
-export type FihristBicimi = (typeof FIHRIST_BICIMLERI)[number];
-export const FIHRIST_SIRALARI = ['ad', 'boyut', 'tarih'] as const;
-export type FihristSirasi = (typeof FIHRIST_SIRALARI)[number];
-export const FIHRIST_ARAMA_SINIRI = 100;
-export const FIHRIST_KELIME_SINIRI = 8;
-export const FIHRIST_KELIME_ILETISI = `Aramaya en çok ${FIHRIST_KELIME_SINIRI} kelime yazılır.`;
-// Bir istekte açılan klasör, klasör başına dönen dosya ve istekte dönen toplam dosya. Kesilen klasör kalan sayısını taşır.
-export const FIHRIST_KLASOR_SINIRI = 300;
-export const FIHRIST_KLASOR_DOSYA_SINIRI = 200;
-export const FIHRIST_DOSYA_SINIRI = 2000;
-export const FIHRIST_SAYFA_BOYU = 50;
-
-// Aranan her kelime dosya adında ya da klasör yolunda geçmelidir; Türkçe harf ve büyük-küçük farkı sayılmaz.
-export const fihristKelimeleri = (ara: string): string[] => [...new Set(aramaSade(ara.normalize('NFC')).split(/\s+/).filter((k) => k !== ''))];
-
 const fihristSuzgeci = {
   ara: z.string().trim().max(FIHRIST_ARAMA_SINIRI).refine((a) => fihristKelimeleri(a).length <= FIHRIST_KELIME_SINIRI, FIHRIST_KELIME_ILETISI).optional(),
   bicim: z.enum(FIHRIST_BICIMLERI).optional(),
@@ -288,7 +274,11 @@ export const secimCevabi = z.object({
 // 4179 a: belge türü ve ayrıntı alanları. Alanlar bütün türlerde ortaktır (tabloda alan başına tek sütun); tür hangi alanları,
 // hangi sırayla ve zorunlu olarak sorduğunu söyler. Türleri ve alanları yalnız yönetici tanımlar (4179 madde 2 a).
 export { BAGLANABILIR_KAYITLAR, BILGI_AD_SINIRI, BILGI_ALANI_TURLERI, BILGI_METIN_SINIRI, TUR_ALAN_SINIRI } from './ortak-dosyalar-sabitleri.ts';
-export type { BaglanabilirKayit, BilgiAlaniTuru } from './ortak-dosyalar-sabitleri.ts';
+export {
+  FIHRIST_ARAMA_SINIRI, FIHRIST_BICIMLERI, FIHRIST_DOSYA_SINIRI, FIHRIST_KELIME_ILETISI, FIHRIST_KELIME_SINIRI, FIHRIST_KLASOR_DOSYA_SINIRI, FIHRIST_KLASOR_SINIRI,
+  FIHRIST_SAYFA_BOYU, FIHRIST_SIRALARI, fihristKelimeleri,
+} from './ortak-dosyalar-sabitleri.ts';
+export type { BaglanabilirKayit, BilgiAlaniTuru, FihristBicimi, FihristSirasi } from './ortak-dosyalar-sabitleri.ts';
 const bilgiAdi = z.string().trim().min(1).max(BILGI_AD_SINIRI);
 const bilgiMetni = z.string().trim().min(1).max(BILGI_METIN_SINIRI);
 
