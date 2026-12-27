@@ -41,6 +41,13 @@ describe('makine kartı', () => {
     const d = kutu(kur({ durum: { 1: { durum: 'durdu', beri: '2026-12-21T06:30:00.000Z' } } }), 'ORN-M1');
     expect([d.uyari, d.sure, d.grup]).toEqual([null, '30 dk', 'duran']);
   });
+  it('planına yetişmiş ya da öndeki makine geride sayılmaz', () => {
+    for (const planaGore of [0, 3]) {
+      const c = kur();
+      c.hedef!.kaynaklar = c.hedef!.kaynaklar.map((k) => (k.tur === 'makine' && k.id === 1 ? { ...k, planaGore } : k));
+      expect([kutu(c, 'ORN-M1').uyari, kutu(c, 'ORN-M1').grup], String(planaGore)).toEqual([null, 'suren']);
+    }
+  });
   it('kişinin girdiği mola ve duraklatma nedeni özeldir; plansız neden ve takvimdeki duruşun adı yazılır', () => {
     const takvim = { baslangic: '2026-12-21T06:30:00.000Z', bitis: '2026-12-21T08:00:00.000Z', baslik: 'ORN Bakım günü' };
     const ortuk = (d: Partial<Durum>) => { const k = kutu(kur({ durum: { 1: d } }), 'ORN-M1'); return [k.neden, k.ortukNeden]; };

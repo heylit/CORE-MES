@@ -9,6 +9,6 @@ export async function terminalHaberiYaz(db: Db, kullanici: Kullanici, cihaz: str
   await sorgular.terminalHaberiYaz(db, cihaz, haberAni(simdi));
 }
 
-export async function terminaliSusanIstasyonlar(db: Db, acikIsliIstasyonlar: ReadonlySet<number>, simdi: number): Promise<number[]> {
+export async function terminaliSusanIstasyonlar(db: Db, acikIsliIstasyonlar: ReadonlyMap<number, number>, simdi: number): Promise<number[]> {
   return sessizIstasyonlar(acikIsliIstasyonlar, await sorgular.terminalHaberleri(db, new Date(simdi - HABER_OMRU_MS)), simdi);
 }

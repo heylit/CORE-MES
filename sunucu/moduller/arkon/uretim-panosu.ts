@@ -14,7 +14,7 @@ import { calismaTakvimleri, panoPlanliDuruslari, takvimAnahtari } from '../vardi
 import { anomaliOlaylari } from './anomali-zaman.ts';
 import { eksikIsler } from './eksik-is/servis.ts';
 import { gunlukHedefleri } from './gunluk-hedef.ts';
-import { adimDurumu, gecikecekMi } from './is-takibi-kurallar.ts';
+import { adimDurumu, gecikecekMi, kalanAdet } from './is-takibi-kurallar.ts';
 import { isYerleri } from './is-takibi.ts';
 import { kmPlaniBagli } from './km-plan-ceviri.ts';
 import { okuyabilirMi, tarihEkle } from './kurallar.ts';
@@ -74,13 +74,14 @@ export async function uretimPanosu(db: Db, kullanici: Kullanici, simdi: number =
     const yer = isYeri.get(i.id)!;
     const k = kunye.get(i.id);
     const p = plan.get(i.id);
+    const hedef = i.adimAdedi ?? i.adet;
     return [{
       isEmriId: i.id, emirId: i.uretimEmriId, emirNo: i.emirNo, opNo: i.opNo, opAd: i.ad, parcaNo: k?.parcaNo ?? null, parcaAd: k?.parcaAd ?? null,
       istasyonId: i.istasyonId, istasyon: i.istasyonId === null ? null : istasyonById.get(i.istasyonId)!.kod,
       makineler: [...new Set(yer.makineler)].filter((id) => makineVar.has(id)), kisiler: yer.kisiler.flatMap(kisi),
       durum: adimDurumu(a.durum, a.calisma), bekleme: a.bekleme, baslatilabilir: a.baslatilabilir, acil: i.oncelik === 1,
       termin: i.teslim, baslar: p?.baslangic ?? null, biter: p?.bitis ?? null, gecikecek: gecikecekMi(p?.bitis ?? null, i.teslim),
-      adet: i.adimAdedi ?? i.adet, biten: a.biten, hatali: a.hatali,
+      adet: hedef, biten: a.biten, hatali: a.hatali, kalan: kalanAdet(hedef, a.tuketim),
     }];
   }).sort(isSirasi(kuyruk));
   const makineIsleri = new Map(makineIdleri.map((id) => [id, satirlar.filter((s) => s.makineler.includes(id))]));

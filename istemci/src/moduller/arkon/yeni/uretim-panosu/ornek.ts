@@ -10,7 +10,7 @@ const makine = (id: number, o: Partial<PanoMakinesi>): PanoMakinesi => ({ id, ko
 const is = (isEmriId: number, o: Partial<PanoIsi> = {}): PanoIsi => ({
   isEmriId, emirId: 1, emirNo: 'ORN-UE-1', opNo: 10, opAd: 'Freze', parcaNo: 'ORN-P-1', parcaAd: 'ORN Flanş', istasyonId: 1, istasyon: 'ORN-S1', makineler: [1], kisiler: [{ id: 7, ad: 'ORN Kişi A' }],
   durum: 'bekliyor', bekleme: null, baslatilabilir: true, acil: false, termin: '2026-12-24', baslar: '2026-12-21T05:00:00.000Z', biter: '2026-12-21T14:00:00.000Z', gecikecek: false,
-  adet: 100, biten: 0, hatali: 0, dikkat: null, ...o,
+  adet: 100, biten: 0, hatali: 0, kalan: 100 - (o.biten ?? 0) - (o.hatali ?? 0), dikkat: null, ...o,
 });
 const pay = (isEmriId: number, planlanan: number, yapilan: number, planaGore: number | null): KaynakHedefi['isler'][number] => ({
   isEmriId, emirNo: 'ORN-UE-1', parcaNo: null, parcaAd: null, opNo: 10, opAd: 'Freze', planBaslangic: null, planBitis: null, durum: 'calisiyor', baslama: null,

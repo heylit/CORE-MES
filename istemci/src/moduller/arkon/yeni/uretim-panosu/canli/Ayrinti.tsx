@@ -48,7 +48,7 @@ function IsBasi({ c, is, kutu, simdi, gunluk = false }: { c: CanliCevap; is: Pan
         </div>
       </div>
       <div className="tc-cn-olculer">
-        <Olcu ad="Biten" deger={<>{is.biten}<i> / {is.adet}</i></>} not={`${String(Math.max(0, is.adet - is.biten))} parça kaldı`} />
+        <Olcu ad="Biten" deger={<>{is.biten}<i> / {is.adet}</i></>} not={`${String(is.kalan)} parça kaldı`} />
         {h === null || h.planlanan === null ? null : <Olcu ad="Bugünkü hedef" deger={<>{h.yapilan}<i> / {h.planlanan}</i></>} not={planaGore(fark)} ton={fark !== null && fark < 0 ? 'hold' : undefined} />}
         <Olcu ad="Plan bitişi" deger={<PlanBitisi i={is} simdi={simdi} />} not={is.termin === null ? 'Termin yok' : `Termin ${tarihMetni(is.termin)}`} ton={is.gecikecek === true ? 'stop' : undefined} />
         <Olcu ad="Hatalı" deger={is.hatali} not={sonSayim === undefined ? null : sonSayim === null ? 'Sayım yok' : `Son sayım ${gecenSure(sonSayim, simdi) ?? ''} önce`} ton={is.hatali > 0 ? 'stop' : undefined} />

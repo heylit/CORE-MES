@@ -28,7 +28,7 @@ export function kalabalikCevap(): UretimPanosuCevabi {
     const istasyonId = Math.floor(n / 4) + 1;
     const yeni = (sira: number, o: Partial<PanoIsi>): PanoIsi => ({
       ...temelIs, isEmriId: id * 10 + sira, emirId: id, emirNo: `ORN-UE-26-${String(1000 + id)}`, opNo: (sira + 1) * 10, opAd: ISLER[(n + sira) % 4]!, parcaAd: PARCALAR[(n + sira) % 5]!, parcaNo: `ORN-P-${String(id)}`,
-      istasyonId, istasyon: `ORN-S${String(istasyonId)}`, makineler: [id], kisiler: [], adet: 40 + n * 60, gecikecek: false, dikkat: null, durum: 'bekliyor', biten: 0, ...o,
+      istasyonId, istasyon: `ORN-S${String(istasyonId)}`, makineler: [id], kisiler: [], adet: 40 + n * 60, gecikecek: false, dikkat: null, durum: 'bekliyor', biten: 0, kalan: 40 + n * 60 - (o.biten ?? 0), ...o,
     });
     const acik = isiVar(hal);
     const benim = [...(acik ? [yeni(0, { durum: hal === 'durakli' ? 'durakli' : hal === 'durdu' ? 'durdu' : 'calisiyor', biten: 7 + n * 13, gecikecek: n % 5 === 1 })] : []), ...(n % 3 === 2 ? [] : [yeni(1, {}), yeni(2, { baslatilabilir: false })])];
