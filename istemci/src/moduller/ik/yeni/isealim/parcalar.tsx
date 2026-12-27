@@ -305,7 +305,7 @@ export function KayitFormu<K extends Kayit>(z: KayitFormuOzellikleri<K>) {
       }
       return { ...h, ...(z.dogrula ? z.dogrula(kayitKur(d)) : {}) };
     },
-    kaydet: async (d) => { const k = kayitKur(d); await komut.kaydet(k); return k; },
+    kaydet: async (d) => { const k = kayitKur(d); await komut.kaydet(k, { uyariFormda: true }); return k; },
     basarili: (k) => {
       bildir('tamam', z.bildirim ?? (kayit ? 'Değişiklikler kaydedildi.' : 'Kaydedildi.'));
       z.kapat();

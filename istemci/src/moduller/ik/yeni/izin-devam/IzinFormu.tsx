@@ -72,7 +72,7 @@ function IzinFormuIcerigi({ o, kayit: acilan, onDolu, kapat, listeler: l }: Izin
         const kalan = bakiyeAsimi(yazilacak, kayit, bakiye(o.motor, p).kalan);
         if (kalan !== null) bildir('hata', `Uyarı: ${adSoyad(p)} için kalan yıllık izin ${sayiYaz(kalan)} gün.`);
       }
-      await komut.kaydet(yazilacak);
+      await komut.kaydet(yazilacak, { uyariFormda: true });
     },
     basarili: () => { bildir('tamam', kayit ? 'Değişiklikler kaydedildi.' : 'Kaydedildi.'); kapat(); },
   });

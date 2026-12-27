@@ -118,7 +118,8 @@ export function KisiFormu({ kisi: canli, kisiler, kapat }: { kisi: KisiOzeti | n
     },
     onError: (hata) => {
       eskiyseYenile(istemci, hata);
-      bildir('hata', hataIletisi(hata, 'Kişi kaydedilemedi.'));
+      // Çakışma iletisi formdaki şerittedir; ayrıca bildirim çıksa telefonda şeritteki "Kaydı yenile"yi örter.
+      if (!eskiSurumHatasiMi(hata)) bildir('hata', hataIletisi(hata, 'Kişi kaydedilemedi.'));
     },
   });
 

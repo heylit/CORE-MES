@@ -273,7 +273,10 @@ export function useFormKaydi<K extends Kayit>(kayit: K | null, depo: IkDeposu, a
   return useAcilisKaydi<K | null>(kayit && ((depo.al(kayit.id) as K | null) ?? kayit), { acik, surumu: okunanSurum });
 }
 
-export function useIkKomutu(): IkKomutlari & { calisiyor: boolean } {
+// `uyariFormda`: çakışmayı çağıran form kendi içinde, "Kaydı yenile"nin yanında gösterir; ayrıca bildirim çıksa telefonda o düğmeyi örter.
+export interface YazmaSecenegi { uyariFormda?: boolean }
+
+export function useIkKomutu(): Omit<IkKomutlari, 'kaydet'> & { kaydet: (kayit: Kayit, secenek?: YazmaSecenegi) => Promise<IkKayit | null>; calisiyor: boolean } {
   const sorgu = useQueryClient();
   const yetki = useYetki();
   const { bildir } = useBildirim();
@@ -288,23 +291,22 @@ export function useIkKomutu(): IkKomutlari & { calisiyor: boolean } {
 
   // Eski sürümle yazılamadıysa kayıt başkasınca değişmiştir: depo yeniden okunur, kullanıcı iletiyi görür; hata çağırana döner.
   const mutasyon = useMutation({
-    mutationFn: (is: () => Promise<unknown>) => is(),
-    onError: (hata) => {
+    mutationFn: (y: { is: () => Promise<unknown> } & YazmaSecenegi) => y.is(),
+    onError: (hata, { uyariFormda }) => {
       if (hata instanceof ApiHatasi && eskiSurumMu(hata.govde)) {
         void sorgu.invalidateQueries({ queryKey: ikAnahtarlari.veri });
-        bildir('hata', ESKI_SURUM_ILETISI);
+        if (!uyariFormda) bildir('hata', ESKI_SURUM_ILETISI);
       }
     },
   });
-  const sar = useCallback(<A extends unknown[], R>(f: (...a: A) => Promise<R>) => (...a: A): Promise<R> => mutasyon.mutateAsync(() => f(...a)) as Promise<R>, [mutasyon]);
+  const sar = useCallback(<A extends unknown[], R>(f: (...a: A) => Promise<R>) => (...a: A): Promise<R> => mutasyon.mutateAsync({ is: () => f(...a) }) as Promise<R>, [mutasyon]);
   // Yönetici bağı değişince bekleyen izinlerin onaycısı da değişir: onayı sunucu her okumada kayıttan bulur (4879-2).
-  const kaydetSar = sar(komutlar.kaydet);
-  const kaydet = useCallback(async (kayit: Kayit) => {
-    const c = await kaydetSar(kayit);
+  const kaydet = useCallback(async (kayit: Kayit, secenek: YazmaSecenegi = {}) => {
+    const c = await mutasyon.mutateAsync({ is: () => komutlar.kaydet(kayit), ...secenek }) as IkKayit | null;
     const bekleyen = [...(sorgu.getQueryData<IkDeposu>(ikAnahtarlari.veri)?.izinOnaylari.values() ?? [])].some((o) => o.sirada !== null);
     if (bekleyen && (kayit.kind === 'emp' || kayit.kind === 'dept')) void sorgu.invalidateQueries({ queryKey: ikAnahtarlari.veri });
     return c;
-  }, [kaydetSar, sorgu]);
+  }, [mutasyon, komutlar, sorgu]);
   // Puantaj depoya girmez: yazınca açık ayların sorguları yeniden okunur.
   const puantajYazSar = sar(komutlar.puantajYaz);
   const puantajYaz = useCallback(async (gunler: readonly IkPuantajGunuGirdisi[]) => {

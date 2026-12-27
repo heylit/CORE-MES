@@ -28,7 +28,7 @@ export function PozisyonFormu({ acik, kayit: acilan, depo, motor, kapat }: {
     dogrula: (d): AlanHatalari => (String(d.ad ?? '').trim() ? {} : { ad: 'Bu alan zorunlu.' }),
     kaydet: async (d) => {
       const yeni = { ...(kayit ?? { id: yeniKimlik('title'), kind: 'title' as const }), ...d } as PozisyonTanimi;
-      await komut.kaydet(yeni);
+      await komut.kaydet(yeni, { uyariFormda: true });
       return yeni;
     },
     basarili: () => { kapat(); bildir('tamam', kayit ? 'Değişiklikler kaydedildi.' : 'Kaydedildi.'); },

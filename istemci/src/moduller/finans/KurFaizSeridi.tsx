@@ -243,8 +243,10 @@ function KurFormu({ o, kapat }: { o: OranOzeti; kapat: () => void }) {
     onSuccess: async () => { bildir('tamam', 'Kurlar kaydedildi.'); kapat(); await istemci.invalidateQueries(); },
     onError: async (h) => {
       if (!yenidenDenenebilirMi(h)) kimlikler.current = {};
-      bildir('hata', hataIletisi(h, 'Kur kaydedilemedi.'));
-      cakismaYaz(h instanceof ApiHatasi && h.durum === 409 ? h.message : null);
+      // Çakışma formda, "Kaydı yenile"nin yanında durur; ayrıca bildirim çıksa telefonda o düğmeyi örter.
+      const cakisan = h instanceof ApiHatasi && h.durum === 409;
+      cakismaYaz(cakisan ? h.message : null);
+      if (!cakisan) bildir('hata', hataIletisi(h, 'Kur kaydedilemedi.'));
       await istemci.invalidateQueries({ queryKey: OZET_ANAHTARI });
     },
   });

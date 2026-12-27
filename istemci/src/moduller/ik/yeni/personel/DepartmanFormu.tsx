@@ -28,7 +28,7 @@ export function DepartmanFormu({ acik, kayit: acilan, depo, motor, butceKapaliYi
     dogrula: (d): AlanHatalari => (String(d.ad ?? '').trim() ? {} : { ad: 'Bu alan zorunlu.' }),
     kaydet: async (d) => {
       const yeni = { ...(kayit ?? { id: yeniKimlik('dept'), kind: 'dept' as const }), ...d } as Departman;
-      await komut.kaydet(yeni);
+      await komut.kaydet(yeni, { uyariFormda: true });
       return yeni;
     },
     basarili: () => { kapat(); bildir('tamam', kayit ? 'Değişiklikler kaydedildi.' : 'Kaydedildi.'); },

@@ -4,6 +4,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { IkKayit, IkVeriCevabi } from '#paylasilan/sozlesme/ik.ts';
 import { CAKISMA_YOLLARI, baskasiYazarkenKaydet, cakismaSunucusu } from '../../../ortak/veri/cakisma-test-ortak.ts';
 import { CALISAN, IK_YONETICI, ikAc, ornekVeri } from './test-ortak.tsx';
+import { ESKI_SURUM_ILETISI } from './veri.ts';
 
 // İK formu açıkken kaydı başkası değiştirir: onun yazdığı uyarısız silinmez. Kayıtlar tek depodan okunur ve gövdenin tamamı yazılır;
 // bu yüzden eski kopyanın yeni sürümle gitmesi başka alanları da eski haline döndürürdü.
@@ -103,7 +104,10 @@ describe('İK formu açıkken kaydı başkası değiştirir', () => {
   it.each(FORMLAR.filter((f) => !['ilan yayını', 'ilan metni'].includes(f.ad)))('$ad: "Kaydı yenile" onun yazdığını forma alır; sonra kaydedilen kayıtta ikisi de durur', async (f) => {
     const d = await formuAc(f);
     await baskasiYazarkenKaydet('arkada yenilendi', d, f.kaydet);
-    fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
+    const yenile = await screen.findByRole('button', { name: 'Kaydı yenile' });
+    // Uyarı yalnız formdadır; ayrı bildirim telefonda düğmeyi örterdi.
+    expect(screen.queryByText(ESKI_SURUM_ILETISI)).toBeNull();
+    fireEvent.click(yenile);
     expect(screen.queryByRole('button', { name: 'Kaydı yenile' })).toBeNull();
     f.kaydet();
     await waitFor(() => { expect(d.istekler.at(-1)?.durum).toBe(200); });

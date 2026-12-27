@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { OranOzeti } from '#paylasilan/sozlesme/finans.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { ESKI_SURUM_ILETISI } from '#paylasilan/hata.ts';
 import { CAKISMA_YOLLARI, baskasiYazarkenKaydet, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { KurFaizSeridi, oranEskiMi } from './KurFaizSeridi.tsx';
 import { ustSeritler } from './ust-serit.tsx';
@@ -247,6 +248,7 @@ describe('Kur formu açıkken kuru başkası düzeltir', () => {
   it('"Kaydı yenile" onun kurunu forma getirir; üstüne yazılan kur kaydedilir', async () => {
     const d = await ac2();
     await baskasiYazarkenKaydet('arkada yenilendi', d, kaydet);
+    expect(screen.getAllByText(ESKI_SURUM_ILETISI)).toHaveLength(1);
     fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
     expect(screen.getByLabelText<HTMLInputElement>('USD satış').value).toBe('42,1');
     fireEvent.change(screen.getByLabelText('USD satış'), { target: { value: '42,3' } });

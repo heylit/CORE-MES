@@ -7,6 +7,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { KisiOzeti, KisiZimmetleriCevabi, PersonelCevabi, RollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { ESKI_SURUM_ILETISI } from '#paylasilan/hata.ts';
 import { CAKISMA_YOLLARI, baskasiYazarkenKaydet, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { Personel } from './Personel.tsx';
@@ -483,6 +484,7 @@ describe('Kişi formu açıkken kişiyi başkası değiştirir', () => {
   it('"Kaydı yenile" onun yazdığını forma getirir; üstüne yapılan değişiklik kaydedilir', async () => {
     const d = await formuAc();
     await baskasiYazarkenKaydet('arkada yenilendi', d, kaydet);
+    expect(screen.getAllByText(ESKI_SURUM_ILETISI)).toHaveLength(1);
     fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
     expect(screen.getByLabelText<HTMLInputElement>(etiketli('Sicil no')).value).toBe('A-9');
     expect(screen.queryByRole('button', { name: 'Kaydı yenile' })).toBeNull();
