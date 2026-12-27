@@ -1,16 +1,16 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { EK_HESAPLAR, HESAPLAR } from './hesaplar.ts';
-import { ADRES, YALITIM, sablonuHazirla } from './yalitim.ts';
+import { YALITIM, sablonuHazirla } from './yalitim.ts';
 import { HESAP_DOSYASI, oturumDosyasi } from './yollar.ts';
 
 // Her hesap bir kez girer, çerezi dosyaya yazılır; testler bu oturumu kullanır. Giriş sayısı sınırlı tutulur:
 // sunucu aynı adresten art arda girişi yavaşlatır (429) ve on yanlış denemede hesabı kilitler.
-test('örnek hesaplar girer', async ({ playwright }) => {
+test('örnek hesaplar girer', async ({ playwright, baseURL }) => {
   const { parola } = JSON.parse(readFileSync(HESAP_DOSYASI, 'utf8')) as { parola: string };
   const gir = async (): Promise<void> => {
     for (const hesap of [...HESAPLAR, ...EK_HESAPLAR]) {
-      const istek = await playwright.request.newContext({ baseURL: ADRES });
+      const istek = await playwright.request.newContext({ baseURL });
       const cevap = await istek.post('/api/oturum/giris', { data: { kullaniciAdi: hesap, parola } });
       expect(cevap.status(), `${hesap} girişi`).toBe(200);
       const govde = (await cevap.json()) as { kullanici: { id: number } | null };

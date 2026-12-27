@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { APIRequestContext } from '@playwright/test';
+import pg from 'pg';
 import { ADRES, expect, test } from './ortak.ts';
 import { EK_HESAPLAR, HESAPLAR } from './hesaplar.ts';
 import { YALITIM, isciYeri, silinebilirMi, tesisAc } from './yalitim.ts';
@@ -56,6 +57,45 @@ test.describe('5278 her test temiz veriyle başlar', () => {
     const id = await kayitAc(page.request);
     await expect(tesisAc()).rejects.toThrow(/kapısı dolu/);
     expect(await kayitlar(page.request)).toEqual([id]);
+  });
+});
+
+test.describe('5278 kopya ne zaman yenilenir', () => {
+  test.describe.configure({ mode: 'default' });
+  test.skip(!YALITIM, 'yalnız TMIV2_EKRAN_YALITIM=1 iken');
+  const veritabani = () => isciYeri(Number(process.env['TEST_PARALLEL_INDEX'])).veritabani;
+  const baglan = async (): Promise<pg.Client> => {
+    const c = new pg.Client({
+      host: process.env['TMIV2_PG_HOST'], port: Number(process.env['TMIV2_PG_PORT']), database: veritabani(),
+      user: process.env['TMIV2_PG_GOC_USER'], password: process.env['TMIV2_PG_GOC_PASSWORD'],
+    });
+    c.on('error', () => undefined);
+    await c.connect();
+    return c;
+  };
+  // Her kopya yeni bir veritabanıdır, numarası değişir.
+  const kopyaNo = async (c: pg.Client): Promise<string> => (await c.query<{ no: string }>('SELECT oid::text AS no FROM pg_database WHERE datname = current_database()')).rows[0]!.no;
+  let onceki = '';
+
+  test('okuyan test', async ({ page }) => {
+    await kayitlar(page.request);
+    const c = await baglan();
+    onceki = await kopyaNo(c);
+    await c.end();
+  });
+
+  test('okuyan testten sonra kopya yenilenmez', async () => {
+    const c = await baglan();
+    expect(await kopyaNo(c)).toBe(onceki);
+    // Bağlantı bilerek açık bırakılır: test bitti, isteği sürüyor; henüz satır yazmadı.
+    await c.query('BEGIN');
+    await c.query('SELECT 1');
+  });
+
+  test('açık kalan işlemden sonra kopya yenilenir', async () => {
+    const c = await baglan();
+    expect(await kopyaNo(c)).not.toBe(onceki);
+    await c.end();
   });
 });
 
