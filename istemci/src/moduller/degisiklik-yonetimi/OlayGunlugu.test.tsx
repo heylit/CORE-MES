@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { OlayListeCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
@@ -31,7 +32,7 @@ function sunucuKur(yanit: (yol: string) => Response) {
 
 function cizdir() {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={istemci}><BildirimSaglayici><OlayGunlugu /></BildirimSaglayici></QueryClientProvider>);
+  return render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><OlayGunlugu /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });

@@ -9,6 +9,7 @@ import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useOnizlemeAdresi } from './Onizleme.tsx';
 
@@ -184,7 +185,7 @@ function KayitDosyalari({ liste, anahtar }: { liste: HazirListe; anahtar: string
 
 export function HazirListeGorunumu({ liste, anahtar }: { liste: HazirListe; anahtar: string | null }) {
   const git = useNavigate();
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi('liste-ara');
   const t = HAZIR_LISTE_TANIMLARI[liste];
   const q = useQuery({
     queryKey: anahtarlar.hazirKayitlar(liste, ara.trim()),

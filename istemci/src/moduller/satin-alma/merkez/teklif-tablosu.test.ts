@@ -69,6 +69,12 @@ describe('teklif tablosunda giriş (4442, 4451, 5130)', () => {
     expect(sartGirisleri('toplam-tl', 'TRY')).toEqual([]);
     expect(sartGirisleri('toplam-tl', 'EUR').map((x) => x.alan)).toEqual(['fxRate']);
   });
+  it('5259: masraf iki kutudur; tutar kutularının yanında teklifin para birimi yazar', () => {
+    const l = (pb: string) => sartGirisleri('nakliye', pb).map((x) => [x.alan, x.ad, x.kisa]);
+    expect(l('EUR')).toEqual([['deliveryIncluded', 'Nakliye fiyata dahil', ''], ['shipping', 'Nakliye bedeli', 'nakliye, EUR'],
+      ['otherCost', 'Tedarikçiye ödenen masraf', 'tedarikçiye masraf, EUR'], ['thirdPartyCost', 'Başkasına ödenen masraf', 'başkasına masraf, EUR']]);
+    expect(l('TRY').at(-1)!.at(-1)).toBe('başkasına masraf, TRY');
+  });
   it('gizli alandaki hata görünür sayılmaz (kutusu açılsın diye)', () => {
     expect(['fiyat', 'basamak', 'tarih', 'currency', 'leadDays', 'payDays', 'advancePct', 'deliveryTerm'].every(girisAlaniGorunur)).toBe(true);
     expect(['fxRate', 'discountPct', 'shipping', 'validUntil'].some(girisAlaniGorunur)).toBe(false);

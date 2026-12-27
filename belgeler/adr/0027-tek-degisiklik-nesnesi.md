@@ -1,6 +1,6 @@
 # ADR 0027 — Ürün tanımı tek değişiklik nesnesiyle yürürlüğe girer; revizyon sahibi modülde kalır
 
-Durum: öneri (kart 1640, tasarım 1606; kullanıcı kararı 01.11.2026: 1640 teyit). Dayandığı kararlar: 1607 a, 1608 a, 1609 a teyit
+Durum: kabul (kart 1640, tasarım 1606; kullanıcı kararı 01.11.2026: 1640 teyit). Dayandığı kararlar: 1607 a, 1608 a, 1609 a teyit
 (983 b'yi değiştirir), 1610 a, 1611 a, 1622 a. İlgili: ADR 0006, ADR 0022, ADR 0026, ADR 0028.
 
 ## Bağlam

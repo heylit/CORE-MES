@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Girdi, Secim } from '../../../../ortak/arayuz/Alan.tsx';
 import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { IzTablosu } from '../GecmisPenceresi.tsx';
 import { KOL_AD } from '../sabitler.ts';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
@@ -20,7 +21,7 @@ export function izCsvSatirlari(iz: readonly IzKaydi[]): string[][] {
 }
 
 export function DegisiklikIzi({ veri }: EkranOzellikleri) {
-  const [aranan, arananYaz] = useState('');
+  const [aranan, arananYaz] = useAdresAramasi();
   const [kim, kimYaz] = useState('');
   const [kol, kolYaz] = useState('');
   const kisiler = useMemo(() => [...new Set(veri.iz.map((x) => x.kim ?? ''))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'tr')), [veri.iz]);

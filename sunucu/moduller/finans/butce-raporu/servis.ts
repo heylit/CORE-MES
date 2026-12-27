@@ -11,7 +11,7 @@ import { butceninTamaminiGorurMu } from '../kurallar.ts';
 import { enErkenAy } from '../yil-butcesi/kurallar.ts';
 import { birimler, yilButcesi } from '../yil-butcesi/servis.ts';
 import { hucreler, onayliYillar } from '../yil-butcesi/sorgular.ts';
-import { alimDagilimi } from './alim-dagilimi.ts';
+import { alimDagilimi, type AlimDagilimi } from './alim-dagilimi.ts';
 import { baglananYili, gerceklesmeRaporu, gideriBol, nedenBekleyenler, raporKapsami, satirinNotu, type BaglananPayi, type GiderPayi, type Kapsam, type Rapor, type RaporSatiri, type SapmaNotuKaydi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -47,24 +47,26 @@ async function kapsamAl(db: Db, k: Kullanici, istenen: Kapsam['birim'] | undefin
 // Nedeni bütçeyi giren her birime, müdür yalnız kendi birimine yazar; onaylayan okur.
 const notYazarMi = (goren: ButceRaporuKapsami, k: Kullanici): boolean => !goren.tam || k.islemler.includes('finans.butce-yaz');
 
+// Yılın kâr zarara giren gider belgeleri birim ve kaleme bölünmüş; bütçe raporu ve satın alma onayının bütçe denetimi aynı hesabı okur.
+export function belgeGiderleri(belgeler: readonly sorgular.YilBelgesi[], dagilim: Pick<AlimDagilimi, 'paylar'>): { belge: sorgular.YilBelgesi; siparisten: boolean; paylar: GiderPayi[] }[] {
+  return belgeler.flatMap((b) => {
+    if (b.yon !== 'gider' || butceDisi(b.kategori)) return [];
+    const d = dagilim.paylar.get(b.asilId) ?? null;
+    return [{ belge: b, siparisten: d?.kaynak === 'siparis' || d?.kaynak === 'kismi', paylar: gideriBol({ ...b, kalem: b.kalem ?? kategoriKalemi(b.kategori), dagilim: d }) }];
+  });
+}
+
 interface Donem { yil: number; ay: number; bugun: string }
 // Yılın bütün kaydı bir kez okunur; hangi kapsamın raporu olduğunu `rapor` seçer.
 async function yilinVerisi(db: Db, g: Donem, butceId: number) {
   const dagilim = await alimDagilimi(db, g.bugun);
   const belgeler = await sorgular.yilBelgeleri(db, g.yil);
-  const giderler: GiderPayi[] = [], gelirler: { ay: number; kurus: number }[] = [];
-  const dagitilanlar: { belge: sorgular.YilBelgesi; paylar: GiderPayi[] }[] = [];
+  const gider = belgeGiderleri(belgeler, dagilim), giderler = gider.flatMap((x) => x.paylar), dagitilanlar = gider.filter((x) => x.siparisten);
+  const gelirler: { ay: number; kurus: number }[] = [];
   for (const b of belgeler) {
-    const kalem = b.kalem ?? kategoriKalemi(b.kategori);
-    if (b.yon === 'gider' && !butceDisi(b.kategori)) {
-      const d = dagilim.paylar.get(b.asilId) ?? null;
-      const paylar = gideriBol({ ...b, kalem, dagilim: d });
-      giderler.push(...paylar);
-      if (d?.kaynak === 'siparis' || d?.kaynak === 'kismi') dagitilanlar.push({ belge: b, paylar });
-    } else if (b.yon === 'gelir' && catInfo('gelir', KAT[b.kategori as KategoriKodu]).satis) {
-      const [p] = gideriBol({ ...b, kalem: null, dagilim: null });
-      if (p) gelirler.push({ ay: p.ay, kurus: p.kurus });
-    }
+    if (b.yon !== 'gelir' || !catInfo('gelir', KAT[b.kategori as KategoriKodu]).satis) continue;
+    const [p] = gideriBol({ ...b, kalem: null, dagilim: null });
+    if (p) gelirler.push({ ay: p.ay, kurus: p.kurus });
   }
   const yilinBaglananlari = dagilim.baglananlar.filter((x) => baglananYili(x, g.bugun) === g.yil);
   const baglananlar: BaglananPayi[] = yilinBaglananlari.flatMap((x) => (x.durum === 'acik' && x.tl !== null ? [{ birimNo: x.birimNo, kalem: x.kalem, kurus: x.tl }] : []));
@@ -100,6 +102,8 @@ export async function butceRaporu(db: Db, k: Kullanici, g: Donem & { birim: Kaps
   const belgeKaydi = (b: sorgular.YilBelgesi): NottakiKayit => ({ firmaId: b.firmaId, no: b.belgeNo, tarih: b.tarih, kurus: gideriBol({ ...b, dagilim: null })[0]?.kurus ?? 0 });
   const siparisKaydi = (x: (typeof icindeki)[number]): NottakiKayit => ({ firmaId: x.firmaId, no: x.siparisNo, tarih: x.termin, kurus: x.tl });
   const kursuz = icindeki.filter((x) => x.tl === null);
+  // Bir sipariş satırının iki kaydı olabilir (tedarikçiye ve başkasına ödenen); notta satır sayılır.
+  const satirSayisi = (l: typeof icindeki): number => new Set(l.map((x) => x.satirId)).size;
 
   const r = v.rapor(kapsam), notlar = await notlariOku(db, g);
   const adlar = await kisiAdlari(db, notlar.map((n) => n.kisiId));
@@ -115,8 +119,8 @@ export async function butceRaporu(db: Db, k: Kullanici, g: Donem & { birim: Kaps
       siparisiBagsiz: { adet: bagsiz.length, tutar: tl(bagsiz.reduce((t, b) => t + gideriBol({ ...b, dagilim: null })[0]!.kurus, 0)) },
       faturasiBaglanmamis: { adet: eski.length, tutar: tl(eski.reduce((t, x) => t + (x.tl ?? 0), 0)) },
       faturasiEksik: { adet: eksik.length, tutar: tl(eksik.reduce((t, x) => t + (x.tl ?? 0), 0)) },
-      sonrakiYil: { adet: sonraki.length, tutar: tl(sonraki.reduce((t, x) => t + (x.tl ?? 0), 0)) },
-      hesaplanamayan: kursuz.length, yaklasik: icindeki.filter((x) => x.tl !== null && x.yaklasik).length,
+      sonrakiYil: { adet: satirSayisi(sonraki), tutar: tl(sonraki.reduce((t, x) => t + (x.tl ?? 0), 0)) },
+      hesaplanamayan: satirSayisi(kursuz), yaklasik: icindeki.filter((x) => x.tl !== null && x.yaklasik).length,
       eslenmemisBirim: kapsamda(null) ? v.dagilim.eslenmemisBirim : 0,
     },
     notKayitlari: goren.tam ? await notKayitlari(db, [

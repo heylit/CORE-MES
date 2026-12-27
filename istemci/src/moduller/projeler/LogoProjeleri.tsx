@@ -5,6 +5,7 @@ import type { LogoProjeAynaCevabi, LogoProjeAynaKumesi, LogoProjeAynaSatiri } fr
 import { Dugme, DurumKutusu, Pencere, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { saatMetni } from '../../ortak/veri/zaman-metni.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { tarihMetni } from './gosterim.ts';
 import { ProjeAlmaPaneli } from './LogodanAl.tsx';
 import './projeler.css';
@@ -92,7 +93,7 @@ function CoreKarsiligi({ r }: { r: LogoProjeAynaSatiri }) {
 }
 
 export function LogoProjeleri({ yazabilir }: { yazabilir: boolean }) {
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi('logo-ara');
   const [kume, kumeYaz] = useState<LogoProjeAynaKumesi | ''>('');
   const [sayfa, sayfaYaz] = useState(1);
   const [acilan, acilanYaz] = useState<LogoProjeAynaSatiri | null>(null);

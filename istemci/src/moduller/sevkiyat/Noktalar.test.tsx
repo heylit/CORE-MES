@@ -8,7 +8,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { AramaCevabi, FirmaAramaCevabi, FirmaSecenegi, HaritaCevabi, KonumOnerisiCevabi, NoktaGovdesi, NoktalarCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Noktalar } from './Noktalar.tsx';
-import { NOKTALAR } from './test-verisi.ts';
+import { BOS_HARITA, NOKTALAR } from './test-verisi.ts';
 
 const TANIMCI: Kullanici = { id: 5, ad: 'Deneme Tanımcı', islemler: ['sayfa.sevkiyat', 'sevkiyat.oku', 'sevkiyat.tanim-yaz'] };
 const OKUYUCU: Kullanici = { id: 4, ad: 'Deneme Okuyucu', islemler: ['sayfa.sevkiyat', 'sevkiyat.oku'] };
@@ -21,14 +21,14 @@ const KONUMSUZ: FirmaSecenegi = { id: 21, ad: 'Örnek Konumsuz Firma', kod: 'K-1
 let okunan: string[] = [];
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(kullanici: Kullanici, yazma: () => Response = () => json(200, { nokta: NOKTALAR.noktalar[1] }), noktalar: NoktalarCevabi = NOKTALAR) {
+function sunucuKur(kullanici: Kullanici, yazma: () => Response = () => json(200, { nokta: NOKTALAR.noktalar[1] }), noktalar: NoktalarCevabi = NOKTALAR, harita: HaritaCevabi['harita'] = null) {
   const yazilan: { yol: string; govde: unknown }[] = [];
   okunan = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const yol = adres.replace('/api', ''); okunan.push(yol);
     if (ayar?.method === 'POST') { yazilan.push({ yol, govde: ayar.body ? JSON.parse(String(ayar.body)) : undefined }); return yazma(); }
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
-    if (yol === '/sevkiyat/harita') return json(200, { harita: null } satisfies HaritaCevabi);
+    if (yol === '/sevkiyat/harita') return json(200, { harita } satisfies HaritaCevabi);
     if (yol === '/sevkiyat/noktalar') return json(200, noktalar);
     if (yol.startsWith('/sevkiyat/firmalar')) return json(200, FIRMALAR);
     if (yol.startsWith('/sevkiyat/noktalar/konum-onerisi')) return json(200, { aramaMetni: 'gazi deneme', sonuclar: [ONERI], dizinVar: true } satisfies KonumOnerisiCevabi);
@@ -57,6 +57,101 @@ describe('Noktalar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazilan).toHaveLength(1));
     expect(yazilan[0]).toEqual({ yol: '/sevkiyat/noktalar/ekle', govde: { ad: 'Örnek Kargo D', tur: 'kargo', enlem: 39.95, boylam: 32.81, adres: null, durakSuresiDakika: 20, firmaId: null, adresId: null } satisfies NoktaGovdesi });
+  });
+
+  it('K23, K24: sokak haritasının dışındaki yerde fabrikadan km ve süre sorulur, biri yazılınca öteki zorunlu olur; içerideki yerde yalnız istenince açılır', async () => {
+    const yazilan = sunucuKur(TANIMCI, undefined, undefined, BOS_HARITA);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni nokta' }));
+    doldur('Ad', 'Deneme Uzak Yer');
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'kargo' } });
+    doldur('Enlem', '39.95');
+    doldur('Boylam', '32.81');
+    await screen.findByLabelText('Harita: sürükleyerek kaydırın, tekerlek ya da iki parmakla yakınlaştırın; ok tuşları ve + / − da çalışır');
+    expect(screen.queryByLabelText(/^Fabrikadan km/)).toBeNull();
+    doldur('Enlem', '41');
+    const km = await screen.findByLabelText<HTMLInputElement>(/^Fabrikadan km/), dk = screen.getByLabelText<HTMLInputElement>(/^Gidiş süresi/);
+    expect([km.required, dk.required]).toEqual([false, false]);
+    doldur('Fabrikadan km', '450.5');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Gidiş süresi/).required).toBe(true);
+    doldur('Gidiş süresi', '300');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazilan).toHaveLength(1));
+    expect(yazilan[0]!.govde).toMatchObject({ enlem: 41, elleKilometre: 450.5, elleDakika: 300 });
+  });
+
+  it('K23: içerideki yerde km ve süre düğmeyle açılır, "Konum ara" sonucu seçilince boşalır', async () => {
+    const yazilan = sunucuKur(TANIMCI, undefined, undefined, BOS_HARITA);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni nokta' }));
+    expect(screen.queryByRole('button', { name: 'Fabrikadan km ve süreyi elle yaz' })).toBeNull();
+    doldur('Ad', 'Deneme Yer');
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'kargo' } });
+    doldur('Enlem', '39.95'); doldur('Boylam', '32.81');
+    fireEvent.click(screen.getByRole('button', { name: 'Fabrikadan km ve süreyi elle yaz' }));
+    const yaz = () => { doldur('Fabrikadan km', '77'); doldur('Gidiş süresi', '60'); };
+    const alanlar = () => [/^Fabrikadan km/, /^Gidiş süresi/].map((x) => screen.getByLabelText<HTMLInputElement>(x).value);
+    yaz();
+    fireEvent.change(screen.getByLabelText('Konum ara'), { target: { value: 'gazi' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Gazi/ }));
+    expect(alanlar()).toEqual(['', '']);
+    yaz();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazilan).toHaveLength(1));
+    expect(yazilan[0]!.govde).toMatchObject({ enlem: 39.93, elleKilometre: 77, elleDakika: 60 });
+  });
+
+  it('K23: düğmeyle açılan km ve süre alanı form yeniden açılınca kapalı gelir', async () => {
+    sunucuKur(TANIMCI, undefined, undefined, BOS_HARITA);
+    ac();
+    const icerideki = () => { doldur('Enlem', '39.95'); doldur('Boylam', '32.81'); };
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni nokta' }));
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'kargo' } });
+    icerideki();
+    fireEvent.click(await screen.findByRole('button', { name: 'Fabrikadan km ve süreyi elle yaz' }));
+    expect(screen.getByLabelText(/^Fabrikadan km/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni nokta' }));
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'kargo' } });
+    icerideki();
+    expect(await screen.findByRole('button', { name: 'Fabrikadan km ve süreyi elle yaz' })).toBeTruthy();
+    expect(screen.queryByLabelText(/^Fabrikadan km/)).toBeNull();
+  });
+
+  it('K23: elle yolu olan nokta düzenlenirken alanlar dolu gelir, boşaltılınca null gider', async () => {
+    const yazilan = sunucuKur(TANIMCI, undefined, { ...NOKTALAR, noktalar: NOKTALAR.noktalar.map((n) => (n.tur === 'fabrika' ? n : { ...n, tur: 'diger' as const, firmaId: null, elleKilometre: 90.5, elleDakika: 70 })) });
+    ac();
+    fireEvent.click((await screen.findAllByRole('button', { name: /noktasını düzenle$/ })).at(-1)!);
+    const km = await screen.findByLabelText<HTMLInputElement>(/^Fabrikadan km/);
+    expect([km.value, screen.getByLabelText<HTMLInputElement>(/^Gidiş süresi/).value]).toEqual(['90.5', '70']);
+    doldur('Fabrikadan km', '');
+    doldur('Gidiş süresi', '');
+    fireEvent.submit(screen.getByRole('form', { name: 'Noktayı düzenle' }));
+    await waitFor(() => expect(yazilan).toHaveLength(1));
+    expect(yazilan[0]!.govde).toMatchObject({ elleKilometre: null, elleDakika: null });
+  });
+
+  it('K23: formda yer değişince km ve süre boşalır, ad ve adres metni değişince kalır', async () => {
+    const yazilan = sunucuKur(TANIMCI, undefined, { ...NOKTALAR, noktalar: NOKTALAR.noktalar.map((n) => (n.tur === 'fabrika' ? n : { ...n, tur: 'diger' as const, firmaId: null, enlem: 41, elleKilometre: 90.5, elleDakika: 70 })) }, BOS_HARITA);
+    ac();
+    fireEvent.click((await screen.findAllByRole('button', { name: /noktasını düzenle$/ })).at(-1)!);
+    const alanlar = () => [/^Fabrikadan km/, /^Gidiş süresi/].map((x) => screen.getByLabelText<HTMLInputElement>(x).value);
+    await screen.findByLabelText(/^Fabrikadan km/);
+    doldur('Ad', 'Deneme Yeni Ad');
+    doldur('Açık adres', 'Deneme Cad. 5');
+    doldur('Enlem', '41.000000');
+    expect(alanlar()).toEqual(['90.5', '70']);
+    doldur('Enlem', '41.5');
+    await waitFor(() => expect(alanlar()).toEqual(['', '']));
+    doldur('Fabrikadan km', '120');
+    doldur('Gidiş süresi', '95');
+    doldur('Boylam', '20.5');
+    expect(alanlar()).toEqual(['', '']);
+    doldur('Fabrikadan km', '130');
+    doldur('Gidiş süresi', '100');
+    fireEvent.submit(screen.getByRole('form', { name: 'Noktayı düzenle' }));
+    await waitFor(() => expect(yazilan).toHaveLength(1));
+    expect(yazilan[0]!.govde).toMatchObject({ enlem: 41.5, boylam: 20.5, elleKilometre: 130, elleDakika: 100 });
   });
 
   it('firmadan alınan nokta firmanın adını, türünü ve adresini alır, konum firmanın ilçe ve iliyle aranır; noktası olan firma seçilemez', async () => {
@@ -117,7 +212,8 @@ describe('Noktalar', () => {
     const yazilan = sunucuKur(TANIMCI);
     const KONUMLU = { ...FIRMALAR.firmalar[0]!, id: 13, ad: 'Örnek Adresli Firma', fason: false, tur: 'musteri' as const, konumlar: [
       { adresId: null, tur: 'merkez' as const, ad: 'Merkez', adres: 'Merkez Cad. 1', enlem: 39.91, boylam: 32.71 },
-      { adresId: 31, tur: 'teslim' as const, ad: 'Depo', adres: 'Depo Yolu 2', enlem: 39.97, boylam: 32.77 },
+      { adresId: 31, tur: 'teslim' as const, ad: 'Depo', adres: 'Depo Yolu 2', enlem: 41.97, boylam: 32.77 },
+      { adresId: 32, tur: 'sube' as const, ad: 'Şube', adres: 'Şube Yolu 3', enlem: 42.1, boylam: 33.1 },
     ] };
     vi.mocked(fetch).mockImplementation(async (adres, ayar) => {
       const yol = String(adres).replace('/api', '');
@@ -125,7 +221,7 @@ describe('Noktalar', () => {
       if (yol === '/oturum') return json(200, { kullanici: TANIMCI } satisfies OturumCevabi);
       if (yol === '/sevkiyat/noktalar') return json(200, NOKTALAR);
       if (yol.startsWith('/sevkiyat/firmalar')) return json(200, { firmalar: [KONUMLU] } satisfies FirmaAramaCevabi);
-      if (yol === '/sevkiyat/harita') return json(200, { harita: null } satisfies HaritaCevabi);
+      if (yol === '/sevkiyat/harita') return json(200, { harita: BOS_HARITA } satisfies HaritaCevabi);
       return json(200, { sonuclar: [], dizinVar: true, kisaBaglanti: false });
     });
     ac();
@@ -135,10 +231,14 @@ describe('Noktalar', () => {
     expect(screen.queryByLabelText(/^Enlem/)).toBeNull();
     expect((screen.getByLabelText(/^Açık adres/) as HTMLInputElement).readOnly).toBe(true);
     expect((screen.getByLabelText(/^Açık adres/) as HTMLInputElement).value).toBe('Merkez Cad. 1');
+    // Bir adrese yazılan km ve süre, başka adres seçilince kalmaz.
+    fireEvent.change(screen.getByLabelText('Firma adresi'), { target: { value: '32' } });
+    fireEvent.change(await screen.findByLabelText(/^Fabrikadan km/), { target: { value: '210' } });
+    fireEvent.change(screen.getByLabelText(/^Gidiş süresi/), { target: { value: '150' } });
     fireEvent.change(screen.getByLabelText('Firma adresi'), { target: { value: '31' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazilan).toHaveLength(1));
-    expect(yazilan[0]?.govde).toMatchObject({ firmaId: 13, adresId: 31, enlem: 39.97, boylam: 32.77, adres: 'Depo Yolu 2' });
+    expect(yazilan[0]?.govde).toMatchObject({ firmaId: 13, adresId: 31, enlem: 41.97, boylam: 32.77, adres: 'Depo Yolu 2', elleKilometre: null, elleDakika: null });
   });
 
   it('2133-2 a, 2133-3 a: konumu eksik firma listelenir; konum ver formu firmadan dolar, öneri seçilip kaydedilince nokta açılır', async () => {

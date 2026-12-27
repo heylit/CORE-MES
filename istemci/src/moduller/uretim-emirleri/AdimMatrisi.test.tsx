@@ -45,6 +45,20 @@ function kur(veri: AdimMatrisiCevabi = VERI(), yaz?: (g: StatuTopluGovdesi) => S
 }
 const posts = (istekler: ReturnType<typeof sunucuKur>) => istekler.filter((i) => i.yontem === 'POST');
 
+describe('Matris araması (5237)', () => {
+  it('kendi adıyla adreste durur: adresle gelir, öteki sekmenin aramasını almaz, öteki süzgeçle birlikte çalışır', async () => {
+    kur(VERI(), undefined, '/adim-durumu?ara=UE-1&adim-ara=UE-2');
+    const kutu = await screen.findByRole('searchbox', { name: 'Ara' });
+    expect((kutu as HTMLInputElement).value).toBe('UE-2');
+    await screen.findByRole('table');
+    const satirlar = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((s) => /UE-\d/.exec(s.textContent ?? '')?.[0]);
+    expect(satirlar()).toEqual(['UE-2']);
+    fireEvent.change(kutu, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Yalnız elle yazılanlar' }));
+    expect(satirlar()).toEqual(['UE-1']);
+  });
+});
+
 describe('Adım Durumu matrisi (3604)', () => {
   it('Adımlar tek matristir: satır emir, sütun OP; elle yazılan "E" ile işaretli', async () => {
     kur();

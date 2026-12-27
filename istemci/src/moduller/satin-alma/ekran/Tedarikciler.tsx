@@ -111,7 +111,7 @@ export function Tedarikciler() {
         siralama={siralama} siralamaDegistir={siralamaYaz}
         arac={{
           arama: { deger: V.sq, degistir: (v) => degistir(() => { V.sq = v; }), etiket: 'Tedarikçi ara', yerTutucu: 'Firma, kategori, şehir' },
-          sag: izgara.araclar,
+          ...izgara.arac,
         }}
       />
     </div>

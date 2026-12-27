@@ -15,7 +15,7 @@ const temel = (ek: Partial<SiparisEmriGirdisi> = {}): SiparisEmriGirdisi => ({
     { ad: 'ORN Malzeme 2', kod: '', ek: [], miktar: 3, birim: 'kg', net: 378, teslim: '2027-01-15' },
     { ad: 'ORN Hizmet', kod: '', ek: [], miktar: 1, birim: 'adet', net: 2500, teslim: '2027-01-20' },
   ],
-  nakliye: null, kdvOrani: 20, onaylayan: { ad: 'ORN Onaycı', zaman: Date.UTC(2026, 11, 12, 11, 30) }, ...ek,
+  nakliye: null, digerMasraf: null, kdvOrani: 20, onaylayan: { ad: 'ORN Onaycı', zaman: Date.UTC(2026, 11, 12, 11, 30) }, ...ek,
 });
 const metin = (html: string) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
 
@@ -122,6 +122,12 @@ describe('siparisEmriGirdisi', () => {
     expect(net(satirla(4))).toEqual([4, 90]);
     expect(net(satirla(5))).toEqual([5, 72]);
     expect(net(satirla(20))).toEqual([20, 54]);
+  });
+
+  it('4921: oran siparişte seçilmediyse finansın genel oranı basılır, şablondaki yalnız ikisi de yoksa', () => {
+    const kdv = (kdvOrani: string | null, genelKdvOrani: string | null) =>
+      siparisEmriGirdisi({ ...r, siparisGecmisi: { q1: { no: 0, kdvOrani, genelKdvOrani, degisiklikler: null } } }, o, '', '', { ...kaynak, ayar: { ...kaynak.ayar, kdvOrani: '18' } }).kdvOrani;
+    expect([kdv('10', '20'), kdv(null, '20'), kdv(null, null), kdv('0', '20')]).toEqual([10, 20, 18, 0]);
   });
 
   it('siparişte girilen KDV oranı şablonun önüne geçer; son kayıt ret ise onaylayan yok', () => {

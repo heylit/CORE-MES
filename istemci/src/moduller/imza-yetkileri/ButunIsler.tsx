@@ -3,6 +3,7 @@ import { GOREVLI_ADLARI, hucreYazisi, isAramayaUyarMi } from '#paylasilan/imza-y
 import { IMZA_ROLLERI, type ImzaRolu } from '#paylasilan/imza-yetkisi-sabitleri.ts';
 import type { ImzaIsi } from '#paylasilan/sozlesme/imza-yetkileri.ts';
 import { Dugme, Kart, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { PdfDugmesi } from './PdfDugmesi.tsx';
 import { FINANS_DA, esikYazisi, type ImzaPdfi } from './cikti.ts';
 
@@ -38,7 +39,7 @@ const SUTUNLAR: readonly Sutun<ImzaIsi>[] = [
 
 // `durum`: taslakta işin yanında duran denetim sütunu.
 export function ButunIsler({ isler, isAc, durum, belge = null }: { isler: readonly ImzaIsi[]; isAc: (id: number) => void; durum?: Sutun<ImzaIsi>; belge?: ImzaPdfi | null }) {
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [bolum, bolumYaz] = useState('');
   const bolumler = [...new Set(isler.map((i) => i.bolum))];
   const sutunlar = durum === undefined ? SUTUNLAR : [...SUTUNLAR.slice(0, 1), durum, ...SUTUNLAR.slice(1)];

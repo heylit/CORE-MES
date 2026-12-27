@@ -4,6 +4,7 @@ import type {
   IstasyonlarCevabi, OperasyonGrubu, OperasyonTipiGovdesi, OperasyonTipleriCevabi, SurumluOperasyonTipi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type { SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Secim, Tablo } from '../../ortak/arayuz/index.ts';
 
 const AZAMI_BELGE = 10;
@@ -124,7 +125,7 @@ function useAktiflik() {
 
 export function OperasyonTipleri({ yazabilir }: { yazabilir: boolean }) {
   const [secili, seciliYaz] = useState<SurumluOperasyonTipi | 'yeni' | null>(null);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [grup, grupYaz] = useState<OperasyonGrubu | ''>('');
   const liste = useQuery({
     queryKey: anahtarlar.operasyonTipleri,

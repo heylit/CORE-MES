@@ -4,6 +4,7 @@ import { OLAY_ILGILILERI, OLAY_TURLERI } from '#paylasilan/sozlesme/degisiklik-y
 import type {
   OlayIlgilisi, OlayListeCevabi, OlaySatiri, OlayTuru, OlaylarSorgusu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { DurumKutusu, Kart, Rozet, SayfaBasligi, Secim, Tablo, useSayfaliCsv, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { listeSayfasi } from '../../ortak/veri/butun-sayfalar.ts';
@@ -41,7 +42,7 @@ export function OlayGunlugu() {
   const [yon, yonYaz] = useState<SiralamaYonu | null>(null);
   const [ilgili, ilgiliYaz] = useState<OlayIlgilisi | null>(null);
   const [tur, turYaz] = useState<OlayTuru | null>(null);
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const ara = arama.trim();
   const sorgu: Partial<OlaylarSorgusu> = { sayfa, ...(yon ? { sirala: 'zaman' as const, yon } : {}), ...(ilgili ? { ilgili } : {}), ...(tur ? { tur } : {}), ...(ara ? { ara } : {}) };
   const liste = useQuery({

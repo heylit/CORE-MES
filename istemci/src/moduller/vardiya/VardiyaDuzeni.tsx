@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TakvimCevabi, Vardiya } from '#paylasilan/sozlesme/vardiya.ts';
 import { AcKapa, Dugme, Pencere, Rozet, Simge } from '../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BosVardiya } from './BosVardiya.tsx';
 import { SaatGirdisi, TarihGirdisi } from './ZamanAlani.tsx';
@@ -42,7 +43,7 @@ function HucrePenceresi({ t, hucre, acik, y, kapat }: {
 function Matris({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yazici }) {
   const [secili, seciliYaz] = useState<ReadonlySet<number>>(new Set());
   const [reddedilen, reddedilenYaz] = useState<ReadonlySet<number>>(new Set());
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const [hucre, hucreYaz] = useState<Hucre | null>(null);
   const acik = (m: number, g: number, vid: number) => t.matris.some((x) => x.isMerkeziId === m && x.gun === g && x.vardiyaId === vid);
   const merkezler = t.isMerkezleri.filter((m) => m.aktif);

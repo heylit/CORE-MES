@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { URETIM_EMRI_YAZMA_ISLEMLERI, type Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { KisiEkIslemleriCevabi, RolIslemleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
@@ -37,7 +38,7 @@ function ac(islemler: Islem[] = DUZENLER, yazma: (yol: string, govde: Record<str
   }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData<Kullanici>(ortakAnahtarlar.oturum, { id: 9, ad: 'Deneme', islemler });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><SayfaYetkileri /></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><SayfaYetkileri /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   return gonderilenler;
 }
 

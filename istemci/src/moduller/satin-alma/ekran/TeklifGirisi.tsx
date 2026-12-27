@@ -4,6 +4,7 @@ import { useAyrilmaUyarisi } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { otomatikKur, terminGunu, terminTabani, terminTarihi } from '../merkez/calc.ts';
 import { DELIVERY } from '../merkez/constants.ts';
 import { FIRMA_KARTLARI, S, backend, canWrite, saveRequest, settings } from '../merkez/store.ts';
+import { teklifKilidi } from '../merkez/teklif-kilidi.ts';
 import { girisAlaniGorunur, sartGirisleri, type SartGirisi } from '../merkez/teklif-tablosu.ts';
 import type { TeklifTaslagi } from '../merkez/teklif-taslagi.ts';
 import { CURRENCIES, type PurchaseRequest } from '../merkez/tipler.ts';
@@ -26,6 +27,8 @@ export interface TeklifGirisi {
   firmaId: string | null;
   /** Kaydedilmemiş değişiklik var mı (başka tedarikçiye geçmeden sorulur). */
   degisti: boolean;
+  /** Giriş açıkken teklif kilitlendiyse nedeni (karar onaylandı, sipariş verildi, talep iptal edildi): yazılanlar durur, kaydedilmez. */
+  kilit: string | null;
   /** Tablonun hesabına kayıtlı teklif yerine girecek sütun; kapalıysa null. */
   taslak: TeklifTaslagi | null;
   /** `kayitsizAdi`: teklifi henüz olmayan kayıtlı olmayan tedarikçinin adı (4532; anahtar "ad:<ad>"). */
@@ -91,8 +94,9 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
     if (degisti && !iptalUyarisi) { iptalUyarisiYaz(true); return; }
     kapat();
   };
+  const kilit = r && sutunlar ? teklifKilidi(r, sutunlar[0]?.qid ?? null) : null;
   const kaydet = (): boolean => {
-    if (!r || !sutunlar || !canWrite()) return false;
+    if (!r || !sutunlar || kilit !== null || !canWrite()) return false;
     const h = degerHatasi(sutunlar) ?? kayitHatasi(sutunlar, set);
     if (h) {
       hataYaz(h);
@@ -112,7 +116,7 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
   };
   const sutun = sutunlar?.[0];
   if (!r || !sutunlar || !sutun || anahtar === null) {
-    return { acik: false, firmaId: null, degisti: false, taslak: null, ac, kapat, kaydet, paraKutusu: () => null, fiyatKutusu: () => null, sartKutulari: () => null, cubuk: null };
+    return { acik: false, firmaId: null, degisti: false, kilit: null, taslak: null, ac, kapat, kaydet, paraKutusu: () => null, fiyatKutusu: () => null, sartKutulari: () => null, cubuk: null };
   }
 
   const kalemIdleri = (r.items ?? []).map((k) => k.id);
@@ -218,7 +222,7 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
     }
     const dahil = alan === 'shipping' && c.deliveryIncluded;
     return <input key={dahil ? `${key}-dahil` : key} className="tc-alan-kutu sa-tt-sayi" inputMode={x.girdi === 'gun' ? 'numeric' : 'decimal'} {...oz} disabled={dahil}
-      placeholder="0" defaultValue={dahil ? '' : numIn(v === 0 ? null : v)} onChange={(e) => { yaz(alan, e.target.value); if (alan === 'leadDays') terminiYaz(); }} />;
+      placeholder={alan === 'thirdPartyCost' && v === null ? '' : '0'} defaultValue={dahil ? '' : numIn(v === 0 ? null : v)} onChange={(e) => { yaz(alan, e.target.value); if (alan === 'leadDays') terminiYaz(); }} />;
   };
   const sartKutulari = (sart: string): ReactNode | null => {
     const l = sartGirisleri(sart, sutun.currency);
@@ -226,18 +230,18 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
   };
   const cubuk = (
     <section className="sa-tt-giris-cubuk" aria-label="Teklif girişi">
-      <span className={hata && !iptalUyarisi ? 'sa-tt-not sa-tt-giris-hata' : 'sa-tt-not'} aria-live="polite">
-        {iptalUyarisi ? 'Kaydedilmemiş fiyatlar var. Kapatmak için tekrar basın.' : hata ? (hata.sutun >= 0 ? `${ad}: ${hata.mesaj.replace(/^\d+\. sütun(da|:) /, '')}` : hata.mesaj)
+      <span className={(hata || kilit) && !iptalUyarisi ? 'sa-tt-not sa-tt-giris-hata' : 'sa-tt-not'} aria-live="polite">
+        {iptalUyarisi ? 'Kaydedilmemiş fiyatlar var. Kapatmak için tekrar basın.' : kilit ? kilit : hata ? (hata.sutun >= 0 ? `${ad}: ${hata.mesaj.replace(/^\d+\. sütun(da|:) /, '')}` : hata.mesaj)
           : <>{`${ad}: fiyatları KDV hariç girin.`}<span className="sa-tt-giris-ipucu"> Excel'den kopyalanan fiyat bloğu bir fiyat kutusuna yapıştırılır.</span></>}
       </span>
       <span className="sa-tt-eylem">
-        <Dugme simge="file" onClick={pdfOku}>PDF'ten oku</Dugme>
+        <Dugme simge="file" disabled={kilit !== null} onClick={pdfOku}>PDF'ten oku</Dugme>
         {/* Kademe ve alternatif tek teklifin ayrıntı penceresinde girilir; kayıtlı teklifte giriş kapanıp o pencere açılır. */}
-        {sutun.qid && !degisti && <Dugme simge="more" onClick={() => { const qid = sutun.qid!; kapat(); eylemCalistir('edit-quote', { qid }); }}>Kademe ve alternatif</Dugme>}
+        {sutun.qid && !degisti && <Dugme simge="more" disabled={kilit !== null} onClick={() => { const qid = sutun.qid!; kapat(); eylemCalistir('edit-quote', { qid }); }}>Kademe ve alternatif</Dugme>}
         <Dugme tur={iptalUyarisi ? 'tehlike' : 'ikincil'} onClick={vazgec}>{iptalUyarisi ? 'Kaydetmeden kapat' : 'Vazgeç'}</Dugme>
-        <Dugme tur="birincil" simge="check" onClick={() => { kaydet(); }}>Teklifi kaydet</Dugme>
+        <Dugme tur="birincil" simge="check" disabled={kilit !== null} onClick={() => { kaydet(); }}>Teklifi kaydet</Dugme>
       </span>
     </section>
   );
-  return { acik: true, firmaId: anahtar, degisti, taslak: { firmaId: anahtar, sutun, surum: Math.max(kurulum, cizim) }, ac, kapat, kaydet, paraKutusu, fiyatKutusu, sartKutulari, cubuk };
+  return { acik: true, firmaId: anahtar, degisti, kilit, taslak: { firmaId: anahtar, sutun, surum: Math.max(kurulum, cizim) }, ac, kapat, kaydet, paraKutusu, fiyatKutusu, sartKutulari, cubuk };
 }

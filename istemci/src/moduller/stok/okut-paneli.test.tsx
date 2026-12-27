@@ -296,7 +296,7 @@ describe('4704: operatörün kart ekranı panelde', () => {
     refakat: refakat(id), gelenler: [], kartSatirlari: [], anaEylem: 'isi-ac',
     kartEmri: {
       uretimEmriId: id, parcaNo: `ORN-${id}`, parcaAd, revizyon: null, adet: 5, durum: 'planli', kartAdedi: 5, hedefAdimlar: [id * 10], engel: null,
-      adimlar: [{ isEmriId: id * 10, opNo: 10, ad: 'Frezeleme', istasyon: { id: 2, ad: 'Freze 2' }, fason: false, durum: 'bekliyor', hedef: 5, biten: 0, hatali: 0, baslatilabilir: true, calisma: null }],
+      adimlar: [{ isEmriId: id * 10, opNo: 10, ad: 'Frezeleme', istasyon: { id: 2, ad: 'Freze 2' }, fason: false, durum: 'bekliyor', hedef: 5, biten: 0, hatali: 0, kalan: 5, baslatilabilir: true, calisma: null }],
     },
   });
   const okuyucudan = (kod: string) => { for (const key of [...kod, 'Enter']) fireEvent.keyDown(document.body, { key }); };
@@ -348,7 +348,7 @@ describe('Okut penceresi: işi açan düğme pencereyi kapatır', () => {
   const kart = (ek: Partial<Extract<OkutCozCevabi, { tur: 'malzeme' }>>) => PANEL_MLZ('hammadde', { refakat, gelenler: [], kartSatirlari: [], ...ek });
   const kartEmri: NonNullable<Extract<OkutCozCevabi, { tur: 'malzeme' }>['kartEmri']> = {
     uretimEmriId: 1, parcaNo: 'ORN-1', parcaAd: 'Örnek mil', revizyon: null, adet: 5, durum: 'planli', kartAdedi: 5, hedefAdimlar: [10], engel: null,
-    adimlar: [{ isEmriId: 10, opNo: 10, ad: 'Frezeleme', istasyon: { id: 2, ad: 'Freze 2' }, fason: false, durum: 'bekliyor', hedef: 5, biten: 0, hatali: 0, baslatilabilir: true, calisma: null }],
+    adimlar: [{ isEmriId: 10, opNo: 10, ad: 'Frezeleme', istasyon: { id: 2, ad: 'Freze 2' }, fason: false, durum: 'bekliyor', hedef: 5, biten: 0, hatali: 0, kalan: 5, baslatilabilir: true, calisma: null }],
   };
   const etiket = (eylem: 'teslim-al' | 'isi-ac'): OkutCozCevabi => ({ tur: 'teslim', kod: 'TS:501', teslim: yoldaki, eylem, guncel: null, adim: { opNo: 10, isEmriId: 10 } });
   const secenek = { acik: true, metin: 'Terminalde açılır' };

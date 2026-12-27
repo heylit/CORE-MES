@@ -7,6 +7,7 @@ import { api } from '../../../ortak/veri/api.ts';
 import { listeSayfasi } from '../../../ortak/veri/butun-sayfalar.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { tarihMetni, zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
+import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import { IrsaliyeIcerigi, useIrsaliye } from './IrsaliyeAyrintisi.tsx';
 import { ayrintiYolu, DURUMLAR, IRSALIYE_ANAHTARI, type EslesmeDurumu, type IrsaliyeYonu } from './ortak.ts';
 import './logo-irsaliyeleri.css';
@@ -84,7 +85,7 @@ export function LogoIrsaliyeleri({ yon }: { yon: IrsaliyeYonu }) {
   const [tur, turYaz] = useState('');
   const [gun, gunYaz] = useState('30');
   const [durum, durumYaz] = useState<EslesmeDurumu | ''>('');
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [sayfa, sayfaYaz] = useState(1);
   const [secili, seciliYaz] = useState<Anahtar | null>(null);
   const sorgu = new URLSearchParams({ yon, gun, sayfa: String(sayfa) });

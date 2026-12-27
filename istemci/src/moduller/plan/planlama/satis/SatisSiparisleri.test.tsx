@@ -85,6 +85,13 @@ describe('Satış siparişleri', () => {
     fireEvent.change(kutu, { target: { value: 'olmayan' } }); expect(screen.getByText('Aramaya uyan kayıt yok.')).toBeTruthy();
   }, 20000);
 
+  it('arama adreste durur: adresle açılan sayfa süzülü gelir, süzgeç değişince arama kalır (5237)', async () => {
+    kur(); ac('/plan/siparisler?ara=ss-8'); await sayfa();
+    expect(adlar()).toEqual(['ORN-SS-8']);
+    fireEvent.click(screen.getByRole('button', { name: 'Takvim' })); fireEvent.click(screen.getByRole('button', { name: 'Liste' }));
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('ss-8'); expect(adlar()).toEqual(['ORN-SS-8']);
+  }, 20000);
+
   it('ayrıntı sağda açılır, Esc ile kapanır ve odak satıra döner; süzgeç değişince kapanır', async () => {
     kur(); genisYap(); ac('/plan/siparisler?liste=hepsi'); await sayfa();
     const dugme = within(satirlar()[0]!).getByRole('button', { name: 'ORN-SS-7' });

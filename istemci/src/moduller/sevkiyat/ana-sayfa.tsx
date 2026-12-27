@@ -14,12 +14,12 @@ function Bekleyen() {
 }
 function Gecikmis() {
   const o = useOzet();
-  return <SayiKarti baslik="Gecikmiş sevkiyat işi" simge="alert" ton="uyari" sayi={o.data?.gecikmis} altMetin="İstenen günü geçmiş, yola çıkmamış" yol="/sevkiyat" hata={o.isError} />;
+  return <SayiKarti baslik="Gecikmiş sevkiyat işi" simge="alert" ton="uyari" sayi={o.data?.gecikmis} altMetin="İstenen günü geçmiş, yola çıkmamış" yol="/sevkiyat/tum-isler?gun=geciken" hata={o.isError} />;
 }
 // Yönetici özeti: gecikmeyi havuzla birlikte gösterir; aynı özet ucundan beslenir.
 function GecikenYonetim() {
   const o = useOzet();
-  return <SayiKarti baslik="Geciken sevkiyat" simge="alert" ton="uyari" sayi={o.data?.gecikmis} altMetin={o.data ? `${o.data.bekleyen.toLocaleString('tr-TR')} iş araca verilmemiş` : undefined} yol="/sevkiyat" hata={o.isError} />;
+  return <SayiKarti baslik="Geciken sevkiyat" simge="alert" ton="uyari" sayi={o.data?.gecikmis} altMetin={o.data ? `${o.data.bekleyen.toLocaleString('tr-TR')} iş araca verilmemiş` : undefined} yol="/sevkiyat/tum-isler?gun=geciken" hata={o.isError} />;
 }
 
 // İş kartlarını sevkiyatı yürüten görür (onay yetkisi: Sevkiyat ve depo rolleri).

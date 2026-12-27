@@ -1,4 +1,4 @@
-import type { IptalEdilenSiparis, SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { OnaysizTedarikci, IptalEdilenSiparis, SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { AlimKalemi, SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
@@ -194,7 +194,11 @@ export interface Quote {
   altResults?: Record<string, AlternatifSonucu>;
   discountPct: number;
   shipping: number;
+  /** Tedarikçiye ödenen masraf. */
   otherCost: number;
+  /** Başkasına (ör. gümrükçü) ödenen masraf: maliyete ve bütçeye girer, tedarikçinin siparişine girmez. Boşsa eski kayıttır: masrafın
+   *  kime ödendiği bilinmez, tutarı `otherCost`tadır. */
+  thirdPartyCost?: number | null;
   deliveryTerm: string;
   deliveryIncluded: boolean;
   leadDays: number | null;
@@ -246,6 +250,8 @@ export interface AwardOrder {
   grup?: SiparisGrubuOzeti | null;
   /** 4509: teslim sonrası değerlendirme (bekliyor, kayıt, öneri); sunucu yazar. */
   degerlendirme?: SiparisDegerlendirmesi;
+  /** 4921: onaylı olmayan tedarikçiye verilen siparişin gerekçesi; sunucu yazar. */
+  onaysizTedarikci?: OnaysizTedarikci;
   /** 3574-1: firma başlığı; tedarikçiye not sipariş metnine girer, iç not girmez. */
   teslimYeri?: string;
   tedarikciNotu?: string;
@@ -280,6 +286,7 @@ export interface Award {
   grup?: SiparisGrubuOzeti | null;
   /** 4509: teslim sonrası değerlendirme (bekliyor, kayıt, öneri); sunucu yazar. */
   degerlendirme?: SiparisDegerlendirmesi;
+  onaysizTedarikci?: OnaysizTedarikci;
   /** 3574-1: tek siparişin firma başlığı (bölünmüş kararda orders içinde). */
   teslimYeri?: string;
   tedarikciNotu?: string;
@@ -379,16 +386,18 @@ export interface PurchaseRequest {
   version?: number;
 }
 
-export interface SiparisGecmisiEkrani { no: number; kdvOrani: string | null; degisiklikler: SiparisDegisikligi[] | null }
+export interface SiparisGecmisiEkrani { no: number; kdvOrani: string | null; genelKdvOrani?: string | null; degisiklikler: SiparisDegisikligi[] | null }
 
 export interface SiparisOnerisiEkrani {
   /** 3574-2a: öneri sipariş verme ya da verilmiş siparişin değişikliğidir; değişiklikte paylar ve başlıklar boş, `degisiklik` dolu. */
   tur?: "siparis-ver" | "siparis-degistir";
   degisiklik?: SiparisOnerisi["degisiklik"];
+  /** 4947: öneri onaylı yıl bütçesini aşıyorsa aşan birim ve kalem. */
+  butceAsimi?: string | null;
   onayliTutar: number | null; yeniTutar: number | null; yeniFirmalar: string[]; gerekce: string; onerenId: string; onerenAdi: string; zaman: number;
   /** Onaylanacak siparişin kendisi (yalnız okunur): pay ve firma başlıkları. */
   paylar: { itemId: string; quoteId: string; qty: number; price: number; exp: string; note: string }[];
-  basliklar: { quoteId: string; yeniFirmaId: string | null; currency: Currency | null; poNo: string; orderDate: string; expectedDate: string; teslimYeri: string; tedarikciNotu: string; icNot: string;
+  basliklar: { quoteId: string; yeniFirmaId: string | null; currency: Currency | null; poNo: string; orderDate: string; expectedDate: string; teslimYeri: string; tedarikciNotu: string; icNot: string; tedarikciGerekcesi?: string;
     /** 4467 D6: siparişte tekliften farklı girilen koşul; yoksa teklifteki. */
     kosul?: { iskontoYuzdesi: string; nakliye: string; nakliyeDahil: boolean; vadeGun: number; avansYuzdesi: string } | null }[];
 }

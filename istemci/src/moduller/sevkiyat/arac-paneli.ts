@@ -3,7 +3,7 @@ import { duraklaraAyir } from '#paylasilan/sevk-duragi.ts';
 import type { AracaVerGovdesi, GunPlaniCevabi, Harita as HaritaVerisi, SevkiyatIsi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { HaritaCizgisi, HaritaIsareti, Konum } from '../../ortak/harita/Harita.tsx';
 import { sayiMetni, yukuBilinmeyenMetni } from './bicim.ts';
-import { adayMi, bitti, gunAdi, noktasiz, serbestKapaliNedeni } from './isler.ts';
+import { adayMi, bitti, gunAdi, noktasiz, yeriIsaretlenecek, serbestKapaliNedeni } from './isler.ts';
 import { yukTepesi } from './rota-duzeni.ts';
 
 const RENK_SAYISI = 6;
@@ -19,6 +19,7 @@ export function aracaVerilmez(r: SevkiyatIsi, isYaz: boolean): string | null {
   if (r.asama === 'depoda') return 'Depo işlemi bekliyor';
   const kapali = serbestKapaliNedeni(r);
   if (kapali !== null) return kapali;
+  if (yeriIsaretlenecek(r)) return 'Haritada yeri yok; önce satırındaki "Yerini işaretle" ile işaretlenir';
   if (noktasiz(r) || r.yer === null) return 'Haritada yeri yok; önce Noktalar sayfasında tanımlanır';
   return isYaz ? null : 'Önce sevke gönderilir';
 }
@@ -32,7 +33,7 @@ export function aracaVerGovdesi(satirlar: readonly SevkiyatIsi[], aracId: number
   };
 }
 
-export interface AracOzeti { is: number; durak: number; kilogram: number; bilinmeyen: number; asiyor: boolean; uyari: number }
+export interface AracOzeti { is: number; durak: number; kilogram: number; bilinmeyen: number; asiyor: boolean; uyari: number; engel: boolean }
 export function aracOzeti(plan: GunPlaniCevabi, aracId: number): AracOzeti {
   const rota = plan.rotalar.find((r) => r.aracId === aracId), arac = plan.araclar.find((a) => a.id === aracId), isler = new Map(plan.isler.map((i) => [i.id, i]));
   const ogeler = rota?.ogeler ?? [], y = yukTepesi(ogeler, (id) => isler.get(id)), h = rota?.hesap ?? null;
@@ -40,10 +41,28 @@ export function aracOzeti(plan: GunPlaniCevabi, aracId: number): AracOzeti {
     is: new Set(ogeler.flatMap((o) => ('isId' in o ? [o.isId] : []))).size, durak: duraklaraAyir(ogeler, isler).length,
     kilogram: y.kilogram, bilinmeyen: Math.max(y.bilinmeyenKilogram, 0), asiyor: arac !== undefined && y.kilogram > Number(arac.kapasiteKilogram),
     uyari: h === null ? 0 : h.uyarilar.length + h.duraklar.filter((d) => d.uyarilar.length > 0).length,
+    // Tahmini yolun saat uyarısı onayı durdurmaz, engel sayılmaz.
+    engel: h !== null && !h.kurallaraUygun,
   };
 }
 export const aracYukMetni = (o: AracOzeti, kapasite: string): string =>
   `${o.bilinmeyen > 0 && o.kilogram > 0 ? 'en az ' : ''}${o.kilogram === 0 && o.bilinmeyen > 0 ? 'Ağırlık bilinmiyor' : `${sayiMetni(o.kilogram)} / ${sayiMetni(kapasite)} kg`}${o.bilinmeyen > 0 && o.kilogram > 0 ? ` · ${String(o.bilinmeyen)} işin yükü bilinmiyor` : ''}`;
+// Aracın adının yanında: ilk seferde yazmaz, yalnız ikinciden sonra "2. sefer".
+export const seferMetni = (seferNo: number | undefined): string | null => (seferNo !== undefined && seferNo > 1 ? `${String(seferNo)}. sefer` : null);
+export const durakMetni = (arac: { seferNo: number; sira: number }): string => [seferMetni(arac.seferNo), `${String(arac.sira)}. durak`].filter(Boolean).join(' · ');
+type OnayBilgisi = Pick<GunPlaniCevabi, 'rotalar' | 'onaylandi'>;
+export const aracOnayliMi = (plan: OnayBilgisi, aracId: number): boolean => plan.onaylandi !== null || plan.rotalar.some((r) => r.aracId === aracId && r.onaylandi !== null);
+export const onaysizDolular = (plan: OnayBilgisi): GunPlaniCevabi['rotalar'] => plan.rotalar.filter((r) => r.ogeler.length > 0 && !aracOnayliMi(plan, r.aracId));
+// Gidecek bütün araçlar onaylı; boş araca o gün hâlâ iş verilebilir.
+export const hepsiOnayliMi = (plan: OnayBilgisi): boolean => plan.onaylandi !== null || (plan.rotalar.some((r) => r.ogeler.length > 0) && onaysizDolular(plan).length === 0);
+export const yoldakiVar = (plan: Pick<GunPlaniCevabi, 'rotalar'>): boolean => plan.rotalar.some((r) => r.yolaCikis !== null);
+// İdari İşler'e bağlı aracın o günkü engeli ("İdari İşler'de serviste"); bağsız ya da açık araçta null.
+export const idariEngel = (plan: Pick<GunPlaniCevabi, 'rotalar'>, aracId: number): string | null => plan.rotalar.find((r) => r.aracId === aracId)?.idari?.engel ?? null;
+export const kisaEngel = (engel: string): string => engel.replace(/^İdari İşler'de /, '');
+export const ilkHarfiBuyuk = (metin: string): string => metin.charAt(0).toLocaleUpperCase('tr') + metin.slice(1);
+export const kapaliAraclar = (plan: Pick<GunPlaniCevabi, 'rotalar'>): ReadonlyMap<number, string> =>
+  new Map(plan.rotalar.flatMap((r) => { const e = r.idari?.engel ?? null; return e === null ? [] : [[r.aracId, kisaEngel(e)] as const]; }));
+export const YOLDAKI_VAR = 'Yola çıkmış araç var; yanlış basıldıysa önce onun yola çıkışı geri alınır';
 // Araç kartının tek satırı: kaç işin yükünün bilinmediği ipucuda durur.
 export const aracYukKisa = (o: AracOzeti, kapasite: string): string =>
   (o.kilogram === 0 && o.bilinmeyen > 0 ? 'yük bilinmiyor' : `${o.bilinmeyen > 0 ? 'en az ' : ''}${sayiMetni(o.kilogram)} / ${sayiMetni(kapasite)} kg`);

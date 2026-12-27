@@ -44,7 +44,7 @@ export function yerlesimKusurlari(sayfa: Page): Promise<string[]> {
     // Kaydırınca kalkan ok ancak sonraki çizimde kalkar; sabit sütunun altında kalan düğme de sona kaydırınca çıkar. Şüpheli düğme her
     // konumda yeniden ölçülür, hiçbirinde açılmıyorsa kusurdur.
     for (const d of supheli.slice(0, 40)) {
-      let son: string | null = null;
+      let son: string | null = null, ortada: string | null = null;
       for (const yan of ['center', 'end', 'start'] as const) {
         for (let n = 0; n < 5; n += 1) {
           d.scrollIntoView({ block: 'center', inline: yan });
@@ -53,8 +53,10 @@ export function yerlesimKusurlari(sayfa: Page): Promise<string[]> {
           if (son === null) break;
         }
         if (son === null) break;
+        ortada ??= son;
       }
-      if (son !== null) kusur.push(son);
+      // Yazılan neden ortadaki ölçümdür: başa kaydırılan düğme hep sabit sütunun altına girer, asıl örteni gizler.
+      if (son !== null) kusur.push(ortada ?? son);
     }
     ana.scrollTop = ilkYer;
     return kusur;

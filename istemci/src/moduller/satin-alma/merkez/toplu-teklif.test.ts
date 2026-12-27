@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from './constants.ts';
 import type { PurchaseRequest, Quote, Settings } from './tipler.ts';
-import { degerHatasi, fiyatYapistir, kayitHatasi, topluBos, topluKayit, topluSutunlari, type TopluSutun } from './toplu-teklif.ts';
+import { alanaYaz, baskasininMasrafi, degerHatasi, fiyatYapistir, kayitHatasi, topluBos, topluKayit, topluSutunlari, type TopluSutun } from './toplu-teklif.ts';
 import { parseNum } from './util.ts';
 
 // 4442: tek seferde teklif girişinin saf çekirdeği (eski toplu tablo ve teklif tablosunun giriş kipi aynı kuralı kullanır).
@@ -50,6 +50,36 @@ describe('toplu teklif denetimi', () => {
     expect(degerHatasi([sutun('f1', { k1: 1 }), sutun('f2', { k1: 1 }, { discountPct: 120 })])).toMatchObject({ sutun: 1, alan: 'discountPct', mesaj: 'Yüzde 0 ile 100 arasında olur.' });
     expect(degerHatasi([sutun('f1', { k1: 1 }, { leadDays: -2 })])).toMatchObject({ alan: 'tarih' });
     expect(degerHatasi([sutun('f1', { k1: 0 }, { discountPct: 100 })])).toBeNull();
+  });
+});
+
+describe('5259: iki masraf kutusu', () => {
+  it('boş kutu 0 olur; yalnız dokunulmamış eski kayıtta boş kalır', () => {
+    const eski = { otherCost: 170, thirdPartyCost: null };
+    expect([baskasininMasrafi(undefined, 50, null), baskasininMasrafi(eski, 170, null), baskasininMasrafi({ otherCost: 170 }, 170, null)]).toEqual([0, null, null]);
+    expect([baskasininMasrafi(eski, 50, null), baskasininMasrafi(eski, 170, 0), baskasininMasrafi(eski, 170, 120)]).toEqual([0, 0, 120]);
+    expect([baskasininMasrafi({ otherCost: 50, thirdPartyCost: 120 }, 50, null), baskasininMasrafi({ otherCost: 50, thirdPartyCost: 0 }, 50, null)]).toEqual([0, 0]);
+  });
+  it('yeni teklifte iki kutu ayrı yazılır, toplama ikisi de girer', () => {
+    const c = sutun('f1', { k1: 60 });
+    alanaYaz(c, 'otherCost', '50', parseNum); alanaYaz(c, 'thirdPartyCost', '120', parseNum);
+    const [q] = topluKayit(talep(), [c], set, firmalar, adi).talep.quotes;
+    expect([q!.otherCost, q!.thirdPartyCost, q!.firstTotal]).toEqual([50, 120, 290]);
+    alanaYaz(c, 'thirdPartyCost', '', parseNum);
+    expect(topluKayit(talep(), [c], set, firmalar, adi).talep.quotes[0]!.thirdPartyCost).toBe(0);
+    expect(degerHatasi([sutun('f1', { k1: 1 }, { thirdPartyCost: -1 })])).toMatchObject({ alan: 'thirdPartyCost', mesaj: 'Değer eksi olamaz.' });
+  });
+  it('eski teklif açılıp dokunulmadan ya da yalnız başka alanı değişerek kaydedilince masrafı olduğu gibi kalır', () => {
+    const r = talep({ quotes: [teklif('q1', 'f1', { k1: 10 }, { otherCost: 170 })] });
+    const [c] = topluSutunlari(r, ['f1'], set);
+    expect(topluKayit(r, [c!], set, firmalar, adi).guncellenen).toBe(0);
+    c!.payDays = 45;
+    const k = topluKayit(r, [c!], set, firmalar, adi);
+    expect([k.guncellenen, k.talep.quotes[0]!.otherCost, k.talep.quotes[0]!.thirdPartyCost]).toEqual([1, 170, null]);
+    // Masraf iki kutuya ayrılır: toplam aynı, revizyon artmaz.
+    alanaYaz(c!, 'otherCost', '50', parseNum); alanaYaz(c!, 'thirdPartyCost', '120', parseNum);
+    const a = topluKayit(r, [c!], set, firmalar, adi).talep.quotes[0]!;
+    expect([a.otherCost, a.thirdPartyCost, a.revisions]).toEqual([50, 120, 0]);
   });
 });
 

@@ -3,8 +3,10 @@ import type { AcilisCevabi, Talep, Teklif } from '#paylasilan/sozlesme/satin-alm
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S } from './store.ts';
 import { YAZAN_OTURUM, ekranliBagla, kartGerekcesi, kartGonder, reactYaz, sekme, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
+import { talepEkrana } from './tasiyici.ts';
 import { kendiKarariMi, onayaGonderilenleriUnut } from './karar-onayi.ts';
-import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, secilemezNedeni, seciliTeklif, secimDurumu, secimiOnayaGonder, taslagiBirak } from './karar-matrisi.ts';
+import { evaluate } from './calc.ts';
+import { dagilimiTaslagaAktar, gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, secilemezNedeni, seciliTeklif, secimDurumu, secimiOnayaGonder, taslagiBirak, taslak } from './karar-matrisi.ts';
 
 // 4418 D9 ikinci tur: teklif tablosundaki seçim ve onaya gönderme karar adımının taslağı ve gönderme işlemidir (Test plan bakışı tur 2, 1).
 const K1 = '00000000-0000-4000-8000-0000000009c1';
@@ -161,6 +163,48 @@ describe('teklif tablosundan seçim karar adımıyla aynı (4418 D9)', () => {
     secimiOnayaGonder(r);
     await new Promise((x) => setTimeout(x, 50));
     expect(yazmalar(l, once)).toEqual([]);
+    k.kapat();
+  });
+
+  // 4921 SA-5: öneri taslağa ilk açılışta yazılıp kalıyordu; sonradan gelen ucuz teklif kararda görünmüyordu.
+  it('4921: sonradan gelen daha iyi teklif, kişinin seçmediği kalemde öneriyi yeniler; elle seçilen kalem korunur', async () => {
+    const QD = '00000000-0000-4000-8000-0000000009e1';
+    const pahali = talep({ teklifler: [teklif(QB, 4, 'ORN B', '150')] });
+    const l: Istek[] = [];
+    const k = await ac(pahali, l, false);
+    const r = S.requests[pahali.id]!;
+    expect([seciliTeklif(r, K1), seciliTeklif(r, K2)]).toEqual([QB, QB]);
+    kalemiAta(r, K2, QB);
+    const yeni = talepEkrana(talep({ guncelleme: '2026-10-12T09:00:00.000Z', teklifler: [teklif(QB, 4, 'ORN B', '150'), teklif(QD, 3, 'ORN D', '100')] }));
+    expect([seciliTeklif(yeni, K1), seciliTeklif(yeni, K2)]).toEqual([QD, QB]);
+    // Öneri yeniden değişir (teklif geri çekildi): seçilmemiş kalem yine bugünkü öneridedir.
+    expect([seciliTeklif(r, K1), seciliTeklif(r, K2)]).toEqual([QB, QB]);
+    // Kişi yeni önerideki teklifi kendisi seçerse artık onun seçimidir.
+    kalemiAta(yeni, K1, QB);
+    expect(seciliTeklif(yeni, K1)).toBe(QB);
+    k.kapat();
+  });
+
+  it('4921 K3: Uygula ve Karara aktar kişinin seçimidir; Geri al önerinin öneri olduğunu da geri getirir', async () => {
+    const bolunur = talep({ teklifler: [
+      teklif(QA, 3, 'ORN A', '100', { fiyatlar: [{ kalemId: K1, birimFiyat: '100' }, { kalemId: K2, birimFiyat: '300' }] }),
+      teklif(QB, 4, 'ORN B', '100', { fiyatlar: [{ kalemId: K1, birimFiyat: '180' }, { kalemId: K2, birimFiyat: '100' }] }),
+    ] });
+    const l: Istek[] = [];
+    const k = await ac(bolunur, l);
+    const r = S.requests[bolunur.id]!;
+    const oneri = () => ({ ...taslak(r, evaluate(r)).oneri });
+    const bas = (act: string) => { k.kok.querySelector<HTMLElement>(`[data-act="${act}"]`)!.click(); };
+    const ilk = oneri();
+    expect(Object.keys(ilk).sort()).toEqual([K1, K2].sort());
+    bas('kr-uygula');
+    expect([seciliTeklif(r, K1), seciliTeklif(r, K2), oneri()]).toEqual([QA, QB, {}]);
+    await vi.waitFor(() => expect(k.kok.querySelector('[data-act="kr-geri-al"]')).not.toBeNull());
+    bas('kr-geri-al');
+    expect(oneri()).toEqual(ilk);
+    expect([seciliTeklif(r, K1), seciliTeklif(r, K2)]).toEqual([ilk[K1], ilk[K2]]);
+    dagilimiTaslagaAktar(r, { [K1]: QB, [K2]: QB });
+    expect([seciliTeklif(r, K1), seciliTeklif(r, K2), oneri()]).toEqual([QB, QB, {}]);
     k.kapat();
   });
 });

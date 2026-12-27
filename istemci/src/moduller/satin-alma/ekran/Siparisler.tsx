@@ -33,6 +33,7 @@ import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi 
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 import { bosBantAyarlari, type HazirBelge } from '../merkez/belge-pdf.ts';
 import { YeniSiparisPenceresi } from './YeniSiparisPenceresi.tsx';
+import { onaysizDurumAdi, onaysizMetni } from '../merkez/onaysiz-tedarikci.ts';
 import { siparisVerAc } from '../merkez/siparis-penceresi.ts';
 import { kayitsizFirmaAc } from '../merkez/kayitsiz-firma-kopru.ts';
 import { SiparisDegerlendirPenceresi } from './SiparisDegerlendirPenceresi.tsx';
@@ -227,6 +228,13 @@ function SiparisListesi() {
   useEffect(() => {
     if (hedefTalep !== undefined) adresYaz({ talep: hedefTalep, bolum: 'order' }, { replace: true });
   }, [hedefTalep, adresYaz]);
+  // Mini panonun teslim kutucukları listeyi saydığı süzgeçle açar (?durum=geciken); seçim uygulanınca adresten düşer.
+  const istenenDurum = BOLUMLER.find(([a]) => a === adres.get('durum'))?.[0];
+  useEffect(() => {
+    if (istenenDurum === undefined) return;
+    bolumYaz(istenenDurum);
+    adresYaz((eski) => { const y = new URLSearchParams(eski); y.delete('durum'); return y; }, { replace: true });
+  }, [istenenDurum, adresYaz]);
   // 4217-2: grup kurmak sipariş vermekle aynı işlemdir (satin-alma.yaz); seçim kutuları ve düğme yalnız yazana görünür.
   const yazar = yetki.var('satin-alma.yaz');
   // 4763: eksiği yüzünden sipariş olmamış Logo belgesi listede satırdır ve orada tamamlanır; senkrondan önceki fişler kendi seçeneğindedir.
@@ -375,6 +383,10 @@ function SiparisListesi() {
       ),
     },
     { anahtar: 'kalan', baslik: 'Kalan', sirala: true, hizala: 'sag', kirilmaz: true, csv: (s) => (s.onaylandi ? '' : nfm.format(kalanSayi(s))), hucre: (s) => (s.onaylandi || (!s.tek && !s.kalem) ? null : s.tek ? `${nfm.format(kalanSayi(s))} ${s.tek.birim}` : `${nfm.format(kalanSayi(s))} kalem`) },
+    // 4921 (4872 madde 17 a): denetimde listelenen kayıt; yalnız listede onaylı olmayan tedarikçiye verilmiş sipariş varken çizilir.
+    { anahtar: 'onaysiz', baslik: 'Onaylı olmayan tedarikçi', sirala: true, kirilmaz: true, kartta: true, bossaGizle: true,
+      csv: (s) => (s.onaysizTedarikci ? onaysizMetni(s.onaysizTedarikci) : ''),
+      hucre: (s) => (s.onaysizTedarikci ? <span title={onaysizMetni(s.onaysizTedarikci)}>{onaysizDurumAdi(s.onaysizTedarikci)}</span> : null) },
     { anahtar: 'rfq', baslik: 'RFQ no', sirala: true, mono: true, kirilmaz: true, csv: (s) => s.rfqNo ?? '', hucre: (s) => s.rfqNo ?? null },
     { anahtar: 'grup', baslik: 'Grup', sirala: true, kirilmaz: true, kartta: false, hucre: (s) => (s.grup ? <Rozet ton="bilgi">{s.grup.no}</Rozet> : null), csv: (s) => s.grup?.no ?? '' },
     // 4547: satırın sıradaki işi son sütunda, geniş ekranda sağda yapışık (Talepler gibi). Onaylanmış kararda Siparişi ver; teslimli siparişte
@@ -398,7 +410,7 @@ function SiparisListesi() {
     beklenen: (k) => (k.termin ? fmtDate(k.termin) : null),
     gecikme: (k) => { const g = kalemGecikmesi(k, bugun); return g !== null ? <Rozet ton="hata">{`${String(g)} gün gecikti`}</Rozet> : null; },
     gelen: (k) => `${k.gelen === null ? '—' : nfx.format(k.gelen)} / ${kalemMiktari(k, k.miktar)}`,
-    tutar: (k) => (k.fiyat !== null && k.miktar !== null ? money(k.fiyat * k.miktar, k.para) : null),
+    tutar: (k) => (k.tutar !== null ? money(k.tutar, k.para) : null),
     kalan: (k) => (k.miktar === null ? null : kalemMiktari(k, Math.max(0, k.miktar - (k.gelen ?? 0)))),
   };
   // 4763: neyin eksik olduğu; Logo'da kalan satır ya da bekleyen belgede düğme, eksiği tamamlama penceresini açar.
@@ -507,8 +519,7 @@ function SiparisListesi() {
           // 4547: durum çipleri sayısıyla (Talepler gibi); tedarikçi süzgeci Tedarikçi sütununun başlık menüsünde.
           suzgec: { etiket: 'Durum', secili: bolum, sec: (d) => { bolumYaz(d as Bolum); },
             secenekler: secenekler.map(([k, l, n]) => ({ deger: k, baslik: `${l} ${String(n)}` })) },
-          ...(izgara.gorunumKaydet ? { gorunumKaydet: izgara.gorunumKaydet } : {}),
-          sag: izgara.araclar,
+          ...izgara.arac,
         }} />
       </>}
       <BelgePenceresi baslik="Satınalma Sipariş Emri" html={!belge || kilit ? null : logoSatiriMi(belge) ? logoBelgesininEmri(belge, logo.data?.logo ?? null)

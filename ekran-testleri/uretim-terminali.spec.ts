@@ -23,6 +23,8 @@ test.describe('operatör', () => {
       await page.getByRole('menuitem', { name: 'Özetim' }).click();
     }
     await expect(page.getByText('Kendi özetin').first()).toBeVisible();
+    // İçerik pencerenin ya da sayfanın kenarına yapışmaz.
+    expect(await page.locator('.tc-ay1-ozetim').first().evaluate((e) => { const s = getComputedStyle(e); return Math.min(...[...e.children].map((c) => c.getBoundingClientRect().left), e.getBoundingClientRect().left + parseFloat(s.paddingLeft)); })).toBeGreaterThanOrEqual(8);
     await expect(page.getByRole('group', { name: 'Dönem' }).getByRole('button', { name: 'Bugün' })).toHaveAttribute('aria-pressed', 'true');
     expect(ag.hatalar).toEqual([]);
   });

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { GoturulecekIstek, OkutCozCevabi, SepetSatiri, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
@@ -30,7 +30,9 @@ const KUTU: TeslimKutusuCevabi = { gelenler: [GELEN], gonderdiklerim: [], istekl
 type Yollar = Parameters<typeof sunucuKur>[1];
 interface Hal { istekler: GoturulecekIstek[]; sepet?: SepetSatiri[]; yolda?: number; gizli?: number; kisi?: Kullanici }
 let tazele: () => Promise<void> = () => Promise.resolve();
-async function paneliAc(hal: Hal, ek: Yollar = {}): Promise<{ istekler: Istek[]; panel: HTMLElement }> {
+let adres = '';
+function AdresIzle() { const y = useLocation(); adres = y.pathname + y.search; return null; }
+async function paneliAc(hal: Hal, ek: Yollar = {}, sayfa = '/'): Promise<{ istekler: Istek[]; panel: HTMLElement }> {
   const istekler = sunucuKur(hal.kisi ?? DEPOCU, {
     'GET /stok/teslim-kutusu/sayac': () => json(200, { gelen: 1 }),
     'GET /stok/teslim-kutusu': () => json(200, KUTU),
@@ -45,13 +47,13 @@ async function paneliAc(hal: Hal, ek: Yollar = {}): Promise<{ istekler: Istek[];
   const Dugme = ustEylemler[0]!.dugme;
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   tazele = async () => { await act(async () => { await istemci.invalidateQueries(); }); };
-  render(<QueryClientProvider client={istemci}><MemoryRouter><BildirimSaglayici><Dugme /></BildirimSaglayici></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><MemoryRouter initialEntries={[sayfa]}><AdresIzle /><BildirimSaglayici><Dugme /></BildirimSaglayici></MemoryRouter></QueryClientProvider>);
   fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
   const panel = await screen.findByRole('dialog', { name: 'Okut' });
   return { istekler, panel };
 }
-async function ac(hal: Hal, ek: Yollar = {}): Promise<{ istekler: Istek[]; panel: HTMLElement }> {
-  const c = await paneliAc(hal, ek);
+async function ac(hal: Hal, ek: Yollar = {}, sayfa?: string): Promise<{ istekler: Istek[]; panel: HTMLElement }> {
+  const c = await paneliAc(hal, ek, sayfa);
   await within(c.panel).findByRole('button', { name: /^Götürülecek/ });
   await waitFor(() => expect(c.istekler.some((i) => i.yol === '/stok/goturulecekler')).toBe(true));
   return c;
@@ -67,6 +69,17 @@ const yaz = (i: Istek[]) => i.filter((x) => x.yontem === 'POST');
 const yazdi = (metin: string | RegExp) => waitFor(() => { expect(screen.getAllByText(metin).length).toBeGreaterThan(0); });
 
 describe('4868 depocu: Götürülecek', () => {
+  // Okut her sayfanın üstünde açılır: listenin araması arkadaki sayfanın adresini okumaz, ona yazmaz (5237).
+  it('arkadaki sayfada arama varken liste tam açılır; burada arayınca sayfanın adresi değişmez', async () => {
+    const { panel } = await ac({ istekler: [istek(1), istek(2), istek(3)] }, {}, '/uretim-emirleri?ara=ORN-UE-7');
+    expect(await within(panel).findAllByRole('button', { name: /^Arabaya al/ })).toHaveLength(3);
+    const ara = within(panel).getByRole('searchbox', { name: 'Ara' }) as HTMLInputElement;
+    expect(ara.value).toBe('');
+    fireEvent.change(ara, { target: { value: 'Malzeme 2' } });
+    expect(within(panel).getAllByRole('button', { name: /^Arabaya al/ })).toHaveLength(1);
+    expect(adres).toBe('/uretim-emirleri?ara=ORN-UE-7');
+  });
+
   it('panel kendiliğinden Götürülecek ile açılır; altta üç düğme, istekler istasyona göre ve isteyenle', async () => {
     const { panel } = await ac({ istekler: [istek(1), istek(2, { istasyonId: 6, istasyonAd: 'ORN Montaj' }), istek(3)], yolda: 2, gizli: 5 });
     const liste = await within(panel).findByRole('region', { name: 'Götürülecek' });

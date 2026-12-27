@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Istasyon, IstasyonYetkinlikAyrintiGovdesi, Makine, YetkinlikAyrintisi, YetkinlikTopluGovdesi } from '#paylasilan/sozlesme/istasyonlar.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { Bant, Dugme, DurumKutusu, Girdi, OnayPenceresi, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { ExcelMenusu } from './ExcelGirisi.tsx';
 import { SecimHucresi } from './Hucreler.tsx';
@@ -28,7 +29,7 @@ function SutunAdi({ kod, ad }: { kod: string; ad: string }) {
 }
 
 export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: boolean }) {
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [merkez, merkezYaz] = useState('');
   const [sutunTuru, sutunTuruYaz] = useState<Sutunlar>('istasyon');
   const [sorulan, sorulanYaz] = useState<TopluDegisiklik | null>(null);

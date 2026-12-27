@@ -5,7 +5,7 @@
  * hesaplanır (5257), finansla aynıdır.
  * Para birimi siparişinkidir, TL'ye çevrilmez. Değeri olmayan alan boş hücredir; sıfır ya da tarih uydurulmaz.
  */
-import { eksikBelgeUyarisi, siparisEmriBasligi, siparisEmriToplami } from "#paylasilan/satin-alma-belgeleri.ts";
+import { belgeMasrafi, eksikBelgeUyarisi, siparisEmriBasligi, siparisEmriToplami } from "#paylasilan/satin-alma-belgeleri.ts";
 import type { TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
 import { siparisKalemFiyati, type OrderInfo } from "./calc.ts";
 import type { PurchaseRequest } from "./tipler.ts";
@@ -32,6 +32,8 @@ export interface SiparisEmriGirdisi {
   kalemler: SiparisEmriKalemi[];
   /** Fiyata dahil değilse nakliye (sipariş para biriminde); yoksa null. */
   nakliye: number | null;
+  /** Tedarikçiye ödenen masraf; yoksa ya da kime ödendiği bilinmiyorsa null (belgeye yazılmaz). */
+  digerMasraf: number | null;
   /** Yüzde; bilinmiyorsa null (KDV hücreleri boş kalır). */
   kdvOrani: number | null;
   /** Son onaylayan; onay adımı kapalıyken (onaysız sipariş) null. zaman ms. */
@@ -65,6 +67,7 @@ export function siparisEmriHTML(g: SiparisEmriGirdisi, a: SiparisEmriAyari, logo
   }).join("");
   const toplamSatiri = (ad: string, n: number | null, sinif = "") => `<tr${sinif ? ` class="${sinif}"` : ""}><td colspan="6" class="r">${esc(ad)}</td><td class="ekf-deger">${sayi(n)}</td><td class="c">${esc(para)}</td></tr>`;
   const nakliye = g.nakliye === null ? "" : toplamSatiri("Nakliye", yuvarla2(g.nakliye));
+  const digerMasraf = g.digerMasraf === null ? "" : toplamSatiri("Diğer masraf", yuvarla2(g.digerMasraf));
   const on = g.onaylayan;
   const [onTarih, onSaat] = on ? onayZamani(on.zaman) : ["", ""];
   const sartlar = `${a.sartname ? `<div>${esc(a.sartname)}</div>` : ""}${a.genelSartlar.length ? `<ul class="ekf-sart">${a.genelSartlar.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}`;
@@ -80,7 +83,7 @@ export function siparisEmriHTML(g: SiparisEmriGirdisi, a: SiparisEmriAyari, logo
     <table class="ekf-kalem ekf-sip">
       <thead><tr><th class="c">No</th><th>Malzeme / hizmet tanımı ve kodu</th><th class="r">Miktar</th><th class="c">Birim</th><th class="r">Birim fiyat</th><th class="c">KDV %</th><th class="r">Tutar</th><th class="c">Teslim tarihi</th></tr></thead>
       <tbody>${kalemler}</tbody>
-      <tfoot>${nakliye}${toplamSatiri("Ara toplam", t.ara)}${toplamSatiri("KDV", t.kdv)}${toplamSatiri("Genel toplam", t.genel, "ekf-gt")}</tfoot></table>
+      <tfoot>${nakliye}${digerMasraf}${toplamSatiri("Ara toplam", t.ara)}${toplamSatiri("KDV", t.kdv)}${toplamSatiri("Genel toplam", t.genel, "ekf-gt")}</tfoot></table>
     <div class="ekf-iki">${kutu("Sipariş notu", `<div class="ekf-not">${esc(g.not)}</div>`)}${kutu("Genel şartlar", sartlar)}</div>
     <div class="ekf-uc">${kutu("Hazırlayan", `<div class="ekf-kim">${satirlar(g.veren.hazirlayan, [])}<div class="ekf-silik">${esc(g.veren.birim)}</div></div><div class="ekf-imza">İmza</div>`)}
       ${kutu("Onaylayan", `<div class="ekf-kim">${on ? `${satirlar(on.ad, [])}<div class="ekf-zaman"><span>Tarih</span> ${esc(onTarih)}</div><div class="ekf-zaman"><span>Saat</span> ${esc(onSaat)}</div>` : "<div>—</div>"}</div><div class="ekf-imza">İmza</div>`)}
@@ -96,7 +99,8 @@ export interface SiparisEmriKaynagi {
 }
 /**
  * Talep ve siparişten belge girdisi. Teslim tarihi: satırın kendi termini, yoksa siparişin beklenen teslimi, yoksa kalemin istenen
- * teslimi ya da talebin ihtiyaç tarihi. KDV: siparişte girilen oran, yoksa şablondaki oran. Teslim yeri: siparişin, yoksa şablonun.
+ * teslimi ya da talebin ihtiyaç tarihi. KDV: siparişte seçilen oran, yoksa finansın sipariş
+ * günündeki genel oranı, o da yoksa şablondaki oran. Teslim yeri: siparişin, yoksa şablonun.
  */
 export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: string, odeme: string, k: SiparisEmriKaynagi): SiparisEmriGirdisi {
   const a = r.award;
@@ -115,7 +119,7 @@ export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: s
   });
   // Sipariş metniyle aynı (poText): nakliye fiyata dahil değilse yazılır.
   const masraf = o.q.deliveryIncluded ? 0 : parseNum(o.q.shipping) ?? 0;
-  const kdvMetni = r.siparisGecmisi?.[o.qid]?.kdvOrani ?? k.ayar.kdvOrani;
+  const kdvMetni = r.siparisGecmisi?.[o.qid]?.kdvOrani ?? r.siparisGecmisi?.[o.qid]?.genelKdvOrani ?? k.ayar.kdvOrani;
   const kdv = kdvMetni ? parseNum(kdvMetni.replace(",", ".")) : null;
   const son = (a?.approvals ?? []).slice(-1)[0];
   return {
@@ -123,7 +127,7 @@ export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: s
     tedarikci: { ad: k.tedarikci.ad, kod: k.tedarikci.kod ?? "", eposta: k.tedarikci.eposta },
     veren: { kurum: k.kurum.unvan, birim: "Satın Alma", hazirlayan: a?.by ?? "", eposta: k.kurum.eposta },
     odeme, paraBirimi: o.q.currency, teslimYeri: baslik?.teslimYeri || k.ayar.teslimYeri, not: baslik?.tedarikciNotu ?? "",
-    kalemler, nakliye: masraf > 0 ? masraf : null, kdvOrani: kdv,
+    kalemler, nakliye: masraf > 0 ? masraf : null, digerMasraf: belgeMasrafi(parseNum(o.q.otherCost), o.q.thirdPartyCost), kdvOrani: kdv,
     onaylayan: son?.decision === "approved" ? { ad: son.name || son.by, zaman: son.at } : null,
   };
 }

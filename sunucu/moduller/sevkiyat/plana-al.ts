@@ -6,7 +6,7 @@ import { cakisma, gecersiz } from '#cekirdek/hata.ts';
 import { hizliIsGovdesi } from '#paylasilan/sevkiyat-is.ts';
 import { isGovdesi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { PlanaAlCevabi, PlanaAlGovdesi } from '#paylasilan/sozlesme/sevkiyat.ts';
-import { isDegistirilebilir } from './kurallar.ts';
+import { planDegistirilebilir } from './kurallar.ts';
 import { bekleyeniIseCevir, bekleyenleriListele } from './servis.ts';
 import { emirlerinSatisSatirlari, fazlaSevkDenetle, kalemlerinSatisSatirlari, satisSatirlariniKilitle } from './fazla-sevk.ts';
 import { takvimSatirininKalemi } from '../siparisler/disari.ts';
@@ -23,9 +23,9 @@ export const ADAY_DEGIL = 'Kalem artık plana alınacak durumda değil; listeyi 
 export async function planaAl(db: Db, yazan: Yazan, govde: PlanaAlGovdesi, verilenBugun?: string): Promise<PlanaAlCevabi> {
   const tarih = govde.tarih;
   if (tarih < (verilenBugun ?? await sorgu.bugun(db))) throw gecersiz(GECMIS_GUN);
-  // Gün planı kilitlenir: onay bu komutla aynı anda koşmaz; onaylı güne iş açılmaz (K4, K6).
+  // Gün planı kilitlenir: onay bu komutla aynı anda koşmaz. Bütünü onaylı eski güne iş açılmaz (K4, K6); araç onaylı güne açılır, iş araç bekler.
   const plan = await sorgu.planKilitle(db, tarih);
-  if (plan !== null && !isDegistirilebilir(plan.onaylandi !== null)) throw gecersiz(ONAYLI_GUN);
+  if (plan !== null && !planDegistirilebilir(plan.onaylandi)) throw gecersiz(ONAYLI_GUN);
 
   await anahtarSatirlariniKilitle(db, govde.anahtarlar);
 

@@ -97,19 +97,39 @@ function girdiParcalari(is: Is, m: Girdi, gelenler: readonly Teslim[], onceki: r
   return l;
 }
 
-export function isimKur(v: IsimVerisi): IsimGorunumu {
-  const buIs = v.isler.filter((x) => x.uretimEmriId === v.uretimEmriId && (v.opNo === null || x.opNo === v.opNo));
+const adimIsleri = (isler: readonly Is[], uretimEmriId: number | null, opNo: number | null): Is[] => isler.filter((x) => x.uretimEmriId === uretimEmriId && (opNo === null || x.opNo === opNo));
+// Satırları adımın girdilerine dağıtır; her satır en çok bir girdiye yazılır, sırası gelen ilk girdi alır.
+type GirdiSatiri = { uretimEmriId: number | null; malzemeId: number; statuId: number | null };
+function girdiyeDagitan(): <T extends GirdiSatiri>(is: Is, m: Girdi, l: readonly T[], ad: (x: T) => string) => T[] {
   const kullanilan = new Set<string>();
+  return (is, m, l, ad) => l.filter((x) => {
+    // Ham girdi ile önceki adımın parçası aynı malzeme numarasını taşıyabilir; statü ayırır.
+    if (x.uretimEmriId !== is.uretimEmriId || x.malzemeId !== m.malzemeId || (x.statuId !== null && !m.tasinan) || kullanilan.has(ad(x))) return false;
+    kullanilan.add(ad(x));
+    return true;
+  });
+}
+const oncekiAdi = (x: Onceki): string => `o${String(x.kaynak.id)}-${satirAnahtari(x)}-${String(x.uretimEmriId ?? 0)}`;
+// Eldeki kalan işe yetiyorsa önceki istasyonda bekleyen parçayı almak iş değildir.
+const cekilir = (m: Girdi): boolean => !malzemeYetiyor(m);
+// Önceki istasyonda bekleyenlerden bu adımın alacakları: iş akışı şeridi ile İşim aynı satırları sayar.
+export function cekilecekler(isler: readonly Is[], uretimEmriId: number, opNo: number | null, bekleyen: readonly Onceki[]): Onceki[] {
+  const dagit = girdiyeDagitan();
+  return adimIsleri(isler, uretimEmriId, opNo).flatMap((is) => is.malzemeler.flatMap((m) => {
+    const benim = dagit(is, m, bekleyen, oncekiAdi);
+    return cekilir(m) ? benim : [];
+  }));
+}
+
+export function isimKur(v: IsimVerisi): IsimGorunumu {
+  const buIs = adimIsleri(v.isler, v.uretimEmriId, v.opNo);
+  const dagit = girdiyeDagitan();
+  const kullanilan = new Set<number>();
   const buraya = v.gelenler.filter((t) => t.durum === 'yolda' && t.hedef.istasyonId === v.istasyonId);
   const girdiler = buIs.flatMap((is) => is.malzemeler.map((m): GirdiBasligi => {
-    const benim = <T extends { uretimEmriId: number | null; malzemeId: number; statuId: number | null }>(l: readonly T[], ad: (x: T) => string): T[] => l.filter((x) => {
-      // Ham girdi ile önceki adımın parçası aynı malzeme numarasını taşıyabilir; statü ayırır.
-      if (x.uretimEmriId !== is.uretimEmriId || x.malzemeId !== m.malzemeId || (x.statuId !== null && !m.tasinan) || kullanilan.has(ad(x))) return false;
-      kullanilan.add(ad(x));
-      return true;
-    });
-    const gelen = benim(buraya, (t) => `t${String(t.id)}`);
-    const onceki = benim(v.gelecek, (x) => `o${String(x.kaynak.id)}-${satirAnahtari(x)}-${String(x.uretimEmriId ?? 0)}`);
+    const gelen = dagit(is, m, buraya, (t) => `t${String(t.id)}`);
+    for (const t of gelen) kullanilan.add(t.id);
+    const onceki = dagit(is, m, v.gelecek, oncekiAdi);
     return { anahtar: `${String(is.opNo)}-${String(m.malzemeId)}-${m.tasinan ? 't' : 'h'}`, is, m, burada: metin(eldekiMalzeme(m)), parcalar: [...girdiParcalari(is, m, gelen, onceki), ...artanSatiri(is, m)] };
   }));
   const acikEmirler = new Set([...v.sepet.emirler.map((e) => e.id), ...v.isler.map((x) => x.uretimEmriId)]);
@@ -120,7 +140,7 @@ export function isimKur(v: IsimVerisi): IsimGorunumu {
     gonder: uretilen.filter((x) => x.uretimEmriId !== null && x.uretimEmriId === v.uretimEmriId).map(gonderParcasi),
     oteki: [...buraya.filter((t) => t.uretimEmriId !== null && t.uretimEmriId !== v.uretimEmriId && isliMi(t.uretimEmriId)).map(teslimParcasi), ...uretilen.filter((x) => x.uretimEmriId === null || x.uretimEmriId !== v.uretimEmriId).map(gonderParcasi)],
     artan: v.sepet.satirlar.filter((x) => x.koken !== 'uretim' && Number(x.miktar) > 0 && !isliMi(x.uretimEmriId)).map(artanParcasi),
-    girdisiz: buraya.filter((t) => !kullanilan.has(`t${String(t.id)}`) && t.uretimEmriId !== null && t.uretimEmriId === v.uretimEmriId).map(teslimParcasi),
+    girdisiz: buraya.filter((t) => !kullanilan.has(t.id) && t.uretimEmriId !== null && t.uretimEmriId === v.uretimEmriId).map(teslimParcasi),
     // Emri olmayan ya da emrinin burada işi kalmamış gelen; öteki işlerin gelenleri `oteki`dedir.
     belirsiz: buraya.filter((t) => t.uretimEmriId === null || (t.uretimEmriId !== v.uretimEmriId && !isliMi(t.uretimEmriId))).map(teslimParcasi),
     alinmadi: v.gonderdiklerim.filter((t) => t.kaynak.istasyonId === v.istasyonId && (t.durum === 'yolda' || t.durum === 'red'))
@@ -135,7 +155,7 @@ export interface MalzemeIsi { eylem: MalzemeEylemi; parcalar: Parca[] }
 // Yeri seçilecek (son adım) parça toplu gönderilmez; kendi satırından gider.
 export const topluya = (p: Parca): boolean => p.eylem !== 'gonder' || (p.kaynak.tur === 'sepet' && p.kaynak.x.sonraki !== null);
 export function malzemeIsleri(g: Pick<IsimGorunumu, 'girdiler' | 'girdisiz' | 'gonder'>): MalzemeIsi[] {
-  const l = [...g.girdiler.flatMap((x) => x.parcalar.filter((p) => p.eylem !== 'cek' || !malzemeYetiyor(x.m))), ...g.girdisiz, ...g.gonder];
+  const l = [...g.girdiler.flatMap((x) => x.parcalar.filter((p) => p.eylem !== 'cek' || cekilir(x.m))), ...g.girdisiz, ...g.gonder];
   return (['al', 'cek', 'iste', 'gonder'] as const).flatMap((eylem) => {
     const benim = l.filter((p) => p.eylem === eylem);
     const birlikte = benim.filter(topluya);

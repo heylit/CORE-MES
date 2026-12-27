@@ -211,7 +211,7 @@ export interface Backend {
   malzemeAra(metin: string): Promise<MalzemeSecenegi[]>;
   /** 3574-1: sipariş satırları (pay, firma, fiyat, satır termini, başlık) tek komutla gider. 'onayda': onaylı tutarı aşan ya da yeni
    *  firmaya giden sipariş onaya düştü (S1 a). Başarısızsa ileti gösterilir, null döner. */
-  siparisVer(talepId: string, govde: Omit<SiparisVerGovdesi, 'surum'>): Promise<'verildi' | 'onayda' | null>;
+  siparisVer(talepId: string, govde: Omit<SiparisVerGovdesi, 'surum'>): Promise<'verildi' | 'onayda' | 'gerekce' | null>;
   /** 3590 (P1): taslağın kararıyla seçilen kalemler onaya, kalanlar yeni talebe (tek komut). */
   parcaliOnayaGonder(talepId: string, kalanKalemIdleri: readonly string[], talep: PurchaseRequest): Promise<{ ayrilanId: string; ayrilanNo: string } | null>;
   /** 4661 a: kayıtlı olmayan tedarikçinin teklifi kayıtlı firmaya bağlanır; hata iletisi döner, başarıda null. */

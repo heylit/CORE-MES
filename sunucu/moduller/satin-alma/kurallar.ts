@@ -218,6 +218,8 @@ export const ILETILER = {
   kurKaydi: (paraBirimi: string, yuzde: string): string => `${paraBirimi} kuru onaydan bu yana %${yuzde} değişti: talebi değerlendirmeye alıp yeniden onaya gönderin.`,
   kilittenOnceOnay: 'Karar yeniden onaya gönderildi; sipariş için yeni onay gerekir.',
   askidakiTedarikci: (adlar: readonly string[]): string => `Tedarikçi değerlendirmesinde Askıda, Uygun değil ya da Listeden çıkarıldı olan tedarikçiye sipariş verilmez: ${adlar.join(', ')}. Değerlendirmeyi güncelleyin ya da başka teklife karar verin.`,
+  onaysizTedarikciGerekcesi: (adlar: readonly string[]): string => `Onaylı olmayan tedarikçiye sipariş gerekçe ister: ${adlar.join(', ')}. Gerekçeyi sipariş penceresinde yazın.`,
+  oneriTedarikciDegisti: (adlar: readonly string[]): string => `Tedarikçinin değerlendirmesi öneriden sonra değişti ve gerekçesi yok: ${adlar.join(', ')}. Öneriyi reddedin; sipariş gerekçeyle yeniden verilsin.`,
   onayliKararDegismez: 'Onaylanmış karar değişmez; değiştirmek için önce Düzenle ile değerlendirmeye alın, sonra yeniden onaya gönderin.',
   kilitliBasamak: 'Onaydaki ya da siparişi verilmiş talepte kademeli fiyat değişmez.',
   formKalemiKilitli: 'Onaydaki, siparişi verilmiş ya da iptal edilmiş talepte teklif formunun kalem bilgisi değişmez.',
@@ -579,6 +581,8 @@ export function kalemAyrintisiniKoru<T extends Pick<TalepYazimi, 'teklifler'>>(e
       ...q,
       // Ödeme yöntemini bilmeyen ekran kaydedince saklanan yöntem silinmez; null siler.
       odemeYontemi: q.odemeYontemi !== undefined ? q.odemeYontemi : eskiTeklif.get(q.id)?.odemeYontemi ?? null,
+      // Başkasına ödenen masraf bir kez bilinince boşa dönmez: boş, "kime ödendiği bilinmiyor" demektir.
+      baskaMasraf: q.baskaMasraf ?? eskiTeklif.get(q.id)?.baskaMasraf ?? null,
       fiyatlar: q.fiyatlar.map((f) => {
         const o = eskiler.get(`${q.id}/${f.kalemId}`);
         // Basamakları bilmeyen ekran (gönderilmeyen alan) kaydedince kademeli fiyat silinmez; boş liste siler.
@@ -715,7 +719,7 @@ export function vekaletSec<T>(adaylar: readonly { aday: T; ret: string | null }[
 // vekaletle gelmişse (kişinin kendi yazma ya da onay yetkisi yoksa) 403 (`vekaletleYazamazReddi`). Liste dışında kalan yeni uç testi kırar.
 export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] } = {
   kabul: [
-    'GET /satin-alma-onayli-liste', 'GET /satin-alma-acilis', 'GET /satin-alma-butce-kullanimi',
+    'GET /satin-alma-onay-butcesi', 'GET /satin-alma-onayli-liste', 'GET /satin-alma-acilis', 'GET /satin-alma-butce-kullanimi',
     'GET /satin-alma-talepleri/:id/degerlendirme', 'GET /satin-alma-talepleri/:id/kart-ayrintilari',
     'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler', 'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler/:ozet/dosya',
     'GET /satin-alma-talepleri/:id/cizimler', 'GET /satin-alma-talepleri/:id/cizimler/:ozet/dosya',
@@ -808,7 +812,7 @@ type FiyatsizAlanlar = {
 };
 export function fiyatsizGorunum<T extends FiyatsizAlanlar>(t: T, kisiId: number): T {
   const teklifler = t.teklifler.map((q) => ({
-    ...q, iskontoYuzdesi: null, nakliye: null, digerMasraf: null, kur: null, ilkToplam: null, notlar: '', fiyatlar: [],
+    ...q, iskontoYuzdesi: null, nakliye: null, digerMasraf: null, baskaMasraf: null, kur: null, ilkToplam: null, notlar: '', fiyatlar: [],
   }));
   return {
     ...t,
@@ -1035,16 +1039,16 @@ export function hizliBaslik(adlar: readonly string[]): string {
 // SAT-76 (karar 87): askıdaki tedarikçiye yeni sipariş verilmez. Yeni sipariş: talep siparişe girerken bütün siparişler, siparişteyken
 // eklenen ya da teklifinin firması değişen sipariş. Var olan sipariş tedarikçi sonradan askıya alınsa da sürer ve düzenlenir.
 type SiparisKiyasi = { durum: TalepDurumu; teklifler: readonly { id: string; firmaId: number | null }[]; karar: { siparisler: readonly { teklifId: string }[] } | null };
-export function yeniSiparisFirmalari(eski: SiparisKiyasi, yeni: SiparisKiyasi): number[] {
+export function yeniSiparisler(eski: SiparisKiyasi, yeni: SiparisKiyasi): { teklifId: string; firmaId: number | null }[] {
   const siparis = (d: TalepDurumu) => d === 'siparis_verildi' || d === 'teslim_alindi';
   if (!siparis(yeni.durum)) return [];
   const firma = (t: SiparisKiyasi, teklifId: string) => t.teklifler.find((q) => q.id === teklifId)?.firmaId ?? null;
   const onceki = new Set(siparis(eski.durum) ? (eski.karar?.siparisler ?? []).map((x) => `${x.teklifId}|${firma(eski, x.teklifId)}`) : []);
-  return [...new Set((yeni.karar?.siparisler ?? []).flatMap((x) => {
-    const f = firma(yeni, x.teklifId);
-    return f === null || onceki.has(`${x.teklifId}|${f}`) ? [] : [f];
-  }))];
+  return (yeni.karar?.siparisler ?? []).map((x) => ({ teklifId: x.teklifId, firmaId: firma(yeni, x.teklifId) }))
+    .filter((x) => !onceki.has(`${x.teklifId}|${x.firmaId}`));
 }
+export const yeniSiparisFirmalari = (eski: SiparisKiyasi, yeni: SiparisKiyasi): number[] =>
+  [...new Set(yeniSiparisler(eski, yeni).flatMap((x) => (x.firmaId === null ? [] : [x.firmaId])))];
 export const askidakiTedarikciReddi = (adlar: readonly string[]): string | null => (adlar.length === 0 ? null : ILETILER.askidakiTedarikci(adlar));
 // 236 a, 4513 madde 7 b: tedarikçi durumunun sahibi Kalite Merkezi'dir (değerlendirme). Sipariş yalnız seçilebilirliği "hayır" olan
 // durumda reddedilir (Askıda, Uygun değil, Listeden çıkarıldı); Aday, Onay bekliyor ve Şartlı onaylı uyarıyla geçer. Kaydı olmayan
@@ -1056,6 +1060,10 @@ export const kaliteSiparisReddi = (durum: TdDurumu | null | undefined): boolean 
 export const TEKLIF_SECIM_KAYIT_YOK = 'kayit_yok';
 export const teklifSecimIzi = (durum: TdDurumu | undefined): string | null =>
   (durum === undefined ? TEKLIF_SECIM_KAYIT_YOK : TD_SECILEBILIRLIK[durum].teklif === 'evet' ? null : durum);
+// 4921 (4872 madde 17 a): siparişte de aynı iz; seçilebilirliği "uyarı" olan ya da değerlendirmesi olmayan firmaya sipariş gerekçe ister.
+// Reddedilen durumda (kaliteSiparisReddi) iz yoktur: sipariş zaten verilmez.
+export const siparisSecimIzi = (durum: TdDurumu | undefined): string | null =>
+  (durum === undefined ? TEKLIF_SECIM_KAYIT_YOK : TD_SECILEBILIRLIK[durum].siparis === 'uyari' ? durum : null);
 // #375: kalem kartsızsa "kart bekliyor"dur; kart bağlanmadan talep siparişe dönmez (SA2 b: kopya tutulmaz, kartsız alım
 // stokta teslim alınamaz ve Logo'ya gidemez).
 export function kartsizSiparisReddi(eski: TalepDurumu, yeni: TalepDurumu, kalemler: readonly { ad: string; katalogId: string | null }[]): string | null {
@@ -2865,11 +2873,12 @@ export function satirYolu(r: YolGirdisi): SatirYolu {
 
 // Bir siparişin dağılımı. Emir ve proje yolunda değer gerçekleşen değerdir: hizmet teslim oranıyla (gerceklesenPay), kartsız satır teslim
 // kaydı olamadığı için sipariş tutarıyla (2611 varsayım 7). Masraf satırın sipariş malı payı kadardır ve o hedefte değer varsa girer
-// (2611 N2). Genel gider oranı (genelGiderOrani) Finans'ın belge tutarıyla çarptığı orandır. Mal 0 ise oran tanımsızdır: null (Veri 1); yolu
+// (2611 N2); başkasına ödenen masraf da o hedefin maliyetidir. Genel gider oranı (genelGiderOrani) Finans'ın belge tutarıyla çarptığı
+// orandır, tedarikçinin belgesinde başkasına ödenen yoktur. Mal 0 ise oran tanımsızdır: null (Veri 1); yolu
 // bilinmeyen satır varsa oran bilinemez: null. Stok yolunun masraf payı hiçbir hedefe verilmez (Maliyet N4, ayrı iş).
 export interface DagilimSatiri extends YolGirdisi { mal: number; miktar: number; teslim: number }
 export interface SiparisDagilimi { hedefler: { yol: 'emir' | 'proje'; hedefId: number; deger: number }[]; genelGiderOrani: number | null }
-export function siparisDagilimi(satirlar: readonly DagilimSatiri[], masraf: number): SiparisDagilimi {
+export function siparisDagilimi(satirlar: readonly DagilimSatiri[], masraf: number, baskaMasraf = 0): SiparisDagilimi {
   const teslimVar = satirlar.some((x) => x.teslim > 0);
   const tumMal = satirlar.reduce((t, x) => t + x.mal, 0);
   const hedefler = new Map<string, { yol: 'emir' | 'proje'; hedefId: number; deger: number; pay: number }>();
@@ -2880,7 +2889,7 @@ export function siparisDagilimi(satirlar: readonly DagilimSatiri[], masraf: numb
     const a = `${yol}/${hedefId}`;
     const h = hedefler.get(a) ?? { yol, hedefId, deger: 0, pay: 0 };
     h.deger += x.kartTuru === null ? x.mal : gerceklesenPay(x.mal, 0, x.miktar > 0 ? x.teslim / x.miktar : 0, teslimVar);
-    h.pay += tumMal > 0 ? masraf * x.mal / tumMal : 0;
+    h.pay += tumMal > 0 ? (masraf + baskaMasraf) * x.mal / tumMal : 0;
     hedefler.set(a, h);
   }
   return {

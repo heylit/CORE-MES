@@ -3,7 +3,9 @@ import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
 import { YAZAN_OTURUM, ekranliBagla, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
-import { S } from './store.ts';
+import { S, V } from './store.ts';
+import { TEKLIF_KILIDI } from './teklif-kilidi.ts';
+import type { PurchaseRequest } from './tipler.ts';
 import { quoteModal } from './ui.ts';
 
 const K1 = '00000000-0000-4000-8000-0000000000c1';
@@ -93,6 +95,32 @@ describe('3181: tek teklif formunda kademeli fiyat (4442)', () => {
     expect(yazilanlar[0]!.teklifler[0]!.fiyatlar).toEqual([expect.objectContaining({ kalemId: K1, birimFiyat: '10', basamaklar: [{ esik: '10', birimFiyat: '8' }] })]);
   });
 
+  it('5259: masrafın iki kutusu; para birimi yanlarında yazar, eski kayıt dokunulmadan boş gider, ayrılınca ikisi de gider', async () => {
+    await formAc([{ ...kademeliTeklif, digerMasraf: '170', baskaMasraf: null }]);
+    const deger = (s: string) => document.querySelector<HTMLInputElement>(s)!.value;
+    const paralar = () => [...document.querySelectorAll('#qform [data-q-para]')].map((x) => x.textContent);
+    expect([deger('#q-other'), deger('#q-third'), paralar()]).toEqual(['170', '', ['TRY', 'TRY', 'TRY']]);
+    yaz('#q-note', 'ORN not');
+    await kaydet();
+    expect(yazilanlar.at(-1)!.teklifler[0]).toMatchObject({ digerMasraf: '170', baskaMasraf: null });
+
+    await formAc([{ ...kademeliTeklif, digerMasraf: '170', baskaMasraf: null }]);
+    yaz('#q-other', '50'); yaz('#q-third', '120');
+    await kaydet();
+    expect(yazilanlar.at(-1)!.teklifler[0]).toMatchObject({ digerMasraf: '50', baskaMasraf: '120' });
+
+    await formAc([]);
+    yaz(`[data-price="${K1}"]`, '10'); yaz('#q-other', '50');
+    await kaydet();
+    expect(yazilanlar.at(-1)!.teklifler[0]).toMatchObject({ digerMasraf: '50', baskaMasraf: '0' });
+
+    // Eksi tutar kaydedilmez: form açık kalır, hatalı kutu işaretlenir.
+    await formAc([]);
+    yaz(`[data-price="${K1}"]`, '10'); yaz('#q-third', '-1');
+    await kaydet();
+    expect([yazilanlar.length, document.querySelector('#q-third')?.getAttribute('aria-invalid')]).toEqual([0, 'true']);
+  });
+
   it('yarım basamak, sıfır eşik ve tekrar eden eşik kaydedilmez; form açık kalır', async () => {
     await formAc([]);
     yaz(`[data-price="${K1}"]`, '10');
@@ -112,6 +140,19 @@ describe('3181: tek teklif formunda kademeli fiyat (4442)', () => {
     expect(bildirimler.at(-1)).toMatch(/Aynı eşik/);
     expect(yazilanlar).toEqual([]);
     expect(document.querySelector<HTMLInputElement>(`[data-tprice="${K1}"][data-ti="1"]`)!.value).toBe('7');
+  });
+
+  it('5270: form açıkken karar onaylanır ya da talep iptal edilirse kaydedilmez; neden söylenir, form ve yazılanlar kalır', async () => {
+    const karar = { mode: 'single', quoteId: Q1, reason: '', by: '', decidedAt: '', approvals: [{ id: 'a1', decision: 'approved', by: 'u', name: 'ORN', at: 1, note: '' }] };
+    for (const [ek, ileti] of [[{ status: 'approval', award: karar }, TEKLIF_KILIDI.onayli], [{ status: 'cancelled' }, TEKLIF_KILIDI.iptal]] as const) {
+      await formAc([kademeliTeklif]);
+      yaz(`[data-price="${K1}"]`, '99');
+      const id = V.id!;
+      S.requests[id] = { ...S.requests[id]!, ...ek } as PurchaseRequest;
+      await kaydet();
+      expect([bildirimler.at(-1), yazilanlar.length, document.querySelector<HTMLInputElement>(`[data-price="${K1}"]`)?.value]).toEqual([ileti, 0, '99']);
+      document.body.innerHTML = '';
+    }
   });
 
   it('kayıtlı kademeli teklif basamaklarıyla açılır; en çok dört ek basamak; kaldırılan basamak kayıttan silinir', async () => {

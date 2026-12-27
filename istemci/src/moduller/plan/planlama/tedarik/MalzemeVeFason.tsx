@@ -11,6 +11,7 @@ import { TALEP_YOLU } from '../malzeme/TopluPlan.tsx';
 import { VERILEN_OKUNAMADI } from '../malzeme/kalan.ts';
 import { isoGun } from '../malzeme/toplu-talep.ts';
 import { Gecis, Hal, Sayfa, Uyari } from '../ortak/sayfa/Sayfa.tsx';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { fasonGunYazisi } from '../satis/nedenler.ts';
 import { gunYaz } from '../siparis/kurallar.ts';
 import type { Arac } from './araclar.tsx';
@@ -46,7 +47,7 @@ const gunuGir = (): void => { setTimeout(() => { document.querySelector<HTMLElem
 
 function Icerik({ v, o }: { v: TedarikVerisi; o: PlanlamaEkranOzellikleri }) {
   const [sorgu, sorguYaz] = useSearchParams(); const git = useNavigate(); const { bildir } = useBildirim(); const olayAc = useOlayAc();
-  const [ara, araYaz] = useState(''); const [acik, acikYaz] = useState<{ id: string; ad: string } | null>(null); const [arac, aracYaz] = useState<Arac | null>(null);
+  const [ara, araYaz] = useAdresAramasi(); const [acik, acikYaz] = useState<{ id: string; ad: string } | null>(null); const [arac, aracYaz] = useState<Arac | null>(null);
   // Açılış listesi bir kez seçilir: son iş bitince liste kendiliğinden değişmesin.
   const [acilis] = useState(() => acilisListesi(v.kayitlar));
   const bakis: Bakis = sorgu.get('bakis') === 'takvim' ? 'takvim' : 'liste'; const secili: Liste = listeOku(sorgu.get('liste')) ?? (bakis === 'takvim' ? 'hepsi' : acilis);

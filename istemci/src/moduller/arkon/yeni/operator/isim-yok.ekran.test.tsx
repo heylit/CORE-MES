@@ -71,7 +71,12 @@ describe('5148 D4: işim listede yok', () => {
   it('yazılan iş listedeyse çağrı yerine o iş açılır', async () => {
     const satirlar = await ac(2);
     const p = await pencere();
+    const ipucu = () => p.textContent.includes('Vardiya amirinin ekranına');
+    fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'ue-orn-9' } });
+    expect(ipucu()).toBe(true);
+    // Bulunan iş ipucunun yerine geçer: kısa ekranda ikisi birden sığmaz.
     fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'ue-orn-702' } });
+    expect(ipucu()).toBe(false);
     expect(within(p).getByRole('status').textContent).toBe('Listede var: UE-ORN-702, ORN parça 2');
     fireEvent.click(within(p).getByRole('button', { name: 'UE-ORN-702 işini aç' }));
     await waitFor(() => { expect(document.querySelector('.tc-ie-kimlik')?.textContent).toContain('UE-ORN-702'); }, uzun);
@@ -95,6 +100,14 @@ describe('5148 D4: işim listede yok', () => {
     expect(within(p).getByRole('button', { name: 'Vardiya amirine bildir' })).toBeTruthy();
   }, 40000);
 
+  it('çok iş uyunca en yakın üçü ve kalanın sayısı yazar', async () => {
+    await ac(6);
+    const p = await pencere();
+    const yazi = (deger: string) => { fireEvent.change(within(p).getByRole('textbox'), { target: { value: deger } }); return within(p).getByRole('status').textContent; };
+    expect(yazi('UE-ORN')).toMatch(/^Benzer işler: (UE-ORN-70\d Op 10, ){2}UE-ORN-70\d Op 10 ve 3 iş daha$/);
+    expect(within(p).getByRole('button', { name: 'Vardiya amirine bildir' })).toBeTruthy();
+  }, 40000);
+
   it('bitmemiş uyan işler bulunur; not sınırlıdır', () => {
     const is = (no: string, partNo: string, state = 'queued') => ({ no, state, pkg: { partNo } }) as unknown as Is;
     const l = [is('UE-ORN-12/1', 'orn-mil-10'), is('UE-ORN-120', 'ORN-P-20'), is('UE-ORN-3', 'ORN-P-30', 'done'), is('UE-ORN-20', 'ORN-P-40'), is('UE-ORN-201', 'ORN-P-50')];
@@ -105,6 +118,9 @@ describe('5148 D4: işim listede yok', () => {
     expect(bul('ORN-MIL-10')).toEqual([false, 0]);
     expect(bul('orn-mil-10')).toEqual([false, 0]);
     expect([bul('ORN-P-30'), bul('P-2')]).toEqual([[false], [false]]);
+    // Yazılana en yakın olan öne gelir: listedeki sıra tersken de aynı.
+    const ters = [is('ORN-UE-ORN-2', 'ORN-P-60'), is('UE-ORN-2000', 'ORN-P-61'), is('UE-ORN-200', 'ORN-P-62'), is('UE-ORN-2/10', 'ORN-P-63')];
+    expect(listedekiIsler(ters, 'ue-orn-2').siralar).toEqual([3, 2, 1, 0]);
     expect(isimYokNotu('  ')).toBe('İşim listede yok');
     expect(isimYokNotu('X'.repeat(500)).length).toBeLessThanOrEqual(200);
   });

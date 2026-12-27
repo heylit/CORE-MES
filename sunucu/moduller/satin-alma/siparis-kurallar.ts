@@ -27,6 +27,7 @@ export const SIPARIS_ILETILERI = {
   kademeFiyati: (ad: string) => `${ad}: kademeli fiyatlı kalemin birim fiyatı siparişte değişmez.`,
   paraBirimi: (pb: string) => `${pb} kararda sabitlenmedi; yeni firmanın para birimi TRY ya da kararda kullanılan bir para birimi olur.`,
   gerekceZorunlu: 'Onaya giden siparişte gerekçe zorunlu.',
+  butceGerekcesi: 'Bu sipariş bütçeyi aşıyor ve onaya gidecek; gerekçe yazın.',
   oneriYok: 'Onay bekleyen sipariş yok.',
   kalemArtisiOnayIster: 'Siparişteki miktarı artırmak ya da birimi değiştirmek onay yetkisi ister; miktarı düşürmek satın almanındır.',
   oneriTutarDegisti: 'Talep öneriden sonra değişti; tutar öneridekini aşıyor. Öneriyi reddedip yeniden gönderin.',
@@ -217,7 +218,7 @@ export function siparisDuzeniKur(eski: Talep, g: Govde, o: SiparisOrtami): Sipar
     yeniTeklifler.push(s.teklifId);
     tekliflerYeni.push({
       id: s.teklifId, firmaId: s.yeniFirma.firmaId, tedarikciAdi: (o.firmaAdi(s.yeniFirma.firmaId) ?? '').slice(0, 160), teklifTarihi: o.bugun, gecerlilik: null,
-      paraBirimi: s.yeniFirma.paraBirimi, kur: null, iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true,
+      paraBirimi: s.yeniFirma.paraBirimi, kur: null, iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0', baskaMasraf: '0', teslimSekli: '', nakliyeDahil: true,
       terminGun: s.yeniFirma.terminGun, vadeGun: s.yeniFirma.vadeGun, avansYuzdesi: '0', odemeYontemi: null, garantiAy: null, teknikUygun: true,
       notlar: '', ilkToplam: null, revizyon: 0, fiyatlar: [],
     });

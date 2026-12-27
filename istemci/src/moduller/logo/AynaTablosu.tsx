@@ -8,6 +8,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { AYNA_DURUMU, AYNA_TURU, AynaAyrintisi, AynaCoreFirma, AynaEksik, AynaKalemSayisi, AynaKalemTablosu, AynaMalzeme, AynaTutar, DURDURMAYAN_EKSIK, aynaParaMetni, basHarf, kalemOzeti, malzemelerMetni } from './AynaSatiri.tsx';
 import { alinanMetni } from './LogoKarari.tsx';
 import { TopluAlmaPenceresi, TopluMalzemePenceresi, olasiEslesme } from './TopluAlma.tsx';
@@ -51,7 +52,7 @@ function useGecikmeli(deger: string, ms: number): string {
 // listede (sunucu); sütun süzgeci ve sıralama açık sayfadadır, birden çok sayfa varken ekranda söylenir.
 export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAlmaTuru; alabilir?: boolean }) {
   const [sayfa, sayfaYaz] = useState(1);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi('logo-ara');
   const araGecikmeli = useGecikmeli(ara.trim(), ARAMA_ARALIGI_MS);
   const araDegistir = (d: string) => { sayfaYaz(1); araYaz(d); };
   const [csvYukleniyor, csvYukleniyorYaz] = useState(false);

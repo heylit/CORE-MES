@@ -13,7 +13,9 @@ import type { DurakPaleti } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { enYakinDugum, saatMetni, sokakBaglantisiDakika, turkiyede, yaklasikAyak, yogunluk } from './yol-agi.ts';
 import type { KenarAdimi, YolAgi } from './yol-agi.ts';
 
-export interface CozucuNoktasi { anahtar: string; ad: string; boylam: number; enlem: number; durakSuresiDakika: number }
+// Kişinin yazdığı, fabrikadan tek yön yol; yalnız paketteki yolların dışındaki noktada kullanılır. Süre yazıldığı gibidir, araç hızına bölünmez.
+export interface ElleYol { kilometre: number; dakika: number }
+export interface CozucuNoktasi { anahtar: string; ad: string; boylam: number; enlem: number; durakSuresiDakika: number; elleYol?: ElleYol | null }
 
 export interface CozucuIsi {
   anahtar: string; tur: IsTuru;
@@ -35,6 +37,8 @@ interface AramaIsi extends CozucuIsi { aramaKilogrami: number; aramaPaleti: numb
 export interface CozucuAraci {
   anahtar: string; ad: string; tur: AracTuru; kapasiteKilogram: number; kapasitePalet: number;
   musaitBaslangic: number; musaitBitis: number;
+  // Elle verilen fabrikadan çıkış; yoksa müsaitlik içinde en iyisi aranır.
+  sabitCikis: number | null;
   oranlar: Partial<MaliyetOranlari>;
 }
 
@@ -68,17 +72,17 @@ export interface FiloDuragi {
 }
 // baslangic: yüklemenin başı; cikis: fabrikadan ayrılış; noktalar: ardışık aynı nokta birleşik, durakSureleri onlarla hizalı.
 export interface Sefer { baslangic: number; cikis: number; bitis: number; noktalar: string[]; durakSureleri: number[]; yukKilogram: number; yukPalet: number; bilinmeyenKilogram: number; bilinmeyenPalet: number }
-// duz: yol bilinmiyor; iki nokta arası düz çizgi, mesafe ve süre tahmindir.
-export interface FiloAyagi { kenarlar: KenarAdimi[]; metre: number; duz?: [[number, number], [number, number]] }
+// duz: yol çizgisi bilinmiyor, iki nokta arası düz çizilir. tahmin: mesafe ve süre de bilinmiyor (kişi fabrikadan yolu yazdıysa bilinir).
+export interface FiloAyagi { kenarlar: KenarAdimi[]; metre: number; duz?: [[number, number], [number, number]]; tahmin?: boolean }
 export interface FiloRotasi {
   arac: string; cikis: number; donus: number; yuklemeDakika: number; bosaltmaDakika: number;
   enCokKilogram: number; enCokPalet: number; bilinmeyenKilogram: number; bilinmeyenPalet: number;
   duraklar: FiloDuragi[]; surusDakika: number; beklemeDakika: number; kilometre: number;
   ayaklar: FiloAyagi[];
-  // Ayaklardan en az biri tahmindir (nokta paketteki yolların dışında).
+  // Ayaklardan en az birinin km ve süresi tahmindir.
   yaklasik: boolean;
   seferler: Sefer[];
-  // Rota geneli uyarılar (müsaitlik, sefer sayısı, sefer başı kapasite); duraklardakilerle birlikte boşsa kurallara uygun. Tahmini km'li rotada
+  // Rota geneli uyarılar (müsaitlik, sefer sayısı, sefer başı kapasite); duraklardakilerle birlikte boşsa kurallara uygun. İl dışına giden rotada
   // saat uyarıları (geç kalma, müsaitlik) yazar ama kural ihlali sayılmaz: il dışı iş günün onayını durdurmaz.
   uyarilar: string[]; kurallaraUygun: boolean;
   // Durak sırası her seferde bütün olasılıklar denenerek bulundu.
@@ -101,8 +105,10 @@ export interface Matris {
   noktalar: CozucuNoktasi[]; sira: Map<string, number>; noktaSayisi: number; secenekSayisi: number;
   enHizli: Float32Array; secilen: Uint8Array; enKisaSure: Float32Array; enUcuzSure: Float32Array;
   yollar: (Int32Array | null)[]; metre: Float32Array; gun: GunTipi;
-  // 1: nokta yol ağına bağlanır; 0: ayakları tahmindir.
+  // 1: nokta yol ağına bağlanır; 0: ayakları düz çizgidir.
   agda: Uint8Array;
+  // Ayak başına: elle, süresi kişinin yazdığı yoldan; tahmin, km ve süresi bilinmiyor.
+  elle: Uint8Array; tahmin: Uint8Array;
 }
 // Yol seçimi: false en hızlı, true en kısa mesafe, 'ucuz' en düşük TL.
 type YolTuru = boolean | 'ucuz';
@@ -147,7 +153,17 @@ function agac(ag: YolAgi, s: number, kenarBedeli: (e: number, yon: number, d: nu
   return { onceki, onceYon };
 }
 
-export function matrisKur(ag: YolAgi, noktalar: CozucuNoktasi[], gun: GunTipi): Matris {
+// Kişinin yazdığı fabrika yolu, yer sokak haritasına bağlansa da hesabın yerine geçer.
+const yazilanYol = (a: CozucuNoktasi, b: CozucuNoktasi, fabrika: string) => (a.anahtar === fabrika ? b.elleYol : b.anahtar === fabrika ? a.elleYol : null) ?? null;
+// Yazılan yol fabrikayladır; paketteki öteki yerlerle arası için de en iyi tahmin odur (şehir içi pay düşük kalır), yalnız tahmin sayılır.
+function yazilanAyak(a: CozucuNoktasi, b: CozucuNoktasi, agda: readonly [boolean, boolean], fabrika: string): { metre: number; dakika: number; elle: boolean; tahmin: boolean } {
+  const fabrikaYolu = yazilanYol(a, b, fabrika);
+  const yol = fabrikaYolu ?? (agda[0] === agda[1] ? null : (agda[0] ? b : a).elleYol ?? null);
+  if (yol !== null) return { metre: yol.kilometre * 1000, dakika: yol.dakika, elle: true, tahmin: fabrikaYolu === null };
+  return { ...yaklasikAyak([a.boylam, a.enlem], [b.boylam, b.enlem]), elle: false, tahmin: true };
+}
+
+export function matrisKur(ag: YolAgi, noktalar: CozucuNoktasi[], gun: GunTipi, fabrika: string): Matris {
   const n = noktalar.length, yolSecenegiSayisi = KAYNAK_SAATLER.length + 2, kenarSuresi = sureFonksiyonu(ag, gun), kenarMesafesi = (e: number) => ag.kenarMetre[e]! / 1000;
   const oran = VARSAYILAN_MALIYET.kamyonet, kenarTlBedeli = (e: number, yon: number) => (ag.kenarMetre[e]! / 1000) * oran.kilometre + (kenarSuresi(e, yon, 690) / 60) * oran.saat;
   const yakin = noktalar.map((s) => enYakinDugum(ag, [s.boylam, s.enlem]));
@@ -155,12 +171,14 @@ export function matrisKur(ag: YolAgi, noktalar: CozucuNoktasi[], gun: GunTipi): 
   const ornekSayisi = ORNEK_SAYISI;
   const enHizli = new Float32Array(n * n * ornekSayisi), enKisaSure = new Float32Array(n * n * ornekSayisi), enUcuzSure = new Float32Array(n * n * ornekSayisi), secilen = new Uint8Array(n * n * ornekSayisi);
   const yollar: (Int32Array | null)[] = new Array(n * n * yolSecenegiSayisi).fill(null), metre = new Float32Array(n * n * yolSecenegiSayisi);
+  const elle = new Uint8Array(n * n), tahmin = new Uint8Array(n * n);
   for (let i = 0; i < n; i++) {
     const agaclar = dugum[i]! < 0 ? [] : [...KAYNAK_SAATLER.map((d) => agac(ag, dugum[i]!, kenarSuresi, d)), agac(ag, dugum[i]!, kenarMesafesi, 0), agac(ag, dugum[i]!, kenarTlBedeli, 0)];
     for (let j = 0; j < n; j++) {
       const matrisBasi = (i * n + j) * ornekSayisi;
-      if (i !== j && (dugum[i]! < 0 || dugum[j]! < 0)) {
-        const y = yaklasikAyak([noktalar[i]!.boylam, noktalar[i]!.enlem], [noktalar[j]!.boylam, noktalar[j]!.enlem]);
+      if (i !== j && (dugum[i]! < 0 || dugum[j]! < 0 || yazilanYol(noktalar[i]!, noktalar[j]!, fabrika) !== null)) {
+        const y = yazilanAyak(noktalar[i]!, noktalar[j]!, [dugum[i]! >= 0, dugum[j]! >= 0], fabrika);
+        elle[i * n + j] = y.elle ? 1 : 0; tahmin[i * n + j] = y.tahmin ? 1 : 0;
         for (const sureler of [enHizli, enKisaSure, enUcuzSure]) sureler.fill(y.dakika, matrisBasi, matrisBasi + ornekSayisi);
         metre.fill(y.metre, (i * n + j) * yolSecenegiSayisi, (i * n + j + 1) * yolSecenegiSayisi);
         continue;
@@ -195,8 +213,11 @@ export function matrisKur(ag: YolAgi, noktalar: CozucuNoktasi[], gun: GunTipi): 
       }
     }
   }
-  return { noktalar, sira: new Map(noktalar.map((s, i) => [s.anahtar, i])), noktaSayisi: n, secenekSayisi: yolSecenegiSayisi, enHizli, secilen, enKisaSure, enUcuzSure, yollar, metre, gun, agda: Uint8Array.from(dugum, (d) => (d < 0 ? 0 : 1)) };
+  return { noktalar, sira: new Map(noktalar.map((s, i) => [s.anahtar, i])), noktaSayisi: n, secenekSayisi: yolSecenegiSayisi, enHizli, secilen, enKisaSure, enUcuzSure, yollar, metre, gun, agda: Uint8Array.from(dugum, (d) => (d < 0 ? 0 : 1)), elle, tahmin };
 }
+
+// Saklı matris, konum ve elle yazılan yol aynıysa kullanılır.
+const ayniYol = (a: CozucuNoktasi, b: CozucuNoktasi) => a.boylam === b.boylam && a.enlem === b.enlem && a.elleYol?.kilometre === b.elleYol?.kilometre && a.elleYol?.dakika === b.elleYol?.dakika;
 
 // i'den j'ye binek süresi (dakika), t anında çıkış.
 function gecis(matris: Matris, i: number, j: number, t: number, tur: YolTuru = false): number {
@@ -214,9 +235,9 @@ function enHizliKm(matris: Matris, i: number, j: number, t: number): number {
 }
 function yolKenarlari(matris: Matris, i: number, j: number, t: number, tur: YolTuru): FiloAyagi | null {
   if (i === j) return null;
-  if (!matris.agda[i] || !matris.agda[j]) {
+  if (!matris.agda[i] || !matris.agda[j] || matris.elle[i * matris.noktaSayisi + j]) {
     const [a, b] = [matris.noktalar[i]!, matris.noktalar[j]!];
-    return { kenarlar: [], metre: matris.metre[(i * matris.noktaSayisi + j) * matris.secenekSayisi]!, duz: [[a.boylam, a.enlem], [b.boylam, b.enlem]] };
+    return { kenarlar: [], metre: matris.metre[(i * matris.noktaSayisi + j) * matris.secenekSayisi]!, duz: [[a.boylam, a.enlem], [b.boylam, b.enlem]], tahmin: matris.tahmin[i * matris.noktaSayisi + j] === 1 };
   }
   const ornekSayisi = ORNEK_SAYISI, k = Math.min(ornekSayisi - 1, Math.max(0, Math.round((t - ILK_DAKIKA) / ARALIK)));
   const v = tur === 'ucuz' ? UCUZ : tur ? KISA : matris.secilen[(i * matris.noktaSayisi + j) * ornekSayisi + k]!;
@@ -267,8 +288,8 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
   }
   const siteler = [...kullanilan].map((a) => noktaBul.get(a)!);
   const matris = oncekiMatris && oncekiMatris.gun === secenek.gun && siteler.every((s) => {
-    const i = oncekiMatris.sira.get(s.anahtar); return i !== undefined && oncekiMatris.noktalar[i]!.boylam === s.boylam && oncekiMatris.noktalar[i]!.enlem === s.enlem;
-  }) ? oncekiMatris : matrisKur(ag, siteler, secenek.gun);
+    const i = oncekiMatris.sira.get(s.anahtar); return i !== undefined && ayniYol(oncekiMatris.noktalar[i]!, s);
+  }) ? oncekiMatris : matrisKur(ag, siteler, secenek.gun, fabrika.anahtar);
   const siraNo = (a: string) => matris.sira.get(a)!, fabrikaSirasi = siraNo(fabrika.anahtar);
   // Aramada bilinmeyen yük 0 sayılır. Durağa bir kez girilen palet, kalemlerinin hepsi buradaysa ilkine yazılır; gerçek duraklara göre
   // kesin yük ve uyarılar aşağıda, ayrintili'da kurulur.
@@ -295,7 +316,7 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
   let ayakDakikasi = 0, ayakKilometresi = 0, ayakYolTuru: YolTuru = false;
   const ayak = (a: CozucuAraci, i: number, j: number, t: number) => {
     if (i === j) { ayakDakikasi = 0; ayakKilometresi = 0; ayakYolTuru = false; return; }
-    const hizKatsayisi = ARAC_HIZ_KATSAYISI[a.tur];
+    const hizKatsayisi = matris.elle[i * matris.noktaSayisi + j] ? 1 : ARAC_HIZ_KATSAYISI[a.tur];
     if (!ucuz) { ayakDakikasi = gecis(matris, i, j, t, kisa) / hizKatsayisi; ayakKilometresi = kisa ? enKisaKm(matris, i, j) : enHizliKm(matris, i, j, t); ayakYolTuru = kisa; return; }
     const aracOrani = oranOf(a);
     const hizliDakika = gecis(matris, i, j, t) / hizKatsayisi, hizliKilometre = enHizliKm(matris, i, j, t), kisaDakika = gecis(matris, i, j, t, true) / hizKatsayisi, kisaKilometre = enKisaKm(matris, i, j), ucuzDakika = gecis(matris, i, j, t, 'ucuz') / hizKatsayisi, ucuzKilometre = enUcuzKm(matris, i, j);
@@ -343,7 +364,13 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
       bitis: t,
     };
   };
-  const bedel = (r: number, ziyaretDizisi: Ziyaret[]) => degerlendir(aracListesi[r]!, ziyaretDizisi, aracListesi[r]!.musaitBaslangic).bedel;
+  // Hesap yüklemeyle başlar; sabit çıkış fabrikadan ayrılıştır, yükleme ondan öncedir.
+  const basla = (a: CozucuAraci, dizi: Ziyaret[]): number => {
+    if (a.sabitCikis === null) return a.musaitBaslangic;
+    const ilkSefer = dizi.slice(0, dizi.findIndex((v) => v.is < 0) < 0 ? dizi.length : dizi.findIndex((v) => v.is < 0));
+    return a.sabitCikis - (ilkSefer.some((v) => isListesi[v.is]!.tur === 'teslimat') ? YUKLEME_DAKIKA : 0);
+  };
+  const bedel = (r: number, ziyaretDizisi: Ziyaret[]) => degerlendir(aracListesi[r]!, ziyaretDizisi, basla(aracListesi[r]!, ziyaretDizisi)).bedel;
 
   // Bir işi bir rotaya en iyi ekleme: mevcut seferlerin içine ya da yeni sefer olarak sona.
   const enIyiEkleme = (r: number, ziyaretDizisi: Ziyaret[], taban: number, j: number) => {
@@ -541,9 +568,9 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
   const rotalar: FiloRotasi[] = [];
   enIyi.rotalar.forEach((vs, r) => {
     if (!vs.length) return;
-    const a = aracListesi[r]!, ilkDeger = degerlendir(a, vs, a.musaitBaslangic);
-    let cikis = a.musaitBaslangic, sure = ilkDeger.bitis - a.musaitBaslangic;
-    if (ilkDeger.uygun) {
+    const a = aracListesi[r]!, ilk = basla(a, vs), ilkDeger = degerlendir(a, vs, ilk);
+    let cikis = ilk, sure = ilkDeger.bitis - ilk;
+    if (ilkDeger.uygun && a.sabitCikis === null) {
       for (let s = a.musaitBaslangic + 15; s <= a.musaitBitis; s += 15) { const d = degerlendir(a, vs, s); if (!d.uygun) continue; if (d.bitis - s < sure - 0.5) { sure = d.bitis - s; cikis = s; } }
     }
     const { duraklar, seferler, bitis, uyarilar, saatUyarilari, enCok } = ayrintili(a, vs, cikis);
@@ -554,9 +581,10 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
       const y = yolKenarlari(matris, oncekiNokta, nokta, t, tur); if (y) { ayaklar.push(y); toplamKilometre += y.metre / 1000; }
       t = i < duraklar.length ? duraklar[i]!.ayrilis : t + d; oncekiNokta = nokta;
     });
-    const yaklasik = ayaklar.some((y) => y.duz !== undefined);
-    const tahminNotu = (l: readonly string[]) => l.map((u) => (yaklasik && saatUyarilari.has(u) ? `${u} (yol tahmini, onayı durdurmaz)` : u));
-    const ihlaller = [...uyarilar, ...duraklar.flatMap((d) => d.uyarilar)].filter((u) => !yaklasik || !saatUyarilari.has(u));
+    // Saat sınırını yalnız sokak haritasına bağlanmayan yer serbest bırakır; bağlanan yerde yazılan km sınırı kaldırmaz.
+    const yaklasik = ayaklar.some((y) => y.tahmin === true), ilDisi = vs.some((v) => matris.agda[v.nokta] === 0);
+    const tahminNotu = (l: readonly string[]) => l.map((u) => (ilDisi && saatUyarilari.has(u) ? `${u} (${yaklasik ? 'yol tahmini' : 'il dışı sefer'}, onayı durdurmaz)` : u));
+    const ihlaller = [...uyarilar, ...duraklar.flatMap((d) => d.uyarilar)].filter((u) => !ilDisi || !saatUyarilari.has(u));
     const icindekiler = vs.filter((v) => v.is >= 0).map((v) => isListesi[v.is]!);
     rotalar.push({
       arac: a.anahtar, cikis, donus: bitis,
@@ -571,7 +599,7 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
   const atanamayan = [...noktasiz];
   for (const j of kip === 'degerlendir' ? [] : enIyi.atanamayan) {
     const is = isListesi[j]!, adaylar = is.sabitArac ? aracListesi.filter((t) => t.anahtar === is.sabitArac) : aracListesi;
-    const nedenler = adaylar.map((a) => degerlendir(a, ziyaretler[j]!, a.musaitBaslangic).neden);
+    const nedenler = adaylar.map((a) => degerlendir(a, ziyaretler[j]!, basla(a, ziyaretler[j]!)).neden);
     const sigar = adaylar.some((a) => is.aramaKilogrami <= a.kapasiteKilogram && is.aramaPaleti <= a.kapasitePalet);
     const neden = is.sabitArac && !adaylar.length ? 'Sabitlendiği araç pasif ya da yok'
       : !aracListesi.length ? 'Aktif araç yok'

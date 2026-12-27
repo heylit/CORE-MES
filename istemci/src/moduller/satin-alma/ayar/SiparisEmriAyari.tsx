@@ -24,7 +24,7 @@ const ORNEK: SiparisEmriGirdisi = {
     { ad: 'ORN- Yuvarlak çubuk Ø40', kod: 'ORN-MLZ-001 · Ø40 x 100', ek: [], miktar: 12, birim: 'adet', net: 150, teslim: '2027-01-15' },
     { ad: 'ORN- Hizmet', kod: '', ek: [], miktar: 1, birim: 'adet', net: 2500, teslim: '2027-01-20' },
   ],
-  nakliye: null, kdvOrani: 20, onaylayan: { ad: 'ORN- Onaycı', zaman: Date.UTC(2026, 11, 12, 11, 30) },
+  nakliye: null, digerMasraf: null, kdvOrani: 20, onaylayan: { ad: 'ORN- Onaycı', zaman: Date.UTC(2026, 11, 12, 11, 30) },
 };
 
 interface Taslak { dokNo: string; revTarihi: string; revNo: string; gizlilik: string; uyari: string; teslimYeri: string; kdvOrani: string; sartname: string; genelSartlar: string }
@@ -75,7 +75,7 @@ export function SiparisEmriAyari() {
           </div>
           <div className="sa-ifa-cift">
             <Girdi etiket="Teslim yeri" ipucu="Siparişte teslim yeri yazılmışsa o basılır." value={t.teslimYeri} maxLength={120} onChange={yaz('teslimYeri')} />
-            <Girdi etiket="KDV oranı (%)" ipucu="Siparişte oran girilmemişse kullanılır; boşsa KDV basılmaz." inputMode="decimal" value={t.kdvOrani} maxLength={5} onChange={yaz('kdvOrani')} />
+            <Girdi etiket="KDV oranı (%)" ipucu="Siparişte seçilen oran, yoksa finansın genel oranı basılır; bu alan yalnız ikisi de yoksa kullanılır." inputMode="decimal" value={t.kdvOrani} maxLength={5} onChange={yaz('kdvOrani')} />
           </div>
           <CokSatir etiket="Şartname atfı" ipucu="Genel şartlar kutusunun ilk cümlesi." rows={2} value={t.sartname} maxLength={300} onChange={yaz('sartname')} />
           <CokSatir etiket="Genel şartlar" ipucu="Her satır bir madde; en çok 10." rows={5} value={t.genelSartlar} onChange={yaz('genelSartlar')} />

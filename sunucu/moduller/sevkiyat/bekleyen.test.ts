@@ -15,7 +15,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKabulunuGeriAl, emirlerinSevkDurumu, emirlerinSevkleri, kapanisSevkiyatDurumu, sevkIsiOzeti, siparisinSevkleri, urunSevkiDinle } from './disari.ts';
+import { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKabulunuGeriAl, emirlerinSevkDurumu, emirlerinSevkleri, kapanisSevkiyatDurumu, sevkIsiOzeti, siparisinSevkleri, fasonSevkiDinle, urunSevkiDinle } from './disari.ts';
 import { fasonDonmusUyarisi, TESLIM_CIKISSIZ, TESLIM_DEPOSUZ } from './kurallar.ts';
 import type { UrunSevkiOlayi } from './disari.ts';
 import * as servis from './servis.ts';
@@ -23,6 +23,7 @@ import * as sorgu from './sorgular.ts';
 import { onayKalkincaTetikGeriAl, onaydaTetikle } from './tum-isler.ts';
 import { izgaraKaynagi } from './test-agi.ts';
 import { FIRMA_TASIYOR, planaAl } from './plana-al.ts';
+import { soforluOnayla, yoldaSonuc } from './sofor-ortak.test.ts';
 import { emirBaslat, emirBitir, emirNolari, emirSayim, fasonDonusuKaydet, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 
@@ -299,9 +300,9 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     const satir = { isId: is.id, uretimEmriId: emirId, adet: '6.0000', firmaId };
     try {
       // Elle teslim ve yeniden açma.
-      await o().vt.tx((db) => servis.isDurumuDegistir(db, is.id, { durum: 'tamamlandi', tarih, not: null }, depoId));
+      await o().vt.tx((db) => yoldaSonuc(db, is.id, { durum: 'tamamlandi', tarih, not: null }, depoId));
       await o().vt.tx((db) => servis.isDurumuDegistir(db, is.id, { durum: 'havuzda', tarih, not: null }, depoId));
-      await o().vt.tx((db) => servis.isDurumuDegistir(db, urunsuz.id, { durum: 'tamamlandi', tarih, not: null }, depoId));
+      await o().vt.tx((db) => yoldaSonuc(db, urunsuz.id, { durum: 'tamamlandi', tarih, not: null }, depoId));
       assert.deepEqual(olaylar, [
         { satirlar: [satir], onceki: 'havuzda', yeni: 'tamamlandi', kisiId: depoId },
         { satirlar: [satir], onceki: 'tamamlandi', yeni: 'havuzda', kisiId: depoId },
@@ -323,10 +324,10 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
       assert.deepEqual(olaylar, [], 'taslak plana almak bildirilmez');
       // Risk K1: depoya düşemeyen (hazır olmayan) ürünlü iş onaylanmaz; stok onayda oynamaz.
       await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET adet = NULL WHERE id = $1', [b.id]);
-      await assert.rejects(o().vt.tx((db) => servis.onayla(db, tarih, p.surum!, kaynak, depoId)), /depoya düşemeyen ürün/);
+      await assert.rejects(o().vt.tx((db) => soforluOnayla(db, tarih, p.surum!, kaynak, depoId)), /depoya düşemeyen ürün/);
       assert.deepEqual(olaylar, [], 'reddedilen onay stok bildirmez');
       await o().sahip.sorgu("UPDATE sevkiyat_bekleyen SET adet = '6' WHERE id = $1", [b.id]);
-      const onayli = await o().vt.tx((db) => servis.onayla(db, tarih, p.surum!, kaynak, depoId));
+      const onayli = await o().vt.tx((db) => soforluOnayla(db, tarih, p.surum!, kaynak, depoId));
       assert.equal('uyarilar' in onayli, false, 'depoya düşen ürün onayda stok uyarısı üretmez');
       assert.equal((await o().sahip.tek<{ d: boolean }>('SELECT tetiklendi IS NOT NULL AS d FROM sevkiyat_isi WHERE id = $1', [is.id]))?.d, true);
       // Risk K2: onaylı plandaki işin tetiği elle geri alınmaz (onay kaldırma yazılmamış yola hareketini geri almasın).
@@ -463,7 +464,7 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     const tarih = (await o().sahip.tek<{ g: string }>("SELECT to_char(current_date + 7, 'YYYY-MM-DD') AS g"))!.g;
     const is = isCevabi.parse((await istek('depo', 'POST', `/sevkiyat/bekleyenler/${kok.id}/ise-cevir`, isGovdesi(tarih, nokta))).govde).is;
     // Yola çıkıp havuza dönen işte sevk anı müşterisi yazılmıştır; dönen yük müşterisiz açılır.
-    await o().vt.tx((db) => servis.isDurumuDegistir(db, is.id, { durum: 'tamamlandi', tarih, not: null }, yoneticiId));
+    await o().vt.tx((db) => yoldaSonuc(db, is.id, { durum: 'tamamlandi', tarih, not: null }, yoneticiId));
     await o().vt.tx((db) => servis.isDurumuDegistir(db, is.id, { durum: 'havuzda', tarih, not: null }, yoneticiId));
     assert.equal((await bekleyenler()).some((x) => x.uretimEmriId === emirId), false);
 
@@ -896,10 +897,13 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     const isId = (await o().sahip.tek<{ isId: number }>('SELECT is_id AS "isId" FROM sevkiyat_bekleyen WHERE fason_hareket_id = $1', [g3.govde.hareketId]))!.isId;
     const tamamla = () => istek<{ uyarilar?: string[] }>('depo', 'POST', `/sevkiyat/isler/${isId}/durum`, { durum: 'tamamlandi', tarih: '2026-01-02', not: null });
     const geriAl = () => istek('depo', 'POST', `/sevkiyat/isler/${isId}/durum`, { durum: 'havuzda', tarih: '2026-01-02', not: null });
+    const yansiyan: [number[], boolean][] = [], dinlemeyiBirak = fasonSevkiDinle(async (_db, olay) => { yansiyan.push([[...olay.fasonHareketIdleri], olay.teslim]); });
     const once = await tamamla();
     assert.equal(once.durum, 200, JSON.stringify(once.govde));
     assert.equal(once.govde.uyarilar, undefined, 'dönüş yokken uyarı yok');
     assert.equal((await geriAl()).durum, 200);
+    dinlemeyiBirak();
+    assert.deepEqual(yansiyan, [[[g3.govde.hareketId], true], [[g3.govde.hareketId], false]], '5104 K19: sonuç geri alınınca fasona teslim de geri alınır');
     await donus(e2.id, e2.fasonIsEmriId, 5, 0);
     assert.equal((await acik(e2.fasonIsEmriId)).length, 1, 'işteki kalem açık kalır');
     const sonra = await tamamla();

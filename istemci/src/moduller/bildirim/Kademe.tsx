@@ -13,6 +13,7 @@ import {
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar, CIHAZ_ANAHTARI } from './anahtarlar.ts';
 import { GecikmePenceresi } from './GecikmePenceresi.tsx';
 import { DikeyMerdiven } from './Merdiven.tsx';
@@ -234,7 +235,7 @@ export function AcikTakipler() {
   const d = useQuery({ queryKey: anahtarlar.acikTakipler, queryFn: () => api.get<AcikTakiplerCevabi>('/bildirim-kademe/acik-takipler') });
   const [kademe, kademeYaz] = useState<number | null>(null);
   const [kaynak, kaynakYaz] = useState('');
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useAdresAramasi();
   const kayitlar = d.data?.kayitlar ?? [];
   const kaynaklar = [...new Set(kayitlar.map((s) => s.kaynak))].map((k) => ({ deger: k, baslik: kaynakAdi(k) }));
   const aranan = arama.trim().toLocaleLowerCase('tr');

@@ -7,7 +7,7 @@ import type { BelgeLogosu } from '#paylasilan/pdf/belge-pdf.ts';
 import { formYaziTipleri } from '#paylasilan/pdf/yazi-tipleri-oku.ts';
 import { satinAlmaFormPdf, type FormKagidi } from '#paylasilan/satin-alma-form-pdf.ts';
 import {
-  belgeTarihi, kalemMalzemeSatirlari, sartnameKagidi, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiAyari, type TeklifTalebiGirdisi,
+  belgeMasrafi, belgeTarihi, kalemMalzemeSatirlari, sartnameKagidi, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiAyari, type TeklifTalebiGirdisi,
 } from '#paylasilan/satin-alma-belgeleri.ts';
 import type { SATIN_ALMA_BELGE_TURLERI, SatinAlmaBelgesiKagidiCevabi, TeklifFormuKaydetYazimi, TeklifFormuMetinleri, TeklifFormuTaslagi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import type { SartnameEkiCevabi, Talep, TeklifIstekFormuCevabi, TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -19,8 +19,9 @@ import { kisiIsEpostalari } from '../bildirim/disari.ts';
 import { etkinBirimFiyat } from './hesap-kurallar.ts';
 import { fiyatGorurMu } from './kurallar.ts';
 import { sartnameEki, sartnameOzeti, sartnameyleBirlestir } from './sartname-eki.ts';
+import { siparisBelgesiVarMi } from './onayli-teklif-kurallar.ts';
 import { talepOku } from './servis.ts';
-import { talepFormuOku, talepFormuYaz, talepKilitle, teklifIstegiSonTarihiYaz } from './sorgular.ts';
+import { iptalOncesiDurum, talepFormuOku, talepFormuYaz, talepKilitle, teklifIstegiSonTarihiYaz } from './sorgular.ts';
 import { formKalemiKilitliMi } from './kurallar.ts';
 import { teklifIstekFormu } from './teklif-istek-formu.ts';
 
@@ -130,6 +131,7 @@ async function belgeModeli(db: Db, k: Kullanici, istek: SatinAlmaBelgesiIstegi):
       sartname: form.icerik.siparisEmri?.sartname ?? '', genelSartlar: form.icerik.siparisEmri?.genelSartlar ?? [],
     };
     if (firmaId === null) throw dogrulama(BELGE_ILETILERI.firmaYok, 'firmaId');
+    if (!siparisBelgesiVarMi(t.durum, t.durum === 'iptal' ? await iptalOncesiDurum(db, t.id) : null)) throw cakisma(BELGE_ILETILERI.siparisYok);
     const siparisId = firmaninSiparisi(t, firmaId)?.id ?? null;
     const kalan = siparisId === null ? 0 : await logodaKalanSatir(db, siparisId);
     const g: SiparisEmriGirdisi = {
@@ -219,8 +221,8 @@ function kalemEkleri(t: Talep, kalemId: string, parcaRevizyonu: string | null, o
 }
 
 // Basılan formla aynı hesap (`satin-alma/merkez/siparis-emri.ts` siparisEmriGirdisi): birim fiyat, sipariş miktarının düştüğü
-// kademenin fiyatından (2975) teklif iskontosu düşülmüş nettir; nakliye fiyata dahil değilse yazılır;
-// KDV siparişteki oran, yoksa şablondaki. Kalemler yalnız o firmanın siparişindir.
+// kademenin fiyatından (2975) teklif iskontosu düşülmüş nettir; nakliye fiyata dahil değilse, masraf tedarikçiye ödeniyorsa yazılır;
+// KDV siparişte seçilen, yoksa finansın o günkü genel oranı, o da yoksa şablondaki. Kalemler yalnız o firmanın siparişindir.
 export function siparisEmriGirdisi(t: Talep, firmaId: number, ayar: SiparisEmriAyari, kurum: { unvan: string; eposta: string }, ted: { ad: string; eposta: string; kod?: string }): SiparisEmriGirdisi {
   const teklifler = new Map(t.teklifler.filter((q) => q.firmaId === firmaId).map((q) => [q.id, q]));
   const siparis = (t.karar?.siparisler ?? []).find((s) => teklifler.has(s.teklifId));
@@ -240,7 +242,7 @@ export function siparisEmriGirdisi(t: Talep, firmaId: number, ayar: SiparisEmriA
     };
   });
   const nakliye = q.nakliyeDahil ? 0 : sayi(q.nakliye) ?? 0;
-  const kdv = sayi(siparis.kdvOrani ?? null) ?? sayi(ayar.kdvOrani);
+  const kdv = sayi(siparis.kdvOrani ?? null) ?? sayi(siparis.genelKdvOrani ?? null) ?? sayi(ayar.kdvOrani);
   const onay = t.onaylar.at(-1);
   const avans = sayi(q.avansYuzdesi) ?? 0;
   const odeme = !q.vadeGun && !avans ? 'Peşin' : avans >= 100 ? '%100 avans' : `${avans ? `%${String(Math.round(avans))} avans, kalan ` : ''}${q.vadeGun ? `${String(q.vadeGun)} gün vade` : 'peşin'}`;
@@ -249,7 +251,7 @@ export function siparisEmriGirdisi(t: Talep, firmaId: number, ayar: SiparisEmriA
     tedarikci: { ad: ted.ad || q.tedarikciAdi, kod: ted.kod ?? '', eposta: ted.eposta },
     veren: { kurum: kurum.unvan, birim: 'Satın Alma', hazirlayan: t.karar?.kararVerenAdi ?? '', eposta: kurum.eposta },
     odeme, paraBirimi: q.paraBirimi, teslimYeri: siparis.teslimYeri || ayar.teslimYeri, not: siparis.tedarikciNotu ?? '',
-    kalemler, nakliye: nakliye > 0 ? nakliye : null, kdvOrani: kdv,
+    kalemler, nakliye: nakliye > 0 ? nakliye : null, digerMasraf: belgeMasrafi(sayi(q.digerMasraf), q.baskaMasraf), kdvOrani: kdv,
     onaylayan: onay?.sonuc === 'onay' ? { ad: onay.kisiAdi ?? '', tarih: belgeTarihi(tesisGunu(Date.parse(onay.zaman))), saat: tesisSaati(Date.parse(onay.zaman)).slice(11) } : null,
   };
 }

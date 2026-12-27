@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IsMalzemeleriCevabi, IstasyonSepetleriCevabi, IstasyonSepetiSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { cekilecekler, isimKur, malzemeIsleri } from './isim-kurallar.ts';
 import { isinMalzemeOzeti } from './isin-malzeme-ozeti.ts';
 
 // 5114: iş akışının okuduğu özet. Adlar uydurmadır; ürün kodu ORN-PRC, iş 42, istasyon 7.
@@ -9,8 +10,12 @@ const satir = (o: Partial<IstasyonSepetiSatiri> = {}) => ({
 }) as unknown as IstasyonSepetiSatiri;
 const yoldaki = (malzemeId: number, kod: string, miktar: string) => ({ id: malzemeId, no: `TS-${String(malzemeId)}`, malzemeId, kod, malzemeAd: kod, miktar });
 const girdi = (o: object = {}) => ({ malzemeId: 7, kod: 'ORN-HM', ad: 'ORN çubuk', birim: 'adet', birAdet: '1', gereken: '30.000', istasyonda: '30.000', emreVerilen: '0', yolda: '0', eksik: false, tasinan: false, yerler: [], istek: null, ...o });
+// Önceki adımın parçası bu adımın girdisi; statüsü olan satır yalnız böyle girdiye yazılır.
+const onceki = (o: object = {}) => girdi({ malzemeId: 8, kod: 'ORN-PRC', tasinan: true, ...o });
+const bekleyen = (malzemeId: number, miktar: string) => satir({ malzemeId, kod: malzemeId === 8 ? 'ORN-PRC' : `ORN-${String(malzemeId)}`, miktar, statuId: 3, kaynak: { id: malzemeId } } as never);
+const isler = (malzemeler: object[]) => ({ isler: malzemeler.length === 0 ? [] : [{ uretimEmriId: 42, emirNo: 'UE-ORN-42', opNo: 10, adimAd: 'Torna', calisiyor: true, siradaki: true, kalanAdet: 30, malzemeler }] }) as unknown as IsMalzemeleriCevabi;
 const ozet = (d: { cikan?: IstasyonSepetiSatiri[]; bekleyen?: IstasyonSepetiSatiri[]; yolda?: object[]; edilen?: object[] } = {}, malzemeler: object[] = [girdi()]) => isinMalzemeOzeti(
-  { isler: malzemeler.length === 0 ? [] : [{ uretimEmriId: 42, emirNo: 'UE-ORN-42', opNo: 10, adimAd: 'Torna', calisiyor: true, siradaki: true, kalanAdet: 30, malzemeler }] } as unknown as IsMalzemeleriCevabi,
+  isler(malzemeler),
   { istasyon: { id: 7, kod: 'IST-7', ad: 'x' }, gelen: { bekleyen: d.bekleyen ?? [], yolda: d.yolda ?? [] }, cikan: d.cikan ?? [], edilen: d.edilen ?? [] } as unknown as IstasyonSepetleriCevabi, 7, 42, null, 'ORN-PRC');
 
 describe('işin malzeme özeti (5114)', () => {
@@ -31,9 +36,30 @@ describe('işin malzeme özeti (5114)', () => {
     expect(o.hazir).toEqual({ satir: 2, adet: null });
   });
   it('gelen: bekleyen ve yoldaki aynı malzemeyse toplanır; ayrı malzemelerin adedi toplanmaz', () => {
-    expect(ozet({ bekleyen: [satir({ miktar: '10.000' })], yolda: [yoldaki(8, 'ORN-PRC', '20.000')] }).gelen).toEqual({ satir: 2, adet: 30 });
+    expect(ozet({ bekleyen: [bekleyen(8, '10.000')], yolda: [yoldaki(8, 'ORN-PRC', '20.000')] }, [onceki({ istasyonda: '0.000' })]).gelen).toEqual({ satir: 2, adet: 30 });
     expect(ozet({ yolda: [yoldaki(7, 'ORN-HM', '30.000'), yoldaki(8, 'ORN-PRC', '30.000')] }).gelen).toEqual({ satir: 2, adet: null });
     expect(ozet().gelen).toEqual({ satir: 0, adet: 0 });
+  });
+  // Şeridin saydığı bekleyen parça, İşim'in "Teslim al" satırıdır; ikisi ayrı okumadan gelir ama kural tektir.
+  it.each<[string, Parameters<typeof ozet>, { satir: number; adet: number | null }]>([
+    ['eldeki yetmiyor', [{ bekleyen: [bekleyen(8, '5.000')] }, [onceki({ istasyonda: '10.000' })]], { satir: 1, adet: 5 }],
+    ['eldeki kalan işe yetiyor', [{ bekleyen: [bekleyen(8, '5.000')] }, [onceki({ istasyonda: '30.000' })]], { satir: 0, adet: 0 }],
+    ['yetiyor ama yolda teslim var', [{ bekleyen: [bekleyen(8, '5.000')], yolda: [yoldaki(8, 'ORN-PRC', '4.000')] }, [onceki({ istasyonda: '30.000' })]], { satir: 1, adet: 4 }],
+    ['iki girdiden yalnız biri yetmiyor', [{ bekleyen: [bekleyen(8, '5.000'), bekleyen(6, '3.000')] }, [onceki({ istasyonda: '30.000' }), onceki({ malzemeId: 6, istasyonda: '0.000' })]], { satir: 1, adet: 3 }],
+    ['malzemesi hiçbir girdide yok', [{ bekleyen: [bekleyen(99, '5.000')] }, [onceki({ istasyonda: '0.000' })]], { satir: 0, adet: 0 }],
+    ['işlenmiş parça, ham girdiye yazılmaz', [{ bekleyen: [bekleyen(8, '5.000')] }, [onceki({ tasinan: false, istasyonda: '0.000' })]], { satir: 0, adet: 0 }],
+    ['adım listede yok', [{ bekleyen: [bekleyen(8, '5.000')] }, []], { satir: 0, adet: 0 }],
+    ['aynı malzeme ama başka emrin', [{ bekleyen: [{ ...bekleyen(8, '5.000'), uretimEmriId: 43 }] }, [onceki({ istasyonda: '0.000' })]], { satir: 0, adet: 0 }],
+  ])('önceki istasyonda bekleyen yalnız alınacaksa gelendir: %s', (_ad, [d, m], gelen) => {
+    expect(ozet(d, m).gelen).toEqual(gelen);
+    const g = isimKur({ istasyonId: 7, uretimEmriId: 42, opNo: 10, isler: isler(m ?? []).isler, gelenler: [], gelecek: d!.bekleyen as never, sepet: { emirler: [], satirlar: [] }, gonderdiklerim: [] });
+    const cekilen = malzemeIsleri(g).filter((x) => x.eylem === 'cek').flatMap((x) => x.parcalar);
+    expect(cekilen.length).toBe(gelen.satir - (d!.yolda?.length ?? 0));
+  });
+  it('aynı emrin iki adımı ayrıdır: bekleyen, yalnız kendi adımının alacağıdır', () => {
+    const adim = (opNo: number, malzemeId: number) => ({ ...isler([onceki({ malzemeId, istasyonda: '0.000' })]).isler[0]!, opNo });
+    const l = [adim(10, 8), adim(20, 6)], b = [bekleyen(8, '5.000'), bekleyen(6, '3.000')] as never;
+    expect([10, 20, null].map((op) => cekilecekler(l, 42, op, b).map((x) => x.malzemeId))).toEqual([[8], [6], [8, 6]]);
   });
   it('elde ve eksik kalan işe göredir; hesaplanamayan girdi null kalır, girdisiz adım 0 girdidir', () => {
     expect((({ girdi: g, elde, eksik }) => [g, elde, eksik])(ozet({}, [girdi({ istasyonda: '12.000' })]))).toEqual([1, 12, 18]);

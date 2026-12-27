@@ -6,6 +6,7 @@ import type {
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { DurumKutusu, Dugme, Girdi, Rozet, SayfaBasligi, Simge, Tablo, useIzgaraListesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { YOK, zamanKisa } from '../bicim.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
@@ -247,16 +248,19 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
     anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const,
     hucre: (m: KmKaynaktaMuayeneSatiri) => <Dugme tur="birincil" onClick={(e) => { e.stopPropagation(); muayeneAcikYaz(m); }}>Muayene</Dugme>,
   }], []);
+  const [ara, araYaz] = useAdresAramasi();
   const bekleyenIzgara = useIzgaraListesi<BekleyenSatir>({
     anahtar: 'km-gkk-bekleyen', sutunlar: bekleyenSutunlari, satirlar: bekleyenSatirlari, degerListesi: true, siraDegeri: BEKLEYEN_SIRA_DEGERI,
-    arama: { yerTutucu: 'Mal kabul, emir, malzeme, lot, tedarikçi, talep, sipariş' },
+    arama: { deger: ara, degistir: araYaz, yerTutucu: 'Mal kabul, emir, malzeme, lot, tedarikçi, talep, sipariş' },
   });
+  const [kaynakAra, kaynakAraYaz] = useAdresAramasi('kaynak-ara');
   const kaynaktaIzgara = useIzgaraListesi<KmKaynaktaMuayeneSatiri>({
-    anahtar: 'km-gkk-kaynakta', sutunlar: kaynaktaSutunlari, satirlar: kaynakta, degerListesi: true, arama: { yerTutucu: 'Emir, OP, parça, firma' },
+    anahtar: 'km-gkk-kaynakta', sutunlar: kaynaktaSutunlari, satirlar: kaynakta, degerListesi: true, arama: { deger: kaynakAra, degistir: kaynakAraYaz, yerTutucu: 'Emir, OP, parça, firma' },
   });
+  const [gkkAra, gkkAraYaz] = useAdresAramasi('gkk-ara');
   const kayitIzgara = useIzgaraListesi<KmGirisKaydi>({
     anahtar: sekme === 'karar' ? 'km-gkk-karar' : 'km-gkk-yapilan', sutunlar: kayitSutunlari, satirlar: kayitSatirlari, degerListesi: true, siraDegeri: SIRA_DEGERI,
-    arama: { yerTutucu: 'GKK no, mal kabul, malzeme, lot, tedarikçi, talep, sipariş' },
+    arama: { deger: gkkAra, degistir: gkkAraYaz, yerTutucu: 'GKK no, mal kabul, malzeme, lot, tedarikçi, talep, sipariş' },
   });
 
   if (!yetki.onayla) {

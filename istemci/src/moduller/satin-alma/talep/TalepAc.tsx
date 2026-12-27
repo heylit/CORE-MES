@@ -9,6 +9,7 @@ import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { OneriliGirdi } from '../../../ortak/arayuz/OneriliGirdi.tsx';
 import { BELIRSIZ_MIKTAR, belirsizMiktarVar, miktarGirdisi } from '../../../ortak/veri/miktar.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
+import { useAyrilmaUyarisi } from '../../../ortak/rota/kaydedilmemis-is.ts';
 import { CizimSecici, TalepCizimleri, cizimBagla, secimAnahtari, useCizimOnerileri, type OneriBaglari, type SecilenCizim } from './Cizimler.tsx';
 import { AlternatifKartlari, useVarsayilanIsaretler } from './AlternatifKartlari.tsx';
 import { KabulSinirlari, useKabulZarfi } from './KabulSinirlari.tsx';
@@ -532,9 +533,12 @@ const ayrintiOzeti = (tur: TalepTuru, k: KalemTaslagi): string => [
 // Ana sayfadan satın alma talebi (kart #375): talep oturumdaki kişi adına açılır; fiyat, teklif ve tedarikçi burada yoktur.
 // 2871-1 a: `duzenlenen` verilirse form o talebin taslağını düzenler (tür ve emir değişmez); kayıt talebimi-duzenle ucuna sürümle gider.
 // 2876: `guncelleme` ile aynı form teklif toplanan talebin güncelleme talebini açar; eski talep değişmez, yeni talep ona bağlanır.
-export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenlenen = null, duzenlemeBitti, guncelleme = false }: {
+export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenlenen = null, duzenlemeBitti, guncelleme = false, vazgecildi, kirliBildir }: {
   taslak?: readonly OnTalep[] | null; taslakEmri?: number | null; taslakBitti?: (gonderildi: boolean) => void; duzenlenen?: Talebim | null; duzenlemeBitti?: () => void;
   guncelleme?: boolean;
+  /** Vazgeç basıldı; kapatmayı (gerekirse sorarak) çağıran yapar. */
+  vazgecildi?: () => void;
+  kirliBildir?: (kirli: boolean) => void;
 } = {}) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -576,6 +580,14 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     emirIdYaz('');
     hataYaz(null);
   }, [duzenlenen]);
+  // Kirlilik, kişinin forma ilk dokunduğu andaki içeriğe göredir: ön talepten, düzenlenen talepten ve kartın varsayılanlarından
+  // kendiliğinden dolan alan değişiklik sayılmaz.
+  const icerik = JSON.stringify([tur, kalemler, tarih, aciklama, kategori, emirId, projeId, cizimler]);
+  const [ilkIcerik, ilkIcerikYaz] = useState<string | null>(null);
+  const dokunuldu = () => { ilkIcerikYaz((x) => x ?? icerik); };
+  const kirli = ilkIcerik !== null && ilkIcerik !== icerik;
+  useLayoutEffect(() => { kirliBildir?.(kirli); }, [kirli, kirliBildir]);
+  useAyrilmaUyarisi('Satın alma talebi', kirli);
   const temizle = () => { kalemlerYaz([bosKalem()]); tarihYaz(''); aciklamaYaz(''); kategoriYaz(''); emirIdYaz(''); projeIdYaz(''); hataYaz(null); cizimlerYaz([]); denendiYaz(false); };
   // 3442-2: talep açılınca seçilen çizimler bağlanır; bağlanamayan çizim talebi geri almaz, kişiye söylenir.
   const cizimleriBagla = async (talepId: string, no: string) => {
@@ -654,7 +666,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
       tekrarKorumaliGonder((deneme) => cagri.post('/satin-alma-talepleri/hizli-ac', { govde, ...deneme, ...SURE }), { ...SURE, istekKimligi: govde.id }),
     onSuccess: async (t) => {
       await cizimleriBagla(t.id, t.no);
-      bildir('tamam', `${t.no} açıldı; satın almaya düştü.`);
+      bildir('tamam', `${t.no} açıldı; ${t.durum === 'talep_onayda' ? 'talep onayı bekliyor' : 'satın almaya düştü'}.`);
       temizle();
       void istemci.invalidateQueries({ queryKey: anahtarlar.taleplerimHepsi });
       void istemci.invalidateQueries({ queryKey: anahtarlar.ozet });
@@ -774,13 +786,14 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const talepEmri = duzenlenen?.uretimEmriNo == null ? undefined : duzenlenen.kalemler.find((x) => x.uretimEmriNo === duzenlenen.uretimEmriNo);
   const yeniKalemEmri = duzenlenen === null ? { emirId } : { emirId: talepEmri?.uretimEmriId == null ? '' : String(talepEmri.uretimEmriId), emirNo: talepEmri?.uretimEmriNo ?? null };
 
-  const vazgec = duzenlenen !== null
-    ? () => { temizle(); duzenlemeBitti?.(); }
+  const vazgec = vazgecildi !== undefined ? (duzenlenen !== null || bagli ? vazgecildi : null)
+    : duzenlenen !== null ? () => { temizle(); duzenlemeBitti?.(); }
     : bagli ? () => { kalemlerYaz([bosKalem()]); tarihYaz(''); emirIdYaz(''); hataYaz(null); denendiYaz(false); taslakBitti?.(false); } : null;
 
   return (
     <>
-      <form className="sa-talep" onSubmit={(e) => { e.preventDefault(); gonderTikla(); }} noValidate>
+      <form className="sa-talep" onSubmit={(e) => { e.preventDefault(); gonderTikla(); }} noValidate
+        onPointerDownCapture={dokunuldu} onKeyDownCapture={dokunuldu} onChangeCapture={dokunuldu} onClickCapture={dokunuldu}>
         <p className="sa-talep-giris"><span className="sa-talep-not">İhtiyacınızı yazın; satın alma teklif toplar ve size durumunu bildirir.</span> <ZorunluNotu /></p>
         {/* 4439: form tek çerçevede tek tablo gibi okunur: üst bilgi hücreleri, kalem satırları ve çizim aynı çizgilerle ayrılır. */}
         <div className="sa-talep-belge">

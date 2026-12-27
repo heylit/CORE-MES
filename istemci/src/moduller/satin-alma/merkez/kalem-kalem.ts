@@ -6,7 +6,7 @@ import { fazlaMetni } from "#paylasilan/fazla-miktari.ts";
 import type { Award, PurchaseRequest, RequestItem } from "./tipler.ts";
 import { COMMITTED, OPEN } from "./constants.ts";
 import { S, V, backend, canWrite, saveRequest, settings } from "./store.ts";
-import { approvalState, awardOrders, basamakFiyati, evaluate, itemCost, itemLineCost, miktarSayisi, rateFor, supName, type EvalRow, type Evaluation } from "./calc.ts";
+import { approvalState, awardOrders, basamakFiyati, evaluate, itemCost, itemLineCost, miktarSayisi, rateFor, siparisKalemFiyati, siparisKalemTutari, supName, type EvalRow, type Evaluation } from "./calc.ts";
 import { $, $$, esc, fiyatKilitli, isNum, kokIcinde, money, numIn, parseNum, todayStr } from "./util.ts";
 import { onaylayabilir } from "./roles.ts";
 import { render } from "./views.ts";
@@ -200,20 +200,19 @@ export function siparisKalemleriHTML(r: PurchaseRequest, { tedarikciSutunu = tru
   const toplam = new Map<string, number>();
   const satirlar = awardOrders(r).filter((o) => teklifId === null || o.qid === teklifId).flatMap((o) => o.items.map((it) => {
     const l = a.lines?.find((x) => x.itemId === it.id && x.quoteId === o.qid);
-    const miktar = l?.qty ?? it.qty ?? null;
-    const h = isNum(miktar) ? basamakFiyati(o.q, it.id, miktar) : null;
+    const { miktar, fiyat } = siparisKalemFiyati(r, o, it), tutar = siparisKalemTutari(r, o, it);
     const alinan = l?.received ?? null;
     const fazla = o.excess.find((f) => f.satirId === l?.id)?.ozet;
     // Mal kabul yoksa teslim alınan sıfırdır (bilinmiyor değil): sunucu teslimsiz satırda boş gönderir.
     const birim = l?.unit ?? it.unit;
     // 3799: döviz tutarın altında TL karşılığı, talebin kuruyla (siparişte sabit kur).
-    if (h) toplam.set(o.q.currency, (toplam.get(o.q.currency) ?? 0) + h.line);
+    if (tutar !== null) toplam.set(o.q.currency, (toplam.get(o.q.currency) ?? 0) + tutar);
     const tl = (n: number) => `${money(n, o.q.currency)}${o.q.currency === "TRY" ? "" : `<span class="sub">${money(n * rateFor(r, o.q, settings()))}</span>`}`;
     return `<tr><td class="lead"><b>${esc(it.name)}</b>${it.spec ? `<span class="sub">${esc(it.spec)}</span>` : ""}</td>
       ${tedarikciSutunu ? `<td data-l="Tedarikçi">${esc(supName(o.q))}${o.orderNo ? `<span class="sub">${esc(o.orderNo)}</span>` : ""}</td>` : ""}
       <td class="r num" data-l="Sipariş miktarı">${isNum(miktar) ? `${numIn(miktar)} ${esc(birim)}` : "–"}</td>
-      <td class="r num" data-l="Birim fiyat">${h ? tl(h.unit) : "–"}</td>
-      <td class="r num" data-l="Tutar">${h ? tl(h.line) : "–"}</td>
+      <td class="r num" data-l="Birim fiyat">${fiyat === null ? "–" : tl(fiyat)}</td>
+      <td class="r num" data-l="Tutar">${tutar === null ? "–" : tl(tutar)}</td>
       <td class="r num" data-l="Teslim alınan">${ordered ? `${numIn(alinan ?? 0)} ${esc(birim)}` : "–"}${ilerleme && ordered && isNum(miktar) && miktar > 0 ? `<span class="tc-ilerleme sa-sp-cubuk" data-boy="ince" data-ton="${(alinan ?? 0) >= miktar ? "tamam" : "calisiyor"}"><progress max="${miktar}" value="${Math.min(miktar, alinan ?? 0)}" aria-label="${esc(it.name)} teslim"></progress></span>` : ""}${fazla ? ` <span class="flag ${fazla.durum === "acik" ? "warn" : "mute"}" data-sa-fazla>${esc(fazlaMetni(fazla))}</span>` : ""}</td>
       <td class="r num" data-l="Kalan">${ordered && isNum(miktar) ? `${numIn(Math.max(0, miktar - (alinan ?? 0)))} ${esc(birim)}` : "–"}</td>
       <td class="acts">${degistir && !o.logo?.logodanAlindi ? `<button class="btn sm" data-act="order-item-change" data-item="${it.id}">Değiştir</button>` : ""}</td></tr>`;
@@ -221,7 +220,7 @@ export function siparisKalemleriHTML(r: PurchaseRequest, { tedarikciSutunu = tru
   if (!satirlar.length) return "";
   return `<div data-sa-siparis-kalemleri>${baslik ? '<h3 class="small">Kalem kalem sipariş</h3>' : ""}<div class="tw"><table class="itbl rt"><thead><tr><th>Kalem</th>${tedarikciSutunu ? "<th>Tedarikçi</th>" : ""}<th class="r">Sipariş miktarı</th><th class="r">Birim fiyat</th><th class="r">Tutar</th><th class="r">Teslim alınan</th><th class="r">Kalan</th><th><span class="sr-only">Değiştir</span></th></tr></thead>
     <tbody>${satirlar.join("")}</tbody>${ilerleme && toplam.size && !fiyatKilitli() ? `<tfoot><tr class="sa-sp-toplam"><td class="lead"><b>Toplam</b></td><td></td><td></td><td class="r num" data-l="Toplam tutar"><b>${[...toplam].map(([c, n]) => money(n, c)).join(" + ")}</b></td><td></td><td></td><td></td></tr></tfoot>` : ""}</table></div>
-    <p class="xs muted">Tutarlar KDV hariç, teklif para biriminde; nakliye ve masraf hariç.${degistir ? " Miktar ve birim \"Değiştir\" ile güncellenir; gerekçesiyle geçmişe yazılır, Logo'ya gitmiş siparişe düzenleme gider." : ""}</p></div>`;
+    <p class="xs muted">Tutarlar iskonto düşülmüş, KDV hariç, teklif para biriminde; nakliye ve masraf hariç.${degistir ? " Miktar ve birim \"Değiştir\" ile güncellenir; gerekçesiyle geçmişe yazılır, Logo'ya gitmiş siparişe düzenleme gider." : ""}</p></div>`;
 }
 
 /* ---------------- olaylar ---------------- */

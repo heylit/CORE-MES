@@ -61,9 +61,10 @@ describe('Merkez bağlama', () => {
   it('ekran yeniden açılınca başka sayfada açılan talep sunucudan alınır; yenileme düşerse eldeki talepler kalır', async () => {
     const cevaplar = [() => json(200, acilis([talep(ILK, 'ST-2026-001')])), () => json(200, acilis([talep(ILK, 'ST-2026-001'), talep(YENI, 'ST-2026-002')])),
       () => json(500, { hata: { kod: 'SUNUCU', ileti: 'x' } })];
-    // Onaylı liste (3279 a) ayrı istektir; sayım yalnız açılış isteğini sayar.
-    const f = vi.fn(async (adres: string) => (adres.includes('/satin-alma-onayli-liste') ? json(200, {}) : cevaplar.shift()!()));
-    const acilisSayisi = () => f.mock.calls.filter(([adres]) => !adres.includes('/satin-alma-onayli-liste')).length;
+    // Onaylı liste (3279 a) ve onay bütçesi (4947) ayrı isteklerdir; sayım yalnız açılış isteğini sayar.
+    const ayri = (adres: string) => adres.includes('/satin-alma-onayli-liste') || adres.includes('/satin-alma-onay-butcesi');
+    const f = vi.fn(async (adres: string) => (ayri(adres) ? json(200, {}) : cevaplar.shift()!()));
+    const acilisSayisi = () => f.mock.calls.filter(([adres]) => !ayri(adres)).length;
     vi.stubGlobal('fetch', f);
     const ac = () => {
       const kok = document.createElement('div');

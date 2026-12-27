@@ -25,7 +25,8 @@ export interface HaritaOzellikleri {
   cizgiler: readonly HaritaCizgisi[]; isaretler: readonly HaritaIsareti[]; noktalar: readonly HaritaNoktasi[];
   fabrika: { boylam: number; enlem: number } | null; imlec?: { boylam: number; enlem: number; etiket?: string } | null;
   secimKipi?: boolean; onSec?: (boylam: number, enlem: number) => void; onNokta?: (id: number) => void; onIsaret?: (anahtar: string) => void;
-  cevre?: CevreVerisi; enKucukOlcek?: number; ilkNoktalar?: Konum[]; onGorunum?: (g: HaritaGorunumu) => void;
+  // ilAdlari: çevredeki illerin adını da yazar; kendi katmanını koyan ekran vermez.
+  cevre?: CevreVerisi; ilAdlari?: boolean; enKucukOlcek?: number; ilkNoktalar?: Konum[]; onGorunum?: (g: HaritaGorunumu) => void;
   etiket: string;
 }
 
@@ -265,6 +266,11 @@ export const Harita = forwardRef<HaritaKolu, HaritaOzellikleri>(function Harita(
         return { ...i, x: sx(i.boylam) + sira * birim * 5.5, y: sy(i.enlem) };
       });
       for (const m of isaretler) dolu.push([m.x - birim * 4, m.y - birim * 7.5, m.x + birim * 4, m.y + birim]);
+      if (o.imlec) {
+        // Seçili yerin adı en üstte yazılır; şehir ve il adları onun üstüne binmesin.
+        const x = sx(o.imlec.boylam), y = sy(o.imlec.enlem), r = birim * 2.5; ctx.font = yazi(600, P.yaziKucuk);
+        dolu.push([x - r * 1.6, y - r * 1.6, x + r * 1.8 + (o.imlec.etiket ? ctx.measureText(o.imlec.etiket).width : 0), y + r * 1.6]);
+      }
       const { olcek: q, sinir: [hb, hg] } = o.harita, sinifSiniri = k < 2.5 ? ['city', 'town'] : k < 6 ? ['city', 'town', 'suburb'] : null;
       if (!o.cevre || k >= CEVREDE_YER_ADI_OLCEGI) for (const [ad, xq, yq, sinif] of o.harita.yerler) {
         if (sinifSiniri && !sinifSiniri.includes(sinif)) continue;
@@ -273,6 +279,12 @@ export const Harita = forwardRef<HaritaKolu, HaritaOzellikleri>(function Harita(
         ctx.font = yazi(buyuk ? 700 : 500, buyuk ? P.yaziOrta : P.yaziKucuk);
         const w = ctx.measureText(ad).width + 6; if (!bos(x - w / 2, y - 8, w, 16)) continue;
         ctx.strokeStyle = P.hale; ctx.lineWidth = 3.2; ctx.lineJoin = 'round'; ctx.strokeText(ad, x, y); ctx.fillStyle = P.yazi; ctx.fillText(ad, x, y);
+      }
+      if (o.cevre && o.ilAdlari && k < CEVREDE_YER_ADI_OLCEGI) for (const il of o.cevre.iller) {
+        const x = sx(il.orta[0]!), y = sy(il.orta[1]!); if (x < -pay || y < -pay || x > B.genislik + pay || y > B.yukseklik + pay) continue;
+        ctx.font = yazi(500, P.yaziKucuk);
+        const w = ctx.measureText(il.ad).width + 6; if (!bos(x - w / 2, y - 8, w, 16)) continue;
+        ctx.strokeStyle = P.hale; ctx.lineWidth = 3.2; ctx.strokeText(il.ad, x, y); ctx.fillStyle = P.yazi; ctx.fillText(il.ad, x, y);
       }
       for (const n of o.noktalar) {
         if (isaretler.some((i) => i.boylam === n.boylam && i.enlem === n.enlem)) continue;
