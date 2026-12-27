@@ -3040,12 +3040,20 @@ type YazilanKalem = MirasKalemi & { miktar: bigint };
 type MirasKalemi = { malzemeId: number; statuId: number | null; hedefStatuId: number | null; miras?: PlanMirasi };
 // İşin adımda (düzeltmeden sonra) sayılanı ve yapacağı adet.
 async function adimSayisi(db: Db, uretimEmriId: number, d: MirasDuzeltmesi): Promise<{ butunu: { saglam: bigint; hurda: bigint }; hedef: bigint }> {
-  // Birleşen kolun parçası işin adedine dönmüştür: adedi ayrıca eklenmez, sayılanı eklenir.
   const butunu = await kalanSayilan(db, [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)], d);
-  // 5173: karar bekleyen parça da işin payından çıkmıştır; sayısı ve malzemesi kendi kolundadır.
+  return { butunu, hedef: await adimHedefi(db, uretimEmriId, await duzeltilenOp(db, d)) };
+}
+// 5173: karar bekleyen parça da işin payından çıkmıştır; sayısı ve malzemesi kendi kolundadır. Birleşen kolun yaptığı da adetten düşülüdür (5211):
+// sayılanı işinkine eklendiğinden adedi de eklenir. Kolun eksik saydığı, işin fazlasını örtmez.
+async function adimHedefi(db: Db, uretimEmriId: number, opNo: number): Promise<bigint> {
   let hedef = 0n;
-  for (const h of await adimHedefleri(db, [uretimEmriId], await duzeltilenOp(db, d))) hedef += h.adet - BigInt(await acikKolaAyrilan(db, h.isEmriId)) * 1000n;
-  return { butunu, hedef };
+  for (const h of await adimHedefleri(db, [uretimEmriId], opNo)) hedef += h.adet - BigInt(await acikKolaAyrilan(db, h.isEmriId)) * 1000n;
+  for (const kol of await emrinBirlesmisKollari(db, uretimEmriId)) {
+    const sayilan = [...(await adimSayilanlari(db, [kol], opNo)).values()].reduce((t, s) => t + s.saglam + s.hurda, 0n);
+    const [kendi] = await adimHedefleri(db, [kol], opNo);
+    hedef += kendi === undefined ? sayilan : enAzi(sayilan, kendi.adet);
+  }
+  return hedef;
 }
 // gereken: kalan sağlamın çekmiş olması gereken miktar. fazla: düzeltmeden önce işin adedini (hurda dahil) aşan sayının miktarı; yalnız o
 // kadarı hiç düşülmemiş sayılır. Fazlası olmayan eksik, parçası eski kuralla düşülmemiş sayımdandır: son sayımların çektiği geri verilir (K15).

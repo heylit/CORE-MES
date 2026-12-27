@@ -11,7 +11,7 @@ import { hataliElleOrtami, type Ayrilan } from './hatali-parca-elle-ortak.test.t
 // bir parça koyar. "?" o andaki yeri okur: parça eski istasyonda, yenisinde ve depoda kaç adettir (ara).
 // Sayım: "Ab" adımı başlatıp bir sağlam sayar, "A!" bunun reddini bekler, "Ao" ilk parçayı onaylar; "+1", "-1" sağlam, "+1h" hurda sayımı, "h" hatalı ayırma,
 // "H", "K", "R" ona hurda, kabul, rework kararı (rework kolu da sayılır), "|" bitiş, "=2" son adımı (OP 40) iki sağlamla bitirir. "~" ile bağlı işler
-// aynı anda yapılır.
+// aynı anda yapılır. "A/1" A'dan OP 40'ta katılacak bir adetlik kol ayırır (sıradaki harf olur).
 const ROTALAR = {
   dallı: [{ op: 10, dal: 'A', oncul: [], ham: '5' }, { op: 20, dal: 'A', oncul: [10] }, { op: 25, dal: 'B', oncul: [], ikinci: '2' }, { op: 30, oncul: [20, 25] }],
   öncüllü: [{ op: 10, oncul: [], ham: '5' }, { op: 20, oncul: [10] }, { op: 30, oncul: [20] }],
@@ -57,6 +57,7 @@ export const SILINMIS_SIRALARI: readonly YoldaSirasi[] = [
   { ...IKI, ad: 'bir parça silinmiş, biri yolda', sira: 'BG2 AG1 S Ab A+1 A| ? Bb B+1 B| L', ara: [[3, -1, 0]], uyari: DUSULMEDI },
   { ...IKI, ad: 'kendi parçası silinmiş, kardeşinki yolda', sira: 'BG2 AS Ab A+1 A| ? Bb B+1 B| L', ara: [[2, 0, 0]], uyari: DUSULMEDI },
   { ...IKI, ad: 'kendi parçası silinmiş, depoda sahipsiz parça var', sira: 'BG2 AS F Ab A+1 A| ? Bb B+1 B| L', ara: [[2, 0, 1]], son: [0, 0, 1], uyari: DUSULMEDI },
+  { partiler: [3, 2], dort: true, ad: 'kolu katılmış partide sayım geri alınır', sira: 'AG2 BG2 AS L A/1 Cb C| Ab A+1 ? A-1 ? A+1 A| Bb B+1 B| A=3 B=2', ara: [[0, 2, 0], [0, 3, 0]], uyari: DUSULMEDI },
   { partiler: [3, 1], ad: 'biri silinmiş, ikisi yolda, depoda sahipsiz parça var', sira: 'BG1 AG2 AS F Ab A+2 A| ? Bb B| L', ara: [[3, -2, 1]], son: [0, 0, 1], uyari: DUSULMEDI },
 ];
 
@@ -127,7 +128,8 @@ export function yoldakiParcaDenemeleri(ad: string, rota: YoldaRotasi, siralar: r
         return;
       }
       const e = isler['ABC'.indexOf(adim[0]!)]!, is = adim.slice(1);
-      if (is === 'b') await t.basla(e, 30);
+      if (is.startsWith('/')) { const yeniKol = await t.kolAyir(e, ROTALAR[rota].length, Number(is.slice(1)), 40); isler.push(yeniKol); await yerlestir(yeniKol); }
+      else if (is === 'b') await t.basla(e, 30);
       else if (is === '!') await reddedilir(e);
       else if (is === 'o') await t.tx((db) => kararliSayimiSonuclandir(db, t.yonetici(), e, 'onay'));
       else if (is === 'S') {
