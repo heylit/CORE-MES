@@ -1305,7 +1305,7 @@ describe('Mal kabul', () => {
     expect(g.satirlar[1]).toEqual({ malzemeId: 906, miktar: '1', siparisSatirId: 52 });
   });
   it('giriş işlemi olmayan kişi formu görmez, belge listesini görür', async () => {
-    sunucuKur(OKUYUCU, { 'GET /stok/mal-kabuller': () => json(200, bosListe), 'GET /stok/konumlar': () => json(200, bosListe) });
+    sunucuKur(OKUYUCU, { 'GET /stok/mal-kabul-satirlari': () => json(200, bosListe), 'GET /stok/konumlar': () => json(200, bosListe) });
     ac('/stok/mal-kabul');
     expect(await screen.findByText('Henüz mal kabul yok.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Kabul et' })).toBeNull();

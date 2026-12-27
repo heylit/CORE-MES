@@ -9,7 +9,7 @@ import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import { CSV_AZAMI_SATIR, tumSatirlar } from '../../ortak/veri/butun-sayfalar.ts';
-import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { stokCsvAlani } from './csv-alani.ts';
 import { CIKIS_NEDENI, HAREKET_KAYNAKLARI, HAREKET_TONU, HAREKET_TURLERI, hareketEtiketi, hareketIsareti, hareketYeri, miktarMetni, zamanMetni } from './gorunum.ts';
@@ -160,7 +160,7 @@ export function Hareketler() {
     baslangic: gecerliGun(gunBaslangic) ? gunBasiIso(gunBaslangic) : undefined,
     bitis: gecerliGun(gunBitis) ? gunBasiIso(ertesiGun(gunBitis)) : undefined,
   };
-  const l = useQuery({ queryKey: anahtarlar.liste('hareketler', istek), queryFn: () => api.get<HareketlerCevabi>(`/stok/hareketler${sorguMetni(istek)}`) });
+  const l = useQuery({ queryKey: anahtarlar.liste('hareketler', istek), placeholderData: sayfaDegisirkenTut(anahtarlar.liste('hareketler', istek)), queryFn: () => api.get<HareketlerCevabi>(`/stok/hareketler${sorguMetni(istek)}`) });
   useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
   const [indiriliyor, setIndiriliyor] = useState(false);
   const indir = async () => {
@@ -204,7 +204,7 @@ export function Hareketler() {
             arac={{
               arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Malzeme, belge no, lot, konum' },
             }}
-            satirAnahtari={(h) => h.id} yukleniyor={l.isPending} bosMesaj="Bu süzgece uyan iş yok."
+            satirAnahtari={(h) => h.id} yukleniyor={l.isPending} mesgul={l.isPlaceholderData} bosMesaj="Bu süzgece uyan iş yok."
             siralama={liste.siralama} siralamaDegistir={liste.siralamaDegistir}
             grup={{ yol: (h) => [gunAnahtari(h.zaman)], baslik: (yol) => gunBasliklari.get(yol[0] ?? '') ?? yol[0] }}
             gorunumler={{
@@ -212,7 +212,7 @@ export function Hareketler() {
               simdiki: () => liste.suzgecler.gorunum,
               uygula: (d) => { if (d === '' || GORUNUM_SIRASI.includes(d as YapilanGorunumu)) liste.suzgecDegistir({ gorunum: d as '' | YapilanGorunumu }); },
             }}
-            {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir } } : {})} />
+            sayfalama={liste.sayfalama(l.data)} />
         )}
       </Kart>
       <OnayPenceresi acik={geriAlinan !== null} baslik="Hareketi geri al" onayMetni="Geri al" tehlikeli yukleniyor={komut.isPending}

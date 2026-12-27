@@ -9,7 +9,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { KarsilamaCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import type { CikisCevabi, GirisGovdesi, OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { SaglikCevabi } from '#paylasilan/sozlesme/saglik.ts';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { App } from './App.tsx';
 import { anaSayfaKaynaklari, anaSayfaKartlari } from './ortak/rota/ana-sayfa.ts';
 import { useAyrilmaUyarisi } from './ortak/rota/ayrilma-uyarisi.tsx';
@@ -262,6 +262,34 @@ describe('App modul rotalari', () => {
     await ac({ ...OPERATOR, roller: ['operator'], islemler: [...OPERATOR.islemler, 'sayfa.uretim-terminali'] }, '/');
     expect(await screen.findByRole('region', { name: 'Bugün dikkat' })).toBeTruthy();
     expect(screen.queryByText('Sayfa bulunamadı')).toBeNull();
+  });
+
+  it('5394: adres hemen cizilir; cizim beklemeden gelen iki basis iki sayfa, iki harf iki harf sayilir', async () => {
+    const Liste = () => {
+      const [p, yaz] = useSearchParams();
+      const sayfa = Number(p.get('sayfa') ?? 1);
+      return (
+        <>
+          <button onClick={() => yaz({ sayfa: String(sayfa + 1) })}>Sonraki</button>
+          <input aria-label="Deneme kutusu" value={p.get('ara') ?? ''} onChange={(o) => yaz({ ara: o.target.value })} />
+        </>
+      );
+    };
+    await ac(STOK_GOREN, '/stok', [{ yol: '/stok', ekran: Liste }]);
+    const dugme = await screen.findByRole('button', { name: 'Sonraki' });
+    const kutu = screen.getByLabelText<HTMLInputElement>('Deneme kutusu');
+    const deger = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+    // Testin `act` sarmalı her basıştan sonra çizimi bitirir ve gecikmeyi saklar.
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+    for (let i = 0; i < 2; i += 1) { dugme.click(); await Promise.resolve(); }
+    expect(window.location.search).toBe('?sayfa=3');
+    for (const harf of ['m', 'i', 'l']) {
+      deger.set!.call(kutu, kutu.value + harf);
+      kutu.dispatchEvent(new Event('input', { bubbles: true }));
+      await Promise.resolve();
+    }
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    expect(window.location.search).toBe('?ara=mil');
   });
 
   it('5290: ayni rotada baska kayda gecince onceki kayda yazilan ekranda kalmaz', async () => {

@@ -7,7 +7,7 @@ import { StokKontrol } from './StokKontrol.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import { CSV_AZAMI_SATIR, tumSatirlar } from '../../ortak/veri/butun-sayfalar.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
-import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { STOK_DURUMLARI } from './gorunum.ts';
 import { EtiketMerkeziDugmesi, etiketMerkeziAdresi, useEtiketMerkezi } from './Etiketler.tsx';
@@ -87,7 +87,7 @@ function MalzemeListesi({ bolumSec }: { bolumSec: () => void }) {
     sayfaBoyu: { deger: liste.sayfaBoyu ?? SAYFA_BOYLARI[0], secenekler: SAYFA_BOYLARI, degistir: liste.sayfaBoyuDegistir },
   });
   useEffect(() => { const t = setTimeout(() => { if (arama !== liste.suzgecler.metin) liste.suzgecDegistir({ metin: arama }); }, 300); return () => clearTimeout(t); }, [arama]);
-  const l = useQuery({ enabled: ozel === null, queryKey: anahtarlar.liste('malzemeler', liste.sorgu), queryFn: () => api.get<MalzemelerCevabi>(`/stok/malzemeler${sorguMetni(liste.sorgu)}`) });
+  const l = useQuery({ enabled: ozel === null, queryKey: anahtarlar.liste('malzemeler', liste.sorgu), placeholderData: sayfaDegisirkenTut(anahtarlar.liste('malzemeler', liste.sorgu)), queryFn: () => api.get<MalzemelerCevabi>(`/stok/malzemeler${sorguMetni(liste.sorgu)}`) });
   const p = useQuery({ queryKey: [...anahtarlar.hepsi, 'panel'], queryFn: () => api.get<PanelCevabi>('/stok/panel') });
   useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
   // Durum süzgeci görünüm sekmesidir (3911 b): seçim adreste kalır, sayısı paneldendir.
@@ -148,7 +148,7 @@ function MalzemeListesi({ bolumSec }: { bolumSec: () => void }) {
       </div>
       {ozel === 'sahipsiz' ? <SahipsizStatulu gorunumler={gorunumler} /> : ozel === 'defter' ? <DefterFarklari gorunumler={gorunumler} /> : <Kart>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
-          <StokIzgarasi anahtar="stok:malzemeler" kip="kayit" sayfali csvYok etiket="Malzeme stokları" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}
+          <StokIzgarasi anahtar="stok:malzemeler" kip="kayit" sayfali csvYok etiket="Malzeme stokları" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(m) => m.malzemeId} yukleniyor={l.isPending} mesgul={l.isPlaceholderData}
             satirSec={(m) => { void yonlendir(`/stok/malzemeler/${m.malzemeId}`); }} bosMesaj={kartlar ? 'Malzeme kartı yok; kartı Malzemeler sayfasında açın.' : 'Bu süzgece uyan malzeme yok. Stoğu olmayan kartlar Bütün kartlar süzgecinde.'}
             {...(kartlar ? {} : { siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir })} toplu={{ eylemler: topluEylemler }}
             gizle={(a) => { if (GIZLENEBILIR.some((g) => g.anahtar === a) && !secim.gizli.has(a)) secim.degistir(a as GizlenebilirSutun); }}
@@ -157,7 +157,7 @@ function MalzemeListesi({ bolumSec }: { bolumSec: () => void }) {
               arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Ad, stok kodu, statü, konum kodu, parti no ya da kart numarası' },
               ...araclar.arac,
             }}
-            {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir } } : {})} />
+            sayfalama={liste.sayfalama(l.data)} />
         )}
       </Kart>}
       {araclar.pencere}

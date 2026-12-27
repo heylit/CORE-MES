@@ -175,7 +175,7 @@ export function Projeler() {
                     {yazabilir && <Dugme simge="plus" onClick={() => { yeniYaz(true); }}>Proje ekle</Dugme>}
                   </div>
                 )}
-                {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir } } : {})}
+                sayfalama={liste.sayfalama(l.data)}
               />
             </div>
           )}
