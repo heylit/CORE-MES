@@ -373,18 +373,25 @@ export const lotUstleri = (db: Db, idler: readonly number[]): Promise<{ alt: num
 export interface SayimLotuBagiHam {
   id: string | null; ust: number; alt: number; tur: 'bolme' | 'birlesme' | 'devir'; adet: number | null;
   altMalzemeId: number; malzemeId: number | null; statuId: number | null; kaliteDurumu: string | null;
+  kararKaydiId: number | null; // kararın böldüğü parçanın hatalı kaydı
 }
 export const sayimLotuSoyu = (db: Db, lotId: number, kartlar: readonly number[]): Promise<SayimLotuBagiHam[]> =>
   db.sorgu<SayimLotuBagiHam>(`WITH RECURSIVE k(id) AS (
        SELECT unnest($2::int[])
        UNION SELECT CASE WHEN s.ust_refakat_partisi_id = k.id THEN s.alt_refakat_partisi_id ELSE s.ust_refakat_partisi_id END
          FROM k JOIN stok_uretim_lotu_soyu s ON (s.ust_refakat_partisi_id = k.id OR s.alt_refakat_partisi_id = k.id) AND s.tur IN ('bolme', 'birlesme', 'devir'))
-     SELECT b.id::text AS id, b.ust, b.alt, b.tur, b.adet, b."altMalzemeId", b."malzemeId", b."statuId", b."kaliteDurumu"
+     SELECT b.id::text AS id, b.ust, b.alt, b.tur, b.adet, b."altMalzemeId", b."malzemeId", b."statuId", b."kaliteDurumu", b."kararKaydiId"
        FROM stok_refakat_partisi l
        LEFT JOIN (
          SELECT s.id, s.ust_refakat_partisi_id AS ust, s.alt_refakat_partisi_id AS alt, s.tur, r.adet, r.malzeme_id AS "altMalzemeId",
-                h.malzeme_id AS "malzemeId", h.kaynak_statu_id AS "statuId", h.kaynak_kalite_durumu AS "kaliteDurumu"
+                h.malzeme_id AS "malzemeId", h.kaynak_statu_id AS "statuId", h.kaynak_kalite_durumu AS "kaliteDurumu",
+                kt.kayit AS "kararKaydiId"
            FROM stok_uretim_lotu_soyu s JOIN stok_refakat_partisi r ON r.id = s.alt_refakat_partisi_id
+           -- Kararın bölmesi ve açtığı teslim aynı işlemdedir; lotun sonraki teslimi başka bir kararın olabilir.
+           LEFT JOIN LATERAL (
+             SELECT split_part(t.kaynak_kimligi, ':', 2)::int AS kayit FROM stok_teslim t JOIN stok_parti tp ON tp.id = t.parti_id
+              WHERE s.tur = 'bolme' AND tp.refakat_partisi_id = s.alt_refakat_partisi_id AND t.gonderim = s.zaman AND t.kaynak_kimligi LIKE 'karar:%'
+              ORDER BY t.id LIMIT 1) kt ON true
            LEFT JOIN LATERAL (
              SELECT x.malzeme_id, x.kaynak_statu_id, x.kaynak_kalite_durumu FROM stok_parti hp JOIN stok_hareketi x ON x.hedef_parti_id = hp.id
                JOIN stok_parti kp ON kp.id = x.parti_id
