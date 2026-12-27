@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { OnRotaCevabi, OnRotaOzeti, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OnRotaOperasyonlari } from './OnRotaOperasyonlari.tsx';
+import { acikFormSinavi, baskaYerSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
+import { api } from '../../ortak/veri/api.ts';
+import { anahtarlar } from './anahtarlar.ts';
 
 // 4208 A: operasyon sırası hücre içinde; yapıştırma önce kontrol penceresinden (2 a). Biçim sözleşmeden; örnek veri uydurmadır.
 const OZET = {
@@ -46,7 +49,7 @@ function cizdir() {
 }
 const hucre = (ad: RegExp | string) => within(screen.getByRole('table', { name: 'Operasyon sırası' })).getByRole('button', { name: ad });
 // Metin ve sayı hücresi (açılır liste değil).
-function yaz(ad: string, deger: string) {
+function yaz(ad: RegExp | string, deger: string) {
   fireEvent.click(hucre(ad));
   const g = screen.getByRole('textbox');
   fireEvent.change(g, { target: { value: deger } });
@@ -155,3 +158,25 @@ describe('Ön rota operasyon sırası hücre içinde (4208)', () => {
     expect(govdeler[0]!.govde['operasyonlar']).toEqual([]);
   });
 });
+
+// Sayfanın yaptığı gibi: ön rota sorgudan okunur, tabloya verilir.
+function Okuyan() {
+  const c = useQuery({ queryKey: anahtarlar.onRota(10), queryFn: () => api.get<OnRotaCevabi>('/proses/on-rotalar/10') });
+  return c.data ? <OnRotaOperasyonlari r={c.data.onRota} /> : null;
+}
+const opAc = async (ek: Partial<OnRotaCevabi['onRota']>) => {
+  sunucuKur();
+  const asil = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => (adres === '/api/proses/on-rotalar/10' ? json(200, { onRota: ON_ROTA }) : asil(adres, istek))));
+  const d = cakismaSunucusu({ oku: (y) => y === '/proses/on-rotalar/10', yeni: { onRota: { ...ON_ROTA, surum: 5, ...ek } }, yaz: /on-rotalar\/10\/kaydet$/, yeniSurum: 5, cevap: () => ({ id: 10, surum: 6 }) });
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><Okuyan /></BildirimSaglayici></QueryClientProvider>);
+  await screen.findByRole('table', { name: 'Operasyon sırası' });
+  return d;
+};
+const opYazilan = { yaz: () => { yaz(/^OP 10 Ayar/, '45'); }, kaydet: () => { fireEvent.click(screen.getByRole('button', { name: /^Kaydet \(/ })); } };
+acikFormSinavi('Ön rota operasyonları', {
+  ac: () => opAc({ operasyonlar: [{ ...ON_ROTA.operasyonlar[0]!, tanim: 'ORN başkasının tanımı' }] }), ...opYazilan,
+  gorur: () => { expect(hucre(/^OP 10 Tanım/).textContent).toContain('ORN başkasının tanımı'); },
+});
+baskaYerSinavi('Ön rota operasyonları', { ac: () => opAc({ guncelleyen: 'Başka Mühendis' }), ...opYazilan });

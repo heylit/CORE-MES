@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TalimatlarCevabi, TalimatSablonuCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { Dugme, Pencere, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, KayitHatasi, Pencere, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { useAcilisFormu } from '../../../../ortak/veri/acilis-kaydi.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { AdimDuzenleyici } from '../sartnameler/index.tsx';
 import { adimEksikleri, AZAMI_TALIMAT_ADIMI, girdiyeCevir, taslagaCevir, type AdimTaslagi } from '../sartnameler/kurallar.ts';
@@ -20,8 +21,19 @@ interface DuzenleyiciOzellikleri {
   ek?: ReactNode;
 }
 
+type TalimatKaydi = Pick<DuzenleyiciOzellikleri, 'son' | 'taslak'>;
+// Silinip yeniden açılan taslağın sürümü baştan başlar; yazma zamanı ikisini ayırır.
+const talimatSurumu = (k: TalimatKaydi) => [k.son?.surum, k.taslak?.surum, k.taslak?.yazma].join('/');
+
+function TalimatGovdesi({ son, taslak, ...diger }: DuzenleyiciOzellikleri) {
+  const { kayit, anahtar, yenile, al } = useAcilisFormu<TalimatKaydi>({ son, taslak }, { surumu: talimatSurumu });
+  return <TalimatFormu key={anahtar} {...diger} {...kayit} yenile={yenile} taslakYazildi={al} />;
+}
+
 // Düzenleyici taslaktan, taslak yoksa yayındaki sürümden başlar. "Yayınla" kaydedilmemiş değişikliği önce taslağa yazar.
-function TalimatGovdesi({ urunId, opNo, revizyonId, son, taslak, kapat, ek }: DuzenleyiciOzellikleri) {
+function TalimatFormu({ urunId, opNo, revizyonId, son, taslak, kapat, ek, yenile, taslakYazildi }: DuzenleyiciOzellikleri & {
+  yenile: (() => void) | undefined; taslakYazildi: (k: TalimatKaydi) => void;
+}) {
   const komut = useTalimatKomutu(urunId, revizyonId);
   const { bildir } = useBildirim();
   const [adimlar, setAdimlar] = useState<AdimTaslagi[]>(() => (taslak ?? son)?.adimlar.map(taslagaCevir) ?? []);
@@ -37,6 +49,7 @@ function TalimatGovdesi({ urunId, opNo, revizyonId, son, taslak, kapat, ek }: Du
       ad: 'talimat-taslak-kaydet', govde: { opNo, okunanSurum: son?.surum ?? null, taslakSurum: taslak?.surum ?? null, adimlar: adimlar.map(girdiyeCevir) },
     });
     setKirli(false);
+    taslakYazildi({ son: c.surumler[0] ?? null, taslak: c.taslak });
     return c.taslak?.surum ?? null;
   };
   const taslagiKaydet = () => {
@@ -71,7 +84,7 @@ function TalimatGovdesi({ urunId, opNo, revizyonId, son, taslak, kapat, ek }: Du
         alt={(
           <>
             {eksikler.length > 0 && <ul className="tc-st-eksik">{eksikler.slice(0, 5).map((e) => <li key={e}>{e}</li>)}</ul>}
-            {hata && <p className="tc-st-hata" role="alert">{hata}</p>}
+            <KayitHatasi ileti={hata} yenile={yenile} />
             <div className="tc-st-araclar tc-st-sag">
               <Dugme onClick={kapat}>Vazgeç</Dugme>
               {taslak && <Dugme tur="tehlike" simge="trash" disabled={komut.isPending} onClick={sil}>Taslağı sil</Dugme>}

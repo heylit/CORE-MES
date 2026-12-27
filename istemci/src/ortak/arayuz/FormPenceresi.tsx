@@ -16,6 +16,8 @@ interface Ozellikler<D extends object> {
   // Kayıt başkasınca değişince (sürüm çakışması) gösterilen "Kaydı yenile" düğmesinin işi: ekran kaydı yeniden okur ve
   // `form.sifirla(yeni)` çağırır. Verilmezse düğme çizilmez, ileti kalır.
   yenile?: () => void;
+  // Kaydın yalnız bir parçasını yazan form: çakışan değişiklik başka yerdeyse ileti yeniden kaydetmeyi söyler.
+  yazilanDurur?: boolean;
   // Verilmezse form, pencere açıldığındaki değerleriyle karşılaştırılır.
   kirli?: boolean;
   children: ReactNode;
@@ -26,7 +28,7 @@ const ayni = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 // Yan pencerede form: Kaydet ve Vazgeç altta, sunucu hatası üstte. Kaydedilmemiş değişiklik varken kapatma
 // (Vazgeç, Esc, kapatma düğmesi, perde) önce sorar; gönderim sürerken pencere kapanmaz.
 export function FormPenceresi<D extends object>({
-  acik, kapat, baslik, form, kaydetMetni = 'Kaydet', yenile, kirli, children,
+  acik, kapat, baslik, form, kaydetMetni = 'Kaydet', yenile, yazilanDurur = false, kirli, children,
 }: Ozellikler<D>) {
   const kimlik = useId();
   const [acilis, acilisYaz] = useState<D | null>(null);
@@ -61,7 +63,7 @@ export function FormPenceresi<D extends object>({
           </>
         )}
       >
-        <KayitHatasi ileti={form.genelHata} yenile={form.eskiSurum && yenile ? () => { yenile(); yenilemeYaz((n) => n + 1); } : undefined} />
+        <KayitHatasi ileti={form.genelHata} yenile={form.eskiSurum && yenile ? () => { yenile(); yenilemeYaz((n) => n + 1); } : undefined} yazilanDurur={yazilanDurur} />
         <form ref={formKok} id={kimlik} className="tc-fpencere-form" aria-label={baslik} noValidate onSubmit={form.gonder}>
           {children}
         </form>

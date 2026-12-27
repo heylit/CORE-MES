@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { OnRotaCevabi, OnRotaListeCevabi, OnRotaOzeti } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OnRotaSayfasi } from './OnRotaSayfasi.tsx';
+import { baskasiYazarkenKaydet, CAKISMA_YOLLARI, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 
 const islemler = vi.hoisted(() => ({ liste: ['proses.oku'] as string[] }));
 vi.mock('../../ortak/veri/yetki.ts', async (asil) => ({
@@ -325,5 +326,41 @@ describe('Ön rota sayfası (3958)', () => {
     expect(govdeler.map((g) => g.yol)).toEqual(['/proses/on-rotalar/10/kaydet', '/proses/on-rotalar/11/kaydet']);
     expect(within(tablo).getByRole('button', { name: 'ORN pim Üst başına: 6, değişti' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Kaydet (1 parça)' })).toBeTruthy();
+  });
+});
+
+describe('Üst tabloda parça yazılırken aynı parçayı başkası değiştirir', () => {
+  const ac = async (ek: Partial<OnRotaListeCevabi['onRotalar'][number]>) => {
+    islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
+    sunucuKur();
+    const onRotalar = LISTE.onRotalar.map((r) => (r.id === 10 ? { ...r, surum: 3, ...ek } : r));
+    const d = cakismaSunucusu({ oku: (y) => y === '/proses/on-rotalar', yeni: { onRotalar }, yaz: /on-rotalar\/10\/kaydet$/, yeniSurum: 3, cevap: () => ({ id: 10, surum: 4 }) });
+    cizdir();
+    await screen.findByRole('table', { name: 'Ön rota matrisi' });
+    return d;
+  };
+  const yaz = () => {
+    fireEvent.click(screen.getByRole('button', { name: /^ORN gövde Ham ölçü:/ }));
+    const g = screen.getByRole('textbox', { name: 'ORN gövde Ham ölçü' });
+    fireEvent.change(g, { target: { value: 'Ø70x130' } });
+    fireEvent.keyDown(g, { key: 'Enter' });
+  };
+  const kaydet = () => { fireEvent.click(screen.getByRole('button', { name: /^Kaydet \(/ })); };
+
+  it.each(CAKISMA_YOLLARI)('%s: onun yazdığı silinmez; geri alınca görünür ve kaydedilir', async (yol) => {
+    const d = await ac({ hamMalzeme: 'ORN-BASKASI' });
+    yaz();
+    expect(new Set(await baskasiYazarkenKaydet(yol, d, kaydet))).toEqual(new Set([409]));
+    fireEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri geri al' }));
+    expect(screen.getByRole('button', { name: 'ORN gövde Ham malzeme: ORN-BASKASI' })).toBeTruthy();
+    yaz();
+    kaydet();
+    await vi.waitFor(() => { expect(d.istekler.at(-1)?.durum).toBe(200); });
+  });
+
+  it('başkası parçanın operasyonunu değiştirdiyse yazılan parça bilgisi kaydedilir', async () => {
+    const d = await ac({ guncelleyen: 'Başka Mühendis' });
+    yaz();
+    expect(await baskasiYazarkenKaydet('arkada yenilendi', d, kaydet)).toEqual([200]);
   });
 });

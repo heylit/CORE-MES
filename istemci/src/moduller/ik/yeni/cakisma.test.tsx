@@ -102,7 +102,7 @@ describe('İK formu açıkken kaydı başkası değiştirir', () => {
     expect(new Set(await baskasiYazarkenKaydet(yol, d, f.kaydet))).toEqual(new Set([409]));
   });
 
-  it.each(FORMLAR.filter((f) => !['ilan yayını', 'ilan metni'].includes(f.ad)))('$ad: "Kaydı yenile" onun yazdığını forma alır; sonra kaydedilen kayıtta ikisi de durur', async (f) => {
+  it.each(FORMLAR.filter((f) => f.ad !== 'ilan metni'))('$ad: "Kaydı yenile" onun yazdığını forma alır; sonra kaydedilen kayıtta ikisi de durur', async (f) => {
     const d = await formuAc(f);
     await baskasiYazarkenKaydet('arkada yenilendi', d, f.kaydet);
     const yenile = await screen.findByRole('button', { name: 'Kaydı yenile' });
