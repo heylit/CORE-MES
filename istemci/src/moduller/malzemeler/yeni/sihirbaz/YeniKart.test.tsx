@@ -369,11 +369,11 @@ describe('M1 yeni kart sihirbazı', () => {
   });
 
   test.each([
-    { cevap: { durum: 'bekliyor', revizyon: null }, ileti: /Kart onaylanınca MM-DNM-00007 · Deneme ürün reçete ve rotası/ },
-    // 5312 B: gelmeyen şartname kart kaydedilirken de söylenir.
+    { cevap: { durum: 'bekliyor', revizyon: null }, ileti: /Kart onaylanınca MM-DNM-00007 · Deneme ürün reçete ve rotası/, ton: 'tamam' },
+    // 5312 B: gelmeyen şartname kart kaydedilirken de uyarı olarak söylenir.
     { cevap: { durum: 'acildi', revizyon: { id: 101, durum: 'taslak', surum: 1, sartnameKopyasi: { gelen: 1, gelmeyen: [{ opNo: 20, adim: 'Fason işlem', sartname: 'Belge istekleri', neden: 'kullanımda değil' }] } } },
-      ileti: /taslak olarak açıldı\. 1 şartname gelmedi; adları rotanın notunda\./ },
-  ])('$cevap.durum: reçete ve rota var olan üründen alınır: seçim karta yazılmaz, kayıttan sonra kopya isteği Rota\'ya gider (306 a, 307 b)', async ({ cevap, ileti }) => {
+      ileti: /taslak olarak açıldı\. 1 şartname gelmedi; adları rotanın notunda\./, ton: 'uyari' },
+  ])('$cevap.durum: reçete ve rota var olan üründen alınır: seçim karta yazılmaz, kayıttan sonra kopya isteği Rota\'ya gider (306 a, 307 b)', async ({ cevap, ileti, ton }) => {
     const ymKarti = {
       ...ornekKayit('mym3', 'YM-DNM-00003', 'Deneme yarı mamul', 'yarimamul'), fam: null, cls: null, grade: null, form: null, dims: {},
       g: { ad: 'Deneme mil', tip: 'Talaşlı işlenmiş parça' }, ops: [], onay: { durum: 'taslak' },
@@ -408,7 +408,7 @@ describe('M1 yeni kart sihirbazı', () => {
     expect(await screen.findByText(/Reçete ve rota MM-DNM-00007 · Deneme ürün ürününden alınacak/)).toBeTruthy();
     bolumAc(/Özet/);
     fireEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri kaydet' }));
-    expect(await screen.findByText(ileti)).toBeTruthy();
+    expect((await screen.findByText(ileti)).closest(`.tc-bildirim-${ton}`)).not.toBeNull();
     const kayit = istekler.find((i) => i.yol === '/malzeme-katalogu-kartlari/mym3/kaydet');
     expect((kayit?.govde as { kayit: Record<string, unknown> }).kayit['_receteKaynagi']).toBeUndefined();
     const kopya = istekler.find((i) => i.yol === '/rota/urunler/100/kopya-iste');

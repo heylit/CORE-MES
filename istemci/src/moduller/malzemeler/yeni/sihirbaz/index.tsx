@@ -60,7 +60,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   const kisi = useMemo(() => ({ id: kisiId, ad: kisiAd }), [kisiId, kisiAd]);
   const b = useKuralBaglami({ ortam, kartlar, sablonlar, kisi, birim, yetki });
   const { bildir: bildirOrtak } = useBildirim();
-  const bildir = useCallback((m: string, ton: 'tamam' | 'bilgi' | 'hata' = 'bilgi') => bildirOrtak(ton, m), [bildirOrtak]);
+  const bildir = useCallback((m: string, ton: 'tamam' | 'bilgi' | 'uyari' | 'hata' = 'bilgi') => bildirOrtak(ton, m), [bildirOrtak]);
   const [arama, aramaYaz] = useSearchParams();
   const konumBilgisi = useLocation();
   const konumDurumu: unknown = konumBilgisi.state;

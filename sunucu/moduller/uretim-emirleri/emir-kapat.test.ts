@@ -121,6 +121,20 @@ describe('uretim-emirleri parçası kalmayan emri kapatma (5326; gerçek Postgre
     assert.deepEqual((await adimlari(muaf.id)).at(-1), [30, 'tamam', 0]);
     assert.equal(await say('uretim_emirleri_hazirlik_muafiyeti WHERE is_emri_id = $1', [muaf.ie3]), 1);
 
+    // Adımla birlikte silinecek onay ve bağını yitirecek yoldaki teslim de kayıttır.
+    const onayli = await duran();
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, gerekce, kisi_id) VALUES ($1, 'cnc', 'onay', 'eksik', 'ORN gerekçe', $2)", [onayli.ie3, yonetici().id]);
+    await kapanir(onayli.id);
+    assert.equal(await say('uretim_emirleri_hazirlik_onayi WHERE is_emri_id = $1', [onayli.ie3]), 1);
+
+    const yolda = await duran();
+    const [k1, k2] = await o().sahip.sorgu<{ id: number }>('SELECT id FROM stok_konum ORDER BY id LIMIT 2');
+    await o().sahip.sorgu(
+      `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id, uretim_emri_id, is_emri_id)
+       VALUES ('ORN-5326', 'ORN-5326', $1, 1, $2, $3, $4, $5, $6)`, [urunNo(), k1!.id, k2!.id, yonetici().id, yolda.id, yolda.ie3]);
+    await kapanir(yolda.id);
+    assert.equal(await say('stok_teslim WHERE is_emri_id = $1', [yolda.ie3]), 1);
+
     // İşaretlenmemiş kontrol listesi kayıt değildir: adım listesiyle kalkar.
     const listeli = await duran();
     await o().sahip.sorgu("INSERT INTO emir_adimi (emir_id, is_emri_id, sira, ad) VALUES ($1, $2, 1, 'ORN çapak al')", [listeli.id, listeli.ie3]);

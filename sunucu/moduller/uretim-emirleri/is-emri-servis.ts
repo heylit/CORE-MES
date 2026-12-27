@@ -253,7 +253,9 @@ export const bekleyeniSil = async (db: Db, id: number): Promise<void> => {
   const sil = async (): Promise<boolean> => { await kisitKorumali(BAGLI_IS_EMRI, () => s.bekleyenIsEmriniSil(db, id)); return true; };
   await korumaliSil(db, { tablo: 'uretim_emirleri_is_emri', id, ileti: IS_EMRI_BAGLI_KAYIT, sil });
 };
-// 1064, 5326: kapatılan emirde yapılmayacak adım. Üstünde kayıt olan (işaret, muafiyet, hatalı kaydı, stok hareketi) ve fason adım sayımsız
+// Silmeyi durdurmaz ama adımla birlikte kaydı (hazırlık onayı, gerekçesi) ya da adım bağı (yoldaki teslim) kaybolur.
+const ADIMLA_KAYBOLANLAR = ['uretim_emirleri_hazirlik_onayi', 'stok_teslim'];
+// 1064, 5326: kapatılan emirde yapılmayacak adım. Üstünde kayıt olan (işaret, muafiyet, hazırlık onayı, hatalı kaydı, stok hareketi, teslim) ve fason adım sayımsız
 // biter: kaydı, dış işlem belgesi ve satın alma bağı yerinde kalır. Kaydı olmayan silinir. Bağ silmeden önce okunur, ret sonradan yakalanamaz.
 export async function yapilmayacakAdimlariKapat(db: Db, bekleyenler: readonly IsEmriSatiri[]): Promise<void> {
   const siparisler = await acikFasonSiparisleri(db, bekleyenler.filter(fasonMu).map((i) => i.id));
@@ -263,7 +265,7 @@ export async function yapilmayacakAdimlariKapat(db: Db, bekleyenler: readonly Is
   for (const i of bekleyenler) {
     // Adım satırı tek başına kayıt değildir (işaretsiz liste adımla kalkar); işareti ayrıca okunur.
     const kayitli = fasonMu(i) || await s.isaretliListeVar(db, i.id)
-      || (await bagliTablolariSay(db, { tablo: 'uretim_emirleri_is_emri', sutun: 'id', deger: i.id, haric: ['emir_adimi'] })).length > 0;
+      || (await bagliTablolariSay(db, { tablo: 'uretim_emirleri_is_emri', sutun: 'id', deger: i.id, haric: ['emir_adimi'], ayrica: ADIMLA_KAYBOLANLAR })).length > 0;
     if (kayitli) await s.bosAdimiBitir(db, i.id, an); else await bekleyeniSil(db, i.id);
   }
 }
