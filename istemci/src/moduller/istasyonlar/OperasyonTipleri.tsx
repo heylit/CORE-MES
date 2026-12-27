@@ -1,202 +1,146 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-  IstasyonlarCevabi, OperasyonGrubu, OperasyonTipiGovdesi, OperasyonTipleriCevabi, SurumluOperasyonTipi,
-} from '#paylasilan/sozlesme/istasyonlar.ts';
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { IstasyonlarCevabi, OperasyonTipleriCevabi, SurumluIstasyon, SurumluOperasyonTipi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type { SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Secim, Tablo, kayitIziSutunu, useListeKipi } from '../../ortak/arayuz/index.ts';
-
-const AZAMI_BELGE = 10;
-const AZAMI_BELGE_ADI = 60;
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { DurumKutusu, kayitIziSutunu, kisaParca, Rozet, sayiCoz, type DuzenSutunu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { csvIndir } from './csv.ts';
-import { durumSutunu } from './durumSutunu.tsx';
 import { OPERASYON_GRUP_ADLARI, OPERASYON_GRUP_SECENEKLERI } from './etiketler.ts';
-import { KayitPenceresi } from './KayitPenceresi.tsx';
-import { ListeAraclari, aramayaUyar } from './ListeAraclari.tsx';
-import { useKayitIslemleri } from './kayitIslemleri.ts';
+import { AKTIFLIK, hata, kimligi, kimlikDegeri, kullanilabilir, kunye, LISTEDEN, type HucreKomutSonucu } from './hucreKurallari.ts';
+import { ModulTablosu, useAdresSuzgeci, type TabloCipi } from './ModulTablosu.tsx';
+import { OperasyonTipiFormu } from './OperasyonTipiFormu.tsx';
+import { istasyonBasligi } from './tesisSatirlari.ts';
+import { useTesisYaz } from './tesisVerisi.ts';
+import { useHucreYazma } from './useHucreYazma.ts';
 
-// Rotada ya da iş emrinde kullanılmış tipin kodu değişmez (#544; sunucu da reddeder). Rotadaki kullanım biliniyorsa alan baştan kilitlidir;
-// iş emrindeki kullanım ekranda bilinmez, sunucunun iletisi gösterilir. Silme yok, tip pasife alınır.
-function OperasyonTipiFormu({ kayit, kullanim, kapat }: { kayit: SurumluOperasyonTipi | null; kullanim: number | null; kapat: () => void }) {
-  const [kod, kodYaz] = useState(kayit?.kod ?? '');
-  const [ad, adYaz] = useState(kayit?.ad ?? '');
-  const [grup, grupYaz] = useState<OperasyonGrubu | ''>(kayit?.grup ?? '');
-  const [aktif, aktifYaz] = useState(kayit?.aktif ?? true);
-  const [ayarDk, ayarDkYaz] = useState(kayit?.varsayilanAyarDk ?? '');
-  const [birimDk, birimDkYaz] = useState(kayit?.varsayilanBirimDk ?? '');
-  const [istasyonId, istasyonIdYaz] = useState(kayit?.varsayilanIstasyonId == null ? '' : String(kayit.varsayilanIstasyonId));
-  const [belgeler, belgelerYaz] = useState((kayit?.zorunluBelgeler ?? []).join('\n'));
-  const { kaydet, hata, mesgul } = useKayitIslemleri('/operasyon-tipleri', kapat);
-  const istasyonlar = useQuery({
-    queryKey: anahtarlar.istasyonlar,
-    queryFn: () => api.get<IstasyonlarCevabi>('/istasyonlar?pasifler=true'),
-  });
-  const istasyonSecenekleri = (istasyonlar.data?.istasyonlar ?? [])
-    .filter((i) => i.aktif || i.id === kayit?.varsayilanIstasyonId)
-    .map((i) => ({ deger: String(i.id), baslik: `${i.kod} - ${i.ad}${i.aktif ? '' : ' (pasif)'}` }));
-  // 3708: zorunlu belgeler yalnız kalite tipinde (kaynağında muayene) anlamlıdır; başka grupta alan yalnız değer varsa görünür, gönderilmeyen değer sunucuda değişmez.
-  const belgeAlani = grup === 'KAL' || (kayit?.zorunluBelgeler ?? []).length > 0;
-  // Satır başına bir ad; sunucunun sınırı (10 ad, ad başına 60 harf) yazarken alanın altında gösterilir ve kayıt gönderilmez.
-  const belgeAdlari = [...new Set(belgeler.split('\n').map((b) => b.trim()).filter((b) => b !== ''))];
-  const belgeHatasi = !belgeAlani ? undefined
-    : belgeAdlari.length > AZAMI_BELGE ? `Zorunlu belgeler: en çok ${String(AZAMI_BELGE)} ad (${String(belgeAdlari.length)} yazıldı).`
-      : belgeAdlari.some((b) => b.length > AZAMI_BELGE_ADI) ? `Zorunlu belgeler: her ad en çok ${String(AZAMI_BELGE_ADI)} harf.` : undefined;
-  // Kısaltma ekranda yok (kullanıcı kararı: kod zaten kısaltmadır); gönderilmediği için girilmiş değer sunucuda değişmez.
-  // Varsayılanlar rota adımına öneridir; boş bırakılan "bilinmiyor" olarak gider. Ekran hepsini gönderir; boşaltılan alan null gider, sunucu yalnız gönderilmeyeni korur.
-  const ortak = {
-    ad, grup: grup as OperasyonGrubu, aktif,
-    varsayilanAyarDk: ayarDk.trim() === '' ? null : ayarDk.trim().replace(',', '.'),
-    varsayilanBirimDk: birimDk.trim() === '' ? null : birimDk.trim().replace(',', '.'),
-    varsayilanIstasyonId: istasyonId === '' ? null : Number(istasyonId),
-    ...(belgeAlani ? { zorunluBelgeler: belgeAdlari } : {}),
-  };
-  // Kod yalnız değiştirilince gönderilir: gönderilmeyen kod sunucuda aynı kalır, kullanılmış tipte kilide takılmaz.
-  const kodDegisti = kayit !== null && kod.trim().toLocaleUpperCase('tr-TR') !== kayit.kod;
-  const govde: OperasyonTipiGovdesi | Omit<OperasyonTipiGovdesi, 'kod'> = kayit && !kodDegisti ? ortak : { kod, ...ortak };
-  const kodKilitli = kayit !== null && kullanim !== null && kullanim > 0;
-
-  return (
-    <KayitPenceresi
-      baslik={kayit ? 'Operasyon tipi düzenle' : 'Yeni operasyon tipi'}
-      kapat={kapat}
-      kaydet={() => { if (belgeHatasi === undefined) kaydet.mutate({ kayit, govde }); }}
-      mesgul={mesgul}
-      hata={hata}
-    >
-      <Girdi
-        etiket="Kod"
-        value={kod}
-        onChange={(o) => kodYaz(o.target.value)}
-        required
-        maxLength={24}
-        disabled={kodKilitli}
-        ipucu={kodKilitli ? 'Rotada kullanıldığı için kod değiştirilemez.' : 'Büyük harfe çevrilir; rotada ya da iş emrinde kullanılınca değiştirilemez.'}
-      />
-      <Girdi etiket="Ad" value={ad} onChange={(o) => adYaz(o.target.value)} required />
-      <Secim
-        etiket="Grup"
-        bosSecenek="Grup seçin"
-        secenekler={OPERASYON_GRUP_SECENEKLERI}
-        value={grup}
-        onChange={(o) => grupYaz(o.target.value as OperasyonGrubu | '')}
-        required
-      />
-      <Girdi etiket="Varsayılan hazırlık (dk)" inputMode="decimal" value={ayarDk} onChange={(o) => ayarDkYaz(o.target.value)} ipucu="Boşsa bilinmiyor." />
-      <Girdi etiket="Varsayılan birim süre (dk)" inputMode="decimal" value={birimDk} onChange={(o) => birimDkYaz(o.target.value)} />
-      <Secim
-        etiket="Varsayılan istasyon"
-        bosSecenek="Yok"
-        secenekler={istasyonSecenekleri}
-        value={istasyonId}
-        onChange={(o) => istasyonIdYaz(o.target.value)}
-      />
-      <IsaretKutusu etiket="Aktif" checked={aktif} onChange={(o) => aktifYaz(o.target.checked)} />
-      {belgeAlani && (
-        <div className="tc-form-tam">
-          <CokSatir
-            etiket="Zorunlu belgeler"
-            value={belgeler}
-            onChange={(o) => belgelerYaz(o.target.value)}
-            rows={4}
-            hata={belgeHatasi}
-            ipucu="Her satıra bir belge adı (ör. Malzeme sertifikası). Kaynağında muayene bu belgeler yüklenmeden onaylanmaz; boşsa belge istenmez."
-          />
-        </div>
-      )}
-    </KayitPenceresi>
-  );
+interface Satir {
+  t: SurumluOperasyonTipi;
+  istasyon: string | null;
+  // Yürürlükteki ve açık revizyonlardaki rota adımı sayısı; bilinmiyorsa null, sıfır yazılmaz.
+  kullanim: number | null;
 }
 
-// Satır içi aktif/pasif: yalnız aktif ve okunan sürüm gider; gönderilmeyen alanlar sunucuda aynı kalır.
-function useAktiflik() {
-  const istemci = useQueryClient();
-  const [hata, hataYaz] = useState<string | null>(null);
-  const degistir = useMutation({
-    mutationFn: (t: SurumluOperasyonTipi) => api.post(`/operasyon-tipleri/${t.id}/guncelle`, { ad: t.ad, grup: t.grup, aktif: !t.aktif, surum: t.surum }),
-    onMutate: () => hataYaz(null),
-    onSuccess: () => { void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
-    onError: (h) => hataYaz(hataIletisi(h, 'Durum değiştirilemedi.')),
-  });
-  return { degistir, hata };
+const GRUP_SIRASI = Object.keys(OPERASYON_GRUP_ADLARI);
+const sure = (metin: string | null) => (metin === null ? null : Number(metin));
+const sureMetni = (metin: string | null) => sure(metin)?.toLocaleString('tr-TR', { useGrouping: false, maximumFractionDigits: 4 }) ?? null;
+const anahtari = (r: Satir) => String(r.t.id);
+const kodu = (r: Satir) => r.t.kod;
+const durumu = (r: Satir) => (r.t.aktif ? 'Aktif' : 'Pasif');
+
+function belgeler({ t }: Satir) {
+  const l = t.zorunluBelgeler ?? [];
+  if (l.length === 0) return null;
+  return <span title={l.join(', ')}>{l[0]}{l.length > 1 && <small className="tc-ist-ipucu"> +{l.length - 1}</small>}</span>;
+}
+
+const SUTUNLAR: Sutun<Satir>[] = [
+  { anahtar: 'kod', baslik: 'Kod', mono: true, kirilmaz: true, sabit: 'sol', hucre: kodu },
+  { anahtar: 'ad', baslik: 'Operasyon tipi', hucre: (r) => r.t.ad },
+  { anahtar: 'grup', baslik: 'Grup', hucre: (r) => OPERASYON_GRUP_ADLARI[r.t.grup] },
+  { anahtar: 'hazirlik', baslik: 'Hazırlık dk', hizala: 'sag', kirilmaz: true, siraDegeri: (r) => sure(r.t.varsayilanAyarDk), hucre: (r) => sureMetni(r.t.varsayilanAyarDk) },
+  { anahtar: 'birim', baslik: 'Birim dk', hizala: 'sag', kirilmaz: true, siraDegeri: (r) => sure(r.t.varsayilanBirimDk), hucre: (r) => sureMetni(r.t.varsayilanBirimDk) },
+  { anahtar: 'istasyon', baslik: 'Varsayılan istasyon', hucre: (r) => r.istasyon },
+  { anahtar: 'belge', baslik: 'Zorunlu belgeler', csv: (r) => (r.t.zorunluBelgeler ?? []).join(', '), hucre: belgeler },
+  { anahtar: 'kullanim', baslik: 'Rotada kullanım', hizala: 'sag', kirilmaz: true, siraDegeri: (r) => r.kullanim, csv: (r) => r.kullanim ?? 'Bilinmiyor',
+    hucre: (r) => (r.kullanim === null ? 'Bilinmiyor' : `${String(r.kullanim)} adım`) },
+  kayitIziSutunu<Satir>((r) => r.t.iz),
+  { anahtar: 'durum', baslik: 'Durum', csv: durumu, hucre: (r) => <Rozet ton={r.t.aktif ? 'tamam' : 'pasif'}>{durumu(r)}</Rozet> },
+];
+
+function oku({ t }: Satir, sutun: string): string {
+  switch (sutun) {
+    case 'ad': return t.ad;
+    case 'grup': return t.grup;
+    case 'hazirlik': return sureMetni(t.varsayilanAyarDk) ?? '';
+    case 'birim': return sureMetni(t.varsayilanBirimDk) ?? '';
+    case 'istasyon': return t.varsayilanIstasyonId === null ? '' : kimlikDegeri(t.varsayilanIstasyonId);
+    case 'durum': return t.aktif ? 'aktif' : 'pasif';
+    default: return '';
+  }
+}
+
+// Sunucunun sınırı: en çok 6 tam hane; hazırlıkta 2, birim sürede 4 ondalık.
+function sureCoz(deger: string, ondalik: number): { deger: string | null } | null {
+  const n = sayiCoz(deger);
+  if (n === null) return { deger: null };
+  return n >= 0 && n < 1_000_000 && Number(n.toFixed(ondalik)) === n ? { deger: n.toFixed(ondalik) } : null;
+}
+
+// Gönderilmeyen alan sunucuda aynı kalır; ad, grup ve aktif her güncellemede zorunludur.
+function hucreKomutu(r: Satir, sutun: string, ham: string, istasyonlar: readonly SurumluIstasyon[]): HucreKomutSonucu | null {
+  const { t } = r;
+  const deger = ham.trim();
+  if (deger === oku(r, sutun)) return null;
+  const kayit = (d: object): HucreKomutSonucu => ({ tur: 'gonder', yol: `/operasyon-tipleri/${String(t.id)}/guncelle`, govde: { ad: t.ad, grup: t.grup, aktif: t.aktif, ...d, surum: t.surum } });
+  switch (sutun) {
+    case 'ad': { const x = kunye('ad', deger); return 'ileti' in x ? hata(x.ileti) : kayit(x.alan); }
+    case 'grup': return deger in OPERASYON_GRUP_ADLARI ? kayit({ grup: deger }) : hata('Grup boş bırakılamaz.');
+    case 'hazirlik': { const s = sureCoz(deger, 2); return s ? kayit({ varsayilanAyarDk: s.deger }) : hata('Hazırlık sıfır ya da pozitif dakika olmalı, en çok 2 ondalık.'); }
+    case 'birim': { const s = sureCoz(deger, 4); return s ? kayit({ varsayilanBirimDk: s.deger }) : hata('Birim süre sıfır ya da pozitif dakika olmalı, en çok 4 ondalık.'); }
+    case 'istasyon': {
+      if (deger === '') return kayit({ varsayilanIstasyonId: null });
+      const i = istasyonlar.find((x) => x.id === kimligi(deger));
+      if (!i) return hata(LISTEDEN);
+      return i.aktif ? kayit({ varsayilanIstasyonId: i.id }) : hata('Pasif istasyon varsayılan seçilemez.');
+    }
+    case 'durum': return deger === '' ? hata('Aktif ya da Pasif seçin.') : kayit({ aktif: deger === 'aktif' });
+    default: return null;
+  }
 }
 
 export function OperasyonTipleri({ yazabilir }: { yazabilir: boolean }) {
-  const kip = useListeKipi();
-  const [secili, seciliYaz] = useState<SurumluOperasyonTipi | 'yeni' | null>(null);
-  const [ara, araYaz] = useAdresAramasi();
-  const [grup, grupYaz] = useState<OperasyonGrubu | ''>('');
-  const liste = useQuery({
-    queryKey: anahtarlar.operasyonTipleri,
-    queryFn: () => api.get<OperasyonTipleriCevabi>('/operasyon-tipleri?pasifler=true'),
-  });
-  // Kullanım rotanındır (yürürlükteki ve açık revizyonlardaki adım sayısı); alınamazsa ya da tip listede yoksa bilinmiyor gösterilir, sıfır yazılmaz.
-  const rota = useQuery({ queryKey: anahtarlar.rotaKullanimi, queryFn: () => api.get<SeceneklerCevabi>('/rota/secenekler') });
-  const kullanimlar = new Map((rota.data?.operasyonTipleri ?? []).map((t) => [t.id, t.kullanim]));
-  const kullanim = (t: SurumluOperasyonTipi): number | null => kullanimlar.get(t.id) ?? null;
-  const aktiflik = useAktiflik();
-  if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
+  const [secili, seciliYaz] = useState<Satir | 'yeni' | null>(null);
+  const [suzgec, suzgecYaz] = useAdresSuzgeci();
+  const y = useTesisYaz();
+  const liste = useQuery({ queryKey: anahtarlar.operasyonTipleri, queryFn: () => api.get<OperasyonTipleriCevabi>('/operasyon-tipleri?pasifler=true') });
+  const istasyonSorgusu = useQuery({ queryKey: anahtarlar.istasyonlar, queryFn: () => api.get<IstasyonlarCevabi>('/istasyonlar?pasifler=true') });
+  // Rotayı göremeyen kişide kullanım okunamaz; liste onu beklemeden açılsın diye yeniden denenmez.
+  const rota = useQuery({ queryKey: anahtarlar.rotaKullanimi, queryFn: () => api.get<SeceneklerCevabi>('/rota/secenekler'), retry: false });
+  const istasyonlar = useMemo(() => istasyonSorgusu.data?.istasyonlar ?? [], [istasyonSorgusu.data]);
+  const satirlar = useMemo(() => {
+    const kullanimlar = new Map((rota.data?.operasyonTipleri ?? []).map((t) => [t.id, t.kullanim]));
+    const adlar = new Map(istasyonlar.map((i) => [i.id, istasyonBasligi(i)]));
+    return (liste.data?.operasyonTipleri ?? [])
+      .map((t): Satir => ({
+        t, kullanim: kullanimlar.get(t.id) ?? null,
+        istasyon: t.varsayilanIstasyonId === null ? null : adlar.get(t.varsayilanIstasyonId) ?? 'Alınamadı',
+      }))
+      .sort((a, b) => GRUP_SIRASI.indexOf(a.t.grup) - GRUP_SIRASI.indexOf(b.t.grup));
+  }, [liste.data, rota.data, istasyonlar]);
+  const kayitlar = useMemo(() => new Map(satirlar.map((r) => [anahtari(r), r])), [satirlar]);
+  const { yaz, iletiler } = useHucreYazma({ y, kayitlar, adi: kodu, komut: (r, sutun, deger) => hucreKomutu(r, sutun, deger, istasyonlar) });
+  const duzenSutunlari = useMemo((): DuzenSutunu[] => [
+    { anahtar: 'ad', baslik: 'Operasyon tipi' },
+    { anahtar: 'grup', baslik: 'Grup', tur: 'secim', acilir: true, secenekler: OPERASYON_GRUP_SECENEKLERI },
+    { anahtar: 'hazirlik', baslik: 'Hazırlık dk', tur: 'sayi' }, { anahtar: 'birim', baslik: 'Birim dk', tur: 'sayi' },
+    { anahtar: 'istasyon', baslik: 'Varsayılan istasyon', tur: 'secim', secenekler: kullanilabilir(istasyonlar, new Set(satirlar.map((r) => r.t.varsayilanIstasyonId)), istasyonBasligi) },
+    { anahtar: 'durum', baslik: 'Durum', tur: 'secim', acilir: true, secenekler: AKTIFLIK },
+  ], [istasyonlar, satirlar]);
   if (liste.isError) return <DurumKutusu durum="hata" yenile={() => { void liste.refetch(); }} />;
+  // Yan veri de gelince çizilir: satırlar sonradan dolunca tablo hepsini "değişti" diye boyardı.
+  if (liste.isPending || istasyonSorgusu.isPending || rota.isPending) return <DurumKutusu durum="yukleniyor" />;
 
-  const gorunen = liste.data.operasyonTipleri.filter((t) => (grup === '' || t.grup === grup) && aramayaUyar(ara, [t.kod, t.ad]));
-  const csv = () => csvIndir('operasyon-tipleri',
-    ['Kod', 'Ad', 'Grup', 'Hazırlık dk', 'Birim dk', 'Rotada kullanım (adım)', 'Durum'],
-    gorunen.map((t) => [t.kod, t.ad, OPERASYON_GRUP_ADLARI[t.grup],
-      t.varsayilanAyarDk === null ? null : Number(t.varsayilanAyarDk), t.varsayilanBirimDk === null ? null : Number(t.varsayilanBirimDk),
-      kullanim(t), t.aktif ? 'Aktif' : 'Pasif']));
-
+  const cip = (deger: string, baslik: string, uyar: (r: Satir) => boolean, okundu = true): TabloCipi<Satir> => ({ deger, baslik, uyar, sayi: okundu ? satirlar.filter(uyar).length : null });
   return (
     <>
-      <ListeAraclari
-        ara={ara}
-        araYaz={araYaz}
-        araIpucu="Kod, ad ya da kısaltma"
-        suzgec={{ etiket: 'Grup', bosSecenek: 'Tüm gruplar', secenekler: OPERASYON_GRUP_SECENEKLERI, deger: grup, degistir: (d) => grupYaz(d as OperasyonGrubu | '') }}
-        csv={csv}
-        csvKapali={gorunen.length === 0}
-        yeni={yazabilir ? { metin: 'Yeni operasyon tipi', ac: () => seciliYaz('yeni') } : undefined}
-      />
-      {aktiflik.hata && <p className="tc-ist-hata" role="alert">{aktiflik.hata}</p>}
-      <Tablo
-        etiket="Operasyon tipleri"
-        kip={kip}
-        satirlar={gorunen}
-        satirAnahtari={(s) => s.id}
-        satirSec={yazabilir ? seciliYaz : undefined}
-        bosMesaj={liste.data.operasyonTipleri.length === 0 ? undefined : 'Aramaya uyan operasyon tipi yok.'}
-        sutunlar={[
-          { anahtar: 'kod', baslik: 'Kod', mono: true, kirilmaz: true, hucre: (s) => s.kod },
-          { anahtar: 'ad', baslik: 'Ad', hucre: (s) => s.ad },
-          { anahtar: 'grup', baslik: 'Grup', hucre: (s) => OPERASYON_GRUP_ADLARI[s.grup] },
-          { anahtar: 'kullanim', baslik: 'Rotada kullanım', hizala: 'sag', hucre: (s) => { const k = kullanim(s); return k === null ? 'Bilinmiyor' : `${k} adım`; } },
-          yazabilir
-            ? {
-              anahtar: 'durum', baslik: 'Durum',
-              hucre: (s) => (
-                <Dugme
-                  simge={s.aktif ? 'check' : 'pause'}
-                  aria-label={`${s.kod} ${s.aktif ? 'pasife al' : 'aktif yap'}`}
-                  disabled={aktiflik.degistir.isPending}
-                  onClick={(o) => { o.stopPropagation(); aktiflik.degistir.mutate(s); }}
-                  onKeyDown={(o) => o.stopPropagation()}
-                >
-                  {s.aktif ? 'Aktif' : 'Pasif'}
-                </Dugme>
-              ),
-            }
-            : durumSutunu<SurumluOperasyonTipi>(),
-          kayitIziSutunu<SurumluOperasyonTipi>((s) => s.iz),
+      <ModulTablosu<Satir>
+        ad="Operasyon tipleri" anahtar="istasyonlar-operasyon-tipleri" satirlar={satirlar} sutunlar={SUTUNLAR} satirAnahtari={anahtari} yerTutucu="Kod, ad, istasyon"
+        cip={suzgec} cipDegistir={suzgecYaz} iletiler={iletiler}
+        cipler={[
+          cip('', 'Aktif', (r) => r.t.aktif), cip('suresiz', 'Birim süresi yok', (r) => r.t.aktif && r.t.varsayilanBirimDk === null),
+          cip('kullanilmayan', 'Rotada yok', (r) => r.t.aktif && r.kullanim === 0, !rota.isError), cip('pasif', 'Pasif', (r) => !r.t.aktif),
         ]}
+        gruplar={[{ anahtar: 'grup', baslik: 'Grup', yol: (r) => [OPERASYON_GRUP_ADLARI[r.t.grup]] }]} varsayilanGrup="grup"
+        satirSec={yazabilir ? seciliYaz : undefined} yeni={yazabilir ? { metin: 'Operasyon tipi', ac: () => { seciliYaz('yeni'); } } : undefined}
+        duzenle={yazabilir ? {
+          sutunlar: duzenSutunlari, oku, etiket: kodu, yaz: (r, sutun, deger) => { yaz({ k: anahtari(r), sutun, deger }); },
+          kapali: (_r, sutun) => sutun === 'istasyon' && istasyonSorgusu.isError, hata: (r, sutun) => y.hatalar[`${anahtari(r)}:${sutun}`],
+        } : undefined}
+        kisa={(r, s) => ({ baslik: kisaParca(r.t.ad, 'ad'), rozet: s('durum'), alt: [s('kod'), s('grup')], satirlar: [[s('kullanim')], [s('istasyon')]] })}
       />
       {secili !== null && (
-        <OperasyonTipiFormu
-          key={secili === 'yeni' ? 'yeni' : secili.id}
-          kayit={secili === 'yeni' ? null : secili}
-          kullanim={secili === 'yeni' ? null : kullanim(secili)}
-          kapat={() => seciliYaz(null)}
-        />
+        <OperasyonTipiFormu key={secili === 'yeni' ? 'yeni' : secili.t.id} kayit={secili === 'yeni' ? null : secili.t} kullanim={secili === 'yeni' ? null : secili.kullanim}
+          kapat={() => { seciliYaz(null); }} />
       )}
     </>
   );

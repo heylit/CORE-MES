@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Bant, csvHucresi, Dugme, Tablo, useBildirim, useHucreDuzeni, useIzgaraListesi, useTelefon,
   type DuzenSutunu, type KisaTarif, type Sutun, type TabloAraci, type TabloGrubu, type TabloGrupSecenegi,
@@ -19,7 +20,14 @@ export interface HucredeYazma<S> {
 }
 export interface TabloIletisi { anahtar: string; metin: string; kapat: () => void }
 
+// Seçili süzgeç adreste durur: Geri, yenileme ve paylaşılan bağlantı onu geri getirir.
+export function useAdresSuzgeci(): [string, (deger: string) => void] {
+  const [adres, adresYaz] = useSearchParams();
+  return [adres.get('suzgec') ?? '', (d) => { adresYaz((p) => { if (d === '') p.delete('suzgec'); else p.set('suzgec', d); return p; }, { replace: true }); }];
+}
+
 const HUCRE_YOK: readonly DuzenSutunu[] = [];
+const EKRAN_GRUBU = 'ekran';
 const YOK: ReadonlySet<string> = new Set();
 const cevir = (kume: ReadonlySet<string>, k: string, icinde: boolean): Set<string> => { const y = new Set(kume); if (icinde) y.add(k); else y.delete(k); return y; };
 
@@ -43,7 +51,7 @@ function useAcikSatirlar(ara: string, eslesen: ReadonlySet<string>) {
 // Tablo okuma kipinde açılır, satıra basınca kaydın penceresi gelir; "Düzenle" hücreleri açar, "Bitti" kapatır.
 export function ModulTablosu<S>({
   ad, anahtar, satirlar, sutunlar, satirAnahtari, yerTutucu, cipler, cip, cipDegistir, tutulan, tutulaniBirak, grup, gruplar = [], varsayilanGrup,
-  eylemler = [], secilmez, yeni, duzenle, secenekler, kisa, ayrinti, altSatirlar, altMetni, satirSec, hedef, bosMesaj, iletiler = [],
+  eylemler = [], secilmez, yeni, duzenle, secenekler, kisa, ayrinti, altSatirlar, altMetni, satirSec, hedef, bosMesaj, iletiler = [], sol, sabitSira = false, yukleniyor = false,
 }: {
   ad: string; anahtar: string; satirlar: readonly S[]; sutunlar: readonly Sutun<S>[]; satirAnahtari: (s: S) => string; yerTutucu: string;
   // İlk çip varsayılandır ve hep görünür; ötekiler sayısı sıfırken gizlenir, seçiliyken sıfıra düşen kaldırılabilsin diye kalır.
@@ -63,6 +71,10 @@ export function ModulTablosu<S>({
   bosMesaj?: string;
   // Hücresinin ya da penceresinin dışında kalan ret iletileri tablonun üstünde yazar; hiçbir ret sessiz kalmaz.
   iletiler?: readonly TabloIletisi[];
+  // Tablonun ne gösterdiğini belirleyen seçim (kapsam gibi); satırları süzmez, başka veri getirir.
+  sol?: ReactNode;
+  // Satırların sırası bilgidir; başlıktan sıralama çıkmaz.
+  sabitSira?: boolean; yukleniyor?: boolean;
 }) {
   const [ara, araYaz] = useAdresAramasi();
   const { bildir } = useBildirim();
@@ -78,10 +90,11 @@ export function ModulTablosu<S>({
   });
   // Düzenlerken satırların yeri dondurulur: yazılan değer satırı süzgeçten, sıradan ya da grubundan çıkarsa bile kişi yazdığını görür ve
   // odak hücrede kalır. "Bitti", süzgeç, arama ya da sıralama yeni düzeni kurar; arada eklenen satır sona gelir.
-  const [donuk, donukYaz] = useState<{ duzen: string; sira: ReadonlyMap<string, number>; yol: ReadonlyMap<string, readonly string[]> } | null>(null);
+  const [donuk, donukYaz] = useState<{ duzen: string; sira: ReadonlyMap<string, number>; yollar: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>> } | null>(null);
   const duzen = JSON.stringify([secili.deger, ara, l.siralama, l.izgara.suzgec?.degerler, l.izgara.suzgec?.secim, grup === undefined]);
+  const gruplamalar = grup ? [{ ...grup, anahtar: EKRAN_GRUBU }, ...gruplar] : gruplar;
   if (yazma && donuk?.duzen !== duzen) {
-    donukYaz({ duzen, sira: new Map(l.satirlar.map((s, i) => [satirAnahtari(s), i])), yol: new Map(l.satirlar.map((s) => [satirAnahtari(s), grup?.yol(s) ?? []])) });
+    donukYaz({ duzen, sira: new Map(l.satirlar.map((s, i) => [satirAnahtari(s), i])), yollar: new Map(gruplamalar.map((g) => [g.anahtar, new Map(l.satirlar.map((s) => [satirAnahtari(s), g.yol(s)]))])) });
   }
   if (!yazma && donuk !== null) donukYaz(null);
   const gorunen = useMemo(() => {
@@ -89,7 +102,11 @@ export function ModulTablosu<S>({
     const sira = (s: S) => donuk.sira.get(satirAnahtari(s)) ?? Number.MAX_SAFE_INTEGER;
     return [...satirlar.filter((s) => donuk.sira.has(satirAnahtari(s))).sort((a, b) => sira(a) - sira(b)), ...l.satirlar.filter((s) => !donuk.sira.has(satirAnahtari(s)))];
   }, [donuk, l.satirlar, satirlar, satirAnahtari]);
-  const cizilenGrup = grup && donuk ? { ...grup, yol: (s: S) => donuk.yol.get(satirAnahtari(s)) ?? grup.yol(s) } : grup;
+  const yeriDonuk = <G extends { yol: (s: S) => readonly string[] }>(g: G, ad_: string): G => {
+    const yollar = donuk?.yollar.get(ad_);
+    return yollar ? { ...g, yol: (s: S) => yollar.get(satirAnahtari(s)) ?? g.yol(s) } : g;
+  };
+  const cizilenGrup = grup && yeriDonuk(grup, EKRAN_GRUBU);
 
   const aranan = sadelestir(ara);
   const altUyar = (s: S) => aranan !== '' && altMetni !== undefined && sadelestir(altMetni(s)).includes(aranan);
@@ -141,19 +158,19 @@ export function ModulTablosu<S>({
         </Bant>
       )}
       <Tablo<S>
-        etiket={ad} kip="kayit" sutunlar={cizilen} satirlar={gorunen} satirAnahtari={satirAnahtari} izgara={l.izgara}
-        siralama={l.siralama} siralamaDegistir={l.siralamaDegistir}
+        etiket={ad} kip="kayit" sutunlar={cizilen} satirlar={gorunen} satirAnahtari={satirAnahtari} izgara={l.izgara} yukleniyor={yukleniyor}
+        {...(sabitSira ? { sabitSira } : { siralama: l.siralama, siralamaDegistir: l.siralamaDegistir })}
         arac={{
-          ...(l.arama ? { arama: l.arama } : {}),
+          sol, ...(l.arama ? { arama: l.arama } : {}),
           suzgec: { etiket: 'Süzgeç', secenekler: gorunenCipler.map((c) => ({ deger: c.deger, baslik: c.sayi === null ? `${c.baslik} (alınamadı)` : `${c.baslik} ${String(c.sayi)}` })), secili: secili.deger, sec: cipSec },
-          gorunum: { ...l.gorunum, gruplar, ...(varsayilanGrup ? { varsayilanGrup } : {}) },
+          gorunum: { ...l.gorunum, gruplar: gruplar.map((g) => yeriDonuk(g, g.anahtar)), ...(varsayilanGrup ? { varsayilanGrup } : {}) },
           csv: { ad: anahtar },
           secenekler: duzenleMenude ? [{ anahtar: 'hucre-duzenle', baslik: 'Hücrelerde düzenle', simge: 'edit', sec: yazmaDegistir }, ...menu] : menu,
           ...(telefon && eylemler.length > 0 && !yazma ? { topluSec: () => { topluSecimYaz((x) => !x); } } : {}),
           sag: (
             <>
               {duzenle && !duzenleMenude && <Dugme simge={yazma ? 'check' : 'edit'} aria-pressed={yazma} onClick={yazmaDegistir}>{yazma ? 'Bitti' : 'Düzenle'}</Dugme>}
-              {yeni && <Dugme tur="birincil" simge="plus" onClick={() => { yeni.ac(gorunen); }}>{yeni.metin}</Dugme>}
+              {yeni && <Dugme tur="birincil" simge="plus" aria-label={`Yeni ${yeni.metin.toLocaleLowerCase('tr-TR')}`} onClick={() => { yeni.ac(gorunen); }}>{yeni.metin}</Dugme>}
             </>
           ),
         }}
