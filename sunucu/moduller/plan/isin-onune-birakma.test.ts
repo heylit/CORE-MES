@@ -99,6 +99,16 @@ describe('işi başka emrin işinin önüne bırakma (5324 a)', () => {
     assert.ok(deneme > 0);
   });
 
+  test('operatör kısıtı kapalıyken hiçbir iş önizlemede görünen yerden geç kalmaz: vardiya sonuna sığmayan hazırlık önizlemede de sonraki vardiyadadır', async () => {
+    for (const [tohum, x, y] of [[5000, 'O18.10', 'O19.20'], [5003, 'O9.30', 'O8.30'], [5019, 'O16.20', 'O9.10']] as const) {
+      const k = atolyeKur(tohum, {}), a = { ...k, calisma: { ...k.calisma, kapali: ['personel'] } } as unknown as Atolye;
+      const plan = await hesapla(a, { tur: 'plan-kur' }), ops = plan.ops, c = { ...planGirdisi(a)!.S, plan } as unknown as Calisma;
+      const yeni = tasi({ ...c, plan: { ...plan, dataVer: c['dataVer'] } } as unknown as Calisma, ops[x]!, ops[y]!), kayan = yeni.bekleyen[0]!.kayan!, p = await uygula(a, yeni);
+      const gec = Object.values(ops).filter((o) => !o.fas && p.ops[o.id]!.S > (kayan[o.id] ?? yeni.locks[o.id] ?? o).S + DK).map((o) => o.id);
+      assert.deepEqual(gec, [], `${String(tohum)} ${x} > ${y}`);
+    }
+  });
+
   test('denge bölgesindeki işler de sırasıyla kayar: geçici kilitleri yeni yerlerindedir', async () => {
     let deneme = 0;
     for (let tohum = 5000; tohum < 5006; tohum += 1) {

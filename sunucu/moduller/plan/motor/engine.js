@@ -798,6 +798,11 @@ function tFason(o,c,cx,ctx,b){
     return {id:o.id,job:o.job,m:c.m,fas:1,S:ex,Su:ex,C:ret,lot1:ret,su:0,run:ret-ex,cost,why};}
   return null;
 }
+/* 2785 b: hazırlığın başlayabileceği yer: s, hazırlık o blokta bitiyorsa; yoksa sığdığı ilk bloğun başı; sığan blok yoksa null. */
+/** @param {any} M @param {number} s @param {number} Su @param {number} su @returns {number|null} */
+function hazirlikBasi(M,s,Su,su){const bi=M.sblok.findIndex((/** @type {number[]} */[a,z])=>s>=a-1e-9&&s<z-1e-9);
+  if(bi>=0&&Su<=M.sblok[bi][1]+1e-9)return s;
+  const nx=M.sblok.findIndex((/** @type {number[]} */[a,z],/** @type {number} */i)=>i>bi&&a>s+1e-9&&workIn(M.sw,a,z)>=su-1e-9);return nx<0?null:M.sblok[nx][0];}
 /** @param {any} [o] @param {any} [c] @param {Derleme} [cx] @param {any} [ctx] @param {any} [b] @param {any} [fast] */
 function tMach(o,c,cx,ctx,b,fast){
   const st=cx.st,w=st.w,M=cx.M[c.m];if(!M)return null;
@@ -825,8 +830,7 @@ function tMach(o,c,cx,ctx,b,fast){
     const Su=adv(M.sw,s,su);if(!isFinite(Su))return null;
     /* 2785 b: hazırlık başladığı blokta biter; sığmazsa hazırlığın sığdığı ilk blokta başlar, sığan blok yoksa iş yerleşmez. İşleme
        vardiya sınırında bölünür; tezgâh S..C boyunca bu işindir (ctx.av), bekleme aralığına başka işin hazırlığı girmez. */
-    if(su>0){const bi=M.sblok.findIndex(([a,z])=>s>=a-1e-9&&s<z-1e-9);
-      if(bi<0||Su>M.sblok[bi][1]+1e-9){const nx=M.sblok.findIndex(([a,z],i)=>i>bi&&a>s+1e-9&&workIn(M.sw,a,z)>=su-1e-9);if(nx<0)return null;s=M.sblok[nx][0];continue;}}
+    if(su>0){const hs=hazirlikBasi(M,s,Su,su);if(hs===null)return null;if(hs!==s){s=hs;continue;}}
     const C=adv(M.rw,Su,run+tkEk);if(!isFinite(C))return null;
     const H0=UFUK*24,ufukDisi=C>H0+1e-9?workIn(M.rw,Math.max(Su,H0),C)+(Su>H0?workIn(M.sw,Math.max(s,H0),Su):0):0;
     if(b.fin>-Infinity&&C<b.fin+lastLot-1e-9){const need=b.fin+lastLot-C;s+=Math.max(need,SL);why={t:'rota',r:b.finRef,o:2};continue;}

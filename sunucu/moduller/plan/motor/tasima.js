@@ -5,7 +5,8 @@
    planın ekseninde saattir. Öncüller yalnız aynı emirdendir: başka emrin işi yalnız yeri alınınca kayar (5324 a).
    Dönen: { donuk, ufuk, tasimaSaat, onculler, opNo, emirler, yer, saatMetni, tezgahAdi }. emirler: emrin adımları rota sırasında, her birinin
    aday tezgâhları (plana almanın girdisi; planda yeri olmayan emir de derlemededir). yer(id, m, t): işin m tezgâhında t'den sonraki ilk açık anda kilitlenince
-   kapladığı { S, C, lot1 }; tezgâh işe uygun değilse null, ufukta yer yoksa bitiş sonsuz. tezgahAdi(m): iletideki ad. */
+   kapladığı { S, C, lot1 }; tezgâh işe uygun değilse null, ufukta yer yoksa bitiş sonsuz; serbest: kilitlenmeyecek iş, hazırlığı
+   vardiya bloğuna sığmıyorsa motorun dizmesi gibi sonraki bloktan başlar (5324). tezgahAdi(m): iletideki ad. */
 function sunucuTasimaTakvimi(S, now) {
   const st = stTamKur(S);
   st.now = now;
@@ -18,13 +19,17 @@ function sunucuTasimaTakvimi(S, now) {
     (emirler[o.job] = emirler[o.job] || []).push({ id: o.id, adaylar: o.c.filter(x => !x.fas).map(x => String(x.m)), fas: o.c.length > 0 && o.c.every(x => !!x.fas) });
     onculler[o.id] = o.pr.filter(([p]) => cx.byId[p] && cx.byId[p].job === o.job).map(([p, t]) => [p, t === 'o' ? 'o' : 'b']);
   }
-  const yer = (id, m, t) => {
+  const yer = (id, m, t, serbest) => {
     const o0 = cx.byId[id];
     if (!o0) return null;
     const o = o0.elleAday ? { ...o0, c: [...o0.c, ...o0.elleAday] } : o0; /* 5185 */
     const c = o.c.find(x => x.m === m && !x.fas), M = c && cx.M[c.m];
     if (!M) return null;
-    const a = openAt(c.su > 0 || o.fai ? M.sw : M.rw, Math.max(t, now));
+    let a = openAt(c.su > 0 || o.fai ? M.sw : M.rw, Math.max(t, now));
+    if (serbest && isFinite(a)) {
+      const su = c.su + (o.fai ? c.cyc + (+cx.A.faiSaat || 0) : 0), h = su > 0 ? hazirlikBasi(M, a, adv(M.sw, a, su), su) : a;
+      a = h === null ? Infinity : h;
+    }
     const r = isFinite(a) ? kilitYeri(o, { m, S: a }, cx) : null;
     return r ? { S: r.S, C: r.C, lot1: r.lot1 } : { S: Infinity, C: Infinity, lot1: Infinity };
   };

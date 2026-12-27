@@ -1360,6 +1360,7 @@ function durumKaydir(x, yeni) {
   if (Array.isArray(x.ekAdimlar)) for (const e of x.ekAdimlar) kaydirAlan(e, ['from', 'to'], h);
   if (Array.isArray(x.ekMesai)) { for (const e of x.ekMesai) kaydirSayi(e, 'gun', g); x.ekMesai = x.ekMesai.filter(e => !(typeof e.gun === 'number' && e.gun < -1)); }
   for (const l of Object.values(x.locks || {})) kaydirSayi(l, 'S', h);
+  for (const b of x.bekleyen || []) for (const y of Object.values((b && b.kayan) || {})) kaydirSayi(y, 'S', h);
   for (const e of Object.values((x.w && x.w.adimEk) || {})) kaydirSayi(e, 'bitis0', h);
   for (const e of Object.values((x.w && x.w.adimBekle) || {})) kaydirSayi(e, 'kadar', h);
   for (const a of Object.values(x.gercek || {})) kaydirAlan(a, ['S', 'C', 'sayim'], h);
