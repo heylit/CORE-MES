@@ -409,7 +409,10 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
     if (Array.isArray(d.gizli)) gizliYaz(d.gizli.filter((a): a is string => typeof a === 'string'), nesneMi(d.sec) ? seciliTur(d.sec as FiltreSecimi) : tur);
     if (nesneMi(d.duzen)) duzenYaz(duzenCoz(JSON.stringify(d.duzen)));
   };
+  const topluAc = () => { void yonlendir(bolumYolu('toplu')); };
   const aktarmaOgeleri = [
+    // Telefonda üst satır aramaya kalır.
+    ...(yetki.yaz && telefon ? [{ anahtar: 'toplu', baslik: 'Toplu ekle', simge: 'grid' as const, sec: topluAc }] : []),
     { anahtar: 'excel', baslik: 'Excel: şablon, dışa ve içe aktar', simge: 'grid' as const, sec: () => pencereYaz({ tur: 'excel' }) },
     {
       anahtar: 'csv', baslik: 'CSV dışa aktar', simge: 'download' as const, pasif: bosKatalog, pasifNedeni: 'Katalog boş',
@@ -460,12 +463,12 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
           <button type="button" aria-label="QR okut" title="Etiketteki QR kodunu okut" onClick={() => pencereYaz({ tur: 'qr' })}><Simge ad="scan" /></button>
         </div>
         {yetki.yaz && <Dugme tur="birincil" simge="plus" onClick={() => git.yeniKart()}><span className="tc-mk-yeni-metin">Yeni malzeme</span></Dugme>}
-        {yetki.yaz && <Dugme simge="grid" onClick={() => { void yonlendir(bolumYolu('toplu')); }}><span className="tc-mk-yeni-metin">Toplu ekle</span></Dugme>}
+        {yetki.yaz && !telefon && <Dugme simge="grid" onClick={topluAc}><span className="tc-mk-yeni-metin">Toplu ekle</span></Dugme>}
       </div>
       {bosKatalog ? (
         <DurumKutusu durum="bos" mesaj="Katalog boş.">
           {yetki.yaz && <Dugme tur="birincil" simge="plus" onClick={() => git.yeniKart()}>Yeni malzeme</Dugme>}
-          {yetki.yaz && <Dugme simge="grid" onClick={() => { void yonlendir(bolumYolu('toplu')); }}>Toplu ekle</Dugme>}
+          {yetki.yaz && <Dugme simge="grid" onClick={topluAc}>Toplu ekle</Dugme>}
         </DurumKutusu>
       ) : (
         <div className="tc-mk-duzen" data-agac={genis && agacAcik ? '' : undefined}>

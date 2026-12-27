@@ -74,6 +74,11 @@ describe('toplu malzeme ekleme', () => {
     expect(hucre(2, 'Kontrol').textContent).toBe('Kategori seçilmedi');
     fireEvent.click(dugme('Taslağa kaydet (3)'));
     expect(await screen.findByText('2 malzeme taslağa düştü.')).toBeTruthy();
+    // Bant ile durum satırı aynı sayıları yazar; reddedilen satır "hazır" sayılmaz.
+    expect(screen.getByText('1 satır düzeltme bekliyor, 1 satır kaydedilemedi.')).toBeTruthy();
+    const durum = dugme(/1 satır bekliyor/).closest('.tc-ht-durum')!.textContent;
+    expect(durum).toContain('0 hazır');
+    expect(durum).toContain('1 kaydedilemedi');
     const g = kayitlar(istekler);
     expect(g.map((x) => [(x.kayit['onay'] as { durum: string }).durum, x.ozet.onay_durumu, x.surum])).toEqual([['taslak', 'taslak', null], ['taslak', 'taslak', null], ['taslak', 'taslak', null]]);
     expect([hucre(0, 'Kontrol').textContent, hucre(1, 'Kontrol').textContent, hucre(3, 'Kontrol').textContent]).toEqual(['ORN-1', 'Kaydedilmedi', 'ORN-3']);
@@ -122,6 +127,39 @@ describe('toplu malzeme ekleme', () => {
     await screen.findByText('1 malzeme taslağa düştü.');
     expect(acilan.size).toBe(1);
     expect(localStorage.getItem('tmi-malzemeler-toplu-7')).toBeNull();
+  });
+
+  it('kayıt sürerken ekrandan çıkılırsa geç gelen cevap, yeniden açılan ekranın sakladığını ezmez', async () => {
+    let birak: () => void = () => undefined;
+    const bekleyen = new Promise<void>((tamam) => { birak = tamam; });
+    sunucu();
+    const asil = fetch;
+    vi.stubGlobal('fetch', async (adres: string, secenek?: RequestInit) => { const c = await asil(adres, secenek); if (adres.endsWith('/kaydet')) await bekleyen; return c; });
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme / ad', '6082 Ø40x3000');
+    fireEvent.click(dugme('Taslağa kaydet (1)'));
+    await screen.findByText('1 / 1');
+    cleanup();
+    yeniEkranAc(ADRES);
+    await yapistir(1, 'Malzeme / ad', '6082 Ø41x3000');
+    const sakli = localStorage.getItem('tmi-malzemeler-toplu-7');
+    expect(sakli).toContain('Ø41');
+    birak();
+    await new Promise((tamam) => { setTimeout(tamam, 50); });
+    expect(localStorage.getItem('tmi-malzemeler-toplu-7')).toBe(sakli);
+  });
+
+  it('tablodaki aynı malzemeye neden yazılınca kartta satır numarası değil açılan kartın kodu durur', async () => {
+    const { istekler } = sunucu();
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme / ad', '6082 Ø40x3000\n6082 Ø40x3000');
+    fireEvent.click(dugme('Aynısı: 1. satır'));
+    const p = await screen.findByRole('dialog');
+    fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'ORN ayrı izlenecek' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Yine de ekle' }));
+    fireEvent.click(dugme('Taslağa kaydet (2)'));
+    await screen.findByText('2 malzeme taslağa düştü.');
+    expect(kayitlar(istekler).map((g) => (g.kayit['mukerrerOnay'] as { kartlar: string[] } | undefined)?.kartlar)).toEqual([undefined, ['ORN-1']]);
   });
 
   it('geri alma yapıştırmayı tek adımda döndürür; kayıttan sonra geri alınacak adım kalmaz', async () => {

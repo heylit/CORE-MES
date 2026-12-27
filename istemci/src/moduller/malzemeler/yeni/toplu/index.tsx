@@ -17,7 +17,7 @@ import { Denetim, kaydedilirMi } from './denetim.ts';
 import { kartlardakiTedarikciler, useFirmaEslesmeleri } from './firma.ts';
 import { sirayiKaydet } from './kaydet.ts';
 import {
-  bosluEkle, bosSatir, doluMu, kartHazirla, kullanilirMi, olayUygula, SATIR_SINIRI, satirTuru, secenekler, SUTUNLAR, TABLODA_OLMAYAN, tedarikciIsle, TUR_ADI, turBul,
+  ayniKodlariYaz, bosluEkle, bosSatir, doluMu, kartHazirla, kullanilirMi, olayUygula, SATIR_SINIRI, satirTuru, secenekler, SUTUNLAR, TABLODA_OLMAYAN, tedarikciIsle, TUR_ADI, turBul,
   type Alan, type Sonuc, type SonucTuru, type TopluSatir,
 } from './kurallar.ts';
 import { useYarimTablo, type SaklamaHali } from './yarim-tablo.ts';
@@ -76,8 +76,14 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
 
   const hazir = satirlar.filter((s) => kaydedilirMi(s, sonuclar.get(s.id)));
   const bekleyen = satirlar.filter((s) => { const x = sonuclar.get(s.id)!; return BEKLEYEN.has(x.tur) && !kaydedilirMi(s, x); });
-  const uyarili = hazir.filter((s) => sonuclar.get(s.id)!.tur === 'uyari').length;
-  const reddedilen = satirlar.filter((s) => s.ret !== undefined && s.kod === undefined).length;
+  // Her satır tek sayıda: reddedilip yeniden denenebilecek olan "hazır" sayılmaz, bant ile durum satırı aynı sayıları yazar.
+  const yeniler = hazir.filter((s) => s.ret === undefined);
+  const uyarili = yeniler.filter((s) => sonuclar.get(s.id)!.tur === 'uyari').length;
+  const reddedilen = hazir.length - yeniler.length;
+  const kalanlar = [
+    ...(bekleyen.length > 0 ? [`${String(bekleyen.length)} satır düzeltme bekliyor`] : []), ...(reddedilen > 0 ? [`${String(reddedilen)} satır kaydedilemedi`] : []),
+    ...(yeniler.length > 0 ? [`${String(yeniler.length)} satır hazır`] : []),
+  ];
   const kayitli = satirlar.filter((s) => s.kod !== undefined);
   const suruyor = ilerleme !== null;
 
@@ -94,7 +100,11 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
     });
     ilerlemeYaz({ sira: 1, toplam: girdiler.length });
     const r = await sirayiKaydet(girdiler, {
-      gonder: async (kayit) => ({ kod: (await kartGonder(String(kayit.id), kayit, K.kartOzeti(kayit, b), null, KAYIT_ZAMAN_ASIMI_MS)).stok_kodu }),
+      gonder: async (hazirlanan) => {
+        const satir = girdiler.find((g) => g.kart === hazirlanan.id)!.id;
+        const kayit = ayniKodlariYaz(hazirlanan, sonuclar.get(satir)!.ayniKartlar, t.satirlarim());
+        return { kod: (await kartGonder(String(kayit.id), kayit, K.kartOzeti(kayit, b), null, KAYIT_ZAMAN_ASIMI_MS)).stok_kodu };
+      },
       oku: async (kimlik) => (await butunKartlar(kisiId)).find((k) => k.kimlik === kimlik)?.kayit ?? null,
       basladi: (i) => { ilerlemeYaz({ sira: i + 1, toplam: girdiler.length }); },
       bitti: (id, x) => {
@@ -194,7 +204,7 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
         {kayitli.length > 0 && !suruyor && (
           <div className="tc-mt-sonuc" role="status">
             <Simge ad="check" /><b>{kayitli.length} malzeme taslağa düştü.</b>
-            <span>{hazir.length + bekleyen.length === 0 ? 'Bekleyen satır yok.' : `${String(hazir.length + bekleyen.length)} satır tabloda bekliyor${reddedilen > 0 ? `, ${String(reddedilen)} tanesi kaydedilemedi` : ''}.`}</span>
+            <span>{kalanlar.length === 0 ? 'Bekleyen satır yok.' : `${kalanlar.join(', ')}.`}</span>
             <span className="tc-mt-bosluk" />
             <Dugme simge="list" onClick={() => { kataloga(true); }}>Katalogda göster</Dugme>
             <Dugme onClick={kaldir}>Tablodan kaldır</Dugme>
@@ -215,7 +225,8 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
           ornek={(s, sutun) => (sutun === 'metin' && s.id === satirlar.find((y) => !doluMu(y) && y.kod === undefined)?.id ? 'Yaz: 6082 T6 Ø50x3000' : sutun in SUTUNLAR && doluMu(s) && !kullanilirMi(satirTuru(s, sonuclar.get(s.id)), sutun as Alan) ? '–' : null)}
           geriAl={suruyor ? null : t.geri} yinele={suruyor ? null : t.ileri} mesaj={mesaj} bildir={mesajYaz} etkinDegisti={(id) => { etkinYaz(id); }}
           ozet={<>
-            <span><b>{hazir.length}</b> hazır{uyarili > 0 && `, ${String(uyarili)} uyarılı`}</span>
+            <span><b>{yeniler.length}</b> hazır{uyarili > 0 && `, ${String(uyarili)} uyarılı`}</span>
+            {reddedilen > 0 && <span><b>{reddedilen}</b> kaydedilemedi</span>}
             {bekleyen.length > 0 && <button type="button" className="tc-mt-bekleyen" onClick={sonrakiBekleyen}><Simge ad="alert" boyut="k" />{bekleyen.length} satır bekliyor: {bekleyen.length > 1 ? 'sıradakine git' : 'satıra git'}</button>}
             {etkinSonuc?.tur === 'ayni' && !suruyor && <button type="button" className="tc-mt-bag" onClick={() => { soruYaz(etkin); }}>Çıkar ya da yine de ekle</button>}
           </>}

@@ -114,6 +114,17 @@ describe('M2 Katalog: liste ve arama', () => {
     await waitFor(() => { expect(screen.getByText('1 / 2 kart')).toBeTruthy(); });
   });
 
+  test('5370: telefonda "Toplu ekle" üst satırda değil "Diğer" panelindedir', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      kur(YAZAN);
+      yeniEkranAc(KOK);
+      await screen.findAllByText('HM-MET-C45-0001');
+      expect(screen.queryByRole('button', { name: 'Toplu ekle' })).toBeNull();
+      expect(within(digerAc()).getByRole('button', { name: 'Toplu ekle' })).toBeTruthy();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   test('kartlar listelenir, iptal kart listede yoktur; sayaç kart sayısını yazar', async () => {
     kur(YONETICI);
     yeniEkranAc(KOK);

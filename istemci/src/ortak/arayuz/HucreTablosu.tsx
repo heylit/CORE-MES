@@ -466,18 +466,22 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
   };
   useLayoutEffect(olc, [kimlikler]);
 
-  // Tablo ekranın kalan boyuna sığar; durum satırı hep görünür.
+  // Tablo, içinde kaydığı kutunun (uygulamada kabuğun içeriği, yoksa pencere) kalan boyuna sığar; durum satırı hep görünür.
   useLayoutEffect(() => {
     const k = kap.current;
     if (!k || typeof ResizeObserver === 'undefined') return undefined;
+    const ustler: HTMLElement[] = [];
+    let kutu = k.parentElement;
+    while (kutu !== null && !/auto|scroll/.test(getComputedStyle(kutu).overflowY)) { ustler.push(kutu); kutu = kutu.parentElement; }
     const sigdir = () => {
-      const ust = k.getBoundingClientRect().top + window.scrollY;
+      const ust = k.getBoundingClientRect().top + (kutu === null ? window.scrollY : kutu.scrollTop - kutu.getBoundingClientRect().top);
       const alt = k.nextElementSibling?.getBoundingClientRect().height ?? 0;
-      k.style.setProperty('--ht-kalan', `${String(Math.floor(window.innerHeight - ust - alt - PAY))}px`);
+      k.style.setProperty('--ht-kalan', `${String(Math.floor((kutu?.clientHeight ?? window.innerHeight) - ust - alt - PAY))}px`);
     };
     sigdir();
+    // Üstüne bant gelince ya da durum satırı ikiye inince tabloyu saran kutuların boyu değişir.
     const g = new ResizeObserver(sigdir);
-    g.observe(document.body);
+    for (const e of [...ustler, k.nextElementSibling, kutu]) if (e) g.observe(e);
     window.addEventListener('resize', sigdir);
     return () => { g.disconnect(); window.removeEventListener('resize', sigdir); };
   }, []);
@@ -553,7 +557,7 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
             <th className="tc-ht-kose" onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); odakla(); alanSec(0, kimlikler.length - 1, 0, sutunlar.length - 1); }}><span className="tc-gizli-etiket">Hepsini seç</span></th>
             {sutunlar.map((x, c) => { const sol = sabitSol(c); return (
               <th key={x.anahtar} ref={sol === null ? undefined : degisken('--ht-sol', rem(sol))} role="columnheader" scope="col" data-c={c} data-sabit={sol === null ? undefined : ''} data-sag={x.sag ? '' : undefined}
-                data-secili={c >= a.c1 && c <= a.c2 ? '' : undefined} title={x.ipucu}><span className="tc-ht-ic">{x.baslik}</span><span className="tc-ht-boy" title="Çekince genişler, çift tıklayınca yazıya sığar" onPointerDown={(e) => { boyutla(x.anahtar, e); }} onDoubleClick={() => { sigdirSutun(c); }} /></th>
+                data-secili={c >= a.c1 && c <= a.c2 ? '' : undefined} title={x.ipucu}><span className="tc-ht-ic">{x.baslik}</span><span className="tc-ht-boy" aria-hidden="true" title="Çekince genişler, çift tıklayınca yazıya sığar" onPointerDown={(e) => { boyutla(x.anahtar, e); }} onDoubleClick={() => { sigdirSutun(c); }} /></th>
             ); })}
           </tr></thead>
           <tbody>

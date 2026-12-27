@@ -57,7 +57,8 @@ td[data-sag] > .tc-ht-giris > input { text-align: end; }
 .tc-ht-menu > button:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--hazard) 12%, transparent); }
 .tc-ht-menu kbd { color: var(--muted); font-family: var(--font-mono); font-size: var(--yazi-xs); }
 .tc-ht-menu > hr { margin: var(--b-1) 0; border: 0; border-block-start: var(--cizgi-ince) solid var(--edge); }
-.tc-ht-durum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-4); min-block-size: 2rem; padding: var(--b-1) var(--b-3); border-block-start: var(--cizgi-ince) solid var(--edge2); color: var(--muted); font-size: var(--yazi-xs); }
+/* En küçük boyundaki tablo kutuya sığmazsa durum satırı kutunun altına yapışır. */
+.tc-ht-durum { position: sticky; inset-block-end: 0; z-index: 8; background: var(--panel-solid); display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-4); min-block-size: 2rem; padding: var(--b-1) var(--b-3); border-block-start: var(--cizgi-ince) solid var(--edge2); color: var(--muted); font-size: var(--yazi-xs); }
 .tc-ht-durumic { display: contents; }
 .tc-ht-mesaj { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); color: var(--ink); }
 .tc-ht-mesaj[data-tur='uyari'] { color: var(--uyari-ink); }

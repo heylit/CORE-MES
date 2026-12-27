@@ -101,6 +101,8 @@ export interface Sonuc {
   plan: PlanSatiri | null;
   // Aynı malzemenin bulunduğu yerler: stok kodu ya da "3. satır".
   ayni: string[];
+  // Aynı yerler, karta yazılacak biçimde: tablodaki satırın kodu ancak o satır açılınca belli olur.
+  ayniKartlar: readonly ({ kod: string } | { satir: string })[];
   // Hepsi yalnız kategori ve özelliği aynı, adı başka sarf. Tabloda özel alan olmadığından aynı çeşidin farklı malzemeleri burada buluşur; neden bir kez yazılır.
   adFarkli: boolean;
 }
@@ -229,6 +231,13 @@ export function kartHazirla(sonuc: Sonuc, s: TopluSatir, firma: Firma | null, ve
   if (son) son.not = 'Toplu ekleme';
   const com = firma === null ? k.com : { ...k.com, ted: firma.ad, tedId: firma.id };
   return { ...k, id: s.kart!, com, onay: { durum: 'taslak' } };
+}
+
+// Kartta kalıcı duran kayıt satır numarası değil stok kodu taşır; kartı açılmamış satır yazılmaz.
+export function ayniKodlariYaz(kayit: KartKaydi, ayniKartlar: Sonuc['ayniKartlar'], satirlar: readonly TopluSatir[]): KartKaydi {
+  if (!kayit.mukerrerOnay) return kayit;
+  const kartlar = ayniKartlar.flatMap((x) => ('kod' in x ? [x.kod] : satirlar.find((s) => s.id === x.satir)?.kod ?? []));
+  return { ...kayit, mukerrerOnay: { ...kayit.mukerrerOnay, kartlar } };
 }
 
 // Yalnız tablonun yazdığı alanlar karşılaştırılır: kod, onay damgası, geçmiş ve zaman sunucunundur.

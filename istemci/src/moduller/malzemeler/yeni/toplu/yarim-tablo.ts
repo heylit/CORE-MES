@@ -21,15 +21,18 @@ export function useYarimTablo(kisiId: number) {
   const [gecmis, gecmisYaz] = useState<{ geri: (readonly TopluSatir[])[]; ileri: (readonly TopluSatir[])[] }>({ geri: [], ileri: [] });
   const son = useRef<readonly TopluSatir[]>(ilk.satirlar);
   const bende = useRef(ilk.bende);
+  const acik = useRef(true);
 
   // Kapı: çizim beklenmeden saklanır; kartın kimliği istekten önce diskte olmalı.
   const koy = useCallback((l: readonly TopluSatir[]) => {
     son.current = l;
     satirlarYaz(l);
-    if (bende.current) halYaz(tabloSakla(kisiId, l) ? 'saklanir' : 'saklanamiyor');
+    // Ekran kapandıktan sonra gelen cevap, bu arada açılan ekranın sakladığının üstüne yazmaz.
+    if (bende.current && acik.current) halYaz(tabloSakla(kisiId, l) ? 'saklanir' : 'saklanamiyor');
   }, [kisiId]);
 
   useEffect(() => {
+    acik.current = true;
     if (bende.current) sekmeAl(kisiId, SEKME);
     const birak = () => { if (bende.current) sekmeBirak(kisiId, SEKME); };
     const kaybet = () => { bende.current = false; halYaz('baska-sekme'); };
@@ -46,6 +49,7 @@ export function useYarimTablo(kisiId: number) {
       window.removeEventListener('pageshow', donus);
       window.removeEventListener('storage', depo);
       birak();
+      acik.current = false;
     };
   }, [kisiId]);
 

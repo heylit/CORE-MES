@@ -54,6 +54,8 @@ const liste = (iz: string, genislik: string): string => [
 test('karışık liste bir kerede yapışır, taslak kart olur; yeni kart reddedilmiş görünmez', async ({ page, ag, ac }, bilgi) => {
   const iz = izi(bilgi.project.name);
   await ac('/malzemeler');
+  // Telefonda üst satır aramaya kalır; düğme "Diğer" panelindedir.
+  if (bilgi.project.name === 'g360') await page.getByRole('button', { name: 'Diğer', exact: true }).click();
   await page.getByRole('button', { name: 'Toplu ekle' }).click();
   await yapistir(page, 0, 'Malzeme türü', liste(iz, bilgi.project.name));
   // Aynı çeşidin ikinci malzemesi ve bu veritabanında duran bir öncekiler sorulur; neden bir kez yazılır.
@@ -126,4 +128,33 @@ test('uzun ad sabit sütunda taşmaz, sayfa yana kaymaz; yarım tablo yeniden a�
   await expect(await hucre(page, 0, 'Malzeme / ad')).toContainText(iz);
   await expect(page.getByRole('button', { name: 'Taslağa kaydet (1)' })).toBeVisible();
   expect(ag.hatalar).toEqual([]);
+});
+
+test('durum satırı yapıştırmadan ve kayıttan sonra kaydırmadan görünür', async ({ page, ac }, bilgi) => {
+  if (bilgi.project.name === 'g1280') await page.setViewportSize({ width: 1280, height: 800 });
+  const iz = izi(bilgi.project.name);
+  await ac('/malzemeler/toplu');
+  const durum = page.locator('.tc-ht-durum');
+  // Kabuğun kayan kutusu telefonda alt menünün üstünde biter; satır o kutunun içinde ve üstü örtülmemiş olmalı.
+  const gorunur = () => durum.evaluate((d) => {
+    let k = d.parentElement;
+    while (k && !/auto|scroll/.test(getComputedStyle(k).overflowY)) k = k.parentElement;
+    const r = d.getBoundingClientRect(); const kutu = k!.getBoundingClientRect();
+    const altta = document.elementFromPoint(r.left + 12, r.bottom - 4);
+    return { kayma: k!.scrollTop, icinde: r.top >= kutu.top && r.bottom <= kutu.bottom + 0.5, ustte: altta !== null && d.contains(altta) };
+  });
+  const TAMAM = { kayma: 0, icinde: true, ustte: true };
+  await expect.poll(gorunur, 'boş tablo').toEqual(TAMAM);
+  const dolgu = Array.from({ length: 30 }, (_, i) => `Mamul\t\t${String(i)}`).join('\n');
+  await yapistir(page, 0, 'Malzeme türü', `Malzeme türü\tMalzeme / ad\tResim no\nMamul\t${iz} bir\t\n${dolgu}`);
+  await expect(page.getByText(/30 satır bekliyor/)).toBeVisible();
+  await expect.poll(gorunur, 'yapıştırınca').toEqual(TAMAM);
+  await page.getByRole('button', { name: 'Taslağa kaydet (1)' }).click();
+  await expect(page.getByText('1 malzeme taslağa düştü.')).toBeVisible();
+  const l = await kartlar(page, iz);
+  try {
+    await expect.poll(gorunur, 'kayıttan sonra').toEqual(TAMAM);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+    await expect.poll(gorunur, 'yazı büyüyünce').toEqual(TAMAM);
+  } finally { await temizle(page, l); }
 });
