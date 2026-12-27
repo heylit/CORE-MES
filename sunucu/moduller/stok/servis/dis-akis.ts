@@ -1288,7 +1288,7 @@ export async function gidisHedefi(db: Db, olay: Pick<FasonGidisiDuzeltildiOlayi,
 // sevk çıkışıyla düşer; geri dönüşler bu hareketleri geri alır, parça geldiği konuma döner. Lot, statü ve kalite korunur. Firmasız
 // noktada Yolda adımı yoktur: teslim parçayı bulunduğu konumdan düşer. Red parça çıkar, hareketin açıklaması bunu söyler (147 b).
 // İş kimliği açıklamadadır: geri alma aynı işin hareketlerini bulur, aynı emrin başka işine dokunmaz.
-const RED_EKI = ' · red parça';
+export const RED_EKI = ' · red parça';
 // 1222 a: açık uygunsuzluğu (NCR) olan partiler Kalite Merkezi'nindir; stok onu ithal edemez, bağı sunucu/kablolama.ts kurar.
 // Kayıt yokken hiçbir parti açık NCR'li sayılmaz.
 export type AcikNcrPartiCozucusu = (db: Db, partiIdler: readonly number[]) => Promise<ReadonlySet<number>>;
@@ -1404,7 +1404,7 @@ export type FasonGidisYazici = (db: Db, kisiId: number, g: { uretimEmriId: numbe
 let fasonGidisYazici: FasonGidisYazici | null = null;
 // Fason gidiş kaydı üretim emrinindir; bağ sunucu/kablolama.ts'de kurulur (bugün Dış operasyonlar yazar).
 export function fasonGidisYaziciKaydet(y: FasonGidisYazici): void { fasonGidisYazici = y; }
-const depoCikisAciklamasi = (kalemId: number, emirNo: string): string => `Depo çıkışı · kalem ${String(kalemId)} · emir ${emirNo}`;
+export const depoCikisAciklamasi = (kalemId: number, emirNo: string): string => `Depo çıkışı · kalem ${String(kalemId)} · emir ${emirNo}`;
 
 // 4731: emirsiz dönüş, gidişi çıkınca her aşamada kabul edilir (firma parçayı kendisi getirebilir); kendi okumasından gelir.
 export const depoSevkListesi = async (db: Db): Promise<DepoSevkCevabi> => ({ satirlar: [...await sevkiyatinDepoSatirlari(db), ...await emirsizDonusSevkSatirlari(db)] });

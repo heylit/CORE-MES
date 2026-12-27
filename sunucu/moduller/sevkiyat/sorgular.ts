@@ -798,6 +798,12 @@ export const acikUrunSevkliEmirler = async (db: Db, emirIdleri: readonly number[
     `SELECT DISTINCT b.uretim_emri_id AS id FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id
       WHERE b.kaynak = 'urun' AND b.uretim_emri_id = ANY($1::int[]) AND b.kaldirildi IS NULL AND b.depo_zamani IS NULL
         AND (i.id IS NULL OR (i.iptal_edildi IS NULL AND i.durum <> 'tamamlandi'))`, [[...new Set(emirIdleri)]])).map((r) => r.id);
+// Emirlerin kaldırılmamış ürün kalemleri; iptal edilen işinki gelmez. cikti: depo çıkışı yazılmış.
+export interface EmrinSevkKalemi { kalemId: number; isId: number | null; uretimEmriId: number; adet: string | null; cikti: boolean }
+export const emirlerinSevkKalemleri = (db: Db, emirIdleri: readonly number[]): Promise<EmrinSevkKalemi[]> => db.sorgu<EmrinSevkKalemi>(
+  `SELECT b.id AS "kalemId", b.is_id AS "isId", b.uretim_emri_id AS "uretimEmriId", b.adet::text AS adet, b.depo_zamani IS NOT NULL AS cikti
+     FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id
+    WHERE b.kaynak = 'urun' AND b.uretim_emri_id = ANY($1::int[]) AND b.kaldirildi IS NULL AND i.iptal_edildi IS NULL`, [[...new Set(emirIdleri)]]);
 // 4673: emrin depodan çıkmamış, kaldırılmamış fason gidiş kalemi (işe çevrilmiş olsa da).
 export const acikFasonGidisiVarMi = async (db: Db, emirId: number): Promise<boolean> =>
   (await db.tek<{ v: boolean }>(
@@ -1484,13 +1490,13 @@ export function irsaliyeAra(db: Db, a: { sade: string; icindeDeseni: string; bas
 // Firma üründe işin bırakış noktasından gelir. Belge no işin belge numarasıdır; irsaliye Logo'dadır, yoksa boş kalır.
 export interface KoliKalemiSatiri {
   kalemId: number; isId: number | null; belgeNo: string | null; tarih: string | null; firmaId: number | null; uretimEmriId: number | null;
-  malzemeNo: number | null; adet: string | null; aciklama: string | null;
+  malzemeNo: number | null; adet: string | null; aciklama: string | null; kaynak: 'urun' | 'elle';
 }
 export function koliKalemleri(db: Db, kalemIdler: readonly number[]): Promise<KoliKalemiSatiri[]> {
   return db.sorgu<KoliKalemiSatiri>(
     `SELECT b.id AS "kalemId", b.is_id AS "isId", i.belge_no AS "belgeNo", COALESCE(i.tarih, b.istenen_tarih)::text AS tarih,
             COALESCE(b.firma_id, n.firma_id) AS "firmaId", b.uretim_emri_id AS "uretimEmriId", b.malzeme_no AS "malzemeNo", b.adet::text AS adet,
-            b.aciklama
+            b.aciklama, b.kaynak
        FROM ${KALEM_KAYNAKLARI}
       WHERE b.id = ANY($1::int[]) AND b.yon = 'gidis' AND b.kaynak IN ('urun', 'elle') AND b.kaldirildi IS NULL
         AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)`,
