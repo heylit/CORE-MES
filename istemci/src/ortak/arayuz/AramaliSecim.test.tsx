@@ -85,4 +85,73 @@ describe('AramaliSecim', () => {
     expect(ara).toHaveBeenLastCalledWith('');
     expect(screen.queryByRole('status')).toBeNull();
   });
+
+  // 5307: işaret sıra numarasıyla tutulurken sonradan gelen satır Enter'a başka kaydı yazdırıyordu.
+  describe('liste açıkken seçenekler değişince', () => {
+    const [EKIP, FRZ] = SECENEKLER as [typeof SECENEKLER[number], typeof SECENEKLER[number]];
+    const GELEN = { deger: '9', baslik: 'ORN-SON Son şoför' };
+    const kurDegisen = (ilk: typeof SECENEKLER, deger: string) => {
+      const sec = vi.fn();
+      const ciz = (secenekler: readonly { deger: string; baslik: string }[]) => <AramaliSecim etiket="Deneme" secenekler={secenekler} deger={deger} sec={sec} />;
+      const { rerender } = render(ciz(ilk));
+      fireEvent.click(screen.getByRole('button', { name: 'Deneme' }));
+      return { sec, gelsin: (y: readonly { deger: string; baslik: string }[]) => { rerender(ciz(y)); }, ara: () => screen.getByRole('combobox', { name: 'Deneme ara' }) };
+    };
+    const isaretli = () => screen.getAllByRole('option').filter((o) => o.dataset.etkin === 'true').map((o) => o.textContent);
+
+    it('seçili kayıt işaretli kalır; Enter üste gelen kaydı yazmaz', () => {
+      const { sec, gelsin, ara } = kurDegisen([EKIP], '1');
+      gelsin([GELEN, EKIP, FRZ]);
+      expect(isaretli()).toEqual(['ORN-EKIP DenemeIS-1 Deneme torna']);
+      expect(ara().getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: /ORN-EKIP/ }).id);
+      fireEvent.keyDown(ara(), { key: 'Enter' });
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(sec).not.toHaveBeenCalled();
+    });
+
+    it('okla gelinen kayıt yazılır, yerine kayan değil', () => {
+      const { sec, gelsin, ara } = kurDegisen([EKIP, FRZ], '');
+      fireEvent.keyDown(ara(), { key: 'ArrowDown' });
+      gelsin([GELEN, EKIP, FRZ]);
+      fireEvent.keyDown(ara(), { key: 'Enter' });
+      expect(sec.mock.calls).toEqual([['2']]);
+    });
+
+    it('işaretli kayıt listeden düşerse Enter bir şey yazmaz; ok baştan başlar', () => {
+      const { sec, gelsin, ara } = kurDegisen([EKIP, FRZ], '');
+      fireEvent.keyDown(ara(), { key: 'ArrowDown' });
+      gelsin([GELEN, EKIP]);
+      expect(isaretli()).toEqual([]);
+      fireEvent.keyDown(ara(), { key: 'Enter' });
+      expect(sec).not.toHaveBeenCalled();
+      expect(screen.getByRole('listbox')).toBeTruthy();
+      fireEvent.keyDown(ara(), { key: 'ArrowDown' });
+      fireEvent.keyDown(ara(), { key: 'Enter' });
+      expect(sec.mock.calls).toEqual([['9']]);
+    });
+
+    it('boş açılan listeye sonradan gelenlerde seçili kayıt, yoksa ilk satır işaretlenir', () => {
+      const { gelsin } = kurDegisen([], '2');
+      gelsin([GELEN, EKIP, FRZ]);
+      expect(isaretli()).toEqual(['ORN-FRZ FrezeIS-2 Deneme freze']);
+      cleanup();
+      const ikinci = kurDegisen([], '');
+      ikinci.gelsin([GELEN, EKIP]);
+      expect(isaretli()).toEqual(['ORN-SON Son şoför']);
+    });
+  });
+
+  it('5307: yazınca eşleşenlerin ilki işaretlenir, seçili kayıt değil; işaret farenin altına kayan satıra geçmez, kımıldayınca geçer', () => {
+    const { sec, ara, liste } = kur('2');
+    fireEvent.change(ara, { target: { value: 'orn' } });
+    const [ilk, ikinci] = liste().getAllByRole('option') as [HTMLElement, HTMLElement];
+    expect([ilk.dataset.etkin, ikinci.dataset.etkin]).toEqual(['true', 'false']);
+    fireEvent.mouseEnter(ikinci);
+    expect(ilk.dataset.etkin).toBe('true');
+    fireEvent.mouseMove(ikinci);
+    expect([ilk.dataset.etkin, ikinci.dataset.etkin]).toEqual(['false', 'true']);
+    fireEvent.mouseMove(ilk);
+    fireEvent.keyDown(ara, { key: 'Enter' });
+    expect(sec.mock.calls).toEqual([['1']]);
+  });
 });

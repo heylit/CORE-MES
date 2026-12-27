@@ -139,11 +139,12 @@ export function takvimAraliklari(
   baslangic: string,
   gunSayisi: number,
   gununVardiyalariniVer: (tarih: string) => readonly Pick<VardiyaTanimi, 'baslangic' | 'bitis' | 'molalar'>[],
+  gunTarihi: (gunSirasi: number) => string = (i) => tarihEkle(baslangic, i),
 ): DakikaAraligi[] {
   const ust = gunSayisi * GUN_DK;
   const parcalar: DakikaAraligi[] = [];
   for (let i = -1; i < gunSayisi; i += 1) {
-    for (const v of gununVardiyalariniVer(tarihEkle(baslangic, i))) {
+    for (const v of gununVardiyalariniVer(gunTarihi(i))) {
       for (const p of vardiyaParcalari(v)) {
         const bas = Math.max(0, p.bas + i * GUN_DK);
         const bit = Math.min(ust, p.bit + i * GUN_DK);

@@ -71,6 +71,13 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
   };
   const karar = (kim: string, t: Talep, sonuc: 'onay' | 'ret', notlar = '') =>
     istek(c[kim]!, 'POST', `/satin-alma-talepleri/${t.id}/talep-onayi`, { sonuc, notlar, surum: t.surum });
+  // Onaysız talebin içeriği yalnız bu uçla değişir (5124); dönen talep yeni sürümüyledir.
+  const duzelt = async (t: Talep): Promise<Talep> => {
+    tamam(await istek(c.talep!, 'POST', `/satin-alma-talepleri/${t.id}/talebimi-duzenle`, {
+      ihtiyacTarihi: null, aciklama: 'ORN düzeltildi', kalemler: t.kalemler.map((x) => ({ id: x.id, malzemeNo: MALZEME, miktar: '2', aciklama: '' })), surum: t.surum,
+    }));
+    return { ...t, surum: (await vt().tek<{ surum: number }>('SELECT surum FROM satin_alma_talep WHERE id = $1', [t.id]))!.surum };
+  };
   const gonder = (kim: string, t: Talep) => istek(c[kim]!, 'POST', `/satin-alma-talepleri/${t.id}/onaya-gonder`, { surum: t.surum });
   const kayitlar = (talepId: string) =>
     vt().sorgu<{ tur: string; kisi_id: number; vekalet_id: number | null }>('SELECT tur, kisi_id, vekalet_id FROM satin_alma_talep_onayi WHERE talep_id = $1 ORDER BY id', [talepId]);
@@ -159,7 +166,7 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     assert.equal(r.durum, 'talep_onayda');
     assert.deepEqual(r.talepOnaylari?.map((x) => [x.tur, x.notlar]), [['gonder', ''], ['ret', 'Miktar fazla']]);
     hata(await karar('mudur', r, 'onay'), 422, ILETILER.talepOnayiSirasi);
-    const d = tamam<Talep>(await kaydet(c.talep!, { ...govde(r), baslik: 'ORN düzeltildi' }));
+    const d = await duzelt(r);
     hata(await gonder('mudur', d), 403, ILETILER.onayaGonderSahip);
     const g = tamam<Talep>(await gonder('talep', d));
     assert.deepEqual(g.talepOnaylari?.map((x) => x.tur), ['gonder', 'ret', 'gonder']);
@@ -213,7 +220,7 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     await vt().tx((db) => servis.hatirlatmalariYenile(db));
     assert.deepEqual(await hatirlatmaKaydi(), [{ acik: false }]);
     assert.ok((await bildirimler()).every((b) => b.yapildi));
-    const d = tamam<Talep>(await kaydet(c.talep!, { ...govde(r), baslik: 'ORN düzeltildi' }));
+    const d = await duzelt(r);
     tamam<Talep>(await gonder('talep', d));
     assert.equal(await inceleme(t.id), null, 'yeniden gönderildi, süre yeniden başladı');
     // Onay kaydı olmayan (onay özelliğinden önce) onaydaki talep durum zamanından sayılır.
@@ -225,7 +232,7 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     assert.equal((await inceleme(eski.id))?.durum, 'isleme_alinmadi');
   });
 
-  test('4918: onaycı başkasının talebini Talepler cevabındaki sürümle onaylar ve reddeder; vekil de; onay yetkisi olmayana ve karar beklemeyen talepte sürüm gelmez', async () => {
+  test('4918: onaycı başkasının talebini Talepler cevabındaki sürümle onaylar ve reddeder; vekil de; yapacağı işlem olmayana sürüm gelmez', async () => {
     await ayar(true);
     const satir = async (kim: string, id: string): Promise<Talebim> =>
       tamam<{ talepler: Talebim[] }>(await istek(c[kim]!, 'GET', '/satin-alma-taleplerim?sinir=500&kapsam=hepsi')).talepler.find((x) => x.id === id)!;
@@ -237,10 +244,12 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
       const onaylanan = await ac('talep');
       assert.equal((await satir(kim, onaylanan.id)).benim, false);
       assert.equal(tamam<Talep>(await ekrandan(kim, onaylanan.id, 'onay')).durum, 'taslak', kim);
-      assert.equal((await satir(kim, onaylanan.id)).surum, undefined, 'kararı verilen talepte sürüm gelmez');
+      // 5124: onayı kendi rolüyle kaldırabilen kişiye sürüm gelir; vekil kaldıramaz.
+      assert.equal((await satir(kim, onaylanan.id)).surum !== undefined, kim !== 'vekil', kim);
       const reddedilen = await ac('talep');
       assert.equal(tamam<Talep>(await ekrandan(kim, reddedilen.id, 'ret')).talepOnaylari?.at(-1)?.tur, 'ret', kim);
-      assert.equal((await satir(kim, reddedilen.id)).surum, undefined, 'reddedilen talep sahibindedir');
+      // 5124: reddedilen talebi sahibi ve satın alma yazan (yönetici) düzeltir.
+      assert.equal((await satir(kim, reddedilen.id)).surum !== undefined, kim === 'yonetici', kim);
     }
     const t = await ac('talep');
     assert.equal((await satir('satinalma', t.id)).surum, undefined);

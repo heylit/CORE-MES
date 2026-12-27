@@ -248,6 +248,59 @@ describe('4414 Talepler tek sayfa: liste', () => {
     expect(screen.queryByRole('checkbox', { name: 'Seç: ST-2026-001' }), 'yaz yoksa seçim sütunu yok').toBeNull();
   });
 
+  it('5286: onay bekleyen, onayı kaldırılan ve onayı reddedilen talep "Talep onayında" süzgecindedir; "Satın almada" saymaz, birleştirmeye sunmaz, Açık hepsini gösterir', async () => {
+    liste = [talep(1), talep(2, { durum: 'talep_onayda' }), talep(3, { durum: 'talep_onayda', onayiKaldirildi: { kisiAdi: 'ORN Kişi', zaman: '2026-10-10T08:00:00Z', gerekce: 'ORN ölçü değişti', kaydedildi: false, surdur: false }, benim: true }), talep(4, { durum: 'onayda' }),
+      talep(5, { durum: 'talep_onayda', talepOnayiReddi: 'ORN miktarı birimle yazın' })];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, SATIN_ALMA);
+    await screen.findByText('ST-2026-005');
+    const cipler = () => within(screen.getByRole('group', { name: 'Durum' })).getAllByRole('button').map((b) => b.textContent?.trim());
+    const gorunen = () => [1, 2, 3, 4, 5].filter((n) => screen.queryByText(`ST-2026-00${String(n)}`) !== null);
+    expect(cipler()).toEqual(expect.arrayContaining(['Talep onayında 3', 'Satın almada 2']));
+    expect(gorunen(), 'Açık').toEqual([1, 2, 3, 4, 5]);
+    durumSec(/^Satın almada/);
+    expect(gorunen(), 'Satın almada').toEqual([1, 4]);
+    expect(screen.getAllByRole('checkbox', { name: /^Seç: ST-/ })).toHaveLength(2);
+    durumSec(/^Talep onayında/);
+    expect(gorunen(), 'Talep onayında').toEqual([2, 3, 5]);
+    expect(screen.queryByRole('checkbox', { name: /^Seç: ST-/ }), 'sunucu onaysız talebi birleştirmez, seçim sunulmaz').toBeNull();
+  });
+
+  it('5286: onay bekleyen talep yoksa süzgeci çizilmez; seçiliyken son talep çıkarsa süzgeç yerinde kalır', async () => {
+    liste = [talep(1, { benim: true })];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, SATIN_ALMA);
+    await screen.findByText('ST-2026-001');
+    expect(screen.queryByRole('button', { name: /^Talep onayında/ })).toBeNull();
+    cleanup();
+    liste = [talep(1, { benim: true }), talep(2, { durum: 'talep_onayda' })];
+    sar(<TaleplerimSayfasi />, SATIN_ALMA);
+    await screen.findByText('ST-2026-002');
+    durumSec(/^Talep onayında 1/);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Kimin' })).getByRole('button', { name: /^Benim/ }));
+    expect(screen.getByRole('button', { name: 'Talep onayında 0' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('5287: birleştirme yalnız sunucunun birleştireceği talebi seçtirir; ötekinin kutusu kapalıdır, basınca nedenini söyler', async () => {
+    const teklifte = 'Teklif istendi; birleştirilemez';
+    liste = [talep(1), talep(2, { durum: 'teklif_isteniyor' }), talep(3, { durum: 'teklif_isteniyor', teklifOzeti: { soruldu: 2, fiyatVeren: 0 } }), talep(4, { durum: 'degerlendirme' }),
+      talep(5, { durum: 'onayda' }), talep(6, { birlesme: { talepId: talep(9).id, no: 'ST-2026-009', durum: 'taslak' } }), talep(7, { kalemler: [] })];
+    const cagrilar = sunucuKur();
+    sar(<TaleplerimSayfasi />, SATIN_ALMA);
+    await screen.findByText('ST-2026-007');
+    durumSec(/^Satın almada/);
+    const kutular = screen.getAllByRole('checkbox', { name: /^Seç: / });
+    expect(kutular.map((x) => [x.getAttribute('aria-label'), x.getAttribute('aria-disabled') === 'true']).sort()).toEqual([
+      ['Seç: ST-2026-001', false], ['Seç: ST-2026-002', false], [`Seç: ST-2026-003. ${teklifte}`, true], [`Seç: ST-2026-004. ${teklifte}`, true], [`Seç: ST-2026-005. ${teklifte}`, true],
+      ['Seç: ST-2026-006. ST-2026-009 ile birleştirildi', true], ['Seç: ST-2026-007. Kalemi yok; birleştirilemez', true]]);
+    fireEvent.click(screen.getByRole('checkbox', { name: `Seç: ST-2026-003. ${teklifte}` }));
+    expect(await screen.findByText(`ST-2026-003: ${teklifte}`)).toBeTruthy();
+    expect(screen.queryByRole('toolbar'), 'kapalı kutu seçmez').toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tümünü seç' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Birleştir' }));
+    await waitFor(() => expect(cagrilar.find((c) => c.yol === '/satin-alma-talepleri/birlestir')?.govde).toMatchObject({ talepIdleri: [liste[0]!.id, liste[1]!.id] }));
+  });
+
   it('T27: eski satın alma Talepler ızgara kaydı varken sayfa açılır; yeni tablo o kaydı okumaz', async () => {
     localStorage.setItem('tmi:tablo:duzen:satin-alma-talepler', JSON.stringify({ sira: ['siradaki', 'kimde', 'yok'], genislik: { tutar: 999 }, sabit: { kimde: 'sol' } }));
     localStorage.setItem('tmi:tablo:sutun:satin-alma-talepler', JSON.stringify(['no', 'durum', 'talep']));
@@ -333,7 +386,7 @@ describe('4414 talebin sayfası', () => {
   });
 
   it('başkasının talebinde Düzenle, çizim ve alternatif izni yok; "Taleplere dön" tabloya döner', async () => {
-    liste = [talep(1, { benim: false, duzenlenebilir: true, talepEdenAdi: 'Deneme Öteki' })];
+    liste = [talep(1, { benim: false, talepEdenAdi: 'Deneme Öteki' })];
     const cagrilar = sunucuKur();
     sar(<TaleplerimSayfasi />);
     await talebiAc('ST-2026-001');

@@ -57,10 +57,12 @@ export function toplamaPlani(l: readonly TopluKalem[], duzen: TopluDuzen, n: num
 // gönderimde silme olur); bölünebilir (mevcutDahil), çünkü bölmede kalem yerinde kalır.
 export interface GrupKalemi {
   kart: { no: number; birim: string | null } | null; birim: string; malzemeNo: number | null; mevcut: { bagli: boolean } | null;
+  // 5124: bütün alanları düzenlenen kayıtlı kalem; o da toplanmaz, bağlı değilse bölünür.
+  kayitli?: { kilit: string | null } | null;
   satisSatiriId: number | null; isEmriId: number | null; kabulHatali: boolean; emirId: string; emreRezerve: boolean; kabul: unknown;
 }
 export function teslimGrubu(tur: string, k: GrupKalemi, mevcutDahil = false): string | null {
-  if (tur !== 'malzeme' || (k.mevcut !== null && !mevcutDahil) || k.mevcut?.bagli === true || k.satisSatiriId !== null || k.isEmriId !== null || k.kabulHatali) return null;
+  if (tur !== 'malzeme' || ((k.mevcut !== null || k.kayitli != null) && !mevcutDahil) || k.kayitli?.kilit != null || k.mevcut?.bagli === true || k.satisSatiriId !== null || k.isEmriId !== null || k.kabulHatali) return null;
   const no = k.kart?.no ?? (k.mevcut !== null ? k.malzemeNo : null);
   return no === null ? null : `${String(no)}|${k.kart?.birim ?? k.birim}|${k.emirId}|${k.emirId !== '' && !k.emreRezerve ? 'rezervesiz' : ''}|${JSON.stringify(k.kabul)}`;
 }
@@ -72,7 +74,7 @@ export function bolunmusKalemler<K extends { anahtar: string; mevcut: unknown; k
 ): K[] {
   return satirlar.map((s, i) => (i === 0
     ? { ...k, termin: s.termin, miktar: s.miktar, adet: '' }
-    : { ...k, anahtar: yeniAnahtar(), mevcut: null, kart: kopyaKarti(k), termin: s.termin, miktar: s.miktar, adet: '' }));
+    : { ...k, anahtar: yeniAnahtar(), mevcut: null, ...('kayitli' in k ? { kayitli: null } : {}), kart: kopyaKarti(k), termin: s.termin, miktar: s.miktar, adet: '' }));
 }
 
 // Teslimi böl: en az iki satır, her satırın termini ve sıfırdan büyük miktarı var, toplam kalemin miktarına eşit.
