@@ -74,3 +74,26 @@ test.describe('dokunmatik', () => {
     expect(page.url()).toBe(adres);
   });
 });
+
+// İzinler sunucunun kendi cevabıyla: sütun kapalı gelir, "Tablo seçenekleri"nden açılır; tablette liste kart olur, seçilen sütun kartta da
+// yazar; telefonda seçenek yoktur.
+test.describe('izinler', () => {
+  test.use({ hesap: 'ornek.yonetici' });
+  test('sütun seçimden açılır; üç basamağın onayı balonda', async ({ page, ac }) => {
+    await ac('/ik/izinler');
+    const dugme = page.getByRole('button', { name: /^Onaylayan: Örnek İK Uzmanı/ });
+    await expect(page.getByText('3 onay', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(dugme).toHaveCount(0);
+    if (telefonMu(page)) {
+      await expect(page.getByRole('checkbox', { name: 'Onaylayan', exact: true, includeHidden: true })).toHaveCount(0);
+      return;
+    }
+    await page.locator('summary[aria-label="Tablo seçenekleri"]').click();
+    await page.getByRole('checkbox', { name: 'Onaylayan', exact: true }).check();
+    await page.keyboard.press('Escape');
+    await dugme.scrollIntoViewIfNeeded();
+    await dugme.hover();
+    for (const ad of ['Örnek Genel Müdür Yardımcısı', 'Örnek Müdür']) await expect(page.getByText(new RegExp(`^${ad}, `))).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  });
+});
