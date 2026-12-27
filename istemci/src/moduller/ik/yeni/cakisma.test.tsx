@@ -200,6 +200,14 @@ describe('Toplu zam açıkken ücreti başkası değiştirir', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
     expect(satirlar()).toHaveLength(1);
   });
+
+  it('listenin bir parçası yazılmışken yenilemeden önce tarih öne alınırsa da o çalışanlar listeye dönmez', async () => {
+    const d = await ac((v) => zamlanmis(zamlanmis(v, 'emp_b', 50000, '2026-11-01'), 'emp_a', 55000, '2026-11-01'), 'emp_b');
+    await baskasiYazarkenKaydet('uyarıdan sonra yeniden Kaydet', d, uygula);
+    fireEvent.change(within(pencere()).getByLabelText('Yürürlük tarihi'), { target: { value: '2026-10-01' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
+    expect(satirlar()).toHaveLength(1);
+  });
 });
 
 describe('Silme onayı açıkken kayıt değişir', () => {
