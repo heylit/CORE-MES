@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
+import type { BenCevabi, KayitlarCevabi, TezgahlarCevabi } from '#paylasilan/sozlesme/cnc-kurulum.ts';
+import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
+import { YUKLU_DEGIL_ILETISI } from '../kopru.ts';
+import { rotalar } from '../rotalar.tsx';
+
+// 5322: takımı değiştirebilen ama kurulum kaydını yazamayan kişinin (Bakım) değişimi sunucuya gider. Adlar uydurmadır.
+const BAKIM: Kullanici = { id: 5, ad: 'Deneme Bakim', islemler: ['sayfa.cnc-kurulum', 'cnc-kurulum.oku', 'cnc-kurulum.takim-degistir'] };
+const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
+const TEZGAHLAR: TezgahlarCevabi['tezgahlar'] = [{
+  makineId: 7, kod: 'X-01', ad: 'Deneme X-01', istasyonId: 3, aktif: true, surum: 1,
+  ayar: { tur: 'mill', kontrol: 'iso', konik: 'BT40', cepSayisi: 24, devir: 10000, isMiliDevri: null, canliTakim: false, canliDevir: null, elle: null, modelTuru: 'm_vmc' },
+}];
+const TEZGAH = 'mk7';
+const DURUM: KayitlarCevabi['kayitlar'][number] = {
+  anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', surum: 4,
+  deger: { machine: TEZGAH, tools: { [TEZGAH]: ['em6'] }, wear: { [TEZGAH]: { 0: { id: 'em6', used: 30, parts: 40, since: null } } } },
+};
+
+interface Istek { yol: string; govde: unknown; kimlik: string | null }
+function sunucuKur(yetki: Partial<BenCevabi>, olay: () => Response = () => json(200, { yazilan: 1 })): Istek[] {
+  const yazmalar: Istek[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+    const yol = adres.replace('/api', '');
+    if ((secenek?.method ?? 'GET') !== 'GET') {
+      yazmalar.push({ yol, govde: JSON.parse(String(secenek?.body)) as unknown, kimlik: new Headers(secenek?.headers).get('istek-kimligi') });
+      return yol === '/cnc-kurulum/takimlar/olaylar' ? olay() : json(200, { kayit: { ...DURUM, surum: 5 } });
+    }
+    if (yol === '/oturum') return json(200, { kullanici: BAKIM });
+    if (yol === '/cnc-kurulum/ben') return json(200, {
+      kisi: { id: BAKIM.id, ad: BAKIM.ad }, yazabilir: false, hazirlikOnaylayabilir: false, takimDegistirebilir: true, stokDusebilir: false,
+      stokKartiBaglayabilir: false, emirGorebilir: true, ...yetki,
+    } satisfies BenCevabi);
+    if (yol === '/cnc-kurulum/kayitlar') return json(200, { kayitlar: [DURUM] });
+    if (yol === '/cnc-kurulum/tezgahlar') return json(200, { tezgahlar: TEZGAHLAR, calisanMakineler: [] } satisfies TezgahlarCevabi);
+    return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
+  }));
+  return yazmalar;
+}
+
+function ac(): void {
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(
+    <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={['/cnc-kurulum/yeni/takim-omru']}>
+      <Routes>{rotalar.map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}</Routes>
+    </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
+  );
+}
+
+async function degistir(): Promise<void> {
+  const dugme = await screen.findByRole('button', { name: /Takım değiştirildi/ }, { timeout: 10000 });
+  fireEvent.pointerDown(dugme);
+  fireEvent.click(dugme);
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Takım değiştirildi' })).getByRole('button', { name: /Onayla|Evet|Tamam/ }));
+}
+
+beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() { /* yok */ } unobserve() { /* yok */ } disconnect() { /* yok */ } }); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+const OLAYLAR = '/cnc-kurulum/takimlar/olaylar';
+const DEGISIM = { olaylar: [{ tur: 'degisim', cep: 0, takimKimligi: 'em6' }], isEmriId: null };
+
+describe('Takım değişimi: kurulum kaydını yazamayan kişi (5322)', () => {
+  it('Bakım\'ın değişimi yalnız takım ucuna bir kez gider ve kaydedildi yazar; kurulum kaydı yazılmaz', async () => {
+    const yazmalar = sunucuKur({});
+    ac();
+    await degistir();
+    await screen.findByText('Kaydedildi', {}, { timeout: 5000 });
+    expect(yazmalar.map((y) => [y.yol, y.govde])).toEqual([[OLAYLAR, DEGISIM]]);
+    // Bakmak ve sekme değiştirmek ne kurulum kaydını ne aynı değişimi yeniden yazar.
+    fireEvent.click(screen.getByRole('tab', { name: 'Takım analizi' }));
+    await new Promise((coz) => { setTimeout(coz, 1500); });
+    expect(yazmalar).toHaveLength(1);
+  }, 30000);
+
+  it('takım tamamlanmış kurulumda yüklü değilse söylenir, kullanım ekranda geri gelir, "Kaydedildi" yazmaz', async () => {
+    sunucuKur({}, () => json(200, { yazilan: 0 }));
+    ac();
+    expect((await screen.findByLabelText<HTMLInputElement>('Kullanılan süre (dk)', {}, { timeout: 10000 })).value).toBe('30');
+    await degistir();
+    expect(await screen.findByText(YUKLU_DEGIL_ILETISI, {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('Kullanılan süre (dk)').value).toBe('30');
+    expect(screen.queryByText('Kaydedildi')).toBeNull();
+  }, 30000);
+
+  it('takım değiştirme izni olmayan okuyucu düğmeyi görmez', async () => {
+    const yazmalar = sunucuKur({ takimDegistirebilir: false });
+    ac();
+    await screen.findByText('Ne zaman değişecek?', {}, { timeout: 10000 });
+    expect(screen.queryByRole('button', { name: /Takım değiştirildi/ })).toBeNull();
+    expect(yazmalar).toEqual([]);
+  }, 30000);
+});

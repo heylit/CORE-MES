@@ -40,7 +40,7 @@ export function toplamlar(defs: readonly CarkSatiri[]): Toplamlar {
 // olayı ve stok düşüşü bu durum farkından çekirdekte türetilir (kopruKur), görünüm ucu çağırmaz.
 export function takimDegisti(c: Pick<OmurKarti, 'm' | 'p' | 't'>, depodanDus: boolean, simdi: number = Date.now()): void {
   const W0 = state.wear[c.m.id] || (state.wear[c.m.id] = {});
-  W0[c.p] = { id: c.t.id, used: 0, parts: 0, since: simdi };
+  W0[c.p] = { id: c.t.id, used: 0, parts: 0, since: simdi, elle: true };
   if (depodanDus) {
     const iv = state.inv[invKey(c.t)];
     if (iv && iv.qty != null && iv.qty > 0) { iv.qty--; delete iv.demo; }

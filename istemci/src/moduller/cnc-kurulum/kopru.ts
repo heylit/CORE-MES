@@ -2,7 +2,7 @@ import type {
   EmirSecCevabi, EmirlerCevabi, HamAnaliziCevabi, HazirlikCevabi, KayitlarCevabi, KurulumTamamCevabi, SilCevabi, StokDusCevabi, StokDusGovdesi, StokKartiBaglaCevabi,
   StokKartlariCevabi, TakimOlaylariCevabi, TakimOlaylariGovdesi, TezgahAyarCevabi, TezgahlarCevabi, YazCevabi,
 } from '#paylasilan/sozlesme/cnc-kurulum.ts';
-import { alanYaz, type Alan } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
+import { alanYaz, ayniMi, type Alan } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
 import { api, ApiHatasi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { stepOkuyucuYukle } from './prototip.ts';
@@ -97,6 +97,26 @@ export function takimOlaylariniBul(onceki: unknown, yeni: unknown, tezgah: strin
   }
   return olaylar;
 }
+// Kişinin aşınma kaydında değiştirdiği cepler, bütün tezgâhlarda. Ekran takibi olmayan cebe bakarken de kayıt açar; onu `elle`
+// işareti ayırır.
+function degisenCepler(onceki: unknown, yeni: unknown): { tezgah: string; cep: string }[] {
+  return Object.keys(nesne(nesne(yeni)['wear'])).flatMap((tezgah) => {
+    const eski = asinmaKaydi(onceki, tezgah);
+    return Object.entries(asinmaKaydi(yeni, tezgah)).filter(([cep, deger]) => {
+      const y = nesne(deger), e = nesne(eski[cep]), ayniTakim = e['id'] === y['id'], o = ayniTakim ? e : {};
+      if (y['demo'] !== undefined) return false;
+      return (['used', 'parts'] as const).some((a) => (sayi(y[a]) ?? 0) !== (sayi(o[a]) ?? 0)) || (y['since'] !== o['since'] && (ayniTakim || y['elle'] === true));
+    }).map(([cep]) => ({ tezgah, cep }));
+  });
+}
+// Kenar, bileme ve onlardan gelen ömür katsayısı yalnız kurulum kaydındadır; takım ucu taşımaz.
+const YENILEME_ALANLARI: Nesne = { ed: 1, rg: 0, lf: 1, dd: 0, dl: 0 };
+const yenilemeDegistiMi = (o: Nesne, y: Nesne): boolean => Object.entries(YENILEME_ALANLARI).some(([a, bos]) => (o[a] ?? bos) !== (y[a] ?? bos));
+const yenilemesiz = (o: Nesne, y: Nesne): Nesne => {
+  const r = { ...y };
+  for (const a of [...Object.keys(YENILEME_ALANLARI), 'log']) if (o[a] === undefined) delete r[a]; else r[a] = o[a];
+  return r;
+};
 
 // Stok kartına bağlı kütüphane kalemi (163 b) okurken stoğun kullanılabilir miktarıyla ve `tmiStok` işaretiyle gelir. Prototip
 // adedi takım değişiminde, uç setinde ve elle azaltmada düşürür: köprü son gönderilenle karşılaştırır, azalan adet stoktan düşer
@@ -129,16 +149,20 @@ export const farktanTureyenMi = ([ust]: Alan): boolean => ust === 'inv' || ust =
 // gonderilmedi: onaylayıcının onay içermeyen değişikliği sunucuya gitmez; ekran buna "Kaydedildi" demez.
 export type KayitYazSonucu = YazCevabi & { gonderilmedi?: true };
 
+export const YUKLU_DEGIL_ILETISI = 'Takım değişimi kaydedilmedi: takım, seçili iş emrinin tamamlanmış kurulumunda bu tezgâhta görünmüyor. Ekrandaki değer geri alındı; kurulumu yapan kişiye bildirin.';
+export const KENAR_ILETISI = 'Takımın kullanımı kaydedildi; kenar ve bileme sayısı kaydedilmedi. Onu kurulum kaydını yazabilen kişi girer.';
+
 // Yazma işlemi olmayan hazırlık onaylayıcısının kaydı onay ucuna gider; sunucu yalnız onay alanlarını alır. Genel kayıt ucu
 // onayları değiştiren durumu reddeder (kart #1583): yazabilen kişinin onayı önce kendi onay ucuna, sonra bütün durum kayıt
 // ucuna gider. ilkDurum, açılışta okunan durum kaydıdır (onayların değişip değişmediği ona göre anlaşılır). Emir seçilince
 // sunucu kurulumu değiştirir: yenile çerçeveyi yeni kayıtlarla yeniden kurar. Takım değiştirebilen kişinin değişim ve
 // düzeltmesi takım ucuna gider (yazma işlemi olmasa da); yoksa yalnız açık sekmede kalır. Stoktan düşebilen kişinin bağlı
 // kalemdeki azalışı stok ucuna gider; yoksa yalnız açık sekmede kalır. Kalem stok kartına bağlanınca çerçeve Kütüphane'de
-// yeniden kurulur (adet stoktan gelir).
+// yeniden kurulur (adet stoktan gelir). yalnizTakim: kurulum kaydını yazamayan ama takım değiştirebilen kişi (Bakım); yalnız takım
+// ucuna gider, kaydedilmeyen değişiklik söylenir.
 export function kopruKur(
   yalnizHazirlik = false, ilkDurum?: string, yenile?: (gorunum?: string) => void, takimDegistirebilir = false,
-  stokDusebilir = false, uyar?: (ileti: string) => void,
+  stokDusebilir = false, uyar?: (ileti: string) => void, yalnizTakim = false,
 ): KopruIsleyici {
   const ilk = ayristir(ilkDurum);
   let sonOnay = onayIzi(ilk);
@@ -150,18 +174,64 @@ export function kopruKur(
   // sonraki yazımda yeniden denenir, durum yazımının cevabı yine döner (çerçeve sürümü kaybetmez). Uç olayı reddederse (4xx)
   // olay bırakılır ve kişiye söylenir: aynı olay her kayıtta yeniden gidip kuyruğu tıkamaz.
   const bekleyen: { olaylar: TakimOlayi[]; kimlik: string; emir: EmirBilgisi }[] = [];
-  async function takimOlaylariniYaz(olaylar: TakimOlayi[], deger: unknown, emir: EmirBilgisi): Promise<void> {
-    if (olaylar.length > 0) bekleyen.push({ olaylar, kimlik: yeniIstekKimligi(), emir });
+  // sonuc: olayın deftere girip girmediği. Döner: kuyrukta kalan (yeniden denenecek) olay varsa nedeni.
+  async function takimOlaylariniYaz(
+    demetler: TakimOlayi[][], deger: unknown, emir: EmirBilgisi, sonuc?: (olaylar: TakimOlayi[], s: 'yazildi' | 'yazilmadi' | 'reddedildi') => void,
+  ): Promise<{ hata: unknown } | null> {
+    for (const olaylar of demetler) if (olaylar.length > 0) bekleyen.push({ olaylar, kimlik: yeniIstekKimligi(), emir });
     sonAsinma = deger;
     for (let oge = bekleyen[0]; oge !== undefined; oge = bekleyen[0]) {
       try {
-        await api.post<TakimOlaylariCevabi>('/cnc-kurulum/takimlar/olaylar', { olaylar: oge.olaylar, ...oge.emir }, { istekKimligi: oge.kimlik });
+        const { yazilan } = await api.post<TakimOlaylariCevabi>('/cnc-kurulum/takimlar/olaylar', { olaylar: oge.olaylar, ...oge.emir }, { istekKimligi: oge.kimlik });
+        sonuc?.(oge.olaylar, yazilan >= oge.olaylar.length ? 'yazildi' : 'yazilmadi');
       } catch (e) {
-        if (!(e instanceof ApiHatasi) || e.durum < 400 || e.durum >= 500) return;
+        if (!(e instanceof ApiHatasi) || e.durum < 400 || e.durum >= 500) return { hata: e };
+        sonuc?.(oge.olaylar, 'reddedildi');
         uyar?.(`Takım değişimi kaydedilmedi: ${kopruHatasi(e).hata}`);
       }
       bekleyen.shift();
     }
+    return null;
+  }
+  // Kurulum kaydı yazılmadığı için kaybolan olayın hiçbir yerde izi kalmaz: ağ ve sunucu hatası yazma katmanına döner (o yeniden
+  // dener), deftere girmeyen değişim ekranda geri alınır ve söylenir. Her cep ayrı gider ki hangisinin yazıldığı bilinsin. Görülen
+  // tezgâh değişse de sunucudaki kurulum açılıştaki tezgâhındır.
+  let sonKabul = ilk;
+  const yazilanCepler = new Set<string>();
+  async function yalnizTakimiYaz(v: Nesne, emir: EmirBilgisi): Promise<KayitYazSonucu> {
+    const deger = nesne(v['deger']);
+    let soylendi = false;
+    const hata = await takimOlaylariniYaz(takimOlaylariniBul(sonAsinma, { ...deger, machine: tezgah }, tezgah).map((o) => [o]), deger, emir, (olaylar, s) => {
+      for (const o of olaylar) if (s === 'yazildi') yazilanCepler.add(String(o.cep)); else yazilanCepler.delete(String(o.cep));
+      if (s === 'reddedildi') soylendi = true;
+    });
+    if (hata !== null) throw hata.hata;
+    const degisenler = degisenCepler(sonKabul, deger);
+    const asinma = nesne(deger['wear']), yeniAsinma: Nesne = { ...asinma };
+    let kaybolan = false, yenileme = false;
+    for (const { tezgah: t, cep } of degisenler) {
+      const eski = asinmaKaydi(sonKabul, t)[cep], y = nesne(nesne(asinma[t])[cep]), kayitlar: Nesne = { ...nesne(yeniAsinma[t]) };
+      if (t !== tezgah || !yazilanCepler.has(cep)) {
+        kaybolan = true;
+        if (eski === undefined) delete kayitlar[cep]; else kayitlar[cep] = eski;
+      } else if (yenilemeDegistiMi(nesne(eski), y)) {
+        yenileme = true;
+        kayitlar[cep] = yenilemesiz(nesne(eski), y);
+      }
+      yeniAsinma[t] = kayitlar;
+    }
+    yazilanCepler.clear();
+    if (kaybolan && !soylendi) uyar?.(YUKLU_DEGIL_ILETISI);
+    if (yenileme) uyar?.(KENAR_ILETISI);
+    // Depo adedi de yalnız ekranda düşmüştü: stoktan düşme bu kişinin yolunda yoktur.
+    const inv = nesne(nesne(sonKabul)['inv']), simdikiInv = nesne(deger['inv']);
+    const geri: NonNullable<YazCevabi['baskasi']> = [
+      ...Object.keys(yeniAsinma).filter((t) => !ayniMi(yeniAsinma[t], asinma[t])).map((t) => ({ alan: ['wear', t] as [string, string], deger: yeniAsinma[t] })),
+      ...Object.keys(inv).filter((k) => !ayniMi(inv[k], simdikiInv[k])).map((k) => ({ alan: ['inv', k] as [string, string], deger: inv[k] })),
+    ];
+    sonKabul = sonAsinma = geri.reduce<Nesne>((d, b) => alanYaz(d, b.alan as Alan, b.deger), deger);
+    const kayit: YazCevabi['kayit'] = { anahtar: DURUM_ANAHTARI, bicim: 'json', deger: v['deger'] ?? null, surum: surum(v['beklenenSurum']) ?? 0 };
+    return { kayit, ...(geri.length === 0 ? {} : { baskasi: geri }), ...(degisenler.length > 0 && !kaybolan && !yenileme ? {} : { gonderilmedi: true as const }) };
   }
   // Takım olaylarının kuyruğuyla aynı kural: durum yazılınca gider, ağ ve sunucu hatasında kalır, uç reddederse (yetersiz stok,
   // bağı kalkmış kalem) bırakılır. Stok çıkışı tekrar korumalıdır: aynı düşüş iki kez yazılmaz.
@@ -212,13 +282,17 @@ export function kopruKur(
     const v = nesne(veri);
     switch (tip) {
       case 'kayit-yaz': {
+        const emir = v['isEmriId'] === undefined ? {} : { isEmriId: surum(v['isEmriId']) };
+        if (yalnizTakim) {
+          if (v['anahtar'] !== DURUM_ANAHTARI || v['bicim'] === 'metin') throw yetkiYok();
+          return yalnizTakimiYaz(v, emir);
+        }
         const olaylar = takimDegistirebilir && v['anahtar'] === DURUM_ANAHTARI && v['bicim'] !== 'metin'
           ? takimOlaylariniBul(sonAsinma, v['deger'], tezgah) : null;
         const dusus = stokDusebilir && !yalnizHazirlik && v['anahtar'] === DURUM_ANAHTARI && v['bicim'] !== 'metin' ? stokDususleriniBul(sonStok, v['deger']) : null;
         const cevap = await durumuYaz(v);
-        const emir = v['isEmriId'] === undefined ? {} : { isEmriId: surum(v['isEmriId']) };
         const taban = (cevap.baskasi ?? []).reduce((d, b) => alanYaz(d, b.alan as Alan, b.deger), nesne(v['deger']));
-        if (olaylar !== null) await takimOlaylariniYaz(olaylar, taban, emir);
+        if (olaylar !== null) await takimOlaylariniYaz([olaylar], taban, emir);
         if (dusus !== null) await stokDususleriniYaz(dusus, taban, emir);
         return cevap;
       }

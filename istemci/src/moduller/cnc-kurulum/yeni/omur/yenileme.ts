@@ -139,11 +139,12 @@ export function yenile(t: Takim, r: YenilemeKaydi, e: YenilemeEylemi, simdi: num
     if (lg?.s) Object.assign(r, lg.s);
   } else return false;
   delete r.demo;
+  r.elle = true;
   return true;
 }
 
 export const yeniTakim = (t: Takim, simdi: number): AsinmaKaydi =>
-  ({ id: t.id, used: 0, parts: 0, since: simdi, ed: 1, rg: 0, lf: 1, log: [{ t: simdi, a: 'new', txt: 'Yeni takım takıldı' }] });
+  ({ id: t.id, used: 0, parts: 0, since: simdi, elle: true, ed: 1, rg: 0, lf: 1, log: [{ t: simdi, a: 'new', txt: 'Yeni takım takıldı' }] });
 
 // Yeni uç setinde düşülecek depo kalemi: uç kodunun ilk parçasıyla başlayan sarf kalemi.
 export function rnInsItem<T extends { name?: string }>(t: Takim, inserts: readonly T[]): T | null {

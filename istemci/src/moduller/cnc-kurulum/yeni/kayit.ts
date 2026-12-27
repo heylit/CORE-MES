@@ -31,6 +31,8 @@ export interface KayitAyari {
   isle: KopruIsleyici;
   // Yazma işlemi (ya da hazırlık onayı) yoksa değişiklikler yalnız açık sekmede kalır.
   yazabilir: boolean;
+  // Yalnız takım değiştirebilen kişi: durum işleyiciye gider (takım olayı orada türetilir), öteki kayıtlar açık sekmede kalır.
+  yalnizDurum?: boolean;
   // Maliyet görmeyen kişide para alanları ekranda hiç dolmaz; kayda da gönderilmez (sunucu kayıttakini korur).
   maliyetGorur: boolean;
   onek: string;
@@ -53,7 +55,7 @@ export interface KayitAyari {
 const durumKodu = (h: unknown): number => kopruHatasi(h).durum;
 
 export type KayitDurumu = 'kaydediliyor' | 'kaydedildi' | 'kaydedilmedi';
-type IstegeBagli = 'yazildi' | 'kayitDurumu' | 'durumAnahtari' | 'baskasi';
+type IstegeBagli = 'yalnizDurum' | 'yazildi' | 'kayitDurumu' | 'durumAnahtari' | 'baskasi';
 interface DurumSurumu { ortak: number | null; emir: number | null; kabul: unknown }
 // Üretim emri kimliği taşımayan eski biçim ve okunamayan seçim yok sayılır (sunucu da saymaz).
 function secimKimligi(metin: string | undefined): number | null {
@@ -191,7 +193,7 @@ export class KayitYazici {
 
   private kalici(anahtar: string): boolean {
     const emir = this.ayar.emirAnahtari;
-    return this.ayar.yazabilir && anahtar.startsWith(this.ayar.onek) && anahtar !== emir && !anahtar.startsWith(`${emir}.`);
+    return this.ayar.yazabilir && (this.ayar.yalnizDurum !== true || anahtar === this.ayar.durumAnahtari) && anahtar.startsWith(this.ayar.onek) && anahtar !== emir && !anahtar.startsWith(`${emir}.`);
   }
 
   private planla(anahtar: string): void {
