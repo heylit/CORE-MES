@@ -28,6 +28,12 @@ async function bolumOlc(page: Page, ne: string): Promise<void> {
     return [...(li.scrollWidth > li.clientWidth + 1 ? [`${isim} taşıyor`] : []), ...(a.width < 80 ? [`${isim} adı ezik`] : []), ...(biner ? [`${isim} adı kutunun altında`] : [])];
   }));
   expect(kusur, ne).toEqual([]);
+  const bosluk = await page.locator('.tc-ayar-metin').evaluateAll((kutular) => kutular.flatMap((k) => {
+    const alt = Math.max(...[...k.children].map((c) => c.getBoundingClientRect().bottom));
+    const bos = k.getBoundingClientRect().bottom - alt;
+    return k.children.length > 0 && bos > 20 ? [`${k.textContent?.slice(0, 30) ?? ''}: ${String(Math.round(bos))} piksel boş`] : [];
+  }));
+  expect(bosluk, `${ne}: yazının altında boşluk`).toEqual([]);
 }
 
 test('her bölüm açılır: başlığı doğru, sayfa ve satırlar yana taşmaz, hata yok', async ({ page, ag, ac }) => {

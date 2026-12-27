@@ -164,7 +164,7 @@ function OnAyarlar({ c }: { c: TerminalKurallariCevabi }) {
       <div className="tc-ay6-metin">
         <b>Ön ayarlar</b>
         <small className={c.gevsek > 0 ? 'tc-tk-gevsek' : undefined}>
-          {c.gevsek > 0 ? '● ' : ''}Varsayılandan farklı {String(farkli)} satır · son 7 günde {String(c.sonYediGunGecis)} geçiş
+          {c.gevsek > 0 ? '● ' : ''}Kurulum varsayılanlarından farklı {String(farkli)} satır · son 7 günde {String(c.sonYediGunGecis)} geçiş
         </small>
         <small>Alışma bitince &quot;Kurulum varsayılanları&quot;na dönün. İki düğme de değişecek satırları gösterip onay ister.</small>
       </div>

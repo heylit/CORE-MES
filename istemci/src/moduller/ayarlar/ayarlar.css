@@ -20,9 +20,11 @@
 @media (max-width: 479px) {
   .tc-ayar-sayi { flex-wrap: wrap; }
 }
-/* Birkaç kutulu biçim yazıyı ezmesin: yan yana sığmayınca yazının altına iner. */
-.tc-ayar:has(> .tc-ayar-sayi) { flex-wrap: wrap; }
-.tc-ayar:has(> .tc-ayar-sayi) > .tc-ayar-metin { flex: 1 1 320px; }
+/* Birkaç kutulu biçim yazıyı ezmesin: yan yana sığmayınca yazının altına iner. Dar ekranda satır zaten alt altadır, orada bu ölçü yükseklik olurdu. */
+@media (min-width: 480px) {
+  .tc-ayar:has(> .tc-ayar-sayi) { flex-wrap: wrap; }
+  .tc-ayar:has(> .tc-ayar-sayi) > .tc-ayar-metin { flex: 1 1 320px; }
+}
 
 .tc-ayar-sayfa { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 .tc-ayar-bolum { display: flex; flex-direction: column; gap: var(--b-5); min-width: 0; }

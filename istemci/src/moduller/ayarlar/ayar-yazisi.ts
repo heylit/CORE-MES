@@ -1,4 +1,5 @@
 import type { Ayar } from '#paylasilan/sozlesme/ayarlar.ts';
+import { TERMINAL_ETKI_KURULUMU } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 
 export type AyarDegeri = Ayar['deger'];
 
@@ -56,6 +57,10 @@ export function ozetle(aciklama: string): { kisa: string; dikkat: string | null;
 export const bosAnlami = (aciklama: string): string | null => /(?:^|[.;] )(Boş(?:sa| bırakılırsa)[^.]*\.)/.exec(aciklama)?.[1] ?? null;
 
 export const varsayilani = (ayar: Ayar): AyarDegeri | undefined => ayar.varsayilan;
+
+// Terminal kurallarında "kurulum varsayılanı" tanımdaki ilk değerden sıkıdır: orada duran kural sapma gibi anlatılmaz.
+export const kurulumVarsayilaninda = ({ anahtar, deger }: Pick<Ayar, 'anahtar' | 'deger'>): boolean =>
+  deger !== null && new Map<string, AyarDegeri>(Object.entries(TERMINAL_ETKI_KURULUMU)).get(anahtar) === deger;
 
 const LISTE_BICIMLERI: readonly (string | undefined)[] = ['ag-araligi', 'rol-kodlari', 'lsv2-makineleri'];
 const ayni = (ayar: Ayar, deger: AyarDegeri): string => {

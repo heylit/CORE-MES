@@ -7,7 +7,7 @@ import type { KisiSecenekleriCevabi } from '#paylasilan/sozlesme/istasyonlar.ts'
 import { AcKapa, Dugme, Girdi, OnayPenceresi, Rozet, Secim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { birim, bosAnlami, degerYazisi, degistirilmisMi, kisaAd, ozetle, sayiYazisi, varsayilani, type AyarDegeri } from './ayar-yazisi.ts';
+import { birim, bosAnlami, degerYazisi, degistirilmisMi, kisaAd, kurulumVarsayilaninda, ozetle, sayiYazisi, varsayilani, type AyarDegeri } from './ayar-yazisi.ts';
 import { useKaydedilmemis, useKirliKapsam } from './kaydedilmemis.tsx';
 import { Lsv2MakineListesi } from './Lsv2MakineListesi.tsx';
 import type { AyarKaydi } from './useAyarKaydi.tsx';
@@ -176,6 +176,7 @@ export function AyarSatiri({ anahtar, kayit, vurgu = null, ana, ekraninaGit, tam
   const bos = ayar.deger === null || ayar.deger === '' ? bosAnlami(ayar.aciklama) : null;
   const varsayilan = varsayilani(ayar);
   const degisik = degistirilmisMi(ayar);
+  const kurulumda = kurulumVarsayilaninda(ayar);
   const donulur = ekraninaGit === undefined && ayar.degistirenEkran === undefined && varsayilan !== undefined;
   // Kapalı okumanın sıklığı satırı kalabalıklaştırmaz; aranan ya da değiştirilmiş sıklık yine görünür.
   const yanCizilir = yan !== undefined && ekraninaGit === undefined && (ayar.deger === true || vurgu !== null || degistirilmisMi(yan));
@@ -204,9 +205,9 @@ export function AyarSatiri({ anahtar, kayit, vurgu = null, ana, ekraninaGit, tam
         {ayar.degistirenEkran !== undefined && ekraninaGit === undefined && <p className="tc-ayd-aciklama">Değiştirmek için: {ayar.degistirenEkran}.</p>}
         {degisik && varsayilan !== undefined && (
           <p className="tc-ayd-varsayilan">
-            Değiştirilmiş, varsayılanı: {degerYazisi(ayar, varsayilan)}
+            {kurulumda ? 'Kurulum varsayılanında, ilk hâli' : 'Değiştirilmiş, varsayılanı'}: {degerYazisi(ayar, varsayilan)}
             {donulur && ' '}
-            {donulur && <button type="button" className="tc-ayd-baglanti" disabled={kayit.mesgul} aria-label={`${ayar.baslik}: varsayılana dön`} onClick={() => { donusYaz(true); }}>Varsayılana dön</button>}
+            {donulur && <button type="button" className="tc-ayd-baglanti" disabled={kayit.mesgul} aria-label={`${ayar.baslik}: ${kurulumda ? 'ilk hâline' : 'varsayılana'} dön`} onClick={() => { donusYaz(true); }}>{kurulumda ? 'İlk hâline dön' : 'Varsayılana dön'}</button>}
           </p>
         )}
       </div>
@@ -218,7 +219,7 @@ export function AyarSatiri({ anahtar, kayit, vurgu = null, ana, ekraninaGit, tam
       </div>
       {donus && varsayilan !== undefined && (
         <OnayPenceresi
-          acik baslik="Varsayılana dönülsün mü?" onayMetni="Varsayılana dön"
+          acik baslik={kurulumda ? 'İlk hâline dönülsün mü?' : 'Varsayılana dönülsün mü?'} onayMetni={kurulumda ? 'İlk hâline dön' : 'Varsayılana dön'}
           onayla={() => {
             donusYaz(false);
             const satirlar = [...document.querySelectorAll<HTMLElement>('.tc-ayd-satir')];
