@@ -7,6 +7,8 @@
 }
 /* Üstüne gelince okumak için koyulaşır; saydamlık ayarlanırken sonucu görünsün diye koyulaşmaz. */
 .tc-wg-cam:not(:has(.tc-wg-saydam)):is(:hover, :focus-within) { background: color-mix(in srgb, var(--panel-solid) max(var(--tc-wg-dolu, 60%), 88%), transparent); }
+/* Performans kipinde bulanıklık kapalıdır: arkadaki yazı okunur kalıp panele karışmasın. */
+[data-performans] .tc-wg-cam { background: color-mix(in srgb, var(--panel-solid) max(var(--tc-wg-dolu, 60%), 94%), transparent); }
 [data-kontrast] .tc-wg-cam, [data-kontrast] .tc-wg-cam:is(:hover, :focus-within) { background: var(--panel-solid); backdrop-filter: none; }
 @media (prefers-reduced-transparency: reduce) { .tc-wg-cam, .tc-wg-cam:is(:hover, :focus-within) { background: var(--panel-solid); backdrop-filter: none; } }
 

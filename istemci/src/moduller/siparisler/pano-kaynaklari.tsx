@@ -117,7 +117,7 @@ function AylikGrafik() {
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
   { anahtar: 'siparisler-onay-is', tur: 'is', baslik: 'Sipariş onayı', simge: 'check', sira: 140, islem: 'siparisler.onayla', yolunda: 'Onay bekleyen sipariş yok', gerek: ['siparisler.oku'], kaynak: OnayBekleyen },
-  { anahtar: 'siparisler-teklif-is', tur: 'is', baslik: 'Teklif', simge: 'edit', sira: 160, islem: 'siparisler.yaz', yolunda: 'Yanıt bekleyen teklif yok', kaynak: Teklif },
+  { anahtar: 'siparisler-teklif-is', tur: 'is', baslik: 'Teklif', simge: 'edit', sira: 160, islem: 'siparisler.yaz', gerek: ['siparisler.oku'], yolunda: 'Yanıt bekleyen teklif yok', kaynak: Teklif },
   { anahtar: 'siparisler-termin-is', tur: 'is', baslik: 'Termin', simge: 'clock', sira: 150, islem: 'siparisler.oku', yolunda: 'Termini geçen sipariş yok', kaynak: Termin },
   { anahtar: 'siparisler-aylik-olcu', tur: 'gidisat', baslik: 'Sipariş', simge: 'chart', sira: 500, islem: 'siparisler.oku', widget: { ad: 'Bu ay sipariş', yol: '/siparisler' }, kaynak: Aylik },
   { anahtar: 'siparisler-termin-grafik', tur: 'grafik', baslik: 'Termin', simge: 'truck', sira: 100, bolum: 'teslim', anaSayfada: true, islem: 'siparisler.oku', widget: { ad: 'Terminler', yol: '/siparisler', genis: true }, kaynak: TerminGrafigi },
