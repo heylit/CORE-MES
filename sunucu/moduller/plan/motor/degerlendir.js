@@ -705,19 +705,20 @@ function elleSiraArkasi(st, etk, taban) {
   for (const r of ops) if (r.S > (ilk[r.m] ?? Infinity) && st.locks[r.id] && st.locks[r.id].gecici) delete st.locks[r.id];
 }
 /* 5332: istenmeyen emrin başlaması da bitişi de geçmiş, başlamamış işi eski yerinde kilitlenemez (motor geçmişe kilit kabul etmez). Öteki işler
-   yerinde kilitli kalırsa bütün tezgâhın arkasındaki ilk boşluğa düşer. O iş şimdiye alınır: tezgâhında ondan sonrakilerin ve sonraki
+   yerinde kilitli kalırsa bütün tezgâhın arkasındaki ilk boşluğa düşer. O iş şimdiye alınır: tezgâhında (kişinin el tezgâhları tek
+   kaynaktır) ondan sonrakilerin ve sonraki
    adımlarının geçici kilidi kalkar, dizme sırayı tabandan alır. Dönen: kilidi kalkan işler; ilk dizmeden sonra yeni yerlerinde kilitlenirler. */
 /** @param {MotorDurumu} st @param {Derleme} cx @param {Record<string, any>} taban @returns {string[]} */
 function gecmisArkasi(st, cx, taban) {
   const g = st.gercek || {}, l = Object.values(taban).filter(r => !r.fas && !r.done && isFinite(r.S)).sort((x, y) => x.S - y.S);
   const kuyruk = l.filter(r => st.locks[r.id] && st.locks[r.id].yerinde && !r.act && !(g[r.id] && g[r.id].S != null) && r.S < st.now - 1e-9 && r.C <= st.now + 1e-9);
   const tez = {}, ard = {}, acilan = new Set();
-  for (const r of l) (tez[r.m] = tez[r.m] || []).push(r);
+  for (const r of l) { const k = tekIsKaynagi(cx, r.m); (tez[k] = tez[k] || []).push(r); }
   for (const o of cx.ops) for (const [p] of o.pr) (ard[p] = ard[p] || []).push(o.id);
   for (let r = kuyruk.shift(); r; r = kuyruk.shift()) {
     if (acilan.has(r.id) || !st.locks[r.id] || !st.locks[r.id].yerinde) continue;
     delete st.locks[r.id]; acilan.add(r.id);
-    for (const s of tez[r.m]) if (s.S > r.S) kuyruk.push(s);
+    for (const s of tez[tekIsKaynagi(cx, r.m)]) if (s.S > r.S) kuyruk.push(s);
     for (const a of ard[r.id] || []) if (taban[a]) kuyruk.push(taban[a]);
   }
   return [...acilan];
