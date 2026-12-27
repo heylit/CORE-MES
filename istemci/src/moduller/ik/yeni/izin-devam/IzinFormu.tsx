@@ -8,7 +8,7 @@ import { MOTOR_HAZIRLANIYOR } from '../motor.ts';
 import { IzinBasamaklari } from '../ortak/IzinOnayi.tsx';
 import { bolunmeMetni, bolunmeUyarisi, kanuniSure, onerilenBitis } from '../ortak/izin-sureleri.ts';
 import type { Izin } from '../tipler.ts';
-import { useIkKomutu, useIzinGunu, yeniKimlik } from '../veri.ts';
+import { useFormKaydi, useIkKomutu, useIzinGunu, yeniKimlik } from '../veri.ts';
 import { bakiye, gunSay, listeler, type Listeler } from './hesap.ts';
 import { bakiyeAsimi, izinDenetle, izinDurumSecenekleri, RAPOR_TURU, sayiYaz, YILLIK_IZIN } from './kurallar.ts';
 
@@ -35,8 +35,9 @@ export function IzinFormu(z: IzinFormuOzellikleri) {
 
 // Gun sayisi tarih ve ture gore onerilir; is gunuyle sayilan izinde oneri sunucunun hesabindandir (Soru 74). Kayit cakisma ve
 // ise giris denetiminden gecer; yillik izinde kalan asilirsa uyari verir, kaydi durdurmaz.
-function IzinFormuIcerigi({ o, kayit, onDolu, kapat, listeler: l }: IzinFormuOzellikleri & { listeler: Listeler }) {
+function IzinFormuIcerigi({ o, kayit: acilan, onDolu, kapat, listeler: l }: IzinFormuOzellikleri & { listeler: Listeler }) {
   const komut = useIkKomutu();
+  const { kayit, yeni, al } = useFormKaydi(acilan, o.depo);
   const { bildir } = useBildirim();
   const personeller = useMemo(() => [...o.depo.tur('emp')].sort((a, b) => adSoyad(a).localeCompare(adSoyad(b), 'tr')), [o.depo]);
   const kisiSecenekleri = personeller.map((p) => ({ deger: p.id, baslik: adSoyad(p) }));
@@ -65,13 +66,13 @@ function IzinFormuIcerigi({ o, kayit, onDolu, kapat, listeler: l }: IzinFormuOze
       return h;
     },
     kaydet: async (d) => {
-      const yeni = kayitKur(d);
+      const yazilacak = kayitKur(d);
       const p = kisi(d.empId);
       if (o.motor && p) {
-        const kalan = bakiyeAsimi(yeni, kayit, bakiye(o.motor, p).kalan);
+        const kalan = bakiyeAsimi(yazilacak, kayit, bakiye(o.motor, p).kalan);
         if (kalan !== null) bildir('hata', `Uyarı: ${adSoyad(p)} için kalan yıllık izin ${sayiYaz(kalan)} gün.`);
       }
-      await komut.kaydet(yeni);
+      await komut.kaydet(yazilacak);
     },
     basarili: () => { bildir('tamam', kayit ? 'Değişiklikler kaydedildi.' : 'Kaydedildi.'); kapat(); },
   });
@@ -101,12 +102,14 @@ function IzinFormuIcerigi({ o, kayit, onDolu, kapat, listeler: l }: IzinFormuOze
   const kalanIpucu = kisiBakiyesi ? `Kalan yıllık izin: ${sayiYaz(kisiBakiyesi.kalan)} gün` : undefined;
   const bolunme = kisiBakiyesi && tarihlerTamam ? bolunmeUyarisi(kayitKur(d), o.depo.tur('leave'), kisiBakiyesi.kalan, kisiBakiyesi.sonraki) : null;
 
+  const yenile = (k: Izin) => { al(k); bitisElleYaz(Boolean(k.bitis)); oneriIsteYaz(false); form.sifirla(degerler(k, onDolu)); };
+
   const sil = async () => {
     if (!kayit) return;
     const snap = kayit;
     silSorYaz(false);
     try {
-      await komut.iptal(kayit.id);
+      await komut.iptal(kayit.id, kayit);
     } catch (h) { bildir('hata', hataIletisi(h, 'Kayıt silinemedi.')); return; }
     kapat();
     bildir('tamam', 'Silindi.', {
@@ -119,7 +122,7 @@ function IzinFormuIcerigi({ o, kayit, onDolu, kapat, listeler: l }: IzinFormuOze
 
   return (
     <>
-      <FormPenceresi acik kapat={kapat} baslik={kayit ? 'İzin düzenle' : 'Yeni izin'} form={form}>
+      <FormPenceresi acik kapat={kapat} baslik={kayit ? 'İzin düzenle' : 'Yeni izin'} form={form} {...(yeni ? { yenile: () => { yenile(yeni); } } : {})}>
         {onay && <IzinBasamaklari onay={onay} />}
         {onayli && <Bant ton="bilgi" rol="note">Onaylanmış iznin çalışanı, türü, tarihi ve günü değişmez. Değişiklik için aşağıdaki Durum alanından iptal edip yeni talep açın.</Bant>}
         <Secim etiket="Çalışan" required disabled={onayli} bosSecenek="Seçin" secenekler={kisiSecenekleri} ipucu={kalanIpucu} {...form.alan('empId')} />

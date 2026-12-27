@@ -7,6 +7,7 @@ import type {
 } from '#paylasilan/sozlesme/kisiler.ts';
 import type { KendiParolaGovdesi } from '#paylasilan/sozlesme/oturum.ts';
 import { Bant, BilgiListesi, Dugme, DurumKutusu, Girdi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -25,9 +26,10 @@ export function listeyeYaz(istemci: ReturnType<typeof useQueryClient>, guncel: K
   });
 }
 
+const eskiSurumHatasiMi = (hata: unknown): boolean => hata instanceof ApiHatasi && eskiSurumMu(hata.govde);
 // Kayıt başkası tarafından değiştirilmişse (409, eski sürüm) liste yenilenir: kullanıcı güncel kaydı görüp yeniden dener.
 export function eskiyseYenile(istemci: ReturnType<typeof useQueryClient>, hata: unknown): void {
-  if (hata instanceof ApiHatasi && eskiSurumMu(hata.govde)) void istemci.invalidateQueries({ queryKey: anahtarlar.kisiler });
+  if (eskiSurumHatasiMi(hata)) void istemci.invalidateQueries({ queryKey: anahtarlar.kisiler });
 }
 
 // Pasife alma engellenmez: eşya sonradan da geri alınır. Okunamayan zimmet "yok" sayılmaz.
@@ -85,9 +87,10 @@ function Form({ baslik, gonder, kapat, gonderiliyor, hazir, onGonder, children }
   );
 }
 
-export function KisiFormu({ kisi, kisiler, kapat }: { kisi: KisiOzeti | null; kisiler: readonly KisiOzeti[]; kapat: () => void }) {
+export function KisiFormu({ kisi: canli, kisiler, kapat }: { kisi: KisiOzeti | null; kisiler: readonly KisiOzeti[]; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  const { kayit: kisi, yeni, al } = useAcilisKaydi(canli);
   const [ad, adYaz] = useState(kisi?.ad ?? '');
   const [sicilNo, sicilYaz] = useState(kisi?.sicilNo ?? '');
   const [gorev, gorevYaz] = useState(kisi?.gorev ?? '');
@@ -119,6 +122,7 @@ export function KisiFormu({ kisi, kisiler, kapat }: { kisi: KisiOzeti | null; ki
     },
   });
 
+  const yenile = (k: KisiOzeti) => { al(k); adYaz(k.ad); sicilYaz(k.sicilNo ?? ''); gorevYaz(k.gorev ?? ''); kaydet.reset(); };
   return (
     <Form
       baslik={kisi === null ? 'Kişi ekle' : `Düzenle: ${kisi.ad}`}
@@ -128,6 +132,9 @@ export function KisiFormu({ kisi, kisiler, kapat }: { kisi: KisiOzeti | null; ki
       hazir={ad.trim() !== ''}
       onGonder={() => kaydet.mutate({ ad, sicilNo, gorev })}
     >
+      {eskiSurumHatasiMi(kaydet.error) && (
+        <Bant ton="hata" {...(yeni ? { eylem: <Dugme simge="rotate" onClick={() => { yenile(yeni); }}>Kaydı yenile</Dugme> } : {})}>{hataIletisi(kaydet.error, 'Kişi kaydedilemedi.')}</Bant>
+      )}
       <Girdi etiket="Ad" required value={ad} onChange={(o) => adYaz(o.target.value)} autoComplete="off" readOnly={ozlukIk} ipucu={ozlukIpucu ?? ayniAdUyarisi} />
       <Girdi etiket="Sicil no" hata={kaydet.variables?.sicilNo === sicilNo ? alanHatasi(kaydet.error, 'sicilNo') : undefined} value={sicilNo} onChange={(o) => sicilYaz(o.target.value)} autoComplete="off" readOnly={ozlukIk} />
       <Girdi etiket="Görev" value={gorev} onChange={(o) => gorevYaz(o.target.value)} autoComplete="off" readOnly={ozlukIk} />

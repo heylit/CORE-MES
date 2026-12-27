@@ -6,7 +6,7 @@ import { OnayPenceresi } from '../../../../ortak/arayuz/OnayPenceresi.tsx';
 import { useForm, type AlanHatalari } from '../../../../ortak/veri/form.ts';
 import { ikSabitleri, type IkMotoru } from '../motor.ts';
 import type { Departman } from '../tipler.ts';
-import { useIkKomutu, yeniKimlik, type IkDeposu } from '../veri.ts';
+import { useFormKaydi, useIkKomutu, yeniKimlik, type IkDeposu } from '../veri.ts';
 import { DEPARTMAN_ALANLARI } from './alanlar.ts';
 import { aktifMi, bugun, siraliPersonel } from './kurallar.ts';
 import { AlanGirdisi } from './parcalar.tsx';
@@ -15,10 +15,11 @@ type Degerler = Record<string, unknown>;
 const ilk = (d: Departman | null): Degerler => Object.fromEntries(DEPARTMAN_ALANLARI.map((f) => [f.k, d?.[f.k] ?? '']));
 
 // Departman ekle ve düzenle; silme sunucuda iptaldir (IK-18) ve "Geri al" ile geri getirilir.
-export function DepartmanFormu({ acik, kayit, depo, motor, butceKapaliYil, kapat }: {
+export function DepartmanFormu({ acik, kayit: acilan, depo, motor, butceKapaliYil, kapat }: {
   acik: boolean; kayit: Departman | null; depo: IkDeposu; motor: IkMotoru | null; butceKapaliYil: number | null; kapat(): void;
 }) {
   const komut = useIkKomutu();
+  const { kayit, yeni, al } = useFormKaydi(acilan, depo, acik);
   const { bildir } = useBildirim();
   const [siliyor, siliyorYaz] = useState(false);
   const gun = bugun();
@@ -34,6 +35,8 @@ export function DepartmanFormu({ acik, kayit, depo, motor, butceKapaliYil, kapat
     hataIletisi: 'Departman kaydedilemedi.',
   });
   useEffect(() => { if (acik) form.sifirla(ilk(kayit)); }, [acik]);
+  // Alanlar açılıştan sonra dolar; pencerenin kendi karşılaştırması boş forma göre olur ve dokunulmamış formda da "kaydedilmedi" sorardı.
+  const kirli = JSON.stringify(form.degerler) !== JSON.stringify(ilk(kayit));
 
   const sil = async () => {
     if (!kayit) return;
@@ -41,7 +44,7 @@ export function DepartmanFormu({ acik, kayit, depo, motor, butceKapaliYil, kapat
     siliyorYaz(false);
     kapat();
     try {
-      await komut.iptal(kayit.id);
+      await komut.iptal(kayit.id, kayit);
     } catch {
       bildir('hata', 'Departman silinemedi.');
       return;
@@ -55,7 +58,7 @@ export function DepartmanFormu({ acik, kayit, depo, motor, butceKapaliYil, kapat
   };
   return (
     <>
-      <FormPenceresi acik={acik && !siliyor} kapat={kapat} form={form} baslik={kayit ? 'Departman düzenle' : 'Yeni departman'}>
+      <FormPenceresi acik={acik && !siliyor} kapat={kapat} form={form} kirli={kirli} {...(yeni ? { yenile: () => { al(yeni); form.sifirla(ilk(yeni)); } } : {})} baslik={kayit ? 'Departman düzenle' : 'Yeni departman'}>
         <div className="tc-ikp-form-alanlar">
           {DEPARTMAN_ALANLARI.filter((f) => f.k !== 'butce' || butceKapaliYil === null).map((f) => (
             <AlanGirdisi key={f.k} f={f} deger={form.degerler[f.k]} degistir={(v) => { form.degistir({ [f.k]: v }); }} hata={form.hata(f.k)} b={baglam} />

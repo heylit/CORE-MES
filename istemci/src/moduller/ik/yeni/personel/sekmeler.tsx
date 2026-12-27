@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import type { IkKayit } from '#paylasilan/sozlesme/ik.ts';
 import { CokSatir, Girdi, IsaretKutusu } from '../../../../ortak/arayuz/Alan.tsx';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
@@ -547,9 +548,10 @@ export function NotSekmesi(s: SekmeOzellikleri) {
     hataYaz(undefined);
   };
   const sil = async (t: string) => {
-    const once = { ...p };
-    if (!await yaz(komut.kaydet(notSil(p, t)), null)) return;
-    bildir('tamam', 'Not silindi.', { eylem: { etiket: 'Geri al', yap: () => { void yaz(komut.kaydet(once), 'Not geri getirildi.'); } } });
+    const once = p;
+    let yazilan: IkKayit | null = null;
+    if (!await yaz(komut.kaydet(notSil(p, t)).then((k) => { yazilan = k; }), null)) return;
+    bildir('tamam', 'Not silindi.', { eylem: { etiket: 'Geri al', yap: () => { void yaz(komut.geriAl(once, yazilan), 'Not geri getirildi.'); } } });
   };
   return (
     <Bolum baslik="Notlar">

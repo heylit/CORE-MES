@@ -6,7 +6,7 @@ import { OnayPenceresi } from '../../../../ortak/arayuz/OnayPenceresi.tsx';
 import { useForm, type AlanHatalari } from '../../../../ortak/veri/form.ts';
 import { ikSabitleri, type IkMotoru } from '../motor.ts';
 import type { PozisyonTanimi } from '../tipler.ts';
-import { useIkKomutu, yeniKimlik, type IkDeposu } from '../veri.ts';
+import { useFormKaydi, useIkKomutu, yeniKimlik, type IkDeposu } from '../veri.ts';
 import { POZISYON_TANIMI_ALANLARI } from './alanlar.ts';
 import { aktifMi, bugun, siraliDepartman, siraliPersonel } from './kurallar.ts';
 import { AlanGirdisi } from './parcalar.tsx';
@@ -15,10 +15,11 @@ type Degerler = Record<string, unknown>;
 const ilk = (d: PozisyonTanimi | null): Degerler => Object.fromEntries(POZISYON_TANIMI_ALANLARI.map((f) => [f.k, d?.[f.k] ?? '']));
 
 // Pozisyon tanımı ekle ve düzenle (2177-3 a); silme sunucuda iptaldir (IK-18) ve "Geri al" ile geri getirilir. Personelin pozisyon metni değişmez.
-export function PozisyonFormu({ acik, kayit, depo, motor, kapat }: {
+export function PozisyonFormu({ acik, kayit: acilan, depo, motor, kapat }: {
   acik: boolean; kayit: PozisyonTanimi | null; depo: IkDeposu; motor: IkMotoru | null; kapat(): void;
 }) {
   const komut = useIkKomutu();
+  const { kayit, yeni, al } = useFormKaydi(acilan, depo, acik);
   const { bildir } = useBildirim();
   const [siliyor, siliyorYaz] = useState(false);
   const gun = bugun();
@@ -34,6 +35,8 @@ export function PozisyonFormu({ acik, kayit, depo, motor, kapat }: {
     hataIletisi: 'Pozisyon kaydedilemedi.',
   });
   useEffect(() => { if (acik) form.sifirla(ilk(kayit)); }, [acik]);
+  // Alanlar açılıştan sonra dolar; pencerenin kendi karşılaştırması boş forma göre olur ve dokunulmamış formda da "kaydedilmedi" sorardı.
+  const kirli = JSON.stringify(form.degerler) !== JSON.stringify(ilk(kayit));
 
   const sil = async () => {
     if (!kayit) return;
@@ -41,7 +44,7 @@ export function PozisyonFormu({ acik, kayit, depo, motor, kapat }: {
     siliyorYaz(false);
     kapat();
     try {
-      await komut.iptal(kayit.id);
+      await komut.iptal(kayit.id, kayit);
     } catch {
       bildir('hata', 'Pozisyon silinemedi.');
       return;
@@ -55,7 +58,7 @@ export function PozisyonFormu({ acik, kayit, depo, motor, kapat }: {
   };
   return (
     <>
-      <FormPenceresi acik={acik && !siliyor} kapat={kapat} form={form} baslik={kayit ? 'Pozisyon düzenle' : 'Yeni pozisyon'}>
+      <FormPenceresi acik={acik && !siliyor} kapat={kapat} form={form} kirli={kirli} {...(yeni ? { yenile: () => { al(yeni); form.sifirla(ilk(yeni)); } } : {})} baslik={kayit ? 'Pozisyon düzenle' : 'Yeni pozisyon'}>
         <div className="tc-ikp-form-alanlar">
           {POZISYON_TANIMI_ALANLARI.map((f) => (
             <AlanGirdisi key={f.k} f={f} deger={form.degerler[f.k]} degistir={(v) => { form.degistir({ [f.k]: v }); }} hata={form.hata(f.k)} b={baglam} />
