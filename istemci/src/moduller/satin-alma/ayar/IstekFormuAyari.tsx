@@ -1,17 +1,14 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { TeklifIstekFormuCevabi, TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
-import { CokSatir, DurumKutusu, Dugme, Girdi, Kart, useBildirim } from '../../../ortak/arayuz/index.ts';
-import { ApiHatasi } from '../../../ortak/veri/api.ts';
+import type { TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
+import { CokSatir, DurumKutusu, Dugme, Girdi, Kart, KayitHatasi } from '../../../ortak/arayuz/index.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { antetBosMu, istekFormuHTML, teklifTalebiAyari } from '../merkez/istek-formu.ts';
 import { BelgeKagidi } from '../ekran/BelgePenceresi.tsx';
 import type { PurchaseRequest, Supplier } from '../merkez/tipler.ts';
-import { SURE, cagri } from '../talep/ortak.ts';
+import { useFormAyari } from './form-ayari.ts';
 import '../merkez/styles.css';
 import './istek-formu-ayari.css';
 
-const ANAHTAR = ['satin-alma', 'teklif-istek-formu'] as const;
 // Ön izlemenin örnek talebi ve tedarikçisi: uydurma veri; gerçek form teklif iste penceresinde basılır.
 const ORNEK_TALEP = {
   no: 'ST-ORN-0001', title: 'ORN- mil işleme için çubuk malzeme', needDate: '2026-12-10',
@@ -39,29 +36,18 @@ const icerikOf = (t: Taslak, onceki: TeklifIstekFormuIcerigi): TeklifIstekFormuI
   ...onceki, baslik: t.baslik, giris: t.giris, istenenler: maddeler(t.istenenler), kapanis: t.kapanis, imza1: t.imza1, imza2: t.imza2, alt: t.alt,
   teklifTalebi: { dokNo: t.dokNo, revTarihi: t.revTarihi, revNo: t.revNo, gizlilik: t.gizlilik, uyari: t.uyari, genelSartlar: maddeler(t.genelSartlar) },
 });
-const iletisi = (h: unknown) => (h instanceof ApiHatasi && h.durum === 409 ? 'Form bu arada değişti; güncel metin yüklendi, değişikliğinizi yeniden yapın.'
-  : h instanceof ApiHatasi && h.sunucuIletisi ? h.sunucuIletisi : 'Form kaydedilemedi; yeniden deneyin.');
 
 // Kağıt merkezdeki teklif iste penceresiyle aynı işlevden basılır (her değer kaçışlı); ön izleme ile çıktı ayrışmasın diye tek kaynak.
 // Sistem Ayarları > Formlar > Teklif isteme formu. Antet siparişlerin teklif formundaki firma bilgisidir (orada düzenlenir).
 export function IstekFormuAyari() {
-  const istemci = useQueryClient();
-  const { bildir } = useBildirim();
-  const form = useQuery({ queryKey: ANAHTAR, queryFn: () => cagri.get('/satin-alma-teklif-istek-formu', SURE) });
   const logo = useKurumLogosu();
   const [taslak, taslakYaz] = useState<Taslak | null>(null);
-  const [hata, hataYaz] = useState<string | null>(null);
-  const kaydet = useMutation({
-    mutationFn: ({ surum, icerik }: { surum: number; icerik: TeklifIstekFormuIcerigi }) => cagri.post('/satin-alma-teklif-istek-formu/kaydet', { govde: { surum, icerik }, ...SURE }),
-    onSuccess: (c: TeklifIstekFormuCevabi) => { istemci.setQueryData(ANAHTAR, c); taslakYaz(null); hataYaz(null); bildir('tamam', 'Teklif isteme formu kaydedildi.'); },
-    onError: (h) => {
-      hataYaz(iletisi(h));
-      if (h instanceof ApiHatasi && h.durum === 409) { taslakYaz(null); void istemci.invalidateQueries({ queryKey: ANAHTAR }); }
-    },
+  const { form, kayit, kaydet, kaydediyor, hata, hataYaz } = useFormAyari({
+    bolum: taslakOf, taslakVar: taslak !== null, birak: () => { taslakYaz(null); }, basari: 'Teklif isteme formu kaydedildi.', hataMetni: 'Form kaydedilemedi; yeniden deneyin.',
   });
   if (form.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (form.isError) return <DurumKutusu durum="hata" mesaj="Teklif isteme formu alınamadı." yenile={() => { void form.refetch(); }} />;
-  const c = form.data;
+  const c = kayit ?? form.data;
   const t = taslak ?? taslakOf(c.icerik);
   const degisti = taslak !== null && JSON.stringify(taslak) !== JSON.stringify(taslakOf(c.icerik));
   const yaz = (ad: keyof Taslak) => (e: { target: { value: string } }) => { taslakYaz({ ...t, [ad]: e.target.value }); };
@@ -91,10 +77,10 @@ export function IstekFormuAyari() {
           </div>
           <CokSatir etiket="Genel şartlar" ipucu="Her satır bir madde; en çok 10." rows={5} value={t.genelSartlar} onChange={yaz('genelSartlar')} />
           <CokSatir etiket="Alt bilgi uyarısı" ipucu="Formun en altında, gizlilik derecesinin altında basılır; {FIRMA} kurumun unvanıyla dolar." rows={5} value={t.uyari} maxLength={600} onChange={yaz('uyari')} />
-          {hata && <p className="sa-ifa-hata" role="alert">{hata}</p>}
+          <KayitHatasi {...hata} />
           <div className="sa-ifa-dugmeler">
-            <Dugme tur="birincil" simge="check" disabled={!degisti} yukleniyor={kaydet.isPending} onClick={() => kaydet.mutate({ surum: c.surum, icerik: icerikOf(t, c.icerik) })}>Kaydet</Dugme>
-            <Dugme disabled={taslak === null || kaydet.isPending} onClick={() => { taslakYaz(null); hataYaz(null); }}>Vazgeç</Dugme>
+            <Dugme tur="birincil" simge="check" disabled={!degisti} yukleniyor={kaydediyor} onClick={() => { kaydet(icerikOf(t, c.icerik)); }}>Kaydet</Dugme>
+            <Dugme disabled={taslak === null || kaydediyor} onClick={() => { taslakYaz(null); hataYaz(null); }}>Vazgeç</Dugme>
           </div>
         </div>
       </Kart>

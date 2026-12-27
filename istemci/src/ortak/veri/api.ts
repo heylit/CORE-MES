@@ -72,12 +72,12 @@ export class AgHatasi extends TypeError {
 
 export const ULASILAMADI_ILETISI = 'Sunucuya şu an ulaşılamıyor (güncelleme ya da bağlantı kesintisi). Bağlantı gelince yeniden deneyin.';
 
-// Hata gösteren her ekranın tek kuralı: sunucu ileti yazdıysa o gösterilir (kullanıcıya göre yazılır); sunucuya
-// ulaşılamadıysa kullanıcı nedenini ve ne yapacağını görür (kaydetme kendiliğinden yeniden denenmez); cevap ileti
-// taşımıyorsa ekranın kendi iletisi.
 // Kaydı açılıştan sonra başkası değiştirmiş: form ezmez, "Kaydı yenile" önerir.
 export const eskiSurumHatasiMi = (hata: unknown): boolean => hata instanceof ApiHatasi && eskiSurumMu(hata.govde);
 
+// Hata gösteren her ekranın tek kuralı: sunucu ileti yazdıysa o gösterilir (kullanıcıya göre yazılır); sunucuya
+// ulaşılamadıysa kullanıcı nedenini ve ne yapacağını görür (kaydetme kendiliğinden yeniden denenmez); cevap ileti
+// taşımıyorsa ekranın kendi iletisi.
 export function hataIletisi(hata: unknown, ekranIletisi: string): string {
   if (hata instanceof AgHatasi) return ULASILAMADI_ILETISI;
   return hata instanceof ApiHatasi && hata.sunucuIletisi !== null ? hata.sunucuIletisi : ekranIletisi;

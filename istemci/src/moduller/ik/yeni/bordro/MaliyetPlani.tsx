@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, SayiKarti } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, KayitHatasi, SayiKarti, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { useSayfaKomutlari } from '../../../../ortak/rota/sayfa-komutlari.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
 import { adSoyad, paraKisa, YOK } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { ikSabitleri, MOTOR_HAZIRLANIYOR, type IkMotoru } from '../motor.ts';
-import { useIkKomutu } from '../veri.ts';
+import { useIkAyarFormu } from '../veri.ts';
 import { AYLAR, sayi } from './kurallar.ts';
 import { ayarSayisi, donemler, donemTarihte } from './motor-yuzu.ts';
-import { Aciklama, Baslik, Not, sayiMetni, useYaz } from './parcalar.tsx';
+import { Aciklama, Baslik, Not, sayiMetni } from './parcalar.tsx';
 import {
   PLAN_CSV_BASLIKLARI, planHesapla, plandakiKisiler, planTuruAdi, senaryoKur, yilMaliyeti, yukumlulukler, type PlanEki, type PlanSatiri, type PlanSenaryosu,
 } from './plan.ts';
@@ -39,11 +39,11 @@ const sureMetni = (giris: string | undefined, bugun: Date): string => {
 
 // Maliyet planı (app.js viewPlan): gelecek yılın personel maliyeti senaryosu ve bugünkü kıdem, izin, ihbar yükümlülükleri.
 function Plan({ o, m }: { o: IkEkranOzellikleri; m: IkMotoru }) {
-  const komut = useIkKomutu();
-  const yaz = useYaz();
+  const { bildir } = useBildirim();
   const simdi = new Date();
   const bugun = tesisGunu(Date.now());
   const [s, sYaz] = useState<PlanSenaryosu>(() => senaryoKur(o.depo.ayarlar['maliyetPlani'], simdi));
+  const ayar = useIkAyarFormu(o.depo, (a) => a['maliyetPlani'], { yenilendi: (yeni) => { sYaz(senaryoKur(yeni['maliyetPlani'], simdi)); } });
   const yazar = o.yetki.ayarYaz;
   const departmanlar = m.sortedDepts();
   const depAdi = (id: string) => (id ? departmanlar.find((d) => d.id === id)?.ad ?? YOK : 'Departmansız');
@@ -66,7 +66,7 @@ function Plan({ o, m }: { o: IkEkranOzellikleri; m: IkMotoru }) {
   const alanYaz = (k: 'yil' | 'zam1' | 'zam2', v: string) => { sYaz({ ...s, [k]: k === 'yil' ? Math.round(sayi(v)) || s.yil : sayi(v) }); };
   const ekYaz = (i: number, k: keyof PlanEki, v: string) => { sYaz({ ...s, ekler: s.ekler.map((x, j) => (j === i ? { ...x, [k]: k === 'pozisyon' || k === 'departmanId' ? v : sayi(v) } : x)) }); };
   const ekle = () => { sYaz({ ...s, ekler: [...s.ekler, { pozisyon: '', departmanId: '', brut: Math.round(ayarSayisi(m, 'asgariBrut') * 1.5 / 1000) * 1000, ay: 1, adet: 1 }] }); };
-  const kaydet = () => yaz(() => komut.ayarKaydet({ ...o.depo.ayarlar, maliyetPlani: structuredClone(s) }), 'Senaryo kaydedildi.', 'Senaryo kaydedilemedi.');
+  const kaydet = async () => { if (await ayar.kaydet({ ...ayar.ayarlar, maliyetPlani: structuredClone(s) })) bildir('tamam', 'Senaryo kaydedildi.'); };
   const indir = () => csvIndir(`maliyet-plani-${s.yil}`, PLAN_CSV_BASLIKLARI(AYLAR), satirlar.map((x) => [
     adSoyad(x.e), planTuruAdi(x.tur), x.dept ? depAdi(x.dept) : '', ...x.aylar.map((a) => (a ? a.maliyet : 0)), x.yil, x.brutYil,
   ]));
@@ -83,9 +83,10 @@ function Plan({ o, m }: { o: IkEkranOzellikleri; m: IkMotoru }) {
         alt="Gelecek yılın personel maliyetini zam ve işe alım senaryolarıyla planlayın; kıdem ve izin yükümlülüklerinizi görün. Hesaplar bordro motoruyla yapılır, kayıtlara dokunmaz."
         dugmeler={[
           { anahtar: 'indir', etiket: 'Ayrıntıyı indir', simge: 'download', yap: indir },
-          ...(yazar ? [{ anahtar: 'kaydet', etiket: 'Senaryoyu kaydet', simge: 'check' as const, birincil: true, pasif: komut.calisiyor, yap: () => { void kaydet(); } }] : []),
+          ...(yazar ? [{ anahtar: 'kaydet', etiket: 'Senaryoyu kaydet', simge: 'check' as const, birincil: true, pasif: ayar.calisiyor, yap: () => { void kaydet(); } }] : []),
         ]}
       />
+      <KayitHatasi {...ayar.hata} />
       <div className="tc-ikb-plan">
         <section className="tc-ikb-kutu" aria-label="Senaryo">
           <h3>Senaryo</h3>
