@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
 import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { emirSayim } from '../uretim-emirleri/disari.ts';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { EKSIK, PAY, fazlaSayimOrtami, type Ad } from './elle-payi-fazla-ortak.test.ts';
 
 // 5106: bölünmüş işte payından fazla sayan üye. Fazlanın geri alınması elle-payi-fazla-geri.test.ts dosyasındadır.
-for (const kanal of ['ret', 'terminal'] as const) describe(`5106 bölünmüş işte fazla sayım, ${kanal} kanalı (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
-  const { o, kim, kur, verildi, dagit, yolla, uyarilar, sayimYaz, basla, say, aileKur, payiSay, fazlaSay, eksi } = fazlaSayimOrtami(kanal, 'stok_elle_payi_fazla');
+for (const kanal of ['ret', 'terminal'] as const) for (const bolum of [0, 1]) describe(`5106 bölünmüş işte fazla sayım, ${kanal} kanalı (gerçek PostgreSQL), ${bolum + 1}. bölüm`, { timeout: 240_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { o, kim, kur, verildi, dagit, yolla, uyarilar, sayimYaz, basla, say, aileKur, payiSay, fazlaSay, eksi } = fazlaSayimOrtami(kanal, `stok_elle_payi_fazla_${bolum}`);
 
   for (const [op, elle] of [[20, null], [20, '10'], [20, '45'], [10, '45']] as const) for (const fazla of ['kol', 'ust'] as const) test(`L1-L3: OP ${op}, elle ${elle ?? 'yok'}, ${fazla} 1 fazla sayar; yalnız o eksik görür`, async () => {
     const a = await aileKur(elle, op);

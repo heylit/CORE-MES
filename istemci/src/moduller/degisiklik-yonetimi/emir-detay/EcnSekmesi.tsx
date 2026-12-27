@@ -16,8 +16,8 @@ type Teyit = NonNullable<EmirCevabi['ecn']>['teyitler'][number];
 export function EcnSekmesi({ emir }: { emir: EmirCevabi }) {
   if (emir.ecn === null) {
     return (
-      <Kart baslik="Değişiklik bildirimi (ECN)" simge="bell">
-        <p className="dy-not">ECN yayında açılır; yayınlanmamış değişikliğin bildirimi yoktur.</p>
+      <Kart baslik="Değişiklik bildirimi" simge="bell">
+        <p className="dy-not">Bildirim yayında açılır; yayınlanmamış değişikliğin bildirimi yoktur.</p>
       </Kart>
     );
   }
@@ -64,7 +64,7 @@ function EcnTablosu({ emir, teyitler }: { emir: EmirCevabi; teyitler: readonly T
   // Uyarlanır: sığmayan genişlikte kart kipine geçer (kişi ve zaman kırılmaz, 768'de sığmaz); teyit düğmesi ekran dışında kalmaz.
   return (
     <div className="dy-ecn-tablo">
-      <Tablo etiket="ECN bölüm teyitleri" sutunlar={sutunlar} satirlar={teyitler} satirAnahtari={(t) => t.bolum} />
+      <Tablo etiket="Bölüm teyitleri" sutunlar={sutunlar} satirlar={teyitler} satirAnahtari={(t) => t.bolum} />
     </div>
   );
 }

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { donenParcaOrtami } from './donen-parca-ortak.test.ts';
 
 // 5235: girdisiz rotada fasondan dönen parça hurda sayılınca stoktan düşer. Veriler uydurmadır (ORN-).
-describe('stok: hurda sayılan dönen parça stoktan düşer (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { teslimEt, rafa, tekFason, bolunmus, donmus, sonIstasyon, istasyona, baslat, say, kapat, sayKapat, stokta, toplam, kabulKonumu, yolla, hurda, hazir, denge, oda } = donenParcaOrtami('stok_donen_hurda');
+for (const bolum of [0, 1]) describe(`stok: hurda sayılan dönen parça stoktan düşer, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { teslimEt, rafa, tekFason, bolunmus, donmus, sonIstasyon, istasyona, baslat, say, kapat, sayKapat, stokta, toplam, kabulKonumu, yolla, hurda, hazir, denge, oda } = donenParcaOrtami(`stok_donen_hurda_${bolum}`);
 
   for (const model of ['rota', 'karantina'] as const) for (const teslimli of [false, true]) for (const once of [true, false]) {
     test(`1 (${model}): 1 hurda 9 sağlam, parça ${teslimli ? 'istasyonda' : 'kabulde'}, hurda ${once ? 'önce' : 'sonra'}`, async () => {

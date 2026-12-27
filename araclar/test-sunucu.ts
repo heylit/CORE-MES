@@ -44,8 +44,11 @@ export const SUNUCU_TEST_DESENLERI = ['sunucu/**/*.test.ts', 'araclar/**/*.test.
 // Karantinadaki testler (araclar/karantina.ts, 3849 a) ad deseniyle atlanır.
 export function sunucuTestArgv(eszamanli: number | null, ci = false, parca: string | null = null, dosyalar: readonly string[] | null = null,
   karantina: readonly KarantinaSatiri[] = []): string[] {
+  const onYukleme = ['--import', './araclar/ortam-yukle-goc.ts', '--import', './araclar/kablolama-yukle.ts'];
+  // Listeyi, eşzamanlılığı ve karantinayı koşucu kendisi okur.
+  if (ci && dosyalar !== null) return [...onYukleme, './araclar/test-sirali.ts', 'spec'];
   return [
-    '--import', './araclar/ortam-yukle-goc.ts', '--import', './araclar/kablolama-yukle.ts', '--test',
+    ...onYukleme, '--test',
     ...dugumAtlamaArgv(karantina),
     ...(eszamanli === null ? [] : [`--test-concurrency=${eszamanli}`]),
     ...(parca === null || dosyalar !== null ? [] : [`--test-shard=${parca}`]),

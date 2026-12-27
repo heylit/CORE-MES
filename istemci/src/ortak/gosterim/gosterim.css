@@ -59,13 +59,13 @@
   border: 0; border-radius: var(--yari-1); background: none; color: var(--on-kusak); font-weight: 700;
 }
 .tc-gst-tuslar > button:hover { background: var(--kusak-yuzey); }
-.tc-gst-tuslar > .tc-gst-oynat { background: var(--on-kusak); color: var(--kusak); }
+.tc-gst-tuslar > .tc-gst-oynat, .tc-gst-tuslar > .tc-gst-oynat:hover { background: var(--on-kusak); color: var(--kusak); }
 .tc-gst-geri > .tc-simge { scale: -1 1; }
 .tc-gst-ornek { flex: none; margin-inline: var(--b-2); padding: var(--b-1) var(--b-3); border-radius: var(--yari-1); background: var(--uyari); color: var(--on-uyari); font-size: var(--yazi-s); font-weight: 800; }
 .tc-gst-ornek em, .tc-gst-ad i, .tc-gst-ad em { font-style: normal; }
 .tc-gst-ad { flex: 1; min-inline-size: 0; line-height: 1.25; }
 .tc-gst-ad b, .tc-gst-ad > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tc-gst-ad > span { color: var(--on-kusak-soluk); font-size: var(--yazi-s); }
+.tc-gst-ad > span { color: var(--on-kusak-soluk); font-size: var(--yazi-s); white-space: normal; }
 
 .tc-izle-konu + .tc-izle-konu { margin-block-start: var(--b-3); }
 .tc-izle-hepsi {
@@ -92,11 +92,13 @@
 
 @media (max-width: 767px) {
   .tc-gst-balon { padding: var(--b-2) var(--b-3); font-size: var(--yazi-m); }
-  .tc-gst-ornek { margin-inline: var(--b-1); padding-inline: var(--b-2); font-size: var(--yazi-xs); }
-  .tc-gst-ornek em, .tc-gst-ad b, .tc-gst-ad em { display: none; }
+  .tc-gst-ornek { margin: 0 var(--b-1) var(--b-1); padding-inline: var(--b-2); font-size: var(--yazi-xs); }
+  .tc-gst-ornek em, .tc-gst-ad b { display: none; }
   .tc-gst-ad > span { font-size: var(--yazi-xs); }
-  .tc-gst-ad i { display: block; }
-  .tc-gst-tuslar { gap: 0; padding-inline: var(--b-1); }
+  /* Altı düğmenin yanına yazı sığmaz: yazılar düğmelerin üstündeki satırdadır. */
+  .tc-gst-tuslar { flex-wrap: wrap; justify-content: space-between; gap: 0; padding-inline: var(--b-1); }
+  .tc-gst-tuslar::before { content: ""; flex: 0 0 100%; }
+  .tc-gst-ornek, .tc-gst-ad { order: -1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tc-gst-isik, .tc-gst-imlec, .tc-gst-imlec > svg { transition: none; }

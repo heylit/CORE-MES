@@ -3,8 +3,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { PfmeaCevabi, PfmeaYayinlaGovdesi, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
 import { CokSatir, Dugme, OnayPenceresi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { api, ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { useYururlukOnayi } from '../../ortak/yururluk/YururlukUyarisi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { AP, belirsizSayisi, bosOperasyonlar, kontrolPlaniAdaylari, rotaAdimlari, satirOpEtiketi, sonYayin, yayinKapisi } from './pfmea.ts';
 import { KONTROL_PLANI_YOLU, PFMEA_YAZDIR_YOLU } from './yollar.ts';
@@ -25,6 +26,7 @@ export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir, gerekcele
   const [onay, onayYaz] = useState(false);
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [istekKimligi, istekKimligiYaz] = useState(yeniIstekKimligi);
+  const yururlukOnayi = useYururlukOnayi((h) => (h instanceof ApiHatasi ? h.govde : null));
   const bos = bosOperasyonlar(operasyonlar, pfmea);
   // Son yayının gerekçesi önerilir: bilerek boş bırakılan operasyona her revizyonda yeniden yazılmaz.
   const gerekce = (operasyonId: number): string => gerekceler.get(operasyonId) ?? pfmea.bosOperasyonlar.find((b) => b.operasyonId === operasyonId)?.gerekce ?? '';
@@ -41,13 +43,14 @@ export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir, gerekcele
     gonderiliyorYaz(true);
     const govde: PfmeaYayinlaGovdesi = { surum: pfmea.surum, bosOperasyonlar: bos.map((o) => ({ operasyonId: o.operasyonId, gerekce: gerekce(o.operasyonId).trim() })) };
     try {
-      const c = await tekrarKorumaliGonder((deneme) => api.post<{ revizyon: number }>(`/proses/pfmea/${String(no)}/yayinla`, govde, {
+      const c = await yururlukOnayi.sor((emirsizOnay) => tekrarKorumaliGonder((deneme) => api.post<{ revizyon: number }>(`/proses/pfmea/${String(no)}/yayinla`, { ...govde, ...(emirsizOnay && { emirsizOnay }) }, {
         istekKimligi: deneme.istekKimligi, zamanAsimiMs: deneme.zamanAsimiMs, ...(deneme.sinyal ? { sinyal: deneme.sinyal } : {}),
-      }), { istekKimligi });
+      }), { istekKimligi: emirsizOnay ? yeniIstekKimligi() : istekKimligi }));
+      onayYaz(false);
+      if (c === null) return;
       await istemci.invalidateQueries({ queryKey: anahtarlar.pfmea(no) });
       istekKimligiYaz(yeniIstekKimligi());
       gerekcelerYaz(new Map());
-      onayYaz(false);
       bildirim.bildir('tamam', `PFMEA Rev ${String(c.revizyon)} yayınlandı.`);
     } catch (e) {
       bildirim.bildir('hata', hataIletisi(e, 'PFMEA yayınlanamadı.'));
@@ -133,7 +136,8 @@ export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir, gerekcele
         )}
       </section>
 
-      <OnayPenceresi acik={onay} baslik={`PFMEA Rev ${String((son?.revizyon ?? 0) + 1)} yayınla`} onayMetni="Yayınla" yukleniyor={gonderiliyor}
+      {yururlukOnayi.pencere}
+      <OnayPenceresi acik={onay && yururlukOnayi.pencere === null} baslik={`PFMEA Rev ${String((son?.revizyon ?? 0) + 1)} yayınla`} onayMetni="Yayınla" yukleniyor={gonderiliyor}
         onayla={() => { void yayinla(); }} vazgec={() => { onayYaz(false); }}>
         <p>PFMEA'nın şimdiki sürümü ({pfmea.surum}) donmuş revizyon olarak saklanır; yayınlanan revizyon değişmez ve silinmez. Sonraki değişiklikler yeni revizyon ister.</p>
       </OnayPenceresi>

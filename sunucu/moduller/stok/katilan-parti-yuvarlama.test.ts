@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
 import { emirBaslat, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { hataliElleOrtami, type Ayrilan } from './hatali-parca-elle-ortak.test.ts';
 
 // 5211: kesirli kiloda ailenin yuvarlama payı adımın toplam hedefinden bulunur; işe katılmış partinin parçası hem partide hem işte sayılmaz.
 const ADET = 8, PARTI = 5;
-describe('5211 katılan partili işte yuvarlama (gerçek PostgreSQL)', { timeout: 900_000 }, () => {
-  const t = hataliElleOrtami('stok_katilan_yuvarlama');
+for (const bolum of [0, 1]) describe(`5211 katılan partili işte yuvarlama, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 900_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const t = hataliElleOrtami(`stok_katilan_yuvarlama_${bolum}`);
   const tamKilo = (kg: string): string => String(Math.ceil(Number(kg) * ADET * 1000 - 1e-6) / 1000);
   const kur = (kg: string, stok = tamKilo(kg)) => t.kur({ adet: ADET, birAdet: kg, stok, adimlar: [{ op: 10, ham: kg }, { op: 20 }, { op: 30 }, { op: 40 }, { op: 50 }] });
   const hataliAyir = async (e: number, n: number): Promise<Ayrilan> => {

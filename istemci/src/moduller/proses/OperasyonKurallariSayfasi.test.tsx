@@ -105,6 +105,32 @@ describe('Operasyon kuralları sayfası (4406)', () => {
     });
   });
 
+  it('4408: yön, serbest yüzey ve cep oranı eşiği kendi adı ve sınırıyla; başka birimdeki eşik taşınmaz', async () => {
+    const gonderilen = cizdir([kural(1, {})], ['proses.oku', 'proses.on-rota-yaz']);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kural ekle' }));
+    const p = within(await screen.findByRole('dialog', { name: 'Yeni operasyon kuralı' }));
+    const kosul = (k: string) => { fireEvent.change(p.getByLabelText('Koşul'), { target: { value: k } }); };
+    const yaz = (alan: RegExp, x: string) => { fireEvent.change(p.getByLabelText(alan), { target: { value: x } }); };
+    await waitFor(() => { expect(p.getAllByRole('option', { name: 'DLM · Delik delme' })).toHaveLength(1); });
+    fireEvent.change(p.getByLabelText('Önerilen operasyon tipi'), { target: { value: '18' } });
+    kosul('serbest-yuzey');
+    yaz(/^Alan payı/, '101');
+    expect(p.getByText('Serbest yüzey ≥ %101')).toBeTruthy();
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    expect(await p.findByText('Yüzde en çok 100 olabilir.')).toBeTruthy();
+    kosul('isleme-yonu');
+    expect((p.getByLabelText(/^Yön sayısı/) as HTMLInputElement).value).toBe('');
+    yaz(/^Yön sayısı/, '2,5');
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    expect(await p.findByText('2 ile 12 arasında tam sayı girin.')).toBeTruthy();
+    expect(gonderilen).toHaveLength(0);
+    yaz(/^Yön sayısı/, '3');
+    expect(p.getByText('İşleme yönü ≥ 3')).toBeTruthy();
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(gonderilen).toHaveLength(1); });
+    expect(gonderilen[0]).toMatchObject({ govde: { kosul: 'isleme-yonu', esik: 3, deger: null } });
+  });
+
   it('düzenleme sürümle kaydeder ve pasif yapabilir; kullanımdan kalkan tip seçili kalır', async () => {
     const gonderilen = cizdir([kural(3, { kosul: 'ic-radyus-alti', esik: 0.5, surum: 4, operasyonTipi: tip(21, 'TEL', 'Tel erozyon', false) })], ['proses.oku', 'proses.on-rota-yaz']);
     fireEvent.click(await screen.findByRole('button', { name: 'İç köşe radyüsü ≤ 0,5 mm: düzenle' }));

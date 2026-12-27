@@ -306,10 +306,14 @@ export function bosluk(dolu: readonly Aralik[], enErken: number, sure: number): 
 // Takvim (PL-04): kaynağın çalışma aralıkları, sıralı ve örtüşmez; null sürekli çalışmadır. Tatil ve kapalı gün aralık vermez.
 export type Takvim = readonly Aralik[] | null;
 
+// Dakikalar şimdiye göre kesirlidir (milisaniye); toplama ve çıkarma aralığın sonunu 1e-13 dakika kadar kaçırır. Pay (0,06 milisaniye) o
+// kadarcık farkın işi sonraki çalışma aralığına atmasını ya da kapanış anında başlatmasını önler (5319).
+const KAYAN_PAY_DK = 1e-6;
+
 // t anından sonraki ilk çalışma anı; ufukta çalışma yoksa null.
 export function calismaBasi(takvim: Takvim, t: number): number | null {
   if (takvim === null) return t;
-  for (const a of takvim) if (a.bitis > t) return Math.max(a.baslangic, t);
+  for (const a of takvim) if (a.bitis > t + KAYAN_PAY_DK) return Math.max(a.baslangic, t);
   return null;
 }
 
@@ -333,7 +337,7 @@ export function calismaBitisi(takvim: Takvim, bas: number, sure: number): number
   for (const a of takvim) {
     if (a.bitis <= bas) continue;
     const b = Math.max(a.baslangic, bas);
-    if (kalan <= a.bitis - b) return b + kalan;
+    if (kalan <= a.bitis - b + KAYAN_PAY_DK) return Math.min(b + kalan, a.bitis);
     kalan -= a.bitis - b;
   }
   return null;

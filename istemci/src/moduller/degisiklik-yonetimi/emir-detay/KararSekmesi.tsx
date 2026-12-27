@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { EmirCevabi, KararSatiri } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
-import { KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, type KararKodu } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
+import { HEDEF_DURUMU_ADLARI, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, type KararKodu } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import { Dugme, Girdi, Kart, Rozet, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
@@ -20,6 +20,7 @@ export function KararSekmesi({ emir }: { emir: EmirCevabi }) {
   // Kaynak bağlı değilse boş liste "etkilenen yok" değil, bilinmiyor demektir (UYUM-BORCU 2).
   const kaynakYok = emir.kapanisKosullari.some((k) => k.kosul === 'kararlar' && k.durum === 'bilinmiyor');
   const bekleyen = bekleyenKararlar(emir.kararlar).length;
+  const bekletilen = bekleyenKararlar(emir.kararlar).filter((k) => k.hedef === 'emir').length;
   const otomatik = emir.kararlar.filter((k) => k.mod === 'otomatik' && k.verilenKod !== null).length;
   const toplu = yetki.var('degisiklik-yonetimi.karar-ver') ? topluOnaylanabilir(emir.kararlar).length : 0;
   const maliyet = emir.hurdaMaliyeti === null || emir.reworkMaliyeti === null ? null : String(Number(emir.hurdaMaliyeti) + Number(emir.reworkMaliyeti));
@@ -29,26 +30,25 @@ export function KararSekmesi({ emir }: { emir: EmirCevabi }) {
         <div><dt>Etkilenen hedef</dt><dd>{kaynakYok ? 'Bağlı değil' : emir.kararlar.length}</dd></div>
         <div><dt>Otomatik uygulandı</dt><dd>{otomatik}</dd></div>
         <div className={bekleyen ? 'dy-metrik-uyari' : undefined}><dt>Karar bekleyen</dt><dd>{bekleyen}</dd></div>
-        <div><dt>Karantinadaki emir</dt><dd title="Üretim emirleri bağlanınca">—</dd></div>
-        <div><dt>Hurda ve rework</dt><dd className="dy-metrik-kucuk">{tutarMetni(maliyet)}</dd></div>
+        <div className={bekletilen ? 'dy-metrik-uyari' : undefined}><dt>Başlatılamayan üretim emri</dt><dd>{kaynakYok ? '—' : bekletilen}</dd></div>
+        <div><dt>Hurda ve yeniden işlem</dt><dd className="dy-metrik-kucuk">{tutarMetni(maliyet)}</dd></div>
       </dl>
-      <Kart baslik="Disposition" simge="route" baslikEki={<span className="dy-silik">Geçerlilik: {gecerlilikMetni(emir, tarihMetni)}</span>}
+      <Kart baslik="Etki kararları" simge="route" baslikEki={<span className="dy-silik">Geçerlilik: {gecerlilikMetni(emir, tarihMetni)}</span>}
         sag={bekleyen > 0 && yetki.var('degisiklik-yonetimi.karar-ver') ? (
           <Dugme tur="ikincil" simge="check" disabled={toplu === 0} onClick={() => pencereYaz({ tur: 'toplu' })}>
             Yetkimdeki önerileri onayla ({toplu})
           </Dugme>
         ) : undefined}>
         <div className="tc-tablo-kap">
-          <table className="tc-tablo" aria-label="Disposition kararları">
-            <thead><tr><th scope="col">Hedef</th><th scope="col">Durum</th><th scope="col">Sistem önerisi</th><th scope="col">Mod</th><th scope="col">Karar</th></tr></thead>
+          <table className="tc-tablo" aria-label="Etki kararları">
+            <thead><tr><th scope="col">Hedef</th><th scope="col">Durum</th><th scope="col">Sistem önerisi</th><th scope="col">Karar</th></tr></thead>
             <tbody>
-              {emir.kararlar.length === 0 && <tr><td colSpan={5} className="tc-tablo-yok">{kaynakYok ? 'Emir ve stok kaynağı bağlı değil; etkilenen hedef bilinmiyor.' : 'Etkilenen emir veya stok yok.'}</td></tr>}
+              {emir.kararlar.length === 0 && <tr><td colSpan={4} className="tc-tablo-yok">{kaynakYok ? 'Emir ve stok kaynağı bağlı değil; etkilenen hedef bilinmiyor.' : 'Etkilenen emir veya stok yok.'}</td></tr>}
               {emir.kararlar.map((k) => (
                 <tr key={k.id}>
                   <td><b>{KARAR_HEDEFI_ADLARI[k.hedef]}</b><div className="dy-kod">{k.hedefEtiketi ?? `#${k.hedefId}`}</div></td>
-                  <td><span className="dy-silik" title="Sahibi modül bağlanınca">—</span></td>
-                  <td><b>{KARAR_KODU_ADLARI[k.onerilenKod]}</b><div className="dy-silik">{k.gerekce}</div></td>
-                  <td><ModRozeti mod={k.mod} /></td>
+                  <td>{k.hedefDurumu === null ? null : HEDEF_DURUMU_ADLARI[k.hedefDurumu]}</td>
+                  <td><b>{KARAR_KODU_ADLARI[k.onerilenKod]}</b><div className="dy-silik">{k.gerekce}</div><ModRozeti mod={k.mod} /></td>
                   <td className="dy-karar-hucre">
                     {k.verilenKod !== null ? <VerilenKarar karar={k} /> : (
                       <KararSecimi emir={emir} karar={k} ac={(kod, sapmaReferansi) => pencereYaz({ tur: 'tek', karar: k, kod, sapmaReferansi })} />
@@ -60,8 +60,8 @@ export function KararSekmesi({ emir }: { emir: EmirCevabi }) {
           </table>
         </div>
         <p className="dy-not dy-silik">
-          <b>Otomatik</b>: frozen zone dışında, fiziksel iş yok, termin kaymıyor. <b>Onaylı</b>: Planlama veya Kalite onaylar. <b>MRB</b> ve uygunsuz ürün
-          doğuran kararlar (sapma, rework, yedek, hurda): Kalite. Karar bekleyen emirler koruyucu karantinadadır.
+          <b>Otomatik</b>: donmuş plan aralığı dışında, fiziksel iş yok, termin kaymıyor. <b>Onaylı</b>: Planlama veya Kalite onaylar. <b>Uygunsuzluk kararı</b>: uygunsuz ürün
+          doğuran kararlar (sapma, yeniden işlem, yedek, hurda): Kalite. Kararı bekleyen emir atölyede başlatılamaz; çalışan adım kesilmez, durursa karar verilmeden sürmez.
         </p>
       </Kart>
       {pencere?.tur === 'tek' && <KararPenceresi emir={emir} kapat={() => pencereYaz(null)} istek={pencere} />}
@@ -91,10 +91,10 @@ function KararSecimi({ emir, karar, ac }: { emir: EmirCevabi; karar: KararSatiri
   const izinli = yetki.var(uc === 'mrb-karar' ? 'degisiklik-yonetimi.mrb-karar' : 'degisiklik-yonetimi.karar-ver');
   const ver = () => {
     if (kod === 'eskiyle_tamamla_sapma' && !sapma.trim()) { hataYaz('Sapma için onay referansını yazın.'); return; }
-    // Erteleme imza istemez (prototip): emir karantinada kalır.
+    // Erteleme imza istemez (prototip): karar verilmemiş sayılır, emir durmaya devam eder.
     if (kod === 'beklet') {
       ertele.mutate({ kararId: karar.id, kod, sapmaReferansi: null, aciklama: null, surum: emir.surum }, {
-        onSuccess: () => bildir('tamam', 'Karar ertelendi; emir karantinada kalıyor.'),
+        onSuccess: () => bildir('tamam', karar.hedef === 'emir' ? 'Karar ertelendi; emir karar verilene kadar başlatılamaz.' : 'Karar ertelendi.'),
         onError: (h) => bildir('hata', hataIletisi(h, 'Karar ertelenemedi.')),
       });
       return;
@@ -126,22 +126,21 @@ function TahminiEtki({ talepId }: { talepId: number | null }) {
       <Kart>
         <div className="tc-tablo-kap">
           <table className="tc-tablo" aria-label="Tahmini etki">
-            <thead><tr><th scope="col">Emir</th><th scope="col">Parça</th><th scope="col">Seri</th><th scope="col">Durum</th><th scope="col">Tahmini öneri</th><th scope="col">Mod</th></tr></thead>
+            <thead><tr><th scope="col">Emir</th><th scope="col">Parça</th><th scope="col">Adet</th><th scope="col">Durum</th><th scope="col">Tahmini öneri</th></tr></thead>
             <tbody>
-              {talepId === null && <tr><td colSpan={6} className="tc-tablo-yok">Kaynak talep yok; etki yayında hesaplanır.</td></tr>}
-              {talepId !== null && talep.isPending && <tr><td colSpan={6} className="tc-tablo-yok">Etki analizi okunuyor…</td></tr>}
-              {talep.isError && <tr><td colSpan={6} className="tc-tablo-yok">{hataIletisi(talep.error, 'Etki analizi okunamadı.')}</td></tr>}
-              {talep.data && talep.data.etki === null && <tr><td colSpan={6} className="tc-tablo-yok">Talepte etki analizi yapılmadı.</td></tr>}
-              {talep.data?.etki && emirler === null && <tr><td colSpan={6} className="tc-tablo-yok">Üretim emirleri bağlı değil; etkilenen emir bilinmiyor.</td></tr>}
-              {emirler?.length === 0 && <tr><td colSpan={6} className="tc-tablo-yok">Etkilenen emir yok.</td></tr>}
+              {talepId === null && <tr><td colSpan={5} className="tc-tablo-yok">Kaynak talep yok; etki yayında hesaplanır.</td></tr>}
+              {talepId !== null && talep.isPending && <tr><td colSpan={5} className="tc-tablo-yok">Etki analizi okunuyor…</td></tr>}
+              {talep.isError && <tr><td colSpan={5} className="tc-tablo-yok">{hataIletisi(talep.error, 'Etki analizi okunamadı.')}</td></tr>}
+              {talep.data && talep.data.etki === null && <tr><td colSpan={5} className="tc-tablo-yok">Talepte etki analizi yapılmadı.</td></tr>}
+              {talep.data?.etki && emirler === null && <tr><td colSpan={5} className="tc-tablo-yok">Üretim emirleri bağlı değil; etkilenen emir bilinmiyor.</td></tr>}
+              {emirler?.length === 0 && <tr><td colSpan={5} className="tc-tablo-yok">Etkilenen emir yok.</td></tr>}
               {emirler?.map((e) => (
                 <tr key={e.uretimEmriId} className={e.donmus ? 'dy-donmus' : undefined}>
                   <td className="dy-kod">{e.emirNo}</td>
                   <td><span className="dy-kod">{e.malzeme.kod ?? `Malzeme ${e.malzeme.malzemeId}`}</span>{e.revizyon && <> rev {e.revizyon}</>}</td>
-                  <td>{e.seriAraligi ?? '—'}</td>
+                  <td className="dy-kod">{e.adet}</td>
                   <td>{e.durum}</td>
-                  <td><b>{KARAR_KODU_ADLARI[e.onerilenKod]}</b><div className="dy-silik">{e.gerekce}</div></td>
-                  <td><ModRozeti mod={e.mod} /></td>
+                  <td><b>{KARAR_KODU_ADLARI[e.onerilenKod]}</b><div className="dy-silik">{e.gerekce}</div><ModRozeti mod={e.mod} /></td>
                 </tr>
               ))}
             </tbody>

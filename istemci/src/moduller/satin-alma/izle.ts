@@ -31,7 +31,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
           { metin: 'Bir güne yetişmesi gerekiyorsa tarihini buradan seçin.', hedef: { alan: 'İhtiyaç tarihi', pencere: true } },
           { metin: 'Nerede kullanacağınızı yazın: Torna için.', hedef: { alan: 'Açıklama', pencere: true }, eylem: 'yaz', deger: 'Torna için', sonuc: [acik, { alan: 'Açıklama', deger: 'Torna için' }] },
           gonder('Hepsi doğruysa Talebi gönder’e dokunun.', 'ORN kesici uç'),
-          { metin: 'Talebiniz listenin başında. Şimdi nerede olduğunu Durum yazar.', ...DURUMU },
+          { metin: 'Talebiniz listenin başında. Şimdi nerede olduğu burada yazar.', ...DURUMU },
         ],
         son: [kapali, { secici: LISTE, icerir: 'ORN kesici uç' }],
       },

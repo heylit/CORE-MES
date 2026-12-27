@@ -44,12 +44,18 @@ test('ci-plan: bölme en uzun dosyayı en hafif parçaya verir, her dosya tek pa
   assert.equal(Math.max(...p.map(toplam)), 130);
 });
 
+test('ci-plan: parça listesi ağırdan hafife yazılır; ad sırası uzun dosyayı parçanın sonuna bırakırdı (5331)', () => {
+  assert.deepEqual(bol(['a', 'b', 'c', 'z'], 1, new Map([['a', 5], ['b', 40], ['c', 40], ['z', 600]])), [['z', 'b', 'c', 'a']]);
+  // İlk parçaya baştan verilen en hafif dosya da sonda kalır.
+  assert.deepEqual(bol(['a', 'b', 'c', 'd'], 2, new Map([['a', 1], ['b', 90], ['c', 80], ['d', 30]]), 60), [['c', 'a'], ['b', 'd']]);
+});
+
 test('ci-plan: parça sayısı dosya sayısını aşmaz; süresi bilinmeyen dosya ortanca sayılır, hiç ölçü yoksa sayıyla bölünür', () => {
   assert.equal(bol(['a', 'b'], 8).length, 2);
   assert.deepEqual(bol([], 8), [[]]);
   assert.deepEqual(bol(['a', 'b', 'c', 'd'], 2).map((x) => x.length), [2, 2]);
   // Ortanca 50: bilinmeyen 'x' 50 sayılır ve 100'lük 'a''nın yanına değil hafif parçaya gider.
-  assert.deepEqual(bol(['a', 'b', 'c', 'x'], 2, new Map([['a', 100], ['b', 50], ['c', 10]])), [['a', 'c'], ['b', 'x']]);
+  assert.deepEqual(bol(['a', 'b', 'c', 'x'], 2, new Map([['a', 100], ['b', 50], ['c', 10]])), [['a', 'c'], ['x', 'b']]);
 });
 
 test('ci-plan: ekran testinin modülleri açtığı yoldan okunur; değişkenle ya da modülü olmayan yolla açan test modülsüzdür', () => {
@@ -137,11 +143,11 @@ test('ci-plan: ölçüsüz dosya klasörünün ortalaması sayılır; klasörde 
   // stok ortalaması 300, plan 10: yeni stok dosyası ağır sayılıp tek başına kalır, yeni plan dosyası öteki parçaya gider.
   const sureler = new Map([['stok/a', 500], ['stok/b', 100], ['plan/a', 10], ['plan/b', 10]]);
   assert.deepEqual(bol(['stok/a', 'stok/b', 'stok/yeni', 'plan/a', 'plan/b', 'plan/yeni'], 2, sureler),
-    [['stok/a'], ['plan/a', 'plan/b', 'plan/yeni', 'stok/b', 'stok/yeni']]);
+    [['stok/a'], ['stok/yeni', 'stok/b', 'plan/a', 'plan/b', 'plan/yeni']]);
   // Daraltılmış koşu: klasörün ölçülmüş dosyaları seçilmese de ortalamaları kullanılır.
   assert.deepEqual(bol(['stok/yeni', 'plan/yeni', 'plan/yeni2', 'plan/yeni3'], 2, sureler), [['stok/yeni'], ['plan/yeni', 'plan/yeni2', 'plan/yeni3']]);
   // Ortalama 155: ölçüsüz klasörün dosyası 100'lükten önce, 500'lükten sonra yerleşir.
-  assert.deepEqual(bol(['stok/a', 'stok/b', 'plan/a', 'plan/b', 'baska/yeni'], 3, sureler), [['stok/a'], ['baska/yeni'], ['plan/a', 'plan/b', 'stok/b']]);
+  assert.deepEqual(bol(['stok/a', 'stok/b', 'plan/a', 'plan/b', 'baska/yeni'], 3, sureler), [['stok/a'], ['baska/yeni'], ['stok/b', 'plan/a', 'plan/b']]);
 });
 
 test('ci-plan: ilk parçanın ek işi yükünden düşülür; az dosyada da hiçbir parça boş kalmaz (5308)', () => {
@@ -231,13 +237,13 @@ test('ci-plan: koşu kesilirse biten dosyanın süresi yazılı kalır, süren d
 });
 
 test('ci-plan: Windows planı ilk parçanın ek işini hesaba katar, öteki işler katmaz (5308)', () => {
-  const dosyalar = Array.from({ length: 45 }, (_, i) => `sunucu/moduller/stok/d${String(i).padStart(2, '0')}.test.ts`);
+  // Ek iş üç dosyalık süredir: ek işle birlikte her parçaya dört dosyalık iş düşer.
+  const dosyalar = Array.from({ length: 4 * PARCA.windows - 3 }, (_, i) => `sunucu/moduller/stok/d${String(i).padStart(2, '0')}.test.ts`);
   const olcu = Object.fromEntries(dosyalar.map((d) => [d, 212_000]));
   const plan = planKur({ sunucu: dosyalar, istemci: [], ekran: [], windows: dosyalar },
     { sunucu: true, istemci: false, ekran: false, windows: true }, { sunucu: olcu, windows: olcu });
   const adet = (is: string): number[] => plan.find((p) => p.is === is)!.parcalar.map((p) => p.length);
-  // Ek iş üç dosyalık süredir: 45 dosya ve üç dosyalık iş on iki parçaya dörder düşer.
-  assert.deepEqual(adet('windows'), [1, ...Array.from({ length: 11 }, () => 4)]);
+  assert.deepEqual(adet('windows'), [1, ...Array.from({ length: PARCA.windows - 1 }, () => 4)]);
   const sunucu = adet('sunucu');
   assert.ok(Math.max(...sunucu) - Math.min(...sunucu) <= 1, JSON.stringify(sunucu));
 });

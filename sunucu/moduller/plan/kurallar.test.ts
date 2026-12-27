@@ -72,6 +72,31 @@ describe('plan kuralları', () => {
     assert.deepEqual(takvimliBosluk([{ baslangic: 480, bitis: 940 }], VARDIYA, 0, 60), { baslangic: 940, bitis: 1960 });
   });
 
+  // Dakikalar şimdiye göre kesirlidir (saniye ve milisaniye). Toplamı vardiyayı tam dolduran işin sonu vardiya sonudur; kayan nokta farkı onu
+  // ertesi vardiyanın başına atmaz, ardındaki iş de kapanış anında değil ertesi açılışta başlar.
+  test('5319: vardiyayı tam dolduran parçalar vardiya sonunda biter, sonraki parça ertesi açılışta başlar; şimdinin milisaniyesi sonucu değiştirmez', () => {
+    const acilis = Date.parse('2026-12-28T05:00:00Z');
+    for (let ms = 0; ms < 2000; ms += 1) {
+      const simdi = Date.parse('2026-12-27T06:00:00Z') + ms;
+      const dk = (gun: number, saat: number) => (acilis + (gun * 24 + saat) * 3_600_000 - simdi) / 60_000;
+      const takvim = [0, 1].map((g) => ({ baslangic: dk(g, 0), bitis: dk(g, 12) }));
+      const ayni = (bulunan: number, beklenen: number, ne: string) => { assert.ok(Math.abs(bulunan - beklenen) < 1e-3, `şimdi +${String(ms)} ms, ${ne}: ${String(bulunan - beklenen)} dk fark`); };
+      const [, iki, uc] = arkaArkaya([360, 360, 60], dk(0, 0), takvim)!;
+      ayni(iki!.bitis, dk(0, 12), 'ikinci parçanın bitişi');
+      ayni(uc!.baslangic, dk(1, 0), 'üçüncü parçanın başı');
+      ayni(uc!.bitis, dk(1, 1), 'üçüncü parçanın bitişi');
+      const dolu = [{ baslangic: dk(0, 0), bitis: iki!.bitis }];
+      ayni(takvimliBosluk(dolu, takvim, dk(0, 0), 60)!.baslangic, dk(1, 0), 'dolu vardiyadan sonraki boşluk');
+    }
+  });
+
+  test('5319: pay yalnız kayan nokta içindir: vardiyaya bir saniye sığmayan iş ertesi vardiyada biter', () => {
+    const takvim = [{ baslangic: 480, bitis: 960 }, { baslangic: 1920, bitis: 2400 }], saniye = 1 / 60;
+    const [is] = arkaArkaya([480 + saniye], 480, takvim)!;
+    assert.ok(Math.abs(is!.bitis - 1920 - saniye) < 1e-9, String(is!.bitis));
+    assert.equal(arkaArkaya([60], 960 - saniye, takvim)![0]!.baslangic, 960 - saniye);
+  });
+
   test('Z4: elle sıralama ve taşıma takvimle dizer; vardiya dışındaki başlangıç ilk çalışma anına kayar, ufka sığmayan null', () => {
     assert.deepEqual(arkaArkaya([120, 60], 900, VARDIYA), [{ baslangic: 900, bitis: 1980 }, { baslangic: 1980, bitis: 2040 }]);
     assert.deepEqual(arkaArkaya([30], 1000, VARDIYA), [{ baslangic: 1920, bitis: 1950 }]);

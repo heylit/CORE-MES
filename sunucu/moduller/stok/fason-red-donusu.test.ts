@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { onayKarari } from '../../test-ortak.ts';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { sartliFasonOrtami, type Cevap, type Emir, type EmirGirdisi } from './sartli-fason-ortak.test.ts';
 
 // 4825: firmadaki parça kalitesine bakılmadan sayılır; red parça karantinaya red döner, yeni karar beklemez. GKK'lı fasonun iki düzeni:
 // 'karantina' (karar fason adımının kendisinde) ve 'eski' (arkasında ayrı GKK adımı).
 // Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
-for (const paket of ['donus', 'ortak'] as const) describe(`stok: firmada red olan parçanın dönüşü, ${paket} (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
-  const { d, o, ekle, istek, kart, uretilen, cevir, firma, firmaKonumu, gonder, duzelt, olur, hizmetSiparisi, donus, muayene, yerde, istasyonda, denge, gorevMetni, oda, statu } = sartliFasonOrtami(`stok_fason_red_${paket}`);
+for (const paket of ['donus', 'ortak'] as const) for (const bolum of [0, 1]) describe(`stok: firmada red olan parçanın dönüşü, ${paket} (gerçek PostgreSQL), ${bolum + 1}. bölüm`, { timeout: 240_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { d, o, ekle, istek, kart, uretilen, cevir, firma, firmaKonumu, gonder, duzelt, olur, hizmetSiparisi, donus, muayene, yerde, istasyonda, denge, gorevMetni, oda, statu } = sartliFasonOrtami(`stok_fason_red_${paket}_${bolum}`);
 
   let sira = 0;
   type Adim = { durum: string; saglam: number | null; kabul: number | null };

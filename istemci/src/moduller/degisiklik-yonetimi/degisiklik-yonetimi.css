@@ -8,6 +8,8 @@
 .tc-dy-iz a { color: inherit; }
 
 .tc-dy-sayilar { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--b-3); }
+@media (min-width: 768px) { .tc-dy-etki-sayilar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tc-dy-dl.tc-dy-etki-dl { margin-block: var(--b-3); }
 
 /* Prototipteki iki-bir sütun; dar ekranda alt alta. */
 .tc-dy-iki-bir { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--b-4); align-items: start; }
@@ -44,6 +46,8 @@
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2) var(--b-4);
   padding: var(--b-3) 0; border-bottom: var(--cizgi-ince) solid var(--edge);
 }
+/* Metin kendi satırında kalır; sığmazsa düğmeler altına iner. */
+.tc-dy-kurul-birim { display: flex; flex-direction: column; gap: var(--b-1); flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
 .tc-dy-evet-hayir { display: inline-flex; gap: var(--b-4); }
 .tc-dy-evet-hayir label { display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma-ana); }
 

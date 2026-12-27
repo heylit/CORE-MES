@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { hurdaSayimiYansitUyarili } from './disari.ts';
 import { donenParcaOrtami } from './donen-parca-ortak.test.ts';
 import type { Yer } from './sartli-fason-ortak.test.ts';
 
 const HER_YER = {} as Yer;
 // 5235: girdisiz rotada fasondan dönen parça hurda sayılınca stoktan düşer. Veriler uydurmadır (ORN-).
-describe('stok: hurda sayılan dönen parça, aynı anda ve karışık sırada (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { surum, gonder, kabul, tekFason, parti, bolunmus, donmus, sonIstasyon, istasyona, ayriTezgah, baslat, say, kapat, sayKapat, stokta, toplam, kabulKonumu, yolla, hurda, fire, eskiHurda, hazir, o, ekle, istek, kisi, olur, yerde, denge } = donenParcaOrtami('stok_donen_hurda_sira');
+for (const bolum of [0, 1]) describe(`stok: hurda sayılan dönen parça, aynı anda ve karışık sırada, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { surum, gonder, kabul, tekFason, parti, bolunmus, donmus, sonIstasyon, istasyona, ayriTezgah, baslat, say, kapat, sayKapat, stokta, toplam, kabulKonumu, yolla, hurda, fire, eskiHurda, hazir, o, ekle, istek, kisi, olur, yerde, denge } = donenParcaOrtami(`stok_donen_hurda_sira_${bolum}`);
 
   for (let tur = 1; tur <= 5; tur += 1) {
     test(`9: iki kol aynı anda, biri sağlam biri hurda (${String(tur)})`, async () => {

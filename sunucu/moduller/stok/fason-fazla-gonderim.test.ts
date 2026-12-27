@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { describe, test } from 'node:test';
+import { describe } from 'node:test';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import { statuTasi } from './servis/uretim.ts';
@@ -8,8 +9,9 @@ import { hareketYaz, onayliFazlaGiden } from './sorgular.ts';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 
 // 5051 D1: onaylı fazla fason gönderimi. 9 adetlik iş, parça başına 5 kg; OP 10 sayılmış, OP 20 fasonda. İş 5 + 4 bölünür. Veriler uydurmadır.
-describe('stok: onayla fazla gönderilen parça başka işin payından alınmaz (gerçek PostgreSQL)', { timeout: 300_000 }, () => {
-  const t = fasonOrtami('stok_fason_fazla');
+for (const bolum of [0, 1]) describe(`stok: onayla fazla gönderilen parça başka işin payından alınmaz, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 300_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const t = fasonOrtami(`stok_fason_fazla_${bolum}`);
   const { o, adimi, dagit, donus, gidis, gidisDuzelt, gidisYaz, isKur, kolAyir, say, sayimYaz } = t;
   const ONAY = { engelOnayi: true };
   const op20 = async (x: FasonIsi, emir: number): Promise<FasonIsi> => ({ ...x, isEmriId: await adimi(emir, 20) });

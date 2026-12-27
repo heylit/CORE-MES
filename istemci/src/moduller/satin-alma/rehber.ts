@@ -8,6 +8,7 @@ export const rehber: readonly SayfaRehberi[] = [
       '"Yeni talep"e basın; açılan formda türü seçin: "Malzeme" ya da "Hizmet".',
       'Kartı arayıp seçin; listede yoksa "Adıyla yazın" ile kalem adı ve birim girin.',
       'Miktarı girin, gerekirse "Kalem ekle"; ihtiyaç tarihini yazıp "Talebi gönder"e basın.',
+      'Onay bekleyen talebi "Talep onayında" süzgecinde bulun; onaylanınca "Satın almada"ya geçer. Reddedilirse talebin sayfasında ret notunu okuyun, düzenleyip yeniden gönderin.',
       'Ön talep satırında "Talebe çevir" formu doldurur; talebe basınca kalemler, teklifler, siparişler ve geçmiş açılır.',
     ],
     sinirlar: [
@@ -23,11 +24,13 @@ export const rehber: readonly SayfaRehberi[] = [
       'Talepleri "Talepler"de görün; her talebin yanında o adımın tuşu durur ("Teklif al", "Teklifi onayla", "Siparişe çevir").',
       '"Teklif iste", sonra "Teklifleri gir" (ya da "Excel\'den yapıştır").',
       '"Karşılaştır ve karar ver" ile teklifi seçin; onaylayan "Onaylar"da "Onayla" ya da "Reddet".',
+      'Onaylanmış talepte yanlış varsa talebin üç nokta menüsünden "Onayı kaldır"a basıp gerekçe yazın. Sonra "Düzenle" ile düzeltip "Kaydet ve yeniden onaya gönder"e basın.',
       'Fason işleri "Dış operasyonlar"da izleyin.',
     ],
     sinirlar: [
       'Teklif ve sipariş işlemleri ile onay ayrı yetkilerdir; ayar açıksa kararı veren onaylayamaz.',
       'Siparişe geçmek için onaylı karar gerekir.',
+      'Onayı kaldırılan talep yeniden onaylanana kadar teklif ve sipariş adımları durur; teklifler silinmez. Sipariş verilmişse önce talebin teklif sayfasında "Düzenlemeye aç" ile onu kaldırın.',
       '"Teslim alındı" elle yazılmaz; stoktaki mal kabulden gelir.',
     ],
     sozcukler: ['teklif', 'sipariş', 'tedarikçi', 'onay', 'fason', 'alım'],

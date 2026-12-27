@@ -2,8 +2,8 @@ import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
   bagGovdesi, belgeAyrintisi, belgeGuncelleGovdesi, belgeSilmeCevabi, belgeListesiCevabi, belgeListesiSorgusu, belgeOlusturGovdesi, idParametresi, kucukResimKareParametresi,
-  kucukResimlerCevabi, kucukResimSorgusu, malzemeBelgeEkleGovdesi, malzemeBelgeleriCevabi, malzemeBelgeParametresi, malzemeBelgeSurumGovdesi,
-  malzemeParametresi, malzemeRevizyonEkleGovdesi, malzemeRevizyonParametresi, malzemeSecimiCevabi, malzemeSecimiSorgusu, onizlemeGovdesi,
+  kucukResimlerCevabi, kucukResimSorgusu, bagEkleGovdesi, malzemeBelgeEkleGovdesi, malzemeBelgeleriCevabi, malzemeBelgeParametresi, malzemeBelgeSurumGovdesi,
+  malzemeParametresi, malzemeRevizyonEkleGovdesi, malzemeRevizyonParametresi, oneriBaglaGovdesi, yayinlaGovdesi, malzemeSecimiCevabi, malzemeSecimiSorgusu, onizlemeGovdesi,
   onizlemeKareParametresi, revizyonEkleGovdesi, revizyonParametresi, surumGovdesi, turevBagGovdesi, yayinEtkisiCevabi,
 } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { ayniDosyaCevabi, ayniDosyaSorgusu } from '#paylasilan/sozlesme/dosya.ts';
@@ -158,9 +158,9 @@ export const uclar = [
     yol: '/cizimler/:id/revizyonlar/:revizyonId/yayinla',
     yetki: 'belge-merkezi.yayinla',
     parametre: revizyonParametresi,
-    govde: surumGovdesi,
+    govde: yayinlaGovdesi,
     cevap: belgeAyrintisi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.revizyonYayinla(db, kullanici, parametre.id, parametre.revizyonId, govde.surum),
+    isle: ({ db, kullanici, parametre, govde }) => servis.revizyonYayinla(db, kullanici, parametre.id, parametre.revizyonId, govde.surum, govde.emirsizOnay),
   }),
   // 4951: yayın penceresinin okuması; yalnız yayınlayabilen görür, emir numarası ve revizyonundan fazlasını taşımaz.
   uc({
@@ -194,7 +194,7 @@ export const uclar = [
     yol: '/cizimler/:id/bag-ekle',
     yetki: 'belge-merkezi.yaz',
     parametre: idParametresi,
-    govde: bagGovdesi,
+    govde: bagEkleGovdesi,
     cevap: belgeAyrintisi,
     isle: ({ db, kullanici, parametre, govde }) => servis.bagEkle(db, kullanici, parametre.id, govde),
   }),
@@ -266,9 +266,9 @@ export const uclar = [
     yol: '/cizimler/malzemeler/:no/belgeler/:id/bagla',
     yetki: MALZEME_YAZMA,
     parametre: malzemeBelgeParametresi,
-    govde: malzemeBelgeSurumGovdesi,
+    govde: oneriBaglaGovdesi,
     cevap: malzemeBelgeleriCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.malzemeyeOneriBagla(db, kullanici, parametre.no, parametre.id, govde.surum),
+    isle: ({ db, kullanici, parametre, govde }) => servis.malzemeyeOneriBagla(db, kullanici, parametre.no, parametre.id, govde.surum, govde.emirsizOnay),
   }),
   uc({
     yontem: 'POST',
