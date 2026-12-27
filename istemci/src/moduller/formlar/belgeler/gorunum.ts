@@ -8,7 +8,7 @@ export const SURUM_DURUMU: Record<YonetimSurumu['durum'], Gorunum> = {
 };
 
 export function belgeDurumu(b: YonetimBelgesiSatiri): Gorunum {
-  if (b.durum === 'kaldirildi') return { ad: 'Yürürlükten kaldırıldı', ton: 'pasif' };
+  if (b.durum === 'kaldirildi') return { ad: 'Kaldırıldı', ton: 'pasif' };
   if (b.durum === 'yayinda') return { ad: 'Yayında', ton: 'tamam' };
   return b.acik?.durum === 'onay-bekliyor' ? SURUM_DURUMU['onay-bekliyor'] : SURUM_DURUMU.taslak;
 }

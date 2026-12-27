@@ -10,6 +10,7 @@ import type { YonetimBelgeleriCevabi, YonetimBelgesiAyrintisi, YonetimBelgesiSat
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { BelgeSayfasi } from './belgeler/BelgeSayfasi.tsx';
 import { topluEngeli } from './belgeler/BelgeTopluIs.tsx';
+import { kitleMetni } from './belgeler/KimGorur.tsx';
 import { belgeKlasoruOku, dosyaGunu } from './belgeler/belge-klasoru.ts';
 import { FormListesi } from './Kutuphane.tsx';
 
@@ -101,6 +102,12 @@ describe('kütüphanede belgeler', () => {
     await waitFor(() => expect(within(t).queryByText('ORN-Prosedür 1')).toBeNull());
     fireEvent.click(within(t).getByText('ORN-Tezgâh bakımı'));
     await waitFor(() => expect(screen.getByTestId('yer').textContent).toBe('/formlar/belge/2'));
+  });
+
+  it('hazırlayan kaldırılmış belgenin durumunu kısa rozetle görür', async () => {
+    yetki.liste = HAZIRLAR;
+    kur('/formlar', [belge(1, { durum: 'kaldirildi' })]);
+    expect(within(await tablo()).getByText('Kaldırıldı')).toBeTruthy();
   });
 
   it('okuyan hazırlama düğmesi ve seçim görmez; kaldırılmış belgeyi adının altında okur', async () => {
@@ -276,6 +283,12 @@ describe('klasörden alma', () => {
     const [x, y] = istekler.filter((i) => i.adres === '/yonetim-belgeleri/al');
     expect(y).toEqual(x);
   });
+});
+
+it('kitle yazısı: rol seçilmemiş kısıtlı belgede kimin gördüğü yazar', () => {
+  expect(kitleMetni({ kisitli: true, gorenRoller: [] })).toBe('Yalnız belge hazırlayan ve yayımlayan roller');
+  expect(kitleMetni({ kisitli: true, gorenRoller: [6, 7] })).toBe('Yalnız seçilen roller (2 rol)');
+  expect(kitleMetni({ kisitli: false, gorenRoller: [] })).toBe('Bütün roller');
 });
 
 describe('topluca yayımlama', () => {

@@ -150,7 +150,7 @@
 .tc-frm-kutuphane > * { min-inline-size: 0; }
 .tc-frm-fihrist { display: none; }
 @media (min-width: 1100px) {
-  .tc-frm-kutuphane .tc-frm-suzgec { grid-template-columns: minmax(0, 14rem); }
+  .tc-frm-kutuphane .tc-frm-suzgec { grid-template-columns: repeat(2, minmax(0, 14rem)); }
   .tc-frm-kutuphane { grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); }
   .tc-frm-fihrist { display: grid; gap: var(--pay-ince); }
   .tc-frm-fihrist-dar { display: none; }

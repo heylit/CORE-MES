@@ -169,6 +169,22 @@ test('prosedür ve talimatlar formlarla aynı kütüphanede: tür süzgeci ayır
   await tasmaYok(page);
 });
 
+test('kaldırılmış belge listedeyken durum yana kaydırmadan görünür; geniş ekranda süzgeçler yan yanadır', async ({ page, ac }) => {
+  await sahteBelgeler(page);
+  await page.route('**/api/yonetim-belgeleri', (r) => r.fulfill({ json: { belgeler: [...BELGELER, { ...BELGE_ORTAK, id: 64, numara: 'ORN.KAL.PR.004', ad: 'ORN-Kaldırılan prosedür', tur: 'prosedur', durum: 'kaldirildi' }], yetki: { hazirlar: true, yayimlar: true }, yayimlayanVar: true } }));
+  await ac('/formlar');
+  const genislik = page.viewportSize()?.width ?? 0;
+  const rozet = page.getByRole('table', { name: 'Formlar' }).getByText('Kaldırıldı', { exact: true });
+  await expect(rozet).toBeVisible();
+  const kutu = await rozet.boundingBox();
+  expect((kutu?.x ?? Infinity) + (kutu?.width ?? 0), 'durum görünür alanda').toBeLessThanOrEqual(genislik);
+  if (genislik >= 1100) {
+    const [tur, gorur] = [await page.getByRole('combobox', { name: 'Tür' }).boundingBox(), await page.getByRole('combobox', { name: 'Belgeyi kim görür' }).boundingBox()];
+    expect(gorur?.y, 'süzgeçler aynı satırda').toBe(tur?.y);
+  }
+  await tasmaYok(page);
+});
+
 test('belge sayfası: onay bekleyen sürüm, eski sürümde GEÇERSİZ, yayımlama penceresi; sayfa taşmaz', async ({ page, ac }) => {
   await sahteBelgeler(page);
   await ac('/formlar/belge/61');

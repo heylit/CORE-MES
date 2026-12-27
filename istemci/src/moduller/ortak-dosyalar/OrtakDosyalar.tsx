@@ -785,7 +785,7 @@ function SonEklenenler({ ara, klasorler }: { ara: string; klasorler: readonly Kl
   const duzey = (id: number): KlasorDuzeyi => klasorler.find((k) => k.id === id)?.duzey ?? 'gorur';
   const yukleme = useYukleme();
   return (
-    <div>
+    <div className={musteriSecer ? undefined : 'tc-od-suzgecsiz'}>
       {musteriSecer && (
         <div className="tc-od-arac tc-od-suzgecler">
           <MusteriProjeSecimi musteri={musteri} proje={proje} bosEtiket degistir={(m, p) => { musteriYaz(m); projeYaz(p); }} />
