@@ -129,6 +129,9 @@ export interface KararBorcu { sayim: HurdaYansimasi; saglam: bigint; hurda: bigi
 // bekleyen: kararı verilmemiş, sayımı yansımamış adet.
 export interface KararBorclari { adet: bigint; bekleyen: bigint; borclar: KararBorcu[] }
 // kalite: sayımın kalite durumu; ürün bununla tüketilen girdinin en kötüsünü alır (138 a).
+// adet: azaltılan, kalan: azaltmadan sonra adımda kalan sayı (binde); istenen: azaltılanın malzeme karşılığı.
+export interface Azalis { adet: bigint; kalan: bigint; durdurmaz: boolean }
+export type AzalisIstegi = Azalis & { istenen: bigint };
 export interface UretimYazimi {
   uretimEmriId: number; kisiId: number; konumId: number; malzemeId: number; aciklama: string; kalite?: KaliteDurumu; isEmriId?: number | null; kart?: SayimKarti;
   // Kalite kararında hurdanın parçasını işleyen adım (4694): kolda parçayı üst emir bırakmıştır, yeri ve partisi oradan aranır.
@@ -137,6 +140,8 @@ export interface UretimYazimi {
   uyarilar?: Set<string>;
   // Adımın düştüğü lotsuz ara parçaların kartları (4748): emrin açık eksisi bunlarla kapanabilir.
   lotsuzDusen?: Set<number>;
+  // 5345: azaltmanın adım hâlindeki parçadan kalite başına alabileceği. İlk geri çevirmede okunur; aynı azaltmanın sonraki geri çevirmeleri kalanını kullanır.
+  azalma?: { azalis: AzalisIstegi; tavan?: (kalite: KaliteDurumu, istenen: bigint) => bigint };
   // Fason dönüşü: dönen parça firmada gerçek stoktur (5020), elle verilenden mahsup edilmez.
   tasinanStokta?: true;
 }

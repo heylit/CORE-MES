@@ -11,6 +11,7 @@ import {
 } from '../../uretim-emirleri/disari.ts';
 import {
   LOT_PARCASI_YERINDE_DEGIL,
+  ayrilanEngeli,
   binde,
   bindenMetin,
   gkkBekleyenDonusEngeli,
@@ -40,6 +41,7 @@ import {
   emrindekiKarsiligi,
   oncekiSayilan,
 } from './adim-plani.ts';
+import { azalanGirisSatirlari } from './azalis-kalitesi.ts';
 import { kararKabulleri, uretimAdiminiGeriAl, uretimAdiminiYaz } from './adim-yazimi.ts';
 import { artanPayiGecir } from './emir-kapanisi.ts';
 import {
@@ -225,14 +227,17 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     // 3888 a: son adımın geri alınan sayımı önce kabulden aldığı fason dönüşünü kabule geri taşır; kalanı eski yoldan düşer.
     const { geri, havuzda } = bilgi?.sonAdim === true ? await donenParcayiGeriTasi(db, g.kisiId, donen, -fark) : { geri: 0n, havuzda: false };
     if (geri === -fark) return;
-    const kalanBakiyeler = geriAlmaAdaylari(geri === 0n ? bakiyeler : await sorgular.istasyondakiEmirBakiyeleri(db, konumId, malzemeId, emirler), kart);
+    const duranlar = await azalanGirisSatirlari(db, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, konumId, kalite, ...(parca === undefined ? {} : { parcaninAdimi: parca }) }, { malzemeId, statuId }, emirler,
+      { adet: -fark - geri, kalan: onceki, durdurmaz: false, istenen: -fark - geri });
+    const kalanBakiyeler = geriAlmaAdaylari(duranlar.satirlar, kart);
     // 5231: dönen parça üst işin ya da işin kartsız lotundadır; yeni giriş sayımın lotundan düşer.
     if (havuzda) {
       const girisliler = await sorgular.sayimGirisliPartiler(db, malzemeId, emirler);
       kalanBakiyeler.sort((a, b) => Number(girisliler.includes(b.partiId)) - Number(girisliler.includes(a.partiId)));
     }
-    const plan = sayimAzalisPlani(-fark - geri, statuId, kalanBakiyeler, await sorgular.netStatuDonusumleri(db, konumId, malzemeId, emirler, statuId), kalite);
+    const plan = sayimAzalisPlani(-fark - geri, statuId, kalanBakiyeler, await sorgular.netStatuDonusumleri(db, konumId, malzemeId, emirler, statuId), kalite, duranlar.kalite?.tavanlar);
     if (plan === null) {
+      if (duranlar.kalite?.engel != null) throw dogrulama(ayrilanEngeli(bilgi?.opNo ?? null, duranlar.kalite.engel), 'saglamAdet');
       if (kart.yalniz === true) throw cakisma(LOT_PARCASI_YERINDE_DEGIL);
       const edilen = await sorgular.konumdanTeslimEdilen(db, konumId, g.uretimEmriId);
       throw dogrulama(`${bindenMetin(binde(edilen))} adet teslim edildi; sayı bunun altına düşürülemez.`, 'saglamAdet');
