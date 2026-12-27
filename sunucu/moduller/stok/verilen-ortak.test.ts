@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import type { MalzemeIhtiyaciCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
+import type { GidecekCevabi } from '#paylasilan/sozlesme/malzeme-izi.ts';
 import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { MalzemeKalaniCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { ellePayiOrtami, Dizi } from './elle-payi-ortak.test.ts';
@@ -12,8 +13,8 @@ export function verilenOrtami<T extends Pick<ReturnType<typeof ellePayiOrtami>, 
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return c.govde;
   };
-  // Reçete ve Rota'nın o malzemedeki satırları, emir başına. Tek emir ile toplu okuma, MRP'nin neti ve Planlama ekranının
-  // kalanı (5195) aynı sayıyı verir.
+  // Reçete ve Rota'nın o malzemedeki satırları, emir başına. Tek emir ile toplu okuma, MRP'nin neti, Malzeme 360'ın eksiği
+  // (5314) ve Planlama ekranının kalanı (5195) aynı sayıyı verir.
   const satirlar = async (malzemeId: number, emirler: readonly number[]): Promise<Record<number, Satir>> => {
     const sayilar = (c: MalzemeIhtiyaciCevabi): Record<number, Satir> => Object.fromEntries(c.emirler.filter((e) => emirler.includes(e.emirId)).flatMap((e) =>
       e.hammadde.filter((h) => h.malzemeNo === malzemeId).map((h) => [e.emirId, [Number(h.brut), Number(h.verilen), Number(h.stoktan), Number(h.alinacak)] satisfies Satir])));
@@ -22,6 +23,9 @@ export function verilenOrtami<T extends Pick<ReturnType<typeof ellePayiOrtami>, 
     const mrp = (await oku<MrpIhtiyaciCevabi>('/plan/mrp-ihtiyaci')).satirlar.find((x) => x.malzeme.id === malzemeId);
     const alinacak = Object.values(hepsi).reduce((n, s) => n + s[3], 0);
     assert.ok(Math.abs((mrp?.net ?? 0) - alinacak) < 1e-6, `MRP neti ${String(mrp?.net ?? 0)}, Reçete ve Rota ${String(alinacak)}`);
+    const g = await oku<GidecekCevabi>(`/malzeme-izi/malzemeler/${String(malzemeId)}/gidecek`);
+    assert.deepEqual([Number(g.ihtiyac?.eksik ?? 0), Number(g.ihtiyac?.verilecek ?? 0)], [mrp?.net ?? 0, mrp?.brut ?? 0], 'Malzeme 360, MRP satırı');
+    assert.ok(Math.abs(g.satirlar.reduce((n, s) => n + Number(s.verilecek ?? 0), 0) - (mrp?.brut ?? 0)) < 1e-3, 'Malzeme 360: işlerin toplamı');
     const kalan = (await oku<MalzemeKalaniCevabi>('/plan/malzeme-kalani')).emirler!;
     for (const [id, [, , stoktan, alinacakKg]] of Object.entries(hepsi)) {
       if (kalan[id] === undefined) continue;

@@ -155,6 +155,10 @@ export const emirSarfSonAlisTutarlari = (db: Db, emirIdler: readonly number[]): 
 export async function emrinRezerveleri(db: Db, emirId: number): Promise<Map<number, string>> {
   return new Map((await sorgular.emrinRezerveToplamlari(db, emirId)).map((r) => [r.malzemeId, r.miktar]));
 }
+// Malzemenin açık işlere ayrılmış, henüz işlenmemiş (statüsüz) miktarı, iş iş. Statülü ayırma verilmiş sayılır (ihtiyacaVerilen).
+// Okuma yetkisini çağıran korur.
+export const malzemeninAyrilanlari = async (db: Db, malzemeId: number): Promise<{ emirId: number; emirNo: string | null; miktar: string }[]> =>
+  (await servis.rezerveListesi(db, malzemeId)).rezerveler.flatMap((r) => (r.statuId === null ? [{ emirId: r.uretimEmriId, emirNo: r.emirNo, miktar: r.miktar }] : []));
 // B-2482-8: emrin statü zincirinde duran hammaddesi (ilk adımın çevirmesi, statüden sarf düşülmüş). İhtiyaçtan düşülen
 // verilen `ihtiyacaVerilen`dir. Okuma yetkisini çağıran korur.
 export const emirlerinZincirdekiMiktari = (db: Db, emirIdler: readonly number[]) => sorgular.emirlerinZincirdekiMiktari(db, emirIdler);
