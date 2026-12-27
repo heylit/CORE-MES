@@ -447,6 +447,11 @@ export async function yolaCikisYaz(db: Db, planId: number, aracId: number, kisiI
   await db.sorgu(
     `UPDATE sevkiyat_plan_araci SET yola_cikis = CASE WHEN $3::int IS NULL THEN NULL ELSE now() END, yola_cikaran_kisi_id = $3 WHERE plan_id = $1 AND arac_id = $2 AND ${SON_SEFER('sevkiyat_plan_araci')}`, [planId, aracId, kisiId]);
 }
+// Aracı en son yola çıkaran şoför. Çıkış geç yazılabildiğinden sıra planın günü ya da sefer no değil, çıkışın yazıldığı andır.
+export function sonSoforler(db: Db): Promise<{ aracId: number; kisiId: number }[]> {
+  return db.sorgu(`SELECT DISTINCT ON (arac_id) arac_id AS "aracId", sofor_kisi_id AS "kisiId" FROM sevkiyat_plan_araci
+     WHERE yola_cikis IS NOT NULL ORDER BY arac_id, yola_cikis DESC`);
+}
 // Evrak ve araç işi depodan çıkmaz (kurallar.deposuzMu); aracın yola çıkması onu beklemez.
 const DEPOLU = `(b.elle_turu = ANY('{${DEPOSUZ_ELLE_TURLERI.join(',')}}')) IS NOT TRUE`;
 // Araçtaki gidiş kalemlerinden depo çıkışı bekleyenler; götürülemeyen iş havuza döndüğünden bu aracın yükü değildir. Kalemler kilitlenir: aynı anda geri alınan depo çıkışı araç yola çıktıktan sonra yazılamaz.

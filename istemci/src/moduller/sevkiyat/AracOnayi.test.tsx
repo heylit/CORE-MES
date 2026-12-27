@@ -30,7 +30,7 @@ function ac(plan: GunPlaniCevabi, ekran: React.ReactNode, adres = '/'): Istek[] 
     if (ayar?.method === 'POST') { yazilan.push({ yol, govde: JSON.parse(String(ayar.body)) }); return json({ ...plan, yerlesemeyen: [] }); }
     if (yol === '/oturum') return json({ kullanici: { id: 3, ad: 'ORN Kişi', islemler: ['sayfa.sevkiyat', 'sevkiyat.oku', 'sevkiyat.plan-yaz', 'sevkiyat.is-yaz', 'sevkiyat.onayla'] } });
     if (yol === '/sevkiyat/harita') return json({ harita: null });
-    if (yol.startsWith('/sevkiyat/soforler?')) return json({ soforler: [] });
+    if (yol.startsWith('/sevkiyat/soforler?')) return json({ soforler: [], sonSoforler: [] });
     if (yol.startsWith('/sevkiyat/planlar/')) return json(plan);
     if (yol.startsWith('/sevkiyat/tum-isler')) return json({ satirlar: [] });
     if (yol.startsWith('/sevkiyat/bekleyenler')) return json({ bekleyenler: [] });
@@ -66,7 +66,7 @@ describe('Araç başına onay: sevkiyat işlerinin araçları', () => {
     const yazilan = ac(yarim(), ust(2));
     expect((await dugme(/Kamyonet 1.*Onaylı/)).title).toBe('00 ORN 01');
     const kamyon = screen.getByRole('region', { name: 'Kamyon 1' });
-    await waitFor(() => { expect(within(kamyon).getAllByRole('combobox').length).toBeGreaterThan(1); });
+    await waitFor(() => { expect(within(kamyon).getAllByRole('combobox').length).toBeGreaterThan(0); });
     fireEvent.click(within(kamyon).getByRole('button', { name: 'Kamyon 1 aracını onayla' }));
     await waitFor(() => { expect(yazilan).toEqual([{ yol: yol(2, 'onayla'), govde: { surum: 2 } }]); });
     expect(await screen.findByText('Kamyon 1 onaylandı; gidecekler depo işlerine düştü.')).toBeTruthy();
@@ -74,7 +74,8 @@ describe('Araç başına onay: sevkiyat işlerinin araçları', () => {
   it('onaylı aracın durakları değişmez; onayı yalnız o araç için kalkar', async () => {
     const yazilan = ac(yarim(), ust(1));
     const kaldir = await dugme('Kamyonet 1 onayını kaldır'), kamyonet = screen.getByRole('region', { name: 'Kamyonet 1' });
-    expect(within(kamyonet).getAllByRole('combobox').map((x) => x.getAttribute('aria-label'))).toEqual(['Kamyonet 1 şoförü']);
+    expect(within(kamyonet).queryAllByRole('combobox')).toEqual([]);
+    expect(within(kamyonet).getByRole('button', { name: 'Kamyonet 1 şoförü' })).toBeTruthy();
     fireEvent.click(kaldir);
     await waitFor(() => { expect(yazilan).toEqual([{ yol: yol(1, 'onayi-kaldir'), govde: { surum: 2 } }]); });
   });

@@ -350,7 +350,11 @@ export const onayGovdesi = z.object({ surum: z.number().int().positive() });
 export const aracParametresi = z.object({ tarih, aracId: kimlik });
 export const seferGovdesi = z.object({ surum: z.number().int().positive().nullable(), soforKisiId: kimlik.nullable(), cikisSaati: saat.nullable() });
 export const soforlerSorgusu = z.object({ tarih });
-export const soforlerCevabi = z.object({ soforler: z.array(z.object({ id: z.number().int(), ad: z.string(), yok: z.boolean() })) });
+// sonSoforler: aracın son yola çıkan seferinin şoförü, o gün çalışıyorsa; seçicide öne alınır, kendiliğinden yazılmaz (5276).
+export const soforlerCevabi = z.object({
+  soforler: z.array(z.object({ id: z.number().int(), ad: z.string(), yok: z.boolean() })),
+  sonSoforler: z.array(z.object({ aracId: z.number().int(), kisiId: z.number().int() })),
+});
 
 export const planDuragiSemasi = z.object({
   // null: fabrikaya ara dönüş

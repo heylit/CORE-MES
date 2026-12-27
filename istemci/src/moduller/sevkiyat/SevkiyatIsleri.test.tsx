@@ -492,18 +492,67 @@ describe('Sevkiyat işleri: yeni iş', () => {
     expect(istekler.find((i) => i.yol === '/sevkiyat/kalemler/60/yer')?.govde).toEqual({ enlem: 39.95, boylam: 32.75 });
   });
 
-  it('firma arama yetkisi olmayan adresi yazar; plan yetkisi yoksa araç seçtirilmez', async () => {
-    sunucuKur(SEVKIYATCI);
-    await ac();
-    const form = await formuAc();
-    expect(form.getByLabelText(/yer ya da adres/)).toBeTruthy();
-    expect(form.queryByRole('button', { name: /Kayıtlı firma/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Kaydet ve araç seç' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeTruthy();
-    cleanup();
-    sunucuKur({ ...TAM, islemler: TAM.islemler.filter((i) => i !== 'sevkiyat.tanim-yaz') });
-    await ac(); await formuAc();
-    expect(screen.queryByRole('button', { name: /yerini işaretle|araç seç/ })).toBeNull();
+  describe('5276: iş açan herkes kayıtlı firma arar', () => {
+    const PLANLAMA: Kullanici = { ...TAM, islemler: TAM.islemler.filter((i) => i !== 'sevkiyat.tanim-yaz') };
+    const kayit = (ek: Partial<SevkiyatIsi>) => satir({ anahtar: 'kalem:60', kalemId: 60, kaynak: 'elle', elleTuru: 'malzeme', yon: 'gelis', asama: 'havuzda', durum: 'arac-bekliyor', tasima: 'biz', malzemeNo: null, malzemeAd: null, firmaId: 9, firmaAd: FIRMA.ad, aciklama: 'ORN lama', ...ek });
+    const firmaSec = async (form: ReturnType<typeof within>) => { fireEvent.change(form.getByRole('searchbox', { name: /^Nereden: firma/ }), { target: { value: 'örnek' } }); fireEvent.click(await form.findByRole('button', { name: /Örnek Firma B/ })); };
+    const firmaCevabi = (ek: Partial<typeof FIRMA> | { noktaId: null }) => { const asil = globalThis.fetch; vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => (adres.includes('/sevkiyat/firmalar?') ? json(200, { firmalar: [{ ...FIRMA, ...ek }] }) : asil(adres, ayar)))); };
+
+    it('nokta tanımlayamayan kişi de firmayı seçer ve araca verir', async () => {
+      const istekler = sunucuKur(PLANLAMA, [...SATIRLAR, kayit({ noktaId: 3, yer: { noktaId: 3, ad: FIRMA.ad, adres: null } })]);
+      await ac();
+      const form = await formuAc();
+      await firmaSec(form); yaz(form, /^Ne \*/, 'ORN lama');
+      fireEvent.click(screen.getByRole('button', { name: 'Kaydet ve araç seç' }));
+      expect(await screen.findByRole('dialog', { name: /işini araca ver$/ })).toBeTruthy();
+      expect(yazmalar(istekler)[0]!.govde).toMatchObject({ firmaId: 9, yerMetni: null });
+    });
+
+    it('adres yazınca yer işaretleme adımı yalnız nokta tanımlayabilene çıkar; plan yetkisi yoksa araç seçtirilmez', async () => {
+      const dugmeler = async (k: Kullanici) => {
+        sunucuKur(k);
+        await ac();
+        const form = await formuAc(), firmali = screen.getAllByRole('button', { name: /^Kaydet(?!,)/ }).map((x) => x.textContent);
+        fireEvent.click(form.getByRole('button', { name: 'Kayıtlı değil, adres yazacağım' }));
+        const adresli = screen.getAllByRole('button', { name: /^Kaydet(?!,)/ }).map((x) => x.textContent);
+        cleanup();
+        return [...firmali, ...adresli];
+      };
+      expect(await dugmeler(TAM)).toEqual(['Kaydet ve araç seç', 'Kaydet ve yerini işaretle']);
+      expect(await dugmeler(PLANLAMA)).toEqual(['Kaydet ve araç seç', 'Kaydet']);
+      expect(await dugmeler(SEVKIYATCI)).toEqual(['Kaydet', 'Kaydet']);
+    });
+
+    it('yeri kayıtlı olmayan firma aramada belli olur; kayıttan sonra boş araç penceresi değil nedeni çıkar', async () => {
+      sunucuKur(PLANLAMA, [...SATIRLAR, kayit({ noktaId: null, yer: null })]);
+      firmaCevabi({ noktaId: null });
+      await ac();
+      const form = await formuAc();
+      fireEvent.change(form.getByRole('searchbox', { name: /^Nereden: firma/ }), { target: { value: 'örnek' } });
+      expect((await form.findByRole('button', { name: /Örnek Firma B/ })).textContent).toContain('yeri kayıtlı değil');
+      fireEvent.click(form.getByRole('button', { name: /Örnek Firma B/ })); yaz(form, /^Ne \*/, 'ORN lama');
+      expect(screen.queryByRole('button', { name: 'Kaydet ve araç seç' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+      expect(await screen.findByText('Firmanın haritada yeri kayıtlı değil; Noktalar sayfasında tanımlanınca araca verilir.')).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('aramadan sonra pasif olan firma reddedilince neden firma alanında yazar, yazılanlar kalır; firma değişince ileti kalkar', async () => {
+      sunucuKur(PLANLAMA);
+      const asil = globalThis.fetch;
+      vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => (adres.endsWith('/tum-isler/elle') ? json(400, { kod: 'DOGRULAMA', mesaj: 'Firma artık pasif; başka firma seçin.', alan: 'firmaId' }) : asil(adres, ayar))));
+      await ac();
+      const form = await formuAc();
+      await firmaSec(form); yaz(form, /^Ne \*/, 'ORN lama'); yaz(form, /^Not/, 'ORN not');
+      fireEvent.submit(screen.getByRole('form', { name: 'Yeni iş' }));
+      expect((await form.findByRole('alert')).textContent).toBe('Firma artık pasif; başka firma seçin.');
+      const alan = form.getByLabelText(/^Nereden: firma/) as HTMLInputElement;
+      expect([alan.value, alan.getAttribute('aria-invalid')]).toEqual([FIRMA.ad, 'true']);
+      expect([(form.getByLabelText(/^Ne \*/) as HTMLInputElement).value, (form.getByLabelText(/^Not/) as HTMLTextAreaElement).value]).toEqual(['ORN lama', 'ORN not']);
+      fireEvent.click(form.getByRole('button', { name: 'Firmayı değiştir' }));
+      expect(form.queryByRole('alert')).toBeNull();
+      expect((form.getByLabelText(/^Ne \*/) as HTMLInputElement).value).toBe('ORN lama');
+    });
   });
 
   it('"Yeni iş" çizgilidir; sayfanın birincili işin satırındaki sıradaki adımdır (2155-9 a)', async () => {

@@ -19,7 +19,7 @@ export const kucuk = (m: string) => m.toLocaleLowerCase('tr-TR').replace(/ı/g, 
 
 // Seçenekleri ekranda hazır olan, yazdıkça süzen seçici: düz açılır liste uzunken kaydırarak aranıyordu. Seçenekler sunucuda
 // aranacaksa `KayitSecici` kullanılır. Görünüm onunla aynıdır. Ok tuşları gezer, Enter seçer, Escape kapatır; seçim değişmezse `sec` çağrılmaz.
-export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, yerTutucu = 'Seçiniz', araDegisti, ek, uyar }: {
+export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, yerTutucu = 'Seçiniz', araYerTutucu = 'Kod ya da ad yazın', araDegisti, ek, uyar }: {
   etiket: string;
   secenekler: readonly AramaliSecenek[];
   deger: string;
@@ -28,6 +28,7 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
   bos?: string;
   disabled?: boolean;
   yerTutucu?: string;
+  araYerTutucu?: string;
   // Seçenekleri arama metniyle başka yerden de getiren kullanan için (firma seçicisinin Logo satırları, 4508): metin her değişince, kapanınca boş.
   araDegisti?: (metin: string) => void;
   // Listenin altında durum satırı ("Logo'da aranıyor" gibi).
@@ -89,7 +90,7 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
         <div ref={katman} className="tc-ksecici-acilir tc-acilir-katman">
           <input
             className="tc-alan-kutu" type="search" role="combobox" aria-label={`${etiket} ara`} aria-controls={kimlik} aria-expanded="true"
-            aria-activedescendant={liste[etkin] ? `${kimlik}-${etkin}` : undefined} placeholder="Kod ya da ad yazın" value={ara} autoFocus
+            aria-activedescendant={liste[etkin] ? `${kimlik}-${etkin}` : undefined} placeholder={araYerTutucu} value={ara} autoFocus
             onChange={(o) => { araYaz(o.target.value); etkinYaz(0); araDegisti?.(o.target.value); }}
             onKeyDown={(o) => {
               if (o.key === 'ArrowDown') { o.preventDefault(); etkinYaz((e) => Math.min(e + 1, liste.length - 1)); }

@@ -1,7 +1,7 @@
 // Aracın o günkü seferi (5104 D3): şoför, fabrikadan çıkış saati ve yola çıkış. İş tablosu sayfası ile Günün planı aynı satırı kullanır.
 import { useState } from 'react';
 import type { Arac, GunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
-import { Dugme, useBildirim } from '../../ortak/arayuz/index.ts';
+import { AramaliSecim, Dugme, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { saatMetni as saatOku } from '../../ortak/veri/zaman-metni.ts';
 import { aracOnayliMi, idariEngel, seferMetni } from './arac-paneli.ts';
@@ -31,7 +31,8 @@ export function SeferSatiri({ veri, arac, kapali, satirdaSonuc = false }: { veri
   const oncekiler = veri.oncekiSeferler.filter((s) => s.aracId === arac.id), sefer = seferMetni(rota?.seferNo), dondu = rota?.dondu === true;
   const engel = idariEngel(veri, arac.id), digerEngeller = engeller.filter((e) => e !== `${arac.ad}: ${engel ?? ''}.`), idariUyarilar = [...(engel === null ? [] : [engel]), ...(rota?.idari?.uyarilar ?? [])];
   const hesaplanan = rota?.hesap?.seferler[0]?.cikis;
-  const liste = soforler.data ?? [];
+  const sonSofor = soforler.data?.sonSoforler.find((s) => s.aracId === arac.id)?.kisiId ?? null;
+  const secenekler = soforSecenekleri(soforler.data?.soforler ?? [], sofor, sonSofor);
   const [acik, acikYaz] = useState<'kagit' | 'donus' | null>(null), sonucBekler = yetki.isYaz && sonucBekleyenler(veri, arac.id, bugun()).length > 0;
 
   return (
@@ -40,13 +41,10 @@ export function SeferSatiri({ veri, arac, kapali, satirdaSonuc = false }: { veri
       {sefer !== null && <b>{sefer}</b>}
       {yazar ? (
         <>
-          <label>Şoför
-            <select className="tc-alan-kutu" aria-label={`${arac.ad} şoförü`} value={sofor?.id ?? ''} disabled={engelli} onChange={(e) => { yaz({ soforKisiId: e.target.value === '' ? null : Number(e.target.value) }); }}>
-              {(!onayli || sofor === null) && <option value="">Şoför seçin</option>}
-              {sofor !== null && !liste.some((k) => k.id === sofor.id) && <option value={sofor.id}>{sofor.ad}</option>}
-              {liste.map((k) => <option key={k.id} value={k.id}>{k.ad}{k.yok ? ' (o gün yok)' : ''}</option>)}
-            </select>
-          </label>
+          <div className="tc-sevkiyat-arac-sofor">Şoför
+            <AramaliSecim etiket={`${arac.ad} şoförü`} secenekler={secenekler} deger={sofor === null ? '' : String(sofor.id)} yerTutucu="Şoför seçin" araYerTutucu="Ad yazın" disabled={engelli}
+              {...(!onayli || sofor === null ? { bos: 'Şoför seçin' } : {})} sec={(d) => { yaz({ soforKisiId: d === '' ? null : Number(d) }); }} />
+          </div>
           <span className="tc-sevkiyat-arac-cikis"><CikisSaati key={rota?.cikisSaati ?? ''} ad={arac.ad} deger={rota?.cikisSaati ?? ''} engelli={engelli || sonuclu} yaz={(s) => { yaz({ cikisSaati: s }); }} />
           {rota?.cikisSaati != null && <Dugme simge="x" aria-label={`${arac.ad} çıkış saatini boşalt`} title="Boşaltılınca saat hesaplanır" disabled={engelli || sonuclu} onClick={() => { yaz({ cikisSaati: null }); }} />}</span>
           {rota?.cikisSaati == null && <small>{veri.fabrika === null || !veri.haritaVar ? 'Saat hesaplanamıyor, elle yazın' : hesaplanan === undefined ? 'Boşsa hesaplanır' : `Hesaplanan ${saatMetni(hesaplanan)}`}</small>}
@@ -90,6 +88,14 @@ export function SeferSatiri({ veri, arac, kapali, satirdaSonuc = false }: { veri
       {acik === 'donus' && <DonusPenceresi tarih={veri.tarih} aracId={arac.id} kapat={() => { acikYaz(null); }} />}
     </div>
   );
+}
+
+// Aracın son şoförü en üstte durur; listede olmayan (pasif) seçili şoför adıyla kalır.
+function soforSecenekleri(liste: readonly { id: number; ad: string; yok: boolean }[], secili: { id: number; ad: string } | null, sonSofor: number | null) {
+  const son = liste.find((k) => k.id === sonSofor);
+  const sirali = son === undefined ? liste : [son, ...liste.filter((k) => k !== son)];
+  return [...(secili === null || liste.some((k) => k.id === secili.id) ? [] : [{ deger: String(secili.id), baslik: secili.ad }]),
+    ...sirali.map((k) => ({ deger: String(k.id), baslik: k.ad, ...(k.yok ? { alt: 'o gün yok' } : k === son ? { alt: 'son şoför' } : {}) }))];
 }
 
 // Geç yazılan çıkışın günü plan gününden farklıysa saat tek başına yanıltır; gün de yazılır.

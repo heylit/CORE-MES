@@ -8,7 +8,7 @@ import type { GunPlaniCevabi, SeferGovdesi } from '#paylasilan/sozlesme/sevkiyat
 import { aracaVer } from './araca-ver.ts';
 import { sevkiyatIsleri } from './isler-tablosu.ts';
 import { cikisSaatiIhlali, soforEngelleri, yolaCikisEngeli, type SeferSoforu } from './kurallar.ts';
-import { seferYaz, soforler, yolaCikisiGeriAl, yolaCikti } from './sefer.ts';
+import { seferYaz, soforler, yeniSefer, yolaCikisiGeriAl, yolaCikti } from './sefer.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import { izgaraKaynagi } from './test-agi.ts';
@@ -133,14 +133,14 @@ test('K13: pasif kişi seçilemez; sonradan pasif olan taslağı durdurur, onayl
   await onayla(T);
   await aktiflik(false);
   assert.equal(rota(await plan(T), k1).sofor?.uyari, 'pasif');
-  assert.ok(!(await tx((db) => soforler(db, T))).some((k) => k.id === gecici));
+  assert.ok(!(await tx((db) => soforler(db, T))).soforler.some((k) => k.id === gecici));
 
   const merkez = (await ortam.sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('ORN-IM', 'ORN Merkez') RETURNING id", []))!.id;
   const no = (await ortam.sahip.tek<{ no: number }>("INSERT INTO ik_personel (kimlik, ad, soyad, is_merkezi_id, kisi_id, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ('ORN-901', 'ORN', 'İzinli', $3, $1, $2, $2) RETURNING no", [veli, ofis, merkez]))!.no;
   await ortam.sahip.sorgu(`INSERT INTO ik_izin (kimlik, personel_no, tur, baslangic, bitis, durum, olusturan_kisi_id, guncelleyen_kisi_id)
     VALUES ('00000000-0000-4000-8000-000000000901', $2, 'Yıllık izin', '2026-11-05', '2026-11-05', 'Onaylandı', $1, $1)`, [ofis, no]);
-  assert.deepEqual((await tx((db) => soforler(db, T))).find((k) => k.id === veli), { id: veli, ad: 'ORN Şoför B', yok: true });
-  assert.equal((await tx((db) => soforler(db, '2026-11-06'))).find((k) => k.id === veli)?.yok, false);
+  assert.deepEqual((await tx((db) => soforler(db, T))).soforler.find((k) => k.id === veli), { id: veli, ad: 'ORN Şoför B', yok: true });
+  assert.equal((await tx((db) => soforler(db, '2026-11-06'))).soforler.find((k) => k.id === veli)?.yok, false);
   assert.equal(rota(await sofor(T, k1, { soforKisiId: veli }), k1).sofor?.uyari, 'yok');
 });
 
@@ -283,4 +283,47 @@ test('G1a: veritabanı onaylı araçta yalnız şoför, saat ve yola çıkışı
   await assert.rejects(ortam.sahip.sorgu('UPDATE sevkiyat_plani SET tarih = tarih + 400 WHERE id = $1', [id]), kisit('sevkiyat_plan_duragi_plan_tarihi'));
   await ortam.sahip.sorgu('UPDATE sevkiyat_plani SET onaylandi = now() WHERE id = $1', [id]);
   await assert.rejects(ortam.sahip.sorgu("UPDATE sevkiyat_plani SET onaylandi = onaylandi + interval '1 hour' WHERE id = $1", [id]), kisit('sevkiyat_onayli_plan_satiri_degismez'));
+});
+
+test('5276: son şoför, aracı en son yola çıkaran kişidir; taslak, çıkmamış ve geri alınmış sefer sayılmaz; pasif ya da o gün izinli olan önerilmez', async () => {
+  const arac = (await tx((db) => servis.aracEkle(db, {
+    ad: 'ORN Son Şoför', tur: 'kamyonet', plaka: null, kapasiteKilogram: 1000, kapasitePalet: 4, musaitBaslangic: '08:00', musaitBitis: '18:00', kilometreMaliyeti: null, saatMaliyeti: null, gunlukMaliyet: null,
+  }))).id;
+  const [ilk, ikinci, ucuncu] = await tx(async (db) => [await soforAc(db, 'ORN Son 1'), await soforAc(db, 'ORN Son 2'), await soforAc(db, 'ORN Son 3')] as [number, number, number]);
+  const son = async (tarih = '2026-11-30') => (await tx((db) => soforler(db, tarih))).sonSoforler.find((s) => s.aracId === arac)?.kisiId;
+  const gun = async (tarih: string, kisi: number) => { const is = await isAc(tarih); await kaydet(tarih, { [arac]: [is] }); await sofor(tarih, arac, { soforKisiId: kisi }); return is; };
+
+  await gun('2026-11-24', ilk);
+  assert.equal(await son(), undefined, 'taslak');
+  await onayla('2026-11-24');
+  assert.equal(await son(), undefined, 'onaylı ama çıkmamış');
+  await cikti('2026-11-24', arac);
+  assert.equal(await son(), ilk);
+
+  const ilkIs = await gun('2026-11-23', ikinci); await onayla('2026-11-23');
+  assert.equal(await son(), ilk);
+  await cikti('2026-11-23', arac);
+  assert.equal(await son(), ikinci, 'sıra planın günü değil, çıkışın yazıldığı andır');
+  await geriAl('2026-11-23', arac);
+  assert.equal(await son(), ilk, 'geri alınan çıkış');
+  await cikti('2026-11-23', arac);
+
+  await tx((db) => servis.isDurumuDegistir(db, ilkIs, { durum: 'tamamlandi', tarih: '2026-11-23', not: null }, ofis));
+  let s = await surum('2026-11-23'); await tx((db) => yeniSefer(db, '2026-11-23', arac, s!, kaynak, { bugun: '2026-11-23', simdi: 0 }));
+  const yeniIs = await isAc('2026-11-23', noktaB);
+  s = await surum('2026-11-23'); await tx((db) => aracaVer(db, hepsi, '2026-11-23', { anahtarlar: [], isIdleri: [yeniIs], aracId: arac, amac: 'sure', surum: s }, kaynak, '2026-11-23'));
+  await sofor('2026-11-23', arac, { soforKisiId: ucuncu });
+  s = await surum('2026-11-23'); await tx((db) => servis.onayla(db, '2026-11-23', s!, kaynak, ofis, arac));
+  assert.equal(await son(), ikinci, 'ikinci sefer daha çıkmadı');
+  await cikti('2026-11-23', arac);
+  assert.equal(await son(), ucuncu, 'aynı günün son seferi');
+
+  await ortam.sahip.sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [ucuncu]);
+  assert.equal(await son(), undefined, 'pasif şoför önerilmez');
+  await ortam.sahip.sorgu('UPDATE kisi SET aktif = true WHERE id = $1', [ucuncu]);
+  const merkez = (await ortam.sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('ORN-IM2', 'ORN Merkez 2') RETURNING id", []))!.id;
+  const no = (await ortam.sahip.tek<{ no: number }>("INSERT INTO ik_personel (kimlik, ad, soyad, is_merkezi_id, kisi_id, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ('ORN-902', 'ORN', 'İzinli', $3, $1, $2, $2) RETURNING no", [ucuncu, ofis, merkez]))!.no;
+  await ortam.sahip.sorgu(`INSERT INTO ik_izin (kimlik, personel_no, tur, baslangic, bitis, durum, olusturan_kisi_id, guncelleyen_kisi_id)
+    VALUES ('00000000-0000-4000-8000-000000000902', $2, 'Yıllık izin', '2026-11-30', '2026-11-30', 'Onaylandı', $1, $1)`, [ofis, no]);
+  assert.deepEqual([await son('2026-11-30'), await son('2026-12-01')], [undefined, ucuncu], 'o gün izinli');
 });

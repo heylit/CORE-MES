@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import type { GunPlaniCevabi, PlanRotasi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { GunPlaniCevabi, PlanRotasi, SoforlerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { bugun, gunKaydir } from './bicim.ts';
 import { SeferSatiri } from './SeferSatiri.tsx';
 import { GUN_PLANI } from './test-verisi.ts';
@@ -10,20 +10,20 @@ import { GUN_PLANI } from './test-verisi.ts';
 const BUGUN = bugun(), ARAC = GUN_PLANI.araclar.find((a) => a.id === 1)!;
 const A = { id: 7, ad: 'ORN Şoför A', uyari: null };
 interface Istek { yol: string; govde: unknown }
-function ac(rota: Partial<PlanRotasi>, { onayli = false, yetkiler = ['sevkiyat.plan-yaz', 'sevkiyat.onayla'], plan = {} }: { onayli?: boolean; yetkiler?: string[]; plan?: Partial<GunPlaniCevabi> } = {}) {
+function ac(rota: Partial<PlanRotasi>, { onayli = false, yetkiler = ['sevkiyat.plan-yaz', 'sevkiyat.onayla'], plan = {}, sonSoforler = [] }: { onayli?: boolean; yetkiler?: string[]; plan?: Partial<GunPlaniCevabi>; sonSoforler?: SoforlerCevabi['sonSoforler'] } = {}) {
   const veri: GunPlaniCevabi = { ...GUN_PLANI, tarih: BUGUN, onaylandi: onayli ? '2026-10-08T07:00:00.000+03:00' : null, rotalar: GUN_PLANI.rotalar.map((r) => (r.aracId === 1 ? { ...r, ...rota } : r)), ...plan };
   const yazilan: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const yol = adres.replace('/api', ''), json = (g: unknown) => new Response(JSON.stringify(g), { status: 200 });
     if (ayar?.method === 'POST') { yazilan.push({ yol, govde: JSON.parse(String(ayar.body)) }); return json(veri); }
     if (yol === '/oturum') return json({ kullanici: { id: 3, ad: 'ORN Kişi', islemler: yetkiler } });
-    if (yol.startsWith('/sevkiyat/soforler?')) return json({ soforler: [{ id: 7, ad: 'ORN Şoför A', yok: false }, { id: 8, ad: 'ORN Şoför B', yok: true }] });
+    if (yol.startsWith('/sevkiyat/soforler?')) return json({ soforler: [{ id: 7, ad: 'ORN Şoför A', yok: false }, { id: 8, ad: 'ORN Şoför B', yok: true }, { id: 10, ad: 'ORN Şoför C', yok: false }], sonSoforler } satisfies SoforlerCevabi);
     return json(veri);
   }));
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><SeferSatiri veri={veri} arac={ARAC} kapali={false} /></BildirimSaglayici></QueryClientProvider>);
   return yazilan;
 }
-const sofor = () => screen.findByLabelText(`${ARAC.ad} şoförü`), saat = () => screen.getByLabelText<HTMLInputElement>(`${ARAC.ad} çıkış saati`);
+const sofor = () => screen.findByRole<HTMLButtonElement>('button', { name: `${ARAC.ad} şoförü` }), saat = () => screen.getByLabelText<HTMLInputElement>(`${ARAC.ad} çıkış saati`);
 const yol = (son: string) => `/sevkiyat/planlar/${BUGUN}/araclar/1/${son}`;
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -31,9 +31,30 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Araç seferi satırı (5104 D3)', () => {
   it('şoför seçilince yazılır, girilmiş çıkış saati korunur; o gün izinli olan yalnız "o gün yok" diye işaretlidir', async () => {
     const yazilan = ac({ cikisSaati: '10:30' });
-    await screen.findByRole('option', { name: 'ORN Şoför B (o gün yok)' });
-    fireEvent.change(await sofor(), { target: { value: '8' } });
+    fireEvent.click(await sofor());
+    fireEvent.click(await screen.findByRole('option', { name: /ORN Şoför B\s*o gün yok/ }));
     await waitFor(() => { expect(yazilan).toEqual([{ yol: yol('sofor'), govde: { surum: GUN_PLANI.surum, soforKisiId: 8, cikisSaati: '10:30' } }]); });
+  });
+
+  it('5276: şoför yazarak aranır; aracın son şoförü "son şoför" notuyla en üsttedir ama kendiliğinden yazılmaz', async () => {
+    const yazilan = ac({}, { sonSoforler: [{ aracId: 2, kisiId: 7 }, { aracId: 1, kisiId: 10 }] });
+    expect((await sofor()).textContent).toBe('Şoför seçin');
+    fireEvent.click(await sofor());
+    const secenekler = () => screen.getAllByRole('option').map((o) => o.textContent);
+    await waitFor(() => { expect(secenekler()).toEqual(['Şoför seçin', 'ORN Şoför Cson şoför', 'ORN Şoför A', 'ORN Şoför Bo gün yok']); });
+    fireEvent.change(screen.getByPlaceholderText('Ad yazın'), { target: { value: 'şoför a' } });
+    expect(secenekler()).toEqual(['ORN Şoför A']);
+    expect(yazilan, 'açmak ve aramak yazmaz').toEqual([]);
+    fireEvent.click(screen.getByRole('option', { name: 'ORN Şoför A' }));
+    await waitFor(() => { expect(yazilan.map((y) => y.govde)).toEqual([{ surum: GUN_PLANI.surum, soforKisiId: 7, cikisSaati: null }]); });
+  });
+
+  it('5276: taslakta şoför boşaltılır; hiç yola çıkmamış araçta liste olduğu sıradadır', async () => {
+    const yazilan = ac({ sofor: A });
+    fireEvent.click(await sofor());
+    await waitFor(() => { expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Şoför seçin', 'ORN Şoför A', 'ORN Şoför Bo gün yok', 'ORN Şoför C']); });
+    fireEvent.click(screen.getByRole('option', { name: 'Şoför seçin' }));
+    await waitFor(() => { expect(yazilan.map((y) => (y.govde as { soforKisiId: number | null }).soforKisiId)).toEqual([null]); });
   });
 
   it('çıkış saati yazarken değil kutudan çıkınca gider; boşaltınca yeniden hesaplanır', async () => {
@@ -74,7 +95,7 @@ describe('Araç seferi satırı (5104 D3)', () => {
     ac(yolda, { onayli: true });
     expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Çıkışı geri al' })).disabled).toBe(false);
     expect(screen.getByRole('status').textContent).toMatch(/Yola çıktı .*10:42 · ORN Ofis/);
-    expect(screen.queryByLabelText(`${ARAC.ad} şoförü`)).toBeNull();
+    expect(screen.queryByRole('button', { name: `${ARAC.ad} şoförü` })).toBeNull();
     cleanup();
     const isId = GUN_PLANI.rotalar.find((r) => r.aracId === 1)!.ogeler.flatMap((o) => ('isId' in o ? [o.isId] : []))[0]!;
     ac(yolda, { onayli: true, plan: { sonuclar: [{ aracId: 1, isId, sonuc: 'tamamlandi', not: null }] } });
@@ -88,11 +109,12 @@ describe('Araç seferi satırı (5104 D3)', () => {
   it('onaylı araçta şoförü yalnız onaylayan değiştirir, şoförsüz bırakamaz; sonradan pasif olan yazar', async () => {
     ac({ sofor: A }, { onayli: true, yetkiler: ['sevkiyat.plan-yaz'] });
     expect(await screen.findByText('ORN Şoför A')).toBeTruthy();
-    expect(screen.queryByLabelText(`${ARAC.ad} şoförü`)).toBeNull();
+    expect(screen.queryByRole('button', { name: `${ARAC.ad} şoförü` })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Yola çıktı' })).toBeNull();
     cleanup();
     ac({ sofor: { ...A, id: 9, ad: 'ORN Ayrılan', uyari: 'pasif' } }, { onayli: true });
     expect((await sofor()).textContent).toContain('ORN Ayrılan');
+    fireEvent.click(await sofor());
     expect(screen.queryByRole('option', { name: 'Şoför seçin' })).toBeNull();
     expect(screen.getByText('ORN Ayrılan artık pasif; başka şoför seçin.')).toBeTruthy();
   });

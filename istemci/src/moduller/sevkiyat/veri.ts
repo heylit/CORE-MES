@@ -78,7 +78,7 @@ function usePlanYazildi(tarih: string) {
 }
 // Yalnız kimlik, ad ve o gün izinli ya da raporlu olup olmadığı gelir.
 export const useSoforler = (tarih: string, etkin: boolean) =>
-  useQuery({ queryKey: anahtarlar.soforler(tarih), enabled: etkin, staleTime: 60_000, queryFn: () => api.get<SoforlerCevabi>(`/sevkiyat/soforler?tarih=${tarih}`), select: (c) => c.soforler });
+  useQuery({ queryKey: anahtarlar.soforler(tarih), enabled: etkin, staleTime: 60_000, queryFn: () => api.get<SoforlerCevabi>(`/sevkiyat/soforler?tarih=${tarih}`) });
 export type SeferKomutu = { tur: 'sofor'; govde: SeferGovdesi } | { tur: 'yola-cikti' | 'yola-cikisi-geri-al' | 'onayla' | 'onayi-kaldir' | 'yeni-sefer' | 'yeni-seferi-kaldir'; govde: { surum: number } };
 export function useSeferKomutu(tarih: string, aracId: number) {
   const yazildi = usePlanYazildi(tarih);

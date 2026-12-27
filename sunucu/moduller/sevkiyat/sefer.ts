@@ -16,9 +16,11 @@ export const ARAC_YOLDA = 'Araç yola çıkmış; şoför ve çıkış saati de�
 export const SONUCLU_ARACTA_SAAT = 'Araçta sonucu girilmiş iş var; çıkış saati değişmez.';
 
 // Etkin kişiler: yalnız kimlik, ad ve o gün izinli ya da raporlu olduğu; izin türü verilmez.
-export async function soforler(db: Db, tarih: string): Promise<SoforlerCevabi['soforler']> {
+export async function soforler(db: Db, tarih: string): Promise<SoforlerCevabi> {
   const yok = new Set(await izinliKisiler(db, tarih));
-  return (await kisiSecenekleri(db)).map((k) => ({ id: k.id, ad: k.ad, yok: yok.has(k.id) }));
+  const liste = (await kisiSecenekleri(db)).map((k) => ({ id: k.id, ad: k.ad, yok: yok.has(k.id) }));
+  const calisan = new Set(liste.flatMap((k) => (k.yok ? [] : [k.id])));
+  return { soforler: liste, sonSoforler: (await sorgu.sonSoforler(db)).filter((s) => calisan.has(s.kisiId)) };
 }
 
 export async function seferYaz(db: Db, yazan: Yazan, tarih: string, aracId: number, govde: SeferGovdesi, kaynak: HaritaKaynagi): Promise<GunPlaniCevabi> {

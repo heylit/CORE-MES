@@ -344,8 +344,9 @@ describe('SevkiyatPlani onaylı plan', () => {
     await screen.findByRole('button', { name: 'Onayı kaldır' });
     const kamyon = await aracAc('Kamyonet 1');
     expect(within(kamyon).getAllByRole('listitem').filter((li) => li.getAttribute('aria-label'))[0]!.querySelector('time')!.textContent).toBe('10:00');
-    // Kalan tek seçim şoförünkidir: araç yola çıkana kadar onaylı planda da değişir.
-    expect(within(kamyon).queryAllByRole('combobox').map((x) => x.getAttribute('aria-label'))).toEqual(['Kamyonet 1 şoförü']);
+    expect(within(kamyon).queryAllByRole('combobox')).toEqual([]);
+    // Şoför, araç yola çıkana kadar onaylı planda da değişir.
+    expect(within(kamyon).getByRole('button', { name: 'Kamyonet 1 şoförü' })).toBeTruthy();
     expect([...kamyon.querySelectorAll('.tc-dugme-birincil')].map((x) => x.textContent)).toEqual([expect.stringContaining('Yola çıktı')]);
     expect(screen.queryByRole('button', { name: /Dağıtım ayarları|Otomatik dağıt|Havuzu yerleştir/ })).toBeNull();
   });

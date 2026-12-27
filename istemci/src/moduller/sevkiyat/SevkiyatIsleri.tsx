@@ -114,6 +114,7 @@ export function SevkiyatIsleri() {
     if (yersiz !== undefined && yetki.tanimYaz) { isaretlenecekYaz(yersiz); return; }
     siradakiYaz([]);
     if (yersiz !== undefined) bildir('bilgi', 'Yer haritada işaretlenince araç seçilir; işaretlemeyi nokta tanımlayabilen kişi yapar.');
+    else if (yeniler.every(noktasiz)) bildir('bilgi', 'Firmanın haritada yeri kayıtlı değil; Noktalar sayfasında tanımlanınca araca verilir.');
     else if (yetki.planYaz) verilecekYaz(yeniler);
   }, [hepsi, siradaki, isaretlenecek, sorgu.dataUpdatedAt, eskiVeri, yetki.tanimYaz, yetki.planYaz, bildir]);
 
@@ -305,7 +306,7 @@ export function SevkiyatIsleri() {
           acikSatir={{ acik, degistir: (a) => { acikYaz((o) => { const k = new Set(o); if (!k.delete(a)) k.add(a); return k; }); } }}
           bosMesaj={izgara.suzuluyor ? 'Aramaya ya da süzgece uyan iş yok.' : cip === 'geciken' ? 'Geciken iş yok.' : cip === 'hepsi' ? 'Bu dönemde iş yok.' : cip === 'yarin' ? 'Yarın için iş yok.' : 'Bugün için iş yok.'}
           {...(izgara.suzuluyor ? { bosEylem: <Dugme onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> } : {})}
-          {...(topluBirakir || yetki.planYaz ? { toplu: { buyukSecim: true, eylemler: [
+          {...(topluBirakir || yetki.planYaz ? { toplu: { buyukSecim: true, tumunuSec: true, eylemler: [
             ...(yetki.planYaz ? [{ anahtar: 'araca', baslik: 'Araca ver', simge: 'truck' as const, ton: 'birincil' as const, yap: (s: readonly SevkiyatIsi[]) => { verilecekYaz(s); } }] : []),
             { anahtar: 'gonder', baslik: 'Sevke gönder', simge: 'route' as const, ...(yetki.planYaz ? {} : { ton: 'birincil' as const }), yap: (s: readonly SevkiyatIsi[]) => { topluBirak(s, 'biz'); } },
             { anahtar: 'firma', baslik: 'Firma taşır', simge: 'minus' as const, yap: (s: readonly SevkiyatIsi[]) => { topluBirak(s, 'firma'); } },
@@ -317,7 +318,7 @@ export function SevkiyatIsleri() {
             { anahtar: 'tur', baslik: 'Türe göre', yol: (r) => [isTuru(r)] },
           ] } }} />
       )}
-      {elleAcik && <YeniIsFormu bugun={bugun} firmaArar={yetki.tanimYaz} aracSecer={yetki.planYaz} kapat={() => { elleAcikYaz(false); }} acildi={(idler) => { elleAcikYaz(false); cipYaz('hepsi'); siradakiYaz(idler); }} />}
+      {elleAcik && <YeniIsFormu bugun={bugun} yerIsaretler={yetki.tanimYaz} aracSecer={yetki.planYaz} kapat={() => { elleAcikYaz(false); }} acildi={(idler) => { elleAcikYaz(false); cipYaz('hepsi'); siradakiYaz(idler); }} />}
       {isaretlenecek !== null && <YerIsaretlePenceresi r={isaretlenecek} kapat={() => { isaretlenecekYaz(null); siradakiYaz([]); }} tamam={() => { eskiVeriYaz(sorgu.dataUpdatedAt); isaretlenecekYaz(null); }} />}
       {verilecek !== null && <AracaVerPenceresi satirlar={verilecek} tarih={verilecekGun(verilecek, planGunu)} key={verilecek.map((r) => r.anahtar).join()} isYaz={yetki.isYaz} kapat={() => { verilecekYaz(null); }} verildi={() => { verilecekYaz(null); }} />}
       {donen !== null && <DonusPenceresi {...donen} kapat={() => { donenYaz(null); }} />}
