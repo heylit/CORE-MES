@@ -149,7 +149,7 @@ import { IsAkisi, IsAkisiYeri } from './IsAkisi.tsx';
 import type { AkisAdimKimligi } from './is-akisi.ts';
 import { UzakMod } from './UzakMod.tsx';
 import { baytiVar, hazirPdfGoruntusu, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
-import { TezgahSeridi, ikiliOku, type SmartesBaska, type SmartesEmirsiz, baslatmaMalzemesiMetni } from '../../baglanti.ts';
+import { HataliTeslimSatiri, TezgahSeridi, ikiliOku, type SmartesBaska, type SmartesEmirsiz, baslatmaMalzemesiMetni } from '../../baglanti.ts';
 import { useEkranGorunur } from '../../../../ortak/rota/kalici.tsx';
 import type { Cagri, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, OlcuIzi, Pkg, SampleRequest, Ton } from './tipler.ts';
 import { useTerminalIletileri } from './terminal-iletileri.ts';
@@ -1730,11 +1730,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     baslangic: vardiyaBasi, an: simdi, since, kayitOkundu: kayitOkundu && (tmiAdimi === null || sunucuBasi === null),
   });
   const sayiyiAc = eylemVar('sayim-duzelt') ? () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); } : null;
+  // 5349: iş kartı yokken (iş bitti, kalite görünümü) satır kendi başına durur.
+  const hataliSatiri = pv ? null : <HataliTeslimSatiri istasyonKodu={MACHINE || null} uretimEmriId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} />;
   // İş yokken sayılacak bir şey yoktur; uydurma 0 ve kapalı düzeltme tuşları çizilmez.
   const sayacKarti = o.empty ? null : (
     <SayacKarti is={o} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} yanEtiket={hataliSayisi === undefined ? 'Hurda' : 'Hatalı'} hatali={hataliSayisi === undefined ? o.scrap : hataliSayisi}
       kalan={hedefVar ? kalanIs : null} toplam={isToplami} cevrim={cevrim} not={hatalininNotu !== null ? { metin: hatalininNotu, uyari: false } : parcaYok ? { metin: 'Önceki adımdan sağlam parça gelmedi', uyari: true } : vHedef === null ? null : { metin: vHedef.metin, uyari: vHedef.geride }}
-      duzelt={sayiyiAc} geriAl={tusGeriAl === null ? null : { metin: tusGeriAl.metin, is: o.no, yap: tusGeriAl.yap }} />
+      hataliSatiri={hataliSatiri} duzelt={sayiyiAc} geriAl={tusGeriAl === null ? null : { metin: tusGeriAl.metin, is: o.no, yap: tusGeriAl.yap }} />
   );
   // 4695: eksik adetle bitirilmiş işin büyük tuşu "Devam et"tir; sıradaki iş ikincil sıradadır.
   const eksikBitti = uretir && !smartesIs && eylemVar('durum') && !kabulAdimi && eksikBittiMi(o, hedefteHatali);
@@ -2583,6 +2585,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
               {durumBandi}
               {simdiSeridi()}
               {o.empty && !pv ? <IssizMalzeme bekleyen={isim.digerSayisi} ac={() => malzemeAc('gelen')} /> : null}
+              {o.empty || kaliteGorunumu ? hataliSatiri : null}
               {o.empty || pv || akisVar ? null : <AdimSeridi istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} girdi={adimGirdisi} ac={adimiAc} />}
               {/* Türün kendi paneline telefonda buradan gidilir. */}
               {akisVar && Panel ? <div className="tc-ay1-ust-dugmeler"><Dugme simge={panelSimgesi} onClick={() => ayrintiyiAc('st')}>{OT.tab || OT.short}</Dugme></div> : null}
@@ -2694,11 +2697,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           Kalite istasyonunda kalite görünümü sol alanın tamamıdır, sayım tuşu yoktur. */}
       <div className="tc-ay1-f" data-kalite={kaliteGorunumu ? '' : undefined} data-is-ekrani={kaliteGorunumu ? undefined : ''}>
         {kaliteGorunumu ? (
-          <section className="tc-ay1-sahne tc-ay1-f-sol" aria-label="Üretim">{simdiSeridi()}{kaliteGorunumu}{tezgahSeridi}</section>
+          <section className="tc-ay1-sahne tc-ay1-f-sol" aria-label="Üretim">{simdiSeridi()}{hataliSatiri}{kaliteGorunumu}{tezgahSeridi}</section>
         ) : (
           <section className="tc-ie" aria-label="Üretim">
             <div className="tc-ie-ic">
-              <div className="tc-ie-sol">{simdiSeridi()}{sayacKarti}{tezgahSeridi}{durumDugmeleri(false)}</div>
+              <div className="tc-ie-sol">{simdiSeridi()}{o.empty ? hataliSatiri : null}{sayacKarti}{tezgahSeridi}{durumDugmeleri(false)}</div>
               {buyukTus === null ? null : <div className="tc-ie-eylemler" role="group" aria-label="İş durumu">{buyukTus}{sikTuslar}{seyrekTuslar}</div>}
             </div>
           </section>

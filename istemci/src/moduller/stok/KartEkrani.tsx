@@ -13,7 +13,7 @@ import { useKartGonder } from './kart-gonder.ts';
 import { useKontrol } from './kontrol.tsx';
 import { kaliteAdi, korumaliPost, useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
 import { paneliAc } from './panel-olayi.ts';
-import { isMetni, type KontrolIsi } from './kontrol-kurallar.ts';
+import { isMetni, type AlmaEki, type KontrolIsi } from './kontrol-kurallar.ts';
 import { usePaneldenGit } from './panelden-git.ts';
 import { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 import { cekIsi, GelenTeslim, gonderIsi, OncekiSepetSatiri, SepetSatiri, sonrakiYokIletisi, teslimAlIsi, useOncekiCek } from './sepet-satirlari.tsx';
@@ -76,12 +76,12 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
   // Birden çok teslim sırayla alınır; onay isteyende durur, onaylanınca kalanından sürer. İş yalnız hepsi alınınca açılır.
   const alinanlar = useRef(new Set<number>());
   const acilacak = useRef<KartAdimi | null>(null);
-  const al = useStokKomutu(async ({ ac, ...onaylar }: { ac: KartAdimi | null } & Partial<TeslimAlGovdesi>) => {
+  const al = useStokKomutu(async ({ ac, karantinaKonumId, ...onaylar }: { ac: KartAdimi | null } & Partial<TeslimAlGovdesi>) => {
     let ek: typeof onaylar = onaylar;
     try {
       for (const t of gelenler) {
         if (alinanlar.current.has(t.id)) continue;
-        await korumaliPost<TeslimCevabi>(`/stok/teslimler/${String(t.id)}/teslim-al`, { surum: t.surum, alinan: t.miktar, ...ek });
+        await korumaliPost<TeslimCevabi>(`/stok/teslimler/${String(t.id)}/teslim-al`, { surum: t.surum, alinan: t.miktar, ...(t.hataliKaydiId === undefined || karantinaKonumId === undefined ? {} : { karantinaKonumId }), ...ek });
         alinanlar.current.add(t.id);
         ek = {};
       }
@@ -108,10 +108,10 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
   const yap = (e: KartEylemi) => {
     if (e.tur === 'isi-ac') { isiAc(e.adim!); return; }
     setSorulan(e.tur);
-    kontrol.sor(kontrolIsleri(e.tur), () => yazdir(e));
+    kontrol.sor(kontrolIsleri(e.tur), (ek) => yazdir(e, ek));
   };
-  const yazdir = (e: KartEylemi) => {
-    if (e.tur === 'al' || e.tur === 'al-ac') al.komut.mutate({ ac: e.tur === 'al' ? null : e.adim });
+  const yazdir = (e: KartEylemi, ek: AlmaEki) => {
+    if (e.tur === 'al' || e.tur === 'al-ac') al.komut.mutate({ ac: e.tur === 'al' ? null : e.adim, ...ek });
     else if (e.tur === 'onceki-al') cekGonder(bekleyen!, bekleyen!.miktar);
     else gonder.gonder(benim!, istasyonId, benim!.sonraki ? { istasyonId: benim!.sonraki.istasyonId } : { konumId: depoYeri!.id });
   };
