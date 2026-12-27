@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
@@ -7,7 +7,7 @@ import type { FormSablonlariCevabi } from '#paylasilan/sozlesme/siparisler-rfq-f
 import type { SiparisAyrintisi, SiparisFormuMetniCevabi, TeklifAyrintiCevabi, TeklifFormuCevabi, TeklifFormuVerisiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { acikFormSinavi, baskaYerSinavi, cakismaSunucusu, type CakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
+import { acikFormSinavi, baskaYerSinavi, baskasiYazarkenKaydet, cakismaSunucusu, type CakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { RfqFormSablonlari } from './RfqFormSablonlari.tsx';
 import { SiparisFormuPenceresi } from './SiparisFormuPenceresi.tsx';
 import { TeklifFormuAyari } from './TeklifFormuAyari.tsx';
@@ -87,6 +87,13 @@ acikFormSinavi('Teklif formu şablonu', {
 // "Varsayılan yap" şablonun metnine dokunmaz ama sürümünü ilerletir.
 baskaYerSinavi('Teklif formu şablonu', {
   ...sablonAlani, ac: sablonlu({ sablonlar: [{ ...AYAR.sablonlar[0]!, surum: 2, varsayilan: false }, { ...AYAR.sablonlar[1]!, surum: 2, varsayilan: true }, ].reverse() }, SABLON_YAZ),
+});
+it('"Varsayılan yap" çakışırsa bildirim çıkar; formun hata kutusu açılmaz, yeniden basınca yazılır', async () => {
+  const d = await sablonlu({ sablonlar: [AYAR.sablonlar[0]!, { ...AYAR.sablonlar[1]!, surum: 2 }] }, /\/sablonlar\/2\/varsayilan-yap$/)();
+  fireEvent.click(screen.getByRole('button', { name: /^Kısa/ }));
+  expect(await baskasiYazarkenKaydet('uyarıdan sonra yeniden Kaydet', d, bas('Varsayılan yap'))).toEqual([409, 200]);
+  expect(screen.getByText('Şablonu o sırada başkası değiştirdi. Liste yenilendi; yeniden basın.')).toBeTruthy();
+  expect(document.querySelector('.tc-kayit-hatasi')).toBeNull();
 });
 const KURUM_YAZ = /\/kurum\/kaydet$/;
 acikFormSinavi('Teklif formu firma bilgileri', {
