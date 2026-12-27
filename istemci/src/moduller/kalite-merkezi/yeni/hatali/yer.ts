@@ -19,10 +19,10 @@ function sonrakiMetni(k: Yerli): YerMetni | null {
   switch (s.durum) {
     case 'istasyon-bekliyor': return { ad: yer, ton: 'uyari', alt: 'planlama istasyon seçecek' };
     case 'fason': return { ad: yer, ton: 'bilgi', alt: 'fasona gidecek' };
-    case 'gonderilebilir': return { ad: yer, ton: 'uyari', alt: birlestir(s.hedef === null ? 'istasyon seçildi' : `${s.hedef} seçildi`, 'gönderilmedi') };
+    case 'gonderilebilir': return { ad: yer, ton: 'bilgi', alt: birlestir(s.hedef === null ? 'istasyon seçildi' : `${s.hedef} seçildi`, 'gönderilmedi') };
     case 'yolda': return { ad: 'Yolda', ton: 'bilgi', alt: s.hedef === null ? null : ekli(s.hedef, 'yonelme') ?? s.hedef };
     case 'ulasti': return { ad: s.hedef ?? yer, ton: 'tamam', alt: null };
-    case 'red': return { ad: yer, ton: 'hata', alt: 'red, burada bekliyor' };
+    case 'red': return { ad: yer, ton: 'pasif', alt: 'red, burada bekliyor' };
   }
 }
 export function yerMetni(k: Yerli): YerMetni | null {
