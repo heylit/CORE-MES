@@ -20,7 +20,7 @@ import { kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni, kisininPersonel
 import { kisiAdlari, kisiGorevi, kisilerinIslemleri, kisininRolleri, rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
   anaKayitHatasi, gelenBildirimTuru, kapanisBildirilir, kategoriSecilebilir, kayitDurumu, mesaiToplami, ortanca, ozetAylari, PROFIL_GERI_BILDIRIM_SINIRI, profilAraliklari,
-  acabildigiSayfalar, bilinmeyenMenuSayfalari, gorunumDegeriMi, gorunumSiniri, menuCevabiYap, miniPanoCevabiYap, tasinanGorunumAdi, temaCevabiYap, yanitImzasi, yanitSonrasiDurum,
+  acabildigiSayfalar, bilinmeyenMenuSayfalari, gorunumDegeriMi, gorunumSiniri, menuCevabiYap, miniPanoCevabiYap, tasinanGorunumAdi, telefondaAcikListeMi, temaCevabiYap, yanitImzasi, yanitSonrasiDurum,
 } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
@@ -303,6 +303,7 @@ function ekrandakiKisiOlsun(kullanici: Kullanici, kisiId: number): void {
 
 export async function listeGorunumleri(db: Db, kullanici: Kullanici, sorgu: ListeGorunumleriSorgusu): Promise<ListeGorunumleriCevabi> {
   ekrandakiKisiOlsun(kullanici, sorgu.kisiId);
+  if (kullanici.cihazProfili === 'telefon' && !telefondaAcikListeMi(sorgu.tablo)) return { gorunumler: [] };
   return { gorunumler: await s.listeGorunumleri(db, kullanici.id, sorgu.tablo, LISTE_GORUNUMU_LISTE_SINIRI) };
 }
 

@@ -7,19 +7,22 @@ import { anahtarlar } from './anahtarlar.ts';
 import { api, hataIletisi, IstekKesildi } from './api.ts';
 import { tekrarKorumaliGonder } from './istek-kimligi.ts';
 import { VARSAYILAN_TAZELIK_MS } from './sorgu-istemcisi.ts';
-import { abone, oku, tazeOku, yaz } from './tercih-deposu.ts';
+import { abone, bellekteTut, oku, tazeOku, yaz } from './tercih-deposu.ts';
 
 // 3881, 5240: tabloya göre kayıtlı görünümler kişinin hesabındadır. Değer ekranındır (süzgeç, sıralama, düzen); burada yalnız ad ve
 // nesne olarak taşınır. Şerit hep tarayıcıdaki son kopyadan çizilir, hesap okununca kopya yenilenir: hesap okunamazsa liste
-// beklemez, son kopya görünür. Telefon profilindeki cihaza `profil` uçları kapalıdır; orada görünüm yalnız tarayıcıdadır.
+// beklemez, son kopya görünür. Telefon profilindeki cihaz hesabı yalnız okur, yazamaz (ADR 0003): orada hesaptakiler ile o cihazda
+// kaydedilenler yan yana çizilir.
 export interface KayitliGorunum {
   ad: string;
   deger: unknown;
-  // Hesaba geçemeyen (bozuk, çok büyük ya da sığmayan) eski kayıt: yalnız bu tarayıcıdadır.
+  // Hesaba geçemeyen (bozuk, çok büyük ya da sığmayan) eski kayıt ya da hesaba yazamayan cihazda kaydedilen: yalnız bu tarayıcıdadır.
   yalnizBurada?: true;
 }
 
 export interface GorunumIslemleri {
+  // Telefon profilindeki cihaz: kaydedilen yalnız bu tarayıcıda kalır, hesaptaki silinemez.
+  hesabaYazmaz: boolean;
   // İkisi de hata fırlatmaz: yazılamazsa kişiye gösterilecek nedeni, yazılırsa null döner.
   kaydet: (ad: string, deger: unknown, telefonda: boolean) => Promise<string | null>;
   sil: (gorunum: KayitliGorunum) => Promise<string | null>;
@@ -33,6 +36,8 @@ const kisiAnahtari = (tur: string) => (kisi: number, tablo: string): string => `
 const kopyaAnahtari = kisiAnahtari('gorunumler');
 const isaretAnahtari = kisiAnahtari('gorunum-tasindi');
 const kalanAnahtari = kisiAnahtari('gorunum-kalan');
+// Hesaba yazmayan cihazda hesaptan okunan: yalnız bellektedir, kayıp telefonda iz kalmasın.
+const okunanAnahtari = kisiAnahtari('gorunum-okunan');
 const eskiAnahtar = (tablo: string): string => `tmi:tablo:gorunumler:${tablo}`;
 
 const nesneMi = (d: unknown): d is Record<string, unknown> => typeof d === 'object' && d !== null && !Array.isArray(d);
@@ -51,16 +56,20 @@ function coz(deger: string | null): readonly KayitliGorunum[] {
   cozulmus.set(deger, liste);
   return liste;
 }
-const listeYaz = (anahtar: string, liste: readonly KayitliGorunum[]): void => { yaz(anahtar, liste.length > 0 ? JSON.stringify(liste) : null); };
+const listeMetni = (liste: readonly KayitliGorunum[]): string | null => (liste.length > 0 ? JSON.stringify(liste) : null);
+const listeYaz = (anahtar: string, liste: readonly KayitliGorunum[]): void => { yaz(anahtar, listeMetni(liste)); };
 // Kopyada hesaba geçmeyi bekleyen adlar. İşaret yoksa null: kopyanın hepsi bekler. '1' ise hiçbiri. Ad listesi, hesaba geçmiş cihaz
 // Telefon profilindeyken orada kaydedilenlerdir: Tam profile dönünce yalnız onlar taşınır, bu arada hesapta silinen geri gelmez.
-function bekleyenAdlar(kisi: number, tablo: string): ReadonlySet<string> | null {
-  const isaret = tazeOku(isaretAnahtari(kisi, tablo));
+function isaretCoz(isaret: string | null): ReadonlySet<string> | null {
   if (isaret === null) return null;
   let ham: unknown = null;
   try { ham = JSON.parse(isaret); } catch { /* bozuk değer */ }
   return new Set(Array.isArray(ham) ? ham.filter((ad): ad is string => typeof ad === 'string') : []);
 }
+const bekleyenAdlar = (kisi: number, tablo: string): ReadonlySet<string> | null => isaretCoz(tazeOku(isaretAnahtari(kisi, tablo)));
+// Kopyanın geri kalanı hesaptakilerin bu cihazdaki eski hâlidir.
+const bekleyenler = (kopya: readonly KayitliGorunum[], adlar: ReadonlySet<string> | null): readonly KayitliGorunum[] =>
+  (adlar === null ? kopya : kopya.filter((g) => adlar.has(g.ad)));
 // Aynı ad yerinde yenilenir, yeni ad sona eklenir (sunucudaki sıra).
 const eklenmis = (liste: readonly KayitliGorunum[], g: KayitliGorunum): readonly KayitliGorunum[] =>
   (liste.some((k) => k.ad === g.ad) ? liste.map((k) => (k.ad === g.ad ? g : k)) : [...liste, g]);
@@ -81,8 +90,10 @@ function duzeniniKoru(deger: unknown, hesaptaki: unknown): unknown {
 // yazıldıysa cevap eskidir, kopyanın üstüne yazılmaz.
 interface Durum { surum: number; suren: Promise<void> | null; okundu: number | null; acikKutu: number; bekleyen: readonly KayitliGorunum[] | null }
 const durumlar = new Map<string, Durum>();
-function durumu(kisi: number, tablo: string): Durum {
-  const anahtar = kopyaAnahtari(kisi, tablo);
+// Hesaptan okunanın yeri: tarayıcı kopyası ya da (`bellekte`) hesaba yazmayan cihazın belleği. İkisinin süren işi ayrıdır.
+const hesaptakininYeri = (kisi: number, tablo: string, bellekte: boolean): string => (bellekte ? okunanAnahtari : kopyaAnahtari)(kisi, tablo);
+function durumu(kisi: number, tablo: string, bellekte = false): Durum {
+  const anahtar = hesaptakininYeri(kisi, tablo, bellekte);
   let d = durumlar.get(anahtar);
   if (!d) { d = { surum: 0, suren: null, okundu: null, acikKutu: 0, bekleyen: null }; durumlar.set(anahtar, d); }
   return d;
@@ -97,18 +108,22 @@ const listeAcildi = (kisi: number): (() => void) => {
 };
 const ekrandaDegilseKes = (kisi: number): void => { if ((acikListeler.get(kisi) ?? 0) === 0) throw new IstekKesildi('iptal'); };
 
-async function hesaptanOku(kisi: number, tablo: string): Promise<readonly KayitliGorunum[]> {
+function hesaptakiniGoster(kisi: number, tablo: string, bellekte: boolean, liste: readonly KayitliGorunum[]): void {
+  (bellekte ? bellekteTut : yaz)(hesaptakininYeri(kisi, tablo, bellekte), listeMetni(liste));
+}
+
+async function hesaptanOku(kisi: number, tablo: string, bellekte = false): Promise<readonly KayitliGorunum[]> {
   ekrandaDegilseKes(kisi);
-  const d = durumu(kisi, tablo);
+  const d = durumu(kisi, tablo, bellekte);
   d.surum += 1;
   const { surum } = d;
   const cevap = await api.get<ListeGorunumleriCevabi | null>(`/profil/liste-gorunumleri?tablo=${encodeURIComponent(tablo)}&kisiId=${String(kisi)}`);
   if (!Array.isArray(cevap?.gorunumler)) throw new Error('Beklenmeyen görünüm cevabı');
   // Kopyada henüz taşınmamış görünüm varsa üstüne yazılmaz.
-  if (d.surum === surum && bekleyenAdlar(kisi, tablo)?.size === 0) {
+  if (d.surum === surum && (bellekte || bekleyenAdlar(kisi, tablo)?.size === 0)) {
     d.okundu = Date.now();
     if (d.acikKutu > 0) d.bekleyen = cevap.gorunumler;
-    else listeYaz(kopyaAnahtari(kisi, tablo), cevap.gorunumler);
+    else hesaptakiniGoster(kisi, tablo, bellekte, cevap.gorunumler);
   }
   return cevap.gorunumler;
 }
@@ -127,7 +142,7 @@ const gonderilebilirMi = (g: KayitliGorunum): boolean =>
 async function tasi(kisi: number, tablo: string): Promise<void> {
   const bekleyen = bekleyenAdlar(kisi, tablo);
   if (bekleyen?.size === 0) return;
-  const hepsi = coz(tazeOku(kopyaAnahtari(kisi, tablo))).filter((g) => bekleyen === null || bekleyen.has(g.ad));
+  const hepsi = bekleyenler(coz(tazeOku(kopyaAnahtari(kisi, tablo))), bekleyen);
   const giden = hepsi.filter(gonderilebilirMi).slice(0, LISTE_GORUNUMU_LISTE_SINIRI);
   const gecen = new Set(giden);
   if (giden.length > 0) {
@@ -142,14 +157,16 @@ async function tasi(kisi: number, tablo: string): Promise<void> {
   yaz(isaretAnahtari(kisi, tablo), '1');
 }
 
-// Önce taşıma, sonra okuma; taşınamadıysa okunmaz, sonraki açılışta yeniden denenir. Hata sessizdir: liste son kopyayla çalışır.
-const esitle = (kisi: number, tablo: string): Promise<void> => tasi(kisi, tablo).then(() => hesaptanOku(kisi, tablo)).then(() => undefined, () => undefined);
+// Önce taşıma, sonra okuma; taşınamadıysa okunmaz, sonraki açılışta yeniden denenir. Hesaba yazmayan cihaz taşımaz, yalnız okur.
+// Hata sessizdir: liste son kopyayla çalışır.
+const esitle = (kisi: number, tablo: string, bellekte = false): Promise<void> =>
+  (bellekte ? hesaptanOku(kisi, tablo, true) : tasi(kisi, tablo).then(() => hesaptanOku(kisi, tablo))).then(() => undefined, () => undefined);
 
 // Aynı listeyi çizen iki kanca ve kısa arayla yeniden açılan liste tek okumayla yetinir.
-function acilistaEsitle(kisi: number, tablo: string): void {
-  const d = durumu(kisi, tablo);
+function acilistaEsitle(kisi: number, tablo: string, bellekte: boolean): void {
+  const d = durumu(kisi, tablo, bellekte);
   if (d.suren !== null || (d.okundu !== null && Date.now() - d.okundu < VARSAYILAN_TAZELIK_MS)) return;
-  d.suren = esitle(kisi, tablo).finally(() => { d.suren = null; });
+  d.suren = esitle(kisi, tablo, bellekte).finally(() => { d.suren = null; });
 }
 
 function yazildi(kisi: number, tablo: string, liste: (onceki: readonly KayitliGorunum[]) => readonly KayitliGorunum[]): void {
@@ -167,18 +184,22 @@ const kalandanDus = (kisi: number, tablo: string, ad: string): void => {
   if (kalan.some((g) => g.ad === ad)) listeYaz(anahtar, kalan.filter((g) => g.ad !== ad));
 };
 
-function islemleriKur(kisi: number | null, tablo: string, hesapsiz: boolean): GorunumIslemleri {
+function islemleriKur(kisi: number | null, tablo: string, hesabaYazmaz: boolean): GorunumIslemleri {
   const kopya = kisi === null ? '' : kopyaAnahtari(kisi, tablo);
   return {
+    hesabaYazmaz,
     async kaydet(ad, deger, telefonda) {
       if (kisi === null) return 'Oturum açılmamış.';
-      if (hesapsiz) {
+      if (hesabaYazmaz) {
         const liste = coz(oku(kopya));
-        const eski = liste.find((g) => g.ad === ad);
-        if (eski === undefined && liste.length >= LISTE_GORUNUMU_LISTE_SINIRI) return LISTE_DOLU_ILETISI;
+        const bekleyen = bekleyenAdlar(kisi, tablo);
+        // Sınır yalnız buradakileri sayar: hesaptakini bu cihaz silemez.
+        const buradakiler = bekleyenler(liste, bekleyen);
+        const eski = buradakiler.find((g) => g.ad === ad);
+        if (eski === undefined && buradakiler.length >= LISTE_GORUNUMU_LISTE_SINIRI) return LISTE_DOLU_ILETISI;
+        kalandanDus(kisi, tablo, ad);
         listeYaz(kopya, eklenmis(liste, { ad, deger: telefonda ? duzeniniKoru(deger, eski?.deger) : deger }));
         // Cihaz sonradan Tam profile dönerse burada kaydedilen de hesaba geçsin.
-        const bekleyen = bekleyenAdlar(kisi, tablo);
         if (bekleyen !== null) yaz(isaretAnahtari(kisi, tablo), JSON.stringify([...new Set([...bekleyen, ad])]));
         return null;
       }
@@ -195,8 +216,11 @@ function islemleriKur(kisi: number | null, tablo: string, hesapsiz: boolean): Go
     },
     async sil(gorunum) {
       if (kisi === null) return 'Oturum açılmamış.';
-      if (gorunum.yalnizBurada) { kalandanDus(kisi, tablo, gorunum.ad); return null; }
-      if (hesapsiz) { listeYaz(kopya, coz(oku(kopya)).filter((g) => g.ad !== gorunum.ad)); return null; }
+      if (gorunum.yalnizBurada) {
+        kalandanDus(kisi, tablo, gorunum.ad);
+        if (hesabaYazmaz) listeYaz(kopya, coz(oku(kopya)).filter((g) => g.ad !== gorunum.ad));
+        return null;
+      }
       try {
         await gonder<ListeGorunumuTamamCevabi>(kisi, 'liste-gorunumu-sil', { tablo, ad: gorunum.ad });
         yazildi(kisi, tablo, (l) => l.filter((g) => g.ad !== gorunum.ad));
@@ -207,14 +231,14 @@ function islemleriKur(kisi: number | null, tablo: string, hesapsiz: boolean): Go
     },
     kutuAc() {
       if (kisi === null) return () => undefined;
-      const d = durumu(kisi, tablo);
+      const d = durumu(kisi, tablo, hesabaYazmaz);
       d.acikKutu += 1;
       return () => {
         d.acikKutu -= 1;
         if (d.acikKutu > 0 || d.bekleyen === null) return;
         const liste = d.bekleyen;
         d.bekleyen = null;
-        listeYaz(kopya, liste);
+        hesaptakiniGoster(kisi, tablo, hesabaYazmaz, liste);
       };
     },
   };
@@ -224,21 +248,24 @@ function islemleriKur(kisi: number | null, tablo: string, hesapsiz: boolean): Go
 export function useKayitliGorunumler(tablo: string, kullanici: number | null): [readonly KayitliGorunum[], GorunumIslemleri] {
   // Sunucunun tanımadığı ad o listede kaydetmeyi sessizce bozardı; geliştirmede ve testte hemen görünsün.
   if (!import.meta.env.PROD && !LISTE_ADI_BICIMI.test(tablo)) throw new Error(`Liste adı kurala uymuyor: ${tablo}`);
-  const hesapsiz = useContext(QueryClientContext)?.getQueryData<Kullanici | null>(anahtarlar.oturum)?.cihazProfili === 'telefon';
+  const hesabaYazmaz = useContext(QueryClientContext)?.getQueryData<Kullanici | null>(anahtarlar.oturum)?.cihazProfili === 'telefon';
   const kopya = useSyncExternalStore(abone, () => (kullanici === null ? null : oku(kopyaAnahtari(kullanici, tablo))));
   const kalan = useSyncExternalStore(abone, () => (kullanici === null ? null : oku(kalanAnahtari(kullanici, tablo))));
+  const isaret = useSyncExternalStore(abone, () => (kullanici === null ? null : oku(isaretAnahtari(kullanici, tablo))));
+  const okunan = useSyncExternalStore(abone, () => (kullanici === null ? null : oku(okunanAnahtari(kullanici, tablo))));
   const liste = useMemo(() => {
-    const burada = coz(kalan);
-    return burada.length === 0 ? coz(kopya) : [...coz(kopya), ...burada.map((g) => ({ ...g, yalnizBurada: true as const }))];
-  }, [kopya, kalan]);
+    const hesaptakiler = coz(hesabaYazmaz ? okunan : kopya);
+    const burada = [...(hesabaYazmaz ? bekleyenler(coz(kopya), isaretCoz(isaret)) : []), ...coz(kalan)];
+    return burada.length === 0 ? hesaptakiler : [...hesaptakiler, ...burada.map((g) => ({ ...g, yalnizBurada: true as const }))];
+  }, [hesabaYazmaz, kopya, kalan, isaret, okunan]);
   useEffect(() => { if (oku(eskiAnahtar(tablo)) !== null) yaz(eskiAnahtar(tablo), null); }, [tablo]);
   useEffect(() => {
-    if (kullanici === null || hesapsiz) return undefined;
+    if (kullanici === null) return undefined;
     const kapandi = listeAcildi(kullanici);
-    acilistaEsitle(kullanici, tablo);
+    acilistaEsitle(kullanici, tablo, hesabaYazmaz);
     return kapandi;
-  }, [tablo, kullanici, hesapsiz]);
-  const islemler = useMemo(() => islemleriKur(kullanici, tablo, hesapsiz), [kullanici, tablo, hesapsiz]);
+  }, [tablo, kullanici, hesabaYazmaz]);
+  const islemler = useMemo(() => islemleriKur(kullanici, tablo, hesabaYazmaz), [kullanici, tablo, hesabaYazmaz]);
   return [liste, islemler];
 }
 

@@ -184,12 +184,15 @@ test('indirme denetimi kapsamı: denetime yazılmayan dosya uçları onaylı sab
 });
 
 // 4886 (kullanıcı 25.12.2026): Telefon profilinde yalnız prosedür ve talimat listesi, sayısı ve belge bilgileri okunur; dosya açılmaz.
-const TELEFONDA_OKUNAN_UCLAR = ['GET /yonetim-belgeleri', 'GET /yonetim-belgeleri/:id', 'GET /yonetim-belgeleri/menu-sayaclari'];
+// 5240 (kullanıcı 27.12.2026): kişi kendi kayıtlı liste görünümlerini de okur; hangi listelerinkini, profil modülünün kuralı söyler.
+const TELEFONDA_OKUNAN_UCLAR = [
+  'GET /profil/liste-gorunumleri', 'GET /yonetim-belgeleri', 'GET /yonetim-belgeleri/:id', 'GET /yonetim-belgeleri/menu-sayaclari',
+];
 
-test('telefon kapsamı: modülü telefona kapalıyken tek tek açılan okuma uçları onaylı sabit listeyle aynıdır (4886)', async () => {
+test('telefon kapsamı: modülü telefona kapalıyken tek tek açılan okuma uçları onaylı sabit listeyle aynıdır (4886, 5240)', async () => {
   const acik = ucEnvanteri(await modulUclariniKesfet()).filter((u) => u.telefondaOkunur === true).map((u) => `${u.yontem} ${u.yol}`).sort();
   assert.deepEqual(acik, TELEFONDA_OKUNAN_UCLAR,
-    'Telefon profilinin kapsamı değişti. Bu kullanıcı kararıdır (4886, ADR 0003); karar alınmadan liste güncellenmez.');
+    'Telefon profilinin kapsamı değişti. Bu kullanıcı kararıdır (4886, 5240, ADR 0003); karar alınmadan liste güncellenmez.');
 });
 
 test('denetim kapsamı: gövdesiz ya da denetimsiz uçlar kullanıcı kararıyla onaylanmış sabit listeyle aynıdır (kart #212)', async () => {

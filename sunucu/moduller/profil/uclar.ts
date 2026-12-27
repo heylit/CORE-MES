@@ -87,9 +87,9 @@ export const uclar = [
     isle: ({ db, kullanici, govde }) => menuTercihiSec(db, kullanici, govde),
   }),
   // Kayıtlı liste görünümleri kişinindir (5240): dört uç yalnız oturum ister, kişi oturumdan gelir. Yetki vermez; listenin
-  // satırlarını yine o listenin kendi ucu döndürür.
+  // satırlarını yine o listenin kendi ucu döndürür. Telefon profilindeki cihaz yalnız okur, yalnız telefonda açık listeler için.
   uc({
-    yontem: 'GET', yol: '/profil/liste-gorunumleri', yetki: 'oturum', sahiplik: 'kendi',
+    yontem: 'GET', yol: '/profil/liste-gorunumleri', yetki: 'oturum', sahiplik: 'kendi', telefonda: 'oku',
     sorgu: listeGorunumleriSorgusu, cevap: listeGorunumleriCevabi,
     isle: ({ db, kullanici, sorgu }) => listeGorunumleri(db, kullanici, sorgu),
   }),
