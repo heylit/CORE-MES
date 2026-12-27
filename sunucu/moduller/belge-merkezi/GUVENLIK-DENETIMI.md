@@ -31,7 +31,8 @@ Okuma `belge-merkezi.yonetim-oku` (formları okuyan herkes), hazırlama `belge-m
 | GET /yonetim-belgeleri, /:id, /:id/surumler/:surumId/dosya | yonetim-oku | CZ-32: göremeyene listede yok, tek kayıtta 404; taslak, rol listesi ve hazırlık bilgisi yalnız hazırlayan ve yayımlayana | `yonetim/yonetim.test.ts` "madde 2", "madde 9, 14, 23" |
 | GET /yonetim-belgeleri/menu-sayaclari | yonetim-oku | hazırlamayana boş; sayı yalnız günü geçen yayındaki belge | `yonetim/yonetim.test.ts` "gözden geçirme" |
 | GET /yonetim-belgeleri/secenekler | yonetim-yaz | bölüm ve rol adları | `yonetim/yonetim.test.ts` "madde 9, 14, 23" |
-| POST /yonetim-belgeleri, /al, /:id/bilgi, /surum-ekle, /taslak-kaydet, /taslak-sil, /onaya-gonder, /geri-cek | yonetim-yaz | CZ-31, CZ-34, CZ-35; onaydaki taslak ve kaldırılan belge değişmez (409); bilgi ve taslak görülen sürümle (409); dosya yalnız PDF ve en çok 50 MB | `yonetim/yonetim.test.ts` "madde 1", "madde 5, 6, 21", "madde 16, 18", "madde 20" |
+| POST /yonetim-belgeleri, /al, /:id/bilgi, /surum-ekle, /taslak-kaydet, /taslak-sil, /onaya-gonder, /geri-cek | yonetim-yaz | CZ-31, CZ-34, CZ-35, CZ-53; onaydaki taslak ve kaldırılan belge değişmez (409); bilgi ve taslak görülen sürümle (409); dosya yalnız PDF ve en çok 50 MB | `yonetim/yonetim.test.ts` "madde 1", "madde 5, 6, 21", "madde 16, 18", "madde 20" |
+| POST /yonetim-belgeleri/:id/kim-gorur | yonetim-yaz | CZ-54: görülen sürüm (409); onaydaki ve kaldırılan yazılmaz (409); yayımlanmışı genişletmek `formlar.ayar-yaz` (403); olmayan rol 400 | `yonetim/yonetim.test.ts` `CZ-54` |
 | POST /yonetim-belgeleri/:id/geri-cevir, /yayimla, /kaldir | yonetim-yayimla | CZ-33: servis rolü ya da etkin vekâleti ayrıca arar, yönetici bayrağı yetmez; görülen taslak sürümü taşınır (409) | `yonetim/yonetim.test.ts` "madde 15", "madde 16, 18", "madde 19", "madde 22" |
 
 ### Mevzuat ve standart (4886 D4b)

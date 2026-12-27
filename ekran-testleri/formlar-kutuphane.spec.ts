@@ -129,10 +129,11 @@ const MEVZUAT_AYRINTISI = {
 };
 // En küçük geçerli PDF: tek boş sayfa.
 const PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n';
+const ROLLER = [{ id: 5, ad: 'ORN-Müdür', hepGorur: true }, ...['Operatör', 'Bakım', 'Satış ve müşteri ilişkileri sorumlusu', 'Depo', 'Sevkiyat'].map((ad, i) => ({ id: 6 + i, ad: `ORN-${ad}`, hepGorur: false }))];
 async function sahteBelgeler(page: Page): Promise<void> {
   await sahteUclar(page);
   await page.route('**/api/yonetim-belgeleri', (r) => r.fulfill({ json: { belgeler: BELGELER, yetki: { hazirlar: true, yayimlar: true }, yayimlayanVar: true } }));
-  await page.route('**/api/yonetim-belgeleri/secenekler', (r) => r.fulfill({ json: { bolumler: BOLUMLER.kategoriler.map(({ id, kod, ad }) => ({ id, kod, ad })), roller: [{ id: 5, ad: 'ORN-Müdür' }] } }));
+  await page.route('**/api/yonetim-belgeleri/secenekler', (r) => r.fulfill({ json: { bolumler: BOLUMLER.kategoriler.map(({ id, kod, ad }) => ({ id, kod, ad })), roller: ROLLER } }));
   await page.route('**/api/dis-kaynaklar', (r) => r.fulfill({ json: { kaynaklar: MEVZUAT, hazirlar: true } }));
   await page.route('**/api/dis-kaynaklar/81', (r) => r.fulfill({ json: MEVZUAT_AYRINTISI }));
   await page.route('**/api/yonetim-belgeleri/61', (r) => r.fulfill({ json: AYRINTI }));
@@ -183,6 +184,70 @@ test('belge sayfası: onay bekleyen sürüm, eski sürümde GEÇERSİZ, yayımla
     await expect(pencere.getByText(/Rev 02 geçersiz olur/)).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 15_000 });
   await tasmaYok(page);
+});
+
+// 5357: belgeyi kimin göreceği alırken seçilir, listeden süzülür ve topluca değiştirilir.
+test('klasörden belge alma: kim göreceği seçilmeden başlamaz, seçim her isteğe yazılır; pencere dar ekranda taşmaz', async ({ page, ac }) => {
+  await sahteBelgeler(page);
+  const alinan: unknown[] = [];
+  await page.route('**/api/dosyalar/eksikler', (r) => r.fulfill({ json: { eksikler: [] } }));
+  await page.route('**/api/yonetim-belgeleri/al', (r) => { const g = r.request().postDataJSON() as Record<string, unknown>; alinan.push([g['numara'], g['kisitli'], g['gorenRoller']]); return r.fulfill({ json: { durum: 'alindi', id: 90, not: null } }); });
+  await ac('/formlar');
+  await page.getByRole('button', { name: /diğer işlemler/ }).first().click();
+  await page.getByRole('menuitem', { name: 'Klasörden belge al (PDF)' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Klasörden belge al' });
+  await pencere.getByLabel(/Klasör seç/).evaluate((e, adlar) => {
+    const t = new DataTransfer();
+    for (const ad of adlar) t.items.add(new File([`%PDF-1.4 ${ad}`], ad, { type: 'application/pdf' }));
+    (e as HTMLInputElement).files = t.files;
+    e.dispatchEvent(new Event('change', { bubbles: true }));
+  }, ['ORN.KAL.PR.050 ORN-Uzun adlı ölçüm cihazları kontrol prosedürü.pdf', 'ORN.KAL.TL.051 ORN-Talimat.pdf']);
+  const al = pencere.getByRole('button', { name: '2 belgeyi taslak al' });
+  await expect(al).toBeDisabled();
+  await tasmaYok(page);
+  await pencere.getByRole('combobox', { name: /Kim görür/ }).selectOption({ label: 'Yalnız seçilen roller' });
+  await expect(pencere.getByText(/ORN-Müdür seçilmese de her belgeyi görür/)).toBeVisible();
+  await pencere.getByRole('checkbox', { name: 'ORN-Bakım' }).check();
+  await tasmaYok(page);
+  await al.click();
+  await expect(pencere.getByText('Alındı: 2')).toBeVisible();
+  expect(alinan).toEqual([['ORN.KAL.PR.050', true, [7]], ['ORN.KAL.TL.051', true, [7]]]);
+});
+
+test('belgeyi kim görür: süzgeç ayırır, toplu pencere onaydakini nedeniyle bırakır; dar ekranda taşmaz', async ({ page, ac }) => {
+  await sahteBelgeler(page);
+  const yazilan: unknown[] = [];
+  await page.route('**/api/yonetim-belgeleri/*/kim-gorur', (r) => { yazilan.push([r.request().url().replace(/^.*belgeleri\//, ''), r.request().postDataJSON()]); return r.fulfill({ json: AYRINTI }); });
+  await ac('/formlar');
+  await page.getByRole('combobox', { name: 'Belgeyi kim görür' }).selectOption({ label: 'Bütün roller' });
+  await expect(page.getByText('ORN-Uygunsuzluk Formu')).toHaveCount(0);
+  await tasmaYok(page);
+  for (const no of [/ORN\.KAL\.PR\.001/, /ORN\.IKY\.TL\.002/]) await page.getByRole('row').or(page.getByRole('listitem')).filter({ hasText: no }).first().getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Belgeleri kim görür' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Belgeleri kim görür' });
+  await expect(pencere.getByText('Taslağı onay bekliyor; önce geri çekin.')).toBeVisible();
+  await expect(pencere.getByRole('button', { name: '1 belgede değiştir' })).toBeDisabled();
+  await pencere.getByRole('combobox', { name: /Kim görür/ }).selectOption({ label: 'Yalnız seçilen roller' });
+  await expect(pencere.getByText(/Rol seçmezseniz yalnız onlar görür/)).toBeVisible();
+  await tasmaYok(page);
+  await pencere.getByRole('button', { name: '1 belgede değiştir' }).click();
+  await expect(pencere.getByText('Değişti: 1', { exact: true })).toBeVisible();
+  expect(yazilan).toEqual([['62/kim-gorur', { kisitli: true, gorenRoller: [], surum: 3 }]]);
+  await tasmaYok(page);
+});
+
+test.describe('belge hazırlama yetkisi olmayan hesap', () => {
+  test.use({ hesap: 'ornek.operator1' });
+  test('belgeleri okur; kim görür süzgeci ve seçim çizilmez', async ({ page, ac }) => {
+    await sahteBelgeler(page);
+    await page.route('**/api/yonetim-belgeleri', (r) => r.fulfill({ json: { belgeler: BELGELER.slice(1, 2), yetki: { hazirlar: false, yayimlar: false }, yayimlayanVar: true } }));
+    await page.route('**/api/formlar/sablonlar', (r) => r.fulfill({ json: { sablonlar: [] } }));
+    await ac('/formlar');
+    await expect(page.getByText('ORN-Ziyaretçi karşılama talimatı')).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Belgeyi kim görür' })).toHaveCount(0);
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
+    await tasmaYok(page);
+  });
 });
 
 test('mevzuat formlarla aynı kütüphanede ve kendi sayfasında: bağlantı, kontroller, kontrol penceresi; sayfa taşmaz', async ({ page, ac }) => {

@@ -2,7 +2,7 @@ import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
   yonetimAlCevabi, yonetimAlGovdesi, yonetimBelgeleriCevabi, yonetimBelgesiAyrintisi, yonetimBelgesiEkleGovdesi, yonetimBilgisiKaydetGovdesi, yonetimGeriCevirGovdesi,
-  yonetimIdParametresi, yonetimKaldirGovdesi, yonetimSecenekleriCevabi, yonetimSurumGovdesi, yonetimSurumParametresi, yonetimSurumuEkleGovdesi, yonetimTaslagiGovdesi,
+  yonetimIdParametresi, yonetimKaldirGovdesi, yonetimKimGorurGovdesi, yonetimSecenekleriCevabi, yonetimSurumGovdesi, yonetimSurumParametresi, yonetimSurumuEkleGovdesi, yonetimTaslagiGovdesi,
   yonetimTaslakSilCevabi, yonetimYayimlaGovdesi,
 } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import * as servis from './servis.ts';
@@ -79,6 +79,15 @@ export const yonetimUclari = [
     govde: yonetimBilgisiKaydetGovdesi,
     cevap: yonetimBelgesiAyrintisi,
     isle: ({ db, kullanici, parametre, govde }) => servis.bilgiKaydet(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/yonetim-belgeleri/:id/kim-gorur',
+    yetki: YAZ,
+    parametre: yonetimIdParametresi,
+    govde: yonetimKimGorurGovdesi,
+    cevap: yonetimBelgesiAyrintisi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.kimGorurYaz(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'POST',

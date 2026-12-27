@@ -8,17 +8,17 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { KayitAramaIstegi } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 import type {
-  YonetimAlCevabi, YonetimAlVerisi, YonetimBelgeleriCevabi, YonetimBelgesiAyrintisi, YonetimBelgesiSatiri, YonetimBilgisi, YonetimSecenekleri,
+  YonetimAlCevabi, YonetimAlVerisi, YonetimBelgeleriCevabi, YonetimBelgesiAyrintisi, YonetimBelgesiSatiri, YonetimBilgisi, YonetimKitlesi, YonetimSecenekleri,
 } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import { YONETIM_BELGESI_AZAMI_BAYT, YONETIM_BELGESI_TUR_ADLARI } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denetimSatiri, dosyaTutamagi } from '../../dosya/disari.ts';
 import { formBolumleri, formNumarasiVarMi, numaraKilidiAl } from '../../formlar/disari.ts';
-import { kisiAdlari, kisininRolleri, rolIslemiVar, rollerVeBayraklari } from '../../kisiler/disari.ts';
+import { islemleriTasiyanRoller, kisiAdlari, kisininRolleri, rolIslemiVar, rollerVeBayraklari } from '../../kisiler/disari.ts';
 import { gorulenKaynaklar, kaynakTakibi } from '../dis-kaynak/servis.ts';
 import { YAYIMLA, adinaYayimlanan, gorevKapat, onayBekliyorBildir, sonucBildir, yayimlayanlar } from './bildirim.ts';
-import { ILETILER, almaKarari, belgeGorur, gonderimReddi, gozdenGecirmeGecti, hazirlamaReddi, hazirlikGorur, okuyanGenisler, revSirasiReddi, surumGorur } from './kurallar.ts';
-import type { BelgeOkuru } from './kurallar.ts';
+import { ILETILER, almaKarari, ayniKitle, belgeGorur, gonderimReddi, gozdenGecirmeGecti, hazirlamaReddi, hazirlikGorur, kitleSadesi, okuyanGenisler, revSirasiReddi, surumGorur } from './kurallar.ts';
+import type { BelgeOkuru, Gorunurluk } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { BelgeSatiri, SurumSatiri } from './sorgular.ts';
 
@@ -136,7 +136,18 @@ export async function surumDosyasi(db: Db, k: Kullanici, id: number, surumId: nu
 }
 
 export async function secenekler(db: Db): Promise<YonetimSecenekleri> {
-  return { bolumler: await formBolumleri(db), roller: (await rollerVeBayraklari(db)).filter((r) => !r.yonetici).map((r) => ({ id: r.id, ad: r.ad })) };
+  const hepGoren = new Set([...await islemleriTasiyanRoller(db, [HAZIRLA]), ...await islemleriTasiyanRoller(db, [YAYIMLA])]);
+  return { bolumler: await formBolumleri(db), roller: (await secilebilirRoller(db)).map((r) => ({ id: r.id, ad: r.ad, hepGorur: hepGoren.has(r.ad) })) };
+}
+const secilebilirRoller = async (db: Db) => (await rollerVeBayraklari(db)).filter((r) => !r.yonetici);
+
+// Rol listesi dizi sütunudur, yabancı anahtarı yoktur: silinmiş ya da olmayan rol yazılırsa belgeyi kimse göremezdi.
+async function kitleDenetle(db: Db, g: YonetimKitlesi): Promise<YonetimKitlesi> {
+  const kitle = kitleSadesi(g);
+  if (kitle.gorenRoller.length === 0) return kitle;
+  const roller = new Set((await secilebilirRoller(db)).map((r) => r.id));
+  if (kitle.gorenRoller.some((r) => !roller.has(r))) throw dogrulama(ILETILER.rolYok, 'gorenRoller');
+  return kitle;
 }
 
 // Denetim'in okuduğu günler (4886): gözden geçirmesi yazılı yayındaki belgeler ve kontrol aralığı olan mevzuat. Kısıtlı belge ve müşteri şartnamesi yalnız görebilene gelir.
@@ -213,9 +224,26 @@ export async function bilgiKaydet(db: Db, k: Kullanici, id: number, g: { bilgi: 
     if (b.durum !== 'taslak') throw dogrulama(ILETILER.numaraDegismez, 'bilgi.numara');
     await numaraBosOlmali(db, g.bilgi.numara);
   }
-  // Bir kez yayımlanmış belgenin seçimi eski sürümleri de açar; genişletmek formlardaki gibi yalnız yöneticidedir.
-  if (b.durum !== 'taslak' && okuyanGenisler(b, g.bilgi) && !islemVarMi(k, 'formlar.ayar-yaz')) throw yetkiYok(ILETILER.genisletme);
+  genisletmeKapisi(k, b, g.bilgi);
   await kisitKorumali(KISITLAR, () => sorgular.bilgiYaz(db, id, g.bilgi, g.surum, k.id));
+  return belgeAyrintisi(db, k, id);
+}
+
+// Bir kez yayımlanmış belgenin seçimi eski sürümleri de açar; genişletmek formlardaki gibi yalnız yöneticidedir.
+function genisletmeKapisi(k: Kullanici, b: BelgeSatiri, yeni: Gorunurluk): void {
+  if (b.durum !== 'taslak' && okuyanGenisler(b, yeni) && !islemVarMi(k, 'formlar.ayar-yaz')) throw yetkiYok(ILETILER.genisletme);
+}
+
+// Kütüphanedeki toplu "Kim görür": her belge ayrı istektir. Seçim zaten aynıysa sürüm ilerlemez.
+export async function kimGorurYaz(db: Db, k: Kullanici, id: number, g: YonetimKitlesi & { surum: number }): Promise<YonetimBelgesiAyrintisi> {
+  const kitle = await kitleDenetle(db, g);
+  const b = await kilitliBelge(db, id, g.surum);
+  hazirlanabilir(b);
+  genisletmeKapisi(k, b, kitle);
+  if (!ayniKitle(b, kitle)) {
+    await ilerlet(db, k, b);
+    await sorgular.kitleYaz(db, id, kitle);
+  }
   return belgeAyrintisi(db, k, id);
 }
 
@@ -270,8 +298,9 @@ export async function taslakSil(db: Db, k: Kullanici, id: number, g: { surumId: 
   return { belgeSilindi };
 }
 
-// Toplu alma: belge taslak açılır, var olan belgenin adı ve bölümü değişmez. Uyuşmazlık hata değil sonuçtur; istemci nedeniyle listeler.
+// Toplu alma: belge taslak açılır, var olan belgenin adı, bölümü ve kim gördüğü değişmez. Uyuşmazlık hata değil sonuçtur; istemci nedeniyle listeler.
 export async function belgeAl(db: Db, k: Kullanici, g: YonetimAlVerisi, denetimEki: DenetimEki): Promise<YonetimAlCevabi> {
+  const kitle = await kitleDenetle(db, g);
   await numaraKilidiAl(db);
   const no = await sorgular.numaradanBelge(db, g.numara);
   const duran = no === null ? null : await sorgular.belgeKilitle(db, no.id);
@@ -282,7 +311,7 @@ export async function belgeAl(db: Db, k: Kullanici, g: YonetimAlVerisi, denetimE
   if (karar.yap === 'alma') return { durum: 'alinmadi', id, not: karar.neden };
   if (karar.yap === 'vardi') return { durum: 'vardi', id, not: 'Aynı dosya bu belgede var.' };
   if (duran === null) {
-    const bilgi = { numara: g.numara, ad: g.ad, tur: g.tur, bolumId: g.bolumId, gizlilik: null, kisitli: false, gorenRoller: [], gozdenGecirme: null };
+    const bilgi = { numara: g.numara, ad: g.ad, tur: g.tur, bolumId: g.bolumId, gizlilik: null, ...kitle, gozdenGecirme: null };
     const yeniId = await kisitKorumali(KISITLAR, () => sorgular.belgeEkle(db, bilgi, k.id));
     await taslakEkle(db, k, yeniId, null, { ...g, neDegisti: null }, denetimEki);
     return { durum: 'alindi', id: yeniId, not: null };

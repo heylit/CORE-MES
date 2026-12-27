@@ -10,6 +10,7 @@ import { useSiraliIs } from '../sirali-is.ts';
 import { useBelgeSecenekleri } from '../veri.ts';
 import { komutHatasi } from './BelgePencereleri.tsx';
 import { TUR_SECENEKLERI } from './BilgiAlanlari.tsx';
+import { BOS_KITLE, KimGorurAlani, kitleMetni, tamKitle, type KitleTaslagi } from './KimGorur.tsx';
 import { belgeKlasoruOku, dosyaGunu, type AlmaSatiri, type AlmaSonucu } from './belge-klasoru.ts';
 import { pdfYukle } from './pdf-sec.ts';
 
@@ -30,11 +31,13 @@ export function BelgeTopluAl({ kapat }: { kapat: () => void }) {
   const [tur, turYaz] = useState<YonetimBelgesiTuru | null>(null);
   const [bolum, bolumYaz] = useState<number | null>(null);
   const [dosyaTarihi, dosyaTarihiYaz] = useState(false);
+  const [kitleTaslagi, kitleYaz] = useState<KitleTaslagi>(BOS_KITLE);
+  const kitle = tamKitle(kitleTaslagi);
   const { durum, baslat, durdur } = useSiraliIs<AlmaSatiri>(async (s) => {
     const c = await api.post<YonetimAlCevabi>('/yonetim-belgeleri/al', {
-      numara: s.numara, ad: s.ad, tur: s.tur ?? tur, bolumId: s.bolumId ?? bolum, ...await pdfYukle(s.dosya), revNo: s.revNo, revTarihi: dosyaTarihi ? dosyaGunu(s.dosya) : null,
+      numara: s.numara, ad: s.ad, tur: s.tur ?? tur, bolumId: s.bolumId ?? bolum, ...await pdfYukle(s.dosya), revNo: s.revNo, revTarihi: dosyaTarihi ? dosyaGunu(s.dosya) : null, ...kitle,
     }, { istekKimligi: s.istek });
-    return { tur: c.durum === 'alinmadi' ? 'olmadi' : c.durum === 'vardi' ? 'atlandi' : 'tamam', not: c.durum === 'yeni-surum' ? 'Dosyası değişmiş; yeni sürüm taslağı eklendi.' : c.not };
+    return { tur: c.durum === 'alinmadi' ? 'olmadi' : c.durum === 'vardi' ? 'atlandi' : 'tamam', not: c.durum === 'yeni-surum' ? 'Dosyası değişmiş; yeni sürüm taslağı eklendi. Kim gördüğü değişmedi.' : c.not };
   }, (h) => komutHatasi(h, 'Belge alınamadı.'));
 
   const al = async () => {
@@ -65,7 +68,7 @@ export function BelgeTopluAl({ kapat }: { kapat: () => void }) {
     <Pencere acik kapat={() => { durdur(); kapat(); }} tur="yan" baslik="Klasörden belge al"
       alt={satirlar === null ? null : durum.calisiyor ? <Dugme onClick={durdur}>Durdur</Dugme> : bitti
         ? <Dugme tur="birincil" simge="check" onClick={kapat}>Bitti</Dugme>
-        : <Dugme tur="birincil" simge="download" disabled={(tursuz > 0 && tur === null) || (bolumsuz > 0 && bolum === null)} onClick={() => { void al(); }}>{`${String(kalanlar.length)} belgeyi taslak al`}</Dugme>}>
+        : <Dugme tur="birincil" simge="download" disabled={kitle === null || (tursuz > 0 && tur === null) || (bolumsuz > 0 && bolum === null)} onClick={() => { void al(); }}>{`${String(kalanlar.length)} belgeyi taslak al`}</Dugme>}>
       <div className="tc-frm-yigin">
         {satirlar === null ? (
           <>
@@ -91,8 +94,11 @@ export function BelgeTopluAl({ kapat }: { kapat: () => void }) {
             {satirlar.length === 0
               ? <Bant ton="uyari" eylem={<Dugme onClick={() => satirlarYaz(null)}>Başka klasör seç</Dugme>}>Bu klasörde dosya yok.</Bant>
               : <p>{SIRA.filter((x) => say(x) > 0).map((x) => `${SONUC[x].ad}: ${String(say(x))}`).join(' · ')}</p>}
+            {/* Başlayan almada seçim değişmez: cevabı kaybolan istek aynı içerikle yinelenir. */}
+            {durum.toplam > 0 && kitle !== null && <p><strong>Kim görür: </strong>{kitleMetni(kitle)}</p>}
             {!durum.calisiyor && kalanlar.length > 0 && (
               <>
+                {durum.toplam === 0 && <KimGorurAlani kitle={kitleTaslagi} yaz={kitleYaz} ipucu="Bu klasörden açılan yeni belgelerin hepsine yazılır. Zaten kayıtlı belgenin kim gördüğü değişmez." />}
                 {tursuz > 0 && <Secim etiket={`Türü okunamayan ${String(tursuz)} belge`} required bosSecenek="Tür seçin" value={tur ?? ''} secenekler={TUR_SECENEKLERI} onChange={(e) => turYaz((e.target.value || null) as YonetimBelgesiTuru | null)} />}
                 {bolumsuz > 0 && <Secim etiket={`Bölümü okunamayan ${String(bolumsuz)} belge`} required bosSecenek="Bölüm seçin" value={bolum === null ? '' : String(bolum)}
                   secenekler={(bolumler ?? []).map((b) => ({ deger: String(b.id), baslik: b.ad }))} onChange={(e) => bolumYaz(Number(e.target.value) || null)} />}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dosyaAdiniOku } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
-import { ILETILER, almaKarari, belgeGorur, gonderimReddi, gozdenGecirmeGecti, hazirlamaReddi, okuyanGenisler, revSirasiReddi, surumGorur } from './kurallar.ts';
+import { ILETILER, almaKarari, ayniKitle, belgeGorur, gonderimReddi, gozdenGecirmeGecti, hazirlamaReddi, kitleSadesi, okuyanGenisler, revSirasiReddi, surumGorur } from './kurallar.ts';
 
 const okur = { roller: [7], hazirlar: false, yayimlar: false };
 const acik = { kisitli: false, gorenRoller: [] };
@@ -67,4 +67,12 @@ test('4886 madde 6: dosya adından numara, ad, tür ve revizyon', () => {
   assert.deepEqual(dosyaAdiniOku('ORN-PL-7.pdf'), { numara: 'ORN-PL-7', ad: 'ORN-PL-7', tur: 'plan', revNo: null });
   assert.equal(dosyaAdiniOku('ORN.XX.001 Deneme.pdf')?.tur, null);
   assert.equal(dosyaAdiniOku('Tezgâh bakım prosedürü.pdf'), null);
+});
+
+test('CZ-54 kitle: kısıtlı olmayanda rol tutulmaz, yinelenen rol bir kez yazılır; sıra farkı aynı kitledir', () => {
+  assert.deepEqual(kitleSadesi({ kisitli: false, gorenRoller: [3] }), { kisitli: false, gorenRoller: [] });
+  assert.deepEqual(kitleSadesi({ kisitli: true, gorenRoller: [3, 2, 3] }), { kisitli: true, gorenRoller: [3, 2] });
+  assert.equal(ayniKitle({ kisitli: true, gorenRoller: [2, 3] }, { kisitli: true, gorenRoller: [3, 2] }), true);
+  assert.equal(ayniKitle({ kisitli: true, gorenRoller: [2] }, { kisitli: true, gorenRoller: [3] }), false);
+  assert.equal(ayniKitle({ kisitli: true, gorenRoller: [] }, { kisitli: false, gorenRoller: [] }), false);
 });
