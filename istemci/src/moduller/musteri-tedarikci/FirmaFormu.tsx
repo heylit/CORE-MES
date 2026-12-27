@@ -138,7 +138,8 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
   const kok = useRef<HTMLFormElement>(null);
   const yeniden = useRef(false);
   // Form açıldığındaki sürüm: sonradan yenilenen kart, başkasının değişikliğini görmeden ezmesin.
-  const [acilisSurumu] = useState(firma?.surum ?? null);
+  // Kart ile sınıflandırma iki istekten gelir; arada kaydedildiyse eski olanın sürümü gider ve sunucu çakışmayı görür.
+  const [acilisSurumu] = useState(firma === null ? null : Math.min(firma.surum, sinif?.surum ?? firma.surum));
   // Yeni firma Logo carisinden açılırsa kod ve Logo cari kodu Logo kodudur (2118-1 a); kayıt Logo'dan alma komutuyla gider.
   const [logoCari, logoCariYaz] = useState<LogoCariSatiri | null>(firma === null ? logodan ?? null : null);
   const [ilk] = useState<Degerler>(() => (firma === null && logodan
