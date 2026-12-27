@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { DisOperasyon } from '#paylasilan/sozlesme/satin-alma.ts';
 import { DurumKutusu, Kart, Rozet, Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { SURE, anahtarlar, cagri } from '../talep/ortak.ts';
@@ -92,7 +93,7 @@ export function DisOperasyonlar() {
   const { data: kullanici } = useOturum();
   const depoGorur = kullanici?.islemler.includes('sayfa.stok') ?? false;
   const l = useQuery({ queryKey: anahtarlar.disOperasyonlar, queryFn: () => cagri.get('/satin-alma-dis-operasyonlar', SURE) });
-  const [metin, metinYaz] = useState('');
+  const [metin, metinYaz] = useAdresAramasi();
   const [durum, durumYaz] = useState<Durum>('hepsi');
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const satirlar = useMemo(() => disOperasyonSuz(l.data?.operasyonlar ?? [], metin, durum, siralama), [l.data, metin, durum, siralama]);

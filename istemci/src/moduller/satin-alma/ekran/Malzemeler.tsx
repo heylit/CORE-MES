@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Dugme, KilitliSutunNotu, Rozet, SayfaBasligi, Tablo, YETKI_ADI, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { matStats, type MatStats } from '../merkez/calc.ts';
 import { unlinkedItems } from '../merkez/memory.ts';
@@ -23,10 +24,11 @@ const DEGER: Record<string, (s: Satir) => string | number> = {
 };
 
 export function Malzemeler() {
+  const [ara, araYaz] = useAdresAramasi();
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const kilit = fiyatKilitli();
   const hepsi = Object.values(S.materials);
-  const q = norm(V.mq.trim());
+  const q = norm(ara.trim());
   const kategoriler = [...new Set([...(settings().categories || []), ...hepsi.map((m) => m.category).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'tr'));
   const liste = hepsi
     .filter((m) => !q || norm([m.code, m.name, m.category, m.spec, ...(m.aliases || [])].join(' ')).includes(q))
@@ -68,9 +70,10 @@ export function Malzemeler() {
   // Fiyat görmeyen okuyucuda fiyat sütunları çizilmez; üstte tek kilit notu durur (Talepler gibi).
   const sutunlar = tumSutunlar.filter((x) => !(kilit && (x.anahtar === 'son' || x.anahtar === 'degisim')));
   const izgara = useSaIzgara('satin-alma-malzemeler', sutunlar, {
-    simdiki: () => ({ mq: V.mq, mcat: V.mcat, siralama }),
+    simdiki: () => ({ mq: ara, mcat: V.mcat, siralama }),
     uygula: (d) => {
-      degistir(() => { if (typeof d.mq === 'string') V.mq = d.mq; if (typeof d.mcat === 'string') V.mcat = d.mcat; });
+      if (typeof d.mq === 'string') araYaz(d.mq);
+      if (typeof d.mcat === 'string') degistir(() => { V.mcat = d.mcat as string; });
       const s = d.siralama as Partial<Siralama> | null | undefined;
       siralamaYaz(s && typeof s.alan === 'string' && (s.yon === 'artan' || s.yon === 'azalan') ? { alan: s.alan, yon: s.yon } : null);
     },
@@ -96,7 +99,7 @@ export function Malzemeler() {
         bosMesaj={hepsi.length ? 'Bu süzgece uyan malzeme yok.' : 'Katalog boş. Sık aldığınız malzemelerin kartlarını Kataloğa ekle ile ekleyin.'}
         siralama={siralama} siralamaDegistir={siralamaYaz}
         arac={{
-          arama: { deger: V.mq, degistir: (v) => degistir(() => { V.mq = v; }), etiket: 'Malzeme ara', yerTutucu: 'Kod, ad, kategori' },
+          arama: { deger: ara, degistir: araYaz, etiket: 'Malzeme ara', yerTutucu: 'Kod, ad, kategori' },
           suzgec: {
             etiket: 'Kategori', secili: V.mcat, sec: (v) => degistir(() => { V.mcat = v; }),
             secenekler: [{ deger: '', baslik: 'Tüm kategoriler' }, ...kategoriler.map((k) => ({ deger: k, baslik: k }))],

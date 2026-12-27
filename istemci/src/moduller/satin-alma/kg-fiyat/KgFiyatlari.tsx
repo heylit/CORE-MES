@@ -5,6 +5,7 @@ import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import {
   CokSatir, DurumKutusu, Dugme, FormBolumu, FormPenceresi, Girdi, KilitliDeger, Menu, Pencere, Rozet, SayfaBasligi, SayiKarti, Secim, Sekmeler, Simge, Tablo, useBildirim, YETKI_ADI, type Sekme, type Sutun,
 } from '../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { csvIndir } from '../../../ortak/veri/csv.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
@@ -312,7 +313,7 @@ export function KgFiyatlari() {
 function KgFiyatlariEkrani() {
   const { data: kullanici } = useOturum();
   const yazar = kullanici?.islemler.includes('satin-alma.yaz') ?? false;
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [suzgec, suzgecYaz] = useState<Suzgec>('hepsi');
   const [acik, acikYaz] = useState<Acik | null>(null);
   const l = useQuery({ queryKey: ANAHTAR, queryFn: () => cagri.get('/satin-alma-kg-fiyatlari', SURE) });

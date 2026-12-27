@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, V, persistUndoable, scheduleRender, UNDO } from './store.ts';
-import { openModal, toast } from './ui.ts';
+import { acikPencereOku, openModal, toast } from './ui.ts';
 import { YENILEME_MS, acilisOku, ayrintidanDon, hedefAdres, merkezAc, merkezAdresi, merkeziBagla, sayfaYolu } from './bagla.ts';
 import { go } from './ui.ts';
 import { ekranliBagla } from './test-ekrani.ts';
@@ -167,10 +167,11 @@ describe('Merkez bağlama', () => {
     kapat();
   });
 
-  it('4763: Logo belgesinin adresi (?logo=) yenilemede ve merkezin çiziminde korunur; başka adres listeye düzeltilir', async () => {
+  it('4763, 5237: Logo belgesinin adresi (?logo=) ve listenin araması yenilemede ve merkezin çiziminde korunur; başka adres listeye düzeltilir', async () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn(async () => json(200, acilis([talep(ILK, 'ST-2026-001')]))));
-    for (const [adres, beklenen] of [['/satin-alma/siparisler?logo=701', []], ['/satin-alma/siparisler?baska=1', ['/satin-alma/siparisler']]] as const) {
+    for (const [adres, beklenen] of [['/satin-alma/siparisler?logo=701', []], ['/satin-alma/siparisler?ara=ORN', []], ['/satin-alma/siparisler?logo=701&ara=ORN&onayli-ara=B', []],
+      ['/satin-alma/siparisler?ara=ORN&baska=1', ['/satin-alma/siparisler']], ['/satin-alma/siparisler?baska=1', ['/satin-alma/siparisler']]] as const) {
       window.history.replaceState(null, '', adres);
       S.requests = {};
       const kok = document.createElement('div');
@@ -337,8 +338,12 @@ describe('Merkez bağlama', () => {
     expect(document.querySelector('.tc-pencere.sa-pencere-genis')).not.toBeNull();
     document.querySelector<HTMLElement>('.tc-perde')!.click();
     expect(document.querySelector('#modal-root')!.innerHTML).toBe('');
+    // Merkez çözülürken açık kalan pencere de kalkar; kalan izi "kaydedilmedi" diye sordurmaz.
+    openModal('<div class="mh"><h2>Yarım</h2></div><div class="mb"></div>');
+    expect(acikPencereOku()?.baslik).toBe('Yarım');
     kapat();
     expect(document.querySelector('#modal-root')).toBeNull();
+    expect(acikPencereOku()).toBeNull();
   });
 
   it('bildirim ve geri al ortak bildirime gider; Geri al eylemi işlemi geri alır, eski iskelet alanları yok', async () => {

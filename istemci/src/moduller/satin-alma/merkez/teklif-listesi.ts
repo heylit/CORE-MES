@@ -103,5 +103,5 @@ export function teklifListesi(talepler: readonly PurchaseRequest[], bugun: strin
   return talepler.flatMap((r) => teklifSatiri(r, bugun, fiyatGorur, firmaAdi) ?? []);
 }
 
-// Satırdan talebe gidip dönünce Teklifler yeniden kurulur; seçili Durum ve arama oturum boyunca burada kalır.
-export const tekliflerSecimi: { durum: string; ara: string } = { durum: 'acik', ara: '' };
+// Satırdan talebe gidip dönünce Teklifler yeniden kurulur; seçili Durum oturum boyunca burada, arama adreste kalır.
+export const tekliflerSecimi: { durum: string } = { durum: 'acik' };

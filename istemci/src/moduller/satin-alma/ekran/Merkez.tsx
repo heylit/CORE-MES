@@ -6,6 +6,7 @@ import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { FIYAT_GOREN_ISLEMLER, biriVarMi } from '../fiyat-yetkisi.ts';
 import { MerkezEkrani } from './MerkezEkrani.tsx';
 import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi } from './BelgeEpostasiPenceresi.tsx';
+import { MerkezPencereSorusu } from './MerkezPencereSorusu.tsx';
 import { KopruBelgePenceresi } from './KopruBelgePenceresi.tsx';
 import type { BelgePenceresiAcilisi } from '../merkez/belge-epostasi-kopru.ts';
 import { KayitsizFirmaPenceresi } from './KayitsizFirmaPenceresi.tsx';
@@ -58,6 +59,7 @@ export function Merkez({ rol, sayfa, yol, gomulu }: { rol: Role; sayfa: MerkezSa
   return (
     <>
       <div ref={kok} className="sa-kok" hidden={gomuluId !== undefined} />{ekranYeri && gomuluId === undefined && createPortal(<MerkezEkrani />, ekranYeri)}
+      <MerkezPencereSorusu />
       <KopruBelgePenceresi istek={belge} kapat={() => { belgeYaz(null); }} eposta={epostaGorunur ? epostaYaz : undefined} />
       <BelgeEpostasiPenceresi istek={eposta} kapat={() => { epostaYaz(null); }} />
       {yazar && <KayitsizFirmaPenceresi acilis={kayitsiz} kapat={() => { kayitsizYaz(null); }} />}

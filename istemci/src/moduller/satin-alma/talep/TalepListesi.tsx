@@ -14,6 +14,7 @@ import { kisaTalep } from './kisa-talep.tsx';
 import { kalemNerede } from './nerede.ts';
 import { OnTalepAyrintisi, Yoksayilanlar, onTalepAnahtari, onTalepTuru } from './OnTalepler.tsx';
 import { DURUM, beklemeIpucu, beklemeMetni, incelemeRozeti, talepMusteriTermini } from './ortak.ts';
+import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { talepEylemi } from './eylem-adresi.ts';
 import { islemSutunu, type SatirIslemi } from '../ekran/islem-sutunu.tsx';
@@ -196,7 +197,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   const malzemeYazar = useYetkiVarMi(['malzemeler.yaz']) === true;
   const [eksigiAcik, eksigiAcikYaz] = useState<TalepSatiri | null>(null);
   const [malzemesiEklenecek, malzemesiEklenecekYaz] = useState<readonly TalepSatiri[] | null>(null);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [kaynak, kaynakYaz] = useState<KayitKaynagi | ''>('');
   const hepsi = useMemo<TalepSatiri[]>(() => [...onTalepler.map((o) => ({ tur: 'on' as const, o })), ...talepler.map((t) => ({ tur: 'talep' as const, t })),
     ...(logoVerisi?.belgeler ?? []).map((b) => ({ tur: 'logo' as const, b: logoSatiri(b) }))], [talepler, onTalepler, logoVerisi]);
