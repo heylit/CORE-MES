@@ -5,3 +5,9 @@ import { z } from 'zod';
 export const HATALI_YERLERI = ['ayrilmadi', 'istasyonda', 'yolda', 'kalitede', 'karantinada'] as const;
 export const hataliYeri = z.object({ durum: z.enum(HATALI_YERLERI), ad: z.string().nullable(), hedef: z.string().nullable(), teslimNo: z.string().nullable() });
 export type HataliYeri = z.output<typeof hataliYeri>;
+
+// Kararı verilmiş parçanın sonraki yeri. istasyon-bekliyor: rework adımının istasyonunu planlama seçecek; gonderilebilir: seçildi, parça yola
+// çıkmadı; ulasti: karardan sonraki istasyonundadır (kabulde kararın açtığı teslim alındı). yer: durduğu ya da yola çıktığı yer.
+export const HATALI_SONRAKI_YERLERI = ['istasyon-bekliyor', 'fason', 'gonderilebilir', 'yolda', 'ulasti', 'red'] as const;
+export const hataliSonrakiYeri = z.object({ durum: z.enum(HATALI_SONRAKI_YERLERI), yer: z.string().nullable(), hedef: z.string().nullable(), teslimNo: z.string().nullable() });
+export type HataliSonrakiYeri = z.output<typeof hataliSonrakiYeri>;

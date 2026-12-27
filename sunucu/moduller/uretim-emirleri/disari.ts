@@ -1108,7 +1108,7 @@ export const adimdakiParcaKollari = isEmri.adimdakiParcaKollari;
 export const isEmriOzetleri = isEmri.isEmriOzetleri;
 // 3346: SmartES gönderim rozeti; emirlerin adımları ve emrin durumu, yetki denetlemez.
 export const emirAdimlari = isEmri.emirAdimlari;
-export type { EmirAdimi } from './is-emri-servis.ts';
+export type { EmirAdimi, EmirAdimIstasyonu } from './is-emri-servis.ts';
 // Plan, elle sırası olan ama artık planlanmayan iş emrinin silindiğini ya da fasona alındığını buradan anlar.
 export { isEmriVarliklari } from './sorgular.ts';
 // 1476-E: çok katmanlı emirde iş emrinin düğümü, düğüm malzemesi, rotadaki op numarası (kaynak_op_no) ve emrin patlatması; yetki denetlemez.
@@ -1335,6 +1335,7 @@ export {
 } from './sayim-olayi.ts';
 export { hataliLotlariCozucusuKaydet, type HataliLotlariCozucusu } from './hatali-parca.ts';
 // 5349: hatalı parçanın kaliteye teslimi stoktadır; kayıt bilgisini buradan alır, kilidini, geri alma engelini ve yerini buraya bağlar.
+export { type HataliKaydiKarari, hataliSonrakiCozucusuKaydet, type KararIlerletici, reworkGonderimineKilitle } from './hatali-parca.ts';
 export { type HataliTeslimBilgisi, hataliIptalEngeliKaydet, hataliTeslimKilidiKaydet, hataliTeslimeKilitle, hataliYerleriCozucusuKaydet } from './hatali-parca.ts';
 export { fasonGkkReddiCozucusuKaydet, type FasonGkkReddiCozucusu } from './telafi.ts';
 export {

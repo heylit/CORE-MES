@@ -25,7 +25,7 @@ import {
   istekKabulGovdesi, istekReddetGovdesi, malzemeYerleriSorgusu, malzemeYerleriCevabi, okutarakAlSorgusu, okutarakAlCevabi, okutarakAlGovdesi, itirazGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { depoCikisCevabi, emirsizFasonCevabi, emirsizFasonGovdesi, emirsizFasonSecenekleriCevabi, emirsizFasonSecenekleriSorgusu, fasonHurdaCevabi, fasonHurdaGovdesi, depoCikisGovdesi, depoSevkCevabi, sonIslemlerimCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { hataliTeslimCevabi, hataliTeslimGovdesi, hataliTeslimParametresi, karantinaAlanlariCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { hataliGonderCevabi, hataliTeslimCevabi, hataliTeslimGovdesi, hataliTeslimParametresi, karantinaAlanlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { baslatmaKartiCevabi, baslatmaKartiSorgusu, istegeLotlarlaGonderGovdesi, teslimLotlariCevabi, teslimLotlariSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { seriAdetGovdesi, seriEkleGovdesi, seriIslendiGovdesi, seriListeCevabi, seriListelerCevabi, seriListeParametresi, seriSatirParametresi } from '#paylasilan/sozlesme/stok.ts';
 import { lotBekleyenKartlarCevabi, refakatIziCevabi, teslimZinciriCevabi, refakatKartlariCevabi, refakatKartlariSorgusu, refakatKolAcGovdesi, refakatLotaBaglaCevabi, refakatLotaBaglaGovdesi, refakatPartileriCevabi, refakatPartisiAcGovdesi, refakatPartisiCevabi, refakatPartisiKartiCevabi, refakatKartSatirlariCevabi, kartlaAlGovdesi, sepetTeslimEtGovdesi, sepetTeslimEtCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -478,6 +478,7 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/hatali-parcalar/karantina-alanlari', yetki: 'stok.istek', cevap: karantinaAlanlariCevabi, isle: ({ db, kullanici }) => s.karantinaAlanlari(db, kullanici) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/hatali-parcalar/:kayitId/kaliteye-teslim', yetki: 'stok.istek', parametre: hataliTeslimParametresi, govde: hataliTeslimGovdesi, cevap: hataliTeslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.kaliteyeTeslimEt(db, kullanici, parametre.kayitId, govde) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/hatali-parcalar/:kayitId/payini-ayir', yetki: 'stok.istek', parametre: hataliTeslimParametresi, cevap: hataliTeslimCevabi, isle: ({ db, kullanici, parametre }) => s.hataliPayiniAyir(db, kullanici, parametre.kayitId) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/hatali-parcalar/:kayitId/reworke-gonder', yetki: 'stok.istek', parametre: hataliTeslimParametresi, cevap: hataliGonderCevabi, isle: ({ db, kullanici, parametre }) => s.reworkeGonder(db, kullanici, parametre.kayitId) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/teslimler/:id/reddet', yetki: 'stok.istek', parametre: kimlikParametresi, govde: teslimReddetGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.teslimReddet(db, kullanici, parametre.id, govde) }),
   // Soru 96: istasyondan istek (A) ve okutarak alma (B). Kapsam ve iki imza kuralları servis içindedir.
   uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/malzeme-yerleri', yetki: 'stok.istek', sorgu: malzemeYerleriSorgusu, cevap: malzemeYerleriCevabi, isle: ({ db, sorgu }) => s.malzemeYerleri(db, sorgu.malzemeId) }),

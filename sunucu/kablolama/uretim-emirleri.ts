@@ -73,6 +73,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('hatalı parçanın teslim kilidi -> stok', uretimEmirleri.hataliTeslimKilidiKaydet, stok.hataliTeslimleriniKilitle),
     bag('hatalı kaydı geri alma engeli -> stok', uretimEmirleri.hataliIptalEngeliKaydet, stok.hataliIptalEngeli),
     bag('hatalı parçanın yeri -> stok', uretimEmirleri.hataliYerleriCozucusuKaydet, stok.hataliYerleri),
+    bag('kararı verilmiş hatalı parçanın sonraki yeri -> stok', uretimEmirleri.hataliSonrakiCozucusuKaydet, stok.hataliSonrakiYerleri),
     // 4923: fason dönüşünün GKK'sında reddedilen parça sayıma girmez, kararı stok defterindedir (salt okunur).
     bag('telafi hesabı -> fason GKK reddi', uretimEmirleri.fasonGkkReddiCozucusuKaydet, async (db: Db, isEmriId: number) => (await stok.fasonGkkOzeti(db, isEmriId)).red ?? 0),
     // 4620 D8: Kalite Merkezi listesinde hatalı kaydının lot numaraları (salt okunur).
