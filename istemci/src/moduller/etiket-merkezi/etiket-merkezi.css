@@ -24,6 +24,9 @@
   body.tc-etk-baskida > .tc-etk-baski { display: block; }
   .tc-etk-baski-sayfa { overflow: hidden; break-after: page; break-inside: avoid; }
   .tc-etk-baski-sayfa:last-child { break-after: auto; }
+  .tc-etk-a4 { display: grid; place-content: start center; box-sizing: border-box; inline-size: 210mm; block-size: 297mm; padding-block: 4mm; overflow: hidden; break-after: page; break-inside: avoid; }
+  .tc-etk-a4:last-child { break-after: auto; }
+  .tc-etk-a4-goz { outline: 0.2mm dashed var(--qr-kare); outline-offset: -0.1mm; }
   .tc-etk-baski-etiket { display: block; }
   .tc-etk-baski .tc-etk-kagit { fill: var(--qr-zemin); }
   .tc-etk-baski .tc-etk-dolu, .tc-etk-baski .tc-etk-yazi { fill: var(--qr-kare); }
@@ -87,8 +90,10 @@
 .tc-etk-secim-cubugu > strong { flex: 1; white-space: nowrap; }
 .tc-etk-secim-cubugu .tc-dugme { white-space: nowrap; }
 @media (max-width: 480px) {
-  .tc-etk-secim-ust { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-1) var(--b-2); }
-  .tc-etk-secim-ust > .tc-isaret, .tc-etk-secim-ust > .tc-alan:nth-last-child(2):first-child { grid-column: 1 / -1; }
+  .tc-etk-secim-ust { gap: var(--b-1) var(--b-2); }
+  .tc-etk-secim-ust > .tc-alan { flex: 1 1 7rem; min-inline-size: 0; }
+  .tc-etk-secim-ust > .tc-alan:first-child { flex-basis: 100%; }
+  .tc-etk-secim-ust > .tc-isaret { flex: 1 1 9rem; }
   .tc-etk-secim-cubugu { gap: var(--b-1); padding-inline: var(--b-2) 0; }
   .tc-etk-secim-cubugu .tc-dugme-birincil { flex: 1 0 auto; }
 }

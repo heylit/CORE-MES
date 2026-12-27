@@ -11,6 +11,7 @@ export const rehber: readonly SayfaRehberi[] = [
       'Yazıcı bu cihazda ölçü başına bir kez seçilir ("Yazıcılar" ya da "Değiştir").',
       'Etiket yazıcıdan çıkmadıysa "Çıkmadı" deyin; kayıt Basılacaklar\'a döner. Toplu basımda bütün baskı geri alınır, tek tek ayrılmaz.',
       'Yeni yazıcıda önce Yazıcılar sayfasından "Deneme bas" ile deneme etiketi basın.',
+      'Etiket yazıcısı yoksa Windows yazdırmada kâğıdı "A4 kâğıt" seçin; etiketler yan yana basılır, kesik çizgiden kesilir. Yazdırma penceresinde ölçek %100 olmalı.',
       'Windows yazdırma kurulumu: yazıcının sürücüsünü kurun ve sürücüde kâğıt boyutunu etiket boyutuna eşitleyin.',
     ],
     sinirlar: [

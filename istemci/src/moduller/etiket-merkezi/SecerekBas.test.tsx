@@ -21,8 +21,8 @@ const gonderildi = (etiketSayisi = 1, ek: object = {}) => json({ baskiId: 77, so
 interface Post { yol: string; govde: Record<string, unknown>; kimlik: string | null }
 type Listeler = Partial<Record<SecilebilirTur, SecimKaydi[]>>;
 
-function kur({ listeler = { raf: raflar(24), konum: YERLER }, islemler = HEPSI, bul = {}, dar = false, etiket = {}, geciken = '', bas = () => gonderildi() }: {
-  listeler?: Listeler; islemler?: string[]; bul?: Record<string, BulCevabi>; dar?: boolean; etiket?: Record<number, number>; geciken?: string; bas?: (n: number, govde: Record<string, unknown>) => Response | Promise<Response>;
+function kur({ listeler = { raf: raflar(24), konum: YERLER }, islemler = HEPSI, bul = {}, dar = false, etiket = {}, geciken = '', onizlemeHatasi = Infinity, olcu = [100, 100], bas = () => gonderildi() }: {
+  listeler?: Listeler; islemler?: string[]; bul?: Record<string, BulCevabi>; dar?: boolean; etiket?: Record<number, number>; geciken?: string; onizlemeHatasi?: number; olcu?: [number, number]; bas?: (n: number, govde: Record<string, unknown>) => Response | Promise<Response>;
 } = {}) {
   const postlar: Post[] = [];
   const cikti: string[] = [];
@@ -43,7 +43,7 @@ function kur({ listeler = { raf: raflar(24), konum: YERLER }, islemler = HEPSI, 
     if (yol === '/etiket-merkezi/yazicilar') return json({ yazicilar: [{ id: 1, ad: 'ORN Depo', dil: 'zpl', dpi: 203, baglanti: 'ag', adres: null, sade: false, aktif: true, surum: 1 }], dogrudanBaski: { acik: true, neden: null }, usbBaski: false });
     if (yol === '/etiket-merkezi/bul') return json(bul[p.get('q') ?? ''] ?? { kayitlar: [], neden: null });
     if (yol === '/etiket-merkezi/kayitlar') {
-      if (geciken !== '' && p.get('grup') === geciken) return new Promise<Response>(() => undefined);
+      if (geciken !== '' && [p.get('grup'), p.get('tur')].includes(geciken)) return new Promise<Response>(() => undefined);
       const hepsi = listeler[p.get('tur') as SecilebilirTur] ?? [];
       const uyan = hepsi.filter((k) => k.baslik.includes(p.get('q') ?? '') && (!p.get('grup') || k.grup === p.get('grup')) && (p.get('basilmamis') !== 'true' || k.basim === null));
       return json({ satirlar: uyan.slice(0, SINIR), toplam: uyan.length, gruplar: [...new Set(hepsi.map((k) => k.grup!))] } satisfies SecimListesiCevabi);
@@ -51,8 +51,9 @@ function kur({ listeler = { raf: raflar(24), konum: YERLER }, islemler = HEPSI, 
     const m = /\/sablonlar\/([^/]+)\/kayit-cikti$/.exec(yol);
     if (m) {
       cikti.push(p.get('id')!);
+      if (cikti.length >= onizlemeHatasi) return json({ kod: 'BEKLENMEYEN', mesaj: 'Önizleme alınamadı.' }, 500);
       const c: KayitCiktiCevabi = {
-        sablon: { anahtar: m[1]!, ad: m[1]!, genislik: 100, yukseklik: 100 }, dil: 'zpl', dpi: 203, adet: 1, dosyaAdi: 'x', komut: '', onizleme: [], ozelOlcu: null,
+        sablon: { anahtar: m[1]!, ad: m[1]!, genislik: olcu[0], yukseklik: olcu[1] }, dil: 'zpl', dpi: 203, adet: 1, dosyaAdi: 'x', komut: '', onizleme: [], ozelOlcu: null,
         kayitlar: p.get('id')!.split(',').map(Number).flatMap((id) => Array.from({ length: etiket[id] ?? 1 }, () => ({ id, baslik: `NO-${String(id)}` }))),
         eksikler: p.get('id')!.split(',').map(Number).filter((id) => etiket[id] === 0),
       };
@@ -149,6 +150,34 @@ describe('Seçerek bas: seçme', () => {
     expect((screen.getByLabelText('Her birinden') as HTMLInputElement).value).toBe('1');
   });
 
+  it('tür değişirken yeni liste gelmeden eski türün kayıtları görünmez', async () => {
+    kur({ geciken: 'konum' });
+    await kutu('R-001');
+    await tikla('Yer');
+    expect(screen.getByRole('button', { name: 'Yer' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByText('R-001')).toBeNull();
+    expect(screen.queryAllByRole('listitem')).toEqual([]);
+  });
+
+  it('tür değişince önceki türün grup süzgeci taşınmaz', async () => {
+    kur();
+    await grupSec('Bölüm', 'ORN Talaşlı');
+    await waitFor(() => expect(screen.queryByText('R-001')).toBeNull());
+    await tikla('Yer');
+    expect(await kutu('Y-01')).toBeTruthy();
+  });
+
+  it('"Seçimi temizle" yalnız açık türün işaretlerini kaldırır', async () => {
+    kur();
+    await isaretle('R-001', 'R-004');
+    await tikla('Yer');
+    await isaretle('Y-01');
+    await tikla('Seçimi temizle');
+    expect((await kutu('Y-01')).checked).toBe(false);
+    await tikla('Raf 2 seçili');
+    expect((await kutu('R-004')).checked).toBe(true);
+  });
+
   it('kayıt yoksa ile süzgece uyan yoksa ayrı yazılır', async () => {
     kur({ listeler: { raf: [], konum: YERLER } });
     expect(await screen.findByText('Kullanımda raf yok.')).toBeTruthy();
@@ -173,6 +202,17 @@ describe('Seçerek bas: seçme', () => {
     await isaretle('R-002');
     expect((screen.getByRole('button', { name: /^Bas ·/ }) as HTMLButtonElement).disabled).toBe(true);
     await acikDugme('Bas · 2 etiket');
+  });
+
+  it('önizleme yenilenirken hata verirse eldeki eski önizlemeyle basılmaz', async () => {
+    kur({ onizlemeHatasi: 3 });
+    await isaretle('R-001');
+    await acikDugme('Bas · 1 etiket');
+    await isaretle('R-002');
+    await acikDugme('Bas · 2 etiket');
+    await isaretle('R-002');
+    expect(await screen.findByText(/Önizleme alınamadı/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: /^Bas( ·|$)/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -237,6 +277,36 @@ describe('Seçerek bas: sayı ve adet', () => {
   });
 });
 
+describe('Seçerek bas: A4 kâğıt', () => {
+  const a4 = () => olcuYazicisiKaydet('100x100', { yaziciId: null, yaziciAd: 'Bu bilgisayar', baglanti: 'tarayici', kagit: 'a4' });
+
+  it('yazıcı satırı ve soru A4 der; sayfa sayısı etiketten hesaplanır', async () => {
+    a4();
+    kur();
+    await tikla('Hepsini seç (24)');
+    expect(await screen.findByText('A4 kâğıt, 6 sayfa; sayfaya en çok 4 etiket.')).toBeTruthy();
+    expect(screen.getByText('100x100 · A4 kâğıt')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Her birinden artır' }));
+    await tikla('Bas · 48 etiket');
+    expect((await screen.findByRole('dialog', { name: '48 etiket basılsın mı?' })).textContent).toContain('etiket 100x100 mm, A4 kâğıt, 12 sayfa.');
+  });
+
+  it('sayfa sayısı tasarımın değiştirilmiş ölçüsünden gelir', async () => {
+    a4();
+    kur({ olcu: [100, 60] });
+    await tikla('Hepsini seç (24)');
+    expect(await screen.findByText('A4 kâğıt, 3 sayfa; sayfaya en çok 8 etiket.')).toBeTruthy();
+  });
+
+  it('etiket A4 kâğıda sığmıyorsa Bas kapanır ve nedeni yazılır', async () => {
+    a4();
+    kur({ olcu: [100, 295] });
+    await isaretle('R-001');
+    expect((await screen.findByText(/A4 kâğıda sığmıyor/)).textContent).toContain('etiket rulosunu seçin');
+    expect((screen.getByRole('button', { name: 'Bas · 1 etiket' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
 describe('Seçerek bas: sonuç', () => {
   it('işaretleme sırası isteği değiştirmez; bilinmeyen sonuçtan sonra aynı seçim aynı kimlikle gider', async () => {
     const { postlar } = kur({ bas: (n) => (n === 1 ? Promise.reject(new TypeError('ağ')) : gonderildi(2)) });
@@ -249,6 +319,21 @@ describe('Seçerek bas: sonuç', () => {
     await waitFor(() => expect(basildi(postlar)).toHaveLength(2));
     expect(idler(basildi(postlar)[1])).toEqual([1, 9]);
     expect(basildi(postlar)[1]).toEqual(basildi(postlar)[0]);
+  });
+
+  it('sonuç bilinmiyorken yeni seçim ve tür değişimi uyarıyı kaldırmaz', async () => {
+    kur({ bas: () => Promise.reject(new TypeError('ağ')) });
+    await isaretle('R-001');
+    await tikla('Bas · 1 etiket');
+    await screen.findByText(/çıktı mı bilinmiyor/);
+    await isaretle('R-001');
+    await screen.findByText('Listeden kayıt işaretleyin.');
+    await isaretle('R-003');
+    await acikDugme('Bas · 1 etiket');
+    expect(screen.getByText(/çıktı mı bilinmiyor/)).toBeTruthy();
+    await tikla('Yer');
+    await kutu('Y-01');
+    expect(screen.getByText(/çıktı mı bilinmiyor/)).toBeTruthy();
   });
 
   it('yazıcı hata verirse seçim durur, nedeni yazılır', async () => {
@@ -334,6 +419,15 @@ describe('Seçerek bas: okutma', () => {
     await waitFor(async () => expect((await kutu('Y-02')).checked).toBe(true));
     await tikla('Raf 1 seçili');
     expect((await kutu('R-003')).checked).toBe(true);
+  });
+
+  it('"Yalnız hiç basılmayanlar" açıkken basılmış kayıt okutulunca süzgeç kalkar, kayıt işaretli görünür', async () => {
+    kur({ bul: { 'CM1/RAF/1': bulunan('raf', 1, 'R-001') } });
+    fireEvent.click(await screen.findByLabelText('Yalnız hiç basılmayanlar'));
+    await waitFor(() => expect(screen.queryByText('R-001')).toBeNull());
+    await ara('CM1/RAF/1');
+    await waitFor(async () => expect((await kutu('R-001')).checked).toBe(true));
+    expect((screen.getByLabelText('Yalnız hiç basılmayanlar') as HTMLInputElement).checked).toBe(false);
   });
 
   it.each([

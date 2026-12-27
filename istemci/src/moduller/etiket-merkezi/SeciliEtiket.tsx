@@ -4,11 +4,13 @@ import { REFAKAT_KOPYA_SAYISI, type EtiketOlcusu } from '#paylasilan/etiket-sabi
 import type { KayitCiktiCevabi, KayitSecimi, KayitTuru } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { Dugme, DurumKutusu, Girdi, Rozet, Secim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
+import { a4Duzeni } from './a4.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { olcuYazicilari, tasarimAnahtari, turOlcusu, turOlcusuKaydet, turunOlculeri } from './cihaz-yazicisi.ts';
 import { useGecikmeli } from './gecikmeli.ts';
 import { KAYIT_BASLIKLARI, kayitSablonTuru } from './kayit-secimi.ts';
 import { Onizleme } from './Onizleme.tsx';
+import { olcuYazisi } from './ozel-olcu.ts';
 import type { Secili } from './satirlar.ts';
 
 // Sunucunun sınırı (EN_COK_ADET); sözleşmeden değer ithal edilmez, sunucu ayrıca denetler.
@@ -29,7 +31,7 @@ function Adet({ etiket, deger, yaz }: { etiket: string; deger: string; yaz: (m: 
   );
 }
 
-export interface BasIstegi { secili: Secili; olcu: EtiketOlcusu; adet: number; etiketSayisi?: number; koli: { sayi: number; ici: number | null } | null }
+export interface BasIstegi { secili: Secili; olcu: EtiketOlcusu; adet: number; etiketSayisi?: number; a4Sayfa?: number; koli: { sayi: number; ici: number | null } | null }
 
 // Seçili etiketin gerçek önizlemesi ve basım ayarları. Önizleme yazıcıya gidenle aynı yerleşimdir; ölçü bu cihazdaki yazıcıdan gelir.
 export function SeciliEtiket({ secili, basabilir, basiyor, bas, atla, yazici = null }: {
@@ -65,6 +67,10 @@ export function SeciliEtiket({ secili, basabilir, basiyor, bas, atla, yazici = n
   // Kolide her koli ayrı satırdır; sayı önizlemeden gelir (mal kabulde lot sayısı yalnız orada bilinir).
   const n = c.data === undefined || adet === null || koli === null ? null : c.data.kayitlar.length * adet;
   const basilabilir = n !== null && n > 0 && !c.isError && !c.isPlaceholderData && idler === seciliIdler && iciGecerli;
+  // Sayfa sayısı basılacak gerçek ölçüden hesaplanır: tasarımın varsayılan ölçüsü değiştirilmiş olabilir.
+  const a4 = yazicilar[olcu]?.kagit === 'a4' && c.data !== undefined ? { duzen: a4Duzeni(c.data.sablon) } : null;
+  const a4Sigmaz = a4 !== null && a4.duzen === null;
+  const a4Sayfa = a4?.duzen && n !== null ? Math.ceil(n / a4.duzen.sayi) : null;
   const fazla = n !== null && n > EN_COK_ADET;
   const coklu = secili.idler.length > 1;
   const yeniden = secili.bekleyen === null && secili.adet !== null;
@@ -87,9 +93,11 @@ export function SeciliEtiket({ secili, basabilir, basiyor, bas, atla, yazici = n
         </>)}
         <Adet etiket={secili.tur === 'refakat-partisi' ? 'Kopya sayısı' : koliMi ? 'Koli başına etiket' : coklu ? 'Her birinden' : 'Adet'} deger={adetMetni} yaz={setAdet} />
         {fazla && <p className="tc-etk-hata" role="alert">{`Bir seferde en çok ${String(EN_COK_ADET)} etiket basılır; adedi ya da seçimi azaltın.`}</p>}
+        {a4Sigmaz && <p className="tc-etk-hata" role="alert">{`${olcuYazisi(c.data!.sablon)} etiket A4 kâğıda sığmıyor; yazıcı seçiminden etiket rulosunu seçin.`}</p>}
+        {a4Sayfa !== null && <p className="tc-etk-not">{`A4 kâğıt, ${String(a4Sayfa)} sayfa; sayfaya en çok ${String(a4!.duzen!.sayi)} etiket.`}</p>}
         {yazici}
-        <Dugme tur="birincil" boyut="ana" simge="printer" disabled={!basilabilir || fazla} yukleniyor={basiyor}
-          onClick={() => { if (n !== null && adet !== null && koli !== null) bas({ secili: { ...secili, baslik }, olcu, adet, etiketSayisi: n, koli: koliMi ? { sayi: koli, ici: iciSayi } : null }); }}>
+        <Dugme tur="birincil" boyut="ana" simge="printer" disabled={!basilabilir || fazla || a4Sigmaz} yukleniyor={basiyor}
+          onClick={() => { if (n !== null && adet !== null && koli !== null) bas({ secili: { ...secili, baslik }, olcu, adet, etiketSayisi: n, ...(a4Sayfa === null ? {} : { a4Sayfa }), koli: koliMi ? { sayi: koli, ici: iciSayi } : null }); }}>
           {`${yeniden ? 'Yeniden bas' : 'Bas'}${n === null ? '' : ` · ${String(n)} etiket`}`}
         </Dugme>
         {atla !== null && <Dugme simge="x" disabled={basiyor} onClick={atla}>Basılmayacak</Dugme>}

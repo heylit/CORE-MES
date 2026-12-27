@@ -244,7 +244,7 @@ function Sayfa() {
     <div className="tc-etk-yazici">
       <span>
         <strong className="tc-etk-parca">{yazici ? yazici.yaziciAd : `${olcu} yazıcısı seçilmedi`}</strong>{' '}
-        {yazici && <span className="tc-etk-not">{olcu}</span>}{' '}
+        {yazici && <span className="tc-etk-not">{yazici.kagit === 'a4' ? `${olcu} · A4 kâğıt` : olcu}</span>}{' '}
         {sonGiden && <span className={sonGiden.sonuc === 'hata' ? 'tc-etk-hata' : 'tc-etk-not tc-etk-yazici-not'}>{sonGiden.sonuc === 'hata' ? `son deneme gitmedi, ${kisaZaman(sonGiden.zaman)}` : `son etiket ${kisaZaman(sonGiden.zaman)}`}</span>}
       </span>
       <Dugme simge="printer" aria-label={yazici ? 'Yazıcı değiştir' : 'Yazıcı seç'} onClick={() => yaziciAc(secim ? turunOlculeri(kayitSablonTuru(secim.secili.tur)) : [olcu], olcu)}>{yazici ? 'Değiştir' : 'Yazıcı seç'}</Dugme>
@@ -325,7 +325,7 @@ function Sayfa() {
         <OnayPenceresi acik baslik={`${String(cokOnay.etiketSayisi)} etiket basılsın mı?`} onayMetni={`Bas · ${String(cokOnay.etiketSayisi)} etiket`} vazgec={() => setCokOnay(null)} onayla={() => { const i = cokOnay; setCokOnay(null); basla([i.secili], i); }}>
           <ul className="tc-etk-basilmayan">
             <li>{`${SECILEBILIR[secimi.tur].ad}: ${String(cokOnay.secili.idler.length)} kayıt, her birinden ${String(cokOnay.adet)}${(cokOnay.etiketSayisi ?? 0) > cokOnay.secili.idler.length * cokOnay.adet ? '; birden çok yerde duran malzemeye her yer için ayrı etiket' : ''}.`}</li>
-            <li>{`Yazıcı: ${olcuYazicilari()[cokOnay.olcu]?.yaziciAd ?? ''}, etiket ${cokOnay.olcu} mm.`}</li>
+            <li>{`Yazıcı: ${olcuYazicilari()[cokOnay.olcu]?.yaziciAd ?? ''}, etiket ${cokOnay.olcu} mm${cokOnay.a4Sayfa === undefined ? '' : `, A4 kâğıt, ${String(cokOnay.a4Sayfa)} sayfa`}.`}</li>
             {secimi.basilmis > 0 && <li>{`${String(secimi.basilmis)} kaydın etiketi daha önce basılmış; ikinci etiket çıkar.`}</li>}
           </ul>
         </OnayPenceresi>

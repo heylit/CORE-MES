@@ -144,6 +144,36 @@ describe('Windows yazdırma (2904)', () => {
     expect(document.body.classList.contains('tc-etk-baskida')).toBe(false);
     expect(document.getElementById('tc-etk-sayfa')).toBeNull();
   });
+
+  it('A4 kâğıt seçilir; etiketler gerçek ölçüsünde aynı sayfaya dizilir, rulo ölçüsü sorulmaz', async () => {
+    const baskida: { stil: string | null | undefined; sayfalar: number[]; en: (string | null)[] }[] = [];
+    vi.stubGlobal('print', () => { baskida.push({ stil: document.getElementById('tc-etk-sayfa')?.textContent, sayfalar: [...document.querySelectorAll('body > .tc-etk-baski > .tc-etk-a4')].map((s) => s.querySelectorAll('svg').length), en: [...document.querySelectorAll('.tc-etk-a4 svg')].map((s) => s.getAttribute('width')) }); });
+    kur();
+    await tikla('100x100 yazıcısını seç');
+    const p = await pencere();
+    const windows = await within(p).findByRole('option', { name: /Windows/ }) as HTMLOptionElement;
+    fireEvent.change(within(p).getByLabelText('Yazıcı'), { target: { value: windows.value } });
+    fireEvent.change(await within(p).findByLabelText('Kâğıt'), { target: { value: 'a4' } });
+    expect(within(p).queryByLabelText('Rulonun ölçüsü farklı')).toBeNull();
+    expect(within(p).getByText(/ölçek %100 olsun/)).toBeTruthy();
+    fireEvent.click(await kaydetDugmesi());
+    expect(await screen.findByText(/Windows yazdırma · A4 kâğıt/)).toBeTruthy();
+    await tikla('100x100 deneme bas');
+    await waitFor(() => expect(baskida).toHaveLength(1));
+    expect(baskida[0]?.stil).toBe('@page { size: 210mm 297mm; margin: 0; } .tc-etk-a4 { grid-template-columns: repeat(2, 100mm); grid-auto-rows: 98mm; }');
+    expect(baskida[0]?.sayfalar).toEqual([2]);
+    expect(baskida[0]?.en).toEqual(['100mm', '100mm']);
+  });
+
+  it('refakat kartının ölçüsünde kâğıt sorulmaz', async () => {
+    kur();
+    await tikla('100x150 yazıcısını seç');
+    const p = await pencere();
+    const windows = await within(p).findByRole('option', { name: /Windows/ }) as HTMLOptionElement;
+    fireEvent.change(within(p).getByLabelText('Yazıcı'), { target: { value: windows.value } });
+    expect(await within(p).findByText(/Windows yazdırma penceresi açılır/)).toBeTruthy();
+    expect(within(p).queryByLabelText('Kâğıt')).toBeNull();
+  });
 });
 
 describe('USB yazıcı (2954)', () => {

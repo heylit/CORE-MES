@@ -42,8 +42,8 @@ export function useBasim() {
   const { isaretle } = useCikmadi();
   const kimlik = useRef<{ istek: string; deger: string } | null>(null);
   const [basiyor, setBasiyor] = useState(false);
-  const [sayfa, setSayfa] = useState<YazdirCevabi | null>(null);
-  useEffect(() => (sayfa === null ? undefined : baskiyiKur(sayfa, () => setSayfa(null))), [sayfa]);
+  const [sayfa, setSayfa] = useState<{ baski: YazdirCevabi; a4: boolean } | null>(null);
+  useEffect(() => (sayfa === null ? undefined : baskiyiKur(sayfa.baski, sayfa.a4, () => setSayfa(null))), [sayfa]);
 
   const gonder = async (b: Basim, sor: boolean): Promise<BasimCevabi> => {
     const { yazici: y } = b;
@@ -57,7 +57,7 @@ export function useBasim() {
       const c = await api.post<BasCevabi>(yol, govde, secenek);
       return c.sonuc === 'hata' ? { durum: 'gitmedi', neden: c.ileti ?? 'Yazıcı hata verdi.' } : gitti(c);
     }
-    if (y.baglanti === 'tarayici') { const c = await api.post<YazdirCevabi>(yol, govde, secenek); setSayfa(c); return gitti(c); }
+    if (y.baglanti === 'tarayici') { const c = await api.post<YazdirCevabi>(yol, govde, secenek); setSayfa({ baski: c, a4: y.kagit === 'a4' }); return gitti(c); }
     if (y.baglanti === 'dosya') { const c = await api.post<IndirCevabi>(yol, govde, secenek); komutuIndir(c); return gitti(c); }
     // Aygıt önce aranır: bağlı değilse deftere "basıldı" satırı hiç yazılmaz.
     const aygit = await eslesmisYazici();
@@ -84,5 +84,5 @@ export function useBasim() {
       for (const queryKey of [anahtarlar.baskilar, anahtarlar.bekleyenler, anahtarlar.bul, anahtarlar.secim, anahtarlar.ciktilar]) void istemci.invalidateQueries({ queryKey });
     }
   };
-  return { bas, basiyor, sayfalar: sayfa && createPortal(<BaskiSayfalari baski={sayfa} />, document.body) };
+  return { bas, basiyor, sayfalar: sayfa && createPortal(<BaskiSayfalari baski={sayfa.baski} a4={sayfa.a4} />, document.body) };
 }
