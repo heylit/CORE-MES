@@ -41,11 +41,11 @@
 .tc-ht-ornek { color: var(--faint); }
 .tc-ht-boy { position: absolute; inset-block: 0; inset-inline-end: calc(var(--b-1) * -1); inline-size: var(--b-2); z-index: 1; cursor: col-resize; touch-action: none; }
 .tc-ht-boy:hover { background: color-mix(in srgb, var(--hazard) 35%, transparent); }
-.tc-ht-tutamak { position: absolute; inset-block-end: calc(var(--b-1) * -1); inset-inline-end: calc(var(--b-1) * -1); z-index: 1; inline-size: var(--b-2); block-size: var(--b-2); border: var(--cizgi-ince) solid var(--panel-solid); background: var(--hazard); cursor: crosshair; }
+.tc-ht-tutamak { position: absolute; inset-block-end: calc(var(--b-1) * -1); inset-inline-end: calc(var(--b-1) * -1); z-index: 1; inline-size: var(--b-2); block-size: var(--b-2); border: var(--cizgi-ince) solid var(--panel-solid); background: var(--hazard); cursor: crosshair; touch-action: none; }
 .tc-ht-giris { position: absolute; inset: 0; z-index: 1; }
 .tc-ht-giris > input { box-sizing: border-box; inline-size: 100%; block-size: 100%; padding: 0 var(--b-2); border: var(--cizgi) solid var(--hazard); border-radius: 0; background: var(--panel-solid); color: var(--ink); font: inherit; outline: none; }
 td[data-sag] > .tc-ht-giris > input { text-align: end; }
-.tc-ht-oneri { margin: 0; padding: var(--b-1); list-style: none; min-inline-size: 18rem; max-inline-size: calc(100vw - var(--b-4)); max-block-size: min(20rem, var(--tc-acilir-sigar, 20rem)); overflow: auto; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); color: var(--ink); box-shadow: var(--shadow); font-size: var(--yazi-s); }
+.tc-ht-oneri { margin: 0; padding: var(--b-1); list-style: none; min-inline-size: min(18rem, calc(100vw - var(--b-4))); max-inline-size: calc(100vw - var(--b-4)); max-block-size: min(20rem, var(--tc-acilir-sigar, 20rem)); overflow: auto; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); color: var(--ink); box-shadow: var(--shadow); font-size: var(--yazi-s); }
 .tc-ht-oneri > li { display: flex; align-items: center; justify-content: space-between; gap: var(--b-3); min-block-size: var(--dugme-boy); padding: 0 var(--b-2); border-radius: var(--yari-1); cursor: pointer; }
 .tc-ht-oneri > li > small { color: var(--muted); }
 .tc-ht-oneri > li:is([aria-selected='true'], :hover) { background: color-mix(in srgb, var(--hazard) 12%, transparent); }
@@ -64,8 +64,13 @@ td[data-sag] > .tc-ht-giris > input { text-align: end; }
 @media (min-width: 768px) {
   .tc-ht-daha { display: none; }
   .tc-ht-tablo :is(th, td)[data-sabit] { position: sticky; inset-inline-start: calc(var(--ht-sira) + var(--ht-sol)); z-index: 1; }
+  /* Sabit hücreler kendi katmanındadır; tutamak alttaki satırın hücresinin altında kalmasın. */
+  .tc-ht-tablo td[data-sabit]:has(> .tc-ht-tutamak) { z-index: 2; }
   .tc-ht-tablo thead th[data-sabit] { z-index: 3; }
 }
-@media (max-width: 1023px) { .tc-ht-arac:not([data-yazi]) > span, .tc-ht-ipucu { display: none; } }
-@media (max-width: 767px) { .tc-ht-arac[data-ikincil] { display: none; } }
+.tc-ht-cubuk[data-dar] .tc-ht-arac:not([data-yazi]) > span { display: none; }
+@media (max-width: 1023px) { .tc-ht-ipucu { display: none; } }
+@media (max-width: 767px) { .tc-ht-arac[data-ikincil], .tc-ht-arac:not([data-yazi]) > span { display: none; } }
+/* Parmak için basma alanı görünen kareden büyüktür. */
+@media (pointer: coarse) { .tc-ht-tutamak { inline-size: var(--b-3); block-size: var(--b-3); } .tc-ht-tutamak::before { content: ''; position: absolute; inset: -0.875rem; } }
 @media (max-width: 767px), (pointer: coarse) { .tc-ht { --ht-satir: 2.5rem; } .tc-ht-giris > input { font-size: var(--yazi-m); } }

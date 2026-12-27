@@ -31,6 +31,7 @@ export const SIMGELER = {
   "chart": "M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6",
   "gauge": "M4.5 17a8.5 8.5 0 1 1 15 0M12 13l4-5",
   "next": "M5 5l9 7-9 7zM18 5v14",
+  "forward": "M4 12h16m-6-6l6 6-6 6",
   "rotate": "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6",
   "tool": "M4 20l7-7M13.5 4.5l6 6-3 3-6-6zM10 11l3 3",
   "bell": "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",

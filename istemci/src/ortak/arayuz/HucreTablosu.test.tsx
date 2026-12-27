@@ -182,6 +182,48 @@ describe('HucreTablosu', () => {
     tus('d', { ctrlKey: true });
     expect(yazilanlar().at(-1)).toEqual(['b.op=FRZ']);
   });
+  it('tek hücrede aşağı doldur üstteki satırı alır, ara satırı atlar; üstte satır yoksa söyler', () => {
+    kur({}, [ILK[0]!, { ...satir('p'), baslik: 'ORN-1' }, ILK[1]!]);
+    bas(0, 1);
+    tus('d', { ctrlKey: true });
+    expect(olaylar).toHaveLength(0);
+    expect(screen.getByRole('status').textContent).toContain('üstünde satır olan');
+    bas(2, 1);
+    tus('d', { ctrlKey: true });
+    expect(yazilanlar()).toEqual([['b.op=FRZ']]);
+  });
+  it('köşe tutamağı parmakla üç satırı doldurur; yarıda kesilirse yazmaz; çekmeden dokununca alttaki hücre seçilir', () => {
+    kur();
+    let alt: HTMLElement[] = [];
+    document.elementsFromPoint = () => alt;
+    const tutamak = () => document.querySelector<HTMLElement>('.tc-ht-tutamak')!;
+    const cek = (son: 'pointerUp' | 'pointerCancel') => {
+      fireEvent.pointerDown(tutamak(), { button: 0, buttons: 1, pointerType: 'touch' });
+      alt = [tutamak(), h(2, 1)];
+      fireEvent.pointerMove(screen.getByRole('grid'), { buttons: 1, pointerType: 'touch' });
+      fireEvent[son](screen.getByRole('grid'), { pointerType: 'touch' });
+    };
+    bas(0, 1);
+    cek('pointerCancel');
+    expect(olaylar).toHaveLength(0);
+    expect(document.querySelector('[data-dolacak]')).toBeNull();
+    cek('pointerUp');
+    expect(yazilanlar()).toEqual([['b.op=FRZ', 'c.op=FRZ']]);
+    bas(0, 1);
+    alt = [tutamak(), h(1, 1)];
+    fireEvent.pointerDown(tutamak(), { button: 0, buttons: 1, pointerType: 'touch' });
+    fireEvent.pointerUp(screen.getByRole('grid'), { pointerType: 'touch' });
+    expect(h(1, 1).dataset.odak).toBe('');
+    expect(olaylar).toHaveLength(1);
+  });
+  it('durum satırındaki neden hücrenin hâlinin rengini taşır', () => {
+    kur({ hucreHali: (t, s) => (s !== 'op' || t.k === 'c' ? null : t.k === 'a' ? { tur: 'hata', neden: 'Yok.' } : { tur: 'eksik', neden: 'Eksik.' }) });
+    const tur = () => document.querySelector<HTMLElement>('.tc-ht-mesaj')?.dataset.tur;
+    bas(0, 1);
+    expect(tur()).toBe('hata');
+    bas(1, 1);
+    expect(tur()).toBe('uyari');
+  });
   it('Delete hücreyi boşaltır; bütün satır seçiliyken satır silmeyi ister, kendisi silmez', () => {
     const satirIste = vi.fn();
     kur({ satirIste });

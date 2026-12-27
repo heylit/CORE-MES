@@ -107,6 +107,7 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
   const { satirlar, sutunlar, kimlik, yazabilir, bildir } = o;
   const kok = useId();
   const kap = useRef<HTMLDivElement>(null);
+  const cubuk = useRef<HTMLDivElement>(null);
   const [secim, secimYaz] = useState<HucreSecimi | null>(null);
   const [duzen, duzenYaz] = useState<Duzen | null>(null);
   const [kopya, kopyaYaz] = useState<HucreSecimi | null>(null);
@@ -233,6 +234,13 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
   const doldur = (son: number, kaynakBoyu: number) => {
     yaz('doldur', doldurmaIstekleri(veriSatirlari(a.r1, son), kaynakBoyu, secilenSutunlar, oku));
   };
+  // Tek satır seçiliyken üstündeki veri satırını alır (Excel'deki gibi); dokunmatikte çok satır seçilemediği için tek yol budur.
+  const ustSatir = secililer.length === 1 ? veriSatirlari(0, kimlikler.indexOf(secililer[0]!) - 1).at(-1) : undefined;
+  const asagiDoldur = () => {
+    if (secililer.length > 1) { doldur(a.r2, 1); return; }
+    if (ustSatir === undefined) { bildir({ tur: 'bilgi', metin: 'Doldurmak için üstünde satır olan bir hücre seç.' }); return; }
+    yaz('doldur', doldurmaIstekleri([ustSatir, secililer[0]!], 1, secilenSutunlar, oku));
+  };
   const satirIste = (istek: SatirIstegi) => { if (yazabilir && secililer.length > 0) o.satirIste?.(istek, secililer); };
   const temizle = () => { if (butunSatir && o.satirIste) satirIste('sil'); else yaz('sil', seciliHucreler('')); };
 
@@ -283,7 +291,7 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
     if (ctrl && harf === 'z') { yap(() => { bildir(null); if (e.shiftKey) o.yinele?.(); else o.geriAl?.(); }); return; }
     if (ctrl && harf === 'y') { yap(() => { o.yinele?.(); }); return; }
     if (ctrl && harf === 'a') { yap(() => { alanSec(0, kimlikler.length - 1, 0, sutunlar.length - 1); }); return; }
-    if (ctrl && harf === 'd') { yap(() => { doldur(a.r2, 1); }); return; }
+    if (ctrl && harf === 'd') { yap(asagiDoldur); return; }
     if (ctrl && e.key === '-' && o.satirIste) { yap(() => { satirIste('sil'); }); return; }
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && o.satirIste) { yap(() => { satirIste(e.key === 'ArrowUp' ? 'yukari' : 'asagi'); }); return; }
     if (e.key === ' ' && e.shiftKey) { yap(() => { alanSec(a.r1, a.r2, 0, sutunlar.length - 1); }); return; }
@@ -307,6 +315,9 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
     const h = e?.closest<HTMLElement>('[data-r],[data-c]');
     return { r: Number(h?.dataset.r ?? -1), c: Number(h?.dataset.c ?? -1) };
   };
+  // Dokunmatikte tutamağın basma alanı komşu hücrelerin üstüne taşar; altında hangi hücre olduğu tutamak sayılmadan bulunur.
+  const altindaki = (e: PointerEvent) => hedef(document.elementsFromPoint(e.clientX, e.clientY).find((x) => !x.matches('.tc-ht-tutamak')) ?? null);
+  const dokun = (y: { r: number; c: number }) => { if (tek && y.r === etkin.r && y.c === etkin.c) duzenle(); else gec(y.r, y.c); };
   const bas = (e: PointerEvent<HTMLDivElement>) => {
     const h = e.target as HTMLElement;
     // Hücredeki düğme, bağlantı ve yazı kutusu kendi işini yapar.
@@ -318,7 +329,7 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
     const fare = e.pointerType !== 'touch';
     if (h.closest('.tc-ht-tutamak') !== null) { surukle.current = 'doldur'; cekilenYaz(a.r2); } else if (y.r >= 0 && y.c >= 0) {
       // Dokunmatikte seçili hücreye ikinci dokunuş yazmayı açar; parmakla kaydırma seçim uzatmaz.
-      if (!fare && tek && y.r === etkin.r && y.c === etkin.c) { e.preventDefault(); duzenle(); return; }
+      if (!fare && tek && y.r === etkin.r && y.c === etkin.c) { e.preventDefault(); dokun(y); return; }
       if (fare) surukle.current = 'hucre';
       gec(y.r, y.c, e.shiftKey);
     } else if (y.r >= 0) { if (fare) surukle.current = 'satir'; alanSec(e.shiftKey ? etkin.r : y.r, y.r, 0, sutunlar.length - 1); } else if (y.c >= 0) {
@@ -333,16 +344,21 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
     if (surukle.current === null || s === null || !k || (e.buttons & 1) === 0) return;
     const g = k.getBoundingClientRect();
     if (e.clientY > g.bottom - PAY) k.scrollTop += satirBoyu.current; else if (e.clientY < g.top + PAY) k.scrollTop -= satirBoyu.current;
-    const y = hedef(document.elementFromPoint(e.clientX, e.clientY));
+    const y = altindaki(e);
     if (surukle.current === 'doldur') { if (y.r >= 0) cekilenYaz(Math.max(a.r2, y.r)); return; }
     if (surukle.current === 'sutun') { if (y.c >= 0) secimYaz({ ...s, ucSutun: sutunKimlikleri[y.c]! }); return; }
     if (y.r < 0) return;
     secimYaz({ ...s, ucSatir: kimlikler[y.r]!, ucSutun: surukle.current === 'hucre' && y.c >= 0 ? sutunKimlikleri[y.c]! : s.ucSutun });
   };
-  const birak = () => {
-    if (surukle.current === 'doldur' && cekilen !== null && cekilen > a.r2) { doldur(cekilen, secililer.length); alanSec(a.r1, cekilen, a.c1, a.c2); }
-    cekilenYaz(null);
-    surukle.current = null;
+  // Hareketi tarayıcı keserse (kaydırma, gelen arama) hiçbir şey yazılmaz; yarım doldurma bitmiş sanılmasın.
+  const kes = () => { cekilenYaz(null); surukle.current = null; };
+  const birak = (e: PointerEvent<HTMLDivElement>) => {
+    const doldurma = surukle.current === 'doldur';
+    kes();
+    if (!doldurma) return;
+    if (cekilen !== null && cekilen > a.r2) { doldur(cekilen, secililer.length); alanSec(a.r1, cekilen, a.c1, a.c2); return; }
+    const y = altindaki(e);
+    if (e.pointerType === 'touch' && y.r >= 0 && y.c >= 0) dokun(y);
   };
   const boyutla = (sutun: string, e: PointerEvent<HTMLElement>) => {
     e.stopPropagation();
@@ -413,11 +429,28 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
   const sira = satirlar.length > SANAL_ESIK
     ? cizilecekler(satirlar.length, pencere.ilk, pencere.son, [etkin.r, duzen === null ? -1 : kimlikler.indexOf(duzen.satir)])
     : satirlar.map((_, satir) => ({ satir }));
+  // Düğme adları çubuk tek satıra sığdığı sürece yazar; ekranın kendi düğmeleri yer bırakmazsa yalnız simge kalır.
+  useLayoutEffect(() => {
+    const c = cubuk.current;
+    if (!c || typeof ResizeObserver === 'undefined') return undefined;
+    const olcCubuk = () => {
+      delete c.dataset.dar;
+      const [ilk, son] = [c.firstElementChild, c.lastElementChild];
+      if (ilk && son && son.getBoundingClientRect().top >= ilk.getBoundingClientRect().bottom) c.dataset.dar = '';
+    };
+    olcCubuk();
+    const g = new ResizeObserver(olcCubuk);
+    g.observe(c);
+    for (const e of c.children) if (e.matches('.tc-ht-ek')) g.observe(e);
+    return () => { g.disconnect(); };
+  }, [yazabilir, o.aracEki !== undefined]);
   const kopyaAlani = secimAlani(kopya, kimlikler, sutunKimlikleri);
   const en = (x: HucreTabloSutunu<T>) => enler[x.anahtar] ?? x.en;
   const sabitSol = (c: number): number | null => (sutunlar[c]?.sabit ? sutunlar.slice(0, c).reduce((n, x) => n + (x.sabit ? en(x) : 0), 0) : null);
   const etkinSatir = satirlar[etkin.r];
-  const neden = etkinSatir === undefined || s === null ? undefined : o.hucreHali?.(etkinSatir, s.sutun)?.neden ?? o.satirHali?.(etkinSatir)?.neden;
+  const hucreHali = etkinSatir === undefined || s === null ? null : o.hucreHali?.(etkinSatir, s.sutun) ?? null;
+  const nedenli = hucreHali?.neden !== undefined ? hucreHali : etkinSatir === undefined ? null : o.satirHali?.(etkinSatir) ?? null;
+  const nedenTuru = nedenli?.tur === 'hata' ? 'hata' : nedenli?.tur === 'eksik' || nedenli?.tur === 'uyari' ? 'uyari' : 'bilgi';
   const duzenVar = yazabilir && o.satirIste !== undefined;
 
   const arac = (simge: SimgeAdi, ad: string, ipucu: string, yap: () => void, acik: boolean, { yazili = true, ikincil = false } = {}) => (
@@ -427,33 +460,33 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
     { ad: 'Kopyala', kisayol: 'Ctrl+C', yap: () => { komutla('copy'); } },
     ...(yazabilir ? [{ ad: 'Kes', kisayol: 'Ctrl+X', yap: () => { komutla('cut'); } }, { ad: 'Yapıştır', kisayol: 'Ctrl+V', yap: panodan }] : []),
     ...(duzenVar ? [null, { ad: 'Altına satır ekle', yap: () => { satirIste('ekle'); } }, { ad: 'Satırı çoğalt', yap: () => { satirIste('cogalt'); } }, { ad: 'Satırı sil', kisayol: 'Ctrl+-', yap: () => { satirIste('sil'); } }] : []),
-    ...(yazabilir ? [null, { ad: 'Aşağı doldur', kisayol: 'Ctrl+D', yap: () => { doldur(a.r2, 1); } }, { ad: 'İçeriği temizle', kisayol: 'Delete', yap: () => { yaz('sil', seciliHucreler('')); } }] : []),
+    ...(yazabilir ? [null, { ad: 'Aşağı doldur', kisayol: 'Ctrl+D', yap: asagiDoldur }, { ad: 'İçeriği temizle', kisayol: 'Delete', yap: () => { yaz('sil', seciliHucreler('')); } }] : []),
   ];
 
   return (
     <div className="tc-ht">
-      <div className="tc-ht-cubuk" role="toolbar" aria-label={`${o.etiket} araçları`}>
+      <div ref={cubuk} className="tc-ht-cubuk" role="toolbar" aria-label={`${o.etiket} araçları`}>
         {yazabilir && <span className="tc-ht-takim">
           {arac('clipboard-check', 'Yapıştır', 'Excel\'den kopyalananı seçili hücreden başlayarak yapıştırır (Ctrl+V)', panodan, true)}
           {o.satirIste && arac('plus', 'Satır', 'Seçimin altına satır ekler', () => { satirIste('ekle'); }, true)}
           {o.satirIste && arac('kopya', 'Çoğalt', 'Seçili satırları çoğaltır', () => { satirIste('cogalt'); }, true, { ikincil: true })}
-          {arac('down', 'Doldur', 'Seçimin ilk satırını altına yazar (Ctrl+D)', () => { doldur(a.r2, 1); }, secililer.length > 1, { ikincil: true })}
+          {arac('down', 'Doldur', 'Seçimin ilk satırını altına, tek hücrede üsttekini hücreye yazar (Ctrl+D)', asagiDoldur, secililer.length > 1 || ustSatir !== undefined, { ikincil: true })}
           {o.satirIste && arac('trash', 'Satırı sil', 'Seçili satırları siler (Ctrl+-)', () => { satirIste('sil'); }, true)}
         </span>}
         {yazabilir && <span className="tc-ht-takim">
           {arac('back', 'Geri al', 'Geri al (Ctrl+Z)', () => { bildir(null); o.geriAl?.(); }, Boolean(o.geriAl), { yazili: false })}
-          {arac('next', 'Yinele', 'Yinele (Ctrl+Y)', () => { o.yinele?.(); }, Boolean(o.yinele), { yazili: false, ikincil: true })}
+          {arac('forward', 'Yinele', 'Yinele (Ctrl+Y)', () => { o.yinele?.(); }, Boolean(o.yinele), { yazili: false, ikincil: true })}
         </span>}
         {yazabilir && <span className="tc-ht-daha"><Menu etiket="Öteki araçlar" ogeler={[
           ...(o.satirIste ? [{ anahtar: 'cogalt', baslik: 'Çoğalt', simge: 'kopya' as const, sec: () => { satirIste('cogalt'); } }] : []),
-          { anahtar: 'doldur', baslik: 'Aşağı doldur', simge: 'down', sec: () => { doldur(a.r2, 1); } },
-          { anahtar: 'yinele', baslik: 'Yinele', simge: 'next', sec: () => { o.yinele?.(); } },
+          { anahtar: 'doldur', baslik: 'Aşağı doldur', simge: 'down', sec: asagiDoldur },
+          { anahtar: 'yinele', baslik: 'Yinele', simge: 'forward', sec: () => { o.yinele?.(); } },
         ]} /></span>}
         {o.aracEki !== undefined && <span className="tc-ht-ek">{o.aracEki}</span>}
       </div>
       <div ref={kap} className="tc-ht-kap" role="grid" aria-label={o.etiket} aria-rowcount={satirlar.length + 1} aria-colcount={sutunlar.length} aria-multiselectable="true" aria-readonly={!yazabilir}
         aria-activedescendant={duzen === null && etkinSatir !== undefined ? hucreKimligi(etkin.r, etkin.c) : undefined} tabIndex={0}
-        onKeyDown={tus} onPointerDown={bas} onPointerMove={cek} onPointerUp={birak} onPointerCancel={birak} onScroll={olc}
+        onKeyDown={tus} onPointerDown={bas} onPointerMove={cek} onPointerUp={birak} onPointerCancel={kes} onScroll={olc}
         onDoubleClick={(e) => { if ((e.target as HTMLElement).closest('button, a, input, th') === null) duzenle(); }}
         onContextMenu={(e) => { if (duzen !== null) return; e.preventDefault(); menuYaz({ x: e.clientX, y: e.clientY }); }}
         onCopy={(e) => { kopyala(e, false); }} onCut={(e) => { kopyala(e, true); }}
@@ -500,7 +533,7 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
         <div className="tc-ht-durumic" role="status">
         {o.ozet}
         {o.mesaj !== null ? <span className="tc-ht-mesaj" data-tur={o.mesaj.tur}>{o.mesaj.metin}{o.mesaj.geriAlinir && o.geriAl && <button type="button" className="tc-ht-bag" onClick={() => { bildir(null); o.geriAl?.(); odakla(); }}>Geri al</button>}</span>
-          : neden !== undefined ? <span className="tc-ht-mesaj" data-tur="uyari">Satır {etkin.r + 1}: {neden}</span> : null}
+          : nedenli?.neden !== undefined ? <span className="tc-ht-mesaj" data-tur={nedenTuru}>Satır {etkin.r + 1}: {nedenli.neden}</span> : null}
         </div>
         <span className="tc-ht-ipucu">Enter alt satır · Tab yan hücre · Esc tablodan çıkar</span>
       </div>

@@ -34,6 +34,7 @@ export const SIMGE_ADLARI: Record<SimgeAdi, string> = {
   chart: 'Grafik',
   gauge: 'Gösterge',
   next: 'Sonraki',
+  forward: 'İleri git',
   rotate: 'Döndür',
   tool: 'Alet',
   bell: 'Zil',
