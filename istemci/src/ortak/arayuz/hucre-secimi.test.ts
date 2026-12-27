@@ -122,6 +122,8 @@ describe('yapıştırma', () => {
     const ic = yapistir('DEL\tokunan söz\tT9', { sutunlar: arada, basSutun: 0, kopyaSutunlari: ['op', 'okunan', 'yer'] });
     expect([kisa(ic.olay.hucreler), ic.olay.sigmayanSutun]).toEqual([['a.op=DEL', 'a.yer=T9'], 0]);
     expect(kisa(yapistir('T8', { sutunlar: arada, basSutun: 2, kopyaSutunlari: ['okunan'] }).olay.hucreler)).toEqual(['a.yer=T8']);
+    // Kopyalanan sütun sayısı tutmuyorsa metin dışarıdandır; kilitli sütunun sırasındaki değer düşmez.
+    expect(kisa(yapistir('DEL\tT9\t3', { sutunlar: arada, basSutun: 0, kopyaSutunlari: ['op', 'okunan'] }).olay.hucreler)).toEqual(['a.op=DEL', 'a.yer=T9', 'a.sure=3']);
     expect(kisa(yapistir('9', { sutunlar: arada, basSutun: 0, seciliSutun: 3 }).olay.hucreler)).toEqual(['a.op=9', 'a.yer=9']);
   });
   it('özet yazılmayanı söyler', () => {

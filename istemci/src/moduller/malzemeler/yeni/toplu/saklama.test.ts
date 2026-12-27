@@ -21,6 +21,12 @@ describe('toplu ekleme: yarım tablo', () => {
     eskileriTemizle(1000 + SAKLAMA_MS);
     expect(Object.keys(localStorage).sort()).toEqual(['tmi-malzemeler-birim', 'tmi-malzemeler-toplu-8']);
   });
+  it('kartı farklı duran satır işaretiyle geri gelir; başka sürümün kaydı okunmaz', () => {
+    tabloSakla(7, [satir({ metin: 'ORN 1' }, { kart: 't1', ret: 'farklı', farkli: true })]);
+    expect(tabloOku(7)).toMatchObject([{ kart: 't1', farkli: true }]);
+    localStorage.setItem('tmi-malzemeler-toplu-7', JSON.stringify({ ...JSON.parse(localStorage.getItem('tmi-malzemeler-toplu-7')!) as object, surum: 99 }));
+    expect(tabloOku(7)).toEqual([]);
+  });
   it('K14: depo doluyken yazılamadığı bilinir, hata taşmaz', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('dolu', 'QuotaExceededError'); });
     expect(tabloSakla(7, [satir({ metin: 'ORN' })])).toBe(false);

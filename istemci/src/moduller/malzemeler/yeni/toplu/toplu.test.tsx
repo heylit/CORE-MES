@@ -9,7 +9,7 @@ beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 // Kaydedilen kartlar listeye girer; `red` kartın adına ya da sırasına göre cevabı değiştirir.
-function sunucu(red: (sira: number, govde: KatalogKartiKaydetGovdesi) => Response | 'cevapsiz' | null = () => null, ek: Record<string, Yanit> = {}) {
+function sunucu(red: (sira: number, govde: KatalogKartiKaydetGovdesi) => Response | 'cevapsiz' | null | Promise<null> = () => null, ek: Record<string, Yanit> = {}) {
   const acilan = new Map<string, Record<string, unknown>>();
   let sira = 0;
   const kaydet: Record<string, Yanit> = {};
@@ -24,7 +24,7 @@ function sunucu(red: (sira: number, govde: KatalogKartiKaydetGovdesi) => Respons
     const govde = JSON.parse(String(secenek!.body)) as KatalogKartiKaydetGovdesi;
     istekler.push({ yontem: 'POST', yol: adres.replace('/api', ''), govde });
     const kod = `ORN-${String(++sira)}`;
-    const cevap = red(sira, govde);
+    const cevap = await red(sira, govde);
     if (cevap instanceof Response) return cevap;
     if (acilan.has(kimlik)) return json(409, { kod: 'CAKISMA', mesaj: 'Bu kartı başka biri değiştirdi.', ayrinti: { surum: 1 } });
     acilan.set(kimlik, { ...govde.kayit, onay: { durum: 'taslak', red: {} }, com: { ...(govde.kayit['com'] as object), kod } });
@@ -178,6 +178,19 @@ describe('toplu malzeme ekleme', () => {
     expect(await screen.findByText('3 malzeme taslağa düştü.')).toBeTruthy();
   });
 
+  it('aynı malzemenin ilk satırı reddedilirse ikincinin kartına olmayan kod yazılmaz', async () => {
+    const { istekler } = sunucu((s) => (s === 1 ? json(400, { kod: 'DOGRULAMA', mesaj: 'ORN ret nedeni.' }) : null));
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme / ad', '6082 Ø40x3000\n6082 Ø40x3000');
+    fireEvent.click(dugme('Aynısı: 1. satır'));
+    const p = await screen.findByRole('dialog');
+    fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'ORN ayrı izlenecek' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Yine de ekle' }));
+    fireEvent.click(dugme('Taslağa kaydet (2)'));
+    await screen.findByText('1 malzeme taslağa düştü.');
+    expect((kayitlar(istekler)[1]!.kayit['mukerrerOnay'] as { kartlar: string[] }).kartlar).toEqual([]);
+  });
+
   it('geri alma yapıştırmayı tek adımda döndürür; kayıttan sonra geri alınacak adım kalmaz', async () => {
     sunucu();
     yeniEkranAc(ADRES);
@@ -218,9 +231,33 @@ describe('toplu malzeme ekleme', () => {
     fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'ORN çapları farklı' } });
     fireEvent.click(within(p).getByRole('checkbox', { name: 'Adı farklı öteki 1 satıra da yaz' }));
     fireEvent.click(within(p).getByRole('button', { name: 'Yine de ekle' }));
+    expect([1, 2, 3].map((r) => hucre(r, 'Kontrol').textContent)).toEqual(['Hazır, uyarılı', 'Hazır, uyarılı', 'Aynısı: 1. satır']);
     fireEvent.click(await screen.findByRole('button', { name: 'Taslağa kaydet (3)' }));
     await screen.findByText('3 malzeme taslağa düştü.');
     expect(kayitlar(istekler).map((x) => x.ozet.mukerrer_gerekcesi)).toEqual([null, 'ORN çapları farklı', 'ORN çapları farklı']);
+  });
+
+  it('işaretlenmezse neden yalnız sorulan satıra yazılır', async () => {
+    sunucu();
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme türü', ['ORN freze 6', 'ORN freze 8', 'ORN freze 10'].map((ad) => `Sarf\t${ad}\tKesici takım\tParmak freze\tadet`).join('\n'));
+    fireEvent.click(within(hucre(1, 'Kontrol')).getByRole('button'));
+    const p = await screen.findByRole('dialog', { name: 'Kategorisi ve çeşidi aynı malzeme var' });
+    fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'ORN çapları farklı' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Yine de ekle' }));
+    expect([1, 2].map((r) => hucre(r, 'Kontrol').textContent)).toEqual(['Hazır, uyarılı', 'Çeşidi aynı: 1. satır']);
+  });
+
+  it('sayfa kapanınca tablo bırakılır; "Burada sürdür" saklananla buradakini birleştirir', async () => {
+    sunucu();
+    localStorage.setItem('tmi-malzemeler-toplu-7', JSON.stringify({ surum: 1, t: Date.now(), satirlar: [{ h: { metin: '6082 Ø40x3000' } }] }));
+    localStorage.setItem('tmi-malzemeler-toplu-sekme-7', JSON.stringify({ sekme: 'baska', t: Date.now() }));
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme / ad', '6082 Ø41x3000');
+    fireEvent.click(dugme('Burada sürdür'));
+    expect([0, 1].map((r) => hucre(r, 'Malzeme / ad').textContent)).toEqual(['6082 Ø40x3000', '6082 Ø41x3000']);
+    fireEvent(window, new Event('pagehide'));
+    expect(localStorage.getItem('tmi-malzemeler-toplu-sekme-7')).toBeNull();
   });
 
   it('tedarikçi adı firmaya bağlanır; bulunmayan ad uyarıyla yazı olarak kalır', async () => {
@@ -308,5 +345,69 @@ describe('toplu malzeme ekleme', () => {
     fireEvent.click(dugme('Taslağa kaydet (1)'));
     fireEvent.click(await screen.findByRole('button', { name: 'Katalogda göster' }));
     expect(await screen.findByText('2 / 4 kart')).toBeTruthy();
+  });
+
+  it('cevabı kaybolan kart sunucuda değişmişse satır "Kartı farklı" olur ve bir daha gönderilmez', async () => {
+    const { istekler, acilan } = sunucu((s) => (s === 1 ? 'cevapsiz' : null));
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme / ad', '6082 Ø40x3000');
+    fireEvent.click(dugme('Taslağa kaydet (1)'));
+    await screen.findByText(/1 satır kaydedilmedi/);
+    const [kimlik, kayit] = [...acilan][0]!;
+    acilan.set(kimlik, { ...kayit, com: { ...(kayit['com'] as object), ad: 'ORN başkası değiştirdi' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeniden dene (1)' }));
+    await waitFor(() => { expect(hucre(0, 'Kontrol').textContent).toBe('Kartı farklı'); });
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Taslağa kaydet (0)' })).disabled).toBe(true);
+    expect(kayitlar(istekler)).toHaveLength(2);
+  });
+
+  it('kayıt sürerken tablo yazılmaz; sayfadan çıkınca sıradaki satır gönderilmez', async () => {
+    let birak: () => void = () => undefined;
+    const { istekler, acilan } = sunucu(() => new Promise<null>((r) => { birak = () => { r(null); }; }));
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme / ad', '6082 Ø40x3000\n6082 Ø41x3000');
+    fireEvent.click(dugme('Taslağa kaydet (2)'));
+    await waitFor(() => { expect(kayitlar(istekler)).toHaveLength(1); });
+    await yapistir(1, 'Malzeme / ad', 'ORN başka');
+    expect(hucre(1, 'Malzeme / ad').textContent).toBe('6082 Ø41x3000');
+    cleanup();
+    birak();
+    await waitFor(() => { expect(acilan.size).toBe(1); });
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(kayitlar(istekler)).toHaveLength(1);
+  });
+
+  it('çoğaltılan satır nedeni taşımaz, yeniden sorulur; satır Alt ve okla yer değiştirir', async () => {
+    sunucu();
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme / ad', 'C45 Ø50x1000\n6082 Ø40x3000');
+    fireEvent.click(dugme('Aynısı: HM-MET-C45-0001'));
+    const p = await screen.findByRole('dialog', { name: 'Bu malzeme zaten var' });
+    fireEvent.change(within(p).getByRole('textbox'), { target: { value: 'ORN ayrı izlenecek' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Yine de ekle' }));
+    sec(0, 'Malzeme / ad');
+    fireEvent.click(dugme('Çoğalt'));
+    expect([0, 1].map((r) => hucre(r, 'Kontrol').textContent)).toEqual(['Hazır, uyarılı', 'Aynısı: HM-MET-C45-0001']);
+    const adlar = () => [0, 1, 2].map((r) => hucre(r, 'Malzeme / ad').textContent);
+    sec(2, 'Malzeme / ad');
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'ArrowUp', altKey: true });
+    expect(adlar()).toEqual(['C45 Ø50x1000', '6082 Ø40x3000', 'C45 Ø50x1000']);
+    sec(0, 'Malzeme / ad');
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'ArrowDown', altKey: true });
+    expect(adlar()).toEqual(['6082 Ø40x3000', 'C45 Ø50x1000', 'C45 Ø50x1000']);
+  });
+
+  it('çoğaltma 200 satırı aşmaz: yer alttaki boş satırdan açılır, dolu satır düşmez', async () => {
+    sunucu();
+    localStorage.setItem('tmi-malzemeler-toplu-7', JSON.stringify({ surum: 1, t: Date.now(), satirlar: Array.from({ length: 199 }, (_, i) => ({ h: { metin: `ORN ${String(i)}` } })) }));
+    yeniEkranAc(ADRES);
+    await izgara();
+    const sakli = () => (JSON.parse(localStorage.getItem('tmi-malzemeler-toplu-7')!) as { satirlar: { h: { metin: string } }[] }).satirlar.map((x) => x.h.metin);
+    sec(0, 'Malzeme / ad');
+    fireEvent.click(dugme('Çoğalt'));
+    expect([sakli().length, sakli()[1], sakli().at(-1)]).toEqual([200, 'ORN 0', 'ORN 198']);
+    fireEvent.click(dugme('Çoğalt'));
+    expect(screen.getByText('Tablo en çok 200 satır alır.')).toBeTruthy();
+    expect(sakli()).toHaveLength(200);
   });
 });

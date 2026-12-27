@@ -135,6 +135,7 @@ describe('toplu ekleme: tablo ve kart', () => {
     expect(icerikAyniMi(k, { ...sunucu, dims: { ...sunucu.dims, l: 2000 } })).toBe(false);
     expect(icerikAyniMi(k, { ...sunucu, com: { ...sunucu.com, ad: 'ORN' } })).toBe(false);
     expect(icerikAyniMi(k, { ...sunucu, com: { ...sunucu.com, tedId: 9 } })).toBe(false);
+    expect(icerikAyniMi(k, { ...sunucu, com: { ...sunucu.com, birim: 'boy' } })).toBe(false);
   });
   it('tedarikçi: tek eşleşen bağlanır, aranırken satır bekler, bulunamazsa uyarıyla geçer; aynı adda iki firma tahmin edilmez', () => {
     const s = satir({ metin: '6082 Ø40x3000', ted: 'orn çelik' });
