@@ -100,7 +100,10 @@ describe('Logo\'dan cari (2118)', () => {
     adYaz('De');
     await beklemePayi();
     expect(logoIstekleri(istekler)).toEqual([]);
-    for (const ad of ['Den', 'Dene', 'Denem', 'Deneme']) adYaz(ad);
+    for (const ad of ['Den', 'Dene', 'Denem', 'Deneme']) {
+      adYaz(ad);
+      await new Promise((c) => { setTimeout(c, 60); });
+    }
     await screen.findByRole('button', { name: 'Deneme Logo Cari: Bilgileri al' }, { timeout: 3000 });
     expect(logoIstekleri(istekler)).toEqual(['Deneme']);
   });

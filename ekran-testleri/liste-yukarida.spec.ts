@@ -101,7 +101,10 @@ test('Müşteriler ve Tedarikçiler: bilgisayar ve tablette tablo satırı; tele
   const kap = page.locator('.tc-kabuk-icerik .tc-tablo-kap').first();
   await expect(kap.locator('tbody tr').first()).toBeVisible();
   if ((page.viewportSize()?.width ?? 0) >= 768) await expect(kap).not.toHaveAttribute('data-kip', 'kart');
-  else await expect(kap).toHaveAttribute('data-kip', 'kart');
+  else {
+    await expect(kap).toHaveAttribute('data-kip', 'kart');
+    await expect(kap.locator('tbody tr').first()).toHaveAttribute('data-kisa', /kapali|tam/);
+  }
 });
 
 for (const gorunum of ['sahipsiz', 'defter']) {
@@ -129,10 +132,9 @@ test('Müşteriler ve Tedarikçiler: uzun unvan tabloyu yana kaydırmaz', async 
   await ac('/musteri-tedarikci');
   const uzun = page.locator('.tc-mt-firma', { hasText: 'ORNEK Uzun Unvanlı' });
   await expect(uzun).toBeVisible();
-  const sutun = async (ad: string) => (await page.getByRole('columnheader', { name: ad }).first().boundingBox())!;
   const kap = (await page.locator('.tc-kabuk-icerik .tc-tablo-kap').first().boundingBox())!;
-  const il = await sutun('İl');
-  expect(il.x + il.width, 'İl sütunu kaydırmadan görünür').toBeLessThanOrEqual(kap.x + kap.width + 1);
+  const telefon = (await page.getByRole('columnheader', { name: /^Telefon/ }).boundingBox())!;
+  expect(telefon.x + telefon.width, 'Telefon sütunu kaydırmadan görünür').toBeLessThanOrEqual(kap.x + kap.width + 1);
 });
 
 // 5212: NC hazırlığı başlamış emirde çip sayısı artar; Hazırlık sütunu yine sağa sabit düğmelerin altına girmez.

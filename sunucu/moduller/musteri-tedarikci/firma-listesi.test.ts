@@ -11,7 +11,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kategoriAgaciCozucusuKaydet } from './disari.ts';
-import * as sorgular from './sorgular.ts';
+import * as servis from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -88,8 +88,8 @@ describe('firma listesi, tek okuma (5360) (gerçek PostgreSQL)', () => {
       kategoriler: [{ tur: 'hizmet', kod: 'isil', ad: 'Isıl işlem' }, { tur: 'hizmet', kod: 'silinmis', ad: null }], sektorler: [sektor],
     });
     assert.deepEqual([l.firmalar[2]!.kategoriler, l.firmalar[2]!.sektorler, l.firmalar[2]!.eskiKodlar], [[], [], []]);
-    const sinirli = await o().vt.tx((db) => sorgular.firmaKayitlari(db, 2));
-    assert.deepEqual(sinirli.map((f) => [f.id, f.toplam]), [[c, 4], [cd, 4]], 'kesilen kısım pasifler ve addaki son harfler');
+    const sinirli = await o().vt.tx((db) => servis.firmaKayitlari(db, 2));
+    assert.deepEqual([sinirli.firmalar.map((f) => f.id), sinirli.toplam], [[c, cd], 4], 'kesilen kısım pasifler ve addaki son harfler');
   });
 
   // Aynı firmayı sayfalı uç da bulur; ekranın araması telefon, il ve kategoriyi de tarar, ama bunlardan azını bulmaz.
