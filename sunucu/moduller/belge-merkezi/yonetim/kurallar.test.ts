@@ -74,5 +74,8 @@ test('CZ-54 kitle: kısıtlı olmayanda rol tutulmaz, yinelenen rol bir kez yaz�
   assert.deepEqual(kitleSadesi({ kisitli: true, gorenRoller: [3, 2, 3] }), { kisitli: true, gorenRoller: [3, 2] });
   assert.equal(ayniKitle({ kisitli: true, gorenRoller: [2, 3] }, { kisitli: true, gorenRoller: [3, 2] }), true);
   assert.equal(ayniKitle({ kisitli: true, gorenRoller: [2] }, { kisitli: true, gorenRoller: [3] }), false);
+  // Rol eklemek de çıkarmak da değişikliktir.
+  assert.equal(ayniKitle({ kisitli: true, gorenRoller: [1] }, { kisitli: true, gorenRoller: [1, 2] }), false);
+  assert.equal(ayniKitle({ kisitli: true, gorenRoller: [1, 2] }, { kisitli: true, gorenRoller: [1] }), false);
   assert.equal(ayniKitle({ kisitli: true, gorenRoller: [] }, { kisitli: false, gorenRoller: [] }), false);
 });
