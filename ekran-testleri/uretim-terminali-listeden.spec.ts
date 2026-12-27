@@ -81,7 +81,8 @@ test('geniş terminalde iş adı ve operasyon dokunma ölçüsündedir', async (
   test.skip(bilgi.project.name === 'g360', 'geniş düzenin öğeleri');
   await sahteTerminal(page);
   await ac('/uretim-terminali');
-  await page.locator('.tc-ie-bant').waitFor();
+  // Bant, iş gelene kadar "Bu istasyonda iş yok" diye de çizilir; ölçü iş geldikten sonradır.
+  await page.locator('.tc-ie-bant .tc-ie-hal').waitFor();
   for (const s of ['.tc-ie-ad', '.tc-ie-kimlik > button']) {
     const b = await boy(page, s);
     if (bilgi.project.name === 'g1280') expect(b.length, s).toBeGreaterThan(0);
