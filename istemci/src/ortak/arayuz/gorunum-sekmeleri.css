@@ -21,7 +21,8 @@
 }
 .tc-gorunum-sil:hover { color: var(--ink); }
 .tc-gorunum-sil:disabled { opacity: .5; cursor: default; }
-.tc-gorunum-burada { color: var(--hold); font-weight: 400; }
+.tc-gorunum-burada { color: var(--muted); font-weight: 400; }
+.tc-gorunum-gecmedi { color: var(--hold); }
 .tc-gorunum-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-gorunum-form .tc-alan-kutu { inline-size: auto; flex: 1 1 calc(var(--menu-sabit) * 1.2); max-inline-size: var(--arama-genis); }
 .tc-gorunum-uyari { margin: 0; color: var(--hold); font-size: var(--yazi-s); }
