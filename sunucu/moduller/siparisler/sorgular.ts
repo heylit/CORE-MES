@@ -37,6 +37,9 @@ export interface SiparisSatiri {
   olusturma: string;
   guncelleme: string | null;
   onay_zamani: string | null;
+  olusturan_id: number;
+  guncelleyen_id: number | null;
+  onaylayan_id: number | null;
   surum: number;
   arsiv_an: string | null;
   arsivleyen_id: number | null;
@@ -59,7 +62,7 @@ const SECIM = `SELECT s.id, s.no, s.durum, s.firma_id, s.firma_kodu, s.musteri_s
                       ${GENEL_TOPLAM} AS genel_toplam, s.gecikme_ceza_orani,
                       s.ceza_tavani_orani, s.odeme_vadesi_gun, s.iptal_nedeni,
                       ${zamanMetni('s.olusturma')} AS olusturma, ${zamanMetni('s.guncelleme')} AS guncelleme,
-                      ${zamanMetni('s.onay_zamani')} AS onay_zamani, s.surum, ${zamanMetni('s.arsiv_an')} AS arsiv_an, s.arsivleyen_id,
+                      ${zamanMetni('s.onay_zamani')} AS onay_zamani, s.surum, ${zamanMetni('s.arsiv_an')} AS arsiv_an, s.arsivleyen_id, s.olusturan_id, s.guncelleyen_id, s.onaylayan_id,
                       s.toplu_yukleme_id IS NOT NULL AS toplu, s.logo_baglanacak, s.proje_id
                  FROM siparisler_siparis s
                  ${ARA_TOPLAM}`;
@@ -78,6 +81,7 @@ export const SIRALAMA: SiralamaTanimi<SiparisSiralamasi> = {
     tutar: { sql: GENEL_TOPLAM, tur: 'sayi', bosOlabilir: true, birim: 's.para_birimi', islem: 'siparisler.fiyat-oku' },
     kaynak: { sql: `(${LOGODAN('siparis', 's')})::int`, tur: 'sayi' }, musteriSiparisNo: { sql: 's.musteri_siparis_no', tur: 'metin', bosOlabilir: true },
     proje: adSirasi('proje_sirasi'), odemeKosulu: { sql: 's.odeme_kosulu', tur: 'metin', bosOlabilir: true }, aciklama: { sql: 's.aciklama', tur: 'metin', bosOlabilir: true },
+    kayitIzi: { sql: 'coalesce(s.guncelleme, s.olusturma)', tur: 'zaman' }, onaylayan: adSirasi('kisi_sirasi'),
   },
   ikincil: 's.id',
   varsayilan: { sutun: 's.siparis_tarihi', yon: 'azalan' },
@@ -156,13 +160,15 @@ const LOGODAN_FIYATSIZ = `s.durum = 'taslak' AND EXISTS (SELECT 1 FROM siparisle
   AND EXISTS (SELECT 1 FROM siparisler_siparis_satiri f WHERE f.siparis_id = s.id AND f.birim_fiyat IS NULL)`;
 const BIRLESIK = `WITH b AS (
   SELECT s.id::bigint AS anahtar, s.no, s.siparis_tarihi, s.termin, s.durum, s.firma_id, NULL::text AS firma, s.firma_kodu, NULL::numeric AS tutar, s.para_birimi,
-         ${LOGODAN('siparis', 's')} AS logodan, s.musteri_siparis_no, s.proje_id, s.odeme_kosulu, s.aciklama
+         ${LOGODAN('siparis', 's')} AS logodan, s.musteri_siparis_no, s.proje_id, s.odeme_kosulu, s.aciklama,
+         coalesce(s.guncelleme, s.olusturma) AS son_iz, s.onaylayan_id
     FROM siparisler_siparis s ${KOSUL}
      AND $8::boolean AND ($9::int[] IS NULL OR s.id = ANY($9::int[]) OR (${LOGODAN_FIYATSIZ}) OR (s.termin IS NULL AND s.durum IN ('taslak', 'onayli')))
      AND ($11::boolean IS NULL OR ${LOGODAN('siparis', 's')} = $11)
   UNION ALL
   SELECT -x."logoKayitNo", x.no, x.tarih, x.termin, x.hal, x."firmaId", x.firma, NULL, x.tutar, x."paraBirimi",
-         true, x."musteriSiparisNo", NULL, NULL, NULL
+         true, x."musteriSiparisNo", NULL, NULL, NULL,
+         NULL, NULL
     FROM jsonb_to_recordset($10::jsonb) AS x("logoKayitNo" bigint, no text, tarih date, termin date, hal text, "firmaId" int, firma text, tutar numeric, "paraBirimi" text, "musteriSiparisNo" text)
 )`;
 const BIRLESIK_SIRALAMA: SiralamaTanimi<SiparisSiralamasi> = {
@@ -178,6 +184,7 @@ const BIRLESIK_SIRALAMA: SiralamaTanimi<SiparisSiralamasi> = {
     },
     kaynak: { sql: 'b.logodan::int', tur: 'sayi' }, musteriSiparisNo: { sql: 'b.musteri_siparis_no', tur: 'metin', bosOlabilir: true }, proje: adSirasi('proje_sirasi'),
     odemeKosulu: { sql: 'b.odeme_kosulu', tur: 'metin', bosOlabilir: true }, aciklama: { sql: 'b.aciklama', tur: 'metin', bosOlabilir: true },
+    kayitIzi: { sql: 'b.son_iz', tur: 'zaman', bosOlabilir: true }, onaylayan: adSirasi('kisi_sirasi'),
   },
   ikincil: 'b.anahtar',
   varsayilan: { sutun: 'b.siparis_tarihi', yon: 'azalan' },
@@ -187,13 +194,13 @@ const birlesikParametreleri = (k: BirlesikKaynak): unknown[] =>
 export async function birlesikSay(db: Db, k: BirlesikKaynak): Promise<number> {
   return (await db.tek<{ n: number }>(`${BIRLESIK} SELECT count(*)::int AS n FROM b`, birlesikParametreleri(k)))?.n ?? 0;
 }
-// `firmalar` (kimlik -> ad) yalnız firmaya, `projeSirasi` yalnız projeye göre sıralanırken doludur.
-export interface BirlesikSiralamaBaglami { firmalar: ReadonlyMap<number, string>; projeSirasi: readonly number[]; kullanici: Kullanici }
+// `firmalar` (kimlik -> ad) yalnız firmaya, `projeSirasi` yalnız projeye, `kisiSirasi` yalnız onaylayana göre sıralanırken doludur.
+export interface BirlesikSiralamaBaglami { firmalar: ReadonlyMap<number, string>; projeSirasi: readonly number[]; kisiSirasi: readonly number[]; kullanici: Kullanici }
 export async function birlesikAnahtarlar(db: Db, k: BirlesikKaynak, siralama: SiralamaIstegi<SiparisSiralamasi>, s: BirlesikSiralamaBaglami, dilim: Dilim): Promise<number[]> {
   return (await db.sorgu<{ anahtar: number }>(
-    `${BIRLESIK} SELECT b.anahtar::float8 AS anahtar FROM b LEFT JOIN unnest($14::int[], $15::text[]) AS f(id, ad) ON f.id = b.firma_id ${adSirasiBirlesimi('proje_sirasi', 16, 'b.proje_id')}
+    `${BIRLESIK} SELECT b.anahtar::float8 AS anahtar FROM b LEFT JOIN unnest($14::int[], $15::text[]) AS f(id, ad) ON f.id = b.firma_id ${adSirasiBirlesimi('proje_sirasi', 16, 'b.proje_id')} ${adSirasiBirlesimi('kisi_sirasi', 17, 'b.onaylayan_id')}
       ORDER BY ${siralamaSql(BIRLESIK_SIRALAMA, siralama, s.kullanici)} LIMIT $12 OFFSET $13`,
-    [...birlesikParametreleri(k), dilim.sinir, dilim.atla, [...s.firmalar.keys()], [...s.firmalar.values()], [...s.projeSirasi]],
+    [...birlesikParametreleri(k), dilim.sinir, dilim.atla, [...s.firmalar.keys()], [...s.firmalar.values()], [...s.projeSirasi], [...s.kisiSirasi]],
   )).map((r) => r.anahtar);
 }
 export function siparislerKimlikle(db: Db, idler: readonly number[]): Promise<SiparisSatiri[]> {
@@ -209,13 +216,13 @@ export async function logodanAcilanlar(db: Db, tur: LogodanTuru, idler: readonly
   return new Set((await db.sorgu<{ id: number }>(`SELECT k.id FROM siparisler_${tur} k WHERE k.id = ANY($1::int[]) AND ${LOGODAN(tur, 'k')}`, [idler])).map((r) => r.id));
 }
 
-// `firmaSirasi` yalnız firmaya, `projeSirasi` yalnız projeye göre sıralanırken doludur (ada göre kimlikler; adları sahibi modül verir).
-export interface SiralamaBaglami { firmaSirasi: readonly number[]; projeSirasi?: readonly number[]; kullanici?: Kullanici | undefined }
+// `firmaSirasi` yalnız firmaya, `projeSirasi` yalnız projeye, `kisiSirasi` yalnız onaylayana göre sıralanırken doludur (ada göre kimlikler; adları sahibi modül verir).
+export interface SiralamaBaglami { firmaSirasi: readonly number[]; projeSirasi?: readonly number[]; kisiSirasi?: readonly number[]; kullanici?: Kullanici | undefined }
 
 export function siparisSatirlari(db: Db, s: SiparisSuzgeci, siralama: SiralamaIstegi<SiparisSiralamasi>, b: SiralamaBaglami, dilim: Dilim): Promise<SiparisSatiri[]> {
   return db.sorgu<SiparisSatiri>(
-    `${SECIM} ${adSirasiBirlesimi('firma_sirasi', 10, 's.firma_id')} ${adSirasiBirlesimi('proje_sirasi', 11, 's.proje_id')} ${KOSUL} ORDER BY ${siralamaSql(SIRALAMA, siralama, b.kullanici)} LIMIT $8 OFFSET $9`,
-    [...kosulParametreleri(s), dilim.sinir, dilim.atla, [...b.firmaSirasi], [...b.projeSirasi ?? []]],
+    `${SECIM} ${adSirasiBirlesimi('firma_sirasi', 10, 's.firma_id')} ${adSirasiBirlesimi('proje_sirasi', 11, 's.proje_id')} ${adSirasiBirlesimi('kisi_sirasi', 12, 's.onaylayan_id')} ${KOSUL} ORDER BY ${siralamaSql(SIRALAMA, siralama, b.kullanici)} LIMIT $8 OFFSET $9`,
+    [...kosulParametreleri(s), dilim.sinir, dilim.atla, [...b.firmaSirasi], [...b.projeSirasi ?? []], [...b.kisiSirasi ?? []]],
   );
 }
 
@@ -596,6 +603,7 @@ export interface TeklifBaslikSatiri {
   guncelleme: string | null;
   surum: number;
   olusturan_id: number;
+  guncelleyen_id: number | null;
   arsiv_an: string | null;
   arsivleyen_id: number | null;
   arsiv_nedeni: TeklifArsivNedeni | null;
@@ -608,7 +616,7 @@ export interface TeklifBaslikSatiri {
 const TEKLIF_SECIMI = `SELECT t.id, t.no, t.durum, t.firma_id, t.firma_kodu, t.baslik, t.para_birimi, t.istenen_tarih, t.aciklama, t.not_metni, t.kabul_surumu, t.proje_id,
                               t.siparis_id, (SELECT max(v.surum_no) FROM siparisler_teklif_surumu v WHERE v.teklif_id = t.id)::int AS son_surum_no,
                               ${zamanMetni('t.olusturma')} AS olusturma, ${zamanMetni('t.guncelleme')} AS guncelleme, t.surum,
-                              t.olusturan_id, ${zamanMetni('t.arsiv_an')} AS arsiv_an, t.arsivleyen_id, t.arsiv_nedeni, t.arsiv_notu,
+                              t.olusturan_id, t.guncelleyen_id, ${zamanMetni('t.arsiv_an')} AS arsiv_an, t.arsivleyen_id, t.arsiv_nedeni, t.arsiv_notu,
                               t.rfq_id, (SELECT r.no FROM siparisler_rfq r WHERE r.id = t.rfq_id) AS rfq_no
                          FROM siparisler_teklif t`;
 
@@ -617,6 +625,22 @@ const GECERLI_SURUM = `LEFT JOIN LATERAL (SELECT x.id, x.surum_no, x.iskonto_ora
                            WHERE x.teklif_id = t.id AND (t.kabul_surumu IS NULL OR x.surum_no = t.kabul_surumu) ORDER BY x.surum_no DESC LIMIT 1) v ON true`;
 const SURUM_TUTARI = `(SELECT sum(round(round(f.birim_fiyat * (100 - v.iskonto_orani) / 100, 4) * k.miktar, 2))::numeric(20,2)
                FROM siparisler_teklif_fiyati f JOIN siparisler_teklif_satiri k ON k.id = f.satir_id WHERE f.surum_id = v.id)`;
+
+// Teklifin yürürlükteki onayları: geçerli sürümün iskonto (ya da başka nedenli) ve termin onayı. Onay bekleyen, fiyatı girilmemiş ve
+// reddedilen teklifte yoktur; önceki sürümün onayı sayılmaz.
+const TEKLIF_ONAYLARI = `(SELECT o.onaylayan_id, o.an, 'iskonto' AS ne, t.id AS teklif_id FROM siparisler_teklif t ${GECERLI_SURUM} JOIN siparisler_teklif_iskonto_onayi o ON o.surum_id = v.id
+    WHERE t.durum NOT IN ('yeni', 'onay-bekliyor', 'red')
+   UNION ALL
+   SELECT p.onaylayan_id, p.onay_ani, 'termin', t.id FROM siparisler_teklif t ${GECERLI_SURUM}
+     JOIN siparisler_teklif_plan_taslagi p ON p.surum_id = v.id AND p.tur = 'satis' AND p.durum <> 'onay-bekliyor' AND p.onaylayan_id IS NOT NULL
+    WHERE t.durum NOT IN ('yeni', 'onay-bekliyor', 'red'))`;
+const sonTeklifOnaylayani = (teklifId: string): string =>
+  `(SELECT y.onaylayan_id FROM ${TEKLIF_ONAYLARI} y WHERE y.teklif_id = ${teklifId} ORDER BY y.an DESC, y.ne DESC LIMIT 1)`;
+export interface TeklifOnayiSatiri { teklif_id: number; onaylayan_id: number; an: string; ne: 'iskonto' | 'termin' }
+export function tekliflerinOnaylari(db: Db, idler: readonly number[]): Promise<TeklifOnayiSatiri[]> {
+  return idler.length === 0 ? Promise.resolve([]) : db.sorgu<TeklifOnayiSatiri>(
+    `SELECT y.teklif_id, y.onaylayan_id, ${zamanMetni('y.an')} AS an, y.ne FROM ${TEKLIF_ONAYLARI} y WHERE y.teklif_id = ANY($1::int[]) ORDER BY y.an, y.ne`, [[...idler]]);
+}
 
 // Tutarı henüz olmayan teklif çoktur; para birimi boş sayılmazsa kendi biriminin içinde kalır, listenin sonuna düşmez.
 const teklifTutarSirasi = (tutar: string, para: string): SiralamaSutunu =>
@@ -633,6 +657,7 @@ export const TEKLIF_SIRALAMASI: SiralamaTanimi<TeklifSiralamasi> = {
     siparis: { sql: '(SELECT s.no FROM siparisler_siparis s WHERE s.id = t.siparis_id)', tur: 'metin', bosOlabilir: true },
     musteriSiparisNo: { sql: '(SELECT s.musteri_siparis_no FROM siparisler_siparis s WHERE s.id = t.siparis_id)', tur: 'metin', bosOlabilir: true },
     musteriRfqNo: { sql: '(SELECT r.musteri_rfq_no FROM siparisler_rfq r WHERE r.id = t.rfq_id)', tur: 'metin', bosOlabilir: true },
+    kayitIzi: { sql: 'coalesce(t.guncelleme, t.olusturma)', tur: 'zaman' }, onaylayan: adSirasi('kisi_sirasi'),
   },
   ikincil: 't.id',
   varsayilan: { sutun: 't.olusturma', yon: 'azalan' },
@@ -653,9 +678,9 @@ export async function teklifSay(db: Db, s: TeklifSuzgeci): Promise<number> {
 
 export function teklifSatirlari(db: Db, s: TeklifSuzgeci, siralama: SiralamaIstegi<TeklifSiralamasi>, b: SiralamaBaglami, dilim: Dilim): Promise<TeklifBaslikSatiri[]> {
   return db.sorgu<TeklifBaslikSatiri>(
-    `${TEKLIF_SECIMI} ${adSirasiBirlesimi('firma_sirasi', 8, 't.firma_id')} ${adSirasiBirlesimi('proje_sirasi', 9, 't.proje_id')} ${TEKLIF_KOSULU}
+    `${TEKLIF_SECIMI} ${adSirasiBirlesimi('firma_sirasi', 8, 't.firma_id')} ${adSirasiBirlesimi('proje_sirasi', 9, 't.proje_id')} ${adSirasiBirlesimi('kisi_sirasi', 10, sonTeklifOnaylayani('t.id'))} ${TEKLIF_KOSULU}
       ORDER BY ${siralamaSql(TEKLIF_SIRALAMASI, siralama, b.kullanici)} LIMIT $6 OFFSET $7`,
-    [...teklifParametreleri(s), dilim.sinir, dilim.atla, [...b.firmaSirasi], [...b.projeSirasi ?? []]],
+    [...teklifParametreleri(s), dilim.sinir, dilim.atla, [...b.firmaSirasi], [...b.projeSirasi ?? []], [...b.kisiSirasi ?? []]],
   );
 }
 
@@ -673,12 +698,13 @@ export interface BirlesikTeklifKaynagi {
 }
 const BIRLESIK_TEKLIF = `WITH b AS (
   SELECT t.id::bigint AS anahtar, t.no, t.olusturma, t.durum, t.firma_id, NULL::text AS firma, t.firma_kodu, t.istenen_tarih AS istenen,
-         ${LOGODAN('teklif', 't')} AS logodan, t.proje_id, NULL::numeric AS tutar, t.para_birimi, t.siparis_id, t.rfq_id, NULL::text AS musteri_siparis_no
+         ${LOGODAN('teklif', 't')} AS logodan, t.proje_id, NULL::numeric AS tutar, t.para_birimi, t.siparis_id, t.rfq_id, NULL::text AS musteri_siparis_no,
+         coalesce(t.guncelleme, t.olusturma) AS son_iz
     FROM siparisler_teklif t ${TEKLIF_KOSULU} AND $6::boolean AND ($7::int[] IS NULL OR t.id = ANY($7::int[]))
      AND ($9::boolean IS NULL OR ${LOGODAN('teklif', 't')} = $9)
   UNION ALL
   SELECT -x."logoKayitNo", x.no, x.tarih::timestamp AT TIME ZONE 'Europe/Istanbul', x.hal, x."firmaId", x.firma, NULL, x.termin,
-         true, NULL, x.tutar, x."paraBirimi", NULL, NULL, x."musteriSiparisNo"
+         true, NULL, x.tutar, x."paraBirimi", NULL, NULL, x."musteriSiparisNo", NULL
     FROM jsonb_to_recordset($8::jsonb) AS x("logoKayitNo" bigint, no text, tarih date, hal text, "firmaId" int, firma text, termin date, tutar numeric, "paraBirimi" text, "musteriSiparisNo" text)
 )`;
 const BIRLESIK_TEKLIF_SIRALAMASI: SiralamaTanimi<TeklifSiralamasi> = {
@@ -692,6 +718,7 @@ const BIRLESIK_TEKLIF_SIRALAMASI: SiralamaTanimi<TeklifSiralamasi> = {
     siparis: { sql: '(SELECT s.no FROM siparisler_siparis s WHERE s.id = b.siparis_id)', tur: 'metin', bosOlabilir: true },
     musteriSiparisNo: { sql: 'coalesce(b.musteri_siparis_no, (SELECT s.musteri_siparis_no FROM siparisler_siparis s WHERE s.id = b.siparis_id))', tur: 'metin', bosOlabilir: true },
     musteriRfqNo: { sql: '(SELECT r.musteri_rfq_no FROM siparisler_rfq r WHERE r.id = b.rfq_id)', tur: 'metin', bosOlabilir: true },
+    kayitIzi: { sql: 'b.son_iz', tur: 'zaman', bosOlabilir: true }, onaylayan: adSirasi('kisi_sirasi'),
   },
   ikincil: 'b.anahtar',
   varsayilan: { sutun: 'b.olusturma', yon: 'azalan' },
@@ -703,9 +730,9 @@ export async function birlesikTeklifSay(db: Db, k: BirlesikTeklifKaynagi): Promi
 }
 export async function birlesikTeklifAnahtarlari(db: Db, k: BirlesikTeklifKaynagi, siralama: SiralamaIstegi<TeklifSiralamasi>, s: BirlesikSiralamaBaglami, dilim: Dilim): Promise<number[]> {
   return (await db.sorgu<{ anahtar: number }>(
-    `${BIRLESIK_TEKLIF} SELECT b.anahtar::float8 AS anahtar FROM b LEFT JOIN unnest($12::int[], $13::text[]) AS f(id, ad) ON f.id = b.firma_id ${adSirasiBirlesimi('proje_sirasi', 14, 'b.proje_id')}
+    `${BIRLESIK_TEKLIF} SELECT b.anahtar::float8 AS anahtar FROM b LEFT JOIN unnest($12::int[], $13::text[]) AS f(id, ad) ON f.id = b.firma_id ${adSirasiBirlesimi('proje_sirasi', 14, 'b.proje_id')} ${adSirasiBirlesimi('kisi_sirasi', 15, sonTeklifOnaylayani('b.anahtar'))}
       ORDER BY ${siralamaSql(BIRLESIK_TEKLIF_SIRALAMASI, siralama, s.kullanici)} LIMIT $10 OFFSET $11`,
-    [...birlesikTeklifParametreleri(k), dilim.sinir, dilim.atla, [...s.firmalar.keys()], [...s.firmalar.values()], [...s.projeSirasi]],
+    [...birlesikTeklifParametreleri(k), dilim.sinir, dilim.atla, [...s.firmalar.keys()], [...s.firmalar.values()], [...s.projeSirasi], [...s.kisiSirasi]],
   )).map((r) => r.anahtar);
 }
 export function tekliflerKimlikle(db: Db, idler: readonly number[]): Promise<TeklifBaslikSatiri[]> {

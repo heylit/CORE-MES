@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
+import type { KayitIzi, KayitOnayi } from '#paylasilan/kayit-izi.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { SiparisListeKalemi, SiparisListeSatiri } from '#paylasilan/sozlesme/siparisler.ts';
 import type { BirlesikSiparisCevabi, BirlesikTeklifCevabi, TeklifListeKalemi, TeklifListeSatiri } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
@@ -203,5 +204,30 @@ describe('Teklifler listesinin ayrıntıları (5045)', () => {
     expect(alt.getByText('ORN yatak')).toBeTruthy();
     expect(['miktar', 'tutar', 'durum', 'firma'].map((s) => hucre('2. kalem', s))).toEqual(['5 adet', '', '', '']);
     expect(hucre('2. kalem', 'proje')).toContain('ORN kapak hattı');
+  });
+});
+
+describe('Listelerde açan, düzenleyen ve onaylayan (5047)', () => {
+  const IZ: KayitIzi = { acan: { ad: 'ORN Açan', zaman: '2024-12-01T09:00:00+03:00' }, duzenleyen: { ad: 'ORN Düzenleyen', zaman: '2024-12-02T09:00:00+03:00' } };
+  const ONAY: KayitOnayi = { ad: 'ORN Onaylayan', zaman: '2024-12-03T10:00:00+03:00', vekaleten: null, ne: null };
+  const sirasi = (no: string) => [...satir(no).querySelectorAll('td[data-sutun]')].map((h) => h.getAttribute('data-sutun'));
+
+  it('siparişte iki sütun yan yanadır; onayı olmayanda çizgi; başlığa basınca bütün listede sıralanır', async () => {
+    const istekler = ciz('/siparisler', FIYATLI, { siparisler: [siparis(11, { durum: 'onayli', iz: IZ, onaylar: [ONAY] }), siparis(12, { iz: IZ, onaylar: [] })] });
+    await screen.findByText('SS-2026-0011');
+    const sira = sirasi('SS-2026-0011');
+    expect(sira[sira.indexOf('kayitIzi') + 1]).toBe('onaylayan');
+    expect(hucre('SS-2026-0011', 'kayitIzi')).toContain('ORN Açan');
+    expect([hucre('SS-2026-0011', 'onaylayan'), hucre('SS-2026-0012', 'onaylayan')]).toEqual(['ORN Onaylayan03.12.2024', '—']);
+    fireEvent.click(within(screen.getByRole('columnheader', { name: /Onaylayan/ })).getAllByRole('button')[0]!);
+    await waitFor(() => { expect(istekler.some((i) => i.startsWith('/siparisler/birlesik?') && i.includes('sirala=onaylayan'))).toBe(true); });
+  });
+
+  it('teklifte onaylayan kapalı gelir, Tablo seçenekleri\'nden açılır; açan / düzenleyen açıktır', async () => {
+    ciz('/siparisler/teklifler', FIYATLI, { teklifler: [teklif(21, { iz: IZ, onaylar: [ONAY] })] });
+    await screen.findByText('TK-2026-0021');
+    expect([hucre('TK-2026-0021', 'kayitIzi').includes('ORN Düzenleyen'), hucre('TK-2026-0021', 'onaylayan')]).toEqual([true, 'sütun yok']);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Onaylayan', hidden: true }));
+    expect(hucre('TK-2026-0021', 'onaylayan')).toBe('ORN Onaylayan03.12.2024');
   });
 });

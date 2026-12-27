@@ -345,6 +345,15 @@ describe('Siparişte olmayan Logo satırları (4763)', () => {
     expect(screen.queryByRole('button', { name: /Siparişe ekle/ })).toBeNull();
   });
 
+  it('5047: ayrıntıdaki Onay satırı onaylayanın adını da yazar; adı yoksa yalnız zaman', async () => {
+    ac('/siparisler/12', ONAYLAR, { ayrinti: { ...AYRINTI, onaylayan: 'ORN Onaylayan' } });
+    expect(await screen.findByText(/^ORN Onaylayan · .*2026/)).toBeTruthy();
+    cleanup();
+    ac('/siparisler/12', ONAYLAR, { ayrinti: { ...AYRINTI, onaylayan: null } });
+    await screen.findByRole('heading', { name: /SS-2026-0012/ });
+    expect(screen.queryByText(/ · .*2026/)).toBeNull();
+  });
+
   it('eksiği olmayan siparişte bölüm çizilmez; kapanmış siparişte satır eklenmeyeceği yazılır', async () => {
     const istekler = ac('/siparisler/12', ONAYLAR);
     await screen.findByRole('heading', { name: /SS-2026-0012/ });

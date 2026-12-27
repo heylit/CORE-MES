@@ -63,6 +63,27 @@ describe('Tablo araç çubuğu', () => {
     expect(kok.open).toBe(false);
   });
 
+  it('5047: ilkGizli sütun kapalı gelir, menüden açılıp kapanır ve seçim kalır; tablonun görünüm seçimi yoksa sütun açıktır', () => {
+    const sutunlar: Sutun<Satir>[] = [SUTUNLAR[0]!, { anahtar: 'onaylayan', baslik: 'Onaylayan', ilkGizli: true, hucre: () => 'ORN Kişi' }];
+    const ciz = (arac?: TabloAraci<Satir>) => render(<Tablo etiket="Gider" sutunlar={sutunlar} satirlar={SATIRLAR} satirAnahtari={(s) => s.no} arac={arac} />);
+    const arac = { gorunum: { anahtar: 'test-ilk-gizli' } };
+    const baslik = () => screen.queryByRole('columnheader', { name: /Onaylayan/ });
+    ciz(arac);
+    expect(baslik()).toBeNull();
+    const kutu = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Onaylayan', hidden: true });
+    expect(kutu().checked).toBe(false);
+    fireEvent.click(kutu());
+    expect(baslik()).not.toBeNull();
+    cleanup();
+    ciz(arac);
+    expect(baslik()).not.toBeNull();
+    fireEvent.click(kutu());
+    expect(baslik()).toBeNull();
+    cleanup();
+    ciz();
+    expect(baslik()).not.toBeNull();
+  });
+
   it('4424: gorunumKaydet tek başına da menüyü açar; verilmeyince menüde Görünümü kaydet yok', () => {
     ac({ gorunumKaydet: vi.fn() });
     expect(screen.getByTitle('Tablo seçenekleri')).toBeTruthy();

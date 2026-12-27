@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
-import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
-import { kayitIziSutunu } from './kayit-izi.tsx';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { KayitIzi, KayitOnayi } from '#paylasilan/kayit-izi.ts';
+import { kayitIziSutunu, onaylayanSutunu } from './kayit-izi.tsx';
 import { Tablo, tabloCsvSatirlari, type Sutun } from './Tablo.tsx';
 import { siraHucresi } from './yerel-siralama.ts';
 
@@ -60,5 +60,68 @@ describe('Açan / düzenleyen sütunu (5047)', () => {
       ['Açan: ORN Açan, 01.12.2026 09:00; Düzenleyen: ORN Düzenleyen, 02.12.2026 10:30'], ['Açan: ORN Açan, 01.12.2026 09:00'], [''],
     ]);
     expect(satirlar.map((s) => siraHucresi(sutun, s))).toEqual([Date.parse(SONRA), Date.parse(ACILIS), null]);
+  });
+});
+
+describe('Onaylayan sütunu (5047)', () => {
+  interface Kayit { id: number; onaylar?: KayitOnayi[] | null }
+  const onay = (ad: string, zaman: string | null, ek: Partial<KayitOnayi> = {}): KayitOnayi => ({ ad, zaman, vekaleten: null, ne: null, ...ek });
+  const IKI = [onay('ORN Son', SONRA, { vekaleten: 'ORN Asıl', ne: 'Termin onayı' }), onay('ORN İlk', ACILIS)];
+  const onaylayan = onaylayanSutunu<Kayit>((s) => s.onaylar);
+  const KOLONLAR: Sutun<Kayit>[] = [{ anahtar: 'id', baslik: 'No', hucre: (s) => String(s.id) }, onaylayan];
+  const satirTiklandi = vi.fn();
+  const ciz = (kayit: Kayit): HTMLElement => {
+    satirTiklandi.mockReset();
+    render(<Tablo etiket="Deneme" sutunlar={KOLONLAR} satirlar={[kayit]} satirAnahtari={(s) => s.id} satirSec={satirTiklandi} />);
+    return within(screen.getByRole('table')).getAllByRole('cell')[1]!;
+  };
+  const dugme = () => screen.getByRole('button', { name: /^Onaylayan: ORN Son/ });
+
+  it('tek onayda ad ve zaman yazar, balon düğmesi yoktur; onayı olmayan kayıtta yalnız çizgi', () => {
+    const h = ciz({ id: 1, onaylar: [onay('ORN Son', SONRA)] });
+    expect(h.textContent).toBe('ORN Son02.12 10:30');
+    expect(within(h).queryByRole('button')).toBeNull();
+    expect(within(h).getByTitle('Onaylayan: ORN Son, 02.12.2026 10:30')).toBeTruthy();
+    for (const onaylar of [[], null, undefined]) {
+      cleanup();
+      expect(ciz({ id: 2, ...(onaylar === undefined ? {} : { onaylar }) }).textContent).toBe('—');
+    }
+  });
+
+  it('çok onayda hücre yalnız sonuncuyu yazar; fareyle üzerine gelince hepsi yeniden eskiye görünür, ayrılınca kapanır', () => {
+    expect(ciz({ id: 1, onaylar: IKI }).textContent).toBe('ORN Son02.12 10:30');
+    fireEvent.pointerEnter(dugme(), { pointerType: 'mouse' });
+    const balon = screen.getByRole('tooltip', { name: 'Onaylayanlar' });
+    expect(within(balon).getAllByRole('listitem').map((x) => x.textContent)).toEqual([
+      'ORN Son (vekaleten ORN Asıl adına), 02.12.2026 10:30, Termin onayı', 'ORN İlk, 01.12.2026 09:00',
+    ]);
+    fireEvent.pointerLeave(dugme(), { pointerType: 'mouse' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('dokununca ya da basınca açık kalır, satırı açmaz; ikinci basış, Esc ve dışarı basış kapatır', () => {
+    ciz({ id: 1, onaylar: IKI });
+    fireEvent.pointerEnter(dugme(), { pointerType: 'touch' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    const ac = () => { fireEvent.click(dugme()); expect(screen.getByRole('dialog', { name: 'Onaylayanlar' })).toBeTruthy(); };
+    ac();
+    fireEvent.pointerLeave(dugme(), { pointerType: 'mouse' });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(dugme());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    ac();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    ac();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(satirTiklandi).not.toHaveBeenCalled();
+  });
+
+  it('CSV son onayı tam tarihle ve vekaletle yazar; süzgeç ve sıralama hücredeki ada göredir', () => {
+    expect(tabloCsvSatirlari([onaylayan], [{ id: 1, onaylar: IKI }, { id: 2, onaylar: [] }]).satirlar).toEqual([
+      ['ORN Son (vekaleten ORN Asıl adına), 02.12.2026 10:30, Termin onayı'], [''],
+    ]);
+    expect([onaylayan.suzgecMetni!({ id: 1, onaylar: IKI }), onaylayan.siraDegeri!({ id: 1, onaylar: IKI }), onaylayan.siraDegeri!({ id: 2 })]).toEqual(['ORN Son', 'ORN Son', null]);
   });
 });
