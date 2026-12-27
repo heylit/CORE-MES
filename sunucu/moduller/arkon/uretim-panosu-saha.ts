@@ -51,6 +51,9 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
   const vardiyalar = await andakiVardiyalar(db, [...istasyonIdleri.map((id) => ({ tur: 'istasyon' as const, id })), ...kisiIdleri.map((id) => ({ tur: 'kisi' as const, id }))], g.simdi);
   const vardiyaDisi = (istasyonId: number): boolean => { const v = vardiyalar.get(takvimAnahtari({ tur: 'istasyon', id: istasyonId })); return v !== undefined && v.tanimli && !v.suruyor; };
 
+  // Molada sayım girilmez: vardiyanın molası da planlı duruş gibi sayımsız süreye katılmaz.
+  const molalari = (istasyonId: number) => (vardiyalar.get(takvimAnahtari({ tur: 'istasyon', id: istasyonId }))?.molalar ?? []).map((m) => ({ bas: Date.parse(m.baslangic), bit: Date.parse(m.bitis) }));
+
   const makineIstasyonu = new Map(g.makineler.map((m) => [m.id, m.istasyonId]));
   const kisiGirdisi: KisiGirdisi = {
     isler: new Map(baslayan.map((i) => [i.isEmriId, i])), makineler: new Set(makineIdleri), istasyonlar: new Set(g.istasyonlar.keys()), katilimlar, kullanimlar, makinedeki,
@@ -66,13 +69,13 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
   const baslama = (isEmriId: number, makineId: number | null): string | null => kullanimlar.find((k) => k.isEmriId === isEmriId && k.makineId === makineId && k.bitis === null)?.baslama ?? null;
   const sonSayim = (isEmriId: number | null, makineId: number | null): string | null =>
     sayimlar.find((s) => s.isEmriId === isEmriId && s.makineId === (bolunmus.has(s.isEmriId) ? makineId : null))?.zaman ?? null;
-  const uyari = (isEmriId: number, makineId: number | null, planli: readonly { bas: string; bit: string }[]): string | null => {
+  const uyari = (isEmriId: number, makineId: number | null, istasyonId: number, planli: readonly { bas: string; bit: string }[]): string | null => {
     const bas = baslama(isEmriId, makineId);
     const k = g.kunye.get(isEmriId);
     const cevrim = k === undefined || k.birimSureDk === null ? null : cevrimSuresiSn(Number(k.birimSureDk), k.cevrimdeParca);
     return bas === null ? null : sayimsizBeri({
       baslama: bas, sonSayim: sonSayim(isEmriId, makineId), ayarDk: k?.ayarSureDk == null ? null : Number(k.ayarSureDk), cevrimDk: cevrim === null ? null : cevrim / 60,
-      planliDuruslar: planli.map(durusAraligi), simdi: g.simdi,
+      planliDuruslar: [...planli.map(durusAraligi), ...molalari(istasyonId)], simdi: g.simdi,
     });
   };
   const kisileri = (k: IsinKisileri) => ({ calisanHali: k.hal, calisanlar: k.kisiler.flatMap((id) => { const ad = adlar.get(id); return ad === undefined ? [] : [{ id, ad }]; }) });
@@ -94,7 +97,7 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
   });
   const makineSatiri = (d: DurumSonucu & { makineId: number }): SahaBolumu['makineler'][number] => ({
     makineId: d.makineId, sonSayim: sonSayim(d.isEmriId, d.makineId), tezgahCalisiyor: sinyalli.has(d.makineId),
-    sayimsizBeri: d.durum === 'calisiyor' ? uyari(d.isEmriId!, d.makineId, g.duruslar.makineler.filter((x) => x.makineId === d.makineId)) : null,
+    sayimsizBeri: d.durum === 'calisiyor' ? uyari(d.isEmriId!, d.makineId, makineIstasyonu.get(d.makineId)!, g.duruslar.makineler.filter((x) => x.makineId === d.makineId)) : null,
     ...kisileri(d.isEmriId === null ? { kisiler: [], hal: null } : makinedekiKisiler(d.makineId, d.isEmriId, kisiGirdisi)),
   });
   // Makinesiz istasyonda aynı anda birden çok el işi sürebilir: kart ilkini gösterir, uyarı ve kişiler hepsinindir.
@@ -112,7 +115,7 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
     const kisiler = (suren.length > 0 ? suren : durum.isEmriId === null ? [] : [durum.isEmriId]).map((id) => isinKisileri(id, kisiGirdisi));
     return {
       istasyonId, ...durum, sonSayim: sonSayim(durum.isEmriId, null),
-      sayimsizBeri: durum.durum === 'calisiyor' ? suren.flatMap((id) => uyari(id, null, duruslari) ?? []).sort()[0] ?? null : null,
+      sayimsizBeri: durum.durum === 'calisiyor' ? suren.flatMap((id) => uyari(id, null, istasyonId, duruslari) ?? []).sort()[0] ?? null : null,
       ...kisileri({ kisiler: [...new Set(kisiler.flatMap((k) => k.kisiler))], hal: kisiler.find((k) => k.kisiler.length > 0)?.hal ?? kisiler[0]?.hal ?? null }),
     };
   };
