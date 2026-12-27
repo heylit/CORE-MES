@@ -81,9 +81,9 @@ export const dofOnDegerleri = (n: Ncr) => ({ ncrRef: n._id, baslik: `${n.parcaNo
 
 const MIKTAR = /^\d{1,11}(\.\d{1,3})?$/;
 
-// Serbest bırakılan miktar: sıfırdan büyük, red miktarından büyük olmayan, en çok üç ondalık.
+// Serbest bırakılan miktar red miktarını geçmez, en çok üç ondalıktır. Sıfır da adettir: kayıt kapanır, lot kırmızı kalır (5383).
 export function serbestMiktarHatasi(girilen: string, red: number | string): string | null {
   const v = girilen.trim().replace(',', '.');
-  if (!MIKTAR.test(v) || !(Number(v) > 0) || Number(v) > Number(red)) return 'Miktar sıfırdan büyük ve red miktarından az ya da eşit olmalı.';
+  if (!MIKTAR.test(v) || Number(v) > Number(red)) return `Miktarı 0 ile ${String(red)} arasında, en çok üç ondalıkla yazın.`;
   return null;
 }
