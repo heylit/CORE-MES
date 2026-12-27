@@ -9,7 +9,7 @@ const genisMi = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 
 // Üst çubuğun altından ilk satıra kadar en çok kaç piksel. Eski düzende 324 ile 580 arasındaydı.
 const SAYFALAR = [
-  { yol: '/arkon/uretim', enCok: 300 },
+  { yol: '/arkon/uretim?bolum=tablo', enCok: 300 },
   { yol: '/stok', enCok: 345 },
   { yol: '/stok/depo', enCok: 345 },
   { yol: '/stok/malzemeler', enCok: 375 },
@@ -57,7 +57,7 @@ test('Üretim: vardiya saatinde de iş merkezi seçimi sekme satırında kalır'
 
 test('Üretim özetinde uzun sayılar ve büyük yazı kesilmez', async ({ page, ac }) => {
   test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
-  await ac('/arkon/uretim');
+  await ac('/arkon/uretim?bolum=tablo');
   const ozet = page.getByRole('group', { name: 'Üretim özeti' });
   await expect(ozet.getByRole('button')).toHaveCount(7);
   await ozet.locator('b').evaluateAll((l) => { for (const e of l) e.textContent = '1.340 / 1.500'; });

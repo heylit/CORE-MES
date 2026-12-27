@@ -36,14 +36,14 @@ const kaliteMetni = (o: YerBilgisi['oee']): string =>
   [yuzde(o?.kalite), (o?.kararBekleyen ?? 0) > 0 ? `${String(o!.kararBekleyen)} parça karar bekliyor` : null].filter((x) => x !== null).join(' · ');
 const hedefMetni = (s: Satir): string | null => (s.hedef === null ? null : [...(yapilanYok(s.hedef) ? [] : [`${String(s.hedef.yapilan)} / ${s.hedef.planlanan === null ? '—' : String(s.hedef.planlanan)}`]), ...oranDisi(s.hedef), ...(hedefNotu(s.hedef) === null ? [] : [hedefNotu(s.hedef)!])].join(' · '));
 // Sıra tek yerde, Sıra sekmesinde değişir.
-function SiraBagi() {
+export function SiraBagi() {
   const { acilabilir, sayfaGorunur } = useArkon();
   const islemler = useOturum().data?.islemler ?? [];
   // Yalnız Kuyruk yetkisiyle gören sırayı değiştiremez.
   return acilabilir('planlama') && !planKuyruguSaltMi(islemler, sayfaGorunur('planlama')) ? <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={sayfaAdresi('planlama')}><Simge ad="list" boyut="k" />Sırayı değiştir</Link> : null;
 }
 
-function BakimKayitlari({ makine }: { makine: { kod: string; istasyon: string } }) {
+export function BakimKayitlari({ makine }: { makine: { kod: string; istasyon: string } }) {
   const soyle = useSoyle();
   const { liste, yenile } = useBelgeler<Maint>('maint');
   return (
@@ -74,7 +74,7 @@ export function SapmaPenceresi({ sapma, kapat }: { sapma: Sapma; kapat: () => vo
   );
 }
 
-function Cagrilar({ l, simdi }: { l: YerBilgisi['cagrilar']; simdi: number }) {
+export function Cagrilar({ l, simdi }: { l: YerBilgisi['cagrilar']; simdi: number }) {
   return (
     <ul className="tc-up-maddeler">
       {l.map((x) => (

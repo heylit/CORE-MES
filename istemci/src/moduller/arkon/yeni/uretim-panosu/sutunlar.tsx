@@ -27,8 +27,9 @@ export const kumeSutunlari = (l: readonly Sutun<Satir>[], kume: Kume): Sutun<Sat
   (kume === 'hepsi' ? l.filter((s) => s.anahtar !== 'dikkat' && s.anahtar !== 'hazirlik') : KUME[kume].flatMap((k) => l.filter((s) => s.anahtar === k || (k === 'madde' && s.anahtar.startsWith('madde-')))));
 
 export const DURUM: Readonly<Record<string, { ad: string; ton: RozetTonu }>> = {
-  calisiyor: { ad: 'Çalışıyor', ton: 'tamam' }, durakli: { ad: 'Duraklı', ton: 'uyari' }, durdu: { ad: 'Durdu', ton: 'hata' }, 'planli-durus': { ad: 'Planlı duruş', ton: 'bilgi' },
-  'is-yok': { ad: 'İş yok', ton: 'pasif' }, bekliyor: { ad: 'Bekliyor', ton: 'pasif' }, tamam: { ad: 'Bitti', ton: 'tamam' },
+  ariza: { ad: 'Arıza', ton: 'hata' }, calisiyor: { ad: 'Çalışıyor', ton: 'tamam' }, 'planli-durus': { ad: 'Planlı duruş', ton: 'bilgi' }, bakim: { ad: 'Bakımda', ton: 'hata' },
+  durdu: { ad: 'Durdu', ton: 'hata' }, durakli: { ad: 'Duraklı', ton: 'uyari' }, kayitsiz: { ad: 'Kayıtsız çalışıyor', ton: 'uyari' }, 'vardiya-disi': { ad: 'Vardiya dışı', ton: 'pasif' },
+  'is-yok': { ad: 'Açık iş yok', ton: 'pasif' }, bekliyor: { ad: 'Bekliyor', ton: 'pasif' }, tamam: { ad: 'Bitti', ton: 'tamam' },
 };
 export const HAL: Readonly<Record<string, { ad: string; ton: Ton; simge: SimgeAdi | null }>> = {
   tamam: { ad: 'Tamam', ton: 'run', simge: 'check' }, eksik: { ad: 'Eksik', ton: 'stop', simge: 'x' }, uyari: { ad: 'Uyarı', ton: 'hold', simge: 'alert' },

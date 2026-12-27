@@ -7,7 +7,7 @@ import { expect, test } from './ortak.ts';
 test.use({ hesap: 'ornek.yonetici' });
 
 const YENI_EKRANLAR = [
-  '/arkon/uretim', '/arkon/raporlar', '/recete-rota', '/plan', '/malzemeler', '/kalite-merkezi',
+  '/arkon/uretim', '/arkon/uretim?bolum=tablo', '/arkon/raporlar', '/recete-rota', '/plan', '/malzemeler', '/kalite-merkezi',
   '/kalite-merkezi/muayeneler', '/finans', '/ik/personel', '/denetim-hazirlik', '/cnc-kurulum/yeni',
 ].filter((yol) => !kapaliModulYoluMu(yol));
 

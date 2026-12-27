@@ -25,8 +25,8 @@ const satirAdlari = (t: HTMLElement) => [...t.querySelectorAll('.tc-up-ad')].map
 const kutu = (b: HTMLElement, ad: RegExp) => within(within(b).getByRole('group', { name: 'Üretim özeti' })).getByRole('button', { name: ad });
 
 describe('Üretim tablosu (4714)', () => {
-  it('Üretim ilk sekmesiyle açılır: makineler, altlarında işleri; yalnız okur', async () => {
-    const { b, tablo, istekler } = await ac(ornekCevap(), '/arkon/uretim');
+  it('makineler, altlarında işleri; yalnız okur', async () => {
+    const { b, tablo, istekler } = await ac();
     expect(satirAdlari(tablo)).toEqual([
       'ORN-M1ORN Makine 1', '1ORN-UE-1OP 10 · Freze', '2ORN-UE-2OP 10 · Freze', '3ORN-UE-1OP 20 · Torna',
       'ORN-M2ORN Makine 2', '1ORN-UE-1OP 20 · Torna', 'ORN-M3ORN Makine 3', 'ORN-S3Makinesi yok', 'ORN-S2Makinesi belli değil', '1ORN-UE-3OP 10 · Freze',

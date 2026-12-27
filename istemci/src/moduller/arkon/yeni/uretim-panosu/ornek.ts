@@ -1,8 +1,8 @@
 import type { KaynakHedefi } from '#paylasilan/sozlesme/gunluk-hedef.ts';
-import type { HazirlikBolumu, PanoIsi, PanoMakinesi, UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
+import type { HazirlikBolumu, PanoIsi, PanoMakinesi, SahaBolumu, UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { panoOzeti, type PanoBolumleri } from '#paylasilan/uretim-hedefi.ts';
 
-// 4714 testlerinin uydurma cevabı (ORN-). Üç makine: 1 çalışıyor ve geride, 2 arızayla duruyor, 3'ün işi yok. 13 numaralı iş makinelerin
+// 4714 testlerinin uydurma cevabı (ORN-). Üç makine: 1 çalışıyor ve geride, 2 arızalı, 3'ün işi yok. 13 numaralı iş makinelerin
 // ikisine bölünmüş, 14 numaralının makinesi belli değil.
 export const AN = '2026-12-21T07:00:00.000Z';
 const ist = (id: number) => ({ istasyonId: id, istasyon: `ORN-S${String(id)}`, istasyonAd: `ORN İstasyon ${String(id)}` });
@@ -29,7 +29,7 @@ const durum = (makineId: number, d: NonNullable<UretimPanosuCevabi['makine']>['d
 export function ornekCevap(kapali: readonly (keyof PanoBolumleri)[] = []): UretimPanosuCevabi {
   const tum: PanoBolumleri = {
     makine: {
-      durumlar: [durum(1, 'calisiyor', { isEmriId: 11, beri: '2026-12-21T05:30:00.000Z', bugunHatali: 3 }), durum(2, 'durdu', { neden: 'Takım kırıldı', hal: 'ariza' }), durum(3, 'is-yok')],
+      durumlar: [durum(1, 'calisiyor', { isEmriId: 11, beri: '2026-12-21T05:30:00.000Z', bugunHatali: 3 }), durum(2, 'ariza', { neden: 'Takım kırıldı', hal: 'ariza' }), durum(3, 'is-yok')],
       oee: { tesis: { oee: 0.5, kullanilabilirlik: 0.6, performans: 0.9, kalite: 1 }, vardiyasiz: 0, makineler: [{ makineId: 1, kararBekleyen: 0, oee: 0.525, kullanilabilirlik: 0.6, performans: 0.9, kalite: 0.97 }] },
       cagrilar: [{ id: 'c1', ekip: 'bakim', istasyonId: 1, makineId: 2, acilis: '2026-12-21T06:40:00.000Z', ustlenildi: false, yukseltildi: true, acan: 'ORN Kişi A', ustlenen: null, not: 'ORN takım değişsin' }],
       plansizDuruslar: [{ istasyonId: 1, dakika: 95 }],
@@ -53,6 +53,20 @@ export function ornekCevap(kapali: readonly (keyof PanoBolumleri)[] = []): Ureti
       planlar: [{ id: 'p1', makineId: 3, baslik: 'Yağ', sonraki: '2026-12-18T00:00:00.000Z', kalanGun: -3, durum: 'gecikti' }, { id: 'p2', makineId: 1, baslik: 'Filtre', sonraki: '2027-01-10T00:00:00.000Z', kalanGun: 20, durum: 'var' }],
     },
   };
+  const acikIs = { sonSayim: null, sayimsizBeri: null, calisanHali: null, calisanlar: [] };
+  const saha: SahaBolumu = {
+    makineler: [
+      { makineId: 1, ...acikIs, sonSayim: '2026-12-21T06:48:00.000Z', calisanHali: 'belli', calisanlar: [{ id: 7, ad: 'ORN Kişi A' }], tezgahCalisiyor: false },
+      { makineId: 2, ...acikIs, tezgahCalisiyor: false }, { makineId: 3, ...acikIs, tezgahCalisiyor: false },
+    ],
+    istasyonlar: [{ istasyonId: 3, durum: 'is-yok', isEmriId: null, neden: null, beri: null, ...acikIs }],
+    arizaliIstasyonlar: [],
+    kisiler: [
+      { id: 7, ad: 'ORN Kişi A', gorev: 'ORN Operatör', hal: 'iste', isler: [{ isEmriId: 11, makineId: 1, istasyonId: 1, suruyor: true }], yerler: ['ORN-M1'] },
+      { id: 8, ad: 'ORN Kişi B', gorev: null, hal: 'acik-is-yok', isler: [], yerler: ['ORN-M3'] },
+    ],
+    projeler: [{ emirId: 1, kod: 'ORN-PR-1', ad: 'ORN Proje' }],
+  };
   const b = { ...tum, ...Object.fromEntries(kapali.map((k) => [k, null])) };
   return {
     an: AN, tarih: '2026-12-21',
@@ -64,6 +78,6 @@ export function ornekCevap(kapali: readonly (keyof PanoBolumleri)[] = []): Ureti
       is(11, { durum: 'calisiyor', biten: 12, dikkat: 'sapma' }), is(12, { emirId: 2, emirNo: 'ORN-UE-2', parcaAd: 'ORN Mil', kisiler: [], dikkat: 'eksik', gecikecek: true }),
       is(13, { opNo: 20, opAd: 'Torna', makineler: [1, 2], dikkat: 'uyari' }), is(14, { emirId: 3, emirNo: 'ORN-UE-3', istasyonId: 2, istasyon: 'ORN-S2', makineler: [], kisiler: [], dikkat: 'ilk-parca' }),
     ],
-    ...b, ozet: panoOzeti(b),
+    ...b, saha: b.makine === null ? null : saha, ozet: panoOzeti(b),
   };
 }

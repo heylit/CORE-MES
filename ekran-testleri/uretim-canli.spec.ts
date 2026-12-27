@@ -1,0 +1,59 @@
+import type { Page } from '@playwright/test';
+import { kalabalikCevap, ornekAdimlar, ornekCizelge } from './canli-ornek.ts';
+import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
+
+// 5338: Üretim > Canlı. Kalabalık duvar her ölçüde yana taşmaz, uzun ad ve neden kartı bozmaz; ayrıntı da taşmaz. Cevap ORN- sahtedir.
+test.use({ hesap: 'ornek.yonetici' });
+
+async function duvar(page: Page, ac: (yol: string) => Promise<void>) {
+  await page.route('**/api/arkon/uretim-panosu', (r) => r.fulfill({ json: kalabalikCevap() }));
+  await page.route('**/api/arkon/uretim-panosu/makineler/*', (r) => r.fulfill({ json: ornekCizelge }));
+  await page.route('**/api/arkon/uretim-panosu/isler/*', (r) => r.fulfill({ json: ornekAdimlar(Number(r.request().url().split('/').at(-1))) }));
+  await ac('/arkon/uretim');
+  const b = page.getByRole('region', { name: 'Canlı üretim' });
+  await expect(b.getByRole('region', { name: 'Makineler' }).getByRole('button')).toHaveCount(21, { timeout: 20_000 });
+  return b;
+}
+// Kartın içinden dışarı taşan ya da kartın altında kalan yazı.
+const kartTasmasi = (page: Page) => page.locator('.tc-cn-kart').evaluateAll((l) => l.flatMap((k) => {
+  const s = k.getBoundingClientRect();
+  return [...k.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > s.right + 1 || r.bottom > s.bottom + 1); }).map((e) => `${k.getAttribute('aria-label')?.slice(0, 20) ?? ''}: ${e.className}`);
+}));
+
+test('duvar ve ayrıntı taşmaz; geniş, sık ve koyu temada', async ({ page, ac, ag }) => {
+  const b = await duvar(page, ac);
+  const genis = page.viewportSize()!.width;
+  // 1048 ve 985: 1280'in yakınlaştırılmış hâlleri.
+  for (const en of genis === 1280 ? [1280, 1048, 985] : [genis]) {
+    await page.setViewportSize({ width: en, height: 800 });
+    expect((await tasmaOlc(page)).belge, `${String(en)} yatay taşma`).toBeLessThanOrEqual(0);
+    expect(await kartTasmasi(page), `${String(en)} kart taşması`).toEqual([]);
+  }
+  if (genis >= 768) {
+    await b.getByRole('button', { name: 'Sık' }).click();
+    expect(await kartTasmasi(page), 'sık kart taşması').toEqual([]);
+    await b.getByRole('button', { name: 'Geniş' }).click();
+  }
+  await b.getByRole('button', { name: /^ORN-CNC-03/ }).click();
+  const p = page.getByRole('dialog', { name: /ORN-CNC-03/ });
+  await expect(p.getByRole('region', { name: 'İş emrinin adımları' }).getByRole('listitem')).toHaveCount(5);
+  await expect(p.getByRole('region', { name: 'Bugünün çizelgesi' })).toContainText('sürüyor');
+  expect((await tasmaOlc(page)).belge, 'pencerede yatay taşma').toBeLessThanOrEqual(0);
+  expect(await p.locator('.tc-cn-ay').evaluate((e) => e.scrollWidth - e.clientWidth), 'ayrıntının içi').toBeLessThanOrEqual(1);
+  await p.getByRole('button', { name: /ORN Kişi 3/ }).click();
+  await expect(page.getByRole('dialog', { name: 'ORN Kişi 3' }).getByText('Çizelge makineye aittir')).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'kişi penceresinde yatay taşma').toBeLessThanOrEqual(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
+});
+
+test('yazı %130 iken duvar ve ayrıntı taşmaz', async ({ page, ac }) => {
+  await yazi130(page);
+  const b = await duvar(page, ac);
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  expect(await kartTasmasi(page)).toEqual([]);
+  await b.getByRole('button', { name: /^ORN-CNC-03/ }).click();
+  await expect(page.getByRole('dialog', { name: /ORN-CNC-03/ }).getByRole('listitem').first()).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'pencerede yatay taşma').toBeLessThanOrEqual(0);
+});
