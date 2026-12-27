@@ -262,3 +262,29 @@ acikFormSinavi('Şartname taslağı', {
   kaydet: () => { fireEvent.click(within(taslakPenceresi()).getByRole('button', { name: /kaydet/i })); },
   gorur: () => { expect(within(taslakPenceresi()).getByLabelText<HTMLTextAreaElement>('Terminal notu').value).toBe('ORN başkasının notu'); },
 });
+
+it('Şartname adı yazılıp taslak yazılamazsa yeniden Kaydet kendi yazdığını çakışma saymaz', async () => {
+  let dusecek = true;
+  const taslakSurumleri: number[] = [];
+  const kunyeler: unknown[] = [];
+  const ADLI: SartnameCevabi = { sartname: { ...AYRINTI.sartname, ad: 'ORN yeni ad', surum: 5 } };
+  sunucuKur(YAZAN, { yazmalar: {
+    ...okumalar,
+    'GET /rota/sartnameler/7': () => json(200, kunyeler.length ? ADLI : AYRINTI),
+    'POST /rota/sartnameler/7/kunye': (g: unknown) => { kunyeler.push(g); return json(200, ADLI); },
+    'POST /rota/sartnameler/7/taslak-kaydet': (g: unknown) => {
+      taslakSurumleri.push((g as { surum: number }).surum);
+      if (dusecek) { dusecek = false; return json(500, { kod: 'IC_HATA', mesaj: 'Beklenmeyen hata.' }); }
+      return json(200, ADLI);
+    },
+  } });
+  fireEvent.click(await within(await sayfaAc()).findByRole('button', { name: 'Taslağı düzenle' }));
+  fireEvent.change(within(taslakPenceresi()).getByLabelText(/^Ad/, { selector: 'input[maxlength="120"]' }), { target: { value: 'ORN yeni ad' } });
+  const kaydet = () => { fireEvent.click(within(taslakPenceresi()).getByRole('button', { name: /kaydet/i })); };
+  kaydet();
+  await within(taslakPenceresi()).findByRole('alert');
+  expect(within(taslakPenceresi()).queryByRole('button', { name: 'Kaydı yenile' })).toBeNull();
+  kaydet();
+  await waitFor(() => { expect(taslakSurumleri).toEqual([5, 5]); });
+  expect(kunyeler).toHaveLength(1);
+});

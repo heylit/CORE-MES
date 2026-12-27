@@ -159,3 +159,8 @@ const projeli = (yeni: Partial<TeklifAyrintiCevabi>) => async () => {
 const projeAlani = { yaz: () => { degistir(/^Proje(?! adı)/, '33'); }, kaydet: () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kaydet' })); } };
 acikFormSinavi('Teklifin projesi', { ...projeAlani, ac: projeli({ proje: PROJELER[1] }), gorur: () => { if (screen.getByLabelText<HTMLSelectElement>(/^Proje(?! adı)/).value !== '32') throw new Error('proje yenilenmedi'); } });
 baskaYerSinavi('Teklifin projesi', { ...projeAlani, ac: projeli({ aciklama: 'Başkasının notu' }) });
+it('Teklifin projesi açıkken bir kalemin projesini başkası değiştirirse onun seçtiği silinmez', async () => {
+  const d = await projeli({ satirlar: [{ ...TEKLIF.satirlar[0]!, proje: PROJELER[1] }] })();
+  projeAlani.yaz();
+  expect(await baskasiYazarkenKaydet('arkada yenilendi', d, projeAlani.kaydet)).toEqual([409]);
+});
