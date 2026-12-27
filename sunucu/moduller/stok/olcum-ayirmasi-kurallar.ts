@@ -37,10 +37,12 @@ export function parcaYerleri(satirlar: readonly EmrinParcaSatiri[], sevkEdilen: 
 }
 
 export interface KartIstegi { refakatPartisiId: number | null; adet: number; partiler: readonly number[] }
-export interface KartPayi { refakatPartisiId: number | null; adet: number; alinan: { satir: EmrinParcaSatiri; miktar: bigint }[] }
+export interface KartPayi<S = EmrinParcaSatiri> { refakatPartisiId: number | null; adet: number; alinan: { satir: S; miktar: bigint }[] }
 // Kart kendi lotlarından alır, sonra hiçbir kartın olmayan satırlardan; başka kartın lotuna dokunmaz. Kartsız sayım önce sahipsiz satırdan alır.
 // Adet bütündür, küsur parça ayrılmaz.
-export function kartlaraDagit(kartlar: readonly KartIstegi[], satirlar: ParcaYerleri['satirlar'], { birim, adede }: ParcaOlcegi, enCok: number): KartPayi[] {
+export function kartlaraDagit<S extends { partiId: number | null }>(
+  kartlar: readonly KartIstegi[], satirlar: readonly { satir: S; miktar: bigint }[], { birim, adede }: ParcaOlcegi, enCok: number,
+): KartPayi<S>[] {
   const kalan = satirlar.map((s) => s.miktar);
   let kalanAdet = enCok;
   const sahipli = new Set(kartlar.flatMap((k) => [...k.partiler]));
@@ -56,7 +58,7 @@ export function kartlaraDagit(kartlar: readonly KartIstegi[], satirlar: ParcaYer
     const adet = Math.max(0, Math.min(k.adet, kalanAdet, birim(sigan) > duran ? sigan - 1 : sigan));
     kalanAdet -= adet;
     let istenen = birim(adet);
-    const alinan: KartPayi['alinan'] = [];
+    const alinan: KartPayi<S>['alinan'] = [];
     for (const a of adaylar) {
       const miktar = enAz(istenen, kalan[a.i]!);
       if (miktar <= 0n) continue;

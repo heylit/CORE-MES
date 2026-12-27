@@ -374,6 +374,9 @@ export const kararliSayimiSonuclandir = (db: Db, kisiId: number, id: number, kar
 // Adım (iş emri) başına karar bekleyen ve redde kalan adet (744 a); karar satırı olmayan adım gelmez.
 export type { AdimKararSayaci } from './servis.ts';
 export const adimKararSayaclari = (db: Db, idler: readonly number[]): Promise<Map<number, servis.AdimKararSayaci[]>> => servis.adimKararSayaclari(db, idler);
+// 5383: emirlerin adım başına karar bekleyen ve kararla reddedilmiş adedi; karar o emirde yazılabiliyor mu.
+export type { BekleyenKararSatiri } from './servis.ts';
+export const bekleyenKararlar = (db: Db, idler: readonly number[]): Promise<servis.BekleyenKararSatiri[]> => servis.bekleyenKararlar(db, idler);
 // 4901: emri kilitler ve karar bekleyen adımlarını verir; kararını buna göre verecek çağıran aynı işlemde kararliSayimiSonuclandir çağırır.
 export const kararBekleyenAdimlariKilitle = (db: Db, id: number, isEmriId?: number | null): Promise<servis.AdimKararSayaci[]> =>
   servis.kararBekleyenAdimlariKilitle(db, id, isEmriId ?? null);
@@ -1540,6 +1543,7 @@ export {
   type EmirSoyu,
   emirSoylari,
   emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle,
+  emirleriStoktanOnceKilitle,
   emriStoktanOnceKilitle,
   ustleriPaylas,
   ustleriyleStoktanOnceKilitle,

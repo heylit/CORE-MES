@@ -213,3 +213,4 @@ GK: `gecmis-giris-kurallar.test.ts` (saf), GG: `gecmis-giris.test.ts` (gerçek P
 | UE-AYIRMA-2 (4877) | Sağlam sayım kendi anına göre ayrılana yazılır: sınır dışıdan sonra, o balonun uygun ölçümüne dek; öteki makine beklemez | V stok `olcum-ayirmasi.test.ts` "K32, K34, K47"; `olcum-ayirmasi-durumlar.test.ts` "K46" |
 | UE-AYIRMA-3 (4877) | Operatör ayrılandan düşemez; adım uyarıyla biter; kapanış adedi ayrılan kadar düşer, sağlam kararında geri gelir; iki onaylı kapanış bekler, muafiyet kapatır | V stok `olcum-ayirmasi.test.ts` "K1", "K16, K18, K20"; `olcum-ayirmasi-isler.test.ts` "K36" |
 | UE-AYIRMA-4 (4877) | Sınır dışı aralık açıkken adetle bitirilen adımda eklenen parça ayrılana yazılır, kapanış adedine kararla bir kez girer | stok `olcum-ayirmasi-isler.test.ts` "K42: sınır dışı" |
+| UE-5383 | Arşive alınan emrin kararı bekleyen parçası ilk parça listesinde kalır, kararı verilebilir | V `../kalite-merkezi/uygunsuzluk-onceki-hal.test.ts` "T29" |

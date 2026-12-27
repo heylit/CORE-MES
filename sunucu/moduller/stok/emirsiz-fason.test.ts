@@ -16,8 +16,8 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { alimYansit, siparisKarsiligiCozucusuKaydet } from '../sevkiyat/disari.ts';
-import { girisKontroluSatirlari, gonderiminSiparisKarsiligi, karantinadanBirak, partiKaliteDurumuYap, partilerinRedGirisleri } from './disari.ts';
-import { acikNcrPartiCozucusuKaydet, bakiyeDegistir, hareket } from './servis.ts';
+import { girisKontroluSatirlari, gonderiminSiparisKarsiligi, karantinadanBirak, lotlarinRedPaylari, partiKaliteDurumuYap } from './disari.ts';
+import { acikNcrPartiCozucusuKaydet, bakiyeDegistir, hareket, karantinaSahibiCozucusuKaydet } from './servis.ts';
 import { hareketYaz } from './sorgular.ts';
 import { EMIRSIZ_FASON_AKISTA, EMIRSIZ_FASON_DUZELTILMEZ, EMIRSIZ_FASON_KAYNAK, EMIRSIZ_FASON_NCR, FASONA_ELLE_KAPALI, FASONDA_KAYITLI, EMIRSIZ_DONUS_BAGI_KOPMAZ, EMIRSIZ_DONUS_MIKTARI } from './kurallar.ts';
 
@@ -665,7 +665,6 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     'SELECT kalite_durumu AS k, sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 GROUP BY 1 ORDER BY 1', [malzemeId, konumId])).map((x) => [x.k, Number(x.m)]));
   const kararVer = (g: Gonderim, hedef: KaliteDurumu, m?: number) => o().vt.tx((db) => partiKaliteDurumuYap(db, yoneticiId, { partiId: g.partiId!, hedef, aciklama: `ORN karar ${hedef}`, ...(m === undefined ? {} : { enCok: String(m) }) }));
   const kabulYeri = (): Promise<number> => tek("SELECT id FROM stok_konum WHERE kod = 'KABUL'");
-  const redGirisleri = async (partiId: number): Promise<number[]> => (await o().vt.tx((db) => partilerinRedGirisleri(db, [partiId]))).get(partiId)!;
 
   test('T23 firmadayken şartlı, red ya da karar bekliyor olan parça kendi kalitesiyle döner ve geri alınır', async () => {
     for (const kalite of ['sartli', 'red', 'karar_bekliyor'] as const) {
@@ -725,10 +724,15 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     }
   });
 
-  test('T26 red parça fasondan dönünce, düzeltilince ya da firmada hurdası geri alınınca kararın sahibi değişmez; karar bekleyen dönüş giriş kontrolü satırı olmaz', async () => {
+  test('T26 red parça fasondan dönünce, düzeltilince ya da firmada hurdası geri alınınca kararın sahibi değişmez; karar bekleyen dönüş giriş kontrolü satırı olmaz', async (t) => {
     const g = await giden();
     const [karar] = await kararVer(g, 'red');
-    const yalnizKarar = async (ne: string) => { assert.deepEqual(await redGirisleri(g.partiId!), [karar!.hareketId], ne); };
+    karantinaSahibiCozucusuKaydet(async (_db, idler) => new Map(idler.filter((id) => id === karar!.hareketId).map((id) => [id, { kimlik: 'ORN-U', birakmaz: false }])));
+    t.after(() => { karantinaSahibiCozucusuKaydet(null); });
+    const yalnizKarar = async (ne: string) => {
+      const { paylar, belirsiz } = (await o().vt.tx((db) => lotlarinRedPaylari(db, [g.partiId!]))).get(g.partiId!)!;
+      assert.deepEqual([[...new Set(paylar.map((p) => p.sahip))], paylar.reduce((n, p) => n + p.miktar, 0n), belirsiz], [['ORN-U'], 10_000n, 0n], ne);
+    };
     await yalnizKarar('karar');
     const c = tamam(await kabul(g, 10));
     await yalnizKarar('dönüş');
