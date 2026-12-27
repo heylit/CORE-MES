@@ -9,12 +9,17 @@ import {
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { kmIlkParcaOlculeriCevabi, kmIlkParcaOlculeriParametresi, kmIlkParcaOlculeriSorgusu, kmOlcumIsiCevabi, kmOlcumIsiParametresi, kmOlcumIsleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
 import { kmAletEtkileriCevabi, kmAletEtkisiCevabi, kmAletEtkisiKapatGovdesi, kmAletEtkisiParametresi } from '#paylasilan/sozlesme/kalite-merkezi-alet-etkisi.ts';
-import { kmCevapBekleyenlerCevabi, kmOlcumCevabiGovdesi, kmOlcumCevabiParametresi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-cevabi.ts';
+import {
+  kmAyirmaAyrintisi, kmAyirmaKarariCevabi, kmAyirmaKarariGovdesi, kmAyirmalarCevabi, kmAyirmaOnizlemeSorgusu, kmAyirmaOnizlemesi, kmAyirmaParametresi, kmYenidenAyirGovdesi,
+} from '#paylasilan/sozlesme/kalite-merkezi-ayirma.ts';
+import { kmCevapBekleyenlerCevabi, kmOlcumCevabiGovdesi, kmOlcumCevabiParametresi, kmOlcumCevabiSonucu } from '#paylasilan/sozlesme/kalite-merkezi-olcum-cevabi.ts';
 import * as aletEtkisi from './alet-etkisi/servis.ts';
 import * as faiBelgesi from './belge-kaydi/fai.ts';
 import * as belgeKaydi from './belge-kaydi/servis.ts';
 import * as uygunlukBelgesi from './belge-kaydi/uygunluk.ts';
 import { kmBelgeCikarCevabi, kmBelgeCikarGovdesi, kmBelgeEmriParametresi, kmCikanBelgeParametresi, kmFaiCevabi, kmFaiCikarGovdesi, kmFaiSorgusu, kmOlcumRaporuCevabi, kmUygunlukCevabi, kmUygunlukCikarGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import { ayirmaKarari } from './ayirma/karar.ts';
+import * as ayirma from './ayirma/servis.ts';
 import * as olcumCevabi from './olcum-cevabi/servis.ts';
 import * as olcumIsleri from './olcum-isleri/servis.ts';
 import * as servis from './servis.ts';
@@ -413,10 +418,35 @@ export const uclar: Uc[] = [
     yol: '/kalite-merkezi/olcum-cevaplari/:olcumId',
     yetki: { biri: ['kalite-merkezi.yaz', 'kalite-merkezi.onayla'] },
     tekrarKorumali: true,
+    kilitlenmedeYinele: true,
     parametre: kmOlcumCevabiParametresi,
     govde: kmOlcumCevabiGovdesi,
-    cevap: kmTamamCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => olcumCevabi.olcumuCevapla(db, kullanici, parametre.olcumId, govde.cevap),
+    cevap: kmOlcumCevabiSonucu,
+    isle: ({ db, kullanici, parametre, govde, gunluk }) => olcumCevabi.olcumuCevapla(db, kullanici, parametre.olcumId, govde, gunluk),
+  }),
+  // 4877 D3c: "doğru" denmeden önce kaç parçanın ayrılacağı, sonra ayrılanın kararı.
+  uc({
+    yontem: 'GET', yol: '/kalite-merkezi/olcum-cevaplari/:olcumId/ayirma', yetki: 'kalite-merkezi.oku', parametre: kmOlcumCevabiParametresi, cevap: kmAyirmaOnizlemesi,
+    isle: ({ db, parametre }) => ayirma.olcumAyirmaOnizlemesi(db, parametre.olcumId),
+  }),
+  uc({ yontem: 'GET', yol: '/kalite-merkezi/ayirmalar', yetki: 'kalite-merkezi.oku', cevap: kmAyirmalarCevabi, isle: ({ db }) => ayirma.ayirmalar(db) }),
+  uc({
+    yontem: 'GET', yol: '/kalite-merkezi/ayirmalar/:ayirmaId', yetki: 'kalite-merkezi.oku', parametre: kmAyirmaParametresi, cevap: kmAyirmaAyrintisi,
+    isle: ({ db, parametre }) => ayirma.ayirmaAyrintisi(db, parametre.ayirmaId),
+  }),
+  uc({
+    yontem: 'GET', yol: '/kalite-merkezi/ayirmalar/:ayirmaId/onizleme', yetki: 'kalite-merkezi.oku', parametre: kmAyirmaParametresi, sorgu: kmAyirmaOnizlemeSorgusu, cevap: kmAyirmaOnizlemesi,
+    isle: ({ db, parametre, sorgu }) => ayirma.yenidenOnizle(db, parametre.ayirmaId, sorgu),
+  }),
+  uc({
+    yontem: 'POST', yol: '/kalite-merkezi/ayirmalar/:ayirmaId/yeniden-ayir', yetki: 'kalite-merkezi.onayla', tekrarKorumali: true, kilitlenmedeYinele: true,
+    parametre: kmAyirmaParametresi, govde: kmYenidenAyirGovdesi, cevap: kmAyirmaOnizlemesi,
+    isle: ({ db, kullanici, parametre, govde, gunluk }) => ayirma.yenidenAyir(db, kullanici.id, parametre.ayirmaId, govde, gunluk),
+  }),
+  uc({
+    yontem: 'POST', yol: '/kalite-merkezi/ayirmalar/:ayirmaId/karar', yetki: 'kalite-merkezi.onayla', tekrarKorumali: true, kilitlenmedeYinele: true,
+    parametre: kmAyirmaParametresi, govde: kmAyirmaKarariGovdesi, cevap: kmAyirmaKarariCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => ayirmaKarari(db, kullanici, parametre.ayirmaId, govde),
   }),
   // 4877 D4a: ölçüm raporu kayıttan; çıkarılan belge içeriği ve PDF'iyle saklanır.
   uc({

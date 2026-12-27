@@ -92,6 +92,7 @@ export const ILETILER = {
   serbestMiktarParti: 'Serbest bırakılan miktar bu NCR\'nin bırakabileceği bir partiye ait değil.',
   serbestMiktarSifir: 'Serbest bırakılan miktar sıfırdan büyük olmalı.',
   serbestMiktarAsim: 'Serbest bırakılan miktar partinin kullanılabilir red miktarını aşıyor.',
+  ayrilanBeklemede: "Lotta sınır dışı ölçümle ayrılmış, kararı verilmemiş parça da var; o beklemede kaldı, kararı Kalite işleri'nde verilir.",
   sayimdaBulunanBirakildi: 'Serbest bırakılan lotta sayımda bulunan parça da vardı; o parçayı denetleyin.',
   karantinadaSayim: 'Parti karantinada kaldı: duran red parça sayımda bulunmuş, bu uygunsuzluğa bağlı değil; ayrıca karar verin.',
   karantinadaAcikNcr: 'Parti karantinada kaldı: başka açık NCR tutuyor.',
@@ -538,7 +539,8 @@ export const bindeMetni = (b: bigint): string => `${b / 1000n}${b % 1000n === 0n
 
 export interface BekleyenEmir { id: number; emirNo: string; parcaNo: string; parcaAd: string; adet: number }
 
-export interface BekleyenAdim { isEmriId: number | null; opNo: number | null; kararBekliyor: number }
+// ayrilan: karar bekleyenin sınır dışı ölçümle ayrılmış kısmı (4877 D3c); kararı ilk parça kararı değildir.
+export interface BekleyenAdim { isEmriId: number | null; opNo: number | null; kararBekliyor: number; ayrilan: number }
 
 // 3755: emrin parça revizyonu (sabitlenen; null seçilmemiş) ile kalitedeki etkin resimlerin revizyonları. Resimler arasında emrin revizyonu
 // yoksa ve en az birinin kodu biliniyorsa uyarı; ölçüm durmaz. `ayni` gösterim kuralıyla karşılaştırır ("R00" ile "00" aynı).
@@ -552,9 +554,9 @@ export function kaliteResmiUyarisi(emirRev: string | null, resimRevleri: readonl
 // İlk parça kararı bekleyenler: karar bekleyen sayımı olan açık emirlerin adımları, emir ve OP sırasıyla (325 a, 744 a).
 export function ilkParcaBekleyenleri(emirler: readonly BekleyenEmir[], sayaclar: ReadonlyMap<number, readonly BekleyenAdim[]>) {
   return emirler
-    .flatMap((e) => (sayaclar.get(e.id) ?? []).filter((a) => a.kararBekliyor > 0).map((a) => ({
+    .flatMap((e) => (sayaclar.get(e.id) ?? []).filter((a) => a.kararBekliyor > a.ayrilan).map((a) => ({
       uretimEmriId: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd, isEmriId: a.isEmriId, opNo: a.opNo, adet: e.adet,
-      kararBekleyenAdet: a.kararBekliyor,
+      kararBekleyenAdet: a.kararBekliyor - a.ayrilan,
     })))
     .sort((a, b) => a.uretimEmriId - b.uretimEmriId || (a.opNo ?? 0) - (b.opNo ?? 0));
 }
@@ -1365,6 +1367,16 @@ export function numuneNcrGovdesi(g: NumuneNcrGirdisi, ncrNo: string, sorumlu: st
     mrb: 'Karar bekliyor', mrbGerekce: '',
   };
 }
+
+// 4877: sınır dışı ölçümle ayrılmış parçanın reddi. Emir ve lot alanı numune NCR'sindeki nedenle boştur; reddedilen miktar karantina defterinden
+// bağlanır.
+export interface AyrilanNcrGirdisi { opNo: number; balonNo: number; kritik: boolean; adet: number; neden: string; not: string | null; emir: { emirNo: string; parcaNo: string; parcaAd: string } | null }
+export const ayrilanNcrGovdesi = (g: AyrilanNcrGirdisi, ncrNo: string, sorumlu: string, gun: string): Record<string, unknown> => ({
+  no: ncrNo, tarih: gun, kaynak: HATALI_NCR_KAYNAGI, ciddiyet: g.kritik ? 'Kritik' : 'Majör', parcaNo: g.emir?.parcaNo ?? '', parcaAdi: g.emir?.parcaAd ?? '',
+  rev: '', lot: '', proje: '', emir: '', miktar: g.adet, hataTipi: '', sorumlu, durum: 'Açık',
+  tanim: `Sınır dışı ölçüm: ${g.emir?.emirNo ?? ''} OP ${String(g.opNo)}, balon ${String(g.balonNo)}, ${String(g.adet)} adet, neden ${g.neden}.${g.not === null ? '' : ` Kalite notu: ${g.not}`}`,
+  mrb: 'Karar bekliyor', mrbGerekce: '',
+});
 
 // 1074 a-netleştirme: hatalı parça kararından açılan NCR'nin kaynak üretim emri. Yalnız sunucu yazar: genel yazma ve onay ucu bu alanı
 // getirse de yok sayılır, var olan kaydın bağı her yazmada korunur (ekran alanı bilmeden kaydı geri yazsa da bağ düşmez).

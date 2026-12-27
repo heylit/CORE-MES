@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { KARAR_OLAYLARI } from './emir-durumu.ts';
 import {
   GECIS_DEFTERI_KURALLARI, type GecisDefteriKurali, ISTEMCI_GECIS_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, KURAL_GECISI_KURALLARI,
   TERMINAL_ETKILERI, type TerminalEtkiAyari, type TerminalEtkisi, type ElleEngelAyari, type HataliSayilmayan,
@@ -26,8 +27,7 @@ export const EMIR_DURUMLARI = ['taslak', 'planli', 'basladi', 'bitti', 'iptal'] 
 // Defterde görünen olaylar. Sağlam +1 dokunuşları tek tek listelenmez; sağlam sayacı elle değişince (eksiltme,
 // tuş takımıyla ayarlama, bitişte farklı adet) `duzeltme` yazılır.
 export const KAYIT_OLAYLARI = ['ayar', 'baslat', 'bitir', 'duraklat', 'durdur', 'devam', 'hurda', 'duzeltme'] as const;
-// Defter terminal olaylarına ek olarak ilk parça kalite kararını ayrı gösterir (504 a).
-export const DEFTER_OLAYLARI = [...KAYIT_OLAYLARI, 'kalite_onay', 'kalite_red'] as const;
+export const DEFTER_OLAYLARI = [...KAYIT_OLAYLARI, ...KARAR_OLAYLARI] as const;
 export const CALISMA_DURUMLARI = ['calisiyor', 'durakli', 'durdu'] as const;
 // karar_bekliyor: ilk parça kararı beklenirken sayılan parça; red: reddedilen kararın zincirinde kalan parça. İkisi de sağlama katılmaz.
 export const SAYIM_TURLERI = ['saglam', 'hurda', 'karar_bekliyor', 'red'] as const;
@@ -1980,6 +1980,8 @@ export const adimDurumuTerminalCevabi = z.object({
     yapilan: z.number().int().nonnegative().optional(),
     // 4366 a: bekleyen adımın öncül beklemesi (kuruma, soğuma) sürüyorsa bitiş anı; yoksa null. İsteğe bağlı: eski cevap geçerli kalır.
     beklemeBitisi: zamanSemasi.nullable().optional(),
+    // 4877 D3c: sınır dışı ölçüm yüzünden kalite kararına ayrılmış parça. İsteğe bağlı: eski cevap geçerli kalır.
+    ayrilan: z.number().int().nonnegative().optional(),
   })),
   // 3050 a: emir beklemedeyse nedenin adı; terminal adım başlatmayı ve devamı kapatır. İsteğe bağlı: eski istemci verisi geçerli kalır.
   bekletme: z.string().nullable().optional(),

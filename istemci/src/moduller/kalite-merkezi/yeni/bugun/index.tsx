@@ -19,6 +19,8 @@ import { FasonKarari } from '../giris/FasonKarari.tsx';
 import { GkkFormu } from '../giris/GkkFormu.tsx';
 import { KaynaktaMuayene } from '../giris/KaynaktaMuayene.tsx';
 import { miktarMetni } from '../giris/ortak.ts';
+import { AYIRMALAR_ANAHTARI, ayirmaBasligi, AyirmaKarariPaneli, useAyirmalar } from './AyirmaKarari.tsx';
+import { kalanMetni, NEDEN_METNI } from './ayirma-metni.ts';
 import { ALET_ETKILERI_ANAHTARI, AletEtkisiPaneli, aletMetni, etkiAraligi, etkiOzeti, useAletEtkileri } from './AletEtkisi.tsx';
 import { FormOnayi } from './FormOnayi.tsx';
 import { GIRIS_ANAHTARI } from './GirisKarari.tsx';
@@ -35,7 +37,7 @@ import './bugun.css';
 const YOKLAMA_MS = 15_000;
 // Sıradaki işe geçmeden liste yenilenir ki başkasının bitirdiği iş açılmasın; cevap gelmezse eldeki listeyle geçilir.
 const YENILEME_EN_COK_MS = 4000;
-const IS_KAYNAKLARI = [ILK_PARCA_ANAHTARI, OLCUM_ISLERI_ANAHTARI, HATALI_ANAHTARI, GIRIS_ANAHTARI, ALET_ETKILERI_ANAHTARI, OLCUM_CEVAPLARI_ANAHTARI, KURULLAR_ANAHTARI] as const;
+const IS_KAYNAKLARI = [ILK_PARCA_ANAHTARI, OLCUM_ISLERI_ANAHTARI, HATALI_ANAHTARI, GIRIS_ANAHTARI, ALET_ETKILERI_ANAHTARI, OLCUM_CEVAPLARI_ANAHTARI, AYIRMALAR_ANAHTARI, KURULLAR_ANAHTARI] as const;
 
 // Bölüm sayacı uygulamanın "Bugün" rozetidir: acil (öncelik 0-1) iş sayısı.
 export const BugunSayaci: KmSayaci = (veri) => {
@@ -71,7 +73,7 @@ interface BugunSatiri {
 const ONCELIK: Record<number, { ad: string; ton: RozetTonu }> = {
   0: { ad: 'Acil', ton: 'hata' }, 1: { ad: 'Bugün', ton: 'uyari' }, 2: { ad: 'Normal', ton: 'bilgi' }, 3: { ad: 'Normal', ton: 'bilgi' }, 4: { ad: 'Hazırlık', ton: 'bilgi' },
 };
-const KARAR_KATEGORILERI: ReadonlySet<KategoriAnahtari> = new Set(['ilk-parca', 'hatali', 'gkk', 'urun-karari']);
+const KARAR_KATEGORILERI: ReadonlySet<KategoriAnahtari> = new Set(['ilk-parca', 'ayrilan', 'hatali', 'gkk', 'urun-karari']);
 const oncelikOf = (o: number) => ONCELIK[o] ?? ONCELIK[4]!;
 const bos = (v: string | null | undefined): string | null => (v === undefined || v === null || v.trim() === '' ? null : v);
 const saat = (zaman: string): string => new Date(zaman).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -117,6 +119,7 @@ export function Bugun({ veri, yetki, git, atolye, ustDugmeler }: EkranOzellikler
   const olcumler = useOlcumIsleri();
   const aletler = useAletEtkileri();
   const cevaplar = useCevapBekleyenler();
+  const ayirmalar = useAyirmalar(yetki.onayla);
   const kurullar = useKurullar();
   const hatali = useQuery({
     queryKey: HATALI_ANAHTARI, queryFn: () => api.get<KmHataliBekleyenCevabi>('/kalite-merkezi/hatali/bekleyenler'),
@@ -164,6 +167,14 @@ export function Bugun({ veri, yetki, git, atolye, ustDugmeler }: EkranOzellikler
         panel: (a) => <OlcumIsiPaneli is={n} yazabilir={yetki.yaz} onaylayabilir={yetki.onayla} {...a} />,
       };
     }),
+    ...(ayirmalar.data?.ayirmalar ?? []).map((x): BugunSatiri => ({
+      anahtar: `ayrilan:${String(x.id)}`, oncelik: 1, kategori: 'ayrilan', altTur: null, baslik: ayirmaBasligi(x),
+      uyari: <><Rozet ton="uyari">{x.acik > 0 ? `${String(x.acik)} parça ayrıldı` : x.neden === null || x.neden === 'parcaYok' ? 'Ayrılmayan parça' : 'Ayrılamadı'}</Rozet><Rozet ton="hata">{`Balon ${String(x.balonNo)}: ${olculenMetni(x)}`}</Rozet></>,
+      ayrinti: [`${x.nominal}, sınır ${olcuSiniri(x)}`, x.makine?.ad, kalanMetni(x.kalan), x.neden && NEDEN_METNI[x.neden]].filter(Boolean).join(' · '),
+      kayit: x.emirNo, parca: x.parcaNo, lot: null, miktar: x.acik > 0 ? `${String(x.acik)} adet` : null, kisi: x.kisi, tarih: saat(x.zaman), gun: gunFarki(x.zaman), gunEtiketi: beklemeMetni(x.zaman, Date.now()),
+      islem: <span className="tc-km1-gorev-eylem"><Dugme tur="ikincil" onClick={() => { ac(`ayrilan:${String(x.id)}`); }}>Karar ver</Dugme></span>,
+      panel: (a) => <AyirmaKarariPaneli ayirma={x} {...a} />,
+    })),
     ...(hatali.data?.kayitlar ?? []).filter((k) => k.kurul == null).map((k): BugunSatiri => ({
       anahtar: `hatali:${String(k.id)}`, oncelik: 1, kategori: 'hatali', altTur: null, baslik: `${k.uretimEmri.emirNo} · Op ${String(k.isEmri.opNo)}`,
       ayrinti: ['Kalitede, karar bekliyor', k.hurdaNedeni.ad, `Çıktığı makine ${makineMetni(k)}`, k.aciklama].filter(Boolean).join(' · '),
@@ -228,7 +239,7 @@ export function Bugun({ veri, yetki, git, atolye, ustDugmeler }: EkranOzellikler
       kayit: bos(g.kayit), parca: bos(g.parca), lot: bos(g.lot), miktar: bos(g.miktar), kisi: bos(g.kisi), tarih: g.tarih ? trd(g.tarih) : null,
       gun: g.gun ?? null, gunEtiketi: g.gunEtiketi ?? null, islem: gorevIslemi(g),
     })),
-  ].sort((a, b) => a.oncelik - b.oncelik), [ilk.emirler, olcumler.data, hatali.data, giris.data, aletler.data, cevaplar.data, kurullar.data, gorevler]);
+  ].sort((a, b) => a.oncelik - b.oncelik), [ilk.emirler, olcumler.data, hatali.data, giris.data, aletler.data, cevaplar.data, ayirmalar.data, kurullar.data, gorevler]);
 
   // 4644 (kullanıcı 21.12, 4591 karar B'nin ayrı tablolarının yerine): bütün işler tek tabloda; kategori çipleri süzer, sıra öncelik.
   const sutunlar = useMemo(() => [...SUTUNLAR, { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, hucre: (s: BugunSatiri) => s.islem }], []);
@@ -236,6 +247,7 @@ export function Bugun({ veri, yetki, git, atolye, ustDugmeler }: EkranOzellikler
   const kaynaklar: EkranKaynagi<KategoriAnahtari>[] = [
     ...(yetki.onayla ? [
       { anahtar: 'ilk-parca' as const, ad: 'İlk parça kararları', sorgu: ilk.liste }, { anahtar: 'hatali' as const, ad: 'Hatalı parçalar', sorgu: hatali },
+      { anahtar: 'ayrilan' as const, ad: 'Ayrılan parçalar', sorgu: ayirmalar },
       { anahtar: 'gkk' as const, ad: 'Giriş kontrolleri', sorgu: giris },
     ] : []),
     { anahtar: 'olcum', ad: 'Bekleyen ölçümler', sorgu: olcumler }, { anahtar: 'kalibrasyon', ad: 'Uygunsuz alet etkileri', sorgu: aletler },
@@ -245,7 +257,7 @@ export function Bugun({ veri, yetki, git, atolye, ustDugmeler }: EkranOzellikler
   const gelmeyen = gelmeyenKaynaklar(kaynaklar);
   const alinamayan = alinamayanKaynaklar(kaynaklar).length > 0;
   const cipler = kategoriCipleri(satirlar, gelmeyen);
-  // Özetteki "Kalite kararı bekleyen" tablonun karar satırlarını sayar (tek doğru sayı): ilk parça, hatalı parça, GKK, ürün kararı.
+  // Özetteki "Kalite kararı bekleyen" tablonun karar satırlarını sayar (tek doğru sayı): ilk parça, ayrılan parça, hatalı parça, GKK, ürün kararı.
   const kararBekleyen = [...gelmeyen].some((k) => KARAR_KATEGORILERI.has(k)) ? null : satirlar.filter((x) => KARAR_KATEGORILERI.has(x.kategori)).length;
   // Seçili kategorinin işi kalmayınca (son karar verildi) çip kaybolur; tablo Tümü'ne döner, boş süzgeçte kalmaz.
   const etkinKategori = cipler.some((c) => c.deger === kategoriSecimi) ? kategoriSecimi : TUMU;

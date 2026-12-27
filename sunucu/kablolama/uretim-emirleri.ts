@@ -60,6 +60,10 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('sağlam sayım -> takım ömrü', uretimEmirleri.saglamSayimDinle, cncKurulum.takimSayimiYansit),
     bag('hurda sayım -> takım ömrü', uretimEmirleri.hurdaSayimDinle, cncKurulum.takimSayimiYansit),
     bag('kalite kararı -> stok', uretimEmirleri.kaliteKarariDinle, stok.kaliteKarariYansit),
+    // 4877: stoktan sonra durur; onayla serbest kalan parçanın şüphelisi hemen karar bekleyene döner.
+    bag('ilk parça onayı -> kalite merkezi sınır dışı ölçüm ayırması', uretimEmirleri.kaliteKarariDinle, kaliteMerkezi.ilkParcaOnayiniAyir),
+    bag('sayılan parça sınır dışı ölçüm aralığında mı -> kalite merkezi', uretimEmirleri.olcumAyirmasiCozucusuKaydet, kaliteMerkezi.sayimiTutanAyirma),
+    bag('hatalı kaydını ayrılan parçanın kararı mı açtı -> kalite merkezi', uretimEmirleri.ayirmaKaydiCozucusuKaydet, kaliteMerkezi.kaydiActiMi),
     // 4620 D5c: yeni akışta hatalı parça -K lotuyla ayrılır (hatalı kaydıyla aynı işlemde).
     bag('hatalı parça -> stok -K lotu', uretimEmirleri.karantinaCozucusuKaydet, stok.karantinaAyir),
     bag('kalite kararı -> stok -K lotu (-H, -W)', uretimEmirleri.karantinaKarariCozucusuKaydet, stok.karantinaKarari),

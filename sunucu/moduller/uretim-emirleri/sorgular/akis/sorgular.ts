@@ -390,7 +390,8 @@ export function kartSayimlariGetir(db: Db, emirId: number, kartIdleri: readonly 
 
 // hatali: adımda girilmiş bütün hatalı parça kaydı; hataliEmirde: bunlardan kol açmadan emrin kendisinde kalanı (1188). Kola ayrılan adet
 // adıma girenden düşer (adimaGiren), tüketime yalnız emirde kalan girer. kalitede: kararı verilmemiş hatalı (4694).
-export interface AdimSayaci { isEmriId: number; saglam: number; hurda: number; kararBekliyor: number; red: number; hatali: number; hataliEmirde: number; kalitede: number }
+// ayrilan: karar bekleyenin sınır dışı ölçümle ayrılmış bölümü.
+export interface AdimSayaci { isEmriId: number; saglam: number; hurda: number; kararBekliyor: number; ayrilan: number; red: number; hatali: number; hataliEmirde: number; kalitede: number }
 
 // 1188: hatalı kaydının adım başına toplamı; adimSayaclariGetir ve adimDurumlariGetir aynı tanımı kullanır.
 const HATALI_TOPLAMI = `SELECT sum(adet) AS hatali, sum(adet) FILTER (WHERE hedef_emir_id = uretim_emri_id) AS emirde, sum(adet) FILTER (WHERE karar IS NULL) AS kalitede
@@ -402,12 +403,13 @@ export function adimSayaclariGetir(db: Db, isEmriIdleri: readonly number[]): Pro
   return db.sorgu<AdimSayaci>(
     `SELECT i.id AS "isEmriId",
             COALESCE(s.saglam, 0)::int AS saglam, COALESCE(s.hurda, 0)::int AS hurda,
-            COALESCE(s.kb, 0)::int AS "kararBekliyor", COALESCE(s.red, 0)::int AS red,
+            COALESCE(s.kb, 0)::int AS "kararBekliyor", COALESCE(s.ayrilan, 0)::int AS ayrilan, COALESCE(s.red, 0)::int AS red,
             COALESCE(h.hatali, 0)::int AS hatali, COALESCE(h.emirde, 0)::int AS "hataliEmirde", COALESCE(h.kalitede, 0)::int AS kalitede
        FROM unnest($1::int[]) AS i(id)
        LEFT JOIN LATERAL (
          SELECT count(*) AS n, sum(adet) FILTER (WHERE tur = 'saglam') AS saglam, sum(adet) FILTER (WHERE tur = 'hurda') AS hurda,
-                sum(adet) FILTER (WHERE tur = 'karar_bekliyor') AS kb, sum(adet) FILTER (WHERE tur = 'red') AS red
+                sum(adet) FILTER (WHERE tur = 'karar_bekliyor') AS kb, sum(adet) FILTER (WHERE tur = 'karar_bekliyor' AND ayirma_id IS NOT NULL) AS ayrilan,
+                sum(adet) FILTER (WHERE tur = 'red') AS red
            FROM uretim_sayimi WHERE is_emri_id = i.id) s ON true
        LEFT JOIN LATERAL (${HATALI_TOPLAMI}) h ON true
       WHERE s.n > 0 OR h.hatali IS NOT NULL`,

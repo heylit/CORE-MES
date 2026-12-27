@@ -32,6 +32,11 @@ export const IS_EMRI_DURUMU: Readonly<Record<IsEmriDurumu, DurumGosterimi>> = {
   iptal: { etiket: 'İptal', ton: 'pasif' },
 };
 
+// Defter terminal olaylarına ek olarak ilk parça kalite kararını ayrı gösterir (504 a). kalite_ayirma: sınır dışı ölçüm yüzünden kalite
+// kararına ayrılan parça (4877). Üçünde kişi kararı verendir.
+export const KARAR_OLAYLARI = ['kalite_onay', 'kalite_red', 'kalite_ayirma'] as const;
+export const kararOlayiMi = (olay: string): boolean => (KARAR_OLAYLARI as readonly string[]).includes(olay);
+
 // Başlamış emirde canlı çalışma durumu adın ikinci parçasıdır ("Başladı · Duraklı"): ilk kelime her ekranda aynı kalır, renk canlı durumdan gelir.
 export function emirDurumuGosterimi(e: { durum: EmirDurumu; kapanisSonucu?: KapanisSonucu | null; calisma?: CalismaDurumu | null }): DurumGosterimi {
   if (e.durum === 'bitti' && e.kapanisSonucu) return KAPANIS_SONUCU[e.kapanisSonucu];

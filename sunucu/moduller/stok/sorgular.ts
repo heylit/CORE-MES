@@ -17,6 +17,7 @@ export * from './sorgular/kontrol/sorgular.ts';
 export * from './sorgular/lot-reddi/sorgular.ts';
 export * from './sorgular/malzeme-fisi/sorgular.ts';
 export * from './sorgular/malzeme/sorgular.ts';
+export * from './sorgular/olcum-ayirmasi/sorgular.ts';
 export * from './sorgular/parti-izi/sorgular.ts';
 export * from './sorgular/refakat/sorgular.ts';
 export * from './sorgular/sayim/sorgular.ts';
