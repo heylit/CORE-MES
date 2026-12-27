@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
@@ -52,7 +52,7 @@ function sunucuKur(kullanici: Kullanici, satirlar: SevkiyatIsi[] = SATIRLAR, { b
 const Adres = () => <output data-testid="adres">{useLocation().pathname + useLocation().search}</output>;
 async function ac(adres = '/sevkiyat/tum-isler', bekle = /DENEME-|ORN-/) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[adres]}><SevkiyatIsleri /><Adres /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[adres]}><SevkiyatIsleri /><Adres /><Link to="/sevkiyat/tum-isler?ara=DENEME-UE-14">öteki emir</Link></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   await screen.findAllByText(bekle);
 }
 const adres = () => screen.getByTestId('adres').textContent;
@@ -144,6 +144,26 @@ describe('Sevkiyat işleri: liste', () => {
     expect((screen.getByPlaceholderText('Firma, malzeme, sipariş, emir, araç') as HTMLInputElement).value).toBe('DENEME-UE-13');
     expect(cip(/^Hepsi/).getAttribute('aria-pressed')).toBe('true');
     expect(istekler.filter((i) => i.yol.startsWith('/sevkiyat/isler-tablosu?')).every((i) => i.yol.includes('baslangic=2000-01-01'))).toBe(true);
+  });
+
+  it('aranan adreste durur ve seçili günü değiştirmez; açık sayfaya gelen emir günü ve dönemi açar (5237)', async () => {
+    const istekler = sunucuKur(OKUYUCU);
+    await ac();
+    const kutu = () => screen.getByPlaceholderText('Firma, malzeme, sipariş, emir, araç') as HTMLInputElement;
+    const secili = (ad: RegExp) => cip(ad).getAttribute('aria-pressed');
+    for (const metin of ['DENEME', 'DENEME-UE-13']) {
+      fireEvent.change(kutu(), { target: { value: metin } });
+      await waitFor(() => { expect(adres()).toBe(`/sevkiyat/tum-isler?ara=${metin}`); });
+      expect([kutu().value, secili(/^Bugün/), secili(/^Hepsi/)]).toEqual([metin, 'true', 'false']);
+    }
+    expect(istekler.some((i) => i.yol.includes('baslangic=2000-01-01'))).toBe(false);
+    fireEvent.click(screen.getByRole('link', { name: 'öteki emir' }));
+    await waitFor(() => { expect([kutu().value, secili(/^Bugün/), secili(/^Hepsi/)]).toEqual(['DENEME-UE-14', 'false', 'true']); });
+    await waitFor(() => { expect(istekler.some((i) => i.yol.includes('baslangic=2000-01-01'))).toBe(true); });
+    fireEvent.click(cip(/^Yarın/));
+    fireEvent.change(kutu(), { target: { value: '' } });
+    await waitFor(() => { expect(adres()).toBe('/sevkiyat/tum-isler'); });
+    expect(secili(/^Yarın/)).toBe('true');
   });
 
   it('satır ayrıntısı bilinmeyeni uydurmaz, yolu gösterir ve bağlı gidişi açar', async () => {
