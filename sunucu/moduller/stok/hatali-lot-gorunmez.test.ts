@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import { hataliLotOrtami, type Kurulum, type Lot } from './hatali-lot-ortak.test.ts';
-import { kaliteyeTeslimEt, teslimAl, teslimReddet } from './servis.ts';
+import { ayrilabilirParca, kaliteyeTeslimEt, teslimAl, teslimReddet } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
 // 5349: -H'nin stoğu emrin kullanılacak, gidecek ya da gelecek parçası sayılmaz. Her okuma üç hâlde koşar: olduğu gibi, -H'nin satırı hiç yokken ve
@@ -19,6 +19,9 @@ describe('stok: hatalı lotun stoğu öteki okumalarda görünmez (gerçek Postg
     'sayım düzeltmesinin emir satırları': { yer: 'istasyon', oku: (db, s) => sorgular.istasyondakiEmirBakiyeleri(db, s.konum, s.x.hm, s.x.e) },
     'fazla sağlam ve hurdanın girdisi (kalite sormadan)': { yer: 'istasyon', oku: (db, s) => sorgular.uretimGirdiKaynaklari(db, s.x.hm, s.statu, s.konum, s.x.e, false, true) },
     'dönen parçanın ve reddin satırları': { yer: 'istasyon', oku: (db, s) => sorgular.konumdakiParcaBakiyeleri(db, s.konum, s.x.hm, s.statu, ['serbest', KB, 'red']) },
+    'ölçümle ayrılacak karar bekleyen parça': { yer: 'istasyon', oku: async (db, s) => ayrilabilirParca(db, {
+      uretimEmriId: s.x.e, isEmriId: (await db.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 10', [s.x.e]))!.id, kartlar: [{ refakatPartisiId: null, adet: 10 }], enCok: 10,
+    }, KB) },
     'girdi uyarısı: karar bekleyen istasyon': { yer: 'istasyon', oku: (db, s) => sorgular.kaliteBekleyenIstasyonKonumu(db, s.x.ist[1]!.id) },
     'girdi uyarısı: karar bekleyen toplam': { yer: 'istasyon', oku: (db, s) => sorgular.konumKaliteToplamlari(db, s.konum, s.x.hm, s.statu) },
     'ilk parça kararının çevireceği satırlar': { yer: 'istasyon', oku: (db, s) => sorgular.kaliteBakiyeleri(db, s.x.hm, s.statu, KB, s.x.e) },
