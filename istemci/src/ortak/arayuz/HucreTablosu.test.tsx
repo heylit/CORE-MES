@@ -185,6 +185,40 @@ describe('HucreTablosu', () => {
       yapistir('A\nB\nC');
       expect(ozet()).toEqual([[null, 'b=A,c=B', '', 1]]);
     });
+    const parca = (k: string, p: string, ...opler: string[]): Satir[] => [{ ...satir(k), baslik: `ORN-${p}`, p }, ...opler.map((op, i) => ({ ...satir(`${k}${String(i)}`, op), p }))];
+    it.each([['arada başka parça', parca('o', '2', 'KNT')], ['yan yana', []]])('aynı parça iki kez duruyorsa öteki kopyaya dokunulmaz (%s)', (_ad, orta) => {
+      const l = [...parca('x', '1', 'FRZ', 'TOR'), ...orta, ...parca('y', '1', 'DEL', 'TAS')];
+      kur({ grup }, l);
+      bas(2, 1);
+      yapistir('A\nB\nC');
+      const y0 = l.findIndex((t) => t.k === 'y0');
+      bas(y0, 1);
+      tus('d', { ctrlKey: true });
+      bas(y0 + 1, 1);
+      tus('d', { ctrlKey: true });
+      expect(ozet()).toEqual([['1', 'x1=A', 'B,C', 0], ['1', 'y1=DEL', '', 0]]);
+    });
+    it('araya giren başka grubun satırı atlanır, ezilmez', () => {
+      kur({ grup }, [...parca('x', '1', 'FRZ'), { ...satir('g', 'GIR'), p: 'giren' }, { ...satir('x9', 'TOR'), p: '1' }]);
+      bas(1, 1);
+      yapistir('A\nB\nC');
+      expect(ozet()).toEqual([['1', 'x0=A,x9=B', 'C', 0]]);
+    });
+    it('iki parçaya yayılan seçim üçüncüye taşmaz, sığmayanı söyler', () => {
+      kur({ grup }, [...parca('x', '1', 'FRZ'), ...parca('o', '2', 'KNT'), ...parca('z', '3', 'DEL', 'TAS')]);
+      bas(1, 1);
+      bas(3, 1, { shiftKey: true });
+      yapistir('A\nB\nC\nD');
+      expect(ozet()).toEqual([[null, 'x0=A,o0=B', '', 2]]);
+      expect(screen.getByRole('status').textContent).toContain('2 satır sığmadı, yazılmadı');
+    });
+    it('iki parça seçiliyken seçilmeyen üçüncü parçaya taşmaz', () => {
+      kur({ grup }, [...PARCALI, { ...satir('d', 'YIK'), p: '3' }]);
+      bas(2, 1);
+      bas(4, 1, { shiftKey: true });
+      yapistir('A\nB\nC');
+      expect(ozet()).toEqual([[null, 'b=A,c=B', '', 1]]);
+    });
     it('parçanın ilk satırı önceki parçadan doldurulmaz', () => {
       kur({ grup }, PARCALI);
       bas(4, 1);
@@ -239,6 +273,45 @@ describe('HucreTablosu', () => {
     fireEvent.change(giris(), { target: { value: 'ta' } });
     fireEvent.blur(giris());
     expect(yazilanlar()).toEqual([['a.op=TAV'], ['b.op=ta']]);
+  });
+  it('birebir yazılan kod kendisidir: noktalaması farklı öneri onun yerine geçmez, odak çıkınca da', () => {
+    kur({ oneriler: (_t, s) => (s === 'op' ? [{ metin: 'T1-1', ad: 'T1-1 Torna' }, { metin: 'T-11', ad: 'T-11 Freze' }] : s === 'yer' ? [{ metin: '105', ad: '105' }] : []) });
+    bas(0, 1);
+    tus('t');
+    fireEvent.change(giris(), { target: { value: 't-11' } });
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]!.textContent).toBe('T-11 Freze');
+    fireEvent.keyDown(giris(), { key: 'Enter' });
+    tus('T');
+    fireEvent.change(giris(), { target: { value: 'T11' } });
+    fireEvent.blur(giris());
+    bas(2, 2);
+    tus('1');
+    fireEvent.change(giris(), { target: { value: '10,5' } });
+    fireEvent.blur(giris());
+    expect(yazilanlar()).toEqual([['a.op=T-11'], ['b.op=T11'], ['c.yer=10,5']]);
+  });
+  it('F2 ile açılan listeden ok tuşuyla seçilen öneri Enter ile yazılır; seçilmediyse metin kalır', () => {
+    kur({ oneriler: () => [{ metin: 'TAS', ad: 'TAS' }, { metin: 'TAV', ad: 'TAV' }] }, [satir('a'), satir('b', 'TOR'), satir('c', 'KNT')]);
+    bas(0, 1);
+    tus('F2');
+    fireEvent.keyDown(giris(), { key: 'ArrowDown' });
+    fireEvent.keyDown(giris(), { key: 'Enter' });
+    tus('F2');
+    fireEvent.keyDown(giris(), { key: 'ArrowDown' });
+    fireEvent.keyDown(giris(), { key: 'ArrowDown' });
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(2);
+    fireEvent.keyDown(giris(), { key: 'Enter' });
+    tus('F2');
+    fireEvent.keyDown(giris(), { key: 'Enter' });
+    expect(yazilanlar()).toEqual([['a.op=TAS'], ['b.op=TAV']]);
+  });
+  it('yapıştırma iletisi sonraki silmede kalkar: Geri al başka işi geri almaz', () => {
+    kur({ geriAl: () => undefined });
+    bas(0, 1);
+    yapistir('X');
+    expect(screen.getByRole('status').textContent).toContain('Geri al');
+    tus('Delete');
+    expect(screen.getByRole('status').textContent).toBe('');
   });
   it('Ctrl+Enter yazılanı seçimin bütününe, Ctrl+D ilk satırı altına yazar', () => {
     kur();

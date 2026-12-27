@@ -90,7 +90,8 @@ export interface HucreTablosuOzellikleri<T> {
   kol?: Ref<HucreTabloKolu>;
 }
 
-interface Duzen { satir: string; sutun: string; metin: string; oynandi: boolean; etkin: number }
+// `secti`: öneri ok tuşuyla seçildi; Enter yazılan metne bakmadan onu yazar. `etkin` -1 iken işaretli öneri yoktur.
+interface Duzen { satir: string; sutun: string; metin: string; oynandi: boolean; secti: boolean; etkin: number }
 type Yon = 'alt' | 'ust' | 'sag' | 'sol' | 'kal';
 
 const SANAL_ESIK = 100;
@@ -117,11 +118,15 @@ function icEn(h: HTMLElement): number {
 }
 const kokYazi = () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
+// Kodda noktalama anlamlıdır (T-11 ile T1-1, 10,5 ile 105): birebir eşleşme önce gelir, `sade` yalnız listeyi süzer.
+const birebir = (x: HucreOnerisi, metin: string) => [x.metin, x.ad].some((y) => y.trim().toLocaleLowerCase('tr') === metin.trim().toLocaleLowerCase('tr'));
+
 function suz(l: readonly HucreOnerisi[], d: Duzen): HucreOnerisi[] {
   const a = sade(d.metin);
   if (!d.oynandi || a === '') return l.slice(0, ONERI_SINIRI);
-  const basi = l.filter((x) => sade(x.ad).startsWith(a) || sade(x.metin).startsWith(a));
-  return [...basi, ...l.filter((x) => !basi.includes(x) && sade(`${x.ad} ${x.ek ?? ''}`).includes(a))].slice(0, ONERI_SINIRI);
+  const tam = l.filter((x) => birebir(x, d.metin));
+  const basi = l.filter((x) => !tam.includes(x) && (sade(x.ad).startsWith(a) || sade(x.metin).startsWith(a)));
+  return [...tam, ...basi, ...l.filter((x) => !tam.includes(x) && !basi.includes(x) && sade(`${x.ad} ${x.ek ?? ''}`).includes(a))].slice(0, ONERI_SINIRI);
 }
 
 export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
@@ -177,6 +182,10 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
   const grubu = (satir: string): string | null => { const t = harita.get(satir); return t === undefined ? null : o.grup?.(t) ?? null; };
   const gruplari = (l: readonly string[]) => [...new Set(l.map(grubu))];
   const tekGrubu = (l: readonly string[]): string | null => { const g = gruplari(l); return g.length === 1 ? g[0]! : null; };
+  // Aynı parça tabloda iki kez durabilir: grup yalnız adıyla değil, kendi başlığından sonraki yeriyle sınırlanır. Araya giren başka grubun satırları atlanır.
+  const grupBasligi = (r: number, g: string | null) => o.grup !== undefined && ara(satirlar[r]!) !== null && grubu(kimlikler[r]!) === g;
+  const grupSonu = (r: number, g: string | null) => { let i = r + 1; while (i < kimlikler.length && !grupBasligi(i, g)) i++; return i - 1; };
+  const grupBasi = (r: number, g: string | null) => { let i = r - 1; while (i >= 0 && !grupBasligi(i, g)) i--; return i + 1; };
   const secimGruplari = gruplari(secililer.length > 0 ? secililer : kimlikler.slice(a.r1, a.r2 + 1));
   const secimGrubu = secimGruplari.length === 1 ? secimGruplari[0]! : null;
   const ortam: YazmaOrtami = {
@@ -184,7 +193,7 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
     coz: (satir, sutun, metin) => o.coz?.(satir === null ? null : harita.get(satir) ?? null, sutun, metin, satir === null ? secimGrubu : grubu(satir)) ?? { deger: metin },
   };
   const uygula = (olay: YazmaOlayi) => { kopyaYaz(null); if (!olayBosMu(olay)) o.degistir(olay); };
-  const yaz = (kaynak: YazmaKaynagi, istekler: readonly { satir: string; sutun: string; metin: string }[]) => { if (yazabilir) uygula({ ...yazmaOlayi(kaynak, istekler, ortam), grup: tekGrubu(istekler.map((x) => x.satir)) }); };
+  const yaz = (kaynak: YazmaKaynagi, istekler: readonly { satir: string; sutun: string; metin: string }[]) => { if (!yazabilir) return; if (o.mesaj !== null) bildir(null); uygula({ ...yazmaOlayi(kaynak, istekler, ortam), grup: tekGrubu(istekler.map((x) => x.satir)) }); };
   const seciliHucreler = (metin: string) => secililer.flatMap((satir) => secilenSutunlar.filter((x) => !x.kilitli).map((x) => ({ satir, sutun: x.anahtar, metin })));
 
   const odakla = () => { kap.current?.focus({ preventScroll: true }); };
@@ -233,7 +242,8 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
     if (metin === '' || s === null) return;
     const ayni = sonKopya.current !== null && sonKopya.current.metin === metin.replace(/\r\n?/g, '\n').replace(/\n$/, '');
     const cokGrup = secimGruplari.length > 1;
-    const hedefler = veriSatirlari(a.r1, kimlikler.length - 1).filter((x) => cokGrup || grubu(x) === secimGrubu);
+    const sonGrup = grubu(kimlikler[a.r2]!);
+    const hedefler = [...secililer, ...veriSatirlari(a.r2 + 1, grupSonu(a.r2, sonGrup)).filter((x) => grubu(x) === sonGrup)];
     const sinir = cokGrup ? 0 : typeof o.yeniSatirSiniri === 'function' ? o.yeniSatirSiniri(secimGrubu) : o.yeniSatirSiniri;
     const y = yapistirmaOlayi({
       ...ortam, metin, hedefler, sutunlar, tumSutunlar: o.tumSutunlar, basSutun: a.c1, seciliSatir: secililer.length, seciliSutun: a.c2 - a.c1 + 1,
@@ -266,7 +276,8 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
     yaz('doldur', doldurmaIstekleri(veriSatirlari(a.r1, son), kaynakBoyu, secilenSutunlar, oku));
   };
   // Tek satır seçiliyken üstündeki veri satırını alır (Excel'deki gibi); dokunmatikte çok satır seçilemediği için tek yol budur.
-  const ustSatir = secililer.length === 1 ? veriSatirlari(0, kimlikler.indexOf(secililer[0]!) - 1).filter((x) => grubu(x) === secimGrubu).at(-1) : undefined;
+  const seciliSira = secililer.length === 1 ? kimlikler.indexOf(secililer[0]!) : -1;
+  const ustSatir = seciliSira < 1 ? undefined : veriSatirlari(grupBasi(seciliSira, secimGrubu), seciliSira - 1).filter((x) => grubu(x) === secimGrubu).at(-1);
   const asagiDoldur = () => {
     if (secililer.length > 1) { doldur(a.r2, 1); return; }
     if (ustSatir === undefined) { bildir({ tur: 'bilgi', metin: 'Doldurmak için üstünde satır olan bir hücre seç.' }); return; }
@@ -282,7 +293,7 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
     const neden = kapaliNedeni(s.satir, s.sutun);
     if (neden !== null) { bildir({ tur: 'bilgi', metin: neden }); return; }
     yaziyor.current = true;
-    duzenYaz({ satir: s.satir, sutun: s.sutun, metin: ilk ?? oku(s.satir, s.sutun), oynandi: ilk !== undefined, etkin: 0 });
+    duzenYaz({ satir: s.satir, sutun: s.sutun, metin: ilk ?? oku(s.satir, s.sutun), oynandi: ilk !== undefined, secti: false, etkin: ilk === undefined ? -1 : 0 });
   };
   const duzenSutunu = duzen === null ? undefined : sutunlar.find((x) => x.anahtar === duzen.sutun);
   const duzenSatiri = duzen === null ? undefined : harita.get(duzen.satir);
@@ -294,8 +305,9 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
     yaziyor.current = false;
     duzenYaz(null);
     const yazilan = duzen.metin.trim();
-    const tam = oneriler.find((x) => sade(x.ad) === sade(yazilan) || sade(x.metin) === sade(yazilan));
-    const metin = secilen ?? (!duzen.oynandi || yazilan === '' ? yazilan : (tam ?? (isaretli && !duzenSutunu?.serbest ? oneriler[duzen.etkin] : undefined))?.metin ?? yazilan);
+    const tam = oneriler.find((x) => birebir(x, yazilan));
+    const secti = duzen.secti && isaretli ? oneriler[duzen.etkin]?.metin : undefined;
+    const metin = secilen ?? secti ?? (!duzen.oynandi || yazilan === '' ? yazilan : (tam ?? (isaretli && !duzenSutunu?.serbest ? oneriler[duzen.etkin] : undefined))?.metin ?? yazilan);
     if (hepsi) yaz('yaz', seciliHucreler(metin)); else yaz('yaz', [{ satir: duzen.satir, sutun: duzen.sutun, metin }]);
     if (yon !== 'kal' || hepsi) odakla();
     if (hepsi || yon === 'kal') return;
@@ -311,7 +323,7 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
     const adim = e.key === 'ArrowDown' ? 1 : -1;
-    if (oneriler.length > 0) duzenYaz({ ...duzen, oynandi: true, etkin: sinirla(duzen.etkin + adim, oneriler.length - 1) }); else bitir(adim === 1 ? 'alt' : 'ust');
+    if (oneriler.length > 0) duzenYaz({ ...duzen, secti: true, etkin: sinirla(duzen.etkin + adim, oneriler.length - 1) }); else bitir(adim === 1 ? 'alt' : 'ust');
   };
 
   const tus = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -561,7 +573,7 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
                         data-kopya={kopyaAlani !== null && r >= kopyaAlani.r1 && r <= kopyaAlani.r2 && c >= kopyaAlani.c1 && c <= kopyaAlani.c2 ? '' : undefined}
                         data-dolacak={cekilen !== null && r > a.r2 && r <= cekilen && c >= a.c1 && c <= a.c2 ? '' : undefined}>
                         {yaziliyor ? <HucreGirisi ad={`${x.baslik}, satır ${String(r + 1)}`} metin={duzen.metin} sayi={x.sayi === true} oneriler={oneriler} etkin={duzen.etkin}
-                          yaz={(m) => { duzenYaz({ ...duzen, metin: m, oynandi: true, etkin: 0 }); }} tus={duzenTusu} cik={() => { bitir('kal', { isaretli: false }); }} sec={(m) => { bitir('alt', { secilen: m }); }} />
+                          yaz={(m) => { duzenYaz({ ...duzen, metin: m, oynandi: true, secti: false, etkin: 0 }); }} tus={duzenTusu} cik={() => { bitir('kal', { isaretli: false }); }} sec={(m) => { bitir('alt', { secilen: m }); }} />
                           : <span className="tc-ht-ic">{x.ciz?.(t) ?? (ornek === null ? metin : <span className="tc-ht-ornek">{ornek}</span>)}</span>}
                         {yazabilir && r === a.r2 && c === a.c2 && ic && duzen === null && !butunSatir && <i className="tc-ht-tutamak" title="Aşağı çekince doldurur" />}
                       </td>
@@ -597,7 +609,7 @@ function HucreGirisi({ ad, metin, sayi, oneriler, etkin, yaz, tus, cik, sec }: {
   return (
     <div ref={capa} className="tc-ht-giris">
       <input ref={giris} value={metin} aria-label={ad} autoComplete="off" inputMode={sayi ? 'decimal' : undefined} role={acik ? 'combobox' : undefined} aria-expanded={acik || undefined} aria-controls={acik ? kok : undefined}
-        aria-activedescendant={acik ? `${kok}-${String(etkin)}` : undefined} onChange={(e) => { yaz(e.target.value); }} onKeyDown={tus} onBlur={cik} />
+        aria-activedescendant={acik && etkin >= 0 ? `${kok}-${String(etkin)}` : undefined} onChange={(e) => { yaz(e.target.value); }} onKeyDown={tus} onBlur={cik} />
       {acik && createPortal(
         <ul ref={katman} id={kok} className="tc-acilir-katman tc-ht-oneri" role="listbox" aria-label={ad}>
           {oneriler.map((x, i) => <li key={`${x.metin}-${String(i)}`} id={`${kok}-${String(i)}`} role="option" aria-selected={i === etkin} onPointerDown={(e) => { e.preventDefault(); sec(x.metin); }}><b>{x.ad}</b>{x.ek !== undefined && <small>{x.ek}</small>}</li>)}

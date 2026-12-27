@@ -79,6 +79,8 @@ export interface YazmaOlayi {
   // Yazılan bütün satırların ortak grubu (parça); birden çok gruba yayılıyorsa ya da tablo gruplu değilse null. Yeni satırlar bu gruba aittir.
   grup: string | null;
   hucreler: YazilanHucre[];
+  // Yazılmak istenen ama hücrede zaten duran metinler: kayıt gerektirmez, tek başına olay doğurmaz. Aynı harekette değişen başka hücre bu hücreyi sıfırlıyorsa ekran yeniden yazar.
+  ayni: { satir: string; sutun: string; metin: string }[];
   // Metni anlaşılmayan ya da o satırda kapalı olan hücreler; ekran tutar ve tablo nedeniyle çizer.
   yazilmayan: YazilmayanHucre[];
   // Tablonun altına taşan satırlar. Boş olanı gelmez.
@@ -101,7 +103,7 @@ export interface YazmaOrtami {
 }
 
 const bosOlay = (kaynak: YazmaKaynagi): YazmaOlayi =>
-  ({ kaynak, grup: null, hucreler: [], yazilmayan: [], yeniSatirlar: [], sigmayanSatir: 0, sigmayanSutun: 0, baslikli: false, gizliSutunlar: [] });
+  ({ kaynak, grup: null, hucreler: [], ayni: [], yazilmayan: [], yeniSatirlar: [], sigmayanSatir: 0, sigmayanSutun: 0, baslikli: false, gizliSutunlar: [] });
 
 export const olayBosMu = (o: YazmaOlayi): boolean => o.hucreler.length === 0 && o.yazilmayan.length === 0 && o.yeniSatirlar.length === 0;
 
@@ -110,8 +112,8 @@ const coz = (ortam: YazmaOrtami, satir: string | null, sutun: string, metin: str
 export function yazmaOlayi(kaynak: YazmaKaynagi, istekler: readonly { satir: string; sutun: string; metin: string }[], ortam: YazmaOrtami): YazmaOlayi {
   const o = bosOlay(kaynak);
   for (const { satir, sutun, metin } of istekler) {
-    if (metin === ortam.oku(satir, sutun)) continue;
     const kapali = ortam.kapali?.(satir, sutun) ?? null;
+    if (metin === ortam.oku(satir, sutun)) { if (kapali === null) o.ayni.push({ satir, sutun, metin }); continue; }
     if (kapali !== null) {
       // Silmede ve doldurmada kapalı hücre sessizce geçilir; yapıştırılan metin kaybolmasın diye orada söylenir.
       if (metin !== '' && (kaynak === 'yapistir' || kaynak === 'yaz')) o.yazilmayan.push({ satir, sutun, metin, neden: kapali });
@@ -169,7 +171,9 @@ export function yapistirmaOlayi(g: YapistirmaGirdisi): YapistirmaSonucu {
     veri = tablo.slice(1);
     yerler = Array.from({ length: en }, (_, i) => { const s = baslik[i]; const c = s ? sira(s.anahtar) : -1; return c < 0 ? null : c; });
     o.gizliSutunlar = baslik.flatMap((s) => (s !== null && sira(s.anahtar) < 0 ? [s.baslik] : []));
-  } else if (g.sutunlar[g.basSutun]?.kilitli && g.kopyaSutunlari?.length === en) {
+  } else if (g.kopyaSutunlari?.length === en && (g.sutunlar[g.basSutun]?.kilitli || en === g.sutunlar.length)) {
+    // Bütün satırın kopyası hangi hücre seçiliyken yapıştırılırsa yapıştırılsın kendi sütunlarına gider.
+    if (g.seciliSatir > 0 && g.seciliSatir % veri.length === 0) kat = { satir: g.seciliSatir / veri.length, sutun: 1 };
     yerler = g.kopyaSutunlari.map((a) => { const c = sira(a); return c < 0 ? null : c; });
   } else {
     // Kilitli sütundan başlayan metin ilk yazılır sütundan başlar.
@@ -205,6 +209,7 @@ export function yapistirmaOlayi(g: YapistirmaGirdisi): YapistirmaSonucu {
   }
   const yazilan = yazmaOlayi('yapistir', istekler, g);
   o.hucreler = yazilan.hucreler;
+  o.ayni = yazilan.ayni;
   o.yazilmayan = yazilan.yazilmayan;
   const dolu = yerler.filter((x): x is number => x !== null);
   return { olay: o, satirSayisi, ilkSutun: Math.min(...dolu, g.sutunlar.length - 1), sonSutun: Math.max(...dolu, 0) };
@@ -219,7 +224,7 @@ export function doldurmaIstekleri(satirlar: readonly string[], kaynakBoyu: numbe
 
 // Yapıştırmadan sonra durum satırında yazan özet.
 export function yapistirmaOzeti(o: YazmaOlayi, satirSayisi: number): { tur: 'bilgi' | 'uyari'; metin: string } {
-  const p = [`${String(satirSayisi)} satır yapıştırıldı`];
+  const p = [`${String(satirSayisi - o.sigmayanSatir)} satır yapıştırıldı`];
   if (o.baslikli) p.push('sütunlar başlık satırından eşlendi');
   const yazilmayan = o.yazilmayan.length + o.yeniSatirlar.reduce((n, y) => n + y.yazilmayan.length, 0);
   const bosalan = o.hucreler.filter((h) => h.metin === '').length;

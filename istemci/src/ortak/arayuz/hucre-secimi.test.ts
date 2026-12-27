@@ -58,6 +58,12 @@ describe('yapıştırma', () => {
   it('aynı metin yeniden yazılmaz: kopyalayıp aynı yere yapıştırmak boş olaydır', () => {
     expect(olayBosMu(yapistir('FRZ\tT1\t5\nTOR\tT2\t6', { basSutun: 1 }).olay)).toBe(true);
   });
+  it('zaten duran metin ayrıca bildirilir ama tek başına olay değildir; kapalı hücreninki bildirilmez', () => {
+    const { olay } = yapistir('DEL\tT1', { basSutun: 1 });
+    expect(kisa(olay.hucreler)).toEqual(['a.op=DEL']);
+    expect(olay.ayni).toEqual([{ satir: 'a', sutun: 'yer', metin: 'T1' }]);
+    expect(yapistir('DEL\tT1', { basSutun: 1, kapali: (_r, s) => (s === 'yer' ? 'Onayda' : null) }).olay.ayni).toEqual([]);
+  });
   it('kapalı satırın metni düşer, alttakiler kaymaz, nedeni söylenir', () => {
     const { olay } = yapistir('50\n60\n70', { kapali: (r) => (r === 'b' ? 'Onayda' : null) });
     expect(kisa(olay.hucreler)).toEqual(['a.sure=50', 'c.sure=70']);
@@ -103,6 +109,11 @@ describe('yapıştırma', () => {
     expect(kisa(yapistir('DEL\tT9', { basSutun: 0 }).olay.hucreler)).toEqual(['a.op=DEL', 'a.yer=T9']);
     const { olay } = yapistir('Hazır\tDEL\tT9\t3', { basSutun: 0, kopyaSutunlari: SUTUNLAR.map((s) => s.anahtar) });
     expect(kisa(olay.hucreler)).toEqual(['a.op=DEL', 'a.yer=T9', 'a.sure=3']);
+  });
+  it('bütün satırın kopyası başka hücre seçiliyken de kendi sütunlarına gider ve seçili satırların hepsine yazılır', () => {
+    const { olay } = yapistir('Hazır\tDEL\tT9\t3', { basSutun: 1, seciliSatir: 2, kopyaSutunlari: SUTUNLAR.map((s) => s.anahtar) });
+    expect(kisa(olay.hucreler)).toEqual(['a.op=DEL', 'a.yer=T9', 'a.sure=3', 'b.op=DEL', 'b.yer=T9', 'b.sure=3']);
+    expect(olay.sigmayanSutun).toBe(0);
   });
   it('özet yazılmayanı söyler', () => {
     const { olay, satirSayisi } = yapistir('50\n60', { kapali: (r) => (r === 'b' ? 'Onayda' : null) });
