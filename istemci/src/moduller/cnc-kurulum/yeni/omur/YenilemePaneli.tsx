@@ -188,7 +188,7 @@ export function YenilemePaneli({ d, c, takimDegistirebilir, kartSec, degisti }: 
           {r.log.length > 0 && <Dugme simge="back" onClick={() => uygula({ a: 'undo' })}>Son işlemi geri al</Dugme>}
         </div>
       )}
-      {takimDegistirebilir && ucuDustu && <Not>Geri alınca stoktan düşen uçlar geri verilmez.</Not>}
+      {takimDegistirebilir && ucuDustu && <Not>Uçlar stoktan düştüyse geri alınca geri verilmez.</Not>}
       {r.log.length > 0 && (
         <>
           <Baslik>Geçmiş</Baslik>
