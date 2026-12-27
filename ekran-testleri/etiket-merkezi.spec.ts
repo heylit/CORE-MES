@@ -93,6 +93,28 @@ test('Seçerek bas: raflar işaretlenir, Bas örtülmeden görünür; tür deği
   expect(ag.yazmalar).toEqual([]);
 });
 
+test('Seçerek bas: üretim lotu, hatalı parça ve koli listeleri açılır; koli tek tek girilir, okumak yazmaz', async ({ page, ag, ac }) => {
+  await tarayiciSec(page);
+  await ac('/etiket-merkezi?liste=sec');
+  const telefon = (page.viewportSize()?.width ?? 0) <= 480;
+  for (const [anahtar, ad] of [['malzeme-karti', 'Üretim lotu'], ['hatali-parca', 'Hatalı parça'], ['sevk-koli', 'Sevk kolisi']] as const) {
+    const cevap = page.waitForResponse((r) => r.url().includes('/etiket-merkezi/kayitlar') && r.url().includes(`tur=${anahtar}`));
+    if (telefon) await page.getByRole('combobox', { name: 'Etiket türü' }).selectOption(anahtar); else await page.getByRole('group', { name: 'Etiket türü' }).getByRole('button', { name: ad }).click();
+    const { satirlar } = await (await cevap).json() as { satirlar: unknown[] };
+    await expect(page.getByRole('list', { name: ad }).getByRole('listitem')).toHaveCount(satirlar.length);
+    expect((await tasmaOlc(page)).belge, `${ad} yatay taşma`).toBeLessThanOrEqual(0);
+  }
+  await expect(page.getByRole('list', { name: 'Sevk kolisi' }).getByRole('checkbox')).toHaveCount(0);
+  const gir = page.getByRole('button', { name: /koli gir$/ });
+  if (await gir.count() > 0) {
+    await gir.first().click();
+    const panel = dar(page) ? page.getByRole('dialog', { name: 'Koli etiketi' }) : secili(page);
+    await expect(panel.getByRole('textbox', { name: 'Koli sayısı', exact: true })).toBeVisible();
+  }
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar).toEqual([]);
+});
+
 test('A4 kâğıt: seçilir, sayfa sayısı yazar; yazdırmada etiketler A4 sayfaya bölünmeden dizilir', async ({ page, ag, ac }) => {
   await page.addInitScript(() => { window.print = () => undefined; });
   await tarayiciSec(page);

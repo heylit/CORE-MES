@@ -1379,6 +1379,8 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.deepEqual((liste.json() as SecimListesiCevabi).satirlar.map((k) => [k.id, k.grup]), [[r1, 'Etiket salonu']], liste.body);
     assert.equal((await al(sayfaci, secimYolu)).statusCode, 403);
     assert.equal((await al(await tekIslemliKisi('rafbasar', ['etiket-merkezi.bas']), secimYolu)).statusCode, 403);
+    assert.equal((await al(okuyan, '/etiket-merkezi/kayitlar?tur=sevk-koli')).statusCode, 403, 'koli listesi sevkiyatı görene açıktır');
+    assert.equal((await al(yonetici, '/etiket-merkezi/kayitlar?tur=sevk-koli')).statusCode, 200);
     assert.equal((await al(okuyan, '/etiket-merkezi/kayitlar?tur=teslim')).statusCode, 400, 'olaydan doğan etiket seçilerek basılmaz');
     assert.equal((await yaz(okuyan, '/etiket-merkezi/sablonlar/raf-50x25/yazdir', { adet: 1, kayit: { tur: 'raf', idler: [r1] } })).statusCode, 403);
     assert.equal((await al(sayfaci, adres(String(r1)))).statusCode, 403);
