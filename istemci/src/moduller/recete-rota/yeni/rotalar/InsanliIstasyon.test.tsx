@@ -1,9 +1,8 @@
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
-// 3248: açılış yatay hattır; bu dosya dikey akış şemasını ("Akış şeması") sınar.
-beforeEach(() => { try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ } });
+import { tabloAc, tabloHucresi, tabloSatiri } from './test-tablo.ts';
 
 // 2685: insanlı istasyonda rota adımının adayları yetkin kişilerdir; makine seçimi çıkmaz (2482 kapasite-insan.md madde 2). Veri uydurmadır.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* depo kapalı */ } });
@@ -18,9 +17,8 @@ const panelAc = async (kapasiteKaynagi: string | null, makine: string | null = n
   });
   rrAc('/recete-rota/schema');
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
+  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hat, .tc-rr1-emptycv, .tc-rr1-rt')).not.toBeNull(); });
   fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
-  fireEvent.click(within(bolge).getByRole('button', { name: 'Düzenleme panelini aç: OP 10 Tornalama' }));
   return within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
 };
 
@@ -34,17 +32,16 @@ describe('2685 insanlı istasyonda makine seçimi', () => {
     expect(within(panel).queryByRole('button', { name: 'Makine seçimini kaldır' })).toBeNull();
   });
 
-  it('2698 c: insanlı istasyonda başlık İstasyon; akış tablosunda da makine seçicisi yok', async () => {
+  it('2698 c: insanlı istasyonda başlık İstasyon; tabloda makine sütunu yok', async () => {
     const panel = await panelAc('insan');
     const bilgi = await within(panel).findByText(/İnsanlı istasyon: iş, istasyonda yetkin/);
     const alan = bilgi.closest('.tc-rr1-alan');
     expect(alan?.querySelector('.tc-rr1-lbl')?.textContent).toBe('İstasyon');
     const bolge = screen.getByRole('region', { name: 'Ürün ve rotalar' });
-    fireEvent.click(within(bolge).getByRole('button', { name: 'Akış tablosu' }));
-    const tablo = await within(bolge).findByRole('region', { name: 'MM-0001 rotası' });
-    expect(within(tablo).getByRole('combobox', { name: 'OP 10 İstasyon' })).toBeTruthy();
-    expect(within(tablo).queryByText(/Makine/)).toBeNull();
-    expect(within(bolge).queryByRole('combobox', { name: 'Makine' })).toBeNull();
+    const tablo = await tabloAc(bolge);
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Tümü' }));
+    expect(tabloHucresi(tablo, tabloSatiri(tablo, 'OP 10'), 'İstasyon / fason firma').textContent).toContain('Torna 1');
+    expect(within(tablo).getAllByRole('columnheader').filter((x) => /Makine/.test(x.textContent))).toEqual([]);
   });
 
   it('eskiden makine seçilmiş insanlı adımda seçim kaldırılabilir', async () => {

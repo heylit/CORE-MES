@@ -110,7 +110,7 @@ function UrunPaneli({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
               <p className="tc-rr1-ipucu">{ss.length} adım, {ss.reduce((t, x) => t + x.ins.length, 0)} giren, {ss.reduce((t, x) => t + x.outs.length, 0)} çıkan.</p>
               <div className="tc-rr1-btnrow">
                 {duzen && <Dugme tur="ikincil" simge="plus" onClick={() => { r.sec({ tur: 'adimEkle', urunId: m.id, sonraId: ss.at(-1)?.id ?? null }); r.paletAc(); }}>Adım ekle</Dugme>}
-                {s.nid !== 'kok' && <Dugme tur="ikincil" onClick={() => { r.kokSec(m.id); }}>Ayrı şemada aç</Dugme>}
+                {s.nid !== 'kok' && <Dugme tur="ikincil" onClick={() => { r.kokSec(m.id); }}>Rotasını aç</Dugme>}
               </div>
             </>
           ) : (
@@ -537,8 +537,8 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
                       <span className={`tc-rr1-slot tc-rr1-slot-${gm?.type ?? 'yok'}`}>{gm ? turKisa(gm.type) : '?'}</span>{' '}
                       <b>{gm?.code ?? 'Silinmiş kart'}</b> <small>{gm?.name ?? ''}</small>
                     </button>
-                    <SayiAlani etiket={`${gm?.code ?? ''} miktarı`} deger={x.qty} birim={gm?.unit ?? ''} kapali={!duzen}
-                      yaz={(v) => { yaz((y) => ({ ...y, ins: y.ins.map((g, i) => (i === sira ? { ...g, qty: v ?? 0 } : g)) }), 'Giren miktarı değişti'); }} />
+                    <SayiAlani etiket={`${gm?.code ?? ''} miktarı`} deger={x.qty} birim={gm?.unit ?? ''} kapali={!duzen} pozitif
+                      yaz={(v) => { if (v !== null) yaz((y) => ({ ...y, ins: y.ins.map((g, i) => (i === sira ? { ...g, qty: v } : g)) }), 'Giren miktarı değişti'); }} />
                     <SayiAlani etiket={`${gm?.code ?? ''} fire yüzdesi`} deger={x.scrap} birim="% fire" kapali={!duzen}
                       yaz={(v) => { yaz((y) => ({ ...y, ins: y.ins.map((g, i) => (i === sira ? { ...g, scrap: v ?? 0 } : g)) }), 'Giren firesi değişti'); }} />
                     {duzen && (
@@ -743,10 +743,11 @@ function KalemPaneli({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: 
       <Bolme baslik={giren ? 'Bu adımdaki kullanım' : 'Bu adımdan çıkış'}>
         <div className="tc-rr1-ig">
           <div className="tc-rr1-alan tc-rr1-genis"><span>Malzeme</span><b>{m ? `${m.code} ${m.name}` : 'Silinmiş kart'}</b></div>
-          <SayiAlani etiket={`Miktar (1 ${sahip.unit ?? ''} başına)`} deger={kalem.qty} kapali={!duzen}
+          <SayiAlani etiket={`Miktar (1 ${sahip.unit ?? ''} başına)`} deger={kalem.qty} kapali={!duzen} pozitif
             yaz={(v) => {
-              yaz((x) => (giren ? { ...x, ins: x.ins.map((g, i) => (i === s.sira ? { ...g, qty: v ?? 0 } : g)) }
-                : { ...x, outs: x.outs.map((g, i) => (i === s.sira ? { ...g, qty: v ?? 0 } : g)) }), 'Miktar değişti');
+              if (v === null) return;
+              yaz((x) => (giren ? { ...x, ins: x.ins.map((g, i) => (i === s.sira ? { ...g, qty: v } : g)) }
+                : { ...x, outs: x.outs.map((g, i) => (i === s.sira ? { ...g, qty: v } : g)) }), 'Miktar değişti');
             }} />
           {giren && 'scrap' in kalem && (
             <SayiAlani etiket="Fire %" deger={kalem.scrap} kapali={!duzen}
@@ -766,10 +767,7 @@ function KalemPaneli({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: 
           {giren && m.type !== 'ham' && (
             <div className="tc-rr1-btnrow">
               {rotali ? (
-                <>
-                  {s.nid !== '' && <Dugme tur="ikincil" onClick={() => { r.kapaliDegistir(s.nid); }}>{r.kapali.has(s.nid) ? 'Alt akışı göster' : 'Alt akışı gizle'}</Dugme>}
-                  <Dugme tur="ikincil" onClick={() => { r.kokSec(m.id); }}>Ayrı şemada aç</Dugme>
-                </>
+                <Dugme tur="ikincil" onClick={() => { r.kokSec(m.id); }}>Rotasını aç</Dugme>
               ) : dz.duzenlenebilir(m.id) && (
                 <Dugme tur="birincil" onClick={() => { r.sec({ tur: 'adimEkle', urunId: m.id, sonraId: null }); r.paletAc(); }}>Bu yarı mamule rota oluştur</Dugme>
               )}
@@ -839,11 +837,11 @@ function AdimEklePaneli({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tu
   return (
     <>
       <Baslik baslik="Adım ekle" etiket={sahipEtiketi(sahip)} kapat={kapat} />
-      {/* Operasyon listesi tek yerdedir: "+" ile açılan liste ya da şemada palet (3295 a). Burada yalnız eklenecek yer ve yeni operasyon tanımı kalır. */}
+      {/* Operasyon listesi tek yerdedir: "+" ile açılan liste (3295 a). Burada yalnız eklenecek yer ve yeni operasyon tanımı kalır. */}
       {s.dal && s.katilir && (
         <>
           <p className="tc-rr1-ipucu" data-parca="yeni-kol">
-            Yeni bağımsız Dal {s.dal}: hiçbir adımı beklemeden rotanın başından başlar, {katilan ? `OP ${String(statuNo(katilan))}` : 'seçilen'} adımında ana hatta katılır. Paletten ilk adımını seç.
+            Yeni bağımsız Dal {s.dal}: hiçbir adımı beklemeden rotanın başından başlar, {katilan ? `OP ${String(statuNo(katilan))}` : 'seçilen'} adımında ana hatta katılır. Listeden ilk adımını seç.
           </p>
           <p className="tc-rr1-ipucu" data-parca="yari-mamul-ipucu">Bu parça stoğa girecek ya da başka üründe de kullanılacaksa yarı mamul olarak açın.</p>
         </>
@@ -910,7 +908,7 @@ function BosPanel({ r }: { r: RotaEkrani }) {
   return (
     <div className="tc-rr1-insp-empty">
       <h3>Düzenleme paneli</h3>
-      <p className="tc-rr1-ipucu">Şemada bir operasyon kutusuna ya da malzeme kartına, tabloda bir satıra dokun; ayrıntıları burada {r.yetki.rotaYaz ? 'düzenlersin' : 'görürsün'}.</p>
+      <p className="tc-rr1-ipucu">Hatta bir adıma ya da malzemeye, tabloda bir satıra dokun; ayrıntıları burada {r.yetki.rotaYaz ? 'düzenlersin' : 'görürsün'}.</p>
       <ul className="tc-rr1-liste">
         <li>Rota değişiklikleri taslak revizyona yazılır; üstteki şeritte görünür ve geri alınabilir.</li>
         <li>Onaylanana kadar plan, Kanban ve emirler yürürlükteki rotayı kullanır.</li>
@@ -920,40 +918,8 @@ function BosPanel({ r }: { r: RotaEkrani }) {
   );
 }
 
-// Daraltılmış panelin şeridi (B-2482-R5): seçimin kısa adını gösterir, dokununca panel açılır. Seçim paneli kendiliğinden açmaz.
-function secimAdi(r: RotaEkrani): string {
+export function DuzenlemePaneli({ r, acik, kapat }: { r: RotaEkrani; acik: boolean; kapat: () => void }) {
   const s = r.secim;
-  const { h } = r.duzen;
-  switch (s?.tur) {
-    case undefined: return 'Seçim yok';
-    case 'adim': {
-      const a = r.duzen.adimlar(s.urunId).find((x) => x.id === s.adimId);
-      const op = a ? h.op.get(a.opId) : undefined;
-      return a ? `OP ${String(a.seq)} ${op?.name ?? ''}`.trim() : 'Adım';
-    }
-    case 'urun': return h.malzeme.get(s.urunId)?.code ?? 'Ürün';
-    case 'giren': case 'girenEkle': return 'Giren';
-    case 'yan': case 'yanEkle': return 'Yan ürün';
-    case 'adimEkle': return 'Adım ekle';
-    case 'yeniRota': return 'Yeni rota';
-  }
-}
-
-export function PanelSeridi({ r, ac }: { r: RotaEkrani; ac: () => void }) {
-  const ad = secimAdi(r);
-  return (
-    <button type="button" className="tc-rr1-insp-serit" onClick={ac} aria-label={`Düzenleme panelini aç: ${ad}`} title="Düzenleme panelini aç">
-      <Simge ad="chev-left" boyut="k" />
-      <span className="tc-rr1-insp-serit-ad">{ad}</span>
-    </button>
-  );
-}
-
-// Panel çekmecedir (2558): kapalıyken seçim sürer, yalnız panel görünmez; çift tıklama ya da düğme açar.
-export function DuzenlemePaneli({ r, acik, kapat: paneliKapat }: { r: RotaEkrani; acik: boolean; kapat: () => void }) {
-  const s = r.secim;
-  // Başlıktaki çarpı çekmeceyi kapatır; seçim şemada kalır.
-  const kapat = paneliKapat;
   const icerik = (() => {
     switch (s?.tur) {
       case undefined: return <BosPanel r={r} />;

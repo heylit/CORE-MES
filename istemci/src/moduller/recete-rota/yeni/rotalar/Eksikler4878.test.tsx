@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { json, OKUYAN, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { rotaSorunlari, urunAra } from './kurallar.ts';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
+import { tabloHucresi, tabloSatiri } from './test-tablo.ts';
 
 // 4878: eksik alan seçilince adım açılır ve imleç o alana gider; ürün seçimi durum, adım ve eksik sayısıyla süzülür. Veri uydurmadır.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
@@ -70,19 +71,19 @@ describe('4878 eksikler', () => {
     expect(screen.queryByText(/talimat yok/)).toBeNull();
   });
 
-  it('akış tablosunda imleç satırdaki hücreye gider, panel açılmaz; dikey şemada panel açılır', async () => {
-    localStorage.setItem('tc-rr1-gorunum', 'tablo');
-    sunucuKur(YONETICI, { durum: () => json(200, rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3, [adimOrnegi(), uc])])) });
+  it('tabloda imleç satırdaki hücreye gider, panel açılmaz; tabloda sütunu olmayan eksikte ayrıntı alanı açılır', async () => {
+    localStorage.setItem('tc-rr1-gorunum', 'rota-tablosu');
+    sunucuKur(YONETICI, { durum: () => json(200, rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3, [adimOrnegi(), uc])])), yazmalar: talimatli });
     rrAc('/recete-rota/schema?urun=11');
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-    const panelAcik = () => within(bolge).getByRole('button', { name: 'Düzenleme paneli' }).getAttribute('aria-expanded');
+    const tablo = await screen.findByRole('grid', { name: 'Rota tablosu' });
+    const panel = () => within(bolge).queryByRole('complementary', { name: 'Düzenleme paneli' });
     await eksikSec(bolge, /istasyon yok/);
-    await waitFor(() => { expect(odakAdi()).toBe('OP 20 İstasyon'); });
-    expect(panelAcik()).toBe('false');
-    fireEvent.click(within(bolge).getByRole('button', { name: /Akış şeması/ }));
-    await eksikSec(bolge, /istasyon yok/);
-    await waitFor(() => { expect(odakAdi()).toBe('İstasyon'); });
-    expect(panelAcik()).toBe('true');
+    await waitFor(() => { expect(tabloHucresi(tablo, tabloSatiri(tablo, 'OP 20'), 'İstasyon / fason firma').dataset.odak).toBe(''); });
+    expect(panel()).toBeNull();
+    await eksikSec(bolge, /talimat yok/);
+    await waitFor(() => { expect(panel()).not.toBeNull(); });
+    await waitFor(() => { expect(document.activeElement?.id).toBe('tc-rr1-sekme-bg'); });
   });
 
   it('reddedilen: yazamayan kişi eksiği görür, alanlar kapalıdır, imleç bölüm başlığındadır', async () => {
@@ -118,15 +119,15 @@ describe('4878 geniş ürün seçimi', () => {
   it('"/" açar; satır adım ve eksik sayısını yazar, süzgeç daraltır, seçilen ürün sonra "Son kullanılan" altındadır', async () => {
     const { bolge } = await ac(YONETICI, { durum: urunlu() });
     fireEvent.keyDown(bolge, { key: '/' });
-    const liste = await screen.findByRole('listbox', { name: 'Şemadaki ürün' });
+    const liste = await screen.findByRole('listbox', { name: 'Gösterilen ürün' });
     expect(within(liste).getByRole('option', { name: /ORN-0013/ }).textContent).toMatch(/1 adım2 rota eksiği/);
     fireEvent.click(screen.getByRole('button', { name: 'Eksiği olan' }));
     expect(within(liste).getAllByRole('option')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Taslak ve onayda' }));
     fireEvent.click(within(liste).getByRole('option', { name: /ORN-0013/ }));
-    await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('ORN-0013'); });
-    fireEvent.click(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }));
-    const yeni = await screen.findByRole('listbox', { name: 'Şemadaki ürün' });
+    await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Gösterilen ürün' }).textContent).toContain('ORN-0013'); });
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Gösterilen ürün' }));
+    const yeni = await screen.findByRole('listbox', { name: 'Gösterilen ürün' });
     // Bırakılan ürün de son kullanılandır; dönmek iki dokunuştur.
     expect([...yeni.children].map((x) => /Son kullanılan|Bütün ürünler|MM-0001|ORN-00\d\d/.exec(x.textContent ?? '')?.[0]))
       .toEqual(['Son kullanılan', 'ORN-0013', 'MM-0001', 'Bütün ürünler', 'ORN-0014']);
@@ -136,6 +137,6 @@ describe('4878 geniş ürün seçimi', () => {
   it('yazı alanındayken "/" seçiciyi açmaz', async () => {
     const { bolge } = await ac(YONETICI, { durum: urunlu() });
     fireEvent.keyDown(within(bolge).getByRole('textbox', { name: 'Sipariş miktarı' }), { key: '/' });
-    expect(screen.queryByRole('listbox', { name: 'Şemadaki ürün' })).toBeNull();
+    expect(screen.queryByRole('listbox', { name: 'Gösterilen ürün' })).toBeNull();
   });
 });

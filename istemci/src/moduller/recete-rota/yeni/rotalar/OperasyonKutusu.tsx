@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom';
 import { Menu, Simge, useAcilirKonum } from '../../../../ortak/arayuz/index.ts';
 import { IstasyonlardaDuzenle } from '../kaynaklar/parcalar.tsx';
-import { SURUKLE_TURU, surukleOp } from './AkisSemasi.tsx';
+import { SURUKLE_TURU, surukleOp } from './surukle.ts';
 import { hizliHata, hizliOzet } from './hizliYazi.ts';
 import { adimAdi, adimDali, hizliAdim, hizliCozumle, hizliOneriler, serbestDal, sirali, yeniAdim, type Adim, type Operasyon } from './kurallar.ts';
 import type { RotaEkrani } from './ortak.tsx';

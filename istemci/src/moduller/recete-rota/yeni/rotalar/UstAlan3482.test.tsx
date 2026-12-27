@@ -50,16 +50,15 @@ describe('3482 ürün ve rotalar üst alanı', () => {
     expect(within(uyarilar).getByRole('alert').textContent).toMatch(/^Rota eksik: OP 10/);
   }, 30000);
 
-  // 4353: miktar seçimi ile sipariş miktarı tek parçadır; dar ekranda kutu tek başına alt satıra düşmez.
-  it('4353: tabloda "Gösterilen miktar" seçimi ve sipariş miktarı aynı grupta; yatay hatta adet süre şeridindedir', async () => {
+  it('4353: adet iki görünümde de süre şeridindedir ve görünüm değişince korunur', async () => {
     sunucuKur(YONETICI, { durum: fasonlu() });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    expect(within(within(bolge).getByRole('region', { name: 'Süre şeridi' })).getByLabelText('Sipariş miktarı')).toBeTruthy();
-    expect(within(bolge).queryByRole('group', { name: 'Gösterilen miktar' })).toBeNull();
-    fireEvent.click(within(bolge).getByRole('button', { name: /Akış tablosu/ }));
-    const grup = within(bolge).getByRole('group', { name: 'Gösterilen miktar' }).closest('.tc-rr1-miktargrup');
-    expect(grup).not.toBeNull();
-    expect(within(grup as HTMLElement).getByLabelText('Sipariş miktarı')).toBeTruthy();
+    const adet = () => within(within(bolge).getByRole('region', { name: 'Süre şeridi' })).getByLabelText<HTMLInputElement>('Sipariş miktarı');
+    fireEvent.change(adet(), { target: { value: '5' } });
+    fireEvent.blur(adet());
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Tablo' }));
+    expect(adet().value).toBe('5');
+    expect(within(bolge).getAllByLabelText('Sipariş miktarı')).toHaveLength(1);
   });
 });

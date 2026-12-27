@@ -31,26 +31,19 @@ export interface RotaEkrani {
   sec: (s: Secim | null) => void;
   git: (anahtar: SekmeAnahtari, kimlik?: string) => void;
   kokSec: (urunId: string) => void;
-  kapali: ReadonlySet<string>;
-  kapaliDegistir: (nid: string) => void;
   // İş merkezinin ortalama günlük net saati (vardiya takviminden; okunamazsa 8).
   gunSaati: (wcId: string | null) => number;
-  // Operasyon paletini açar; eklenecek yer seçimden gelir (seçili adımın ardı ya da adimEkle seçiminin sonraId'si).
+  // Operasyon kutusuna gider; eklenecek yer seçimden gelir (seçili adımın ardı ya da adimEkle seçiminin sonraId'si).
   paletAc: () => void;
   // Şablon ya da üründen adım ekleme penceresini açar.
   urundenAc: (urunId: string) => void;
   // Rotayı Excel dosyasından alma penceresini açar (5089).
   exceldenAc: (urunId: string) => void;
-  // 2558 b/9: odak kipi. Odaktaki adım ortalanır ve yakınlaşır, öteki adımlar solar; Düzenleme paneli onun için açılır. null: odak yok.
-  odak: { urunId: string; adimId: string } | null;
-  odakla: (o: { urunId: string; adimId: string } | null) => void;
   // Eksiğe gitme: adım seçilir, gerekiyorsa düzenleme açılır ve imleç eksik alana gider. İstek alana varınca düşer.
   eksigeGit: (urunId: string, adimId: string, alan: EksikAlani) => void;
   alanIstegi: { adimId: string; alan: EksikAlani } | null;
   alanaGidildi: () => void;
-  // 2558 b/6: ara (statülü) kart kutuları varsayılan olarak gizli; operasyon kutusu "Statülü" rozetini taşır.
-  araKartlar: boolean;
-  // Sürükleme sürerken şemada bırakma şeritleri görünür.
+  // Sürükleme sürerken hatta bırakma şeritleri görünür.
   surukleniyor: boolean;
   // 3248-2: yatay hat görünümü açık; adım alanında şeritte "Öne / Geriye" düğmeleri bunun içindir.
   hatli: boolean;

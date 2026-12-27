@@ -264,16 +264,6 @@ export function dalYerlesimi(adimlar: readonly Adim[]): DalYerlesimi {
   yer.forEach((y, id) => { const sr = satirlar[y.satir]; if (sr) sr[seritler.indexOf(y.serit)] = id; });
   return { satirlar, seritler, yer, ilkAdimlar, acikUclar };
 }
-// C: adım sürüklenip bir kolun sütununa bırakılınca o kola geçer ve kolun son adımının ardına taşınır; ana hat sütununda dalı kalkar.
-export function kolaTasi(adimlar: readonly Adim[], adimId: string, dal: string | null, sonId: string): Adim[] {
-  const son = adimlar.find((a) => a.id === sonId);
-  const yer = sonId === adimId ? [...adimlar] : adimArkasinaTasi(adimlar, adimId, sonId);
-  // Kola geçen adım kolun çarpanını alır (D: çarpan kolda tektir).
-  const sonra = yer.map((a) => (a.id !== adimId ? a : dal === null ? dalYaz(a, null) : { ...dalYaz(a, dal), adetCarpani: son?.adetCarpani ?? null }));
-  // Son adımı da taşınan dal kalmaz; birleşme işareti de kalkar (yoksa "dalın adımı yok" hatası çıkar).
-  const kalan = new Set(sonra.flatMap((a) => adimDali(a) ?? []));
-  return sonra.map((a) => (adimBirlesen(a).some((d) => !kalan.has(d)) ? { ...a, birlesen: adimBirlesen(a).filter((d) => kalan.has(d)) } : a));
-}
 
 // F: düzenlerken dal denetimi (sunucuyla aynı kural); hatalı adımın kimliği ve iletisi, yoksa null.
 export function dalHatasi(adimlar: readonly Adim[]): { adimId: string | null; ileti: string } | null {
@@ -330,9 +320,6 @@ export function kartBasligi(m: Malzeme | undefined, adim: Adim | null, opAdi: (o
   if (!adim) return m ? m.code : '?';
   return `${m ? turKisa(m.type) : ''} OP ${String(statuNo(adim))} ${opAdi(adim.opId) ?? 'Adım'}`.trim();
 }
-
-// Ara kart (statülü kart) emrin adediyle sayılır, birimi adettir; son adımın çıktısı (adım yok) malzemenin kendi birimini korur.
-export const kartBirimi = (m: Malzeme | undefined, adim: Adim | null): string => (adim ? 'adet' : m?.unit ?? '');
 
 // Bir adımda aynı malzeme iki kez giren olamaz (rota modülü de reddeder, RT-55); ekran eklemeden önce engeller. Değiştirilen girenin kendi
 // sırası (haric) sayılmaz: gireni kendi malzemesiyle değiştirmek serbesttir. Dönen, var olan girenin sırasıdır.
@@ -603,16 +590,7 @@ export function seritteKaydir(adimlar: readonly Adim[], id: string, yon: -1 | 1)
   return seritteYerlestir(adimlar, id, yon === 1 ? k.id : seritKomsusu(adimlar, k.id, -1)?.id ?? null);
 }
 export const adimSil = (adimlar: readonly Adim[], id: string): Adim[] => yenidenNumarala(sirali(adimlar).filter((x) => x.id !== id));
-// Toplu değişiklik (tablo): atölye dışındaki adımın (fason, dış kontrol) istasyonu ve süresi yoktur, o adımlar olduğu gibi kalır.
-// Verilmeyen alan değişmez; istasyon tek adımdaki kuralla yazılır (makine seçimi yeni istasyonda kalkar).
-export interface TopluDegisim { istasyonId?: string; setup?: number; proc?: number }
 export const icerideMi = (a: Adim): boolean => !fasonMu(a) && !disKontrolMu(a);
-export const topluGuncelle = (adimlar: readonly Adim[], idler: ReadonlySet<string>, d: TopluDegisim): Adim[] => adimlar.map((a) => {
-  if (!idler.has(a.id) || !icerideMi(a)) return a;
-  let b = d.istasyonId === undefined ? a : istasyonYaz(a, d.istasyonId);
-  if (d.setup !== undefined) b = sureYaz(b, 'setup', d.setup);
-  return d.proc === undefined ? b : sureYaz(b, 'proc', d.proc);
-});
 // Seçili adımlar birlikte bir sıra kayar: aralarındaki sıra korunur, uca dayanan blok yerinde kalır.
 export function topluTasi(adimlar: readonly Adim[], idler: ReadonlySet<string>, yon: -1 | 1): Adim[] {
   const l = yon === -1 ? sirali(adimlar) : sirali(adimlar).reverse();

@@ -22,7 +22,7 @@ test('urun ve rotalar ust alani iki satir, tek olcek ve hizali', async ({ page, 
   const dar = genislik < 768;
   const satir = sema.getByRole('toolbar', { name: 'Rota' });
   const revbar = sema.locator('.tc-rr1-revbar').first();
-  const urun = satir.getByRole('button', { name: 'Şemadaki ürün' });
+  const urun = satir.getByRole('button', { name: 'Gösterilen ürün' });
   const revSec = satir.locator('.tc-rr1-revsec');
   const gorunumDugme = satir.getByRole('group', { name: 'Görünüm' }).locator('button').first();
   const menu = satir.getByRole('button', { name: 'Rota işlemleri' });
@@ -53,10 +53,8 @@ test('urun ve rotalar ust alani iki satir, tek olcek ve hizali', async ({ page, 
   };
   // Tek satir sozu tek rotali urun icindir; baska testin ekledigi ikinci rota (FAI vb.) sekme getirir, satir sarabilir ama eylemler sagda kalir.
   const tekRota = (await sema.getByRole('group', { name: 'Ürünün rotaları' }).locator('button[aria-pressed]').count()) === 0;
-  const ozet = satir.getByRole('group', { name: 'Rota özeti' });
   if (genislik >= 1280 && tekRota) {
     await tekSatir([urun, revSec, menu]);
-    await tekSatir([gorunumDugme, ozet]);
   }
   for (const d of await satir.getByRole('group', { name: 'Görünüm' }).getByRole('button').all()) {
     expect((await d.innerText()).trim()).toBe(await d.getAttribute('aria-label'));
@@ -98,7 +96,7 @@ test('4353 urun ve rotalar hiza ve yazi', async ({ page, ac }) => {
     expect(sira.x + sira.width - (eylem.x + eylem.width)).toBeLessThanOrEqual(2);
   }
   // 3 (4521): rota basligi satiri yoktur; urun secici adi tek satirdadir.
-  const ad = sema.getByRole('button', { name: 'Şemadaki ürün' });
+  const ad = sema.getByRole('button', { name: 'Gösterilen ürün' });
   expect((await kutu(ad)).height).toBeLessThanOrEqual(2.5 * await satirBoyu(ad));
 
   // 1 ve 2: adim paneli.
@@ -149,15 +147,6 @@ test('4353 urun ve rotalar hiza ve yazi', async ({ page, ac }) => {
   const kutuKapali = panel.locator('.tc-isaret input:disabled').first();
   if (await kutuKapali.count()) expect(await kutuKapali.evaluate((e) => getComputedStyle(e).appearance)).toBe('none');
 
-  // 4: akis tablosunda operasyon adi kelime ortasindan bolunmez, kisalmaz.
-  await gorunum.getByRole('button', { name: 'Akış tablosu' }).click();
-  // Tabloda siparis miktari kutusu miktar secimiyle ayni satirda.
-  const miktar = await kutu(sema.getByRole('group', { name: 'Gösterilen miktar' }));
-  expect(Math.abs(ortaY(miktar) - ortaY(await kutu(sema.getByLabel('Sipariş miktarı'))))).toBeLessThanOrEqual(miktar.height / 2);
-  const opAd = sema.locator('.tc-rr1-at-ad').first();
-  await expect(opAd).toBeVisible();
-  expect(await opAd.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
-  await gorunum.getByRole('button', { name: 'Yatay hat' }).click();
   if (dar) expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 
   // 7: Sureler'de operasyon secimi ile menu dugmesi ayni satirda (telefonda secim tam genislik, alt satira iner).
@@ -174,7 +163,7 @@ test('4353 urun ve rotalar hiza ve yazi', async ({ page, ac }) => {
 test('4358 urun secici ve rota listesi', async ({ page, ac }) => {
   await ac('/recete-rota/schema');
   const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
-  const secici = sema.getByRole('button', { name: 'Şemadaki ürün' });
+  const secici = sema.getByRole('button', { name: 'Gösterilen ürün' });
   await expect(secici).toBeVisible({ timeout: 30_000 });
   const liste = sema.getByRole('button', { name: 'Rota listesi' });
   const s = await kutu(secici);
@@ -182,8 +171,8 @@ test('4358 urun secici ve rota listesi', async ({ page, ac }) => {
   expect(Math.abs(ortaY(s) - ortaY(l))).toBeLessThanOrEqual(s.height / 2);
   expect(s.width).toBeGreaterThan(l.width);
   await secici.click();
-  await page.getByRole('combobox', { name: 'Şemadaki ürün ara' }).fill('ORN-00002');
-  await expect(page.getByRole('listbox', { name: 'Şemadaki ürün' }).getByRole('option')).toHaveCount(1);
+  await page.getByRole('combobox', { name: 'Gösterilen ürün ara' }).fill('ORN-00002');
+  await expect(page.getByRole('listbox', { name: 'Gösterilen ürün' }).getByRole('option')).toHaveCount(1);
   await page.keyboard.press('Escape');
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await liste.click();
@@ -201,7 +190,7 @@ test('4521, 4878 ilk degisiklik taslak acar, geri alinca taslak kalmaz', async (
   await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
   // Olculer ayni veritabaninda birlikte kosar: her olcu kendi ornek urununu degistirir; ilk urun diger testlerindir.
   const kod = genislik < 768 ? 'MM-ORN-00002' : 'MM-ORN-00003';
-  await sema.getByRole('button', { name: 'Şemadaki ürün' }).click();
+  await sema.getByRole('button', { name: 'Gösterilen ürün' }).click();
   await page.getByRole('combobox').last().fill(kod);
   await page.getByRole('option', { name: new RegExp(kod) }).first().click();
   await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Yatay hat' }).click();
@@ -224,7 +213,7 @@ test('4521, 4878 ilk degisiklik taslak acar, geri alinca taslak kalmaz', async (
     const cubuk = sema.getByRole('toolbar', { name: 'Rota' });
     // İkisi aynı anda ölçülür: taslak açılınca gelen durum satırı sayfayı kaydırır, ayrı ölçümde iki kutu farklı ana aittir.
     const ana = await cubuk.getByRole('button', { name: 'Onaya gönder' }).elementHandle();
-    const fark = await cubuk.getByRole('button', { name: 'Şemadaki ürün' }).evaluate((u, a) => {
+    const fark = await cubuk.getByRole('button', { name: 'Gösterilen ürün' }).evaluate((u, a) => {
       const orta = (e: Element) => { const k = e.getBoundingClientRect(); return k.y + k.height / 2; };
       return a ? Math.abs(orta(u) - orta(a)) : null;
     }, ana);
@@ -326,7 +315,8 @@ test('4688 operasyon listesi kutunun altinda acilir, aranan operasyon kaydirmada
   if (genislik >= 768) {
     expect(l.y + l.height).toBeLessThanOrEqual(640);
     expect(l.y).toBeGreaterThanOrEqual(d.y + d.height - 1);
-    expect(Math.abs(l.x - d.x)).toBeLessThanOrEqual(2);
+    // Sagda yer varsa kutuyla ayni hizada; yoksa ekrana sigacak kadar sola kayar.
+    if (d.x + l.width <= genislik - 16) expect(Math.abs(l.x - d.x)).toBeLessThanOrEqual(2);
   }
   expect(l.x + l.width).toBeLessThanOrEqual(genislik);
   await page.setViewportSize({ width: genislik, height: boy });
@@ -354,7 +344,7 @@ test('4878 "/" urun secimini acar, liste ekrana sigar', async ({ page, ac }) => 
   const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
   await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press('/');
-  const ara = page.getByRole('combobox', { name: 'Şemadaki ürün ara' });
+  const ara = page.getByRole('combobox', { name: 'Gösterilen ürün ara' });
   await expect(ara).toBeFocused();
   const k = await kutu(page.locator('.tc-rr1-urunsec'));
   expect(k.x).toBeGreaterThanOrEqual(0);
@@ -364,7 +354,7 @@ test('4878 "/" urun secimini acar, liste ekrana sigar', async ({ page, ac }) => 
   await ara.fill('00003 mm-orn');
   await expect(page.getByRole('option', { name: /MM-ORN-00003/ })).toHaveCount(1);
   await page.keyboard.press('Escape');
-  await expect(sema.getByRole('button', { name: 'Şemadaki ürün' })).toBeFocused();
+  await expect(sema.getByRole('button', { name: 'Gösterilen ürün' })).toBeFocused();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 });
 
@@ -384,63 +374,18 @@ test('4878 uzun menude satirlar ezilmez', async ({ page, ac }) => {
   }
 });
 
-// 4878-3: adim tablosu. Yazma yok: imlec gezer, adimlar yalniz ekranda isaretlenir; acilistaki urunun adim sayisi ornek veriye baglidir.
-test('4878 adim tablosu yogun, Enter alt satira gecer, isaretliler birlikte degisir', async ({ page, ac }) => {
-  const en = page.viewportSize()?.width ?? 0;
-  await ac('/recete-rota/schema');
-  const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
-  await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
-  await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Akış tablosu' }).click();
-  const tablo = sema.getByRole('region', { name: / rotası$/ }).first();
-  const satirlar = tablo.locator('tbody tr');
-  await expect(satirlar.nth(1)).toBeVisible();
-  const adet = await satirlar.count();
-  const boylar = await satirlar.evaluateAll((l) => l.map((x) => x.getBoundingClientRect().height).sort((a, b) => a - b));
-  expect(boylar[Math.floor((adet - 1) / 2)]).toBeLessThanOrEqual(en >= 1280 ? 40 : en >= 768 ? 56 : 150);
-  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-
-  const hazirlik = tablo.getByLabel(/^OP \d+ Hazırlık dk$/);
-  await hazirlik.first().focus();
-  await page.keyboard.press('Enter');
-  await expect(hazirlik.nth(1)).toBeFocused();
-  await page.keyboard.press('ArrowUp');
-  await expect(hazirlik.first()).toBeFocused();
-
-  // Satirda olmayan alanlar paneldedir: panel her olcude secili satirdan acilir ve ekrana sigar.
-  await tablo.locator('.tc-rr1-at-ad').first().click();
-  await tablo.getByRole('button', { name: /^OP \d+ ayrıntısı$/ }).click();
-  const sekme = sema.getByRole('tab', { name: /^Malzeme/ });
-  await expect(sekme).toBeInViewport();
-  await sema.getByRole('button', { name: 'Paneli kapat' }).first().click();
-  await expect(sekme).toBeHidden();
-
-  const isaretler = tablo.getByLabel(/^OP \d+ işaretle$/);
-  await isaretler.first().click();
-  await isaretler.last().click({ modifiers: ['Shift'] });
-  const cubuk = tablo.getByRole('group', { name: 'İşaretli adımlar' });
-  await expect(cubuk).toContainText(`${adet} adım işaretli`);
-  if (en < 768) await cubuk.getByRole('button', { name: 'Değiştir' }).click();
-  await expect(cubuk.getByLabel('Toplu istasyon')).toBeVisible();
-  // Tablonun sonuna kaydirinca cubuk gorunur kalir.
-  await satirlar.last().scrollIntoViewIfNeeded();
-  await expect(cubuk.getByRole('button', { name: 'Uygula' })).toBeInViewport();
-  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-  await cubuk.getByRole('button', { name: 'İşareti kaldır' }).click();
-  await expect(cubuk).toHaveCount(0);
-});
-
 // 4878 hizli ekleme: operasyon ve sureler tek kutuya yazilir, kutu acik ve ekranda kalir. Yazma tarayicida durdurulur, ornek veri degismez.
 test('4878 hizli ekleme', async ({ page, ac }) => {
   await page.route(/\/api\/rota\/(urunler|revizyonlar)\//, (y) => (y.request().method() === 'POST' ? undefined : y.continue()));
   await ac('/recete-rota/schema');
   const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
   await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
-  await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Akış tablosu' }).click();
-  const satirlar = sema.locator('tr[data-adim]');
+  const satirlar = sema.locator('[data-hk]');
+  await expect(satirlar.first()).toBeVisible();
   const ilk = await satirlar.count();
-  const alan = sema.getByRole('combobox', { name: 'Hızlı adım ekle' }).first();
+  const alan = sema.getByRole('combobox', { name: 'Operasyon ekle' });
   await alan.fill('TRN 30 5');
-  const liste = page.getByRole('listbox', { name: 'Operasyon önerileri' });
+  const liste = page.getByRole('listbox', { name: 'Operasyonlar' });
   await expect(liste).toBeVisible();
   const k = await kutu(liste);
   const genislik = page.viewportSize()?.width ?? 0;
@@ -454,7 +399,8 @@ test('4878 hizli ekleme', async ({ page, ac }) => {
     await expect(alan).toBeFocused();
     await expect(alan).toBeInViewport();
   }
-  await expect(satirlar.nth(ilk + 2).locator('[data-alan="proc"]')).toHaveValue('3');
+  // Yeni adim secilir, duzenleme alaninda yazilan sureyle acilir.
+  await expect(sema.getByRole('complementary', { name: 'Düzenleme paneli' }).getByLabel(/^İşlem \//).first()).toHaveValue('3');
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 });
 
@@ -464,10 +410,11 @@ test('4878 baska urunden adim al', async ({ page, ac }) => {
   await ac('/recete-rota/schema');
   const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
   await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
-  await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Akış tablosu' }).click();
-  const satirlar = sema.locator('tr[data-adim]');
+  const satirlar = sema.locator('[data-hk]');
+  await expect(satirlar.first()).toBeVisible();
   const ilk = await satirlar.count();
-  await sema.getByRole('button', { name: 'Şablon ya da üründen ekle' }).first().click();
+  await sema.getByRole('button', { name: 'Rota işlemleri' }).click();
+  await page.getByRole('menuitem', { name: 'Şablon ya da üründen ekle' }).click();
   const p = page.getByRole('dialog', { name: 'Şablon ya da üründen ekle' });
   await p.getByRole('button', { name: /^Ürün rotaları/ }).click();
   const secimler = p.getByRole('radiogroup', { name: 'Şablonlar ve ürün rotaları' }).getByRole('radio');

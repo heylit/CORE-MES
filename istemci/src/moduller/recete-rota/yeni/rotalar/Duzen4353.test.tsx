@@ -1,16 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
 // 4353: ana ürünün (mamul) kodu panel başlığında tekrar edilmez. 4631: künye yerine temel satır (operasyon, istasyon, hazırlık, işlem)
 // alanların kendisidir; atölye dışı adımda istasyon ve süre yerine yer özeti. Veri uydurmadır.
-beforeEach(() => { try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
 const panelAc = async () => {
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
+  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hat, .tc-rr1-emptycv, .tc-rr1-rt')).not.toBeNull(); });
   fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
   return within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
 };
@@ -53,7 +52,7 @@ describe('4353/4631 temel satır ve başlık', () => {
     sunucuKur(YONETICI, { durum: d });
     rrAc('/recete-rota/schema?urun=13');
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-    await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('YM-0013'); });
+    await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Gösterilen ürün' }).textContent).toContain('YM-0013'); });
     fireEvent.click(await within(bolge).findByRole('button', { name: /^OP 10 (Tornalama|Frezeleme)/ }));
     const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
     expect(panel.querySelector('.tc-rr1-insp-hd .tc-rr1-tag')?.textContent).toBe('YM-0013');

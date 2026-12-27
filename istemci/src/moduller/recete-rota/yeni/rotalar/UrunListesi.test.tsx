@@ -52,17 +52,22 @@ describe('R1 Ürün listesi (sık tablo)', () => {
   });
 });
 
-describe('R1 Özet çubuğu (motorsuz)', () => {
+// Maliyet "⋯" menüsündeki ürün kartı ve rota özetindedir.
+const rotaOzeti = async (bolge: HTMLElement) => {
+  fireEvent.click(await within(bolge).findByRole('button', { name: /^(Diğer r|R)ota işlemleri$/ }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Ürün kartı ve rota özeti' }));
+  return (await within(bolge).findByRole('complementary', { name: 'Düzenleme paneli' })).textContent;
+};
+
+describe('R1 Rota özeti (motorsuz)', () => {
   it('maliyet okuyanda birim malzeme maliyeti girenlerden toplanır; uyarı yoksa uyarı yazılmaz', async () => {
     sunucuKur(YONETICI, { durum: maliyetli('2.5') });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    const ozet = await within(bolge).findByRole('group', { name: 'Rota özeti' });
     // 2 kg x 2,5 ₺
-    expect(ozet.textContent).toContain('Birim malzeme');
-    expect(ozet.textContent).toContain('5 ₺');
+    expect(await rotaOzeti(bolge)).toContain('Malzeme maliyeti5 ₺');
     // 2558 b/7: eksik yoksa çip nötr "Eksik yok" yazar.
-    expect(within(ozet).getByText('Eksik yok')).toBeTruthy();
+    expect(within(bolge).getByText('Eksik yok')).toBeTruthy();
     expect(within(bolge).getByRole('button', { name: 'Üretim emri oluştur' })).toBeTruthy();
   });
 
@@ -71,9 +76,8 @@ describe('R1 Özet çubuğu (motorsuz)', () => {
     sunucuKur(YONETICI, { durum: { ...eksik, maliyet: { yazabilir: false, malzeme: {}, istasyon: {}, kisi: {} } } });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    const ozet = await within(bolge).findByRole('group', { name: 'Rota özeti' });
-    expect(ozet.textContent).toContain('Birim malzeme maliyeti —');
-    expect(within(ozet).getByRole('button', { name: /^Eksikler: \d+$/ })).toBeTruthy();
+    expect(await rotaOzeti(bolge)).toContain('Malzeme maliyeti—');
+    expect(within(bolge).getByRole('button', { name: /^Eksikler: \d+$/ })).toBeTruthy();
   });
 
   it('reddedilen: maliyet ve emir yetkisi olmayan maliyeti ve emir düğmesini görmez', async () => {
@@ -81,7 +85,9 @@ describe('R1 Özet çubuğu (motorsuz)', () => {
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' });
-    expect(within(bolge).queryByText(/Birim malzeme/)).toBeNull();
+    const ozet = await rotaOzeti(bolge);
+    expect(ozet).toContain('Eldeki stok');
+    expect(ozet).not.toContain('maliyet');
     expect(within(bolge).queryByRole('button', { name: 'Üretim emri oluştur' })).toBeNull();
   });
 });

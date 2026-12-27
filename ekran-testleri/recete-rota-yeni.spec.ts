@@ -84,51 +84,43 @@ test.describe('R0 iskelet', () => {
 });
 
 test.describe('R1 Ürün ve rotalar', () => {
-  // 3295: içerik tek dikey kaydırmayla kayar. Kabuğun yan menüsü ve sabit çekmeceler ayrı katmandır, sayılmaz; yan sütundaki
-  // palet ve panel listesi kendi içinde kayabilir.
+  // 3295: içerik tek dikey kaydırmayla kayar. Kabuğun yan menüsü ve sabit çekmeceler ayrı katmandır, sayılmaz; panel
+  // kendi içinde kayabilir.
   test('her görünümde içerik tek dikey kaydırmayla kayar', async ({ page, ac }) => {
     const kayanlar = () => [...document.querySelectorAll<HTMLElement>('*')].filter((el) => {
       const s = getComputedStyle(el);
-      if (s.position === 'fixed' || el.closest('.tc-kabuk-menu, .tc-rr1-adimpanel, .tc-rr1-insp')) return false;
+      if (s.position === 'fixed' || el.closest('.tc-kabuk-menu, .tc-rr1-insp')) return false;
       return (s.overflowY === 'auto' || s.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1;
     }).map((el) => el.className);
     await ac('/recete-rota/schema');
     const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
     await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 15_000 });
-    for (const gorunum of ['Yatay hat', 'Akış şeması', 'Akış tablosu']) {
-      const dugme = sema.getByRole('button', { name: new RegExp(gorunum) });
-      if (await dugme.count() === 0) continue;
-      await dugme.first().click();
-      await expect(dugme.first()).toHaveAttribute('aria-pressed', 'true');
-      expect((await page.evaluate(kayanlar)).length, gorunum).toBeLessThanOrEqual(1);
+    // Telefonda tablo kendi kutusunda kayar (başlığı yapışık kalsın diye), sayfa da onun üstündeki satırlar için kayar.
+    const enCok = (gorunum: string) => (gorunum === 'Tablo' && (page.viewportSize()?.width ?? 0) < 768 ? 2 : 1);
+    for (const gorunum of ['Yatay hat', 'Tablo']) {
+      const dugme = sema.getByRole('button', { name: gorunum, exact: true });
+      await dugme.click();
+      await expect(dugme).toHaveAttribute('aria-pressed', 'true');
+      expect((await page.evaluate(kayanlar)).length, gorunum).toBeLessThanOrEqual(enCok(gorunum));
     }
   });
 
   // Açılışta yazma yok: bölümleri gezmek rota modülüne ve operasyon kataloğuna istek yollamaz.
   const yazma = (u: string, yontem: string) => yontem === 'POST' && /\/api\/(rota\/(urunler|revizyonlar)|operasyon-tipleri)/.test(u);
   // Genişlikler (360, 768, 1280) yapılandırmanın projeleridir.
-  test('şema, düzenleme paneli, ürün listesi ve operasyonlar açılır; yatay taşma yok', async ({ page, ag, ac }) => {
+  test('hat, düzenleme paneli, ürün listesi ve operasyonlar açılır; yatay taşma yok', async ({ page, ag, ac }) => {
     const yazmalar: string[] = [];
     page.on('request', (r) => { if (yazma(r.url(), r.method())) yazmalar.push(r.url()); });
     await ac('/recete-rota/schema');
     const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
     await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 15_000 });
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    const kutu = sema.locator('.tc-rr1-opbox').first();
-    // Eski düzen (805 1 a): özet çubuğu araç çubuğunda; rota varsa yakınlaştırma araçları şemanın içinde görünür.
-    if (await kutu.count() > 0) {
-      await expect(sema.getByRole('group', { name: 'Rota özeti' })).toBeVisible();
-      await expect(sema.getByRole('button', { name: 'Yakınlaştır' })).toBeVisible();
-    }
-    if (await kutu.count() > 0) {
-      // 2558 b/10: tek tık yalnız seçer; panel çekmecedir, üst çubuktaki düğmeyle açılır ve Esc ile kapanır.
-      await kutu.click();
-      await sema.getByRole('button', { name: 'Düzenleme paneli', exact: true }).click();
-      await expect(sema.getByRole('complementary', { name: 'Düzenleme paneli' })).toBeVisible();
-      expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-      await page.keyboard.press('Escape');
-      await expect(sema.getByRole('complementary', { name: 'Düzenleme paneli' })).toBeHidden();
-    }
+    // Adıma dokununca düzenleme alanı açılır, Esc ile kapanır.
+    await sema.locator('[data-hk]').first().click();
+    await expect(sema.getByRole('complementary', { name: 'Düzenleme paneli' })).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await page.keyboard.press('Escape');
+    await expect(sema.getByRole('complementary', { name: 'Düzenleme paneli' })).toBeHidden();
     // 2558 b/4: ürün listesi ⋯ menüsündedir.
     await sema.getByRole('button', { name: /^(Diğer r|R)ota işlemleri$/ }).click();
     await page.getByRole('menuitem', { name: 'Rota listesi' }).click();
@@ -181,9 +173,9 @@ test.describe('R2 kaynaklar', () => {
 // rota yazamayan rol (müdür) sayfayı salt okur, boş rotada seçici görmez. Pencere vazgeçilerek kapanır: yazma gitmez.
 const bosRotaAc = async (page: Page): Promise<boolean> => {
   // 4878: son kullanılanlar üste geçtiği için sıra değişir; seçenekler sırayla değil koduyla seçilir.
-  const sec = page.getByRole('button', { name: 'Şemadaki ürün' });
+  const sec = page.getByRole('button', { name: 'Gösterilen ürün' });
   await sec.waitFor({ timeout: 15_000 });
-  const secenekler = page.getByRole('listbox', { name: 'Şemadaki ürün' }).getByRole('option');
+  const secenekler = page.getByRole('listbox', { name: 'Gösterilen ürün' }).getByRole('option');
   await sec.click();
   const kodlar = await secenekler.locator('b').allInnerTexts();
   await page.keyboard.press('Escape');

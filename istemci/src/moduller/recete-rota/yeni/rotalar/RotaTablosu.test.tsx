@@ -224,6 +224,16 @@ describe('5358 rota tablosu ekranı', () => {
     expect(yazilan().filter((x) => x.startsWith('73'))).toEqual([]);
   }, SURE);
 
+  it('T11: onaydaki parçanın sonuna yapıştırılan fazla satır rotaya eklenmez, yazılmadığı söylenir', async () => {
+    const { steps, yazilan } = sunucu(UCLU('onay'));
+    await ac();
+    bas(satirNo('OP 20', 'ORN-YM-13'), 'Operasyon');
+    yapistir('FRZ\nTAS\nTRN');
+    expect(durumSatiri()).toContain('ORN-YM-13 değişmez');
+    await sessiz();
+    expect([yazilan(), steps('73').length]).toEqual([[], 2]);
+  }, SURE);
+
   it('T12: kayıt gelip yeni adım numara alınca kırmızı hücre ve seçim aynı satırda kalır', async () => {
     const { steps } = sunucu(TEK());
     await ac();

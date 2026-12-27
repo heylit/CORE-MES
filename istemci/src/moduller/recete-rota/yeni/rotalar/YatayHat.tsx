@@ -2,10 +2,10 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
 import {
-  operasyonKodu, adimAdi, adimCarpani, adimDali, bagimlilikYaz, dalBilgileri, dalEtiketi, dalYerlesimi, disKontrolMu, fasonMu, islemSuresiBos, istasyonBos, kolaEkle,
+  operasyonKodu, adimAdi, adimCarpani, adimDali, bagimlilikYaz, dalBilgileri, dalEtiketi, dalYerlesimi, disKontrolMu, fasonMu, fasonTuruAdi, islemSuresiBos, istasyonBos, kolaEkle,
   seritteYerlestir, sirali, sonrakiBagimlilik, statuNo, terminBos, turKisa, yeniAdim, type Adim, type Dugum, type EksikAlani, type Malzeme,
 } from './kurallar.ts';
-import { SURUKLE_TURU, surukleAdim, surukleCoz } from './AkisSemasi.tsx';
+import { SURUKLE_TURU, surukleAdim, surukleCoz } from './surukle.ts';
 import { yeniKimlik } from './useRotaDuzeni.ts';
 import { bagMetni, fasonAdi, type RotaEkrani } from './ortak.tsx';
 import { SablonSecici } from './SablonSecici.tsx';
@@ -108,6 +108,7 @@ function HatKarti({ r, d, a, secili, suruk, talimat }: {
         <strong className="tc-rr1-hk-sure" data-eksik={sureEksigi} title={sureEksigi ? 'Girmek için dokun' : a.rejectPct > 0 ? `Fire payı %${sayi(a.rejectPct)}` : undefined}>
           {disarida(a) ? (terminBos(a) ? 'Termin yok' : gunMetni(a)) : islemSuresiBos(a) ? 'Süre yok' : dk !== null ? sureMetni(dk) : 'Süre yok: istasyon yok'}
         </strong>
+        {fason && <span className="tc-rr1-hk-fason">{fasonTuruAdi(a, op)}</span>}
         <TalimatIsareti k={talimat} />
       </span>
     </button>
@@ -243,7 +244,7 @@ export function YatayHat({ r, kok, adet, adetYaz }: { r: RotaEkrani; kok: Dugum;
     <div className="tc-rr1-hatli-kap">
       {liste.length > 0 && !kok.dongu && <SureSeridi r={r} d={kok} z={z} y={y} adet={adet} adetYaz={adetYaz} hat={kap} ymler={ymSatirlari} />}
       {kok.dongu ? <div className="tc-rr1-noroute">Döngü: {m.code} kendi akışında tekrar geçiyor</div> : liste.length === 0 ? (
-        // Kopya taslak açılırken başlangıç kartları görünmez (Akış şemasındaki gibi).
+        // Kopya taslak açılırken başlangıç kartları görünmez.
         r.duzen.mesgul ? null : <SablonSecici r={r} urunId={kok.id} />
       ) : (
         <div className="tc-rr1-hat" ref={kap} id={hatId} role="group" aria-label="Yatay hat">

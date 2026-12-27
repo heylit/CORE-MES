@@ -10,11 +10,9 @@ test.describe('4352 rotadan YM kartı oluştur', () => {
     await ac('/recete-rota/schema');
     const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
     await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 15_000 });
-    await sema.getByRole('button', { name: 'Akış şeması' }).click();
-    const kutu = sema.locator('.tc-rr1-opbox').first();
+    const kutu = sema.locator('[data-hk]').first();
     await expect(kutu).toBeVisible({ timeout: 15_000 });
     await kutu.click();
-    await sema.getByRole('button', { name: 'Düzenleme paneli', exact: true }).click();
     const panel = sema.getByRole('complementary', { name: 'Düzenleme paneli' });
     await expect(panel).toBeVisible();
     await panel.getByRole('tab', { name: /^Malzeme/ }).click();

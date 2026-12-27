@@ -20,11 +20,11 @@ export const MOTOR_OKUNAMADI = 'Plan motorunun yerleşimi okunamadı; emir tarih
 export const PLAN_VERISI_EKSIK = 'İstasyon, makine ya da iş merkezi listesi bu rolde okunamıyor; bu verilere dayanan alanlar boş kalır.';
 
 // Eski ekranın bölüm başı (sec-head): başlık ve altında kısa açıklama. Metinler bugünkü bağlı ekranın davranışına göredir. Ürün ve rotalar'da
-// eski ekranda başlık yoktur (şema araç çubuğuyla başlar).
+// eski ekranda başlık yoktur (rota araç çubuğuyla başlar).
 export const BOLUM_ACIKLAMALARI: Readonly<Record<SekmeAnahtari, string | null>> = {
   schema: null,
   ops: 'Operasyon kataloğu İstasyonlar\'ın operasyon tiplerinden okunur ve 13 grupla gruplanır; ekle ve değiştir İstasyonlar kaydına yazılır. '
-    + 'Akış şemasında adım eklerken bu listeden seçersin; değerler adıma kopyalanır ve adımda ayrıca değiştirilebilir.',
+    + 'Rotaya adım eklerken bu listeden seçersin; değerler adıma kopyalanır ve adımda ayrıca değiştirilebilir.',
   sureler: 'Her rota adımının teorik süresi ve gerçekleşen ölçümü. Çevrim = işlem + değişim; Değişim % = değişim ÷ işlem × 100 '
     + '(işlem boş ya da 0 ise boş). Plan teorik süreyle hesaplanır. Gerçekleşen değer elle girilir ya da terminalden gelir ve ölçüm olarak bekler; '
     + 'kabul edilince ürünün rota taslağına teorik süre olarak yazılır, taslak yürürlüğe girince plan onu kullanır.',

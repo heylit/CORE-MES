@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, rrAc, sunucuKur, YONETICI, type Istek } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
-beforeEach(() => { try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
 // 3320 a (Test ön bakışı T12): ara adımın çıktısı girenler gibi malzeme listesinden seçilir. Veriler uydurmadır (ORN-).
@@ -30,7 +29,7 @@ const kur = (d = durum()) => sunucuKur(YONETICI, {
 });
 const adimPaneli = async (ad = 'OP 10 Tornalama') => {
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
+  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hat, .tc-rr1-emptycv, .tc-rr1-rt')).not.toBeNull(); });
   fireEvent.click((await within(bolge).findAllByRole('button', { name: ad }))[0]!);
   const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
   // 3844 a: çıktı alanı Malzeme sekmesindedir.
