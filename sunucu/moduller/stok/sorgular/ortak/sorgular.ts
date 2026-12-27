@@ -10,6 +10,11 @@ export const TAKIM_YERI_SQL = TAKIM_YERI_TURLERI.map((t) => `'${t}'`).join(', ')
 export const AYRILMIS_SQL = AYRILMIS_KONUM_TURLERI.map((t) => `'${t}'`).join(', ');
 export const KULLANILABILIR_SQL = `kalite_durumu IN (${KULLANILABILIR_KALITE.map((t) => `'${t}'`).join(', ')})`;
 export const SERBEST_YER_SQL = Object.entries(SERBEST_YERLER).flatMap(([tur, sayilir]) => (sayilir ? [`'${tur}'`] : [])).join(', ');
+// 5349: hatalı parçanın -H lotuna ayrılmış payı; kararını Kalite Merkezi verir. Kaliteye bakmadan okuyan ya da karar bekleyeni (ilk parça, fason
+// dönüşü) arayan sorgu onu bununla dışarıda tutar. Serbest ve şartlı satırı okuyan zaten görmez.
+export const HATALI_PAYI_SQL = (parti: string): string =>
+  `EXISTS (SELECT 1 FROM stok_parti hp JOIN stok_refakat_partisi hr ON hr.id = hp.refakat_partisi_id WHERE hp.id = ${parti} AND hr.hatali_kaydi_id IS NOT NULL)`;
+export const HATALI_PAYI_DEGIL_SQL = (b: string): string => `NOT (${b}.kalite_durumu IN ('red', 'karar_bekliyor') AND ${HATALI_PAYI_SQL(`${b}.parti_id`)})`;
 // Serbest stok (4889): statüsüz, kullanılabilir kalitede ve yeri sayılan (SERBEST_YERLER: depo ve istasyon) bakiye. Stok ekranı, kritik sayıları,
 // MRP, reçete seçicisi ve 360 bu tek tanımı okur. Emre ayırmanın sınırı ayrıdır (statuToplami): fasondaki malzeme orada sayılır.
 export const SERBEST_BAKIYE_SQL = (b: string, k: string): string => `(${b}.statu_id IS NULL AND ${b}.${KULLANILABILIR_SQL} AND ${k}.tur IN (${SERBEST_YER_SQL}))`;

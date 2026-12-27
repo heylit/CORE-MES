@@ -46,7 +46,7 @@ async function adimlariCoz(db: Db, emirler: readonly EmirYoluEmri[]): Promise<Ma
 async function adaylariBul(db: Db, emirIdleri: readonly number[]): Promise<Aday[]> {
   const depoIst = new Set(await depoIstasyonlari(db));
   const parcalar = new Map([...await emirYerleri(db, emirIdleri)].map(([emir, l]) => [emir, l
-    .filter((y) => parcaDepodaMi(y.konumTur, y.istasyonId !== null && depoIst.has(y.istasyonId)))
+    .filter((y) => !y.hataliPayi && parcaDepodaMi(y.konumTur, y.istasyonId !== null && depoIst.has(y.istasyonId)))
     .map((y): DepoParcasi => ({ ...y, miktar: binde(y.miktar), yolda: binde(y.yolda) }))] as const));
   const emirler = await emirYoluEmirleri(db, [...parcalar].flatMap(([id, l]) => (l.length === 0 ? [] : [id])));
   const adimlar = await adimlariCoz(db, emirler);

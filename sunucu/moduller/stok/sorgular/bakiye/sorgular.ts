@@ -6,7 +6,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 import type { DevreyeFisiTuru, KaliteDurumu, KonumTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
 import { hareketFisiTuru } from '../../kurallar.ts';
-import { HAREKET_BAGLARI, HAREKET_SECIMI, S, TAKIM_YERI_SQL, YAPILAN_IS_SQL, icinde, malzemeFisineBagla } from '../ortak/sorgular.ts';
+import { HAREKET_BAGLARI, HAREKET_SECIMI, HATALI_PAYI_DEGIL_SQL, S, TAKIM_YERI_SQL, YAPILAN_IS_SQL, icinde, malzemeFisineBagla } from '../ortak/sorgular.ts';
 import type { BakiyeHam, HareketHam, PartiHam } from '../depo/sorgular.ts';
 
 // ---- Bakiye ------------------------------------------------------------------------------------------------------------
@@ -161,6 +161,9 @@ export const bakiyeGetirenleri = (db: Db, idler: readonly number[]): Promise<{ i
                           AND x.parti_id IS NOT DISTINCT FROM b.parti_id AND x.tur IN ('giris', 'transfer', 'sayim_fazla') AND x.zaman = b.konuma_gelis
                           AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = x.id) ORDER BY x.id DESC LIMIT 1) h ON true`, [[...idler]]);
 export const konumBakiyeleri = (db: Db, konumId: number): Promise<BakiyeHam[]> => db.sorgu(`${BAKIYE_SECIMI} WHERE b.konum_id = $1 ORDER BY b.ilk_giris, b.id`, [konumId]);
+// Konumdan işlenecek ya da gönderilecek satırlar: hatalı parçanın payı kendi yolundan gider.
+export const konumunIsBakiyeleri = (db: Db, konumId: number): Promise<BakiyeHam[]> =>
+  db.sorgu(`${BAKIYE_SECIMI} WHERE b.konum_id = $1 AND ${HATALI_PAYI_DEGIL_SQL('b')} ORDER BY b.ilk_giris, b.id`, [konumId]);
 export const malzemeBakiyeleri = (db: Db, malzemeId: number): Promise<BakiyeHam[]> =>
   db.sorgu(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 ORDER BY b.ilk_giris, b.id`, [malzemeId]);
 export const malzemelerinBakiyeleri = (db: Db, malzemeIdler: readonly number[]): Promise<BakiyeHam[]> => malzemeIdler.length === 0 ? Promise.resolve([])

@@ -1,0 +1,132 @@
+import type { Db } from '#cekirdek/db.ts';
+import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { denetimYaz } from '../../denetim/disari.ts';
+import { payBolustur, payKalemleri, type GirdiPayi, type PayKalemi } from '../hatali-pay-kurallar.ts';
+import { binde, bindenMetin } from '../kurallar.ts';
+import * as sorgular from '../sorgular.ts';
+import { kaliteDegistir } from './hareket.ts';
+import { partiRevizyonu, siraliKilitle } from './ortak.ts';
+import { adimGirdiPayi, degismeyenParca } from './uretim.ts';
+import { lotaDevret, lotPartisiSagla } from './uretim-lotu.ts';
+
+// 5349: hatalı parça ayrılınca girdi payı kaynak lottan -H'nin kendi partisine geçer ve orada karar bekler. Kararda ve geri almada pay önce
+// kaynağına, ayrıldığı yere ve kaliteye döner; ardından düşüm hiç ayrılmamış gibi işler, hammadde iki kez düşemez.
+// "Payı ayrıldı mı" bakiyeden okunmaz (red parça sonradan çıkabilir): -H'nin partisi yalnız pay taşınınca açılır.
+interface LotUcu { id: number; lotNo: string; uretimEmriId: number }
+
+export const hataliPayiYok = (lotNo: string, kaynakNo: string): string => `${lotNo} stoksuz doğdu: ${kaynakNo} lotunun bu istasyonda boşta parçası yok.`;
+
+export type DonenPay = PayKalemi;
+
+export async function kaynakSatirlari(db: Db, lotId: number, konumId: number | null) {
+  const satirlar = [];
+  for (const p of await sorgular.lotPartileri(db, lotId)) {
+    for (const b of await sorgular.lotBakiyeleri(db, p.partiId)) {
+      if (konumId !== null && b.konumId !== konumId) continue;
+      const kaliteDurumu = b.kaliteDurumu as KaliteDurumu;
+      const yolda = binde(await sorgular.yoldaAyrilan(db, p.malzemeId, b.konumId, p.partiId, b.statuId, kaliteDurumu));
+      satirlar.push({ ...p, konumId: b.konumId, statuId: b.statuId, kaliteDurumu, miktar: binde(b.miktar) - yolda });
+    }
+  }
+  return satirlar;
+}
+
+// Kalemler hedef lotun kendi partisine aynı yer ve statüde geçer; hedef kalite verilmezse kaynağınki kalır.
+export async function payiLotaTasi(db: Db, kisiId: number, hedef: LotUcu, kalemler: readonly PayKalemi[], hedefKalite?: KaliteDurumu): Promise<void> {
+  await siraliKilitle(db, ...kalemler.map((t) => ({ malzemeId: t.malzemeId, konumId: t.konumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kalite })));
+  const partiler = new Map<number, number>((await sorgular.lotPartileri(db, hedef.id)).map((p) => [p.malzemeId, p.partiId]));
+  for (const t of kalemler) {
+    const hedefParti = partiler.get(t.malzemeId) ?? await sorgular.lotPartisiAc(db, {
+      malzemeId: t.malzemeId, uretimEmriId: hedef.uretimEmriId, refakatPartisiId: hedef.id, kisiId, lotNo: hedef.lotNo, parcaRevizyonu: await partiRevizyonu(db, t.malzemeId),
+    });
+    partiler.set(t.malzemeId, hedefParti);
+    await lotaDevret(db, kisiId, {
+      malzemeId: t.malzemeId, konumId: t.konumId, kaynakParti: t.partiId, hedefParti, miktar: bindenMetin(t.miktar), uretimEmriId: hedef.uretimEmriId, lotNo: hedef.lotNo,
+      statuId: t.statuId, kalite: t.kalite, ...(hedefKalite === undefined ? {} : { hedefKalite }),
+    });
+  }
+}
+
+// Adımdaki parçanın stoktaki karşılığı: sayımda düşecek girdi ve adımın hâlini değiştirmeden geçirdiği parça (sayım ona hareket yazmaz, parça
+// yine oradadır). Adımın girdisi çözülemiyorsa null.
+export async function adimdakiParcaPayi(db: Db, uretimEmriId: number, isEmriId: number, adet: number): Promise<GirdiPayi[] | null> {
+  const pay = await adimGirdiPayi(db, uretimEmriId, isEmriId, adet);
+  if (pay === null) return null;
+  const gecen = await degismeyenParca(db, { uretimEmriId, isEmriId }, BigInt(adet) * 1000n, true);
+  return gecen === null || pay.some((k) => k.malzemeId === gecen.malzemeId) ? pay : [...pay, gecen];
+}
+
+// Lotun bu istasyonda boşta duran satırlarından adımın girdi payı. Adımın girdisi çözülemiyorsa null (stok tutulmayan iş), yetmiyorsa eksik.
+export async function girdiPayi(db: Db, g: { kaynakId: number; uretimEmriId: number; isEmriId: number; adet: number; konumId: number | null }): Promise<ReturnType<typeof payKalemleri> | null> {
+  const pay = await adimdakiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet);
+  if (pay === null) return null;
+  const malzemeler = new Set((await sorgular.lotPartileri(db, g.kaynakId)).map((p) => p.malzemeId));
+  return payKalemleri(pay, await kaynakSatirlari(db, g.kaynakId, g.konumId), malzemeler);
+}
+
+// Hatalı ayrılırken. Pay yoksa kayıt durmaz: -H stoksuz doğar, neden söylenir ve iz kalır; karar o parçada bugünkü yoldan yürür.
+export async function payAyir(
+  db: Db, g: { kisiId: number; uretimEmriId: number; isEmriId: number; istasyonId: number; adet: number; hataliKaydiId: number | null }, kaynak: { id: number; lotNo: string }, hatali: LotUcu,
+): Promise<string | null> {
+  const konumId = await sorgular.istasyonKonumu(db, g.istasyonId);
+  if (konumId === null) return null;
+  const pay = await girdiPayi(db, { kaynakId: kaynak.id, uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, adet: g.adet, konumId });
+  if (pay === null) return null;
+  if ('kalemler' in pay) {
+    await payiLotaTasi(db, g.kisiId, hatali, pay.kalemler, 'karar_bekliyor');
+    return null;
+  }
+  await denetimYaz(db, {
+    kisiId: g.kisiId, yontem: 'POST', yol: '/stok/uretim-lotlari/hatali-payi', parametre: {}, modul: 'stok',
+    govde: { hataliKaydiId: g.hataliKaydiId, lot: hatali.lotNo, ustLot: kaynak.lotNo, malzemeId: pay.eksik, neden: 'üst lotta boşta pay yok, -H stoksuz' },
+  });
+  return hataliPayiYok(hatali.lotNo, kaynak.lotNo);
+}
+
+// -H'de duran pay (karar bekleyen satırlar).
+async function duranPay(db: Db, hataliId: number): Promise<PayKalemi[]> {
+  const kalemler: PayKalemi[] = [];
+  for (const p of await sorgular.lotPartileri(db, hataliId)) {
+    for (const b of await sorgular.lotBakiyeleri(db, p.partiId)) {
+      if (binde(b.miktar) > 0n) kalemler.push({ ...p, konumId: b.konumId, statuId: b.statuId, kalite: b.kaliteDurumu as KaliteDurumu, miktar: binde(b.miktar) });
+    }
+  }
+  return kalemler;
+}
+
+// Pay kaynak lotun bugünkü numarasına, ayrıldığı yere ve kaliteye döner. Dönen satırlar kaynaktaki yerleridir (rework payı onlardan alınır);
+// payı ayrılmamış lotta boş.
+export async function payGeriKoy(db: Db, kisiId: number, hataliId: number, kaynak: LotUcu & { malzemeId: number }): Promise<DonenPay[]> {
+  const duran = await duranPay(db, hataliId);
+  if (duran.length === 0) return [];
+  const kokenler = await sorgular.hataliPayiKokeni(db, hataliId);
+  await siraliKilitle(db, ...duran.map((t) => ({ malzemeId: t.malzemeId, konumId: t.konumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kalite })));
+  const donen: PayKalemi[] = [];
+  for (const t of duran) {
+    const koken = kokenler.find((k) => k.malzemeId === t.malzemeId && k.statuId === t.statuId);
+    const kalite = koken?.kalite ?? 'serbest';
+    const partiId = await lotPartisiSagla(db, kisiId, kaynak, t.malzemeId);
+    await lotaDevret(db, kisiId, {
+      malzemeId: t.malzemeId, konumId: t.konumId, kaynakParti: t.partiId, hedefParti: partiId, miktar: bindenMetin(t.miktar), uretimEmriId: kaynak.uretimEmriId, aciklama: `Kalite kararı · ${kaynak.lotNo}`,
+      statuId: t.statuId, kalite: t.kalite, hedefKalite: kalite,
+    });
+    donen.push({ ...t, partiId, kalite });
+  }
+  return donen;
+}
+
+// Red: parça -H'de kalır, serbest görünmez.
+export async function payReddet(db: Db, kisiId: number, hatali: LotUcu): Promise<void> {
+  for (const t of await duranPay(db, hatali.id)) {
+    if (t.kalite === 'red') continue;
+    await kaliteDegistir(db, kisiId, {
+      malzemeId: t.malzemeId, konumId: t.konumId, partiId: t.partiId, statuId: t.statuId, kaynak: t.kalite, hedef: 'red', miktar: t.miktar, uretimEmriId: hatali.uretimEmriId, aciklama: `Kalite kararı red · ${hatali.lotNo}`,
+    });
+  }
+}
+
+export async function payBol(db: Db, kisiId: number, eskiId: number, ayrilan: LotUcu & { adet: number }, kalan: LotUcu & { adet: number }): Promise<void> {
+  const pay = payBolustur(await duranPay(db, eskiId), ayrilan.adet, kalan.adet);
+  await payiLotaTasi(db, kisiId, ayrilan, pay.ayrilan);
+  await payiLotaTasi(db, kisiId, kalan, pay.kalan);
+}

@@ -32,12 +32,15 @@ async function adiminGirdisi(db: Db, malzemeNo: number, uretimEmriId: number, is
   return { statuId, yerler };
 }
 // Adımda hatalı ayrılmış, kararı bekleyen ya da reworkteki parçaların girdiden payı, kayıt başına; red: payın ayrılmadan önce lot reddiyle red
-// olmuş kısmı (rework kararı reddi kaldırdığından yalnız karar bekleyende). Ayrıldıktan sonraki lot reddi parçaya dokunmaz.
+// olmuş kısmı (rework kararı reddi kaldırdığından yalnız karar bekleyende). Ayrıldıktan sonraki lot reddi parçaya dokunmaz. Payı kendi lotuna
+// geçmiş kayıt sayılmaz: o pay girdide durmuyor.
 interface AyrilanPay { kayitId: number; hedefEmirId: number; yerler: (Yer & { red: bigint })[] }
 async function ayrilanHatalilar(db: Db, malzemeNo: number, g: { uretimEmriId: number; isEmriId: number; konum: number; emirler: readonly number[] }): Promise<AyrilanPay[]> {
   const sayilan = new Map<string, bigint>();
   const sonuc: AyrilanPay[] = [];
-  for (const a of await adimdaAyrilanHatalilar(db, g.isEmriId)) {
+  const ayrilanlar = await adimdaAyrilanHatalilar(db, g.isEmriId);
+  const payiGecen = new Set(await sorgular.payiAyrilanKayitlar(db, ayrilanlar.filter((a) => !a.kararli).map((a) => a.id)));
+  for (const a of ayrilanlar.filter((x) => !payiGecen.has(x.id))) {
     const yerler = (await adiminGirdisi(db, malzemeNo, g.uretimEmriId, g.isEmriId, BigInt(a.adet) * 1000n, 0n))?.yerler ?? [];
     const redler = a.kararli || yerler.length === 0 ? [] : await sorgular.lotReddiNetleri(db, g.konum, [...new Set(yerler.map((y) => y.malzemeId))], g.emirler, a.zaman);
     sonuc.push({ kayitId: a.id, hedefEmirId: a.hedefEmirId, yerler: yerler.map((y, n) => {

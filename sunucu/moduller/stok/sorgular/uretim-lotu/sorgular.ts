@@ -222,6 +222,19 @@ export const bolunenLotuYaz = (db: Db, lotId: number, eskiId: number): Promise<u
   db.sorgu('UPDATE stok_refakat_partisi SET bolunen_refakat_partisi_id = $2 WHERE id = $1', [lotId, eskiId]);
 export const lotunHataliKaydi = async (db: Db, lotId: number): Promise<number | null> =>
   (await db.tek<{ id: number | null }>('SELECT hatali_kaydi_id AS id FROM stok_refakat_partisi WHERE id = $1', [lotId]))?.id ?? null;
+// 5349: -H'deki payın ayrıldığı yer ve kalite; bölünen -H'de zincirin başındaki ayırma. Kaynak ucu, zincirin dışından gelen ilk transferdir.
+export const hataliPayiKokeni = (db: Db, lotId: number): Promise<{ malzemeId: number; statuId: number | null; konumId: number; kalite: KaliteDurumu }[]> =>
+  db.sorgu(`WITH RECURSIVE z(id) AS (
+      SELECT $1::int UNION SELECT r.bolunen_refakat_partisi_id FROM z JOIN stok_refakat_partisi r ON r.id = z.id WHERE r.bolunen_refakat_partisi_id IS NOT NULL),
+    p AS (SELECT id FROM stok_parti WHERE refakat_partisi_id IN (SELECT id FROM z))
+    SELECT DISTINCT ON (h.malzeme_id, h.hedef_statu_id) h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", h.kaynak_konum_id AS "konumId", h.kaynak_kalite_durumu AS kalite
+      FROM stok_hareketi h WHERE h.tur = 'transfer' AND h.hedef_parti_id IN (SELECT id FROM p) AND h.parti_id NOT IN (SELECT id FROM p)
+     ORDER BY h.malzeme_id, h.hedef_statu_id, h.id`, [lotId]);
+// Payı -H'ye geçmiş kayıtlar. Bakiyeye bakılmaz: red parça sonradan çıkıp -H boşalsa da pay kaynağa dönmüş değildir.
+export const payiAyrilanKayitlar = async (db: Db, kayitIdler: readonly number[]): Promise<number[]> =>
+  kayitIdler.length === 0 ? [] : (await db.sorgu<{ id: number }>(
+    `SELECT r.hatali_kaydi_id::int AS id FROM stok_refakat_partisi r
+      WHERE r.hatali_kaydi_id = ANY($1::int[]) AND EXISTS (SELECT 1 FROM stok_parti p WHERE p.refakat_partisi_id = r.id)`, [[...kayitIdler]])).map((x) => x.id);
 export const karantinaLotuBul = async (db: Db, hataliKaydiId: number): Promise<number | null> =>
   (await db.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE hatali_kaydi_id = $1', [hataliKaydiId]))?.id ?? null;
 // Bağsız (D5c'de doğmuş) kararsız -K'ler: karantina soyunun üst lotu verilen emirlerden birinin. Hatalı kaydının zamanı verilirse yalnız
@@ -239,7 +252,7 @@ export const bagsizKarantinaLotlari = async (db: Db, emirler: readonly number[],
 export const karantinaIzVar = async (db: Db, lotId: number): Promise<boolean> =>
   (await db.tek<{ var: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM stok_uretim_lotu_soyu WHERE ust_refakat_partisi_id = $1)
-         OR EXISTS (SELECT 1 FROM stok_parti WHERE refakat_partisi_id = $1)
+         OR EXISTS (SELECT 1 FROM stok_parti p JOIN stok_hareketi h ON h.parti_id = p.id WHERE p.refakat_partisi_id = $1 AND h.parti_id IS DISTINCT FROM h.hedef_parti_id)
          OR EXISTS (SELECT 1 FROM stok_refakat_partisi WHERE id = $1 AND birlestigi_refakat_partisi_id IS NOT NULL) AS var`, [lotId]))!.var;
 // Karar bir kez yazılır: kararlı satırda yazmaz (çağıran 409 döner).
 export const kaliteKarariYaz = async (db: Db, lotId: number, karar: KaliteKarariLotu): Promise<boolean> =>
@@ -252,11 +265,11 @@ export const lotunStokluPartileri = (db: Db, lotId: number): Promise<{ partiId: 
              WHERE p.refakat_partisi_id = $1 AND EXISTS (SELECT 1 FROM stok_bakiye b WHERE b.parti_id = p.id AND b.miktar > 0) ORDER BY p.id`, [lotId]);
 
 // ---- D5c: hatalı parçanın lotu --------------------------------------------------------------------------------------------------
-// Emrin (ya da üst emrin) bu konumda stoğu olan açık numaralı lotları (-K hariç: stoğu yok). Kartsız hatalıda aday lot.
+// Emrin (ya da üst emrin) bu konumda stoğu olan açık numaralı lotları; hatalı parçanın lotu çalışılacak lot değildir. Kartsız hatalıda aday lot.
 export const konumdakiEmirLotlari = async (db: Db, emirler: number[], konumId: number): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(
     `SELECT r.id FROM stok_refakat_partisi r
-      WHERE r.uretim_emri_id = ANY($1::int[]) AND r.lot_no IS NOT NULL AND r.durum = 'acik'
+      WHERE r.uretim_emri_id = ANY($1::int[]) AND r.lot_no IS NOT NULL AND r.durum = 'acik' AND r.hatali_kaydi_id IS NULL
         AND EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id
                      WHERE p.refakat_partisi_id = r.id AND b.konum_id = $2 AND b.miktar > 0)
       ORDER BY r.id`, [emirler, konumId])).map((r) => r.id);
@@ -363,7 +376,7 @@ export const istasyonLotKartlari = (db: Db, konumId: number, emirler: readonly n
                       WHERE p.refakat_partisi_id = r.id AND p.malzeme_id = (
                         SELECT p2.malzeme_id FROM stok_parti p2 JOIN stok_bakiye b2 ON b2.parti_id = p2.id AND b2.konum_id = $1 AND b2.miktar > 0
                          WHERE p2.refakat_partisi_id = r.id ORDER BY p2.id DESC LIMIT 1)) x ON x.miktar IS NOT NULL
-      WHERE r.uretim_emri_id = ANY($2::int[]) AND r.lot_no IS NOT NULL AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL
+      WHERE r.uretim_emri_id = ANY($2::int[]) AND r.lot_no IS NOT NULL AND r.durum = 'acik' AND r.hatali_kaydi_id IS NULL AND r.birlestigi_refakat_partisi_id IS NULL
       ORDER BY r.id DESC LIMIT $3`, [konumId, emirler, sinir]);
 // 4620 D8: hatalı kaydı başına -K lotu ve kararla doğan alt lot (-W/-H); tek sorgu (Kalite Merkezi listesi).
 export const hataliKayitLotlari = (db: Db, kayitIdler: readonly number[]): Promise<{ kayitId: number; karantina: string; dogan: string | null; kaynak: string | null }[]> =>
@@ -388,7 +401,7 @@ export const hataliSaglamLotu = (db: Db, kayitId: number): Promise<{ id: number;
 // Aday lotlar: numaralı, açık, birleşmemiş ve lotun bir partisinde artı bakiye var (emrin durumu çağıranda, uretim-emirleri disari'dan).
 export const sahipsizAdayLotlar = (db: Db, sinir: number): Promise<{ id: number }[]> =>
   db.sorgu(`SELECT r.id FROM stok_refakat_partisi r
-     WHERE r.lot_no IS NOT NULL AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL
+     WHERE r.lot_no IS NOT NULL AND r.durum = 'acik' AND r.hatali_kaydi_id IS NULL AND r.birlestigi_refakat_partisi_id IS NULL
        AND EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id WHERE p.refakat_partisi_id = r.id AND b.miktar > 0)
      ORDER BY r.id LIMIT $1`, [sinir]);
 // Emrin lotlarla karşılanan adedi: kök lotlar (hazırlıkta doğan) ve devirle gelenler; iptal olanlar sayılmaz. Bölme ve birleşme kökün
