@@ -740,6 +740,8 @@ export async function siparisKilitliAyrinti(db: Db, id: number): Promise<Siparis
 // Plan önceliği (177-179 a) satır tutarını (KDV hariç), para birimini ve siparişin ceza alanlarını da buradan okur; ceza boşsa null.
 export interface SiparisSatiriOzeti {
   id: number; siparisId: number; siparisNo: string; siparisDurumu: SiparisDurumu; firmaId: number;
+  // Müşterinin kendi sipariş numarası (sevk kolisi etiketi basar); yazılmamışsa null.
+  musteriSiparisNo: string | null;
   sira: number; malzemeNo: number; miktar: string;
   // Kalemin, yoksa siparişin termini; Logo'dan terminsiz alınan siparişte null (4763).
   termin: string | null;
@@ -768,7 +770,7 @@ async function satirOzetleri(db: Db, kalemler: KalemSatiri[]): Promise<SiparisSa
   return kalemler.flatMap((k) => {
     const b = basliklar.get(k.siparis_id);
     return b === undefined ? [] : [{
-      id: k.id, siparisId: b.id, siparisNo: b.no, siparisDurumu: b.durum, firmaId: b.firma_id,
+      id: k.id, siparisId: b.id, siparisNo: b.no, siparisDurumu: b.durum, firmaId: b.firma_id, musteriSiparisNo: b.musteri_siparis_no,
       sira: k.sira, malzemeNo: k.malzeme_no, miktar: k.miktar, termin: k.termin ?? b.termin, birimFiyat: k.birim_fiyat,
       tutar: k.tutar, paraBirimi: b.para_birimi, cezaOraniGun: b.gecikme_ceza_orani, cezaTavaniOrani: b.ceza_tavani_orani, odemeVadesiGun: b.odeme_vadesi_gun,
       terminElle: k.termin !== null, partiler: (partiler.get(k.id) ?? []).map((p) => ({ id: p.id, emirTuru: p.emir_turu, adet: p.adet, rotaId: p.rota_id })),

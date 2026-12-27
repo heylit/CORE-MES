@@ -638,15 +638,34 @@ export const firmadakiEmirler = (db: Db): Promise<{ uretimEmriId: number }[]> =>
 // ---- Ürün sevki (235 a) ----------------------------------------------------------------------------------------------------
 // Emrin ürününün sevk edilebilecek bakiyeleri: firmaya bağlı (yolda, fason) ve hurda konumları dışında her yer. Önce sevkiyat
 // alanı, sonra statüsüz (son hâl), sonra en eski giriş. Karantina ve karar bekleyen de döner: kural reddi ve iletiyi seçer.
-export const emrinSevkBakiyeleri = (db: Db, malzemeId: number, uretimEmriId: number): Promise<(SevkBakiyesi & { uretimEmriId: number })[]> =>
-  db.sorgu(
-    `SELECT b.konum_id AS "konumId", k.tur AS "konumTuru", b.parti_id AS "partiId", b.statu_id AS "statuId", b.kalite_durumu AS "kaliteDurumu",
+const EMIR_SEVK_ALANLARI = `b.konum_id AS "konumId", k.tur AS "konumTuru", b.parti_id AS "partiId", b.statu_id AS "statuId", b.kalite_durumu AS "kaliteDurumu",
             b.miktar::text AS miktar, p.uretim_emri_id AS "uretimEmriId",
             COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
-                        AND t.parti_id = b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0)::text AS ayrilan
+                        AND t.parti_id = b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0)::text AS ayrilan`;
+const EMIR_SEVK_YERI = `b.miktar > 0 AND k.firma_id IS NULL AND k.tur NOT IN ('hurda', ${TAKIM_YERI_SQL})`;
+const EMIR_SEVK_SIRASI = `(k.tur = 'sevkiyat') DESC, (b.statu_id IS NULL) DESC, b.ilk_giris, b.parti_id, b.konum_id`;
+export const emrinSevkBakiyeleri = (db: Db, malzemeId: number, uretimEmriId: number): Promise<(SevkBakiyesi & { uretimEmriId: number })[]> =>
+  db.sorgu(
+    `SELECT ${EMIR_SEVK_ALANLARI}
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
-      WHERE b.malzeme_id = $1 AND p.uretim_emri_id = $2 AND b.miktar > 0 AND k.firma_id IS NULL AND k.tur NOT IN ('hurda', ${TAKIM_YERI_SQL})
-      ORDER BY (k.tur = 'sevkiyat') DESC, (b.statu_id IS NULL) DESC, b.ilk_giris, b.parti_id, b.konum_id`, [malzemeId, uretimEmriId]);
+      WHERE b.malzeme_id = $1 AND p.uretim_emri_id = $2 AND ${EMIR_SEVK_YERI}
+      ORDER BY ${EMIR_SEVK_SIRASI}`, [malzemeId, uretimEmriId]);
+// Aynı bakiyelerin birçok emir için tek okuması, lot numarasıyla (koli etiketi).
+export const emirlerinSevkBakiyeleri = (db: Db, emirler: readonly { uretimEmriId: number; malzemeId: number }[]): Promise<(SevkBakiyesi & { uretimEmriId: number; lotNo: string })[]> =>
+  db.sorgu(
+    `SELECT ${EMIR_SEVK_ALANLARI}, p.lot_no AS "lotNo"
+       FROM unnest($1::int[], $2::int[]) AS x (emir_id, malzeme_id)
+       JOIN stok_parti p ON p.uretim_emri_id = x.emir_id JOIN stok_bakiye b ON b.parti_id = p.id AND b.malzeme_id = x.malzeme_id JOIN stok_konum k ON k.id = b.konum_id
+      WHERE ${EMIR_SEVK_YERI}
+      ORDER BY ${EMIR_SEVK_SIRASI}`, [emirler.map((e) => e.uretimEmriId), emirler.map((e) => e.malzemeId)]);
+// Geri alınmamış sevk hareketlerinin (yola çıkış, teslim, depo çıkışı) lotları; sevk, hareketin açıklamasından bulunur.
+export const sevkHareketiLotlari = (db: Db, uretimEmriIdleri: readonly number[], aciklamalar: readonly string[], ek: string): Promise<{ uretimEmriId: number; aciklama: string; lotNo: string }[]> => db.sorgu(
+  `SELECT DISTINCT x.emir_id AS "uretimEmriId", x.aciklama, p.lot_no AS "lotNo"
+     FROM unnest($1::int[], $2::text[]) AS x (emir_id, aciklama)
+     JOIN stok_hareketi h ON h.uretim_emri_id = x.emir_id AND h.aciklama IN (x.aciklama, x.aciklama || $3) AND h.tur IN ('transfer', 'cikis')
+     JOIN stok_parti p ON p.id = h.parti_id
+    WHERE NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+    ORDER BY p.lot_no`, [uretimEmriIdleri, aciklamalar, ek]);
 // Emirlerin partilerinin durduğu parça hâlleri, firma yerleri dahil: yoldaki sevkin teslimi ve geri alınması da bu hâllerin satırlarına yazar.
 export const emirlerinSevkHalleri = (db: Db, emirIdler: readonly number[]): Promise<{ malzemeId: number; statuId: number | null }[]> => db.sorgu(
   `SELECT DISTINCT b.malzeme_id AS "malzemeId", b.statu_id AS "statuId" FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE p.uretim_emri_id = ANY($1::int[])`, [emirIdler]);

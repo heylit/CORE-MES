@@ -60,6 +60,7 @@ describe('sevkiyat disari (gerçek PostgreSQL)', () => {
     assert.equal(sonuc.length, 1);
     assert.deepEqual({ ...sonuc[0], isId: null }, {
       kalemId: giden, isId: null, belgeNo: 'KOLI-1', tarih: '2031-05-02', firmaId, uretimEmriId: null, malzemeNo: null, adet: '24.0000', aciklama: 'Deneme gönderi', firmaAdi: 'Deneme Koli Alıcı',
+      kaynak: 'elle', musteriSiparisNo: null,
     });
     assert.deepEqual(await o().vt.tx((db) => koliKalemleri(db, [])), []);
   });
