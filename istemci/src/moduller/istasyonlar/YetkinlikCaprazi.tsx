@@ -71,9 +71,9 @@ export function YetkinlikCaprazi({ tur, v, y, t, yazabilir, merkezSecimi, merkez
   const kayitlar = useMemo(() => new Map(satirlar.map((r) => [kisiAnahtari(r.id), r])), [satirlar]);
 
   const sutunlar = useMemo((): Sutun<Satir>[] => {
-    // Yetkinlik sütununun başlığında menü yoktur; dar kalır ki 1280'de on iki istasyon yan yana okunsun.
+    // Yetkinlik sütununun başlığında menü yoktur; dar kalır ki 1280'de on iki istasyon yan yana okunsun. Kod adın altında kendi satırındadır.
     const dar = (anahtar: string, x: Istasyon | Makine, csv: (r: Satir) => string | null, hucre: (r: Satir) => ReactNode): Sutun<Satir> =>
-      ({ anahtar, baslik: `${x.ad} (${x.kod})`, eylem: true, sirala: false, csv, hucre });
+      ({ anahtar, baslik: `${x.ad}\n${x.kod}`, eylem: true, sirala: false, csv, hucre });
     return [
       { anahtar: 'ad', baslik: 'Kişi', kirilmaz: true, sabit: 'sol', hucre: (r) => r.ad },
       ...(istasyonda
@@ -162,7 +162,7 @@ export function YetkinlikCaprazi({ tur, v, y, t, yazabilir, merkezSecimi, merkez
         gruplar={[{ anahtar: 'merkez', baslik: 'Kişinin iş merkezi', yol: (r) => [r.merkez] }]}
         secenekler={yazabilir ? () => [excel] : undefined} eylemler={yazabilir ? eylemler : []}
         duzenle={yazabilir ? {
-          sutunlar: sutunlar.filter((s) => istasyonSutunu.has(s.anahtar) || makineSutunu.has(s.anahtar)).map((s) => ({ anahtar: s.anahtar, baslik: s.baslik, tur: 'secim', acilir: true, secenekler: istasyonda ? ISTASYON_SECENEKLERI : MAKINE_SECENEKLERI })),
+          sutunlar: sutunlar.filter((s) => istasyonSutunu.has(s.anahtar) || makineSutunu.has(s.anahtar)).map((s) => ({ anahtar: s.anahtar, baslik: s.baslik.replace('\n', ' '), tur: 'secim', acilir: true, secenekler: istasyonda ? ISTASYON_SECENEKLERI : MAKINE_SECENEKLERI })),
           oku: (r, sutun) => { const i = istasyonSutunu.get(sutun); return i ? istasyonHucresiOku(r.y, i.id) : makineyeBakar(r.y, Number(sutun.slice(1))) ? VAR : ''; },
           yaz: (r, sutun, deger) => { yaz({ k: kisiAnahtari(r.id), sutun, deger }); }, etiket: (r) => r.ad, ek,
           kapali: (r, sutun) => onceIstasyon(r, sutun) && !makineyeBakar(r.y, Number(sutun.slice(1))), hata: (r, sutun) => y.hatalar[`${kisiAnahtari(r.id)}:${sutun}`],

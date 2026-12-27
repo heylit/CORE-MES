@@ -39,15 +39,17 @@ const topluSor = async (eylem: 'Yetkinlik ver' | 'Yetkinliği kaldır', etiket: 
   await seciciSec(etiket, hedef, pencere);
   fireEvent.click(within(pencere).getByRole('button', { name: 'Devam' }));
 };
-const T01 = 'Torna Bir (T-01)';
-const M02 = 'Arızalı Tezgah (M-02)';
+const T01 = 'Torna Bir T-01';
+const M02 = 'Arızalı Tezgah M-02';
+// Başlıkta kod adın altında kendi satırındadır.
+const T01_BASLIK = 'Torna Bir\nT-01';
 
 describe('kişi × istasyon', () => {
   it('okuyan çapraz tabloyu görür: aktif istasyonlar sütundur, hücrede düzey ve hâli yazar; yazma yolu yoktur', async () => {
     const cagrilar = await ac('', ile({ duzey: 3, gozetimle: true }), OKUYUCU);
     await satirBul('kisi:5');
     const baslik = screen.getByRole('columnheader', { name: new RegExp('Torna Bir') });
-    expect(baslik.textContent).toBe(T01);
+    expect(baslik.textContent).toBe(T01_BASLIK);
     expect(baslik.getAttribute('title')).toBe('T-01 Torna Bir, TORNA Torna Hattı: 1 yetkin kişi');
     expect(screen.queryByRole('columnheader', { name: /K-01/ })).toBeNull();
     expect([hucre('kisi:5', 'i10').textContent, within(hucre('kisi:5', 'i10')).getByTitle('Düzey 3, gözetimle çalışır').textContent]).toEqual(['3 göz.', '3 göz.']);
@@ -200,10 +202,10 @@ describe('kişi × istasyon', () => {
     const istasyonlar = { istasyonlar: [ISTASYONLAR.istasyonlar[0]!, { ...ISTASYONLAR.istasyonlar[1]!, aktif: true, isMerkeziId: 3 }] };
     await ac('', { '/is-merkezleri?pasifler=true': merkezler, '/istasyonlar?pasifler=true': istasyonlar }, OKUYUCU);
     await satirBul('kisi:5');
-    const sutunlar = () => screen.getAllByRole('columnheader').map((b) => b.textContent).filter((m) => m?.includes('('));
-    expect(sutunlar()).toEqual([T01, 'Kalite Masası (K-01)']);
+    const sutunlar = () => screen.getAllByRole('columnheader').map((b) => b.textContent).filter((m) => m?.includes('\n'));
+    expect(sutunlar()).toEqual([T01_BASLIK, 'Kalite Masası\nK-01']);
     fireEvent.change(screen.getByLabelText('İş merkezi'), { target: { value: '3' } });
-    expect(sutunlar()).toEqual(['Kalite Masası (K-01)']);
+    expect(sutunlar()).toEqual(['Kalite Masası\nK-01']);
     expect(satirlar()).toEqual(['kisi:5', 'kisi:7']);
     // Seçim öteki sekmede de geçerlidir: merkezde makine yoksa makine sütunu da yoktur.
     fireEvent.click(screen.getByRole('tab', { name: 'Kişi × makine' }));
@@ -217,7 +219,7 @@ describe('kişi × istasyon', () => {
     const oku = csvYakala();
     fireEvent.click(menu('CSV dışa aktar')!);
     const [baslik, ilk] = await oku();
-    expect([baslik, ilk]).toEqual([expect.stringContaining(`"Kişi";"${T01}"`), expect.stringContaining('"Deneme Usta";"Düzey 2, gözetimle, süresi doldu"')]);
+    expect([baslik, ilk]).toEqual([expect.stringContaining(`"Kişi";"${T01_BASLIK}"`), expect.stringContaining('"Deneme Usta";"Düzey 2, gözetimle, süresi doldu"')]);
   });
 
   it('yetkinlikler okunamazsa boş tablo değil ileti gelir', async () => {
@@ -236,7 +238,7 @@ describe('kişi × makine (563 c)', () => {
     expect(screen.queryByRole('columnheader', { name: /M-01/ })).toBeNull();
     expect([hucre('kisi:5', 'encok').textContent, hucre('kisi:7', 'encok').textContent]).toEqual(['2', 'Sınırsız']);
     duzenle();
-    expect(screen.queryByRole('button', { name: new RegExp(`^Deneme Yeni ${M02.replace(/[()]/g, '\\$&')}`) })).toBeNull();
+    expect(screen.queryByRole('button', { name: new RegExp(`^Deneme Yeni ${M02}`) })).toBeNull();
     expect(within(hucre('kisi:7', 'm21')).getByTitle('Önce T-01 istasyonunda yetkinlik verilmeli').textContent).toBe('önce T-01');
     hucreYaz(`Deneme Usta ${M02}`, 'Var');
     await kacPost(cagrilar, 1);
