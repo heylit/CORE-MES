@@ -218,13 +218,16 @@ export function yuzdelik(sureler: readonly number[], p: number): number | null {
   return sirali[Math.min(sirali.length - 1, Math.max(0, Math.ceil((p / 100) * sirali.length) - 1))] ?? null;
 }
 
+// Reddedilen istek işi yapmadan döner; başarılı çağrılarla birlikte sayılırsa ortancayı düşürür ve yavaş ucu gizler.
+const reddedildi = (a: AdimSatiri): boolean => a.gelen !== null && /^[45]\d\d(?:$| \{)/.test(a.gelen);
+
 export interface UcSuresi { uc: string; sayi: number; p50: number; p95: number }
 
 export function ucSureleri(adimlar: readonly AdimSatiri[], gun: number): UcSuresi[] {
   const gruplar = new Map<string, number[]>();
   for (const a of adimlar) {
     if (a.gun !== gun || a.tur !== 'api' || a.yontem === null || a.yol === null || a.sonuc === 'baglanmamis') continue;
-    const uc = ucAdi(a.yontem, a.yol);
+    const uc = `${ucAdi(a.yontem, a.yol)}${reddedildi(a) ? ' (ret)' : ''}`;
     const l = gruplar.get(uc) ?? [];
     l.push(a.sureMs);
     gruplar.set(uc, l);

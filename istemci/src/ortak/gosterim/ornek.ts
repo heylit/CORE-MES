@@ -35,6 +35,7 @@ export function kabukCevabi({ yontem, yol }: OrnekIstegi, kisi: OrnekKisi): unkn
     case '/saglik/deneme-kopyasi': return { denemeKopyasi: false };
     case '/profil/tema': return { tema: null, surum: 0 };
     case '/profil/menu': return { sayfalar: [], surum: 0 };
+    case '/profil/liste-gorunumleri': return { gorunumler: [] };
     case '/kapali-sayfalar': return { kapali: [] };
     case '/kurum': return { ad: '' };
     case '/kurum-logosu': return { logo: null };

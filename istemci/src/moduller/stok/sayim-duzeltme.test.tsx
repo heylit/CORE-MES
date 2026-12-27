@@ -107,6 +107,22 @@ describe('Sayım ve düzeltme sayfası (3417 a)', () => {
     }));
   });
 
+  // Seçim listesi ilk 200 gözü getirir; bağlantıyla gelinen göz bunun dışında olabilir.
+  it('bağlantıyla gelinen göz seçim listesinin dışındaysa da kutuda adıyla görünür (kart 5290)', async () => {
+    const baska = { ...KONUMLAR.satirlar[0]!, id: 99, kod: 'Z-09-9' };
+    sunucuKur(DEPOCU, { 'GET /stok/konumlar': () => json(200, { ...KONUMLAR, satirlar: [baska] }), 'GET /stok/konumlar/41': () => json(200, KONUM) });
+    ac('/stok/sayim-duzeltme?sekme=say&goz=41');
+    await screen.findByRole('table', { name: 'Sayılacak satırlar' });
+    await screen.findByRole('option', { name: /Z-09-9/ });
+    const goz = screen.getByLabelText<HTMLSelectElement>('Göz');
+    expect([goz.value, goz.selectedOptions[0]?.textContent]).toEqual(['41', 'A-01-1']);
+    cleanup();
+    sunucuKur(DEPOCU, { 'GET /stok/konumlar': () => json(200, KONUMLAR), 'GET /stok/konumlar/41': () => json(200, KONUM) });
+    ac('/stok/sayim-duzeltme?sekme=say&goz=41');
+    await screen.findByRole('table', { name: 'Sayılacak satırlar' });
+    expect(screen.getAllByRole('option', { name: /A-01-1/ })).toHaveLength(1);
+  });
+
   it('4997: göz değiştiyse yeniden açma düğmesi basılınca, Vazgeç\'te ve başka göz seçilince kalkar', async () => {
     sunucuKur(DEPOCU, {
       'GET /stok/konumlar': () => json(200, { ...KONUMLAR, satirlar: [...KONUMLAR.satirlar, { ...KONUMLAR.satirlar[0]!, id: 42, kod: 'B-02-1' }] }),

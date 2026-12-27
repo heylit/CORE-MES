@@ -22,6 +22,7 @@ import type {
 import type { BirlesikSiparisCevabi, BirlesikTeklifCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
+import { sahteHesap } from '../../ortak/veri/gorunum-test-ortak.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { komutlar } from './komutlar.ts';
 import { rotalar } from './rotalar.tsx';
@@ -3633,6 +3634,7 @@ describe('Satış listeleri veri ızgarası (3903-2)', () => {
 
   it('kayıtlı görünüm aramayı, durumu ve sayfa boyunu saklar; Varsayılan temizler, kayıtlı görünüm geri kurar', async () => {
     const istekler = sunucuKur(OKUYUCU);
+    sahteHesap().kur(fetch);
     ac('/siparisler/teklifler');
     await screen.findByText('Deneme braket ihtiyacı');
     fireEvent.click(screen.getByRole('tab', { name: 'Müşteride' }));
@@ -3645,6 +3647,7 @@ describe('Satış listeleri veri ızgarası (3903-2)', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Teklifler: kayıtlı görünümler' })).getByRole('button', { name: /Görünümü kaydet/ }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Verilen braketler' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await screen.findByRole('button', { name: 'Verilen braketler' });
     fireEvent.click(await screen.findByRole('button', { name: 'Varsayılan' }));
     await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?')).at(-1)!.yol).not.toContain('ara='));
     expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Tekliflerde ara' }).value).toBe('');

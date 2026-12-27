@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
+import { sahteHesap } from '../../../ortak/veri/gorunum-test-ortak.ts';
 import { tabloTercihleriniSifirla } from '../../../ortak/veri/tablo-tercihi.ts';
 import { DisOperasyonlar } from '../dis-operasyon/DisOperasyonlar.tsx';
 import { KgFiyatlari } from '../kg-fiyat/KgFiyatlari.tsx';
@@ -33,6 +34,8 @@ beforeEach(() => {
     const govde = CEVAPLAR[adres.replace('/api', '').split('?')[0]!];
     return new Response(JSON.stringify(govde ?? { kod: 'YOK', mesaj: adres }), { status: govde ? 200 : 404, headers: { 'content-type': 'application/json' } });
   }));
+  // Görünüm hesaba yazılır (5240).
+  sahteHesap().kur(fetch);
   S.requests = {}; S.materials = {}; S.suppliers = {}; S.settings = { ...DEFAULT_SETTINGS };
   bump();
 });
@@ -52,7 +55,7 @@ describe('5288: kayıtlı görünümü olmayan kişi satın alma listesinde ilk 
     fireEvent.click(within(serit()!).getByRole('button', { name: 'Görünümü kaydet' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'ORN görünüm' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    expect(within(serit()!).getByRole('button', { name: 'ORN görünüm' }).getAttribute('aria-pressed')).toBe('true');
+    expect((await within(serit()!).findByRole('button', { name: 'ORN görünüm' })).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('kaydedilen görünüm listeye yeniden girilince kendiliğinden görünür, öteki listede çıkmaz', async () => {

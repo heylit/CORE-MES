@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
-  anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, dosyaOzeti, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
+  anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
 } from './teslim-vt.ts';
 
 const SHA = 'a'.repeat(64);
@@ -107,6 +107,24 @@ test('artimliDosyalar (4237-2): önceki yeşil ve aynı tabanda yalnız blob kim
   assert.equal(artimliDosyalar(null, 'abc', {}), null);
   const s = { ...onceki, kip: 'hizli' as const };
   assert.deepEqual(sonucOku(sonucMetni(s, [])), s);
+});
+
+test('dusenDenemeler (5329): node, vitest ve Playwright çıktısında yalnız düşenin adı, bir kez; özet varsa dosya ve satırla', () => {
+  const spec = ['▶ stok', '  ✔ geçen (1.2ms)', '  ✖ düşen: 1 (2) parça (533.8ms)', '✖ stok (900.1ms)', '✔ baska.test.ts (1ms)', 'ℹ fail 1', '', '✖ failing tests:', '',
+    'test at sunucu/a.test.ts:366:43', '✖ düşen: 1 (2) parça (533.8ms)', '  Error: x', '', 'test at sunucu/a.test.ts:9:1', '✖ stok (900.1ms)', "  'test timed out after 240000ms'"];
+  assert.deepEqual(dusenDenemeler(spec.join('\n')), ['sunucu/a.test.ts:366:43 düşen: 1 (2) parça', 'sunucu/a.test.ts:9:1 stok']);
+  assert.deepEqual(dusenDenemeler(['✖ eş (1ms)', '✖ eş (2ms)', '✖ failing tests:', 'test at a.test.ts:1:1', '✖ eş (1ms)', 'test at b.test.ts:2:1', '✖ eş (2ms)'].join('\n')), ['a.test.ts:1:1 eş', 'b.test.ts:2:1 eş'], 'aynı ad iki dosyada');
+  assert.deepEqual(dusenDenemeler(spec.slice(0, 4).join('\r\n')), ['düşen: 1 (2) parça', 'stok'], 'kesilen koşuda özet yoktur');
+  assert.deepEqual(dusenDenemeler('TAP version 13\n    ok 1 - geçen\n    not ok 2 - düşen\n    not ok 3 - bekleyen # TODO sonra\nnot ok 1 - stok\n'), ['düşen', 'stok']);
+  assert.deepEqual(dusenDenemeler(' ✓ a.test.tsx (3 tests) 5ms\n   × açılır 12ms\n\u001b[31m FAIL \u001b[39m istemci/a.test.tsx > Ekran > açılır\nAssertionError: x\n'), ['istemci/a.test.tsx > Ekran > açılır']);
+  assert.deepEqual(dusenDenemeler('  1) [ekran] › ekran-testleri/a.spec.ts:5:1 › açılır ─────\n\n    Error: x\n\n  1 failed\n    [ekran] › ekran-testleri/a.spec.ts:5:1 › açılır ──\n'), ['[ekran] › ekran-testleri/a.spec.ts:5:1 › açılır']);
+  assert.deepEqual(dusenDenemeler('✔ hepsi (1ms)\nℹ fail 0\nsinir: 3 ihlal'), []);
+});
+
+test('dusenSatirlari (5329): sayı başta, sınırı aşan adlar sayıyla; düşen adı yoksa satır yok', () => {
+  assert.deepEqual(dusenSatirlari('error TS2322'), []);
+  const l = dusenSatirlari(Array.from({ length: 43 }, (_, i) => `✖ d${String(i)} (1ms)`).join('\n'));
+  assert.deepEqual([l[0], l[1], l.length, l.at(-1)], ['Düşen 43 deneme:', '  - d0', 42, '  … 3 deneme daha']);
 });
 
 test('dosyaOzeti (4237-2): ağaçtaki blob, silinen dosya "-"', () => {
