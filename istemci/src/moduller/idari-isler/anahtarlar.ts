@@ -15,6 +15,7 @@ export const anahtarlar = {
   yemek: (tarih: string) => ['idari-isler', 'yemek', tarih] as const,
   araclar: ['idari-isler', 'araclar'] as const,
   aracGorevleri: ['idari-isler', 'arac-gorevleri'] as const,
+  gorevSevkiyati: (gorevId: number, aracId: number) => ['idari-isler', 'arac-gorevleri', gorevId, 'sevkiyat-gunleri', aracId] as const,
   masraflar: (aracId: number) => ['idari-isler', 'araclar', aracId, 'masraflar'] as const,
   aracTaleplerim: ['idari-isler', 'arac-taleplerim'] as const,
   demirbaslar: ['idari-isler', 'demirbaslar'] as const,

@@ -111,6 +111,16 @@ export async function onayliPlanTarihleri(db: Db, hedef: { aracId: number } | { 
   return satirlar.map((s) => s.tarih);
 }
 
+// İdari İşler'deki aracın onaylı seferi olup işi bitmemiş günleri: bütün işlerinin sonucu girilen araç dönmüştür, sayılmaz.
+export async function idariAracinOnayliGunleri(db: Db, idariAracId: number, baslangic: string, bitis: string): Promise<string[]> {
+  const satirlar = await db.sorgu<{ tarih: string }>(
+    `SELECT DISTINCT p.tarih FROM sevkiyat_plani p JOIN sevkiyat_plan_araci pa ON pa.plan_id = p.id JOIN sevkiyat_araci a ON a.id = pa.arac_id
+      WHERE a.idari_arac_id = $1 AND ${ARAC_ONAYI} AND p.tarih BETWEEN greatest($2::date, current_date) AND $3::date
+        AND EXISTS (SELECT 1 FROM sevkiyat_plan_duragi d WHERE ${DURAGIN_ARACI} AND d.is_id IS NOT NULL AND d.sonuc IS NULL)
+      ORDER BY p.tarih`, [idariAracId, baslangic, bitis]);
+  return satirlar.map((s) => s.tarih);
+}
+
 export function noktaPasiflestir(db: Db, id: number): Promise<NoktaSatiri | null> {
   return db.tek<NoktaSatiri>(`UPDATE sevkiyat_noktasi SET aktif = false, surum = surum + 1 WHERE id = $1 RETURNING ${NOKTA_ALANLARI}`, [id]);
 }

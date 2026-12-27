@@ -3,7 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
-import { koliKalemleri, takvimKayitlari } from './disari.ts';
+import { idariAracinSevkiyatGunleri, koliKalemleri, takvimKayitlari } from './disari.ts';
 
 describe('sevkiyat disari (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
@@ -62,5 +62,63 @@ describe('sevkiyat disari (gerçek PostgreSQL)', () => {
       kalemId: giden, isId: null, belgeNo: 'KOLI-1', tarih: '2031-05-02', firmaId, uretimEmriId: null, malzemeNo: null, adet: '24.0000', aciklama: 'Deneme gönderi', firmaAdi: 'Deneme Koli Alıcı',
     });
     assert.deepEqual(await o().vt.tx((db) => koliKalemleri(db, [])), []);
+  });
+
+  test('5276 İdari İşler aracının onaylı günleri: iki uç dahil, araç onaylı ya da eski düzende gün onaylı; taslak, dönmüş, geçmiş ve bağsız araç gelmez', async () => {
+    const tek = async (sql: string, p: unknown[]) => (await o().sahip.tek<{ id: number }>(sql, p))!.id;
+    const kisiId = await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'sevk-idari', parola: 'dogru-parola-1' }));
+    const nokta = await tek("INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam) VALUES ('ORN Nokta', 'diger', 39.95, 32.75) RETURNING id", []);
+    const idari = (plaka: string) => tek("INSERT INTO idari_isler_arac (plaka, tur, sahiplik, olusturan_kisi_id) VALUES ($1, 'kamyonet', 'sirket', $2) RETURNING id", [plaka, kisiId]);
+    const arac = (ad: string, idariAracId: number | null) => tek(
+      `INSERT INTO sevkiyat_araci (ad, tur, kapasite_kilogram, kapasite_palet, musait_baslangic, musait_bitis, idari_arac_id)
+       VALUES ($1, 'kamyonet', 1000, 4, '08:00', '18:00', $2) RETURNING id`, [ad, idariAracId]);
+    const i1 = await idari('00 ORN 11'), i2 = await idari('00 ORN 12'), bagsiz = await idari('00 ORN 13');
+    const k1 = await arac('ORN Araç 11', i1), k2 = await arac('ORN Araç 12', i2), k3 = await arac('ORN Araç 13', null);
+    const planAc = async (tarih: string) => (await o().sahip.tek<{ id: number }>('SELECT id FROM sevkiyat_plani WHERE tarih = $1', [tarih]))?.id
+      ?? await tek("INSERT INTO sevkiyat_plani (tarih, amac) VALUES ($1, 'sure') RETURNING id", [tarih]);
+    const sefer = async (tarih: string, aracId: number, seferNo = 1): Promise<{ plan: number; isId: number }> => {
+      const plan = await planAc(tarih);
+      const isId = await tek(
+        `INSERT INTO sevkiyat_isi (tarih, istenen_tarih, tur, birakis_noktasi_id, agirlik_kilogram, palet_sayisi)
+         VALUES ($1, $1, 'teslimat', $2, 10, 1) RETURNING id`, [tarih, nokta]);
+      await o().sahip.sorgu('INSERT INTO sevkiyat_plan_araci (plan_id, arac_id, sefer_no, sofor_kisi_id) VALUES ($1, $2, $3, $4)', [plan, aracId, seferNo, kisiId]);
+      await o().sahip.sorgu('INSERT INTO sevkiyat_plan_duragi (plan_id, arac_id, sefer_no, sira, tarih, is_id, alis) VALUES ($1, $2, $3, 1, $4, $5, false)', [plan, aracId, seferNo, tarih, isId]);
+      return { plan, isId };
+    };
+    const onayla = (plan: number, aracId: number, seferNo = 1) =>
+      o().sahip.sorgu('UPDATE sevkiyat_plan_araci SET onaylandi = now(), onaylayan_kisi_id = $4 WHERE plan_id = $1 AND arac_id = $2 AND sefer_no = $3', [plan, aracId, seferNo, kisiId]);
+    const cikar = (plan: number, aracId: number) =>
+      o().sahip.sorgu('UPDATE sevkiyat_plan_araci SET yola_cikis = now(), yola_cikaran_kisi_id = $3 WHERE plan_id = $1 AND arac_id = $2', [plan, aracId, kisiId]);
+    const sonuc = (isId: number, deger: string) => o().sahip.sorgu('UPDATE sevkiyat_plan_duragi SET sonuc = $2, sonuc_zamani = now() WHERE is_id = $1', [isId, deger]);
+    const gunler = (idariAracId: number, bas: string, bit: string) => o().vt.tx((db) => idariAracinSevkiyatGunleri(db, idariAracId, bas, bit));
+
+    const ilk = await sefer('2031-06-10', k1), eski = await sefer('2031-06-12', k1), yolda = await sefer('2031-06-13', k1), taslak = await sefer('2031-06-11', k1);
+    assert.deepEqual(await gunler(i1, '2031-06-10', '2031-06-13'), []);
+    await onayla(ilk.plan, k1);
+    await o().sahip.sorgu('UPDATE sevkiyat_plani SET onaylandi = now() WHERE id = $1', [eski.plan]);
+    await onayla(yolda.plan, k1); await cikar(yolda.plan, k1);
+    assert.deepEqual(await gunler(i1, '2031-06-10', '2031-06-13'), ['2031-06-10', '2031-06-12', '2031-06-13']);
+    assert.deepEqual(await gunler(i1, '2031-06-11', '2031-06-12'), ['2031-06-12']);
+    assert.deepEqual(await gunler(i1, '2031-06-11', '2031-06-11'), []);
+
+    // Aynı gün onaylanan başka araç bu aracı saydırmaz; onayı kalkan gün düşer.
+    await onayla((await sefer('2031-06-11', k2)).plan, k2); await onayla((await sefer('2031-06-11', k3)).plan, k3);
+    assert.deepEqual([await gunler(i1, '2031-06-11', '2031-06-11'), await gunler(i2, '2031-06-11', '2031-06-11'), await gunler(bagsiz, '2031-06-01', '2031-06-30')], [[], ['2031-06-11'], []]);
+    await onayla(taslak.plan, k1);
+    assert.deepEqual(await gunler(i1, '2031-06-11', '2031-06-11'), ['2031-06-11']);
+    await o().sahip.sorgu('UPDATE sevkiyat_plan_araci SET onaylandi = NULL, onaylayan_kisi_id = NULL WHERE plan_id = $1 AND arac_id = $2', [taslak.plan, k1]);
+    assert.deepEqual(await gunler(i1, '2031-06-11', '2031-06-11'), []);
+
+    // Bütün işlerinin sonucu girilen araç dönmüştür; aynı gün onaylanan ikinci sefer günü geri getirir.
+    await sonuc(yolda.isId, 'yapilamadi');
+    assert.deepEqual(await gunler(i1, '2031-06-13', '2031-06-13'), []);
+    const ikinci = await sefer('2031-06-13', k1, 2);
+    assert.deepEqual(await gunler(i1, '2031-06-13', '2031-06-13'), []);
+    await onayla(ikinci.plan, k1, 2);
+    assert.deepEqual(await gunler(i1, '2031-06-13', '2031-06-13'), ['2031-06-13']);
+
+    const { dun, bugun } = (await o().sahip.tek<{ dun: string; bugun: string }>('SELECT current_date - 1 AS dun, current_date AS bugun'))!;
+    await onayla((await sefer(dun, k1)).plan, k1); await onayla((await sefer(bugun, k1)).plan, k1);
+    assert.deepEqual(await gunler(i1, dun, bugun), [bugun]);
   });
 });

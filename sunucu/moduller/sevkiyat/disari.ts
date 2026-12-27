@@ -149,3 +149,6 @@ export { type SevkIzi, type SevkIziIstegi, sevkIzleri } from './sevk-izi.ts';
 export { fabrikaKonumu } from './servis.ts';
 // 4827: satış satırının siparişten fazla sevke alınan özeti (sipariş akışı) ve fazlası olan siparişler (sipariş listesinin süzgeci, kablolama).
 export { fazlaliSiparisler, satisFazlaOzetleri } from './fazla.ts';
+// 5276: İdari İşler'deki aracın onaylı ve bitmemiş seferi olan günleri (iki uç dahil, bugünden önce değil); firma, şoför ve iş dışarı çıkmaz.
+export const idariAracinSevkiyatGunleri = (db: Db, idariAracId: number, baslangic: string, bitis: string): Promise<string[]> =>
+  sorgu.idariAracinOnayliGunleri(db, idariAracId, baslangic, bitis);

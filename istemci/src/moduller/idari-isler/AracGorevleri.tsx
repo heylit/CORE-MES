@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import type { Arac, AracGorevi, AracGorevleriCevabi, AraclarCevabi } from '#paylasilan/sozlesme/idari-isler.ts';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Arac, AracGorevi, AracGorevleriCevabi, AraclarCevabi, GorevSevkiyatCevabi } from '#paylasilan/sozlesme/idari-isler.ts';
 import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, Pencere, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GorevKarti } from './GorevKarti.tsx';
-import { ARAC_DURUMU, SINIR, aracAdi, gorevAcikMi, gorevTarihleri, kmMetni, tamSayiGirdisi, uyariMetni } from './gorunum.ts';
+import { ARAC_DURUMU, SINIR, aracAdi, gorevAcikMi, gorevTarihleri, kmMetni, sevkiyatGunuMetni, tamSayiGirdisi, uyariMetni } from './gorunum.ts';
 import { useGorevKomutu, useIslemVar, yazmaIletisi } from './yazma.ts';
 import './idari-isler.css';
 
@@ -61,9 +61,16 @@ const KOMUT_ADI: Partial<Record<AracGorevi['durum'], string>> = { bekliyor: 'Ona
 const belgesiGeciyor = (a: Arac, sonGun: string): boolean =>
   (a.muayeneTarihi !== null && a.muayeneTarihi < sonGun) || (a.sigortaTarihi !== null && a.sigortaTarihi < sonGun);
 
+const sevkiyatGunleri = (gorevId: number, aracId: number) => ({
+  queryKey: anahtarlar.gorevSevkiyati(gorevId, aracId),
+  queryFn: async () => (await api.get<GorevSevkiyatCevabi>(`/idari-isler/arac-gorevleri/${gorevId}/sevkiyat-gunleri?aracId=${aracId}`)).gunler,
+  staleTime: 0,
+});
+
 function GorevPenceresi({ gorev, kapat }: { gorev: AracGorevi; kapat: () => void }) {
   const komut = useGorevKomutu();
   const { bildir } = useBildirim();
+  const istemci = useQueryClient();
   const araclar = useQuery({ queryKey: anahtarlar.araclar, queryFn: () => api.get<AraclarCevabi>('/idari-isler/araclar') });
   const verilebilir = (araclar.data?.araclar ?? []).filter((a) => a.durum !== 'pasif' && a.durum !== 'serviste');
   // Sunucu kuralıyla aynı (IDR-25): muayenesi ya da sigortası görevin son gününden önce biten araç listede yer almaz, adı ipucunda yazar.
@@ -78,16 +85,27 @@ function GorevPenceresi({ gorev, kapat }: { gorev: AracGorevi; kapat: () => void
   const [bekliyor, bekliyorYaz] = useState(false);
   // Filo uyarıları (yaklaşan muayene, sigorta, bakım km'si) aracı verirken ve çıkışta da görünür; engel değildir.
   const ilgili = gorev.durum === 'bekliyor' ? uygun.find((a) => String(a.id) === aracId) ?? null : verilen;
+  const sevkiyat = useQuery({ ...sevkiyatGunleri(gorev.id, Number(aracId)), enabled: gorev.durum === 'bekliyor' && aracId !== '' });
+  const sevkiyatta = gorev.durum === 'bekliyor' ? sevkiyat.data ?? [] : [];
 
-  const calistir = async (ad: 'onayla' | 'reddet' | 'cikis' | 'donus', ek: object, ileti: string) => {
+  // Araç seçildikten sonra onaylanan sefer pencerede görünmemiştir: onaydan sonra yeniden okunur, yeni çıkan gün söylenir.
+  const onayla = async (a: Arac) => {
+    if (!(await calistir('onayla', { aracId: a.id }, 'Araç görevi onaylandı'))) return;
+    const yeni = (await istemci.fetchQuery(sevkiyatGunleri(gorev.id, a.id)).catch(() => [])).filter((g) => !sevkiyatta.includes(g));
+    if (yeni.length > 0) bildir('uyari', `${a.plaka}, ${sevkiyatGunuMetni(yeni)} günü sevkiyatta onaylı seferde. Sevkiyat başka araç bulmalı.`);
+  };
+
+  const calistir = async (ad: 'onayla' | 'reddet' | 'cikis' | 'donus', ek: object, ileti: string): Promise<boolean> => {
     bekliyorYaz(true);
     hataYaz(null);
     try {
       await komut(gorev, ad, ek);
       bildir('tamam', ileti);
       kapat();
+      return true;
     } catch (h) {
       hataYaz(yazmaIletisi(h, 'Kaydedilemedi'));
+      return false;
     } finally {
       bekliyorYaz(false);
     }
@@ -99,8 +117,8 @@ function GorevPenceresi({ gorev, kapat }: { gorev: AracGorevi; kapat: () => void
     <Dugme tur="tehlike" simge="x" disabled={neden.trim() === ''} yukleniyor={bekliyor}
       onClick={() => void calistir('reddet', { neden: neden.trim() }, 'Araç talebi reddedildi')}>Reddet</Dugme>
   ) : gorev.durum === 'bekliyor' ? (
-    <Dugme tur="birincil" simge="check" disabled={aracId === ''} yukleniyor={bekliyor}
-      onClick={() => void calistir('onayla', { aracId: Number(aracId) }, 'Araç görevi onaylandı')}>Onayla</Dugme>
+    <Dugme tur="birincil" simge="check" disabled={ilgili === null} yukleniyor={bekliyor}
+      onClick={() => { if (ilgili !== null) void onayla(ilgili); }}>Onayla</Dugme>
   ) : (
     <Dugme tur="birincil" simge="check" disabled={kmSayi === null} yukleniyor={bekliyor}
       onClick={() => void calistir(gorev.durum === 'onaylandi' ? 'cikis' : 'donus', { km: kmSayi ?? 0 },
@@ -145,6 +163,12 @@ function GorevPenceresi({ gorev, kapat }: { gorev: AracGorevi; kapat: () => void
         <p className="tc-ii-soluk">
           {gorevTarihleri(gorev)}{gorev.durum === 'bekliyor' && !red ? ' · Aynı araç kesişen tarihlerde iki göreve verilmez.' : ''}
         </p>
+        {!red && ilgili !== null && sevkiyatta.length > 0 && (
+          <p className="tc-ii-uyari" role="status">
+            <Simge ad="truck" />
+            <span><strong className="mono">{ilgili.plaka}</strong>, {sevkiyatGunuMetni(sevkiyatta)} günü sevkiyatta onaylı seferde. Göreve verilirse sevkiyata başka araç gerekir.</span>
+          </p>
+        )}
         {!red && ilgili !== null && ilgili.uyarilar.length > 0 && (
           <p className="tc-ii-uyari" role="status">
             <Simge ad="alert" />
