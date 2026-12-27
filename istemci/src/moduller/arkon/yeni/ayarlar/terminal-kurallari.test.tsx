@@ -192,7 +192,7 @@ describe('4471 Üretim kuralları tablosu', () => {
     expect(within(k).queryByRole('combobox', { name: 'Aparat: Başlatırken' })).toBeNull();
     expect(within(k).getByText(/Kapalı hazırlık maddesi 1/)).toBeTruthy();
     expect(hucre(k, 'ORN özel madde: Başlatırken')).toBeTruthy();
-    expect(within(k).getByText(/Varsayılandan farklı 4 satır · son 7 günde 12 geçiş/)).toBeTruthy();
+    expect(within(k).getByText(/Kurulum varsayılanlarından farklı 4 satır · son 7 günde 12 geçiş/)).toBeTruthy();
 
     fireEvent.change(kapsam, { target: { value: 'durdur' } });
     fireEvent.change(hucre(k, 'NC program: Başlatırken'), { target: { value: 'sor' } });

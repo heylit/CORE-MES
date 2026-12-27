@@ -56,6 +56,20 @@ describe('Değiştirilenler ve varsayılana dönüş', () => {
     await waitFor(() => { expect(satirlar()).toEqual(['logo.hizmet-kdv-orani']); });
   });
 
+  it('terminal kuralı kurulum varsayılanındaysa sapma gibi anlatılmaz; ondan farklıysa varsayılanı yazılır', async () => {
+    const kural = (anahtar: string, baslik: string, deger: string, varsayilan: string) => ({
+      anahtar, baslik, aciklama: 'Deneme açıklaması.', tur: 'secim', deger, varsayilan, secenekler: [{ deger: 'gec', etiket: 'Uyarır' }, { deger: 'durdur', etiket: 'Durdurur' }],
+    }) as VarsayilanliAyar;
+    kur([
+      kural('uretim-emirleri.terminal-kapsam-disi', 'Deneme kapsam', 'durdur', 'gec'),
+      kural('uretim-emirleri.terminal-atama-disi', 'Deneme atama', 'durdur', 'gec'),
+    ]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Değiştirilenler (2)' }));
+    const yazi = (ad: string) => sonuclar().querySelector(`[data-ayar="uretim-emirleri.terminal-${ad}"] .tc-ayd-varsayilan`)?.textContent;
+    expect(yazi('kapsam-disi')).toMatch(/^Kurulum varsayılanında, ilk hâli: Uyarır( İlk hâline dön)?$/);
+    expect(yazi('atama-disi')).toMatch(/^Değiştirilmiş, varsayılanı: Uyarır( Varsayılana dön)?$/);
+  });
+
   it('hiçbiri değişmemişse düğme çıkmaz', async () => {
     kur([AYNI, BILINMEYEN], '/ayarlar?bolum=uretim');
     await screen.findByRole('region', { name: 'Üretim ve plan' });
