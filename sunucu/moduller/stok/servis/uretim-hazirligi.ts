@@ -18,7 +18,6 @@ import {
   adimliEmirAyrintisi,
   aralikAdetleri,
   baslatmaDenetle,
-  bolunmeAilesi,
   emirDugumleri,
   emirMalzemeIhtiyaci,
   emirMalzemeleri,
@@ -63,6 +62,7 @@ import {
 } from '../kurallar.ts';
 import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { sinirAilesi } from './sinir-ailesi.ts';
 import { akisAraAlanlari } from '../sorgular/uretim-akisi/sorgular.ts';
 import { type AdimRotaYeri, adimRotaYerleri } from './rota-yeri.ts';
 import { baskaIstekler, isinAdimlari, istekSirasiAl } from './baska-istek.ts';
@@ -608,8 +608,9 @@ export async function konumAdaylari(
     return (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, tumKalite, kollar)).filter((k) => k.konumId === konumId);
   }
   const satirlar = (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, tumKalite, kollar)).filter((k) => k.konumId === konumId);
+  if (satirlar.length === 0) return [];
   // Risk n1 (4335): üste birleşmiş kolun öncül istasyona bıraktığı parça da emrinkidir. 4728: kardeş kolun aldığı ikinci kez alınamaz.
-  const emrinki = new Map((await sorgular.emrinKonumdakiNeti(db, [uretimEmriId, ...kollar], await bolunmeAilesi(db, uretimEmriId), konumId, malzemeId, statuId)).map((n) => [`${String(n.partiId)}:${n.kaliteDurumu}`, binde(n.miktar)]));
+  const emrinki = new Map((await sorgular.emrinKonumdakiNeti(db, [uretimEmriId, ...kollar], await sinirAilesi(db, uretimEmriId, [uretimEmriId, ...kollar]), konumId, malzemeId, statuId)).map((n) => [`${String(n.partiId)}:${n.kaliteDurumu}`, binde(n.miktar)]));
   return satirlar.flatMap((k) => {
     const anahtar = `${String(k.partiId)}:${k.kaliteDurumu}`;
     const kalan = emrinki.get(anahtar) ?? 0n;
