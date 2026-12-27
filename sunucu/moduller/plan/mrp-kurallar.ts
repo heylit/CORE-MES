@@ -290,9 +290,12 @@ export interface MrpSatiri {
   acildi: boolean;
   // 4620 D7d2: bu malzemenin emir satırlarına dokunan hazır (sahipsiz) lotlar; düşmeyen şartlı ve belirsiz olanlar da.
   hazirLotlar: HazirLot[];
+  // Satırın ihtiyacı iş iş, tüketim sırasıyla; toplamı brut'tur (Malzeme 360 "Gidecek"). gun: tüketim planda değilse ve emir
+  // başlamamışsa null. acilan: ihtiyacı doğuran açılmış ürün.
+  isler: { emirId: number; emirNo: string; gun: string | null; miktar: number; acilan: number | null }[];
 }
 
-interface Talep { malzemeNo: number; miktar: number; zaman: number | null; emirNo: string; acilan: number | null; lotlar?: readonly HazirLot[] }
+interface Talep { malzemeNo: number; miktar: number; zaman: number | null; emirId: number; emirNo: string; acilan: number | null; lotlar?: readonly HazirLot[] }
 interface Netleme { satir: MrpSatiri; acik: Talep[] }
 
 const sayi = (m: string): number => { const n = Number(m); return Number.isFinite(n) ? n : 0; };
@@ -366,8 +369,8 @@ function brutTalepler(g: MrpGirdisi): Talep[] {
       const verilen = g.sarflar.filter((x) => x.emirId === e.id && x.malzemeId === no).reduce((t, x) => t + sayi(x.miktar), 0);
       const kalan = m.brut - verilen - (dusum.get(no) ?? 0);
       const dokunan = lotlar.filter((h) => h.opNo === null || satirlar.some((s) => s.malzemeNo === no && s.opNo <= h.opNo!));
-      if (kalan > ESIK) l.push({ malzemeNo: no, miktar: kalan, zaman: m.zaman, emirNo: e.no, acilan: null, lotlar: dokunan });
-      else if (dokunan.length > 0) l.push({ malzemeNo: no, miktar: 0, zaman: m.zaman, emirNo: e.no, acilan: null, lotlar: dokunan });
+      if (kalan > ESIK) l.push({ malzemeNo: no, miktar: kalan, zaman: m.zaman, emirId: e.id, emirNo: e.no, acilan: null, lotlar: dokunan });
+      else if (dokunan.length > 0) l.push({ malzemeNo: no, miktar: 0, zaman: m.zaman, emirId: e.id, emirNo: e.no, acilan: null, lotlar: dokunan });
     }
   }
   return l;
@@ -436,6 +439,7 @@ function netle(malzemeNo: number, talepler: readonly Talep[], g: MrpGirdisi, aci
       eksikTarihi: !netBilinir || eksikZaman === undefined || eksikZaman === null ? null : tesisGunu(eksikZaman),
       emirler, acilanlar, acildi,
       hazirLotlar: [...new Map(sirali.flatMap((t) => t.lotlar ?? []).map((h) => [`${h.lotNo}:${String(h.emirId ?? `d${String(h.dugumMalzemeId)}`)}`, h] as const)).values()],
+      isler: sirali.filter((t) => t.miktar > ESIK).map((t) => ({ emirId: t.emirId, emirNo: t.emirNo, gun: t.zaman === null ? null : tesisGunu(t.zaman), miktar: yuvarla(t.miktar), acilan: t.acilan })),
     },
     acik,
   };
@@ -479,7 +483,7 @@ export function mrpSatirlari(g: MrpGirdisi): MrpSatiri[] {
       for (const [alt, birim] of agac) {
         const miktar = t.miktar * birim;
         const lotlar = agacLot?.yaprak.get(alt);
-        if (miktar > ESIK) yapraklar.push({ malzemeNo: alt, miktar, zaman: t.zaman, emirNo: t.emirNo, acilan: no, ...(lotlar === undefined ? {} : { lotlar }) });
+        if (miktar > ESIK) yapraklar.push({ malzemeNo: alt, miktar, zaman: t.zaman, emirId: t.emirId, emirNo: t.emirNo, acilan: no, ...(lotlar === undefined ? {} : { lotlar }) });
       }
     }
   }

@@ -7,6 +7,7 @@ import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GRUP, ONAY_ADI, TUR_ADI, miktarMetni, paraMetni, siparisToplamlari, tarihMetni, zamanMetni } from './gorunum.ts';
+import { Gidecek } from './Gidecek.tsx';
 import './malzeme-izi.css';
 
 // Sözleşmedeki arama sınırıyla aynı (malzemeAramaSorgusu.metin; istemci zod şemasını değer olarak ithal etmez): kutu fazlasını
@@ -79,8 +80,10 @@ function Serit({ v }: { v: Malzeme360Cevabi }) {
 
 // Aynı siparişte aynı tarih ve miktarlı iki satır olabilir; satırın kimliği sözleşmede yok, anahtar sıradır (liste salt okunur).
 type SiraliGelecek = GelecekSatiri & { sira: number };
-const gelecekSutunlari = (birim: string | null): readonly Sutun<SiraliGelecek>[] => [
-  { anahtar: 'no', baslik: 'Sipariş', mono: true, kirilmaz: true, hucre: (g) => g.siparisNo },
+const gelecekSutunlari = (birim: string | null, tedarikciGorunur: boolean): readonly Sutun<SiraliGelecek>[] => [
+  tedarikciGorunur
+    ? { anahtar: 'no', baslik: 'Sipariş ve tedarikçi', hucre: (g) => <span className="tc-miz-iki"><span className="tc-miz-mono">{g.siparisNo}</span>{g.tedarikciAdi && <small>{g.tedarikciAdi}</small>}</span> }
+    : { anahtar: 'no', baslik: 'Sipariş', mono: true, kirilmaz: true, hucre: (g) => g.siparisNo },
   { anahtar: 'miktar', baslik: 'Kalan', hizala: 'sag', hucre: (g) => miktarMetni(g.miktar, g.birim || birim) },
   { anahtar: 'tarih', baslik: 'Beklenen', kirilmaz: true, hucre: (g) => tarihMetni(g.tarih) },
 ];
@@ -136,13 +139,14 @@ export function Malzeme360() {
           )}
         </Kart>
         <Kart baslik="Gelecek" simge="truck">
-          <Tablo etiket="Açık sipariş satırları" sutunlar={gelecekSutunlari(k.birim)} satirlar={d.gelecek.map((g, sira) => ({ ...g, sira }))} satirAnahtari={(g) => g.sira} bosMesaj="Açık satın alma siparişi yok." />
+          <Tablo etiket="Açık sipariş satırları" sutunlar={gelecekSutunlari(k.birim, d.tedarikciGorunur)} satirlar={d.gelecek.map((g, sira) => ({ ...g, sira }))} satirAnahtari={(g) => g.sira} bosMesaj="Açık satın alma siparişi yok." />
         </Kart>
         <Kart baslik="Para" simge="lira"><Para v={d} /></Kart>
         <Kart baslik="Kalite ve son partiler" simge="lab">
           <Tablo etiket="Son partiler" sutunlar={partiSutunlari(k.id, yetki.var('sayfa.stok'))} satirlar={d.partiler} satirAnahtari={(p) => p.partiId} bosMesaj="Parti kaydı yok." />
         </Kart>
       </div>
+      <Gidecek malzemeId={k.id} birim={k.birim} />
     </section>
   );
 }

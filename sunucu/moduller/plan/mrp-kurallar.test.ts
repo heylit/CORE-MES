@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, arzliAgacYapraklari, dagitimCiktisi, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
+import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, arzliAgacYapraklari, dagitimCiktisi, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari as satirlariHesapla, revizyonluSerbest, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
 
 // 1472 M1: malzeme ihtiyacı (brüt, net) kuralı. Veriler uydurmadır.
 
@@ -25,7 +25,16 @@ const temel: MrpGirdisi = {
   gelisler: new Map(),
   agaclar: new Map(),
 };
-const satir = (l: ReturnType<typeof mrpSatirlari>, no: number) => l.find((x) => x.malzemeNo === no);
+// Her hesapta: iş iş kırılımın toplamı satırın brütü, ilk günü satırın ihtiyaç günüdür (Malzeme 360 bunu gösterir).
+function mrpSatirlari(g: MrpGirdisi) {
+  const l = satirlariHesapla(g);
+  for (const s of l) {
+    assert.ok(Math.abs(s.isler.reduce((t, i) => t + i.miktar, 0) - s.brut) < 1e-3, `iş toplamı ${String(s.malzemeNo)}`);
+    if (s.isler.length > 0 && s.hazirLotlar.length === 0) assert.equal(s.isler[0]!.gun, s.ihtiyacTarihi);
+  }
+  return l;
+}
+const satir = (l: ReturnType<typeof satirlariHesapla>, no: number) => l.find((x) => x.malzemeNo === no);
 
 describe('plan: MRP ihtiyaç kuralı (1472 M1)', () => {
   test('stok en erken tüketime düşer; net eksik, ihtiyaç ve eksik günü; emirler tüketim sırasıyla', () => {
