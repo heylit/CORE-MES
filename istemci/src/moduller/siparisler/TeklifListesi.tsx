@@ -10,7 +10,7 @@ import {
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { LogoAynaTablosu, LogoBelgePenceresi, LogoSenkronDugmesi, SiparisinLogoEksikleri } from '../logo/disari.ts';
-import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { TEKLIF_SEKMELERI, teklifKapaliMi, type TeklifSekmesi } from './gorunum.ts';
@@ -66,6 +66,7 @@ export function TeklifListesi() {
   const sorgu = { ...liste.sorgu, ...(gecmiste ? { kume: undefined } : {}), ...(arsivde ? { durum: undefined, arsiv: 'evet' } : {}), ...(firma === null ? {} : { firmaId: firma.id }) };
   const teklifler = useQuery({
     queryKey: anahtarlar.teklifListe(sorgu),
+    placeholderData: sayfaDegisirkenTut(anahtarlar.teklifListe(sorgu)),
     queryFn: () => api.get<BirlesikTeklifCevabi>(`/siparisler/teklifler/birlesik${sorguMetni(sorgu)}`),
   });
   const satirlar = (teklifler.data?.satirlar ?? []).map(teklifSatiriYap);
@@ -121,6 +122,7 @@ export function TeklifListesi() {
   const sol = <div className="tc-sp-sekme-cip">{sekmeSecici}<div className="tc-sp-cipler"><LogoCipleri cipler={CIPLER} secili={kume} sec={(d) => { liste.suzgecDegistir({ kume: d }); }} {...sayilar} />
     {!gecmiste && <KaynakSuzgeci secili={liste.suzgecler.kaynak} sec={(k) => { liste.suzgecDegistir({ kaynak: k }); }} />}</div></div>;
   const eksigi = eksigiAcik === null ? null : satirlar.find((s) => s.id === eksigiAcik.id) ?? eksigiAcik;
+  const cubuk = liste.sayfalama(teklifler.data);
   return (
     <YeniFormDuzeni
       acik={yeni.acik}
@@ -164,13 +166,11 @@ export function TeklifListesi() {
             altSatirlar={teklifKalemSatirlari}
             satirTuru={(t) => (teklifKalemSatiriMi(t) ? 'kalem' : undefined)}
             satirSec={(t) => { void gezin(satirAdresi(t)); }}
-            mesgul={teklifler.isPending}
+            mesgul={teklifler.isPending || teklifler.isPlaceholderData}
             bosMesaj={teklifler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Sütun süzgecine uyan teklif yok.' : arsivde ? 'Arşivde teklif yok.' : 'Bu süzgece uyan teklif yok.'}
             siralama={liste.siralama}
             siralamaDegistir={liste.siralamaDegistir}
-            {...(teklifler.data
-              ? { sayfalama: { sayfa: teklifler.data.sayfa, sayfaBoyu: teklifler.data.sayfaBoyu, toplam: teklifler.data.toplam, degistir: liste.sayfaDegistir, boy: izgara.sayfaBoyuSecimi } }
-              : {})}
+            sayfalama={cubuk && { ...cubuk, boy: izgara.sayfaBoyuSecimi }}
           />
         )}
         <Pencere

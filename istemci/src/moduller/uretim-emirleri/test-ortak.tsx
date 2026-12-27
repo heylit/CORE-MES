@@ -37,7 +37,7 @@ export function ac(ekranlar: { yol: string; ekran: ComponentType }[], adres: str
   render(
     <QueryClientProvider client={istemci}>
       <BildirimSaglayici>
-        <MemoryRouter initialEntries={[adres]}>
+        <MemoryRouter initialEntries={[adres]} useTransitions={false}>
           <Routes>
             {ekranlar.map((e) => <Route key={e.yol} path={e.yol} element={<e.ekran />} />)}
             <Route path="*" element={<p>Başka sayfa</p>} />
