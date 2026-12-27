@@ -79,9 +79,11 @@ export class Terminal {
     return s;
   }
 
-  // Sayacın yanındaki "/ 7 adet": hatalı ayrılınca iner.
-  async hedef(): Promise<number> {
-    return sayiBul(await (await bekleGorunsun('Hedef', this.sayfa.getByText(/^\/ [\d.]+ adet$/))).innerText(), /([\d.]+)/, 'Hedef');
+  // Sayacın yanındaki Hatalı, Kalan ve Toplam. Hatalı parça da işlenmiştir: girilince Kalan iner, Toplam durur.
+  async adetler(): Promise<{ hatali: number; kalan: number; toplam: number }> {
+    const liste = await bekleGorunsun('Adetler', this.sayfa.getByRole('region', { name: 'Sayım' }).locator('.tc-ie-adetler'));
+    const oku = async (tur: string, ne: string): Promise<number> => sayiBul(await liste.locator(`[data-tur="${tur}"] dd`).innerText({ timeout: BULMA_SURESI }), /^([\d.]+)$/, ne);
+    return { hatali: await oku('hatali', 'Hatalı'), kalan: await oku('kalan', 'Kalan'), toplam: await oku('toplam', 'Toplam') };
   }
 
   async op(): Promise<number> {
