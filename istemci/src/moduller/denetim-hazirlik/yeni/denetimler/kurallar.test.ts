@@ -24,7 +24,7 @@ describe('iç denetim kuralları', () => {
   });
 
   it('uygun olmayan cevap düzeltilirken sorumlusu, tarihi ve seviyesi korunur', () => {
-    const c = { sonuc: 'uygun_degil' as const, gorulen: 'x', bakilmamaNedeni: null, sorumlu: { id: 4, ad: 'K' }, takipTarihi: '2030-03-01', seviye: 'major' as const, cevaplayan: { id: 5, ad: 'D' }, zaman: '', surum: 1, fotograflar: [] };
+    const c = { sonuc: 'uygun_degil' as const, gorulen: 'x', bakilmamaNedeni: null, sorumlu: { id: 4, ad: 'K' }, takipTarihi: '2030-03-01', seviye: 'major' as const, cevaplayan: { id: 5, ad: 'D' }, zaman: '', surum: 1, dof: null, fotograflar: [] };
     expect(cevaptanForm(c, BUGUN)).toMatchObject({ sorumluId: '4', takipTarihi: '2030-03-01', seviye: 'major' });
   });
 

@@ -7,6 +7,7 @@ import { KAPALI } from '../sabitler.ts';
 export interface DofAlanlari {
   _id?: string; no?: string; ncrRef?: string; acilis?: string; termin?: string; baslik?: string; sorumlu?: string; tur?: string; yontem?: string;
   adim?: number | string; durum?: string; kokNeden?: string; aksiyon?: string; etkinlik?: string; etkinlikKanit?: string; kapanis?: string; arsiv?: boolean;
+  kapatan?: string; kapanisNotu?: string; kaynak?: string; kaynakAnahtari?: string; kaynakMadde?: string; kaynakSeviye?: string; kaynakAciklama?: string;
 }
 
 export const DOF_TURLERI = ['Düzeltici', 'Önleyici', 'Müşteri talepli 8D', 'Tedarikçi 8D'] as const;

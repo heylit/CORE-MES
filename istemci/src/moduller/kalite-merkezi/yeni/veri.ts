@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type {
-  KmDegisiklikCevabi, KmDosyaCevabi, KmEmirKaynaklariCevabi, KmGeriYukleCevabi, KmGeriYukleGovdesi, KmKimlikCevabi, KmOlcuAletleriCevabi, KmOnayGeriAlGovdesi,
+  KmDegisiklikCevabi, KmDosyaCevabi, KmEmirKaynaklariCevabi, KmGeriYukleCevabi, KmGeriYukleGovdesi, KmKimlikCevabi, KmOlcuAletleriCevabi, KmDofKapatGovdesi, KmOnayGeriAlGovdesi,
   KmOnaylaCevabi, KmOnaylaGovdesi, KmOnayReddiAlani, KmSilGovdesi, KmSurumCevabi, KmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
+import { tekrarKorumaliGonder } from '../../../ortak/veri/istek-kimligi.ts';
 import { emirSatirlari } from './emirler/kaynak.ts';
 import { izFarki, izNo, onayAlaniDegisiyor } from './kurallar.ts';
 import type { Emir, IzDegisikligi, IzKaydi, KmAyarlari, KmKayit, KmKoleksiyonTipleri, KmKoleksiyonu } from './tipler.ts';
@@ -170,6 +171,7 @@ export interface KmKomutu {
   kaydet: <K extends KmKoleksiyonu>(kol: K, kayit: Partial<KmKoleksiyonTipleri[K]>, secenek?: KaydetSecenegi) => Promise<{ kimlik: string; uyari?: string }>;
   sil: (kol: KmKoleksiyonu, kimlik: string) => Promise<void>;
   onayGeriAl: (kimlik: string) => Promise<void>;
+  denetimDofuKapat: (kimlik: string, not: string | null) => Promise<void>;
   ayarKaydet: (ayarlar: KmAyarlari) => Promise<void>;
   dosyaYukle: (kimlik: string, veri: Blob) => Promise<void>;
   dosyaAdresi: (kimlik: string) => string;
@@ -301,6 +303,17 @@ export function useKmKomutu(rol = ''): KmKomutu {
         const govde = d.govde('frm', id);
         if (govde) d.hatirla('frm', id, { govde, surum: cevap.surum });
         void yenile();
+      },
+      async denetimDofuKapat(id, not) {
+        const surum = d.beklenen('capa', id);
+        if (surum === null) throw new Error('DÖF bulunamadı.');
+        const istek: KmDofKapatGovdesi = { surum, not };
+        try {
+          await tekrarKorumaliGonder((deneme) => api.post<KmSurumCevabi>(`/kalite-merkezi/dof/${parca(id)}/kapat`, istek, deneme));
+        } finally {
+          // Kapanış alanlarını sunucu yazar; reddedilen kapatmada da pencere kaydın son hâlini gösterir.
+          await yenile();
+        }
       },
       async ayarKaydet(ayarlar) {
         await govdeYaz(AYAR, GENEL, { ...(d.govde(AYAR, GENEL) ?? {}), ...ayarlar });
