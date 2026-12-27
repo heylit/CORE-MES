@@ -131,19 +131,23 @@ export const kurulumTamamCevabi = z.object({ kurulum: kurulumDurumuSemasi });
 // Fark olarak gelir: istemcinin gördüğünden sonra üretimden gelen sayım silinmez. Sınırlar cep sınırındadır.
 const takimCebi = { cep: z.number().int().min(0).max(999), takimKimligi: z.string().min(1).max(200) };
 const kullanimFarki = z.number().finite().min(-1e9).max(1e9);
-// depodanDus: kişi değişimi onaylarken yedeğin depodan düşmesini istedi (5316). Adet istekten alınmaz: değişim başına 1'dir.
+// depodanDus: kişi değişimi onaylarken yedeğin depodan düşmesini istedi (5316); değişim başına 1 adet. ucDepodanDus: takım aynı, yeni uç
+// seti takıldı (5333); setin ucu ve adedi `ucSeti` tablosundandır. İkisi de istekten miktar almaz ve bir değişimde birlikte gelmez.
 export const takimOlaylariGovdesi = z.object({
   olaylar: z.array(z.discriminatedUnion('tur', [
-    z.object({ tur: z.literal('degisim'), ...takimCebi, depodanDus: z.boolean().optional() }),
+    z.object({ tur: z.literal('degisim'), ...takimCebi, depodanDus: z.boolean().optional(), ucDepodanDus: z.boolean().optional() }),
     z.object({ tur: z.literal('duzeltme'), ...takimCebi, farkDk: kullanimFarki, farkAdet: kullanimFarki }),
   ])).min(1).max(120)
-    .refine((l) => { const d = l.flatMap((o) => (o.tur === 'degisim' ? [o.cep] : [])); return new Set(d).size === d.length; }, 'Aynı cep aynı istekte iki kez değiştirilemez.'),
+    .refine((l) => { const d = l.flatMap((o) => (o.tur === 'degisim' ? [o.cep] : [])); return new Set(d).size === d.length; }, 'Aynı cep aynı istekte iki kez değiştirilemez.')
+    .refine((l) => !l.some((o) => o.tur === 'degisim' && o.depodanDus === true && o.ucDepodanDus === true), 'Bir değişim ya takımı ya uçlarını depodan düşer.'),
   isEmriId: gorunenEmir.isEmriId,
 });
-// Depodan düşmesi istenen her değişimin sonucu. neden null: 1 adet düştü. mevcut: işlemden sonra kullanılabilir miktar; kalem stok
-// kartına bağlı değilse kod 'bagsiz' ve mevcut null.
+// Depodan düşmesi istenen her değişimin sonucu. neden null: düştü. uc yalnız yeni uç setinde gelir; o zaman sonuç ve mevcut takımın
+// değil ucundur (kimlik null: takımın ucu tabloda yok). mevcut: işlemden sonra kullanılabilir miktar; kalem stok kartına bağlı değilse
+// kod 'bagsiz' ve mevcut null.
 export const takimStokSonucuSemasi = z.object({
   cep: z.number().int(), takimKimligi: z.string(), kod: z.enum(['dustu', 'bagsiz', 'yazilmadi', 'dusmedi']), neden: z.string().nullable(), mevcut: z.string().nullable(),
+  uc: z.object({ kimlik: z.string().nullable(), adet: z.number().int().nonnegative() }).optional(),
 });
 // yazilan: deftere giren olay sayısı (yüklü olmayan cep ve değişmeyen düzeltme yazılmaz). stok yalnız depodan düşmesi istenen değişim varsa gelir.
 export const takimOlaylariCevabi = z.object({ yazilan: z.number().int().nonnegative(), stok: z.array(takimStokSonucuSemasi).optional() });

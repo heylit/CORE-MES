@@ -112,6 +112,8 @@ export type CncTakimCikisiSonucu = { yeterli: true; hareketIdler: number[] } | {
 export async function cncTakimCikisi(db: Db, kisiId: number, g: { malzemeId: number; miktar: string; aciklama: string; istasyonId?: number | null }): Promise<CncTakimCikisiSonucu> {
   const hareketIdler: number[] = [];
   let kalan = binde(g.miktar);
+  // Öneri kilitten sonra okunur: aynı anda alan kişi önerilen lotu bitirirse öteki lotta stok varken "yetersiz" denirdi.
+  await sorgular.malzemeBakiyeleriniKilitle(db, g.malzemeId);
   const istasyonlar = g.istasyonId == null ? [] : await sorgular.istasyonBakiyeleri(db, g.malzemeId, g.istasyonId);
   const istasyondaki = istasyonlar.reduce((t, b) => t + binde(b.miktar), 0n);
   const oneri = await cikisOnerisiOku(db, g.malzemeId, bindenMetin(kalan > istasyondaki ? kalan - istasyondaki : 0n));
