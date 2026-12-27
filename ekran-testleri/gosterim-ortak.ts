@@ -18,8 +18,8 @@ export function hedef(k: Kok, h: Hedef): Locator {
   if ('secici' in h) return yer.locator(h.secici).filter({ visible: true });
   if ('alan' in h) return alan(yer, h.alan);
   const ad = { name: new RegExp(`^${kacir(h.dugme)}${h.tam === true ? '$' : ''}`), disabled: false };
-  // Açılan menünün satırı da düğmedir, rolü menuitem'dır.
-  return yer.getByRole('button', ad).or(yer.getByRole('menuitem', ad)).filter({ visible: true });
+  // Açılan menünün satırı ve sekme de düğmedir, rolleri menuitem ve tab'dır.
+  return yer.getByRole('button', ad).or(yer.getByRole('menuitem', ad)).or(yer.getByRole('tab', ad)).filter({ visible: true });
 }
 
 // Açılır listede seçili seçeneğin yazısının başına bakılır, yazı alanında değerin bütününe.

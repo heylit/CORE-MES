@@ -85,7 +85,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
           ...firmaEkle('ORN Takım', 'Firma seçmek için kutuya dokunun.', 'Firmanın adını yazın: ORN Takım.', 'Listeden ORN Takım’ı seçin.'),
           ...firmaEkle('ORN Kesici', 'İkinci firmayı da ekleyin, fiyatları karşılaştırırsınız.', 'Adını yazın: ORN Kesici.', 'ORN Kesici’yi seçin.'),
           { metin: 'Tedarikçileri ekle’ye dokunun.', hedef: { dugme: 'Tedarikçileri ekle', tam: true, pencere: true }, eylem: 'dokun', sonuc: [kapali, { secici: TOPLAMA, icerir: 'Sorulmadı' }] },
-          { metin: 'Zarf simgesi o firmaya fiyat isteme e-postasını hazırlar.', hedef: { secici: '[aria-label="ORN Takım teklif isteme e-postası"]' } },
+          { metin: 'Fiyat istemek için zarf simgesine dokunursunuz; e-posta hazır açılır.', hedef: { secici: '[aria-label="ORN Takım teklif isteme e-postası"]' } },
           talepleredon('Firmalar cevap verince fiyatları girersiniz. Talepler’e dönün.'),
         ],
         son: [kapali, TALEP_LISTESI, { secici: LISTE, icerir: 'ORN kesici uç' }],
@@ -108,7 +108,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
         adimlar: [
           { metin: 'Eldivenin teklifi onaylanmış. Satırında Siparişe çevir’e dokunun.', hedef: { dugme: 'Siparişe çevir', tam: true }, eylem: 'dokun', sonuc: [acik, { secici: '[role="dialog"]', icerir: 'ORN-ST-002' }] },
           { metin: 'Vade, iskonto ve nakliye onaylanan tekliften gelir.', hedef: { alan: 'Vade (gün)', pencere: true } },
-          { metin: 'Teslim tarihini denetleyin, gerekirse değiştirin.', hedef: { secici: '[aria-label="ORN iş eldiveni teslim tarihi"]', pencere: true } },
+          { metin: 'Teslim tarihini kontrol edin, gerekirse değiştirin.', hedef: { secici: '[aria-label="ORN iş eldiveni teslim tarihi"]', pencere: true } },
           { metin: 'Doğruysa Siparişi ver’e dokunun.', hedef: { dugme: 'Siparişi ver', tam: true, pencere: true }, eylem: 'dokun', sonuc: [acik, { secici: '[role="dialog"]', icerir: 'Sipariş verildi' }] },
           { metin: 'Firmaya göndereceğiniz belge burada: Sipariş emri formu.', hedef: { dugme: 'Sipariş emri formu', tam: true, pencere: true } },
           { metin: 'Pencereyi kapatın.', hedef: { secici: '.sa-sv-sonuc .sa-sv-dugmeler button', pencere: true }, eylem: 'dokun', sonuc: [kapali] },
