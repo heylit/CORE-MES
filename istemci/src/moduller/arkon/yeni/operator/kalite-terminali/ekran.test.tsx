@@ -19,7 +19,7 @@ const hatali = {
   hurdaNedeni: { ad: 'Çapak' }, hedefEmir: { emirNo: 'E-2' },
 };
 
-function sunucu(islemler: string[], g: { ilk?: unknown[]; hatali?: unknown[]; giris?: unknown[]; tpl?: Record<string, unknown>[]; frm?: Record<string, unknown>[] } = {}) {
+function sunucu(islemler: string[], g: { ilk?: unknown[]; hatali?: unknown[]; giris?: unknown[]; tpl?: Record<string, unknown>[]; frm?: Record<string, unknown>[]; kurul?: { id: number; bekleyenler: string[] }; kip?: string } = {}) {
   const yazmalar: { yol: string; govde: unknown }[] = [];
   const degisiklikler = [...(g.tpl ?? []).map((k) => ['tpl', k] as const), ...(g.frm ?? []).map((k) => ['frm', k] as const)]
     .map(([koleksiyon, { _id, ...govde }], i) => ({ koleksiyon, kimlik: String(_id), govde, surum: i + 1 }));
@@ -29,8 +29,10 @@ function sunucu(islemler: string[], g: { ilk?: unknown[]; hatali?: unknown[]; gi
       yazmalar.push({ yol, govde: typeof istek?.body === 'string' ? JSON.parse(istek.body) : null });
       if (yol.includes('/ilk-parca/')) return json({ adet: 1 });
       if (yol.includes('/giris/')) return json({ kayit: { ncrNo: 'NCR-ORN-1' } });
+      if (/\/hatali\/\d+\/karar$/.test(yol)) return json({ kayit: hatali, uyari: null, ncrNo: g.kurul ? null : 'NCR-ORN-2', kurul: g.kurul ?? null });
       return json({ surum: 99, tamam: true });
     }
+    if (/\/hatali\/\d+$/.test(yol)) return g.kip === 'okunamadi' ? json({}, 500) : json({ kurulKipleri: { kabul: g.kip ?? 'uyar' } });
     if (yol === '/oturum') return json({ kullanici: { id: 2, ad: 'Deneme Kalite', islemler } });
     if (yol === '/kalite-merkezi/kimlik') return json({ kisi: { id: 2, ad: 'Deneme Kalite' }, yonetici: false, kisiler: [], onaylayabilir: islemler.includes('kalite-merkezi.onayla') });
     if (yol.startsWith('/kalite-merkezi/degisiklikler')) return json({ surum: degisiklikler.length, degisiklikler });
@@ -140,7 +142,43 @@ describe('kalite terminali sekmeleri', () => {
     expect(screen.queryByRole('status')).toBeNull();
     // 4871: kabulde yeni etiket çıkmaz; kalite eski hatalı etiketini söker.
     fireEvent.pointerDown(screen.getByRole('button', { name: /Şartlı kabul · basılı tut/ }), { button: 0 });
-    await waitFor(() => expect(soyle).toHaveBeenCalledWith(expect.stringMatching(/^E-2: şartlı kabul · Parçadaki hatalı etiketini sökün · /), 'ok'), { timeout: 4000 });
+    await waitFor(() => expect(soyle).toHaveBeenCalledWith(expect.stringMatching(/^E-2: \d+ adet şartlı kabul edildi, .* açıldı · Parçadaki hatalı etiketini sökün/), 'ok'), { timeout: 4000 });
+  });
+
+  it('4877: majör karar kurula gider; sökme uyarısı ve numara yazılmaz, kurul imzasındaki kayıt kuyruğa gelmez', async () => {
+    const liste: unknown[] = [hatali, { ...hatali, id: 8, uretimEmri: { emirNo: 'E-3', parcaNo: 'P-3' }, kurul: { karar: 'kabul', ciddiyet: 'Kritik' } }];
+    const { yazmalar } = sunucu(KM_ONAY, { hatali: liste, kurul: { id: 4, bekleyenler: ['Üretim', 'Müdür'] } });
+    const { soyle } = ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Karar kuyruğu · 1/ }));
+    expect(screen.queryByText(/E-3/)).toBeNull();
+    fireEvent.click(await screen.findByRole('radio', { name: /Olduğu gibi kabul/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Gerekçeye geç/ }));
+    expect(await screen.findByText('Kurul imzası toplanacak: Kalite kontrol, Üretim; son imza Müdür. Karar, kurul imzaları tamamlanınca uygulanır.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'Minör' }));
+    expect(screen.getByText('Tek imza yeter: karar hemen uygulanır.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'Majör' }));
+    fireEvent.click(screen.getByRole('button', { name: /Olduğu gibi kabul · yaz/ }));
+    await waitFor(() => expect(soyle).toHaveBeenCalledWith('E-2: 2 adet kabul kararı kurula gönderildi; imza bekleyen: Üretim, Müdür', 'ok'));
+    expect(yazmalar[0]!.govde).toMatchObject({ karar: 'kabul', ciddiyet: 'Majör' });
+  });
+
+  it('4877: ayar Geç ise terminal kararın hemen uygulanacağını yazar', async () => {
+    sunucu(KM_ONAY, { hatali: [hatali], kip: 'gec' });
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Karar kuyruğu · 1/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Olduğu gibi kabul/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Gerekçeye geç/ }));
+    expect(await screen.findByText(/son imza Müdür\. Karar hemen uygulanır ve geri alınamaz; kurul imzaları sonra toplanır\./)).toBeTruthy();
+  });
+
+  it('4877: kurul ayarı okunamadıysa terminal kararın ne zaman uygulanacağını söylemez', async () => {
+    const { fetch } = sunucu(KM_ONAY, { hatali: [hatali], kip: 'okunamadi' });
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Karar kuyruğu · 1/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Olduğu gibi kabul/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Gerekçeye geç/ }));
+    await waitFor(() => { expect(fetch.mock.calls.some(([yol]) => String(yol).endsWith('/hatali/7'))).toBe(true); });
+    expect(await screen.findByText('Kurul imzası toplanacak: Kalite kontrol, Üretim; son imza Müdür.')).toBeTruthy();
   });
 
   it('4877: karar ekranda görülen adetle gider; reddedilince liste yenilenir ve kalan adede karar verilir', async () => {

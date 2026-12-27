@@ -4,7 +4,7 @@ import type { RolParcasi } from './tur.ts';
 // 4455 (19:15Z a): Onaylar ve Vekaletler sayfası onay işlemi, satın alma ayarı ya da rol yönetimi taşıyan rollerde.
 export const BILDIRIM: RolParcasi = {
   bakim: ['sayfa.bildirim-merkezi'],
-  cam: ['sayfa.bildirim-merkezi'],
+  cam: ['sayfa.bildirim-merkezi', 'sayfa.onaylar'],
   depo: ['sayfa.bildirim-merkezi'],
   genel_mudur: ['sayfa.bildirim-merkezi', 'sayfa.onaylar'],
   genel_mudur_yardimcisi: ['sayfa.bildirim-merkezi', 'sayfa.onaylar'],

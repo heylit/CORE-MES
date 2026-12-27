@@ -1141,6 +1141,8 @@ export const gecmisGirisAdimi = z.object({
 export const telafiDurumuCevabi = z.object({
   kaynak: z.object({ id: z.number().int(), emirNo: z.string() }),
   hurda: z.number().int(), red: z.number().int(), fazla: z.number().int(), onceki: z.number().int(), onerilen: z.number().int(),
+  // 4877: hurda ya da red kararı kurul imzasında bekleyen adet; öneriye girmez, imzalar tamamlanınca hurda ya da redde sayılır.
+  kuruldaki: z.number().int(),
   teslim: tarihSemasi.nullable(),
   // Açılamıyorsa (kaynak iptal, arşiv ya da rotasız) neden; açılabilir emirde null.
   engel: z.string().nullable(),
@@ -1558,6 +1560,8 @@ export const hataliKaydiSemasi = z.object({
   // 4877: kısmi kararla ayrılan kaydın geldiği kayıt; bölünmüş kayıtta bölünmeden önceki adet.
   bolunenKayitId: KIMLIK.nullable().optional(),
   ilkAdet: z.number().int().positive().nullable().optional(),
+  // 4877: kararı yazılmış, uygulanması kurul imzasını bekleyen kayıt (karar boştur). Sahibi kalite merkezidir; beklemeyende null.
+  kurul: z.object({ karar: z.enum(HATALI_KARARLARI), ciddiyet: z.string() }).nullable().optional(),
 });
 // 4637 D6 (Hatalı −1, 20.12 a): operatör kendi son hatalı kaydını kalite karar vermeden iptal eder (kol üst emre döner, -K iptal olur).
 // Aday okuması terminal tuşunu açar ya da "kaliteden düzeltilir" diye kapatır; kayıt yoksa null. bitis: iptalin son anı (engel yoksa);

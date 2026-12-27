@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Dugme, OnayPenceresi, Rozet } from '../../../ortak/arayuz/index.ts';
+import { Dugme, OnayPenceresi, Rozet, useBildirim } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 
 // Biten işin sonucu; `ek` sonuçtan sonra yapılabilecek iştir (etiket bas, telafi emri aç) ve başka sayfadadır, `dugme` aynı yerde yapılır.
@@ -43,6 +43,12 @@ export function BitisSatiri({ b, yazildi = false }: { b: Bitis; yazildi?: boolea
       {cikis.soru}
     </>
   );
+}
+// Sıradaki işi olmayan pencere (kayıt formu, Onaylar) sonucu bildirimle söyler; `ek` bildirimin düğmesi olur.
+export function useBitisiBildir(): (b: Bitis) => void {
+  const { bildir } = useBildirim();
+  const gezin = useNavigate();
+  return ({ ton, ileti, ek }) => { bildir(ton ?? 'tamam', ileti, ek && { eylem: { etiket: ek.metin, yap: () => { void gezin(ek.yol); } } }); };
 }
 // Bildirim sıradaki işin karar düğmesini örterdi; önceki işin sonucu bu yüzden panelin içinde yazar.
 // Satırdaki düğme başka sayfaya götürür; açık işte yazılan varsa önce sorulur.

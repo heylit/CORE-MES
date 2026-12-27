@@ -115,7 +115,7 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `uretim_muduru` | Üretim Müdürü | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `planlama_proje` | Planlama ve Proje | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `kalite` | Kalite | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
-| `cam` | CAM | `sayfa.bildirim-merkezi` | - |
+| `cam` | CAM | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `operator` | Operatör | `sayfa.bildirim-merkezi` `sayfa.onaylar` | - |
 | `markalama_gorevlisi` | Markalama Görevlisi | `sayfa.bildirim-merkezi` | - |
@@ -382,14 +382,16 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
-| `mudur` | Müdür | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` |
-| `genel_mudur` | Genel Müdür | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` |
+| `mudur` | Müdür | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` `kalite-merkezi.kurul-kalite-yonetim` |
+| `genel_mudur` | Genel Müdür | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` `kalite-merkezi.kurul-genel-mudur` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` |
-| `uretim_muduru` | Üretim Müdürü | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` |
-| `kalite` | Kalite | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.yaz` `kalite-merkezi.onayla` `kalite-merkezi.tedarikci-gor` `kalite-merkezi.tedarikci-onayla` |
+| `uretim_muduru` | Üretim Müdürü | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.kurul-uretim` |
+| `kalite` | Kalite | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.yaz` `kalite-merkezi.onayla` `kalite-merkezi.kurul-kalite` `kalite-merkezi.tedarikci-gor` `kalite-merkezi.tedarikci-onayla` |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` |
 | `planlama_proje` | Planlama ve Proje | - | `kalite-merkezi.tedarikci-gor` |
-| `satin_alma` | Satın Alma | - | `kalite-merkezi.tedarikci-gor` `kalite-merkezi.tedarikci-degerlendir` |
+| `satin_alma` | Satın Alma | - | `kalite-merkezi.tedarikci-gor` `kalite-merkezi.tedarikci-degerlendir` `kalite-merkezi.kurul-satin-alma` |
+| `satin_alma_muduru` | Satın Alma Müdürü | - | `kalite-merkezi.kurul-satin-alma` |
+| `cam` | CAM | - | `kalite-merkezi.kurul-cam` |
 
 ### Personel (`kisiler`)
 
@@ -923,6 +925,7 @@ Hiçbir role verilmez; yalnız bayraklı yönetici yapar:
 - sağlık ayrıntısı: `saglik.ayrinti-oku`
 - Arkon yöneticisi: `arkon.yonetici`
 - değişiklik kurulunda yetkilisi olmayan birimin yerine imza: `degisiklik-yonetimi.ccb-karar` (4952)
+- hatalı parça kurulunda yetkilisi olmayan birimin yerine imza: `kalite-merkezi.kurul-yerine` (4877)
 - Logo birim seti listesini yazma: `logo.birim-seti-yaz`
 - ikinci kişi onayı eşik tutarlarını yazma: `finans.onay-ayar`
 - şoförün kimlik numarasını tam görme: `sevkiyat.sofor-kimlik-oku` (3685; sevk planlayıcı girer ve maskeli görür)

@@ -3,6 +3,7 @@ import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { sifirOlabilirMiktar } from './stok.ts';
+import { KURUL_KIPLERI } from './hatali-kurul-sabitleri.ts';
 import { HATALI_KARARLARI, KALITE_KARARLARI, hataliKaydiSemasi } from './uretim-emirleri.ts';
 
 // Kalite Merkezi değiştirilmeden çerçevede çalışır; kayıtları kendi biçimindedir ve TMI'de yorumlanmaz: olduğu gibi saklanır,
@@ -246,7 +247,10 @@ export const kmHataliKararGovdesi = z.object({
 }).strict().refine((g) => g.adet === undefined || g.beklenenAdet !== undefined, { path: ['beklenenAdet'], message: 'Kısmi kararda ekranda görülen adet de gönderilir.' });
 // kalan: kısmi karardan sonra kararını bekleyen kayıt ve adedi; bütün adede karar verildiyse null.
 export const kmHataliKararCevabi = z.object({
-  kayit: hataliKaydiSemasi, uyari: z.string().nullable(), ncrNo: z.string(),
+  kayit: hataliKaydiSemasi, uyari: z.string().nullable(),
+  // 4877: Durdur ve Uyar'da karar ve uygunsuzluk kaydı son imzayla yazılır; o zamana dek numara yoktur.
+  ncrNo: z.string().nullable(),
+  kurul: z.object({ id: z.number().int().positive(), bekleyenler: z.array(z.string()) }).nullable(),
   kalan: z.object({ kayitId: z.number().int().positive(), adet: z.number().int().positive() }).nullable().optional(),
 });
 // inceleniyor: kayda en az bir inceleme yazılmış.
@@ -267,6 +271,8 @@ export const kmHataliIncelemeCevabi = z.object({
     kisiAd: z.string().nullable(), zaman: zamanSemasi,
   })),
   ncrNo: z.string().nullable(),
+  // 4877: majör ve kritikte imzalar sürerken ne olacağı, karar başına (ayar).
+  kurulKipleri: z.record(z.enum(HATALI_KARARLARI), z.enum(KURUL_KIPLERI)),
 });
 
 // Giriş kontrolü (1246; 1251 a, 1252, 1253 a): kartı GKK isteyen satın alma kabulü karantinaya karar bekliyor girer. Emre bağlı
