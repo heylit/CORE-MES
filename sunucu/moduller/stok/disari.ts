@@ -399,6 +399,10 @@ export const sayimEmri = (db: Db, uretimEmriId: number): Promise<servis.SayimEmr
 export const emirLotAkisinda = (db: Db, uretimEmriId: number): Promise<boolean> => sorgular.emirLotAkisinda(db, uretimEmriId);
 export const hataliSaglamLotu = (db: Db, kayitId: number): ReturnType<typeof servis.hataliSaglamLotu> => servis.hataliSaglamLotu(db, kayitId);
 export const hataliKayitLotlari = (db: Db, idler: readonly number[]): ReturnType<typeof servis.hataliKayitLotlari> => servis.hataliKayitLotlari(db, idler);
+// 5349: hatalı parçanın kaliteye teslimi; uretim-emirleri kilidini, geri alma engelini ve kaydın yerini buradan alır.
+export const hataliTeslimleriniKilitle = (db: Db, kayitId: number): Promise<void> => servis.hataliTeslimleriniKilitle(db, kayitId);
+export const hataliIptalEngeli = (db: Db, kayitId: number): Promise<string | null> => servis.hataliIptalEngeli(db, kayitId);
+export const hataliYerleri = (db: Db, idler: readonly number[]): ReturnType<typeof servis.hataliYerleri> => servis.hataliYerleri(db, idler);
 export const karantinaAyir = (db: Db, g: servis.KarantinaIstegi): ReturnType<typeof servis.karantinaAyir> => akistan(db, 'terminal', () => servis.karantinaAyir(db, g));
 // 4637 D6: hatalı kaydı iptali -K lotunu iptal eder ; adıma geri dönen parça kadar fazla hurda yerine konur (5334). Çağıranın işleminde.
 export const karantinaIptal = (db: Db, g: { hataliKaydiId: number; kisiId: number; uretimEmriId: number }): ReturnType<typeof servis.karantinaIptal> => akistan(db, 'terminal', async () => {

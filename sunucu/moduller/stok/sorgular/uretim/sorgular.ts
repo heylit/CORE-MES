@@ -4,7 +4,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
 import { EKSI_KAPANDI, MALZEME_YERI_TURLERI, RAFA_HEDEF_TURLERI, type FasonKaynakYerleri, type HamOlayi, type SevkBakiyesi } from '../../kurallar.ts';
 import { FASON_GKK_ACIKLAMASI, FASON_NCR_KALIBI } from '../fason-gkk/sorgular.ts';
-import { AYRILMIS_SQL, HATALI_PAYI_DEGIL_SQL, HATALI_PAYI_SQL, KULLANILABILIR_SQL, TAKIM_YERI_SQL, devreyeFisiSql } from '../ortak/sorgular.ts';
+import { AYRILMIS_SQL, HATALI_PAYI_DEGIL_SQL, HATALI_PAYI_SQL, HATALI_TESLIMI_DEGIL_SQL, KULLANILABILIR_SQL, TAKIM_YERI_SQL, devreyeFisiSql } from '../ortak/sorgular.ts';
 
 // ---- Üretim sayımının stoğa yansıması (kart #1289) ----------------------------------------------------------------------------
 // İstasyon konumunda emrin partisindeki bakiyeler (satırı kilitlemez; değişim bakiyeyi kendisi kilitler) ve her satırdan yoldaki
@@ -302,7 +302,7 @@ export const emirlerinHamTuketimi = (db: Db, malzemeIdler: readonly number[], em
       GROUP BY 1, 2`, [malzemeIdler, emirIdler]);
 // 4866: emrin adıyla istasyona yola çıkmış hammadde ve emrin orada açık hammadde eksisi (teslim alınmadan sayılmış; sıfır ya da artı).
 export const emrinGelecekHammaddesi = async (db: Db, a: { malzemeId: number; konumId: number; uretimEmriId: number }): Promise<{ yolda: string; eksi: string }> => (await db.tek<{ yolda: string; eksi: string }>(
-  `SELECT COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.uretim_emri_id = $3 AND t.malzeme_id = ANY($1::int[]) AND t.hedef_konum_id = $2 AND t.statu_id IS NULL), 0)::text AS yolda,
+  `SELECT COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.uretim_emri_id = $3 AND t.malzeme_id = ANY($1::int[]) AND t.hedef_konum_id = $2 AND t.statu_id IS NULL AND ${HATALI_TESLIMI_DEGIL_SQL('t')}), 0)::text AS yolda,
           GREATEST(-COALESCE((SELECT sum(a.m) FROM (${EMIRLI_AKIS_SQL}) a WHERE a.konum = $2 AND a.emir = $3 AND a.parti IS NULL AND a.statu IS NULL), 0), 0)::text AS eksi`,
   [[a.malzemeId], a.konumId, a.uretimEmriId]))!;
 // Bir bakiye satırında emirlerin neti (ilk hareketi eski olan önce); kalite null ise bütün kalitelerin toplamı. Eksisi olan kol da gelir (4980).
@@ -602,7 +602,7 @@ export const konumdanTeslimEdilen = async (db: Db, konumId: number, uretimEmriId
   (await db.tek<{ m: string }>(
     `SELECT COALESCE(sum(CASE WHEN t.durum = 'teslim' THEN t.alinan ELSE t.miktar END), 0)::text AS m
        FROM stok_teslim t JOIN stok_parti p ON p.id = t.parti_id
-      WHERE t.kaynak_konum_id = $1 AND p.uretim_emri_id = $2 AND t.durum IN ('yolda', 'teslim')`, [konumId, uretimEmriId]))!.m;
+      WHERE t.kaynak_konum_id = $1 AND p.uretim_emri_id = $2 AND t.durum IN ('yolda', 'teslim') AND ${HATALI_TESLIMI_DEGIL_SQL('t')}`, [konumId, uretimEmriId]))!.m;
 // 4694 b: birleşen ya da numarası değişen lotun stoğu yeni partidedir, o ana kadarki hareketi eski partidedir. Partinin kendisi ve lotunun
 // birleşme soyundaki aynı malzemenin eski partileri; $1 parti.
 const ESKI_PARTILERIYLE = `WITH RECURSIVE soy(lot) AS (

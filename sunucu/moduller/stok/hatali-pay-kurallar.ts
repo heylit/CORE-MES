@@ -1,3 +1,4 @@
+import { HATALI_YERLERI, type HataliYeri } from '#paylasilan/sozlesme/hatali-yeri.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 
 export interface GirdiPayi { malzemeId: number; statuId: number | null; miktar: bigint }
@@ -28,8 +29,36 @@ export function payKalemleri(pay: readonly GirdiPayi[], satirlar: readonly LotSa
   return { kalemler };
 }
 
-// Bir kısmına karar: ayrılanın payı adet oranındadır, bölünmeyen artık kalanda durur; ikisinin toplamı bütündür.
+// Bir kısmına karar: ayrılanın payı adet oranındadır, bölünmeyen artık kalanda durur; ikisinin toplamı bütündür. Aynı parça iki yerdeyse
+// ayrılan, satırların verildiği sırayla dolar: yer başına bölünseydi iki yerde yarım parça kalırdı.
 export function payBolustur(kalemler: readonly PayKalemi[], ayrilan: number, kalan: number): { ayrilan: PayKalemi[]; kalan: PayKalemi[] } {
-  const pay = kalemler.map((k) => ({ ...k, miktar: (k.miktar * BigInt(ayrilan)) / BigInt(ayrilan + kalan) }));
+  const anahtar = (k: PayKalemi): string => `${String(k.malzemeId)}|${String(k.statuId)}`;
+  const aranan = new Map<string, bigint>();
+  for (const k of kalemler) aranan.set(anahtar(k), (aranan.get(anahtar(k)) ?? 0n) + k.miktar);
+  for (const [a, toplam] of aranan) aranan.set(a, (toplam * BigInt(ayrilan)) / BigInt(ayrilan + kalan));
+  const pay = kalemler.map((k) => {
+    const eksik = aranan.get(anahtar(k))!;
+    const miktar = eksik < k.miktar ? eksik : k.miktar;
+    aranan.set(anahtar(k), eksik - miktar);
+    return { ...k, miktar };
+  });
   return { ayrilan: pay.filter((k) => k.miktar > 0n), kalan: kalemler.map((k, i) => ({ ...k, miktar: k.miktar - pay[i]!.miktar })).filter((k) => k.miktar > 0n) };
+}
+
+// Kaliteye giden teslimin kaynak kimliği: kayıt, kaçıncı gönderiş, parçanın kaçıncı girdisi. Kişinin gönderdiği teslim "kisi:" ile başlar, karışmaz.
+export const hataliTeslimKimligi = (kayitId: number, sira: number, kalem: number): string => `hatali:${String(kayitId)}:${String(sira)}:${String(kalem)}`;
+export function hataliTeslimininKaydi(kaynakKimligi: string): number | null {
+  const b = /^hatali:(\d+):\d+:\d+$/.exec(kaynakKimligi);
+  return b === null ? null : Number(b[1]);
+}
+// konum null: pay henüz hatalı lotuna geçmedi. yolda: parça bu yerden gönderildi, alınmadı.
+export interface HataliPaySatiri { konum: { karantina: boolean; kalite: boolean; ad: string | null } | null; yolda: { no: string; hedef: string | null } | null }
+export function hataliYeriSec(satirlar: readonly HataliPaySatiri[]): HataliYeri {
+  const yerler = satirlar.map(({ konum, yolda }): HataliYeri => {
+    if (konum === null) return { durum: 'ayrilmadi', ad: null, hedef: null, teslimNo: null };
+    if (yolda !== null) return { durum: 'yolda', ad: konum.ad, hedef: yolda.hedef, teslimNo: yolda.no };
+    return { durum: konum.karantina ? 'karantinada' : konum.kalite ? 'kalitede' : 'istasyonda', ad: konum.ad, hedef: null, teslimNo: null };
+  });
+  const sira = (y: HataliYeri): number => HATALI_YERLERI.indexOf(y.durum);
+  return yerler.reduce((uzak, y) => (sira(y) < sira(uzak) ? y : uzak));
 }

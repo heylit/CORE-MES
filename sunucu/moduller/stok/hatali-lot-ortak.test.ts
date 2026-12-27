@@ -183,7 +183,7 @@ export function hataliLotOrtami(onek: string) {
     // Parti tablosu yalnız eklemelidir; eski kaydı kurmak için tetik bu tek satırda kapatılır.
     await o().sahip.sorgu('ALTER TABLE stok_parti DISABLE TRIGGER USER');
     try {
-      await o().sahip.sorgu('UPDATE stok_parti SET refakat_partisi_id = NULL WHERE refakat_partisi_id = $1', [h.hLot!.id]);
+      await o().sahip.sorgu(`UPDATE stok_parti SET refakat_partisi_id = NULL, lot_no = lot_no || '-ESKI' WHERE refakat_partisi_id = $1`, [h.hLot!.id]);
     } finally { await o().sahip.sorgu('ALTER TABLE stok_parti ENABLE TRIGGER USER'); }
     assert.equal(await lotStogu(x, h.hLot!), '', 'eski kayıtta -H stoksuz');
   }

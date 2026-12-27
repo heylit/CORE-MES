@@ -84,7 +84,7 @@ export async function payAyir(
 }
 
 // -H'de duran pay (karar bekleyen satırlar).
-async function duranPay(db: Db, hataliId: number): Promise<PayKalemi[]> {
+export async function duranPay(db: Db, hataliId: number): Promise<PayKalemi[]> {
   const kalemler: PayKalemi[] = [];
   for (const p of await sorgular.lotPartileri(db, hataliId)) {
     for (const b of await sorgular.lotBakiyeleri(db, p.partiId)) {
@@ -94,23 +94,28 @@ async function duranPay(db: Db, hataliId: number): Promise<PayKalemi[]> {
   return kalemler;
 }
 
-// Pay kaynak lotun bugünkü numarasına, ayrıldığı yere ve kaliteye döner. Dönen satırlar kaynaktaki yerleridir (rework payı onlardan alınır);
-// payı ayrılmamış lotta boş.
-export async function payGeriKoy(db: Db, kisiId: number, hataliId: number, kaynak: LotUcu & { malzemeId: number }): Promise<DonenPay[]> {
+// Pay kaynak lotun bugünkü numarasına ve ayrıldığı kaliteye döner. konumId kararın düşümünü yazacağı yerdir (parçanın istasyonu); verilmezse pay
+// ayrıldığı yere döner. Parça kaliteye alınmışsa defterde önce oraya geri gelir, artı ile eksi ayrı yerde kalmaz. Dönen satırlar kaynaktaki
+// yerleridir (rework payı onlardan alınır); payı ayrılmamış lotta boş.
+export async function payGeriKoy(db: Db, kisiId: number, hataliId: number, kaynak: LotUcu & { malzemeId: number }, konumId: number | null = null): Promise<DonenPay[]> {
   const duran = await duranPay(db, hataliId);
   if (duran.length === 0) return [];
   const kokenler = await sorgular.hataliPayiKokeni(db, hataliId);
+  const donusler = duran.map((t) => {
+    const koken = kokenler.find((k) => k.malzemeId === t.malzemeId && k.statuId === t.statuId);
+    return { ...t, hedefKonumId: konumId ?? koken?.konumId ?? t.konumId, hedefKalite: koken?.kalite ?? 'serbest' as const };
+  });
   await siraliKilitle(db, ...duran.map((t) => ({ malzemeId: t.malzemeId, konumId: t.konumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kalite })));
   const donen: PayKalemi[] = [];
-  for (const t of duran) {
-    const koken = kokenler.find((k) => k.malzemeId === t.malzemeId && k.statuId === t.statuId);
-    const kalite = koken?.kalite ?? 'serbest';
+  for (const t of donusler) {
     const partiId = await lotPartisiSagla(db, kisiId, kaynak, t.malzemeId);
     await lotaDevret(db, kisiId, {
-      malzemeId: t.malzemeId, konumId: t.konumId, kaynakParti: t.partiId, hedefParti: partiId, miktar: bindenMetin(t.miktar), uretimEmriId: kaynak.uretimEmriId, aciklama: `Kalite kararı · ${kaynak.lotNo}`,
-      statuId: t.statuId, kalite: t.kalite, hedefKalite: kalite,
+      malzemeId: t.malzemeId, konumId: t.konumId, hedefKonumId: t.hedefKonumId, kaynakParti: t.partiId, hedefParti: partiId, miktar: bindenMetin(t.miktar), uretimEmriId: kaynak.uretimEmriId,
+      aciklama: `Kalite kararı · ${kaynak.lotNo}`, statuId: t.statuId, kalite: t.kalite, hedefKalite: t.hedefKalite,
     });
-    donen.push({ ...t, partiId, kalite });
+    const onceki = donen.find((d) => d.partiId === partiId && d.statuId === t.statuId && d.konumId === t.hedefKonumId);
+    if (onceki !== undefined) onceki.miktar += t.miktar;
+    else donen.push({ malzemeId: t.malzemeId, statuId: t.statuId, miktar: t.miktar, partiId, konumId: t.hedefKonumId, kalite: t.hedefKalite });
   }
   return donen;
 }
@@ -125,8 +130,12 @@ export async function payReddet(db: Db, kisiId: number, hatali: LotUcu): Promise
   }
 }
 
+// Bir kısmına karar: kalitenin elindeki parça kararı alandır, ayrılanın payı önce oradan dolar.
 export async function payBol(db: Db, kisiId: number, eskiId: number, ayrilan: LotUcu & { adet: number }, kalan: LotUcu & { adet: number }): Promise<void> {
-  const pay = payBolustur(await duranPay(db, eskiId), ayrilan.adet, kalan.adet);
+  const kokenler = await sorgular.hataliPayiKokeni(db, eskiId);
+  const yerinde = (t: PayKalemi): boolean => kokenler.some((k) => k.malzemeId === t.malzemeId && k.statuId === t.statuId && k.konumId === t.konumId);
+  const duran = [...await duranPay(db, eskiId)].sort((a, b) => Number(yerinde(a)) - Number(yerinde(b)));
+  const pay = payBolustur(duran, ayrilan.adet, kalan.adet);
   await payiLotaTasi(db, kisiId, ayrilan, pay.ayrilan);
   await payiLotaTasi(db, kisiId, kalan, pay.kalan);
 }

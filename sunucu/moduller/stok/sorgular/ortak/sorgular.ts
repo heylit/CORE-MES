@@ -15,6 +15,8 @@ export const SERBEST_YER_SQL = Object.entries(SERBEST_YERLER).flatMap(([tur, say
 export const HATALI_PAYI_SQL = (parti: string): string =>
   `EXISTS (SELECT 1 FROM stok_parti hp JOIN stok_refakat_partisi hr ON hr.id = hp.refakat_partisi_id WHERE hp.id = ${parti} AND hr.hatali_kaydi_id IS NOT NULL)`;
 export const HATALI_PAYI_DEGIL_SQL = (b: string): string => `NOT (${b}.kalite_durumu IN ('red', 'karar_bekliyor') AND ${HATALI_PAYI_SQL(`${b}.parti_id`)})`;
+// Hatalı parçanın kaliteye giden teslimi: emrin gelen, giden ya da beklenen malzemesi değildir (hataliTeslimKimligi).
+export const HATALI_TESLIMI_DEGIL_SQL = (t: string): string => `${t}.kaynak_kimligi NOT LIKE 'hatali:%'`;
 // Serbest stok (4889): statüsüz, kullanılabilir kalitede ve yeri sayılan (SERBEST_YERLER: depo ve istasyon) bakiye. Stok ekranı, kritik sayıları,
 // MRP, reçete seçicisi ve 360 bu tek tanımı okur. Emre ayırmanın sınırı ayrıdır (statuToplami): fasondaki malzeme orada sayılır.
 export const SERBEST_BAKIYE_SQL = (b: string, k: string): string => `(${b}.statu_id IS NULL AND ${b}.${KULLANILABILIR_SQL} AND ${k}.tur IN (${SERBEST_YER_SQL}))`;
