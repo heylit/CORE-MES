@@ -26,9 +26,14 @@ export async function smartesBagliAdimIdleri(db: Db, emirIdleri: readonly number
       WHERE i.uretim_emri_id = ANY($1::int[]) AND i.smartes_id IS NOT NULL AND e.smartes_sayimi IS DISTINCT FROM 'durdur'`, [[...emirIdleri]])).map((x) => x.id));
 }
 
-// 4770 D2: verilen adımların emirleri.
-export function adimlarinEmirleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; emirId: number }[]> {
-  return db.sorgu('SELECT id AS "isEmriId", uretim_emri_id AS "emirId" FROM uretim_emirleri_is_emri WHERE id = ANY($1::int[]) ORDER BY id', [[...isEmriIdleri]]);
+// 4770 D2: verilen adımların emirleri ve emirlerin üstleri; kilit sırası kimlik sırasıdır.
+export function adimlarinEmirleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; emirId: number; ustEmirId: number | null }[]> {
+  return db.sorgu(
+    `SELECT i.id AS "isEmriId", i.uretim_emri_id AS "emirId", e.ust_emir_id AS "ustEmirId"
+       FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE i.id = ANY($1::int[]) ORDER BY i.id`, [[...isEmriIdleri]]);
+}
+export async function emirleriSiraylaKilitle(db: Db, emirIdleri: readonly number[]): Promise<void> {
+  if (emirIdleri.length > 0) await db.sorgu('SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE', [[...emirIdleri]]);
 }
 
 // Adımın azaltılabilecek asıl sayım satırları, en yeni önce; etkin adet son düzeltmeninkidir.

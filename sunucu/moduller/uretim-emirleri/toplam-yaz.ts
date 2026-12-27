@@ -14,7 +14,7 @@ import * as servis from './servis.ts';
 import { smartesYazariyla } from './smartes-kaynagi.ts';
 import * as s from './sorgular.ts';
 import { hareketEkle } from './sorgular/elle-hareket/sorgular.ts';
-import { adiminAsilSayimlari, adimlarinEmirleri, smartesBagliAdimIdleri } from './sorgular/uretim-girisi/sorgular.ts';
+import { adiminAsilSayimlari, adimlarinEmirleri, emirleriSiraylaKilitle, smartesBagliAdimIdleri } from './sorgular/uretim-girisi/sorgular.ts';
 import { fasonArtir, gideniAzalt, type FasonBaglari, type FasonDegisimi } from './toplam-fason.ts';
 import {
   acikKalacak, adimYolu, azalisiDagit, donusKilitleri, enAzToplam, fasonArdiKapali, ilkParcaBekleyecek, oncekiArtmali, tasinanPaylar, TOPLAM_DEGISIKLIK_YOK, TOPLAM_DEGISTI, TOPLAM_DONEN_AZALMAZ, TOPLAM_GIDEN_FASONSUZ, TOPLAM_ILK_PARCA, TOPLAM_KAPANIS_FARKLI, TOPLAM_NEDEN, TOPLAM_TELAFI_ILK_PARCA, TOPLAM_TELAFI_NEDEN, TOPLAM_URETEN, toplamKilidi, type AdimYolu, type ToplamEngeli,
@@ -40,12 +40,13 @@ export type KayitAdi = (k: DusulenKayit) => Promise<string>;
 export interface TelafiIstegi { isEmriId: number; fark: Record<ToplamTuru, number>; kip: TelafiKipi | null; neden: string; kisiId: number; emirBitti: boolean }
 export interface ToplamBaglari extends FasonBaglari { kayitAdi: KayitAdi; telafiYaz: (g: TelafiIstegi) => Promise<void> }
 
-// Emirler üstleriyle, kimlik sırasıyla: adımı bitiren ve açan komutlar da üstü önce kilitler.
+// Önce bütün üst emirler (üstlerinin üstü dahil), sonra emirler, kimlik sırasıyla: adımı bitiren ve açan komutlar da üstü önce kilitler.
 export async function toplamEmirleriniKilitle(db: Db, isEmriIdleri: readonly number[]): Promise<{ yerler: Awaited<ReturnType<typeof adimlarinEmirleri>>; emirIdleri: number[] }> {
   const yerler = await adimlarinEmirleri(db, isEmriIdleri);
   if (yerler.length !== isEmriIdleri.length) throw bulunamadi(IS_EMRI_YOK);
   const emirIdleri = [...new Set(yerler.map((y) => y.emirId))].sort((a, b) => a - b);
-  await s.emirleriUstleriyleKilitle(db, emirIdleri);
+  await s.emirleriUstleriyleKilitle(db, yerler.flatMap((y) => (y.ustEmirId === null ? [] : [y.ustEmirId])));
+  await emirleriSiraylaKilitle(db, emirIdleri);
   return { yerler, emirIdleri };
 }
 
