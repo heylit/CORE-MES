@@ -80,7 +80,7 @@ export function CncYeni() {
     };
     const kayitYazar = yetki.yazabilir || yetki.hazirlikOnaylayabilir, yalnizTakim = !kayitYazar && yetki.takimDegistirebilir;
     const isle = kopruKur(yetki.saltOnay, degerler[DURUM_ANAHTARI]?.deger, (g) => { yenidenKur(g === 'lib' ? 'lib' : 'setup'); },
-      yetki.takimDegistirebilir, yetki.stokDusebilir, (ileti) => { bildir('hata', ileti); }, yalnizTakim);
+      yetki.takimDegistirebilir, yetki.stokDusebilir, (ileti, ton) => { bildir(ton ?? 'hata', ileti); }, yalnizTakim);
     const y = new KayitYazici({
       isle, yazabilir: kayitYazar || yalnizTakim, yalnizDurum: yalnizTakim, maliyetGorur: yetki.maliyetGorur, onek: ONEK, emirAnahtari: EMIR, durumAnahtari: DURUM_ANAHTARI,
       uyar: (ileti) => { bildir('hata', ileti); }, yazildi: kayitYazildi, baskasi: baskasindanAl, kayitDurumu: kayitDurumuYaz,
