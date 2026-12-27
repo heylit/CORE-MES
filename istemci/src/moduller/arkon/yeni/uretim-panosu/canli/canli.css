@@ -223,6 +223,8 @@ html.tc-ay-tv .tc-cn .tc-ay-baglanti { display: inline-flex; }
   .tc-cn-ay-bas > .tc-cn-bant { flex-wrap: wrap; row-gap: 0; padding-block: var(--b-1); }
   .tc-cn-ay-bas .tc-cn-bant-not { white-space: normal; }
   .tc-cn-izgara { grid-template-columns: minmax(0, 1fr); }
+  .tc-cn-ust { flex-wrap: wrap; row-gap: 0; }
+  .tc-cn-ust > small { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
   .tc-cn-isbasi { align-items: start; gap: var(--b-3); }
   .tc-cn-halka[data-buyuk] { inline-size: var(--orb-1); block-size: var(--orb-1); }
   .tc-cn-halka[data-buyuk] b { font-size: var(--yazi-m); }
