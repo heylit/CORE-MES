@@ -74,11 +74,12 @@ export function iptalUyarisi(b: Belge): string | null {
   const tutar = b.paraBirimi === 'TRY' ? fmt(Number(b.kapanan)) : `${nf(Number(b.kapanan))} ${b.paraBirimi}`;
   return `Bu belgenin ${tutar} tutarındaki ödemesi iptal edilmez; firmanın avansı olarak kalır. Parayı da geri almak için Kayıtlar'da ödeme satırını ayrıca iptal edin.`;
 }
-export const belgeIptalKomutu = (b: Belge): Komut =>
-  ({ uc: 'POST /finans/belgeler/:id/iptal', parametre: { id: b.id }, govde: { surum: b.surum }, tekrar: false,
+export const NEDEN_EN_AZ = 3, NEDEN_EN_COK = 300;
+export const belgeIptalKomutu = (b: Belge, neden: string): Komut =>
+  ({ uc: 'POST /finans/belgeler/:id/iptal', parametre: { id: b.id }, govde: { surum: b.surum, neden }, tekrar: false,
     basari: iptalUyarisi(b) ? 'Belge iptal edildi; ödemesi firmanın avansı olarak kaldı.' : 'Belge iptal edildi.' });
-export const odemeIptalKomutu = (o: Odeme): Komut =>
-  ({ uc: 'POST /finans/odemeler/:id/iptal', parametre: { id: o.id }, govde: { surum: o.surum }, tekrar: false, basari: 'Ödeme iptal edildi.' });
+export const odemeIptalKomutu = (o: Odeme, neden: string): Komut =>
+  ({ uc: 'POST /finans/odemeler/:id/iptal', parametre: { id: o.id }, govde: { surum: o.surum, neden }, tekrar: false, basari: 'Ödeme iptal edildi.' });
 
 // Firma alanının altındaki ipucu (prototipte partyHint): müşteride risk notu, tedarikçide son 12 ay.
 export function cariIpucu(motor: FinansMotoru, yon: 'gelir' | 'gider', party: string): { metin: string; ton: 'iyi' | 'uyari' | 'risk' | null } | null {

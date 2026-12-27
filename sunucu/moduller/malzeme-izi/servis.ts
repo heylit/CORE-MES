@@ -1,11 +1,12 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
-import type { FiyatBilgisi, Malzeme360Cevabi, MalzemeAramaCevabi } from '#paylasilan/sozlesme/malzeme-izi.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { FiyatBilgisi, GidecekCevabi, Malzeme360Cevabi, MalzemeAramaCevabi } from '#paylasilan/sozlesme/malzeme-izi.ts';
 import { acikNcrPartileri } from '../kalite-merkezi/disari.ts';
 import { malzemeAra, malzemeOzeti } from '../malzemeler/disari.ts';
 import { malzemeGelisTarihleri, malzemeKgFiyatlari, ortalamaAlisFiyatlari, sonAlisFiyatlari } from '../satin-alma/disari.ts';
-import { degerGrubuToplamlari, malzemeStokDurumlari, sonPartiler, stoguOlanMalzemeler, stokMiktarlari } from '../stok/disari.ts';
-import { grupDagilimi } from './kurallar.ts';
+import { degerGrubuToplamlari, malzemeninAyrilanlari, malzemeStokDurumlari, sonPartiler, stoguOlanMalzemeler, stokMiktarlari } from '../stok/disari.ts';
+import { gidecekSatirlari, grupDagilimi, ihtiyacOzeti, type IhtiyacSatiri } from './kurallar.ts';
 
 // Hizmet kartının stoğu ve partisi yoktur; 360 stoklanan kartlar içindir.
 const STOKLANAN = ['hammadde', 'yarimamul', 'mamul', 'sarf', 'demirbas', 'ticari_mal'] as const;
@@ -33,6 +34,8 @@ export async function malzeme360(db: Db, id: number, islemler: readonly string[]
   const kart = await malzemeOzeti(db, id);
   if (kart === null || kart.tur === 'hizmet') throw bulunamadi('Malzeme kartı bulunamadı.');
   const paraGorunur = islemler.includes('finans.oku');
+  // Mal kabul satırlarındaki tedarikçi kuralıyla aynı (2890): sayfa, stoğu yalnız okuyanın yetkisini genişletmez.
+  const tedarikciGorunur = islemler.includes('stok.giris') || islemler.includes('satin-alma.oku');
   const durumlar = await malzemeStokDurumlari(db, [id]);
   const gruplar = await degerGrubuToplamlari(db, [id]);
   const gelisler = await malzemeGelisTarihleri(db, [id]);
@@ -43,9 +46,28 @@ export async function malzeme360(db: Db, id: number, islemler: readonly string[]
   return {
     kart: { id: kart.id, kimlik: kart.kimlik, kod: kart.kod, ad: kart.ad, tur: kart.tur, birim: kart.birim, onayDurumu: kart.onayDurumu },
     stok: m === undefined || gruplar.length === 0 ? null : { toplam: m.toplam, serbest: m.serbest, gruplar: grupDagilimi(gruplar) },
-    gelecek: (gelisler.get(id) ?? []).map((x) => ({ siparisNo: x.siparisNo, tarih: x.tarih, miktar: x.miktar, birim: x.birim })),
+    gelecek: (gelisler.get(id) ?? []).map((x) => ({ siparisNo: x.siparisNo, tarih: x.tarih, miktar: x.miktar, birim: x.birim, ...(tedarikciGorunur ? { tedarikciAdi: x.tedarikciAdi } : {}) })),
+    tedarikciGorunur,
     partiler: partiler.map((p) => ({ partiId: p.partiId, lotNo: p.lotNo, tedarikciPartiNo: p.tedarikciPartiNo, kayitZamani: p.kayitZamani, acikNcr: ncr.has(p.partiId) })),
     paraGorunur,
     para,
   };
+}
+
+// Planlama'nın MRP hesabı (kart, kişi) -> malzemenin satırları. plan aynı kattadır, ithal edilemez; bağı kablolama.ts kurar.
+export type MalzemeIhtiyaciCozucusu = (db: Db, kullanici: Kullanici, malzemeNo: number) => Promise<{ urunsuzEmir: number; satirlar: readonly IhtiyacSatiri[] }>;
+let ihtiyacCozucusu: MalzemeIhtiyaciCozucusu | null = null;
+export const malzemeIhtiyaciCozucusuKaydet = (cozucu: MalzemeIhtiyaciCozucusu | null): void => { ihtiyacCozucusu = cozucu; };
+
+// İhtiyaç yalnız plan.planlama-oku taşıyana okunur (/plan/mrp-ihtiyaci ucunun işlemi); ötekinde hesap hiç koşmaz.
+export async function malzemeninGidecekleri(db: Db, id: number, kullanici: Kullanici): Promise<GidecekCevabi> {
+  const kart = await malzemeOzeti(db, id);
+  if (kart === null || kart.tur === 'hizmet') throw bulunamadi('Malzeme kartı bulunamadı.');
+  const ayrilanlar = await malzemeninAyrilanlari(db, id);
+  const gorur = kullanici.islemler.includes('plan.planlama-oku');
+  if (!gorur || ihtiyacCozucusu === null) {
+    return { ihtiyacDurumu: gorur ? 'okunamadi' : 'yetki-yok', ihtiyac: null, hesapsizIs: null, satirlar: gidecekSatirlari([], ayrilanlar) };
+  }
+  const h = await ihtiyacCozucusu(db, kullanici, id);
+  return { ihtiyacDurumu: 'okundu', ihtiyac: ihtiyacOzeti(h.satirlar), hesapsizIs: h.urunsuzEmir, satirlar: gidecekSatirlari(h.satirlar, ayrilanlar) };
 }

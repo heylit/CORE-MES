@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirSayim, isEmriKaynagiYaz, operatorTerminaliyle, sayimKanaliyla } from '../uretim-emirleri/disari.ts';
+import { bolumunTesti } from './bolum-ortak.test.ts';
 import { lotReddiOrtami } from './lot-reddi-ortak.test.ts';
 
 // 5109, 5116: bölünmüş işte reddedilen parça ailenindir. Reddin adına yazıldığı kol payını sağlamdan aldıysa red kalan üyenindir; payından fazla
@@ -100,8 +101,9 @@ describe('stok: parçası taşınmış kolun reddi (gerçek PostgreSQL)', { time
 });
 
 // 5137, 5144: ana emrin adıyla kolların parçası da durur; yine de başka istasyona kendi adıyla getirdiği sağlam onundur ve lotuyla sayılır.
-describe('stok: parçası taşınmış ana emir (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { alinan, hm, isiKur, istasyon, kisi, lotsuzSatir, o, ret, say, statu, tasi } = ortam('stok_bolunmus_red_ana_tasima');
+for (const bolum of [0, 1]) describe(`stok: parçası taşınmış ana emir, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+  const test = bolumunTesti(bolum, 2);
+  const { alinan, hm, isiKur, istasyon, kisi, lotsuzSatir, o, ret, say, statu, tasi } = ortam(`stok_bolunmus_red_ana_tasima_${bolum}`);
   for (const d of [
     { tasima: 2, red: 4, sira: ['ust', 'kol', 'kardes', 'b'] }, { tasima: 4, red: 1, sira: ['ust', 'kol', 'kardes', 'b'] }, { tasima: 4, red: 4, sira: ['ust', 'b', 'kardes', 'kol'] },
     { tasima: 4, red: 2, sira: ['b', 'ust', 'kol', 'kardes'], fazla: true }, { tasima: 4, red: 0, sira: ['ust', 'kol', 'b', 'kardes'] }, { tasima: 2, red: 0, sira: ['kardes', 'ust', 'b', 'kol'] },

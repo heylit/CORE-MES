@@ -335,9 +335,10 @@ export async function cevir(istemci: Istemci, g: IstekGirdisi, cikis?: () => voi
     }
     return tamam({ hazir: false, metin });
   }
-  // 393 d: makine seçicisinin ayrımları; yalnız emir kimliği geçer, doğrulamayı TMI ucu yapar.
+  // 393 d: makine seçicisinin ayrımları; yalnız emir ve paket kimliği geçer, doğrulamayı TMI ucu yapar.
   if (ilk === 'makine-ayrimlari' && g.yontem === 'GET') {
-    const q = new URLSearchParams({ emirId: g.sorgu.get('emirId') ?? '' });
+    const paket = g.sorgu.get('paket');
+    const q = new URLSearchParams({ emirId: g.sorgu.get('emirId') ?? '', ...(paket === null ? {} : { paket }) });
     return tamam(await istemci.get<MakineAyrimlariCevabi>(`/arkon/makine-ayrimlari?${q.toString()}`));
   }
   // 2125-1 b: çarkın İşlerim şeridi; kişi yalnız kendi çalışan işlerini okur.

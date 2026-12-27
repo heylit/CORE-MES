@@ -34,7 +34,7 @@ async function emirKararlari(db: Db, emirIdleri: readonly number[]): Promise<{ z
   const zincir = await s.kararZincirleri(db, emirIdleri);
   return { zincir, kararlar: zincir.length === 0 ? [] : await kararCozucusu(db, [...new Set(zincir.map((z) => z.kaynakId))]) };
 }
-async function durduranKararlar(db: Db, emirIdleri: readonly number[]): Promise<Map<number, DurduranKarar>> {
+export async function durduranKararlar(db: Db, emirIdleri: readonly number[]): Promise<Map<number, DurduranKarar>> {
   const { zincir, kararlar } = await emirKararlari(db, emirIdleri);
   if (kararlar.length === 0) return new Map();
   return new Map([...grupla(zincir, (z) => z.emirId)].flatMap(([id, z]) => {
@@ -49,7 +49,7 @@ export async function emreKatilanHurdaKararlari(db: Db, emirId: number): Promise
   return katilanHurdaKararlari(zincir, kararlar);
 }
 
-export interface EmirBeklemesi { uretimEmriId: number; neden: BeklemeNedeni; ad: string; not: string | null; kisiId: number; zaman: string }
+export interface EmirBeklemesi { uretimEmriId: number; neden: BeklemeNedeni; ad: string; not: string | null; kisiId: number; zaman: string; karar: DurduranKarar | null }
 // Emrin beklemesi, gösterim için: değişiklik emri kararı elle bekletmeden önce gelir. Elle bekletme ve kaldırma yalnız kendi defterini
 // okur (aktifBekletmeler): karar beklemesi elle kaldırılamaz.
 export async function emirBeklemeleri(db: Db, emirIdleri: readonly number[]): Promise<EmirBeklemesi[]> {
@@ -57,9 +57,9 @@ export async function emirBeklemeleri(db: Db, emirIdleri: readonly number[]): Pr
   const elle = (await s.aktifBekletmeler(db, emirIdleri)).filter((b) => !kararlar.has(b.uretimEmriId));
   return [
     ...[...kararlar].map(([uretimEmriId, d]) => ({
-      uretimEmriId, neden: 'degisiklik' as const, ad: durduranKararAdi(d), not: durduranKararCikisi(d), kisiId: d.kisiId, zaman: d.zaman,
+      uretimEmriId, neden: 'degisiklik' as const, ad: durduranKararAdi(d), not: durduranKararCikisi(d), kisiId: d.kisiId, zaman: d.zaman, karar: d,
     })),
-    ...elle.map((b) => ({ ...b, ad: BEKLEME_NEDENI_ADLARI[b.neden] })),
+    ...elle.map((b) => ({ ...b, ad: BEKLEME_NEDENI_ADLARI[b.neden], karar: null })),
   ];
 }
 

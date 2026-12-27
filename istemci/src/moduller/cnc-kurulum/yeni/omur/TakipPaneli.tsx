@@ -8,6 +8,7 @@ import { lifeChain } from './analiz.ts';
 import { HesapZinciri } from './HesapZinciri.tsx';
 import { Baslik, Bolum, degisince, depoOzeti, durumOzeti, Not, Ozet, Uyari } from './parcalar.tsx';
 import { clearDemo } from './ornek.ts';
+import { hemenYaz } from '../veri.ts';
 import {
   depoAdedi, kullanimDuzelt, parcaSuresi, satirKotu, takimDegisti, toplamlar, type CarkSatiri,
 } from './takip.ts';
@@ -95,7 +96,7 @@ export function TakipPaneli({ defs, active, secili, yetki, satiraGit, tezgahaGit
       )}
       <OnayPenceresi
         acik={onay === 'chg' && kart !== null} baslik="Takım değiştirildi"
-        onayla={() => { if (kart) takimDegisti(kart, depodanDus); onayYaz(null); degisti(); }} vazgec={() => onayYaz(null)}
+        onayla={() => { if (kart) takimDegisti(kart, depodanDus); onayYaz(null); degisti(); hemenYaz(); }} vazgec={() => onayYaz(null)}
       >
         {kart && <p>T{pad2(kart.p + 1)} · {kart.t.name} yenisiyle değiştirildi mi?</p>}
       </OnayPenceresi>

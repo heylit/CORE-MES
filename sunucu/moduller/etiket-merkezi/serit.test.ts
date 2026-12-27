@@ -224,3 +224,34 @@ describe('refakat kartı: tek basım tarihi', () => {
     assert.equal(yazilar.length, 1);
   });
 });
+
+describe('5313: sevk kolisinde müşteri sipariş no, revizyon ve lot', () => {
+  const kolilar = HAZIR_SABLONLAR.filter((s) => s.tur === 'sevk-koli');
+  const yazilar = (s: Sablon, ek: Record<string, string | null>) => yerlesim(s, { ...ORNEK_DEGERLER['sevk-koli'], ...ek }, false).flatMap((o) => (o.tur === 'metin' ? [o] : []));
+  // Alanların kayıttaki üst sınırları: müşteri sipariş no 40, revizyon 20 karakter; üretim lotu ve emir numarası sistemden gelir.
+  const EN_UZUN = {
+    musteriSiparisNo: 'ORN-SATINALMA-2026-000000118/KALEM-00012', revizyon: 'R12-2026/10-EK-00012', lot: 'UL-2600001-A-12', emirNo: 'MM-ORN-00001-26-12-001-02', sevk: '30.10.2026 · Belge ORN-IRS-2026-000118',
+  };
+
+  const bitisik = (x: string): string => x.replaceAll(' ', '');
+
+  test('en uzun değerler kesilmeden basılır; yalnız "büyük" ve "başlık" yerleşimleri yazmaz, "büyük" düşen satırı söyler', () => {
+    assert.deepEqual([EN_UZUN.musteriSiparisNo.length, EN_UZUN.revizyon.length], [40, 20]);
+    assert.deepEqual(kolilar.map((s) => [s.anahtar, [EN_UZUN.musteriSiparisNo, EN_UZUN.revizyon, EN_UZUN.lot].filter((v) => yazilar(s, EN_UZUN).some((o) => bitisik(o.satirlar.join('')).includes(bitisik(v)))).length]), [
+      ['sevk-koli-100x100', 3], ['sevk-koli-100x75', 3], ['sevk-koli-100x75-tam', 3], ['sevk-koli-100x75-buyuk', 0], ['sevk-koli-100x75-baslik', 0],
+    ]);
+    for (const s of kolilar) assert.deepEqual(yazilar(s, EN_UZUN).flatMap((o) => o.satirlar.filter((x) => x.endsWith('...'))), [], s.anahtar);
+    // Emir ve lot depoda elden okunur; öteki alanlara yer açmak için okunmaz boya inmez.
+    for (const s of kolilar.slice(0, 2)) for (const v of [EN_UZUN.emirNo, EN_UZUN.lot]) assert.ok(yazilar(s, EN_UZUN).find((o) => o.satirlar.join(' ') === v)!.yaziMm >= 2 - 1e-9, `${s.anahtar} ${v}`);
+    assert.match(kolilar.find((s) => s.anahtar === 'sevk-koli-100x75-buyuk')?.uyari ?? '', /MÜŞTERİ SİPARİŞ NO, REV, LOT/);
+  });
+
+  test('değeri olmayan alanın başlığı da basılmaz; öteki alanlar yerinde kalır', () => {
+    for (const s of kolilar.slice(0, 2)) {
+      const dolu = yazilar(s, {}).map((o) => o.satirlar.join(' '));
+      const bos = yazilar(s, { musteriSiparisNo: null, revizyon: null, lot: null }).map((o) => o.satirlar.join(' '));
+      assert.deepEqual(dolu.filter((x) => !bos.includes(x)), ['MÜŞTERİ SİPARİŞ NO', 'ORN-PO-2026-118', 'REV', 'B', 'LOT', 'UL-2600001'], s.anahtar);
+      assert.deepEqual(bos.filter((x) => !dolu.includes(x)), [], s.anahtar);
+    }
+  });
+});

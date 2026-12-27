@@ -52,3 +52,6 @@ export function alanYaz(d: Nesne, [ust, alt]: Alan, deger: unknown): Nesne {
 // Ham Malzeme ve Takım Ömrü hesaplarının son girdisi: kişinin ekranındaki hesaptır, sonraki yazan kalır ve başkasının ekranına
 // taşınmaz. Kalibrasyon (life.cal) ölçülmüş bilgidir, bunun dışındadır.
 export const hesapGirdisiMi = ([ust, alt]: Alan): boolean => ust === 'stock' || (ust === 'life' && alt !== 'cal');
+
+// Takılı takımın kütüphane kalemi: canlı takımın öneki atılır (stok kartı bağı kalemin kimliğiyledir).
+export const kalemKimligi = (takimKimligi: string): string => takimKimligi.replace(/^lv_/, '');

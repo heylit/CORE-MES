@@ -805,8 +805,11 @@ export function acilisSatiriDegerleri(e: Omit<MalzemeEtiketiGirdisi, 'kaliteDuru
 
 // EM-23 (1287 a): sevk koli etiketi Sevkiyat'ın giden kalemini basar; her koli ayrı etikettir (n/N). Koli içi adet elle girilir;
 // girilmezse kalemin adedi basılır. QR kalemin emridir (`UE:`; 1287 a: QR yeter, yeni önek yok); emirsiz kalemde QR basılmaz.
-// İrsaliye no uydurulmaz: belge no işin belge numarasıdır, yoksa boş kalır.
+// İrsaliye no uydurulmaz: belge no işin belge numarasıdır, yoksa boş kalır. Müşteri sipariş no, revizyon ve lot da yalnız kayıttan gelir;
+// QR'a girmez (okutma değişmez). Kolide hangi lotun olduğu bilinmediğinden birden çok lotta lot yazılmaz.
+export const BIRDEN_COK_LOT = 'Birden çok lot';
 export function sevkKoliDegerleri(k: {
+  musteriSiparisNo: string | null; revizyon: string | null; lotlar: readonly string[];
   firmaAdi: string | null; tarih: string | null; belgeNo: string | null; adet: string | null; aciklama: string | null; uretimEmriId: number | null;
 }, emirNo: string | null, malzeme: { ad: string | null; kod: string | null } | null, sira: number, toplam: number, ici: number | null, basim: Date): AlanDegerleri {
   const adet = ici !== null ? miktarYazisi(String(ici)) : k.adet === null ? null : miktarYazisi(k.adet);
@@ -824,6 +827,9 @@ export function sevkKoliDegerleri(k: {
     // Koli içi girilmediyse ve birden çok koli varsa sayı kalemin toplamıdır; koli içi diye basılmaz.
     adetBaslik: ici !== null || toplam === 1 ? 'KOLİ İÇİ' : 'KALEM TOPLAMI',
     emirNo,
+    musteriSiparisNo: k.musteriSiparisNo,
+    revizyon: k.revizyon,
+    lot: k.lotlar.length > 1 ? BIRDEN_COK_LOT : k.lotlar[0] ?? null,
     sevk: birlestir([k.tarih && gunAyYil(k.tarih), k.belgeNo && `Belge ${k.belgeNo}`]),
   };
 }

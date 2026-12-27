@@ -24,6 +24,12 @@ export async function aktifBekletmeler(db: Db, emirIdleri: readonly number[]): P
   return satirlar.filter((s) => s.olay === 'beklet').map(({ olay: _o, ...s }) => s);
 }
 
+// 5041: değişiklik emri kararı bekleyebilecek açık emirler (kararZincirleri'nin aldığı emirler, üst kayıt dışında: o üretmez).
+export function kararBekleyebilenEmirler(db: Db): Promise<{ id: number; emirNo: string }[]> {
+  return db.sorgu<{ id: number; emirNo: string }>(
+    `SELECT id, emir_no AS "emirNo" FROM uretim_emri WHERE durum IN ('planli', 'basladi') AND malzeme_no IS NOT NULL AND NOT ust_kayit ORDER BY id`);
+}
+
 // 4943: açık emir, bölündüğü aynı parçalı üst emirler ve ona katılmış kollar (kolun kolu da); basladi: o emrin adımı başlamış mı.
 // Malzemesiz emir değişiklik emrine girmez, gelmez. adet: katılan kolun üste getirdiği sağlam (birlesenGelen'in ölçüsü), adım bitirmediyse adedi.
 export function kararZincirleri(db: Db, emirIdleri: readonly number[]): Promise<KararZinciri[]> {

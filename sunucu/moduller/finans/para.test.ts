@@ -101,7 +101,7 @@ describe('finans para kuralları (gerçek PostgreSQL)', () => {
     assert.equal((await yaz(`/finans/belgeler/${b.id}/iptal`, { surum: b.surum }, 'yazan')).durum, 403);
     assert.equal((await yaz('/finans/hesaplar/ekle', { ad: 'Yetkisiz', tur: 'kasa', acilisTarihi: TARIH }, 'yazan')).durum, 403);
     assert.equal((await yaz('/finans/ayar/guncelle', {}, 'yazan')).durum, 403);
-    assert.equal((await yaz(`/finans/belgeler/${b.id}/iptal`, { surum: b.surum })).durum, 200);
+    assert.equal((await yaz(`/finans/belgeler/${b.id}/iptal`, { surum: b.surum, neden: 'Deneme' })).durum, 200);
     const sayacFirmaci = tamam(await istek<Record<string, unknown>>('firmaci', 'GET', '/finans/menu-sayaclari'));
     assert.deepEqual(sayacFirmaci, { firmalar: null, cekler: null });
     const sayacOkuyan = tamam(await istek<Record<string, unknown>>('okuyan', 'GET', '/finans/menu-sayaclari'));
@@ -270,7 +270,7 @@ describe('finans para kuralları (gerçek PostgreSQL)', () => {
     const o = await odeme(f, h, 2000, [{ belgeId: a.id, belgeTutari: 1000 }, { belgeId: b.id, belgeTutari: 1000 }]);
     const ag = await belgeOku(a.id);
     tamam(await yaz(`/finans/belgeler/${a.id}/iptal`, { surum: ag.surum, neden: 'yanlış giriş' }));
-    assert.equal((await yaz(`/finans/belgeler/${a.id}/iptal`, { surum: ag.surum + 5 })).durum, 409);
+    assert.equal((await yaz(`/finans/belgeler/${a.id}/iptal`, { surum: ag.surum + 5, neden: 'Deneme' })).durum, 409);
     assert.equal((await belgeOku(a.id)).durum, 'iptal');
     assert.equal((await belgeOku(b.id)).durum, 'kapandi');
     const og = tamam(await istek<{ satirlar: Odeme[] }>('yonetim', 'GET', '/finans/odemeler?sayfaBoyu=200')).satirlar.find((x) => x.id === o.id);
@@ -286,10 +286,10 @@ describe('finans para kuralları (gerçek PostgreSQL)', () => {
     const o = await odeme(f, h, 1200, [{ belgeId: b.id, belgeTutari: 1200 }]);
     assert.equal((await belgeOku(b.id)).durum, 'kapandi');
     assert.equal((await yaz(`/finans/odemeler/${o.id}/iptal`, { surum: o.surum }, 'yazan')).durum, 403);
-    tamam(await yaz(`/finans/odemeler/${o.id}/iptal`, { surum: o.surum }));
+    tamam(await yaz(`/finans/odemeler/${o.id}/iptal`, { surum: o.surum, neden: 'Deneme' }));
     assert.equal((await belgeOku(b.id)).durum, 'acik');
     assert.equal(await hesapBakiyesi(h), '0.00');
-    assert.equal((await yaz(`/finans/odemeler/${o.id}/iptal`, { surum: o.surum + 1 })).durum, 422);
+    assert.equal((await yaz(`/finans/odemeler/${o.id}/iptal`, { surum: o.surum + 1, neden: 'Deneme' })).durum, 422);
   });
 
   test('FNS-55, FNS-56 (K-12): mahsup aynı firmanın satış ve alışını parasız kapatır; aşan, başka firmaya ve iptal edilmiş belgeye mahsup reddedilir; iptal belgeyi açar', async () => {
@@ -309,7 +309,7 @@ describe('finans para kuralları (gerçek PostgreSQL)', () => {
     tamam(await yaz(`/finans/mahsuplar/${m.id}/iptal`, { surum: m.surum }));
     assert.equal((await belgeOku(a.id)).durum, 'acik');
     const sg = await belgeOku(s.id);
-    tamam(await yaz(`/finans/belgeler/${s.id}/iptal`, { surum: sg.surum }));
+    tamam(await yaz(`/finans/belgeler/${s.id}/iptal`, { surum: sg.surum, neden: 'Deneme' }));
     assert.equal((await yaz('/finans/mahsuplar/ekle', { firmaId: f, satisBelgeId: s.id, alisBelgeId: a.id, satisTutari: 100, tarih: TARIH })).durum, 422);
   });
 
@@ -319,7 +319,7 @@ describe('finans para kuralları (gerçek PostgreSQL)', () => {
     const a = await belge(f, { yon: 'gider', kategori: 'mal_alimi', tutar: 300, kdvOrani: 0 });
     tamam(await yaz('/finans/mahsuplar/ekle', { firmaId: f, satisBelgeId: s.id, alisBelgeId: a.id, satisTutari: 300, tarih: TARIH }));
     const sg = await belgeOku(s.id);
-    tamam(await yaz(`/finans/belgeler/${s.id}/iptal`, { surum: sg.surum }));
+    tamam(await yaz(`/finans/belgeler/${s.id}/iptal`, { surum: sg.surum, neden: 'Deneme' }));
     assert.equal((await belgeOku(a.id)).durum, 'acik');
   });
 
@@ -886,7 +886,7 @@ describe('finans para kuralları (gerçek PostgreSQL)', () => {
     assert.deepEqual(satirBul(ek, `belge:${b.id}`, 'durum'), { kayit: `belge:${b.id}`, alan: 'durum', onceki: 'acik', yeni: 'iptal' });
     assert.deepEqual(satirBul(ek, `belge:${b.id}`, 'iptalNedeni'), { kayit: `belge:${b.id}`, alan: 'iptalNedeni', onceki: null, yeni: 'Hatalı giriş' });
     const once = await defterSayisi('/finans/belgeler/:id/iptal');
-    assert.equal((await yaz(`/finans/belgeler/${b.id}/iptal`, { surum: b.surum + 1 })).durum, 422);
+    assert.equal((await yaz(`/finans/belgeler/${b.id}/iptal`, { surum: b.surum + 1, neden: 'Deneme' })).durum, 422);
     assert.equal(await defterSayisi('/finans/belgeler/:id/iptal'), once);
 
     const b2 = await belge(f);
@@ -1007,7 +1007,7 @@ describe('finans para kuralları (gerçek PostgreSQL)', () => {
     await belge(null, { yon: 'gider', tur: 'faturasiz', kategori: 'kredi_anapara', belgeTarihi: gecenAy, vade: gecenAy, tutar: 900, kdvOrani: 0 });
     await belge(f, { belgeTarihi: bugun, vade: bugun, tutar: 5000, kdvOrani: 20 });
     const iptalEdilen = await belge(f, { belgeTarihi: gecenAy, vade: gecenAy, tutar: 3000, kdvOrani: 20 });
-    tamam(await yaz(`/finans/belgeler/${iptalEdilen.id}/iptal`, { surum: iptalEdilen.surum }));
+    tamam(await yaz(`/finans/belgeler/${iptalEdilen.id}/iptal`, { surum: iptalEdilen.surum, neden: 'Deneme' }));
     assert.equal(fark(k1.aylikKarTl, (await ozet()).aylikKarTl), 200);
 
     await hesap('banka', 'NOK', 200);

@@ -385,9 +385,9 @@ const kosulluYaz = async <T>(yaz: () => Promise<T | null>): Promise<T> => {
   return s;
 };
 
-export async function listele<T>(db: Db, ad: sorgular.ListeAdi, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; iptalDahil?: boolean | undefined }): Promise<SayfaliListe<T>> {
-  const iptal = sorgu.iptalDahil ?? false;
-  return sayfaliListe(sorgu, { say: () => sorgular.listeSay(db, ad, iptal), satirlar: (d) => sorgular.listeSatirlari<T>(db, ad, iptal, d) });
+export async function listele<T>(db: Db, ad: sorgular.ListeAdi, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; iptalDahil?: boolean | undefined; yalnizIptal?: boolean | undefined }): Promise<SayfaliListe<T>> {
+  const kapsam: sorgular.ListeKapsami = sorgu.yalnizIptal ? 'iptal' : sorgu.iptalDahil ? 'hepsi' : 'gecerli';
+  return sayfaliListe(sorgu, { say: () => sorgular.listeSay(db, ad, kapsam), satirlar: (d) => sorgular.listeSatirlari<T>(db, ad, kapsam, d) });
 }
 
 const belgeOku = async (db: Db, id: number, kilit = false): Promise<Belge> => {
@@ -1698,7 +1698,7 @@ export function onayAyariYaz(db: Db, k: Kullanici, g: G<typeof onayAyariGovdesi>
 }
 
 // 3673 N1: onay ekranı komutu görsün diye (peşin belgede tutar, kapının baktığı KDV dahil tabandadır); hedefe göre firma, hesap, tarih ve tutar (belge para biriminde) okunur; kayıt yoksa alan boş kalır.
-async function onayAyrintisi(db: Db, hedef: string, govde: Record<string, unknown>): Promise<Omit<OnayTalebi['ayrinti'], 'ayniGunTl' | 'ayniGunTalepTl'>> {
+async function onayAyrintisi(db: Db, hedef: string, govde: Record<string, unknown>): Promise<Omit<OnayTalebi['ayrinti'], 'iptalNedeni' | 'ayniGunTl' | 'ayniGunTalepTl'>> {
   const bos = { firma: null, hesap: null, tarih: null, tutar: null };
   const metin = (d: unknown): string | null => (typeof d === 'string' && d !== '' ? d : null);
   const sayi = (d: unknown): number | null => (typeof d === 'number' && Number.isInteger(d) ? d : null);
@@ -1794,8 +1794,10 @@ async function onayEslesmesi(db: Db, satirlar: readonly sorgular.OnaySatiri[]): 
   const cikti: OnayTalebi[] = [];
   for (const t of satirlar) {
     const ayrinti = await onayAyrintisi(db, t.hedef, t.govde);
+    // Kayda yazılacak neden komutun gövdesindedir; talebin gerekçesinden farklı olabilir, onaylayan ikisini de görür.
+    const neden = t.tur === 'iptal' ? t.govde['neden'] : null;
     cikti.push({
-      id: t.id, tur: t.tur as OnayTalebi['tur'], hedef: t.hedef, tutarTl: t.tutarTl, gerekce: t.gerekce, ayrinti: { ...ayrinti, ...(gunler.get(t.id) ?? { ayniGunTl: null, ayniGunTalepTl: null }) }, talepEdenId: t.talepEdenId,
+      id: t.id, tur: t.tur as OnayTalebi['tur'], hedef: t.hedef, tutarTl: t.tutarTl, gerekce: t.gerekce, ayrinti: { ...ayrinti, iptalNedeni: typeof neden === 'string' ? neden : null, ...(gunler.get(t.id) ?? { ayniGunTl: null, ayniGunTalepTl: null }) }, talepEdenId: t.talepEdenId,
       talepEdenAdi: adlar.get(t.talepEdenId) ?? null, talepZamani: t.talepZamani, durum: t.durum as OnayTalebi['durum'],
       kararVerenAdi: t.kararVerenId === null ? null : adlar.get(t.kararVerenId) ?? null, kararZamani: t.kararZamani, kararNotu: t.kararNotu, kullanimZamani: t.kullanimZamani, surum: t.surum,
     });

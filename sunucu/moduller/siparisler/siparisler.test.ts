@@ -781,8 +781,10 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(harita.get(satirId), {
       id: satirId, siparisId: s.id, siparisNo: s.no, siparisDurumu: 'taslak', firmaId: musteriId, sira: 1, malzemeNo: mamulNo,
       miktar: '100.000', termin: kaydir('2026-12-01'), birimFiyat: '12.5000', tutar: '1250.00', paraBirimi: 'TRY', cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null,
-      terminElle: false, partiler: [], teslimTakvimi: [], karsilama: 'uret', projeId: s.proje?.id ?? null,
+      terminElle: false, partiler: [], teslimTakvimi: [], karsilama: 'uret', projeId: s.proje?.id ?? null, musteriSiparisNo: null,
     });
+    await o().sahip.sorgu("UPDATE siparisler_siparis SET musteri_siparis_no = 'ORN-PO-118' WHERE id = $1", [s.id]);
+    assert.equal((await o().vt.tx((db) => siparisSatiriOzetleri(db, [satirId]))).get(satirId)?.musteriSiparisNo, 'ORN-PO-118');
     assert.equal((await o().vt.tx((db) => siparisSatiriOzetleri(db, []))).size, 0);
   });
 

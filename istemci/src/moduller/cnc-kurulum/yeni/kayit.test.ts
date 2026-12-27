@@ -78,6 +78,15 @@ describe('KayitYazici', () => {
     expect(salt.y.deger(ANAHTAR)).toBe('{}');
   });
 
+  it('yalnız takım değiştirebilen kişide yalnız durum işleyiciye gider', async () => {
+    const { y, istekler } = kur({ yalnizDurum: true, durumAnahtari: ANAHTAR });
+    y.eylem();
+    y.degistir(`${ONEK}.secim`, '{}');
+    y.degistir(ANAHTAR, '{"a":1}');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(istekler.map((i) => (i.veri as { anahtar: string }).anahtar)).toEqual([ANAHTAR]);
+  });
+
   it('409 ve 403 yazmayı durdurur ve bir kez uyarır', async () => {
     for (const [durum, ileti] of [[409, CATISMA_ILETISI], [403, YETKI_ILETISI]] as const) {
       const isle = vi.fn(async () => { throw new ApiHatasi(durum, { kod: durum === 409 ? 'CAKISMA' : 'YETKI_YOK', mesaj: 'x' }); });
@@ -145,6 +154,20 @@ describe('KayitYazici', () => {
     await bitti;
     expect(isle).toHaveBeenCalledTimes(2);
     expect(y.surum(ANAHTAR)).toBe(9);
+  });
+
+  it('kayıt yazıldı ama takım değişimi bekliyorsa kişi bir şey yapmadan 5 sn sonra yeniden denenir; kesin cevapta durur', async () => {
+    let kez = 0;
+    const isle = vi.fn(async () => { kez += 1; return { kayit: { surum: 4 }, ...(kez === 1 ? { yenidenDene: true } : {}) }; });
+    const { y } = kur({ isle, durumAnahtari: ANAHTAR });
+    y.eylem();
+    y.degistir(ANAHTAR, '{"a":1}');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(isle).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(isle).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(isle).toHaveBeenCalledTimes(2);
   });
 
   it('durdur sonrası yazmaz', async () => {

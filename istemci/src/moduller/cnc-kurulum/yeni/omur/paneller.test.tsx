@@ -79,9 +79,9 @@ describe('Takip paneli yetkisi', () => {
 });
 
 describe('Yenileme paneli yetkisi', () => {
-  const ciz = (izin: boolean) => {
+  const ciz = (izin: boolean, yazabilir = izin, kart = 0) => {
     const defs = lwDefs(), degisti = vi.fn();
-    render(<YenilemePaneli d={defs[0]} c={defs[0]!.cards[0] as CarkKarti} takimDegistirebilir={izin} kartSec={vi.fn()} degisti={degisti} />);
+    render(<YenilemePaneli d={defs[0]} c={defs[0]!.cards[kart] as CarkKarti} takimDegistirebilir={izin} yazabilir={yazabilir} kartSec={vi.fn()} degisti={degisti} />);
     return degisti;
   };
   it('bileme ve yeni takım düğmeleri takım değiştirme yetkisiyle görünür ve uygulanır', () => {
@@ -96,6 +96,24 @@ describe('Yenileme paneli yetkisi', () => {
     expect(dugme('Bilendi, yeniden takıldı')).toBeNull();
     expect(dugme('Yeni takım takıldı (sıfırla)')).toBeNull();
     expect(dugme('Düzeltildi')).toBeNull();
+  });
+  it('yeni uç seti: yazma yetkisiyle kutu işaretliyken depodan düşer; Bakım\'da kutu yoktur, adet değişmez, not yazar (5322)', () => {
+    const UC = 'Yeni uç setinde depodan 5 uç düş', NOT = 'Yedek stoktan ayrıca düşülür.';
+    state.inv = { 'ins-sekn': { qty: 20 } };
+    ciz(true, true, 1);
+    expect(screen.getByLabelText(UC)).toHaveProperty('checked', true);
+    expect(screen.queryByText(NOT)).toBeNull();
+    fireEvent.click(dugme('Yeni uç seti takıldı (kenar 1)')!);
+    expect(state.inv['ins-sekn']!.qty).toBe(15);
+    cleanup();
+    state.wear = { m1: { 1: { id: 'fm50', used: 30, parts: 12, since: 1 } } };
+    const degisti = ciz(true, false, 1);
+    expect(screen.queryByLabelText(UC)).toBeNull();
+    expect(screen.getByText(NOT)).toBeTruthy();
+    fireEvent.click(dugme('Yeni uç seti takıldı (kenar 1)')!);
+    expect(state.wear['m1']![1]).toMatchObject({ used: 0 });
+    expect(state.inv['ins-sekn']!.qty).toBe(15);
+    expect(degisti).toHaveBeenCalled();
   });
 });
 

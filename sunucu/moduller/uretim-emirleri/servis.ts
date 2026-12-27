@@ -52,7 +52,7 @@ import { hataliKolKararlari } from './sorgular/kapanis/sorgular.ts';
 import * as sorgular from './sorgular.ts';
 import { bitisiGeriAlIhlali, GERI_AL_AYIRMA, GERI_AL_HURDAYLA_KAPANDI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
 import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla, yerineAcilaniSoyle } from './smartes-kaynagi.ts';
-import { surenBeklemeler } from './bekleme-kademe.ts';
+import { isGunuSayaci, surenBeklemeler } from './bekleme-kademe.ts';
 import { emirBeklemeleri, emreKatilanHurdaKararlari, kararBeklemesiniDenetle, musteriOnayiBekleyenler } from './karar-bekleyen.ts';
 import { katilanHurdaMetni } from './karar-bekleyen-kurallar.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
@@ -332,9 +332,14 @@ async function bekletmeHaritasi(db: Db, satirlar: readonly EmirSatiri[]): Promis
   const aktif = await onbellekte(db, `beklemeler:${idler.join()}`, () => emirBeklemeleri(db, idler));
   if (aktif.length === 0) return new Map();
   const adlar = await adlariAl(db);
-  const suren = await surenBeklemeler(db, aktif.filter((b) => b.neden !== 'degisiklik').map((b) => b.uretimEmriId));
+  const suren = await surenBeklemeler(db, aktif.filter((b) => b.karar === null).map((b) => b.uretimEmriId));
+  // Karar bekleyenin günü uyarıdaki sayıdır; uyarısı olmayan (üst kayıt, kararı verilmiş) emirde boştur.
+  const ustKayitlar = new Set(satirlar.filter((s) => s.ustKayit).map((s) => s.id));
+  const kararli = aktif.filter((b) => b.karar?.kararBekler === true && !ustKayitlar.has(b.uretimEmriId));
+  const kararSayaci = kararli.length === 0 ? null : await isGunuSayaci(db, kararli.map((b) => b.zaman));
+  const isGunu = new Map([...[...suren].map(([id, x]) => [id, x.isGunu] as const), ...kararli.map((b) => [b.uretimEmriId, kararSayaci!.gecen(b.zaman)] as const)]);
   return new Map(aktif.map((b) => [b.uretimEmriId, {
-    neden: b.neden, ...(b.neden === 'degisiklik' ? { ad: b.ad } : {}), not: b.not, kisi: adli(adlar.kisi, b.kisiId, 'Kişi'), zaman: b.zaman, isGunu: suren.get(b.uretimEmriId)?.isGunu ?? null,
+    neden: b.neden, ...(b.neden === 'degisiklik' ? { ad: b.ad } : {}), not: b.not, kisi: adli(adlar.kisi, b.kisiId, 'Kişi'), zaman: b.zaman, isGunu: isGunu.get(b.uretimEmriId) ?? null,
   }]));
 }
 

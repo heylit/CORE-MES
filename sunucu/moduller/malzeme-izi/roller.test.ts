@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { malzeme360Cevabi } from '#paylasilan/sozlesme/malzeme-izi.ts';
+import { gidecekCevabi, malzeme360Cevabi } from '#paylasilan/sozlesme/malzeme-izi.ts';
 import { ROL_MATRISI, rolunIslemleri } from '../../../araclar/yetki-beklentisi.ts';
 import { kablola } from '../../kablolama.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
@@ -102,20 +102,21 @@ describe('Malzeme 360 rolleri: sayfa beş role açık, fiyat yalnız finans yetk
     }
   });
 
-  test('MIZ-R2 öteki yerleşik rollerin hiçbiri iki ucu açamaz', async () => {
+  test('MIZ-R2 öteki yerleşik rollerin hiçbiri üç ucu açamaz', async () => {
     assert.equal(KAPALI_ROLLER.length, Object.keys(ROL_MATRISI).length - 5);
     for (const rol of KAPALI_ROLLER) {
       assert.equal((await oku(rol, '/malzeme-izi/malzemeler')).durum, 403, rol);
       assert.equal((await oku(rol, `/malzeme-izi/malzemeler/${String(kartNo)}`)).durum, 403, rol);
+      assert.equal((await oku(rol, `/malzeme-izi/malzemeler/${String(kartNo)}/gidecek`)).durum, 403, rol);
     }
   });
 
-  test('MIZ-R3 üç fiyatı ve açık siparişi olan malzemede müdür fiyatı görür; öteki dört rolün cevabında fiyat hiç yoktur', async () => {
+  test('MIZ-R3 üç fiyatı ve açık siparişi olan malzemede müdür fiyatı görür; öteki dört rolün cevabında fiyat hiç yoktur; tedarikçi adını kalite dışındaki dördü görür', async () => {
     const mudur = await oku('mudur', `/malzeme-izi/malzemeler/${String(kartNo)}`);
     const m = malzeme360Cevabi.parse(JSON.parse(mudur.metin));
     assert.equal(m.paraGorunur, true);
     assert.deepEqual([m.para?.ortalamaAlis?.tryBirimFiyat, m.para?.sonAlis?.birimFiyat, m.para?.kg?.kgFiyati].map(Number), [FIYATLAR.ortalama, FIYATLAR.son, FIYATLAR.kg].map(Number));
-    assert.equal(m.gelecek.length, 1);
+    assert.deepEqual([m.tedarikciGorunur, m.gelecek.map((g) => g.tedarikciAdi)], [true, ['Deneme Tedarikci']]);
     for (const rol of FIYATSIZ_ROLLER) {
       const { metin } = await oku(rol, `/malzeme-izi/malzemeler/${String(kartNo)}`);
       const v = JSON.parse(metin) as Record<string, unknown> & { gelecek: object[] };
@@ -124,10 +125,22 @@ describe('Malzeme 360 rolleri: sayfa beş role açık, fiyat yalnız finans yetk
       const zamansiz = metin.replace(/"\d{4}-\d{2}-\d{2}T[^"]*"/g, '""');
       for (const fiyat of Object.values(FIYATLAR)) assert.equal(zamansiz.includes(fiyat.split('.')[0]!), false, `${rol}: ${fiyat}`);
       assert.doesNotMatch(metin, /fiyat|parabirimi|tutar|"TRY"/i, rol);
-      // Fiyat dışındaki her bölüm müdürünkiyle aynıdır: eksik gösterilen başka bilgi yoktur.
-      assert.deepEqual({ ...v, paraGorunur: true, para: m.para }, m, rol);
-      assert.deepEqual(v.gelecek.map((g) => Object.keys(g).sort()), [['birim', 'miktar', 'siparisNo', 'tarih']], rol);
+      // Fiyat (kalitede tedarikçi de) dışındaki her bölüm müdürünkiyle aynıdır: eksik gösterilen başka bilgi yoktur.
+      const adsiz = { tedarikciGorunur: false, gelecek: m.gelecek.map(({ tedarikciAdi: _ad, ...g }) => g) };
+      assert.deepEqual({ ...v, paraGorunur: true, para: m.para }, rol === 'kalite' ? { ...m, ...adsiz } : m, rol);
+      assert.deepEqual(v.gelecek.map((g) => Object.keys(g).sort()), [['birim', 'miktar', 'siparisNo', 'tarih', ...(rol === 'kalite' ? [] : ['tedarikciAdi'])]], rol);
+      assert.equal(/tedarikci"|Deneme Tedarikci/.test(metin), rol !== 'kalite', rol);
       assert.doesNotMatch((await oku(rol, '/malzeme-izi/malzemeler')).metin, /fiyat|parabirimi/i, rol);
+    }
+  });
+
+  test('MIZ-R5 "Gidecek" beş role de açılır; ihtiyacı yalnız müdür ve planlama okur, ötekilerin cevabında ihtiyaç yoktur', async () => {
+    for (const rol of ACIK_ROLLER) {
+      const { durum, metin } = await oku(rol, `/malzeme-izi/malzemeler/${String(kartNo)}/gidecek`);
+      assert.equal(durum, 200, rol);
+      const g = gidecekCevabi.parse(JSON.parse(metin));
+      if (rol === 'mudur' || rol === 'planlama_proje') assert.deepEqual([g.ihtiyacDurumu, typeof g.hesapsizIs], ['okundu', 'number'], rol);
+      else assert.deepEqual(g, { ihtiyacDurumu: 'yetki-yok', ihtiyac: null, hesapsizIs: null, satirlar: [] }, rol);
     }
   });
 

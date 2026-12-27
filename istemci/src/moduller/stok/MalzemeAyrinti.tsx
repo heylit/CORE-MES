@@ -245,6 +245,7 @@ export function MalzemeAyrinti() {
   const ayirabilir = useIslem('stok.statu-degistir');
   const sayabilir = useIslem('stok.sayim');
   const sayimGorur = useIslem('stok.sayim-onayla') || sayabilir;
+  const izAcar = useIslem('sayfa.malzeme-izi');
   const [islem, setIslem] = useState<Islem | null>(null);
   const [adres, setAdres] = useSearchParams();
   const istenenBolum: MalzemeBolumu = (MALZEME_BOLUMLERI as readonly string[]).includes(adres.get('bolum') ?? '') ? (adres.get('bolum') as MalzemeBolumu) : 'ozet';
@@ -331,6 +332,7 @@ export function MalzemeAyrinti() {
           {tanimlar && <Dugme simge="tool" onClick={() => setIslem({ tur: 'ayar' })}>Stok ayarı</Dugme>}
           {sayabilir && <Link to={`/stok?pencere=sayim&sekme=sifirla&malzeme=${s.malzemeId}`}><Dugme simge="x">Stoğu sıfırla</Dugme></Link>}
           <GecmisDugmesi kayitlar={[{ tablo: 'stok_malzeme_ayari', anahtar: { malzeme_id: s.malzemeId } }]} />
+          {izAcar && s.tur !== 'hizmet' && <Link to={`/malzeme-izi/${s.malzemeId}`}><Dugme simge="target">Malzeme 360</Dugme></Link>}
         </>} />
       <MalzemeOzetSeridi m={m.data} />
       <div className="tc-stok-bolum-sar">

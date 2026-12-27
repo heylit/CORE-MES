@@ -2732,6 +2732,23 @@ export function sevkKaynaklariSec(
   return { secim, eksik: kalan, engelli, ncrEngelli, fasonaAyrilan };
 }
 
+// Emrin henüz çıkmamış bir sevkinin kolisine girebilecek lotlar. bekleyen: emrin çıkmamış bütün sevklerinin toplam adedi; aynı stoğu birlikte
+// beklerler, hangisinin önce çıkacağı bilinmez. Aynı öncelikteki (sevkiyat alanı, son hâl) lotların hepsi sayılır, toplam karşılanınca sonraki
+// önceliğe geçilmez; toplam bilinmiyorsa (null) hiçbirinde durulmaz. Red parça ancak öbürleri yetmezse çıkar: o zaman öteki lot tek başına
+// yazılamaz diye sayılır, ama yalnız red parça kaldıysa lotu önceden yazılmaz.
+export function sevkeUygunLotlar(bakiyeler: readonly (SevkBakiyesi & { lotNo: string })[], bekleyen: bigint | null, acikNcr: ReadonlySet<number>): string[] {
+  const oncelik = (b: SevkBakiyesi): number => (b.kaliteDurumu === 'red' ? 4 : (b.konumTuru === 'sevkiyat' ? 0 : 2) + (b.statuId === null ? 0 : 1));
+  const lotlar = new Set<string>();
+  let kalan = bekleyen;
+  for (const o of [0, 1, 2, 3, 4]) {
+    if ((kalan !== null && kalan <= 0n) || (o === 4 && lotlar.size === 0)) break;
+    for (const b of bakiyeler.filter((x) => oncelik(x) === o)) {
+      for (const s of sevkKaynaklariSec([b], binde(b.miktar), acikNcr).secim) { lotlar.add(b.lotNo); if (kalan !== null) kalan -= s.alinan; }
+    }
+  }
+  return [...lotlar];
+}
+
 // ---- Kişi kodu (299 b): teslim alacak kişinin gösterdiği, sunucu anahtarıyla imzalı ve kısa süre geçerli kod ------------------
 // Biçim KSI-<kişi>-<son>-<imza>; son, geçerliliğin bittiği an (saniye, 36 tabanında). İmzayı servis hesaplar, burada biçim ve süre.
 // Süre, gönderenin miktarı yazıp göndermesine yetecek kadardır; ekran kodu süre dolmadan yeniler.

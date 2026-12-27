@@ -65,8 +65,11 @@ const numerik = z.string();
 const kurBos = kurSemasi.nullish().transform((v) => v ?? null);
 // 3673: eşiği aşan komut onaylı talebin kimliğiyle gelir; kimlik komutun özetine bağlıdır, başka komutta kullanılamaz.
 export const onayKimligi = { onayId: kimlikSayisi.nullish().transform((v) => v ?? null) };
-const iptalGovdesi = z.object({ ...beklenenSurum, neden: metin(300), ...onayKimligi });
-export { iptalGovdesi };
+// Belge ve ödeme iptali (kart 5317, satır 8): nedensiz iptal edilmez. Kural uçta ve onay talebinde aranır; daha önce onaya gitmiş nedensiz talep yine uygulanır.
+export const iptalGovdesi = z.object({
+  ...beklenenSurum, ...onayKimligi,
+  neden: z.string({ error: 'İptal nedeni yazın.' }).trim().min(3, 'İptal nedeni en az 3 karakter.').max(300, 'İptal nedeni en çok 300 karakter.'),
+});
 export const onayliSurumGovdesi = z.object({ ...beklenenSurum, ...onayKimligi });
 export const onayliBosGovdesi = z.object({ ...onayKimligi });
 
@@ -519,6 +522,8 @@ export const topluAktarCevabi = z.object({ eklenen: z.number().int() });
 // ---- Listeler ----
 const sayfaliSorgu = z.object({ ...sayfaSorguAlanlari, iptalDahil: mantiksal });
 export const finansListeSorgusu = sayfaliSorgu;
+// Kayıtlar'ın "İptal edilen" süzgeci: iptaller öteki listelere karışmadan ayrı okunur.
+export const iptalliListeSorgusu = sayfaliSorgu.extend({ yalnizIptal: mantiksal });
 export const belgeListesiCevabi = listeCevapSemasi(belgeSemasi);
 export const odemeListesiCevabi = listeCevapSemasi(odemeSemasi);
 export const dagilimListesiCevabi = listeCevapSemasi(dagilimSemasi);
@@ -708,7 +713,7 @@ export const onayVazgecGovdesi = z.object({ ...beklenenSurum });
 export const onayUygulaGovdesi = z.object({ ...beklenenSurum, ...uyariOnayi });
 // 3673 N1: ikinci kişi komutu görerek karar verir: firma, hesap, tarih ve belge para biriminde tutar (komutun gövdesinden ve kayıtlardan okunur).
 // Sonuçlanmamış ödeme talebinde: ayniGunTl firmaya aynı gün yapılmış ödemelerin, ayniGunTalepTl aynı firma ve gün için açık öteki taleplerin TL toplamı; yoksa boş.
-export const onayAyrintisiSemasi = z.object({ firma: z.string().nullable(), hesap: z.string().nullable(), tarih: z.string().nullable(), tutar: z.string().nullable(), ayniGunTl: numerik.nullable(), ayniGunTalepTl: numerik.nullable() });
+export const onayAyrintisiSemasi = z.object({ firma: z.string().nullable(), hesap: z.string().nullable(), tarih: z.string().nullable(), tutar: z.string().nullable(), iptalNedeni: z.string().nullable(), ayniGunTl: numerik.nullable(), ayniGunTalepTl: numerik.nullable() });
 export const onayTalepSemasi = z.object({
   id: z.number().int(), tur: z.enum(ONAY_TURLERI), hedef: z.string(), tutarTl: numerik, gerekce: z.string().nullable(), ayrinti: onayAyrintisiSemasi,
   talepEdenId: z.number().int(), talepEdenAdi: z.string().nullable(), talepZamani: zamanSemasi,

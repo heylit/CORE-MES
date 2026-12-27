@@ -53,6 +53,7 @@ const SABIT: Readonly<Record<string, unknown>> = {
   '/arkon/ben': { kisi: { kimlik: String(KISI.id), ad: KISI.ad, rol: 'operator', isMerkezleri: [], istasyon: ISTASYON, istasyonlar: [ISTASYON, SONRAKI], makineler: [MAKINE], aktif: true } },
   '/arkon/iletiler': { son: 0, iletiler: [] },
   '/arkon/islerim': { isler: [] },
+  '/arkon/makine-ayrimlari': { planMakinesi: MAKINE, ayrimlar: [], bozuklar: [] },
   '/arkon/refakat-kartlari': { kartlar: [] },
   '/arkon/is-takibi': { an: an(0), malzemeOkunur: true, isler: [], emirler: [] },
   '/arkon/belgeler/kv/shifts': ayar([['Örnek Gece', '00:00', '08:00'], ['Örnek Gündüz', '08:00', '16:00'], ['Örnek Akşam', '16:00', '00:00']].map(([name, start, end]) => ({ name, start, end, breaks: [], days: [1, 2, 3, 4, 5, 6, 7] }))),

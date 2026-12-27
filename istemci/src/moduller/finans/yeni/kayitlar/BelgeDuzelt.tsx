@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { DurumKutusu, Dugme, FormPenceresi, Girdi, Pencere, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useForm } from '../../../../ortak/veri/form.ts';
@@ -9,7 +9,7 @@ import { ButceAlanlari } from '../ButceAlanlari.tsx';
 import { KAT_KOD, type Belge, type Odeme } from '../donustur.ts';
 import { useFinansKomutu, type FinansVerisi, type FinansYetkisi } from '../veri.ts';
 import {
-  belgeIptalKomutu, butceVar, iptalUyarisi, cariIpucu, cariOnerileri, duzeltIlkDegerleri, duzeltKomutu, kategoriSecenekleri, kdvKilitli, kdvSecenekleri, NO_EN_COK, noKilidi, noVar, odemeIptalKomutu,
+  belgeIptalKomutu, butceVar, iptalUyarisi, cariIpucu, cariOnerileri, duzeltIlkDegerleri, duzeltKomutu, kategoriSecenekleri, kdvKilitli, kdvSecenekleri, NEDEN_EN_AZ, NEDEN_EN_COK, NO_EN_COK, noKilidi, noVar, odemeIptalKomutu,
   tutarKilitli, type DuzeltDegerleri,
 } from './kurallar-duzelt.ts';
 
@@ -28,20 +28,35 @@ export function KayitPenceresi({ txId, finans, yetki, kapat }: { txId: string; f
   return <KayitAyrintisi belge={belge} odeme={odeme} yetki={yetki} kapat={kapat} />;
 }
 
-// Prototipteki satır içi iki adımlı iptal: "İptal et" düğmesi "İptali onayla"ya döner.
-function IptalDugmesi({ komutKur, kapat, uyari = null }: { komutKur: () => ReturnType<typeof belgeIptalKomutu>; kapat: () => void; uyari?: string | null }) {
+// Satır içi iki adımlı iptal: "İptal et" düğmesi neden sorusuna ve "İptali onayla"ya döner. Neden, Kayıtlar'ın "İptal edilen" süzgecinde görünür.
+function IptalDugmesi({ komutKur, kapat, uyari = null }: { komutKur: (neden: string) => ReturnType<typeof belgeIptalKomutu>; kapat: () => void; uyari?: string | null }) {
   const [soruyor, soruyorYaz] = useState(false);
+  const [neden, nedenYaz] = useState('');
+  const [hata, hataYaz] = useState<string | null>(null);
   const komut = useFinansKomutu();
   const { bildir } = useBildirim();
+  // Çift Enter ya da çift dokunuş ikinci isteği göndermez.
+  const gidiyor = useRef(false);
   const iptalEt = () => {
-    const k = komutKur();
+    if (gidiyor.current) return;
+    if (neden.trim().length < NEDEN_EN_AZ) { hataYaz(`İptal nedeni en az ${String(NEDEN_EN_AZ)} karakter.`); return; }
+    const k = komutKur(neden.trim());
+    gidiyor.current = true;
     komut.mutate({ komutlar: [k] }, {
       onSuccess: () => { bildir('tamam', k.basari); kapat(); },
       onError: (h) => { soruyorYaz(false); bildir('hata', hataIletisi(h, 'İptal edilemedi.')); },
+      onSettled: () => { gidiyor.current = false; },
     });
   };
   return soruyor
-    ? <>{uyari && <p className="tc-fk-not" data-ton="uyari">{uyari}</p>}<Dugme tur="tehlike" yukleniyor={komut.isPending} onClick={iptalEt}>İptali onayla</Dugme></>
+    ? (
+      <div className="tc-fk-iptal">
+        {uyari && <p className="tc-fk-not" data-ton="uyari">{uyari}</p>}
+        <Girdi etiket="İptal nedeni" value={neden} maxLength={NEDEN_EN_COK} autoComplete="off" autoFocus hata={hata ?? undefined} onChange={(o) => { nedenYaz(o.target.value); hataYaz(null); }}
+          onKeyDown={(o) => { if (o.key === 'Enter') { o.preventDefault(); iptalEt(); } }} />
+        <Dugme tur="tehlike" yukleniyor={komut.isPending} onClick={iptalEt}>İptali onayla</Dugme>
+      </div>
+    )
     : <Dugme simge="x" onClick={() => soruyorYaz(true)}>İptal et</Dugme>;
 }
 
@@ -105,7 +120,7 @@ export function BelgeDuzelt({ belge: b, finans, yetki, kapat, yeniNo }: { belge:
         <EslemeBaglantisi belge={b} kaydedilmemis={JSON.stringify(d) !== JSON.stringify(ilk)} />
         {yetki.iptal && (
           <div className="tc-fk-dugmeler">
-            <IptalDugmesi komutKur={() => belgeIptalKomutu(b)} kapat={kapat} uyari={iptalUyarisi(b)} />
+            <IptalDugmesi komutKur={(neden) => belgeIptalKomutu(b, neden)} kapat={kapat} uyari={iptalUyarisi(b)} />
           </div>
         )}
       </div>
@@ -131,7 +146,7 @@ function KayitAyrintisi({ belge, odeme, yetki, kapat }: { belge: Belge | undefin
         {belge && <EslemeBaglantisi belge={belge} />}
         {iptal && (
           <div className="tc-fk-dugmeler">
-            <IptalDugmesi komutKur={() => (belge ? belgeIptalKomutu(belge) : odemeIptalKomutu(odeme!))} kapat={kapat} uyari={belge ? iptalUyarisi(belge) : null} />
+            <IptalDugmesi komutKur={(neden) => (belge ? belgeIptalKomutu(belge, neden) : odemeIptalKomutu(odeme!, neden))} kapat={kapat} uyari={belge ? iptalUyarisi(belge) : null} />
           </div>
         )}
       </div>
