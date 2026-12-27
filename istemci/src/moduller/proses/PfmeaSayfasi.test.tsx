@@ -467,6 +467,11 @@ const ogeler = () => pencere().getAllByLabelText<HTMLInputElement>('Öğe');
 const ogeYaz = () => { fireEvent.change(ogeler()[1]!, { target: { value: 'Ayarcı' } }); };
 const baskasininOgesi = [{ ...dolu.pfmea!.isOgeleri[0]!, ad: 'ORN-T09' }, ...dolu.pfmea!.isOgeleri.slice(1)];
 acikFormSinavi('PFMEA yapısı', { ac: () => yapiAc({ isOgeleri: baskasininOgesi }), yaz: ogeYaz, kaydet: pencereyiKaydet, gorur: () => { expect(ogeler()[0]!.value).toBe('ORN-T09'); } });
+const islevMetni = () => pencere().getAllByLabelText<HTMLInputElement>('İşlev')[0]!;
+acikFormSinavi('PFMEA yapısı (işlev değişmiş)', {
+  ac: () => yapiAc({ islevler: [{ ...dolu.pfmea!.islevler[0]!, metin: 'ORN başkasının işlevi' }, ...dolu.pfmea!.islevler.slice(1)] }),
+  yaz: ogeYaz, kaydet: pencereyiKaydet, gorur: () => { expect(islevMetni().value).toBe('ORN başkasının işlevi'); },
+});
 baskaYerSinavi('PFMEA yapısı', { ac: () => yapiAc({ kapsam: 'ORN başkasının kapsamı' }), yaz: ogeYaz, kaydet: pencereyiKaydet });
 
 const zincirAc = async (ek: Partial<Pf>) => {
