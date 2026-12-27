@@ -310,6 +310,18 @@ describe('hücrede düzenleme (5359)', () => {
     expect(screen.queryByText(`T-01: ${ESKI_SURUM_UYARISI}`)).toBeNull();
   });
 
+  it('T5: sırada bekleyen hücre, önündeki yazma eski sürümle reddedilince gitmez; başkasının değişikliğini görmeden üstüne yazılmaz', async () => {
+    const cagrilar = sunucuKur(YONETICI);
+    reddet('/istasyonlar/10/guncelle', { kod: 'CAKISMA', mesaj: ESKI_SURUM_ILETISI, ayrinti: { neden: ESKI_SURUM_NEDENI } }, 409, 1);
+    goster(<Istasyonlar />);
+    await duzenle();
+    hucreYaz('T-01 Kod', 'T-05');
+    hucreYaz('T-01 İstasyon', 'Torna Beş');
+    await waitFor(() => { expect(hucre('ist:10', 'ad').textContent).toBe(`Torna Bir${ESKI_SURUM_UYARISI}`); });
+    expect(hucre('ist:10', 'kod').textContent).toContain(ESKI_SURUM_UYARISI);
+    expect(POSTLAR(cagrilar).map((c) => c.govde)).toEqual([expect.objectContaining({ kod: 'T-05' })]);
+  });
+
   it('T4: art arda iki hücre sırayla gider; ikincisi ilkinin getirdiği sürümü taşır, kişi kendi yazdığına uyarı almaz', async () => {
     const liste = { istasyonlar: [{ ...ILK_ISTASYON }] };
     const cagrilar = sunucuKur(YONETICI, { [ISTASYON]: liste });
