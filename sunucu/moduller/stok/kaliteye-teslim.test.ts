@@ -2,52 +2,17 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import type { HataliYeri } from '#paylasilan/sozlesme/hatali-yeri.ts';
-import { hataliTeslimCevabi, okutCozCevabi, teslimCevabi, teslimKutusuCevabi, type HataliTeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { hataliTeslimCevabi, okutCozCevabi, teslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { HATALI_ALINDI, HATALI_YOLDA, KARANTINA_ALANI_YOK } from './servis/kaliteye-teslim.ts';
-import { hataliLotOrtami, type Hata, type Ist, type Kurulum } from './hatali-lot-ortak.test.ts';
+import { hataliLotOrtami, kaliteOrtami, type Kurulum } from './hatali-lot-ortak.test.ts';
 
 // 5349 dilim 2: hatalı parça kaliteye bugünkü teslimle gider; kalite alınca karantina alanına geçer, kararı orada bekler.
 describe('stok: hatalı parça kaliteye teslim edilir (gerçek PostgreSQL)', () => {
-  const {
-    basla, defterTutar, ekle, eskiKayitYap, hatali, istasyon, istek, karar, kayitIptal, kisiler, kur, lotStogu, o, say, stok, tamam, tasi, bitir,
-  } = hataliLotOrtami('stok_kaliteye_teslim');
+  const ortam = hataliLotOrtami('stok_kaliteye_teslim');
+  const { basla, defterTutar, ekle, eskiKayitYap, hatali, istek, karar, kayitIptal, kisiler, kur, lotStogu, o, say, stok, tamam, tasi, bitir } = ortam;
 
-  // Testin kendi kalite istasyonları; önceki testinkiler pasiflenir.
-  async function kaliteIstasyonu(adet = 1): Promise<Ist[]> {
-    await o().sahip.sorgu("UPDATE istasyon SET aktif = false WHERE tip = 'kalite'");
-    const ist: Ist[] = [];
-    for (let i = 0; i < adet; i += 1) {
-      const s = await istasyon();
-      await o().sahip.sorgu("UPDATE istasyon SET tip = 'kalite' WHERE id = $1", [s.id]);
-      ist.push(s);
-    }
-    return ist;
-  }
-  let alanSira = 0;
-  async function karantinaAlani(adet: number): Promise<number[]> {
-    // Dolu alan pasiflenemez; önceki testin alanı depo yeri olur.
-    await o().sahip.sorgu("UPDATE stok_konum SET tur = 'depo_zemini' WHERE tur = 'karantina'");
-    const idler: number[] = [];
-    for (let i = 0; i < adet; i += 1) {
-      alanSira += 1;
-      idler.push(await ekle("INSERT INTO stok_konum (depo_id, kod, ad, tur) SELECT id, $1, $2, 'karantina' FROM stok_depo WHERE kod = 'ANA' RETURNING id", [`ORN-KRN${alanSira}`, `ORN karantina ${alanSira}`]));
-    }
-    return idler;
-  }
-  // Parça ilk adımda hatalı bulundu. Kalite istasyonu kayıttan önce vardır: kalite adımı onu taşır.
-  async function hataliKur(g: { adet?: number; hataliAdet?: number; statulu?: boolean; girdiler?: string[]; kalite?: number; alan?: number } = {}) {
-    const kaliteler = await kaliteIstasyonu(g.kalite ?? 1);
-    const alanlar = await karantinaAlani(g.alan ?? 1);
-    const x = await kur({ ...(g.adet === undefined ? {} : { adet: g.adet }), statulu: g.statulu ?? true, ...(g.girdiler === undefined ? {} : { girdiler: g.girdiler }) });
-    await basla(x.e, x.lot.id);
-    return { x, kaliteler, alanlar, h: await hatali(x.e, g.hataliAdet ?? 1, x.lot) };
-  }
-  type Teslimler = HataliTeslimCevabi['teslimler'];
-  const kaliteyeIste = (kayit: number, g: object = {}, kim = 'operator') => istek<HataliTeslimCevabi & Hata & { ayrinti?: unknown }>(kim, 'POST', `/stok/hatali-parcalar/${kayit}/kaliteye-teslim`, g);
-  const kaliteye = async (kayit: number, g: object = {}): Promise<HataliTeslimCevabi> => hataliTeslimCevabi.parse(await tamam(kaliteyeIste(kayit, g)));
-  const alIste = (t: Teslimler[number], g: object = {}, kim = 'depo') => istek<Hata>(kim, 'POST', `/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar, ...g });
-  const al = async (t: Teslimler[number], g: object = {}) => teslimCevabi.parse(await tamam(alIste(t, g)));
+  const { al, alIste, hataliKur, karantinaAlani, kaliteIstasyonu, kaliteye, kaliteyeIste } = kaliteOrtami(ortam);
   const yer = async (kayit: number): Promise<HataliYeri | null> => {
     const c = await tamam(istek<{ kayitlar: { id: number; yer: HataliYeri | null }[] }>('yonetici', 'GET', '/hatali-parcalar?acik=0'));
     const satir = c.kayitlar.find((r) => r.id === kayit);
@@ -55,6 +20,11 @@ describe('stok: hatalı parça kaliteye teslim edilir (gerçek PostgreSQL)', () 
     return satir.yer;
   };
   const acikTeslim = (kayit: number) => o().vt.sorgu<{ no: string; durum: string }>("SELECT no, durum FROM stok_teslim WHERE kaynak_kimligi LIKE 'hatali:' || $1::int || ':%' AND durum = 'yolda'", [kayit]);
+  const yeriSaymadan = (s: string): string => {
+    const toplam = new Map<string, number>();
+    for (const [satir, m] of s.split(' ').map((r) => r.replace(/^karantina\//, 'A/').split('='))) toplam.set(satir!, (toplam.get(satir!) ?? 0) + Number(m));
+    return [...toplam].map(([satir, m]) => `${satir}=${m}`).sort().join(' ');
+  };
   const kalite1 = (x: Kurulum, s: string): string => s.replace(/^istasyon\//, 'kalite/').replaceAll(' istasyon/', ' kalite/');
 
   test('H6, H8: teslim yolda, alınınca karantinada; sağlam lot ve toplam değişmez, defter tutar', async () => {
@@ -219,7 +189,8 @@ describe('stok: hatalı parça kaliteye teslim edilir (gerçek PostgreSQL)', () 
           await karar(h.kayit, k);
           assert.equal((await acikTeslim(h.kayit)).length, 0);
           await defterTutar(x);
-          stoklar.push((await stok(x)).replace('karantina/hm1/-/red=1', 'A/hm1/-/red=1').split(' ').sort().join(' '));
+          // Parça karardan sonra da durduğu yerdedir (5349 madde 11); düşen ve kalan, istasyondaki kararla aynıdır.
+          stoklar.push(yeriSaymadan(await stok(x)));
         }
         assert.equal(stoklar[1], stoklar[0]);
       });

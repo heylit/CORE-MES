@@ -62,3 +62,32 @@ export function hataliYeriSec(satirlar: readonly HataliPaySatiri[]): HataliYeri 
   const sira = (y: HataliYeri): number => HATALI_YERLERI.indexOf(y.durum);
   return yerler.reduce((uzak, y) => (sira(y) < sira(uzak) ? y : uzak));
 }
+
+// Karardan sonra parçayı götüren teslim; kaliteye gidenden ayrıdır, hedefi rotadaki istasyondur.
+export const kararTeslimKimligi = (kayitId: number, sira: number, kalem: number): string => `karar:${String(kayitId)}:${String(sira)}:${String(kalem)}`;
+// Kararın sayımı parçanın istasyonunda yazılır; parça başka yerdeyse (kalite, karantina) sayımdan sonra oraya döner. yerler: parçanın durduğu
+// yerlerde kaçar adet olduğu. Bölünmeyen artık istasyonda kalır.
+export function yerAdetleri(duran: readonly PayKalemi[], adet: number, istasyonKonumId: number): { konumId: number; adet: number }[] {
+  const ilk = duran[0];
+  if (ilk === undefined) return [];
+  const satirlar = duran.filter((k) => k.malzemeId === ilk.malzemeId && k.statuId === ilk.statuId);
+  const toplam = satirlar.reduce((t, k) => t + k.miktar, 0n);
+  const yerler = new Map<number, bigint>();
+  for (const k of satirlar) yerler.set(k.konumId, (yerler.get(k.konumId) ?? 0n) + k.miktar);
+  return [...yerler].flatMap(([konumId, miktar]) => {
+    const pay = Number((miktar * BigInt(adet)) / toplam);
+    return konumId === istasyonKonumId || pay === 0 ? [] : [{ konumId, adet: pay }];
+  });
+}
+export const kalemAnahtari = (k: { malzemeId: number; statuId: number | null }): string => `${String(k.malzemeId)}|${String(k.statuId)}`;
+// Kararın sayımından çıkan parça: geri konan pay ile sayımın lotta yaptığı değişimin toplamı. Adım hâl veriyorsa pay düşer, yeni hâl girer;
+// vermiyorsa pay olduğu gibi kalır.
+export function sayimdanCikan(donen: readonly GirdiPayi[], once: ReadonlyMap<string, bigint>, sonra: readonly LotSatiri[]): GirdiPayi[] {
+  const cikan = new Map<string, GirdiPayi>();
+  const ekle = (k: { malzemeId: number; statuId: number | null }, miktar: bigint): void => {
+    cikan.set(kalemAnahtari(k), { malzemeId: k.malzemeId, statuId: k.statuId, miktar: (cikan.get(kalemAnahtari(k))?.miktar ?? 0n) + miktar });
+  };
+  for (const k of donen) ekle(k, k.miktar);
+  for (const k of sonra) ekle(k, k.miktar);
+  return [...cikan].flatMap(([a, k]) => { const miktar = k.miktar - (once.get(a) ?? 0n); return miktar > 0n ? [{ ...k, miktar }] : []; });
+}

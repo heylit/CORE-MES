@@ -83,6 +83,29 @@ export async function payAyir(
   return hataliPayiYok(hatali.lotNo, kaynak.lotNo);
 }
 
+// Aynı lotun kalemleri, parçanın durduğu yerlere adet payıyla döner; artanı olduğu yerde kalır. Sonuç yer başına kalemlerdir.
+export async function payiYereTasi(db: Db, kisiId: number, lot: { lotNo: string; uretimEmriId: number }, kalemler: readonly PayKalemi[], yerler: readonly { konumId: number; adet: number }[], adet: number): Promise<{ konumId: number; kalemler: PayKalemi[] }[]> {
+  await siraliKilitle(db, ...kalemler.flatMap((t) => [t.konumId, ...yerler.map((y) => y.konumId)].map((konumId) => ({ malzemeId: t.malzemeId, konumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kalite }))));
+  const kalan = kalemler.map((t) => ({ ...t }));
+  const sonuc: { konumId: number; kalemler: PayKalemi[] }[] = [];
+  for (const y of yerler) {
+    const giden: PayKalemi[] = [];
+    for (const [i, t] of kalemler.entries()) {
+      const miktar = (t.miktar * BigInt(y.adet)) / BigInt(adet);
+      if (miktar <= 0n) continue;
+      await lotaDevret(db, kisiId, {
+        malzemeId: t.malzemeId, konumId: t.konumId, hedefKonumId: y.konumId, kaynakParti: t.partiId, hedefParti: t.partiId, miktar: bindenMetin(miktar), uretimEmriId: lot.uretimEmriId,
+        aciklama: `Kalite kararı · ${lot.lotNo}`, statuId: t.statuId, kalite: t.kalite,
+      });
+      kalan[i]!.miktar -= miktar;
+      giden.push({ ...t, konumId: y.konumId, miktar });
+    }
+    if (giden.length > 0) sonuc.push({ konumId: y.konumId, kalemler: giden });
+  }
+  const yerinde = kalan.filter((t) => t.miktar > 0n);
+  return yerinde.length === 0 ? sonuc : [...sonuc, { konumId: yerinde[0]!.konumId, kalemler: yerinde }];
+}
+
 // -H'de duran pay (karar bekleyen satırlar).
 export async function duranPay(db: Db, hataliId: number): Promise<PayKalemi[]> {
   const kalemler: PayKalemi[] = [];

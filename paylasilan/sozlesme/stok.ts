@@ -12,7 +12,7 @@ import { dosyaOzeti } from './dosya.ts';
 import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
 import { fazlaSevkOnayi, IS_DURUMU, KALEM_KAYNAGI, TASIMA } from './sevkiyat.ts';
 import { kontrolDoldurma } from './sevkiyat-kontrol.ts';
-import { hataliYeri } from './hatali-yeri.ts';
+import { hataliSonrakiYeri, hataliYeri } from './hatali-yeri.ts';
 import { HATALI_KARARLARI, kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
 
 // ---- Sabitler -------------------------------------------------------------------------------------------------
@@ -1917,6 +1917,8 @@ export const hataliTeslimGovdesi = z.object({ hedefIstasyonId: kimlik.optional()
 export type HataliTeslimGovdesi = z.output<typeof hataliTeslimGovdesi>;
 export const hataliTeslimCevabi = z.object({ teslimler: z.array(teslim), yer: hataliYeri, uyari: z.string().nullable() });
 export type HataliTeslimCevabi = z.output<typeof hataliTeslimCevabi>;
+export const hataliGonderCevabi = z.object({ teslimler: z.array(teslim), sonraki: hataliSonrakiYeri.nullable() });
+export type HataliGonderCevabi = z.output<typeof hataliGonderCevabi>;
 const secilecekYer = z.object({ id: z.number().int(), ad: z.string() });
 // onerilenId: kişinin hatalı parçayı son koyduğu alan.
 export const karantinaAlanlariCevabi = z.object({ alanlar: z.array(secilecekYer), onerilenId: z.number().int().nullable() });

@@ -1453,6 +1453,11 @@ function ardil(adimlar: readonly SepetAdimi[], a: SepetAdimi): SepetAdimi | unde
   }
   return undefined;
 }
+// 5349: bilinen adımdan çıkan parçanın rotadaki sonraki adımı; rotanın sonundaysa null.
+export function adimdanSonraki(adimlar: readonly SepetAdimi[], opNo: number): SepetAdimi | null {
+  const adim = adimlar.find((a) => a.opNo === opNo);
+  return adim === undefined ? null : ardil(adimlar, adim) ?? null;
+}
 // 5115: kendi kartına çıkan ara parça statü taşımaz; hangi adımdan çıktığı kartından bilinir (ciktiOpNolari: bu kartı çıkaran adımlar). Buradan
 // çıktıysa sonraki yer o adımın ardıdır. Başka yerde çıkıp buraya geldiyse ondan sonraki buradaki adımda işlenecektir, sonraki yer onun
 // ardıdır. Kartı hiçbir adım çıkarmıyorsa ya da buradan sonrasında adım yoksa null: sonrakiIstasyon geçerlidir.

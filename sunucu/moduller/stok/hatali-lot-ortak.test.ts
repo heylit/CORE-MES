@@ -8,7 +8,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { malzemeIstegiCevabi, toplamaAyrintiCevabi, uretimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { hataliTeslimCevabi, malzemeIstegiCevabi, teslimCevabi, toplamaAyrintiCevabi, uretimLotlariCevabi, type HataliTeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -255,3 +255,43 @@ export function hataliLotOrtami(onek: string) {
 }
 export type HataliLotOrtami = ReturnType<typeof hataliLotOrtami>;
 export type Kurulum = Awaited<ReturnType<HataliLotOrtami['kur']>>;
+
+// Kalite istasyonu, karantina alanı ve kaliteye teslim: parça karardan önce kaliteye gider.
+export function kaliteOrtami({ basla, ekle, hatali, istasyon, istek, kur, o, tamam }: HataliLotOrtami) {
+  // Testin kendi kalite istasyonları; önceki testinkiler pasiflenir.
+  async function kaliteIstasyonu(adet = 1): Promise<Ist[]> {
+    await o().sahip.sorgu("UPDATE istasyon SET aktif = false WHERE tip = 'kalite'");
+    const ist: Ist[] = [];
+    for (let i = 0; i < adet; i += 1) {
+      const s = await istasyon();
+      await o().sahip.sorgu("UPDATE istasyon SET tip = 'kalite' WHERE id = $1", [s.id]);
+      ist.push(s);
+    }
+    return ist;
+  }
+  let alanSira = 0;
+  async function karantinaAlani(adet: number): Promise<number[]> {
+    // Dolu alan pasiflenemez; önceki testin alanı depo yeri olur.
+    await o().sahip.sorgu("UPDATE stok_konum SET tur = 'depo_zemini' WHERE tur = 'karantina'");
+    const idler: number[] = [];
+    for (let i = 0; i < adet; i += 1) {
+      alanSira += 1;
+      idler.push(await ekle("INSERT INTO stok_konum (depo_id, kod, ad, tur) SELECT id, $1, $2, 'karantina' FROM stok_depo WHERE kod = 'ANA' RETURNING id", [`ORN-KRN${alanSira}`, `ORN karantina ${alanSira}`]));
+    }
+    return idler;
+  }
+  // Parça ilk adımda hatalı bulundu. Kalite istasyonu kayıttan önce vardır: kalite adımı onu taşır.
+  async function hataliKur(g: { adet?: number; hataliAdet?: number; statulu?: boolean; girdiler?: string[]; adim?: number; kalite?: number; alan?: number } = {}) {
+    const kaliteler = await kaliteIstasyonu(g.kalite ?? 1);
+    const alanlar = await karantinaAlani(g.alan ?? 1);
+    const x = await kur({ ...(g.adet === undefined ? {} : { adet: g.adet }), statulu: g.statulu ?? true, ...(g.adim === undefined ? {} : { adim: g.adim }), ...(g.girdiler === undefined ? {} : { girdiler: g.girdiler }) });
+    await basla(x.e, x.lot.id);
+    return { x, kaliteler, alanlar, h: await hatali(x.e, g.hataliAdet ?? 1, x.lot) };
+  }
+  type Teslimler = HataliTeslimCevabi['teslimler'];
+  const kaliteyeIste = (kayit: number, g: object = {}, kim = 'operator') => istek<HataliTeslimCevabi & Hata & { ayrinti?: unknown }>(kim, 'POST', `/stok/hatali-parcalar/${kayit}/kaliteye-teslim`, g);
+  const kaliteye = async (kayit: number, g: object = {}): Promise<HataliTeslimCevabi> => hataliTeslimCevabi.parse(await tamam(kaliteyeIste(kayit, g)));
+  const alIste = (t: Teslimler[number], g: object = {}, kim = 'depo') => istek<Hata>(kim, 'POST', `/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar, ...g });
+  const al = async (t: Teslimler[number], g: object = {}) => teslimCevabi.parse(await tamam(alIste(t, g)));
+  return { al, alIste, hataliKur, karantinaAlani, kaliteIstasyonu, kaliteye, kaliteyeIste };
+}

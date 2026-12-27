@@ -21,7 +21,7 @@ import { ayarSemasi } from './ayarlar.ts';
 import { ELLE_SECILEN_TURLER, EMIR_TURLERI, EMIR_TURU_ADLARI } from './emir-turleri.ts';
 import { bagliDosyaSemasi } from './dosya.ts';
 import { fasonGidisFazlasi, fazlaOzeti } from './fazla.ts';
-import { hataliYeri } from './hatali-yeri.ts';
+import { hataliSonrakiYeri, hataliYeri } from './hatali-yeri.ts';
 
 // Taslak planlanmamış emirdir ("Plana al" planlı yapar). Ekrandaki adlar: taslak, serbest (planlı), üretimde (başladı), tamamlanan (bitti).
 export const EMIR_DURUMLARI = ['taslak', 'planli', 'basladi', 'bitti', 'iptal'] as const;
@@ -1565,6 +1565,8 @@ export const hataliKaydiSemasi = z.object({
   kurul: z.object({ karar: z.enum(HATALI_KARARLARI), ciddiyet: z.string() }).nullable().optional(),
   // 5349: kararı bekleyen parçanın yeri; lotsuz işte ve yeri bilinmeyende null.
   yer: hataliYeri.nullable().optional(),
+  // 5349: kararı verilmiş parçanın sonraki yeri; hurdada ve bilinmeyende null.
+  sonraki: hataliSonrakiYeri.nullable().optional(),
 });
 // 4637 D6 (Hatalı −1, 20.12 a): operatör kendi son hatalı kaydını kalite karar vermeden iptal eder (kol üst emre döner, -K iptal olur).
 // Aday okuması terminal tuşunu açar ya da "kaliteden düzeltilir" diye kapatır; kayıt yoksa null. bitis: iptalin son anı (engel yoksa);

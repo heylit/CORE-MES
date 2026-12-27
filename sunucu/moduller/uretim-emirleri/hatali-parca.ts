@@ -7,7 +7,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type {
   HataliCevabi, HataliIptalAdayiCevabi, HataliIptalCevabi, HataliKaydi, HataliKaydiOzeti, HataliKarari, HataliSayilmayanSorusu,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { HataliYeri } from '#paylasilan/sozlesme/hatali-yeri.ts';
+import type { HataliSonrakiYeri, HataliYeri } from '#paylasilan/sozlesme/hatali-yeri.ts';
 import { sayilmayanMetni, type HataliSayilmayan } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { SABIT_HURDA_KODLARI, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { aktifIstasyonlar, makineler, operasyonTipleri } from '../istasyonlar/disari.ts';
@@ -56,7 +56,18 @@ export interface KarantinaKarariIstegi {
 }
 type LotOzeti = { id: number; lotNo: string };
 // kaynak: -K'nin ayrıldığı lot (hatalı parçanın lotu); hurda kararında hammadde ondan düşer.
-export type KarantinaKarariCozucusu = (db: Db, g: KarantinaKarariIstegi) => Promise<{ karantina: LotOzeti | null; lot: LotOzeti | null; kaynak: LotOzeti | null; uyari: string | null }>;
+export type KarantinaKarariCozucusu = (db: Db, g: KarantinaKarariIstegi) => Promise<{ karantina: LotOzeti | null; lot: LotOzeti | null; kaynak: LotOzeti | null; uyari: string | null; ilerlet?: KararIlerletici | null }>;
+// 5349: karardan sonra parça bulunduğu yerden ilerler (stok). yerineKoy karar sayımından hemen sonra, yolla kol katılıp kalkan adımlar silindikten
+// sonra çağrılır. Dönen metin kararın uyarısına eklenir. Payı ayrılmamış kayıtta ve lotsuz işte yoktur.
+export interface KararIlerletici {
+  yerineKoy: (db: Db) => Promise<void>;
+  yolla: (db: Db, y: { uretimEmriId: number; isEmriId: number; hedefEmirId: number }) => Promise<string | null>;
+  hurdaya: (db: Db) => Promise<string>;
+}
+export interface HataliKaydiKarari { kayitId: number; karar: HataliKarari | null; rework: { isEmriId: number; uretimEmriId: number; istasyonId: number | null; durum: IsEmriSatiri['durum']; fason: boolean } | null }
+export type HataliSonrakiCozucusu = (db: Db, kayitlar: readonly HataliKaydiKarari[]) => Promise<Map<number, HataliSonrakiYeri>>;
+let hataliSonrakiCozucusu: HataliSonrakiCozucusu | null = null;
+export function hataliSonrakiCozucusuKaydet(c: HataliSonrakiCozucusu | null): void { hataliSonrakiCozucusu = c; }
 // 4620 D8: hatalı kaydı başına lot numaraları (stok); bağlanmamışsa özet lot alanını boş verir (uydurmaz).
 export interface HataliLotlari { karantina: string | null; dogan: string | null; kaynak: string | null }
 export type HataliLotlariCozucusu = (db: Db, idler: readonly number[]) => Promise<Map<number, HataliLotlari>>;
@@ -335,6 +346,27 @@ export async function hataliTeslimeKilitle(db: Db, kayitId: number): Promise<Hat
   };
 }
 
+// Rework parçasının gideceği adım, anahtarı rework adımı. Rework adımı parça gönderilmeden kapandıysa sıradaki açık adımdır (tekrar): parça yolsuz kalmaz.
+async function reworkHedefleri(db: Db, idler: readonly number[]): Promise<Map<number, NonNullable<HataliKaydiKarari['rework']>>> {
+  const adimlar = idler.length === 0 ? [] : await s.isEmirleriBul(db, idler);
+  const bitenler = adimlar.filter((i) => i.durum === 'tamam');
+  const emirlerin = bitenler.length === 0 ? [] : await s.isEmirleriGetir(db, [...new Set(bitenler.map((i) => i.uretimEmriId))]);
+  const hedef = (i: IsEmriSatiri): IsEmriSatiri => (i.durum !== 'tamam' ? i
+    : emirlerin.filter((x) => x.uretimEmriId === i.uretimEmriId && x.sira > i.sira && x.durum !== 'tamam' && x.durum !== 'iptal').sort((x, y) => x.sira - y.sira)[0] ?? i);
+  return new Map(adimlar.map((i) => {
+    const h = hedef(i);
+    return [i.id, { isEmriId: h.id, uretimEmriId: h.uretimEmriId, istasyonId: h.istasyonId, durum: h.durum, fason: h.fasonFirmaId !== null || h.fasonFirmasiz }];
+  }));
+}
+// Rework parçasını planlamanın seçtiği istasyona göndermenin bilmesi gereken; kayıt ve emirleri kilitli kalır.
+export async function reworkGonderimineKilitle(db: Db, kayitId: number): Promise<HataliKaydiKarari> {
+  await hataliKaydiKilitle(db, kayitId);
+  const kayit = (await s.hataliKaydiBul(db, kayitId))!;
+  if (kayit.iptalZamani !== null) throw bulunamadi(HATALI_KAYIT_YOK);
+  const id = kayit.reworkIsEmriId;
+  return { kayitId, karar: kayit.karar, rework: id === null ? null : (await reworkHedefleri(db, [id])).get(id) ?? null };
+}
+
 // 4877: onay imzası yazılmadan önce, hataliKaydiKilitle'den sonra sorulur: artık uygulanamayacak karara imza toplanmaz. Ret, son imzadaki rettir.
 export async function kurulKarariniDenetle(db: Db, kayitId: number, karar: HataliKarari): Promise<void> {
   const ilk = await s.hataliKaydiBul(db, kayitId);
@@ -432,6 +464,7 @@ async function kararUygula(
       uretimEmriId: hedef.id, isEmriId: kalite.id, istasyonId, kisiId, fark: kayit.adet, refakatPartisiId: null,
       kaliteDurumu: g.karar === 'sartli_kabul' ? 'sartli' : 'serbest', ...(g.karar === 'rework' ? {} : parcadan),
     });
+    if (g.karar !== 'rework') await lot?.ilerlet?.yerineKoy(db);
   } else if (g.karar === 'hurda') {
     await s.sayimEkle(db, { ...sayim, tur: 'hurda', hurdaNedeniId: kayit.hurdaNedeniId });
     uyari = await hurdaSayimiBildir(db, { uretimEmriId: hedef.id, isEmriId: kalite.id, kisiId, hurdaNedeniId: kayit.hurdaNedeniId, fark: kayit.adet, ...parcadan });
@@ -444,9 +477,12 @@ async function kararUygula(
   if (!arsivde && g.karar !== 'rework') {
     uyari = [uyari, await ayrilaniKapat(db, kayit, hedef.id, kisiId, an, !saglamGecer)].filter((u) => u !== null).join(' ') || null;
   } else if (!arsivde) await siradakiIstasyonuYaz(db, hedef.id);
+  const ilerleme = lot?.ilerlet == null || arsivde ? null
+    : kabulKarariMi(g.karar) ? await lot.ilerlet.yolla(db, { uretimEmriId: kayit.uretimEmriId, isEmriId: kayit.isEmriId, hedefEmirId: hedef.id })
+    : g.karar === 'hurda' ? await lot.ilerlet.hurdaya(db) : null;
   const [ozet] = await ozetle(db, [(await s.hataliKaydiBul(db, kayit.id))!]);
   const lotUyarisi = lot === null ? null : lot.uyari ?? (lot.lot !== null && g.karar === 'rework' ? `lot ${lot.lot.lotNo} kartı basılsın` : null);
-  return { kayit: ozet!, uyari: [uyari, lotUyarisi].filter((u) => u !== null && u !== '').join(' · ') || null };
+  return { kayit: ozet!, uyari: [uyari, lotUyarisi, ilerleme].filter((u) => u !== null && u !== '').join(' · ') || null };
 }
 
 // Rework adımı ya da onun tekrarı.
@@ -619,6 +655,10 @@ async function ozetle(db: Db, satirlar: readonly HataliKaydiSatiri[]): Promise<H
   const kurulda = await kurulBekleyenler(db, satirlar.filter((r) => r.karar === null && r.iptalZamani === null).map((r) => r.id));
   const lotlar = hataliLotlariCozucusu === null ? new Map<number, HataliLotlari>() : await hataliLotlariCozucusu(db, satirlar.map((r) => r.id));
   const yerler = hataliYerleriCozucusu === null ? new Map<number, HataliYeri>() : await hataliYerleriCozucusu(db, satirlar.map((r) => r.id));
+  const kararli = satirlar.filter((r) => r.karar !== null);
+  const reworkler = await reworkHedefleri(db, kararli.flatMap((r) => (r.karar === 'rework' && r.reworkIsEmriId !== null ? [r.reworkIsEmriId] : [])));
+  const sonrakiler = hataliSonrakiCozucusu === null || kararli.length === 0 ? new Map<number, HataliSonrakiYeri>()
+    : await hataliSonrakiCozucusu(db, kararli.map((r) => ({ kayitId: r.id, karar: r.karar, rework: r.reworkIsEmriId === null ? null : reworkler.get(r.reworkIsEmriId) ?? null })));
   return satirlar.map((r) => {
     const neden = nedenler.get(r.hurdaNedeniId);
     return {
@@ -631,7 +671,7 @@ async function ozetle(db: Db, satirlar: readonly HataliKaydiSatiri[]): Promise<H
       kararZamani: r.kararZamani, kararNotu: r.kararNotu, ncrKimlik: r.ncrKimlik,
       arsivde: hataliArsivdeMi({ durum: r.hedefDurum, arsiv: r.hedefArsiv }, { durum: r.kokDurum, arsiv: r.kokArsiv }, r.kokKapanisVar),
       lot: lotlar.get(r.id) ?? { karantina: null, dogan: null, kaynak: null }, sayilmayan: sayilmayanOzeti(r, sayilmayan.get(r.id)), bolunenKayitId: r.bolunenKayitId, ilkAdet: r.ilkAdet,
-      kurul: kurulOzeti(kurulda.get(r.id)), yer: yerler.get(r.id) ?? null,
+      kurul: kurulOzeti(kurulda.get(r.id)), yer: yerler.get(r.id) ?? null, sonraki: sonrakiler.get(r.id) ?? null,
     };
   });
 }

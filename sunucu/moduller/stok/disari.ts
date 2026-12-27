@@ -403,6 +403,7 @@ export const hataliKayitLotlari = (db: Db, idler: readonly number[]): ReturnType
 export const hataliTeslimleriniKilitle = (db: Db, kayitId: number): Promise<void> => servis.hataliTeslimleriniKilitle(db, kayitId);
 export const hataliIptalEngeli = (db: Db, kayitId: number): Promise<string | null> => servis.hataliIptalEngeli(db, kayitId);
 export const hataliYerleri = (db: Db, idler: readonly number[]): ReturnType<typeof servis.hataliYerleri> => servis.hataliYerleri(db, idler);
+export const hataliSonrakiYerleri = (db: Db, kayitlar: Parameters<typeof servis.hataliSonrakiYerleri>[1]): ReturnType<typeof servis.hataliSonrakiYerleri> => servis.hataliSonrakiYerleri(db, kayitlar);
 export const karantinaAyir = (db: Db, g: servis.KarantinaIstegi): ReturnType<typeof servis.karantinaAyir> => akistan(db, 'terminal', () => servis.karantinaAyir(db, g));
 // 4637 D6: hatalı kaydı iptali -K lotunu iptal eder ; adıma geri dönen parça kadar fazla hurda yerine konur (5334). Çağıranın işleminde.
 export const karantinaIptal = (db: Db, g: { hataliKaydiId: number; kisiId: number; uretimEmriId: number }): ReturnType<typeof servis.karantinaIptal> => akistan(db, 'terminal', async () => {
@@ -413,7 +414,15 @@ export const karantinaIptal = (db: Db, g: { hataliKaydiId: number; kisiId: numbe
 // 4877: kısmi kararda hatalı lotu ikiye bölünür (stok yazılmaz); çağıranın işleminde.
 export const karantinaBol = (db: Db, g: Parameters<typeof servis.karantinaBol>[1]): Promise<void> => akistan(db, 'kalite', () => servis.karantinaBol(db, g));
 // 4620 D5d: Kalite Merkezi kararı -K lotunu kapatır, hurdada -H, reworkte -W doğurur; çağıranın işleminde, kalite sayımından önce.
-export const karantinaKarari = (db: Db, g: servis.KarantinaKarariIstegi): ReturnType<typeof servis.karantinaKarari> => akistan(db, 'kalite', () => servis.karantinaKarari(db, g));
+export const karantinaKarari = (db: Db, g: servis.KarantinaKarariIstegi): ReturnType<typeof servis.karantinaKarariVeIlerleme> => akistan(db, 'kalite', async () => {
+  const { ilerlet, ...sonuc } = await servis.karantinaKarariVeIlerleme(db, g);
+  return {
+    ...sonuc,
+    ilerlet: ilerlet === null ? null : {
+      yerineKoy: (d) => akistan(d, 'kalite', () => ilerlet.yerineKoy(d)), yolla: (d, y) => akistan(d, 'kalite', () => ilerlet.yolla(d, y)), hurdaya: ilerlet.hurdaya,
+    },
+  };
+});
 // İlk parça kararı (131 b): emrin karar bekleyen parçası serbest ya da red olur.
 export const kaliteKarariYansit = (db: Db, g: servis.KaliteKarariYansimasi): Promise<{ uyari: string | null }> => akistan(db, 'kalite', () => servis.kaliteKarariYansit(db, g));
 // 4877 D3c: sınır dışı ölçümde emrin ayrılabilir parçası (salt okunur) ve yerinde kalite değişimi; sayımın eşi Kalite Merkezi'nde, aynı işlemdedir.
