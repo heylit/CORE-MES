@@ -3,8 +3,9 @@ import type {
   AlternatifSeti, AlternatifZarfi, KabulSiniri, KartAlternatifleriCevabi, MuadilTuru, SeciliAlternatif, SinirDegeri, SinirNiteligi, ZarfKarti,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import {
-  Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
+  Dugme, DurumKutusu, Girdi, Kart, KayitHatasi, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
+import { useAcilisFormu } from '../../../../ortak/veri/acilis-kaydi.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import type { MalzemeYetkisi } from '../yetki.ts';
@@ -52,11 +53,12 @@ export function KartAlternatifleri({ kart, kartlar, yetki, ac }: {
   const hammadde = kart.kayit.tur === 'hammadde';
   const zarf = useKartZarfi(hammadde ? kart.no : null);
   const bolum = useKartAlternatifleri(kart.no);
-  const [duzenlenen, duzenlenenYaz] = useState<Satir | null>(null);
+  const [duzenlenen, duzenlenenYaz] = useState<SinirNiteligi | null>(null);
   if (bolum.isPending || (hammadde && zarf.isPending)) return null;
   if (bolum.isError) return <Kart baslik="Alternatifler" simge="target"><DurumKutusu durum="hata" yenile={() => { void bolum.refetch(); }} /></Kart>;
   const z = zarf.data?.zarf ?? null;
   const kartSiniri = (n: SinirNiteligi) => bolum.data.siniri.find((x) => x.nitelik === n && x.kapsamTuru === 'kart') ?? null;
+  const duzenlenenSatir = duzenlenen === null || z === null ? undefined : satirlar(z).find((s) => s.nitelik === duzenlenen);
   return (
     <Kart baslik="Alternatifler" simge="target">
       <div className="tc-alt tc-kalt">
@@ -83,7 +85,7 @@ export function KartAlternatifleri({ kart, kartlar, yetki, ac }: {
                   </span>
                   <span className="tc-alt-kaynak">{s.kaynak}</span>
                   {yetki.tanimYaz && (
-                    <button type="button" className="tc-kalt-kalem" onClick={() => duzenlenenYaz(s)} aria-label={`${nitelikAdi(s.nitelik)} sınırını düzenle`} title="Sınırı düzenle">
+                    <button type="button" className="tc-kalt-kalem" onClick={() => duzenlenenYaz(s.nitelik)} aria-label={`${nitelikAdi(s.nitelik)} sınırını düzenle`} title="Sınırı düzenle">
                       <Simge ad="edit" boyut="k" />
                     </button>
                   )}
@@ -95,8 +97,8 @@ export function KartAlternatifleri({ kart, kartlar, yetki, ac }: {
         <AlternatifTablosu kart={kart} kartlar={kartlar} bolum={bolum.data} kuraldan={zarf.data?.kartlar ?? []} yaz={yetki.tanimYaz} ac={ac} />
         {yetki.tanimYaz && <EsdegerBagla kart={kart} kartlar={kartlar} esdegerVar={bolum.data.esdegerler.length > 0} />}
       </div>
-      {duzenlenen && (
-        <SinirPenceresi kartNo={kart.no} satir={duzenlenen} kayit={kartSiniri(duzenlenen.nitelik)} kapat={() => duzenlenenYaz(null)} />
+      {duzenlenenSatir !== undefined && (
+        <SinirPenceresi kartNo={kart.no} sinir={{ satir: duzenlenenSatir, kayit: kartSiniri(duzenlenenSatir.nitelik) }} kapat={() => duzenlenenYaz(null)} />
       )}
     </Kart>
   );
@@ -439,7 +441,16 @@ function EsdegerBagla({ kart, kartlar, esdegerVar }: { kart: KatalogKarti; kartl
   );
 }
 
-function SinirPenceresi({ kartNo, satir, kayit, kapat }: { kartNo: number; satir: Satir; kayit: KabulSiniri | null; kapat: () => void }) {
+interface SinirOzellikleri { kartNo: number; sinir: { satir: Satir; kayit: KabulSiniri | null }; kapat: () => void }
+// Kartın kendi sınırı yoksa sürüm de yoktur; pencere açıkken başkasının eklediği sınır da değişiklik sayılır.
+const sinirSurumu = (s: SinirOzellikleri['sinir']) => s.kayit?.surum ?? null;
+
+function SinirPenceresi({ sinir, ...z }: SinirOzellikleri) {
+  const { kayit, anahtar, yenile } = useAcilisFormu(sinir, { surumu: sinirSurumu });
+  return <SinirAlanlari key={anahtar} sinir={kayit} yenile={yenile} {...z} />;
+}
+
+function SinirAlanlari({ kartNo, sinir: { satir, kayit }, kapat, yenile }: SinirOzellikleri & { yenile: (() => void) | undefined }) {
   const kaydet = useSinirKaydet();
   const kaldir = useSinirKaldir();
   const { bildir } = useBildirim();
@@ -456,14 +467,12 @@ function SinirPenceresi({ kartNo, satir, kayit, kapat }: { kartNo: number; satir
       : { kapsamTuru: 'kart' as const, kapsam: String(kartNo), nitelik: satir.nitelik, degerler: null, alt: sayiOku(alt), ust: sayiOku(ust) };
     kaydet.mutate({ ...govde, ...(kayit ? { surum: kayit.surum } : {}) }, {
       onSuccess: () => { bildir('tamam', 'Sınır kaydedildi'); kapat(); },
-      onError: (e) => bildir('hata', hataIletisi(e, 'Sınır kaydedilemedi')),
     });
   };
   const sil = () => {
     if (!kayit) return;
     kaldir.mutate({ id: kayit.id, surum: kayit.surum }, {
       onSuccess: () => { bildir('tamam', 'Kartın sınırı kaldırıldı; üst kapsam geçerli'); kapat(); },
-      onError: (e) => bildir('hata', hataIletisi(e, 'Sınır kaldırılamadı')),
     });
   };
   return (
@@ -482,6 +491,8 @@ function SinirPenceresi({ kartNo, satir, kayit, kapat }: { kartNo: number; satir
       )}
     >
       <div className="tc-alt-form">
+        <KayitHatasi ileti={kaydet.isError ? hataIletisi(kaydet.error, 'Sınır kaydedilemedi') : null} yenile={yenile} />
+        <KayitHatasi ileti={kaldir.isError ? hataIletisi(kaldir.error, 'Sınır kaldırılamadı') : null} yenile={yenile} />
         <p className="tc-alt-not">Bu kartın sınırı grup ve kalite kuralını ezer. Kaldırılırsa üst kapsam geçerli olur.</p>
         {satir.tur === 'liste' ? (
           <>

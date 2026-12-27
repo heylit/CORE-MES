@@ -6,6 +6,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { Gorev, Proje, ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import type { ApqpCevabi, Teslimat } from '#paylasilan/sozlesme/projeler-apqp.ts';
+import { acikFormSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ProjeAyrinti } from './ProjeAyrinti.tsx';
 import { isik, oncekiAcikSartlar, paketMetni } from './apqp-gorunum.ts';
@@ -558,3 +559,18 @@ describe('APQP satırdan görev (4205 D3)', () => {
   });
 });
 
+acikFormSinavi('APQP künyesi', {
+  ac: async () => {
+    sunucuKur(KALITE, apqp());
+    const eski = apqp();
+    const d = cakismaSunucusu({ oku: (y) => y === '/projeler/1/apqp', yeni: { ...eski, apqp: { ...eski.apqp!, sopTarihi: '2027-05-01', surum: 5 } }, yaz: /projeler\/1\/apqp\/kunye$/, yeniSurum: 5 });
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Künyeyi düzenle/ }));
+    await screen.findByLabelText('PPAP sunumu');
+    return d;
+  },
+  yaz: () => { fireEvent.change(screen.getByLabelText('PPAP sunumu'), { target: { value: '2027-03-01' } }); },
+  kaydet: () => { fireEvent.click(screen.getByRole('button', { name: 'Kaydet' })); },
+  gorur: () => { expect(screen.getByLabelText<HTMLInputElement>('Seri üretim (SOP)').value).toBe('2027-05-01'); },
+});

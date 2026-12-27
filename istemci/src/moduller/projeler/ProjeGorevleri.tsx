@@ -3,7 +3,8 @@ import type {
   Gorev, GorevDurumu, GorevEkleGovdesi, GorevGuncelleGovdesi, ProjeYonetimiCevabi,
 } from '#paylasilan/sozlesme/projeler.ts';
 import { useNavigate } from 'react-router-dom';
-import { AcKapa, CokSatir, Dugme, Girdi, IsaretKutusu, Kart, Menu, Pencere, Rozet, Secim, Tablo, kayitIziSutunu, type MenuOgesi, type Sutun } from '../../ortak/arayuz/index.ts';
+import { AcKapa, CokSatir, Dugme, Girdi, IsaretKutusu, Kart, KayitHatasi, Menu, Pencere, Rozet, Secim, Tablo, kayitIziSutunu, type MenuOgesi, type Sutun } from '../../ortak/arayuz/index.ts';
+import { useAcilisFormu } from '../../ortak/veri/acilis-kaydi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import {
   GOREV_DURUMLARI, GOREV_DURUM_METNI, GOREV_DURUM_TONU, GOREV_ISLEMI, atamaMetni, bugun, gorevDurumMetni, gunFarki, sapmaMetni, tarihMetni,
@@ -233,9 +234,16 @@ export const asamaKipi = (asama: string | null): string =>
 // 4314: teslimat null ise görev yalnız faza verilir (teslimatı olmayan Planlama fazı gibi): aşama fazdır, satıra bağlanmaz, kanıt zorunlu gelmez.
 export interface ApqpSatirOnerisi { teslimat: string | null; ad: string; faz: number; hedef: string }
 
-export function GorevFormu({ projeId, yonetim, gorev, kapat, apqp = null }: {
+interface GorevFormuOzellikleri {
   projeId: number; yonetim: ProjeYonetimiCevabi; gorev: Gorev | null; kapat: () => void; apqp?: ApqpSatirOnerisi | null;
-}) {
+}
+
+export function GorevFormu({ gorev, ...z }: GorevFormuOzellikleri) {
+  const { kayit, anahtar, yenile } = useAcilisFormu(gorev);
+  return <GorevAlanlari key={anahtar} gorev={kayit} yenile={yenile} {...z} />;
+}
+
+function GorevAlanlari({ projeId, yonetim, gorev, kapat, apqp = null, yenile }: GorevFormuOzellikleri & { yenile: (() => void) | undefined }) {
   const kimlik = useId();
   const satir = gorev === null ? apqp : null;
   const satirAsamasi = satir === null ? null : `Faz ${String(satir.faz)} · ${FAZ_ADLARI[satir.faz - 1] ?? ''}`;
@@ -380,7 +388,7 @@ export function GorevFormu({ projeId, yonetim, gorev, kapat, apqp = null }: {
         <div className="tc-form-tam">
           <CokSatir etiket="Açıklama" value={aciklama} maxLength={1000} onChange={(e) => { aciklamaYaz(e.target.value); }} />
         </div>
-        {komut.isError && <p className="tc-form-tam tc-prj-hata" role="alert">{hataIletisi(komut.error, 'Görev kaydedilemedi')}</p>}
+        {komut.isError && <div className="tc-form-tam"><KayitHatasi ileti={hataIletisi(komut.error, 'Görev kaydedilemedi')} yenile={yenile} /></div>}
       </form>
     </Pencere>
   );

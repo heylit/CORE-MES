@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { Alet, AletAyrintiCevabi, ListeCevabi, Tur, TurListesiCevabi } from '#paylasilan/sozlesme/kalibrasyon.ts';
+import { acikFormSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { AletTurleri, OlcuAletleri } from './OlcuAletleri.tsx';
@@ -545,4 +546,18 @@ describe('adresle açılan pencereler (Ctrl K, kart #1243)', () => {
     await listeBekle();
     expect(screen.queryByRole('dialog', { name: 'Alet ekle' })).toBeNull();
   });
+});
+
+acikFormSinavi('Ölçü aleti formu', {
+  ac: async () => {
+    sunucuKur(YAZAR);
+    const d = cakismaSunucusu({ oku: (y) => y === '/olcu-aletleri/1', yeni: { ...AYRINTI_KAYITLI, yer: 'Dolap Z', surum: 3 }, yaz: /olcu-aletleri\/1\/guncelle$/, yeniSurum: 3 });
+    ac('aletler', '?alet=1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' }));
+    await screen.findByLabelText('Yer / zimmet');
+    return d;
+  },
+  yaz: () => { fireEvent.change(screen.getByLabelText('Ad'), { target: { value: 'ORN-Yeni ad' } }); },
+  kaydet: () => { fireEvent.click(screen.getByRole('button', { name: 'Kaydet' })); },
+  gorur: () => { expect(screen.getByLabelText<HTMLInputElement>('Yer / zimmet').value).toBe('Dolap Z'); },
 });

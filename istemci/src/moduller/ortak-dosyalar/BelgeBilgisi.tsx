@@ -5,7 +5,8 @@ import type {
   BaglanabilirKayit, BelgeTurleriCevabi, BilgiAlani, BilgiDegeri, BilgiGirdisi, DosyaBilgiGovdesi, OrtakDosya,
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { BILGI_METIN_SINIRI } from '#paylasilan/sozlesme/ortak-dosyalar-sabitleri.ts';
-import { Dugme, DurumKutusu, Girdi, KayitSecici, Pencere, Rozet, Secim, Simge, useBildirim, type SeciliKayit, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, KayitHatasi, KayitSecici, Pencere, Rozet, Secim, Simge, useBildirim, type SeciliKayit, type Sutun } from '../../ortak/arayuz/index.ts';
+import { useAcilisFormu } from '../../ortak/veri/acilis-kaydi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useTekGonderim } from '../../ortak/veri/korumali-komut.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -170,7 +171,14 @@ export function BilgiOzeti({ dosya, tanim, duzenleyebilir, duzenle }: { dosya: O
   );
 }
 
-export function BilgiPenceresi({ dosya, yol, kapat }: { dosya: OrtakDosya; yol: string; kapat: () => void }) {
+interface BilgiPenceresiOzellikleri { dosya: OrtakDosya; yol: string; kapat: () => void }
+
+export function BilgiPenceresi({ dosya, ...z }: BilgiPenceresiOzellikleri) {
+  const { kayit, anahtar, yenile } = useAcilisFormu(dosya);
+  return <BilgiAlanlari key={anahtar} dosya={kayit} yenile={yenile} {...z} />;
+}
+
+function BilgiAlanlari({ dosya, yol, kapat, yenile }: BilgiPenceresiOzellikleri & { yenile: (() => void) | undefined }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const q = useBelgeTurleri();
@@ -178,7 +186,7 @@ export function BilgiPenceresi({ dosya, yol, kapat }: { dosya: OrtakDosya; yol: 
   const kaydet = useTekGonderim<DosyaBilgiGovdesi, OrtakDosya>({
     mutationFn: (g) => api.post<OrtakDosya>(`${yol}/bilgi`, g),
     onSuccess: async () => { await istemci.invalidateQueries({ queryKey: anahtarlar.kok }); bildir('tamam', 'Belge bilgileri kaydedildi.'); kapat(); },
-    onError: (h) => bildir('hata', hataIletisi(h, 'Bilgiler kaydedilemedi')),
+    onError: () => { void istemci.invalidateQueries({ queryKey: anahtarlar.kok }); },
   });
   const eksik = q.data === undefined ? [] : eksikZorunlu(taslak, q.data);
   return (
@@ -196,6 +204,7 @@ export function BilgiPenceresi({ dosya, yol, kapat }: { dosya: OrtakDosya; yol: 
         </>
       )}
     >
+      <KayitHatasi ileti={kaydet.isError ? hataIletisi(kaydet.error, 'Bilgiler kaydedilemedi') : null} yenile={yenile} />
       {q.isPending && <DurumKutusu durum="yukleniyor" />}
       {q.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Belge türleri okunamadı')} />}
       {q.data !== undefined && (

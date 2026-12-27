@@ -6,6 +6,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { EmirCevabi, KararSatiri, OlayListeCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { GEREKCEYLE_KAPANIS_IMZASI, IMZA_ANLAMLARI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
+import { acikFormSinavi, baskasiYazarkenKaydet, cakismaSunucusu } from '../../../ortak/veri/cakisma-test-ortak.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { EmirDetay } from './EmirDetay.tsx';
 
@@ -514,5 +515,64 @@ describe('ECO detay', () => {
     const gunluk = await screen.findByRole('table', { name: 'Olay günlüğü' });
     await within(gunluk).findByText('kayit: ECO-0007');
     expect(within(gunluk).queryByText('kayit: ECO-0099')).toBeNull();
+  });
+});
+
+const HAZIRLANAN: EmirCevabi = { ...EMIR, durum: 'revizyon_hazirlaniyor' };
+const kalemliEmir = (surum: number, ...ozetler: string[]): EmirCevabi => ({
+  ...HAZIRLANAN, surum, kalemler: ozetler.map((ozet, i) => ({ ...EMIR.kalemler[0]!, id: 11 + i, malzeme: { malzemeId: 41 + i, kod: `PRC-00${String(i + 1)}`, ad: 'Örnek parça' }, ozet })),
+});
+const kalemFormu = (kod: string) => within(screen.getByRole('form', { name: `${kod} kalemi` }));
+const ozetYaz = (kod: string, deger: string) => { fireEvent.change(kalemFormu(kod).getByLabelText('Değişiklik özeti'), { target: { value: deger } }); };
+const ozetOku = (kod: string) => kalemFormu(kod).getByLabelText<HTMLTextAreaElement>('Değişiklik özeti').value;
+const kalemiKaydet = (kod: string) => { fireEvent.click(kalemFormu(kod).getByRole('button', { name: 'Kalemi kaydet' })); };
+const kalemEkrani = async (yeni: EmirCevabi, eski = kalemliEmir(4, 'ORN-bir', 'ORN-iki')) => {
+  sunucuKur(eski);
+  const d = cakismaSunucusu({ oku: (y) => y === '/degisiklik-yonetimi/emirler/7', yeni, yaz: /kalem-kaydet$/, yeniSurum: yeni.surum });
+  ac('/degisiklik-yonetimi/degisiklikler/emirler/7?sekme=revizyon');
+  await screen.findByRole('form', { name: 'PRC-001 kalemi' });
+  return d;
+};
+acikFormSinavi('Emir kalemi', {
+  ac: () => kalemEkrani({ ...kalemliEmir(5, 'ORN-bir', 'ORN-iki'), kalemler: kalemliEmir(5, 'ORN-başkası yazdı', 'ORN-iki').kalemler }),
+  yaz: () => { ozetYaz('PRC-001', 'ORN-benim'); },
+  kaydet: () => { kalemiKaydet('PRC-001'); },
+  gorur: () => { expect(ozetOku('PRC-001')).toBe('ORN-başkası yazdı'); },
+});
+describe('Emir kalemi kartı hep ekrandadır', () => {
+  it('başka kalem değiştiyse çakışma sayılmaz: yazılan durur ve güncel sürümle kaydedilir', async () => {
+    const d = await kalemEkrani(kalemliEmir(5, 'ORN-bir', 'ORN-başkası yazdı'));
+    ozetYaz('PRC-001', 'ORN-benim');
+    expect(await baskasiYazarkenKaydet('arkada yenilendi', d, () => { kalemiKaydet('PRC-001'); })).toEqual([200]);
+    expect(d.istekler[0]?.govde).toMatchObject({ kalemId: 11, ozet: 'ORN-benim', surum: 5 });
+  });
+
+  it('dokunulmamış kart yenilenen kaydı gösterir', async () => {
+    const d = await kalemEkrani(kalemliEmir(5, 'ORN-bir', 'ORN-başkası yazdı'));
+    expect(ozetOku('PRC-002')).toBe('ORN-iki');
+    d.baskasiYazar();
+    ozetYaz('PRC-001', 'ORN-benim');
+    kalemiKaydet('PRC-001');
+    await waitFor(() => { expect(ozetOku('PRC-002')).toBe('ORN-başkası yazdı'); });
+    expect(ozetOku('PRC-001')).toBe('ORN-benim');
+  });
+
+  it('kendi kaydından sonra yeniden kaydetmek çakışma sayılmaz', async () => {
+    const d = await kalemEkrani(kalemliEmir(5, 'ORN-benim', 'ORN-iki'), kalemliEmir(4, 'ORN-bir', 'ORN-iki'));
+    // İlk kayıt açılıştaki sürümle gider ve kabul edilir; sonraki okuma onu taşır.
+    const asil = globalThis.fetch;
+    const surumler: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      if (!adres.endsWith('/kalem-kaydet')) return asil(adres, ayar);
+      surumler.push((JSON.parse(String(ayar?.body)) as { surum: number }).surum);
+      d.baskasiYazar();
+      return json(200, {});
+    }));
+    ozetYaz('PRC-001', 'ORN-benim');
+    kalemiKaydet('PRC-001');
+    expect(await screen.findByText('PRC-001 kaydedildi.')).toBeTruthy();
+    ozetYaz('PRC-001', 'ORN-benim iki');
+    kalemiKaydet('PRC-001');
+    await waitFor(() => { expect(surumler).toEqual([4, 5]); });
   });
 });
