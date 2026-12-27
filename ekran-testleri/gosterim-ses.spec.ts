@@ -60,7 +60,10 @@ test('ses kapalı gelir; açılınca balondaki cümle okunur, cümle bitmeden ad
   // Öteki adıma geçince okunan cümle kesilir, yenisi başlar.
   await oynatici(page, tanim).getByRole('button', { name: 'Sonraki adım' }).click();
   expect((await ses(page)).calar).toBe(false);
+  // Cümle okunurken kapatılınca ses de susar.
+  await expect.poll(async () => (await ses(page)).calar).toBe(true);
   await oynatici(page, tanim).getByRole('button', { name: 'Kapat' }).click();
+  await expect.poll(async () => (await ses(page)).calar).toBe(false);
   await yardimdanAc(page, /Baştan sona/);
   await expect(dugme(page)).toHaveAttribute('aria-pressed', 'true');
   await balon(page, 0);
