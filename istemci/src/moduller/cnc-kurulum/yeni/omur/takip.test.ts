@@ -34,11 +34,19 @@ describe('takım değiştirildi ve düzeltmeler', () => {
     state.wear = { m1: { 0: { id: 'em10', used: 45, parts: 40, since: 1, demo: 1 } } };
     state.inv = { em10: { qty: 3, demo: 1 } };
     takimDegisti({ m: TEZGAH, p: 0, t: TAKIMLAR[0]! }, true, 500);
-    expect(state.wear['m1']![0]).toEqual({ id: 'em10', used: 0, parts: 0, since: 500, elle: true, depodan: 500 });
+    expect(state.wear['m1']![0]).toEqual({ id: 'em10', used: 0, parts: 0, since: 500, elle: true, dusen: [{ an: 500 }] });
     expect(state.inv['em10']).toEqual({ qty: 2 });
     takimDegisti({ m: TEZGAH, p: 0, t: TAKIMLAR[0]! }, false, 600);
     expect(state.inv['em10']!.qty).toBe(2);
-    expect(state.wear['m1']![0]).toEqual({ id: 'em10', used: 0, parts: 0, since: 600, elle: true });
+    expect(state.wear['m1']![0]).toEqual({ id: 'em10', used: 0, parts: 0, since: 600, elle: true, dusen: [{ an: 500 }] });
+  });
+  it('kayıt gitmeden yapılan ikinci değişim öncekinin düşme isteğini silmez; başka takımın isteği taşınmaz', () => {
+    state.wear = { m1: { 0: { id: 'em10', used: 5, parts: 4, since: 1, dusen: [{ an: 300, uc: true }] } } };
+    state.inv = { em10: { qty: 3 } };
+    takimDegisti({ m: TEZGAH, p: 0, t: TAKIMLAR[0]! }, true, 500);
+    expect(state.wear['m1']![0]!.dusen).toEqual([{ an: 300, uc: true }, { an: 500 }]);
+    takimDegisti({ m: TEZGAH, p: 0, t: TAKIMLAR[1]! }, false, 600);
+    expect(state.wear['m1']![0]).not.toHaveProperty('dusen');
   });
   it('kullanılan süre düzeltilir (eksi değer sıfır), parça başı süre elle yazılır', () => {
     kullanimDuzelt({ m: TEZGAH, p: 1, t: TAKIMLAR[1]! }, '-3');

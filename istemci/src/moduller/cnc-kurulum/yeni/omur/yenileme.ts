@@ -1,4 +1,5 @@
-import { fmtN } from './cekirdek.ts';
+import { ucSeti } from '#paylasilan/sozlesme/cnc-uc-seti.ts';
+import { fmtN, invKey } from './cekirdek.ts';
 import type { AsinmaKaydi, OmurKarti, Takim, YenilemeAni } from './tipler.ts';
 
 // Ömür yenileme: uç çevirme, bileme, kenar düzeltme. Hangi takımda hangisi mümkün: uç kodundan kenar sayısı, takım tipinden bileme
@@ -11,11 +12,15 @@ const RN_SHAPE: Record<string, [number, string]> = {
   R: [4, 'yuvarlak (döndürme konumu)'],
 };
 
+// Cepteki takımın gönderilmemiş olabilecek düşme istekleri; takım değişince sıfırlanan kayda taşınır.
+export const dusenleri = (r: AsinmaKaydi | undefined, takimKimligi: string): NonNullable<AsinmaKaydi['dusen']> =>
+  (r?.id === takimKimligi ? r.dusen ?? [] : []).slice(-20);
+
 export interface UcBilgisi { edges: number; n: number; code: string; txt: string }
 
 export function rnInsert(t: Takim): UcBilgisi {
   const src = (t.code || '') + ' ' + (t.name || ''), m = /\b([CDVAKBEMLWTSPHOR])([NABCDEFGOP])([A-Z])([A-Z])\b/.exec(src);
-  const n = /(\d+)\s*uç/i.exec(t.code || ''), ins = n ? +n[1]! : 1;
+  const n = /(\d+)\s*uç/i.exec(t.code || ''), ins = ucSeti(invKey(t))?.adet ?? (n ? +n[1]! : 1);
   if (/^lt_(thread|ithread)$/.test(t.kind) || /\b\d{2}[EI]R\b/.test(src)) {
     return { edges: 3, n: 1, code: (/\b\d{2}[EI]R[^·]*/.exec(src) || ['diş ucu'])[0].trim(), txt: 'yatay diş ucu · 3 köşe' };
   }
@@ -110,7 +115,7 @@ export function rnState(c: Pick<OmurKarti, 'w' | 't'>): { caps: YenilemeOlanagi;
 
 export type YenilemeEylemi =
   | { a: 'index' }
-  | { a: 'newins' }
+  | { a: 'newins'; depodanDus: boolean }
   | { a: 'regrind'; cap: number; boy: number; kaplandi: boolean }
   | { a: 'dress'; oran: number }
   | { a: 'undo' };
@@ -125,6 +130,7 @@ export function yenile(t: Takim, r: YenilemeKaydi, e: YenilemeEylemi, simdi: num
   } else if (e.a === 'newins' && caps.ins) {
     rnLog(r, 'newins', 'Yeni uç seti takıldı (' + caps.ins.n + ' uç · ' + caps.index + ' kenar)', snap, simdi);
     r.ed = 1; r.used = 0; r.parts = 0; r.since = simdi;
+    if (e.depodanDus) r.dusen = [...dusenleri(r, t.id), { an: simdi, uc: true }];
   } else if (e.a === 'regrind' && r.rg < caps.regrind) {
     const f = rnFactor(t, caps, r.rg + 1, e.kaplandi);
     rnLog(r, 'regrind', 'Bilendi #' + (r.rg + 1) + (t.d ? ' · Ø' + fmtN(e.cap, 2) : '') + ' · boy −' + fmtN(e.boy, 1) + ' mm'
@@ -137,17 +143,15 @@ export function yenile(t: Takim, r: YenilemeKaydi, e: YenilemeEylemi, simdi: num
   } else if (e.a === 'undo' && r.log.length) {
     const lg = r.log.shift();
     if (lg?.s) Object.assign(r, lg.s);
+    // Kaydedilmiş isteğin düşüşü geri gelmez; gitmemiş istek geri alınan işlemle birlikte kalkar.
+    if (lg?.a === 'newins' && r.dusen) r.dusen = r.dusen.filter((d) => d.an !== lg.t);
   } else return false;
   delete r.demo;
   r.elle = true;
   return true;
 }
 
-export const yeniTakim = (t: Takim, simdi: number): AsinmaKaydi =>
-  ({ id: t.id, used: 0, parts: 0, since: simdi, elle: true, ed: 1, rg: 0, lf: 1, log: [{ t: simdi, a: 'new', txt: 'Yeni takım takıldı' }] });
-
-// Yeni uç setinde düşülecek depo kalemi: uç kodunun ilk parçasıyla başlayan sarf kalemi.
-export function rnInsItem<T extends { name?: string }>(t: Takim, inserts: readonly T[]): T | null {
-  const code = rnInsert(t).code.replace(/\s+/g, ' ');
-  return inserts.filter((x) => x.name && code.length > 3 && x.name.replace(/\s+/g, ' ').indexOf(code.split(' ')[0]!) === 0)[0] ?? null;
+export function yeniTakim(t: Takim, simdi: number, onceki?: AsinmaKaydi): AsinmaKaydi {
+  const dusen = dusenleri(onceki, t.id);
+  return { id: t.id, used: 0, parts: 0, since: simdi, elle: true, ed: 1, rg: 0, lf: 1, ...(dusen.length === 0 ? {} : { dusen }), log: [{ t: simdi, a: 'new', txt: 'Yeni takım takıldı' }] };
 }

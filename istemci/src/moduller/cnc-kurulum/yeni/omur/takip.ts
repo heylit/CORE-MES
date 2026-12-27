@@ -2,6 +2,7 @@ import {
   dirtyUsage, invKey, num, state, wearRec,
 } from './cekirdek.ts';
 import type { CarkKarti, DepoKarti, OmurKarti, Takim, Tezgah } from './tipler.ts';
+import { dusenleri } from './yenileme.ts';
 
 // Takım ömrü çarkı: satır başına bir tezgâh (kartlar cepler), sonra depo grupları (kartlar stok girilmiş kalemler).
 export interface TezgahSatiri { key: string; depot?: false; m: Tezgah; title: string; cards: OmurKarti[]; n: { over: number; crit: number } }
@@ -40,7 +41,8 @@ export function toplamlar(defs: readonly CarkSatiri[]): Toplamlar {
 // olayı ve stok düşüşü bu durum farkından çekirdekte türetilir (kopruKur), görünüm ucu çağırmaz.
 export function takimDegisti(c: Pick<OmurKarti, 'm' | 'p' | 't'>, depodanDus: boolean, simdi: number = Date.now()): void {
   const W0 = state.wear[c.m.id] || (state.wear[c.m.id] = {});
-  W0[c.p] = { id: c.t.id, used: 0, parts: 0, since: simdi, elle: true, ...(depodanDus ? { depodan: simdi } : {}) };
+  const dusen = [...dusenleri(W0[c.p], c.t.id), ...(depodanDus ? [{ an: simdi }] : [])];
+  W0[c.p] = { id: c.t.id, used: 0, parts: 0, since: simdi, elle: true, ...(dusen.length === 0 ? {} : { dusen }) };
   if (depodanDus) {
     const iv = state.inv[invKey(c.t)];
     if (iv && iv.qty != null && iv.qty > 0) { iv.qty--; delete iv.demo; }

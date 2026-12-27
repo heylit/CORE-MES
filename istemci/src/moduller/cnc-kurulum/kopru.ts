@@ -3,6 +3,7 @@ import type {
   StokKartlariCevabi, TakimOlaylariCevabi, TakimOlaylariGovdesi, TakimStokSonucu, TezgahAyarCevabi, TezgahlarCevabi, YazCevabi,
 } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import { alanYaz, ayniMi, kalemKimligi, type Alan } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
+import { ucSeti } from '#paylasilan/sozlesme/cnc-uc-seti.ts';
 import { api, ApiHatasi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { stepOkuyucuYukle } from './prototip.ts';
@@ -77,29 +78,40 @@ function uretimCepleri(onceki: unknown, yeni: unknown): Set<string> {
   const degisen = [...yeniler.filter((r) => !eskiZaman.has(r['ts'])), ...eski.filter((r) => !yeniZaman.has(r['ts']))];
   return new Set(degisen.flatMap((r) => Object.keys(nesne(r['d']))));
 }
-// İşaret yalnız "Takım değiştirildi" onayından gelir ve takıldığı ana bağlıdır: uç çevirme, bileme ve yeni uç seti de kullanımı
-// sıfırlar ama takıldığı anı değiştirir, stoktan takım düşürmez.
-const depodanIstendi = (y: Nesne): boolean => typeof y['since'] === 'number' && y['depodan'] === y['since'];
-export function takimOlaylariniBul(onceki: unknown, yeni: unknown, tezgah: string | null): TakimOlayi[] {
+// Depodan düşme istekleri aşınma kaydında işlemin anıyla durur (`dusen`): "Takım değiştirildi" onayı takımı, "Yeni uç seti takıldı" onayı
+// (uc) uçları ister. Son gönderilende olmayan an yeni istektir; istek gitmeden uç çevrilse ya da ikinci değişim yapılsa da kaybolmaz.
+interface Dusen { an: number; uc: boolean }
+const dusenler = (k: Nesne): Dusen[] => (Array.isArray(k['dusen']) ? k['dusen'].map(nesne) : [])
+  .flatMap((d) => (typeof d['an'] === 'number' ? [{ an: d['an'], uc: d['uc'] === true }] : []));
+function yeniDusenler(o: Nesne, y: Nesne): Dusen[] {
+  const eski = new Set(dusenler(o).map((d) => d.an));
+  return dusenler(y).filter((d) => !eski.has(d.an)).sort((x, z) => x.an - z.an);
+}
+// Bir istekte cep başına tek değişim olur: aynı cepte art arda yapılanlar sırasıyla ayrı demete girer.
+export function takimOlayDemetleri(onceki: unknown, yeni: unknown, tezgah: string | null): TakimOlayi[][] {
   if (tezgah === null || nesne(yeni)['machine'] !== tezgah) return [];
   const eski = asinmaKaydi(onceki, tezgah);
   const elleUretim = uretimCepleri(onceki, yeni);
-  const olaylar: TakimOlayi[] = [];
+  const demetler: TakimOlayi[][] = [];
   for (const [anahtar, deger] of Object.entries(asinmaKaydi(yeni, tezgah))) {
     const cep = Number(anahtar), y = nesne(deger), o = nesne(eski[anahtar]);
     const used = sayi(y['used']), parts = sayi(y['parts']);
     if (!Number.isInteger(cep) || typeof y['id'] !== 'string' || y['id'] === '' || o['id'] !== y['id'] || used === null || parts === null) continue;
     if (y['demo'] !== undefined) continue;
+    const kimlik = { cep, takimKimligi: y['id'] };
+    const dusen = yeniDusenler(o, y), son = dusen.at(-1);
+    const olaylar: TakimOlayi[] = dusen.map((d) => ({ tur: 'degisim', ...kimlik, ...(d.uc ? { ucDepodanDus: true } : { depodanDus: true }) }));
+    const oUsed = son === undefined ? sayi(o['used']) : 0, oParts = son === undefined ? sayi(o['parts']) : 0;
     if (typeof y['since'] === 'number' && y['since'] !== o['since'] && used === 0 && parts === 0) {
-      olaylar.push({ tur: 'degisim', cep, takimKimligi: y['id'], ...(depodanIstendi(y) ? { depodanDus: true } : {}) });
-      continue;
+      if (son?.an !== y['since']) olaylar.push({ tur: 'degisim', ...kimlik });
+    } else if (!elleUretim.has(anahtar) && oUsed !== null && oParts !== null && (used !== oUsed || parts !== oParts)) {
+      olaylar.push({ tur: 'duzeltme', ...kimlik, farkDk: used - oUsed, farkAdet: parts - oParts });
     }
-    const oUsed = sayi(o['used']), oParts = sayi(o['parts']);
-    if (elleUretim.has(anahtar) || oUsed === null || oParts === null || (used === oUsed && parts === oParts)) continue;
-    olaylar.push({ tur: 'duzeltme', cep, takimKimligi: y['id'], farkDk: used - oUsed, farkAdet: parts - oParts });
+    olaylar.forEach((olay, i) => { (demetler[i] ??= []).push(olay); });
   }
-  return olaylar;
+  return demetler;
 }
+export const takimOlaylariniBul = (onceki: unknown, yeni: unknown, tezgah: string | null): TakimOlayi[] => takimOlayDemetleri(onceki, yeni, tezgah).flat();
 // Kişinin aşınma kaydında değiştirdiği cepler, bütün tezgâhlarda. Ekran takibi olmayan cebe bakarken de kayıt açar; onu `elle`
 // işareti ayırır.
 function degisenCepler(onceki: unknown, yeni: unknown): { tezgah: string; cep: string }[] {
@@ -133,22 +145,30 @@ function stokluKalemler(durum: unknown): Map<string, { malzemeId: unknown; qty: 
   }
   return sonuc;
 }
-// Depodan düşmesi istenen yeni değişimler, bütün tezgâhlarda. dustu: ekran bu değişimde kalemin adedini 1 azalttı (adet 0 ya da
-// bilinmiyorsa azaltmaz).
-interface DepoIstegi { tezgah: string; cep: number; kimlik: string; bagli: boolean; dustu: boolean }
+// Depodan düşmesi istenen yeni değişimler, bütün tezgâhlarda. kimlik: düşecek kalem (uç setinde uç). sira: cebin kaçıncı yeni isteği, olay
+// demetiyle aynıdır. dustu: ekran bu değişimde kalemin adedini 1 azalttı (adet 0 ya da bilinmiyorsa azaltmaz); uç adedini ekran hiç
+// azaltmaz, sunucunun söylediğini yazar.
+interface DepoIstegi { tezgah: string; cep: number; sira: number; uc: boolean; takimKimligi: string; kimlik: string | null; bagli: boolean; dustu: boolean }
 export function depoIstekleriniBul(onceki: unknown, yeni: unknown): DepoIstegi[] {
   const eski = stokluKalemler(onceki), simdi = stokluKalemler(yeni), dusen = new Map<string, number>();
   return Object.entries(nesne(nesne(yeni)['wear'])).flatMap(([tezgah, kayitlar]) => {
     const o = asinmaKaydi(onceki, tezgah);
     return Object.entries(nesne(kayitlar)).flatMap(([cep, deger]) => {
-      const y = nesne(deger);
-      if (typeof y['id'] !== 'string' || !depodanIstendi(y) || y['since'] === nesne(o[cep])['since']) return [];
-      const kimlik = kalemKimligi(y['id']), sira = (dusen.get(kimlik) ?? 0) + 1;
-      dusen.set(kimlik, sira);
-      return [{ tezgah, cep: Number(cep), kimlik, bagli: simdi.has(kimlik), dustu: (eski.get(kimlik)?.qty ?? 0) - (simdi.get(kimlik)?.qty ?? 0) >= sira }];
+      const y = nesne(deger), takimKimligi = y['id'];
+      if (typeof takimKimligi !== 'string') return [];
+      const kalem = kalemKimligi(takimKimligi);
+      return yeniDusenler(nesne(o[cep]), y).map(({ uc }, sira): DepoIstegi => {
+        const kimlik = uc ? ucSeti(kalem)?.ucKimligi ?? null : kalem, temel = { tezgah, cep: Number(cep), sira, uc, takimKimligi, kimlik };
+        if (uc) return { ...temel, bagli: kimlik !== null && simdi.has(kimlik), dustu: false };
+        const n = (dusen.get(kalem) ?? 0) + 1;
+        dusen.set(kalem, n);
+        return { ...temel, bagli: simdi.has(kalem), dustu: (eski.get(kalem)?.qty ?? 0) - (simdi.get(kalem)?.qty ?? 0) >= n };
+      });
     });
   });
 }
+const takimIstekleri = (istekler: readonly DepoIstegi[]): string[] => istekler.flatMap((i) => (i.uc || i.kimlik === null ? [] : [i.kimlik]));
+const dustuMu = (o: TakimOlayi): boolean => o.tur === 'degisim' && (o.depodanDus === true || o.ucDepodanDus === true);
 const sayilari = (kimlikler: readonly string[]): Map<string, number> => {
   const m = new Map<string, number>();
   for (const k of kimlikler) m.set(k, (m.get(k) ?? 0) + 1);
@@ -179,7 +199,7 @@ const tabani = (cevap: Pick<YazCevabi, 'baskasi'>, deger: unknown): Nesne =>
 export type KayitYazSonucu = YazCevabi & { gonderilmedi?: true; yenidenDene?: true };
 
 export const YUKLU_DEGIL_ILETISI = 'Takım değişimi kaydedilmedi, değer geri alındı. Takım, seçili iş emrinin tamamlanmış kurulumunda yok; kurulumu yapana bildirin.';
-export const STOK_BASI = 'Takım yedeği stoktan düşmedi.';
+export const STOK_BASI = 'Takım yedeği stoktan düşmedi.', UC_BASI = 'Uçlar stoktan düşmedi.';
 const BASKA_TEZGAH = 'Yalnız sayfa açılırken seçili olan tezgâhta düşer.', GORUNMUYOR = 'Takım, seçili iş emrinin tamamlanmış kurulumunda yok.';
 export const KENAR_ILETISI = 'Takımın kullanımı kaydedildi; kenar ve bileme sayısı kaydedilmedi. Onu kurulum kaydını yazabilen kişi girer.';
 
@@ -211,25 +231,26 @@ export function kopruKur(
   const bagsizSoylenen = new Set<string>();
   const cepAdi = (cep: number): string => `T${String(cep + 1).padStart(2, '0')}`;
   function stokSonucunuIsle(sonuclar: readonly TakimStokSonucu[]): void {
-    const nedenler: string[] = [];
+    const takim: string[] = [], uc: string[] = [];
     for (const s of sonuclar) {
-      const kimlik = kalemKimligi(s.takimKimligi);
-      if (s.mevcut !== null) depo.mevcut.set(kimlik, Number(s.mevcut));
+      const kimlik = s.uc === undefined ? kalemKimligi(s.takimKimligi) : s.uc.kimlik;
+      if (kimlik !== null && s.mevcut !== null) depo.mevcut.set(kimlik, Number(s.mevcut));
       // Bakım'da deftere girmeyen değişimin kendisi söylenir.
       if (s.kod === 'dustu' || (s.kod === 'yazilmadi' && yalnizTakim)) continue;
-      if (s.kod === 'bagsiz') { if (bagsizSoylenen.has(kimlik)) continue; bagsizSoylenen.add(kimlik); }
-      nedenler.push(`${cepAdi(s.cep)}: ${s.neden ?? ''}`);
+      if (s.kod === 'bagsiz') { const k = kimlik ?? `uc:${s.takimKimligi}`; if (bagsizSoylenen.has(k)) continue; bagsizSoylenen.add(k); }
+      (s.uc === undefined ? takim : uc).push(`${cepAdi(s.cep)}: ${s.neden ?? ''}`);
     }
-    if (nedenler.length > 0) uyar?.(`${STOK_BASI} ${nedenler.join(' ')}`, 'uyari');
+    const ileti = [...(takim.length === 0 ? [] : [STOK_BASI, ...takim]), ...(uc.length === 0 ? [] : [UC_BASI, ...uc])].join(' ');
+    if (ileti !== '') uyar?.(ileti, 'uyari');
   }
   // sonuc: olayın deftere girip girmediği. Döner: kuyrukta kalan (yeniden denenecek) olay varsa nedeni.
   async function takimOlaylariniYaz(
     demetler: TakimOlayi[][], deger: unknown, emir: EmirBilgisi, istekler: readonly DepoIstegi[], sonuc?: (olaylar: TakimOlayi[], s: 'yazildi' | 'yazilmadi' | 'reddedildi') => void,
   ): Promise<{ hata: unknown } | null> {
-    for (const olaylar of demetler) if (olaylar.length > 0) {
-      const dusecek = new Set(olaylar.flatMap((o) => (o.tur === 'degisim' && o.depodanDus === true ? [o.cep] : [])));
-      bekleyen.push({ olaylar, kimlik: yeniIstekKimligi(), emir, istekler: istekler.filter((i) => i.tezgah === tezgah && dusecek.has(i.cep)) });
-    }
+    demetler.forEach((olaylar, sira) => {
+      const dusecek = new Set(olaylar.filter(dustuMu).map((o) => o.cep));
+      bekleyen.push({ olaylar, kimlik: yeniIstekKimligi(), emir, istekler: istekler.filter((i) => i.tezgah === tezgah && i.sira === sira && dusecek.has(i.cep)) });
+    });
     sonAsinma = deger;
     for (let oge = bekleyen[0]; oge !== undefined; oge = bekleyen[0]) {
       try {
@@ -238,7 +259,7 @@ export function kopruKur(
         sonuc?.(oge.olaylar, yazilan >= oge.olaylar.length ? 'yazildi' : 'yazilmadi');
       } catch (e) {
         if (!(e instanceof ApiHatasi) || e.durum < 400 || e.durum >= 500) return { hata: e };
-        depo.geriGelen.push(...oge.istekler.flatMap((i) => (i.dustu ? [i.kimlik] : [])));
+        depo.geriGelen.push(...oge.istekler.flatMap((i) => (i.dustu ? [kalemKimligi(i.takimKimligi)] : [])));
         sonuc?.(oge.olaylar, 'reddedildi');
         uyar?.(`Takım değişimi kaydedilmedi: ${kopruHatasi(e).hata}`);
       }
@@ -304,13 +325,12 @@ export function kopruKur(
     return geri;
   }
   // Gitmeyen istek (başka tezgâh, bu tezgâhta yüklü olmayan takım): stok düşmez, söylenir.
-  function gitmeyenleriSoyle(istekler: readonly DepoIstegi[], olaylar: readonly TakimOlayi[]): void {
-    const giden = new Set(olaylar.flatMap((o) => (o.tur === 'degisim' && o.depodanDus === true ? [o.cep] : [])));
-    const kalan = istekler.filter((i) => i.tezgah !== tezgah || !giden.has(i.cep));
-    depo.geriGelen.push(...kalan.flatMap((i) => (i.dustu ? [i.kimlik] : [])));
+  function gitmeyenleriSoyle(istekler: readonly DepoIstegi[], demetler: readonly TakimOlayi[][]): void {
+    const kalan = istekler.filter((i) => i.tezgah !== tezgah || demetler[i.sira]?.some((o) => o.cep === i.cep && dustuMu(o)) !== true);
+    depo.geriGelen.push(...kalan.flatMap((i) => (i.dustu ? [kalemKimligi(i.takimKimligi)] : [])));
     stokSonucunuIsle(kalan.map((i) => ({
-      cep: i.cep, takimKimligi: i.kimlik, mevcut: null, kod: i.bagli ? 'yazilmadi' : 'bagsiz',
-      neden: !i.bagli ? 'Takım stok kartına bağlı değil.' : i.tezgah === tezgah ? GORUNMUYOR : BASKA_TEZGAH,
+      cep: i.cep, takimKimligi: i.takimKimligi, mevcut: null, kod: i.bagli ? 'yazilmadi' : 'bagsiz', ...(i.uc ? { uc: { kimlik: i.kimlik, adet: 0 } } : {}),
+      neden: !i.bagli ? `${i.uc ? 'Uç' : 'Takım'} stok kartına bağlı değil.` : i.tezgah === tezgah ? GORUNMUYOR : BASKA_TEZGAH,
     })));
   }
   let sonYazim: { deger: unknown; kayit: YazCevabi['kayit'] } | null = null;
@@ -367,19 +387,19 @@ export function kopruKur(
           return yalnizTakimiYaz(v, emir);
         }
         const durumMu = v['anahtar'] === DURUM_ANAHTARI && v['bicim'] !== 'metin';
-        const olaylar = takimDegistirebilir && durumMu ? takimOlaylariniBul(sonAsinma, v['deger'], tezgah) : null;
-        const istekler = olaylar === null ? [] : depoIstekleriniBul(sonAsinma, v['deger']);
-        const dusus = stokDusebilir && !yalnizHazirlik && durumMu ? stokDususleriniBul(sonStok, v['deger'], sayilari(istekler.map((i) => i.kimlik))) : null;
+        const demetler = takimDegistirebilir && durumMu ? takimOlayDemetleri(sonAsinma, v['deger'], tezgah) : null;
+        const istekler = demetler === null ? [] : depoIstekleriniBul(sonAsinma, v['deger']);
+        const dusus = stokDusebilir && !yalnizHazirlik && durumMu ? stokDususleriniBul(sonStok, v['deger'], sayilari(takimIstekleri(istekler))) : null;
         // Yalnız bekleyen değişim için yeniden denenen kayıt yeniden yazılmaz.
         const ayniKayit = durumMu && bekleyen.length > 0 && sonYazim !== null && sonYazim.kayit.surum === v['beklenenSurum'] && ayniMi(sonYazim.deger, v['deger']);
         const cevap: KayitYazSonucu = ayniKayit && sonYazim !== null ? { kayit: sonYazim.kayit } : await durumuYaz(v);
-        if (olaylar === null) {
+        if (demetler === null) {
           if (dusus !== null) await stokDususleriniYaz(dusus, tabani(cevap, v['deger']), emir);
           return cevap;
         }
         let taban = tabani(cevap, v['deger']);
-        gitmeyenleriSoyle(istekler, olaylar);
-        const bekliyor = await takimOlaylariniYaz([olaylar], taban, emir, istekler);
+        gitmeyenleriSoyle(istekler, demetler);
+        const bekliyor = await takimOlaylariniYaz(demetler, taban, emir, istekler);
         const geri = depoyuEsitle(taban, dusus ?? []);
         taban = tabani({ baskasi: geri }, taban);
         if (dusus !== null) await stokDususleriniYaz(dusus, taban, emir);
