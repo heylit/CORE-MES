@@ -39,7 +39,7 @@ beforeEach(() => {
   S.materials = {};
   S.settings = { ...DEFAULT_SETTINGS };
   V.page = 'rfqs'; V.id = null; V.tab = null;
-  tekliflerSecimi.durum = 'acik'; tekliflerSecimi.ara = '';
+  tekliflerSecimi.durum = 'acik';
   bump();
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });

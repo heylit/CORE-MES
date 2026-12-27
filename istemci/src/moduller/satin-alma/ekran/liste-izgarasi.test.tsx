@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
@@ -19,10 +19,12 @@ const malzeme = (id: string, code: string, name: string, category: string): Mate
 const tedarikci = (id: string, name: string, status: Supplier['status'], rating: number | null): Supplier =>
   ({ id, name, categories: ['Hammadde'], contact: '', phone: '', email: '', city: 'ORN-Şehir', taxNo: '', status, rating, notes: '', evals: [], createdAt: 0 }) as Supplier;
 
-function ciz(ekran: ReactNode) {
+let adres = '';
+function Adres() { adres = useLocation().search; return null; }
+function ciz(ekran: ReactNode, ilkAdres = '/') {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData(anahtarlar.oturum, null);
-  return render(<QueryClientProvider client={istemci}><MemoryRouter>{ekran}</MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={istemci}><MemoryRouter initialEntries={[ilkAdres]}><Adres />{ekran}</MemoryRouter></QueryClientProvider>);
 }
 beforeEach(() => {
   document.body.innerHTML = '<main id="main"></main><div id="gres" hidden></div>';
@@ -32,13 +34,13 @@ beforeEach(() => {
   S.materials = { m1: malzeme('m1', 'ORN-001', 'ORN çubuk', 'Çelik'), m2: malzeme('m2', 'ORN-002', 'ORN levha', 'Alüminyum') };
   S.suppliers = { t1: tedarikci('t1', 'ORN Tedarik A', 'approved', 4), t2: tedarikci('t2', 'ORN Tedarik B', 'suspended', null) };
   S.settings = { ...DEFAULT_SETTINGS };
-  V.page = 'materials'; V.id = null; V.mq = ''; V.mcat = ''; V.sq = '';
+  V.page = 'materials'; V.id = null; V.mcat = '';
   bump();
 });
 afterEach(() => { cleanup(); setFiyatKilidi(false); });
 
 describe('Malzemeler ızgarası', () => {
-  it('satırlar tabloda; kategori çipi ve arama merkezin görünüm durumunu değiştirir; satır malzeme sayfasını açar', () => {
+  it('satırlar tabloda; kategori çipi merkezin görünüm durumunu, arama adresi değiştirir; satır malzeme sayfasını açar', () => {
     ciz(<Malzemeler />);
     const tablo = screen.getByRole('table', { name: 'Malzemeler' });
     expect(within(tablo).getByText('ORN çubuk')).toBeTruthy();
@@ -56,7 +58,7 @@ describe('Malzemeler ızgarası', () => {
     expect(within(suzulen).queryByText('ORN levha')).toBeNull();
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Malzeme ara' }), { target: { value: 'ORN-001' } });
-    expect(V.mq).toBe('ORN-001');
+    expect(adres).toBe('?ara=ORN-001');
     fireEvent.click(within(suzulen).getByText('ORN çubuk'));
     expect(V.page).toBe('material');
     expect(V.id).toBe('m1');
@@ -98,9 +100,9 @@ describe('Tedarikçiler ızgarası', () => {
     expect(within(tablo).getAllByText('puan yok').length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Tedarikçi ara' }), { target: { value: 'Tedarik B' } });
-    expect(V.sq).toBe('Tedarik B');
+    expect(adres).toBe('?ara=Tedarik+B');
     cleanup();
-    ciz(<Tedarikciler />);
+    ciz(<Tedarikciler />, `/${adres}`);
     const suzulen = screen.getByRole('table', { name: 'Tedarikçiler' });
     expect(within(suzulen).queryByText('ORN Tedarik A')).toBeNull();
     fireEvent.click(within(suzulen).getByText('ORN Tedarik B'));

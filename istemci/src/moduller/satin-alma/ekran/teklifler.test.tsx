@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
@@ -42,7 +43,7 @@ beforeEach(() => {
   S.suppliers = { f1: { id: 'f1', name: 'ORN Bir' } as Supplier, f2: { id: 'f2', name: 'ORN İki' } as Supplier };
   S.settings = { ...DEFAULT_SETTINGS };
   V.status = 'all'; V.view = 'list';
-  tekliflerSecimi.durum = 'acik'; tekliflerSecimi.ara = '';
+  tekliflerSecimi.durum = 'acik';
   bump();
 });
 const ISTEK_FORMU = {
@@ -50,11 +51,11 @@ const ISTEK_FORMU = {
   surum: 1, kurum: { unvan: 'ORN- Atölye', adres: '', telefon: '', eposta: '', vergi: '' },
 } as NonNullable<typeof S.istekFormu>;
 afterEach(() => { cleanup(); setFiyatKilidi(false); vi.restoreAllMocks(); S.istekFormu = null; });
-function ciz() {
+function ciz(liste: ReactNode = <Teklifler />) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData(anahtarlar.oturum, null);
   istemci.setQueryData(anahtarlar.kurumLogosu, { logo: null });
-  return render(<QueryClientProvider client={istemci}><MemoryRouter><Teklifler /></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={istemci}><MemoryRouter>{liste}</MemoryRouter></QueryClientProvider>);
 }
 // 4547: Durum açılır liste değil, sayılı çip grubudur (Talepler gibi).
 const DURUM_ADI: Record<string, string> = { 'acik': 'Açık', 'gecen': 'Süresi geçen', 'siparis': 'Siparişe dönen', 'iptal': 'İptal', 'hepsi': 'Tümü' };
@@ -165,11 +166,14 @@ describe('Teklifler (4418)', () => {
   });
 
   it('Test bakışı 4: talebe gidip dönünce (liste yeniden kurulur) seçili Durum ve arama korunur', () => {
-    const { unmount } = ciz();
+    let goster: (acik: boolean) => void = () => {};
+    function Sayfa() { const [acik, acikYaz] = useState(true); goster = acikYaz; return acik ? <Teklifler /> : null; }
+    ciz(<Sayfa />);
     durumSec('hepsi');
     fireEvent.change(screen.getByRole('searchbox', { name: 'Tekliflerde ara' }), { target: { value: 'ST-ORN-C' } });
-    unmount();
-    ciz();
+    act(() => { goster(false); });
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    act(() => { goster(true); });
     expect(seciliDurum()).toBe('hepsi');
     expect((screen.getByRole('searchbox', { name: 'Tekliflerde ara' }) as HTMLInputElement).value).toBe('ST-ORN-C');
     expect(satirlar()).toHaveLength(1);

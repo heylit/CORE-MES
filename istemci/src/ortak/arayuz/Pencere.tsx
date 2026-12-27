@@ -147,19 +147,19 @@ export function Pencere({ acik, kapat: kapatmayiBitir, baslik, tur = 'orta', gen
   return (
     <>
       {pencere}
-      {soruyor && (
-        <Pencere
-          acik kapat={() => { soruyorYaz(false); }} baslik="Yazdıklarınız kaydedilmedi" yaziSorusu={false}
-          alt={(
-            <>
-              <Dugme onClick={() => { soruyorYaz(false); }} data-ilk-odak>Yazmaya dön</Dugme>
-              <Dugme tur="tehlike" onClick={() => { soruyorYaz(false); kapatmayiBitir(); }}>Kaydetmeden çık</Dugme>
-            </>
-          )}
-        >
-          <p>Çıkarsanız yazdıklarınız silinir.</p>
-        </Pencere>
-      )}
+      {soruyor && <YaziSorusu don={() => { soruyorYaz(false); }} cik={() => { soruyorYaz(false); kapatmayiBitir(); }} />}
     </>
+  );
+}
+
+// Penceresini kendisi çizen ekran da (Satın Alma Merkezi) aynı soruyu sorar.
+export function YaziSorusu({ don, cik }: { don: () => void; cik: () => void }) {
+  return (
+    <Pencere
+      acik kapat={don} baslik="Yazdıklarınız kaydedilmedi" yaziSorusu={false}
+      alt={<><Dugme onClick={don} data-ilk-odak>Yazmaya dön</Dugme><Dugme tur="tehlike" onClick={cik}>Kaydetmeden çık</Dugme></>}
+    >
+      <p>Çıkarsanız yazdıklarınız silinir.</p>
+    </Pencere>
   );
 }

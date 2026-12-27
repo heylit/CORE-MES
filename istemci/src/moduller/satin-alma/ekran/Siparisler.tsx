@@ -6,6 +6,7 @@ import type { SiparisLogoOzeti } from '#paylasilan/sozlesme/logo.ts';
 import type { KayitKaynagi, LogoBekleyenHali, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { BilgiListesi, type BilgiSatiri, Dugme, DurumKutusu, KaynakSuzgeci, Pencere, KilitliSutunNotu, kaynakMi, kaynakSutunu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Simge, Tablo, YETKI_ADI, type RozetTonu, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { TopluEylem } from '../../../ortak/arayuz/Tablo.tsx';
+import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import {
@@ -213,7 +214,7 @@ export function Siparisler() {
 
 function SiparisListesi() {
   const [bolum, bolumYaz] = useState<Bolum>('acik');
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [kaynak, kaynakYaz] = useState<KayitKaynagi | ''>('');
   const [siralama, siralamaYaz] = useState<Siralama | null>(ILK_SIRALAMA);
   const bugun = todayStr();
@@ -459,7 +460,7 @@ function SiparisListesi() {
   const sirali = saSirala(liste, sutunlar, siralama, LISTE_SIRASI);
   const gorunen = izgara.suz(sirali);
   const satiriAc = (s: ListeSatiri) => {
-    if (logoSatiriMi(s)) adresYaz({ logo: String(s.logoKayitNo) });
+    if (logoSatiriMi(s)) adresYaz((eski) => { const y = new URLSearchParams(eski); y.set('logo', String(s.logoKayitNo)); return y; });
     else if (s.onaylandi) siparisVerAc(s.talepId);
     else siparisAc(s.talepId, s.anahtar.slice(s.talepId.length + 1));
   };
