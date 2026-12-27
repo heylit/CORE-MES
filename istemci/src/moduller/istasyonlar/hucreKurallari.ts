@@ -1,7 +1,7 @@
 import type { DuzenSecenegi } from '../../ortak/arayuz/index.ts';
 
 // Modülün tablolarında hücreden yazmanın ortak kuralları: seçim değerleri, kod ve ad sınırları, geçersiz değerin iletisi.
-export type HucreKomutSonucu = { tur: 'gonder'; yol: string; govde: unknown } | { tur: 'hata'; ileti: string };
+export type HucreKomutSonucu = { tur: 'gonder'; yol: string; govde: unknown; islendi?: (cevap: unknown) => void } | { tur: 'hata'; ileti: string };
 
 export const hata = (ileti: string): { tur: 'hata'; ileti: string } => ({ tur: 'hata', ileti });
 export const LISTEDEN = 'Listeden seçin; yazdığınız kayıt bulunamadı.';

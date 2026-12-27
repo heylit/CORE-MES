@@ -6,13 +6,13 @@ import { maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import { IKINCI_MENU_TANIMLARI, menuMaddeleri, type MenuMaddesi } from '../../ortak/rota/ikinci-menu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { OperasyonTipleri } from './OperasyonTipleri.tsx';
-import { PersonelSekmesi } from './PersonelSekmesi.tsx';
+import { Personel } from './Personel.tsx';
 import { Sorumluluk } from './Sorumluluk.tsx';
 import { saatMetni } from './tesis.ts';
 import { tesisAdresi } from './tesisSatirlari.ts';
 import { TesisTablosu } from './TesisTablosu.tsx';
-import { tesisHazir, useTesisVerisi, useTesisYaz, type TesisVerisi } from './tesisVerisi.ts';
-import { YetkinlikMatrisi } from './YetkinlikMatrisi.tsx';
+import { kisilerHazir, tesisHazir, useTesisVerisi, useTesisYaz, type TesisVerisi } from './tesisVerisi.ts';
+import { Yetkinlik } from './Yetkinlik.tsx';
 import './istasyonlar.css';
 
 // Bölümler ikinci menünün maddeleridir (`paylasilan/sayfalar/istasyonlar.ts`); menüyü kabuk çizer, bölümü adres seçer.
@@ -22,10 +22,9 @@ const MENU = IKINCI_MENU_TANIMLARI.find((m) => m.kok === KOK);
 const BOLUMLER: ReadonlyMap<string, MenuMaddesi> = new Map(
   (MENU === undefined ? [] : menuMaddeleri(MENU)).map((m) => [m.yol === KOK ? 'genel' : m.yol.slice(KOK.length + 1), m]),
 );
-type Bolum = 'genel' | 'personel' | 'yetkinlik' | 'sorumluluk' | 'vardiyalar' | 'operasyon-tipleri';
 // Eski adresler (yer imi, paylaşılan bağlantı) yeni bölüme gider: ekipler ve kişi kısıtları Personel'in içindedir.
 // Eski iş merkezi ve makine adresleri `tesisAdresi` ile Tesis tablosunun süzgecine gider.
-const TASINAN: Record<string, Exclude<Bolum, 'genel'>> = { ekipler: 'personel', 'kisi-kisitlari': 'personel' };
+const TASINAN: Record<string, string> = { ekipler: 'personel?sekme=ekipler', 'kisi-kisitlari': 'personel' };
 
 // Vardiya modülü bu modülün istasyon seçimini ithal eder; burada onun ekranı ithal edilirse modüller döngüye girer (sınır kuralı f).
 // Düzen bu yüzden vardiya modülünün kendi ekranında yazılır; burada özet ve bağlantı vardır (BASKA-MODUL-ISTEKLERI 15).
@@ -94,6 +93,7 @@ export function Istasyonlar() {
   const tanim = BOLUMLER.get(bolum);
   if (tanim === undefined || adresteki === 'genel') return <p role="alert">İstasyonlarda böyle bir bölüm yok.</p>;
   if (!maddeGorunurMu(tanim, islemler)) return <p role="alert">Bu bölümü açma yetkiniz yok.</p>;
+  const bekleyen = v.hata ? <DurumKutusu durum="hata" yenile={v.yenile} /> : <DurumKutusu durum="yukleniyor" />;
   return (
     // Bölüm adı ikinci menüde seçili madde olarak yazar; kartta yinelenmez. Ekran okuyucu için bölge adı kalır.
     <Kart>
@@ -101,11 +101,12 @@ export function Istasyonlar() {
         {bolum === 'genel' && (tesisHazir(v)
           ? <TesisTablosu v={v} y={y} sablonYazabilir={yaz.tanim} islemler={islemler}
               yetki={{ istasyon: yaz.istasyon, merkez: yaz.merkez, makine: yaz.makine, makineDurumu: yaz.makine || var_('istasyonlar.makine-durumu') }} />
-          : v.hata ? <DurumKutusu durum="hata" yenile={v.yenile} /> : <DurumKutusu durum="yukleniyor" />)}
-        {bolum === 'personel' && (
-          <PersonelSekmesi v={v} y={y} yazabilir={yaz.kisiAta} yetkinlikYazabilir={yaz.yetkinlik} ekipYazabilir={yaz.ekip} kisitYazabilir={yaz.kisiAta || var_('arkon.amir')} benId={oturum.data.id} kisiAcabilir={islemler.includes('ik.personel-yaz')} vardiyaYazabilir={islemler.includes('vardiya.yaz')} />
-        )}
-        {bolum === 'yetkinlik' && <YetkinlikMatrisi v={v} yazabilir={yaz.yetkinlik} />}
+          : bekleyen)}
+        {bolum === 'personel' && (kisilerHazir(v)
+          ? <Personel v={v} y={y} ekipYazabilir={yaz.ekip}
+              yetki={{ ata: yaz.kisiAta, yetkinlik: yaz.yetkinlik, kisit: yaz.kisiAta || var_('arkon.amir'), vardiya: var_('vardiya.yaz'), kisiAc: var_('ik.personel-yaz'), benId: oturum.data.id }} />
+          : bekleyen)}
+        {bolum === 'yetkinlik' && (kisilerHazir(v) ? <Yetkinlik v={v} y={y} yazabilir={yaz.yetkinlik} /> : bekleyen)}
         {bolum === 'sorumluluk' && <Sorumluluk />}
         {bolum === 'vardiyalar' && <VardiyaBolumu v={v} sayfaVar={islemler.includes('sayfa.vardiya')} />}
         {bolum === 'operasyon-tipleri' && <OperasyonTipleri yazabilir={yaz.tanim} />}

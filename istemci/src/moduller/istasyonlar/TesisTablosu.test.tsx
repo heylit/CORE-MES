@@ -910,7 +910,7 @@ describe('istasyon ve makine penceresi', () => {
     const iz = { acan: { ad: 'Deneme Açan', zaman: '2026-12-01T09:00:00+03:00' }, duzenleyen: { ad: 'Deneme Düzenleyen', zaman: '2026-12-02T10:30:00+03:00' } };
     const tip = { id: 1, kod: 'TRN', ad: 'Torna', grup: 'TAL', aktif: true, surum: 1, kisaltma: null, varsayilanAyarDk: null, varsayilanBirimDk: null, varsayilanIstasyonId: null, iz };
     for (const [yol, cevaplar] of [
-      ['/istasyonlar/personel', { '/ekipler?pasifler=true': { ekipler: EKIPLER.ekipler.map((e) => ({ ...e, iz })) } }],
+      ['/istasyonlar/personel?sekme=ekipler', { '/ekipler?pasifler=true': { ekipler: EKIPLER.ekipler.map((e) => ({ ...e, iz })) } }],
       ['/istasyonlar/operasyon-tipleri', { '/operasyon-tipleri?pasifler=true': { operasyonTipleri: [tip] } }],
     ] as const) {
       sunucuKur(OKUYUCU, cevaplar);

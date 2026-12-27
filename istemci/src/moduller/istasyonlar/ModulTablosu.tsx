@@ -17,6 +17,8 @@ export interface HucredeYazma<S> {
   etiket: (s: S) => string;
   kapali: (s: S, sutun: string) => boolean;
   hata: (s: S, sutun: string) => string | undefined;
+  // Hücrenin kendi yazısının yanında kalması gereken işaret (süresi doldu gibi) ya da kapalı hücrenin nedeni; düzenlerken de görünür.
+  ek?: (s: S, sutun: string) => ReactNode;
 }
 export interface TabloIletisi { anahtar: string; metin: string; kapat: () => void }
 
@@ -24,6 +26,13 @@ export interface TabloIletisi { anahtar: string; metin: string; kapat: () => voi
 export function useAdresSuzgeci(): [string, (deger: string) => void] {
   const [adres, adresYaz] = useSearchParams();
   return [adres.get('suzgec') ?? '', (d) => { adresYaz((p) => { if (d === '') p.delete('suzgec'); else p.set('suzgec', d); return p; }, { replace: true }); }];
+}
+
+// Bölümün iç sekmesi de adrestedir. Arama ve süzgeç sekmenindir; sekme değişince kalkar.
+export function useAdresSekmesi<A extends string>(sekmeler: readonly [A, ...A[]]): [A, (sekme: A) => void] {
+  const [adres, adresYaz] = useSearchParams();
+  const istenen = adres.get('sekme');
+  return [sekmeler.find((x) => x === istenen) ?? sekmeler[0], (s) => { adresYaz(s === sekmeler[0] ? {} : { sekme: s }, { replace: true }); }];
 }
 
 const HUCRE_YOK: readonly DuzenSutunu[] = [];
@@ -51,7 +60,7 @@ function useAcikSatirlar(ara: string, eslesen: ReadonlySet<string>) {
 // Tablo okuma kipinde açılır, satıra basınca kaydın penceresi gelir; "Düzenle" hücreleri açar, "Bitti" kapatır.
 export function ModulTablosu<S>({
   ad, anahtar, satirlar, sutunlar, satirAnahtari, yerTutucu, cipler, cip, cipDegistir, tutulan, tutulaniBirak, grup, gruplar = [], varsayilanGrup,
-  eylemler = [], secilmez, yeni, duzenle, secenekler, kisa, ayrinti, altSatirlar, altMetni, satirSec, hedef, bosMesaj, iletiler = [], sol, sabitSira = false, yukleniyor = false,
+  eylemler = [], secilmez, yeni, duzenle, secenekler, kisa, ayrinti, altSatirlar, altMetni, satirSec, hedef, baslikIpuclari, bosMesaj, iletiler = [], sol, sabitSira = false, yukleniyor = false,
 }: {
   ad: string; anahtar: string; satirlar: readonly S[]; sutunlar: readonly Sutun<S>[]; satirAnahtari: (s: S) => string; yerTutucu: string;
   // İlk çip varsayılandır ve hep görünür; ötekiler sayısı sıfırken gizlenir, seçiliyken sıfıra düşen kaldırılabilsin diye kalır.
@@ -68,6 +77,8 @@ export function ModulTablosu<S>({
   altMetni?: (s: S) => string;
   // Adresle gelinen satırın anahtarı: işaretlenir ve bir kez görünüme kaydırılır.
   hedef?: string | undefined;
+  // Sütun başlığının ipucu; ortak tablonun başlığı yalnız adını taşır.
+  baslikIpuclari?: ReadonlyMap<string, string>;
   bosMesaj?: string;
   // Hücresinin ya da penceresinin dışında kalan ret iletileri tablonun üstünde yazar; hiçbir ret sessiz kalmaz.
   iletiler?: readonly TabloIletisi[];
@@ -123,7 +134,11 @@ export function ModulTablosu<S>({
     const d = duzenle.sutunlar.find((x) => x.anahtar === s.anahtar);
     if (d === undefined) return s;
     const { kes: _kes, kirilmaz: _kirilmaz, ...kalan } = s;
-    return { ...kalan, csv: s.csv ?? ((x) => csvHucresi(s, x)), hucre: (x) => (duzenle.kapali(x, s.anahtar) ? s.hucre(x) : h.hucre(x, d, { hata: duzenle.hata(x, s.anahtar) })) };
+    return { ...kalan, csv: s.csv ?? ((x) => csvHucresi(s, x)), hucre: (x) => {
+      const icerik = duzenle.kapali(x, s.anahtar) ? s.hucre(x) : h.hucre(x, d, { hata: duzenle.hata(x, s.anahtar) });
+      const ek = duzenle.ek?.(x, s.anahtar) ?? null;
+      return ek === null ? icerik : <span className="tc-ist-ekli">{icerik}{ek}</span>;
+    } };
   });
   const yazmaDegistir = () => { h.kapat(); tutulaniBirak?.(); yazmaYaz(!yazma); };
   const cipSec = (deger: string) => { h.kapat(); tutulaniBirak?.(); cipDegistir(deger); };
@@ -144,6 +159,14 @@ export function ModulTablosu<S>({
     tr?.scrollIntoView?.({ block: 'center' });
   }, [hedef]);
 
+  useEffect(() => {
+    if (baslikIpuclari === undefined) return;
+    for (const th of kap.current?.querySelectorAll<HTMLElement>('thead th[data-sutun]') ?? []) {
+      const ipucu = baslikIpuclari.get(th.dataset['sutun'] ?? '');
+      if (ipucu !== undefined) th.title = ipucu;
+    }
+  });
+
   // Telefonda "Düzenle" menüdedir (bir satır kazanılır); açıkken "Bitti" ekranda durur.
   const duzenleMenude = telefon && duzenle !== undefined && !yazma;
   const topluVar = eylemler.length > 0 && !yazma && (!telefon || topluSecim);
@@ -151,7 +174,7 @@ export function ModulTablosu<S>({
   const gorunenCipler = cipler.filter((c, i) => i === 0 || c === secili || c.sayi === null || c.sayi > 0);
   const suzgeciTemizle = () => { l.suzgeciTemizle(); if (secili !== cipler[0]) cipSec(cipler[0].deger); };
   return (
-    <div ref={kap} className="tc-ist-modul-tablo">
+    <div ref={kap} className="tc-ist-modul-tablo" data-grup-bilgisi={grup ? '' : undefined}>
       {iletiler.length > 0 && !yazma && (
         <Bant ton="hata" eylem={<Dugme onClick={() => { for (const i of iletiler) i.kapat(); }}>Kapat</Dugme>}>
           {iletiler.map((i) => <p key={i.anahtar} className="tc-ist-ileti">{i.metin}</p>)}
