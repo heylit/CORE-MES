@@ -15,8 +15,7 @@ import type {
   TurevGirdisi, TurevKaynagi,
 } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { BelgelerSuzgeci } from '#paylasilan/sozlesme/belge-listesi.ts';
-import { DIGER_BELGE_TURLERI } from '#paylasilan/sozlesme/belge-listesi-sabitleri.ts';
-import { BELGE_TURLERI, ONIZLEME_SINIRLARI } from '#paylasilan/sozlesme/belge-merkezi.ts';
+import { ONIZLEME_SINIRLARI } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { BagliDosya, DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
 import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { defterIzleri } from '../denetim/disari.ts';
@@ -25,7 +24,7 @@ import { istasyonAdlari, istasyonGetir } from '../istasyonlar/disari.ts';
 import { izleriEkle, kisiAdlari, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeKodSirasi, malzemeOzetleri, malzemeResimAnahtarlari } from '../malzemeler/disari.ts';
 import {
-  AZAMI_BAYT, modelYayinBekliyorMu, satirOnizlemesi, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, CIZIM_TURLERI, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, menuAnahtari, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
+  AZAMI_BAYT, modelYayinBekliyorMu, satirOnizlemesi, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, CIZIM_TURLERI, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
   belgeIzi, belgeSilmeReddi, cizimOkurMu, kartRevizyonu, kaynakEskiMi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, silmeReddi, turevReddi, yayinEtkisi, yayinReddi,
 } from './kurallar.ts';
 import type { AcikEmirCizimi, AdayBelge, KartAnahtari } from './kurallar.ts';
@@ -577,22 +576,8 @@ export async function belgeListesi(db: Db, sorgu: BelgelerSuzgeci): Promise<Sayf
   });
 }
 
-// Sayı belge türü anahtarıyla; "tumu" etkinlerin toplamı, "arsiv" arşivdekiler.
-export async function menuSayaclari(db: Db): Promise<Record<string, number>> {
-  const satirlar = await sorgular.sayaclar(db);
-  const sayac: Record<string, number> = { tumu: 0, arsiv: 0 };
-  for (const t of BELGE_TURLERI) sayac[menuAnahtari(t)] = 0;
-  for (const s of satirlar) {
-    if (s.aktif) {
-      sayac[menuAnahtari(s.tur)] = (sayac[menuAnahtari(s.tur)] ?? 0) + s.n;
-      sayac.tumu = (sayac.tumu ?? 0) + s.n;
-    } else {
-      sayac.arsiv = (sayac.arsiv ?? 0) + s.n;
-    }
-  }
-  for (const t of DIGER_BELGE_TURLERI) sayac.digerleri = (sayac.digerleri ?? 0) + (sayac[menuAnahtari(t)] ?? 0);
-  return sayac;
-}
+// "Belgeler" maddesinin sayısı; türlerin sayısı listenin süzgecindedir (`grupSayilari`).
+export const menuSayaclari = async (db: Db): Promise<Record<string, number>> => ({ tumu: await sorgular.etkinBelgeSayisi(db) });
 
 // Revizyonun dosyası: yalnız o belgeye bağlı dosya akar (dosya modülü kaydı ve özeti birlikte denetler).
 // Okuyucunun indirme ucu: yayında olmayan revizyonu yalnız yazan ve yayınlamadan önce inceleyen yayıncı indirir (1885 b).

@@ -9,14 +9,14 @@ export const komutlar: readonly Komut[] = [
   },
   {
     anahtar: 'cizimler-yeni-teknik-resim', sira: 20, baslik: 'Yeni teknik resim yükle', aciklama: 'Tür teknik resim seçili açılır',
-    sozcukler: ['çizim', 'resim no'], simge: 'ruler', yol: '/cizimler/teknik-resim?yeni=1', islem: 'belge-merkezi.yaz',
+    sozcukler: ['çizim', 'resim no'], simge: 'ruler', yol: '/cizimler?grup=teknik-resim&yeni=1', islem: 'belge-merkezi.yaz',
   },
   {
     anahtar: 'cizimler-yeni-3b-model', sira: 30, baslik: 'Yeni 3B model yükle', aciklama: 'Tür 3B model seçili açılır',
-    sozcukler: ['step', 'model', 'katı'], simge: 'cube', yol: '/cizimler/3b-model?yeni=1', islem: 'belge-merkezi.yaz',
+    sozcukler: ['step', 'model', 'katı'], simge: 'cube', yol: '/cizimler?grup=3b-model&yeni=1', islem: 'belge-merkezi.yaz',
   },
   {
     anahtar: 'cizimler-yeni-sertifika', sira: 40, baslik: 'Yeni sertifika yükle', aciklama: 'Tür sertifika seçili açılır',
-    sozcukler: ['malzeme sertifikası', 'belge'], simge: 'check', yol: '/cizimler/digerleri?tur=sertifika&yeni=1', islem: 'belge-merkezi.yaz',
+    sozcukler: ['malzeme sertifikası', 'belge'], simge: 'check', yol: '/cizimler?grup=diger&alt=sertifika&yeni=1', islem: 'belge-merkezi.yaz',
   },
 ];

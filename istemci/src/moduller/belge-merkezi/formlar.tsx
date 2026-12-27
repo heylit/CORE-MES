@@ -50,9 +50,10 @@ function DosyaAlani({ tur, dosya, sec, hata }: { tur: BelgeTuru; dosya: File | n
   );
 }
 
-export function YeniBelge({ ilkTur, kapat }: { ilkTur: BelgeTuru; kapat: () => void }) {
+// `ilkTur` null: türü kişi seçer, dosya alanı türden sonra gelir (izinli dosya türü ona bağlı).
+export function YeniBelge({ ilkTur, kapat }: { ilkTur: BelgeTuru | null; kapat: () => void }) {
   const yonlendir = useNavigate();
-  const [tur, turYaz] = useState<BelgeTuru>(ilkTur);
+  const [tur, turYaz] = useState<BelgeTuru | null>(ilkTur);
   const [ad, adYaz] = useState('');
   const [aciklama, aciklamaYaz] = useState('');
   const [resimNo, resimNoYaz] = useState('');
@@ -62,26 +63,29 @@ export function YeniBelge({ ilkTur, kapat }: { ilkTur: BelgeTuru; kapat: () => v
   const [malzemeNo, malzemeYaz] = useState<number | null>(null);
   const komut = useDosyaliKomut(
     '/cizimler',
-    (ozet): BelgeOlusturGovdesi => ({
-      ad: ad.trim() || (dosya ? adindan(dosya.name) : ''), tur, aciklama, resimNo, antetRev, not, ozet, dosyaAdi: dosya?.name.slice(0, 120) ?? '',
-      ...(malzemeNo === null ? {} : { malzemeNo }),
-    }),
+    (ozet): BelgeOlusturGovdesi => {
+      if (tur === null) throw new Error('Belge türü seçilmedi');
+      return {
+        ad: ad.trim() || (dosya ? adindan(dosya.name) : ''), tur, aciklama, resimNo, antetRev, not, ozet, dosyaAdi: dosya?.name.slice(0, 120) ?? '',
+        ...(malzemeNo === null ? {} : { malzemeNo }),
+      };
+    },
     (c) => { kapat(); void yonlendir(`/cizimler/belge/${c.id}`); },
     'Belge açılamadı',
     true,
   );
-  const red = dosyaReddi(dosya, tur);
+  const red = tur === null ? null : dosyaReddi(dosya, tur);
   return (
     <Pencere
       acik
       tur="yan"
       kapat={kapat}
       baslik="Yeni belge"
-      alt={<Dugme tur="birincil" simge="upload" yukleniyor={komut.yukleniyor} disabled={!dosya || red !== null} onClick={() => { if (dosya) komut.gonder(dosya); }}>Yükle</Dugme>}
+      alt={<Dugme tur="birincil" simge="upload" yukleniyor={komut.yukleniyor} disabled={!dosya || tur === null || red !== null} onClick={() => { if (dosya) komut.gonder(dosya); }}>Yükle</Dugme>}
     >
       <div className="tc-cz-form">
-        <Secim etiket="Tür" value={tur} onChange={(e) => { turYaz(e.target.value as BelgeTuru); }} secenekler={BELGE_TURLERI.filter((t) => t !== 'irsaliye').map((t) => ({ deger: t, baslik: TUR_ADI[t] }))} />
-        <DosyaAlani tur={tur} dosya={dosya} sec={(d) => { dosyaYaz(d); if (d && ad.trim() === '') adYaz(adindan(d.name)); }} hata={red} />
+        <Secim etiket="Tür" value={tur ?? ''} required {...(tur === null ? { bosSecenek: 'Tür seçin', ipucu: 'Dosya alanı türü seçince açılır.' } : {})} onChange={(e) => { turYaz(e.target.value as BelgeTuru); }} secenekler={BELGE_TURLERI.filter((t) => t !== 'irsaliye').map((t) => ({ deger: t, baslik: TUR_ADI[t] }))} />
+        {tur !== null && <DosyaAlani tur={tur} dosya={dosya} sec={(d) => { dosyaYaz(d); if (d && ad.trim() === '') adYaz(adindan(d.name)); }} hata={red} />}
         <MalzemeAlani malzemeId={malzemeNo} sec={malzemeYaz} etiket="Bağlanacak malzeme kartı" bosSecenek="Bağlama, sonra seçilecek" />
         <Girdi etiket="Belge adı" value={ad} maxLength={120} onChange={(e) => { adYaz(e.target.value); }} required />
         <CokSatir etiket="Açıklama" value={aciklama} maxLength={500} onChange={(e) => { aciklamaYaz(e.target.value); }} />

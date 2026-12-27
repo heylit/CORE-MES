@@ -59,14 +59,12 @@ function isaretci(tur: 'pointerover' | 'pointerout', oge: Element, pointerType: 
 const onizleme = () => screen.queryByRole('tooltip');
 
 describe('4854 Çizim Merkezi listesi', () => {
-  it('bağlı malzeme, yüklenme tarihi ve yükleyen yazılır; malzeme olmayan bağ türüyle, bağsız belge açıkça', async () => {
+  it('bağlı malzeme yazılır; malzeme olmayan bağ türüyle, bağsız belge açıkça', async () => {
     await ac();
     const a = within(tablodaki('ORN çizimli'));
     expect(a.getByText('ORN-MM-41')).toBeTruthy();
     expect(a.getByText('ORN flanş')).toBeTruthy();
     expect(a.getByText('ve 2 kayıt daha')).toBeTruthy();
-    expect(a.getByText('05.10.2026')).toBeTruthy();
-    expect(a.getByText('Deneme Teknik')).toBeTruthy();
     expect(within(tablodaki('ORN resimsiz')).getByText('Kaynak çizimden')).toBeTruthy();
     expect(within(tablodaki('ORN resimsiz')).queryByText(/kayıt daha/)).toBeNull();
     expect(within(tablodaki('ORN makineli')).getByText('Makine')).toBeTruthy();

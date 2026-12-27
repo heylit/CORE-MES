@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import type { Siralama } from '../veri/liste-durumu.ts';
 import type { SutunSabiti, TabloDuzeni } from '../veri/tablo-tercihi.ts';
 import { Menu, type MenuOgesi } from './Menu.tsx';
@@ -34,9 +34,38 @@ export interface TabloSutunSuzgeci {
   secenekler?: (sutun: string) => readonly SuzgecSecenegi[];
   // 4424: sütunun kendi süzgeç alanı (ör. sunucuda süzülen firma seçicisi); verilirse metin girdisi ve değer listesi yerine çizilir.
   ozel?: (sutun: string) => ReactNode | undefined;
+  // 5361: değerleri sunucudan gelen sütun; verilirse `secim` ve `secenekler` o sütunda okunmaz. Öteki sütunda undefined.
+  sunucu?: (sutun: string) => SunucuSuzgeci | undefined;
 }
 
 export interface SuzgecSecenegi { deger: string; sayi: number }
+
+// Listenin yalnız bir sayfası tarayıcıdadır: değerler, adları ve sayıları sunucudan gelir. İlk değerler gönderildiği için seçim
+// "bunların dışındakiler" (`haric`) de olabilir; bir işaret kalkınca gönderilmeyen değerlerin kayıtları elenmesin.
+export interface SunucuSecimi { haric: boolean; degerler: readonly string[] }
+export interface SunucuSuzgeci {
+  // null: değerler geliyor.
+  degerler: readonly SuzgecSecenegi[] | null;
+  ad: (deger: string) => string;
+  // Süzgeçsiz kayıt sayısı; kayıt birden çok değerde sayılabildiği için değer sayılarının toplamı değildir.
+  toplam: number;
+  // Gönderilmeyen değer sayısı.
+  fazla: number;
+  // null: süzülmez.
+  secim: SunucuSecimi | null;
+  sec: (secim: SunucuSecimi | null) => void;
+  // Sütunda metin süzgeci yok; değerleri azdır, hepsi listededir.
+  metinsiz?: boolean;
+  // Liste görününce çağrılır, dönen işlev kapanınca: değerler yalnız bakılırken istenir.
+  acildi?: () => () => void;
+}
+
+export function sunucuSecimiDegistir(secim: SunucuSecimi | null, deger: string, isaretli: boolean): SunucuSecimi | null {
+  const s = secim ?? { haric: true, degerler: [] };
+  const kalan = s.degerler.filter((d) => d !== deger);
+  const degerler = isaretli === s.haric ? kalan : [...kalan, deger];
+  return s.haric && degerler.length === 0 ? null : { haric: s.haric, degerler };
+}
 
 // Boş hücrenin değer listesindeki adı; süzgeç değeri boş metindir.
 export const BOS_DEGER_ADI = '(Boş)';
@@ -125,7 +154,21 @@ export function suzgecSecenekleri<S>(satirlar: readonly S[], metin: (satir: S) =
 
 // Sütunda metin süzgeci ya da değer seçimi var mı.
 export const suzgecEtkin = (sz: TabloSutunSuzgeci | undefined, sutun: string): boolean =>
-  sz !== undefined && ((sz.degerler[sutun] ?? '').trim() !== '' || sz.secim?.[sutun] !== undefined);
+  sz !== undefined && ((sz.degerler[sutun] ?? '').trim() !== '' || sz.secim?.[sutun] !== undefined || (sz.sunucu?.(sutun)?.secim ?? null) !== null);
+
+export function suzgeciKaldir(sz: TabloSutunSuzgeci, sutun: string): void {
+  sz.degistir(sutun, '');
+  const s = sz.sunucu?.(sutun);
+  if (s) s.sec(null); else sz.secimDegistir?.(sutun, null);
+}
+
+// Başlık menüsünün ve süzgeç penceresinin sütun süzgeci aynı kaynaktan kurulur.
+export const sutunSuzgeciOzellikleri = (sz: TabloSutunSuzgeci, sutun: string): SutunSuzgeciOzellikleri => ({
+  deger: sz.degerler[sutun] ?? '', degistir: (d) => { sz.degistir(sutun, d); },
+  secili: sz.secim?.[sutun] ?? null, secimDegistir: sz.secimDegistir ? (x) => { sz.secimDegistir?.(sutun, x); } : undefined,
+  secenekler: sz.secenekler ? () => sz.secenekler?.(sutun) ?? [] : undefined,
+  sunucu: sz.sunucu?.(sutun),
+});
 
 // Genişlik verilmiş sütun varsa tablo sabit düzene geçer: önce doğal genişlikler ölçülür, saklananlar üstüne yazılır.
 // Birden çok sabit sütunun yapışık kenarı öncekilerin genişliğinden hesaplanır.
@@ -295,8 +338,8 @@ export interface BaslikMenusuSecenekleri {
 export function baslikMenusuOgeleri(m: BaslikMenusuSecenekleri): MenuOgesi[] {
   const o: MenuOgesi[] = [];
   const sz = m.suzgec;
-  if (sz && (sz.deger !== '' || (sz.secili ?? null) !== null)) {
-    o.push({ anahtar: 'suzgec-temizle', baslik: 'Süzgeci temizle', simge: 'x', sec: () => { sz.degistir(''); sz.secimDegistir?.(null); } });
+  if (sz && (sz.deger !== '' || (sz.sunucu ? sz.sunucu.secim : sz.secili ?? null) !== null)) {
+    o.push({ anahtar: 'suzgec-temizle', baslik: 'Süzgeci temizle', simge: 'x', sec: () => { sz.degistir(''); if (sz.sunucu) sz.sunucu.sec(null); else sz.secimDegistir?.(null); } });
   }
   if (m.siralanir && m.siralamaDegistir) {
     const d = m.siralamaDegistir;
@@ -365,15 +408,65 @@ export interface SutunSuzgeciOzellikleri {
   secimDegistir?: (secili: readonly string[] | null) => void;
   secenekler?: () => readonly SuzgecSecenegi[];
   ozel?: ReactNode;
+  sunucu?: SunucuSuzgeci;
+}
+
+interface DegerListesiOzellikleri {
+  baslik: string;
+  // `bir`: Tümü'nün işareti yarım (bazı değerler seçili).
+  tumu: { isaretli: boolean; bir: boolean; sayi: number; degistir: (isaretli: boolean) => void };
+  degerler: readonly { deger: string; ad: string; sayi: number; isaretli: boolean }[];
+  degistir: (deger: string, isaretli: boolean) => void;
+  // Sığmayan değer sayısı.
+  fazla: number;
+}
+function DegerListesi({ baslik, tumu, degerler, degistir, fazla }: DegerListesiOzellikleri) {
+  const kimlik = useId();
+  return (
+    <fieldset className="tc-tablo-suzgec-liste" aria-describedby={fazla > 0 ? kimlik : undefined}>
+      <legend className="tc-gizli-etiket">{baslik} değerleri</legend>
+      <label className="tc-tablo-suzgec-deger tc-tablo-suzgec-tumu">
+        <input type="checkbox" checked={tumu.isaretli} ref={(el) => { if (el) el.indeterminate = tumu.bir; }} onChange={(o) => { tumu.degistir(o.target.checked); }} />
+        <span>Tümü</span>
+        <span className="tc-tablo-suzgec-sayi">{tumu.sayi}</span>
+      </label>
+      {degerler.map((o) => (
+        <label key={o.deger} className="tc-tablo-suzgec-deger">
+          <input type="checkbox" checked={o.isaretli} onChange={(e) => { degistir(o.deger, e.target.checked); }} />
+          <span className={o.deger === '' ? 'tc-tablo-suzgec-bos' : undefined}>{o.ad}</span>
+          <span className="tc-tablo-suzgec-sayi">{o.sayi}</span>
+        </label>
+      ))}
+      {degerler.length === 0 && <p className="tc-tablo-suzgec-not">Eşleşen değer yok</p>}
+      {fazla > 0 && <p id={kimlik} className="tc-tablo-suzgec-not">{fazla} değer daha; aramayla daraltın</p>}
+    </fieldset>
+  );
+}
+
+function SunucuDegerleri({ baslik, s }: { baslik: string; s: SunucuSuzgeci }) {
+  const acildi = useRef(s.acildi);
+  useEffect(() => acildi.current?.(), []);
+  if (s.degerler === null) return <p className="tc-tablo-suzgec-not" role="status">Değerler geliyor</p>;
+  const { secim } = s;
+  return (
+    <DegerListesi
+      baslik={baslik} fazla={s.fazla}
+      tumu={{
+        isaretli: secim === null, bir: secim !== null && (secim.haric || secim.degerler.length > 0), sayi: s.toplam,
+        degistir: (x) => { s.sec(x ? null : { haric: false, degerler: [] }); },
+      }}
+      degerler={s.degerler.map((o) => ({ ...o, ad: s.ad(o.deger), isaretli: secim === null || secim.degerler.includes(o.deger) !== secim.haric }))}
+      degistir={(d, x) => { s.sec(sunucuSecimiDegistir(secim, d, x)); }}
+    />
+  );
 }
 
 // Menü açılınca odak girdidedir; yazdıkça liste süzülür, Enter ya da Esc menüyü kapatır, süzgeç kalır.
 // 4284: değer listesi girdideki yazıyla daralır; işareti kaldırılan değerin satırları gizlenir, "Tümü" seçimi kaldırır.
 // Bütün değerler yeniden işaretlenince seçim kendiliğinden kalkar (süzgeç etkin görünmez).
-export function SutunSuzgeci({ baslik, deger, degistir, secili = null, secimDegistir, secenekler, ozel }: SutunSuzgeciOzellikleri & { baslik: string }) {
-  const kimlik = useId();
+export function SutunSuzgeci({ baslik, deger, degistir, secili = null, secimDegistir, secenekler, ozel, sunucu }: SutunSuzgeciOzellikleri & { baslik: string }) {
   if (ozel !== undefined && ozel !== null) return <div className="tc-tablo-suzgec-kutu tc-tablo-suzgec-ozel">{ozel}</div>;
-  const liste = secenekler && secimDegistir ? secenekler() : null;
+  const liste = !sunucu && secenekler && secimDegistir ? secenekler() : null;
   const v = sadelestir(deger);
   const gorunen = liste ? liste.filter((o) => !v || sadelestir(o.deger).includes(v)) : [];
   const isaretli = (d: string) => secili === null || secili.includes(d);
@@ -385,37 +478,22 @@ export function SutunSuzgeci({ baslik, deger, degistir, secili = null, secimDegi
   };
   return (
     <div className="tc-tablo-suzgec-kutu">
-      <label className="tc-tablo-menu-suzgec">
-        <Simge ad="search" boyut="k" />
-        <input
-          type="search" className="tc-tablo-suzgec-girdi" aria-label={`${baslik} süzgeci`} placeholder="Bu sütunda süz" data-ilk-odak
-          value={deger} onChange={(o) => { degistir(o.target.value); }}
-        />
-      </label>
+      {!sunucu?.metinsiz && (
+        <label className="tc-tablo-menu-suzgec">
+          <Simge ad="search" boyut="k" />
+          <input
+            type="search" className="tc-tablo-suzgec-girdi" aria-label={`${baslik} süzgeci`} placeholder="Bu sütunda süz" data-ilk-odak
+            value={deger} onChange={(o) => { degistir(o.target.value); }}
+          />
+        </label>
+      )}
+      {sunucu && <SunucuDegerleri baslik={baslik} s={sunucu} />}
       {liste && (
-        <fieldset className="tc-tablo-suzgec-liste" aria-describedby={gorunen.length > DEGER_SINIRI ? `${kimlik}-fazla` : undefined}>
-          <legend className="tc-gizli-etiket">{baslik} değerleri</legend>
-          <label className="tc-tablo-suzgec-deger tc-tablo-suzgec-tumu">
-            <input
-              type="checkbox" checked={secili === null}
-              ref={(el) => { if (el) el.indeterminate = secili !== null && secili.length > 0; }}
-              onChange={(o) => { secimDegistir?.(o.target.checked ? null : []); }}
-            />
-            <span>Tümü</span>
-            <span className="tc-tablo-suzgec-sayi">{liste.reduce((t, o) => t + o.sayi, 0)}</span>
-          </label>
-          {gorunen.slice(0, DEGER_SINIRI).map((o) => (
-            <label key={o.deger} className="tc-tablo-suzgec-deger">
-              <input type="checkbox" checked={isaretli(o.deger)} onChange={(e) => { degis(o.deger, e.target.checked); }} />
-              <span className={o.deger === '' ? 'tc-tablo-suzgec-bos' : undefined}>{o.deger === '' ? BOS_DEGER_ADI : o.deger}</span>
-              <span className="tc-tablo-suzgec-sayi">{o.sayi}</span>
-            </label>
-          ))}
-          {gorunen.length === 0 && <p className="tc-tablo-suzgec-not">Eşleşen değer yok</p>}
-          {gorunen.length > DEGER_SINIRI && (
-            <p id={`${kimlik}-fazla`} className="tc-tablo-suzgec-not">{gorunen.length - DEGER_SINIRI} değer daha; aramayla daraltın</p>
-          )}
-        </fieldset>
+        <DegerListesi
+          baslik={baslik} fazla={gorunen.length - DEGER_SINIRI} degistir={degis}
+          tumu={{ isaretli: secili === null, bir: secili !== null && secili.length > 0, sayi: liste.reduce((t, o) => t + o.sayi, 0), degistir: (x) => { secimDegistir?.(x ? null : []); } }}
+          degerler={gorunen.slice(0, DEGER_SINIRI).map((o) => ({ ...o, ad: o.deger === '' ? BOS_DEGER_ADI : o.deger, isaretli: isaretli(o.deger) }))}
+        />
       )}
     </div>
   );
