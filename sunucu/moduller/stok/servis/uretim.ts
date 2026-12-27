@@ -3048,8 +3048,13 @@ async function adimSayisi(db: Db, uretimEmriId: number, d: MirasDuzeltmesi): Pro
 async function adimHedefi(db: Db, uretimEmriId: number, opNo: number): Promise<bigint> {
   let hedef = 0n;
   for (const h of await adimHedefleri(db, [uretimEmriId], opNo)) hedef += h.adet - BigInt(await acikKolaAyrilan(db, h.isEmriId)) * 1000n;
-  for (const kol of await emrinBirlesmisKollari(db, uretimEmriId)) {
-    const sayilan = [...(await adimSayilanlari(db, [kol], opNo)).values()].reduce((t, s) => t + s.saglam + s.hurda, 0n);
+  const kollar = await emrinBirlesmisKollari(db, uretimEmriId);
+  if (kollar.length === 0) return hedef;
+  // Hurda kararının adımı hatalının ayrıldığı işten okunur: sayılanlar işle birlikte istenir.
+  const sayilanlar = await adimSayilanlari(db, [uretimEmriId, ...kollar], opNo);
+  const adimlar = await adimBilgileri(db, [...sayilanlar.keys()]);
+  for (const kol of kollar) {
+    const sayilan = [...sayilanlar].reduce((t, [id, s]) => (adimlar.get(id)?.uretimEmriId === kol ? t + s.saglam + s.hurda : t), 0n);
     const [kendi] = await adimHedefleri(db, [kol], opNo);
     hedef += kendi === undefined ? sayilan : enAzi(sayilan, kendi.adet);
   }

@@ -58,6 +58,7 @@ export const SILINMIS_SIRALARI: readonly YoldaSirasi[] = [
   { ...IKI, ad: 'kendi parçası silinmiş, kardeşinki yolda', sira: 'BG2 AS Ab A+1 A| ? Bb B+1 B| L', ara: [[2, 0, 0]], uyari: DUSULMEDI },
   { ...IKI, ad: 'kendi parçası silinmiş, depoda sahipsiz parça var', sira: 'BG2 AS F Ab A+1 A| ? Bb B+1 B| L', ara: [[2, 0, 1]], son: [0, 0, 1], uyari: DUSULMEDI },
   { partiler: [3, 2], dort: true, ad: 'kolu katılmış partide sayım geri alınır', sira: 'AG2 BG2 AS L A/1 Cb C| Ab A+1 ? A-1 ? A+1 A| Bb B+1 B| A=3 B=2', ara: [[0, 2, 0], [0, 3, 0]], uyari: DUSULMEDI },
+  { partiler: [3, 2], dort: true, ad: 'hurda kararı verilmiş partide sayım geri alınır', sira: 'AG2 BG2 AS L Ab Ah AH A+1 ? A-1 ? A+1 A| Bb B+1 B| A=2 B=2', ara: [[0, 2, 0], [0, 3, 0]], uyari: DUSULMEDI },
   { partiler: [3, 1], ad: 'biri silinmiş, ikisi yolda, depoda sahipsiz parça var', sira: 'BG1 AG2 AS F Ab A+2 A| ? Bb B| L', ara: [[3, -2, 1]], son: [0, 0, 1], uyari: DUSULMEDI },
 ];
 
