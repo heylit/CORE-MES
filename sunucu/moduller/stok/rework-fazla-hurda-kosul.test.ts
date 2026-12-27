@@ -43,6 +43,31 @@ describe('5334 fazla hurdanın yeri ne zaman değişir, ne zaman değişmez (ger
     assert.deepEqual([ayrili, await t.bak(k.ham)], ['20/10', '25/5']);
     t.temiz();
   });
+  for (const ilkAdimSaglam of [false, true]) test(`sağlam geri alınıp yeniden sayılınca her iş kendi parçası kadar ayrılı kalır (${ilkAdimSaglam ? 'ikinci' : 'ilk'} adımda hatalı)`, async () => {
+    const k = await t.kurFazla({ adimlar: duz }, { ilkAdimSaglam });
+    const ayrilan = async (): Promise<number[]> => (await t.o().sahip.sorgu<{ m: number }>(
+      'SELECT miktar::float8 AS m FROM stok_rezerve WHERE malzeme_id = $1 AND miktar <> 0 ORDER BY statu_id, uretim_emri_id', [k.ham])).map((x) => x.m);
+    // İşin tekrar adımında 1 sağlam, 1 hurda, kolun ara adımında 2 hurda: kabul edilmiş 5 parça işindir, kolun gelen hâlde 1 parçası kalır.
+    await t.kos(k, [['S', 1], ['B'], ['S', 1], ['H', 1], ['KH', 2]]);
+    const beklenen = ilkAdimSaglam ? [5, 25] : [25];
+    assert.deepEqual(await ayrilan(), beklenen);
+    await t.sayimYaz(k.id, -1);
+    assert.deepEqual(await ayrilan(), beklenen, 'sağlam geri alınınca');
+    await t.sayimYaz(k.id, 1);
+    assert.deepEqual(await ayrilan(), beklenen, 'sağlam yeniden sayılınca');
+    t.temiz();
+  });
+  test('yeniden ayırma iptal edilince gelen hâlde olmayan parça ayrılı kalmaz', async () => {
+    const k = await t.kurFazla({ adimlar: duz }, { ilkAdimSaglam: true });
+    await t.kos(k, [['KS', 3], ['KB'], ['KH', 2]]);
+    const h = await t.hatali(k.kol, 1);
+    await t.sayimYaz(k.kol, 1, 'hurda');
+    await iptal(k.kol, h.kayit);
+    // Kolun üç parçası da hurdadır; gelen hâlde yalnız işin 1 parçası kalır.
+    const oku = (tablo: string): Promise<{ m: number }[]> => t.o().sahip.sorgu<{ m: number }>(`SELECT sum(miktar)::float8 AS m FROM ${tablo} WHERE malzeme_id = $1 AND statu_id IS NOT NULL GROUP BY statu_id ORDER BY statu_id`, [k.ham]);
+    assert.deepEqual([(await oku('stok_bakiye')).map((x) => x.m), (await oku('stok_rezerve')).map((x) => x.m)], [[5, 25], [5, 25]]);
+    t.temiz();
+  });
   test('önceki kuralla yazılmış hurda çıkışı yerinde kalır', async () => {
     const k = await t.kurFazla({ adimlar: duz });
     assert.deepEqual(await t.kos(k, [['H', 1]]), ['25/15']);
@@ -52,6 +77,28 @@ describe('5334 fazla hurdanın yeri ne zaman değişir, ne zaman değişmez (ger
     try { await sahip.sorgu("UPDATE stok_hareketi SET aciklama = split_part(aciklama, ' · rework', 1) WHERE uretim_emri_id = $1 AND cikis_nedeni = 'fire'", [k.id]); }
     finally { await sahip.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER'); }
     await t.sayimYaz(k.id, 1);
+    assert.equal(await t.bak(k.ham), '25/15');
+    t.temiz();
+  });
+  test('aynı adımda eski ve yeni kuralla yazılmış hurda varsa yalnız yenisi taşınır', async () => {
+    const k = await t.kurFazla({ adimlar: duz });
+    assert.deepEqual(await t.kos(k, [['H', 1]]), ['25/15']);
+    const { sahip } = t.o();
+    await sahip.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
+    try { await sahip.sorgu("UPDATE stok_hareketi SET aciklama = split_part(aciklama, ' · rework', 1) WHERE uretim_emri_id = $1 AND cikis_nedeni = 'fire'", [k.id]); }
+    finally { await sahip.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER'); }
+    await t.sayimYaz(k.id, 1, 'hurda');
+    const once = await t.bak(k.ham);
+    await t.sayimYaz(k.id, 1);
+    assert.deepEqual([once, await t.bak(k.ham)], ['20/15', '20/15']);
+    t.temiz();
+  });
+  test('kabul edilmiş parça başka işe ayrılıysa hurda ondan düşmez', async () => {
+    const k = await t.kurFazla({ adimlar: duz });
+    await t.kos(k, [['S', 1]]);
+    const baska = await t.kur({ adimlar: duz.map((a) => ({ ...a })), adet: 1 });
+    await t.o().sahip.sorgu('UPDATE stok_rezerve SET uretim_emri_id = $2 WHERE malzeme_id = $1 AND statu_id IS NOT NULL', [k.ham, baska.id]);
+    await t.sayimYaz(k.id, 1, 'hurda');
     assert.equal(await t.bak(k.ham), '25/15');
     t.temiz();
   });

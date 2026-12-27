@@ -29,7 +29,7 @@ import {
   refakatKartiSayimlari,
 } from '../uretim-emirleri/disari.ts';
 import { sayimdanSonraHurdayiDus } from './servis/hurda-takasi.ts';
-import { fazlayiKabuldenDus, reworkHurdalariniYerlestir } from './servis/rework-hurdasi.ts';
+import { donenAyrilansiz, fazlayiKabuldenDus, gelenAyrilaniniIndir, reworkHurdalariniYerlestir } from './servis/rework-hurdasi.ts';
 import * as servis from './servis.ts';
 import { kollarinLotlari } from './servis/kol-emri.ts';
 import * as sorgular from './sorgular.ts';
@@ -362,8 +362,8 @@ export const uretimSayimiYansit = async (db: Db, g: servis.UretimSayimiYansimasi
 // Aynısı, sayım cevabına giden uyarıyla (kart #157): dinleyici dönüş alınca kablolama buna geçer; o zamana kadar uyarı yalnız harekette.
 export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimasi): Promise<{ uyari: string | null }> =>
   cozumKapsaminda(db, () => akistan(db, 'terminal', async () => {
-    await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId);
-    const sonuc = await servis.uretimSayimiYansit(db, g);
+    const dusulen = await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId);
+    const sonuc = await donenAyrilansiz(db, dusulen, () => servis.uretimSayimiYansit(db, g));
     await sayimdanSonraHurdayiDus(db, g.kisiId, g.uretimEmriId);
     return sonuc;
   }));
@@ -400,7 +400,7 @@ export const karantinaAyir = (db: Db, g: servis.KarantinaIstegi): ReturnType<typ
 // 4637 D6: hatalı kaydı iptali -K lotunu iptal eder ; adıma geri dönen parça kadar fazla hurda yerine konur (5334). Çağıranın işleminde.
 export const karantinaIptal = (db: Db, g: { hataliKaydiId: number; kisiId: number; uretimEmriId: number }): ReturnType<typeof servis.karantinaIptal> => akistan(db, 'terminal', async () => {
   const sonuc = await servis.karantinaIptal(db, g);
-  await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId);
+  await gelenAyrilaniniIndir(db, await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId));
   return sonuc;
 });
 // 4877: kısmi kararda hatalı lotu ikiye bölünür (stok yazılmaz); çağıranın işleminde.
@@ -416,7 +416,7 @@ export const hurdaSayimiYansit = async (db: Db, g: servis.HurdaSayimiYansimasi):
 export const hurdaSayimiYansitUyarili = (db: Db, g: servis.HurdaSayimiYansimasi): Promise<{ uyari: string | null }> =>
   cozumKapsaminda(db, () => akistan(db, 'terminal', async () => {
     const sonuc = await servis.hurdaSayimiYansit(db, { ...g, fazlasi: fazlayiKabuldenDus });
-    await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId);
+    await gelenAyrilaniniIndir(db, await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId));
     await sayimdanSonraHurdayiDus(db, g.kisiId, g.uretimEmriId);
     return sonuc;
   }));
@@ -477,12 +477,12 @@ type Ilk<F> = F extends (db: Db, olay: infer O) => unknown ? O : never;
 export const emirAcildiYansit = (db: Db, olay: Ilk<typeof servis.emirAcildiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirAcildiYansit(db, olay));
 export const emirBirlestiYansit = (db: Db, olay: Ilk<typeof servis.emirBirlestiYansit>): Promise<void> => akistan(db, 'emir', async () => {
   await servis.emirBirlestiYansit(db, olay);
-  await reworkHurdalariniYerlestir(db, olay.kisiId, olay.hedefEmirId);
+  await gelenAyrilaniniIndir(db, await reworkHurdalariniYerlestir(db, olay.kisiId, olay.hedefEmirId));
 });
 export const kolGeriAlindiYansit = (db: Db, olay: Ilk<typeof servis.kolGeriAlindiYansit>): Promise<void> => akistan(db, 'emir', () => servis.kolGeriAlindiYansit(db, olay));
 export const emirBolunduYansit = (db: Db, olay: Ilk<typeof servis.emirBolunduYansit>): Promise<void> => akistan(db, 'emir', async () => {
   await servis.emirBolunduYansit(db, olay);
-  await reworkHurdalariniYerlestir(db, olay.kisiId, olay.uretimEmriId);
+  await gelenAyrilaniniIndir(db, await reworkHurdalariniYerlestir(db, olay.kisiId, olay.uretimEmriId));
 });
 export const kolAdimlariDegistiYansit = (db: Db, olay: Ilk<typeof servis.kolAdimlariDegistiYansit>): Promise<void> => akistan(db, 'emir', () => servis.kolAdimlariDegistiYansit(db, olay));
 export const emirDagitildiYansit = (db: Db, olay: Ilk<typeof servis.emirDagitildiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirDagitildiYansit(db, olay));
