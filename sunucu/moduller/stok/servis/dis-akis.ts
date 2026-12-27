@@ -605,10 +605,13 @@ type FasonHareketi = NonNullable<Awaited<ReturnType<typeof fasonBaglami>>>['h'];
 interface Gonderim { h: FasonHareketi; malzemeId: number; yari: YariParca | null; kaynak: number | null; hedef: number; aciklama: string }
 // Kilit sırası: elle verilen havuzu, üst işin payı, sonra stok satırları.
 async function gidisOncesi(db: Db, olay: FasonHareketiOlayi, h: FasonHareketi, parcalar: readonly YariParca[]): Promise<void> {
-  const onceki = BigInt((await fasonFirmadaki(db, h.isEmriId)).giden - h.adet) * 1000n;
+  // Firmadaki parça da işe ayrılıdır: istenen pay bu gidişinki değil, dönmemiş parçanın hepsinindir. Yalnız bu gidişinki sorulsa ikinci gidiş
+  // öncekinin ayrılanını kendine yeter sayardı (5198).
+  const { giden, adet: acik } = await fasonFirmadaki(db, h.isEmriId);
+  const donen = BigInt(giden - acik) * 1000n;
   for (const no of [...new Set(parcalar.map((p) => p.malzemeId))].sort((x, y) => x - y)) await elleHavuzunuOnceKilitle(db, h.uretimEmriId, no);
   await ustPayiniGecir(db, { uretimEmriId: h.uretimEmriId, isEmriId: h.isEmriId, kisiId: olay.kisiId },
-    parcalar.map((p) => ({ malzemeId: p.malzemeId, statuId: p.statuId, miktar: adetMiktari(BigInt(h.adet) * 1000n, p.birim, 1, onceki) })));
+    parcalar.map((p) => ({ malzemeId: p.malzemeId, statuId: p.statuId, miktar: adetMiktari(BigInt(acik) * 1000n, p.birim, 1, donen) })));
 }
 // 5057: birleştirmeye bütün dalların parçası aynı adetle gider. Bir dalın parçası yetmiyorsa gidiş hiç yazılmaz: eksik kalan adet firmadan
 // dönemez, dallı işte gideni azaltacak ekran da yoktur (tek öncüllü fasonda 4000 aynen sürer).

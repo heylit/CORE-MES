@@ -80,7 +80,7 @@ describe('5192 işe dönen parça ve partilere dağıtma (gerçek PostgreSQL)', 
     const h = await hataliylaKolsuz(x.id, 2);
     await karar(h, 'rework');
     if (hurda === 1) { await say(h.kol, 1, 1); await say(h.kol, 1); }
-    else { await t.makineVer(h.kol); await yolla((db) => emirBaslat(db, kim('operator'), h.kol)); await sayimYaz(h.kol, 2, 'hurda'); await bitir(h.kol); await yolla((db) => emirBaslat(db, kim('operator'), h.kol)); await bitir(h.kol); }
+    else { await t.makineVer(h.kol); await yolla((db) => emirBaslat(db, kim('operator'), h.kol)); await sayimYaz(h.kol, 2, 'hurda'); await bitir(h.kol); }
     const partiler = await dagitVeAyir(x.id, [2, 2]);
     assert.deepEqual(await ana(x), [2, hurda === 2]);
     if (hurda === 1) { await bitir(x.id); await sirayla(x.id, 1, 2); }
