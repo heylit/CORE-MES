@@ -275,6 +275,11 @@ describe('5358 rota tablosu ekranı', () => {
     const { steps, yazilan } = sunucu([...UCLU(), rev('19', '79', 'A', 'yururlukte', [adim(10, { ins: [giren('14')] })])]);
     await ac();
     const r = () => satirNo('OP 10', 'ORN-YM-14');
+    // Yazılışı ayrı, değeri aynı: rota değişmediği için soru da yoktur.
+    bas(r(), 'İşlem dk');
+    yapistir('5,0');
+    await sessiz(300);
+    expect(screen.queryByRole('dialog', { name: /Başka ürünlerde de/ })).toBeNull();
     bas(r(), 'İşlem dk');
     yaz('9');
     const p = await screen.findByRole('dialog', { name: /Başka ürünlerde de/ }, BEKLE);

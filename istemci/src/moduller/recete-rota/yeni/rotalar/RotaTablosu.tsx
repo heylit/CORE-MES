@@ -244,7 +244,6 @@ export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk,
       const farklar = farkSor ? isl.flatMap((x) => catalFarki(duzen.tabloAdimlari(x.id), x.sonuc.adimlar).map((f) => (isl.length > 1 ? `${kod(x.id)}: ${f}` : f))) : [];
       if (ortak.length > 0 || acilacak.length > 1 || farklar.length > 0) { setOnay({ istek: istegi, ortak, taslak: acilacak.length > 1 ? acilacak : [], farklar }); return false; }
     }
-    for (const id of degisen) sorulan.current.add(id);
     const { yazildi, yazilamayan } = duzen.topluYaz(isl.map((x) => ({ id: x.id, adimlar: x.sonuc.adimlar, bekleyen: x.sonuc.bekleyen, yazilar: x.sonuc.yazilar })), metin);
     if (yazilamayan.length > 0) soyle({ tur: 'uyari', metin: `Yazılamadı, artık değişmiyor: ${yazilamayan.map(kod).join(', ')}.`, geriAlinir: yazildi });
     return yazildi;
