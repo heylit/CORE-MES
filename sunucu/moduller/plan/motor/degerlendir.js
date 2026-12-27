@@ -669,10 +669,11 @@ function planUygula(isler) {
 }
 /* 5318 a: uygulanan plan da canlının dizeceği biçimiyle verilir (canliSirasiyla). Yalnız bu hesap için yerinde tutulan işin geçici kilidi
    (yerinde) canlıda yoktur; sırasını korur ama boşalan yere öne gelir ya da ortak kişiyi bekleyip geri kalabilir. Elle kilit, başlamış iş ve
-   dondurulmuş bölge yerinde kalır. */
+   dondurulmuş bölge yerinde kalır. Uygulanan emrin elle sırası hesapta dayatılmıştır; siraKur burada kapalıdır, yoksa uygulanmamış
+   başka emrin bekleyen sırası da plana girerdi. */
 /** @template {{cur: any, st: MotorDurumu, cx: Derleme, bastan: any}} T @param {T} u @returns {T} */
 function canliyaGore(u) {
-  const st = { ...u.st, locks: Object.fromEntries(Object.entries(u.st.locks || {}).filter(([, l]) => !l.yerinde)) };
+  const st = { ...u.st, siraKur: 0, locks: Object.fromEntries(Object.entries(u.st.locks || {}).filter(([, l]) => !l.yerinde)) };
   const cx = compile(st);
   const cur = canliSirasiyla(u.cur, st, cx);
   return { ...u, st, cx, cur, ...(u.bastan ? { bastan: { ...u.bastan, sonra: evaluate(cur, st, null, true).late } } : {}) };
