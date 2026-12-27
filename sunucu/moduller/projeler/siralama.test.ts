@@ -38,6 +38,17 @@ describe('projeler listesinin sıralaması (gerçek PostgreSQL)', () => {
     assert.deepEqual(await kodlar({ sirala: 'bitis', yon: 'azalan' }), ['ORN-2', 'ORN-1', 'ORN-10']);
   });
 
+  test('5047: liste açanı ve son düzenleyeni adıyla verir; düzenlenmemiş projede düzenleyen null', async () => {
+    const duzenleyen = await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Düzenleyen', kullaniciAdi: 'proje-duzenleyen', parola: 'dogru-parola-1' }));
+    await o().sahip.sorgu("UPDATE projeler_proje SET guncelleyen_id = $1, guncelleme = now() + interval '1 hour', surum = surum + 1 WHERE kod = 'ORN-2'", [duzenleyen]);
+    const satirlar = await o().vt.tx(async (db) => (await projeListesi(db, projeListesiSorgusu.parse({ sirala: 'kod' }), false)).satirlar);
+    assert.deepEqual(satirlar.map((p) => [p.kod, p.iz?.acan.ad, p.iz?.duzenleyen?.ad ?? null]), [
+      ['ORN-1', 'Deneme Yazan', null], ['ORN-2', 'Deneme Yazan', 'Deneme Düzenleyen'], ['ORN-10', 'Deneme Yazan', null],
+    ]);
+    assert.equal(satirlar[1]?.iz?.acan.zaman, satirlar[1]?.olusturma);
+    assert.equal(satirlar[1]?.iz?.duzenleyen?.zaman, satirlar[1]?.guncelleme);
+  });
+
   test('her izinli alan iki yönde sayfalanınca satır yinelenmez ve kaybolmaz', async () => {
     await siralamaSayfalariniDene(projeListesiSorgusu.shape.sirala.unwrap().options, idler,
       (s) => o().vt.tx((db) => projeListesi(db, projeListesiSorgusu.parse(s), false)));

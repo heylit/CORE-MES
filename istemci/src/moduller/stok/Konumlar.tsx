@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { KonumAcGovdesi, KonumListeSatiri, KonumlarCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, kayitIziSutunu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -56,6 +56,7 @@ export function Konumlar() {
     { anahtar: 'yer', kartta: true, baslik: 'Yer', kirilmaz: true, hucre: (k) => k.yer ?? (k.tur === 'fason' ? 'Firma kutusu' : <Rozet ton="uyari">Haritada yok</Rozet>) },
     { anahtar: 'malzeme', kartta: true, baslik: 'Malzeme', kes: true, hucre: (k) => (k.ilkMalzemeAd === null ? '—' : `${k.ilkMalzemeAd}${k.malzemeSayisi > 1 ? ` +${k.malzemeSayisi - 1}` : ''}`) },
     ...SUTUNLAR.filter((x) => x.anahtar === 'satir' || x.anahtar === 'sayim'),
+    kayitIziSutunu<KonumListeSatiri>((k) => k.iz),
     { anahtar: 'etiket', baslik: '', sabit: 'sag', hucre: (k) => <EtiketMerkeziDugmesi tur="konum" simge="scan" ad={`${k.kod} etiketi`} idler={[k.id]}>Etiket</EtiketMerkeziDugmesi> },
   ];
   useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);

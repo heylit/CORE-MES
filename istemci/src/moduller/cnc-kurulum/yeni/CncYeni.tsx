@@ -78,10 +78,11 @@ export function CncYeni() {
     const yenidenKur = (hedef: Gorunum = 'setup'): void => {
       setAcilis(null); kayitDurumuYaz(null); setDeneme((d) => d + 1); git(hedef);
     };
+    const kayitYazar = yetki.yazabilir || yetki.hazirlikOnaylayabilir, yalnizTakim = !kayitYazar && yetki.takimDegistirebilir;
     const isle = kopruKur(yetki.saltOnay, degerler[DURUM_ANAHTARI]?.deger, (g) => { yenidenKur(g === 'lib' ? 'lib' : 'setup'); },
-      yetki.takimDegistirebilir, yetki.stokDusebilir, (ileti) => { bildir('hata', ileti); });
+      yetki.takimDegistirebilir, yetki.stokDusebilir, (ileti, ton) => { bildir(ton ?? 'hata', ileti); }, yalnizTakim);
     const y = new KayitYazici({
-      isle, yazabilir: yetki.yazabilir || yetki.hazirlikOnaylayabilir, maliyetGorur: yetki.maliyetGorur, onek: ONEK, emirAnahtari: EMIR, durumAnahtari: DURUM_ANAHTARI,
+      isle, yazabilir: kayitYazar || yalnizTakim, yalnizDurum: yalnizTakim, maliyetGorur: yetki.maliyetGorur, onek: ONEK, emirAnahtari: EMIR, durumAnahtari: DURUM_ANAHTARI,
       uyar: (ileti) => { bildir('hata', ileti); }, yazildi: kayitYazildi, baskasi: baskasindanAl, kayitDurumu: kayitDurumuYaz,
     }, degerler);
     baglantiKur({ yetki, isle, yazici: y });

@@ -64,6 +64,18 @@ import { icerikBasinaKaydir } from "../../../ortak/arayuz/icerik-basi.ts";
 // kayan gövde, alt satır. İçerik prototipin dizgisi olarak kalır; .mh, .mb, .mf ortak bölmelere eşlenir.
 const KAPAT_SIMGESI = `<svg class="tc-simge tc-simge-o" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${SIMGELER.x}"/></svg>`;
 let pencereSayaci = 0;
+export interface AcikPencere { no: number; baslik: string; kutu: HTMLElement }
+// Yazılanı izleyen ortak kural (ortak/arayuz/yazi-izi.ts) React'tadır: açık pencere ona duyurulur, kapatma isteği ona sorulur
+// (ekran/MerkezPencereSorusu.tsx).
+let acikPencere: AcikPencere | null = null;
+let acilisNo = 0;
+const pencereIzleyenler = new Set<() => void>();
+function pencereDegisti(p: AcikPencere | null): void { acikPencere = p; pencereIzleyenler.forEach(f => f()); }
+export const acikPencereOku = (): AcikPencere | null => acikPencere;
+export function pencereIzle(f: () => void): () => void { pencereIzleyenler.add(f); return () => { pencereIzleyenler.delete(f); }; }
+export function pencereKapandi(): void { if (acikPencere) pencereDegisti(null); }
+let pencereBekcisi: (() => boolean) | null = null;
+export function pencereBekcisiKur(f: (() => boolean) | null): void { pencereBekcisi = f; }
 export function openModal(html: string, narrow: boolean | "wide" = false, sticky = false): void {
   // narrow: dar pencere, "wide": geniş tablo penceresi; sticky: dışarı tıklayınca kapanmaz (veri girişi kaybolmasın)
   const boy = narrow === "wide" ? " sa-pencere-genis" : narrow ? " sa-pencere-dar" : "";
@@ -80,9 +92,15 @@ export function openModal(html: string, narrow: boolean | "wide" = false, sticky
   pencere.querySelector(":scope > .mb")?.classList.add("tc-pencere-govde");
   pencere.querySelector(":scope > .mf")?.classList.add("tc-pencere-alt");
   labelTables(kok);
+  pencereDegisti({ no: ++acilisNo, baslik: ust?.querySelector("h2")?.textContent ?? "Pencere", kutu: pencere });
   const f = $("#modal-root input:not([type=hidden]):not([disabled]), #modal-root select, #modal-root textarea"); if (f) f.focus();
 }
-export function closeModal(): void { $("#modal-root").innerHTML = ""; if (BULK && !BULK.inline) BULK = null; }
+export function closeModal(): void { $("#modal-root").innerHTML = ""; if (BULK && !BULK.inline) BULK = null; pencereKapandi(); }
+// Esc, çarpı, perde ve "Kapat": yazılıp kaydedilmeyen varken bekçi durdurur ve sorar. Pencerenin kendi "Vazgeç" düğmesi açık karardır, sormaz.
+function kapatmayiIste(): void {
+  if (pencereBekcisi?.() === true) return;
+  if (BULK && !BULK.inline) bulkClose(); else closeModal();
+}
 
 // Bildirim ve geri al ortak bildirimden çizilir (ortak/arayuz/Bildirim.tsx); merkez React dışında olduğu için yol bağlanırken verilir.
 export interface BildirimYolu {
@@ -1054,7 +1072,7 @@ document.addEventListener("click", (e) => {
   if (!target.closest(".menu") || target.closest(".menu-list button")) closeMenus();
   const el = target.closest<HTMLElement>("[data-act]"); if (!el) return;
   const act = el.dataset.act!;
-  if (act === "ovl") { if (e.target === el && !el.dataset.sticky) closeModal(); return; }
+  if (act === "ovl") { if (e.target === el && !el.dataset.sticky) kapatmayiIste(); return; }
   const r = V.page === "request" && V.id ? S.requests[V.id] ?? null : null;
   const A = ACTIONS[act];
   if (A) { e.preventDefault(); A(el, r); }
@@ -1106,7 +1124,7 @@ const ACTIONS: Record<string, Action> = {
   // Panoda 40'tan fazla talebi olan sütun: o durumun listesi açılır (2412-2).
   "pano-sutun": el => { V.view = "list"; V.status = el.dataset.v || "all"; render(); },
   "period": el => { V.period = el.dataset.v as ViewState["period"]; render(); },
-  "close": () => closeModal(),
+  "close": el => { if (el.textContent.trim() === "Vazgeç") closeModal(); else kapatmayiIste(); },
   "toggle": el => { const t = $("#" + el.dataset.t!); if (t) t.hidden = !t.hidden; },
   "copy-tm": () => { void copyText($("#tm-ta").value); },
   "confirm-yes": () => { const f = confirmCb; confirmCb = null; closeModal(); if (f) f(); },
@@ -1545,7 +1563,6 @@ function terminEsle(t: FormEl): void {
   if (ad === "tarih") { const g = terminGunu(baz, tarih.value); gun.value = g === null ? "" : String(g); }
   else { const g = parseNum(gun.value); tarih.value = terminTarihi(baz, g === null ? null : Math.round(g)); }
 }
-const SEARCH_KEYS: Record<string, "q" | "mq" | "sq"> = { "req-search": "q", "mat-search": "mq", "sup-search": "sq" };
 document.addEventListener("input", (e) => {
   if (!kokIcinde(e)) return;
   const t = e.target as FormEl;
@@ -1553,8 +1570,7 @@ document.addEventListener("input", (e) => {
   if (t.id === "s-firma-ara") { firmaAra(t.value); return; }
   if (t.id === "rfq-gun") { sonCevapSenkron("gun"); syncRfqPreview(); return; }
   if (t.id === "m-kart-ara") { kartAra(t.value); return; }
-  const sk = t.dataset.in ? SEARCH_KEYS[t.dataset.in] : undefined;
-  if (sk) { V[sk] = t.value; render(); return; }
+  if (t.dataset.in === "req-search") { V.q = t.value; render(); return; }
   if (t.closest("#bulk")) { terminEsle(t); BULK!.dirty = true; BULK!.confirmClose = false; bulkRead(); bulkLive(); return; }
   if (t.closest("#qform") && t.dataset.alt && draftQ) alternatifDegisti(draftQ, t.dataset.alt);
   if (t.closest("#qform")) { terminEsle(t); readQuoteForm(); updateQuoteLive(); if (t.dataset.alt) altOnDenetim(); return; }
@@ -1740,7 +1756,7 @@ ACTIONS["order-invoices"] = (el, r) => {
   if (!os.length) { toast("Siparişte tedarikçi yok."); return; }
   faturaSiparisi = { talepId: r.id, teklifId: os[0]!.qid };
   openModal(`<div class="mh"><h2>Siparişin faturaları</h2></div><div class="mb"><p class="small muted">Fatura Finans sayfasında girilir; burada siparişin tedarikçisinin alış faturası siparişe bağlanır. Başka siparişe bağlı fatura önce oradan kaldırılır.</p>
-    ${os.length > 1 ? `<label class="f"><span>Sipariş</span><select id="fi-order">${os.map(o => `<option value="${o.qid}">${esc(supName(o.q))}${siparisEtiketi(o) ? `, ${esc(siparisEtiketi(o))}` : ""}</option>`).join("")}</select></label>` : `<p><b>${esc(supName(os[0]!.q))}</b>${siparisEtiketi(os[0]!) ? `, ${esc(siparisEtiketi(os[0]!))}` : ""}</p>`}
+    ${os.length > 1 ? `<label class="f"><span>Sipariş</span><select id="fi-order" data-yazi-degil>${os.map(o => `<option value="${o.qid}">${esc(supName(o.q))}${siparisEtiketi(o) ? `, ${esc(siparisEtiketi(o))}` : ""}</option>`).join("")}</select></label>` : `<p><b>${esc(supName(os[0]!.q))}</b>${siparisEtiketi(os[0]!) ? `, ${esc(siparisEtiketi(os[0]!))}` : ""}</p>`}
     <div id="fi-list"></div></div>
     <div class="mf"><button class="btn ghost" data-act="close">Kapat</button></div>`, "wide");
   void faturalariYukle();
@@ -1968,7 +1984,7 @@ document.addEventListener("keydown", (e) => {
   const t = e.target as HTMLElement;
   if (BULK && t.closest?.("#bulk")) bulkNav(e);
   if (e.key === "Escape" && $$<HTMLElement>(".menu-list").some(m => !m.hidden)) { closeMenus(); return; }
-  if (e.key === "Escape") { if (BULK && !BULK.inline) bulkClose(); else if ($("#modal-root").innerHTML) closeModal(); else $("#gres").hidden = true; }
+  if (e.key === "Escape") { if ($("#modal-root").innerHTML) kapatmayiIste(); else $("#gres").hidden = true; }
   if (e.key === "Enter" && t.matches("li[data-act], .card[data-act]")) t.click();
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && UNDO.pending && !t.closest("input, textarea, select, [contenteditable]")) { e.preventDefault(); undoLast(); }
   if (e.key === "Enter" && t.id === "gsearch") { const b = $("#gres button"); if (b) b.click(); }

@@ -1,3 +1,4 @@
+import { sartnameDegerleriMetni } from '#paylasilan/sartname-degeri.ts';
 import { FASON_TURU_ADLARI, KONTROL_IKI_KEZ, KONTROL_TIPI_KODU, donusKontroluOku, fasonTuruVarsayilani, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
 import { dalDenetle, dalliMi, oncullerCikar } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
 import type { DurumMalzemesi, DurumRotaAdimi, DurumRotaRevizyonu } from '#paylasilan/sozlesme/recete-rota.ts';
@@ -16,7 +17,9 @@ export type IsMerkezi = NonNullable<DurumCevabi['wcs']>[number];
 export type Revizyon = DurumRotaRevizyonu;
 export type RevDurumu = Revizyon['status'];
 // Yeni eklenen adımın OP numarası yoktur; sunucu kaydette verir. Kimlik ekranın geçici kimliğidir.
-export type Adim = Omit<DurumRotaAdimi, 'opNo'> & { opNo: number | null };
+// sartnameKaynagi: başka üründen alınan, henüz kaydedilmemiş adımın geldiği revizyon ve OP; şartnamesini kayıtta sunucu oradan getirir.
+export interface SartnameKaynagi { revizyonId: number; opNo: number; operasyonId?: number }
+export type Adim = Omit<DurumRotaAdimi, 'opNo'> & { opNo: number | null; sartnameKaynagi?: SartnameKaynagi };
 export type Giren = Adim['ins'][number];
 export type YanUrun = Adim['outs'][number];
 export type Bagimlilik = Adim['dep'];
@@ -765,13 +768,15 @@ export function hazirlikYaz(a: Adim, d: Partial<HazirlikBolumu>): Adim {
 export interface FarkAdlari { op: (id: string) => string; istasyon: (id: string | null) => string; malzeme: (id: string) => string }
 const J = (v: unknown): string => JSON.stringify(v);
 const sayiBicim = (v: number, n: number) => v.toLocaleString('tr-TR', { maximumFractionDigits: n });
+// Kayıtlı adım operasyonuyla eşlenir: araya adım girince OP numarası ve onunla kimliği kayar. Kaydedilmemiş adımın operasyonu yoktur.
+const farkKimligi = (s: Adim): string => (s.opNo !== null && s.operasyonId !== undefined ? `op-${String(s.operasyonId)}` : s.id);
 export function rotaFarki(A: readonly Adim[], B: readonly Adim[], ad: FarkAdlari): string[] {
   const out: string[] = [];
   const nm = (s: Adim) => `OP ${String(statuNo(s))} ${ad.op(s.opId)}`;
-  const am = new Map(A.map((s) => [s.id, s])); const bm = new Map(B.map((s) => [s.id, s]));
-  for (const s of B) if (!am.has(s.id)) out.push(`Yeni adım: ${nm(s)}`);
-  for (const s of A) if (!bm.has(s.id)) out.push(`Silinen adım: ${nm(s)}`);
-  const ao = sirali(A).map((s) => s.id).filter((id) => bm.has(id)); const bo = sirali(B).map((s) => s.id).filter((id) => am.has(id));
+  const am = new Map(A.map((s) => [farkKimligi(s), s])); const bm = new Map(B.map((s) => [farkKimligi(s), s]));
+  for (const s of B) if (!am.has(farkKimligi(s))) out.push(`Yeni adım: ${nm(s)}`);
+  for (const s of A) if (!bm.has(farkKimligi(s))) out.push(`Silinen adım: ${nm(s)}`);
+  const ao = sirali(A).map(farkKimligi).filter((id) => bm.has(id)); const bo = sirali(B).map(farkKimligi).filter((id) => am.has(id));
   if (J(ao) !== J(bo)) out.push('Adım sırası değişti');
   const dk = (v: number | null) => (v === null ? 'boş' : `${sayiBicim(v, 2)} dk`);
   const ALANLAR: readonly [keyof Adim, string, (v: Adim) => string][] = [
@@ -783,7 +788,7 @@ export function rotaFarki(A: readonly Adim[], B: readonly Adim[], ad: FarkAdlari
     ['alts', 'alternatif', (v) => v.alts.map((x) => ad.istasyon(x)).join(', ') || 'yok'],
   ];
   for (const s of B) {
-    const o = am.get(s.id);
+    const o = am.get(farkKimligi(s));
     if (!o) continue;
     const ch: string[] = [];
     for (const [f, l, fv] of ALANLAR) {
@@ -809,6 +814,25 @@ export function rotaFarki(A: readonly Adim[], B: readonly Adim[], ad: FarkAdlari
     if (ch.length) out.push(`${nm(s)}: ${ch.join('; ')}`);
   }
   return out;
+}
+
+// Şartname adıma OP numarasıyla bağlıdır; adım bulunduktan sonra kendi revizyonundaki numarasıyla okunur. Silinen adımın şartnamesi ayrıca
+// yazılmaz, yeni adımınki yazılır.
+type SartnameliAdim = RevizyonSartnameleriCevabi['adimlar'][number];
+export function sartnameFarki(A: readonly Adim[], B: readonly Adim[], eski: readonly SartnameliAdim[], yeni: readonly SartnameliAdim[], op: (id: string) => string): string[] {
+  const am = new Map(A.map((s) => [farkKimligi(s), s]));
+  const bagli = (l: readonly SartnameliAdim[], s: Adim | undefined): readonly AdimSartnamesi[] => l.find((x) => x.opNo === s?.opNo)?.sartnameler ?? [];
+  const deger = (x: AdimSartnamesi | undefined): string => (x === undefined ? 'yok' : sartnameDegerleriMetni(x.yururlukte?.parametreler ?? [], x.degerler));
+  return sirali(B).flatMap((s) => {
+    const [e, y] = [bagli(eski, am.get(farkKimligi(s))), bagli(yeni, s)];
+    const esi = (l: readonly AdimSartnamesi[], x: AdimSartnamesi) => l.find((k) => k.sartname.id === x.sartname.id);
+    const satir = (once: AdimSartnamesi | undefined, sonra: AdimSartnamesi | undefined, ad: string) =>
+      `OP ${String(statuNo(s))} ${op(s.opId)}: Şartname: ${ad}, ${deger(once)} → ${deger(sonra)}`;
+    return [
+      ...y.filter((x) => J(esi(e, x)?.degerler) !== J(x.degerler)).map((x) => satir(esi(e, x), x, x.sartname.ad)),
+      ...e.filter((x) => esi(y, x) === undefined).map((x) => satir(x, undefined, x.sartname.ad)),
+    ];
+  });
 }
 
 /* ---------------- ara adımın çıktısı (3320 a) ---------------- */
@@ -860,7 +884,8 @@ const BAGIMLILIK_SUNUCU: Readonly<Record<Bagimlilik, string>> = { bagimli: 'bekl
 
 // 4878: iki rota aynı mı. Adım kimliği ve OP numarası sayılmaz: yeni adımın kimliğini kayıttan sonra sunucu verir; kaydedilecek içerik karşılaştırılır.
 export function ayniIcerik(a: readonly Adim[], b: readonly Adim[], operasyon: (id: string) => Operasyon | undefined): boolean {
-  try { return JSON.stringify(kaydetGovdesi(a, [], operasyon)) === JSON.stringify(kaydetGovdesi(b, [], operasyon)); } catch { return false; }
+  const icerik = (l: readonly Adim[]) => JSON.stringify(kaydetGovdesi(l.map(({ sartnameKaynagi: _s, ...x }) => x), [], operasyon));
+  try { return icerik(a) === icerik(b); } catch { return false; }
 }
 
 // Taslak rota modülünün kaydet gövdesine çevrilir (prototipte rotaGovdesi). OP numarası yalnız revizyonda zaten varsa gider; yeni adım
@@ -882,7 +907,7 @@ export function kaydetGovdesi(adimlar: readonly Adim[], izinliOpNolar: readonly 
     const proc = (sureSayisi(s.proc) ?? 0) > 0 ? s.proc : null;
     const chg = proc === null ? null : sureSayisi(s.chg);
     return {
-      opNo: s.opNo !== null && izinli.has(s.opNo) ? s.opNo : null,
+      ...(s.opNo !== null && izinli.has(s.opNo) ? { opNo: s.opNo } : { opNo: null, ...(s.sartnameKaynagi ? { sartnameKaynagi: s.sartnameKaynagi } : {}) }),
       operasyonTipiId: Number(op.id),
       ad: s.name.trim() !== '' ? s.name : op.name,
       kaynak,

@@ -130,12 +130,26 @@ export function hataliKayitlariGetir(db: Db, s: { acik: boolean; emirId: number 
   );
 }
 
+// Emirlerin (kendi kaydı ya da onu taşıyan kolun kaydı) geçerli hatalı kayıtlarının kararı ve açtığı adımlar; durma hesabı okur.
+export interface HataliKararSatiri {
+  id: number; uretimEmriId: number; hedefEmirId: number; isEmriId: number; kaliteIsEmriId: number; reworkIsEmriId: number | null; karar: HataliKaydiSatiri['karar'];
+}
+export function hataliKararlariGetir(db: Db, emirIdleri: readonly number[]): Promise<HataliKararSatiri[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<HataliKararSatiri>(
+    `SELECT id, uretim_emri_id AS "uretimEmriId", hedef_emir_id AS "hedefEmirId", is_emri_id AS "isEmriId", kalite_is_emri_id AS "kaliteIsEmriId",
+            rework_is_emri_id AS "reworkIsEmriId", karar FROM uretim_emirleri_hatali_kaydi
+      WHERE iptal_zamani IS NULL AND (uretim_emri_id = ANY($1::int[]) OR hedef_emir_id = ANY($1::int[])) ORDER BY id`,
+    [[...emirIdleri]],
+  );
+}
+
 // 4697: verilen kollardan hatalı parça kaydının açtıkları ve kararı. Planlamanın böldüğü kol dönmez; emrin kendisinde (kolsuz) kalan
 // hatalı kaydı kol değildir.
-export function hataliKolKararlari(db: Db, kolIdleri: readonly number[]): Promise<{ kolId: number; karar: HataliKaydiSatiri['karar'] }[]> {
+export function hataliKolKararlari(db: Db, kolIdleri: readonly number[]): Promise<{ kolId: number; kayitId: number; karar: HataliKaydiSatiri['karar'] }[]> {
   if (kolIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu(
-    `SELECT hedef_emir_id AS "kolId", karar FROM uretim_emirleri_hatali_kaydi
+    `SELECT hedef_emir_id AS "kolId", id AS "kayitId", karar FROM uretim_emirleri_hatali_kaydi
       WHERE hedef_emir_id = ANY($1::int[]) AND uretim_emri_id <> hedef_emir_id AND iptal_zamani IS NULL ORDER BY id`,
     [[...kolIdleri]],
   );

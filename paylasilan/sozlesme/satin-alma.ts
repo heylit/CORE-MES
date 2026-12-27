@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { SARTNAME_METNI_EN_COK } from './belge-eposta-sabitleri.ts';
 import { siparisDegerlendirmesiSemasi, type SiparisDegerlendirmesi, type SiparisDegerlendirYazimi } from './satin-alma-siparis-degerlendirmesi.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { dosyaOzeti } from './dosya.ts';
@@ -211,6 +212,9 @@ export const siparisSatiriSemasi = z.object({
   // 3574-1: satırın kendi termini (boşsa siparişin beklenen teslimi geçer) ve notu. Yalnız çıkışta; siparişte girilir.
   beklenenTeslim: z.string().nullable().optional(),
   notlar: z.string().optional(),
+  // Satır istenen kart yerine alternatif kartla sipariş edildiyse iki kartın kodu; kart adı ve onay ayrıntısı gitmez. Emirde değişim geri
+  // alınsa da kalır, çünkü gelecek mal alternatiftir. Yalnız çıkışta.
+  ikame: z.object({ kod: z.string(), istenenKod: z.string() }).optional(),
 });
 // #205 karar 1: siparişin Logo'daki durumu; Logo'ya hiç sıraya girmemiş siparişte (bağlantıdan önce verilmiş) boş. Sunucu yazar.
 export const LOGO_DURUMLARI = ['bekliyor', 'gonderildi', 'hata'] as const;
@@ -682,8 +686,11 @@ export const kalemBagiCikisSemasi = z.object({
   fason: z.object({
     isEmriId: z.number().int(), uretimEmriId: z.number().int().nullable(), emirNo: z.string().nullable(), opNo: z.number().int().nullable(),
     adim: z.string().nullable(), firmaId: z.number().int().nullable(), firmaAdi: z.string().nullable(),
+    // 5314: iş emrine sabitlenen şartnameler, tedarikçi belgesine basılacak metinle; şartnamesiz adımda ve talep edende alan gelmez.
+    sartnameler: z.array(z.object({ ad: z.string(), ayrinti: z.array(z.string()) })).optional(),
   }).nullable(),
 });
+export type KalemSartnamesi = NonNullable<NonNullable<z.output<typeof kalemBagiCikisSemasi>['fason']>['sartnameler']>[number];
 export type KalemBagiCikisi = z.output<typeof kalemBagiCikisSemasi>;
 // 2414 a: birleştirilmiş kaynak talep, birleşik talebi gösterir; birleşik talep kaynaklarını alt dal olarak taşır. Yalnız çıkışta.
 export const birlesmeSemasi = z.object({ talepId: uuid, no: z.string(), durum: z.enum(TALEP_DURUMLARI) });
@@ -1041,6 +1048,10 @@ export const acilisCevabi = z.object({
   siparisFasonlari: z.array(z.object({
     talepId: uuid, teklifId: uuid, giden: z.number().int(), donen: z.number().int(), firmada: z.number().int(), ortak: z.boolean(),
   })).optional(),
+  // 5047: verilmiş siparişlerin açanı ve son düzenleyeni.
+  siparisIzleri: z.array(z.object({ talepId: uuid, teklifId: uuid, iz: kayitIziSemasi })).optional(),
+  // 5047: tekliflerin açanı ve son düzenleyeni; fiyat taşımaz.
+  teklifIzleri: z.array(z.object({ talepId: uuid, teklifId: uuid, iz: kayitIziSemasi })).optional(),
 });
 
 // Tedarikçi eklerken finanstaki firmayı seçmek için arama (kullanıcı kararı S1, 07.10.2026).
@@ -1308,6 +1319,8 @@ export const talebimSemasi = z.object({
   }).optional(),
   ihtiyacTarihi: z.string().nullable(),
   olusturma: z.string(),
+  // 5047: talebi açan ve son düzenleyen (Talepler'in sütunu); talep eden başka kişi olabilir.
+  iz: kayitIziSemasi.optional(),
   uretimEmriNo: z.string().nullable(),
   // 4507 (madde 1): talebin projesi; emirli talepte emrin projesi. Projesizse null; eski sunucu göndermez.
   proje: projeSecenegiSemasi.nullable().optional(),

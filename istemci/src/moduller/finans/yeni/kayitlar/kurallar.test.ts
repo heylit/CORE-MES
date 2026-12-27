@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ornekHamVeri } from '../ornek-ham-veri.ts';
 import { finansiKur } from '../veri.ts';
 import {
-  aylaraBol, CSV_BASLIKLARI, faturaNosu, kayitCsvSatirlari, kayitDurumu, kayitlariSuz, kategoriEtiketi, suzgecSayilari,
+  aylaraBol, CSV_BASLIKLARI, faturaNosu, iptalCsvSatirlari, iptalSatirlari, kayitCsvSatirlari, kayitDurumu, kayitlariSuz, kategoriEtiketi, suzgecSayilari,
 } from './kurallar.ts';
 import { belgeIptalKomutu, noKilidi, noVar, cariIpucu, iptalUyarisi, duzeltIlkDegerleri, duzeltKomutu, odemeIptalKomutu } from './kurallar-duzelt.ts';
 
@@ -142,20 +142,20 @@ describe('Kayıtlar: düzeltme ve iptal komutu', () => {
     expect('komut' in s && s.komut.govde).toMatchObject({ firmaId: null });
   });
 
-  it('iptal komutları sürümle gider', () => {
+  it('iptal komutları sürüm ve nedenle gider', () => {
     const { V } = kur();
-    expect(belgeIptalKomutu(V.belgeById.get(1)!)).toMatchObject({ uc: 'POST /finans/belgeler/:id/iptal', parametre: { id: 1 }, govde: { surum: 1 } });
-    expect(odemeIptalKomutu(V.odemeById.get(4)!)).toMatchObject({ uc: 'POST /finans/odemeler/:id/iptal', parametre: { id: 4 }, govde: { surum: 1 } });
+    expect(belgeIptalKomutu(V.belgeById.get(1)!, 'Yanlış kayıt')).toMatchObject({ uc: 'POST /finans/belgeler/:id/iptal', parametre: { id: 1 }, govde: { surum: 1, neden: 'Yanlış kayıt' } });
+    expect(odemeIptalKomutu(V.odemeById.get(4)!, 'Yanlış hesap')).toMatchObject({ uc: 'POST /finans/odemeler/:id/iptal', parametre: { id: 4 }, govde: { surum: 1, neden: 'Yanlış hesap' } });
   });
 
   it('ödenmiş belgenin iptali ödemenin avansta kalacağını önceden ve sonra söyler; ödenmemişte uyarı yok', () => {
     const { V } = kur();
     const odenmis = V.belgeById.get(1)!;
     expect(iptalUyarisi(odenmis)).toMatch(/ödemesi iptal edilmez; firmanın avansı olarak kalır/);
-    expect(belgeIptalKomutu(odenmis).basari).toMatch(/avansı olarak kaldı/);
+    expect(belgeIptalKomutu(odenmis, 'Deneme').basari).toMatch(/avansı olarak kaldı/);
     const acik = { ...odenmis, kapanan: '0.00' };
     expect(iptalUyarisi(acik)).toBeNull();
-    expect(belgeIptalKomutu(acik).basari).toBe('Belge iptal edildi.');
+    expect(belgeIptalKomutu(acik, 'Deneme').basari).toBe('Belge iptal edildi.');
   });
 
   it('cari ipucu: müşteride risk notu, tedarikçide son 12 ay, boşta yok', () => {
@@ -163,5 +163,19 @@ describe('Kayıtlar: düzeltme ve iptal komutu', () => {
     expect(cariIpucu(motor, 'gelir', '')).toBeNull();
     expect(cariIpucu(motor, 'gelir', 'Hic Yok')?.metin).toMatch(/^Yeni müşteri/);
     expect(cariIpucu(motor, 'gider', 'Deneme Tedarik')?.metin).toMatch(/^Bu cariye son 12 ayda \d+ kayıt/);
+  });
+
+  it('iptal satırları yeniden eskiye dizilir; aramada neden de aranır; nedensiz eski kayıt satırda ve CSV\'de durur', () => {
+    const { V } = kur();
+    const b = V.belgeById.get(1)!, o = V.odemeById.get(4)!;
+    const iptal = {
+      belgeler: [{ ...b, id: 90, durum: 'iptal' as const, belgeTarihi: '2026-09-02', belgeNo: 'ORN-90', iptalNedeni: null }],
+      odemeler: [{ ...o, id: 91, iptal: true, tarih: '2026-09-08', yon: 'gider' as const, tutarTl: '250.50', iptalNedeni: 'Banka geri çevirdi' }],
+    };
+    const hepsi = iptalSatirlari(V, iptal, '');
+    expect(hepsi.map((x) => [x.id, x.tur, x.no, x.neden])).toEqual([['o91', 'Ödeme', null, 'Banka geri çevirdi'], ['b90', 'Satış', 'ORN-90', null]]);
+    expect(iptalSatirlari(V, iptal, 'GERİ ÇEV').map((x) => x.id)).toEqual(['o91']);
+    expect(iptalSatirlari(V, { belgeler: [], odemeler: [{ ...iptal.odemeler[0]!, yon: 'gelir' }] }, '').map((x) => [x.tur, x.yon])).toEqual([['Tahsilat', 'gelir']]);
+    expect(iptalCsvSatirlari(hepsi).map((x) => [x[0], x[4], x[5]])).toEqual([['08.09.2026', 'Banka geri çevirdi', 250.5], ['02.09.2026', 'Yazılmamış', Number(b.toplamTl)]]);
   });
 });

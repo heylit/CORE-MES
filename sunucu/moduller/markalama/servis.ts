@@ -1,13 +1,15 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
-import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { IkiliCevap } from '#cekirdek/uc.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { cm1Coz } from '#paylasilan/etiket-kodu.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { MODEL_BICIMLERI } from '#paylasilan/sozlesme/markalama.ts';
 import type {
-  BirimAyrintisi, BirimDurumu, BirimlerCevabi, DogrulaGovdesi, DurumGovdesi, YenidenYazildiGovdesi, EmirAraCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi,
+  MarkalamaModeli, MarkalamaModelleriCevabi, BirimAyrintisi, BirimDurumu, BirimlerCevabi, DogrulaGovdesi, DurumGovdesi, YenidenYazildiGovdesi, EmirAraCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi,
   MarkalaCevabi, MarkalaGovdesi, MarkalamaBirimi, SeriSiniri, MarkalamaTanimi, IstasyonOperasyonlariCevabi, OnizlemeCevabi, OperasyonlarCevabi, TanimAktiflikGovdesi, TanimEkleGovdesi,
   TanimEmirleriCevabi, TanimKaydetGovdesi, TanimlarCevabi, MarkalananMalzeme, MarkalananMalzemeSorgusuCikti, MarkalananMalzemelerCevabi,
 } from '#paylasilan/sozlesme/markalama.ts';
@@ -16,10 +18,10 @@ import { VARSAYILAN_SAYFA_BOYU, AZAMI_SAYFA_BOYU } from '#paylasilan/liste.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { BelgeKapisi } from '#paylasilan/yururluk-kapisi.ts';
-import { kaydaBagliBelgeler } from '../belge-merkezi/disari.ts';
+import { kaydaBagliBelgeler, malzemeninGorunurDosyasi, malzemeninGorunurRevizyonlari, taslagiGorur } from '../belge-merkezi/disari.ts';
 import { hurdaNedeniGetir } from '../durus-nedenleri/disari.ts';
 import { istasyonGetir, istasyonlar as istasyonListesi, makineler as makineListesi, operasyonTipleri } from '../istasyonlar/disari.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { izleriEkle, kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { acikEmirler, emirAdimlari, emirNolari, isEmriOperasyonKimlikleri, markalamaHurdasi, operasyonGirisi, parcaRevizyonuMetni, uretimEmriOzeti, uretimEmriOzetleri, type OperasyonGirisi } from '../uretim-emirleri/disari.ts';
 import {
@@ -97,7 +99,8 @@ async function varOlanTanim(db: Db, id: number): Promise<s.TanimSatiri> {
 }
 
 export async function tanimlar(db: Db, malzemeId: number | null): Promise<TanimlarCevabi> {
-  return { tanimlar: await tanimlariKur(db, await s.tanimlariOku(db, malzemeId)) };
+  const satirlar = await tanimlariKur(db, await s.tanimlariOku(db, malzemeId));
+  return { tanimlar: await izleriEkle(db, satirlar, await s.tanimIzleri(db, satirlar.map((t) => t.id))) };
 }
 
 export async function tanimGetir(db: Db, id: number): Promise<MarkalamaTanimi> {
@@ -370,6 +373,21 @@ export async function istasyonOperasyonlari(db: Db): Promise<IstasyonOperasyonla
 export async function malzemeOperasyonlari(db: Db, malzemeId: number): Promise<OperasyonlarCevabi> {
   const ops = await yururlukteOperasyonlar(db, [malzemeId]);
   return { operasyonlar: ops.map((o) => ({ opNo: o.opNo, ad: o.ad ?? `Op ${o.opNo}`, istasyonKodu: null, markalama: null })) };
+}
+
+// Çizim uçları markalama sayfasına açılmaz; görevli yalnız işaretlediği parçanın modelini buradan görür. Tanımı olmayan malzemenin modeli
+// yeni tanım yazanındır: yalnız sayfayı gören rol bütün malzemelerin modellerini gezemez.
+async function modelKapsami(db: Db, kullanici: Kullanici, malzemeId: number): Promise<void> {
+  if (!islemVarMi(kullanici, 'markalama.tanim-yaz') && (await s.tanimlariOku(db, malzemeId)).length === 0) throw yetkiYok('Bu malzemenin markalama tanımı yok.');
+}
+export async function modeller(db: Db, kullanici: Kullanici, malzemeId: number): Promise<MarkalamaModelleriCevabi> {
+  await modelKapsami(db, kullanici, malzemeId);
+  const l = await malzemeninGorunurRevizyonlari(db, kullanici, malzemeId, MODEL_BICIMLERI);
+  return { modeller: l.map(({ dosyaTuru, ...m }): MarkalamaModeli => ({ ...m, bicim: dosyaTuru as MarkalamaModeli['bicim'] })), taslakGorur: taslagiGorur(kullanici) };
+}
+export async function modelDosyasi(db: Db, kullanici: Kullanici, g: { malzemeId: number; belgeId: number; revizyonId: number }): Promise<IkiliCevap> {
+  await modelKapsami(db, kullanici, g.malzemeId);
+  return malzemeninGorunurDosyasi(db, kullanici, g.malzemeId, MODEL_BICIMLERI, g.belgeId, g.revizyonId);
 }
 
 // İşin tanımı (MRK-14): emir ve operasyon için. Terminal ve markalama terminali bununla okur; seçimi sunucu yapar.

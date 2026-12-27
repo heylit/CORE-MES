@@ -29,7 +29,7 @@ const seciliDurum = (k: HTMLElement) => Object.keys(DURUM_ADI).find((d) => durum
 const gun = (n: number) => addDays(BUGUN, n);
 // Logo senkronu şeridi (4419 S1) kendi ucunu sorar; kapalı cevap. Özet sayımından şerit ve "Logo'da ara" durum istekleri ayrılır.
 const AYNA_KAPALI = { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [] };
-const ozetDisi = (a: string) => a !== '/api/logo/belge-arama-durumu' && !a.startsWith('/api/logo/ayna');
+const ozetDisi = (a: string) => a !== '/api/logo/belge-arama-durumu' && !a.startsWith('/api/logo/ayna') && !a.startsWith('/api/profil/liste-gorunumleri');
 function teklif(id: string, firma: string, fiyatlar: Record<string, number>): Quote {
   return {
     id, supplierId: firma, supplierName: `Deneme ${firma}`, date: gun(-20), validUntil: '', currency: 'TRY', fxRate: null,
@@ -326,7 +326,7 @@ describe('4435: her bilgi kendi sütununda', () => {
     const k = ekranCiz();
     const t1 = talepSatiri(k, 't1:q1')!;
     expect([...t1.querySelectorAll('td[data-sutun]')].map((td) => td.getAttribute('data-baslik'))).toEqual([
-      'Sipariş no', 'Kaynak', 'Sipariş tarihi', 'Durum', 'Tedarikçi', 'Sipariş sebebi', 'Konu', 'Talep', 'Beklenen teslim', 'Termin', 'Gelen / sipariş', 'Tutar', 'Logo', 'PDF', 'Kalan', 'RFQ no', 'İşlem',
+      'Sipariş no', 'Kaynak', 'Sipariş tarihi', 'Durum', 'Tedarikçi', 'Sipariş sebebi', 'Konu', 'Talep', 'Beklenen teslim', 'Termin', 'Gelen / sipariş', 'Tutar', 'Logo', 'PDF', 'Kalan', 'RFQ no', 'Açan / düzenleyen', 'İşlem',
     ]);
     expect([hucre(t1, 'Sipariş no'), hucre(t1, 'Durum'), hucre(t1, 'Talep'), hucre(t1, 'Konu')]).toEqual(['SP-DEN-001', 'Kısmi geldi', 'ST-DEN-001', 'Deneme rulman']);
     expect([hucre(t1, 'Beklenen teslim'), hucre(t1, 'Sipariş tarihi')]).toEqual([fmtDate(gun(-3)), fmtDate(gun(-13))]);

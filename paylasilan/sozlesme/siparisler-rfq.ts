@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { secilenFirmaKodu } from './ayarlar.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
@@ -171,6 +172,8 @@ export const rfqSemasi = z.object({
   olusturan: z.string().nullable(),
   olusturma: zamanSemasi,
   guncelleme: zamanSemasi.nullable(),
+  // 5047: açan ve son düzenleyen; sunucu her zaman yazar, isteğe bağlı olması alandan önceki istemci örnekleri içindir.
+  iz: kayitIziSemasi.optional(),
   surum: surumSemasi,
 });
 

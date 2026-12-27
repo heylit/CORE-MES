@@ -92,6 +92,32 @@ describe('SAT-79 (2871-1 a): POST /satin-alma-talepleri/:id/talebimi-duzenle (ge
   });
   after(async () => { await ortam?.kaldir(); });
 
+  test('5047: listede talebi açan ve son düzenleyen; yalnız kalemi değişen talep de düzenlenmiştir, Logo damgası düzenleme değildir', async () => {
+    const t = await talepAc();
+    const izi = async () => {
+      const liste = (await app.inject({ method: 'GET', url: '/api/satin-alma-taleplerim?kapsam=hepsi&sinir=500', headers: { cookie: c.talep2 } })).json() as TaleplerimCevabi;
+      const iz = liste.talepler.find((x) => x.id === t.id)!.iz!;
+      return [iz.acan.ad, iz.duzenleyen?.ad ?? null];
+    };
+    const yaz = (kisi: string, sql: string) => ortam!.vt.tx(async (db) => {
+      await db.sorgu("SELECT set_config('tmiv2.kisi_id', $1, true)", [String(kisiIdleri.get(kisi))]);
+      await db.sorgu(sql, [t.id]);
+    });
+    assert.deepEqual(await izi(), ['Deneme cam', null]);
+    await yaz('operator', "UPDATE satin_alma_talep SET logo_gonderim_durumu = 'hata', logo_hata = 'ORN', inceleme_zamani = now(), inceleyen_kisi_id = talep_eden_kisi_id WHERE id = $1");
+    assert.deepEqual(await izi(), ['Deneme cam', null]);
+    const r = await post(c.talep, `/satin-alma-talepleri/${t.id}/talebimi-duzenle`, {
+      surum: t.surum, ihtiyacTarihi: t.ihtiyacTarihi, aciklama: t.aciklama, kalemler: t.kalemler.map((k) => ({ id: k.id, miktar: '9', aciklama: k.aciklama ?? '' })),
+    });
+    assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual(await izi(), ['Deneme cam', 'Deneme cam']);
+    // İz satırın kendisinindir: başkasının sonradan açtığı talep listeye girince kaymaz.
+    const oteki = await talepAc(c.talep2);
+    const son = (await app.inject({ method: 'GET', url: '/api/satin-alma-taleplerim?kapsam=hepsi&sinir=500', headers: { cookie: c.talep2 } })).json() as TaleplerimCevabi;
+    const acan = (id: string) => son.talepler.find((x) => x.id === id)?.iz?.acan.ad;
+    assert.deepEqual([acan(t.id), acan(oteki.id)], ['Deneme cam', 'Deneme bakim']);
+  });
+
   test('uç tanımı: var olan talep-ac işlemi, yeni işlem yok', () => {
     const u = uclar.find((x) => x.yol === '/satin-alma-talepleri/:id/talebimi-duzenle')!;
     assert.equal(u.yetki, 'satin-alma.talep-ac');

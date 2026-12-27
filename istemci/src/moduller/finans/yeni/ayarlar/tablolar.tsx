@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import type { FaizTuru, KurCifti } from '#paylasilan/sozlesme/finans.ts';
 import { FAIZ_TURLERI } from '#paylasilan/sozlesme/finansman.ts';
-import { Dugme, FormPenceresi, Girdi, Kart, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, FormPenceresi, Girdi, Kart, Rozet, Secim, Tablo, kayitIziSutunu, useBildirim, useListeKipi, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { useForm } from '../../../../ortak/veri/form.ts';
 import { yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { paraMetni, sayiMetni, tarih, tl } from '../bicim.ts';
@@ -37,6 +38,7 @@ export function HesaplarSekmesi({ finans, yetki }: Ozellik) {
     { anahtar: 'pb', baslik: 'Para birimi', hucre: (h) => h.paraBirimi },
     { anahtar: 'bakiye', baslik: 'Bakiye', hizala: 'sag', mono: true, hucre: (h) => paraMetni(h.bakiye, h.paraBirimi) },
     { anahtar: 'durum', baslik: 'Durum', hucre: (h) => (h.aktif ? <Rozet ton="tamam">Aktif</Rozet> : <Rozet ton="pasif">Pasif</Rozet>), csv: (h) => (h.aktif ? 'Aktif' : 'Pasif') },
+    kayitIziSutunu((h) => h.iz),
     ...(yetki.hesapYonet ? [{
       anahtar: 'eylem', baslik: 'İşlem', csv: false as const, hucre: (h: Hesap) => (
         <span className="tc-fa-ayar-arac">
@@ -96,6 +98,7 @@ export function KdvSekmesi({ finans, yetki }: Ozellik) {
     { anahtar: 'oran', baslik: 'Oran', hizala: 'sag', mono: true, hucre: (o) => `%${sayiMetni(sayi(o.oran), 2)}` },
     { anahtar: 'bas', baslik: 'Geçerlilik başlangıcı', kirilmaz: true, hucre: (o) => tarih(o.gecerlilikBaslangic) },
     { anahtar: 'bit', baslik: 'Bitiş', kirilmaz: true, hucre: (o) => (o.gecerlilikBitis ? tarih(o.gecerlilikBitis) : '—') },
+    kayitIziSutunu((o) => o.iz),
   ];
   return (
     <Kart baslik="KDV oranları">
@@ -115,7 +118,7 @@ export function KdvSekmesi({ finans, yetki }: Ozellik) {
 
 /* ---------- Kurlar ve faiz ---------- */
 // 2238: matris görünümü, kullanım yerleri, toplu yükleme, alış/satış kur çifti ve tür başına yıllık faiz girişi; altta son girişler.
-interface OranSatiri { id: number; tur: FaizTuru; paraBirimi: string; gecerlilikBaslangic: string; yillikYuzde: string; not: string | null; olusturma: string }
+interface OranSatiri { id: number; tur: FaizTuru; paraBirimi: string; gecerlilikBaslangic: string; yillikYuzde: string; not: string | null; iz?: KayitIzi }
 const FAIZ_TURU_SECENEKLERI = FAIZ_TURLERI.map((t) => ({ deger: t, baslik: `${FAIZ_ADI[t]} faizi` }));
 export function KurFaizSekmesi({ finans, yetki }: Ozellik) {
   const { V, motor } = finans;
@@ -130,6 +133,7 @@ export function KurFaizSekmesi({ finans, yetki }: Ozellik) {
     { anahtar: 'tarih', baslik: 'Tarih', kirilmaz: true, hucre: (k) => tarih(k.tarih) },
     { anahtar: 'alis', baslik: 'Alış (TL)', hizala: 'sag', mono: true, hucre: (k) => sayiMetni(sayi(k.alis), 4) },
     { anahtar: 'satis', baslik: 'Satış (TL)', hizala: 'sag', mono: true, hucre: (k) => sayiMetni(sayi(k.satis), 4) },
+    kayitIziSutunu((k) => k.iz),
   ];
   const faizSutunlari: Sutun<OranSatiri>[] = [
     { anahtar: 'tur', baslik: 'Tür', hucre: (x) => FAIZ_ADI[x.tur] },
@@ -137,7 +141,7 @@ export function KurFaizSekmesi({ finans, yetki }: Ozellik) {
     { anahtar: 'bas', baslik: 'Geçerlilik başlangıcı', kirilmaz: true, hucre: (x) => tarih(x.gecerlilikBaslangic) },
     { anahtar: 'yuzde', baslik: 'Yıllık %', hizala: 'sag', mono: true, hucre: (x) => `%${sayiMetni(sayi(x.yillikYuzde), 4)}` },
     { anahtar: 'not', baslik: 'Not', hucre: (x) => x.not ?? '' },
-    { anahtar: 'giris', baslik: 'Girildi', kirilmaz: true, hucre: (x) => tarih(x.olusturma.slice(0, 10)) },
+    kayitIziSutunu((x) => x.iz),
   ];
   const mevcutCift = (ciftler.data ?? []).find((k) => k.paraBirimi === kur.d.pb.trim().toUpperCase() && k.tarih === kur.d.tarih);
   return (
@@ -196,6 +200,8 @@ const BOS_KIYMET = (bugun: string): KiymetDegerleri => ({
 });
 
 export function SabitKiymetSekmesi({ finans, yetki }: Ozellik) {
+  // Tablo 1280'de sığmaz: geniş ekranda karta dönmez, kendi kabında yana kayar.
+  const kip = useListeKipi();
   const { V, motor } = finans;
   const { gonder, mesgul } = useAyarGonder();
   const [pasif, pasifYaz] = useState<{ id: number; tarih: string } | null>(null);
@@ -219,7 +225,7 @@ export function SabitKiymetSekmesi({ finans, yetki }: Ozellik) {
   };
   const sutunlar: Sutun<SabitKiymetSatiri>[] = [
     {
-      anahtar: 'ad', baslik: 'Ad', csv: (k) => k.ad, hucre: (k) => (
+      anahtar: 'ad', baslik: 'Ad', sabit: 'sol', csv: (k) => k.ad, hucre: (k) => (
         <span>
           <b>{k.ad}</b>
           {k.paraBirimi !== 'TRY' && <small className="tc-fa-alt-satir">{paraMetni(k.bedel, k.paraBirimi)} · kur {sayiMetni(sayi(k.kur), 4)}</small>}
@@ -235,7 +241,8 @@ export function SabitKiymetSekmesi({ finans, yetki }: Ozellik) {
     { anahtar: 'buay', baslik: 'Bu ay', hizala: 'sag', mono: true, hucre: (k) => tl(sayi(k.buAyTl)) },
     { anahtar: 'birikmis', baslik: 'Birikmiş', hizala: 'sag', mono: true, hucre: (k) => tl(sayi(k.birikmisTl)) },
     { anahtar: 'net', baslik: 'Net değer', hizala: 'sag', mono: true, hucre: (k) => tl(sayi(k.netTl)) },
-    { anahtar: 'durum', baslik: 'Durum', csv: (k) => (k.pasifTarihi ? 'Pasif' : 'Aktif'), hucre: durum },
+    kayitIziSutunu((k) => k.iz),
+    { anahtar: 'durum', baslik: 'Durum', sabit: 'sag', csv: (k) => (k.pasifTarihi ? 'Pasif' : 'Aktif'), hucre: durum },
   ];
   const ekle = async () => {
     if (await gonder([kiymetEkleKomutu(d)], istekKimligi)) { dYaz(BOS_KIYMET(motor.bugun)); istekYaz(yeniIstekKimligi()); }
@@ -247,7 +254,7 @@ export function SabitKiymetSekmesi({ finans, yetki }: Ozellik) {
         <Rozet ton="bilgi">Birikmiş {tl(top('birikmisTl'))}</Rozet>
         <Rozet ton="bilgi">Net değer {tl(top('netTl'))}</Rozet>
       </div>
-      <Tablo etiket="Sabit kıymetler" sutunlar={sutunlar} satirlar={liste} satirAnahtari={(k) => k.id} bosMesaj="Sabit kıymet girilmemiş." />
+      <Tablo etiket="Sabit kıymetler" kip={kip} sutunlar={sutunlar} satirlar={liste} satirAnahtari={(k) => k.id} bosMesaj="Sabit kıymet girilmemiş." />
       {yetki.sabitKiymet && (
         <form className="tc-fa-ayar-izgara" aria-label="Sabit kıymet ekle" onSubmit={(e) => { e.preventDefault(); void ekle(); }}>
           <Girdi etiket="Ad" maxLength={200} required value={d.ad} onChange={(e) => dg({ ad: e.target.value })} />

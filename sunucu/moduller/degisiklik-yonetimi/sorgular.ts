@@ -7,6 +7,7 @@ import type {
   KilitKaynagi, OgeTuru, OlayIlgilisi, OlayTuru, Sinif, TalepDurumu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { Cevaplar, KurulImzasi, KurulKonuTuru } from './kurallar.ts';
+import type { KayitIziHam } from '../kisiler/disari.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
 // Değişiklik yönetiminin SQL'i. Her durum değiştiren yazma sürüm koşulludur ve ana satırın sürümünü artırır.
@@ -536,6 +537,19 @@ export function emirGecmisi(db: Db, emirId: number): Promise<GecmisSatiriHam[]> 
 
 export function sonGecmis(db: Db, adet: number): Promise<GecmisSatiriHam[]> {
   return db.sorgu<GecmisSatiriHam>(`SELECT ${GECMIS_SECIMI} FROM ${GECMIS_KAYNAGI} ORDER BY g.zaman DESC, g.id DESC LIMIT $1`, [adet]);
+}
+
+// Listenin açan ve düzenleyeni kaydın kendi geçmişinden: ilk ve son satır. Okundu teyidi kaydı değiştirmediğinden düzenleme sayılmaz.
+export function listeIzleri(db: Db, talepIdleri: readonly number[], emirIdleri: readonly number[]): Promise<(KayitIziHam & { tur: 'talep' | 'emir'; id: number })[]> {
+  return db.sorgu(
+    `SELECT CASE WHEN g.talep_id IS NULL THEN 'emir' ELSE 'talep' END AS tur, COALESCE(g.talep_id, g.emir_id) AS id,
+            (array_agg(g.kisi_id ORDER BY g.id))[1] AS "acanId", ${zamanMetni('min(g.zaman)')} AS acilis,
+            (array_agg(g.kisi_id ORDER BY g.id DESC))[1] AS "duzenleyenId", ${zamanMetni('max(g.zaman)')} AS duzenleme
+       FROM degisiklik_yonetimi_gecmis g
+      WHERE (g.talep_id = ANY($1::int[]) OR g.emir_id = ANY($2::int[])) AND g.olay <> 'ecn_okundu'
+      GROUP BY g.talep_id, g.emir_id`,
+    [talepIdleri, emirIdleri],
+  );
 }
 
 export async function olayEkle(db: Db, g: { tur: OlayTuru; ilgili: OlayIlgilisi | null; kayitNo: string; alanlar: Record<string, string> }): Promise<void> {

@@ -12,6 +12,7 @@ import { iptaldeUstuKilitle, iptalKolunAdediniDus } from './is-emri-servis.ts';
 import { smartesYazariyla } from './smartes-kaynagi.ts';
 import { smartesKapanisEngeli } from './smartes-kapanis.ts';
 import { acikCalismalar, enIleriSaglam, fasondaKalanlar } from './sorgular/arsiv/sorgular.ts';
+import { acilmamisTelafi } from './telafi.ts';
 import type { UstEmirSatiri } from './sorgular.ts';
 
 // 2721 3/3: kim arşive alır; önizleme de aynı yetkiyle okunur.
@@ -55,7 +56,7 @@ export async function arsivOnizleme(db: Db, id: number): Promise<ArsivOnizlemeCe
   const fasondakiler = fasonda.map((f) => ({ opNo: f.opNo, adet: f.adet }));
   return {
     surum: e.surum, calisan, saglam: saglam?.adet ?? null, hurda, kararBekleyen, fasonda: fasondakiler, hataliAcik, engel,
-    uyarilar: arsivUyarilari({ calisan: calisan.map((c) => ({ opNo: c.opNo, operator: c.operator })), saglam, hurda, kararBekleyen, fasondaAdet, hataliAcik }),
+    uyarilar: arsivUyarilari({ calisan: calisan.map((c) => ({ opNo: c.opNo, operator: c.operator })), saglam, hurda, kararBekleyen, fasondaAdet, hataliAcik, acilmamisTelafi: await acilmamisTelafi(db, id) }),
   };
 }
 

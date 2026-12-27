@@ -8,7 +8,7 @@ import * as s from './sorgular.ts';
 // koşul yok sayılmaz: komut reddeder.
 export interface UstDonusCozuculeri {
   // İş emirlerine bağlı, açık satın alma talebi ve siparişi.
-  tedarikler: (db: Db, isEmriIdleri: readonly number[]) => Promise<readonly { asama: 'talep' | 'siparis'; talepNo: string; siparisNo: string | null }[]>;
+  tedarikler: (db: Db, isEmriIdleri: readonly number[]) => Promise<readonly { isEmriId: number | null; asama: 'talep' | 'siparis'; talepNo: string; siparisNo: string | null }[]>;
   // Emrin depodan çıkmamış, kaldırılmamış fason gidiş kalemi.
   acikGidisVar: (db: Db, emirId: number) => Promise<boolean>;
   // Emre hazırlanmış açık üretim lotu ya da lotu doğuracak süren hazırlık listesi.
@@ -19,6 +19,17 @@ export function ustDonusCozuculeriKaydet(c: UstDonusCozuculeri | null): UstDonus
   const onceki = cozuculer;
   cozuculer = c;
   return onceki;
+}
+
+// Fason adımlarına bağlı, açık satın alma siparişlerinin numaraları (5326).
+export async function acikFasonSiparisleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, string[]>> {
+  const sonuc = new Map<number, string[]>();
+  if (isEmriIdleri.length === 0) return sonuc;
+  if (cozuculer === null) throw cakisma('Fason adımının siparişi bu sunucuda okunamıyor; emir kapatılamaz.');
+  for (const t of await cozuculer.tedarikler(db, isEmriIdleri)) {
+    if (t.isEmriId !== null && t.asama === 'siparis') sonuc.set(t.isEmriId, [...(sonuc.get(t.isEmriId) ?? []), t.siparisNo ?? t.talepNo]);
+  }
+  return sonuc;
 }
 
 export async function ustDonusBaglariniDenetle(db: Db, emirId: number): Promise<void> {

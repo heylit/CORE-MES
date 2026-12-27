@@ -163,7 +163,7 @@ describe('elle taşımada itme (2790, 2794)', () => {
 
     test('Atölye N1: taşınan iş donuk bölgede başka işin yerine girerse operatör listesinin değiştiği söylenir', () => {
     const g = girdi({ 'E1.10': { m: 'M1', S: 10, d: 2 }, 'E2.10': { m: 'M1', S: 1, d: 2 } }, {}, { simdi: 0, donuk: 4 });
-    assert.equal(tasimaItmesi(g, 'E1.10', 'M1', 1).ileti, 'başka siparişin 1 işi arkaya itildi; Tezgah M1 tezgâhında sıradaki iş değişir; operatör listesi güncellenir.');
+    assert.equal(tasimaItmesi(g, 'E1.10', 'M1', 1).ileti, 'başka siparişlerin 1 işi arkaya kaydı; Tezgah M1 tezgâhında sıradaki iş değişir; operatör listesi güncellenir.');
     assert.equal(tasimaItmesi(g, 'E1.10', 'M1', 5).ileti, null);
   });
 
@@ -171,5 +171,69 @@ describe('elle taşımada itme (2790, 2794)', () => {
     const g = girdi({ 'E1.10': { m: 'M1', S: 0, d: 4 } }, {});
     const r = tasimaItmesi(g, 'E1.10', 'M2', 0);
     assert.deepEqual(r.isler, [{ isId: 'E1.10', tezgah: 'M2', S: 0, C: 4, eskiTezgah: 'M1', eskiS: 0, tur: 'tasinan' }]);
+  });
+});
+
+describe('yeri alınan iş ve arkasındakiler sırasıyla kayar (5324 a)', () => {
+  // M1: E2 (10-14), E3 (14-18), boşluk, E4 (21-23), E5 (30-32). E1 başka tezgâhtan ya da arkadan getirilir, 3 saat sürer.
+  const dolu = (ek: Record<string, Partial<Kur>> = {}): Record<string, Kur> => ({
+    'E1.10': { m: 'M9', S: 40, d: 3 }, 'E2.10': { m: 'M1', S: 10, d: 4, ...ek['E2.10'] }, 'E3.10': { m: 'M1', S: 14, d: 4, ...ek['E3.10'] },
+    'E4.10': { m: 'M1', S: 21, d: 2, ...ek['E4.10'] }, 'E5.10': { m: 'M1', S: 30, d: 2, ...ek['E5.10'] },
+  });
+  const kilitle = (g: TasimaGirdisi, id: string): TasimaGirdisi => ({ ...g, isler: new Map([...g.isler].map(([k, i]) => [k, k === id ? { ...i, kilitli: true } : i])) });
+  test('yeri alınan iş hemen arkaya oturur; arkasındakiler sırayla kayar, boşluk kaymayı durdurur', () => {
+    const r = tasimaItmesi(girdi(dolu(), {}), 'E1.10', 'M1', 10);
+    assert.deepEqual(ozet(r), { 'E1.10': ['M1', 10, 'tasinan'], 'E2.10': ['M1', 13, 'kayan'], 'E3.10': ['M1', 17, 'kayan'] });
+    assert.equal(r.ileti, 'başka siparişlerin 2 işi arkaya kaydı.');
+    // Boşluk yetmeyince sıradaki de kayar; sonraki boşluk yine durdurur.
+    const uzun = tasimaItmesi(girdi({ ...dolu(), 'E1.10': { m: 'M9', S: 40, d: 5 } }, {}), 'E1.10', 'M1', 10);
+    assert.deepEqual(ozet(uzun), { 'E1.10': ['M1', 10, 'tasinan'], 'E2.10': ['M1', 15, 'kayan'], 'E3.10': ['M1', 19, 'kayan'], 'E4.10': ['M1', 23, 'kayan'] });
+  });
+  test('boşluk hemen arkadaysa yalnız yeri alınan iş kayar', () => {
+    assert.deepEqual(ozet(tasimaItmesi(girdi(dolu(), {}), 'E1.10', 'M1', 21)), { 'E1.10': ['M1', 21, 'tasinan'], 'E4.10': ['M1', 24, 'kayan'] });
+  });
+  test('başlamış, donuk ya da elle kilitli iş yerinde kalır; kayan iş arkasına geçer ve sıradaki onun önüne geçmez', () => {
+    // E3 14-18'de sabit: E2 13'te başlasa ona çarpar, 18'e geçer; E4 21-23 kalmaz, E2'nin (18-22) arkasına kayar.
+    const beklenen = { 'E1.10': ['M1', 10, 'tasinan'], 'E2.10': ['M1', 18, 'kayan'], 'E4.10': ['M1', 22, 'kayan'] };
+    assert.deepEqual(ozet(tasimaItmesi(girdi(dolu({ 'E3.10': { sabit: true } }), {}), 'E1.10', 'M1', 10)), beklenen);
+    assert.deepEqual(ozet(tasimaItmesi(kilitle(girdi(dolu(), {}), 'E3.10'), 'E1.10', 'M1', 10)), beklenen);
+    // Kısa iş sabitin önündeki boşluğa sığar ama önündekini geçmez: E2 (4 sa) sabitin arkasına, E3 (1 sa) onun arkasına.
+    const kisa = { ...dolu(), 'E3.10': { m: 'M1', S: 14, d: 1 }, 'E4.10': { m: 'M1', S: 15, d: 6, sabit: true } };
+    assert.deepEqual(ozet(tasimaItmesi(girdi(kisa, {}), 'E1.10', 'M1', 10)), { 'E1.10': ['M1', 10, 'tasinan'], 'E2.10': ['M1', 21, 'kayan'], 'E3.10': ['M1', 25, 'kayan'] });
+  });
+  test('elle kilitli işin yerine bırakılan iş onun arkasına oturur', () => {
+    const r = tasimaItmesi(kilitle(girdi(dolu(), {}), 'E4.10'), 'E1.10', 'M1', 21);
+    assert.deepEqual(ozet(r), { 'E1.10': ['M1', 23, 'tasinan'] });
+    assert.match(r.ileti!, /dolu yerin arkasındaki boşluğa/);
+  });
+  test('kayan işin başka tezgâhtaki sonraki adımı da öncülünü bekler ve oradaki sırayı kaydırır; fason adım aynı süre kayar', () => {
+    const isler: Record<string, Kur> = { ...dolu(), 'E2.20': { m: 'M2', S: 14, d: 2 }, 'E6.10': { m: 'M2', S: 16, d: 3 }, 'E7.10': { m: 'M2', S: 25, d: 1 },
+      'E3.20': { m: 'F', S: 18, d: 24, fas: true }, 'E3.30': { m: 'M3', S: 42, d: 2 } };
+    const r = tasimaItmesi(girdi(isler, { 'E2.20': [['E2.10', 'b']], 'E3.20': [['E3.10', 'b']], 'E3.30': [['E3.20', 'b']] }), 'E1.10', 'M1', 10);
+    assert.deepEqual(ozet(r), { 'E1.10': ['M1', 10, 'tasinan'], 'E2.10': ['M1', 13, 'kayan'], 'E3.10': ['M1', 17, 'kayan'], 'E2.20': ['M2', 17, 'kayan'], 'E6.10': ['M2', 19, 'kayan'], 'E3.30': ['M3', 45, 'kayan'] });
+    // Akışlı bağda sonraki adım öncülden önce bitmez.
+    const akisli = tasimaItmesi(girdi({ ...dolu({ 'E2.10': { lot: 1 } }), 'E2.20': { m: 'M2', S: 13, d: 2 } }, { 'E2.20': [['E2.10', 'o']] }), 'E1.10', 'M1', 10);
+    assert.deepEqual(ozet(akisli)['E2.20'], ['M2', 15, 'kayan']);
+    // Motor ardılı öncülün bitişinden kendi son partisi kadar sonra bitirir: E2.10 17'de biter, son parti 1 sa, E2.20 18'de bitecek yere geçer.
+    const kur: Record<string, Kur> = { ...dolu({ 'E2.10': { lot: 1 } }), 'E2.20': { m: 'M2', S: 15, d: 2 } };
+    const sonlu = girdi(kur, { 'E2.20': [['E2.10', 'o']] }, { yer: (id, _m, t) => { const k = kur[id]!; return { S: t, C: t + k.d, lot1: t + (k.lot ?? k.d), son: 1 }; } });
+    assert.deepEqual(ozet(tasimaItmesi(sonlu, 'E1.10', 'M1', 10))['E2.20'], ['M2', 16, 'kayan']);
+  });
+  test('kayan işin sonraki adımı yerinden oynamıyorsa taşımanın tamamı yapılmaz; nedeni ve çaresi söylenir', () => {
+    const g = girdi({ ...dolu(), 'E2.20': { m: 'M2', S: 14, d: 2 } }, { 'E2.20': [['E2.10', 'b']] });
+    const r = tasimaItmesi(kilitle(g, 'E2.20'), 'E1.10', 'M1', 10);
+    assert.deepEqual([r.gecerli, r.isler], [false, []]);
+    assert.match(r.ileti!, /başka siparişin sonraki adımı \(OP 20, Tezgah M2, 14\) elle kilitli.*kilidini kaldırın/);
+    const donuk = girdi({ ...dolu(), 'E2.20': { m: 'M2', S: 14, d: 2, sabit: true } }, { 'E2.20': [['E2.10', 'b']] });
+    assert.match(tasimaItmesi(donuk, 'E1.10', 'M1', 10).ileti!, /OP 20.*başlamış ya da dondurulmuş/);
+  });
+  test('kayan iş ufka sığmıyorsa taşımanın tamamı yapılmaz', () => {
+    const r = tasimaItmesi(girdi(dolu(), {}, { ufuk: 20 }), 'E1.10', 'M1', 10);
+    assert.deepEqual([r.gecerli, r.isler], [false, []]);
+    assert.match(r.ileti!, /başka siparişin işi \(OP 10, Tezgah M1, \d+\) sığmıyor; plan en geç 20 /);
+  });
+  test('taşınan emrin kendi sonraki adımı en yakın boş yere oturur, orada kimseyi kaydırmaz', () => {
+    const r = tasimaItmesi(girdi({ ...dolu(), 'E1.20': { m: 'M2', S: 11, d: 2 }, 'E6.10': { m: 'M2', S: 14, d: 3 } }, { 'E1.20': [['E1.10', 'b']] }), 'E1.10', 'M1', 10);
+    assert.deepEqual([ozet(r)['E1.20'], ozet(r)['E6.10']], [['M2', 17, 'itilen'], undefined]);
   });
 });

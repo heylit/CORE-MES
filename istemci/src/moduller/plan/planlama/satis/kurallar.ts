@@ -10,6 +10,7 @@ import { emirNedenleri, type KaynakEmirleri, type Neden, type NedenGirdisi, type
 // Satış siparişleri sayfasının saf hesabı: plandaki iş emirleri satış siparişinde toplanır; satırdaki durum, termin ve bitiş siparişin en
 // ağır iş emrinden gelir (üçü ayrı emirden gelse satır kendi içinde çelişirdi).
 export type SiparisBaglari = NonNullable<DurumCevabi['siparisBaglari']>;
+export type EmirIsaretleri = NonNullable<DurumCevabi['emirIsaretleri']>;
 export type Ton = 'hata' | 'uyari' | 'tamam' | 'yok';
 export type EmirHali = 'gec' | 'disi' | 'yersiz' | 'sinirda' | 'iyi' | 'terminsiz' | 'bitti';
 const HAL_SIRASI: Readonly<Record<EmirHali, number>> = { gec: 0, disi: 1, yersiz: 2, sinirda: 3, iyi: 4, terminsiz: 5, bitti: 6 };
@@ -18,6 +19,10 @@ const GUN = 24;
 // "Son gününde": terminine iki günden az kalan iş (0 dahil, 48 saat hariç).
 export const SON_GUN_SAATI = 48;
 const GEC_ESIGI = 0.05;
+const PARCA_KALMADI = 'Parça kalmadı';
+export const DALDA_PARCA_KALMADI = 'Bir dalda parça kalmadı';
+export const PARCA_KALMADI_NEDENI = 'Parçalar hurda ya da red oldu, sıradaki adıma parça kalmadı';
+export const ROTA_BEKLIYOR_NEDENI = 'Rota bekliyor: ürünün rotası yürürlüğe girince plana alınabilir';
 const SONSUZ = Number.MAX_SAFE_INTEGER;
 
 // Kokpit'in süresinin en büyük birimi: aynı sipariş iki ekranda aynı günü gösterir.
@@ -30,6 +35,9 @@ export interface EmirKaydi {
   // Kök emrin kimliği; alt düğümler ("-Y1") `isler`dedir, ayrı emir sayılmaz.
   id: string; isler: string[]; no: string; urun: string; adet: number | null; termin: number | null; bitis: number | null; gec: number | null;
   hal: EmirHali; ton: Ton; durum: string; nedenler: Neden[]; takvim: string | null;
+  // Emrin sıradaki adımına sağlam parça kalmadı: 'hepsi' plan ne derse desin yapılacak iş yok, 'dal' yalnız bir dal kesildi. rotaBekliyor: plana
+  // almanın engeli ürünün yürürlükte rotası olmaması.
+  parcaKalmadi: 'hepsi' | 'dal' | null; rotaBekliyor: boolean; terminGecti: boolean;
   // Bu ayrı açılmış alt emrin beslediği emrin numarası.
   besler: string | null;
 }
@@ -49,7 +57,7 @@ const kokEmri = (id: string): string => KOK.exec(id)?.[1] ?? id;
 const ACIK_DEGIL = new Set(['tamam', 'iptal']);
 
 export interface SatisGirdisi extends NedenGirdisi {
-  emirler: KaynakEmirleri | null; bag: SiparisBaglari | null | undefined; biten: Bitenler; emirNo: (id: string) => string;
+  emirler: KaynakEmirleri | null; bag: SiparisBaglari | null | undefined; isaret?: EmirIsaretleri | null | undefined; biten: Bitenler; emirNo: (id: string) => string;
 }
 
 function emirKur(g: SatisGirdisi, id: string, isler: readonly Siparis[]): EmirKaydi {
@@ -63,13 +71,16 @@ function emirKur(g: SatisGirdisi, id: string, isler: readonly Siparis[]): EmirKa
   const bitis = yerlesti ? Math.max(...plandaki.map((j) => j?.C ?? 0)) : null;
   const T = yerlesti ? guncelGecikme(termin, bitis, Math.max(...plandaki.map((j) => j?.T ?? 0))) : null;
   const gec = T !== null && T > GEC_ESIGI ? T : null; const pay = bitis === null || termin === null ? null : termin - bitis;
-  const hal: EmirHali = kok.havuz === true ? 'disi' : acik.length === 0 ? 'bitti' : !yerlesti ? 'yersiz' : gec !== null ? 'gec' : pay === null ? 'terminsiz' : pay < SON_GUN_SAATI ? 'sinirda' : 'iyi';
+  const isaret = g.isaret?.[id]; const parcaKalmadi = isaret?.parcaKalmadi ?? null; const parcasiz = parcaKalmadi === 'hepsi';
+  const terminGecti = termin !== null && termin < g.simdi;
+  const hal: EmirHali = parcasiz ? 'yersiz' : kok.havuz === true ? 'disi' : acik.length === 0 ? 'bitti' : !yerlesti ? 'yersiz' : gec !== null ? 'gec' : pay === null ? 'terminsiz' : pay < SON_GUN_SAATI ? 'sinirda' : 'iyi';
   const planda = hal !== 'disi' && hal !== 'yersiz' && hal !== 'bitti'; const t = g.bag?.[id]?.takvim ?? null;
   const u = D.urunler.find((x) => x.id === kok.urun);
   return {
     id, isler: isler.map((s) => s.id), no: g.emirNo(id), urun: u?.ad ?? kok.ad ?? '', adet: Number.isFinite(kok.adet) ? kok.adet : null, termin, bitis: planda ? bitis : null, gec: planda ? gec : null,
-    hal, ton: hal === 'disi' && termin !== null && termin < g.simdi ? 'hata' : HAL_TONU[hal],
-    durum: hal === 'gec' ? `${sureYaz(gec ?? 0)} geç` : hal === 'disi' ? 'Plana alınmamış' : hal === 'yersiz' ? 'Planda yeri yok' : hal === 'sinirda' ? 'Son gününde' : hal === 'iyi' ? `${sureYaz(pay ?? 0)} erken` : hal === 'terminsiz' ? 'Termin yok' : 'Adımları bitti',
+    parcaKalmadi, rotaBekliyor: hal === 'disi' && isaret?.rotaBekliyor === true, terminGecti,
+    hal, ton: parcasiz || (hal === 'disi' && terminGecti) ? 'hata' : HAL_TONU[hal],
+    durum: parcasiz ? PARCA_KALMADI : hal === 'gec' ? `${sureYaz(gec ?? 0)} geç` : hal === 'disi' ? 'Plana alınmamış' : hal === 'yersiz' ? 'Planda yeri yok' : hal === 'sinirda' ? 'Son gününde' : hal === 'iyi' ? `${sureYaz(pay ?? 0)} erken` : hal === 'terminsiz' ? 'Termin yok' : 'Adımları bitti',
     nedenler: planda ? emirNedenleri(g, isler.map((s) => s.id), ana[0]?.id ?? id, gec) : [], takvim: t === null ? null : takvimMetni(t), besler: null,
   };
 }
@@ -117,10 +128,13 @@ export function satisKayitlari(g: SatisGirdisi): SatisKaydi[] {
   return kayitlar.sort((a, b) => agirlik(a.agir, b.agir) || a.no.localeCompare(b.no, 'tr', { numeric: true }));
 }
 
+// Emir plana alınacak hâlde mi: rotası yürürlüğe girmemiş ya da parçası kalmamış emirde "plana al" denmez, yapılacak iş emrin sayfasındadır.
+export const planaAlinir = (e: EmirKaydi): boolean => e.hal === 'disi' && !e.rotaBekliyor;
+
 const GUN_NEDENLERI: ReadonlySet<NedenTuru> = new Set<NedenTuru>(['fasonda', 'fasona-gidecek']);
 // Fasondan geliş günü satış siparişinin işi değildir: ilk neden buysa satırda düğme çıkmaz, gün panelde ve Malzeme ve fason'da girilir.
 export function emirEylemi(e: EmirKaydi): SatirEylemi {
-  if (e.hal === 'disi') return 'emri-ac';
+  if (e.hal === 'disi' || e.parcaKalmadi === 'hepsi') return 'emri-ac';
   if (e.hal === 'yersiz') return 'kokpit';
   const ilk = e.nedenler[0]?.tur;
   return ilk === undefined ? (e.hal === 'gec' ? 'kokpit' : null) : GUN_NEDENLERI.has(ilk) ? null : 'kokpit';
@@ -128,11 +142,15 @@ export function emirEylemi(e: EmirKaydi): SatirEylemi {
 export const gunBekler = (e: EmirKaydi): boolean => e.nedenler.some((n) => GUN_NEDENLERI.has(n.tur));
 
 // Satırdaki neden: emrin ilk nedeni, kalanın sayısı.
-export const nedenYazisi = (e: EmirKaydi): string | null => {
+function planNedeni(e: EmirKaydi): string | null {
   const [ilk, ...kalan] = e.nedenler;
-  if (ilk === undefined) return e.hal === 'disi' ? (e.ton === 'hata' ? 'Termini geçti, plan bunu hesaba katmıyor' : 'Plan bunu hesaba katmıyor') : null;
+  if (ilk === undefined) return e.hal === 'disi' ? (e.terminGecti ? 'Termini geçti, plan bunu hesaba katmıyor' : 'Plan bunu hesaba katmıyor') : null;
   return kalan.length > 0 ? `${ilk.yazi}, +${String(kalan.length)} neden` : ilk.yazi;
-};
+}
+export function nedenYazisi(e: EmirKaydi): string | null {
+  if (e.parcaKalmadi === 'hepsi' || e.rotaBekliyor) return `${e.terminGecti ? 'Termini geçti. ' : ''}${e.parcaKalmadi === 'hepsi' ? PARCA_KALMADI_NEDENI : ROTA_BEKLIYOR_NEDENI}`;
+  return [e.parcaKalmadi === 'dal' ? DALDA_PARCA_KALMADI : null, planNedeni(e)].filter((s) => s !== null).join('. ') || null;
+}
 const gunNo = (t: number): number => Math.floor(t / GUN);
 export const sonraBiten = (x: SatisKaydi): number | null => (x.son !== null && x.agir.bitis !== null && gunNo(x.son) > gunNo(x.agir.bitis) ? x.son : null);
 
@@ -140,10 +158,14 @@ export const sonraBiten = (x: SatisKaydi): number | null => (x.son !== null && x
 export function dagilim(x: SatisKaydi): string[] {
   const n = (h: EmirHali): number => x.emirler.filter((e) => e.hal === h).length; const cok = x.emirler.length > 1;
   const besleyenGec = x.besleyen.filter((e) => e.hal === 'gec').length;
+  // Satırın durumu en ağır emrinkidir; onunki nedende yazar, ötekilerin kesildiği burada.
+  const parcasiz = [...x.emirler, ...x.besleyen].filter((e) => e !== x.agir && e.parcaKalmadi !== null).length;
+  const yersiz = x.emirler.filter((e) => e.hal === 'yersiz' && e.parcaKalmadi !== 'hepsi').length;
   return [
     cok && n('gec') > 0 ? `${String(n('gec'))}/${String(x.emirler.length)} iş emri geç` : '',
-    cok && n('disi') > 0 ? `${String(n('disi'))} tanesi plana alınmamış` : '', cok && n('yersiz') > 0 ? `${String(n('yersiz'))} tanesinin planda yeri yok` : '',
+    cok && n('disi') > 0 ? `${String(n('disi'))} tanesi plana alınmamış` : '', cok && yersiz > 0 ? `${String(yersiz)} tanesinin planda yeri yok` : '',
     cok && n('sinirda') > 0 && x.agir.hal !== 'sinirda' ? `${String(n('sinirda'))} tanesi son gününde` : '', besleyenGec > 0 ? `besleyen ${String(besleyenGec)} emir geç` : '',
+    parcasiz > 0 ? `${String(parcasiz)} iş emrinde parça kalmadı` : '',
   ].filter((s) => s !== '');
 }
 export const takvimYazisi = (x: SatisKaydi): string | null => [...x.emirler, ...x.besleyen].find((e) => e.takvim !== null)?.takvim ?? null;

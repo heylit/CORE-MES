@@ -23,7 +23,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
         adimlar: [
           { metin: 'Yeni gelen iş Plansız görünür: henüz tezgâhı ve saati yok.', bak: [{ secici: SATIR }], hedef: { secici: DURUM } },
           { metin: 'Üstteki Plan menüsünü açın (oynat simgeli düğme).', hedef: PLAN, eylem: 'dokun', sonuc: [{ secici: '[role="menu"]', icerir: 'Plansızları yerleştir' }] },
-          { metin: 'Plansızları yerleştir’e dokunun. Planda olan işler yerinde kalır.', hedef: { dugme: 'Plansızları yerleştir' }, eylem: 'dokun', sonuc: [durum('Zamanında'), kapi('Canlıya al')] },
+          { metin: 'Plansızları yerleştir’e dokunun. Planda olan işlerin sırası korunur, saatleri kayabilir.', hedef: { dugme: 'Plansızları yerleştir' }, eylem: 'dokun', sonuc: [durum('Zamanında'), kapi('Canlıya al')] },
           { metin: 'Sistem boş tezgâhı ve saati buldu. İş teslim gününe yetişiyor.', bak: [{ secici: SATIR }], hedef: { secici: DURUM } },
           { metin: 'Ne zaman biteceği Plan bitiş’te yazar.', hedef: { secici: BITIS } },
         ],

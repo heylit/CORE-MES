@@ -8,5 +8,10 @@ export const SABIT_HURDA_KODLARI: readonly string[] = [FIRMADA_HURDA_KODU, FIRMA
 export const IS_DEGISIMI_KODU = 'IS-DEGISIMI';
 export const CIHAZ_DEVRI_KODU = 'CIHAZ-DEVRI';
 
+// 5356: ekranın kendiliğinden seçtiği ya da önerdiği neden bu anahtarla bulunur (durus_nedeni.anahtar). Numara ve ad
+// yöneticinin elinde değişir, anahtar değişmez; karşılığı olmayan anahtarda ekran nedensiz devam eder.
+export const DURUS_ANAHTARLARI = ['bakim', 'mola', 'ariza', 'takim', 'kalite', 'malzeme'] as const;
+export type DurusAnahtari = (typeof DURUS_ANAHTARLARI)[number];
+
 // Neden listesindeki kullanım sütununun penceresi.
 export const NEDEN_KULLANIM_GUNU = 90;

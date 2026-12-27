@@ -3,9 +3,14 @@ import { ayarAnahtariMi, ayarTanimi } from '#paylasilan/ayarlar.ts';
 import type { KayitEtiketi, KayitEtiketSatiri } from '#paylasilan/sozlesme/denetim.ts';
 import { denetimEtiketleri as atolye } from '../moduller/atolye/disari.ts';
 import { type EtiketAnahtarTuru, type KayitEtiketiOkuyucusu, kayitEtiketiKaydet } from '../moduller/denetim/disari.ts';
-import { disKaynakEtiketleri, disKaynakKontroluEtiketleri, yonetimBelgesiEtiketleri, yonetimSurumuEtiketleri } from '../moduller/belge-merkezi/disari.ts';
+import { denetimEtiketleri as belgeMerkezi, disKaynakEtiketleri, disKaynakKontroluEtiketleri, yonetimBelgesiEtiketleri, yonetimSurumuEtiketleri } from '../moduller/belge-merkezi/disari.ts';
 import { denetimEtiketleri as finans } from '../moduller/finans/disari.ts';
 import { denetimEtiketleri as formlar } from '../moduller/formlar/disari.ts';
+import { denetimEtiketleri as durusNedenleri } from '../moduller/durus-nedenleri/disari.ts';
+import { denetimEtiketleri as idariIsler } from '../moduller/idari-isler/disari.ts';
+import { denetimEtiketleri as kalibrasyon } from '../moduller/kalibrasyon/disari.ts';
+import { denetimEtiketleri as etiketMerkezi } from '../moduller/etiket-merkezi/disari.ts';
+import { denetimEtiketleri as sevkiyat } from '../moduller/sevkiyat/disari.ts';
 import { denetimEtiketleri as istasyonlar } from '../moduller/istasyonlar/disari.ts';
 import { denetimEtiketleri as kisiler, kisiAdlari } from '../moduller/kisiler/disari.ts';
 import { denetimEtiketleri as malzemeler } from '../moduller/malzemeler/disari.ts';
@@ -80,9 +85,12 @@ export function denetimBaglari(): Bag[] {
     b('ödeme seçeneği', yer('sayi', 'siparisler_odeme_secenegi.id'), sayili(siparisler.odemeSecenegiEtiketleri)),
     b('sipariş birimi', yer('sayi', 'siparisler_siparis_birimi.id'), sayili(siparisler.siparisBirimiEtiketleri)),
     b('teklif formu şablonu', yer('sayi', 'siparisler_teklif_formu_sablonu.id'), sayili(siparisler.teklifSablonuEtiketleri)),
-    b('talep no', yer('uuid', 'satin_alma_siparis.talep_id'), talepEtiketleri),
+    b('talep no', yer('uuid', 'satin_alma_talep.id', 'satin_alma_siparis.talep_id', 'satin_alma_teklif.talep_id'), talepEtiketleri),
     b('satın alma sipariş no', yer('uuid', 'satin_alma_siparis.teklif_id'), metinli(satinAlma.alimEtiketleri, alim)),
+    b('satın alma teklifi', yer('uuid', 'satin_alma_teklif.id'), metinli(satinAlma.teklifEtiketleri, alim)),
     b('satın alma sipariş satırı', yer('sayi', 'satin_alma_siparis_satiri.id'), sayili(satinAlma.alimSatiriEtiketleri, alim)),
+    b('finans hesabı', yer('sayi', 'finans_hesap.id'), sayili(finans.hesapEtiketleri, sabit('/finans/ayarlar?sekme=hesaplar'))),
+    b('sabit kıymet', yer('sayi', 'finans_sabit_kiymet.id'), sayili(finans.sabitKiymetEtiketleri, sabit('/finans/ayarlar?sekme=sabit'))),
     b('sipariş ödemesi', yer('sayi', 'finans_siparis_odemesi.id'), sayili(finans.siparisOdemesiEtiketleri, alim)),
     b('tedarikçi alacağı', yer('sayi', 'finans_tedarikci_alacagi.id'), sayili(finans.tedarikciAlacagiEtiketleri, alim)),
     b('malzeme kodu (kart)', yer('metin', 'malzeme_katalog_karti.kimlik'), metinli(malzemeler.malzemeKimlikEtiketleri, kart)),
@@ -94,8 +102,20 @@ export function denetimBaglari(): Bag[] {
     b('rota', yer('sayi', 'rota_tanimi.id', 'rota_tanimi_turu.rota_id'), malzemeli(rota.rotaEtiketleri, rotaEkrani)),
     b('rota revizyonu', yer('sayi', 'rota_revizyonu.id'), malzemeli(rota.rotaRevizyonuEtiketleri, rotaEkrani)),
     b('rota adımı', yer('sayi', 'rota_adimi.id'), malzemeli(rota.rotaAdimiEtiketleri, rotaEkrani)),
+    b('ölçü aleti', yer('sayi', 'olcu_aleti.id'), sayili(kalibrasyon.aletEtiketleri, (id) => `/kalibrasyon?alet=${String(id)}`)),
+    b('alet türü', yer('sayi', 'olcu_aleti_turu.id'), sayili(kalibrasyon.aletTuruEtiketleri, sabit('/kalibrasyon/turler'))),
+    b('duruş nedeni', yer('sayi', 'durus_nedeni.id'), sayili(durusNedenleri.durusNedeniEtiketleri, sabit('/durus-nedenleri'))),
+    b('etiket yazıcısı', yer('sayi', 'etiket_merkezi_yazici.id'), sayili(etiketMerkezi.yaziciEtiketleri, sabit('/etiket-merkezi/yazicilar'))),
+    b('sevkiyat noktası', yer('sayi', 'sevkiyat_noktasi.id'), sayili(sevkiyat.noktaEtiketleri, sabit('/sevkiyat/noktalar'))),
+    b('sevkiyat aracı', yer('sayi', 'sevkiyat_araci.id'), sayili(sevkiyat.aracEtiketleri, sabit('/sevkiyat/araclar'))),
+    b('belge', yer('sayi', 'belge_merkezi_belge.id'), sayili(belgeMerkezi.belgeEtiketleri, (id) => `/cizimler/belge/${String(id)}`)),
+    b('araç', yer('sayi', 'idari_isler_arac.id'), sayili(idariIsler.aracEtiketleri, sabit('/idari-isler/filo'))),
+    b('demirbaş', yer('sayi', 'idari_isler_demirbas.id'), sayili(idariIsler.demirbasEtiketleri, sabit('/idari-isler/zimmet'))),
+    b('periyodik kontrol', yer('sayi', 'idari_isler_kontrol.id'), sayili(idariIsler.kontrolEtiketleri, sabit('/idari-isler/periyodik'))),
     b('iş merkezi', yer('sayi', 'is_merkezi.id', 'kisi_is_merkezi.is_merkezi_id', 'vardiya_matrisi.is_merkezi_id'), sayili(istasyonlar.isMerkeziEtiketleri, sabit('/istasyonlar/is-merkezleri'))),
     b('istasyon', yer('sayi', 'istasyon.id', 'istasyonlar_plan_ayari.istasyon_id'), sayili(istasyonlar.istasyonEtiketleri, sabit('/istasyonlar/is-merkezleri'))),
+    b('ekip', yer('sayi', 'ekip.id'), sayili(istasyonlar.ekipEtiketleri, sabit('/istasyonlar/personel'))),
+    b('operasyon tipi', yer('sayi', 'istasyonlar_operasyon_tipi.id'), sayili(istasyonlar.operasyonTipiEtiketleri, sabit('/istasyonlar/operasyon-tipleri'))),
     b('makine', yer('sayi', 'makine.id', 'istasyonlar_makine_durumu.makine_id'), sayili(istasyonlar.makineEtiketleri, sabit('/istasyonlar/makineler'))),
     b('firma kodu', yer('sayi', 'musteri_tedarikci_firma.id', 'musteri_tedarikci_firma_faaliyet_turu.firma_id', 'musteri_tedarikci_firma_kategorisi.firma_id',
       'musteri_tedarikci_firma_sektoru.firma_id'), sayili(firmalar.firmaEtiketleri, firma)),

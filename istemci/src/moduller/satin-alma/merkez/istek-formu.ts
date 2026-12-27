@@ -5,9 +5,9 @@
 import type { TeklifIstekFormuCevabi, TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { PurchaseRequest, RequestItem, Supplier } from "./tipler.ts";
 import { islenenMalzemeBlogu, teklifMetniSatirlari } from "./kalem-bagi.ts";
-import { altBilgi, bilgi, kunye, kutu, satirlar, ustBant } from "./belge-parcalari.ts";
+import { altBilgi, bilgi, kunye, kutu, sartnameAyrintilari, satirlar, ustBant } from "./belge-parcalari.ts";
 import { esc, fmtDate, numIn, parseNum } from "./util.ts";
-import { TEKLIF_FORMU_ENAZ_SATIR, kalemMalzemeSatirlari, uyariDoldur, malzemeOzelligiMetni as ortakOzellikMetni } from "#paylasilan/satin-alma-belgeleri.ts";
+import { TEKLIF_FORMU_ENAZ_SATIR, kalemMalzemeSatirlari, kalemSartnameSatirlari, uyariDoldur, malzemeOzelligiMetni as ortakOzellikMetni } from "#paylasilan/satin-alma-belgeleri.ts";
 
 export type IstekAlani = "TEDARIKCI" | "YETKILI" | "TALEP_NO" | "KONU" | "IHTIYAC" | "SON_TARIH" | "FIRMA";
 export type IstekDegerleri = Partial<Record<IstekAlani, string>>;
@@ -70,7 +70,7 @@ export function istekFormuHTML(r: PurchaseRequest, s: Supplier | undefined, sonT
     const miktar = parseNum(it.qty);
     // 4550: kod yerinde kartın stok kodu; kartsız kalemde kalemin kendi tanımı.
     const kod = it.malzeme?.kod || it.spec;
-    return `<tr><td class="r">${String(i + 1)}</td><td><div class="ekf-b">${esc(it.name)}</div>${kod ? `<div class="ekf-kod">${esc(kod)}</div>` : ""}${kod !== it.spec && it.spec ? `<div class="ekf-ek">${esc(it.spec)}</div>` : ""}${ek}${kalemMalzemesi(it)}${it.formAciklama ? `<div class="ekf-ek">${esc(it.formAciklama)}</div>` : ""}</td>`
+    return `<tr><td class="r">${String(i + 1)}</td><td><div class="ekf-b">${esc(it.name)}</div>${kod ? `<div class="ekf-kod">${esc(kod)}</div>` : ""}${kod !== it.spec && it.spec ? `<div class="ekf-ek">${esc(it.spec)}</div>` : ""}${ek}${kalemMalzemesi(it)}${it.formAciklama ? `<div class="ekf-ek">${esc(it.formAciklama)}</div>` : ""}${kalemSartnameSatirlari(it.sartnameler).map((x) => `<div class="ekf-ek">${esc(x)}</div>`).join("")}</td>`
       + `<td class="r">${miktar === null ? "" : numIn(miktar)}</td><td class="c">${esc(it.unit.toLocaleUpperCase("tr-TR"))}</td><td class="c ekf-tes">${istenen(it)}</td>${doldur.repeat(4)}</tr>`;
   }).join("");
   const imzalar = [icerik.imza1, icerik.imza2].filter((x) => x.trim() !== "");
@@ -86,7 +86,7 @@ export function istekFormuHTML(r: PurchaseRequest, s: Supplier | undefined, sonT
       <thead><tr><th class="r">No</th><th>Malzeme / hizmet tanımı ve kodu</th><th class="r">Miktar</th><th class="c">Birim</th><th class="c">İstenen teslim tarihi</th><th class="ekf-doldur">Birim fiyat</th><th class="ekf-doldur">KDV %</th><th class="ekf-doldur">Teklif edilen termin</th><th class="ekf-doldur">Tutar</th></tr></thead>
       <tbody>${kalemler}${`<tr class="ekf-bos"><td>&nbsp;</td>${"<td></td>".repeat(4)}${doldur.repeat(4)}</tr>`.repeat(Math.max(0, TEKLIF_FORMU_ENAZ_SATIR - (r.items || []).length))}</tbody>
       <tfoot><tr><td colspan="8" class="r">Ara toplam</td>${doldur}</tr><tr><td colspan="8" class="r">KDV</td>${doldur}</tr><tr class="ekf-gt"><td colspan="8" class="r">Genel toplam</td>${doldur}</tr></tfoot></table>
-    <p class="ekf-ek ekf-silik">Birim fiyat, KDV, teklif edilen termin ve tutar sütunları tedarikçi tarafından doldurulur.</p>
+    <p class="ekf-ek ekf-silik">Birim fiyat, KDV, teklif edilen termin ve tutar sütunları tedarikçi tarafından doldurulur.</p>${sartnameAyrintilari(r.items || [])}
     <div class="ekf-iki">${kutu("Teklif koşulları (tedarikçi doldurur)", bilgi(kosullar))}${kutu("Genel şartlar", bant.genelSartlar.length ? `<ol class="ekf-sart">${bant.genelSartlar.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : "")}</div>
     ${kapanis ? `<p class="ekf-giris">${metin(kapanis)}</p>` : ""}
     <div class="ekf-iki">${kutu("Tedarikçi notu", '<div class="ekf-imza"></div>')}${kutu("Tedarikçi onayı", `${bilgi([["Ad Soyad / Unvan", ""], ["Tarih", ""]])}<div class="ekf-imza">Kaşe / İmza</div>`)}</div>

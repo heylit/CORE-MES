@@ -3,21 +3,114 @@ import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
-import type { KaliteDurumu, MalKabulKomutu, FasonIsleriCevabi, FasonAktarimGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import type {
+  FasonAktarimGovdesi,
+  FasonIsleriCevabi,
+  KaliteDurumu,
+  MalKabulKomutu,
+} from '#paylasilan/sozlesme/stok.ts';
 import { KALITE_DURUMLARI } from '#paylasilan/sozlesme/stok.ts';
-import { type DepoCikisCevabi, type DepoCikisGovdesi, type DepoSevkCevabi, type DepoSevkSatiri } from '#paylasilan/sozlesme/stok.ts';
+import {
+  type DepoCikisCevabi,
+  type DepoCikisGovdesi,
+  type DepoSevkCevabi,
+  type DepoSevkSatiri,
+} from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { acikSevkFaturaNolari } from '../../finans/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
-import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, kalemlerinSatirlariniKilitle, ortakIrsaliyeUyarisi, urunKalemininEmri } from '../../sevkiyat/disari.ts';
-import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from '../../sevkiyat/disari.ts';
-import { bolunmeAilesi, dogrudanSevkHedefi, emirAdimlari, firmadaYetmez, emirDurumlari, emriStoktanOnceKilitle, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonFirmadaki, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari, fasonDonusAcigi } from '../../uretim-emirleri/disari.ts';
-import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
+import {
+  acikUrunSevkliEmirler,
+  depoBekleyenleri,
+  depoCikisiYaz,
+  depoCikisiniGeriAl,
+  depoKabuluYaz,
+  depoKalemiAl,
+  hareketsizFasonAdimi,
+  kalemlerinSatirlariniKilitle,
+  ortakIrsaliyeUyarisi,
+  urunKalemininEmri,
+} from '../../sevkiyat/disari.ts';
+import type {
+  DepoKalemi,
+  FasonSevkiOlayi,
+  UrunSevkSatiri,
+  UrunSevkiOlayi,
+} from '../../sevkiyat/disari.ts';
+import {
+  bolunmeAilesi,
+  dogrudanSevkHedefi,
+  emirAdimlari,
+  emirDurumlari,
+  emirNolari,
+  emriStoktanOnceKilitle,
+  fasonAktarimiKaydet,
+  fasonDonusAcigi,
+  fasonDonusuKaydet,
+  fasonEmriniKilitle,
+  fasonFirmadaki,
+  fasonGidisiDogrudan,
+  fasonHareketiOzeti,
+  fasonIsEmirleri,
+  fasonYoluOku,
+  firmadaYetmez,
+  isEmriOzeti,
+  isEmriOzetleri,
+  sevkIcinEmriKilitle,
+  uretimEmriOzeti,
+} from '../../uretim-emirleri/disari.ts';
+import type {
+  FasonGidisiDuzeltildiOlayi,
+  FasonHareketiOlayi,
+} from '../../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { fasonDonusEpostasi } from '../mal-kabul-epostasi-kurallar.ts';
-import { FASON_ALANI, RAFA_HEDEF_TURLERI, binde, bindenMetin, birimTopla, BIRLESTIRME_AKTARILMAZ, BIRLESTIRME_DOGRUDAN_SEVK, birlestirmeEksikDal, dalYolu, gelenBirimi, planPayi, stoklanirMi, kaynaklardanAl, adetMiktari, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, fasonDonusParcaGitmedi, FASON_DONUS_HEPSI_DONDU, fasondaRedVar, fasonRedDondu, karantinaYokIletisi, kaliteSirasi, tasinanAdet, gidisGeriMiktari, gidisLotKalanlari, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli, adetleSayilirMi, uretimGirisiKesirEngeli, fasonDonusPayi, type FasonDonusPayi } from '../kurallar.ts';
+import {
+  BIRLESTIRME_AKTARILMAZ,
+  BIRLESTIRME_DOGRUDAN_SEVK,
+  DOGRUDAN_SEVK_EKSIK,
+  DOGRUDAN_SEVK_GKK,
+  DOGRUDAN_SEVK_HEDEF_YOK,
+  FASON_ALANI,
+  FASON_DONUS_HEPSI_DONDU,
+  FASON_GKK_GOREVI,
+  FASON_OLCEK,
+  type FasonDonusPayi,
+  RAFA_HEDEF_TURLERI,
+  adetMiktari,
+  adetleSayilirMi,
+  binde,
+  bindenMetin,
+  birimTopla,
+  birlestirmeEksikDal,
+  dalYolu,
+  fasonDonusParcaGitmedi,
+  fasonDonusPayi,
+  fasonGkkKaynagi,
+  fasonRedDondu,
+  fasondaRedVar,
+  faturaliSevkEngeli,
+  firmadanCikan,
+  gelenBirimi,
+  gidisGeriMiktari,
+  gidisLotKalanlari,
+  kaliteSirasi,
+  karantinaYokIletisi,
+  kararPayi,
+  kayipMiktari,
+  planPayi,
+  sevkAciklamasi,
+  sevkAdediBinde,
+  sevkKaynaklariSec,
+  stoklanirMi,
+  tamAdetSayisi,
+  tasinanAdet,
+  uretimGirisiKesirEngeli,
+  urunSevkAdimlari,
+  yuvarlamaPayi,
+} from '../kurallar.ts';
 import type { FasonKaynakYerleri, SevkBakiyesi, UretimAdimPlani } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { ilerleyinceEksiyiKapat, ustunArtani } from './eksi-kapat.ts';
@@ -27,18 +120,66 @@ import { anaDepo, karantinaEksigiNedeni } from './depo.ts';
 import { dusumDenetle, kaliteDegistir, tersCevir } from './hareket.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
-import { aktifKonum, belgeNo, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, uretimPartisi } from './ortak.ts';
+import {
+  aktifKonum,
+  bakiyeDegistir,
+  belgeNo,
+  hareket,
+  kilitliEksik,
+  kilitliOlan,
+  korumali,
+  siraliKilitle,
+  teslimYaz,
+  uretimPartisi,
+} from './ortak.ts';
 import { ailedenOrtulen, emrinOrtuluPayi } from './rezerv-emri.ts';
-import { type FasonAdimi, FASON_KALITELERI, firmadakiPay, firmadakiYariSatirlari, fasonPartiEmirleri, fazlaninUstleri, fasonUrunSatirlari, fasonYariSatirlari, kendiEmirleri } from './fason-payi.ts';
-import { elleHavuzunuOnceKilitle, elleyiStogaGecir, fasonaElleVerilen, type ElleStogu } from './elle-payi.ts';
+import {
+  FASON_KALITELERI,
+  type FasonAdimi,
+  fasonPartiEmirleri,
+  fasonUrunSatirlari,
+  fasonYariSatirlari,
+  fazlaninUstleri,
+  firmadakiPay,
+  firmadakiYariSatirlari,
+  kendiEmirleri,
+} from './fason-payi.ts';
+import {
+  type ElleStogu,
+  elleHavuzunuOnceKilitle,
+  elleyiStogaGecir,
+  fasonaElleVerilen,
+} from './elle-payi.ts';
 import { elleTamamlama } from '../elle-payi-kurallar.ts';
-import { emirsizDonusSevkSatirlari, emirsizFasonCikisi, emirsizFasonCikisiniGeriAl } from './emirsiz-fason.ts';
+import {
+  emirsizDonusSevkSatirlari,
+  emirsizFasonCikisi,
+  emirsizFasonCikisiniGeriAl,
+} from './emirsiz-fason.ts';
 import { depoIstasyonlari } from './rafa.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 import { fasonPayiyla } from './fason-korumasi.ts';
 import { adimRotaYerleri, birakilanYerler } from './rota-yeri.ts';
 import { istasyonKonumuBul } from './teslim.ts';
-import { adimlariHazirla, teslimiKapat, yoldaGoreviniKapat, kartOnce, adimStatusu, adimCiktisi, adimBilgisi, adimTasinani, dalliTasima, adimPlaniKur, statuTasi, uretimAdiminiYaz, rezerveDegistir, ustPayiniGecir, adimBilgileri, adimHedefleri, acikRezerveler } from './uretim.ts';
+import {
+  acikRezerveler,
+  adimBilgileri,
+  adimBilgisi,
+  adimCiktisi,
+  adimHedefleri,
+  adimPlaniKur,
+  adimStatusu,
+  adimTasinani,
+  adimlariHazirla,
+  dalliTasima,
+  kartOnce,
+  rezerveDegistir,
+  statuTasi,
+  teslimiKapat,
+  uretimAdiminiYaz,
+  ustPayiniGecir,
+  yoldaGoreviniKapat,
+} from './uretim.ts';
 
 // ---- Numune teslimi (karar 115 a, 125 a) -----------------------------------------------------------------------------------------
 // Operatörün kaliteye gönderdiği numune, adımın bir adetlik parçasıdır: ara adımda taşınan malzeme adım statüsüyle, son adımda ya da
@@ -73,7 +214,8 @@ export async function adimParcasi(db: Db, uretimEmriId: number, isEmriId: number
 }
 // ---- Kalite kararı (131 b, 136 a) ----------------------------------------------------------------------------------------------
 // İlk parça kararı adımın karar bekleyen parçasını her konumda serbest (onay) ya da red (ret) yapar; red parça uyarıyla akışta kalır (135).
-// Adımın parçası numunedeki gibi bulunur; emrin partisi önce, sonra en eski giriş. Yoldaki teslime ayrılan değişmez, bulunan kadarı çevrilir.
+// Adımın parçası numunedeki gibi bulunur; yalnız işin kendi payı çevrilir (kararPayi), emrin partisi önce, sonra en eski giriş. Yoldaki teslime
+// ayrılan değişmez, bulunan kadarı çevrilir.
 export interface KaliteKarariYansimasi { uretimEmriId: number; isEmriId: number | null; kisiId: number; karar: 'onay' | 'ret'; adet: string; refakatPartisiId?: number | null }
 export async function kaliteKarariYansit(db: Db, g: KaliteKarariYansimasi): Promise<void> {
   const parca = await adimParcasi(db, g.uretimEmriId, g.isEmriId, binde(g.adet));
@@ -84,10 +226,12 @@ export async function kaliteKarariYansit(db: Db, g: KaliteKarariYansimasi): Prom
   await korumali(async () => {
     // Karar, sayımın kartının partisine önce uygulanır; kart artık geçersizse de karar düşmez (sayım zaten yazılmıştı).
     const kart = g.refakatPartisiId == null ? undefined : { id: g.refakatPartisiId, partiler: await sorgular.refakatStokPartileri(db, await sorgular.refakatSoyu(db, g.refakatPartisiId)) };
-    const kaynaklar = kartOnce(await sorgular.kaliteBakiyeleri(db, parca.malzemeId, parca.statuId, 'karar_bekliyor', g.uretimEmriId), kart);
-    for (const a of kaynaklardanAl(kaynaklar, parca.miktar)) {
+    const satirlar = kartOnce(await sorgular.kaliteBakiyeleri(db, parca.malzemeId, parca.statuId, 'karar_bekliyor', g.uretimEmriId), kart);
+    const bekleyen = [parca.malzemeId, parca.statuId, 'karar_bekliyor'] as const;
+    const [netler, tasimalar] = [await sorgular.kaliteNetleri(db, ...bekleyen), await sorgular.kaliteTasimalari(db, ...bekleyen)];
+    for (const a of kararPayi(satirlar, netler, tasimalar, g.uretimEmriId, parca.miktar)) {
       await kaliteDegistir(db, g.kisiId, {
-        malzemeId: parca.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: parca.statuId, kaynak: 'karar_bekliyor', hedef, miktar: a.miktar,
+        malzemeId: parca.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: parca.statuId, kaynak: 'karar_bekliyor', hedef, miktar: a.alinan,
         uretimEmriId: g.uretimEmriId, aciklama,
       });
     }
@@ -1285,7 +1429,7 @@ export async function gidisHedefi(db: Db, olay: Pick<FasonGidisiDuzeltildiOlayi,
 // sevk çıkışıyla düşer; geri dönüşler bu hareketleri geri alır, parça geldiği konuma döner. Lot, statü ve kalite korunur. Firmasız
 // noktada Yolda adımı yoktur: teslim parçayı bulunduğu konumdan düşer. Red parça çıkar, hareketin açıklaması bunu söyler (147 b).
 // İş kimliği açıklamadadır: geri alma aynı işin hareketlerini bulur, aynı emrin başka işine dokunmaz.
-const RED_EKI = ' · red parça';
+export const RED_EKI = ' · red parça';
 // 1222 a: açık uygunsuzluğu (NCR) olan partiler Kalite Merkezi'nindir; stok onu ithal edemez, bağı sunucu/kablolama.ts kurar.
 // Kayıt yokken hiçbir parti açık NCR'li sayılmaz.
 export type AcikNcrPartiCozucusu = (db: Db, partiIdler: readonly number[]) => Promise<ReadonlySet<number>>;
@@ -1401,7 +1545,7 @@ export type FasonGidisYazici = (db: Db, kisiId: number, g: { uretimEmriId: numbe
 let fasonGidisYazici: FasonGidisYazici | null = null;
 // Fason gidiş kaydı üretim emrinindir; bağ sunucu/kablolama.ts'de kurulur (bugün Dış operasyonlar yazar).
 export function fasonGidisYaziciKaydet(y: FasonGidisYazici): void { fasonGidisYazici = y; }
-const depoCikisAciklamasi = (kalemId: number, emirNo: string): string => `Depo çıkışı · kalem ${String(kalemId)} · emir ${emirNo}`;
+export const depoCikisAciklamasi = (kalemId: number, emirNo: string): string => `Depo çıkışı · kalem ${String(kalemId)} · emir ${emirNo}`;
 
 // 4731: emirsiz dönüş, gidişi çıkınca her aşamada kabul edilir (firma parçayı kendisi getirebilir); kendi okumasından gelir.
 export const depoSevkListesi = async (db: Db): Promise<DepoSevkCevabi> => ({ satirlar: [...await sevkiyatinDepoSatirlari(db), ...await emirsizDonusSevkSatirlari(db)] });

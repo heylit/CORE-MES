@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
+import { sahteHesap } from '../veri/gorunum-test-ortak.ts';
 import { BOS_DUZEN, duzenCoz, tabloTercihleriniSifirla } from '../veri/tablo-tercihi.ts';
 import type { Siralama } from '../veri/liste-durumu.ts';
 import { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
@@ -367,7 +368,6 @@ describe('Kayıtlı görünümler', () => {
       </QueryClientProvider>
     );
   }
-  const ANAHTAR = 'tmi:kullanici:7:tablo:gorunumler:deneme';
   it('hazır görünüm uygulanır ve seçili görünür', () => {
     const uygula = vi.fn();
     render(<Ekran uygula={uygula} />);
@@ -382,26 +382,34 @@ describe('Kayıtlı görünümler', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: ad } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
   };
-  const kayitliAdlar = () => (JSON.parse(localStorage.getItem(ANAHTAR) ?? '[]') as { ad: string }[]).map((g) => g.ad);
-  it('aynı adla saklamak eskisinin yerine geçer; en çok 12 görünüm kalır, en eskisi gider', () => {
+  const sekme = (ad: string) => screen.findByRole('button', { name: ad });
+  it('aynı adla saklamak eskisinin yerine geçer; 12 doluyken yenisi saklanmaz, en eskisi durur', async () => {
+    const hesap = sahteHesap({ deneme: Array.from({ length: 11 }, (_, i) => ({ ad: `G${String(i + 1)}`, deger: {} })) });
+    hesap.kur();
     render(<Ekran uygula={vi.fn()} />);
+    await sekme('G11');
     kaydet('A');
+    await sekme('A');
     kaydet('A');
-    expect(kayitliAdlar()).toEqual(['A']);
-    for (let i = 1; i <= 12; i++) kaydet(`G${String(i)}`);
-    const adlar = kayitliAdlar();
-    expect(adlar).toHaveLength(12);
-    expect(adlar[0]).toBe('G1');
-    expect(adlar).not.toContain('A');
+    await waitFor(() => { expect(screen.queryByRole('textbox', { name: 'Görünüm adı' })).toBeNull(); });
+    expect(hesap.adlar('deneme').filter((ad) => ad === 'A')).toHaveLength(1);
+    kaydet('B');
+    expect((await screen.findByRole('alert')).textContent).toContain('en çok 12 görünüm');
+    expect(hesap.adlar('deneme')).toHaveLength(12);
+    expect(hesap.adlar('deneme')[0]).toBe('G1');
   });
-  it('görünümler kullanıcıya göredir: başka kullanıcı görmez; oturumsuz kaydetme yok; kullanıcısız eski kayıt silinir', () => {
+  it('görünümler kullanıcıya göredir: başka kullanıcı görmez; oturumsuz kaydetme yok; kullanıcısız eski kayıt silinir', async () => {
+    const hesap = sahteHesap();
+    hesap.kur();
     localStorage.setItem('tmi:tablo:gorunumler:deneme', JSON.stringify([{ ad: 'Eski', deger: { ara: 'x' } }]));
     const { unmount } = render(<Ekran uygula={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Eski' })).toBeNull();
     expect(localStorage.getItem('tmi:tablo:gorunumler:deneme')).toBeNull();
     kaydet('Benim');
-    expect(screen.getByRole('button', { name: 'Benim' })).toBeTruthy();
+    await sekme('Benim');
     unmount();
+    // Sekizin hesabı boş.
+    hesap.listeler.clear();
     const ikinci = render(<Ekran uygula={vi.fn()} kullanici={8} />);
     expect(screen.queryByRole('button', { name: 'Benim' })).toBeNull();
     ikinci.unmount();
@@ -410,7 +418,9 @@ describe('Kayıtlı görünümler', () => {
     expect(screen.queryByRole('button', { name: 'Görünümü kaydet' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Tümü' })).toBeTruthy();
   });
-  it('o anki görünüm adıyla saklanır, seçilince uygulanır, silinir; hazır adla saklanmaz', () => {
+  it('o anki görünüm adıyla saklanır, seçilince uygulanır, silinir; hazır adla saklanmaz', async () => {
+    const hesap = sahteHesap();
+    hesap.kur();
     const uygula = vi.fn();
     render(<Ekran uygula={uygula} />);
     fireEvent.click(screen.getByRole('button', { name: 'Görünümü kaydet' }));
@@ -419,14 +429,14 @@ describe('Kayıtlı görünümler', () => {
     expect((screen.getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(ad, { target: { value: 'Miller' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    expect(JSON.parse(localStorage.getItem(ANAHTAR) ?? '[]')).toEqual([{ ad: 'Miller', deger: { ara: 'mil' } }]);
-    expect(screen.getByRole('button', { name: 'Miller' }).getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Miller' }).getAttribute('aria-pressed')).toBe('true'); });
+    expect(hesap.liste('deneme')).toEqual([{ ad: 'Miller', deger: { ara: 'mil' } }]);
     fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
     fireEvent.click(screen.getByRole('button', { name: 'Miller' }));
     expect(uygula).toHaveBeenLastCalledWith({ ara: 'mil' });
     fireEvent.click(screen.getByRole('button', { name: 'Görünümü sil: Miller' }));
-    expect(screen.queryByRole('button', { name: 'Miller' })).toBeNull();
-    expect(localStorage.getItem(ANAHTAR)).toBeNull();
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Miller' })).toBeNull(); });
+    expect(localStorage.getItem('tmi:kullanici:7:tablo:gorunumler:deneme')).toBeNull();
   });
 });
 

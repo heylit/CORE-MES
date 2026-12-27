@@ -1,0 +1,284 @@
+// Sağlam sayımın stoğa yansıması, SmartES açılış devri.
+import type { Db } from '#cekirdek/db.ts';
+import { cakisma, dogrulama } from '#cekirdek/hata.ts';
+import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { malzemeOzeti } from '../../malzemeler/disari.ts';
+import {
+  type ParcaninAdimi,
+  emrinBirlesmisKollari,
+  isEmriOzeti,
+  uretimEmriOzeti,
+} from '../../uretim-emirleri/disari.ts';
+import {
+  LOT_PARCASI_YERINDE_DEGIL,
+  binde,
+  bindenMetin,
+  gkkBekleyenDonusEngeli,
+  sayimArtisPlani,
+  sayimAzalisPlani,
+} from '../kurallar.ts';
+import { kapananLotStogunuTasi } from './uretim-lotu.ts';
+import * as sorgular from '../sorgular.ts';
+import { fazlaGirisleriKaldir } from './donen-fazla.ts';
+import { azalaninHurdasiniDus } from './donen-hurda.ts';
+import {
+  type DonenSayimi,
+  donenAilesiniKilitle,
+  donenParcayiAl,
+  donenParcayiGeriTasi,
+} from './donen-parca.ts';
+import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
+import { geriDonenAyirmayiSinirla } from './verilen.ts';
+import { elleZinciri, sayilincaGidisEksisiniKapat } from './elle-payi.ts';
+import { bakiyeDegistir, hareket, korumali, uretimPartisi } from './ortak.ts';
+import { istasyonKonumuBul } from './teslim.ts';
+import {
+  adimBilgisi,
+  adimPlaniKur,
+  adimStatusu,
+  dalliTasima,
+  emrindekiKarsiligi,
+  oncekiSayilan,
+} from './adim-plani.ts';
+import { kararKabulleri, uretimAdiminiGeriAl, uretimAdiminiYaz } from './adim-yazimi.ts';
+import { artanPayiGecir } from './emir-kapanisi.ts';
+import {
+  type HurdaDuzeltmesi,
+  donenHurdasi,
+  hurdayiYaz,
+  hurdayiYerineKoy,
+  kabulEksisiniKapat,
+  kabulunPayiniYaz,
+  kararBorclari,
+  kararEksisiniKapat,
+} from './hurda-yansimasi.ts';
+import { enAzi, kararsiz } from './miras.ts';
+import { besledigiEmreAyir } from './rezerve.ts';
+import { statuCevir, uretimGirisiniDus } from './statu-cevirme.ts';
+import {
+  type HurdaYansimasi,
+  type KararBorclari,
+  type KararBorcu,
+  type SayimKarti,
+  type UretimYazimi,
+  geriAlmaAdaylari,
+  kararOpu,
+  kartOnce,
+  sayimKarti,
+} from './yazim-tipleri.ts';
+
+export interface UretimSayimiYansimasi {
+  uretimEmriId: number; isEmriId: number | null; istasyonId: number; kisiId: number; fark: string; kaliteDurumu?: KaliteDurumu;
+  refakatPartisiId?: number | null;
+  // 4514 b: uretim-emirleri adımın stoğa yansıyanını sınırladıysa yazılacak fark ve adımın bu olaydan önce yansıyanı (adet). Varsa fark
+  // ve sayımdan okunan önceki yerine bunlar kullanılır: (a) adım planının tamamı (sarf, çevirme, giriş) ve (b) yeni giriş aynı miktarı alır.
+  stokFarki?: string; stokOncesi?: string;
+  yalnizKendiLotu?: true;
+  kaliteKarariLotu?: true;
+  parcaninAdimi?: ParcaninAdimi;
+  // 4883: anlamı SaglamSayimOlayi'ndaki gibidir.
+  ayrilanDurdurmaz?: true;
+}
+// Döner: sayım cevabına giden uyarı (yoksa null); sayım hiçbir uyarıda durmaz.
+export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Promise<{ uyari: string | null }> {
+  const yok = { uyari: null };
+  const fark = binde(g.stokFarki ?? g.fark);
+  if (fark === 0n) return yok;
+  // 4514 b: sayımsız uzlaştırma (sayım farkı 0) adımın son kartına yazar; kart kapanmışsa önceki adımın sayımı reddedilmesin diye
+  // kartsız sayım gibi emrin partisine düşer.
+  const sayilan = binde(g.fark) === 0n
+    ? await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId).catch(() => sayimKarti(db, g.uretimEmriId, null))
+    : await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId, g.kaliteKarariLotu === true, binde(g.fark) > 0n);
+  const kart: SayimKarti = {
+    ...sayilan, ...(g.isEmriId === null ? {} : { baslatma: await sorgular.baslatmaPartileri(db, g.isEmriId) }),
+    ...(g.yalnizKendiLotu === true && sayilan.id !== null && fark < 0n ? { yalniz: true as const } : {}),
+  };
+  const kalite: KaliteDurumu = g.kaliteDurumu ?? 'serbest';
+  const emir = await uretimEmriOzeti(db, g.uretimEmriId);
+  if (!emir) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
+  // Adımsız eski emrin kartı yok; mamul ve yarı mamul dışı kart stoğa üretimle girmez (üretim girişiyle aynı kural).
+  if (emir.malzemeNo === null) return yok;
+  const malzemeId = emir.malzemeNo;
+  const o = await malzemeOzeti(db, malzemeId);
+  if (!o || (o.tur !== 'mamul' && o.tur !== 'yarimamul')) return yok;
+  const adim = g.isEmriId === null ? null : await isEmriOzeti(db, g.isEmriId);
+  // Kabulde sayım kalite adımınındır, parçanın geçtiği adım hatalı adımdır: plan, statü ve yer ondan okunur; hareket sayımın emrinde kalır.
+  const parca = g.parcaninAdimi;
+  const parcaEmri = parca?.uretimEmriId ?? g.uretimEmriId;
+  const gecilen = parca === undefined ? adim : await isEmriOzeti(db, parca.isEmriId);
+  const statuId = gecilen === null || adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: malzemeId, opNo: gecilen.opNo, uretimEmriId: parcaEmri });
+  const konumId = await istasyonKonumuBul(db, g.istasyonId, 'istasyonId');
+  const aciklama = `${sorgular.URETIM_SAYIMI}${emir.emirNo}${adim ? ` · OP ${String(adim.opNo)}` : ''}${kararOpu(parca, gecilen?.opNo)}`;
+  const okunan = g.isEmriId === null ? null : await adimBilgisi(db, parca?.isEmriId ?? g.isEmriId);
+  const bilgi = okunan !== null && parca?.sonAdim === true ? { ...okunan, sonAdim: true } : okunan;
+  // 4641 D3 (Risk D3 koşul 1-2): hatalı parçanın kalite ve rework adımının sağlam sayımı parçanın hâlini değiştirmez; artış da geri alma
+  // da hareket yazmaz. Hurda sayımı (hurdaSayimiYansit) bugünkü gibi düşer. Kabulde tekrar adımı kalkar: parçayı hatalı adımdan geçiren
+  // tek sayım kalite kararınınkidir, o yansır.
+  if (bilgi?.zincirDisi === true) return yok;
+  // 4514 b: sınırlı yansımada önceki, stoğa yansıyandır (artıda olaydan önceki, ekside sonraki; oncekiSayilan ile aynı anlam).
+  // Kabulde önceki, hatalı adımın kendi sağlamıdır; kolda parça ayrı sayılır (kolun tekrar adımı gibi sıfırdan).
+  const onceki = g.isEmriId === null || parcaEmri !== g.uretimEmriId ? 0n
+    : parca !== undefined ? await oncekiSayilan(db, parcaEmri, parca.isEmriId, 'saglam', 0n)
+    : g.stokOncesi !== undefined ? binde(g.stokOncesi) + (fark < 0n ? fark : 0n)
+    : await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'saglam', fark);
+  // Dallı kolda parça üst emirden gelir: plan kolun aynı adımından kurulur, elle verilenle açıklanan eksik orada bilinir (mirastaKabulEdilen).
+  const kolunki = bilgi === null || parcaEmri === g.uretimEmriId || bilgi.onculOpNolari === null ? null : await emrindekiKarsiligi(db, g.uretimEmriId, bilgi);
+  const plan = bilgi === null ? null : await adimPlaniKur(db, kolunki?.uretimEmriId ?? parcaEmri, malzemeId, statuId, kolunki ?? bilgi, fark > 0n ? fark : -fark, onceki);
+  if (plan !== null) {
+    const y: UretimYazimi = { uretimEmriId: g.uretimEmriId, kisiId: g.kisiId, konumId, malzemeId, aciklama, kalite, isEmriId: g.isEmriId, kart, uyarilar: new Set(), lotsuzDusen: new Set(), ...(parca === undefined ? {} : { parcaninAdimi: parca }) };
+    const z = bilgi === null ? null : await elleZinciri(db, g.uretimEmriId, malzemeId, parca === undefined ? bilgi : await emrindekiKarsiligi(db, g.uretimEmriId, bilgi));
+    await korumali(async () => {
+      if (fark > 0n) {
+        await uretimAdiminiYaz(db, y, plan, z);
+        await sayilincaGidisEksisiniKapat(db, z, { kisiId: g.kisiId, urunNo: malzemeId, konumId, aciklama });
+        return;
+      }
+      await geriDonenAyirmayiSinirla(db, g.uretimEmriId, async () => {
+        const hurda: HurdaYansimasi = { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, istasyonId: g.istasyonId, kisiId: g.kisiId, fark: '0' };
+        const duzeltme = parca === undefined ? await hurdayiYerineKoy(db, hurda, -fark) : null;
+        // İlk adımın girdisi hammaddedir: hatalının parçası önceki adımdan gelmediği için dönen, kararın payı değildir.
+        const gelenVar = plan.cevirme?.tasinan === true || plan.sarflar.some((x) => x.tasinan === true);
+        const kararlar: KararBorclari = parca !== undefined || g.isEmriId === null || bilgi === null || !gelenVar ? { adet: 0n, bekleyen: 0n, borclar: [] }
+          : await kararBorclari(db, { ...hurda, isEmriId: g.isEmriId }, { opNo: bilgi.opNo, isEmriId: g.isEmriId, saglam: onceki, azalan: -fark });
+        const { adet: borcAdedi, borclar } = kararlar;
+        const kabuller = borclar.length === 0 || bilgi === null ? kararsiz : await kararKabulleri(db, y, plan, borclar, { opNo: bilgi.opNo, isEmriId: g.isEmriId, saglam: onceki, azalan: -fark });
+        const kararDuzeltmeleri: { b: KararBorcu; adet: bigint; duzeltme: HurdaDuzeltmesi }[] = [];
+        let kalanBorc = duzeltme === null ? borcAdedi : 0n;
+        for (const b of borclar) {
+          const adet = b.hurda < kalanBorc ? b.hurda : kalanBorc;
+          const yerine = adet > 0n ? await hurdayiYerineKoy(db, b.sayim, adet, { birakan: g.uretimEmriId, eksi: false }) : null;
+          if (yerine !== null) { kararDuzeltmeleri.push({ b, adet, duzeltme: yerine }); kalanBorc -= adet; }
+        }
+        const kendiLotu = duzeltme === null || kart.yalniz === true ? {} : { kart: { ...kart, partiler: [...duzeltme.partiler, ...kart.partiler], once: [...duzeltme.partiler, ...(kart.once ?? kart.partiler)] } };
+        const gelenler = await uretimAdiminiGeriAl(db, { ...y, ...kendiLotu }, plan, z, { adet: -fark, kalan: onceki, durdurmaz: g.ayrilanDurdurmaz === true }, kararlar, kabuller);
+        for (const [m, eksik] of duzeltme?.eksikler ?? []) {
+          const gelen = gelenler.get(m) ?? 0n;
+          if (gelen > 0n) duzeltme!.miktarlar.set(m, (duzeltme!.miktarlar.get(m) ?? 0n) + (gelen < eksik ? gelen : eksik));
+        }
+        if (duzeltme !== null && duzeltme.miktarlar.size > 0) {
+          const azalan = -fark, sayilan = await oncekiSayilan(db, g.uretimEmriId, g.isEmriId!, 'hurda', 0n);
+          // Yerine konan kadarı düşer: varsa eksiği hurda girilirken bildirilmiştir, azaltmada yinelenmez.
+          await hurdayiYaz(db, { ...hurda, fark: bindenMetin(sayilan < azalan ? sayilan : azalan) }, { ...duzeltme, asama: 'yaz' });
+        }
+        for (const [m, borc] of kabuller.borc) gelenler.set(m, enAzi(gelenler.get(m) ?? 0n, borc));
+        for (const { b, adet, duzeltme: k } of kararDuzeltmeleri) {
+          for (const [m, eksik] of k.eksikler) {
+            const gelen = gelenler.get(m) ?? 0n, pay = gelen < eksik ? gelen : eksik;
+            k.eksikler.set(m, pay);
+            gelenler.set(m, gelen - pay);
+          }
+          await hurdayiYaz(db, { ...b.sayim, fark: bindenMetin(adet) }, { ...k, asama: 'yaz' });
+        }
+        for (const b of borclar) kalanBorc -= await kabulunPayiniYaz(db, { ...y, lotsuzDusen: y.lotsuzDusen! }, b, statuId, kalanBorc, gelenler);
+        for (const b of borclar) {
+          await kararEksisiniKapat(db, b, kalanBorc, g.uretimEmriId);
+          await kabulEksisiniKapat(db, y, b, kalanBorc, statuId);
+        }
+        await kapananLotStogunuTasi(db, g.kisiId, g.uretimEmriId);
+      });
+      await artanPayiGecir(db, g);
+    });
+    if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId, fark);
+    for (const kart of y.lotsuzDusen!) await ilerleyinceEksiyiKapat(db, g.kisiId, g.uretimEmriId, kart);
+    return { uyari: y.uyarilar!.size === 0 ? null : [...y.uyarilar!].join(' ') };
+  }
+  // 5235: önce hurda, sonra sağlamın düzeltmesi girildiyse sağlamdan çıkan parça zaten hurdadır; hurdanın düşmemiş payı şimdi düşer.
+  const hurdasiniDus = async (): Promise<bigint> => {
+    if (fark >= 0n || g.isEmriId === null || bilgi === null || parca !== undefined) return 0n;
+    return korumali(() => azalaninHurdasiniDus(db, donenHurdasi(g.isEmriId!, malzemeId, konumId, statuId, emir.emirNo, bilgi.opNo, g), -fark));
+  };
+  // Girdisiz rotada ara adım ürün girmez: emrin ürünü rotanın sonunda çıkar; yoksa her adımın sayımı mamulü yeniden ekler.
+  if (bilgi !== null && !bilgi.sonAdim) {
+    await hurdasiniDus();
+    return yok;
+  }
+  // 4335: üste birleşmiş kolun dönüşü (kolun partisinde) üstün son adımında alınır; geri alma ve azalış onu da görür.
+  const emirler = [g.uretimEmriId, ...await emrinBirlesmisKollari(db, g.uretimEmriId)];
+  const donen: DonenSayimi = { malzemeId, konumId, uretimEmriId: g.uretimEmriId, statuId, kalite, aciklama, emirler, onceki: fark > 0n ? onceki : onceki - fark };
+  if (bilgi?.sonAdim === true) await donenAilesiniKilitle(db, emirler);
+  const azaldi = fark < 0n && bilgi?.sonAdim === true && parca === undefined;
+  const kendiGirisi = async (): Promise<bigint> => (azaldi ? binde(await sorgular.sayimGirisleri(db, malzemeId, emirler)) : 0n);
+  const oncekiGiris = await kendiGirisi();
+  await korumali(async () => {
+    const bakiyeler = kartOnce(await sorgular.istasyondakiEmirBakiyeleri(db, konumId, malzemeId, emirler), kart);
+    if (fark > 0n) {
+      if (bilgi?.sonAdim === true) {
+        const bekleyen = binde(await sorgular.emrinKararBekleyeni(db, malzemeId, [g.uretimEmriId, ...await emrinBirlesmisKollari(db, g.uretimEmriId)]));
+        if (bekleyen > 0n) throw cakisma(gkkBekleyenDonusEngeli(bekleyen));
+      }
+      const plan = sayimArtisPlani(fark, statuId, bakiyeler, kalite);
+      for (const d of plan.donusumler) await statuCevir(db, g.kisiId, { malzemeId, konumId, ...d, aciklama, uretimEmriId: g.uretimEmriId });
+      // 3871 a: girdisiz rotada son adım önce emrin dönen parçasından düşer (fason dönüşü kabulde); yalnız kalanı yeni giriştir.
+      // Adımsız (eski) emrin sayımı bu kurala girmez: fason adımı yoktur.
+      const giris = plan.giris - (plan.giris > 0n && bilgi?.sonAdim === true ? await donenParcayiAl(db, g.kisiId, donen, plan.giris, fark - plan.giris) : 0n);
+      if (giris > 0n) {
+        const partiId = await uretimPartisi(db, { malzemeId, uretimEmriId: g.uretimEmriId, refakatPartisiId: kart.id, kisiId: g.kisiId });
+        const miktar = bindenMetin(giris);
+        await sorgular.hareketYaz(db, hareket({
+          tur: 'giris', malzemeId, miktar, kisiId: g.kisiId, partiId, partiSecimi: 'giris', hedefKonumId: konumId, hedefStatuId: statuId,
+          hedefKaliteDurumu: kalite, girisKaynagi: 'uretim', uretimEmriId: g.uretimEmriId, aciklama,
+        }));
+        await bakiyeDegistir(db, { malzemeId, konumId, partiId, statuId, kaliteDurumu: kalite, fark: giris });
+      }
+      return;
+    }
+    // 3888 a: son adımın geri alınan sayımı önce kabulden aldığı fason dönüşünü kabule geri taşır; kalanı eski yoldan düşer.
+    const { geri, havuzda } = bilgi?.sonAdim === true ? await donenParcayiGeriTasi(db, g.kisiId, donen, -fark) : { geri: 0n, havuzda: false };
+    if (geri === -fark) return;
+    const kalanBakiyeler = geriAlmaAdaylari(geri === 0n ? bakiyeler : await sorgular.istasyondakiEmirBakiyeleri(db, konumId, malzemeId, emirler), kart);
+    // 5231: dönen parça üst işin ya da işin kartsız lotundadır; yeni giriş sayımın lotundan düşer.
+    if (havuzda) {
+      const girisliler = await sorgular.sayimGirisliPartiler(db, malzemeId, emirler);
+      kalanBakiyeler.sort((a, b) => Number(girisliler.includes(b.partiId)) - Number(girisliler.includes(a.partiId)));
+    }
+    const plan = sayimAzalisPlani(-fark - geri, statuId, kalanBakiyeler, await sorgular.netStatuDonusumleri(db, konumId, malzemeId, emirler, statuId), kalite);
+    if (plan === null) {
+      if (kart.yalniz === true) throw cakisma(LOT_PARCASI_YERINDE_DEGIL);
+      const edilen = await sorgular.konumdanTeslimEdilen(db, konumId, g.uretimEmriId);
+      throw dogrulama(`${bindenMetin(binde(edilen))} adet teslim edildi; sayı bunun altına düşürülemez.`, 'saglamAdet');
+    }
+    for (const d of plan.donusumler) await statuCevir(db, g.kisiId, { malzemeId, konumId, ...d, aciklama, uretimEmriId: g.uretimEmriId });
+    for (const x of plan.geriAlinacaklar) await uretimGirisiniDus(db, g.kisiId, { malzemeId, konumId, uretimEmriId: g.uretimEmriId, ...x, aciklama });
+  });
+  const dusen = await hurdasiniDus();
+  if (azaldi) return korumali(async () => fazlaGirisleriKaldir(db, { malzemeId, uretimEmriId: g.uretimEmriId, kisiId: g.kisiId }, -fark - (oncekiGiris - await kendiGirisi()) - dusen));
+  if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId, fark);
+  return yok;
+}
+// 4531 D3c2: SmartES emrinin açılış devri. Ara adımın senkron açılışından önce üretilip ardılına geçmemiş parçası (adet: öncülün tabanı
+// eksi bu adımın tabanı) stokta yoktur; bu adımın SmartES sayımı onu tüketemezse sayım yazılmaz (kart 3340). Devir, bu adımın tüketim
+// planındaki taşınan kalemi (öncülün çıktısı ya da öncül statüsündeki taşınan malzeme; birim, bölen ve oran plandan) tüketmeden adımın
+// istasyonuna giriş yazar. Hammadde (ilk adımın depodan gelen girdisi) ve adımın öteki girdileri devre girmez. Birleşmeli (birden çok
+// öncüllü) adımda devir kurulmaz: false. Maliyet ve sarf yoktur; malzeme fişine (Logo) bağlanmaz.
+export async function smartesAcilisDevri(db: Db, g: { uretimEmriId: number; isEmriId: number; istasyonId: number; adet: number; kisiId: number }): Promise<boolean> {
+  if (g.adet <= 0) return true;
+  const emir = await uretimEmriOzeti(db, g.uretimEmriId);
+  if (!emir || emir.malzemeNo === null) return true;
+  const malzemeId = emir.malzemeNo;
+  const o = await malzemeOzeti(db, malzemeId);
+  if (!o || (o.tur !== 'mamul' && o.tur !== 'yarimamul')) return true;
+  const bilgi = await adimBilgisi(db, g.isEmriId);
+  if (bilgi === null) return true;
+  const dalli = await dalliTasima(db, malzemeId, bilgi, g.uretimEmriId);
+  if (dalli !== null && dalli.kaynak.tur === 'birlesme') return false;
+  const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: malzemeId, opNo: bilgi.opNo, uretimEmriId: g.uretimEmriId });
+  const adet = BigInt(g.adet) * 1000n;
+  const plan = await adimPlaniKur(db, g.uretimEmriId, malzemeId, statuId, bilgi, adet, await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'saglam', 0n));
+  if (plan === null) return true;
+  const kalemler = [
+    ...plan.sarflar.filter((x) => x.tasinan === true).map((x) => ({ malzemeId: x.malzemeId, statuId: x.statuId, miktar: x.miktar })),
+    ...(plan.cevirme?.tasinan === true ? [{ malzemeId: plan.cevirme.malzemeId, statuId: plan.cevirme.kaynakStatuId, miktar: plan.cevirme.miktar }] : []),
+  ].filter((x) => x.miktar > 0n);
+  if (kalemler.length === 0) return true;
+  const konumId = await istasyonKonumuBul(db, g.istasyonId, 'istasyonId');
+  const aciklama = `${sorgular.SMARTES_DEVRI} · emir ${emir.emirNo} · OP ${String(bilgi.opNo)}`;
+  for (const k of kalemler) {
+    const partiId = await uretimPartisi(db, { malzemeId: k.malzemeId, uretimEmriId: g.uretimEmriId, refakatPartisiId: null, kisiId: g.kisiId });
+    await sorgular.hareketYaz(db, hareket({
+      tur: 'giris', malzemeId: k.malzemeId, miktar: bindenMetin(k.miktar), kisiId: g.kisiId, partiId, partiSecimi: 'giris', hedefKonumId: konumId, hedefStatuId: k.statuId,
+      hedefKaliteDurumu: 'serbest', girisKaynagi: 'uretim', uretimEmriId: g.uretimEmriId, aciklama, malzemeFissiz: true,
+    }));
+    await bakiyeDegistir(db, { malzemeId: k.malzemeId, konumId, partiId, statuId: k.statuId, kaliteDurumu: 'serbest', fark: k.miktar });
+  }
+  return true;
+}

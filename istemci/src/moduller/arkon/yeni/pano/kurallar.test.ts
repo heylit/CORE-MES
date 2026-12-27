@@ -43,7 +43,7 @@ describe('A3 kuralları', () => {
     expect(durusHatasi({ ...d, scope: 'wc', target: '' })).toBe('İş merkezi seç');
     expect(durusHatasi({ ...d, scope: 'all', target: '' })).toBeNull();
     const simdi = new Date(2026, 2, 9, 15).getTime();
-    const y = yeniDurus(simdi, { ...ILK_AYARLAR, durusNedenleri: [{ code: 'U-1', l: 'A', cat: 'u', durum: 'durdu' }, { code: 'D-1', l: 'B', cat: 'p', durum: 'durdu' }] }, 'k');
+    const y = yeniDurus(simdi, { ...ILK_AYARLAR, durusNedenleri: [{ code: 'U-1', l: 'A', cat: 'u', durum: 'durdu' }, { code: 'D-0', l: 'C', cat: 'p', active: false, durum: 'durdu' }, { code: 'D-1', l: 'B', cat: 'p', durum: 'durdu' }] }, 'k');
     expect(y).toMatchObject({ id: 'dn-k', isNew: true, reason: 'D-1', from: new Date(2026, 2, 10, 8).getTime(), rep: 'none', days: [1, 2, 3, 4, 5] });
     expect(y.to - y.from).toBe(2 * 3600e3);
     expect(seritKonumu(-1, 0)).toBe(0);

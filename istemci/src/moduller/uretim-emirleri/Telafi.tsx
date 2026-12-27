@@ -32,6 +32,12 @@ function useTelafiDurumu(emir: EmirOzu | undefined) {
   });
 }
 
+// Hurda ve redle eksik kalıp telafisi açılmamış adet; okunamadıysa ya da yoksa 0.
+export const useTelafiEksigi = (emir: EmirOzu | undefined): number => useTelafiDurumu(emir).data?.onerilen ?? 0;
+
+// 4877: karar kurul imzasındayken adet hurdaya sayılmamıştır; telafi yine de açılabilir (onay kutusuyla).
+export const kuruldakiMetni = (adet: number): string => `${String(adet)} adedin hurda ya da red kararı kurul imzasında`;
+
 // Önerilen 0 iken neden: hurda hiç yok, fazla üretimle karşılandı ya da telafisi açıldı.
 export function telafiGerekmez(d: Pick<TelafiDurumuCevabi, 'hurda' | 'red' | 'fazla' | 'onceki'>): string {
   if (d.hurda + d.red <= 0) return 'Telafi edilecek adet yok: üretimde yazılmış hurda ya da red yok.';
@@ -46,7 +52,7 @@ export function useTelafiOgesi(emir: EmirOzu | undefined): MenuOgesi[] {
   const d = useTelafiDurumu(emir);
   const [, yaz] = useSearchParams();
   if (!yazar || emir === undefined || emir.durum === 'iptal' || emir.arsiv === true || d.data === undefined) return [];
-  const neden = d.data.engel ?? (d.data.onerilen <= 0 ? telafiGerekmez(d.data) : null);
+  const neden = d.data.engel ?? (d.data.onerilen <= 0 && d.data.kuruldaki === 0 ? telafiGerekmez(d.data) : null);
   return [{
     anahtar: 'telafi', baslik: 'Telafi emri aç', simge: 'plus',
     ...(neden === null ? {} : { pasif: true, pasifNedeni: neden }),
@@ -63,7 +69,7 @@ function gereksizNedeni(d: Pick<TelafiDurumuCevabi, 'fazla' | 'onceki'>, kayip: 
 // Kaynak emirde açılmış telafiler, telafi emrinde kaynağı. İkisi de yoksa satır yoktur.
 export function TelafiBagi({ emir }: { emir: EmirOzu }) {
   const d = useTelafiDurumu(emir).data;
-  if (d === undefined || (d.telafiKaynagi === null && d.telafiler.length === 0)) return null;
+  if (d === undefined || (d.telafiKaynagi === null && d.telafiler.length === 0 && d.kuruldaki === 0)) return null;
   // Telafi açıldıktan sonra hurda düzeltilir ya da emir fazla üretimle biterse telafinin bir bölümü gereksiz kalır; emir kendiliğinden küçülmez.
   const kayip = Math.max(0, d.hurda + d.red);
   const asan = d.onceki - Math.max(0, kayip - d.fazla);
@@ -85,6 +91,7 @@ export function TelafiBagi({ emir }: { emir: EmirOzu }) {
           {asan > 0 && <> <Rozet ton="uyari" gorunum="cizgi">{`Telafinin ${String(asan)} adedi gereksiz: ${gereksizNedeni(d, kayip)}`}</Rozet></>}
         </span>
       )}
+      {d.kuruldaki > 0 && <Rozet ton="uyari" gorunum="cizgi">{kuruldakiMetni(d.kuruldaki)}</Rozet>}
     </p>
   );
 }
@@ -133,6 +140,7 @@ function TelafiFormu({ d, kapat }: { d: TelafiDurumuCevabi; kapat: () => void })
           {d.fazla > 0 && <><Rozet ton="pasif" gorunum="cizgi">{`Fazla üretilen ${String(d.fazla)}`}</Rozet>{' '}</>}
           <Rozet ton="pasif" gorunum="cizgi">{`Önceki telafi ${String(d.onceki)}`}</Rozet>
         </p>
+        {d.kuruldaki > 0 && <p className="tc-emir-not">{`${kuruldakiMetni(d.kuruldaki)}. İmzalar tamamlanınca önerilen adede girer; karar geri dönerse açtığınız telafi emri kalır.`}</p>}
         <Girdi etiket="Adet" inputMode="numeric" value={adet} onChange={(e) => { setAdet(e.target.value); setFazlaOnay(false); }}
           hata={eksik ?? undefined}
           ipucu={fazla ? `Önerilenden (${String(d.onerilen)}) fazla; açmak için onay gerekir.` : `Önerilen ${String(d.onerilen)} (hurda + red${d.fazla > 0 ? ' − fazla üretilen' : ''} − önceki telafiler).`} />

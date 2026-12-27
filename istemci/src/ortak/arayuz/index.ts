@@ -33,6 +33,7 @@ export { TabloYanCubuk } from './TabloYanCubuk.tsx';
 export { kisaParca, type KisaKayit, type KisaParca, type KisaTarif } from './KisaKayit.tsx';
 export { csvHucresi, Tablo, tabloCsvSatirlari, type Sutun, type TabloAraci, type TabloGrubu, type TabloGrupSecenegi, type TabloSuzgeci } from './Tablo.tsx';
 export { useSayfaliCsv } from './sayfali-csv.ts';
+export { KAYIT_IZI_BASLIGI, KayitIziHucresi, kayitIziSutunu } from './kayit-izi.tsx';
 export { suzgecSecenekleri, sutunSuzgeciUygula, type TabloIzgarasi } from './tablo-izgara.tsx';
 export { ExcelYapistirPenceresi, useHucreDuzeni, type HucreDuzeni, type HucreEki, type SatirHatalari } from './DuzenlenirTablo.tsx';
 export { basliktanSutun, belirsizSayi, degisenHucreler, hucreMetni, sayiCoz, secenekEsle, sonrakiKonum, tsvCoz, yapistirmaEsle, type DuzenSecenegi, type DuzenSutunu, type DuzenTuru, type GecisYonu, type HucreKonumu, type YapistirmaEslemesi } from './duzenlenir-tablo.ts';
@@ -45,7 +46,8 @@ export { CokSatir, Girdi, IsaretKutusu, Secim, type Secenek } from './Alan.tsx';
 export { FormBolumu, FormEylemleri, FormHucre, FormIzgara, ZorunluNotu, type FormGenisligi, type FormHatasi } from './FormDuzeni.tsx';
 export { AcKapa } from './AcKapa.tsx';
 export { AsamaSeridi } from './AsamaSeridi.tsx';
-export { Pencere } from './Pencere.tsx';
+export { Pencere, YaziSorusu } from './Pencere.tsx';
+export { useYaziIzi } from './yazi-izi.ts';
 export { KodOkuyucu } from './KodOkuyucu.tsx';
 export { miktarUyarisi, useMiktardaOkutma, useMiktarKorumasi } from './miktar-okutma.ts';
 export { EtiketBilgisi, type EtiketDurumu } from './EtiketBilgisi.tsx';
@@ -53,7 +55,7 @@ export { useOkutmaGecmisi, okutmaSesi, type OkutmaGecmisi, type OkutmaKaydi, typ
 export { KOMUT_YOK, TUS_ARASI_MS, useOkuyucuKomutu, type KomutIsleyici, type KomutSonucu } from './okuyucu-komutu.ts';
 export { ParolaPenceresi } from './ParolaPenceresi.tsx';
 export { Menu, type MenuOgesi } from './Menu.tsx';
-export { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
+export { GorunumSekmeleri, GorunumSeridi } from './GorunumSekmeleri.tsx';
 export { OnayPenceresi } from './OnayPenceresi.tsx';
 export { benzerFirmaOku, useBenzerFirmaOnayi, type BenzerFirmaSonucu, type VarOlanSecimi } from './BenzerFirmaOnayi.tsx';
 export { AsimOnayi, type AsimSatiri } from './AsimOnayi.tsx';
@@ -86,6 +88,7 @@ export { MalzemeLogoKalemEylemleri, MalzemeLogoTopluEkleme, malzemeLogoParcalari
 export {
   FirmaLogoCariEylemleri, firmaLogoParcalariniKur, useFirmaLogoSecimi, type AlinanFirma, type FirmaLogoCariEylemOzellikleri, type FirmaAramaTuru, type FirmaLogoAlmaOzellikleri, type FirmaLogoParcalari, type LogoCariSecenegi,
 } from './firma-logo-yuvasi.tsx';
+export { kurulImzasiEkraniniKur, KurulImzasiYuvasi, type KurulImzasiOzellikleri } from './kurul-imzasi-yuvasi.tsx';
 export { uretimGirisiEkraniniKur, uretimGirisiVarMi, UretimGirisiYuvasi, type UretimGirisiOzellikleri } from './uretim-girisi-yuvasi.tsx';
 export { DevreyeDuzeltYuvasi, devreyeFisiParcalariniKur, devreyeFisleriVarMi, DevreyeFisleriYuvasi, type DevreyeFisiParcalari } from './devreye-fisleri-yuvasi.tsx';
 export { AramaliSecim, type AramaliSecenek } from './AramaliSecim.tsx';
@@ -102,5 +105,6 @@ export { EntegrasyonYonetimi, entegrasyonAnahtari } from './EntegrasyonYonetimi.
 export { EntegrasyonOzeti } from './EntegrasyonOzeti.tsx';
 export { SabitEylem } from './SabitEylem.tsx';
 export { useGenisEkran, useTelefon } from './telefon.ts';
+export { useListeKipi } from './liste-kipi.ts';
 export { MerkezBaglantisi } from './MerkezBaglantisi.tsx';
 export { GitBaglantisi } from './GitBaglantisi.tsx';

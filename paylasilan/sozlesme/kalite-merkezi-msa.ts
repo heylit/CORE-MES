@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 
@@ -62,6 +63,8 @@ export const kmMsaCalismasi = z.object({
   durum: z.enum(KM_MSA_DURUMLARI).nullable(),
   surum: surumSemasi,
   guncellendi: zamanSemasi,
+  // Yalnız listede gelir (5047).
+  iz: kayitIziSemasi.optional(),
 });
 export type KmMsaCalismasi = z.output<typeof kmMsaCalismasi>;
 

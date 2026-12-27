@@ -4,6 +4,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { TelafiAcCevabi, TelafiAcYazimi, TelafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denemeIsaretiniDevret } from '../ayarlar/disari.ts';
 import { EMIR_YOK, TELAFI_KAYNAK_DEGISTI, TELAFI_ROTA_YURURLUKTE_DEGIL, telafiEngeli, telafiFazlaIletisi, telafiFazlasi, telafiOnceligi, telafiOnerisi } from './kurallar.ts';
+import { kurulBekleyenler } from './hatali-kurul.ts';
 import { bolmeCozuculeri } from './siparis-acilisi.ts';
 import * as s from './sorgular.ts';
 import type { UstEmirSatiri } from './sorgular.ts';
@@ -35,15 +36,37 @@ async function telafiHesabi(db: Db, e: UstEmirSatiri) {
   return { hurda, red, onceki, fazla, onerilen, engel: telafiEngeli(e, onerilen) };
 }
 
+// Arşive alma penceresinin uyarısı (5326): emir arşive alınınca telafisi açılamayacak adet. Kolun ve partinin hurdası kökte sayılır, kök açık
+// kaldıkça telafisi açılır; telafisi zaten açılamayan emirde kaybedilen yoktur.
+export async function acilmamisTelafi(db: Db, emirId: number): Promise<number> {
+  const e = await kaynak(db, emirId);
+  if (e.id !== emirId) return 0;
+  const { engel, onerilen } = await telafiHesabi(db, e);
+  return engel === null ? onerilen : 0;
+}
+
+// 4877: hurda ya da red kararı kurul imzasında bekleyen adet. Karar uygulanmadan sayıma girmez, öneriye eklenmez; Planlama bilerek erken açabilir.
+async function kuruldakiKayip(db: Db, kokId: number): Promise<number> {
+  const kayitlar = await s.telafiKararsizHatalilari(db, kokId);
+  const kurul = await kurulBekleyenler(db, kayitlar.map((h) => h.id));
+  return kayitlar.reduce((t, h) => t + (['hurda', 'red'].includes(kurul.get(h.id)?.karar ?? '') ? h.adet : 0), 0);
+}
+
 async function telafiKaynagi(db: Db, e: UstEmirSatiri): Promise<{ id: number; emirNo: string } | null> {
   const k = e.telafiKaynakEmirId === null ? null : await s.ustEmirBul(db, e.telafiKaynakEmirId);
   return k === null ? null : { id: k.id, emirNo: k.emirNo };
 }
 
+// Emrin (kolun, partinin) kök emrine açılmış telafi emirleri; emir yoksa boş.
+export async function emrinTelafileri(db: Db, emirId: number): Promise<{ id: number; emirNo: string; adet: number; durum: string }[]> {
+  const kokId = await s.telafiKoku(db, emirId);
+  return kokId === null ? [] : s.kokunTelafileri(db, kokId);
+}
+
 export async function telafiDurumu(db: Db, emirId: number): Promise<TelafiDurumuCevabi> {
   const e = await kaynak(db, emirId);
   return {
-    kaynak: { id: e.id, emirNo: e.emirNo }, ...(await telafiHesabi(db, e)), teslim: e.teslim,
+    kaynak: { id: e.id, emirNo: e.emirNo }, ...(await telafiHesabi(db, e)), kuruldaki: await kuruldakiKayip(db, e.id), teslim: e.teslim,
     telafiler: await s.kokunTelafileri(db, e.id), telafiKaynagi: await telafiKaynagi(db, e),
   };
 }

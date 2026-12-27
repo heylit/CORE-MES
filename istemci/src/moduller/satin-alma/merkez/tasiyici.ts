@@ -104,7 +104,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     lines: k.siparisler.flatMap((x) => x.satirlar.map((r) => ({
       id: r.id, itemId: r.kalemId, quoteId: x.teklifId, qty: Number(r.miktar), unit: r.birim, received: r.teslimAlinan === null ? null : Number(r.teslimAlinan),
       iade: r.iadeEdilen == null ? null : Number(r.iadeEdilen), iadeBekleme: r.iadeBekleme ?? null,
-      parcaRevizyonu: r.parcaRevizyonu ?? null, expectedDate: r.beklenenTeslim ?? null, note: r.notlar ?? '',
+      parcaRevizyonu: r.parcaRevizyonu ?? null, expectedDate: r.beklenenTeslim ?? null, note: r.notlar ?? '', ...(r.ikame ? { ikame: r.ikame } : {}),
       ...((o) => (o ? { malzeme: { kalite: o.kalite, durum: o.durum, islem: o.islem, olcu: o.olcu, aciklama: o.aciklama, ayrinti: o.ayrinti, kayitsiz: o.kayitsiz } } : {}))(
         t.siparisOzellikleri?.find((y) => y.kalemId === r.kalemId && y.teklifId === x.teklifId)),
     }))),
@@ -143,7 +143,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
         ...((a) => (a && a.kartlar.length > 0 ? { alternatifler: a.kartlar } : {}))(t.kalemAlternatifleri?.find((x) => x.kalemId === i.id)),
         ...((k) => (k ? { istenenTermin: k.ihtiyacTarihi.slice(0, 10) } : {}))(t.kalemTerminleri?.find((x) => x.kalemId === i.id)),
         ...((f) => (f ? { ...(f.istenenTeslim ? { formTeslim: f.istenenTeslim } : {}), ...(f.aciklama ? { formAciklama: f.aciklama } : {}) } : {}))(t.kalemFormBilgileri?.find((x) => x.kalemId === i.id)),
-        ...(bag?.fason ? { fason: { emirNo: bag.fason.emirNo, opNo: bag.fason.opNo, adim: bag.fason.adim, firmaAdi: bag.fason.firmaAdi } } : {}),
+        ...(bag?.fason ? { fason: { emirNo: bag.fason.emirNo, opNo: bag.fason.opNo, adim: bag.fason.adim, firmaAdi: bag.fason.firmaAdi }, ...(bag.fason.sartnameler ? { sartnameler: bag.fason.sartnameler } : {}) } : {}),
         // Bağ satırı her bağ türünde gelir (satış siparişi ve die yalnız kimlikle); kalem bölünürse bağ yeni satıra geçmez.
         ...(bag ? { sabit: 'bag' as const } : t.kaynaklar?.some((x) => x.kalemIdleri.includes(i.id)) ? { sabit: 'kaynak' as const } : {}),
       };
@@ -491,6 +491,8 @@ async function yukle(): Promise<void> {
   S.istekFormu = a.teklifIstekFormu ?? null;
   S.onayFormuBandi = a.onayFormuBandi ?? null;
   S.siparisFasonlari = new Map((a.siparisFasonlari ?? []).map((f) => [`${f.talepId}:${f.teklifId}`, f]));
+  S.siparisIzleri = new Map((a.siparisIzleri ?? []).map((x) => [`${x.talepId}:${x.teklifId}`, x.iz]));
+  S.teklifIzleri = new Map((a.teklifIzleri ?? []).map((x) => [`${x.talepId}:${x.teklifId}`, x.iz]));
   // 3279 a: Kalite rehberi; okunamazsa rehber çıkmaz (kimse onaylı sayılmaz), ekranın geri kalanı açılır.
   // Eksik ya da beklenmeyen cevap (ör. uç henüz olmayan sunucu) rehbersiz açılır; kimse onaylı sayılmaz.
   try {

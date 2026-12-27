@@ -80,7 +80,23 @@ describe('değişiklik defterinin adları (gerçek PostgreSQL)', () => {
     const rfq = await tek("INSERT INTO siparisler_rfq (no, firma_id, konu, olusturan_id) VALUES ('ORN-RFQ-1', $1, 'ORN Flanş', $2) RETURNING id", [firma, kisi]);
     const kalem = await tek("INSERT INTO siparisler_rfq_kalemi (rfq_id, sira, tanim, miktar) VALUES ($1, 4, 'ORN Mil', 2) RETURNING id", [rfq]);
     const rota = await tek("INSERT INTO rota_tanimi (malzeme_id, ad, acan_kisi_id) VALUES ($1, 'Deneme rotası', $2) RETURNING id", [malzeme, kisi]);
+    // 5047: açan ve düzenleyen sütunu için deftere yeni yazılan tablolar.
+    const hesap = await tek("INSERT INTO finans_hesap (ad, tur, para_birimi, acilis_tarihi, olusturan_id) VALUES ('ORN Kasa', 'kasa', 'TRY', '2026-12-01', $1) RETURNING id", [kisi]);
+    const kiymet = await tek("INSERT INTO finans_sabit_kiymet (ad, bedel, kur, alis_tarihi, omur_ay, olusturan_id) VALUES ('ORN Kompresör', 100, 1, '2026-12-01', 60, $1) RETURNING id", [kisi]);
+    const belge = await tek("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('ORN Resim', 'teknik-resim', $1) RETURNING id", [kisi]);
+    const aletTuru = await tek("INSERT INTO olcu_aleti_turu (ad) VALUES ('ORN Kumpas') RETURNING id");
+    const alet = await tek("INSERT INTO olcu_aleti (no, tur_id, periyot_gun) VALUES ('ORN-A-1', $1, 365) RETURNING id", [aletTuru]);
+    const [talepId, teklifId] = ['7f0c0e2a-1111-4222-8333-944445550001', '7f0c0e2a-1111-4222-8333-944445550002'];
+    await ortam.sahip.sorgu("INSERT INTO satin_alma_talep (id, no, baslik, talep_eden_kisi_id, acan_kisi_id) VALUES ($1, 'ORN-T-1', 'ORN talep', $2, $2)", [talepId, kisi]);
+    await ortam.sahip.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, teklif_tarihi, para_birimi) VALUES ($1, $2, '2026-12-01', 'TRY')", [talepId, teklifId]);
+    const alim = await kayitEtiketleri(ortam.vt, [{ tablo: 'satin_alma_talep', anahtar: { id: talepId } }, { tablo: 'satin_alma_teklif', anahtar: { talep_id: talepId, id: teklifId } }]);
+    const talepYolu = `/satin-alma/talepler?talep=${talepId}`;
+    assert.deepEqual(alim, [{ id: { ad: 'ORN-T-1', yol: talepYolu } }, { talep_id: { ad: 'ORN-T-1', yol: talepYolu }, id: { ad: 'ORN-T-1', yol: `${talepYolu}&bolum=order` } }]);
     const satirlar = [
+      ['finans_hesap', hesap, 'ORN Kasa', '/finans/ayarlar?sekme=hesaplar'],
+      ['finans_sabit_kiymet', kiymet, 'ORN Kompresör', '/finans/ayarlar?sekme=sabit'],
+      ['belge_merkezi_belge', belge, 'ORN Resim', `/cizimler/belge/${String(belge)}`],
+      ['olcu_aleti', alet, 'ORN-A-1', `/kalibrasyon?alet=${String(alet)}`],
       ['musteri_tedarikci_firma', firma, 'ORN-F-1', `/musteri-tedarikci?firma=${String(firma)}`],
       ['siparisler_siparis', siparis, 'ORN-SS-1', `/siparisler/${String(siparis)}`],
       ['siparisler_siparis_satiri', satir, 'ORN-SS-1 / 3. satır', `/siparisler/${String(siparis)}`],

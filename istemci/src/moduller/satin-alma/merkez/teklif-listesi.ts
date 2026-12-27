@@ -1,5 +1,6 @@
 import { TALEP_STATU_ADLARI } from '#paylasilan/sozlesme/talep-statu-sabitleri.ts';
 import { onayiKalkti } from './talep-onayi.ts';
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import { awardOrders } from './calc.ts';
 import { OPEN, stLabel } from './constants.ts';
 import type { PurchaseRequest, Quote, RequestStatus } from './tipler.ts';
@@ -13,6 +14,8 @@ export type FirmaCevabi = 'fiyat' | 'bekleniyor' | 'gecti' | 'sorulmadi';
 export interface FirmaSatiri {
   firmaId: string; ad: string; soruldu: string | null; sonGun: string | null; cevap: FirmaCevabi; teklifTarihi: string | null;
   fiyatKalem: number | null;
+  /** 5047: firmanın tekliflerini ilk giren ve son değiştiren; teklifi yoksa null. */
+  iz: KayitIzi | null;
 }
 export interface TeklifSatiri {
   talepId: string; talepNo: string; talepAdi: string; rfqNo: string | null; durum: RequestStatus; durumAdi: string; grup: TeklifDurumGrubu;
@@ -24,6 +27,8 @@ export interface TeklifSatiri {
   proje: { kod: string; ad: string } | null;
   /** 5050: teklifin toplandığı talep Logo'dan geldi. */
   logodan: boolean;
+  /** 5047: talebin bütün tekliflerinde ilk giren ve son değiştiren; teklif yoksa null. */
+  iz: KayitIzi | null;
 }
 
 const durumGrubu = (d: RequestStatus): TeklifDurumGrubu => (d === 'cancelled' ? 'iptal' : OPEN.includes(d) ? 'acik' : 'siparis');
@@ -37,6 +42,17 @@ export const kayitsizAnahtar = (ad: string): string => `${KAYITSIZ_ONEKI}${norm(
 export const kayitsizMi = (firmaId: string): boolean => firmaId.startsWith(KAYITSIZ_ONEKI);
 export const teklifFirmasi = (q: Pick<Quote, 'supplierId' | 'supplierName'>): string => q.supplierId || kayitsizAnahtar(q.supplierName ?? '');
 
+// 5047: birden çok teklif tek satırda: ilk açılan tekliften sonraki her açılış ve düzenleme satırı değiştirmiştir. Açılış anı bilinmeyen teklif
+// defterden eskidir, ilk odur; açanı bilinmez kalır.
+export function izleriTopla(izler: readonly KayitIzi[]): KayitIzi | null {
+  const [ilk, ...sonraki] = [...izler].sort((a, b) => zamanSayisi(a.acan.zaman) - zamanSayisi(b.acan.zaman));
+  if (!ilk) return null;
+  const degisiklikler = [...sonraki.map((x) => x.acan), ...izler.flatMap((x) => (x.duzenleyen ? [x.duzenleyen] : []))].filter((x) => zamanSayisi(x.zaman) > zamanSayisi(ilk.acan.zaman));
+  return { acan: ilk.acan, duzenleyen: degisiklikler.reduce<KayitIzi['duzenleyen']>((e, x) => (e === null || zamanSayisi(x.zaman) > zamanSayisi(e.zaman) ? x : e), null) };
+}
+const zamanSayisi = (z: string | null): number => (z === null ? 0 : Date.parse(z));
+
+export type TeklifIzi = (talepId: string, teklifId: string) => KayitIzi | undefined;
 export type FirmaAdi = (firmaId: string) => string | undefined;
 // 4538: tablo başlığında uzun ticari unvan sütunu daraltmasın. Sondaki şirket türü ve "sanayi ticaret" kalıbı düşer,
 // kalan ad yine uzunsa kelime sınırında "…" ile kesilir; tam ad ipucunda ve giriş çubuğunda görünür.
@@ -56,11 +72,12 @@ export function kisaFirmaAdi(ad: string): string {
   const bosluk = kes.lastIndexOf(' ');
   return `${(bosluk > BASLIK_AD_ENCOK / 2 ? kes.slice(0, bosluk) : kes).trimEnd()}…`;
 }
-export function teklifSatiri(r: PurchaseRequest, bugun: string, fiyatGorur: boolean, firmaAdi: FirmaAdi = () => undefined): TeklifSatiri | null {
+export function teklifSatiri(r: PurchaseRequest, bugun: string, fiyatGorur: boolean, firmaAdi: FirmaAdi = () => undefined, teklifIzi: TeklifIzi = () => undefined): TeklifSatiri | null {
   const teklifler = (r.quotes ?? []).filter((q) => q.source !== 'siparis');
   const istekler = r.rfqs ?? [];
   if (!teklifler.length && !istekler.length) return null;
   const kalemler = r.items ?? [];
+  const izi = (l: readonly Quote[]) => izleriTopla(l.flatMap((q) => teklifIzi(r.id, q.id) ?? []));
   const firmaIdleri = [...new Set([...istekler.map((x) => x.supplierId), ...teklifler.map(teklifFirmasi)])];
   const acik = OPEN.includes(r.status);
   const firmalar = firmaIdleri.map((id): FirmaSatiri => {
@@ -72,6 +89,7 @@ export function teklifSatiri(r: PurchaseRequest, bugun: string, fiyatGorur: bool
     return {
       firmaId: id, ad: firmaAdi(id) ?? (t[0]?.supplierName || 'Bilinmeyen tedarikçi'), soruldu: istek?.sentAt || null, sonGun, cevap, teklifTarihi: enKucuk(t.map((q) => q.date).filter(Boolean)),
       fiyatKalem: fiyatGorur && t.length ? kalemler.filter((k) => fiyatli.has(k.id)).length : null,
+      iz: izi(t),
     };
   });
   const fiyatli = new Set(teklifler.flatMap((q) => Object.entries(q.prices).filter(([, p]) => p > 0).map(([k]) => k)));
@@ -96,12 +114,13 @@ export function teklifSatiri(r: PurchaseRequest, bugun: string, fiyatGorur: bool
     kalemAdlari: kalemler.map((k) => k.name).join(', '),
     kalemListesi: kalemler.map((k) => ({ ad: k.name, miktar: k.qty, birim: k.unit })),
     proje: r.proje ? { kod: r.proje.kod, ad: r.proje.ad } : null, logodan: r.logodanAlindi === true,
+    iz: izi(teklifler),
   };
 }
 
-export function teklifListesi(talepler: readonly PurchaseRequest[], bugun: string, fiyatGorur: boolean, firmaAdi?: FirmaAdi): TeklifSatiri[] {
-  return talepler.flatMap((r) => teklifSatiri(r, bugun, fiyatGorur, firmaAdi) ?? []);
+export function teklifListesi(talepler: readonly PurchaseRequest[], bugun: string, fiyatGorur: boolean, firmaAdi?: FirmaAdi, teklifIzi?: TeklifIzi): TeklifSatiri[] {
+  return talepler.flatMap((r) => teklifSatiri(r, bugun, fiyatGorur, firmaAdi, teklifIzi) ?? []);
 }
 
-// Satırdan talebe gidip dönünce Teklifler yeniden kurulur; seçili Durum ve arama oturum boyunca burada kalır.
-export const tekliflerSecimi: { durum: string; ara: string } = { durum: 'acik', ara: '' };
+// Satırdan talebe gidip dönünce Teklifler yeniden kurulur; seçili Durum oturum boyunca burada, arama adreste kalır.
+export const tekliflerSecimi: { durum: string } = { durum: 'acik' };

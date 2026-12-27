@@ -187,12 +187,12 @@ export function gecikenler(isler: readonly { isId: string; C: number }[], eski: 
 export function onayCumlesi(is: string, tezgah: string, saat: string, fark: number): string {
   return `${is} · ${tezgah}, ${saat} (${Math.abs(fark) < 0.01 ? 'aynı saat' : `${sureYaz(fark)} ${fark < 0 ? 'erken' : 'geç'}`})`;
 }
-// Sürüklerken ipucu satırına eklenen neden cümlesi: kaç iş itilir ya da çekilir, hangi emir termini kaçırır.
+// Sürüklerken ipucu satırına eklenen neden cümlesi: kaç iş (hangi tezgâhta olursa olsun) kayar ya da çekilir, hangi emir termini kaçırır.
 // Termin bugünse yalnız saat, değilse gün ve saat yazılır; ikiden çok geciken emir "+N emir daha gecikir" diye toplanır.
 export function etkiCumlesi(e: Pick<Etki, 'kayan' | 'geciken'> | null, zaman: (t: number) => string, simdi: number): string {
   if (!e) return '';
   const kayan = Object.values(e.kayan), it = kayan.filter((d) => d > 0).length, cek = kayan.length - it;
-  const parca = [it > 0 ? `aynı tezgâhta ${String(it)} iş arkaya itilir` : '', cek > 0 ? `${String(cek)} iş öne çekilir` : ''].filter(Boolean);
+  const parca = [it > 0 ? `${String(it)} iş arkaya kayar` : '', cek > 0 ? `${String(cek)} iş öne çekilir` : ''].filter(Boolean);
   const gun = (t: number): string => zaman(t).slice(0, 5);
   const saat = (t: number): string => (gun(t) === gun(simdi) ? zaman(t).slice(-5) : zaman(t).slice(6));
   const g = e.geciken.emirler;

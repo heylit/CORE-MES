@@ -10,7 +10,7 @@ import {
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, kapananEmrinIstegiDuserMi, adimMiktarEngeli, istekKarsilamalari,
   adetMiktari, bolunmePayi, eksilenAdet, hurdaDahaCok, hurdaliIhtiyac, hurdayiCevir, birimTopla, birlestirmeEksikDal, birimSayisi, gelenBirimi, oranliGirdi, planPayi, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
-  sevkAdediBinde, sevkKaynaklariSec, fasonaAyir, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli, emirsizFasonAciklamasi, emirsizFasonHareketiMi, emirsizHurdaAciklamasi, FASONDA_KAYITLI, kayitliFasonEngeli, kaliteDokumu, kaliteyeDagit,
+  sevkAdediBinde, sevkeUygunLotlar, sevkKaynaklariSec, fasonaAyir, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli, emirsizFasonAciklamasi, emirsizFasonHareketiMi, emirsizHurdaAciklamasi, FASONDA_KAYITLI, kayitliFasonEngeli, kaliteDokumu, kaliteyeDagit,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
   sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi, kartFazlaNotu, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir, sepetSatiriSec, fasonRedBolumleri,
@@ -925,6 +925,29 @@ describe('stok kuralları: parti etiketi emir numarası (borç #419)', () => {
     const r = sevkKaynaklariSec([b(1, '7', 4000n), b(2, '2', 2000n), b(3, '1')], 5000n);
     assert.deepEqual(r.secim.map((s) => [s.partiId, s.alinan]), [[1, 3000n], [3, 1000n]]);
     assert.deepEqual([r.eksik, r.fasonaAyrilan], [1000n, 6000n]);
+  });
+  test('5313: sevke uygun lotlar: aynı öncelikteki bütün lotlar sayılır, bekleyen toplam dolunca sonrakine geçilmez; karar bekleyen, karantina, açık NCR ve fasona ayrılan sayılmaz', () => {
+    const b = (lotNo: string, miktar: string, ek: { konumTuru?: 'sevkiyat' | 'raf_gozu' | 'karantina'; statuId?: number | null; kaliteDurumu?: 'serbest' | 'sartli' | 'red' | 'karar_bekliyor'; partiId?: number; fasonaAyrilan?: bigint } = {}) =>
+      ({ konumId: 1, konumTuru: 'raf_gozu' as const, partiId: 1, statuId: null, kaliteDurumu: 'serbest' as const, miktar, ayrilan: '0', lotNo, ...ek });
+    const yok = new Set<number>();
+    assert.deepEqual(sevkeUygunLotlar([], 1000n, yok), []);
+    assert.deepEqual(sevkeUygunLotlar([b('A', '6'), b('B', '4')], 5000n, yok), ['A', 'B'], 'ilki 5 adede yetse de hangi lotun konacağı bilinmez');
+    assert.deepEqual(sevkeUygunLotlar([b('A', '6'), b('A', '4')], 10000n, yok), ['A']);
+    const alanda = b('A', '6', { konumTuru: 'sevkiyat' });
+    assert.deepEqual(sevkeUygunLotlar([b('B', '4'), alanda], 6000n, yok), ['A'], 'sevkiyat alanındaki bekleyenlerin hepsine yetiyor');
+    assert.deepEqual(sevkeUygunLotlar([b('B', '4'), alanda], 10000n, yok), ['A', 'B'], 'iki sevk 6 ve 4 bekliyor: biri B alır');
+    assert.deepEqual(sevkeUygunLotlar([b('B', '4', { statuId: 3 }), b('A', '6')], 6000n, yok), ['A'], 'son hâldeki parça önce çıkar');
+    assert.deepEqual(sevkeUygunLotlar([b('B', '4', { statuId: 3 }), b('A', '6')], null, yok), ['A', 'B'], 'adedi bilinmeyen sevkte hepsi');
+    assert.deepEqual(sevkeUygunLotlar([b('A', '6'), b('K', '4', { kaliteDurumu: 'karar_bekliyor' }), b('Q', '4', { konumTuru: 'karantina' }), b('N', '4', { partiId: 9 })], 10000n, new Set([9])), ['A']);
+    assert.deepEqual(sevkeUygunLotlar([b('A', '6', { kaliteDurumu: 'sartli' })], 1000n, yok), ['A']);
+    assert.deepEqual(sevkeUygunLotlar([b('A', '4', { konumTuru: 'sevkiyat', fasonaAyrilan: 4000n }), b('B', '4')], 4000n, yok), ['B'], 'alandakinin hepsi fasona gidecek');
+  });
+  test('5313: red lot serbest yetiyorsa sayılmaz; yetmiyorsa öteki lot tek başına yazılmasın diye sayılır; yalnız red kaldıysa liste boştur', () => {
+    const b = (lotNo: string, miktar: string, kaliteDurumu: 'serbest' | 'red') => ({ konumId: 1, konumTuru: 'raf_gozu' as const, partiId: 1, statuId: null, kaliteDurumu, miktar, ayrilan: '0', lotNo });
+    const stok = [b('R', '4', 'red'), b('A', '6', 'serbest')];
+    assert.deepEqual(sevkeUygunLotlar(stok, 6000n, new Set()), ['A']);
+    assert.deepEqual(sevkeUygunLotlar(stok, 7000n, new Set()), ['A', 'R']);
+    assert.deepEqual(sevkeUygunLotlar([stok[0]!], 1000n, new Set()), []);
   });
   test('5031: fasona gidecek pay önce adımın yerinden, sonra alandan, sonra depodan ayrılır; bitmiş ürün paydan düşer', () => {
     const y = (sira: 0 | 1 | 2 | null, serbest: bigint, kaliteDurumu: 'serbest' | 'sartli' | 'red' = 'serbest', konumTuru: 'sevkiyat' | 'karantina' = 'sevkiyat', kendi = true) => ({ kendi, sira, serbest, kaliteDurumu, konumTuru });

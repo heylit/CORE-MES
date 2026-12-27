@@ -11,6 +11,7 @@ import {
   BIRIM_TUTARI_SAPAR, REVIZYONDA_BIRIM_DEGISMEZ, REVIZYONDA_YENI_KALEM_BIRIMSIZ, SIPARIS_BIRIMI_ADI_VAR, birimTutarSapmasi, TEMEL_BIRIM_YOK, siparisBirimiCevir, siparisBirimiDegisiklikReddi, siparisBirimiFiyati,
   siparisBirimiReddi, type SiparisBirimiTanimi,
 } from './kurallar.ts';
+import { izleriEkle } from '../kisiler/disari.ts';
 import * as sorgular from './sorgular.ts';
 import type { KalemAlanlari, KalemSatiri, SiparisBirimiSatiri, TalepSatiri } from './sorgular.ts';
 
@@ -30,7 +31,7 @@ const tanim = (b: SiparisBirimiSatiri): SiparisBirimiTanimi => ({ id: b.id, ad: 
 export async function siparisBirimleri(db: Db): Promise<SiparisBirimleriCevabi> {
   const birimler = await sorgular.siparisBirimleri(db);
   const temel = await satisBirimleri(db);
-  return { birimler: birimler.map(birimCevir), temelBirimler: temel.map((b) => b.kod) };
+  return { birimler: await izleriEkle(db, birimler.map(birimCevir), await sorgular.siparisBirimiIzleri(db)), temelBirimler: temel.map((b) => b.kod) };
 }
 
 async function temelBirimiDenetle(db: Db, temelBirim: string, mevcut: string | null): Promise<void> {

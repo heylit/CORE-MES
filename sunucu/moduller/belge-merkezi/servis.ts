@@ -17,9 +17,10 @@ import type {
 import { BELGE_TURLERI, ONIZLEME_SINIRLARI } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { BagliDosya, DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
 import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
+import { defterIzleri } from '../denetim/disari.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { istasyonAdlari, istasyonGetir } from '../istasyonlar/disari.ts';
-import { kisiAdlari, kisilerinIslemleri } from '../kisiler/disari.ts';
+import { izleriEkle, kisiAdlari, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeKodSirasi, malzemeOzetleri, malzemeResimAnahtarlari } from '../malzemeler/disari.ts';
 import {
   AZAMI_BAYT, modelYayinBekliyorMu, satirOnizlemesi, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, CIZIM_TURLERI, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, menuAnahtari, DIGER_TURLER, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
@@ -551,7 +552,9 @@ export async function belgeListesi(db: Db, sorgu: BelgeListesiSuzgeci): Promise<
       const kareli = await sorgular.karesiOlanlar(db, satirlar.map((s) => s.yayindakiRevizyonId ?? s.sonRevizyonId));
       const yukleyenler = await kisiAdlari(db, satirlar.map((s) => s.yukleyenId));
       const kod = await revizyonKodcusu(db, satirlar.flatMap((s) => (s.kaynakBelgeId === null ? [s.id] : [s.id, s.kaynakBelgeId])));
-      return satirlar.map((s) => ({
+      const acanlar = await sorgular.belgeAcanlari(db, satirlar.map((s) => s.id));
+      const defter = await defterIzleri(db, 'belge_merkezi_belge', acanlar.map((a) => ({ id: a.id })));
+      return izleriEkle(db, satirlar.map((s) => ({
         id: s.id, ad: s.ad, tur: s.tur, aktif: s.aktif, yayindakiHarf: s.yayindakiSira === null ? null : revizyonHarfi(s.yayindakiSira),
         sonHarf: revizyonHarfi(s.sonSira), yayindakiRevKodu: kod(s.id, s.yayindakiSira), sonRevKodu: kod(s.id, s.sonSira),
         dosyaTuru: s.dosyaTuru, bagSayisi: s.bagSayisi, guncellendi: s.guncellendi, surum: s.surum,
@@ -560,7 +563,7 @@ export async function belgeListesi(db: Db, sorgu: BelgeListesiSuzgeci): Promise<
         kaynak: s.kaynakBelgeId === null || s.kaynakDurumu === null ? null : {
           belgeId: s.kaynakBelgeId, ad: s.kaynakAd ?? '', revKodu: kod(s.kaynakBelgeId, s.kaynakSira), eski: kaynakEskiMi(s.kaynakDurumu),
         },
-      }));
+      })), acanlar.map((a, i) => ({ ...defter[i]!, ...a })));
     },
   });
 }
@@ -816,6 +819,24 @@ export async function malzemeninModelRevizyonlari(db: Db, malzemeId: number): Pr
     const kod = revizyonKodu(x.antetRev, kartRev, x.durum) ?? revizyonHarfi(x.sira);
     return { belgeId: x.belgeId, ad: x.ad, revizyonId: x.revizyonId, durum: x.durum, dosyaTuru: x.dosyaTuru, etiket: x.durum === 'taslak' ? `Taslak ${kod}` : `Rev ${kod}` };
   });
+}
+
+// 5316: malzemeye bağlı etkin belgelerin verilen dosya türlerindeki, bu kişinin indirebildiği ve eskimemiş revizyonları; kapak belgesi ve yeni revizyon
+// önde. Türü belgeden değil dosyadan seçer: model, "3B model" dışındaki belgede de olabilir. Kapsamı (hangi malzeme) çağıran denetler.
+export interface GorunurRevizyon { belgeId: number; belgeAdi: string; revizyonId: number; harf: string; revKodu: string | null; durum: 'taslak' | 'yayinda'; dosyaTuru: DosyaTuru }
+export async function malzemeninGorunurRevizyonlari(db: Db, kullanici: Kullanici, no: number, turler: readonly DosyaTuru[]): Promise<GorunurRevizyon[]> {
+  const { belgeler } = await malzemeBelgeleri(db, no);
+  return [...belgeler].sort((a, b) => Number(b.kapak) - Number(a.kapak)).flatMap((b) => [...b.revizyonlar].sort((x, y) => y.sira - x.sira).flatMap((r) =>
+    (r.durum === 'eski' || !turler.includes(r.dosyaTuru) || indirmeReddi(r.durum, taslagiGorur(kullanici)) !== null ? [] : [{
+      belgeId: b.id, belgeAdi: b.ad, revizyonId: r.id, harf: r.harf, revKodu: r.revKodu ?? null, durum: r.durum, dosyaTuru: r.dosyaTuru,
+    }])));
+}
+export async function malzemeninGorunurDosyasi(
+  db: Db, kullanici: Kullanici, no: number, turler: readonly DosyaTuru[], belgeId: number, revizyonId: number,
+): Promise<IkiliCevap> {
+  const gorunur = await malzemeninGorunurRevizyonlari(db, kullanici, no, turler);
+  if (!gorunur.some((r) => r.belgeId === belgeId && r.revizyonId === revizyonId)) throw bulunamadi('Revizyon bulunamadı.');
+  return revizyonDosyasi(db, belgeId, revizyonId);
 }
 
 export async function kucukResimKaresi(db: Db, revizyonId: number, kare: number): Promise<IkiliCevap> {

@@ -1326,7 +1326,7 @@ export function satinAlmaKaynagi(r: SatinAlmaSatiri, acik: boolean, parcalar: Re
 export const HATALI_NCR_KAYNAGI = 'Proses muayene';
 // Tanım emir numarasıyla başlar; kaynak bağı olmayan eski hatalı parça NCR'sini kapanış bu önekten tanır.
 export const HATALI_NCR_TANIM_ONEKI = 'Hatalı parça: ';
-const HATALI_MRB: Readonly<Record<HataliKarari, string>> = {
+export const HATALI_MRB: Readonly<Record<HataliKarari, string>> = {
   rework: 'Yeniden işle', hurda: 'Hurda', red: 'Karar bekliyor', kabul: 'Olduğu gibi kabul', sartli_kabul: 'Şartlı kabul',
 };
 // Müşteriye bildirilecek uygunsuzluk kararı: serbest bırakan MRB ya da hatalı parçanın kabulü. Karantinayı yalnız serbestBirakanMrb bırakır.

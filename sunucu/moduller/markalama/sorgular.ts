@@ -3,6 +3,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import type {
   AlanGovdesi, BirimDurumu, BirimOlayi, BirimOlayKaydi, HurdaYazilmamaNedeni, MarkalamaAlani, MarkalamaBirimi, SayacKapsami,
 } from '#paylasilan/sozlesme/markalama.ts';
+import type { KayitIziHam } from '../kisiler/disari.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
 export interface TanimSatiri {
@@ -117,6 +118,17 @@ export async function tanimSurumuYaz(db: Db, tanimId: number): Promise<void> {
        FROM markalama_tanimi t WHERE t.id = $1
      ON CONFLICT (tanim_id, surum) DO NOTHING`,
     [tanimId]);
+}
+
+// Listenin izi yazılan sürümlerden: ilk sürüm açan, sonuncusu düzenleyendir. İlk sürümü kayıtlı olmayan eski tanımda açan bilinmez.
+export function tanimIzleri(db: Db, tanimIdleri: readonly number[]): Promise<(KayitIziHam & { id: number })[]> {
+  return db.sorgu(
+    `SELECT t.id, ilk.yazan_kisi_id AS "acanId", ${zamanMetni('ilk.zaman')} AS acilis,
+            CASE WHEN t.surum > 1 THEN t.degistiren_kisi_id END AS "duzenleyenId",
+            CASE WHEN t.surum > 1 THEN ${zamanMetni('t.degisme_zamani')} END AS duzenleme
+       FROM markalama_tanimi t LEFT JOIN markalama_tanimi_surumu ilk ON ilk.tanim_id = t.id AND ilk.surum = 1
+      WHERE t.id = ANY($1::int[])`, [tanimIdleri],
+  );
 }
 
 // Son iki sürümün donmuş içeriği, yeni önce.

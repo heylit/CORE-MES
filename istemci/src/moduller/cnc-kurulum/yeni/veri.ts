@@ -72,6 +72,8 @@ export function kayitYazildi(anahtar: string): void { for (const f of yazilinca)
 // Odak görünümün dışındayken (iş emri seçilince ekran yeniden kurulur, odak sayfa gövdesine düşer) basılan tuşu ve tekerleği kabuk
 // göremez; görünüm işlediği girdiyi buradan bildirir. Bildirilmeseydi verilen onaylar yazılmadan kaybolurdu.
 export function kisiEylemi(): void { baglanti?.yazici.eylem(); }
+// Onaylanan takım değişimi beklemeden gider: kişi basıp sayfayı hemen kapatabilir.
+export function hemenYaz(): void { baglanti?.yazici.eylem(); baglanti?.yazici.hepsiniYaz(); }
 function bag(): Baglanti {
   if (baglanti === null) throw new Error('CNC Kurulum bağlantısı kurulmadı.');
   return baglanti;

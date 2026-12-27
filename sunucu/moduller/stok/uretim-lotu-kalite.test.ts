@@ -665,7 +665,7 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
       const r = await o().vt.tx(async (db) => {
         const sayan = new Proxy(db, { get: (h, ad, al) => {
           const d = Reflect.get(h, ad, al) as unknown;
-          if ((ad === 'sorgu' || ad === 'tek') && typeof d === 'function') return (sql: string, p?: unknown[]) => { if (sql.includes('hatali_kaydi_id = ANY')) lot += 1; return (d as (s: string, p?: unknown[]) => unknown).call(h, sql, p); };
+          if ((ad === 'sorgu' || ad === 'tek') && typeof d === 'function') return (sql: string, p?: unknown[]) => { if (sql.includes('stok_refakat_partisi') && sql.includes('hatali_kaydi_id = ANY')) lot += 1; return (d as (s: string, p?: unknown[]) => unknown).call(h, sql, p); };
           return typeof d === 'function' ? (d as (...a: unknown[]) => unknown).bind(h) : d;
         } });
         return hataliKayitlari(sayan, { acik: false, emirId: null });

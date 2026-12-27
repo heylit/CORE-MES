@@ -175,6 +175,22 @@ describe('siparisler satış RFQ (3829 dilim 2a; gerçek PostgreSQL, gerçek gir
     assert.deepEqual(liste.satirlar.map((s) => s.id), [r.id]);
   });
 
+  test('5047: liste açanı ve son düzenleyeni adıyla verir; düzenlenmemiş RFQ\'da düzenleyen null', async () => {
+    const baska = await girisYap(null);
+    const duzenlenen = await rfqAc({ konu: 'Deneme iz konusu 1' });
+    const duz = await rfqAc({ konu: 'Deneme iz konusu 2' });
+    const g = await gonder(baska.cerez, `/siparisler/rfq/${duzenlenen.id}/guncelle`, { ...istek({ konu: 'Deneme iz konusu 1b' }), surum: duzenlenen.surum });
+    assert.equal(g.statusCode, 200, g.body);
+    const { satirlar } = (await oku(yonetici, '/siparisler/rfq?ara=iz%20konusu')).json<RfqListesiCevabi>();
+    const izi = (id: number) => satirlar.find((s) => s.id === id)?.iz;
+    const adi = async (id: number) => (await o().sahip.tek<{ ad: string }>('SELECT ad FROM kisi WHERE id = $1', [id]))?.ad;
+    assert.equal(izi(duzenlenen.id)?.acan.ad, await adi(yoneticiId));
+    assert.equal(izi(duzenlenen.id)?.duzenleyen?.ad, await adi(baska.id));
+    assert.equal(izi(duzenlenen.id)?.duzenleyen?.zaman, g.json<RfqAyrintisi>().guncelleme);
+    assert.equal(izi(duz.id)?.acan.ad, await adi(yoneticiId));
+    assert.equal(izi(duz.id)?.duzenleyen, null);
+  });
+
   test('kartsız kalemde listede olmayan birim 400; kartlı kaleme gönderilen birim yok sayılır', async () => {
     const kartsiz = await gonder(yonetici, '/siparisler/rfq/ekle', istek({ kalemler: [{ malzemeNo: null, tanim: 'Deneme', miktar: '1', birim: 'deneme-yok' }] }));
     assert.equal(kartsiz.statusCode, 400, kartsiz.body);

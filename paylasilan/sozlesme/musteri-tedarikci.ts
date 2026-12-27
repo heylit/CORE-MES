@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { GENEL_PROJE_EKI, PROJE_KATEGORI_KODLARI } from './proje-kategorileri.ts';
 import { listeCevapSemasi, listeSorguAlanlari, siralamaSorguAlanlari } from '../liste.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
@@ -257,6 +258,8 @@ export const firmaSatiri = firmaSemasi.pick({
   koordinatli: z.boolean(),
   // Sunucu her zaman yazar; isteğe bağlı olması alandan önce yazılmış istemci örneklerini kırmamak içindir.
   kategoriOzeti: kategoriOzetiSemasi.optional(),
+  // Yalnız liste ucunda: kaydı açan ve son düzenleyen (5047).
+  iz: kayitIziSemasi.optional(),
 });
 export type FirmaSatiri = z.output<typeof firmaSatiri>;
 

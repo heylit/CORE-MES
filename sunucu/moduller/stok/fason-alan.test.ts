@@ -6,9 +6,11 @@ import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { emirBaslat, emirSayim } from '../uretim-emirleri/disari.ts';
 import type { UrunSevkSatiri } from '../sevkiyat/disari.ts';
-import { urunSevkiYansit } from './disari.ts';
+import { sevkKalemlerininLotlari, urunSevkiYansit } from './disari.ts';
 import { type Cevap, type Emir, sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
+import { binde } from './kurallar.ts';
 import { adimCiktisiCozucusuKaydet, uretimGirisi } from './servis.ts';
+import { bakiyeDegistir } from './servis/ortak.ts';
 import { kullanilabilirStatu } from './servis/uretim.ts';
 
 // 5031: fasona gidecek parça sevkiyat alanında bekler. Gönderim onu orada bulur; müşteri sevki almaz. Veriler uydurmadır (ORN-).
@@ -250,6 +252,31 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
     await bitmis(e, 3, alan);
     await sevk(e, 3);
     assert.deepEqual([await yerde(e, { konum: alan }, e.parti), await yerde(e, { konum: e.ist.konum }, e.parti)], [{}, { serbest: 4 }]);
+  });
+
+  test('5313: koli etiketi alanda fasona gidecek lotu yazmaz; çıkışın alacağı bitmiş lotu yazar', async () => {
+    const f = await firma();
+    const [alan, raf] = [await alanAc(), await oda()];
+    const e = await uretilen({ firma: f, rota: 'girdisiz' }, 4, 0);
+    await tasi(e, alan, 4);
+    // Bitmiş 3 parça emrin ikinci lotunda, sevkiyat alanı dışında durur.
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', saglam_adet = 3, baslama = now(), bitis = now() WHERE uretim_emri_id = $1 AND sira = (SELECT max(sira) FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1)", [e.id]);
+    const lotNo = `ORN-BTN-${String(e.id)}`;
+    const refakat = await ekle('INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, adet) VALUES ($1, 90, $2, $3, $4, 3) RETURNING id::int AS id', [e.id, e.malzeme, kisiler.get('yonetici'), lotNo]);
+    const partiId = await ekle('INSERT INTO stok_parti (malzeme_id, lot_no, uretim_emri_id, acan_kisi_id, refakat_partisi_id) VALUES ($1, $2, $3, $4, $5) RETURNING id::int AS id', [e.malzeme, lotNo, e.id, kisiler.get('yonetici'), refakat]);
+    await o().vt.tx(async (db) => {
+      await db.sorgu(
+        `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $3) RETURNING id),
+           h AS (INSERT INTO stok_hareketi (zaman, tur, malzeme_id, hedef_konum_id, miktar, kisi_id, giris_kaynagi, parti_id, parti_secimi)
+                 VALUES (now(), 'giris', $1, $2, 3, $3, 'mal_kabul', $4, 'kisi') RETURNING id)
+         INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [e.malzeme, raf, kisiler.get('yonetici'), partiId]);
+      await bakiyeDegistir(db, { malzemeId: e.malzeme, konumId: raf, partiId, kaliteDurumu: 'serbest', fark: binde('3') });
+    });
+    const isId = 700000 + (n += 1);
+    const etiket = async () => (await o().vt.tx((db) => sevkKalemlerininLotlari(db, [{ kalemId: 2147483001, isId, uretimEmriId: e.id, adet: '3' }]))).get(2147483001);
+    assert.deepEqual(await etiket(), [lotNo]);
+    await sevk(e, 3, isId);
+    assert.deepEqual([await yerde(e, { konum: alan }, e.parti), await etiket()], [{ serbest: 4 }, [lotNo]]);
   });
 
   test('madde 7: stokta karşılığı olmayan gidecek adet bitmiş ürünü durdurmaz; fasonu kalmayan işin sevki değişmez', async () => {

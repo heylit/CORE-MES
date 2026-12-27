@@ -58,6 +58,8 @@ export { acilSiparisOnaylandi } from './servis.ts';
 export const tabanPlani = (db: Db, g: { uretimEmriIdleri?: readonly number[]; isEmriIdleri?: readonly number[] }): Promise<TabanSatiri[]> =>
   tabanOku(db, g);
 export type { TabanSatiri };
+// Malzeme 360: malzemenin açık işlerdeki ihtiyacı, MRP sayfasıyla aynı hesap. Yetki denetlemez; bağı kablolama.ts kurar.
+export { malzemeninIhtiyaci, type MalzemeIhtiyaci } from './mrp.ts';
 
 // 781 a: plandan sapma plan modülünde hesaplanır (ADR 0006: plan Arkon'u okumaz); Arkon okur, kendi eşiğiyle olaya çevirir.
 export { planSapmalari } from './sapma.ts';

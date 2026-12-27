@@ -29,7 +29,7 @@ export function LogoSiparisBelgesi({ logoKayitNo }: { logoKayitNo: number }) {
     void yenile().finally(() => { if (canli) adresYaz({ siparis: String(siparisId) }, { replace: true }); });
     return () => { canli = false; };
   }, [siparisId, adresYaz]);
-  const listeye = () => { adresYaz({}); };
+  const listeye = () => { adresYaz((eski) => { const y = new URLSearchParams(eski); y.delete('logo'); return y; }); };
 
   if (sorgu.isPending || siparisId !== null) return <DurumKutusu durum="yukleniyor" />;
   if (sorgu.isError) return <DurumKutusu durum="hata" mesaj="Logo belgesi alınamadı" hata={sorgu.error} yenile={() => { void sorgu.refetch(); }} />;

@@ -5,12 +5,11 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { MalzemeBelgeleriCevabi } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { HurdaNedenleriCevabi } from '#paylasilan/sozlesme/durus-nedenleri.ts';
 import type { IstasyonSecimiCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type {
   BirimAyrintisi, BirimHurdaCevabi, BirimlerCevabi, EmirAraCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi, MarkalamaBirimi, MarkalamaTanimi, OnizlemeCevabi,
-  HurdaKontrolCevabi, HurdaSecenekleriCevabi, OperasyonlarCevabi, TanimlarCevabi, IstasyonOperasyonlariCevabi, MarkalananMalzemelerCevabi
+  HurdaKontrolCevabi, HurdaSecenekleriCevabi, MarkalamaModelleriCevabi, OperasyonlarCevabi, TanimlarCevabi, IstasyonOperasyonlariCevabi, MarkalananMalzemelerCevabi
 } from '#paylasilan/sozlesme/markalama.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { MalzemeAraCevabi } from '#paylasilan/sozlesme/rota.ts';
@@ -30,6 +29,7 @@ const IZLEYICI: Kullanici = { id: 2, ad: 'Deneme İzleyici', islemler: ['sayfa.m
 const TANIM: MarkalamaTanimi = {
   id: 7, malzemeId: 11, malzemeKodu: 'ORN-A', opNo: 40, uretimEmriId: null, emirNo: null, cizimRevizyonKodu: null, seriSablonu: '{PARCA}-{SEQ:5}', sayacKapsami: 'malzeme', baslangicSirasi: 1, dogrulama: true, aktif: true,
   model: null, surum: 3, degismeZamani: '2026-10-27T08:00:00Z',
+  iz: { acan: { ad: 'Örnek Açan', zaman: '2026-10-20T08:00:00Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-10-27T08:00:00Z' } },
   alanlar: [{
     sira: 1, ad: 'Seri no', icerik: 'seri', sabitMetin: null, kodTuru: 'datamatrix', yontem: 'lazer', yaziYuksekligiMm: 2, yaziDerinligiMm: null, yaziTipi: null, program: null, yuzey: 'Flanş yüzü', yer: null,
   }],
@@ -121,7 +121,7 @@ const MARKALANANLAR: MarkalananMalzemelerCevabi = {
 
 function sunucuKur(
   kullanici: Kullanici, birimDurumu: MarkalamaBirimi['durum'] = 'saglam', istasyonlar: IstasyonSecimiCevabi = ISTASYONLAR,
-  modelBelgeleri: MalzemeBelgeleriCevabi['belgeler'] = [], secenek: SunucuSecenekleri = {},
+  modeller: MarkalamaModelleriCevabi = { modeller: [], taslakGorur: true }, secenek: SunucuSecenekleri = {},
 ) {
   const cagrilar: Cagri[] = [];
   let retlendi = false;
@@ -176,7 +176,7 @@ function sunucuKur(
     if (yol.startsWith('/hurda-nedenleri')) {
       return json(200, { nedenler: [{ id: 9, kod: 'H-01', ad: 'Deneme hurda', aktif: true, sira: 1, surum: 1 }], onerilenKod: 'H-02' } satisfies HurdaNedenleriCevabi);
     }
-    if (yol === '/cizimler/malzemeler/11/belgeler') return json(200, { belgeler: modelBelgeleri, oneriler: [], kucukResim: null } satisfies MalzemeBelgeleriCevabi);
+    if (yol === '/markalama/malzemeler/11/modeller') return json(200, modeller);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));
   return cagrilar;
@@ -283,23 +283,44 @@ describe('Markalama tanımları', () => {
     sunucuKur(YONETICI);
     ac(<Tanimlar />);
     expect(await screen.findByRole('columnheader', { name: 'Teknik resim' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: /Açan \/ düzenleyen/ })).toBeTruthy();
+    expect(screen.getAllByText(/Örnek Açan/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Örnek Düzenleyen/).length).toBeGreaterThan(0);
     expect(screen.getByRole('columnheader', { name: 'Emir' })).toBeTruthy();
   });
 
   it('2138-2: model seçeneği merkezin harfini değil revizyon kodunu yazar; kodsuz revizyon adıyla', async () => {
-    const rev = (id: number, sira: number, harf: string, revKodu: string | null, durum: 'yayinda' | 'taslak') => ({
-      id, sira, harf, durum, ozet: 'a'.repeat(64), dosyaAdi: 'deneme.step', dosyaTuru: 'step' as const, boyut: 10, not: null, yukleyenAd: null,
-      yuklendi: '2026-10-27T08:00:00Z', yayinlayanAd: null, yayinlandi: null, onizlemeKareSayisi: 0, antetRev: revKodu, revKodu,
-    });
-    sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [{
-      id: 5, ad: 'Deneme model', tur: '3b-model', resimNo: null, surum: 1, kapak: true,
-      revizyonlar: [rev(52, 2, 'B', null, 'taslak'), rev(51, 1, 'A', '03', 'yayinda')],
-    }]);
+    const model = { belgeId: 5, belgeAdi: 'Deneme model', bicim: 'step' as const };
+    sunucuKur(YONETICI, 'saglam', ISTASYONLAR, { taslakGorur: true, modeller: [
+      { ...model, revizyonId: 52, harf: 'B', revKodu: null, durum: 'taslak' }, { ...model, revizyonId: 51, harf: 'A', revKodu: '03', durum: 'yayinda' },
+    ] });
     ac(<Tanimlar />);
     fireEvent.click(await screen.findByText('{PARCA}-{SEQ:5}'));
     const secim = await screen.findByLabelText<HTMLSelectElement>('3B model');
     await waitFor(() => { expect(secim.options.length).toBe(3); });
     expect([...secim.options].map((o) => o.textContent)).toEqual(['Model yok', 'Deneme model · Kodsuz revizyon (taslak)', 'Deneme model · Rev 03']);
+  });
+
+  it('5316: tanımdaki model listede yoksa taslağı göremeyene yer işaretletilmez; görebilene yeni revizyon seçtirilir', async () => {
+    for (const [taslakGorur, metin] of [[false, /size açık değil ya da eskidi; tanımı yapana sorun/], [true, /yeni revizyonu seçip yerleri yeniden işaretleyin/]] as const) {
+      sunucuKur(YONETICI, 'saglam', ISTASYONLAR, { modeller: [], taslakGorur });
+      ac(<Tanimlar />);
+      fireEvent.click(await screen.findByText('{PARCA}-{SEQ:6}'));
+      expect(await screen.findByText(metin)).toBeTruthy();
+      expect(screen.queryByText(/Çizim Merkezi'nden STEP ya da STL ekleyin/) !== null).toBe(taslakGorur);
+      cleanup();
+    }
+  });
+
+  it('5316: liste açıkken eskiyen modelin dosyası gelmezse yenileme istenir, boş sahne kalmaz', async () => {
+    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, { taslakGorur: false, modeller: [
+      { belgeId: 5, belgeAdi: 'Deneme model', bicim: 'step', revizyonId: 51, harf: 'A', revKodu: '03', durum: 'yayinda' },
+    ] });
+    ac(<Tanimlar />);
+    fireEvent.click(await screen.findByText('{PARCA}-{SEQ:6}'));
+    expect(await screen.findByText('Model bu arada eskidi ya da kaldırıldı; sayfayı yenileyin.')).toBeTruthy();
+    expect(cagrilar.map((c) => c.yol)).toContain('/markalama/malzemeler/11/modeller/5/revizyonlar/51/dosya');
+    expect(cagrilar.some((c) => c.yol.startsWith('/cizimler'))).toBe(false);
   });
 
   it('kayıtlı tanım pasif yapılır; listede durum rozeti görünür', async () => {
@@ -489,7 +510,7 @@ describe('Markalama terminali, emirden iş', () => {
   });
 
   it('3788: emrin revizyonuna tanım yoksa nedeni yazılır, seri ekranı açılmaz; tanım yazabilene bağlantı çıkar', async () => {
-    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], { isTanimi: { durum: 'revizyon-tanimi-yok', tanim: null, emir: EMIR } });
+    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, undefined, { isTanimi: { durum: 'revizyon-tanimi-yok', tanim: null, emir: EMIR } });
     ac(<Istasyon />);
     await emirOkut();
     expect(await screen.findByText(/teknik resim revizyonu için markalama tanımı yok/)).toBeTruthy();
@@ -500,7 +521,7 @@ describe('Markalama terminali, emirden iş', () => {
   });
 
   it('3788: tanım yazamayan kişiye bağlantı çıkmaz', async () => {
-    sunucuKur({ ...YONETICI, islemler: ['sayfa.markalama', 'markalama.seri-ver'] }, 'saglam', ISTASYONLAR, [], { isTanimi: { durum: 'tanim-yok', tanim: null, emir: EMIR } });
+    sunucuKur({ ...YONETICI, islemler: ['sayfa.markalama', 'markalama.seri-ver'] }, 'saglam', ISTASYONLAR, undefined, { isTanimi: { durum: 'tanim-yok', tanim: null, emir: EMIR } });
     ac(<Istasyon />);
     await emirOkut();
     expect(await screen.findByText(/markalama tanımı yok; seri verilmez/)).toBeTruthy();
@@ -508,7 +529,7 @@ describe('Markalama terminali, emirden iş', () => {
   });
 
   it('3788: emre özel tanım kullanıldığı söylenir', async () => {
-    sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], { isTanimi: { durum: 'bulundu', tanim: { ...TANIM, uretimEmriId: 5, emirNo: 'UE-DNM-1' }, emir: EMIR } });
+    sunucuKur(YONETICI, 'saglam', ISTASYONLAR, undefined, { isTanimi: { durum: 'bulundu', tanim: { ...TANIM, uretimEmriId: 5, emirNo: 'UE-DNM-1' }, emir: EMIR } });
     ac(<Istasyon />);
     await emirOkut();
     expect(await screen.findByText('Bu emre özel tanım kullanılıyor.')).toBeTruthy();
@@ -516,7 +537,7 @@ describe('Markalama terminali, emirden iş', () => {
   });
 
   it('3788: markalama istasyonunda birden çok adım varsa kendiliğinden seçilmez; operatör seçer', async () => {
-    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], {
+    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, undefined, {
       operasyonlar: { operasyonlar: [...OPERASYONLAR.operasyonlar, { opNo: 60, ad: 'Deneme ikinci lazer', istasyonKodu: 'DNM-1', markalama: true }] },
     });
     ac(<Istasyon />);
@@ -531,7 +552,7 @@ describe('Markalama terminali, emirden iş', () => {
   });
 
   it('3788: emirde markalama adımı yoksa uyarılır, bütün adımlar seçilebilir', async () => {
-    sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], { operasyonlar: { operasyonlar: [OPERASYONLAR.operasyonlar[0]!] } });
+    sunucuKur(YONETICI, 'saglam', ISTASYONLAR, undefined, { operasyonlar: { operasyonlar: [OPERASYONLAR.operasyonlar[0]!] } });
     ac(<Istasyon />);
     await emirOkut();
     expect(await screen.findByText(/markalama istasyonuna giden adım yok\. Doğru emri/)).toBeTruthy();
@@ -569,7 +590,7 @@ describe('Hatalı markalama', () => {
   });
 
   it('4959: fazla verilen adet yazılır, bilinmeyen gelen sıfır gösterilmez; aşımda gerekçeyle yeniden gönderilir', async () => {
-    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], { markalaRetleri: [{ kod: 'CAKISMA', mesaj: 'Emrin adedi 10, 12 numara verildi.', ayrinti: { seriAsimi: {} } }] });
+    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, undefined, { markalaRetleri: [{ kod: 'CAKISMA', mesaj: 'Emrin adedi 10, 12 numara verildi.', ayrinti: { seriAsimi: {} } }] });
     ac(<Istasyon />);
     await emirOkut();
     expect((await screen.findByLabelText('Seri durumu')).textContent).toBe('Emir adedi10Gelen—Verilen12Fazla verildi2');
@@ -584,7 +605,7 @@ describe('Hatalı markalama', () => {
   });
 
   it('4959: hatalı markalama sorulursa gerekçeyle giden istek hatalı kalır, hurda nedenini taşır', async () => {
-    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], { markalaRetleri: [{ kod: 'CAKISMA', mesaj: 'Önceki adımdan 3 parça geldi, 3 numara verildi.', ayrinti: { seriAsimi: {} } }] });
+    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, undefined, { markalaRetleri: [{ kod: 'CAKISMA', mesaj: 'Önceki adımdan 3 parça geldi, 3 numara verildi.', ayrinti: { seriAsimi: {} } }] });
     ac(<Istasyon />);
     await emirOkut();
     await screen.findByText('ORN-A-00005', { selector: '.tc-mrk-buyuk' });
@@ -601,7 +622,7 @@ describe('Hatalı markalama', () => {
   });
 
   it('4959: yeniden yazılan parça penceredeki numarayla sağlam gider; seçim ve neden zorunlu, seçenek değişince neden silinir, aşım ve numara reddinde ikisi de korunur', async () => {
-    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], { retSonrasiNumara: 'ORN-A-00006', markalaRetleri: [
+    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, undefined, { retSonrasiNumara: 'ORN-A-00006', markalaRetleri: [
       { kod: 'CAKISMA', mesaj: 'Sıradaki numara değişti: parçada ORN-A-00005, şimdi ORN-A-00006.' }, { kod: 'CAKISMA', mesaj: 'Emrin adedi 10, 12 numara verildi.', ayrinti: { seriAsimi: {} } },
     ] });
     ac(<Istasyon />);
@@ -667,7 +688,7 @@ const serilereGec = async (): Promise<void> => { fireEvent.click(await screen.fi
 
 describe('Seri izleme', () => {
   it('4814: markalanan malzemeler sunucuda dizilir; ikinci sayfadan birinciye döner', async () => {
-    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], { markalananToplam: 120 });
+    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, undefined, { markalananToplam: 120 });
     ac(<Izleme />);
     await screen.findByText('UE-DNM-1');
     const son = () => cagrilar.filter((c) => c.yol.startsWith('/markalama/markalanan-malzemeler?')).at(-1)?.yol.split('?')[1];
@@ -713,7 +734,7 @@ describe('Seri izleme', () => {
     const bloblar: Blob[] = [];
     vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { bloblar.push(b as Blob); return 'blob:orn'; });
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], { aktarilan: 201 });
+    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, undefined, { aktarilan: 201 });
     ac(<Izleme />);
     await screen.findByText('UE-DNM-1');
     fireEvent.change(screen.getByLabelText('Dönem'), { target: { value: '90' } });
@@ -770,7 +791,7 @@ describe('Seri izleme', () => {
 
   describe('4961 hurda penceresi', () => {
     async function pencereAc(secenek: SunucuSecenekleri = {}) {
-      const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], secenek);
+      const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, undefined, secenek);
       ac(<Izleme />);
       await serilereGec();
       fireEvent.click(await screen.findByText('ORN-A-00005'));

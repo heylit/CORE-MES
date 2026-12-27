@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Dugme, Tablo, useBildirim, type Sutun, type TabloAraci } from '../../../../ortak/arayuz/index.ts';
+import { izSutunlari } from '../ortak/iz-sutunu.ts';
+import { Dugme, Tablo, useBildirim, useListeKipi, type Sutun, type TabloAraci } from '../../../../ortak/arayuz/index.ts';
 import { adSoyad, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { IzinCipi } from '../ortak/DurumCipi.tsx';
@@ -32,6 +33,7 @@ export function IzinTablosu({ o, izinler, kisiSutunu, arac }: IzinTablosuOzellik
     await kararYaz(l.id, p, durum);
   };
 
+  const kip = useListeKipi();
   const sutunlar: Sutun<Izin>[] = [
     ...(kisiSutunu ? [{
       anahtar: 'kisi', baslik: 'Çalışan',
@@ -48,9 +50,10 @@ export function IzinTablosu({ o, izinler, kisiSutunu, arac }: IzinTablosuOzellik
         return <span className="tc-ik-izin-durumu"><IzinCipi durum={l.durum} />{ozet && <small className="tc-ik-onay-ozeti">{ozet}</small>}</span>;
       },
     },
+    ...izSutunlari(o.depo, (l: Izin) => l.id),
     { anahtar: 'talep', baslik: 'Talep', kirilmaz: true, hucre: (l) => (l.talepTarihi ? tarih(l.talepTarihi) : '') },
     {
-      anahtar: 'eylem', baslik: 'İşlem', hizala: 'sag', csv: false,
+      anahtar: 'eylem', baslik: 'İşlem', hizala: 'sag', csv: false, sabit: 'sag',
       hucre: (l) => (
         <span className="tc-iki-eylemler">
           <Dugme simge="printer" onClick={(e) => { e.stopPropagation(); belgeYaz(l); }} title="İzin formunu yazdır">Form</Dugme>
@@ -68,7 +71,7 @@ export function IzinTablosu({ o, izinler, kisiSutunu, arac }: IzinTablosuOzellik
   return (
     <>
       <Tablo
-        etiket="İzin kayıtları" sutunlar={sutunlar} satirlar={izinler} satirAnahtari={(l) => l.id} bosMesaj="Kayıt yok." arac={arac}
+        etiket="İzin kayıtları" kip={kip} sutunlar={sutunlar} satirlar={izinler} satirAnahtari={(l) => l.id} bosMesaj="Kayıt yok." arac={arac}
         satirSec={o.yetki.izinYaz ? (l) => { duzenleYaz(l); } : undefined}
       />
       <IzinFormu o={o} acik={duzenle !== null} kayit={duzenle} onDolu={{}} kapat={() => { duzenleYaz(null); }} />

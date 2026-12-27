@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { cakisma } from '#cekirdek/hata.ts';
@@ -10,8 +10,9 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { aramaSade, basDeseni, icindeDeseni, KAYIT_TURLERI } from '#paylasilan/kayit-aramasi.ts';
 import { kayitYoluMu } from '#paylasilan/sayfa-tanimi.ts';
-import { birimAyrintisiCevabi, birimSemasi, emirAraCevabi, emirOzetiCevabi, isTanimiCevabi, istasyonOperasyonlariCevabi, operasyonlarCevabi, tanimSemasi } from '#paylasilan/sozlesme/markalama.ts';
-import type { MarkalamaBirimi, MarkalamaTanimi } from '#paylasilan/sozlesme/markalama.ts';
+import { birimAyrintisiCevabi, birimSemasi, emirAraCevabi, emirOzetiCevabi, isTanimiCevabi, istasyonOperasyonlariCevabi, markalamaModelleriCevabi, operasyonlarCevabi, tanimSemasi } from '#paylasilan/sozlesme/markalama.ts';
+import type { MarkalamaBirimi, MarkalamaModelleriCevabi, MarkalamaTanimi } from '#paylasilan/sozlesme/markalama.ts';
+import type { BelgeAyrintisi } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -329,6 +330,24 @@ describe('markalama (gerçek PostgreSQL)', () => {
     const emirli = await istek<{ numaralar: string[] }>('yonetici', 'GET', `/markalama/tanimlar/${t.id}/onizleme?emirId=${emir}`);
     assert.equal(emirli.govde.numaralar[0], `${kod}-${emirNo}-002`);
     assert.equal((await istek<{ numaralar: string[] }>('yonetici', 'GET', `/markalama/tanimlar/${t.id}/onizleme`)).govde.numaralar[0], `${kod}-{EMIR}-001`, 'yeni emir baştan başlar');
+  });
+
+  test('5047: tanım listesinde açan ilk sürümü, düzenleyen son sürümü yazandır; ilk sürümü kayıtlı olmayan eski tanımda açan boş', async () => {
+    const m = await malzemeAc();
+    const t = await tanimAc(m);
+    await islemliKisi('izduzenleyen', ['sayfa.markalama', 'markalama.tanim-yaz']);
+    const izi = async (malzemeId = m) => {
+      const iz = (await istek<{ tanimlar: MarkalamaTanimi[] }>('operator', 'GET', `/markalama/tanimlar?malzemeId=${malzemeId}`)).govde.tanimlar[0]?.iz;
+      return [iz?.acan.ad ?? null, iz?.duzenleyen?.ad ?? null];
+    };
+    assert.deepEqual(await izi(), ['Deneme Yönetici', null]);
+    const pasif = await istek<MarkalamaTanimi>('izduzenleyen', 'POST', `/markalama/tanimlar/${t.id}/aktiflik`, { aktif: false, surum: t.surum });
+    assert.equal(pasif.durum, 200, JSON.stringify(pasif.govde));
+    assert.deepEqual(await izi(), ['Deneme Yönetici', 'Deneme izduzenleyen']);
+    const eski = await malzemeAc();
+    await o().sahip.sorgu(`INSERT INTO markalama_tanimi (malzeme_id, op_no, seri_sablonu, sayac_kapsami, baslangic_sirasi, dogrulama, surum, degistiren_kisi_id)
+      VALUES ($1, 40, '{PARCA}-{SEQ:5}', 'malzeme', 1, true, 4, $2)`, [eski, yoneticiId]);
+    assert.deepEqual(await izi(eski), [null, 'Deneme Yönetici']);
   });
 
   test('MRK-U12: pasif tanım seri vermez ve geri etkinleşir; sürüm ve yetki denetlenir', async () => {
@@ -834,5 +853,110 @@ describe('markalama (gerçek PostgreSQL)', () => {
     await assert.rejects(o().vt.sorgu('DELETE FROM markalama_tanimi_surumu'));
     const bos = await malzemeAc();
     assert.deepEqual(await o().vt.tx((db) => parcaninMarkalamaTanimlari(db, bos)), []);
+  });
+
+  // 5316: görevli yerleri işaretlediği modeli görür; çizim uçları ona kapalı kalır.
+  describe('MRK-24 markalama ekranının 3B modeli', () => {
+    const adim = (ek = ''): Buffer => Buffer.from(`ISO-10303-21;\nHEADER;\n${randomUUID()}${ek}\nENDSEC;\nEND-ISO-10303-21;\n`);
+    const pdf = (): Buffer => Buffer.from(`%PDF-1.4\n${randomUUID()}\n`);
+    async function yukle(icerik: Buffer): Promise<string> {
+      const ozet = createHash('sha256').update(icerik).digest('hex');
+      const c = await istek('yonetici', 'POST', `/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return ozet;
+    }
+    const tamam = async <T>(c: Promise<Cevap<T>>): Promise<T> => { const x = await c; assert.equal(x.durum, 200, JSON.stringify(x.govde)); return x.govde; };
+    const belgeAc = async (malzemeNo: number, tur: string, icerik: Buffer, ad: string, yayinda = true): Promise<BelgeAyrintisi> => {
+      const b = await tamam(istek<BelgeAyrintisi>('yonetici', 'POST', '/cizimler', { ad, tur, ozet: await yukle(icerik), dosyaAdi: 'orn.dosya', malzemeNo }));
+      return yayinda ? tamam(istek<BelgeAyrintisi>('yonetici', 'POST', `/cizimler/${b.id}/revizyonlar/${b.revizyonlar[0]!.id}/yayinla`, { surum: b.surum })) : b;
+    };
+    const dosya = (kim: string, malzemeNo: number, belgeId: number, revizyonId: number) =>
+      app.inject({ method: 'GET', url: `/api/markalama/malzemeler/${malzemeNo}/modeller/${belgeId}/revizyonlar/${revizyonId}/dosya`, headers: { cookie: cerezler.get(kim) ?? '' } });
+    const modeller = (kim: string, malzemeNo: number) => istek<MarkalamaModelleriCevabi>(kim, 'GET', `/markalama/malzemeler/${malzemeNo}/modeller`);
+
+    before(async () => {
+      await yerlesikRolluKisi('model-gorevli', 'markalama_gorevlisi');
+      await yerlesikRolluKisi('model-kalite', 'kalite');
+    });
+
+    test('görevli bağlı modeli listede ve dosyada görür; resim, başka malzemenin modeli ve çizim uçları kapalı kalır', async () => {
+      const [m, baska] = [await malzemeAc(), await malzemeAc()];
+      const icerik = adim();
+      const model = await belgeAc(m, '3b-model', icerik, 'ORN model');
+      const resim = await belgeAc(m, 'teknik-resim', pdf(), 'ORN resim');
+      const oteki = await belgeAc(baska, '3b-model', adim(), 'ORN öteki');
+      const [r, rr, or] = [model, resim, oteki].map((b) => b.revizyonlar[0]!.id) as [number, number, number];
+
+      const l = markalamaModelleriCevabi.parse(await tamam(modeller('model-gorevli', m)));
+      assert.deepEqual([l.taslakGorur, l.modeller.map((x) => [x.belgeId, x.revizyonId, x.harf, x.durum, x.bicim])], [false, [[model.id, r, 'A', 'yayinda', 'step']]]);
+      await o().sahip.sorgu("UPDATE belge_merkezi_revizyon SET antet_rev = '03' WHERE id = $1", [r]);
+      assert.equal((await tamam(modeller('model-gorevli', m))).modeller[0]!.revKodu, '03');
+      const d = await dosya('model-gorevli', m, model.id, r);
+      assert.equal(d.statusCode, 200, d.body);
+      assert.deepEqual(d.rawPayload, icerik);
+
+      assert.equal((await dosya('model-gorevli', m, resim.id, rr)).statusCode, 404, 'teknik resim');
+      assert.equal((await dosya('model-gorevli', m, oteki.id, or)).statusCode, 404, 'başka malzemenin modeli');
+      assert.equal((await dosya('model-gorevli', m, model.id, or)).statusCode, 404, 'belge ile revizyon uyuşmuyor');
+      for (const yol of ['/cizimler', `/cizimler/${model.id}`, `/cizimler/malzemeler/${m}/belgeler`, `/cizimler/${model.id}/revizyonlar/${r}/dosya`]) {
+        assert.equal((await istek('model-gorevli', 'GET', yol)).durum, 403, yol);
+      }
+      // Yeni tanım yazan, modeli seçmek için tanımı olmayan malzemede de görür.
+      assert.deepEqual((await tamam(modeller('model-gorevli', baska))).modeller.map((x) => x.belgeId), [oteki.id]);
+      assert.deepEqual((await tamam(modeller('model-gorevli', await malzemeAc()))).modeller, [], 'modeli olmayan malzeme');
+      assert.equal((await modeller('model-gorevli', 2147483000)).durum, 404);
+    });
+
+    test('taslak model görevliye listede de dosyada da kapalı, yayınlayan kaliteye açık; eskiyen revizyon kimsede çıkmaz', async () => {
+      const m = await malzemeAc();
+      const ilk = await belgeAc(m, '3b-model', adim(), 'ORN model');
+      const eski = ilk.revizyonlar[0]!.id;
+      const iki = await tamam(istek<BelgeAyrintisi>('yonetici', 'POST', `/cizimler/${ilk.id}/revizyon-ekle`, { ozet: await yukle(adim()), dosyaAdi: 'orn-b.step', surum: ilk.surum }));
+      const taslak = iki.revizyonlar.find((x) => x.durum === 'taslak')!.id;
+      const goren = async (kim: string) => (await tamam(modeller(kim, m))).modeller.map((x) => [x.revizyonId, x.durum]);
+      assert.deepEqual(await goren('model-gorevli'), [[eski, 'yayinda']]);
+      assert.equal((await dosya('model-gorevli', m, ilk.id, taslak)).statusCode, 404);
+      await tanimAc(m);
+      assert.deepEqual(await goren('model-kalite'), [[taslak, 'taslak'], [eski, 'yayinda']]);
+      assert.equal((await tamam(modeller('model-kalite', m))).taslakGorur, true);
+      assert.equal((await dosya('model-kalite', m, ilk.id, taslak)).statusCode, 200);
+
+      await tamam(istek('yonetici', 'POST', `/cizimler/${ilk.id}/revizyonlar/${taslak}/yayinla`, { surum: iki.surum }));
+      for (const kim of ['model-gorevli', 'model-kalite', 'yonetici']) {
+        assert.deepEqual(await goren(kim), [[taslak, 'yayinda']], kim);
+        assert.equal((await dosya(kim, m, ilk.id, eski)).statusCode, 404, `${kim}: listede dururken eskiyen`);
+      }
+    });
+
+    test('arşivlenen ya da bağı kaldırılan modelin dosyası görevliye 404 verir', async () => {
+      const m = await malzemeAc();
+      for (const kapat of ['arsiv', 'bag'] as const) {
+        const b = await belgeAc(m, '3b-model', adim(), 'ORN ' + kapat);
+        const r = b.revizyonlar[0]!.id;
+        assert.equal((await dosya('model-gorevli', m, b.id, r)).statusCode, 200);
+        if (kapat === 'arsiv') await tamam(istek('yonetici', 'POST', `/cizimler/${b.id}/arsivle`, { surum: b.surum }));
+        else await o().sahip.sorgu("DELETE FROM belge_merkezi_bag WHERE hedef_modul = 'malzemeler' AND hedef_id = $1 AND belge_id = $2", [m, b.id]);
+        assert.equal((await dosya('model-gorevli', m, b.id, r)).statusCode, 404, kapat);
+        assert.deepEqual((await tamam(modeller('model-gorevli', m))).modeller, []);
+      }
+    });
+
+    test('model "3B model" dışındaki belgede de olsa çıkar, kapak belgesi öndedir', async () => {
+      const m = await malzemeAc();
+      await belgeAc(m, '3b-model', adim(), 'ORN a model');
+      const diger = await belgeAc(m, 'diger', adim(), 'ORN z diğer');
+      await o().sahip.sorgu("UPDATE belge_merkezi_bag SET kapak = (belge_id = $1) WHERE hedef_modul = 'malzemeler' AND hedef_id = $2", [diger.id, m]);
+      assert.deepEqual((await tamam(modeller('model-gorevli', m))).modeller.map((x) => x.belgeAdi), ['ORN z diğer', 'ORN a model']);
+    });
+
+    test('tanım yazamayan yalnız tanımı olan malzemenin modelini açar; sayfası olmayan hiçbirini', async () => {
+      const m = await malzemeAc();
+      const b = await belgeAc(m, '3b-model', adim(), 'ORN model');
+      const r = b.revizyonlar[0]!.id;
+      assert.deepEqual([(await modeller('operator', m)).durum, (await dosya('operator', m, b.id, r)).statusCode], [403, 403]);
+      await tanimAc(m);
+      assert.deepEqual([(await modeller('operator', m)).durum, (await dosya('operator', m, b.id, r)).statusCode], [200, 200]);
+      assert.deepEqual([(await modeller('yetkisiz', m)).durum, (await dosya('yetkisiz', m, b.id, r)).statusCode], [403, 403]);
+    });
   });
 });

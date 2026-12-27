@@ -46,6 +46,7 @@
 | EM-22: kalite durum etiketi bakiye satırından; durum satırdan, stok hal adlarıyla; QR lot (`LOT:`) | `kurallar.test.ts` EM-7, `EM-U19` |
 | Kalite durumu stoktan (`disari.ts kaliteEtiketleri`); olmayan, lotsuz, boş satır eksikte; lot şablonu basmaz; deftere `kalite-durum` olarak bakiye satırı; `oku` olmayan 403 | `EM-U19` |
 | EM-23: sevk koli etiketi Sevkiyat kaleminden; koli başına bir etiket (n/N); koli içi adet elle, yoksa kalemin adedi; QR kalemin emri (`UE:`), emirsizde yok | `kurallar.test.ts` EM-7, `EM-U20`, `EtiketMerkezi.test.tsx` |
+| EM-23 ek (5313): müşteri sipariş no emrin siparişinden, revizyon emre seçilenden, lot sevkin kendi çıkışından (çıkmamışsa sevke uygun lotlardan); kayıt yoksa alan ve başlığı basılmaz, çok lotta "Birden çok lot"; QR değişmez; en uzun değer kesilmez | `EM-U46`, `serit.test.ts` 5313, `stok/urun-sevki.test.ts` 5313, `stok/kurallar.test.ts` 5313 |
 | EM-24: koli sayısı yalnız sevk kolisinde (başka türde 400); kayıt x koli x adet sınırı; deftere kalem bir kez | `EM-U20` |
 | EM-25: piktogram yazıcıda kutu komutuyla basılır (ZPL `^GB`, PPLB `LO`; bit eşlem yok); ters yazı ZPL `^FR`, PPLB `R`; önizleme aynı biçimleri çizer | `kurallar.test.ts` EM-25, `piktogram.test.ts`, `etiket-piktogramlari.test.ts`, `EtiketMerkezi.test.tsx` |
 | EM-26: koşullu öğe (`kosul`) alanı boşsa basılmaz; tanınmayan piktogram değeri basılmaz | `kurallar.test.ts` EM-26 |
@@ -76,3 +77,4 @@
 | EM-52 (4871): hatalı parçada karardan, kalite durumu etiketinde durum değişiminden önceki basım "az önce basıldı" sayılmaz; sonraki sorulur | `etiket-merkezi.test.ts` EM-U21, EM-U23 |
 | EM-53 (4871): üretim etiketinin kodu malzeme kodunu değil emrin o malzemedeki üretim etiketlerini bulur; emri göremeyen bulamaz | `dar-basma.test.ts` 4652 D2 |
 | 4891 a: okuması olmayan operatör hatalı parça etiketini basar, indirir, yazdırır; listeden düşüremez, Etiket Merkezi okumaları kapalı kalır | `kurallar.test.ts` 4404 k6, `dar-basma.test.ts` 4891 a |
+| 5047 Yazıcı listesinde son düzenleyen yazıcının satırından, açan değişiklik defterinden (hiç düzenlenmemişse satırdan); yazıcının adresi deftere yazılmaz | `etiket-merkezi.test.ts` `5047: ...`; istemci `EtiketMerkezi.test.tsx` `5047: ...` |

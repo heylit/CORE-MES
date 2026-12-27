@@ -4,6 +4,7 @@
  *   - transport.ts: PostgreSQL arkasındaki REST API (sunucu sürümü)
  *   - transport.artifact.ts: claude.ai önizlemesinin kendi veritabanı (önizleme derlemesinde bu dosya seçilir)
  */
+import type { KayitIzi } from "#paylasilan/kayit-izi.ts";
 import type { AppUser, ExportFile, LogEntry, MalzemeSecenegi, Material, SiparisFaturasi, PurchaseRequest, RequestStatus, Settings, Supplier } from "./tipler.ts";
 import type { AcilisCevabi, KalemZarflariCevabi, SiparisBelgesi, SiparisBelgesiYazimi, TeklifEki, TeklifEkiYazimi, TeklifIstekFormuCevabi, OnayFormuBandi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisIrsaliyesi, SonParti } from "#paylasilan/sozlesme/stok.ts";
@@ -27,6 +28,10 @@ export interface State {
   onayFormuBandi?: OnayFormuBandi | null;
   /** 4708: fason adıma bağlı siparişlerin giden, dönen ve firmadaki adedi (`talepId:teklifId`). */
   siparisFasonlari?: ReadonlyMap<string, SiparisFasonOzeti>;
+  /** 5047: siparişlerin açanı ve son düzenleyeni (`talepId:teklifId`). */
+  siparisIzleri?: ReadonlyMap<string, KayitIzi>;
+  /** 5047: tekliflerin açanı ve son düzenleyeni (`talepId:teklifId`). */
+  teklifIzleri?: ReadonlyMap<string, KayitIzi>;
   users: Record<string, AppUser>;
   me: AppUser | null;
   ready: boolean;
@@ -47,14 +52,14 @@ export type Page = "dash" | "requests" | "rfqs" | "orders" | "request" | "materi
 export interface ViewState {
   page: Page; id: string | null; tab: string | null;
   q: string; status: string; view: "list" | "board"; prio: string; dept: string;
-  mq: string; mcat: string; sq: string; period: "ytd" | "12m" | "all";
+  mcat: string; period: "ytd" | "12m" | "all";
   sort: string; dir: 1 | -1;
   /** 4453: talep ayrıntısında tek siparişin sayfası (teklif kimliği); boşsa talebin sayfası. */
   siparis: string | null;
   /** 4453: sipariş sayfasının açık sekmesi ve düzenleme panelinin açıklığı. */
   siparisSekme: string;
 }
-export const V: ViewState = { page: "dash", id: null, tab: null, q: "", status: "open", view: "list", prio: "", dept: "", mq: "", mcat: "", sq: "", period: "12m", sort: "", dir: 1, siparis: null, siparisSekme: "kalemler" };
+export const V: ViewState = { page: "dash", id: null, tab: null, q: "", status: "open", view: "list", prio: "", dept: "", mcat: "", period: "12m", sort: "", dir: 1, siparis: null, siparisSekme: "kalemler" };
 
 export function settings(): Settings {
   const s = S.settings ?? DEFAULT_SETTINGS;

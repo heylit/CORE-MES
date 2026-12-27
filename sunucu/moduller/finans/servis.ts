@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { bulunamadi, dogrulama, eskiSurum, gecersiz, UygulamaHatasi } from '#cekirdek/hata.ts';
-import { islemKilidiAl } from '#cekirdek/kilit.ts';
+import { islemKilidiAl, ortakIslemKilidiAl } from '#cekirdek/kilit.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { KisitEslemesi } from '#cekirdek/kisit.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
@@ -32,12 +32,13 @@ import { gecerliButceCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { birimler as butceBirimleri, eskiAyYazilirMi, gecerliButce } from './yil-butcesi/servis.ts';
 import { cekTarihGovdesi, onayKimligi, FATURASIZ_KATEGORILER, GELIR_KATEGORILERI, IADE_KATEGORILERI, KUR_FAIZ_GECMISI_BOYU, yillikFaizdenGunluk } from '#paylasilan/sozlesme/finans.ts';
 import type { ButceGiderKalemi, DuzenliFaturaAdayi, KayitUyarisi, OnayTalebi, vergiBeyaniGovdesi, VergiBeyaniSatiri, MaliyetSatiri, AylikSeriCevabi, Belge, SatisSiparisi, SatisSevki, BeklenenOdemelerCevabi, BeklenenTahsilatlarCevabi, Cek, FinansOzetiCevabi, SiparisOdemeYontemi, KurFaizAraligi, KurFaizOzeti, OranAraligi, OranOzeti, Odeme, SabitKiymetSatiri } from '#paylasilan/sozlesme/finans.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { defterIzleri } from '../denetim/disari.ts';
+import { izleriEkle, kayitIzleri, kisiAdlari } from '../kisiler/disari.ts';
 import { makineGetir, makineler } from '../istasyonlar/disari.ts';
 import type {
   iptalGovdesi, onayAyariGovdesi, onayTalepGovdesi, onayliBosGovdesi, onayliSurumGovdesi,
   belgeDuzeltGovdesi, belgeEkleGovdesi, butceGovdesi, cekDuzeltGovdesi, cekEkleGovdesi, dagitGovdesi,
-  duzenliOdemeGovdesi, duzenliOdendiGovdesi, donemAcGovdesi, donemKilitleGovdesi, esitleGovdesi, hesapEkleGovdesi, kapanisGovdesi, faizEkleGovdesi, genelGiderOraniEkleGovdesi, kdvOraniEkleGovdesi, kdvOraniKapatGovdesi, kurFaizTopluGovdesi,
+  duzenliOdemeGovdesi, duzenliOdendiGovdesi, donemAcGovdesi, donemKilitleGovdesi, donemKilitleriCevabi, esitleGovdesi, hesapEkleGovdesi, kapanisGovdesi, faizEkleGovdesi, genelGiderOraniEkleGovdesi, kdvOraniEkleGovdesi, kdvOraniKapatGovdesi, kurFaizTopluGovdesi,
   kurCiftiGovdesi, kurCiftiGuncelleGovdesi, oranEkleGovdesi, oranTopluGovdesi, maliyetYazGovdesi, mahsupEkleGovdesi, sabitKiymetEkleGovdesi, sabitKiymetGuncelleGovdesi, sabitKiymetPasifGovdesi, odemeEkleGovdesi, oneriDurumuGovdesi, topluAktarGovdesi, virmanEkleGovdesi,
 } from '#paylasilan/sozlesme/finans.ts';
 import { cakisma } from '#cekirdek/hata.ts';
@@ -46,7 +47,7 @@ import {
   caprazKurHatasi, defterFarki, duzenliFaturaEngeli, gecerliKdvOranlari, genelKdvOrani, hesapPasifHatasi, kdvDahildenNet, kdvOraniGecerliMi, mahsupTutarlari,
   genelGiderSaatBasi, maliyetYazimi, amortismanPlani, ayEkle, aylikAmortisman, birikmisAmortisman, beklenenOdemeKorumasi, gunEkle, yaklasanSiparisTahmini,
 } from './kurallar.ts';
-import { birimiKoru, butceAlaniHatasi, butceAlaniOlurMu, butceninTamaminiGorurMu } from './kurallar.ts';
+import { birimiKoru, butceAlaniHatasi, butceAlaniOlurMu, butceninTamaminiGorurMu, eksikKapanisMaddeleri, kilitGerekcesiHatasi } from './kurallar.ts';
 import type { AmortismanGirdisi, ButceAlanlari, MaliyetTuru } from './kurallar.ts';
 import type { CekKomutu, DagitimIstegi, DefterSatiri } from './kurallar.ts';
 
@@ -385,9 +386,43 @@ const kosulluYaz = async <T>(yaz: () => Promise<T | null>): Promise<T> => {
   return s;
 };
 
-export async function listele<T>(db: Db, ad: sorgular.ListeAdi, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; iptalDahil?: boolean | undefined }): Promise<SayfaliListe<T>> {
-  const iptal = sorgu.iptalDahil ?? false;
-  return sayfaliListe(sorgu, { say: () => sorgular.listeSay(db, ad, iptal), satirlar: (d) => sorgular.listeSatirlari<T>(db, ad, iptal, d) });
+export async function listele<T>(db: Db, ad: sorgular.ListeAdi, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; iptalDahil?: boolean | undefined; yalnizIptal?: boolean | undefined }): Promise<SayfaliListe<T>> {
+  const kapsam: sorgular.ListeKapsami = sorgu.yalnizIptal ? 'iptal' : sorgu.iptalDahil ? 'hepsi' : 'gecerli';
+  return sayfaliListe(sorgu, { say: () => sorgular.listeSay(db, ad, kapsam), satirlar: async (d) => izEkle(db, ad, await sorgular.listeSatirlari<T>(db, ad, kapsam, d)) });
+}
+interface KurAnahtari { paraBirimi: string; tarih: string }
+async function kurIzleriEkle<T extends KurAnahtari>(db: Db, satirlar: T[]): Promise<T[]> {
+  const anahtar = (k: KurAnahtari): string => `${k.paraBirimi} ${k.tarih}`;
+  const ham = await sorgular.kurIzleri(db, satirlar);
+  const izler = await kayitIzleri(db, ham);
+  const bul = new Map(ham.map((h, i) => [anahtar(h), izler[i]]));
+  return satirlar.map((s) => ({ ...s, iz: bul.get(anahtar(s)) }));
+}
+async function defterIziEkle<T>(db: Db, tablo: 'finans_hesap' | 'finans_sabit_kiymet', satirlar: readonly (T & { id: number })[]): Promise<T[]> {
+  const acanlar = await sorgular.finansAcanlari(db, tablo, satirlar.map((s) => s.id));
+  const defter = await defterIzleri(db, tablo, acanlar.map((a) => ({ id: a.id })));
+  return izleriEkle(db, satirlar, acanlar.map((a, i) => ({ ...defter[i]!, ...a })));
+}
+interface KdvAnahtari { oran: string; gecerlilikBaslangic: string }
+async function kdvIzleriEkle<T>(db: Db, satirlar: readonly (T & KdvAnahtari)[]): Promise<T[]> {
+  const anahtar = (k: KdvAnahtari): string => `${k.oran}|${k.gecerlilikBaslangic}`;
+  const acanlar = await sorgular.kdvAcanlari(db);
+  const defter = await defterIzleri(db, 'finans_kdv_orani', acanlar.map((a) => ({ oran: Number(a.oran), gecerlilik_baslangic: a.gecerlilikBaslangic })));
+  const izler = await kayitIzleri(db, acanlar.map((a, i) => ({ ...defter[i]!, acanId: a.acanId, acilis: a.acilis })));
+  const bul = new Map(acanlar.map((a, i) => [anahtar(a), izler[i]]));
+  return satirlar.map((s) => ({ ...s, iz: bul.get(anahtar(s)) }));
+}
+// 5047: iz yalnız listede vardır; tekil cevap ve skor girdisi taşımaz.
+async function izEkle<T>(db: Db, ad: sorgular.ListeAdi, satirlar: T[]): Promise<T[]> {
+  if (ad === 'kurCifti') return kurIzleriEkle(db, satirlar as (T & KurAnahtari)[]);
+  if (ad === 'hesap') return defterIziEkle(db, 'finans_hesap', satirlar as (T & { id: number })[]);
+  if (ad === 'kdv') return kdvIzleriEkle(db, satirlar as (T & KdvAnahtari)[]);
+  if (!sorgular.izliListeMi(ad) || satirlar.length === 0) return satirlar;
+  const kimlikli = satirlar as (T & { id: number })[];
+  const ham = await sorgular.finansIzleri(db, ad, kimlikli.map((s) => s.id));
+  const izler = await kayitIzleri(db, ham);
+  const izById = new Map(ham.map((h, i) => [h.id, izler[i]]));
+  return kimlikli.map((s) => ({ ...s, iz: izById.get(s.id) }));
 }
 
 const belgeOku = async (db: Db, id: number, kilit = false): Promise<Belge> => {
@@ -1127,23 +1162,37 @@ export async function oneriDurumu(db: Db, k: Kullanici, g: G<typeof oneriDurumuG
   return { bulguKimligi: g.bulguKimligi };
 }
 // 3672: dönem kilidi. Kilit yalnız tamamlanmış (geçmiş) aya konur; açma gerekçelidir ve deftere yazılır.
+// Kilitleme ve açma tek sıradadır, madde işaretleme onlarla sıraya girer. Ad bütün aylar için tektir: sonraki aylara bakan denetim de aynı adı bekler.
+const DONEM_KILIDI = 'finans-donem-kilidi';
 export async function donemKilitle(db: Db, k: Kullanici, g: G<typeof donemKilitleGovdesi>, bugun: string, ek: DefterEki): Promise<{ donem: string; kilitli: boolean }> {
   if (g.donem >= bugun.slice(0, 7)) throw gecersiz('Yalnız tamamlanmış (geçmiş) bir dönem kilitlenir.');
+  await islemKilidiAl(db, DONEM_KILIDI);
   if (await sorgular.donemKilitliMi(db, g.donem)) throw gecersiz('Bu dönem zaten kilitli.');
-  await sorgular.donemKilidiYaz(db, g.donem, 'kilitle', null, k.id);
-  farkYaz(ek, [`donem:${g.donem}`, { kilitli: false }, { kilitli: true }]);
+  const eksikMaddeler = eksikKapanisMaddeleri(await sorgular.isaretliKapanisMaddeleri(db, g.donem));
+  const hata = kilitGerekcesiHatasi(eksikMaddeler, g.neden);
+  if (hata) throw gecersiz(hata);
+  await sorgular.donemKilidiYaz(db, g.donem, 'kilitle', g.neden ?? null, k.id);
+  farkYaz(ek, [`donem:${g.donem}`, { kilitli: false }, { kilitli: true, kilitlemeNedeni: g.neden ?? null, eksikMaddeler }]);
   return { donem: g.donem, kilitli: true };
 }
 export async function donemAc(db: Db, k: Kullanici, g: G<typeof donemAcGovdesi>, ek: DefterEki): Promise<{ donem: string; kilitli: boolean }> {
+  await islemKilidiAl(db, DONEM_KILIDI);
   if (!(await sorgular.donemKilitliMi(db, g.donem))) throw gecersiz('Bu dönem kilitli değil.');
   await sorgular.donemKilidiYaz(db, g.donem, 'ac', g.neden, k.id);
   farkYaz(ek, [`donem:${g.donem}`, { kilitli: true }, { kilitli: false, acmaNedeni: g.neden }]);
   return { donem: g.donem, kilitli: false };
 }
-export async function donemKilitleri(db: Db): Promise<{ kilitliDonemler: string[]; gecmis: Awaited<ReturnType<typeof sorgular.donemKilidiGecmisi>> }> {
-  return { kilitliDonemler: await sorgular.kilitliDonemler(db), gecmis: await sorgular.donemKilidiGecmisi(db) };
+export async function donemKilitleri(db: Db, bugun: string): Promise<G<typeof donemKilitleriCevabi>> {
+  const gecmis = await sorgular.donemKilidiGecmisi(db);
+  const adlar = await kisiAdlari(db, gecmis.map((s) => s.kisiId));
+  return { bugun, kilitliDonemler: await sorgular.kilitliDonemler(db), gecmis: gecmis.map((s) => ({ ...s, kisiAdi: adlar.get(s.kisiId) ?? null })) };
 }
-export async function kapanisIsaretle(db: Db, k: Kullanici, g: G<typeof kapanisGovdesi>) { await sorgular.kapanisYaz(db, g.donem, g.madde, g.isaretli, k.id); return g; }
+export async function kapanisIsaretle(db: Db, k: Kullanici, g: G<typeof kapanisGovdesi>) {
+  await ortakIslemKilidiAl(db, DONEM_KILIDI);
+  if (await sorgular.donemKilitliMi(db, g.donem)) throw gecersiz('Bu ay kilitli; kapanış maddesi değişmez. Düzeltme gerekirse ayı yönetici açar.');
+  await sorgular.kapanisYaz(db, g.donem, g.madde, g.isaretli, k.id);
+  return g;
+}
 
 // ---- Günlük sağlık skoru (1456 b): zamanlayıcı yazar, ekran yalnız okur ----
 // Girdi ekranın okuduğu veridir: aynı listeler, aynı sıra, uçların cevap şemasından ve JSON'dan geçmiş biçimde (ekranla aynı sayı).
@@ -1453,7 +1502,7 @@ export function sabitKiymetleriListele(db: Db, sorgu: { sayfa: number; sayfaBoyu
   const ay = buAy();
   return sayfaliListe(sorgu, {
     say: () => sorgular.sabitKiymetSay(db),
-    satirlar: async (d) => (await sorgular.sabitKiymetSatirlari(db, d)).map((k) => sabitKiymetHesapla(k, ay)),
+    satirlar: async (d) => defterIziEkle(db, 'finans_sabit_kiymet', (await sorgular.sabitKiymetSatirlari(db, d)).map((k) => sabitKiymetHesapla(k, ay))),
   });
 }
 
@@ -1684,7 +1733,7 @@ export function onayAyariYaz(db: Db, k: Kullanici, g: G<typeof onayAyariGovdesi>
 }
 
 // 3673 N1: onay ekranı komutu görsün diye (peşin belgede tutar, kapının baktığı KDV dahil tabandadır); hedefe göre firma, hesap, tarih ve tutar (belge para biriminde) okunur; kayıt yoksa alan boş kalır.
-async function onayAyrintisi(db: Db, hedef: string, govde: Record<string, unknown>): Promise<Omit<OnayTalebi['ayrinti'], 'ayniGunTl' | 'ayniGunTalepTl'>> {
+async function onayAyrintisi(db: Db, hedef: string, govde: Record<string, unknown>): Promise<Omit<OnayTalebi['ayrinti'], 'iptalNedeni' | 'ayniGunTl' | 'ayniGunTalepTl'>> {
   const bos = { firma: null, hesap: null, tarih: null, tutar: null };
   const metin = (d: unknown): string | null => (typeof d === 'string' && d !== '' ? d : null);
   const sayi = (d: unknown): number | null => (typeof d === 'number' && Number.isInteger(d) ? d : null);
@@ -1780,8 +1829,10 @@ async function onayEslesmesi(db: Db, satirlar: readonly sorgular.OnaySatiri[]): 
   const cikti: OnayTalebi[] = [];
   for (const t of satirlar) {
     const ayrinti = await onayAyrintisi(db, t.hedef, t.govde);
+    // Kayda yazılacak neden komutun gövdesindedir; talebin gerekçesinden farklı olabilir, onaylayan ikisini de görür.
+    const neden = t.tur === 'iptal' ? t.govde['neden'] : null;
     cikti.push({
-      id: t.id, tur: t.tur as OnayTalebi['tur'], hedef: t.hedef, tutarTl: t.tutarTl, gerekce: t.gerekce, ayrinti: { ...ayrinti, ...(gunler.get(t.id) ?? { ayniGunTl: null, ayniGunTalepTl: null }) }, talepEdenId: t.talepEdenId,
+      id: t.id, tur: t.tur as OnayTalebi['tur'], hedef: t.hedef, tutarTl: t.tutarTl, gerekce: t.gerekce, ayrinti: { ...ayrinti, iptalNedeni: typeof neden === 'string' ? neden : null, ...(gunler.get(t.id) ?? { ayniGunTl: null, ayniGunTalepTl: null }) }, talepEdenId: t.talepEdenId,
       talepEdenAdi: adlar.get(t.talepEdenId) ?? null, talepZamani: t.talepZamani, durum: t.durum as OnayTalebi['durum'],
       kararVerenAdi: t.kararVerenId === null ? null : adlar.get(t.kararVerenId) ?? null, kararZamani: t.kararZamani, kararNotu: t.kararNotu, kullanimZamani: t.kullanimZamani, surum: t.surum,
     });

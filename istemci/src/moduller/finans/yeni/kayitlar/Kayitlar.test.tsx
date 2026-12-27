@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { ornekHamVeri } from '../ornek-ham-veri.ts';
+import { ILK_SINIR } from './kurallar.ts';
 import { finansAc, json, OKUYAN, sunucuKur, YAZAN, type Istek } from '../test-ortak.tsx';
 
 // Açılışta günlük skor kendiliğinden yazılabilir (F0); testler yalnız ekranın kendi yazmalarına bakar.
@@ -31,6 +32,23 @@ describe('Kayıtlar', () => {
     await hammaddeSatiri();
     fireEvent.change(screen.getByLabelText('Kayıtlarda ara'), { target: { value: 'yok böyle bir şey' } });
     await screen.findByText('Bu filtrede kayıt yok.');
+  });
+
+  it('5047: belge satırı belgenin, avans satırı ödemenin izini gösterir', async () => {
+    const ham = ornekHamVeri();
+    const iz = (ad: string) => ({ acan: { ad, zaman: '2026-08-05T08:00:00.000Z' }, duzenleyen: null });
+    sunucuKur(OKUYAN, {}, {
+      ...ham,
+      belgeler: ham.belgeler.map((b) => (b.id === 2 ? { ...b, iz: iz('Örnek Belgeci') } : b)),
+      odemeler: ham.odemeler.map((o) => (o.id === 4 ? { ...o, iz: iz('Örnek Ödemeci') } : o)),
+    });
+    finansAc(ADRES);
+    const son = (r: HTMLElement) => (r as HTMLTableRowElement).cells[7]!;
+    expect(within(son(await hammaddeSatiri())).getByText('Örnek Belgeci')).toBeTruthy();
+    expect(screen.getAllByRole('columnheader').at(-1)?.textContent).toBe('Açan / düzenleyen');
+    expect(screen.getAllByText('Örnek Ödemeci').length).toBeGreaterThan(0);
+    const izsiz = screen.getAllByRole('row').find((r) => (r as HTMLTableRowElement).cells[2]?.textContent === 'S-1')!;
+    expect(son(izsiz).textContent).toBe('—');
   });
 
   it('yazma yetkisi olmayan satırı açar ama düzeltemez, iptal göremez', async () => {
@@ -102,16 +120,100 @@ describe('Kayıtlar', () => {
     expect(within(pencere).queryByRole('button', { name: /İptal et/ }) !== null).toBe(beklenen);
   });
 
-  it('finans.iptal olan belgeyi satır içi onayla iptal eder', async () => {
+  it('finans.iptal olan belgeyi nedeniyle iptal eder: nedensiz ve kısa nedenle istek gitmez, çift Enter tek istektir', async () => {
     const istekler = sunucuKur(YONETEN, { 'POST /finans/belgeler/2/iptal': () => json(200, { belge: ornekHamVeri().belgeler[1] }) });
     finansAc(ADRES);
     fireEvent.click(await hammaddeSatiri());
     const pencere = await screen.findByRole('dialog', { name: 'Kaydı düzenle' });
     fireEvent.click(within(pencere).getByRole('button', { name: /İptal et/ }));
     expect(istekler.some(kayitYazmasi)).toBe(false);
+    const onayla = () => fireEvent.click(within(pencere).getByRole('button', { name: 'İptali onayla' }));
+    const neden = within(pencere).getByLabelText('İptal nedeni');
+    onayla();
+    expect(await within(pencere).findByText('İptal nedeni en az 3 karakter.')).toBeTruthy();
+    fireEvent.change(neden, { target: { value: '  ab  ' } });
+    onayla();
+    expect(await within(pencere).findByText('İptal nedeni en az 3 karakter.')).toBeTruthy();
+    expect(istekler.some(kayitYazmasi)).toBe(false);
+    fireEvent.change(neden, { target: { value: ' Yanlış firmaya yazıldı ' } });
+    fireEvent.keyDown(neden, { key: 'Enter' });
+    fireEvent.keyDown(neden, { key: 'Enter' });
+    await waitFor(() => expect(istekler.some(kayitYazmasi)).toBe(true));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(istekler.filter(kayitYazmasi)).toEqual([{ yontem: 'POST', yol: '/finans/belgeler/2/iptal', govde: { surum: 1, neden: 'Yanlış firmaya yazıldı' } }]);
+  });
+
+  it('avans ödemesi de nedeniyle iptal edilir: istek ödeme ucuna, yazılan nedenle ve ödemenin sürümüyle gider', async () => {
+    const ham = ornekHamVeri();
+    const avans = { ...ham.odemeler[0]!, id: 77, surum: 6, yon: 'gider' as const, tutar: '4500.00', kalan: '4500.00', aciklama: 'ORN avans' };
+    ham.odemeler = [...ham.odemeler, avans];
+    const istekler = sunucuKur(YONETEN, { 'POST /finans/odemeler/77/iptal': () => json(200, { odeme: avans }) }, ham);
+    finansAc(ADRES);
+    await hammaddeSatiri();
+    fireEvent.click((await screen.findAllByRole('row', { name: /ORN avans|4\.500/ }))[0]!);
+    const pencere = await screen.findByRole('dialog', { name: 'Kayıt' });
+    fireEvent.click(within(pencere).getByRole('button', { name: /İptal et/ }));
+    fireEvent.change(within(pencere).getByLabelText('İptal nedeni'), { target: { value: 'Yanlış hesaptan yazıldı' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'İptali onayla' }));
-    await waitFor(() => expect(istekler.find(kayitYazmasi)?.yol).toBe('/finans/belgeler/2/iptal'));
-    expect(istekler.find(kayitYazmasi)!.govde).toEqual({ surum: 1 });
+    await waitFor(() => expect(istekler.filter(kayitYazmasi)).toEqual([{ yontem: 'POST', yol: '/finans/odemeler/77/iptal', govde: { surum: 6, neden: 'Yanlış hesaptan yazıldı' } }]));
+  });
+
+  it('"İptal edilen" süzgeci kayıtları nedeniyle listeler; öteki süzgeçlerin sayısı değişmez, satır pencere açmaz', async () => {
+    const ham = ornekHamVeri();
+    ham.belgeler = ham.belgeler.map((b) => (b.id === 6 ? { ...b, belgeNo: 'ORN-6', iptalNedeni: 'İki kez kesildi' } : b));
+    sunucuKur(OKUYAN, {}, ham);
+    finansAc(ADRES);
+    await hammaddeSatiri();
+    const suzgec = screen.getByRole('group', { name: 'Kayıt süzgeci' });
+    const yazilar = () => within(suzgec).getAllByRole('button').map((d) => d.textContent);
+    const cip = await within(suzgec).findByRole('button', { name: 'İptal edilen 2' });
+    const once = yazilar();
+    fireEvent.click(cip);
+    const tablo = await screen.findByRole('table', { name: 'İptal edilen kayıtlar' });
+    const satir = within(tablo).getByRole('row', { name: /ORN-6/ });
+    expect(satir.textContent).toContain('İki kez kesildi');
+    // Bu listede ay başlığı yok: yılı satırın kendisi söyler.
+    expect(satir.textContent).toMatch(/^\S*\d{1,2} \p{L}+ \d{4}/u);
+    expect(screen.getByPlaceholderText('Cari, fatura no, tür veya iptal nedeni ara')).toBeTruthy();
+    expect(within(tablo).getAllByText('Yazılmamış')).toHaveLength(1);
+    expect(screen.queryByRole('table', { name: 'Kayıtlar' })).toBeNull();
+    expect(screen.getByText('İptal edilen kayıtlar toplamlara girmez.')).toBeTruthy();
+    expect(cip.getAttribute('aria-pressed')).toBe('true');
+    expect(within(suzgec).getByRole('button', { name: /^Tümü/ }).getAttribute('aria-pressed')).toBe('false');
+    expect(yazilar()).toEqual(once);
+    fireEvent.click(satir);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Kayıtlarda ara'), { target: { value: 'iki kez' } });
+    await waitFor(() => expect(within(tablo).queryByText('Yazılmamış')).toBeNull());
+    fireEvent.change(screen.getByLabelText('Kayıtlarda ara'), { target: { value: '' } });
+    fireEvent.click(within(suzgec).getByRole('button', { name: /^Tümü/ }));
+    expect(await screen.findByRole('table', { name: 'Kayıtlar' })).toBeTruthy();
+    expect(screen.getByPlaceholderText('Cari, fatura no, açıklama veya kategori ara')).toBeTruthy();
+  });
+
+  it('uzun iptal listesi sınırla açılır, kalanı düğmeyle gelir', async () => {
+    const ham = ornekHamVeri();
+    const iptal = ham.belgeler.find((b) => b.id === 6)!;
+    ham.belgeler = [...ham.belgeler, ...Array.from({ length: ILK_SINIR }, (_, i) => ({ ...iptal, id: 1000 + i }))];
+    sunucuKur(OKUYAN, {}, ham);
+    finansAc(ADRES);
+    await hammaddeSatiri();
+    fireEvent.click(await screen.findByRole('button', { name: `İptal edilen ${String(ILK_SINIR + 2)}` }));
+    const satirSayisi = () => within(screen.getByRole('table', { name: 'İptal edilen kayıtlar' })).getAllByRole('row').length - 1;
+    await waitFor(() => expect(satirSayisi()).toBe(ILK_SINIR));
+    fireEvent.click(screen.getByRole('button', { name: /Daha/ }));
+    await waitFor(() => expect(satirSayisi()).toBe(ILK_SINIR + 2));
+  });
+
+  it('iptaller okunamazsa Kayıtlar çalışır; süzgeçte hata yazar, boş liste gösterilmez', async () => {
+    sunucuKur(OKUYAN);
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((adres: string, s?: RequestInit) => (adres.includes('yalnizIptal=true') ? Promise.resolve(json(500, { kod: 'SUNUCU', mesaj: 'Sunucu hatası.' })) : asil(adres, s))));
+    finansAc(ADRES);
+    await hammaddeSatiri();
+    fireEvent.click(screen.getByRole('button', { name: 'İptal edilen' }));
+    expect(within(await screen.findByRole('alert')).getByRole('button', { name: 'Yeniden dene' })).toBeTruthy();
+    expect(screen.queryByText('İptal edilen kayıt yok.')).toBeNull();
   });
 
   it('cari adı firma kartına gider', async () => {

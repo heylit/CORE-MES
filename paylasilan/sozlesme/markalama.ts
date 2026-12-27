@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
@@ -115,6 +116,7 @@ export const tanimSemasi = z.object({
   alanlar: z.array(alanSemasi),
   surum: surumSemasi,
   degismeZamani: zamanSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 
 export const tanimlarCevabi = z.object({ tanimlar: z.array(tanimSemasi) });
@@ -153,6 +155,16 @@ export const operasyonSemasi = z.object({
 });
 export const operasyonlarCevabi = z.object({ operasyonlar: z.array(operasyonSemasi) });
 export const malzemeParametresi = z.object({ malzemeId: id });
+// Yer, malzemeye bağlı 3B modelin üstünde işaretlenir. Harf tanımdaki kimliktir (merkezin iç sırası); ekranda gösterilmez (2138-2).
+export const MODEL_BICIMLERI = ['step', 'iges', 'stl', 'glb', 'gltf'] as const;
+export const markalamaModelleriCevabi = z.object({
+  modeller: z.array(z.object({
+    belgeId: id, belgeAdi: z.string(), revizyonId: id, harf: z.string(), revKodu: z.string().nullable(), durum: z.enum(['taslak', 'yayinda']), bicim: z.enum(MODEL_BICIMLERI),
+  })),
+  // Kişiye taslak kapalıysa tanımdaki modelin listede olmaması onun kalktığını göstermez.
+  taslakGorur: z.boolean(),
+});
+export const modelDosyasiParametresi = z.object({ malzemeId: id, belgeId: id, revizyonId: id });
 // 4072: yürürlükteki rotalarda markalama istasyonuna giden operasyonlar ve tanım durumu. Tanımlar emrin ve revizyonun
 // özelinde de olabilir; burada yalnız sayısı ve en son yazılanın kimliği verilir.
 export const istasyonOperasyonuSemasi = z.object({
@@ -357,6 +369,8 @@ export type MarkalaGovdesi = z.output<typeof markalaGovdesi>;
 export type EmirSecimi = z.output<typeof emirSecimiSemasi>;
 export type EmirAraCevabi = z.output<typeof emirAraCevabi>;
 export type MarkalamaOperasyonSecimi = z.output<typeof operasyonSemasi>;
+export type MarkalamaModelleriCevabi = z.output<typeof markalamaModelleriCevabi>;
+export type MarkalamaModeli = MarkalamaModelleriCevabi['modeller'][number];
 export type OperasyonlarCevabi = z.output<typeof operasyonlarCevabi>;
 export type IstasyonOperasyonu = z.output<typeof istasyonOperasyonuSemasi>;
 export type IstasyonOperasyonlariCevabi = z.output<typeof istasyonOperasyonlariCevabi>;

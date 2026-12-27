@@ -1,7 +1,7 @@
 import { KONTROL_DISI_TIPI_ILETISI, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
 import { ON_ROTA_KONTROL_DIS_TURLERI } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import { YENI_ADIM_VARSAYILANI } from '#paylasilan/sozlesme/rota.ts';
-import type { Bagimlilik, GerceklesenKaynagi, GerceklesenTuru, KontrolNoktasi, MakineKullanimi, ParametreDegeri, ParametreDegerleri, ParametreTuru, RevizyonDurumu, RevizyonKomutu, SablonAdimDegeri, SablonSahneHareketi, SartnameKapsami, TalimatAsamasi } from '#paylasilan/sozlesme/rota.ts';
+import type { Bagimlilik, GerceklesenKaynagi, GerceklesenTuru, KontrolNoktasi, MakineKullanimi, ParametreDegeri, ParametreDegerleri, ParametreTuru, RevizyonDurumu, RevizyonKomutu, SablonAdimDegeri, SablonSahneHareketi, SartnameKapsami, SartnameKopyasi, TalimatAsamasi } from '#paylasilan/sozlesme/rota.ts';
 import { oncullerCikar } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
 import type { Oncul } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
 import { ROTA_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
@@ -1121,6 +1121,33 @@ export function eksikZorunlular(alanlar: readonly SartnameAlani[], cozulmus: Rea
 
 // Fason adım fason ya da ikisi kapsamlı, iç adım (makine, kişi, istasyon ya da kaynaksız) iç ya da ikisi kapsamlı şartname alır (972 a).
 export const kapsamUyarMi = (kapsam: SartnameKapsami, fason: boolean): boolean => kapsam === 'ikisi' || kapsam === (fason ? 'fason' : 'ic');
+
+// Kopyalanan adımın şartnamesi neden gelmez; gelirse null. Kopya bu yüzden durmaz, gelmeyen söylenir ve revizyon notuna yazılır.
+export function sartnameTasimaEngeli(x: {
+  aktif: boolean; alanlar: readonly SartnameAlani[] | null; kapsam: SartnameKapsami; fason: boolean; degerler: Readonly<ParametreDegerleri>;
+}): string | null {
+  if (!x.aktif) return 'kullanımda değil';
+  if (x.alanlar === null) return 'yayında değil';
+  if (!kapsamUyarMi(x.kapsam, x.fason)) return x.kapsam === 'fason' ? 'yalnız fason adıma eklenir' : 'yalnız iç adıma eklenir';
+  return adimDegerleriDenetle(x.alanlar, x.degerler) === null ? null : 'değeri şartnamenin yeni sürümüne uymuyor';
+}
+
+const gelmeyenMetni = (x: SartnameKopyasi['gelmeyen'][number]): string => `OP ${x.opNo} ${x.adim}: ${x.sartname ?? 'şartnameler'} (${x.neden})`;
+
+// Gelmeyen şartname revizyon notunda da durur: rotayı onaylayan kopyalama anındaki uyarıyı görmez. Not sınırına sığmayan sayıyla yazılır;
+// yazanın kendi notu ancak o da sığmazsa kısalır.
+export function gelmeyenSartnameNotu(not: string | null, gelmeyen: SartnameKopyasi['gelmeyen'], azami: number): string | null {
+  if (gelmeyen.length === 0) return not;
+  const bas = not === null ? '' : `${not.replace(/[.\s]+$/, '')}. `;
+  const ek = (n: number): string => {
+    const kalan = gelmeyen.length - n;
+    const satirlar = [...gelmeyen.slice(0, n).map(gelmeyenMetni), ...(kalan === 0 ? [] : [n === 0 ? `${kalan} adet` : `${kalan} şartname daha`])];
+    return `Gelmeyen şartname: ${satirlar.join('; ')}.`;
+  };
+  for (let n = gelmeyen.length; n > 0; n--) if (bas.length + ek(n).length <= azami) return bas + ek(n);
+  const kisa = ek(0);
+  return bas.length + kisa.length <= azami ? bas + kisa : `${bas.slice(0, azami - kisa.length - 2)}… ${kisa}`;
+}
 
 export interface AdimSartnameDurumu {
   opNo: number; kod: string; aktif: boolean; yururlukteVar: boolean; kapsamUyar: boolean; eksikler: readonly string[];

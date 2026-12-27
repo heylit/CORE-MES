@@ -20,7 +20,8 @@ export async function fasonPayiyla<T extends EmirliSatir>(db: Db, malzemeId: num
   return paylariYaz(db, malzemeId, await oku());
 }
 const anahtar = (b: SevkBakiyesi): string => [b.konumId, b.partiId, b.statuId, b.kaliteDurumu].join(':');
-async function paylariYaz<T extends EmirliSatir>(db: Db, malzemeId: number, satirlar: readonly T[]): Promise<T[]> {
+// Kilitlemeden okur; sevkin kendisi fasonPayiyla ile okur.
+export async function paylariYaz<T extends EmirliSatir>(db: Db, malzemeId: number, satirlar: readonly T[]): Promise<T[]> {
   const paylar = new Map<string, bigint>();
   for (const p of await fasonaAyrilanlar(db, malzemeId, [...new Set(satirlar.flatMap((b) => (b.uretimEmriId === null ? [] : [b.uretimEmriId])))])) {
     paylar.set(anahtar(p), (paylar.get(anahtar(p)) ?? 0n) + p.pay);

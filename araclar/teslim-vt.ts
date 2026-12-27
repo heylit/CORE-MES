@@ -3,6 +3,7 @@ import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, readdirSync, 
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { kabuksuzArgv } from './paket-bin.ts';
 import { ekranTarayicisiSec, secimSatiri } from './ekran-tarayicisi.ts';
 import { devirMetni, EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSecimiOku, korumaDenetimiKos, korumaSatirlari } from './teslim-ci-adimlari.ts';
@@ -17,6 +18,8 @@ import { dosyaBulucu, karisikAdim, karisikKos, SIRA_TOHUMU_DEGISKENI, siraTohuml
 // Sonuç teslim klasörüne VT-SONUC.md olarak yazılır; düz `teslim-denetle` yalnız onu okur, kod çalıştırmaz.
 
 export const SONUC_DOSYASI = 'VT-SONUC.md';
+// Kırmızı adımların tam çıktısı; geçici ağaç silinince başka kopyası kalmaz (5329).
+export const KIRMIZI_DOSYASI = 'VT-KIRMIZI.log';
 export const HEDEF_PG = 18;
 
 export interface VtSonuc {
@@ -397,6 +400,35 @@ function bosPort(): Promise<number> {
 export const yakalanmamisOzetleri = (metin: string): string[] =>
   [...new Set(metin.split('\n').filter((s) => /^\s*Errors\s+[1-9]\d*\s+errors?\b/.test(s)).map((s) => s.trim().replace(/\s+/g, ' ')))];
 
+// Düşen denemelerin adı, çıktıdaki sırayla ve bir kez. node (düz çıktı ve TAP), vitest ve Playwright adı ayrı biçimde yazar; node'un sondaki
+// özeti dosya ve satırı da verir. Kesilen koşuda özet yoktur, ad akıştaki satırdan alınır.
+export function dusenDenemeler(metin: string): string[] {
+  const satirlar = stripVTControlCharacters(metin).split(/\r?\n/);
+  // Aynı ad iki dosyada olabilir; ikisi de yazılır.
+  const yer = new Map<string, string[]>();
+  for (const [i, s] of satirlar.entries()) {
+    const [, dosya] = /^test at (\S+)$/.exec(s) ?? [];
+    const ad = dosya === undefined ? undefined : nodeAdi(satirlar[i + 1] ?? '');
+    if (dosya !== undefined && ad !== undefined) yer.set(ad, [...(yer.get(ad) ?? []), dosya]);
+  }
+  const adlar = satirlar.flatMap((s) => {
+    const node = nodeAdi(s) ?? /^\s*not ok \d+ - (.+?)(?: # (?!SKIP|TODO).*)?$/.exec(s)?.[1];
+    if (node !== undefined) return / # (?:SKIP|TODO)\b/.test(node) ? [] : yer.get(node)?.map((d) => `${d} ${node}`) ?? [node];
+    const oteki = /^\s*FAIL\s+(\S.*)$/.exec(s)?.[1] ?? /^\s*\d+\) (\[[^\]]+\] › .+?)[\s─]*$/.exec(s)?.[1];
+    return oteki === undefined ? [] : [oteki.trim()];
+  });
+  return [...new Set(adlar)];
+}
+const nodeAdi = (s: string): string | undefined => /^\s*✖ (.+) \([\d.]+ms\)$/.exec(s)?.[1];
+
+// VT-SONUC.md'ye giren adlar; kalanı tam çıktıdadır.
+const DUSEN_SINIRI = 40;
+export function dusenSatirlari(metin: string): string[] {
+  const adlar = dusenDenemeler(metin);
+  if (adlar.length === 0) return [];
+  return [`Düşen ${String(adlar.length)} deneme:`, ...adlar.slice(0, DUSEN_SINIRI).map((a) => `  - ${a}`), ...(adlar.length > DUSEN_SINIRI ? [`  … ${String(adlar.length - DUSEN_SINIRI)} deneme daha`] : [])];
+}
+
 const sonSatirlar = (metin: string, n = 6): string[] => metin.split('\n').filter((s) => s.trim() !== '').slice(-n);
 
 // Birleştirici yamaları commit olarak uygular (git am); ana dal sonradan aynı satırları değiştirse de yamanın patch-id'si
@@ -476,6 +508,13 @@ export function kararDosyalari(g: Pick<VtGirdisi, 'yamalar' | 'dayanaklar'>): st
 export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirlar: string[] }> {
   const satirlar: string[] = [];
   const yaz = (s: string): void => { satirlar.push(s); console.log(s); };
+  // Önceki denemenin çıktısı bu denemenin sanılmasın.
+  const kirmiziYolu = join(g.klasor, KIRMIZI_DOSYASI);
+  rmSync(kirmiziYolu, { force: true });
+  const kirmiziSatirlari = (ad: string, cikti: string): string[] => {
+    writeFileSync(kirmiziYolu, `==== ${ad}\n${cikti}\n`, { flag: 'a' });
+    return [...dusenSatirlari(cikti), `Tam çıktı: ${KIRMIZI_DOSYASI}`];
+  };
   const baslangic = new Date().toISOString();
   const kip: 'hizli' | 'tam' = g.tam ? 'tam' : 'hizli';
   const shalar = g.yamalar.map((y) => y.sha256);
@@ -639,7 +678,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       gecti &&= tamam;
       yaz(`${tamam ? 'GEÇTİ  ' : 'KIRMIZI'} ${ad}${bos ? ' (desen hiçbir test bulmadı)' : ''}`);
       // Playwright özeti tek satırda bütün testleri sayar; sonuç dosyası okunur kalsın diye satır kısaltılır.
-      for (const s of sonSatirlar(cikti)) yaz(`    ${s.length > 600 ? `${s.slice(0, 600)} …` : s}`);
+      for (const s of [...(tamam ? [] : kirmiziSatirlari(ad, cikti)), ...sonSatirlar(cikti)]) yaz(`    ${s.length > 600 ? `${s.slice(0, 600)} …` : s}`);
       const yakalanmamis = yakalanmamisOzetleri(cikti);
       if (!tamam && yakalanmamis.length) yaz(`    Yakalanmamış hata: testler geçse de vitest çıkış kodu 1 (${yakalanmamis.join(' | ')}); çıktıdaki "Unhandled" bölümüne bakın.`);
       if (!tamam && cikti.includes('is already used')) yaz('    Ekran kapısı dolu: açık 4100/4101 sunucusunu kapatıp yeniden koşun (deneme kendi sunucusunu açar).');
@@ -668,7 +707,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
           psql('postgres', ['-c', 'CREATE DATABASE tmiv2_test']);
           psql('tmiv2_test', ['-v', 'goc_parola=tmiv2-goc', '-v', 'uygulama_parola=tmiv2-uygulama', '-f', join(agac, 'araclar', 'vt', 'kurulum.sql')]);
         }
-        const sonuc = karisikKos(adimlar, (c) => calistir(c), (c) => sonSatirlar(c));
+        const sonuc = karisikKos(adimlar, (c) => calistir(c), (c) => [...kirmiziSatirlari(`rastgele sıra, tohum ${String(tohum)}`, c), ...sonSatirlar(c)]);
         sonuc.satirlar.forEach(yaz);
         gecti &&= sonuc.gecti;
         if (!gecti) {

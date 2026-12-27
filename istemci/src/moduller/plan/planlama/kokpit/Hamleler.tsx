@@ -95,14 +95,15 @@ export function Hamleler({ m, e, isId, zaman, uygula, tek = false, oneri, surum,
     const bitis = !oz ? null : al ? oz.bitis ?? null : onizlemeBitisi(m, e, oz.isler.map((y) => ({ isId: y.isId, C: y.C })));
     const kazanc = bitis !== null && e.bitis !== null ? e.bitis - bitis : null;
     const gec = bitis !== null && e.termin !== null ? bitis - e.termin : null;
-    const itilen = oz && !al ? oz.isler.filter((y) => y.tur !== 'tasinan').length : 0;
+    const itilen = oz && !al ? oz.isler.filter((y) => y.tur === 'itilen' || y.tur === 'cekilen').length : 0;
+    const kayan = oz && !al ? oz.isler.filter((y) => y.tur === 'kayan').length : 0;
     // Plana almada ilk adımın oturduğu saat sunucudan gelir (dolu ya da kapalı saatte kayar).
     const S = al ? oz?.isler[0]?.S ?? a.baslangic : a.baslangic;
     const ad = al ? e.adimlar[0]?.ad ?? '' : m.isler[a.isId]?.ad ?? '';
-    return { r, bitis, kazanc, gec, itilen, al, belirsiz: al && oz !== null && bitis === null, yer: `${ad} → ${kod(a.tezgah)} · ${zaman(S).slice(6)}` };
+    return { r, bitis, kazanc, gec, itilen, kayan, al, belirsiz: al && oz !== null && bitis === null, yer: `${ad} → ${kod(a.tezgah)} · ${zaman(S).slice(6)}` };
   };
   const satir = (a: TurAdayi, sira = 0) => {
-    const { r, bitis, kazanc, gec, itilen, al, belirsiz, yer } = ozet(a);
+    const { r, bitis, kazanc, gec, itilen, kayan, al, belirsiz, yer } = ozet(a);
     const gecBirakir = gec !== null && gec > 0.01 && e.durum !== 'gec';
     const dugme = al ? 'Yerleştir' : 'Taşı';
     return (
@@ -112,7 +113,7 @@ export function Hamleler({ m, e, isId, zaman, uygula, tek = false, oneri, surum,
           <small>
             {r === undefined ? 'hesaplanıyor'
               : belirsiz ? 'bitişi planlanınca belli olur' : bitis === null ? 'sonucu sunucu taşırken denetler'
-                : `biter ${zaman(bitis).slice(6)}${kazanc !== null && kazanc > 0.01 ? ` · ${sureYaz(kazanc)} erken` : ''}${gec === null ? '' : gec > 0.01 ? ` · ${al ? '' : 'yine '}${sureYaz(gec)} geç` : ' · termine yetişir'}${itilen ? ` · aynı emrin ${String(itilen)} adımı kayar` : ''}`}
+                : `biter ${zaman(bitis).slice(6)}${kazanc !== null && kazanc > 0.01 ? ` · ${sureYaz(kazanc)} erken` : ''}${gec === null ? '' : gec > 0.01 ? ` · ${al ? '' : 'yine '}${sureYaz(gec)} geç` : ' · termine yetişir'}${itilen ? ` · aynı emrin ${String(itilen)} adımı kayar` : ''}${kayan ? ` · başka siparişlerin ${String(kayan)} işi arkaya kayar` : ''}`}
           </small>
         </span>
         <Dugme tur={sira === 0 && (yalnizKazanc || (gec !== null && gec <= 0.01)) ? 'birincil' : 'ikincil'} simge="check" disabled={!uygula || r === undefined} onClick={() => { uygula?.(a, gecBirakir); }}>{tek ? (gecBirakir ? `Yine de ${al ? 'yerleştir' : 'taşı'}` : `${dugme}, sıradaki`) : dugme}</Dugme>

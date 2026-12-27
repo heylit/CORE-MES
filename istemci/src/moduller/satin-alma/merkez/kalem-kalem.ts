@@ -208,7 +208,7 @@ export function siparisKalemleriHTML(r: PurchaseRequest, { tedarikciSutunu = tru
     // 3799: döviz tutarın altında TL karşılığı, talebin kuruyla (siparişte sabit kur).
     if (tutar !== null) toplam.set(o.q.currency, (toplam.get(o.q.currency) ?? 0) + tutar);
     const tl = (n: number) => `${money(n, o.q.currency)}${o.q.currency === "TRY" ? "" : `<span class="sub">${money(n * rateFor(r, o.q, settings()))}</span>`}`;
-    return `<tr><td class="lead"><b>${esc(it.name)}</b>${it.spec ? `<span class="sub">${esc(it.spec)}</span>` : ""}</td>
+    return `<tr><td class="lead"><b>${esc(it.name)}</b>${it.spec ? `<span class="sub">${esc(it.spec)}</span>` : ""}${l?.ikame ? `<span class="sub">Alternatif: <span class="sa-kirilmaz">${esc(l.ikame.kod)}</span> (istenen <span class="sa-kirilmaz">${esc(l.ikame.istenenKod)}</span>)</span>` : ""}</td>
       ${tedarikciSutunu ? `<td data-l="Tedarikçi">${esc(supName(o.q))}${o.orderNo ? `<span class="sub">${esc(o.orderNo)}</span>` : ""}</td>` : ""}
       <td class="r num" data-l="Sipariş miktarı">${isNum(miktar) ? `${numIn(miktar)} ${esc(birim)}` : "–"}</td>
       <td class="r num" data-l="Birim fiyat">${fiyat === null ? "–" : tl(fiyat)}</td>

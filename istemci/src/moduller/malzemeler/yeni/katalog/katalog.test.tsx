@@ -4,6 +4,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { YENI_EKRAN_ISLEMI } from '../../../../ortak/rota/yeni-ekran.tsx';
 import { ORNEK_AYAR, ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
 import { OKUYAN, YAZAN, YONETICI, json, sunucuKur, yeniEkranAc, type Yanit } from '../test-ortak.tsx';
+import { sahteHesap } from '../../../../ortak/veri/gorunum-test-ortak.ts';
 import { tabloTercihleriniSifirla } from '../../../../ortak/veri/tablo-tercihi.ts';
 
 // Çizim merkezinin parçaları kendi testlerinde sınanır; burada hangi kart no'larıyla ve nerede çağrıldıkları ölçülür.
@@ -636,6 +637,22 @@ describe('4520 a: sade katalog tablosu', () => {
     for (const ad of GIZLI) expect(within(tablo()).queryByRole('columnheader', { name: ad })).toBeNull();
   });
 
+  test('5047: açan ve düzenleyen varsayılan görünür, bilgi sütunlarının arkasındadır; başlıktan son dokunulana göre sıralanır', async () => {
+    const izli = (kimlik: string, no: number, kod: string, acilis: string, duzenleme: string | null) => ({
+      ...satir(kimlik, no, ornekKayit(kimlik, kod, `Deneme ${kimlik}`)),
+      iz: { acan: { ad: 'ORN Açan', zaman: acilis }, duzenleyen: duzenleme === null ? null : { ad: 'ORN Düzenleyen', zaman: duzenleme } },
+    });
+    kur(OKUYAN, kartlar(izli('m1', 1, 'HM-IZ-00001', '2026-10-01T09:00:00+03:00', '2026-10-20T09:00:00+03:00'), izli('m2', 2, 'HM-IZ-00002', '2026-10-10T09:00:00+03:00', null)));
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-IZ-00001');
+    expect(within(tablo()).getByTitle('Düzenleyen: ORN Düzenleyen, 20.10.2026 09:00')).toBeTruthy();
+    const adlar = within(tablo()).getAllByRole('columnheader').map((h) => h.getAttribute('aria-label') ?? h.textContent?.trim());
+    expect(adlar.at(-1)).toBe('Açan / düzenleyen');
+    const kodlar = () => [...tablo().querySelectorAll('tbody .tc-tk-kod')].map((h) => h.textContent);
+    fireEvent.click(within(tablo()).getByRole('button', { name: /^Açan \/ düzenleyen(?! sütunu)/ }));
+    expect(kodlar()).toEqual(['HM-IZ-00002', 'HM-IZ-00001']);
+  });
+
   test('kayıtlı kişisel gruplama ve sütun tercihi korunur', async () => {
     eskiTercihler();
     kur(OKUYAN, liste());
@@ -846,6 +863,7 @@ describe('3881 b: katalog veri ızgarası', () => {
 
   test('hazır "Onay bekleyen" görünümü onaydaki kartları, "Tümü" hepsini gösterir; kayıtlı görünüm süzgeci geri kurar', async () => {
     kur(OKUYAN, liste());
+    sahteHesap().kur(fetch);
     yeniEkranAc(KOK);
     await screen.findByText('HM-IZG-00001');
     const gorunumler = within(digerAc()).getByRole('group', { name: 'Kayıtlı görünümler' });
@@ -859,6 +877,7 @@ describe('3881 b: katalog veri ızgarası', () => {
     fireEvent.click(within(gorunumler).getByRole('button', { name: 'Görünümü kaydet' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Plastikler' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await within(gorunumler).findByRole('button', { name: 'Plastikler' });
     fireEvent.click(within(gorunumler).getByRole('button', { name: 'Tümü' }));
     expect(kodlar()).toHaveLength(3);
     fireEvent.click(within(gorunumler).getByRole('button', { name: 'Plastikler' }));

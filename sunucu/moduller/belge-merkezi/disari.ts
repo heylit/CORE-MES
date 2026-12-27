@@ -26,6 +26,8 @@ export { kayitlarinKucukResimleri } from './servis.ts';
 export { cizimiTaslakKalanlar, malzemeBelgesininRevizyonlari, malzemelerinParcaCizimleri, malzemeninTeknikResimleri, type TeknikResimRevizyonu } from './servis.ts';
 // 3998-5: Değişiklik Yönetimi'nin parça revizyonları ve konfigürasyon kilidi için 3B model revizyonları; yetki denetlemez.
 export { malzemeninModelRevizyonlari, type ModelRevizyonu } from './servis.ts';
+// 5316: Markalama 3B modeli kendi sayfa yetkisiyle gösterir; taslak kuralı içeridedir, malzeme kapsamını çağıran denetler.
+export { malzemeninGorunurDosyasi, malzemeninGorunurRevizyonlari } from './servis.ts';
 // 3908: Değişiklik Yönetimi'nin ECO kapısı parça çizimi yayınlanırken sorulur; bağı kablolama.ts kurar.
 export { cizimYururluguDinle, type CizimYururlukDinleyicisi } from './servis.ts';
 export { ecoKapisiKaydet, type CizimEcoKapisi, type CizimEcoKapisiGirdisi } from './servis.ts';
@@ -61,3 +63,4 @@ export { belgeEtiketleri as yonetimBelgesiEtiketleri, roluSecenBelgeSayisi, suru
 // 4886 D4b: mevzuat ve standart kayıtlarının etiketleri; takip günleri Denetim'e verilir ve kişinin yetkisiyle süzülür.
 export { kaynakEtiketleri as disKaynakEtiketleri, kontrolEtiketleri as disKaynakKontroluEtiketleri } from './dis-kaynak/sorgular.ts';
 export { takipGunleri as belgeTakipGunleri, type TakipGunu as BelgeTakipGunu } from './yonetim/servis.ts';
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

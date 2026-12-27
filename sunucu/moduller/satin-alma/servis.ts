@@ -48,6 +48,7 @@ import { operasyonTipleri } from '../istasyonlar/disari.ts';
 import { emirBaglami, kalemBaglamlari, kalemEmirleri } from './alternatif-baglami.ts';
 import { siparisFazlalari } from './fazla.ts';
 import { siparisFasonlari, siparisFasonToplamlari } from './siparis-fason.ts';
+import { siparisIzleri, talepIzleri, teklifIzleri } from './kayit-izi.ts';
 import { bildirimGonder, bildirimKapat, kalanGun, kararMetni, kisiIsEpostalari, type EpostaEki, type KademeKaydi } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { departmanListesi, resmiTatilGunleri } from '../ik/disari.ts';
@@ -95,6 +96,8 @@ import { degisenFasonIsEmirleri, degisenMalzemeler, terminBildir } from './termi
 import { ondalikMetinSemasi } from '#paylasilan/ondalik.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { KARNE_EN_AZ_TESLIM } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import type { IsEmriSartnamesi } from '#paylasilan/sozlesme/rota.ts';
+import { kalemSartnamesi } from './kalem-sartnamesi-kurallar.ts';
 
 const ad = (harita: Map<number, string>, id: number | null) => (id === null ? null : harita.get(id) ?? null);
 
@@ -201,6 +204,12 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
   const gerekceYazanlar = await kisiAdlari(db, [...onaysizlar.values()].map((o) => o.kisiId));
   const bugun = tesisGunu(new Date());
   const genelKdvler = await genelKdvOranlari(db, [...new Set(a.siparisler.map((x) => x.siparisTarihi ?? bugun))]);
+  const alternatifKodlari = await malzemeOzetleri(db, [...new Set(a.siparisSatirlari.flatMap((r) => (r.alternatifNo === null || r.anaNo === null ? [] : [r.alternatifNo, r.anaNo])))]);
+  const ikameNotu = (r: (typeof a.siparisSatirlari)[number]) => {
+    const kod = r.alternatifNo === null ? undefined : alternatifKodlari.get(r.alternatifNo)?.kod;
+    const istenenKod = r.anaNo === null ? undefined : alternatifKodlari.get(r.anaNo)?.kod;
+    return kod === undefined || istenenKod === undefined ? {} : { ikame: { kod, istenenKod } };
+  };
   const siparisKur = (x: (typeof a.siparisler)[number], talepIptal = false): SiparisCikisi => {
     const satirlar = a.siparisSatirlari.filter((r) => r.talepId === x.talepId && r.teklifId === x.teklifId).map((r) => {
       const t = toplamlar.get(r.id);
@@ -210,7 +219,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
         id: r.id, kalemId: r.kalemId, miktar, birim: r.birim, teslimAlinan,
         iadeEdilen: t?.iade == null ? null : sade(t.iade), iadeBekleme: t?.iadeBekleme ?? null,
         sonTeslimTarihi: t?.sonTarih ?? null, fazlaTeslim: fazlalar.get(r.id)?.ozet.fazla ?? null, fazla: fazlalar.get(r.id)?.ozet ?? null, parcaRevizyonu: r.parcaRevizyonu,
-        beklenenTeslim: r.beklenenTeslim, notlar: r.notlar,
+        beklenenTeslim: r.beklenenTeslim, notlar: r.notlar, ...ikameNotu(r),
       };
     });
     return {
@@ -423,7 +432,7 @@ export async function acilis(db: Db, k: Kullanici): Promise<AcilisCevabi> {
     // teklifi satın almayı yazan ister; formu o basar. Onay formunu onaylayan da basar: ona şablon değil yalnız bant gider (4454 D3).
     ...(form ? { onayFormuBandi: onayFormuBandi(form.icerik) } : {}),
     ...(form && k.islemler.includes(ISLEM.yaz) ? { teklifIstekFormu: form } : {}),
-    ...(tam ? { siparisFasonlari: await siparisFasonToplamlari(db) } : {}),
+    ...(tam ? { siparisFasonlari: await siparisFasonToplamlari(db), siparisIzleri: await siparisIzleri(db, talepler), teklifIzleri: await teklifIzleri(db, talepler) } : {}),
   };
 }
 const ayarGorunumu = (k: Kullanici, a: AyarlarCikisi): AyarlarCikisi => (fiyatGorurMu(k.islemler) ? a : fiyatsizAyar(a));
@@ -820,6 +829,7 @@ export async function taleplerim(db: Db, k: Kullanici, sinir: number, kapsam: 'b
   const incelemeler = await talepIncelemeleri(db, talepler);
   const sayilar = await s.talepSayilari(db, talepler.map((t) => t.id));
   const dortGoz = await sistemAyariOku(db, 'satin-alma.dort-goz');
+  const izler = await talepIzleri(db, talepler);
   const taban = gorunenler.map((t) => talebim(t, baglar, karsiliklar, ozellikler, kabuller, sartli, siparisTerminleri, gelenler));
   const musteriTerminleri = await kalemMusteriTerminleri(db, taban);
   const duzenlemeler = await duzenlemeEkleri(db, k, talepler);
@@ -828,7 +838,7 @@ export async function taleplerim(db: Db, k: Kullanici, sinir: number, kapsam: 'b
       const b = { ...musteriTerminli(taban[i]!, musteriTerminleri), ...duzenlemeler.get(t.id),
         statu: tamTalepStatusu(t, t.birlesme == null ? undefined : birlesenler.get(t.birlesme.talepId)), ...talepEkAlanlari(t, gorunenler[i]!, k, birlesenler, baglar, dortGoz), proje: projeler.get(t.id) ?? null,
         inceleme: incelemeler.get(t.id) ?? null, ...(sayilar.has(t.id) ? { sayi: sayilar.get(t.id)! } : {}) };
-      return b.benim ? b : baskasininTalebi(b, k.islemler);
+      return { ...(b.benim ? b : baskasininTalebi(b, k.islemler)), iz: izler[i]! };
     }),
     toplam: satirlar.length,
   };
@@ -1604,11 +1614,13 @@ async function kalemBaglariKur(db: Db, satirlar: Awaited<ReturnType<typeof s.kal
   const isler = await isEmriOzetleri(db, satirlar.flatMap((r) => (r.isEmriId === null ? [] : [r.isEmriId])));
   const firmaId = (id: number) => { const k = isler.get(id)?.kaynak; return k?.tur === 'fason' ? k.id : null; };
   const firmalar = await firmaOzetleri(db, [...new Set([...isler.keys()].flatMap((id) => { const f = firmaId(id); return f === null ? [] : [f]; }))]);
+  const sartnameler = isler.size === 0 ? new Map<number, IsEmriSartnamesi[]>() : await isEmriSartnamesiCozucu(db, [...isler.keys()]);
   const m = new Map<string, KalemBagiCikisi[]>();
   for (const r of satirlar) {
     const kart = r.uygulananMalzemeNo === null ? undefined : kartlar.get(r.uygulananMalzemeNo);
     const ie = r.isEmriId === null ? null : (isler.get(r.isEmriId) ?? null);
     const f = r.isEmriId === null ? null : firmaId(r.isEmriId);
+    const sartname = r.isEmriId === null ? [] : sartnameler.get(r.isEmriId) ?? [];
     const bag: KalemBagiCikisi = {
       kalemId: r.kalemId,
       uygulanan: r.uygulananMalzemeNo === null ? null
@@ -1616,6 +1628,7 @@ async function kalemBaglariKur(db: Db, satirlar: Awaited<ReturnType<typeof s.kal
       fason: r.isEmriId === null ? null : {
         isEmriId: r.isEmriId, uretimEmriId: ie?.uretimEmriId ?? null, emirNo: ie?.emirNo || null, opNo: ie?.opNo ?? null, adim: ie?.ad ?? null,
         firmaId: f, firmaAdi: f === null ? null : (firmalar.get(f)?.ad ?? null),
+        ...(sartname.length === 0 ? {} : { sartnameler: sartname.map(kalemSartnamesi) }),
       },
     };
     m.set(r.talepId, [...(m.get(r.talepId) ?? []), bag]);
@@ -4691,6 +4704,10 @@ export interface StokYokKaynagi {
 export type ParcaRevizyonuCozucusu = (db: Db, malzemeNolari: readonly number[]) => Promise<Map<number, string>>;
 let parcaRevizyonuCozucu: ParcaRevizyonuCozucusu = async () => new Map();
 export function parcaRevizyonuCozucusuKaydet(cozucu: ParcaRevizyonuCozucusu): void { parcaRevizyonuCozucu = cozucu; }
+// 5314: fason kalemin iş emrine sabitlenen şartnameler; rota bu modülle aynı katta olduğundan bağı kablolama kurar.
+export type IsEmriSartnamesiCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<Map<number, IsEmriSartnamesi[]>>;
+let isEmriSartnamesiCozucu: IsEmriSartnamesiCozucusu = async () => new Map();
+export function isEmriSartnamesiCozucusuKaydet(cozucu: IsEmriSartnamesiCozucusu): void { isEmriSartnamesiCozucu = cozucu; }
 async function siparisRevizyonlariniYaz(db: Db, talepId: string, oncekiler: readonly number[] = []): Promise<void> {
   const satirlar = await s.revizyonsuzSiparisSatirlari(db, talepId, oncekiler);
   if (satirlar.length === 0) return;

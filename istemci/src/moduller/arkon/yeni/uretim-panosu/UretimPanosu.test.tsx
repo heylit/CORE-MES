@@ -6,6 +6,7 @@ import { arkonAc, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
 import { depoModulu } from '../veri/depo.ts';
 import { haliUnut } from './donus.ts';
 import { ornekCevap } from './ornek.ts';
+import { sahteHesap } from '../../../../ortak/veri/gorunum-test-ortak.ts';
 
 // 4714: Üretim > Tablo ekranı. Sayılar sunucudan gelir; ekran yalnız okur. Veri uydurmadır (ornek.ts).
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.localStorage.clear(); haliUnut(); });
@@ -141,6 +142,8 @@ describe('Üretim tablosu (4714)', () => {
   const satir = (t: HTMLElement, ad: string) => [...t.querySelectorAll<HTMLElement>('tbody tr')].find((r) => r.querySelector('.tc-up-ad')?.textContent.startsWith(ad))!;
 
   it('işin düğmesi: hazırla paketi açar, süren işte düğme yok', async () => {
+    // Adres, tembel yüklenen sayfa gelince değişir; ilk yükleme beklemenin süresine girmesin.
+    await import('../hazirlik/Hazirlik.tsx');
     const { tablo } = await ac(ornekCevap(), undefined, { belgeler: BELGELER });
     expect(within(satir(tablo, '1ORN-UE-1')).queryByRole('button', { name: /Hazırla|Gönder|Geri çek/ })).toBeNull();
     fireEvent.click(within(satir(tablo, '2ORN-UE-2')).getByRole('button', { name: 'Hazırla: ORN-UE-2 OP 10' }));
@@ -519,6 +522,7 @@ describe('Üretim tablosu (4714)', () => {
 
   it('4714: adlı görünüm Hazırlık kümesinde kaydedilir, uygulanır, silinir; öteki kümede şerit yoktur', async () => {
     const { b } = await ac(secimli(), HAZIRLIK);
+    sahteHesap().kur(fetch);
     const arama = () => within(b).getByRole<HTMLInputElement>('searchbox');
     fireEvent.change(arama(), { target: { value: 'ORN Mil' } });
     fireEvent.click(within(b).getByRole('button', { name: 'Görünümü kaydet', hidden: true }));
@@ -526,6 +530,7 @@ describe('Üretim tablosu (4714)', () => {
     fireEvent.click(within(serit()).getByRole('button', { name: /Görünümü kaydet/ }));
     fireEvent.change(within(serit()).getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'ORN görünüm' } });
     fireEvent.click(within(serit()).getByRole('button', { name: 'Kaydet' }));
+    await within(serit()).findByRole('button', { name: 'ORN görünüm' });
     fireEvent.click(within(serit()).getByRole('button', { name: 'Tümü' }));
     expect(arama().value).toBe('');
     fireEvent.click(within(serit()).getByRole('button', { name: 'ORN görünüm' }));

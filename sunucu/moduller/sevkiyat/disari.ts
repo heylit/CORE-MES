@@ -20,6 +20,10 @@ export async function acikUrunSevkliEmirler(db: Db, emirIdleri: readonly number[
   return new Set(emirIdleri.length === 0 ? [] : await sorgu.acikUrunSevkliEmirler(db, emirIdleri));
 }
 
+// Aynı stoğu bekleyen sevkler birlikte görülsün diye (koli etiketinin lotu, 5313).
+export const emirlerinSevkKalemleri = (db: Db, emirIdleri: readonly number[]): Promise<sorgu.EmrinSevkKalemi[]> =>
+  (emirIdleri.length === 0 ? Promise.resolve([]) : sorgu.emirlerinSevkKalemleri(db, emirIdleri));
+
 // 4673: üst emrine dönen partide (Kolu geri al) kapanan emre gidiş kalmasın.
 export const acikFasonGidisiVarMi = (db: Db, emirId: number): Promise<boolean> => sorgu.acikFasonGidisiVarMi(db, emirId);
 
@@ -62,12 +66,16 @@ export { emirDagitildiYansit } from './dagitim.ts';
 export { ayarDegistiYansit, firmaDegistiYansit } from './servis.ts';
 
 // Koli etiketi (kart 1525, Etiket Merkezi okur): müşteriye giden kalemin işi, belge no, tarih ve firması; kimlik sırası korunmaz.
-export type KoliKalemi = sorgu.KoliKalemiSatiri & { firmaAdi: string | null };
+// Müşteri sipariş no emrin siparişinden gelir; siparişsiz kalemde null.
+export type KoliKalemi = sorgu.KoliKalemiSatiri & { firmaAdi: string | null; musteriSiparisNo: string | null };
 export async function koliKalemleri(db: Db, kalemIdler: readonly number[]): Promise<KoliKalemi[]> {
   if (kalemIdler.length === 0) return [];
   const satirlar = await sorgu.koliKalemleri(db, kalemIdler);
   const adlar = await firmaAdlari(db, [...new Set(satirlar.flatMap((s) => (s.firmaId === null ? [] : [s.firmaId])))]);
-  return satirlar.map((s) => ({ ...s, firmaAdi: s.firmaId === null ? null : adlar.get(s.firmaId) ?? null }));
+  const siparisler = await emirSiparisleri(db, satirlar.flatMap((s) => (s.uretimEmriId === null ? [] : [s.uretimEmriId])));
+  return satirlar.map((s) => ({
+    ...s, firmaAdi: s.firmaId === null ? null : adlar.get(s.firmaId) ?? null, musteriSiparisNo: s.uretimEmriId === null ? null : siparisler.get(s.uretimEmriId)?.musteriSiparisNo ?? null,
+  }));
 }
 
 // Satış faturası sevke bağlanırken (260 a, Finans): iş yoksa null; firma ve sipariş bilinmiyorsa null.
@@ -152,3 +160,4 @@ export { fazlaliSiparisler, satisFazlaOzetleri } from './fazla.ts';
 // 5276: İdari İşler'deki aracın onaylı ve bitmemiş seferi olan günleri (iki uç dahil, bugünden önce değil); firma, şoför ve iş dışarı çıkmaz.
 export const idariAracinSevkiyatGunleri = (db: Db, idariAracId: number, baslangic: string, bitis: string): Promise<string[]> =>
   sorgu.idariAracinOnayliGunleri(db, idariAracId, baslangic, bitis);
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

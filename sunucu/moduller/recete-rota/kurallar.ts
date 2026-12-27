@@ -1101,6 +1101,7 @@ function adimCevir(a: DurumRotaAdimi, sira: number, malzemeId: number, makineIst
   return {
     id: adimKimligi(malzemeId, a.opNo),
     opNo: a.opNo,
+    ...(a.operasyonId === undefined ? {} : { operasyonId: a.operasyonId }),
     seq: (sira + 1) * 10,
     opId: String(a.operasyonTipiId),
     name: a.ad,

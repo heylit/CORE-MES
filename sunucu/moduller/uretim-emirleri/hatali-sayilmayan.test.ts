@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { describe, test as kos } from 'node:test';
 import { hataliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { HataliKarari, HataliKaydi, HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, smartesHataliKaydi, uretimEmriAc } from './disari.ts';
@@ -10,8 +10,11 @@ import { hataliSayilmayanDagit, hataliSayilmayanPayi } from './kurallar.ts';
 // 4988: önceki operasyonda sayılmamış parça hatalı ayrılırken neden yazılır; kalite ve bitiş uyarısı görür. Rota: OP 10, OP 20, OP 30 (paralel).
 const NEDEN = 'ORN sayım vardiya sonunda girilecek';
 
-describe('uretim-emirleri: önceki operasyonda sayılmamış hatalı (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { adim, hatali, istasyon, istek, kim, o, op, projeId, rev, tx, urunNo, yonetici } = hataliOrtami('uretim_hatali_sayilmayan');
+// Grup, yavaş makinede süre sınırına dayanmasın diye iki veritabanına bölünür; denemeler sırayla paylaşılır.
+for (const bolum of [0, 1]) describe(`uretim-emirleri: önceki operasyonda sayılmamış hatalı, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
+  let sira = 0;
+  const test = (ad: string, is: () => Promise<void>): void => { if (sira++ % 2 === bolum) void kos(ad, is); };
+  const { adim, hatali, istasyon, istek, kim, o, op, projeId, rev, tx, urunNo, yonetici } = hataliOrtami(`uretim_hatali_sayilmayan_${bolum}`);
   interface Is { id: number; ie: number[] }
   const say = (e: Is, sira: number, adet: number) => tx((db) => emirSayim(db, op(), e.id, { tur: 'saglam', adet }, { isEmriId: e.ie[sira - 1]! }));
   const bitir = (e: Is, sira: number) => tx((db) => emirBitir(db, op(), e.id, undefined, undefined, e.ie[sira - 1]!));
@@ -333,11 +336,11 @@ describe('uretim-emirleri: önceki operasyonda sayılmamış hatalı (gerçek Po
 });
 
 describe('uretim-emirleri: sayılmayan hatalı payı (saf)', () => {
-  test('A2: kaydın payı kayıttan sonraki aşımla önceki aşımın farkıdır', () => {
+  kos('A2: kaydın payı kayıttan sonraki aşımla önceki aşımın farkıdır', () => {
     const pay = (giren: number | null, tuketim: number, adet: number, sayimdan = false): number => hataliSayilmayanPayi({ giren, tuketim, adet, sayimdan });
     assert.deepEqual([pay(0, 0, 2), pay(2, 0, 2), pay(1, 0, 2), pay(0, 2, 1), pay(0, 2, 1, true), pay(null, 0, 2), pay(5, 3, 3)], [2, 0, 1, 1, 0, 0, 1]);
   });
-  test('açık aşım son kayıttan geriye dağıtılır, kayıt payını aşmaz', () => {
+  kos('açık aşım son kayıttan geriye dağıtılır, kayıt payını aşmaz', () => {
     const k = (id: number, adet: number, sayilmayan: number | null, kok = id) => ({ id, kok, adet, sayilmayan });
     assert.deepEqual([...hataliSayilmayanDagit(3, [k(1, 2, 2), k(2, 2, 2)])], [[2, 2], [1, 1]]);
     assert.deepEqual([...hataliSayilmayanDagit(5, [k(1, 2, null), k(2, 3, 0), k(3, 2, 1)])], [[3, 1], [1, 2]]);

@@ -52,7 +52,8 @@ export const ekMesaiEkleGovdesi = z.object({
 export const atolyeKomutuCevabi = z.object({ calismaSurumu: z.number().int(), oncekiSurum: z.number().int(), ileti: z.string().nullable().optional() });
 
 // Elle taşımanın önizlemesi (2790 a, 2794 1/3 a): taşıma yazılmadan, bırakılınca yazılacak yerler. Aynı emrin adımları rotadaki bağ türüne
-// göre itilir ya da geri çekilir; başka emrin işi kımıldamaz. gecerli false ise taşımanın tamamı yapılmaz, ileti nedenidir, isler boştur.
+// göre itilir ya da geri çekilir; yeri alınan başka emrin işi ve arkasındakiler sırasıyla kayar (tur 'kayan', kilitlenmez; 5324 a).
+// gecerli false ise taşımanın tamamı yapılmaz, ileti nedenidir, isler boştur.
 // isler taşınan işi de içerir (tur 'tasinan'); saatler çalışmanın ekseninde.
 export const isTasiOnizlemeSorgusu = z.object({
   isId: kimlik,
@@ -66,7 +67,7 @@ export const isTasiOnizlemesiCevabi = z.object({
   ileti: z.string().nullable(),
   isler: z.array(z.object({
     isId: z.string(), tezgah: z.string(), S: z.number(), C: z.number(), eskiTezgah: z.string(), eskiS: z.number(),
-    tur: z.enum(['tasinan', 'itilen', 'cekilen']),
+    tur: z.enum(['tasinan', 'itilen', 'cekilen', 'kayan']),
   })),
 });
 

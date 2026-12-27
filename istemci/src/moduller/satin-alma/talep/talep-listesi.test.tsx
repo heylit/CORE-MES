@@ -737,13 +737,16 @@ describe('4433 sütunlar ve ortak ızgara', () => {
 
   it('T1: her bilgi kendi sütununda, sırayla; Talep hücresinde yalnız başlık', async () => {
     liste = [talep(1, { talepEdenAdi: 'Deneme Kişi', oncelik: 'acil', ihtiyacTarihi: '2026-12-20', sebep: 'siparis',
+      iz: { acan: { ad: 'Deneme Açan', zaman: '2026-10-09T08:00:00Z' }, duzenleyen: { ad: 'Deneme Düzenleyen', zaman: '2026-10-10T08:00:00Z' } },
       kalemler: [talep(1).kalemler[0]!, { ...talep(1).kalemler[0]!, ad: 'Deneme pul' }] })];
     sunucuKur();
     sar(<TaleplerimSayfasi />, OKUYAN);
     const t = await tablo();
     await within(t).findByText('ST-2026-001');
-    expect(sutunlar(t)).toEqual(['no', 'kaynak', 'tarih', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'kategori', 'rfq', 'teklif', 'siparis', 'logo', 'islem']);
+    expect(sutunlar(t)).toEqual(['no', 'kaynak', 'tarih', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'kategori', 'rfq', 'teklif', 'siparis', 'logo', 'kayitIzi', 'islem']);
     const r = satir(t, 'ST-2026-001');
+    expect(hucre(r, 'kayitIzi')).toContain('Açan: Deneme Açan');
+    expect(hucre(r, 'kayitIzi')).toContain('Düzenleyen: Deneme Düzenleyen');
     expect(hucre(r, 'talep')).toBe('Deneme talep 1');
     expect(hucre(r, 'kalem')).toBe('2 kalem · 2 açık');
     expect(hucre(r, 'ihtiyac')).toBe('20.12.2026');

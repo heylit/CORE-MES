@@ -191,6 +191,35 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.equal((kabul.json() as Yazici).adres, '127.0.0.1');
   });
 
+  test('5047: yazıcı listesinde açan ve son düzenleyen; adres değişiklik defterine yazılmaz', async () => {
+    process.env['TMIV2_ETIKET_YAZICI_AGI'] = '127.0.0.1/32';
+    const IZLI = { ...AG, ad: 'Örnek izli yazıcı' };
+    const adlari = async () => {
+      const y = ((await al(yonetici, '/etiket-merkezi/yazicilar')).json() as YazicilarCevabi).yazicilar.find((x) => x.ad === IZLI.ad);
+      return [y?.iz?.acan.ad ?? null, y?.iz?.duzenleyen?.ad ?? null];
+    };
+    const y = (await yaz(yonetici, '/etiket-merkezi/yazicilar/ac', IZLI)).json() as Yazici;
+    const acan = (await adlari())[0];
+    assert.ok(acan);
+    assert.deepEqual(await adlari(), [acan, null]);
+    const duzenle = await yaz(yonetici, `/etiket-merkezi/yazicilar/${y.id}/guncelle`, { ...IZLI, sade: true, aktif: false, surum: y.surum });
+    assert.equal(duzenle.statusCode, 200, duzenle.body);
+    assert.deepEqual(await adlari(), [acan, acan]);
+    const defter = await ortam!.sahip.sorgu<{ alanlar: Record<string, unknown> }>("SELECT alanlar FROM denetim_degisiklik WHERE tablo = 'etiket_merkezi_yazici' AND anahtar = jsonb_build_object('id', $1::int)", [y.id]);
+    assert.equal(defter.length, 2);
+    assert.equal(defter.some((d) => 'adres' in d.alanlar), false);
+    // Defter bağlanmadan önce açılmış yazıcı: düzenlenmemişse yazan açandır, düzenlenmişse açan bilinmez.
+    const eskiAdi = 'Örnek eski yazıcı';
+    await ortam!.sahip.sorgu('ALTER TABLE etiket_merkezi_yazici DISABLE TRIGGER etiket_merkezi_yazici_degisiklik');
+    const eski = (await yaz(yonetici, '/etiket-merkezi/yazicilar/ac', { ...IZLI, ad: eskiAdi })).json() as Yazici;
+    await ortam!.sahip.sorgu('ALTER TABLE etiket_merkezi_yazici ENABLE TRIGGER etiket_merkezi_yazici_degisiklik');
+    const eskiIz = async () => ((await al(yonetici, '/etiket-merkezi/yazicilar')).json() as YazicilarCevabi).yazicilar.find((x) => x.ad === eskiAdi)?.iz;
+    assert.equal((await eskiIz())?.acan.ad, acan);
+    await yaz(yonetici, `/etiket-merkezi/yazicilar/${eski.id}/guncelle`, { ...IZLI, ad: eskiAdi, aktif: false, surum: eski.surum });
+    const sonra = await eskiIz();
+    assert.deepEqual([sonra?.acan.ad ?? null, sonra?.duzenleyen?.ad], [null, acan]);
+  });
+
   test('EM-U7: doğrudan baskı ayar kapalıyken reddedilir; açıkken deneme etiketi yazıcıya gider, deftere yazılır, yineleme ikinci baskı açmaz', async () => {
     process.env['TMIV2_ETIKET_YAZICI_AGI'] = '127.0.0.1/32';
     const yazicilarim = ((await al(yonetici, '/etiket-merkezi/yazicilar')).json() as YazicilarCevabi).yazicilar;
@@ -827,6 +856,56 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
       'SELECT kaynak_tur, kaynak_id FROM etiket_merkezi_baski_kaydi WHERE baski_id = $1', [(c.json() as IndirCevabi).baskiId],
     );
     assert.deepEqual(kayitlar, [{ kaynak_tur: 'sevk-koli', kaynak_id: kalem }]);
+  });
+
+  test('EM-U46 (5313): sevk koli etiketi müşteri sipariş no, emre seçilen revizyon ve lotu kayıttan basar; kayıt yoksa alan boş, çok lotta "Birden çok lot"; QR değişmez', async () => {
+    const e = await emirAc();
+    const sahip = ortam!.sahip;
+    const ekle = async (sql: string, p: unknown[]): Promise<number> => (await sahip.tek<{ id: number }>(sql, p))!.id;
+    const firma = await ekle("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Koli Siparişli', 'musteri', $1) RETURNING id", [yoneticiId]);
+    const kalem = await ekle("INSERT INTO sevkiyat_bekleyen (kaynak, yon, firma_id, uretim_emri_id, malzeme_no, adet) VALUES ('urun', 'gidis', $1, $2, $3, 12) RETURNING id", [firma, e.id, e.malzemeNo]);
+    const elle = await ekle("INSERT INTO sevkiyat_bekleyen (kaynak, yon, firma_id, malzeme_no, adet, aciklama, elle_turu) VALUES ('elle', 'gidis', $1, $2, 3, 'Deneme', 'diger') RETURNING id", [firma, e.malzemeNo]);
+    const BASLIKLAR = ['MÜŞTERİ SİPARİŞ NO', 'REV', 'LOT'];
+    const oku = async (id: number) => {
+      const c = await al(yonetici, `/etiket-merkezi/sablonlar/sevk-koli-100x100/kayit-cikti?dil=zpl&dpi=203&tur=sevk-koli&id=${id}`);
+      assert.equal(c.statusCode, 200, c.body);
+      const ogeler = (c.json() as KayitCiktiCevabi).onizleme;
+      const m = ogeler.flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));
+      const alanlar = Object.fromEntries(BASLIKLAR.flatMap((b) => (m.includes(b) ? [[b, m[m.indexOf(b) + 1]]] : [])));
+      return { alanlar, qr: ogeler.flatMap((o) => (o.tur === 'kod' ? [o.veri.replace(/\/BT:[^/]*/, '')] : [])).join('|') };
+    };
+
+    // Kartın yayında bir çizimi vardır ama emre revizyon seçilmemiştir: kartınki emrinki gibi basılmaz.
+    const cizim = await ekle("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('ORN koli resmi', 'teknik-resim', $1) RETURNING id", [yoneticiId]);
+    await sahip.sorgu("INSERT INTO belge_merkezi_bag (belge_id, hedef_modul, hedef_id, ekleyen_id) VALUES ($1, 'malzemeler', $2, $3)", [cizim, e.malzemeNo, yoneticiId]);
+    const ozet = randomUUID().replaceAll('-', '').padEnd(64, '0');
+    await sahip.sorgu("INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, 'pdf', $2)", [ozet, yoneticiId]);
+    const rev = await ekle("INSERT INTO belge_merkezi_revizyon (belge_id, sira, ozet, dosya_turu, antet_rev, yukleyen_id) VALUES ($1, 1, $2, 'pdf', 'REV C', $3) RETURNING id", [cizim, ozet, yoneticiId]);
+    await sahip.sorgu("UPDATE belge_merkezi_revizyon SET durum = 'yayinda', yayinlayan_id = $2, yayinlandi = now() WHERE id = $1", [rev, yoneticiId]);
+    const bos = await oku(kalem);
+    assert.deepEqual(bos.alanlar, {}, 'siparişsiz, revizyonu seçilmemiş, stoğu olmayan emir');
+    assert.deepEqual((await oku(elle)).alanlar, {}, 'elle sevk');
+
+    const siparis = await ekle(
+      `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani, musteri_siparis_no)
+       VALUES ('SP-ORN-5313', 'onayli', $1, current_date, current_date + 30, 20, $2, $2, now(), 'ORN-PO-5313') RETURNING id`, [firma, yoneticiId]);
+    const satir = await ekle('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 12, 5) RETURNING id', [siparis, e.malzemeNo]);
+    await sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2, parca_revizyon_kodu = $3, parca_cizim_belge_id = $4, parca_cizim_revizyon_id = $5 WHERE id = $1', [e.id, satir, 'REV C', cizim, rev]);
+    // Bakiye stokun tablosudur; test kendi satırını doğrudan açar (sevk akışı stokun testindedir).
+    const lotAc = async (lotNo: string, sira: number): Promise<void> => {
+      const refakat = await ekle('INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, adet) VALUES ($1, $2, $3, $4, $5, 6) RETURNING id::int AS id', [e.id, sira, e.malzemeNo, yoneticiId, lotNo]);
+      const parti = await ekle('INSERT INTO stok_parti (malzeme_id, lot_no, uretim_emri_id, acan_kisi_id, refakat_partisi_id) VALUES ($1, $2, $3, $4, $5) RETURNING id::int AS id', [e.malzemeNo, lotNo, e.id, yoneticiId, refakat]);
+      await sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) SELECT $1, id, $2, 'serbest', 6, now() FROM stok_konum WHERE kod = 'KABUL'", [e.malzemeNo, parti]);
+    };
+    await lotAc('ORN-UL-1', 91);
+    const dolu = await oku(kalem);
+    assert.deepEqual(dolu.alanlar, { 'MÜŞTERİ SİPARİŞ NO': 'ORN-PO-5313', REV: 'C', LOT: 'ORN-UL-1' });
+    await lotAc('ORN-UL-2', 92);
+    const cok = await oku(kalem);
+    assert.equal(cok.alanlar['LOT'], 'Birden çok lot');
+    assert.deepEqual([dolu.qr, cok.qr], [bos.qr, bos.qr], 'okutulan kod yeni alanlardan etkilenmez');
+    assert.ok(cok.qr.startsWith(`CM1/UE:${e.id}`) && !/ORN-PO|ORN-UL|LOT:/.test(cok.qr), cok.qr);
+    assert.deepEqual((await oku(elle)).alanlar, {}, 'aynı parçanın elle sevkine emrin bilgisi yazılmaz');
   });
 
   test('EM-U14: malzeme etiketi karttan, mal kabul seçimi o kabulün bütün lotlarından çıkar; mal kabul lotları deftere lot olarak bağlanır', async () => {

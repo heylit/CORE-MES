@@ -35,6 +35,11 @@ describe('kalem bağları (2429)', () => {
     const r = talepEkrana(TALEP);
     expect(r.items[0]!.parca).toEqual({ no: 7, kod: 'DNM-7', ad: 'Deneme flanş' });
     expect(r.items[0]!.fason).toEqual({ emirNo: 'UE-2026-001', opNo: 30, adim: 'Kaplama', firmaAdi: 'Deneme Kaplama' });
+    // 5314: iş emrinin şartnamesi belge için kaleme taşınır; şartnamesiz bağda alan yoktur.
+    expect('sartnameler' in r.items[0]!).toBe(false);
+    const sartnameler = [{ ad: 'KPL-ORN, sürüm 1', ayrinti: ['Tip: II'] }];
+    const bag = TALEP.kalemBaglari![0]!;
+    expect(talepEkrana({ ...TALEP, kalemBaglari: [{ ...bag, fason: { ...bag.fason!, sartnameler } }] }).items[0]!.sartnameler).toEqual(sartnameler);
     expect(r.items[1]!.parca).toBeUndefined();
     expect(JSON.stringify(talepSunucuya(r))).not.toContain('Deneme flanş');
   });

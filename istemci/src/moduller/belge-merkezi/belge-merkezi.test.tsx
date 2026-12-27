@@ -44,6 +44,7 @@ const OKUR: Kullanici = { id: 3, ad: 'Deneme Operatör', islemler: ['sayfa.cizim
 const SATIR: BelgeSatiri = {
   id: 7, ad: 'Deneme flanş', tur: 'teknik-resim', aktif: true, yayindakiHarf: 'A', sonHarf: 'B', yayindakiRevKodu: '00', sonRevKodu: '01', dosyaTuru: 'pdf', bagSayisi: 1,
   guncellendi: '2026-10-01T08:00:00.000Z', surum: 3,
+  iz: { acan: { ad: 'Örnek Açan', zaman: '2026-09-01T08:00:00.000Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-10-01T08:00:00.000Z' } },
 };
 const LISTE: BelgeListesiCevabi = { satirlar: [SATIR], toplam: 1, sayfa: 1, sayfaBoyu: 50 };
 const OZET_A = 'a'.repeat(64);
@@ -229,6 +230,9 @@ describe('cizimler ekranları', () => {
     expect(screen.getByText('Taslak 01')).toBeTruthy();
     expect(screen.getByText('00')).toBeTruthy();
     expect(screen.queryByText('Taslak B')).toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'Açan / düzenleyen' })).toBeTruthy();
+    expect(screen.getByText(/Örnek Açan/)).toBeTruthy();
+    expect(screen.getByText(/Örnek Düzenleyen/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Yeni belge/ })).toBeNull();
   });
 

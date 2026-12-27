@@ -396,7 +396,7 @@ export const uclar = [
     yetki: ARKON_SAYFASI,
     sorgu: makineAyrimlariSorgusu,
     cevap: makineAyrimlariCevabi,
-    isle: ({ db, kullanici, sorgu }) => servis.makineAyrimlari(db, kullanici, sorgu.emirId),
+    isle: ({ db, kullanici, sorgu }) => servis.makineAyrimlari(db, kullanici, sorgu),
   }),
   // 2125-1 b: çarkın "İşlerim" şeridi; kişi yalnız kendi çalışan işlerini okur.
   uc({

@@ -45,7 +45,7 @@ const OZETLER: Readonly<Record<string, Ozet>> = {
   },
   'sevk-koli-100x75': {
     ad: 'SEVK KOLİSİ', simge: 'siyah:koli', ana: 'musteri', yerlesimler: ['tam', 'buyuk', 'baslik'],
-    satirlar: [['PARÇA', 'parca'], ['KOLİ', 'koli'], ['ADET', 'adet'], ['EMİR', 'emirNo'], ['SEVK · BELGE', 'sevk']],
+    satirlar: [['PARÇA', 'parca'], ['KOLİ', 'koli'], ['ADET', 'adet'], ['MÜŞTERİ SİPARİŞ NO', 'musteriSiparisNo'], ['REV', 'revizyon'], ['LOT', 'lot'], ['EMİR', 'emirNo'], ['SEVK · BELGE', 'sevk']],
   },
 };
 

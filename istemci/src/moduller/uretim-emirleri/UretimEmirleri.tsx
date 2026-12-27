@@ -1,10 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { KucukResim } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { AdimMatrisiCevabi, BitenEmirlerCevabi, BitenEmirlerSorgusu, EmirDurumu, IzlemeEmri, IzlemeListeCevabi, KapanisListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, uretimGirisiVarMi, UretimGirisiYuvasi, useGenisEkran, useIzgaraListesi, Yenile, type Sutun,
+  Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, kayitIziSutunu, uretimGirisiVarMi, UretimGirisiYuvasi, useGenisEkran, useIzgaraListesi, Yenile, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
@@ -12,7 +12,7 @@ import { tarihMetni, zamanMetni as kisaZaman } from '../../ortak/veri/zaman-metn
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
 import { SmartesEksikTablosu, smartesEksikSayisi, useSmartesEksik } from '../smartes/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { ADIMLI_OKUMA_ISLEMLERI, bitenUrun, durumGosterimi, musteriTerminiNotu, parcaRevMetni, rotaMetni, seritTonu, zamanMetni } from './gorunum.ts';
+import { ADIMLI_OKUMA_ISLEMLERI, bitenUrun, durumMetni, durumRozetleri, musteriTerminiNotu, parcaRevMetni, rotaMetni, seritTonu, zamanMetni } from './gorunum.ts';
 import { SmartesEmirHucresi, useSmartesRozetleri } from './SmartesRozeti.tsx';
 import { gonderilmeyiBekler, TopluGonder, useSmartesGonderir } from './SmartesIslemleri.tsx';
 import { yazilamayanCsv, yazilamayanHucresi } from './YazilamayanSayim.tsx';
@@ -88,7 +88,7 @@ function terminHucresi(e: IzlemeEmri): ReactNode {
 const SIRA_DEGERLERI: Readonly<Record<string, (e: IzlemeEmri) => string | number | null>> = {
   acilma: (e) => e.acilma, baslama: (e) => e.baslama, bitis: (e) => e.bitis, iptal: (e) => e.iptal,
   planBaslangic: (e) => e.planBaslangic ?? null, planBitis: (e) => e.planBitis ?? null, termin: (e) => e.termin ?? null, kapanis: (e) => e.kapanis ?? null,
-  saglam: bitenSayisi, hurda: hurdaSayisi, hatali: hataliSayisi, durum: (e) => durumGosterimi(e).etiket, parca: (e) => e.parcaNo,
+  saglam: bitenSayisi, hurda: hurdaSayisi, hatali: hataliSayisi, durum: durumMetni, parca: (e) => e.parcaNo,
 };
 const BITEN_SIRALANAN: ReadonlySet<string> = new Set(['emirNo', 'parca', 'termin', 'adet', 'saglam'] satisfies NonNullable<BitenEmirlerSorgusu['sirala']>[]);
 type MatrisEmri = AdimMatrisiCevabi['emirler'][number];
@@ -136,9 +136,14 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
   { anahtar: 'parcaRev', kartta: true, baslik: 'Parça rev.', kirilmaz: true, sirala: true, csv: (e) => (e.parcaRevizyonu == null ? null : parcaRevMetni(e.parcaRevizyonu)),
     hucre: (e) => (e.parcaRevizyonu === undefined ? null
       : <span className="tc-emir-rev" data-bos={e.parcaRevizyonu === null ? '' : undefined}>{parcaRevMetni(e.parcaRevizyonu)}</span>) },
-  { anahtar: 'durum', baslik: 'Durum', sirala: true, csv: (e) => durumGosterimi(e).etiket, hucre: (e) => {
-      const d = durumGosterimi(e);
-      return <><Rozet ton={d.ton}>{d.etiket}</Rozet>{e.bekletme && <> <Rozet ton="uyari">Beklemede</Rozet></>}{e.rotaBekliyor === true && <> <Rozet ton="uyari">Rota bekliyor</Rozet></>}</>;
+  { anahtar: 'durum', baslik: 'Durum', sirala: true, csv: durumMetni, hucre: (e) => {
+      const rozetler = (
+        <>
+          {durumRozetleri(e).map((d, i) => <Fragment key={d.etiket}>{i > 0 && ' '}<Rozet ton={d.ton}>{d.etiket}</Rozet></Fragment>)}
+          {e.bekletme && <> <Rozet ton="uyari">Beklemede</Rozet></>}{e.rotaBekliyor === true && <> <Rozet ton="uyari">Rota bekliyor</Rozet></>}
+        </>
+      );
+      return e.parcaKalmadi == null ? rozetler : <span className="tc-emir-durum-yigini">{rozetler}</span>;
     } },
   // Planlamada en çok bakılan tarihler ilk ekranda, Durum'un hemen ardından (4081-2); termin telefon kartında da görünür.
   // 4702: hesaplanan gün (plan) önde, sipariş termini yanında bilgidir.
@@ -163,7 +168,8 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
   ...(smartes && acik ? [{ anahtar: 'smartes', kartRozet: true, baslik: 'SmartES', suzgecsiz: true, csv: false as const, hucre: (e: IzlemeEmri) => <SmartesEmirHucresi bilgi={smartes.emir(e.id)} hata={smartes.hata} /> }] : []),
   ...(smartes ? [{ anahtar: 'yazilamayan', kartta: true, kartTamSatir: true, baslik: 'Yazılamayan sayım', bossaGizle: true, csv: (e: IzlemeEmri) => yazilamayanCsv(smartes.emir(e.id)),
     hucre: (e: IzlemeEmri) => yazilamayanHucresi({ emirId: e.id, bilgi: smartes.emir(e.id), hata: smartes.hata, sayfaGorur: smartes.sayfaGorur }) }] : []),
-  { anahtar: 'acan', baslik: 'Açan', sirala: true, hucre: (e) => e.acan.ad },
+  // Süzgeç açanın adıyla çalışır; sıra son dokunulan zamana göredir.
+  { ...kayitIziSutunu<IzlemeEmri>((e) => e.iz ?? { acan: { ad: e.acan.ad, zaman: e.acilma }, duzenleyen: null }), anahtar: 'acan', sirala: true, suzgecMetni: (e) => e.acan.ad },
   zamanSutunu('acilma', 'Açılma', (e) => e.acilma),
   zamanSutunu('baslama', 'Üretim başlangıcı', (e) => e.baslama),
   zamanSutunu('bitis', 'Üretim bitişi', (e) => e.bitis),
@@ -172,7 +178,7 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
 ];
 
 // Açık emir çipleri (3039): sunucudaki durumdan türetilir, yeni durum yok. "Duran" duraklatılmış ya da durmuş emirdir.
-type AcikCip = '' | 'taslak' | 'planli' | 'basladi' | 'duran' | 'beklemede' | 'parca-rev' | 'smartes-gitmeyen';
+type AcikCip = '' | 'parca-kalmadi' | 'taslak' | 'planli' | 'basladi' | 'duran' | 'beklemede' | 'parca-rev' | 'smartes-gitmeyen';
 const ACIK_CIPLER: readonly { deger: AcikCip; baslik: string; uyar: (e: IzlemeEmri) => boolean }[] = [
   { deger: '', baslik: 'Tümü', uyar: () => true },
   { deger: 'taslak', baslik: 'Taslak', uyar: (e) => e.durum === 'taslak' },
@@ -180,6 +186,8 @@ const ACIK_CIPLER: readonly { deger: AcikCip; baslik: string; uyar: (e: IzlemeEm
   { deger: 'basladi', baslik: 'Üretimde', uyar: (e) => e.durum === 'basladi' },
   { deger: 'duran', baslik: 'Duran', uyar: (e) => e.durum === 'basladi' && (e.canli?.calisma === 'durakli' || e.canli?.calisma === 'durdu') },
 ];
+// Sıradaki adıma sağlam parça kalmayan emir; bir dalı kesilen de sayılır. Operatörün durdurduğu iş "Duran"dadır.
+const PARCASI_KALMAYAN = { deger: 'parca-kalmadi', baslik: 'Parça kalmadı', uyar: (e: IzlemeEmri) => e.parcaKalmadi != null } as const;
 // Bekletme durum değil işarettir (3050 a): ayrı süzgeçtir; bekleyen emir Planlı ya da Üretimde sayısında da kalır.
 const BEKLEMEDE = { deger: 'beklemede', baslik: 'Beklemede', uyar: (e: IzlemeEmri) => e.bekletme != null } as const;
 // 3755: göç öncesi açılmış ya da çizimsiz açılmış açık emir; seçim emrin ayrıntısındadır (emir düzenleme yetkisi).
@@ -278,7 +286,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
     })),
   });
   const tumAcik = liste.data?.emirler ?? [];
-  const secilenCip = cip === 'beklemede' ? BEKLEMEDE : cip === 'parca-rev' ? PARCA_REV_SECILMEMIS : ACIK_CIPLER.find((c) => c.deger === cip) ?? ACIK_CIPLER[0]!;
+  const secilenCip = cip === 'parca-kalmadi' ? PARCASI_KALMAYAN : cip === 'beklemede' ? BEKLEMEDE : cip === 'parca-rev' ? PARCA_REV_SECILMEMIS : ACIK_CIPLER.find((c) => c.deger === cip) ?? ACIK_CIPLER[0]!;
   const [topluAcik, setTopluAcik] = useState(false);
   const gitmeyenRozet = useSmartesRozetleri(gorunum === 'acik' && adimliOkur ? tumAcik.map((e) => e.id) : [], gorunum === 'acik' && adimliOkur);
   // Emrin toplamı başka adımı öne çıkarabilir (ör. Durdu); gönderilmeyi bekleyen adımı olan her emir sayılır.
@@ -327,6 +335,12 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       <Dugme simge="pause" aria-pressed={cip === 'beklemede'} onClick={() => { setCip('beklemede'); }}>
         {BEKLEMEDE.baslik} {tumAcik.filter(BEKLEMEDE.uyar).length}
       </Dugme>
+      {/* Böyle emir yokken görünmez; seçiliyken son emir düzelirse kullanıcı görünmeyen süzgeçle boş listede kalmaz. */}
+      {(cip === 'parca-kalmadi' || tumAcik.some(PARCASI_KALMAYAN.uyar)) && (
+        <Dugme simge="alert" aria-pressed={cip === 'parca-kalmadi'} onClick={() => { setCip('parca-kalmadi'); }}>
+          {PARCASI_KALMAYAN.baslik} {tumAcik.filter(PARCASI_KALMAYAN.uyar).length}
+        </Dugme>
+      )}
       {(cip === 'smartes-gitmeyen' || smartesGitmeyen.length > 0) && (
         <Dugme className="tc-smartes-cip" simge="upload" aria-pressed={cip === 'smartes-gitmeyen'} onClick={() => { setCip('smartes-gitmeyen'); }}>SmartES'e gitmeyen {smartesGitmeyen.length}</Dugme>
       )}

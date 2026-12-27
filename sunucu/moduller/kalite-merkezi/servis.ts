@@ -6,7 +6,8 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { Durum as AletDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
-import type { HataliKaydiOzeti, KaliteKarari, KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { KurulKipi } from '#paylasilan/sozlesme/hatali-kurul-sabitleri.ts';
+import type { HataliKarari, HataliKaydiOzeti, KaliteKarari, KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { KM_GECMIS_SINIRI, KM_GIRIS_KAYIT_SINIRI, kmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import type { KmGkkTalepBilgisi, KmGirisAyrintisi, KmGirisBekleyenCevabi, KmGirisCevabi, KmGirisKayitlariCevabi, KmGirisGkkIstegi, KmGirisKaydi, KmGirisKararIstegi, KmFormOlcumu, KmHataliBekleyenCevabi, KmHataliIncelemeCevabi, KmHataliIncelemeYazisi, KmHataliKararCevabi, KmHataliKararYazisi, KmTedarikciDurumu, KmTedarikciFirmalariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
@@ -22,6 +23,9 @@ import { kisiAdlari, kisiBayrakliMi, kisileriListele } from '../kisiler/disari.t
 import { malzemeAra, malzemeMaliyetBilgileri, malzemeNoKoddan, malzemeOlculeri, malzemeOperasyonlari, malzemeOzetleri, malzemeResimAnahtarlari, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
 import { firmaOzeti, karneOlayiYaz, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import * as tdKaliteBilgisi from './td-kalite-bilgisi/servis.ts';
+import { KURUL_AYARLARI } from './hatali-kurul/kurallar.ts';
+import { dofKapaninca, hataliNcrDenetle } from './hatali-kurul/ncr-kapisi.ts';
+import { ilkKurulZamanlari } from './hatali-kurul/sorgular.ts';
 import { gkkKarariBildir, gkkYapildiBildir } from './gkk-bildirimi.ts';
 import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri } from './fason-giris.ts';
 import { gkkTalepBilgileri, iadeBeklentileri, iadeHazirla, siparisSatirlari, type GkkTalepBilgisi } from '../satin-alma/disari.ts';
@@ -29,7 +33,7 @@ import { projeKodAdlari } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { fasonDonusunuIsle, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri, partilerinSayimdaBulunanRedi, iadeSatirlari, partilerinIadeSatirlari } from '../stok/disari.ts';
 import {
-  acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri, fasonEmriniKilitle,
+  acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri, fasonEmriniKilitle,
 } from '../uretim-emirleri/disari.ts';
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
@@ -37,7 +41,7 @@ import {
   OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisKayitMi, kaliteSatirlari, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
 } from './kurallar.ts';
 import { TEDARIKCI_FIRMA_ALANI, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi } from './kurallar.ts';
-import { HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
+import { HATALI_MRB, HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, isEmriAqlKurallari, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
@@ -240,6 +244,7 @@ async function kayitYaz(
   const kilitliArsiv = (onayliFormMu(koleksiyon, onceki) || kapanmisKayitMi(koleksiyon, onceki)) && yalnizArsivDegisiyor(onceki, govde);
   if (!kilitliArsiv && onayliFormReddi(koleksiyon, onceki, govde)) throw cakisma(ILETILER.onayliForm);
   if (!kilitliArsiv && kapanmisKayitMi(koleksiyon, onceki)) throw cakisma(ILETILER.kapanmisKayit);
+  if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU) await hataliNcrDenetle(db, kimlik, onceki, govde);
   if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU && !kapanmisKayitMi(koleksiyon, onceki) && kapanmisKayitMi(koleksiyon, govde)) await iadeKarariniDenetle(db, kimlik);
   if (istemciden && koleksiyon === IZ_KOLEKSIYONU) govde = await izDamgala(db, kullanici, govde);
   const degisen = onayDegisiklikleri(koleksiyon, onceki, govde);
@@ -264,6 +269,7 @@ async function kayitYaz(
     });
   }
   if (koleksiyon === TEDARIKCI_KOLEKSIYONU) await tdKaliteBilgisi.eskiKaydiBagla(db, kimlik, govde, kullanici.id);
+  await dofKapaninca(db, koleksiyon, onceki, govde);
   const istek = karantinaIstegi(koleksiyon, onceki, govde);
   if (istek !== null) await karantinayaAl(db, kullanici.id, kimlik, govde, istek);
   if (!serbestBirakmaIstegi(koleksiyon, onceki, govde)) return { surum };
@@ -430,7 +436,7 @@ export async function sil(
   const onceki = await sorgular.kayitGovdesi(db, koleksiyon, kimlik);
   if (onayliFormReddi(koleksiyon, onceki, null)) throw cakisma(ILETILER.onayliForm);
   if (kapanmisKayitMi(koleksiyon, onceki)) throw cakisma(ILETILER.kapanmisKayit);
-  if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU) await iadeKarariniDenetle(db, kimlik);
+  if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU) { await iadeKarariniDenetle(db, kimlik); await hataliNcrDenetle(db, kimlik, onceki, null); }
   if (beklenen === null) {
     if (await sorgular.doluMu(db, koleksiyon, kimlik)) throw eskiSurum();
     return { surum: await sorgular.sonSurum(db) };
@@ -524,20 +530,40 @@ export async function ilkParcaKarari(
 // 1034, 1038 a: hatalı parçanın kalite kararı ve uygunsuzluk kaydı aynı işlemde. Karar üretim emrine döner (kalite adımı kapanır,
 // rework planlamayı bekler, hurda ve red kolu kapatır); NCR onay yoluyla yazılır (MRB kararı onay alanıdır, 195 a). NCR hatalı parçanın
 // emrine karantinasız bağlanır (1074 a-netleştirme).
-export async function hataliKarari(db: Db, kullanici: Kullanici, kayitId: number, g: KmHataliKararYazisi): Promise<KmHataliKararCevabi> {
+// 4877: ncrAcik: Geç kipinde imzalar arkadan toplanır; hurdanın kaydı da son imzaya dek açık kalır.
+export async function hataliKarari(db: Db, kullanici: Kullanici, kayitId: number, g: KmHataliKararYazisi, ncrAcik = false): Promise<Omit<KmHataliKararCevabi, 'ncrNo'> & { ncrNo: string }> {
   const sonuc = await hataliKarariVer(db, kullanici, kayitId, { karar: g.karar, not: g.not ?? null, ncrKimlik: g.ncrKimlik, adet: g.adet, beklenenAdet: g.beklenenAdet });
-  const no = g.ncrNo ?? await yeniNcrNo(db);
-  const ncr = hataliNcrGovdesi(sonuc.kayit, { karar: g.karar, ncrNo: no, ciddiyet: g.ciddiyet, not: g.not ?? null }, kullanici.ad, tesisGunu(Date.now()));
-  await onayla(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, g.ncrKimlik, ncr, null, null, [], sonuc.kayit.uretimEmri.id);
+  if (!islemVarMi(kullanici, 'kalite-merkezi.yaz')) throw yetkiYok();
+  const no = await hataliNcrYaz(db, kullanici, sonuc.kayit, { karar: g.karar, ciddiyet: g.ciddiyet, not: g.not ?? null, ncrNo: g.ncrNo ?? null, ncrKimlik: g.ncrKimlik, acikKalsin: ncrAcik });
   // 4694: karar kaydı kilitli tutar; formdaki inceleme aynı işlemde yazılır, sırası tutmazsa karar ve NCR de geri alınır.
   if (g.inceleme !== undefined) await hataliIncelemeEkle(db, kullanici.id, kayitId, g.inceleme);
-  return { ...sonuc, ncrNo: no };
+  return { ...sonuc, ncrNo: no, kurul: null };
 }
 
-async function hataliIncelemeEkle(db: Db, kisiId: number, kayitId: number, g: KmHataliIncelemeYazisi): Promise<void> {
+// Hatalı parça kararının uygunsuzluk kaydı; yetkiyi çağıran arar (kurul son imzada kararı yazan adına yazar).
+export async function hataliNcrYaz(
+  db: Db, yazan: Kullanici, kayit: HataliKaydiOzeti,
+  g: { karar: HataliKarari; ciddiyet: string; not: string | null; ncrNo: string | null; ncrKimlik: string; acikKalsin: boolean },
+): Promise<string> {
+  const no = g.ncrNo ?? await yeniNcrNo(db);
+  const govde = hataliNcrGovdesi(kayit, { karar: g.karar, ncrNo: no, ciddiyet: g.ciddiyet, not: g.not }, yazan.ad, tesisGunu(Date.now()));
+  await kayitYaz(db, yazan, UYGUNSUZLUK_KOLEKSIYONU, g.ncrKimlik, g.acikKalsin ? { ...govde, durum: 'Açık' } : govde, null, true, null, [], kayit.uretimEmri.id);
+  return no;
+}
+// Geç kipinde açık bırakılan hurda kaydını kurulun onayı kapatır; o arada silinmiş, kapanmış ya da MRB kararı değişmiş kayda dokunulmaz.
+export async function hurdaNcrsiniKapat(db: Db, yazan: Kullanici, kimlik: string): Promise<void> {
+  await sorgular.yazmaKilidi(db);
+  const ncr = (await sorgular.kayitlar(db, UYGUNSUZLUK_KOLEKSIYONU, [kimlik]))[0];
+  if (ncr === undefined || kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, ncr.govde) || ncr.govde.mrb !== HATALI_MRB.hurda) return;
+  await kayitYaz(db, yazan, UYGUNSUZLUK_KOLEKSIYONU, kimlik, { ...ncr.govde, durum: UYGUNSUZLUK_KAPALI }, ncr.surum, true, null, [], null, false);
+}
+
+export async function hataliIncelemeEkle(db: Db, kisiId: number, kayitId: number, g: KmHataliIncelemeYazisi): Promise<void> {
   const engel = hataliIncelemeEngeli(g);
   if (engel !== null) throw dogrulama(engel, 'inceleme');
-  if (!(await sorgular.hataliIncelemeYaz(db, { ...g, kayitId, kisiId }))) throw cakisma('Bu inceleme az önce başka bir ekrandan kaydedildi; formu yenileyin.');
+  // Kayıt çağıranın kilidi altındadır.
+  const kaynak = await incelemeKaynagi(db, (await hataliKaydi(db, kayitId))!);
+  if (!(await sorgular.hataliIncelemeYaz(db, { ...g, kaynak, kisiId }))) throw cakisma('Bu inceleme az önce başka bir ekrandan kaydedildi; formu yenileyin.');
 }
 
 // 4694: hatalı parçanın incelemesi karardan önce, istenildiği kadar kaydedilir; stok, emir ve NCR değişmez.
@@ -547,14 +573,17 @@ export async function hataliIncele(db: Db, kisiId: number, kayitId: number, g: K
   return hataliIncelemeOku(db, kayitId);
 }
 
-// 4877: kısmi kararla ayrılan kayıt, geldiği kaydın incelemesini kendi kararına dek gösterir: o ana dek yazılan bütün parti içindir,
-// sonrası kalan parçanındır ve kararı verilmiş kaydın formunu değiştirmez.
-const incelemeKaynagi = (k: HataliKaydiOzeti): sorgular.IncelemeKaynagi =>
-  k.bolunenKayitId == null ? { kayitId: k.id, kadar: null } : { kayitId: k.bolunenKayitId, kadar: k.kararZamani };
+// 4877: kısmi kararla ayrılan kayıt, geldiği kaydın incelemesini ayrılma anına dek gösterir: o ana dek yazılan bütün parti içindir, sonrası kalan
+// parçanındır ve ayrılanın formunu değiştirmez. Ayrılma anı kararıdır; karar imza beklediyse kurula gittiği andır.
+export async function incelemeKaynaklari(db: Db, kayitlar: readonly HataliKaydiOzeti[]): Promise<sorgular.IncelemeKaynagi[]> {
+  const kurula = await ilkKurulZamanlari(db, kayitlar.filter((k) => k.bolunenKayitId != null).map((k) => k.id));
+  return kayitlar.map((k) => ({ kayitId: k.id, ust: k.bolunenKayitId == null ? null : { kayitId: k.bolunenKayitId, kadar: kurula.get(k.id) ?? k.kararZamani } }));
+}
+const incelemeKaynagi = async (db: Db, k: HataliKaydiOzeti): Promise<sorgular.IncelemeKaynagi> => (await incelemeKaynaklari(db, [k]))[0]!;
 
 export async function hataliIncelemeOku(db: Db, kayitId: number): Promise<KmHataliIncelemeCevabi> {
   const { kayit, malzemeNo, benzer } = await hataliIncelemeKaydi(db, kayitId);
-  const incelemeler = await sorgular.hataliIncelemeleri(db, incelemeKaynagi(kayit));
+  const incelemeler = await sorgular.hataliIncelemeleri(db, await incelemeKaynagi(db, kayit));
   const adlar = await kisiAdlari(db, [...new Set(incelemeler.map((x) => x.kisiId))]);
   const ncr = kayit.ncrKimlik === null ? null : await sorgular.kayitGovdesi(db, UYGUNSUZLUK_KOLEKSIYONU, kayit.ncrKimlik);
   return {
@@ -562,8 +591,13 @@ export async function hataliIncelemeOku(db: Db, kayitId: number): Promise<KmHata
     hazirOlculer: malzemeNo === null ? [] : hazirOlculer(
       (await malzemeOlculeri(db, [malzemeNo])).get(malzemeNo) ?? [], await sorgular.parcaninOlculecekleri(db, malzemeNo, HAZIR_OLCU_SINIRI)),
     incelemeler: incelemeler.map(({ kisiId, olcumler, ...x }) => ({ ...x, olcumler: olcumler as KmFormOlcumu[], kisiAd: adlar.get(kisiId) ?? null })),
-    ncrNo: typeof ncr?.no === 'string' ? ncr.no : null,
+    ncrNo: typeof ncr?.no === 'string' ? ncr.no : null, kurulKipleri: await kurulKipleri(db),
   };
+}
+
+async function kurulKipleri(db: Db): Promise<KmHataliIncelemeCevabi['kurulKipleri']> {
+  const kip = (karar: HataliKarari) => sistemAyariOku(db, KURUL_AYARLARI[karar]) as Promise<KurulKipi>;
+  return { rework: await kip('rework'), kabul: await kip('kabul'), sartli_kabul: await kip('sartli_kabul'), hurda: await kip('hurda'), red: await kip('red') };
 }
 
 // Kapanış maddeleri (1074 a): Üretim Emirleri'nin kapanış çözücüleri; var olmayan emir haritada yoktur, tek emirde null (madde 'bilinmiyor').
@@ -622,7 +656,7 @@ export async function hataliKararliListesi(db: Db): Promise<KmHataliBekleyenCeva
 }
 
 async function incelemeIsaretli(db: Db, kayitlar: readonly HataliKaydiOzeti[]): Promise<KmHataliBekleyenCevabi['kayitlar']> {
-  const incelenen = await sorgular.incelenenHatalilar(db, kayitlar.map(incelemeKaynagi));
+  const incelenen = await sorgular.incelenenHatalilar(db, await incelemeKaynaklari(db, kayitlar));
   return kayitlar.map((k, i) => ({ ...k, inceleniyor: incelenen[i] === true }));
 }
 

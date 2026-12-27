@@ -52,7 +52,7 @@ describe('finans dönem kilidi (3672, gerçek PostgreSQL)', () => {
     tamam(await yaz<{ belge: Belge }>('/finans/belgeler/ekle', belgeGovdesi(firmaId, tarih, ek))).belge;
   const odeme = async (firmaId: number, hesapId: number, tarih: string, tutar: number, dagitimlar: unknown[] = []): Promise<Cevap<{ odeme: Odeme }>> =>
     yaz<{ odeme: Odeme }>('/finans/odemeler/ekle', { yon: 'gelir', firmaId, tarih, yontem: 'banka', hesapId, tutar, dagitimlar });
-  const kilitle = (donem: string, kim = 'muhasebe') => yaz('/finans/donem-kilitle', { donem }, kim);
+  const kilitle = (donem: string, kim = 'muhasebe') => yaz('/finans/donem-kilitle', { donem, neden: 'Deneme kilidi' }, kim);
   const ac = (donem: string, neden: string | undefined, kim = 'yonetici') => yaz('/finans/donem-ac', neden === undefined ? { donem } : { donem, neden }, kim);
   const kisitAdi = async (sql: string, p: unknown[]): Promise<string | null> => {
     try { await vt().sorgu(sql, p); return null; } catch (h) { return (h as { constraint?: string }).constraint ?? String((h as Error).message); }

@@ -46,9 +46,24 @@ export const durumGosterimi = (emir: Pick<Emir, 'durum' | 'canli'> & KapanisSonu
     ? { etiket: `Birleşti: ${emir.birlestigiEmir.emirNo}`, ton: 'pasif' }
     : emirDurumuGosterimi({ durum: emir.durum, kapanisSonucu: emir.kapanisSonucu ?? null, calisma: emir.canli?.calisma ?? null }));
 
+// Emrin durum rozetleri. Parçası kalmayan emrin yapacağı iş yoktur: "Başladı" yerine bunu yazar, operatörün durdurması yanında kalır. Yalnız bir
+// dalı kesilen emir sürer: işaret asıl durumun önüne eklenir.
+type ParcaKalmadiAlani = Pick<IzlemeEmri, 'parcaKalmadi'>;
+export const PARCA_KALMADI: DurumGosterimi = { etiket: 'Parça kalmadı', ton: 'hata' };
+export const DALDA_PARCA_KALMADI: DurumGosterimi = { etiket: 'Bir dalda parça kalmadı', ton: 'uyari' };
+export function durumRozetleri(emir: Parameters<typeof durumGosterimi>[0] & ParcaKalmadiAlani): DurumGosterimi[] {
+  const durum = durumGosterimi(emir);
+  if (emir.parcaKalmadi == null) return [durum];
+  if (emir.parcaKalmadi === 'dal') return [DALDA_PARCA_KALMADI, durum];
+  const durduruldu = emir.durum === 'basladi' && (emir.canli?.calisma === 'durakli' || emir.canli?.calisma === 'durdu');
+  return durduruldu ? [PARCA_KALMADI, durum] : [PARCA_KALMADI];
+}
+export const durumMetni = (emir: Parameters<typeof durumRozetleri>[0]): string => durumRozetleri(emir).map((r) => r.etiket).join(', ');
+
 // Telefon kartının sol şeridi (kart 3676): rozet renkleri her ekranda ortak sözlükten gelir ve değişmez; şerit yerel eşlemedir.
 // Yeşil yalnız tamam: planlı gri (pasif), çalışan emir mavi (bilgi), diğerleri rozetin tonudur.
-export const seritTonu = (emir: Parameters<typeof durumGosterimi>[0]): DurumGosterimi['ton'] => {
+export const seritTonu = (emir: Parameters<typeof durumRozetleri>[0]): DurumGosterimi['ton'] => {
+  if (emir.parcaKalmadi === 'hepsi') return PARCA_KALMADI.ton;
   if (emir.durum === 'planli') return 'pasif';
   if (emir.durum === 'basladi' && emir.canli?.calisma === 'calisiyor') return 'bilgi';
   return durumGosterimi(emir).ton;

@@ -10,7 +10,7 @@ const BEKLENEN = [
   'siparisler.termin-onay-bekliyor', 'ik.izin-onay-bekliyor', 'stok.gkk-bekliyor', 'stok.fason-gkk-bekliyor', 'kalite-merkezi.gkk-karar-bekliyor',
   'uretim-emirleri.kaynakta-muayene-bekliyor', 'projeler.gorev-kontrol-bekliyor',
   'plan.taslak-onay-bekliyor', 'rota.revizyon-onay-bekliyor', 'formlar.kayit-onay-bekliyor', 'finans.onay-bekliyor', 'stok.sayim-farki-onay-bekliyor',
-  'belge-merkezi.yonetim-onay-bekliyor',
+  'belge-merkezi.yonetim-onay-bekliyor', 'kalite-merkezi.kurul-imza-bekliyor', 'kalite-merkezi.kurul-ret-kabulu-bekliyor',
 ];
 
 test('ONY-1 onay türleri: beklenen liste, GKK içeride', () => {

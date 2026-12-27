@@ -168,7 +168,7 @@ export class Atolye {
     }
   }
 
-  private async kart(tur: 'hammadde' | 'mamul', adimSayisi = 0): Promise<number> {
+  async kart(tur: 'hammadde' | 'mamul', adimSayisi = 0): Promise<number> {
     const kimlik = this.kod('hkart').toLowerCase();
     const ad = this.kod(tur === 'mamul' ? 'parca' : 'cubuk');
     const yol = `/api/malzeme-katalogu-kartlari/${kimlik}/kaydet`;

@@ -188,6 +188,7 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     assert.equal(t.tutarTl, '500.00');
     assert.match(t.ayrinti.hesap ?? '', /^Deneme Hesap \d+$/);
     assert.equal(t.ayrinti.tutar, '500.00 TRY');
+    assert.equal(t.ayrinti.iptalNedeni, null, 'eşitlemenin nedeni iptal nedeni diye gösterilmez');
     tamam(await onayla(t));
     // Onaydan sonra bakiye oynarsa fark değişir; onay eski farka verilmişti.
     const f = await firma();

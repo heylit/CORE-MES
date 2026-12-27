@@ -8,7 +8,8 @@ test.use({ hesap: 'ornek.yonetici' });
 
 // Rakam dizisi iki satıra bölünmüş ya da taşıp gizlenmiş hücrelerin metni.
 const bozukSayilar = (kap: Locator) => kap.evaluate((k) => [...k.querySelectorAll<HTMLElement>('tbody td')].filter((h) => {
-  if ([h, ...h.querySelectorAll<HTMLElement>('*')].some((q) => q.clientWidth > 1 && q.scrollWidth > q.clientWidth + 1 && ['hidden', 'clip'].includes(getComputedStyle(q).overflowX))) return true;
+  // Rakamsız metin sayılmaz: uzun kişi adı bilerek kesilir, tamamı ipucundadır (5047).
+  if ([h, ...h.querySelectorAll<HTMLElement>('*')].some((q) => /\d/.test(q.textContent ?? '') && q.clientWidth > 1 && q.scrollWidth > q.clientWidth + 1 && ['hidden', 'clip'].includes(getComputedStyle(q).overflowX))) return true;
   const gezgin = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
   for (let n = gezgin.nextNode(); n; n = gezgin.nextNode()) {
     for (const p of (n.textContent ?? '').matchAll(/\d[\d.,]*/g)) {

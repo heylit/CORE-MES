@@ -2,8 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { AramaliSecim, Dugme, Menu, OnayPenceresi, Simge, Tablo, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { GecmisDugmesi } from '../../../denetim/disari.ts';
 import { tarih } from '../bicim.ts';
+import { useRevizyonlarinSartnameleri } from '../sartnameler/veri.ts';
 import {
-  acikRevizyon, REV_DURUMU, rotaEksikleri, rotaFarki, rotaSahibiOlur, yururlukteki, type Revizyon,
+  acikRevizyon, REV_DURUMU, rotaEksikleri, rotaFarki, rotaSahibiOlur, sartnameFarki, yururlukteki, type Revizyon,
 } from './kurallar.ts';
 import { useRotaSekmeleri } from './RotaSekmeleri.tsx';
 import type { RotaEkrani } from './ortak.tsx';
@@ -65,6 +66,11 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
   const { duzen, yetki } = r;
   const { h } = duzen;
   const m = h.malzeme.get(urunId);
+  // Taslağı olan ya da yürürlüktekinden başka revizyonu gösterilen ürün karşılaştırılır; ötekiler için şartname okunmaz.
+  const farkliMi = (x: string): boolean => duzen.taslakVar(x) || (duzen.gorulen(x)?.status ?? 'yururlukte') !== 'yururlukte';
+  const revNo = (x: Revizyon | null): number | null => (x !== null && /^\d+$/.test(x.id) ? Number(x.id) : null);
+  const sartnameler = useRevizyonlarinSartnameleri([...new Set([...new Set([urunId, ...agac])].filter(farkliMi)
+    .flatMap((x) => [revNo(yururlukteki(duzen.revler(x))), revNo(duzen.gorulen(x))]).filter((x) => x !== null))]);
   if (!m || m.type === 'ham') return null;
   const revs = duzen.revler(urunId);
   const A = yururlukteki(revs);
@@ -78,7 +84,17 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
     malzeme: (id: string) => h.malzeme.get(id)?.code ?? '?',
   };
   const gosterilenAcik = V === null ? taslak : V.status === 'taslak' || V.status === 'onay';
-  const fark = gosterilenAcik || (V && A && V.id !== A.id) ? rotaFarki(A?.data.steps ?? [], adimlar, adlar) : [];
+  // Şartnamesi okunmamış karşılaştırma tamam değildir: "Fark yok" denmez, sayı verilmez.
+  const farkOku = (x: string): { satirlar: string[]; durum: 'tam' | 'okunuyor' | 'okunamadi' } => {
+    const once = yururlukteki(duzen.revler(x));
+    const [a, b] = [once?.data.steps ?? [], duzen.adimlar(x)];
+    const oku = (id: number | null) => (id === null ? 'okunuyor' : sartnameler(id));
+    const [eski, yeni] = [once === null ? [] : oku(revNo(once)), oku(revNo(duzen.gorulen(x)))];
+    const satirlar = rotaFarki(a, b, adlar);
+    if (typeof eski === 'string' || typeof yeni === 'string') return { satirlar, durum: eski === 'okunamadi' || yeni === 'okunamadi' ? 'okunamadi' : 'okunuyor' };
+    return { satirlar: [...satirlar, ...sartnameFarki(a, b, eski, yeni, adlar.op)], durum: 'tam' };
+  };
+  const { satirlar: fark, durum: farkDurumu } = gosterilenAcik || (V && A && V.id !== A.id) ? farkOku(urunId) : { satirlar: [], durum: 'tam' as const };
   const taslaklar = agac.filter((x) => acikRevizyon(duzen.revler(x)) !== null || duzen.taslakVar(x));
   const eksikler = rotaEksikleri(adimlar, duzen.malzemeVar, duzen.opAdi);
   const ac = (p: Panel) => {
@@ -119,7 +135,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
     ] : []),
     { anahtar: 'gecmis', baslik: `Revizyonlar ve geçmiş (${String(revs.length)})`, simge: 'clock', sec: () => { setPanel('gecmis'); } },
     ...(rotalar.ayarAc ? [{ anahtar: 'ayar', baslik: 'Rotanın adı ve emir türleri', simge: 'edit' as const, sec: rotalar.ayarAc }] : []),
-    ...(fark.length > 0 ? [{ anahtar: 'fark', baslik: `Yürürlükteki ile farkı (${String(fark.length)})`, simge: 'list' as const, sec: () => { setPanel('fark'); } }] : []),
+    ...(fark.length > 0 || farkDurumu !== 'tam' ? [{ anahtar: 'fark', baslik: `Yürürlükteki ile farkı${farkDurumu === 'tam' ? ` (${String(fark.length)})` : ''}`, simge: 'list' as const, sec: () => { setPanel('fark'); } }] : []),
     ...(duzenleme?.kaynakEkle ? [{ anahtar: 'kaynak-ekle', baslik: 'Şablon ya da üründen ekle', simge: 'layers' as const, sec: duzenleme.kaynakEkle }] : []),
     ...(duzenleme?.exceldenEkle ? [{ anahtar: 'excelden', baslik: "Bu rotayı Excel'den yükle ya da indir", simge: 'file' as const, sec: duzenleme.exceldenEkle }] : []),
     ...(duzenleme?.sablonSakla ? [{ anahtar: 'sablon-sakla', baslik: 'Şablon olarak sakla', simge: 'check' as const, sec: duzenleme.sablonSakla }] : []),
@@ -189,6 +205,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
     ...(V?.status === 'taslak' && V.geriGondermeNedeni
       ? [{ anahtar: 'geri', ton: 'hata' as const, metin: `Rev ${V.no} onaydan düzeltmeye geri gönderildi: ${V.geriGondermeNedeni}` }] : []),
   ];
+  const gelmeyenler = duzen.gelmeyenSartnameler(urunId);
   const hataSayisi = uyarilar.filter((u) => u.ton === 'hata').length;
 
   return (
@@ -234,12 +251,12 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
           {digerTaslaklar.length > 0 && <span className="tc-rr1-ipucu">Bu şemadaki öteki taslaklar:</span>}
           {digerTaslaklar.map((x) => {
             const xo = acikRevizyon(duzen.revler(x));
-            const xa = yururlukteki(duzen.revler(x));
-            const n = rotaFarki(xa?.data.steps ?? [], duzen.adimlar(x), adlar).length;
+            const f = farkOku(x);
             return (
               <button key={x} type="button" className={`tc-rr1-rvchip tc-rr1-rv-${xo?.status ?? 'taslak'} tc-rr1-as-btn`}
                 onClick={() => { urunSec(x); setPanel('fark'); }}>
-                {h.malzeme.get(x)?.code} {xo ? `Rev ${xo.no} ${xo.status === 'onay' ? 'onayda' : 'taslak'}` : 'yeni taslak'}, {n} değişiklik
+                {h.malzeme.get(x)?.code} {xo ? `Rev ${xo.no} ${xo.status === 'onay' ? 'onayda' : 'taslak'}` : 'yeni taslak'}
+                {f.durum === 'okunuyor' ? '' : `, ${String(f.satirlar.length)} değişiklik${f.durum === 'okunamadi' ? ' (şartnameler okunamadı)' : ''}`}
               </button>
             );
           })}
@@ -247,6 +264,17 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
         </div>
       )}
       {rotalar.panel}
+      {gelmeyenler.length > 0 && (
+        <div className="tc-rr1-warnbox tc-rr1-warnbox-hata" role="status" data-parca="gelmeyen-sartname">
+          <Simge ad="alert" boyut="k" />
+          <div className="tc-rr1-uy-metin">
+            <b>Kopyada gelmeyen şartname</b>
+            <ul className="tc-rr1-liste">{gelmeyenler.map((t, i) => <li key={i}>{t}</li>)}</ul>
+          </div>
+          <span className="tc-rr1-grow" />
+          <Dugme tur="ikincil" simge="x" aria-label="Gelmeyen şartname listesini kapat" onClick={() => { duzen.gelmeyenleriKapat(urunId); }} />
+        </div>
+      )}
       {uyarilar.length > 0 && (
         <details className="tc-rr1-uyarilar" open={hataSayisi > 0 || undefined} data-parca="rota-uyarilari">
           <summary>
@@ -281,7 +309,9 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
       {panel === 'fark' && (
         <div className="tc-rr1-rv-panel">
           <p className="tc-rr1-ipucu">{V ? `Rev ${V.no}` : 'Yeni taslak'}{A ? `, yürürlükteki Rev ${A.no} ile karşılaştırılıyor:` : ': yürürlükte revizyon yok, bütün adımlar yeni sayılıyor:'}</p>
-          {fark.length > 0 ? <ul className="tc-rr1-liste">{fark.map((t, i) => <li key={i}>{t}</li>)}</ul> : <p className="tc-rr1-ipucu">Fark yok.</p>}
+          {fark.length > 0 ? <ul className="tc-rr1-liste">{fark.map((t, i) => <li key={i}>{t}</li>)}</ul> : farkDurumu === 'tam' && <p className="tc-rr1-ipucu">Fark yok.</p>}
+          {farkDurumu === 'okunuyor' && <p className="tc-rr1-ipucu">Şartnameler okunuyor…</p>}
+          {farkDurumu === 'okunamadi' && <p className="tc-rr1-ipucu" role="alert">Şartnameler okunamadı; şartname farkı bu listede yok.</p>}
         </div>
       )}
       {panel === 'gecmis' && (

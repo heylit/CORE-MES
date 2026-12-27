@@ -41,6 +41,20 @@ export async function cozumKapsaminda<T>(db: Db, is: () => Promise<T>): Promise<
   }
 }
 
+// Yazma içindeki bir hesap (eksiğin karşılığı, mirasın gereği) stok ve iş yazmadan aynı ailenin adımlarını onlarca kez okur: üretim bilgileri
+// yalnız o hesap sürerken saklanır, bitince düşer. Bölünmüş işte tek karar olmasa üç bin sorguyu aşar, onu bekleyen sayım süre sınırına takılırdı.
+const hesaplar = new WeakMap<Db, Map<number, Adim>>();
+export async function hesapKapsaminda<T>(db: Db, is: () => Promise<T>): Promise<T> {
+  if (hesaplar.has(db)) return is();
+  hesaplar.set(db, new Map());
+  try { return await is(); } finally { hesaplar.delete(db); }
+}
+export const hesaptaMi = (db: Db): boolean => hesaplar.has(db);
+export function hesabaYaz(db: Db, adimlar: ReadonlyMap<number, Adim>): void {
+  const hesap = hesaplar.get(db);
+  if (hesap !== undefined) for (const [id, a] of adimlar) hesap.set(id, a);
+}
+
 // 5175: yazma işleminin içinden kurulan liste (yazmaz, yalnız statü satırını açabilir) adımları okuma işlemindeki gibi baştan tek seferde okur;
 // yoksa sorgu sayısı listedeki işle büyür. Bellek çağrıyla biter: komutun yazdığından sonra kurulan liste güncel kaydı okur. Dışarıda açık
 // bir kapsam varsa onun kuralı geçerlidir, toplu okunmaz.
@@ -75,7 +89,7 @@ export async function adimlariOku(db: Db, isEmriIdleri: readonly number[]): Prom
   return emirIdleri;
 }
 
-export const okunanAdim = (db: Db, isEmriId: number): Adim | undefined => okumalar.get(db)?.adimlar.get(isEmriId);
+export const okunanAdim = (db: Db, isEmriId: number): Adim | undefined => okumalar.get(db)?.adimlar.get(isEmriId) ?? hesaplar.get(db)?.get(isEmriId);
 export async function emirDugumleri(db: Db, uretimEmriId: number): Promise<Dugumler> {
   const okuma = okumalar.get(db);
   const dugumler = okuma?.dugumler.get(uretimEmriId) ?? await emirDugumleriOku(db, uretimEmriId, true);

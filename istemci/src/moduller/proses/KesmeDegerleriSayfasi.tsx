@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { KESME_MALZEME_GRUPLARI, type KesmeMalzemeGrubu } from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
 import type { KesmeDegerleriCevabi } from '#paylasilan/sozlesme/proses-kesme.ts';
-import { DurumKutusu, Dugme, IsaretKutusu, Kart, Rozet, Sekmeler, Tablo, useHucreDuzeni, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, IsaretKutusu, Kart, Rozet, Sekmeler, Tablo, kayitIziSutunu, useHucreDuzeni, useListeKipi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
@@ -15,6 +15,7 @@ import './proses.css';
 export function KesmeDegerleriSayfasi() {
   const yazabilir = useYetki().var('proses.on-rota-yaz');
   const sorgu = useQuery({ queryKey: anahtarlar.kesmeDegerleri(), queryFn: () => api.get<KesmeDegerleriCevabi>('/proses/kesme-degerleri') });
+  const kip = useListeKipi();
   const [grup, grupYaz] = useState<KesmeMalzemeGrubu>('P');
   const taslaklar = useKesmeTaslaklari();
   const degerler = sorgu.data?.degerler ?? [];
@@ -74,7 +75,8 @@ export function KesmeDegerleriSayfasi() {
         return s.anahtar === 'ilerleme' ? <div className="tc-proses-kd-birim">{h}<small>{ilerlemeBirimi(x)}</small></div> : h;
       },
     })),
-    { anahtar: 'durum', baslik: 'Durum', hucre: durum },
+    { anahtar: 'durum', baslik: 'Durum', sabit: 'sag', hucre: durum },
+    kayitIziSutunu((s) => s.iz),
   ];
 
   return (
@@ -85,7 +87,7 @@ export function KesmeDegerleriSayfasi() {
           <div className="tc-proses tc-proses-kd">
             <Sekmeler etiket="Malzeme grubu" secili={grup} sec={(g) => { duzen.kapat(); sira.current = new Map(); grupYaz(g); }}
               sekmeler={KESME_MALZEME_GRUPLARI.map((g) => ({ anahtar: g, baslik: `${MALZEME_GRUBU_ADI[g]} (${String(degerler.filter((d) => d.malzemeGrubu === g).length)})` }))} />
-            <Tablo etiket="Kesme değerleri" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => s.anahtar} serit={(s) => (s.aktif ? null : 'pasif')}
+            <Tablo etiket="Kesme değerleri" kip={kip} sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => s.anahtar} serit={(s) => (s.aktif ? null : 'pasif')}
               bosMesaj="Bu malzeme grubunda kesme değeri yok. Atölyede denenmiş ya da takım kataloğunda yazan değer, kaynağıyla girilir." />
           </div>
         )}

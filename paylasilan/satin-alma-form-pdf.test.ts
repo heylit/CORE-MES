@@ -322,4 +322,33 @@ describe('satın alma formu PDF çizimi (4441)', () => {
     for (const s of kenarlar) assert.ok(Math.abs(s - (SAG_KENAR - 1.6)) < 0.001, kenarlar.map((x) => x.toFixed(3)).join(' '));
     assert.equal(new Set(m.map((x) => x.x.toFixed(3))).size, 3, 'üç genişlik birbirinden ayrıdır');
   });
+
+  test('5314: en uzun şartnameler (beş şartname, uzun parçalar) sayfalara bölünür; hiçbir metin alt bilginin altına inmez ve düşmez', async () => {
+    const parca = (i: number, j: number) => Array.from({ length: 75 }, (_, n) => `ORN${String(i)}${String(j)}x${String(n)}`).join(' · ');
+    const sartnameler = Array.from({ length: 5 }, (_, i) => ({ ad: `KPL-ORN-${String(i)} ${'uzun ad '.repeat(14)}, sürüm 3`, ayrinti: Array.from({ length: 12 }, (_x, j) => parca(i, j)) }));
+    const g = siparis(3);
+    const kagit = siparisEmriKagidi({ ...g, kalemler: g.kalemler.map((k, i) => (i === 1 ? { ...k, sartnameler } : k)) }, AYAR, null);
+    const { sayfalar } = await satinAlmaFormGorunumu(kagit, await formYaziTipleri());
+    const metin = sayfalar.flatMap((s) => s.flatMap((o) => (o.tur === 'metin' ? [o] : [])));
+    const kelimeler = new Set(metin.flatMap((o) => o.metin.split(/\s+/)));
+    for (const s of sartnameler) for (const x of s.ayrinti) for (const k of x.split(' · ')) assert.ok(kelimeler.has(k), k);
+    // Alt bilgi 297 - 23,5 mm'de başlar; belge metni onun üstünde biter.
+    const govde = metin.filter((o) => /ORN\d\d/.test(o.metin));
+    assert.ok(Math.max(...govde.map((o) => o.taban)) < 297 - 23.5);
+    assert.ok(sayfalar.length > 3);
+  });
+
+  test('5314: şartname yeni sayfaya geçince kaleminin başlığı "(devamı)" ile yinelenir; aynı sayfada süren ayrıntı başlıksızdır', async () => {
+    const sartname = { ad: 'KPL-ORN Kaplama, sürüm 1', ayrinti: Array.from({ length: 60 }, (_, i) => `ayrinti${String(i)}`) };
+    const g = siparis(2);
+    const kagit = siparisEmriKagidi({ ...g, kalemler: g.kalemler.map((k, i) => (i === 1 ? { ...k, sartnameler: [sartname] } : k)) }, AYAR, null);
+    const { sayfalar } = await satinAlmaFormGorunumu(kagit, await formYaziTipleri());
+    const satirlar = sayfalar.map((s) => { const m = new Map<number, string>(); for (const o of s) if (o.tur === 'metin') m.set(o.taban, `${m.get(o.taban) ?? ''}${o.metin}`); return [...m].sort((a, b) => a[0] - b[0]).map(([, x]) => x.trim()); });
+    const BASLIK = 'Kalem 2 şartnamesi: KPL-ORN Kaplama, sürüm 1', olan = satirlar.filter((s) => s.some((x) => /^ayrinti\d/.test(x)));
+    assert.ok(olan.length >= 2);
+    olan.forEach((s, i) => {
+      assert.equal(s[s.findIndex((x) => /^ayrinti\d/.test(x)) - 1], i === 0 ? BASLIK : `${BASLIK} (devamı)`);
+      assert.equal(s.filter((x) => x.startsWith('Kalem 2 şartnamesi')).length, 1);
+    });
+  });
 });

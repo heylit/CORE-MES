@@ -136,8 +136,11 @@ describe('recete-rota rota dilimi (gerçek PostgreSQL)', () => {
     assert.equal(typeof rev.surum, 'number');
     assert.deepEqual(d.routes?.[String(urun)], rev.data);
     const [s1, s2, s3] = rev.data.steps;
+    // 5312 B: adımın değişmeyen kimliği; karşılaştırma onunla eşler, OP numarası kayınca adım başka adım sayılmaz.
+    assert.equal(new Set(rev.data.steps.map((x) => x.operasyonId)).size, 3);
+    assert.equal(typeof s1?.operasyonId, 'number');
     assert.deepEqual(s1, {
-      id: `${String(urun)}-o10`, opNo: 10, seq: 10, opId: String(tipId), name: 'Birinci', stationId: String(istA), machineId: String(makineA), kisiId: null, fasonId: null, fason: false, terminGun: null,
+      id: `${String(urun)}-o10`, operasyonId: s1?.operasyonId, opNo: 10, seq: 10, opId: String(tipId), name: 'Birinci', stationId: String(istA), machineId: String(makineA), kisiId: null, fasonId: null, fason: false, terminGun: null,
       setup: 10, proc: 3, chg: 1, cycle: 4, dep: 'bagimli', depQty: null, rejectPct: 2, split: 'bol', minLot: 5, resetup: false, hazirlik: 0, ayarli: true, ayarDk: 10, ilkParca: 'yok', kontrolTuru: 'gkk', muayeneSuresiSaat: null, kontrolDisi: false, fasonTuru: null, donusKontrolu: null, kontrolBeklemeGun: null, beklemeDk: null, dal: null, birlesen: [], adetCarpani: null, cevrimdeParca: 1, ciktiId: null, onculler: null,
       alts: [String(istB)], altTimes: { [String(istB)]: { setup: 5, cycle: 6 } },
       digerAdaylar: [{ tur: 'makine', id: String(makineB), setup: 0, proc: 7, chg: null, cycle: 7 }],

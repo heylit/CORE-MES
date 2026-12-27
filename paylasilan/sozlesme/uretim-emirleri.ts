@@ -5,6 +5,7 @@ import {
 } from './kural-gecisi-sabitleri.ts';
 import { DONUS_KONTROLLERI, FASON_TURLERI } from '../fason-kontrol.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, EMRIN_HATALILARI_OKUMA, HATALI_OKUMA_ISLEMLERI } from '../islemler.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { listeCevapSemasi, listeSorguAlanlari, sayfaSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { surumSemasi } from '../surum.ts';
@@ -297,6 +298,9 @@ export const emirSemasi = z.object({
   kapanisSonucu: z.enum(KAPANIS_SONUCLARI).nullable().optional(),
   // 3050 a: emir beklemedeyse neden, not, kim, ne zaman; değilse null. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
   bekletme: bekletmeSemasi.nullable().optional(),
+  // Önceki adımlarda parçaların hepsi hurda ya da red olduğu için sıradaki adıma sağlam parça kalmadı: 'hepsi' emrin yapacağı iş yok, 'dal'
+  // yalnız bir dalda (öteki dal sürüyor); değilse null. İsteğe bağlı: yalnız izleme listeleri ve emir sayfası doldurur.
+  parcaKalmadi: z.enum(['hepsi', 'dal']).nullable().optional(),
   // 3272-2 a: siparişten rotasız açılmış emir rotasını bekler; adımı yoktur, planlanmaz. İsteğe bağlı: önceki istemci verisi geçerli kalır.
   rotaBekliyor: z.boolean().optional(),
   // 3755: emrin parça (çizim) revizyonu, gösterim kuralıyla ("R00" -> "00"); seçilmemişte null. Seçim gerekli: açık, boş ve kartın çizimi var.
@@ -383,6 +387,8 @@ export const izlemeEmirSemasi = emirSemasi.extend({
   // 4484: emrin açıldığı rota (ad, Standart mı), revizyon harfi, revizyonun yürürlüğe alındığı an ve aynı rotanın şimdi yürürlükteki
   // revizyonunun harfi (yoksa null). Rotasız ya da iş emirsiz emirde null. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
   rota: emirRotasiSemasi.nullable().optional(),
+  // 5047: emri açan ve son düzenleyen. İsteğe bağlı: önceki istemci verisi geçerli kalır.
+  iz: kayitIziSemasi.optional(),
 });
 export const emirlerCevabi = z.object({ emirler: z.array(emirSemasi) });
 export const izlemeListeCevabi = z.object({ emirler: z.array(izlemeEmirSemasi) });
@@ -1091,6 +1097,8 @@ export const adimliEmirAyrintisi = adimliEmirOzeti.extend({
   // 1045 b, 1064: bütün parçası hurda ya da red olan emir durur, yeniden başlamaz; eksik adet için planlama yeni emir açar. Sunucu her
   // ayrıntıda doldurur; isteğe bağlılığı yalnız bu alanı bilmeyen öteki modüllerin test verisi içindir.
   hataliDurdu: z.boolean().optional(),
+  // 5326: duran emirde, bitmiş adımdan çıkıp sıradaki (parçası gelmeyecek) adımı bekleyen yarı mamul; dallı rotada öteki dalın parçasıdır.
+  birlesmeBekleyen: z.array(z.object({ opNo: z.number().int(), ad: z.string(), adet: z.number().int().positive() })).optional(),
   // 3755: isteğe bağlı; sunucu her ayrıntıda doldurur.
   parcaRevizyonuDurumu: parcaRevizyonuDurumuSemasi.optional(),
   // 3809: fason adımının kontrol adımı (GKK ya da kaynağında muayene) tip eksikliğinden konamadıysa uyarı cümleleri; isteğe bağlı.
@@ -1133,6 +1141,8 @@ export const gecmisGirisAdimi = z.object({
 export const telafiDurumuCevabi = z.object({
   kaynak: z.object({ id: z.number().int(), emirNo: z.string() }),
   hurda: z.number().int(), red: z.number().int(), fazla: z.number().int(), onceki: z.number().int(), onerilen: z.number().int(),
+  // 4877: hurda ya da red kararı kurul imzasında bekleyen adet; öneriye girmez, imzalar tamamlanınca hurda ya da redde sayılır.
+  kuruldaki: z.number().int(),
   teslim: tarihSemasi.nullable(),
   // Açılamıyorsa (kaynak iptal, arşiv ya da rotasız) neden; açılabilir emirde null.
   engel: z.string().nullable(),
@@ -1550,6 +1560,8 @@ export const hataliKaydiSemasi = z.object({
   // 4877: kısmi kararla ayrılan kaydın geldiği kayıt; bölünmüş kayıtta bölünmeden önceki adet.
   bolunenKayitId: KIMLIK.nullable().optional(),
   ilkAdet: z.number().int().positive().nullable().optional(),
+  // 4877: kararı yazılmış, uygulanması kurul imzasını bekleyen kayıt (karar boştur). Sahibi kalite merkezidir; beklemeyende null.
+  kurul: z.object({ karar: z.enum(HATALI_KARARLARI), ciddiyet: z.string() }).nullable().optional(),
 });
 // 4637 D6 (Hatalı −1, 20.12 a): operatör kendi son hatalı kaydını kalite karar vermeden iptal eder (kol üst emre döner, -K iptal olur).
 // Aday okuması terminal tuşunu açar ya da "kaliteden düzeltilir" diye kapatır; kayıt yoksa null. bitis: iptalin son anı (engel yoksa);

@@ -1,5 +1,5 @@
 // Satın alma kuralları: saf fonksiyonlar ve sabitler; veritabanı ve saat yok.
-import { KUR_KILIDI, ONCELIKLER, PARA_BIRIMLERI, SIPARIS_GRUBU_EN_AZ, SIPARIS_GRUBU_EN_COK, teklifIstekFormuIcerigi, type OnayFormuBandi, type TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
+import { KUR_KILIDI, ONCELIKLER, PARA_BIRIMLERI, SIPARIS_GRUBU_EN_AZ, SIPARIS_GRUBU_EN_COK, teklifIstekFormuIcerigi, type KalemBagiCikisi, type OnayFormuBandi, type TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { istekFormunuReferansaUyarla, TEKLIF_TALEBI_REFERANSI } from '#paylasilan/satin-alma-belgeleri.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
@@ -819,9 +819,12 @@ export function talepEdenGorunumu<T extends GorunumKaynagi>(t: T, kisiId: number
     return q === undefined ? [] : [{ firmaId: q.firmaId, ad: q.tedarikciAdi }];
   });
   const { kaynaklar: _k, ...geri } = t as T & { kaynaklar?: unknown };
-  const baglar = (x: unknown) => ((x as { kalemBaglari?: { kalemId: string }[] }).kalemBaglari ?? []);
+  // 5314: şartname metni tedarikçi belgesi içindir; talep edene gitmez (rota okuma yetkisi yoktur).
+  const baglar = (x: unknown) => ((x as { kalemBaglari?: KalemBagiCikisi[] }).kalemBaglari ?? [])
+    .map((b) => (b.fason?.sartnameler === undefined ? b : { ...b, fason: (({ sartnameler: _s, ...f }) => f)(b.fason) }));
   return {
     ...(geri as T),
+    ...('kalemBaglari' in t ? { kalemBaglari: baglar(t) } : {}),
     ...(kendi === null ? {} : {
       kalemler, teklifIstekleri: birlesen!.teklifIstekleri, kalemBaglari: baglar(birlesen).filter((b) => kendi.has(b.kalemId)),
     }),

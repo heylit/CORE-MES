@@ -10,14 +10,15 @@ import {
   type OnizlemeOgesi, type OzelOlcu, type OzelOlcuBilgisi, type Sablon, type SablonListesiOgesi, type SablonlarCevabi, type Yazici, type YaziciAcGovdesi, type YaziciGuncelleGovdesi, type YazicilarCevabi,
 } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { defterIzleri } from '../denetim/disari.ts';
+import { izleriEkle, kisiAdlari } from '../kisiler/disari.ts';
 import { bolumAdlari, gozler, raflar } from '../atolye/disari.ts';
 import { malzemeOzellikleri, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { istasyonAdlari } from '../istasyonlar/disari.ts';
-import { acilisEtiketleri, emirLotAkisinda, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketTeslimleri, etiketUretimEtiketleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, malzemeKartiEngelleri, malzemeKartlari, malzemeEtiketleri, refakatPartisi, type MalzemeEtiketi } from '../stok/disari.ts';
+import { acilisEtiketleri, emirLotAkisinda, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketTeslimleri, etiketUretimEtiketleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, malzemeKartiEngelleri, malzemeKartlari, malzemeEtiketleri, refakatPartisi, sevkKalemlerininLotlari, type MalzemeEtiketi } from '../stok/disari.ts';
 import { koliKalemleri } from '../sevkiyat/disari.ts';
-import { emirNolari, hataliKaydi, hataliKayitlari, refakatKarti, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { emirlerinParcaRevizyonlari, emirNolari, hataliKaydi, hataliKayitlari, refakatKarti } from '../uretim-emirleri/disari.ts';
 import { yaziciAgiOku } from './ag.ts';
 import { tcpGonder, type Gonderici } from './gonderici.ts';
 import {
@@ -25,7 +26,7 @@ import {
 } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import {
-  atlamaEkle, azOnceBasilanlar, basimZamanlari, baskiEkle, dusumBaskisiOku, dusumEkle, varsayilanSablonEkle, varsayilanSablonlariOku, etiketTurleriOku, sablonOlculeriOku, sablonOlcusuEkle, sonAtlamalar, sonBaskilar, sonBasimlar, yaziciEkle, yaziciGuncelle, yaziciOku, yaziciVarMi, yazicilariOku, type YaziciYazimi,
+  atlamaEkle, azOnceBasilanlar, basimZamanlari, baskiEkle, dusumBaskisiOku, dusumEkle, varsayilanSablonEkle, varsayilanSablonlariOku, etiketTurleriOku, sablonOlculeriOku, sablonOlcusuEkle, sonAtlamalar, sonBaskilar, sonBasimlar, yaziciEkle, yaziciGuncelle, yaziciOku, yaziciVarMi, yaziciYazanlari, yazicilariOku, type YaziciYazimi,
 } from './sorgular.ts';
 import { KOMUT_URETICILERI, pplbDenemesi, zplDenemesi } from './yazici-dili.ts';
 
@@ -214,18 +215,22 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string): Promise<Ma
     }] as const]))));
   }
   if (k.tur === 'sevk-koli') {
-    // Kalem başına koli sayısı kadar etiket (n/N); deftere kalem bir kez yazılır. Emir no ve parça sahiplerinden okunur.
+    // Kalem başına koli sayısı kadar etiket (n/N); deftere kalem bir kez yazılır. Emir no, parça, revizyon ve lot sahiplerinden okunur.
+    // Revizyon emre sabitlenendir (müşteriye giden uygunluk belgesiyle aynı); seçilmemişse kartın bugünkü çizimi basılmaz.
     const kalemler = await koliKalemleri(db, k.idler);
     const malzemeler = await malzemeOzetleri(db, [...new Set(kalemler.flatMap((x) => (x.malzemeNo === null ? [] : [x.malzemeNo])))]);
-    const emirNolari = new Map<number, string | null>();
-    for (const e of new Set(kalemler.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])))) emirNolari.set(e, (await uretimEmriOzeti(db, e))?.emirNo ?? null);
+    const emirIdler = [...new Set(kalemler.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])))];
+    const emirAdlari = await emirNolari(db, emirIdler);
+    const revizyonlar = await emirlerinParcaRevizyonlari(db, emirIdler);
+    const lotlar = await sevkKalemlerininLotlari(db, kalemler.flatMap((x) => (x.kaynak === 'urun' && x.uretimEmriId !== null ? [{ ...x, uretimEmriId: x.uretimEmriId }] : [])));
     const toplam = k.koli?.sayi ?? 1;
     return new Map(kalemler.map((x) => {
-      const emirNo = x.uretimEmriId === null ? null : emirNolari.get(x.uretimEmriId) ?? null;
+      const emirNo = x.uretimEmriId === null ? null : emirAdlari.get(x.uretimEmriId) ?? null;
+      const kayit = { ...x, revizyon: x.uretimEmriId === null ? null : revizyonlar.get(x.uretimEmriId)?.kod ?? null, lotlar: lotlar.get(x.kalemId) ?? [] };
       const m = x.malzemeNo === null ? null : malzemeler.get(x.malzemeNo) ?? null;
       const baslik = [x.firmaAdi, emirNo ?? x.belgeNo].filter(Boolean).join(' ') || `Kalem ${x.kalemId}`;
       return [x.kalemId, Array.from({ length: toplam }, (_, i) => ({
-        id: x.kalemId, baslik, degerler: sevkKoliDegerleri(x, emirNo, m, i + 1, toplam, k.koli?.ici ?? null, new Date()),
+        id: x.kalemId, baslik, degerler: sevkKoliDegerleri(kayit, emirNo, m, i + 1, toplam, k.koli?.ici ?? null, new Date()),
       }))];
     }));
   }
@@ -391,8 +396,22 @@ async function dogrudanBaski(db: Db): Promise<DogrudanBaski> {
   return dogrudanBaskiDurumu(await sistemAyariOku(db, 'etiket-merkezi.dogrudan-baski'), araliklar());
 }
 
+// Düzenleyen yazıcının kendi satırındadır, açan değişiklik defterinde; deftere bağlanmadan önce düzenlenmiş yazıcıda açan bilinmez.
+async function izliYazicilar(db: Db): Promise<Yazici[]> {
+  const liste = await yazicilariOku(db);
+  const yazanlar = new Map((await yaziciYazanlari(db)).map((y) => [y.id, y]));
+  const defter = await defterIzleri(db, 'etiket_merkezi_yazici', liste.map((y) => ({ id: y.id })));
+  return izleriEkle(db, liste, liste.map((y, i) => {
+    const yazan = yazanlar.get(y.id);
+    const { kisiId = null, zaman = null } = yazan ?? {};
+    return y.surum === 1
+      ? { id: y.id, acanId: kisiId, acilis: zaman, duzenleyenId: null, duzenleme: null }
+      : { id: y.id, acanId: defter[i]!.acanId, acilis: defter[i]!.acilis, duzenleyenId: kisiId, duzenleme: zaman };
+  }));
+}
+
 export async function yazicilar(db: Db): Promise<YazicilarCevabi> {
-  return { yazicilar: await yazicilariOku(db), dogrudanBaski: await dogrudanBaski(db), usbBaski: await sistemAyariOku(db, 'etiket-merkezi.usb-baski') };
+  return { yazicilar: await izliYazicilar(db), dogrudanBaski: await dogrudanBaski(db), usbBaski: await sistemAyariOku(db, 'etiket-merkezi.usb-baski') };
 }
 
 function yaziciYazimi(g: YaziciAcGovdesi): YaziciYazimi {

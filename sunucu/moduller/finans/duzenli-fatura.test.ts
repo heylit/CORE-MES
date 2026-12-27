@@ -171,7 +171,7 @@ describe('kayıtlı faturanın düzenli ödemeye bağlanması (gerçek PostgreSQ
     const secim = { donemGunu: EKIM, fatura: { id: ekim.id, kalan: 100 } };
     const ileri = await ode(d, h, { ...secim, tarih: '2099-01-05' });
     assert.equal(ileri.durum, 400, JSON.stringify(ileri.govde));
-    tamam(await yaz('/finans/donem-kilitle', { donem: '2026-10' }));
+    tamam(await yaz('/finans/donem-kilitle', { donem: '2026-10', neden: 'deneme' }));
     const kilitli = await ode(d, h, secim);
     assert.match(JSON.stringify(kilitli.govde), /kilitli/);
     assert.deepEqual([await bakiye(h), (await vt().tek<{ d: number | null }>('SELECT duzenli_odeme_id AS d FROM finans_belge WHERE id = $1', [ekim.id]))?.d], ['1000000.00', null]);

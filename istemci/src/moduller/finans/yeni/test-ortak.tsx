@@ -33,9 +33,11 @@ export function komutToplayici(): { yaz: SayfaKomutYazici; liste: (kaynak?: stri
   };
 }
 
-export const ORNEK_KUR_CIFTLERI = [{ paraBirimi: 'EUR', tarih: '2026-10-01', alis: '36.000000', satis: '36.200000', surum: 1 }];
+export const ORNEK_KUR_CIFTLERI = [{ paraBirimi: 'EUR', tarih: '2026-10-01', alis: '36.000000', satis: '36.200000', surum: 1,
+  iz: { acan: { ad: 'Örnek Kur Açan', zaman: '2026-10-01T07:00:00.000Z' }, duzenleyen: { ad: 'Örnek Kur Düzenleyen', zaman: '2026-10-02T07:00:00.000Z' } } }];
 export const ORNEK_ORANLAR = [
-  { id: 2, tur: 'kredi', paraBirimi: 'TRY', gecerlilikBaslangic: '2026-10-01', yillikYuzde: '42.0000', not: null, olusturma: '2026-10-01T07:00:00.000Z' },
+  { id: 2, tur: 'kredi', paraBirimi: 'TRY', gecerlilikBaslangic: '2026-10-01', yillikYuzde: '42.0000', not: null, olusturma: '2026-10-01T07:00:00.000Z',
+    iz: { acan: { ad: 'Örnek Faiz Açan', zaman: '2026-10-01T07:00:00.000Z' }, duzenleyen: null } },
   { id: 1, tur: 'mevduat', paraBirimi: 'TRY', gecerlilikBaslangic: '2026-08-01', yillikYuzde: '35.0000', not: 'stopaj sonrası', olusturma: '2026-08-01T07:00:00.000Z' },
 ];
 const ornekOranOzeti = () => ({
@@ -59,7 +61,8 @@ export function sunucuKur(kullanici: Kullanici, yazmalar: Record<string, (govde:
     istekler.push({ yontem, yol, govde });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yontem === 'GET') {
-      const satirlar = listeler.get(yol);
+      // Sunucu iptalleri yalnız istenince verir: `yalnizIptal` ile gelen istek örnekteki iptalleri, öteki bütün örneği alır.
+      const satirlar = tam.includes('yalnizIptal=true') ? (listeler.get(yol) as { durum?: string; iptal?: boolean }[] | undefined)?.filter((x) => x.durum === 'iptal' || x.iptal === true) : listeler.get(yol);
       if (satirlar) return json(200, { satirlar, toplam: satirlar.length, sayfaBoyu: 200 });
       if (yol === '/finans/ayar') return json(200, { ayar: ham.ayar });
       if (yol === '/finans/amortisman') return json(200, { aylar: ham.amortisman });

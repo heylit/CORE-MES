@@ -1,33 +1,14 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
+import { gorunumHesabiniSifirla } from './gorunum-hesabi.ts';
+import { abone, depoBelleginiSifirla, oku, yaz } from './tercih-deposu.ts';
 
 // Tablo görünümü (3748): satır aralığı bütün tablolar için tek tercihtir, gizlenen sütunlar tabloya göre saklanır.
-// Tercih tarayıcıdadır; sunucuya yazılmaz. Depolama kapalıysa bellekte kalır ve sayfa yenilenince düşer.
+// Tercih tarayıcıdadır; sunucuya yazılmaz.
 export type Yogunluk = 'rahat' | 'yogun';
 
 const YOGUNLUK_ANAHTARI = 'tmi:tablo:yogunluk';
 const sutunAnahtari = (tablo: string): string => `tmi:tablo:sutun:${tablo}`;
 const grupAnahtari = (tablo: string): string => `tmi:tablo:grup:${tablo}`;
-
-const bellek = new Map<string, string | null>();
-const dinleyiciler = new Set<() => void>();
-const abone = (d: () => void): (() => void) => { dinleyiciler.add(d); return () => { dinleyiciler.delete(d); }; };
-
-function oku(anahtar: string): string | null {
-  if (bellek.has(anahtar)) return bellek.get(anahtar) ?? null;
-  let deger: string | null = null;
-  try { deger = localStorage.getItem(anahtar); } catch { /* depolama kapalı */ }
-  bellek.set(anahtar, deger);
-  return deger;
-}
-
-function yaz(anahtar: string, deger: string | null): void {
-  bellek.set(anahtar, deger);
-  try {
-    if (deger === null) localStorage.removeItem(anahtar);
-    else localStorage.setItem(anahtar, deger);
-  } catch { /* depolama kapalı; bellekte kalır */ }
-  dinleyiciler.forEach((d) => d());
-}
 
 // Seçilmemişse null: cihazın varsayılan aralığı (dokunmatikte geniş, farede dar) geçerlidir.
 export function useYogunluk(): [Yogunluk | null, (y: Yogunluk | null) => void] {
@@ -112,40 +93,8 @@ export function useTabloDuzeni(tablo: string | null): [TabloDuzeni, (duzen: Tabl
   return [duzen, degistir];
 }
 
-// 3881: tabloya göre kayıtlı görünümler. Değer ekranındır (süzgeç, sıralama, düzen); burada yalnız ad ve JSON olarak saklanır.
-export interface KayitliGorunum { ad: string; deger: unknown }
-// 3927: kayıtlı görünüm arama metni ve süzgeç taşır; aynı tarayıcıyı paylaşan kişiler birbirininkini görmesin diye kullanıcıya
-// göre saklanır. Kullanıcısız eski anahtar (3881) kimin olduğu bilinmediğinden kimseye taşınmaz, silinir.
-const gorunumAnahtari = (kullanici: number, tablo: string): string => `tmi:kullanici:${String(kullanici)}:tablo:gorunumler:${tablo}`;
-const eskiGorunumAnahtari = (tablo: string): string => `tmi:tablo:gorunumler:${tablo}`;
-const gorunumListeleri = new Map<string, readonly KayitliGorunum[]>();
-const BOS_LISTE: readonly KayitliGorunum[] = [];
-
-function gorunumCoz(deger: string | null): readonly KayitliGorunum[] {
-  if (!deger) return BOS_LISTE;
-  const hazir = gorunumListeleri.get(deger);
-  if (hazir) return hazir;
-  let ham: unknown = null;
-  try { ham = JSON.parse(deger); } catch { /* bozuk değer */ }
-  const liste = Array.isArray(ham)
-    ? ham.filter((g): g is KayitliGorunum => nesneMi(g) && typeof g.ad === 'string' && g.ad.trim() !== '' && 'deger' in g)
-    : [];
-  gorunumListeleri.set(deger, liste);
-  return liste;
-}
-
-// Kullanıcı bilinmiyorsa (oturum yok) liste boştur ve saklanmaz.
-export function useKayitliGorunumler(
-  tablo: string, kullanici: number | null,
-): [readonly KayitliGorunum[], (liste: readonly KayitliGorunum[]) => void] {
-  const deger = useSyncExternalStore(abone, () => (kullanici === null ? null : oku(gorunumAnahtari(kullanici, tablo))));
-  const liste = gorunumCoz(deger);
-  useEffect(() => { if (oku(eskiGorunumAnahtari(tablo)) !== null) yaz(eskiGorunumAnahtari(tablo), null); }, [tablo]);
-  const degistir = useCallback((yeni: readonly KayitliGorunum[]) => {
-    if (kullanici !== null) yaz(gorunumAnahtari(kullanici, tablo), yeni.length ? JSON.stringify(yeni) : null);
-  }, [tablo, kullanici]);
-  return [liste, degistir];
-}
+// Kayıtlı görünümler kişinin hesabındadır (5240); öteki tercihler tarayıcıda kalır.
+export { useKayitliGorunumler, type GorunumIslemleri, type KayitliGorunum } from './gorunum-hesabi.ts';
 
 // Testlerin birbirini etkilememesi için.
-export function tabloTercihleriniSifirla(): void { bellek.clear(); }
+export function tabloTercihleriniSifirla(): void { depoBelleginiSifirla(); gorunumHesabiniSifirla(); }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { secilenFirmaKodu } from './ayarlar.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { EMIR_TURLERI } from './emir-turleri.ts';
@@ -168,6 +169,8 @@ export const projeSemasi = z.object({
   aciklama: z.string().nullable(),
   olusturma: zamanSemasi,
   guncelleme: zamanSemasi.nullable(),
+  // 5047: açan ve son düzenleyen; sunucu her zaman yazar, isteğe bağlı olması alandan önceki istemci örnekleri içindir.
+  iz: kayitIziSemasi.optional(),
   surum: surumSemasi,
   // 890 c: projenin son statü kaydı; hiç yazılmadıysa null.
   statu: z.lazy(() => guncelStatuSemasi).nullable(),
@@ -260,6 +263,7 @@ export const statuSemasi = z.object({
   sira: z.number().int(),
   etkin: z.boolean(),
   surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 export const statuListesiCevabi = z.object({
   statuler: z.array(statuSemasi),
@@ -329,6 +333,7 @@ export const kilometreTasiSemasi = z.object({
   etkin: z.boolean(),
   tabanGecmisi: z.array(tabanKaydiSemasi),
   surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 
 // 3269: "kontrolde" yalnız kontrol edeni olan görevdedir; yapan bitirince görev kontrole geçer, onayla biter.
@@ -430,6 +435,7 @@ export const gorevSemasi = z.object({
   adimToplam: z.number().int(),
   adimYapilan: z.number().int(),
   surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 
 // Proje ayrıntısının yönetim bölümleri tek okumada: güncel statü, geçmiş, kilometre taşları, görevler ve statü seçenekleri.
@@ -633,6 +639,7 @@ export const sablonKalemiSemasi = z.object({
 export const sablonSemasi = z.object({
   id: z.number().int(), ad: z.string(), varsayilan: z.boolean(), etkin: z.boolean(),
   kalemler: z.array(sablonKalemiSemasi), guncelleme: zamanSemasi.nullable(), surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 // 4205 D2: kalemin bağlanabileceği APQP takip satırları (teslimat anahtarı, faz, ad); kaynak sunucudaki tanımdır.
 export const sablonListesiCevabi = z.object({

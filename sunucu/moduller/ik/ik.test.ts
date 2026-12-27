@@ -212,6 +212,27 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     await ret(409, 'BAGIMLI_KAYIT', c.uzm, 'POST', '/ik/izinler/leave_z/kaydet', { govde: izin('leave_z', 'emp_yok', 'Beklemede'), surum: null });
   });
 
+  test('IK-96 (5047): kaydı açan ve düzenleyen yalnız İK cevabındadır; yönetici, çalışan ve onaycıya alan hiç gitmez', async () => {
+    const id = 'leave_iz';
+    const tarih = { baslangic: gunSonra(izinBasi, 28), bitis: gunSonra(izinBasi, 30) };
+    const ilk = await kaydet(c.yon, 'izinler', izin(id, 'emp_a', 'Beklemede', tarih));
+    assert.deepEqual({ acan: ilk.kayit.iz?.acan.ad, duzenleyen: ilk.kayit.iz?.duzenleyen }, { acan: 'Deneme ik-yon', duzenleyen: null });
+    const son = await kaydet(c.uzm, 'izinler', izin(id, 'emp_a', 'Beklemede', { ...tarih, aciklama: 'Deneme' }));
+    assert.deepEqual([son.kayit.iz?.acan.ad, son.kayit.iz?.duzenleyen?.ad], ['Deneme ik-yon', 'Deneme ik-uzm']);
+    const ik = await tamam<IkVeriCevabi>(c.uzm, 'GET', '/ik/veri');
+    const satir = ik.kayitlar.find((k) => k.kimlik === id);
+    assert.deepEqual([satir?.iz?.acan.ad, satir?.iz?.duzenleyen?.ad], ['Deneme ik-yon', 'Deneme ik-uzm']);
+    assert.ok(ik.kayitlar.filter((k) => k.tur !== 'pay').every((k) => k.iz !== undefined));
+    for (const cerez of [c.mud, c.opr]) {
+      const g = await tamam<IkVeriCevabi>(cerez, 'GET', '/ik/veri');
+      assert.ok(g.kayitlar.some((k) => k.kimlik === id), 'izin görünür');
+      assert.equal(g.kayitlar.some((k) => 'iz' in k), false);
+    }
+    const karar = await tamam<IkYazCevabi>(c.mud, 'POST', `/ik/izinler/${id}/karar`, { durum: 'Reddedildi', surum: son.kayit.surum, basamak: 1 });
+    assert.equal('iz' in karar.kayit, false, 'onaycının yazma cevabında da yok');
+    await tamam(c.yon, 'POST', `/ik/izinler/${id}/iptal`, { surum: karar.kayit.surum });
+  });
+
   test('IK-7, IK-8: birim sorumlusu yalnız kendi birimine karar verir; kimse kendine karar veremez', async () => {
     const b = await tamam<IkYazCevabi>(c.opr2, 'POST', '/ik/izinler/leave_b1/talep', { govde: izin('leave_b1', 'emp_b', 'Beklemede'), surum: null });
     await ret(403, 'YETKI_YOK', c.mud, 'POST', '/ik/izinler/leave_b1/karar', { durum: 'Onaylandı', surum: b.kayit.surum, basamak: 2 });
@@ -280,6 +301,10 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.ok(Number(yeniden.kayitlar[0]!.govde['net']) > 28075.5);
     await ret(409, 'BAGIMLI_KAYIT', c.yon, 'POST', `/ik/bordro/${ay}/kesinlestir`, { girdiler: { emp_yok: girdi } });
     await ret(400, 'DOGRULAMA', c.yon, 'POST', `/ik/bordro/${ay}/kesinlestir`, { girdiler: { emp_a: { ...girdi, net: 1 } } });
+    assert.ok([...r.kayitlar, ...yeniden.kayitlar].every((x) => !('iz' in x)), 'IK-96: bordro yazma cevabında iz yok');
+    const bordrolar = (await tamam<IkVeriCevabi>(c.uzm, 'GET', '/ik/veri')).kayitlar.filter((x) => x.tur === 'pay');
+    assert.ok(bordrolar.length > 0, 'İK bordroyu görür');
+    assert.ok(bordrolar.every((x) => !('iz' in x)), 'IK-96: bordro iz taşımaz');
   });
 
   test('IK-20: kilitli parametre dönemi değişmez; yeni dönem geçmişe dönük açılamaz', async () => {
@@ -305,6 +330,7 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     const r = await tamam<IkYazCevabi>(c.opr, 'POST', '/ik/personel/emp_a/iletisim', { alanlar: { telefon: '0532 000 00 00' }, surum: a.surum });
     assert.equal(r.kayit.govde['telefon'], '0532 000 00 00');
     assert.equal(r.kayit.govde['brutMaas'], 33030, 'öteki alanlar korunur');
+    assert.equal('iz' in r.kayit, false, 'IK-96: çalışan kendi kaydını kimin açıp düzenlediğini almaz');
     const b = (await tamam<IkVeriCevabi>(c.uzm, 'GET', '/ik/veri')).kayitlar.find((k) => k.kimlik === 'emp_b')!;
     await ret(403, 'YETKI_YOK', c.opr, 'POST', '/ik/personel/emp_b/iletisim', { alanlar: { telefon: '1' }, surum: b.surum });
   });
@@ -374,6 +400,13 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(uzm.includes('emp_g2'), false, 'kapsam dışı kaydın geçmişi görünmez');
     assert.ok(uzm.includes('emp_g1'), 'kapsamdaki kaydın geçmişi görünür');
     assert.ok((await tamam<IkVeriCevabi>(c.yon, 'GET', '/ik/veri')).gecmis.some((g) => g.rid === 'emp_g2'), 'kısıtsız kişi görür');
+    // IK-96: iz kapsam süzgecinden sonra da kaydın kendisinindir (kapsam dışı kayıt araya girince kaymaz).
+    await kaydet(c.uzm, 'izinler', izin('leave_g1', 'emp_g1', 'Beklemede', {}));
+    const izler = async (cerez: string) => new Map((await tamam<IkVeriCevabi>(cerez, 'GET', '/ik/veri')).kayitlar.map((k) => [k.kimlik, k.iz]));
+    const [dar, genis] = [await izler(c.uzm), await izler(c.yon)];
+    assert.ok(dar.size < genis.size, 'kapsam dışı kayıt var');
+    assert.deepEqual([dar.get('leave_g1')?.acan.ad, dar.get('emp_g1')?.acan.ad], ['Deneme ik-uzm', 'Deneme ik-yon']);
+    for (const [kimlik, iz] of dar) assert.deepEqual(iz, genis.get(kimlik), kimlik);
   });
 
   test('IK-52: izin günü sunucuda denetlenir; sıfır, eksi ya da aralıktan uzun gün reddedilir', async () => {

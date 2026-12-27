@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
+import { DURUS_ANAHTARLARI } from './durus-nedenleri-sabitleri.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 
 export const KATEGORILER = ['plansiz', 'planli'] as const;
@@ -43,9 +45,11 @@ export const durusNedeniSemasi = z.object({
   kategori: z.enum(KATEGORILER),
   cagriEkibi: z.enum(CAGRI_EKIPLERI).nullable(),
   cagriGecikmeDk: z.number().int().nullable(),
+  anahtar: z.enum(DURUS_ANAHTARLARI).nullable(),
   aktif: z.boolean(),
   sira: z.number().int(),
   surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 
 export const hurdaNedeniSemasi = z.object({

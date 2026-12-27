@@ -32,7 +32,8 @@ function tutarMetni(govde: Record<string, unknown>): string | null {
 function OnayIstePenceresi({ istek, kapat }: { istek: OnayIstegi; kapat: () => void }) {
   const { bildir } = useBildirim();
   const istemci = useQueryClient();
-  const [gerekce, gerekceYaz] = useState('');
+  // İptalde neden az önce yazıldı: gerekçe onunla açılır, kişi isterse değiştirir.
+  const [gerekce, gerekceYaz] = useState(istek.tur === 'iptal' && typeof istek.govde.neden === 'string' ? istek.govde.neden : '');
   const [hata, hataYaz] = useState<string | null>(null);
   const [mesgul, mesgulYaz] = useState(false);
   const kisa = gerekce.trim().length < EN_AZ_GEREKCE;

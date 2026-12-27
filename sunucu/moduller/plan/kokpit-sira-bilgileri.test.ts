@@ -3,6 +3,7 @@ import { before, describe, test } from 'node:test';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
+import { durumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { KAYNAK_OKUMA } from '../recete-rota/disari.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
 import { emirProjeleri, kaynakOku, planlamaKaynagi, siparisBaglari } from './planlama-servis.ts';
@@ -60,5 +61,15 @@ describe('plan kaynak okuması: plan sırası bilgileri (gerçek PostgreSQL, 436
     assert.equal(JSON.stringify(ek).includes('ORN proje 4361'), false);
     const emirsiz = await ortam!.vt.tx((db) => planlamaKaynagi(db, kisi([], false)));
     assert.equal(emirsiz.emirProjeleri ?? null, null);
+  });
+
+  test('5312: rota bekleyen emrin işareti kaynak cevabında var, motor ekinde yok; emir okumayana null', async () => {
+    const bekleyen = await emirAc(), oteki = await emirAc();
+    await ortam!.sahip.sorgu("UPDATE uretim_emri SET rota_bekliyor = true, durum = 'taslak', kaynak_rota_revizyonu_id = NULL, istasyon_id = NULL WHERE id = $1", [bekleyen.id]);
+    const cevap = durumCevabi.parse(await ortam!.vt.tx((db) => planlamaKaynagi(db, kisi([]))));
+    assert.deepEqual([cevap.emirIsaretleri?.[String(bekleyen.id)], cevap.emirIsaretleri?.[String(oteki.id)]], [{ rotaBekliyor: true }, undefined]);
+    const ek = (await ortam!.vt.tx((db) => kaynakOku(db, kisi([])))).ek;
+    assert.equal(JSON.stringify(ek).includes('emirIsaretleri'), false);
+    assert.equal((await ortam!.vt.tx((db) => planlamaKaynagi(db, kisi([], false)))).emirIsaretleri, null);
   });
 });

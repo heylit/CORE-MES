@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { dosyaOzeti } from './dosya.ts';
@@ -81,7 +82,8 @@ const dosyaOzetiAlanlari = {
   pswDurumu: z.enum(PPAP_PSW_DURUMLARI),
   acilis: zamanSemasi,
 };
-export const ppapDosyaOzetiSemasi = z.object(dosyaOzetiAlanlari);
+// `iz` yalnız listede vardır.
+export const ppapDosyaOzetiSemasi = z.object({ ...dosyaOzetiAlanlari, iz: kayitIziSemasi.optional() });
 export const ppapListeCevabi = z.object({ dosyalar: z.array(ppapDosyaOzetiSemasi) });
 
 export const ppapDosyaCevabi = z.object({
