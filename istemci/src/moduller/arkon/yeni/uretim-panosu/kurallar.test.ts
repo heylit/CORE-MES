@@ -227,6 +227,8 @@ describe('yazılar', () => {
     expect([metin({ paket: null }), metin({ paket: 'draft' }), metin({ paket: 'published' }), metin({ paket: 'published', gonderilecek: 'degisti' }), metin({ paket: 'done' }), metin({ paket: null }, 'tamam')])
       .toEqual(['Gönderilmedi', 'Gönderilmedi', 'Terminalde', 'Değişti, gönderilmedi', 'Bitti', 'Bitti']);
     expect(metin({ paket: 'draft', maddeler: [{ madde: 'yayin', hal: 'muaf' }] })).toBe('Gönderilmedi');
+    // Başlamış iş gönderilecek iş değildir.
+    expect([metin({ paket: null }, 'calisiyor'), metin({ paket: 'draft' }, 'calisiyor'), metin({ paket: 'published' }, 'calisiyor')]).toEqual([undefined, undefined, 'Terminalde']);
     const dolu = { tamam: 5, gerekli: 5 };
     expect([metin({ ...dolu, paket: 'draft' }), metin({ ...dolu, paket: 'published' }), metin({ ...dolu, paket: 'draft' }, 'calisiyor'), metin({ ...dolu, tamam: 4, eksik: 1, paket: 'draft' })])
       .toEqual(['5 / 5 madde, gönderilmedi', '5 / 5 madde', '5 / 5 madde', '4 / 5 madde']);
@@ -235,6 +237,9 @@ describe('yazılar', () => {
     kapali.hazirlik!.isler = kapali.hazirlik!.isler.map((h) => ({ ...h, maddeler: [{ madde: 'yayin' as const, hal: 'gerekmez' as const }], eksik: 0, uyari: 0, tamam: 0, gerekli: 0, paket: 'draft' as const, ...(h.isEmriId === 14 ? { terminaleGitmez: true } : {}) }));
     const dalin = (b: Bakis, kod: string) => hazirlikMetni(kapali, baslikSatiri(dallar(kapali, b).find((u) => u.kod === kod)!))?.metin;
     expect([dalin('makine', 'ORN-M1'), dalin('makine', 'ORN-M2'), dalin('emir', 'ORN-UE-1'), dalin('emir', 'ORN-UE-3')]).toEqual(['2 iş gönderilmedi', '1 iş gönderilmedi', '1 iş gönderilmedi', 'Tamam']);
+    // Paketi bitmiş, durumu henüz bekleyen iş dalda gönderilmemiş sayılmaz.
+    kapali.hazirlik!.isler = kapali.hazirlik!.isler.map((h) => ({ ...h, paket: 'done' as const }));
+    expect([dalin('makine', 'ORN-M1'), dalin('emir', 'ORN-UE-1')]).toEqual(['Tamam', 'Tamam']);
   });
   // Aynı iş Hazırlık listesinin girdisiyle ve panonun girdisiyle okunur; iki ekran aynı durumu yazar.
   it('hazırlık durumu, Hazırlık listesinin durumudur: sekiz hâl', () => {

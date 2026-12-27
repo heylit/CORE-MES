@@ -155,3 +155,31 @@ test('pencere açıkken başkası gönderirse iş ikinci kez gönderilmez, atlan
   // Atlanan işten sonra ekran o işin paket sayfasındadır.
   await geriCek(page, await tabloAc(page, ac, emirNo), ad);
 });
+
+test('5374: gönderilmemiş iş iş panosunda ayrı bölümdedir ve açılmaz; gönderilince "Başlayabilir"e geçer', async ({ page, ac, ag }) => {
+  const { emirNo, isler } = await emirAc(page);
+  const ad = `${emirNo} OP ${String(isler[0]!.opNo)}`;
+  await maddeleriKapat(page);
+  const pano = page.getByRole('region', { name: 'İş panosu' });
+  const panoda = async (bolum: string) => {
+    await ac('/arkon/uretim?bolum=is-panosu');
+    await pano.getByRole('button', { name: /^Tümü \d/ }).click();
+    const b = pano.getByRole('region', { name: bolum, exact: true });
+    const hepsi = b.getByRole('button', { name: /^Hepsini göster/ });
+    await expect(b).toBeVisible();
+    if (await hepsi.count() > 0) await hepsi.click();
+    const kart = b.getByRole('article').filter({ hasText: emirNo });
+    await expect(kart).toHaveCount(1);
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    return kart;
+  };
+  await expect((await panoda('Terminale gönderilmedi')).getByRole('button', { name: /İşi aç/ })).toHaveCount(0);
+
+  const t = await tabloAc(page, ac, emirNo);
+  await t.getByRole('button', { name: `Gönder: ${ad}` }).click();
+  await pencereyiOnayla(page, /gönder/i);
+  await expect(t.getByRole('button', { name: `Geri çek: ${ad}` })).toBeVisible({ timeout: 20_000 });
+  await panoda('Başlayabilir');
+  await geriCek(page, await tabloAc(page, ac, emirNo), ad);
+  expect(ag.hatalar).toEqual([]);
+});

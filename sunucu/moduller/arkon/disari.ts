@@ -4,12 +4,9 @@ import { operatorHazirlikListesi } from '#paylasilan/operator-hazirligi.ts';
 import { yayindakiOzetler } from '../belge-merkezi/disari.ts';
 import { makineGetir } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
-import { canliPaylar } from '../plan/disari.ts';
-import { elleOnayliMaddeler } from '../uretim-emirleri/disari.ts';
-import { acilanPaketler, emirCizimDurumu, isEmriYayinda, paketMerkezDosyalari, periyodikBakimPlanlari, terminaldeMi } from './kurallar.ts';
+import { emirCizimDurumu, isEmriYayinda, paketMerkezDosyalari, periyodikBakimPlanlari } from './kurallar.ts';
 import type { EmirCizimDurumu, PeriyodikBakimPlani } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
-import type { IsEmriPaketDurumu } from './sorgular.ts';
 
 export type { EmirCizimDurumu, PeriyodikBakimPlani } from './kurallar.ts';
 // 4248 E1: adımın ilk parça isteği (terminal sayımıyla aynı kural); Üretim akışı elle girişi kablolama.ts ile alır.
@@ -70,23 +67,7 @@ export async function isEmriYayinDurumlari(db: Db, isEmriIdler: readonly number[
   }));
 }
 
-// 5363: iş terminalde mi; hazırlık maddesinden ve şablondan bağımsızdır, terminalin başlatma kapısıyla aynı kararı verir. İstenen her iş emri
-// haritada olur. Yetki çağıran ucun işidir.
-export async function isEmriTerminalHalleri(db: Db, isEmriIdler: readonly number[]): Promise<Map<number, boolean>> {
-  const tekil = [...new Set(isEmriIdler)];
-  if (tekil.length === 0) return new Map();
-  const butun = new Map<number, IsEmriPaketDurumu>();
-  const paylar = new Map(tekil.map((id) => [id, new Map<number, IsEmriPaketDurumu>()]));
-  for (const p of await sorgular.isEmriPaketDurumlari(db, tekil)) {
-    if (p.parcaNo === null) butun.set(p.is_emri_id, p);
-    else paylar.get(p.is_emri_id)!.set(p.parcaNo, p);
-  }
-  const bolmeler = await canliPaylar(db, tekil);
-  const onaylar = await elleOnayliMaddeler(db, tekil);
-  return new Map(tekil.map((id) => [id, terminaldeMi(
-    acilanPaketler(butun.get(id) ?? null, paylar.get(id)!, (bolmeler.get(id) ?? []).map((p) => p.no)), onaylar.get(id)?.has('yayin') === true,
-  )]));
-}
+export { isEmriTerminalHalleri, isEmriYayinMaddeleri } from './terminal-hali.ts';
 
 // Denetim #34: emrin hazırlık paketlerindeki merkez çizimlerinin durumu (toplu). İstenen her emir haritada olur; paketi ya da merkez çizimi
 // olmayan 'yok'. Yetki çağıran ucun işidir.

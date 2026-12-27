@@ -3442,13 +3442,18 @@ export interface AdimStatuGirdisi {
   beklemeBitisi?: number | null;
   // 4694: hatalı parçanın kararı bekleyen kalite adımı; terminalden başlamaz, hazırlığı yoktur, Kalite Merkezi'nin kararıyla kapanır.
   kaliteKarari?: boolean;
+  // 5374: iş terminale gidiyor ama gönderilmemiş; terminal başlatmaz. Hazırlık maddesi kapalıyken de bilinir.
+  gonderilmedi?: boolean;
 }
+export const TERMINALE_GONDERILMEDI = 'Terminale gönderilmedi';
 export const KALITE_KARARI_BEKLENIYOR = 'Kalite kararı bekleniyor (Kalite Merkezi)';
 const tedarikNedeni = (t: AdimTedariki): string => t.asama === 'talep'
   ? `${t.fason ? 'Fason talebi' : 'Talep'} ${t.talepNo} siparişe dönmedi`
   : `Sipariş ${t.siparisNo ?? t.talepNo} bekleniyor${t.termin === null ? '' : ` (termin ${t.termin})`}`;
 const EKSIK_STATUSU: readonly [HazirlikMaddesi, AdimStatusu][] = [['cnc', 'program'], ['cizim', 'cizim'], ['yayin', 'yayin'], ['makine', 'makine'], ['malzeme', 'malzeme']];
-export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; nedenler: string[] } {
+// elleTemeli: elle statünün bağlandığı sistem statüsü; yazılmamışsa statünün kendisi.
+export interface SistemStatusu { statu: AdimStatusu; nedenler: string[]; elleTemeli?: AdimStatusu }
+export function adimSistemStatusu(g: AdimStatuGirdisi): SistemStatusu {
   const eksikler = HAZIRLIK_MADDELERI.filter((m) => g.hal.get(m) === 'eksik');
   const nedenler = eksikler.map((m) => `${HAZIRLIK_ADI[m]} eksik`);
   if (g.durum === 'tamam') return { statu: 'bitti', nedenler: [] };
@@ -3476,6 +3481,8 @@ export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; ne
   if (g.oncekiBekleniyor) return { statu: 'onceki', nedenler };
   // 4372: bekleme bitmeden başlatma kural geçişiyle sorulur; satır yeşil "Başlayabilir" görünmez, bitiş nedende yazılır.
   if (g.beklemeBitisi != null) return { statu: 'bekleme', nedenler: [...nedenler, `Bekleme sürüyor (bitiş ${tesisSaati(g.beklemeBitisi)})`] };
+  // Gönderme ve geri çekme elle yazılan statüyü düşürmez: ikisi de aynı temele bağlıdır.
+  if (g.gonderilmedi === true) return { statu: 'yayin', nedenler: [...nedenler, TERMINALE_GONDERILMEDI], elleTemeli: 'baslayabilir' };
   return { statu: 'baslayabilir', nedenler };
 }
 

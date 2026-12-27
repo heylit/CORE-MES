@@ -86,6 +86,8 @@ export interface TabloAraci<S> {
   topluSec?: () => void;
   // 5363: 'arac' verilirse seçimi açan düğme menüde değil araç satırındadır (dar kapta yalnız simgesi görünür).
   topluSecYeri?: 'menu' | 'arac';
+  // Araç satırındaki düğme seçim açıkken yerinde ve basılı kalır; kalksa satır kapanır, tablo parmağın altından kayardı.
+  topluSecAcik?: boolean;
   // 4867: ekranın kendi araçları; telefonda ayrı düğme satırı açmasın diye aynı menüde durur.
   secenekler?: readonly { anahtar: string; baslik: string; simge: SimgeAdi; sec: () => void }[];
 }
@@ -470,7 +472,7 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
   grupSecili: string; grupSec: (secim: string) => void; grupSecilir: boolean;
   suzgec?: TabloSutunSuzgeci; suzgecPenceresi: boolean; sira: SiraOzellikleri | undefined;
 }) {
-  const { arama, suzgec, csv, sag, sol, gorunum, gorunumKaydet, topluSec, topluSecYeri = 'menu', secenekler } = arac;
+  const { arama, suzgec, csv, sag, sol, gorunum, gorunumKaydet, topluSec, topluSecYeri = 'menu', topluSecAcik = false, secenekler } = arac;
   const menudeSec = topluSecYeri === 'menu' ? topluSec : undefined;
   const aktarilan = csv?.satirlar ?? satirlar;
   return (
@@ -490,7 +492,7 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
       )}
       {(csv || sag || gorunum || gorunumKaydet || topluSec || secenekler || (sutunSuzgeci && suzgecPenceresi)) && (
         <div className="tc-tablo-arac-sag">
-          {topluSec && menudeSec === undefined && <Dugme simge="check" className="tc-tablo-toplu-sec" aria-label="Toplu seç" title="Toplu seç" onClick={topluSec}><span>Toplu seç</span></Dugme>}
+          {topluSec && menudeSec === undefined && <Dugme simge="list" className="tc-tablo-toplu-sec" aria-pressed={topluSecAcik} aria-label="Toplu seç" title="Toplu seç" onClick={topluSec}><span>Toplu seç</span></Dugme>}
           {sag}
           {sutunSuzgeci && suzgecPenceresi && <SuzgecPenceresi sutunlar={sutunlar} sz={sutunSuzgeci} sira={sira} />}
           {(gorunum || csv || gorunumKaydet || menudeSec || secenekler) && (

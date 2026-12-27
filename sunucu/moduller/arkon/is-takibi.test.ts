@@ -12,6 +12,7 @@ import type { IsMalzemeleriCevabi, IstasyonSepetleriCevabi, Teslim, TeslimCevabi
 import { uygulamaSecenekleri } from '../../uygulama-secenekleri.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { emirBaslat, emirBitir, emirDurdur, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import * as sorgular from './sorgular.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { isTakibi } from './is-takibi.ts';
 
@@ -88,6 +89,11 @@ describe('operatörün iş panosu (gerçek PostgreSQL)', () => {
         bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: i === 0 ? [{ malzemeNo: hammadde, miktar: '1' }] : [],
       })),
     }));
+    // Pano yalnız terminale gönderilmiş işe "Başlayabilir" der.
+    for (const [i, y] of yerler.entries()) {
+      const kimlik = `tmi-ie-${String(c.isEmriIdleri[i])}`;
+      if (y !== 'fason') await tx((db) => sorgular.belgeYaz(db, 'pkgs', kimlik, { id: kimlik, status: 'published', version: 1, publishedAt: 1764500000000 }, 1, yonetici.id));
+    }
     return { id: c.uretimEmriId, hammadde, urun, adimlar: [...c.isEmriIdleri] };
   }
   async function cagir<T>(cookie: string, yontem: 'GET' | 'POST', yol: string, govde?: object): Promise<T> {

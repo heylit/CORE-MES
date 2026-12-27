@@ -155,9 +155,9 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
         hucre: (s) => { const h = hazirlikMetni(c, s); if (h === null) return YOK; return s.hazirlik === null || s.hazirlik.gerekli === 0 ? <Hal ton={h.ton}>{h.metin}</Hal>
           : <span className="tc-up-cubuklu"><span>{h.metin}</span><Ilerleme deger={s.hazirlik.tamam} en={Math.max(s.hazirlik.gerekli, 1)} etiket="Hazır madde" ton={h.ton === 'stop' ? 'hata' : h.ton === 'hold' ? 'uyari' : 'calisiyor'} ince /></span>; },
       }),
-      metin('isDurumu', 'Hazırlık', (s) => { const d = isinDurumu(s); return d === null ? null : [IS_DURUMU_ADI[d], hazirlikAlti(c, s, d), hazirlikNotu(s, d), planNotu(s)].filter(Boolean).join(', '); }, {
-        kartta: true, suzgecMetni: (s) => { const d = isinDurumu(s); return d === null ? null : IS_DURUMU_ADI[d]; },
-        hucre: (s) => { const d = isinDurumu(s), h = hazirlikMetni(c, s); if (h === null) return YOK; return d === null ? <Hal ton={h.ton}>{h.metin}</Hal> : <span className="tc-up-hazirlik"><Rozet ton={IS_DURUMU_TONU[d]}>{IS_DURUMU_ADI[d]}</Rozet>{hazirlikAlti(c, s, d) === null ? null : <small>{h.metin}</small>}{hazirlikNotu(s, d) === null ? null : <small data-ton={s.hazirlik!.eksik > 0 ? 'stop' : 'hold'}>{hazirlikNotu(s, d)}</small>}{s.hazirlik?.gonderilecek == null ? null : <small data-ton="hold" title={GONDERILECEK[s.hazirlik.gonderilecek]}>{paketMetni(s.hazirlik)}</small>}{planNotu(s) === null ? null : <small>{planNotu(s)}</small>}</span>; },
+      metin('isDurumu', 'Hazırlık', (s) => { const d = rozeti(c, s); return d === null ? null : [IS_DURUMU_ADI[d], hazirlikAlti(c, s, d), hazirlikNotu(s, d), planNotu(s)].filter(Boolean).join(', '); }, {
+        kartta: true, suzgecMetni: (s) => { const d = rozeti(c, s); return d === null ? null : IS_DURUMU_ADI[d]; },
+        hucre: (s) => { const d = rozeti(c, s), h = hazirlikMetni(c, s); if (h === null) return YOK; return d === null ? <Hal ton={h.ton}>{h.metin}</Hal> : <span className="tc-up-hazirlik"><Rozet ton={IS_DURUMU_TONU[d]}>{IS_DURUMU_ADI[d]}</Rozet>{hazirlikAlti(c, s, d) === null ? null : <small>{h.metin}</small>}{hazirlikNotu(s, d) === null ? null : <small data-ton={s.hazirlik!.eksik > 0 ? 'stop' : 'hold'}>{hazirlikNotu(s, d)}</small>}{s.hazirlik?.gonderilecek == null ? null : <small data-ton="hold" title={GONDERILECEK[s.hazirlik.gonderilecek]}>{paketMetni(s.hazirlik)}</small>}{planNotu(s) === null ? null : <small>{planNotu(s)}</small>}</span>; },
       }),
       ...maddeler.map((m) => {
         const hal = (s: Satir) => { const h = s.hazirlik?.maddeler.find((x) => x.madde === m)?.hal; return h === undefined ? null : HAL[h]!; };
@@ -208,6 +208,8 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
     }]),
   ];
 }
+// Hazırlık yazısı olmayan işin (fason, gönderilmeden başlamış) rozeti de yoktur; ekran, süzgeç ve CSV aynı şeyi söyler.
+const rozeti = (c: UretimPanosuCevabi, s: Satir): IsDurumu | null => (hazirlikMetni(c, s) === null ? null : isinDurumu(s));
 // Terminaldeki sürüm eskiyse o yazılır: gönderilmesi gereken iş "Terminalde" diye okunmasın.
 export const paketMetni = (h: Satir['hazirlik']): string | null => (h?.paket == null && h?.gonderilecek == null ? null
   : h.gonderilecek !== null ? 'Değişti, gönderilmedi' : h.eksikleGitti ? 'Eksikle gönderildi' : h.uyariylaGitti ? 'Uyarıyla gönderildi' : h.paket === null ? null : PAKET[h.paket] ?? null);

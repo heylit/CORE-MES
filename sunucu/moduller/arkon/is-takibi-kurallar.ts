@@ -63,10 +63,11 @@ export function malzemeOzeti(g: {
 }
 
 // Malzemesi bilinmeyen (yetki yok, girdi yok, okunamadı) iş malzeme bekliyor sayılmaz: bilinmeyen eksik diye gösterilmez.
-export const takipSutunu = (g: { calisiyor: boolean; baslatilabilir: boolean; malzeme: Pick<TakipMalzemesi, 'elde'> | null; kalan: number }): TakipSutunu => {
+export const takipSutunu = (g: { calisiyor: boolean; baslatilabilir: boolean; malzeme: Pick<TakipMalzemesi, 'elde'> | null; kalan: number; gonderilmedi?: boolean }): TakipSutunu => {
   if (g.calisiyor) return 'simdi';
   if (!g.baslatilabilir) return 'onceki';
-  return g.malzeme !== null && g.malzeme.elde === 0 && g.kalan > 0 ? 'malzeme' : 'baslayabilir';
+  if (g.malzeme !== null && g.malzeme.elde === 0 && g.kalan > 0) return 'malzeme';
+  return g.gonderilmedi === true ? 'gonderilmedi' : 'baslayabilir';
 };
 
 // Kartın düğmeleri; ilki ana düğmedir. İşi açma yalnız kendi işimde ve terminali açabilene, malzeme düğmeleri kendi istasyonumda ve malzeme

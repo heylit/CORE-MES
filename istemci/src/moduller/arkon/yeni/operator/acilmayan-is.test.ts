@@ -25,6 +25,15 @@ describe('acilmayanIs', () => {
     expect(neden({ isEmriId: 10 }, [paket(10, { status: 'draft', machine: 'ORN-IST-2' })]).neden).toBe('gonderilmedi');
     expect(acilmamaIletisi({ neden: 'gonderilmedi' }, () => '')).toContain('Üretim Hazırlık göndermeli');
   });
+  // 5374: iş panosu bir payı gönderilen işi "Başlayabilir"de gösterir; payı gitmeyen operatör de "İşi aç"a basabilir.
+  it('bölünmüş işte yalnız öteki pay gönderilmişse o payın istasyonu, hiçbiri gönderilmemişse gönderilmediği söylenir', () => {
+    const pay = (no: number, ek: object = {}) => paket(10, { id: `tmi-ie-10-p${String(no)}`, ...ek }, { parca: { no } });
+    const butun = paket(10, { status: 'draft' }, { bolunmus: true });
+    const gitmeyen = pay(2, { status: 'draft' });
+    const n = neden({ isEmriId: 10 }, [butun, gitmeyen, pay(1, { machine: 'ORN-IST-2' })]);
+    expect(acilmamaIletisi(n, () => 'Örnek torna')).toBe('Bu iş Örnek torna istasyonunda (ORN-IST-2)');
+    expect(neden({ isEmriId: 10 }, [butun, gitmeyen, pay(1, { status: 'draft', machine: 'ORN-IST-2' })]).neden).toBe('gonderilmedi');
+  });
   it('bitmiş iş: paketi, sonucu ya da yalnız sonucu kalmışsa', () => {
     expect(neden({ isEmriId: 10 }, [paket(10, {}, { bitti: true })]).neden).toBe('bitti');
     expect(neden({ isEmriId: 10 }, [paket(10)], sonuc('tmi-ie-10', 'done')).neden).toBe('bitti');

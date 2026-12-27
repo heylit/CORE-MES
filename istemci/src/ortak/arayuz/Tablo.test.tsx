@@ -96,8 +96,10 @@ describe('Tablo araç çubuğu', () => {
     expect([dugmeler[0]!.getAttribute('aria-label'), dugmeler[0]!.title]).toEqual(['Toplu seç', 'Toplu seç']);
     fireEvent.click(dugmeler[0]!);
     expect(toplu).toHaveBeenCalledTimes(1);
+    expect(dugmeler[0]!.getAttribute('aria-pressed')).toBe('false');
     cleanup();
-    ac({ topluSec: toplu, topluSecYeri: 'arac' });
+    ac({ topluSec: toplu, topluSecYeri: 'arac', topluSecAcik: true });
+    expect(screen.getByRole('button', { name: 'Toplu seç', hidden: true }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByTitle('Tablo seçenekleri')).toBeNull();
     cleanup();
     ac({ topluSec: toplu });

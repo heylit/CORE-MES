@@ -353,7 +353,8 @@ const sessizBekleyen = (is: PanoIsi, h: HazirlikIsi): boolean => is.durum === 'b
 function gonderimMetni(is: PanoIsi, h: HazirlikIsi): { metin: string; ton: Ton } | null {
   if (h.terminaleGitmez === true) return null;
   if (h.paket === 'done' || is.durum === 'tamam') return { metin: 'Bitti', ton: 'run' };
-  if (h.paket !== 'published') return { metin: 'Gönderilmedi', ton: 'idle' };
+  // Başlamış iş gönderilecek sayılmaz.
+  if (h.paket !== 'published') return is.durum === 'bekliyor' ? { metin: 'Gönderilmedi', ton: 'idle' } : null;
   return h.gonderilecek !== null ? { metin: 'Değişti, gönderilmedi', ton: 'hold' } : { metin: 'Terminalde', ton: 'run' };
 }
 // Dalın hazırlık yazısı iş sayar, işinki madde; birimi yazılır.
