@@ -343,7 +343,7 @@ describe('yönetim belgeleri (4886 D4a)', () => {
 
   test('madde 5, 6, 21: toplu alma yinelenmez; değişen dosya taslak sürüm olur; formdaki numara, açık taslak ve PDF olmayan alınmaz', async () => {
     const al = async (numara: string, not: string, ek: object = {}) => istek('kalite', 'POST', '/yonetim-belgeleri/al',
-      { numara, ad: 'ORN-Alınan', tur: 'talimat', bolumId, ozet: await yukle('kalite', not), dosyaAdi: `${numara}.pdf`, revNo: '03', revTarihi: null, ...ek });
+      { numara, ad: 'ORN-Alınan', tur: 'talimat', bolumId, ozet: await yukle('kalite', not), dosyaAdi: `${numara}.pdf`, revNo: '03', revTarihi: null, kisitli: false, gorenRoller: [], ...ek });
     const no = yeniNumara();
     const ilk = await tamam<YonetimAlCevabi>(al(no, 'ORN-al-1'));
     assert.equal(ilk.durum, 'alindi');
@@ -362,10 +362,114 @@ describe('yönetim belgeleri (4886 D4a)', () => {
     const metin = await al(yeniNumara(), 'ORN-al-4', { ozet: png });
     assert.equal(metin.statusCode, 400, metin.body);
     // Cevabı kaybolan istek aynı kimlikle yinelenince ikinci belge açılmaz.
-    const govde = { numara: yeniNumara(), ad: 'ORN', tur: 'liste', bolumId, ozet: await yukle('kalite', 'ORN-al-5'), dosyaAdi: 'x.pdf', revNo: null, revTarihi: null };
+    const govde = { numara: yeniNumara(), ad: 'ORN', tur: 'liste', bolumId, ozet: await yukle('kalite', 'ORN-al-5'), dosyaAdi: 'x.pdf', revNo: null, revTarihi: null, kisitli: false, gorenRoller: [] };
     const kimlik = randomUUID();
     const [x, y] = [await istek('kalite', 'POST', '/yonetim-belgeleri/al', govde, kimlik), await istek('kalite', 'POST', '/yonetim-belgeleri/al', govde, kimlik)];
     assert.deepEqual(x.json(), y.json());
+  });
+
+  const alGovdesi = async (ek: object = {}) =>
+    ({ numara: yeniNumara(), ad: 'ORN-Alınan', tur: 'talimat', bolumId, ozet: await yukle('kalite', randomUUID()), dosyaAdi: 'ORN-al.pdf', revNo: '00', revTarihi: BUGUN, ...ek });
+  const al = (g: object) => istek('kalite', 'POST', '/yonetim-belgeleri/al', g);
+  const kitle = (a: A) => ({ kisitli: a.belge.kisitli, gorenRoller: a.gorenRoller });
+  const kimGorur = (kisi: Kisi, a: A, g: { kisitli: boolean; gorenRoller: number[] }) => istek(kisi, 'POST', `/yonetim-belgeleri/${String(a.belge.id)}/kim-gorur`, { ...g, surum: a.belge.surum });
+  const kalite = async (id: number) => tamam<A>(oku('kalite', id));
+
+  test('CZ-53 toplu alma "Kim görür" seçilmeden başlamaz; olmayan rol yazılmaz; seçim yeni belgeye yazılır', async () => {
+    const [op, satis] = [rol.get('operator')!, rol.get('satis')!];
+    const say = async () => (await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM belge_merkezi_yonetim_belgesi'))?.n;
+    const once = await say();
+    const r = await al(await alGovdesi());
+    assert.equal(r.statusCode, 400, r.body);
+    assert.match(r.body, /Kim göreceğini seçin/);
+    // Yarım seçim de seçim sayılmaz.
+    for (const yarim of [{ kisitli: true }, { gorenRoller: [] }, { gorenRoller: [op] }]) await ret(400, al(await alGovdesi(yarim)));
+    for (const olmayan of [999_999, rol.get('yonetici')!]) await ret(400, al(await alGovdesi({ kisitli: true, gorenRoller: [op, olmayan] })), ILETILER.rolYok);
+    assert.equal(await say(), once);
+
+    const ac2 = async (g: object) => kalite((await tamam<YonetimAlCevabi>(al(await alGovdesi(g)))).id!);
+    const [herkes, secili, bos] = [await ac2({ kisitli: false, gorenRoller: [op] }), await ac2({ kisitli: true, gorenRoller: [op, op] }), await ac2({ kisitli: true, gorenRoller: [] })];
+    assert.deepEqual([herkes, secili, bos].map(kitle), [{ kisitli: false, gorenRoller: [] }, { kisitli: true, gorenRoller: [op] }, { kisitli: true, gorenRoller: [] }]);
+    for (const a of [herkes, secili, bos]) await yayimla(await gonder(a));
+    const gorenler = async (a: A) => (await Promise.all((['operator', 'satis', 'mudur', 'gmy'] as const).map(async (k) => ((await gorur(k, a.belge.id)) ? [k] : [])))).flat();
+    assert.deepEqual([await gorenler(herkes), await gorenler(secili), await gorenler(bos)], [['operator', 'satis', 'mudur', 'gmy'], ['operator', 'mudur', 'gmy'], ['mudur', 'gmy']]);
+    assert.ok(satis > 0);
+  });
+
+  test('CZ-53 kayıtlı belgede toplu alma kitleyi değiştirmez: aynı dosya "vardı" der, değişen dosya yeni sürüm olur', async () => {
+    const op = rol.get('operator')!;
+    const g = await alGovdesi({ kisitli: true, gorenRoller: [op] });
+    const { id } = await tamam<YonetimAlCevabi>(al(g));
+    const herkese = { kisitli: false, gorenRoller: [] };
+    assert.equal((await tamam<YonetimAlCevabi>(al({ ...g, ...herkese }))).durum, 'vardi');
+    await yayimla(await gonder(await kalite(id!)));
+    assert.equal((await tamam<YonetimAlCevabi>(al({ ...await alGovdesi(herkese), numara: g.numara, revNo: '01' }))).durum, 'yeni-surum');
+    assert.deepEqual(kitle(await kalite(id!)), { kisitli: true, gorenRoller: [op] });
+    assert.equal(await gorur('satis', id!), false);
+  });
+
+  test('CZ-54 kitle değişince eski pencereden onaya gönderilmez ve yayımlanmaz', async () => {
+    const a = await ac();
+    const b = await tamam<A>(kimGorur('mudur', a, { kisitli: true, gorenRoller: [] }));
+    await ret(409, komut('kalite', a, 'onaya-gonder'));
+    const c = await gonder(b);
+    // Onaydayken kitle değişmez; geri çekilip değiştirilen belgede yayımlayanın eski ekranı reddedilir.
+    await ret(409, kimGorur('mudur', c, { kisitli: false, gorenRoller: [] }), ILETILER.onayda);
+    const e = await gonder(await tamam<A>(kimGorur('mudur', await tamam<A>(komut('kalite', c, 'geri-cek')), { kisitli: false, gorenRoller: [] })));
+    await ret(409, komut('gmy', c, 'yayimla', { gozdenGecirme: null }));
+    assert.equal((await yayimla(e)).belge.kisitli, false);
+  });
+
+  test('CZ-54 "Kim görür" yalnız kitleyi yazar; eski sürüm, onaydaki ve kaldırılan belge yazılmaz; aynı seçim sürümü ilerletmez', async () => {
+    const op = rol.get('operator')!;
+    const secim = { kisitli: true, gorenRoller: [op] };
+    const a = await tamam<A>(komut('gmy', await gonder(await ac('kalite', { ad: 'ORN-Kitle', gizlilik: 'ORN-GİZLİ' })), 'yayimla', { gozdenGecirme: gunEkle(40) }));
+    const b = await tamam<A>(kimGorur('kalite', a, secim));
+    assert.deepEqual(kitle(b), secim);
+    assert.deepEqual({ ...b.belge, kisitli: false, surum: a.belge.surum }, a.belge);
+    assert.deepEqual([b.gizlilik, b.belge.gozdenGecirme, b.surumler], ['ORN-GİZLİ', gunEkle(40), a.surumler]);
+    assert.equal(b.belge.surum, a.belge.surum + 1);
+    assert.equal((await tamam<A>(kimGorur('kalite', b, { ...secim, gorenRoller: [op, op] }))).belge.surum, b.belge.surum);
+    await ret(409, kimGorur('kalite', a, { kisitli: true, gorenRoller: [] }));
+    await ret(400, kimGorur('kalite', b, { kisitli: true, gorenRoller: [999_999] }), ILETILER.rolYok);
+    for (const k of ['operator', 'satis'] as const) await ret(403, kimGorur(k, b, secim));
+
+    const onayda = await gonder(await ac());
+    await ret(409, kimGorur('kalite', onayda, secim), ILETILER.onayda);
+    const kalkan = await yayinda();
+    const kaldirilan = await tamam<A>(istek('gmy', 'POST', `/yonetim-belgeleri/${String(kalkan.belge.id)}/kaldir`, { neden: 'ORN-Kalktı', surum: kalkan.belge.surum }));
+    await ret(409, kimGorur('kalite', kaldirilan, secim), ILETILER.kaldirildi);
+    assert.deepEqual([kitle(await kalite(onayda.belge.id)), kitle(await kalite(kalkan.belge.id))], [{ kisitli: false, gorenRoller: [] }, { kisitli: false, gorenRoller: [] }]);
+  });
+
+  test('CZ-54 daraltınca listede olmayan rol liste, dosya, eski sürüm ve aramada göremez; genişletme yayımlanmışta yalnız yöneticidedir', async () => {
+    const [op, satis] = [rol.get('operator')!, rol.get('satis')!];
+    const a = await yayimla(await gonder(await yeniSurum(await yayinda({ ad: 'ORN-Daralan kitle' }))));
+    const surumler = a.surumler.map((s) => s.id);
+    assert.equal(surumler.length, 2);
+    const durum = async (k: Kisi) => ({
+      liste: await gorur(k, a.belge.id), ayrinti: (await oku(k, a.belge.id)).statusCode, dosyalar: await Promise.all(surumler.map(async (s) => (await dosya(k, a.belge.id, s)).statusCode)),
+      arama: (await tamam<{ sonuclar: object[] }>(istek(k, 'GET', `/arama?q=${encodeURIComponent('daralan kitle')}`))).sonuclar.length,
+    });
+    const acik = { liste: true, ayrinti: 200, dosyalar: [200, 200], arama: 1 };
+    const kapali = { liste: false, ayrinti: 404, dosyalar: [404, 404], arama: 0 };
+    assert.deepEqual(await durum('satis'), acik);
+    const b = await tamam<A>(kimGorur('mudur', a, { kisitli: true, gorenRoller: [op] }));
+    assert.deepEqual([await durum('satis'), await durum('operator')], [kapali, acik]);
+    // Bir rol çıkarken başkasının girmesi de genişletmedir.
+    for (const g of [{ kisitli: true, gorenRoller: [satis] }, { kisitli: true, gorenRoller: [op, satis] }, { kisitli: false, gorenRoller: [] }]) await ret(403, kimGorur('mudur', b, g), ILETILER.genisletme);
+    assert.deepEqual(kitle(await kalite(a.belge.id)), { kisitli: true, gorenRoller: [op] });
+    await tamam(kimGorur('yon', b, { kisitli: true, gorenRoller: [satis] }));
+    assert.deepEqual([await durum('satis'), await durum('operator')], [acik, kapali]);
+    // Hiç yayımlanmamış taslağı hazırlayan da genişletir.
+    const t = await ac('kalite', { kisitli: true, gorenRoller: [] });
+    assert.deepEqual(kitle(await tamam<A>(kimGorur('kalite', t, { kisitli: false, gorenRoller: [] }))), { kisitli: false, gorenRoller: [] });
+  });
+
+  test('CZ-53 seçenekler her belgeyi hep gören rolleri işaretler', async () => {
+    const { roller } = await tamam<{ roller: { ad: string; hepGorur: boolean }[] }>(istek('kalite', 'GET', '/yonetim-belgeleri/secenekler'));
+    assert.deepEqual(roller.filter((r) => r.hepGorur).map((r) => r.ad).toSorted((x, y) => x.localeCompare(y, 'tr')),
+      ['Genel Müdür', 'Genel Müdür Yardımcısı', 'Kalite', 'Müdür', 'Planlama Müdürü', 'Satın Alma Müdürü', 'Üretim Müdürü']);
   });
 
   test('madde 7, 13 (Risk K2, K3, K6): aynı kimlikli çizim ve yönetim belgesi birbirine karışmaz; eski uçlar yönetim belgesini bulmaz', async () => {

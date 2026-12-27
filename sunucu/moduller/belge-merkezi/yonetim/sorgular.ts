@@ -68,6 +68,10 @@ export function bilgiYaz(db: Db, id: number, b: YonetimBilgisi, surum: number, k
     [id, b.numara, b.ad, b.tur, b.bolumId, b.gizlilik, b.kisitli, b.gorenRoller, b.gozdenGecirme, kisiId, surum],
   );
 }
+// Yalnız kitle yazılır; ad, bölüm, gizlilik yazısı ve gözden geçirme günü yerinde kalır.
+export async function kitleYaz(db: Db, id: number, k: { kisitli: boolean; gorenRoller: number[] }): Promise<void> {
+  await db.sorgu('UPDATE belge_merkezi_yonetim_belgesi SET kisitli = $2, goren_roller = $3 WHERE id = $1', [id, k.kisitli, k.gorenRoller]);
+}
 export function surumArtir(db: Db, id: number, surum: number, kisiId: number): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
     'UPDATE belge_merkezi_yonetim_belgesi SET surum = surum + 1, guncelleyen_id = $3, guncelleme = now() WHERE id = $1 AND surum = $2 RETURNING id', [id, surum, kisiId],

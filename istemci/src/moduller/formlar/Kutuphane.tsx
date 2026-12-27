@@ -12,6 +12,7 @@ import { useYetki } from '../../ortak/veri/yetki.ts';
 import { BelgeTopluAl } from './belgeler/BelgeTopluAl.tsx';
 import { BelgeTopluIs, type TopluKip } from './belgeler/BelgeTopluIs.tsx';
 import { YeniBelge } from './belgeler/BelgePencereleri.tsx';
+import { KITLE_SECENEKLERI } from './belgeler/KimGorur.tsx';
 import { acikNotu, belgeDurumu } from './belgeler/gorunum.ts';
 import { YeniMevzuat } from './mevzuat/MevzuatPencereleri.tsx';
 import { SABLON_DURUMU, listeOlabilir, tarihMetni } from './gorunum.ts';
@@ -108,6 +109,8 @@ export function FormListesi() {
   const bolum = Number(adres.get('bolum') ?? '') || null;
   const durum = durumVar ? adres.get('durum') ?? 'hepsi' : 'hepsi';
   const tur = adres.get('tur') ?? '';
+  // Yalnız belgelerde anlamlıdır: seçilince form ve mevzuat listeden çıkar.
+  const gorur = belgeHazirlar ? adres.get('gorur') ?? '' : '';
   const yazilar = useMemo(() => new Map((icerikte.data?.eslesenler ?? []).map((e) => [e.id, e.yazi])), [icerikte.data]);
   const tumu = useMemo(() => {
     const adlar = new Map((bolumler.data?.kategoriler ?? []).map((k) => [k.id, k.ad]));
@@ -120,9 +123,10 @@ export function FormListesi() {
     const a = sadelestir(aranan);
     return tumu
       .filter((s) => (durum === 'hepsi' || s.suzgec.some((d) => d === durum)) && (tur === '' || s.tur === tur)
+        && (gorur === '' || (s.belge !== null && s.belge.kisitli === (gorur === 'secili')))
         && (a === '' || sadelestir(`${s.no} ${s.ad}`).includes(a) || (s.form !== null && yazilar.has(s.form.id))))
       .toSorted((x, y) => Number(y.gecti) - Number(x.gecti) || x.bolum.localeCompare(y.bolum, 'tr') || x.no.localeCompare(y.no, 'tr', { numeric: true }));
-  }, [tumu, durum, tur, aranan, yazilar]);
+  }, [tumu, durum, tur, gorur, aranan, yazilar]);
   if (salt && belgeler.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(belgeler.error, 'Prosedür ve talimatlar alınamadı')} yenile={() => { void belgeler.refetch(); }} />;
   if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Formlar alınamadı')} yenile={() => { void q.refetch(); }} />;
   if (sablonlar === undefined || belgeler.isLoading || mevzuat.isLoading) return <DurumKutusu durum="yukleniyor" mesaj="Formlar ve belgeler yükleniyor" />;
@@ -154,7 +158,7 @@ export function FormListesi() {
   const secilenBelgeler = (l: readonly Satir[]) => l.flatMap((s) => (s.belge === null ? [] : [s.belge]));
   const toplu = [
     ...(yazar ? [{ anahtar: 'yayimla', baslik: 'Taslakları yayımla', simge: 'check' as const, ton: 'birincil' as const, yap: (l: readonly Satir[]) => pencereYaz({ formlar: l.flatMap((s) => (s.form === null ? [] : [s.form])) }) }] : []),
-    ...(belgeHazirlar && belgeSayisi > 0 ? [{ anahtar: 'belge-gonder', baslik: 'Belgeleri onaya gönder', simge: 'file' as const, yap: (l: readonly Satir[]) => pencereYaz({ kip: 'gonder', belgeler: secilenBelgeler(l) }) }] : []),
+    ...(belgeHazirlar && belgeSayisi > 0 ? [{ anahtar: 'belge-gonder', baslik: 'Belgeleri onaya gönder', simge: 'file' as const, yap: (l: readonly Satir[]) => pencereYaz({ kip: 'gonder', belgeler: secilenBelgeler(l) }) }, { anahtar: 'belge-kim-gorur', baslik: 'Belgeleri kim görür', simge: 'user' as const, yap: (l: readonly Satir[]) => pencereYaz({ kip: 'kim-gorur', belgeler: secilenBelgeler(l) }) }] : []),
     ...(belgeYayimlar && belgeSayisi > 0 ? [{ anahtar: 'belge-yayimla', baslik: 'Belgeleri yayımla', simge: 'check' as const, yap: (l: readonly Satir[]) => pencereYaz({ kip: 'yayimla', belgeler: secilenBelgeler(l) }) }] : []),
   ];
   const yeniForm = () => { void git(`/formlar/yeni${bolum === null ? '' : `?bolum=${String(bolum)}`}`); };
@@ -189,6 +193,7 @@ export function FormListesi() {
                 secenekler={fihrist.map((b) => ({ deger: b.id === null ? '' : String(b.id), baslik: `${b.ad} (${String(sayi(b.id))})` }))} />
             </div>
             {turler.length > 1 && <Secim etiket="Tür" bosSecenek="Bütün türler" value={tur} onChange={(e) => suz('tur', e.target.value)} secenekler={turler} />}
+            {belgeHazirlar && belgeSayisi > 0 && <Secim etiket="Belgeyi kim görür" bosSecenek="Hepsi" value={gorur} onChange={(e) => suz('gorur', e.target.value)} secenekler={KITLE_SECENEKLERI} />}
           </div>
           <Tablo<Satir> etiket="Formlar" satirlar={gorunen} satirAnahtari={(s) => s.anahtar} sutunlar={sutunlar} kip="kayit" mesgul={icerikte.isFetching}
             satirSec={(s) => { void git(s.yol); }}

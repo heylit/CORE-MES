@@ -10,10 +10,11 @@ import { anahtarlar } from '../anahtarlar.ts';
 import { tarihMetni, zamanMetni } from '../gorunum.ts';
 import { useBelge, useTelefonProfili } from '../veri.ts';
 import { BilgiPenceresi, KomutPenceresi, SurumPenceresi, belgeYolu, komutHatasi, useBelgeKomutu } from './BelgePencereleri.tsx';
+import { KimGorurSatiri } from './KimGorur.tsx';
 import { SURUM_DURUMU, belgeDurumu, surumAdi } from './gorunum.ts';
 import '../formlar.css';
 
-type Islem = 'bilgi' | 'surum' | 'yayimla' | 'geri-cevir' | 'kaldir' | 'taslak-sil';
+type Islem = 'bilgi' | 'surum' | 'gonder' | 'yayimla' | 'geri-cevir' | 'kaldir' | 'taslak-sil';
 
 export function BelgeSayfasi() {
   const { id } = useParams();
@@ -41,13 +42,11 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
   // Yayımlayacak kişi önce onay bekleyeni, öbürleri yürürlükteki sürümü görür; geçersiz sürüm yalnız seçilince açılır.
   const gorunen = surumler.find((s) => s.id === secilen) ?? (yetki.yayimlar && onayda ? acik : son ?? acik ?? surumler[0] ?? null);
   const govde = acik === null ? null : { surumId: acik.id, surum: b.surum };
-  const yaz = useBelgeKomutu((yol: 'onaya-gonder' | 'geri-cek') => api.post<YonetimBelgesiAyrintisi>(`${belgeYolu(b.id)}/${yol}`, govde), () => {
-    bildir('tamam', onayda ? 'Taslak geri çekildi.' : 'Onaya gönderildi.');
-  });
+  const geriCek = useBelgeKomutu(() => api.post<YonetimBelgesiAyrintisi>(`${belgeYolu(b.id)}/geri-cek`, govde), () => { bildir('tamam', 'Taslak geri çekildi.'); });
   const kapat = () => islemYaz(null);
   const eylemler: MenuOgesi[] = [
     ...(yetki.yayimlar && onayda ? [{ anahtar: 'geri-cevir', baslik: 'Geri çevir', simge: 'back' as const, sec: () => islemYaz('geri-cevir') }] : []),
-    ...(yetki.hazirlar && onayda ? [{ anahtar: 'geri-cek', baslik: 'Geri çek', simge: 'rotate' as const, sec: () => yaz.mutate('geri-cek') }] : []),
+    ...(yetki.hazirlar && onayda ? [{ anahtar: 'geri-cek', baslik: 'Geri çek', simge: 'rotate' as const, sec: () => geriCek.mutate(undefined) }] : []),
     ...(yetki.hazirlar && !onayda && acik !== null ? [
       { anahtar: 'taslak', baslik: 'Taslağı düzenle', simge: 'edit' as const, sec: () => islemYaz('surum') },
       { anahtar: 'taslak-sil', baslik: 'Taslağı sil', simge: 'trash' as const, sec: () => islemYaz('taslak-sil') },
@@ -56,14 +55,14 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
     ...(yetki.yayimlar && yururlukte !== null && acik === null ? [{ anahtar: 'kaldir', baslik: 'Yürürlükten kaldır', simge: 'x' as const, sec: () => islemYaz('kaldir') }] : []),
   ];
   const birincil = yetki.yayimlar && onayda ? { etiket: 'Yayımla', simge: 'check' as const, yap: () => islemYaz('yayimla') }
-    : yetki.hazirlar && acik?.durum === 'taslak' ? { etiket: 'Onaya gönder', simge: 'check' as const, yap: () => yaz.mutate('onaya-gonder'), pasif: b.acik?.eksik != null, yukleniyor: yaz.isPending }
+    : yetki.hazirlar && acik?.durum === 'taslak' ? { etiket: 'Onaya gönder', simge: 'check' as const, yap: () => islemYaz('gonder'), pasif: b.acik?.eksik != null }
       : yetki.hazirlar && yururlukte !== null && acik === null ? { etiket: 'Yeni sürüm', simge: 'plus' as const, yap: () => islemYaz('surum') } : null;
   const durum = belgeDurumu(b);
   return (
     <div className="tc-frm-sayfa">
       <SayfaBasligi baslik={b.ad} simge="book" geri={{ etiket: 'Formlar ve Belgeler', yap: () => { void git('/formlar'); } }} alt={`${b.numara} · ${YONETIM_BELGESI_TUR_ADLARI[b.tur]} · ${b.bolum}`}
         eylemler={eylemler} {...(birincil === null ? {} : { birincil })} />
-      {yaz.isError && <p className="tc-frm-hata" role="alert">{komutHatasi(yaz.error, 'İşlem yapılamadı.')}</p>}
+      {geriCek.isError && <p className="tc-frm-hata" role="alert">{komutHatasi(geriCek.error, 'İşlem yapılamadı.')}</p>}
       {veri.kaldirma !== null && <Bant ton="hata" rol="note" baslik="Yürürlükten kaldırıldı">{`${veri.kaldirma.neden} (${veri.kaldirma.kaldiran ?? '—'}, ${zamanMetni(veri.kaldirma.zaman)})`}</Bant>}
       {acik?.geriNeden != null && <Bant ton="uyari" rol="note" baslik={`${surumAdi(acik)} geri çevrildi`}>{`${acik.geriNeden} (${acik.geriCeviren ?? '—'})`}</Bant>}
       {acik?.durum === 'taslak' && b.acik?.eksik != null && <Bant ton="uyari" rol="note">{`Onaya gönderilemez: ${b.acik.eksik}`}</Bant>}
@@ -110,6 +109,7 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
       </div>
       {islem === 'bilgi' && <BilgiPenceresi veri={veri} kapat={kapat} />}
       {islem === 'surum' && <SurumPenceresi veri={veri} kapat={kapat} />}
+      {islem === 'gonder' && acik !== null && <Gonder veri={veri} s={acik} kapat={kapat} />}
       {islem === 'yayimla' && acik !== null && <Yayimla veri={veri} s={acik} kapat={kapat} />}
       {islem === 'geri-cevir' && govde !== null && <Nedenli baslik="Belgeyi geri çevir" dugme="Geri çevir" etiket="Ne düzeltilecek" yol={`${belgeYolu(b.id)}/geri-cevir`} govde={govde} kapat={kapat} />}
       {islem === 'kaldir' && <Nedenli baslik="Yürürlükten kaldır" dugme="Yürürlükten kaldır" etiket="Neden" yol={`${belgeYolu(b.id)}/kaldir`} govde={{ surum: b.surum }} kapat={kapat}
@@ -170,6 +170,21 @@ function SurumGoruntusu({ belge: { belge: b, surumler }, s }: { belge: YonetimBe
   );
 }
 
+function Gonder({ veri, s, kapat }: { veri: YonetimBelgesiAyrintisi; s: YonetimSurumu; kapat: () => void }) {
+  const { bildir } = useBildirim();
+  const b = veri.belge;
+  const k = useBelgeKomutu(() => api.post<YonetimBelgesiAyrintisi>(`${belgeYolu(b.id)}/onaya-gonder`, { surumId: s.id, surum: b.surum }), () => {
+    bildir('tamam', 'Onaya gönderildi.');
+    kapat();
+  });
+  return (
+    <KomutPenceresi baslik="Onaya gönderilsin mi?" dugme="Onaya gönder" hazir bekliyor={k.isPending} hata={k.isError ? komutHatasi(k.error, 'Gönderilemedi.') : null} gonder={() => k.mutate(undefined)} kapat={kapat}>
+      <p>{`${b.numara} ${b.ad}, ${surumAdi(s)} (${tarihMetni(s.revTarihi)}) onay listesine düşer; yayımlanana ya da geri çekilene kadar değiştirilemez.`}</p>
+      <KimGorurSatiri veri={veri} />
+    </KomutPenceresi>
+  );
+}
+
 function Yayimla({ veri, s, kapat }: { veri: YonetimBelgesiAyrintisi; s: YonetimSurumu; kapat: () => void }) {
   const { bildir } = useBildirim();
   const b = veri.belge;
@@ -181,6 +196,7 @@ function Yayimla({ veri, s, kapat }: { veri: YonetimBelgesiAyrintisi; s: Yonetim
   return (
     <KomutPenceresi baslik="Yayımlansın mı?" dugme="Yayımla" hazir bekliyor={k.isPending} hata={k.isError ? komutHatasi(k.error, 'Yayımlanamadı.') : null} gonder={() => k.mutate(undefined)} kapat={kapat}>
       <p>{`${b.numara} ${b.ad}, ${surumAdi(s)} (${tarihMetni(s.revTarihi)}) yürürlüğe girer.${b.revNo === null ? '' : ` Rev ${b.revNo} geçersiz olur.`}`}</p>
+      <KimGorurSatiri veri={veri} />
       {s.neDegisti !== null && <p><strong>Ne değişti: </strong>{s.neDegisti}</p>}
       <Girdi etiket="Sonraki gözden geçirme" type="date" value={tarih} onChange={(e) => tarihYaz(e.target.value)} ipucu="Boş bırakılabilir." />
     </KomutPenceresi>
