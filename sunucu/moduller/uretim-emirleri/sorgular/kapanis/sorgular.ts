@@ -157,6 +157,7 @@ export const hataliEtiketSatirlari = (db: Db, s: { emirler: readonly number[]; d
         AND ($2::text IS NULL OR public.arama_sade(e.emir_no || ' OP ' || i.op_no) LIKE $2 OR public.arama_sade(e.parca_no) LIKE $2 OR public.arama_sade(e.parca_ad) LIKE $2)
         AND ($3::text IS NULL OR COALESCE(h.karar, 'bekliyor') = $3) AND NOT EXISTS (SELECT 1 FROM unnest($4::int[]) AS x(id) WHERE x.id = h.id)
       ORDER BY h.zaman DESC, h.id DESC LIMIT $5`, [[...s.emirler], s.desen, s.karar, [...s.haric], s.sinir]);
+
 // 5349: istasyonun adımlarında ayrılmış, kararı bekleyen hatalılar; hangi işin olduğu fark etmez.
 export function istasyonunBekleyenHatalilari(db: Db, istasyonId: number): Promise<HataliKaydiSatiri[]> {
   return db.sorgu<HataliKaydiSatiri>(
