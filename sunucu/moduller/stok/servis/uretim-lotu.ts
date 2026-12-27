@@ -9,6 +9,7 @@ import { revizyonKunyeleri } from '../../rota/disari.ts';
 import { emirAdimlari, emirDurumlari, emirlerinIsEmriIdleri, emrinBirlesmisKollari, emriStoktanOnceKilitle, kapananAileler, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { EMIR_DURUMLARI, type HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { binde, bindenMetin, iptalKartIletisi, istekListeEngeli, lotlariSec } from '../kurallar.ts';
+import { girdiKalemleri } from '../malzeme-karti-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
 import {
@@ -626,13 +627,7 @@ async function reworkPayiTasi(db: Db, g: KarantinaKarariIstegi, l: { ustId: numb
   const ustPartileri = new Map((await sorgular.lotPartileri(db, ust.id)).map((p) => [p.malzemeId, p.partiId]));
   const tasinacak: { malzemeId: number; partiId: number; konumId: number; statuId: number | null; kalite: KaliteDurumu; miktar: bigint }[] = [];
   let eksik: number | null = null;
-  // Planda aynı malzeme ve statü hem girdi hem taşınan olarak geçebilir; sayım ikisini mahsupla tek düşer: pay en büyüğüdür.
-  const kalemler = new Map<string, { malzemeId: number; statuId: number | null; miktar: bigint }>();
-  for (const k of pay) {
-    const a = `${String(k.malzemeId)}|${String(k.statuId)}`;
-    if ((kalemler.get(a)?.miktar ?? 0n) < k.miktar) kalemler.set(a, k);
-  }
-  for (const k of kalemler.values()) {
+  for (const k of girdiKalemleri(pay)) {
     const partiId = ustPartileri.get(k.malzemeId);
     if (partiId === undefined || k.miktar <= 0n) continue;
     const satir = (await sorgular.lotBakiyeleri(db, partiId)).map((b) => ({ ...b, m: binde(b.miktar) }))

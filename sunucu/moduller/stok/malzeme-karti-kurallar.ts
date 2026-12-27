@@ -1,0 +1,60 @@
+// 5346: üretim lotunun malzeme kartı hangi lota basılır ve kaç adet yazar. Saf; veritabanı ve saat yok.
+import { hurdaLotuMu, karantinaLotuMu } from './uretim-lotu-kurallar.ts';
+
+// Hatalı parçanın kâğıdı hatalı parça etiketidir; lotu (-H, eski -K ve -H1) malzeme kartı istemez. Rework lotu (-W) kartla yürür.
+export const hataliParcaLotuMu = (lotNo: string | null): boolean => karantinaLotuMu(lotNo) || hurdaLotuMu(lotNo);
+// Lot numarasının ardından okunur: "UL-2600001-H hatalı parça; ...".
+export const KART_HATALI_LOT = 'hatalı parça; hatalı parça etiketini basın';
+export const KART_KABUL_EDILDI = 'kabul edildi; parça lotuna döndü, o lotun kartını basın';
+export const KART_STOK_YOK = 'için stok yok; adet bilinmiyor';
+export const KART_PARCA_KALMADI = 'için kullanılabilir parça kalmadı; kalan malzeme karar bekleyen hatalı parçanın';
+
+export const kartLotEngeli = (l: { uretimLotNo: string | null; kaliteKarari: string | null }): string | null =>
+  (!hataliParcaLotuMu(l.uretimLotNo) ? null : l.kaliteKarari === 'kabul' || l.kaliteKarari === 'sartli_kabul' ? KART_KABUL_EDILDI : KART_HATALI_LOT);
+
+export interface GirdiPayi { malzemeId: number; statuId: number | null; miktar: bigint }
+// Planda aynı malzeme ve statü hem girdi hem taşınan olarak geçebilir; sayım ikisini mahsupla tek düşer: pay en büyüğüdür.
+export function girdiKalemleri(pay: readonly GirdiPayi[]): GirdiPayi[] {
+  const kalemler = new Map<string, GirdiPayi>();
+  for (const k of pay) {
+    const a = `${String(k.malzemeId)}|${String(k.statuId)}`;
+    if ((kalemler.get(a)?.miktar ?? 0n) < k.miktar) kalemler.set(a, k);
+  }
+  return [...kalemler.values()];
+}
+
+export interface LotSatiri { malzemeId: number; statuId: number | null; konumId: number; miktar: bigint }
+// Red stok yazmaz: parçanın girdisi lotta kalır. Öteki kararlar stoğu kendileri düzeltir ya da parçayı lota döndürür.
+export const hataliPayiLottaMi = (karar: string | null): boolean => karar === null || karar === 'red';
+// adet: payın kaç parçanın girdisi olduğu.
+export interface HataliPayi extends GirdiPayi { konumId: number | null; adet: number }
+// Hatalının girdisi sağlam lotun stoğundadır; kâğıttaki adede katılmaz. Pay önce hatalının bulunduğu istasyondaki satırdan düşer;
+// satırlarda karşılığı olmayan pay düşülmez. Düşümden bir parçaya yetmeyen artık kalırsa (kesirli girdide yuvarlama) malzeme sayılmaz.
+export function hataliPayiniDus<S extends LotSatiri>(satirlar: readonly S[], paylar: readonly HataliPayi[]): S[] {
+  const kalan = satirlar.map((s) => ({ ...s }));
+  for (const p of paylar) {
+    let borc = p.miktar;
+    const adaylar = kalan.filter((s) => s.malzemeId === p.malzemeId && s.statuId === p.statuId);
+    for (const s of [...adaylar.filter((x) => x.konumId === p.konumId), ...adaylar.filter((x) => x.konumId !== p.konumId)]) {
+      const dusen = s.miktar < borc ? s.miktar : borc;
+      if (dusen <= 0n) continue;
+      s.miktar -= dusen;
+      borc -= dusen;
+      if (s.miktar * BigInt(p.adet) < p.miktar) s.miktar = 0n;
+    }
+  }
+  return kalan.filter((s) => s.miktar > 0n);
+}
+// Lotta işlenmemiş hammadde kaldıkça kart onu yazar; bitince lotun çıkan parçasıdır.
+export const kartSatiri = <S extends LotSatiri>(satirlar: readonly S[], lotMalzemesi: number): S | undefined =>
+  satirlar.find((s) => s.malzemeId === lotMalzemesi && s.statuId === null) ?? satirlar.find((s) => s.malzemeId === lotMalzemesi) ?? satirlar[0];
+
+// D4: basılmış üretim etiketleri lotun kâğıdının yerine geçer mi. Etiketler tek çıkış adımınındır. yeniIslenen: ilk etiketten sonra o adımdan
+// lota giren net miktar; islenmisFarki: aynı sürede lotun işlenmiş parçasındaki net değişim. Etiketten sonra hurda olan parça, sonradan
+// sayılan etiketsiz parçaya yer açmasın: yeni parça girdiyse lottan çıkan işlenmiş parça da etiketlerin karşılaması gerekene katılır.
+export interface EtiketKapsami { opNo: number; malzemeId: number; miktar: bigint; yeniIslenen: bigint; islenmisFarki: bigint }
+export function etiketKarsiliyor(satirlar: readonly { malzemeId: number; opNo: number | null; miktar: bigint }[], e: EtiketKapsami): boolean {
+  if (satirlar.length === 0 || satirlar.some((s) => s.malzemeId !== e.malzemeId || s.opNo === null || s.opNo < e.opNo)) return false;
+  const cikan = e.yeniIslenen > 0n && e.yeniIslenen > e.islenmisFarki ? e.yeniIslenen - e.islenmisFarki : 0n;
+  return e.miktar >= satirlar.reduce((t, s) => t + s.miktar, 0n) + cikan;
+}
