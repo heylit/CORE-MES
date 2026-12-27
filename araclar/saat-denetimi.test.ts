@@ -209,10 +209,21 @@ test('5302: yama sabitlemeyi siler ya da ekleme parçası bağlamsızsa kapsam y
   assert.deepEqual(yerler([yama('@@ -0,0 +1,4 @@', "+test('a', () => {", `+  ${SABIT}`, '+});', '+const an = new Date();')], null), [4]);
 });
 
+test('5302: teslim yaması `git format-patch` imzasıyla biter; yamanın son dosyasındaki açık satır da yakalanır', () => {
+  const govde = yama('@@ -4,3 +4,4 @@', " test('b', () => {", '   hazirla();', '+  const an = new Date();', ' });');
+  assert.deepEqual(yerler([`${govde}\n-- \n2.43.0\n\n`]), [6]);
+  // Silinen satırın kendisi "- " ile başlıyorsa imza sanılmaz.
+  const eskiHal = [...ANA.split('\n').slice(0, 5), '- madde', '});'].join('\n');
+  assert.deepEqual(yerler([`${yama('@@ -4,4 +4,4 @@', " test('b', () => {", '   hazirla();', '-- madde', '+  const an = new Date();', ' });')}\n-- \n2.43.0\n`], eskiHal), [6]);
+});
+
 test('5302: sonraki yama öncekinin bıraktığı dosyaya uygulanır', () => {
   const ilk = yama('@@ -4,2 +4,3 @@', " test('b', () => {", `+  ${SABIT}`, '   hazirla();');
   const ikinci = yama('@@ -5,2 +5,3 @@', `   ${SABIT}`, '   hazirla();', '+  const an = new Date();');
   assert.deepEqual(yerler([ilk, ikinci]), []);
+  // Açık satır da birleşik dosyada aranır; ikinci yama ana daldaki hale oturmadığı için dosya düzeyine dönülmez.
+  const acik = yama('@@ -4,2 +4,3 @@', " test('b', () => {", '+  bekle();', '   hazirla();');
+  assert.deepEqual(yerler([acik, yama('@@ -5,2 +5,3 @@', '   bekle();', '   hazirla();', '+  const an = new Date();')]), [7]);
 });
 
 test('5302: yama ana daldaki hale oturmuyorsa dosya düzeyine dönülür', () => {

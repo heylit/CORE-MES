@@ -166,26 +166,31 @@ function yamaliHal(hal: string | null, yama: string, dosya: string): string | nu
   const yeni: string[] = [];
   let sira = 0;
   let bu = false;
-  let parcada = false;
+  // Parçada kalan eski ve yeni satır sayısı: `git format-patch` imzası ("-- ") son parçanın silinen satırı sanılmasın.
+  let kalanEski = 0;
+  let kalanYeni = 0;
   for (const ham of yama.split('\n')) {
     const satir = ham.replace(/\r$/, '');
-    if (satir.startsWith('diff --git ')) { bu = false; parcada = false; continue; }
+    const parcada = kalanEski > 0 || kalanYeni > 0;
+    if (!parcada && satir.startsWith('diff --git ')) { bu = false; continue; }
     if (!parcada && satir.startsWith('+++ ')) { bu = satir === `+++ b/${dosya}`; continue; }
-    const h = /^@@ -(\d+)(,0)?/.exec(satir);
+    const h = parcada ? null : /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(satir);
     if (h && bu) {
+      kalanEski = Number(h[2] ?? 1);
+      kalanYeni = Number(h[3] ?? 1);
       // `-n,0`: satır silinmez, n. satırdan sonraya eklenir.
-      const bas = h[2] ? Number(h[1]) : Number(h[1]) - 1;
+      const bas = kalanEski === 0 ? Number(h[1]) : Number(h[1]) - 1;
       yeni.push(...eski.slice(sira, bas));
       sira = bas;
-      parcada = true;
       continue;
     }
     if (!parcada) continue;
-    if (satir.startsWith('+')) yeni.push(satir.slice(1));
+    if (satir.startsWith('+')) { yeni.push(satir.slice(1)); kalanYeni -= 1; }
     else if (satir.startsWith(' ') || satir.startsWith('-')) {
       if (eski[sira] !== satir.slice(1)) return null;
-      if (satir.startsWith(' ')) yeni.push(satir.slice(1));
+      if (satir.startsWith(' ')) { yeni.push(satir.slice(1)); kalanYeni -= 1; }
       sira += 1;
+      kalanEski -= 1;
     }
   }
   return [...yeni, ...eski.slice(sira)].join('\n');
