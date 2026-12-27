@@ -23,12 +23,13 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.resto
 
 const yazmalar = (istekler: Istek[]) => istekler.filter((i) => i.yontem === 'POST' && i.yol.startsWith('/finans/donem-'));
 // Kilit listesi durum tutar: başarılı kilitleme ve açma listeye satır ekler, ekran yenilenince onu okur.
-function kur(kisi: Kullanici, { isaretli = [], kilitli = [], gecmis = [], bugun = '2026-10-23', ek = {}, talepler = [], eskiBelge }: {
-  isaretli?: readonly string[]; kilitli?: string[]; gecmis?: Kilitler['gecmis']; bugun?: string; ek?: Record<string, (g: unknown) => Response>; talepler?: unknown[]; eskiBelge?: string;
+function kur(kisi: Kullanici, { isaretli = [], kilitli = [], gecmis = [], bugun = '2026-10-23', ek = {}, talepler = [], eskiBelge, odenmemis }: {
+  isaretli?: readonly string[]; kilitli?: string[]; gecmis?: Kilitler['gecmis']; bugun?: string; ek?: Record<string, (g: unknown) => Response>; talepler?: unknown[]; eskiBelge?: string; odenmemis?: string;
 } = {}) {
   const ham = ornekHamVeri();
   ham.kapanis = isaretli.map((madde) => ({ donem: '2026-09', madde, isaretli: true }));
   if (eskiBelge !== undefined) ham.belgeler = [...ham.belgeler, { ...ham.belgeler[0]!, id: 99, belgeTarihi: eskiBelge }];
+  if (odenmemis !== undefined) ham.duzenliOdemeler = [...ham.duzenliOdemeler, { ...ham.duzenliOdemeler[0]!, id: 9, ad: odenmemis, olusturma: '2026-09-01T07:00:00.000Z' }];
   const durum: Kilitler = { bugun, kilitliDonemler: kilitli, gecmis };
   const yaz = (islem: 'kilitle' | 'ac') => (g: unknown) => {
     const { donem, neden } = g as { donem: string; neden?: string };
@@ -159,11 +160,35 @@ describe('Ay kilidi', () => {
     for (const ad of ['Ayı kilitle', 'Ayı aç']) expect(screen.queryByRole('button', { name: ad })).toBeNull();
   });
 
+  it('bant ve geçmiş seçili ayın son kilitlemesini yazar; kilitli ayda kayıt düğmesi yoktur; açarken en yakın kilitli ay söylenir', async () => {
+    kur(YONETICI, {
+      kilitli: ['2026-07', '2026-08', '2026-09'],
+      gecmis: [satir(5, '2026-09', 'kilitle', 'Eylül gerekçesi'), satir(4, '2026-08', 'kilitle', 'Yeniden kilitlendi'), satir(3, '2026-08', 'ac', 'Düzeltme'), satir(2, '2026-08', 'kilitle', NEDEN), satir(1, '2026-07', 'kilitle')],
+    });
+    await ayaGit(/^Ağu 26$/);
+    expect((await screen.findByRole('note')).textContent).toMatch(/Deneme 4, .*Gerekçe: Yeniden kilitlendi/);
+    for (const ad of ['Banka bakiyesini eşitle', 'Çek durumlarını güncelle']) expect(screen.queryByRole('button', { name: ad })).toBeNull();
+    fireEvent.click(screen.getByText('Kilit geçmişi'));
+    expect(screen.queryByText('Eylül gerekçesi')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Eski aylar'), { target: { value: '2026-07' } });
+    const p = await pencereAc('Ayı aç');
+    expect(within(p).getByText(/^Ağustos 2026 kilitli kaldıkça/)).toBeTruthy();
+  });
+
+  it('madde eksik değilken gelen ret pencerede yazar', async () => {
+    kur(YAZAN, { isaretli: HEPSI, ek: { 'POST /finans/donem-kilitle': () => json(422, { kod: 'IS_KURALI', mesaj: 'Bu dönem zaten kilitli.' }) } });
+    await ayaGit(/^Eyl 26$/);
+    const p = await pencereAc('Ayı kilitle');
+    bas(p, 'Ayı kilitle');
+    expect(await within(p).findByText('Bu dönem zaten kilitli.')).toBeTruthy();
+  });
+
   it('ödenmemiş düzenli ödeme ve bekleyen talep yazar, kilidi engellemez', async () => {
-    kur(YAZAN, { isaretli: HEPSI, talepler: [{ id: 1, durum: 'bekliyor', ayrinti: { tarih: '2026-09-12' } }] });
+    kur(YAZAN, { isaretli: HEPSI, odenmemis: 'Sigorta', talepler: [{ id: 1, durum: 'bekliyor', ayrinti: { tarih: '2026-09-12' } }] });
     await ayaGit(/^Eyl 26$/);
     const p = await pencereAc('Ayı kilitle');
     expect(await within(p).findByText(/1 onay talebi bekliyor/)).toBeTruthy();
+    expect(within(p).getByText(/^Ödenmemiş 1 düzenli ödeme var \(Sigorta\)/)).toBeTruthy();
     bas(p, 'Ayı kilitle');
     expect(await screen.findByText('Eylül 2026 kilitli')).toBeTruthy();
   });
