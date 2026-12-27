@@ -6,6 +6,7 @@ export const KATEGORILER = [
   { anahtar: 'kurul', ad: 'Kurul imzası', simge: 'users' },
   { anahtar: 'ilk-parca', ad: 'İlk parça', simge: 'check' },
   { anahtar: 'olcum', ad: 'Ölçüm', simge: 'eye' },
+  { anahtar: 'ayrilan', ad: 'Ayrılan parça', simge: 'layers' },
   { anahtar: 'hatali', ad: 'Hatalı parça', simge: 'alert' },
   { anahtar: 'gkk', ad: 'GKK', simge: 'clipboard-check' },
   { anahtar: 'kalibrasyon', ad: 'Kalibrasyon', simge: 'ruler' },

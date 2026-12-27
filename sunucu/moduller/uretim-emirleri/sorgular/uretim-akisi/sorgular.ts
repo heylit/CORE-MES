@@ -1,13 +1,13 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { RetGirilen } from '../../ret-kaydi-kurallar.ts';
 import type { UretimAkisiImleci, UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
-import { AKIS_IMLEC_ANI, AKIS_KOLU, AKIS_SIRASI, akisParametreleri, ISO, KARAR_SATIRI, NULLU_ISO } from '../ortak/sorgular.ts';
+import { AKIS_IMLEC_ANI, AKIS_KOLU, AKIS_SIRASI, akisParametreleri, AYIRMA_SATIRI, ISO, KARAR_SATIRI, NULLU_ISO } from '../ortak/sorgular.ts';
 
 // 4218 dilim 1: üretim akışı listesinin bu modüldeki kaynakları (başlat/bitir, duraklat/durdur/devam, sayımlar, reddedilen komutlar).
 // Adlar (kişi, istasyon, makine, neden) sahibi modülden okunur; burada yalnız kimlikler.
 export type AkisKaynakTuru =
   | 'baslat' | 'bitir' | 'duraklat' | 'durdur' | 'devam' | 'ayar'
-  | 'saglam' | 'hurda' | 'duzeltme' | 'kalite_onay' | 'kalite_red' | 'ret';
+  | 'saglam' | 'hurda' | 'duzeltme' | 'kalite_onay' | 'kalite_red' | 'kalite_ayirma' | 'ret';
 
 export interface AkisKaynakSatiri extends UretimAkisiImleci {
   id: string;
@@ -76,7 +76,7 @@ export function uretimAkisiKayitlari(db: Db, p: UretimAkisiPenceresi): Promise<A
             FROM uretim_olayi_gecerli o WHERE ${AKIS_KOLU('o.zaman', "'o' || o.id")})
          UNION ALL
          (SELECT 's' || s.id,
-                 CASE WHEN s.tur = 'hurda' THEN 'hurda' WHEN s.tur = 'red' THEN 'kalite_red' WHEN ${KARAR_SATIRI} THEN 'kalite_onay'
+                 CASE WHEN s.tur = 'hurda' THEN 'hurda' WHEN s.tur = 'red' THEN 'kalite_red' WHEN ${AYIRMA_SATIRI} THEN 'kalite_ayirma' WHEN ${KARAR_SATIRI} THEN 'kalite_onay'
                       WHEN s.duzeltme THEN 'duzeltme' ELSE 'saglam' END,
                  s.emir_id, s.is_emri_id, s.istasyon_id, s.makine_id, s.kisi_id, s.adet, NULL, s.hurda_nedeni_id, s.kaynak, NULL,
                  COALESCE(s.karar_zamani, s.zaman), NULL, NULL, NULL, NULL, NULL,

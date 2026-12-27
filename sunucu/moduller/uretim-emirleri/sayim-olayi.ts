@@ -206,3 +206,16 @@ export type LotSoyuCozucusu = (db: Db, g: { uretimEmriId: number; isEmriId: numb
 let lotSoyuCozucusu: LotSoyuCozucusu | null = null;
 export function lotSoyuCozucusuKaydet(c: LotSoyuCozucusu | null): void { lotSoyuCozucusu = c; }
 export const lotSoyu = (db: Db, g: Parameters<LotSoyuCozucusu>[1]): Promise<LotSoyuBagi[] | null> => (lotSoyuCozucusu === null ? Promise.resolve(null) : lotSoyuCozucusu(db, g));
+
+// Sınır dışı ölçümü açık duran adımda yeni sayılan parça kalite kararını bekler. Ölçüm Kalite Merkezi'nindir; o bu modülü okuduğu için
+// çözücü bağlanır. Bağlanmamışsa parça bugünkü gibi sağlam sayılır.
+export type OlcumAyirmasiCozucusu = (db: Db, g: { isEmriId: number; makineId: number; an: string }) => Promise<number | null>;
+let cozucu: OlcumAyirmasiCozucusu | null = null;
+export function olcumAyirmasiCozucusuKaydet(c: OlcumAyirmasiCozucusu | null): void { cozucu = c; }
+export const sayimiTutanAyirma = async (db: Db, g: { isEmriId: number | null; makineId: number | null; an: string }): Promise<number | null> =>
+  (cozucu === null || g.isEmriId === null || g.makineId === null ? null : cozucu(db, { isEmriId: g.isEmriId, makineId: g.makineId, an: g.an }));
+// Hatalı kaydını ayrılan parçanın kararı mı açtı?
+export type AyirmaKaydiCozucusu = (db: Db, hataliKaydiId: number) => Promise<boolean>;
+let kayitCozucusu: AyirmaKaydiCozucusu | null = null;
+export function ayirmaKaydiCozucusuKaydet(c: AyirmaKaydiCozucusu | null): void { kayitCozucusu = c; }
+export const ayirmaKaydiMi = async (db: Db, hataliKaydiId: number): Promise<boolean> => kayitCozucusu !== null && kayitCozucusu(db, hataliKaydiId);

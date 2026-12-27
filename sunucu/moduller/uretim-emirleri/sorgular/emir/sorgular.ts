@@ -3,7 +3,7 @@ import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import type { BitenEmirlerSorgusu, EmirDurumu, EmirKaydi, KayitOlayi, SayimTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
-import { ARAMA, CALISMA_SAHIBI, ISO, KAPALI, KARAR_SATIRI, NULLU_ISO, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
+import { ARAMA, AYIRMA_SATIRI, CALISMA_SAHIBI, ISO, KAPALI, KARAR_SATIRI, NULLU_ISO, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
 
 // Paralel adım (639): yazan komut adımı biliyorsa satır o adıma bağlanır; bilmiyorsa (eski çağrı) terminal iş emrine.
 const ADIM_IS_EMRI = (emir: string, adim: string) => `COALESCE(${adim}::int, ${TERMINAL_IS_EMRI(emir)})`;
@@ -395,15 +395,17 @@ export interface SayimYazisi {
   kaynakKimligi?: number | null;
   // 4219 D3: SmartES dışı sayımın geldiği yol; verilmezse kaynak boş kalır (yolu bilinmeyen çağrı uydurulmaz).
   kaynak?: 'terminal' | 'elle' | 'telafi' | null;
+  // Sınır dışı ölçümü açık adımda sayılan parçanın ayırması; tür karar_bekliyor'dur.
+  ayirmaId?: number | null;
 }
 
 // Satırın bağlandığı iş emri döner (sağlam sayım stoka bu iş emriyle yansır); iş emirsiz eski emirde null.
 export async function sayimEkle(db: Db, y: SayimYazisi): Promise<{ isEmriId: number | null }> {
   const satir = await db.tek<{ isEmriId: number | null }>(
-    `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, zaman, is_emri_id, refakat_partisi_id, makine_id, kaynak, kaynak_kimligi)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz, ${ADIM_IS_EMRI('$1', '$10')}, $9, $11, CASE WHEN $12::bigint IS NULL THEN $13::text ELSE 'smartes' END, $12)
+    `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, zaman, is_emri_id, refakat_partisi_id, makine_id, kaynak, kaynak_kimligi, ayirma_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz, ${ADIM_IS_EMRI('$1', '$10')}, $9, $11, CASE WHEN $12::bigint IS NULL THEN $13::text ELSE 'smartes' END, $12, $14)
      RETURNING is_emri_id AS "isEmriId"`,
-    [y.emirId, y.kisiId, y.istasyonId, y.tur, y.adet, y.hurdaNedeniId, y.duzeltme, y.an, y.refakatPartisiId, y.isEmriId ?? null, y.makineId ?? null, y.kaynakKimligi ?? null, y.kaynak ?? null],
+    [y.emirId, y.kisiId, y.istasyonId, y.tur, y.adet, y.hurdaNedeniId, y.duzeltme, y.an, y.refakatPartisiId, y.isEmriId ?? null, y.makineId ?? null, y.kaynakKimligi ?? null, y.kaynak ?? null, y.ayirmaId ?? null],
   );
   return { isEmriId: satir?.isEmriId ?? null };
 }
@@ -426,6 +428,7 @@ export async function ilkParcaOnaysiz(db: Db, emirId: number, isEmriId: number |
 export interface KararGrubu { isEmriId: number | null; istasyonId: number; kisiId: number; refakatPartisiId: number | null; makineId: number | null }
 export interface KararBekleyenSatir extends KararGrubu { zaman: string; adet: number }
 
+// Sınır dışı ölçümle ayrılmış parça gelmez: ilk parça ve periyodik karar yalnız kendi bekleyenini kapatır.
 // Grubun henüz karara bağlanmamış satırları, yazılış sırasıyla: her karar grubu sıfırlar, bu yüzden bekleyen, grubun kümülatif
 // toplamının son sıfır olduğu satırdan sonrakilerdir (düzeltmeler dahil). Toplamı sıfır olan grup gelmez. İş emri verilince yalnız o
 // adımın satırları gelir (744 a: ilk parça kararı adım başınadır).
@@ -434,7 +437,7 @@ export function kararBekleyenSatirlari(db: Db, emirId: number, isEmriId: number 
     `WITH s AS (
        SELECT id, is_emri_id, istasyon_id, kisi_id, refakat_partisi_id, makine_id, zaman, adet,
               sum(adet) OVER (PARTITION BY is_emri_id, istasyon_id, kisi_id, refakat_partisi_id, makine_id ORDER BY id) AS kumulatif
-         FROM uretim_sayimi WHERE emir_id = $1 AND tur = 'karar_bekliyor' AND ($2::int IS NULL OR is_emri_id = $2)),
+         FROM uretim_sayimi WHERE emir_id = $1 AND tur = 'karar_bekliyor' AND ayirma_id IS NULL AND ($2::int IS NULL OR is_emri_id = $2)),
      g AS (
        SELECT is_emri_id, istasyon_id, kisi_id, refakat_partisi_id, makine_id, COALESCE(max(id) FILTER (WHERE kumulatif = 0), 0) AS sifir
          FROM s GROUP BY is_emri_id, istasyon_id, kisi_id, refakat_partisi_id, makine_id)
@@ -453,12 +456,13 @@ export function kararBekleyenSatirlari(db: Db, emirId: number, isEmriId: number 
 // kararın anı karar_zamani'na yazılır (645 a).
 export function kararSatirlariEkle(
   db: Db, emirId: number, g: KararGrubu, tur: 'saglam' | 'red', uretimAni: string, adet: number, kararAni: string, kararVerenId: number,
+  ayirmaId: number | null = null,
 ): Promise<unknown> {
   return db.sorgu(
-    `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, zaman, is_emri_id, refakat_partisi_id, karar_veren_kisi_id, karar_zamani, makine_id)
-     VALUES ($1, $2, $3, 'karar_bekliyor', -$6::int, true, $5::timestamptz, $4, $8, $9, $10::timestamptz, $11),
-            ($1, $2, $3, $7, $6, true, $5::timestamptz, $4, $8, $9, $10::timestamptz, $11)`,
-    [emirId, g.kisiId, g.istasyonId, g.isEmriId, uretimAni, adet, tur, g.refakatPartisiId, kararVerenId, kararAni, g.makineId],
+    `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, zaman, is_emri_id, refakat_partisi_id, karar_veren_kisi_id, karar_zamani, makine_id, ayirma_id)
+     VALUES ($1, $2, $3, 'karar_bekliyor', -$6::int, true, $5::timestamptz, $4, $8, $9, $10::timestamptz, $11, $12),
+            ($1, $2, $3, $7, $6, true, $5::timestamptz, $4, $8, $9, $10::timestamptz, $11, $12)`,
+    [emirId, g.kisiId, g.istasyonId, g.isEmriId, uretimAni, adet, tur, g.refakatPartisiId, kararVerenId, kararAni, g.makineId, ayirmaId],
   );
 }
 
@@ -498,10 +502,11 @@ export function kararSayaclariGetir(db: Db, emirIdleri: readonly number[]): Prom
 // 744 a: karar bekleyen ve redde kalan adet iş emri (adım) başına; iş emirsiz eski satırda iş emri ve OP boştur.
 export function adimKararSayaclariGetir(
   db: Db, emirIdleri: readonly number[],
-): Promise<{ emirId: number; isEmriId: number | null; opNo: number | null; kararBekliyor: number; red: number }[]> {
+): Promise<{ emirId: number; isEmriId: number | null; opNo: number | null; kararBekliyor: number; ayrilan: number; red: number }[]> {
   return db.sorgu(
     `SELECT s.emir_id AS "emirId", s.is_emri_id AS "isEmriId", i.op_no AS "opNo",
             COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'karar_bekliyor'), 0)::int AS "kararBekliyor",
+            COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'karar_bekliyor' AND s.ayirma_id IS NOT NULL), 0)::int AS ayrilan,
             COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'red'), 0)::int AS red
        FROM uretim_sayimi s LEFT JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id
       WHERE s.emir_id = ANY($1::int[]) AND s.tur IN ('karar_bekliyor', 'red')
@@ -684,8 +689,8 @@ export function kayitlariGetir(db: Db, emirId: number): Promise<KayitSatiri[]> {
          FROM uretim_olayi_gecerli o WHERE o.emir_id = $1
        UNION ALL
        SELECT s.id::bigint * 3 + 2, s.emir_id, s.kisi_id, s.istasyon_id,
-              CASE WHEN s.tur = 'hurda' THEN 'hurda' WHEN s.tur = 'red' THEN 'kalite_red' WHEN s.karar THEN 'kalite_onay' ELSE 'duzeltme' END,
-              NULL, s.adet, NULL, s.hurda_nedeni_id, s.karar_veren_kisi_id, COALESCE(s.karar_zamani, s.zaman), 1
+              CASE WHEN s.tur = 'hurda' THEN 'hurda' WHEN s.tur = 'red' THEN 'kalite_red' WHEN ${AYIRMA_SATIRI} THEN 'kalite_ayirma' WHEN s.karar THEN 'kalite_onay' ELSE 'duzeltme' END,
+              NULL, CASE WHEN ${AYIRMA_SATIRI} THEN -s.adet ELSE s.adet END, NULL, s.hurda_nedeni_id, s.karar_veren_kisi_id, COALESCE(s.karar_zamani, s.zaman), 1
          FROM (SELECT s.*, ${KARAR_SATIRI} AS karar
                  FROM uretim_sayimi s WHERE s.emir_id = $1 AND (s.tur IN ('hurda', 'red') OR (s.tur = 'saglam' AND s.duzeltme))) s
      ) b ORDER BY b.an, b.sira, b.id`,

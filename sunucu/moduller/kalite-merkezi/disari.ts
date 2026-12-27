@@ -100,3 +100,5 @@ export { gkkOrtakDosyayaYaz } from './gkk-ortak-dosya.ts';
 export { tarihsizAcikKayitlar } from './servis.ts';
 // 4877: majör ve kritik hatalı parça kararının kurul imzası. Üretim emirleri bekleyeni kablolamayla sorar; emir iptalinde imza görevleri kalkar.
 export { emirIptalKurulGorevleri, kurulBeklemeleri, kurulReddi, onayliKurulKarari } from './hatali-kurul/servis.ts';
+// 4877 D3c: sınır dışı ölçümü açık adımda sayılan parça ve ilk parça onayıyla açılan sayım; üretim emirleri kablolamayla sorar, bildirir.
+export { ilkParcaOnayiniAyir, kaydiActiMi, sayimiTutanAyirma } from './ayirma/servis.ts';
