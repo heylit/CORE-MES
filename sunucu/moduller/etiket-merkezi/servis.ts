@@ -16,13 +16,13 @@ import { bolumAdlari, gozler, raflar } from '../atolye/disari.ts';
 import { malzemeOzellikleri, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { istasyonAdlari } from '../istasyonlar/disari.ts';
-import { acilisEtiketleri, emirLotAkisinda, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketTeslimleri, etiketUretimEtiketleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, malzemeKartiEngelleri, malzemeKartlari, malzemeEtiketleri, refakatPartisi, sevkKalemlerininLotlari, type MalzemeEtiketi } from '../stok/disari.ts';
+import { acilisEtiketleri, emirLotAkisinda, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketTeslimleri, etiketUretimEtiketleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, hataliParcaLotuMu, malzemeKartiEngelleri, malzemeKartiHalleri, malzemeKartlari, uretimLotlarininEtiketleri, malzemeEtiketleri, refakatPartisi, sevkKalemlerininLotlari, type MalzemeEtiketi, type MalzemeKartiHali } from '../stok/disari.ts';
 import { koliKalemleri } from '../sevkiyat/disari.ts';
 import { emirlerinParcaRevizyonlari, emirNolari, hataliKaydi, hataliKayitlari, refakatKarti } from '../uretim-emirleri/disari.ts';
 import { yaziciAgiOku } from './ag.ts';
 import { tcpGonder, type Gonderici } from './gonderici.ts';
 import {
-  BEKLEYEN_GUN, basimIzi, basimSayilirMi, cikmadiIsaretlenebilir, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti, malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri,
+  BEKLEYEN_GUN, basimIzi, basimSayilirMi, cikmadiIsaretlenebilir, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti, malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri, sonra,
 } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import {
@@ -264,12 +264,12 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string): Promise<Ma
   // Lot, mal kabul ve refakat kartı tek kayıt okur; sorgular sırayla gider (aynı istemciye eşzamanlı sorgu verilmez).
   const sonuc = new Map<number, KayitDegeri[]>();
   if (k.tur === 'refakat-partisi') {
-    // İptal kart ve olmayan kart basılmaz (eksik); kartın emri iptalse emrin kuralı (409) bütün baskıyı durdurur. Deftere emrin
+    // İptal kart, olmayan kart ve (5346) hatalı parçanın lotu basılmaz (eksik); kartın emri iptalse emrin kuralı (409) bütün baskıyı durdurur. Deftere emrin
     // refakat kartı yazılır (3598): `id` partinin kimliği (basım partiye yazılır), başlık partinin etiketi (emir no-P sıra).
     const basim = new Date();
     for (const id of k.idler) {
       const r = await refakatPartisi(db, id);
-      if (r === null || r.durum === 'iptal') continue;
+      if (r === null || r.durum === 'iptal' || hataliParcaLotuMu(r.uretimLot?.no ?? null)) continue;
       const kart = await refakatKarti(db, r.uretimEmriId).catch((h: unknown) => { if (h instanceof UygulamaHatasi && h.kod === 'BULUNAMADI') return null; throw h; });
       if (kart) sonuc.set(id, [{ id, baslik: r.uretimLot?.no ?? r.etiket, degerler: refakatPartisiDegerleri(kart, r, r, basim) }]);
     }
@@ -370,7 +370,7 @@ export async function kayitCiktisi(db: Db, anahtar: string, k: KayitSecimi, iste
   const toplam = toplamEtiketHatasi(k.idler.length * (k.koli?.sayi ?? 1), secenek.adet);
   if (toplam !== null) throw dogrulama(toplam, 'adet');
   const { bulunan, eksikler } = await kayitDegerleri(db, k, anahtar);
-  if (bulunan.length === 0) throw bulunamadi('Seçilen kayıtlar bulunamadı.');
+  if (bulunan.length === 0) throw await hicbiriBasilmaz(db, k.tur, eksikler);
   // Mal kabul birden çok lot, sevk kolisi koli sayısı kadar etiket verir; sınır basılacak etiket sayısıyla yeniden denetlenir.
   const basilacak = toplamEtiketHatasi(bulunan.length, secenek.adet);
   if (basilacak !== null) throw dogrulama(basilacak, 'adet');
@@ -471,10 +471,16 @@ async function azOnceDenetle(db: Db, g: Pick<BasGovdesi, 'kayit' | 'azOnceSor'>,
 // Seçilip basılmayan kayıt sessizce düşmez: numarası ve nedeni cevapta döner.
 async function basilmayanlar(db: Db, tur: KayitTuru | undefined, eksikler: readonly number[]): Promise<Basilmayan[]> {
   if (eksikler.length === 0) return [];
-  const bilinen = tur === 'malzeme-karti' ? await malzemeKartiEngelleri(db, eksikler)
+  const bilinen = tur === 'malzeme-karti' || tur === 'refakat-partisi' ? await malzemeKartiEngelleri(db, eksikler)
     : tur === 'teslim' ? new Map((await teslimEtiketleri(db, eksikler)).map((t) => [t.id, { no: t.no, neden: 'iptal edildi' }]))
     : new Map<number, { no: string; neden: string }>();
   return eksikler.map((id) => { const b = bilinen.get(id); return { id, baslik: b?.no ?? null, neden: b?.neden ?? 'bulunamadı' }; });
+}
+
+// 5346: seçilen lot kartlarının hiçbiri basılamıyorsa neden yazılır: hatalı parçanın lotunda operatör basacağı doğru etiketi okur.
+async function hicbiriBasilmaz(db: Db, tur: KayitTuru, eksikler: readonly number[]): Promise<UygulamaHatasi> {
+  const nedenli = tur !== 'malzeme-karti' && tur !== 'refakat-partisi' ? [] : (await basilmayanlar(db, tur, eksikler)).filter((b) => b.baslik !== null);
+  return bulunamadi(nedenli.length === 0 ? 'Seçilen kayıtlar bulunamadı.' : nedenli.map((b) => `${b.baslik!} ${b.neden}.`).join(' '));
 }
 
 // Gönderim sonucu her durumda deftere yazılır; ulaşılamayan yazıcı hata değil "hata" sonuçlu kayıttır (ileti adres taşımaz).
@@ -536,7 +542,7 @@ export async function yazdir(db: Db, kullanici: Kullanici, anahtar: string, iste
     const toplam = toplamEtiketHatasi(g.kayit.idler.length * (g.kayit.koli?.sayi ?? 1), g.adet);
     if (toplam !== null) throw dogrulama(toplam, 'adet');
     const okunan = await kayitDegerleri(db, g.kayit, anahtar);
-    if (okunan.bulunan.length === 0) throw bulunamadi('Seçilen kayıtlar bulunamadı.');
+    if (okunan.bulunan.length === 0) throw await hicbiriBasilmaz(db, g.kayit.tur, okunan.eksikler);
     const basilacak = toplamEtiketHatasi(okunan.bulunan.length, g.adet);
     if (basilacak !== null) throw dogrulama(basilacak, 'adet');
     degerler = g.kayit.tur === 'refakat-partisi' ? kopyaDegerleri(okunan.bulunan.map((b) => b.degerler), g.adet) : okunan.bulunan.map((b) => b.degerler);
@@ -687,6 +693,11 @@ export async function bekleyenler(db: Db, simdi: Date = new Date()): Promise<Bek
   const teslimBekleyen = teslimBekleyenleri(teslimler.map((t) => ({
     ...t, malzemeAd: teslimAdlari.get(t.malzemeId)?.ad ?? null, emirNo: t.uretimEmriId === null ? null : teslimEmirNolari.get(t.uretimEmriId) ?? null,
   })), teslimBasimlari, teslimAtlamalari);
+  const kartBekleyen = malzemeKartiBekleyenleri(
+    verilisSatirlari, { kart: kartBasimlari, refakat: refakatPartiBasimlari, teslim: kartTeslimBasimlari }, [kartAtlamalari, refakatAtlamalari],
+    new Set(teslimBekleyen.map((t) => t.id)),
+  );
+  const kartHalleri = await bekleyenKartHalleri(db, kartBekleyen.map((b) => ({ id: b.id, verilis: b.zaman })));
   return {
     gun: BEKLEYEN_GUN,
     bekleyenler: [
@@ -694,10 +705,7 @@ export async function bekleyenler(db: Db, simdi: Date = new Date()): Promise<Bek
       ...kaliteBekleyenleri(degisimler.map((d) => ({ ...d, malzemeAd: adlar.get(d.malzemeId)?.ad ?? null })), kaliteBasimlari, kaliteAtlamalari),
       ...refakatBekleyenleri(verilisSatirlari.filter((v) => refakatKagidi && v.uretimLotNo === null), refakatBasimlari, refakatAtlamalari, refakatPartiBasimlari),
       // 4706: üretim lotunun kâğıdı malzeme kartıdır; refakat kartı ayarından bağımsız bekler.
-      ...malzemeKartiBekleyenleri(
-        verilisSatirlari, { kart: kartBasimlari, refakat: refakatPartiBasimlari, teslim: kartTeslimBasimlari }, [kartAtlamalari, refakatAtlamalari],
-        new Set(teslimBekleyen.map((t) => t.id)),
-      ),
+      ...kartBekleyen.filter((b) => kartHalleri.get(b.id) === 'basilir'),
       ...hataliBekleyenleri(hatalilar, baslangic, hataliBasimlari, hataliAtlamalari),
       ...teslimBekleyen,
       ...uretimEtiketiBekleyenleri(uretimler.map((e) => ({
@@ -705,6 +713,13 @@ export async function bekleyenler(db: Db, simdi: Date = new Date()): Promise<Bek
       })), uretimBasimlari, uretimAtlamalari),
     ].sort(bekleyenSirasi),
   };
+}
+
+// 5346: kâğıdı bekleyen lotların kartı basılabiliyor mu, yoksa lotun verilişinden sonra basılmış üretim etiketleri mi yerini tutuyor.
+async function bekleyenKartHalleri(db: Db, kartlar: readonly { id: number; verilis: string }[]): Promise<Map<number, MalzemeKartiHali>> {
+  const etiketler = await uretimLotlarininEtiketleri(db, kartlar.map((k) => k.id));
+  const basimlar = await sonBasimlar(db, 'uretim-etiketi', etiketler.map((e) => e.id));
+  return malzemeKartiHalleri(db, kartlar.map((k) => ({ id: k.id, etiketIdler: etiketler.filter((e) => e.lotId === k.id && sonra(basimlar.get(e.id), k.verilis)).map((e) => e.id) })));
 }
 
 // 2223-4 a: işaret yalnız eklenir, kim ve ne zaman tutulur. Olmayan kimlik zarar vermez (listede olmayan kayıt düşmez); yinelenen bir kez.
@@ -732,10 +747,13 @@ export async function emirlerinMalzemeKartlari(db: Db, emirIdler: readonly numbe
   const atlamalar = [await sonAtlamalar(db, 'malzeme-karti', idler), await sonAtlamalar(db, 'refakat-partisi', idler)];
   const teslimler = teslimIdler.size === 0 ? [] : (await etiketTeslimleri(db, baslangic)).filter((t) => teslimIdler.has(t.id));
   const bekleyen = new Set(teslimBekleyenleri(teslimler.map((t) => ({ ...t, malzemeAd: null, emirNo: null })), teslim, await sonAtlamalar(db, 'teslim', [...teslimIdler])).map((t) => t.id));
-  return lotlar.flatMap((v) => {
-    const k = malzemeKartiKagidi(v, basimlar, atlamalar, bekleyen);
+  const kagitlar = lotlar.map((v) => ({ v, k: malzemeKartiKagidi(v, basimlar, atlamalar, bekleyen) }));
+  const haller = await bekleyenKartHalleri(db, kagitlar.flatMap(({ v, k }) => (k.hal === 'bekliyor' && k.tur === 'malzeme-karti' ? [{ id: k.id, verilis: v.verilis }] : [])));
+  return kagitlar.flatMap(({ v, k }) => {
     if (k.hal === 'basilmayacak') return [];
-    return [{ uretimEmriId: v.uretimEmriId, lotNo: v.uretimLotNo, basilacak: k.hal === 'bekliyor' ? { tur: k.tur, id: k.id } : null }];
+    const kart = k.hal === 'bekliyor' && k.tur === 'malzeme-karti' ? haller.get(k.id) ?? 'basilmaz' : null;
+    if (kart === 'basilmaz') return [];
+    return [{ uretimEmriId: v.uretimEmriId, lotNo: v.uretimLotNo, basilacak: k.hal === 'bekliyor' && kart !== 'etiketli' ? { tur: k.tur, id: k.id } : null }];
   });
 }
 

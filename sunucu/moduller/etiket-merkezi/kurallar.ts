@@ -840,7 +840,7 @@ export const BEKLEYEN_GUN = 30;
 export function bekleyenBaslangici(simdi: Date): string {
   return new Date(simdi.getTime() - BEKLEYEN_GUN * 86_400_000).toISOString();
 }
-const sonra = (basim: string | undefined, olay: string): boolean => basim !== undefined && Date.parse(basim) >= Date.parse(olay);
+export const sonra = (basim: string | undefined, olay: string): boolean => basim !== undefined && Date.parse(basim) >= Date.parse(olay);
 
 // EM-31 (2223-4 a): basılmayacak işareti olaydan sonra verildiyse kayıt düşer; olay işaretten sonraysa yeniden bekler.
 export function malKabulBekleyenleri(

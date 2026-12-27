@@ -1618,7 +1618,7 @@ export const makineAyrimlari = (db: Db, emirId: number, makineIdleri: readonly n
 // adımı planlamayı bekler; hurda ve red parçayı ayırır (kol katılır ya da sağlamsız biter). İşlem (kalite-merkezi.onayla) burada da
 // aranır; çağıranın transaction'ında yazar. Kayıt yoksa BULUNAMADI, karar verilmişse ya da kalite adımı kalkmışsa CAKISMA.
 export type { HataliKarari, HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-export { kabulEdilenKaliteAdimlari } from './sorgular/kapanis/sorgular.ts';
+export { hataliGirdiKayitlari, kabulEdilenKaliteAdimlari } from './sorgular/kapanis/sorgular.ts';
 export {
   hataliAdimToplamlari,
   hataliIncelemeKaydi,

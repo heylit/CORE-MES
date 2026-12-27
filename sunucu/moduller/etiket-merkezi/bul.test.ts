@@ -72,7 +72,9 @@ describe('etiket-merkezi: bul', () => {
       'INSERT INTO stok_parti (malzeme_id, uretim_emri_id, refakat_partisi_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4, $5) RETURNING id::int AS id', [malzeme, emir, kartId, kisi.id, lotNo]);
     const dogan = await parti(await kart(1, null), 'ORN-DOGAN-1');
     const numarali = await kart(2, 'ORN-DOGAN-2');
-    await parti(numarali, 'ORN-DOGAN-2');
+    const numaraliParti = await parti(numarali, 'ORN-DOGAN-2');
+    assert.deepEqual(await ara('orn-dogan-2'), { kayitlar: [], neden: 'ORN-DOGAN-2 için stok yok; adet bilinmiyor.' }, '5346: stoksuz lotun kartı basılmaz');
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris) SELECT $1, id, $2, 5, now() FROM stok_konum WHERE kod = 'KABUL'", [malzeme, numaraliParti]);
     for (const q of ['orn-dogan-1', 'LOT:ORN-DOGAN-1']) assert.deepEqual(await kisa(q), [`lot:${String(dogan)}`], q);
     for (const q of ['orn-dogan-2', 'LOT:ORN-DOGAN-2']) assert.deepEqual(await kisa(q), [`malzeme-karti:${String(numarali)}`], q);
   });

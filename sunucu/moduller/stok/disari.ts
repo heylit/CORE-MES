@@ -768,12 +768,17 @@ export {
   teslimEtiketleri,
   uretimEtiketleri,
 } from './servis/teslim-etiketi.ts';
+export { hataliParcaLotuMu } from './malzeme-karti-kurallar.ts';
 // 4706: üretim lotunun malzeme kartı ve kâğıdının basıldığını söyleyen çözücü (Etiket Merkezi).
 export {
   type MalzemeKarti,
   type MalzemeKartiBasimCozucusu,
   malzemeKartiBasimCozucusuKaydet as malzemeKartiBasimCozucusu,
   malzemeKartiEngelleri,
+  malzemeKartiHalleri,
+  uretimLotlarininEtiketleri,
+  type MalzemeKartiEngeli,
+  type MalzemeKartiHali,
   malzemeKartlari,
 } from './servis/malzeme-karti.ts';
 // 4404: etiketi Basılacaklar'da bekleyebilecek teslimler: istasyona ya da (4871) depoya giden, yoldaki, `baslangic`tan sonra gönderilen. Yetki denetlemez.

@@ -141,6 +141,11 @@ const TEKRARIN_KOKU = (id: string) => `(WITH RECURSIVE t(id, derinlik) AS (
              SELECT t.id FROM t ORDER BY t.derinlik DESC, t.id LIMIT 1)`;
 // Rework adımının tekrarı da reworktür (5085): parçanın hâlini değiştirmez, yerine geçtiği adım yoktur.
 const HATALI_ADIMI = (o: string) => `EXISTS (SELECT 1 FROM (SELECT ${TEKRARIN_KOKU(ASLI(o))} AS id) asli JOIN uretim_emirleri_hatali_kaydi h ON asli.id IN (h.kalite_is_emri_id, h.rework_is_emri_id))`;
+// 5346: parçanın rework ya da kalite adımından sonra yeniden işleneceği adım: emir yolunda tekrar adımı, kolda hatalı adımla aynı OP'deki adım.
+// Başka adımda null.
+export const REWORKUN_TEKRARI = (o: string) => `(SELECT COALESCE(h.tekrar_is_emri_id, (SELECT a.id FROM uretim_emirleri_is_emri a JOIN uretim_emirleri_is_emri x ON x.id = h.is_emri_id
+                 WHERE a.uretim_emri_id = ${o}.uretim_emri_id AND a.op_no = x.op_no ORDER BY a.id LIMIT 1)) FROM (SELECT ${TEKRARIN_KOKU(ASLI(o))} AS id) asli
+               JOIN uretim_emirleri_hatali_kaydi h ON asli.id IN (h.kalite_is_emri_id, h.rework_is_emri_id) ORDER BY h.id LIMIT 1)`;
 const YERINE_OP_NO = (o: string) => `(SELECT a.op_no FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri a ON a.id = ${TEKRARIN_KOKU('h.is_emri_id')}
                WHERE (h.tekrar_is_emri_id = ${ASLI(o)} OR (h.kalite_is_emri_id = ${o}.id AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL))
                  AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi r WHERE r.rework_is_emri_id = a.id) LIMIT 1)`;

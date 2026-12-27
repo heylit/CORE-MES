@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import type { EmirDurumu, EmirTuru, HataliKarari, KapanislarSorgusu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { ASLI } from '../akis/sorgular.ts';
+import { ASLI, REWORKUN_TEKRARI } from '../akis/sorgular.ts';
 import { ARAMA, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 
 /* ---------------- hatalı parça (1034) ---------------- */
@@ -95,6 +95,15 @@ const HATALI_KAYNAK = `uretim_emirleri_hatali_kaydi h JOIN uretim_emri e ON e.id
 export function hataliKaydiBul(db: Db, id: number, kilit = false): Promise<HataliKaydiSatiri | null> {
   return db.tek<HataliKaydiSatiri>(`SELECT ${HATALI} FROM ${HATALI_KAYNAK} WHERE h.id = $1${kilit ? ' FOR UPDATE OF h' : ''}`, [id]);
 }
+
+// 5346: iptal edilmemiş hatalı kayıtlarının girdisini hesaplamak için gerekenler; çok kaydı tek seferde verir. girdiIsEmriId: parçanın
+// malzemesini sayacak adım; rework adımı malzeme düşmez, orada bulunan hatalının malzemesi yeniden işleneceği adımındır.
+export interface HataliGirdiKaydi { id: number; uretimEmriId: number; isEmriId: number; girdiIsEmriId: number; adet: number; karar: string | null }
+export const hataliGirdiKayitlari = (db: Db, idler: readonly number[]): Promise<HataliGirdiKaydi[]> =>
+  idler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT k.id, k.uretim_emri_id AS "uretimEmriId", k.is_emri_id AS "isEmriId", COALESCE(${REWORKUN_TEKRARI('i')}, i.id) AS "girdiIsEmriId", k.adet, k.karar
+       FROM uretim_emirleri_hatali_kaydi k JOIN uretim_emirleri_is_emri i ON i.id = k.is_emri_id
+      WHERE k.id = ANY($1::int[]) AND k.iptal_zamani IS NULL ORDER BY k.id`, [[...idler]]);
 
 // 4988: adımın bütün geçerli hatalı kayıtlarının sayılmayan payı; açık aşım bunlara dağıtılır.
 export interface HataliPayi { id: number; kok: number; isEmriId: number; adet: number; sayilmayan: number | null }
