@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './ortak.ts';
+import { expect, telefonProfili, test } from './ortak.ts';
 
 // 4886: Formlar kütüphanesi, klasörden toplu alma ve ızgaralı form. Uçlar sahte cevapla gelir: ekran testi veriyi değiştirmez.
 
@@ -137,15 +137,6 @@ async function sahteBelgeler(page: Page): Promise<void> {
   await page.route('**/api/dis-kaynaklar/81', (r) => r.fulfill({ json: MEVZUAT_AYRINTISI }));
   await page.route('**/api/yonetim-belgeleri/61', (r) => r.fulfill({ json: AYRINTI }));
   await page.route('**/api/yonetim-belgeleri/61/surumler/*/dosya', (r) => r.fulfill({ contentType: 'application/pdf', body: PDF }));
-}
-// Cihazın profilini sunucu verir; oturum cevabı Telefon profilindeki gibi süzülmüş gelir.
-async function telefonProfili(page: Page): Promise<void> {
-  const acik = ['sayfa.uretim-terminali', 'sayfa.kuyruk', 'sayfa.stok', 'sayfa.formlar'];
-  await page.route('**/api/oturum', async (r) => {
-    const cevap = await r.fetch();
-    const { kullanici } = await cevap.json() as { kullanici: { islemler: string[] } };
-    await r.fulfill({ response: cevap, json: { kullanici: { ...kullanici, cihazProfili: 'telefon', islemler: kullanici.islemler.filter((i) => !i.startsWith('sayfa.') || acik.includes(i)) } } });
-  });
 }
 
 test('Telefon profilinde belge listesi ve bilgileri okunur; PDF, form kayıtları ve kapalı uçlar açılmaz, sayfa taşmaz', async ({ page, ac }) => {

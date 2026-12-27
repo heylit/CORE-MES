@@ -17,13 +17,18 @@ export function oku(anahtar: string): string | null {
 // Başka sekmenin bu arada yazdığını da görür: bellekteki "yok" güvenilmez, depoya yeniden bakılır.
 export const tazeOku = (anahtar: string): string | null => bellek.get(anahtar) ?? depodan(anahtar);
 
-export function yaz(anahtar: string, deger: string | null): void {
+// Cihazda iz bırakmaması gereken değer: tarayıcıya yazılmaz, sayfa yenilenince düşer.
+export function bellekteTut(anahtar: string, deger: string | null): void {
   bellek.set(anahtar, deger);
+  dinleyiciler.forEach((d) => d());
+}
+
+export function yaz(anahtar: string, deger: string | null): void {
   try {
     if (deger === null) localStorage.removeItem(anahtar);
     else localStorage.setItem(anahtar, deger);
   } catch { /* depolama kapalı ya da dolu; bellekte kalır */ }
-  dinleyiciler.forEach((d) => d());
+  bellekteTut(anahtar, deger);
 }
 
 export function depoBelleginiSifirla(): void { bellek.clear(); }

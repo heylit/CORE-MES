@@ -29,6 +29,9 @@ function Ekran({ kisi = 7, tablo = TABLO, profil }: EkranOzellikleri) {
 function ac(o: EkranOzellikleri = {}) { cleanup(); tabloTercihleriniSifirla(); return render(<Ekran {...o} />); }
 const sekme = (ad: string) => screen.queryByRole('button', { name: ad });
 const sekmeler = () => [...document.querySelectorAll('.tc-gorunum:not(.tc-gorunum-ekle)')].map((d) => d.textContent);
+// Hesapta olmayan görünümün sekmesi yanında bunu yazar.
+const burada = (ad: string) => `${ad}yalnız bu tarayıcıda`;
+const buradaki = (ad: string) => screen.getAllByRole('button').find((d) => d.textContent === burada(ad))!;
 const bekleSekmeler = (beklenen: string[]) => waitFor(() => { expect(sekmeler()).toEqual(beklenen); });
 const adYaz = (ad: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Görünümü kaydet' }));
@@ -244,7 +247,6 @@ describe('tarayıcıdakilerin hesaba geçmesi', () => {
     const dolu = Array.from({ length: 11 }, (_, i) => g(`H${String(i)}`));
     const hesap = sahteHesap({ [TABLO]: dolu }); hesap.kur();
     tarayiciya([g('Sığan'), g('Sığmayan'), g('İstenmeyen')]);
-    const burada = (ad: string) => `${ad}yalnız bu tarayıcıda`;
     const hepsi = ['Tümü', ...dolu.map((d) => d.ad), 'Sığan'];
     ac();
     await bekleSekmeler([...hepsi, burada('Sığmayan'), burada('İstenmeyen')]);
@@ -252,6 +254,7 @@ describe('tarayıcıdakilerin hesaba geçmesi', () => {
     await waitFor(() => { expect(hesap.sayi('oku')).toBe(2); });
     await bekleSekmeler([...hepsi, burada('Sığmayan'), burada('İstenmeyen')]);
     expect(hesap.sayi('tasi')).toBe(1);
+    expect(buradaki('Sığmayan').title).toContain('Görünümü seçip yeniden kaydedin');
     fireEvent.click(sekme('Görünümü sil: İstenmeyen')!);
     await bekleSekmeler([...hepsi, burada('Sığmayan')]);
     expect(hesap.sayi('sil')).toBe(0);
@@ -301,24 +304,142 @@ describe('hesap okunamayınca', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('Telefon profilindeki cihaz hesaba hiç sormaz; kaydetme ve silme tarayıcıdadır, taşındı işareti konmaz, 12\'de neden yazar', async () => {
-    const hesap = sahteHesap({ [TABLO]: [g('Hesaptaki')] }); hesap.kur();
+});
+
+describe('Telefon profilindeki cihaz (PRF-16)', () => {
+  const hesaptanSilinebilir = (ad: string) => sekme(`Görünümü sil: ${ad}`) !== null;
+
+  it('hesaptakiyle burada kaydedileni yan yana çizer; kaydetme ve silme tarayıcıdadır, hesaba yalnız okuma gider, taşındı işareti konmaz', async () => {
+    const hesap = sahteHesap({ [TABLO]: [g('Hesaptaki', 'hesaptan'), g('Mil', 'hesaptan')] }); hesap.kur();
     tarayiciya([g('Eski')]);
     ac({ profil: 'telefon' });
-    kaydet('Burada');
-    await bekleSekmeler(['Tümü', 'Eski', 'Burada']);
+    await bekleSekmeler(['Tümü', 'Hesaptaki', 'Mil', burada('Eski')]);
+    expect(hesaptanSilinebilir('Hesaptaki')).toBe(false);
+    expect(buradaki('Eski').title).toBe('Bu cihazda kaydedildi. Cihaz hesaba yazmaz; görünüm yalnız bu tarayıcıda durur.');
+    // Hesabın listesi sonradan gelir: seçim ve ekranın süzgeci yerindedir.
+    expect(sekme('Tümü')?.getAttribute('aria-pressed')).toBe('true');
+    expect(uygula).not.toHaveBeenCalled();
+    kaydet('Mil');
+    await bekleSekmeler(['Tümü', 'Hesaptaki', 'Mil', burada('Eski'), burada('Mil')]);
+    // Seçili olan hesaptaki değil, şimdi kaydedilendir.
+    await waitFor(() => { expect(buradaki('Mil').getAttribute('aria-pressed')).toBe('true'); });
+    expect(sekme('Mil')?.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(sekme('Mil')!);
+    expect(uygula).toHaveBeenLastCalledWith({ ara: 'hesaptan' });
+    fireEvent.click(buradaki('Mil'));
+    expect(uygula).toHaveBeenLastCalledWith({ ara: 'mil' });
     fireEvent.click(sekme('Görünümü sil: Eski')!);
-    await bekleSekmeler(['Tümü', 'Burada']);
-    expect(hesap.istekler).toEqual([]);
+    fireEvent.click(sekme('Görünümü sil: Mil')!);
+    await bekleSekmeler(['Tümü', 'Hesaptaki', 'Mil']);
+    kaydet('Burada');
+    await bekleSekmeler(['Tümü', 'Hesaptaki', 'Mil', burada('Burada')]);
+    expect(hesap.istekler.map((i) => i.uc)).toEqual(['oku']);
     expect(localStorage.getItem(anahtar('gorunum-tasindi'))).toBeNull();
     // Cihaz Tam profile dönünce burada kaydedilen hesaba geçer.
     ac();
-    await bekleSekmeler(['Tümü', 'Hesaptaki', 'Burada']);
-    tarayiciya(Array.from({ length: 12 }, (_, i) => g(`G${String(i)}`)));
+    await bekleSekmeler(['Tümü', 'Hesaptaki', 'Mil', 'Burada']);
+  });
+
+  it('Tam profilden geçen cihaz hesaptakileri bir kez çizer; o sırada okunan tarayıcıya yazılmaz', async () => {
+    const hesap = sahteHesap({ [TABLO]: ['A', 'B', 'C', 'D', 'E'].map((ad) => g(ad)) }); hesap.kur();
+    ac();
+    await bekleSekmeler(['Tümü', 'A', 'B', 'C', 'D', 'E']);
+    const kopya = localStorage.getItem(anahtar('gorunumler'));
+    hesap.listeler.set(TABLO, [g('A', 'telefondayken değişti'), g('Yeni')]);
+    // Sayfa yenilenmeden profil değişir: az önceki okuma bu cihazın belleğine sayılmaz.
+    cleanup();
+    render(<Ekran profil="telefon" />);
+    await bekleSekmeler(['Tümü', 'A', 'Yeni']);
+    kaydet('Cepten');
+    await bekleSekmeler(['Tümü', 'A', 'Yeni', burada('Cepten')]);
+    expect(depodaki(anahtar('gorunumler'))).toEqual([...(JSON.parse(kopya!) as unknown[]), { ad: 'Cepten', deger: { ara: 'mil' } }]);
+    expect(Object.values(localStorage).join()).not.toContain('telefondayken değişti');
+  });
+
+  it('burada hesaptakiyle aynı adla kaydedilen, cihaz Tam profile dönünce hesaptakini değiştirmez', async () => {
+    const hesap = sahteHesap({ [TABLO]: [g('Mil', 'hesaptan')] }); hesap.kur();
+    ac();
+    await bekleSekmeler(['Tümü', 'Mil']);
     ac({ profil: 'telefon' });
+    kaydet('Mil');
+    await bekleSekmeler(['Tümü', 'Mil', burada('Mil')]);
+    ac();
+    await bekleSekmeler(['Tümü', 'Mil', 'Mil (2)']);
+    expect(hesap.liste(TABLO)).toEqual([g('Mil', 'hesaptan'), { ad: 'Mil (2)', deger: { ara: 'mil' } }]);
+  });
+
+  it('kişi değişince öncekinin hesabından okunan çizilmez, geç gelen cevabı da', async () => {
+    const hesap = sahteHesap({ [TABLO]: [g('Birincinin')] }); hesap.kur();
+    const { rerender } = ac({ profil: 'telefon' });
+    await bekleSekmeler(['Tümü', 'Birincinin']);
+    hesap.listeler.set(TABLO, []);
+    rerender(<Ekran kisi={8} profil="telefon" />);
+    expect(sekmeler()).toEqual(['Tümü']);
+    await waitFor(() => { expect(hesap.istekler.map((i) => i.kisiId)).toEqual([7, 8]); });
+    await dur();
+    expect(sekmeler()).toEqual(['Tümü']);
+
+    const kapi = kapiKur();
+    hesap.listeler.set(TABLO, [g('Birincinin')]);
+    hesap.kapi = (i) => (i.kisiId === 7 ? kapi.bekle : undefined);
+    const ikinci = ac({ profil: 'telefon' });
+    await waitFor(() => { expect(hesap.sayi('oku')).toBe(3); });
+    hesap.listeler.set(TABLO, []);
+    ikinci.rerender(<Ekran kisi={8} profil="telefon" />);
+    kapi.ac();
+    await dur();
+    expect(sekmeler()).toEqual(['Tümü']);
+  });
+
+  it('hesap okunamazsa yalnız burada kaydedilenler çizilir, uyarı çıkmaz', async () => {
+    const hesap = sahteHesap({ [TABLO]: [g('Hesaptaki')] }); hesap.kur();
+    hesap.red = () => yanit(403, { kod: 'YETKI_YOK', mesaj: 'Bu işlem bu cihazda yapılamaz.' });
+    tarayiciya([g('Eski')]);
+    ac({ profil: 'telefon' });
+    await waitFor(() => { expect(hesap.sayi('oku')).toBe(1); });
+    await dur();
+    expect(sekmeler()).toEqual(['Tümü', burada('Eski')]);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('kişi ad yazarken gelen liste kutuyu bozmaz; kutu kapanınca görünür', async () => {
+    const hesap = sahteHesap({ [TABLO]: [g('Hesaptaki')] }); hesap.kur();
+    const kapi = kapiKur();
+    hesap.kapi = () => kapi.bekle;
+    ac({ profil: 'telefon' });
+    adYaz('Yarım');
+    kapi.ac();
+    await dur();
+    expect([sekmeler(), kutu()?.value]).toEqual([['Tümü'], 'Yarım']);
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    await bekleSekmeler(['Tümü', 'Hesaptaki']);
+  });
+
+  it('sınır yalnız burada kaydedilenleri sayar; 12\'de neden yazar', async () => {
+    const hesap = sahteHesap({ [TABLO]: Array.from({ length: 12 }, (_, i) => g(`H${String(i)}`)) }); hesap.kur();
+    ac();
+    await waitFor(() => { expect(sekmeler()).toHaveLength(13); });
+    ac({ profil: 'telefon' });
+    await waitFor(() => { expect(sekmeler()).toHaveLength(13); });
+    for (let i = 0; i < 12; i += 1) {
+      kaydet(`G${String(i)}`);
+      await waitFor(() => { expect(sekmeler()).toHaveLength(14 + i); });
+      await waitFor(() => { expect(kutu()).toBeNull(); });
+    }
     kaydet('Fazla');
     expect((await screen.findByRole('alert')).textContent).toBe('Bu listede en çok 12 görünüm saklanır, önce birini silin.');
-    expect(depodaki(anahtar('gorunumler'))).toHaveLength(12);
+    expect(sekmeler()).toHaveLength(25);
+  });
+
+  it('hesaba sığmayıp burada kalan ada kaydetmek onu yeniler, ikinci kez çizilmez', async () => {
+    const hesap = sahteHesap(); hesap.kur();
+    localStorage.setItem(anahtar('gorunum-kalan'), JSON.stringify([g('Kalan', 'eski')]));
+    ac({ profil: 'telefon' });
+    await bekleSekmeler(['Tümü', burada('Kalan')]);
+    kaydet('Kalan');
+    await waitFor(() => { expect(kutu()).toBeNull(); });
+    expect(sekmeler()).toEqual(['Tümü', burada('Kalan')]);
+    expect(depodaki(anahtar('gorunumler'))).toEqual([{ ad: 'Kalan', deger: { ara: 'mil' } }]);
   });
 });
 
@@ -472,9 +593,9 @@ describe('5240: kopya, işaret ve kişi ayrımı', () => {
     expect(localStorage.getItem(anahtar('gorunum-tasindi'))).toBe('1');
     ac({ profil: 'telefon' });
     kaydet('Cepten');
-    await bekleSekmeler(['Tümü', 'A', 'Cepten']);
+    await bekleSekmeler(['Tümü', 'A', burada('Cepten')]);
     kaydet('İkinci');
-    await bekleSekmeler(['Tümü', 'A', 'Cepten', 'İkinci']);
+    await bekleSekmeler(['Tümü', 'A', burada('Cepten'), burada('İkinci')]);
     ac();
     await waitFor(() => { expect(hesap.adlar(TABLO)).toEqual(['A', 'Cepten', 'İkinci']); });
     await bekleSekmeler(['Tümü', 'A', 'Cepten', 'İkinci']);
@@ -551,10 +672,10 @@ describe('5240: kopya, işaret ve kişi ayrımı', () => {
     await bekleSekmeler(['Tümü', 'A', 'B']);
     ac({ profil: 'telefon' });
     kaydet('Cepten');
-    await bekleSekmeler(['Tümü', 'A', 'B', 'Cepten']);
+    await bekleSekmeler(['Tümü', 'A', 'B', burada('Cepten')]);
     hesap.listeler.set(TABLO, [g('B')]);
     ac();
-    await waitFor(() => { expect(hesap.sayi('oku')).toBe(2); });
+    await waitFor(() => { expect(hesap.sayi('oku')).toBe(3); });
     await waitFor(() => { expect(sekme('A')).toBeNull(); });
     expect(hesap.adlar(TABLO)).not.toContain('A');
     expect(sekmeler().some((x) => x?.startsWith('Cepten'))).toBe(true);

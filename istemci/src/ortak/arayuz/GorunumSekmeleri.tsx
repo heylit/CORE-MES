@@ -10,7 +10,10 @@ import { useTelefon } from './telefon.ts';
 import './gorunum-sekmeleri.css';
 
 // Hazır ve kayıtlı görünüm aynı adı taşıyabilir (5240); seçim bu yüzden adla değil kimlikle tutulur.
-const kimlik = (g: KayitliGorunum): string => `${g.yalnizBurada ? 'burada' : 'hesap'}:${g.ad}`;
+const kimlik = (g: Pick<KayitliGorunum, 'ad' | 'yalnizBurada'>): string => `${g.yalnizBurada ? 'burada' : 'hesap'}:${g.ad}`;
+const KAYITLI_KIMLIGI = /^(?:burada|hesap):/;
+const HESABA_GECMEDI = 'Hesaba geçmedi, yalnız bu tarayıcıda duruyor. Görünümü seçip yeniden kaydedin; kaydedilemezse nedeni yazar.';
+const BU_CIHAZDA = 'Bu cihazda kaydedildi. Cihaz hesaba yazmaz; görünüm yalnız bu tarayıcıda durur.';
 const hazirKimligi = (ad: string): string => `hazir:${ad}`;
 
 interface SeritOzellikleri {
@@ -30,7 +33,7 @@ interface SeritOzellikleri {
 // Kayıtlı görünümler şeridi: sekmeler, silme ve adıyla kaydetme. Kayıt kişinin hesabına yazılır (5240); yazılmadan sekme eklenmez,
 // silinmeden sekme kalkmaz. Oturum bilinmiyorsa yalnız hazır görünümler çıkar, kaydetme yoktur.
 export function GorunumSeridi({ etiket, tablo, kullaniciNo, hazirAdlar, secili, seciliYaz, simdiki, uygula, children }: SeritOzellikleri) {
-  const [kayitli, { kaydet, sil, kutuAc }] = useKayitliGorunumler(tablo, kullaniciNo);
+  const [kayitli, { hesabaYazmaz, kaydet, sil, kutuAc }] = useKayitliGorunumler(tablo, kullaniciNo);
   const telefon = useTelefon();
   const [form, formYaz] = useState<{ ad: string; suruyor: boolean; hata: string | null } | null>(null);
   const [uyari, uyariYaz] = useState<string | null>(null);
@@ -39,6 +42,10 @@ export function GorunumSeridi({ etiket, tablo, kullaniciNo, hazirAdlar, secili, 
   const suren = useRef<object | null>(null);
   const formAcik = form !== null;
   useEffect(() => (formAcik ? kutuAc() : undefined), [formAcik, kutuAc]);
+  // Seçili görünüm başka cihazda silinmişse seçim düşer; ekranın süzgeci yerinde kalır.
+  useEffect(() => {
+    seciliYaz((s) => (s !== null && KAYITLI_KIMLIGI.test(s) && !kayitli.some((g) => kimlik(g) === s) ? null : s));
+  }, [kayitli, seciliYaz]);
   const ad = form?.ad.trim() ?? '';
   const adHatali = hazirAdlar.includes(ad);
 
@@ -56,7 +63,7 @@ export function GorunumSeridi({ etiket, tablo, kullaniciNo, hazirAdlar, secili, 
       return;
     }
     suren.current = null;
-    if (hata === null) { seciliYaz(kimlik({ ad, deger: null })); formYaz(null); }
+    if (hata === null) { seciliYaz(kimlik(hesabaYazmaz ? { ad, yalnizBurada: true } : { ad })); formYaz(null); }
     else formYaz({ ad, suruyor: false, hata });
   };
   const silBas = async (g: KayitliGorunum) => {
@@ -78,17 +85,19 @@ export function GorunumSeridi({ etiket, tablo, kullaniciNo, hazirAdlar, secili, 
             <button
               type="button" className="tc-gorunum" aria-pressed={secili === kimlik(g)}
               onClick={() => { seciliYaz(kimlik(g)); uygula(telefon ? duzensiz(g.deger) : g.deger); }}
-              {...(g.yalnizBurada ? { title: 'Hesaba geçmedi, yalnız bu tarayıcıda duruyor. Görünümü seçip yeniden kaydedin; kaydedilemezse nedeni yazar.' } : {})}
+              {...(g.yalnizBurada ? { title: hesabaYazmaz ? BU_CIHAZDA : HESABA_GECMEDI } : {})}
             >
               {hazirAdlar.includes(g.ad) ? `${g.ad} (kayıtlı)` : g.ad}
               {g.yalnizBurada && <span className="tc-gorunum-burada">yalnız bu tarayıcıda</span>}
             </button>
-            <button
-              type="button" className="tc-gorunum-sil" aria-label={`Görünümü sil: ${g.ad}`} title="Görünümü sil"
-              disabled={silinen.has(kimlik(g))} onClick={() => { void silBas(g); }}
-            >
-              <Simge ad="x" boyut="k" />
-            </button>
+            {(g.yalnizBurada || !hesabaYazmaz) && (
+              <button
+                type="button" className="tc-gorunum-sil" aria-label={`Görünümü sil: ${g.ad}`} title="Görünümü sil"
+                disabled={silinen.has(kimlik(g))} onClick={() => { void silBas(g); }}
+              >
+                <Simge ad="x" boyut="k" />
+              </button>
+            )}
           </span>
         ))}
         {form === null && kullaniciNo !== null && (

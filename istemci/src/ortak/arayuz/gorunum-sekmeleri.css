@@ -14,7 +14,7 @@
 .tc-gorunum:focus-visible, .tc-gorunum-sil:focus-visible { outline: var(--cizgi) solid var(--hazard-ink); outline-offset: calc(var(--cizgi) * -1); }
 .tc-gorunum-ekle { color: var(--hazard-ink); }
 .tc-gorunum-kayitli { display: inline-flex; align-items: stretch; flex: none; }
-.tc-gorunum-kayitli .tc-gorunum { padding-inline-end: var(--b-1); }
+.tc-gorunum-kayitli .tc-gorunum:not(:last-child) { padding-inline-end: var(--b-1); }
 .tc-gorunum-sil {
   display: inline-flex; align-items: center; justify-content: center; min-inline-size: var(--dugme-boy); padding: 0;
   color: var(--muted); background: none; border: 0; cursor: pointer;

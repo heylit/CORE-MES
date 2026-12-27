@@ -23,8 +23,9 @@ Testler: `kurallar.test.ts` (saf), `profil.test.ts`, `liste-gorunumu.test.ts` ve
 | PRF-11 Görünümün değeri nesnedir, içeriği yorumlanmaz; boyut veritabanının saklayacağı metinden ölçülür (65536 bayt) | `PRF-11 ...` (saf ve uç); `profil_liste_gorunumu_deger_sinir`, `_tablo_gecerli`, `_ad_gecerli`, `_ad_tekil` kısıtları |
 | PRF-12 Taşınan görünüm aynı değerle duruyorsa yeniden yazılmaz; ad doluysa boş ilk "(n)", 40 karaktere sığmayan ad kısalır | `PRF-12 ...` (saf ve uç) |
 | PRF-13 Taşınamayan görünüm sırası ve nedeniyle döner, ötekileri durdurmaz | `PRF-13 ...` |
-| PRF-14 Kayıtlı görünüm kişinindir: dört uç yalnız oturumdaki kişiyi okur ve yazar; aynı adla kaydetmek yerinde yeniler; Telefon profilindeki cihaza kapalıdır | `PRF-14 ...` |
+| PRF-14 Kayıtlı görünüm kişinindir: dört uç yalnız oturumdaki kişiyi okur ve yazar; aynı adla kaydetmek yerinde yeniler | `PRF-14 ...` |
 | PRF-15 Dört uç ekrandaki kişinin numarasını da ister; oturumdakinden ayrıysa 409 döner, hiçbir hesap değişmez | `PRF-15 ...`; `gorunum-sekmeleri.test.tsx` "öteki sekmede başkası girince ..." |
+| PRF-16 Telefon profilindeki cihaz yalnız okur (kaydet, sil, taşı 403) ve yalnız telefonda açık listelerin görünümünü alır: `stok:` ile başlayanlar ve `uretim-tablosu-hazirlik`; ötekine boş liste döner (ADR 0003) | `PRF-16 ...` (saf ve uç); `PRF-14, PRF-16: dört uç ...`; `telefon kapsamı ...`; `gorunum-sekmeleri.test.tsx` "Telefon profilindeki cihaz ..." |
 | GBM-1 Takip satırı olmayan kayıt yenidir | `GBM-1 ...`; `hareketler yalnız eklenir; takip kayıtsız açılmaz` |
 | GBM-2 Yanıt açık kaydı yanıtlandıya taşır; çözülmüş ve kapanmış değişmez | `GBM-2 ...`; `GBM-2/3: yanıt rol adıyla imzalanır ...` |
 | GBM-3 İmza: yönetici olmayan rollerden sıraca ilkinin adı, yoksa "Yönetim" (karar 2192-2 b) | `GBM-3 ...`; `GBM-2/3 ...` |

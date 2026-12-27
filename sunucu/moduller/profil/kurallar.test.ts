@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  anaKayitHatasi, acabildigiSayfalar, bilinmeyenMenuSayfalari, gelenBildirimTuru, gorunumDegeriMi, gorunumSiniri, tasinanGorunumAdi, menuCevabiYap, kapanisBildirilir, kategoriSecilebilir, kayitDurumu, mesaiToplami, miniPanoCevabiYap, ortanca, ozetAylari, profilAraliklari, temaCevabiYap, YONETIM_IMZASI,
+  anaKayitHatasi, acabildigiSayfalar, bilinmeyenMenuSayfalari, gelenBildirimTuru, gorunumDegeriMi, gorunumSiniri, tasinanGorunumAdi, menuCevabiYap, kapanisBildirilir, kategoriSecilebilir, kayitDurumu, mesaiToplami, miniPanoCevabiYap, ortanca, ozetAylari, profilAraliklari, telefondaAcikListeMi, temaCevabiYap, YONETIM_IMZASI,
   yanitImzasi, yanitSonrasiDurum,
 } from './kurallar.ts';
 
@@ -50,6 +50,11 @@ describe('profil kuralları', () => {
     const bilinen = new Set(['/stok', '/kuyruk']);
     assert.deepEqual(bilinmeyenMenuSayfalari(['/stok', '/yok', '/kuyruk'], bilinen), ['/yok']);
     assert.deepEqual(bilinmeyenMenuSayfalari([], bilinen), []);
+  });
+
+  test('PRF-16: telefonda yalnız Stok ve Üretim Tablosu listelerinin görünümü okunur; bilinmeyen ad kapalıdır', () => {
+    const adlar = ['stok:kartlar', 'stok:tur:takim', 'uretim-tablosu-hazirlik', 'satin-alma-siparisler', 'stoklar', 'uretim-tablosu-hazirlik-2', 'yeni:stok:liste'];
+    assert.deepEqual(adlar.filter(telefondaAcikListeMi), ['stok:kartlar', 'stok:tur:takim', 'uretim-tablosu-hazirlik']);
   });
 
   test('PRF-10: önce listenin, sonra toplamın sınırı söylenir', () => {
