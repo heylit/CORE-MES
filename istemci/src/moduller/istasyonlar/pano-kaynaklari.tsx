@@ -72,5 +72,5 @@ export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
   { anahtar: 'istasyonlar-duran-is', tur: 'is', baslik: 'Makine', simge: 'stop', sira: 50, islem: 'sayfa.istasyonlar', veya: ['sayfa.terminal', 'arkon.bakim'], yolunda: 'Arızalı ya da bakımda makine yok', kaynak: Duran },
   { anahtar: 'istasyonlar-makine-olcu', tur: 'gidisat', baslik: 'Makine', simge: 'cpu', sira: 300, islem: 'sayfa.istasyonlar', kaynak: Calisan },
   // Liste ve durum uçlarının ikisini de geçen işlemler (LISTE_OKUMA ve DURUM_OKUMA kesişimi).
-  { anahtar: 'istasyonlar-makine-grafik', tur: 'grafik', baslik: 'Makineler', simge: 'cpu', sira: 100, bolum: 'makine', anaSayfada: true, islem: 'sayfa.istasyonlar', veya: ISTASYON_YAZMA_ISLEMLERI, kaynak: MakineGrafigi },
+  { anahtar: 'istasyonlar-makine-grafik', tur: 'grafik', baslik: 'Makineler', simge: 'cpu', sira: 100, bolum: 'makine', anaSayfada: true, islem: 'sayfa.istasyonlar', veya: ISTASYON_YAZMA_ISLEMLERI, widget: { yol: '/arkon/uretim', genis: true }, kaynak: MakineGrafigi },
 ];
