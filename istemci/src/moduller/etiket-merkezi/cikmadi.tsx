@@ -14,6 +14,7 @@ export function useCikmadi(): { isaretle: (baskiId: number, neden: BaskiDusumNed
     onSettled: () => {
       void istemci.invalidateQueries({ queryKey: anahtarlar.baskilar });
       void istemci.invalidateQueries({ queryKey: anahtarlar.bekleyenler });
+      void istemci.invalidateQueries({ queryKey: anahtarlar.secim });
     },
   });
   return { isaretle: (baskiId, neden) => m.mutateAsync({ baskiId, neden }), bekliyor: m.isPending };

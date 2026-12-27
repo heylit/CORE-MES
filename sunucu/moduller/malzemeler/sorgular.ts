@@ -390,6 +390,9 @@ export async function katalogMalzemeAra(
   return { satirlar, toplam: Number(sayim?.toplam ?? 0) };
 }
 
+export const aktifKartTurleri = async (db: Db, gizli: readonly number[]): Promise<string[]> =>
+  (await db.sorgu<{ tur: string }>("SELECT DISTINCT tur FROM malzeme_katalog_karti WHERE onay_durumu = 'aktif' AND NOT (no = ANY($1::int[]))", [[...gizli]])).map((x) => x.tur);
+
 // 4515 (2 a): Logo'dan alınmış, hiç aktif olmamış, onay bekleyen (taslak ya da onayda) kartlar; satış kalemine uyarıyla girer.
 // Logo'ya CORE'dan giden kart aktif olduktan sonra gider; bu yüzden aktif olmamış ve Logo kaydı olan kart Logo'dan alınmıştır.
 const LOGO_TASLAGI = `k.logo_kayit_no IS NOT NULL AND NOT k.aktif_oldu AND k.onay_durumu IN ('taslak', 'onayda')`;

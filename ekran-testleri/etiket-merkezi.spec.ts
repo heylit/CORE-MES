@@ -18,7 +18,7 @@ async function ilkParti(page: Page): Promise<{ id: number; lotNo: string }> {
   return satirlar[0]!;
 }
 
-test('sayfa açılır: arama, yazıcı ve iki sekme görünür; okuma yazmaz, yatay taşma yok', async ({ page, ag, ac }) => {
+test('sayfa açılır: arama, yazıcı ve sekmeler görünür; okuma yazmaz, yatay taşma yok', async ({ page, ag, ac }) => {
   await ac('/etiket-merkezi');
   await expect(page.getByRole('searchbox', { name: 'Etiket bul' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Etiket kodunu okut' })).toBeVisible();
@@ -52,6 +52,42 @@ test('yazıcı seçili değilken Bas yazıcı sorar, basmaz', async ({ page, ag,
   await ac(`/etiket-merkezi?tur=lot&id=${String(lot.id)}`);
   await secili(page).getByRole('button', { name: /^Bas · \d+ etiket$/ }).click();
   await expect(page.getByRole('dialog', { name: /yazıcısı/i })).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar).toEqual([]);
+});
+
+test('Seçerek bas: raflar işaretlenir, Bas örtülmeden görünür; tür değişince seçim durur, seçmek basmaz', async ({ page, ag, ac }) => {
+  await tarayiciSec(page);
+  await ac('/etiket-merkezi');
+  await page.getByRole('tab', { name: 'Seçerek bas' }).click();
+  await expect(page).toHaveURL(/\?liste=sec$/);
+  const kutular = page.getByRole('list', { name: 'Raf' }).getByRole('checkbox');
+  await expect(kutular.first()).toBeVisible();
+  await kutular.nth(0).check();
+  await kutular.nth(1).check();
+  await expect(page.getByText('2 seçili', { exact: true }).first()).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  if (dar(page)) await page.getByRole('button', { name: /^Etiket(leri)? bas$/ }).click();
+  const panel = dar(page) ? page.getByRole('dialog', { name: 'Seçilen etiketler' }) : secili(page);
+  await expect(panel.getByRole('img', { name: /önizleme$/ })).toBeVisible();
+  const bas = panel.getByRole('button', { name: 'Bas · 2 etiket' });
+  await expect(bas).toBeEnabled();
+  await bas.scrollIntoViewIfNeeded();
+  expect(await bas.evaluate((d) => { const r = d.getBoundingClientRect(); return d.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), 'Bas örtülmez').toBe(true);
+  // 20'den çok etiket sorulur; vazgeçince hiçbir şey basılmaz.
+  await panel.getByRole('textbox', { name: 'Her birinden' }).fill('11');
+  await panel.getByRole('button', { name: 'Bas · 22 etiket' }).click();
+  const soru = page.getByRole('dialog', { name: '22 etiket basılsın mı?' });
+  await expect(soru).toBeVisible();
+  await soru.getByRole('button', { name: 'Vazgeç' }).click();
+  // Adet kaydedilecek bir yazı değildir: pencere sormadan kapanır.
+  if (dar(page)) { await expect(soru).toHaveCount(0); await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toHaveCount(0); }
+  const telefon = (page.viewportSize()?.width ?? 0) <= 480;
+  if (telefon) await page.getByRole('combobox', { name: 'Etiket türü' }).selectOption('konum'); else await page.getByRole('button', { name: 'Yer', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Yer' }).getByRole('checkbox').first()).not.toBeChecked();
+  if (telefon) await page.getByRole('combobox', { name: 'Etiket türü' }).selectOption('raf'); else await page.getByRole('button', { name: /^Raf 2/ }).click();
+  await expect(kutular.nth(1)).toBeChecked();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar).toEqual([]);

@@ -224,9 +224,9 @@ export function kullanilanKaliteler(db: Db): Promise<s.KullanilanKaliteSatiri[]>
 export const ARAMA_SAYFA_BOYU = 50;
 // İptal edilmiş kart aranmaz; boş metin bütün kartları sayfalar. Sayfa 1'den başlar, sayfa boyu 1-200.
 // `hizmetYonu` verilirse yalnız o yöndeki hizmet kartları döner (satın alma alınan hizmeti seçer).
-// `once` verilirse bu kimlikler listenin başına gelir (stoğu olanlar önce); süzmez.
+// `once` verilirse bu kimlikler listenin başına gelir (stoğu olanlar önce); süzmez. `haric` verilirse bu kimlikler listede ve toplamda yoktur.
 export async function malzemeAra(
-  db: Db, g: { metin: string | null; turler?: readonly KatalogTuru[]; yalnizAktif?: boolean; hizmetYonu?: HizmetYonu; once?: readonly number[]; sayfa: number; sayfaBoyu?: number },
+  db: Db, g: { metin: string | null; turler?: readonly KatalogTuru[]; yalnizAktif?: boolean; hizmetYonu?: HizmetYonu; once?: readonly number[]; haric?: readonly number[]; sayfa: number; sayfaBoyu?: number },
 ): Promise<SayfaliListe<KatalogMalzemeOzeti>> {
   const sayfa = Math.max(1, Math.trunc(g.sayfa));
   const sayfaBoyu = Math.min(200, Math.max(1, Math.trunc(g.sayfaBoyu ?? ARAMA_SAYFA_BOYU)));
@@ -234,11 +234,15 @@ export async function malzemeAra(
   // Deneme işaretli kart seçicide ve aramada çıkmaz: gerçek kayıt deneme kartına bağlanmasın (3395 madde 2).
   const r = await s.katalogMalzemeAra(db, {
     metin, turler: g.turler ?? [], yalnizAktif: g.yalnizAktif ?? false, hizmetYonu: g.hizmetYonu ?? null,
-    gizli: await denemeIsaretliKimlikler(db, 'malzeme'), sinir: sayfaBoyu, atla: (sayfa - 1) * sayfaBoyu,
+    gizli: [...await denemeIsaretliKimlikler(db, 'malzeme'), ...g.haric ?? []], sinir: sayfaBoyu, atla: (sayfa - 1) * sayfaBoyu,
     ...(g.once ? { once: g.once } : {}),
   });
   return { satirlar: r.satirlar, toplam: r.toplam, sayfa, sayfaBoyu };
 }
+
+// 5353: etiketi basılabilen (aktif, deneme olmayan) kartların türleri; Etiket Merkezi'nin süzgeci.
+export const aktifMalzemeTurleri = async (db: Db): Promise<KatalogTuru[]> =>
+  (await s.aktifKartTurleri(db, await denemeIsaretliKimlikler(db, 'malzeme'))) as KatalogTuru[];
 
 // 4515 (2 a): satış kalemine uyarıyla giren Logo taslağı kartlar. Durum haritası: Logo'dan alınmış ve onay bekleyen kart "bekliyor",
 // onaydan reddedilen "reddedildi"; ötekiler haritada yok (aktif kart ya da başka kural). Arama yalnız bu kartları döner (deneme kart gizli).

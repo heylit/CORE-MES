@@ -139,6 +139,8 @@ export const etiketRefakatVerilisleri = (db: Db, baslangic: string) => etiket.et
 // 4871: Etiket Merkezi'nin arama kutusu; numarası metne uyan ya da verilen emirlerin etiketi basılabilen kayıtları. Yetkiyi çağıran korur.
 export type { EtiketAdayi } from './sorgular/etiket/sorgular.ts';
 export { etiketAdaylari, partininKarti } from './sorgular/etiket/sorgular.ts';
+// 5353: Etiket Merkezi'nin seçerek basma listeleri: yerler, istasyon yerleri, depoda duran lotlar. Yetkiyi çağıran korur.
+export { etiketIstasyonYerleri, etiketLotlari, etiketLotMalzemeleri, etiketYerleri } from './sorgular/etiket/sorgular.ts';
 // İstasyonun stok konumu (kimlik ve basılı kod); konumu açılmamış istasyon haritada yoktur. Boş dizide sorgu atılmaz.
 export async function istasyonKonumlari(db: Db, istasyonIdler: readonly number[]): Promise<Map<number, { konumId: number; kod: string }>> {
   if (istasyonIdler.length === 0) return new Map();

@@ -81,7 +81,7 @@ export function useBasim() {
       return c;
     } finally {
       setBasiyor(false);
-      for (const queryKey of [anahtarlar.baskilar, anahtarlar.bekleyenler, anahtarlar.bul, anahtarlar.ciktilar]) void istemci.invalidateQueries({ queryKey });
+      for (const queryKey of [anahtarlar.baskilar, anahtarlar.bekleyenler, anahtarlar.bul, anahtarlar.secim, anahtarlar.ciktilar]) void istemci.invalidateQueries({ queryKey });
     }
   };
   return { bas, basiyor, sayfalar: sayfa && createPortal(<BaskiSayfalari baski={sayfa} />, document.body) };
