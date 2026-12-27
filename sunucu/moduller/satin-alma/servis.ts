@@ -95,6 +95,8 @@ import { degisenFasonIsEmirleri, degisenMalzemeler, terminBildir } from './termi
 import { ondalikMetinSemasi } from '#paylasilan/ondalik.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { KARNE_EN_AZ_TESLIM } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import type { IsEmriSartnamesi } from '#paylasilan/sozlesme/rota.ts';
+import { kalemSartnamesi } from './kalem-sartnamesi-kurallar.ts';
 
 const ad = (harita: Map<number, string>, id: number | null) => (id === null ? null : harita.get(id) ?? null);
 
@@ -1604,11 +1606,13 @@ async function kalemBaglariKur(db: Db, satirlar: Awaited<ReturnType<typeof s.kal
   const isler = await isEmriOzetleri(db, satirlar.flatMap((r) => (r.isEmriId === null ? [] : [r.isEmriId])));
   const firmaId = (id: number) => { const k = isler.get(id)?.kaynak; return k?.tur === 'fason' ? k.id : null; };
   const firmalar = await firmaOzetleri(db, [...new Set([...isler.keys()].flatMap((id) => { const f = firmaId(id); return f === null ? [] : [f]; }))]);
+  const sartnameler = isler.size === 0 ? new Map<number, IsEmriSartnamesi[]>() : await isEmriSartnamesiCozucu(db, [...isler.keys()]);
   const m = new Map<string, KalemBagiCikisi[]>();
   for (const r of satirlar) {
     const kart = r.uygulananMalzemeNo === null ? undefined : kartlar.get(r.uygulananMalzemeNo);
     const ie = r.isEmriId === null ? null : (isler.get(r.isEmriId) ?? null);
     const f = r.isEmriId === null ? null : firmaId(r.isEmriId);
+    const sartname = r.isEmriId === null ? [] : sartnameler.get(r.isEmriId) ?? [];
     const bag: KalemBagiCikisi = {
       kalemId: r.kalemId,
       uygulanan: r.uygulananMalzemeNo === null ? null
@@ -1616,6 +1620,7 @@ async function kalemBaglariKur(db: Db, satirlar: Awaited<ReturnType<typeof s.kal
       fason: r.isEmriId === null ? null : {
         isEmriId: r.isEmriId, uretimEmriId: ie?.uretimEmriId ?? null, emirNo: ie?.emirNo || null, opNo: ie?.opNo ?? null, adim: ie?.ad ?? null,
         firmaId: f, firmaAdi: f === null ? null : (firmalar.get(f)?.ad ?? null),
+        ...(sartname.length === 0 ? {} : { sartnameler: sartname.map(kalemSartnamesi) }),
       },
     };
     m.set(r.talepId, [...(m.get(r.talepId) ?? []), bag]);
@@ -4691,6 +4696,10 @@ export interface StokYokKaynagi {
 export type ParcaRevizyonuCozucusu = (db: Db, malzemeNolari: readonly number[]) => Promise<Map<number, string>>;
 let parcaRevizyonuCozucu: ParcaRevizyonuCozucusu = async () => new Map();
 export function parcaRevizyonuCozucusuKaydet(cozucu: ParcaRevizyonuCozucusu): void { parcaRevizyonuCozucu = cozucu; }
+// 5314: fason kalemin iş emrine sabitlenen şartnameler; rota bu modülle aynı katta olduğundan bağı kablolama kurar.
+export type IsEmriSartnamesiCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<Map<number, IsEmriSartnamesi[]>>;
+let isEmriSartnamesiCozucu: IsEmriSartnamesiCozucusu = async () => new Map();
+export function isEmriSartnamesiCozucusuKaydet(cozucu: IsEmriSartnamesiCozucusu): void { isEmriSartnamesiCozucu = cozucu; }
 async function siparisRevizyonlariniYaz(db: Db, talepId: string, oncekiler: readonly number[] = []): Promise<void> {
   const satirlar = await s.revizyonsuzSiparisSatirlari(db, talepId, oncekiler);
   if (satirlar.length === 0) return;

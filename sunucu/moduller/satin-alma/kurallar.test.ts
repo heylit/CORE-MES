@@ -667,6 +667,11 @@ test('2429-ekran b: talep eden tedarikçi bilgisini (teklif istekleri, fason fir
   const teklifIstekleri = [{ firmaId: 4, gonderim: '2026-11-01', sonTarih: null }];
   const g = talepEdenGorunumu({ ...T, kalemBaglari, teklifIstekleri }, 5);
   assert.deepEqual([g.kalemBaglari, g.teklifIstekleri, g.teklifler, g.karar], [kalemBaglari, teklifIstekleri, [], null]);
+  // 5314: şartname metni tedarikçi belgesi içindir, talep edene gitmez (kendi talebinde ve birleşik talepte).
+  const sartnameli = [{ ...kalemBaglari[0]!, fason: { ...fason, sartnameler: [{ ad: 'KPL-ORN, sürüm 1', ayrinti: ['Tip: II'] }] } }];
+  assert.deepEqual(talepEdenGorunumu({ ...T, kalemBaglari: sartnameli }, 5).kalemBaglari, kalemBaglari);
+  const birlesen = { ...T, id: 'm', kalemBaglari: sartnameli, kaynaklar: [{ talepId: 'A', no: 'ST-A', talepEdenAdi: null, kalemIdleri: [T.id], ihtiyacTarihi: null, birim: null }] } as unknown as Talep;
+  assert.deepEqual((talepEdenGorunumu({ ...T, id: 'A', kalemBaglari: [] }, 5, birlesen) as { kalemBaglari: unknown }).kalemBaglari, kalemBaglari);
 });
 
 test('2397 b: onay basamağı tutarın düştüğü basamağın ya da üstünün rolünü ister; ret, kapalı ayar, rolsüz basamak ve yönetici serbest', () => {

@@ -187,4 +187,30 @@ describe('satın alma belge modeli (4425 E5)', () => {
     assert.ok(form?.tur === 'form');
     assert.deepEqual(form.satirlar.map((x) => x.etiket), ['Para birimi', 'Ödeme planı / vade', 'Teslim şekli ve yeri', 'Teklif geçerlilik tarihi', 'Garanti / menşe']);
   });
+
+  test('5314: fason kaleminin şartnamesi kalemde adıyla, ayrıntısı tablonun altında kendi kalem numarasıyla; şartnamesiz kâğıt değişmez', () => {
+    const a = { ad: 'KPL-ORN ORN kaplama, sürüm 2', ayrinti: ['Tip: II', 'Standart: ORN-STD (yöntem)'] };
+    const b = { ad: 'ISL-ORN ORN ısıl işlem, sürüm 1', ayrinti: ['Sertlik: 58–60 HRC'] };
+    const ayrintisiz = { ad: 'BOS-ORN ORN boş, sürüm 1', ayrinti: [] };
+    const [k1, k2] = SIPARIS.kalemler as [SiparisEmriGirdisi['kalemler'][number], SiparisEmriGirdisi['kalemler'][number]];
+    const blok = (metin: string, baslik?: string) => ({ tur: 'paragraf', parcalar: [{ metin }], ...(baslik ? { baslik } : { aralik: 0.6 }) });
+    const beklenen = [
+      blok('Sertlik: 58–60 HRC', 'Kalem 2 şartnamesi: ISL-ORN ORN ısıl işlem, sürüm 1'),
+      blok('Tip: II', 'Kalem 3 şartnamesi: KPL-ORN ORN kaplama, sürüm 2'), blok('Standart: ORN-STD (yöntem)'),
+    ];
+    const kalemler = [k1, { ...k2, sartnameler: [b] }, { ...k2, sartnameler: [a, ayrintisiz] }];
+    const [yalin, kagit] = [siparisEmriKagidi({ ...SIPARIS, kalemler: [k1, k2, k2] }, AYAR, null), siparisEmriKagidi({ ...SIPARIS, kalemler }, AYAR, null)];
+    assert.deepEqual(kagit.alt, [...beklenen, ...yalin.alt]);
+    assert.deepEqual(kagit.satirlar.map((x) => (x.hucreler[1] as { ek: readonly string[] }).ek), [[], ['Parça: ORN-P1 rev. B', `Şartname: ${b.ad} (tablonun altında)`],
+      ['Parça: ORN-P1 rev. B', `Şartname: ${a.ad} (tablonun altında)`, `Şartname: ${ayrintisiz.ad}`]]);
+    const { alt: _a, satirlar: _s, ...geri } = kagit;
+    const { alt: _b, satirlar: _t, ...yalinGeri } = yalin;
+    assert.deepEqual(geri, yalinGeri);
+
+    const tk = TEKLIF.kalemler[0]!;
+    const form = (l: TeklifTalebiGirdisi['kalemler']) => teklifTalebiKagidi({ ...TEKLIF, kalemler: l }, { ...BANT, genelSartlar: [] }, null);
+    assert.deepEqual(form([tk, { ...tk, sartnameler: [b] }, { ...tk, sartnameler: [a] }]).alt, [...beklenen, ...form([tk, tk, tk]).alt]);
+    // Boş liste alanı hiç gelmemiş gibidir.
+    assert.deepEqual(form([{ ...tk, sartnameler: [] }]), form([tk]));
+  });
 });

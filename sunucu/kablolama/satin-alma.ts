@@ -1,8 +1,9 @@
 import { yururluktekiParcaRevizyonlari } from '../moduller/degisiklik-yonetimi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { bayatSatinAlmaTerminiYansit, canliPlan, canliPlanIhtiyaclari } from '../moduller/plan/disari.ts';
-import { fasonCikisCozucusu, fasonKabulCozucusu, satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, degerlendirmeDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, fasonGidisiCozucusu, planIhtiyaciCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu, siparisLogoIzCozucusu, logodaKalanSatirOkuyucuKaydet } from '../moduller/satin-alma/disari.ts';
+import { fasonCikisCozucusu, fasonKabulCozucusu, satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, degerlendirmeDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, isEmriSartnamesiCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, fasonGidisiCozucusu, planIhtiyaciCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu, siparisLogoIzCozucusu, logodaKalanSatirOkuyucuKaydet } from '../moduller/satin-alma/disari.ts';
 import { logoGidenIzleri, siparisinLogodaKalanSatiri } from '../moduller/logo/disari.ts';
+import { isEmriSartnameleri } from '../moduller/rota/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { satinAlinacakKalemler } from '../moduller/siparisler/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
@@ -15,6 +16,7 @@ import { bag } from './bag.ts';
 export function satinAlmaBaglari(): Bag[] {
   return [
     bag('parça revizyonu -> sipariş satırı', siparisParcaRevizyonuCozucusu, yururluktekiParcaRevizyonlari),
+    bag('iş emrine sabitlenen şartnameler -> tedarikçi belgesi', isEmriSartnamesiCozucusu, isEmriSartnameleri),
     bag('stok yok istekleri -> satın alma', stokYokCozucusu, stok.stokYokIstekleri),
     bag('sipariş "Satın al" kalemleri -> satın alma ön talebi', satisSiparisiKalemCozucusu, satinAlinacakKalemler),
     bag('satın alma termini -> plan bayat işareti', satinAlmaTerminDinle, bayatSatinAlmaTerminiYansit),

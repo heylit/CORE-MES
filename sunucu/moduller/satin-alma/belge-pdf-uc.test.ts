@@ -7,6 +7,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { SartnameCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { MalzemeSecenekleriCevabi, SartnameEkiCevabi, Talep, TalepGovdesi, Tedarikci, TeklifIstekFormuCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BELGE_EK_TOPLAM_EN_COK, SARTNAME_EKI_AZAMI_BAYT, SARTNAME_EKI_AZAMI_SAYFA, SARTNAME_METNI_EN_COK } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { BelgeEpostasiHazirligiCevabi, SatinAlmaBelgesiKagidiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
@@ -589,5 +590,66 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.equal(g.kalemler[1]!.kod, ham.kalemler.find((x) => x.id === k2)!.ozellik);
     const kagit = teklifTalebiKagidi(g, { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '', genelSartlar: [] }, null);
     assert.equal(JSON.stringify(kagit).includes('lternatif'), false);
+  });
+
+  test('5314: Sipariş Emri ve Teklif Talep Formu fason kalemin iş emrine sabitlenen şartnamesini basar; sonradan yayınlanan sürüm basılmaz; talep eden metni almaz', async () => {
+    const vtSahip = ortam!.sahip;
+    const sart = async (kod: string, ad: string) => {
+      const kat = tamam<{ kategoriler: { id: number }[] }>(await istek(c.yonetici, 'GET', '/rota/sartnameler')).kategoriler[0]!.id;
+      const e = tamam<SartnameCevabi>(await istek(c.yonetici, 'POST', '/rota/sartnameler/ekle', { kod, kategoriId: kat, ad, kapsam: 'fason', musteriFirmaId: null, musteriBelgeNo: null })).sartname;
+      return { id: e.id, surum: e.surum };
+    };
+    const yayinla = async (s: { id: number; surum: number }, belge: string) => {
+      const p = { anahtar: 'kalinlik', ad: 'Kalınlık', tur: 'aralik', birim: 'µm', secenekler: null, varsayilan: [1, 2], ipucu: null, zorunlu: false, adimdaDegisir: true };
+      const k = tamam<SartnameCevabi>(await istek(c.yonetici, 'POST', `/rota/sartnameler/${String(s.id)}/taslak-kaydet`,
+        { surum: s.surum, parametreler: [p], atiflar: [], istenenBelgeler: [belge], terminalNotu: 'ORN-GIZLI terminal', degisiklikNotu: 'ORN-GIZLI değişiklik' })).sartname;
+      return tamam<SartnameCevabi>(await istek(c.yonetici, 'POST', `/rota/sartnameler/${String(s.id)}/yayinla`, { surum: k.surum })).sartname;
+    };
+    const y1 = await yayinla(await sart('ORN-KPL', 'ORN kaplama'), 'ORN belge 1');
+    const z1 = await yayinla(await sart('ORN-ISL', 'ORN ısıl işlem'), 'ORN fırın kaydı');
+    const { t, k1, k2, a } = await onayli();
+    const yalin = tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', pdfAdresi(t, 'teklif-talebi', firmaA).replace('/pdf?', '/kagit?'))).kagit;
+    const im = (await vtSahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('ORNM', 'ORN merkez') RETURNING id"))!.id;
+    const ist = (await vtSahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ('ORNI', 'ORN istasyon', $1, true) RETURNING id", [im]))!.id;
+    const emir = (await vtSahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, durum) VALUES ('ORN-P', 'ORN parça', 10, $1, $2, 'planli') RETURNING id", [ist, yoneticiId]))!.id;
+    const tip = (await vtSahip.tek<{ id: number }>('SELECT id FROM istasyonlar_operasyon_tipi ORDER BY id LIMIT 1'))!.id;
+    const isEmri = async (sira: number, surumId: number, kalemId: string) => {
+      const id = (await vtSahip.tek<{ id: number }>("INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, fason_firma_id, termin_gun) VALUES ($1, $2, $3, $4, 'ORN fason', $5, 4) RETURNING id",
+        [emir, sira, sira * 10, tip, firmaA]))!.id;
+      await vtSahip.sorgu('INSERT INTO rota_is_emri_sartnamesi (is_emri_id, sira, surum_id, degerler, sabitleyen_kisi_id) VALUES ($1, 1, $2, $3::jsonb, $4)', [id, surumId, JSON.stringify({ kalinlik: [10, 15] }), yoneticiId]);
+      await vtSahip.sorgu('UPDATE satin_alma_talep_kalemi SET is_emri_id = $2 WHERE id = $1', [kalemId, id]);
+    };
+    const yururlukte = (s: SartnameCevabi['sartname']) => s.surumler.find((x) => x.durum === 'yururlukte')!.id;
+    // Kalemlerin iş emirleri ters sırada açılır: ayrıntı iş emrinin değil kalemin sırasını izler.
+    await isEmri(1, yururlukte(z1), k2);
+    await isEmri(2, yururlukte(y1), k1);
+    const yeni = tamam<SartnameCevabi>(await istek(c.yonetici, 'POST', `/rota/sartnameler/${String(y1.id)}/surum-ac`, { surum: y1.surum })).sartname;
+    const y2 = await yayinla(yeni, 'ORN belge 2');
+    assert.equal(y2.surumler.find((x) => x.durum === 'yururlukte')!.surumNo, 2);
+
+    const kagit = async (x: Talep, tur: string) => tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', pdfAdresi(x, tur, firmaA).replace('/pdf?', '/kagit?'))).kagit;
+    const beklenen = [['Kalem 1 şartnamesi: ORN-KPL ORN kaplama, sürüm 1', 'Kalınlık: 10–15 µm'], [undefined, 'İstenen belge: ORN belge 1'],
+      ['Kalem 2 şartnamesi: ORN-ISL ORN ısıl işlem, sürüm 1', 'Kalınlık: 10–15 µm'], [undefined, 'İstenen belge: ORN fırın kaydı']];
+    const ustteki = (alt: SatinAlmaBelgesiKagidiCevabi['kagit']['alt']) => alt.slice(0, 4).map((b) => (b.tur === 'paragraf' ? [b.baslik, b.parcalar[0]!.metin] : [b.tur]));
+    const form = await kagit(t, 'teklif-talebi');
+    assert.deepEqual(ustteki(form.alt), beklenen);
+    assert.deepEqual(form.alt.slice(4), yalin.alt);
+    const verilen = await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
+    const siparis = await kagit(verilen, 'siparis-emri');
+    assert.deepEqual(ustteki(siparis.alt), beklenen);
+    assert.equal(siparis.alt[4]!.tur, 'kutular');
+    assert.deepEqual(siparis.satirlar.map((x) => (x.hucreler[1] as { ek: readonly string[] }).ek.filter((m) => m.startsWith('Şartname'))),
+      [['Şartname: ORN-KPL ORN kaplama, sürüm 1 (tablonun altında)'], ['Şartname: ORN-ISL ORN ısıl işlem, sürüm 1 (tablonun altında)']]);
+    await pdfAc(await istek(c.sa, 'GET', pdfAdresi(verilen, 'siparis-emri', firmaA)));
+    assert.doesNotMatch(JSON.stringify([form, siparis]), /GIZLI/);
+
+    // Ekrandaki kâğıt aynı metni talep verisinden alır; talep edenin verisinde yoktur.
+    const acilis = tamam<{ talepler: Talep[] }>(await istek(c.sa, 'GET', '/satin-alma-acilis')).talepler.find((x) => x.id === t.id);
+    assert.match(JSON.stringify(acilis?.kalemBaglari), /ORN belge 1/);
+    const taleplerim = await istek(c.talep, 'GET', '/satin-alma-taleplerim');
+    assert.equal(taleplerim.statusCode, 200, taleplerim.body);
+    assert.ok(taleplerim.body.includes(t.id));
+    assert.doesNotMatch(taleplerim.body, /ORN belge 1|ORN-KPL/);
   });
 });
