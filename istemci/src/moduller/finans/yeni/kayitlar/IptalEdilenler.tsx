@@ -1,9 +1,9 @@
 import { Kart, Rozet, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
-import { kisaTarih, tl, YOK } from '../bicim.ts';
+import { tarih, tl, YOK } from '../bicim.ts';
 import { NEDEN_YOK, type IptalSatiri } from './kurallar.ts';
 
 const SUTUNLAR: readonly Sutun<IptalSatiri>[] = [
-  { anahtar: 'tarih', baslik: 'Belge tarihi', kirilmaz: true, hucre: (x) => kisaTarih(x.tarih), siraDegeri: (x) => x.tarih },
+  { anahtar: 'tarih', baslik: 'Belge tarihi', kirilmaz: true, hucre: (x) => tarih(x.tarih), siraDegeri: (x) => x.tarih },
   { anahtar: 'cari', baslik: 'Cari', hucre: (x) => x.cari ?? YOK },
   { anahtar: 'no', baslik: 'Fatura no', mono: true, kirilmaz: true, hucre: (x) => x.no ?? YOK },
   { anahtar: 'tur', baslik: 'Tür', hucre: (x) => <Rozet ton="pasif">{x.tur}</Rozet>, siraDegeri: (x) => x.tur },
