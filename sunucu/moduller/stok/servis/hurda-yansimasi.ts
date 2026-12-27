@@ -11,7 +11,6 @@ import {
   parcayiBirakanEmirler,
   parcayiUsttenAlanKollar,
   stogaYansiyanlari,
-  uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
 import {
   type GelenOrani,
@@ -30,7 +29,7 @@ import {
   satirBasinaTek,
   stoklanirMi,
 } from '../kurallar.ts';
-import { hesapKapsaminda } from './adim-okumasi.ts';
+import { emirOzeti, hesapKapsaminda } from './adim-okumasi.ts';
 import { kapananLotStogunuTasi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { fazlaGirisleriKaldir } from './donen-fazla.ts';
@@ -315,7 +314,7 @@ export async function hurdayiYaz(db: Db, g: HurdaYansimasi, duzeltme: HurdaDuzel
   if (g.isEmriId === null) return yok;
   const isEmriId = g.isEmriId;
   const refakat: SayimKarti = duzeltme === null ? await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId, g.kaliteKarariLotu === true, fark > 0n) : { id: null, partiler: [...duzeltme.partiler] };
-  const emir = await uretimEmriOzeti(db, g.uretimEmriId);
+  const emir = await emirOzeti(db, g.uretimEmriId);
   if (!emir || emir.malzemeNo === null) return yok;
   const o = await malzemeOzeti(db, emir.malzemeNo);
   if (!o || (o.tur !== 'mamul' && o.tur !== 'yarimamul')) return yok;

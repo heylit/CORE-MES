@@ -4,6 +4,7 @@ import { bolunmeAilesi, uretimEmriOzeti, uretimEmriOzetleri } from '../../uretim
 import { binde, bindenMetin, birikimliMiktar } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
+import { emirOzeti } from './adim-okumasi.ts';
 import { adimBilgileri } from './adim-plani.ts';
 import { adimaGelenParcalar, reworktekiParcaninAdimi } from './hurda-yansimasi.ts';
 import { adimHedefleri, adimSayilanlari, sifirdan } from './miras.ts';
@@ -151,6 +152,6 @@ export async function kardesinHurdasiniGeriVer(db: Db, kisiId: number, uretimEmr
 }
 // Kapanmış işte düzeltilen sayım, sonradan verilen kalite kararı ve geç alınan teslim de kardeşin parçasını boşa çıkarır.
 export async function sayimdanSonraHurdayiDus(db: Db, kisiId: number, uretimEmriId: number): Promise<void> {
-  const emir = await uretimEmriOzeti(db, uretimEmriId);
-  if (emir !== null && !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(emir.durum)) await hurdayiKardestenDus(db, kisiId, uretimEmriId);
+  const emir = await emirOzeti(db, uretimEmriId);
+  if (emir !== null && emir.malzemeNo !== null && !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(emir.durum)) await hurdayiKardestenDus(db, kisiId, uretimEmriId);
 }

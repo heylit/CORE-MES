@@ -42,6 +42,7 @@ import {
   oncekiSayilan,
 } from './adim-plani.ts';
 import { azalanGirisSatirlari } from './azalis-kalitesi.ts';
+import { emirOzeti } from './adim-okumasi.ts';
 import { kararKabulleri, uretimAdiminiGeriAl, uretimAdiminiYaz } from './adim-yazimi.ts';
 import { artanPayiGecir } from './emir-kapanisi.ts';
 import {
@@ -97,7 +98,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     ...(g.yalnizKendiLotu === true && sayilan.id !== null && fark < 0n ? { yalniz: true as const } : {}),
   };
   const kalite: KaliteDurumu = g.kaliteDurumu ?? 'serbest';
-  const emir = await uretimEmriOzeti(db, g.uretimEmriId);
+  const emir = await emirOzeti(db, g.uretimEmriId);
   if (!emir) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
   // Adımsız eski emrin kartı yok; mamul ve yarı mamul dışı kart stoğa üretimle girmez (üretim girişiyle aynı kural).
   if (emir.malzemeNo === null) return yok;
