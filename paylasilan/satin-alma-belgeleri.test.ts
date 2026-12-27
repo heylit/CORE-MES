@@ -193,7 +193,7 @@ describe('satın alma belge modeli (4425 E5)', () => {
     const b = { ad: 'ISL-ORN ORN ısıl işlem, sürüm 1', ayrinti: ['Sertlik: 58–60 HRC'] };
     const ayrintisiz = { ad: 'BOS-ORN ORN boş, sürüm 1', ayrinti: [] };
     const [k1, k2] = SIPARIS.kalemler as [SiparisEmriGirdisi['kalemler'][number], SiparisEmriGirdisi['kalemler'][number]];
-    const blok = (metin: string, baslik?: string) => ({ tur: 'paragraf', parcalar: [{ metin }], ...(baslik ? { baslik } : { aralik: 0.6 }) });
+    const blok = (metin: string, baslik?: string) => ({ tur: 'paragraf', parcalar: [{ metin }], ...(baslik ? { baslik } : { devamBasligi: 'Kalem 3 şartnamesi: KPL-ORN ORN kaplama, sürüm 2 (devamı)', aralik: 0.6 }) });
     const beklenen = [
       blok('Sertlik: 58–60 HRC', 'Kalem 2 şartnamesi: ISL-ORN ORN ısıl işlem, sürüm 1'),
       blok('Tip: II', 'Kalem 3 şartnamesi: KPL-ORN ORN kaplama, sürüm 2'), blok('Standart: ORN-STD (yöntem)'),

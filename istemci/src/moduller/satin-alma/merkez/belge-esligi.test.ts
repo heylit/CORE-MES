@@ -6,7 +6,7 @@ import { BOS_SIPARIS_EMRI_AYARI, siparisEmriHTML } from './siparis-emri.ts';
 import type { PurchaseRequest, RequestItem } from './tipler.ts';
 
 const KPL = { ad: 'KPL-ORN ORN <kaplama>, sürüm 2', ayrinti: ['Tip: II · Kalınlık: 10–15 µm', 'Standart: ORN-STD (yöntem)'] };
-const ISL = { ad: 'ISL-ORN ORN ısıl işlem, sürüm 1', ayrinti: ['Sertlik: 58–60 HRC'] };
+const ISL = { ad: 'ISL-ORN ORN ısıl işlem, sürüm 1', ayrinti: ['Sertlik: 58–60 HRC · Pürüzlülük: Ra <b>0,8 µm'] };
 const KALEMLER = [{ ad: 'ORN çubuk' }, { ad: 'ORN taşlama', sartnameler: [ISL] }, { ad: 'ORN kaplama', sartnameler: [KPL, { ad: 'BOS-ORN boş, sürüm 1', ayrinti: [] }] }];
 // Kâğıttaki şartname yazıları okunduğu sırayla: kalem satırları, sonra tablonun altındaki başlık ve ayrıntı.
 const pdfYazilari = (k: FormKagidi): string[] => [

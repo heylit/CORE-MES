@@ -337,4 +337,18 @@ describe('satın alma formu PDF çizimi (4441)', () => {
     assert.ok(Math.max(...govde.map((o) => o.taban)) < 297 - 23.5);
     assert.ok(sayfalar.length > 3);
   });
+
+  test('5314: şartname yeni sayfaya geçince kaleminin başlığı "(devamı)" ile yinelenir; aynı sayfada süren ayrıntı başlıksızdır', async () => {
+    const sartname = { ad: 'KPL-ORN Kaplama, sürüm 1', ayrinti: Array.from({ length: 60 }, (_, i) => `ayrinti${String(i)}`) };
+    const g = siparis(2);
+    const kagit = siparisEmriKagidi({ ...g, kalemler: g.kalemler.map((k, i) => (i === 1 ? { ...k, sartnameler: [sartname] } : k)) }, AYAR, null);
+    const { sayfalar } = await satinAlmaFormGorunumu(kagit, await formYaziTipleri());
+    const satirlar = sayfalar.map((s) => { const m = new Map<number, string>(); for (const o of s) if (o.tur === 'metin') m.set(o.taban, `${m.get(o.taban) ?? ''}${o.metin}`); return [...m].sort((a, b) => a[0] - b[0]).map(([, x]) => x.trim()); });
+    const BASLIK = 'Kalem 2 şartnamesi: KPL-ORN Kaplama, sürüm 1', olan = satirlar.filter((s) => s.some((x) => /^ayrinti\d/.test(x)));
+    assert.ok(olan.length >= 2);
+    olan.forEach((s, i) => {
+      assert.equal(s[s.findIndex((x) => /^ayrinti\d/.test(x)) - 1], i === 0 ? BASLIK : `${BASLIK} (devamı)`);
+      assert.equal(s.filter((x) => x.startsWith('Kalem 2 şartnamesi')).length, 1);
+    });
+  });
 });

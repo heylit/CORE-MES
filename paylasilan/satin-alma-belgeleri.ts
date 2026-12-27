@@ -154,7 +154,7 @@ export const kalemSartnameSatirlari = (l: readonly KalemSartnamesi[] | undefined
 export const kalemSartnameAyrintilari = (kalemler: readonly { sartnameler?: readonly KalemSartnamesi[] }[]): { baslik: string; satirlar: readonly string[] }[] =>
   kalemler.flatMap((k, i) => (k.sartnameler ?? []).filter((s) => s.ayrinti.length > 0).map((s) => ({ baslik: `Kalem ${String(i + 1)} şartnamesi: ${s.ad}`, satirlar: s.ayrinti })));
 const sartnameAyrintiBloklari = (kalemler: Parameters<typeof kalemSartnameAyrintilari>[0]): FormBlogu[] =>
-  kalemSartnameAyrintilari(kalemler).flatMap((s) => s.satirlar.map((metin, i): FormBlogu => ({ tur: 'paragraf', parcalar: [{ metin }], ...(i === 0 ? { baslik: s.baslik } : { aralik: 0.6 }) })));
+  kalemSartnameAyrintilari(kalemler).flatMap((s) => s.satirlar.map((metin, i): FormBlogu => ({ tur: 'paragraf', parcalar: [{ metin }], ...(i === 0 ? { baslik: s.baslik } : { devamBasligi: `${s.baslik} (devamı)`, aralik: 0.6 }) })));
 const kalemHucresi = (k: { ad: string; kod: string; ek: string[]; sartnameler?: readonly KalemSartnamesi[] }) =>
   ({ ad: k.ad, ...(k.kod ? { kod: k.kod } : {}), ek: [...k.ek, ...kalemSartnameSatirlari(k.sartnameler)].filter((x) => x.trim() !== '') });
 const kutuSatirlari = (l: readonly string[]) => l.filter((x) => x.trim() !== '').map((metin) => ({ tur: 'satir', metin }) as const);

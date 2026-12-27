@@ -643,6 +643,11 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
       [['Şartname: ORN-KPL ORN kaplama, sürüm 1 (tablonun altında)'], ['Şartname: ORN-ISL ORN ısıl işlem, sürüm 1 (tablonun altında)']]);
     await pdfAc(await istek(c.sa, 'GET', pdfAdresi(verilen, 'siparis-emri', firmaA)));
     assert.doesNotMatch(JSON.stringify([form, siparis]), /GIZLI/);
+    // Bir adımda birden çok şartname olur (kaplama ve ardından hidrojen giderme): ikisi de sırasıyla kendi kaleminde basılır.
+    await vtSahip.sorgu("INSERT INTO rota_is_emri_sartnamesi (is_emri_id, sira, surum_id, degerler, sabitleyen_kisi_id) SELECT is_emri_id, 2, $2, '{}'::jsonb, $3 FROM satin_alma_talep_kalemi WHERE id = $1",
+      [k1, yururlukte(z1), yoneticiId]);
+    assert.deepEqual((await kagit(verilen, 'siparis-emri')).alt.flatMap((x) => (x.tur === 'paragraf' && x.baslik?.startsWith('Kalem ') ? [x.baslik] : [])),
+      ['Kalem 1 şartnamesi: ORN-KPL ORN kaplama, sürüm 1', 'Kalem 1 şartnamesi: ORN-ISL ORN ısıl işlem, sürüm 1', 'Kalem 2 şartnamesi: ORN-ISL ORN ısıl işlem, sürüm 1']);
 
     // Ekrandaki kâğıt aynı metni talep verisinden alır; talep edenin verisinde yoktur.
     const acilis = tamam<{ talepler: Talep[] }>(await istek(c.sa, 'GET', '/satin-alma-acilis')).talepler.find((x) => x.id === t.id);
