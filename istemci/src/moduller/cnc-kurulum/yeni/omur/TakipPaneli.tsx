@@ -8,6 +8,7 @@ import { lifeChain } from './analiz.ts';
 import { HesapZinciri } from './HesapZinciri.tsx';
 import { Baslik, Bolum, degisince, depoOzeti, durumOzeti, Not, Ozet, Uyari } from './parcalar.tsx';
 import { clearDemo } from './ornek.ts';
+import { hemenYaz } from '../veri.ts';
 import {
   depoAdedi, kullanimDuzelt, parcaSuresi, satirKotu, takimDegisti, toplamlar, type CarkSatiri,
 } from './takip.ts';
@@ -95,7 +96,7 @@ export function TakipPaneli({ defs, active, secili, yetki, satiraGit, tezgahaGit
       )}
       <OnayPenceresi
         acik={onay === 'chg' && kart !== null} baslik="Takım değiştirildi"
-        onayla={() => { if (kart) takimDegisti(kart, depodanDus && yetki.yazabilir); onayYaz(null); degisti(); }} vazgec={() => onayYaz(null)}
+        onayla={() => { if (kart) takimDegisti(kart, depodanDus); onayYaz(null); degisti(); hemenYaz(); }} vazgec={() => onayYaz(null)}
       >
         {kart && <p>T{pad2(kart.p + 1)} · {kart.t.name} yenisiyle değiştirildi mi?</p>}
       </OnayPenceresi>
@@ -167,9 +168,7 @@ function TakimKarti({ c, yetki, zincirAcik, zincirYaz, depodanDus, depodanDusYaz
           : sp > 0 ? <><Simge ad="check" boyut="k" /> Depoda <b>{sp}</b> yedek var{iv?.loc ? ' · ' + iv.loc : ''}</>
           : <><Simge ad="alert" boyut="k" /> Depoda yedek yok — sipariş verin</>}
       </div>
-      {/* Kurulum kaydını yazamayan kişide (Bakım) adet yalnız ekranda düşerdi. */}
-      {yetki.takimDegistirebilir && !yetki.yazabilir && <Not>Yedek stoktan ayrıca düşülür.</Not>}
-      {yetki.takimDegistirebilir && yetki.yazabilir && <IsaretKutusu etiket="Değiştirince depodan 1 yedek düş" checked={depodanDus} onChange={(e) => depodanDusYaz(e.target.checked)} />}
+      {yetki.takimDegistirebilir && <IsaretKutusu etiket="Değiştirince depodan 1 yedek düş" checked={depodanDus} onChange={(e) => depodanDusYaz(e.target.checked)} />}
       <div className="tc-co-dugmeler">
         {yetki.takimDegistirebilir && <Dugme tur="birincil" simge="rotate" onClick={degistir}>Takım değiştirildi</Dugme>}
         <Dugme simge="chart" onClick={analiz}>Ayrıntılı analiz</Dugme>

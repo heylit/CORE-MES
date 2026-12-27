@@ -4,6 +4,7 @@ import { defaults } from './durum.ts';
 import { D } from './veri/cncdata.ts';
 import { htype, isLatheTool } from './veri/takim-turu.ts';
 import { kullanilabilir, tezgahKimligi, tezgahSatiri, type TezgahSatiri } from './tezgah-satiri.ts';
+import { kalemKimligi } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
 import type { Tezgah as SunucuTezgahi } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import type { IsMalzemesi, Kalem, Tezgah } from './veri/tipler.ts';
 
@@ -105,7 +106,7 @@ export function toolLib(m: Pick<Tezgah, 'type' | 'live'>): Kalem[] {
 export function machineById(id: string): Tezgah { const L0 = allMachines(); return byId(L0, id) ?? ilk(L0); }
 
 // ----- stok / kullanım -----
-export function invKey(it: Pick<Kalem, 'id'>): string { return String(it.id).replace(/^lv_/, ''); }
+export function invKey(it: Pick<Kalem, 'id'>): string { return kalemKimligi(String(it.id)); }
 
 export interface Kullanim { total: number; by: Record<string, { mag: number; man: number }> }
 let usageCache: Record<string, Kullanim> | null = null;
