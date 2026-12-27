@@ -415,12 +415,12 @@ export async function baskaUruneAdimlar(db: Db, kaynakRevizyonId: number, hedefU
 
 // Başka ürünün adımı yeni operasyon olur; şartnamesi operasyonla değil, hangi adımdan alındığıyla (tasimalar) gelir. Rota ile aynı işlemde
 // yazılır: adımı gelip şartnamesi gelmeyen kopya kalmaz.
-export interface SartnameTasima { revizyonId: number; opNo: number; hedefOpNo: number }
+export interface SartnameTasima { revizyonId: number; opNo: number; operasyonId?: number | undefined; hedefOpNo: number }
 export async function sartnameleriAktar(db: Db, hedefRevizyonId: number, tasimalar: readonly SartnameTasima[]): Promise<SartnameKopyasi | null> {
   if (tasimalar.length === 0) return null;
   const kaynaklar = [...new Set(tasimalar.map((x) => x.revizyonId))];
   const baglar = await s.adimSartnameleri(db, kaynaklar);
-  const kaynakAdimlari = new Set((await s.revizyonOperasyonlari(db, kaynaklar)).map((a) => `${a.revizyonId}:${a.opNo}`));
+  const kaynakAdimlari = await s.revizyonOperasyonlari(db, kaynaklar);
   const hedefAdimlari = new Map((await s.icerikOku(db, hedefRevizyonId)).adimlar.map((a) => [a.opNo, a]));
   const b = await sartnameBaglami(db, baglar.map((x) => x.sartnameId));
   // Rota ekranı adımı operasyonunun adıyla gösterir; adımın kendi adı ondan ayrı olabilir.
@@ -430,9 +430,10 @@ export async function sartnameleriAktar(db: Db, hedefRevizyonId: number, tasimal
     const hedef = hedefAdimlari.get(t.hedefOpNo);
     if (hedef === undefined) continue;
     const gelmedi = (sartname: string | null, neden: string): void => { sonuc.gelmeyen.push({ opNo: hedef.opNo, adim: operasyonAdi.get(hedef.operasyonTipiId) ?? hedef.ad, sartname, neden }); };
-    // Kaynak rota kopyadan sonra değişmiş: adımın şartnamesi var mıydı bilinmez.
-    if (!kaynakAdimlari.has(`${t.revizyonId}:${t.opNo}`)) { gelmedi(null, 'kaynak adım bulunamadı'); continue; }
-    const gelenler = baglar.filter((x) => x.revizyonId === t.revizyonId && x.opNo === t.opNo).filter((x) => {
+    // Kaynak rota kopyadan sonra değişmiş olabilir: adım kimliğiyle, kimliği bilinmiyorsa numarasıyla bulunur. Bulunamayanın şartnamesi var mıydı bilinmez.
+    const kaynak = kaynakAdimlari.find((a) => a.revizyonId === t.revizyonId && (t.operasyonId === undefined ? a.opNo === t.opNo : Number(a.operasyonId) === t.operasyonId));
+    if (kaynak === undefined) { gelmedi(null, 'kaynak adım bulunamadı'); continue; }
+    const gelenler = baglar.filter((x) => x.revizyonId === t.revizyonId && x.opNo === kaynak.opNo).filter((x) => {
       const ozet = b.ozet.get(x.sartnameId);
       if (ozet === undefined) return false;
       const engel = sartnameTasimaEngeli({

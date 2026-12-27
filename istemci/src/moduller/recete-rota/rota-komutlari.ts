@@ -130,7 +130,7 @@ function adim(a: Nesne): Nesne {
 const sartnameKaynagi = (a: Nesne): Nesne => {
   if (a['sartnameKaynagi'] === undefined) return {};
   const k = nesne(a['sartnameKaynagi']);
-  return { sartnameKaynagi: { revizyonId: tamSayi(k['revizyonId'], 'şartname kaynağı'), opNo: tamSayi(k['opNo'], 'şartname kaynağı') } };
+  return { sartnameKaynagi: { revizyonId: tamSayi(k['revizyonId'], 'şartname kaynağı'), opNo: tamSayi(k['opNo'], 'şartname kaynağı'), ...(k['operasyonId'] === undefined ? {} : { operasyonId: tamSayi(k['operasyonId'], 'şartname kaynağı') }) } };
 };
 
 const revizyonYolu = (girdi: Nesne, komut: string): string => `/rota/revizyonlar/${String(tamSayi(girdi['revizyonId'], 'revizyon'))}/${komut}`;

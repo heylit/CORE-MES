@@ -103,7 +103,7 @@ describe('5312 B: kopyada şartname', () => {
     await kopyala(b);
     await screen.findByText(/MM-0014 taslağı MM-0001 rotasından kopyalandı\. 2 şartname adımlarıyla geldi\. Değiştir ve onayla\./, {}, BEKLE);
     expect(kayitlar).toHaveLength(1);
-    expect(kayitlar[0]!.adimlar.map((x) => [x.opNo, x.sartnameKaynagi])).toEqual([[null, { revizyonId: 72, opNo: 10 }]]);
+    expect(kayitlar[0]!.adimlar.map((x) => [x.opNo, x.sartnameKaynagi])).toEqual([[null, { revizyonId: 72, opNo: 10, operasyonId: 501 }]]);
     expect(within(b).queryByText('Kopyada gelmeyen şartname')).toBeNull();
   });
 
@@ -118,7 +118,7 @@ describe('5312 B: kopyada şartname', () => {
     s.kes = false;
     fireEvent.click(dene);
     await screen.findByText('MM-0014 taslağı kopyalandı, 1 şartname gelmedi.', {}, BEKLE);
-    expect(kayitlar.at(-1)!.adimlar[0]!.sartnameKaynagi).toEqual({ revizyonId: 71, opNo: 10 });
+    expect(kayitlar.at(-1)!.adimlar[0]!.sartnameKaynagi).toEqual({ revizyonId: 71, opNo: 10, operasyonId: 501 });
     expect(within(b).getByText('OP 10 Tornalama: Şartname: Belge istekleri (yayında değil)')).toBeTruthy();
     fireEvent.click(within(b).getByRole('button', { name: 'Gelmeyen şartname listesini kapat' }));
     expect(within(b).queryByText('Kopyada gelmeyen şartname')).toBeNull();

@@ -484,6 +484,25 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
     assert.deepEqual(await baglari(h.id), beklenen.slice(0, 1));
   });
 
+  test('5312 B6, B7: kaynak taslağa kopyadan sonra araya adım girse de şartname alınan adımındır; alınan adım silinmişse söylenir', async () => {
+    const [ilk, ikinci] = [await kendiSartnamesi(), await kendiSartnamesi()];
+    const k = await taslak([icAdim({ ad: 'Kesim' }), icAdim({ ad: 'Pah' })]);
+    const b1 = (await bagla(k.id, k.surum, 10, [{ sartnameId: ilk.id, degerler: { renk: 'mavi' } }])).json<KomutCevabi>();
+    const b2 = (await bagla(k.id, b1.surum, 20, [{ sartnameId: ikinci.id, degerler: { renk: 'sarı' } }])).json<KomutCevabi>();
+    const operasyonId = (await vt().tx((db) => db.tek<{ id: number }>('SELECT operasyon_id AS id FROM rota_adimi WHERE revizyon_id = $1 AND op_no = 20', [k.id])))!.id;
+    const sartnameKaynagi = { revizyonId: k.id, opNo: 20, operasyonId };
+    // Başka biri kaynağın başına adım ekledi: OP 20 artık ilk şartnamenin adımıdır.
+    const kaydir = await tamam<KomutCevabi>(c.planlama, 'POST', `/rota/revizyonlar/${k.id}/kaydet`, { surum: b2.surum, aciklama: null, adimlar: [icAdim({ ad: 'Hazırlık' }), icAdim({ opNo: 10, ad: 'Kesim' }), icAdim({ opNo: 20, ad: 'Pah' })] });
+    const h = await taslak([icAdim()]);
+    const y = await tamam<KomutCevabi>(c.planlama, 'POST', `/rota/revizyonlar/${h.id}/kaydet`, { surum: h.surum, aciklama: null, adimlar: [{ ...icAdim({ ad: 'Pah' }), sartnameKaynagi }] });
+    assert.deepEqual([y.sartnameKopyasi, await baglari(h.id)], [{ gelen: 1, gelmeyen: [] }, [[10, [[ikinci.id, { renk: 'sarı' }]]]]]);
+
+    await tamam(c.planlama, 'POST', `/rota/revizyonlar/${k.id}/kaydet`, { surum: kaydir.surum, aciklama: null, adimlar: [icAdim({ opNo: 10, ad: 'Hazırlık' }), icAdim({ opNo: 20, ad: 'Kesim' })] });
+    const g = await taslak([icAdim()]);
+    const z = await tamam<KomutCevabi>(c.planlama, 'POST', `/rota/revizyonlar/${g.id}/kaydet`, { surum: g.surum, aciklama: null, adimlar: [{ ...icAdim({ ad: 'Pah' }), sartnameKaynagi }] });
+    assert.deepEqual([z.sartnameKopyasi, await baglari(g.id)], [{ gelen: 0, gelmeyen: [{ opNo: 10, adim: OPERASYON, sartname: null, neden: 'kaynak adım bulunamadı' }] }, []]);
+  });
+
   test('5312 B8: adımın yerine uymayan, yeni sürümde değeri geçersiz ve kaynağı değişmiş şartname nedeniyle söylenir, kopya durmaz', async () => {
     const k = await sartnameliKaynak();
     const a = (await tamam<SartnameCevabi>(c.yonetici, 'POST', `/rota/sartnameler/${k.ic.id}/surum-ac`, { surum: k.ic.surum })).sartname;

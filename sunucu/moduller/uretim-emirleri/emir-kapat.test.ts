@@ -121,11 +121,17 @@ describe('uretim-emirleri parçası kalmayan emri kapatma (5326; gerçek Postgre
     assert.deepEqual((await adimlari(muaf.id)).at(-1), [30, 'tamam', 0]);
     assert.equal(await say('uretim_emirleri_hazirlik_muafiyeti WHERE is_emri_id = $1', [muaf.ie3]), 1);
 
-    // Adımla birlikte silinecek onay ve bağını yitirecek yoldaki teslim de kayıttır.
-    const onayli = await duran();
-    await o().sahip.sorgu("INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, gerekce, kisi_id) VALUES ($1, 'cnc', 'onay', 'eksik', 'ORN gerekçe', $2)", [onayli.ie3, yonetici().id]);
-    await kapanir(onayli.id);
-    assert.equal(await say('uretim_emirleri_hazirlik_onayi WHERE is_emri_id = $1', [onayli.ie3]), 1);
+    // Adımla birlikte silinecek hazırlık onayı ve elle yazılan durum, bağını yitirecek yoldaki teslim de kayıttır.
+    for (const [tablo, sql] of [
+      ['uretim_emirleri_hazirlik_onayi', "INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, gerekce, kisi_id) VALUES ($1, 'cnc', 'onay', 'eksik', 'ORN gerekçe', $2)"],
+      ['uretim_emirleri_adim_statusu', "INSERT INTO uretim_emirleri_adim_statusu (is_emri_id, olay, statu, aciklama, kisi_id) VALUES ($1, 'kaldir', NULL, 'ORN açıklama', $2)"],
+    ] as const) {
+      const e = await duran();
+      await o().sahip.sorgu(sql, [e.ie3, yonetici().id]);
+      await kapanir(e.id);
+      assert.deepEqual((await adimlari(e.id)).at(-1), [30, 'tamam', 0], tablo);
+      assert.equal(await say(`${tablo} WHERE is_emri_id = $1`, [e.ie3]), 1, tablo);
+    }
 
     const yolda = await duran();
     const [k1, k2] = await o().sahip.sorgu<{ id: number }>('SELECT id FROM stok_konum ORDER BY id LIMIT 2');

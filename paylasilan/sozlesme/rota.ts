@@ -192,8 +192,9 @@ export const kaydetGovdesi = z.object({
   surum: KIMLIK,
   aciklama: z.string().trim().max(AZAMI_REVIZYON_NOTU).nullable(),
   // sartnameKaynagi: başka rotadan alınan yeni adımın kaynağı; adımın şartnameleri rotayla aynı işlemde oradan gelir. Kayıtlı adımda (opNo
-  // dolu) okunmaz: adımın şartnamesi kullanıcının bıraktığı gibi kalır.
-  adimlar: z.array(adimGirdisi.extend({ sartnameKaynagi: z.object({ revizyonId: KIMLIK, opNo: KIMLIK }).optional() })).max(AZAMI_ADIM),
+  // dolu) okunmaz: adımın şartnamesi kullanıcının bıraktığı gibi kalır. operasyonId adımın değişmeyen kimliğidir: kaynak taslağa araya adım
+  // girince OP numarası kayar, verilen numara başka adımı gösterirdi.
+  adimlar: z.array(adimGirdisi.extend({ sartnameKaynagi: z.object({ revizyonId: KIMLIK, opNo: KIMLIK, operasyonId: KIMLIK.optional() }).optional() })).max(AZAMI_ADIM),
 });
 
 export const surumGovdesi = z.object({ surum: KIMLIK });

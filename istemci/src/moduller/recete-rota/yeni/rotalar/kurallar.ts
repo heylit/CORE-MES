@@ -18,7 +18,7 @@ export type Revizyon = DurumRotaRevizyonu;
 export type RevDurumu = Revizyon['status'];
 // Yeni eklenen adımın OP numarası yoktur; sunucu kaydette verir. Kimlik ekranın geçici kimliğidir.
 // sartnameKaynagi: başka üründen alınan, henüz kaydedilmemiş adımın geldiği revizyon ve OP; şartnamesini kayıtta sunucu oradan getirir.
-export interface SartnameKaynagi { revizyonId: number; opNo: number }
+export interface SartnameKaynagi { revizyonId: number; opNo: number; operasyonId?: number }
 export type Adim = Omit<DurumRotaAdimi, 'opNo'> & { opNo: number | null; sartnameKaynagi?: SartnameKaynagi };
 export type Giren = Adim['ins'][number];
 export type YanUrun = Adim['outs'][number];
