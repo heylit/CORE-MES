@@ -85,7 +85,7 @@ const siralamaMi = (d: unknown): d is Siralama => nesneMi(d) && typeof d.alan ==
 // "…" ile kesilir, tamamı ipucunda; sütunlar Sütunlar menüsünden gizlenir, başlıktan sürüklenip sıralanır.
 export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }[] = [
   { anahtar: 'ad', baslik: 'Malzeme adı' },
-  { anahtar: 'stok', baslik: 'Stok' },
+  { anahtar: 'stok', baslik: 'Depoda' },
   { anahtar: 'onay', baslik: 'Onay' },
   { anahtar: 'resim', baslik: 'Teknik resim' },
   { anahtar: 'rev', baslik: 'Revizyon' },
@@ -155,7 +155,7 @@ function sutunlar(
     { ...metinSutunu('ad', 'Malzeme adı', (x) => x.com.ad), kartta: true },
     // Değer listeyle gelmez, görünen sayfa için ayrı okunur: sıralanmaz, süzülmez ve CSV'ye girmez.
     ...(stok?.okur ? [{
-      anahtar: 'stok', baslik: 'Stok', hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: true,
+      anahtar: 'stok', baslik: 'Depoda', hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: true,
       hucre: (k: KatalogKarti) => <StokMiktari stok={stok} no={k.no} />,
     }] : []),
     // 4520 a: Onay addan hemen sonra; son görünen sütun dar kalır, telefonda kod sütunu yapışık kalır (son sütun sığmazsa akar, 4015).
@@ -332,7 +332,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   // Eski föy bağlantısı (`?kart=`, e-postadaki Onayla/Reddet dahil) malzeme sayfasına yönlenir (3839 a).
   const eskiKart = adres.get('kart');
   const kartAc = (kimlik: string) => {
-    katalogDurumunuSakla({ ara, sec, sayfa, siralama });
+    katalogDurumunuSakla({ ara, sec, sayfa, siralama }, liste.map((k) => k.kimlik));
     void yonlendir(`/malzemeler/kart/${encodeURIComponent(kimlik)}`);
   };
 

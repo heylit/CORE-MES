@@ -116,6 +116,8 @@ export const bakiyeSatiri = z.object({
   yolda: ondalikMetinSemasi.optional(),
   // 5013: eksiye düşmüş işlem görmüş satır neden sayılmaz (aynı iki okumada); null: sayılabilir. Öteki satırlarda alan gelmez.
   sayilmazNedeni: z.string().nullable().optional(),
+  // Satır kartın serbest sayısına giriyor mu (yalnız malzeme ayrıntısında gelir): konumun türü cevapta olmadığı için ekran bunu kendisi çıkaramaz.
+  serbestte: z.boolean().optional(),
 });
 export type BakiyeSatiri = z.output<typeof bakiyeSatiri>;
 

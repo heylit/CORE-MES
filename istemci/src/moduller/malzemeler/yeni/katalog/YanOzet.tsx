@@ -34,7 +34,7 @@ export function YanOzet({ kart, b, stok, yazabilir, kapat, ac, duzenle, kopyala 
       <div className="tc-mk-ozet-durum">
         <OnayRozeti x={x} b={b} />
         {K.talepVar(x, b) && <Rozet ton="uyari">Değişiklik talebi</Rozet>}
-        {stok.okur && <span className="tc-mk-ozet-stok"><small>Stok</small><StokMiktari stok={stok} no={kart.no} /></span>}
+        {stok.okur && <span className="tc-mk-ozet-stok"><small>Depoda</small><StokMiktari stok={stok} no={kart.no} /></span>}
       </div>
       <div className="tc-mk-ozet-eylem">
         <Dugme tur="birincil" onClick={ac}>Kartı aç<Simge ad="chev-right" boyut="k" /></Dugme>

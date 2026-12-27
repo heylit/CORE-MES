@@ -10,7 +10,9 @@
 .tc-ms-emir-no[data-derinlik="1"] { margin-left: var(--b-4); }
 .tc-ms-emir-no[data-derinlik="2"] { margin-left: calc(2 * var(--b-4)); }
 .tc-mk-kart-bilgisi { display: grid; gap: var(--b-4); min-width: 0; }
-.tc-ms-sayilar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--b-3); margin: 0; }
+.tc-ms-sayilar { display: flex; flex-wrap: wrap; gap: var(--b-3) var(--b-5); margin: 0; }
+.tc-ms-sayilar > div { flex: 0 1 8rem; }
+.tc-ms-sayilar + .tc-ms-not { margin-block-start: var(--b-2); }
 .tc-ms-sayilar dt { font-size: var(--yazi-xs); color: var(--muted); }
 .tc-ms-sayilar dd { margin: 0; font-weight: 700; }
 /* 4359: silinemeyen kartın kullanıldığı yerler; dar ekranda örnekler alt satıra iner. */
@@ -22,25 +24,77 @@
 .tc-ms-birim-kilidi > p { margin: 0; }
 .tc-ms-kullanim-not { color: var(--muted); font-size: var(--yazi-s); }
 
-/* Telefonda baslik eylemleri tek satira sigsin diye Kopyala yalniz simge kalir; adi erisilebilir addan okunur (4364). */
-/* Dar başlıkta Malzeme 360 ve Kopyala simge kalır; ad düğmelerin altına girmez. */
+/* Başlık: kod, durum ve Logo aynı satırda, tür altında. 1023 ve altında ad iki satıra, eylemler adın altına iner. */
+.tc-ms-kimlik { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); }
+.tc-ms-kod { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-ms-mono { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.tc-ms-tur { flex-basis: 100%; }
+.tc-ms-oklar { display: inline-flex; align-items: center; gap: var(--b-2); color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
 @media (max-width: 1023px) {
-  .tc-ms-kopyala .tc-ms-kopyala-metin { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tc-ms > .tc-sbaslik { flex-wrap: wrap; align-items: flex-start; gap: var(--b-2); }
+  .tc-ms > .tc-sbaslik > .tc-sbaslik-bas { flex: 1 1 100%; }
+  .tc-ms > .tc-sbaslik .tc-sbaslik-metin { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .tc-ms > .tc-sbaslik .tc-sbaslik-alt { white-space: normal; }
 }
 @media (max-width: 767px) {
-  /* 4520 a: 277 px'te başlık eylemleri (Kopyala, Geçmiş, diğer, Düzenle) sığmazsa alt satıra sarar; Düzenle kesilmez. */
-  .tc-ms > .tc-sbaslik > .tc-sbaslik-eylem { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-inline-size: 100%; }
+  .tc-ms > .tc-sbaslik > .tc-sbaslik-eylem { inline-size: 100%; margin: 0; justify-content: flex-end; }
+  .tc-ms > .tc-sbaslik > .tc-sbaslik-eylem > * { flex: none; }
+  .tc-ms-oklar { margin-inline-end: auto; }
+  .tc-ms-oklar .tc-dugme { min-inline-size: var(--dugme-boy); padding-inline: var(--b-1); }
+  .tc-ms-tur { flex-basis: auto; }
 }
-/* 4520 a: Genel sekmesinde föy solda, kesit çizimi sağda; çizimi olmayan kartta föy tam genişlik. */
-.tc-ms-genel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); min-width: 0; align-items: start; }
-.tc-ms-genel-cizim { min-width: 0; }
-.tc-ms-genel-cizim:empty { display: none; }
-@media (min-width: 64rem) {
-  .tc-ms-genel:has(> .tc-ms-genel-cizim:not(:empty)) { grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem); }
-  .tc-ms-genel-cizim { position: sticky; top: var(--b-3); }
+
+/* Üstteki sayılar telefonda da yan yana üç kutudur; kart ilk ekranda okunur. */
+@media (max-width: 767px) {
+  .tc-ms-ust-sayilar .tc-ozet-seridi { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--b-1); }
+  .tc-ms-ust-sayilar .tc-ozet-seridi .tc-sayi-karti { padding: var(--b-2); }
+  .tc-ms-ust-sayilar .tc-sayi-git { display: none; }
+  .tc-ms-ust-sayilar .tc-ozet-seridi .tc-sayi-govde { min-width: 0; flex-basis: 100%; }
+  .tc-ms-ust-sayilar .tc-ozet-seridi .tc-sayi-deger[data-sayisal] { font-size: calc(var(--sayi-dev) * 0.55); }
+  .tc-ms-ust-sayilar .tc-sayi-baslik { font-size: var(--yazi-xs); }
 }
-/* 4715: kartın sık bakılan bilgileri her sekmenin üstünde. */
-.tc-ms-serit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); margin: 0; overflow: hidden; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); }
-.tc-ms-serit > div { min-width: 0; padding: var(--b-2) var(--b-4); box-shadow: calc(-1 * var(--cizgi-ince)) calc(-1 * var(--cizgi-ince)) 0 var(--edge); }
-.tc-ms-serit dt { font-size: var(--yazi-xs); color: var(--muted); }
-.tc-ms-serit dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+
+/* Genel: canlı bölümler sütun sütun, altında künye. */
+.tc-ms-izgara { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--b-4) var(--b-6); min-width: 0; }
+.tc-ms-sutun { display: grid; align-content: start; gap: var(--b-4); min-width: 0; }
+/* İki sütunluk ende üçüncü sütun birincinin altına girer, uzun ikincinin altında boşluk kalmaz. */
+@media (min-width: 746px) and (max-width: 1023px) {
+  .tc-ms-izgara { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; }
+  .tc-ms-sutun:nth-child(2):not(:last-child) { grid-row: span 2; }
+}
+.tc-ms-bolum { display: grid; align-content: start; justify-items: start; gap: var(--b-2); min-width: 0; padding-block-start: var(--b-3); border-block-start: var(--cizgi-ince) solid var(--edge); }
+.tc-ms-bolum > * { justify-self: stretch; min-width: 0; }
+.tc-ms-bolum > .tc-git { justify-self: start; }
+.tc-ms-bolum > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); min-block-size: var(--dugme-boy); }
+.tc-ms-bolum h3 { margin: 0; font-size: var(--yazi-m); font-weight: 700; }
+.tc-ms-bolum h4 { margin: 0; color: var(--muted); font-size: var(--yazi-s); font-weight: 700; }
+.tc-ms-liste { display: grid; margin: 0; padding: 0; list-style: none; }
+.tc-ms-liste > li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--b-3); padding-block: var(--b-2); }
+.tc-ms-liste > li + li { border-block-start: var(--cizgi-ince) solid var(--edge); }
+.tc-ms-liste > li > span { display: grid; justify-items: start; min-width: 0; overflow-wrap: anywhere; }
+.tc-ms-liste > li > .tc-ms-liste-sag { flex: none; justify-items: end; text-align: end; font-variant-numeric: tabular-nums; }
+.tc-ms-liste small { color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
+.tc-ms-liste .tc-git { padding-inline: 0; }
+.tc-ms-rozetler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; }
+.tc-ms-okunamadi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-ms-eksik { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-ms-cizim { justify-self: start; }
+
+/* Künye föyün kendisidir; geniş ekranda bölümleri sütunlara akar. */
+.tc-ms-kunye .tc-foy { display: block; columns: 20rem; column-gap: var(--b-6); }
+.tc-ms-kunye .tc-foy > * { break-inside: avoid; margin-block-end: var(--b-4); }
+.tc-ms-kunye .tc-foy-agirlik { column-span: all; }
+.tc-ms-kunye .tc-foy-bolum { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); padding-block-start: var(--b-3); border-block-start: var(--cizgi-ince) solid var(--edge); }
+.tc-ms-kesit { max-inline-size: 20rem; margin-block-start: var(--b-3); }
+.tc-ms-kesit:empty { display: none; }
+.tc-ms-iz { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-4); padding-block-start: var(--b-3); border-block-start: var(--cizgi-ince) solid var(--edge); }
+
+/* Sayıdan ya da "daha" bağından gelince bölüm başlığı üstte görünür. */
+.tc-ms-hedef { min-width: 0; scroll-margin-block-start: var(--b-6); }
+/* Yazısı büyütülmüş telefon: eylemler tek satırda, sayılar üç kutuda kalır. */
+@media (max-width: 340px) {
+  .tc-ms > .tc-sbaslik > .tc-sbaslik-eylem .tc-dugme { min-inline-size: var(--dugme-boy); padding-inline: var(--b-2); }
+  .tc-ms > .tc-sbaslik > .tc-sbaslik-eylem, .tc-ms-oklar { gap: var(--b-1); }
+  .tc-ms-ust-sayilar .tc-sayi-alt { display: none; }
+  .tc-ms-kunye .tc-foy-bolum { grid-template-columns: minmax(0, 1fr); }
+}

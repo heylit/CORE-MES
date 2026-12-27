@@ -310,9 +310,9 @@ test.describe('M2 katalog', () => {
     });
     expect(kenar.sol, 'sol boşluk').toBeGreaterThan(0);
     expect(kenar.sag, 'sağ boşluk').toBeGreaterThan(0);
-    await sayfa.getByRole('tab', { name: 'Stok' }).click();
+    await sayfa.getByRole('tab', { name: 'Stok ve ihtiyaç' }).click();
     await expect(page).toHaveURL(/[?&]sekme=stok/);
-    await expect(sayfa.getByRole('tabpanel', { name: 'Stok' })).toBeVisible();
+    await expect(sayfa.getByRole('tabpanel', { name: 'Stok ve ihtiyaç' })).toBeVisible();
     await tasmaz(page);
     // 3854: Satış sekmesi siparis ve teklif listesini kartla süzer; iki tablo da dar ekranda taşmaz.
     await sayfa.getByRole('tab', { name: 'Satış' }).click();

@@ -31,10 +31,10 @@ describe('4715 Katalog: stok sütunu', () => {
     const istekler = sunucuKur(OKUYAN, { ...kartlar([satir(1)]), [`GET ${MIKTAR_YOLU}`]: miktarlar });
     yeniEkranAc('/malzemeler');
     const t = await tablo();
-    expect(within(t).queryByRole('columnheader', { name: 'Stok' })).toBeNull();
+    expect(within(t).queryByRole('columnheader', { name: 'Depoda' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Diğer' }));
     await screen.findByRole('checkbox', { name: 'Onay' });
-    expect(screen.queryByRole('checkbox', { name: 'Stok' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Depoda' })).toBeNull();
     expect(istekler.some((i) => i.yol.startsWith(MIKTAR_YOLU))).toBe(false);
   });
 

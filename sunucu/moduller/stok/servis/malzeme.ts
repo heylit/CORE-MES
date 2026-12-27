@@ -13,7 +13,7 @@ import { STOK_TUR_LISTELERI, YAPILDIGI_KAYNAKLARI } from '#paylasilan/sozlesme/s
 import { gkkGerekenKartlar, kartAlanDegerleri, kategoriKartlari, malzemeAra, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
 import { emirlerinSevkleri } from '../../sevkiyat/disari.ts';
 import { emirDurumlari, parcaninEmirleri } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, cikisOnerisi, partiEtiketi, statuAramasi, statuKirilimi, statuKodlari, stoksuzStatuler, stoklanirMi, malKabulGozOnerisi, stokDurumu } from '../kurallar.ts';
+import { binde, bindenMetin, cikisOnerisi, partiEtiketi, serbestteMi, statuAramasi, statuKirilimi, statuKodlari, stoksuzStatuler, stoklanirMi, malKabulGozOnerisi, stokDurumu } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { zeminDurumu } from './depo.ts';
 import { korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, hareketleriCevir, sktBugun } from './ortak.ts';
@@ -113,7 +113,7 @@ export async function malzemeAyrintisi(db: Db, id: number): Promise<MalzemeAyrin
   const kirilim = statuKirilimi(b);
   return {
     satir: malzemeSatiri(h!, o, (await rezerveToplamlari(db, [id])).get(id) ?? 0n),
-    bakiyeler: b.map((x) => ({ ...bakiyeSatiri(x, ad, nolar), zemin: zeminMetni(x.konumId) })),
+    bakiyeler: b.map((x) => ({ ...bakiyeSatiri(x, ad, nolar), zemin: zeminMetni(x.konumId), serbestte: serbestteMi(x) })),
     statuKirilimi: kirilim,
     tanimliStatuler: stoksuzStatuler((await statuler(db)).statuler, o.kod, kirilim),
     rezerveler: (await rezerveListesi(db, id)).rezerveler,

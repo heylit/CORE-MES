@@ -42,14 +42,16 @@ describe('3839 malzeme sayfası: sekmeler ve yetki', () => {
     expect(istekler.some((i) => i.yol.startsWith('/stok/malzemeler/'))).toBe(false);
   });
 
-  test('stok okuyan Stok sekmesini görür; sekme seçilince stok ucu kart no ile okunur', async () => {
+  test('stok okuyan Stok ve ihtiyaç sekmesini görür; Genel ile sekme aynı okumayı paylaşır', async () => {
     const istekler = sunucuKur(STOKCU, { 'GET /stok/malzemeler/1': () => json(200, STOK) });
     yeniEkranAc('/malzemeler/kart/mornek1');
     await sayfa();
-    expect(sekmeAdlari()).toEqual(['Genel', 'Teknik', 'Dosyalar', 'Alternatifler', 'Stok']);
-    expect(istekler.some((i) => i.yol === '/stok/malzemeler/1')).toBe(false);
-    fireEvent.click(screen.getByRole('tab', { name: 'Stok' }));
-    expect(await screen.findByText('12,5 kg')).toBeTruthy();
+    expect(sekmeAdlari()).toEqual(['Genel', 'Stok ve ihtiyaç', 'Teknik', 'Dosyalar', 'Alternatifler']);
+    expect(await screen.findByText('Hiçbir açık işe ayrılmamış.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Stok ve ihtiyaç' }));
+    // Okuma hazırdır: sekme beklemeden dolu açılır.
+    expect(screen.getByText('12,5 kg')).toBeTruthy();
+    expect(istekler.some((i) => i.yol === '/stok/malzemeler/1')).toBe(true);
     expect(screen.getByTestId('arama').textContent).toBe('?sekme=stok');
   });
 
@@ -61,7 +63,7 @@ describe('3839 malzeme sayfası: sekmeler ve yetki', () => {
     });
     yeniEkranAc('/malzemeler/kart/mornek1');
     await sayfa();
-    expect(sekmeAdlari()).toEqual(['Genel', 'Teknik', 'Dosyalar', 'Alternatifler', 'Satış']);
+    expect(sekmeAdlari()).toEqual(['Genel', 'Satış', 'Teknik', 'Dosyalar', 'Alternatifler']);
     expect(istekler.some((i) => i.yol.startsWith('/siparisler'))).toBe(false);
     fireEvent.click(screen.getByRole('tab', { name: 'Satış' }));
     const siparisler = within(await screen.findByRole('table', { name: 'Satış siparişleri' }));
@@ -101,7 +103,7 @@ describe('3839 malzeme sayfası: sekmeler ve yetki', () => {
     sunucuKur(HEPSI);
     yeniEkranAc('/malzemeler/kart/mornek1');
     await sayfa();
-    expect(sekmeAdlari()).toEqual(['Genel', 'Teknik', 'Dosyalar', 'Alternatifler', 'Stok', 'Üretim', 'Değişiklikler']);
+    expect(sekmeAdlari()).toEqual(['Genel', 'Stok ve ihtiyaç', 'Üretim', 'Teknik', 'Dosyalar', 'Alternatifler', 'Değişiklikler']);
     cleanup();
     sunucuKur(HEPSI, {
       'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: [{ kimlik: 'h1', no: 9, kayit: ornekKayit('h1', 'HZ-ISL-00001', 'Örnek hizmet', 'hizmet'), surum: 1 }], toplam: 1 }),
@@ -140,6 +142,12 @@ describe('3839 malzeme sayfası: sekmeler ve yetki', () => {
     sunucuKur(HEPSI);
     yeniEkranAc('/malzemeler/kart/mornek1?sekme=yok');
     expect(await screen.findByText('Böyle bir sekme yok; Genel açıldı.')).toBeTruthy();
+    cleanup();
+    sunucuKur(HEPSI, {
+      'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: [{ kimlik: 'h1', no: 9, kayit: ornekKayit('h1', 'HZ-ISL-00001', 'Örnek hizmet', 'hizmet'), surum: 1 }], toplam: 1 }),
+    });
+    yeniEkranAc('/malzemeler/kart/h1?sekme=teknik');
+    expect(await screen.findByText('Bu kartta Teknik sekmesi yok; Genel açıldı.')).toBeTruthy();
   });
 
   test('katalogda olmayan malzeme bulunamadı der; geri bağlantısı kataloga döner', async () => {
@@ -213,8 +221,8 @@ describe('4520 a: malzeme sayfası sekmeleri', () => {
     const genel = await screen.findByRole('tabpanel', { name: 'Genel' });
     await new Promise((r) => { setTimeout(r, 300); });
     expect(within(genel).queryByText('Stok · ambar ambar')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Stok' }));
-    expect(await within(await screen.findByRole('tabpanel', { name: 'Stok' })).findByText('Stok · ambar ambar')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Stok ve ihtiyaç' }));
+    expect(await within(await screen.findByRole('tabpanel', { name: 'Stok ve ihtiyaç' })).findByText('Stok · ambar ambar')).toBeTruthy();
     cleanup();
     vi.unstubAllGlobals();
     sunucuKur(OKUYAN, logo);
@@ -236,13 +244,10 @@ describe('4520 a: malzeme sayfası sekmeleri', () => {
     expect(screen.getByTestId('arama').textContent).toBe('?sekme=teknik');
   });
 
-  test('Stok sekmesinde "Depoda göster" haritayı kart koduyla açar; Genel\'de Depoda bölümü yok', async () => {
+  test.each([['Genel', ''], ['Stok ve ihtiyaç', '?sekme=stok']])('%s sekmesinde "Depoda göster" haritayı kart koduyla açar', async (sekme, sorgu) => {
     sunucuKur(STOKCU, { 'GET /stok/malzemeler/1': () => json(200, STOK) });
-    yeniEkranAc('/malzemeler/kart/mornek1');
-    const genel = await screen.findByRole('tabpanel', { name: 'Genel' });
-    expect(within(genel).queryByText('Depoda göster')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Stok' }));
-    const bag = await screen.findByRole('link', { name: /Depoda göster/ });
+    yeniEkranAc(`/malzemeler/kart/mornek1${sorgu}`);
+    const bag = await within(await screen.findByRole('tabpanel', { name: sekme })).findByRole('link', { name: /Depoda göster/ });
     expect(bag.getAttribute('href')).toBe('/atolye?ara=HM-MET-C45-0001');
   });
 });

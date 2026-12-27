@@ -11,10 +11,23 @@ export interface KatalogDurumu {
   siralama: Siralama | null;
 }
 
+// Süzülmüş ve sıralı bütün liste (yalnız görünen sayfa değil): malzeme sayfasının önceki ve sonraki okları bu sırada gezer. Dönüşte
+// silinen liste durumundan ayrıdır; kart başka yoldan açılsa da listedeyse oklar çalışır.
+let gezilen: readonly string[] = [];
+
+export interface KartKomsulari { onceki: string | null; sonraki: string | null; sira: number; toplam: number }
+// Kart listede yoksa null. varMi: gezerken silinen kart atlanır.
+export function kartKomsulari(kimlik: string, varMi: (kimlik: string) => boolean): KartKomsulari | null {
+  const l = gezilen.filter((k) => k === kimlik || varMi(k));
+  const i = l.indexOf(kimlik);
+  return i < 0 ? null : { onceki: l[i - 1] ?? null, sonraki: l[i + 1] ?? null, sira: i + 1, toplam: l.length };
+}
+
 let bekleyen: KatalogDurumu | null = null;
 let donusIstendi = false;
 
-export function katalogDurumunuSakla(d: KatalogDurumu): void {
+export function katalogDurumunuSakla(d: KatalogDurumu, liste: readonly string[]): void {
+  gezilen = liste;
   bekleyen = d;
   donusIstendi = false;
 }

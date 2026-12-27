@@ -34,7 +34,9 @@ test.describe('müdür', () => {
     await expect(page.getByText(mrp!.net! > 0 ? /^Eksik [\d.,]+ kg$/ : 'Eksik yok')).toBeVisible();
     expect(await tasma(page)).toBeLessThanOrEqual(0);
     await page.getByRole('button', { name: 'Malzeme kartı' }).click();
-    await page.getByRole('main').getByRole('button', { name: 'Malzeme 360', exact: true }).click();
+    // Telefonda başlıkta yer yoktur; geçiş kartın menüsündedir.
+    if (page.viewportSize()!.width < 768) await page.getByRole('main').getByRole('button', { name: /diğer işlemler$/ }).click();
+    await page.getByRole(page.viewportSize()!.width < 768 ? 'menuitem' : 'button', { name: 'Malzeme 360', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/malzeme-izi/${no}$`));
     await isler(page).getByRole('link', { name: /^MM-ORN-/ }).first().click();
     await expect(page).toHaveURL(/\/uretim-emirleri\/\d+/);

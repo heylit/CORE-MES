@@ -236,10 +236,9 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     const p = within(await kartiAc('HM-MET-C45-0001'));
     expect(screen.getByTestId('adres').textContent).toMatch(/^\/malzemeler\/kart\/./);
     expect(p.getByRole('button', { name: 'Düzenle' })).toBeTruthy();
-    // 4364: Kopyala menüden başlığa çıktı.
-    expect(p.getByRole('button', { name: 'Kopyala' })).toBeTruthy();
-    // 4520 a: malzeme şablonu yok, "Şablon yap" kalktı.
-    expect(menudekiler()).toEqual(["Etiket Merkezi'nde bas", 'Saha görünümü', 'Sil']);
+    // 4520 a: malzeme şablonu yok, "Şablon yap" kalktı. 5369: Kopyala ve Pasife al menüdedir.
+    expect(p.queryByRole('button', { name: 'Kopyala' })).toBeNull();
+    expect(menudekiler()).toEqual(['Kopyala', "Etiket Merkezi'nde bas", 'Saha görünümü', 'Pasife al', 'Sil']);
   });
 
   test('Sil yazana her durumdaki kartta görünür (2114-1 a); kullanımı ve kimin sileceğini sunucu denetler', async () => {
@@ -380,7 +379,7 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     yeniEkranAc(`${KOK}/kart/m1`);
     let p = within(await sayfa());
     expect(p.queryByRole('button', { name: 'Düzenle' })).toBeNull();
-    expect(p.getByRole('button', { name: 'Kopyala' })).toBeTruthy();
+    expect(menudekiler()).toContain('Kopyala');
     cleanup();
     kur(YONETICI, kartlar(satir('m1', 1, pasif('m1', 'HM-P'))));
     yeniEkranAc(`${KOK}/kart/m1`);

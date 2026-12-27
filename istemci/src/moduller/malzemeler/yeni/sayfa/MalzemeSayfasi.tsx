@@ -1,51 +1,60 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type MutableRefObject } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { adrestekiOnayEylemi, ONAY_EYLEMI_PARAMETRESI } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
-import { DurumKutusu, Dugme, OnayPenceresi, SayfaBasligi, Sekmeler, type MenuOgesi, type Sekme } from '../../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Kopyala, LogoRozeti, OnayPenceresi, Pencere, SayfaBasligi, Sekmeler, useLogoRozetleri, type MenuOgesi, type Sekme } from '../../../../ortak/arayuz/index.ts';
+import { useTelefon } from '../../../../ortak/arayuz/telefon.ts';
+import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
-import { GecmisDugmesi } from '../../../denetim/disari.ts';
+import { gecmisAdresi, GecmisDugmesi } from '../../../denetim/disari.ts';
 import { MalzemeDegisiklikleri } from '../../../degisiklik-yonetimi/disari.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { Birlestir } from '../katalog/Birlestir.tsx';
-import { katalogaDonuluyor } from '../katalog/donus.ts';
+import { kartKomsulari, katalogaDonuluyor, type KartKomsulari } from '../katalog/donus.ts';
 import { useKartIslemleri } from '../katalog/kart-islemleri.ts';
 import { KartAlternatifSekmesi, KartBilgisi, KartDosyalari, KartTeknik, teknikBolumuVar } from '../katalog/KartBilgisi.tsx';
 import { LogoBolumu } from '../katalog/LogoBolumu.tsx';
 import { resimliTur } from '../ortak/ResimAlani.tsx';
-import { Revizyonlar } from '../katalog/paneller.tsx';
+import { NedenKutusu, OnayPaneli, OnayRozeti, Revizyonlar } from '../katalog/paneller.tsx';
 import { kategoriAdi, turAdi, turOf } from '../katalog/kategori.ts';
-import { kimlikOf } from '../katalog/liste.ts';
+import { kimlikOf, yerineOf } from '../katalog/liste.ts';
 import { SahaGorunumu } from '../katalog/Saha.tsx';
 import * as K from '../kurallar/index.ts';
 import { useKuralBaglami } from '../kurallar/index.ts';
-import { ONAY } from '../sabitler/index.ts';
 import { YENI_KOK, type EkranOzellikleri } from '../sekmeler.ts';
 import { useStokOkur } from '../stok-miktari.tsx';
-import { BilgiSeridi } from './BilgiSeridi.tsx';
+import { bolumAdimi } from '../sihirbaz/acilis.ts';
+import { EksikBilgi, GenelBolumleri, type KartGorunumu } from './GenelBolumleri.tsx';
+import { eksikAlanlar } from './sayilar.ts';
+import { SayiSeridi } from './SayiSeridi.tsx';
 import { useBirimSistemi } from '../tercihler.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { useKartlar, useKgFiyatlari } from '../veri.ts';
+import type { KayitSecimi } from '#paylasilan/sozlesme/denetim.ts';
 import type { KartKullanimAyrintisi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { BirimKilidiPenceresi, type BirimKilidi } from './BirimKilidi.tsx';
 import { KullanimPenceresi } from './KullanimListesi.tsx';
 import { SatisSekmesi, useSatisOkur } from './SatisSekmesi.tsx';
 import { StokSekmesi } from './StokSekmesi.tsx';
-import { UretimSekmesi, useRotaOkur } from './UretimSekmesi.tsx';
+import { UretimSekmesi, useUretimOkuma } from './UretimSekmesi.tsx';
 import './malzeme-sayfasi.css';
 
 // Malzeme sayfası (3839 a, sekmeli tam sayfa): künye, eylemler ve her biri kendi modülünün ucundan, seçilince okunan sekmeler.
 // 4520 a: eski tek uzun Kart sekmesi Genel, Teknik, Dosyalar ve Alternatifler'e bölündü; Genel'in adres anahtarı eski bağlantılar
-// bozulmasın diye 'kart' kalır. Sonra Stok, Satış (3854), Üretim (rota) ve Değişiklikler (revizyon geçmişiyle).
+// bozulmasın diye 'kart' kalır. Sıra en çok bakılandan aza: Genel, Stok ve ihtiyaç, Üretim, Satış (3854), sonra künye sekmeleri.
 export type SayfaSekmesi = 'kart' | 'teknik' | 'dosyalar' | 'alternatifler' | 'stok' | 'satis' | 'uretim' | 'degisiklik';
 
 export const malzemeSayfasiYolu = (kimlik: string, sekme?: SayfaSekmesi): string =>
   `${YENI_KOK}/kart/${encodeURIComponent(kimlik)}${sekme && sekme !== 'kart' ? `?sekme=${sekme}` : ''}`;
 
-type Pencere = { tur: 'saha' } | { tur: 'birlestir'; kimlikler: string[] } | { tur: 'sil' } | { tur: 'kullanim'; kullanim: KartKullanimAyrintisi }
+type Pencere = { tur: 'saha' } | { tur: 'pasif' } | { tur: 'birlestir'; kimlikler: string[] } | { tur: 'sil' } | { tur: 'kullanim'; kullanim: KartKullanimAyrintisi }
   | { tur: 'birim'; kilit: BirimKilidi };
+
+const metin = (d: unknown): string => (typeof d === 'string' || typeof d === 'number' ? String(d) : '');
 
 interface SekmeTanimi extends Sekme<SayfaSekmesi> {
   gorur: boolean;
+  // Kartın türünde olmayan sekme; yetkisizlikten ayrı söylenir. Verilmezse her kartta vardır.
+  kartta?: boolean;
   icerik: () => ReactNode;
 }
 
@@ -61,6 +70,7 @@ export function MalzemeSayfasi({ ortam, yetki, git }: EkranOzellikleri) {
   const b = useKuralBaglami({ ortam, kartlar, kisi, birim, yetki });
   const kart = kartlar.find((k) => k.kimlik === kimlik);
   const yonlendir = useNavigate();
+  const okOdagi = useRef<OkYonu | null>(null);
   const geri = { etiket: 'Malzeme Kataloğu', yap: () => { void yonlendir(`${YENI_KOK}${katalogaDonuluyor()}`); } };
 
   if (kartlarSorgusu.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -73,11 +83,36 @@ export function MalzemeSayfasi({ ortam, yetki, git }: EkranOzellikleri) {
       </section>
     );
   }
-  return <Sayfa key={kart.kimlik} kart={kart} kartlar={kartlar} b={b} yetki={yetki} git={git} geri={geri} />;
+  return <Sayfa key={kart.kimlik} kart={kart} kartlar={kartlar} b={b} yetki={yetki} git={git} geri={geri} okOdagi={okOdagi} />;
 }
 
-function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'yetki' | 'git'> & {
-  kart: KatalogKarti; kartlar: readonly KatalogKarti[]; b: ReturnType<typeof useKuralBaglami>; geri: { etiket: string; yap: () => void };
+type OkYonu = 'onceki' | 'sonraki';
+
+// Kart değişince sayfa baştan kurulur; klavyeyle gezenin odağı bastığı okta kalsın diye son yön üstte tutulur.
+function Oklar({ komsu, git, odak }: { komsu: KartKomsulari; git: (kimlik: string) => void; odak: MutableRefObject<OkYonu | null> }) {
+  const kutu = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const yon = odak.current;
+    odak.current = null;
+    if (yon !== null) kutu.current?.querySelector<HTMLButtonElement>(`[data-yon="${yon}"]`)?.focus({ preventScroll: true });
+  }, [odak]);
+  const ok = (yon: OkYonu, hedef: string | null, ad: string) => (
+    <Dugme
+      simge={yon === 'onceki' ? 'chev-left' : 'chev-right'} aria-label={ad} title={ad} data-yon={yon} disabled={hedef === null}
+      onClick={() => { if (hedef !== null) { odak.current = yon; git(hedef); } }}
+    />
+  );
+  return (
+    <span className="tc-ms-oklar" ref={kutu}>
+      {ok('onceki', komsu.onceki, 'Önceki kart')}
+      <span>{`${komsu.sira.toLocaleString('tr-TR')} / ${komsu.toplam.toLocaleString('tr-TR')}`}</span>
+      {ok('sonraki', komsu.sonraki, 'Sonraki kart')}
+    </span>
+  );
+}
+
+function Sayfa({ kart, kartlar, b, yetki, git, geri, okOdagi }: Pick<EkranOzellikleri, 'yetki' | 'git'> & {
+  kart: KatalogKarti; kartlar: readonly KatalogKarti[]; b: ReturnType<typeof useKuralBaglami>; geri: { etiket: string; yap: () => void }; okOdagi: MutableRefObject<OkYonu | null>;
 }) {
   const yonlendir = useNavigate();
   const [adres, adresYaz] = useSearchParams();
@@ -85,56 +120,81 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
   const islem = useKartIslemleri(b);
   const kgFiyatlari = useKgFiyatlari(kartlar, yetki.kgFiyatiOkur);
   const stokOkur = useStokOkur();
-  const rotaOkur = useRotaOkur();
+  const uretimOkur = useUretimOkuma();
   const satisOkur = useSatisOkur();
   const oturum = useYetki();
   const dy = oturum.var('sayfa.degisiklik-yonetimi');
+  const izOkur = oturum.var('sayfa.malzeme-izi');
+  const telefon = useTelefon();
+  const logo = useLogoRozetleri('malzeme', [kart.no]);
   const x = kart.kayit;
   const hizmet = x.tur === 'hizmet';
   const kilitli = K.pasifKilitli(x, b);
   const ac = (k: string) => { void yonlendir(malzemeSayfasiYolu(k)); };
 
   const stokGorur = !hizmet && stokOkur;
+  const izGorur = !hizmet && izOkur;
+  const uretilen = x.tur === 'mamul' || x.tur === 'yarimamul';
+  const durum = K.onayDurum(x, b);
+  const g: KartGorunumu = {
+    no: kart.no, kod: x.com.kod ?? '', birim: x.com.birim ?? '', uretilen, stokGorur, izGorur,
+    rotaGorur: uretilen && uretimOkur.rota, emirGorur: uretilen && uretimOkur.emir, siparisGorur: !hizmet && satisOkur,
+    yerYazar: oturum.var('stok.malzeme-ayari'), bugun: tesisSaati(Date.now()).slice(0, 10), yol: (s) => malzemeSayfasiYolu(kart.kimlik, s),
+  };
+  const yazar = yetki.yaz && !kilitli;
+  const eksik = durum === 'pasif' || yerineOf(x) ? [] : eksikAlanlar(x);
+  const tamamla = () => {
+    const adim = eksik[0] ? bolumAdimi(x, eksik[0].bolum, b) : null;
+    git.yeniKart({ kart: kart.kimlik, ...(adim === null ? {} : { bolum: String(adim) }) });
+  };
+  const komsu = kartKomsulari(kart.kimlik, (k) => kartlar.some((c) => c.kimlik === k));
   const sekmeler: SekmeTanimi[] = [
     {
       anahtar: 'kart', baslik: 'Genel', simge: 'file', gorur: true,
       icerik: () => (
         <KartBilgisi
           kart={kart} kartlar={kartlar} yetki={yetki} b={b} git={git} kgFiyati={kgFiyatlari ? kgFiyatlari.get(kart.kimlik) ?? null : undefined}
-          mesgul={islem.mesgul} ac={ac} onayIslemi={(k, i, n) => void islem.onayIslemi(k, i, n)} talepIslemi={(k, i, n) => { void islem.talepIslemi(k, i, n).then((kilit) => { if (kilit) pencereYaz({ tur: 'birim', kilit }); }); }}
+          mesgul={islem.mesgul} ac={ac} talepIslemi={(k, i, n) => { void islem.talepIslemi(k, i, n).then((kilit) => { if (kilit) pencereYaz({ tur: 'birim', kilit }); }); }}
           birlestir={(l) => pencereYaz({ tur: 'birlestir', kimlikler: l })} logoStokuBurada={!stokGorur}
+          canli={(
+            <>
+              <EksikBilgi eksik={eksik} tamamla={yazar ? tamamla : null} />
+              {!hizmet && <GenelBolumleri g={g} satilan={uretilen || x.tur === 'ticari_mal'} resimNo={metin(x.g['resim'])} revizyon={metin(x.g['rev'])} />}
+            </>
+          )}
         />
       ),
     },
-    { anahtar: 'teknik', baslik: 'Teknik', simge: 'gauge', gorur: teknikBolumuVar(x, b), icerik: () => <KartTeknik kart={kart} b={b} yetki={yetki} git={git} /> },
-    { anahtar: 'dosyalar', baslik: 'Dosyalar', simge: 'camera', gorur: resimliTur(x.tur), icerik: () => <KartDosyalari kart={kart} /> },
     {
-      anahtar: 'alternatifler', baslik: 'Alternatifler', simge: 'layers', gorur: !hizmet,
-      icerik: () => <KartAlternatifSekmesi kart={kart} kartlar={kartlar} yetki={yetki} b={b} git={git} ac={ac} />,
-    },
-    {
-      anahtar: 'stok', baslik: 'Stok', simge: 'box', gorur: stokGorur,
+      anahtar: 'stok', baslik: 'Stok ve ihtiyaç', simge: 'box', kartta: !hizmet, gorur: stokGorur || izGorur,
       icerik: () => (
         <>
-          <StokSekmesi malzemeId={kart.no} {...(x.com.kod ? { kod: x.com.kod } : {})} />
-          {x.com.kod && <LogoBolumu kod={x.com.kod} birim={x.com.birim ?? ''} />}
+          <StokSekmesi g={g} />
+          {stokGorur && x.com.kod && <LogoBolumu kod={x.com.kod} birim={x.com.birim ?? ''} />}
         </>
       ),
     },
+    { anahtar: 'uretim', baslik: 'Üretim', simge: 'route', kartta: !hizmet, gorur: uretimOkur.rota || uretimOkur.emir || uretimOkur.sop, icerik: () => <UretimSekmesi urunId={kart.no} /> },
     { anahtar: 'satis', baslik: 'Satış', simge: 'cart', gorur: satisOkur, icerik: () => <SatisSekmesi malzemeNo={kart.no} /> },
-    { anahtar: 'uretim', baslik: 'Üretim', simge: 'route', gorur: !hizmet && rotaOkur, icerik: () => <UretimSekmesi urunId={kart.no} /> },
+    { anahtar: 'teknik', baslik: 'Teknik', simge: 'gauge', kartta: teknikBolumuVar(x, b), gorur: true, icerik: () => <KartTeknik kart={kart} b={b} yetki={yetki} git={git} /> },
+    { anahtar: 'dosyalar', baslik: 'Dosyalar', simge: 'camera', kartta: resimliTur(x.tur), gorur: true, icerik: () => <KartDosyalari kart={kart} /> },
+    {
+      anahtar: 'alternatifler', baslik: 'Alternatifler', simge: 'layers', kartta: !hizmet, gorur: true,
+      icerik: () => <KartAlternatifSekmesi kart={kart} kartlar={kartlar} yetki={yetki} b={b} git={git} ac={ac} />,
+    },
     {
       anahtar: 'degisiklik', baslik: 'Değişiklikler', simge: 'clock', gorur: (!hizmet && dy) || !!x.rev?.length,
       icerik: () => <>{!hizmet && dy && <MalzemeDegisiklikleri malzemeId={kart.no} />}<Revizyonlar x={x} /></>,
     },
   ];
-  const gorunen = sekmeler.filter((s) => s.gorur);
+  const gorunen = sekmeler.filter((s) => s.gorur && s.kartta !== false);
   const istenen = adres.get('sekme');
   const secili = gorunen.find((s) => s.anahtar === istenen) ?? gorunen[0]!;
   // Görmediği ya da olmayan sekmenin adresi Genel'e döner ve nedenini tek satırda söyler.
-  const yonlenmeNedeni = istenen !== null && istenen !== secili.anahtar
-    ? (sekmeler.some((s) => s.anahtar === istenen) ? 'Bu sekmeyi görme yetkin yok; Genel açıldı.' : 'Böyle bir sekme yok; Genel açıldı.')
-    : null;
+  const istenenSekme = sekmeler.find((s) => s.anahtar === istenen);
+  const yonlenmeNedeni = istenen === null || istenen === secili.anahtar ? null
+    : istenenSekme === undefined ? 'Böyle bir sekme yok; Genel açıldı.'
+    : istenenSekme.kartta === false ? `Bu kartta ${istenenSekme.baslik} sekmesi yok; Genel açıldı.` : 'Bu sekmeyi görme yetkin yok; Genel açıldı.';
   const sekmeSec = (s: SayfaSekmesi) => adresYaz((a) => {
     const y = new URLSearchParams(a);
     if (s === 'kart') y.delete('sekme'); else y.set('sekme', s);
@@ -151,44 +211,51 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
     adresYaz((a) => { const y = new URLSearchParams(a); y.delete(ONAY_EYLEMI_PARAMETRESI); return y; }, { replace: true });
   }, [eylem, adresYaz]);
 
+  // 3572 a: kartın alternatif setleri, set alanları ve elle seçilen kartlar da geçmişindedir.
+  const gecmisKayitlari: KayitSecimi[] = [
+    { tablo: 'malzeme_katalog_karti', anahtar: { kimlik: kart.kimlik } },
+    { tablo: 'malzeme_alternatif_seti', anahtar: { ana_no: kart.no } },
+    { tablo: 'malzeme_alternatif_seti_niteligi', anahtar: { ana_no: kart.no } },
+    { tablo: 'malzeme_secili_alternatif', anahtar: { ana_no: kart.no } },
+  ];
+  const izeGit = () => { void yonlendir(`/malzeme-izi/${String(kart.no)}`); };
   const eylemler: MenuOgesi[] = [
+    // Telefonda başlık satırına oklar, menü ve Düzenle sığar; Geçmiş ile Malzeme 360 menüye iner.
+    ...(telefon && izGorur ? [{ anahtar: 'iz', baslik: 'Malzeme 360', simge: 'target' as const, sec: izeGit }] : []),
+    ...(telefon && oturum.var('denetim.oku') ? [{ anahtar: 'gecmis', baslik: 'Geçmiş', simge: 'clock' as const, sec: () => { void yonlendir(gecmisAdresi(gecmisKayitlari)); } }] : []),
+    ...(yetki.yaz ? [{ anahtar: 'kopyala', baslik: 'Kopyala', simge: 'kopya' as const, sec: () => { git.yeniKart({ kopya: kart.kimlik }); } }] : []),
     ...(!hizmet && yetki.etiketMerkezi ? [{ anahtar: 'etiket', baslik: "Etiket Merkezi'nde bas", simge: 'printer' as const, sec: () => { git.etiketMerkezi([kart.no]); } }] : []),
     { anahtar: 'saha', baslik: 'Saha görünümü', simge: 'scan', sec: () => pencereYaz({ tur: 'saha' }) },
+    ...(durum === 'aktif' && yetki.yaz && yetki.onayla ? [{ anahtar: 'pasif', baslik: 'Pasife al', simge: 'stop' as const, sec: () => pencereYaz({ tur: 'pasif' }) }] : []),
     // Kartın kullanılıp kullanılmadığını ve kimin silebileceğini sunucu bilir (2114-1 a); ret iletisi bildirimde görünür.
     ...(yetki.yaz ? [{ anahtar: 'sil', baslik: 'Sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => pencereYaz({ tur: 'sil' }) }] : []),
   ];
   const aile = kategoriAdi(x, b);
-  const alt = [x.com.kod, turAdi(turOf(x), b), aile, ONAY[K.onayDurum(x, b)].ad].filter(Boolean).join(' · ');
+  const alt = (
+    <span className="tc-ms-kimlik">
+      <span className="tc-ms-kod"><span className="tc-ms-mono">{x.com.kod}</span>{x.com.kod && <Kopyala metin={x.com.kod} etiket="Stok kodunu kopyala" />}</span>
+      {durum === 'aktif' && <OnayRozeti x={x} b={b} />}
+      <LogoRozeti bilgi={logo.durum(kart.no)} hata={logo.hata} baslik />
+      <span className="tc-ms-tur">{[turAdi(turOf(x), b), aile].filter(Boolean).join(', ')}</span>
+    </span>
+  );
 
   return (
     <section className="tc-ms" aria-label="Malzeme sayfası">
       <SayfaBasligi
         baslik={x.com.ad || x.com.kod || 'Malzeme'} simge="cube" geri={geri} alt={alt}
-        {...(yetki.yaz && !kilitli ? { birincil: { etiket: 'Düzenle', simge: 'edit' as const, yap: () => git.yeniKart({ kart: kart.kimlik }) } } : {})}
+        {...(yazar ? { birincil: { etiket: 'Düzenle', simge: 'edit' as const, yap: () => git.yeniKart({ kart: kart.kimlik }) } } : {})}
         eylemler={eylemler}
         ek={(
           <>
-          {!hizmet && oturum.var('sayfa.malzeme-izi') && (
-            <Dugme simge="target" className="tc-ms-kopyala" aria-label="Malzeme 360" title="Malzeme 360" onClick={() => { void yonlendir(`/malzeme-izi/${String(kart.no)}`); }}>
-              <span className="tc-ms-kopyala-metin">Malzeme 360</span>
-            </Dugme>
-          )}
-          {yetki.yaz && (
-            <Dugme simge="kopya" className="tc-ms-kopyala" aria-label="Kopyala" title="Kopyala" onClick={() => git.yeniKart({ kopya: kart.kimlik })}>
-              <span className="tc-ms-kopyala-metin">Kopyala</span>
-            </Dugme>
-          )}
-          <GecmisDugmesi kayitlar={[
-            { tablo: 'malzeme_katalog_karti', anahtar: { kimlik: kart.kimlik } },
-            // 3572 a: kartın alternatif setleri, set alanları ve elle seçilen kartlar.
-            { tablo: 'malzeme_alternatif_seti', anahtar: { ana_no: kart.no } },
-            { tablo: 'malzeme_alternatif_seti_niteligi', anahtar: { ana_no: kart.no } },
-            { tablo: 'malzeme_secili_alternatif', anahtar: { ana_no: kart.no } },
-          ]} />
+            {komsu && <Oklar komsu={komsu} odak={okOdagi} git={(k) => { void yonlendir(malzemeSayfasiYolu(k, secili.anahtar), { replace: true }); }} />}
+            {izGorur && !telefon && <Dugme simge="target" onClick={izeGit}>Malzeme 360</Dugme>}
+            {!telefon && <GecmisDugmesi kayitlar={gecmisKayitlari} />}
           </>
         )}
       />
-      <BilgiSeridi kart={kart} b={b} stokGorur={stokGorur} />
+      {durum !== 'aktif' && <OnayPaneli x={x} yetki={yetki} b={b} mesgul={islem.mesgul} islem={(i, n) => void islem.onayIslemi(x, i, n)} />}
+      <SayiSeridi g={g} />
       {gorunen.length > 1 && <Sekmeler etiket="Malzeme sayfası" sekmeler={gorunen} secili={secili.anahtar} sec={sekmeSec} />}
       {yonlenmeNedeni && <p className="tc-ms-not" role="status">{yonlenmeNedeni}</p>}
       <div className="tc-ms-govde" role="tabpanel" aria-label={secili.baslik}>{secili.icerik()}</div>
@@ -205,6 +272,10 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
           birlestir={(a, d, n) => { void islem.birlestir(a, d, n).then((ok) => { if (ok) { pencereYaz(null); ac(kimlikOf(a)); } }); }}
         />
       )}
+      <Pencere acik={pencere?.tur === 'pasif'} baslik={`${x.com.kod} pasife alınsın mı?`} kapat={() => pencereYaz(null)}>
+        <p>Pasif kart yeni kayıtlarda seçilmez; geçmiş belgeler ve hareketler değişmez.</p>
+        <NedenKutusu red={false} mesgul={islem.mesgul} gonder={(n) => { void islem.onayIslemi(x, 'pasif', n).then(() => pencereYaz(null)); }} />
+      </Pencere>
       <OnayPenceresi
         acik={pencere?.tur === 'sil'}
         baslik={`${x.com.kod} silinsin mi?`}

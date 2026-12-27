@@ -7,7 +7,7 @@ export const rehber: readonly SayfaRehberi[] = [
     nasil: [
       '"Katalog"da malzemeyi yazdığınız gibi arayın; kart varsa onu kullanın.',
       'Kart yoksa "Yeni kart"a basın; bilgileri kontrol edip kaydedin, kart onaya gider.',
-      'Değişiklik için "Düzenle"; tekrar açılmış kart için "Birleştir", kullanılmayan kart için "Pasife al".',
+      'Değişiklik için "Düzenle"; tekrar açılmış kart için "Birleştir", kullanılmayan kart için üç nokta menüsünden "Pasife al".',
       'Ayrıntılı anlatım sayfanın "Kılavuz" sekmesindedir.',
     ],
     sinirlar: [
