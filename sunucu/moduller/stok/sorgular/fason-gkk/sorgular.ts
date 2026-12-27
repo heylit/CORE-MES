@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { EKSI_KAPANDI } from '../../kurallar.ts';
+import { FASON_GKK_ACIKLAMASI } from '../../red-paylari-kurallar.ts';
 
 // 3809: fason dönüşünün GKK'sı. Dönüş karantinaya "karar bekliyor" girer; hareketler dönüşün açıklamasını taşır ("Fason dönüşü · emir X · OP n",
 // dis-akis.ts fasonIsindenDonus). Bakiye anahtarı (kart, konum, parti, statü) başına net giren: bu açıklamalı hareketlerin karantinaya
@@ -8,7 +9,7 @@ import { EKSI_KAPANDI } from '../../kurallar.ts';
 // fason adımının iş emri kimliğini ve FASON_GKK_ACIKLAMASI önekini taşır; bekleyen = net giren - karar, karantinadaki bakiyeyle sınırlı.
 const FASON_DONUSU = 'Fason dönüşü';
 export const FASON_DONUSU_ONEKI = `${FASON_DONUSU} · emir `;
-export const FASON_GKK_ACIKLAMASI = 'Fason GKK kararı';
+export { FASON_GKK_ACIKLAMASI };
 // 4825: fason dönüşünden gelip uygunsuzluğu "kullan" diye kapanan parça karantinadan bu ekle, emriyle ve serbest olarak çıkar.
 export const fasonNcrEki = (opNo: number): string => ` · fason dönüşünden · OP ${String(opNo)}`;
 export const FASON_NCR_KALIBI = ' · fason dönüşünden · OP ([0-9]+)$';

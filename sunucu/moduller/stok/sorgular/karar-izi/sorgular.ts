@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { KALITE_KARARI } from '../../red-paylari-kurallar.ts';
 import { EMIRLI_AKIS_SQL } from '../uretim/sorgular.ts';
 
 type Yer = { malzemeId: number; statuId: number | null; konumId: number; partiId: number | null };
@@ -13,12 +14,13 @@ export const kararHareketleri = (db: Db, gun: number): Promise<KararHareketi[]> 
     WHERE h.kaynak_kalite_durumu = 'karar_bekliyor' AND h.aciklama LIKE 'Kalite kararı: %' AND h.uretim_emri_id IS NOT NULL AND h.zaman > now() - make_interval(days => $1)
       AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
     GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY max(h.zaman) DESC, 5`, [gun]);
-// Kararın yazdığı kaliteyi sonradan elle değiştirenler: parçaya bakılmış ve kaydı düzeltilmiştir.
+// Kararın yazdığı kaliteyi sonradan elle değiştirenler: parçaya bakılmış ve kaydı düzeltilmiştir. Uygunsuzluk sürerken verilen onay parçayı aynı
+// işlemde kırmızıya geri verir; o hareket kararındır, düzeltme değildir.
 export const kararDuzeltmeleri = (db: Db, malzemeIdler: readonly number[], gun: number): Promise<(Yer & { kaliteDurumu: KaliteDurumu; zaman: string; miktar: string })[]> => db.sorgu(
   `SELECT h.malzeme_id AS "malzemeId", h.kaynak_statu_id AS "statuId", h.kaynak_konum_id AS "konumId", h.parti_id AS "partiId", h.kaynak_kalite_durumu AS "kaliteDurumu", ${zamanMetni('h.zaman')} AS zaman, h.miktar::text AS miktar
      FROM stok_hareketi h
     WHERE h.malzeme_id = ANY($1::int[]) AND h.kaynak_kalite_durumu IN ('serbest', 'red') AND h.hedef_kalite_durumu IN ('serbest', 'red')
-      AND h.hedef_kalite_durumu <> h.kaynak_kalite_durumu AND h.zaman > now() - make_interval(days => $2) AND h.geri_alinan_id IS NULL
+      AND h.hedef_kalite_durumu <> h.kaynak_kalite_durumu AND h.zaman > now() - make_interval(days => $2) AND h.geri_alinan_id IS NULL AND COALESCE(h.aciklama, '') NOT LIKE '${KALITE_KARARI}: %'
       AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [[...malzemeIdler], gun]);
 // Malzemelerin karar bekleyen satırlarında işlerin neti. Yola çıkan parça gönderenin satırında durur, burada da düşülmez.
 export const kararNetleri = (db: Db, malzemeIdler: readonly number[]): Promise<(Yer & { uretimEmriId: number; net: string })[]> => db.sorgu(

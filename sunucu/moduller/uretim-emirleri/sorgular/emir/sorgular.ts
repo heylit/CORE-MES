@@ -490,14 +490,27 @@ export async function bitmisSaglamaEkle(db: Db, emirId: number, isEmriId: number
   );
 }
 
-// 4471 D3: Uyarır'la son adımı biten emrin karar bekleyeni Kalite Merkezi'nde kalır; bitmiş emirlerden yalnız bekleyeni olanlar.
+const KAPANISI_TAMAM = `EXISTS (SELECT 1 FROM uretim_emirleri_kapanis k WHERE k.uretim_emri_id = e.id AND k.durum = 'tamam')`;
+// 4471 D3: Uyarır'la son adımı biten emrin karar bekleyeni Kalite Merkezi'nde kalır; bitmiş emirlerden yalnız bekleyeni olanlar. 5383: arşive alınan
+// emrin bekleyeni de öyledir, kararı verilebilir.
 export function kararBekleyenBitmisEmirleriGetir(db: Db): Promise<EmirSatiri[]> {
   return db.sorgu<EmirSatiri>(
-    `SELECT ${EMIR} FROM uretim_emri e WHERE e.durum = 'bitti' AND e.istasyon_id IS NOT NULL
+    `SELECT ${EMIR} FROM uretim_emri e WHERE (e.durum = 'bitti' OR (e.durum = 'iptal' AND NOT ${KAPANISI_TAMAM})) AND e.istasyon_id IS NOT NULL
         AND (SELECT COALESCE(sum(s.adet), 0) FROM uretim_sayimi s WHERE s.emir_id = e.id AND s.tur = 'karar_bekliyor') > 0
       ORDER BY e.id DESC`,
   );
 }
+
+// 5383: emirlerin adım başına karar bekleyen (ayrilan: ölçümle ayrılmış bölümü) ve kararla reddedilmiş adedi. Hatalı parça kurulunun reddi
+// bekleyenden düşmez, sayılmaz. verilebilir: karar yazılabilir; iki onayla kapanmış ya da istasyonu kalmamış (ana emre katılmış kol) emirde yazılamaz.
+export interface BekleyenKararSatiri { uretimEmriId: number; isEmriId: number | null; verilebilir: boolean; bekleyen: number; ayrilan: number; ret: number }
+export const bekleyenKararlariGetir = (db: Db, emirIdleri: readonly number[]): Promise<BekleyenKararSatiri[]> => db.sorgu(
+  `SELECT e.id AS "uretimEmriId", s.is_emri_id AS "isEmriId", e.istasyon_id IS NOT NULL AND NOT ${KAPANISI_TAMAM} AS verilebilir,
+          COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'karar_bekliyor'), 0)::int AS bekleyen,
+          COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'karar_bekliyor' AND s.ayirma_id IS NOT NULL), 0)::int AS ayrilan,
+          COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'red'), 0)::int AS ret
+     FROM uretim_emri e JOIN uretim_sayimi s ON s.emir_id = e.id AND (s.tur = 'karar_bekliyor' OR (s.tur = 'red' AND s.duzeltme))
+    WHERE e.id = ANY($1::int[]) GROUP BY e.id, s.is_emri_id ORDER BY e.id, s.is_emri_id NULLS FIRST`, [[...emirIdleri]]);
 
 // Emir düzeyinde (bütün iş emirleri): ilk parça kararı emrin bütün parçasına uygulanır.
 export function kararSayaclariGetir(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kararBekliyor: number; red: number }[]> {

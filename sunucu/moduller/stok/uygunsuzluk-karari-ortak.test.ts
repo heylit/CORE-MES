@@ -1,0 +1,50 @@
+// 5383'ün stok denemelerinin ortak kurulumu: uygunsuzluk açma ve kapatma, kararı beklenen sayım, ilk parça kararı. Veriler uydurmadır (ORN-).
+import type { KmKarantinaPartileriCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { emirNolari, emirSayim, operatorTerminaliyle } from '../uretim-emirleri/disari.ts';
+import type { Emir } from './karar-eksisi-ortak.test.ts';
+import { olcumAyirmasiOrtami } from './olcum-ayirmasi-ortak.test.ts';
+
+// describe içinde bir kez çağrılır.
+export function uygunsuzlukKarariOrtami(onek: string) {
+  const t = olcumAyirmasiOrtami(onek);
+  const { basla, ekle, emirAc, istek, kisi, o, olur, statu, tx, yer } = t;
+  const kayitlar = new Map<string, { govde: Record<string, unknown>; surum: number }>();
+  const lotNo = async (parti: number): Promise<string> => (await o().vt.tek<{ l: string }>('SELECT lot_no AS l FROM stok_parti WHERE id = $1', [parti]))!.l;
+  // Emir verilirse (lotun emri) açılışın hareketi onu taşır; verilmezse uygunsuzluk yalnız lot numarasıyla açılır.
+  const ac = async (kimlik: string, parti: number, miktar?: number, emir?: Emir): Promise<void> => {
+    const no = emir === undefined ? '' : (await tx((db) => emirNolari(db, [emir.id]))).get(emir.id)!;
+    const govde = { no: kimlik, durum: 'Açık', lot: await lotNo(parti), emir: no, ...(miktar === undefined ? {} : { miktar }) };
+    kayitlar.set(kimlik, { govde, surum: (await olur(istek<{ surum: number }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde, surum: null }))).surum });
+  };
+  // Pencerenin sorduğu lotlar; bırakılacak parça kalmadıysa boştur.
+  const sorulan = async (kimlik: string) => (await olur(istek<KmKarantinaPartileriCevabi>('yonetici', 'GET', `/kalite-merkezi/ncr/${kimlik}/karantina-partileri`))).partiler;
+  const kapat = async (kimlik: string, mrb: string, serbestMiktarlar: { partiId: number; miktar: string }[] = []): Promise<string> => {
+    const { govde, surum } = kayitlar.get(kimlik)!;
+    return (await olur(istek<{ uyari?: string }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`,
+      { govde: { ...govde, durum: 'Kapalı', mrb, mrbGerekce: 'ORN-VIR-1' }, surum, serbestMiktarlar }))).uyari ?? '';
+  };
+  // "Tamir" ile kapatır; adet verilmezse bırakılabilenin bütünü bırakılır. Kapanışın uyarısı döner.
+  const tamir = async (kimlik: string, adet?: number): Promise<string> =>
+    kapat(kimlik, 'Tamir (müşteri onaylı)', (await sorulan(kimlik)).map((p) => ({ partiId: p.partiId, miktar: adet === undefined ? p.redMiktar : String(adet) })));
+
+  // İlk parça kararı beklenen sayım.
+  const bekler = async (e: Emir, adet: number): Promise<void> => {
+    const op = await kisi('operator');
+    await tx((db) => operatorTerminaliyle(db, () => emirSayim(db, op, e.id, sayimGovdesi.parse({ tur: 'saglam', adet }), { kararBekliyor: true })));
+  };
+  const ilkParca = (e: Emir, karar: 'onay' | 'ret', isEmriId?: number) =>
+    olur(istek<{ adet: number; uyari?: string }>('yonetici', 'POST', `/kalite-merkezi/ilk-parca/${String(e.id)}/karar`, { karar, gerekce: 'ORN gerekçe', ...(isEmriId === undefined ? {} : { isEmriId }) }));
+  const baslayan = async (g: Parameters<typeof emirAc>[1] = {}): Promise<Emir> => { const e = await emirAc(35, g); await basla(e.id); return e; };
+  // Lotun OP 10 parçası (verilirse başka adımın): [serbest, bekleyen, red]. Uygunsuzluk lotun işlenmemiş malzemesini de alır: lot 40 adettir, pencere onu da sorar.
+  const dagilim = (s: readonly { q: string; m: number }[]): number[] => ['serbest', 'karar_bekliyor', 'red'].map((q) => s.find((x) => x.q === q)?.m ?? 0);
+  const lotun = async (parti: number, op = 10): Promise<number[]> =>
+    dagilim(await o().vt.sorgu<{ q: string; m: number }>('SELECT kalite_durumu AS q, sum(miktar)::float AS m FROM stok_bakiye WHERE parti_id = $1 AND statu_id = $2 GROUP BY 1', [parti, statu.get(op)]));
+  const malKabul = async (e: Emir, miktar: string): Promise<number> => {
+    await olur(istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: yer.hm, miktar, konumId: e.ist.konum }] }));
+    return ekle('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [yer.hm]);
+  };
+  // Lotun işlenmemiş malzemesi: [serbest, bekleyen, red].
+  const ham = async (parti: number): Promise<number[]> => dagilim(await o().vt.sorgu<{ q: string; m: number }>('SELECT kalite_durumu AS q, sum(miktar)::float AS m FROM stok_bakiye WHERE parti_id = $1 AND statu_id IS NULL GROUP BY 1', [parti]));
+  return { ...t, ac, baslayan, bekler, ham, ilkParca, kapat, lotun, malKabul, sorulan, tamir };
+}
