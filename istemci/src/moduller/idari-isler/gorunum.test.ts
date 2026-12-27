@@ -25,8 +25,8 @@ describe('sayı girdisi (IDR-6)', () => {
 
 it('sevkiyat günleri ilk üçü ve kalanın sayısıyla yazılır (5276)', () => {
   const gun = (n: number) => `2026-12-2${n}`;
-  expect(sevkiyatGunuMetni([gun(1)])).toBe('21.12.2026');
-  expect(sevkiyatGunuMetni([gun(1), gun(2)])).toBe('21.12.2026 ve 22.12.2026');
-  expect(sevkiyatGunuMetni([gun(1), gun(2), gun(3)])).toBe('21.12.2026, 22.12.2026 ve 23.12.2026');
+  expect(sevkiyatGunuMetni([gun(1)])).toBe('21.12.2026 günü');
+  expect(sevkiyatGunuMetni([gun(1), gun(2)])).toBe('21.12.2026 ve 22.12.2026 günleri');
+  expect(sevkiyatGunuMetni([gun(1), gun(2), gun(3)])).toBe('21.12.2026, 22.12.2026 ve 23.12.2026 günleri');
   expect(sevkiyatGunuMetni([gun(1), gun(2), gun(3), gun(4), gun(5)])).toBe('21.12.2026, 22.12.2026, 23.12.2026 ve 2 gün daha');
 });

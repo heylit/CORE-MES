@@ -121,11 +121,11 @@ export function uyariMetni(u: AracUyarisi): string {
   const gun = u.kalanGun ?? 0;
   return gun < 0 ? `${ad} ${-gun} gün geçti` : gun === 0 ? `${ad} bugün` : `${ad} ${gun} gün sonra`;
 }
-// "28.12.2026", "28.12.2026 ve 29.12.2026"; üçten çoksa kalanı sayıyla.
+// "28.12.2026 günü", "28.12.2026 ve 29.12.2026 günleri"; üçten çoksa kalanı sayıyla.
 export function sevkiyatGunuMetni(gunler: readonly string[]): string {
   const ilk = gunler.slice(0, 3).map(tarihMetni), kalan = gunler.length - ilk.length;
   if (kalan > 0) return `${ilk.join(', ')} ve ${String(kalan)} gün daha`;
-  return ilk.length < 2 ? ilk.join('') : `${ilk.slice(0, -1).join(', ')} ve ${ilk.at(-1)!}`;
+  return ilk.length < 2 ? `${ilk.join('')} günü` : `${ilk.slice(0, -1).join(', ')} ve ${ilk.at(-1)!} günleri`;
 }
 export const aracAdi = (a: Pick<Arac, 'tur' | 'markaModel'>): string => a.markaModel ?? ARAC_TURU[a.tur];
 

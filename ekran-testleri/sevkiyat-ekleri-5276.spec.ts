@@ -115,7 +115,7 @@ test.describe('sevkiyattaki aracın göreve verilmesi', () => {
       const pencere = page.getByRole('dialog', { name: 'ORN Organize Sanayi' });
       await pencere.getByLabel('Verilecek araç').selectOption('41');
       const uyari = pencere.getByRole('status').filter({ hasText: 'sevkiyatta onaylı seferde' });
-      await expect(uyari).toContainText(`${PLAKA}, 02.03.2099, 03.03.2099, 05.03.2099 ve 1 gün daha günü sevkiyatta onaylı seferde.`);
+      await expect(uyari).toContainText(`${PLAKA}, 02.03.2099, 03.03.2099, 05.03.2099 ve 1 gün daha sevkiyatta onaylı seferde.`);
       await expect(pencere.getByRole('status')).toHaveCount(2);
       expect(await kutusundanTasanlar(page, '[role="dialog"] .tc-ii-uyari, [role="dialog"] .tc-ii-uyari > *, [role="dialog"] button'), 'kutusundan taşan').toEqual([]);
       expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);

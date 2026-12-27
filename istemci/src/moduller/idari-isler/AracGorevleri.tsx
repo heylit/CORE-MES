@@ -92,7 +92,7 @@ function GorevPenceresi({ gorev, kapat }: { gorev: AracGorevi; kapat: () => void
   const onayla = async (a: Arac) => {
     if (!(await calistir('onayla', { aracId: a.id }, 'Araç görevi onaylandı'))) return;
     const yeni = (await istemci.fetchQuery(sevkiyatGunleri(gorev.id, a.id)).catch(() => [])).filter((g) => !sevkiyatta.includes(g));
-    if (yeni.length > 0) bildir('uyari', `${a.plaka}, ${sevkiyatGunuMetni(yeni)} günü sevkiyatta onaylı seferde. Sevkiyat başka araç bulmalı.`);
+    if (yeni.length > 0) bildir('uyari', `${a.plaka}, ${sevkiyatGunuMetni(yeni)} sevkiyatta onaylı seferde. Sevkiyat başka araç bulmalı.`);
   };
 
   const calistir = async (ad: 'onayla' | 'reddet' | 'cikis' | 'donus', ek: object, ileti: string): Promise<boolean> => {
@@ -166,7 +166,7 @@ function GorevPenceresi({ gorev, kapat }: { gorev: AracGorevi; kapat: () => void
         {!red && ilgili !== null && sevkiyatta.length > 0 && (
           <p className="tc-ii-uyari" role="status">
             <Simge ad="truck" />
-            <span><strong className="mono">{ilgili.plaka}</strong>, {sevkiyatGunuMetni(sevkiyatta)} günü sevkiyatta onaylı seferde. Göreve verilirse sevkiyata başka araç gerekir.</span>
+            <span><strong className="mono">{ilgili.plaka}</strong>, {sevkiyatGunuMetni(sevkiyatta)} sevkiyatta onaylı seferde. Göreve verilirse sevkiyata başka araç gerekir.</span>
           </p>
         )}
         {!red && ilgili !== null && ilgili.uyarilar.length > 0 && (
