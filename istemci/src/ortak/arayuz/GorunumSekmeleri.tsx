@@ -88,7 +88,7 @@ export function GorunumSeridi({ etiket, tablo, kullaniciNo, hazirAdlar, secili, 
               {...(g.yalnizBurada ? { title: hesabaYazmaz ? BU_CIHAZDA : HESABA_GECMEDI } : {})}
             >
               {hazirAdlar.includes(g.ad) ? `${g.ad} (kayıtlı)` : g.ad}
-              {g.yalnizBurada && <span className="tc-gorunum-burada">yalnız bu tarayıcıda</span>}
+              {g.yalnizBurada && <span className={`tc-gorunum-burada${hesabaYazmaz ? '' : ' tc-gorunum-gecmedi'}`}>yalnız bu tarayıcıda</span>}
             </button>
             {(g.yalnizBurada || !hesabaYazmaz) && (
               <button
