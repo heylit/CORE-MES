@@ -1106,7 +1106,7 @@ export async function dofAc(
   const no = await numaraAl(db, 'kalite-merkezi.dof-no', { varMi: (n) => sorgular.noVarMi(db, DOF_KOLEKSIYONU, n) });
   const govde = dofGovdesi(istek, no, tesisGunu(Date.now()));
   await kayitYaz(db, kullanici, DOF_KOLEKSIYONU, kimlik, govde, null, false, null, [], null, false);
-  if (istek.sorumlu !== undefined) await dofVerildiBildir(db, kullanici, { kimlik, no, baslik: String(govde.baslik), termin: istek.termin ?? '', sorumluId: istek.sorumlu.id });
+  if (istek.sorumlu !== undefined) await dofVerildiBildir(db, kullanici.id, { kimlik, no, baslik: String(govde.baslik), termin: istek.termin ?? '', sorumluId: istek.sorumlu.id });
   return { kimlik, no, durum: 'Açık', yeni: true };
 }
 
