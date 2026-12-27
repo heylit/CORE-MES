@@ -634,6 +634,9 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     const ustteki = (alt: SatinAlmaBelgesiKagidiCevabi['kagit']['alt']) => alt.slice(0, 4).map((b) => (b.tur === 'paragraf' ? [b.baslik, b.parcalar[0]!.metin] : [b.tur]));
     const form = await kagit(t, 'teklif-talebi');
     assert.deepEqual(ustteki(form.alt), beklenen);
+    // Ekrandaki kâğıt bu cevaptan çizilir: yeni sayfadaki başlık da cevapta gelmezse kâğıt PDF'ten ayrılır.
+    assert.deepEqual(form.alt.slice(0, 4).map((b) => (b.tur === 'paragraf' ? b.devamBasligi : null)),
+      [undefined, 'Kalem 1 şartnamesi: ORN-KPL ORN kaplama, sürüm 1 (devamı)', undefined, 'Kalem 2 şartnamesi: ORN-ISL ORN ısıl işlem, sürüm 1 (devamı)']);
     assert.deepEqual(form.alt.slice(4), yalin.alt);
     const verilen = await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
     const siparis = await kagit(verilen, 'siparis-emri');
