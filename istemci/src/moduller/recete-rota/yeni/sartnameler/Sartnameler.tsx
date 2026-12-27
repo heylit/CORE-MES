@@ -2,11 +2,12 @@ import { useState } from 'react';
 import type {
   AtifGirdisi, ParametreDegeri, ParametreGirdisi, SartnameCevabi, SartnameKapsami, SartnamelerCevabi, SartnameSurumu,
 } from '#paylasilan/sozlesme/rota.ts';
+import { sartnameDegerMetni } from '#paylasilan/sartname-degeri.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { CokSatir, DurumKutusu, Dugme, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import {
-  anahtarUret, ATIF_ROLLERI, ATIF_ROLU_ADLARI, AZAMI_ATIF, AZAMI_BELGE, AZAMI_PARAMETRE, degerMetni, eslesir, KAPSAM_ADLARI, PARAMETRE_TURLERI,
+  anahtarUret, ATIF_ROLLERI, ATIF_ROLU_ADLARI, AZAMI_ATIF, AZAMI_BELGE, AZAMI_PARAMETRE, eslesir, KAPSAM_ADLARI, PARAMETRE_TURLERI,
   PARAMETRE_TURU_ADLARI, SARTNAME_KAPSAMLARI, sayiOku, SURUM_DURUMU_ADLARI,
 } from './kurallar.ts';
 import { useSartname, useSartnameKomutu, useStandartEkle, type SartnameKomutu } from './veri.ts';
@@ -166,7 +167,7 @@ function SurumGorunumu({ surum }: { surum: SartnameSurumu }) {
           {surum.parametreler.map((p) => (
             <div key={p.anahtar} className="tc-st-deger">
               <span className="tc-st-soluk">{p.zorunlu ? `${p.ad} *` : p.ad}</span>
-              <strong>{degerMetni(p, p.varsayilan) ?? (p.adimdaDegisir ? 'adımda girilir' : '—')}</strong>
+              <strong>{sartnameDegerMetni(p, p.varsayilan) ?? (p.adimdaDegisir ? 'adımda girilir' : '—')}</strong>
               {p.ipucu && <span className="tc-st-soluk">{p.ipucu}</span>}
             </div>
           ))}

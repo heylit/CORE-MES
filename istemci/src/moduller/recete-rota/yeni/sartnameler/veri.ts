@@ -116,11 +116,23 @@ export function useSablonKomutu() {
 
 /* ---------------- rota adımı: şartnameler ve adımlı talimat ---------------- */
 
-export const useRevizyonSartnameleri = (id: number | null) => useQuery({
+const revizyonSorgusu = (id: number | null) => queryOptions({
   queryKey: anahtarlar.revizyon(id ?? 0),
   enabled: id !== null,
   queryFn: () => api.get<RevizyonSartnameleriCevabi>(`/rota/revizyonlar/${String(id)}/sartnameler`),
 });
+export const useRevizyonSartnameleri = (id: number | null) => useQuery(revizyonSorgusu(id));
+
+// Karşılaştırılan revizyonların şartnameleri. Okunmamış ya da yeniden okunan revizyon boş sayılmaz: fark olmadığı söylenemez.
+export type SartnameOkumasi = RevizyonSartnameleriCevabi['adimlar'] | 'okunuyor' | 'okunamadi';
+export function useRevizyonlarinSartnameleri(idler: readonly number[]): (id: number) => SartnameOkumasi {
+  const sorgular = useQueries({ queries: idler.map(revizyonSorgusu) });
+  return (id) => {
+    const q = sorgular[idler.indexOf(id)];
+    if (q === undefined || q.isFetching) return 'okunuyor';
+    return q.isError || q.data === undefined ? 'okunamadi' : q.data.adimlar;
+  };
+}
 
 // Yazım revizyonun sürümünü artırır. Rota düzenleyicisi sonraki kaydında sürümü ekrandaki durumdan okur; durum yeniden okunmayı
 // beklemeden burada güncellenir, yoksa rotanın sıradaki kaydı "başka yerde değişti" diye reddedilir.

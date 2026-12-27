@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { RevizyonSartnameleriCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { beklemeYaz, birimliSure, operasyonKodu, uygunBirim } from './kurallar.ts';
 import {
   acikRevizyon, adimArkasinaTasi, adimSartnameKilidi, eklenebilirSartnameler, kapsamaUyar, adimCarpanlari, adimEkle, adimSil, adimSurukle, adimTasi, agacKur, agacUrunleri, akisKarti, bagimlilikYaz, cevrimToplami,
   degisimOrani, fasonaCevir, girdiOlur, girenTekrari, kartBirimi, islemSuresiEksik, istasyonYaz, kaydetGovdesi, kartBasligi, katalogdanFarkli, malzemeAra, malzemeMaliyeti, ortalamaGunSaati,
-  operasyonYaz, revizyonlari, rotaEksikleri, rotaFarki, rotaHataMetni, rotaSahibiOlur, sirali, sonrakiBagimlilik, sureGirisi, sureMetni,
+  operasyonYaz, revizyonlari, rotaEksikleri, rotaFarki, rotaHataMetni, rotaSahibiOlur, sartnameFarki, sirali, sonrakiBagimlilik, sureGirisi, sureMetni,
   tuketilenAdimlar, yeniAdim, yururlukteki, type Adim, type Malzeme, type Operasyon, type Revizyon,
 } from './kurallar.ts';
 import { adimCarpani, adimOnculleri, birlesebilenDallar, birlesenYaz, carpanYaz, dalliRota, dalYaz } from './kurallar.ts';
@@ -216,6 +217,27 @@ describe('ağaç, fark ve seçici', () => {
     expect(f).toContain('Silinen adım: OP 20 op21');
     expect(f.some((x) => x.includes('hazırlık'))).toBe(true);
     expect(rotaFarki(A, A, ad)).toEqual([]);
+  });
+
+  // 5312 B1, B2: kayıtta kimlik OP numarasıyla kurulur; araya adım girince sonraki adımların kimliği kayar, operasyonu kaymaz.
+  it('araya adım giren revizyonda kayan adım fark sayılmaz; şartnamesi kendi revizyonundaki numarayla okunur', () => {
+    const ad = { op: (id: string) => `op${id}`, istasyon: (id: string | null) => id ?? 'yok', malzeme: (id: string) => `m${id}` };
+    const kayitli = (n: number, operasyonId: number, p = {}) => adim(`11-o${String(n)}`, n, { opNo: n, operasyonId, ...p });
+    const A = [kayitli(10, 1), kayitli(20, 2, { proc: 7 })];
+    const B = [kayitli(10, 1), kayitli(20, 9), kayitli(30, 2, { proc: 7 })];
+    expect(rotaFarki(A, B, ad)).toEqual(['Yeni adım: OP 20 op21']);
+    const bag = (opNo: number, ...l: [number, Record<string, unknown>][]) => ({
+      opNo, sartnameler: l.map(([id, degerler], i) => ({ sira: i + 1, degerler, eksikler: [], kapsamUyumsuz: false, sartname: { id, ad: `Şartname ${String(id)}` },
+        yururlukte: { parametreler: [{ anahtar: 'sertlik', birim: 'HRC' }] } })),
+    }) as unknown as RevizyonSartnameleriCevabi['adimlar'][number];
+    const eski = [bag(20, [3, { sertlik: [36, 40] }])];
+    expect(sartnameFarki(A, B, eski, [bag(30, [3, { sertlik: [36, 40] }])], ad.op)).toEqual([]);
+    expect(sartnameFarki(A, B, eski, [bag(20, [5, {}]), bag(30, [3, { sertlik: [38, 42] }], [4, {}])], ad.op)).toEqual([
+      'OP 20 op21: Şartname: Şartname 5, yok → Var', 'OP 30 op21: Şartname: Şartname 3, 36 – 40 HRC → 38 – 42 HRC', 'OP 30 op21: Şartname: Şartname 4, yok → Var',
+    ]);
+    expect(sartnameFarki(A, B, eski, [], ad.op)).toEqual(['OP 30 op21: Şartname: Şartname 3, 36 – 40 HRC → yok']);
+    // Kaydedilmemiş adımın şartnamesi henüz yoktur; başka adımınki ona yazılmaz.
+    expect(sartnameFarki(A, [adim('y-1', 10, { opNo: null })], eski, eski, ad.op)).toEqual([]);
   });
 
   it('fark adımı şemanın gösterdiği numarayla anar; numara sıradandır (RR-6, 3252 b)', () => {

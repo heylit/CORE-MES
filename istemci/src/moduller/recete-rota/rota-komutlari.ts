@@ -126,6 +126,13 @@ function adim(a: Nesne): Nesne {
   };
 }
 
+// Yeni adımın alındığı rota adımı: şartnamesini sahibi oradan getirir. Kayıtlı adımda gönderilmez.
+const sartnameKaynagi = (a: Nesne): Nesne => {
+  if (a['sartnameKaynagi'] === undefined) return {};
+  const k = nesne(a['sartnameKaynagi']);
+  return { sartnameKaynagi: { revizyonId: tamSayi(k['revizyonId'], 'şartname kaynağı'), opNo: tamSayi(k['opNo'], 'şartname kaynağı') } };
+};
+
 const revizyonYolu = (girdi: Nesne, komut: string): string => `/rota/revizyonlar/${String(tamSayi(girdi['revizyonId'], 'revizyon'))}/${komut}`;
 const surumGovdesi = (girdi: Nesne): Nesne => ({ surum: tamSayi(girdi['surum'], 'sürüm') });
 // 4952: kişi emirsiz yürürlük uyarısını gördü ve sürdürdü.
@@ -160,7 +167,7 @@ export const ROTA_KOMUTLARI: Readonly<Record<string, RotaKomutu>> = {
     hafif: true,
     hazirla: (g) => {
       const aciklama = typeof g['aciklama'] === 'string' && g['aciklama'].trim() !== '' ? g['aciklama'].trim().slice(0, 300) : null;
-      return { yol: revizyonYolu(g, 'kaydet'), govde: { ...surumGovdesi(g), aciklama, adimlar: dizi(g['adimlar'], 'adımlar', 60).map(adim) } };
+      return { yol: revizyonYolu(g, 'kaydet'), govde: { ...surumGovdesi(g), aciklama, adimlar: dizi(g['adimlar'], 'adımlar', 60).map((a) => ({ ...adim(a), ...sartnameKaynagi(a) })) } };
     },
   },
   'rota-onaya-gonder': basit('onaya-gonder'),

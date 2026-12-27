@@ -1,5 +1,5 @@
-import type { ParametreDegerleri } from '#paylasilan/sozlesme/rota.ts';
 import { kanonik, sadeMetin } from '#paylasilan/icerik-farki.ts';
+import { sartnameDegerleriMetni } from '#paylasilan/sartname-degeri.ts';
 import { DONUS_KONTROLU_ADLARI, FASON_TURU_ADLARI, donusKontroluOku, type FasonTuru } from '#paylasilan/fason-kontrol.ts';
 import { BAGIMLILIK_ADI } from './kurallar.ts';
 import type { AdimSatiri, AdimSartnameSatiri, EkipmanSatiri, Icerik } from './sorgular.ts';
@@ -36,6 +36,8 @@ export interface FarkAdlari {
   konum: (id: number) => string | null;
   aletTuru: (id: number) => string | null;
   sartname: (id: number) => string | null;
+  // Şartnamenin yürürlükteki sürümünün alanları: değer birimiyle ve bu sırayla yazılır.
+  sartnameAlanlari: (id: number) => readonly { anahtar: string; birim: string | null }[];
 }
 export interface FarkIcerigi { icerik: Icerik; sartnameler: readonly Pick<AdimSartnameSatiri, 'opNo' | 'sartnameId' | 'degerler'>[] }
 
@@ -74,7 +76,6 @@ function bagliSatirlar(adim: AdimSatiri, g: FarkIcerigi, adlar: FarkAdlari): Bag
   const malzeme = (id: number): string => adli(adlar.malzeme(id), id);
   const buAdimin = <T extends { adimId: number }>(l: readonly T[] | undefined): T[] => (l ?? []).filter((x) => x.adimId === adim.id);
   const ekipmanAdi = (x: EkipmanSatiri): string => (x.malzemeId !== null ? malzeme(x.malzemeId) : x.aletTuruId !== null ? adli(adlar.aletTuru(x.aletTuruId), x.aletTuruId) : x.tur);
-  const parametreler = (d: ParametreDegerleri): string => Object.values(d as Record<string, unknown>).map(sadeMetin).join(', ');
   const satir = (alan: string, kimlik: unknown, ad: string, ham: object, metin: string): BagliSatir => {
     const { adimId: _a, opNo: _o, revizyonId: _r, sira: _s, ...deger } = ham as Record<string, unknown>;
     return { alan, kimlik: kanonik(kimlik), ad, deger, metin };
@@ -84,7 +85,7 @@ function bagliSatirlar(adim: AdimSatiri, g: FarkIcerigi, adlar: FarkAdlari): Bag
     ...buAdimin(g.icerik.yanUrunler).map((x) => satir('yanUrun', x.malzemeId, malzeme(x.malzemeId), x, sadeMetin(x.miktar))),
     ...buAdimin(g.icerik.ekipman).map((x) => satir('ekipman', [x.tur, x.malzemeId, x.aletTuruId], ekipmanAdi(x), x,
       [`${String(x.adet)} adet`, x.asama === 'isleme' ? 'yalnız işleme' : null, x.aciklama].filter((y) => y !== null).join(', '))),
-    ...g.sartnameler.filter((x) => x.opNo === adim.opNo).map((x) => satir('sartname', x.sartnameId, adli(adlar.sartname(x.sartnameId), x.sartnameId), x, parametreler(x.degerler) || 'Var')),
+    ...g.sartnameler.filter((x) => x.opNo === adim.opNo).map((x) => satir('sartname', x.sartnameId, adli(adlar.sartname(x.sartnameId), x.sartnameId), x, sartnameDegerleriMetni(adlar.sartnameAlanlari(x.sartnameId), x.degerler))),
   ];
   // Aynı kart adımda iki satırsa satırlar sırasıyla eşlenir.
   const sayac = new Map<string, number>();

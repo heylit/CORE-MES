@@ -170,6 +170,8 @@ export const durumRotaAdimiSemasi = z.object({
   // Adımın sırası (10, 20, ...); OP numarası `opNo`dur ve sıra değişse de adımla kalır.
   seq: z.number().int(),
   opNo: z.number().int(),
+  // İki revizyonun aynı adımını eşler; OP numarası her revizyonda sıradan dizilir.
+  operasyonId: z.number().int().optional(),
   opId: kimlikMetni,
   name: z.string(),
   stationId: kimlikMetni.nullable(),

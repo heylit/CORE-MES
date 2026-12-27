@@ -15,7 +15,7 @@ import type { PatlatmaRotasi } from './kurallar.ts';
 import { eskiTabanUyarisi, girdiEksigi, hazirlikBol, hazirlikCeliskisi, isEmriBagimliligi, onayaHazirlikHatalari, topluHataIletisi } from './kurallar.ts';
 import { azOlcumUyarisi, olcumOzeti, olcumPenceresi, bekleyenOlcum, degisenTurler, degisimOrani, etkinAdimSuresi, gerceklesenDenetle, kabulDenetle, kabulSureleri, olcumMakinesi, sureAyrimi, taslakSureleri, teorikAyrim, terminalOlcumAdaylari, terminalOlcumKarari, terminalOlcumleri } from './kurallar.ts';
 import { EK_ADIM_SARTNAME_BASLAMIS, EK_ADIM_SARTNAME_KAPALI, EK_ADIM_SARTNAME_ROTA, ekAdimSartnameIhlali } from './kurallar.ts';
-import { adimDegerleriDenetle, cozulmusDegerler, degerHatasi, eksikZorunlular, kapsamUyarMi, sartnameOnayEngeli, sartnameSablonuDenetle, yayinEksigi } from './kurallar.ts';
+import { adimDegerleriDenetle, cozulmusDegerler, degerHatasi, eksikZorunlular, gelmeyenSartnameNotu, kapsamUyarMi, sartnameOnayEngeli, sartnameSablonuDenetle, yayinEksigi } from './kurallar.ts';
 import { adimliKontrolListesi, adimliTalimatMetni, eskiTalimatAdimi, kontrolAyrisi, kontrolKur, talimatAdimiHatasi } from './kurallar.ts';
 import { AYRILMIS_SURE, FASON_KAYNAGI, excelAdimiUygula, excelDayanagiTutar, excelYeniAdimi } from './kurallar.ts';
 import type { GerceklesenSatiri, SartnameAlani } from './kurallar.ts';
@@ -1000,5 +1000,24 @@ describe('adım yeri denetimi (4248 R)', () => {
   });
   test('var olan seçim pasifleşse de geçer (yeni seçim değil)', () => {
     assert.equal(adimYeriDenetle([{ girisKonumId: 3, cikisKonumId: null }], { yerler, yeniSecim: () => false }), null);
+  });
+});
+
+describe('5312 B: kopyada gelmeyen şartnamenin notu', () => {
+  const g = (n: number) => Array.from({ length: n }, (_, i) => ({ opNo: (i + 1) * 10, adim: 'Deneme adım', sartname: `Deneme şartname ${i + 1}`, neden: 'kullanımda değil' }));
+
+  test('gelmeyen yoksa not değişmez; varsa yazanın notundan sonra adımı, adı ve nedeniyle yazılır', () => {
+    assert.equal(gelmeyenSartnameNotu(null, [], 300), null);
+    assert.equal(gelmeyenSartnameNotu('ORN-1 rotasından kopyalandı', [], 300), 'ORN-1 rotasından kopyalandı');
+    assert.equal(gelmeyenSartnameNotu('ORN-1 rotasından kopyalandı', g(1), 300),
+      'ORN-1 rotasından kopyalandı. Gelmeyen şartname: OP 10 Deneme adım: Deneme şartname 1 (kullanımda değil).');
+    assert.equal(gelmeyenSartnameNotu(null, [{ opNo: 10, adim: 'Deneme', sartname: null, neden: 'kaynak adım bulunamadı' }], 300), 'Gelmeyen şartname: OP 10 Deneme: şartnameler (kaynak adım bulunamadı).');
+  });
+
+  test('sınırı aşan liste sayıyla biter; dolu notta en az sayısı kalır, hiçbir durumda sınır aşılmaz', () => {
+    assert.match(gelmeyenSartnameNotu('Not', g(12), 300)!, /; 8 şartname daha\.$/);
+    assert.match(gelmeyenSartnameNotu('x'.repeat(260), g(12), 300)!, /^x{260}\. Gelmeyen şartname: 12 adet\.$/);
+    assert.match(gelmeyenSartnameNotu('x'.repeat(300), g(2), 300)!, /^x+… Gelmeyen şartname: 2 adet\.$/);
+    for (const n of [0, 1, 200, 260, 270, 299, 300]) for (const k of [1, 2, 12]) assert.ok(gelmeyenSartnameNotu('x'.repeat(n) || null, g(k), 300)!.length <= 300, `${n}/${k}`);
   });
 });

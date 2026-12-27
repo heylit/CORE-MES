@@ -48,8 +48,9 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotaya
     try {
       const c = await kopyaIste.mutateAsync({ kimlik, kaynakUrunId: kaynak.no });
       degistir((d) => { delete d[RECETE_KAYNAGI]; });
+      const gelmeyen = c.revizyon?.sartnameKopyasi?.gelmeyen.length ?? 0;
       bildir(c.durum === 'acildi'
-        ? `${kaynak.ad} reçete ve rotası Reçete ve Rota'da taslak olarak açıldı.`
+        ? `${kaynak.ad} reçete ve rotası Reçete ve Rota'da taslak olarak açıldı.${gelmeyen > 0 ? ` ${String(gelmeyen)} şartname gelmedi; adları rotanın notunda.` : ''}`
         : `Kart onaylanınca ${kaynak.ad} reçete ve rotası Reçete ve Rota'da taslak olarak açılacak.`, 'tamam');
     } catch (e) {
       bildir(`Kart kaydedildi; reçete ve rota kopyası istenemedi: ${kayitHatasi(e).ileti}`, 'hata');

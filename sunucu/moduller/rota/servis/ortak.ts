@@ -3,7 +3,8 @@ import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { fasonTuruVarsayilani } from '#paylasilan/fason-kontrol.ts';
 import type { KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
-import type { AdimKaynagiCevabi, AdimKaynakOzeti, Bagimlilik, GerceklesenTuru, KomutCevabi, MakineKullanimi, RevizyonAyrintisi, RevizyonDurumu, KaynakOzeti, RevizyonKomutu, SablonAdimDegeri, UrunOzeti, ParametreDegerleri, SartnameSurumu, TalimatAdimi } from '#paylasilan/sozlesme/rota.ts';
+import type { AdimKaynagiCevabi, AdimKaynakOzeti, Bagimlilik, GerceklesenTuru, KomutCevabi, MakineKullanimi, RevizyonAyrintisi, RevizyonDurumu, KaynakOzeti, RevizyonKomutu, SablonAdimDegeri, UrunOzeti, ParametreDegerleri, SartnameKopyasi, SartnameSurumu, TalimatAdimi } from '#paylasilan/sozlesme/rota.ts';
+import { AZAMI_REVIZYON_NOTU } from '#paylasilan/sozlesme/rota.ts';
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { firmaOzetleri } from '../../musteri-tedarikci/disari.ts';
@@ -11,7 +12,7 @@ import { aktifIstasyonlar, istasyonKisiAtamalari, istasyonlar as istasyonListesi
 import { kisiAdlari, kisileriListele } from '../../kisiler/disari.ts';
 import { aletTurleri } from '../../kalibrasyon/disari.ts';
 import { malzemeOperasyonlari, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { PATLATMA_AZAMI_KATMAN, patlatmaOzeti, rotaPatlat, isEmriKaynagi, karttanAdimlar, kisiIstasyonlari, adimMiktarlari, kontrolListesi, akisiCikar, donguBul, komutDenetle, ondalikMetin, isEmriBagimliligi, oncullerCikar, OP_ARALIGI, revizyonHarfi, sayiyaCevir, teorikSure, bekleyenOlcum, degisenTurler, degisimOrani, teorikAyrim, cozulmusDegerler, eksikZorunlular, kapsamUyarMi, sartnameOnayEngeli, adimliKontrolListesi, cevrimSuresi, ilkAdimiDuzenle, kaynakAnahtari, kontrolKur, sablonDegeriBosMu } from '../kurallar.ts';
+import { PATLATMA_AZAMI_KATMAN, gelmeyenSartnameNotu, sartnameTasimaEngeli, patlatmaOzeti, rotaPatlat, isEmriKaynagi, karttanAdimlar, kisiIstasyonlari, adimMiktarlari, kontrolListesi, akisiCikar, donguBul, komutDenetle, ondalikMetin, isEmriBagimliligi, oncullerCikar, OP_ARALIGI, revizyonHarfi, sayiyaCevir, teorikSure, bekleyenOlcum, degisenTurler, degisimOrani, teorikAyrim, cozulmusDegerler, eksikZorunlular, kapsamUyarMi, sartnameOnayEngeli, adimliKontrolListesi, cevrimSuresi, ilkAdimiDuzenle, kaynakAnahtari, kontrolKur, sablonDegeriBosMu } from '../kurallar.ts';
 import type { AdimSureleri, GerceklesenSatiri, KesilenParca, PatlamisSatir, PatlatmaRotasi } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import type { AdimKaynagi, Icerik, Kaynak, RevizyonSatiri } from '../sorgular.ts';
@@ -412,6 +413,49 @@ export async function baskaUruneAdimlar(db: Db, kaynakRevizyonId: number, hedefU
   return adimlar;
 }
 
+// Başka ürünün adımı yeni operasyon olur; şartnamesi operasyonla değil, hangi adımdan alındığıyla (tasimalar) gelir. Rota ile aynı işlemde
+// yazılır: adımı gelip şartnamesi gelmeyen kopya kalmaz.
+export interface SartnameTasima { revizyonId: number; opNo: number; hedefOpNo: number }
+export async function sartnameleriAktar(db: Db, hedefRevizyonId: number, tasimalar: readonly SartnameTasima[]): Promise<SartnameKopyasi | null> {
+  if (tasimalar.length === 0) return null;
+  const kaynaklar = [...new Set(tasimalar.map((x) => x.revizyonId))];
+  const baglar = await s.adimSartnameleri(db, kaynaklar);
+  const kaynakAdimlari = new Set((await s.revizyonOperasyonlari(db, kaynaklar)).map((a) => `${a.revizyonId}:${a.opNo}`));
+  const hedefAdimlari = new Map((await s.icerikOku(db, hedefRevizyonId)).adimlar.map((a) => [a.opNo, a]));
+  const b = await sartnameBaglami(db, baglar.map((x) => x.sartnameId));
+  const sonuc: SartnameKopyasi = { gelen: 0, gelmeyen: [] };
+  for (const t of tasimalar) {
+    const hedef = hedefAdimlari.get(t.hedefOpNo);
+    if (hedef === undefined) continue;
+    const gelmedi = (sartname: string | null, neden: string): void => { sonuc.gelmeyen.push({ opNo: hedef.opNo, adim: hedef.ad, sartname, neden }); };
+    // Kaynak rota kopyadan sonra değişmiş: adımın şartnamesi var mıydı bilinmez.
+    if (!kaynakAdimlari.has(`${t.revizyonId}:${t.opNo}`)) { gelmedi(null, 'kaynak adım bulunamadı'); continue; }
+    const gelenler = baglar.filter((x) => x.revizyonId === t.revizyonId && x.opNo === t.opNo).filter((x) => {
+      const ozet = b.ozet.get(x.sartnameId);
+      if (ozet === undefined) return false;
+      const engel = sartnameTasimaEngeli({
+        aktif: ozet.aktif, alanlar: yururlukteSurum(b, x.sartnameId)?.parametreler ?? null, kapsam: ozet.kapsam, fason: fasonAdimMi(hedef), degerler: x.degerler,
+      });
+      if (engel !== null) gelmedi(ozet.ad, engel);
+      return engel === null;
+    });
+    if (gelenler.length === 0) continue;
+    await s.adimSartnameleriYaz(db, hedefRevizyonId, t.hedefOpNo, gelenler);
+    sonuc.gelen += gelenler.length;
+  }
+  return sonuc;
+}
+
+// Kopyayla açılan taslak: bütün adımlar kaynağın sırasındadır, numaraları sıradan verilmiştir.
+export async function kopyaSartnameleri(db: Db, kaynakRevizyonId: number, hedefRevizyonId: number): Promise<{ sartnameKopyasi?: SartnameKopyasi }> {
+  const kaynak = (await s.icerikOku(db, kaynakRevizyonId)).adimlar;
+  const kopya = await sartnameleriAktar(db, hedefRevizyonId, kaynak.map((a, i) => ({ revizyonId: kaynakRevizyonId, opNo: a.opNo, hedefOpNo: (i + 1) * OP_ARALIGI })));
+  if (kopya === null) return {};
+  const not = gelmeyenSartnameNotu(null, kopya.gelmeyen, AZAMI_REVIZYON_NOTU);
+  if (not !== null) await s.acilisNotuYaz(db, hedefRevizyonId, not);
+  return { sartnameKopyasi: kopya };
+}
+
 export const ROTA_BASKA_URUNUN = 'Rota bu ürünün değil.';
 
 // Şablondan ya da karttan açılan adım istasyon ve süreyi operasyon tipinin katalog değerinden alır (3273 a; çalışma alanında paletten
@@ -535,8 +579,9 @@ export async function taslagiAc(db: Db, acanKisiId: number, urunId: number, kayn
   const kaynakOnRota = kaynak.tur === 'on-rota' ? { id: kaynak.onRotaId, surum: kaynak.onRotaSurumu } : null;
   const id = await s.revizyonEkle(db, { malzemeId: urunId, malzemeTuru: turu(urun), harf, acanKisiId, kaynakRevizyonId: kaynakId, rotaId: hedefRota, kaynakSablonId, kaynakOnRota });
   await adimlariYaz(db, id, urunId, adimlar, kaynak.tur === 'revizyon' && kaynakId !== null ? await revizyonKimlikleri(db, kaynakId) : new Map());
-  // Şartname bağı operasyonla eşlenir: yalnız aynı ürünün revizyonundan açılan taslak bağları alır.
+  // Aynı ürünün revizyonunda şartname bağı operasyonla eşlenir; başka üründen gelen adımda kopyaSartnameleri taşır.
   if (kaynak.tur === 'revizyon' && kaynakId !== null) await s.adimSartnameleriniKopyala(db, kaynakId, id);
+  if (kaynak.tur === 'urun' && kaynakId !== null) return { ...cevap(id, 'taslak', 1), ...await kopyaSartnameleri(db, kaynakId, id) };
   return cevap(id, 'taslak', 1);
 }
 
