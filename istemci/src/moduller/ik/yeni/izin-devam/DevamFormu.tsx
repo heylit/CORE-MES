@@ -51,7 +51,7 @@ function DevamFormuIcerigi({ o, kayit: acilan, onDolu, kapat, listeler: l }: Dev
       return komut.kaydet({
         ...onceki, empId: d.empId, tarih: d.tarih, tur: d.tur, onay: d.onay, aciklama: d.aciklama,
         ...(d.saat === '' ? {} : { saat: Number(d.saat.replace(',', '.')) }),
-      });
+      }, { uyariFormda: true });
     },
     basarili: () => { bildir('tamam', kayit ? 'Değişiklikler kaydedildi.' : 'Kaydedildi.'); kapat(); },
   });

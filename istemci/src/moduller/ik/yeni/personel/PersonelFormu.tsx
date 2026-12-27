@@ -96,7 +96,7 @@ export function PersonelFormPenceresi({ acik, depo, motor, kayit: canli, bolum, 
         return yeni;
       }
       // Sunucunun uyarısını (IK-74) komut kendisi gösterir.
-      const yazilan = await komut.kaydet(yeni);
+      const yazilan = await komut.kaydet(yeni, { uyariFormda: true });
       const kisiId = yazilan?.govde['kisiId'];
       acilanKisi.current = !kayit && !yeni.kisiId && typeof kisiId === 'number' ? kisiId : null;
       return yeni;

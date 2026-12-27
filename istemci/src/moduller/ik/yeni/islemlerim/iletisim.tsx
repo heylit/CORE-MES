@@ -26,7 +26,7 @@ export function IletisimPenceresi({ acik, kapat, personel: canli }: { acik: bool
     kaydet: async (d) => {
       const yazilacak: Personel = { ...personel };
       for (const [k] of ALANLAR) yazilacak[k] = d[k].trim();
-      await komut.kaydet(yazilacak);
+      await komut.kaydet(yazilacak, { uyariFormda: true });
     },
     basarili: () => { bildir('tamam', 'Bilgileriniz güncellendi.'); kapat(); },
   });
