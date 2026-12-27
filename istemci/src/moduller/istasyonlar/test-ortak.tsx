@@ -1,7 +1,7 @@
 import { ISTASYON_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type {
@@ -154,4 +154,30 @@ export const csvYakala = () => {
     const baytlar = await new Promise<ArrayBuffer>((coz) => { const o = new FileReader(); o.onload = () => coz(o.result as ArrayBuffer); o.readAsArrayBuffer(blob as Blob); });
     return new TextDecoder('utf-8', { ignoreBOM: true }).decode(baytlar).split('\r\n');
   };
+};
+
+// Satırın anahtarı `ist:10`, `mak:20`, `bos:3`; açılan makine satırınınki `ist:10/alt:21`.
+export const satir = (k: string) => [...document.querySelectorAll<HTMLElement>('tr[data-satir], tr[data-alt-satir]')].find((s) => (s.dataset['satir'] ?? s.dataset['altSatir']) === k) ?? null;
+export const satirBul = async (k: string) => { await waitFor(() => { expect(satir(k)).not.toBeNull(); }); return satir(k)!; };
+export const satirlar = () => [...document.querySelectorAll<HTMLElement>('tr[data-satir]')].map((s) => s.dataset['satir']);
+export const hucre = (k: string, sutun: string) => satir(k)!.querySelector<HTMLElement>(`td[data-sutun="${sutun}"]`)!;
+export const cip = (ad: RegExp) => within(screen.getByRole('group', { name: 'Süzgeç' })).queryByRole('button', { name: ad });
+export const menu = (ad: string) => within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).queryByRole('button', { name: ad });
+export const gruplar = () => [...document.querySelectorAll('th[scope="rowgroup"]')].map((g) => g.textContent);
+export const bitti = () => { fireEvent.click(screen.getByRole('button', { name: 'Bitti' })); };
+// Hücreye basılır, değer yazılır ya da listeden seçilir; kayıt alandan çıkınca gider.
+export const hucreDugmesi = (ad: string) => screen.getByRole('button', { name: (n) => n.startsWith(`${ad}:`) });
+export const hucreAc = (ad: string) => { fireEvent.click(hucreDugmesi(ad)); return screen.getByLabelText<HTMLInputElement>(ad); };
+export const hucreYaz = (ad: string, deger: string) => { const g = hucreAc(ad); fireEvent.change(g, { target: { value: deger } }); fireEvent.blur(g); };
+export const sec = async (k: string) => { fireEvent.click(within(await satirBul(k)).getByRole('checkbox')); };
+// Verilen adrese gelen isteği reddeder; istek yine kaydedilir.
+export const reddet = (yolSonu: string, govde: unknown, durum = 409, kez = Infinity) => {
+  const asil = vi.mocked(fetch).getMockImplementation()!;
+  let kalan = kez;
+  vi.mocked(fetch).mockImplementation((a, s) => {
+    if (!String(a).endsWith(yolSonu) || kalan <= 0) return asil(a, s);
+    kalan -= 1;
+    void asil(a, s);
+    return Promise.resolve(new Response(JSON.stringify(govde), { status: durum }));
+  });
 };

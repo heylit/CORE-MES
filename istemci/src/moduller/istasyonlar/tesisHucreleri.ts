@@ -1,6 +1,7 @@
 import type { KapasiteKaynagi, MakineDurumu } from '#paylasilan/sozlesme/istasyonlar.ts';
-import { sayiCoz, type DuzenSecenegi, type DuzenSutunu } from '../../ortak/arayuz/index.ts';
+import { sayiCoz, type DuzenSutunu } from '../../ortak/arayuz/index.ts';
 import { KAPASITE_KAYNAGI_SECENEKLERI, MAKINE_DURUM_SECENEKLERI } from './etiketler.ts';
+import { AKTIFLIK, hata, kimligi, kimlikDegeri, kullanilabilir, kunye, LISTEDEN, type HucreKomutSonucu } from './hucreKurallari.ts';
 import { istasyonGovdesi, makineGovdesi, operatorSecenekleri } from './tesis.ts';
 import { ALINAMADI, GIRILMEMIS, istasyonBasligi, merkezBasligi, type IstasyonSatiri, type MakineSatiri, type TesisSatiri } from './tesisSatirlari.ts';
 import type { TesisVerisi } from './tesisVerisi.ts';
@@ -8,21 +9,7 @@ import type { TesisVerisi } from './tesisVerisi.ts';
 // Tesis tablosunun hücre yazma kuralları: hangi hücre kime açık, yazılan değer hangi komuta döner, geçersiz değerde ne denir.
 export interface TesisYetkisi { istasyon: boolean; merkez: boolean; makine: boolean; makineDurumu: boolean }
 
-// Seçim hücresi yazılanı seçeneğin değeriyle de eşler; çıplak kimlik verilirse "5" yazan 5 numaralı kaydı seçmiş olurdu.
-const kimlikDegeri = (id: number) => `kimlik-${String(id)}`;
-const kimligi = (deger: string): number | null => (/^kimlik-\d+$/.test(deger) ? Number(deger.slice(7)) : null);
 const SECILMEDI = 'girilmemis';
-const AKTIFLIK: readonly DuzenSecenegi[] = [{ deger: 'aktif', baslik: 'Aktif' }, { deger: 'pasif', baslik: 'Pasif' }];
-
-// Aynı adı taşıyan iki kayıt listede ayrılmazsa yazılan ad hep ilkini seçer.
-const ayrik = (l: readonly { id: number; ad: string }[]): DuzenSecenegi[] => {
-  const sayi = new Map<string, number>();
-  for (const x of l) sayi.set(x.ad, (sayi.get(x.ad) ?? 0) + 1);
-  return l.map((x) => ({ deger: kimlikDegeri(x.id), baslik: (sayi.get(x.ad) ?? 0) > 1 ? `${x.ad} (${String(x.id)})` : x.ad }));
-};
-// Pasif kayıt yalnız bir satırda duruyorsa listededir ki hücre adını yazsın; yeniden seçilmesini `hucreYaz` geri çevirir.
-const kullanilabilir = <T extends { id: number; aktif: boolean }>(l: readonly T[], kullanilan: ReadonlySet<number | null>, ad: (t: T) => string) =>
-  ayrik(l.filter((x) => x.aktif || kullanilan.has(x.id)).map((x) => ({ id: x.id, ad: `${ad(x)}${x.aktif ? '' : ' (pasif)'}` })));
 
 export function tesisDuzenSutunlari(v: TesisVerisi, makinede: boolean): DuzenSutunu[] {
   const durum: DuzenSutunu = { anahtar: 'durum', baslik: 'Durum', tur: 'secim', acilir: true, secenekler: AKTIFLIK };
@@ -98,22 +85,10 @@ export function hucreKapali(r: TesisSatiri, sutun: string, v: Pick<TesisVerisi, 
 }
 
 export type HucreSonucu =
-  | { tur: 'gonder'; yol: string; govde: unknown }
+  | HucreKomutSonucu
   // Pasife alma önce açık işleri sorar; onaylanınca `KAPAT` sütunuyla yeniden gelir.
-  | { tur: 'kapat' }
-  | { tur: 'hata'; ileti: string };
+  | { tur: 'kapat' };
 export const KAPAT = 'kapat';
-
-const hata = (ileti: string): HucreSonucu => ({ tur: 'hata', ileti });
-const LISTEDEN = 'Listeden seçin; yazdığınız kayıt bulunamadı.';
-
-function kunye(sutun: 'kod' | 'ad', deger: string): { alan: Record<string, string> } | { ileti: string } {
-  const ad = sutun === 'kod' ? 'Kod' : 'Ad';
-  const sinir = sutun === 'kod' ? 24 : 120;
-  if (deger === '') return { ileti: `${ad} boş olamaz.` };
-  if (deger.length > sinir) return { ileti: `${ad} en çok ${String(sinir)} karakter olabilir.` };
-  return { alan: { [sutun]: deger } };
-}
 
 function istasyonYaz(r: IstasyonSatiri, sutun: string, deger: string, v: TesisVerisi): HucreSonucu | null {
   const s = r.istasyon;

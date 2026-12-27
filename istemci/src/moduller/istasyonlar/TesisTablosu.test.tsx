@@ -4,7 +4,10 @@ import { ESKI_SURUM_ILETISI, ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { IptalOnizlemesiCevabi, IstasyonAcikIsleriCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { Istasyonlar } from './Istasyonlar.tsx';
-import { adres, csvYakala, EKIPLER, goster, IS_MERKEZLERI, ISTASYONLAR, MAKINELER, OKUYUCU, POSTLAR, seciciSec, sunucuKur, YONETICI } from './test-ortak.tsx';
+import {
+  adres, bitti, cip, csvYakala, EKIPLER, goster, gruplar, hucre, hucreAc, hucreDugmesi, hucreYaz, IS_MERKEZLERI, ISTASYONLAR, MAKINELER, menu, OKUYUCU,
+  POSTLAR, reddet, satir, satirBul, satirlar, sec, seciciSec, sunucuKur, YONETICI,
+} from './test-ortak.tsx';
 import { ESKI_SURUM_UYARISI } from './tesisVerisi.ts';
 
 vi.mock('../../ortak/excel/ExcelPenceresi.tsx', () => ({
@@ -23,35 +26,10 @@ const FREZE = { id: 3, kod: 'FREZE', ad: 'Freze Hattı', aciklama: null, aktif: 
 const FREZELI = { '/is-merkezleri?pasifler=true': { isMerkezleri: [...IS_MERKEZLERI.isMerkezleri, FREZE] } };
 
 const tablo = () => screen.findByRole('table', { name: 'Tesis' });
-// Satırın anahtarı `ist:10`, `mak:20`, `bos:3`; açılan makine satırınınki `ist:10/alt:21`.
-const satir = (k: string) => [...document.querySelectorAll<HTMLElement>('tr[data-satir], tr[data-alt-satir]')].find((s) => (s.dataset['satir'] ?? s.dataset['altSatir']) === k) ?? null;
-const satirBul = async (k: string) => { await waitFor(() => { expect(satir(k)).not.toBeNull(); }); return satir(k)!; };
-const satirlar = () => [...document.querySelectorAll<HTMLElement>('tr[data-satir]')].map((s) => s.dataset['satir']);
-const hucre = (k: string, sutun: string) => satir(k)!.querySelector<HTMLElement>(`td[data-sutun="${sutun}"]`)!;
-const cip = (ad: RegExp) => within(screen.getByRole('group', { name: 'Süzgeç' })).queryByRole('button', { name: ad });
-const menu = (ad: string) => within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).queryByRole('button', { name: ad });
-const gruplar = () => [...document.querySelectorAll('th[scope="rowgroup"]')].map((g) => g.textContent);
 const ara = (deger: string) => { fireEvent.change(screen.getByLabelText('Tesis içinde ara'), { target: { value: deger } }); };
 const duzenle = async () => { await tablo(); fireEvent.click(screen.getByRole('button', { name: 'Düzenle' })); };
-const bitti = () => { fireEvent.click(screen.getByRole('button', { name: 'Bitti' })); };
-// Hücreye basılır, değer yazılır ya da listeden seçilir; kayıt alandan çıkınca gider.
-const hucreDugmesi = (ad: string) => screen.getByRole('button', { name: (n) => n.startsWith(`${ad}:`) });
-const hucreAc = (ad: string) => { fireEvent.click(hucreDugmesi(ad)); return screen.getByLabelText<HTMLInputElement>(ad); };
-const hucreYaz = (ad: string, deger: string) => { const g = hucreAc(ad); fireEvent.change(g, { target: { value: deger } }); fireEvent.blur(g); };
-const sec = async (k: string) => { fireEvent.click(within(await satirBul(k)).getByRole('checkbox')); };
 const topluIslem = (ad: string) => { fireEvent.click(within(screen.getByRole('toolbar', { name: 'Tesis: toplu işlem' })).getByRole('button', { name: ad })); };
 const pencereAc = async (k: string) => { fireEvent.click(await satirBul(k)); return screen.findByRole('dialog'); };
-// Verilen adrese gelen isteği reddeder; istek yine kaydedilir.
-const reddet = (yolSonu: string, govde: unknown, durum = 409, kez = Infinity) => {
-  const asil = vi.mocked(fetch).getMockImplementation()!;
-  let kalan = kez;
-  vi.mocked(fetch).mockImplementation((a, s) => {
-    if (!String(a).endsWith(yolSonu) || kalan <= 0) return asil(a, s);
-    kalan -= 1;
-    void asil(a, s);
-    return Promise.resolve(new Response(JSON.stringify(govde), { status: durum }));
-  });
-};
 
 describe('tek tesis tablosu (5359)', () => {
   it('iş merkezi grup başlığı, istasyon satır, makineleri altında; istasyonsuz makine ayrı grupta; pasif istasyon süzgecinde', async () => {
@@ -619,7 +597,7 @@ describe('yeni kayıt ve tablo seçenekleri (5359)', () => {
     expect(within(pencere).getByLabelText<HTMLSelectElement>(/İş merkezi/).value).toBe('3');
     fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
     ara('T-01');
-    fireEvent.click(screen.getAllByRole('button', { name: 'İstasyon' }).at(0)!);
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni istasyon' }));
     pencere = await screen.findByRole('dialog', { name: 'Yeni istasyon' });
     expect(within(pencere).getByLabelText<HTMLSelectElement>(/İş merkezi/).value).toBe('1');
     fireEvent.change(within(pencere).getByLabelText(/^Ad/), { target: { value: 'Torna Yeni' } });
@@ -687,7 +665,7 @@ describe('yeni kayıt ve tablo seçenekleri (5359)', () => {
     goster(<Istasyonlar />, MAKINELER_ADRESI);
     await satirBul('mak:21');
     ara('M-02');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Makine' }).at(0)!);
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni makine' }));
     let pencere = await screen.findByRole('dialog', { name: 'Yeni makine' });
     expect(within(pencere).getByRole('button', { name: 'Yeni makinenin istasyonu' }).textContent).toContain('T-01');
     fireEvent.change(within(pencere).getByLabelText(/Makine adı/), { target: { value: 'Torna Tezgahı' } });
@@ -696,7 +674,7 @@ describe('yeni kayıt ve tablo seçenekleri (5359)', () => {
     expect(POSTLAR(cagrilar)[0]).toEqual({ yontem: 'POST', yol: '/makineler', govde: { kod: 'T-01-M-1', ad: 'Torna Tezgahı', tur: null, istasyonId: 10 } });
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
     ara('');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Makine' }).at(0)!);
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni makine' }));
     pencere = await screen.findByRole('dialog', { name: 'Yeni makine' });
     fireEvent.change(within(pencere).getByLabelText(/Makine adı/), { target: { value: 'Freze Tezgahı' } });
     fireEvent.click(within(pencere).getByRole('checkbox', { name: 'Bu makine için yeni istasyon aç' }));

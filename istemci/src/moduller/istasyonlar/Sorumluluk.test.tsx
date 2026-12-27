@@ -78,26 +78,31 @@ function goster() {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('İstasyonlar > Sorumluluk (RACI)', () => {
-  it('matrisi salt okunur gösterir: hücre ve faaliyet düğmesi yok, okuyana düzenleme bağlantısı yok', async () => {
+  const hucre = (faaliyet: string, sira: number) => within(screen.getByRole('table', { name: 'Sorumluluk matrisi' })).getByText(faaliyet).closest('tr')!.querySelectorAll('td')[sira]!.textContent;
+  const OPERATOR = 1;
+  const KALITE = 2;
+
+  it('matrisi salt okunur gösterir: hücre düğmesi yok, okuyana düzenleme bağlantısı yok; son satır rollerin kişileri', async () => {
     const yollar = sunucuKur(OKUYUCU);
     goster();
     const tablo = await screen.findByRole('table', { name: 'Sorumluluk matrisi' });
-    expect(within(tablo).getByText('İlk parça onayı')).toBeTruthy();
-    expect(within(tablo).getByLabelText('İlk parça onayı, Operatör: Yapan')).toBeTruthy();
-    expect(screen.queryAllByRole('button').filter((b) => b.closest('table') !== null)).toEqual([]);
-    expect(screen.queryByRole('button', { name: 'Faaliyet ekle' })).toBeNull();
-    expect(screen.queryByRole('link', { name: /Personel'de düzenle/ })).toBeNull();
+    await within(tablo).findByText('İlk parça onayı');
+    expect(within(tablo).getByRole('columnheader', { name: /Operatör \(1 kişi\)/ })).toBeTruthy();
+    expect(hucre('İlk parça onayı', OPERATOR)).toBe('R Yapan');
+    expect(hucre('İlk parça onayı', KALITE)).toBe('A Onaylayan');
+    expect(hucre('Uygunsuz ürün kararı', OPERATOR)).toBe('—Girilmemiş');
+    expect(within(tablo).getByText('ORN-Zeynep S.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
+    expect(screen.queryByRole('link', { name: "Personel'de düzenle" })).toBeNull();
     // Tesis verisi bu bölümde istenmez; yalnız matris ve kapsam listeleri okunur.
     expect(yollar.filter((y) => y !== '/oturum').every((y) => y.startsWith('/raci') || y === '/is-merkezleri' || y === '/istasyonlar')).toBe(true);
   });
 
-  it('düzenleyebilene de hücre düğmesi yok; Personel > Sorumluluk bağlantısı gösterilir', async () => {
+  it('düzenleyebilene de hücre düzenleme yok; Personel > Sorumluluk bağlantısı gösterilir', async () => {
     sunucuKur(DUZENLEYEN);
     goster();
-    const tablo = await screen.findByRole('table', { name: 'Sorumluluk matrisi' });
-    expect(within(tablo).queryAllByRole('button')).toEqual([]);
-    expect(screen.getByRole('link', { name: /Personel'de düzenle/ }).getAttribute('href')).toBe('/personel/raci');
-    expect(screen.queryByRole('button', { name: /^Kaydet/ })).toBeNull();
+    expect((await screen.findByRole('link', { name: "Personel'de düzenle" })).getAttribute('href')).toBe('/personel/raci');
+    expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
   });
 
   it('personeli göremeyen bölümü açamaz ve matris istenmez', async () => {
@@ -110,30 +115,39 @@ describe('İstasyonlar > Sorumluluk (RACI)', () => {
   it('seçilen istasyonun ve iş merkezinin matrisini ister; kapsama özel hücre işaretli, tesiste işaret yok', async () => {
     const yollar = sunucuKur(OKUYUCU);
     goster();
-    const tesis = await screen.findByRole('table', { name: 'Sorumluluk matrisi' });
-    expect(within(tesis).getByLabelText('İlk parça onayı, Kalite: Onaylayan')).toBeTruthy();
-    expect(screen.queryAllByLabelText(/bu kapsama özel/)).toEqual([]);
+    await screen.findByText('İlk parça onayı');
+    expect(screen.queryByText('bu kapsama özel')).toBeNull();
     const kapsam = screen.getByLabelText('Kapsam');
     await waitFor(() => { expect(within(kapsam).queryByText('İstasyon: ORN-T01 CNC torna 1')).not.toBeNull(); });
     // Pasif iş merkezi kapsam olarak sunulmaz.
     expect(within(kapsam).queryByText(/IM-ORN-02/)).toBeNull();
     fireEvent.change(kapsam, { target: { value: 'i11' } });
-    expect(await screen.findByLabelText('İlk parça onayı, Operatör: Onaylayan, bu kapsama özel')).toBeTruthy();
-    expect(screen.getByLabelText('İlk parça onayı, Kalite: Danışılan, bu kapsama özel')).toBeTruthy();
-    expect(screen.getByLabelText('Uygunsuz ürün kararı, Kalite: Yapan')).toBeTruthy();
+    expect(await screen.findAllByText('bu kapsama özel')).toHaveLength(2);
+    expect(hucre('İlk parça onayı', OPERATOR)).toBe('A Onaylayanbu kapsama özel');
+    expect(hucre('İlk parça onayı', KALITE)).toBe('C Danışılanbu kapsama özel');
+    expect(hucre('Uygunsuz ürün kararı', KALITE)).toBe('R Yapan');
     expect(yollar).toContain('/raci?istasyonId=11');
-    fireEvent.change(kapsam, { target: { value: 'm1' } });
+    fireEvent.change(screen.getByLabelText('Kapsam'), { target: { value: 'm1' } });
     await waitFor(() => { expect(yollar).toContain('/raci?isMerkeziId=1'); });
   });
 
-  it('süreç süzgeci yalnız o süreci gösterir; pasif faaliyet hiç gösterilmez', async () => {
+  it('süreç süzgeci yalnız o süreci ve rollerin kişilerini gösterir; pasif faaliyet hiç gösterilmez', async () => {
     sunucuKur(OKUYUCU);
     goster();
-    const tablo = await screen.findByRole('table', { name: 'Sorumluluk matrisi' });
-    expect(within(tablo).queryByText('Eski faaliyet')).toBeNull();
-    expect(within(tablo).getByText('Uygunsuz ürün kararı')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Süreç'), { target: { value: 'kalite' } });
-    await waitFor(() => { expect(within(tablo).queryByText('İlk parça onayı')).toBeNull(); });
-    expect(within(tablo).getByText('Uygunsuz ürün kararı')).toBeTruthy();
+    await screen.findByText('İlk parça onayı');
+    expect(screen.queryByText('Eski faaliyet')).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Süzgeç' })).getByRole('button', { name: /^Kalite 1/ }));
+    expect(screen.queryByText('İlk parça onayı')).toBeNull();
+    expect(screen.getByText('Uygunsuz ürün kararı')).toBeTruthy();
+    expect(screen.getByText('ORN-Ali K.')).toBeTruthy();
+  });
+
+  it('matris okunamazsa kapsam seçimi kalır, yeniden denenebilir', async () => {
+    sunucuKur(OKUYUCU);
+    const asil = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((a, s) => (String(a).includes('/raci') ? Promise.resolve(new Response('{}', { status: 500 })) : asil(a, s)));
+    goster();
+    expect(await screen.findByRole('button', { name: /Yeniden dene/ })).toBeTruthy();
+    expect(screen.getByLabelText('Kapsam')).toBeTruthy();
   });
 });
