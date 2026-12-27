@@ -22,6 +22,8 @@ export function TopluZam({ o, m: guncel, bugun, kapat }: { o: IkEkranOzellikleri
   const [m, acilisYaz] = useState(guncel);
   // Liste sunucuya parça parça gider: sonraki parça geri dönerse ücreti yazılmış olanlar yeniden hesaba girmez.
   const [yazilan, yazilanYaz] = useState<ReadonlySet<string>>(new Set());
+  // Gönderilen tutarlar: kişi yenilemeden önce oranı değiştirse de yazılmış olan, ekrandaki yeni oranla değil gönderilenle tanınır.
+  const [gonderilen, gonderilenYaz] = useState<readonly { id: string; tarih: string; brut: number }[]>([]);
   const [hata, hataYaz] = useState<string | null>(null);
   const sabit = ikSabitleri();
   const [tarih, tarihYaz] = useState(gelecekAyBasi(bugun));
@@ -45,8 +47,9 @@ export function TopluZam({ o, m: guncel, bugun, kapat }: { o: IkEkranOzellikleri
 
   const degisti = degisen.some(({ p }) => { const k = o.depo.al(p.id); return k === null || okunanSurum(k) !== okunanSurum(p); });
   const yenile = () => {
-    const biten = degisen.filter(({ p, nb }) => { const k = o.depo.al(p.id); return k !== null && ucretTarihte(guncel, k as typeof p, t) === nb; });
-    yazilanYaz(new Set([...yazilan, ...biten.map(({ p }) => p.id)]));
+    const guncelKisiler = new Map(guncel.activeEmps().map((p) => [p.id, p]));
+    const biten = gonderilen.filter((g) => { const p = guncelKisiler.get(g.id); return p !== undefined && ucretTarihte(guncel, p, g.tarih) === g.brut; });
+    yazilanYaz(new Set([...yazilan, ...biten.map((g) => g.id)]));
     acilisYaz(guncel);
     hataYaz(null);
   };
@@ -58,6 +61,7 @@ export function TopluZam({ o, m: guncel, bugun, kapat }: { o: IkEkranOzellikleri
   const uygula = async () => {
     const kayitlar = degisen.map((x) => ucretEkle(x.p, t, x.nb, neden, 'Toplu güncelleme', bugun));
     hataYaz(null);
+    gonderilenYaz([...gonderilen, ...degisen.map((x) => ({ id: x.p.id, tarih: t, brut: x.nb }))]);
     try {
       await komut.topluKaydet(kayitlar, { uyariFormda: true });
     } catch (h) {

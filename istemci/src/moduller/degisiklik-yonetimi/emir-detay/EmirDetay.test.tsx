@@ -575,4 +575,21 @@ describe('Emir kalemi kartı hep ekrandadır', () => {
     kalemiKaydet('PRC-001');
     await waitFor(() => { expect(surumler).toEqual([4, 5]); });
   });
+
+  it('kaydı değiştirmeyen bir kayıttan sonra başkasının yazdığı yine ezilmez', async () => {
+    const d = await kalemEkrani(kalemliEmir(5, 'ORN-başkası yazdı', 'ORN-iki'));
+    const asil = globalThis.fetch;
+    let ilk = true;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      if (!adres.endsWith('/kalem-kaydet')) return asil(adres, ayar);
+      if (ilk) { ilk = false; return json(200, {}); }
+      return asil(adres, ayar);
+    }));
+    // Sondaki boşluğu sunucu atar: kayıt kabul edilir, kalem aynı kalır.
+    ozetYaz('PRC-001', 'ORN-bir ');
+    kalemiKaydet('PRC-001');
+    expect(await screen.findByText('PRC-001 kaydedildi.')).toBeTruthy();
+    ozetYaz('PRC-001', 'ORN-benim');
+    expect(await baskasiYazarkenKaydet('arkada yenilendi', d, () => { kalemiKaydet('PRC-001'); })).toEqual([409]);
+  });
 });

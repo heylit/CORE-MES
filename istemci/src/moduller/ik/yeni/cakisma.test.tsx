@@ -192,6 +192,14 @@ describe('Toplu zam açıkken ücreti başkası değiştirir', () => {
     await waitFor(() => { expect(d.istekler.at(-1)?.durum).toBe(200); });
     expect((d.istekler.at(-1)?.govde as unknown as Toplu).kayitlar.map((k) => k.kimlik)).toEqual(['emp_b']);
   });
+
+  it('listenin bir parçası yazılmışken yenilemeden önce oran değişirse de o çalışanlara ikinci kez zam yapılmaz', async () => {
+    const d = await ac((v) => zamlanmis(zamlanmis(v, 'emp_b', 50000, '2026-11-01'), 'emp_a', 55000, '2026-11-01'), 'emp_b');
+    await baskasiYazarkenKaydet('uyarıdan sonra yeniden Kaydet', d, uygula);
+    fireEvent.change(within(pencere()).getByDisplayValue('10'), { target: { value: '12' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
+    expect(satirlar()).toHaveLength(1);
+  });
 });
 
 describe('Silme onayı açıkken kayıt değişir', () => {
