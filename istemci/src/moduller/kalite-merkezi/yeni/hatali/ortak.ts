@@ -1,6 +1,11 @@
-import type { HataliKokNedeni, KmFormOlcumu, KmHataliIncelemeCevabi, KmHataliIncelemeGovdesi, KmHataliKararGovdesi, KmHataliSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type {
+  HataliKokNedeni, KmFormOlcumu, KmHataliIncelemeCevabi, KmHataliIncelemeGovdesi, KmHataliKararCevabi, KmHataliKararGovdesi, KmHataliSatiri,
+} from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { HATALI_KURUL_BIRIM_ADLARI, HATALI_KURULLARI, type KurulKipi } from '#paylasilan/sozlesme/hatali-kurul-sabitleri.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { olcumSonucu, type OlcumSatiri } from '../giris/KontrolBolumleri.tsx';
+
+export { eksikBirakir, sokmeUyarisi } from '#paylasilan/sozlesme/hatali-kurul-sabitleri.ts';
 
 export type HataliKarari = KmHataliKararGovdesi['karar'];
 export type Ciddiyet = KmHataliKararGovdesi['ciddiyet'];
@@ -33,9 +38,35 @@ export const KARAR_TONU = { rework: 'bilgi', kabul: 'tamam', sartli_kabul: 'uyar
 export const KARAR_SONUCU: Record<HataliKarari, string> = {
   rework: 'reworke gönderildi', kabul: 'kabul edildi', sartli_kabul: 'şartlı kabul edildi', hurda: 'hurdaya ayrıldı', red: 'reddedildi',
 };
-// 4871: kabul edilen parçaya yeni etiket basılmaz; üstünde kalan hatalı etiketi parçayı yeniden ayırtır.
-export const sokmeUyarisi = (karar: HataliKarari): string | null => (karar === 'kabul' || karar === 'sartli_kabul' ? 'Parçadaki hatalı etiketini sökün' : null);
-export const eksikBirakir = (karar: HataliKarari): boolean => karar === 'hurda' || karar === 'red';
+// 4877: numara yoksa karar daha uygulanmadı; son kurul imzası uygular ve uygunsuzluk kaydını açar.
+export const imzaBekler = (c: Pick<KmHataliKararCevabi, 'ncrNo'>): boolean => c.ncrNo === null;
+export function kararIletisi(karar: HataliKarari, c: Pick<KmHataliKararCevabi, 'kayit' | 'ncrNo' | 'kurul'>): string {
+  const bas = `${c.kayit.uretimEmri.emirNo}: ${String(c.kayit.adet)} adet`;
+  const bekleyen = c.kurul === null || c.kurul.bekleyenler.length === 0 ? '' : `; imza bekleyen: ${c.kurul.bekleyenler.join(', ')}`;
+  return imzaBekler(c) ? `${bas} ${KARAR_ADI[karar].toLocaleLowerCase('tr')} kararı kurula gönderildi${bekleyen}` : `${bas} ${KARAR_SONUCU[karar]}, ${c.ncrNo!} açıldı${bekleyen}`;
+}
+// Karar yazılmadan önce kimlerin imzalayacağı; minörde kurul yoktur.
+export function kurulBilgisi(ciddiyet: Ciddiyet): string | null {
+  const kurul = HATALI_KURULLARI[ciddiyet];
+  return kurul && `Kurul imzası toplanacak: ${kurul.degerlendiren.map((b) => HATALI_KURUL_BIRIM_ADLARI[b]).join(', ')}; son imza ${HATALI_KURUL_BIRIM_ADLARI[kurul.onaylayan]}.`;
+}
+// `kip`: seçilen karara konmuş kurul ayarı; ayar daha okunmadıysa ya da karar seçilmediyse null, o zaman uygulanma anı söylenmez.
+export const kararZamani = (kurulVar: boolean, kip: KurulKipi | null): string => (!kurulVar ? 'Karar geri alınamaz; uygunsuzluk kaydı açılır.'
+  : kip === null ? '' : kip === 'gec' ? 'Karar hemen uygulanır ve geri alınamaz; kurul imzaları sonra toplanır.' : 'Karar, kurul imzaları tamamlanınca uygulanır.');
+const TEK_IMZA = 'Tek imza yeter: karar hemen uygulanır.';
+const BEKLEME_METNI: Readonly<Record<KurulKipi, string>> = {
+  durdur: 'İmzalar bitmeden bu parçaların katılacağı adım başlamaz.', uyar: 'Emir ve makine beklemez, yalnız bu parçalar ayrılmış kalır.', gec: 'Emir ve makine beklemez.',
+};
+// Kalite terminalinin dar yeri: kimler imzalar ve karar ne zaman uygulanır.
+export const kurulKarariMetni = (ciddiyet: Ciddiyet, kip: KurulKipi | null): string => {
+  const kurul = kurulBilgisi(ciddiyet);
+  return kurul === null ? TEK_IMZA : `${kurul} ${kararZamani(true, kip)}`.trimEnd();
+};
+// Seçilen ciddiyetin sonucu: kimler imzalar ve o sırada iş durur mu.
+export const kurulAciklamasi = (ciddiyet: Ciddiyet, kip: KurulKipi | null): string => {
+  const kurul = kurulBilgisi(ciddiyet);
+  return kurul === null ? TEK_IMZA : [kurul, kip && BEKLEME_METNI[kip]].filter(Boolean).join(' ');
+};
 // 4019: parçanın çıktığı makine; 4019 öncesi kayıtta ya da makinesi bilinmeyen adımda yoktur, uydurulmaz.
 export const makineMetni = (k: Pick<KmHataliSatiri, 'makine'>): string => (k.makine ? `${k.makine.kod} ${k.makine.ad}` : '—');
 

@@ -3,6 +3,7 @@ import { bulunamadi, cakisma, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { kesmeDegeriEkleGovdesi, kesmeDegeriKaydetGovdesi, KesmeDegeriYazmaCevabi, KesmeDegerleriCevabi } from '#paylasilan/sozlesme/proses-kesme.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
+import { prosesListeIzleri } from './iz.ts';
 import { cakisanKesmeSatiri, kesmeKapsamReddi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -10,10 +11,11 @@ import * as sorgular from './sorgular.ts';
 export async function kesmeDegerleriListesi(db: Db): Promise<KesmeDegerleriCevabi> {
   const satirlar = await sorgular.kesmeDegerleri(db);
   const adlar = await kisiAdlari(db, satirlar.map((s) => s.guncelleyenId));
+  const izler = await prosesListeIzleri(db, 'kesme');
   return {
     degerler: satirlar.map(({ guncelleyenId, capAlt, capUst, vc, ilerleme, ...s }) => ({
       ...s, capAlt: capAlt === null ? null : Number(capAlt), capUst: capUst === null ? null : Number(capUst), vc: Number(vc), ilerleme: Number(ilerleme),
-      guncelleyen: adlar.get(guncelleyenId) ?? null,
+      guncelleyen: adlar.get(guncelleyenId) ?? null, iz: izler.get(s.id),
     })),
   };
 }

@@ -69,7 +69,7 @@ describe('5312 parça kalmadı: liste', () => {
 });
 
 describe('5312 parça kalmadı: emir sayfası', () => {
-  const DURUM: TelafiDurumuCevabi = { hurda: 10, red: 0, fazla: 0, onceki: 0, onerilen: 10, teslim: null, engel: null, kaynak: { id: 1, emirNo: 'ORN-1' }, telafiKaynagi: null, telafiler: [] };
+  const DURUM: TelafiDurumuCevabi = { hurda: 10, red: 0, fazla: 0, onceki: 0, onerilen: 10, kuruldaki: 0, teslim: null, engel: null, kaynak: { id: 1, emirNo: 'ORN-1' }, telafiKaynagi: null, telafiler: [] };
   const kur = (kisi: typeof YAZAR, emir: IzlemeEmri, telafi: TelafiDurumuCevabi = DURUM) => {
     sunucuKur(kisi, {
       [`GET /uretim-emirleri/${String(emir.id)}`]: () => json(200, { emir, kayitlar: [] } satisfies EmirAyrintiCevabi),

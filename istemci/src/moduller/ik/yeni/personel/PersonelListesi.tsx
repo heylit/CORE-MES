@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { izSutunlari } from '../ortak/iz-sutunu.ts';
 import { Rozet } from '../../../../ortak/arayuz/Rozet.tsx';
 import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
+import { useListeKipi } from '../../../../ortak/arayuz/liste-kipi.ts';
 import { Secim } from '../../../../ortak/arayuz/Alan.tsx';
 import { Tablo, type Sutun } from '../../../../ortak/arayuz/Tablo.tsx';
 import type { MenuOgesi } from '../../../../ortak/arayuz/Menu.tsx';
@@ -62,9 +64,10 @@ export function PersonelListesi(o: IkEkranOzellikleri) {
   }, [tumu, izinler, s, sira, motor, kalan]);
   const aktifSayisi = tumu.filter((p) => aktifMi(p, gun)).length;
 
+  const kip = useListeKipi();
   const sutunlar: Sutun<Personel>[] = [
     { anahtar: 'ad', baslik: 'Çalışan', hucre: (p) => <KisiHucresi personel={p} />, sirala: true, csv: (p) => `${p.ad ?? ''} ${p.soyad ?? ''}`.trim() },
-    { anahtar: 'sicil', baslik: 'Sicil', hucre: (p) => p.sicilNo || YOK, sirala: true, mono: true },
+    { anahtar: 'sicil', baslik: 'Sicil', kirilmaz: true, hucre: (p) => p.sicilNo || YOK, sirala: true, mono: true },
     { anahtar: 'dept', baslik: 'Departman', hucre: (p) => departmanAdi(p.departmanId), sirala: true },
     { anahtar: 'giris', baslik: 'İşe giriş', hucre: (p) => tarih(p.iseGiris), sirala: true, kirilmaz: true },
     { anahtar: 'kidem', baslik: 'Kıdem', sirala: true, hucre: (p) => kidemMetni(p, gun) ?? YOK },
@@ -91,6 +94,7 @@ export function PersonelListesi(o: IkEkranOzellikleri) {
         );
       },
     },
+    ...izSutunlari(depo, (p: Personel) => p.id),
   ];
 
   const listeyiIndir = () => {
@@ -147,7 +151,7 @@ export function PersonelListesi(o: IkEkranOzellikleri) {
         {motor && secim('belge', 'Belge durumu', [{ deger: 'eksik', baslik: 'Eksik belgesi olanlar' }], 'Tüm belge durumları')}
       </div>
       <Tablo
-        etiket="Personel listesi" sutunlar={sutunlar} satirlar={liste} satirAnahtari={(p) => p.id} satirSec={(p) => { git('calisan', p.id); }}
+        etiket="Personel listesi" kip={kip} sutunlar={sutunlar} satirlar={liste} satirAnahtari={(p) => p.id} satirSec={(p) => { git('calisan', p.id); }}
         siralama={sira} siralamaDegistir={(x) => { siraYaz(x as Siralama<PersonelSiraAlani> | null); }}
         bosMesaj={tumu.length ? 'Sonuç bulunamadı. Arama veya filtreleri değiştirin.' : 'Henüz personel yok. İlk çalışanı ekleyerek özlük dosyasını oluşturun.'}
         arac={{

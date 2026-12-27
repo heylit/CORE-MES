@@ -34,6 +34,23 @@ describe('Kayıtlar', () => {
     await screen.findByText('Bu filtrede kayıt yok.');
   });
 
+  it('5047: belge satırı belgenin, avans satırı ödemenin izini gösterir', async () => {
+    const ham = ornekHamVeri();
+    const iz = (ad: string) => ({ acan: { ad, zaman: '2026-08-05T08:00:00.000Z' }, duzenleyen: null });
+    sunucuKur(OKUYAN, {}, {
+      ...ham,
+      belgeler: ham.belgeler.map((b) => (b.id === 2 ? { ...b, iz: iz('Örnek Belgeci') } : b)),
+      odemeler: ham.odemeler.map((o) => (o.id === 4 ? { ...o, iz: iz('Örnek Ödemeci') } : o)),
+    });
+    finansAc(ADRES);
+    const son = (r: HTMLElement) => (r as HTMLTableRowElement).cells[7]!;
+    expect(within(son(await hammaddeSatiri())).getByText('Örnek Belgeci')).toBeTruthy();
+    expect(screen.getAllByRole('columnheader').at(-1)?.textContent).toBe('Açan / düzenleyen');
+    expect(screen.getAllByText('Örnek Ödemeci').length).toBeGreaterThan(0);
+    const izsiz = screen.getAllByRole('row').find((r) => (r as HTMLTableRowElement).cells[2]?.textContent === 'S-1')!;
+    expect(son(izsiz).textContent).toBe('—');
+  });
+
   it('yazma yetkisi olmayan satırı açar ama düzeltemez, iptal göremez', async () => {
     const istekler = sunucuKur(OKUYAN);
     finansAc(ADRES);

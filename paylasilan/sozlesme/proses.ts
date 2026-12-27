@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import type { PfmeaOnceligi } from '../pfmea.ts';
 import { surumSemasi } from '../surum.ts';
@@ -159,7 +160,7 @@ export const ncKutuphaneCevabi = z.object({
     onRota: z.object({ id: z.number().int(), tanim: z.string(), opNo: z.number().int() }).nullable(),
     revizyonKodu: z.string().nullable(), ad: z.string(), kontrol: z.enum(NC_KONTROLLERI).nullable(),
     makine: z.object({ id: z.number().int(), kod: z.string() }).nullable(), durum: z.enum(NC_DURUMLARI), guncelleme: zamanSemasi,
-    onay: zamanSemasi.nullable(), onaylayan: z.string().nullable(),
+    onay: zamanSemasi.nullable(), onaylayan: z.string().nullable(), iz: kayitIziSemasi.optional(),
   })),
 });
 export type NcKutuphaneCevabi = z.output<typeof ncKutuphaneCevabi>;
@@ -204,6 +205,8 @@ export const prosesPanoSatiri = z.object({
   }).nullable(),
   // Kullanımdaki (eski olmayan) programlar; hiç programı yoksa null. onaysiz: taslak ya da yalnız doğrulanmış.
   nc: z.object({ program: z.number().int(), onaysiz: z.number().int() }).nullable(),
+  // PFMEA'yı başlatan ve son kaydeden; PFMEA başlatılmamışsa yoktur.
+  pfmeaIzi: kayitIziSemasi.optional(),
 });
 export const prosesPanoCevabi = z.object({
   satirlar: z.array(prosesPanoSatiri),

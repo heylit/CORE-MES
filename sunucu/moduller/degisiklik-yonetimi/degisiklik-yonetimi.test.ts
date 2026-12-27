@@ -644,6 +644,25 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     assert.equal(await kisit("UPDATE degisiklik_yonetimi_emir SET durum = 'karar' WHERE id = $1", [e.id]), 'degisiklik_yonetimi_emir_yayinli');
   });
 
+  test('5047: tek listede açan ve son düzenleyen kaydın geçmişinden; aynı numaralı talep ve emir karışmaz, okundu teyidi düzenleme sayılmaz', async () => {
+    const izi = async (tur: 'talep' | 'emir', id: number, no: string) => {
+      const iz = (await tamam<DegisiklikListeCevabi>(acan, 'GET', `${K}/degisiklikler?kapsam=tumu&ara=${no}`)).satirlar.find((x) => x.tur === tur && x.id === id)?.iz;
+      return [iz?.acan.ad ?? null, iz?.duzenleyen?.ad ?? null];
+    };
+    const [ACAN, ONAYLAYAN] = ['Deneme dy-acan', 'Deneme dy-onaylayan'];
+    let t = await talepAc();
+    assert.deepEqual(await izi('talep', t.id, t.no), [ACAN, null]);
+    t = await tamam(onaylayan, 'POST', `${K}/talepler/${t.id}/siniflandir`, { sinif: 'D2', aciliyet: 'acil', cevaplar: { ...cevaplar, fff: 'hayir' }, surum: t.surum });
+    assert.deepEqual(await izi('talep', t.id, t.no), [ACAN, ONAYLAYAN]);
+    const e = await emreKadar('P2');
+    assert.deepEqual(await izi('emir', e.id, e.no), [ACAN, null]);
+    await tamam(onaylayan, 'POST', `${K}/emirler/${e.id}/taslak-ac`, { surum: e.surum });
+    assert.deepEqual(await izi('emir', e.id, e.no), [ACAN, ONAYLAYAN]);
+    await vt().sorgu(`INSERT INTO degisiklik_yonetimi_gecmis (emir_id, olay, kisi_id, ozet) VALUES ($1, 'ecn_okundu', $2, 'ORN')`, [e.id, acanId]);
+    assert.deepEqual(await izi('emir', e.id, e.no), [ACAN, ONAYLAYAN]);
+    assert.deepEqual(await izi('talep', t.id, t.no), [ACAN, ONAYLAYAN]);
+  });
+
   test('listeler, görevlerim, son ürünler, konfigürasyon, izlenebilirlik ve raporlar', async () => {
     const t = await talepAc({ baslik: 'Liste denemesi benzersiz' });
     const acik = await tamam<TalepListeCevabi>(acan, 'GET', `${K}/talepler?ara=benzersiz`);

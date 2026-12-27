@@ -118,7 +118,7 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     assert.ok(kmHataliBekleyenCevabi.parse(liste.json()).kayitlar.some((k) => k.id === kayitId));
 
     const r = await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, {
-      karar: 'rework', ncrKimlik: 'ncr-hp-1', ncrNo: 'NCR-2026-901', ciddiyet: 'Majör', not: 'sökülüp yeniden işlenir',
+      karar: 'rework', ncrKimlik: 'ncr-hp-1', ncrNo: 'NCR-2026-901', ciddiyet: 'Minör', not: 'sökülüp yeniden işlenir',
     });
     assert.equal(r.statusCode, 200, r.body);
     const c = kmHataliKararCevabi.parse(r.json());
@@ -146,7 +146,7 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     const ver = async (n: number) => {
       const r = await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${idler[n]!}/karar`, { karar: 'kabul', ncrKimlik: `ncr-sira-${n}`, ciddiyet: 'Minör' });
       assert.equal(r.statusCode, 200, r.body);
-      const { ncrNo } = kmHataliKararCevabi.parse(r.json());
+      const ncrNo = kmHataliKararCevabi.parse(r.json()).ncrNo ?? '';
       assert.equal((await o().vt.tx((db) => sorgular.kayitGovdesi(db, 'ncr', `ncr-sira-${n}`)))?.no, ncrNo, 'cevap kayda yazılan numaradır');
       return ncrNo;
     };
@@ -182,7 +182,7 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
 
   test('reddedilen: operatör 403; geçersiz karar ve kimlik 400; ikinci karar 409 ve NCR yazılmaz; var olan NCR kimliği kararı geri alır', async () => {
     const kayitId = await hatali(await calisanEmir(10), 1);
-    const govde = { karar: 'red', ncrKimlik: 'ncr-hp-3', ncrNo: 'NCR-2026-903', ciddiyet: 'Majör' };
+    const govde = { karar: 'red', ncrKimlik: 'ncr-hp-3', ncrNo: 'NCR-2026-903', ciddiyet: 'Minör' };
     assert.equal((await istek('operator', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, govde)).statusCode, 403);
     assert.equal((await istek('operator', 'GET', '/kalite-merkezi/hatali/bekleyenler')).statusCode, 403);
     assert.equal((await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, { ...govde, karar: 'belki' })).statusCode, 400);
@@ -237,7 +237,7 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     assert.equal(await satirSayisi(kayitId), 3);
 
     const r = await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, {
-      karar: 'rework', ncrKimlik: 'ncr-hi-1', ncrNo: 'NCR-2026-931', ciddiyet: 'Majör', inceleme: { ...BOS, beklenenSira: 3, kokNeden: 'tezgah' },
+      karar: 'rework', ncrKimlik: 'ncr-hi-1', ncrNo: 'NCR-2026-931', ciddiyet: 'Minör', inceleme: { ...BOS, beklenenSira: 3, kokNeden: 'tezgah' },
     });
     assert.equal(r.statusCode, 200, r.body);
     const son = await formu(kayitId);
@@ -367,7 +367,7 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     let karar: ReturnType<typeof istek> | undefined;
     await o().vt.tx(async (db) => {
       await hataliIncele(db, yoneticiId, kayitId, { ...BOS, beklenenSira: 0, bulgu: 'önce' });
-      karar = istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, { karar: 'red', ncrKimlik: 'ncr-hi-3', ncrNo: 'NCR-2026-933', ciddiyet: 'Majör' });
+      karar = istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, { karar: 'red', ncrKimlik: 'ncr-hi-3', ncrNo: 'NCR-2026-933', ciddiyet: 'Minör' });
       void karar.then(() => { kararBitti = true; });
       await bekle(600);
       assert.equal(kararBitti, false, 'karar incelemeyi bekler');
@@ -415,7 +415,7 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
   test('1074: hatalı parça NCR\'si emre karantinasız bağlanır, kapanışın NCR maddesi onu okur; genel yazma bağı değiştiremez ve düşüremez', async () => {
     const emirId = await calisanEmir(10);
     const kayitId = await hatali(emirId, 1);
-    const r = await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, { karar: 'red', ncrKimlik: 'ncr-hp-10', ncrNo: 'NCR-2026-910', ciddiyet: 'Majör' });
+    const r = await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, { karar: 'red', ncrKimlik: 'ncr-hp-10', ncrNo: 'NCR-2026-910', ciddiyet: 'Minör' });
     assert.equal(r.statusCode, 200, r.body);
     const ncr = await o().vt.tx((db) => sorgular.kayitGovdesi(db, 'ncr', 'ncr-hp-10'));
     assert.deepEqual([ncr?.[KAYNAK_EMIR_ALANI], ncr?.emir, ncr?.lot, ncr?.durum], [emirId, '', '', 'Açık']);

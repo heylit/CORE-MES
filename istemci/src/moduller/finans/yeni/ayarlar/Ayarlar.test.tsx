@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import '../test-bolumler.ts';
+import { ornekHamVeri } from '../ornek-ham-veri.ts';
 import { finansAc, json, sunucuKur, type Istek } from '../test-ortak.tsx';
 
 // Ayarlar finans.ayar ya da tanım eylemlerinden birini ister (menü işlemi); kur ve faiz girişi finans.kur-yaz. Kişiler uydurmadır.
@@ -58,6 +59,22 @@ describe('F4 ayarlar', () => {
     expect(postlar(istekler)[0]!.govde).toMatchObject({ ad: 'Kira', kategori: 'kira', aktif: false, surum: 1 });
   });
 
+  it.each([['hesaplar', 'Hesaplar', 'Örnek Hesapçı'], ['kdv', 'KDV oranları', 'Örnek Oran'], ['sabit', 'Sabit kıymetler', 'Örnek Kıymet']])(
+    '5047: %s sekmesinde açan ve son düzenleyen', async (sekme, tablo, ad) => {
+      const iz = (acan: string) => ({ acan: { ad: `${acan} Açan`, zaman: '2026-10-01T07:00:00.000Z' }, duzenleyen: { ad: `${acan} Düzenleyen`, zaman: '2026-10-02T07:00:00.000Z' } });
+      const ham = ornekHamVeri();
+      sunucuKur(YONETICI, {}, {
+        ...ham, hesaplar: ham.hesaplar.map((h) => ({ ...h, iz: iz('Örnek Hesapçı') })), kdvOranlari: ham.kdvOranlari.map((o) => ({ ...o, iz: iz('Örnek Oran') })),
+        sabitKiymetler: [{ id: 1, ad: 'ORN tezgah', makineKodu: null, paraBirimi: 'TRY', bedel: '1200.00', kur: '1.000000', alisTarihi: '2026-01-01', omurAy: 12, yontem: 'normal', kalintiDegeri: '0.00',
+          devirTarihi: null, devirBirikmisTl: null, pasifTarihi: null, aciklama: null, surum: 1, olusturma: '2026-01-01T07:00:00.000Z', makineId: null,
+          bedelTl: '1200.00', buAyTl: '100.00', birikmisTl: '900.00', netTl: '300.00', iz: iz('Örnek Kıymet') }],
+      });
+      finansAc(`/finans/ayarlar?sekme=${sekme}`);
+      const hucreler = within(await screen.findByRole('table', { name: tablo })).getAllByRole('row').slice(1).map((r) => r.querySelector('[data-baslik="Açan / düzenleyen"]')?.textContent ?? '');
+      expect(hucreler[0]).toContain(`${ad} Açan`);
+      expect(hucreler[0]).toContain(`${ad} Düzenleyen`);
+    });
+
   it('yeni hesap formu hesap ekleme ucuna gider', async () => {
     const istekler = await ac(YONETICI, 'hesaplar', { 'POST /finans/hesaplar/ekle': tamam({ hesap: {} }) });
     fireEvent.click(screen.getByRole('button', { name: 'Yeni hesap' }));
@@ -82,6 +99,14 @@ describe('F4 ayarlar', () => {
     expect(screen.getByText('1 oran 30 günden eski')).toBeTruthy();
     expect(screen.getByRole('table', { name: 'Oranların kullanım yeri' }).textContent).toContain('Kredi faizi (borçlu) ve mevduat faizi (nakit fazlası) yan yana');
     expect(screen.queryByLabelText('Hesaplarda kullanılan faiz')).toBeNull();
+  });
+
+  it('5047: kur ve faiz listeleri kaydı açanı ve düzenleyeni gösterir', async () => {
+    await ac(YONETICI, 'kurlar');
+    const kurlar = within(await screen.findByRole('table', { name: 'Kurlar' }));
+    expect(await kurlar.findByText('Örnek Kur Açan')).toBeTruthy();
+    expect(kurlar.getByText('Örnek Kur Düzenleyen')).toBeTruthy();
+    expect(await within(await screen.findByRole('table', { name: 'Faiz oranları' })).findByText('Örnek Faiz Açan')).toBeTruthy();
   });
 
   it('aynı günün kur çifti düzeltme ucuna sürümle gider; faiz tür ve yıllık yüzdeyle eklenir; toplu yükleme sekmede', async () => {

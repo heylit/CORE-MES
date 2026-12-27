@@ -1,25 +1,32 @@
 import type { BelgeLogosu } from './pdf/belge-pdf.ts';
 import type { FormBandi, FormKagidi, KalemSatiri, KutuOgesi } from './satin-alma-form-pdf.ts';
 import { belgeTarihi } from './satin-alma-belgeleri.ts';
+import { HATALI_KURUL_BIRIM_ADLARI } from './sozlesme/hatali-kurul-sabitleri.ts';
+import type { KmHataliKurulu } from './sozlesme/kalite-merkezi-kurul.ts';
 import type { HataliKokNedeni, KmFormOlcumu, KmHataliIncelemeCevabi } from './sozlesme/kalite-merkezi.ts';
 
 // 4694: Hatalı Parça İnceleme Formu. GKK formuyla aynı kâğıt; son kaydedilen inceleme ve varsa karar basılır. Karar verilmemişse karar
 // kutusu elle doldurulur. Saf: DOM, ağ ve saat yok.
 
 export const HATALI_FORMU_BASLIGI = 'HATALI PARÇA İNCELEME FORMU';
-const KOK_NEDEN: Record<HataliKokNedeni, string> = {
+export const HATALI_KOK_NEDEN_ADLARI: Record<HataliKokNedeni, string> = {
   takim: 'Takım', tezgah: 'Tezgah', program: 'Program', baglama: 'Bağlama', malzeme: 'Malzeme', operasyon: 'Operasyon hatası', olcum: 'Ölçüm hatası',
   belirlenemedi: 'Belirlenemedi',
 };
-const KARAR: Record<NonNullable<KmHataliIncelemeCevabi['kayit']['karar']>, string> = { rework: 'Rework', kabul: 'Kabul', sartli_kabul: 'Şartlı kabul', hurda: 'Hurda', red: 'Red' };
+export const HATALI_KARAR_ADLARI: Record<NonNullable<KmHataliIncelemeCevabi['kayit']['karar']>, string> = { rework: 'Rework', kabul: 'Kabul', sartli_kabul: 'Şartlı kabul', hurda: 'Hurda', red: 'Red' };
 
-export interface HataliFormGirdisi { inceleme: KmHataliIncelemeCevabi; kanit: readonly string[] }
+// 4877: kararın kurulu; geri çekilen ya da reddedilip uygulanmayan kurul basılmaz.
+export type FormKurulu = Pick<KmHataliKurulu, 'karar' | 'ciddiyet' | 'gerekce' | 'yazan' | 'zaman' | 'satirlar'>;
+export interface HataliFormGirdisi { inceleme: KmHataliIncelemeCevabi; kanit: readonly string[]; kurul?: FormKurulu | null }
 
 const bilgi = (satirlar: readonly (readonly [string, string | null | undefined])[]): KutuOgesi =>
   ({ tur: 'bilgi', satirlar: satirlar.flatMap(([a, d]) => (d == null || d.trim() === '' ? [] : [[a, d] as const])) });
 const isaret = (s: KmFormOlcumu['sonuc']): string[] => [s === 'uygun' ? 'X' : '', s === 'uygun_degil' ? 'X' : '', s !== 'uygun' && s !== 'uygun_degil' ? 'X' : ''];
 
-export function hataliFormuKagidi({ inceleme: c, kanit }: HataliFormGirdisi, bant: FormBandi, logo: BelgeLogosu | null): FormKagidi {
+const imzaMetni = ({ hal, imza }: FormKurulu['satirlar'][number]): string => (imza === null ? 'İmzalanmadı'
+  : [`${hal === 'uygun' ? 'Uygun' : 'Uygun değil'}, ${imza.kisi}, ${belgeTarihi(imza.zaman)}`, imza.yerine ? 'birimin yerine' : null, imza.aciklama].filter(Boolean).join('; '));
+
+export function hataliFormuKagidi({ inceleme: c, kanit, kurul = null }: HataliFormGirdisi, bant: FormBandi, logo: BelgeLogosu | null): FormKagidi {
   const k = c.kayit;
   const son = c.incelemeler.at(-1);
   const lotNo = k.lot?.karantina ?? null;
@@ -46,7 +53,7 @@ export function hataliFormuKagidi({ inceleme: c, kanit }: HataliFormGirdisi, ban
         ...(lotNo === null ? [{ tur: 'satir', metin: 'Lot numarası yok.', soluk: true } as const] : [])] },
       ] },
       { tur: 'kutular', kutular: [
-        { baslik: 'Kök neden ve bulgu', ogeler: [bilgi([['Kök neden', son?.kokNeden == null ? '—' : KOK_NEDEN[son.kokNeden]], ['Bulgu', son?.bulgu ?? '—'],
+        { baslik: 'Kök neden ve bulgu', ogeler: [bilgi([['Kök neden', son?.kokNeden == null ? '—' : HATALI_KOK_NEDEN_ADLARI[son.kokNeden]], ['Bulgu', son?.bulgu ?? '—'],
           ['İnceleyen', son === undefined ? null : `${son.kisiAd ?? '—'}, ${belgeTarihi(son.zaman)}`]])] },
         { baslik: 'Önceki 90 günde aynı hata', ogeler: benzer.length === 0
           ? [{ tur: 'satir', metin: 'Kayıt yok.', soluk: true }]
@@ -63,13 +70,19 @@ export function hataliFormuKagidi({ inceleme: c, kanit }: HataliFormGirdisi, ban
     toplamlar: [],
     ...(satirlar.length === 0 ? { tabloAlti: 'Ölçüm girilmedi.' } : {}),
     alt: [
+      ...(kurul === null ? [] : [{ tur: 'kutular' as const, kutular: [
+        { baslik: 'Kurul imzaları', ogeler: [bilgi(kurul.satirlar.map((s) => [`${HATALI_KURUL_BIRIM_ADLARI[s.birim]}${s.onay ? ' (onaylar)' : ''}`, imzaMetni(s)] as const))] },
+      ] }]),
       { tur: 'kutular', kutular: [
         { baslik: 'Kanıt', ogeler: kanit.length === 0 ? [{ tur: 'satir', metin: 'Eklenmedi.', soluk: true }] : [{ tur: 'liste', maddeler: kanit, numarali: true }] },
         { baslik: 'Kalite kararı', ogeler: [
           // Beş seçenek yarım sayfalık kutuya tek satırda sığmaz.
-          k.karar === null
-            ? { tur: 'form', satirlar: [{ etiket: 'Karar', para: [KARAR.kabul, KARAR.sartli_kabul] }, { etiket: '', para: [KARAR.rework, KARAR.hurda, KARAR.red] }, { etiket: 'Gerekçe' }, { etiket: 'Kararı veren' }, { etiket: 'Tarih' }] }
-            : bilgi([['Karar', KARAR[k.karar]], [k.karar === 'sartli_kabul' ? 'Şart' : 'Gerekçe', k.kararNotu], ['NCR no', c.ncrNo], ['Kararı veren', k.kararKisi?.ad],
+          k.karar === null && kurul !== null
+            ? bilgi([['Karar', `${HATALI_KARAR_ADLARI[kurul.karar]}; kurul imzasında`], ['Ciddiyet', kurul.ciddiyet], [kurul.karar === 'sartli_kabul' ? 'Şart' : 'Gerekçe', kurul.gerekce],
+              ['Kararı yazan', kurul.yazan], ['Yazıldığı tarih', belgeTarihi(kurul.zaman)]])
+            : k.karar === null
+            ? { tur: 'form', satirlar: [{ etiket: 'Karar', para: [HATALI_KARAR_ADLARI.kabul, HATALI_KARAR_ADLARI.sartli_kabul] }, { etiket: '', para: [HATALI_KARAR_ADLARI.rework, HATALI_KARAR_ADLARI.hurda, HATALI_KARAR_ADLARI.red] }, { etiket: 'Gerekçe' }, { etiket: 'Kararı veren' }, { etiket: 'Tarih' }] }
+            : bilgi([['Karar', HATALI_KARAR_ADLARI[k.karar]], [k.karar === 'sartli_kabul' ? 'Şart' : 'Gerekçe', k.kararNotu], ['NCR no', c.ncrNo], ['Kararı veren', k.kararKisi?.ad],
               ['Karar tarihi', k.kararZamani === null ? null : belgeTarihi(k.kararZamani)]]),
           { tur: 'bosluk', yukseklik: 1 }, { tur: 'cerceve', yukseklik: 9, etiket: 'İmza' },
         ] },

@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, KAYIT_IZI_BASLIGI, KayitIziHucresi, Rozet } from '../../../../ortak/arayuz/index.ts';
 import '../../../../ortak/arayuz/tablo.css';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
@@ -11,7 +11,7 @@ import { useIptalKayitlari } from '../veri.ts';
 import { KayitPenceresi } from './BelgeDuzelt.tsx';
 import { IptalEdilenler } from './IptalEdilenler.tsx';
 import {
-  aylaraBol, CSV_BASLIKLARI, faturaNosu, ILK_SINIR, IPTAL_CSV_BASLIKLARI, iptalCsvSatirlari, iptalSatirlari, isaretliTutar, kategoriEtiketi, KAYIT_SUZGECLERI, kayitCsvSatirlari, kayitDurumu, kayitlariSuz, SINIR_ADIMI,
+  aylaraBol, CSV_BASLIKLARI, faturaNosu, kayitIzi, ILK_SINIR, IPTAL_CSV_BASLIKLARI, iptalCsvSatirlari, iptalSatirlari, isaretliTutar, kategoriEtiketi, KAYIT_SUZGECLERI, kayitCsvSatirlari, kayitDurumu, kayitlariSuz, SINIR_ADIMI,
   suzgecSayilari, type KayitSuzgeci,
 } from './kurallar.ts';
 import './kayitlar.css';
@@ -84,13 +84,13 @@ export function Kayitlar({ finans, yetki }: EkranOzellikleri) {
               <thead>
                 <tr>
                   <th scope="col">Tarih</th><th scope="col">Cari</th><th scope="col">Fatura no</th><th scope="col">Açıklama</th><th scope="col">Kategori</th>
-                  <th scope="col" className="tc-tablo-sag">Tutar (KDV dahil)</th><th scope="col">Durum</th>
+                  <th scope="col" className="tc-tablo-sag">Tutar (KDV dahil)</th><th scope="col">Durum</th><th scope="col">{KAYIT_IZI_BASLIGI}</th>
                 </tr>
               </thead>
               <tbody>
                 {aylaraBol(gorunen).map((g) => (
                   <Fragment key={g.ay}>
-                    <tr className="tc-fk-grup"><td colSpan={7}>{g.baslik}</td></tr>
+                    <tr className="tc-fk-grup"><td colSpan={8}>{g.baslik}</td></tr>
                     {g.satirlar.map((t) => {
                       const yol = firmaYolu(t);
                       const d = kayitDurumu(t, bugun);
@@ -101,15 +101,16 @@ export function Kayitlar({ finans, yetki }: EkranOzellikleri) {
                           onKeyDown={(o) => { if (o.target === o.currentTarget && (o.key === 'Enter' || o.key === ' ')) { o.preventDefault(); sec(t); } }}
                         >
                           <td className="tc-tablo-kirilmaz">{kisaTarih(t.date)}</td>
-                          <td>{yol ? <Link to={yol} onClick={(o) => o.stopPropagation()}>{t.party}</Link> : t.party}</td>
+                          <td className="tc-fk-yazi">{yol ? <Link to={yol} onClick={(o) => o.stopPropagation()}>{t.party}</Link> : t.party}</td>
                           <td className="mono tc-tablo-kirilmaz">{fno ?? YOK}</td>
                           {/* Açıklamasız belgede motorun açıklaması numaranın kendisidir; yan yana iki kez yazılmaz. */}
-                          <td>{t.desc === fno ? '' : t.desc ?? ''}</td>
+                          <td className="tc-fk-yazi">{t.desc === fno ? '' : t.desc ?? ''}</td>
                           <td><Rozet ton="bilgi">{kategoriEtiketi(t)}</Rozet></td>
                           <td className="tc-tablo-sag mono tc-tablo-kirilmaz">
                             <span className={t.type === 'gelir' ? 'tc-fk-arti' : undefined}>{t.type === 'gider' ? '−' : '+'}{tl(Math.abs(isaretliTutar(t)))}</span>
                           </td>
                           <td><Rozet ton={d.ton}>{d.metin}</Rozet></td>
+                          <td><KayitIziHucresi iz={kayitIzi(finans.V, t)} /></td>
                         </tr>
                       );
                     })}

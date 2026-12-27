@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
@@ -115,6 +116,7 @@ export const tanimSemasi = z.object({
   alanlar: z.array(alanSemasi),
   surum: surumSemasi,
   degismeZamani: zamanSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 
 export const tanimlarCevabi = z.object({ tanimlar: z.array(tanimSemasi) });

@@ -45,6 +45,8 @@ export interface KayitSatiri {
   altlar: Record<string, SatirDegeri[]>;
   olusturma: string;
   guncelleme: string;
+  olusturanId: number | null;
+  guncelleyenId: number | null;
   // Türe özel sunucu sütunları (pozisyonda gönderen ve onaylayan, izinde kararı veren, bordroda parametre dönemi).
   ek: Record<string, Deger>;
 }
@@ -58,6 +60,7 @@ const EK_SUTUNLAR: Partial<Record<IkTuru, readonly string[]>> = {
 function secim(t: TurTanimi): string {
   return [
     't.no', 't.kimlik', 't.surum', 't.iptal', `${zamanMetni('t.olusturma')} AS olusturma`, `${zamanMetni('t.guncelleme')} AS guncelleme`,
+    't.olusturan_kisi_id', 't.guncelleyen_kisi_id',
     ...anaSutunlari(t).map((c) => bagOku(c.alan, c.s, 't')),
     ...(EK_SUTUNLAR[t.tur] ?? []).map((s) => `t.${s} AS "${s}"`),
   ].join(', ');
@@ -90,6 +93,7 @@ function satirKur(t: TurTanimi, r: SatirDegeri, altlar: Record<string, SatirDege
   return {
     tur: t.tur, no: Number(r['no']), kimlik: String(r['kimlik']), surum: Number(r['surum']), iptal: r['iptal'] === true, ana, altlar, ek,
     olusturma: String(r['olusturma']), guncelleme: String(r['guncelleme']),
+    olusturanId: r['olusturan_kisi_id'] as number | null, guncelleyenId: r['guncelleyen_kisi_id'] as number | null,
   };
 }
 

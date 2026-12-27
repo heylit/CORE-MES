@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { BelgeListesiCevabi, BelgeListesiSorgusu, BelgeSatiri, BelgeTuru, KucukResim, Kullanim } from '#paylasilan/sozlesme/belge-merkezi.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Secim, Sekmeler, Simge, Tablo, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Secim, Sekmeler, Simge, Tablo, kayitIziSutunu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -80,6 +80,7 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>): Sutun<BelgeSatiri>
       : <span className="tc-cz-rev"><Rozet ton="tamam">{revKoduMetni(b.yayindakiRevKodu)}</Rozet>{b.sonHarf !== b.yayindakiHarf && <Rozet ton="uyari">Taslak {revKoduMetni(b.sonRevKodu)}</Rozet>}</span>),
   },
   { anahtar: 'guncellendi', baslik: 'Güncellendi', sirala: true, kartta: true, mono: true, hucre: (b) => zamanMetni(b.guncellendi) },
+  kayitIziSutunu((b) => b.iz),
   ];
 };
 

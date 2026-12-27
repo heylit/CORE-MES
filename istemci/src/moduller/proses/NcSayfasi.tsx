@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { NcDurumu, NcKutuphaneCevabi, NcProgramYazmaCevabi, ProsesNcProgrami, ProsesParcaCevabi } from '#paylasilan/sozlesme/proses.ts';
 import {
-  DurumKutusu, Dugme, Kart, MalzemeSecici, OnayPenceresi, Rozet, Sekmeler, Tablo, useBildirim, type SeciliKayit, type Sutun, type TabloAraci, type TabloSuzgeci,
+  DurumKutusu, Dugme, Kart, MalzemeSecici, OnayPenceresi, Rozet, Sekmeler, Tablo, kayitIziSutunu, useBildirim, type SeciliKayit, type Sutun, type TabloAraci, type TabloSuzgeci,
 } from '../../ortak/arayuz/index.ts';
 import { api, ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -64,7 +64,7 @@ const SUTUNLAR: Sutun<KutuphaneSatiri>[] = [
     anahtar: 'onay', baslik: 'Onay', kartta: false, csv: (p) => (p.onay === null ? '' : `${p.onaylayan ?? ''} ${p.onay}`),
     hucre: (p) => (p.onay === null ? '—' : `${p.onaylayan ?? '—'} · ${zaman(p.onay)}`),
   },
-  { anahtar: 'guncelleme', baslik: 'Güncelleme', kirilmaz: true, kartta: false, csv: (p) => p.guncelleme, hucre: (p) => zaman(p.guncelleme) },
+  kayitIziSutunu((p) => p.iz),
 ];
 
 function Kutuphane({ onRotaSec }: { onRotaSec: (id: number) => void }) {

@@ -334,6 +334,7 @@ import {
   isEmriKopyalandiBildir,
   kolAdimlariDegistiBildir,
 } from './emir-olaylari.ts';
+import { kurulBekleyenler } from './hatali-kurul.ts';
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
 import { stokUzlastir } from './sayim-olayi.ts';
 import type {
@@ -1900,11 +1901,6 @@ export async function adimdakiAdet(db: Db, isEmriId: number, emirAdedi: number):
   return adim === undefined ? emirAdedi : dalBasiAdedi(emirAdedi, adim);
 }
 
-// Adımda hatalı ayrılıp kolu henüz kapanmamış parça (parça sayan kolda emrin adedi düşmez; acilanParcaKolu).
-export async function acikKolaAyrilan(db: Db, isEmriId: number): Promise<number> {
-  const [adim] = await s.isEmirleriBul(db, [isEmriId]);
-  return adim === undefined ? 0 : kolaAyrilan((await s.parcaKollariGetir(db, [adim.uretimEmriId])).filter((k) => k.acik), adim);
-}
 // 5198: emrin bu adımda kullanacağı adet: kendi adedi ve ileride ondan ayrılmış partilerinki (adım onlar için de burada yapılır). Adım hatalı
 // parçanın ayrıldığı işinkiyse kol o adımı kendi adedi kadar kullanır; parça saymayan eski kolun adedi mamuldür.
 export async function adimdakiPay(db: Db, isEmriId: number, emirId: number): Promise<number> {
@@ -3430,10 +3426,10 @@ async function kolBaslamaEngeli(
     const giren = adim === undefined || !onculleriBitti(kendi, adim) ? null : await adimaGiren(db, e.id, kendi, adim);
     if (giren !== null && giren <= 0) return { ihlal: await hataliDurdu(db, e.id, isEmri.id) ? HATALI_EMIR_DURDU : BIRLESME_BEKLENIYOR, gecilebilir: null };
   }
-  const kararlar = new Map((await hataliKolKararlari(db, kollar.map((k) => k.id))).map((k) => [k.kolId, k.karar]));
-  return hataliKolBeklemesi(isEmri, kollar.map((k) => ({
-    birlesmeOpNo: k.birlesmeOpNo, adet: k.adet, hatali: !kararlar.has(k.id) ? null : kararlar.get(k.id) === 'rework' ? 'rework' : 'karar',
-  })));
+  const kararlar = await hataliKolKararlari(db, kollar.map((k) => k.id));
+  const kurulda = await kurulBekleyenler(db, kararlar.filter((k) => k.karar === null).map((k) => k.kayitId));
+  const hatali = new Map(kararlar.map((k) => [k.kolId, k.karar === 'rework' ? 'rework' as const : kurulda.get(k.kayitId)?.durdur === true ? 'kurul' as const : 'karar' as const]));
+  return hataliKolBeklemesi(isEmri, kollar.map((k) => ({ birlesmeOpNo: k.birlesmeOpNo, adet: k.adet, hatali: hatali.get(k.id) ?? null })));
 }
 
 // UE-PB6, 6a, 6b: birleşme adımı, ona katılacak açık kol varken bitmez. 4694-1 a: bekleyen kolların hepsi hatalı parçaysa ve birleşme ileri

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Dugme, EksikKaynaklar, gelmeyenKaynaklar, Orb, Simge, type MakineDurumu } from '../../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../../ortak/veri/api.ts';
-import { ilkParcaPeriyodikBekliyor, kararEksigi, PERIYODIK_YERI, sokmeUyarisi, useKaliteKarari, type HataliKarari, type KaliteKuyrugu } from '../../../../kalite-merkezi/disari.ts';
+import { ilkParcaPeriyodikBekliyor, imzaBekler, kararEksigi, kararIletisi, kurulKarariMetni, PERIYODIK_YERI, sokmeUyarisi, useKaliteKarari, useKurulKipleri, type HataliKarari, type KaliteKuyrugu } from '../../../../kalite-merkezi/disari.ts';
 import { useArkon } from '../../veri/baglam.ts';
 import { bosGerekce, gerekceNotu, KararGerekcesi, type Gerekce } from './KararGerekcesi.tsx';
 import {
@@ -58,6 +58,7 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
   const secili = secenekler.find((s) => s.deger === seciliDeger) ?? null;
   const [gerekceAcik, gerekceAcikYaz] = useState(false);
   const [gerekce, gerekceYaz] = useState<Gerekce>(bosGerekce);
+  const kipler = useKurulKipleri(oge.tur === 'hatali' && secili !== null ? oge.kayit.id : null);
   const kusurlar = ayarlar.hurdaNedenleri.filter((r) => r.active !== false).map((r) => r.l);
   const not = gerekceNotu(gerekce);
   const zorunlu = oge.tur === 'ilk' ? (secili?.gerekce === true ? 'ilk-parca' : null) : oge.tur === 'giris' && oge.kayit.iade === true ? 'iade' : null;
@@ -72,8 +73,8 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
         else soyle(`${secili.deger === 'onay' ? 'İlk parça onaylandı' : 'İlk parça reddedildi'}: ${String(c.adet)} adet`, secili.deger === 'onay' ? 'ok' : 'stop');
       } else if (oge.tur === 'hatali') {
         const c = await karar.hatali(oge.kayit, { karar: secili.deger as never, ciddiyet: gerekce.ciddiyet, not });
-        const sok = sokmeUyarisi(secili.deger as HataliKarari);
-        soyle(`${oge.kayit.uretimEmri.emirNo}: ${secili.ad.toLocaleLowerCase('tr')}${sok === null ? '' : ` · ${sok}`} · ${c.ncrNo} açıldı${c.uyari ? ` · ${c.uyari}` : ''}`, 'ok');
+        const sok = imzaBekler(c) ? null : sokmeUyarisi(secili.deger as HataliKarari);
+        soyle([kararIletisi(secili.deger as HataliKarari, c), sok, c.uyari].filter(Boolean).join(' · '), 'ok');
       } else if (oge.tur === 'giris' && oge.kayit.iade === true) {
         const c = await karar.iade(oge.kayit, { karar: secili.deger as never, ciddiyet: gerekce.ciddiyet, not });
         soyle(`${oge.kayit.malKabulNo}: ${secili.ad.toLocaleLowerCase('tr')}${c.kayit.ncrNo === null ? '' : ` · ${c.kayit.ncrNo}`}`, 'ok');
@@ -99,7 +100,7 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
       {ozet.kapsam ? <p className="tc-kt-kapsam" role="note">{ozet.kapsam}</p> : null}
       {oge.tur === 'ilk' && ilkParcaPeriyodikBekliyor(oge.kayit) ? <p className="tc-ay1-soluk">{PERIYODIK_YERI}</p> : null}
       {gerekceAcik && secili ? (
-        <KararGerekcesi secenek={secili} ilkParca={oge.tur === 'ilk'} kusurlar={kusurlar} gerekce={gerekce} degistir={gerekceYaz}
+        <KararGerekcesi secenek={secili} ilkParca={oge.tur === 'ilk'} kurulMetni={oge.tur === 'hatali' ? (c) => kurulKarariMetni(c, kipler?.[secili.deger as HataliKarari] ?? null) : null} kusurlar={kusurlar} gerekce={gerekce} degistir={gerekceYaz}
           iade={oge.tur === 'giris' && secili.deger === 'red' && oge.kayit.iadeLotu ? { lot: oge.kayit.iadeLotu, hatali: oge.kayit.hataliMiktar ?? '0' } : null} />
       ) : (
         <div className="tc-kt-kararlar" role="radiogroup" aria-label="Karar">

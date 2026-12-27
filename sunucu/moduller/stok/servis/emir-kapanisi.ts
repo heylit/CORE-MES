@@ -21,22 +21,17 @@ import type {
 import { istasyonGetir, kisininIzinliIsMerkezleri } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  acikKolaAyrilan,
   adimdakiAdet,
   adimdakiPay,
   bilesenIkameleri,
   bolunmeAilesi,
-  emirDurumlari,
   emirMalzemeIhtiyaci,
   emirNolari,
   emirOzeti,
-  emirlerinIsEmriIdleri,
   emirlerinKatildigi,
   isEmriOzeti,
-  isEmriOzetleri,
   kapanisSonuclari,
   parcayiBirakanEmirler,
-  parcayiUsttenAlanKollar,
   uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
 import {
@@ -63,8 +58,8 @@ import { uretimGirisi } from './giris.ts';
 import { sktBugun } from './ortak.ts';
 import { refakatKartlariniBirlestir } from './refakat.ts';
 import { isinArtanIstekleriniKapat } from './artan-istegi.ts';
-import { adimBilgileri, adimBilgisi, adimGirdiPayi, adimStatusu } from './adim-plani.ts';
-import { adimHedefleri, adimSayilanlari, sifirdan } from './miras.ts';
+import { adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
+import { adimdaKalanlar, artanAyrilan } from './miras.ts';
 import { acikRezerveler, kullanilabilirStatu } from './rezerve.ts';
 import { degismeyenParca, tasinanEkKonumlari } from './uretim-hazirligi.ts';
 
@@ -230,7 +225,7 @@ export async function artanPayiGecir(db: Db, g: { uretimEmriId: number; isEmriId
     const isler = await adimdaKalanlar(db, aile, bilgi.yerineOpNo ?? bilgi.opNo, k, ayrilanlar);
     const azaltan = isler.find((a) => a.emirId === g.uretimEmriId);
     if (azaltan === undefined) continue;
-    let fazla = ayrili(azaltan.emirId) - (azaltan.kendi > azaltan.gereken ? azaltan.kendi : azaltan.gereken);
+    let fazla = artanAyrilan(azaltan, ayrilanlar);
     for (const a of isler) {
       const eksik = a.gereken - ayrili(a.emirId);
       // Binde beşe kadar eksik yuvarlamadır.
@@ -238,40 +233,6 @@ export async function artanPayiGecir(db: Db, g: { uretimEmriId: number; isEmriId
       fazla -= await ayrilaniDevret(db, { malzemeId: k.malzemeId, statuId: k.statuId, miktar: fazla < eksik ? fazla : eksik, kaynakId: azaltan.emirId, hedefId: a.emirId, neden: 'Fazla sayımdan dönen parçanın payı', kisiId: g.kisiId });
     }
   }
-}
-// İşlerin bu adımda daha sayacağı parçanın miktarı (gereken) ve bu hâle kendi soktuğundan ne kendisinin ne hatalısının kolunun kullandığı ya da
-// elinde tuttuğu (kendi). Bu hâli kendi adımında yapan işin gerekeni onu aşmaz: önceki adımı bitmemiş işin parçası henüz yoktur, eksik değildir. Kapalı işin ve biten adımın gerekeni sıfırdır.
-async function adimdaKalanlar(
-  db: Db, emirler: readonly number[], opNo: number, k: { malzemeId: number; statuId: number | null }, ayrilanlar: ReadonlyMap<number, bigint>,
-): Promise<{ emirId: number; gereken: bigint; kendi: bigint }[]> {
-  const hedefler = await adimHedefleri(db, emirler, opNo);
-  const sayilan = await adimSayilanlari(db, emirler, opNo);
-  const adimlar = await isEmriOzetleri(db, hedefler.map((h) => h.isEmriId));
-  const durumlar = await emirDurumlari(db, emirler);
-  const kalanlar: { emirId: number; gereken: bigint; kendi: bigint }[] = [];
-  for (const h of hedefler) {
-    const s = sayilan.get(h.isEmriId), bitti = adimlar.get(h.isEmriId)?.durum === 'tamam' || !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(h.uretimEmriId) ?? '');
-    const adet = bitti ? 0n : h.adet - BigInt(await acikKolaAyrilan(db, h.isEmriId)) * 1000n - (s?.saglam ?? 0n) - (s?.hurda ?? 0n);
-    const pay = adet <= 0n ? [] : await adimGirdiPayi(db, h.uretimEmriId, h.isEmriId, Number(adet) / 1000) ?? [];
-    const gereken = pay.filter((x) => x.malzemeId === k.malzemeId && x.statuId === k.statuId).reduce((t, x) => t + x.miktar, 0n);
-    const kollar = [...new Set((await parcayiUsttenAlanKollar(db, h.uretimEmriId, false)).map((x) => x.emirId))];
-    const akis = await sorgular.emrinHavuzAkisi(db, [h.uretimEmriId, ...kollar], k.malzemeId);
-    const giren = akis.reduce((t, a) => (a.hedefStatuId === k.statuId && a.kaynakStatuId !== k.statuId ? t + binde(a.miktar) : t), 0n);
-    const kullanilan = akis.reduce((t, a) => (a.kaynakStatuId === k.statuId && a.hedefStatuId !== k.statuId ? t + binde(a.miktar) : t), 0n);
-    const kendi = sifirdan(giren - kullanilan - kollar.reduce((t, id) => t + (ayrilanlar.get(id) ?? 0n), 0n));
-    const kendiYapar = gereken > kendi && await halinAdimiVarMi(db, h.uretimEmriId, k.statuId);
-    kalanlar.push({ emirId: h.uretimEmriId, gereken: kendiYapar ? kendi : gereken, kendi });
-  }
-  return kalanlar;
-}
-// Parçayı bu hâle getiren adım bu işte mi: önceki adımdan sonra bölünen partinin ve hatalının kolunun parçası üst işte yapılmıştır.
-async function halinAdimiVarMi(db: Db, uretimEmriId: number, statuId: number | null): Promise<boolean> {
-  const malzemeNo = (await uretimEmriOzeti(db, uretimEmriId))?.malzemeNo ?? null;
-  if (malzemeNo === null || adimStatusu === null) return false;
-  for (const b of (await adimBilgileri(db, (await emirlerinIsEmriIdleri(db, [uretimEmriId])).get(uretimEmriId) ?? [])).values()) {
-    if (!b.zincirDisi && await adimStatusu(db, { malzemeNo, opNo: b.opNo, uretimEmriId }) === statuId) return true;
-  }
-  return false;
 }
 
 // K5 (kart #1413, kullanıcı kararı "İptal, yolda uyarı"): emir bitince ya da iptal olunca açık malzeme istekleri iptal olur. Hazırlık

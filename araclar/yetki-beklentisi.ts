@@ -161,7 +161,8 @@ export type RolKodu = keyof typeof ROL_MATRISI | typeof YONETICI_ROLU.kod;
 
 // Hiçbir role verilmez; yalnız bayraklı yönetici yapar.
 export const YALNIZ_YONETICIDE: readonly Islem[] = [
-  'arkon.yonetici', 'degisiklik-yonetimi.ccb-karar', 'denetim.govde-oku', 'finans.onay-ayar', 'formlar.ayar-yaz', 'guvenlik.oku', 'guvenlik.yonet', 'kisiler.parola-degistir', 'kisiler.rol-yonet',
+  'arkon.yonetici', 'degisiklik-yonetimi.ccb-karar', 'denetim.govde-oku', 'finans.onay-ayar', 'formlar.ayar-yaz', 'guvenlik.oku', 'guvenlik.yonet', 'kalite-merkezi.kurul-yerine',
+  'kisiler.parola-degistir', 'kisiler.rol-yonet',
   'logo.birim-seti-yaz', 'mesaj.yonet', 'oturum.ortak-cihaz', 'plan.baslamis-diz', 'saglik.ayrinti-oku', 'sayfa.guvenlik', 'sevkiyat.sofor-kimlik-oku', 'sayfa.tezgah-baglantisi', 'smartes.esleme-yaz',
 ];
 

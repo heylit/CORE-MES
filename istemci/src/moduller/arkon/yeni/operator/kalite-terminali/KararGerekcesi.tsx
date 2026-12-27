@@ -14,9 +14,9 @@ export const bosGerekce = (): Gerekce => ({ ciddiyet: 'Majör', kusur: null, haz
 // Sunucuya giden tek not: seçilen kusur, hazır cümle ve yazılan metin (500 karakter sınırı sözleşmede).
 export const gerekceNotu = (g: Gerekce): string => [g.kusur, g.hazir, g.serbest.trim()].filter(Boolean).join(' · ').slice(0, 500);
 
-export function KararGerekcesi({ secenek, ilkParca = false, kusurlar, gerekce, degistir, iade = null }: {
+export function KararGerekcesi({ secenek, ilkParca = false, kurulMetni = null, kusurlar, gerekce, degistir, iade = null }: {
   // İlk parça kararı uygunsuzluk açmaz, ciddiyet sorulmaz; onayında kusur da yoktur.
-  iade?: { lot: IadeLotu; hatali: string } | null; secenek: KararSecenegi; ilkParca?: boolean; kusurlar: readonly string[]; gerekce: Gerekce; degistir: (g: Gerekce) => void;
+  iade?: { lot: IadeLotu; hatali: string } | null; secenek: KararSecenegi; ilkParca?: boolean; /** 4877: seçilen ciddiyette kimlerin imzalayacağı ve kararın ne zaman uygulanacağı (hatalı parça kararı). */ kurulMetni?: ((c: Ciddiyet) => string) | null; kusurlar: readonly string[]; gerekce: Gerekce; degistir: (g: Gerekce) => void;
 }) {
   const sart = secenek.deger === 'sartli_kabul';
   const ilkOnay = ilkParca && secenek.deger === 'onay';
@@ -46,6 +46,7 @@ export function KararGerekcesi({ secenek, ilkParca = false, kusurlar, gerekce, d
             <button key={c} type="button" role="radio" aria-checked={gerekce.ciddiyet === c} className="tc-kt-segment-tus" onClick={() => degistir({ ...gerekce, ciddiyet: c })}>{c}</button>
           ))}
         </div>
+        {kurulMetni ? <small className="tc-ay1-soluk">{kurulMetni(gerekce.ciddiyet)}</small> : null}
       </div>}
       {kusurlar.length && !ilkOnay ? (
         <div className="tc-kt-alan">

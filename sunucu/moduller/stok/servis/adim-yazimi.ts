@@ -7,7 +7,6 @@ import {
   emrinBirlesmisKollari,
   isEmriOzeti,
   operatorUyarisiAcik,
-  parcayiUsttenAlanKollar,
 } from '../../uretim-emirleri/disari.ts';
 import {
   LOT_PARCASI_YERINDE_DEGIL,
@@ -63,6 +62,7 @@ import {
   mirasHesabi,
   mirasKabulu,
   mirastaKabulEdilen,
+  otekiPartiler,
   sifirdan,
   tasinanMahsubuOku,
   yuvarlamaDisi,
@@ -128,8 +128,7 @@ export async function mirasFazlasiniKapat(db: Db, y: UretimYazimi, plan: UretimA
 async function kardeslerinArtani(
   db: Db, y: UretimYazimi, k: { malzemeId: number; statuId: number; hedefStatuId: number | null; miras: PlanMirasi }, opNo: number, miktari: (adet: bigint) => bigint,
 ): Promise<bigint> {
-  const kendi = new Set([y.uretimEmriId, ...(await parcayiUsttenAlanKollar(db, y.uretimEmriId, false)).map((u) => u.emirId)]);
-  const kardesler = (await bolunmeAilesi(db, y.uretimEmriId)).filter((e) => !kendi.has(e.emirId) && !kendi.has(e.birimId)).map((e) => e.emirId);
+  const kardesler = (await otekiPartiler(db, y.uretimEmriId)).map((e) => e.emirId);
   if (kardesler.length === 0) return 0n;
   const hali = await emirlerinMirasi(db, kardesler, k.malzemeId, k.statuId, k.hedefStatuId, k.miras);
   const adet = async (op: number, hurdayla: boolean): Promise<bigint> => [...(await adimSayilanlari(db, kardesler, op)).values()].reduce((t, s) => t + s.saglam + (hurdayla ? s.hurda : 0n), 0n);

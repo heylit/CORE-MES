@@ -7,6 +7,7 @@ import { SATIN_ALMA_FIRMA_PARCALARI } from './moduller/satin-alma/firma-sekmeler
 import { firmaLogoParcalariniKur } from './ortak/arayuz/firma-logo-yuvasi.tsx';
 import { malzemeLogoParcalariniKur } from './ortak/arayuz/malzeme-logo-yuvasi.tsx';
 import { devreyeFisiParcalariniKur } from './ortak/arayuz/devreye-fisleri-yuvasi.tsx';
+import { kurulImzasiEkraniniKur } from './ortak/arayuz/kurul-imzasi-yuvasi.tsx';
 import { uretimGirisiEkraniniKur } from './ortak/arayuz/uretim-girisi-yuvasi.tsx';
 
 // Bir modülün başka modüle çizdirdiği parçalar burada bağlanır (modüller birbirini ithal etmez, kat kuralı). İlk çizimden önce çağrılır;
@@ -25,5 +26,7 @@ export function parcalariKur(): void {
     Fisler: lazy(() => import('./moduller/stok/DevreyeFisleri.tsx').then((m) => ({ default: m.DevreyeFisleri }))),
     DuzeltPenceresi: lazy(() => import('./moduller/stok/DevreyeFisleri.tsx').then((m) => ({ default: m.DevreyeDuzeltPenceresi }))),
   });
+  // 4877: Onaylar'dan açılan hatalı parça kurul imzası Kalite Merkezi'nden gelir.
+  kurulImzasiEkraniniKur(lazy(() => import('./moduller/kalite-merkezi/yeni/kurul/OnaydanKurul.tsx').then((m) => ({ default: m.OnaydanKurul }))));
   kartSatiriKaynagiKur(kartAyrintiSatirlari);
 }

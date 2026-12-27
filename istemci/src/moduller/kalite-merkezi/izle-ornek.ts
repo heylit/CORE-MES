@@ -8,6 +8,7 @@ const KISI: Ornek['kisi'] = {
 };
 const KAYIT = 601, ADET = 5, HURDA = 2;
 const SAAT_MS = 3_600_000;
+const KURUL_KIPLERI: KmHataliIncelemeCevabi['kurulKipleri'] = { hurda: 'uyar', red: 'uyar', rework: 'uyar', kabul: 'uyar', sartli_kabul: 'uyar' };
 const an = (saatOnce: number): string => new Date(Date.now() - saatOnce * SAAT_MS).toISOString();
 const SABIT: Readonly<Record<string, unknown>> = {
   '/kalite-merkezi/kimlik': { kisi: { id: KISI.id, ad: KISI.ad }, yonetici: false, kisiler: [], onaylayabilir: true },
@@ -20,6 +21,7 @@ const SABIT: Readonly<Record<string, unknown>> = {
   '/kalite-merkezi/alet-etkileri': { etkiler: [] },
   '/kalite-merkezi/giris/bekleyenler': { kayitlar: [], fason: [], kaynakta: [] },
   '/kalite-merkezi/ilk-parca/bekleyenler': { emirler: [] },
+  '/kalite-merkezi/kurullar': { kurullar: [] },
   '/satin-alma-menu-sayaclari': { 'dis-operasyonlar': null, talepler: null, onaylar: null, malzemeler: null, tedarikciler: null, raporlar: null, ayarlar: null },
   '/profil/mini-pano': { kapali: [], acilistaOner: false, surum: 0 },
   '/bildirimler/ortada': { satirlar: [] },
@@ -39,7 +41,7 @@ const kaliteKarari: OrnekKur = (bolum) => {
   function oku(yol: string): unknown {
     if (yol === '/kalite-merkezi/hatali/bekleyenler') return { kayitlar: bekleyen > 0 ? [kayit(bekleyen)] : [] };
     if (yol === `/kalite-merkezi/hatali/${String(KAYIT)}`) {
-      return { kayit: kayit(bekleyen), saglam: null, hazirOlculer: [], benzer: { parcaOperasyon: { kayit: 0, adet: 0, sonZaman: null }, makineNeden: null }, incelemeler: [], ncrNo: null } satisfies KmHataliIncelemeCevabi;
+      return { kayit: kayit(bekleyen), saglam: null, hazirOlculer: [], benzer: { parcaOperasyon: { kayit: 0, adet: 0, sonZaman: null }, makineNeden: null }, incelemeler: [], ncrNo: null, kurulKipleri: KURUL_KIPLERI } satisfies KmHataliIncelemeCevabi;
     }
     return SABIT[yol];
   }
@@ -50,7 +52,7 @@ const kaliteKarari: OrnekKur = (bolum) => {
     ncr += 1;
     return {
       kayit: { ...kayit(adet), id: bekleyen > 0 ? KAYIT + ncr : KAYIT, karar: g.karar, kararKisi: { id: KISI.id, ad: KISI.ad }, kararZamani: an(0), kararNotu: g.not ?? null, ncrKimlik: g.ncrKimlik },
-      uyari: null, ncrNo: `ORN-NCR-${String(ncr)}`, kalan: bekleyen > 0 ? { kayitId: KAYIT, adet: bekleyen } : null,
+      uyari: null, ncrNo: `ORN-NCR-${String(ncr)}`, kurul: null, kalan: bekleyen > 0 ? { kayitId: KAYIT, adet: bekleyen } : null,
     };
   }
 

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { ornekHamVeri } from '../ornek-ham-veri.ts';
 import { json, sunucuKur, YAZAN } from '../test-ortak.tsx';
-import { ekranAc, OKUR, tuvalsiz, YAZAR, YONETICI } from '../plan/test-yardim.tsx';
+import { ekranAc, finansKur, OKUR, tuvalsiz, YAZAR, YONETICI } from '../plan/test-yardim.tsx';
 import { Cekler } from './index.tsx';
 
 beforeEach(tuvalsiz);
@@ -39,6 +40,19 @@ describe('Çek ve senet ekranı', () => {
     const satir = within(takip()).getAllByRole('row')[1]!;
     expect(within(satir).queryByRole('combobox')).toBeNull();
     expect(within(satir).getByText('Ödenecek')).toBeTruthy();
+  });
+
+  it('5047: Açan / düzenleyen sütunu çekin izini gösterir; izi olmayan çekte çizgi kalır', () => {
+    const iz = { acan: { ad: 'Örnek Açan', zaman: '2026-10-01T08:00:00.000Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-10-05T08:00:00.000Z' } };
+    const ham = ornekHamVeri();
+    ekranAc(Cekler, OKUR, finansKur({ ...ham, cekler: ham.cekler.map((c) => (c.id === 2 ? { ...c, iz } : c)) }));
+    const satirlar = within(takip()).getAllByRole('row');
+    const sira = within(satirlar[0]!).getAllByRole('columnheader').map((h) => h.textContent);
+    expect(sira.slice(-2)).toEqual(['Durum', 'Açan / düzenleyen']);
+    const hucre = (r: HTMLElement) => (r as HTMLTableRowElement).cells[sira.length - 1]!;
+    expect(within(hucre(satirlar[1]!)).getByText('Örnek Açan')).toBeTruthy();
+    expect(within(hucre(satirlar[1]!)).getByText('Örnek Düzenleyen')).toBeTruthy();
+    expect(hucre(satirlar[2]!).textContent).toBe('—');
   });
 
   it('izinli: düğmeler olay çekmecesini açar (cekal, cekver, cekdurum)', () => {

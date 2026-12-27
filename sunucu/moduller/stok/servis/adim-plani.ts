@@ -81,20 +81,27 @@ export type AdimBilgisi = Omit<NonNullable<Awaited<ReturnType<typeof adimUretimB
   emirAdimlari: (Omit<NonNullable<Awaited<ReturnType<typeof adimUretimBilgisi>>>['emirAdimlari'][number], 'girdiler'> & { girdiler: ReceteGirdisi[] })[];
 };
 export async function adimBilgisi(db: Db, isEmriId: number): Promise<AdimBilgisi | null> {
-  const b = adimOkumasi.okunanAdim(db, isEmriId) ?? await adimUretimBilgisi(db, isEmriId);
+  let b = adimOkumasi.okunanAdim(db, isEmriId) ?? null;
+  if (b === null) {
+    b = await adimUretimBilgisi(db, isEmriId);
+    if (b !== null) adimOkumasi.hesabaYaz(db, new Map([[isEmriId, b]]));
+  }
   return b === null ? null : bolenliBilgi(b, await adimOkumasi.emirDugumleri(db, b.uretimEmriId));
 }
 // adimBilgisi'nin toplu biçimi (1868): iş emri sayısından bağımsız dört okuma.
 export async function adimBilgileri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, AdimBilgisi>> {
   const okunan = new Map<number, AdimBilgisi>();
-  for (const id of isEmriIdleri) {
+  // Hesabın belleğinden gelen de baştan okunan gibi kimlik sırasındadır.
+  for (const id of adimOkumasi.hesaptaMi(db) ? [...isEmriIdleri].sort((x, y) => x - y) : isEmriIdleri) {
     const b = adimOkumasi.okunanAdim(db, id);
     if (b !== undefined) okunan.set(id, bolenliBilgi(b, await adimOkumasi.emirDugumleri(db, b.uretimEmriId)));
   }
   if (okunan.size > 0 && okunan.size === new Set(isEmriIdleri).size) return okunan;
-  const ham = await adimUretimBilgileri(db, isEmriIdleri);
+  const ham = await adimUretimBilgileri(db, isEmriIdleri.filter((id) => !okunan.has(id)));
+  adimOkumasi.hesabaYaz(db, ham);
   const dugumler = await emirlerinDugumleri(db, [...new Set([...ham.values()].map((b) => b.uretimEmriId))], true);
-  return new Map([...ham].map(([id, b]) => [id, bolenliBilgi(b, dugumler.get(b.uretimEmriId) ?? new Map())]));
+  for (const [id, b] of ham) okunan.set(id, bolenliBilgi(b, dugumler.get(b.uretimEmriId) ?? new Map()));
+  return new Map([...okunan].sort(([a], [b]) => a - b));
 }
 function bolenliBilgi(b: NonNullable<Awaited<ReturnType<typeof adimUretimBilgisi>>>, dugumler: Awaited<ReturnType<typeof emirDugumleri>>): AdimBilgisi {
   const bolenli = (opNo: number, carpan: number | null, girdiler: readonly { malzemeNo: number; miktar: string }[]): ReceteGirdisi[] => {

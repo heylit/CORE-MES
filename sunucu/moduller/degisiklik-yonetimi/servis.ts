@@ -15,7 +15,7 @@ import type {
   RaporSorgusu, SeriListeCevabi, SerilerSorgusu, SiniflandirGovdesi, SonUrunlerCevabi, TalepAcGovdesi, TalepCevabi, TalepListeCevabi, TaleplerSorgusu, YayinlaGovdesi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { bildirimGonder, bildirimKapat, kararMetni } from '../bildirim/disari.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { kayitIzleri, kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemelerinParcaCizimleri, malzemeninModelRevizyonlari, malzemeninTeknikResimleri, type ModelRevizyonu } from '../belge-merkezi/disari.ts';
 import { durumRevizyonlari as rotaRevizyonlari, revizyonKunyeleri as rotaRevizyonKunyeleri, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
@@ -1078,7 +1078,11 @@ export async function degisiklikler(db: Db, kullanici: Kullanici, q: Degisiklikl
     .filter((x) => (q.suzgec === 'benim' ? x.siradaki?.benim === true : q.suzgec === 'geciken' ? x.gecikti : true))
     .sort((a, b) => b.sonAdim.localeCompare(a.sonAdim) || b.no.localeCompare(a.no));
   const liste = await sayfaliListe(q, { say: async () => secilen.length, satirlar: async (d) => secilen.slice(d.atla, d.atla + d.sinir) });
-  return { ...liste, satirlar: liste.satirlar.map(({ sonAdim: _, ...x }) => x), sayilar };
+  const ham = await s.listeIzleri(db, liste.satirlar.filter((x) => x.tur === 'talep').map((x) => x.id), liste.satirlar.filter((x) => x.tur === 'emir').map((x) => x.id));
+  const izler = await kayitIzleri(db, ham);
+  // Talep ve emir numaraları çakışabilir: anahtar türle birliktedir.
+  const izi = new Map(ham.map((h, i) => [`${h.tur}-${h.id}`, izler[i]]));
+  return { ...liste, satirlar: liste.satirlar.map(({ sonAdim: _, ...x }) => ({ ...x, iz: izi.get(`${x.tur}-${x.id}`) })), sayilar };
 }
 
 // Talep aşamasında etki önizlemesi: yayındaki kaynak okumasının sayıları (bütün açık emirler kapsamıyla). Karar yazılmaz.

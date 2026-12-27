@@ -17,9 +17,10 @@ import type {
 import { BELGE_TURLERI, ONIZLEME_SINIRLARI } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { BagliDosya, DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
 import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
+import { defterIzleri } from '../denetim/disari.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { istasyonAdlari, istasyonGetir } from '../istasyonlar/disari.ts';
-import { kisiAdlari, kisilerinIslemleri } from '../kisiler/disari.ts';
+import { izleriEkle, kisiAdlari, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeKodSirasi, malzemeOzetleri, malzemeResimAnahtarlari } from '../malzemeler/disari.ts';
 import {
   AZAMI_BAYT, modelYayinBekliyorMu, satirOnizlemesi, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, CIZIM_TURLERI, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, menuAnahtari, DIGER_TURLER, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
@@ -551,7 +552,9 @@ export async function belgeListesi(db: Db, sorgu: BelgeListesiSuzgeci): Promise<
       const kareli = await sorgular.karesiOlanlar(db, satirlar.map((s) => s.yayindakiRevizyonId ?? s.sonRevizyonId));
       const yukleyenler = await kisiAdlari(db, satirlar.map((s) => s.yukleyenId));
       const kod = await revizyonKodcusu(db, satirlar.flatMap((s) => (s.kaynakBelgeId === null ? [s.id] : [s.id, s.kaynakBelgeId])));
-      return satirlar.map((s) => ({
+      const acanlar = await sorgular.belgeAcanlari(db, satirlar.map((s) => s.id));
+      const defter = await defterIzleri(db, 'belge_merkezi_belge', acanlar.map((a) => ({ id: a.id })));
+      return izleriEkle(db, satirlar.map((s) => ({
         id: s.id, ad: s.ad, tur: s.tur, aktif: s.aktif, yayindakiHarf: s.yayindakiSira === null ? null : revizyonHarfi(s.yayindakiSira),
         sonHarf: revizyonHarfi(s.sonSira), yayindakiRevKodu: kod(s.id, s.yayindakiSira), sonRevKodu: kod(s.id, s.sonSira),
         dosyaTuru: s.dosyaTuru, bagSayisi: s.bagSayisi, guncellendi: s.guncellendi, surum: s.surum,
@@ -560,7 +563,7 @@ export async function belgeListesi(db: Db, sorgu: BelgeListesiSuzgeci): Promise<
         kaynak: s.kaynakBelgeId === null || s.kaynakDurumu === null ? null : {
           belgeId: s.kaynakBelgeId, ad: s.kaynakAd ?? '', revKodu: kod(s.kaynakBelgeId, s.kaynakSira), eski: kaynakEskiMi(s.kaynakDurumu),
         },
-      }));
+      })), acanlar.map((a, i) => ({ ...defter[i]!, ...a })));
     },
   });
 }

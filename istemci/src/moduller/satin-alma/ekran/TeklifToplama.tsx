@@ -125,7 +125,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const satir = teklifSatiri(r, bugun, !kilit, (id) => S.suppliers[id]?.name ?? FIRMA_KARTLARI.find((f) => f.id === id)?.ad);
   const kayitliFirmalar = satir?.firmalar ?? [];
   const firmalar: FirmaSatiri[] = yeniKayitsiz && !kayitliFirmalar.some((f) => f.firmaId === yeniKayitsiz.anahtar)
-    ? [...kayitliFirmalar, { firmaId: yeniKayitsiz.anahtar, ad: yeniKayitsiz.ad, soruldu: null, sonGun: null, cevap: 'bekleniyor', teklifTarihi: null, fiyatKalem: null }]
+    ? [...kayitliFirmalar, { firmaId: yeniKayitsiz.anahtar, ad: yeniKayitsiz.ad, soruldu: null, sonGun: null, cevap: 'bekleniyor', teklifTarihi: null, fiyatKalem: null, iz: null }]
     : kayitliFirmalar;
   const rfqNo = r.rfqNo ?? r.no;
   const onaylandi = approvalState(r).state === 'approved';

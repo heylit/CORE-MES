@@ -89,7 +89,7 @@ describe('imza yetkileri (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(await oku(yonetici.cerez, '/imza-yetkileri'), { yururlukte: null, duzenleme: { taslak: null, bekleyen: null } });
   });
 
-  test('T7: her rol Onaylar ve Vekaletler\'i görür; onay sayfası olmayan dokuz rolde yalnız "İmza yetkileri" maddesi vardır, on dört rolün maddeleri azalmaz', async () => {
+  test('T7: her rol Onaylar ve Vekaletler\'i görür; onay sayfası olmayan sekiz rolde yalnız "İmza yetkileri" maddesi vardır, on beş rolün maddeleri azalmaz', async () => {
     const roller = await vt().sorgu<{ kod: string; islemler: string[] }>(
       'SELECT r.kod, array_agg(ri.islem) AS islemler FROM rol r JOIN rol_islemi ri ON ri.rol_id = r.id WHERE NOT r.yonetici GROUP BY r.id ORDER BY r.kod',
     );
@@ -98,7 +98,7 @@ describe('imza yetkileri (gerçek PostgreSQL, gerçek giriş)', () => {
     const gorunen = (islemler: string[]) => maddeler.filter((m) => maddeGorunurMu(m, kokIslemleri(sayfa, islemler))).map((m) => m.anahtar).join(' ');
     assert.deepEqual(roller.filter((r) => !sayfaGorunurMu(sayfa, r.islemler)), []);
     const onaysiz = roller.filter((r) => !r.islemler.includes('sayfa.onaylar'));
-    assert.deepEqual([onaysiz.length, roller.length], [9, 23]);
+    assert.deepEqual([onaysiz.length, roller.length], [8, 23]);
     for (const r of roller) assert.equal(gorunen(r.islemler), onaysiz.includes(r) ? 'imza-yetkileri' : 'bekleyen gecmis vekaletler imza-yetkileri', r.kod);
   });
 

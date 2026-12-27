@@ -220,6 +220,8 @@ export const karantinaBaginiCoz = (db: Db, lotId: number): Promise<unknown> =>
   db.sorgu('UPDATE stok_refakat_partisi SET hatali_kaydi_id = NULL WHERE id = $1', [lotId]);
 export const bolunenLotuYaz = (db: Db, lotId: number, eskiId: number): Promise<unknown> =>
   db.sorgu('UPDATE stok_refakat_partisi SET bolunen_refakat_partisi_id = $2 WHERE id = $1', [lotId, eskiId]);
+export const lotunHataliKaydi = async (db: Db, lotId: number): Promise<number | null> =>
+  (await db.tek<{ id: number | null }>('SELECT hatali_kaydi_id AS id FROM stok_refakat_partisi WHERE id = $1', [lotId]))?.id ?? null;
 export const karantinaLotuBul = async (db: Db, hataliKaydiId: number): Promise<number | null> =>
   (await db.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE hatali_kaydi_id = $1', [hataliKaydiId]))?.id ?? null;
 // Bağsız (D5c'de doğmuş) kararsız -K'ler: karantina soyunun üst lotu verilen emirlerden birinin. Hatalı kaydının zamanı verilirse yalnız

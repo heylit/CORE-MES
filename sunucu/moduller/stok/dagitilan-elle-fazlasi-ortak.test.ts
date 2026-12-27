@@ -27,6 +27,7 @@ export const SIRALAR: readonly DagitimSirasi[] = [
   { ad: 'iki partide üç hatalı, iki fazla', elle: '10', partiler: [3, 3], sira: 'Ah Bh Ah BH1 B+1 A+1 B+1 A-1 B-1 AH1 AK2 A| B|' },
   { ad: 'iki partide üç hatalı, üçü de kabul', elle: '10', partiler: [3, 3], sira: 'B+1 A+1 A+1 A-1 B-1 Ah Bh AK1 Bh A+1 A-1 B+1 BK1 B-1 BK2 A| B|' },
   { ad: 'fazla hurda sayımıdır', elle: '10', partiler: [3, 2], sira: 'Ah B+1 A+1 B-1 AH1 B+1 A+1h A-1h A| B|' },
+  ...['5', '7'].map((elle) => ({ ad: `elle verilen ${elle} kg, ikisi de fazla sayar; hurda kararı kardeşin geri almasından önce`, elle, partiler: [2, 3], sira: 'A+1 A+1 B+2 B+1 A-1 A-1 Ah AH1 B-1 A| B|' })),
 ];
 
 const ELLESI_KULLANILMIS = 'Ah B+1 A+1 B-1 B+1 B-1 AH1 Bh A+1 B+1 BK1 A-1 B-1 A| B|';
@@ -38,6 +39,10 @@ export const MIKTAR_SIRALARI: readonly DagitimSirasi[] = [
   { ad: 'iki fazladan biri karardan önce, biri sonra geri alınır', elle: '10', partiler: [3, 2], sira: 'Ah B+1 A+1 A+2 A-1 AH1 A-1 A| B|' },
   { ad: 'iki fazladan biri geri alınmaz: yalnız onun parçası eksidedir', elle: '10', partiler: [3, 2], sira: 'Ah B+1 A+1 AH1 A+1 A+1 A-1 A| B|', parca: [-5] },
 ];
+// 5300: iki partinin de kararı beklenen hatalısı varken biri fazla sayıp geri alır.
+export const DALIN_ICI: readonly DagitimSirasi[] = ['H', 'K'].map((k) => ({
+  ad: `dalın içindeki adımda iki partide hatalı, fazla geri alınır, kararlar ${k}`, partiler: [3, 2], sira: `Bh B+1 Ah A${k}1 A+1 B-1 B${k}1 A| B|`, op: 20,
+}));
 // Kırıntı (binde bir) da kalmaz: aynı sayım başka sırada başka yuvarlanır.
 export const KESIR_SIRALARI: readonly DagitimSirasi[] = [
   { ad: 'parça 1,6666 kg', elle: '3', partiler: [3, 2], sira: ELLESI_KULLANILMIS, birim: '1.6666' },

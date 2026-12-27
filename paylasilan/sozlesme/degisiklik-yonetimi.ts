@@ -9,6 +9,7 @@ import {
   HEDEF_DURUMLARI, SINIFLAR, STOK_HALLERI, TALEP_DURUMLARI, TASARIM_OTORITELERI, UYUM_HALLERI, YAYINI_IZLENEN_OGELER,
   YURURLUK_KAYDI_HALLERI, YURURLUK_KIPLERI, YURURLUK_TURLERI, YURURLUK_UYARI_NEDENI,
 } from './degisiklik-yonetimi-sabitleri.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 
 export * from './degisiklik-yonetimi-sabitleri.ts';
 
@@ -365,6 +366,7 @@ export const degisiklikSatiri = z.object({
   gecerlilik: gecerlilikCevabi.nullable(),
   bekleyenKarar: z.number().int().nonnegative(),
   acilis: tarihSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 export const degisiklikListeCevabi = listeCevapSemasi(degisiklikSatiri).extend({
   // Süzgeç çiplerinin sayısı; kapsam ve aramayla, süzgeçten bağımsız.

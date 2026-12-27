@@ -300,6 +300,21 @@ const ELLE_TANIMLI_TURLER = {
     baslik: 'GKK hatalı, kalite kararı bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['kalite-merkezi.onayla'], yol: '/kalite-merkezi/giris-kontrolu',
     varsayilan: { mesaj: false, eposta: false },
   },
+  // 4877: majör ve kritik hatalı parçanın kararı kurul imzasında. Birim başına görev; alıcı birimin o an imzalayabilen yetkilileri, yoksa sistem
+  // yöneticisidir (kayda bağlı). Birim imzalayınca o birimin; ret, geri çekme, uygulama ve emir iptalinde hepsinin görevi kapanır.
+  'kalite-merkezi.kurul-imza-bekliyor': {
+    baslik: 'Hatalı parça kararı imzanı bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: [], yol: '/onaylar', varsayilan: { mesaj: false, eposta: false },
+  },
+  // Karar uygulandıktan sonra kurul reddetti (Geç): onaylayan birim gerekçeyle kabul edince ya da bağlı DÖF kapanınca kapanır.
+  'kalite-merkezi.kurul-ret-kabulu-bekliyor': {
+    baslik: 'Uygulanmış kararı kurul reddetti, kabulün bekleniyor', onem: 'uyari', sinif: 'gorev', alanIslemler: [], yol: '/onaylar', varsayilan: { mesaj: false, eposta: false },
+  },
+  'kalite-merkezi.kurul-karari-onaylandi': { baslik: 'Hatalı parça kararını kurul onayladı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/kalite-merkezi/hatali-parcalar', varsayilan: { mesaj: false, eposta: false } },
+  'kalite-merkezi.kurul-karari-reddedildi': { baslik: 'Hatalı parça kararını kurul reddetti', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/kalite-merkezi/hatali-parcalar', varsayilan: { mesaj: false, eposta: false } },
+  // Hurda ya da red kararı imzadayken telafi emri açılmıştı, karar geri döndü: emir kalır, planlama bakar.
+  'kalite-merkezi.telafili-karar-dondu': {
+    baslik: 'Telafi emri açılan karar geri döndü', onem: 'uyari', alanIslemler: ['uretim-emirleri.emir-ac'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
+  },
   // 4686: fason adımının karar bekleyen dönüşü kalmadı.
   'kalite-merkezi.fason-gkk-yapildi': {
     baslik: 'Fason dönüşünün GKK\'sı yapıldı', onem: 'bilgi', alanIslemler: ['satin-alma.yaz', 'uretim-emirleri.plana-al'], yol: '/stok/uretim-emri-isleri',
@@ -622,7 +637,8 @@ const KAYDA_BAGLI_TURLER: readonly string[] = [
   'satin-alma.oneri-onaylandi', 'satin-alma.oneri-reddedildi', 'stok.istek-reddedildi',
   'idari-isler.talep-reddedildi', 'idari-isler.arac-talebi-onaylandi', 'idari-isler.arac-talebi-reddedildi', 'ortak-dosyalar.silme-onaylandi',
   'ortak-dosyalar.silme-reddedildi', 'kalite-merkezi.degerlendirme-onaylandi', 'kalite-merkezi.degerlendirme-geri-gonderildi', 'kalite-merkezi.muafiyet-onaylandi',
-  'kalite-merkezi.muafiyet-reddedildi', 'smartes.devreye-onaylandi', 'smartes.devreye-reddedildi', 'projeler.gorev-geri-gonderildi',
+  'kalite-merkezi.muafiyet-reddedildi', 'kalite-merkezi.kurul-imza-bekliyor', 'kalite-merkezi.kurul-ret-kabulu-bekliyor',
+  'kalite-merkezi.kurul-karari-onaylandi', 'kalite-merkezi.kurul-karari-reddedildi', 'smartes.devreye-onaylandi', 'smartes.devreye-reddedildi', 'projeler.gorev-geri-gonderildi',
   'degisiklik-yonetimi.talep-onaylandi', 'degisiklik-yonetimi.talep-reddedildi', 'degisiklik-yonetimi.emir-yayinlandi', 'degisiklik-yonetimi.emir-geri-gonderildi',
   'degisiklik-yonetimi.kurul-kalite', 'degisiklik-yonetimi.kurul-planlama', 'degisiklik-yonetimi.kurul-uretim', 'degisiklik-yonetimi.kurul-tasarim',
   'projeler.hazirlik-hatirlatma', 'projeler.hazirlik-gecikti', 'projeler.hazirlik-yoneticiye', 'projeler.hazirlik-devret', ...KADEME_TURLERI,

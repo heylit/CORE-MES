@@ -1038,35 +1038,39 @@ export async function girisKarariYaz(db: Db, k: {
 
 // ---- Hatalı parça incelemesi (4694) ----
 export interface HataliIncelemeSatiri { sira: number; kokNeden: HataliKokNedeni | null; bulgu: string | null; olcumler: unknown; kisiId: number; zaman: string }
-// İncelemesi okunacak kayıt; kadar verilirse yalnız o ana dek yazılanlar.
-export interface IncelemeKaynagi { kayitId: number; kadar: string | null }
+// İncelemesi okunacak kayıt. ust: kısmi kararla ayrıldığı kayıt; onun yalnız ayrılma anına dek yazılanları ayrılanın da incelemesidir.
+export interface IncelemeKaynagi { kayitId: number; ust: { kayitId: number; kadar: string | null } | null }
+const kaynakDegerleri = (k: IncelemeKaynagi): [number, number | null, string | null] => [k.kayitId, k.ust?.kayitId ?? null, k.ust?.kadar ?? null];
+const KAYNAKTAN = '(hatali_kaydi_id = $1::int OR (hatali_kaydi_id = $2::int AND ($3::timestamptz IS NULL OR zaman <= $3::timestamptz)))';
 
 export function hataliIncelemeleri(db: Db, k: IncelemeKaynagi): Promise<HataliIncelemeSatiri[]> {
   return db.sorgu(
     `SELECT sira, kok_neden AS "kokNeden", bulgu, olcumler, kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman
-       FROM kalite_merkezi_hatali_inceleme WHERE hatali_kaydi_id = $1 AND ($2::timestamptz IS NULL OR zaman <= $2::timestamptz) ORDER BY sira`, [k.kayitId, k.kadar]);
+       FROM kalite_merkezi_hatali_inceleme WHERE ${KAYNAKTAN} ORDER BY sira`, kaynakDegerleri(k));
 }
 
 // Her kaynak için en az bir inceleme var mı; cevap kaynakların sırasıyladır.
 export async function incelenenHatalilar(db: Db, kaynaklar: readonly IncelemeKaynagi[]): Promise<boolean[]> {
   if (kaynaklar.length === 0) return [];
   const l = await db.sorgu<{ incelendi: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM kalite_merkezi_hatali_inceleme i WHERE i.hatali_kaydi_id = k.id AND (k.kadar IS NULL OR i.zaman <= k.kadar)) AS incelendi
-       FROM unnest($1::int[], $2::timestamptz[]) WITH ORDINALITY AS k(id, kadar, sira) ORDER BY k.sira`,
-    [kaynaklar.map((k) => k.kayitId), kaynaklar.map((k) => k.kadar)]);
+    `SELECT EXISTS (SELECT 1 FROM kalite_merkezi_hatali_inceleme i
+                     WHERE i.hatali_kaydi_id = k.id OR (i.hatali_kaydi_id = k.ust AND (k.kadar IS NULL OR i.zaman <= k.kadar))) AS incelendi
+       FROM unnest($1::int[], $2::int[], $3::timestamptz[]) WITH ORDINALITY AS k(id, ust, kadar, sira) ORDER BY k.sira`,
+    [kaynaklar.map((k) => k.kayitId), kaynaklar.map((k) => k.ust?.kayitId ?? null), kaynaklar.map((k) => k.ust?.kadar ?? null)]);
   return l.map((r) => r.incelendi);
 }
 
-// Sıra beklenen değilse ya da aynı anda başkası yazdıysa satır yazılmaz (false): önceki kaydedişin üstüne görmeden yazılmaz.
+// Sıra beklenen değilse ya da aynı anda başkası yazdıysa satır yazılmaz (false): önceki kaydedişin üstüne görmeden yazılmaz. Ayrılan kaydın
+// sırası, birlikte okunduğu üst kayıttakinin devamıdır.
 export async function hataliIncelemeYaz(
-  db: Db, y: { kayitId: number; beklenenSira: number; kokNeden: string | null; bulgu: string | null; olcumler: unknown; kisiId: number },
+  db: Db, y: { kaynak: IncelemeKaynagi; beklenenSira: number; kokNeden: string | null; bulgu: string | null; olcumler: unknown; kisiId: number },
 ): Promise<boolean> {
   return (await db.tek(
     `INSERT INTO kalite_merkezi_hatali_inceleme (hatali_kaydi_id, sira, kok_neden, bulgu, olcumler, kisi_id)
-     SELECT $1::int, $2::int + 1, $3::text, $4::text, $5::jsonb, $6::int
-      WHERE (SELECT COALESCE(max(sira), 0) FROM kalite_merkezi_hatali_inceleme WHERE hatali_kaydi_id = $1::int) = $2::int
+     SELECT $1::int, $4::int + 1, $5::text, $6::text, $7::jsonb, $8::int
+      WHERE (SELECT COALESCE(max(sira), 0) FROM kalite_merkezi_hatali_inceleme WHERE ${KAYNAKTAN}) = $4::int
      ON CONFLICT (hatali_kaydi_id, sira) DO NOTHING RETURNING id`,
-    [y.kayitId, y.beklenenSira, y.kokNeden, y.bulgu, JSON.stringify(y.olcumler), y.kisiId],
+    [...kaynakDegerleri(y.kaynak), y.beklenenSira, y.kokNeden, y.bulgu, JSON.stringify(y.olcumler), y.kisiId],
   )) !== null;
 }
 

@@ -36,6 +36,8 @@ export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
 // Değeri olan türde alıcı ayrıca o işlemi bugün taşımalıdır (vekâleti biten görmez).
 const EK_ONAY_TURLERI: Readonly<Record<string, Islem | null>> = {
   'formlar.kayit-onay-bekliyor': null, 'belge-merkezi.yonetim-onay-bekliyor': 'belge-merkezi.yonetim-yayimla',
+  // 4877: birimi olan imzacı altı ayrı işlemden birini taşır; kimin imzalayabileceğini kurul söyler. Onay işlemi sayılmaz: vekile geçmez.
+  'kalite-merkezi.kurul-imza-bekliyor': null, 'kalite-merkezi.kurul-ret-kabulu-bekliyor': null,
 };
 
 const onayIslemleri = (t: BildirimTuruTanimi): string[] => t.alanIslemler.filter((i) => (ONAY_ISLEMLERI as readonly string[]).includes(i));
@@ -84,6 +86,9 @@ export const KENDI_ONAYI: Readonly<Record<string, KendiOnayi>> = {
   'stok.fason-gkk-bekliyor': 'serbest',
   'kalite-merkezi.gkk-karar-bekliyor': 'serbest',
   'uretim-emirleri.kaynakta-muayene-bekliyor': 'serbest',
+  // Kararı yazan aynı karara başka imza veremez.
+  'kalite-merkezi.kurul-imza-bekliyor': 'yasak',
+  'kalite-merkezi.kurul-ret-kabulu-bekliyor': 'yasak',
   // İşi bitiren kontrol edemez.
   'projeler.gorev-kontrol-bekliyor': 'yasak',
   'plan.taslak-onay-bekliyor': 'plan.dort-goz',

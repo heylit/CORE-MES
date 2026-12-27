@@ -75,4 +75,18 @@ describe('3798 Siparişler açılır satır ve gruplama', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Tedarikçi' }));
     expect(container.querySelector('tr.tc-tablo-grup')?.textContent).toContain('ORN Tedarikçi A');
   });
+
+  it('5047: siparişi açan ve son düzenleyen ayrı sütunda; açılan kalem satırında boş, İşlem sütunu sonda kalır', () => {
+    S.siparisIzleri = new Map([['b:qa', { acan: { ad: 'Örnek Açan', zaman: '2026-11-20T08:00:00Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-11-21T08:00:00Z' } }]]);
+    bump();
+    sarmala(<Siparisler />);
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    const izler = [...document.querySelectorAll('td[data-baslik="Açan / düzenleyen"]')].map((td) => td.textContent ?? '');
+    expect(izler).toHaveLength(3);
+    expect(izler[0]).toMatch(/Örnek Açan.*Örnek Düzenleyen/);
+    expect(izler.slice(1).join('')).not.toContain('Örnek');
+    const basliklar = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '');
+    expect(basliklar.at(-1)).toContain('İşlem');
+    S.siparisIzleri = undefined;
+  });
 });

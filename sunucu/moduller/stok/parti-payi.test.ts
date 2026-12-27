@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
-import { emirBaslat, hataliKarariVer, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, hataliKarariVer, hataliKaydiKilitle, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 import type { DalAdimi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami, type Ayrilan } from './hatali-parca-elle-ortak.test.ts';
@@ -258,7 +258,8 @@ describe('5198 partinin payı önceki adımdan tam gelir (gerçek PostgreSQL)', 
   });
 
   // Bölme ve birleştirme önce ana işi, sonra partiyi kilitler; karar da aynı sırayı izler, ikisi birbirini beklemez.
-  for (const k of ['kabul', 'hurda'] as const) test(`karar (${k}) ana işi değiştiren işlemle aynı anda gelir: ikisi de biter`, { timeout: 60_000 }, async () => {
+  // Kurul imzası da son imzada kararı uygular; kilitleri baştan aynı sırayla alır (4877).
+  for (const k of ['kabul', 'hurda', 'imza'] as const) test(`${k === 'imza' ? 'kurul imzası' : `karar (${k})`} ana işi değiştiren işlemle aynı anda gelir: ikisi de biter`, { timeout: 60_000 }, async () => {
     const x = await t.kur({ adet: 8, stok: '40', adimlar: duz('5', 20, 30, 40) });
     const p = await t.kolAyir(x.id, 2, 5, 40);
     await t.say(x.id, 8);
@@ -268,7 +269,7 @@ describe('5198 partinin payı önceki adımdan tam gelir (gerçek PostgreSQL)', 
     await t.tx(async (db) => {
       await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [x.id]);
       let bitti = false;
-      karar = kararli(h, k).finally(() => { bitti = true; });
+      karar = (k === 'imza' ? t.tx((d) => hataliKaydiKilitle(d, h.kayit)) : kararli(h, k)).finally(() => { bitti = true; });
       karar.catch(() => undefined);
       await new Promise((r) => setTimeout(r, 1500));
       assert.equal(bitti, false);

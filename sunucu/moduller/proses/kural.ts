@@ -6,6 +6,7 @@ import type {
 } from '#paylasilan/sozlesme/proses-kural.ts';
 import { operasyonTipleri } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
+import { prosesListeIzleri } from './iz.ts';
 import { kuralParametreReddi, kuralTipReddi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -16,6 +17,7 @@ export async function operasyonKurallariListesi(db: Db): Promise<OperasyonKurall
   if (satirlar.length === 0) return { kurallar: [] };
   const tipler = new Map((await operasyonTipleri(db, { pasiflerDahil: true })).map((t) => [t.id, t]));
   const adlar = await kisiAdlari(db, satirlar.map((s) => s.guncelleyenId));
+  const izler = await prosesListeIzleri(db, 'kural');
   return {
     kurallar: satirlar.flatMap((s): OperasyonKurali[] => {
       const t = tipler.get(s.operasyonTipiId);
@@ -24,7 +26,7 @@ export async function operasyonKurallariListesi(db: Db): Promise<OperasyonKurall
       return [{
         id: s.id, sira: s.sira, kosul: s.kosul, esik: s.esik === null ? null : Number(s.esik), deger: s.deger,
         operasyonTipi: { id: t.id, kod: t.kod, ad: t.ad, grup: t.grup, aktif: t.aktif }, tanim: s.tanim, aktif: s.aktif, surum: s.surum,
-        guncelleme: s.guncelleme, guncelleyen: adlar.get(s.guncelleyenId) ?? null,
+        guncelleme: s.guncelleme, guncelleyen: adlar.get(s.guncelleyenId) ?? null, iz: izler.get(s.id),
       }];
     }),
   };

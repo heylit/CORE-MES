@@ -25,7 +25,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
           { metin: 'Hangi parça, neden hatalı ve kim ayırdı burada yazar.', hedef: { secici: '.tc-km1-panel dl', pencere: true } },
           { metin: 'İkisi kurtulmaz. Önce onlara karar verelim, adedi yazın: 2.', hedef: { alan: ADET, pencere: true }, eylem: 'yaz', deger: '2', sonuc: [acik, { alan: ADET, deger: '2' }, { secici: PANEL, icerir: '3 adet karar bekler' }] },
           { metin: 'Karar için Hurda’ya dokunun.', hedef: { dugme: 'Hurda', pencere: true }, eylem: 'dokun', sonuc: [acik, secili('Hurda')] },
-          { metin: 'Hatanın ağırlığını siz seçersiniz. Bu örnekte Majör.', hedef: { dugme: 'Majör', pencere: true }, eylem: 'dokun', sonuc: [acik, secili('Majör'), etkisi('2 adet emirden eksilir')] },
+          { metin: 'Ağırlığı siz seçersiniz, burada Minör. Majör ve Kritik kararı kurul da imzalar.', hedef: { dugme: 'Minör', pencere: true }, eylem: 'dokun', sonuc: [acik, secili('Minör'), etkisi('2 adet emirden eksilir')] },
           { metin: 'Karar geri alınamaz. Sonucu burada yazar, önce okuyun.', hedef: { secici: ALT, pencere: true } },
           { metin: 'Doğruysa Hurda: 2 adet düğmesine dokunun.', bak: [{ secici: ALT, pencere: true }], hedef: { dugme: 'Hurda: 2 adet', tam: true, pencere: true }, eylem: 'dokun', sonuc: [acik, { secici: PANEL, icerir: '3 adet karar bekliyor' }] },
           { metin: 'Uygunsuzluk kaydı kendiliğinden açıldı. Kalan 3 parça sizi bekler.', hedef: { secici: '.tc-km1-son', pencere: true } },
