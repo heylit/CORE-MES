@@ -327,6 +327,11 @@ describe('toplu malzeme ekleme', () => {
     expect(await screen.findByText('2 malzeme taslağa düştü, 1 tanesi onayda.')).toBeTruthy();
     expect(screen.getByText('1 kart gönderilemedi. ORN-2: Birimi boş kart onaya gönderilemez.')).toBeTruthy();
     expect(gonderimler[0]!.kartlar.map((k) => [k.kimlik, k.surum, Array.isArray(k.uygulanmayan_zorunlu)])).toEqual([...acilan.keys()].map((k) => [k, 1, true]));
+    // Hangi satırın gittiği satırın kendi sözünden okunur.
+    sec(0, 'Malzeme / ad');
+    expect(await screen.findByText('Satır 1: Onaya gönderildi')).toBeTruthy();
+    sec(1, 'Malzeme / ad');
+    expect(await screen.findByText('Satır 2: Taslak kart açıldı')).toBeTruthy();
     engel = null;
     fireEvent.click(dugme('Onaya gönder (1)'));
     expect(await screen.findByText('2 malzeme taslağa düştü ve onaya gönderildi.')).toBeTruthy();

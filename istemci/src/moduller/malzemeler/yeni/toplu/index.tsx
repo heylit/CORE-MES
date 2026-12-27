@@ -217,7 +217,7 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
         </div>
         {kayitli.length > 0 && !suruyor && (
           <div className="tc-mt-sonuc" role="status">
-            <Simge ad="check" /><b>{kayitli.length} malzeme taslağa düştü{bekleyenOnay > 0 && (bekleyenOnay === kayitli.length ? ' ve onaya gönderildi' : `, ${String(bekleyenOnay)} tanesi onayda`)}.</b>
+            <span className="tc-mt-sonuc-soz"><Simge ad="check" /><b>{kayitli.length} malzeme taslağa düştü{bekleyenOnay > 0 && (bekleyenOnay === kayitli.length ? ' ve onaya gönderildi' : `, ${String(bekleyenOnay)} tanesi onayda`)}.</b></span>
             <span>{kalanlar.length === 0 ? 'Bekleyen satır yok.' : `${kalanlar.join(', ')}.`}</span>
             <span className="tc-mt-bosluk" />
             {gonderilecek.length > 0 && <Dugme tur={hazir.length === 0 ? 'birincil' : 'ikincil'} simge="upload" yukleniyor={onayaGonder.isPending} onClick={() => { void topluGonder(); }}>Onaya gönder ({gonderilecek.length})</Dugme>}
