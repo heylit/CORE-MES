@@ -298,7 +298,7 @@ describe('İşaretler boyanırken başkası kaydeder', () => {
     ac();
     const k = await kart();
     await screen.findByText('renk 1=--grafik');
-    fireEvent.click(screen.getByRole('button', { name: 'modelde yüz 4' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'modelde yüz 4' }));
     expect(await baskasiYazarkenKaydet('arkada yenilendi', d, () => { fireEvent.click(kaydetDugmesi(k)); })).toEqual([409]);
     fireEvent.click(await screen.findByRole('button', { name: 'Günceli oku' }));
     expect(await screen.findByText('renk 1=--grafik 2=--grafik')).toBeTruthy();
