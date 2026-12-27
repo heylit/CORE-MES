@@ -139,6 +139,9 @@ describe('Kayıtlar', () => {
     const tablo = await screen.findByRole('table', { name: 'İptal edilen kayıtlar' });
     const satir = within(tablo).getByRole('row', { name: /ORN-6/ });
     expect(satir.textContent).toContain('İki kez kesildi');
+    // Bu listede ay başlığı yok: yılı satırın kendisi söyler.
+    expect(satir.textContent).toMatch(/^\S*\d{1,2} \p{L}+ \d{4}/u);
+    expect(screen.getByPlaceholderText('Cari, fatura no, tür veya iptal nedeni ara')).toBeTruthy();
     expect(within(tablo).getAllByText('Yazılmamış')).toHaveLength(1);
     expect(screen.queryByRole('table', { name: 'Kayıtlar' })).toBeNull();
     expect(screen.getByText('İptal edilen kayıtlar toplamlara girmez.')).toBeTruthy();
@@ -152,6 +155,7 @@ describe('Kayıtlar', () => {
     fireEvent.change(screen.getByLabelText('Kayıtlarda ara'), { target: { value: '' } });
     fireEvent.click(within(suzgec).getByRole('button', { name: /^Tümü/ }));
     expect(await screen.findByRole('table', { name: 'Kayıtlar' })).toBeTruthy();
+    expect(screen.getByPlaceholderText('Cari, fatura no, açıklama veya kategori ara')).toBeTruthy();
   });
 
   it('iptaller okunamazsa Kayıtlar çalışır; süzgeçte hata yazar, boş liste gösterilmez', async () => {

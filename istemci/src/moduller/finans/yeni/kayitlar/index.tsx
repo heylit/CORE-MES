@@ -67,7 +67,7 @@ export function Kayitlar({ finans, yetki }: EkranOzellikleri) {
         </div>
         <div className="tc-fk-arama">
           <Girdi
-            etiket="Kayıtlarda ara" type="search" placeholder="Cari, fatura no, açıklama veya kategori ara" autoComplete="off"
+            etiket="Kayıtlarda ara" type="search" placeholder={iptaller ? 'Cari, fatura no, tür veya iptal nedeni ara' : 'Cari, fatura no, açıklama veya kategori ara'} autoComplete="off"
             value={arama} onChange={(o) => { aramaYaz(o.target.value); sinirYaz(ILK_SINIR); }}
           />
         </div>
