@@ -1,16 +1,17 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Rozet, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, KayitHatasi, Pencere, Rozet, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { useSayfaKomutlari } from '../../../../ortak/rota/sayfa-komutlari.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { ikSabitleri, MOTOR_HAZIRLANIYOR, type IkMotoru } from '../motor.ts';
-import { useIkKomutu } from '../veri.ts';
+import type { IkAyarlar } from '../tipler.ts';
+import { useIkAyarFormu } from '../veri.ts';
 import { AYAR_BOLUMU_ICERIGI } from './ayar-bolumleri.tsx';
 import { DonemPenceresi, DonemlerPenceresi } from './DonemPencereleri.tsx';
 import { Hesaplayici, donemEtiketi } from './Hesaplamalar.tsx';
 import { ayarDegeri, ayarKaydiKur, type DonemKaydi } from './kurallar.ts';
 import { donemAyari, donemDurumu, donemler, donemTarihte, type Donem } from './motor-yuzu.ts';
-import { Baslik, DugmeGrubu, useYaz } from './parcalar.tsx';
+import { Baslik, DugmeGrubu } from './parcalar.tsx';
 
 export type AyarBolumu = 'genel' | 'ucret' | 'yanhak' | 'tesvik' | 'calisma' | 'aktarim' | 'ilan' | 'listeler' | 'veri';
 export const AYAR_BOLUMLERI: readonly (readonly [AyarBolumu, string])[] = [
@@ -51,8 +52,6 @@ export interface AyarAlanlari {
 // Ayarlar (app.js viewSettings): dokuz bölüm; dönemli bölümlerde parametre dönemi şeridi. Değişiklikler bölümler arasında taslakta
 // durur ve yalnız "Ayarları kaydet" ile sürüm denetimli yazılır (ik.ayar-yaz).
 function AyarFormu({ o, m }: { o: IkEkranOzellikleri; m: IkMotoru }) {
-  const komut = useIkKomutu();
-  const yazici = useYaz();
   const { bildir } = useBildirim();
   const sabit = ikSabitleri();
   const bugun = tesisGunu(Date.now());
@@ -79,6 +78,14 @@ function AyarFormu({ o, m }: { o: IkEkranOzellikleri; m: IkMotoru }) {
   const deger = (k: string): unknown => (Object.hasOwn(taslak, k) ? taslak[k] : donemAnahtarlari.includes(k) ? ayarDonem[k] : tamAyar[k]);
   const yaz = (k: string, v: unknown) => { taslakYaz((t) => ({ ...t, [k]: v })); };
   const adet = Object.keys(taslak).length;
+  const kayitli = (a: IkAyarlar, k: string): unknown => (donemAnahtarlari.includes(k)
+    ? ((a['donemler'] ?? []) as DonemKaydi[]).find((d) => d.id === donem.id)?.params?.[k]
+    : a[k]);
+  const ayar = useIkAyarFormu(o.depo, (a) => Object.keys(taslak).map((k) => [k, kayitli(a, k)]), {
+    acik: adet > 0,
+    // Taslak bütün bölümleri kapsar: yalnız başkasının değiştirdiği değerler güncellenir, ötekilere yazılan durur.
+    yenilendi: (yeni, eski) => { taslakYaz((t) => Object.fromEntries(Object.entries(t).filter(([k]) => JSON.stringify(kayitli(yeni, k)) === JSON.stringify(kayitli(eski, k))))); },
+  });
 
   const metin = (v: unknown): string => (v === undefined || v === null ? '' : String(v));
   const a: AyarAlanlari = {
@@ -117,8 +124,9 @@ function AyarFormu({ o, m }: { o: IkEkranOzellikleri; m: IkMotoru }) {
       bildir('hata', 'Bu parametre dönemi kilitli. Değişikliği ileri tarihli yeni bir dönemle yapın.');
       return;
     }
-    const tamam = await yazici(() => komut.ayarKaydet(r.govde), r.donemli ? `Ayarlar kaydedildi: ${donem.ad} dönemi.` : 'Ayarlar kaydedildi.', 'Ayarlar kaydedilemedi.');
-    if (tamam) taslakYaz({});
+    if (!await ayar.kaydet(r.govde)) return;
+    bildir('tamam', r.donemli ? `Ayarlar kaydedildi: ${donem.ad} dönemi.` : 'Ayarlar kaydedildi.');
+    taslakYaz({});
   };
   const donemSec = (id: string) => { donemIdYaz(id); taslakYaz({}); };
 
@@ -154,9 +162,10 @@ function AyarFormu({ o, m }: { o: IkEkranOzellikleri; m: IkMotoru }) {
             ? <><Rozet ton="uyari">{`${adet} kaydedilmemiş değişiklik`}</Rozet><Dugme onClick={() => { taslakYaz({}); }}>Vazgeç</Dugme></>
             : <span className="tc-ikb-soluk">Değişiklikler sekmeler arasında korunur; kaydedene kadar hesaplamalara yansımaz.</span>}
           <span className="tc-ikb-uzar" />
-          <Dugme tur="birincil" simge="check" yukleniyor={komut.calisiyor} onClick={() => { void kaydet(); }}>Ayarları kaydet</Dugme>
+          <Dugme tur="birincil" simge="check" yukleniyor={ayar.calisiyor} onClick={() => { void kaydet(); }}>Ayarları kaydet</Dugme>
         </div>
       )}
+      <KayitHatasi {...ayar.hata} />
       <form className="tc-ikb-yigin" onSubmit={(e) => { e.preventDefault(); }}>
         {AYAR_BOLUMU_ICERIGI[bolum](a, donem)}
       </form>

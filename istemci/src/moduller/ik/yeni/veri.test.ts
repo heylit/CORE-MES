@@ -156,7 +156,7 @@ describe('İK yeni ekran: komutlar', () => {
 
   it('ayar kaydı okunan ayar sürümüyle gider ve yeni sürümü tutar', async () => {
     const { k, istekler, depo } = kur(TAM);
-    await k.ayarKaydet({ sirket: 'Yeni' });
+    await k.ayarKaydet({ sirket: 'Yeni' }, 7);
     expect(istekler[0]).toEqual({ yol: '/ik/ayarlar/kaydet', govde: { govde: { sirket: 'Yeni' }, surum: 7 } });
     expect(depo().ayarSurumu).toBe(8);
   });

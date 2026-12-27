@@ -1,23 +1,29 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TeklifAyrintiCevabi, TeklifProjeSecenegi, TeklifProjeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { Dugme, Girdi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { Dugme, Girdi, KayitHatasi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { useAcilisParcasi } from '../../ortak/veri/acilis-kaydi.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { surumCakismasiMi, yazmaIletisi } from './yazma.ts';
+import { surumCakismasiMi } from './yazma.ts';
 
+const secimler = (t: TeklifAyrintiCevabi) => {
+  const baslikId = t.proje?.id ?? null;
+  return {
+    proje: baslikId === null ? '' : String(baslikId), ad: '',
+    kalemler: Object.fromEntries(t.satirlar.map((s) => [s.id, s.proje === null || s.proje === undefined || s.proje.id === baslikId ? '' : String(s.proje.id)])) as Record<number, string>,
+  };
+};
 const projeMetni = (p: TeklifProjeSecenegi): string => `${p.kod} · ${p.ad}`;
 
 // 4612 a: teklifin ve kalemlerinin projesi siparişe dönene kadar buradan değişir; seçenekler müşterinin açık projeleridir.
 // Kalemde "Teklifin projesi" seçilirse kalem başlıkla aynı projeye geçer.
-export function TeklifProjesiPenceresi({ teklif: t, acik, kapat }: { teklif: TeklifAyrintiCevabi; acik: boolean; kapat: () => void }) {
+export function TeklifProjesiPenceresi({ teklif, acik, kapat }: { teklif: TeklifAyrintiCevabi; acik: boolean; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const baslikId = t.proje?.id ?? null;
-  const [proje, projeYaz] = useState(baslikId === null ? '' : String(baslikId));
-  const [ad, adYaz] = useState('');
-  const [kalemler, kalemlerYaz] = useState<Record<number, string>>(() =>
-    Object.fromEntries(t.satirlar.map((s) => [s.id, s.proje === null || s.proje === undefined || s.proje.id === baslikId ? '' : String(s.proje.id)])));
+  // Teklifin başka yeri değişirse seçilen proje durur; projesi ya da kalemleri değiştiyse üstüne yazılmaz.
+  const { kayit: t, yeni, al } = useAcilisParcasi(teklif, (x) => [x.proje?.id, x.satirlar.map((s) => [s.id, s.proje?.id])]);
+  const [{ proje, ad, kalemler }, secimYaz] = useState(() => secimler(t));
   const [hata, hataYaz] = useState<string | null>(null);
   const secenekler = useQuery({
     queryKey: anahtarlar.teklifProjeSecenekleri(t.firmaId),
@@ -43,7 +49,7 @@ export function TeklifProjesiPenceresi({ teklif: t, acik, kapat }: { teklif: Tek
       kapat();
     },
     onError: (h) => {
-      hataYaz(yazmaIletisi(h, 'Proje değiştirilemedi.'));
+      hataYaz(hataIletisi(h, 'Proje değiştirilemedi.'));
       if (surumCakismasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.teklif(t.id) });
     },
   });
@@ -61,8 +67,8 @@ export function TeklifProjesiPenceresi({ teklif: t, acik, kapat }: { teklif: Tek
       )}
     >
       <div className="tc-sp-yigin">
-        <Secim etiket="Proje" required bosSecenek="Seçin" secenekler={projeler} value={proje} onChange={(o) => projeYaz(o.target.value)} />
-        <Girdi etiket="Proje adı" autoComplete="off" maxLength={200} placeholder="Boşsa ad değişmez" value={ad} onChange={(o) => adYaz(o.target.value)} />
+        <Secim etiket="Proje" required bosSecenek="Seçin" secenekler={projeler} value={proje} onChange={(o) => secimYaz((x) => ({ ...x, proje: o.target.value }))} />
+        <Girdi etiket="Proje adı" autoComplete="off" maxLength={200} placeholder="Boşsa ad değişmez" value={ad} onChange={(o) => secimYaz((x) => ({ ...x, ad: o.target.value }))} />
         {t.satirlar.length > 1 && t.satirlar.map((s, i) => (
           <Secim
             key={s.id}
@@ -70,11 +76,11 @@ export function TeklifProjesiPenceresi({ teklif: t, acik, kapat }: { teklif: Tek
             bosSecenek="Teklifin projesi"
             secenekler={projeler}
             value={kalemler[s.id] ?? ''}
-            onChange={(o) => kalemlerYaz((k) => ({ ...k, [s.id]: o.target.value }))}
+            onChange={(o) => secimYaz((x) => ({ ...x, kalemler: { ...x.kalemler, [s.id]: o.target.value } }))}
           />
         ))}
         <p className="tc-sp-ipucu">Siparişe dönen teklifin projesi siparişin kalemlerinden değişir. Yeni proje teklif kaydında açılır; burada var olan proje seçilir.</p>
-        {hata !== null && <p className="tc-sp-hata" role="alert">{hata}</p>}
+        <KayitHatasi ileti={hata} yazilanDurur yenile={yeni ? () => { al(yeni); secimYaz(secimler(yeni)); hataYaz(null); } : undefined} />
       </div>
     </Pencere>
   );
