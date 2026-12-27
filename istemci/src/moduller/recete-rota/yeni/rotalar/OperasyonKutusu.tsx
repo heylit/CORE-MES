@@ -22,8 +22,9 @@ export function ekleYeriAdi(liste: readonly Adim[], yer: EkleYeri): string {
 
 // Adım eklemenin hattaki tek yeri: yazınca arar ("FRZ 30 5" süresiyle, "ISI fason 5" dışarıda), boşken operasyonlar grubuyla durur;
 // seçilen satır yanda yazan yere eklenir ya da hatta sürüklenir. Eklemeden sonra odak kutuda kalır, adımlar art arda yazılır.
-export function OperasyonKutusu({ r, yer, odakIste, odaklandi, ekle }: {
-  r: RotaEkrani; yer: EkleYeri; odakIste: boolean; odaklandi: () => void; ekle: (yeni: Adim, op: Operasyon) => boolean;
+// baskaParca: seçili adım ekrandaki hattın değilse (Eksikler listesinden gidilen alt parça) o parçanın kodu; yerin adında yazar.
+export function OperasyonKutusu({ r, yer, baskaParca, odakIste, odaklandi, ekle }: {
+  r: RotaEkrani; yer: EkleYeri; baskaParca: string | null; odakIste: boolean; odaklandi: () => void; ekle: (yeni: Adim, op: Operasyon) => boolean;
 }) {
   const kimlik = useId();
   const [metin, setMetin] = useState('');
@@ -43,7 +44,8 @@ export function OperasyonKutusu({ r, yer, odakIste, odaklandi, ekle }: {
     : gruplar.filter(([g]) => grup === null || g === grup).flatMap(([g]) => aktifler.filter((o) => o.group === g));
   const secili = satirlar[etkin];
   const hata = hizliHata(metin, c, satirlar.length);
-  const yerAdi = `${r.secim?.tur === 'adimEkle' && liste.length === 0 ? `${r.duzen.h.malzeme.get(yer.urunId)?.code ?? ''}: ` : ''}${ekleYeriAdi(liste, yer)}`;
+  const parca = baskaParca ?? (r.secim?.tur === 'adimEkle' && liste.length === 0 ? r.duzen.h.malzeme.get(yer.urunId)?.code : undefined);
+  const yerAdi = `${parca === undefined ? '' : `${parca}: `}${ekleYeriAdi(liste, yer)}`;
 
   useEffect(() => {
     if (!odakIste) return;

@@ -389,7 +389,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const adetYaz = (n: number) => { setSiparis(n); tercihYaz('siparis', String(n)); tercih('miktar-kipi', n === 1 ? 'baz' : 'siparis', setKip); };
   // Düzenlenemeyen rotada kutunun yerinde nedeni yazar; onaydaki revizyonun durumu alttaki satırda zaten yazılıdır.
   const operasyonKutusu = !yer || dugum?.dongu ? null : duzen.duzenlenebilir(yer.urunId)
-    ? <OperasyonKutusu r={r} yer={yer} odakIste={kutuOdak} odaklandi={kutuOdaklandi} ekle={adimiEkle} />
+    ? <OperasyonKutusu r={r} yer={yer} baskaParca={yer.urunId === kokId ? null : h.malzeme.get(yer.urunId)?.code ?? null} odakIste={kutuOdak} odaklandi={kutuOdaklandi} ekle={adimiEkle} />
     : <span className="tc-rr1-ipucu tc-rr1-kilit" title={duzen.kilitNedeni(yer.urunId) ?? undefined}><Simge ad="lock" boyut="k" /> {duzen.gorulen(yer.urunId)?.status === 'onay' ? 'Onay sürerken değişmez' : duzen.kilitNedeni(yer.urunId)}</span>;
   const araclar = hatli ? operasyonKutusu : miktarSecimi;
   const sorunOzeti = sorunlar.length > 0 ? (

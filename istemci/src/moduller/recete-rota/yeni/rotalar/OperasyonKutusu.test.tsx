@@ -297,6 +297,33 @@ describe('5358 operasyon kutusu ve temel satır', () => {
     expect(within(panel(bolge)).queryByRole('button', { name: 'Adım işlemleri' })).toBeNull();
   }, 30000);
 
+  it('seçili adım alt parçanınsa yerin adında o parçanın kodu yazar: hattaki aynı numaralı adım sanılmaz', async () => {
+    const ym = { id: '13', kayitNo: 13, code: 'YM-0013', name: 'Örnek ara parça', type: 'yari' as const, unit: 'adet', cost: null, stock: null, min: null, aktif: true, kategori: null, kategoriAdi: null, girdiOlabilir: true };
+    const d = rotaDurumu([
+      revizyonOrnegi('72', 'A', 'taslak', 4, [adimOrnegi({ ins: [{ itemId: '13', qty: 1, scrap: 0 }] }), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, ins: [] })]),
+      { ...revizyonOrnegi('82', 'A', 'taslak', 4, [adimOrnegi({ id: 'p10', proc: null, cycle: null })]), itemId: '13' },
+    ]);
+    sunucuKur(YONETICI, { durum: { ...d, items: [...(d.items ?? []), ym] } });
+    const bolge = await ac();
+    expect(yer(bolge)).toBe('OP 20 ardına');
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Eksikler: 1' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^YM-0013/ }));
+    expect(yer(bolge)).toBe('YM-0013: OP 10 ardına');
+    listeAc(bolge);
+    expect(document.querySelector('.tc-rr1-opl-bilgi')?.textContent).toContain('YM-0013: OP 10 ardına');
+  }, 30000);
+
+  it('seçim yokken operasyon ana hattın sonuna eklenir, dalın sonuna değil; kapalı operasyon listede yoktur', async () => {
+    const d = rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, [adimOrnegi(), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, ins: [] }), adimOrnegi({ id: 'o30', seq: 30, opNo: 30, dal: 'A', ins: [] })])]);
+    const ilk = d.opdefs![0]!;
+    sunucuKur(YONETICI, { durum: { ...d, opdefs: [...d.opdefs!, { ...ilk, id: '29', code: 'ESKI', abbr: 'ESK', name: 'Kapalı operasyon', aktif: false }] } });
+    const bolge = await ac();
+    expect(yer(bolge)).toBe('OP 20 ardına');
+    listeAc(bolge);
+    expect(adlar()).not.toContain('Kapalı operasyon');
+    expect(adlar().length).toBeGreaterThan(0);
+  }, 30000);
+
   it('katalogda operasyon yoksa liste bunu söyler', async () => {
     sunucuKur(YONETICI, { durum: { ...rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, UC())]), opdefs: [] } });
     const bolge = await ac();
