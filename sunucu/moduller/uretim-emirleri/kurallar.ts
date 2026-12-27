@@ -3500,7 +3500,10 @@ export interface AdimStatuGirdisi {
   kaliteKarari?: boolean;
   // 5374: iş terminale gidiyor ama gönderilmemiş; terminal başlatmaz. Hazırlık maddesi kapalıyken de bilinir.
   gonderilmedi?: boolean;
+  // 5344: başlamamış adımın süren hazırlık duruşunun nedeni.
+  hazirlikDurusu?: string | null;
 }
+export const hazirlikDurduMetni = (neden: string): string => `Hazırlık durdu: ${neden}`;
 export const TERMINALE_GONDERILMEDI = 'Terminale gönderilmedi';
 export const KALITE_KARARI_BEKLENIYOR = 'Kalite kararı bekleniyor (Kalite Merkezi)';
 const tedarikNedeni = (t: AdimTedariki): string => t.asama === 'talep'
@@ -3510,6 +3513,15 @@ const EKSIK_STATUSU: readonly [HazirlikMaddesi, AdimStatusu][] = [['cnc', 'progr
 // elleTemeli: elle statünün bağlandığı sistem statüsü; yazılmamışsa statünün kendisi.
 export interface SistemStatusu { statu: AdimStatusu; nedenler: string[]; elleTemeli?: AdimStatusu }
 export function adimSistemStatusu(g: AdimStatuGirdisi): SistemStatusu {
+  const { hazirlikDurusu, ...oteki } = g;
+  if (hazirlikDurusu == null || g.durum !== 'bekliyor') return hazirlikDisiStatusu(oteki);
+  // Tezgah başında duran iş "Başlayabilir" görünmez. Elle statü duruş açılıp kapanınca düşmesin diye duruşsuz hâline bağlı kalır.
+  // Beklemedeki adım beklemede kalır: elle statü ona yazılmaz (3050 a), duruşu nedeninde okunur.
+  const durussuz = hazirlikDisiStatusu(oteki);
+  if (durussuz.statu === 'beklemede') return { ...durussuz, nedenler: [...durussuz.nedenler, hazirlikDurduMetni(hazirlikDurusu)] };
+  return { statu: 'durdu', nedenler: [hazirlikDurduMetni(hazirlikDurusu), ...durussuz.nedenler], elleTemeli: durussuz.elleTemeli ?? durussuz.statu };
+}
+function hazirlikDisiStatusu(g: Omit<AdimStatuGirdisi, 'hazirlikDurusu'>): SistemStatusu {
   const eksikler = HAZIRLIK_MADDELERI.filter((m) => g.hal.get(m) === 'eksik');
   const nedenler = eksikler.map((m) => `${HAZIRLIK_ADI[m]} eksik`);
   if (g.durum === 'tamam') return { statu: 'bitti', nedenler: [] };

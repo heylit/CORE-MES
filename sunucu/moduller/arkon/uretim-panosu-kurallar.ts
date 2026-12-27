@@ -6,6 +6,8 @@ import {
 import type { HazirlikMaddesi, TerminalEtkisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 import type { PanoBolumleri } from '#paylasilan/uretim-hedefi.ts';
+import type { TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
+import { adimDurumu } from './is-takibi-kurallar.ts';
 import { acilanPaketler, araliklariBirlestir, kesisimDakika } from './kurallar.ts';
 
 // 4714: Üretim'in tek panosunun saf kuralları. Sayılar sahibi modüllerden gelir; burada yalnız birleştirilir, sıralanır ve sayılır.
@@ -31,12 +33,17 @@ export function kaydinYeri(y: PanoYerleri, istasyonKodu: unknown, makineKodu: un
   return { istasyonId, makineId: tek.length === 1 ? tek[0]! : null };
 }
 
-/* ---------------- Makinenin durumu ---------------- */
+/* ---------------- İşin ve makinenin durumu ---------------- */
+// Hazırlıkta duran iş (5344) başlamamıştır ama makinesini tutar: panoda nedeniyle durmuş görünür, "bekliyor" yazılmaz. Neden, kartta "Durdu"nun yanındadır.
+export const panoIsHali = (a: Pick<TakipAdimOkumasi, 'durum' | 'calisma' | 'bekleme' | 'hazirlikDurusu'>): Pick<PanoIsi, 'durum' | 'bekleme' | 'hazirlikDurdu'> => (a.hazirlikDurusu === null
+  ? { durum: adimDurumu(a.durum, a.calisma), bekleme: a.bekleme } : { durum: 'durdu', bekleme: a.bekleme ?? `Hazırlıkta: ${a.hazirlikDurusu.neden}`, hazirlikDurdu: true });
 export interface DurumGirdisi {
   // Şu an süren iş ve bu makinede başladığı an.
   acikIs: { isEmriId: number; baslama: string | null } | null;
   isler: readonly Pick<PanoIsi, 'isEmriId' | 'durum' | 'bekleme'>[];
   planliNeden: (isEmriId: number) => boolean;
+  // Duran iş hazırlıkta durduysa duruşun başladığı an; makinede bu iş hiç sürmediği için son bitiş onu söylemez.
+  hazirlikDurusBasi: (isEmriId: number) => string | null;
   // En son işin bitişi; iş sürerken ya da hiç iş görmemişse null.
   sonBitis: string | null;
   planliDurus: MakineBolumu['durumlar'][number]['planliDurus'];
@@ -53,13 +60,16 @@ export interface DurumSonucu { durum: PanoMakineDurumu; isEmriId: number | null;
 export function makineDurumu(g: DurumGirdisi): DurumSonucu {
   const duran = g.isler.find((i) => i.durum === 'durdu') ?? g.isler.find((i) => i.durum === 'durakli');
   const isEmriId = g.acikIs?.isEmriId ?? duran?.isEmriId ?? null;
+  // Hazırlık durduktan sonra makinede başka iş çalıştıysa makine onun bitişinden beri duruyordur.
+  const hazirlikBasi = duran === undefined ? null : g.hazirlikDurusBasi(duran.isEmriId);
+  const durusBasi = hazirlikBasi === null || (g.sonBitis !== null && Date.parse(g.sonBitis) > Date.parse(hazirlikBasi)) ? g.sonBitis : hazirlikBasi;
   // Arızanın içeriği verilmez: bakım bölümünü görmeyen rol de makinenin arızalı olduğunu görür, kaydı görmez.
   if (g.ariza !== null) return { durum: 'ariza', isEmriId, neden: null, beri: g.ariza.beri };
   if (g.acikIs !== null) return { durum: 'calisiyor', isEmriId, neden: null, beri: g.acikIs.baslama };
   if (g.planliDurus !== null && Date.parse(g.planliDurus.baslangic) <= g.simdi) return { durum: 'planli-durus', isEmriId, neden: g.planliDurus.baslik, beri: g.planliDurus.baslangic };
-  if (duran?.durum === 'durdu' && g.planliNeden(duran.isEmriId)) return { durum: 'planli-durus', isEmriId, neden: duran.bekleme, beri: g.sonBitis };
+  if (duran?.durum === 'durdu' && g.planliNeden(duran.isEmriId)) return { durum: 'planli-durus', isEmriId, neden: duran.bekleme, beri: durusBasi };
   if (g.bakim !== null) return { durum: 'bakim', isEmriId, neden: null, beri: g.bakim.beri };
-  if (duran !== undefined) return { durum: duran.durum === 'durdu' ? 'durdu' : 'durakli', isEmriId, neden: duran.bekleme, beri: g.sonBitis };
+  if (duran !== undefined) return { durum: duran.durum === 'durdu' ? 'durdu' : 'durakli', isEmriId, neden: duran.bekleme, beri: durusBasi };
   if (g.tezgahCalisiyor) return { durum: 'kayitsiz', isEmriId: null, neden: null, beri: null };
   if (g.vardiyaDisi) return { durum: 'vardiya-disi', isEmriId: null, neden: null, beri: null };
   return { durum: 'is-yok', isEmriId: null, neden: null, beri: g.sonBitis };

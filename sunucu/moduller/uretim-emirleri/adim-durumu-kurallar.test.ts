@@ -29,6 +29,17 @@ describe('uretim-emirleri adım durumu kuralları (2893)', () => {
     assert.deepEqual(adimSistemStatusu(g()), { statu: 'baslayabilir', nedenler: [] });
     assert.deepEqual(adimSistemStatusu(g({ gonderilmedi: true })), { statu: 'yayin', nedenler: ['Terminale gönderilmedi'], elleTemeli: 'baslayabilir' });
   });
+  test('5344: hazırlıkta duran adım "Durdu" olur, nedeni öne yazılır; elle statü duruşsuz hâline bağlı kalır, başlamış ve kapanmış adımı değiştirmez', () => {
+    assert.deepEqual(adimSistemStatusu(g({ hazirlikDurusu: 'ORN takım bekleme' })), { statu: 'durdu', nedenler: ['Hazırlık durdu: ORN takım bekleme'], elleTemeli: 'baslayabilir' });
+    assert.deepEqual(adimSistemStatusu(g({ hazirlikDurusu: 'ORN takım bekleme', gonderilmedi: true })),
+      { statu: 'durdu', nedenler: ['Hazırlık durdu: ORN takım bekleme', 'Terminale gönderilmedi'], elleTemeli: 'baslayabilir' });
+    assert.deepEqual(adimSistemStatusu(g({ hazirlikDurusu: 'ORN takım bekleme' }, [['cizim', 'eksik']])).elleTemeli, 'cizim');
+    assert.deepEqual(adimSistemStatusu(g({ hazirlikDurusu: 'ORN takım bekleme', bekletme: 'ORN neden' })),
+      { statu: 'beklemede', nedenler: ['Emir beklemede: ORN neden', 'Hazırlık durdu: ORN takım bekleme'] });
+    for (const h of [g({ durum: 'tamam' }), g({ durum: 'iptal' }), g({ durum: 'calisiyor', calisma: 'calisiyor' })]) {
+      assert.deepEqual(adimSistemStatusu({ ...h, hazirlikDurusu: 'ORN takım bekleme' }), adimSistemStatusu(h));
+    }
+  });
   test('3299 a: "Terminale gönderilmedi" elle yazılmaz, sistemden gelir; öteki durduran statü elle yazılır', () => {
     assert.equal(elleStatuGovdesi.safeParse({ statu: 'yayin', not: null, sistemStatusu: 'yayin' }).success, false);
     assert.equal(elleStatuGovdesi.safeParse({ statu: 'cizim', not: null, sistemStatusu: 'yayin' }).success, true);

@@ -9,11 +9,15 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { emirAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
 import { kayitEkleCevabi } from '#paylasilan/sozlesme/arkon.ts';
-import { sureOzetiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { adimDurumuCevabi, durusDagilimiCevabi, sikNedenlerCevabi, sureOzetiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { isAdimlari } from '#paylasilan/sozlesme/uretim-panosu-ayrinti.ts';
+import { uretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { kablola } from '../../kablolama.ts';
 import { uygulamaSecenekleri } from '../../uygulama-secenekleri.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
-import { isEmriSureleri, smartesHareketi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import {
+  acikDuruslar, isEmriSureleri, istasyonDurusSureleri, makineDuraklatmalari, makineDuruslari, plansizDurusAraliklari, smartesHareketi, takipAdimlari, uretimEmriAc,
+} from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { HAZIRLIK_BITTI } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -208,6 +212,11 @@ describe('hazırlık duruşu (5344, gerçek PostgreSQL)', () => {
     assert.deepEqual(ret.map((r) => [r.tmiDurum, r.tmiHazirlik]), [['queued', 'durdu']]);
     assert.match(ret[0]!.ileti, /beklemede/i);
     assert.deepEqual(await araliklar(e.is), [['HD-1', 20, null]]);
+    // Hazırlığı durmuş olsa da bekleyen emrin adımına elle statü yazılmaz (3050 a).
+    const elle = (sistemStatusu: string) => app.inject({ method: 'POST', url: `/api/adimli-emirler/${String(e.emir)}/is-emirleri/${String(e.is)}/statu-yaz`, headers: { cookie: cerez, 'istek-kimligi': randomUUID() }, payload: { statu: 'talep', not: null, sistemStatusu } });
+    const yazim = await elle('beklemede');
+    assert.equal(yazim.statusCode, 409, yazim.body);
+    assert.match(yazim.body, /beklemede/i);
     await istek('POST', `/uretim-emirleri/${String(e.emir)}/bekletme-kaldir`);
     await kabul(e.is, 'setup', 0, sonra);
     assert.notEqual((await satirlar(e.is))[0]!.bit, null);
@@ -298,5 +307,91 @@ describe('hazırlık duruşu (5344, gerçek PostgreSQL)', () => {
     await kabul(kalan.is, 'stopped', 10, { reason: 'HD-1' });
     await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET ad = 'ORN yeni ad' WHERE id = $1", [kalan.is]);
     assert.equal((await satirlar(kalan.is))[0]!.bit, null, 'işi hazırlıktan çıkarmayan değişiklik duruşu kapatmaz');
+  });
+
+  const an = (dk: number): string => new Date(simdi - dk * DK).toISOString(); // saat-serbest: anlar şimdiden geriye sayılır, takvim günü ölçülmez
+  // Okumalar tesis saatini kaymasıyla yazar; karşılaştırma aynı anı aynı metne çevirir.
+  const ayniAn = (z: string): string => new Date(z).toISOString();
+  const panoda = async (e: Is) => {
+    const p = uretimPanosuCevabi.parse(await istek('GET', '/arkon/uretim-panosu'));
+    const d = p.makine!.durumlar.find((x) => x.makineId === e.makineId)!;
+    const i = p.isler.find((x) => x.isEmriId === e.is)!;
+    return { makine: [d.durum, d.isEmriId, d.neden, d.beri === null ? null : ayniAn(d.beri)], is: i.durum, basladi: i.hazirlikDurdu !== true };
+  };
+  const adimStatusu = async (e: Is) => {
+    const a = adimDurumuCevabi.parse(await istek('GET', `/adimli-emirler/${String(e.emir)}/adim-durumu`)).adimlar[0]!;
+    return { statu: a.sistemStatusu, nedenler: a.nedenler };
+  };
+
+  test('süren hazırlık duruşu üretim panosunda ve Adım durumunda nedeniyle okunur; iş panosu işi bekliyor sayar', async () => {
+    const e = await isAc();
+    await kabul(e.is, 'setup', 60);
+    const once = await adimStatusu(e);
+    assert.notEqual(once.statu, 'durdu');
+    await kabul(e.is, 'stopped', 50, { reason: 'HD-1', mc: e.mc });
+    assert.deepEqual(await panoda(e), { makine: ['durdu', e.is, 'Hazırlıkta: ORN takım bekleme', an(50)], is: 'durdu', basladi: false }, 'başlamamış işin eylemleri açık kalır');
+    assert.deepEqual(await adimStatusu(e), { statu: 'durdu', nedenler: ['Hazırlık durdu: ORN takım bekleme', ...once.nedenler] });
+    const adimi = (await tx((db) => takipAdimlari(db, [e.emir]))).get(e.emir)![0]!;
+    assert.deepEqual([adimi.durum, adimi.calisma, adimi.bekleme], ['bekliyor', null, null], 'iş panosunun okuduğu alanlar değişmez');
+    assert.equal(isAdimlari.parse(await istek('GET', `/arkon/uretim-panosu/isler/${String(e.is)}`)).adimlar[0]!.durum, 'durdu');
+    await kabul(e.is, 'setup', 40);
+    assert.notEqual((await panoda(e)).is, 'durdu');
+    assert.deepEqual(await adimStatusu(e), once);
+    await kabul(e.is, 'stopped', 30, { reason: 'HD-2', mc: e.mc });
+    assert.deepEqual((await panoda(e)).makine, ['planli-durus', e.is, 'Hazırlıkta: ORN mola', an(30)], 'planlı neden makineyi plansız durmuş saydırmaz');
+  });
+
+  test('birden çok aday makineli işin duruşu yalnız durduğu makinede görünür', async () => {
+    const [e, bos] = [await isAc(), await isAc()];
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2 WHERE id = $1', [e.is, bos.makineId]);
+    await kabul(e.is, 'setup', 20);
+    await kabul(e.is, 'stopped', 10, { reason: 'HD-1', mc: e.mc });
+    assert.equal((await panoda(e)).makine[0], 'durdu');
+    assert.notEqual((await panoda({ ...bos, is: e.is })).makine[0], 'durdu');
+  });
+
+  test('hazırlık duruşu süresi, sayısı ve açık duruş listesi üretim duruşu gibi okunur', async () => {
+    const e = await isAc();
+    const oku = async () => {
+      const dagilim = durusDagilimiCevabi.parse(await istek('GET', '/uretim-emirleri/durus-dagilimi?gun=7')).nedenler.find((x) => x.neden.ad === 'ORN takım bekleme');
+      const plansiz = (await tx((db) => plansizDurusAraliklari(db, [istasyonId], an(60), an(0)))).map((x) => [ayniAn(x.baslangic), ayniAn(x.bitis)]);
+      const acik = (await tx((db) => acikDuruslar(db, [istasyonId]))).filter((x) => x.emirNo === emirNo).map((x) => [x.neden, Math.round((simdi - Date.parse(x.baslangic)) / DK)]);
+      const sik = sikNedenlerCevabi.parse(await istek('GET', '/uretim-emirleri/sik-nedenler?istasyon=HDI')).durus.find((x) => x.kod === 'HD-1')?.kayit ?? 0;
+      return { adet: dagilim?.adet ?? 0, dakika: dagilim?.dakika ?? 0, saniye: (await tx((db) => istasyonDurusSureleri(db, [istasyonId], an(60), an(0)))).get(istasyonId) ?? 0, plansiz, acik, sik };
+    };
+    const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [e.emir]))!.no;
+    await kabul(e.is, 'setup', 59);
+    // Öteki işlerin süren duruşları iki okuma arasında uzar; ölçü bundan etkilenmesin diye kapatılır.
+    await o().sahip.sorgu('UPDATE uretim_emirleri_hazirlik_durusu SET bitis = GREATEST(baslangic, now()) WHERE bitis IS NULL');
+    const once = await oku();
+    await kabul(e.is, 'stopped', 47, { reason: 'HD-1', mc: e.mc });
+    assert.deepEqual((await oku()).acik, [['ORN takım bekleme', 47]], 'süren duruş');
+    await kabul(e.is, 'setup', 36);
+    const sonra = await oku();
+    assert.deepEqual([sonra.adet - once.adet, Math.round(sonra.dakika - once.dakika), sonra.saniye - once.saniye, sonra.sik - once.sik], [1, 11, 11 * 60, 1]);
+    assert.deepEqual([sonra.acik, sonra.plansiz.filter(([b, s]) => b === an(47) && s === an(36)).length, sonra.plansiz.length - once.plansiz.length], [[], 1, 1]);
+    // Planlı neden süreye girer, plansız süreye girmez.
+    await kabul(e.is, 'stopped', 30, { reason: 'HD-2', mc: e.mc });
+    await kabul(e.is, 'setup', 25);
+    const planli = await oku();
+    assert.deepEqual([planli.saniye - sonra.saniye, planli.plansiz.length - sonra.plansiz.length], [5 * 60, 0]);
+  });
+
+  test('makinenin duruşları hazırlıkta duranı da verir; makinede başka iş başlayınca orada biter, makinesi bilinmeyen hiçbirine yazılmaz', async () => {
+    const e = await isAc();
+    const oku = async (bas = 60) => ((await tx((db) => makineDuruslari(db, [e.makineId], an(bas), an(0)))).get(e.makineId) ?? []).map((d) => [ayniAn(d.baslangic), ayniAn(d.bitis), ayniAn(d.ilkBaslangic), d.suruyor]);
+    await kabul(e.is, 'setup', 58);
+    await kabul(e.is, 'stopped', 50, { reason: 'HD-1', mc: e.mc });
+    assert.deepEqual(await oku(), [[an(50), an(0), an(50), true]]);
+    assert.deepEqual(await oku(45), [[an(45), an(0), an(50), true]], 'pencereye kırpılır, gerçek başı kalır');
+    assert.deepEqual((await tx((db) => makineDuraklatmalari(db, e.makineId, an(60), an(0)))), [], 'duraklatma sayılmaz');
+    const dolu = await isAc(e);
+    await kabul(dolu.is, 'running', 20, { mc: e.mc });
+    assert.deepEqual(await oku(), [[an(50), an(20), an(50), false]]);
+    assert.equal((await panoda({ ...e, is: dolu.is })).makine[0], 'calisiyor');
+    const makinesiz = await isAc();
+    await kabul(makinesiz.is, 'setup', 20);
+    await kabul(makinesiz.is, 'stopped', 10, { reason: 'HD-1', mc: 'HDYMK' });
+    assert.deepEqual([(await satirlar(makinesiz.is))[0]!.makineId, (await tx((db) => makineDuruslari(db, [makinesiz.makineId], an(60), an(0)))).size], [null, 0]);
   });
 });
