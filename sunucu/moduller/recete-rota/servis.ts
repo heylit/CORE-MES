@@ -12,7 +12,7 @@ import type {
 import type { KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
 import { planlamaAnahtariMi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emirlerinTasinanGirdisi, emrinPatlatmasi, isEmriDugumleri, isEmriOperasyonKimlikleri, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { bilesenIkameleri, emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emirlerinTasinanGirdisi, emrinPatlatmasi, isEmriDugumleri, isEmriOperasyonKimlikleri, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import {
   aktifMakineler, istasyonKisileri, istasyonYetkinlikleri, istasyonlar, isMerkezleri, kisiTezgahSinirlari, makineDurumlari, makineYetkinlikleri, operasyonTipleri, planAyarlari,
 } from '../istasyonlar/disari.ts';
@@ -394,13 +394,21 @@ export async function malzemeIhtiyaci(db: Db, kullanici: Kullanici, emirId?: num
     const d = satinAlmalar?.get(no);
     return d === undefined ? null : { asama: d.asama, no: d.no, talepDurumu: d.talepDurumu, termin: d.termin };
   };
+  const ikameler = emirId === undefined ? [] : await bilesenIkameleri(db, [emirId]);
+  const ikameKartlari = await malzemeOzetleri(db, ikameler.flatMap((k) => [k.anaMalzemeNo, k.alternatifMalzemeNo]));
+  const ikame = (no: number) => {
+    const k = ikameler.find((x) => x.alternatifMalzemeNo === no);
+    const kod = k === undefined ? undefined : ikameKartlari.get(k.alternatifMalzemeNo)?.kod;
+    const istenenKod = k === undefined ? undefined : ikameKartlari.get(k.anaMalzemeNo)?.kod;
+    return kod === undefined || istenenKod === undefined ? {} : { ikame: { kod, istenenKod } };
+  };
   return {
     stokGorunur,
     satinAlmaGorunur,
     emirler: sonuclar.map((x) => {
       const hammadde = x.hammadde.map((h) => ({
         ...kart(h.malzemeNo), brut: metin(h.brut), verilen: metin(verilen(x.emirId, h.malzemeNo, h.verilen)), stoktan: metin(h.stoktan), disaridan: metin(h.disaridan), alinacak: metin(h.alinacak),
-        rezerve: rezerve(h.malzemeNo), satinAlma: satinAlma(h.malzemeNo),
+        rezerve: rezerve(h.malzemeNo), satinAlma: satinAlma(h.malzemeNo), ...ikame(h.malzemeNo),
       }));
       return {
         emirId: x.emirId, hammadde, eksikler: hammadde.filter((h) => Number(h.alinacak) > 1e-6),

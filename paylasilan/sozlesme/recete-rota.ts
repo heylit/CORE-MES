@@ -458,6 +458,8 @@ export const ihtiyacSatinAlmaSemasi = z.object({
 export const malzemeIhtiyaciSatiri = z.object({
   ...ihtiyacKarti, brut: z.string(), verilen: z.string(), stoktan: z.string(), disaridan: z.string(), alinacak: z.string(),
   rezerve: z.string().nullable(), satinAlma: ihtiyacSatinAlmaSemasi.nullable(),
+  // Emirde istenen kart yerine bu kart kullanılıyorsa iki kartın kodu; onay, koşul ve müşteri bilgisi gitmez. Yalnız tek emir okunurken gelir.
+  ikame: z.object({ kod: z.string(), istenenKod: z.string() }).optional(),
 });
 export const malzemeIhtiyaciCevabi = z.object({
   stokGorunur: z.boolean(),

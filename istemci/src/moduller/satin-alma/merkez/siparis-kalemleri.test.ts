@@ -42,6 +42,15 @@ describe('3442-5 sipariş adımında kalem kalem tablo', () => {
     expect([...kutu.querySelectorAll<HTMLElement>('[data-act="order-item-change"]')].map((b) => b.dataset.item)).toEqual(['k1', 'k2']);
   });
 
+  it('5312: alternatifle sipariş edilen satır iki kodu yazar, öteki satırda not yoktur; kod kaçışla basılır', () => {
+    const r = talep();
+    r.award!.lines![0]!.ikame = { kod: 'HM-ORN-2', istenenKod: 'HM-<b>1' };
+    const kutu = document.createElement('div');
+    kutu.innerHTML = siparisKalemleriHTML(r);
+    const adlar = [...kutu.querySelectorAll('tbody td.lead')].map((td) => td.textContent);
+    expect(adlar).toEqual(['Deneme kalemAlternatif: HM-ORN-2 (istenen HM-<b>1)', 'Deneme kalem']);
+  });
+
   it('satırdaki Değiştir o kalemin siparişini Siparişi düzenle penceresinde açar', () => {
     const r = talep();
     S.requests[r.id] = r; S.ready = true; V.page = 'request'; V.id = r.id;

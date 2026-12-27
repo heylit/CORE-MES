@@ -1065,6 +1065,19 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
     emirler: [{ emirId: ornekDurum().emirler!.orders[0]!.kayitNo, hammadde: [satir(alinacak)], yanUrun: [], eksikler: Number(alinacak) > 0 ? [satir(alinacak)] : [], uyarilar: ['Örnek uyarı.'] }],
   });
 
+  it('5312: alternatifle değişen malzeme "Alternatif: X (istenen Y)" notunu taşır; notu olmayan satır bugünküyle aynıdır', async () => {
+    const alternatifli = { ...satir('0'), kod: 'HM-0002', ikame: { kod: 'HM-0002', istenenKod: 'HM-0001' } };
+    const oteki = { ...satir('0'), malzemeNo: 13, kod: 'HM-0003', ad: 'Örnek sac' };
+    sunucuKur(YONETICI, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': () => json(200, {
+      stokGorunur: true, satinAlmaGorunur: false,
+      emirler: [{ emirId: ornekDurum().emirler!.orders[0]!.kayitNo, hammadde: [alternatifli, oteki], yanUrun: [], eksikler: [], uyarilar: [] }],
+    }) } });
+    rrAc(EMIR_LISTESI);
+    const tablo = await within(await emirAc()).findByRole('table', { name: /malzeme ihtiyacı/ });
+    expect(within(tablo).getAllByText(/^Alternatif:/).map((x) => x.textContent)).toEqual(['Alternatif: HM-0002 (istenen HM-0001)']);
+    expect(within(tablo).getByText('Örnek sac').closest('tr')!.textContent).not.toContain('Alternatif');
+  });
+
   it('emrin ihtiyacı sunucunun sayısıyla gelir: brüt, verilen, stoktan, alınacak ve eksik; tarayıcı hesaplamaz (izinli)', async () => {
     const istekler = sunucuKur(YONETICI, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': cevap(true, '100') } });
     rrAc(EMIR_LISTESI);

@@ -147,7 +147,7 @@ export interface AltKayitlar {
   }[];
   siparisSatirlari: {
     talepId: string; teklifId: string; id: number; kalemId: string; miktar: string; birim: string; parcaRevizyonu: string | null;
-    beklenenTeslim: string | null; notlar: string;
+    beklenenTeslim: string | null; notlar: string; anaNo: number | null; alternatifNo: number | null;
   }[];
   onaylar: (Omit<Onay, 'kisiAdi' | 'vekaletenAdi'> & { talepId: string; vekaletId: number | null })[];
   hareketler: (Omit<Hareket, 'kisiAdi'> & { talepId: string })[];
@@ -205,8 +205,10 @@ export async function altKayitlariOku(db: Db, idler: readonly string[]): Promise
       degerlendirme_beklenir AS "degerlendirmeBeklenir"
       FROM satin_alma_siparis WHERE talep_id = ANY($1::uuid[]) ORDER BY talep_id, id`),
     siparisSatirlari: await q(`SELECT s.talep_id AS "talepId", s.teklif_id AS "teklifId", s.id, s.kalem_id AS "kalemId", s.miktar, s.birim,
-        s.parca_revizyonu AS "parcaRevizyonu", s.beklenen_teslim::text AS "beklenenTeslim", s.notlar
+        s.parca_revizyonu AS "parcaRevizyonu", s.beklenen_teslim::text AS "beklenenTeslim", s.notlar,
+        c.malzeme_no AS "anaNo", s.alternatif_malzeme_no AS "alternatifNo"
       FROM satin_alma_siparis_satiri s JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+      LEFT JOIN satin_alma_katalog c ON c.id = k.katalog_id
       WHERE s.talep_id = ANY($1::uuid[]) ORDER BY s.talep_id, s.teklif_id, k.sira`),
     onaylar: await q(`SELECT talep_id AS "talepId", id, ${ISO('zaman')} AS zaman, kisi_id AS "kisiId", sonuc, dort_gozsuz AS "dortGozsuz", notlar, oneri,
         vekalet_id AS "vekaletId"
