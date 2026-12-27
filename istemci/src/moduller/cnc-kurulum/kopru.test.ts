@@ -541,6 +541,19 @@ describe('CNC köprüsü: takım değişiminde depodan 1 adet (5316)', () => {
     expect(new Set(k.istekler.slice(1).map((i) => i.kimlik)).size).toBe(1);
   });
 
+  it('reddedilen değişimin adedi bir kez geri gelir; ekranın azaltmadığı adet (depo 0) geri gelmez', async () => {
+    const ret = { durum: 409, govde: { kod: 'CAKISMA', mesaj: 'Seçim değişti.' } };
+    const k = kur([ret, ret]);
+    expect(k.adetler(await k.yaz(degisik({ 0: yeni('t-a') }, { 't-a': bagli(4) })))).toEqual([['t-a', 5]]);
+    // Sonraki kayıtta başka kalem reddedilir: ilk kalemin adedi yeniden artmaz.
+    expect(k.adetler(await k.yaz(degisik({ 0: yeni('t-a'), 1: yeni('t-b') }, { 't-b': bagli(2) })))).toEqual([['t-b', 3]]);
+
+    const bos = kur([{ govde: { yazilan: 1, stok: [sonuc(1, 't-b', 'dustu', '0')] } }, ret]);
+    const SIFIR = degisik({ 1: yeni('t-b') }, { 't-b': bagli(0) });
+    await bos.yaz(SIFIR);
+    expect(bos.adetler(await bos.yaz(degisik({ 1: { ...yeni('t-b'), since: 10, depodan: 10 } }, { 't-b': bagli(0) })))).toEqual([]);
+  });
+
   it('kurulum kaydını yazamayan kişide düşen adet kalır, düşmeyen geri gelir', async () => {
     const DUSEN = degisik({ 0: yeni('t-a'), 1: yeni('t-b') }, { 't-a': bagli(4), 't-b': bagli(2) });
     const k = kur([{ govde: { yazilan: 1, stok: [sonuc(0, 't-a', 'dustu', '4')] } }, { govde: { yazilan: 0, stok: [sonuc(1, 't-b', 'yazilmadi', '3', 'Görünmüyor.')] } }], { yalnizTakim: true });
