@@ -167,7 +167,8 @@ describe('satin-alma iki masraf 5259 (gerçek PostgreSQL)', () => {
     const goruntu = await oku(o.t.id, c.plan);
     assert.ok(goruntu, 'planlama talebi görür');
     assert.deepEqual([teklifi(goruntu, o.a).digerMasraf, teklifi(goruntu, o.a).baskaMasraf], [null, null]);
-    assert.ok(!JSON.stringify(goruntu).includes('120'), 'masraf başka alanda da görünmez');
+    // Tek başına duran 120 aranır: rastgele kimliğin ya da saatin içinde geçen "120" masraf değildir.
+    assert.doesNotMatch(JSON.stringify(goruntu), /(?<![\w-])120(?![\w-])/, 'masraf başka alanda da görünmez');
     await kaydet(goruntu, { notlar: 'ORN planlama notu' }, c.plan);
     assert.deepEqual(kutular(await oku(o.t.id), o.a), ['50', '120']);
   });

@@ -270,6 +270,7 @@ export function FirmaAyrinti({ id, yeniAcildi = false, sira, kapat }: Ozellikler
                     ['Merkez adresi', kopyali(acikAdres, 'Adresi kopyala')],
                     ['Konum', firma.enlem === null ? null : <Konum enlem={firma.enlem} boylam={firma.boylam} />],
                   ])} />
+                  {!firma.telefon && !firma.ePosta && !acikAdres && firma.enlem === null && <p className="tc-mt-yok">Telefon, e-posta ve adres yazılmamış.</p>}
                 </Bolum>
                 <Bolum baslik="Ticari bilgiler">
                   <BilgiListesi satirlar={dolu([

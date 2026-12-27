@@ -68,6 +68,7 @@ const basliklar = () => screen.getAllByRole('columnheader').map((b) => b.textCon
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   firmaParcalariniKur();
   tdCevabi = () => json(200, TD);
 });
@@ -79,13 +80,17 @@ describe('Tedarikçi değerlendirme sütunları (4524 D1)', () => {
     expect(onayGecerliligi(td({ dfBitis: null, sonrakiDegerlendirme: null }))).toBeNull();
   });
 
-  it('gören kişide Tedarikçi süzgecinde onay, bitişler ve puan ayrı sütundur', async () => {
+  it('gören kişide Tedarikçi süzgecinde onay, bitişler ve puan ayrı sütundur; süresi dolan bitiş söylenir', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime('2027-03-01T12:00:00+03:00');
     firmaParcalariniKur(SATIN_ALMA_FIRMA_PARCALARI);
     sunucuKur(GOREN);
     ac('/musteri-tedarikci/tedarikciler');
     expect(await screen.findByText('4,20 / 3,50')).toBeTruthy();
     expect(screen.getByText('01.03.2027').getAttribute('title')).toBe('Neden: DF');
-    expect(screen.getByText('15.02.2027')).toBeTruthy();
+    expect(screen.getByText('01.03.2027').className).toBe('');
+    expect(screen.getByText('15.02.2027').getAttribute('title')).toBe('Süresi doldu');
+    expect(screen.getByText('15.02.2027').className).toBe('sa-fs-doldu');
     expect(basliklar().slice(0, 5)).toEqual(['Firma', 'Onay', 'Onay bitişi', 'Belge bitişi', 'İlk / sipariş puanı']);
     expect(screen.queryByText('1,00 / 3,50')).toBeNull();
   });

@@ -23,6 +23,14 @@ const useDegerlendirmeler = (gorur: boolean) => useQuery({
   queryKey: TD_LISTE_ANAHTARI, enabled: gorur,
   queryFn: () => api.get<TdListeCevabi>('/kalite-merkezi/tedarikci-degerlendirmeleri'),
 });
+// Süre atölyenin gününe göre dolar; bitiş günü henüz geçerlidir.
+const doldu = (t: string): boolean => t < new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul' }).format(new Date());
+function bitisHucresi(t: string | null | undefined, neden?: string): ReactNode {
+  if (!t) return null;
+  const gecti = doldu(t);
+  const ipucu = [neden && `Neden: ${neden}`, gecti && 'süresi doldu'].filter(Boolean).join(', ');
+  return <span className={gecti ? 'sa-fs-doldu' : undefined} title={ipucu === '' ? undefined : ipucu.charAt(0).toLocaleUpperCase('tr-TR') + ipucu.slice(1)}>{tarihMetni(t)}</span>;
+}
 const GOR = 'kalite-merkezi.tedarikci-gor' satisfies Islem;
 
 // 4524 D1: 4513 değerlendirme listesi (onay, onay bitişi, belge, ilk ve 4509 sipariş puanı) firma listesine sütun olarak gelir. Görmeyen
@@ -47,9 +55,9 @@ export function useDegerlendirmeSutunlari(satirlar: readonly FirmaKaydi[], islem
     {
       anahtar: 'td-onay-bitis', baslik: 'Onay bitişi', kirilmaz: true, siraDegeri: (f) => bitis(f)?.tarih ?? null, csv: (f) => tarih(bitis(f)?.tarih),
       // Bitişin nedeni (sonraki değerlendirme ya da düzeltici faaliyet) ipucundadır.
-      hucre: hucre((f) => { const g = bitis(f); return g === null ? null : <span title={`Neden: ${g.neden}`}>{tarihMetni(g.tarih)}</span>; }),
+      hucre: hucre((f) => { const g = bitis(f); return bitisHucresi(g?.tarih, g?.neden); }),
     },
-    { anahtar: 'td-belge', baslik: 'Belge bitişi', kirilmaz: true, siraDegeri: (f) => al(f)?.belgeBitis ?? null, csv: (f) => tarih(al(f)?.belgeBitis), hucre: hucre((f) => tarih(al(f)?.belgeBitis)) },
+    { anahtar: 'td-belge', baslik: 'Belge bitişi', kirilmaz: true, siraDegeri: (f) => al(f)?.belgeBitis ?? null, csv: (f) => tarih(al(f)?.belgeBitis), hucre: hucre((f) => bitisHucresi(al(f)?.belgeBitis)) },
     {
       // Sıra son sipariş puanına göredir; o yoksa ilk puana.
       anahtar: 'td-puan', baslik: 'İlk / sipariş puanı', hizala: 'sag', mono: true, kirilmaz: true, siraDegeri: (f) => al(f)?.anlikPuan ?? al(f)?.ilkPuan ?? null,

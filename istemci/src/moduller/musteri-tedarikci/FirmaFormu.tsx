@@ -216,8 +216,13 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
   const kayitli = useKayitliFirmalar(d.ad, firma?.id ?? null);
   const logoOnerisi = useLogoOnerisi(d.ad, firma === null && logoCari === null);
   // Kişinin seçtiği ilişki kalır: Logo'nun türü yalnız hiçbiri seçilmemişken öneridir.
+  // Logo'da boş olan alan elle yazılanı silmez; yalnız önceki cariden gelip değişmeden kalan bilgi boşalır (iki cari karışmasın).
+  const sonOneri = useRef<Partial<Degerler>>(logodan ? oneriDegerleri(logodan.oneri) : {});
   const bilgileriAl = (c: LogoCariSatiri) => {
-    form.degistir({ ...oneriDegerleri(c.oneri), ...(iliskidenTur(d) === null ? {} : { musteri: d.musteri, tedarikci: d.tedarikci, fason: d.fason }) });
+    const oneri = oneriDegerleri(c.oneri);
+    const alinan = Object.fromEntries((Object.keys(oneri) as (keyof Degerler)[]).filter((a) => oneri[a] !== '' || sonOneri.current[a] === d[a]).map((a) => [a, oneri[a]])) as Partial<Degerler>;
+    sonOneri.current = oneri;
+    form.degistir({ ...alinan, ...(iliskidenTur(d) === null ? {} : { musteri: d.musteri, tedarikci: d.tedarikci, fason: d.fason }) });
     logoCariYaz(c);
   };
   const oneriVar = firma === null && (kayitli.benzer.length > 0 || logoCari !== null || logoOnerisi.cariler.length > 0 || logoOnerisi.ileti !== null);
