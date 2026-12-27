@@ -33,6 +33,8 @@ export const TAKAS_SIRALARI: readonly YoldaSirasi[] = [
   { ...IKI, birim: '1.6666', ad: 'kesirli ağırlıkta', sira: K1 },
   { ...IKI, ad: 'arada hammadde sayılmış, farkı onay bekler', sira: `${YOLDAN} Ab A+1 A+1h A| C Bb B| ? V`, ara: [[0, 1, 0]], hamAra: [-1], son: [0, 1, 0], hamSon: -2 },
   { ...IKI, ad: 'arada hammadde sayılmış, farkı onaylanmış', sira: `${YOLDAN} Ab A+1 A+1h A| C V Bb B|`, son: [0, 1, 0], hamSon: -2 },
+  { ...IKI, ad: 'arada sayılmış, sonra hurdanın biri geri alınmış', sira: `${YOLDAN} Ab A+1 A+2h C V A-1h A| Bb B|`, son: [0, 1, 0], hamSon: -2 },
+  { ...IKI, ad: 'hurdanın biri geri alınmış, sayım farkı onay bekler', sira: `${YOLDAN} Ab A+1 A+2h C A-1h A| Bb B| V`, son: [0, 1, 0], hamSon: -2 },
   { ...IKI, ad: 'hammadde hurdadan önce sayılmış', sira: `${YOLDAN} Ab C V A+1 A+1h A| Bb B|`, hamSon: -1 },
 ];
 // Karar bekleyen hatalının parçası kardeşin hurdasına verilmez.
