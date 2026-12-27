@@ -1666,3 +1666,7 @@ export const smartesKoduEtkinMi = (onayDurumu: string): boolean => onayDurumu ==
 
 export const smartesKoduCakismaIletisi = (kod: string, diger: { stokKodu: string; ad: string | null }): string =>
   `SmartES kodu ${kod} başka kartta: ${diger.stokKodu}${diger.ad ? ` ${diger.ad}` : ''}. Önce o kartın kodunu değiştirin.`;
+
+// Logo aynasında bulunmayan kod, ayna bundan eskiyse "Logo'da yok" sayılmaz.
+const LOGO_AYNA_TAZE_MS = 7 * 24 * 60 * 60 * 1000;
+export const logoAynasiTazeMi = (sonOkuma: Date | null, simdi: Date): boolean => sonOkuma !== null && simdi.getTime() - sonOkuma.getTime() < LOGO_AYNA_TAZE_MS;

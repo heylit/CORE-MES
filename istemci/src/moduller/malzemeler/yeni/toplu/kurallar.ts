@@ -225,6 +225,16 @@ export function tedarikciIsle(x: Sonuc, s: TopluSatir, e: FirmaEslesmesi | undef
   return { ...x, tur: 'uyari', kisa: x.tur === 'hazir' ? 'Tedarikçi bağlanmadı' : x.kisa, neden: x.neden === '' ? neden : `${x.neden}. ${neden}`, hucre: 'ted' };
 }
 
+export interface LogodakiKod { kod: string; ad: string | null }
+// Nokta ve tire kodun parçasıdır, atılmaz.
+export const sadeKod = (kod: string): string => kod.replace(/\s+/g, '').toLocaleLowerCase('tr');
+// Logo'daki kod yalnız uyarır, kaydı durdurmaz. Kod tabloda ya da katalogda ikinci kez geçiyorsa benzer kart kuralı zaten "aynısı" der.
+export function logoKoduIsle(x: Sonuc, s: TopluSatir, logoda: LogodakiKod | undefined): Sonuc {
+  if (!s.h.erp || logoda === undefined || !(x.tur === 'hazir' || x.tur === 'uyari')) return x;
+  const neden = `"${logoda.kod}" Logo'da var${logoda.ad === null ? '' : `: ${logoda.ad}`}`;
+  return { ...x, tur: 'uyari', kisa: x.tur === 'hazir' ? 'Logo\'da var' : x.kisa, neden: x.neden === '' ? neden : `${x.neden}. ${neden}`, hucre: x.hucre ?? 'erp' };
+}
+
 export function kartHazirla(sonuc: Sonuc, s: TopluSatir, firma: Firma | null, verilenKodlar: string[], b: KuralBaglami): KartKaydi {
   const k = satirKaydi({ ...sonuc.plan!, mukerrer: sonuc.ayni }, verilenKodlar, s.gerekce ?? '', b);
   const son = k.rev?.at(-1);

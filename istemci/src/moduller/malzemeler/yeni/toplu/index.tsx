@@ -16,9 +16,10 @@ import { butunKartlar, kartGonder, MALZEMELER_YENI, useKartlar } from '../veri.t
 import { AyniPenceresi } from './AyniPenceresi.tsx';
 import { Denetim, kaydedilirMi } from './denetim.ts';
 import { kartlardakiTedarikciler, useFirmaEslesmeleri } from './firma.ts';
+import { useLogoKodlari } from './logo-kodu.ts';
 import { sirayiKaydet } from './kaydet.ts';
 import {
-  ayniKodlariYaz, bosluEkle, bosSatir, doluMu, kartHazirla, kullanilirMi, olayUygula, SATIR_SINIRI, satirTuru, secenekler, SUTUNLAR, TABLODA_OLMAYAN, tedarikciIsle, TUR_ADI, turBul,
+  ayniKodlariYaz, bosluEkle, bosSatir, doluMu, logoKoduIsle, sadeKod, kartHazirla, kullanilirMi, olayUygula, SATIR_SINIRI, satirTuru, secenekler, SUTUNLAR, TABLODA_OLMAYAN, tedarikciIsle, TUR_ADI, turBul,
   type Alan, type Sonuc, type SonucTuru, type TopluSatir,
 } from './kurallar.ts';
 import { useYarimTablo, type SaklamaHali } from './yarim-tablo.ts';
@@ -71,7 +72,8 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
   const firmalar = useFirmaEslesmeleri(satirlar.flatMap((s) => (s.kod === undefined && s.h.ted ? [s.h.ted] : [])));
   const denetim = useMemo(() => new Denetim(kartlar.map((k) => k.kayit), b), [kartlar, b]);
   const taban = useMemo(() => denetim.bak(satirlar), [denetim, satirlar]);
-  const sonucOf = (s: TopluSatir): Sonuc => tedarikciIsle(taban.get(s.id)!, s, firmalar.get(s.h.ted?.trim() ?? ''));
+  const logo = useLogoKodlari(satirlar.flatMap((s) => (s.kod === undefined && s.h.erp ? [s.h.erp] : [])));
+  const sonucOf = (s: TopluSatir): Sonuc => logoKoduIsle(tedarikciIsle(taban.get(s.id)!, s, firmalar.get(s.h.ted?.trim() ?? '')), s, logo.logoda.get(sadeKod(s.h.erp ?? '')));
   const sonuclar = new Map(satirlar.map((s) => [s.id, sonucOf(s)]));
   const tedarikciler = useMemo(() => kartlardakiTedarikciler(kartlar), [kartlar]);
 
@@ -241,6 +243,7 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
             <span><b>{yeniler.length}</b> hazır{uyarili > 0 && `, ${String(uyarili)} uyarılı`}</span>
             {reddedilen > 0 && <span><b>{reddedilen}</b> kaydedilemedi</span>}
             {bekleyen.length > 0 && <button type="button" className="tc-mt-bekleyen" onClick={sonrakiBekleyen}><Simge ad="alert" boyut="k" />{bekleyen.length} satır bekliyor: {bekleyen.length > 1 ? 'sıradakine git' : 'satıra git'}</button>}
+            {logo.bakilamadi && <span>Logo'ya bakılamadı</span>}
             {etkinSonuc?.tur === 'ayni' && !suruyor && <button type="button" className="tc-mt-bag" onClick={() => { soruYaz(etkin); }}>Çıkar ya da yine de ekle</button>}
           </>}
         />

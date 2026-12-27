@@ -162,6 +162,22 @@ describe('toplu malzeme ekleme', () => {
     expect(kayitlar(istekler).map((g) => (g.kayit['mukerrerOnay'] as { kartlar: string[] } | undefined)?.kartlar)).toEqual([undefined, ['ORN-1']]);
   });
 
+  it("ERP kodu Logo'da varsa satır uyarır ve yine kaydedilir; Logo'ya bakılamazsa yalnız alt satır söyler (M7, E10)", async () => {
+    let bakildi = true;
+    const { istekler } = sunucu(undefined, { 'POST /malzeme-logo-kartlari/kod-kontrol': () => json(200, { bakildi, kartlar: bakildi ? [{ istenen: 'orn.10a', kod: 'ORN.10 A', ad: 'ORN çelik' }] : [] }) });
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme türü', 'Malzeme türü\tMalzeme / ad\tERP kodu\nMamul\tORN bir\tOrn.10 A\nMamul\tORN iki\tORN-2\nMamul\tORN üç\t');
+    await waitFor(() => { expect([0, 1, 2].map((r) => hucre(r, 'Kontrol').textContent)).toEqual(["Logo'da var", 'Hazır', 'Hazır']); });
+    const sorulan = istekler.filter((x) => x.yol === '/malzeme-logo-kartlari/kod-kontrol').map((x) => (x.govde as { kodlar: string[] }).kodlar);
+    expect(sorulan).toEqual([['orn-2', 'orn.10a']]);
+    expect(screen.queryByText("Logo'ya bakılamadı")).toBeNull();
+    bakildi = false;
+    await yapistir(2, 'ERP kodu', 'ORN-3');
+    expect(await screen.findByText("Logo'ya bakılamadı")).toBeTruthy();
+    fireEvent.click(dugme('Taslağa kaydet (3)'));
+    expect(await screen.findByText('3 malzeme taslağa düştü.')).toBeTruthy();
+  });
+
   it('geri alma yapıştırmayı tek adımda döndürür; kayıttan sonra geri alınacak adım kalmaz', async () => {
     sunucu();
     yeniEkranAc(ADRES);

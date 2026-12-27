@@ -365,6 +365,13 @@ export const logoGelenSorgusu = z.object({
   // Kod, ad ya da açıklamanın bir parçası (2116g); büyük/küçük harf ve Türkçe harf farkı gözetilmez.
   ara: z.string().trim().min(2, 'En az 2 karakter yazın.').max(100).optional(),
 });
+// 5370: toplu eklemede yazılan ERP kodları Logo aynasında aranır. `bakildi` false ise ayna hiç okunmamış ya da eskidir.
+export const logoKodKontrolGovdesi = z.object({ kodlar: z.array(z.string().trim().min(1).max(100)).min(1).max(200) });
+export const logoKodKontrolCevabi = z.object({
+  bakildi: z.boolean(),
+  kartlar: z.array(z.object({ istenen: z.string(), kod: z.string(), ad: z.string().nullable() })),
+});
+export type LogoKodKontrolCevabi = z.output<typeof logoKodKontrolCevabi>;
 export const logoGelenParametresi = z.object({ ref: z.coerce.number<number>().int().positive() });
 export const logoGelenCevabi = z.object({
   // Logo malzeme okuması bağlı değilse ya da hiç okumadıysa false: liste boş, neden ekranda.

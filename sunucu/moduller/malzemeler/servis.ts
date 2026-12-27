@@ -21,7 +21,7 @@ import type {
   KatalogAyarlariCevabi, KatalogKartiKaydetCevabi, MalzemelerOzetiCevabi, KatalogKartlariCevabi, KatalogMalzemeOzeti, KatalogSablonlariCevabi, KatalogTuru, MalzemeSecimCevabi,
   OlcuAletiSecenekleriCevabi, OlcuBirimleriCevabi, katalogKartiKaydetGovdesi, katalogOnayaGonderGovdesi, KatalogOnayaGonderCevabi, KatalogKartiRotasiCevabi,
   LogoGecisCevabi, logoGecisSorgusu, LogoGelenCevabi, LogoGeriAlCevabi, logoTopluAlGovdesi, logoTopluBaglaGovdesi, LogoTopluCevabi, logoyaGonderGovdesi, LogoyaGonderCevabi, LogoGecisKartiCevabi, LogodanAlCevabi, LogoEslestirCevabi, ErpKoduDoldurCevabi, ErpKoduOzetiCevabi, ErpKoduSonucu, LogoYeniKodCevabi, logodanAlGovdesi, logoGelenSorgusu,
-  ArsivKarti, ArsivKartiCevabi, ArsivKartlariCevabi, KatalogKartiIptalCevabi,
+  ArsivKarti, ArsivKartiCevabi, LogoKodKontrolCevabi, ArsivKartlariCevabi, KatalogKartiIptalCevabi,
 } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { bellekteSirala, sayfaliListe } from '#cekirdek/liste.ts';
@@ -32,7 +32,7 @@ import { kayitIzleri, kisiAdlari, kisiBayrakliMi } from '../kisiler/disari.ts';
 import {
   katalogAnahtarCakismalari, katalogAnahtarZorunluMu, katalogOnayEksigi, katalogCakismaAlanlari, katalogKuralAnahtari, katalogKurallariGecerliMi, katalogYeniAnahtar, katalogGecisiDenetle, katalogGecmisiDenetle, katalogGecmisiniBas, katalogIcerigiDegistiMi, katalogSilinirMi,
   kartFirmaKodu, onekFirmaKodu, katalogIptalYetkiliMi, katalogHicOnaylanmadiMi, katalogKodDegisebilirMi, katalogYeniOnek, katalogFirmaKodu, katalogFirmaKoduTurleriGecerliMi, katalogKodOneki, katalogFirmaOneki, katalogOnayAkisiAcikMi, katalogStokKodu,
-  katalogAgirlikAlanlari, katalogGkkAyari, katalogNetAgirlikKg, katalogOnayiBas, katalogOnekiTureUyarMi, katalogRolu, katalogSurumUyarMi, katalogTalebiBas, katalogTalepBicimiGecerliMi, katalogTalepYokMu,
+  katalogAgirlikAlanlari, logoAynasiTazeMi, katalogGkkAyari, katalogNetAgirlikKg, katalogOnayiBas, katalogOnekiTureUyarMi, katalogRolu, katalogSurumUyarMi, katalogTalebiBas, katalogTalepBicimiGecerliMi, katalogTalepYokMu,
   katalogTalepDenetle, katalogTalepUygulamaDenetle, katalogKaydiAlanlari, ayarBirimleri, ayarKaliteYogunluklari, ayarKategorileri, kartBilesenKimlikleri, kartOperasyonlari, kartRotaIcerigiDegistiMi, ROTALI_KART_ILETISI, hammaddeOlcuHatasi, hammaddeTanimHatasi, kartZorunluAlanEksigi, kartYerlilikHatasi, katalogSunucuAnahtari, yerTutucuAnahtarMi, kartTedarikciFirmaId, katalogAciklamalari, kartBirimDonusumu, kartBirimDonusumleri, kartBirimi, kartTedarikciKimlikleri, tedarikciDegistiMi, kartAletNo, kartAletNolari, kartAletNoYaz, eskiKalibrasyonAlanlariniKoru, denetlenecekKategoriler, MUKERRER_GEREKCE_ILETISI, mukerrerGerekcesiKisaMi, logoAciklamasiDegistiMi, logoAdiDegistiMi, logoBirimiDegistiMi, logoGuncellemeSonucuDurumu, logoKarsiligiHatasi, logoBirimSetiGecersizHatasi, logoDurumSirasi, logoEksikleri, logoHataMetni, ornekKartKimligi,
 } from './kurallar.ts';
 import type { BirimDonusumu, KimlikliKartOperasyonu, LogoFarkAlani, LogoGuncellemeSonucu, OrnekMalzemeAnahtari } from './kurallar.ts';
@@ -1347,6 +1347,16 @@ let logoAynaOzeti: LogoAynaOzetiCozucusu | null = null;
 export function logoAynaOzetiKaydet(c: LogoAynaOzetiCozucusu): void { logoAynaOzeti = c; }
 export function logoEslemeYaziciKaydet(c: LogoEslemeYazici): void { logoEslemeYazici = c; }
 export function logoTmiKodCozucusuKaydet(c: LogoTmiKodCozucusu): void { logoTmiKodlari = c; }
+
+// 5370: toplu eklemede ERP kodu denetimi. Ayna hiç okunmadıysa ya da bayatsa `bakildi` false'tur: bulunanlar yine döner, bulunmayan "yok" sayılmaz.
+export type LogoKodKontroluCozucusu = (db: Db, kodlar: readonly string[]) => Promise<{ sonOkuma: Date | null; kartlar: { istenen: string; kod: string; ad: string | null }[] }>;
+let logoKodKontrolu: LogoKodKontroluCozucusu | null = null;
+export function logoKodKontroluKaydet(c: LogoKodKontroluCozucusu): void { logoKodKontrolu = c; }
+export async function logoKodlariniDenetle(db: Db, kodlar: readonly string[]): Promise<LogoKodKontrolCevabi> {
+  if (logoKodKontrolu === null) return { bakildi: false, kartlar: [] };
+  const { sonOkuma, kartlar } = await logoKodKontrolu(db, kodlar);
+  return { bakildi: logoAynasiTazeMi(sonOkuma, new Date()), kartlar };
+}
 
 const LOGO_BAGI_YOK = 'Logo malzeme okuması bağlı değil; Sistem Ayarları\'nda "Logo: malzeme kartı okuması"nı açın.';
 
