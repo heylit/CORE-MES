@@ -90,6 +90,13 @@ describe('plan kuralları', () => {
     }
   });
 
+  test('5319: pay yalnız kayan nokta içindir: vardiyaya bir saniye sığmayan iş ertesi vardiyada biter', () => {
+    const takvim = [{ baslangic: 480, bitis: 960 }, { baslangic: 1920, bitis: 2400 }], saniye = 1 / 60;
+    const [is] = arkaArkaya([480 + saniye], 480, takvim)!;
+    assert.ok(Math.abs(is!.bitis - 1920 - saniye) < 1e-9, String(is!.bitis));
+    assert.equal(arkaArkaya([60], 960 - saniye, takvim)![0]!.baslangic, 960 - saniye);
+  });
+
   test('Z4: elle sıralama ve taşıma takvimle dizer; vardiya dışındaki başlangıç ilk çalışma anına kayar, ufka sığmayan null', () => {
     assert.deepEqual(arkaArkaya([120, 60], 900, VARDIYA), [{ baslangic: 900, bitis: 1980 }, { baslangic: 1980, bitis: 2040 }]);
     assert.deepEqual(arkaArkaya([30], 1000, VARDIYA), [{ baslangic: 1920, bitis: 1950 }]);
