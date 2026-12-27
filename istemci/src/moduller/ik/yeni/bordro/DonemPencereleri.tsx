@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, Girdi, Pencere, Rozet, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, KayitHatasi, Pencere, Rozet, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import type { IkMotoru } from '../motor.ts';
-import { useIkKomutu } from '../veri.ts';
+import type { IkAyarlar } from '../tipler.ts';
+import { useIkAyarFormu, useIkKomutu } from '../veri.ts';
 import { donemEtiketi } from './Hesaplamalar.tsx';
 import { AYLAR, donemleriIceAl, donemSilinir, enErkenDonem, gelecekAyBasi, yeniDonemDenetle, type DonemKaydi } from './kurallar.ts';
 import { donemBitis, donemDurumu, donemler, type Donem } from './motor-yuzu.ts';
@@ -42,7 +43,7 @@ export function DonemPenceresi({ o, m, secili, kapat, olustu }: {
     const kopya = d.find((x) => x.id === kaynak) ?? d[d.length - 1];
     const yeni: DonemKaydi = { id: donemKimligi(), ad: ad.trim() || 'Yeni dönem', baslangic: r.baslangic, not: not.trim(), params: structuredClone(kopya?.params ?? {}) };
     const tamam = await yazici(
-      () => komut.ayarKaydet({ ...o.depo.ayarlar, donemler: [...d, yeni] }),
+      () => komut.ayarKaydet({ ...o.depo.ayarlar, donemler: [...d, yeni] }, o.depo.ayarSurumu),
       `${yeni.ad} oluşturuldu. ${tarih(r.baslangic)} ve sonrası bu değerlerle hesaplanır.`, 'Dönem oluşturulamadı.',
     );
     if (tamam) { kapat(); olustu(yeni.id); }
@@ -80,13 +81,16 @@ export function DonemlerPenceresi({ o, m, kapat, silindi }: { o: IkEkranOzellikl
   const { bildir } = useBildirim();
   const dosya = useRef<HTMLInputElement>(null);
   const [adlar, adlarYaz] = useState<Readonly<Record<string, string>>>({});
+  // Yalnız adı değiştirilen dönemlere bakılır: başkası değerlerini değiştirdiyse o değerler korunarak kaydedilir.
+  const adlari = (a: IkAyarlar) => ((a['donemler'] ?? []) as DonemKaydi[]).filter((d) => Object.hasOwn(adlar, d.id)).map((d) => [d.id, d.ad]);
+  const ad = useIkAyarFormu(o.depo, adlari, { acik: Object.keys(adlar).length > 0, yenilendi: () => { adlarYaz({}); } });
   const yazabilir = o.yetki.ayarYaz;
   const liste = donemler(m);
   const kesin = [...new Set(kesinAylar(o))];
   const bugun = tesisGunu(Date.now());
 
   const kaydet = (d: DonemKaydi[], tamamIleti: string, hataIleti: string) =>
-    yazici(() => komut.ayarKaydet({ ...o.depo.ayarlar, donemler: d }), tamamIleti, hataIleti);
+    yazici(() => komut.ayarKaydet({ ...o.depo.ayarlar, donemler: d }, o.depo.ayarSurumu), tamamIleti, hataIleti);
 
   const sil = async (id: string) => {
     if (await kaydet(kayitlar(m).filter((d) => d.id !== id), 'Dönem silindi.', 'Dönem silinemedi.')) silindi(id);
@@ -94,7 +98,7 @@ export function DonemlerPenceresi({ o, m, kapat, silindi }: { o: IkEkranOzellikl
   const adlariKaydet = async () => {
     const d = kayitlar(m);
     for (const x of d) { const yeni = adlar[x.id]?.trim(); if (yeni) x.ad = yeni; }
-    if (await kaydet(d, 'Dönem adları kaydedildi.', 'Dönem adları kaydedilemedi.')) kapat();
+    if (await ad.kaydet({ ...ad.ayarlar, donemler: d })) { bildir('tamam', 'Dönem adları kaydedildi.'); kapat(); }
   };
   const disaAktar = () => {
     const metin = JSON.stringify({ app: 'ik-modulu', tur: 'parametre-donemleri', surum: 1, donemler: liste }, null, 1);
@@ -126,10 +130,11 @@ export function DonemlerPenceresi({ o, m, kapat, silindi }: { o: IkEkranOzellikl
           <Dugme simge="download" onClick={disaAktar}>Dönemleri dışa aktar</Dugme>
           <span className="tc-ikb-uzar" />
           <Dugme onClick={kapat}>Kapat</Dugme>
-          {yazabilir && <Dugme tur="birincil" yukleniyor={komut.calisiyor} onClick={() => { void adlariKaydet(); }}>Adları kaydet</Dugme>}
+          {yazabilir && <Dugme tur="birincil" yukleniyor={ad.calisiyor} onClick={() => { void adlariKaydet(); }}>Adları kaydet</Dugme>}
         </>
       )}
     >
+      <KayitHatasi {...ad.hata} />
       <div className="tc-ikb-liste">
         <table className="tc-ikb-tablo" aria-label="Parametre dönemleri">
           <thead><tr><th>Dönem</th><th>Başlangıç</th><th>Bitiş</th><th>Durum</th><th data-sag="">Kesin bordro</th><th /></tr></thead>

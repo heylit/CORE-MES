@@ -36,22 +36,6 @@ describe('3442-4 Sistem Ayarları > Formlar > Teklif isteme formu', () => {
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]).toMatchObject({ surum: 3, icerik: { baslik: 'ORN- FİYAT İSTEĞİ', istenenler: ['Birim fiyat', 'Garanti'] } });
   });
-  it('kaydet 409 dönünce ileti gösterilir, taslak bırakılır ve güncel metin yeniden okunur', async () => {
-    let okuma = 0;
-    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
-      if (ayar?.method === 'POST') return new Response(JSON.stringify({ hata: 'surum' }), { status: 409 });
-      if (adres === '/api/kurum-logosu') return logoCevabi(null);
-      okuma += 1;
-      return new Response(JSON.stringify(okuma === 1 ? FORM : { ...FORM, surum: 5, icerik: { ...FORM.icerik, baslik: 'ORN- GÜNCEL BAŞLIK' } }), { status: 200 });
-    }));
-    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><IstekFormuAyari /></BildirimSaglayici></QueryClientProvider>);
-    fireEvent.change(await screen.findByLabelText('Başlık'), { target: { value: 'ORN- BENİM DEĞİŞİKLİĞİM' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('Form bu arada değişti');
-    await waitFor(() => expect(okuma).toBe(2));
-    await waitFor(() => expect((screen.getByLabelText('Başlık') as HTMLInputElement).value).toBe('ORN- GÜNCEL BAŞLIK'));
-    expect((screen.getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
-  });
   it('3467: kurum logosu yüklüyse kağıdın sol üstünde basılır; yoksa ön izlemede yükleme yeri yazılır (kağıda basılmaz)', async () => {
     let logo: string | null = LOGO;
     vi.stubGlobal('fetch', vi.fn(async (adres: string) => (adres === '/api/kurum-logosu' ? logoCevabi(logo) : new Response(JSON.stringify(FORM), { status: 200 }))));

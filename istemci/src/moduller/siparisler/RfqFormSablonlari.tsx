@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { FormSablonIcerigi, FormSablonlariCevabi, FormSorusu, RfqFormTuru, SoruTipi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
-import { DurumKutusu, Dugme, Girdi, Kart, Secim, Sekmeler, useBildirim } from '../../ortak/arayuz/index.ts';
+import type { FormSablonlariCevabi, FormSorusu, RfqFormTuru, SoruTipi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
+import { DurumKutusu, Dugme, Girdi, Kart, KayitHatasi, Secim, Sekmeler, useBildirim } from '../../ortak/arayuz/index.ts';
+import { useAcilisParcasi } from '../../ortak/veri/acilis-kaydi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
 import { RFQ_FORMU, RFQ_FORM_TIPLERI, RFQ_FORM_TURLERI, SORU_TIPI_ADI, bolumBasligi } from './rfq-gorunum.ts';
 import { useRfqFormSablonlari } from './RfqFormlari.tsx';
-import { surumCakismasiMi, yazmaIletisi } from './yazma.ts';
+import { eskiyseYenile } from './yazma.ts';
 import './rfq.css';
 
 // 3902: Sistem Ayarları > Formlar > RFQ formları. Yalnız yönetici düzenler (madde 3 a; ekran ve uç ayarlar.yaz). Bölümler sabittir,
@@ -26,23 +27,25 @@ function bosSoru(tur: RfqFormTuru): FormSorusu {
 const secenekMetni = (s: readonly string[]): string => s.join(', ');
 const secenekOku = (m: string): string[] => m.split(',').map((x) => x.trim()).filter((x) => x !== '');
 
-function SablonDuzenleyici({ tur, icerik, surum, guncelleyen, guncelleme }: {
-  tur: RfqFormTuru; icerik: FormSablonIcerigi; surum: number; guncelleyen: string | null; guncelleme: string | null;
-}) {
+type RfqSablonu = FormSablonlariCevabi['sablonlar'][number];
+
+function SablonDuzenleyici({ sablon }: { sablon: RfqSablonu }) {
+  const { tur } = sablon;
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const [taslak, taslakYaz] = useState<FormSablonIcerigi>(icerik);
+  const [yazilan, taslakYaz] = useState<RfqSablonu['icerik'] | null>(null);
+  const { kayit: { icerik, surum, guncelleyen, guncelleme }, yeni, al } = useAcilisParcasi(sablon, (s) => s.icerik, yazilan !== null);
+  const taslak = yazilan ?? icerik;
   const [hata, hataYaz] = useState<string | null>(null);
   const kaydet = useMutation({
     mutationFn: () => api.post<FormSablonlariCevabi>(`/siparisler/rfq-form-sablonlari/${tur}/kaydet`, {
       icerik: { ...taslak, bolumler: taslak.bolumler.map((b) => ({ ...b, sorular: b.sorular.map((q) => ({ ...q, ipucu: q.ipucu?.trim() || null })) })) },
       surum,
     }),
-    onSuccess: (cevap) => { istemci.setQueryData(anahtarlar.rfqFormSablonlari, cevap); hataYaz(null); bildir('tamam', `${RFQ_FORMU[tur].baslik} şablonu kaydedildi.`); },
+    onSuccess: (cevap) => { istemci.setQueryData(anahtarlar.rfqFormSablonlari, cevap); taslakYaz(null); hataYaz(null); bildir('tamam', `${RFQ_FORMU[tur].baslik} şablonu kaydedildi.`); },
     onError: (h) => {
-      const metin = yazmaIletisi(h, 'Şablon kaydedilemedi.');
-      hataYaz(metin);
-      if (surumCakismasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.rfqFormSablonlari });
+      hataYaz(hataIletisi(h, 'Şablon kaydedilemedi.'));
+      eskiyseYenile(istemci, anahtarlar.rfqFormSablonlari, h);
     },
   });
   const sorulariYaz = (bi: number, sorular: FormSorusu[]) => taslakYaz({ ...taslak, bolumler: taslak.bolumler.map((b, i) => (i === bi ? { ...b, sorular } : b)) });
@@ -93,8 +96,8 @@ function SablonDuzenleyici({ tur, icerik, surum, guncelleyen, guncelleme }: {
                     )}
                     {q.tip === 'secim' && (
                       <Girdi
-                        etiket="Seçenekler" aria-label={`${ad}: seçenekler`} ipucu="Virgülle ayırın; en az iki." autoComplete="off" defaultValue={secenekMetni(q.secenekler)}
-                        onBlur={(o) => soruYaz(bi, si, { secenekler: secenekOku(o.target.value) })}
+                        key={secenekMetni(q.secenekler)} etiket="Seçenekler" aria-label={`${ad}: seçenekler`} ipucu="Virgülle ayırın; en az iki." autoComplete="off" defaultValue={secenekMetni(q.secenekler)}
+                        onBlur={(o) => { if (o.target.value !== o.target.defaultValue) soruYaz(bi, si, { secenekler: secenekOku(o.target.value) }); }}
                       />
                     )}
                     {q.tip === 'puan' && (
@@ -118,10 +121,10 @@ function SablonDuzenleyici({ tur, icerik, surum, guncelleyen, guncelleme }: {
           </span>
         </fieldset>
       ))}
-      {hata !== null && <p className="tc-sp-hata" role="alert">{hata}</p>}
+      <KayitHatasi ileti={hata} yazilanDurur={degisti} yenile={yeni ? () => { al(yeni); taslakYaz(null); hataYaz(null); } : undefined} />
       <div className="tc-sp-islemler tc-sp-rfq-genel">
         <span className="tc-sp-soluk">{guncelleme === null ? 'Hazır şablon' : `Son değiştiren ${guncelleyen ?? '—'} · ${zamanMetni(guncelleme)}`}</span>
-        <Dugme disabled={!degisti || kaydet.isPending} onClick={() => { taslakYaz(icerik); hataYaz(null); }}>Değişiklikleri geri al</Dugme>
+        <Dugme disabled={!degisti || kaydet.isPending} onClick={() => { taslakYaz(null); hataYaz(null); }}>Değişiklikleri geri al</Dugme>
         <Dugme tur="birincil" simge="check" disabled={!degisti} yukleniyor={kaydet.isPending} onClick={() => kaydet.mutate()}>Şablonu kaydet</Dugme>
       </div>
     </div>
@@ -143,7 +146,7 @@ export function RfqFormSablonlari() {
         />
         {s === undefined
           ? <DurumKutusu durum="bos" mesaj="Bu formun şablonu yok." />
-          : <SablonDuzenleyici key={`${tur}-${String(s.surum)}`} tur={tur} icerik={s.icerik} surum={s.surum} guncelleyen={s.guncelleyen} guncelleme={s.guncelleme} />}
+          : <SablonDuzenleyici key={tur} sablon={s} />}
       </div>
     </Kart>
   );
