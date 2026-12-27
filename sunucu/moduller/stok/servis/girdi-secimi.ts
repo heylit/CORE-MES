@@ -4,7 +4,6 @@ import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import {
-  adimdakiAdet,
   adimliEmirAyrintisi,
   emirlerinBirlesmisKollari,
   emrinBirlesmisKollari,
@@ -20,7 +19,7 @@ import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
 import { buradakiArtanNotu } from './artan-kapisi.ts';
 import { aileSiniri, emrinDuranEksisi, emrinSatirPayi, emrinStatuPayi } from './rezerv-emri.ts';
 import { adimGirdiPayi, adimStatusu } from './adim-plani.ts';
-import { type MirasKabulu, adimSayilanlari, kabulYok } from './miras.ts';
+import { type MirasKabulu, adimHedefi, adimSayilanlari, kabulYok } from './miras.ts';
 import { emrinHakki, kullanilabilirStatu, rezerveDegistir } from './rezerve.ts';
 import {
   EK_KONUM_YOK,
@@ -81,7 +80,7 @@ async function paydanFazlasi(db: Db, uretimEmriId: number, malzemeId: number, st
   const birim = [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)];
   for (const adim of emir.isEmirleri) {
     const payi = async (adet: number): Promise<bigint> => (await adimGirdiPayi(db, uretimEmriId, adim.id, adet) ?? []).filter((x) => x.malzemeId === malzemeId && x.statuId === statuId).reduce((t, x) => (x.miktar > t ? x.miktar : t), 0n);
-    const pay = await payi(await adimdakiAdet(db, adim.id, emir.adet));
+    const pay = await payi(Number(await adimHedefi(db, uretimEmriId, adim.opNo)) / 1000);
     if (pay === 0n) continue;
     const sayilan = [...(await adimSayilanlari(db, birim, adim.opNo)).values()].reduce((t, s) => t + s.saglam + s.hurda, 0n);
     const fazla = await payi(Number(sayilan / 1000n)) - pay;

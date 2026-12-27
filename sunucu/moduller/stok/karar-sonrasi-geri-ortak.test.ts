@@ -138,8 +138,8 @@ export function kararGeriDenemeleri(ad: string, rotalar: readonly KararRotasi[],
         await t.sayimYaz(x.id, 2);
         await t.karar(h, 'hurda');
         await t.sayimYaz(x.id, -1);
-        // Kalan fazla parçanın eksisidir. İş adedini aşmıyorsa hurdanın payıdır: henüz düşülmemiştir, düz rotada hammaddeden düşülmüş olarak durur.
-        assert.deepEqual(await stok(x), !oncedenHurda ? { ham: 10, parca: [-5] } : { ham: rota === 'düz' ? 5 : 10, parca: [] });
+        // Kalan, adıma giren parçayı aşan bir sayının eksisidir; hammadde ondan düşülmez.
+        assert.deepEqual(await stok(x), { ham: 10, parca: [-5] });
         await t.sayimYaz(x.id, -1);
         await t.bitir(x.id);
         await bitince(x);

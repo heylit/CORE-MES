@@ -1900,11 +1900,6 @@ export async function adimdakiAdet(db: Db, isEmriId: number, emirAdedi: number):
   return adim === undefined ? emirAdedi : dalBasiAdedi(emirAdedi, adim);
 }
 
-// Adımda hatalı ayrılıp kolu henüz kapanmamış parça (parça sayan kolda emrin adedi düşmez; acilanParcaKolu).
-export async function acikKolaAyrilan(db: Db, isEmriId: number): Promise<number> {
-  const [adim] = await s.isEmirleriBul(db, [isEmriId]);
-  return adim === undefined ? 0 : kolaAyrilan((await s.parcaKollariGetir(db, [adim.uretimEmriId])).filter((k) => k.acik), adim);
-}
 // 5198: emrin bu adımda kullanacağı adet: kendi adedi ve ileride ondan ayrılmış partilerinki (adım onlar için de burada yapılır). Adım hatalı
 // parçanın ayrıldığı işinkiyse kol o adımı kendi adedi kadar kullanır; parça saymayan eski kolun adedi mamuldür.
 export async function adimdakiPay(db: Db, isEmriId: number, emirId: number): Promise<number> {

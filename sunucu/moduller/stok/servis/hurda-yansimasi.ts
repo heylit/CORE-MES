@@ -83,9 +83,12 @@ import {
   adimSayilanlari,
   adimSayisi,
   duzeltilenOp,
+  enAzi,
   kabulYok,
+  kardeslerinCektigi,
   mirasKabulu,
   mirastaKabulEdilen,
+  parcaninAdimBilgisi,
   reworkYerleri,
   tasinanMahsubuOku,
   yuvarlamaDisi,
@@ -496,18 +499,27 @@ async function hurdaHmDus(
     mirasSoruldu = true;
     kalan -= await mirastaKabulEdilen(db, y, mirasKalemi, kalan, miktar - kalan);
   };
+  let kardeste = 0n;
   for (const [i, statuId] of statuAdaylari.entries()) {
     // Yuvarlamadan doğan eksik sayılmış parçadan alınmaz: sonraki adım o kadar eksik kalırdı.
     if (i > 0 && miras === undefined) kalan = await yuvarlamasiz(kalan);
     // Üst işte elle verilenle yapılmış parçanın payı boştaki hammaddeden çekilmez.
-    if (i > 0 && statuId === null) { kalan = await yuvarlamasiz(kalan); await mirassiz(); }
-    await dus(statuId, kendiHali !== null && statuId === kendiHali.kendi ? kendiHaldenHurda(miktar, kalan, gelenPayi) : kalan);
+    if (i > 0 && statuId === null) {
+      kalan = await yuvarlamasiz(kalan);
+      await mirassiz();
+      // Kardeşin adedini aşarak çektiği parça bu hurdanındır, o fazlasını geri alınca döner: yerine hammadde düşülmez.
+      const adim = kalan > 0n && miras?.tur === 'ust' && mirasKalemi.statuId !== null ? await parcaninAdimBilgisi(db, y) : null;
+      if (adim !== null) kardeste = enAzi(kalan, (await kardeslerinCektigi(db, y, { malzemeId: y.malzemeId, statuId: mirasKalemi.statuId!, miras: miras! }, adim.yerineOpNo ?? adim.opNo)).asan);
+    }
+    await dus(statuId, kendiHali !== null && statuId === kendiHali.kendi ? kendiHaldenHurda(miktar, kalan, gelenPayi) : kalan - kardeste);
   }
   kalan = await yuvarlamasiz(kalan);
   await mirassiz();
   // Kart 3340: istasyonda yetmeyen hurda payı eksiye yazılmaz; hurda sayımı yazılmaz. Elle girişte Uyarıyla geç'te (4275 D2c) ve operatör
   // terminalinde "Malzeme istasyonda yok" Uyarır iken (4390, kurulum) eksiye düşer.
   if (kalan > 0n && !(await elleEksiyeDus(db, y, y.malzemeId, statuAdaylari[0] ?? null, kalan, 'fire', (statuAdaylari[0] ?? null) === null))) {
+    // Eksiye düşülemiyorsa kardeşteki parçanın yerine hammadde düşülür.
+    await dus(null, enAzi(kalan, kardeste));
     // 4866: hammadde eksiye düşemiyorsa hurda kaybolmaz, sayılmış parçadan gider.
     if (kendiVar && gelecek !== null && ham === null) await dus(kendiHali.kendi, kalan);
     if (kalan > 0n) await eksikGirdiReddi(db, y, y.malzemeId, statuAdaylari[0] ?? null, kalan, (statuAdaylari[0] ?? null) === null);
