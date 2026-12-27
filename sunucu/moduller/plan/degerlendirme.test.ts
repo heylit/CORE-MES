@@ -720,7 +720,7 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
   // girdide, sekiz paralel test dosyası koşan çalıştırıcıda 60 sn sınırını aşabilir. 1 sn'lik bütçede arama yine koşar (iki tur), onarım onun planını görür.
   test('PD-35 (3498): değişikliği uygula: 140 adımlı bitişik rotada da plan geçerli döner; öteki emir geriye kaymaz', () => zincirUygula(140, 1));
 
-  test('PD-30 (3233 a): plana yeni giren emir tek başına dizilir, yerleşmiş öteki işler tezgâhı ve başlangıcıyla yerinde kalır; plan kur bütün işleri yeniden dizer', async () => {
+  test('PD-30 (3233 a): plana yeni giren emir tek başına dizilir, öne gelecek boşluk yoksa yerleşmiş öteki işler tezgâhı ve başlangıcıyla yerinde kalır; plan kur bütün işleri yeniden dizer', async () => {
     type Is = { job: string; m: string; S: number };
     const yedi = { ...BUYUK_KAYIT, orders: BUYUK_KAYIT.orders.slice(0, 7) };
     const c = calismaKur();
