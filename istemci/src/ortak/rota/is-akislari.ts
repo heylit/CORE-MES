@@ -28,7 +28,7 @@ export interface IsAkisi {
 // Proje hedefindeki bağlanacak akışlar (A üretim, C tedarik, D finans) ve satış (3874): müşteriden faturaya.
 export const IS_AKISLARI: readonly IsAkisi[] = [
   { anahtar: 'satis', ad: 'Satış', simge: 'target', adimlar: [
-    { yol: '/musteri-tedarikci/musteriler', ad: 'Müşteri', simge: 'user' },
+    { yol: '/musteri-tedarikci', ad: 'Müşteri', simge: 'user' },
     { yol: '/siparisler/rfq', ad: 'RFQ', simge: 'mail' },
     { yol: '/siparisler/teklifler', ad: 'Teklif', simge: 'edit' },
     { yol: '/siparisler', ad: 'Sipariş', simge: 'list' },

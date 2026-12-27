@@ -55,14 +55,20 @@ async function ara(metin: string) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Logo\'dan cari (2118)', () => {
-  it('yeni formda Logo carisi forma alınır, kod kilitlenir ve kayıt Logo\'dan alma komutuyla gider', async () => {
-    const istekler = sunucuKur({ durum: 'tamam', ileti: null, cariler: [YENI] });
+  // 5360: yeni firmada ad yazılınca Logo'ya kendiliğinden bakılır; ayrı arama düğmesi yoktur.
+  const adYaz = (ad: string) => { fireEvent.change(screen.getByLabelText(/^Firma adı/), { target: { value: ad } }); };
+  const logoIstekleri = (istekler: Istek[]) => istekler.filter((i) => i.yol.startsWith('/musteri-tedarikci/logo-cari/ara')).map((i) => decodeURIComponent(i.yol.split('q=')[1]!));
+  const beklemePayi = () => new Promise((coz) => { setTimeout(coz, 900); });
+
+  it('yeni formda ad yazılınca Logo carisi önerilir; bilgileri alınınca kod kilitlenir ve kayıt Logo\'dan alma komutuyla gider', async () => {
+    const istekler = sunucuKur({ durum: 'tamam', ileti: null, cariler: [YENI, ESLESEN] });
     const kaydedildi = vi.fn();
-    ciz(<FirmaFormu firma={null} kapat={() => undefined} kaydedildi={kaydedildi} />);
-    fireEvent.click(screen.getByRole('button', { name: "Logo'dan ara" }));
-    await ara('Deneme');
-    fireEvent.click(await screen.findByRole('button', { name: 'Forma al' }));
-    expect(istekler.some((i) => i.yol === '/musteri-tedarikci/logo-cari/ara?q=Deneme')).toBe(true);
+    ciz(<FirmaFormu kapat={() => undefined} kaydedildi={kaydedildi} />);
+    adYaz('Deneme');
+    fireEvent.click(await screen.findByRole('button', { name: 'Deneme Logo Cari: Bilgileri al' }, { timeout: 3000 }));
+    expect(logoIstekleri(istekler)).toEqual(['Deneme']);
+    // Kayıtlı firmayla eşleşen cariden ikinci kart açılmaz.
+    expect(screen.queryByRole('button', { name: 'Deneme Eslesen: Bilgileri al' })).toBeNull();
     const kod = screen.getByLabelText(/^Kod/) as HTMLInputElement;
     expect([kod.value, kod.readOnly]).toEqual(['LG.001', true]);
     expect(screen.getByDisplayValue('Deneme Logo Cari')).toBeTruthy();
@@ -73,20 +79,62 @@ describe('Logo\'dan cari (2118)', () => {
     expect(al?.govde).toMatchObject({ logoKodu: 'LG.001', kod: 'LG.001', ad: 'Deneme Logo Cari', tur: 'tedarikci', vergiNo: '1000000001' });
   });
 
-  it('yeni firma formunda Ara ve Enter firma formunu göndermez; pencere açık kalır', async () => {
+  it('kişinin seçtiği ilişki Logo önerisiyle değişmez; bağ bırakılınca kod boşalır, kayıt elle eklemeyle gider', async () => {
     const istekler = sunucuKur({ durum: 'tamam', ileti: null, cariler: [YENI] });
-    const kapat = vi.fn();
     const kaydedildi = vi.fn();
-    ciz(<FirmaFormu firma={null} kapat={kapat} kaydedildi={kaydedildi} />);
-    // Ad dolu: firma formu gönderilseydi kayıt isteği giderdi.
-    fireEvent.change(document.querySelector('input[name="ad"]') as HTMLInputElement, { target: { value: 'Deneme Dolu Ad' } });
-    fireEvent.click(screen.getByRole('button', { name: "Logo'dan ara" }));
-    await ara('Deneme');
-    expect(await screen.findByText('LG.001')).toBeTruthy();
-    fireEvent.submit(screen.getByLabelText(/Logo'da ara/));
-    await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/musteri-tedarikci/logo-cari/ara')).length).toBeGreaterThan(0));
-    expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
-    expect([kapat.mock.calls.length, kaydedildi.mock.calls.length]).toEqual([0, 0]);
+    ciz(<FirmaFormu varsayilan={{ musteri: true, tedarikci: false, fason: false }} kapat={() => undefined} kaydedildi={kaydedildi} />);
+    adYaz('Deneme');
+    fireEvent.click(await screen.findByRole('button', { name: 'Deneme Logo Cari: Bilgileri al' }, { timeout: 3000 }));
+    expect([(screen.getByLabelText('Müşteri') as HTMLInputElement).checked, (screen.getByLabelText('Tedarikçi') as HTMLInputElement).checked]).toEqual([true, false]);
+    fireEvent.click(screen.getByRole('button', { name: 'Logo bağını bırak' }));
+    expect((screen.getByLabelText(/^Kod/) as HTMLInputElement).value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(kaydedildi).toHaveBeenCalled());
+    const ekle = istekler.find((i) => i.yontem === 'POST');
+    expect([ekle?.yol, ekle?.govde]).toMatchObject(['/musteri-tedarikci/firmalar/ekle', { kod: null, tur: 'musteri', ad: 'Deneme Logo Cari' }]);
+  });
+
+  it('T24 üç harften kısa adda Logo\'ya gidilmez, hızlı yazmada yalnız son hâli sorulur', async () => {
+    const istekler = sunucuKur({ durum: 'tamam', ileti: null, cariler: [YENI] });
+    ciz(<FirmaFormu kapat={() => undefined} kaydedildi={vi.fn()} />);
+    adYaz('De');
+    await beklemePayi();
+    expect(logoIstekleri(istekler)).toEqual([]);
+    for (const ad of ['Den', 'Dene', 'Denem', 'Deneme']) adYaz(ad);
+    await screen.findByRole('button', { name: 'Deneme Logo Cari: Bilgileri al' }, { timeout: 3000 });
+    expect(logoIstekleri(istekler)).toEqual(['Deneme']);
+  });
+
+  it('T24 geç gelen eski cevap yeni yazılanın önerisini ezmez', async () => {
+    const cevaplar = new Map<string, (r: Response) => void>();
+    vi.stubGlobal('fetch', vi.fn((adres: string) => {
+      const q = adres.includes('/logo-cari/ara?q=') ? decodeURIComponent(adres.split('q=')[1]!) : null;
+      if (q === null) return Promise.resolve(json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 20 }));
+      return new Promise<Response>((coz) => { cevaplar.set(q, coz); });
+    }));
+    ciz(<FirmaFormu kapat={() => undefined} kaydedildi={vi.fn()} />);
+    adYaz('Birinci');
+    await waitFor(() => expect(cevaplar.has('Birinci')).toBe(true), { timeout: 3000 });
+    adYaz('Ikinci');
+    await waitFor(() => expect(cevaplar.has('Ikinci')).toBe(true), { timeout: 3000 });
+    const cevap = (ad: string) => json(200, { durum: 'tamam', ileti: null, cariler: [{ ...YENI, ad }] } satisfies LogoCariAramaCevabi);
+    cevaplar.get('Ikinci')!(cevap('Yeni cevap'));
+    expect(await screen.findByText('Yeni cevap')).toBeTruthy();
+    cevaplar.get('Birinci')!(cevap('Eski cevap'));
+    await new Promise((coz) => { setTimeout(coz, 50); });
+    expect(screen.queryByText('Eski cevap')).toBeNull();
+    expect(screen.getByText('Yeni cevap')).toBeTruthy();
+  });
+
+  it.each([['kapali', 'Logo\'ya bakılamadı.'], ['mesgul', 'Logo meşgul; firmayı elle yazıp kaydedebilirsiniz.']] as const)('T24 Logo %s iken tek satır yazar, kayıt çalışır', async (durum, ileti) => {
+    const istekler = sunucuKur({ durum, ileti: 'Sunucu iletisi', cariler: [] });
+    const kaydedildi = vi.fn();
+    ciz(<FirmaFormu varsayilan={{ musteri: false, tedarikci: true, fason: false }} kapat={() => undefined} kaydedildi={kaydedildi} />);
+    adYaz('Deneme Elle');
+    expect(await screen.findByText(ileti, {}, { timeout: 3000 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(kaydedildi).toHaveBeenCalled());
+    expect(istekler.find((i) => i.yontem === 'POST')?.yol).toBe('/musteri-tedarikci/firmalar/ekle');
   });
 
   it('eşleşen firma varsa yeni kart yerine o firmaya bağlanır (2118-2 a)', async () => {

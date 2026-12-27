@@ -1,252 +1,200 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useLocation, useSearchParams } from 'react-router-dom';
-import type { FirmaListesiCevabi, FirmaSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Secim, Simge, Tablo, kayitIziSutunu, useGenisEkran, type Sutun } from '../../ortak/arayuz/index.ts';
+import { useSearchParams } from 'react-router-dom';
+import type { FirmaKayitlariCevabi, LogoCariSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import { Bant, Dugme, DurumKutusu, Kart, Tablo, useIzgaraListesi } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { FirmaAyrinti } from './FirmaAyrinti.tsx';
 import { FirmaFormu } from './FirmaFormu.tsx';
-import { useFirmaEkSutunlari } from './firma-yuvasi.ts';
+import {
+  FIRMA_SUZGECLERI, SUZGEC_ADI, adreseSuzgec, adreseUyar, adrestenSuzgec, firmaSuzucu, suzgecIliskisi, suzgecSayilari, suzgeceUyar, type FirmaSuzgeci,
+} from './firma-suzgeci.ts';
+import { useFirmaEkSutunlari, useFirmaUyarisi } from './firma-yuvasi.ts';
 import { LogoAramaPenceresi, LogoBaglaPenceresi } from './LogoBaglaPenceresi.tsx';
-import type { LogoCariSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
-import { TUR_ETIKETI, menuSuzgeci } from './gorunum.ts';
-import { CrmRozeti, crmSorulur, useLogoCrm } from './logo-crm.tsx';
+import { crmSorulur, useLogoCrm, type CrmBilgisi } from './logo-crm.tsx';
+import { firmaSutunlari, kisaFirma } from './sutunlar.tsx';
+import { TUR_KISA, anahtar, useSiniflandirmaSecenekleri } from './siniflandirma.ts';
 import { useYazabilir } from './yazma.ts';
-import { TUR_KISA, TUR_SIRASI, anahtar, kategoriAdi, useSiniflandirmaSecenekleri } from './siniflandirma.ts';
 import './musteri-tedarikci.css';
 
-const DURUM_SECENEKLERI = [
-  { deger: 'true', baslik: 'Aktif' },
-  { deger: 'false', baslik: 'Pasif' },
-] as const;
+const SAYFA_BOYU = 50;
+const ADRESE_YAZMA_MS = 300;
+const ILK_SIRALAMA = { alan: 'ad', yon: 'artan' } as const;
+const YENI_BASLIK: Record<FirmaSuzgeci, string> = { hepsi: 'Yeni firma', pasif: 'Yeni firma', musteri: 'Yeni müşteri', tedarikci: 'Yeni tedarikçi', fason: 'Yeni fason firma' };
 
-const SIRALAMA_ALANLARI = ['kod', 'ad', 'il', 'adres'] as const;
-
-// Logo bağı: firma Logo kaydına bağlıysa (kayıt no var) cari koduyla "Bağlı"; değilse yazabilene satırda "Logo'ya bağla" (3065).
-// Ayrıntıdaki düğmeyle aynı pencere açılır; bağlama davranışı değişmez. Düğme satırı seçmez.
-// 3359 a: bağlı müşteride yanında CRM satış müşterisi durumu.
-function logoSutunu(bagla: ((f: FirmaSatiri) => void) | null, crm: ReturnType<typeof useLogoCrm>): Sutun<FirmaSatiri> {
-  return {
-    anahtar: 'logo',
-    baslik: 'Logo',
-    csv: (f) => (f.logoKayitNo === null ? null : f.logoCariKodu),
-    hucre: (f) => {
-      if (f.logoKayitNo !== null) {
-        return (
-          <span className="tc-mt-logo-bag">
-            <Rozet ton="tamam">Bağlı</Rozet>
-            {f.logoCariKodu && <span className="mono">{f.logoCariKodu}</span>}
-            {crmSorulur(f) && <CrmRozeti bilgi={crm.durum(f.id)} />}
-          </span>
-        );
-      }
-      if (bagla === null) return <span className="tc-mt-yok">Bağlı değil</span>;
-      return (
-        <Dugme simge="search" aria-label={`${f.ad} firmasını Logo'ya bağla`} onClick={(o) => { o.stopPropagation(); bagla(f); }}>
-          Logo&apos;ya bağla
-        </Dugme>
-      );
-    },
-  };
-}
-
-const SUTUNLAR: Sutun<FirmaSatiri>[] = [
-  { anahtar: 'kod', baslik: 'Kod', mono: true, kirilmaz: true, sirala: true, hucre: (f) => f.kod },
-  {
-    anahtar: 'ad',
-    baslik: 'Ad',
-    sirala: true,
-    hucre: (f) => (
-      <span className="tc-mt-ad">
-        <strong>{f.ad}</strong>
-        {!f.aktif && <Rozet ton="pasif">Pasif</Rozet>}
-      </span>
-    ),
-  },
-  { anahtar: 'tur', baslik: 'Tür', kirilmaz: true, hucre: (f) => TUR_ETIKETI[f.tur] },
-  { anahtar: 'fason', baslik: 'Fason', hucre: (f) => (f.fason ? <Rozet ton="uyari">Fason</Rozet> : <span className="tc-mt-yok">Hayır</span>) },
-  {
-    // 4466: ilk iki kategori ve kalan sayısı; tamamı firma kartında.
-    anahtar: 'kategori',
-    baslik: 'Ne yapar, ne satar',
-    // Dar kartta uzun başlık değeri harf harf ezmesin: değer başlığın altında.
-    kartTamSatir: true,
-    hucre: (f) => {
-      const o = f.kategoriOzeti;
-      if (o === undefined || o.toplam === 0) return <span className="tc-mt-yok">yok</span>;
-      return (
-        <span className="tc-mt-rozetler">
-          {o.ilkler.map((k) => <Rozet key={anahtar(k.tur, k.kod)} gorunum="cizgi" ton={k.ad === null ? 'pasif' : k.tur === 'hizmet' ? 'uyari' : 'bilgi'}>{kategoriAdi(k)}</Rozet>)}
-          {o.toplam > o.ilkler.length && <span className="tc-mt-yok">{`+${String(o.toplam - o.ilkler.length)}`}</span>}
-        </span>
-      );
-    },
-  },
-  { anahtar: 'il', baslik: 'İl', sirala: true, hucre: (f) => f.il },
-  { anahtar: 'adres', baslik: 'Adres sayısı', sirala: true, hizala: 'sag', hucre: (f) => String(f.adresSayisi) },
-  {
-    anahtar: 'konum',
-    baslik: 'Koordinat',
-    hucre: (f) => (f.koordinatli
-      ? <span className="tc-mt-konum" title="Koordinatı var"><Simge ad="target" boyut="k" /><span className="tc-mt-gizli">Koordinatı var</span></span>
-      : null),
-  },
-];
-
-// Ana liste ve üç menü maddesi (müşteriler, tedarikçiler, fason) aynı ekrandır; madde yolu sunucuya giden sabit süzgeci verir.
+// Müşteri, tedarikçi ve fason firmalar tek listededir; hangisine bakıldığı süzgeçtir ve adreste durur (paylaşılan bağlantı, geri tuşu).
+// Bütün firmalar bir kez okunur, arama ve süzme tarayıcıdadır: yazdıkça sonuç gelir.
 export function Firmalar() {
-  const yol = useLocation().pathname;
-  const menu = menuSuzgeci(yol);
+  const [adres, adresYaz] = useSearchParams();
   const yazabilir = useYazabilir();
-  const liste = useListeDurumu({
-    suzgecler: { ara: '', aktif: true as boolean | '', kategori: '', sektor: '' },
-    suzgecTurleri: { aktif: 'mantik' },
-    siralamaAlanlari: SIRALAMA_ALANLARI,
-    adres: true,
-  });
-  const [arama, aramaYaz] = useState(liste.suzgecler.ara);
+  const oturum = useOturum().data;
+  const islemler = oturum?.islemler ?? [];
+  const { suzgec, iliski, kategori, sektor } = adrestenSuzgec(adres);
+  const [ara, araYaz] = useState(adres.get('ara') ?? '');
   const [secili, seciliYaz] = useState<number | null>(null);
   const [yeniAcilan, yeniAcilanYaz] = useState<number | null>(null);
-  const [yeni, yeniYaz] = useState(false);
+  const [yeni, yeniYaz] = useState<{ ad: string; logodan?: LogoCariSatiri } | null>(null);
   const [baglanan, baglananYaz] = useState<number | null>(null);
   const [logoArama, logoAramaYaz] = useState<string | null>(null);
-  const [logodan, logodanYaz] = useState<LogoCariSatiri | null>(null);
 
+  const firmalar = useQuery({
+    queryKey: anahtarlar.firmaListesi(),
+    queryFn: () => api.get<FirmaKayitlariCevabi>('/musteri-tedarikci/firma-listesi'),
+  });
+  const hepsi = useMemo(() => firmalar.data?.firmalar ?? [], [firmalar.data]);
+  const eksikListe = firmalar.data !== undefined && firmalar.data.toplam > hepsi.length;
+  const sayilar = useMemo(() => suzgecSayilari(hepsi), [hepsi]);
+  // Süzgeç dışında aramaya uyanlar: boş sonuçta firmanın nerede olduğu bunlardan yazılır.
+  const uyanlar = useMemo(() => {
+    const uyar = firmaSuzucu(ara);
+    return hepsi.filter((f) => uyar(f) && adreseUyar(f, { kategori, sektor }));
+  }, [hepsi, ara, kategori, sektor]);
+  // Bağlantıdan gelen kategori ya da sektör yüzünden görünmeyenler; boş sonuçta firma kayıtsız sanılmasın.
+  const baglantiyaTakilan = useMemo(() => (kategori === '' && sektor === '' ? 0 : hepsi.filter(firmaSuzucu(ara)).length), [hepsi, ara, kategori, sektor]);
+  const satirlar = useMemo(() => uyanlar.filter((f) => suzgeceUyar(f, suzgec)), [uyanlar, suzgec]);
+
+  const tedarikciler = useMemo(() => hepsi.filter((f) => f.tur !== 'musteri'), [hepsi]);
+  const ek = useFirmaEkSutunlari(tedarikciler, islemler);
+  const uyari = useFirmaUyarisi(islemler);
+  const kaynak = { ek, uyari, bagla: yazabilir ? (f: { id: number }) => { baglananYaz(f.id); } : null };
+  // Süzme ve sıralama CRM durumuna bakmaz; durum yalnız çizilecek sayfanın satırları için sonra sorulur.
+  const l = useIzgaraListesi({
+    anahtar: `musteri-tedarikci-firmalar-${suzgec}`, sutunlar: firmaSutunlari(suzgec, { ...kaynak, crm: () => null }), satirlar, degerListesi: true, ilkSiralama: ILK_SIRALAMA,
+  });
+
+  // Süzgeç, arama ya da sıralama değişince ilk sayfa; satır azalınca son dolu sayfa.
+  const [sayfaNo, sayfaYaz] = useState(1);
+  const durum = JSON.stringify([suzgec, ara, kategori, sektor, l.siralama, l.izgara.suzgec?.degerler, l.izgara.suzgec?.secim]);
+  const [oncekiDurum, oncekiDurumYaz] = useState(durum);
+  if (durum !== oncekiDurum) { oncekiDurumYaz(durum); sayfaYaz(1); }
+  const sayfa = Math.min(sayfaNo, Math.max(1, Math.ceil(l.satirlar.length / SAYFA_BOYU)));
+  const gorunen = l.satirlar.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU);
+  const crm = useLogoCrm(gorunen.filter((f) => f.logoKayitNo !== null && crmSorulur(f)).map((f) => f.id));
+  const sutunlar = firmaSutunlari(suzgec, { ...kaynak, crm: (id): CrmBilgisi | null => crm.durum(id) });
+
+  // Yeni süzgecin sütunlarında olmayan sütun süzgeci ve sıralaması düşer: görünmeyen süzgeç satır saklamasın.
   useEffect(() => {
-    const sayac = setTimeout(() => { if (arama !== liste.suzgecler.ara) liste.suzgecDegistir({ ara: arama }); }, 300);
-    return () => clearTimeout(sayac);
-  }, [arama]);
-  useEffect(() => { seciliYaz(null); baglananYaz(null); }, [yol]);
+    const var_ = new Set(sutunlar.map((s) => s.anahtar));
+    const sz = l.izgara.suzgec;
+    for (const a of Object.keys(sz?.degerler ?? {})) if (!var_.has(a) && sz?.degerler[a] !== '') sz?.degistir(a, '');
+    for (const a of Object.keys(sz?.secim ?? {})) if (!var_.has(a)) sz?.secimDegistir?.(a, null);
+    if (l.siralama !== null && !var_.has(l.siralama.alan)) l.siralamaDegistir(ILK_SIRALAMA);
+  }, [suzgec]);
 
-  // Ctrl K buraya `yeni=1` (komut: form açılır) ya da `firma=<id>` (kayıt sonucu: kart açılır) ile gelir. İstek bir kez
-  // karşılanır ve adresten düşer: geri ya da yenileme formu yeniden açmaz. Yetki oturum gelince bilinir; o zamana kadar beklenir.
-  const [adres, adresYaz] = useSearchParams();
-  const genis = useGenisEkran();
-  const oturumHazir = useOturum().data !== undefined;
+  // Arama her harfte adrese yazılmaz; adres dışarıdan değişirse (bağlantı, geri tuşu) kutu ona uyar.
+  const adresteki = adres.get('ara') ?? '';
+  const [okunan, okunanYaz] = useState(adresteki);
+  if (adresteki !== okunan) { okunanYaz(adresteki); if (adresteki !== ara.trim()) araYaz(adresteki); }
+  useEffect(() => {
+    const v = ara.trim();
+    if (v === adresteki) return undefined;
+    const s = setTimeout(() => {
+      const y = new URLSearchParams(adres);
+      if (v === '') y.delete('ara'); else y.set('ara', v);
+      adresYaz(y, { replace: true });
+    }, ADRESE_YAZMA_MS);
+    return () => { clearTimeout(s); };
+  }, [ara, adres]);
+
+  // Ctrl K ve öteki sayfalar `yeni=1` (form) ya da `firma=<id>` (kart) ile gelir; istek bir kez karşılanır ve adresten düşer: geri ya da
+  // yenileme formu yeniden açmaz. Yetki oturum gelince bilinir; o zamana kadar beklenir. `aktif=false` ile gelen tür, Pasif süzgecinde
+  // İlişki sütununun süzgecine geçer.
+  const oturumHazir = oturum !== undefined;
   useEffect(() => {
     const yeniIstegi = adres.get('yeni') === '1';
-    const firma = Number(adres.get('firma'));
-    const firmaIstegi = Number.isSafeInteger(firma) && firma > 0;
-    if (!adres.has('yeni') && !adres.has('firma')) return;
+    if (!adres.has('yeni') && !adres.has('firma') && iliski === null) return;
     if (yeniIstegi && !oturumHazir) return;
-    if (yeniIstegi && yazabilir) yeniYaz(true);
-    if (firmaIstegi) seciliYaz(firma);
-    const kalan = new URLSearchParams(adres);
+    if (yeniIstegi && yazabilir) yeniYaz({ ad: '' });
+    const firma = Number(adres.get('firma'));
+    if (Number.isSafeInteger(firma) && firma > 0) seciliYaz(firma);
+    if (iliski !== null) l.izgara.suzgec?.degistir('iliski', iliski);
+    const kalan = iliski === null ? new URLSearchParams(adres) : adreseSuzgec(adres, 'pasif');
     kalan.delete('yeni');
     kalan.delete('firma');
     adresYaz(kalan, { replace: true });
   }, [adres, oturumHazir, yazabilir]);
 
-  const sorgu = { ...liste.sorgu, ...(menu.tur ? { tur: menu.tur } : {}), ...(menu.fason ? { fason: true } : {}) };
-  const firmalar = useQuery({
-    queryKey: anahtarlar.liste(sorgu),
-    queryFn: () => api.get<FirmaListesiCevabi>(`/musteri-tedarikci/firmalar${sorguMetni(sorgu)}`),
-  });
-  useEffect(() => { if (firmalar.data) liste.sayfaEsitle(firmalar.data.sayfa, liste.sorgu.sayfa); }, [firmalar.data]);
+  const sec = (s: FirmaSuzgeci) => { adresYaz(adreseSuzgec(adres, s), { replace: true }); };
+  const adresSuzgeciKaldir = (...adlar: ('kategori' | 'sektor')[]) => { const y = new URLSearchParams(adres); for (const a of adlar) y.delete(a); adresYaz(y, { replace: true }); };
+  const secenekler = useSiniflandirmaSecenekleri(kategori !== '' || sektor !== '').data;
+  const kategoriKaydi = kategori === '' ? undefined : secenekler?.kategoriler.find((k) => anahtar(k.tur, k.kod) === kategori);
+  const adresSuzgecleri = [
+    ...(kategori === '' ? [] : [{ ad: 'kategori' as const, metin: `Kategori: ${kategoriKaydi ? `${TUR_KISA[kategoriKaydi.tur]} › ${kategoriKaydi.ad}` : kategori.split('|')[1] ?? kategori}` }]),
+    ...(sektor === '' ? [] : [{ ad: 'sektor' as const, metin: `Sektör: ${secenekler?.sektorler.find((s) => s.kod === sektor)?.ad ?? sektor}` }]),
+  ];
 
-  const crmIdleri = (firmalar.data?.satirlar ?? []).filter((f) => f.logoKayitNo !== null && crmSorulur(f)).map((f) => f.id);
-  const crm = useLogoCrm(crmIdleri);
-  // Telefonda kart bütün alanları göstermeyi sürdürür; öteki ekranda tablo karta dönmez, yana kayar.
-  const logo = logoSutunu(yazabilir ? (f) => baglananYaz(f.id) : null, crm);
-  // 4524 D0: başka modülün tedarikçi sütunları (firma-yuvasi.ts) yalnız müşteri olmayan satırları alır; Müşteriler listesinde çizilmez.
-  const islemler = useOturum().data?.islemler ?? [];
-  const tedarikciSatirlari = (firmalar.data?.satirlar ?? []).filter((f) => f.tur !== 'musteri');
-  const ekSutunlar = useFirmaEkSutunlari(menu.tur === 'musteri' ? [] : tedarikciSatirlari, islemler);
-  // Tedarikçi sütunları gelince liste 1280'de tabloda kalsın (4524 D1 Arayüz B): adres sayısı ve koordinat firma kartında durur, listeden düşer;
-  // Tedarikçiler görünümünde tür de düşer (hepsi tedarikçi).
-  const ekVar = ekSutunlar.length > 0 && menu.tur !== 'musteri';
-  const dusen = new Set(ekVar ? ['adres', 'konum', ...(menu.tur === 'tedarikci' ? ['tur'] : [])] : []);
-  const tabanSutunlar = SUTUNLAR.filter((s) => !dusen.has(s.anahtar));
-  const sutunlar = [...tabanSutunlar.slice(0, 4), logo, ...tabanSutunlar.slice(4), ...(menu.tur === 'musteri' ? [] : ekSutunlar), kayitIziSutunu((f: FirmaSatiri) => f.iz)];
-  // Pasif kategori ve sektör süzgeçte sunulmaz; adresten gelen seçili değer listede kalır (seçim kaybolmasın).
-  const secenek = useSiniflandirmaSecenekleri();
-  const kategoriSecenekleri = TUR_SIRASI.flatMap((t) => (secenek.data?.kategoriler ?? [])
-    .filter((d) => d.tur === t && (d.aktif || anahtar(d.tur, d.kod) === liste.suzgecler.kategori))
-    .map((d) => ({ deger: anahtar(d.tur, d.kod), baslik: `${TUR_KISA[d.tur]} › ${d.ad}` })));
-  const sektorSecenekleri = (secenek.data?.sektorler ?? []).filter((x) => x.aktif || x.kod === liste.suzgecler.sektor).map((x) => ({ deger: x.kod, baslik: x.ad }));
+  const yer = l.satirlar.findIndex((f) => f.id === secili) + 1;
+  const git = (yon: -1 | 1) => {
+    const hedef = l.satirlar[yer - 1 + yon];
+    if (!hedef) return;
+    seciliYaz(hedef.id);
+    sayfaYaz(Math.floor((yer - 1 + yon) / SAYFA_BOYU) + 1);
+  };
+  const kartAc = (id: number) => { yeniYaz(null); logoAramaYaz(null); seciliYaz(id); };
+  const aranan = ara.trim();
+  const disarida = (['hepsi', 'pasif'] as const).filter((s) => s !== suzgec).map((s) => ({ s, sayi: uyanlar.filter((f) => suzgeceUyar(f, s)).length })).filter((x) => x.sayi > 0);
 
   return (
     <section className="tc-mt">
       <Kart
-        baslik={menu.baslik}
+        baslik="Firmalar"
         sag={(
           <span className="tc-mt-islemler">
-            {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => yeniYaz(true)}>Yeni firma</Dugme>}
+            {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { yeniYaz({ ad: '' }); }}>Yeni firma</Dugme>}
             <Dugme simge="rotate" aria-label="Yenile" onClick={() => { void firmalar.refetch(); }} yukleniyor={firmalar.isFetching} />
           </span>
         )}
       >
-        <div className="tc-mt-arac tc-mt-arac-snf">
-          <Girdi
-            etiket="Ara"
-            type="search"
-            placeholder="Kod, ad ya da vergi no"
-            value={arama}
-            onChange={(o) => aramaYaz(o.target.value)}
-            autoComplete="off"
-          />
-          {yazabilir && (
-            <span className="tc-mt-logo-dugme">
-              <Dugme simge="search" onClick={() => logoAramaYaz(arama)}>Logo'da ara</Dugme>
-            </span>
-          )}
-          <Secim
-            etiket="Durum"
-            bosSecenek="Tümü"
-            secenekler={DURUM_SECENEKLERI}
-            value={liste.suzgecler.aktif === '' ? '' : String(liste.suzgecler.aktif)}
-            onChange={(o) => liste.suzgecDegistir({ aktif: o.target.value === '' ? '' : o.target.value === 'true' })}
-          />
-          <Secim etiket="Kategori" bosSecenek="Tümü" secenekler={kategoriSecenekleri} value={liste.suzgecler.kategori}
-            onChange={(o) => liste.suzgecDegistir({ kategori: o.target.value })} />
-          <Secim etiket="Sektör" bosSecenek="Tümü" secenekler={sektorSecenekleri} value={liste.suzgecler.sektor}
-            onChange={(o) => liste.suzgecDegistir({ sektor: o.target.value })} />
-        </div>
+        {eksikListe && <Bant ton="uyari" rol="note">{`${String(hepsi.length)} / ${String(firmalar.data?.toplam)} firma gösteriliyor. Listede olmayan firmayı üstteki genel aramadan bulun.`}</Bant>}
+        {adresSuzgecleri.length > 0 && (
+          <div className="tc-mt-adres-suzgec" role="group" aria-label="Bağlantıdan gelen süzgeç">
+            {adresSuzgecleri.map((x) => <Dugme key={x.ad} simge="x" aria-label={`${x.metin} süzgecini kaldır`} onClick={() => { adresSuzgeciKaldir(x.ad); }}>{x.metin}</Dugme>)}
+          </div>
+        )}
         {firmalar.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(firmalar.error, 'Firmalar alınamadı')} yenile={() => { void firmalar.refetch(); }} />
         ) : (
-          <div className={ekVar ? 'tc-mt-ek-sutunlu' : undefined}>
-            <Tablo
-              etiket="Firmalar"
-              sutunlar={sutunlar}
-              satirlar={firmalar.data?.satirlar ?? []}
-              satirAnahtari={(f) => f.id}
-              satirSec={(f) => seciliYaz(f.id)}
-              {...(genis ? { kip: 'kayit' as const } : {})}
-              arac={{ gorunum: { anahtar: 'musteri-tedarikci-firmalar' } }}
-              mesgul={firmalar.isPending}
-              bosMesaj={firmalar.isPending ? 'Yükleniyor' : 'Bu süzgece uyan firma yok.'}
-              siralama={liste.siralama}
-              siralamaDegistir={liste.siralamaDegistir}
-              {...(firmalar.data
-                ? { sayfalama: { sayfa: firmalar.data.sayfa, sayfaBoyu: firmalar.data.sayfaBoyu, toplam: firmalar.data.toplam, degistir: liste.sayfaDegistir } }
-                : {})}
-            />
-          </div>
+          <Tablo
+            etiket="Firmalar" kip="kayit" kisa={kisaFirma(uyari)} sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(f) => f.id} satirSec={(f) => { seciliYaz(f.id); }}
+            yukleniyor={firmalar.isPending} siralama={l.siralama} siralamaDegistir={l.siralamaDegistir} izgara={l.izgara}
+            sayfalama={{ sayfa, sayfaBoyu: SAYFA_BOYU, toplam: l.satirlar.length, degistir: sayfaYaz }}
+            arac={{
+              arama: { deger: ara, degistir: araYaz, etiket: 'Firmalarda ara', yerTutucu: 'Ad, kod, vergi no, telefon, il ya da yaptığı iş' },
+              suzgec: {
+                etiket: 'Firma türü', secili: suzgec, sec: (d) => { sec(FIRMA_SUZGECLERI.find((s) => s === d) ?? 'hepsi'); },
+                secenekler: FIRMA_SUZGECLERI.map((s) => ({ deger: s, baslik: firmalar.data ? `${SUZGEC_ADI[s]} ${String(sayilar[s])}` : SUZGEC_ADI[s] })),
+              },
+              gorunum: l.gorunum,
+              ...(yazabilir ? { secenekler: [{ anahtar: 'logo', baslik: 'Logo\'da ara', simge: 'search' as const, sec: () => { logoAramaYaz(aranan); } }] } : {}),
+            }}
+            bosMesaj={eksikListe && aranan !== '' ? 'Listenin tamamı yüklenmedi; bu firma gösterilmeyenler arasında olabilir. Üstteki genel aramadan bakın.'
+              : aranan !== '' ? `"${aranan}" için ${SUZGEC_ADI[suzgec]} süzgecinde firma yok.` : hepsi.length === 0 ? 'Henüz firma yok.' : 'Bu süzgece uyan firma yok.'}
+            bosEylem={(
+              <span className="tc-mt-bos-eylem">
+                {disarida.map((x) => <Dugme key={x.s} onClick={() => { l.suzgeciTemizle(); sec(x.s); }}>{`${SUZGEC_ADI[x.s]} içinde ${String(x.sayi)} sonuç`}</Dugme>)}
+                {l.suzuluyor && <Dugme simge="x" onClick={l.suzgeciTemizle}>Sütun süzgeçlerini temizle</Dugme>}
+                {disarida.length === 0 && baglantiyaTakilan > 0 && <Dugme simge="x" onClick={() => { adresSuzgeciKaldir('kategori', 'sektor'); }}>{`Bağlantı süzgeci olmadan ${String(baglantiyaTakilan)} sonuç`}</Dugme>}
+                {yazabilir && aranan !== '' && baglantiyaTakilan === 0 && <Dugme simge="plus" onClick={() => { yeniYaz({ ad: aranan }); }}>Yeni firma olarak aç</Dugme>}
+              </span>
+            )}
+          />
         )}
       </Kart>
-      {secili !== null && <FirmaAyrinti key={secili} id={secili} yeniAcildi={secili === yeniAcilan} kapat={() => { yeniAcilanYaz(null); seciliYaz(null); }} />}
+      {secili !== null && (
+        <FirmaAyrinti id={secili} yeniAcildi={secili === yeniAcilan} sira={{ yer, toplam: l.satirlar.length, git }} kapat={() => { yeniAcilanYaz(null); seciliYaz(null); }} />
+      )}
       {yazabilir && baglanan !== null && <LogoBaglaPenceresi id={baglanan} kapat={() => baglananYaz(null)} />}
       {yazabilir && logoArama !== null && (
-        <LogoAramaPenceresi
-          metin={logoArama}
-          kapat={() => logoAramaYaz(null)}
-          formaAl={(c) => { logoAramaYaz(null); logodanYaz(c); yeniYaz(true); }}
-          baglandi={(f) => { logoAramaYaz(null); seciliYaz(f.id); }}
-        />
+        <LogoAramaPenceresi metin={logoArama} kapat={() => logoAramaYaz(null)} formaAl={(c) => { logoAramaYaz(null); yeniYaz({ ad: '', logodan: c }); }} baglandi={(f) => { kartAc(f.id); }} />
       )}
-      {yazabilir && yeni && (
+      {yazabilir && yeni !== null && (
         <FirmaFormu
-          firma={null}
-          {...(logodan ? { logodan } : {})}
-          varsayilanTur={menu.tur ?? (menu.fason ? 'tedarikci' : 'musteri')}
-          varsayilanFason={menu.fason === true}
-          kapat={() => { yeniYaz(false); logodanYaz(null); }}
-          kaydedildi={(f) => { yeniYaz(false); logodanYaz(null); yeniAcilanYaz(f.id); seciliYaz(f.id); }}
-          varOlan={{ etiket: 'Kartı aç', yap: (f) => { yeniYaz(false); logodanYaz(null); seciliYaz(f.id); } }}
+          artArda baslik={YENI_BASLIK[suzgec]} varsayilan={suzgecIliskisi(suzgec)} ilkAd={yeni.ad} logodan={yeni.logodan}
+          kapat={() => { yeniYaz(null); }}
+          kaydedildi={(f) => { yeniAcilanYaz(f.id); kartAc(f.id); }}
+          varOlan={{ etiket: 'Kartı aç', yap: (f) => { kartAc(f.id); } }}
         />
       )}
     </section>
