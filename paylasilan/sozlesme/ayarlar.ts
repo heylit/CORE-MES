@@ -80,30 +80,32 @@ export const ayarDegistirGovdesi = z.object({ deger: z.unknown(), beklenen: z.un
 
 // Saklanan değer tanımın türüne uymuyorsa `gecersiz` gelir ve değer null'dur; üstüne yazmak onarır.
 // `degistirenEkran`: başka kayıtlarla birlikte değişen ayar burada yalnız okunur; değiştiren ekranın adı gelir.
+// `varsayilan`: koddaki tanımın değeridir, kayıtlı değer değildir; ekran değiştirilmiş ayarı bununla bulur ve geri döndürür.
 const ayarOrtak = {
   anahtar: z.string(), baslik: z.string(), aciklama: z.string(), gecersiz: z.literal(true).optional(), degistirenEkran: z.string().optional(),
 };
 
 export const ayarSemasi = z
   .discriminatedUnion('tur', [
-    z.object({ ...ayarOrtak, tur: z.literal('boolean'), deger: z.boolean().nullable() }),
+    z.object({ ...ayarOrtak, tur: z.literal('boolean'), deger: z.boolean().nullable(), varsayilan: z.boolean().optional() }),
     z.object({
       ...ayarOrtak,
       tur: z.literal('sayi'),
       deger: z.number().finite().nullable(),
+      varsayilan: z.number().finite().nullable().optional(),
       enAz: z.number().finite(),
       enCok: z.number().finite(),
       ondalik: z.number().int().min(0).max(SAYI_ONDALIK_EN_COK),
       bicim: z.literal('kisi').optional(),
     }),
     z.object({
-      ...ayarOrtak, tur: z.literal('metin'), deger: z.string().nullable(), enUzun: z.number().int().positive(),
+      ...ayarOrtak, tur: z.literal('metin'), deger: z.string().nullable(), varsayilan: z.string().optional(), enUzun: z.number().int().positive(),
       bosOlabilir: z.literal(true).optional(), bicim: z.enum(METIN_BICIMLERI).optional(),
     }),
     // Değer kalıptır; alanlar kalıpta kullanılabilen belge alanlarıdır (zaman alanları ve sayaç her belgede vardır).
-    z.object({ ...ayarOrtak, tur: z.literal('numara'), deger: z.string().nullable(), alanlar: z.array(z.string()) }),
+    z.object({ ...ayarOrtak, tur: z.literal('numara'), deger: z.string().nullable(), varsayilan: z.string().optional(), alanlar: z.array(z.string()) }),
     z.object({
-      ...ayarOrtak, tur: z.literal('secim'), deger: z.string().nullable(), secenekler: z.array(z.object({ deger: z.string(), etiket: z.string() })),
+      ...ayarOrtak, tur: z.literal('secim'), deger: z.string().nullable(), varsayilan: z.string().optional(), secenekler: z.array(z.object({ deger: z.string(), etiket: z.string() })),
     }),
   ])
   // Açık-kapalı, metin, numara ve seçim ayarının boş değeri yoktur; null yalnız okunamayan saklanan değerdir.

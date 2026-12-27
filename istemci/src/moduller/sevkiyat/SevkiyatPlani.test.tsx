@@ -316,7 +316,7 @@ describe('SevkiyatPlani', () => {
     ac();
     const adim = await screen.findByText(/^Fabrikanın konumu girilmemiş/);
     expect(adim.closest('p')!.getAttribute('data-ton')).toBe('uyari');
-    expect(screen.getByRole('link', { name: 'Sistem Ayarları’nda firma konumunu gir' }).getAttribute('href')).toBe('/ayarlar?sekme=genel');
+    expect(screen.getByRole('link', { name: 'Sistem Ayarları’nda firma konumunu gir' }).getAttribute('href')).toBe('/ayarlar?bolum=firma&konu=firma-bilgileri');
     expect(screen.queryByText(/Harita paketi yüklü değil/)).toBeNull();
     expect(screen.getByText('Aktif fabrika noktası tanımlı değil.')).toBeTruthy();
     cleanup();

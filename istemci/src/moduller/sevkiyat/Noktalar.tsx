@@ -58,7 +58,7 @@ function firmadanTaslak(t: Taslak, f: FirmaSecenegi): Taslak {
 const firmaAdresi = (f: FirmaSecenegi) => [f.adres, f.ilce, f.il].filter(Boolean).join(', ');
 const bosOlabilirSayi = (x: string) => (x.trim() === '' ? null : sayi(x));
 const sayi = (x: string) => Number(x.replace(',', '.'));
-const FABRIKA_KONUMU_NOTU = "Fabrikanın konumu Sistem Ayarları > Genel > Firma konumu'ndan gelir; rotalar oradan çıkar.";
+const FABRIKA_KONUMU_NOTU = "Fabrikanın konumu Sistem Ayarları > Firma ve görünüm > Firma bilgileri'nden gelir; rotalar oradan çıkar.";
 const konumMetni = (enlem: number, boylam: number) => `${enlem.toFixed(5)}, ${boylam.toFixed(5)}`;
 const TUR_SECENEKLERI = NOKTA_TURLERI.map((t) => ({ deger: t, baslik: NOKTA_TURU_ADI[t] }));
 // 1264 a: müşteri, tedarikçi ve fason noktası firmaya bağlıdır; bağsız eski noktalar ayrı süzgeçte eşlenir.

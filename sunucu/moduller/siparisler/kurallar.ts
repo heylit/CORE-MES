@@ -50,7 +50,7 @@ export const MALZEME_SATILMAZ = 'Bu türdeki kart satılmaz; yalnız mamul, yar�
 export const MUSTERI_NO_KULLANILIYOR = 'Bu müşteri sipariş numarası bu firmada başka bir siparişte kullanılıyor.';
 export const YALNIZ_TASLAK = 'Yalnız taslak sipariş değiştirilir.';
 // Numara Logo fiş numarası olur; kalıp Sistem Ayarları'nda daha uzun numara üretirse kayıt açılmaz.
-export const NUMARA_UZUN = 'Numara kalıbı 16 karakteri aşan numara üretiyor; Sistem Ayarları > Numara kurallarında kalıbı kısaltın.';
+export const NUMARA_UZUN = 'Numara kalıbı 16 karakteri aşan numara üretiyor; Sistem Ayarları > Belge ve numaralar > Belge numaraları konusunda kalıbı kısaltın.';
 
 // SIP-02: satılan kart türleri. Hizmet ve sarf satış siparişine girmez (VARSAYIM; NOTLAR.md).
 export const SATILAN_TURLER = ['mamul', 'yarimamul', 'ticari_mal'] as const;

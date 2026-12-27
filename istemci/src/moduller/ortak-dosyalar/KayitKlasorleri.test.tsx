@@ -190,7 +190,7 @@ describe('kayda bağlı klasörler (kart 3288)', () => {
     ciz('ayarlar');
     await screen.findByText('Dört göz kapalı');
     expect(screen.queryByRole('checkbox', { name: /kalıcı silmeye dört göz/ })).toBeNull();
-    expect(screen.getByRole('link', { name: /Onay kurallarında değiştir/ }).getAttribute('href')).toBe('/ayarlar?sekme=onay');
+    expect(screen.getByRole('link', { name: /Onay kurallarında değiştir/ }).getAttribute('href')).toBe('/ayarlar?ayar=ortak-dosyalar.silme-dort-goz');
     expect(cagrilar.some((c) => c.yol.includes('/degistir'))).toBe(false);
   });
 

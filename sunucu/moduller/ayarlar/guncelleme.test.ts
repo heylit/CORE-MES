@@ -458,7 +458,7 @@ describe('ayarlar güncelleme kanalı (gerçek PostgreSQL, geçici dizin)', () =
     delete process.env['TMIV2_YEDEK_DIZINI'];
     const yoksa = await uygula(commit);
     assert.equal(yoksa.statusCode, 422, yoksa.body);
-    assert.match((yoksa.json() as { mesaj: string }).mesaj, /Yedek klasörü yok.*Sistem Ayarları > Yedekler/);
+    assert.match((yoksa.json() as { mesaj: string }).mesaj, /Yedek klasörü yok.*Sistem Ayarları > Bakım > Yedekler/);
     assert.deepEqual(((await liste()).json() as GuncellemePaketleriCevabi).yedek, { dizin: null, hazir: false });
     // Ekrandan seçilen klasör ortamdan önce gelir; sunucuda yoksa yine reddedilir.
     const secilen = path.join(dizin, 'secilen');

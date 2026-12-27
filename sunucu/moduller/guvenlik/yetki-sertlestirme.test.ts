@@ -103,7 +103,7 @@ describe('guvenlik: yetki sertleştirmesi (4119)', () => {
     const yoneticiGorur = await salt(yoneticiCerezi);
     assert.ok(yoneticiGorur.filter((a) => !mesai(a)).every(([, e]) => e === undefined));
     for (const gorulen of [ayarciGorur, yoneticiGorur]) {
-      assert.deepEqual(gorulen.filter(mesai).map(([, e]) => e), Array<string>(3).fill('Sistem Ayarları > Otomatik engel: mesai dışı kullanım'));
+      assert.deepEqual(gorulen.filter(mesai).map(([, e]) => e), Array<string>(3).fill('Sistem Ayarları > Yetki ve güvenlik > Mesai dışı kullanım'));
     }
     assert.equal((await istek(ayarciCerezi, 'POST', '/ayarlar/arkon.yalniz-canli-plan/degistir', { deger: true })).durum, 200);
     assert.equal((await istek(yoneticiCerezi, 'POST', '/ayarlar/guvenlik.engel-adres-taramasi/degistir', { deger: 'engelle' })).durum, 200);

@@ -171,7 +171,7 @@ export function SiparisFormuPenceresi({ acik, kapat, siparis, fiyatGorur }: Ozel
                   <Kart baslik="Metin" simge="edit">
                     {kayitli !== null && !kaydedilmedi && <p><Rozet ton="bilgi">Bu siparişe özel metin kayıtlı</Rozet></p>}
                     {kaydedilmedi && <p><Rozet ton="uyari">Kaydedilmedi</Rozet></p>}
-                    <p className="tc-tf-ipucu">Kaydedince yalnız bu siparişin formu değişir. Bütün siparişler için: Sistem Ayarları › Formlar › Sipariş formu. Kalem, fiyat ve koşullar siparişten gelir.</p>
+                    <p className="tc-tf-ipucu">Kaydedince yalnız bu siparişin formu değişir. Bütün siparişler için: Sistem Ayarları › Belge ve numaralar › Sipariş formu. Kalem, fiyat ve koşullar siparişten gelir.</p>
                     <FormMetniAlanlari tur="siparis" icerik={metin.icerik} degistir={icerikYaz} />
                   </Kart>
                   <Kart baslik={`Şartlar (${String(metin.icerik.sartlar.length)})`} simge="list">

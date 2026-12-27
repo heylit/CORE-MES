@@ -270,7 +270,7 @@ export function RfqFormKarti({ rfq, tur, yazilir, duzenle }: {
         : icerik === null
           ? <p className="tc-sp-ipucu">{sablonlar.isError ? 'Form şablonu alınamadı.' : 'Form yükleniyor.'}</p>
           : toplam === 0
-            ? <p className="tc-sp-ipucu">Şablonda soru yok; Sistem Ayarları &gt; Formlar'da eklenir.</p>
+            ? <p className="tc-sp-ipucu">Şablonda soru yok; Sistem Ayarları &gt; Belge ve numaralar &gt; RFQ formları konusunda eklenir.</p>
             : (
               <div className="tc-sp-yigin">
                 <p className="tc-sp-rfq-ozet">{`${String(cevapli)} / ${String(toplam)} soru cevaplandı`}</p>

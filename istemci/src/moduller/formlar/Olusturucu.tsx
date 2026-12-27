@@ -400,7 +400,7 @@ export function Olusturucu({ veri, bolum, ilkKaynak, sablonlar }: { veri: Sablon
           </div>
           <Secim etiket="Bölüm" required value={is.bilgi.kategoriId === null ? '' : String(is.bilgi.kategoriId)} bosSecenek={is.bilgi.kategoriId === null ? 'Bölüm seçin' : undefined}
             onChange={(e) => { if (e.target.value !== '') bilgiYaz({ ...is.bilgi, kategoriId: Number(e.target.value) }); }}
-            ipucu={bolumler.isSuccess && bolumler.data.kategoriler.length === 0 ? 'Bölüm yok; yönetici Sistem Ayarları > Formlar > Form bölümleri ekranında ekler.' : undefined}
+            ipucu={bolumler.isSuccess && bolumler.data.kategoriler.length === 0 ? 'Bölüm yok; yönetici Sistem Ayarları > Belge ve numaralar > Form bölümleri ekranında ekler.' : undefined}
             secenekler={(bolumler.data?.kategoriler ?? []).map((k) => ({ deger: String(k.id), baslik: `${k.kod} · ${k.ad}` }))} />
           {taban === null && (
             <Secim etiket="Başlangıç" value={kaynak} onChange={(e) => { void kaynakSec(e.target.value); }} secenekler={[

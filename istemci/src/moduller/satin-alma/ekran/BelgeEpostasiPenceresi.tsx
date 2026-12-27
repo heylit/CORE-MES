@@ -90,7 +90,7 @@ export function SartnameSecimi({ sartname, secili, sec }: { sartname: SartnameOz
       <IsaretKutusu etiket={sartname ? `Şartnameyi ekle: ${sartname.ad} (${String(sartname.sayfa)} sayfa, ${boyutMetni(sartname.boyut)})` : 'Şartnameyi ekle'}
         checked={sartname !== null && secili} disabled={sartname === null} onChange={(e) => { sec(e.target.checked); }} />
       {sartname === null
-        ? <span className="sa-ekran-not">Şartname yüklü değil. <Link to="/ayarlar?sekme=formlar">Sistem Ayarları &gt; Formlar &gt; Sipariş emri formu</Link></span>
+        ? <span className="sa-ekran-not">Şartname yüklü değil. <Link to="/ayarlar?bolum=belge&konu=siparis-emri-formu">Sistem Ayarları &gt; Belge ve numaralar &gt; Sipariş emri formu</Link></span>
         : <span className="sa-ekran-not">Sipariş Emri PDF&apos;inin arkasına eklenir.</span>}
     </div>
   );

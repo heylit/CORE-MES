@@ -129,7 +129,7 @@ function LogoYenileDugmesi({ tur, yenilendi }: { tur: LogoOtomatikAlmaTuru; yeni
 function SenkronAyrintisi({ tur, d, gecikti, tabloda }: { tur: LogoOtomatikAlmaTuru; d: LogoOtomatikAlmaCevabi; gecikti: boolean; tabloda?: () => void }) {
   const ad = AYNA_TURU[tur];
   if (d.durum === 'kapali') {
-    return <Bant ton="bilgi" rol="note">Logo senkronu kapalı. Açmak için Sistem Ayarları &gt; Logo.</Bant>;
+    return <Bant ton="bilgi" rol="note">Logo senkronu kapalı. Açmak için Sistem Ayarları &gt; Logo (muhasebe).</Bant>;
   }
   if (d.durum === 'yardimci-eski') {
     return <Bant ton="uyari" baslik="Logo yardımcısı güncel değil">Otomatik {ad.cogul} alma için Logo bilgisayarındaki yardımcı güncellenmeli.</Bant>;

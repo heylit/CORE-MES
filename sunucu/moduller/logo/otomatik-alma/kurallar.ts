@@ -59,7 +59,7 @@ export function turSirasiGeldi(sonBaslama: number | null, istendi: boolean, simd
 
 // "Logo'dan yenile" neden başlamaz; null: başlar. Durdu türde yeniden deneme serbesttir (neden giderilmiş olabilir).
 export function elleTurReddi(d: { durum: OtomatikAlmaDurumu; siradaMi: boolean; sonTur: Date | null; simdi: Date }): string | null {
-  if (d.durum === 'kapali') return 'Logo senkronu kapalı; açmak için Sistem Ayarları > Logo.';
+  if (d.durum === 'kapali') return 'Logo senkronu kapalı; açmak için Sistem Ayarları > Logo (muhasebe).';
   if (d.durum === 'yardimci-eski') return 'Logo yardımcısı güncel değil; Logo\'dan alma için güncellenmeli.';
   if (d.siradaMi) return 'Logo turu zaten sürüyor; bitince liste yenilenir.';
   const gecen = d.sonTur === null ? Infinity : d.simdi.getTime() - d.sonTur.getTime();
@@ -365,7 +365,7 @@ export function degisenImleci(m: string | null): string | null {
 export const degisenAfter = (imlec: string): string => `${imlec}Z`;
 export const SIPARISE_EKLE_ILETILERI = {
   turYok: 'Bu belge türünde satır siparişe elle eklenmez.',
-  kapali: 'Logo senkronu kapalı; Logo\'daki son hali bilinmeden satır eklenmez. Açmak için Sistem Ayarları > Logo.',
+  kapali: 'Logo senkronu kapalı; Logo\'daki son hali bilinmeden satır eklenmez. Açmak için Sistem Ayarları > Logo (muhasebe).',
   acilmadi: 'Bu Logo siparişi CORE\'da henüz açılmadı; önce eksikleri giderin.',
   eksikYok: 'Siparişte eksik satır yok.',
   icerikEski: 'Sipariş Logo\'da değişti, içeriği henüz okunamadı; yeniden okununca eklenebilir.',

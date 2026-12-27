@@ -119,7 +119,7 @@ export function Gecis() {
               {!d.aktarimAcik && (
                 <Bant
                   ton="uyari" rol="note"
-                  eylem={yazabilir ? <Link className="tc-sg-baglanti" to="/ayarlar?sekme=baglanti">Aktarımı aç (Sistem Ayarları › Bağlantılar › SmartES)</Link> : undefined}
+                  eylem={yazabilir ? <Link className="tc-sg-baglanti" to="/ayarlar?bolum=smartes&konu=smartes-genel">Aktarımı aç (Sistem Ayarları › SmartES)</Link> : undefined}
                 >
                   “SmartES: sayım aktarımı” ayarı kapalı: SmartES’ten hiçbir şey aktarılmaz; SmartES seçili makinelerde sayım Terminal’dendir.
                   Yalnız elle ve Elle kapalı seçimleri yine geçerlidir. Ayar kendiliğinden açılmaz.

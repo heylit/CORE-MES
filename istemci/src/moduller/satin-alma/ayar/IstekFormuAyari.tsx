@@ -70,7 +70,7 @@ export function IstekFormuAyari() {
       <Kart baslik="Form metni" simge="edit">
         <div className="sa-ifa-alanlar">
           <p className="sa-ifa-not">Talebin Teklif al adımında "Form hazırla (PDF)" bu metinle açılır; orada bir kerelik değiştirilebilir. Kalemler talepten gelir.
-            Antet (firma adı, adres) Formlar &gt; Teklif formu'ndaki firma bilgisidir; logo Sistem Ayarları &gt; Genel'deki kurum logosudur. Kullanılabilen alanlar: {ALANLAR}. Değeri olmayan alanın geçtiği satır basılmaz.</p>
+            Antet (firma adı, adres) Belge ve numaralar &gt; Teklif formu'ndaki firma bilgisidir; logo Sistem Ayarları &gt; Firma bilgileri'ndeki kurum logosudur. Kullanılabilen alanlar: {ALANLAR}. Değeri olmayan alanın geçtiği satır basılmaz.</p>
           <Girdi etiket="Başlık" value={t.baslik} maxLength={80} onChange={yaz('baslik')} />
           <CokSatir etiket="Giriş" rows={3} value={t.giris} maxLength={1000} onChange={yaz('giris')} />
           <CokSatir etiket="Teklifte istenen bilgiler" ipucu="Her satır bir madde; en çok 20." rows={7} value={t.istenenler} onChange={yaz('istenenler')} />
@@ -100,7 +100,7 @@ export function IstekFormuAyari() {
       </Kart>
       <div className="sa-ifa-sag">
         {antetBosMu(c.kurum) && <p className="sa-ifa-not" role="note">Antet boş; boşken basılmaz. Firma adı ve adresi bu sayfadaki "Teklif formu" sekmesinde, Firma bilgileri bölümünde girilir.</p>}
-        {logo.isSuccess && !logo.data.logo && <p className="sa-ifa-not" role="note">Kurum logosu yüklü değil; Sistem Ayarları &gt; Genel'den yükleyin. Yüklenince formun sol üstüne basılır.</p>}
+        {logo.isSuccess && !logo.data.logo && <p className="sa-ifa-not" role="note">Kurum logosu yüklü değil; Sistem Ayarları &gt; Firma bilgileri'nden yükleyin. Yüklenince formun sol üstüne basılır.</p>}
         <BelgeKagidi html={istekFormuHTML(ORNEK_TALEP, ORNEK_TEDARIKCI, ORNEK_SON_TARIH, icerikOf(t, c.icerik), c.kurum, '', '2026-11-19', logo.data?.logo ?? null)} etiket="Formun ön izlemesi" />
       </div>
     </div>
