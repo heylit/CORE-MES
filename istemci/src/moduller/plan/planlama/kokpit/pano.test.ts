@@ -62,7 +62,7 @@ describe('komşu adımlar ve taşıma tahmini', () => {
   it('hedef tezgâhta çakışan iş itilir, sonraki adım kayar ve termin kaçar; cümle bunları yazar', () => {
     const t = tasimaTahmini(m, e, m.isler['E.20']!, 'T2', 16, saat);
     expect([t.yeniS, t.yeniC, t.itilen, t.enBuyukKayma, t.ardilKayma, t.bitis, t.terminPayi, t.ihlal]).toEqual([16, 22, 1, 5, 2, 27, -1, null]);
-    expect(tahminCumlesi(t)).toBe('aynı tezgâhta 1 iş arkaya kayar · sonraki adım 2 sa kayar · emir termini 1 sa kaçırır');
+    expect(tahminCumlesi(t)).toBe('aynı tezgâhta en az 1 iş arkaya kayar · sonraki adım 2 sa kayar · emir termini 1 sa kaçırır');
   });
   it('öncül bitmeden başlayan yer ihlaldir, neden yazılır; çakışma yoksa cümle yalnız termin payıdır', () => {
     const t = tasimaTahmini(m, e, m.isler['E.20']!, 'T2', 10, saat);

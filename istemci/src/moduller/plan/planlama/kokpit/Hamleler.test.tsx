@@ -48,6 +48,17 @@ describe('Hamleler', () => {
     expect(await screen.findByText(/biter/)).toBeTruthy();
     expect(container.querySelector('[data-hamle="T1"]')).not.toBeNull();
   });
+  it('kayan başka sipariş işleri emrin kendi adımlarından ayrı sayılır (5324)', async () => {
+    const satir = (isId: string, tur: 'tasinan' | 'itilen' | 'kayan') => ({ isId, tezgah: 'T1', S: 10, C: 14, eskiTezgah: 'T1', eskiS: 6, tur });
+    let isler = [satir('a.1', 'tasinan'), satir('a.2', 'itilen'), satir('b.1', 'kayan'), satir('c.1', 'kayan')];
+    vi.spyOn(gonder, 'isTasiOnizle').mockImplementation(() => Promise.resolve({ calismaSurumu: 4, gecerli: true, ileti: null, isler }));
+    render(<Hamleler m={M} e={E} isId="a.1" zaman={zaman} uygula={vi.fn()} surum={4} />);
+    expect((await screen.findAllByText(/aynı emrin 1 adımı kayar · başka siparişlerin 2 işi arkaya kayar$/)).length).toBeGreaterThan(0);
+    cleanup();
+    isler = isler.slice(0, 1);
+    render(<Hamleler m={M} e={E} isId="a.1" zaman={zaman} uygula={vi.fn()} surum={4} />);
+    expect((await screen.findAllByText(/biter/)).every((x) => !x.textContent!.includes('kayar'))).toBe(true);
+  });
   it('plan yeniden dizilirken önizleme istemez; bitince ister', async () => {
     onizlemeKur();
     const o = { m: M, e: E, isId: null, zaman, uygula: null, tek: true, surum: 4 };

@@ -90,6 +90,8 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
   const duran = (id: string): boolean => { const i = g.isler.get(id)!; return i.sabit || i.kilitli === true; };
   const bosRed = (id: string, m: string, r: 'uygunsuz' | 'ufuk') => red(r === 'uygunsuz'
     ? `${op(id)} ${g.tezgahAdi(m)} tezgâhında yerleşemiyor; taşıma yapılmadı.` : `${op(id)} sığmıyor: plan en geç ${g.saatMetni(g.ufuk)} tarihine kadar uzanıyor; taşıma yapılmadı.`);
+  // Başka siparişin adımı: OP numarası tek başına taşınan siparişin adımı sanılır, tahtada bulunacağı yerle söylenir.
+  const baskaOp = (id: string): string => { const i = g.isler.get(id)!; return `${op(id)}, ${g.tezgahAdi(i.m)}, ${g.saatMetni(i.S)}`; };
   const alt = Math.max(g.simdi, g.donuk);
   // Geri çekme: öncül, ardılının başlangıcına yetişecek en geç boş yere çekilir; kendi öncülleri de gerekirse çekilir. Yer yoksa null.
   const cek = (id: string, ty: BagTuru, sonHazir: number, derinlik: number): boolean => {
@@ -142,7 +144,7 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
     for (let n = 0; kuyruk.length > 0; n++) {
       const i = kuyruk.shift()!;
       const y = n < 20_000 ? yerBul(i) : 'ufuk';
-      if (typeof y === 'string') return bosRed(i.id, i.m, y);
+      if (typeof y === 'string') return red(`Taşıma yapılmadı: arkaya kayacak başka siparişin işi (${baskaOp(i.id)}) ${y === 'uygunsuz' ? 'tezgâhına yerleşemiyor' : `sığmıyor; plan en geç ${g.saatMetni(g.ufuk)} tarihine kadar uzanıyor`}.`);
       if (y.S <= yeri(i.id).S + E && y.C <= yeri(i.id).C + E) continue;
       yeni.set(i.id, { ...y, m: i.m, tur: 'kayan' });
       kayan.add(i.id);
@@ -152,7 +154,7 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
       for (let a = bakilacak.shift(); a !== undefined; a = bakilacak.shift()) {
         const ai = g.isler.get(a)!, s = sinir(a), ya = yeri(a);
         if (ya.S >= s.bas - E && ya.C >= s.bit - E) continue;
-        if (duran(a)) return red(`Taşıma yapılmadı: arkaya kayacak başka siparişin sonraki adımı (${op(a)}) ${ai.sabit ? 'başlamış ya da dondurulmuş' : 'elle kilitli'}; yeri değişmez. İşi daha geç bir saate bırakın${ai.sabit ? '' : ' ya da o adımın kilidini kaldırın'}.`);
+        if (duran(a)) return red(`Taşıma yapılmadı: arkaya kayacak başka siparişin sonraki adımı (${baskaOp(a)}) ${ai.sabit ? 'başlamış ya da dondurulmuş' : 'elle kilitli'}; yeri değişmez. İşi daha geç bir saate bırakın${ai.sabit ? '' : ' ya da o adımın kilidini kaldırın'}.`);
         if (!ai.fas) { kuyruk.push(ai); continue; }
         const S = Math.max(ya.S, s.bas);
         yeni.set(a, { S, C: ya.C + (S - ya.S), lot1: ya.lot1 + (S - ya.S), m: ai.m, tur: 'kayan' });
