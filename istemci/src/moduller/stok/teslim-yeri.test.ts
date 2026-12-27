@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { teslimAlIstasyonu } from './teslim-yeri.ts';
+import { banaCikan, teslimAlIstasyonu } from './teslim-yeri.ts';
 
 const uc = (istasyonId: number | null) => ({ konumId: 1, kod: 'K', ad: null, istasyonId });
 const teslim = (hedefIstasyonId: number | null) => ({ hedef: uc(hedefIstasyonId) }) as unknown as Teslim;
@@ -26,5 +26,17 @@ describe('teslimAlIstasyonu (Akış A provası D2)', () => {
     expect(teslimAlIstasyonu(kutu({ buradakiIstasyonId: 1 }), 1, null, 'T1')).toBe(1);
     expect(teslimAlIstasyonu(kutu({ buradakiIstasyonId: 1 }), null, 2, 'X9')).toBe(1);
     expect(teslimAlIstasyonu(kutu({}), null, null, 'X9')).toBeNull();
+  });
+});
+
+describe('başkasının teslimi (5350)', () => {
+  const baskasinin = (hedefIstasyonId: number) => ({ ...teslim(hedefIstasyonId), baskasinin: true as const });
+  it('panel başkasına gelen teslimin istasyonunda açılmaz; benimki varsa onunkinde açılır', () => {
+    expect(teslimAlIstasyonu(kutu({ gelenler: [baskasinin(1)] }), null, null)).toBeNull();
+    expect(teslimAlIstasyonu(kutu({ gelenler: [baskasinin(1), teslim(2)] }), null, null)).toBe(2);
+  });
+  it('yalnız konum olarak seçilen istasyonda çıkar; işaretsiz teslim konumdan bağımsız çıkar', () => {
+    expect([null, 1, 2].map((i) => banaCikan(baskasinin(1), i))).toEqual([false, true, false]);
+    expect([null, 1, 2].map((i) => banaCikan(teslim(1), i))).toEqual([true, true, true]);
   });
 });

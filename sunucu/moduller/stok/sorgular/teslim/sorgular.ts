@@ -135,10 +135,15 @@ export const konumdakiPartiMiktarlari = (db: Db, malzemeId: number, konumId: num
 export const teslimVarMi = async (db: Db, id: number): Promise<boolean> => (await db.tek('SELECT 1 FROM stok_teslim WHERE id = $1', [id])) !== null;
 // Gelenler: yoldaki teslimler; hedefIstasyonlar null ise bütün istasyonlar, depoDahil ise istasyon olmayan hedefler de.
 // enYeni verilirse o kadar satır en yeniden başlar (Depo işleri); yoksa en eski önce (teslim kutusu).
-export const yoldakiGelenler = (db: Db, hedefIstasyonlar: number[] | null, depoDahil: boolean, enYeni?: number): Promise<TeslimHam[]> =>
-  db.sorgu(`${TESLIM_SECIMI} JOIN stok_konum h ON h.id = t.hedef_konum_id
-    WHERE t.durum = 'yolda' AND ((h.istasyon_id IS NOT NULL AND ($1::int[] IS NULL OR h.istasyon_id = ANY($1::int[]))) OR ($2 AND h.istasyon_id IS NULL))
-    ORDER BY ${enYeni === undefined ? 't.gonderim, t.id' : 't.gonderim DESC, t.id DESC'} LIMIT $3`, [hedefIstasyonlar, depoDahil, enYeni ?? 100]);
+// once verilirse sınıra bu istasyonlara gelen ve kişinin adına yazılan önce girer (5350); dönen sıra değişmez.
+export const yoldakiGelenler = (db: Db, hedefIstasyonlar: number[] | null, depoDahil: boolean, enYeni?: number, once?: { istasyonlar: number[]; kisiId: number }): Promise<TeslimHam[]> => {
+  const sira = (a: string): string => (enYeni === undefined ? `${a}.gonderim, ${a}.id` : `${a}.gonderim DESC, ${a}.id DESC`);
+  return db.sorgu(`${TESLIM_SECIMI} WHERE t.id IN (
+      SELECT g.id FROM stok_teslim g JOIN stok_konum h ON h.id = g.hedef_konum_id
+       WHERE g.durum = 'yolda' AND ((h.istasyon_id IS NOT NULL AND ($1::int[] IS NULL OR h.istasyon_id = ANY($1::int[]))) OR ($2 AND h.istasyon_id IS NULL))
+       ORDER BY (h.istasyon_id = ANY($4::int[]) OR g.alici_kisi_id = $5::int) IS TRUE DESC, ${sira('g')} LIMIT $3)
+    ORDER BY ${sira('t')}`, [hedefIstasyonlar, depoDahil, enYeni ?? 100, once?.istasyonlar ?? null, once?.kisiId ?? null]);
+};
 // Bir ucu kapsamdaki istasyonda olan onaysız teslimler, itiraz süresi bitmemiş (soru 96 b, telafi 3): okutarak alınan kaynak tarafa,
 // bırakılan hedef tarafa düşer (Soru 133); kişinin kendi kapattığı görünmez. null ise bütün istasyonlar.
 export const okutarakAlinanlar = (db: Db, istasyonlar: number[] | null, kisiId: number): Promise<TeslimHam[]> =>
@@ -155,9 +160,12 @@ export const itirazYaz = (db: Db, id: number, surum: number, k: { neden: string;
     [id, surum, k.neden, k.kisiId]);
 export const iadeBagla = (db: Db, id: number, iadeTeslimId: number): Promise<unknown> =>
   db.sorgu('UPDATE stok_teslim SET iade_teslim_id = $2 WHERE id = $1 AND iade_teslim_id IS NULL', [id, iadeTeslimId]);
+// Yoldaki, sonradan kapanan çok olsa da sınırın dışında kalmaz: gönderen geri çekebileceğini hep görür (5350).
 export const gonderdiklerim = (db: Db, kisiId: number): Promise<TeslimHam[]> =>
-  db.sorgu(`${TESLIM_SECIMI} WHERE t.gonderen_kisi_id = $1 AND (t.durum = 'yolda' OR t.kapanis > now() - interval '7 days')
-    ORDER BY t.gonderim DESC, t.id DESC LIMIT 50`, [kisiId]);
+  db.sorgu(`${TESLIM_SECIMI} WHERE t.id IN (
+      SELECT g.id FROM stok_teslim g WHERE g.gonderen_kisi_id = $1 AND (g.durum = 'yolda' OR g.kapanis > now() - interval '7 days')
+       ORDER BY (g.durum = 'yolda') DESC, g.gonderim DESC, g.id DESC LIMIT 50)
+    ORDER BY t.gonderim DESC, t.id DESC`, [kisiId]);
 // Son yaptıklarım (3085): kişinin bugün (tesis saat diliminde) gönderdiği teslimler ve yaptığı taşımalar, yeniden eskiye. Sınır yalnız cevabı korur; bir
 // günün işi ona ulaşmaz.
 // Teslimin kabulünde yazılan hareket teslim satırıdır, taşıma sayılmaz; aynı yerde statü dönüşümü taşıma değildir.

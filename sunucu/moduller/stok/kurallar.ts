@@ -1080,6 +1080,13 @@ export function teslimAlmaEngeli(gonderenBenMi: boolean, alan: TeslimAlani, bask
   if (alan.tur === 'istasyon' ? !alan.kapsamda : !alan.depoIslemi) return 'Bu teslim size gelmiyor.';
   return null;
 }
+// 5350: istasyona giden teslim yalnız alacak kişinin "Teslim al" işidir: hedef istasyon onunsa (atama ya da açık iş) ya da teslim adına
+// yazılmışsa. Alabilecek atanmış kimse yoksa kapsamdaki herkesindir, sahipsiz kalmaz. Yetki değildir: teslimAlmaEngeli'ni daraltmaz.
+export function baskasininTeslimi(
+  t: { hedefIstasyonId: number | null; adima: boolean }, kendiIstasyonlari: ReadonlySet<number>, alicisiOlanlar: ReadonlySet<number>,
+): boolean {
+  return t.hedefIstasyonId !== null && !t.adima && !kendiIstasyonlari.has(t.hedefIstasyonId) && alicisiOlanlar.has(t.hedefIstasyonId);
+}
 
 // STK-T5: isteğe bağlı teslimi depo gönderir; istek kapanmamış, malzemesi aynı ve hedefi isteğin istasyonudur.
 // İstasyonsuz istek kişiye teslim edilir; stok konumu olmadığı için teslimle değil istekteki "teslim edildi" ile kapanır.

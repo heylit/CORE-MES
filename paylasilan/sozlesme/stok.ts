@@ -1878,6 +1878,9 @@ export const teslim = z.object({
   birim: z.string().optional(),
   // 4843: teslimin emrinin numarası ve ürününün adı; yalnız teslim kutusunda gelir, emirsiz teslimde ikisi de gelmez.
   emirNo: z.string().optional(), urunAd: z.string().optional(),
+  // 5350: teslim kutusunun gelenlerinde, hedef istasyona atanmış başka kişilerin işi. Kişinin "Teslim al" listesine ve sayacına girmez; hedef
+  // istasyonun kendi ekranında ve okutunca yine alınır.
+  baskasinin: z.literal(true).optional(),
 });
 export type Teslim = z.output<typeof teslim>;
 // 1229 a: parti seçilmeden gönderilen miktar aynı statüdeki partilere en eskiden bölünürse ilk kayıt `teslim`, kalanlar `ekTeslimler`'dedir.
