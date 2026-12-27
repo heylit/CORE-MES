@@ -1,4 +1,4 @@
-import type { Db } from '#cekirdek/db.ts';
+import { vtHataIzi, type Db } from '#cekirdek/db.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { MakineBolumu, PanoIsi, SahaBolumu } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { cevrimSuresiSn } from '#paylasilan/uretim-hedefi.ts';
@@ -38,8 +38,11 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
   const bolunmus = new Set(idler.filter((id) => kullanimlar.filter((k) => k.isEmriId === id && k.bitis === null).length > 1));
   const sayimlar = await sonGecerliSayimlar(db, idler, [...bolunmus]);
 
-  // Sinyal okunamazsa pano yine açılır, sinyal yazısı çıkmaz.
-  const sinyalli = await sinyalliMakineler(db, new Date(g.simdi)).catch((): ReadonlySet<number> => new Set());
+  // Okuyucunun kendi hatasında pano sinyalsiz açılır. Sorgu hatası yutulmaz: okuma işlemi artık bozuktur, sonraki sorgu asıl nedeni gizleyerek düşerdi.
+  const sinyalli = await sinyalliMakineler(db, new Date(g.simdi)).catch((hata: unknown): ReadonlySet<number> => {
+    if (vtHataIzi(hata) !== null) throw hata;
+    return new Set();
+  });
   const elle = new Map((await makineDurumlari(db)).map((d) => [d.makineId, d]));
   const arizalar = bakimBolumuKur(await sorgular.acikArizaBelgeleri(db), g.yerler, g.simdi).arizalar;
   const istasyonAtamalari = (await istasyonKisiAtamalari(db, { tarih: g.tarih })).filter((a) => g.istasyonlar.has(a.istasyonId));

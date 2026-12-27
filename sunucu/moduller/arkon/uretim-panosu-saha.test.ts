@@ -490,12 +490,16 @@ describe('üretim panosu: saha (gerçek PostgreSQL)', () => {
       assert.equal(p.saha!.makineler.some((m) => m.makineId === dis.makineId), false);
     });
 
-    test('okuyucu hata verirse pano sinyalsiz açılır', async () => {
+    test('okuyucu hata verirse pano sinyalsiz açılır; sorgu hatası asıl nedeniyle döner', async () => {
       const y = await a.yerKur();
       await okuma('UPS-T6', once(0));
       await esle('UPS-T6', y.makineId);
       makineSinyaliOkuyucusuKaydet(() => Promise.reject(new Error('okuma ayarı bozuk')));
-      try { assert.deepEqual(await hali(y), ['is-yok', false]); } finally { istasyonlarBaglari().find((b) => b.ad.startsWith('tezgâh ve SmartES sinyali'))!.kur(); }
+      try {
+        assert.deepEqual(await hali(y), ['is-yok', false]);
+        makineSinyaliOkuyucusuKaydet(async (db) => { await db.sorgu('SELECT 1 / 0'); return []; });
+        await assert.rejects(hali(y), { code: '22012' });
+      } finally { istasyonlarBaglari().find((b) => b.ad.startsWith('tezgâh ve SmartES sinyali'))!.kur(); }
       assert.deepEqual(await hali(y), ['kayitsiz', true]);
     });
   });
