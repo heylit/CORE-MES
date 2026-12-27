@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { onlineManager } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { ESKI_SURUM_ILETISI, ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
+import { YAZILAN_DURUR_ILETISI, YENILE_ILETISI } from '../arayuz/KayitHatasi.tsx';
 
 // Kayıt düzenleyen formların ortak denetimi: form açıkken kaydı başkası değiştirir. Ekran kaydı arkada yenilese de, uyarıdan sonra
 // yeniden kaydedilse de başkasının yazdığı silinmemelidir. Ekranın kendi sahte sunucusu kurulduktan sonra çağrılır.
@@ -91,12 +92,37 @@ export function acikFormSinavi(ad: string, f: AcikForm): void {
       const d = await f.ac();
       f.yaz();
       await baskasiYazarkenKaydet('uyarıdan sonra yeniden Kaydet', d, f.kaydet);
-      expect(screen.getAllByText(ESKI_SURUM_ILETISI)).toHaveLength(1);
-      fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
+      const yenile = await screen.findByRole('button', { name: 'Kaydı yenile' });
+      expect(screen.getAllByText(YENILE_ILETISI)).toHaveLength(1);
+      fireEvent.click(yenile);
       await waitFor(f.gorur);
       f.yaz();
       f.kaydet();
       await waitFor(() => { expect(d.istekler.at(-1)?.durum).toBe(200); });
+    });
+  });
+}
+
+// Kaydın yalnız bir parçasını yazan ekran: başkası başka yeri değiştirdiyse kişinin yazdığı kaybolmaz ve kaydedilir.
+export function baskaYerSinavi(ad: string, f: Pick<AcikForm, 'ac' | 'yaz' | 'kaydet'>): void {
+  describe(`${ad} açıkken kaydın başka yerini başkası değiştirir`, () => {
+    it('arkada yenilenince kayıt yeni sürümle ilk basışta yazılır', async () => {
+      const d = await f.ac();
+      f.yaz();
+      expect(await baskasiYazarkenKaydet('arkada yenilendi', d, f.kaydet)).toEqual([200]);
+    });
+
+    it('önce uyarır, yazılan durur; yeniden Kaydet yazar', async () => {
+      const d = await f.ac();
+      f.yaz();
+      d.baskasiYazar();
+      f.kaydet();
+      expect(await screen.findByText(YAZILAN_DURUR_ILETISI)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Kaydı yenile' })).toBeNull();
+      await waitFor(() => { if (d.okunan === 0) throw new Error('kayıt yeniden okunmadı'); });
+      await cizilsin();
+      f.kaydet();
+      await waitFor(() => { expect(d.istekler.map((x) => x.durum)).toEqual([409, 200]); });
     });
   });
 }

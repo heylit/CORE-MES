@@ -6,7 +6,8 @@ import type {
   PfmeaAksiyonDurumu, PfmeaAksiyonTuru, PfmeaGorevDurumu, PfmeaApKurali, PfmeaApGovdesi, PfmeaCevabi, PfmeaKaydetGovdesi, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu,
 } from '#paylasilan/sozlesme/proses.ts';
 import { CokSatir, Dugme, FormPenceresi, Girdi, KayitSecici, Rozet, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { useAcilisParcasi } from '../../ortak/veri/acilis-kaydi.ts';
+import { api, eskiSurumHatasiMi } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -164,6 +165,7 @@ function usePfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat, op }: Ozel
       return c;
     },
     basarili: () => { bildirim.bildir('tamam', 'Hata zinciri kaydedildi.'); kapat(); },
+    hatada: (h) => { if (eskiSurumHatasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.pfmea(malzemeNo) }); },
   });
   const d = form.degerler;
   const oncelik = eylemOnceligi(veri.apKurallari, sayi(d.siddet), sayi(d.olasilik), sayi(d.tespitPuani));
@@ -259,11 +261,24 @@ function usePfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat, op }: Ozel
   return { form, alanlar };
 }
 
-export function PfmeaFormu(o: Ozellikler) {
+// Sürüm bütün PFMEA'nındır ve liste bütün gider: başka zincirin değişmesi engel değildir, bu zincir değiştiyse üstüne yazılmaz.
+export function PfmeaFormu({ veri, satir, ...diger }: Ozellikler) {
+  const canli = { veri, satir: satir === null ? null : veri.pfmea?.satirlar.find((x) => x.sira === satir.sira) ?? null };
+  const [anahtar, anahtarYaz] = useState(0);
+  const { kayit, yeni, al } = useAcilisParcasi(canli, (k) => k.satir);
+  return (
+    <ZincirFormu
+      key={anahtar} {...diger} {...kayit} yazilanDurur={yeni === null}
+      {...(yeni !== null && yeni.satir !== null ? { yenile: () => { al(yeni); anahtarYaz((n) => n + 1); } } : {})}
+    />
+  );
+}
+
+function ZincirFormu({ yenile, yazilanDurur, ...o }: Ozellikler & { yenile?: () => void; yazilanDurur: boolean }) {
   const { form, alanlar } = usePfmeaFormu(o);
   const uyarilar = o.satir === null ? [] : pfmeaUyarilari(o.satir, o.veri.balonlar, o.operasyonlar);
   return (
-    <FormPenceresi acik kapat={o.kapat} baslik={o.satir === null ? 'Hata zinciri ekle' : `Hata zinciri · ${o.satir.hataTuru}`} form={form}>
+    <FormPenceresi acik kapat={o.kapat} baslik={o.satir === null ? 'Hata zinciri ekle' : `Hata zinciri · ${o.satir.hataTuru}`} form={form} yazilanDurur={yazilanDurur} {...(yenile ? { yenile } : {})}>
       {uyarilar.map((u) => (
         <div key={u} className="tc-proses-uyari tc-proses-pf-uyari" data-ton="uyari">
           <p><Simge ad="alert" />{UYARI_METNI[u]}</p>

@@ -96,6 +96,8 @@ export function YuzeyKarti({ revizyonId, durum, revKodu, yuzDurumu, yuzNormaller
   const c = sorgu.data;
   // Düzenleme yoksa ekran sunucudaki işaretleri gösterir; ilk değişiklikte kopyası alınır.
   const [duzenleme, duzenlemeYaz] = useState<Map<number, TaslakIsaret> | null>(null);
+  // Bütün işaretler gittiği için sürüm kopyanın alındığı andandır: arkada okunan işaretler üstüne yazılmaz.
+  const [kopyaSurumu, kopyaSurumuYaz] = useState<number | null>(null);
   const [gecmis, gecmisYaz] = useState<Map<number, TaslakIsaret>[]>([]);
   const [cakisma, cakismaYaz] = useState(false);
   const [firca, fircaYaz] = useState<string | null>(null);
@@ -139,6 +141,7 @@ export function YuzeyKarti({ revizyonId, durum, revKodu, yuzDurumu, yuzNormaller
   const degistir = (f: (m: Map<number, TaslakIsaret>) => void) => {
     const m = new Map(isaretler);
     f(m);
+    if (duzenleme === null) kopyaSurumuYaz(c?.surum ?? null);
     gecmisYaz((g) => [...g.slice(-(GECMIS_SINIRI - 1)), new Map(isaretler)]);
     duzenlemeYaz(m);
   };
@@ -472,7 +475,7 @@ export function YuzeyKarti({ revizyonId, durum, revKodu, yuzDurumu, yuzNormaller
           </Dugme>
           {yazabilir && (
             <Dugme tur="birincil" simge="check" yukleniyor={kaydet.isPending} disabled={duzenleme === null || cakisma}
-              onClick={() => kaydet.mutate({ surum: v.surum, isaretler: [...isaretler].map(([yuzSira, i]) => ({ yuzSira, islem: i.islem, oneri: i.oneri })) })}>
+              onClick={() => kaydet.mutate({ surum: kopyaSurumu, isaretler: [...isaretler].map(([yuzSira, i]) => ({ yuzSira, islem: i.islem, oneri: i.oneri })) })}>
               Kaydet
             </Dugme>
           )}
