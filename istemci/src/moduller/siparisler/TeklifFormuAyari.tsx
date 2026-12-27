@@ -110,7 +110,12 @@ export function TeklifFormuAyari({ tur = 'teklif' }: { tur?: FormTuru }) {
   const varsayilanYap = useMutation({
     mutationFn: ({ id, surum }: { id: number; surum: number }) => api.post<TeklifFormuCevabi>(`/siparisler/teklif-formu/sablonlar/${String(id)}/varsayilan-yap`, { surum }),
     onSuccess: (cevap) => { yerineKoy(cevap); hataYaz(null); bildir('tamam', 'Varsayılan şablon değişti.'); },
-    onError: (h) => hataDurumu(h, 'Varsayılan değiştirilemedi.'),
+    // Düğme listenin yanında, form hatası sayfanın sonundadır: bu hata bildirimle söylenir.
+    onError: (h) => {
+      const cakisma = surumCakismasiMi(h);
+      bildir('hata', cakisma ? 'Şablonu o sırada başkası değiştirdi. Liste yenilendi; yeniden basın.' : hataIletisi(h, 'Varsayılan değiştirilemedi.'));
+      if (cakisma) void istemci.invalidateQueries({ queryKey: anahtar });
+    },
   });
   const kurumKaydet = useMutation({
     mutationFn: ({ surum, kurum }: { surum: number; kurum: TeklifFormuKurumu }) => api.post<TeklifFormuCevabi>('/siparisler/teklif-formu/kurum/kaydet', { surum, kurum }),
