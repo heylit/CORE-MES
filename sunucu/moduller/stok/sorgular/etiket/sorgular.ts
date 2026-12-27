@@ -87,8 +87,9 @@ export const lotlarinHatalilari = (db: Db, lotIdler: readonly number[]): Promise
        JOIN stok_refakat_partisi c ON c.id = s.alt_refakat_partisi_id
       WHERE c.hatali_kaydi_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id WHERE p.refakat_partisi_id = c.id AND b.miktar > 0) ORDER BY 1, 2`, [[...lotIdler]]);
-export const lotunHataliKaydi = async (db: Db, lotId: number): Promise<number | null> =>
-  (await db.tek<{ id: number | null }>('SELECT hatali_kaydi_id::int AS id FROM stok_refakat_partisi WHERE id = $1', [lotId]))?.id ?? null;
+export const lotlarinHataliKayitlari = async (db: Db, lotIdler: readonly number[]): Promise<Map<number, number>> =>
+  new Map((lotIdler.length === 0 ? [] : await db.sorgu<{ id: number; kayit: number }>(
+    'SELECT id, hatali_kaydi_id::int AS kayit FROM stok_refakat_partisi WHERE id = ANY($1::int[]) AND hatali_kaydi_id IS NOT NULL', [[...lotIdler]])).map((x) => [x.id, x.kayit]));
 export const partininLotu = async (db: Db, partiId: number): Promise<number | null> =>
   (await db.tek<{ id: number | null }>('SELECT refakat_partisi_id::int AS id FROM stok_parti WHERE id = $1', [partiId]))?.id ?? null;
 // 5346: lotların teslimsiz üretim etiketleri (4570), eskiden yeniye.
@@ -180,3 +181,34 @@ export async function etiketLotlari(db: Db, s: EtiketListeSuzgeci & { malzemeIdl
 }
 export const etiketLotMalzemeleri = async (db: Db): Promise<number[]> =>
   (await db.sorgu<{ id: number }>('SELECT DISTINCT malzeme_id AS id FROM stok_bakiye WHERE miktar > 0 AND parti_id IS NOT NULL')).map((x) => x.id);
+
+// Açık üretim lotları (iptal ve birleşen yok). Stoğu olmayan ve hatalı parçanın lotu da gelir: kartı basılmaz, nedeni malzemeKartiEngelleri'ndedir.
+// Yer, lotun dolu bakiyesinin durduğu istasyon ya da depodur; stoğu olanlar öndedir.
+const URETIM_LOTU_KAYNAGI = `stok_refakat_partisi r
+    LEFT JOIN (SELECT p.refakat_partisi_id AS id, array_remove(array_agg(DISTINCT k.istasyon_id), NULL) AS istasyonlar,
+                      array_remove(array_agg(DISTINCT CASE WHEN k.istasyon_id IS NULL THEN d.ad END), NULL) AS depolar
+                 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id JOIN stok_konum k ON k.id = b.konum_id JOIN stok_depo d ON d.id = k.depo_id
+                WHERE b.miktar > 0 AND p.refakat_partisi_id IS NOT NULL GROUP BY 1) y ON y.id = r.id
+    WHERE r.lot_no IS NOT NULL AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL`;
+export const etiketUretimLotuKaynaklari = (db: Db): Promise<{ uretimEmriId: number; malzemeId: number }[]> =>
+  db.sorgu(`SELECT DISTINCT uretim_emri_id AS "uretimEmriId", malzeme_id AS "malzemeId" FROM stok_refakat_partisi
+             WHERE lot_no IS NOT NULL AND durum = 'acik' AND birlestigi_refakat_partisi_id IS NULL`);
+export interface EtiketUretimLotu { id: number; lotNo: string; malzemeId: number; uretimEmriId: number; istasyonlar: number[]; depolar: string[] }
+export interface UretimLotuSuzgeci {
+  emirler: readonly number[]; ara: { desen: string; malzemeIdler: readonly number[]; emirIdler: readonly number[] } | null;
+  yer: { istasyonIdler: readonly number[]; depo: string } | null; haric: readonly number[]; sinir: number;
+}
+export async function etiketUretimLotlari(db: Db, s: UretimLotuSuzgeci): Promise<{ satirlar: EtiketUretimLotu[]; toplam: number }> {
+  const l = await db.sorgu<EtiketUretimLotu & { toplam: number }>(
+    `SELECT r.id, r.lot_no AS "lotNo", r.malzeme_id AS "malzemeId", r.uretim_emri_id AS "uretimEmriId", COALESCE(y.istasyonlar, '{}') AS istasyonlar,
+            COALESCE(y.depolar, '{}') AS depolar, count(*) OVER ()::int AS toplam FROM ${URETIM_LOTU_KAYNAGI} AND r.uretim_emri_id = ANY($1::int[])
+        AND ($2::text IS NULL OR public.arama_sade(r.lot_no) LIKE $2 OR r.malzeme_id = ANY($5::int[]) OR r.uretim_emri_id = ANY($6::int[]))
+        AND ($7::int[] IS NULL OR y.istasyonlar && $7 OR $8 = ANY(y.depolar)) AND ${LISTE_SUZGECI('r.id')}
+      ORDER BY y.id IS NULL, r.id DESC LIMIT $4`,
+    [[...s.emirler], s.ara?.desen ?? null, [...s.haric], s.sinir, [...s.ara?.malzemeIdler ?? []], [...s.ara?.emirIdler ?? []], s.yer === null ? null : [...s.yer.istasyonIdler], s.yer?.depo ?? null]);
+  return { satirlar: l.map(({ toplam: _, ...x }) => x), toplam: l[0]?.toplam ?? 0 };
+}
+export const etiketUretimLotuYerleri = async (db: Db, emirler: readonly number[]): Promise<{ istasyonlar: number[]; depolar: string[] }> =>
+  (await db.tek<{ istasyonlar: number[]; depolar: string[] }>(
+    `WITH l AS (SELECT y.istasyonlar, y.depolar FROM ${URETIM_LOTU_KAYNAGI} AND y.id IS NOT NULL AND r.uretim_emri_id = ANY($1::int[]))
+     SELECT ARRAY(SELECT DISTINCT unnest(istasyonlar) FROM l) AS istasyonlar, ARRAY(SELECT DISTINCT unnest(depolar) FROM l) AS depolar`, [[...emirler]]))!;
