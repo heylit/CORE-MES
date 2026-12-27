@@ -18,7 +18,7 @@ export interface CakismaSunucusu {
 }
 
 interface Secenek<G> {
-  // Kaydı taşıyan okuma ucu ve başkasının değişikliğinden sonraki cevabı.
+  // Kaydı taşıyan okuma ucu ve başkasının değişikliğinden sonraki cevabı; ekran birden çok uçtan okuyorsa işlev.
   oku: (yol: string) => boolean;
   yeni: unknown;
   // Yazma ucu; istek bu sürümü taşımazsa sunucu gibi 409 döner.
@@ -30,6 +30,8 @@ interface Secenek<G> {
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
+const cevabi = (yeni: unknown, yol: string): unknown => (typeof yeni === 'function' ? (yeni as (y: string) => unknown)(yol) : yeni);
+
 export function cakismaSunucusu<G = { surum: number }>(s: Secenek<G>): CakismaSunucusu {
   const asil = globalThis.fetch;
   let degisti = false;
@@ -37,13 +39,13 @@ export function cakismaSunucusu<G = { surum: number }>(s: Secenek<G>): CakismaSu
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const yol = adres.replace('/api', '');
     const yontem = ayar?.method ?? 'GET';
-    if (yontem === 'GET' && degisti && s.oku(yol)) { d.okunan += 1; return json(200, s.yeni); }
+    if (yontem === 'GET' && degisti && s.oku(yol)) { d.okunan += 1; return json(200, cevabi(s.yeni, yol)); }
     if (yontem === 'GET' || !s.yaz.test(yol)) return asil(adres, ayar);
     const govde = JSON.parse(String(ayar?.body)) as G;
     const surum = s.surumu ? s.surumu(govde) : (govde as { surum: unknown }).surum;
     const durum = surum === s.yeniSurum ? 200 : 409;
     d.istekler.push({ surum, durum, govde });
-    return durum === 200 ? json(200, s.cevap?.() ?? s.yeni) : json(409, { kod: 'CAKISMA', mesaj: ESKI_SURUM_ILETISI, ayrinti: { neden: ESKI_SURUM_NEDENI } });
+    return durum === 200 ? json(200, s.cevap?.() ?? cevabi(s.yeni, yol)) : json(409, { kod: 'CAKISMA', mesaj: ESKI_SURUM_ILETISI, ayrinti: { neden: ESKI_SURUM_NEDENI } });
   }));
   return d;
 }

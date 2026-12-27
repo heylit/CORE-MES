@@ -96,7 +96,7 @@ export function Bugun(o: IkEkranOzellikleri) {
 
   const durumYaz = (x: Gorev, islem: 'ertele' | 'gizle' | 'geri') => {
     const ileti = islem === 'ertele' ? 'Bir hafta ertelendi.' : islem === 'gizle' ? 'İş gizlendi. Ertelenenler bölümünden geri alabilirsiniz.' : 'İş listeye geri alındı.';
-    void yaz(() => komut.ayarKaydet({ ...depo.ayarlar, gorevler: gorevDurumuDegistir(v.gorevDurumu, x.anahtar, islem, bugunGece()) }), ileti);
+    void yaz(() => komut.ayarKaydet({ ...depo.ayarlar, gorevler: gorevDurumuDegistir(v.gorevDurumu, x.anahtar, islem, bugunGece()) }, depo.ayarSurumu), ileti);
   };
   const kaydet = (kayit: Kayit | null, yeni: (k: Kayit) => Kayit, ileti: string) => { if (kayit) void yaz(() => komut.kaydet(yeni(kayit)), ileti); };
   const calistir = ({ eylem: e }: GorevDugmesi) => {
