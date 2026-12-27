@@ -40,7 +40,7 @@ describe('sayım gecikti uyarısı (5338)', () => {
   });
 });
 
-const VARDIYADA: AndakiVardiya = { tanimli: true, suruyor: true, molada: false, izinli: false };
+const VARDIYADA: AndakiVardiya = { tanimli: true, suruyor: true, molada: false, izinli: false, molalar: [] };
 const katilim = (isEmriId: number, kisiId: number, ek: Partial<IsKatilimi> = {}): IsKatilimi => ({ isEmriId, kisiId, istasyonId: 1, cikis: null, kapanis: null, ...ek });
 const kapanan = (isEmriId: number, kisiId: number, kapanis: IsKatilimi['kapanis'], cikis = once(20)): IsKatilimi => katilim(isEmriId, kisiId, { kapanis, cikis });
 const kullanim = (isEmriId: number, makineId: number | null, kisiId = 1, ek: Partial<IsKullanimi> = {}): IsKullanimi => ({ isEmriId, makineId, kisiId, baslama: once(60), bitis: null, ...ek });

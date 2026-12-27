@@ -819,7 +819,7 @@ export async function basladigiGunTakvimleri(db: Db, kaynaklar: readonly TakvimK
 // Üretim > Canlı (5338): kaynağın verilen andaki vardiyası, düzene göre; planlı duruş vardiyayı bölmez, mola vardiyanın içindedir.
 // tanimli false: vardiyası girilmemiş ya da iş merkezine bağlanamıyor; "vardiya sürmüyor" denemez. izinli: kişinin onaylı tam gün izni (nedeni
 // verilmez); süren vardiyanın başladığı güne, süren yoksa bugüne bakılır. İşten ayrılmış ya da pasif kişinin vardiyası sürmez.
-export interface AndakiVardiya { tanimli: boolean; suruyor: boolean; molada: boolean; izinli: boolean }
+export interface AndakiVardiya { tanimli: boolean; suruyor: boolean; molada: boolean; izinli: boolean; molalar: TakvimAraligi[] }
 export async function andakiVardiyalar(db: Db, kaynaklar: readonly TakvimKaynagi[], simdi: number): Promise<Map<string, AndakiVardiya>> {
   // Gece yarısını aşan vardiya dünün düzenindedir.
   const bugun = tesisGunu(simdi);
@@ -836,6 +836,7 @@ export async function andakiVardiyalar(db: Db, kaynaklar: readonly TakvimKaynagi
     return [takvimAnahtari(k), {
       tanimli: h?.takvim.vardiyaTanimli === true, suruyor, molada: suruyor && !icinde(h!.basladigiGunler[sira]!.araliklar),
       izinli: k.tur === 'kisi' && izinler.get(k.id)?.get(gun) === 1,
+      molalar: h?.basladigiGunler.flatMap((g) => g.molalar) ?? [],
     }];
   }));
 }

@@ -236,6 +236,20 @@ describe('üretim panosu: saha (gerçek PostgreSQL)', () => {
       const sonra = await a.panoAt(SIMDI + 10 * 60_000);
       assert.equal(a.sahasi(sonra, molali.makineId).sayimsizBeri, once(110), 'mola düşüldükten sonra 90 dakika doldu');
     });
+
+    test('vardiyanın molası sayımsız süreye katılmaz: 11.05 sayımı molada uyarmaz, 90 çalışma dakikası dolunca uyarır', async () => {
+      const m = await a.merkezKur();
+      const y = await a.yerKur(m);
+      const vardiya = await a.vardiyaKur('08:00', '18:00');
+      await a.merkezVardiyasi(m, vardiya);
+      await a.sahip.sorgu("INSERT INTO vardiya_molasi (vardiya_id, baslangic, bitis) VALUES ($1, '12:00', '13:00')", [vardiya]);
+      const e = await a.emirAc(y);
+      await a.baslat(e, y);
+      await a.tasi(e, saat(8 * 60));
+      await a.sayimYaz(e, y, 'saglam', 2, saat(11 * 60 + 5));
+      const uyari = async (dk: number) => a.sahasi(await a.panoAt(Date.parse(saat(dk))), y.makineId).sayimsizBeri;
+      assert.deepEqual([await uyari(12 * 60 + 50), await uyari(13 * 60 + 34), await uyari(13 * 60 + 35)], [null, null, saat(11 * 60 + 5)]);
+    });
   });
 
   test('hâl: makinede biri duran biri süren iş varsa süreni; başka makinede devam eden iş ilk makineyi boşa çıkarır; duruş dünden sürer', async () => {
