@@ -1005,7 +1005,7 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     const etiketAc = async (k: Kurulum, miktar: string): Promise<{ id: number; uyarilar: string }> => {
       const p = (await o().vt.tek<{ parti: number; statu: number }>(
         `SELECT b.parti_id::int AS parti, b.statu_id::int AS statu FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
-          WHERE r.uretim_emri_id = $1 AND b.miktar > 0 AND b.statu_id = $2`, [k.e, k.statuler.get(10)!]))!;
+          WHERE r.uretim_emri_id = $1 AND b.miktar > 0 AND b.kalite_durumu = 'serbest' AND b.statu_id = $2`, [k.e, k.statuler.get(10)!]))!;
       const c = await istek<{ etiket: { id: number } } & Hata>('operator', 'POST', '/stok/uretim-etiketleri', {
         istasyonId: k.a.id, malzemeId: k.hm, partiId: p.parti, statuId: p.statu, uretimEmriId: k.e, miktar, kaynakKimligi: randomUUID() });
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
