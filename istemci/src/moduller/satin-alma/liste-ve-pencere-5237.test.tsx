@@ -154,6 +154,10 @@ describe('5237: merkezin penceresi yazılanı sormadan silmez', () => {
     fireEvent.click(within(soru()!).getByRole('button', { name: 'Yazmaya dön' }));
     expect([soru(), not().value]).toEqual([null, 'yeni not']);
     bas();
+    // Sorunun üstünde Esc yalnız soruyu kapatır.
+    fireEvent.keyDown(within(soru()!).getByRole('button', { name: 'Yazmaya dön' }), { key: 'Escape' });
+    expect([soru(), not().value]).toEqual([null, 'yeni not']);
+    bas();
     fireEvent.click(within(soru()!).getByRole('button', { name: 'Kaydetmeden çık' }));
     expect([soru(), pencere(), kirliAdlar()]).toEqual([null, null, []]);
   });
