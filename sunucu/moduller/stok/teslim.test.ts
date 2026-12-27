@@ -864,7 +864,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const kisi = kisiler.get('operator')!;
     const yansit = (fark: string, kaliteDurumu: 'serbest' | 'karar_bekliyor') =>
       o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: e, isEmriId: op10, istasyonId: a.id, kisiId: kisi, fark, kaliteDurumu }));
-    const karar = (karar: 'onay' | 'ret', adet: string) => o().vt.tx((db) => kaliteKarariYansit(db, { uretimEmriId: e, isEmriId: op10, kisiId: kisi, karar, adet }));
+    const karar = (karar: 'onay' | 'ret', adet: string) => o().vt.tx((db) => kaliteKarariYansit(db, { uretimEmriId: e, isEmriId: op10, kisiId: kisi, karar, adet, partiler: [{ refakatPartisiId: null, adet }] }));
     const durumlar = async (istasyonId: number) => Object.fromEntries((await o().vt.sorgu<{ k: string; m: string }>(
       'SELECT kalite_durumu AS k, sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3 AND miktar > 0 GROUP BY 1',
       [ym, await istasyonKonumu(istasyonId), s10])).map((r) => [r.k, Number(r.m)]));

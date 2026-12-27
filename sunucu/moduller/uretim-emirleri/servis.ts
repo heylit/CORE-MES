@@ -1765,14 +1765,14 @@ async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKayd
 // isEmriId verilirse yalnız o adımın bekleyeni kapanır (744 a: ilk parça kararı adım başınadır).
 export async function kararliSayimiSonuclandir(
   db: Db, kisiId: number, id: number, karar: KaliteKarari, isEmriId: number | null = null,
-): Promise<{ emir: Emir; adet: number }> {
+): Promise<{ emir: Emir; adet: number; uyari?: string }> {
   const kilitli = await sorgular.emirKilitle(db, id);
   if (kilitli === null) throw bulunamadi(EMIR_YOK);
   // 4531: ilk parça kararı yeni parça saymaz, sayılmış parçayı sağlam ya da ret diye sınıflar; SmartES'ten gelen emirde de kalite
   // kararını CORE verir (senkron SmartES'ten ilk parça kararı okumaz), kapı yalnız bu iş için açılır.
   return kilitli.smartesYonetiyor ? smartesYazariyla(db, () => kararliSonuclandir(db, kisiId, id, karar, isEmriId)) : kararliSonuclandir(db, kisiId, id, karar, isEmriId);
 }
-async function kararliSonuclandir(db: Db, kisiId: number, id: number, karar: KaliteKarari, isEmriId: number | null): Promise<{ emir: Emir; adet: number }> {
+async function kararliSonuclandir(db: Db, kisiId: number, id: number, karar: KaliteKarari, isEmriId: number | null): Promise<{ emir: Emir; adet: number; uyari?: string }> {
   // 1080 a: iki onayla tamamlanan emrin sayımı değişmez; önce müdür geri açar.
   if ((await sorgular.kapanisBul(db, id))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
   const an = await sorgular.anAl(db);
@@ -1784,26 +1784,30 @@ async function kararliSonuclandir(db: Db, kisiId: number, id: number, karar: Kal
     g.satirlar.push({ zaman, adet });
     gruplar.set(anahtar, g);
   }
-  // İş emri ve refakat partisi başına toplanır: stok kararı partinin kendi bakiyesine uygular.
-  const adetler = new Map<string, { isEmriId: number | null; refakatPartisiId: number | null; adet: number }>();
+  // İş emri başına, refakat partileriyle toplanır: stok kararı partinin kendi bakiyesine uygular.
+  const adimlar = new Map<number | null, Map<number | null, number>>();
   for (const { grup: g, satirlar } of gruplar.values()) {
     let grupAdedi = 0;
     for (const a of kararAnlari(satirlar)) {
       await sorgular.kararSatirlariEkle(db, id, g, karar === 'onay' ? 'saglam' : 'red', a.zaman, a.adet, an, kisiId);
       grupAdedi += a.adet;
     }
-    const anahtar = `${String(g.isEmriId)}/${String(g.refakatPartisiId)}`;
-    const o = adetler.get(anahtar) ?? { isEmriId: g.isEmriId, refakatPartisiId: g.refakatPartisiId, adet: 0 };
-    adetler.set(anahtar, { ...o, adet: o.adet + grupAdedi });
+    const partiler = adimlar.get(g.isEmriId) ?? new Map<number | null, number>();
+    partiler.set(g.refakatPartisiId, (partiler.get(g.refakatPartisiId) ?? 0) + grupAdedi);
+    adimlar.set(g.isEmriId, partiler);
   }
   let toplam = 0;
-  for (const { isEmriId, refakatPartisiId, adet } of adetler.values()) {
+  const uyarilar: string[] = [];
+  for (const [isEmriId, partiAdetleri] of adimlar) {
+    const partiler = [...partiAdetleri].filter(([, adet]) => adet !== 0).map(([refakatPartisiId, adet]) => ({ refakatPartisiId, adet }));
+    const adet = partiler.reduce((t, p) => t + p.adet, 0);
     if (adet === 0) continue;
     if (karar === 'onay') await sorgular.bitmisSaglamaEkle(db, id, isEmriId, adet);
-    await kaliteKarariBildir(db, { uretimEmriId: id, isEmriId, kisiId, karar, adet, refakatPartisiId });
+    const uyari = await kaliteKarariBildir(db, { uretimEmriId: id, isEmriId, kisiId, karar, partiler });
+    if (uyari !== null) uyarilar.push(uyari);
     toplam += adet;
   }
-  return { ...(await emirdenCevap(db, id)), adet: toplam };
+  return { ...(await emirdenCevap(db, id)), adet: toplam, ...(uyarilar.length === 0 ? {} : { uyari: uyarilar.join(' ') }) };
 }
 
 export async function kararSayaclari(db: Db, idler: readonly number[]): Promise<Map<number, { kararBekliyor: number; red: number }>> {

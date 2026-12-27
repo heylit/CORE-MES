@@ -2384,8 +2384,7 @@ async function numuneKarariniYansit(db: Db, kisiId: number, kimlik: string, pake
     // kararıyla ikisi de ötekini bekleyip parçayı ortada bırakmaz.
     const bekleyen = await kararBekleyenAdimlariKilitle(db, emirId, isEmriId);
     if (karar !== 'ret' && bekleyen.length > 0 && (await acikIlkParcaKapisi(db, paketId, okumaOnbellegiKur())) !== null) return KM_UYARILARI.ilkParcaBekliyor;
-    await kararliSayimiSonuclandir(db, kisiId, emirId, karar === 'ret' ? 'ret' : 'onay', isEmriId);
-    return null;
+    return (await kararliSayimiSonuclandir(db, kisiId, emirId, karar === 'ret' ? 'ret' : 'onay', isEmriId)).uyari ?? null;
   });
   return s.tamam ? s.deger : null;
 }

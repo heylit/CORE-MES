@@ -160,14 +160,18 @@ export const kaydiActiMi = (db: Db, hataliKaydiId: number): Promise<boolean> => 
 
 // İlk parça onayı bekleyen sayımı sağlama geçirir; şüpheli aralığa düşeni bu, aynı işlemde ayırmaya alır. Hatası onayı düşürür: parça sorgusuz
 // açık kalmasın. Emri onay kilitlemiştir.
-export async function ilkParcaOnayiniAyir(db: Db, o: KaliteKarariOlayi): Promise<void> {
-  if (o.karar !== 'onay' || o.isEmriId === null) return;
+export async function ilkParcaOnayiniAyir(db: Db, o: KaliteKarariOlayi): Promise<{ uyari: string | null }> {
+  if (o.karar !== 'onay' || o.isEmriId === null) return { uyari: null };
+  let yolda = 0;
   for (const a of await sorgular.adiminAyirmalari(db, o.isEmriId)) {
     if (a.makineId === null) continue;
     const d = await ayir(db, { tetik: a, isEmriId: o.isEmriId, makineId: a.makineId }, a.id, o.kisiId);
     // Yeni ayrılan da ayrılamayan da yoksa son denemenin söylediği geçerlidir.
     if (d.ayrilan > 0 || d.kalan.length > 0) await sorgular.denemeEkle(db, a.id, o.kisiId, d);
+    yolda += topla(d.kalan.filter((k) => k.yer === 'yolda'));
   }
+  // Onay yoldaki parçayı da serbest bırakır; sınır dışı ölçüm aralığındaki yolda ayrılamaz, onu durduracak olan kararı verendir.
+  return { uyari: yolda === 0 ? null : `Sınır dışı ölçüm aralığındaki ${String(yolda)} parça yolda olduğu için ayrılamadı ve serbest; teslim alınınca kontrol edin.` };
 }
 
 async function listeSatirlari(db: Db, satirlar: readonly sorgular.AyirmaSatiri[], aciklar: ReadonlyMap<number, { adet: number; sonradan: number }>): Promise<KmAyirma[]> {

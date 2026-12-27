@@ -557,14 +557,14 @@ export async function ilkParcaKarari(
   if (karar === 'onay') await onayaIzin(db, olcu, gerekce);
   // Periyodik ret, parçaların iyi olmadığını söyler: ilk parça onayı onu geçersiz kılmaz, sayımı periyodik karar kapatır.
   const bekler = karar === 'onay' && kapilar.some((k) => k.periyodikRet);
-  const adet = bekler ? 0 : (await kararliSayimiSonuclandir(db, kisiId, uretimEmriId, karar, isEmriId)).adet;
+  const { adet, uyari } = bekler ? { adet: 0, uyari: PERIYODIK_SONRA } : await kararliSayimiSonuclandir(db, kisiId, uretimEmriId, karar, isEmriId);
   await sorgular.ilkParcaKarariYaz(db, {
     uretimEmriId, karar, adet, kisiId, isEmriId, gerekce,
     olcu: { durum: olcu.durum, eksik: olcu.beklenen - olcu.girilen, sinirDisi: olcu.sinirDisi, sonOlcumId: await emrinSonOlcumu(db, uretimEmriId) },
   });
   // Sınır dışı ölçüyle verilen onay numunede sapmadır; numune kararının kuralı da böyledir.
   await ilkParcaNumuneleriniKapat(db, { numuneler, karar: karar === 'onay' && olcu.sinirDisi > 0 ? 'sapma' : karar, gerekce, kisiId });
-  return bekler ? { adet, uyari: PERIYODIK_SONRA } : { adet };
+  return { adet, ...(uyari === undefined ? {} : { uyari }) };
 }
 
 // 1034, 1038 a: hatalı parçanın kalite kararı ve uygunsuzluk kaydı aynı işlemde. Karar üretim emrine döner (kalite adımı kapanır,

@@ -1420,7 +1420,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const kararPartileri: (number | null)[] = [];
     const birak = [
       saglamSayimDinle(async (_db, olay) => { saglamPartileri.push(olay.refakatPartisiId); }),
-      kaliteKarariDinle(async (_db, olay) => { kararPartileri.push(olay.refakatPartisiId); }),
+      kaliteKarariDinle(async (_db, olay) => { kararPartileri.push(...olay.partiler.map((p) => p.refakatPartisiId)); }),
     ];
     try {
       assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
