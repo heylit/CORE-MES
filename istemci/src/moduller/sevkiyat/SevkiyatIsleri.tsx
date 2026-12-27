@@ -2,11 +2,12 @@
 // Yetki ve aşama sunucudadır; düğme yalnız işlemi olana görünür. Satır sahibi modülce serbest bırakılır, plan onayıyla depoya düşer
 // (3348 a), depo çıkışı ya da kabulü yapar ve stok orada oynar.
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import type { SevkiyatIsi, Tasima } from '#paylasilan/sozlesme/sevkiyat.ts';
 import {
   Dugme, DurumKutusu, FazlaRozeti, FiltreCipleri, Menu, Rozet, SayfaBasligi, Simge, Tablo, useBildirim, useIzgaraListesi, type MenuOgesi, type Sutun,
 } from '../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { bugun as bugunGetir, gunKaydir, miktarMetni } from './bicim.ts';
@@ -60,7 +61,9 @@ export function SevkiyatIsleri() {
   const gelen = gelenArama(parametreler);
   const [cip, cipYaz] = useState<GunCipi>(gelen !== null ? 'hepsi' : parametreler.get('gun') === 'geciken' ? 'geciken' : 'bugun');
   const [donem, donemYaz] = useState<Donem>(gelen === null ? 'yakin' : 'tumu');
-  const [ara, araYaz] = useState(gelen ?? '');
+  const [ara, araYaz] = useAdresAramasi();
+  const { key: gecis } = useLocation();
+  const gecisTuru = useNavigationType();
   const [acik, acikYaz] = useState<ReadonlySet<string>>(new Set());
   const aractanAl = useAractanAl();
   // Telefonda harita kapalı başlar ki iş listesi ilk ekranda kalsın.
@@ -83,11 +86,11 @@ export function SevkiyatIsleri() {
     elleAcikYaz(true);
     setParametreler((o) => { const s = new URLSearchParams(o); s.delete('elle'); return s; }, { replace: true });
   }, [elleIstegi, yetki.isYaz, setParametreler]);
-  // Sayfa açıkken genel aramadan yeni emir seçilirse süzgeç ona geçer.
+  // Sayfa açıkken genel aramadan yeni emir seçilirse gün ve dönem açılır. Kutuya yazılan da adrese girer (yerine yazılır); o, seçili günü değiştirmez.
   useEffect(() => {
-    if (gelen === null) return;
-    araYaz(gelen); cipYaz('hepsi'); donemYaz('tumu');
-  }, [gelen]);
+    if (gelen === null || gecisTuru === 'REPLACE') return;
+    cipYaz('hepsi'); donemYaz('tumu');
+  }, [gelen, gecis, gecisTuru]);
   // 4935: kaliteye giden haber `?kontrol=eksik` ile listesi eksik teslimleri açar.
   const eksikListeler = useEksikListeler().data;
   const kontrolAcik = parametreler.get('kontrol') === 'eksik';
