@@ -103,7 +103,7 @@ describe('3794 kâğıt', () => {
 const AYAR = { kurum: KURUM, kurumSurum: 1, sablonlar: [{ id: 1, ad: 'Standart', dil: 'tr', tur: 'teklif', varsayilan: true, icerik: ICERIK, surum: 1 }] } satisfies TeklifFormuCevabi;
 const FORM_VERISI = {
   musteri: { ad: 'ORN Müşteri', adres: 'ORN Mah.', vergiDairesi: 'ORN VD', vergiNo: '1' },
-  araToplam: '20.00', iskontoTutari: '0.00', kdvHaric: '20.00', kdvOrani: '20', kdvTutari: '4.00', genelToplam: '24.00', metin: null, hazirlayan: null, musteriReferansi: null,
+  araToplam: '20.00', iskontoTutari: '0.00', kdvHaric: '20.00', kdvOrani: '20', kdvTutari: '4.00', genelToplam: '24.00', metin: null, surum: 4, hazirlayan: null, musteriReferansi: null,
 } satisfies TeklifFormuVerisiCevabi;
 const SURUM = {
   surumNo: 1, iskontoOrani: '0.00', teslimGun: 14, terminTarihi: null, odemeKosulu: '30 gün', gecerlilik: '2026-11-01', aciklama: null, olusturma: '2026-10-02T09:00:00+03:00',

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SiparisAyrintisi, SiparisFormuMetniCevabi, TeklifFormuCevabi, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuMetni } from '#paylasilan/sozlesme/siparisler.ts';
-import { DurumKutusu, Dugme, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, useBildirim } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Girdi, Kart, KayitHatasi, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, useBildirim } from '../../ortak/arayuz/index.ts';
 import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
+import { useAcilisParcasi } from '../../ortak/veri/acilis-kaydi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
@@ -14,7 +15,7 @@ import { FormOnizleme } from './FormOnizleme.tsx';
 import { kayittanKagit } from './pdf-sutunu.tsx';
 import { siparisDosyaAdi, siparisKagidi } from './siparis-pdf.ts';
 import { logoVerisi } from './teklif-pdf.ts';
-import { eskiyseYenile, useKorumaliGonderim, useYazabilir, yazmaIletisi } from './yazma.ts';
+import { eskiyseYenile, useKorumaliGonderim, useYazabilir } from './yazma.ts';
 import './teklif-formu.css';
 
 interface Ozellikler { acik: boolean; kapat: () => void; siparis: SiparisAyrintisi; fiyatGorur: boolean }
@@ -36,6 +37,8 @@ export function SiparisFormuPenceresi({ acik, kapat, siparis, fiyatGorur }: Ozel
     queryKey: anahtarlar.siparisFormMetni(siparis.id),
     queryFn: () => api.get<SiparisFormuMetniCevabi>(`/siparisler/${String(siparis.id)}/form-metni`),
     enabled: acik,
+    // Pencere her açılışta siparişin güncel metni ve sürümüyle başlar.
+    staleTime: 0,
   });
   const logo = useKurumLogosu(acik);
   const istemci = useQueryClient();
@@ -57,7 +60,9 @@ export function SiparisFormuPenceresi({ acik, kapat, siparis, fiyatGorur }: Ozel
 
   const sablonlar = ayar.data?.sablonlar ?? [];
   const sablon = sablonlar.find((s) => s.id === sablonId) ?? sablonlar.find((s) => s.varsayilan) ?? sablonlar[0] ?? null;
-  const kayitli = kayit.data?.metin ?? null;
+  const { kayit: metinKaydi, yeni: yeniMetin, al: metinAl } = useAcilisParcasi(kayit.data, (v) => v?.metin ?? null, taslak !== null);
+  const [hata, hataYaz] = useState<string | null>(null);
+  const kayitli = metinKaydi?.metin ?? null;
   const sablonMetni: TeklifFormuMetni | null = sablon === null ? null : { dil: sablon.dil, icerik: sablon.icerik };
   const taban = kayitli ?? sablonMetni;
   const metin = taslak ?? taban;
@@ -69,17 +74,18 @@ export function SiparisFormuPenceresi({ acik, kapat, siparis, fiyatGorur }: Ozel
     taslakYaz(s === undefined || kayitli === null ? null : kopya({ dil: s.dil, icerik: s.icerik }));
   };
   const metniYaz = async (yeni: TeklifFormuMetni | null, iletisi: string) => {
-    if (kayit.data === undefined) return;
+    if (metinKaydi === undefined) return;
     kaydediliyorYaz(true);
+    hataYaz(null);
     try {
-      const cevap = await korumali<SiparisFormuMetniCevabi>(`/siparisler/${String(siparis.id)}/form-metni-kaydet`, { surum: kayit.data.surum, metin: yeni });
+      const cevap = await korumali<SiparisFormuMetniCevabi>(`/siparisler/${String(siparis.id)}/form-metni-kaydet`, { surum: metinKaydi.surum, metin: yeni });
       istemci.setQueryData(anahtarlar.siparisFormMetni(siparis.id), cevap);
       // Kayıt siparişin sürümünü ilerletir; sayfadaki komutlar yeni sürümle gitsin.
       await istemci.invalidateQueries({ queryKey: anahtarlar.siparis(siparis.id) });
       taslakYaz(null);
       bildir('tamam', iletisi);
     } catch (h) {
-      bildir('hata', yazmaIletisi(h, 'Form metni kaydedilemedi.'));
+      hataYaz(hataIletisi(h, 'Form metni kaydedilemedi.'));
       eskiyseYenile(istemci, anahtarlar.siparisFormMetni(siparis.id), h);
     } finally {
       kaydediliyorYaz(false);
@@ -147,6 +153,7 @@ export function SiparisFormuPenceresi({ acik, kapat, siparis, fiyatGorur }: Ozel
       )}
     >
       <div className={duzenlenir ? 'tc-sp-yigin tc-tf-pencere-govde' : 'tc-sp-yigin'}>
+        <KayitHatasi ileti={hata} yazilanDurur={kaydedilmedi} yenile={yeniMetin ? () => { metinAl(yeniMetin); taslakYaz(null); hataYaz(null); } : undefined} />
         <div className="tc-tf-arac">
           {sablonlar.length > 0 && (
             <Secim

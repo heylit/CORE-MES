@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormTuru, TeklifFormuCevabi, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuSablonu } from '#paylasilan/sozlesme/siparisler.ts';
-import { CokSatir, DurumKutusu, Dugme, Girdi, Kart, Pencere, Rozet, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, DurumKutusu, Dugme, Girdi, Kart, KayitHatasi, Pencere, Rozet, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { useAcilisParcasi } from '../../ortak/veri/acilis-kaydi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -11,10 +12,12 @@ import { FormMetniAlanlari, SartAlanlari } from './FormMetniAlanlari.tsx';
 import { FORM_SOZLERI, type FormVerisi } from './teklif-formu.ts';
 import { logoVerisi, teklifKagidi } from './teklif-pdf.ts';
 import { siparisKagidi, type KagitVerisi } from './siparis-pdf.ts';
-import { surumCakismasiMi, yazmaIletisi } from './yazma.ts';
+import { surumCakismasiMi } from './yazma.ts';
 import './teklif-formu.css';
 
 interface Taslak { ad: string; dil: TeklifFormuDili; icerik: TeklifFormuIcerigi }
+// Taslak, yazılmaya başlandığı andaki şablonla birlikte durur: şablonu başkası değiştirdiyse üstüne yazılmaz.
+interface AcikTaslak { ilk: TeklifFormuSablonu; t: Taslak }
 
 const DILLER = [{ deger: 'tr', baslik: 'Türkçe' }, { deger: 'en', baslik: 'İngilizce' }] as const;
 
@@ -72,17 +75,19 @@ export function TeklifFormuAyari({ tur = 'teklif' }: { tur?: FormTuru }) {
   const ayar = useQuery({ queryKey: anahtar, queryFn: () => api.get<TeklifFormuCevabi>(tur === 'siparis' ? '/siparisler/siparis-formu' : '/siparisler/teklif-formu') });
   const logo = useKurumLogosu();
   const [seciliId, seciliIdYaz] = useState<number | null>(null);
-  const [taslaklar, taslaklarYaz] = useState<Record<number, Taslak>>({});
+  const [taslaklar, taslaklarYaz] = useState<Record<number, AcikTaslak>>({});
   const [kurumTaslak, kurumTaslakYaz] = useState<TeklifFormuKurumu | null>(null);
   const [kopyaAdi, kopyaAdiYaz] = useState<string | null>(null);
+  const { kayit: kurumKaydi, yeni: yeniKurum, al: kurumAl } = useAcilisParcasi(ayar.data, (a) => a?.kurum, kurumTaslak !== null);
   const [hata, hataYaz] = useState<string | null>(null);
+  const [kurumHatasi, kurumHatasiYaz] = useState<string | null>(null);
 
   const yerineKoy = (cevap: TeklifFormuCevabi) => { istemci.setQueryData(anahtar, cevap); };
-  const hataDurumu = (h: Error, varsayilan: string) => {
-    const metin = yazmaIletisi(h, varsayilan);
-    hataYaz(metin);
-    bildir('hata', metin);
+  const hataDurumu = (h: Error, varsayilan: string, yaz = hataYaz) => {
+    const metin = hataIletisi(h, varsayilan);
+    yaz(metin);
     if (surumCakismasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtar });
+    else bildir('hata', metin);
   };
 
   const sablonKaydet = useMutation({
@@ -114,9 +119,9 @@ export function TeklifFormuAyari({ tur = 'teklif' }: { tur?: FormTuru }) {
       if (tur === 'teklif') yerineKoy(cevap);
       void istemci.invalidateQueries({ queryKey: tur === 'teklif' ? anahtarlar.siparisFormuAyari : anahtar });
       if (tur === 'siparis') void istemci.invalidateQueries({ queryKey: anahtarlar.teklifFormuAyari });
-      kurumTaslakYaz(null); hataYaz(null); bildir('tamam', 'Firma bilgileri kaydedildi.');
+      kurumTaslakYaz(null); kurumHatasiYaz(null); bildir('tamam', 'Firma bilgileri kaydedildi.');
     },
-    onError: (h) => hataDurumu(h, 'Firma bilgileri kaydedilemedi.'),
+    onError: (h) => hataDurumu(h, 'Firma bilgileri kaydedilemedi.', kurumHatasiYaz),
   });
 
   if (ayar.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -125,18 +130,30 @@ export function TeklifFormuAyari({ tur = 'teklif' }: { tur?: FormTuru }) {
   const sablon = sablonlar.find((s) => s.id === seciliId) ?? sablonlar.find((s) => s.varsayilan) ?? sablonlar[0];
   if (sablon === undefined) return <DurumKutusu durum="bos" mesaj="Şablon yok." />;
 
+  const acikTaslak = (s: TeklifFormuSablonu): AcikTaslak | undefined => {
+    const a = taslaklar[s.id];
+    return a !== undefined && !ayni(a.t, taslakOf(a.ilk)) ? a : undefined;
+  };
   const kayitli = taslakOf(sablon);
-  const taslak = taslaklar[sablon.id] ?? kayitli;
-  const degisti = !ayni(taslak, kayitli);
-  const taslakYaz = (f: (t: Taslak) => Taslak) => taslaklarYaz((h) => ({ ...h, [sablon.id]: f(h[sablon.id] ?? kayitli) }));
+  const yazilan = acikTaslak(sablon);
+  const taslak = yazilan?.t ?? kayitli;
+  const degisti = yazilan !== undefined;
+  const baskasiDegistirdi = yazilan !== undefined && !ayni(taslakOf(yazilan.ilk), kayitli);
+  const taslagiBirak = () => { taslaklarYaz(({ [sablon.id]: _, ...geri }) => geri); hataYaz(null); };
+  const taslakYaz = (f: (t: Taslak) => Taslak) => {
+    // Varsayılan şablon arkada değişse de yazılan şablon ekranda kalır.
+    seciliIdYaz(sablon.id);
+    taslaklarYaz((h) => { const a = degisti ? h[sablon.id] : undefined; return { ...h, [sablon.id]: { ilk: a?.ilk ?? sablon, t: f(a?.t ?? kayitli) } }; });
+  };
   const icerikYaz = (parca: Partial<TeklifFormuIcerigi>) => taslakYaz((t) => ({ ...t, icerik: { ...t.icerik, ...parca } }));
   const belge = taslak.icerik.belge ?? BOS_BELGE;
   const belgeYaz = (alan: keyof typeof BOS_BELGE, deger: string) => icerikYaz({ belge: { ...belge, [alan]: deger } });
   const adHatasi = taslak.ad.trim() === '' ? 'Şablon adı boş olamaz.' : undefined;
   const baslikHatasi = taslak.icerik.baslik.trim() === '' ? 'Form başlığı boş olamaz.' : undefined;
 
-  const kurum = kurumTaslak ?? ayar.data.kurum;
-  const kurumDegisti = kurumTaslak !== null && !ayni(kurumTaslak, ayar.data.kurum);
+  const kurumTabani = kurumKaydi ?? ayar.data;
+  const kurum = kurumTaslak ?? kurumTabani.kurum;
+  const kurumDegisti = kurumTaslak !== null && !ayni(kurumTaslak, kurumTabani.kurum);
   const kurumAlanYaz = (alan: keyof TeklifFormuKurumu, deger: string) => kurumTaslakYaz({ ...kurum, [alan]: deger });
 
   return (
@@ -152,7 +169,7 @@ export function TeklifFormuAyari({ tur = 'teklif' }: { tur?: FormTuru }) {
                     <small>{`${s.dil === 'en' ? 'İngilizce' : 'Türkçe'} · ${String(s.icerik.sartlar.length)} şart`}</small>
                   </span>
                   {s.varsayilan && <Rozet ton="tamam">Varsayılan</Rozet>}
-                  {taslaklar[s.id] !== undefined && !ayni(taslaklar[s.id], taslakOf(s)) && <Rozet ton="uyari">Kaydedilmedi</Rozet>}
+                  {acikTaslak(s) !== undefined && <Rozet ton="uyari">Kaydedilmedi</Rozet>}
                 </button>
               </li>
             ))}
@@ -174,17 +191,18 @@ export function TeklifFormuAyari({ tur = 'teklif' }: { tur?: FormTuru }) {
             <Girdi etiket="E-posta" autoComplete="off" maxLength={120} value={kurum.eposta} onChange={(o) => kurumAlanYaz('eposta', o.target.value)} />
           </div>
           <Girdi etiket="Vergi dairesi ve no" autoComplete="off" maxLength={120} value={kurum.vergi} onChange={(o) => kurumAlanYaz('vergi', o.target.value)} />
+          <KayitHatasi ileti={kurumHatasi} yazilanDurur={kurumDegisti} yenile={yeniKurum ? () => { kurumAl(yeniKurum); kurumTaslakYaz(null); kurumHatasiYaz(null); } : undefined} />
           <div className="tc-tf-arac">
             <Dugme
               tur="birincil"
               simge="check"
               disabled={!kurumDegisti}
               yukleniyor={kurumKaydet.isPending}
-              onClick={() => kurumKaydet.mutate({ surum: ayar.data.kurumSurum, kurum })}
+              onClick={() => kurumKaydet.mutate({ surum: kurumTabani.kurumSurum, kurum })}
             >
               Firma bilgilerini kaydet
             </Dugme>
-            {kurumDegisti && <Dugme onClick={() => kurumTaslakYaz(null)}>Vazgeç</Dugme>}
+            {kurumDegisti && <Dugme onClick={() => { kurumTaslakYaz(null); kurumHatasiYaz(null); }}>Vazgeç</Dugme>}
           </div>
         </Kart>
 
@@ -225,18 +243,18 @@ export function TeklifFormuAyari({ tur = 'teklif' }: { tur?: FormTuru }) {
           <SartAlanlari icerik={taslak.icerik} degistir={icerikYaz} />
         </Kart>
 
-        {hata !== null && <p className="tc-sp-hata" role="alert">{hata}</p>}
+        <KayitHatasi ileti={hata} yazilanDurur={degisti} yenile={baskasiDegistirdi ? taslagiBirak : undefined} />
         <div className="tc-tf-arac">
           <Dugme
             tur="birincil"
             simge="check"
             disabled={!degisti || adHatasi !== undefined || baslikHatasi !== undefined}
             yukleniyor={sablonKaydet.isPending}
-            onClick={() => sablonKaydet.mutate({ id: sablon.id, surum: sablon.surum, t: taslak })}
+            onClick={() => sablonKaydet.mutate({ id: sablon.id, surum: baskasiDegistirdi ? yazilan.ilk.surum : sablon.surum, t: taslak })}
           >
             Şablonu kaydet
           </Dugme>
-          {degisti && <Dugme simge="rotate" onClick={() => taslaklarYaz(({ [sablon.id]: _, ...geri }) => geri)}>Kaydedilene dön</Dugme>}
+          {degisti && <Dugme simge="rotate" onClick={taslagiBirak}>Kaydedilene dön</Dugme>}
         </div>
       </div>
 

@@ -87,7 +87,7 @@ export async function teklifFormuVerisi(db: Db, teklifId: number, s: TeklifFormu
     musteri: firma === null ? { ad: null, adres: null, vergiDairesi: null, vergiNo: null }
       : { ad: firma.ad, adres: firmaAdresi(firma), vergiDairesi: firma.vergiDairesi, vergiNo: firma.vergiNo },
     ...formToplamlari(toplam.ara_toplam, toplam.kdv_haric, toplam.kdv_tutari, s.kdvOrani),
-    metin: formMetni(await sorgular.teklifFormMetni(db, teklifId)),
+    metin: formMetni(await sorgular.teklifFormMetni(db, teklifId)), surum: teklif.surum,
     hazirlayan, musteriReferansi,
   };
 }

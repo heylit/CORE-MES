@@ -991,6 +991,8 @@ export const teklifFormuVerisiCevabi = z.object({
   kdvTutari: ondalikMetinSemasi,
   genelToplam: ondalikMetinSemasi,
   metin: teklifFormuMetniSemasi.nullable(),
+  // Metnin okunduğu teklif sürümü: metin bununla yazılır, arada başkası yazdıysa reddedilir.
+  surum: surumSemasi,
   // 4575: "Teklifi veren" ve "Hazırlayan" kutusunda teklifi açan kişi; müşteri referansı teklifin RFQ'sundaki müşteri RFQ numarası (RFQ'suzda null).
   hazirlayan: z.string().nullable(),
   musteriReferansi: z.string().nullable(),

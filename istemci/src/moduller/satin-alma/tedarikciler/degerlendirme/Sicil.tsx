@@ -8,19 +8,22 @@ import { AcilirBolum } from '../../../../ortak/arayuz/AcilirBolum.tsx';
 import { CokSatir, Girdi } from '../../../../ortak/arayuz/Alan.tsx';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { DurumKutusu } from '../../../../ortak/arayuz/DurumKutusu.tsx';
+import { KayitHatasi } from '../../../../ortak/arayuz/KayitHatasi.tsx';
 import { Pencere } from '../../../../ortak/arayuz/Pencere.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
 import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
 import { SayiKarti } from '../../../../ortak/arayuz/SayiKarti.tsx';
 import { Sekmeler } from '../../../../ortak/arayuz/Sekmeler.tsx';
 import { Tablo } from '../../../../ortak/arayuz/Tablo.tsx';
-import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
+import { useAcilisParcasi } from '../../../../ortak/veri/acilis-kaydi.ts';
+import { api, eskiSurumHatasiMi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { dosyaYukle } from '../../../../ortak/veri/dosya-aktarimi.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { DurumEylemleri, MuafiyetTablosu } from './Muafiyet.tsx';
 import { DurumRozeti, TD_LISTE_ANAHTARI, puanMetni, tarihMetni } from './ortak.tsx';
 
-type Cevap = NonNullable<TdAyrintiCevabi['degerlendirme']>['cevaplar'][number];
+type Degerlendirme = NonNullable<TdAyrintiCevabi['degerlendirme']>;
+type Cevap = Degerlendirme['cevaplar'][number];
 export const tdAyrintiAnahtari = (firmaId: number) => ['kalite-merkezi', 'tedarikci-degerlendirmeleri', 'firma', firmaId] as const;
 const ASAMA_ADI = { taslak: 'Taslak', onay_bekliyor: 'Onay bekliyor', onaylandi: 'Onaylandı', geri_gonderildi: 'Geri gönderildi' } as const;
 const SECENEKLER: readonly [TdCevapDegeri, string][] = [['evet', 'Evet'], ['hayir', 'Hayır'], ['ud', 'U/D']];
@@ -113,6 +116,10 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri?: () => vo
     queryFn: () => api.get<TdAyrintiCevabi>(`/kalite-merkezi/tedarikci-degerlendirmeleri/firma/${String(firmaId)}`),
   });
   const d = q.data?.degerlendirme ?? null;
+  // Formu birkaç kişi birlikte doldurabilir: aynı soruyu başkası cevapladıysa üstüne yazılmaz, öteki sorular engel olmaz.
+  const soruCevabi = (x: Degerlendirme | null, no: string) => [x?.id, x?.cevaplar.find((c) => c.soruNo === no)];
+  const { kayit: okunan, yeni, al } = useAcilisParcasi(d, (x) => [...degisen.keys()].map((no) => soruCevabi(x, no)), degisen.size > 0);
+  const [cevapHatasi, cevapHatasiYaz] = useState<string | null>(null);
   const cevaplar = useMemo(() => {
     const m = new Map<string, Cevap>((d?.cevaplar ?? []).map((c) => [c.soruNo, c]));
     for (const [no, c] of degisen) m.set(no, c);
@@ -131,13 +138,14 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri?: () => vo
   const kaydet = useMutation({
     mutationFn: () => {
       const g: TdCevapGovdesi = {
-        surum: d!.surum,
+        surum: okunan!.surum,
         cevaplar: [...degisen.values()].map(({ belgeAdi: _a, gerekce, ...c }): TdCevap => ({ ...c, gerekce: gerekce === null || gerekce.trim() === '' ? null : gerekce.trim() })),
       };
-      return api.post(`/kalite-merkezi/tedarikci-degerlendirmeleri/${String(d!.id)}/cevaplar`, g);
+      return api.post(`/kalite-merkezi/tedarikci-degerlendirmeleri/${String(okunan!.id)}/cevaplar`, g);
     },
+    onMutate: () => { cevapHatasiYaz(null); },
     onSuccess: () => { bildir('tamam', 'Cevaplar kaydedildi'); degisenYaz(new Map()); yenile(); },
-    onError: (h) => { bildir('hata', hataIletisi(h, 'Cevaplar kaydedilemedi.')); },
+    onError: (h) => { cevapHatasiYaz(hataIletisi(h, 'Cevaplar kaydedilemedi.')); if (eskiSurumHatasiMi(h)) yenile(); },
   });
   const asamaEylemi = (eylem: 'gonder' | 'onayla' | 'geri-gonder', govde: object) =>
     api.post(`/kalite-merkezi/tedarikci-degerlendirmeleri/${String(d!.id)}/${eylem}`, { surum: d!.surum, ...govde });
@@ -229,6 +237,11 @@ export function SicilKarti({ firmaId, geri }: { firmaId: number; geri?: () => vo
           <span className="td-not" aria-label="Boş sorular">Boş: {p.eksik.join(', ')}</span>
         )}
       </div>
+      <KayitHatasi ileti={cevapHatasi} yazilanDurur yenile={yeni ? () => {
+        al(yeni);
+        degisenYaz((m) => new Map([...m].filter(([no]) => JSON.stringify(soruCevabi(yeni, no)) === JSON.stringify(soruCevabi(okunan, no)))));
+        cevapHatasiYaz(null);
+      } : undefined} />
       <Sekmeler etiket="Sicil kartı" kimlik="td" secili={sekme} sec={sekmeYaz}
         sekmeler={[
           { anahtar: 'ilk', baslik: 'İlk değerlendirme' }, { anahtar: 'belge', baslik: 'Belgeler' }, { anahtar: 'gecmis', baslik: 'Geçmiş', sayi: a.gecmis.length },
