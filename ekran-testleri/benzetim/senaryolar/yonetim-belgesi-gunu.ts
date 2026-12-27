@@ -26,38 +26,50 @@ export async function pdfYukle(k: Kol, rol: Hesap, dosyaAdi: string): Promise<{ 
 }
 
 // Robotun oturum açtığı hesaplarda Genel Müdür Yardımcısı yok: kendi kişisini açar, müdür ona vekâlet eder. Müdürün kendi rolü değişmez.
-interface Vekalet { veren: number; verenAdi: string; vekaletId: number; surum: number }
-async function vekilKur(k: Kol, bugun: string): Promise<Vekalet> {
+interface Veren { id: number; ad: string; vekalet: Kayit | null }
+async function verenAc(k: Kol): Promise<Veren> {
   const rol = dizi(await k.oku(YONETICI, '/roller'), 'roller').find((r) => r['ad'] === 'Genel Müdür Yardımcısı');
   const verenAdi = k.b.rastgele.kod('kisi');
   const kisi = await k.iste(YONETICI, 'kişi aç', 'POST', '/kisiler', { ad: verenAdi });
   const veren = sayi(kisi, 'id');
   await k.iste(YONETICI, 'kişiye hesap aç', 'POST', `/kisiler/${String(veren)}/hesap-ac`,
     { kullaniciAdi: verenAdi.toLowerCase().replaceAll('-', '.'), rolId: sayi(rol, 'id'), surum: sayi(kisi, 'surum') });
+  return { id: veren, ad: verenAdi, vekalet: null };
+}
+
+async function vekaletVer(k: Kol, bugun: string, veren: Veren): Promise<void> {
   const vekil = await kisiNo(k, MUDUR);
-  const govde = { verenKisiId: veren, vekilKisiId: vekil, baslangic: bugun, bitis: gunEkle(bugun, 1), islemler: [YAYIMLAMA] };
+  const govde = { verenKisiId: veren.id, vekilKisiId: vekil, baslangic: bugun, bitis: gunEkle(bugun, 1), islemler: [YAYIMLAMA] };
   await k.red(KALITE, 'başkası adına vekâlet vermeyi dene', '/kisiler/vekaletler/ekle', govde, /yetki/i);
   await k.red(YONETICI, 'dünden başlayan vekâlet vermeyi dene', '/kisiler/vekaletler/ekle', { ...govde, baslangic: gunEkle(bugun, -1) }, /bugünden önce olamaz/);
   const v = dizi(await k.iste(YONETICI, 'yayımlama vekâleti ver', 'POST', '/kisiler/vekaletler/ekle', govde), 'vekaletler')[0];
+  veren.vekalet = v ?? null;
   await k.denk(YONETICI, 'vekâlet bugün etkin', { durum: 'etkin', islem: YAYIMLAMA }, v);
   await k.red(YONETICI, 'aynı vekâleti ikinci kez vermeyi dene', '/kisiler/vekaletler/ekle', govde, /çakışan/);
-  return { veren, verenAdi, vekaletId: sayi(v, 'id'), surum: sayi(v, 'surum') };
 }
 
-async function vekaletiBitir(k: Kol, v: Vekalet): Promise<void> {
-  await k.iste(YONETICI, 'vekâleti iptal et', 'POST', `/kisiler/vekaletler/${String(v.vekaletId)}/iptal`, { surum: v.surum });
-  await k.denk(MUDUR, 'vekâleti biten müdür yayımlayamaz', { yayimlar: false, hazirlar: true }, kayit(await k.oku(MUDUR, '/yonetim-belgeleri'))['yetki']);
-  const kisi = bul(dizi(await k.oku(YONETICI, '/kisiler'), 'kisiler'), v.veren, 'kişi');
-  await k.iste(YONETICI, 'kişiyi pasife al', 'POST', `/kisiler/${String(v.veren)}/pasife-al`, { surum: sayi(kisi, 'surum') });
+// Kişiyi pasife almak kalan vekâletini de etkisiz kılar; iptal ya da denetimi düşse de yapılır.
+async function vereniKapat(k: Kol, veren: Veren): Promise<void> {
+  try {
+    if (veren.vekalet !== null) {
+      await k.iste(YONETICI, 'vekâleti iptal et', 'POST', `/kisiler/vekaletler/${String(sayi(veren.vekalet, 'id'))}/iptal`, { surum: sayi(veren.vekalet, 'surum') });
+      await k.denk(MUDUR, 'vekâleti biten müdür yayımlayamaz', { yayimlar: false, hazirlar: true }, kayit(await k.oku(MUDUR, '/yonetim-belgeleri'))['yetki']);
+    }
+  } finally {
+    const kisi = bul(dizi(await k.oku(YONETICI, '/kisiler'), 'kisiler'), veren.id, 'kişi');
+    await k.iste(YONETICI, 'kişiyi pasife al', 'POST', `/kisiler/${String(veren.id)}/pasife-al`, { surum: sayi(kisi, 'surum') });
+  }
 }
 
 async function yonetimBelgesi(k: Kol, bugun: string): Promise<void> {
-  const vekalet = await vekilKur(k, bugun);
-  // Belge adımı düşse de vekâlet açık kalmaz: ertesi günün belgesi dünkü kişi adına yayımlanır, ayrı bir hata gibi görünürdü.
+  const veren = await verenAc(k);
+  // Kurulumda ya da belgede hangi adım düşerse düşsün vekâlet açık kalmaz: ertesi günün belgesi dünkü kişi adına yayımlanır, ayrı bir hata
+  // gibi görünürdü.
   try {
-    await belgeninOmru(k, bugun, vekalet.verenAdi);
+    await vekaletVer(k, bugun, veren);
+    await belgeninOmru(k, bugun, veren.ad);
   } finally {
-    await vekaletiBitir(k, vekalet);
+    await vereniKapat(k, veren);
   }
 }
 
@@ -78,6 +90,7 @@ async function belgeninOmru(k: Kol, bugun: string, verenAdi: string): Promise<vo
   const yap = async (rol: Hesap, ad: string, uc: string, g: Kayit): Promise<void> => { son = kayit(await k.iste(rol, ad, 'POST', `${adres}/${uc}`, g)); };
   const taslak = (revNo: string, revTarihi: string, neDegisti: string | null = null): Kayit => govde({ revNo, revTarihi, neDegisti, dosya: null });
   const okurdaki = async (): Promise<Kayit | undefined> => dizi(await k.oku(OPERATOR, '/yonetim-belgeleri'), 'belgeler').find((b) => b['id'] === id);
+  const acan = async (): Promise<Kayit> => { const l = dizi(await k.oku(OPERATOR, adres), 'surumler'); return { surum: l.length, revNo: l[0]?.['revNo'] }; };
 
   await k.denk(OPERATOR, 'yayımlanmayan belgeyi okuyan görmez', { gorunur: false }, { gorunur: (await okurdaki()) !== undefined });
   await k.red(KALITE, 'revizyon numarası olmadan onaya göndermeyi dene', `${adres}/onaya-gonder`, govde(), /Revizyon numarası girin/);
@@ -94,6 +107,7 @@ async function belgeninOmru(k: Kol, bugun: string, verenAdi: string): Promise<vo
   await yap(MUDUR, 'gerekçeyle geri çevir', 'geri-cevir', govde({ neden: 'BNZ-GERI' }));
   await k.denk(KALITE, 'geri çevrilen taslak yayımlanmadı', { durum: 'taslak', acik: 'taslak' }, { durum: kayit(son['belge'])['durum'], acik: kayit(kayit(son['belge'])['acik'])['durum'] });
   await yap(KALITE, 'düzeltip onaya gönder', 'onaya-gonder', govde());
+  await k.red(KALITE, 'hazırlayan kendi belgesini yayımlamayı dene', `${adres}/yayimla`, govde({ gozdenGecirme: null }), /yetki/i);
   await k.red(YONETICI, 'her yetkisi olan yöneticiyle yayımlamayı dene', `${adres}/yayimla`, govde({ gozdenGecirme: null }), /yalnız Genel Müdür Yardımcısı/);
   await k.biri(MUDUR, 'iki kez yayımla: biri yazılır', [MUDUR, MUDUR], `${adres}/yayimla`, govde({ gozdenGecirme: gunEkle(bugun, 365) }), /değiştirildi|onay beklemiyor|taslak yok/);
 
@@ -110,6 +124,7 @@ async function belgeninOmru(k: Kol, bugun: string, verenAdi: string): Promise<vo
   await yap(KALITE, 'ne değiştiğini yaz', 'taslak-kaydet', taslak('01', bugun, 'BNZ-DEGISIKLIK'));
   await yap(KALITE, 'yeni sürümü onaya gönder', 'onaya-gonder', govde());
   await k.denk(OPERATOR, 'yeni sürüm onaydayken okuyan eskisini görür', { revNo: '00' }, await okurdaki());
+  await k.denk(OPERATOR, 'belgeyi açan okuyan da onaydaki sürümü görmez', { surum: 1, revNo: '00' }, await acan());
   await yap(MUDUR, 'yeni sürümü yayımla', 'yayimla', govde({ gozdenGecirme: null }));
   const gorulen = dizi(await k.oku(OPERATOR, adres), 'surumler');
   const durumu = (revNo: string): unknown => gorulen.find((s) => s['revNo'] === revNo)?.['durum'];

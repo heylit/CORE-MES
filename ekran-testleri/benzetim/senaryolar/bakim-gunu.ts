@@ -140,18 +140,23 @@ async function tezgahBakimi(k: Kol): Promise<void> {
     return kayit(satir);
   };
   const canli = async (): Promise<Kayit | undefined> => dizi(await k.oku(MUDUR, '/makine-canli-durumlari'), 'durumlar').find((d) => d['makineId'] === id);
-  await k.denk(MUDUR, 'işi olmayan tezgâh boş görünür', { durum: 'bos' }, await canli());
-  await k.red(OPERATOR, 'operatörle bakıma almayı dene', adres, { durum: 'bakim', aciklama: null, surum: 0 }, /yetki/i);
-  const ilk = await yaz('tezgâhı bakıma al', { durum: 'bakim', aciklama: 'BNZ-BAKIM', surum: 0 });
-  await k.denk(MUDUR, 'tezgâh bakımda görünür, açıklaması okunur', { durum: 'bakim', aciklama: 'BNZ-BAKIM' }, await canli());
-  const govde = { durum: 'ariza', aciklama: 'BNZ-ARIZA', surum: sayi(ilk, 'surum') };
-  await k.biri(MUDUR, 'arızayı iki kez yaz: biri yazılır', [MUDUR, YONETICI], adres, govde, DEGISTI);
-  await k.denk(MUDUR, 'tezgâh arızalı görünür', { durum: 'ariza', aciklama: 'BNZ-ARIZA' }, await canli());
-  await k.red(MUDUR, 'eski sayfadan "çalışır" yazmayı dene', adres, { ...govde, durum: 'calisir' }, DEGISTI);
-  await yaz('tezgâhı yeniden çalışır yap', { durum: 'calisir', aciklama: null, surum: sayi(ilk, 'surum') + 1 });
-  await k.denk(MUDUR, '"çalışır" yazılan işsiz tezgâh çalışıyor değil, boştur', { durum: 'bos' }, await canli());
-  await k.iste(MUDUR, 'tezgâhı pasife al', 'POST', `/makineler/${String(id)}/guncelle`, { ...tezgah, aktif: false, surum: sayi(mak, 'surum') });
-  await k.red(MUDUR, 'pasif tezgâhı bakıma almayı dene', adres, { durum: 'bakim', aciklama: null, surum: sayi(ilk, 'surum') + 2 }, /Pasif makineye durum verilmez/);
+  let son: Kayit = {};
+  // Yarıda düşen denemenin tezgâhı arızalı ve açık kalmasın.
+  try {
+    await k.denk(MUDUR, 'işi olmayan tezgâh boş görünür', { durum: 'bos' }, await canli());
+    await k.red(OPERATOR, 'operatörle bakıma almayı dene', adres, { durum: 'bakim', aciklama: null, surum: 0 }, /yetki/i);
+    const ilk = await yaz('tezgâhı bakıma al', { durum: 'bakim', aciklama: 'BNZ-BAKIM', surum: 0 });
+    await k.denk(MUDUR, 'tezgâh bakımda görünür, açıklaması okunur', { durum: 'bakim', aciklama: 'BNZ-BAKIM' }, await canli());
+    const govde = { durum: 'ariza', aciklama: 'BNZ-ARIZA', surum: sayi(ilk, 'surum') };
+    await k.biri(MUDUR, 'arızayı iki kez yaz: biri yazılır', [MUDUR, YONETICI], adres, govde, DEGISTI);
+    await k.denk(MUDUR, 'tezgâh arızalı görünür', { durum: 'ariza', aciklama: 'BNZ-ARIZA' }, await canli());
+    await k.red(MUDUR, 'eski sayfadan "çalışır" yazmayı dene', adres, { ...govde, durum: 'calisir' }, DEGISTI);
+    son = await yaz('tezgâhı yeniden çalışır yap', { durum: 'calisir', aciklama: null, surum: sayi(ilk, 'surum') + 1 });
+    await k.denk(MUDUR, '"çalışır" yazılan işsiz tezgâh çalışıyor değil, boştur', { durum: 'bos' }, await canli());
+  } finally {
+    await k.iste(MUDUR, 'tezgâhı pasife al', 'POST', `/makineler/${String(id)}/guncelle`, { ...tezgah, aktif: false, surum: sayi(mak, 'surum') });
+  }
+  await k.red(MUDUR, 'pasif tezgâhı bakıma almayı dene', adres, { durum: 'bakim', aciklama: null, surum: sayi(son, 'surum') }, /Pasif makineye durum verilmez/);
 }
 
 async function aracMasrafi(k: Kol, bugun: string): Promise<void> {
