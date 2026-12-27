@@ -96,7 +96,7 @@ export function openModal(html: string, narrow: boolean | "wide" = false, sticky
   const f = $("#modal-root input:not([type=hidden]):not([disabled]), #modal-root select, #modal-root textarea"); if (f) f.focus();
 }
 export function closeModal(): void { $("#modal-root").innerHTML = ""; if (BULK && !BULK.inline) BULK = null; pencereKapandi(); }
-// Esc, çarpı ve perde: yazılıp kaydedilmeyen varken bekçi durdurur ve sorar. Pencerenin kendi "Vazgeç" düğmesi açık karardır, sormaz.
+// Esc, çarpı, perde ve "Kapat": yazılıp kaydedilmeyen varken bekçi durdurur ve sorar. Pencerenin kendi "Vazgeç" düğmesi açık karardır, sormaz.
 function kapatmayiIste(): void {
   if (pencereBekcisi?.() === true) return;
   if (BULK && !BULK.inline) bulkClose(); else closeModal();
@@ -1124,7 +1124,7 @@ const ACTIONS: Record<string, Action> = {
   // Panoda 40'tan fazla talebi olan sütun: o durumun listesi açılır (2412-2).
   "pano-sutun": el => { V.view = "list"; V.status = el.dataset.v || "all"; render(); },
   "period": el => { V.period = el.dataset.v as ViewState["period"]; render(); },
-  "close": el => { if (el.classList.contains("tc-pencere-kapat")) kapatmayiIste(); else closeModal(); },
+  "close": el => { if (el.textContent.trim() === "Vazgeç") closeModal(); else kapatmayiIste(); },
   "toggle": el => { const t = $("#" + el.dataset.t!); if (t) t.hidden = !t.hidden; },
   "copy-tm": () => { void copyText($("#tm-ta").value); },
   "confirm-yes": () => { const f = confirmCb; confirmCb = null; closeModal(); if (f) f(); },

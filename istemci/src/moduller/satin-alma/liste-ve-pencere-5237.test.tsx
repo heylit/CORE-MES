@@ -126,7 +126,7 @@ describe('5237: satın alma listelerinde arama adreste durur', () => {
 
 // Pencereler merkezin DOM'unda, soru React'tadır; sayfa uygulamadaki gibi açılır.
 describe('5237: merkezin penceresi yazılanı sormadan silmez', () => {
-  const ICERIK = '<div class="mh"><h2>ORN form</h2></div><div class="mb"><label>Not<textarea id="orn-not">eski</textarea></label></div><div class="mf"><button data-act="close">Vazgeç</button></div>';
+  const ICERIK = '<div class="mh"><h2>ORN form</h2></div><div class="mb"><label>Not<textarea id="orn-not">eski</textarea></label></div><div class="mf"><button data-act="close">Vazgeç</button><button data-act="close">Kapat</button></div>';
   const pencere = () => screen.queryByRole('dialog', { name: 'ORN form' });
   const soru = () => screen.queryByRole('dialog', { name: 'Yazdıklarınız kaydedilmedi' });
   const not = () => screen.getByLabelText<HTMLTextAreaElement>('Not');
@@ -138,7 +138,8 @@ describe('5237: merkezin penceresi yazılanı sormadan silmez', () => {
   const yaz = (deger: string) => { not().focus(); fireEvent.input(not(), { target: { value: deger } }); };
   const YOLLAR: [string, () => void][] = [
     ['Esc', () => { fireEvent.keyDown(not(), { key: 'Escape' }); }],
-    ['çarpı', () => { fireEvent.click(within(pencere()!).getByRole('button', { name: 'Kapat' })); }],
+    ['çarpı', () => { fireEvent.click(within(pencere()!).getAllByRole('button', { name: 'Kapat' })[0]!); }],
+    ['alttaki "Kapat"', () => { fireEvent.click(within(pencere()!).getAllByRole('button', { name: 'Kapat' })[1]!); }],
     ['perde', () => { fireEvent.click(pencere()!.closest('.tc-perde')!); }],
   ];
 
