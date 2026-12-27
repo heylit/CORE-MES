@@ -513,6 +513,12 @@ export interface OneriGirdisi {
   o: Is; D: KontrolTakvimi; takimlar: readonly { id: string; name: string; life: number }[];
   planliDurus: { reason?: string; title?: string } | null; molada: boolean;
   sonDurusNedeni: string | null; siradaki: Is | null | undefined;
+  molaKodu?: string | null;
+}
+const MOLA_KODU = 'D-09';
+// Nedenin adı ve numarası değişebilir; listede değişmeyen anahtar varsa mola nedeni ondan bulunur. Anahtarlı listede mola yoksa önerilmez.
+export function molaNedeni(nedenler: readonly { code: string; k?: string | null }[]): string | null {
+  return nedenler.some((r) => r.k) ? nedenler.find((r) => r.k === 'mola')?.code ?? null : MOLA_KODU;
 }
 export function durusOnerileri(g: OneriGirdisi): { code: string; why: string }[] {
   const { o, D } = g;
@@ -525,7 +531,8 @@ export function durusOnerileri(g: OneriGirdisi): { code: string; why: string }[]
     if (kalan < t.life * 0.12) cikti.push({ code: 'D-04', why: `${t.name} ömrü: ${Math.max(0, kalan)} parça kaldı` });
   }
   if (g.planliDurus && g.planliDurus.reason) cikti.unshift({ code: g.planliDurus.reason, why: `Takvimde planlı: ${g.planliDurus.title || ''}` });
-  if (g.molada) cikti.push({ code: 'D-08', why: 'Mola saati' });
+  const mola = g.molaKodu === undefined ? MOLA_KODU : g.molaKodu;
+  if (g.molada && mola !== null) cikti.push({ code: mola, why: 'Mola saati' });
   if (g.sonDurusNedeni) cikti.push({ code: g.sonDurusNedeni, why: 'Son duruş nedeni' });
   if (g.siradaki && hazirlikYarimdanAz(g.siradaki) && Math.max(0, o.target - o.good) < 30) cikti.push({ code: 'D-01', why: 'Sıradaki iş için malzeme hazır değil' });
   return cikti;

@@ -80,7 +80,7 @@ import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
 import { siraNedenleri } from './sira-nedeni.ts';
 import { beklenenAdimMetni, bekleyenIsMetni, ekrandakiBekleyen, siradakiIs, useSiraTakibi } from './siradaki-is.ts';
 import {
-  DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, hazirlikMetni,
+  DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, molaNedeni, hazirlikMetni,
   bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, ilkParcaKalemleri, ilkParcaKapisi, uzakKendiligindenAcilir, isSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni, olcumuGeriAl, kontrolTakvimi, numuneAraligi, gitmemisSayimVar, simgeSec, bekletmeGorevi, bekletmeNotu, BEKLEMEDE_KAPALI,
   takimUyarilari, tonAdi, uyariAnahtari, sunucuOraniniYaz, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, sayilmamisAdet, sayimKaydiKimligi, sayimsizBitirme, fazlaMetni, FAZLA_ARTI, hedefiSifirMi, hedefDoluMu, tmiIlkParcaGerekli,
   type IsAdimi,
@@ -1394,7 +1394,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     const dw = suankiDurus(MACHINE, t, ayarlar.planliDuruslar, tesis);
     const molada = (anlikVardiya(t, ayarlar.vardiyalar, ayarlar.tatiller).breaks || []).some((b) => t >= b.s - 10 * 60e3 && t <= b.e);
     const son = segs.slice().reverse().find((s) => s.s === 'stopped' && s.n);
-    return durusOnerileri({ o, D, takimlar: RL.prod.tools, planliDurus: dw ? dw.d : null, molada, sonDurusNedeni: son?.n ?? null, siradaki: nextOrder });
+    return durusOnerileri({ o, D, takimlar: RL.prod.tools, planliDurus: dw ? dw.d : null, molada, molaKodu: molaNedeni(ayarlar.durusNedenleri), sonDurusNedeni: son?.n ?? null, siradaki: nextOrder });
   };
 
   live.current = {

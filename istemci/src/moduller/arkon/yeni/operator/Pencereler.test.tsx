@@ -91,19 +91,46 @@ describe('Duruş nedeni penceresi (696)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Mola/ }));
     expect(kayit).toEqual(['P-01']);
   });
-  it('4870 T2: sık nedenler önde, önerilen yinelenmez; kalanlar "Diğer nedenler" altında türüne göre durur', () => {
+  const COK = [
+    ...nedenler, { code: 'D-02', l: 'Makine arızası', cat: 'u', durum: 'durdu' }, { code: 'D-03', l: 'Elektrik kesintisi', cat: 'u', durum: 'durdu' },
+    { code: 'D-10', l: 'Pasif neden', cat: 'p', durum: 'bitti', active: false }, { code: 'ORN-99', l: 'Sonradan eklenen', cat: 'u', durum: 'durdu' },
+  ] as unknown as DurusNedeni[];
+  const sigmaz = () => {
+    const eski = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get(this: HTMLElement) { return this.dataset['duzen'] === 'hepsi' ? 1200 : 0; } });
+    return () => { if (eski) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', eski); else Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight'); };
+  };
+  const adlar = (ad: string) => within(screen.getByRole('group', { name: ad })).getAllByRole('button').map((b) => b.querySelector('b')?.textContent);
+  it('5342: sığan ekranda bütün nedenler gruplarıyla birden görünür; önerilen yinelenmez, pasif çıkmaz, sonradan eklenen kaybolmaz', () => {
     const kayit: string[] = [];
-    const L = [...nedenler, { code: 'D-02', l: 'Takım değişimi', cat: 'u', durum: 'durdu' }, { code: 'D-03', l: 'Arıza', cat: 'u', durum: 'durdu' }] as unknown as DurusNedeni[];
-    render(<DurusPenceresi istasyon="ORN-1" nedenler={L} sayim={[{ kod: 'D-01', kayit: 9 }, { kod: 'D-02', kayit: 5 }]} oneriler={[{ code: 'D-01', why: 'malzeme yok' }]}
-      otomatikCagri={false} kapat={() => {}} kaydet={(r) => kayit.push(r.code)} />);
+    render(<DurusPenceresi istasyon="ORN-1" nedenler={COK} sayim={[{ kod: 'D-02', kayit: 9 }]} oneriler={[{ code: 'D-01', why: 'malzeme yok' }]} otomatikCagri={false} kapat={() => {}} kaydet={(r) => kayit.push(r.code)} />);
+    expect([adlar('Malzeme'), adlar('Makine ve enerji'), adlar('İş emri ve diğer')]).toEqual([['Malzeme bekleniyor'], ['Makine arızası', 'Elektrik kesintisi'], ['Mola', 'Sonradan eklenen']]);
     expect(screen.getAllByRole('button', { name: /Malzeme bekleniyor/ })).toHaveLength(1);
-    expect(within(screen.getByRole('group', { name: 'Bu istasyonda sık seçilen' })).getAllByRole('button').map((b) => b.querySelector('b')?.textContent)).toEqual(['Takım değişimi']);
-    expect(screen.queryByRole('button', { name: /Mola/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Malzeme bekleniyor/ }).dataset['onerilen']).toBe('true');
+    expect(screen.queryByRole('button', { name: /Pasif neden|Diğer nedenler/ })).toBeNull();
     kilitBitsin();
-    fireEvent.click(screen.getByRole('button', { name: 'Diğer nedenler (2)', expanded: false }));
-    expect(within(screen.getByRole('group', { name: /Planlı duruş/ })).getAllByRole('button')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: /Mola/ }));
-    expect(kayit).toEqual(['P-01']);
+    fireEvent.click(screen.getByRole('button', { name: /Sonradan eklenen/ }));
+    expect(kayit).toEqual(['ORN-99']);
+  });
+  it('5342: sığmayan ekranda önce gruplar; grup açılınca yeni nedenler de kilitli başlar, Gruplar geri döner', () => {
+    const geri = sigmaz();
+    try {
+      const kayit: string[] = [];
+      render(<DurusPenceresi istasyon="ORN-1" nedenler={COK} sayim={[{ kod: 'D-02', kayit: 9 }]} oneriler={[{ code: 'D-01', why: 'malzeme yok' }]} otomatikCagri={false} kapat={() => {}} kaydet={(r) => kayit.push(r.code)} />);
+      expect(adlar('Sık seçilen')).toEqual(['Malzeme bekleniyor', 'Makine arızası']);
+      expect(screen.queryByRole('button', { name: /Elektrik kesintisi/ })).toBeNull();
+      const grup = () => screen.getByRole('button', { name: 'Makine ve enerji, 2 neden' });
+      fireEvent.click(grup());
+      expect(screen.queryByRole('dialog', { name: 'Neden durdu? · Makine ve enerji' }), 'Durdur\'un ikinci dokunuşu grup açmaz').toBeNull();
+      kilitBitsin(); fireEvent.click(grup());
+      const neden = () => screen.getByRole('button', { name: /Elektrik kesintisi/ });
+      fireEvent.click(neden());
+      expect(kayit).toEqual([]);
+      fireEvent.click(screen.getByRole('button', { name: 'Gruplar' }));
+      expect(grup()).toBeTruthy();
+      kilitBitsin(); fireEvent.click(grup()); kilitBitsin(); fireEvent.click(neden());
+      expect(kayit).toEqual(['D-03']);
+    } finally { geri(); }
   });
 });
 

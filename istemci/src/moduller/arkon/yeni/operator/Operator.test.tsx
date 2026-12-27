@@ -2613,7 +2613,7 @@ describe('A1 Üretim Terminali CORE reddi bildirimi', () => {
       fireEvent.click(within(cubuk()).getByRole('button', { name: /İşi Başlat/ }));
       fireEvent.click(await within(cubuk()).findByRole('button', { name: /Durdur/ }, { timeout: 10000 }));
       const pencere = await screen.findByRole('dialog', { name: 'Neden durdu?' });
-      const neden = await waitFor(() => { const b = pencere.querySelector<HTMLButtonElement>('.tc-ay1-neden:not([data-kilitli])'); expect(b?.disabled).toBe(false); return b; });
+      const neden = await waitFor(() => { const b = pencere.querySelector<HTMLButtonElement>('.tc-dn-karo:not([data-kilitli])'); expect(b?.disabled).toBe(false); return b; });
       fireEvent.click(neden!);
       await waitFor(() => { expect(bildirimler()).toContain(`CORE kabul etmedi · ${RET}`); }, { timeout: 10000 });
       expect(bildirimler().filter((m) => m?.includes(RET))).toHaveLength(1);
