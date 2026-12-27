@@ -44,7 +44,9 @@ describe('toplu eklemede Logo kodu denetimi (gerçek PostgreSQL)', () => {
     await ortam.sahip.sorgu("INSERT INTO logo_malzeme_kodu (kod, son_okuma) VALUES ('ORN.10 A', now()), ('ORN-LİSTE', now())");
     await okundu(0);
     // Boşluk ve harf büyüklüğü fark etmez; yalnız kod listesinde duran kodun adı yoktur.
-    assert.deepEqual(await cevap(['orn.10a', 'orn-liste', 'ORN-YOK']), {
+    // Kartların sırası veritabanının harf sırasına bağlıdır, ekran da sıraya bakmaz: burada sabitlenir.
+    const { bakildi, kartlar } = await cevap(['orn.10a', 'orn-liste', 'ORN-YOK']);
+    assert.deepEqual({ bakildi, kartlar: kartlar.sort((a, b) => (a.istenen < b.istenen ? -1 : 1)) }, {
       bakildi: true, kartlar: [{ istenen: 'orn-liste', kod: 'ORN-LİSTE', ad: null }, { istenen: 'orn.10a', kod: 'ORN.10 A', ad: 'ORN çelik' }],
     });
   });
