@@ -16,7 +16,7 @@ import {
   satisSevkleriCevabi, satisSevkleriSorgusu, satisSiparisleriCevabi, satisSiparisleriSorgusu, ayarCevabi, ayarGuncelleGovdesi, belgeCevabi, belgeDuzeltGovdesi, belgeEkleGovdesi, belgeListesiCevabi, butceGovdesi, 
   cekCevabi, cekDuzeltGovdesi, cekEkleGovdesi, cekListesiCevabi, cekSonucGovdesi, ciroGovdesi, dagilimListesiCevabi, dagitGovdesi,
   duzenliOdemeGovdesi, duzenliOdemeGuncelleGovdesi, duzenliOdemeListesiCevabi, duzenliOdemeSemasi, duzenliOdendiGovdesi, esitleGovdesi,
-  aylikSeriCevabi, aylikSeriSorgusu, beklenenOdemelerCevabi, beklenenTahsilatlarCevabi, esitlemeListesiCevabi, finansListeSorgusu, finansOzetiCevabi, hesapCevabi, hesapEkleGovdesi, hesapGuncelleGovdesi, hesapListesiCevabi, donemAcGovdesi, donemKilidiDurumuCevabi, donemKilitleGovdesi, donemKilitleriCevabi, iptalGovdesi, kapanisGovdesi, onayAyariCevabi, onayAyariGovdesi, onayKararGovdesi, onayRedGovdesi, onayTalepGovdesi, onayTalepleriCevabi, onayTalepleriSorgusu, onayTalebiCevabi, onayUygulaGovdesi, onayVazgecGovdesi, onayliBosGovdesi, onayliSurumGovdesi,
+  aylikSeriCevabi, aylikSeriSorgusu, beklenenOdemelerCevabi, beklenenTahsilatlarCevabi, esitlemeListesiCevabi, finansListeSorgusu, iptalliListeSorgusu, finansOzetiCevabi, hesapCevabi, hesapEkleGovdesi, hesapGuncelleGovdesi, hesapListesiCevabi, donemAcGovdesi, donemKilidiDurumuCevabi, donemKilitleGovdesi, donemKilitleriCevabi, iptalGovdesi, kapanisGovdesi, onayAyariCevabi, onayAyariGovdesi, onayKararGovdesi, onayRedGovdesi, onayTalepGovdesi, onayTalepleriCevabi, onayTalepleriSorgusu, onayTalebiCevabi, onayUygulaGovdesi, onayVazgecGovdesi, onayliBosGovdesi, onayliSurumGovdesi,
   kapanisListesiCevabi, faizEkleGovdesi, faizListesiCevabi, genelGiderOraniEkleGovdesi, genelGiderOraniListesiCevabi, genelGiderOnerisiSorgusu, genelGiderOnerisiCevabi, genelGiderBelgedenEkleGovdesi, kdvOraniEkleGovdesi, kdvOraniKapatGovdesi, kdvOraniListesiCevabi, kurFaizAraligiCevabi, kurFaizAraligiSorgusu, kurFaizOzetiCevabi, kurFaizTopluCevabi, kurFaizTopluGovdesi, kurListesiCevabi, kurCiftiGovdesi, kurCiftiGuncelleGovdesi, kurCiftiListesiCevabi, oranAraligiCevabi, oranEkleGovdesi, oranListesiCevabi, oranOzetiCevabi, oranTopluCevabi, oranTopluGovdesi,
   mahsupCevabi, mahsupEkleGovdesi, mahsupListesiCevabi, odemeCevabi, odemeEkleGovdesi, odemeListesiCevabi, oneriDurumuGovdesi, oneriListesiCevabi,
   maliyetCevabi, maliyetKaldirCevabi, maliyetKaldirGovdesi, maliyetKaldirParametresi, maliyetListesiCevabi, saatlikMaliyetListesiCevabi, saatlikMaliyetTuruParametresi, malzemeMaliyetListesiCevabi, maliyetTuruParametresi, maliyetYazGovdesi, amortismanCevabi, sabitKiymetCevabi, sabitKiymetEkleGovdesi, sabitKiymetGuncelleGovdesi, sabitKiymetListesiCevabi, sabitKiymetPasifGovdesi, makineIdParametresi, makineSabitKiymetleriCevabi,
@@ -69,9 +69,9 @@ const anahtarCevap = zod.object({}).passthrough();
 
 export const paraUclari = [
   // Personel kaleminin birimi yalnız bütün bütçeyi görene gider (4947 madde 22).
-  uc({ yontem: 'GET', yol: '/finans/belgeler', yetki: 'finans.oku', sorgu: finansListeSorgusu, cevap: belgeListesiCevabi,
+  uc({ yontem: 'GET', yol: '/finans/belgeler', yetki: 'finans.oku', sorgu: iptalliListeSorgusu, cevap: belgeListesiCevabi,
     isle: async ({ db, kullanici, sorgu }) => satirlariGizle(kullanici, await servis.listele<BelgeCevabi['belge']>(db, 'belge', sorgu)) }),
-  oku('/finans/odemeler', 'odeme', odemeListesiCevabi),
+  uc({ yontem: 'GET', yol: '/finans/odemeler', yetki: 'finans.oku', sorgu: iptalliListeSorgusu, cevap: odemeListesiCevabi, isle: ({ db, sorgu }) => servis.listele(db, 'odeme', sorgu) }),
   oku('/finans/dagitimlar', 'dagilim', dagilimListesiCevabi),
   oku('/finans/mahsuplar', 'mahsup', mahsupListesiCevabi),
   oku('/finans/cekler', 'cek', cekListesiCevabi),

@@ -103,18 +103,21 @@ const LISTELER = {
 } as const;
 export type ListeAdi = keyof typeof LISTELER;
 
-export async function listeSay(db: Db, ad: ListeAdi, iptalDahil: boolean): Promise<number> {
+// Hangi satırlar: yalnız geçerliler, iptaller dahil hepsi ya da yalnız iptaller. Koşul sabittir, istekten metin girmez.
+export type ListeKapsami = 'gecerli' | 'hepsi' | 'iptal';
+const kapsamKosulu = (iptal: string, kapsam: ListeKapsami): string => ({ gecerli: iptal, hepsi: 'true', iptal: `NOT (${iptal})` })[kapsam];
+export async function listeSay(db: Db, ad: ListeAdi, kapsam: ListeKapsami): Promise<number> {
   const l = LISTELER[ad];
-  return (await db.tek<{ n: number }>(`SELECT count(*)::int AS n FROM ${l.kaynak} WHERE ($1 OR ${l.iptal})`, [iptalDahil]))?.n ?? 0;
+  return (await db.tek<{ n: number }>(`SELECT count(*)::int AS n FROM ${l.kaynak} WHERE ${kapsamKosulu(l.iptal, kapsam)}`))?.n ?? 0;
 }
 // Günlük skor bütün geçmişi ister (ekranın sayfa sayfa okuduğu listenin tamamı, aynı sırayla).
 export function listeTumu<T>(db: Db, ad: ListeAdi): Promise<T[]> {
   const l = LISTELER[ad];
   return db.sorgu<T>(`SELECT ${l.secim} FROM ${l.kaynak} WHERE ${l.iptal} ORDER BY ${l.sira}`);
 }
-export function listeSatirlari<T>(db: Db, ad: ListeAdi, iptalDahil: boolean, dilim: ListeDilimi): Promise<T[]> {
+export function listeSatirlari<T>(db: Db, ad: ListeAdi, kapsam: ListeKapsami, dilim: ListeDilimi): Promise<T[]> {
   const l = LISTELER[ad];
-  return db.sorgu<T>(`SELECT ${l.secim} FROM ${l.kaynak} WHERE ($1 OR ${l.iptal}) ORDER BY ${l.sira} LIMIT $2 OFFSET $3`, [iptalDahil, dilim.sinir, dilim.atla]);
+  return db.sorgu<T>(`SELECT ${l.secim} FROM ${l.kaynak} WHERE ${kapsamKosulu(l.iptal, kapsam)} ORDER BY ${l.sira} LIMIT $1 OFFSET $2`, [dilim.sinir, dilim.atla]);
 }
 
 // ---- tekil okumalar (kilitli) ----

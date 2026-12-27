@@ -24,6 +24,8 @@ export interface DurduranKarar {
   zaman: string;
   // Emrin adımı başlamış mı: çıkış yolu iptal ya da arşivdir.
   basladi: boolean;
+  // 5041: durduranların hiçbirinin kararı verilmemiş. Hurda ya da yeniden oluştur kararı da durduruyorsa emrin akıbeti bellidir, kimseden karar beklenmez.
+  kararBekler: boolean;
 }
 
 // ECO başına emrin kendi satırı, yoksa bölündüğü en yakın üst emrin satırı geçerlidir; katılmış kolun bekleyen kararı da durdurur.
@@ -45,7 +47,7 @@ export function durduranKarar(zincir: readonly KararZinciri[], kararlar: readonl
     .map(({ k }) => k).sort((a, b) => Date.parse(a.yayin) - Date.parse(b.yayin) || a.no.localeCompare(b.no));
   const ilk = durduran[0];
   if (ilk === undefined || ilk.etki === 'serbest') return null;
-  return { no: ilk.no, etki: ilk.etki, kisiId: ilk.kisiId, zaman: ilk.yayin, basladi: yol[0]?.basladi ?? false };
+  return { no: ilk.no, etki: ilk.etki, kisiId: ilk.kisiId, zaman: ilk.yayin, basladi: yol[0]?.basladi ?? false, kararBekler: durduran.every((k) => k.etki === 'bekliyor') };
 }
 
 // Emre katılmış kollardan hurdaya ayrılması kararlaştırılanlar: parçası emrin sağlamına karışmıştır, atölye ayırır.

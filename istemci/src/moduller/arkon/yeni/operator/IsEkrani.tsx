@@ -95,7 +95,7 @@ export function BuyukTus({ duzen, isAnahtari, iyi, eylem, erken, bilgi, not, alt
       : x.tur !== 'durum' ? null
         : x.d.tut ? <Orb key={anahtar} simge={x.d.simge} etiket={x.d.etiket} ton={tonDurumu(x.d.ton)} disabled={!!x.d.kapali || kilitli} basiliTutMs={1200} tetikle={() => { eylem(x.d); }} erkenBirakinca={() => { erken(x.d.etiket); }} />
           : bakiliyor && x.d.eylem === 'start' ? tus('Bakılıyor', 'clock', 'basla', true, () => undefined, 'talimat ve hazırlık okunuyor')
-            : tus(x.d.etiket, x.d.simge, 'basla', !!x.d.kapali, () => { eylem(x.d); }, x.d.eylem === 'start' ? altYazi : null);
+            : tus(x.d.etiket, x.d.simge, 'basla', !!x.d.kapali, () => { eylem(x.d); }, x.d.eylem === 'start' || x.d.eylem === 'resume' || x.d.eylem === 'restart' ? altYazi : null);
   if (govde === null && not === null) return null;
   return (
     <div className="tc-ie-ana" role="group" aria-label="Sıradaki adım">

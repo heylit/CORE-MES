@@ -81,7 +81,7 @@ describe('ileri tarih ve belge no (gerçek PostgreSQL)', () => {
     const red = await belge({ belgeNo: 'dn-harf-1' });
     assert.equal(red.durum, 409, JSON.stringify(red.govde));
     assert.equal((red.govde as unknown as { alan?: string }).alan, 'belgeNo');
-    tamam(await yaz(`/finans/belgeler/${ilk.id}/iptal`, { surum: ilk.surum, neden: null }));
+    tamam(await yaz(`/finans/belgeler/${ilk.id}/iptal`, { surum: ilk.surum, neden: 'Deneme' }));
     tamam(await belge({ belgeNo: 'dn-harf-1' }));
     const satir = { belgeTarihi: bugun, yon: 'gider', kategori: 'kira', firma: 'Deneme Firma', tutar: 10, kdvOrani: 20, vade: bugun };
     assert.equal((await yaz('/finans/toplu-ice-aktar', { satirlar: [{ ...satir, belgeNo: 'DN-HARF-1' }] })).durum, 409);

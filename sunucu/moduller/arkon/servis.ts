@@ -1836,18 +1836,43 @@ export async function refakatKartlari(db: Db, kullanici: Kullanici, istasyonKodu
 }
 // 393 d sonrası makine seçicisi: emrin istasyonundaki makinelerin ayrımı, başlatma denetimiyle aynı kuraldan (uretim-emirleri). Ayrım başka
 // emrin numarasını ve saatini taşır: kapsam dışındaki istasyonun ayrımı okunmaz. Emir yoksa ya da istasyonsuzsa seçici bugünkü gibi kalır.
-export async function makineAyrimlari(db: Db, kullanici: Kullanici, emirId: number): Promise<MakineAyrimlariCevabi> {
+export async function makineAyrimlari(db: Db, kullanici: Kullanici, { emirId, paket }: { emirId: number; paket?: string | undefined }): Promise<MakineAyrimlariCevabi> {
   await rolGerekli(db, kullanici);
   const emir = await emirOzeti(db, emirId);
   const istasyon = emir === null ? null : await istasyonGetir(db, emir.istasyonId);
-  if (istasyon === null) return { planMakinesi: null, ayrimlar: [] };
+  if (istasyon === null) return { planMakinesi: null, ayrimlar: [], bozuklar: [] };
   if (!kapsamdaMi(await kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri), istasyon.isMerkeziId)) throw kapsamDisi();
   const kodlar = new Map((await istasyondakiMakineler(db, istasyon.id)).map((m) => [m.id, m.kod]));
   const { atanan, ayrimlar } = await emrinMakineAyrimlari(db, emirId, [...kodlar.keys()]);
   return {
     planMakinesi: atanan === null ? null : kodlar.get(atanan) ?? null,
     ayrimlar: ayrimlar.flatMap((a) => { const mc = kodlar.get(a.makineId); return mc === undefined ? [] : [{ mc, emirNo: a.emirNo, opNo: a.opNo, baslangic: a.baslangic }]; }),
+    bozuklar: await isinBozukMakineleri(db, kullanici, async () => (await paketIstasyonu(db, emirId, paket)) ?? istasyon.id),
   };
+}
+
+// Terminaldeki işin istasyonu; paket verilmemişse, bu emrin değilse ya da yeri yoksa null.
+async function paketIstasyonu(db: Db, emirId: number, paket: string | undefined): Promise<number | null> {
+  const parca = paketParcasi(paket);
+  if (paket === undefined || parca === null || (await isEmriOzeti(db, parca.isEmriId))?.uretimEmriId !== emirId) return null;
+  const yer = await paketYeri(db, paket);
+  return yer === null ? null : (await istasyonlar(db, { pasiflerDahil: false })).find((i) => i.kod === yer.machine)?.id ?? null;
+}
+
+// Makine durumu operatöre yalnız işi başlatabildiği istasyonda açıktır: terminalin ona sunduğu istasyonlar (yetkiliIstasyonKodlari). Yönetici
+// ve Fabrika Haritası'nı açabilen kişi durumu zaten okur. Durumu yazılmamış makine çalışır sayılır, listede yoktur.
+// Paketin yerini bulmak pahalıdır ve terminal bunu dakikada bir sorar: bozuk makine yokken istasyon okunmaz.
+async function isinBozukMakineleri(db: Db, kullanici: Kullanici, istasyonBul: () => Promise<number>): Promise<MakineAyrimlariCevabi['bozuklar']> {
+  const durumlar = new Map((await makineDurumlari(db)).flatMap((d) => (d.durum === 'calisir' ? [] : [[d.makineId, { durum: d.durum, aciklama: d.aciklama }]])));
+  if (durumlar.size === 0) return [];
+  const istasyonId = await istasyonBul();
+  const bozuklar = (await istasyondakiMakineler(db, istasyonId)).flatMap((m) => {
+    const d = durumlar.get(m.id);
+    return d === undefined ? [] : [{ mc: m.kod, ...d }];
+  });
+  if (bozuklar.length === 0 || islemVarMi(kullanici, 'sayfa.atolye') || (await kisiBayrakliMi(db, kullanici.id))) return bozuklar;
+  const kod = (await istasyonGetir(db, istasyonId))?.kod;
+  return kod !== undefined && (await yetkiliIstasyonKodlari(db, kullanici.id)).get(kullanici.id)?.includes(kod) === true ? bozuklar : [];
 }
 
 // 2125-1 b: oturumdaki kişinin çalışan işleri, istasyon ve makine kodlarıyla. Kişi yalnız kendi işini okur; kapsam süzülmez, işe girmiş olmak

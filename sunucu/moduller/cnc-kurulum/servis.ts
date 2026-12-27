@@ -1,15 +1,15 @@
 import { createHash } from 'node:crypto';
-import type { Db } from '#cekirdek/db.ts';
+import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, cokBuyuk, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import type { IkiliCevap } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import { ALAN_CAKISMASI, alanOku, ayniMi, BASKA_IS_EMRI } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
+import { ALAN_CAKISMASI, alanOku, ayniMi, BASKA_IS_EMRI, kalemKimligi } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
 import { EMIR_ANAHTARI, EMIR_ANLIK_ONEKI, IS_EMRI_ANLIK_ONEKI, KAYIT_GECMISI_SINIRI, KISI_EMRI_ONEKI, SECIM_ANAHTARI } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import type { Kayit, KayitGecmisiCevabi } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import type {
   BenCevabi, EmirSecCevabi, EmirSecenegi, EmirSecGovdesi, EmirlerCevabi, HazirlikCevabi, HazirlikOnayGovdesi, KayitlarCevabi,
   KurulumDurumu, KurulumTamamCevabi, KurulumTamamGovdesi, SilCevabi, StokDusCevabi, StokDusGovdesi, StokKarti, StokKartiBaglaCevabi, StokKartiBaglaGovdesi,
-  StokKartlariCevabi, StokKartlariSorgusu, TakimOlaylariCevabi, TakimOlaylariGovdesi, TezgahAyarCevabi, TezgahAyarGovdesi, TezgahlarCevabi, ModelBaglaCevabi, ModelBaglaGovdesi, ModellerCevabi, ModelSecenekleriCevabi,
+  StokKartlariCevabi, StokKartlariSorgusu, TakimOlaylariCevabi, TakimOlaylariGovdesi, TakimStokSonucu, TezgahAyarCevabi, TezgahAyarGovdesi, TezgahlarCevabi, ModelBaglaCevabi, ModelBaglaGovdesi, ModellerCevabi, ModelSecenekleriCevabi,
   HamAnaliziCevabi,
   YazCevabi, YazGovdesi,
 } from '#paylasilan/sozlesme/cnc-kurulum.ts';
@@ -106,12 +106,45 @@ export async function stokDus(db: Db, kullanici: Kullanici, g: StokDusGovdesi): 
   const emir = await gorunenIsEmri(db, kullanici, g.isEmriId);
   const kart = (await cncKimlikliMalzemeler(db, [g.kimlik])).get(g.kimlik);
   if (kart === undefined) throw gecersiz('Bu kalem stok kartına bağlı değil.');
-  const aciklama = `CNC kurulum · ${g.kimlik}${emir === null ? '' : ` · iş emri ${String(emir.isEmriId)}`}`;
-  // K2 (3613): takım önce tezgâhtaki (istasyon konumundaki) bakiyeden düşer; iş emri biliniyorsa yalnız onun istasyonundan.
   const istasyonId = emir === null ? null : (await acikIsEmri(db, emir.isEmriId))?.istasyonId ?? null;
-  const r = await cncTakimCikisi(db, kullanici.id, { malzemeId: kart.malzemeId, miktar: String(g.miktar), aciklama, istasyonId });
-  if (!r.yeterli) throw gecersiz(`Stokta yeterli ${kart.kod} yok (kullanılabilir: ${r.mevcut}); stoktan düşülmedi.`);
-  return { hareketSayisi: r.hareketIdler.length };
+  return { hareketSayisi: await karttanDus(db, kullanici.id, kart, g.miktar, `CNC kurulum · ${g.kimlik}${emir === null ? '' : ` · iş emri ${String(emir.isEmriId)}`}`, istasyonId) };
+}
+
+// K2 (3613): takım önce tezgâhtaki (istasyon konumundaki) bakiyeden düşer; iş emri biliniyorsa yalnız onun istasyonundan.
+async function karttanDus(db: Db, kisiId: number, kart: { malzemeId: number; kod: string }, miktar: number, aciklama: string, istasyonId: number | null): Promise<number> {
+  const r = await cncTakimCikisi(db, kisiId, { malzemeId: kart.malzemeId, miktar: String(miktar), aciklama, istasyonId });
+  if (!r.yeterli) throw gecersiz(`Stokta yeterli ${kart.kod} yok (kullanılabilir: ${r.mevcut}).`);
+  return r.hareketIdler.length;
+}
+
+// Depodan düşmesi istenen değişimler (5316): yalnız deftere giren değişim 1 adet düşer, yoksa stok kişisi ve takımı belli bir değişim
+// olmadan azalırdı. Her düşüş ara noktadadır: stok yetmezse, ayrılmışsa ya da lotu engelliyse değişim yine kalır. Kalemler malzeme
+// sırasıyla düşülür: iki kişi aynı kalemleri ters sırada değiştirince kilitlenme olmaz.
+async function degisimleriDus(
+  db: Db, kullanici: Kullanici, istenen: readonly { cep: number; takimKimligi: string }[], yazilanCepler: ReadonlySet<number>, yer: { isEmriId: number; istasyonId: number } | null,
+): Promise<{ stok?: TakimStokSonucu[] }> {
+  if (istenen.length === 0) return {};
+  const kartlar = await cncKimlikliMalzemeler(db, [...new Set(istenen.map((o) => kalemKimligi(o.takimKimligi)))]);
+  const isler = istenen.map((o) => ({ o, kart: kartlar.get(kalemKimligi(o.takimKimligi)) }))
+    .sort((a, b) => (a.kart?.malzemeId ?? 0) - (b.kart?.malzemeId ?? 0) || a.o.cep - b.o.cep);
+  const sonuclar: Omit<TakimStokSonucu, 'mevcut'>[] = [];
+  for (const { o, kart } of isler) {
+    const kimlik = { cep: o.cep, takimKimligi: o.takimKimligi };
+    if (yer === null || !yazilanCepler.has(o.cep)) {
+      sonuclar.push({ ...kimlik, kod: 'yazilmadi', neden: yer === null ? 'Seçili iş emri yok ya da kapandı.' : 'Takım, seçili iş emrinin tamamlanmış kurulumunda yok.' });
+    } else if (kart === undefined) sonuclar.push({ ...kimlik, kod: 'bagsiz', neden: 'Takım stok kartına bağlı değil.' });
+    else {
+      const aciklama = `CNC kurulum · ${kalemKimligi(o.takimKimligi)} · T${String(o.cep + 1)} değişimi · iş emri ${String(yer.isEmriId)}`;
+      const r = await kayitNoktasi(db, () => karttanDus(db, kullanici.id, kart, 1, aciklama, yer.istasyonId));
+      sonuclar.push(r.tamam ? { ...kimlik, kod: 'dustu', neden: null } : { ...kimlik, kod: 'dusmedi', neden: r.hata.message });
+    }
+  }
+  const miktarlar = await stokMiktarlari(db, [...kartlar.values()].map((k) => k.malzemeId));
+  const mevcut = (takimKimligi: string): string | null => {
+    const kart = kartlar.get(kalemKimligi(takimKimligi));
+    return kart === undefined ? null : miktarlar.get(kart.malzemeId)?.kullanilabilir ?? '0';
+  };
+  return { stok: sonuclar.sort((a, b) => a.cep - b.cep).map((s) => ({ ...s, mevcut: mevcut(s.takimKimligi) })) };
 }
 
 // Bağlanabilen kartlar: aktif sarf ve demirbaş (takım, tutucu, bağlama).
@@ -548,7 +581,8 @@ export async function takimSayimiYansit(db: Db, olay: TakimSayimOlayi): Promise<
 export async function takimOlaylari(db: Db, kullanici: Kullanici, g: TakimOlaylariGovdesi): Promise<TakimOlaylariCevabi> {
   const secili = await gorunenIsEmri(db, kullanici, g.isEmriId);
   const istasyonId = secili === null ? null : (await acikIsEmri(db, secili.isEmriId))?.istasyonId ?? null;
-  if (secili === null || istasyonId === null) return { yazilan: 0 };
+  const dusecek = g.olaylar.flatMap((o) => (o.tur === 'degisim' && o.depodanDus === true ? [o] : []));
+  if (secili === null || istasyonId === null) return { yazilan: 0, ...await degisimleriDus(db, kullanici, dusecek, new Set(), null) };
   const [yukler, kullanimlar] = [await sorgular.istasyonTakimYukleri(db, [istasyonId]), await sorgular.takimKullanimlari(db, [istasyonId])];
   const satirlar = takimOlayiSatirlari(g.olaylar, yukler, kullanimlar);
   await sorgular.takimOlaylariEkle(
@@ -556,7 +590,8 @@ export async function takimOlaylari(db: Db, kullanici: Kullanici, g: TakimOlayla
     satirlar.map((s) => ({ istasyonId, ...s })),
     { uretimEmriId: secili.uretimEmriId, isEmriId: secili.isEmriId, neden: null, kisiId: kullanici.id },
   );
-  return { yazilan: satirlar.length };
+  const degisenler = new Set(satirlar.flatMap((s) => (s.tur === 'degisim' ? [s.cep] : [])));
+  return { yazilan: satirlar.length, ...await degisimleriDus(db, kullanici, dusecek, degisenler, { isEmriId: secili.isEmriId, istasyonId }) };
 }
 
 export interface TakimOmruDurumu {

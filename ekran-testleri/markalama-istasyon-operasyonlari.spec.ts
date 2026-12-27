@@ -15,7 +15,7 @@ const OPERASYONLAR = {
 test('Markalama ekranı istasyondaki tanımsız operasyonları listeler, süzer; dar ekranda taşmaz', async ({ page, ac, ag }, bilgi) => {
   await page.route('**/api/markalama/istasyon-operasyonlari', (r) => r.fulfill({ json: OPERASYONLAR }));
   // ORN- malzemenin örnek veride kaydı yok: düzenleyicinin 3B model listesi boş döner.
-  await page.route('**/api/cizimler/malzemeler/90000*/belgeler', (r) => r.fulfill({ json: { belgeler: [], oneriler: [], kucukResim: null } }));
+  await page.route('**/api/markalama/malzemeler/90000*/modeller', (r) => r.fulfill({ json: { modeller: [], taslakGorur: true } }));
   await ac('/markalama');
   const tablo = page.getByRole('table', { name: 'Markalama tanımları' });
   const satir = tablo.getByRole('row', { name: /Lazer markalama/ });

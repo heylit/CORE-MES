@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiHatasi } from '../../ortak/veri/api.ts';
-import { KENAR_ILETISI, kopruKur, stokDususleriniBul, takimOlaylariniBul, YUKLU_DEGIL_ILETISI } from './kopru.ts';
+import { KENAR_ILETISI, kopruKur, STOK_BASI, stokDususleriniBul, takimOlaylariniBul, YUKLU_DEGIL_ILETISI } from './kopru.ts';
 
 interface Istek { yol: string; govde: unknown }
 
@@ -186,7 +186,7 @@ describe('CNC köprüsü: takım değişimi (300 a)', () => {
     }));
     const ikinci = kopruKur(false, JSON.stringify(ILK), undefined, true);
     const yaz2 = () => ikinci('kayit-yaz', { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger: DEGISIM, beklenenSurum: 3 });
-    expect(await yaz2()).toEqual({ kayit: { surum: 4 } });
+    expect(await yaz2()).toEqual({ kayit: { surum: 4 }, yenidenDene: true });
     await yaz2();
     await yaz2();
     expect(istekler).toEqual(['/cnc-kurulum/kayitlar/yaz', '/cnc-kurulum/takimlar/olaylar', '/cnc-kurulum/kayitlar/yaz', '/cnc-kurulum/takimlar/olaylar', '/cnc-kurulum/kayitlar/yaz']);
@@ -436,5 +436,130 @@ describe('CNC köprüsü: ham malzeme analizden (1705 a)', () => {
     const isle = kopruKur();
     await isle('ham-analizi', { yoksay: true });
     expect(istekler).toEqual([{ yol: '/cnc-kurulum/ham-analizi', govde: null }]);
+  });
+});
+
+describe('CNC köprüsü: takım değişiminde depodan 1 adet (5316)', () => {
+  const bagli = (qty: number) => ({ qty, min: 0, loc: '', tmiStok: { malzemeId: 4, kod: 'ORN-1' } });
+  type Kayitlar = Record<string, Record<string, object>>;
+  const durum = (wear: Kayitlar, inv: object) => ({ machine: 'm1', wear, inv });
+  const cep = (id: string, ek: object = {}) => ({ id, used: 5, parts: 9, since: 1, ...ek });
+  const yeni = (id: string, ek: object = { depodan: 9 }) => ({ id, used: 0, parts: 0, since: 9, elle: true, ...ek });
+  const ILK = durum({ m1: { 0: cep('t-a'), 1: cep('t-b'), 2: cep('lv_t-a') }, m2: { 0: cep('t-a') } }, { 't-a': bagli(5), 't-b': bagli(3) });
+  const degisik = (m1: object, inv: object = {}, m2: object = {}) => durum({ m1: { ...ILK.wear['m1'], ...m1 }, m2: { ...ILK.wear['m2'], ...m2 } }, { ...ILK.inv, ...inv });
+  const sonuc = (cepNo: number, takimKimligi: string, kod: string, mevcut: string | null, neden: string | null = null) => ({ cep: cepNo, takimKimligi, kod, neden, mevcut });
+  type Yanit = { durum?: number; govde: unknown } | 'ag';
+  type Cevap = { baskasi?: { alan: string[]; deger: { qty?: number } }[]; yenidenDene?: true };
+  function kur(olaylar: Yanit[], secenek: { yonetici?: boolean; yalnizTakim?: boolean } = {}) {
+    const istekler: { yol: string; govde: Record<string, unknown>; kimlik: string | null }[] = [], uyarilar: string[] = [];
+    let surum = 3;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, s?: RequestInit) => {
+      const yol = adres.replace('/api/cnc-kurulum', '');
+      istekler.push({ yol, govde: JSON.parse(String(s?.body)) as Record<string, unknown>, kimlik: new Headers(s?.headers).get('istek-kimligi') });
+      if (yol === '/takimlar/olaylar') {
+        const y = olaylar.shift() ?? { govde: { yazilan: 1 } };
+        if (y === 'ag') throw new TypeError('ağ');
+        return new Response(JSON.stringify(y.govde), { status: y.durum ?? 200 });
+      }
+      return new Response(JSON.stringify(yol === '/takimlar/stok-dus' ? { hareketSayisi: 1 } : { kayit: { surum: ++surum } }), { status: 200 });
+    }));
+    const isle = kopruKur(false, JSON.stringify(ILK), undefined, true, secenek.yonetici === true, (i) => { uyarilar.push(i); }, secenek.yalnizTakim === true);
+    const yaz = async (deger: unknown) => await isle('kayit-yaz', { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger, beklenenSurum: surum, isEmriId: 12 }) as Cevap;
+    const adetler = (c: Cevap) => (c.baskasi ?? []).filter((b) => b.alan[0] === 'inv').map((b) => [b.alan[1], b.deger.qty]);
+    return { istekler, uyarilar, yaz, adetler, yollar: () => istekler.map((i) => i.yol) };
+  }
+
+  it('işaret yalnız değişim onayından gelir: uç çevirme ve yeni takım aynı olayı işaretsiz üretir', () => {
+    const olay = (y: object) => takimOlaylariniBul(ILK, degisik({ 0: y }), 'm1');
+    expect(olay(yeni('t-a'))).toEqual([{ tur: 'degisim', cep: 0, takimKimligi: 't-a', depodanDus: true }]);
+    // Eski işaret kayıtta dursa da sonraki yenileme takıldığı anı değiştirir.
+    for (const ek of [{}, { depodan: 1 }, { ed: 2, depodan: 5 }]) expect(olay(yeni('t-a', ek))).toEqual([{ tur: 'degisim', cep: 0, takimKimligi: 't-a' }]);
+  });
+
+  it('düşen adet ekrandakiyle aynıysa ekrana dokunmaz; düşmediyse adet sunucunun söylediğine döner ve nedeni yazar', async () => {
+    const DUSEN = degisik({ 0: yeni('t-a') }, { 't-a': bagli(4) });
+    const oldu = kur([{ govde: { yazilan: 1, stok: [sonuc(0, 't-a', 'dustu', '4')] } }]);
+    expect(await oldu.yaz(DUSEN)).not.toHaveProperty('baskasi');
+    expect([oldu.yollar(), oldu.uyarilar]).toEqual([['/kayitlar/yaz', '/takimlar/olaylar'], []]);
+
+    const olmadi = kur([{ govde: { yazilan: 1, stok: [sonuc(0, 't-a', 'dusmedi', '5', 'Stok başka işe ayrılmış.')] } }]);
+    expect(olmadi.adetler(await olmadi.yaz(DUSEN))).toEqual([['t-a', 5]]);
+    expect(olmadi.uyarilar).toEqual([`${STOK_BASI} T01: Stok başka işe ayrılmış.`]);
+    // Reddedilen istekte miktar bilinmez: ekranın azalttığı 1 geri gelir.
+    const ret = kur([{ durum: 409, govde: { kod: 'CAKISMA', mesaj: 'Seçim değişti.' } }]);
+    expect(ret.adetler(await ret.yaz(DUSEN))).toEqual([['t-a', 5]]);
+    expect(ret.uyarilar).toEqual(['Takım değişimi kaydedilmedi: Seçim değişti.']);
+  });
+
+  it('yöneticide değişimin 1 adedi stok ucuna ayrıca gitmez; aynı kayıttaki elle azaltma gider', async () => {
+    const yalniz = kur([{ govde: { yazilan: 1, stok: [sonuc(0, 't-a', 'dustu', '4')] } }], { yonetici: true });
+    await yalniz.yaz(degisik({ 0: yeni('t-a') }, { 't-a': bagli(4) }));
+    expect(yalniz.yollar()).toEqual(['/kayitlar/yaz', '/takimlar/olaylar']);
+
+    const ikisi = kur([{ govde: { yazilan: 1, stok: [sonuc(0, 't-a', 'dustu', '4')] } }], { yonetici: true });
+    const c = await ikisi.yaz(degisik({ 0: yeni('t-a') }, { 't-a': bagli(3) }));
+    expect(ikisi.istekler.slice(1).map((i) => i.govde)).toEqual([
+      { olaylar: [{ tur: 'degisim', cep: 0, takimKimligi: 't-a', depodanDus: true }], isEmriId: 12 }, { kimlik: 't-a', miktar: 1, isEmriId: 12 }]);
+    expect(ikisi.adetler(c)).toEqual([]);
+
+    // Değişim yazıldı, düşüş yetmedi: aynı adet stok ucuyla yeniden denenmez, tek uyarı çıkar.
+    const yetmez = kur([{ govde: { yazilan: 1, stok: [sonuc(0, 't-a', 'dusmedi', '0', 'Stokta yok.')] } }], { yonetici: true });
+    const DUSEN = degisik({ 0: yeni('t-a') }, { 't-a': bagli(4) });
+    expect(yetmez.adetler(await yetmez.yaz(DUSEN))).toEqual([['t-a', 0]]);
+    await yetmez.yaz({ ...DUSEN, inv: { ...DUSEN.inv, 't-a': bagli(0) } });
+    expect([yetmez.yollar().filter((y) => y === '/takimlar/stok-dus'), yetmez.uyarilar.length]).toEqual([[], 1]);
+  });
+
+  it('açılıştaki tezgâhın dışındaki değişim gitmez; stok düşmez (yöneticide de), söylenir ve adet geri gelir', async () => {
+    for (const yonetici of [false, true]) {
+      const k = kur([], { yonetici });
+      expect(k.adetler(await k.yaz(degisik({}, { 't-a': bagli(4) }, { 0: yeni('t-a') })))).toEqual([['t-a', 5]]);
+      expect([k.yollar(), k.uyarilar]).toEqual([['/kayitlar/yaz'], [`${STOK_BASI} T01: Yalnız sayfa açılırken seçili olan tezgâhta düşer.`]]);
+    }
+  });
+
+  it('canlı takımın adedi kütüphane kaleminden sayılır; bağsız kalem bir kez söylenir', async () => {
+    const k = kur([{ govde: { yazilan: 1, stok: [sonuc(2, 'lv_t-a', 'dusmedi', '5', 'Yok.')] } }], { yonetici: true });
+    expect(k.adetler(await k.yaz(degisik({ 2: yeni('lv_t-a') }, { 't-a': bagli(4) })))).toEqual([['t-a', 5]]);
+    const bagsiz = (since: number) => ({ govde: { yazilan: 1, stok: [sonuc(0, 't-x', 'bagsiz', null, `Bağlı değil ${String(since)}.`)] } });
+    const b = kur([bagsiz(1), bagsiz(2)]);
+    await b.yaz(degisik({ 0: yeni('t-a') }));
+    await b.yaz(degisik({ 0: { ...yeni('t-a'), since: 10, depodan: 10 } }));
+    expect([b.yollar().filter((y) => y === '/takimlar/olaylar').length, b.uyarilar]).toEqual([2, [`${STOK_BASI} T01: Bağlı değil 1.`]]);
+  });
+
+  it('ağ kesilirse aynı kimlikle yeniden denenir, kayıt ikinci kez yazılmaz, adet kesin cevaba kadar durur', async () => {
+    const k = kur(['ag', 'ag', { govde: { yazilan: 1, stok: [sonuc(0, 't-a', 'dusmedi', '5', 'Yok.')] } }]);
+    const DUSEN = degisik({ 0: yeni('t-a') }, { 't-a': bagli(4) });
+    for (let i = 0; i < 2; i++) {
+      const c = await k.yaz(DUSEN);
+      expect([c.yenidenDene, k.adetler(c), k.uyarilar]).toEqual([true, [], []]);
+    }
+    const son = await k.yaz(DUSEN);
+    expect([son.yenidenDene, k.adetler(son)]).toEqual([undefined, [['t-a', 5]]]);
+    expect(k.yollar()).toEqual(['/kayitlar/yaz', '/takimlar/olaylar', '/takimlar/olaylar', '/takimlar/olaylar']);
+    expect(new Set(k.istekler.slice(1).map((i) => i.kimlik)).size).toBe(1);
+  });
+
+  it('reddedilen değişimin adedi bir kez geri gelir; ekranın azaltmadığı adet (depo 0) geri gelmez', async () => {
+    const ret = { durum: 409, govde: { kod: 'CAKISMA', mesaj: 'Seçim değişti.' } };
+    const k = kur([ret, ret]);
+    expect(k.adetler(await k.yaz(degisik({ 0: yeni('t-a') }, { 't-a': bagli(4) })))).toEqual([['t-a', 5]]);
+    // Sonraki kayıtta başka kalem reddedilir: ilk kalemin adedi yeniden artmaz.
+    expect(k.adetler(await k.yaz(degisik({ 0: yeni('t-a'), 1: yeni('t-b') }, { 't-b': bagli(2) })))).toEqual([['t-b', 3]]);
+
+    const bos = kur([{ govde: { yazilan: 1, stok: [sonuc(1, 't-b', 'dustu', '0')] } }, ret]);
+    const SIFIR = degisik({ 1: yeni('t-b') }, { 't-b': bagli(0) });
+    await bos.yaz(SIFIR);
+    expect(bos.adetler(await bos.yaz(degisik({ 1: { ...yeni('t-b'), since: 10, depodan: 10 } }, { 't-b': bagli(0) })))).toEqual([]);
+  });
+
+  it('kurulum kaydını yazamayan kişide düşen adet kalır, düşmeyen geri gelir', async () => {
+    const DUSEN = degisik({ 0: yeni('t-a'), 1: yeni('t-b') }, { 't-a': bagli(4), 't-b': bagli(2) });
+    const k = kur([{ govde: { yazilan: 1, stok: [sonuc(0, 't-a', 'dustu', '4')] } }, { govde: { yazilan: 0, stok: [sonuc(1, 't-b', 'yazilmadi', '3', 'Görünmüyor.')] } }], { yalnizTakim: true });
+    const c = await k.yaz(DUSEN);
+    expect(k.adetler(c)).toEqual([['t-b', 3]]);
+    // Değişimin kendisi kaydedilmedi: stok ayrıca söylenmez.
+    expect([k.yollar(), k.uyarilar]).toEqual([['/takimlar/olaylar', '/takimlar/olaylar'], [YUKLU_DEGIL_ILETISI]]);
   });
 });

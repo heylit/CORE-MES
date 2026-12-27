@@ -43,23 +43,34 @@ export const kayittakiMakineler = (secili: readonly string[], makineler: readonl
   return durum === 'running' && gecerli.length > 0 ? gecerli : undefined;
 };
 
-export function secimOzeti(secili: readonly string[], atanan: string | null | undefined, calisilan: readonly string[] = []): string {
+// `hal`: seçilmezse kullanılacak makinenin bozukSifati; adının önüne yazılır.
+export function secimOzeti(secili: readonly string[], atanan: string | null | undefined, calisilan: readonly string[] = [], hal: string | null = null): string {
+  const on = hal === null ? '' : `${hal} `;
   if (secili.length > 0) return `İş ${secili[0]} makinesine yazılır`;
-  if (calisilan.length === 1) return `Seçilmezse son çalıştığı ${calisilan[0]} makinesinde sürer`;
+  if (calisilan.length === 1) return `Seçilmezse son çalıştığı ${on}${calisilan[0]} makinesinde sürer`;
   if (calisilan.length > 1) return `Son olarak ${calisilan.join(' ve ')} makinelerinde çalıştı; birini seçin`;
-  return atanan ? `Seçilmezse ${atanan} makinesinde başlar` : 'Seçilmezse işe atanmış makinede başlar';
+  return atanan ? `Seçilmezse ${on}${atanan} makinesinde başlar` : 'Seçilmezse işe atanmış makinede başlar';
 }
 
 /* 393 d: başka emre önümüzdeki saatlerde ayrılmış makinede başlatmayı sunucu reddeder. Seçici aynı kuraldan gelen ayrımları
    (GET /arkon/makine-ayrimlari) baştan gösterir: planın makinesi etiketli, ayrılmış makine kilitli ve seçilemez. Ayrım okunamazsa
    (çevrimdışı, eski sunucu) seçici bugünkü gibidir; son söz başlatma komutundadır. */
 export interface MakineAyrimi { mc: string; emirNo: string; opNo: number; baslangic: string }
-export interface MakineAyrimlari { planMakinesi: string | null; ayrimlar: MakineAyrimi[] }
+export interface BozukMakine { mc: string; durum: 'ariza' | 'bakim'; aciklama: string | null }
+export interface MakineAyrimlari { planMakinesi: string | null; ayrimlar: MakineAyrimi[]; bozuklar?: BozukMakine[] }
 // Ayrım saatle değişir (4 saatlik pencere kayar, plan canlıya alınır): seçici açıkken dakikada bir yeniden okunur.
 export const AYRIM_YENILEME_MS = 60_000;
 
 export const makineAyrimi = (ayrim: MakineAyrimlari | null | undefined, id: string): MakineAyrimi | null =>
   ayrim?.ayrimlar.find((a) => a.mc === id) ?? null;
+
+export const bozukMakine = (ayrim: MakineAyrimlari | null | undefined, id: string | null): BozukMakine | null =>
+  ayrim?.bozuklar?.find((b) => b.mc === id) ?? null;
+// Seçilen makine sonradan arızalanırsa seçimden düşer: sunucu onu reddeder.
+export const calisirSecim = (secili: readonly string[], ayrim: MakineAyrimlari | null | undefined): string[] =>
+  secili.filter((id) => bozukMakine(ayrim, id) === null);
+export const bozukEtiketi = (b: BozukMakine): string => (b.durum === 'ariza' ? 'arızalı' : 'bakımda');
+export const bozukSifati = (b: BozukMakine): string => (b.durum === 'ariza' ? 'arızalı' : 'bakımdaki');
 
 // Ayrım seçimden sonra gelirse kilitli makine seçimde kalmaz: kayıt onu göndermez.
 export const kilitsizSecim = (secili: readonly string[], ayrim: MakineAyrimlari | null | undefined): string[] =>

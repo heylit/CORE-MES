@@ -45,6 +45,8 @@ export interface AsinmaKaydi {
   demo?: 1;
   // Kişi değişim ya da yenileme yaptı; ekranın takibi olmayan cebe bakarken açtığı kayıtta yoktur.
   elle?: true;
+  // Değişim onaylanırken yedeğin depodan düşmesi istendi; `since` ile aynı andır. Sonraki yenileme `since`i değiştirir, istek düşer.
+  depodan?: number;
   ed?: number;
   rg?: number;
   lf?: number;
