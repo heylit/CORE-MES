@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { kisilerinIslemleri } from '../kisiler/disari.ts';
-import { ARSIV_ALANI, DOF_KOLEKSIYONU, dofKapanisaHazir, dofSorumlusu, kapanmisKayitMi } from './kurallar.ts';
+import { ARSIV_ALANI, DOF_KOLEKSIYONU, dofKapanisaHazir, dofSorumlusu, kapanmisDenetimDofuMu, kapanmisKayitMi } from './kurallar.ts';
 import { bagliBelgeAdlari, kayitGovdesi } from './sorgular.ts';
 
 type Govde = Record<string, unknown>;
@@ -32,6 +32,11 @@ const ekliDof = (g: Govde | null): string | null => {
   const b = g?.bagli as { col?: unknown; id?: unknown } | null | undefined;
   return b?.col === DOF_KOLEKSIYONU && typeof b.id === 'string' ? b.id : null;
 };
+
+export async function kapaliDofEkiMi(db: Db, koleksiyon: string, onceki: Govde | null): Promise<boolean> {
+  const dof = koleksiyon === 'belge' ? ekliDof(onceki) : null;
+  return dof !== null && kapanmisDenetimDofuMu(await kayitGovdesi(db, DOF_KOLEKSIYONU, dof));
+}
 
 // Kapanışı bekleyen denetim DÖF'ü kapatabilenlere görevdir. Kanıt ek de olabildiğinden ekin eklenmesi ve silinmesi de sayılır.
 async function kapanisGorevi(db: Db, kullanici: Kullanici, dof: string, onceki: Govde | null, yeni: Govde | null, oncekiEk: number, ek: number): Promise<void> {

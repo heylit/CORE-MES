@@ -127,6 +127,7 @@ export const ILETILER = {
   dofKapatmaIzni: 'Denetim bulgusunun düzeltici faaliyetini Genel Müdür ya da yardımcısı kapatır.',
   dofKaynakDegismez: 'Düzeltici faaliyetin denetim kaynağı değiştirilemez.',
   dofYok: 'DÖF bulunamadı.',
+  dofEkiKapali: 'Kapanmış denetim DÖF\'ünün eki değiştirilemez ve silinemez.',
   dofDenetimdenDegil: 'Bu DÖF denetim bulgusundan açılmadı; DÖF formundan kapatılır.',
   dofTermini: 'DÖF termini açılış gününden önce olamaz.',
   ncrMrbKarari: 'MRB kararı verilmeden NCR kapatılamaz.',
@@ -617,6 +618,9 @@ export const dofKaynagiDegisiyor = (koleksiyon: string, onceki: Record<string, u
   koleksiyon === DOF_KOLEKSIYONU && DOF_KAYNAK_ALANLARI.some((a) => JSON.stringify(sirali(onceki?.[a] ?? null)) !== JSON.stringify(sirali(yeni[a] ?? null)));
 export const denetimDofuKapaniyor = (koleksiyon: string, onceki: Record<string, unknown> | null, yeni: Record<string, unknown>): boolean =>
   koleksiyon === DOF_KOLEKSIYONU && denetimDofuMu(yeni) && !kapanmisKayitMi(koleksiyon, onceki) && kapanmisKayitMi(koleksiyon, yeni);
+// Kapanışta kanıt sayılan ek, kapanıştan sonra kayıt gibi durur.
+export const kapanmisDenetimDofuMu = (govde: Record<string, unknown> | null): boolean =>
+  govde !== null && denetimDofuMu(govde) && kapanmisKayitMi(DOF_KOLEKSIYONU, govde);
 // Kapanışı bekleyen DÖF: açık, arşivde değil ve kapatma penceresinin istediği her şey dolu.
 export const dofKapanisaHazir = (g: Record<string, unknown>, ekVar: boolean): boolean =>
   denetimDofuMu(g) && izlenir(DOF_KOLEKSIYONU, { kimlik: '', govde: g }) && denetimDofuEksikleri(g, ekVar).length === 0;

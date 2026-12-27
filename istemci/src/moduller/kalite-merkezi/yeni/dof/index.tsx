@@ -92,7 +92,7 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
   const sutunlar: Sutun<DofKaydi>[] = [
     { anahtar: 'no', baslik: 'DÖF', kirilmaz: true, csv: false, hucre: (c) => <><span className="mono">{c.no}</span><span className="tc-km-iki">{c.tur ?? ''}</span></> },
     { anahtar: 'baslik', baslik: 'Problem', csv: false, hucre: (c) => (
-      <>{c.baslik}<span className="tc-km-iki">{denetimDofuMu(c) ? kaynakAdi(c) : c.ncrRef ? veri.ncr.find((n) => n._id === c.ncrRef)?.no ?? '' : ''}</span></>
+      <span>{c.baslik}<span className="tc-km-iki tc-km3-kaynak-no">{denetimDofuMu(c) ? kaynakAdi(c) : c.ncrRef ? veri.ncr.find((n) => n._id === c.ncrRef)?.no ?? '' : ''}</span></span>
     ) },
     { anahtar: 'sorumlu', baslik: 'Sorumlu', csv: false, hucre: (c) => c.sorumlu ?? '' },
     { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, csv: false, hucre: (c) => (
