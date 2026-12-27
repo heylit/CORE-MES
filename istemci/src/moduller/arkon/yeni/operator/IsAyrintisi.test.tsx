@@ -39,7 +39,7 @@ function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'be
       gec={(i) => olan.push(`gec:${String(i)}`)} kapat={() => olan.push('kapat')} onizleme={ek.onizleme ?? false}
       sekme={ek.sekme ?? 'isler'} sekmeYaz={(x) => olan.push(`sekme:${x}`)}
       aktif={{
-        bilgi: { is: ISLER[0]!, durum: null, adim: { sira: 2, toplam: 3 }, yer: { istasyon: 'ORN-TORNA-1', makine: 'ORN-CNC-01', makineAd: null }, operator: 'ORN Operatör', hatali: 2, sonCevrim: null, ilk: { acik: false, sayilan: 0 }, since: null, simdi: 0 },
+        bilgi: { is: ISLER[0]!, durum: null, adim: { sira: 2, toplam: 3 }, yer: { istasyon: 'ORN-TORNA-1', makine: 'ORN-CNC-01', makineAd: null }, operator: 'ORN Operatör', hatali: 2, kalan: 5, toplam: 10, sonCevrim: null, ilk: { acik: false, sayilan: 0 }, since: null, simdi: 0 },
         resim: () => olan.push('resim'), talimat: () => olan.push('talimat'),
       }}
       rotaIsi={{ secili: ek.rotaIsi ?? 0, sec: (i) => olan.push(`rotaSec:${String(i)}`), ekranHatasi: ek.rotaHatasi ?? false }}

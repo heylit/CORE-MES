@@ -3,7 +3,6 @@ import { BilgiListesi, DurumKutusu, Ilerleme, Simge, type BilgiSatiri } from '..
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { tarihMetni, zamanMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { adimTuru } from '../../../../../../arkon/web/src/data/adim-turu.ts';
-import { sayacGosterimi } from '../../../../../../arkon/web/src/data/sayac-halkasi.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { durumMetni, useIsMalzemeDurumu } from '../../baglanti.ts';
 import { hazirlikMetni } from './kurallar.ts';
@@ -22,6 +21,9 @@ export interface AktifIsBilgisi {
   operator: string | null;
   // Terminalin TMI hatalı sayısı; TMI dışı işte undefined (hurda gösterilir), okunamadıysa null.
   hatali: number | null | undefined;
+  // Ne iyi ne hatalı yazılmış adet ile işin baştaki adedi; hedefsiz işte null.
+  kalan: number | null;
+  toplam: number | null;
   // Bu tablette ölçülen son çevrim (ms); sayım olmadıysa null ya da 0.
   sonCevrim: number | null;
   ilk: IlkParcaDurumu;
@@ -52,13 +54,12 @@ function Bolum({ ad, simge, satirlar }: { ad: string; simge: SimgeAdi; satirlar:
 }
 
 export function AktifIs({ bilgi }: { bilgi: AktifIsBilgisi }) {
-  const { is, durum, adim, yer, operator, hatali, sonCevrim, ilk, since, simdi } = bilgi;
+  const { is, durum, adim, yer, operator, hatali, kalan, toplam, sonCevrim, ilk, since, simdi } = bilgi;
   const pkg = is.pkg;
   const emirId = is.empty ? null : tmiEmirId(pkg);
   const { durum: malzeme } = useIsMalzemeDurumu(yer.istasyon, emirId);
   if (is.empty) return <DurumKutusu durum="bos" mesaj="Ekranda iş yok" />;
 
-  const { hedef, kalan } = sayacGosterimi(is);
   const hataliAdet = hatali === undefined ? is.scrap : hatali;
   const tur = adimTuru(pkg);
   const plan = pkg?.tmi?.plan;
@@ -79,10 +80,10 @@ export function AktifIs({ bilgi }: { bilgi: AktifIsBilgisi }) {
     ['Öncelik', is.urgent ? <span className="tc-ay1-ai-hata">Acil</span> : 'Normal'],
   ];
   const miktar: BilgiSatiri[] = [
-    ['Hedef', hedef !== null && hedef > 0 ? mono(`${sayi(hedef)} adet`) : null],
     ['İyi', mono(sayi(is.good))],
     [hatali === undefined ? 'Hurda' : 'Hatalı', hataliAdet === null ? null : hataliAdet > 0 ? <span className="tc-ay1-ai-hata tc-ay1-mono">{sayi(hataliAdet)}</span> : mono('0')],
     ['Kalan', kalan === null ? null : mono(sayi(kalan))],
+    ['Toplam', toplam === null || toplam === 0 ? null : mono(`${sayi(toplam)} adet`)],
   ];
   // Rotada girdi yoksa malzeme satırı hiç çıkmaz (bugünkü malzeme çipi gibi); boş tire anlamsız.
   if (malzemeMetni) miktar.push(['Malzeme', <span data-ton={malzemeMetni.ton} className="tc-ay1-ai-ton">{malzemeMetni.metin}</span>]);
@@ -118,10 +119,10 @@ export function AktifIs({ bilgi }: { bilgi: AktifIsBilgisi }) {
           <p className="tc-ay1-ai-alt tc-ay1-mono">{[is.part, pkg?.partNo, pkg?.rev ? `Rev\u00a0${pkg.rev}` : null, `Emir\u00a0${is.no}`].filter(Boolean).join(' ·\u00a0')}</p>
         </div>
         <div className="tc-ay1-ai-sayac">
-          <span className="tc-ay1-ust-yazi">İyi / hedef</span>
-          <b className="tc-ay1-mono">{sayi(is.good)} <small>/ {hedef ? sayi(hedef) : '—'}</small></b>
-          <Ilerleme deger={hedef ? is.good : null} en={hedef ?? 1} etiket={`${is.no} ilerlemesi`} ince />
-          <small>{kalan === null || !hedef ? '—' : `%${String(Math.floor((is.good / hedef) * 100))} · ${sayi(kalan)} kaldı`}</small>
+          <span className="tc-ay1-ust-yazi">İyi / toplam</span>
+          <b className="tc-ay1-mono">{sayi(is.good)} <small>/ {toplam ? sayi(toplam) : '—'}</small></b>
+          <Ilerleme deger={toplam ? is.good : null} en={toplam ?? 1} etiket={`${is.no} ilerlemesi`} ince />
+          <small>{kalan === null || !toplam ? '—' : `%${String(Math.floor((is.good / toplam) * 100))} · ${sayi(kalan)} kaldı`}</small>
         </div>
       </header>
       <div className="tc-ay1-ai-izgara">

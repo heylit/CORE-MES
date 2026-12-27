@@ -57,8 +57,8 @@ describe('mal kabul terminali (3388 a)', () => {
 
   it('kurallar: düğmeler üretimdeki sırada, sayım hedefi aşmaz', () => {
     expect(depoDugmeleri('queued', 'Kabulü başlat').map((d) => d.etiket)).toEqual(['Kabulü başlat']);
-    expect(depoDugmeleri('running', 'x').map((d) => d.etiket)).toEqual(['Durdur', 'Duraklat', 'Bitir']);
-    expect(depoDugmeleri('paused', 'x').map((d) => d.etiket)).toEqual(['Durdur', 'Devam Et', 'Bitir']);
+    expect(depoDugmeleri('running', 'x').map((d) => d.etiket)).toEqual(['Durdur', 'Duraklat', 'İşi bitir']);
+    expect(depoDugmeleri('paused', 'x').map((d) => d.etiket)).toEqual(['Durdur', 'Devam Et', 'İşi bitir']);
     expect(sayimEklenir(2, 3)).toBe(true);
     expect(sayimEklenir(3, 3)).toBe(false);
     expect(sayimEklenir(500, null)).toBe(true);
@@ -78,7 +78,7 @@ describe('mal kabul terminali (3388 a)', () => {
     expect(tus('Kabul +1').disabled).toBe(false);
     expect(screen.queryByRole('button', { name: /Ret/ })).toBeNull();
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
-    const bitir = within(durum()).getByRole('button', { name: /Bitir/ });
+    const bitir = within(durum()).getByRole('button', { name: /İşi bitir/ });
     fireEvent.click(bitir);
     fireEvent.click(bitir);
     const p = await screen.findByRole('dialog', { name: 'Fason dönüşünü bitir' });
@@ -123,7 +123,7 @@ describe('mal kabul terminali (3388 a)', () => {
     await seritHazir('Bekleyen kabuller');
     fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
     for (let i = 0; i < 3; i += 1) fireEvent.click(tus('Kabul +1'));
-    const bitir = within(durum()).getByRole('button', { name: /Bitir/ });
+    const bitir = within(durum()).getByRole('button', { name: /İşi bitir/ });
     fireEvent.click(bitir);
     fireEvent.click(bitir);
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Fason dönüşünü bitir' })).getByRole('button', { name: /Kabulü yaz/ }));
@@ -172,8 +172,8 @@ describe('mal kabul terminali (3388 a)', () => {
   it('3583: sabit yuvalar: yükleniyorken de iskelet çizilir; üç eylem yuvası ve iki düğme yuvası her durumda yerinde', async () => {
     for (const d of ['queued', 'running', 'paused', 'stopped', 'done'] as const) expect(sabitDepoDugmeleri(d, 'Kabulü başlat').map((x) => x.yuva)).toEqual(['ana', 'ara', 'bitir']);
     expect(sabitDepoDugmeleri('queued', 'Kabulü başlat').map((x) => !!x.kapali)).toEqual([false, true, true]);
-    expect(sabitDepoDugmeleri('running', 'x').map((x) => x.etiket)).toEqual(['Durdur', 'Duraklat', 'Bitir']);
-    expect(sabitDepoDugmeleri('paused', 'x').map((x) => x.etiket)).toEqual(['Devam Et', 'Durdur', 'Bitir']);
+    expect(sabitDepoDugmeleri('running', 'x').map((x) => x.etiket)).toEqual(['Durdur', 'Duraklat', 'İşi bitir']);
+    expect(sabitDepoDugmeleri('paused', 'x').map((x) => x.etiket)).toEqual(['Devam Et', 'Durdur', 'İşi bitir']);
     expect(sabitDepoDugmeleri('done', 'Kabulü başlat').map((x) => !!x.kapali)).toEqual([true, true, true]);
     ac();
     // Yüklenirken: şerit, durum, ileti bölgeleri ve üç pasif eylem yuvası var; DurumKutusu yalnız sağ bölmede.

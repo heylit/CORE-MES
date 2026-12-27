@@ -80,11 +80,11 @@ import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
 import { siraNedenleri } from './sira-nedeni.ts';
 import { beklenenAdimMetni, bekleyenIsMetni, ekrandakiBekleyen, siradakiIs, useSiraTakibi } from './siradaki-is.ts';
 import {
-  DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, hazirlikMetni,
+  DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, molaNedeni, hazirlikMetni,
   bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, ilkParcaKalemleri, ilkParcaKapisi, uzakKendiligindenAcilir, isSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni, olcumuGeriAl, kontrolTakvimi, numuneAraligi, gitmemisSayimVar, simgeSec, bekletmeGorevi, bekletmeNotu, BEKLEMEDE_KAPALI,
-  takimUyarilari, tonAdi, uyariAnahtari, sunucuOraniniYaz, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, sayilmamisAdet, sayimKaydiKimligi, sayimsizBitirme, fazlaMetni, FAZLA_ARTI, hedefiSifirMi, hedefDoluMu, tmiIlkParcaGerekli,
+  takimUyarilari, tonAdi, uyariAnahtari, sunucuOraniniYaz, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, isinToplamAdedi, sayilmamisAdet, sayimKaydiKimligi, sayimsizBitirme, fazlaMetni, FAZLA_ARTI, hedefiSifirMi, hedefDoluMu, tmiIlkParcaGerekli,
   type IsAdimi,
-  hataliNedenleri, hataliUstSiniri, hedefteDuranHatali, sekmeKarari,
+  hataliNedenleri, hataliNotu, iyiHataliYazisi, hataliUstSiniri, hedefteDuranHatali, iyiHedefi, sekmeKarari,
   acilisIsSirasi, acilistaKisininIsi, emirdeSeciliMakineler, GIZLI_SAAT_MS, sahaDevriIletisi,
   bildirimAdedi, bildirimGorevi, gecerliIletiler, numuneBildirimi, pencereBildirimleri, rozetYazisi, tekilIletiler, yuzenBildirimVarMi,
   cubukDugmeleri, devirBasligi, devirNotuAnahtari, sunucuIsEmriId, tmiOpNo, vardiyaBasiKayittan, vardiyaHedefiSatiri, DEVAM_ET, eksikBittiMi, tmiIsEmriId, telefonSekmeleri, gorunumSekmesi, BOS_ISTASYON,
@@ -1108,7 +1108,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const asimBul = (giris: AsimGirisi): Asim | null => {
     if (hedefKipi === 'gec') return null;
     const ek = asimEki(giris);
-    const hedef = hedefKipi === 'sor' && (o.target > 0 || hedefiSifirMi(o)) && ek.iyi > 0 && o.good + ek.iyi > o.target && !(giris.tur === 'arti' && hedefAsimiOnayi.current === siraAnahtari(o));
+    const hedef = hedefKipi === 'sor' && (o.target > 0 || hedefiSifirMi(o)) && ek.iyi > 0 && o.good + ek.iyi > iyiHedef && !(giris.tur === 'arti' && hedefAsimiOnayi.current === siraAnahtari(o));
     const g = girenSiniri.asim(ek);
     const giren = g !== null && !g.kesin && girenAsimiOnayi.current === siraAnahtari(o) ? null : g;
     return hedef || giren !== null ? { giris, hedef, giren } : null;
@@ -1394,7 +1394,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     const dw = suankiDurus(MACHINE, t, ayarlar.planliDuruslar, tesis);
     const molada = (anlikVardiya(t, ayarlar.vardiyalar, ayarlar.tatiller).breaks || []).some((b) => t >= b.s - 10 * 60e3 && t <= b.e);
     const son = segs.slice().reverse().find((s) => s.s === 'stopped' && s.n);
-    return durusOnerileri({ o, D, takimlar: RL.prod.tools, planliDurus: dw ? dw.d : null, molada, sonDurusNedeni: son?.n ?? null, siradaki: nextOrder });
+    return durusOnerileri({ o, D, takimlar: RL.prod.tools, planliDurus: dw ? dw.d : null, molada, molaKodu: molaNedeni(ayarlar.durusNedenleri), sonDurusNedeni: son?.n ?? null, siradaki: nextOrder });
   };
 
   live.current = {
@@ -1565,7 +1565,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 3126 Ek 2: sayacın üstünde tek uyarı (öncelik: emir beklemede, hazırlık, planlı duruş, not, vardiya notu, dolan kart); kalanı Bilgiler penceresinde.
   const planliDurus = o.empty ? null : pdSimdi || pdSonra;
   const etkinKart = o.kart ? kartlar.find((x) => x.id === o.kart) ?? null : null;
-  const hedefDolu = hedefDoluMu(o);
+  // Hatalı parça da işlenmiştir: kalan iş yalnız iyi ya da hatalı yazılmamış parçadır.
+  const hedefVar = o.target > 0 || hedefiSifirMi(o), kalanIs = sayilmamisAdet(o, hedefteHatali);
+  // Kabul, kalite, depo ve SmartES sayımlı işte sayımı bu sayaç yürütmez; hedefleri hatalıyla değişmez.
+  const sayaclaBiter = opT === 'cnc' && !kabulAdimi && !smartesIs && !smartesSayimi(o);
+  const iyiHedef = sayaclaBiter ? iyiHedefi(o, hedefteHatali) : o.target;
+  const hedefDolu = hedefDoluMu({ ...o, target: iyiHedef }), parcaYok = hedefiSifirMi({ ...o, target: iyiHedef });
+  const hatalininNotu = !sayaclaBiter ? null : hataliNotu({ iyi: o.good, hatali: hataliSayisi, hedefDolu, pkg: o.pkg });
+  const isToplami = hedefVar ? isinToplamAdedi(o, hataliSayisi, hedefteHatali) : null;
   // "Şimdi" satırı işin bekleyen bütün görevlerini bilir: ilkini yazar, kalanı "+N" ile açılır (simdi.ts).
   const durdurulanMalzeme = [...durduranlar, ...gevsetilenler].some((x) => x.madde === 'malzeme');
   const eksikMalzeme = durdurulanMalzeme || baslatmaMalzeme.durum.hal !== 'eksik' ? null : baslatmaMalzeme.durum;
@@ -1577,7 +1584,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     malzeme: eksikMalzeme === null ? null : { metin: baslatmaMalzemesiMetni(eksikMalzeme)! },
     malzemeIsleri: pv || isim.siradaki.hal !== 'var' ? null : isim.siradaki.isler, malzemeYetkisi: isim.siradaki.hal !== 'yetki-yok',
     talimat: uretir ? degerliMadde.length : 0, maddeler: uretir ? dokunusluMadde.map((x) => ({ id: String(x.id), ad: x.ad })) : [],
-    hedefDolu, ertelendi: (k) => (snooze[k] ?? 0) > simdi,
+    hedefDolu, hedefYazisi: sayaclaBiter && o.good > 0 && hataliSayisi ? iyiHataliYazisi(o.good, hataliSayisi) : `${sayi(o.good)} / ${sayi(iyiHedef)}`, ertelendi: (k) => (snooze[k] ?? 0) > simdi,
   });
   const gorevler = tekilGorevler(hamGorevler.map((ham) => {
     const g = ham.tur === 'bitti' && !nextOrder && siradaki.bekleyen ? { ...ham, t: 'Sıradaki iş bekliyor', d: bekleyenIsMetni(siradaki.bekleyen), btn: null } : ham;
@@ -1672,7 +1679,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const secilecekMakineler = makineler.map(secilecekMakine).sort((a, b) => Number(a.emirDisi) - Number(b.emirDisi));
   const sayiyiYaz = (v: number) => undoable(`Sayaç güncellendi · ${sayi(v)}`, 'check', 'run', () => patch({ good: v }));
   const iyiArti = () => { const fazla = girenUyarisi({ tur: 'arti' }); shiftRef.current.good++; undoable(kabulAdimi ? `Kabul +1 · ${sayi(o.good + 1)}` : `${sayimArtiIletisi(opT, sayi(o.good + 1))}${fazla === null ? '' : ` · ${fazla}`}`, 'plus', fazla === null ? 'run' : 'hazard', () => patch({ good: o.good + 1 })); };
-  const parcaYok = hedefiSifirMi(o);
   // 4695: iş sürerken hedef dolunca İyi +1'in yerine "Hedef doldu, işi bitir" gelir. Kural izin veriyorsa fazla sayım küçük tuşta kalır,
   // Durdurur'da çizilmez. SmartES sayımlı işte sayı terminalden girilmez, kabul adımının bitişi
   // kendi penceresindedir, depoda adet hedefi toplama listesidir; onlarda düzen değişmez.
@@ -1718,7 +1724,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // İş yokken sayılacak bir şey yoktur; uydurma 0 ve kapalı düzeltme tuşları çizilmez.
   const sayacKarti = o.empty ? null : (
     <SayacKarti is={o} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} yanEtiket={hataliSayisi === undefined ? 'Hurda' : 'Hatalı'} hatali={hataliSayisi === undefined ? o.scrap : hataliSayisi}
-      cevrim={cevrim} not={parcaYok ? { metin: 'Önceki adımdan sağlam parça gelmedi', uyari: true } : vHedef === null ? null : { metin: vHedef.metin, uyari: vHedef.geride }}
+      kalan={hedefVar ? kalanIs : null} toplam={isToplami} cevrim={cevrim} not={hatalininNotu !== null ? { metin: hatalininNotu, uyari: false } : parcaYok ? { metin: 'Önceki adımdan sağlam parça gelmedi', uyari: true } : vHedef === null ? null : { metin: vHedef.metin, uyari: vHedef.geride }}
       duzelt={sayiyiAc} geriAl={tusGeriAl === null ? null : { metin: tusGeriAl.metin, is: o.no, yap: tusGeriAl.yap }} />
   );
   // 4695: eksik adetle bitirilmiş işin büyük tuşu "Devam et"tir; sıradaki iş ikincil sıradadır.
@@ -1727,12 +1733,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const hurdaTusu = tuslar.find((t) => t.simge === 'trash') ?? null;
   const isDuzeni = isEkraniDuzeni(o.state, {
     beklemede: bekletmeKilitli || (eksikBitti && yenidenAciliyor), hedefDolu, hedefKipi, iyiVar: iyiTusu !== null, hurdaVar: hurdaTusu !== null, smartesSayim: smartesSayimi(o), smartesIs,
-    eksikBitti, eksikAdet: sayilmamisAdet(o, hedefteHatali), parcaYok, hedefsiz: !(o.target > 0) && !parcaYok,
+    eksikBitti, eksikAdet: kalanIs, parcaYok, hedefsiz: !(o.target > 0) && !parcaYok,
   });
   const toplu = eylemVar('toplu') ? (
-    <TopluGiris key={taslakAnahtari} taslak={{ oku: () => taslakOku('toplu'), yaz: (t) => taslakYaz('toplu', t) }} kalan={hedefKipi !== 'durdur' || (o.target <= 0 && !parcaYok) ? null : o.target - o.good} oneri={o.target > 0 ? o.target - o.good : null} kapali={kapali} nedenler={hataliTmi ? hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg) : ayarlar.hurdaNedenleri} hurdaEtiketi={hataliTmi ? 'Hatalı' : 'Hurda'}
+    <TopluGiris key={taslakAnahtari} taslak={{ oku: () => taslakOku('toplu'), yaz: (t) => taslakYaz('toplu', t) }} kalan={hedefKipi !== 'durdur' || (o.target <= 0 && !parcaYok) ? null : kalanIs} oneri={o.target > 0 ? kalanIs : null} kapali={kapali} nedenler={hataliTmi ? hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg) : ayarlar.hurdaNedenleri} hurdaEtiketi={hataliTmi ? 'Hatalı' : 'Hurda'}
       uyari={(g) => {
-        const fazla = hedefKipi === 'gec' && g.saglam > 0 ? fazlaMetni(o.good + g.saglam, o.target, o.target > 0 || parcaYok) : null;
+        const fazla = hedefKipi === 'gec' && g.saglam > 0 ? fazlaMetni(o.good + g.saglam, iyiHedef, iyiHedef > 0 || parcaYok) : null;
         const giren = girenUyarisi({ tur: 'toplu', g: { ...g, neden: null } });
         if (fazla !== null || giren !== null) return [fazla, giren, 'Doğruysa yeniden kaydedin.'].filter((m) => m !== null).join(' ');
         return topluGirisBuyukMu(g, { hedef: o.target, sayilan: o.good + o.scrap }) ? `Büyük giriş: ${sayi(g.saglam + g.hurda)} adet${o.target > 0 ? `, işin hedefi ${sayi(o.target)}` : ''}. Doğruysa yeniden kaydedin.` : null;
@@ -1740,7 +1746,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       kaydet={(g) => { const tamam = topluKaydet(g); if (tamam) ovYaz(null); return tamam; }} />
   ) : null;
   const kaliteSayimi: KaliteSayimi = {
-    iyi: o.good, kalan: sayilmamisAdet(o, hedefteHatali), hatali: hataliSayisi === undefined ? o.scrap : hataliSayisi,
+    iyi: o.good, kalan: kalanIs, hatali: hataliSayisi === undefined ? o.scrap : hataliSayisi,
     hataliAdi: hataliTmi ? 'Hatalı' : 'Hurda', ayrilan: (hataliSayisi ?? 0) + o.scrap, ayrilanYolda: gonderilenHatali > 0, kapali: iyiKapaliNedeni,
     yaz: !eylemVar('toplu') ? null : (adet, kimlik) => topluKaydet({ saglam: adet, hurda: 0, neden: null, ...(kimlik === undefined ? {} : { kimlik }) }),
     hataliAyir: !eylemVar('hatali') || kapali || hataliGidiyor ? null : addScrap,
@@ -1781,7 +1787,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (uretimAcik && (o.state === 'queued' || o.state === 'setup')) baslaIsigiYaz(Date.now());
   };
   const akisSeridi = !akisVar ? (listeOkundu || pv || depoIsi !== null || !MACHINE || kaliteIstasyonu ? null : <IsAkisiYeri />) : (
-    <IsAkisi istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} opNo={tmiOpNo(o.pkg)} urunKodu={o.pkg?.partNo || null} isNo={o.no} durum={o.state} iyi={o.good} hedef={o.target} uretimAcik={uretimAcik}
+    <IsAkisi istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} opNo={tmiOpNo(o.pkg)} urunKodu={o.pkg?.partNo || null} isNo={o.no} durum={o.state} iyi={o.good} hedef={o.target} kalan={kalanIs} uretimAcik={uretimAcik}
       hazirlik={talimatOkunamadi ? { hal: 'okunamadi' } : tl.liste === null ? { hal: 'okunuyor' } : { hal: 'okundu', eksik: tlEksik.once.length + (hedefDolu ? tlEksik.son.length : 0) }}
       acik={acikAdim} bas={akisBas} />
   );
@@ -2266,7 +2272,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           aktif={{
             bilgi: {
               is: o, durum: <AnlikDurum oz={oz} since={since} uyari={false} sureYoksaYazma />, adim: adimSirasi, yer: isYeri(ai), operator: ME || null,
-              hatali: hataliSayisi, sonCevrim: cevrim.son(), ilk, since, simdi: Date.now(),
+              hatali: hataliSayisi, kalan: hedefVar ? kalanIs : null, toplam: isToplami, sonCevrim: cevrim.son(), ilk, since, simdi: Date.now(),
             },
             resim: () => { if (yanda) ovYaz(null); ayrintiyiAc('draw'); }, talimat: tamSayfaAc,
           }}
@@ -2299,8 +2305,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         <DurusPenceresi istasyon={MACHINE} nedenler={ayarlar.durusNedenleri} sayim={sikNedenler?.durus ?? null} oneriler={reasonSuggest()} otomatikCagri={POLICY.autoCall} kapat={() => ovYaz(null)} isHali={`${ekranAnahtari}|${o.state}`}
           kaydet={(r, degisti) => { ovYaz(null); if (degisti) { bip('nok'); say('Ekrandaki iş ya da durumu değişti; duruş yazılmadı', 'alert', 'stop'); return; } if (o.state === 'stopped') noteStop(r.code); else undoable(`Duruş kaydedildi · ${r.l}`, 'stop', 'stop', () => go('stopped', r.code)); }} />
       ) : null}
-      <TusTakimi acik={ov === 'num'} baslik="İyi parça sayısını düzelt" birim={`${sayimYeri} · adet`} ilkDeger={o.good} {...(hedefKipi !== 'durdur' || (o.target <= 0 && !parcaYok) ? {} : { enCok: o.target })} enCokHane={6}
-        buyukDegisim={(v) => (hedefKipi === 'gec' && v > o.good && (fazlaMetni(v, o.target, o.target > 0 || parcaYok) ?? girenUyarisi({ tur: 'sayi', v })) !== null ? `${(fazlaMetni(v, o.target, o.target > 0 || parcaYok) ?? girenUyarisi({ tur: 'sayi', v }))!} Doğruysa yeniden onayla` : Math.abs(v - o.good) > Math.max(20, o.good * 0.1) ? `Büyük değişiklik: ${sayi(o.good)} → ${sayi(v)} · doğruysa yeniden onayla` : null)}
+      <TusTakimi acik={ov === 'num'} baslik="İyi parça sayısını düzelt" birim={`${sayimYeri} · adet`} ilkDeger={o.good} {...(hedefKipi !== 'durdur' || (o.target <= 0 && !parcaYok) ? {} : { enCok: iyiHedef })} enCokHane={6}
+        buyukDegisim={(v) => (hedefKipi === 'gec' && v > o.good && (fazlaMetni(v, iyiHedef, iyiHedef > 0 || parcaYok) ?? girenUyarisi({ tur: 'sayi', v })) !== null ? `${(fazlaMetni(v, iyiHedef, iyiHedef > 0 || parcaYok) ?? girenUyarisi({ tur: 'sayi', v }))!} Doğruysa yeniden onayla` : Math.abs(v - o.good) > Math.max(20, o.good * 0.1) ? `Büyük değişiklik: ${sayi(o.good)} → ${sayi(v)} · doğruysa yeniden onayla` : null)}
         kapat={() => ovYaz(null)}
         onayla={(v) => { if (v > o.good && !sayimOk('prod.fix', iyiArtiNedeni(v - o.good))) return; if (v > o.good && asimSor({ tur: 'sayi', v })) return; ovYaz(null); sayiyiYaz(v); }} />
       {ov === 'kartbaslat' ? <KartlaBaslat {...kartSorusu} kapat={() => { kartBekleyen.current = null; ovYaz(null); }} /> : null}
@@ -2356,7 +2362,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         </Pencere>
       ) : talimatSoru ? (
         <GerekceliOnay baslik={`${String(talimatSoru.eksik.length)} zorunlu madde eksik`} kapat={() => talimatSoruYaz(null)}
-          onayEtiketi={talimatSoru.eylem === 'start' ? 'Başlat' : 'Bitir'} simge={talimatSoru.eylem === 'start' ? 'play' : 'flag'}
+          onayEtiketi={talimatSoru.eylem === 'start' ? 'Başlat' : 'İşi bitir'} simge={talimatSoru.eylem === 'start' ? 'play' : 'flag'}
           ikincil={<Dugme tur="ikincil" onClick={() => { talimatSoruYaz(null); talimatlaraGit(); }}>Talimatlara dön</Dugme>}
           gecis={!gerekceIster(TALIMAT_EKSIGI_AYARI) ? undefined : { emirId: tmiEmirId(o.pkg), isEmriId: tmiIsEmriId(o.pkg), kural: 'talimat-eksigi', eylem: talimatSoru.eylem === 'start' ? 'baslat' : 'bitir', ayrinti: talimatSoru.eksik.map((x) => x.ad).join(', ') }}
           devam={() => {
@@ -2376,13 +2382,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           ikincil={!asim.hedef ? undefined : hedefDolu ? <Dugme tur="ikincil" simge="flag" onClick={() => { ovYaz(null); act('finish'); }}>İşi bitir</Dugme>
             : <Dugme tur="ikincil" simge="check" onClick={() => {
               ovYaz(null);
-              if (asim.giris.tur === 'toplu') topluKaydet({ ...asim.giris.g, saglam: o.target - o.good });
-              else if (!asimSor({ tur: 'sayi', v: o.target })) sayiyiYaz(o.target);
-            }}>{`Kalan ${sayi(o.target - o.good)} adedi yaz`}</Dugme>}
+              if (asim.giris.tur === 'toplu') topluKaydet({ ...asim.giris.g, saglam: kalanIs });
+              else if (!asimSor({ tur: 'sayi', v: o.good + kalanIs })) sayiyiYaz(o.good + kalanIs);
+            }}>{`Kalan ${sayi(kalanIs)} adedi yaz`}</Dugme>}
           ilkGerekce={asimGerekcesi.current?.anahtar === siraAnahtari(o) ? asimGerekcesi.current.metin : undefined}
           gecis={!gerekceIster(HEDEF_ASIMI_AYARI) && (asim.giren === null || terminalKurallari === undefined) ? undefined : {
             emirId: tmiEmirId(o.pkg), isEmriId: tmiIsEmriId(o.pkg), kural: 'hedef-asimi', eylem: 'sayim', girenAsimi: asim.giren !== null,
-            ayrinti: [asim.hedef ? `${sayi(o.good)} / ${sayi(o.target)} adet sayıldı; bu girişle ${sayi(asimSonrasi - o.target)} fazla.` : null, asim.giren === null ? null : girenAsimiMetni(asim.giren)].filter((m) => m !== null).join(' '),
+            ayrinti: [asim.hedef ? `${sayi(o.good)} / ${sayi(iyiHedef)} adet sayıldı; bu girişle ${sayi(asimSonrasi - iyiHedef)} fazla.` : null, asim.giren === null ? null : girenAsimiMetni(asim.giren)].filter((m) => m !== null).join(' '),
           }}
           devam={(gerekce) => {
             ovYaz(null);
@@ -2393,8 +2399,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
             asimiSurdur(asim.giris);
           }}>
           {asim.hedef ? <>
-            <p>{`${sayi(o.good)} / ${sayi(o.target)} adet sayıldı.`}</p>
-            <p>{`Bu girişle ${sayi(asimSonrasi - o.target)} adet fazla olur ve sağlam sayıma girer.`}</p>
+            <p>{`${sayi(o.good)} / ${sayi(iyiHedef)} adet sayıldı.`}</p>
+            <p>{`Bu girişle ${sayi(asimSonrasi - iyiHedef)} adet fazla olur ve sağlam sayıma girer.`}</p>
           </> : null}
           {asim.giren === null ? null : <p>{girenAsimiMetni(asim.giren)}{asim.giren.kesin ? '' : ' Giren daha artabilir.'}</p>}
         </GerekceliOnay>
@@ -2415,7 +2421,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         </GerekceliOnay>
       ) : null}
       {ov === 'bitir' ? (
-        <GerekceliOnay baslik="Hedefe ulaşılmadı" kapat={() => ovYaz(null)} onayEtiketi="Bitir" simge="flag"
+        <GerekceliOnay baslik="Hedefe ulaşılmadı" kapat={() => ovYaz(null)} onayEtiketi="İşi bitir" simge="flag"
           gecis={!gerekceIster(EKSIK_BITIRME_AYARI) ? undefined : { emirId: tmiEmirId(o.pkg), isEmriId: tmiIsEmriId(o.pkg), kural: 'eksik-bitirme', eylem: 'bitir', ayrinti: `${sayi(o.good)} / ${sayi(o.target || 0)} adet · ${sayi(bitirmeEksigi(o, hedefteHatali))} adet eksik.` }}
           devam={() => { ovYaz(null); act('finish', undefined, true); }}>
           {/* 4637 F2 a: Bitir özeti (iyi, hatalı, eksik) eksik bitirmede; eksiksiz işte basılı tutma onaydır, özet bitince çıkar. */}
@@ -2437,7 +2443,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           {bitenEmir === null ? null : <BitenSepet istasyon={MACHINE} emirId={bitenEmir} />}
         </> } : {})}
         {...(uretir ? { birincil: { metin: 'Sıradaki işe geç', simge: 'next' as SimgeAdi, tikla: () => act('next') } } : {})} />
-      {away && gorunur ? <UzakMod is={o} gorev={task} D={D} since={since} istasyon={MACHINE} {...(hataliSayisi === undefined ? {} : { hatali: hataliSayisi })} uyan={() => { lastAct.current = Date.now(); awayYaz(false); }} /> : null}
+      {away && gorunur ? <UzakMod is={o} gorev={task} D={D} since={since} istasyon={MACHINE} kalan={hedefVar ? kalanIs : null} toplam={isToplami} {...(hataliSayisi === undefined ? {} : { hatali: hataliSayisi })} uyan={() => { lastAct.current = Date.now(); awayYaz(false); }} /> : null}
     </>
   );
 
@@ -2503,12 +2509,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       const dl = cubukDugmeleri(o.state, bekletmeKilitli).filter((d) => !d.tut);
       const ana = ['resume', 'start', 'stop'].map((e) => dl.find((d) => d.eylem === e)).find((d) => d !== undefined) ?? null;
       const iyi = o.state === 'running' && uretir && !smartesIs && !smartesSayimi(o) ? tuslar.find((t) => t.ton === 'iyi') ?? null : null;
-      const oran = o.target ? Math.min(100, Math.round(o.good * 100 / o.target)) : 0;
+      const oran = iyiHedef ? Math.min(100, Math.round(o.good * 100 / iyiHedef)) : 0;
       return (
         <div className="tc-ay1-mini" role="group" aria-label="Şimdiki iş">
           <button type="button" className="tc-ay1-mini-is" onClick={() => mvYaz('prod')} aria-label="Şimdiki işi aç">
             <span className="tc-ay1-mini-durum" aria-hidden="true"><Simge ad="up" /></span>
-            <span className="tc-ay1-mini-yazi"><b title={o.pkg?.op ?? o.no}>{o.pkg?.op ?? o.no}</b><small>{sayi(o.good)} / {sayi(o.target || 0)} · {oz.kelime}</small>
+            <span className="tc-ay1-mini-yazi"><b title={o.pkg?.op ?? o.no}>{o.pkg?.op ?? o.no}</b><small>{sayi(o.good)} / {sayi(iyiHedef)} · {oz.kelime}</small>
               {cubukGorevleri[0] ? <span className="tc-ay1-mini-gorev" role="status" title={cubukGorevleri[0].t}><span>{cubukGorevleri[0].t}</span>{cubukGorevleri.length > 1 ? <em>+{cubukGorevleri.length - 1}</em> : null}</span> : null}</span>
           </button>
           {iyi && bitirmeyeYonlendir ? <button type="button" className="tc-ay1-mini-dugme" data-tur="iyi" onClick={() => mvYaz('prod')} aria-label={parcaYok ? 'Parça kalmadı, bitirmek için işi aç' : 'Hedef doldu, bitirmek için işi aç'}><Simge ad="flag" /><span>{parcaYok ? 'Parça yok' : 'Doldu'}</span></button>

@@ -43,11 +43,9 @@ test('yetkili kişi satırda sıradaki adımı görür; satır penceresi açıl�
 
 const HAZIRLIK = '&satirlar=makine&sutunlar=hazirlik';
 const topluSec = (page: Page) => page.getByRole('region', { name: 'Üretim tablosu' }).getByRole('button', { name: 'Toplu seç' });
-const secenekleriAc = (page: Page) => page.getByRole('region', { name: 'Üretim tablosu' }).locator('summary[aria-label="Tablo seçenekleri"]').click();
 
 test('toplu seçim: dalın kutusu işlerini seçer, çubuk alt menüyü örtmez ve telefonda tek satırdır, seçmek yazmaz', async ({ page, ac, ag }) => {
   const t = await tablo(page, ac, HAZIRLIK);
-  await secenekleriAc(page);
   await topluSec(page).click();
   await t.getByRole('checkbox', { name: 'ORN-M1: görünen işleri seç' }).check();
   const cubuk = page.getByRole('toolbar', { name: 'Seçilen işler' });
@@ -74,8 +72,6 @@ test.describe('yetkisiz', () => {
   });
   test('hazırlık yetkisi olmayan kişide toplu seçim yok', async ({ page, ac }) => {
     await tablo(page, ac, HAZIRLIK);
-    await secenekleriAc(page);
-    await expect(page.getByRole('group', { name: 'Tablo seçenekleri' })).toBeVisible();
-    await expect(topluSec(page)).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Üretim tablosu' }).getByRole('button', { name: 'Toplu seç', includeHidden: true })).toHaveCount(0);
   });
 });

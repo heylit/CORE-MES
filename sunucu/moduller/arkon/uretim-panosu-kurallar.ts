@@ -6,7 +6,7 @@ import {
 import type { HazirlikMaddesi, TerminalEtkisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 import type { PanoBolumleri } from '#paylasilan/uretim-hedefi.ts';
-import { araliklariBirlestir, kesisimDakika } from './kurallar.ts';
+import { acilanPaketler, araliklariBirlestir, kesisimDakika } from './kurallar.ts';
 
 // 4714: Üretim'in tek panosunun saf kuralları. Sayılar sahibi modüllerden gelir; burada yalnız birleştirilir, sıralanır ve sayılır.
 const kapi = (k: { islem: string; veya: readonly string[] }): readonly string[] => [k.islem, ...k.veya];
@@ -157,14 +157,16 @@ export function hazirlikSay(haller: Iterable<readonly [HazirlikMaddesi, { hal: M
 }
 
 /* ---------------- Sıra, dikkat, özet ---------------- */
-// Bölünmüş işin paketi paylarınınkidir: hepsi bitmişse biter, hepsi gönderilmişse terminaldedir; kaydı olmayan ya da gönderilmemiş tek pay
-// işi taslak bırakır. paySayisi: planda işin kaç paya bölündüğü.
+// Bölünmüş işin paketi terminalin açtığı paylarınkidir (`acilanPaketler`): hepsi bitmişse biter, hepsi gönderilmişse terminaldedir;
+// gönderilmemiş tek pay işi taslak bırakır.
 type PaketDurumu = IsHazirligi['paket'];
-export function isPaketDurumu(butun: string | null, paylar: readonly (string | null)[], paySayisi: number): PaketDurumu {
-  const oku = (d: string | null): PaketDurumu => PAKET_DURUMLARI.find((p) => p === d) ?? null;
-  if (paylar.length === 0 || (paySayisi < 2 && butun !== null)) return oku(butun);
-  if (paylar.length < paySayisi || paylar.some((d) => d !== 'published' && d !== 'done')) return 'draft';
-  return paylar.every((d) => d === 'done') ? 'done' : 'published';
+interface PaketKaydi { durum: string | null }
+export function isPaketDurumu(butun: PaketKaydi | null, paylar: ReadonlyMap<number, PaketKaydi>, canliPayNolari: readonly number[]): PaketDurumu {
+  const oku = (p: PaketKaydi | null): PaketDurumu => PAKET_DURUMLARI.find((d) => d === p?.durum) ?? null;
+  const acilan = acilanPaketler(butun, paylar, canliPayNolari).map(oku);
+  if (acilan.every((d) => d === null)) return oku(butun);
+  if (acilan.every((d) => d === acilan[0])) return acilan[0]!;
+  return acilan.every((d) => d === 'published' || d === 'done') ? 'published' : 'draft';
 }
 
 export interface SiralananIs { isEmriId: number; durum: PanoIsi['durum']; baslar: string | null; termin: string | null; emirNo: string; opNo: number }

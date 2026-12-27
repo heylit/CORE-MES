@@ -3341,13 +3341,148 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     await terminaldenYaz(p1, r.ilk, 'counts', { kind: 'good', delta: 11 });
     await hurdaKarari(await hataliAyir(r.emirId, ie1!, 1));
     let liste = await paketler();
-    assert.deepEqual([sayilar(liste.get(p1)), sayilar(liste.get(p2))], [[12, 1], [8, 1]], 'sürerken');
+    assert.deepEqual([sayilar(liste.get(p1)), sayilar(liste.get(p2))], [[12, 1], [8, 0]], 'sürerken');
     await terminaldenYaz(p2, r.ikinci, 'counts', { kind: 'good', delta: 8 });
     await terminaldenYaz(p2, r.ikinci, 'events', { state: 'done' });
     await terminaldenYaz(p1, r.ilk, 'events', { state: 'done' });
     assert.equal((await ortam!.sahip.tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [ie1]))?.d, 'tamam');
     liste = await paketler();
-    assert.deepEqual([sayilar(liste.get(p1)), sayilar(liste.get(p2))], [[12, 1], [8, 1]], 'bitince');
+    assert.deepEqual([sayilar(liste.get(p1)), sayilar(liste.get(p2))], [[12, 1], [8, 0]], 'bitince');
+  });
+
+  // 5339: bölünmüş işin parçası adımın değil kendi payının hatalısını taşır; paydaki, plandaki adedin hâlâ içerdiğidir (terminal kalanı ondan bulur).
+  type PayliTmi = { hatali?: number; paydaHatali?: number; sahipsizHatali?: number } | undefined;
+  const payYazisi = (p: { govde: Paket } | null | undefined) => { const t = p?.govde['tmi'] as PayliTmi; return [t?.hatali, t?.paydaHatali, t?.sahipsizHatali ?? 0]; };
+  const bolunmusIs = async (adetler: [number, number], ayar: { op?: 0 | 1; ikinciKisi?: number } = {}) => {
+    const r = await rotaliEmirKur({ ilkParcasizOp: 10 });
+    const idler = await isEmriIdleri(r.emirId), ie = idler[ayar.op ?? 0]!, k = ieKimligi(ie);
+    const [m1, m2] = [(await makinesi(ie)).id, (await makinesi(idler[ayar.op === 1 ? 0 : 1]!)).id];
+    const [t1, t2] = ayar.op === 1 ? [r.ikinci, r.ilk] : [r.ilk, r.ikinci];
+    const bol = async () => {
+      await ortam!.sahip.sorgu(
+        `WITH p AS (INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, kisi_id, baslangic, bitis) VALUES
+         ($1, 1, $2, $4, NULL, now() + interval '10 minutes', now() + interval '30 minutes'), ($1, 2, $3, $5, $6, now() + interval '12 minutes', now() + interval '25 minutes'))
+         UPDATE plan_yerlesimi SET baslangic = now() + interval '10 minutes', bitis = now() + interval '30 minutes' WHERE is_emri_id = $1`,
+        [ie, ...adetler, m1, ayar.ikinciKisi === undefined ? m2 : null, ayar.ikinciKisi ?? null]);
+      await yayinla(`${k}-p1`, `${k}-p2`);
+      await terminaldenYaz(`${k}-p1`, t1, 'events', { state: 'running' });
+      if (ayar.ikinciKisi === undefined) await terminaldenYaz(`${k}-p2`, t2, 'events', { state: 'running' });
+    };
+    const ayir = async (payNo: 1 | 2, adet: number): Promise<number> => {
+      const h = await istek<{ kayitId: number }>(yonetici, 'POST', `/uretim-emirleri/${r.emirId}/hatali`, { isEmriId: ie, payNo, hurdaNedeniKodu: hurdaKodu, adet, aciklama: null });
+      assert.equal(h.durum, 200, JSON.stringify(h.govde));
+      return h.govde.kayitId;
+    };
+    const say = (payNo: 1 | 2, adet: number) => terminaldenYaz(`${k}-p${payNo}`, payNo === 1 ? t1 : t2, 'counts', { kind: 'good', delta: adet });
+    const bitir = (payNo: 1 | 2) => terminaldenYaz(`${k}-p${payNo}`, payNo === 1 ? t1 : t2, 'events', { state: 'done' });
+    // Liste ile tek okuma aynı sayıyı ve sürümü verir.
+    const oku = async () => {
+      const liste = await paketler();
+      for (const p of [`${k}-p1`, `${k}-p2`]) {
+        const tek = await paketOku(p);
+        assert.deepEqual([payYazisi(tek), tek?.surum], [payYazisi(liste.get(p)), liste.get(p)?.surum], `${p} tek okuma`);
+      }
+      return [payYazisi(liste.get(`${k}-p1`)), payYazisi(liste.get(`${k}-p2`))];
+    };
+    return { r, ie, idler, m1, bol, ayir, say, bitir, oku };
+  };
+  const kararVer = (kayitId: number, karar: 'hurda' | 'red' | 'kabul' | 'sartli_kabul' | 'rework') => vt().tx(async (db) => {
+    await hataliKarariVer(db, (await kullaniciYukle(db, yoneticiId))!, kayitId, { karar, not: 'ORN', ncrKimlik: null });
+  });
+
+  test('5339: bölünmüş işin parçası yalnız kendi hatalısını taşır; hiçbir kalite kararı kalanı değiştirmez', async () => {
+    for (const karar of ['hurda', 'red', 'kabul', 'sartli_kabul', 'rework'] as const) {
+      const b = await bolunmusIs([12, 8]);
+      await b.bol();
+      await b.say(1, 10);
+      const kayit = await b.ayir(1, 2);
+      assert.deepEqual(await b.oku(), [[2, 2, 0], [0, 0, 0]], `${karar}: karar bekliyor`);
+      await kararVer(kayit, karar);
+      assert.deepEqual(await b.oku(), [[2, 2, 0], [0, 0, 0]], `${karar}: karardan sonra`);
+      if (karar !== 'hurda') continue;
+      await b.say(2, 8);
+      await b.bitir(2);
+      await b.bitir(1);
+      assert.equal((await ortam!.sahip.tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [b.ie]))?.d, 'tamam');
+      assert.deepEqual(await b.oku(), [[2, 2, 0], [0, 0, 0]], 'adım bitince');
+      await ortam!.sahip.sorgu('DELETE FROM plan_yerlesim_parcasi WHERE is_emri_id = $1', [b.ie]);
+      assert.deepEqual((await b.oku()).map(([hatali, , sahipsiz]) => [hatali, sahipsiz]), [[0, 2], [0, 2]], 'pay plandan kalktı: yayındaki sayı kalır, 2 hatalının parçası belli değil');
+    }
+  });
+
+  test('5339: iki parçanın bütünü hatalıysa her parça kendi adedini taşır', async () => {
+    const b = await bolunmusIs([12, 8]);
+    await b.bol();
+    await b.ayir(1, 12);
+    assert.deepEqual(await b.oku(), [[12, 12, 0], [0, 0, 0]]);
+    await b.ayir(2, 8);
+    assert.deepEqual(await b.oku(), [[12, 12, 0], [8, 8, 0]]);
+  });
+
+  // Terminalin hatalı sınırı payın adedi eksi sayılan eksi paydaki hatalıdır; sunucu o adedi kabul eder, bir fazlasını etmez.
+  test('5339: hurda kararından sonra ekranın izin verdiği son hatalı adedi sunucu da kabul eder', async () => {
+    const b = await bolunmusIs([12, 8]);
+    await b.bol();
+    await b.say(1, 10);
+    await kararVer(await b.ayir(1, 2), 'hurda');
+    await b.say(2, 3);
+    const fazla = await istek(yonetici, 'POST', `/uretim-emirleri/${b.r.emirId}/hatali`, { isEmriId: b.ie, payNo: 2, hurdaNedeniKodu: hurdaKodu, adet: 6, aciklama: null });
+    assert.equal(fazla.durum, 400, JSON.stringify(fazla.govde));
+    await b.ayir(2, 5);
+    assert.deepEqual(await b.oku(), [[2, 2, 0], [5, 5, 0]]);
+  });
+
+  test('5339: makine payında ayrılan hatalı, ayıran kişinin kendi payından ikinci kez düşmez', async () => {
+    const b = await bolunmusIs([12, 8], { ikinciKisi: yoneticiId });
+    await b.bol();
+    await b.ayir(1, 2);
+    assert.deepEqual(await b.oku(), [[2, 2, 0], [0, 0, 0]]);
+  });
+
+  test('5339: önceki adımda hurda çıkmış işte bölünmüş parçanın hatalısı yine düşer', async () => {
+    const b = await bolunmusIs([10, 7], { op: 1 });
+    const k1 = ieKimligi(b.idler[0]!);
+    await yayinla(k1);
+    await terminaldenYaz(k1, b.r.ilk, 'events', { state: 'running' });
+    await terminaldenYaz(k1, b.r.ilk, 'counts', { kind: 'good', delta: 17 });
+    await terminaldenYaz(k1, b.r.ilk, 'counts', { kind: 'scrap', delta: 3 });
+    await terminaldenYaz(k1, b.r.ilk, 'events', { state: 'done' });
+    await b.bol();
+    assert.deepEqual(await b.oku(), [[0, 0, 0], [0, 0, 0]]);
+    await b.ayir(1, 2);
+    assert.deepEqual(await b.oku(), [[2, 2, 0], [0, 0, 0]]);
+  });
+
+  // Hangi payın küçüldüğü kayıtta yoktur: düşülen, küçülmeden artan farkı aşmaz.
+  test('5339: plan payı küçülünce hatalı ikinci kez düşmez; pay başka makineye alınınca hatalı hiçbir parçaya yazılmaz, adedi ayrı gelir', async () => {
+    const b = await bolunmusIs([12, 8]);
+    await b.bol();
+    await b.ayir(1, 2);
+    const pay = (adet: number) => ortam!.sahip.sorgu('UPDATE plan_yerlesim_parcasi SET adet = $2 WHERE is_emri_id = $1 AND parca_no = 1', [b.ie, adet]);
+    await pay(10);
+    assert.deepEqual(await b.oku(), [[2, 0, 0], [0, 0, 0]], 'plan payı küçüldü');
+    await b.ayir(2, 1);
+    assert.equal((await b.oku()).reduce((t, x) => t + (x[1] ?? 0), 0), 1, 'düşülen toplam farkı aşmaz');
+    await pay(12);
+    assert.deepEqual(await b.oku(), [[2, 2, 0], [1, 1, 0]]);
+    const m3 = (await ortam!.sahip.tek<{ id: number }>("INSERT INTO makine (kod, ad, istasyon_id) SELECT 'ORN5339-' || $1::text, 'ORN', istasyon_id FROM makine WHERE id = $2 RETURNING id", [b.ie, b.m1]))!.id;
+    await ortam!.sahip.sorgu('UPDATE plan_yerlesim_parcasi SET makine_id = $2 WHERE is_emri_id = $1 AND parca_no = 1', [b.ie, m3]);
+    assert.deepEqual(await b.oku(), [[0, 0, 2], [1, 1, 2]], 'partisi belli olmayan 2 hatalı');
+  });
+
+  test('5339: bölünmemiş işte hatalı ayrılınca hedef hemen düşer ve kalite kararı bu adımın sayılarını değiştirmez', async () => {
+    for (const karar of ['hurda', 'red', 'kabul', 'sartli_kabul', 'rework'] as const) {
+      const r = await rotaliEmirKur({ ilkParcasizOp: 10 });
+      const [ie1] = await isEmriIdleri(r.emirId);
+      const k = ieKimligi(ie1!);
+      await yayinla(k);
+      await terminaldenYaz(k, r.ilk, 'events', { state: 'running' });
+      await terminaldenYaz(k, r.ilk, 'counts', { kind: 'good', delta: 15 });
+      const kayit = await hataliAyir(r.emirId, ie1!, 2);
+      assert.deepEqual(sayilar(await paketOku(k)), [18, 2], `${karar}: karar bekliyor`);
+      await kararVer(kayit, karar);
+      assert.deepEqual([sayilar(await paketOku(k)), sayilar((await paketler()).get(k))], [[18, 2], [18, 2]], `${karar}: karardan sonra`);
+    }
   });
 
   test('iş emri paketi kaydedilince Hazırlık ekleri kalır, CORE alanları istemciden alınmaz; iş emri değişince CORE alanları ve sürüm yenilenir, yeni sürümle yazım çakışmaz', async () => {

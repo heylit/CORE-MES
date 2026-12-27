@@ -57,7 +57,7 @@ export function IsEmriDuzenle({ emir, isEmri, yetki, kapat, degisti }: {
     queryFn: () => api.get<AdimDurumuCevabi>(adimDurumuUcu(emir.id)),
   });
   const adim = durum.data?.adimlar.find((a) => a.opNo === isEmri.opNo);
-  const terminalde = k.is === null && adim !== undefined && !adim.fason && gecerliStatu(adim) !== 'yayin';
+  const terminalde = k.is === null && adim !== undefined && !adim.fason && (adim.terminal === undefined ? gecerliStatu(adim) !== 'yayin' : adim.terminal === 'gonderildi');
 
   const ilk = { ad: isEmri.ad, tip: String(isEmri.tip.id), ayar: sureMetni(isEmri.ayarSuresiDk), birim: sureMetni(isEmri.birimSureDk) };
   const ilkBirincil = isEmri.kaynak?.tur === 'makine' ? String(isEmri.kaynak.id) : '';

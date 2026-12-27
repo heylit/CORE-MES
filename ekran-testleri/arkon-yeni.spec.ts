@@ -346,7 +346,7 @@ test.describe('A1 Operatör', () => {
       }
     });
 
-    // 1070 ve 3353: kabuk menüleri açıkken sol sütun kaymaz; şerit, iş kartı, Şimdi şeridi, sayaç ve durum düğmeleri (Durdur, Bitir) tek
+    // 1070 ve 3353: kabuk menüleri açıkken sol sütun kaymaz; şerit, iş kartı, Şimdi şeridi, sayaç ve durum düğmeleri (Durdur, İşi bitir) tek
     // ekrandadır. 1063: sütun yine de kayarsa düğmeler sütunun altında görünür kalır, sayaç tuşlarının üstüne binmez.
     for (const hesap of ['ornek.yonetici', 'ornek.operator1'] as const) {
       test.describe(`durum düğmeleri · ${hesap}`, () => {
@@ -358,7 +358,7 @@ test.describe('A1 Operatör', () => {
             await ac900(page, ac, 2, boy, true);
             const grup = page.getByRole('group', { name: 'İş durumu' });
             await expect(grup).toBeInViewport({ ratio: 1 });
-            for (const ad of [/^İyi \+1$/, /^Hurda \+1$/, /^Durdur$/, /^Toplu giriş$/, /^Düzelt$/, /^Bitir/]) await expect(grup.getByRole('button', { name: ad }), String(ad)).toBeInViewport({ ratio: 1 });
+            for (const ad of [/^İyi \+1$/, /^Hurda \+1$/, /^Durdur$/, /^Toplu giriş$/, /^Düzelt$/, /^İşi bitir/]) await expect(grup.getByRole('button', { name: ad }), String(ad)).toBeInViewport({ ratio: 1 });
             expect(await tasma(page)).toBeLessThanOrEqual(0);
             expect(yazmalar(ag.yazmalar)).toEqual([]);
             expect(ag.hatalar).toEqual([]);
@@ -416,11 +416,11 @@ test.describe('A1 Operatör', () => {
             });
             await adim('başlat', async () => {
               await grup.getByRole('button', { name: /İşi Başlat/ }).click();
-              await expect(grup.getByRole('button', { name: /Bitir/ })).toBeVisible();
+              await expect(grup.getByRole('button', { name: /^İşi bitir/ })).toBeVisible();
               await expect.poll(() => kayanlar(page), 'sürerken').toEqual([]);
             });
             await adim('bitir', async () => {
-              const b = (await grup.getByRole('button', { name: /Bitir/ }).boundingBox())!;
+              const b = (await grup.getByRole('button', { name: /^İşi bitir/ }).boundingBox())!;
               await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
               await page.mouse.down();
               await page.waitForTimeout(1600);

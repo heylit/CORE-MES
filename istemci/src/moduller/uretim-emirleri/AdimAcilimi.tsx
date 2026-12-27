@@ -45,9 +45,9 @@ export interface AcilimGirdisi {
 // Neden yalnız bekleyen adımda anlamlıdır; biten ve çalışan adımda gürültüdür.
 const BEKLEMEYEN: ReadonlySet<AdimStatusu> = new Set<AdimStatusu>(['bitti', 'uretimde', 'baslayabilir']);
 
-// Biten adım Üretim tablosunda yoktur; iş paketi buradan açılır. Terminale gitmeyen adımın (fason) paketi olmaz.
+// Biten adım Üretim tablosunda yoktur; iş paketi buradan açılır. Terminale gitmeyen adımın (fason, kaynağında muayene) paketi olmaz.
 const paketiAcilir = (adim: Adim, islemler: readonly string[]): boolean => gecerliStatu(adim) === 'bitti'
-  && adim.maddeler.some((m) => m.madde === 'yayin' && m.ham !== 'gerekmez') && maddeGorunurMu(ARKON_SEKME_KAPILARI['hazirlik-isler'], menuIslemleri('/arkon', islemler));
+  && adim.terminal != null && maddeGorunurMu(ARKON_SEKME_KAPILARI['hazirlik-isler'], menuIslemleri('/arkon', islemler));
 
 export function AdimAcilimi(g: AcilimGirdisi) {
   const { adim, v, mg } = g;

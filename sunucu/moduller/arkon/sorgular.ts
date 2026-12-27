@@ -35,11 +35,13 @@ export function emirPaketleri(db: Db, emirIdler: readonly number[]): Promise<{ e
   );
 }
 
+export interface IsEmriPaketDurumu { is_emri_id: number; parca: boolean; durum: string | null; parcaNo: number | null; surum: unknown; yayinAni: unknown }
 // İş emri paketlerinin Hazırlık durumu (2227): bütün paket (`tmi-ie-<id>`) ve elle bölünmüş işin parça paketleri (`tmi-ie-<id>-p<no>`),
 // kayıtlı paketin `status` alanıyla; kaydı olmayan paket listede yoktur.
-export function isEmriPaketDurumlari(db: Db, isEmriIdler: readonly number[]): Promise<{ is_emri_id: number; parca: boolean; durum: string | null }[]> {
+export function isEmriPaketDurumlari(db: Db, isEmriIdler: readonly number[]): Promise<IsEmriPaketDurumu[]> {
   return db.sorgu(
-    `SELECT substring(kimlik from '^tmi-ie-([0-9]+)')::int AS is_emri_id, kimlik ~ '-p[0-9]+$' AS parca, govde->>'status' AS durum
+    `SELECT substring(kimlik from '^tmi-ie-([0-9]+)')::int AS is_emri_id, kimlik ~ '-p[0-9]+$' AS parca, govde->>'status' AS durum,
+            substring(kimlik from '-p([0-9]+)$')::int AS "parcaNo", govde->'version' AS surum, govde->'publishedAt' AS "yayinAni"
        FROM arkon_belge
       WHERE depo = 'pkgs' AND kimlik ~ '^tmi-ie-[0-9]+(-p[0-9]+)?$' AND substring(kimlik from '^tmi-ie-([0-9]+)') = ANY($1::text[])`,
     [isEmriIdler.map(String)],
@@ -50,7 +52,7 @@ export function isEmriPaketDurumlari(db: Db, isEmriIdler: readonly number[]): Pr
 // cizimsiz: malzemenin çizimi önerildiği hâlde pakete konmamış. uyari, eksikle: son yayın satırındaki eksik maddeler.
 export function isEmriPaketPlanlari(db: Db, isEmriIdler: readonly number[]): Promise<IsEmriPaketPlani[]> {
   return db.sorgu(
-    `SELECT substring(kimlik from '^tmi-ie-([0-9]+)')::int AS "isEmriId", kimlik ~ '-p[0-9]+$' AS parca, govde->>'status' AS durum,
+    `SELECT substring(kimlik from '^tmi-ie-([0-9]+)')::int AS "isEmriId", kimlik ~ '-p[0-9]+$' AS parca, substring(kimlik from '-p([0-9]+)$')::int AS "parcaNo", govde->>'status' AS durum,
             CASE WHEN kimlik ~ '-p[0-9]+$' THEN NULL ELSE govde->'plan' END AS plan, coalesce(govde->'dirty' = 'true'::jsonb, false) AS degisti,
             coalesce(govde->>'from' = 'tmi' AND coalesce(govde->'files', '[]'::jsonb) = '[]'::jsonb AND jsonb_path_exists(govde, '$.malzemeCizimleri[*]'), false) AS cizimsiz,
             coalesce(jsonb_path_exists(govde, '$.history[last].uyari.m[*]'), false) AS uyari, coalesce(jsonb_path_exists(govde, '$.history[last].eksikle.m[*]'), false) AS eksikle,
@@ -65,7 +67,7 @@ export function belge(db: Db, depo: ArkonDeposu, kimlik: string): Promise<BelgeS
   return db.tek<BelgeSatiri>(`SELECT ${BELGE} FROM arkon_belge WHERE depo = $1 AND kimlik = $2`, [depo, kimlik]);
 }
 
-export interface IsEmriPaketPlani { isEmriId: number; parca: boolean; durum: string | null; plan: unknown; degisti: boolean; cizimsiz: boolean; uyari: boolean; eksikle: boolean; bitti: boolean }
+export interface IsEmriPaketPlani { isEmriId: number; parca: boolean; parcaNo: number | null; durum: string | null; plan: unknown; degisti: boolean; cizimsiz: boolean; uyari: boolean; eksikle: boolean; bitti: boolean }
 
 // İşin ve parçalarının sonuç kayıtlarındaki çözülmemiş operatör notları; notu olmayan kayıt gelmez. parcaNo null: bütün iş.
 export function acikResimNotlari(db: Db, isEmriIdler: readonly number[]): Promise<{ isEmriId: number; parcaNo: number | null; adet: number }[]> {

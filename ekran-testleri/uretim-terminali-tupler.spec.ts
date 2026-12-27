@@ -558,7 +558,7 @@ test.describe('tezgâh şeridi (4399)', () => {
     durdur = true;
     // Makine verisinin duruşu sunucuda zaten kayıtlıdır (src auto): terminal olay yazmaz, neden penceresini açar.
     await expect(page.getByRole('dialog', { name: 'Neden durdu?' })).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('dialog', { name: 'Neden durdu?' }).getByRole('button', { name: 'Vazgeç' }).click();
+    await page.getByRole('dialog', { name: 'Neden durdu?' }).getByRole('button', { name: 'Kapat' }).click();
     await serit.getByRole('button', { name: 'Onayla' }).click();
     await expect.poll(() => olaylar.filter((x) => x.state === 'stopped').map((x) => x.reason ?? null), { timeout: 10_000 }).toEqual(['D-02']);
     await expect(page.getByText('Duruş nedeni kaydedildi', { exact: false })).toBeVisible();

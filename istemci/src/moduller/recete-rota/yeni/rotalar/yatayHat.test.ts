@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { yeniAdim, type Adim, type Operasyon } from './kurallar.ts';
-import { ANA_HAT, hatSeritleri, hatYerlesimi, zamanCizelgesi, type SureGirdisi } from './yatayHat.ts';
+import { ANA_HAT, gorunenKolonlar, hatSeritleri, hatYerlesimi, kolondanOran, orandanKolon, seritAgirliklari, zamanCizelgesi, type SureGirdisi } from './yatayHat.ts';
 
 // Uydurma operasyon ve adımlar (gerçek veri değil).
 const op: Operasyon = { id: '21', code: 'OP21', abbr: 'A21', name: 'Operasyon 21', group: 'KES', groupName: 'Kesim', stationId: '31', setup: 10, cycle: 3, aktif: true };
@@ -90,5 +90,47 @@ describe('3248 süre şeridi', () => {
     const z = zamanCizelgesi(l, sure);
     expect(z.zaman.get('f')).toMatchObject({ fason: true, bas: 30, bit: 30 + z.fasonPayi });
     expect(z.kritikDk).toBe(60);
+  });
+
+  it('dış kontrol de takvim günüdür: atölye süresine eklenmez', () => {
+    const l = [adim('a', 10), adim('k', 20, { stationId: null, kontrolDisi: true, terminGun: 3 }), adim('b', 30)];
+    const z = zamanCizelgesi(l, sure);
+    expect(z.zaman.get('k')).toMatchObject({ fason: true, sureYok: false });
+    expect(z.kritikDk).toBe(60);
+  });
+});
+
+describe('5358 şerit ile hattın eşlenmesi', () => {
+  const l = [adim('a', 10), adim('b', 20), adim('c', 30), adim('d', 40)];
+  const dk: Record<string, number | null> = { a: 1000, b: 1, c: null, d: 100 };
+  const w = seritAgirliklari(l, hatYerlesimi(l), (x) => dk[x.id] ?? null);
+
+  it('uzun adım geniştir ama kısa ve süresiz adım da en dar boyun altına inmez', () => {
+    expect(w).toHaveLength(4);
+    expect(w[0]).toBeGreaterThan(w[3]!);
+    expect([w[1], w[2]]).toEqual([1, 1]);
+    expect(Math.max(...w)).toBeLessThanOrEqual(4);
+  });
+
+  it('aynı sütundaki dal adımlarından uzunu genişliği belirler', () => {
+    const dalli = [adim('a', 10), adim('d1', 20, { dal: 'A' }), adim('b', 30), adim('m', 40, { birlesen: ['A'] })];
+    const v = seritAgirliklari(dalli, hatYerlesimi(dalli), (x) => (x.id === 'd1' ? 300 : 10));
+    expect(v[1]).toBe(Math.max(...v));
+  });
+
+  it('gezinme çerçevesi sütun kenarına oturur ve hiç boş kalmaz', () => {
+    expect(gorunenKolonlar(0, 5.62, 7)).toEqual([0, 6]);
+    expect(gorunenKolonlar(1.4, 5.4, 7)).toEqual([1, 5]);
+    expect(gorunenKolonlar(1.45, 1.49, 7)).toEqual([1, 2]);
+    expect(gorunenKolonlar(-0.2, 9, 7)).toEqual([0, 7]);
+    expect(gorunenKolonlar(6.8, 7.4, 7)).toEqual([6, 7]);
+  });
+
+  it('hattaki yer şeride ve geri aynı yere çevrilir; sınır dışı kırpılır', () => {
+    for (const k of [0, 0.5, 1, 2.25, 4]) expect(orandanKolon(w, kolondanOran(w, k))).toBeCloseTo(k, 6);
+    expect([kolondanOran(w, -3), kolondanOran(w, 99)]).toEqual([0, 1]);
+    expect(orandanKolon(w, -1)).toBe(0);
+    expect(orandanKolon(w, 2)).toBeCloseTo(4, 6);
+    expect(kolondanOran([], 1)).toBe(0);
   });
 });

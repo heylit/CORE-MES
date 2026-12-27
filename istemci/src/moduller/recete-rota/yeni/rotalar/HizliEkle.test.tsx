@@ -44,7 +44,7 @@ const ac = async (gorunum: RegExp | null = /Akış tablosu/) => {
   if (gorunum) fireEvent.click(await within(bolge).findByRole('button', { name: gorunum }));
   return bolge;
 };
-const kutu = (b: HTMLElement) => within(b).findByRole<HTMLInputElement>('combobox', { name: 'Hızlı adım ekle' });
+const kutu = (b: HTMLElement, name = 'Hızlı adım ekle') => within(b).findByRole<HTMLInputElement>('combobox', { name });
 const yaz = (k: HTMLInputElement, v: string) => { k.focus(); fireEvent.change(k, { target: { value: v } }); };
 const yazEnter = (k: HTMLInputElement, v: string) => { yaz(k, v); fireEvent.keyDown(k, { key: 'Enter' }); };
 const ozet = (g: Govde | undefined) => g?.adimlar.map((x) => [x.opNo, x.operasyonTipiId, x.ayarSuresiDk, x.islemSuresiDk]);
@@ -118,9 +118,9 @@ describe('4878 hızlı ekleme', () => {
     expect(kayitlar).toHaveLength(0);
   });
 
-  it('yatay hatta da vardır; yalnız okuyanda yoktur', async () => {
+  it('yatay hatta operasyon kutusu aynı yazıyı anlar; yalnız okuyanda yoktur', async () => {
     const { kayitlar } = kur();
-    yazEnter(await kutu(await ac(null)), 'frz 3 3');
+    yazEnter(await kutu(await ac(null), 'Operasyon ekle'), 'frz 3 3');
     await waitFor(() => { expect(ozet(kayitlar[0])?.at(-1)).toEqual([null, 22, 3, 3]); }, BEKLE);
     cleanup();
     kur(OKUYAN);

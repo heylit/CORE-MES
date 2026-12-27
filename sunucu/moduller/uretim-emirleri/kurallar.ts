@@ -1041,6 +1041,9 @@ export const otomatikKontrolMu = (i: { tur: string; ekAciklama: string | null })
 // 4298: rotadan gelen dış kontrol adımı (GKK ya da KYM tipli, kaynaksız) otomatik kontrol adımıyla aynı yoldan yürür: terminalden
 // başlamaz, Kalite Merkezi'nin kararıyla kapanır. Türü operasyon tipinden okunur (bayrak yalnız bu iki tipte durur).
 export const kontrolAdimiMi = (i: { tur: string; ekAciklama: string | null; kontrolDisi?: boolean }): boolean => otomatikKontrolMu(i) || i.kontrolDisi === true;
+// 5363: adımın terminale gidip gitmediği kendisinden okunur. Hazırlık şablonunda "Terminale gönderildi" maddesinin kapalı olması yalnız denetimi
+// kaldırır; iş yine gönderilir.
+export const terminaleGiderMi = (i: Parameters<typeof fasonMu>[0] & Parameters<typeof kontrolAdimiMi>[0]): boolean => !fasonMu(i) && !kontrolAdimiMi(i);
 // 5221: emrin çıktısı fasondan mı dönüyor. Adımlar sondan başa verilir; fasonun ardındaki kontrol adımı plana girmez, atlanır.
 export function ciktiFasonu<T extends { fason: boolean; tur: string; ekAciklama: string | null; kontrolDisi?: boolean }>(sondanBasa: readonly T[]): T | null {
   const son = sondanBasa.find((a) => a.fason || !kontrolAdimiMi(a));
@@ -3356,6 +3359,28 @@ export function payIlerlemesi(paylar: readonly PlanPayi[], kisiSaglami: Readonly
     const sayilan = benim.reduce((t, a) => t + say(a), 0);
     return { ...p, sayilan, fazla: Math.max(0, sayilan - p.adet), cakisma: benim.length < new Set(kaynaklar).size };
   });
+}
+
+// 5339: bölünmüş adımda payın hatalısı. Makinesi yazılı kayıt makinenin payınındır, makinesiz kayıt kişinin payının: aynı parça iki paydan
+// düşmez. Plandaki pay hatalıyla küçülmez; payda duran, payların toplamının adımın bugünkü hedefini aştığı kadardır: plan payı sonradan
+// küçülttüyse parça ikinci kez düşülmez. sahipsiz: hiçbir payın sahibi olmadığı hatalı (plan payı başka makineye aldıysa).
+export interface PayHatalisi { no: number; hatali: number; payda: number }
+export interface AdimPayHatalilari { paylar: PayHatalisi[]; sahipsiz: number }
+export function payHatalilariBul(
+  paylar: readonly PlanPayi[], kayitlar: readonly { kisiId: number; makineId: number | null; adet: number }[], adimHedefi: number,
+): AdimPayHatalilari {
+  const [kisi, makine] = [new Map<number, number>(), new Map<number, number>()];
+  for (const k of kayitlar) {
+    const [m, id] = k.makineId === null ? [kisi, k.kisiId] as const : [makine, k.makineId] as const;
+    m.set(id, (m.get(id) ?? 0) + k.adet);
+  }
+  let dusulecek = Math.max(0, paylar.reduce((t, p) => t + p.adet, 0) - adimHedefi);
+  const sonuc = payIlerlemesi(paylar, kisi, makine).map((p) => {
+    const hatali = p.sayilan ?? 0, payda = Math.min(hatali, dusulecek);
+    dusulecek -= payda;
+    return { no: p.no, hatali, payda };
+  });
+  return { paylar: sonuc, sahipsiz: kayitlar.reduce((t, k) => t + k.adet, 0) - sonuc.reduce((t, p) => t + p.hatali, 0) };
 }
 
 // 2009 b: sayımın makinesi. İstenen makine adımda açık olmalıdır. İstenmezse kişinin adımda açtığı tek makine; kişinin açtığı makine

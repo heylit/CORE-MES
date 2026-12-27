@@ -256,7 +256,8 @@ interface AyrintiOzellikleri { i: HazirlikIsi; izin: IsYetkisi; simdi: number; m
 const HAL_TONU: Readonly<Record<KonuHali, 'tamam' | 'hata' | 'uyari' | 'pasif'>> = { hazir: 'tamam', eksik: 'hata', bekliyor: 'uyari', sirada: 'pasif', bilinmiyor: 'pasif', gerekmez: 'pasif' };
 function Ayrinti({ i, izin, simdi, mesgul, yaz }: AyrintiOzellikleri) {
   const [elle, elleYaz] = useState(false);
-  const konunun = (k: Konu) => i.adim.maddeler.filter((m) => MADDE_KONUSU[m.madde] === k && (m.hal !== 'gerekmez' || m.elle !== null));
+  // Terminal maddesi şablonda kapalı olsa da gönderilmemiş iş gönderilir; maddesi yazılır.
+  const konunun = (k: Konu) => i.adim.maddeler.filter((m) => MADDE_KONUSU[m.madde] === k && (m.hal !== 'gerekmez' || m.elle !== null || i.konular[k].eksikler.includes(m.madde)));
   const acikKonular = KONULAR.filter((k) => acikKonuMu(i.konular[k].hal) || i.konular[k].hal === 'sirada');
   const digerleri = KONULAR.filter((k) => !acikKonular.includes(k) && i.konular[k].hal !== 'gerekmez');
   const kart = malzemeKarti(i);
@@ -335,7 +336,7 @@ const ELLE_ADI: Readonly<Record<MaddeEylemi, string>> = { hazir: 'Hazır say', e
 function MaddeSatiri({ m, i, izin, elle, mesgul, yaz }: { m: MatrisMaddesi; elle: boolean } & Omit<AyrintiOzellikleri, 'simdi'>) {
   const [gerekce, gerekceYaz] = useState<{ eylem: MaddeEylemi; metin: string } | null>(null);
   const g = tekHucre(m);
-  const eksik = m.hal === 'eksik';
+  const eksik = m.hal === 'eksik' || (m.madde === 'yayin' && i.konular.terminal.eksikler.includes('yayin'));
   const sirada = m.madde === 'yayin' && i.konular.terminal.hal === 'sirada';
   const hal: KonuHali = sirada ? 'sirada' : eksik ? (m.madde === 'malzeme' && i.konular.malzeme.hal === 'bekliyor' ? 'bekliyor' : 'eksik') : m.hal === 'bilinmiyor' ? 'bilinmiyor' : m.hal === 'gerekmez' ? 'gerekmez' : 'hazir';
   const d = maddeDugmeleri(m);

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { CokSatir, Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { onerileriSuz } from '../../../../../../arkon/web/src/app/neden-kaynagi.ts';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
@@ -17,6 +17,9 @@ import type { NumuneIstegi } from '../kalite/index.tsx';
 import { CAGRI_ASAMALARI, CAGRI_ILETISI_HALLERI, HIZLI_YANITLAR, cagriTonu, type HizliYanit, simgeSec, tonDurumu, type VardiyaOzeti, yuzde as oranYaz } from './kurallar.ts';
 import type { IsHazirligi } from './operator-hazirligi.ts';
 import { sikNedenleriAyir } from './sik-nedenler.ts';
+import { durusGorunumu, durusGruplari, type DurusGrubu } from './durus-gorunumu.ts';
+import './durus-nedeni.css';
+import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { TmiAdim } from '../veri/depo.ts';
 import type { Cagri, CagriIletisi, Is } from './tipler.ts';
 import { DUZELT_KILIDI_MS, useTusKilidi } from './tus-kilidi.ts';
@@ -223,8 +226,29 @@ export function HataliPenceresi({ nedenler, sayim = null, yukleniyor, kapat, kay
   );
 }
 
-/* ── duruş nedeni: dokununca kaydedilir (yanlış dokunuş bildirimden geri alınır); önce duruma göre önerilenler ── */
+/* ── duruş nedeni: dokununca kaydedilir (yanlış dokunuş bildirimden geri alınır); bütün nedenler tek sayfada, sığmazsa önce gruplar ── */
 export const NEDEN_KILIDI_MS = 500;
+// "Bekleme(Kalite" gibi boşluksuz yazılmış ad dar karoda taşar: ayraçtan önce bölünebilir, ad değişmez.
+const araliBol = (ad: string): string => ad.replace(/(\S)\(/g, '$1\u200B(');
+
+// Bütün nedenler tek sayfaya sığmıyorsa (telefon, büyük yazı, sonradan eklenen nedenler) sayfa gruplara döner; hiçbir halde kaydırma istemez.
+function useSigar(anahtar: string): readonly [RefObject<HTMLDivElement>, boolean] {
+  const kutu = useRef<HTMLDivElement>(null);
+  const [sigar, sigarYaz] = useState(true);
+  // Ölçüm hep "hepsi" düzeninde yapılır: pencere büyüyünce sayfa gruplardan geri dönebilsin.
+  const [deneme, denemeYaz] = useState(0);
+  useLayoutEffect(() => {
+    const el = kutu.current;
+    if (el) sigarYaz(el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1);
+  }, [anahtar, deneme]);
+  useEffect(() => {
+    const yeniden = () => { sigarYaz(true); denemeYaz((n) => n + 1); };
+    window.addEventListener('resize', yeniden);
+    return () => { window.removeEventListener('resize', yeniden); };
+  }, []);
+  return [kutu, sigar];
+}
+
 export function DurusPenceresi({ istasyon, nedenler, sayim = null, oneriler, otomatikCagri, isHali = '', kapat, kaydet }: {
   istasyon: string; nedenler: readonly DurusNedeni[]; sayim?: SikNedenlerCevabi['durus'] | null;
   // Ekrandaki iş ve durumu; pencere açıkken değişirse kaydet bunu bilir, duruş başka işe yazılmaz.
@@ -232,58 +256,52 @@ export function DurusPenceresi({ istasyon, nedenler, sayim = null, oneriler, oto
   kapat: () => void; kaydet: (r: DurusNedeni, isDegisti: boolean) => void;
 }) {
   const [acilisHali] = useState(isHali);
-  // Durdur tek dokunuştur: hızlı ikinci dokunuş pencerenin altına gelen nedeni seçmesin.
+  // Durdur tek dokunuştur: hızlı ikinci dokunuş sayfanın altına gelen nedeni seçmesin. Grup değişince de yeni nedenler parmağın altına gelir.
   const [hazir, hazirYaz] = useState(false);
-  useEffect(() => { const z = setTimeout(() => { hazirYaz(true); }, NEDEN_KILIDI_MS); return () => { clearTimeout(z); }; }, []);
-  const one = onerileriSuz(oneriler, nedenler).filter((s, i, a) => a.findIndex((x) => x.code === s.code) === i).slice(0, 3);
+  const [grup, grupYaz] = useState<DurusGrubu | null>(null);
+  useEffect(() => { hazirYaz(false); const z = setTimeout(() => { hazirYaz(true); }, NEDEN_KILIDI_MS); return () => { clearTimeout(z); }; }, [grup]);
   const [acilisSayimi] = useState(sayim);
-  // Önerilen neden aynı pencerede ikinci kez yazılmaz.
-  const bolum = sikNedenleriAyir(nedenler.filter((r) => !one.some((s) => s.code === r.code)), acilisSayimi);
-  const karo = (r: DurusNedeni, neden?: string) => {
+  const one = onerileriSuz(oneriler, nedenler).filter((s, i, a) => a.findIndex((x) => x.code === s.code) === i).slice(0, 3);
+  const sik = sikNedenleriAyir(nedenler, acilisSayimi)?.sik ?? [];
+  // Önce duruma göre önerilen, sonra bu istasyonda sık seçilen; en çok dört.
+  const ust = [...one.map((s) => nedenler.find((r) => r.code === s.code)), ...sik].filter((r, i, a): r is DurusNedeni => r !== undefined && a.indexOf(r) === i).slice(0, 4);
+  const gruplar = durusGruplari(nedenler);
+  const [kutu, sigar] = useSigar(gruplar.map((x) => x.nedenler.length).join());
+  const karo = (r: DurusNedeni, buyuk = false) => {
+    const { simge, isaret } = durusGorunumu(r.code, r.i);
+    const oneri = one.find((s) => s.code === r.code)?.why;
     const ekip = r.team && otomatikCagri ? CAGRI_EKIPLERI.find((c) => c.k === r.team) : null;
+    const ek = oneri ?? (ekip ? `${ekip.l} ${r.after ? `${r.after} dk sonra` : 'hemen'} çağrılır` : null);
     return (
-      <button key={r.code + (neden ? 's' : '')} type="button" className="tc-ay1-neden" data-durum={r.durum}
-        data-onerilen={neden ? true : undefined} data-kilitli={hazir ? undefined : ''} aria-disabled={hazir ? undefined : true} onClick={() => { if (hazir) kaydet(r, acilisHali !== isHali); }}>
-        <span className="tc-ay1-neden-simge"><Simge ad={simgeSec(r.i, 'stop')} boyut="k" /></span>
-        <span className="tc-ay1-neden-yazi"><b>{r.l}</b>
-          {neden ? <span className="tc-ay1-neden-neden"><Simge ad="bolt" boyut="k" />{neden}</span>
-            : <code data-yalniz-kod={ekip ? undefined : true}>{r.code}{ekip ? ` · ${ekip.l} ${r.after ? `${r.after} dk sonra` : 'hemen'} çağrılır` : ''}</code>}
-        </span>
+      <button key={r.code} type="button" className="tc-dn-karo" data-buyuk={buyuk || undefined} data-onerilen={oneri ? true : undefined} data-sik={sik.includes(r) || undefined}
+        data-kilitli={hazir ? undefined : ''} aria-disabled={hazir ? undefined : true} onClick={() => { if (hazir) kaydet(r, acilisHali !== isHali); }}>
+        <span className="tc-dn-simge" aria-hidden="true"><Simge ad={simge} boyut="b" />{isaret ? <i data-isaret={isaret}><Simge ad={isaret} boyut="k" /></i> : null}</span>
+        <span className="tc-dn-yazi"><b>{araliBol(r.l)}</b>{ek ? <small>{ek}</small> : null}</span>
       </button>
     );
   };
-  const turler = (liste: readonly DurusNedeni[]) => ([['u', 'Plansız duruş · OEE kaybı'], ['p', 'Planlı duruş · OEE dışı']] as const).map(([kat, l]) => {
-    const L = liste.filter((r) => r.active !== false && (r.cat || 'u') === kat);
-    return L.length ? (
-      <div key={kat} className="tc-ay1-neden-grubu">
-        <span className="tc-ay1-ust-yazi" data-durum={kat === 'p' ? 'bitti' : undefined}>{l}</span>
-        <div className="tc-ay1-nedenler tc-ay1-nedenler-kucuk tc-ay1-nedenler-durus" role="group" aria-label={l}>{L.map((r) => karo(r))}</div>
-      </div>
-    ) : null;
-  });
+  const acikGrup = gruplar.find((x) => x.id === grup) ?? null;
+  const grupBasligi = (x: { ad: string; simge: SimgeAdi }) => <span className="tc-dn-grup-adi"><Simge ad={x.simge} boyut="k" />{x.ad}</span>;
   return (
-    <Pencere acik kapat={kapat} baslik="Neden durdu?" alt={<Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>}>
-      <p className="tc-ay1-soluk">Duruş kaydı · {istasyon} · nedene dokun, kaydedilsin; yanlışsa bildirimden geri al.</p>
-      {one.length ? (
-        <div className="tc-ay1-neden-grubu">
-          <span className="tc-ay1-ust-yazi">Duruma göre önerilen</span>
-          <div className="tc-ay1-nedenler tc-ay1-nedenler-kucuk tc-ay1-nedenler-durus" role="group" aria-label="Önerilen nedenler">
-            {one.map((s) => { const r = nedenler.find((x) => x.code === s.code); return r ? karo(r, s.why) : null; })}
-          </div>
-          {bolum === null ? <span className="tc-ay1-ust-yazi">Tüm nedenler</span> : null}
-        </div>
-      ) : null}
-      {bolum === null ? turler(nedenler.filter((r) => !one.some((s) => s.code === r.code))) : (
-        <div className="tc-ay1-neden-grubu">
-          <span className="tc-ay1-ust-yazi">Bu istasyonda sık seçilen</span>
-          <div className="tc-ay1-nedenler tc-ay1-nedenler-kucuk tc-ay1-nedenler-durus" role="group" aria-label="Bu istasyonda sık seçilen">{bolum.sik.map((r) => karo(r))}</div>
-          <DigerNedenler adet={bolum.diger.length}>{turler(bolum.diger)}</DigerNedenler>
-        </div>
-      )}
+    <Pencere acik kapat={kapat} baslik={acikGrup ? `Neden durdu? · ${acikGrup.ad}` : 'Neden durdu?'} tur="tam"
+      alt={acikGrup ? <><Dugme tur="ikincil" simge="back" onClick={() => grupYaz(null)}>Gruplar</Dugme><Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme></> : undefined}>
+      <div className="tc-dn" ref={kutu} data-duzen={acikGrup ? 'grup' : sigar ? 'hepsi' : 'gruplar'} aria-label={`Duruş nedeni, ${istasyon}`} role="group">
+        {acikGrup ? <div className="tc-dn-karolar">{acikGrup.nedenler.map((r) => karo(r, true))}</div>
+          : sigar ? gruplar.map((x) => <div key={x.id} className="tc-dn-grup" role="group" aria-label={x.ad}>{grupBasligi(x)}<div>{x.nedenler.map((r) => karo(r))}</div></div>)
+            : <>
+              {ust.length > 0 ? <div className="tc-dn-ust" role="group" aria-label="Sık seçilen">{ust.map((r) => karo(r))}</div> : null}
+              <div className="tc-dn-gruplar" role="group" aria-label="Gruplar">
+                {gruplar.map((x) => (
+                  <button key={x.id} type="button" className="tc-dn-grup-tusu" aria-label={`${x.ad}, ${String(x.nedenler.length)} neden`} onClick={() => { if (hazir) grupYaz(x.id); }}>
+                    <span className="tc-dn-simge" aria-hidden="true"><Simge ad={x.simge} boyut="b" /></span><b>{x.ad}</b><small>{String(x.nedenler.length)}</small>
+                  </button>
+                ))}
+              </div>
+            </>}
+      </div>
     </Pencere>
   );
 }
-
 /* ── Andon çağrısı ── */
 // Süren çağrısı olan birim yeniden çağrılmaz: satırı aşamasını yazar, dokununca takibi açar.
 export function CagriPenceresi({ kapat, cagir, acik, takip }: {

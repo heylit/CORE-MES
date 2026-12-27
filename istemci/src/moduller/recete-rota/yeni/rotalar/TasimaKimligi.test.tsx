@@ -146,7 +146,7 @@ describe('taşıma kaydedilince adımın kimliği', () => {
     const s = kur(true);
     const b = await ac();
     sec(b, 10);
-    const k = await within(b).findByRole<HTMLInputElement>('combobox', { name: 'Hızlı adım ekle' });
+    const k = await within(b).findByRole<HTMLInputElement>('combobox', { name: 'Operasyon ekle' });
     const ekle = (v: string) => { k.focus(); fireEvent.change(k, { target: { value: v } }); fireEvent.keyDown(k, { key: 'Enter' }); };
     ekle('torna 1 1');
     s.kayitta = () => { ekle('torna 2 2'); };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AdimMatrisiCevabi, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { hazirlikSayisi } from '#paylasilan/sozlesme/adim-matrisi-kurali.ts';
 import {
   baslamayaHazirMi, gunGruplari, hazirlikIsleri, isleriSuz, kartBasabilirMi, kartMetni, konuMetni, kutudaMi, makineAdlari, malzemeKarti, onceMetni, tedarikMetni, yapilacak, yerMetni,
   type HazirlikIsi, type IsYetkisi,
@@ -132,6 +133,37 @@ describe('4711 satırın yapılacağı (konu x yetki)', () => {
     expect(ne({ malzeme: 'tamam', yayin: 'eksik' }, HERSEY)).toEqual(['git', 'Terminale gönder', '/arkon/hazirlik?gonder=11']);
     expect(ne({ yayin: 'eksik' }, yetki(true))).toEqual(['bekle', 'Hazırlık sorumlusu gönderir']);
     expect(ne({ 'kontrol-plani': 'eksik', yayin: 'eksik' }, HERSEY)).toEqual(['onayla', 'Kaliteyi onayla']);
+  });
+
+  it('5363: "terminale gönderildi" maddesi kapalıyken gönderilmemiş iş hazır denmez, sıradaki işi göndermektir; gönderilince hazırdır', () => {
+    const kutular = (i: HazirlikIsi) => (['malzeme', 'program', 'terminal', 'hazir'] as const).filter((k) => kutudaMi(i, k));
+    const gonder = ['git', 'Terminale gönder', '/arkon/hazirlik?gonder=11'];
+    for (const h of [{ yayin: 'gerekmez' }, { malzeme: 'gerekmez', cnc: 'gerekmez', yayin: 'gerekmez' }, { malzeme: 'tamam', yayin: 'gerekmez' }] as Haller[]) {
+      expect(ne(h, HERSEY, { terminal: 'gonderilmedi' })).toEqual(gonder);
+      expect(ne(h, yetki(true), { terminal: 'gonderilmedi' })).toEqual(['bekle', 'Hazırlık sorumlusu gönderir']);
+      const [bekleyen, giden] = [tek(h, { terminal: 'gonderilmedi' }), tek(h, { terminal: 'gonderildi' })];
+      expect([baslamayaHazirMi(bekleyen), kutular(bekleyen), konuMetni(bekleyen, 'terminal')]).toEqual([false, ['terminal'], 'Gönderilmedi']);
+      expect([baslamayaHazirMi(giden), kutular(giden), ne(h, HERSEY, { terminal: 'gonderildi' })]).toEqual([true, ['hazir'], ['hazir', 'Başlamaya hazır']]);
+      // Madde denetlenmez: halkadaki sayı gönderimle değişmez.
+      expect(hazirlikSayisi(bekleyen.konular)).toEqual(hazirlikSayisi(giden.konular));
+    }
+    expect(ne({ malzeme: 'eksik', yayin: 'gerekmez' }, HERSEY, { terminal: 'gonderilmedi' })).toEqual(['git', 'Malzeme hazırla', '/stok/uretim-emri-isleri?emir=1']);
+    expect(konuMetni(tek({ malzeme: 'eksik', yayin: 'gerekmez' }, { terminal: 'gonderilmedi' }), 'terminal')).toBe('Sırada');
+    expect(ne({ yayin: 'gerekmez' }, HERSEY, { terminal: 'gonderildi', beklenen: [9] })).toEqual(['hazir', 'Hazırlığı tamam']);
+  });
+
+  it('5363: Üretim tablosundan gönderebilen herkes listeden de gönderir; müdür ve kalite gönderemez', () => {
+    const kim = (islem: string) => ne({ yayin: 'gerekmez' }, yetki(true, islem), { terminal: 'gonderilmedi' })[1];
+    for (const islem of ['arkon.hazirlik', 'arkon.planlama', 'arkon.yonetici']) expect(kim(islem), islem).toBe('Terminale gönder');
+    for (const islem of ['arkon.amir', 'arkon.kalite', 'arkon.operator']) expect(kim(islem), islem).toBe('Hazırlık sorumlusu gönderir');
+  });
+
+  it('5363: terminale gitmeyen adımda madde açık olsa da gönderme çıkmaz; istasyonu ve makinesi olmayan iş kaynak bekler, makinesi olan gider', () => {
+    expect(ne({ yayin: 'eksik' }, HERSEY, { terminal: null })).toEqual(['hazir', 'Başlamaya hazır']);
+    for (const yayin of ['eksik', 'gerekmez'] as const) {
+      expect(ne({ yayin }, HERSEY, { terminal: 'gonderilmedi', istasyon: null, makine: null })).toEqual(['bekle', 'Planlamada kaynak bekliyor']);
+      expect(ne({ yayin }, HERSEY, { terminal: 'gonderilmedi', istasyon: null })[1]).toBe('Terminale gönder');
+    }
   });
 
   it('eksiği kalmayan iş başlamaya hazırdır; önceki adımı süren ya da fason iş değildir', () => {

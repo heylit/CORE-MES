@@ -128,7 +128,7 @@ describe('5133: liste yeni sırayla çizilirken basılan düğme ekrandaki işin
     const durdur = screen.getAllByRole('button', { name: /Durdur/ })[0]!;
     fireEvent.click(durdur); fireEvent.click(durdur);
     await screen.findByRole('dialog', { name: 'Neden durdu?' }, uzun);
-    await waitFor(() => { expect(document.querySelector('.tc-ay1-neden:not([data-kilitli])')).not.toBeNull(); }, uzun);
+    await waitFor(() => { expect(document.querySelector('.tc-dn-karo:not([data-kilitli])')).not.toBeNull(); }, uzun);
     await yenile([62, 61, 63], () => { fireEvent.click(within(screen.getByRole('dialog', { name: 'Neden durdu?' })).getByRole('button', { name: /Malzeme bekleniyor/ })); });
     await waitFor(() => { expect(kayitlar('events').filter((x) => x.state).map((x) => [x.pkgId, x.state])).toEqual([['tmi-ie-61', 'stopped']]); }, uzun);
   }, 40000);
@@ -254,7 +254,7 @@ describe('5148: tuşun işi ekranda değişince', () => {
     await screen.findByRole('dialog', { name: 'Neden durdu?' }, uzun);
     otekiCihaz(61, 'paused');
     await waitFor(() => { expect(document.querySelector('.tc-ie-bant')?.getAttribute('data-durum')).not.toBe('calisiyor'); }, { timeout: 15000 });
-    const neden = await waitFor(() => { const b = document.querySelector('.tc-ay1-neden:not([data-kilitli])'); expect(b).not.toBeNull(); return b!; }, uzun);
+    const neden = await waitFor(() => { const b = document.querySelector('.tc-dn-karo:not([data-kilitli])'); expect(b).not.toBeNull(); return b!; }, uzun);
     fireEvent.click(neden);
     expect((await screen.findAllByText('Ekrandaki iş ya da durumu değişti; duruş yazılmadı', undefined, uzun)).length).toBeGreaterThan(0);
     await act(async () => { await new Promise((r) => { setTimeout(r, 300); }); });

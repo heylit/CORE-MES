@@ -10,7 +10,7 @@ const HATALI = /\/hatali[^/]*(\/ekle)?$/;
 const TESLIM_ALMA = /\/api\/stok\/teslimler\/\d+\/teslim-al$/;
 
 // Hedef dolunca aynı işi büyük tuş yapar.
-export const BITIR = /^(Bitir|Hedef doldu, işi bitir)/;
+export const BITIR = /^(İşi bitir|Hedef doldu, işi bitir|Parça kalmadı, işi bitir)/;
 
 const OLCME_SURESI = 3_000;
 

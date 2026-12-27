@@ -1,11 +1,11 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
-import { adimAdi, adimCarpani, adimDali, adimSuresi, dalBilgileri, fasonMu, sirali, sureSayisi, type Adim, type Dugum } from './kurallar.ts';
-import { renkSinifi, tercihOku, tercihYaz, type RotaEkrani } from './ortak.tsx';
-import { ANA_HAT, hatSeritleri, zamanCizelgesi, type SureGirdisi, type ZamanCizelgesi } from './yatayHat.ts';
+import { adimAdi, adimCarpani, adimDali, adimSuresi, fasonMu, islemSuresiBos, istasyonBos, operasyonKodu, sayiGirisi, sirali, sureSayisi, terminBos, type Adim, type Dugum } from './kurallar.ts';
+import type { RotaEkrani } from './ortak.tsx';
+import { ANA_HAT, disarida, gorunenKolonlar, kolondanOran, orandanKolon, seritAgirliklari, zamanCizelgesi, type HatYerlesimi, type SureGirdisi, type ZamanCizelgesi } from './yatayHat.ts';
 
-// 3248-2: hatta açılan yarı mamul akışı süre şeridinde kendi satırıdır; tükettiği adımın başlangıcından sonra hazır oluyorsa onu bekletir.
+// Hatta açılan yarı mamul akışı; tükettiği adımın başlangıcından sonra hazır oluyorsa onu bekletir.
 export interface YmSatiri { kod: string; hedef: Adim; dugum: Dugum }
 
 // Adımın süre girdisi: adım kutusundaki hesapla aynı (istasyon verimi, dal çarpanı). İstasyonu olmayan adımın süresi yoktur (null).
@@ -22,131 +22,166 @@ export function sureGirdisi(r: RotaEkrani, d: Dugum): (a: Adim) => SureGirdisi {
 }
 
 const saat = (dk: number) => sayi(Math.round((dk / 60) * 10) / 10);
-// 3482: bloğun süresi; bir saatin altı dakika, üstü saat.
+// Bir saatin altı dakika, üstü saat.
 export const sureMetni = (dk: number) => (dk < 1 ? '1 dk altı' : dk < 60 ? `${sayi(Math.round(dk))} dk` : `${saat(dk)} sa`);
-// Bu orandan dar blokta süre sığmaz; süre şeridin altındaki listede yazılır.
-const DAR_BLOK = 0.12;
-const seritAdi = (s: string, carpan: number | null, bagimsiz: boolean) => (s === ANA_HAT ? 'Ana hat'
-  : `Dal ${s}${bagimsiz ? ' (bağımsız)' : ''}${carpan !== null && carpan > 1 ? ` ×${String(carpan)}` : ''}`);
+export type AdimTuru = 'ic' | 'fason' | 'kontrol';
+export const adimTuru = (a: Adim): AdimTuru => (fasonMu(a) ? 'fason' : disarida(a) ? 'kontrol' : 'ic');
+// Dış kontrolde gün boşsa plan fasonun varsayılan gününü kullanır (ipucunda yazar); "beklemesiz" değildir.
+export const gunMetni = (a: Adim): string => ((a.terminGun ?? 0) > 0 ? `${String(a.terminGun)} gün` : fasonMu(a) ? 'gün yok' : 'gün boş');
 
-// 3248: süre şeridi. Her şerit ana hattın ya da bir dalın adımlarını zamana göre dizer; çakışan adım alt satıra iner (çubuklar tam boy kalır).
-// 4878: açılışta tek satır özettir; çizim dokununca açılır ve bu tarayıcıda açık kalır.
-// Konum ve genişlik ölçüdür, bütün rotanın bitişine oranla yüzde olarak çizimde yazılır.
-export function SureSeridi({ r, d, z, miktar, ymler = [] }: { r: RotaEkrani; d: Dugum; z: ZamanCizelgesi; miktar: number; ymler?: readonly YmSatiri[] }) {
+function AdetKutusu({ adet, yaz }: { adet: number; yaz: (n: number) => void }) {
+  const [yerel, setYerel] = useState<string | null>(null);
+  return (
+    <label className="tc-rr1-ss-adet">
+      <span>Adet</span>
+      <input className="tc-rr1-sayi" inputMode="decimal" aria-label="Sipariş miktarı" title="Süreler ve miktarlar bu adede göre gösterilir; 1, ürünün baz miktarıdır"
+        value={yerel ?? String(adet).replace('.', ',')} onBlur={() => { setYerel(null); }}
+        onChange={(e) => { setYerel(e.target.value); const n = sayiGirisi(e.target.value); if (n !== null && n > 0) yaz(n); }} />
+    </label>
+  );
+}
+
+// Süre ve gezinme şeridi: her adım hattaki sütununda, süresiyle orantılı genişlikte durur. Çerçeve hattın görünen bölümüdür; şeridi
+// sürüklemek hattı kaydırır, adıma dokunmak onu seçer, ok tuşları adımlar arasında gezer.
+export function SureSeridi({ r, d, z, y, adet, adetYaz, hat, ymler = [] }: {
+  r: RotaEkrani; d: Dugum; z: ZamanCizelgesi; y: HatYerlesimi; adet: number; adetYaz: (n: number) => void; hat: RefObject<HTMLDivElement | null>; ymler?: readonly YmSatiri[];
+}) {
   const ref = useRef<HTMLDivElement>(null);
-  const [acik, setAcik] = useState(() => tercihOku('sure-seridi', '') === '1');
+  const tut = useRef<{ x: number; surukler: boolean } | null>(null);
   const liste = sirali(r.duzen.adimlar(d.id));
-  const seritler = hatSeritleri(liste);
   const sure = sureGirdisi(r, d);
+  const agirlik = seritAgirliklari(liste, y, (a) => sure(a).dk);
+  const secili = r.secim && 'adimId' in r.secim && r.secim.urunId === d.id ? r.secim.adimId : null;
+
+  // Hattın bir sütununun boyu: kaydırılan içeriğin eni sütun sayısına bölünür.
+  const olcu = () => {
+    const h = hat.current;
+    const ic = h?.firstElementChild;
+    if (!h || !(ic instanceof HTMLElement) || y.kolonSayisi === 0) return null;
+    return { h, bas: ic.offsetLeft, kolon: Math.max(1, ic.offsetWidth / y.kolonSayisi) };
+  };
+  const cerceve = useRef<() => void>(() => undefined);
+  cerceve.current = () => {
+    const o = olcu(); const s = ref.current;
+    if (!o || !s) return;
+    const [solda, sagda] = [(o.h.scrollLeft - o.bas) / o.kolon, (o.h.scrollLeft + o.h.clientWidth - o.bas) / o.kolon];
+    const [bas, son] = gorunenKolonlar(solda, sagda, y.kolonSayisi).map((x) => kolondanOran(agirlik, x)) as [number, number];
+    s.style.setProperty('--tc-rr1-ss-cbas', `${String(bas * 100)}%`);
+    s.style.setProperty('--tc-rr1-ss-cen', `${String((son - bas) * 100)}%`);
+    // Hattın sonundaki boş artı sütunu taşsa da bütün adımlar görünüyorsa çerçeve çizilmez.
+    s.toggleAttribute('data-sigiyor', solda < 0.05 && sagda > y.kolonSayisi - 0.05);
+  };
   useLayoutEffect(() => {
-    ref.current?.querySelectorAll<HTMLElement>('[data-bas]').forEach((el) => {
+    const s = ref.current;
+    if (!s) return;
+    s.style.setProperty('--tc-rr1-ss-kolon', String(Math.max(1, y.kolonSayisi)));
+    s.style.setProperty('--tc-rr1-ss-agirlik', String(agirlik.reduce((t, n) => t + n, 0)));
+    s.style.setProperty('--tc-rr1-ss-satir', String(y.seritler.length));
+    s.querySelectorAll<HTMLElement>('[data-bas]').forEach((el) => {
       el.style.setProperty('--tc-rr1-ss-bas', `${el.dataset.bas ?? '0'}%`);
       el.style.setProperty('--tc-rr1-ss-en', `${el.dataset.en ?? '0'}%`);
-      el.style.setProperty('--tc-rr1-ss-hz', `${el.dataset.hz ?? '0'}%`);
       el.style.setProperty('--tc-rr1-ss-alt', el.dataset.alt ?? '0');
     });
-    ref.current?.querySelectorAll<HTMLElement>('[data-satir]').forEach((el) => { el.style.setProperty('--tc-rr1-ss-satir', el.dataset.satir ?? '1'); });
+    cerceve.current();
   });
-  const fasonGun = liste.filter((a) => fasonMu(a) && z.zaman.get(a.id)?.kritik === true).reduce((t, a) => t + (a.terminGun ?? 0), 0);
-  const sureYok = liste.filter((a) => z.zaman.get(a.id)?.sureYok === true).length;
-  const toplamDk = liste.reduce((t, a) => t + (z.zaman.get(a.id)?.fason ? 0 : sure(a).dk ?? 0), 0);
-  const kritikDal = seritler.find((s) => s !== ANA_HAT && liste.some((a) => adimDali(a) === s && z.zaman.get(a.id)?.kritik === true));
-  const bagimsizDallar = new Set(dalBilgileri(liste).filter((b) => b.bagimsiz).map((b) => b.dal));
-  // Yarı mamul akışı sıfırdan başlar (kendi emri); şeridin ölçeği en geç biteni kapsar.
-  const ym = ymler.map((y) => {
-    const l = sirali(r.duzen.adimlar(y.dugum.id));
-    const c = zamanCizelgesi(l, sureGirdisi(r, y.dugum));
-    const bas = z.zaman.get(y.hedef.id)?.bas ?? 0;
-    return { ...y, l, c, bekletir: c.bitis > bas ? c.bitis - bas : 0 };
+  useEffect(() => {
+    const h = hat.current;
+    if (!h) return undefined;
+    const f = () => { cerceve.current(); };
+    h.addEventListener('scroll', f, { passive: true });
+    const g = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(f);
+    g?.observe(h);
+    return () => { h.removeEventListener('scroll', f); g?.disconnect(); };
+  }, [hat]);
+  useEffect(() => {
+    if (secili !== null) ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [secili]);
+
+  const kaydir = (x: number) => {
+    const o = olcu(); const s = ref.current?.getBoundingClientRect();
+    if (!o || !s || s.width <= 0) return;
+    o.h.scrollLeft = o.bas + orandanKolon(agirlik, (x - s.left) / s.width) * o.kolon - o.h.clientWidth / 2;
+  };
+  const adimSec = (a: Adim | undefined) => {
+    if (a) r.sec({ tur: 'adim', urunId: d.id, adimId: a.id, seq: a.seq, miktar: d.adimlar.find((x) => x.a.id === a.id)?.miktar ?? d.miktar });
+  };
+  const tus = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const i = liste.findIndex((a) => a.id === secili);
+    const hedef = { ArrowRight: i + 1, ArrowLeft: Math.max(0, i - 1), Home: 0, End: liste.length - 1 }[e.key];
+    if (hedef === undefined) return;
+    e.preventDefault();
+    adimSec(liste[hedef]);
+  };
+  // Dokunmatikte şerit kendi yana kayar; sürükleyerek gezme fare ve kalem içindir.
+  const surukle = {
+    onPointerDown: (e: PointerEvent<HTMLDivElement>) => { if (e.pointerType !== 'touch' && e.button === 0) tut.current = { x: e.clientX, surukler: false }; },
+    onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
+      const t = tut.current;
+      if (!t) return;
+      if ((e.buttons & 1) === 0) { tut.current = null; return; }
+      if (!t.surukler && Math.abs(e.clientX - t.x) < 5) return;
+      if (!t.surukler) e.currentTarget.setPointerCapture?.(e.pointerId);
+      t.surukler = true;
+      kaydir(e.clientX);
+    },
+    onClickCapture: (e: { stopPropagation: () => void }) => { if (tut.current?.surukler) e.stopPropagation(); tut.current = null; },
+  };
+
+  const dalli = y.seritler.length > 1;
+  const gun = liste.filter((a) => disarida(a) && (!dalli || z.zaman.get(a.id)?.kritik === true)).reduce((t, a) => t + (a.terminGun ?? 0), 0);
+  const suresiz = (a: Adim) => islemSuresiBos(a) || z.zaman.get(a.id)?.sureYok === true;
+  const sureYok = liste.filter(suresiz).length;
+  const toplamDk = liste.reduce((t, a) => t + (disarida(a) ? 0 : sure(a).dk ?? 0), 0);
+  const kritikDal = y.seritler.find((s) => s !== ANA_HAT && liste.some((a) => adimDali(a) === s && z.zaman.get(a.id)?.kritik === true));
+  const bekletenler = ymler.flatMap((ym) => {
+    const c = zamanCizelgesi(sirali(r.duzen.adimlar(ym.dugum.id)), sureGirdisi(r, ym.dugum));
+    const fark = c.bitis - (z.zaman.get(ym.hedef.id)?.bas ?? 0);
+    return fark > 0 ? [`${ym.kod} (yarı mamul) ${adimAdi(ym.hedef)} adımını ${saat(fark)} sa bekletiyor`] : [];
   });
-  const olcek = Math.max(z.bitis, ...ym.map((y) => y.c.bitis));
-  const yuzde = (n: number) => String(olcek > 0 ? Math.round((n / olcek) * 10000) / 100 : 0);
-  const secili = r.secim?.tur === 'adim' && r.secim.urunId === d.id ? r.secim.adimId : null;
-  const kisalar = liste.flatMap((a) => {
-    const t = z.zaman.get(a.id);
-    const dk = sure(a).dk;
-    if (!t || t.fason || t.sureYok || dk === null || olcek <= 0 || (t.bit - t.bas) / olcek >= DAR_BLOK) return [];
-    const op = r.duzen.h.op.get(a.opId);
-    return [{ id: a.id, kod: op?.abbr ?? op?.code ?? '?', metin: sureMetni(dk) }];
-  });
+  const yuzde = (n: number) => String(Math.round(n * 10_000) / 100);
   return (
-    <section className="tc-rr1-ss" aria-label="Süre şeridi" ref={ref}>
-      <div className="tc-rr1-ss-bas">
-        <button type="button" className="tc-rr1-ss-baslik" aria-expanded={acik} title={acik ? 'Şeridi kapat' : 'Adımları zaman çizgisinde göster'}
-          onClick={() => { setAcik(!acik); tercihYaz('sure-seridi', acik ? '' : '1'); }}>
-          <Simge ad="chev-right" boyut="k" /><Simge ad="clock" boyut="k" /> Süre şeridi
-        </button>
+    <section className="tc-rr1-ss" aria-label="Süre şeridi">
+      <div className="tc-rr1-ss-ust">
         <span className="tc-rr1-ss-ozet">
-          {sayi(miktar)} adet · toplam <b>{saat(toplamDk)} sa</b> · kritik yol <b>{saat(z.kritikDk)} sa</b>
-          {fasonGun > 0 && <> + fason <b>{String(fasonGun)} gün</b></>}
-          {kritikDal !== undefined ? ` · Dal ${kritikDal} birleşmeyi bekletiyor` : seritler.length > 1 ? ' · dallar ana hattı bekletmiyor' : ''}
-          {sureYok > 0 && ` · ${String(sureYok)} adımın süresi yok`}
-          {ym.filter((y) => y.bekletir > 0).map((y) => ` · ${y.kod} (yarı mamul) ${adimAdi(y.hedef)} adımını ${saat(y.bekletir)} sa bekletiyor`).join('')}
+          <Simge ad="clock" boyut="k" />
+          <span>Toplam {toplamDk > 0 ? <b>{sureMetni(toplamDk)}</b> : gun === 0 && <b>süre yok</b>}{toplamDk > 0 && gun > 0 && ' + '}{gun > 0 && <><b>{String(gun)} gün</b> dışarıda</>}</span>
+          <span>{String(liste.length)} adım</span>
+          {dalli && z.kritikDk > 0 && <span>en uzun yol <b>{sureMetni(z.kritikDk)}</b>, {kritikDal === undefined ? 'dallar ana hattı bekletmiyor' : `Dal ${kritikDal} birleşmeyi bekletiyor`}</span>}
+          {sureYok > 0 && <span className="tc-rr1-hata">{String(sureYok)} adımın süresi yok</span>}
+          {bekletenler.map((x) => <span key={x}>{x}</span>)}
         </span>
-        {acik && <span className="tc-rr1-ss-lejant" aria-hidden="true">
-          <span><i className="tc-rr1-ss-lj tc-rr1-ss-lj-hz" />hazırlık</span>
-          <span><i className="tc-rr1-ss-lj tc-rr1-ss-lj-kr" />kritik yol</span>
-          <span><i className="tc-rr1-ss-lj tc-rr1-ss-lj-fs" />fason (gün, ölçek dışı)</span>
-          <span>renk: istasyon</span>
-        </span>}
+        <AdetKutusu adet={adet} yaz={adetYaz} />
       </div>
-      {acik && <div className="tc-rr1-ss-izler">
-        {ym.map((y) => [
-          <span key={`ya${y.dugum.nid}`} className="tc-rr1-ss-ad">{y.kod} (YM)</span>,
-          <div key={`yi${y.dugum.nid}`} className="tc-rr1-ss-iz" data-satir={String(y.c.altSatir.get(ANA_HAT) ?? 1)} role="group" aria-label={`${y.kod} yarı mamul akışı`}>
-            {y.l.map((a) => {
-              const t = y.c.zaman.get(a.id);
-              if (!t) return null;
-              const op = r.duzen.h.op.get(a.opId);
-              return (
-                <span key={a.id} className={`tc-rr1-ss-cubuk tc-rr1-ss-ym ${a.stationId ? renkSinifi(a.stationId) : 'tc-rr1-renk-yok'}`}
-                  data-bas={yuzde(t.bas)} data-en={yuzde(t.bit - t.bas)} data-hz="0" data-alt={String(t.altSira)} title={`${y.kod} ${adimAdi(a)} ${op?.name ?? ''}`.trim()}>
-                  <span className="tc-rr1-ss-yazi">{op?.abbr ?? op?.code ?? '?'}</span>
-                </span>
-              );
-            })}
-          </div>,
-        ])}
-        {seritler.map((s) => {
-          const adimlar = liste.filter((a) => (adimDali(a) ?? ANA_HAT) === s);
-          return [
-            <span key={`a${s}`} className="tc-rr1-ss-ad">{seritAdi(s, s === ANA_HAT ? null : adimlar[0]?.adetCarpani ?? null, bagimsizDallar.has(s))}</span>,
-            <div key={`i${s}`} className="tc-rr1-ss-iz" data-satir={String(z.altSatir.get(s) ?? 1)}>
-              {adimlar.map((a) => {
-                const t = z.zaman.get(a.id);
-                if (!t) return null;
-                const op = r.duzen.h.op.get(a.opId);
-                const g = sure(a);
-                const ad = `OP ${String(a.seq)} ${op?.name ?? ''}`;
-                const ayrinti = t.fason ? `fason, ${a.terminGun ? `${String(a.terminGun)} gün` : 'termin girilmedi'}`
-                  : t.sureYok ? 'süre hesaplanmadı: istasyon yok' : `hazırlık ${sayi(Math.round(g.hazirlikDk))} dk + işlem ${sayi(Math.round((g.dk ?? 0) - g.hazirlikDk))} dk`;
-                return (
-                  <button
-                    key={a.id} type="button"
-                    className={`tc-rr1-ss-cubuk ${a.stationId ? renkSinifi(a.stationId) : 'tc-rr1-renk-yok'}${t.kritik ? ' tc-rr1-ss-kritik' : ''}${t.fason ? ' tc-rr1-ss-fason' : ''}${t.sureYok ? ' tc-rr1-ss-yok' : ''}${secili === a.id ? ' tc-rr1-secili' : ''}`}
-                    data-bas={yuzde(t.bas)} data-en={yuzde(t.bit - t.bas)} data-hz={!t.fason && g.dk ? String(Math.round((g.hazirlikDk / g.dk) * 100)) : '0'}
-                    data-alt={String(t.altSira)} title={`${ad.trim()}: ${ayrinti}${t.kritik ? ' (kritik yol)' : ''}`} aria-label={`${ad.trim()}: ${ayrinti}`}
-                    onClick={() => { r.sec({ tur: 'adim', urunId: d.id, adimId: a.id, seq: a.seq, miktar: d.adimlar.find((x) => x.a.id === a.id)?.miktar ?? d.miktar }); }}
-                  >
-                    {!t.fason && <span className="tc-rr1-ss-hz" />}
-                    <span className="tc-rr1-ss-yazi">
-                      {op?.abbr ?? op?.code ?? '?'}
-                      {t.fason
-                        ? <span className="tc-rr1-ss-sure">{a.terminGun ? `${String(a.terminGun)} gün · ölçek dışı` : 'ölçek dışı'}</span>
-                        : g.dk !== null && <span className="tc-rr1-ss-sure">{sureMetni(g.dk)}</span>}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>,
-          ];
-        })}
-      </div>}
-      {acik && kisalar.length > 0 && (
-        <div className="tc-rr1-ss-liste" aria-label="Kısa adımların süresi">
-          {kisalar.map((k) => <span key={k.id}><b>{k.kod}</b> {k.metin}</span>)}
+      <div className="tc-rr1-ss-kay">
+        <div ref={ref} className="tc-rr1-ss-ic" role="listbox" tabIndex={0} aria-label="Adımlar; ok tuşlarıyla gezilir" aria-orientation="horizontal"
+          aria-activedescendant={secili === null ? undefined : `tc-rr1-ss-${secili}`} onKeyDown={tus} {...surukle}>
+          {liste.map((a) => {
+            const t = z.zaman.get(a.id);
+            const c = y.kolon.get(a.id) ?? 0;
+            const g = sure(a);
+            const op = r.duzen.h.op.get(a.opId);
+            const bas = kolondanOran(agirlik, c);
+            const ad = `${adimAdi(a)} ${op?.name ?? ''}`.trim();
+            const metin = disarida(a) ? gunMetni(a) : g.dk === null || suresiz(a) ? 'süre yok' : sureMetni(g.dk);
+            const ayrinti = disarida(a) ? `${fasonMu(a) ? 'fason' : 'dış kontrol'}, ${gunMetni(a)}${terminBos(a) || (a.terminGun ?? 0) > 0 ? '' : ' (planda fasonun varsayılan günü)'}` : g.dk === null ? 'süre hesaplanmadı: istasyon ya da süre yok' : islemSuresiBos(a) ? 'işlem süresi yok'
+              : `hazırlık ${sayi(Math.round(g.hazirlikDk))} dk + işlem ${sayi(Math.round(g.dk - g.hazirlikDk))} dk`;
+            const uzun = dalli && t?.kritik === true;
+            // Dar dilimde önce süre, sonra kodun sıra numarası düşer; yarım yazı kalmaz.
+            const [, kod, sira] = /^(.*?)(\d*)$/.exec(operasyonKodu(liste, a, op) ?? '?') ?? [];
+            return (
+              // Klavye odağı listededir (aria-activedescendant); seçenekler ayrıca sekme durağı değildir.
+              <div key={a.id} id={`tc-rr1-ss-${a.id}`} role="option" aria-selected={secili === a.id} className="tc-rr1-ss-dilim" data-tur={adimTuru(a)} {...(uzun ? { 'data-uzun': '' } : {})}
+                {...(islemSuresiBos(a) || istasyonBos(a) || terminBos(a) ? { 'data-eksik': '' } : {})}
+                data-bas={yuzde(bas)} data-en={yuzde(kolondanOran(agirlik, c + 1) - bas)} data-alt={String(Math.max(0, y.seritler.indexOf(adimDali(a) ?? ANA_HAT)))}
+                aria-label={`${ad}: ${ayrinti}`} title={`${ad}: ${ayrinti}${uzun ? ' (en uzun yol)' : ''}`} onClick={() => { adimSec(a); }}>
+                <b><span>{kod}</span><span>{sira}</span></b><small>{metin}</small>
+              </div>
+            );
+          })}
+          <i className="tc-rr1-ss-cer" aria-hidden="true" />
         </div>
-      )}
+      </div>
     </section>
   );
 }

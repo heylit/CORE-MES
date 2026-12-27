@@ -120,7 +120,7 @@ describe('4213-3 B7 hedefe ulaşmadan bitirme', () => {
     // Hatalı sayısı sunucudan okunmadıysa "—" (sıfır uydurulmaz).
     expect(ozet).toEqual(['İyi 0', 'Hatalı —', 'Eksik 20']);
     fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'ORN parti yarıda kesildi' } });
-    fireEvent.click(within(p).getByRole('button', { name: 'Gerekçeyle bitir' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Gerekçeyle işi bitir' }));
     expect(await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 })).toBeTruthy();
     expect(gecisler).toEqual([expect.objectContaining({ isEmriId: 790, kural: 'eksik-bitirme', eylem: 'bitir', gerekce: 'ORN parti yarıda kesildi' })]);
   }, 40000);
@@ -132,7 +132,7 @@ describe('4213-3 B7 hedefe ulaşmadan bitirme', () => {
     await new Promise((r) => setTimeout(r, 700));
     expect(screen.queryByRole('dialog', { name: 'Hedefe ulaşılmadı' })).toBeNull();
     expect(screen.queryByText('İş emri tamamlandı')).toBeNull();
-    expect(grup().getByRole('button', { name: /Bitir/ })).toBeTruthy();
+    expect(grup().getByRole('button', { name: /İşi bitir/ })).toBeTruthy();
   }, 40000);
 
   it('kurallar okunamazsa bugünkü gibi sorar', async () => {
@@ -239,7 +239,7 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
     await bitir();
     const p = await screen.findByRole('dialog', { name: '1 zorunlu madde eksik' }, { timeout: 10000 });
     fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'ORN temizlik sonraki vardiyada' } });
-    fireEvent.click(within(p).getByRole('button', { name: 'Gerekçeyle bitir' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Gerekçeyle işi bitir' }));
     expect(await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 })).toBeTruthy();
     expect(gecisler).toEqual([{ isEmriId: 790, kural: 'talimat-eksigi', eylem: 'bitir', gerekce: 'ORN temizlik sonraki vardiyada', ayrinti: 'ORN talaşı temizle' }]);
   }, 40000);
@@ -449,7 +449,7 @@ describe('4695 reddedilen bitirme', () => {
       expect(screen.queryByText('İş emri tamamlandı')).toBeNull();
       // Köprünün aynı reti için verdiği genel bildirim kalkar.
       await waitFor(() => { expect(screen.getAllByText(/ORN parti gelmedi/)).toHaveLength(1); });
-      expect((await waitFor(() => grup().getByRole('button', { name: /Bitir/ })) as HTMLButtonElement).disabled).toBe(false);
+      expect((await waitFor(() => grup().getByRole('button', { name: /İşi bitir/ })) as HTMLButtonElement).disabled).toBe(false);
       await waitFor(() => { expect(sonucDurumlari(istekler, 'tmi-ie-79').at(-1)).toBe('running'); }, { timeout: 10000 });
       expect(sonucDurumlari(istekler, 'tmi-ie-79')).not.toContain('done');
       // Geri dönüş CORE'a yeni durum kaydı yazmaz.
