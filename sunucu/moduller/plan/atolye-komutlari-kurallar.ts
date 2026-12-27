@@ -2,7 +2,7 @@ import type { AtolyeOlayi, EkMesaiEkleGovdesi, IsleriKaydirGovdesi, IsTasiGovdes
 import { donemSecici, duzenleri, gununDuzeni, tezgahDuzeni } from '#paylasilan/vardiya-donemi.ts';
 import { istasyonSirasindanDus, planSaati } from './planlama-kurallar.ts';
 import type { PlanaAlSonucu } from './plana-al-kurallar.ts';
-import type { TasimaSonucu, YeniYer } from './tasima-kurallar.ts';
+import type { TasimaSatiri, TasimaSonucu, YeniYer } from './tasima-kurallar.ts';
 
 // Atölye komutlarının saf kuralı (1982 a): kayıtlı çalışmaya tek bir değişiklik uygulanır. Değişiklik sayfanın kendi yazmasıyla aynı izi
 // bırakır (istemci kayit.ts degistir): veri sürümü artar (plan bayatlar), plan varken bekleyen değişiklik satırı ve geri dönüş farkı yazılır,
@@ -24,7 +24,10 @@ export type KomutSonucu = { deger: Nesne; degisti: boolean } | { hata: KomutHata
 
 export interface GeriYama { yol: string[]; id?: string; once?: unknown }
 // kilitsiz (3600): satırın emirlerinde dizme elle ve geçici kilitleri tutmaz (motor planUygula).
-interface Bekleyen { id: string; ne: string; ayrinti: string; kim: string; t: number; isler: string[]; geri: GeriYama[] | null; kilitsiz?: true }
+// kayan (5324 a): taşımanın kaydırdığı başka emirlerin işleri ve yeni yerleri. Kilit yazılmaz; dizme sırayı bu yerlerden alır (motor planUygula),
+// satır geri alınınca ya da dizilince kendiliğinden kalkar.
+type Kayan = Record<string, { m: string; S: number }>;
+interface Bekleyen { id: string; ne: string; ayrinti: string; kim: string; t: number; isler: string[]; geri: GeriYama[] | null; kilitsiz?: true; kayan?: Kayan }
 
 const ESKI_DEGISIKLIK = 'eski';
 const bekleyenMi = (x: unknown): x is Bekleyen =>
@@ -48,7 +51,7 @@ const kimligiVar = (l: unknown, alan: 'id' | 'kod', deger: string): boolean => d
 
 // Değişikliği çalışmanın yeni hâline işler: plan varken bekleyen satırı (plan bu özellikten önce bayatladıysa önce eski satır, 787 a),
 // veri sürümü ve iz. `yeni` önceden kopyalanmış ve değiştirilmiştir.
-export function isle(once: Nesne, yeni: Nesne, s: { ne: string; ayrinti: string; isler: string[]; geri: GeriYama[]; kilitsiz?: true }, k: KomutKisisi): Nesne {
+export function isle(once: Nesne, yeni: Nesne, s: { ne: string; ayrinti: string; isler: string[]; geri: GeriYama[]; kilitsiz?: true; kayan?: Kayan }, k: KomutKisisi): Nesne {
   const dataVer = typeof once.dataVer === 'number' ? once.dataVer : 0;
   const plan = planOf(once);
   if (plan !== null) {
@@ -57,7 +60,7 @@ export function isle(once: Nesne, yeni: Nesne, s: { ne: string; ayrinti: string;
       l.push({ id: ESKI_DEGISIKLIK, ne: 'Kaydı olmayan önceki değişiklikler', ayrinti: 'Ayrıntısı tutulmadı; yalnız uygulanabilir.', kim: '',
         t: typeof plan.zaman === 'number' ? plan.zaman : 0, isler: ['*'], geri: null });
     }
-    l.push({ id: `${String(k.t)}-${String(dataVer)}`, ne: s.ne, ayrinti: s.ayrinti, kim: k.kim, t: k.t, isler: s.isler, geri: s.geri, ...(s.kilitsiz ? { kilitsiz: true as const } : {}) });
+    l.push({ id: `${String(k.t)}-${String(dataVer)}`, ne: s.ne, ayrinti: s.ayrinti, kim: k.kim, t: k.t, isler: s.isler, geri: s.geri, ...(s.kilitsiz ? { kilitsiz: true as const } : {}), ...(s.kayan && Object.keys(s.kayan).length > 0 ? { kayan: s.kayan } : {}) });
     yeni.bekleyen = l;
   }
   yeni.dataVer = dataVer + 1;
@@ -104,7 +107,7 @@ function tezgahVeSaat(deger: Nesne, g: Omit<IsTasiGovdesi, 'calismaSurumu'>, an:
 }
 
 // 2790 a, 2794: taşınan iş verilen tezgâhta kilitlenir; aynı emrin adımları rotadaki bağ türüne göre itilir ya da geri çekilir ve onlar da
-// yeni yerlerinde kilitlenir (motor kilitYeri: {m, S}). Hepsi tek değişikliktir: bekleyen satırı, iz ve geri alma birlikte; itme geçersizse
+// yeni yerlerinde kilitlenir (motor kilitYeri: {m, S}). Kayan başka emirler kilitlenmez, yerleri bekleyen satırında durur (5324 a). Hepsi tek değişikliktir: bekleyen satırı, iz ve geri alma birlikte; itme geçersizse
 // (başlamış adım, ufuk) hiçbiri yazılmaz. Hesap motorun takvimiyle dışarıda yapılır (tasima.ts), kural saf kalır. Taşınan iş sürüyorsa
 // w.durdurulan'a da yazılır (3414-6 a): motor gerçekleşen yerini sabitlemez, kalan adedi kilitlendiği yere dizer; Geri al ikisini birlikte alır.
 export function isTasi(deger: unknown, g: Omit<IsTasiGovdesi, 'calismaSurumu'>, k: KomutKisisi, itme: (d: Nesne, simdi: number, g: Omit<IsTasiGovdesi, 'calismaSurumu'>) => TasimaSonucu): KomutSonucu & { ileti?: string | null } {
@@ -113,9 +116,10 @@ export function isTasi(deger: unknown, g: Omit<IsTasiGovdesi, 'calismaSurumu'>, 
   const sonuc = itme(d.deger, d.simdi, g);
   if (!sonuc.gecerli) return dogrulama(sonuc.ileti, 'baslangic');
   const locks = nesne(d.deger.locks) ? d.deger.locks : {};
-  const yeniKilit = Object.fromEntries(sonuc.isler.map((x) => [x.isId, { m: x.tezgah, S: x.S }]));
+  const yerleri = (l: TasimaSatiri[]): Kayan => Object.fromEntries(l.map((x) => [x.isId, { m: x.tezgah, S: x.S }]));
+  const yeniKilit = yerleri(sonuc.isler.filter((x) => x.tur !== 'kayan')), kayan = yerleri(sonuc.isler.filter((x) => x.tur === 'kayan'));
   const degisen = Object.keys(yeniKilit).filter((id) => !esit(locks[id], yeniKilit[id]));
-  if (degisen.length === 0 && !sonuc.bolme) return { deger: d.deger, degisti: false, ileti: sonuc.ileti };
+  if (degisen.length === 0 && !sonuc.bolme && Object.keys(kayan).length === 0) return { deger: d.deger, degisti: false, ileti: sonuc.ileti };
   const yeni = kopya(d.deger);
   yeni.locks = { ...locks, ...yeniKilit };
   const r = (planOf(d.deger)!.ops as Nesne)[g.isId];
@@ -135,10 +139,10 @@ export function isTasi(deger: unknown, g: Omit<IsTasiGovdesi, 'calismaSurumu'>, 
   const w1 = nesne(yeni.w) ? yeni.w : {}, dusuk = istasyonSirasindanDus(w1, new Map(sonuc.isler.map((x) => [x.isId, x.tezgah])));
   if (dusuk !== null) { yeni.w = dusuk; geri.push({ yol: ['w'], id: 'istSira', once: w1.istSira }); }
   const ops = planOf(d.deger)!.ops as Nesne;
-  const emirler = [...new Set([g.isId, ...degisen].map((id) => (nesne(ops[id]) ? ops[id].job : id.lastIndexOf('.') > 0 ? id.slice(0, id.lastIndexOf('.')) : null)))];
+  const emirler = [...new Set([g.isId, ...degisen, ...Object.keys(kayan)].map((id) => (nesne(ops[id]) ? ops[id].job : id.lastIndexOf('.') > 0 ? id.slice(0, id.lastIndexOf('.')) : null)))];
   const isler = emirler.every((j): j is string => typeof j === 'string') ? emirler : ['*'];
   const ayrinti = `${g.isId} → ${g.tezgah}${sonuc.ileti === null ? '' : `; ${sonuc.ileti}`}`;
-  return { deger: isle(d.deger, yeni, { ne, ayrinti, isler, geri }, k), degisti: true, ileti: sonuc.ileti };
+  return { deger: isle(d.deger, yeni, { ne, ayrinti, isler, geri, kayan }, k), degisti: true, ileti: sonuc.ileti };
 }
 
 // 4836: birden çok işin tek değişiklikte taşınması. Adımlar en geç başlayandan başlayarak isTasi'den geçer: kaydırma ileriye doğrudur, önce
@@ -156,6 +160,7 @@ export function isleriKaydir(deger: unknown, adimlar: IsleriKaydirGovdesi['adiml
   const yeniYer = new Map<string, YeniYer>();
   const iletiler: string[] = [], ayrintilar: string[] = [];
   const isler = new Set<string>();
+  let kayan: Kayan = {};
   for (const a of [...adimlar].sort((x, y) => y.baslangic - x.baslangic)) {
     const itilmis = yeniYer.get(a.isId);
     const g = itilmis !== undefined && itilmis.tezgah === a.tezgah ? { ...a, baslangic: Math.max(a.baslangic, itilmis.S) } : a;
@@ -165,7 +170,7 @@ export function isleriKaydir(deger: unknown, adimlar: IsleriKaydirGovdesi['adiml
     if ('hata' in r) return { ...r, reddedilen: a.isId };
     if (!r.degisti) continue;
     const satir = dizi(r.deger.bekleyen).filter(bekleyenMi).at(-1);
-    if (satir !== undefined) { ayrintilar.push(satir.ayrinti); for (const j of satir.isler) isler.add(j); }
+    if (satir !== undefined) { ayrintilar.push(satir.ayrinti); for (const j of satir.isler) isler.add(j); kayan = { ...kayan, ...satir.kayan }; }
     if (r.ileti != null && !iletiler.includes(r.ileti)) iletiler.push(r.ileti);
     for (const y of yerler) yeniYer.set(y.isId, y);
     hesap = yerleriIsle(r.deger, yerler);
@@ -182,8 +187,11 @@ export function isleriKaydir(deger: unknown, adimlar: IsleriKaydirGovdesi['adiml
   for (const alan of KAYDIRMA_ALANLARI) if (alanFarki(alan, deger[alan], hesap[alan])) yeni[alan] = kopya(hesap[alan]);
   // Taşıma w'de durdurulan'ı (süren iş) ve istSira'yı (4818) yazar; son sıra düşünce istSira alanı kalkar, o da farktır.
   if (alanFarki('w', deger.w, hesap.w)) yeni.w = kopya(hesap.w);
-  if (geri.length === 0) return { deger, degisti: false, ileti };
-  return { deger: isle(deger, yeni, { ne: 'Kilitli adımlar kaydırıldı', ayrinti: ayrintilar.join(' | '), isler: isler.has('*') ? ['*'] : [...isler], geri }, k), degisti: true, ileti };
+  // Kaydıktan sonra kendisi de taşınan adım kilitlidir.
+  const kilitli = nesne(yeni.locks) ? yeni.locks : {};
+  kayan = Object.fromEntries(Object.entries(kayan).filter(([id]) => kilitli[id] === undefined));
+  if (geri.length === 0 && Object.keys(kayan).length === 0) return { deger, degisti: false, ileti };
+  return { deger: isle(deger, yeni, { ne: 'Kilitli adımlar kaydırıldı', ayrinti: ayrintilar.join(' | '), isler: isler.has('*') ? ['*'] : [...isler], geri, kayan }, k), degisti: true, ileti };
 }
 // Hesap kopyasının planı: yeri değişen iş (itilen fason adım da) yeni tezgâh ve saatlerinde durur.
 function yerleriIsle(c: Nesne, yerler: readonly YeniYer[]): Nesne {

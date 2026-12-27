@@ -92,6 +92,19 @@ describe('atölye komutlarının kuralı', () => {
     assert.equal(cagrildi, false);
   });
 
+  test('5324 a: kayan başka emirler kilitlenmez; yerleri bekleyen satırındadır, emirleri dizilir, geri alma yalnız kilidi döndürür', () => {
+    const c = planli();
+    const itme = (): TasimaSonucu => ({ gecerli: true, ileti: null, isler: [
+      { isId: 'J1.10', tezgah: 'T2', S: 16, C: 18, eskiTezgah: 'T1', eskiS: 12, tur: 'tasinan' },
+      { isId: 'J7.10', tezgah: 'T2', S: 18, C: 20, eskiTezgah: 'T2', eskiS: 16, tur: 'kayan' },
+    ] });
+    (c.plan as { ops: Record<string, unknown> }).ops['J7.10'] = { job: 'J7', m: 'T2', S: 16, C: 18 };
+    const y = deger(isTasi(c, { isId: 'J1.10', tezgah: 'T2', baslangic: 16 }, KISI, itme));
+    assert.deepEqual(y.locks, { 'J1.10': { m: 'T2', S: 16 } });
+    const b = (y.bekleyen as { isler: string[]; geri: unknown; kayan?: unknown }[])[0];
+    assert.deepEqual([b?.isler, b?.geri, b?.kayan], [['J1', 'J7'], [{ yol: ['locks'], id: 'J1.10' }], { 'J7.10': { m: 'T2', S: 18 } }]);
+  });
+
   test('3414-6 a: süren iş taşınınca durdurulmuş sayılır; kilit ve durdurma işareti tek değişikliktir, kalanı olmayan iş taşınmaz', () => {
     const suren = (): TasimaSonucu => ({ gecerli: true, ileti: 'OP 20 durdurulmuş sayıldı.', isler: [{ isId: 'J1.20', tezgah: 'T2', S: 16, C: 17, eskiTezgah: 'T1', eskiS: 8, tur: 'tasinan' }] });
     const c = planli({ w: { dondurma: 0 }, gercek: { 'J1.20': { m: 'T1', S: 8, n: 3, A: 5 } } });
@@ -245,6 +258,18 @@ describe('atölye komutlarının kuralı', () => {
       };
       const y = deger(isleriKaydir(uclu(), [adimlar[1]!, adimlar[2]!], KISI, iten));
       assert.deepEqual((y.locks as Record<string, unknown>)['J1.60'], { m: 'T1', S: 26 });
+    });
+
+    test('5324 a: kayan başka emrin işleri tek satırda toplanır; sonra kendisi de taşınan kilitlidir, kayan sayılmaz', () => {
+      const kaydiran = (d: unknown, s: number, g: { isId: string; tezgah: string; baslangic: number }): TasimaSonucu => {
+        const r = yalniz(d, s, g);
+        const ek = g.isId === 'J1.70' ? ['J1.60', 'J1.10'] : [];
+        if (r.gecerli) for (const isId of ek) r.isler.push({ isId, tezgah: 'T1', S: 26, C: 28, eskiTezgah: 'T1', eskiS: 14, tur: 'kayan' });
+        return r.gecerli ? { ...r, yerler: r.isler.map((i) => ({ ...i, lot1: i.C })) } : r;
+      };
+      const c = uclu({ locks: { 'J1.70': KILIT['J1.70'] } }), y = deger(isleriKaydir(c, [adimlar[1]!, adimlar[2]!], KISI, kaydiran));
+      assert.deepEqual(Object.keys(y.locks as object).sort(), ['J1.60', 'J1.70']);
+      assert.deepEqual((y.bekleyen as { kayan?: unknown }[]).map((b) => b.kayan), [{ 'J1.10': { m: 'T1', S: 26 } }]);
     });
 
     test('komut içinde iki kez değişen kilidin geri dönüş farkı komuttan önceki değerdir', () => {
