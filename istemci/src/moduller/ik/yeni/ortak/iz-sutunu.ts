@@ -8,6 +8,9 @@ export function izSutunlari<S>(depo: IkDeposu, kimlik: (satir: S) => string): Su
 }
 
 // İzin listesinin "Onaylayan" sütunu; "Tablo seçenekleri"nden açılır, bu yüzden yalnız görünümü saklanan tabloda verilir.
+// Bu liste tablette kart olur; kullanıcının açtığı sütun orada da görünür. Telefon kartına çağıran vermez.
 export function izinOnaylayanSutunlari(depo: IkDeposu): Sutun<Izin>[] {
-  return depo.ben.rol === 'ik' ? [{ ...onaylayanSutunu((l: Izin) => depo.izinOnaylayanlari.get(l.id)), ilkGizli: true }] : [];
+  if (depo.ben.rol !== 'ik') return [];
+  const { kartta: _kartta, ...sutun } = onaylayanSutunu((l: Izin) => depo.izinOnaylayanlari.get(l.id));
+  return [{ ...sutun, ilkGizli: true }];
 }
