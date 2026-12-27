@@ -15,8 +15,8 @@ async function hesapla(a: ReturnType<typeof atolyeKur>, istek: { tur: 'plan-kur'
   return (r.sonuc as unknown as { plan: Plan }).plan;
 }
 // 9'da kurulan plan; `saat`te süresi geçmiş işler ve değişikliği uygulanan (geçmiş işi olmayan, uzaktaki) emir.
-async function kur(tohum: number, saat: number, kapali: string[], locks: Record<string, Yer> = {}, sure = 0.001) {
-  const k = atolyeKur(tohum, {}), a = { ...k, calisma: { ...k.calisma, kapali, w: { ...k.calisma.w, sure } } } as unknown as typeof k;
+async function kur(tohum: number, saat: number, kapali: string[], locks: Record<string, Yer> = {}, sure = 0.001, k = atolyeKur(tohum, {})) {
+  const a = { ...k, calisma: { ...k.calisma, kapali, w: { ...k.calisma.w, sure } } } as unknown as typeof k;
   const plan = await hesapla(a, { tur: 'plan-kur' }, 9), S = planGirdisi(a)!.S, ops = Object.values(plan.ops).filter((o) => !o.fas);
   const gecmis = ops.filter((o) => o.C <= saat), istenen = ops.filter((o) => o.S > 60).map((o) => o.job).find((j) => !gecmis.some((o) => o.job === j))!;
   const bekleyen = [{ id: '1-1', ne: 'ORN', ayrinti: '', kim: 'ORN', t: AN, isler: [istenen], geri: [] }];
@@ -66,6 +66,22 @@ describe('tek emre uygulamada başka emrin süresi geçmiş işi (5332)', () => 
     }
     assert.ok(deneme >= 20, String(deneme));
     assert.deepEqual(erken, []);
+  });
+
+  // Fason adımın kilidi olmaz; kayma arkasındaki adıma da geçmezse o adım yerinde kilitli kalır, sonra tek başına açılıp tezgâhın arkasına düşer.
+  test('kayma fason adımdan sonraki adıma da geçer: o adım tezgâhında arkasındakilerin gerisine düşmez', async () => {
+    let deneme = 0;
+    const geride: string[] = [];
+    for (const kapali of [[], ['personel']]) for (const tohum of [5001, 5003, 5007, 5008]) {
+      const k = atolyeKur(tohum, {});
+      for (const [i, r] of Object.values(k.kayit.routes).entries()) if (i % 2 === 0 && r.steps.length > 2) Object.assign(r.steps[1]!, { stationId: null, fason: true, fasonId: null, terminGun: 1, setup: 0, cycle: 0 });
+      const { ops, istenen, uygula } = await kur(tohum, 13, kapali, {}, 0.001, k), p = await uygula([istenen]), yer = new Set(ops.map((o) => o.id));
+      const l = ops.filter((o) => o.job !== istenen && o.S > 13), ard = l.filter((o) => o.id.endsWith('.30') && !yer.has(`${o.job}.20`));
+      deneme += ard.length;
+      geride.push(...ard.filter((u) => l.some((v) => v.m === u.m && v.S > u.S && p.ops[v.id]!.S < p.ops[u.id]!.S - DK)).map((u) => `${String(tohum)} ${u.id}`));
+    }
+    assert.ok(deneme >= 40, String(deneme));
+    assert.deepEqual(geride, []);
   });
 
   test('arama süresi varken de istenmeyen işlerin sırası değişmez: ilk dizmeden sonra yerlerinde tutulurlar', async () => {
