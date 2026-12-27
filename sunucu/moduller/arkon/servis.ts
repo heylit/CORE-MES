@@ -1847,7 +1847,7 @@ export async function makineAyrimlari(db: Db, kullanici: Kullanici, { emirId, pa
   return {
     planMakinesi: atanan === null ? null : kodlar.get(atanan) ?? null,
     ayrimlar: ayrimlar.flatMap((a) => { const mc = kodlar.get(a.makineId); return mc === undefined ? [] : [{ mc, emirNo: a.emirNo, opNo: a.opNo, baslangic: a.baslangic }]; }),
-    bozuklar: await isinBozukMakineleri(db, kullanici, (await paketIstasyonu(db, emirId, paket)) ?? istasyon.id),
+    bozuklar: await isinBozukMakineleri(db, kullanici, async () => (await paketIstasyonu(db, emirId, paket)) ?? istasyon.id),
   };
 }
 
@@ -1859,13 +1859,16 @@ async function paketIstasyonu(db: Db, emirId: number, paket: string | undefined)
   return yer === null ? null : (await istasyonlar(db, { pasiflerDahil: false })).find((i) => i.kod === yer.machine)?.id ?? null;
 }
 
-// Makine durumu operatöre yalnız işi başlatabildiği istasyonda açıktır: terminalin ona sunduğu istasyonlar (yetkiliIstasyonKodlari). Kişi kısıtı
-// olmayan ve Fabrika Haritası'nı açabilen kişi durumu zaten okur. Durumu yazılmamış makine çalışır sayılır, listede yoktur.
-async function isinBozukMakineleri(db: Db, kullanici: Kullanici, istasyonId: number): Promise<MakineAyrimlariCevabi['bozuklar']> {
-  const durumlar = new Map((await makineDurumlari(db)).map((d) => [d.makineId, d]));
+// Makine durumu operatöre yalnız işi başlatabildiği istasyonda açıktır: terminalin ona sunduğu istasyonlar (yetkiliIstasyonKodlari). Yönetici
+// ve Fabrika Haritası'nı açabilen kişi durumu zaten okur. Durumu yazılmamış makine çalışır sayılır, listede yoktur.
+// Paketin yerini bulmak pahalıdır ve terminal bunu dakikada bir sorar: bozuk makine yokken istasyon okunmaz.
+async function isinBozukMakineleri(db: Db, kullanici: Kullanici, istasyonBul: () => Promise<number>): Promise<MakineAyrimlariCevabi['bozuklar']> {
+  const durumlar = new Map((await makineDurumlari(db)).flatMap((d) => (d.durum === 'calisir' ? [] : [[d.makineId, { durum: d.durum, aciklama: d.aciklama }]])));
+  if (durumlar.size === 0) return [];
+  const istasyonId = await istasyonBul();
   const bozuklar = (await istasyondakiMakineler(db, istasyonId)).flatMap((m) => {
     const d = durumlar.get(m.id);
-    return d === undefined || d.durum === 'calisir' ? [] : [{ mc: m.kod, durum: d.durum, aciklama: d.aciklama }];
+    return d === undefined ? [] : [{ mc: m.kod, ...d }];
   });
   if (bozuklar.length === 0 || islemVarMi(kullanici, 'sayfa.atolye') || (await kisiBayrakliMi(db, kullanici.id))) return bozuklar;
   const kod = (await istasyonGetir(db, istasyonId))?.kod;

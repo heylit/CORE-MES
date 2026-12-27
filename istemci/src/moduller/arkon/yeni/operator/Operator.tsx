@@ -1663,7 +1663,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const hepsiBozuk = !yerdekiMakine && !MAKINESIZ_TURLER.has(isTuru(o.pkg)) && makineler.length > 0 && makineler.every((m) => bozukMakine(ayrim, m.id) !== null);
   const surdurulur = uretir && !o.empty && !smartesIs && !bekletmeKilitli && (o.state === 'paused' || o.state === 'stopped');
   const baslayacak = (baslamamis && (!!yerdekiMakine || makineSorulur || hepsiBozuk)) || (surdurulur && yerdekiBozuk !== null && kilitliSecim === null)
-    ? { makine: yerdekiMakine, kilitli: kilitliSecim !== null, bozuk: hepsiBozuk ? HEPSI_BOZUK : yerdekiBozuk && bozukEtiketi(yerdekiBozuk), engelli: !gecilebilir } : null;
+    ? { makine: yerdekiMakine, kilitli: kilitliSecim !== null, bozuk: hepsiBozuk ? HEPSI_BOZUK : yerdekiBozuk && bozukEtiketi(yerdekiBozuk), engelli: !gecilebilir || bekleyenAdim !== null } : null;
   const secilecekMakine = (m: (typeof makineler)[number]): SecilecekMakine => {
     const kilit = makineKilidi(m.id);
     return { id: m.id, ad: m.name, secili: seciliMak.includes(m.id), plan: m.id === atananMak, emirDisi: emirdekiler !== null && !emirdekiler.includes(m.id), kilit };

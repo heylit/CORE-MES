@@ -14,15 +14,16 @@ const PAKET = {
 };
 const ARIZA = { mc: 'MK-1', durum: 'ariza', aciklama: 'Deneme arızası' }, BAKIM = { mc: 'MK-2', durum: 'bakim', aciklama: null };
 const KIPLER = { 'uretim-emirleri.terminal-kartsiz-baslatma': 'gec', 'uretim-emirleri.terminal-emir-beklemede': 'durdur' };
-interface Kurulum { bozuklar?: object[] | (() => object[]); makineSayisi?: number; paket?: object; durum?: string; bekletme?: string; hazirlik?: object }
+interface Kurulum { bozuklar?: object[] | (() => object[]); makineSayisi?: number; paket?: object; durum?: string; bekletme?: string; hazirlik?: object; takip?: object }
 // Terminalin deposu testler arasında yaşar: her denemenin işi ayrıdır, kaydı ve tesisi öncekinden yenidir.
 let deneme = 0;
-const kur = ({ bozuklar = [], makineSayisi = 3, paket = {}, durum, bekletme, hazirlik }: Kurulum): { istekler: Istek[]; sorulan: string[] } => {
+const kur = ({ bozuklar = [], makineSayisi = 3, paket = {}, durum, bekletme, hazirlik, takip }: Kurulum): { istekler: Istek[]; sorulan: string[] } => {
   deneme += 1;
   const p = { ...PAKET, id: `tmi-ie-${770 + deneme}`, ...paket };
   const istekler = sunucuKur(KISI, { uclar: {
     'GET /uretim-emirleri/77': { adimlar: [] },
     ...(hazirlik === undefined ? {} : { 'GET /adimli-emirler/77/hazirlik': hazirlik }),
+    ...(takip === undefined ? {} : { 'GET /arkon/is-takibi': takip }),
     'GET /adimli-emirler/77/adim-durumu/terminal': { emirId: 77, adimlar: [], bekletme: bekletme ?? null },
     'GET /uretim-emirleri/terminal-kurallari': { ayarlar: Object.entries(KIPLER).map(([anahtar, deger]) => ({ ayar: { anahtar, tur: 'secim', deger, baslik: 'B', aciklama: 'A', secenekler: [] }, guncelleyen: null, zaman: null })), maddeler: [], yazabilir: false, gevsek: 0, sonYediGunGecis: 0 },
   }, belgeler: {
@@ -163,12 +164,33 @@ describe('5311 arızalı ve bakımdaki makine', () => {
     expect(bildirimler().indexOf('Başlatılamaz · eksik: NC program')).toBeLessThan(bildirimler().indexOf('Makine arızalı · Deneme arızası'));
   }, 40000);
 
+  it('önceki adım bitmediyse o önde yazar; düğmede başlatılabilir denmez', async () => {
+    kur({ bozuklar: [ARIZA], paket: { id: 'tmi-ie-770' }, takip: {
+      isler: [{ isEmriId: 770, emirId: 77, sutun: 'onceki' }],
+      emirler: [{ emirId: 77, adimlar: [{ isEmriId: 769, opNo: 5, ad: 'Kesim', durum: 'calisiyor', fason: false }, { isEmriId: 770, opNo: 10, ad: 'Torna', durum: 'bekliyor', fason: false }] }],
+    } });
+    arkonAc('/uretim-terminali');
+    await yazi('Önceki adım bitmedi · Op 5 Kesim');
+    await yazi('MK-1 arızalı');
+    await bildirimleriAc();
+    await waitFor(() => { expect(bildirimler()).toContain('Makine arızalı · Deneme arızası'); }, BEKLE);
+    expect(bildirimler().indexOf('Önceki adım bitmedi · Op 5 Kesim')).toBeLessThan(bildirimler().indexOf('Makine arızalı · Deneme arızası'));
+  }, 40000);
+
   it('beklemedeki emirde bekletme de arıza da bildirimdedir; düğmede başlatılabilir denmez', async () => {
     kur({ bozuklar: [ARIZA], bekletme: 'Deneme bekletme' });
     arkonAc('/uretim-terminali');
     await bildirimleriAc();
     await waitFor(() => { expect(bildirimler()).toContain('Makine arızalı · Deneme arızası'); }, BEKLE);
     expect(bildirimler()).toContain('Emir beklemede · Deneme bekletme');
+    await waitFor(() => { expect(screen.queryByText(/iş yine de başlatılabilir/)).toBeNull(); }, BEKLE);
+  }, 40000);
+
+  it('duraklatılmış işte de bekletme önde kalır: düğmede başlatılabilir denmez', async () => {
+    kur({ bozuklar: [ARIZA], durum: 'paused', bekletme: 'Deneme bekletme' });
+    arkonAc('/uretim-terminali');
+    await bildirimleriAc();
+    await waitFor(() => { expect(bildirimler()).toContain('Emir beklemede · Deneme bekletme'); expect(bildirimler()).toContain('Makine arızalı · Deneme arızası'); }, BEKLE);
     await waitFor(() => { expect(screen.queryByText(/iş yine de başlatılabilir/)).toBeNull(); }, BEKLE);
   }, 40000);
 });
