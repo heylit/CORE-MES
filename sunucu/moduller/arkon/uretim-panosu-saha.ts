@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { MakineBolumu, PanoIsi, SahaBolumu } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { cevrimSuresiSn } from '#paylasilan/uretim-hedefi.ts';
-import { istasyonKisiAtamalari, makineDurumlari } from '../istasyonlar/disari.ts';
+import { istasyonKisiAtamalari, makineDurumlari, sinyalliMakineler } from '../istasyonlar/disari.ts';
 import { kisiAdlari, kisiGorevleri } from '../kisiler/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import {
@@ -37,6 +37,8 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
   const bolunmus = new Set(idler.filter((id) => kullanimlar.filter((k) => k.isEmriId === id && k.bitis === null).length > 1));
   const sayimlar = await sonGecerliSayimlar(db, idler, [...bolunmus]);
 
+  // Sinyal okunamazsa pano yine açılır, sinyal yazısı çıkmaz.
+  const sinyalli = await sinyalliMakineler(db, new Date(g.simdi)).catch((): ReadonlySet<number> => new Set());
   const elle = new Map((await makineDurumlari(db)).map((d) => [d.makineId, d]));
   const arizalar = bakimBolumuKur(await sorgular.acikArizaBelgeleri(db), g.yerler, g.simdi).arizalar;
   const istasyonAtamalari = (await istasyonKisiAtamalari(db, { tarih: g.tarih })).filter((a) => g.istasyonlar.has(a.istasyonId));
@@ -81,13 +83,13 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
       makineId, planliDurus, hal: girilen?.durum ?? 'calisir',
       ...makineDurumu({
         acikIs: acikIs === undefined ? null : { isEmriId: acikIs, baslama: baslama(acikIs, makineId) }, isler: g.isler.filter((i) => i.makineler.includes(makineId)), planliNeden, planliDurus,
-        sonBitis: sonKullanim.get(makineId)?.bitis ?? null, vardiyaDisi: vardiyaDisi(istasyonId), tezgahCalisiyor: false, simdi: g.simdi,
+        sonBitis: sonKullanim.get(makineId)?.bitis ?? null, vardiyaDisi: vardiyaDisi(istasyonId), tezgahCalisiyor: sinyalli.has(makineId), simdi: g.simdi,
         ...makineninKapanisi(girilen, kayit),
       }),
     };
   });
   const makineSatiri = (d: DurumSonucu & { makineId: number }): SahaBolumu['makineler'][number] => ({
-    makineId: d.makineId, sonSayim: sonSayim(d.isEmriId, d.makineId), tezgahCalisiyor: false,
+    makineId: d.makineId, sonSayim: sonSayim(d.isEmriId, d.makineId), tezgahCalisiyor: sinyalli.has(d.makineId),
     sayimsizBeri: d.durum === 'calisiyor' ? uyari(d.isEmriId!, d.makineId, g.duruslar.makineler.filter((x) => x.makineId === d.makineId)) : null,
     ...kisileri(d.isEmriId === null ? { kisiler: [], hal: null } : makinedekiKisiler(d.makineId, d.isEmriId, kisiGirdisi)),
   });
