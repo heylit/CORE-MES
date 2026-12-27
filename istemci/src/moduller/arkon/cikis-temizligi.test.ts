@@ -119,7 +119,25 @@ function yerelAyarKur(): void {
 }
 const ls = (k: string): unknown => JSON.parse(localStorage.getItem('arkon:' + k) ?? 'null');
 
+// Bağlantı gelince kuyruk 50 ms sonra boşaltılır ve sahte depo da zamanlayıcıyla cevap verir: biri sonraki teste taşarsa o testin deposuna yazar.
+const asilBekleme = globalThis.setTimeout;
+const asilIptal = globalThis.clearTimeout;
+type Saat = ReturnType<typeof setTimeout>;
+const acikSaatler = new Set<Saat>();
+function saatKur(f: () => void, ms = 0): Saat {
+  const saat = asilBekleme(() => { acikSaatler.delete(saat); f(); }, ms);
+  if (ms < 1000) acikSaatler.add(saat);
+  return saat;
+}
+function saatIptal(saat: Saat): void { acikSaatler.delete(saat); asilIptal(saat); }
+async function sakinles(): Promise<void> {
+  for (let sakin = 0; sakin < 3; sakin = acikSaatler.size === 0 ? sakin + 1 : 0) await new Promise((r) => { asilBekleme(r, 5); });
+}
+
 beforeEach(() => {
+  acikSaatler.clear();
+  vi.stubGlobal('setTimeout', saatKur);
+  vi.stubGlobal('clearTimeout', saatIptal);
   sunucuAcik = true;
   yerelAyarKur();
   sahte = sahteIndexedDb();
@@ -128,7 +146,7 @@ beforeEach(() => {
   fetchKur();
   vi.resetModules();
 });
-afterEach(async () => { await new Promise((r) => setTimeout(r, 30)); vi.unstubAllGlobals(); });
+afterEach(async () => { await sakinles(); vi.unstubAllGlobals(); });
 
 async function depo(kip?: 'ortak' | 'kisisel'): Promise<Depo> {
   const { AKStore } = (await import(/* @vite-ignore */ STORE_YOLU)) as { AKStore: Depo };
