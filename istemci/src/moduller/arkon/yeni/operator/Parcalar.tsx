@@ -4,7 +4,7 @@ import { Dugme, Orb, OrbGrubu, Pencere, Simge, type MakineDurumu } from '../../.
 import { hataliGorunumu, hataliGruplari, type HataliGrubu } from './hatali-gorunumu.ts';
 import { NedenSayfasi } from './NedenSayfasi.tsx';
 import { adimTuru } from '../../../../../../arkon/web/src/data/adim-turu.ts';
-import { bitenleriAyir } from '../../../../../../arkon/web/src/data/biten-is.ts';
+import { bitenleriAyir, gorunenHal, kayitHali } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { eksiBakiye, eksiBakiyeMetni } from '../../../../../../arkon/web/src/data/eksi-bakiye.ts';
 import { siraAnahtari } from '../../../../../../arkon/web/src/data/is-gecisi.ts';
 import { numuneSeridi, type SeritDurumu, type SeritGirdisi, type SeritIlerlemesi } from '../../../../../../arkon/web/src/data/numune-seridi.ts';
@@ -14,7 +14,7 @@ import { sayacGosterimi } from '../../../../../../arkon/web/src/data/sayac-halka
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { topluGirisHatasi, topluGirisSayilari } from '../../../../../../arkon/web/src/data/toplu-giris.ts';
 import { iki, sayi, sure } from '../cekirdek/bicim.ts';
-import { IS_DURUMLARI, type IsDurumu } from '../cekirdek/sabitler.ts';
+import { durumAdi, durumRengi } from '../cekirdek/sabitler.ts';
 import type { ScrapReason } from '../cekirdek/tipler.ts';
 import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
@@ -33,8 +33,6 @@ import './sira-karti.css';
 // Operatör ekranının parçaları (bilesenler.ts Queue, EtkinKart, Dial, Orbs; operator-parcalar.ts TaskCard, PlanBanner, TopluPanel,
 // CallChip). Renk durum adıyla (data-durum) seçilir; her durum metniyle de yazılır.
 
-const durumAdi = (s: string): string => IS_DURUMLARI[s as IsDurumu]?.etiket ?? s;
-const durumRengi = (s: string) => IS_DURUMLARI[s as IsDurumu]?.durum ?? 'sirada';
 
 function IsEtiketleri({ is }: { is: Is }) {
   const pe = parcaEtiketi(is.pkg);
@@ -329,7 +327,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     const malzeme = eylem?.tur === 'baslat' ? eylemler?.malzeme(i) ?? null : null, bekledigi = eylem?.tur === 'baslat' ? eylemler?.bekleyen(i) ?? null : null;
     const engel = eylem === null ? null : eylem.tur === 'baslat' ? eylem.engel : eylem.not;
     const isaretler: { metin: string; ton?: 'durdu' | 'uyari' | 'iyi' | 'sira'; simge?: SimgeAdi }[] = [
-      ...(o.state === 'queued' || (gruplu && (o.state === 'running' || o.state === 'done')) ? [] : [{ metin: durumAdi(o.state), ton: o.state === 'running' || o.state === 'done' ? 'iyi' as const : o.state === 'stopped' ? 'durdu' as const : 'uyari' as const }]),
+      ...(o.state === 'queued' || (gruplu && (o.state === 'running' || o.state === 'done')) ? [] : [{ metin: durumAdi(gorunenHal(o)), ton: o.state === 'running' || o.state === 'done' ? 'iyi' as const : kayitHali(o) === 'stopped' ? 'durdu' as const : 'uyari' as const }]),
       ...(ilk ? [{ metin: hazirlikMetni(o) === null ? 'Sıradaki' : `Sıradaki · hazırlık ${hazirlikMetni(o)!}`, ton: 'sira' as const, simge: 'next' as const }] : []),
       ...(siraAnahtari(o) === onde ? [{ metin: 'Öne alındı', ton: 'sira' as const, simge: 'up' as const }] : []),
       ...(at ? [{ metin: at.etiket }] : []),

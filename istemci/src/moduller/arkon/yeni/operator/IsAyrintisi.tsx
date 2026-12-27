@@ -4,7 +4,8 @@ import type { AdimDurumuTerminalCevabi } from '#paylasilan/sozlesme/uretim-emirl
 import type { IslerimSatiri, IsimOrtami } from '../../../../../../arkon/web/src/data/islerim.ts';
 import { siraAnahtari } from '../../../../../../arkon/web/src/data/is-gecisi.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
-import { IS_DURUMLARI } from '../cekirdek/sabitler.ts';
+import { gorunenHal, kayitHali } from '../../../../../../arkon/web/src/data/biten-is.ts';
+import { durumAdi } from '../cekirdek/sabitler.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
 import { AktifIs, type AktifIsBilgisi } from './AktifIs.tsx';
 import { RotaSekmesi } from './RotaSekmesi.tsx';
@@ -32,7 +33,6 @@ interface Satir { is: Is; i: number; sira: number | null }
 const DURUM_TONU: Readonly<Record<IsDurumu, RozetTonu>> = {
   queued: 'pasif', setup: 'uyari', running: 'tamam', paused: 'uyari', stopped: 'hata', done: 'tamam',
 };
-const durumAdi = (s: string): string => IS_DURUMLARI[s as IsDurumu]?.etiket ?? s;
 const durumTonu = (s: string): RozetTonu => DURUM_TONU[s as IsDurumu] ?? 'pasif';
 const terminYaz = (t: string | null | undefined): string | null => (t && /^\d{4}-\d{2}-\d{2}$/.test(t) ? t.split('-').reverse().join('.') : t || null);
 const yok = <span className="tc-ay1-ia-yok" aria-label="Yok">—</span>;
@@ -124,7 +124,7 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
         </span>
       ),
     },
-    { anahtar: 'durum', baslik: 'Durum', hucre: (s) => <Rozet ton={durumTonu(s.is.state)}>{durumAdi(s.is.state)}</Rozet> },
+    { anahtar: 'durum', baslik: 'Durum', hucre: (s) => <Rozet ton={durumTonu(kayitHali(s.is))}>{durumAdi(gorunenHal(s.is))}</Rozet> },
     { anahtar: 'termin', baslik: 'Termin', mono: true, kirilmaz: true, hucre: (s) => terminYaz(s.is.due) ?? yok },
     {
       anahtar: 'makine', baslik: 'Makine', kirilmaz: true, hucre: (s) => {

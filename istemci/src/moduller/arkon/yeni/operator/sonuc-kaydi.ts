@@ -38,7 +38,7 @@ export function useSonucKaydi({
   }, []);
   const yazilanSonuc = useRef(new Set<string>());
   const kayitIzi = useRef(new Map<string, string>());
-  const izOf = (x: Is) => JSON.stringify([x.state, x.good, x.scrap, x.acks || {}, x.toolsAt || {}, x.sr || {}, x.kart ?? null]);
+  const izOf = (x: Is) => JSON.stringify([x.state, !!x.hazirlikDurdu, x.good, x.scrap, x.acks || {}, x.toolsAt || {}, x.sr || {}, x.kart ?? null]);
   // İz, ölçümle aynı anda yazılabilir ve ikisi de kendi sonuç belgesini kurar; izler burada durur ki sonraki yazım öncekini düşürmesin.
   const olcuIzleri = useRef(new Map<string, Record<string, OlcuIzi>>());
   const saveResult = (x: Is | undefined, ping?: string) => {

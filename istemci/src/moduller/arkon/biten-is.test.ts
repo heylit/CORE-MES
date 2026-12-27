@@ -53,6 +53,7 @@ describe('Arkon sayım: CORE\'un kabul etmediği durumda kapalı, ret gelince ge
 describe('Arkon sayım: hazırlıkta iyi parça kapalı', () => {
   it('hazırlıkta iyi parça sayımı kapalı ve nedeni söylenir', () => {
     expect(sayimKapaliNedeni({ state: 'setup' }, 'good')).toBe(HAZIRLIKTA_SAYIM_ILETISI);
+    for (const tur of ['good', 'scrap'] as const) expect(sayimKapaliNedeni({ state: 'setup', hazirlikDurdu: true }, tur)).toBe(DURUSTA_SAYIM_ILETISI);
     // Sayımı SmartES'ten gelen istasyonda iyi parça terminalde sayılmaz; hurda sayılır. Biten ve başlamamış işin nedeni önce gelir.
     const smartes = { pkg: { tmi: { sayimKaynagi: 'smartes' } } };
     expect(sayimKapaliNedeni({ state: 'running', ...smartes }, 'good')).toBe(SMARTES_SAYIM_ILETISI);
@@ -129,7 +130,18 @@ describe('Arkon durum eşitleme: ret gelince terminal işin CORE hâlini göster
     const kuyruk = durumEsitle(isler, { ...es, state: 'queued' })[0]!;
     expect([kuyruk.state, kuyruk.startedAt]).toEqual(['queued', undefined]);
   });
+  it('ret hazırlığı ya da hazırlık duruşunu kapatmaz: iş hazırlıkta, durmuşsa durmuş kalır', () => {
+    const isler = [{ no: 'E-1', pkg: { id: 'tmi-ue-1' }, state: 'running', good: 0, scrap: 0, startedAt: 5 }];
+    const sonra = (tmiHazirlik: unknown) => { const x = durumEsitle(isler, durumEsitleme({ kind: 'events', row, tmiDurum: 'queued', tmiHazirlik })!)[0]! as Record<string, unknown>; return [x['state'], x['hazirlikDurdu'], x['startedAt']]; };
+    expect(sonra('suruyor')).toEqual(['setup', false, undefined]);
+    expect(sonra('durdu')).toEqual(['setup', true, undefined]);
+    expect(sonra(undefined)).toEqual(['queued', false, undefined]);
+    // Başlamış işte hazırlığın önemi yoktur.
+    expect(durumEsitleme({ kind: 'events', row, tmiDurum: 'running', tmiHazirlik: 'durdu' })!.state).toBe('running');
+    expect(durumEsitle([{ ...isler[0]!, state: 'setup', hazirlikDurdu: true }], { orderNo: 'E-1', pkgId: 'tmi-ue-1', state: 'running' })[0]).toMatchObject({ state: 'running', hazirlikDurdu: false });
+  });
   it('kayıt cevabındaki CORE hâli korunur', () => {
+    expect(logRetleri({ reddedilen: [{ cid: 'a', ileti: 'x', tmiDurum: 'queued', tmiHazirlik: 'durdu' }] })).toEqual([{ cid: 'a', ileti: 'x', tmiDurum: 'queued', tmiHazirlik: 'durdu' }]);
     expect(logRetleri({ reddedilen: [{ cid: 'a', ileti: 'x', tmiDurum: 'running' }] })).toEqual([{ cid: 'a', ileti: 'x', tmiDurum: 'running' }]);
   });
 });

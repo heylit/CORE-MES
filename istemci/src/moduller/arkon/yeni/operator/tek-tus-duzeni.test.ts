@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HAZIRLIK_DURDU } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { fazlaMetni, hedefDoluMu, tekTusDuzeni, type TekTusOgesi } from './kurallar.ts';
 
 // 4294 (M14): hangi durumda hangi tuş çalışır. İş ekranı (is-ekrani.ts) bu kuralı büyük, sık ve seyrek tuşlara dağıtır.
@@ -12,7 +13,8 @@ describe('durumun tuşları (M14)', () => {
     ['queued', 'İşi Başlat', ['Hazırlık'], null],
     ['paused', 'Devam Et', ['hurda'], 'İşi bitir'],
     ['running', 'iyi', ['hurda', 'Durdur'], 'İşi bitir'],
-    ['setup', 'Üretime Geç', ['hurda'], null],
+    ['setup', 'Üretime Geç', ['hurda', 'Durdur'], null],
+    [HAZIRLIK_DURDU, 'Hazırlığa devam', ['Üretime Geç'], null],
     ['stopped', 'Yeniden Başlat', [], 'İşi bitir'],
     ['done', 'Sıradaki İş', [], null],
   ] as const)('%s: geniş tuş %s, Duraklat yok (4649 a)', (durum, genis, alt, diger) => {

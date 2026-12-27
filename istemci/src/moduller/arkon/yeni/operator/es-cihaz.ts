@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { KUYRUK_BITTI_OLAYI, SAYIM_YENIDEN_YAZILDI_OLAYI, tmiBitti } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { kayitIlgili, seyrelt } from '../../../../../../arkon/web/src/data/log-tepki.ts';
 import type { ArkonDeposu } from '../veri/depo.ts';
-import { coreHali, gercekSonuc, sonucAlanlari, sunucuSaglami } from './kurallar.ts';
+import { coreHali, gercekSonuc, hazirlikDurduMu, sonucAlanlari, sunucuSaglami } from './kurallar.ts';
 import type { Is, Pkg, Result } from './tipler.ts';
 
 // Aynı istasyona bağlı öteki cihazın yazdığı sayım ve durum bu ekrana gelir: ekran, sayfa yenilense göreceği değeri gösterir. Bu cihazda
@@ -38,10 +38,11 @@ export function uzakHal(x: Is, belge: Result | null | undefined, p: Pkg | null |
   const pkg = x.pkg && tmi !== undefined ? ({ ...x.pkg, tmi, target } as Pkg) : x.pkg;
   const saglam = sunucuSaglami(p) ?? 0;
   const hal = coreHali(r, p);
-  if (!r) return { ...x, pkg, target, good: Math.max(x.good, saglam), ...(hal === null ? null : { state: hal }) } as Is;
+  if (!r) return { ...x, pkg, target, good: Math.max(x.good, saglam), ...(hal === null ? null : { state: hal }), hazirlikDurdu: hazirlikDurduMu(hal ?? x.state, p) } as Is;
   const { state, good, scrap, acks, toolsAt, sr, kart } = sonucAlanlari(r);
+  const yeniHal = tmiBitti(pkg as Parameters<typeof tmiBitti>[0]) ? 'done' : hal ?? state;
   return {
-    ...x, pkg, target, state: tmiBitti(pkg as Parameters<typeof tmiBitti>[0]) ? 'done' : hal ?? state, good: Math.max(good, saglam), scrap, acks, toolsAt: { ...x.toolsAt, ...toolsAt }, sr,
+    ...x, pkg, target, state: yeniHal, hazirlikDurdu: hazirlikDurduMu(yeniHal, p), good: Math.max(good, saglam), scrap, acks, toolsAt: { ...x.toolsAt, ...toolsAt }, sr,
     ...(kart === (x.kart ?? null) ? null : { kart, kartSistemden: false }),
   } as Is;
 }

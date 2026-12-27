@@ -1111,7 +1111,7 @@ test('parça olayı: öteki parça çalışırken iş emri değişmez; biten par
   assert.deepEqual(parcaOlayKarari(basla, 2, [null]), basla);
   assert.deepEqual(parcaOlayKarari(basla, 2, ['running']), { ...basla, komut: null, neden: PARCA_OTEKI_CALISIYOR });
   assert.deepEqual(parcaOlayKarari(k({ komut: 'duraklat' }), 3, ['done', 'running']).neden, PARCA_OTEKI_CALISIYOR);
-  assert.deepEqual(parcaOlayKarari(k({ komut: 'durdur', nedenKodu: 'D1' }), 2, ['paused']).komut, { komut: 'durdur', nedenKodu: 'D1' });
+  assert.deepEqual(parcaOlayKarari(k({ komut: 'durdur', nedenKodu: 'D1', makineKodu: null, hazirlik: false }), 2, ['paused']).komut, { komut: 'durdur', nedenKodu: 'D1', makineKodu: null, hazirlik: false });
   assert.deepEqual(parcaOlayKarari(bitir, 2, ['running']), { ...bitir, komut: null, neden: PARCA_OTEKILER_BITMEDI });
   assert.deepEqual(parcaOlayKarari(bitir, 2, ['paused']).komut, { komut: 'duraklat' });
   assert.deepEqual(parcaOlayKarari(bitir, 3, ['done']).komut, { komut: 'duraklat' }, 'üçüncü parçanın olayı yok');

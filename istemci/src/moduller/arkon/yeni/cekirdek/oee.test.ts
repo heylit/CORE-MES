@@ -28,6 +28,16 @@ describe('istasyon hâli iş başına son olaydan', () => {
     expect(c.stopMs).toBe(30 * dk);
     expect(c.segs.at(-1)).toMatchObject({ s: 'stopped' });
   });
+  it('hazırlıkta açılan duruş nedenlere yazılır, OEE yüzdesi hazırlık hiç durmamış gibi çıkar', () => {
+    const planliOrtam = { ...ortam, planliMi: (k: string | null | undefined) => k === 'P-01' };
+    const olay = (at: number, state: string, ek: Partial<DurumOlayi> = {}): DurumOlayi => ({ at: at * dk, state, orderNo: 'A', ...ek });
+    const c = (orta: DurumOlayi[]) => oeeHesapla({ ev: [olay(0, 'setup'), ...orta, olay(40, 'running')], cn: [], from: 0, to: 60 * dk }, planliOrtam);
+    const duran = (reason: string) => c([olay(10, 'stopped', { reason, hazirlik: true }), olay(30, 'setup')]);
+    for (const kod of ['P-01', 'D-01']) expect(duran(kod)).toMatchObject({ planned: 60 * dk, A: c([]).A, setupMs: 20 * dk, byR: { [kod]: { ms: 20 * dk, n: 1 } } });
+    // Üretim sırasındaki planlı duruş planlı süreyi yine kısaltır; aynı nedenle açılan ikisi birleşmez.
+    const ikisi = c([olay(10, 'stopped', { reason: 'P-01', hazirlik: true }), olay(20, 'stopped', { reason: 'P-01' })]);
+    expect(ikisi.planned).toBe(40 * dk);
+  });
   it('iş nosuz eski olaylarda son olay kazanır', () => {
     const c = hesapla([{ at: 0, state: 'running' }, { at: 30 * dk, state: 'paused' }]);
     expect(c.run).toBe(30 * dk);

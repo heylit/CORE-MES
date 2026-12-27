@@ -1,7 +1,7 @@
 import type { ArkonDeposu } from '../veri/depo.ts';
 import { useEffect } from 'react';
 import { acikCagrilar, CAGRI_GERIYE_MS, cagriyiKur, type CagriSatiri } from '../../../../../../arkon/web/src/data/acik-cagri.ts';
-import { KAYIT_SONUCU_OLAYI, kayitSonucu } from '../../../../../../arkon/web/src/data/biten-is.ts';
+import { KAYIT_SONUCU_OLAYI, kayitHali, kayitSonucu } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { CAGRI_EKIPLERI } from '../cekirdek/sabitler.ts';
 import { bip } from '../cekirdek/ses.ts';
@@ -59,7 +59,7 @@ export function useCagrilar({
     bip('call');
     const t0 = Date.now();
     const sonSeg = segs[segs.length - 1];
-    const why = note || (o.state === 'stopped' && yerel.oku(`lastState:${MACHINE}`) && sonSeg?.n ? nedenAdiOku(sonSeg.n) : null) || null;
+    const why = note || (kayitHali(o) === 'stopped' && yerel.oku(`lastState:${MACHINE}`) && sonSeg?.n ? nedenAdiOku(sonSeg.n) : null) || null;
     cagrilarYaz((l) => [{ ...c, t0, stage: 0, who: null, note: why, times: [t0], msgs: [{ from: 'sys', text: `${c.l} ekibine iletildi${why ? ` · ${why}` : ''}`, at: t0 }] }, ...l]);
     if (!pv) {
       depo.Bus.send({ type: 'call', k: c.k, l: c.l, machine: MACHINE, wc: ist.wc || null, mc: curMc(), by: ME, t0, note: why, orderNo: o.no });

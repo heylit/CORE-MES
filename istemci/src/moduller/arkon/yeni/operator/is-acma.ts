@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { ArkonDeposu } from '../veri/depo.ts';
+import { gorunenHal, kayitHali } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { durumBaslangici, sunucuSuresiniAl, type SureBaslangici } from '../../../../../../arkon/web/src/data/durum-kaydi.ts';
 import {
   EMIR_SEC_OLAYI, emirSeciminiAl, emirSirasi, isSeciminiAl, kartSeciminiAl, type EmirSecimiPenceresi,
@@ -146,14 +147,14 @@ export function useIsAcma({
   useEffect(() => {
     if (o.empty || (!pkgId && !o.no)) return;
     let bitti = false;
-    const durum = o.state;
+    const durum = gorunenHal(o);
     const anahtar = etkinAnahtar;
     depo.Log.query('events', { ...(pkgId ? { pkg: pkgId } : { order: o.no }), limit: 200 }).then((k) => {
-      const at = durumBaslangici(k, durum, { pkgId, orderNo: o.no });
+      const at = durumBaslangici(k, kayitHali(o), { pkgId, orderNo: o.no });
       if (!bitti && at !== null) sinceKaydiYaz((onceki) => sunucuSuresiniAl(onceki, { anahtar, durum, at }));
     }, () => undefined);
     return () => { bitti = true; };
-  }, [etkinAnahtar, o.state, pkgId, depo]);
+  }, [etkinAnahtar, gorunenHal(o), pkgId, depo]);
 
   /* refakat kartları: bitmemiş işlerin kartları okunur; okunamazsa liste olduğu gibi kalır, iş kartsız da açılır */
   const [kartlar, kartlarYaz] = useState<RefakatKarti[]>([]);
