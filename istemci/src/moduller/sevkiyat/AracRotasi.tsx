@@ -17,13 +17,17 @@ export const suruklemeOku = (e: DragEvent): Surukleme | null => {
 };
 export const suruklemeBaslat = (e: DragEvent, veri: Surukleme) => { e.dataTransfer.setData(SURUKLEME_TURU, JSON.stringify(veri)); e.dataTransfer.effectAllowed = 'move'; };
 
+// İş verilemeyen araçlar ve kısa nedeni; seçenekte adının yanında yazar.
+type KapaliAraclar = ReadonlyMap<number, string>;
+const kapaliEki = (kapali: KapaliAraclar | undefined, id: number): string => { const neden = kapali?.get(id); return neden === undefined ? '' : ` (${neden})`; };
+
 // İşin aracı: elle dağıtmanın tek denetimi. "yok" atanmamışlar demektir.
-export function AracSecimi({ isAdi, aracId, araclar, sec }: { isAdi: string; aracId: number | null; araclar: readonly Arac[]; sec: (aracId: number | null) => void }) {
+export function AracSecimi({ isAdi, aracId, araclar, kapali, sec }: { isAdi: string; aracId: number | null; araclar: readonly Arac[]; kapali?: KapaliAraclar | undefined; sec: (aracId: number | null) => void }) {
   return (
     <select className="tc-sevkiyat-menu tc-sevkiyat-arac-secimi" aria-label={`${isAdi} işinin aracı`} value={aracId === null ? 'yok' : String(aracId)}
       onChange={(e) => sec(e.target.value === 'yok' ? null : Number(e.target.value))}>
       <option value="yok">{aracId === null ? 'Araç seç…' : 'Havuza al'}</option>
-      {araclar.map((a) => <option key={a.id} value={a.id}>{a.ad}</option>)}
+      {araclar.map((a) => <option key={a.id} value={a.id} disabled={kapali?.has(a.id)}>{a.ad}{kapaliEki(kapali, a.id)}</option>)}
     </select>
   );
 }
@@ -41,11 +45,15 @@ export interface AracRotasiIslemleri {
 
 export interface AracRotasiOzellikleri {
   arac: Arac; renk: number; rota: PlanRotasi | undefined; secili: boolean; vurgulu: string | null;
-  isler: ReadonlyMap<number, Is>; noktalar: ReadonlyMap<number, Nokta>; kalemler: IsKalemleri; araclar: readonly Arac[];
+  isler: ReadonlyMap<number, Is>; noktalar: ReadonlyMap<number, Nokta>; kalemler: IsKalemleri; araclar: readonly Arac[]; kapali?: KapaliAraclar;
   duzenlenebilir: boolean; isYazabilir: boolean; tarih: string; amac: Amac;
   // Onaylı planda durakların sonucu (iş başına) ve sonucu işaretleme yetkisi; taslakta null.
   sonuclar: ReadonlyMap<number, { sonuc: 'tamamlandi' | 'yapilamadi'; not: string | null }> | null; sonucYazabilir: boolean;
+  // Boş düzenlenebilir araçta iş vermenin yolu; verilmezse havuzlu gün planının yolu yazar.
+  bosMetin?: string;
   islem: AracRotasiIslemleri;
+  // Aracın şoförü, çıkış saati ve yola çıkışı.
+  sefer: ReactNode;
   // Tüm işler kalemi taşıyan işin tetik düğmesi (960); iki uçlu işte bırakış satırında.
   tetik?: (is: Is) => ReactNode;
 }
@@ -105,7 +113,7 @@ const kalanMetni = (bilinen: number, bilinmeyen: number, birim: string, ad: stri
 
 const pencereMetni = (bas: string | null, son: string | null) => (bas && son ? `${bas}–${son}` : '');
 
-export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar, kalemler, araclar, duzenlenebilir, isYazabilir, tarih, amac, sonuclar, sonucYazabilir, islem, tetik }: AracRotasiOzellikleri) {
+export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar, kalemler, araclar, kapali, duzenlenebilir, isYazabilir, tarih, amac, sonuclar, sonucYazabilir, islem, sefer, tetik, bosMetin }: AracRotasiOzellikleri) {
   const ogeler = rota?.ogeler ?? [], hesap = rota?.hesap ?? null;
   // Hesap satırları işin ucuyla eşlenir; ara dönüşler sırasıyla.
   const durakBul = new Map((hesap?.duraklar ?? []).filter((d) => d.isId !== null).map((d) => [`${d.isId}:${d.alis}`, d]));
@@ -120,9 +128,9 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
   const durakYeri = new Map(duraklar.flatMap((d, i) => d.siralar.map((sira, n) => [sira, { no: i + 1, devam: n > 0, ortak: d.isler.length > 1, durak: d, sirasi: n }] as const)));
   // Harita paketi yokken hesap gelmez; yük çubuğu atanmış işlerden sayılır.
   const yuk = hesap ? { kilogram: hesap.enCokKilogram, palet: hesap.enCokPalet, bilinmeyenKilogram: hesap.bilinmeyenKilogram, bilinmeyenPalet: hesap.bilinmeyenPalet } : yukTepesi(ogeler, (id) => isler.get(id));
-  // Tek birincil düğme: sonucu girilen satırlar arasında (bırakış, alımda alış) sıradaki ilk durak.
+  // Tek birincil düğme: araç yola çıkana kadar "Yola çıktı", sonra sonucu girilen satırlar arasında (bırakış, alımda alış) sıradaki ilk durak.
   const sonucSatiriMi = (alis: boolean, is: Is) => !alis || is.tur === 'alim';
-  const siradakiSonuc = sonuclar ? ogeler.flatMap((o) => {
+  const siradakiSonuc = sonuclar && rota?.yolaCikis != null ? ogeler.flatMap((o) => {
     if (araDonusMu(o)) return [];
     const x = isler.get(o.isId);
     return x && sonucSatiriMi(o.alis, x) ? [x] : [];
@@ -143,7 +151,7 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
       }}>
       <option value="">⋯</option>
       <optgroup label="Araç">
-        {araclar.filter((a) => a.id !== arac.id).map((a) => <option key={a.id} value={`arac:${a.id}`}>{a.ad} aracına ver</option>)}
+        {araclar.filter((a) => a.id !== arac.id).map((a) => <option key={a.id} value={`arac:${a.id}`} disabled={kapali?.has(a.id)}>{a.ad} aracına ver{kapaliEki(kapali, a.id)}</option>)}
         <option value="havuz">Havuza al</option>
       </optgroup>
       <optgroup label="Sıra">
@@ -182,21 +190,22 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
         <button type="button" className="tc-sevkiyat-arac-adi" aria-pressed={secili} onClick={islem.sec} title={secili ? 'Haritada bütün araçları göster' : 'Haritada bu aracı öne çıkar'}>
           <i className="tc-sevkiyat-renk" aria-hidden="true" />
           <span className="tc-sevkiyat-arac-adi-metni">
-            <b>{arac.ad}</b> <em>{ARAC_TURU_ADI[arac.tur]}{rota?.kilitli ? ' · kilitli' : ''}</em>
+            <b>{arac.ad}</b> <em>{ARAC_TURU_ADI[arac.tur]}{arac.plaka === null ? '' : ` · ${arac.plaka}`}{rota?.kilitli ? ' · kilitli' : ''}</em>
             <small>
               {hesap ? `${saatMetni(hesap.cikis)}–${saatMetni(hesap.donus)} · ${durakSayisi} durak · ${rotaKilometresi(hesap)}` : ogeler.length ? `${durakSayisi} durak` : `Boş · müsait ${arac.musaitBaslangic}–${arac.musaitBitis}`}
-              {hesap && amac === 'maliyet' && hesap.maliyet !== null ? ` · ${paraMetni(hesap.maliyet)}` : ''}
+              {hesap && amac === 'maliyet' && hesap.maliyet !== null ? ` · ${hesap.yaklasik ? '~' : ''}${paraMetni(hesap.maliyet)}` : ''}
               {hesap && hesap.seferler.length > 1 ? ` · ${hesap.seferler.length} sefer` : ''}
             </small>
           </span>
         </button>
-        {uyariSayisi > 0 && <Rozet ton="uyari">{uyariSayisi} uyarı</Rozet>}
+        {uyariSayisi > 0 && <Rozet ton={uyariTonu ?? 'hata'}>{uyariSayisi} {uyariTonu === undefined ? 'engel' : 'uyarı'}</Rozet>}
         {hesap && hesap.seferler.length > 0 && <SurucuBaglantisi arac={arac} seferler={hesap.seferler} noktalar={noktalar} tarih={tarih} amac={amac} />}
         {duzenlenebilir && ogeler.length > 0 && (
           <Dugme simge="lock" aria-pressed={rota?.kilitli ?? false} aria-label={rota?.kilitli ? `${arac.ad} kilidini aç` : `${arac.ad} rotasını kilitle`}
             title={rota?.kilitli ? 'Kilitli: otomatik dağıtma bu rotaya dokunmaz. Açmak için tıklayın.' : 'Kilitle: otomatik dağıtma bu rotaya dokunmasın'} onClick={islem.kilit} />
         )}
       </header>
+      {sefer}
       {ogeler.length > 0 && (
         <div className="tc-sevkiyat-arac-yuk">
           <Olcer bilinen={yuk.kilogram} kapasite={kapasite} birim="kg" bilinmeyen={yuk.bilinmeyenKilogram} ad="ağırlık" adi="ağırlığı" />
@@ -206,7 +215,7 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
       {hesap?.uyarilar.map((u) => <p key={u} className="tc-sevkiyat-uyari" data-ton={uyariTonu}>{u}</p>)}
       {ogeler.length > 0 ? (
         <ol className="tc-sevkiyat-duraklar">
-          <li className="tc-sevkiyat-fabrika-satiri"><time>{hesap ? saatMetni(hesap.cikis) : '--:--'}</time> Fabrikadan çıkış</li>
+          <li className="tc-sevkiyat-fabrika-satiri"><time>{hesap ? saatMetni(hesap.seferler[0]?.cikis ?? hesap.cikis) : '--:--'}</time> Fabrikadan çıkış</li>
           {ogeler.map((oge, sira) => {
             if (araDonusMu(oge)) {
               const donus = donusler[donusNo++];
@@ -271,7 +280,7 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
           <li className="tc-sevkiyat-fabrika-satiri"><time>{hesap ? saatMetni(hesap.donus) : '--:--'}</time> Fabrikaya dönüş</li>
         </ol>
       ) : duzenlenebilir ? (
-        <p className="tc-sevkiyat-ince">Havuzdaki işin “Araç seç…” kutusundan {arac.ad} seçin ya da işi bu sütuna sürükleyin.</p>
+        <p className="tc-sevkiyat-ince">{bosMetin ?? `Havuzdaki işin “Araç seç…” kutusundan ${arac.ad} seçin ya da işi bu sütuna sürükleyin.`}</p>
       ) : null}
     </section>
   );

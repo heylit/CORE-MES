@@ -5,9 +5,12 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { FirmaKonumu, FirmaSecenegi, Nokta, NoktaGovdesi, NoktaTuru } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { useHarita } from '../../ortak/harita/veri.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { AdresArama } from './AdresArama.tsx';
+import { DigerSayfalar } from './DigerSayfalar.tsx';
 import { FirmaSecimi } from './FirmaSecimi.tsx';
+import { paketteki } from './arac-paneli.ts';
 import { bugun, NOKTA_TURLERI, NOKTA_TURU_ADI } from './bicim.ts';
 import { HaritaPaneli } from './HaritaPaneli.tsx';
 import { useFabrikaAyardan, useKonumOnerisi, useKonumsuzFirmalar, useNoktaKomutu, useNoktalar, useYetki } from './veri.ts';
@@ -22,15 +25,21 @@ interface Taslak {
   konumAramasi: string;
   // 2133-3 a: koordinatsız firma seçildi; arama metni firma adresinden çevrimdışı dizin önerisiyle gelir.
   oneriFirmaId: number | null;
+  // Fabrikadan tek yön; yalnız harita paketinin dışındaki yerde sorulur.
+  elleKilometre: string; elleDakika: string;
 }
-const bosTaslak = (): Taslak => ({ id: null, surum: 0, ad: '', tur: 'musteri', enlem: '', boylam: '', adres: '', durakSuresiDakika: '20', firmaId: null, adresId: null, konumlar: [], konumAramasi: '', oneriFirmaId: null });
+const bosTaslak = (): Taslak => ({ id: null, surum: 0, ad: '', tur: 'musteri', enlem: '', boylam: '', adres: '', durakSuresiDakika: '20', firmaId: null, adresId: null, konumlar: [], konumAramasi: '', oneriFirmaId: null, elleKilometre: '', elleDakika: '' });
 const taslakOf = (n: Nokta): Taslak => ({
   id: n.id, surum: n.surum, ad: n.ad, tur: n.tur, enlem: String(n.enlem), boylam: String(n.boylam), adres: n.adres ?? '', durakSuresiDakika: String(n.durakSuresiDakika), firmaId: n.firmaId,
   adresId: n.adresId ?? null, konumlar: n.konumlar ?? [], konumAramasi: '', oneriFirmaId: null,
+  elleKilometre: n.elleKilometre == null ? '' : String(n.elleKilometre), elleDakika: n.elleDakika == null ? '' : String(n.elleDakika),
 });
 const KONUM_TURU_ADI: Record<FirmaKonumu['tur'], string> = { merkez: 'Merkez', fatura: 'Fatura', teslim: 'Teslim', sube: 'Şube' };
 const konumSecenegi = (k: FirmaKonumu) => ({ deger: String(k.adresId ?? ''), baslik: k.adresId === null ? 'Merkez adresi' : `${KONUM_TURU_ADI[k.tur]} · ${k.ad}` });
 const konumuYaz = (t: Taslak, k: FirmaKonumu): Taslak => ({ ...t, adresId: k.adresId, enlem: k.enlem.toFixed(6), boylam: k.boylam.toFixed(6), adres: k.adres ?? '' });
+// Yer değişince yazılmış km ve süre eski yerindir, boşalır.
+const yerDegisince = (t: Taslak, yeni: Taslak): Taslak =>
+  sayi(t.enlem) === sayi(yeni.enlem) && sayi(t.boylam) === sayi(yeni.boylam) ? yeni : { ...yeni, elleKilometre: '', elleDakika: '' };
 const FIRMALI_TURLER: readonly NoktaTuru[] = ['musteri', 'tedarikci', 'fason'];
 // Fason işi yapan firma fason noktası olur; iki yönlü firma, formda seçili tür firmaya uyuyorsa onu korur.
 const firmaTuru = (f: FirmaSecenegi, simdiki: NoktaTuru): NoktaTuru =>
@@ -47,6 +56,7 @@ function firmadanTaslak(t: Taslak, f: FirmaSecenegi): Taslak {
   return ilk ? konumuYaz(secili, ilk) : secili;
 }
 const firmaAdresi = (f: FirmaSecenegi) => [f.adres, f.ilce, f.il].filter(Boolean).join(', ');
+const bosOlabilirSayi = (x: string) => (x.trim() === '' ? null : sayi(x));
 const sayi = (x: string) => Number(x.replace(',', '.'));
 const FABRIKA_KONUMU_NOTU = "Fabrikanın konumu Sistem Ayarları > Genel > Firma konumu'ndan gelir; rotalar oradan çıkar.";
 const konumMetni = (enlem: number, boylam: number) => `${enlem.toFixed(5)}, ${boylam.toFixed(5)}`;
@@ -65,6 +75,7 @@ export function Noktalar() {
   const { bildir } = useBildirim();
   const [taslak, setTaslak] = useState<Taslak | null>(null);
   const [haritadanSec, setHaritadanSec] = useState(false);
+  const [yolElle, setYolElle] = useState(false);
   const [suzgec, setSuzgec] = useState<Suzgec>('hepsi');
   const [pasifOnayi, setPasifOnayi] = useState<Nokta | null>(null);
   const noktalar = sorgu.data ?? [];
@@ -76,8 +87,9 @@ export function Noktalar() {
   const taslakKonumu = taslak && taslak.enlem !== '' && taslak.boylam !== '' && Number.isFinite(sayi(taslak.enlem)) && Number.isFinite(sayi(taslak.boylam))
     ? { enlem: sayi(taslak.enlem), boylam: sayi(taslak.boylam) } : null;
   const alan = <K extends keyof Taslak>(ad: K, deger: Taslak[K]) => setTaslak((t) => (t ? { ...t, [ad]: deger } : t));
-  const konumYaz = (enlem: number, boylam: number) => setTaslak((t) => (t ? { ...t, enlem: enlem.toFixed(6), boylam: boylam.toFixed(6) } : t));
-  const formAc = (yeni: Taslak) => { komut.reset(); setTaslak(yeni); };
+  const yerYaz = (degistir: (t: Taslak) => Taslak) => setTaslak((t) => (t ? yerDegisince(t, degistir(t)) : t));
+  const konumYaz = (enlem: number, boylam: number) => yerYaz((t) => ({ ...t, enlem: enlem.toFixed(6), boylam: boylam.toFixed(6) }));
+  const formAc = (yeni: Taslak) => { komut.reset(); setYolElle(false); setTaslak(yeni); };
   // Ctrl K komutu `?yeni=1` boş formu açar, yalnız tanım yazana (oturum gelmeden yetki boştur; sorgu o zamana kadar bekler).
   // `firma` verilirse form o firmayla dolu açılır (firma kartındaki "Sevk noktası ekle"); noktası olan firma listede yoktur, form boş açılır.
   // Açılınca sorgu silinir ki geri ve yenile formu yeniden açmasın.
@@ -91,14 +103,17 @@ export function Noktalar() {
     setAdres((o) => { const s = new URLSearchParams(o); s.delete('yeni'); s.delete('firma'); return s; }, { replace: true });
   }, [yeniIstegi, istenenFirma, konumsuzlar, sorgu.isFetching, yetki.tanimYaz, setAdres]);
   const formKapat = () => { setTaslak(null); setHaritadanSec(false); };
-  const firmaSec = (f: FirmaSecenegi) => setTaslak((t) => (t ? firmadanTaslak(t, f) : t));
+  const firmaSec = (f: FirmaSecenegi) => yerYaz((t) => firmadanTaslak(t, f));
   const oneri = useKonumOnerisi(taslak?.oneriFirmaId ?? null);
   const konumAramasi = (taslak?.oneriFirmaId != null ? oneri.data?.aramaMetni : null) ?? taslak?.konumAramasi ?? '';
-  const adresSec = (deger: string) => setTaslak((t) => {
-    const k = t?.konumlar.find((x) => String(x.adresId ?? '') === deger);
-    return t && k ? konumuYaz(t, k) : t;
+  const adresSec = (deger: string) => yerYaz((t) => {
+    const k = t.konumlar.find((x) => String(x.adresId ?? '') === deger);
+    return k ? konumuYaz(t, k) : t;
   });
   const turSec = (tur: NoktaTuru) => setTaslak((t) => (t ? { ...t, tur, ...(FIRMALI_TURLER.includes(tur) ? {} : { firmaId: null, adresId: null, konumlar: [], oneriFirmaId: null }) } : t));
+  const sinir = useHarita().data?.sinir;
+  const yolSorulur = taslak !== null && taslak.tur !== 'fabrika' && (yolElle || taslak.elleKilometre !== '' || taslak.elleDakika !== ''
+    || (sinir !== undefined && taslakKonumu !== null && paketteki([[taslakKonumu.boylam, taslakKonumu.enlem]], sinir).length === 0));
   const karttanKonum = taslak !== null && taslak.firmaId !== null && taslak.konumlar.length > 0;
 
   const kaydet = (e: FormEvent) => {
@@ -106,7 +121,8 @@ export function Noktalar() {
     if (firmasiz(taslak)) { bildir('hata', 'Müşteri, tedarikçi ve fason noktası bir firmaya bağlanır; firmayı seçin.'); return; }
     // Fabrikanın konumunu sunucu Sistem Ayarları'ndan yazar (930 a); gönderilen konum yok sayılır.
     const konum = taslakKonumu ?? { enlem: 0, boylam: 0 };
-    const govde: NoktaGovdesi = { ad: taslak.ad, tur: taslak.tur, enlem: konum.enlem, boylam: konum.boylam, adres: taslak.adres.trim() || null, durakSuresiDakika: sayi(taslak.durakSuresiDakika), firmaId: taslak.firmaId, adresId: taslak.firmaId === null ? null : taslak.adresId };
+    const govde: NoktaGovdesi = { ad: taslak.ad, tur: taslak.tur, enlem: konum.enlem, boylam: konum.boylam, adres: taslak.adres.trim() || null, durakSuresiDakika: sayi(taslak.durakSuresiDakika), firmaId: taslak.firmaId, adresId: taslak.firmaId === null ? null : taslak.adresId,
+      ...(yolSorulur || taslak.id !== null ? { elleKilometre: bosOlabilirSayi(taslak.elleKilometre), elleDakika: bosOlabilirSayi(taslak.elleDakika) } : {}) };
     komut.mutate(taslak.id === null ? { tur: 'ekle', govde } : { tur: 'guncelle', id: taslak.id, govde: { ...govde, surum: taslak.surum } }, {
       onSuccess: () => { bildir('tamam', `${govde.ad} kaydedildi.`); formKapat(); },
     });
@@ -191,16 +207,28 @@ export function Noktalar() {
                             : 'Firma adresi çevrimdışı adres dizininde bulunamadı; konumu haritadan seçin ya da koordinat yapıştırın.'}
                       </p>
                     )}
-                    <AdresArama key={konumAramasi} baslangic={konumAramasi} etiket="Konum ara" sec={(s) => setTaslak((t) => (t ? {
+                    <AdresArama key={konumAramasi} baslangic={konumAramasi} etiket="Konum ara" sec={(s) => yerYaz((t) => ({
                       ...t, enlem: s.enlem.toFixed(6), boylam: s.boylam.toFixed(6), ad: t.ad || (s.tur === 'yer' && s.kategori !== 'Cadde' && s.kategori !== 'Semt' ? s.ad : t.ad),
                       adres: t.adres || [s.tur === 'yer' ? s.ad : '', s.baglam ?? ''].filter(Boolean).join(', '),
-                    } : t))} />
+                    }))} />
                     <div className="tc-sevkiyat-alanlar">
-                      <Girdi etiket="Enlem" required inputMode="decimal" value={taslak.enlem} onChange={(e) => alan('enlem', e.target.value)} />
-                      <Girdi etiket="Boylam" required inputMode="decimal" value={taslak.boylam} onChange={(e) => alan('boylam', e.target.value)} />
+                      <Girdi etiket="Enlem" required inputMode="decimal" value={taslak.enlem} onChange={(e) => yerYaz((t) => ({ ...t, enlem: e.target.value }))} />
+                      <Girdi etiket="Boylam" required inputMode="decimal" value={taslak.boylam} onChange={(e) => yerYaz((t) => ({ ...t, boylam: e.target.value }))} />
                       <Dugme simge="target" aria-pressed={haritadanSec} onClick={() => setHaritadanSec(!haritadanSec)}>{haritadanSec ? 'Haritada tıklayın…' : 'Haritadan seç'}</Dugme>
                     </div>
                   </>}
+                {yolSorulur && (
+                  <>
+                    <div className="tc-sevkiyat-alanlar">
+                      <Girdi etiket="Fabrikadan km" type="number" inputMode="decimal" min={0.1} max={3000} step={0.1} required={taslak.elleDakika !== ''} value={taslak.elleKilometre} onChange={(e) => alan('elleKilometre', e.target.value)} />
+                      <Girdi etiket="Gidiş süresi (dk)" type="number" min={1} max={2880} step={1} required={taslak.elleKilometre !== ''} value={taslak.elleDakika} onChange={(e) => alan('elleDakika', e.target.value)} />
+                    </div>
+                    <p className="tc-sevkiyat-ince">Tek yön km ve süreyi birlikte, bir kez yazın; planlar bunu kullanır. İkisi de boş kalırsa haritadan hesaplanır, yer yola bağlanmıyorsa kuş uçuşundan tahmin edilir ve “~” ile yazar.</p>
+                  </>
+                )}
+                {!yolSorulur && taslakKonumu !== null && taslak.tur !== 'fabrika' && (
+                  <div className="tc-sevkiyat-satir"><Dugme simge="edit" onClick={() => setYolElle(true)}>Fabrikadan km ve süreyi elle yaz</Dugme></div>
+                )}
                 <Girdi etiket="Açık adres / tarif" maxLength={400} readOnly={karttanKonum} value={taslak.adres} onChange={(e) => alan('adres', e.target.value)} />
                 {komut.isError && <p role="alert" className="tc-sevkiyat-hata">{hataIletisi(komut.error, 'Nokta kaydedilemedi')}</p>}
                 <div className="tc-sevkiyat-satir tc-sevkiyat-satir-sag">
@@ -210,7 +238,7 @@ export function Noktalar() {
               </form>
             </Kart>
           )}
-          <Kart baslik={`Noktalar · ${aktifler.length}`} sag={yetki.tanimYaz && !taslak ? <Dugme tur="birincil" simge="plus" onClick={() => formAc(bosTaslak())}>Yeni nokta</Dugme> : undefined}>
+          <Kart baslik={`Noktalar · ${aktifler.length}`} sag={<><DigerSayfalar />{yetki.tanimYaz && !taslak && <Dugme tur="birincil" simge="plus" onClick={() => formAc(bosTaslak())}>Yeni nokta</Dugme>}</>}>
             {fabrikaAyardan && <p className="tc-sevkiyat-ince">{FABRIKA_KONUMU_NOTU}</p>}
             {!fabrika && <p role="status"><Rozet ton="uyari">Fabrika yok</Rozet> Rotalar fabrikadan çıkar; önce fabrikayı tanımlayın.</p>}
             <Sekmeler etiket="Türe göre süz" sekmeler={suzgecler} secili={suzgec} sec={setSuzgec} />

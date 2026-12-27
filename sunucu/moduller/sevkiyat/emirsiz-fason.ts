@@ -15,7 +15,7 @@ export interface EmirsizGonderim {
 }
 // Gidiş ve dönüş yalnız burada ve her zaman birlikte açılır: dönüşü olmayan gönderim firmada unutulur.
 export async function emirsizFasonAc(db: Db, kisiId: number, g: EmirsizGonderim): Promise<{ gidisId: number; donusId: number }> {
-  if (!(await firmaVarMi(db, g.firmaId))) throw dogrulama('Firma bulunamadı.', 'firmaId');
+  if (!(await firmaVarMi(db, g.firmaId)).var) throw dogrulama('Firma bulunamadı.', 'firmaId');
   const bugun = await sorgu.bugun(db);
   if (g.donusTarihi !== null && g.donusTarihi < bugun) throw dogrulama('Dönüş günü bugünden önce olamaz.', 'donusTarihi');
   const ortak = {

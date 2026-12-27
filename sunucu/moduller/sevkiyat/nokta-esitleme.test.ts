@@ -79,6 +79,17 @@ test('2133-1 b: koordinatlı firma kaydedilince nokta açılır; tür firmadan, 
   assert.equal(yine.surum, n.surum, 'değişmeyen konum sürümü artırmaz');
 });
 
+test('5104 K23: firma kartında yer değişince noktaya elle yazılan yol silinir, yalnız adres metni değişince kalır', async () => {
+  const firma = await firmaEkle({ ad: 'Esit Elle Yol', enlem: 41.01, boylam: 29.01, adres: 'Ornek Mah. 7' });
+  const n = await tekNokta(firma);
+  await tx((db) => db.sorgu('UPDATE sevkiyat_noktasi SET elle_kilometre = 450, elle_dakika = 300 WHERE id = $1', [n.id]));
+  const oku = async () => { const x = await tekNokta(firma); return [Number(x.enlem), x.adres, x.elleKilometre === null ? null : Number(x.elleKilometre), x.elleDakika]; };
+  await tx((db) => sorgu.noktaKonumunuYaz(db, n.id, { enlem: 41.01, boylam: 29.01, adres: 'Ornek Mah. 8', adresId: null }));
+  assert.deepEqual(await oku(), [41.01, 'Ornek Mah. 8', 450, 300]);
+  await tx((db) => sorgu.noktaKonumunuYaz(db, n.id, { enlem: 41.02, boylam: 29.01, adres: 'Ornek Mah. 8', adresId: null }));
+  assert.deepEqual(await oku(), [41.02, 'Ornek Mah. 8', null, null]);
+});
+
 test('2133-2 a: koordinatsız firmaya nokta açılmaz, konum eksik listesinde görünür; koordinatlı adres eklenince nokta o adrese bağlanır', async () => {
   const firma = await firmaEkle({ ad: 'Esit Konumsuz', adres: 'Ornek Cad. 2' });
   assert.equal((await firmaninNoktalari(firma)).length, 0);

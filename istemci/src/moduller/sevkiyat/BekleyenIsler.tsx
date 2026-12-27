@@ -5,6 +5,7 @@ import type { DragEvent, ReactNode } from 'react';
 import type { Arac, GunPlaniCevabi, Is, IsTuru, Nokta } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, Rozet } from '../../ortak/arayuz/index.ts';
 import { IS_TURU_ADI, gunAdi, tarihMetni, yukMetni } from './bicim.ts';
+import { kapaliAraclar } from './arac-paneli.ts';
 import { AracSecimi, SURUKLEME_TURU, suruklemeBaslat, suruklemeOku } from './AracRotasi.tsx';
 
 const OK: Record<IsTuru, string> = { teslimat: '↓', alim: '↑', aktarma: '⇄' };
@@ -74,7 +75,7 @@ export function BekleyenIsler({ plan, isler, noktalar, araclar, duzenlenebilir, 
                   {neden.has(is.id) && <strong className="tc-sevkiyat-uyari">{neden.get(is.id)}</strong>}
                 </span>
                 {tetik?.(is)}
-                {duzenlenebilir && <AracSecimi isAdi={baslik} aracId={null} araclar={araclar} sec={(aracId) => { if (aracId !== null) aracaEkle(is.id, aracId); }} />}
+                {duzenlenebilir && <AracSecimi isAdi={baslik} aracId={null} araclar={araclar} kapali={kapaliAraclar(plan)} sec={(aracId) => { if (aracId !== null) aracaEkle(is.id, aracId); }} />}
                 {isYazabilir && (
                   <select className="tc-sevkiyat-menu tc-sevkiyat-menu-kucuk" value="" aria-label={`${baslik} işi işlemleri`} title="Düzenle, elle kapat ya da iptal et"
                     onChange={(e) => {

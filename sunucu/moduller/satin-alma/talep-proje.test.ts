@@ -58,6 +58,8 @@ describe('2611 a, 2614 1/2 a, 2620 a: talebin projesi (saf kurallar)', () => {
     ];
     // 25 (hizmetin yarısı) + 30 (kartsız) + 20 x 80 / 200 = 8. 2600 3/3 b: fasonun masraf payı (20 x 20 / 200 = 2) genel gidere: 2 / 220.
     assert.deepEqual(siparisDagilimi(satirlar, 20), { hedefler: [{ yol: 'proje', hedefId: 5, deger: 63 }], genelGiderOrani: 0.009091 });
+    // 5259: başkasına ödenen masraf da projenin maliyetidir; tedarikçinin belgesinde olmadığı için genel gider oranına girmez.
+    assert.deepEqual(siparisDagilimi(satirlar, 8, 12), { hedefler: [{ yol: 'proje', hedefId: 5, deger: 63 }], genelGiderOrani: siparisDagilimi(satirlar, 8).genelGiderOrani });
     // Yalnız stok ve fason: projeye bir şey gitmez, masraf da gitmez.
     assert.deepEqual(siparisDagilimi([satirlar[0]!, satirlar[3]!], 20).hedefler, []);
     // N2: hizmet satırı teslimsizse değeri yok, masraf da girmez.
