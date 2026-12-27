@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { useAcilisKaydi } from './acilis-kaydi.ts';
+import { useAcilisKaydi, useAcilisParcasi } from './acilis-kaydi.ts';
 
 interface Kayit { surum: number; ad: string }
 const kur = (ilk: { canli: Kayit | null; acik?: boolean }) =>
@@ -42,5 +42,36 @@ describe('useAcilisKaydi', () => {
   it('yeni kayıtta (null) kopya null kalır', () => {
     const h = kur({ canli: null });
     expect(h.result.current).toMatchObject({ kayit: null, yeni: null });
+  });
+});
+
+describe('useAcilisParcasi', () => {
+  interface Parcali { surum: number; ad: string; not: string }
+  const parcaKur = (canli: Parcali, acik = true) =>
+    renderHook((o: { canli: Parcali; acik: boolean }) => useAcilisParcasi(o.canli, (k) => k.ad, o.acik), { initialProps: { canli, acik } });
+  const ilk = { surum: 1, ad: 'eski', not: '' };
+
+  it('başka yer değişince güncel kayıtla gidilir, değişiklik söylenmez', () => {
+    const h = parcaKur(ilk);
+    const canli = { ...ilk, surum: 2, not: 'başkası' };
+    h.rerender({ canli, acik: true });
+    expect(h.result.current).toMatchObject({ kayit: canli, yeni: null });
+  });
+
+  it('yazılan parça değişince açılıştaki kayıt kalır; al ile güncele geçilir', () => {
+    const h = parcaKur(ilk);
+    const canli = { ...ilk, surum: 2, ad: 'başkası' };
+    h.rerender({ canli, acik: true });
+    expect(h.result.current).toMatchObject({ kayit: ilk, yeni: canli });
+    act(() => { h.result.current.al(canli); });
+    expect(h.result.current).toMatchObject({ kayit: canli, yeni: null });
+  });
+
+  it('taslak yokken gelen kayıt sonraki taslağın tabanıdır', () => {
+    const h = parcaKur(ilk, false);
+    const canli = { ...ilk, surum: 2, ad: 'başkası' };
+    h.rerender({ canli, acik: false });
+    h.rerender({ canli, acik: true });
+    expect(h.result.current).toMatchObject({ kayit: canli, yeni: null });
   });
 });

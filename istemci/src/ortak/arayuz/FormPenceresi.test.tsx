@@ -7,6 +7,7 @@ import { ApiHatasi } from '../veri/api.ts';
 import { useForm } from '../veri/form.ts';
 import { Girdi } from './Alan.tsx';
 import { FormPenceresi } from './FormPenceresi.tsx';
+import { YENILE_ILETISI } from './KayitHatasi.tsx';
 
 interface Deger { ad: string }
 
@@ -69,7 +70,7 @@ describe('FormPenceresi', () => {
     const yenile = vi.fn();
     render(<Sonda kaydet={async () => { throw new ApiHatasi(409, govde); }} yenile={yenile} />);
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    expect((await screen.findByRole('alert')).textContent).toContain(ESKI_SURUM_ILETISI);
+    expect((await screen.findByRole('alert')).textContent).toContain(YENILE_ILETISI);
     fireEvent.click(screen.getByRole('button', { name: 'Kaydı yenile' }));
     expect(yenile).toHaveBeenCalledOnce();
   });
