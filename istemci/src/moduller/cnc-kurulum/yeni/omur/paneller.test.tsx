@@ -115,7 +115,7 @@ describe('Yenileme paneli yetkisi', () => {
     expect([state.inv['i_sekt']!.qty, degisti.mock.calls.length]).toEqual([20, 1]);
   });
   it('kutu işaretsizse sormadan sıfırlar, düşme istemez; geri alma stoğun dönmediğini yalnız düşüşte yazar', () => {
-    const NOT = 'Geri alınca stoktan düşen uçlar geri verilmez.';
+    const NOT = 'Uçlar stoktan düştüyse geri alınca geri verilmez.';
     uclu();
     ciz(true, 1);
     fireEvent.click(screen.getByLabelText(UC));

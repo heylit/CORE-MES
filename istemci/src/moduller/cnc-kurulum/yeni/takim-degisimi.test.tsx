@@ -89,6 +89,18 @@ describe('Yeni uç seti: takım değiştirebilen kişi (5333)', () => {
     expect([state.inv['i_apkt']?.qty, state.inv['fm40']?.qty]).toEqual([9, 5]);
   }, 30000);
 
+  it('kenarları biten uçta art arda iki set: ikisi de gider, adet iki kez düşer', async () => {
+    let kalan = 12;
+    const ikiKenar: typeof DURUM = { ...UCLU, deger: { ...UCLU.deger as object, wear: { [TEZGAH]: { 0: { id: 'fm40', used: 30, parts: 40, since: null, ed: 2 } } } } };
+    const yazmalar = sunucuKur({}, () => { kalan -= 3; return sonuc({ mevcut: String(kalan) })(); }, ikiKenar);
+    ac();
+    await takildi();
+    await vi.waitFor(() => { expect(state.inv['i_apkt']?.qty).toBe(9); }, { timeout: 5000 });
+    await takildi();
+    await vi.waitFor(() => { expect(state.inv['i_apkt']?.qty).toBe(6); }, { timeout: 5000 });
+    expect(yazmalar.map((y) => y.yol)).toEqual([OLAYLAR, OLAYLAR]);
+  }, 30000);
+
   it('uçlar düşmezse değişim kalır, neden yazar, adet değişmez', async () => {
     sunucuKur({}, sonuc({ kod: 'dusmedi', neden: 'Stokta yeterli ORN-2 yok (kullanılabilir: 2).', mevcut: '2' }), UCLU);
     ac();
