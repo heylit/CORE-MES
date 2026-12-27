@@ -10,8 +10,10 @@ import type { AdimGirdisi, KomutCevabi, SeceneklerCevabi } from '#paylasilan/soz
 import type { TelafiAcCevabi, TelafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
-import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { emirBaslat } from './disari.ts';
+import { hataliKarariVer, hataliKaydet } from './hatali-parca.ts';
 import { TELAFI_IPTAL, TELAFI_KAYNAK_DEGISTI, TELAFI_SMARTES, TUR_TELAFI, telafiFazlaIletisi } from './kurallar.ts';
 import { yonetimiYaz } from './sorgular.ts';
 
@@ -153,6 +155,23 @@ describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
     assert.equal((await durum(c.okur, k)).telafiler.length, 1);
     // Öncelik 1'deki kaynağın telafisi 1'de kalır.
     assert.equal((await emir(bir.json<TelafiAcCevabi>().uretimEmriId)).oncelik, 1);
+  });
+
+  test('5326: bütün parçası hurda olan emir kapatılır; kapanış onayları verildikten sonra da telafisi önerilen adetle açılır, adet iki kez önerilmez', async () => {
+    const k = await kaynakEmir();
+    const surum = await o().vt.tx(async (db) => {
+      const kisi = (await kullaniciYukle(db, yoneticiId))!;
+      await emirBaslat(db, kisi, k);
+      const h = await hataliKaydet(db, yoneticiId, k, { hurdaNedeniKodu: (await db.tek<{ kod: string }>('SELECT kod FROM hurda_nedeni WHERE id = $1', [neden]))!.kod, adet: 20, aciklama: null });
+      await hataliKarariVer(db, kisi, h.kayitId, { karar: 'hurda', not: null, ncrKimlik: null });
+      return (await db.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [k]))!.surum;
+    });
+    await tamam(c.yazan, 'POST', `/adimli-emirler/${k}/kapat`, { surum: surum });
+    assert.deepEqual([(await durum(c.okur, k)).onerilen, (await durum(c.okur, k)).engel], [20, null]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_kapanis SET durum = 'tamam', eski = true, tamamlanma = now() WHERE uretim_emri_id = $1", [k]);
+    assert.equal((await durum(c.okur, k)).onerilen, 20);
+    const a = await tamam<TelafiAcCevabi>(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 20, teslim: null });
+    assert.deepEqual([(await emir(a.uretimEmriId)).kaynak, (await durum(c.okur, k)).onerilen], [k, 0]);
   });
 
   test('UE-TF-8 (Test 1): eşzamanlı iki telafi açılışı kaynak kilidiyle sıralanır; ikisi önerilen kadar onaysız: biri açılır, öteki 409, toplam önerilen', async () => {

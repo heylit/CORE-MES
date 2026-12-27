@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
-import { korumaliSil } from '#cekirdek/kullanim-yerleri.ts';
+import { bagliTablolariSay, korumaliSil } from '#cekirdek/kullanim-yerleri.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, UygulamaHatasi, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
@@ -41,7 +41,7 @@ import {
   grupla,
   adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, parcaKalmadiHali, type ParcaKalmadi, kaynakSuresi, fasonDonusIhlali, fasonGidisAsimi, fasonGidisAsimMetni, fasonGidisIhlali, fasonTamamIhlali, FASON_BIRLESTIRME_TASINMAZ, FASON_GIDIS_ASIMI, fasonGidisFazlasi, fazlaBildirimiOzeti,
   gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, adayListesiIhlali, ADAY_BIRINCIL, isEmriDuzenlemeIhlali, emirDuzenlemeIhlali, emirKilitleri, isEmriKilitleri, DUZENLE_BEKLEYENDE, EMIR_TESLIM_BAGLI, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, kalemTermini, kalemProjesiFarkiUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
-  BIRLESME_ADIMI_YOK, BIRLESME_BEKLENIYOR, BIRLESME_PLANI_KOLDA, HATALI_EMIR_DURDU, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, dagitimKatilacakKol, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, bolunendeSayilan, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
+  BIRLESME_ADIMI_YOK, BIRLESME_BEKLENIYOR, BIRLESME_PLANI_KOLDA, HATALI_EMIR_DURDU, birlesmeBekleyenler, kapatSiparisli, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, dagitimKatilacakKol, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, bolunendeSayilan, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   vazgecilenMamul, kayipKarari, parcasizAdaylar, ayriIlerleyenAdet, ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni, bolunmeSiralari,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SMARTESE_BAGLI, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri, katilanKollar, katilaninYaptigi, katilaninGetirdigi, acilanParcaKolu, kolaAyrilan, kolunGetirdigi, parcaKollariYaptigi, BIRLESTIRME_PARCA_KOLU,
   fasonGidisAni,
@@ -54,7 +54,7 @@ import { kolAdimlariDegistiBildir, emirAcildiBildir, emirBirlestiBildir, emirBit
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
 import { stokUzlastir } from './sayim-olayi.ts';
 import type { AdimOnculu, BolmeDurumu, FasonDurumu, GirenSiniri, IsEmriKaynakTuru, KolDurumu, OnculTuru, RaftakiHatali, UretimYeri } from './kurallar.ts';
-import { ustDonusBaglariniDenetle } from './birlestirme-baglari.ts';
+import { acikFasonSiparisleri, ustDonusBaglariniDenetle } from './birlestirme-baglari.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import { emirBeklemeleri, kararBeklemesiniDenetle } from './karar-bekleyen.ts';
 import { acilanEmriHaberVer } from './emir-acildi-bildirimi.ts';
@@ -253,6 +253,20 @@ export const bekleyeniSil = async (db: Db, id: number): Promise<void> => {
   const sil = async (): Promise<boolean> => { await kisitKorumali(BAGLI_IS_EMRI, () => s.bekleyenIsEmriniSil(db, id)); return true; };
   await korumaliSil(db, { tablo: 'uretim_emirleri_is_emri', id, ileti: IS_EMRI_BAGLI_KAYIT, sil });
 };
+// 1064, 5326: kapatılan emirde yapılmayacak adım. Üstünde kayıt olan (işaret, muafiyet, hatalı kaydı, stok hareketi) ve fason adım sayımsız
+// biter: kaydı, dış işlem belgesi ve satın alma bağı yerinde kalır. Kaydı olmayan silinir. Bağ silmeden önce okunur, ret sonradan yakalanamaz.
+export async function yapilmayacakAdimlariKapat(db: Db, bekleyenler: readonly IsEmriSatiri[]): Promise<void> {
+  const siparisler = await acikFasonSiparisleri(db, bekleyenler.filter(fasonMu).map((i) => i.id));
+  const siparisli = bekleyenler.find((i) => siparisler.has(i.id));
+  if (siparisli !== undefined) throw cakisma(kapatSiparisli(siparisli.opNo, siparisler.get(siparisli.id)!));
+  const an = await s.anAl(db);
+  for (const i of bekleyenler) {
+    // Adım satırı tek başına kayıt değildir (işaretsiz liste adımla kalkar); işareti ayrıca okunur.
+    const kayitli = fasonMu(i) || await s.isaretliListeVar(db, i.id)
+      || (await bagliTablolariSay(db, { tablo: 'uretim_emirleri_is_emri', sutun: 'id', deger: i.id, haric: ['emir_adimi'] })).length > 0;
+    if (kayitli) await s.bosAdimiBitir(db, i.id, an); else await bekleyeniSil(db, i.id);
+  }
+}
 const bekleyeniGuncelle = async (db: Db, id: number, y: IsEmriYazisi): Promise<void> => { await listeIsaretsiz(db, id); await s.bekleyenIsEmriniGuncelle(db, id, y); };
 
 /* ---------------- öncül bağları (1248 a) ---------------- */
@@ -1005,10 +1019,12 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
   });
   const altEmirIdleri = (await s.altPartilerGetir(db, [id])).filter((a) => a.ustEmirId === id && a.durum !== 'iptal').map((a) => a.id);
   const kilitEmri = { durum: e.durum, arsiv: e.arsiv, smartesKaynakli: e.smartesYonetiyor, teslimBagli: e.teslimBagli };
+  const durdu = await hataliDurdu(db, id);
   return {
     ...ozet(e, kendi, ad, altEmirIdleri, e.ustKayit && (await s.partisiBaslamisUstKayitlar(db, [e.id])).has(e.id), e.ustKayit ? ustKaydinOzeti(await s.ustKaydinPartileri(db, e.id)) : null),
     isEmirleri,
-    hataliDurdu: await hataliDurdu(db, id),
+    hataliDurdu: durdu,
+    birlesmeBekleyen: durdu ? birlesmeBekleyenler(kendi) : [],
     parcaRevizyonuDurumu: await parcaRevizyonuDurumu(db, e),
     kontrolUyarilari: await kontrolUyarilariOku(db, kendi, e.kontrolModeli),
     besleme: e.besledigiDugum === null ? null : {

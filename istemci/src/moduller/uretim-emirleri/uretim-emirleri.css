@@ -171,6 +171,9 @@
 .tc-emir-bekleme[data-ton="hata"] { border-color: var(--stop); background: color-mix(in srgb, var(--stop) 10%, var(--panel-solid)); }
 .tc-emir-bekleme[data-ton="hata"] > svg { color: var(--stop); }
 .tc-emir-bekleme-metin { display: grid; gap: var(--b-1); flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+/* Şeridin düğmeleri birlikte alt satıra iner. */
+.tc-emir-serit-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-emir-serit-dugmeler:empty { display: none; }
 .tc-emir-bekleme-metin small { color: var(--muted); font-size: var(--yazi-s); }
 /* "Beklemede" süzgeci durum çiplerinden ince bir çizgiyle ayrılır: durum değil işarettir. */
 .tc-emir-cip-ayirici { align-self: stretch; flex: none; border-left: thin solid var(--edge2); margin-inline: var(--b-1); }

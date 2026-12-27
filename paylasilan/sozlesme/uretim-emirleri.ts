@@ -1094,6 +1094,8 @@ export const adimliEmirAyrintisi = adimliEmirOzeti.extend({
   // 1045 b, 1064: bütün parçası hurda ya da red olan emir durur, yeniden başlamaz; eksik adet için planlama yeni emir açar. Sunucu her
   // ayrıntıda doldurur; isteğe bağlılığı yalnız bu alanı bilmeyen öteki modüllerin test verisi içindir.
   hataliDurdu: z.boolean().optional(),
+  // 5326: duran emirde, bitmiş adımdan çıkıp sıradaki (parçası gelmeyecek) adımı bekleyen yarı mamul; dallı rotada öteki dalın parçasıdır.
+  birlesmeBekleyen: z.array(z.object({ opNo: z.number().int(), ad: z.string(), adet: z.number().int().positive() })).optional(),
   // 3755: isteğe bağlı; sunucu her ayrıntıda doldurur.
   parcaRevizyonuDurumu: parcaRevizyonuDurumuSemasi.optional(),
   // 3809: fason adımının kontrol adımı (GKK ya da kaynağında muayene) tip eksikliğinden konamadıysa uyarı cümleleri; isteğe bağlı.

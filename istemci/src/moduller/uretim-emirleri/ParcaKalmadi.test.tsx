@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import type { EmirAyrintiCevabi, IzlemeEmri, IzlemeListeCevabi, TelafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { AdimliEmirCevabi, EmirAyrintiCevabi, IzlemeEmri, IzlemeListeCevabi, TelafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { durumMetni, seritTonu } from './gorunum.ts';
@@ -101,5 +101,70 @@ describe('5312 parça kalmadı: emir sayfası', () => {
     expect(await screen.findByText('Bir dalda parça kalmadı')).toBeTruthy();
     expect(screen.getByText('Başladı · Çalışıyor')).toBeTruthy();
     expect(screen.queryByRole('status', { name: 'Emirde parça kalmadı' })).toBeNull();
+  });
+
+  // 5326: emri kapatma. Koşulu sunucu denetler; pencere ne kaybedileceğini adlarıyla sayar.
+  describe('5326 emri kapat', () => {
+    const adim = (opNo: number, ad: string, durum: string, saglamAdet: number | null) => ({ id: opNo, opNo, ad, durum, saglamAdet });
+    const ADIMLI = {
+      emir: {
+        id: 1, emirNo: 'ORN-1', adet: 10, surum: 7, durum: 'planli', birlesmeBekleyen: [],
+        isEmirleri: [adim(10, 'Tornalama', 'tamam', 0), adim(20, 'Yağ kanalı', 'bekliyor', null), adim(30, 'Taşlama', 'bekliyor', null)],
+      },
+    } as unknown as AdimliEmirCevabi;
+    const PLANLAMACI = { ...YAZAR, islemler: YAZAR.islemler.filter((i) => i !== 'uretim-emirleri.emir-ac') };
+    const TELAFICI = { ...YAZAR, islemler: YAZAR.islemler.filter((i) => i !== 'uretim-emirleri.iptal') };
+    const kurAdimli = (kisi: typeof YAZAR, { adimli = ADIMLI, telafi = DURUM, cevap = () => json(200, adimli) }: { adimli?: AdimliEmirCevabi; telafi?: TelafiDurumuCevabi; cevap?: () => Response } = {}) => {
+      const istekler = sunucuKur(kisi, {
+        'GET /uretim-emirleri/1': () => json(200, { emir: HEPSI, kayitlar: [] } satisfies EmirAyrintiCevabi),
+        'GET /adimli-emirler/1/telafi': () => json(200, telafi),
+        'GET /adimli-emirler/1': () => json(200, adimli),
+        'POST /adimli-emirler/1/kapat': cevap,
+      });
+      ac(ekran, '/uretim-emirleri/1');
+      return istekler;
+    };
+    const pencere = async () => {
+      fireEvent.click(await within(await serit()).findByRole('button', { name: 'Emri kapat' }));
+      return screen.findByRole('dialog', { name: 'ORN-1 kapatılsın mı?' });
+    };
+
+    it('pencere sonucu, yapılmayacak adımları ve açılmamış telafiyi yazar; onay sürümle gider', async () => {
+      const istekler = kurAdimli(YAZAR);
+      const p = await pencere();
+      expect(p.textContent).toContain('Emir 10 adet yerine 0 sağlam parçayla biter ve kapanış onayına düşer.');
+      expect(p.textContent).toContain('Kapatılan emir yeniden üretime açılmaz.');
+      expect(p.textContent).toContain('Kalan adımlar yapılmadan kapanır: OP 20 Yağ kanalı, OP 30 Taşlama.');
+      expect(p.textContent).toContain("10 adet için telafi emri açılmadı. Kapattıktan sonra İşlemler'den açabilirsiniz.");
+      expect(p.textContent).not.toContain('yarı mamul');
+      expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+      fireEvent.click(within(p).getByRole('button', { name: 'Emri kapat' }));
+      await waitFor(() => { expect(istekler.find((i) => i.yol === '/adimli-emirler/1/kapat')?.govde).toEqual({ surum: 7 }); });
+      expect(await screen.findByText('ORN-1 sağlamsız bitti; kapanış onayı bekliyor.')).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('telafiyi açamayan kişiye yol söylenmez; telafisi açılmışsa eksik yazılmaz; öteki dalın yarı mamulü yazılır (T2, T8, T9)', async () => {
+      kurAdimli(PLANLAMACI);
+      expect((await pencere()).textContent).toMatch(/10 adet için telafi emri açılmadı\.(?! Kapattıktan)/);
+      expect(within(await serit()).queryByRole('button', { name: 'Telafi emri aç' })).toBeNull();
+      cleanup();
+      kurAdimli(YAZAR, { telafi: { ...DURUM, onceki: 10, onerilen: 0 }, adimli: { emir: { ...ADIMLI.emir, birlesmeBekleyen: [{ opNo: 40, ad: 'Frezeleme', adet: 4 }] } } });
+      const p = await pencere();
+      expect(p.textContent).not.toContain('telafi emri açılmadı');
+      expect(p.textContent).toContain('Öteki dalda çıkan yarı mamul stokta kalır: OP 40 Frezeleme 4 adet.');
+    });
+
+    it('iptal yetkisi olmayanda düğme yok; sunucunun reddi pencerede yazar ve pencere açık kalır', async () => {
+      kurAdimli(TELAFICI);
+      const s = within(await serit());
+      await s.findByRole('button', { name: 'Telafi emri aç' });
+      expect(s.queryByRole('button', { name: 'Emri kapat' })).toBeNull();
+      cleanup();
+      kurAdimli(YAZAR, { cevap: () => json(409, { kod: 'CAKISMA', mesaj: 'Deneme ret iletisi.' }) });
+      const p = await pencere();
+      fireEvent.click(within(p).getByRole('button', { name: 'Emri kapat' }));
+      expect(await within(p).findByRole('alert')).toHaveProperty('textContent', 'Deneme ret iletisi.');
+    });
   });
 });

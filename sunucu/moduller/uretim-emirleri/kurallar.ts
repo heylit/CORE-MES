@@ -607,9 +607,10 @@ export const arsivdeFasonDonusuAcik = (durum: EmirDurumu, eskiArsiv: boolean, ka
   durum === 'iptal' && !eskiArsiv && kapanisVar;
 // Önizlemenin cümleleri: ekran yalnız bunları yazar.
 export function arsivUyarilari(d: {
-  calisan: readonly { opNo: number | null; operator: string | null }[]; saglam: { opNo: number; adet: number } | null; hurda: number; kararBekleyen: number; fasondaAdet: number; hataliAcik: number;
+  calisan: readonly { opNo: number | null; operator: string | null }[]; saglam: { opNo: number; adet: number } | null; hurda: number; kararBekleyen: number; fasondaAdet: number; hataliAcik: number; acilmamisTelafi: number;
 }): string[] {
   const l = [ARSIV_GIRIS];
+  if (d.acilmamisTelafi > 0) l.push(`${String(d.acilmamisTelafi)} adet için telafi emri açılmadı; arşive alınca açılamaz.`);
   for (const c of d.calisan) l.push(`${c.opNo === null ? 'İş' : `OP ${String(c.opNo)}`} çalışıyor${c.operator === null ? '' : ` (${c.operator})`}: iş terminalden hemen düşer.`);
   if (d.saglam !== null || d.hurda > 0) {
     l.push(`Sayılanlar kalır: sağlam ${d.saglam === null ? 'yok' : `${String(d.saglam.adet)} (OP ${String(d.saglam.opNo)})`}, hurda ${String(d.hurda)}.`);
@@ -2903,6 +2904,13 @@ export function parcaKalmadiHali(
   }
   return 'hepsi';
 }
+// Duran emirde bitmiş adımdan çıkmış, sıradaki adımı bekleyen yarı mamul: dallı rotada öteki dalın parçası. Emir kapatılınca stokta kalır (5326).
+export function birlesmeBekleyenler<A extends { id: number; sira: number; opNo: number; ad: string; durum: string; saglamAdet: number | null; onculler?: readonly { id: number }[] | null }>(
+  adimlar: readonly A[],
+): { opNo: number; ad: string; adet: number }[] {
+  const beklenen = new Set(adimlar.filter((a) => a.durum === 'bekliyor').flatMap((a) => adetOnculleri(adimlar, a).map((o) => o.id)));
+  return adimlar.filter((a) => a.durum === 'tamam' && (a.saglamAdet ?? 0) > 0 && beklenen.has(a.id)).map((a) => ({ opNo: a.opNo, ad: a.ad, adet: a.saglamAdet! }));
+}
 // duran: parçası gelmeyecek bekleyen adımlar; acik: katılacak koldan parça gelecek adım ve onun bütün öncülleri.
 function durmaAdimlari(
   adimlar: readonly DurmaAdimi[], kayitlar: readonly DurmaKaydi[], besleyenOplar: readonly number[], parcasizGecilen: readonly number[],
@@ -2932,7 +2940,7 @@ export const parcasizAdaylar = <A extends { id: number; sira: number; durum: str
   const kayip = new Set(kayitlar.filter((k) => k.hedefEmirId !== k.uretimEmriId && kayipKarari(k.karar)).map((k) => k.isEmriId));
   return adimlar.filter((a) => a.durum === 'tamam' && (a.saglamAdet ?? 0) === 0 && adetOnculleri(adimlar, a).some((o) => kayip.has(o.id))).map((a) => a.id);
 };
-export const HATALI_EMIR_DURDU = 'Emir durdu: bütün parça hurda ya da red oldu. Planlama yeniden başlatır ya da kapatır.';
+export const HATALI_EMIR_DURDU = 'Emir durdu: bütün parça hurda ya da red oldu. Planlama telafi emri açar ya da emri kapatır.';
 export const HATALI_KALITE_ADIMI = 'Bu adım kalite kararıyla kapanır; kararı Kalite Merkezi\'nde verin.';
 export const HATALI_KAYIT_YOK = 'Hatalı parça kaydı bulunamadı.';
 export const HATALI_INCELEME_KARARLI = 'Bu kaydın kararı verilmiş; inceleme yazılamaz. Formu yenileyin.';
@@ -3168,6 +3176,9 @@ export const KAPANIS_ONAY_VERILMIS = 'Bu onay verilmiş.';
 export const KAPANIS_MUAF_EKSIK_DEGIL = 'Yalnız eksik madde muaf tutulur.';
 export const KAPANIS_KILITLI = 'Emrin kapanışı tamamlandı; kayıtları değişmez. Müdür gerekçeyle geri açabilir.';
 export const KAPAT_DURMADI = 'Yalnız bütün parçası hurda ya da red olup duran emir kapatılır.';
+export const KAPAT_DAL_SURUYOR = 'Yalnız bir dalda parça kalmadı; öteki dalın adımları bitmeden emir kapatılmaz.';
+export const kapatSiparisli = (opNo: number, siparisler: readonly string[]): string =>
+  `OP ${String(opNo)} fason adımının açık siparişi var (${siparisler.join(', ')}); emri kapatmadan önce sipariş kapatılmalı ya da iptal edilmeli.`;
 
 // UE-KP1: madde hâli. Sahibi bağlı değilse ya da emri tanımıyorsa 'bilinmiyor' (durdurmaz); eksik madde muafsa 'muaf'.
 export function kapanisMaddeHali(bilgi: KapanisMaddeBilgisi | undefined, muaf: boolean): KapanisMaddeHali {

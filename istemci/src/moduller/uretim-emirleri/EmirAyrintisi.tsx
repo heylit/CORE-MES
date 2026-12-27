@@ -35,9 +35,10 @@ import { ParcaRevizyonuSeridi } from './ParcaRevizyonuSeridi.tsx';
 import { GecmisGirisPenceresi, GecmisGirisSeridi, useGecmisGirisOgesi, useSonGecmisGiris } from './GecmisGiris.tsx';
 import { iplikDuraklari, konumDuraklari } from './iplik.ts';
 import { ParcaGecmisi } from './Ogrenilenler.tsx';
+import { EmriKapat } from './EmriKapat.tsx';
 import { ParcaKalmadiSeridi } from './ParcaKalmadi.tsx';
 import { EmirDersSeridi } from './DersSeridi.tsx';
-import { TelafiBagi, TelafiPenceresi, useTelafiOgesi } from './Telafi.tsx';
+import { TelafiBagi, TelafiPenceresi, useTelafiEksigi, useTelafiOgesi } from './Telafi.tsx';
 import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, bitenUrun, durumRozetleri, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, zamanMetni } from './gorunum.ts';
 import { AlternatifSecimi } from './AlternatifSecimi.tsx';
 import './uretim-emirleri.css';
@@ -261,6 +262,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
   const bekletOgesi = useBekletOgesi(emir);
   const gecmisOgesi = useGecmisGirisOgesi(emir);
   const telafiOgesi = useTelafiOgesi(emir);
+  const telafiEksigi = useTelafiEksigi(emir);
   const kontrolAdimlari = ayrinti.data?.adimlar ?? [];
   const malzemeNo = emir?.malzemeNo ?? null;
   const resim = useKucukResimler('malzemeler', malzemeNo === null ? [] : [malzemeNo]);
@@ -356,7 +358,11 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
           <BeslemeBagi emirId={emir.id} />
           <TelafiBagi emir={emir} />
           <EmrinTerminOnerisi emirId={emir.id} />
-          {emir.parcaKalmadi === 'hepsi' && <ParcaKalmadiSeridi telafi={telafiOgesi[0]} />}
+          {emir.parcaKalmadi === 'hepsi' && (
+            <ParcaKalmadiSeridi telafi={telafiOgesi[0]}>
+              {adimliEmir && <EmriKapat emir={adimliEmir} eksik={telafiEksigi} telafiAcilir={telafiOgesi[0] !== undefined && telafiOgesi[0].pasif !== true} yenile={parcalar?.yenile} />}
+            </ParcaKalmadiSeridi>
+          )}
           {bekleme && <BeklemeSeridi emirId={emir.id} bilgi={bekleme} />}
           {(ayrinti.data.katilanHurda ?? []).length > 0 && <KatilanHurdaSeridi liste={ayrinti.data.katilanHurda ?? []} />}
           {(ayrinti.data.musteriOnayiBekleyen ?? []).length > 0 && <MusteriOnayiSeridi liste={ayrinti.data.musteriOnayiBekleyen ?? []} />}
