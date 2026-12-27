@@ -1,7 +1,7 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
   erpKoduDoldurCevabi, erpKoduOzetiCevabi, logoGecisCevabi, logoGecisSorgusu, logoGeriAlCevabi, logoGeriAlGovdesi, logoTopluAlGovdesi, logoTopluBaglaGovdesi, logoTopluCevabi, logoyaGonderCevabi, logoyaGonderGovdesi, logoGecisKartiCevabi,
-  katalogAyarKaydetGovdesi, katalogAyarParametresi, katalogAyarlariCevabi, katalogKartiKaydetCevabi, katalogKartiKaydetGovdesi, katalogKartiRotasiCevabi,
+  katalogAyarKaydetGovdesi, katalogAyarParametresi, katalogAyarlariCevabi, katalogKartiKaydetCevabi, katalogKartiKaydetGovdesi, katalogOnayaGonderCevabi, katalogOnayaGonderGovdesi, katalogKartiRotasiCevabi,
   katalogKartlariCevabi, katalogKartlariSorgusu, katalogKimlikCevabi, katalogKodSiralariCevabi, katalogKimlikParametresi, katalogSablonlariCevabi, katalogSablonuKaydetGovdesi, katalogSurumluKayitCevabi,
   demirbasMakineSecenekleriCevabi, demirbasTeknikCevabi, demirbasTeknikKaydetGovdesi,
   firmaSecenekleriCevabi, firmaSecenekleriSorgusu, logoDurumuCevabi, logoGelenCevabi, logoGelenParametresi, logoGelenSorgusu, logodanAlCevabi, logodanAlGovdesi,
@@ -65,6 +65,11 @@ export const uclar = [
       };
     },
     isle: ({ db, kullanici, parametre, govde }) => servis.katalogKartiKaydet(db, kullanici, parametre.kimlik, govde),
+  }),
+  uc({
+    yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/malzeme-katalogu-kartlari/onaya-gonder', yetki: 'malzemeler.yaz',
+    govde: katalogOnayaGonderGovdesi, cevap: katalogOnayaGonderCevabi, denetim: 'govdesiz', denetimOzeti: (govde) => ({ adet: govde.kartlar.length }),
+    isle: ({ db, kullanici, govde }) => servis.katalogKartlariniOnayaGonder(db, kullanici, govde),
   }),
   uc({
     yontem: 'GET', yol: '/malzeme-katalogu-kartlari/:kimlik/rota', yetki: OKUMA, parametre: katalogKimlikParametresi, cevap: katalogKartiRotasiCevabi,

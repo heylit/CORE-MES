@@ -799,6 +799,25 @@ export function katalogOnayiBas(g: {
   return { ...g.kayit, onay };
 }
 
+// 5370: toplu onaya gönderme, ekranın tek karttaki "Onaya gönder" düğmesinin kurduğu kaydı kurar; kart sonra aynı kaydetme yolundan geçer.
+export function katalogOnayaGonderilen(kayit: Nesne, kim: KatalogKim): Nesne {
+  return {
+    ...kayit, onay: { ...(nesneMi(kayit['onay']) ? kayit['onay'] : {}), durum: 'onayda', talep: { ...kim }, red: null }, updatedAt: kim.t,
+    rev: [...(Array.isArray(kayit['rev']) ? kayit['rev'] as unknown[] : []), { ...kim, ch: [{ f: 'Onay durumu', a: 'Taslak', b: 'Onay bekliyor' }], not: '' }].slice(-GECMIS_EN_COK),
+  };
+}
+
+// Toplu gönderme yalnız taslağı alır; öteki durumda kartın neden kalmadığını değil neden gitmediğini söyler.
+export function topluOnayEngeli(durum: KatalogKartDurumu): string | null {
+  return { taslak: null, onayda: 'Kart zaten onay bekliyor.', aktif: 'Kart zaten onaylı.', pasif: 'Pasif kart topluca gönderilmez; kart sayfasından aç.', iptal: 'Kart silinmiş.' }[durum];
+}
+
+// Topluca gönderilen kartlar aynı talep damgasını (an) taşır; e-postaları tektir. Damgası olmayan eski kart gruba girmez.
+export function onayTalebiAni(kayit: Nesne): number | null {
+  const talep = nesneMi(kayit['onay']) ? kayit['onay']['talep'] : null;
+  return nesneMi(talep) && typeof talep['t'] === 'number' ? talep['t'] : null;
+}
+
 // `by`, `byAd`, `t`, `farklar` ve `farkOzeti` talebin sunucu basılı alanlarıdır; talebin içeriği (önerilen kart) bunlarsız karşılaştırılır.
 const TALEP_SUNUCU_ALANLARI = ['by', 'byAd', 't', 'farklar', 'farkOzeti'];
 const talepGovdesi = (t: Nesne): string => kararliMetin(Object.fromEntries(Object.entries(t).filter(([k]) => !TALEP_SUNUCU_ALANLARI.includes(k))));

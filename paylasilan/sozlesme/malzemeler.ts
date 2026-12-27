@@ -102,6 +102,18 @@ export const katalogKartiKaydetGovdesi = z.object({
   surum: z.number().int().positive().nullable(),
 });
 export const katalogKartiKaydetCevabi = z.object({ id: z.string(), stok_kodu: z.string(), surum: z.number().int() });
+// 5370: taslak kartlar topluca onaya gönderilir; kart sunucudaki kaydından okunur, ekrandan yalnız kimlik, okunan sürüm ve kartın
+// formunda görünmeyen zorunlu alanlar gelir (kaydet ucundaki anlamıyla).
+export const KATALOG_TOPLU_ONAY_EN_COK = 200;
+export const katalogOnayaGonderGovdesi = z.object({
+  kartlar: z.array(z.object({
+    kimlik: katalogKimligi, surum: z.number().int().positive(), uygulanmayan_zorunlu: katalogKartiOzeti.shape.uygulanmayan_zorunlu,
+  })).min(1).max(KATALOG_TOPLU_ONAY_EN_COK),
+});
+// Her kart kendi başına gider ya da nedeniyle kalır; `stok_kodu` yalnız kart bulunamazsa null.
+export const katalogOnayaGonderCevabi = z.object({
+  kartlar: z.array(z.object({ kimlik: z.string(), stok_kodu: z.string().nullable(), gonderildi: z.boolean(), neden: z.string().nullable() })),
+});
 // Kart listesi sayfalıdır (kart numarası sırasıyla). İptal kartın satırı gövdesiz gelir: sayfa sayfa okunurken araya düşen iptal
 // sonraki sayfaları kaydırıp bir kartı atlatmasın; önbellekteki kart da böyle düşer. Ekran iptal kartları göstermez.
 // `sonra` verilirse yalnız o andan sonra değişen kartlar gelir (istemcinin oturum önbelleği); `an` bir sonraki istekte
@@ -233,6 +245,8 @@ export type KatalogRolu = (typeof KATALOG_ROLLERI)[number];
 export type KatalogMalzemeOzeti = z.output<typeof katalogMalzemeOzeti>;
 export type KatalogKartiKaydetGovdesi = z.input<typeof katalogKartiKaydetGovdesi>;
 export type KatalogKartiKaydetCevabi = z.output<typeof katalogKartiKaydetCevabi>;
+export type KatalogOnayaGonderGovdesi = z.input<typeof katalogOnayaGonderGovdesi>;
+export type KatalogOnayaGonderCevabi = z.output<typeof katalogOnayaGonderCevabi>;
 export type KatalogKartlariCevabi = z.output<typeof katalogKartlariCevabi>;
 export type KatalogSablonlariCevabi = z.output<typeof katalogSablonlariCevabi>;
 export type KatalogSurumluKayitCevabi = z.output<typeof katalogSurumluKayitCevabi>;

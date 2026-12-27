@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { KatalogKartiKaydetGovdesi } from '#paylasilan/sozlesme/malzemeler.ts';
+import type { KatalogKartiKaydetGovdesi, KatalogOnayaGonderGovdesi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { ORNEK_KARTLAR } from '../ornek-veri.ts';
 import { json, OKUYAN, sunucuKur, YAZAN, yeniEkranAc, type Istek, type Yanit } from '../test-ortak.tsx';
 
@@ -249,6 +249,35 @@ describe('toplu malzeme ekleme', () => {
     fireEvent.click(dugme('Çoğalt'));
     expect([hucre(1, 'Malzeme / ad').textContent, hucre(1, 'Kontrol').textContent]).toEqual(['6082 Ø40x3000', 'Aynısı: 1. satır']);
     expect(hucre(2, 'Malzeme / ad').textContent).toBe('ORN conta');
+  });
+
+  it('5370 D2: kaydedilenler topluca onaya gider; gitmeyen nedeniyle taslak kalır ve yeniden gönderilir', async () => {
+    let engel: string | null = 'Birimi boş kart onaya gönderilemez.';
+    const gonderimler: KatalogOnayaGonderGovdesi[] = [];
+    const { acilan } = sunucu(() => null, {
+      'POST /malzeme-katalogu-kartlari/onaya-gonder': (g) => {
+        const govde = g as KatalogOnayaGonderGovdesi;
+        gonderimler.push(govde);
+        return json(200, { kartlar: govde.kartlar.map(({ kimlik }, i) => {
+          const kayit = acilan.get(kimlik)!;
+          const neden = i === govde.kartlar.length - 1 ? engel : null;
+          if (neden === null) acilan.set(kimlik, { ...kayit, onay: { durum: 'onayda' } });
+          return { kimlik, stok_kodu: (kayit['com'] as { kod: string }).kod, gonderildi: neden === null, neden };
+        }) });
+      },
+    });
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme / ad', '6082 Ø40x3000\n6082 Ø41x3000');
+    expect(screen.queryByRole('button', { name: /Onaya gönder/ })).toBeNull();
+    fireEvent.click(dugme('Taslağa kaydet (2)'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Onaya gönder (2)' }));
+    expect(await screen.findByText('2 malzeme taslağa düştü, 1 tanesi onayda.')).toBeTruthy();
+    expect(screen.getByText('1 kart gönderilemedi. ORN-2: Birimi boş kart onaya gönderilemez.')).toBeTruthy();
+    expect(gonderimler[0]!.kartlar.map((k) => [k.kimlik, k.surum, Array.isArray(k.uygulanmayan_zorunlu)])).toEqual([...acilan.keys()].map((k) => [k, 1, true]));
+    engel = null;
+    fireEvent.click(dugme('Onaya gönder (1)'));
+    expect(await screen.findByText('2 malzeme taslağa düştü ve onaya gönderildi.')).toBeTruthy();
+    expect([gonderimler[1]!.kartlar.map((k) => k.kimlik), screen.queryByText(/gönderilemedi/), screen.queryByRole('button', { name: /Onaya gönder/ })]).toEqual([[[...acilan.keys()][1]], null, null]);
   });
 
   it('"Katalogda göster" katalogu taslaklarla açar, "Tablodan kaldır" kaydedilenleri çıkarır', async () => {

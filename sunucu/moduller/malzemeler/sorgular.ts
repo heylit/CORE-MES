@@ -70,6 +70,15 @@ export function katalogKartiKilitle(db: Db, kimlik: string): Promise<KatalogKart
   );
 }
 
+// Aynı anda topluca onaya gönderilen ve hâlâ onay bekleyen kartlar (`onay.talep.t` ortak).
+export function onayGrubu(db: Db, gonderenKisiId: number, an: number): Promise<{ no: number; kimlik: string; stokKodu: string; ad: string | null }[]> {
+  return db.sorgu(
+    `SELECT no, kimlik, stok_kodu AS "stokKodu", kayit #>> '{com,ad}' AS ad FROM malzeme_katalog_karti
+      WHERE onay_durumu = 'onayda' AND gonderen_kisi_id = $1 AND kayit #> '{onay,talep,t}' = to_jsonb($2::bigint) ORDER BY no`,
+    [gonderenKisiId, an],
+  );
+}
+
 export function katalogSiralari(db: Db): Promise<{ onek: string; sonSira: number }[]> {
   return db.sorgu<{ onek: string; sonSira: number }>('SELECT onek, son_sira AS "sonSira" FROM malzeme_katalog_kod_sirasi ORDER BY onek');
 }

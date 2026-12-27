@@ -12,20 +12,21 @@ import { firmaAra, firmaOzeti, tedarikciOlabilirMi } from '../musteri-tedarikci/
 import { aletKimlikleri, aletNoIleGetir } from '../kalibrasyon/disari.ts';
 import { aparatKapasiteleri, istasyonlar as istasyonListesi, makineGetir, makineler, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { OPERASYON_GRUP_ADLARI } from '#paylasilan/sozlesme/istasyonlar.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { KATALOG_TURLERI, LOGO_GECIS_SAYFA_BOYU, LOGO_TUR_KARSILIGI_TURLERI, LOGO_GELEN_DURUMLARI, LOGO_GELEN_SAYFA_BOYU, LOGO_KART_TURLERI, MALZEME_SECIM_SAYFA_BOYU } from '#paylasilan/sozlesme/malzemeler.ts';
 import type {
   DemirbasMakineSecenekleriCevabi, DemirbasTeknikCevabi, demirbasTeknikKaydetGovdesi,
   HizmetYonu, LogoDurumuCevabi, LogoEksik, LogoKarsiligi,
   KatalogAyarlariCevabi, KatalogKartiKaydetCevabi, MalzemelerOzetiCevabi, KatalogKartlariCevabi, KatalogMalzemeOzeti, KatalogSablonlariCevabi, KatalogTuru, MalzemeSecimCevabi,
-  OlcuAletiSecenekleriCevabi, OlcuBirimleriCevabi, katalogKartiKaydetGovdesi, KatalogKartiRotasiCevabi,
+  OlcuAletiSecenekleriCevabi, OlcuBirimleriCevabi, katalogKartiKaydetGovdesi, katalogOnayaGonderGovdesi, KatalogOnayaGonderCevabi, KatalogKartiRotasiCevabi,
   LogoGecisCevabi, logoGecisSorgusu, LogoGelenCevabi, LogoGeriAlCevabi, logoTopluAlGovdesi, logoTopluBaglaGovdesi, LogoTopluCevabi, logoyaGonderGovdesi, LogoyaGonderCevabi, LogoGecisKartiCevabi, LogodanAlCevabi, LogoEslestirCevabi, ErpKoduDoldurCevabi, ErpKoduOzetiCevabi, ErpKoduSonucu, LogoYeniKodCevabi, logodanAlGovdesi, logoGelenSorgusu,
   ArsivKarti, ArsivKartiCevabi, ArsivKartlariCevabi, KatalogKartiIptalCevabi,
 } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { bellekteSirala, sayfaliListe } from '#cekirdek/liste.ts';
 import type { z } from 'zod';
-import { bildirimGonder, bildirimKapat, kararMetni } from '../bildirim/disari.ts';
+import { bildirimGonder, bildirimKapat, epostaDevret, kararMetni, type EpostaEki } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { kayitIzleri, kisiAdlari, kisiBayrakliMi } from '../kisiler/disari.ts';
 import {
@@ -39,6 +40,7 @@ import { katalogGenelOneki, kalkmaSonradirMi, kartOperasyonKimlikleri, OPERASYON
 import { smartesKoduCakismaIletisi, smartesKoduEtkinMi, smartesKoduKirp } from './kurallar.ts';
 import { demirbasTeknikYazilabilirMi, demirbasTeknikYazimi, tekrarlananOzellik } from './kurallar.ts';
 import { katalogGeriCekildiMi, katalogKartAdi, katalogRetNedeni, katalogTalepGorevi, type KatalogTalepGorevi, katalogTalepSonucu, kategoriAgaciKur, olcuListesi, olcuMetni } from './kurallar.ts';
+import { katalogOnayaGonderilen, onayTalebiAni, topluOnayEngeli } from './kurallar.ts';
 import type { OlcuDegeri } from './kurallar.ts';
 import type { KategoriAgaciDugumu, KategoriAgaciTuru } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import { arsivdenDonusDurumu, arsivIzAdetleri, arsivKaliciSilmeEngeli, type ArsivIzi } from './kurallar.ts';
@@ -177,9 +179,9 @@ export async function malzemeSatinAlmaAyrintilari(db: Db, nolar: readonly number
 }
 
 // MLZ-EP-1 (4686): kart onayı e-postasının tek kalemi; teknik notlar verilmez, boş özellik tiredir.
-const kartEpostaKalemi = (kod: string, ad: string | null, o: MalzemeOzelligi | undefined) => ({
-  basliklar: ['Malzeme', 'Kalite', 'Ölçü'], satirlar: [{ kod, ad, hucreler: [o?.kalite ?? '-', o?.olcu ?? '-'] }],
-});
+const KART_EPOSTA_BASLIKLARI = ['Malzeme', 'Kalite', 'Ölçü'];
+const kartEpostaSatiri = (kod: string, ad: string | null, o: MalzemeOzelligi | undefined) => ({ kod, ad, hucreler: [o?.kalite ?? '-', o?.olcu ?? '-'] });
+const kartEpostaKalemi = (kod: string, ad: string | null, o: MalzemeOzelligi | undefined) => ({ basliklar: KART_EPOSTA_BASLIKLARI, satirlar: [kartEpostaSatiri(kod, ad, o)] });
 
 // 3121: satın alma tablolarındaki kalite, durum, işlem ve ölçü sütunları; boş alan null, işlemler virgülle. Olmayan ya da iptal kart haritada yok.
 export interface MalzemeOzelligi { kalite: string | null; durum: string | null; islem: string | null; olcu: string | null }
@@ -660,6 +662,8 @@ function kayitBirimDonusumu(kayit: Record<string, unknown>): BirimDonusumu | nul
 
 export async function katalogKartiKaydet(
   db: Db, kullanici: Kullanici, kimlik: string, g: z.output<typeof katalogKartiKaydetGovdesi>,
+  // 5370: toplu göndermede bütün kartların talep damgası ortaktır; görevleri ve tek e-postayı sonda çağıran yazar.
+  toplu?: { t: number },
 ): Promise<KatalogKartiKaydetCevabi> {
   if (g.kayit['id'] !== kimlik) throw dogrulama('Kartın kimliği adresle aynı olmalı.', 'kayit.id');
   const com = g.kayit['com'];
@@ -744,7 +748,7 @@ export async function katalogKartiKaydet(
   const onaysizIcerikDegisti = kayitli ? katalogIcerigiDegistiMi(kayitli, gelen, false) : false;
   const onceki = kayitli?.onayDurumu ?? null;
   const gonderildi = yeniDurum === 'onayda' && (onceki !== 'onayda' || onaysizIcerikDegisti);
-  const kim = { by: kullanici.id, byAd: (await kisiAdlari(db, [kullanici.id])).get(kullanici.id) ?? kullanici.ad, t: Date.now() };
+  const kim = { by: kullanici.id, byAd: (await kisiAdlari(db, [kullanici.id])).get(kullanici.id) ?? kullanici.ad, t: toplu?.t ?? Date.now() };
   const talepOnaylandi = onceki === 'aktif' && yeniDurum === 'aktif' && onaysizIcerikDegisti
     && !katalogTalepYokMu(kayitli?.kayit ?? {}) && katalogTalepYokMu(g.kayit);
   if (!katalogTalepBicimiGecerliMi(g.kayit)) throw dogrulama('Değişiklik talebinin önerilen içeriği (yeni) nesne olmalı.', 'kayit.talep.yeni');
@@ -828,6 +832,8 @@ export async function katalogKartiKaydet(
       ? await kisitKorumali(KART_KISITLARI, () => s.katalogKartiGuncelle(db, yazim, { tur: tur, onek, sira, stokKodu }))
       : await kisitKorumali(KART_KISITLARI, () => s.katalogKartiEkle(db, yazim, onek, sira));
   }
+  // Taslak ve onaydaki kart sete aday değildir, gönderilen kartın değişiklik talebi olmaz: aşağıdakilerin hiçbiri toplu göndermede gerekmez.
+  if (toplu !== undefined) return { id: kimlik, stok_kodu: r.stokKodu, surum: r.surum };
   // 3572 a (K5): hammadde kartı değişince setlerin uyan sayısı tazelenir.
   if (tur === 'hammadde' || kayitli?.tur === 'hammadde') await setSayilariniTazele(db);
   // 4596 D2: kart onaylanınca onu bekleyen işler (açılış sayımının bekleyen palet satırları) aynı işlemde yazılır.
@@ -835,6 +841,7 @@ export async function katalogKartiKaydet(
   await kartOnayiBildir(db, {
     kimlik, stokKodu: r.stokKodu, ad: katalogKartAdi(kayit), gonderildi, onceki, yeni: yeniDurum,
     geriCekildi: katalogGeriCekildiMi(kayit), neden: katalogRetNedeni(kayit), gonderenKisiId: kayitli?.gonderenKisiId ?? null, kisiId: kullanici.id,
+    oncekiTalepAni: kayitli === null ? null : onayTalebiAni(kayitli.kayit),
   });
   await talepGoreviniYaz(db, { kimlik, stokKodu: r.stokKodu, ad: katalogKartAdi(kayit), kisiId: kullanici.id, gorev: katalogTalepGorevi(kayitli?.kayit ?? null, kayit, kim) });
   const talepSonucu = katalogTalepSonucu(kayitli?.kayit ?? null, kayit, talepOnaylandi);
@@ -854,7 +861,7 @@ export async function katalogKartiKaydet(
 // Onay bildirimi kartı açar (`?kart=`, 3431 a). Kaynak kimlik kartın kimliğidir; okunmamış bildirim yinelenmez.
 async function kartOnayiBildir(db: Db, g: {
   kimlik: string; stokKodu: string; ad: string | null; gonderildi: boolean; onceki: string | null; yeni: string;
-  geriCekildi: boolean; neden: string | null; gonderenKisiId: number | null; kisiId: number;
+  geriCekildi: boolean; neden: string | null; gonderenKisiId: number | null; kisiId: number; oncekiTalepAni: number | null;
 }): Promise<void> {
   if (!g.gonderildi && g.onceki !== 'onayda') return;
   const metin = g.ad ? `${g.stokKodu} · ${g.ad}` : g.stokKodu;
@@ -863,14 +870,14 @@ async function kartOnayiBildir(db: Db, g: {
   const eposta = { ayrinti: { islemYapan: (await kisiAdlari(db, [g.kisiId])).get(g.kisiId) ?? null, kalemler: kartEpostaKalemi(g.stokKodu, g.ad, ozellik) } };
   // Onaydan çıkan kart (onay, ret, geri çekme) artık onay beklemez: açık bildirimi bütün onaycılarda kapanır.
   if (g.onceki === 'onayda' && g.yeni !== 'onayda') {
+    await onayEpostasiniDevret(db, g);
     const sonuc = g.yeni === 'aktif' ? 'onaylandi' : g.yeni === 'taslak' && !g.geriCekildi ? 'reddedildi' : 'geri-cekildi';
     await bildirimKapat(db, { tur: 'malzemeler.kart-onay-bekliyor', kaynakKimlik: g.kimlik, karar: { sonuc, kisiId: g.kisiId } });
   }
   if (g.gonderildi) {
-    await bildirimGonder(db, {
-      tur: 'malzemeler.kart-onay-bekliyor', kayitNo: g.stokKodu, baslik: `Onay bekleyen malzeme kartı: ${g.stokKodu}`, metin, yol: `/malzemeler?kart=${encodeURIComponent(g.kimlik)}`, kaynakKimlik: g.kimlik, haric: g.kisiId,
-      alanlar: olayAlanlari('malzemeler.kart-onay-bekliyor', { stok_kodu: g.stokKodu }), eposta,
-    });
+    // Onay beklerken düzenlenen kart yeni damga alıp gruptan ayrılır; görevi açık kaldığı için ortak e-postada yazılı kalır.
+    if (g.onceki === 'onayda' && no !== null) await onayEpostasiniDevret(db, g, { no, kimlik: g.kimlik, stokKodu: g.stokKodu, ad: g.ad });
+    await onayGoreviAc(db, g, { eposta });
   }
   // Geri çekme (ret damgasında `geri`) ret değildir; gönderen kendi kartını taslağa aldıysa `haric` onu düşürür.
   if (g.onceki === 'onayda' && g.yeni === 'taslak' && !g.geriCekildi && g.gonderenKisiId !== null) {
@@ -887,6 +894,64 @@ async function kartOnayiBildir(db: Db, g: {
       kisiler: [g.gonderenKisiId], haric: g.kisiId, eposta,
     });
   }
+}
+
+const onayGoreviAc = (db: Db, k: { kimlik: string; stokKodu: string; ad: string | null; kisiId: number }, ek: { eposta: EpostaEki; epostaYok?: boolean }): Promise<number> =>
+  bildirimGonder(db, {
+    tur: 'malzemeler.kart-onay-bekliyor', kayitNo: k.stokKodu, baslik: `Onay bekleyen malzeme kartı: ${k.stokKodu}`, metin: k.ad ? `${k.stokKodu} · ${k.ad}` : k.stokKodu,
+    yol: `/malzemeler?kart=${encodeURIComponent(k.kimlik)}`, kaynakKimlik: k.kimlik, haric: k.kisiId,
+    alanlar: olayAlanlari('malzemeler.kart-onay-bekliyor', { stok_kodu: k.stokKodu }), ...ek,
+  });
+
+type OnayGrubuKarti = Awaited<ReturnType<typeof s.onayGrubu>>[number];
+async function onayGrubuAyrintisi(db: Db, kartlar: readonly OnayGrubuKarti[], gonderenKisiId: number) {
+  const ozellikler = await malzemeOzellikleri(db, kartlar.map((k) => k.no));
+  return {
+    varyant: 'toplu', islemYapan: (await kisiAdlari(db, [gonderenKisiId])).get(gonderenKisiId) ?? null,
+    kalemler: { basliklar: KART_EPOSTA_BASLIKLARI, satirlar: kartlar.map((k) => kartEpostaSatiri(k.stokKodu, k.ad, ozellikler.get(k.no))) },
+  };
+}
+
+// S6 (5370): topluca gönderilen kartın görevi kapanınca grubun gitmemiş e-postası (ilk gönderim, üst kademe) hâlâ bekleyen kartlardan
+// birine geçer, kart listesi yeniden kurulur. Kilit: aynı grubun iki kartına aynı anda karar verilince e-posta kapanan karta geçip düşmesin.
+async function onayEpostasiniDevret(db: Db, g: { kimlik: string; gonderenKisiId: number | null; oncekiTalepAni: number | null }, ayrilan?: OnayGrubuKarti): Promise<void> {
+  if (g.gonderenKisiId === null || g.oncekiTalepAni === null) return;
+  await islemKilidiAl(db, 'malzeme-onay-grubu', g.gonderenKisiId);
+  const kalan = (await s.onayGrubu(db, g.gonderenKisiId, g.oncekiTalepAni)).filter((k) => k.kimlik !== g.kimlik);
+  if (kalan[0] === undefined) return;
+  await epostaDevret(db, {
+    tur: 'malzemeler.kart-onay-bekliyor', grup: [g.kimlik, ...kalan.map((k) => k.kimlik)], yerine: kalan[0].kimlik, ayrinti: await onayGrubuAyrintisi(db, ayrilan === undefined ? kalan : [...kalan, ayrilan], g.gonderenKisiId),
+  });
+}
+
+// 5370 (M6): taslaklar topluca onaya gider. Kart sunucudaki kaydından kurulur ve tek kartla aynı kaydetme yolundan, kendi kayıt noktasında
+// geçer: biri reddedilince ötekiler kalmaz. Kilit sırası kimliktir; örtüşen iki istek birbirini kilitlemez. Görev kart başınadır, e-posta tektir.
+export async function katalogKartlariniOnayaGonder(
+  db: Db, kullanici: Kullanici, g: z.output<typeof katalogOnayaGonderGovdesi>,
+): Promise<KatalogOnayaGonderCevabi> {
+  if (!katalogOnayAkisiAcikMi(await katalogGenelAyari(db))) throw gecersiz('Onay akışı kapalı: taslak kart onaya gitmez, kendi sayfasından kullanıma açılır.');
+  const istenen = new Map(g.kartlar.toReversed().map((k) => [k.kimlik, k]));
+  const kim = { by: kullanici.id, byAd: (await kisiAdlari(db, [kullanici.id])).get(kullanici.id) ?? kullanici.ad, t: Date.now() };
+  const sonuclar = new Map<string, KatalogOnayaGonderCevabi['kartlar'][number]>();
+  for (const k of [...istenen.values()].sort((a, b) => (a.kimlik < b.kimlik ? -1 : 1))) {
+    const kayitli = await s.katalogKartiKilitle(db, k.kimlik);
+    const yaz = (neden: string | null) => { sonuclar.set(k.kimlik, { kimlik: k.kimlik, stok_kodu: kayitli?.stokKodu ?? null, gonderildi: neden === null, neden }); };
+    const engel = kayitli === null ? 'Kart bulunamadı; silinmiş olabilir.' : topluOnayEngeli(kayitli.onayDurumu);
+    if (kayitli === null || engel !== null) { yaz(engel); continue; }
+    const r = await kayitNoktasi(db, () => katalogKartiKaydet(db, kullanici, k.kimlik, {
+      kayit: katalogOnayaGonderilen(kayitli.kayit, kim), surum: k.surum,
+      ozet: { benzersiz_anahtar: kayitli.benzersizAnahtar, mukerrer_gerekcesi: kayitli.mukerrerGerekcesi, uygulanmayan_zorunlu: k.uygulanmayan_zorunlu },
+    }, { t: kim.t }));
+    yaz(r.tamam ? null : r.hata.message);
+  }
+  const giden = await s.onayGrubu(db, kullanici.id, kim.t);
+  const ozellikler = await malzemeOzellikleri(db, giden.map((k) => k.no));
+  const toplu = giden.length > 1 ? { yol: '/malzemeler?onay=bekleyen', ayrinti: await onayGrubuAyrintisi(db, giden, kullanici.id) } : null;
+  for (const [i, k] of giden.entries()) {
+    const ayrinti = { islemYapan: kim.byAd, kalemler: kartEpostaKalemi(k.stokKodu, k.ad, ozellikler.get(k.no)) };
+    await onayGoreviAc(db, { ...k, kisiId: kullanici.id }, { eposta: { ayrinti, ...(toplu === null ? {} : { toplu }) }, epostaYok: i > 0 });
+  }
+  return { kartlar: [...new Set(g.kartlar.map((k) => k.kimlik))].map((k) => sonuclar.get(k)!) };
 }
 
 // 4628 a: bekleyen değişiklik talebi onaycılara görevdir (Onaylar); talebi açan almaz. Kaynak kimliği kartınkinden ayrıdır: kartın onay görevi
@@ -994,6 +1059,7 @@ export async function katalogKartiIptal(db: Db, kullanici: Kullanici, kimlik: st
   if (!deneme.tamam && deneme.hata !== DENEME_BITTI) throw deneme.hata.kod === 'BAGIMLI_KAYIT' ? await kartKullanimdaHatasi(db, kullanici, kayitli) : deneme.hata;
   if (logodaPasif) return { id: kimlik, logodaPasifeAliniyor: true };
   await s.katalogKartiIptal(db, kimlik, kullanici.id);
+  if (kayitli.onayDurumu === 'onayda') await onayEpostasiniDevret(db, { kimlik, gonderenKisiId: kayitli.gonderenKisiId, oncekiTalepAni: onayTalebiAni(kayitli.kayit) });
   // 4628: silinen kartın açık onay ve talep görevi Onaylar'da kalmaz.
   await bildirimKapat(db, { tur: 'malzemeler.kart-onay-bekliyor', kaynakKimlik: kimlik, karar: { sonuc: 'geri-cekildi', kisiId: kullanici.id } });
   await bildirimKapat(db, { tur: 'malzemeler.degisiklik-talebi-bekliyor', kaynakKimlik: talepKaynagi(kimlik), karar: { sonuc: 'geri-cekildi', kisiId: kullanici.id } });

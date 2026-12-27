@@ -57,11 +57,14 @@ export function sistemAyariOku<A extends AyarAnahtari>(db: Db, anahtar: A): Prom
 }
 
 // Üreten modülün isteğe bağlı e-posta alanları; verilmezse e-postada o satır yazılmaz.
+// toplu: 5370 olayın e-postası bir grup kaydı duyurur; yol ve ayrıntı kaydınkinin yerine geçer, kayıt numarası yazılmaz. Yalnız olayın kendi
+// e-postasını etkiler: bildirim kuralının e-postası kayıt başınadır.
 // toplanti: 3448 (ADR 0015 md 6 eki) davetin başlığı, saat aralığı, yeri ve düzenleyeni; yalnız `toplantilar.` türlerinde e-postaya girer.
 // ayrinti: 4686 (ADR 0015 ek 5) olayın varyantı, firması, tarihi ve kalemleri; alan listesi kapalıdır (eposta-ayrinti.ts).
 export interface EpostaEki {
   gecikmeGunu?: number; istasyon?: string;
   ayrinti?: EpostaAyrintiGirdisi;
+  toplu?: { yol: string; ayrinti: EpostaAyrintiGirdisi };
   toplanti?: { baslik: string; zamanAraligi: string; yer: string | null; duzenleyen: string };
 }
 
@@ -111,19 +114,21 @@ export async function epostaKuyrugaAl(
   const alanlar = yeniler.filter((y) => kisiEpostaAlir(true, islemler.get(y.kisiId) ?? []));
   const ozet = t.zaman === 'ozet';
   const ozetZamani = ozet ? new Date(sonrakiSaat(Date.now(), await sistemAyariOku(db, 'bildirim.eposta-ozet-saati') ?? 7)).toISOString() : null;
-  const ayrinti = ayrintiHazirla(olay.eposta?.ayrinti);
+  const toplu = olay.eposta?.toplu;
+  const yol = toplu?.yol ?? olay.yol;
+  const ayrinti = ayrintiHazirla(toplu?.ayrinti ?? olay.eposta?.ayrinti);
   const ortak = {
     tur: olay.tur, onem: BILDIRIM_TURLERI[olay.tur].onem, baslik: olayAdi(olay.tur, ayrinti),
-    kayitNo: olay.kayitNo, ayrinti,
+    kayitNo: toplu === undefined ? olay.kayitNo : null, ayrinti,
     gecikmeGunu: olay.eposta?.gecikmeGunu ?? null, istasyon: olay.eposta?.istasyon ?? null,
     ...toplantiAlanlari(olay.tur, olay.eposta?.toplanti),
   };
-  const satirlar: s.YeniEposta[] = alanlar.map((y) => ({ ...ortak, yol: epostaYolu(olay.tur, olay.yol, islemler.get(y.kisiId) ?? []), kisiId: y.kisiId, bildirimId: y.id, kademe: 0, ozet, zamani: ozetZamani }));
+  const satirlar: s.YeniEposta[] = alanlar.map((y) => ({ ...ortak, yol: epostaYolu(olay.tur, yol, islemler.get(y.kisiId) ?? []), kisiId: y.kisiId, bildirimId: y.id, kademe: 0, ozet, zamani: ozetZamani }));
   // Kademe: kaynak bildirimlerden biri yeter; zamanı gelince hâlâ açıksa kademe alıcılarına gider.
   const kaynak = yeniler[0];
   if (t.yukseltGun !== null && kaynak !== undefined) {
     satirlar.push({
-      ...ortak, yol: olay.yol, kisiId: null, bildirimId: kaynak.id, kademe: 1, ozet: false, zamani: new Date(Date.now() + t.yukseltGun * GUN_MS).toISOString(),
+      ...ortak, yol, kisiId: null, bildirimId: kaynak.id, kademe: 1, ozet: false, zamani: new Date(Date.now() + t.yukseltGun * GUN_MS).toISOString(),
     });
   }
   await s.epostaKuyrugaYaz(db, satirlar);
@@ -306,7 +311,7 @@ export async function epostaTuru(vt: Veritabani, gunluk: Gunluk, ac?: HatAc, sim
         const ayrinti = suz(ilk);
         const g = ozet ? { ...ozetGirdisi(parca, ad, ayarlar.uygulamaAdresi, (q) => suz(q)), gonderenAdi: ayarlar.gonderenAdi } : {
           sablon, degerler: degerler(ilk, ad, ayarlar.uygulamaAdresi, ayrinti), akis: olayAkisi(olay), kalemler: ayrinti.ayrinti?.kalemler, baslik: ilk.baslik, onem: ilk.onem, simgeVar: true,
-          gonderenAdi: ayarlar.gonderenAdi, onay: turOnayi(ilk.tur), kademe: turKademesi(ilk.tur),
+          gonderenAdi: ayarlar.gonderenAdi, onay: olay?.cokKayit === true ? null : turOnayi(ilk.tur), kademe: turKademesi(ilk.tur),
           yukseltme: tetik === undefined ? null
             : yukseltmeCumlesi(ilk.kademe, tetik.yukseltGun, tetik.yukseltRolIdleri.flatMap((id) => hazirlik.rolAdlari.get(id) ?? []), tetik.yukseltKisiIdleri.length > 0),
         };
@@ -491,8 +496,8 @@ export async function olaySablonuOnizle(db: Db, tur: BildirimTuru, varyant: stri
   const { onem } = BILDIRIM_TURLERI[tur];
   // Bağlantı '#': çerçevede tıklanan düğme hiçbir yere gitmez.
   const g = epostaKur({
-    sablon, baslik, onem, simgeVar: true, logoVar: logo !== null, gonderenAdi, akis: olayAkisi(o), kalemler: ORNEK_KALEMLER, onay: turOnayi(tur),
-    degerler: { ...ornek, ...BOS_TOPLANTI_DEGERLERI, olay: baslik, sonuc, onem: ONEM_ADI[onem], kademe: null, gecikme_gunu: null, istasyon: null, kayit_baglantisi: '#' },
+    sablon, baslik, onem, simgeVar: true, logoVar: logo !== null, gonderenAdi, akis: olayAkisi(o), kalemler: ORNEK_KALEMLER, onay: o.cokKayit === true ? null : turOnayi(tur),
+    degerler: { ...ornek, ...BOS_TOPLANTI_DEGERLERI, ...(o.cokKayit === true ? { kayit_no: null } : {}), olay: baslik, sonuc, onem: ONEM_ADI[onem], kademe: null, gecikme_gunu: null, istasyon: null, kayit_baglantisi: '#' },
   });
   const gomulu = (png: Buffer) => `data:image/png;base64,${png.toString('base64')}`;
   const simgeli = g.html.replace('src="cid:simge"', `src="${gomulu(simgePng(sablon.simge))}"`);
