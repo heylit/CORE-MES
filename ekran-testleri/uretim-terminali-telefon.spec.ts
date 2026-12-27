@@ -266,7 +266,7 @@ test.describe('tam ekran iş (sürüm 3)', () => {
   });
 
   // Arayüz D2 tur 2 küçük işleri: İş ayrıntısı başlığında istasyon kodu tireden bölünmez; Bildirimler'de çip varken "uyarı ya da not yok" yazmaz.
-  test('İş ayrıntısı: başlıkta kod bölünmez (%130); çip varken boş yazısı yok', async ({ page, ac: git }, bilgi) => {
+  test('İş ayrıntısı: başlıkta kod bölünmez (%130); eksik malzeme Bildirimler’de yinelenmez, alt şeritte yazar', async ({ page, ac: git }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'telefon');
     await emirliAc(page, git, true);
     await page.getByRole('button', { name: /^Aktif iş: .* · bilgileri aç$/ }).click();
@@ -277,8 +277,9 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     const satir = await kod.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].filter((k) => k.width > 1).map((k) => Math.round(k.y / 4))).size; });
     expect(satir, 'istasyon kodu tek satır').toBe(1);
     await pencere.getByRole('tab', { name: /Bildirimler/ }).click();
-    await expect(pencere.getByRole('button', { name: 'Malzeme 1 eksik' })).toBeVisible({ timeout: 15_000 });
-    await expect(pencere.getByText('Bu iş için uyarı ya da not yok')).toBeHidden();
+    await expect(pencere.getByRole('tab', { name: /Bildirimler/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(pencere.getByRole('button', { name: /^Malzeme/ })).toHaveCount(0);
+    await expect(isAdimi(page, 'al')).toContainText('eksik', { timeout: 15_000 });
   });
 
   // 4696: uyarı yüzen karttadır; kart çekilince Bildirim sekmesinin sayısı kalır.
@@ -438,7 +439,7 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     test.skip(bilgi.project.name !== 'g360', 'telefon');
     await ac(page, git);
     await expect(page.locator('.tc-ie-sayac')).toBeVisible({ timeout: 10_000 });
-    await expect(page.locator('.tc-akis, .tc-sp-tupler')).toHaveCount(0);
+    await expect(page.locator('.tc-akis, .tc-sp-tup')).toHaveCount(0);
   });
 
   // Sayaç sayısı iki adımdan okunur: başlık yazısının iki katından büyüktür; hedef ve ölçüler sayıdan küçük.
@@ -470,30 +471,20 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     if (!buyuk) await ilkEkranda(page, page.getByRole('button', { name: /Toplu giriş/ }).first());
   });
 
-  test('Malzeme görünümünde iki tüp yan yana, ilk ekranda (normal ve %130 yazı)', async ({ page, ac: git }, bilgi) => {
+  test('Teslim al ve Teslim et: ilk bilgi ilk ekranda, yazı kesilmez (normal ve %130 yazı)', async ({ page, ac: git }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'telefon');
     for (const buyuk of [false, true]) {
       if (buyuk) await page.unrouteAll({ behavior: 'ignoreErrors' });
       await emirliAc(page, git, buyuk);
-      const tupler = (await malzemeAc(page)).locator('.tc-sp-tup');
-      await expect(tupler).toHaveCount(2, { timeout: 15_000 });
-      const [g, c] = [(await tupler.nth(0).boundingBox())!, (await tupler.nth(1).boundingBox())!];
-      expect(Math.abs(g.y - c.y), buyuk ? '%130' : 'normal').toBeLessThan(2);
-      if (!buyuk) await ilkEkranda(page, tupler.last());
-    }
-  });
-
-  // V5, 4564 a: tüp adı ve lejant yazıları kesilmez (normal ve %130).
-  test('tüp adları kesilmez', async ({ page, ac: git }, bilgi) => {
-    test.skip(bilgi.project.name !== 'g360', 'telefon');
-    for (const buyuk of [false, true]) {
-      if (buyuk) await page.unrouteAll({ behavior: 'ignoreErrors' });
-      await emirliAc(page, git, buyuk);
-      const tupler = (await malzemeAc(page)).locator('.tc-sp-tup');
-      await expect(tupler).toHaveCount(2, { timeout: 15_000 });
-      const kesik = await tupler.evaluateAll((l) => l.flatMap((t) => [...t.querySelectorAll<HTMLElement>('.tc-sp-tup-ad, .tc-sp-tup-lejant > span')])
-        .filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
-      expect(kesik, buyuk ? '%130' : 'normal').toEqual([]);
+      for (const [adim, ilk] of [['al', '.tc-isim-satir, p'], ['et', '.tc-sp-giden']] as const) {
+        await isAdimi(page, adim).click({ timeout: 15_000 });
+        const malzeme = page.locator('.tc-ay1-malzeme').filter({ visible: true });
+        await ilkEkranda(page, malzeme.locator(ilk).first());
+        const kesik = await malzeme.evaluate((m) => [...m.querySelectorAll<HTMLElement>('p, li, li *, button')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => e.textContent));
+        expect(kesik, `${adim}${buyuk ? ' %130' : ''}`).toEqual([]);
+        await page.locator('.tc-ay1-geri-basligi button').click();
+        await expect(malzeme).toHaveCount(0);
+      }
     }
   });
 
@@ -566,7 +557,7 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     }
     await expect(isAdimi(page, 'et')).toContainText('hazır');
     const malzeme = await malzemeAc(page);
-    await expect(page.getByRole('heading', { name: 'Malzeme', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Teslim et', exact: true })).toBeVisible();
     await expect(malzeme.getByRole('button', { name: /^Teslim et: / }).first()).toBeInViewport({ ratio: 1 });
   });
 
@@ -722,20 +713,6 @@ test.describe('tek tuş (M14)', () => {
     await expect(olcu('Hatalı').locator('dd')).toHaveText('—');
     const renk = (ad: string) => olcu(ad).locator('dd').evaluate((d) => getComputedStyle(d).color);
     expect(await renk('Hatalı'), 'okunamayan sayı uyarı renginde değil').toBe(await renk('Kalan'));
-  });
-
-  // Arayüz b2: 360'ta tüp yazıları tüpün iç kenarına değmez (iç pay).
-  test('tüp yazısı tüpün iç kenarına değmez', async ({ page, ac: git }, bilgi) => {
-    test.skip(bilgi.project.name !== 'g360', 'telefon');
-    await emirliAc(page, git);
-    const tupler = (await malzemeAc(page)).locator('.tc-sp-tup');
-    await expect(tupler).toHaveCount(2, { timeout: 15_000 });
-    const pay = await tupler.evaluateAll((l) => l.flatMap((t) => [...t.querySelectorAll('.tc-sp-tup-ad, .tc-sp-tup-lejant > span')].map((ad) => {
-      const r = document.createRange(); r.selectNodeContents(ad);
-      const yazi = r.getBoundingClientRect(), kutu = t.getBoundingClientRect(), kenar = parseFloat(getComputedStyle(t).borderRightWidth);
-      return Math.round((kutu.right - kenar - yazi.right) * 10) / 10;
-    })));
-    for (const p of pay) expect(p, JSON.stringify(pay)).toBeGreaterThanOrEqual(4);
   });
 });
 

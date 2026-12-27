@@ -280,7 +280,8 @@ describe('4754 sayım gönderilmeden terminal yeniden açılınca', () => {
     const p = within(await screen.findByRole('dialog', { name: 'Toplu giriş' }));
     fireEvent.change(p.getByLabelText('Toplu sağlam'), { target: { value: '2' } });
     fireEvent.change(p.getByLabelText('Toplu hurda'), { target: { value: '1' } });
-    fireEvent.click(p.getAllByRole('radio')[0]!);
+    fireEvent.click(p.getByRole('button', { name: 'Hurda nedenini seç' }));
+    fireEvent.click(screen.getAllByRole('radio')[0]!);
     fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect([sayi(), hurda()]).toEqual(['15', 'Hurda5']); });
     await bekle(300);

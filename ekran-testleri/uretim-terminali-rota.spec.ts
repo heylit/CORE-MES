@@ -1,4 +1,4 @@
-import { expect, isAdimi, malzemeAc, panelKapali, test } from './ortak.ts';
+import { expect, isAdimi, malzemeAc, malzemeKapat, panelKapali, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // Rota şeridi elle kayar: çok adımlı rotada kartlar sabit genişlikte, yazı kesilmez, bu adım ortada açılır; sayfa yatay taşmaz.
@@ -53,15 +53,15 @@ async function kur(page: Page): Promise<void> {
 }
 
 // 4637 F: geniş düzende rota satırı ve sıra şeridi yok; alttaki Rota sekmesi Rota penceresini açar.
-// Sayfa yatay taşmaz. Malzeme görünümünde Giren tüpü Elde malzemenin yettiği adedi yazar (3986 a, 4564: 9 adetlik, kalan 10 adet).
-const GIREN = /^Giren: elde 9 \(1 eksik\)/;
-const ayri = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x + a.width <= b.x + 1 || a.y + a.height <= b.y + 1;
-
-async function tuplerAyri(page: Page): Promise<void> {
-  const malzeme = await malzemeAc(page);
-  await expect(malzeme.getByRole('group', { name: GIREN })).toBeVisible();
-  const [giren, cikan] = await Promise.all([malzeme.getByRole('group', { name: GIREN }).boundingBox(), malzeme.getByRole('group', { name: /^Çıkan: / }).boundingBox()]);
-  expect(giren && cikan ? ayri(giren, cikan) : false, 'tüpler birbirine biniyor').toBe(true);
+// Sayfa yatay taşmaz. Teslim al, eldeki çubuğun yettiğini ve kalan işe (10 adet) eksik kalanı malzemenin satırında yazar; Teslim et
+// gideni ve burada bekleyeni.
+async function malzemeSayfalari(page: Page): Promise<void> {
+  const malzeme = page.locator('.tc-ay1-malzeme').filter({ visible: true });
+  await isAdimi(page, 'al').click({ timeout: 15_000 });
+  await expect(malzeme.getByRole('list', { name: 'İşin malzemesi' })).toContainText(/burada 3,6 \/ 4 m.*0,4.*Eksik/s, { timeout: 15_000 });
+  await malzemeKapat(page);
+  await malzemeAc(page);
+  await expect(malzeme.locator('.tc-sp-giden p')).toHaveText(/Gitti\s*0\s*Burada\s*0/);
 }
 
 async function genisPanel(page: Page, proje: string): Promise<void> {
@@ -77,7 +77,7 @@ async function genisPanel(page: Page, proje: string): Promise<void> {
   await expect(pencere.getByRole('tab', { name: /Rota/ })).toHaveAttribute('aria-selected', 'true');
   await expect(pencere.getByText('4/9 adım tamamlandı')).toBeVisible();
   await pencere.getByRole('button', { name: 'Kapat', exact: true }).first().click();
-  await tuplerAyri(page);
+  await malzemeSayfalari(page);
 }
 
 test.describe('rota şeridi elle kayar', () => {
@@ -96,7 +96,7 @@ test.describe('rota şeridi elle kayar', () => {
     await expect(page.getByRole('region', { name: 'İş ve makine çarkı' })).toHaveCount(0);
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
     if (klasor) await page.screenshot({ path: `${klasor}/rota-${bilgi.project.name}.png` });
-    await tuplerAyri(page);
+    await malzemeSayfalari(page);
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar.filter((y) => !y.includes('/arkon/iletiler'))).toEqual([]);
   });

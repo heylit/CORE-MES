@@ -59,7 +59,7 @@
 .tc-ay1-mini-gorev em { flex: none; font-style: normal; }
 .tc-ay1-dar .tc-ay1-alt > .tc-ay1-geri-al { margin: var(--b-2) var(--b-2) 0; }
 .tc-ay1-neden[data-suren] { border-color: var(--sig); }
-/* Malzeme: işin satırları üstte, seçili işin olmayanlar "Diğer"de. */
+/* Teslim al ve Teslim et sayfaları. */
 .tc-ay1-malzeme { display: grid; align-content: start; gap: var(--b-4); min-inline-size: 0; }
-.tc-ay1-malzeme > section { display: grid; gap: var(--b-2); min-inline-size: 0; padding-block-start: var(--b-3); border-block-start: var(--cizgi-ince) solid var(--edge2); }
+.tc-ay1-malzeme > section { display: grid; gap: var(--b-2); min-inline-size: 0; }
 .tc-ay1-malzeme h3 { margin: 0; }

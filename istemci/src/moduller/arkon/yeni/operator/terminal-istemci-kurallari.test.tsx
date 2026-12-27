@@ -269,7 +269,7 @@ describe('4755 işlenecek parçası kalmayan iş', () => {
     const g = await topluGrup();
     fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: '1' } });
     expect((g.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(g.getByText(/Sağlam en çok 0/)).toBeTruthy();
+    expect(g.getByText(/en çok 0/)).toBeTruthy();
     const d = await duzeltmeAc();
     tuslaYaz(d, '1');
     expect(d.getByRole('status').textContent).not.toContain('1');
@@ -388,7 +388,8 @@ describe('4694 toplu girişteki hatalının lotu', () => {
     await baslat(istekler);
     const g = await topluGrup();
     fireEvent.change(g.getByLabelText('Toplu hatalı'), { target: { value: '3' } });
-    fireEvent.click(g.getByRole('radio', { name: /Takım kırılması/ }));
+    fireEvent.click(g.getByRole('button', { name: 'Hatalı nedenini seç' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
     const lotlu = await hataliPenceresi();
     expect((within(lotlu).getByLabelText('Hatalı adet') as HTMLInputElement).value).toBe('3');
@@ -406,7 +407,8 @@ describe('4694 toplu girişteki hatalının lotu', () => {
     await baslat(istekler);
     const g = await topluGrup();
     fireEvent.change(g.getByLabelText('Toplu hatalı'), { target: { value: '3' } });
-    fireEvent.click(g.getByRole('radio', { name: /Takım kırılması/ }));
+    fireEvent.click(g.getByRole('button', { name: 'Hatalı nedenini seç' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
     await waitFor(() => { expect(hatali).toHaveLength(1); }, { timeout: 10000 });
     (window as EmirSecimiPenceresi).__tmiIsSec = 810;
@@ -602,7 +604,7 @@ describe('4213-3 B2 hedef üst sınırı (toplu giriş, sayı düzeltme)', () =>
     const g = await topluGrup();
     fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: '5' } });
     expect((g.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(g.getByText(/Sağlam en çok 2/)).toBeTruthy();
+    expect(g.getByText(/en çok 2$/)).toBeTruthy();
   }, 40000);
 
   // 4695: aşan toplu giriş önce söyler ve kalanı önerir; ikinci Kaydet yazar.
@@ -903,7 +905,8 @@ describe('4988 önceki operasyonda sayılmamış hatalı', () => {
     const g = await topluGrup();
     fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: saglam } });
     fireEvent.change(g.getByLabelText('Toplu hatalı'), { target: { value: hurda } });
-    fireEvent.click(g.getByRole('radio', { name: /Takım kırılması/ }));
+    fireEvent.click(g.getByRole('button', { name: 'Hatalı nedenini seç' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
   };
   const nedenYaz = (p: HTMLElement, metin: string) => { fireEvent.change(within(p).getByLabelText(/^Neden/), { target: { value: metin } }); };

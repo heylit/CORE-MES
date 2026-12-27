@@ -97,7 +97,7 @@ button.tc-ay1-sira-ust { min-height: var(--dokunma); padding: 0; border: 0; back
 .tc-ay1-ia [data-kip="kart"] .tc-tablo tr:has(.tc-ay1-rs-adim [data-bu]) { background: color-mix(in srgb, var(--ink) 5%, var(--panel)); }
 .tc-ay1-ia [data-kip="kart"] .tc-tablo tr:has(.tc-ay1-rs-adim [data-bu]) > td { background: none; }
 
-/* 4240 D5: Bildirimler sekmesi; tablo altında Bilgiler'in öteki parçaları (bant, kart, etiket, çipler) aynı aralıkla. */
+/* 4240 D5: Bildirimler sekmesi; satırların altında Bilgiler'in öteki parçaları (bant, kart, etiket, çipler) aynı aralıkla. */
 .tc-ay1-bs { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 .tc-ay1-bs-metin { overflow-wrap: anywhere; }
 .tc-ay1-bs-ek:empty { display: none; }
@@ -105,16 +105,16 @@ button.tc-ay1-sira-ust { min-height: var(--dokunma); padding: 0; border: 0; back
 .tc-ay1-kod-butun { display: inline-block; max-inline-size: 100%; overflow-wrap: anywhere; }
 /* Bildirimler: malzeme, pay ve sepet çipi sonradan gelir; biri çizilince "uyarı ya da not yok" yazısı kalkar (çiple çelişmez). */
 .tc-ay1-bs:has(> .tc-ay1-bs-ek .tc-ay1-cip-satiri > *) > .tc-ay1-bs-bos { display: none; }
-/* Kartta eylemsiz bildirimde "Eylem —" satırı yer kaplamasın; tabloda sütun hizası için "—" kalır. */
-.tc-ay1-bs [data-kip="kart"] .tc-tablo td[data-sutun="eylem"]:has(> .tc-ay1-ia-yok) { display: none; }
-.tc-ay1-bs [data-kip="kart"] .tc-tablo td:has(+ td[data-sutun="eylem"] > .tc-ay1-ia-yok) { border-bottom: 0; }
-/* Tür ve Eylem içeriği kadar; kalan yer bildirimin. */
-@media (min-width: 768px) {
-  .tc-ay1-bs .tc-tablo :is(th, td):is([data-sutun="tur"], [data-sutun="eylem"]) { width: 1%; }
+.tc-ay1-bs-liste { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
+.tc-ay1-bs-liste > li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma); padding: var(--b-1) var(--b-2);
+  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid);
 }
-/* Telefonda tablo karttır (İşler ve Rota gibi): bildirim sütunu dar ekrana sığmayacak genişlik ister, tablo karta döner. */
+.tc-ay1-bs-simge { display: grid; place-items: center; color: var(--muted); }
+.tc-ay1-bs-liste > [data-ton="hata"] > .tc-ay1-bs-simge { color: var(--stop); }
+.tc-ay1-bs-liste > [data-ton="uyari"] > .tc-ay1-bs-simge { color: var(--hold); }
+.tc-ay1-bs-liste > li > .tc-dugme { min-block-size: var(--dokunma); }
 @media (max-width: 767px) {
-  .tc-ay1-bs .tc-tablo-kap:not([data-kip="kart"]) td[data-sutun="bildirim"] { min-width: calc(var(--b-6) * 10); }
   /* Dört sekme 360'ta sığsın: simge düşer (yazı ve sayı kalır), dolgu azalır; büyük yazıda şerit bugünkü gibi kayar. */
   .tc-ay1-ia .tc-sekme > svg { display: none; }
   .tc-ay1-ia .tc-sekme { padding-inline: var(--b-1); }

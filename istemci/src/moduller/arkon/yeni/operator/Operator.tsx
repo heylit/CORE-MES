@@ -1496,7 +1496,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     ? <YerelAdimlar key={'oniz:' + siraAnahtari(b)} adimlar={b.pkg && b.pkg.steps} />
     : (
       <>
-        <Dugme className="tc-ay1-tl-tamsayfa" simge="expand" onClick={tamSayfaAc}>Tam sayfa</Dugme>
+        {tl.liste !== null && tl.liste.length === 0 ? null : <Dugme className="tc-ay1-tl-tamsayfa" simge="expand" onClick={tamSayfaAc}>Tam sayfa</Dugme>}
         {dersEmri !== null && dersIsEmri !== null && <EmirDersSeridi key={`ders:${String(dersIsEmri)}`} emirId={dersEmri} isEmriId={dersIsEmri} />}
         <TalimatListesi key={siraAnahtari(o)} t={tl} durum={o.state} kapali={!uretir} adimlar={o.pkg && o.pkg.steps} isEmriId={tmiIsEmriId(o.pkg)} onizleme={pv} />
       </>
@@ -1920,9 +1920,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       <IsEtiketleri is={o} />
       {pv ? null : (
         <span className="tc-ay1-cip-satiri">
-          <MalzemeCipi istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} ac={() => malzemeAc('gelen')} />
+          {akisVar ? null : <MalzemeCipi istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} ac={() => malzemeAc('gelen')} />}
           <PayCipi emirId={tmiEmirId(o.pkg)} isEmriId={tmiIsEmriId(o.pkg)} />
-          <Sepetler istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} ac={malzemeAc} />
+          {akisVar ? null : <Sepetler istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} ac={malzemeAc} />}
         </span>
       )}
       {pv ? null : <Bildirdiklerim hal={bildirdiklerim} />}
@@ -2452,8 +2452,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   );
 
   // Malzeme çalışan işindir; sıradaki bir işe bakılırken de değişmez. "Diğer" seçili işin olmayanları sayısıyla gösterir.
+  const malzemeBasliklari = akisVar ? MALZEME_BASLIKLARI : { malz: 'Malzeme', gonder: 'Malzeme' };
   const malzemeGorunumu = (id: 'malz' | 'gonder') => (
-    <MalzemeGorunumu isim={isim} once={id === 'gonder' ? 'et' : 'al'} istasyon={MACHINE} emirId={o.empty ? null : tmiEmirId(o.pkg)} opNo={tmiOpNo(o.pkg)} urunKodu={o.pkg?.partNo || null} hedef={o.target} />
+    <MalzemeGorunumu isim={isim} sayfa={!akisVar ? 'ikisi' : id === 'gonder' ? 'et' : 'al'} istasyon={MACHINE} emirId={o.empty ? null : tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} />
   );
 
   const durumBandi = (
@@ -2474,7 +2475,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
 
   if (dar) {
     // 4870: dört sekme (telefonSekmeleri). Talimat, rota, tür paneli, Özetim ve Analiz İşim'in içindedir; oradan geri dönülür.
-    const altGorunumAdi: Partial<Record<Gorunum, string>> = { tl: 'Talimat ve hazırlık', steps: 'Rota', ana: 'Analiz', ...(pv ? {} : MALZEME_BASLIKLARI), ...(Panel ? { st: OT.tab || OT.short } : {}), ...(ozetVar ? { ozet: 'Özetim' } : {}) };
+    const altGorunumAdi: Partial<Record<Gorunum, string>> = { tl: 'Talimat ve hazırlık', steps: 'Rota', ana: 'Analiz', ...(pv ? {} : malzemeBasliklari), ...(Panel ? { st: OT.tab || OT.short } : {}), ...(ozetVar ? { ozet: 'Özetim' } : {}) };
     const gor: Gorunum = mv === 'prod' || mv === 'draw' || mv === 'queue' || mv === 'bild' || altGorunumAdi[mv] ? mv : 'prod';
     const sekmeSec = (id: Gorunum) => { if (id !== 'queue') suzgecYaz('istasyon'); mvYaz(id); };
     const MV = telefonSekmeleri({ olcu: D.due.length, isler: isRozeti, bildirim: bildirimSayisi });
@@ -2593,7 +2594,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           {gor === 'steps' ? <>{onizBandi}{adimlar}</> : null}
           {gor === 'ana' ? <div className="tc-ay1-bolme">{takimKarti}{analiz}</div> : null}
           {malzemeGorunumuMu(gor) ? malzemeGorunumu(gor) : null}
-          {gor === 'bild' ? <div className="tc-ay1-bolme">{pv ? null : <div className="tc-ay1-ust-dugmeler"><Dugme simge="bell" onClick={() => window.dispatchEvent(new Event(BILDIRIM_CEKMECESI_AC))}>Sistem bildirimleri</Dugme></div>}<BildirimSekmesi bilgi={{ satirlar: bildirimSatirlari, ek: bildirimEki, ekSayisi: bilgiSayisi - uyarilar.length + (planliDurus || handover ? 1 : 0) }} kapat={() => mvYaz('prod')} /></div> : null}
+          {gor === 'bild' ? <div className="tc-ay1-bolme"><BildirimSekmesi bilgi={{ satirlar: bildirimSatirlari, ek: bildirimEki, ekSayisi: bilgiSayisi - uyarilar.length + (planliDurus || handover ? 1 : 0) }} kapat={() => mvYaz('prod')} />{pv ? null : <div className="tc-ay1-ust-dugmeler"><Dugme simge="bell" onClick={() => window.dispatchEvent(new Event(BILDIRIM_CEKMECESI_AC))}>Sistem bildirimleri</Dugme></div>}</div> : null}
         </div>}
         {/* 3388 a: depo işi kendi eylem çubuğunu ve görünümlerini çizer (DepoTerminali). */}
         {depoIsi ? null : <div className="tc-ay1-alt" ref={altOlc}>
@@ -2619,11 +2620,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     <KabukUstYuvasi hesapNotu={hesapNotu}><div className="tc-ay1 tc-ay1-kabukta" data-durum={IS_DURUM_RENGI(o.state)}>{serit}<div className="tc-ay1-yuzen-yuva" ref={bildirimYuvasiYaz} /></div></KabukUstYuvasi>
   ));
   const yanCizilir = yanda && !depoIsi && acilirSekme === null;
-  const yanBasliklari: Partial<Record<Gorunum, string>> = { draw: 'Resim ve ölçü', tl: 'Talimatlar', st: genisSekmeler.find((s) => s.id === 'st')?.l ?? 'İş ayrıntısı', queue: 'Sıradaki', steps: 'Rota', bild: 'Bildirim', ...MALZEME_BASLIKLARI };
+  const yanBasliklari: Partial<Record<Gorunum, string>> = { draw: 'Resim ve ölçü', tl: 'Talimatlar', st: genisSekmeler.find((s) => s.id === 'st')?.l ?? 'İş ayrıntısı', queue: 'Sıradaki', steps: 'Rota', bild: 'Bildirim', ...malzemeBasliklari };
   const malzemePenceresi = acilirSekme === 'malz' || acilirSekme === 'gonder' ? acilirSekme : null;
   const yanIsi = yanGorunum === 'draw' && b ? b : o;
   const yanPaneli = yanCizilir ? (
-    <YanPanel baslik={yanBasliklari[yanGorunum] ?? 'İş ayrıntısı'} isAdi={o.empty || yanGorunum === 'queue' || yanGorunum === 'bild' ? null : { no: yanIsi.no, op: yanIsi.op }}
+    <YanPanel baslik={yanBasliklari[yanGorunum] ?? 'İş ayrıntısı'} isAdi={o.empty || b === null || yanGorunum === 'queue' || yanGorunum === 'bild' ? null : { no: yanIsi.no, op: yanIsi.op }}
       buyut={yanGorunum === 'draw' || yanGorunum === 'tl' || yanGorunum === 'st' ? () => { tabYaz(yanGorunum); acilirSekmeYaz(yanGorunum); } : null} kapat={() => yanAcikYaz(false)}>
       {b && yanGorunum === 'queue' ? <SiraOnizleme is={b} don={() => bakilanYaz(null)} gec={() => isSec(bi)} sayac={`${String(bi + 1)}/${String(isler.length)}`} /> : null}
       {yanGorunum === 'draw' || yanGorunum === 'steps' || yanGorunum === 'tl' ? onizBandi : null}
@@ -2703,7 +2704,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {pv ? gezinme : null}
       {yanPaneli}
       {malzemePenceresi === null ? null : (
-        <Pencere acik kapat={() => acilirSekmeYaz(null)} tur="yan" baslik={o.empty ? MALZEME_BASLIKLARI[malzemePenceresi] : `${MALZEME_BASLIKLARI[malzemePenceresi]} · ${o.no}`}>{malzemeGorunumu(malzemePenceresi)}</Pencere>
+        <Pencere acik kapat={() => acilirSekmeYaz(null)} tur="yan" baslik={o.empty ? malzemeBasliklari[malzemePenceresi] : `${malzemeBasliklari[malzemePenceresi]} · ${o.no}`}>{malzemeGorunumu(malzemePenceresi)}</Pencere>
       )}
       <Pencere acik={acilirSekme !== null && malzemePenceresi === null} kapat={() => acilirSekmeYaz(null)} tur="yan" genis baslik={o.empty ? 'İş ayrıntısı' : `${o.no} · ${o.op}`}>
         <div className="tc-ay1-acilir-govde">
@@ -2734,7 +2735,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
 }
 
 const YAN_GORUNUMLER: ReadonlySet<Gorunum> = new Set(['draw', 'tl', 'st', 'queue', 'steps', 'bild', 'malz', 'gonder']);
-const MALZEME_BASLIKLARI = { malz: 'Malzeme', gonder: 'Malzeme' } as const;
+const MALZEME_BASLIKLARI = { malz: 'Teslim al', gonder: 'Teslim et' } as const;
 const BASLA_ISIGI_MS = 1600;
 const malzemeGorunumuMu = (g: Gorunum): g is 'malz' | 'gonder' => g === 'malz' || g === 'gonder';
 const KART_OKUT_IPUCU = 'İş kartı okut: malzeme kartının karekodunu kamerayla okutup işi açar';

@@ -93,7 +93,7 @@ test.describe('uyarılar yüzen kartta, sol sütun kaymaz (4152, 4696)', () => {
     });
   }
 
-  // 4240 D5: rıhtımdaki Bildirim İş ayrıntısı penceresini Bildirimler sekmesinde açar; bildirimler tabloda, kendi yeri olan "Aç" ile.
+  // 4240 D5: rıhtımdaki Bildirim İş ayrıntısı penceresini Bildirimler sekmesinde açar; bildirimler tek satırda, kendi yeri olan "Aç" ile.
   test('uyarılar penceresinde bildirimler görünür', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'rıhtım geniş düzendedir');
     await kur(page);
@@ -103,7 +103,7 @@ test.describe('uyarılar yüzen kartta, sol sütun kaymaz (4152, 4696)', () => {
     await rihtim(page).click();
     const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
     await expect(pencere.getByRole('tab', { name: /Bildirimler/ })).toHaveAttribute('aria-selected', 'true');
-    const tablo = pencere.getByRole('table', { name: 'İşin bildirimleri' });
+    const tablo = pencere.getByRole('list', { name: 'İşin bildirimleri' });
     await expect(tablo.getByText('İlk parça · Sırası gelmedi')).toBeVisible();
     await expect(tablo.getByText('1 zorunlu madde eksik'), 'Şimdi satırındaki madde listede yinelenmez').toHaveCount(0);
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();

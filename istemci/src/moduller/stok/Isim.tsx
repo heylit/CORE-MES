@@ -48,6 +48,8 @@ const KUTU: Record<KutuEylemi, { baslik: string; dugme: string }> = {
   'geri-cek': { baslik: 'Geri çekiyor musun?', dugme: 'Geri çek' },
 };
 const ILK = 6;
+// Bundan uzun yazılı düğme dar yerde satırın altına iner.
+const UZUN_DUGME = 10;
 
 // Terminalin "Şimdi" satırına verilen malzeme işleri. Okunamadıysa ayrı hâldir; "eksik yok" sayılmaz.
 export type SiradakiMalzeme = { hal: 'bekliyor' | 'okunamadi' | 'yetki-yok' } | { hal: 'var'; isler: { eylem: MalzemeEylemi; n: number; metin: string }[] };
@@ -82,10 +84,10 @@ export interface IsimIstemi {
   // Okutulan teslim alınınca bir kez; satırın düğmesiyle alınan kendi iletisini verir, iş değiştirmez.
   bitti: (s: TeslimSonucu) => void;
 }
-// İşim ekranının malzeme tarafı (4868). Terminal tek kez çağırır: üç bölümü istediği yere koyar, `pencere`yi bir kez çizer, okutulan kodu `okut`a
+// İşim ekranının malzeme tarafı (4868). Terminal tek kez çağırır: bölümleri istediği yere koyar, `pencere`yi bir kez çizer, okutulan kodu `okut`a
 // verir. `acik`: bir onay kutusu açık; o sırada okutulan etiket yeni kutu açmaz.
 export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi): {
-  okut: (kod: string) => Promise<OkutmaCevabi>; siradaki: SiradakiMalzeme; yap: (e: MalzemeEylemi) => void; tazele: () => void; digerSayisi: number | null; malzeme: ReactNode; gonder: ReactNode; diger: ReactNode; pencere: ReactNode; acik: boolean; kapat: () => void;
+  okut: (kod: string) => Promise<OkutmaCevabi>; siradaki: SiradakiMalzeme; yap: (e: MalzemeEylemi) => void; tazele: () => void; digerSayisi: number | null; malzeme: ReactNode; gonder: ReactNode; digerGelen: ReactNode; digerGiden: ReactNode; pencere: ReactNode; acik: boolean; kapat: () => void;
 } {
   const okuma = useOkuma(istasyonKodu, uretimEmriId, opNo);
   const { istasyonId, kutu, gorunum } = okuma;
@@ -277,25 +279,26 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
     malzeme: govde((g) => <Malzeme girdiler={g.girdiler} girdisiz={g.girdisiz} isVar={uretimEmriId !== null} bas={bas} kapali={eski} />),
     gonder: govde((g) => <Gonder parcalar={g.gonder} isVar={uretimEmriId !== null} bas={bas} kapali={eski} />),
     // Okunamadıysa nedeni yukarıdaki bölümde yazar.
-    diger: okuma.hal === 'var' ? <Diger g={okuma.gorunum} bas={bas} kapali={eski} /> : null,
+    digerGelen: okuma.hal === 'var' ? <Diger bolumler={digerBolumleri(okuma.gorunum).gelen} bas={bas} kapali={eski} /> : null,
+    digerGiden: okuma.hal === 'var' ? <Diger bolumler={digerBolumleri(okuma.gorunum).giden} bas={bas} kapali={eski} /> : null,
     pencere: <>{alanaGiden !== null && <FasonTasimaPenceresi soz="götür" {...alanaGiden} kapat={() => { setAlanaGiden(null); }} />}{teslim.pencere}{kontrol.pencere}{cek.onayPenceresi}{iste.onayPenceresi}{kabulden.onayPenceresi}{gonderim.onayPenceresi}{iptal.onayPenceresi}</>,
   };
 }
 
 type Bas = (l: readonly Parca[]) => void;
 interface Basma { bas: Bas; kapali: boolean }
-// Satır: kaç, hangi hâlde, tek düğme. Ad malzeme başlığında yazıyorsa yinelenmez.
+// Satır üç sütundur: kaç, ne durumda, tek düğme. Ad malzeme başlığında yazıyorsa yinelenmez.
 function Satir({ p, ad, bas, kapali, isli = false }: Basma & { p: Parca; ad: boolean; isli?: boolean }) {
-  const miktar = parcaMiktari(p);
+  const miktar = parcaMiktari(p), [sayi, ...birim] = miktar.split(' ');
   // Ürün adı başlıkta yazıyorsa iş yalnız numarasıyla söylenir.
   const isAdi = isli ? parcaIsi(p, ad ? parcaAdi(p) : null) : null;
   const d = p.eylem === null ? null : DUGME[p.eylem], etiket = parcaEtiketi(p);
   return (
-    <li className="tc-isim-satir" data-ton={p.ton}>
+    <li className="tc-isim-satir" data-ton={p.ton} data-uzun={d !== null && d.ad.length > UZUN_DUGME ? '' : undefined}>
+      <span className="tc-isim-kac"><b>{sayi}</b> <small>{birim.join(' ')}</small></span>
       <span className="tc-isim-ne">
         {ad && <strong>{parcaAdi(p)}</strong>}
-        <span className="tc-isim-hal"><b>{miktar}</b> <Rozet ton={p.ton}>{p.durum}</Rozet></span>
-        <small>{parcaNotu(p)}</small>
+        <span><b className="tc-isim-hal" data-ton={p.ton}>{p.durum}</b> <small>{parcaNotu(p)}</small></span>
         {etiket !== null && etiket !== parcaAdi(p) && <small>Etiket: {etiket}</small>}
         {isAdi !== null && <small>İş: {isAdi}</small>}
       </span>
@@ -338,26 +341,43 @@ function Gonder({ parcalar, isVar, bas, kapali }: Basma & { parcalar: readonly P
   if (parcalar.length === 0) return <p className="tc-stok-not">Bu işten teslim edilecek parça yok.</p>;
   return <div className="tc-isim"><ul className="tc-isim-liste" aria-label="Teslim edilecek parça">{parcalar.map((p) => <Satir key={p.anahtar} p={p} ad bas={bas} kapali={kapali} />)}</ul><Toplu parcalar={parcalar} bas={bas} kapali={kapali} /></div>;
 }
-// Seçili işin olmayan her şey sayısıyla; boş bölüm yazılmaz.
-function Diger({ g, bas, kapali }: Basma & { g: IsimGorunumu }) {
-  const bolumler = [
-    { ad: 'İşi belli olmayan gelen', l: g.belirsiz }, { ad: 'Öteki işler', l: g.oteki }, { ad: 'Artan malzeme', l: g.artan },
-  ].filter((b) => b.l.length > 0);
-  if (bolumler.length === 0 && g.alinmadi.length === 0) return <p className="tc-stok-not">Bekleyen başka malzeme yok.</p>;
+// Seçili işin olmayan her şey sayısıyla, kapalı satırda; boş bölüm yazılmaz. Sahibi belli olmayan gelen açık durur, karar ister.
+interface DigerBolumu { ad: string; l: readonly Parca[]; simge: SimgeAdi; acik?: true }
+const digerBolumleri = (g: IsimGorunumu): { gelen: DigerBolumu[]; giden: DigerBolumu[] } => ({
+  gelen: [
+    { ad: 'İşi belli olmayan gelen', l: g.belirsiz, simge: 'help', acik: true },
+    { ad: 'Öteki işler', l: g.oteki.filter((p) => p.kaynak.tur !== 'sepet'), simge: 'layers' },
+    { ad: 'Artan malzeme', l: g.artan, simge: 'back' },
+  ],
+  giden: [
+    { ad: 'Öteki işler', l: g.oteki.filter((p) => p.kaynak.tur === 'sepet'), simge: 'layers' },
+    { ad: 'Gönderdim, alınmadı', l: g.alinmadi, simge: 'truck' },
+  ],
+});
+function Diger({ bolumler, bas, kapali }: Basma & { bolumler: readonly DigerBolumu[] }) {
+  const dolu = bolumler.filter((b) => b.l.length > 0);
+  if (dolu.length === 0) return null;
   return (
     <div className="tc-isim">
-      {bolumler.map((b) => <Bolum key={b.ad} ad={b.ad} l={b.l} isli bas={bas} kapali={kapali} />)}
-      {g.alinmadi.length > 0 && <AcilirBolum baslik="Gönderdim, alınmadı" sayi={g.alinmadi.length} simge="truck"><ul className="tc-isim-liste" aria-label="Gönderdim, alınmadı">{g.alinmadi.map((p) => <Satir key={p.anahtar} p={p} ad isli bas={bas} kapali={kapali} />)}</ul></AcilirBolum>}
+      {dolu.map((b) => (b.acik ? <Bolum key={b.ad} ad={b.ad} l={b.l} isli bas={bas} kapali={kapali} />
+        : <AcilirBolum key={b.ad} baslik={b.ad} sayi={b.l.length} simge={b.simge}><Liste ad={b.ad} l={b.l} isli bas={bas} kapali={kapali} /></AcilirBolum>))}
     </div>
   );
 }
-function Bolum({ ad, l, bas, kapali, isli = false }: Basma & { ad: string; l: readonly Parca[]; isli?: boolean }) {
+function Liste({ ad, l, bas, kapali, isli = false }: Basma & { ad: string; l: readonly Parca[]; isli?: boolean }) {
   const [hepsi, setHepsi] = useState(false);
+  return (
+    <>
+      <ul className="tc-isim-liste" aria-label={ad}>{(hepsi ? l : l.slice(0, ILK)).map((p) => <Satir key={p.anahtar} p={p} ad isli={isli} bas={bas} kapali={kapali} />)}</ul>
+      {!hepsi && l.length > ILK && <Dugme simge="down" onClick={() => setHepsi(true)}>{l.length - ILK} satır daha</Dugme>}
+    </>
+  );
+}
+function Bolum({ ad, l, bas, kapali, isli = false }: Basma & { ad: string; l: readonly Parca[]; isli?: boolean }) {
   return (
     <section aria-label={ad} className="tc-isim-bolum">
       <h4>{ad} <span className="tc-stok-elimde-sayi">{l.length}</span></h4>
-      <ul className="tc-isim-liste">{(hepsi ? l : l.slice(0, ILK)).map((p) => <Satir key={p.anahtar} p={p} ad isli={isli} bas={bas} kapali={kapali} />)}</ul>
-      {!hepsi && l.length > ILK && <Dugme simge="down" onClick={() => setHepsi(true)}>{l.length - ILK} satır daha</Dugme>}
+      <Liste ad={ad} l={l} isli={isli} bas={bas} kapali={kapali} />
     </section>
   );
 }
