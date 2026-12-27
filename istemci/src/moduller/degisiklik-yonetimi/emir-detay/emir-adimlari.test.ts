@@ -5,7 +5,7 @@ import {
 } from './emir-adimlari.ts';
 
 const karar = (y: Partial<KararSatiri>): KararSatiri => ({
-  id: 1, hedef: 'emir', hedefId: 10, hedefEtiketi: 'UE-10', onerilenKod: 'kalanlari_gecir', mod: 'onayli', gerekce: 'Başlamamış.',
+  id: 1, hedef: 'emir', hedefId: 10, hedefEtiketi: 'UE-10', hedefDurumu: null, onerilenKod: 'kalanlari_gecir', mod: 'onayli', gerekce: 'Başlamamış.',
   izinliKodlar: ['kalanlari_gecir', 'beklet', 'hurda'], verilenKod: null, veren: null, sapmaReferansi: null, not: null, ...y,
 });
 
@@ -25,7 +25,7 @@ describe('ECO detay ekran kuralları', () => {
 
   it('aşama satırı o aşamayı bitiren son olayın kişisi ve günüdür; olmayan olay boş kalır', () => {
     const gecmis = [
-      { olay: 'emir_acildi', kisiId: 1, kisiAdi: 'Deneme Proses', zaman: '2026-10-01T09:00:00+03:00', imzaAnlami: null, aciklama: null, ozet: 'ECO açıldı' },
+      { olay: 'emir_acildi', kisiId: 1, kisiAdi: 'Deneme Proses', zaman: '2026-10-01T09:00:00+03:00', imzaAnlami: null, aciklama: null, ozet: 'Emir açıldı' },
       { olay: 'yayina_gonderildi', kisiId: 2, kisiAdi: null, zaman: '2026-10-03T09:00:00+03:00', imzaAnlami: null, aciklama: null, ozet: 'Yayın onayına' },
     ] as const;
     const bilgi = asamaBilgileri({ gecmis: [...gecmis] }, (z) => z.slice(0, 10));

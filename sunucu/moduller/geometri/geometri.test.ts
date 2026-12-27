@@ -312,7 +312,7 @@ describe('geometri: model listesi, analiz kuyruğu ve ayrı hesap süreci (gerç
     const s = (await liste()).find((x) => x.malzemeNo === burc && x.belgeAdi === 'Model ozellikli.step');
     assert.ok(s);
     const yol = `/geometri/ozellikler/${String(s.revizyonId)}`;
-    assert.deepEqual(geometriOzellikCevabi.parse(tamam(await istek('okur', 'GET', yol))), { revizyonId: s.revizyonId, motor: null, ozellikler: null, gruplar: null }, 'analiz yoksa null');
+    assert.deepEqual(geometriOzellikCevabi.parse(tamam(await istek('okur', 'GET', yol))), { revizyonId: s.revizyonId, motor: null, tanima: null, ozellikler: null, gruplar: null }, 'analiz yoksa null');
     await tur();
     const c = geometriOzellikCevabi.parse(tamam(await istek('okur', 'GET', yol)));
     assert.equal(c.motor, YUZ_MOTORU);

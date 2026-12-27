@@ -325,7 +325,7 @@ test('PPAP 2 değişiklik kayıtları: tablo, durum adı, sınır notu; okuyamay
   await sec();
   const t = page.getByRole('table', { name: 'Değişiklik kayıtları' });
   await expect(t.getByText('ECO-0041')).toBeVisible();
-  await expect(t.getByText('Uygulama ve FAI')).toBeVisible();
+  await expect(t.getByText('Uygulama ve ilk parça')).toBeVisible();
   await expect(t.getByText('Etki analizi')).toBeVisible();
   await expect(t.getByText('20.10.2026')).toBeVisible();
   await expect(page.getByText(/Son 3 gösteriliyor \(toplam 51\)\./)).toBeVisible();

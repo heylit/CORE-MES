@@ -10,14 +10,14 @@ const satir = (o: Partial<DegisiklikSatiri> & Pick<DegisiklikSatiri, 'tur' | 'id
 const LISTE: DegisiklikListeCevabi = {
   satirlar: [
     satir({
-      tur: 'emir', id: 9, no: 'ECO-0009', ecnNo: 'ECN-0009', baslik: 'Braket kalınlığı', durum: 'karar', durumAdi: 'Disposition', asama: 5,
+      tur: 'emir', id: 9, no: 'ECO-0009', ecnNo: 'ECN-0009', baslik: 'Braket kalınlığı', durum: 'karar', durumAdi: 'Etki kararları', asama: 5,
       malzemeler: [{ malzemeId: 11, kod: 'DNM-11', ad: null }], ogeler: [{ tur: 'cizim', eski: 'C', yeni: 'D' }],
-      siradaki: { adim: 'Disposition onayla (2)', islem: 'degisiklik-yonetimi.karar-ver', benim: true }, yasIsGunu: 4, hedefIsGunu: 3, gecikti: true,
+      siradaki: { adim: 'Etki kararlarını onayla (2)', islem: 'degisiklik-yonetimi.karar-ver', benim: true }, yasIsGunu: 4, hedefIsGunu: 3, gecikti: true,
       gecerlilik: { tur: 'seri', sonUrun: { malzemeId: 30, kod: 'DNM-30', ad: null }, ilkSeri: 34 },
     }),
     satir({
-      tur: 'talep', id: 7, no: 'ECR-0007', baslik: 'Delik pahı', durum: 'ccb_bekliyor', durumAdi: 'CCB kararı', asama: 2,
-      malzemeler: [{ malzemeId: 12, kod: null, ad: null }], siradaki: { adim: 'CCB kararı ver', islem: 'degisiklik-yonetimi.ccb-karar', benim: false },
+      tur: 'talep', id: 7, no: 'ECR-0007', baslik: 'Delik pahı', durum: 'ccb_bekliyor', durumAdi: 'Kurul kararı', asama: 2,
+      malzemeler: [{ malzemeId: 12, kod: null, ad: null }], siradaki: { adim: 'Kurul imzası: Üretim', islem: 'degisiklik-yonetimi.ccb-uretim', benim: false },
     }),
   ],
   toplam: 2, sayfa: 1, sayfaBoyu: 50, sayilar: { hepsi: 2, benim: 1, geciken: 1 },
@@ -60,7 +60,7 @@ describe('Değişiklikler (3908 tek liste)', () => {
     const tablo = await screen.findByRole('table', { name: 'Değişiklikler' });
     fireEvent.click(within(tablo).getByText('ECR-0007'));
     const panel = await screen.findByRole('region', { name: 'ECR-0007 özeti' });
-    expect(within(panel).getByText(/Sıradaki: CCB kararı ver/)).toBeTruthy();
+    expect(within(panel).getByText(/Sıradaki: Kurul imzası: Üretim/)).toBeTruthy();
     expect(within(panel).getByText(/Bu adım başka rolde/)).toBeTruthy();
     expect(await within(panel).findByText(/Yok|Talep alınamadı/)).toBeTruthy();
   });

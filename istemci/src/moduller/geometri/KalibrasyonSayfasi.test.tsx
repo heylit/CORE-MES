@@ -84,6 +84,14 @@ describe('Süre kalibrasyonu sayfası (3321-3)', () => {
     expect(within(carpan).getByText('Ortanca hata: başlangıç %33, düzeltilmiş %19.')).toBeTruthy();
   });
 
+  it('4966: ölçülmüş parça yokken eğrinin açıklaması ve tablo düğmesi yazılmaz', async () => {
+    sunucuKur({ 'GET /geometri/kalibrasyon': () => json(200, { ...KAL, asama: 'kalibresiz', n: 0, carpan: null, hataYuzde: null, aralik: null, gruplar: [], parcalar: [] }) });
+    ac();
+    const egri = (await screen.findByRole('heading', { name: 'Kalibrasyon eğrisi' })).closest('section') as HTMLElement;
+    expect(within(egri).queryByRole('button', { name: /olarak göster/ })).toBeNull();
+    expect(within(egri).queryByText(/Her malzeme/)).toBeNull();
+  });
+
   it('yalnız okuyan kişide "Dışarıda bırak" yok; 5 parçadan az ise kalibresiz söylenir', async () => {
     sunucuKur({
       'GET /oturum': oturum(['sayfa.geometri', 'geometri.oku']),

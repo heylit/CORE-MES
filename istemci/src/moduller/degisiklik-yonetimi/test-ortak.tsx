@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { TalepCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import type { KurulSatiri, TalepCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '../../ortak/veri/api.ts';
 import { rotalar } from './rotalar.tsx';
@@ -58,6 +58,10 @@ export function ac(yol: string) {
   );
 }
 
+// Kurulun dört satırı; verilmeyen birim bekler ve okuyanın hakkı yoktur.
+export const kurul = (ek: Partial<Record<KurulSatiri['birim'], Partial<KurulSatiri>>> = {}): KurulSatiri[] =>
+  (['kalite', 'planlama', 'uretim', 'tasarim'] as const).map((birim) => ({ birim, hal: 'bekliyor', imza: null, hakkim: null, ...ek[birim] }));
+
 const ZAMAN = '2026-10-20T07:30:00Z';
 export const talep = (ek: Partial<TalepCevabi> = {}): TalepCevabi => ({
   id: 7, no: 'ECR-0007', baslik: 'Delik pahı eklenmesi', aciklama: 'Pah eksik.', onSinif: 'P1', sinif: null, aciliyet: 'normal',
@@ -65,7 +69,7 @@ export const talep = (ek: Partial<TalepCevabi> = {}): TalepCevabi => ({
   malzemeler: [{ malzemeId: 11, kod: 'DNM-11', ad: 'Deneme flanş', cizimRevizyonu: 'B', tasarimOtoritesi: 'musteri', sozlesmeKonfigurasyonu: true, kullanimYeri: [] }],
   cevaplar: null, etki: null, musteriReferansi: null,
   acan: { kisiId: 3, kisiAdi: 'Deneme Açan', zaman: ZAMAN },
-  emirId: null,
+  emirId: null, kurul: null,
   gecmis: [{ kisiId: 3, kisiAdi: 'Deneme Açan', zaman: ZAMAN, olay: 'talep_gonderildi', imzaAnlami: null, aciklama: null, ozet: 'Talep gönderildi' }],
   surum: 4,
   ...ek,

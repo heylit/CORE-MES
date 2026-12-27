@@ -90,13 +90,26 @@ describe('proses: operasyon kuralları (4406; gerçek PostgreSQL)', () => {
     await reddedilir('proses_operasyon_kurali_parametre', () => ekle('pah', 2, null));
     await reddedilir('proses_operasyon_kurali_parametre', () => ekle('pah', null, 'x'));
     await reddedilir('proses_operasyon_kurali_parametre', () => ekle('metin', null, null));
-    await reddedilir('proses_operasyon_kurali_kosul', () => ekle('cep', null, null));
+    await reddedilir('proses_operasyon_kurali_kosul', () => ekle('tolerans', null, null));
     await reddedilir('proses_operasyon_kurali_esik', () => ekle('delik-cap-alti', 0, null));
     await reddedilir('proses_operasyon_kurali_deger', () => ekle('metin', null, '  '));
     await reddedilir('proses_operasyon_kurali_tip', () => ekle('pah', null, null, 2147483000));
     await ekle('delik-ld', 5, 'kor');
     await ekle('pah', null, null);
     await ekle('tip', null, 'donel');
+  });
+
+  test('göç 4408: cep, kanal, yön ve serbest yüzey koşulları; eşik isteyende boş, istemeyende dolu eşik ve değer reddedilir', async () => {
+    for (const kosul of ['cep', 'kanal', 'cevresel-kanal']) {
+      await ekle(kosul, null, null);
+      await reddedilir('proses_operasyon_kurali_parametre', () => ekle(kosul, 2, null));
+      await reddedilir('proses_operasyon_kurali_parametre', () => ekle(kosul, null, 'x'));
+    }
+    for (const kosul of ['cep-derinlik-orani', 'isleme-yonu', 'serbest-yuzey']) {
+      await ekle(kosul, 3, null);
+      await reddedilir('proses_operasyon_kurali_parametre', () => ekle(kosul, null, null));
+      await reddedilir('proses_operasyon_kurali_parametre', () => ekle(kosul, 3, 'x'));
+    }
   });
 
   test('liste: sıra ve kimlikle; pasif kural ve pasif tip işaretli döner', async () => {

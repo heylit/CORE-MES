@@ -105,6 +105,29 @@ describe('Sistem Ayarları', () => {
     expect(within(satir).queryByRole('button')).toBeNull();
   });
 
+  it('4952: emirsiz yürürlük ayarları Onay kuralları sekmesinde kendi kartındadır; değer anlamları bir kez yazar, seçim ayarın komutuna gider', async () => {
+    const resim: Ayar = {
+      anahtar: 'degisiklik-yonetimi.yururluk-teknik-resim', baslik: 'Deneme teknik resim', aciklama: 'Resim açıklaması', tur: 'secim', deger: 'durdur',
+      secenekler: [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'uyar', etiket: 'Uyarır' }, { deger: 'gec', etiket: 'Geçer' }],
+    };
+    const istekler = sunucuKur({ liste: () => json(200, { ayarlar: [DORT_GOZ, resim] } satisfies AyarlarCevabi), yazma: (_yol, govde) => json(200, { ...resim, deger: govde.deger as string } as Ayar) });
+    ac();
+    const kutu = await screen.findByRole('combobox', { name: resim.baslik }) as HTMLSelectElement;
+    expect(screen.getByText('Değişiklik emri olmadan yürürlüğe giren revizyon')).toBeTruthy();
+    expect(screen.getAllByText('Durdurur:')).toHaveLength(1);
+    expect(screen.getByText(/dan toplanır\./)).toBeTruthy();
+    expect(kutu.value).toBe('durdur');
+    fireEvent.change(kutu, { target: { value: 'uyar' } });
+    await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
+    expect(istekler.find((i) => i.yontem === 'POST')).toEqual({ yontem: 'POST', yol: '/ayarlar/degisiklik-yonetimi.yururluk-teknik-resim/degistir', govde: { deger: 'uyar', beklenen: 'durdur' } });
+    cleanup();
+    // Ayar gelmezse boş kart çıkmaz.
+    sunucuKur();
+    ac();
+    await anahtar(DORT_GOZ);
+    expect(screen.queryByText('Değişiklik emri olmadan yürürlüğe giren revizyon')).toBeNull();
+  });
+
   it('4119: boş metinli salt okunur ayar "Boş" yazar', async () => {
     const vpn: Ayar = { anahtar: 'guvenlik.vpn-adres-araligi', baslik: 'Deneme VPN aralığı', aciklama: 'VPN açıklaması.', tur: 'metin', deger: '', enUzun: 500, degistirenEkran: 'güvenlik yöneticisi yetkisi gerekir' };
     sunucuKur({ liste: () => json(200, { ayarlar: [vpn] } satisfies AyarlarCevabi) });

@@ -7,7 +7,7 @@ import type { GrupOzelligi } from './kurallar.ts';
 let no = 0;
 const delik = (konum: [number, number, number], y: Partial<GrupOzelligi> = {}): GrupOzelligi => ({
   sira: ++no, tur: 'delik', ust: null, capMm: 5, yaricapMm: null, derinlikMm: 12, aciDerece: 118, genislikMm: null, boyMm: null,
-  gecis: false, dip: 'matkap', ic: null, eksen: [0, 0, -1], konum, ...y,
+  gecis: false, dip: 'matkap', ic: null, keskin: null, eksen: [0, 0, -1], konum, ...y,
 });
 const bagliOzellik = (ust: number, y: Partial<GrupOzelligi>): GrupOzelligi => ({ ...delik([0, 0, 0]), ust, tur: 'kademe', konum: null, eksen: null, ...y });
 const daire = (n: number, r: number, aci0 = 0): [number, number, number][] =>

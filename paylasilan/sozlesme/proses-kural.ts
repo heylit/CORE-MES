@@ -6,7 +6,7 @@ import { ON_ROTA_SERTIFIKALARI } from './proses-on-rota-sabitleri.ts';
 import { KURAL_KOSULLARI, KURAL_METIN_EN_UZUN } from './proses-kural-sabitleri.ts';
 
 // Özellikten operasyon önerisi (4406, CAPP K2): atölyenin doldurduğu tek koşullu kurallar. Öneri yalnız ön rota formuna gelir; hiçbir şey
-// kendiliğinden kaydedilmez, süre önerilmez (1195 c). Koşul türleri kapalı listedir; tanınmayan özellik (cep, kanal, tolerans) koşul olamaz.
+// kendiliğinden kaydedilmez, süre önerilmez (1195 c). Koşul türleri kapalı listedir; tanınmayan özellik (tolerans, Ra) koşul olamaz.
 
 export * from './proses-kural-sabitleri.ts';
 
@@ -54,6 +54,11 @@ export const operasyonOnerileriSorgusu = z.object({
 // Parçanın 3B durumu: tamam değilse şekil kuralları değerlendirilmez. kartsiz: parça kartı seçilmemiş.
 export const SEKIL_DURUMLARI = ['tamam', 'kartsiz', 'model-yok', 'analiz-bekliyor', 'analiz-hatali', 'ozellik-yok'] as const;
 
+// Kuralın neden bakılamadığı (4408): sekil modelin kendisi yok ya da okunmadı; yeniden-okunuyor ve okunamadi yalnız cep, kanal ve yön
+// koşullarında (eski model); iges serbest yüzeyde (düz yüz de eğri yazılmış olabilir); olcu cep ölçülemedi.
+export const BAKILMAMA_NEDENLERI = ['sekil', 'yeniden-okunuyor', 'okunamadi', 'iges', 'olcu', 'duz-yuz-yok'] as const;
+export type BakilmamaNedeni = (typeof BAKILMAMA_NEDENLERI)[number];
+
 export const operasyonOnerisi = z.object({
   kuralId: z.number().int(),
   sira: z.number().int(),
@@ -66,8 +71,9 @@ export const operasyonOnerileriCevabi = z.object({
   sekil: z.enum(SEKIL_DURUMLARI),
   // Aktif kural sayısı: 0 ise ekran "Henüz kural yok" der.
   kuralSayisi: z.number().int(),
-  // Model yokken değerlendirilmeyen şekil kuralı sayısı.
+  // Bakılamayan şekil kuralı sayısı ve nedene göre dağılımı (yalnız sıfırdan büyük olanlar). Bakılamayan kural "tutmadı" değildir.
   degerlendirilmeyen: z.number().int(),
+  bakilmayanlar: z.array(z.object({ neden: z.enum(BAKILMAMA_NEDENLERI), sayi: z.number().int().min(1) })),
   oneriler: z.array(operasyonOnerisi),
 });
 

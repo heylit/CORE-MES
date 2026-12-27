@@ -19,9 +19,16 @@
   (`ChFi3d.DefineConnectType`: içbükey, dışbükey, teğet; 1 dereceden küçük kırılma teğet) çıkar; kural `kurallar.ts`
   `ozellikleriTani` saftır. Yüz sırası şeklin yüz dizinindedir (`TopExp.MapShapes`, aynı yüz bir kez); `geometri_yuz.sira` ve
   `geometri_ozellik.yuzler` bu sıradır. Delik derinliği girişten dibe eksen boyudur; çapraz delikle kesilen ya da iki duvardan geçen aynı
-  çaplı delik tek delik sayılır (matkap tek geçer); boşluğa bakan uçta dip varsa iki ayrı kör deliktir (4914). Eski okumalar
-  kendiliğinden yenilenmez: model "Yeniden hesapla" ile ya da yeni revizyonla düzelir. Eğik delik de tanınır (eksen yönünden bağımsız; `GEO-OZ9`). Tanınmayan: cep, kanal, basamak, diş,
-  tolerans (PMI); düzlem pah yalnız iki düzlem arasında. Ölçüler yalnız sentetik modelle denendi; gerçek dosyada oran bilinmiyor.
+  çaplı delik tek delik sayılır (matkap tek geçer); boşluğa bakan uçta dip varsa iki ayrı kör deliktir (4914). Eğik delik de tanınır (eksen yönünden bağımsız; `GEO-OZ9`). Tanınmayan: diş, tolerans (PMI); düzlem pah yalnız iki düzlem arasında. Ölçüler yalnız sentetik modelle denendi; gerçek dosyada oran bilinmiyor.
+- Cep ve kanal (4408): aynı okumadan iki ek bilgi alınır: kenarın düzlem yüzün dış sınırında olup olmadığı (`BRepTools.OuterWire`) ve
+  yüzün köşe noktaları (derinlik ve boy bunların izdüşümüdür). Satırlar eski beş türden sonra yazılır; süre, kalibrasyon ve imza yalnız
+  `temelOzellikler`'i okur, yeni tür eklenince de öyle kalmalıdır. Tanıma değişirse `TANIMA_SURUMU` artırılır: eski modeller kuyruk boşken
+  yeniden okunur, analiz ve yüz satırları değişmez (yüzey işaretleri yüz sırasına bağlıdır). 5.436 yüzlü sentetik parçada toplam okuma
+  yaklaşık yüzde 3 uzadı. Tanınmayan: boydan boya cep, eğimli duvar, eğri ya da pahlı taban, T kanal,
+  bütün yüzleri bspline yazılmış dosya (özet null döner). `ic` cep ve kanalda "delik içinde"dir (göbekteki kama kanalı): karşılıklı iki
+  duvarın ağzı iç silindirde ve silindir ağzın karşısını kapatıyor. Konik delik ve kare boşluk bunun dışındadır; dibinden kendinden
+  geniş delik geçen dış kanal da yanlışlıkla "delik içinde" sayılır. Yeniden okuma bütün özellik satırlarını yeniler (4914 delik düzeltmesi
+  eski modellere de iner); delik, pah ya da radyüs sayısı değiştiyse imza silinir, sonraki imza turu yazar. Gerçek dosyada oran bilinmiyor.
 - Montaj ağacı (kart 2109, M1; 2101-1 b): occt-import-js'in aynı okumasından (`root`), ek okuma ve paket yok. Düğümler montajdır, parçalar
   düğümün ağlarıdır; ağ konumları dünya koordinatındadır (yerleşim uygulanmış; paketin CAx-IF as1 örneğiyle ve `montajStep` ile denendi).
   Alt düğümü olmayan tek ağlı düğüm parçanın kendisidir: bazı yazıcılar parçayı düğüm yapar ve ağa genel ad verir (as1_pe_203'te ağ adı
