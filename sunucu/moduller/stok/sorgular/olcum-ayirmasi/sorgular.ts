@@ -1,9 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
+import { HATALI_PAYI_DEGIL_SQL } from '../ortak/sorgular.ts';
 import { ARTAN_DEVRI_AKISI_SQL } from '../uretim/sorgular.ts';
 
 // 4877 D3c: emrin bir parçasının durduğu her satır. emrinPartisi: satırın lotu emrindir, bakiyenin tamamı onundur; ortak lotta emrin payı
 // hareketlerinin netidir (aynı bölünmenin öteki emirlerinin fazladan aldığı düşülmüş). numunede: oraya numune diye götürülmüş parça.
+// Hatalı parçanın -H'deki payı burada yoktur: önceki adımın hâlinde karar bekler, ölçümle ayrılan parça sanılırdı.
 export interface EmrinParcaSatiri {
   konumId: number; konumTur: KonumTuru; konumAd: string; istasyonId: number | null; partiId: number | null; kaliteDurumu: KaliteDurumu;
   emrinPartisi: boolean; bakiye: string; yolda: string; net: string; emrinYoldasi: string; numunede: string;
@@ -39,7 +41,7 @@ export const emrinParcaSatirlari = (
          SELECT sum(t.miktar) AS m FROM stok_teslim t
           WHERE t.durum = 'teslim' AND t.kaynak_kimligi LIKE 'numune:%' AND t.hedef_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
             AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.uretim_emri_id = ANY($3::int[])) u ON true
-      WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND b.miktar > 0 AND (p.uretim_emri_id = ANY($3::int[]) OR n.m > 0)
+      WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND b.miktar > 0 AND ${HATALI_PAYI_DEGIL_SQL('b')} AND (p.uretim_emri_id = ANY($3::int[]) OR n.m > 0)
       ORDER BY (k.tur = 'istasyon') DESC, b.ilk_giris, b.id`,
     [g.malzemeId, g.statuId, [...g.emirler], g.aile.map((a) => a.emirId), g.aile.map((a) => a.birimId)]);
 
