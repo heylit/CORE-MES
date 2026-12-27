@@ -85,7 +85,7 @@ describe('tuşun sayısı', () => {
 
 it('panel ana sayfada ve terminalde yoktur; Kokpit\'te şeritsizdir', () => {
   for (const y of ['/', '/uretim-terminali', '/uretim-terminali/12', '/profil/mini-pano']) expect(panelYeri(y)).toBe('yok');
-  expect(panelYeri('/plan')).toBe('seritsiz');
+  for (const y of ['/plan', '/plan/kokpit', '/plan/plan']) expect(panelYeri(y)).toBe('seritsiz');
   expect(panelYeri('/plan/malzeme')).toBe('tam');
   expect(panelYeri('/stok')).toBe('tam');
 });

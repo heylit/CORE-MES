@@ -127,8 +127,8 @@ export function tusSayisi(sayac: Komut['sayac'], veriler: ReadonlyMap<string, Ka
 // Panelin hiç çizilmediği sayfalar: aynı bilgi ekrandadır (Ana sayfa) ya da ekran tek işe ayrılmıştır (terminal, eski mini pano).
 // Okut kendi penceresidir, panelin üstünde açılır.
 const PANELSIZ = ['/uretim-terminali', '/profil/mini-pano'];
-// Kokpit bütün alanı kullanır: şerit çizilmez, panel menüden ve kısayolla açılır.
-const SERITSIZ = ['/plan'];
+// Kokpit ve Motor tahtası bütün alanı kullanır: şerit çizilmez, panel menüden ve kısayolla açılır.
+const SERITSIZ = ['/plan', '/plan/kokpit', '/plan/plan'];
 const altinda = (yol: string, kok: string) => yol === kok || yol.startsWith(`${kok}/`);
 export type PanelYeri = 'yok' | 'seritsiz' | 'tam';
 export function panelYeri(yol: string): PanelYeri {

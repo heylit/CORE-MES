@@ -177,7 +177,7 @@ export function Tuslar({ tuslar, veriler, eklenebilir = [], eylem, gidince }: {
         const ad = k.kisa === undefined || k.kisa === k.baslik ? k.baslik : `${k.kisa}: ${k.baslik}`;
         return (
           <Link key={k.anahtar} to={k.yol} title={k.baslik} aria-label={sayi === null ? ad : `${ad}, ${String(sayi)} bekliyor`} onClick={gidince}>
-            <span><Simge ad={k.simge} />{sayi !== null && <i className="mono">{sayi > 99 ? '99+' : sayi}</i>}</span>{k.kisa}
+            <span><Simge ad={k.simge} />{sayi !== null && <i className="mono" aria-hidden="true">{sayi > 99 ? '99+' : sayi}</i>}</span>{k.kisa}
           </Link>
         );
       })}

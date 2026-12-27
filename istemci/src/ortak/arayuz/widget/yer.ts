@@ -6,6 +6,7 @@ const KENAR = 8;
 const PAY = 16;
 const ADIM = 24;
 const SERIT_BOY = 44;
+const ORNEK_ARASI = 24;
 const OLCUM_ARASI_MS = 250;
 export type Yer = NonNullable<PanelAyari['yer']>;
 
@@ -20,20 +21,31 @@ const altaYapisikMi = (el: Element): boolean => {
   return s.position === 'fixed' || (s.position === 'sticky' && s.bottom !== 'auto');
 };
 
-// Sayfanın altına yapışan çubuk ("Kaydet") örtülmez: varsa üst kenarı döner. Çubuk en alttan biraz yukarıda da durabilir (sipariş
-// formu); bu yüzden şerit boyunca bakılır.
-function altCubukUstu(icerik: Element, sol: number, en: number): number | null {
-  if (typeof document.elementsFromPoint !== 'function') return null;
-  const alt = icerik.getBoundingClientRect().bottom;
+const BASILAN = 'a[href], button, input, select, textarea, summary, [role="button"], [role="tab"], [role="slider"]';
+const kayarMi = (el: Element): boolean => el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY);
+
+// Şerit alt kenarı `alt` olacak biçimde durursa örteceği şeyin üst kenarı; örtmüyorsa null. İki şey örtülmez: sayfanın altına
+// yapışan çubuk ("Kaydet") ve kaymayan bir yerde duran düğme (Hazırlık'ın "İleri"si), çünkü o kaydırılarak kurtarılamaz.
+// Düğmenin ortası açıktaysa basılabilir, sayılmaz.
+function ortulen(icerik: Element, sol: number, en: number, alt: number): number | null {
   let ust: number | null = null;
-  const noktalar = [sol + 4, sol + en / 2, sol + en].flatMap((x) => [0, SERIT_BOY / 2, SERIT_BOY].map((y) => [Math.min(x, window.innerWidth - 2), alt - PAY - y] as const));
-  for (const [x, y] of noktalar) {
-    for (const oge of document.elementsFromPoint(x, y)) {
-      for (let el: Element | null = oge; el !== null && el !== icerik && icerik.contains(el); el = el.parentElement) {
-        const r = el.getBoundingClientRect();
-        if (altaYapisikMi(el) && r.height < window.innerHeight / 3) ust = Math.min(ust ?? r.top, r.top);
+  const dikey = [0, SERIT_BOY / 2, SERIT_BOY].map((y) => alt - y);
+  const yatay = Array.from({ length: Math.ceil(en / ORNEK_ARASI) + 1 }, (_, i) => Math.min(sol + 4 + i * ORNEK_ARASI, sol + en, window.innerWidth - 2));
+  const bakilan = new Set<Element>();
+  for (const oge of yatay.flatMap((x) => dikey.flatMap((y) => document.elementsFromPoint(x, y)))) {
+    if (bakilan.has(oge) || !icerik.contains(oge)) continue;
+    bakilan.add(oge);
+    let kayan = kayarMi(icerik), dugme: number | null = null;
+    for (let el: Element | null = oge; el !== null && el !== icerik; el = el.parentElement) {
+      const r = el.getBoundingClientRect();
+      if (r.height < window.innerHeight / 3) {
+        if (altaYapisikMi(el)) ust = Math.min(ust ?? r.top, r.top);
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        if (el.matches(BASILAN) && x >= sol && x <= sol + en && y <= alt && y >= alt - SERIT_BOY) dugme = Math.min(dugme ?? r.top, r.top);
       }
+      kayan ||= kayarMi(el);
     }
+    if (!kayan && dugme !== null) ust = Math.min(ust ?? dugme, dugme);
   }
   return ust;
 }
@@ -42,8 +54,17 @@ function varsayilanYer(en: number): Yer {
   const icerik = document.querySelector(ICERIK);
   if (icerik === null) return { sol: PAY, alt: PAY };
   const r = icerik.getBoundingClientRect();
-  const ust = altCubukUstu(icerik, r.left + PAY, en);
-  return { sol: r.left + PAY, alt: window.innerHeight - (ust === null ? r.bottom - PAY : ust - KENAR) };
+  const sol = r.left + PAY;
+  let alt = r.bottom - PAY;
+  if (typeof document.elementsFromPoint === 'function') {
+    // Çubuğun üstünde bir sıra düğme daha olabilir; sayfanın ortasına kadar çıkılmaz.
+    for (let i = 0; i < 3; i++) {
+      const ust = ortulen(icerik, sol, en, alt);
+      if (ust === null || ust - KENAR < window.innerHeight / 2) break;
+      alt = ust - KENAR;
+    }
+  }
+  return { sol, alt: window.innerHeight - alt };
 }
 
 // Şerit kayan sayfanın son satırını örtmesin: içerik kayıyorsa sonuna şerit boyu kadar boşluk eklenir (widget.css).

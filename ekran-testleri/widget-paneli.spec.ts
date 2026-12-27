@@ -99,7 +99,11 @@ async function enKotuKarsitlik(page: Page): Promise<{ oran: number; metin: strin
     for (let n = gez.nextNode(); n !== null; n = gez.nextNode()) {
       const ust = n.parentElement!;
       const a = document.createRange(); a.selectNodeContents(n);
-      const r = a.getBoundingClientRect();
+      // Üç noktayla kesilen satırın yalnız görünen kısmı ölçülür.
+      const tam = a.getBoundingClientRect();
+      let sag = tam.right;
+      for (let e: Element | null = ust; e !== null && e !== p; e = e.parentElement) if (getComputedStyle(e).overflowX !== 'visible') sag = Math.min(sag, e.getBoundingClientRect().right);
+      const r = new DOMRect(tam.left, tam.top, Math.max(0, sag - tam.left), tam.height);
       if ((n.textContent ?? '').trim() === '' || r.width < 3 || ust.closest('[hidden], .tc-wg-okunur') !== null || r.bottom > gorunen.bottom || (r.top < gorunen.top && ust.closest('.tc-wg-kayan') !== null)) continue;
       const s = getComputedStyle(ust);
       cikan.push({ metin: (n.textContent ?? '').trim(), renk: renk(ust instanceof SVGElement ? s.fill : s.color), kutu: [r.left - kok.left, r.top - kok.top, r.width, r.height] });
@@ -191,6 +195,17 @@ test.describe('sayfalarla birlikte', () => {
       })).toEqual([]);
     });
   }
+
+  test('kaymayan sayfanın altındaki düğme şeridin altında kalmaz (P7)', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name === 'g360', 'telefonda şerit yok');
+    await ac('/cnc-kurulum/yeni/hazirlik');
+    await expect(serit(page)).toBeVisible();
+    await expect(page.locator('.tc-ck-hz-eylem button').first()).toBeVisible();
+    await expect.poll(() => page.locator('.tc-ck-hz-eylem button').evaluateAll((l) => l.filter((d) => {
+      const r = d.getBoundingClientRect();
+      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.tc-wg-serit') !== null;
+    }).map((d) => d.textContent))).toEqual([]);
+  });
 
   test('sayfada yarım form varken tuşa basınca çıkış sorulur; "Burada kal" yazılanı tutar (P3)', async ({ page, ac }) => {
     await ac('/siparisler?yeni=1');
