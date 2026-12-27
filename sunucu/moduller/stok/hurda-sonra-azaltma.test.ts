@@ -4,7 +4,12 @@ import { GRUPLAR, hurdaAzaltmaOrtami } from './hurda-sonra-azaltma-ortak.test.ts
 const HEPSI = Object.keys(GRUPLAR);
 describe('5153 hurda sayılmış parçadan düştükten sonra sağlam azaltılır, düz rota (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
   hurdaAzaltmaOrtami('stok_hurda_azaltma').dene([
-    { rota: 'düz', op: 20, elle: 0, gruplar: HEPSI },
+    { rota: 'düz', op: 20, elle: 0, gruplar: HEPSI.slice(0, 2) },
+  ]);
+});
+describe('5153 hurda sayılmış parçadan düştükten sonra sağlam azaltılır, düz rota, öteki sıralar (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
+  hurdaAzaltmaOrtami('stok_hurda_azaltma_oteki').dene([
+    { rota: 'düz', op: 20, elle: 0, gruplar: HEPSI.slice(2) },
   ]);
 });
 describe('5153 hurda sayılmış parçadan düştükten sonra sağlam azaltılır, düz rota, ilk adım (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
