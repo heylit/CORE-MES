@@ -665,7 +665,7 @@ export function hataliParcaDegerleri(h: HataliKaydiOzeti, basim: Date, lotAkisin
     qr: ozetKod(`${KOD_ONEKI['uretim-emri']}:${h.hedefEmir.id}`, {
       HP: String(h.id), OP: String(h.isEmri.opNo), ADT: String(h.adet), KRR: HATALI_KARAR_KODU[h.karar ?? 'bekliyor'],
     }, ['UE', 'HP', 'OP', 'ADT', 'KRR', 'BT'], basim),
-    durum: h.karar === null ? 'KARAR BEKLİYOR' : HATALI_DURUM_ADLARI[h.karar],
+    durum: hataliKararAdi(h.karar),
     emirNo: birlestir([h.uretimEmri.emirNo, kol]),
     parca: birlestir([h.uretimEmri.parcaNo, h.uretimEmri.parcaAd]),
     islem: `OP ${h.isEmri.opNo} ${h.isEmri.ad}`,
@@ -914,10 +914,11 @@ export function malzemeKartiBekleyenleri(
 // EM-33 (2223-2 a): hatalı parça etiketi terminalde ayrılınca ve kalite rework, hurda ya da red deyince basılır. Kabul ve şartlı kabul
 // parçayı hattına döndürür; etiket beklemez. Olay zamanı karar varsa karar anı, yoksa ayrılma anıdır. 4877: bir kısmına karar verilince
 // partinin etiketi geçersizleşir; ayrılan her kararda, kalan da son ayrılma anıyla yeniden etiket bekler.
+export const hataliKararAdi = (karar: HataliKaydiOzeti['karar']): string => (karar === null ? 'KARAR BEKLİYOR' : HATALI_DURUM_ADLARI[karar]);
 const HATALI_ETIKETLI_KARAR: ReadonlySet<string> = new Set(['rework', 'hurda', 'red']);
-export const hataliAdayi = (h: Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isEmri' | 'hurdaNedeni' | 'adet' | 'karar'>): { tur: 'hatali-parca'; id: number; baslik: string; ayrinti: string } => ({
+export const hataliAdayi = (h: Pick<HataliKaydiOzeti, 'id' | 'adet' | 'karar'> & { uretimEmri: { emirNo: string }; isEmri: { opNo: number }; hurdaNedeni: { ad: string } }): { tur: 'hatali-parca'; id: number; baslik: string; ayrinti: string } => ({
   tur: 'hatali-parca', id: h.id, baslik: `${h.uretimEmri.emirNo} OP ${String(h.isEmri.opNo)}`,
-  ayrinti: [h.karar === null ? 'KARAR BEKLİYOR' : HATALI_DURUM_ADLARI[h.karar], `${String(h.adet)} adet`, h.hurdaNedeni.ad].join(' · '),
+  ayrinti: [hataliKararAdi(h.karar), `${String(h.adet)} adet`, h.hurdaNedeni.ad].join(' · '),
 });
 type HataliBekleyenKaydi = Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isEmri' | 'hurdaNedeni' | 'adet' | 'zaman' | 'karar' | 'kararZamani' | 'bolunenKayitId'>;
 // Etiketin yazdığı son olay: kararı, bölündüyse son ayrılma, ikisi de yoksa ayrılma anı. Önceki basım bu olaydan sonra geçersizdir.
