@@ -123,8 +123,8 @@ function firmaBazinda<T extends { firmaId: number }>(satirlar: readonly T[]): Ma
   return m;
 }
 
-export async function firmaKayitlari(db: Db): Promise<FirmaKayitlariCevabi> {
-  const l = await sorgular.firmaKayitlari(db, FIRMA_LISTESI_SINIRI);
+export async function firmaKayitlari(db: Db, sinir = FIRMA_LISTESI_SINIRI): Promise<FirmaKayitlariCevabi> {
+  const l = await sorgular.firmaKayitlari(db, sinir);
   const idler = l.map((f) => f.id);
   const adlar = new Map((await agacOku(db) ?? []).map((d) => [ANAHTAR(d.tur, d.kod), d.ad]));
   const kategoriler = firmaBazinda(await sorgular.firmaKategorileri(db, idler));

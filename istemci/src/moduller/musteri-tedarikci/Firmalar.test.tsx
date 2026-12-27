@@ -399,6 +399,21 @@ describe('Sayfa ve kart sırası (5360)', () => {
     expect(within(panel).getByText('50 / 51')).toBeTruthy();
   });
 
+  it('T16 sıralama tersine çevrilince oklar listenin yeni sırasını izler', async () => {
+    liste = { firmalar: uret(3), toplam: 3 };
+    sunucuKur(OKUYUCU);
+    ac('/musteri-tedarikci');
+    await screen.findByText('Ornek Firma 100');
+    fireEvent.click(within(within(tablom()).getByRole('columnheader', { name: /^Firma/ })).getByRole('button', { name: /^Firma(?! sütunu)/ }));
+    await waitFor(() => expect(gorunenler()).toEqual(['Ornek Firma 102', 'Ornek Firma 101', 'Ornek Firma 100']));
+    fireEvent.click(screen.getByText('Ornek Firma 102'));
+    const panel = await screen.findByRole('dialog');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Sonraki firma' }));
+    expect(within(panel).getByText('2 / 3')).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Sonraki firma' }));
+    expect(within(panel).getByText('3 / 3')).toBeTruthy();
+  });
+
   it('T12 bağlantıyla gelen süzgeç dışı firmanın kartı açılır, oklar basılmaz; olmayan firmada ileti', async () => {
     sunucuKur(OKUYUCU);
     ac('/musteri-tedarikci?tur=tedarikci&firma=10');

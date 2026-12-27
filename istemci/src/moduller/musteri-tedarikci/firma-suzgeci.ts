@@ -37,8 +37,7 @@ export function suzgecSayilari(l: readonly FirmaKaydi[]): Record<FirmaSuzgeci, n
 const rakamlar = (m: string): string => m.replace(/\D/g, '');
 // Ülke ve şehirler arası öneki atılmış numara: 0532…, +90 532…, 90532… ve 0090532… aynı numaradır.
 function yalinNumara(m: string): string {
-  let d = rakamlar(m).replace(/^00/, '');
-  if (/^90\d{10,11}$/.test(d)) d = d.slice(2);
+  const d = rakamlar(m).replace(/^00/, '').replace(/^90(?=\d{10,11}$)/, '');
   return /^0\d{10}$/.test(d) ? d.slice(1) : d;
 }
 // Yalnız numara gibi yazılan arama telefonda aranır; üç haneden kısası her numarada geçer.
@@ -48,7 +47,7 @@ function telefonEslesir(telefon: string | null, aranan: string): boolean {
   const n = yalinNumara(telefon);
   if (n === '') return false;
   const ham = rakamlar(aranan).replace(/^00/, '');
-  return [`90${n}`, `0${n}`].some((t) => t.includes(ham) || t.includes(yalinNumara(aranan)));
+  return [`90${n}`, `0${n}`].some((t) => t.includes(ham));
 }
 
 // Sade metin firma başına bir kez kurulur: 5000 firmada her harfte yeniden kurmak yazmayı geciktirir.
