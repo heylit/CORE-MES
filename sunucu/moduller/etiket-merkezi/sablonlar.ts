@@ -56,7 +56,8 @@ const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
     { anahtar: 'karar', ad: 'Karar veren, zaman, NCR no, not' }, { anahtar: 'kararSimge', ad: 'Karar piktogramı' },
   ],
   'sevk-koli': [
-    { anahtar: 'qr', ad: 'Kod (UE, kalemin emri)' }, { anahtar: 'musteri', ad: 'Müşteri' }, { anahtar: 'parca', ad: 'Parça no ve adı' },
+    { anahtar: 'qr', ad: 'Kod (UE, kalemin emri)' }, { anahtar: 'musteri', ad: 'Müşteri' }, { anahtar: 'musteriSiparisNo', ad: 'Müşteri sipariş no' }, { anahtar: 'parca', ad: 'Parça no ve adı' },
+    { anahtar: 'revizyon', ad: 'Revizyon (emre seçilen)' }, { anahtar: 'lot', ad: 'Sevkin lotu ya da "Birden çok lot"' },
     { anahtar: 'adet', ad: 'Koli içi adet' }, { anahtar: 'koli', ad: 'Koli sırası (n/N)' }, { anahtar: 'koliSira', ad: 'Koli sırası, kısa' }, { anahtar: 'adetSayi', ad: 'Koli içi adet, sayı' }, { anahtar: 'adetBaslik', ad: 'Adet başlığı (koli içi ya da kalem toplamı)' }, { anahtar: 'emirNo', ad: 'Emir no' }, { anahtar: 'sevk', ad: 'Sevk tarihi ve belge no' },
   ],
   // Teslimde basılan malzeme etiketi (4404): değerler teslim kaydından; yapıldığı kaynak, sonraki seçilen hedef yer.
@@ -182,6 +183,29 @@ const sevkKutulari = ozel('koli kutuları', 13.2, (y, yer) => {
     bandKutusu(x2, y, w, 12.4), metin(x2 + 1.2, y + 0.6, w - 2, 2.2, 1.9, '=KOLİ', false, { ters: true }), metin(x2 + 1.2, y + 2.8, w - 2, 7, 5.6, 'koliSira', true, { ters: true }),
   ];
 });
+// Uzun müşteri adı kesilmesin diye kutu iki küçük satır alır; kısa ad tek satırda büyük kalır. Parça adında da öyledir.
+const sevkMusterisi = ozel('MÜŞTERİ', 11.25, (y, yer) => [
+  metin(yer.bx, y, yer.bw, 2.2, 1.8, '=MÜŞTERİ', false, { kosul: 'musteri' }), metin(yer.bx, y + 2.3, yer.bw, 8.75, 6, 'musteri', true),
+]);
+const sevkParcasi = ozel('PARÇA · REV', 6.7, (y, yer) => {
+  const w = yer.bw * 0.8;
+  return [
+    metin(yer.bx, y, w - 1, 2.2, 1.8, '=PARÇA', false, { kosul: 'parca' }), metin(yer.bx, y + 2.3, w - 1, 4.15, 2.8, 'parca'),
+    metin(yer.bx + w, y, yer.bw - w, 2.2, 1.8, '=REV', false, { kosul: 'revizyon' }), metin(yer.bx + w, y + 2.3, yer.bw - w, 4.15, 2.8, 'revizyon', true),
+  ];
+});
+// Emir no parça numarasını da taşır, uzundur: başlıklar dar tutulur, genişliğin çoğu emre kalır.
+const sevkLotuVeEmri = ozel('LOT · EMİR', 3.5, (y, yer) => {
+  const w = yer.bw * 0.38;
+  return [
+    metin(yer.bx, y + 0.45, 5.4, 2.2, 1.8, '=LOT', false, { kosul: 'lot' }), metin(yer.bx + 5.4, y, w - 6, 3, 2.5, 'lot', true),
+    metin(yer.bx + w, y + 0.45, 5.8, 2.2, 1.8, '=EMİR', false, { kosul: 'emirNo' }), metin(yer.bx + w + 5.8, y, yer.bw - w - 6.4, 3, 2.5, 'emirNo', true),
+  ];
+}, true);
+const sevkBloklari = [
+  sevkMusterisi, satir('MÜŞTERİ SİPARİŞ NO', 'musteriSiparisNo', 2.8), sevkParcasi, sevkKutulari,
+  sevkLotuVeEmri, yanSatir([['SEVK · BELGE', 'sevk', 1]]),
+];
 const sevkYukari = ozel('yön oku', 10, (y, yer) => [simge(yer.bx, y, 9, '=yok:yukari'), metin(yer.bx + 11, y + 2.8, yer.bw - 11, 3.4, 2.8, '=Bu yüz yukarı', true)]);
 
 // Yazıcı denemesi: Türkçe harf, ters yazı ve piktogramlar; yazıcının bunları basabildiği burada görülür. İkinci kod eski QR'dır (yalnız kimlik).
@@ -234,7 +258,7 @@ const KARE_SABLONLARI = (): Sablon[] => [
   }),
   kare('sevk-koli-100x100', 'Sevk kolisi 100x100', 'sevk-koli', {
     turAdi: 'SEVK KOLİSİ', simge: 'siyah:koli',
-    bloklar: [ana('musteri', 6, { baslik: 'MÜŞTERİ', kosul: 'musteri' }), satir('PARÇA', 'parca', 3), sevkKutulari, satir('EMİR', 'emirNo', 3.2), satir('SEVK · BELGE', 'sevk', 2.8), ],
+    bloklar: sevkBloklari,
   }),
 ];
 
@@ -304,7 +328,7 @@ const SERIT_SABLONLARI: readonly Sablon[] = [
   }),
   dene('sevk-koli-100x75', 'Sevk kolisi 100x75', 'sevk-koli', 100, 75, {
     turAdi: 'SEVK KOLİSİ', simge: 'siyah:koli',
-    bloklar: [govdeBasligi('SEVK KOLİSİ'), ana('musteri', 6, { baslik: 'MÜŞTERİ', kosul: 'musteri' }), satir('PARÇA', 'parca', 3), sevkKutulari, satir('EMİR', 'emirNo', 3.2), satir('SEVK · BELGE', 'sevk', 2.8), sevkYukari],
+    bloklar: [govdeBasligi('SEVK KOLİSİ'), ...sevkBloklari, sevkYukari],
   }),
   dene('hatali-parca-100x50', 'Hatalı parça 100x50', 'hatali-parca', 100, 50, {
     turAdi: 'HATALI PARÇA', simge: 'kararSimge', simgeAlani: true, cerceve: 'redCerceve',
@@ -378,7 +402,7 @@ export const ORNEK_DEGERLER: Record<SablonTuru, AlanDegerleri> = {
   },
   'sevk-koli': {
     qr: ozetOrnegi('UE:4512', { NN: '1-4', SVK: 'ORN-1', PRC: 'ORN-FL-01', ADT: '50' }, ['UE', 'NN', 'SVK', 'PRC', 'ADT', 'BT']), musteri: 'Örnek Müşteri', parca: 'ORN-FL-01 · Örnek flanş', adet: 'Koli içi 50 adet', koli: 'Koli 1/4', koliSira: '1/4', adetSayi: '50', adetBaslik: 'KOLİ İÇİ',
-    emirNo: 'UE-004512', sevk: '30.10.2026 · Belge ORN-1',
+    emirNo: 'UE-004512', sevk: '30.10.2026 · Belge ORN-1', musteriSiparisNo: 'ORN-PO-2026-118', revizyon: 'B', lot: 'UL-2600001',
   },
   'hatali-parca': {
     qr: ozetOrnegi('UE:4513', { HP: '7', OP: '20', ADT: '2', KRR: 'BEKLIYOR' }, ['UE', 'HP', 'OP', 'ADT', 'KRR', 'BT']), durum: 'KARAR BEKLİYOR', emirNo: 'UE-004512 · kol UE-004513', parca: 'ORN-FL-01 · Örnek flanş', islem: 'OP 20 Örnek frezeleme',

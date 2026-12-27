@@ -9,7 +9,7 @@ import { revizyonParalelOplari, urunAgaci, yururluktekiRevizyonId } from '../rot
 import { malzemeGelisTarihleri } from '../satin-alma/disari.ts';
 import { artanIhtiyacParcalari, emirlerinSerbestHareketleri, fasonGkkDurumu, girisKontroluBekleyenleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
 import { acikEmirCiktilari, acikEmirlerVeUstler, emirAdimlari, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
-import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, dagitimCiktisi, emirlerinParalelOplari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type CiktiSatiri, type HazirLot, type LotAdayEmri, type MrpGirdisi, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
+import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, dagitimCiktisi, emirlerinParalelOplari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, ustKayitIhtiyaclari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type CiktiSatiri, type HazirLot, type LotAdayEmri, type MrpGirdisi, type MrpSatiri, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
 
 // Stok ve satın almanın kendi okuma uçlarındaki işlemler (stok/uclar.ts OKUMA, satin-alma/uclar.ts).
@@ -125,10 +125,16 @@ export async function revizyonluStoklar(db: Db, nolar: number[], turler: Readonl
   return { stoklar, revizyonlar, disarida, bekleyen };
 }
 
+export interface MalzemeIhtiyaci {
+  stokGorunur: boolean; satinAlmaGorunur: boolean; urunsuzEmir: number;
+  satirlar: (Pick<MrpSatiri, 'brut' | 'serbest' | 'disarida' | 'acikSiparis' | 'net' | 'emniyetPayi' | 'eksikTarihi'>
+    & { isler: { emirId: number; emirNo: string; gun: string | null; miktar: number; acilanKod: string | null }[] })[];
+}
+
 // 1472 M1 (1522 a): açık emirlerin malzeme ihtiyacı, brüt ve net; yalnız okur, patlatma kaydı yazmaz (ürün ağacı bellekte açılır).
 // 1545 a: stok (serbest, kritik seviye) ve açık satın alma okuyanın kendi yetkisiyle okunur; göremeyene o alanlar ve net boş gelir.
 // Görünmeyen stok açılımda yok sayılır (yarı mamul tamamı üretilecek gibi açılır), görünmeyen sipariş düşülmez.
-export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now()): Promise<MrpIhtiyaciCevabi> {
+async function mrpHesabi(db: Db, kullanici: Kullanici) {
   const stokGorunur = birini(kullanici, STOK_OKUR);
   const satinAlmaGorunur = birini(kullanici, SATIN_ALMA_OKUR);
   const { emirler, ustler } = await acikEmirlerVeUstler(db);
@@ -185,13 +191,18 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
 
   const dugumler = [...new Set(satirlar.flatMap((x) => x.hazirLotlar.flatMap((h) => (h.dugumMalzemeId === null ? [] : [h.dugumMalzemeId]))))];
   for (const [no, x] of await malzemeOzetleri(db, dugumler.filter((no) => !tumKartlar.has(no)))) tumKartlar.set(no, x);
-  const kart = (no: number) => tumKartlar.get(no);
+  // B-2499-5: ürünü olmayan da bileşeni hiç olmayan da (rotada malzeme tanımsız) emrin ihtiyacı hesaplanamaz; sessiz düşmez.
+  const urunsuzEmir = emirler.filter((e) => (ihtiyaclar.get(e.id) ?? []).length === 0).length;
+  return { stokGorunur, satinAlmaGorunur, urunsuzEmir, satirlar, revizyonlar, kartlar: tumKartlar };
+}
+
+export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now()): Promise<MrpIhtiyaciCevabi> {
+  const { stokGorunur, satinAlmaGorunur, urunsuzEmir, satirlar, revizyonlar, kartlar } = await mrpHesabi(db, kullanici);
+  const kart = (no: number) => kartlar.get(no);
   return {
     hesaplanan: new Date(simdi).toISOString(),
-    stokGorunur, satinAlmaGorunur,
-    // B-2499-5: ürünü olmayan da bileşeni hiç olmayan da (rotada malzeme tanımsız) emrin ihtiyacı hesaplanamaz; sessiz düşmez.
-    urunsuzEmir: emirler.filter((e) => (ihtiyaclar.get(e.id) ?? []).length === 0).length,
-    satirlar: satirlar.map(({ malzemeNo, acilanlar, hazirLotlar, ...x }) => ({
+    stokGorunur, satinAlmaGorunur, urunsuzEmir,
+    satirlar: satirlar.map(({ malzemeNo, acilanlar, hazirLotlar, isler: _isler, ...x }) => ({
       ...x,
       // Stok yok sayılan hesapta düşen miktar gerçek değildir.
       fasondan: stokGorunur ? x.fasondan : null,
@@ -210,4 +221,18 @@ export async function emrinMrpIhtiyaci(db: Db, kullanici: Kullanici, emirId: num
   if (emir === null) throw bulunamadi('Üretim emri bulunamadı.');
   const hepsi = await mrpIhtiyaci(db, kullanici, simdi);
   return { ...hepsi, urunsuzEmir: 0, satirlar: hepsi.satirlar.filter((s) => s.emirler.includes(emir.emirNo)) };
+}
+
+// Malzeme 360'ın "Gidecek" bölümü: tek malzemenin satırları, `mrpIhtiyaci` ile aynı hesaptan. Süzme hesaptan sonradır: stok ve sipariş
+// malzemeler ve işler arasında orada paylaşılır. Aynı kart hem açılan ürün hem alt malzeme ise iki satırı vardır. Okuma yetkisini
+// (`plan.planlama-oku`) çağıran korur.
+export async function malzemeninIhtiyaci(db: Db, kullanici: Kullanici, malzemeNo: number): Promise<MalzemeIhtiyaci> {
+  const h = await mrpHesabi(db, kullanici);
+  return {
+    stokGorunur: h.stokGorunur, satinAlmaGorunur: h.satinAlmaGorunur, urunsuzEmir: h.urunsuzEmir,
+    satirlar: h.satirlar.filter((s) => s.malzemeNo === malzemeNo).map((s) => ({
+      brut: s.brut, serbest: s.serbest, disarida: s.disarida, acikSiparis: s.acikSiparis, net: s.net, emniyetPayi: s.emniyetPayi, eksikTarihi: s.eksikTarihi,
+      isler: s.isler.map(({ acilan, ...i }) => ({ ...i, acilanKod: acilan === null ? null : h.kartlar.get(acilan)?.kod ?? null })),
+    })),
+  };
 }

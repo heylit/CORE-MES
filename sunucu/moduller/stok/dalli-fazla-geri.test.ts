@@ -36,7 +36,8 @@ const PAKETLER: Record<string, readonly Durum[]> = {
   'dalların birleştiği son adımda, iki parti, öteki sıralar': [[30, 0, 3, HEPSI.slice(7)]],
   'malzemesi elle verilmişken ara adımda': [[12, 6, 3, HEPSI.slice(0, 3)]],
   'malzemesi elle verilmişken ara adımda, birden çok geri alma': [[12, 6, 3, HEPSI.slice(3, 5)]],
-  'malzemesi elle verilmişken son adımda': [[30, 6, 3, [FAZLA, YERINE, ARAYA]], [30, 18, 3, [FAZLA]]],
+  'malzemesi elle verilmişken son adımda': [[30, 6, 3, [FAZLA, YERINE]]],
+  'malzemesi elle verilmişken son adımda, araya giren parti ve hepsi verilen': [[30, 6, 3, [ARAYA]], [30, 18, 3, [FAZLA]]],
 };
 for (const [n, [paket, durumlar]] of Object.entries(PAKETLER).entries()) describe(`5152 dallı işte geri alınan fazla sayım, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
   const { kanalSec, kur, dagit, verildi, uyarilar, sayimYaz, basla, bitir, say, stok, toplam } = hataliElleOrtami(`stok_dalli_fazla_geri_${n}`);

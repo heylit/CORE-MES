@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import type { Malzeme360Cevabi, MalzemeAramaCevabi } from '#paylasilan/sozlesme/malzeme-izi.ts';
+import type { GidecekCevabi, Malzeme360Cevabi, MalzemeAramaCevabi } from '#paylasilan/sozlesme/malzeme-izi.ts';
 import { Malzeme360, MalzemeSec } from './Malzeme360.tsx';
 
 const ARAMA: MalzemeAramaCevabi = {
@@ -16,6 +16,7 @@ const V360: Malzeme360Cevabi = {
     { partiId: 1, lotNo: 'LT-000001', tedarikciPartiNo: 'TP-1', kayitZamani: '2026-10-28T11:20:00.000Z', acikNcr: true },
     { partiId: 2, lotNo: 'LT-000002', tedarikciPartiNo: null, kayitZamani: '2026-10-20T08:00:00.000Z', acikNcr: false },
   ],
+  tedarikciGorunur: false,
   paraGorunur: true,
   para: {
     ortalamaAlis: { tryBirimFiyat: '41.5', teslimSayisi: 3 },
@@ -24,8 +25,18 @@ const V360: Malzeme360Cevabi = {
   },
 };
 
+const GIDECEK: GidecekCevabi = {
+  ihtiyacDurumu: 'okundu', hesapsizIs: 0,
+  ihtiyac: { verilecek: '1360', serbest: '820', siparis: '420', fasonda: '0', eksik: '120', kritikPayi: '0', eksikTarihi: '2027-01-14' },
+  satirlar: [
+    { emirId: 71, emirNo: 'UE-ORN-71', gun: '2027-01-04', verilecek: '400', ayrilan: '400', urunler: [] },
+    { emirId: 75, emirNo: 'UE-ORN-75', gun: '2027-01-14', verilecek: '480', ayrilan: null, urunler: ['YM-ORN-33'] },
+    { emirId: 78, emirNo: 'UE-ORN-78', gun: null, verilecek: '480', ayrilan: null, urunler: [] },
+  ],
+};
+
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
-function sunucuKur(v: Malzeme360Cevabi = V360, islemler: string[] = []) {
+function sunucuKur(v: Malzeme360Cevabi = V360, islemler: string[] = [], gidecek: GidecekCevabi | number = GIDECEK) {
   const istekler: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
     const yol = adres.replace('/api', '');
@@ -33,6 +44,7 @@ function sunucuKur(v: Malzeme360Cevabi = V360, islemler: string[] = []) {
     if (yol === '/oturum') return json(200, { kullanici: { id: 5, ad: 'Deneme', islemler } });
     if (yol.startsWith('/malzeme-izi/malzemeler?')) return json(200, ARAMA);
     if (yol === '/malzeme-izi/malzemeler/9') return json(200, v);
+    if (yol === '/malzeme-izi/malzemeler/9/gidecek') return typeof gidecek === 'number' ? json(gidecek, { kod: 'SUNUCU', mesaj: 'Beklenmeyen hata' }) : json(200, gidecek);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Malzeme kartı bulunamadı.' });
   }));
   return istekler;
@@ -145,6 +157,73 @@ describe('Malzeme 360 (kart 1296)', () => {
     expect(await screen.findByText('Fiyatlar finans yetkisiyle görünür.')).toBeTruthy();
     expect(screen.getByText('Stokta bakiye ve açık sipariş yok.')).toBeTruthy();
     expect(screen.getByText('Bu kartın stok bakiyesi yok.')).toBeTruthy();
+  });
+
+  it('tedarikçi adı siparişin altında; adı olmayanda boş; görmeyen kişide başlık da değişmez', async () => {
+    const gelecek = [{ siparisNo: 'SA-1', tarih: null, miktar: '7', birim: 'kg', tedarikciAdi: 'ORN Çelik' }, { siparisNo: 'SA-2', tarih: null, miktar: '5', birim: 'kg', tedarikciAdi: null }];
+    sunucuKur({ ...V360, tedarikciGorunur: true, gelecek });
+    ac('/malzeme-izi/9');
+    const tablo = await screen.findByRole('table', { name: 'Açık sipariş satırları' });
+    expect(within(tablo).getByText('Sipariş ve tedarikçi')).toBeTruthy();
+    expect(within(tablo).getByText('SA-1').closest('td')!.textContent).toBe('SA-1ORN Çelik');
+    expect(within(tablo).getByText('SA-2').closest('td')!.textContent).toBe('SA-2');
+    cleanup();
+    sunucuKur();
+    ac('/malzeme-izi/9');
+    expect(within(await screen.findByRole('table', { name: 'Açık sipariş satırları' })).queryByText(/tedarikçi/i)).toBeNull();
+  });
+
+  describe('Gidecek (5314)', () => {
+    const tablo = () => screen.findByRole('table', { name: 'Malzemenin gideceği işler' });
+    const hucreler = async (no: string) => within((await screen.findByText(no)).closest('tr')!).getAllByRole('cell').map((h) => h.textContent);
+
+    it('iş, gereken gün, verilecek, ayrılan ve toplam eksik; planda günü olmayan "Planda değil"', async () => {
+      sunucuKur(V360, ['sayfa.uretim-emirleri']);
+      ac('/malzeme-izi/9');
+      await tablo();
+      expect(await hucreler('UE-ORN-71')).toEqual(['UE-ORN-71', '04.01.2027', '400 kg', '400 kg']);
+      expect(await hucreler('UE-ORN-75')).toEqual(['UE-ORN-75YM-ORN-33 için', '14.01.2027', '480 kg', '—']);
+      expect(await hucreler('UE-ORN-78')).toEqual(['UE-ORN-78', 'Planda değil', '480 kg', '—']);
+      expect((await screen.findByRole('link', { name: 'UE-ORN-71' })).getAttribute('href')).toBe('/uretim-emirleri/71');
+      expect(screen.getByText('Eksik 120 kg')).toBeTruthy();
+      expect(screen.getByText('Bütün açık işlere 1.360 kg verilecek. Serbest 820 kg, siparişte 420 kg. Malzeme 14.01.2027 gününde yetmiyor.')).toBeTruthy();
+    });
+
+    it('kritik seviye payı, fasondaki ve hesaba girmeyen iş yazılır; eksik bilinmiyorsa sıfır yazılmaz', async () => {
+      sunucuKur(V360, [], { ...GIDECEK, hesapsizIs: 2, ihtiyac: { ...GIDECEK.ihtiyac!, fasonda: '30', kritikPayi: '120', eksikTarihi: null } });
+      ac('/malzeme-izi/9');
+      expect(await screen.findByText('Bütün açık işlere 1.360 kg verilecek. Serbest 820 kg, siparişte 420 kg, fasonda 30 kg. Eksiğin 120 kg kadarı kritik seviye için. Malzemesi tanımsız 2 açık iş hesapta yok.')).toBeTruthy();
+      cleanup();
+      sunucuKur(V360, [], { ...GIDECEK, ihtiyac: { ...GIDECEK.ihtiyac!, serbest: null, eksik: null, kritikPayi: null, eksikTarihi: null } });
+      ac('/malzeme-izi/9');
+      expect(await screen.findByText('Bütün açık işlere 1.360 kg verilecek. Serbest stok bilinmiyor, siparişte 420 kg. Eksik hesaplanamadı.')).toBeTruthy();
+      expect(screen.queryByText(/^Eksik (\d|yok)/)).toBeNull();
+    });
+
+    it('ihtiyacı olmayan malzeme, planlama yetkisi olmayan kişi ve okunamayan hesap ayrı söylenir', async () => {
+      sunucuKur(V360, [], { ihtiyacDurumu: 'okundu', hesapsizIs: 0, ihtiyac: null, satirlar: [] });
+      ac('/malzeme-izi/9');
+      expect(await screen.findByText('Bütün açık işlerde bu malzemeye ihtiyaç yok.')).toBeTruthy();
+      cleanup();
+      const ayrilan = [{ emirId: 71, emirNo: 'UE-ORN-71', gun: null, verilecek: null, ayrilan: '400', urunler: [] }];
+      for (const [ihtiyacDurumu, metin] of [['yetki-yok', /Planlama yetkisiyle görünür/], ['okunamadi', /İhtiyaç okunamadı/]] as const) {
+        sunucuKur(V360, [], { ihtiyacDurumu, hesapsizIs: null, ihtiyac: null, satirlar: ayrilan });
+        ac('/malzeme-izi/9');
+        expect(await screen.findByText(metin)).toBeTruthy();
+        // Emir sayfasını açamayana iş no düz yazıdır; ihtiyaç sütunları hiç yoktur.
+        expect(await hucreler('UE-ORN-71')).toEqual(['UE-ORN-71', '400 kg']);
+        expect(screen.queryByRole('link', { name: 'UE-ORN-71' })).toBeNull();
+        expect(screen.queryByText(/^Eksik/)).toBeNull();
+        cleanup();
+      }
+    });
+
+    it('hesap hata verirse sayfanın geri kalanı açık kalır, yalnız bölüm yeniden dener', async () => {
+      sunucuKur(V360, [], 500);
+      ac('/malzeme-izi/9');
+      expect(await screen.findByRole('button', { name: /Yeniden/ })).toBeTruthy();
+      expect(screen.getByText('LT-000001')).toBeTruthy();
+    });
   });
 
   it('olmayan ya da hizmet kartı (404) "bulunamadı" der, yeniden dene sunmaz', async () => {

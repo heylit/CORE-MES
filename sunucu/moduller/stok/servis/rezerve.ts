@@ -1,0 +1,434 @@
+// Ayırma, kaldırma, statü taşıma ve çevirme, çıkışı geri alma.
+import type { Db } from '#cekirdek/db.ts';
+import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
+import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type {
+  KaliteDurumu,
+  RezerveEtKomutu,
+  RezerveKaldirKomutu,
+  RezervelerCevabi,
+  SahipsizStatuluCevabi,
+} from '#paylasilan/sozlesme/stok.ts';
+import { numaraAl } from '../../ayarlar/disari.ts';
+import { malzemeOzetleri } from '../../malzemeler/disari.ts';
+import {
+  UST_KAYIT_ISLEM,
+  adimliEmirAyrintisi,
+  bolunmeAileleri,
+  bolunmeAilesi,
+  emirDurumlari,
+  emirNolari,
+  uretimEmriOzeti,
+  uretimEmriOzetleri,
+  ustleriyleStoktanOnceKilitle,
+} from '../../uretim-emirleri/disari.ts';
+import {
+  type RezerveSecimi,
+  binde,
+  bindenMetin,
+  eksiOnceGeriAlimi,
+  eksiYeri,
+  fazlaCikislar,
+  kapaliIsIletisi,
+  rezerveSecimi,
+  rezerveSiniri,
+  sahipsizStatuluHesapla,
+} from '../kurallar.ts';
+import * as sorgular from '../sorgular.ts';
+import { biraktigiPay } from './birakilan-parca.ts';
+import { lotsuzAcik } from './eksi-kapat.ts';
+import { hamBekleyenler } from './verilen.ts';
+import { bakiyeDegistir, hareket, kilitliEksik, korumali, siraliKilitle } from './ortak.ts';
+import { type KaynakSatiri, kapaliIsSiniri } from './kapali-is.ts';
+import { artandanAyrilmasin, artaniAsmasin } from './artan-kapisi.ts';
+import {
+  emrinOrtuluPayi,
+  emrinSatirPayi,
+  kullanilabilirRezervler,
+  yerdekiPayiniAsmasin,
+} from './rezerv-emri.ts';
+import { adimStatusu } from './adim-plani.ts';
+import { type UretimYazimi, cikisToplami } from './yazim-tipleri.ts';
+
+// Statüdeki malzeme statüye geçiren emre ayrılır (rezerve). Ayrılan konumdan bağımsızdır; yalnız açık emrinki sayılır: emir kapanınca
+// ya da iptal edilince ayrılanı kendiliğinden kalkar.
+export async function acikRezerveler(db: Db, malzemeId: number, statuId: number | null): Promise<Map<number, bigint>> {
+  const satirlar = (await sorgular.rezerveler(db, [malzemeId])).filter((r) => r.statuId === statuId);
+  const durumlar = await emirDurumlari(db, satirlar.map((r) => r.uretimEmriId));
+  const acik = satirlar.filter((r) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(r.uretimEmriId) ?? ''));
+  return new Map(acik.map((r) => [r.uretimEmriId, binde(r.miktar)]));
+}
+// Emrin statüdeki henüz sayılmamış parçası (yoldaki dahil): sayım ayrılandan düşer. Red ve karar bekleyen parça sayılmaz.
+export async function kalanAyrilan(db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<bigint> {
+  const m = (await acikRezerveler(db, malzemeId, statuId)).get(uretimEmriId);
+  if (m === undefined) return 0n;
+  return (await kullanilabilirRezervler(db, [{ malzemeId, statuId, uretimEmriId, miktar: bindenMetin(m) }])).reduce((t, r) => t + binde(r.miktar), 0n);
+}
+// Emrin bu statüden (null: serbest stoktan) kullanabileceği: toplamdan başka açık emirlere ayrılan düşülür. Emir verilmezse bütün ayrılan
+// düşülür.
+export async function kullanilabilirStatu(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, istenen: bigint): Promise<bigint> {
+  const toplam = binde(await sorgular.statuToplami(db, malzemeId, statuId));
+  const digerleri = [...await acikRezerveler(db, malzemeId, statuId)].filter(([emir]) => emir !== uretimEmriId);
+  const sinir = rezerveSiniri(toplam, digerleri.reduce((t, [, m]) => t + m, 0n), istenen);
+  if (sinir >= istenen || digerleri.length === 0) return sinir;
+  if (statuId === null) {
+    // 5031: sevkiyat alanı statüsüz toplama girmez; işin orada duran parçası ayrılanında kalırsa öteki işlerin hakkından düşerdi.
+    const alanda = await sorgular.sevkiyatAlanindakiler(db, malzemeId, digerleri.map(([emir]) => emir));
+    return rezerveSiniri(toplam, digerleri.reduce((t, [emir, m]) => { const a = binde(alanda.get(emir) ?? '0'); return t + (a < m ? m - a : 0n); }, 0n), istenen);
+  }
+  // Başka emirlerin kullanılamayan parçası yalnız sınır yetmediğinde okunur (4823).
+  const kalan = await kullanilabilirRezervler(db, digerleri.map(([emir, m]) => ({ malzemeId, statuId, uretimEmriId: emir, miktar: bindenMetin(m) })));
+  return rezerveSiniri(toplam, kalan.reduce((t, r) => t + binde(r.miktar), 0n), istenen);
+}
+// 5059: işin hakkı kendi payından (taban) az olmaz: hâlin toplamı başka işin eksisi kadar azdır, o eksi bu işe ayrılmış ve gerçekten duran parçayı
+// elinden almaz. Taban yalnız sınır yetmediğinde okunur.
+export async function emrinHakki(db: Db, malzemeId: number, statuId: number, uretimEmriId: number, istenen: bigint, taban: () => Promise<bigint>): Promise<bigint> {
+  const sinir = await kullanilabilirStatu(db, malzemeId, statuId, uretimEmriId, istenen);
+  if (sinir >= istenen) return sinir;
+  const pay = await taban();
+  const hak = pay < istenen ? pay : istenen;
+  return hak > sinir ? hak : sinir;
+}
+// Rezerve, kaldırılmadıkça o emrindir: başka emre kullanım, teslim ya da emirsiz çıkış yalnız ayrılmamış kısımdan olur. Yer değiştiren
+// teslim (emirsiz) ayrılanı bozmaz; ayrılan konumdan bağımsızdır.
+// 4822: yerDegistirir (gönderme, çekme): emrin teslim almadan saydığı parça hem toplamdan hem ayrılandan düşmüştür ama kaynakta durur. Emir,
+// sepetin o satırda gösterdiği payı kadar onu taşıyabilir; satırdaki öteki emirlerin payı yine korunur. Kapanmış emrin sınırı gönderilen satırdadır (4979).
+// Sarfta sınır değişmez. İki sınır ayrı iştir: emrinHakki başka işin eksisi yüzünden kesilen payı geri verir (5059), yerdekiPayiniAsmasin satırda
+// başka işe ayrılmış parçayı korur (5051). payiOkundu: çağıran satırdaki payı kendisi sınırlar (5051).
+// alinan: satırı kişinin değil işlemin seçtiği çıkış; o satırda başka işin artanı korunur (4985).
+// İşlenmiş parçayı bir işin adıyla çıkaran çağrı kaynağını yazmadan derlenmez: kaynaksız çağrıda artan denetimi atlanırdı.
+export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: null, uretimEmriId: number | null, miktar: bigint): Promise<void>;
+export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: null, miktar: bigint): Promise<void>;
+export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, miktar: bigint, g: { yerDegistirir: KaynakSatiri; payiOkundu?: true } | { alinan: KaynakSatiri }): Promise<void>;
+export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, miktar: bigint, g: { yerDegistirir?: KaynakSatiri; payiOkundu?: true; alinan?: KaynakSatiri } = {}): Promise<void> {
+  // Denetim #35: aynı malzemenin iki eşzamanlı düşümü ayrılmamış miktarı birlikte okuyup ayrılanı yiyemez; ikinci, ilk işlem bitince okur.
+  await sorgular.rezerveKilidi(db, malzemeId);
+  const kapali = g.yerDegistirir ? await kapaliIsSiniri(db, malzemeId, statuId, uretimEmriId, g.yerDegistirir) : null;
+  if (kapali !== null) {
+    if (miktar > kapali.pay) throw dogrulama(kapaliIsIletisi(kapali.durum, kapali.pay), 'miktar');
+    return;
+  }
+  const satir = g.yerDegistirir ?? g.alinan;
+  if (satir && statuId !== null && uretimEmriId !== null) {
+    const { konumId, partiId, kalite } = satir;
+    await artaniAsmasin(db, { malzemeId, statuId, konumId, partiId, kaliteDurumu: kalite }, uretimEmriId, miktar);
+  }
+  // Başka emre ayrılan yoksa sınır stok yeterliliğidir (onaylı eksi düşüm dahil), rezerve değil.
+  if (![...(await acikRezerveler(db, malzemeId, statuId))].some(([emir, m]) => emir !== uretimEmriId && m > 0n)) return;
+  const yer = g.yerDegistirir;
+  const kullanilabilir = yer && statuId !== null && uretimEmriId !== null
+    ? await emrinHakki(db, malzemeId, statuId, uretimEmriId, miktar, async () => {
+      const pay = await emrinSatirPayi(db, malzemeId, statuId, uretimEmriId, yer);
+      if (pay >= miktar || yer.partiId !== null || yer.kalite !== 'serbest') return pay;
+      const ortulu = await emrinOrtuluPayi(db, { malzemeId, konumId: yer.konumId, statuId }, uretimEmriId);
+      return ortulu > pay ? ortulu : pay;
+    }) : await kullanilabilirStatu(db, malzemeId, statuId, uretimEmriId, miktar);
+  const kendiParcasiMi = async (): Promise<boolean> => yer?.kalite === 'serbest' && statuId !== null && uretimEmriId !== null
+    && miktar <= await biraktigiPay(db, { malzemeId, statuId, konumId: yer.konumId, partiId: yer.partiId }, uretimEmriId);
+  if (kullanilabilir < miktar && !await kendiParcasiMi()) {
+    const hal = statuId === null ? 'Serbest stokta' : 'Bu statüde';
+    throw dogrulama(`${hal} ${uretimEmriId === null ? 'emirlere' : 'başka emirlere'} ayrılmamış ${bindenMetin(kullanilabilir)} var; fazlası rezerveli; rezerveyi Stok Merkezi'nde müdür kaldırır.`, 'miktar');
+  }
+  if (g.payiOkundu !== true && g.yerDegistirir?.kalite === 'serbest' && statuId !== null && uretimEmriId !== null) {
+    await yerdekiPayiniAsmasin(db, { malzemeId, statuId, uretimEmriId, miktar, konumId: g.yerDegistirir.konumId, partiId: g.yerDegistirir.partiId }, kendiParcasiMi);
+  }
+}
+export async function rezerveDegistir(db: Db, d: { malzemeId: number; statuId: number | null; uretimEmriId: number | null | undefined; fark: bigint }): Promise<void> {
+  if (d.uretimEmriId === undefined || d.uretimEmriId === null || d.fark === 0n) return;
+  const r = { malzemeId: d.malzemeId, statuId: d.statuId, uretimEmriId: d.uretimEmriId, miktar: bindenMetin(d.fark < 0n ? -d.fark : d.fark) };
+  if (d.fark <= 0n) { await sorgular.rezerveAzalt(db, r); return; }
+  await sorgular.rezerveArtir(db, r);
+  if (d.statuId === null) return;
+  // 4275 D2c: elle girişin eksisi ayrılanı sıfırın altına indiremez (kısıt); statüye sonra giren (geç sayım, geri çevirme) önce eksiyi
+  // kapatır. Emir o statüden onaylı eksiyle çektiyse ayrılan statünün toplamını aşan kadar (bu artıştan çok değil) ayrılmaz; yoksa eksi
+  // kapandığında emrin zincirinde olmayan miktar kalırdı.
+  const e = await sorgular.eksiliStatuAyrilani(db, d.malzemeId, d.statuId, d.uretimEmriId);
+  if (e === null) return;
+  const toplam = binde(e.toplam);
+  const fazla = binde(e.ayrilan) - (toplam > 0n ? toplam : 0n);
+  const kes = fazla < d.fark ? fazla : d.fark;
+  if (kes > 0n) await sorgular.rezerveAzalt(db, { ...r, miktar: bindenMetin(kes) });
+}
+
+// ---- Emir açılışında ve mal kabulde serbest stoktan ayırma (kullanıcı kararı 2026-10-15) ----------------------------------------
+// Emrin bekleyeni verilen.ts hamBekleyenler'dedir. Yalnız açılışta "Stoktan rezerve et" denen açık emir bekler.
+// Kabulde bekleyen, malzemenin ayırma kilidi alındıktan sonra okunur: aynı anda iki kabul aynı işe iki kez ayırmasın.
+async function serbesttenAyir(db: Db, kisiId: number, uretimEmriId: number, malzemeId: number, istenen: bigint, neden: string, fis?: RezerveFisi): Promise<bigint> {
+  await sorgular.rezerveKilidi(db, malzemeId);
+  const bos = await kullanilabilirStatu(db, malzemeId, null, null, istenen);
+  const miktar = bos < istenen ? bos : istenen;
+  if (miktar <= 0n) return 0n;
+  const belgeNo = fis === undefined ? null : await fis.no();
+  await sorgular.rezerveArtir(db, { malzemeId, statuId: null, uretimEmriId, miktar: bindenMetin(miktar) });
+  await sorgular.rezerveKaydiYaz(db, { malzemeId, statuId: null, uretimEmriId, tur: 'ayir', miktar: bindenMetin(miktar), neden, kisiId, belgeNo });
+  fis?.satirlar.push({ uretimEmriId, malzemeId, miktar: bindenMetin(miktar) });
+  return miktar;
+}
+// 4638 (karar 4638 a, madde 6): mal kabulün emre ayırması Rezerve fişidir. Numara ilk ayırmada bir kez alınır; ayırma yoksa numara
+// harcanmaz. Fiş stok miktarını değiştirmez, Logo'ya gitmez (3179 a'nın özü).
+export interface RezerveFisi { no: () => Promise<string>; satirlar: { uretimEmriId: number; malzemeId: number; miktar: string }[] }
+export function rezerveFisiAc(db: Db): RezerveFisi {
+  let no: Promise<string> | null = null;
+  return { satirlar: [], no: () => (no ??= numaraAl(db, 'stok.rezerve-fisi-no', { varMi: (x) => sorgular.rezerveFisNoVarMi(db, x) })) };
+}
+async function emreRezerveEt(db: Db, kisiId: number, uretimEmriId: number): Promise<void> {
+  // Kilitler malzeme sırasıyla alınır: iki işlem aynı malzemeleri ters sırada kilitleyip birbirini beklemez.
+  // Emir bu işlemde açıldı, başkası henüz görmez: bekleyeni kilitten önce okunabilir.
+  for (const [malzemeId, l] of [...await hamBekleyenler(db, [uretimEmriId])].sort(([a], [b]) => a - b)) {
+    await serbesttenAyir(db, kisiId, uretimEmriId, malzemeId, l.get(uretimEmriId) ?? 0n, 'Emir açılışı');
+  }
+}
+// Bekleyen emirler sırası: önce talepte seçilen emir, sonra öncelik (1 acil), termin (boş en sonda), açılış (kimlik sırası). Hariç: talepte
+// rezerve işareti kaldırılan emir bu sıraya girmez (4680); açılıştaki isteği durur, sonraki kabulde yine bekler.
+export async function bekleyenEmirler(db: Db, malzemeId: number, onde: ReadonlySet<number> = new Set(), haric: ReadonlySet<number> = new Set()): Promise<{ uretimEmriId: number; emirNo: string; bekleyen: bigint }[]> {
+  const adaylar: { uretimEmriId: number; emirNo: string; bekleyen: bigint; oncelik: number; teslim: string | null }[] = [];
+  // Talepte seçilen emir, açılışta rezerve istemese de bu malzemeyi bekler: alım onun için yapıldı.
+  const ozetler = await uretimEmriOzetleri(db, [...await sorgular.rezerveIsteyenEmirler(db), ...onde].filter((id) => !haric.has(id)));
+  const acik = [...ozetler.values()].filter((e) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(e.durum));
+  const bekleyenler = (await hamBekleyenler(db, acik.map((e) => e.id), malzemeId)).get(malzemeId);
+  for (const e of acik) {
+    const bekleyen = bekleyenler?.get(e.id);
+    if (bekleyen !== undefined) adaylar.push({ uretimEmriId: e.id, emirNo: e.emirNo, bekleyen, oncelik: e.oncelik, teslim: e.teslim });
+  }
+  return adaylar.sort((a, b) => Number(onde.has(b.uretimEmriId)) - Number(onde.has(a.uretimEmriId)) || a.oncelik - b.oncelik
+    || (a.teslim ?? '9999-12-31').localeCompare(b.teslim ?? '9999-12-31') || a.uretimEmriId - b.uretimEmriId);
+}
+export async function bekleyenlereDagit(db: Db, kisiId: number, malzemeIdler: readonly number[], secim: RezerveSecimi = rezerveSecimi([]), fis?: RezerveFisi): Promise<void> {
+  const malzemeler = [...new Set(malzemeIdler)].sort((a, b) => a - b);
+  // Sayım ve dağıtma önce emri, sonra malzemenin ayırma kilidini alır; ayırma satırı da emri yabancı anahtarla kilitler. Bekleyen emirler bütün
+  // malzemeler için baştan kilitlenir, yoksa ikisi birbirini beklerdi. Bekleyenler kilitten sonra yeniden okunur.
+  const bekleyenler: number[] = [];
+  for (const malzemeId of malzemeler) bekleyenler.push(...(await bekleyenEmirler(db, malzemeId, secim.onde.get(malzemeId), secim.haric.get(malzemeId))).map((e) => e.uretimEmriId));
+  await ustleriyleStoktanOnceKilitle(db, [...new Set(bekleyenler)]);
+  for (const malzemeId of malzemeler) {
+    await sorgular.rezerveKilidi(db, malzemeId);
+    for (const e of await bekleyenEmirler(db, malzemeId, secim.onde.get(malzemeId), secim.haric.get(malzemeId))) {
+      if ((await serbesttenAyir(db, kisiId, e.uretimEmriId, malzemeId, e.bekleyen, 'Mal kabul', fis)) < e.bekleyen) break;
+    }
+  }
+}
+// 4309 D2 (Risk r1): kesilen alt parça emrinin çıktısı önce beslediği emre ayrılır; o emir açılışta rezerve istemese de. Yalnız onun
+// bekleyeni kadar ve yalnız bu girişin miktarı kadar ayrılır (3977 b: depodaki başka serbest parça kendiliğinden seçilmez); fazlası
+// serbest kalır. Üretimden giriş öteki bekleyen emirlere dağıtılmaz (bugünkü gibi).
+async function bolunmeAltlari(db: Db, emirId: number): Promise<Set<number>> {
+  const aile = await bolunmeAileleri(db, [emirId], true);
+  const altlar = new Set([emirId]);
+  // Aile kimlik sırasıyla gelir ve bölünen her zaman bölündüğünden sonra açılmıştır.
+  for (const u of aile) if (u.ustId !== null && altlar.has(u.ustId)) altlar.add(u.id);
+  return altlar;
+}
+export async function besledigiEmreAyir(db: Db, kisiId: number, besledigiEmirId: number | null, malzemeId: number, giris: bigint): Promise<void> {
+  if (besledigiEmirId === null || giris <= 0n) return;
+  await sorgular.rezerveKilidi(db, malzemeId);
+  // 5028: beslenen emir bölünmüşse ihtiyaç kolunda ya da partilerindedir; önce kendisine, sonra onlara eksiği kadar.
+  const hedefler = await bolunmeAltlari(db, besledigiEmirId);
+  let kalan = giris;
+  for (const e of (await bekleyenEmirler(db, malzemeId, hedefler)).filter((x) => hedefler.has(x.uretimEmriId)).sort((x, y) => Number(y.uretimEmriId === besledigiEmirId) - Number(x.uretimEmriId === besledigiEmirId))) {
+    if (kalan <= 0n) return;
+    kalan -= await serbesttenAyir(db, kisiId, e.uretimEmriId, malzemeId, kalan < e.bekleyen ? kalan : e.bekleyen, 'Alt parça emri');
+  }
+}
+// Emir açıldı olayı (sunucu/kablolama.ts bağlar).
+export async function emirAcildiYansit(db: Db, olay: { uretimEmriId: number; kisiId: number; stoktanRezerve: boolean }): Promise<void> {
+  // Emrin sarf, üretimden giriş ve fire fişi emirle birlikte boş açılır (294 c).
+  await sorgular.emirFisleriniAc(db, olay.uretimEmriId);
+  if (!olay.stoktanRezerve) return;
+  await sorgular.emirRezerveIstegiYaz(db, olay.uretimEmriId, olay.kisiId);
+  await emreRezerveEt(db, olay.kisiId, olay.uretimEmriId);
+}
+
+
+export async function rezerveListesi(db: Db, malzemeId: number): Promise<RezervelerCevabi> {
+  const satirlar = await sorgular.rezerveler(db, [malzemeId]);
+  const durumlar = await emirDurumlari(db, satirlar.map((r) => r.uretimEmriId));
+  const acik = satirlar.filter((r) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(r.uretimEmriId) ?? ''));
+  const nolar = await emirNolari(db, acik.map((r) => r.uretimEmriId));
+  return { rezerveler: acik.map((r) => ({ statuId: r.statuId, uretimEmriId: r.uretimEmriId, emirNo: nolar.get(r.uretimEmriId) ?? null, miktar: r.miktar })) };
+}
+
+// 2547 a (B-2482-12): statüde durup açık hiçbir emre ayrılmamış stok. Rezervesi kaldırılan ya da emri kapanan statülü malzeme buradadır;
+// sahipsizini aynı ürün ve OP'nin herhangi bir emri kullanır, bitmiş işten artanı başka iş yalnız onayla alır (4985). Plan bunu emir zincirinde görmez; sahte eksik olmasın diye ayrı okunur.
+export async function sahipsizStatuluStoklar(db: Db): Promise<SahipsizStatuluCevabi> {
+  const stoklar = await sorgular.statuluStoklar(db);
+  if (stoklar.length === 0) return { satirlar: [] };
+  const rezerveler = (await sorgular.rezerveler(db, [...new Set(stoklar.map((s) => s.malzemeId))])).flatMap((r) => (r.statuId === null ? [] : [{ ...r, statuId: r.statuId }]));
+  const durumlar = await emirDurumlari(db, [...new Set(rezerveler.map((r) => r.uretimEmriId))]);
+  const sahipsizler = sahipsizStatuluHesapla(
+    stoklar.map((s) => ({ ...s, miktar: binde(s.miktar) })),
+    rezerveler.map((r) => ({ malzemeId: r.malzemeId, statuId: r.statuId, miktar: binde(r.miktar), emirDurumu: durumlar.get(r.uretimEmriId) ?? null })),
+  );
+  const malzemeler = [...new Set(sahipsizler.map((s) => s.malzemeId))];
+  const kartlar = await malzemeOzetleri(db, malzemeler);
+  const izler = new Map((await sorgular.statuSonHareketleri(db, malzemeler)).map((h) => [`${String(h.malzemeId)}:${String(h.statuId)}`, h]));
+  const nolar = await emirNolari(db, [...new Set([...izler.values()].flatMap((h) => (h.kaynakEmirId === null ? [] : [h.kaynakEmirId])))]);
+  return {
+    satirlar: sahipsizler.map((s) => {
+      const iz = izler.get(`${String(s.malzemeId)}:${String(s.statuId)}`);
+      const kaynakEmirId = iz?.kaynakEmirId ?? null;
+      return {
+        malzemeId: s.malzemeId, malzemeKod: kartlar.get(s.malzemeId)?.kod ?? null, malzemeAd: kartlar.get(s.malzemeId)?.ad ?? null, statuId: s.statuId,
+        kaliteDurumu: s.kaliteDurumu, miktar: bindenMetin(s.miktar), ayrilan: bindenMetin(s.ayrilan), sahipsiz: bindenMetin(s.sahipsiz), konumlar: s.konumlar,
+        kaynakEmirId, kaynakEmirNo: kaynakEmirId === null ? null : nolar.get(kaynakEmirId) ?? null, sonHareket: iz?.sonHareket ?? null,
+      };
+    }),
+  };
+}
+
+// Elle ayırma: emir açık olmalı ve statü o emrin rotasındaki bir adımın statüsü olmalı; ayrılan, statüde kimseye ayrılmamış kadar olabilir.
+export async function rezerveEt(db: Db, kisiId: number, g: RezerveEtKomutu): Promise<RezervelerCevabi> {
+  const malzemeId = Number(g.malzemeId), statuId = Number(g.statuId), uretimEmriId = Number(g.uretimEmriId);
+  const miktar = binde(g.miktar);
+  const emir = await uretimEmriOzeti(db, uretimEmriId);
+  if (!emir || !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(emir.durum)) throw dogrulama('Açık üretim emri bulunamadı.', 'uretimEmriId');
+  // 4391 (Durdur): üst kayıtta ayrılan malzeme hiçbir iş tarafından tüketilmez; görünmeyen ya da partilerle çift ayrılmış rezerv kalırdı.
+  if (emir.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
+  const urun = emir.malzemeNo;
+  const oplar = urun === null || adimStatusu === null ? [] : (await adimliEmirAyrintisi(db, uretimEmriId)).isEmirleri.map((i) => i.opNo);
+  let rotada = false;
+  for (const opNo of oplar) if ((await adimStatusu!(db, { malzemeNo: urun!, opNo, uretimEmriId })) === statuId) { rotada = true; break; }
+  if (!rotada) throw dogrulama('Bu statü bu emrin rotasında yok; statü ürün ve OP\'ye aittir.', 'statuId');
+  await korumali(async () => {
+    await sorgular.rezerveKilidi(db, malzemeId);
+    const bos = await kullanilabilirStatu(db, malzemeId, statuId, null, miktar);
+    if (bos < miktar) throw dogrulama(`Statüde ayrılmamış ${bindenMetin(bos)} var; daha fazlası ayrılamaz.`, 'miktar');
+    await artandanAyrilmasin(db, malzemeId, statuId, miktar, (istenen) => kullanilabilirStatu(db, malzemeId, statuId, null, istenen));
+    await sorgular.rezerveArtir(db, { malzemeId, statuId, uretimEmriId, miktar: bindenMetin(miktar) });
+    await sorgular.rezerveKaydiYaz(db, { malzemeId, statuId, uretimEmriId, tur: 'ayir', miktar: bindenMetin(miktar), neden: null, kisiId });
+  });
+  return rezerveListesi(db, malzemeId);
+}
+
+// Kaldırılan malzeme statüsünü korur; aynı ürün + OP'nin başka emri kullanabilir.
+export async function rezerveKaldir(db: Db, kisiId: number, g: RezerveKaldirKomutu): Promise<RezervelerCevabi> {
+  const malzemeId = Number(g.malzemeId), statuId = g.statuId === null ? null : Number(g.statuId), uretimEmriId = Number(g.uretimEmriId);
+  await korumali(async () => {
+    await sorgular.rezerveKilidi(db, malzemeId);
+    const mevcut = (await acikRezerveler(db, malzemeId, statuId)).get(uretimEmriId) ?? 0n;
+    if (mevcut <= 0n) throw bulunamadi('Bu emre ayrılmış malzeme yok.');
+    const miktar = g.miktar === undefined ? mevcut : binde(g.miktar);
+    if (miktar > mevcut) throw dogrulama(`Bu emre ayrılan ${bindenMetin(mevcut)}; daha fazlası kaldırılamaz.`, 'miktar');
+    await sorgular.rezerveAzalt(db, { malzemeId, statuId, uretimEmriId, miktar: bindenMetin(miktar) });
+    await sorgular.rezerveKaydiYaz(db, { malzemeId, statuId, uretimEmriId, tur: 'kaldir', miktar: bindenMetin(miktar), neden: g.neden, kisiId });
+  });
+  return rezerveListesi(db, malzemeId);
+}
+
+// Statü değişimi, istenirse konum değişimiyle birlikte (önceki adımın çıktısı başka istasyondan alınır). Emir kimliği hareketi emre
+// bağlar: Akış Süresi statüde kalışı emrin hareketlerinden okur (tedarikçi partisi emre ait değildir).
+export async function statuTasi(db: Db, kisiId: number, d: {
+  malzemeId: number; partiId: number | null; kaynakKonumId: number; hedefKonumId: number; kaynakStatuId: number | null; hedefStatuId: number | null;
+  kaynakKalite?: KaliteDurumu; hedefKalite?: KaliteDurumu; miktar: bigint; aciklama: string; uretimEmriId?: number;
+  // Çevrilen parça emrin orada olmayan parçasıdır: satırda başka işin parçası durduğu için bakiye yetse de eksidir.
+  // false: kendi parçasıdır, satır başka işin eksisi yüzünden eksiye inse de eksi sayılmaz. Verilmezse satırın bakiyesi söyler.
+  eksiden?: boolean;
+}): Promise<number> {
+  const kq = d.kaynakKalite ?? 'serbest', hq = d.hedefKalite ?? 'serbest';
+  const kaynak = { malzemeId: d.malzemeId, konumId: d.kaynakKonumId, partiId: d.partiId, statuId: d.kaynakStatuId, kaliteDurumu: kq };
+  await siraliKilitle(db, kaynak, { malzemeId: d.malzemeId, konumId: d.hedefKonumId, partiId: d.partiId, statuId: d.hedefStatuId, kaliteDurumu: hq });
+  const eksik = await kilitliEksik(db, kaynak, d.miktar);
+  const id = await sorgular.hareketYaz(db, hareket({
+    tur: 'transfer', malzemeId: d.malzemeId, miktar: bindenMetin(d.miktar), kisiId, partiId: d.partiId, partiSecimi: d.partiId === null ? null : 'kisi',
+    kaynakKonumId: d.kaynakKonumId, hedefKonumId: d.hedefKonumId, kaynakStatuId: d.kaynakStatuId, hedefStatuId: d.hedefStatuId,
+    kaynakKaliteDurumu: kq, hedefKaliteDurumu: hq, onayliEksi: d.eksiden ?? eksik > 0n, uretimEmriId: d.uretimEmriId ?? null, aciklama: d.aciklama,
+  }));
+  await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.kaynakKonumId, partiId: d.partiId, statuId: d.kaynakStatuId, kaliteDurumu: kq, fark: -d.miktar });
+  await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.hedefKonumId, partiId: d.partiId, statuId: d.hedefStatuId, kaliteDurumu: hq, fark: d.miktar, ilkGiris: new Date().toISOString() });
+  if (d.kaynakStatuId !== d.hedefStatuId) {
+    await rezerveDegistir(db, { malzemeId: d.malzemeId, statuId: d.kaynakStatuId, uretimEmriId: d.uretimEmriId, fark: -d.miktar });
+    await rezerveDegistir(db, { malzemeId: d.malzemeId, statuId: d.hedefStatuId, uretimEmriId: d.uretimEmriId, fark: d.miktar });
+  }
+  return id;
+}
+
+// Emrin sarfı en yenisinden bütün hareket olarak geri alınır; fazlası aynı yerden yeniden sarf edilir. Geri alınacak sarf yoksa bulunan kadarı.
+export async function sarfiGeriAl(db: Db, y: UretimYazimi, malzemeId: number, miktar: bigint): Promise<bigint> {
+  const sarflar = await sorgular.geriAlinmamisSarflar(db, y.uretimEmriId, malzemeId);
+  await eksiOnceCikislariGeriAl(db, y, malzemeId, sarflar, miktar, 'uretime_sarf');
+  const toplam = cikisToplami(sarflar);
+  return toplam < miktar ? toplam : miktar;
+}
+// 5055: dalların parçası aynı karttan olabilir; her kalem önce kendi hâlindeki çıkıştan geri alınır. Kendi hâlinde yetmeyen miktar, aynı adımın
+// öteki hâldeki çıkışından yalnız kalan sayımın gerektirdiğini aşan kadar tamamlanır: hâli sonradan değişen ya da karışmış yazılmış çıkış
+// bütünüyle geri alınabilir, eksik düşülmüş dal ise ötekinin parçasını almaz (5019).
+export interface DalGeriIstegi { malzemeId: number; statuId: number | null; miktar: bigint; gereken: bigint; enCok?: bigint }
+export async function dalParcalariniGeriAl(
+  db: Db, y: UretimYazimi, istekler: readonly DalGeriIstegi[], oku: (malzemeId: number) => Promise<sorgular.GeriAlinacakCikis[]>, neden: 'uretime_sarf' | 'fire',
+): Promise<Map<number, bigint>> {
+  const gelenler = new Map<number, bigint>();
+  for (const malzemeId of new Set(istekler.map((i) => i.malzemeId))) {
+    const kalemler = istekler.filter((i) => i.malzemeId === malzemeId);
+    let eksik = 0n, gelen = 0n;
+    for (const i of kalemler) {
+      if (i.miktar <= 0n) continue;
+      const kendi = (await oku(malzemeId)).filter((h) => h.statuId === i.statuId);
+      const duran = kendi.reduce((t, h) => t + binde(h.miktar), 0n);
+      const istenen = i.enCok ?? i.miktar;
+      const geri = istenen < duran ? istenen : duran;
+      eksik += i.miktar - geri;
+      gelen += geri;
+      if (geri > 0n) await eksiOnceCikislariGeriAl(db, y, malzemeId, kendi, geri, neden);
+    }
+    if (gelen > 0n) gelenler.set(malzemeId, gelen);
+    if (eksik === 0n) continue;
+    const adimin = (await oku(malzemeId)).filter((h) => h.isEmriId === y.isEmriId);
+    for (const f of fazlaCikislar(adimin, kalemler, eksik)) await eksiOnceCikislariGeriAl(db, y, malzemeId, adimin.filter((h) => h.statuId === f.statuId), f.miktar, neden);
+  }
+  return gelenler;
+}
+// 4492: emrin onaylı eksi çıkışı, yerinde emrin eksisi hâlâ açıkken önce geri alınır (açık eksi kadar; satırdaki başka işin parçası
+// onu örtmez); kalan bugünkü sırayla. Yerin partisiz satırı okumadan önce kilitlenir (Risk U3).
+export async function eksiOnceCikislariGeriAl(
+  db: Db, y: UretimYazimi, malzemeId: number, cikislar: sorgular.GeriAlinacakCikis[], miktar: bigint, cikisNedeni: 'uretime_sarf' | 'fire',
+): Promise<void> {
+  const acik = new Map<string, bigint>();
+  let aile: Awaited<ReturnType<typeof bolunmeAilesi>> | null = null;
+  for (const h of cikislar) {
+    const yer = eksiYeri(h.konumId, h.statuId);
+    if (!h.onayliEksi || h.partiId !== null || acik.has(yer)) continue;
+    acik.set(yer, await lotsuzAcik(db, malzemeId, { konumId: h.konumId, statuId: h.statuId, kaliteDurumu: 'serbest' }, aile ??= await bolunmeAilesi(db, y.uretimEmriId)));
+  }
+  // Risk U4: eksi adımında bölünen çıkışın yeniden yazılan kalanı son adımda (bugünkü sıranın arkasında) geri alınabilir kalır.
+  const adimlar = eksiOnceGeriAlimi(cikislar, acik, miktar);
+  const yeniler: sorgular.GeriAlinacakCikis[] = [];
+  for (const [i, a] of adimlar.entries()) {
+    yeniler.push(...await cikislariGeriAl(db, y, malzemeId, i === adimlar.length - 1 ? [...a.cikislar, ...yeniler] : a.cikislar, a.miktar, cikisNedeni));
+  }
+}
+export async function cikislariGeriAl(
+  db: Db, y: UretimYazimi, malzemeId: number, cikislar: sorgular.GeriAlinacakCikis[], miktar: bigint, cikisNedeni: 'uretime_sarf' | 'fire',
+): Promise<sorgular.GeriAlinacakCikis[]> {
+  const yeniler: sorgular.GeriAlinacakCikis[] = [];
+  let kalan = miktar;
+  for (const h of cikislar) {
+    if (kalan <= 0n) break;
+    const m = binde(h.miktar);
+    const q = h.kaliteDurumu;
+    await siraliKilitle(db, { malzemeId, konumId: h.konumId, partiId: h.partiId, statuId: h.statuId, kaliteDurumu: q });
+    const geriAlmaId = await sorgular.hareketYaz(db, hareket({
+      tur: 'geri_alma', malzemeId, miktar: h.miktar, kisiId: y.kisiId, partiId: h.partiId, partiSecimi: h.partiId === null ? null : 'kisi',
+      hedefKonumId: h.konumId, hedefStatuId: h.statuId, hedefKaliteDurumu: q, uretimEmriId: y.uretimEmriId, geriAlinanId: h.id, aciklama: y.aciklama,
+    }));
+    const soy = await sorgular.tuketimSoyuGeriAl(db, { sarfId: h.id, geriAlmaId, kisiId: y.kisiId });
+    await bakiyeDegistir(db, { malzemeId, konumId: h.konumId, partiId: h.partiId, statuId: h.statuId, kaliteDurumu: q, fark: m });
+    await rezerveDegistir(db, { malzemeId, statuId: h.statuId, uretimEmriId: y.uretimEmriId, fark: m });
+    let kalanCikis: number | null = null;
+    const istisna = h.partiId === null && await sorgular.istisnaDusumuMu(db, h.id);
+    if (m > kalan) {
+      kalanCikis = await sorgular.hareketYaz(db, hareket({
+        tur: 'cikis', malzemeId, miktar: bindenMetin(m - kalan), kisiId: y.kisiId, partiId: h.partiId, partiSecimi: h.partiId === null ? null : 'en_eski',
+        kaynakKonumId: h.konumId, kaynakStatuId: h.statuId, kaynakKaliteDurumu: q, cikisNedeni, uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, aciklama: y.aciklama,
+        // 4492: onaylı eksi çıkışın kalanı da onaylı eksidir; işaret düşerse sonraki düzeltme açık eksiyi göremez.
+        onayliEksi: istisna || h.onayliEksi,
+      }));
+      await bakiyeDegistir(db, { malzemeId, konumId: h.konumId, partiId: h.partiId, statuId: h.statuId, kaliteDurumu: q, fark: -(m - kalan) });
+      await rezerveDegistir(db, { malzemeId, statuId: h.statuId, uretimEmriId: y.uretimEmriId, fark: -(m - kalan) });
+      // D7b: yeniden yazılan kalan aynı tüketim bağını sürdürür.
+      if (soy !== null) await sorgular.tuketimSoyuYaz(db, { ...soy, miktar: bindenMetin(m - kalan), kisiId: y.kisiId, hareketId: kalanCikis });
+    }
+    // Lotsuz düşümün istisna kartı bağı kalan çıkışa geçer; tamamı geri alındıysa bağ düşer.
+    if (istisna) await sorgular.istisnaDusumuTasi(db, h.id, kalanCikis);
+    if (kalanCikis !== null) yeniler.push({ ...h, id: kalanCikis, miktar: bindenMetin(m - kalan), onayliEksi: istisna || h.onayliEksi });
+    kalan -= m;
+  }
+  return yeniler;
+}

@@ -22,27 +22,27 @@ export interface Bozma {
 }
 
 const BEKCI: readonly Tetik[] = [{ tablo: 'stok_bakiye', ad: 'stok_bakiye_defter_esit' }, { tablo: 'stok_hareketi', ad: 'stok_hareketi_defter_esit' }];
-const URETIM = 'sunucu/moduller/stok/servis/uretim.ts';
+const SERVIS = 'sunucu/moduller/stok/servis';
 const DIS = 'sunucu/moduller/stok/servis/dis-akis.ts';
 const EKSI = 'sunucu/moduller/stok/servis/eksi-kapat.ts';
 const HAREKET = 'sunucu/moduller/stok/servis/hareket.ts';
 const BAKIYE = 'sunucu/moduller/stok/sorgular/bakiye/sorgular.ts';
 
 export const BOZMALAR: readonly Bozma[] = [
-  { no: 'B01', kural: 'K2', yol: 'dizi', kapaliTetikler: BEKCI, dosya: URETIM, ne: 'Teslim alınan parça hedefe bir eksik yazılır', sonra: 'export async function teslimiKapat', bul: 'kaliteDurumu: q, fark: binde(miktar), ilkGiris', yerine: 'kaliteDurumu: q, fark: binde(miktar) - 1000n, ilkGiris' },
-  { no: 'B02', kural: 'K2', yol: 'dizi', kapaliTetikler: BEKCI, dosya: URETIM, ne: 'Sayılan parça ham hâlinden düşmez', sonra: 'async function statuTasi(', bul: 'kaliteDurumu: kq, fark: -d.miktar }', yerine: 'kaliteDurumu: kq, fark: 0n }' },
-  { no: 'B03', kural: 'K3', yol: 'dizi', dosya: URETIM, ne: 'Hurda sayılan parça stoktan düşmez', sonra: 'export async function hurdaSayimiYansit(', bul: 'if (fark === 0n) return yok;', yerine: 'if (fark >= 0n) return yok;' },
+  { no: 'B01', kural: 'K2', yol: 'dizi', kapaliTetikler: BEKCI, dosya: `${SERVIS}/teslim-komutlari.ts`, ne: 'Teslim alınan parça hedefe bir eksik yazılır', sonra: 'export async function teslimiKapat', bul: 'kaliteDurumu: q, fark: binde(miktar), ilkGiris', yerine: 'kaliteDurumu: q, fark: binde(miktar) - 1000n, ilkGiris' },
+  { no: 'B02', kural: 'K2', yol: 'dizi', kapaliTetikler: BEKCI, dosya: `${SERVIS}/rezerve.ts`, ne: 'Sayılan parça ham hâlinden düşmez', sonra: 'async function statuTasi(', bul: 'kaliteDurumu: kq, fark: -d.miktar }', yerine: 'kaliteDurumu: kq, fark: 0n }' },
+  { no: 'B03', kural: 'K3', yol: 'dizi', dosya: `${SERVIS}/hurda-yansimasi.ts`, ne: 'Hurda sayılan parça stoktan düşmez', sonra: 'export async function hurdaSayimiYansit(', bul: 'if (fark === 0n) return yok;', yerine: 'if (fark >= 0n) return yok;' },
   { no: 'B04', kural: 'K2', yol: 'dizi', kapaliTetikler: BEKCI, dosya: DIS, ne: 'Firmaya giden parça firmanın stoğuna yazılmaz', sonra: 'async function yariParcayiTasi(', bul: 'kaliteDurumu: hedefKalite, fark: tasinan,', yerine: 'kaliteDurumu: hedefKalite, fark: 0n,' },
   { no: 'B05', kural: 'K4', yol: 'dizi', dosya: 'sunucu/moduller/stok/kurallar.ts', ne: 'Parça başına hammadde yarım hesaplanır', sonra: 'export function adetMiktari(', bul: 'return tavan(o + adetBinde) - tavan(o);', yerine: 'return (tavan(o + adetBinde) - tavan(o)) / 2n;' },
   { no: 'B06', kural: 'K16', yol: 'dizi', dosya: HAREKET, ne: 'Geri alınan hareket parçayı eski adımına döndürmez', sonra: 'export async function tersCevir(', bul: 'const ks = h.hedefStatuId, hs = h.kaynakStatuId;', yerine: 'const ks = h.hedefStatuId, hs = h.hedefStatuId;' },
-  { no: 'B07', kural: 'K5', yol: 'dizi', dosya: URETIM, ne: 'Hurdanın yarısı istasyonda kalır', sonra: 'async function hurdaHmDus(', bul: 'let kalan = miktar;', yerine: 'let kalan = miktar / 2n;' },
-  { no: 'B08', kural: 'K1', yol: 'dizi', dosya: URETIM, ne: 'Teslim gelince emrin eksisi kapanmaz (4748)', sonra: 'export async function teslimiKapat', bul: 'if (eksi !== null) await eksiyiKapat(', yerine: 'if (eksi !== null && t.no === \'\') await eksiyiKapat(' },
+  { no: 'B07', kural: 'K5', yol: 'dizi', dosya: `${SERVIS}/hurda-yansimasi.ts`, ne: 'Hurdanın yarısı istasyonda kalır', sonra: 'async function hurdaHmDus(', bul: 'let kalan = miktar;', yerine: 'let kalan = miktar / 2n;' },
+  { no: 'B08', kural: 'K1', yol: 'dizi', dosya: `${SERVIS}/teslim-komutlari.ts`, ne: 'Teslim gelince emrin eksisi kapanmaz (4748)', sonra: 'export async function teslimiKapat', bul: 'if (eksi !== null) await eksiyiKapat(', yerine: 'if (eksi !== null && t.no === \'\') await eksiyiKapat(' },
   { no: 'B09', kural: 'K1', yol: 'dizi', dosya: EKSI, ne: 'Kapanan eksi yine lotsuz yazılır', sonra: 'async function cikisiLotla(', bul: '[[lotla, t.partiId],', yerine: '[[lotla, null],' },
   { no: 'B10', kural: 'K8', yol: 'dizi', dosya: DIS, ne: 'Depodan sevk kaleminden bir eksik çıkar', sonra: 'async function urunDepoCikisi(', bul: 'sevkSeciminiYaz(db, kisiId, secim, {', yerine: 'sevkSeciminiYaz(db, kisiId, secim.map((b, i) => (i === 0 && b.alinan > 1000n ? { ...b, alinan: b.alinan - 1000n } : b)), {' },
-  { no: 'B11', kural: 'K14', yol: 'dizi', dosya: URETIM, ne: 'Biten emrin malzeme isteği açık kalır', sonra: 'async function emrinIstekleriniKapat(', bul: 'if (istekListeEngeli(i) !== null ||', yerine: 'if (i.id > 0 || istekListeEngeli(i) !== null ||' },
-  { no: 'B12', kural: 'K6', yol: 'dizi', dosya: URETIM, ne: 'Başka emre ayrılan parça gönderilebilir', sonra: 'export async function rezerveyiAsmasin(', bul: 'await sorgular.rezerveKilidi(db, malzemeId);', yerine: 'if (miktar > 0n) return;' },
-  { no: 'B13', kural: 'K6', yol: 'dizi', dosya: URETIM, ne: 'Sayım, ortak istasyonda başka emrin parçasını da düşer (4719)', sonra: 'async function emrinAdaylari(', bul: 'const dusen = (', yerine: 'if (statuId !== undefined) return [...satirlar];\n  const dusen = (' },
-  { no: 'B14', kural: 'K15', yol: 'dizi', kapaliTetikler: BEKCI, dosya: URETIM, ne: 'Karar bekleyen parça taşınınca serbest olur', sonra: 'export async function teslimiKapat', bul: 'kaynakKaliteDurumu: q, hedefKaliteDurumu: q,', yerine: "kaynakKaliteDurumu: q, hedefKaliteDurumu: 'serbest'," },
+  { no: 'B11', kural: 'K14', yol: 'dizi', dosya: `${SERVIS}/emir-kapanisi.ts`, ne: 'Biten emrin malzeme isteği açık kalır', sonra: 'async function emrinIstekleriniKapat(', bul: 'if (istekListeEngeli(i) !== null ||', yerine: 'if (i.id > 0 || istekListeEngeli(i) !== null ||' },
+  { no: 'B12', kural: 'K6', yol: 'dizi', dosya: `${SERVIS}/rezerve.ts`, ne: 'Başka emre ayrılan parça gönderilebilir', sonra: 'export async function rezerveyiAsmasin(', bul: 'await sorgular.rezerveKilidi(db, malzemeId);', yerine: 'if (miktar > 0n) return;' },
+  { no: 'B13', kural: 'K6', yol: 'dizi', dosya: `${SERVIS}/girdi-secimi.ts`, ne: 'Sayım, ortak istasyonda başka emrin parçasını da düşer (4719)', sonra: 'async function emrinAdaylari(', bul: 'const dusen = (', yerine: 'if (statuId !== undefined) return [...satirlar];\n  const dusen = (' },
+  { no: 'B14', kural: 'K15', yol: 'dizi', kapaliTetikler: BEKCI, dosya: `${SERVIS}/teslim-komutlari.ts`, ne: 'Karar bekleyen parça taşınınca serbest olur', sonra: 'export async function teslimiKapat', bul: 'kaynakKaliteDurumu: q, hedefKaliteDurumu: q,', yerine: "kaynakKaliteDurumu: q, hedefKaliteDurumu: 'serbest'," },
   { no: 'B15', kural: 'K13', yol: 'dizi', dosya: 'sunucu/moduller/stok/servis/giris.ts', ne: 'Mal kabul belgesine stoğa girenden bir fazla yazılır', sonra: 'const teslim = siparisSatirId === null ? null', bul: 'sira: i + 1, malzemeId, miktar, partiId: parti', yerine: 'sira: i + 1, malzemeId, miktar: bindenMetin(binde(miktar) + 1000n), partiId: parti' },
   { no: 'B16', kural: 'K7', yol: 'dizi', dosya: DIS, ne: 'Firmaya gönderilenin yarısı taşınır (4757)', sonra: 'async function yariParcayiTasi(', bul: 'let kalan = d.miktar;', yerine: 'let kalan = d.miktar / 2n;' },
   { no: 'B17', kural: 'K7', yol: 'dizi', dosya: DIS, ne: 'Fason gidişi düzeltilince stok firmada kalır', sonra: 'export async function fasonGidisiDuzeltildiYansit(', bul: 'if (miktar <= 0n) return;', yerine: 'if (miktar >= 0n) return;' },
@@ -62,8 +62,8 @@ export const BOZMALAR: readonly Bozma[] = [
   { no: 'B31', kural: 'K21', yol: 'kesinti', dunya: 'finans', dosya: 'sunucu/moduller/finans/servis.ts', ne: 'Aynı anda girilen iki ödeme birbirini görmeden onay sınırını aşar', sonra: 'async function firmaGunuKilitle(', bul: 'if (firmaId === null) return;', yerine: 'if (firmaId === null || gunler.length > 0) return;' },
   { no: 'B32', kural: 'K22', yol: 'dizi', dunya: 'depo', dosya: 'sunucu/moduller/stok/servis/teslim.ts', ne: 'İstasyonun eksik aldığı isteğin kalanı açılmaz', sonra: 'export async function kalaniAc(', bul: 'if (miktar === null ||', yerine: 'if (miktar !== null ||' },
   { no: 'B33', kural: 'K22', yol: 'dizi', dunya: 'depo', dosya: 'sunucu/moduller/stok/kurallar.ts', ne: 'Tamamı yoldaki istek ikinci kez gönderilir (4746)', sonra: 'export function istekliTeslimEngeli(', bul: 'teslim.kalan <= 0n', yerine: 'teslim.kalan <= -1000000n' },
-  { no: 'B34', kural: 'K22', yol: 'dizi', dunya: 'depo', dosya: 'sunucu/moduller/stok/servis/uretim.ts', ne: 'Malı alınan istek depocunun listesinde açık kalır', sonra: 'async function istegiTeslimlerleKapat(', bul: 'if (binde(t.yolda) > 0n ||', yerine: 'if (binde(t.yolda) >= 0n ||' },
-  { no: 'B35', kural: 'K22', yol: 'kesinti', dunya: 'depo', dosya: 'sunucu/moduller/stok/servis/uretim.ts', ne: 'İstek kilitlenmez; aynı anda iki depocu aynı isteği gönderir (STK-H3)', sonra: '// İstek kilitlenir: aynı isteğe', bul: 'istekBul(db, istekId, true)', yerine: 'istekBul(db, istekId)' },
+  { no: 'B34', kural: 'K22', yol: 'dizi', dunya: 'depo', dosya: `${SERVIS}/teslim-komutlari.ts`, ne: 'Malı alınan istek depocunun listesinde açık kalır', sonra: 'async function istegiTeslimlerleKapat(', bul: 'if (binde(t.yolda) > 0n ||', yerine: 'if (binde(t.yolda) >= 0n ||' },
+  { no: 'B35', kural: 'K22', yol: 'kesinti', dunya: 'depo', dosya: `${SERVIS}/teslim-komutlari.ts`, ne: 'İstek kilitlenmez; aynı anda iki depocu aynı isteği gönderir (STK-H3)', sonra: '// İstek kilitlenir: aynı isteğe', bul: 'istekBul(db, istekId, true)', yerine: 'istekBul(db, istekId)' },
 ];
 
 // Bozulmuş metin; yer bulunamazsa null (kod değişmiş, bozma eskimiş).

@@ -87,7 +87,8 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
   const stokOkur = useStokOkur();
   const rotaOkur = useRotaOkur();
   const satisOkur = useSatisOkur();
-  const dy = useYetki().var('sayfa.degisiklik-yonetimi');
+  const oturum = useYetki();
+  const dy = oturum.var('sayfa.degisiklik-yonetimi');
   const x = kart.kayit;
   const hizmet = x.tur === 'hizmet';
   const kilitli = K.pasifKilitli(x, b);
@@ -167,6 +168,11 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
         eylemler={eylemler}
         ek={(
           <>
+          {!hizmet && oturum.var('sayfa.malzeme-izi') && (
+            <Dugme simge="target" className="tc-ms-kopyala" aria-label="Malzeme 360" title="Malzeme 360" onClick={() => { void yonlendir(`/malzeme-izi/${String(kart.no)}`); }}>
+              <span className="tc-ms-kopyala-metin">Malzeme 360</span>
+            </Dugme>
+          )}
           {yetki.yaz && (
             <Dugme simge="kopya" className="tc-ms-kopyala" aria-label="Kopyala" title="Kopyala" onClick={() => git.yeniKart({ kopya: kart.kimlik })}>
               <span className="tc-ms-kopyala-metin">Kopyala</span>
