@@ -5,11 +5,11 @@
  * hesaplanır (5257), finansla aynıdır.
  * Para birimi siparişinkidir, TL'ye çevrilmez. Değeri olmayan alan boş hücredir; sıfır ya da tarih uydurulmaz.
  */
-import { belgeMasrafi, eksikBelgeUyarisi, siparisEmriBasligi, siparisEmriToplami } from "#paylasilan/satin-alma-belgeleri.ts";
-import type { TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
+import { belgeMasrafi, eksikBelgeUyarisi, kalemSartnameSatirlari, siparisEmriBasligi, siparisEmriToplami } from "#paylasilan/satin-alma-belgeleri.ts";
+import type { KalemSartnamesi, TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
 import { siparisKalemFiyati, type OrderInfo } from "./calc.ts";
 import type { PurchaseRequest } from "./tipler.ts";
-import { altBilgi, bilgi, kunye, kutu, paraAdi, satirlar, tutarMetni, ustBant, yuvarla2, type BelgeBandi } from "./belge-parcalari.ts";
+import { altBilgi, bilgi, kunye, kutu, paraAdi, sartnameAyrintilari, satirlar, tutarMetni, ustBant, yuvarla2, type BelgeBandi } from "./belge-parcalari.ts";
 import { teklifMetniSatirlari } from "./kalem-bagi.ts";
 import { esc, parseNum } from "./util.ts";
 
@@ -19,6 +19,7 @@ export const siparisEmriAyari = (i: TeklifIstekFormuIcerigi | null | undefined):
 
 export interface SiparisEmriKalemi {
   ad: string; kod: string; ek: string[]; miktar: number | null; birim: string;
+  sartnameler?: KalemSartnamesi[];
   /** İskonto düşülmüş net birim fiyat (sipariş para biriminde); fiyatı olmayan kalemde null. */
   net: number | null;
   /** YYYY-MM-DD; bilinmiyorsa boş. */
@@ -61,7 +62,7 @@ export function siparisEmriHTML(g: SiparisEmriGirdisi, a: SiparisEmriAyari, logo
   const para = paraAdi(g.paraBirimi);
   const kalemler = g.kalemler.map((k, i) => {
     const s = t.satirlar[i]!;
-    return `<tr><td class="c">${String(i + 1)}</td><td><b>${esc(k.ad)}</b>${k.kod ? `<div class="ekf-kod">${esc(k.kod)}</div>` : ""}${k.ek.map((x) => `<div class="ekf-ek">${esc(x)}</div>`).join("")}</td>`
+    return `<tr><td class="c">${String(i + 1)}</td><td><b>${esc(k.ad)}</b>${k.kod ? `<div class="ekf-kod">${esc(k.kod)}</div>` : ""}${[...k.ek, ...kalemSartnameSatirlari(k.sartnameler)].map((x) => `<div class="ekf-ek">${esc(x)}</div>`).join("")}</td>`
       + `<td class="r">${k.miktar === null ? "" : miktarMetni.format(k.miktar)}</td><td class="c">${esc(k.birim.toLocaleUpperCase("tr-TR"))}</td>`
       + `<td class="r">${k.net === null ? "" : birimFiyatMetni.format(k.net)}</td><td class="c">${oranMetni(g.kdvOrani)}</td><td class="r"><b>${sayi(s.tutar)}</b></td><td class="c ekf-tes">${tarih(k.teslim)}</td></tr>`;
   }).join("");
@@ -83,7 +84,7 @@ export function siparisEmriHTML(g: SiparisEmriGirdisi, a: SiparisEmriAyari, logo
     <table class="ekf-kalem ekf-sip">
       <thead><tr><th class="c">No</th><th>Malzeme / hizmet tanımı ve kodu</th><th class="r">Miktar</th><th class="c">Birim</th><th class="r">Birim fiyat</th><th class="c">KDV %</th><th class="r">Tutar</th><th class="c">Teslim tarihi</th></tr></thead>
       <tbody>${kalemler}</tbody>
-      <tfoot>${nakliye}${digerMasraf}${toplamSatiri("Ara toplam", t.ara)}${toplamSatiri("KDV", t.kdv)}${toplamSatiri("Genel toplam", t.genel, "ekf-gt")}</tfoot></table>
+      <tfoot>${nakliye}${digerMasraf}${toplamSatiri("Ara toplam", t.ara)}${toplamSatiri("KDV", t.kdv)}${toplamSatiri("Genel toplam", t.genel, "ekf-gt")}</tfoot></table>${sartnameAyrintilari(g.kalemler)}
     <div class="ekf-iki">${kutu("Sipariş notu", `<div class="ekf-not">${esc(g.not)}</div>`)}${kutu("Genel şartlar", sartlar)}</div>
     <div class="ekf-uc">${kutu("Hazırlayan", `<div class="ekf-kim">${satirlar(g.veren.hazirlayan, [])}<div class="ekf-silik">${esc(g.veren.birim)}</div></div><div class="ekf-imza">İmza</div>`)}
       ${kutu("Onaylayan", `<div class="ekf-kim">${on ? `${satirlar(on.ad, [])}<div class="ekf-zaman"><span>Tarih</span> ${esc(onTarih)}</div><div class="ekf-zaman"><span>Saat</span> ${esc(onSaat)}</div>` : "<div>—</div>"}</div><div class="ekf-imza">İmza</div>`)}
@@ -113,6 +114,7 @@ export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: s
     const kod = [it.malzeme?.kart?.com.kod ?? "", it.malzeme?.olcu ?? "", it.spec].filter(Boolean).join(" · ");
     return {
       ad: it.name, kod, ek: teklifMetniSatirlari(it, satir?.parcaRevizyonu ?? null), miktar, birim: it.unit,
+      ...(it.sartnameler ? { sartnameler: it.sartnameler } : {}),
       net: fiyat === null ? null : fiyat * (1 - isk),
       teslim: satir?.expectedDate || beklenen || it.istenenTermin || r.needDate || "",
     };

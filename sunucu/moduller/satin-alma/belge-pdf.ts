@@ -10,7 +10,7 @@ import {
   belgeMasrafi, belgeTarihi, kalemMalzemeSatirlari, sartnameKagidi, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiAyari, type TeklifTalebiGirdisi,
 } from '#paylasilan/satin-alma-belgeleri.ts';
 import type { SATIN_ALMA_BELGE_TURLERI, SatinAlmaBelgesiKagidiCevabi, TeklifFormuKaydetYazimi, TeklifFormuMetinleri, TeklifFormuTaslagi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
-import type { SartnameEkiCevabi, Talep, TeklifIstekFormuCevabi, TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { KalemBagiCikisi, SartnameEkiCevabi, Talep, TeklifIstekFormuCevabi, TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { pdfArkasinaEkle, pdfSayfaSayisi } from '#paylasilan/pdf/pdf-ekle.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { kurumLogosuOku } from '../ayarlar/disari.ts';
@@ -206,12 +206,13 @@ export function teklifTalebiGirdisi(t: Talep, firmaId: number | null, icerik: Te
         ...kalemMalzemeSatirlari(ozellik.get(it.id), it.ad), ...(f?.aciklama ? [f.aciklama] : [])];
       // 4550: kod yerinde kartın stok kodu; kartsız kalemde kalemin kendi tanımı.
       const kartKodu = ozellik.get(it.id)?.kod ?? null;
-      return { ad: it.ad, kod: kartKodu ?? it.ozellik, ek: kartKodu && it.ozellik ? [it.ozellik, ...ek] : ek, miktar: sayi(it.miktar), birim: it.birim, ...(teslim === null ? {} : { istenenTeslim: teslim }) };
+      return { ad: it.ad, kod: kartKodu ?? it.ozellik, ek: kartKodu && it.ozellik ? [it.ozellik, ...ek] : ek, miktar: sayi(it.miktar), birim: it.birim, ...(teslim === null ? {} : { istenenTeslim: teslim }), ...sartnameli(fs) };
     }),
     ...(genel ? { genel } : {}),
   };
 }
 
+const sartnameli = (f: KalemBagiCikisi['fason'] | undefined) => (f?.sartnameler?.length ? { sartnameler: f.sartnameler } : {});
 // ozellikli: Sipariş Emri kalem altında kısa özellik satırı basar; teklif formu özellikleri ayrıntısıyla ayrı satırda verir.
 function kalemEkleri(t: Talep, kalemId: string, parcaRevizyonu: string | null, ozellikli = true): string[] {
   const oz = ozellikli ? t.kalemOzellikleri?.find((x) => x.kalemId === kalemId) : undefined;
@@ -238,6 +239,7 @@ export function siparisEmriGirdisi(t: Talep, firmaId: number, ayar: SiparisEmriA
     const teklifSatiri = fiyat.get(s.kalemId);
     const f = teklifSatiri === undefined ? null : etkinBirimFiyat(teklifSatiri, Number(s.miktar));
     return {
+      ...sartnameli(t.kalemBaglari?.find((x) => x.kalemId === s.kalemId)?.fason),
       ad: it?.ad ?? '', kod: it?.ozellik ?? '', ek: [...kalemEkleri(t, s.kalemId, s.parcaRevizyonu ?? null), s.notlar ?? ''].filter((x) => x.trim() !== ''),
       miktar: sayi(s.miktar), birim: s.birim, net: f === null ? null : f * (1 - iskonto),
       teslim: s.beklenenTeslim || siparis.beklenenTeslim || termin.get(s.kalemId) || t.ihtiyacTarihi || '',
