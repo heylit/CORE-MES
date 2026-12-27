@@ -26,7 +26,7 @@ const OKUMA_ISLEMLERI = ['sayfa.cnc-kurulum', 'cnc-kurulum.oku', 'cnc-kurulum.ya
 const AKTARMA_ISLEMI = 'belge-merkezi.yaz';
 const YAYIN_ISLEMI = 'belge-merkezi.yayinla';
 // Makinenin istasyonu İstasyonlar ekranında seçilir.
-const ISTASYON_SAYFASI = { islem: 'sayfa.istasyonlar', yol: '/istasyonlar/is-merkezleri' } as const;
+const ISTASYON_SAYFASI = { islem: 'sayfa.istasyonlar', yol: '/istasyonlar' } as const;
 
 interface Satir { secili: boolean; sonuc: { ton: 'tamam' | 'hata' | 'suruyor'; metin: string } | null }
 type Uretici = Awaited<ReturnType<typeof sahneYukle>>;

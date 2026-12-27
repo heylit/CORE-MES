@@ -52,7 +52,7 @@ describe('istasyonlar ana sayfa kartları (#483)', () => {
     expect(kart('Personel')?.getAttribute('href')).toBe('/personel');
     cleanup();
     kur(['sayfa.istasyonlar', 'sayfa.vardiya', 'sayfa.personel']);
-    await waitFor(() => expect(kart('Arızalı ya da bakımda')?.getAttribute('href')).toBe('/istasyonlar/makineler'));
+    await waitFor(() => expect(kart('Arızalı ya da bakımda')?.getAttribute('href')).toBe('/istasyonlar?suzgec=makine'));
     expect(kart('Personel')?.getAttribute('href')).toBe('/vardiya/personel');
   });
 
@@ -69,7 +69,7 @@ describe('istasyonlar ana sayfa kartları (#483)', () => {
     const tablo = screen.getByRole('table', { name: 'Makine durumu' });
     expect([...tablo.querySelectorAll('tr')].map((r) => r.textContent)).toEqual(['Çalışıyor9 makine', 'Duruyor1 makine', 'Bakımda1 makine', 'Arızada2 makine', 'Boş3 makine']);
     expect([...(grafik()?.querySelectorAll('g[data-durum]') ?? [])].map((g) => g.getAttribute('data-durum'))).toEqual(['calisiyor', 'durakli', 'durakli', 'durdu', 'sirada']);
-    expect(grafik()?.getAttribute('href')).toBe('/istasyonlar/makineler');
+    expect(grafik()?.getAttribute('href')).toBe('/istasyonlar?suzgec=makine');
     expect(anaSayfaKartlari.find((k) => k.anahtar === 'istasyonlar-makine-durumu')?.bolum).toBe('yonetim');
   });
 

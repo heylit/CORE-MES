@@ -55,10 +55,14 @@ export function useTesisVerisi(yazabilir: boolean, etkin = true) {
 }
 export type TesisVerisi = ReturnType<typeof useTesisVerisi>;
 
+// Tesis tablosu yan verisi de gelince çizilir: satırlar sonradan dolunca tablo hepsini "değişti" diye boyardı. Okunamayan veri (null) beklenmez.
+export const tesisHazir = (v: TesisVerisi): boolean => !v.yukleniyor && !v.hata
+  && [v.durumlar, v.ayarlar, v.ekipler, v.ekipUyeleri, v.istasyonKisileri, v.makineKisileri].every((x) => x !== undefined);
+
 export interface HucreKomutu {
   yol: string;
   govde?: unknown;
-  // Hata bu satırın altında yazar; aynı satırın sonraki başarılı yazısı iletiyi siler.
+  // Hata bu satırda (ya da "<kayıt>:<sütun>" ile hücrede) yazar; aynı yerin sonraki başarılı yazısı iletiyi siler.
   satir: string;
 }
 
@@ -85,7 +89,13 @@ export function useTesisYaz() {
       if (eski) await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
     },
   });
-  return { gonder: yaz.mutate, mesgul: yaz.isPending, hatalar };
+  return {
+    gonder: yaz.mutate, gonderBekle: yaz.mutateAsync, mesgul: yaz.isPending, hatalar, satirHatasi,
+    // Bir kaydın bütün hücre iletileri; anahtar "<kayıt>:<sütun>" biçimindedir.
+    kaydinHatalariniSil: (kayit: string) => hatalarYaz((h) => (Object.keys(h).some((a) => a.startsWith(`${kayit}:`))
+      ? Object.fromEntries(Object.entries(h).filter(([a]) => !a.startsWith(`${kayit}:`))) : h)),
+    hatalariSil: () => hatalarYaz({}),
+  };
 }
 export type TesisYaz = ReturnType<typeof useTesisYaz>;
 

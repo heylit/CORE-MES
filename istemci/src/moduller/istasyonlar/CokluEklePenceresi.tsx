@@ -21,9 +21,12 @@ export function CokluEklePenceresi({ baslik, kodOnerisi, adOnerisi, kullanilan, 
   kapat: () => void;
   children: ReactNode;
 }) {
-  const [ilk, ilkYaz] = useState(kodOnerisi);
+  // Dokunulmayan alan öneriyi izler: iş merkezi değişince önerilen kod ve ad da değişir, yazılmış olan korunur.
+  const [yazilanKod, ilkYaz] = useState<string | null>(null);
   const [adet, adetYaz] = useState('10');
-  const [ad, adYaz] = useState(adOnerisi);
+  const [yazilanAd, adYaz] = useState<string | null>(null);
+  const ilk = yazilanKod ?? kodOnerisi;
+  const ad = yazilanAd ?? adOnerisi;
   const sayi = Number(adet);
   const kodlar = sayi > COKLU_EN_COK ? null : kodDizisi(ilk, sayi);
   const cakisan = (kodlar ?? []).filter((k) => kullanilan.has(k));

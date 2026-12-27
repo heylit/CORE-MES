@@ -1,0 +1,172 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Bant, csvHucresi, Dugme, Tablo, useBildirim, useHucreDuzeni, useIzgaraListesi, useTelefon,
+  type DuzenSutunu, type KisaTarif, type Sutun, type TabloAraci, type TabloGrubu, type TabloGrupSecenegi,
+} from '../../ortak/arayuz/index.ts';
+import type { TopluEylem } from '../../ortak/arayuz/Tablo.tsx';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
+import { sadelestir } from '../../ortak/veri/arama-metni.ts';
+
+// `sayi` null: sayılan veri okunamadı; çip gizlenmez, sıfır da yazmaz.
+export interface TabloCipi<S> { deger: string; baslik: string; uyar: (s: S) => boolean; sayi: number | null }
+export interface HucredeYazma<S> {
+  sutunlar: readonly DuzenSutunu[];
+  oku: (s: S, sutun: string) => string;
+  yaz: (s: S, sutun: string, deger: string) => void;
+  etiket: (s: S) => string;
+  kapali: (s: S, sutun: string) => boolean;
+  hata: (s: S, sutun: string) => string | undefined;
+}
+export interface TabloIletisi { anahtar: string; metin: string; kapat: () => void }
+
+const HUCRE_YOK: readonly DuzenSutunu[] = [];
+const YOK: ReadonlySet<string> = new Set();
+const cevir = (kume: ReadonlySet<string>, k: string, icinde: boolean): Set<string> => { const y = new Set(kume); if (icinde) y.add(k); else y.delete(k); return y; };
+
+// Açılan alt satırlar. Arama alt satıra uyduysa üst satır açık gelir ki kişi aradığını görsün; arama değişince elle açılıp kapananlar döner.
+function useAcikSatirlar(ara: string, eslesen: ReadonlySet<string>) {
+  const [elle, elleYaz] = useState<ReadonlySet<string>>(YOK);
+  const [kapatilan, kapatilanYaz] = useState<{ ara: string; kume: ReadonlySet<string> }>({ ara: '', kume: YOK });
+  const kapali = kapatilan.ara === ara ? kapatilan.kume : YOK;
+  const acik = useMemo(() => new Set([...elle, ...[...eslesen].filter((k) => !kapali.has(k))]), [elle, eslesen, kapali]);
+  return {
+    acik,
+    degistir: (k: string) => {
+      const ac = !acik.has(k);
+      elleYaz((o) => cevir(o, k, ac && !eslesen.has(k)));
+      if (eslesen.has(k)) kapatilanYaz({ ara, kume: cevir(kapali, k, !ac) });
+    },
+  };
+}
+
+// Modülün bölümleri bu tek kalıptan çizilir: arama, süzgeç çipleri, "Düzenle", yeni kayıt ve tablo seçenekleri her sayfada aynı yerdedir.
+// Tablo okuma kipinde açılır, satıra basınca kaydın penceresi gelir; "Düzenle" hücreleri açar, "Bitti" kapatır.
+export function ModulTablosu<S>({
+  ad, anahtar, satirlar, sutunlar, satirAnahtari, yerTutucu, cipler, cip, cipDegistir, tutulan, tutulaniBirak, grup, gruplar = [], varsayilanGrup,
+  eylemler = [], secilmez, yeni, duzenle, secenekler, kisa, ayrinti, altSatirlar, altMetni, satirSec, hedef, bosMesaj, iletiler = [],
+}: {
+  ad: string; anahtar: string; satirlar: readonly S[]; sutunlar: readonly Sutun<S>[]; satirAnahtari: (s: S) => string; yerTutucu: string;
+  // İlk çip varsayılandır ve hep görünür; ötekiler sayısı sıfırken gizlenir, seçiliyken sıfıra düşen kaldırılabilsin diye kalır.
+  cipler: readonly [TabloCipi<S>, ...TabloCipi<S>[]]; cip: string; cipDegistir: (deger: string) => void;
+  // Toplu işlemden sonra süzgece artık uymayan satırlar: kişi ne yaptığını görsün diye süzgeç değişene kadar yerinde durur.
+  tutulan?: ReadonlySet<string>; tutulaniBirak?: () => void;
+  grup?: TabloGrubu<S> | undefined; gruplar?: readonly TabloGrupSecenegi<S>[]; varsayilanGrup?: string;
+  eylemler?: readonly TopluEylem<S>[]; secilmez?: (s: S) => string | null;
+  // Ekrandaki satırları alır: yeni kayıt, durulan iş merkezi ya da istasyonla açılabilsin.
+  yeni?: { metin: string; ac: (gorunen: readonly S[]) => void } | undefined;
+  duzenle?: HucredeYazma<S> | undefined; secenekler?: ((gorunen: readonly S[]) => NonNullable<TabloAraci<S>['secenekler']>) | undefined;
+  kisa?: KisaTarif<S>; ayrinti?: (s: S) => ReactNode; altSatirlar?: (s: S) => readonly S[] | null; satirSec?: ((s: S) => void) | undefined;
+  // Aramada alt satırın metni; uyan alt satır işaretlenir ve üstü açık gelir.
+  altMetni?: (s: S) => string;
+  // Adresle gelinen satırın anahtarı: işaretlenir ve bir kez görünüme kaydırılır.
+  hedef?: string | undefined;
+  bosMesaj?: string;
+  // Hücresinin ya da penceresinin dışında kalan ret iletileri tablonun üstünde yazar; hiçbir ret sessiz kalmaz.
+  iletiler?: readonly TabloIletisi[];
+}) {
+  const [ara, araYaz] = useAdresAramasi();
+  const { bildir } = useBildirim();
+  const telefon = useTelefon();
+  const [yazma, yazmaYaz] = useState(false);
+  const [topluSecim, topluSecimYaz] = useState(false);
+  const kap = useRef<HTMLDivElement>(null);
+  const secili = cipler.find((c) => c.deger === cip) ?? cipler[0];
+  const { uyar } = secili;
+  const suzulen = useMemo(() => satirlar.filter((s) => uyar(s) || tutulan?.has(satirAnahtari(s))), [satirlar, uyar, tutulan, satirAnahtari]);
+  const l = useIzgaraListesi({
+    anahtar, sutunlar, satirlar: suzulen, degerListesi: true, arama: { deger: ara, degistir: araYaz, etiket: `${ad} içinde ara`, yerTutucu },
+  });
+  // Düzenlerken satırların yeri dondurulur: yazılan değer satırı süzgeçten, sıradan ya da grubundan çıkarsa bile kişi yazdığını görür ve
+  // odak hücrede kalır. "Bitti", süzgeç, arama ya da sıralama yeni düzeni kurar; arada eklenen satır sona gelir.
+  const [donuk, donukYaz] = useState<{ duzen: string; sira: ReadonlyMap<string, number>; yol: ReadonlyMap<string, readonly string[]> } | null>(null);
+  const duzen = JSON.stringify([secili.deger, ara, l.siralama, l.izgara.suzgec?.degerler, l.izgara.suzgec?.secim, grup === undefined]);
+  if (yazma && donuk?.duzen !== duzen) {
+    donukYaz({ duzen, sira: new Map(l.satirlar.map((s, i) => [satirAnahtari(s), i])), yol: new Map(l.satirlar.map((s) => [satirAnahtari(s), grup?.yol(s) ?? []])) });
+  }
+  if (!yazma && donuk !== null) donukYaz(null);
+  const gorunen = useMemo(() => {
+    if (donuk === null) return l.satirlar;
+    const sira = (s: S) => donuk.sira.get(satirAnahtari(s)) ?? Number.MAX_SAFE_INTEGER;
+    return [...satirlar.filter((s) => donuk.sira.has(satirAnahtari(s))).sort((a, b) => sira(a) - sira(b)), ...l.satirlar.filter((s) => !donuk.sira.has(satirAnahtari(s)))];
+  }, [donuk, l.satirlar, satirlar, satirAnahtari]);
+  const cizilenGrup = grup && donuk ? { ...grup, yol: (s: S) => donuk.yol.get(satirAnahtari(s)) ?? grup.yol(s) } : grup;
+
+  const aranan = sadelestir(ara);
+  const altUyar = (s: S) => aranan !== '' && altMetni !== undefined && sadelestir(altMetni(s)).includes(aranan);
+  const eslesen = new Set(aranan === '' || !altSatirlar ? [] : gorunen.filter((s) => (altSatirlar(s) ?? []).some(altUyar)).map(satirAnahtari));
+  const acikSatir = useAcikSatirlar(aranan, eslesen);
+  // Klavye sırası ekrandaki sıradır: alt satır üst satırının hemen ardından gelir.
+  const gezilen = useMemo(() => (altSatirlar ? gorunen.flatMap((s) => [s, ...(altSatirlar(s) ?? [])]) : gorunen), [gorunen, altSatirlar]);
+  const h = useHucreDuzeni<S>({
+    satirlar: gezilen, sutunlar: duzenle?.sutunlar ?? HUCRE_YOK, satirAnahtari, yazabilir: yazma,
+    oku: duzenle?.oku ?? (() => ''), etiket: duzenle?.etiket ?? (() => ''), kapali: duzenle?.kapali ?? (() => true),
+    yaz: (a, sutun, deger) => { const s = gezilen.find((x) => satirAnahtari(x) === a); if (s !== undefined) duzenle?.yaz(s, sutun, deger); },
+  });
+  const cizilen = !yazma || !duzenle ? sutunlar : sutunlar.map((s): Sutun<S> => {
+    const d = duzenle.sutunlar.find((x) => x.anahtar === s.anahtar);
+    if (d === undefined) return s;
+    const { kes: _kes, kirilmaz: _kirilmaz, ...kalan } = s;
+    return { ...kalan, csv: s.csv ?? ((x) => csvHucresi(s, x)), hucre: (x) => (duzenle.kapali(x, s.anahtar) ? s.hucre(x) : h.hucre(x, d, { hata: duzenle.hata(x, s.anahtar) })) };
+  });
+  const yazmaDegistir = () => { h.kapat(); tutulaniBirak?.(); yazmaYaz(!yazma); };
+  const cipSec = (deger: string) => { h.kapat(); tutulaniBirak?.(); cipDegistir(deger); };
+
+  // Telefonda çipler tek satırda yana kayar; seçili olan ekran dışında kalırsa liste sebepsiz eksik görünür. Sayfa kaymasın diye
+  // yalnız şerit kaydırılır.
+  useEffect(() => {
+    const serit = kap.current?.querySelector<HTMLElement>('.tc-tablo-cipler');
+    const basili = serit?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!serit || !basili) return;
+    const s = serit.getBoundingClientRect();
+    const b = basili.getBoundingClientRect();
+    if (b.left < s.left || b.right > s.right) serit.scrollLeft += b.left - s.left - (s.width - b.width) / 2;
+  }, [secili.deger, telefon]);
+  useEffect(() => {
+    if (hedef === undefined) return;
+    const tr = [...(kap.current?.querySelectorAll<HTMLElement>('tr[data-satir]') ?? [])].find((x) => x.dataset['satir'] === hedef);
+    tr?.scrollIntoView?.({ block: 'center' });
+  }, [hedef]);
+
+  // Telefonda "Düzenle" menüdedir (bir satır kazanılır); açıkken "Bitti" ekranda durur.
+  const duzenleMenude = telefon && duzenle !== undefined && !yazma;
+  const topluVar = eylemler.length > 0 && !yazma && (!telefon || topluSecim);
+  const menu = secenekler?.(gorunen) ?? [];
+  const gorunenCipler = cipler.filter((c, i) => i === 0 || c === secili || c.sayi === null || c.sayi > 0);
+  const suzgeciTemizle = () => { l.suzgeciTemizle(); if (secili !== cipler[0]) cipSec(cipler[0].deger); };
+  return (
+    <div ref={kap} className="tc-ist-modul-tablo">
+      {iletiler.length > 0 && !yazma && (
+        <Bant ton="hata" eylem={<Dugme onClick={() => { for (const i of iletiler) i.kapat(); }}>Kapat</Dugme>}>
+          {iletiler.map((i) => <p key={i.anahtar} className="tc-ist-ileti">{i.metin}</p>)}
+        </Bant>
+      )}
+      <Tablo<S>
+        etiket={ad} kip="kayit" sutunlar={cizilen} satirlar={gorunen} satirAnahtari={satirAnahtari} izgara={l.izgara}
+        siralama={l.siralama} siralamaDegistir={l.siralamaDegistir}
+        arac={{
+          ...(l.arama ? { arama: l.arama } : {}),
+          suzgec: { etiket: 'Süzgeç', secenekler: gorunenCipler.map((c) => ({ deger: c.deger, baslik: c.sayi === null ? `${c.baslik} (alınamadı)` : `${c.baslik} ${String(c.sayi)}` })), secili: secili.deger, sec: cipSec },
+          gorunum: { ...l.gorunum, gruplar, ...(varsayilanGrup ? { varsayilanGrup } : {}) },
+          csv: { ad: anahtar },
+          secenekler: duzenleMenude ? [{ anahtar: 'hucre-duzenle', baslik: 'Hücrelerde düzenle', simge: 'edit', sec: yazmaDegistir }, ...menu] : menu,
+          ...(telefon && eylemler.length > 0 && !yazma ? { topluSec: () => { topluSecimYaz((x) => !x); } } : {}),
+          sag: (
+            <>
+              {duzenle && !duzenleMenude && <Dugme simge={yazma ? 'check' : 'edit'} aria-pressed={yazma} onClick={yazmaDegistir}>{yazma ? 'Bitti' : 'Düzenle'}</Dugme>}
+              {yeni && <Dugme tur="birincil" simge="plus" onClick={() => { yeni.ac(gorunen); }}>{yeni.metin}</Dugme>}
+            </>
+          ),
+        }}
+        {...(topluVar ? { toplu: {
+          eylemler, buyukSecim: true, tumunuSec: true,
+          ...(secilmez ? { secilmez: { neden: secilmez, bildir: (_s: S, neden: string) => { bildir('bilgi', neden); } } } : {}),
+        } } : {})}
+        {...(satirSec && !yazma ? { satirSec } : {})} {...(kisa && !yazma ? { kisa } : {})} {...(ayrinti ? { ayrinti } : {})}
+        {...(altSatirlar ? { altSatirlar, acikSatir } : {})} {...(cizilenGrup ? { grup: cizilenGrup } : {})}
+        satirTuru={(s) => (satirAnahtari(s) === hedef ? 'tc-ist-hedef' : altUyar(s) ? 'tc-ist-uyan' : undefined)}
+        bosMesaj={satirlar.length === 0 ? (bosMesaj ?? 'Kayıt yok.') : secili.sayi === null ? 'Bu süzgecin verisi alınamadı.' : 'Aramaya ve süzgece uyan kayıt yok.'}
+        {...(l.suzuluyor || secili !== cipler[0] ? { bosEylem: <Dugme onClick={suzgeciTemizle}>Süzgeci temizle</Dugme> } : {})}
+      />
+    </div>
+  );
+}

@@ -11,9 +11,7 @@ export const ISTASYONLAR_IKINCI_MENU = {
   simge: 'cpu',
   gruplar: [
     { maddeler: [
-      { anahtar: 'genel', baslik: 'Pano', yol: '/istasyonlar', simge: 'grid', islem: 'sayfa.istasyonlar' },
-      { anahtar: 'is-merkezleri', baslik: 'İş merkezleri ve istasyonlar', yol: '/istasyonlar/is-merkezleri', simge: 'layers', islem: 'sayfa.istasyonlar' },
-      { anahtar: 'makineler', baslik: 'Makineler', yol: '/istasyonlar/makineler', simge: 'cpu', islem: 'sayfa.istasyonlar' },
+      { anahtar: 'genel', baslik: 'Tesis', yol: '/istasyonlar', simge: 'layers', islem: 'sayfa.istasyonlar' },
       { anahtar: 'personel', baslik: 'Personel', yol: '/istasyonlar/personel', simge: 'user', islem: 'sayfa.istasyonlar' },
       { anahtar: 'yetkinlik', baslik: 'Yetkinlik', yol: '/istasyonlar/yetkinlik', simge: 'clipboard-check', islem: 'sayfa.istasyonlar' },
       // Sorumluluk matrisinin okuma görünümü (3974 a); matris kisiler'indir, personeli gören okur.
