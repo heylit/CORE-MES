@@ -26,7 +26,8 @@ export interface TasimaGirdisi {
   onculler: ReadonlyMap<string, readonly (readonly [string, BagTuru])[]>;
   simdi: number; donuk: number; ufuk: number; tasimaSaat: number;
   // İşin m tezgâhında t'den sonraki ilk çalışma anında başlayan yeri; tezgâh işe uygun değilse null. Ufukta yer yoksa bitiş sonsuzdur.
-  yer: (id: string, m: string, t: number) => TasimaYeri | null;
+  // serbest: iş kilitlenmeyecek; yeri motorun kendi dizmesindeki gibi bulunur.
+  yer: (id: string, m: string, t: number, serbest?: boolean) => TasimaYeri | null;
   saatMetni: (h: number) => string;
   tezgahAdi: (m: string) => string;
 }
@@ -126,7 +127,7 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
       const l = sira.get(tekIsKaynagi(i.m))!, once = l[l.indexOf(i) - 1], s = sinir(i.id);
       let t = Math.max(yeri(i.id).S, s.bas, once !== undefined && yeni.has(once.id) ? yeri(once.id).C : Number.NEGATIVE_INFINITY);
       for (let n = 0; n < 2000; n++) {
-        const y = g.yer(i.id, i.m, t);
+        const y = g.yer(i.id, i.m, t, true);
         if (y === null) return 'uygunsuz';
         if (y.C > g.ufuk + E) return 'ufuk';
         if (y.C < s.bit - E) { t = Math.max(t + ADIM, y.S + (s.bit - y.C)); continue; }

@@ -133,6 +133,13 @@ describe('ortak plan motoru, adıma bildirilen bekleme (3335-3c)', () => {
     assert.equal(kaydir(S, '2026-01-06'), 1);
     assert.deepEqual(S.w.adimBekle, { 'S1.10': { kadar: 30, neden: 'malzeme' } });
   });
+  test('plan ekseni kayınca bekleyen taşımanın kaydırdığı işlerin yeri de kayar (5324 a)', () => {
+    const b = vm.createContext({ GIRDI_SAAT_DILIMI: 'Europe/Istanbul' }); b['self'] = b;
+    const kaydir = vm.runInContext(`${motorKodu()}\n;baslangicKaydir;`, b) as (S: Record<string, unknown>, yeni: string) => number;
+    const S = { D: veri(), w: {}, gercek: {}, locks: { 'S1.10': { m: 'T1', S: 50 } }, bekleyen: [{ id: '1', isler: ['S1', 'S2'], kayan: { 'S2.10': { m: 'T1', S: 54 } } }, { id: '2', isler: ['S1'] }] };
+    assert.equal(kaydir(S, '2026-01-06'), 1);
+    assert.deepEqual([S.locks['S1.10'].S, S.bekleyen[0]!.kayan!['S2.10'].S], [26, 30]);
+  });
 });
 
 describe('ortak plan motoru, adımın adedi (24 a)', () => {
