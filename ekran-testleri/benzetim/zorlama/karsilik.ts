@@ -1,3 +1,4 @@
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { rastgeleUret } from '../tohum.ts';
 import { durumOku } from './durum.ts';
 import type { Durum, Emir, Is } from './durum.ts';
@@ -74,7 +75,7 @@ export interface KarsilikSonucu { tur: Karsilastirma; tohum: number; ihlaller: I
 async function yoluKos(o: Ortam, a: { tur: Karsilastirma; tohum: number }, yol: keyof Yollar, iz: string[]): Promise<Record<string, string> | string> {
   const r = rastgeleUret(a.tohum ^ 0x2c1b3c6d);
   const uretici = ureticiAc(a.tohum);
-  const bugun = new Date().toISOString().slice(0, 10);
+  const bugun = tesisGunu(Date.now());
   let sira = 0;
   const kimlik = (ad: string): string => `bnz-${ad}-${String(sira += 1)}`;
   const enAz = r.aralik(8, 20);

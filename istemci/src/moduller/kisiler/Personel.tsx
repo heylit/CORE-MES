@@ -348,9 +348,9 @@ export function Personel() {
         />
       )}
       {yazabilir && acik?.tur === 'form' && (acik.kisiId === null || secili !== null) && (
-        <KisiFormu kisi={secili} kisiler={kisiler.data?.kisiler ?? []} kapat={kapat} />
+        <KisiFormu key={acik.kisiId ?? 'yeni'} kisi={secili} kisiler={kisiler.data?.kisiler ?? []} kapat={kapat} />
       )}
-      {yonetebilir && acik?.tur === 'hesap' && secili !== null && <HesapPenceresi kisi={secili} kapat={kapat} />}
+      {yonetebilir && acik?.tur === 'hesap' && secili !== null && <HesapPenceresi key={secili.id} kisi={secili} kapat={kapat} />}
       {acik?.tur === 'parola' && secili !== null && (
         <ParolaPenceresi kisi={secili} kendi={secili.id === oturum.data?.id} kapat={kapat} />
       )}

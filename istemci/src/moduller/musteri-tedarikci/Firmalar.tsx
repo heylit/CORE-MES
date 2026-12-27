@@ -227,7 +227,7 @@ export function Firmalar() {
           </div>
         )}
       </Kart>
-      {secili !== null && <FirmaAyrinti id={secili} yeniAcildi={secili === yeniAcilan} kapat={() => { yeniAcilanYaz(null); seciliYaz(null); }} />}
+      {secili !== null && <FirmaAyrinti key={secili} id={secili} yeniAcildi={secili === yeniAcilan} kapat={() => { yeniAcilanYaz(null); seciliYaz(null); }} />}
       {yazabilir && baglanan !== null && <LogoBaglaPenceresi id={baglanan} kapat={() => baglananYaz(null)} />}
       {yazabilir && logoArama !== null && (
         <LogoAramaPenceresi

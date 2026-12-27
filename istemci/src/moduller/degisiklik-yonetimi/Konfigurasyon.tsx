@@ -229,7 +229,7 @@ export function Konfigurasyon() {
         baslik="Konfigürasyon" simge="layers" alt={alt}
         birincil={talepAcabilir && veri ? { etiket: 'Değişiklik talebi aç', simge: 'file', yap: () => { yeniYaz(true); } } : undefined}
       />
-      {yeni && veri && <YeniTalep kapat={() => { yeniYaz(false); }} parca={{ malzemeId: veri.sonUrun.malzemeId, etiket: malzemeEtiketi(veri.sonUrun) }} />}
+      {yeni && veri && <YeniTalep key={veri.sonUrun.malzemeId} kapat={() => { yeniYaz(false); }} parca={{ malzemeId: veri.sonUrun.malzemeId, etiket: malzemeEtiketi(veri.sonUrun) }} />}
       {urunler.data && urunler.data.sonUrunler.length > 0 && (
         <SonUrunSecici liste={urunler.data.sonUrunler} secili={malzemeId} sec={(id) => { void git(konfigurasyonYolu(id)); }} />
       )}

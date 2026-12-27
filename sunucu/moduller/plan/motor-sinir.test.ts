@@ -52,4 +52,12 @@ describe('plan motoru sınırı (1462)', () => {
     const p = await planCoz({ durum: durum(), kip: 'yeni', taban: null });
     assert.equal(p.ops['S1.10']?.m, 'T1');
   });
+
+  test('çözüm iş parçacığında hata verirse çağrı motorun kendi hatasıyla reddedilir; sıradaki çözüm sürer', async () => {
+    const { ayarlar: _, ...ayarsiz } = veri();
+    const bozuk = planCoz({ durum: durum(ayarsiz), kip: 'yeni', taban: null });
+    const sonraki = planCoz({ durum: durum(), kip: 'yeni', taban: null });
+    await assert.rejects(bozuk, (e: unknown) => e instanceof TypeError && /undefined/.test(e.message) && String(e.stack).includes('plan-motoru.js'));
+    assert.equal((await sonraki).ops['S1.10']?.m, 'T1');
+  });
 });

@@ -96,6 +96,16 @@ describe('P4 pozisyon', () => {
     expect(g.durum).toBe('Açık');
     expect(Object.values(g.yayinlar).map((y) => y.durum)).toEqual(['Yayında']);
   });
+
+  it('bir pozisyona yazılan ilan metni, öteki pozisyona geçince onun metni olmaz (kart 5290)', async () => {
+    ikAc('/ik/pozisyon/job_2', { veri: veri(), oteki: '/ik/pozisyon/job_1' });
+    fireEvent.click(await screen.findByRole('tab', { name: 'İlan metni' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'İlan metni' }), { target: { value: 'Yalnız ikinci pozisyonun metni' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Öteki kayıt' }));
+    await screen.findByRole('heading', { name: /CNC operatörü/ });
+    fireEvent.click(await screen.findByRole('tab', { name: 'İlan metni' }));
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'İlan metni' })).value).not.toContain('Yalnız ikinci pozisyonun metni');
+  });
 });
 
 describe('P4 aday', () => {

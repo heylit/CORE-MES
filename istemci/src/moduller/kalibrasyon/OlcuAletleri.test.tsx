@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { Alet, AletAyrintiCevabi, ListeCevabi, Tur, TurListesiCevabi } from '#paylasilan/sozlesme/kalibrasyon.ts';
@@ -84,7 +84,13 @@ function sunucuKur(kullanici: Kullanici, liste: ListeCevabi = LISTE, kayitCevabi
 // Açık pencere adreste durur (`?alet=`, `?form=`, `?yeni=1`); test adresi ekranın altına yazar.
 function Adres() {
   const { search } = useLocation();
-  return <span data-testid="adres">{search}</span>;
+  const git = useNavigate();
+  return (
+    <>
+      <span data-testid="adres">{search}</span>
+      {[1, 2].map((id) => <button key={id} type="button" onClick={() => { void git(`/kalibrasyon?alet=${String(id)}`); }}>{`alet ${String(id)}`}</button>)}
+    </>
+  );
 }
 
 function ac(bolum: 'aletler' | 'turler' = 'aletler', adres = '') {
@@ -292,6 +298,21 @@ describe('alet ayrıntısı', () => {
     await waitFor(() => expect(cagrilar.find((c) => c.yol === '/olcu-aletleri/1/kalibrasyon-kaydet')?.govde).toEqual({
       sonuc: 'uygun', sertifikaNo: 'C-2', aciklama: '',
     }));
+  });
+
+  it('5295: kalibrasyon yazılırken öteki alete geçince açık form ve yazılan ona taşınmaz', async () => {
+    sunucuKur(YAZAR);
+    ac('aletler', '?alet=2');
+    await screen.findByRole('dialog', { name: 'DNM-2' });
+    fireEvent.click(screen.getByText('alet 1'));
+    await screen.findByRole('dialog', { name: /^DNM-1/ });
+    fireEvent.click(await screen.findByRole('button', { name: 'Kalibrasyon kaydet' }));
+    const form = await screen.findByRole('dialog', { name: 'Kalibrasyon kaydet: DNM-1' });
+    fireEvent.change(within(form).getByLabelText(/Sertifika no/), { target: { value: 'C-1 için' } });
+    fireEvent.click(screen.getByText('alet 2'));
+    await screen.findByRole('dialog', { name: 'DNM-2' });
+    expect(screen.queryByRole('dialog', { name: /^Kalibrasyon kaydet/ })).toBeNull();
+    expect(screen.queryByDisplayValue('C-1 için')).toBeNull();
   });
 
   it('kalibrasyon tarihi seçicisi bugünden ileri ve 10 yıldan eskiye gitmez', async () => {

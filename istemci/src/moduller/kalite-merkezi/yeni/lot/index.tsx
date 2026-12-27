@@ -183,7 +183,7 @@ export function LotKabul({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
           />
         </section>
       )}
-      {form && <LotFormu veri={veri} yetki={yetki} kayit={form.kayit} on={form.on} kapat={() => { formYaz(null); }} retOldu={retYaz} />}
+      {form && <LotFormu key={form.kayit?._id} veri={veri} yetki={yetki} kayit={form.kayit} on={form.on} kapat={() => { formYaz(null); }} retOldu={retYaz} />}
       <OnayPenceresi
         acik={ret !== null} baslik="Lot reddedildi" onayMetni="NCR aç"
         onayla={() => { const d = ret; retYaz(null); if (d) git('uygunsuzluklar', { ac: 'yeni', on: lotRetNcrOnDegeri(d) }); }}

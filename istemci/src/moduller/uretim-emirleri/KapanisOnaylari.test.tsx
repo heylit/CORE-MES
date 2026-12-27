@@ -178,6 +178,28 @@ describe('Kapanış onayları', () => {
     expect(await screen.findByText('Kayıt başkası tarafından değiştirildi.')).toBeTruthy();
     await waitFor(() => { expect(okuma).toBe(2); });
   });
+
+  it('5295: bir emre yazılan gerekçe, listeden öteki emre geçince onunla gitmez', async () => {
+    const istekler = sunucuKur(kullanici('uretim-emirleri.kapanis-kalite'), {
+      'GET /kapanislar': () => json(200, liste([SATIR, SADECE_MUDUR])),
+      'GET /adimli-emirler/1/kapanis': () => json(200, KAPANIS),
+      'GET /adimli-emirler/2/kapanis': () => json(200, { ...KAPANIS, uretimEmriId: 2, emirNo: 'UE-0002', urun: SADECE_MUDUR.urun } satisfies KapanisCevabi),
+    });
+    ac(ev, '/uretim-emirleri/kapanis?emir=2');
+    const not = () => screen.getByLabelText<HTMLTextAreaElement>('Kalite onayı notu');
+    const sec = async (no: string, baslik: RegExp) => {
+      fireEvent.click(within(await screen.findByRole('table', { name: 'Onay kuyruğu' })).getByText(no));
+      await screen.findByText(baslik);
+    };
+    await screen.findByText(/UE-0002 · Deneme flanş/);
+    await sec('UE-0001', /UE-0001 · Deneme mil/);
+    fireEvent.change(not(), { target: { value: 'Birincinin gerekçesi' } });
+    await sec('UE-0002', /UE-0002 · Deneme flanş/);
+    expect(not().value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Geri gönder' }));
+    expect(await screen.findByText('Gerekçe yaz.')).toBeTruthy();
+    expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
+  });
 });
 
 describe('kapanış görünümü', () => {
