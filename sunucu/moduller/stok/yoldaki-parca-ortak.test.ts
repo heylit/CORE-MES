@@ -13,6 +13,7 @@ import { hataliElleOrtami, type Ayrilan } from './hatali-parca-elle-ortak.test.t
 // "H", "K", "R" ona hurda, kabul, rework kararı (rework kolu da sayılır), "|" bitiş, "<" bitişi geri alma, "=2" son adımı (OP 40) iki sağlamla bitirir. "~" ile bağlı işler
 // aynı anda yapılır. "A20:3" OP 20'yi üç sağlamla açıp bitirir, "A/1" A'dan OP 40'ta katılacak bir adetlik kol ayırır (sıradaki harf olur), "Y" ayarı
 // Durdur'a çevirir.
+// "N" yeni istasyondan bir parçayı başka işin eksisi kadar düşer.
 const ROTALAR = {
   dallı: [{ op: 10, dal: 'A', oncul: [], ham: '5' }, { op: 20, dal: 'A', oncul: [10] }, { op: 25, dal: 'B', oncul: [], ikinci: '2' }, { op: 30, oncul: [20, 25] }],
   öncüllü: [{ op: 10, oncul: [], ham: '5' }, { op: 20, oncul: [10] }, { op: 30, oncul: [20] }],
@@ -165,6 +166,12 @@ export function yoldakiParcaDenemeleri(ad: string, rota: YoldaRotasi, siralar: r
       if (adim === 'F' || adim === 'E') {
         await t.o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, 'serbest', $4, now())", [k.ham, depo, statu, birim]);
         if (adim === 'E') await t.o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, $4)', [k.ham, statu, (await t.kur({ adimlar: ROTALAR.düz.map((a) => ({ ...a })), adet: 1, stok: '5' })).id, birim]);
+        return;
+      }
+      if (adim === 'N') {
+        const satir = await t.o().sahip.tek<{ id: number }>('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND konum_id = $3 AND parti_id IS NULL', [k.ham, statu, yeniler[0]!.konum]);
+        if (satir !== null) await eksilt('stok_bakiye', satir.id);
+        else await t.o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, 'serbest', $4, now())", [k.ham, yeniler[0]!.konum, statu, -Number(birim)]);
         return;
       }
       if (adim === 'Y') { await t.o().sahip.sorgu(AYAR_AC, [MALZEME_YOK, '"durdur"', t.yonetici()]); return; }

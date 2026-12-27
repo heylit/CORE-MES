@@ -51,6 +51,8 @@ export const ELLE_VE_FAZLA: readonly YoldaSirasi[] = [
   { ...IKI, elle: '10', ad: 'elle malzemeli işte üç sayımın ikisi geri alınıp yeniden sayılır', sira: 'AG1 BG1 L Bb B+1 B+1 B-1 B-1 B+1 B+1 B| Ab A|' },
   { partiler: [3, 3], elle: '5', ad: 'elle verilen partilere tam bölünmez: iki fazla, kardeşi saydıktan sonra geri alınır', sira: 'AG* BG* L Bb B+1 B+1 B+1 B+1 Ab A+1 A+1 A| B-1 B-1 B|' },
   { partiler: [2, 3], elle: '5', ad: 'elle verilen partilere tam bölünmez: iki fazla, kardeşin hurda kararından sonra geri alınır', sira: 'AG* BG* L Ab Ah Bb B+1 B+1 B+1 B+1 AH A| B-1 B-1 B|' },
+  { partiler: [2, 3], elle: '15', ad: 'başka iş eksideyken fazla geri alınır: o eksi bu işin parçasıyla kapanmaz', sira: 'AG* BG* L Bb Ab A+1 A+1 B+1 N A-1 A| B+1 B|', son: [0, -1, 0] },
+  { partiler: [2, 3], elle: '15', ad: 'başka iş eksideyken hatalısı bekleyen partinin fazlası geri alınır', sira: 'AG* BG* L Bb Ab B+1 Ah B+1 B+1 A+1 N B-1 A-1 AH A| B|', son: [0, -1, 0] },
   { partiler: [3, 3], elle: '10', ad: 'elle malzemeli işte altı parçanın dördünü biri sayar', sira: 'AG2 BG2 L Ab A+3 ? A| Bb B+1 B|', ara: [[0, 2, 0]] },
 ];
 // Dallı rotada öteki dalın parçası burada istasyonda kalır (5300'den önce de).
