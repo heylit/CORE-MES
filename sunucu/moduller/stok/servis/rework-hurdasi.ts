@@ -10,7 +10,7 @@ import {
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { type AdimBilgisi, adimBilgileri, adimBilgisi, adimStatusu, oncekiSayilan } from './adim-plani.ts';
-import { ayrilaniIndir, cikar, enAz, gelenHal, geriAl, kalanSatirlar, yazim } from './hurda-takasi.ts';
+import { ayrilaniIndir as satirAyrilaniniIndir, cikar, enAz, gelenHal, geriAl, kalanSatirlar, yazim } from './hurda-takasi.ts';
 import { hatalininAdimi } from './hurda-yansimasi.ts';
 import { sifirdan } from './miras.ts';
 import { siraliKilitle } from './ortak.ts';
@@ -26,6 +26,19 @@ async function parcaninIsleri(db: Db, uretimEmriId: number): Promise<number[]> {
   const yol = [uretimEmriId];
   for (let ust = ayrildigi.get(uretimEmriId) ?? null; ust !== null && !yol.includes(ust); ust = ayrildigi.get(ust) ?? null) yol.push(ust);
   return [...new Set([...yol, ...(await parcayiUsttenAlanKollar(db, yol.at(-1)!, false)).map((u) => u.emirId)])];
+}
+
+// Ayrılan, işlerin elindeki parçayı aşamaz: hâlde kimseye ayrılmamış parça varken toplamdan bakılırsa hurdaya giden parçanın ayrılanı durur, sağlam her
+// geri alınıp sayıldığında büyüyüp o parçayı da bu işe bağlardı.
+async function ayrilaniIndir(db: Db, malzemeId: number, statuId: number, isler: readonly number[], alinan: bigint): Promise<void> {
+  const elde = (await sorgular.emirlerinSatirNetleri(db, [malzemeId], isler)).reduce((t, n) => (n.statuId === statuId ? t + binde(n.net) : t), 0n);
+  let fazla = enAz(alinan, await islerinAyrilani(db, { malzemeId, statuId, isler }) - sifirdan(elde));
+  const kalan = alinan - sifirdan(fazla);
+  for (const uretimEmriId of isler) {
+    if (fazla <= 0n) break;
+    fazla -= binde(await sorgular.rezerveAzalt(db, { malzemeId, statuId, uretimEmriId, miktar: bindenMetin(fazla) }));
+  }
+  if (kalan > 0n) await satirAyrilaniniIndir(db, malzemeId, statuId, isler, kalan);
 }
 
 // Hatalı parçanın döndüğü adım: kabul edilmiş parçanın hâli ve adıma girip sağlam sayılmayan, hatalı ayrılmayan adet. Başka adımda ve gireni bilinmeyende null.
@@ -89,7 +102,7 @@ export interface GelendenDusulen { malzemeId: number; statuId: number | null; mi
 export async function gelenAyrilaniniIndir(db: Db, dusulen: readonly GelendenDusulen[]): Promise<void> {
   for (const d of dusulen) if (d.statuId !== null) await ayrilaniIndir(db, d.malzemeId, d.statuId, d.isler, d.miktar);
 }
-const islerinAyrilani = async (db: Db, d: GelendenDusulen): Promise<bigint> =>
+const islerinAyrilani = async (db: Db, d: Omit<GelendenDusulen, 'miktar'>): Promise<bigint> =>
   [...await acikRezerveler(db, d.malzemeId, d.statuId)].reduce((t, [emir, m]) => (d.isler.includes(emir) ? t + m : t), 0n);
 // Azaltılan sağlamın parçası gelen hâle ayrılanıyla döner; hurda onu hemen düşmüştür, ayrılanı durmaz.
 export async function donenAyrilansiz<T>(db: Db, dusulen: readonly GelendenDusulen[], sayim: () => Promise<T>): Promise<T> {
