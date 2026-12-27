@@ -14,7 +14,7 @@ function IzleKonusu({ tanim: g, sec }: { tanim: GosterimTanimi; sec: GosterimSec
         <Simge ad="play" /><span><b>{g.baslik}</b><span>Baştan sona, {dakikaSaniye(g.bolumler.reduce((t, b) => t + bolumSuresi(b), 0))}</span></span>
       </button>
       <button type="button" className="tc-izle-ac" aria-expanded={acik} aria-controls={kimlik} aria-label={`Bölümler: ${g.baslik}`} onClick={() => { acikYaz(!acik); }}>
-        <span>Bölümler</span><Simge ad="chev-down" boyut="k" />
+        <span>Bölümler</span><Simge ad="chev-right" boyut="k" />
       </button>
       <ol id={kimlik} hidden={!acik}>
         {g.bolumler.map((b, i) => (
