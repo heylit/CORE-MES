@@ -525,11 +525,11 @@ function ilkYerlestirme(st, cx, ms, taban = null) {
 /* 5294: canlıya alma, planı başlangıç sırasıyla yeniden dizer. Öncelikle ya da aramayla dizilen iş, kendisinden sonra yerleşen işin kullandığı
    kişiyi bir dilim fazla beklemiş ya da elle kilitli ardılına yaslanmış olabilir; yeniden dizilince öne gelir ve canlıda Kokpit'tekinden erken
    başlar. Kurulan plan bu yüzden canlının dizeceği biçimiyle verilir. Yer değişince başlangıç sırası da değişebilir: hiçbir iş oynamayana kadar
-   dizilir. Yeniden dizme yerleşmeyen işi ya da kilitli adımdan sonra biten öncülü artırıyorsa son plan kalır. */
+   dizilir. Kilide yetişen öncül canlıdaki gibi yerinde tutulur (5299, kilideYetistir). Yeniden dizme yerleşmeyen işi ya da kilitli adımdan sonra biten öncülü artırıyorsa son plan kalır. */
 /** @param {any} p @param {MotorDurumu} st @param {Derleme} cx */
 function canliSirasiyla(p, st, cx) {
   for (let tur = 0; tur < 8; tur++) {
-    const y = schedule(st, 'sabit', p, { cx });
+    const y = kilideYetistir(st, schedule(st, 'sabit', p, { cx }), p, { cx }, Object.fromEntries(Object.values(p.ops).filter(r => !r.fas && !r.done && !r.act).map(r => [r.id, r])));
     if ((y.fail || []).length > (p.fail || []).length || kilitliSiraIhlali(y, st, cx) > kilitliSiraIhlali(p, st, cx)) return p;
     if (Object.keys(y.ops).every(id => p.ops[id] && Math.abs(y.ops[id].S - p.ops[id].S) < 1 / 3600)) return p;
     p = y;
