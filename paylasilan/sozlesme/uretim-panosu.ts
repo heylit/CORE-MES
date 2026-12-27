@@ -135,6 +135,8 @@ export const sahaBolumu = z.object({
   istasyonlar: z.array(z.object({ istasyonId: kimlik, durum: z.enum(PANO_MAKINE_DURUMLARI), isEmriId: kimlik.nullable(), neden: z.string().nullable(), beri: zamanSemasi.nullable(), ...acikIs })),
   // Birden çok makineli istasyona açılmış, makinesi yazılmamış arıza.
   arizaliIstasyonlar: z.array(kimlik),
+  // Açık işi olan, terminallerinin hepsi susmuş istasyon. Cihaz ve son haber saati cevapta yoktur.
+  sessizIstasyonlar: z.array(kimlik),
   kisiler: z.array(z.object({
     id: kimlik, ad: z.string(), gorev: z.string().nullable(), hal: z.enum(PANO_KISI_HALLERI),
     // Yalnız kapsamdaki işler; birden çok makinede sürdürülen iş makine başına satırdır. makineId null: makinesi yok, belli değil ya da makineye

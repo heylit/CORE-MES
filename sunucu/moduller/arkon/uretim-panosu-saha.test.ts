@@ -15,6 +15,7 @@ import { makineSinyaliOkuyucusuKaydet } from '../istasyonlar/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { emirBaslat, emirDevam, emirDuraklat, emirDurdur, katil, katilimAyril, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import * as sorgular from './sorgular.ts';
+import { terminalHaberiYaz } from './terminal-haberi.ts';
 import { uretimPanosu } from './uretim-panosu.ts';
 import { isinAdimlari, makineninCizelgesi } from './uretim-panosu-ayrinti.ts';
 
@@ -432,7 +433,7 @@ describe('üretim panosu: saha (gerçek PostgreSQL)', () => {
     const k = ham.saha!.kisiler.find((x) => x.id === a.yonetici.id)!;
     assert.deepEqual(Object.keys(k).sort(), ['ad', 'gorev', 'hal', 'id', 'isler', 'yerler']);
     assert.deepEqual(Object.keys(k.isler[0]!).sort(), ['isEmriId', 'istasyonId', 'makineId', 'suruyor']);
-    assert.deepEqual(Object.keys(ham.saha!).sort(), ['arizaliIstasyonlar', 'istasyonlar', 'kisiler', 'makineler', 'projeler']);
+    assert.deepEqual(Object.keys(ham.saha!).sort(), ['arizaliIstasyonlar', 'istasyonlar', 'kisiler', 'makineler', 'projeler', 'sessizIstasyonlar']);
   });
 
   describe('tezgâh sinyali', () => {
@@ -496,6 +497,71 @@ describe('üretim panosu: saha (gerçek PostgreSQL)', () => {
       makineSinyaliOkuyucusuKaydet(() => Promise.reject(new Error('okuma ayarı bozuk')));
       try { assert.deepEqual(await hali(y), ['is-yok', false]); } finally { istasyonlarBaglari().find((b) => b.ad.startsWith('tezgâh ve SmartES sinyali'))!.kur(); }
       assert.deepEqual(await hali(y), ['kayitsiz', true]);
+    });
+  });
+
+  describe('terminalden haber', () => {
+    const bagla = async (y: Yer): Promise<string> => { const cihaz = randomUUID(); await sorgular.cihazBagiEkle(a.sahip, cihaz, y.istasyonId, null, a.yonetici.id); return cihaz; };
+    const haber = (cihaz: string, dk: number, k: Kullanici = a.yonetici) => a.tx((db) => terminalHaberiYaz(db, k, cihaz, SIMDI - dk * 60_000));
+    const sessizMi = async (y: Yer, k?: Kullanici): Promise<boolean> => (await a.panoAt(SIMDI, k)).saha!.sessizIstasyonlar.includes(y.istasyonId);
+    const satirlari = (cihaz: string) => a.sahip.sorgu<{ an: string }>('SELECT son_gorulme::text AS an FROM arkon_terminal_haberi WHERE cihaz = $1', [cihaz]);
+    const isli = async (yer?: Promise<Yer>): Promise<Yer> => { const y = await (yer ?? a.yerKur()); await a.baslat(await a.emirAc(y), y); return y; };
+
+    test('açık işi olan istasyonun terminalleri 20 dakika susunca yazar; biri konuşuyorsa, iş yoksa ya da hiç haber gelmediyse yazmaz', async () => {
+      const [y, issiz, habersiz] = [await isli(), await a.yerKur(), await isli()];
+      const [eski, yeni] = [await bagla(y), await bagla(y)];
+      await bagla(habersiz);
+      await haber(eski, 20);
+      await haber(await bagla(issiz), 20);
+      assert.deepEqual([await sessizMi(y), await sessizMi(issiz), await sessizMi(habersiz)], [true, false, false]);
+      await haber(yeni, 15);
+      assert.equal(await sessizMi(y), false);
+    });
+
+    test('başka istasyona bağlanan tablet eski istasyonu susturmaz; başka iş merkezinin istasyonu gelmez', async () => {
+      const [ilk, sonra, dis] = [await isli(), await isli(), await isli(a.yerKur(await a.merkezKur()))];
+      const cihaz = await bagla(ilk);
+      await sorgular.cihazBagiEkle(a.sahip, cihaz, sonra.istasyonId, null, a.yonetici.id);
+      await haber(cihaz, 60);
+      await haber(await bagla(dis), 60);
+      const amir = await a.kisiKur('haber_amiri', ['arkon.amir', 'sayfa.arkon']);
+      await a.kapsamla(amir, a.merkez);
+      assert.deepEqual([await sessizMi(ilk), await sessizMi(sonra), await sessizMi(dis)], [false, true, true]);
+      assert.deepEqual([await sessizMi(sonra, amir.kisi), await sessizMi(dis, amir.kisi)], [true, false]);
+    });
+
+    test('yalnız istasyona bağlı cihaz ve terminali açabilen kişi yazar; saat beş dakikaya iner, geri gitmez, tek satır kalır', async () => {
+      const y = await a.yerKur();
+      const [cihaz, bagsiz] = [await bagla(y), randomUUID()];
+      const depocu = await a.kisiKur('haber_depo', ['sayfa.stok']);
+      await haber(bagsiz, 0);
+      await haber(cihaz, 0, depocu.kisi);
+      assert.deepEqual([await satirlari(bagsiz), await satirlari(cihaz)], [[], []]);
+      for (const dk of [7, 1, 30]) await haber(cihaz, dk);
+      const l = await satirlari(cihaz);
+      assert.deepEqual(l.map((s) => Date.parse(s.an)), [SIMDI - 5 * 60_000]);
+    });
+
+    test('uçtan: nabız haberi taşır, terminal kimliği nabız tablolarına girmez; biçimi bozuk kimlik ve arkon hatası nabzı düşürmez', async () => {
+      const cihaz = await bagla(await a.yerKur());
+      const govde = { surum: '1', kuyruk: null, sonEsitlemeSn: null, jsHata: 0 };
+      const nabiz = async (terminal: string, k: string) => { const c = await a.cagir(k, '/oturum/nabiz', { ...govde, terminal }); return [c.statusCode, c.json<{ yazildi: boolean }>().yazildi]; };
+      const [ilk, ikinci, ucuncu] = [await operator([]), await operator([]), await operator([])];
+      assert.deepEqual(await nabiz(cihaz, ilk.cerez), [200, true]);
+      const [satir] = await satirlari(cihaz);
+      assert.equal(Date.parse(satir!.an) % 300_000, 0);
+      const nabizlar = await a.sahip.sorgu<{ satir: string }>('SELECT to_jsonb(n)::text AS satir FROM oturum_cihaz_nabzi n UNION ALL SELECT to_jsonb(g)::text FROM oturum_cihaz_nabzi_gunluk g');
+      assert.ok(nabizlar.length >= 2);
+      assert.equal(nabizlar.some((n) => n.satir.includes(cihaz)), false);
+      const defter = await a.sahip.sorgu("SELECT 1 FROM denetim_kaydi WHERE yol LIKE '%nabiz%' OR govde::text LIKE '%' || $1 || '%'", [cihaz]);
+      assert.deepEqual(defter, []);
+      // Aynı oturumun sık nabzı yazılmaz ama haberi geçer.
+      await a.sahip.sorgu('DELETE FROM arkon_terminal_haberi WHERE cihaz = $1', [cihaz]);
+      assert.deepEqual(await nabiz(cihaz, ilk.cerez), [200, false]);
+      assert.equal((await satirlari(cihaz)).length, 1);
+      assert.deepEqual(await nabiz('bozuk kimlik', ikinci.cerez), [200, true]);
+      await a.sahip.sorgu('ALTER TABLE arkon_terminal_haberi RENAME TO arkon_terminal_haberi_x');
+      try { assert.deepEqual(await nabiz(cihaz, ucuncu.cerez), [200, true]); } finally { await a.sahip.sorgu('ALTER TABLE arkon_terminal_haberi_x RENAME TO arkon_terminal_haberi'); }
     });
   });
 

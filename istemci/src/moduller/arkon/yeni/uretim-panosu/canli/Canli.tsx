@@ -83,7 +83,9 @@ function Duvar({ c, simdi, eski, tesis }: { c: CanliCevap; simdi: number; eski: 
   const issiz = gorunenKisi.filter((k) => k.isler.length === 0);
   const isliHepsi = kisiler.filter((k) => k.isler.length > 0);
   // Çok makineli istasyona açılan arızanın makinesi bilinmez: hiçbir karta boyanmaz, kartların üstünde yazar.
-  const arizali = c.saha.arizaliIstasyonlar.map((id) => c.makineler.find((m) => m.istasyonId === id)?.istasyonAd ?? c.istasyonlar.find((i) => i.id === id)?.ad).filter((x) => x !== undefined);
+  const istasyonAdlari = (idler: readonly number[]) => idler.flatMap((id) => c.makineler.find((m) => m.istasyonId === id)?.istasyonAd ?? c.istasyonlar.find((i) => i.id === id)?.ad ?? []).join(', ');
+  const arizali = istasyonAdlari(c.saha.arizaliIstasyonlar);
+  const sessiz = istasyonAdlari(c.saha.sessizIstasyonlar);
   const kapat = () => acikYaz(null);
   const makineAc = (k: Kutucuk) => acikYaz({ tur: 'makine', anahtar: k.ust.anahtar });
   const kisiAc = (id: number) => acikYaz({ tur: 'kisi', id });
@@ -113,7 +115,8 @@ function Duvar({ c, simdi, eski, tesis }: { c: CanliCevap; simdi: number; eski: 
         </div>
         <div className="tc-cn-oran" aria-hidden="true">{GRUPLAR.map((g) => <i key={g} data-grup={g} ref={olcu({ '--tc-cn-pay': String(sayi(g)) })} />)}</div>
         {eski ? <p className="tc-up-not" role="status"><Simge ad="alert" boyut="k" />Son okuma başarısız; {saatMetni(c.an)} hâli gösteriliyor.</p> : null}
-        {arizali.length === 0 ? null : <p className="tc-up-not" role="status"><Simge ad="wrench" boyut="k" />Makinesi yazılmamış arıza: {arizali.join(', ')}.</p>}
+        {arizali === '' ? null : <p className="tc-up-not" role="status"><Simge ad="wrench" boyut="k" />Makinesi yazılmamış arıza: {arizali}.</p>}
+        {sessiz === '' ? null : <p className="tc-up-not" role="status"><Simge ad="alert" boyut="k" />Terminalden haber yok: {sessiz}. Oturum yok, tablet uykuda ya da bağlantı kesik.</p>}
         {makineler.length + gorunenKisi.length > 0 ? null : <DurumKutusu durum="bos" mesaj={l.length + kisiler.length === 0 ? 'Bu tesiste makine ve kişi yok.' : 'Bu seçime uyan makine ya da kişi yok.'} />}
         {makineler.length === 0 ? null : (
           <section aria-label="Makineler">

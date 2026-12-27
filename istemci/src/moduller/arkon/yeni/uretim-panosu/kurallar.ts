@@ -67,7 +67,7 @@ export function tesiseGore(c: UretimPanosuCevabi, istasyondaMi: ((kod: string) =
 function sahaSuz(s: SahaBolumu, v: { makineVar: ReadonlySet<number>; istasyonVar: ReadonlySet<number | null>; isVar: ReadonlySet<number>; emirVar: ReadonlySet<number>; kodlar: ReadonlySet<string> }): SahaBolumu {
   return {
     makineler: s.makineler.filter((m) => v.makineVar.has(m.makineId)), istasyonlar: s.istasyonlar.filter((i) => v.istasyonVar.has(i.istasyonId)),
-    arizaliIstasyonlar: s.arizaliIstasyonlar.filter((id) => v.istasyonVar.has(id)), projeler: s.projeler.filter((p) => v.emirVar.has(p.emirId)),
+    arizaliIstasyonlar: s.arizaliIstasyonlar.filter((id) => v.istasyonVar.has(id)), sessizIstasyonlar: s.sessizIstasyonlar.filter((id) => v.istasyonVar.has(id)), projeler: s.projeler.filter((p) => v.emirVar.has(p.emirId)),
     kisiler: s.kisiler.flatMap((k) => {
       const isler = k.isler.filter((i) => v.isVar.has(i.isEmriId));
       const yerler = k.yerler.filter((kod) => v.kodlar.has(kod));

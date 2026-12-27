@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { IsKatilimi, IsKullanimi } from '../uretim-emirleri/disari.ts';
 import type { AndakiVardiya } from '../vardiya/disari.ts';
-import { isinKisileri, kisininMakineleri, kisiSatirlari, makinedekiKisiler, sayimsizBeri, type KisiGirdisi } from './uretim-panosu-saha-kurallar.ts';
+import { haberAni, isinKisileri, kisininMakineleri, kisiSatirlari, makinedekiKisiler, sayimsizBeri, sessizIstasyonlar, type KisiGirdisi } from './uretim-panosu-saha-kurallar.ts';
 
 const SIMDI = Date.parse('2026-11-10T09:00:00.000Z');
 const once = (dk: number): string => new Date(SIMDI - dk * 60_000).toISOString();
@@ -121,5 +121,31 @@ describe('kişi satırları (5338)', () => {
     assert.equal(satir(5, atanmis(5, {}, { katilimlar: [] }))?.hal, 'bilinmiyor');
     assert.equal(satir(5, atanmis(5, {}, { katilimlar: [], atamalar: new Map([[5, { makineler: [], istasyonlar: [1] }]]) }))?.hal, 'bilinmiyor');
     assert.equal(satir(5, atanmis(5, {}, { katilimlar: [], atamalar: new Map([[5, { makineler: [12], istasyonlar: [] }]]) }))?.hal, 'acik-is-yok');
+  });
+});
+
+describe('terminalden haber yok (5338)', () => {
+  const dk = 60_000;
+  // Haber verildiği anda yuvarlanır; istasyon 1'de iş açıktır.
+  const sessiz = (haberler: readonly [istasyonId: number, once: number][], acik = [1]): number[] =>
+    sessizIstasyonlar(new Set(acik), haberler.map(([istasyonId, o]) => ({ istasyonId, sonGorulme: haberAni(SIMDI - o * dk).getTime() })), SIMDI);
+
+  test('saat beş dakikaya aşağı yuvarlanır; yuvarlak saatte 20 dakika sınırdır', () => {
+    assert.equal(haberAni(SIMDI + 4 * dk + 59_000).getTime(), SIMDI);
+    assert.equal(haberAni(SIMDI).getTime(), SIMDI);
+    assert.deepEqual([sessiz([[1, 15]]), sessiz([[1, 16]]), sessiz([[1, 20]])], [[], [1], [1]]);
+    // On dakikalık sessizlik hiçbir dakikada yazıya dönmez.
+    for (let kayma = 0; kayma < 5; kayma += 1) assert.deepEqual(sessizIstasyonlar(new Set([1]), [{ istasyonId: 1, sonGorulme: haberAni(SIMDI + (kayma - 10) * dk).getTime() }], SIMDI + kayma * dk), []);
+  });
+
+  test('biri konuşan istasyon, işi olmayan istasyon ve hiç haber vermeyen istasyon yazılmaz', () => {
+    assert.deepEqual(sessiz([[1, 60], [1, 5]]), []);
+    assert.deepEqual(sessiz([[1, 5], [1, 60]]), []);
+    assert.deepEqual(sessiz([[2, 60]]), []);
+    assert.deepEqual(sessiz([]), []);
+  });
+
+  test('yedi gündür susan eski kimlik hesaba girmez', () => {
+    assert.deepEqual([sessiz([[1, 7 * 24 * 60]]), sessiz([[1, 7 * 24 * 60 + 5]])], [[1], []]);
   });
 });

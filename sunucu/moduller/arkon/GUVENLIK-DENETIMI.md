@@ -85,3 +85,5 @@ Canlı üretim (kart 5338): yeni işlem ve rol satırı yok. `GET /arkon/uretim-
 ve `GET /arkon/uretim-panosu/isler/:isEmriId` aynı işlemi (`GUNLUK_HEDEF_OKUMA`) ister, yalnız okur. Üçü de iş merkezi kapsamıyla süzülür; kapsam dışı, pasif ve olmayan kayıt aynı 404'tür.
 Kişi hakkında yalnız ad, görev, bugünkü yeri, açık işi ve hâli gider; süre, sayım, izin nedeni ve türü gitmez. Proje adı müşteri adı taşıyabilir: yalnız `projeler.oku` olana. Arıza kaydının başlığı
 kayda bakamayan role gitmez. Kişinin girdiği mola nedeni makinenin hâlinde bugünkü gibi durur; kişi kartında ve tam ekranda ekran yazmaz. İzinli ve ret: uretim-panosu-saha.test.ts "uçlar: ...", "kapsam: ...", "proje adı ...".
+Terminalden haber: yeni uç yok, haber `/oturum/nabiz` ile gelir. `arkon_terminal_haberi` cihaz başına tek satırdır; kişi, oturum, ağ adresi ve geçmiş tutmaz, saati beş dakikaya
+yuvarlanır ki nabız satırıyla eşleştirilip kişi istasyona bağlanmasın. Yalnız istasyona bağlı cihaz ve `sayfa.uretim-terminali` olan yazar; cevapta yalnız istasyon kimliği vardır. İzinli ve ret: "terminalden haber".

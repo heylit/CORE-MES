@@ -40,6 +40,7 @@ import { vardiyaBaglari } from './kablolama/vardiya.ts';
 import { denetimHazirlikBaglari } from './kablolama/denetim-hazirlik.ts';
 import { idariIslerBaglari } from './kablolama/idari-isler.ts';
 import { malzemeIziBaglari } from './kablolama/malzeme-izi.ts';
+import { oturumBaglari } from './kablolama/oturum.ts';
 
 export { bag } from './kablolama/bag.ts';
 export type { Bag } from './kablolama/bag.ts';
@@ -95,6 +96,7 @@ export function sunucununBaglari(): Bag[] {
     ...denetimHazirlikBaglari(),
     ...idariIslerBaglari(),
     ...malzemeIziBaglari(),
+    ...oturumBaglari(),
   ];
 }
 

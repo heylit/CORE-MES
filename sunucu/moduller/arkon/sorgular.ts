@@ -1018,6 +1018,22 @@ export async function cihazBagiEkle(db: Db, cihaz: string, istasyonId: number, m
   await db.sorgu('INSERT INTO arkon_cihaz_bagi (cihaz, istasyon_id, makine_id, kisi_id) VALUES ($1, $2, $3, $4)', [cihaz, istasyonId, makineId, kisiId]);
 }
 
+// Yalnız istasyona bağlanmış cihaz; aynı beş dakikadaki ikinci haber satıra dokunmaz.
+export async function terminalHaberiYaz(db: Db, cihaz: string, an: Date): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO arkon_terminal_haberi AS h (cihaz, son_gorulme)
+     SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM arkon_cihaz_bagi b WHERE b.cihaz = $1)
+     ON CONFLICT (cihaz) DO UPDATE SET son_gorulme = EXCLUDED.son_gorulme WHERE h.son_gorulme < EXCLUDED.son_gorulme`, [cihaz, an]);
+}
+// Cihazın istasyonu son bağıdır.
+export function terminalHaberleri(db: Db, enEski: Date): Promise<{ istasyonId: number; sonGorulme: number }[]> {
+  return db.sorgu(
+    `SELECT b.istasyon_id AS "istasyonId", (extract(epoch FROM h.son_gorulme) * 1000)::float8 AS "sonGorulme"
+       FROM arkon_terminal_haberi h
+       CROSS JOIN LATERAL (SELECT istasyon_id FROM arkon_cihaz_bagi WHERE cihaz = h.cihaz ORDER BY id DESC LIMIT 1) b
+      WHERE h.son_gorulme >= $1`, [enEski]);
+}
+
 // 4272: operatör hazırlığı. Tanımlar küçük tablodur; işaretlerin hâli (iş emri, madde) başına son olaydır.
 export interface OperatorHazirlikMaddeSatiri {
   id: number; ad: string; aciklama: string | null; simge: string; sira: number; acik: boolean; tur: string | null; surum: number;

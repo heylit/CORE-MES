@@ -12,7 +12,7 @@ import type {
   AcikOturumSatiri, DenemeOzetiSatiri, DenemeSatiri, DenemeSonucu, HesapKilidiSatiri, KilitOzetiSatiri, SaatlikDenemeSatiri,
 } from './sorgular.ts';
 
-export { kimlikCozucu } from './servis.ts';
+export { kimlikCozucu, terminalHaberiDinleyicisiKaydet } from './servis.ts';
 export type {
   AcikOturumSatiri as AcikOturum, DenemeOzetiSatiri as DenemeOzeti, DenemeSatiri as GirisDenemesi, HesapKilidiSatiri as EtkinHesapKilidi,
   KilitOzetiSatiri as KilitOzeti, SaatlikDenemeSatiri as SaatlikDeneme,

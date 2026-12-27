@@ -148,3 +148,5 @@ export async function operatorHazirliklari(db: Db, isler: readonly { isEmriId: n
 
 // 4712: haftalık raporun üretim hedefi (Günlük hedef kaydından); uretim-emirleri'ne kablolamayla bağlanır. Yetkiyi çağıran denetler.
 export { haftalikHedef } from './haftalik-hedef.ts';
+// 5338: terminal haberi oturum nabzıyla gelir.
+export { terminalHaberiYaz } from './terminal-haberi.ts';
