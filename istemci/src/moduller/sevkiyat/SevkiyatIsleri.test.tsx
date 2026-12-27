@@ -570,6 +570,8 @@ describe('Sevkiyat işleri: yeni iş', () => {
       fireEvent.click(form.getByRole('button', { name: 'Firmayı değiştir' }));
       expect(form.queryByRole('alert')).toBeNull();
       expect((form.getByLabelText(/^Ne \*/) as HTMLInputElement).value).toBe('ORN lama');
+      await firmaSec(form);
+      expect(form.queryByRole('alert'), 'eski neden yeni seçilen firmaya yazılmaz').toBeNull();
     });
   });
 
