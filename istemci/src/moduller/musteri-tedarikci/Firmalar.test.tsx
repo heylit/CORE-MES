@@ -1063,6 +1063,21 @@ describe('Firma sınıflandırması (4466; 5360: firma formunun bölümü, tek k
     expect((await screen.findByRole('region', { name: 'İletişim' })).textContent).toContain('Telefon, e-posta ve adres yazılmamış.');
   });
 
+  it.each([[3, 2, 2], [3, 4, 3]])('kart sürümü %i, sınıflandırma sürümü %i okunduysa kayıt eskisiyle (%i) gider', async (kart, sinif, giden) => {
+    const istekler = sunucuKur(YAZAR, () => json(200, { firma: { ...FIRMA_A, surum: 5 } }));
+    const sunucu = globalThis.fetch;
+    vi.stubGlobal('fetch', async (adres: string, secenek?: RequestInit) => {
+      if (adres === '/api/musteri-tedarikci/firmalar/10') return json(200, { ...AYRINTI, firma: { ...FIRMA_A, surum: kart } });
+      return adres === '/api/musteri-tedarikci/firmalar/10/siniflandirma' ? json(200, { ...SINIF_A, surum: sinif }) : sunucu(adres, secenek);
+    });
+    ac('/musteri-tedarikci?firma=10');
+    await screen.findByText('Vakum');
+    const form = await duzenle('Ornek Musteri Ltd');
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazilanlar(istekler)).toHaveLength(1));
+    expect(yazilanlar(istekler)[0]?.govde).toMatchObject({ surum: giden });
+  });
+
   it('dokunulmayan sınıflandırma gönderilmez: faaliyet türü eksik tedarikçinin telefonu düzeltilebilir', async () => {
     const istekler = sunucuKur(YAZAR, () => json(200, { firma: { ...AYRINTI_B.firma, surum: 8 } }));
     ac('/musteri-tedarikci?firma=11');
