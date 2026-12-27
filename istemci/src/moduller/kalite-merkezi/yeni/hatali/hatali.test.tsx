@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmHataliIncelemeCevabi, KmHataliSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { reworkGonderDugmesiniKur, type ReworkParcasi } from '../../../../ortak/arayuz/rework-gonder-yuvasi.tsx';
 import { kirliAdlar } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { kmAc, kmAdresi, MUAYENECI, MUHENDIS, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
+import { yerCumlesi, yerMetni } from './yer.ts';
 import { adsizOlcumVar, incelemeGovdesi, olcumSatirlari } from './ortak.ts';
 
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
@@ -33,7 +35,7 @@ const formu = (k: KmHataliSatiri, ek: Partial<KmHataliIncelemeCevabi> = {}): KmH
 };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-interface Secenek { liste?: KmHataliSatiri[]; form?: Partial<Record<number, KmHataliIncelemeCevabi>>; kayitlar?: TestKayitlari; gorunum?: string; incelemeDurumu?: number }
+interface Secenek { liste?: KmHataliSatiri[]; kararlilar?: KmHataliSatiri[]; form?: Partial<Record<number, KmHataliIncelemeCevabi>>; kayitlar?: TestKayitlari; gorunum?: string; incelemeDurumu?: number }
 function ac(k: TestKullanicisi = MUHENDIS, o: Secenek = {}) {
   const s = kmAc(o.gorunum ?? 'hatali-parcalar', k, o.kayitlar ?? {});
   const asil = s.fetch.getMockImplementation();
@@ -43,7 +45,7 @@ function ac(k: TestKullanicisi = MUHENDIS, o: Secenek = {}) {
     const yol = adres.replace(/^\/api/, '');
     const kararsiz = (x: KmHataliSatiri) => formlar.get(x.id)?.kayit.karar == null;
     if (yol === '/kalite-merkezi/hatali/bekleyenler') return json(200, { kayitlar: (o.liste ?? [HATALI, YEDI]).filter(kararsiz) });
-    if (yol === '/kalite-merkezi/hatali/kararlilar') return json(200, { kayitlar: [KARARLI] });
+    if (yol === '/kalite-merkezi/hatali/kararlilar') return json(200, { kayitlar: o.kararlilar ?? [KARARLI] });
     const m = /^\/kalite-merkezi\/hatali\/(\d+)(?:\/(inceleme|karar))?$/.exec(yol);
     const f = m ? formlar.get(Number(m[1])) : undefined;
     if (!m || !f) return asil ? asil(adres, istek) : json(404, {});
@@ -94,6 +96,56 @@ describe('Hatalı parçalar listesi', () => {
     ac(MUHENDIS, { liste: [{ ...HATALI, sayilmayan: PAY }, { ...YEDI, sayilmayan: null }] });
     expect(within(await satir('UE-0007')).getByText('1 sayılmamış')).toBeTruthy();
     expect(within(await satir('UE-0008')).queryByText(/sayılmamış/)).toBeNull();
+  });
+
+  const YER = { ad: 'Freze 1', hedef: null, teslimNo: null, zaman: null, teslim: null };
+  const SAAT = '2026-03-03T08:20:00.000Z';
+  it.each([
+    [{ ...YER, durum: 'istasyonda' as const }, 'İstasyonda', 'Freze 1, teslim edilmedi', 'İstasyonda: Freze 1, kaliteye teslim edilmedi'],
+    [{ ...YER, ad: null, durum: 'ayrilmadi' as const }, 'İstasyonda', 'Torna, teslim edilmedi', 'İstasyonda: Torna, kaliteye teslim edilmedi'],
+    [{ ...YER, durum: 'yolda' as const, zaman: SAAT }, 'Kaliteye yolda', 'Freze 1, 03.03 11:20', "Kaliteye yolda: Freze 1'den, 03.03 11:20"],
+    [{ ...YER, ad: 'Karantina 1', durum: 'karantinada' as const, zaman: SAAT }, 'Karantina 1', 'teslim alındı 03.03 11:20', 'Karantina 1, 03.03 11:20'],
+  ])('5349: kararı bekleyen parçanın yeri listede ve formda aynı sözle yazar (%#)', (yer, ad, alt, cumle) => {
+    expect(yerMetni({ ...HATALI, yer })).toMatchObject({ ad, alt });
+    expect(yerCumlesi({ ...HATALI, yer })).toBe(cumle);
+  });
+
+  it.each([
+    ['istasyon-bekliyor' as const, null, 'Karantina 1', 'planlama istasyon seçecek'],
+    ['gonderilebilir' as const, 'Freze 2', 'Karantina 1', 'Freze 2 seçildi, gönderilmedi'],
+    ['yolda' as const, 'Taşlama', 'Yolda', "Taşlama'ya"],
+    ['red' as const, null, 'Karantina 1', 'red, burada bekliyor'],
+  ])('5349: karardan sonra parçanın sonraki yeri yazar: %s', (durum, hedef, ad, alt) => {
+    expect(yerMetni({ ...KARARLI, sonraki: { durum, hedef, yer: 'Karantina 1', teslimNo: null } })).toMatchObject({ ad, alt });
+  });
+
+  it('5349: yeri bilinmeyen kayıtta uydurma yer yazmaz', () => {
+    expect(yerMetni({ ...HATALI, yer: null })).toBeNull();
+    expect(yerCumlesi({ ...KARARLI, sonraki: null })).toBeNull();
+  });
+
+  const GONDERILIR = { ...KARARLI, karar: 'rework' as const, lot: { karantina: 'UL-2600009-H', dogan: null, kaynak: 'UL-2600009' }, sonraki: { durum: 'gonderilebilir' as const, yer: 'Karantina 1', hedef: 'Freze 2', teslimNo: null } };
+  const VEREN: TestKullanicisi = { ...MUHENDIS, kullanici: { ...MUHENDIS.kullanici, islemler: [...MUHENDIS.kullanici.islemler, 'stok.istek'] } };
+  it('5349: rework istasyonu belli parçada gönder düğmesi çizilir; gönderilince liste yeniden okunur', async () => {
+    const verilen = vi.fn<(p: ReworkParcasi) => void>();
+    reworkGonderDugmesiniKur(({ parca, gonderildi }) => { verilen(parca); return <button type="button" onClick={(e) => { e.stopPropagation(); gonderildi(); }}>gönder</button>; });
+    const s = ac(VEREN, { kararlilar: [GONDERILIR] });
+    fireEvent.click(await screen.findByRole('button', { name: /^Karar verilen/ }));
+    const r = await satir('UE-0009');
+    const okuma = () => s.fetch.mock.calls.filter(([x]) => String(x).endsWith('/hatali/kararlilar')).length;
+    const once = okuma();
+    fireEvent.click(within(r).getByRole('button', { name: 'gönder' }));
+    expect(verilen).toHaveBeenLastCalledWith({ id: 9, ad: 'UL-2600009-H', emirNo: 'UE-0009', adet: 2, sonraki: GONDERILIR.sonraki });
+    await waitFor(() => { expect(okuma()).toBeGreaterThan(once); });
+  });
+
+  it('5349: teslim verme yetkisi olmayan kişide gönder düğmesi yoktur, kayıt açılır', async () => {
+    ac(MUHENDIS, { kararlilar: [GONDERILIR] });
+    fireEvent.click(await screen.findByRole('button', { name: /^Karar verilen/ }));
+    const r = await satir('UE-0009');
+    expect(within(r).getByText('Freze 2 seçildi, gönderilmedi')).toBeTruthy();
+    expect(within(r).queryByRole('button', { name: /gönder/ })).toBeNull();
+    expect(within(r).getByRole('button', { name: 'Aç' })).toBeTruthy();
   });
 
   it('karar yetkisi olmayan kişide sayfa açılmaz, uç istenmez', async () => {

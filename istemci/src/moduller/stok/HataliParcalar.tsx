@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import type { HataliGonderCevabi, HataliTeslimCevabi, HataliTeslimGovdesi, IstasyonHataliParcasi, KaliteIstasyonuSecimi, KarantinaSecimi } from '#paylasilan/sozlesme/stok.ts';
+import type { HataliTeslimCevabi, HataliTeslimGovdesi, IstasyonHataliParcasi, KaliteIstasyonuSecimi, KarantinaSecimi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, GrupluSecim, Rozet, Simge, useBildirim, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../ortak/veri/api.ts';
 import { useOlaydanBasim } from '../etiket-merkezi/disari.ts';
 import { miktarMetni } from './gorunum.ts';
-import { gonderMetni, kaliteyeVerilmedi, yerRozeti } from './hatali-yeri.ts';
+import { gonderMetni, kaliteyeVerilmedi, yerRozeti } from '../kalite-merkezi/disari.ts';
 import { KARANTINA_SORUSU } from './karantina-secimi.tsx';
 import type { KontrolIsi } from './kontrol-kurallar.ts';
 import { useKontrol } from './kontrol.tsx';
 import { korumaliPost, useStokKomutu } from './ortak.tsx';
+import { reworkIsi } from './ReworkeGonder.tsx';
 
 // 5346 D5: Etiketler penceresinin "Hatalı parçalar" bölümü. Hatalının etiketi terminalden çıkmadan basılır: cihazda yazıcı seçiliyse ona,
 // değilse tarayıcının yazdırma penceresinden. Basılmadan iş sürer; bölüm engellemez, yalnız gösterir.
@@ -35,17 +36,15 @@ function useHataliGonderimi(hatalilar: readonly IstasyonHataliParcasi[]) {
   const [soru, setSoru] = useState<YerSorusu | null>(null);
   const isi = (h: IstasyonHataliParcasi, s: YerSorusu | null): KontrolIsi => {
     const secim = s !== null && s.id === h.id && s.secilen !== null ? { [s.alan]: s.secilen } : {};
-    const kaliteye = gidisi(h) === 'kalite';
+    if (gidisi(h) === 'rework') {
+      const r = reworkIsi({ id: h.id, ad: adi(h), emirNo: h.uretimEmri.emirNo, adet: h.adet, sonraki: h.sonraki });
+      return { ...r, yaz: async () => { await r.yaz(); bildir('tamam', `${adi(h)} yola çıktı.`); } };
+    }
     return {
       anahtar: `h${String(h.id)}`, ad: adi(h), is: h.uretimEmri.emirNo, miktar: `${miktarMetni(String(h.adet))} adet`,
-      nereden: (kaliteye ? h.yer?.ad : h.sonraki?.yer) ?? 'İstasyon', nereye: kaliteye ? 'Kalite' : h.sonraki?.hedef ?? 'Rework', not: 'Hatalı parça', uyari: true,
+      nereden: h.yer?.ad ?? 'İstasyon', nereye: 'Kalite', not: 'Hatalı parça', uyari: true,
       engel: s !== null && s.id === h.id && s.secilen === null ? s.soru : null,
       yaz: async () => {
-        if (!kaliteye) {
-          await korumaliPost<HataliGonderCevabi>(`/stok/hatali-parcalar/${String(h.id)}/reworke-gonder`, {});
-          bildir('tamam', `${adi(h)} yola çıktı.`);
-          return;
-        }
         try {
           const c = await korumaliPost<HataliTeslimCevabi>(`/stok/hatali-parcalar/${String(h.id)}/kaliteye-teslim`, secim);
           bildir('tamam', c.yer.durum === 'yolda' ? `${adi(h)} kaliteye yolda.` : `${adi(h)}: ${yerRozeti(c.yer).ad}.`);

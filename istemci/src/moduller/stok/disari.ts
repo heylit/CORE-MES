@@ -15,7 +15,6 @@ export { baslatmaMalzemesiMetni, durumMetni, kartMalzemeMetni, useBaslatmaMalzem
 export { buradaUretilen, CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri, type AdimMalzemeSayilari } from './IstasyonSepetleri.tsx';
 export { useIsinMalzemesi, type IsinMalzemeOzeti, type IsinMalzemesi, type MalzemePayi } from './isin-malzeme-ozeti.ts';
 export { EtiketSatiri, HataliTeslimSatiri } from './IstasyonEtiketleri.tsx';
-export { ekli, gonderMetni, kaliteyeVerilmedi, yerRozeti } from './hatali-yeri.ts';
 export { adetMetni } from './parca-adedi.ts';
 export { KaliteRozeti } from './ortak.tsx';
 export { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';

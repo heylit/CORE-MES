@@ -1,5 +1,5 @@
 import type { HataliYeri } from '#paylasilan/sozlesme/hatali-yeri.ts';
-import type { RozetTonu } from '../../ortak/arayuz/index.ts';
+import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
 
 // 5349: hatalı parçanın yeri terminalde ve Kalite Merkezi'nde aynı sözle yazar.
 // Kaliteye verilmemiş: parça istasyondadır ya da payı hâlâ sağlam lottadır; kişi için ikisi aynıdır.
