@@ -131,7 +131,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
     return s.gozler.slice(0, OKUMA_SINIRI).map((g) => ({ ...sayimIsi(g, s.gun), zaman: sayimDustu(g.sonSayim, s.gun) }));
   },
   'sayim-farki': async (db) => (await sayimFarklari(db)).farklar.filter((f) => f.durum === 'bekliyor').map((f) => ({ ...sayimFarkiIsi(f), malzemeId: f.malzemeId, gelis: adGelisi(f.sayanAd) })),
-  defter: async (db) => { const d = await defterFarklari(db); return d.karsilastirma === null ? [] : d.farklar.map((f) => defterIsi(f, d.karsilastirma!.zaman)); },
+  defter: async (db) => { const d = await defterFarklari(db, false); return d.karsilastirma === null ? [] : d.farklar.map((f) => defterIsi(f, d.karsilastirma!.zaman)); },
   pano: async (db, k) => panoIsleri(await isKutusu(db, k.islemler, k.id)),
   fazla: (db) => fazlaIsleri(db),
 };

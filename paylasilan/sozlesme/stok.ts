@@ -2669,7 +2669,17 @@ export const isStokKarsilastirmasi = z.object({
   hesaplanamayanSayisi: z.number().int(), hesaplanamayanlar: z.array(z.object({ emirId: z.number().int(), emirNo: z.string(), neden: z.enum(IS_STOK_NEDENLERI) })),
 });
 export type IsStokKarsilastirmasi = z.output<typeof isStokKarsilastirmasi>;
+// Eski ilk parça kararlarının izi (5327). karisan: karar, sahipleri olan işlerin parçasına yazılmış; bekleyen: kararı verilmiş işin parçası hâlâ karar
+// bekliyor. karar parçaya yazılandır; yerde o kaliteden orada kalan.
+export const kararIzi = z.object({
+  tur: z.enum(['karisan', 'bekleyen']), emirId: z.number().int(), emirNo: z.string(), karar: z.enum(['onay', 'ret']), zaman: zamanSemasi,
+  malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), statuId: z.number().int().nullable(),
+  konumId: z.number().int(), konumKod: z.string().nullable(), lotNo: z.string().nullable(), miktar: ondalikMetinSemasi, yerde: ondalikMetinSemasi,
+  sahipler: z.array(z.object({ emirId: z.number().int(), emirNo: z.string() })),
+});
+export type KararIzi = z.output<typeof kararIzi>;
 export const defterFarklariCevabi = z.object({
+  kararIzleri: z.array(kararIzi),
   // null: ayar kapalı (stok.gece-is-karsilastirmasi).
   isler: isStokKarsilastirmasi.nullable(),
   karsilastirma: z.object({ id: z.number().int(), zaman: z.string(), farkSayisi: z.number().int() }).nullable(),

@@ -6,6 +6,7 @@ import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirSayim, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
 import { ayrilanParcaOrtami } from './ayrilan-parca-ortak.test.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
+import { ilkParcaKararIzleri } from './karar-izi.ts';
 import { kararPayi } from './kurallar.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import { hareketYaz } from './sorgular.ts';
@@ -21,6 +22,8 @@ describe('İlk parça kararı işin kendi payına yazılır', () => {
     await tx((db) => kararliSayimiSonuclandir(db, y.id, e.id, ne));
     await denge();
   };
+  // Karar doğru parçaya yazıldıysa Defter farkları'nda iz görünmez, parçayı kim taşımış olursa olsun.
+  const izsiz = async (): Promise<void> => { assert.deepEqual((await tx((db) => ilkParcaKararIzleri(db))).filter((i) => i.malzemeId === yer.hm), []); };
   // Yerdeki OP 10 parçası, kalite başına (yola çıkan gönderenin satırındadır).
   const yerde = async (konum: number): Promise<Record<string, number>> => Object.fromEntries((await o().vt.sorgu<{ k: string; m: number }>(
     'SELECT kalite_durumu AS k, sum(miktar)::float AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3 AND miktar > 0 GROUP BY 1', [yer.hm, konum, statu.get(10)])).map((r) => [r.k, r.m]));
@@ -139,6 +142,7 @@ describe('İlk parça kararı işin kendi payına yazılır', () => {
     assert.deepEqual([await yerde(a.ist.konum), await yerde(raf.konum)], [{ karar_bekliyor: 2 }, { karar_bekliyor: 6, serbest: 4 }]);
     await karar(a, 'ret');
     assert.deepEqual([await yerde(a.ist.konum), await yerde(raf.konum)], [{ red: 2 }, { red: 6, serbest: 4 }]);
+    await izsiz();
   });
 
   test("A'nın parçası B'nin adıyla yolda: B'nin kararı B'nin kendi parçasını, A'nınki yoldakini çevirir", async () => {
@@ -184,6 +188,7 @@ describe('İlk parça kararı işin kendi payına yazılır', () => {
     await alindi(await gonder(kol, 8, { kaliteDurumu: 'karar_bekliyor' }), 8);
     await karar(a, 'ret');
     assert.deepEqual([await yerde(a.ist.konum), await yerde(yer.freze.konum)], [{}, { red: 8 }]);
+    await izsiz();
   });
 
   test('bölünmüş iş: kolun kararı üst işin bekleyenine, üstünki kolunkine geçmez', async () => {
@@ -219,6 +224,7 @@ describe('İlk parça kararı işin kendi payına yazılır', () => {
     assert.deepEqual([await yerde(raf.konum), await yerde(ist.konum)], [{ red: 8 }, { karar_bekliyor: 6 }]);
     await karar(kol, 'onay');
     assert.deepEqual([await yerde(raf.konum), await yerde(ist.konum)], [{ red: 8 }, { serbest: 6 }]);
+    await izsiz();
   });
 });
 
