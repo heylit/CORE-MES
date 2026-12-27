@@ -57,6 +57,14 @@ export async function telafiSayimi(db: Db, kokId: number): Promise<TelafiSayimi>
   return r ?? { hurda: 0, red: 0, onceki: 0, bitti: false, hedef: 0, saglam: 0 };
 }
 
+// Kararı yazılmamış hatalı kayıtlar: hangisinin kararı kurul imzasında, kurula sorulur.
+export function telafiKararsizHatalilari(db: Db, kokId: number): Promise<{ id: number; adet: number }[]> {
+  return db.sorgu<{ id: number; adet: number }>(
+    `WITH RECURSIVE ${AGAC}, ${SAYILAN}
+     SELECT h.id, h.adet FROM uretim_emirleri_hatali_kaydi h
+      WHERE h.uretim_emri_id IN (SELECT id FROM sayilan) AND h.karar IS NULL AND h.iptal_zamani IS NULL ORDER BY h.id`, [kokId]);
+}
+
 // Firmadan parça dönmüş fason adımları: dönenin giriş kalitesindeki reddi bunlardan okunur.
 export async function telafiDonenFasonlari(db: Db, kokId: number): Promise<number[]> {
   return (await db.sorgu<{ id: number }>(

@@ -14,7 +14,7 @@ const TEMEL = {
 const KAYNAK = { ...TEMEL, id: 1, emirNo: 'ORN-1', durum: 'basladi' } satisfies Emir;
 const TELAFI = { ...TEMEL, id: 5, emirNo: 'ORN-5', durum: 'planli', adet: 5 } satisfies Emir;
 const DURUM: TelafiDurumuCevabi = {
-  kaynak: { id: 1, emirNo: 'ORN-1' }, hurda: 3, red: 2, fazla: 0, onceki: 0, onerilen: 5, teslim: '2027-03-10', engel: null, telafiler: [], telafiKaynagi: null,
+  kaynak: { id: 1, emirNo: 'ORN-1' }, hurda: 3, red: 2, fazla: 0, onceki: 0, onerilen: 5, kuruldaki: 0, teslim: '2027-03-10', engel: null, telafiler: [], telafiKaynagi: null,
 };
 
 const parcalar: EmirParcalari = {
@@ -159,6 +159,27 @@ describe('4322 telafi emri: emir sayfası', () => {
     });
     ac(ekran, '/uretim-emirleri/1');
     expect(await screen.findByText('Ek işlem yok')).toBeTruthy();
+  });
+
+  it('4877: kararı kurul imzasındaki adet satırda ve pencerede yazar; öneri 0 iken telafi onay kutusuyla açılır', async () => {
+    const metin = '3 adedin hurda ya da red kararı kurul imzasında';
+    const istekler = sunucuKur(YAZAR, {
+      'GET /uretim-emirleri/1': () => ayrinti(KAYNAK),
+      'GET /adimli-emirler/1/telafi': () => json(200, { ...DURUM, hurda: 0, red: 0, onerilen: 0, kuruldaki: 3 }),
+      'POST /adimli-emirler/1/telafi-ac': () => json(200, { uretimEmriId: 5, emirNo: 'ORN-5' }),
+    });
+    ac(ekran, '/uretim-emirleri/1');
+    expect((await screen.findByLabelText('Telafi bağı')).textContent).toBe(metin);
+    const oge = await menuAc();
+    expect(oge.getAttribute('aria-disabled')).not.toBe('true');
+    fireEvent.click(oge);
+    const pencere = await screen.findByRole('dialog', { name: 'ORN-1 için telafi emri' });
+    expect(within(pencere).getByText(new RegExp(`^${metin}\\. İmzalar tamamlanınca`))).toBeTruthy();
+    fireEvent.change(within(pencere).getByLabelText('Adet'), { target: { value: '3' } });
+    fireEvent.click(within(pencere).getByRole('checkbox'));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Telafi emrini aç' }));
+    await screen.findByText('Telafi emri açıldı: ORN-5.');
+    expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ adet: 3, teslim: '2027-03-10', fazlaOnay: true });
   });
 
   it('kaynak emirde açılmış telafiler, telafi emrinde kaynağı bağlantıyla görünür', async () => {

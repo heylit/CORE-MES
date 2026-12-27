@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { OnaylarCevabi, OnaySatiri } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
-import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { BildirimSaglayici, kurulImzasiEkraniniKur } from '../../ortak/arayuz/index.ts';
 import { BekleyenOnaylar, OnayGecmisi, OnayVekaletleri } from './Onaylar.tsx';
 import { rotalar } from './rotalar.tsx';
 
@@ -15,7 +15,7 @@ const satir = (id: number, modul: string, baslik: string, gelisGun: number, yol:
   id, tur: `${modul}.ornek-onay-bekliyor`, modul, baslik, metin: null, yol, geldi: once(gelisGun), kapandi: null, sonuc: null, kararVerenAdi: null, vekaletenAdi: null, kendiGonderdi: null,
 });
 
-function kur(oge: React.ReactNode, cevaplar: { bekleyen?: OnaySatiri[]; gecmis?: OnaySatiri[]; islemler?: string[]; sayi?: number }) {
+function kur(oge: React.ReactNode, cevaplar: { bekleyen?: OnaySatiri[]; gecmis?: OnaySatiri[]; islemler?: string[]; sayi?: number; adres?: string }) {
   const cagrilar: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
     const yol = adres.replace('/api', '');
@@ -29,7 +29,7 @@ function kur(oge: React.ReactNode, cevaplar: { bekleyen?: OnaySatiri[]; gecmis?:
   }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={['/onaylar']}>
+    <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[cevaplar.adres ?? '/onaylar']}>
       <Routes>
         <Route path="/onaylar" element={oge} />
         <Route path="/onaylar/imza-yetkileri" element={<p>İmza yetkileri ekranı</p>} />
@@ -41,9 +41,19 @@ function kur(oge: React.ReactNode, cevaplar: { bekleyen?: OnaySatiri[]; gecmis?:
   return cagrilar;
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); kurulImzasiEkraniniKur(null); });
 
 describe('Onaylar ve Vekaletler, Bekleyen (4455 B Pano)', () => {
+  it('4877: kurul imzası adresi ya da satırı pencereyi listenin üstünde açar; kapanınca liste durur', async () => {
+    kurulImzasiEkraniniKur(({ id, kapat }) => <p>ORN kurul {id} <button type="button" onClick={kapat}>Bitir</button></p>);
+    kur(<BekleyenOnaylar />, { bekleyen: [satir(1, 'kalite-merkezi', 'ORN kurul imzası', 0, '/onaylar?kurul=9')], adres: '/onaylar?kurul=4' });
+    expect(await screen.findByText(/ORN kurul 4/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Bitir' }));
+    expect(screen.queryByText(/ORN kurul 4/)).toBeNull();
+    fireEvent.click((await screen.findAllByText('ORN kurul imzası')).at(-1)!);
+    expect(await screen.findByText(/ORN kurul 9/)).toBeTruthy();
+  });
+
   it('modül kutuları sayıyı ve en eski bekleyişi gösterir; kutuya basınca tablo o modüle süzülür', async () => {
     kur(<BekleyenOnaylar />, {
       bekleyen: [satir(1, 'malzemeler', 'ORN-MK-1 kartı', 4), satir(2, 'malzemeler', 'ORN-MK-2 kartı', 0), satir(3, 'satin-alma', 'ORN-ST-1 talebi', 1)],

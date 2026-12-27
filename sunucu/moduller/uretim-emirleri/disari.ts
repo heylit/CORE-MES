@@ -1627,6 +1627,10 @@ export {
   hataliKaydi,
   hataliKayitlari,
 } from './hatali-parca.ts';
+// 4877: kurul imzası. Kurul kalite merkezinindir; bekleyen kayıtlar kablolamayla sorulur, imzası tamamlanmamış karar uygulanmaz.
+export { hataliKarariKurulaHazirla, hataliKaydiKilitle, kurulKarariniDenetle, onaylananKarariUygula } from './hatali-parca.ts';
+export { hataliKurulCozucusuKaydet, kurulBekleyenler, kurulReddiCozucusuKaydet, onayliKurulCozucusuKaydet, type HataliKurulBeklemesi } from './hatali-kurul.ts';
+export { emrinTelafileri } from './telafi.ts';
 
 // Takvim (891): planlı başlangıcı ya da teslimi aralıktaki emirler; yetkiyi çağıran denetler (sayfa.uretim-emirleri).
 export const takvimKayitlari = isEmri.takvimKayitlari;

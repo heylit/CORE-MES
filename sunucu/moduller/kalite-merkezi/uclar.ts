@@ -22,6 +22,8 @@ import * as fasonGiris from './fason-giris.ts';
 import * as iadeKarari from './iade-karari.ts';
 import { gkkFormuDosyasi } from './gkk-formu-pdf.ts';
 import { hataliFormuDosyasi } from './hatali-formu-pdf.ts';
+import * as hataliKurul from './hatali-kurul/servis.ts';
+import { kmHataliKurulu, kmKurulDosyasiParametresi, kmKurulGerekceGovdesi, kmKurulImzaCevabi, kmKurulImzaGovdesi, kmKurullarCevabi, kmKurullarSorgusu, kmKurulParametresi, kmKurulTamamCevabi } from '#paylasilan/sozlesme/kalite-merkezi-kurul.ts';
 import { gkkOrtakDosyayaYazmayiDene } from './gkk-ortak-dosya.ts';
 import {
   kmBalonlarGovdesi, kmGruplarGovdesi, kmKarakteristiklerGovdesi, kmKontrolTablosuGovdesi, kmMerkezBelgeleriCevabi, kmMerkezBelgeSorgusu, kmIlkParcaKaynagiCevabi, kmNumuneCevabi, kmNumunePlaniGecmisiCevabi, kmNumuneIsteGovdesi, kmNumuneKarariGovdesi, kmNumunePlaniCevabi, kmNumunePlaniGovdesi, kmNumunelerCevabi,
@@ -568,7 +570,32 @@ export const uclar: Uc[] = [
     parametre: kmHataliParametresi,
     govde: kmHataliKararGovdesi,
     cevap: kmHataliKararCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.hataliKarari(db, kullanici, parametre.kayitId, govde),
+    isle: ({ db, kullanici, parametre, govde }) => hataliKurul.kararVer(db, kullanici, parametre.kayitId, govde),
+  }),
+  // 4877: majör ve kritik hatalı parça kararının kurulu. Kalite Merkezi'ni görmeyen imzacı yalnız kendi kurulunu görür (servis süzer).
+  uc({
+    yontem: 'GET', yol: '/kalite-merkezi/kurullar', yetki: { biri: hataliKurul.KURUL_OKUYANLAR }, sorgu: kmKurullarSorgusu, cevap: kmKurullarCevabi,
+    isle: ({ db, kullanici, sorgu }) => hataliKurul.kurullar(db, kullanici, sorgu.hataliId),
+  }),
+  uc({
+    yontem: 'GET', yol: '/kalite-merkezi/kurullar/:kurulId', yetki: { biri: hataliKurul.KURUL_OKUYANLAR }, parametre: kmKurulParametresi, cevap: kmHataliKurulu,
+    isle: ({ db, kullanici, parametre }) => hataliKurul.kurulOku(db, kullanici, parametre.kurulId),
+  }),
+  uc({
+    yontem: 'GET', yol: '/kalite-merkezi/kurullar/:kurulId/dosyalar/:kimlik', yetki: { biri: hataliKurul.KURUL_OKUYANLAR }, parametre: kmKurulDosyasiParametresi, cevap: ikiliCevap,
+    isle: ({ db, kullanici, parametre }) => hataliKurul.kurulDosyasi(db, kullanici, parametre.kurulId, parametre.kimlik),
+  }),
+  uc({
+    yontem: 'POST', yol: '/kalite-merkezi/kurullar/:kurulId/imza', yetki: { biri: hataliKurul.KURUL_IMZACILARI }, tekrarKorumali: true, kilitlenmedeYinele: true, parametre: kmKurulParametresi,
+    govde: kmKurulImzaGovdesi, cevap: kmKurulImzaCevabi, isle: ({ db, kullanici, parametre, govde }) => hataliKurul.imzala(db, kullanici, parametre.kurulId, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/kalite-merkezi/kurullar/:kurulId/geri-cek', yetki: 'kalite-merkezi.onayla', tekrarKorumali: true, parametre: kmKurulParametresi,
+    govde: kmKurulGerekceGovdesi, cevap: kmKurulTamamCevabi, isle: ({ db, kullanici, parametre, govde }) => hataliKurul.geriCek(db, kullanici, parametre.kurulId, govde.gerekce),
+  }),
+  uc({
+    yontem: 'POST', yol: '/kalite-merkezi/kurullar/:kurulId/ret-kabul', yetki: { biri: hataliKurul.KURUL_IMZACILARI }, tekrarKorumali: true, parametre: kmKurulParametresi,
+    govde: kmKurulGerekceGovdesi, cevap: kmKurulTamamCevabi, isle: ({ db, kullanici, parametre, govde }) => hataliKurul.reddiKabulEt(db, kullanici, parametre.kurulId, govde.gerekce),
   }),
   // Giriş kontrolü (1246; 1251 a, 1252, 1253 a): satın alma lotunun GKK'sı ve hatalının kalite kararı hatalı parça kararıyla aynı yetkidedir.
   uc({

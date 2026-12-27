@@ -19,7 +19,7 @@ const ACIK: HataliFormGirdisi = {
       zaman: '2026-10-30T08:00:00.000Z', karar: null, kararKisi: null, kararZamani: null, kararNotu: null, ncrKimlik: null, arsivde: false,
       lot: { karantina: null, dogan: null, kaynak: null },
     },
-    saglam: null, hazirOlculer: [], benzer: { parcaOperasyon: YOK, makineNeden: null }, incelemeler: [], ncrNo: null,
+    saglam: null, hazirOlculer: [], benzer: { parcaOperasyon: YOK, makineNeden: null }, incelemeler: [], ncrNo: null, kurulKipleri: { rework: 'uyar', kabul: 'uyar', sartli_kabul: 'uyar', hurda: 'uyar', red: 'uyar' },
   },
 };
 const metin = (x: unknown): string => JSON.stringify(x);
@@ -58,4 +58,20 @@ test('4694 kararlı kayıt: son inceleme, lotlar, benzer hatalar, kanıt, karar 
 test('4694 kâğıt PDF\'e basılır (Türkçe harfler gömülü yazı tipiyle)', async () => {
   const pdf = await satinAlmaFormPdf(hataliFormuKagidi({ ...ACIK, kanit: ['şğıİ.jpg'] }, BANT, null), await formYaziTipleri());
   assert.equal(Buffer.from(pdf.subarray(0, 5)).toString(), '%PDF-');
+});
+
+test('4877 kurul imzasındaki kayıt: karar kutusu elle doldurulmaz, birim birim imza ve eksik imza yazar', () => {
+  const imza = (kisi: string, yerine = false, aciklama: string | null = null) => ({ kisi, zaman: '2026-10-31T08:00:00.000Z', aciklama, yerine });
+  const m = metin(hataliFormuKagidi({
+    ...ACIK,
+    kurul: {
+      karar: 'hurda', ciddiyet: 'Majör', gerekce: 'ORN ölçü', yazan: 'ORN Kaliteci', zaman: '2026-10-30T09:00:00.000Z',
+      satirlar: [{ birim: 'kalite', onay: false, hal: 'uygun', imza: imza('ORN Kaliteci') }, { birim: 'uretim', onay: false, hal: 'uygun', imza: imza('ORN Yönetici', true, 'ORN boş birim') },
+        { birim: 'kalite-yonetim', onay: true, hal: 'bekliyor', imza: null }],
+    },
+  }, BANT, null));
+  for (const p of ['Kurul imzaları', '["Kalite kontrol","Uygun, ORN Kaliteci, 31.10.2026"]', '["Üretim","Uygun, ORN Yönetici, 31.10.2026; birimin yerine; ORN boş birim"]', '["Müdür (onaylar)","İmzalanmadı"]',
+    '["Karar","Hurda; kurul imzasında"]', '["Kararı yazan","ORN Kaliteci"]']) assert.ok(m.includes(p), p);
+  assert.ok(!m.includes('"tur":"form"'));
+  assert.ok(!metin(hataliFormuKagidi(ACIK, BANT, null)).includes('Kurul imzaları'));
 });

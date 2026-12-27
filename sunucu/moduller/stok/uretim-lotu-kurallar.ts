@@ -30,6 +30,7 @@ export const lotNoEkli = (kokNo: string, ek: string): string => `${kokNo}-${ek}`
 // ilk hatalıda -H, sonrakilerde -H02, -H03'tür: baştaki sıfır onu eski kuralın hurda lotundan (-H1) ayırır. Eski -K'ler numarasını korur.
 export const karantinaLotuMu = (lotNo: string | null): boolean => lotNo !== null && /-(K[0-9]+|H|H0[0-9]+)$/.test(lotNo);
 export const KARANTINA_SECENEGI = 'Kalite kararı bekliyor.';
+export const KURUL_SECENEGI = 'Kurul imzasında; imzalar bitince karar uygulanır.';
 export const KARANTINA_BEKLER = 'Lot kalite kararı bekliyor (hatalı parça); kalite kararından önce teslim edilmez, bölünmez.';
 
 // ---- D5d: kalite eki lotlarının durumu (KURGU 4620 madde 5, T5) --------------------------------------------------------------------

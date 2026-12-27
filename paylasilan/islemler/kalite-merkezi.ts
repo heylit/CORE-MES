@@ -11,4 +11,12 @@ export const KALITE_MERKEZI_ISLEMLERI = [
   'kalite-merkezi.tedarikci-degerlendir',
   'kalite-merkezi.tedarikci-onayla',
   'kalite-merkezi.tedarikci-yeniden-ac',
+  // 4877: majör ve kritik hatalı parçanın kurul imzaları; kurul-yerine hiçbir role verilmez, yetkilisi olmayan birimin yerine yönetici imzalar.
+  'kalite-merkezi.kurul-kalite',
+  'kalite-merkezi.kurul-uretim',
+  'kalite-merkezi.kurul-satin-alma',
+  'kalite-merkezi.kurul-cam',
+  'kalite-merkezi.kurul-kalite-yonetim',
+  'kalite-merkezi.kurul-genel-mudur',
+  'kalite-merkezi.kurul-yerine',
 ] as const;

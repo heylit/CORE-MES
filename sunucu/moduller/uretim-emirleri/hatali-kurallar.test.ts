@@ -4,7 +4,7 @@ import {
   ACIK_DEGIL, ADIM_ACIK_DEGIL, FASON_VARSAYILAN_GUN, HATALI_ADET, HATALI_AYRILAMAZ, HATALI_KALITE_BASLAMIS, HATALI_KARAR_VERILMIS, HATALI_ROTASIZ,
   REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, kokOpNolari, kolOpNolari, hataliDurduMu, hataliIhlali, hataliPayIletisi, hataliMakinesi, payIstasyonu, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
   reworkTermini, HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali,
-  KISMI_AYRILAMAZ, kismiKararIhlali, kismiKolKaynagi,
+  KISMI_AYRILAMAZ, KISMI_AYRILAN, kismiKararIhlali, kismiKolKaynagi,
 } from './kurallar.ts';
 import type { BolmeDurumu, HataliIptalDurumu } from './kurallar.ts';
 
@@ -239,6 +239,7 @@ describe('4637 D6: hatalı kaydı iptali (Hatalı −1)', () => {
     assert.equal(kismiKararIhlali(kayit, hedef(5), kolAdimlari('bekliyor'), 2, true), null);
     assert.equal(kismiKararIhlali(kayit, hedef(5), kolAdimlari('calisiyor'), 2, true), KISMI_AYRILAMAZ);
     assert.equal(kismiKararIhlali(kayit, hedef(6), kolAdimlari('bekliyor'), 2, true), KISMI_AYRILAMAZ, 'kolun adedi kaydınkidir');
+    assert.equal(kismiKararIhlali({ ...kayit, bolunenKayitId: 9 }, hedef(5), kolAdimlari('bekliyor'), 2, true), KISMI_AYRILAN, 'kurulun geri çevirdiği ayrılmış parça');
   });
 });
 

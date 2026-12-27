@@ -1714,8 +1714,9 @@ export function birlesmeBeklemeIhlali(
 }
 
 // 4697: birleşme adımını tutan açık kollar. Hatalı parçanın kolu (kararı bekleyen ya da rework'te) ayarla geçilebilir; planlamanın böldüğü
-// ve kısmi fasona ayrılan kol geçilmez.
-export interface BekleyenKol { birlesmeOpNo: number; adet: number; hatali: 'karar' | 'rework' | null }
+// ve kısmi fasona ayrılan kol geçilmez. 4877: kararı Durdur kipinde kurul imzası bekleyen kol da geçilmez.
+export interface BekleyenKol { birlesmeOpNo: number; adet: number; hatali: 'karar' | 'rework' | 'kurul' | null }
+export const kurulDurduruyor = (adet: number): string => `Bu adıma katılacak ${String(adet)} parçanın kararı kurul imzasında; imzalar bitmeden adım başlamaz.`;
 export function hataliKolBeklemesi(
   adim: { opNo: number; bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz' }, kollar: readonly BekleyenKol[],
 ): { ihlal: string; gecilebilir: { karar: number; rework: number } | null } | null {
@@ -1724,6 +1725,7 @@ export function hataliKolBeklemesi(
   if (ihlal === null) return null;
   if (buAdim.some((k) => k.hatali === null)) return { ihlal, gecilebilir: null };
   const topla = (h: BekleyenKol['hatali']) => buAdim.reduce((t, k) => t + (k.hatali === h ? k.adet : 0), 0);
+  if (topla('kurul') > 0) return { ihlal: kurulDurduruyor(topla('kurul')), gecilebilir: null };
   return { ihlal, gecilebilir: { karar: topla('karar'), rework: topla('rework') } };
 }
 export function hataliBeklerkenUyarisi(b: { karar: number; rework: number }): string {
@@ -2917,6 +2919,8 @@ export const HATALI_EMIR_DURDU = 'Emir durdu: bütün parça hurda ya da red old
 export const HATALI_KALITE_ADIMI = 'Bu adım kalite kararıyla kapanır; kararı Kalite Merkezi\'nde verin.';
 export const HATALI_KAYIT_YOK = 'Hatalı parça kaydı bulunamadı.';
 export const HATALI_INCELEME_KARARLI = 'Bu kaydın kararı verilmiş; inceleme yazılamaz. Formu yenileyin.';
+export const HATALI_KURULDA = 'Kararı kurul imzasında; imzalar bitene ya da karar geri çekilene dek değişmez.';
+export const HATALI_KURUL_ONAYSIZ = 'Karar, kurul imzaları tamamlanmadan uygulanamaz.';
 export const HATALI_KARAR_VERILMIS = 'Bu hatalı parçanın kalite kararı verilmiş.';
 export const HATALI_KALITE_BASLAMIS = 'Kalite adımı başka yoldan başlamış ya da kalkmış; karar yazılamaz.';
 
@@ -2927,7 +2931,7 @@ export const HATALI_IPTAL_SURESI_DK = 15;
 export const HATALI_IPTAL_EDILMIS = 'Bu hatalı kaydı iptal edilmiş.';
 export const HATALI_IPTAL_KALITEDEN = 'Bu hatalı kaydı kaliteden düzeltilir.';
 export interface HataliIptalDurumu {
-  kayit: { id: number; kisiId: number; zaman: string; karar: string | null; iptalZamani: string | null; uretimEmriId: number; hedefEmirId: number; ilkAdet?: number | null };
+  kayit: { id: number; kisiId: number; zaman: string; karar: string | null; iptalZamani: string | null; uretimEmriId: number; hedefEmirId: number; ilkAdet?: number | null; bolunenKayitId?: number | null };
   kisiId: number;
   // Kişinin bu adımdaki iptalsiz son kaydı (sonHataliKaydi).
   sonKayitId: number | null;
@@ -2941,8 +2945,8 @@ export interface HataliIptalDurumu {
 export function hataliIptalIhlali(d: HataliIptalDurumu): string | null {
   const k = d.kayit;
   if (k.iptalZamani !== null) return HATALI_IPTAL_EDILMIS;
-  // 4877: kalite kaydın bir kısmına karar verdiyse kalanı da kaliteden düzeltilir.
-  if (k.ilkAdet != null) return HATALI_IPTAL_KALITEDEN;
+  // 4877: kalite kaydın bir kısmına karar verdiyse iki parça da kaliteden düzeltilir (ayrılan, kuruldan kararsız dönebilir).
+  if (k.ilkAdet != null || k.bolunenKayitId != null) return HATALI_IPTAL_KALITEDEN;
   if (k.karar !== null || k.kisiId !== d.kisiId || d.sonKayitId !== k.id) return HATALI_IPTAL_KALITEDEN;
   // Kolun son adımındaki hatalının kolu, kolun kardeşidir (4735).
   const kendiKolu = d.kol !== null && d.kol.ustEmirId !== null && (d.kol.ustEmirId === k.uretimEmriId || d.kol.ustEmirId === d.ust?.ustEmirId);
@@ -3068,6 +3072,7 @@ export const KISMI_BEKLENEN = 'Kısmi kararda ekranda görülen adet de gönderi
 export const KISMI_ROTASIZ = 'Rotasız emirde bütün adede tek karar verilir.';
 export const KISMI_ARSIVDE = 'Emir kapalı ya da iptal; bütün adede tek karar verilir.';
 export const KISMI_AYRILAMAZ = 'Parçanın adımları kayıttan sonra değişmiş; bütün adede tek karar verilir.';
+export const KISMI_AYRILAN = 'Bu parça önceki kısmi karardan ayrılmıştı, yeniden bölünmez; bütün adede tek karar verilir.';
 export const kalanAdetIletisi = (adet: number): string => `${String(adet)} adet kaldı; ekran yenilendi, kararı kalan adede göre yazın.`;
 
 // Ekranın gördüğü adet: bölünmüş kayda adedi görmeden karar yazılmaz.
@@ -3077,10 +3082,11 @@ export function gorulenAdetIhlali(kayit: { adet: number; ilkAdet: number | null 
 
 // kolda: kayıt kendi kolunda (kol yolu); değilse hatalı adım emrin kendisindedir ve bitmiştir.
 export function kismiKararIhlali(
-  kayit: { adet: number; isEmriId: number }, hedef: { adet: number; durum: EmirDurumu; arsiv: boolean; kaynakRotaRevizyonId: number | null },
+  kayit: { adet: number; isEmriId: number; bolunenKayitId?: number | null }, hedef: { adet: number; durum: EmirDurumu; arsiv: boolean; kaynakRotaRevizyonId: number | null },
   adimlar: readonly { id: number; sira: number; durum: IsEmriDurumu; adetCarpani?: number | null; onculler?: readonly { id: number }[] | null }[], adet: number, kolda: boolean,
 ): string | null {
   if (acikEmirIhlali(hedef.durum, hedef.arsiv) !== null) return KISMI_ARSIVDE;
+  if ((kayit.bolunenKayitId ?? null) !== null) return KISMI_AYRILAN;
   if (hedef.kaynakRotaRevizyonId === null) return KISMI_ROTASIZ;
   if (!Number.isInteger(adet) || adet < 1 || adet >= kayit.adet) return KISMI_ADET;
   const hatali = adimlar.find((i) => i.id === kayit.isEmriId);

@@ -98,3 +98,5 @@ export { cizimdekiBalonKatmanlari } from './cizim-katmani.ts';
 export { gkkOrtakDosyayaYaz } from './gkk-ortak-dosya.ts';
 // 4881: denetim eksikleri; tarihi yazılmamış açık DÖF ve karar bekleyen uygunsuzluklar. Yetki denetlemez.
 export { tarihsizAcikKayitlar } from './servis.ts';
+// 4877: majör ve kritik hatalı parça kararının kurul imzası. Üretim emirleri bekleyeni kablolamayla sorar; emir iptalinde imza görevleri kalkar.
+export { emirIptalKurulGorevleri, kurulBeklemeleri, kurulReddi, onayliKurulKarari } from './hatali-kurul/servis.ts';

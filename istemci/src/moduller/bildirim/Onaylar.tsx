@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { KendiGonderdi, ONAY_DONEMLERI, OnaylarCevabi, OnaySatiri, OnaySonucu } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
 import { islemAdi } from '#paylasilan/islem-adlari.ts';
 import type { VekaletlerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
-import { Dugme, DurumKutusu, FiltreCipleri, Kart, Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, FiltreCipleri, Kart, KurulImzasiYuvasi, Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { tarihMetni, tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
@@ -190,6 +190,8 @@ function Sayfa({ children }: { children: ReactNode }) {
 export function BekleyenOnaylar() {
   const d = useOnaylar('bekleyen', 'hepsi');
   const git = useNavigate();
+  const [arama, aramaYaz] = useSearchParams();
+  const kurul = Number(arama.get('kurul'));
   const [modul, modulYaz] = useState('');
   const simdi = Date.now();
   const hepsi = enEskiOnce(d.data?.kayitlar ?? []);
@@ -210,6 +212,7 @@ export function BekleyenOnaylar() {
           </>
         )}
       </Kart>
+      {kurul > 0 && <KurulImzasiYuvasi id={kurul} kapat={() => { aramaYaz({}); }} />}
       <div className="tc-onay-alt">
         <Vekaletlerim />
         <SonKararlar />
