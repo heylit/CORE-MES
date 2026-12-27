@@ -99,6 +99,9 @@ export const ILERLEME_ESASI_METNI: Record<IlerlemeEsasi, string> = {
   sure: 'adımların planlı süresiyle ağırlıklı', adet: 'adım yüzdelerinin ortalaması', adim: 'biten adım oranı',
 };
 
+// Emir sayfasındaki "Üretim emirleri" düğmesi listeyi bu adresle (sayfa, çip, arama) açar; emre geçerken gezinme durumunda taşınır.
+export interface ListedenGelis { liste: string }
+
 export interface ReceteIlerlemesi {
   yuzde: number | null;
   bilesenler: { malzemeId: number; ad: string; verilen: string; brut: string; yuzde: number; ikame: EmirTamamlamaCevabi['bilesenler'][number]['ikame'] }[];
