@@ -195,6 +195,18 @@ describe('İç denetimler', () => {
     expect(within(satirlar[1]!).queryByRole('link')).toBeNull();
     expect(satirlar[2]!.textContent).toContain('Düzeltici faaliyetin kaydı silinmiş.');
     expect(satirlar[3]!.textContent).not.toContain('üzeltici faaliyet');
+    // Rapor: her bulgunun numarası ve maddesi vardır, tablo başlığı ikinci sayfada yinelenecek yerdedir (T-m).
+    const bas2 = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    bas('Raporu yazdır');
+    const rapor = document.querySelector('.tc-dhy-yazdirma-alani .tc-dhv-rapor')!;
+    expect(rapor.querySelector('.tc-dhv-rapor-bas')?.textContent).toContain('Rapor no: D-11');
+    const tablo = rapor.querySelector('table[aria-label="Bulgular"]')!;
+    expect(tablo.querySelectorAll('thead th')).toHaveLength(7);
+    expect([...tablo.querySelectorAll('tbody tr')].map((x) => x.lastElementChild?.textContent)).toEqual(['ORN-DOF-1, Açık', 'ORN-DOF-2, Kapalı', 'Kaydı silinmiş', '']);
+    expect([...tablo.querySelectorAll('tbody tr')].every((x) => x.textContent.includes('8.4'))).toBe(true);
+    await waitFor(() => { expect(bas2).toHaveBeenCalledTimes(1); });
+    window.dispatchEvent(new Event('afterprint'));
+    expect(document.querySelector('.tc-dhy-yazdirma-alani')).toBeNull();
   });
 
   it('4881: takip tarihi geçmiş bulgu varken bitirilemez, hangi soru olduğu yazar; yazarken de uyarır', async () => {
