@@ -42,12 +42,13 @@ export const YENIDEN_BASILAMADI = 'Etiket basılamadı; yazıcıyı kontrol edip
 const binde = (m: string | undefined): number => Math.round(Number(m ?? '0') * 1000);
 const etiketsizMi = (x: IstasyonSepetiSatiri): boolean => buradaUretilen(x) && binde(x.miktar) > binde(x.etiketlenen);
 
-// Yenileme düştüyse eski sayı durur ama bugünkü sayılmaz: okunamadi.
+// Yenileme düştüyse eski sayı durur ama bugünkü sayılmaz: okunamadi. Hiç okunmamışken yeniden denenirken de öyledir; satır yanıp sönmez.
+const dustu = (q: { isError: boolean; data: unknown; errorUpdateCount: number }): boolean => q.isError || (q.data === undefined && q.errorUpdateCount > 0);
 function useEtiketOzeti(istasyonId: number, uretimEmriId: number | null, urunKodu: string | null): { okunamadi: boolean; sayilar: { etiketli: number; toplam: number } | null } {
   const s = useIstasyonSepetiSayilari(istasyonId, uretimEmriId, urunKodu);
   const sepet = useIstasyonSepetleri(istasyonId, uretimEmriId), girdiler = useIsMalzemeleri(istasyonId, uretimEmriId);
   return {
-    okunamadi: sepet.isError || girdiler.isError,
+    okunamadi: dustu(sepet) || dustu(girdiler),
     sayilar: s === null || s.cikanAdet === null || s.edilenAdet === null || s.etiketliAdet === null ? null : { etiketli: s.edilenAdet + s.etiketliAdet, toplam: s.edilenAdet + s.cikanAdet },
   };
 }
@@ -68,7 +69,7 @@ export function EtiketSatiri({ istasyonId, uretimEmriId, urunKodu }: { istasyonI
       </>
     );
   }
-  if (sayilar === null) return null;
+  if (sayilar === null) return <>{null}{pencere}</>;
   const { etiketli, toplam } = sayilar;
   const basilacak = Math.max(0, toplam - etiketli);
   const sayi = (n: number) => miktarMetni(String(n));
