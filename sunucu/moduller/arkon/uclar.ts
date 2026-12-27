@@ -127,6 +127,8 @@ export const uclar = [
     yontem: 'POST',
     yol: '/arkon/belgeler/:depo/:kimlik/yaz',
     yetki: ARKON_SAYFASI,
+    // İlk parça kararı da bu uçtan verilir: yoldaki parçayı aynı anda teslim alanla çakışan yazım yeniden koşar.
+    kilitlenmedeYinele: true,
     parametre: belgeParametresi,
     govde: belgeYazGovdesi,
     cevap: belgeYazCevabi,

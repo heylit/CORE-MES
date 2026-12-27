@@ -772,6 +772,8 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.onayla',
     // Her çağrı deftere karar satırı yazar: cevabı kaybolan kararın yinelemesi ikinci satır açmasın.
     tekrarKorumali: true,
+    // Karar teslimi, teslim alma bakiyeyi önce tutabilir; çakışan karar yeniden koşar.
+    kilitlenmedeYinele: true,
     parametre: kmIlkParcaParametresi,
     govde: kmIlkParcaGovdesi,
     cevap: kmIlkParcaCevabi,
