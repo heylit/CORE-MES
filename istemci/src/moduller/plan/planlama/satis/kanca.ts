@@ -50,7 +50,7 @@ export function useSatisVerisi(o: PlanlamaEkranOzellikleri): SatisVerisi | null 
     const yer = kaynakAdlariKur(c.D, emirNo).kaynak;
     const kayitlar = satisKayitlari({
       c, kayitli, plan, cx: plan === null ? null : derle(girdiKur(c, biten, an)), simdi, bugun: tesisGunu(an), fason, eksik,
-      yer, emirler, bag, biten, emirNo,
+      yer, emirler, bag, isaret: depo.durum?.emirIsaretleri ?? null, biten, emirNo,
     });
     return { c, biten, emirNo, yer, D: c.D, simdi, kayitlar, fason, bagYok: bag === null, eskidi: !planGuncel(c) };
   }, [c, depo, emirNo, eksik, simdi, an]);

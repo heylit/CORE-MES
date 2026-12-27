@@ -47,14 +47,14 @@ export function calismaKur(isler: readonly Is[], ek: Record<string, unknown> = {
 export const emir = (id: string, no = `ORN-${id}`, ek: Partial<KaynakEmirleri['orders'][number]> = {}): KaynakEmirleri['orders'][number] & { no: string } => ({ id, no, status: 'serbest', ...ek });
 export const bag = (siparis: string, ek: Partial<SiparisBaglari[string]> = {}): SiparisBaglari[string] => ({ siparis, no: `ORN-SS-${siparis}`, musteri: 'ORNEK Müşteri', kalem: 1, ...ek }) as SiparisBaglari[string];
 
-export interface Kurulum { emirler?: (KaynakEmirleri & { opYer?: Record<string, unknown> }) | null; bag?: SiparisBaglari | null; eksik?: ReadonlyMap<string, string>; rotalar?: Parameters<typeof fasonGunleri>[3] }
+export interface Kurulum { emirler?: (KaynakEmirleri & { opYer?: Record<string, unknown> }) | null; bag?: SiparisBaglari | null; isaret?: SatisGirdisi['isaret']; eksik?: ReadonlyMap<string, string>; rotalar?: Parameters<typeof fasonGunleri>[3] }
 export function girdi(c: PlanlamaCalismasi, k: Kurulum = {}): SatisGirdisi {
   const an = planAni(c as Parameters<typeof planAni>[0]); const plan = planOku(c); const kayitli = kayitliPlan(c);
   const emirler = k.emirler === undefined ? { orders: c.D.siparisler.filter((s) => s['dugum'] === undefined).map((s) => emir(s.id)), opStatus: {} } : k.emirler;
   const biten = bitenler(emirler, c.D); const nolar = new Map((emirler?.orders ?? []).map((o) => [o.id, (o as { no?: string }).no ?? o.id]));
   return {
     c, kayitli, plan, cx: plan === null ? null : derle(girdiKur(c, biten, an)), simdi: simdiSaati(c, an), bugun: BASLANGIC, fason: fasonGunleri(c, kayitli, emirler, k.rotalar ?? null),
-    eksik: k.eksik ?? new Map(), yer: (m) => (m === 'M1' ? 'ORN-T1' : m), emirler, bag: k.bag, biten, emirNo: (id) => nolar.get(id) ?? id,
+    eksik: k.eksik ?? new Map(), yer: (m) => (m === 'M1' ? 'ORN-T1' : m), emirler, bag: k.bag, isaret: k.isaret, biten, emirNo: (id) => nolar.get(id) ?? id,
   };
 }
 export const calismaninKayitlari = (c: PlanlamaCalismasi, k: Kurulum = {}): SatisKaydi[] => satisKayitlari(girdi(c, k));

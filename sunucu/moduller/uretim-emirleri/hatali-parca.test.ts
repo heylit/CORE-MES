@@ -17,7 +17,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { acikEmir, adimUretimBilgileri, adimUretimBilgisi, dalBasiKalani, emirBaslat, emirBitir, emirDugumleri, emirSayim, hataliKolTekrarlari, isEmriKaynagiYaz, kararliSayimiSonuclandir, makineSayimAnlari, planPaylariCozucusu, planlanacakIsEmirleri, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
+import { acikEmir, adimUretimBilgileri, adimUretimBilgisi, dalBasiKalani, emirBaslat, emirBitir, emirDugumleri, emirIsaretleri, emirSayim, hataliKolTekrarlari, isEmriKaynagiYaz, kararliSayimiSonuclandir, makineSayimAnlari, planPaylariCozucusu, planlanacakIsEmirleri, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hataliKarariVer, hataliKaydet, hataliKaydiIptal, karantinaCozucusuKaydet, karantinaKarariCozucusuKaydet } from './hatali-parca.ts';
 import { hurdaSayimDinle, lotluSayimCozucusuKaydet, lotSoyuCozucusuKaydet, saglamSayimDinle } from './sayim-olayi.ts';
@@ -833,7 +833,12 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       assert.deepEqual([h1.kolAcildi, h2.kolAcildi], [true, false]);
       return { id, kol: h1.hedefEmir.id, kolda: h1.kayitId, emirde: h2.kayitId, op30: a[2]!, m };
     }
-    const durduMu = async (id: number) => (await ayrinti(id)).hataliDurdu;
+    // Üretim Emirleri listesinin toplu hesabı emir ayrıntısıyla aynı cevabı verir (5312 C1).
+    const durduMu = async (id: number) => {
+      const { hataliDurdu } = await ayrinti(id);
+      assert.equal((await tx((db) => emirIsaretleri(db, [id]))).get(id)?.parcaKalmadi !== undefined, hataliDurdu, 'liste ile ayrıntı ayrı söylüyor');
+      return hataliDurdu;
+    };
     const kapat = async (id: number) => tx(async (db) => emirKapat(db, yonetici, id, (await ustEmirBul(db, id))!.surum));
 
     for (const sira of ['kabul önce', 'hurda önce'] as const) {

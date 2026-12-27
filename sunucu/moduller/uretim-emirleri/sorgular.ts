@@ -1,7 +1,7 @@
 // Modülün sorgu girişi: sorgular alana göre sorgular/<alan>/sorgular.ts dosyalarındadır (SQL yalnız sorgular.ts adlı dosyada durur).
 // Servis, disari.ts ve öteki modül dosyaları yalnız bu dosyayı ithal eder; alt dosyalar birbirini ithal edebilir, bu dosyayı ithal etmez.
 export {
-  type EmirSatiri, type KayitSatiri, birlesmeHedefleri, emirleriGetir, yeniKapananEmirleriGetir, type BitenSuzgeci, bitenEmirSay, bitenEmirleriGetir,
+  type EmirSatiri, type KayitSatiri, birlesmeHedefleri, surebilecekEmirler, emirleriGetir, yeniKapananEmirleriGetir, type BitenSuzgeci, bitenEmirSay, bitenEmirleriGetir,
   emirBul, emirKilitle, smartesKilitliMi, smartesYazarIsareti, bagsizAdimlar, devreyeEmirleri, adimaSmartesBagla, smartesBagliAdimlar, smartesKaynakliEmirIdleri, smartesYonetilenEmirIdleri, acikSmartesEmriVarMi, emirEkle, baslamayiYaz, bitisiYaz, iptaliYaz, anAl, elleSayimVar, emrinSonAni, adiminSonAni, baslamayiOneCek, baslatmaKaydiVarMi, kayitEkle, adimCalismaSahibi, type SayimYazisi, sayimEkle,
   ilkParcaOnaysiz, type KararGrubu, type KararBekleyenSatir, kararBekleyenSatirlari, kararSatirlariEkle, bitmisSaglamaEkle, kararSayaclariGetir, kararBekleyenBitmisEmirleriGetir,
   adimKararSayaclariGetir, olayDuzeltmesiEkle, olayEkle, type SayacSatiri, type OlaySatiri, sayaclariGetir, islenenAdetleriGetir, kurulumOlaylariGetir, hurdaToplamlariGetir, kartliEmirHurdalari,
@@ -79,7 +79,7 @@ export {
   type IsEmriDugumu, isEmriDugumleri, adimUretimSatirlariGetir, adimGirdileriTopluGetir, tasinanGirdileriGetir,
 } from './sorgular/akis/sorgular.ts';
 export {
-  type HataliKaydiSatiri, type HataliKaydiYazisi, hataliKaydiEkle, hataliKaydiAzalt, type HataliPayi, hataliPaylari, hataliKaydiBul, HATALI_LISTE_SINIRI, adimlarinHataliAdetleri, adimdanKolaAyrilanlar, hataliKayitlariGetir, type BenzerHata, hataliBenzerleriGetir, hataliKaydiDurumuKilitle,
+  type HataliKaydiSatiri, type HataliKaydiYazisi, hataliKaydiEkle, hataliKaydiAzalt, type HataliPayi, hataliPaylari, hataliKaydiBul, HATALI_LISTE_SINIRI, adimlarinHataliAdetleri, adimdanKolaAyrilanlar, hataliKayitlariGetir, type HataliKararSatiri, hataliKararlariGetir, type BenzerHata, hataliBenzerleriGetir, hataliKaydiDurumuKilitle,
   hataliKarariYaz, acikKaliteAdimiMi, acikKaliteAdimlari, reworkAdimiKaydi, type KapanisSatiri, kapanisBul, kapanisAc, kapanisOnayYaz, kapanisTamamla, kapanisOnaylariniDusur,
   kapanisSurumuArtir, kapanisGeriAc, type KapanisMuafiyetSatiri, kapanisMuafiyetleri, kapanisMuafiyetiEkle, type KapanisDefterSatiri, kapanisDefteri,
   kapanisDefterineYaz, type KapanisEmirSatiri, kapanisEmriBul, acikKapanislar, tamamKapanisSay, tamamKapanislar, acikKolSayilari, kararsizHataliSayilari, emirlerinKapanisMuafiyetleri, saglamsizBitir,

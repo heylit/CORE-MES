@@ -15,7 +15,7 @@ import type { Arac } from './araclar.tsx';
 import { FasonGunuFormu } from './FasonGunuFormu.tsx';
 import type { SatisVerisi } from './kanca.ts';
 import { FIYAT_OKUMA, MaliyetBolumu } from './Maliyet.tsx';
-import { gunBekler, sonraBiten, uzatmaGunu, type EmirKaydi, type SatisKaydi } from './kurallar.ts';
+import { DALDA_PARCA_KALMADI, gunBekler, nedenYazisi, planaAlinir, sonraBiten, uzatmaGunu, type EmirKaydi, type SatisKaydi } from './kurallar.ts';
 import { fasonGunYazisi, type FasonGunu } from './nedenler.ts';
 
 export const SIPARIS_SAYFASI = { yol: (id: string): string => `/siparisler/${id}`, islem: 'sayfa.siparisler' } as const;
@@ -67,8 +67,10 @@ function EmirAyrintisi({ e, v, o, aracAc }: { e: EmirKaydi; v: SatisVerisi; o: P
   return (
     <div className="tc-yps-emir-ic">
       {e.nedenler.length > 0 && <ul className="tc-yps-nedenler">{e.nedenler.map((n) => <li key={n.tur}>{n.yazi}</li>)}</ul>}
-      {e.hal === 'disi' && <p>{e.ton === 'hata' ? 'Termini geçti. ' : ''}Bu iş emri plana alınmamış; plan onu hesaba katmıyor.</p>}
-      {e.hal === 'yersiz' && <p>Planda yeri yok. Planı Kokpit'te güncelleyince yerleşir.</p>}
+      {e.parcaKalmadi === 'dal' && <p>{DALDA_PARCA_KALMADI}: önceki adımlarda o dalın parçaları hurda ya da red oldu. Öteki dal sürüyor.</p>}
+      {(e.rotaBekliyor || e.parcaKalmadi === 'hepsi') && <p>{nedenYazisi(e)}.</p>}
+      {planaAlinir(e) && <p>{e.terminGecti ? 'Termini geçti. ' : ''}Bu iş emri plana alınmamış; plan onu hesaba katmıyor.</p>}
+      {e.hal === 'yersiz' && e.parcaKalmadi !== 'hepsi' && <p>Planda yeri yok. Planı Kokpit'te güncelleyince yerleşir.</p>}
       {e.takvim !== null && <p>{e.takvim}</p>}
       {komut !== null && fason.map((x) => <FasonGunuFormu key={`${x.f.id}:${String(x.f.T)}`} x={x} D={D} komut={komut} ad={fasonAdi(D, x, fason.length === 1)} emirNo={e.no} />)}
       <Bilgi l={[
@@ -78,7 +80,7 @@ function EmirAyrintisi({ e, v, o, aracAc }: { e: EmirKaydi; v: SatisVerisi; o: P
       ]} />
       <div className="tc-yp-eylemler">
         {e.hal !== 'disi' && e.hal !== 'bitti' && <Dugme simge="target" title={KOKPITTE_GOSTER_NOTU} onClick={() => { kokpitteGoster(o, e.id); }}>Kokpit'te aç</Dugme>}
-        {emriAcabilir && <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={EMIR_SAYFASI.yol(emir)}>{e.hal === 'disi' ? 'Emri aç, plana al' : 'Emri aç'}</Link>}
+        {emriAcabilir && <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={EMIR_SAYFASI.yol(emir)}>{planaAlinir(e) ? 'Emri aç, plana al' : 'Emri aç'}</Link>}
       </div>
       {(terminDene || bolDene) && (
         <div className="tc-yps-azalt" role="group" aria-label={e.hal === 'gec' ? 'Gecikmeyi azalt' : 'Ne zaman yetişir'}>

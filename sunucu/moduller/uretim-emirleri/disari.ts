@@ -843,6 +843,7 @@ export const projeninIsEmirleri = isEmri.projeninIsEmirleri;
 // Emrin projesi (664): kimlik başına proje kimliği, tek sorgu; projesiz emir haritada yoktur.
 export { emirlerinProjeleri } from './emir-projeleri/sorgular.ts';
 export { emirSiparisBaglari, planAcikEmirleri } from './sorgular.ts';
+export { emirIsaretleri } from './servis.ts';
 export const isEmriSureleri = isEmri.isEmriSureleri;
 export type { IsEmriSuresi, ProjeIsEmri } from './is-emri-servis.ts';
 export type { RotasizIsEmri } from './is-emri-servis.ts';

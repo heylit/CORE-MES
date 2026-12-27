@@ -7,7 +7,7 @@ import { MALIYETSIZ, YONETICI, ac, sunucuKur } from '../test-ortak.tsx';
 import type * as kokpitteModulu from '../kokpitte.ts';
 import { kokpitteGoster } from '../kokpitte.ts';
 import { PLANLAMA_ANAHTARI } from '../veri.ts';
-import type { SiparisBaglari } from './kurallar.ts';
+import type { EmirIsaretleri, SiparisBaglari } from './kurallar.ts';
 import type { KaynakEmirleri } from './nedenler.ts';
 import { bag, calismaDegeri, calismaKur, emir, termin, type Is } from './test-veri.ts';
 
@@ -25,7 +25,7 @@ const ISLER: Is[] = [
   { id: '40', urun: 'U2', C: 80, termin: termin(80, -30) },
 ];
 const BAG: SiparisBaglari = { 10: bag('7'), 20: bag('8'), 30: bag('9') };
-type Kaynak = { siparisBaglari: SiparisBaglari | null; emirler: (KaynakEmirleri & Record<string, unknown>) | null };
+type Kaynak = { siparisBaglari: SiparisBaglari | null; emirIsaretleri?: EmirIsaretleri; emirler: (KaynakEmirleri & Record<string, unknown>) | null };
 const kaynak = (ek: Partial<Kaynak> = {}): Kaynak => ({ siparisBaglari: BAG, emirler: { orders: ISLER.map((x) => emir(x.id)), opStatus: {}, opProg: {} }, ...ek });
 
 function kur(kisi: Kullanici = TAM, k: Kaynak = kaynak(), isler: readonly Is[] = ISLER, ek: Record<string, unknown> = {}): { govdeler: unknown[]; kaynak: Kaynak } {
@@ -67,6 +67,19 @@ describe('Satış siparişleri', () => {
     expect(within(iyi!).getAllByRole('button')).toHaveLength(1);
     expect(within(disi!).getByRole('link', { name: 'Emri aç, plana al' }).getAttribute('href')).toBe('/uretim-emirleri/30');
     expect(document.body.textContent).not.toMatch(/dönüş günü|satın al/i);
+  }, 20000);
+
+  it('5312: rota bekleyen ve parçası kalmayan emrin satırı ile ayrıntısı nedeni yazar, düğmesi "Emri aç"tır', async () => {
+    kur(TAM, kaynak({ emirIsaretleri: { 20: { parcaKalmadi: 'hepsi' }, 30: { rotaBekliyor: true } } })); ac('/plan/siparisler?liste=hepsi'); await sayfa();
+    const satir = (ad: string) => satirlar().find((x) => within(x).getByRole('rowheader').textContent?.startsWith(ad) === true)!;
+    expect(satir('ORN-SS-8').textContent).toContain('Parça kalmadı');
+    expect(within(satir('ORN-SS-8')).getByRole('link', { name: 'Emri aç' }).getAttribute('href')).toBe('/uretim-emirleri/20');
+    expect(satir('ORN-SS-9').textContent).toContain('Rota bekliyor: ürünün rotası yürürlüğe girince plana alınabilir');
+    expect(within(satir('ORN-SS-9')).getByRole('link', { name: 'Emri aç' })).toBeTruthy();
+    fireEvent.click(satir('ORN-SS-8'));
+    const panel = await screen.findByRole('dialog');
+    expect(panel.textContent).toContain('Parçalar hurda ya da red oldu, sıradaki adıma parça kalmadı.');
+    expect(panel.textContent).not.toContain('Planda yeri yok');
   }, 20000);
 
   it('Siparişsiz geç emir bağı süzgece götürür; oradaki geç satırın düğmesi Kokpit\'i açar', async () => {

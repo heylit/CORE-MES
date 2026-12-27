@@ -214,7 +214,7 @@ export async function emirKapat(db: Db, kullanici: Kullanici, id: number, surum:
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
   if (e.surum !== surum) throw eskiSurum();
   const adimlar = await s.isEmirleriGetir(db, [id]);
-  if (!(await hataliDurdu(db, id, undefined, adimlar))) throw cakisma(KAPAT_DURMADI);
+  if (!(await hataliDurdu(db, id))) throw cakisma(KAPAT_DURMADI);
   for (const a of adimlar) if (a.durum === 'bekliyor') await bekleyeniSil(db, a.id);
   if (!(await s.saglamsizBitir(db, id))) throw cakisma(KAPAT_DURMADI);
   await emirBittiBildir(db, { uretimEmriId: id, saglamAdet: 0, kisiId: kullanici.id });

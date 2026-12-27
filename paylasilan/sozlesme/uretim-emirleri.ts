@@ -297,6 +297,9 @@ export const emirSemasi = z.object({
   kapanisSonucu: z.enum(KAPANIS_SONUCLARI).nullable().optional(),
   // 3050 a: emir beklemedeyse neden, not, kim, ne zaman; değilse null. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
   bekletme: bekletmeSemasi.nullable().optional(),
+  // Önceki adımlarda parçaların hepsi hurda ya da red olduğu için sıradaki adıma sağlam parça kalmadı: 'hepsi' emrin yapacağı iş yok, 'dal'
+  // yalnız bir dalda (öteki dal sürüyor); değilse null. İsteğe bağlı: yalnız izleme listeleri ve emir sayfası doldurur.
+  parcaKalmadi: z.enum(['hepsi', 'dal']).nullable().optional(),
   // 3272-2 a: siparişten rotasız açılmış emir rotasını bekler; adımı yoktur, planlanmaz. İsteğe bağlı: önceki istemci verisi geçerli kalır.
   rotaBekliyor: z.boolean().optional(),
   // 3755: emrin parça (çizim) revizyonu, gösterim kuralıyla ("R00" -> "00"); seçilmemişte null. Seçim gerekli: açık, boş ve kartın çizimi var.
