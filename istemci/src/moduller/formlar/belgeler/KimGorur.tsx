@@ -10,7 +10,10 @@ export const tamKitle = (k: KitleTaslagi): YonetimKitlesi | null => (k.kisitli =
 
 export const KITLE_ADI = { herkes: 'Bütün roller', secili: 'Yalnız seçilen roller' } as const;
 export const kitleAdi = (kisitli: boolean): string => (kisitli ? KITLE_ADI.secili : KITLE_ADI.herkes);
-export const kitleMetni = (k: YonetimKitlesi): string => (k.kisitli ? `${KITLE_ADI.secili} (${k.gorenRoller.length === 0 ? 'rol seçilmedi' : `${String(k.gorenRoller.length)} rol`})` : KITLE_ADI.herkes);
+export function kitleMetni(k: YonetimKitlesi): string {
+  if (!k.kisitli) return KITLE_ADI.herkes;
+  return k.gorenRoller.length === 0 ? 'Yalnız belge hazırlayan ve yayımlayan roller' : `${KITLE_ADI.secili} (${String(k.gorenRoller.length)} rol)`;
+}
 export const KITLE_SECENEKLERI = [{ deger: 'herkes', baslik: KITLE_ADI.herkes }, { deger: 'secili', baslik: KITLE_ADI.secili }] as const;
 
 // Onaya göndermeden ve yayımlamadan önce okunur: belge yayımlanınca kime açılacak.

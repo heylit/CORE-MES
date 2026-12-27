@@ -16,7 +16,7 @@ export const SAYFALAR: readonly RolSayfalari[] = [
   { hesap: 'ornek.mudur', telefon: ['/', '/onaylar', '/satin-alma/onaylar', '/uretim-emirleri', '/uretim-emirleri/hazirlik-listesi', '/oee', '/akis', '/istasyonlar', '/atolye', '/pano', '/finans', '/toplantilar'], bilgisayar: ['/plan', '/vardiya', '/istasyonlar/makineler', '/finans/firmalar', '/personel', '/nizamiye', '/denetim'] },
   { hesap: 'ornek.kalite', telefon: ['/', '/kalite-merkezi', '/kalite-merkezi/giris', '/kalite-merkezi/uygunsuzluklar', '/kalibrasyon'], bilgisayar: ['/denetim-hazirlik', '/markalama', '/proses', '/cizimler'] },
   { hesap: 'ornek.satinalma', telefon: ['/satin-alma/talepler', '/satin-alma/siparisler', '/musteri-tedarikci'], bilgisayar: ['/satin-alma/teklifler'] },
-  { hesap: 'ornek.satis', telefon: ['/siparisler'], bilgisayar: ['/siparisler/teklifler'] },
+  { hesap: 'ornek.satis', telefon: ['/siparisler', '/ortak-dosyalar'], bilgisayar: ['/siparisler/teklifler'] },
   { hesap: 'ornek.planlama', telefon: ['/projeler', '/takvim'], bilgisayar: ['/recete-rota', '/cnc-kurulum', '/geometri'] },
 ];
 
