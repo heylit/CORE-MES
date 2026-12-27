@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSuzgeci, korumaCiktisiniAyir, korumaDenetimiKos, korumaSatirlari, rotaHaritasi, yerelEkranSecimi } from './teslim-ci-adimlari.ts';
-import { sonucMetni, sonucOku, vtDenetle } from './teslim-vt.ts';
+import { kumeSecenekleri, sonucMetni, sonucOku, vtDenetle } from './teslim-vt.ts';
 
 const MODULLER = new Set(['uretim-emirleri', 'plan', 'stok']);
 
@@ -64,8 +64,18 @@ test('ekranSuzgeci CI ile aynı düzenli ifadeyi kurar; ekran adımları CI sır
   assert.deepEqual(ekranAdimlari([]), []);
   assert.deepEqual(ekranAdimlari(['ekran-testleri/stok.spec.ts']).map((a) => a.ad), ['örnek veri (npm run ekran:hazirla)', 'arkon derlemesi', 'istemci derlemesi', 'ekran testleri (1 dosya)']);
   const o = ekranOrtami({ TMIV2_PG_PORT: '5', TMPDIR: '/tmp' }, '/d/tmp', '/usr/bin/chrome');
-  assert.deepEqual(o, { TMIV2_PG_PORT: '5', CI: '1', TMPDIR: '/d/tmp', TMP: '/d/tmp', TEMP: '/d/tmp', TMIV2_EKRAN_TARAYICI: '/usr/bin/chrome' });
+  assert.deepEqual(o, { TMIV2_PG_PORT: '5', CI: '1', TMIV2_EKRAN_YALITIM: '1', TMPDIR: '/d/tmp', TMP: '/d/tmp', TEMP: '/d/tmp', TMIV2_EKRAN_TARAYICI: '/usr/bin/chrome' });
   assert.equal(ekranOrtami({}, '/d/tmp', null)['TMIV2_EKRAN_TARAYICI'], undefined);
+});
+
+test('kumeSecenekleri (5278): bağlantı sınırı yalnız ekran testlerinde yükselir; sunucu testleri ve göçler CI gibi varsayılan sınırla koşar', () => {
+  const sunucu = kumeSecenekleri(5, '/d/kume', false, 'linux');
+  assert.ok(!sunucu.some((s) => s.includes('max_connections')));
+  assert.deepEqual(kumeSecenekleri(5, '/d/kume', true, 'linux').filter((s) => !sunucu.includes(s)), ['-c max_connections=300']);
+  assert.deepEqual(sunucu.filter((s) => !kumeSecenekleri(5, '/d/kume', false, 'win32').includes(s)), ['-k /d/kume']);
+  const ci = readFileSync(join(import.meta.dirname, '..', '.github', 'workflows', 'kontrol.yml'), 'utf8');
+  assert.equal(ci.match(/max_connections/g)?.length, 1);
+  assert.match(ci, /ALTER SYSTEM SET max_connections = 300/);
 });
 
 test('korumaCiktisiniAyir: gerçek veri ve korumalı yol ayrılır, değer içermeyen başka hata ayrı kalır', () => {
