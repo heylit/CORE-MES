@@ -341,19 +341,14 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     const yalniz: BilinenAcik[] = [{ kart: 3, kural: 'K1', yer: /./, islemler: [['bitir']], yalnizDizi: true, ne: 'örnek' }];
     assert.equal(bilinenAcik({ kural: 'K1', yer: 'x' }, bitir, undefined, yalniz), null, 'rastgele dizide düştü kalır');
     assert.equal(bilinenAcik({ kural: 'K1', yer: 'x' }, bitir, '3', yalniz)?.kart, 3);
-    const yoldaki = { kural: 'K22', yer: 'HM-BNZ-00001, IST-8, statü OP 20' };
-    for (const son of ['say-saglam', 'say-erken', 'hurda-say']) assert.equal(bilinenAcik(yoldaki, ['say-saglam', 'teslim-gonder', son])?.kart, 5252);
-    for (const son of ['kismi-fason', 'sepetten-cek', 'teslim-gonder']) assert.equal(bilinenAcik(yoldaki, ['say-saglam', 'teslim-gonder', son]), null, `${son} bozduysa başka hatadır`);
-    const hammadde = { kural: 'K6', yer: 'HM-BNZ-00001, IST-7, lot LT-000007, emir 3' };
-    assert.equal(bilinenAcik(hammadde, ['istek-kabul', 'teslim-al'])?.kart, 5279);
-    assert.equal(bilinenAcik(hammadde, ['teslim-gonder', 'teslim-al']), null, 'istek kabul edilmediyse başka hatadır');
-    assert.equal(bilinenAcik({ ...hammadde, yer: 'HM-BNZ-00001, IST-7, lot LT-000007, statü OP 10, emir 3' }, ['istek-kabul']), null, 'işlenmiş parça bu kartın değildir');
     for (const d of kayitliDiziler()) {
       const b = bilinenAcik(d, d.dizi.map((a) => a.islem), d.kart);
       assert.ok(b === null || String(b.kart) === d.kart, `${d.ad}: kapanmış ${String(d.kart)} başka kartın arkasında kalır`);
     }
-    const donen = kayitliDiziler().find((d) => d.kart === '4940');
-    assert.ok(donen);
-    assert.equal(bilinenAcik(donen, donen.dizi.map((a) => a.islem), donen.kart), null);
+    for (const kart of ['4940', '5252', '5279']) {
+      const donen = kayitliDiziler().filter((d) => d.kart === kart);
+      assert.ok(donen.length > 0, kart);
+      for (const d of donen) assert.equal(bilinenAcik(d, d.dizi.map((a) => a.islem), d.kart), null, `${d.ad}: kapanmış hata dönerse düştü yazılır`);
+    }
   });
 });
