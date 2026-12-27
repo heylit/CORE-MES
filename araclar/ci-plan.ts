@@ -16,9 +16,9 @@ export const ISLER: readonly Is[] = ['sunucu', 'istemci', 'ekran', 'windows'];
 
 // Parça sayısı üst sınırdır: seçilen dosya azsa parça sayısı dosya sayısına iner.
 // Sunucu 8 parçada CI'ın en uzun işiydi (parça 15-22 dk), Windows 6 parçada 12-18 dk (ölçü 16.12; 4534), 8 parçada 14-25 dk (ölçü 24.12).
-// Ekran 6 parçada 13-18,5 dk sürüyor, bir koşuda 20 dk sınırında kesildi (ölçü 25.12; 5145). Tek koşu ~42 iş
+// Ekran 8 parçada 12-20 dk sürüyor, yavaş makineye düşen parça 20 dk sınırında kesildi (ölçü 26.12; 5278). Tek koşu ~49 iş
 // açar; hesabın eşzamanlı iş sınırı aşılırsa parçalar kuyrukta bekler, sayı bu sınırla birlikte düşünülür.
-export const PARCA: Readonly<Record<Is, number>> = { sunucu: 12, istemci: 3, ekran: 8, windows: 10 };
+export const PARCA: Readonly<Record<Is, number>> = { sunucu: 12, istemci: 3, ekran: 10, windows: 10 };
 
 // Windows'ta koşan sunucu testleri (çekirdek ve en riskli üç modül, 3018 a).
 export const WINDOWS_DESENLERI = ['sunucu/cekirdek/**/*.test.ts', 'sunucu/moduller/stok/**/*.test.ts',
