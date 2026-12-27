@@ -8,6 +8,7 @@ export const rehber: readonly SayfaRehberi[] = [
       'Beş bölüm vardır: İşler, Parça ve resim, Uygunsuzluk, Ölçü aletleri, Kayıtlar ve raporlar. Bölümün öteki sayfaları başlığın üstündeki sekmelerdedir.',
       'Bekleyen iş İşler bölümündedir. Giriş, ara ve son kontrol kaydını Bekleyen muayeneler sayfasında girin; sonuçlanınca Kayıtlar ve raporlar bölümüne geçer.',
       'Karar bekleyen hatalı parça İşler listesindedir: satırında "Karar ver"e basın, karar ve ciddiyeti seçip yazın.',
+      '"Hatalı parçalar" listesindeki "Parçanın yeri" parçanın istasyonda mı, yolda mı, karantinada mı olduğunu yazar; rework istasyonu seçilen parçayı "Karar verilen" listesinden gönderin.',
       'Uygunsuz parça çıktıysa Uygunsuzluk bölümünden kayıt açın; düzeltici faaliyet aynı bölümdeki DÖF / 8D sayfasındadır.',
     ],
     sinirlar: [
