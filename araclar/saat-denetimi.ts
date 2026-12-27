@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import type ts from 'typescript';
 
 // Saate bağlı test yasağı (02.12 kullanıcı kararı, kart 4155): test, gerçek saatten bir iş anı ya da takvim değeri türetmez.
 // Gece yarısı, mesai sınırı ya da hafta sonu geçince kırılan testler ana dalı tıkıyordu. Bu denetim saatin bir iş değerine
@@ -12,7 +14,7 @@ import { join } from 'node:path';
 //   - `Temporal.Now`
 //   - `Date.now()` ile birlikte takvim işlemi: toISOString, getHours/getDay..., setHours..., toLocale*, tesisGunu/tesisSaati
 // Geçerli sayılan:
-//   - dosyada saat bir ana sabitleniyorsa (vi.setSystemTime, useFakeTimers({ now }), mock.timers.enable({ now }),
+//   - satırın testinde, grubunun hazırlığında ya da dosya düzeyinde saat bir ana sabitleniyorsa (vi.setSystemTime, useFakeTimers({ now }), mock.timers.enable({ now }),
 //     page.clock.install({ time }) / setFixedTime / setSystemTime, planlama saatiSabitle); sabitleme argümanı gerçek saatse sayılmaz
 //   - an gelecek bir tesis gününün belirli saatine bağlanıyorsa (tesisGunBasi(tesisGunu(Date.now() + n gün)) + saat): sunucu saati
 //     sabitlenemeyen ekran testinde yol budur; bugüne bağlanan an (ofsetsiz) yakalanır
@@ -32,9 +34,10 @@ const TAKVIM_ISLEMI = /\.(?:toISOString|toJSON|toDateString|toTimeString|toLocal
 const SIMDI_ATAMASI = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*Date\.now\s*\(\s*\)\s*(?:[-+][^;]*)?;?\s*$|^\s*([A-Za-z_$][\w$]*)\s*=\s*Date\.now\s*\(\s*\)\s*(?:[-+][^;]*)?;?\s*$/;
 // Gelecek güne bağlanan an: tesisGunBasi(tesisGunu(<şimdi> + n gün)) + saat. Bugüne bağlanan (ofsetsiz) an akşam geçmişte kalır, sayılmaz.
 const GELECEK_GUNE_BAGLI = /\btesisGunBasi\s*\(\s*tesisGunu\s*\(\s*(?:Date\.now\s*\(\s*\)|[A-Za-z_$][\w$]*)\s*\+\s*(?:\d+\s*\*\s*)?(?:86_?400_?000|GUN\b|24\s*\*\s*(?:60\s*\*\s*60\s*\*\s*1000|3_?600_?000))/;
-// Sabitleme: dosyada en az bir yerde saat belirli bir ana kurulur.
+// Sabitleme: saat belirli bir ana kurulur; hangi satırları kapsadığına sabitKapsam bakar.
 const SABITLEME = /\bvi\.setSystemTime\s*\(|useFakeTimers\s*\(\s*\{[^}]*\bnow\s*:|mock\.timers\.(?:enable\s*\(\s*\{[^}]*\bnow\s*:|setTime\s*\()|\.clock\.(?:install\s*\(\s*\{[^}]*\btime\s*:|setFixedTime\s*\(|setSystemTime\s*\()|\bsaatiSabitle\s*\(/;
 const SABITLEME_SATIRI = /\bvi\.setSystemTime\s*\(|useFakeTimers\s*\(|mock\.timers\.(?:enable|setTime)\s*\(|\.clock\.(?:install|setFixedTime|setSystemTime)\s*\(/;
+const SABITLEYEN_CAGRI = /\b(?:setSystemTime|useFakeTimers|timers\.enable|timers\.setTime|clock\.install|setFixedTime|saatiSabitle)$/;
 const SERBEST = /saat-serbest\s*:\s*\S/;
 
 const yorumMu = (satir: string): boolean => /^\s*(?:\/\/|\/\*|\*)/.test(satir);
@@ -79,14 +82,57 @@ function satirIhlali(satir: string, onceki: string, b: DosyaBilgisi): string | n
   return riskli ? SAAT_IHLALI_ACIKLAMASI : null;
 }
 
+interface SabitKapsam { araliklar: [number, number][]; kod: string[] }
+
+// Sabitlemenin geçerli olduğu satırlar: test içindeyse o test, hazırlık bloğundaysa saran grup, grup yoksa bütün dosya.
+// Şablon metni boşaltılır, `${...}` içi kalır: örnek kod taşıyan metin saat okumaz.
+// `typescript` yalnız sabit saatli dosyada açıkta satır varsa yüklenir; denetim onsuz kopyalanan depoda da koşar.
+function sabitKapsam(dosya: string, icerik: string, sabitAn: boolean): SabitKapsam {
+  const derleyici = createRequire(import.meta.url)('typescript') as typeof ts;
+  const kaynak = derleyici.createSourceFile(dosya, icerik, derleyici.ScriptTarget.Latest, true, dosya.endsWith('x') ? derleyici.ScriptKind.TSX : derleyici.ScriptKind.TS);
+  const satirNo = (yer: number): number => kaynak.getLineAndCharacterOfPosition(yer).line + 1;
+  const araliklar: [number, number][] = [];
+  const metinler: [number, number][] = [];
+  const gez = (dugum: ts.Node, saran: ts.Node | null): void => {
+    let ic = saran;
+    if (derleyici.isCallExpression(dugum)) {
+      const ad = dugum.expression.getText(kaynak);
+      if (/^(?:test|it|describe)\b/.test(ad) && !/\.(?:before|after)(?:Each|All)?$/.test(ad)) ic = dugum;
+      if (SABITLEYEN_CAGRI.test(ad)) {
+        const metin = dugum.getText(kaynak);
+        // Gerçek saatle kurulum kapsam saymaz; dosyada başka kurulum yoksa kendi satırı zaten ihlaldir, altındakiler yinelenmez.
+        if (SABITLEME.test(metin) && !(sabitAn && GERCEK_AN.test(metin))) araliklar.push(saran ? [satirNo(saran.getStart(kaynak)), satirNo(saran.end)] : [1, Number.POSITIVE_INFINITY]);
+      }
+    }
+    if (derleyici.isTemplateLiteralToken(dugum)) metinler.push([dugum.getStart(kaynak), dugum.end]);
+    derleyici.forEachChild(dugum, (c) => { gez(c, ic); });
+  };
+  gez(kaynak, null);
+  let kod = '';
+  let yer = 0;
+  for (const [bas, son] of metinler) {
+    kod += icerik.slice(yer, bas) + icerik.slice(bas, son).replace(/[^\r\n]/g, ' ');
+    yer = son;
+  }
+  return { araliklar, kod: (kod + icerik.slice(yer)).split(/\r?\n/) };
+}
+
 export function saatIhlalleri(dosya: string, icerik: string): SaatIhlali[] {
   if (!saatTestDosyasiMi(dosya)) return [];
   const satirlar = icerik.split(/\r?\n/);
   const b = dosyaBilgisi(satirlar);
+  const acikBilgi = { ...b, sabit: false };
   const ihlaller: SaatIhlali[] = [];
+  let kapsam: SabitKapsam | null = null;
   satirlar.forEach((satir, i) => {
-    const mesaj = satirIhlali(satir, satirlar[i - 1] ?? '', b);
-    if (mesaj) ihlaller.push({ dosya, satir: i + 1, mesaj });
+    const no = i + 1;
+    const onceki = satirlar[i - 1] ?? '';
+    let mesaj = satirIhlali(satir, onceki, b);
+    if (!mesaj && b.sabit && satirIhlali(satir, onceki, acikBilgi)) {
+      kapsam ??= sabitKapsam(dosya, icerik, b.sabitAn);
+      if (!kapsam.araliklar.some(([bas, son]) => no >= bas && no <= son)) mesaj = satirIhlali(kapsam.kod[i] ?? '', onceki, acikBilgi);
+    }
+    if (mesaj) ihlaller.push({ dosya, satir: no, mesaj });
   });
   return ihlaller;
 }
@@ -114,18 +160,59 @@ export function yamaSatirlari(yama: string): Map<string, YamaSatiri[]> {
   return sonuc;
 }
 
-// Teslimde yalnız yamanın eklediği satırlar denetlenir. Dosya düzeyindeki bilgi (saat sabitleniyor mu, "şimdi" adları) ana
-// daldaki hal ile yamanın eklediği satırların birleşiminden okunur: yama sabitlemeyi silerse bu bilgi iyimser kalır.
+// Yamadan sonra dosyanın bütün hali; bağlam ana daldaki halle uyuşmuyorsa null.
+function yamaliHal(hal: string | null, yama: string, dosya: string): string | null {
+  const eski = hal === null ? [] : hal.split(/\r?\n/);
+  const yeni: string[] = [];
+  let sira = 0;
+  let bu = false;
+  let parcada = false;
+  for (const ham of yama.split('\n')) {
+    const satir = ham.replace(/\r$/, '');
+    if (satir.startsWith('diff --git ')) { bu = false; parcada = false; continue; }
+    if (!parcada && satir.startsWith('+++ ')) { bu = satir === `+++ b/${dosya}`; continue; }
+    const h = /^@@ -(\d+)(,0)?/.exec(satir);
+    if (h && bu) {
+      // `-n,0`: satır silinmez, n. satırdan sonraya eklenir.
+      const bas = h[2] ? Number(h[1]) : Number(h[1]) - 1;
+      yeni.push(...eski.slice(sira, bas));
+      sira = bas;
+      parcada = true;
+      continue;
+    }
+    if (!parcada) continue;
+    if (satir.startsWith('+')) yeni.push(satir.slice(1));
+    else if (satir.startsWith(' ') || satir.startsWith('-')) {
+      if (eski[sira] !== satir.slice(1)) return null;
+      if (satir.startsWith(' ')) yeni.push(satir.slice(1));
+      sira += 1;
+    }
+  }
+  return [...yeni, ...eski.slice(sira)].join('\n');
+}
+
+// Teslimde yalnız yamanın eklediği satırlar denetlenir; saat sabitlemesinin kapsamı yamadan sonraki bütün dosyadan okunur.
+// Yama ana daldaki hale oturmuyorsa (taban geride, dosya taşınmış) dosya düzeyindeki bilgi ana daldaki hal ile yamanın eklediği
+// satırların birleşimidir: bu yol iyimser kalır, kalanı CI'daki depo denetimi yakalar.
 export function yamaSaatIhlalleri(yamalar: readonly string[], anaDalHali: (dosya: string) => string | null): SaatIhlali[] {
   const ihlaller: SaatIhlali[] = [];
+  const haller = new Map<string, string | null>();
   for (const yama of yamalar) {
     for (const [dosya, satirlar] of yamaSatirlari(yama)) {
       if (!saatTestDosyasiMi(dosya)) continue;
-      const b = dosyaBilgisi([...(anaDalHali(dosya) ?? '').split(/\r?\n/), ...satirlar.map((s) => s.metin)]);
+      const onceki = haller.has(dosya) ? haller.get(dosya) ?? null : anaDalHali(dosya);
+      const hal = yamaliHal(onceki, yama, dosya);
+      if (hal !== null) {
+        haller.set(dosya, hal);
+        const eklenen = new Set(satirlar.filter((s) => s.eklendi).map((s) => s.no));
+        ihlaller.push(...saatIhlalleri(dosya, hal).filter((i) => eklenen.has(i.satir)));
+        continue;
+      }
+      const b = dosyaBilgisi([...(onceki ?? '').split(/\r?\n/), ...satirlar.map((s) => s.metin)]);
       satirlar.forEach((s, i) => {
         if (!s.eklendi) return;
-        const onceki = satirlar[i - 1];
-        const mesaj = satirIhlali(s.metin, onceki && onceki.no === s.no - 1 ? onceki.metin : '', b);
+        const ust = satirlar[i - 1];
+        const mesaj = satirIhlali(s.metin, ust && ust.no === s.no - 1 ? ust.metin : '', b);
         if (mesaj) ihlaller.push({ dosya, satir: s.no, mesaj });
       });
     }
