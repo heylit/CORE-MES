@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import type { HataliSonrakiYeri } from '#paylasilan/sozlesme/hatali-yeri.ts';
 import { hataliGonderCevabi, type HataliGonderCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { hataliLotOrtami, kaliteOrtami, type Hata, type Ist, type Kurulum, type Lot } from './hatali-lot-ortak.test.ts';
+import { sayimLotuSoyu } from './servis.ts';
 
 // 5349 dilim 3: karar parçayı ilerletir. Parça karardan sonra da durduğu yerdedir; sıradaki istasyona teslim oradan açılır.
 describe('stok: kalite kararından sonra parça ilerler (gerçek PostgreSQL)', () => {
@@ -157,6 +158,28 @@ describe('stok: kalite kararından sonra parça ilerler (gerçek PostgreSQL)', (
     const [t] = await kararTeslimleri(h.kayit);
     assert.deepEqual([t!.kaynak, t!.hedef], [x.ist[1]!.konum, x.ist[2]!.konum]);
     assert.equal(await stok(x), 'B/hm1/10/serbest=9 B/hm1/20/serbest=1');
+    await defterTutar(x);
+  });
+
+  test('kabul edilen parça hatalı adımda sayılmamıştır: ayrı numarayla gidince lotta sayılanlar düzeltilebilir; önceki adımda sayılı kalır', async () => {
+    const x = await kur({ statulu: true, adim: 3 });
+    await basla(x.e, x.lot.id);
+    await say(x.e, 10, x.lot.id);
+    await bitir(x.e);
+    await tasi(x, x.lot, 10, x.ist[0]!, x.ist[1]!, x.statu(10));
+    await basla(x.e, x.lot.id);
+    const h = await hatali(x.e, 1, x.lot);
+    await karar(h.kayit, 'kabul');
+    await say(x.e, 1, h.lot.id);
+    const giden = await lotBul((await kararTeslimleri(h.kayit))[0]!.lotNo);
+    await assert.rejects(say(x.e, -1, giden.id), /Bu lotta bu adımda sayılmış parça yok/);
+    await say(x.e, -1, h.lot.id);
+    assert.equal(await stok(x), 'B/hm1/10/serbest=9 B/hm1/20/serbest=1');
+    const gidenSayildi = async (op: number) => {
+      const isEmriId = await isEmri(x, op);
+      return (await o().vt.tx((db) => sayimLotuSoyu(db, { uretimEmriId: x.e, isEmriId, lotId: h.lot.id, kartlar: [h.lot.id] })))?.flatMap((y) => (y.tur === 'bolme' && y.alt === giden.id ? [y.sayildi] : []));
+    };
+    assert.deepEqual([await gidenSayildi(10), await gidenSayildi(20), await gidenSayildi(30)], [[true], [false], [false]]);
     await defterTutar(x);
   });
 
