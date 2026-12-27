@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Dugme, Girdi, Pencere, Secim } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, KayitHatasi, Pencere, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { eskiSurumHatasiMi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { adSoyad, para, YOK } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { ikSabitleri, type IkMotoru } from '../motor.ts';
-import { useIkKomutu } from '../veri.ts';
+import { okunanSurum, useIkKomutu } from '../veri.ts';
 import { gelecekAyBasi, sayi, ucretEkle, yeniUcret, ZAM_NEDENLERI, type ZamYontemi } from './kurallar.ts';
 import { ayar, ayarSayisi, donemde, ucretTarihte } from './motor-yuzu.ts';
-import { sayiMetni, useYaz } from './parcalar.tsx';
+import { sayiMetni } from './parcalar.tsx';
 
 const YONTEMLER: readonly { deger: ZamYontemi; baslik: string }[] = [
   { deger: 'yuzde', baslik: 'Yüzde artış' }, { deger: 'sabit', baslik: 'Sabit tutar artışı' }, { deger: 'min', baslik: 'En az şu tutara tamamla' },
@@ -14,9 +15,14 @@ const YONTEMLER: readonly { deger: ZamYontemi; baslik: string }[] = [
 const tarihMetni = (t: string) => `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}`;
 
 // Toplu ücret güncelleme (app.js bulkRaise): önizleme ve yürürlük tarihli ücret geçmişi satırı; yazma ik.ucret-yaz ister.
-export function TopluZam({ o, m, bugun, kapat }: { o: IkEkranOzellikleri; m: IkMotoru; bugun: string; kapat: () => void }) {
+// Ücretler açılıştaki halinden hesaplanır: pencere açıkken başkasının yazdığı zammın üstüne bir zam daha binmez.
+export function TopluZam({ o, m: guncel, bugun, kapat }: { o: IkEkranOzellikleri; m: IkMotoru; bugun: string; kapat: () => void }) {
   const komut = useIkKomutu();
-  const yaz = useYaz();
+  const { bildir } = useBildirim();
+  const [m, acilisYaz] = useState(guncel);
+  // Liste sunucuya parça parça gider: sonraki parça geri dönerse ücreti yazılmış olanlar yeniden hesaba girmez.
+  const [yazilan, yazilanYaz] = useState<ReadonlySet<string>>(new Set());
+  const [hata, hataYaz] = useState<string | null>(null);
   const sabit = ikSabitleri();
   const [tarih, tarihYaz] = useState(gelecekAyBasi(bugun));
   const [departman, departmanYaz] = useState('');
@@ -29,7 +35,7 @@ export function TopluZam({ o, m, bugun, kapat }: { o: IkEkranOzellikleri; m: IkM
   const asgari = donemde(m, t, () => ayarSayisi(m, 'asgariBrut'));
 
   const degisen = m.activeEmps()
-    .filter((p) => (!departman || p.departmanId === departman) && (!yaka || (sabit ? sabit.collarOf(p) : '') === yaka))
+    .filter((p) => !yazilan.has(p.id) && (!departman || p.departmanId === departman) && (!yaka || (sabit ? sabit.collarOf(p) : '') === yaka))
     .map((p) => { const cur = ucretTarihte(m, p, t); return { p, cur, nb: yeniUcret(cur, yontem, sayi(deger), sayi(yuvarla)) }; })
     .filter((x) => x.nb !== x.cur);
   const artis = degisen.reduce((s, x) => s + x.nb - x.cur, 0);
@@ -37,14 +43,30 @@ export function TopluZam({ o, m, bugun, kapat }: { o: IkEkranOzellikleri; m: IkM
   const ipucu = yontem === 'yuzde' ? 'Ör. 10 = %10 artış' : yontem === 'sabit' ? 'Her çalışana eklenecek brüt tutar' : `Bu tutarın altındakiler yükseltilir (dönem asgari ücreti: ${para(asgari)})`;
   const depAdi = (id: string | undefined) => o.depo.tur('dept').find((d) => d.id === id)?.ad ?? '';
 
+  const degisti = degisen.some(({ p }) => { const k = o.depo.al(p.id); return k === null || okunanSurum(k) !== okunanSurum(p); });
+  const yenile = () => {
+    const biten = degisen.filter(({ p, nb }) => { const k = o.depo.al(p.id); return k !== null && ucretTarihte(guncel, k as typeof p, t) === nb; });
+    yazilanYaz(new Set([...yazilan, ...biten.map(({ p }) => p.id)]));
+    acilisYaz(guncel);
+    hataYaz(null);
+  };
+
   const yontemDegisti = (y: ZamYontemi) => {
     yontemYaz(y);
     degerYaz(y === 'yuzde' ? '10' : y === 'sabit' ? '2000' : String(asgari));
   };
   const uygula = async () => {
     const kayitlar = degisen.map((x) => ucretEkle(x.p, t, x.nb, neden, 'Toplu güncelleme', bugun));
-    const tamam = await yaz(() => komut.topluKaydet(kayitlar), `${kayitlar.length} çalışanın ücreti ${tarihMetni(t)} itibarıyla güncellendi.`, 'Ücretler güncellenemedi.');
-    if (tamam) kapat();
+    hataYaz(null);
+    try {
+      await komut.topluKaydet(kayitlar, { uyariFormda: true });
+    } catch (h) {
+      if (eskiSurumHatasiMi(h)) hataYaz(hataIletisi(h, 'Ücretler güncellenemedi.'));
+      else bildir('hata', hataIletisi(h, 'Ücretler güncellenemedi.'));
+      return;
+    }
+    bildir('tamam', `${kayitlar.length} çalışanın ücreti ${tarihMetni(t)} itibarıyla güncellendi.`);
+    kapat();
   };
 
   return (
@@ -57,6 +79,7 @@ export function TopluZam({ o, m, bugun, kapat }: { o: IkEkranOzellikleri; m: IkM
         </>
       )}
     >
+      <KayitHatasi ileti={hata} yenile={degisti ? yenile : undefined} />
       <div className="tc-ikb-alanlar">
         <Girdi etiket="Yürürlük tarihi" type="date" value={tarih} onChange={(e) => { tarihYaz(e.target.value); }} />
         <Secim etiket="Departman" value={departman} onChange={(e) => { departmanYaz(e.target.value); }}
@@ -72,6 +95,7 @@ export function TopluZam({ o, m, bugun, kapat }: { o: IkEkranOzellikleri; m: IkM
         </div>
       </div>
       <h3 className="tc-ikb-ara-baslik">Önizleme</h3>
+      {yazilan.size > 0 && <p className="tc-ikb-soluk">{`${yazilan.size} çalışanın yeni ücreti yazıldı; listede yok.`}</p>}
       {degisen.length ? (
         <>
           <p className="tc-ikb-kucuk">

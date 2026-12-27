@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { RfqAyrintisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
-import { CAKISMA_YOLLARI, baskasiYazarkenKaydet, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
+import { CAKISMA_YOLLARI, acikFormSinavi, baskasiYazarkenKaydet, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { BASLIKLAR_UYGUN, DEGERLENDIRICI, DEGERLENDIRME, KARARCI, KARAR_BEKLEYEN, RFQ, SABLONLAR, YAZAR, ac, json, sunucuKur, yazmalar } from './test-ortak.tsx';
 
 // RFQ kartı yerinde düzenlenirken RFQ'yu başkası değiştirir: onun yazdığı uyarısız silinmez.
@@ -87,4 +87,21 @@ describe('RFQ formu açıkken RFQ\'yu başkası değiştirir', () => {
     await waitFor(() => { expect(yazmalar(istekler)).toHaveLength(3); });
     expect(yazmalar(istekler).map((i) => [i.yol.split('/').at(-1), (i.govde as { surum: number }).surum])).toEqual([['go-no-go-formu-yaz', 1], ['karar', 2], ['karar', 2]]);
   });
+});
+
+const BILGI = () => screen.getByRole('form', { name: 'RFQ bilgileri' });
+acikFormSinavi('RFQ bilgileri', {
+  ac: async () => {
+    const eski = { ...RFQ, durum: 'taslak' as const };
+    const yeni = { ...eski, surum: eski.surum + 1, konu: 'Başkasının konusu' };
+    sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, eski) : undefined));
+    const d = cakismaSunucusu({ oku: (y) => y === '/siparisler/rfq/41', yeni, yaz: /\/rfq\/41\/guncelle$/, yeniSurum: yeni.surum });
+    ac('/siparisler/rfq/41?sekme=rfq');
+    fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' }));
+    await screen.findByRole('form', { name: 'RFQ bilgileri' });
+    return d;
+  },
+  yaz: () => { fireEvent.change(within(BILGI()).getByLabelText('İlgili kişi'), { target: { value: 'Benim yazdığım' } }); },
+  kaydet: () => { fireEvent.click(within(BILGI()).getByRole('button', { name: 'Kaydet' })); },
+  gorur: () => { expect(within(BILGI()).getByLabelText<HTMLInputElement>(/^Konu/).value).toBe('Başkasının konusu'); },
 });
