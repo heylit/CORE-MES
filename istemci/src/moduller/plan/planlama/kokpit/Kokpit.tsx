@@ -23,6 +23,8 @@ import { bolOnizlemesiKur } from './bol-onizleme.ts';
 import { PayBirlestir } from './PayBirlestir.tsx';
 import { Ayarlar } from './Ayarlar.tsx';
 import { PersonelUyarisi } from './PersonelUyarisi.tsx';
+import { KisiCakismasi } from './KisiCakismasi.tsx';
+import { kisiCakismalari } from './kisi-cakismasi.ts';
 import { useBitinceBildir } from './bitince-bildir.ts';
 import { KAYNAK_KISITLARI, ayarTaslagi, emirYonu, kaynakAdi, kaynakSecimi, planYonu, secimAdi } from '../ayarlar/alanlar.ts';
 import { TabloAraci, useTablo } from './Tablo.tsx';
@@ -144,6 +146,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const [iyimser, setIyimser] = useState<IyimserKatman | null>(null);
   const [tumNot, setTumNot] = useState(false);
   const mSunucu = useMemo(() => modelKur(c, p, cx, emirNo), [c, p, cx, emirNo]);
+  const cakismalar = useMemo(() => kisiCakismalari(c, p, cx), [c, p, cx]);
   // 3792: Planda böl > Etkisini gör: sunucunun bölünmüş planı tahtada taslak olarak görünür (plan değişmez); eski model karşılaştırma içindir.
   const [bolIstegi, setBolIstegi] = useState<BolOnizlemeIstegi | null>(null);
   const mOn = useMemo(() => {
@@ -1168,6 +1171,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
           })()}
           <label className="tc-pyq-ara"><Simge ad="search" boyut="k" /><input type="search" value={ara} placeholder="Sipariş, emir, ürün, istasyon" aria-label="Ara" onChange={(ev) => { setAra(ev.target.value); }} /></label>
           {yetki.planYaz && <PersonelUyarisi c={c} taslak={yazabilir ? taslak : null} kilitli={mesgul || tur !== null || salt} bildir={bildir} satir />}
+          {yetki.planYaz && <KisiCakismasi l={cakismalar} m={mSunucu} zaman={zaman} emirKisa={emirKisa} kilitli={tur !== null || salt} goster={(emirId, isId) => { sec(emirId, isId); setGoster(isId); }} />}
           <span className="tc-pyq-ust-bosluk" aria-hidden="true" />
           {yazabilir && adim > 0 && <button type="button" className="tc-pyq-ok tc-pyq-geri-dugme" title="Geri al (Ctrl+Z): son değişikliğiniz" disabled={mesgul || salt} onClick={() => { geri(); }}><Simge ad="chev-left" boyut="k" /><span>Geri al</span><Sayi n={adim} /></button>}
           {yazabilir && <Acilir ad="Plan" etiket="Plan" simge="play" sinif="tc-pyq-planla" disabled={mesgul || tur !== null}>{planMenusu}</Acilir>}

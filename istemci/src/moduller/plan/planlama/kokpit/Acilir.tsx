@@ -18,7 +18,7 @@ const solaYasla = (el: HTMLDivElement | null): void => {
 
 // Üst şeritte açılır menü (3297): az kullanılan araçlar ve planın yönü tek düğmenin altında durur. Dışarı tıklamak, Esc ve seçim kapatır.
 export function Acilir({ ad, etiket, simge, sinif, etkin, disabled, ek, children }: {
-  ad: string; etiket: string; simge: SimgeAdi; sinif?: string; etkin?: boolean; disabled?: boolean; ek?: ReactNode; children: (kapat: () => void) => ReactNode;
+  ad: ReactNode; etiket: string; simge: SimgeAdi; sinif?: string; etkin?: boolean; disabled?: boolean; ek?: ReactNode; children: (kapat: () => void) => ReactNode;
 }) {
   const [acik, setAcik] = useState(false);
   const kok = useRef<HTMLSpanElement | null>(null);
