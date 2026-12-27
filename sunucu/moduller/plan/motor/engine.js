@@ -661,19 +661,20 @@ function kisiIsi(cx,ctx,r,birak){const k=cx.M[r.m]&&cx.M[r.m].kisi;if(k===undefi
 function kilitKoy(cx,ctx,r){ctx.P[r.id]=r;(ctx.kilit[r.m]=ctx.kilit[r.m]||[]).push([r.S,r.C,r.id]);kisiIsi(cx,ctx,r);addUse(cx,ctx.u,cx.M[r.m],r,cx.byId[r.id].aparat);}
 /** Öncülün ardılını serbest bıraktığı an. @param {any} q @param {string} t */
 const onculAni=(q,t)=>t==='o'&&!q.fas?q.lot1:q.C;
-/* 5299: tut'taki iş, öteki işler dizilmeden görülen yerine konur ve kilit gibi yer tutar. Yer yalnız bugün de geçerliyse verilir: öncülleri o
-   saatte bitmiş, tezgâhı, kişisi, ayarcısı ve ikincil kaynağı boşta. Tezgâh o saatte kapalıysa açıldığı an denenir. Geçersizse iş olağan
-   sırasına kalır. Görülen saat dakikaya yuvarlıdır: öndeki iş dakikanın içinde bitiyorsa başlangıç onun bitişidir. */
+/* 5299: tut'taki iş, öteki işler dizilmeden görülen yerine konur ve kilit gibi yer tutar. Yer yalnız bugün de geçerliyse verilir: olağan
+   dizmenin alt sınırı (öncül, malzeme, bekleme, serbest bırakma; predBound) geçilmiş, tezgâhı, kişisi, ayarcısı ve ikincil kaynağı boşta.
+   Tezgâh o saatte kapalıysa açıldığı an denenir. Geçersizse iş olağan sırasına kalır. Görülen saat dakikaya yuvarlıdır: beklenen an
+   dakikanın içindeyse başlangıç odur. */
 /** @param {Derleme} cx @param {any} ctx @param {Record<string,{m:string,S:number,why?:any}>} tut */
 function gorulenYereKoy(cx,ctx,tut){
   const DAKIKA=1/60+1e-6,ids=Object.keys(tut).filter(id=>cx.byId[id]).sort((a,b)=>tut[a].S-tut[b].S||(a<b?-1:1));
   for(let deg=true;deg;){deg=false;
     for(const id of ids){if(ctx.P[id])continue;
-      const o=cx.byId[id],{m,S,why}=tut[id];if(!o.pr.every((/** @type {any[]} */[p])=>ctx.P[p]))continue;
+      const o=cx.byId[id],{m,S,why}=tut[id],b=predBound(o,cx,ctx);if(!b)continue;
       const komsu=Object.values(ctx.P).filter((/** @type {any} */q)=>!q.fas&&tekIsKaynagi(cx,q.m)===tekIsKaynagi(cx,m));
-      let bas=S;for(const e of [...o.pr.map((/** @type {any[]} */[p,t])=>onculAni(ctx.P[p],t)),...komsu.filter(q=>q.S<S).map(q=>q.C)])if(e>bas&&e<=S+DAKIKA)bas=e;
+      let bas=S;for(const e of [b.s,...komsu.filter(q=>q.S<S).map(q=>q.C)])if(e>bas&&e<=S+DAKIKA)bas=e;
       const r=kilitYeri(o,{m,S:bas},cx);if(cx.kilitKaymalari&&!(cx.st.locks||{})[id])cx.kilitKaymalari.delete(id);
-      if(!r||!o.pr.every((/** @type {any[]} */[p,t])=>onculAni(ctx.P[p],t)<=r.S+1e-6))continue;
+      if(!r||b.s>r.S+1e-6||b.fin>r.C+DAKIKA)continue;
       if(komsu.some(q=>q.S<r.C-1e-6&&q.C>r.S+1e-6)||checkUse(cx,ctx.u,cx.M[m],r,o.aparat,o))continue;
       delete r.pin;delete r.kilit;r.why=why||null;
       kilitKoy(cx,ctx,r);deg=true;}}
@@ -1835,22 +1836,34 @@ function kilitliSiraIhlali(p, st, cx, idler) {
 }
 /* 5299 (3502-1 a): sırayla yeniden dizilen planda ortak kişi başka işe düşebilir; elle kilitli ya da yeri sabit işin öncülü bir dilim kayıp kilidi
    aşar, kilit yerinde kaldığı için de onarılamaz. Öncül görülen yerinde kilide yetişiyorsa o ve önündeki adımları orada tutulur, öteki işler
-   çevresine dizilir. Tutmak başka bir kilidin öncülünü itebilir: o da tutulup yinelenir. Sonuç yalnız sıra bozan kilit azalıyorsa ve
-   yerleşmeyen iş artmıyorsa alınır. Sabit işi olmayan ya da sırası bozulmayan plan bir kez daha dizilmez. */
+   çevresine dizilir. Tutmak başka bir kilidin öncülünü itebilir ya da tezgâhın sırasını değiştirebilir:
+   o işler de tutulup yinelenir, son turda görülen planın bütünü tutulur. Sonuç yalnız kilidi aşan öncül azalıyor, bugün yetişen
+   hiçbir öncül kaçırmıyor, tezgâhların kuyruk sırası bozulmuyor ve yerleşmeyen iş artmıyorsa alınır. Sabit işi olmayan ya da sırası
+   bozulmayan plan bir kez daha dizilmez; çağıranın süresi (buyumeSonu) dolduysa eldeki en iyi sonuç döner. */
 /** @param {MotorDurumu} st @param {any} plan @param {any} base @param {any} opt @param {Record<string,{m:string,S:number,why?:any}>} gorulen */
 function kilideYetistir(st,plan,base,opt,gorulen){
-  const cx=opt.cx,sabit=[...new Set([...Object.keys(st.locks||{}).filter(id=>!st.locks[id].gecici),...Object.keys(st.sabitYer||{})])].filter(id=>cx.byId[id]);
-  const bozan=(/** @type {any} */p)=>sabit.filter(id=>p.ops[id]&&cx.byId[id].pr.some((/** @type {any[]} */[q,t])=>p.ops[q]&&dkSayi(onculAni(p.ops[q],t))>dkSayi(p.ops[id].S)));
-  /** @type {Record<string,any>} */const tut={};let en=plan,enN=bozan(plan).length,son=plan;
-  const zincir=(/** @type {string} */id)=>{for(const [q] of cx.byId[id].pr)if(cx.byId[q]&&!tut[q]){if(gorulen[q])tut[q]=gorulen[q];else if(!(plan.ops[q]&&plan.ops[q].fas))continue;zincir(q);}};
-  for(let tur=0;tur<8&&enN>0;tur++){const once=Object.keys(tut).length;
-    for(const id of bozan(son)){const S=son.ops[id].S;
-      if(cx.byId[id].pr.every((/** @type {any[]} */[q,t])=>{const p=son.ops[q];if(!p||dkSayi(onculAni(p,t))<=dkSayi(S))return true;
-        const r=kilitYeri(cx.byId[q],gorulen[q],cx);return !!r&&dkSayi(onculAni(r,t))<=dkSayi(S);}))zincir(id);}
+  const cx=opt.cx,sabit=new Set([...Object.keys(st.locks||{}).filter(id=>!st.locks[id].gecici),...Object.keys(st.sabitYer||{})].filter(id=>cx.byId[id]));
+  const asan=(/** @type {any} */p)=>[...sabit].flatMap(id=>p.ops[id]?cx.byId[id].pr.filter((/** @type {any[]} */[q,t])=>p.ops[q]&&dkSayi(onculAni(p.ops[q],t))>dkSayi(p.ops[id].S)).map((/** @type {any[]} */[q,t])=>({id,q,t,ad:id+' '+q})):[]);
+  const bugun=asan(plan),bilinen=new Set(bugun.map(x=>x.ad));
+  /** @type {Record<string,any>} */const tut={};let en=plan,enN=bugun.length,asanlar=bugun,son=plan;
+  const zincir=(/** @type {string} */q)=>{if(!cx.byId[q]||tut[q])return;if(gorulen[q])tut[q]=gorulen[q];else if(!(plan.ops[q]&&plan.ops[q].fas))return;for(const [o] of cx.byId[q].pr)zincir(o);};
+  /* tezgâhın kuyruğunda yer değiştiren işler: [öndeki, önüne geçen] */
+  const degisen=(/** @type {any} */p)=>{/** @type {Record<string,any[]>} */const q={};
+    for(const r of /** @type {any[]} */(Object.values(p.ops))){const s=base.ops[r.id];if(s&&!r.fas&&s.m===r.m&&!sabit.has(r.id))(q[r.m]=q[r.m]||[]).push([s.S,r.S,r.id]);}
+    return Object.values(q).flatMap(l=>{/** @type {any[]|null} */let en=null;/** @type {string[][]} */const c=[];
+      for(const x of l.sort((x,y)=>y[0]-x[0]||(x[2]<y[2]?1:-1)))if(en&&x[1]>en[1]+1e-6)c.push([x[2],en[2]]);else en=x;
+      return c;});};
+  /** @type {Set<string>|null} */let bugunDegisen=null;/** @type {string[][]} */let yeniDegisen=[];
+  for(let tur=0;tur<4&&enN>0;tur++){if(opt.buyumeSonu!=null&&Date.now()>=opt.buyumeSonu)break;
+    const once=Object.keys(tut).length;
+    for(const {id,q,t} of asanlar){const r=kilitYeri(cx.byId[q],gorulen[q],cx);if(r?dkSayi(onculAni(r,t))<=dkSayi(son.ops[id].S):son.ops[q].fas)zincir(q);}
+    for(const id of yeniDegisen.flat())zincir(id);
+    if(tur===3)for(const id in gorulen)if(cx.byId[id])tut[id]=gorulen[id];
     if(Object.keys(tut).length===once)break;
-    son=schedule(st,'sabit',base,{...opt,tut});const n=bozan(son).length;
+    son=schedule(st,'sabit',base,{...opt,tut});asanlar=asan(son);
+    bugunDegisen=bugunDegisen||new Set(degisen(plan).map(x=>x[0]));yeniDegisen=degisen(son).filter(x=>!(/** @type {Set<string>} */(bugunDegisen)).has(x[0]));
     if((son.fail||[]).length>(plan.fail||[]).length)break;
-    if(n<enN){en=son;enN=n;}}
+    if(asanlar.length<enN&&!yeniDegisen.length&&asanlar.every(x=>bilinen.has(x.ad))){en=son;enN=asanlar.length;}}
   return en;
 }
 /** @param {MotorDurumu} [st] @param {any} [start] @param {any} [ref] @param {any} [opt] */

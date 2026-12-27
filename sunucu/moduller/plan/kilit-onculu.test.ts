@@ -5,7 +5,7 @@ import type { MotorDurumu, MotorPlani } from './plan-motoru.ts';
 import { motorYukle } from './plan-motoru.ts';
 import { planGirdisi } from './plan-girdisi.ts';
 
-type Is = { id: string; m: string; S: number; Su: number; C: number; lot1: number; fas: 0 | 1; pin?: unknown; kilit?: unknown };
+type Is = { id: string; m: string; S: number; Su: number; C: number; lot1: number; run: number; fas: 0 | 1; pin?: unknown; kilit?: unknown };
 type Yer = { m: string; S: number };
 const OPERATOR = 3, PLAN_SAYISI = 36, DILIM = 0.25;
 
@@ -54,7 +54,13 @@ function durumKur(tohum: number, locks: Record<string, Yer>): MotorDurumu {
 describe('elle kilitli adımın öncülü canlıya alınırken yerinde tutulur (5299)', () => {
   const m = motorYukle();
   const isler = (p: MotorPlani) => p.ops as unknown as Record<string, Is>;
-  const onculleri = (st: MotorDurumu, id: string) => (m.compile(st) as unknown as { byId: Record<string, { pr: [string, string][] }> }).byId[id]!.pr;
+  type Derleme = { byId: Record<string, { pr: [string, string][] }> };
+  const derleme = new WeakMap<MotorDurumu, Derleme>();
+  const onculleri = (st: MotorDurumu, id: string) => {
+    const cx = derleme.get(st) ?? (m.compile(st) as unknown as Derleme);
+    derleme.set(st, cx);
+    return cx.byId[id]!.pr;
+  };
   const yetismeyen = (st: MotorDurumu, p: MotorPlani, locks: Record<string, Yer>) =>
     Object.keys(locks).filter((id) => onculleri(st, id).some(([q, t]) => isler(p)[q] !== undefined && (t === 'o' ? isler(p)[q]!.lot1 : isler(p)[q]!.C) > isler(p)[id]!.S + 1 / 3600));
   const gorulen = (p: MotorPlani): Record<string, Yer> => Object.fromEntries(Object.values(isler(p)).map((r) => [r.id, { m: r.m, S: r.S }]));
@@ -62,7 +68,7 @@ describe('elle kilitli adımın öncülü canlıya alınırken yerinde tutulur (
   const kuyruk = (st: MotorDurumu, p: MotorPlani) => ({
     ops: Object.fromEntries(Object.values(isler(p)).sort((a, b) => a.S - b.S || a.id.localeCompare(b.id)).map((r, i) => { const S = Number(st['now']) + 1 + i * 1e-6; return [r.id, { ...r, S, C: S + 1e-7 }]; })),
   }) as unknown as MotorPlani;
-  const canlida = (st: MotorDurumu, p: MotorPlani, yer: Record<string, Yer> = gorulen(p)) => m.takvimliCoz({ ...st, gorulen: yer }, 'sabit', kuyruk(st, p));
+  const canlida = (st: MotorDurumu, p: MotorPlani, yer: Record<string, Yer> = gorulen(p), secenek: Record<string, unknown> = {}) => m.takvimliCoz({ ...st, gorulen: yer }, 'sabit', kuyruk(st, p), secenek);
   // Planlamacının planı: ilk dizmede sonraki adımlardan `kilit` tanesi bulunduğu yere ya da bir gün sonrasına kilitlenir ve plan yeniden kurulur.
   const planlar = Array.from({ length: PLAN_SAYISI }, (_, i) => {
     const tohum = 2000 + i, bos = isler(m.schedule(durumKur(tohum, {}), 'dagit', null)), r = rastgele(tohum + 7);
@@ -73,6 +79,15 @@ describe('elle kilitli adımın öncülü canlıya alınırken yerinde tutulur (
   });
   const bozulan = planlar.filter((x) => yetismeyen(x.st, x.yalin, x.locks).length > yetismeyen(x.st, x.p, x.locks).length);
 
+  // Kilidi aşan öncüller, kilit başına değil öncül başına: yetişen bir öncülün yerine başkasının kaçması da görünür.
+  const asanlar = (st: MotorDurumu, p: MotorPlani, locks: Record<string, Yer>) =>
+    Object.keys(locks).flatMap((id) => onculleri(st, id).filter(([q, t]) => isler(p)[q] !== undefined && (t === 'o' ? isler(p)[q]!.lot1 : isler(p)[q]!.C) > isler(p)[id]!.S + 1 / 3600).map(([q]) => `${id} ${q}`));
+  const oneGecen = (once: Record<string, Is>, sonra: Record<string, Is>, locks: Record<string, Yer>) => {
+    const l = Object.values(once).filter((x) => locks[x.id] === undefined).sort((a, b) => a.S - b.S || a.id.localeCompare(b.id));
+    return l.filter((x, i) => l.slice(0, i).some((y) => y.m === x.m && sonra[y.id] !== undefined && sonra[x.id] !== undefined && sonra[y.id]!.S > sonra[x.id]!.S + 1e-6)).map((x) => x.id);
+  };
+  const oynayan = (a: Record<string, Is>, b: Record<string, Is>) => Object.keys(a).filter((id) => b[id]?.m !== a[id]!.m || Math.abs(b[id].S - a[id]!.S) > 1 / 60);
+
   test('görülen planda kilide yetişen öncül canlıda da yetişir; kilit yerinden oynamaz, yerleşmeyen iş artmaz', () => {
     assert.ok(bozulan.length >= 5, `yalın dizmenin bozduğu plan: ${String(bozulan.length)}`);
     for (const { tohum, st, locks, p, yalin } of planlar) {
@@ -80,6 +95,9 @@ describe('elle kilitli adımın öncülü canlıya alınırken yerinde tutulur (
       assert.deepEqual(yetismeyen(st, canli, locks).filter((id) => !once.includes(id)), [], `tohum ${String(tohum)}`);
       for (const id of Object.keys(locks)) assert.deepEqual([isler(canli)[id]!.m, isler(canli)[id]!.S], [isler(yalin)[id]!.m, isler(yalin)[id]!.S], `tohum ${String(tohum)}, ${id}`);
       assert.ok((canli.fail ?? []).length <= (yalin.fail ?? []).length);
+      const bugun = asanlar(st, yalin, locks);
+      assert.deepEqual(asanlar(st, canli, locks).filter((x) => !bugun.includes(x)), [], `tohum ${String(tohum)}: bugün yetişen öncül kaçırmaz`);
+      assert.deepEqual(oneGecen(isler(p), isler(canli), locks), [], `tohum ${String(tohum)}: tezgâhın kuyruk sırası`);
     }
   });
 
@@ -125,6 +143,72 @@ describe('elle kilitli adımın öncülü canlıya alınırken yerinde tutulur (
     }
   });
 
+  test('hesap süresi dolduysa ya da öncülün görülen saati gelmediyse bugünkü sonuç kalır', () => {
+    for (const { tohum, st, locks, p, yalin } of bozulan) {
+      assert.deepEqual(isler(canlida(st, p, gorulen(p), { buyumeSonu: 0 })), isler(yalin), `tohum ${String(tohum)}: süre`);
+      const oncul = new Set(asanlar(st, yalin, locks).map((x) => x.split(' ')[1]!)), eksik = Object.fromEntries(Object.entries(gorulen(p)).filter(([id]) => !oncul.has(id)));
+      assert.deepEqual(isler(canlida(st, p, eksik)), isler(yalin), `tohum ${String(tohum)}: saat yok`);
+    }
+  });
+
+  test('bir kilidi düzeltmek, bugün yetişen başka bir öncülü kaçırıyorsa alınmaz', () => {
+    for (const { tohum, st, locks, p, yalin } of planlar) {
+      // Bugün yetişen öncüllerin görülen saati yok: itilirlerse yerlerine geri konamazlar.
+      const bugun = asanlar(st, yalin, locks), yetisen = new Set(Object.keys(locks).flatMap((id) => onculleri(st, id).map(([q]) => q).filter((q) => !bugun.includes(`${id} ${q}`))));
+      const canli = canlida(st, p, Object.fromEntries(Object.entries(gorulen(p)).filter(([id]) => !yetisen.has(id))));
+      assert.deepEqual(asanlar(st, canli, locks).filter((x) => !bugun.includes(x)), [], `tohum ${String(tohum)}`);
+    }
+  });
+
+  test('plan görüldükten sonra adetler değiştiyse bitiş bugünkü süreyle hesaplanır; iş öncülünden önce başlamaz', () => {
+    let tutulan = 0;
+    for (const { tohum, locks, p } of bozulan) {
+      const r = rastgele(tohum + 11), st = durumKur(tohum, locks), D = st['D'] as Record<string, unknown> & { siparisler: { id: string; adet: number }[] };
+      const adet = new Map(D.siparisler.map((x) => [String(x.id), x.adet]));
+      D['opAdet'] = Object.fromEntries(Object.keys(isler(p)).filter(() => r() < 0.3).map((id) => [id, Math.max(1, Math.round(adet.get(id.split('.')[0]!)! * (r() < 0.5 ? 0.5 : 1.3)))]));
+      const yalin = isler(m.schedule(st, 'sabit', kuyruk(st, p))), canli = isler(canlida(st, p));
+      if (oynayan(yalin, canli).length > 0) tutulan += 1;
+      for (const x of Object.values(canli)) {
+        assert.ok(Math.abs(x.run - yalin[x.id]!.run) < 1e-9 && x.C >= x.S + x.run - 1e-6, `tohum ${String(tohum)}: ${x.id} süresi`);
+        if (locks[x.id] !== undefined) continue;
+        for (const [q, t] of onculleri(st, x.id)) assert.ok((t === 'o' ? canli[q]!.lot1 : canli[q]!.C) <= x.S + 1e-6, `tohum ${String(tohum)}: ${x.id}, öncülü ${q}`);
+      }
+      const bugun = oneGecen(isler(p), yalin, locks);
+      assert.deepEqual(oneGecen(isler(p), canli, locks).filter((x) => !bugun.includes(x)), [], `tohum ${String(tohum)}: tezgâhın kuyruk sırası`);
+    }
+    assert.ok(tutulan >= 3, `yeri tutulan iş olan plan: ${String(tutulan)}`);
+  });
+
+  const tarihi = (gun: number) => new Date(Date.UTC(2026, 9, 19 + gun)).toISOString().slice(0, 10);
+
+  test('plan görüldükten sonra malzemesi ya da bekleme bildirimi sonraya kalan öncül ondan önce başlamaz', () => {
+    const planlilar = bozulan.flatMap(({ tohum, st, locks, p, yalin }) => asanlar(st, yalin, locks).filter((x) => !asanlar(st, p, locks).includes(x)).map((x) => ({ tohum, st, p, oncul: isler(p)[x.split(' ')[1]!]! })).filter((x) => locks[x.oncul.id] === undefined));
+    assert.ok(planlilar.length >= 5, String(planlilar.length));
+    for (const { tohum, st, p, oncul } of planlilar) {
+      const beklenen = { ...st, adimBekle: { [oncul.id]: { kadar: oncul.S + 4 } } } as MotorDurumu;
+      assert.ok(isler(canlida(beklenen, p))[oncul.id]!.S >= oncul.S + 4 - 1e-6, `tohum ${String(tohum)}: ${oncul.id}, bekleme`);
+      const [emir, adim] = oncul.id.split('.') as [string, string], gelis = Math.floor(oncul.S / 24) + 1, D = st['D'] as { siparisler: { id: string }[] };
+      const malzemeli = { ...st, D: { ...D, malzemeler: [{ kod: 'ORN-M', ad: 'Ornek', stok: 0 }], satinalma: [{ kod: 'ORN-M', miktar: 1e6, gelis: tarihi(gelis) }],
+        siparisler: D.siparisler.map((x) => (String(x.id) === emir ? { ...x, malzeme: [{ kod: 'ORN-M', miktar: 1, adim }] } : x)) } } as MotorDurumu;
+      assert.ok(isler(canlida(malzemeli, p))[oncul.id]!.S >= gelis * 24, `tohum ${String(tohum)}: ${oncul.id}, malzeme`);
+    }
+  });
+
+  test('iki öncüllü kilitte yetişen öncül tutulur, yetişmeyen onu engellemez', () => {
+    let denenen = 0;
+    for (const { tohum, st, locks, p, yalin } of bozulan) {
+      const [kilit, oncul] = asanlar(st, yalin, locks).find((x) => !asanlar(st, p, locks).includes(x))!.split(' ') as [string, string];
+      const gec = Object.values(isler(p)).filter((x) => x.id.endsWith('.10') && locks[x.id] === undefined && x.S > isler(p)[kilit]!.C).sort((a, b) => b.S - a.S)[0];
+      if (gec === undefined) continue;
+      const cift = { ...st, ekOncul: [[kilit, gec.id]] } as MotorDurumu;
+      if (!asanlar(cift, m.schedule(cift, 'sabit', kuyruk(cift, p)), locks).includes(`${kilit} ${oncul}`)) continue;
+      denenen += 1;
+      const kalan = asanlar(cift, canlida(cift, p), locks);
+      assert.ok(kalan.includes(`${kilit} ${gec.id}`) && !kalan.includes(`${kilit} ${oncul}`), `tohum ${String(tohum)}: ${kalan.join(', ')}`);
+    }
+    assert.ok(denenen >= 3, String(denenen));
+  });
+
   // Görülen yer artık tutmuyor: öncül yine de oraya konsaydı kilide yetişirdi, ama başka işin ya da kapalı tezgâhın üstüne binerdi.
   const tekOnculler = bozulan.flatMap(({ tohum, st, locks, p, yalin }) => {
     const once = yetismeyen(st, p, locks), id = yetismeyen(st, yalin, locks).find((x) => !once.includes(x))!;
@@ -148,8 +232,8 @@ describe('elle kilitli adımın öncülü canlıya alınırken yerinde tutulur (
     for (const { tohum, st, locks, p, oncul } of tekOnculler) {
       const ek: Record<string, Yer> = {}, dolu = new Set([oncul.m]);
       for (const r of ilkIsler(p, locks, oncul.id)) if (!dolu.has(r.m) && dolu.size <= OPERATOR) { dolu.add(r.m); ek[r.id] = { m: r.m, S: oncul.S }; }
-      const sonuc = Object.values(isler(canlida(kilitle(st, locks, ek), p))), a = sonuc.find((r) => r.id === oncul.id)!, an = a.Su + DILIM / 2;
-      assert.ok(sonuc.filter((x) => x.Su <= an && x.C > an).length <= OPERATOR, `tohum ${String(tohum)}: ${a.id} ${String(a.S)}`);
+      const sonuc = Object.values(isler(canlida(kilitle(st, locks, ek), p))), a = sonuc.find((r) => r.id === oncul.id)!;
+      for (let an = a.Su + DILIM / 2; an < a.C; an += DILIM) assert.ok(sonuc.filter((x) => x.Su <= an && x.C > an).length <= OPERATOR, `tohum ${String(tohum)}: ${a.id} ${String(a.S)}, an ${String(an)}`);
     }
   });
 
