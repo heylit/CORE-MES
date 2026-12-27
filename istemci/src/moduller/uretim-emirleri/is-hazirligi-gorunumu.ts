@@ -2,6 +2,7 @@ import {
   KONULAR, acikKonuMu, gunGrubu, GUN_GRUPLARI, ilkAcikKonu, konuDurumlari, siradakiAdim,
   type GunGrubu, type Konu, type KonuDurumlari, type KonuHali,
 } from '#paylasilan/sozlesme/adim-matrisi-kurali.ts';
+import type { ARKON_SEKME_KAPILARI } from '#paylasilan/arkon-sekmeleri.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { AdimMatrisiCevabi, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
@@ -107,8 +108,13 @@ export type Yapilacak =
 export interface IsYetkisi { var: (islem: Islem) => boolean; yazabilir: boolean }
 
 const bekle = (ad: string): Yapilacak => ({ tur: 'bekle', ad });
+type HazirlikKapisi = (typeof ARKON_SEKME_KAPILARI)['hazirlik-isler'];
+// Üretim tablosunun hazırlık kapısı; kapı değişirse tip denetimi burada durur.
+const GONDERENLER = Object.keys({ 'arkon.hazirlik': true, 'arkon.planlama': true, 'arkon.yonetici': true } satisfies Record<HazirlikKapisi['islem'] | HazirlikKapisi['veya'][number], true>) as Islem[];
+// İstasyonu da makinesi de olmayan iş terminale gidemez; planlama atayınca gider. Gönderen, Üretim tablosunda "Gönder"i gören kişidir.
 export function terminalYapilacagi(i: Kalem, yetki: IsYetkisi, ad = 'Terminale gönder'): Yapilacak {
-  return yetki.var('arkon.hazirlik') ? { tur: 'git', ad, yol: `/arkon/hazirlik?gonder=${String(i.adim.isEmriId)}`, simge: 'grid' } : bekle('Hazırlık sorumlusu gönderir');
+  if (i.adim.istasyon === null && i.adim.makine === null) return bekle('Planlamada kaynak bekliyor');
+  return GONDERENLER.some((x) => yetki.var(x)) ? { tur: 'git', ad, yol: `/arkon/hazirlik?gonder=${String(i.adim.isEmriId)}`, simge: 'grid' } : bekle('Hazırlık sorumlusu gönderir');
 }
 // Depo o emrin satırından hazırlar ya da teslim eder (hangisi olduğuna Stok Merkezi karar verir); depoya giremeyen oradan ister.
 export function malzemeYapilacagi(i: Kalem, yetki: IsYetkisi): Yapilacak {

@@ -152,12 +152,12 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
     ...(c.hazirlik === null ? [] : [
       metin('hazirlik', 'Hazırlık', (s) => hazirlikMetni(c, s)?.metin, {
         kartta: true,
-        hucre: (s) => { const h = hazirlikMetni(c, s); if (h === null) return YOK; return s.hazirlik === null ? <Hal ton={h.ton}>{h.metin}</Hal>
+        hucre: (s) => { const h = hazirlikMetni(c, s); if (h === null) return YOK; return s.hazirlik === null || s.hazirlik.gerekli === 0 ? <Hal ton={h.ton}>{h.metin}</Hal>
           : <span className="tc-up-cubuklu"><span>{h.metin}</span><Ilerleme deger={s.hazirlik.tamam} en={Math.max(s.hazirlik.gerekli, 1)} etiket="Hazır madde" ton={h.ton === 'stop' ? 'hata' : h.ton === 'hold' ? 'uyari' : 'calisiyor'} ince /></span>; },
       }),
-      metin('isDurumu', 'Hazırlık', (s) => { const d = isinDurumu(s); return d === null ? null : [IS_DURUMU_ADI[d], hazirlikMetni(c, s)?.metin, hazirlikNotu(s, d), planNotu(s)].filter(Boolean).join(', '); }, {
+      metin('isDurumu', 'Hazırlık', (s) => { const d = isinDurumu(s); return d === null ? null : [IS_DURUMU_ADI[d], hazirlikAlti(c, s, d), hazirlikNotu(s, d), planNotu(s)].filter(Boolean).join(', '); }, {
         kartta: true, suzgecMetni: (s) => { const d = isinDurumu(s); return d === null ? null : IS_DURUMU_ADI[d]; },
-        hucre: (s) => { const d = isinDurumu(s), h = hazirlikMetni(c, s); if (h === null) return YOK; return d === null ? <Hal ton={h.ton}>{h.metin}</Hal> : <span className="tc-up-hazirlik"><Rozet ton={IS_DURUMU_TONU[d]}>{IS_DURUMU_ADI[d]}</Rozet><small>{h.metin}</small>{hazirlikNotu(s, d) === null ? null : <small data-ton={s.hazirlik!.eksik > 0 ? 'stop' : 'hold'}>{hazirlikNotu(s, d)}</small>}{s.hazirlik?.gonderilecek == null ? null : <small data-ton="hold" title={GONDERILECEK[s.hazirlik.gonderilecek]}>{paketMetni(s.hazirlik)}</small>}{planNotu(s) === null ? null : <small>{planNotu(s)}</small>}</span>; },
+        hucre: (s) => { const d = isinDurumu(s), h = hazirlikMetni(c, s); if (h === null) return YOK; return d === null ? <Hal ton={h.ton}>{h.metin}</Hal> : <span className="tc-up-hazirlik"><Rozet ton={IS_DURUMU_TONU[d]}>{IS_DURUMU_ADI[d]}</Rozet>{hazirlikAlti(c, s, d) === null ? null : <small>{h.metin}</small>}{hazirlikNotu(s, d) === null ? null : <small data-ton={s.hazirlik!.eksik > 0 ? 'stop' : 'hold'}>{hazirlikNotu(s, d)}</small>}{s.hazirlik?.gonderilecek == null ? null : <small data-ton="hold" title={GONDERILECEK[s.hazirlik.gonderilecek]}>{paketMetni(s.hazirlik)}</small>}{planNotu(s) === null ? null : <small>{planNotu(s)}</small>}</span>; },
       }),
       ...maddeler.map((m) => {
         const hal = (s: Satir) => { const h = s.hazirlik?.maddeler.find((x) => x.madde === m)?.hal; return h === undefined ? null : HAL[h]!; };
@@ -218,6 +218,11 @@ const yeri = (c: UretimPanosuCevabi, s: Pick<Satir, 'is'>): string => makineAdla
 // Rozet terminal durumunu söylerken eksik ya da uyarı görünmez kalmasın: dal "1 iş uyarılı" derken hangi iş olduğu hücreden okunur.
 const hazirlikNotu = (s: Pick<Satir, 'hazirlik'>, d: IsDurumu): string | null => (s.hazirlik === null || d === 'eksik' || d === 'uyarili' ? null
   : s.hazirlik.eksik > 0 ? `${String(s.hazirlik.eksik)} eksik` : s.hazirlik.uyari > 0 ? `${String(s.hazirlik.uyari)} uyarı` : null);
+// Gereken maddesi olmayan işte rozet zaten "Terminalde" ya da "Bitti" der, değişen paketi kendi satırı söyler; aynı söz iki kez yazılmaz.
+const hazirlikAlti = (c: UretimPanosuCevabi, s: Satir, d: IsDurumu): string | null => {
+  const m = hazirlikMetni(c, s)?.metin ?? null;
+  return s.hazirlik?.gerekli === 0 && (m === IS_DURUMU_ADI[d] || s.hazirlik.gonderilecek !== null) ? null : m;
+};
 export const satirAdi = (s: Pick<Satir, 'is' | 'ust'>): string => (s.is === null ? s.ust.kod : `${s.is.emirNo} OP ${String(s.is.opNo)}`);
 const MADDE_SIRASI = Object.keys(HAZIRLIK_MADDE_BILGISI);
 export const makineAdlari = (c: UretimPanosuCevabi, s: Pick<Satir, 'is'>): string | null => (s.is?.makineler ?? []).map((id) => c.makineler.find((m) => m.id === id)?.kod).filter(Boolean).join(', ') || null;

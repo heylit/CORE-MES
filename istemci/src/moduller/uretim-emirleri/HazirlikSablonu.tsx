@@ -24,6 +24,7 @@ import './hazirlik-sablonu.css';
 // değiştirir. Kayıt değişen her türe kendi beklenen sürümüyle ayrı istek gönderir; birinin hatası ötekileri geri almaz, hatalı türün işaretleri kalır.
 const sablonAnahtari = ['uretim-emirleri', 'hazirlik-sablonu'] as const;
 const GEREKCE_EN_COK = 450;
+const YAYIN_KAPATMA = 'Kapatmak yalnız denetimi kaldırır; iş yine terminale gönderilir.';
 
 // 4627: Hazırlık sayfasında listeden "Şablon" ile gelince arama o türün adıyla açılır.
 export function HazirlikSablonu({ ilkArama = '' }: { ilkArama?: string } = {}) {
@@ -62,7 +63,8 @@ function Tablo({ ilkArama, veri, maddeler, gorunum }: { ilkArama: string; veri: 
   const gorunen = gruplariSuz(tumGruplar, arama);
   const kayitlar = kaydedilecekler(turler, maddeler, isaret, gonderme);
   const farkToplam = kayitlar.reduce((t, k) => t + k.fark, 0);
-  const durduranKapanan = kayitlar.some((k) => k.durduranKapanan.length > 0);
+  const kapanan = new Set(kayitlar.flatMap((k) => k.durduranKapanan));
+  const durduranKapanan = kapanan.size > 0;
   const neden = kayitlar.length === 0 ? 'Değişiklik yok.' : durduranKapanan && gerekce.trim() === '' ? 'Başlatmayı durduran maddeyi kapatmak için gerekçe yazın.' : null;
   const ad = (m: Madde) => gorunum.ad(m.kod, m.ad);
   const kisa = (m: Madde) => gorunum.kisa(m.kod, m.ad);
@@ -151,7 +153,7 @@ function Tablo({ ilkArama, veri, maddeler, gorunum }: { ilkArama: string; veri: 
             <tr>
               <th scope="col" className="tc-hs-tur">Operasyon türü</th>
               {maddeler.map((m) => (
-                <th scope="col" key={m.kod} title={ad(m)}>
+                <th scope="col" key={m.kod} title={m.kod === 'yayin' ? `${ad(m)}. ${YAYIN_KAPATMA}` : ad(m)}>
                   <span className="tc-hs-dikey">{m.durduran && <Simge ad="lock" boyut="k" />}{kisa(m)}</span>
                 </th>
               ))}
@@ -199,7 +201,7 @@ function Tablo({ ilkArama, veri, maddeler, gorunum }: { ilkArama: string; veri: 
       {!yazar ? <p className="tc-hs-not">Şablonu yalnız yetkili kişiler değiştirebilir.</p> : (kayitlar.length > 0 || mesgul) && (
         <div className="tc-hs-cubuk" ref={cubukBoyu} role="region" aria-label="Kaydedilmemiş değişiklikler">
           <p className="tc-hs-alt-ozet" role="status">{`${String(kayitlar.length)} türde ${String(farkToplam)} değişiklik`}</p>
-          {durduranKapanan && <p className="tc-hs-durdur-uyari" role="status">Durduran madde kapanıyor; o türlerde adım bu madde olmadan başlar.</p>}
+          {durduranKapanan && <p className="tc-hs-durdur-uyari" role="status">{[...kapanan].some((m) => m !== 'yayin') && 'Durduran madde kapanıyor; o türlerde adım bu madde olmadan başlar. '}{kapanan.has('yayin') && `Terminale gönderildi: ${YAYIN_KAPATMA}`}</p>}
           <CokSatir etiket={durduranKapanan ? 'Gerekçe (zorunlu)' : 'Gerekçe (isteğe bağlı)'} rows={1} maxLength={GEREKCE_EN_COK} value={gerekce} onChange={(o) => { gerekceYaz(o.target.value); }} />
           <div className="tc-hs-dugmeler">
             <Dugme disabled={mesgul} onClick={vazgec}>Vazgeç</Dugme>

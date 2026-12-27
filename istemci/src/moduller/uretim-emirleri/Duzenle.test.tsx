@@ -213,6 +213,17 @@ describe('4710 iş emirleri tablosunda kalem', () => {
     const p = await screen.findByRole('dialog');
     await within(p).findByLabelText('ORN-T2 · Örnek tezgah 2');
     expect(within(p).queryByText(UYARI)).toBeNull();
+    // 5363: madde şablonda kapalıyken statü "Başlayabilir" kalır; uyarıyı işin terminaldeki yeri belirler.
+    for (const terminal of ['gonderilmedi', 'gonderildi'] as const) {
+      cleanup(); vi.unstubAllGlobals();
+      const d = adimDurumu('baslayabilir');
+      sayfa(YAZAR, () => adimli(), { 'GET /adimli-emirler/5/adim-durumu': () => json(200, { ...d, adimlar: d.adimlar.map((a) => ({ ...a, terminal })) }) });
+      fireEvent.click(await kalem('OP 20 Örnek iş 20 düzenle'));
+      const y = await screen.findByRole('dialog');
+      await within(y).findByLabelText('ORN-T2 · Örnek tezgah 2');
+      if (terminal === 'gonderildi') expect(await within(y).findByText(UYARI)).toBeTruthy();
+      else expect(within(y).queryByText(UYARI)).toBeNull();
+    }
   });
 
   it('fason işte adı değişir; süre ve makine yoktur, firma nedeniyle kilitlidir', async () => {

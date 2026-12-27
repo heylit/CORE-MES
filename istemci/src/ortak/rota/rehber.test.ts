@@ -53,6 +53,13 @@ describe('rehberAra', () => {
     expect(sonuc.some((s) => s.tur === 'sayfa' && s.madde.yol === '/ik-islemlerim')).toBe(true);
   });
 
+  it('5363: uretim hazirligi ve terminale gonderme aramasi Uretim sayfasini ilk siralarda bulur', () => {
+    for (const q of ['hazırlık', 'üretim hazırlık', 'terminale gönder', 'toplu seç']) {
+      const sayfalar = ara(q).flatMap((s) => (s.tur === 'sayfa' ? [s.madde.yol] : []));
+      expect(sayfalar.slice(0, 3), q).toContain('/arkon');
+    }
+  });
+
   it('Turkce harf ve buyuk kucuk harf farkini yok sayar; kisayolu da getirir', () => {
     const sonuc = ara('MAL KABUL');
     expect(sonuc.some((s) => s.tur === 'sayfa' && s.madde.yol === '/stok')).toBe(true);

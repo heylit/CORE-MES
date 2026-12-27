@@ -140,11 +140,32 @@ describe('4711 hazırlık listesi', () => {
     await waitFor(() => { expect(ikinci.okumalar()).toBe(2); });
   });
 
+  it('5363: bütün maddeleri kapalı işte satır ve pencere gönderilmediğini söyler, düğmesi işi açar; kapalı madde elle değişmez; gönderince hazırdır', async () => {
+    const kapali = (terminal: 'gonderildi' | 'gonderilmedi') => () => [emir(1, [adim(11, 10, 'CNC torna', [madde('malzeme', 'gerekmez'), madde('yayin', 'gerekmez')], { terminal })])];
+    kur({ emirler: kapali('gonderilmedi') });
+    expect(within(await satir(1)).getByRole('link', { name: /Terminale gönder/ }).getAttribute('href')).toBe('/arkon/hazirlik?gonder=11');
+    fireEvent.click(within(await satir(1)).getByRole('button', { name: 'ORN-UE-1' }));
+    const p = await screen.findByRole('dialog', { name: 'ORN-UE-1 OP 10 CNC torna' });
+    expect(within(p).getByRole('region', { name: 'Terminal' }).querySelector('li')?.textContent).toContain('Terminale gönderilmedi');
+    expect(within(p).getAllByRole('link', { name: /Terminale gönder/ }).length).toBeGreaterThan(0);
+    const elle = within(p).queryByRole('button', { name: 'Elle değiştir' });
+    if (elle !== null) fireEvent.click(elle);
+    expect(within(p).queryByRole('button', { name: /Hazır say|Hazır değil yap/ })).toBeNull();
+    cleanup();
+    kur({ islemler: ['sayfa.adim-durumu', 'arkon.amir'], yazabilir: false, emirler: kapali('gonderilmedi') });
+    expect((await satir(1)).querySelector('.tc-ih-eylem')?.textContent).toBe('Hazırlık sorumlusu gönderir');
+    cleanup();
+    kur({ emirler: kapali('gonderildi') });
+    expect((await satir(1)).querySelector('.tc-ih-eylem')?.textContent).toBe('Başlamaya hazır');
+    fireEvent.click(within(await satir(1)).getByRole('button', { name: 'ORN-UE-1' }));
+    expect(await screen.findByRole('dialog', { name: 'ORN-UE-1 OP 10 CNC torna' })).toBeTruthy();
+  });
+
   it('yetkisiz okuyucuda düğme yoktur, kimin yapacağı yazar; stok sayfası olmayan rolde stok isteği gitmez', async () => {
     const { istekler } = kur({ islemler: ['sayfa.adim-durumu'], yazabilir: false });
     expect((await satir(1)).querySelector('.tc-ih-eylem')?.textContent).toBe('Onay bekliyor');
     expect((await satir(2)).querySelector('.tc-ih-eylem')?.textContent).toBe('Depo hazırlar');
-    expect((await satir(3)).querySelector('.tc-ih-eylem')?.textContent).toBe('Hazırlık sorumlusu gönderir');
+    expect((await satir(3)).querySelector('.tc-ih-eylem')?.textContent).toBe('Planlamada kaynak bekliyor');
     fireEvent.click(await satir(1));
     const pencere = within(await screen.findByRole('dialog'));
     expect(pencere.queryByRole('button', { name: 'Elle değiştir' })).toBeNull();

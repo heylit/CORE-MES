@@ -40,6 +40,8 @@
 .tc-ih-is { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--b-2); }
 /* Numara, parça ve operasyon adı boşluksuz uzayabilir; bölünmezse tabloda yandaki sütuna biner, telefonda sayfayı yana taşırır. */
 .tc-ih-kimlik { display: grid; gap: var(--pay-ince); min-inline-size: 0; line-height: 1.25; overflow-wrap: anywhere; }
+/* Hazırlık maddesi olmayan işte halka çizilmez; ad onun sütununda kalırsa daralmaz ve satırı yana taşırır. */
+.tc-ih-kimlik:first-child { grid-column: 1 / span 2; }
 .tc-ih-no { padding: 0; border: 0; background: none; color: var(--hazard-ink); font: inherit; font-weight: 800; cursor: pointer; text-decoration: underline; text-align: start; }
 .tc-ih-tablo .tc-ih-no { display: block; }
 .tc-ih-op { white-space: nowrap; }
@@ -139,4 +141,5 @@
 @container tc-ih (max-width: 24em) {
   .tc-ih-kart-ac:has(.tc-ih-zaman) { grid-template-columns: auto minmax(0, 1fr); }
   .tc-ih-kart-ac .tc-ih-zaman { grid-column: 2; justify-items: start; }
+  .tc-ih-kart-ac .tc-ih-kimlik:first-child + .tc-ih-zaman { grid-column: 1 / -1; }
 }

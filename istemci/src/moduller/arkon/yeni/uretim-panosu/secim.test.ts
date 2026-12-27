@@ -21,13 +21,18 @@ describe('toplu seçim kuralları (4714)', () => {
     expect(hal(s({ durum: 'tamam' }, { paket: 'draft' }))).toEqual([false, false, false]);
     expect(hal(s({}, { paket: 'done' }))).toEqual([false, false, false]);
     expect(hal(s({ istasyonId: null }, { paket: 'draft' }))).toEqual([false, false, true]);
-    expect(hal(s({}, { paket: 'draft', maddeler: [{ madde: 'yayin', hal: 'gerekmez' }] }))).toEqual([false, false, true]);
+    // Madde şablonda kapalıyken iş yine seçilir; kararı bekleyen kalite adımı gönderilmez.
+    const kapali = { maddeler: [{ madde: 'yayin' as const, hal: 'gerekmez' as const }] };
+    expect([hal(s({}, { ...kapali, paket: 'draft' })), hal(s({}, { ...kapali, paket: 'published' })), hal(s({ durum: 'tamam' }, { ...kapali, paket: 'draft' }))]).toEqual([[true, false, true], [false, true, false], [false, false, false]]);
+    expect(hal(s({}, { paket: 'draft', terminaleGitmez: true }))).toEqual([false, false, true]);
   });
 
   it('seçilemeyen iş nedenini söyler; istasyonsuz taslağı düzenleyebilen seçer', () => {
     const istasyonsuz = s({ istasyonId: null }, { paket: 'draft' });
     expect([secilemezNedeni(istasyonsuz, HEPSI), secilemezNedeni(istasyonsuz, YALNIZ_GONDER)]).toEqual([null, 'Planlamada kaynak bekliyor']);
     expect(secilemezNedeni(s({ durum: 'tamam' }, { paket: 'done' }), HEPSI)).toBe('İş bitti');
+    expect(secilemezNedeni(s({ istasyonId: null }, { paket: null, maddeler: [{ madde: 'yayin', hal: 'gerekmez' }] }), YALNIZ_GONDER)).toBe('Planlamada kaynak bekliyor');
+    expect(secilemezNedeni(s({}, { paket: 'draft', terminaleGitmez: true }), YALNIZ_GONDER)).toBe('Bu iş terminale gönderilmez');
     expect(secilemezNedeni(s({ durum: 'calisiyor' }, { paket: 'published' }), HEPSI)).toBe('Başlamış iş tek tek geri çekilir');
     expect(secilemezNedeni(s({}, { paket: 'published' }), YALNIZ_DUZENLE)).toBe('İş terminalde; geri çekme yetkiniz yok');
   });

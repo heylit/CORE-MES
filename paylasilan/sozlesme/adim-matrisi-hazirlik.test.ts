@@ -36,6 +36,20 @@ describe('hazırlık konuları (4711)', () => {
     assert.equal(gonderilmeyeHazirMi(sonra), true);
   });
 
+  test('5363: madde kapalıyken terminal konusu işin yerini söyler, sayıya girmez; alan yoksa sonuç değişmez', () => {
+    const kapali = (terminal?: HazirlanacakAdim['terminal'], h: Parameters<typeof maddeler>[0] = HAZIR) => konuDurumlari({ maddeler: maddeler({ ...h, yayin: 'gerekmez' }), terminal });
+    assert.deepEqual([kapali().terminal, kapali(null).terminal], [{ hal: 'gerekmez', eksikler: [] }, { hal: 'gerekmez', eksikler: [] }]);
+    assert.deepEqual(kapali('gonderilmedi').terminal, { hal: 'eksik', eksikler: ['yayin'], denetimsiz: true });
+    assert.deepEqual(kapali('gonderildi').terminal, { hal: 'hazir', eksikler: [], denetimsiz: true });
+    assert.equal(kapali('gonderilmedi', { ...HAZIR, malzeme: 'eksik' }).terminal.hal, 'sirada');
+    assert.equal(gonderilmeyeHazirMi(kapali('gonderilmedi')), true);
+    for (const t of ['gonderilmedi', 'gonderildi', null, undefined] as const) assert.deepEqual(hazirlikSayisi(kapali(t)), { hazir: 3, toplam: 3, eksik: 0 });
+    // Madde açıkken hâlini kendisi söyler; terminale gitmeyen adımda hiç sorulmaz.
+    const acik = (hal: 'eksik' | 'tamam', terminal?: HazirlanacakAdim['terminal']) => konuDurumlari({ maddeler: maddeler({ ...HAZIR, yayin: hal }), terminal }).terminal;
+    assert.deepEqual([acik('eksik', 'gonderildi'), acik('tamam', 'gonderilmedi')], [acik('eksik'), acik('tamam')]);
+    assert.deepEqual(acik('eksik', null), { hal: 'gerekmez', eksikler: [] });
+  });
+
   test('eksikle gönderilen iş: terminal hazır, iş hazır değil ve gönderilmeye hazır sayılmaz', () => {
     const d = konuDurumlari({ maddeler: maddeler({ ...HAZIR, cnc: 'eksik', yayin: 'tamam' }) });
     assert.equal(d.terminal.hal, 'hazir');

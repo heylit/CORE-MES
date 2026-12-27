@@ -84,6 +84,8 @@ export interface TabloAraci<S> {
   gorunumKaydet?: () => void;
   // 4714: satır seçimini ekran çiziyorsa (alt satırları seçilen tablo) seçimi açan öğe aynı menüdedir; araç satırına düğme girmez.
   topluSec?: () => void;
+  // 5363: 'arac' verilirse seçimi açan düğme menüde değil araç satırındadır (dar kapta yalnız simgesi görünür).
+  topluSecYeri?: 'menu' | 'arac';
   // 4867: ekranın kendi araçları; telefonda ayrı düğme satırı açmasın diye aynı menüde durur.
   secenekler?: readonly { anahtar: string; baslik: string; simge: SimgeAdi; sec: () => void }[];
 }
@@ -468,7 +470,8 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
   grupSecili: string; grupSec: (secim: string) => void; grupSecilir: boolean;
   suzgec?: TabloSutunSuzgeci; suzgecPenceresi: boolean; sira: SiraOzellikleri | undefined;
 }) {
-  const { arama, suzgec, csv, sag, sol, gorunum, gorunumKaydet, topluSec, secenekler } = arac;
+  const { arama, suzgec, csv, sag, sol, gorunum, gorunumKaydet, topluSec, topluSecYeri = 'menu', secenekler } = arac;
+  const menudeSec = topluSecYeri === 'menu' ? topluSec : undefined;
   const aktarilan = csv?.satirlar ?? satirlar;
   return (
     <>
@@ -487,12 +490,13 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
       )}
       {(csv || sag || gorunum || gorunumKaydet || topluSec || secenekler || (sutunSuzgeci && suzgecPenceresi)) && (
         <div className="tc-tablo-arac-sag">
+          {topluSec && menudeSec === undefined && <Dugme simge="check" className="tc-tablo-toplu-sec" aria-label="Toplu seç" title="Toplu seç" onClick={topluSec}><span>Toplu seç</span></Dugme>}
           {sag}
           {sutunSuzgeci && suzgecPenceresi && <SuzgecPenceresi sutunlar={sutunlar} sz={sutunSuzgeci} sira={sira} />}
-          {(gorunum || csv || gorunumKaydet || topluSec || secenekler) && (
+          {(gorunum || csv || gorunumKaydet || menudeSec || secenekler) && (
             <TabloSecenekleri
               sutunlar={sutunlar} gizli={gizli} gizle={gizle} gruplar={gorunum && grupSecilir ? (gorunum.gruplar ?? []) : []}
-              grupSecili={grupSecili} grupSec={grupSec} gorunum={gorunum !== undefined} gorunumKaydet={gorunumKaydet} topluSec={topluSec} secenekler={secenekler}
+              grupSecili={grupSecili} grupSec={grupSec} gorunum={gorunum !== undefined} gorunumKaydet={gorunumKaydet} topluSec={menudeSec} secenekler={secenekler}
               csv={csv && {
                 pasif: aktarilan.length === 0,
                 indir: csv.indir ?? (() => {

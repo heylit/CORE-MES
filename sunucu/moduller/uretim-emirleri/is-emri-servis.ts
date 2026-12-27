@@ -286,7 +286,7 @@ import {
   oneDusenYeniAdimlar,
   otomatikGkkMi,
   otomatikGkkYerleri,
-  otomatikKontrolMu,
+  otomatikKontrolMu, terminaleGiderMi,
   otomatikMuayeneMi,
   otomatikMuayeneYerleri,
   parcaKalmadiHali,
@@ -4019,7 +4019,7 @@ async function acikAdimlar<R extends number | null>(
   // 1208: otomatik GKK plana girmez (fason adımı gibi): kaynaksız ve süresizdir, girse ardılını bekletirdi; fasonun beklemesi ardıla geçer.
   // 4194 a: otomatik muayene de girmez (istasyonu olsa da kapasite aranmaz); süresi fasonun beklemesiyle ardıla geçer (fasonBeklemesi).
   // 4298: rotadan gelen dış kontrol adımı da girmez (kaynaksız, süresiz); günü fasonun beklemesine eklenir.
-  const satirlar = (await s.planlanacakIsEmirleriGetir(db, taslakDahil)).filter((i) => !otomatikKontrolMu(i) && !i.kontrolDisi);
+  const satirlar = (await s.planlanacakIsEmirleriGetir(db, taslakDahil)).filter(terminaleGiderMi);
   const emirIdleri = [...new Set(satirlar.map((i) => i.emir.id))];
   const butun = await s.isEmirleriGetir(db, emirIdleri);
   const adetler = new Map(satirlar.map((i) => [i.emir.id, i.emir.adet]));

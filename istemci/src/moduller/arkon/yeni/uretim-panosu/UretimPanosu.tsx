@@ -185,7 +185,7 @@ export function UretimPanosu() {
           serit={seritTonu} siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir}
           arac={{
             sol: araclar, ...(izgara.arama ? { arama: izgara.arama } : {}), gorunum: izgara.gorunum, csv: { ad: 'uretim-tablosu', satirlar: izgara.satirlar },
-            ...(gorunumler.kaydet === null ? {} : { gorunumKaydet: gorunumler.kaydet }), ...(secilir && !secimAcik && secenek.size > 0 ? { topluSec: () => isaretliYaz(new Set()) } : {}),
+            ...(gorunumler.kaydet === null ? {} : { gorunumKaydet: gorunumler.kaydet }), ...(secilir && !secimAcik && secenek.size > 0 ? { topluSec: () => isaretliYaz(new Set()), topluSecYeri: 'arac' as const } : {}),
             sag: tv ? <Dugme simge="expand" onClick={tvDegistir}>TV modundan çık</Dugme> : (
               <>
                 {cevap.bakim !== null || duruslar ? <Dugme simge="wrench" aria-label="Bakım ve planlı duruşlar" title="Bakım ve planlı duruşlar" onClick={() => pencereYaz({ tur: 'bakim' })}>{kume === 'bakim' ? 'Bakım' : undefined}</Dugme> : null}

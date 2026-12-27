@@ -21,7 +21,7 @@ import { OP_MADDE_TEKRARI, maddeAdiVarMi } from './hazirlik-sablonu-kurallari.ts
 import {
   grupla, ADIM_BITTI_STATU, ADIM_KAPALI_EMIR, ELLE_DEGISMEZ, ELLE_STATU_YOK, ISARETLI_KALDIRILMAZ, acikElleEksikler, elleEksikNedeni, elleEksikReddi, LISTE_ADIM_BITTI, LISTE_DOLU, EMIR_BEKLEMEDE_STATU, EMIR_YOK, GEREKCE_GEREK, HAL_ESKIDI, IS_EMRI_EMIRDE_YOK, LISTE_MADDESI_YOK,
   ONAY_YOK, STATU_ESKIDI, acikElleStatu, acikOnaylar, adimSistemStatusu, calismaDurumu, hazirlikOnayiReddi, kanitMetni, listeEkleReddi, listeIsaretReddi, beklenenAdimlar, oncekiBekleniyor,
-  listeKanitiReddi, listeKontrolu, muayeneAdimiMi, sinirDisiMi, beklemeBitisi,
+  listeKanitiReddi, listeKontrolu, muayeneAdimiMi, sinirDisiMi, beklemeBitisi, terminaleGiderMi,
 } from './kurallar.ts';
 import type { HazirlikHali } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -48,6 +48,14 @@ let malzemeKartiCozucusu: MalzemeKartiCozucusu | null = null;
 export function malzemeKartiCozucusuKaydet(c: MalzemeKartiCozucusu | null): MalzemeKartiCozucusu | null {
   const onceki = malzemeKartiCozucusu;
   malzemeKartiCozucusu = c;
+  return onceki;
+}
+// 5363: iş emri terminalde mi; terminalin kapısını Arkon bilir (bu modülün üstündedir; kablolama bağlar). Bağlı değilse alan yazılmaz.
+export type TerminalHalleriCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<ReadonlyMap<number, boolean>>;
+let terminalHalleriCozucusu: TerminalHalleriCozucusu | null = null;
+export function terminalHalleriCozucusuKaydet(c: TerminalHalleriCozucusu | null): TerminalHalleriCozucusu | null {
+  const onceki = terminalHalleriCozucusu;
+  terminalHalleriCozucusu = c;
   return onceki;
 }
 // 3576: iptal penceresinin uyarısı. Emre (ya da fason iş emrine) bağlı açık, siparişe dönmemiş talepler; bağlı değilse boş.
@@ -137,6 +145,8 @@ interface SistemHesabi {
   calisma: ReadonlyMap<number, CalismaDurumu | null>;
   haller: Awaited<ReturnType<typeof isEmriHazirliklari>>;
   tedarik: ReadonlyMap<number, AdimTedariki[]>;
+  // Kararı bekleyen kalite adımları; terminalden başlamaz.
+  kalite: ReadonlySet<number>;
   // Bekleme nedeninin adı; beklemeyen emirde null.
   bekletme: string | null;
   sistem: ReadonlyMap<number, { statu: AdimStatusu; nedenler: string[] }>;
@@ -160,7 +170,7 @@ async function sistemHesaplari(db: Db, emirler: readonly { id: number; durum: st
 }
 const onculleri = (i: s.IsEmriSatiri) => ({ sira: i.sira, bagimlilik: i.bagimlilik, oncul: i.onculler?.map((o) => o.id) ?? null });
 function emrinHesabi(isEmirleri: s.IsEmriSatiri[], { calisma, fason, haller, tedarik, kalite, bekletme, simdi }:
-Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, number>; kalite: ReadonlySet<number>; simdi: number }): SistemHesabi {
+Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, number>; simdi: number }): SistemHesabi {
   const suren = (i: s.IsEmriSatiri): number | null => {
     const b = i.durum === 'bekliyor' ? beklemeBitisi(isEmirleri, i) : null;
     return b === null || b.an <= simdi ? null : b.an;
@@ -172,15 +182,23 @@ Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, numbe
     tedarik: i.durum === 'tamam' || i.durum === 'iptal' ? [] : tedarik.get(i.id) ?? [],
     bekletme, beklemeBitisi: suren(i), kaliteKarari: kalite.has(i.id),
   })]));
-  return { isEmirleri, calisma, haller, tedarik, bekletme, sistem };
+  return { isEmirleri, calisma, haller, tedarik, kalite, bekletme, sistem };
+}
+
+// 5363: işin terminaldeki yeri; hazırlık şablonundan bağımsızdır. null: adım terminale gitmez.
+function terminalHali(i: s.IsEmriSatiri, kalite: ReadonlySet<number>, terminalde: ReadonlyMap<number, boolean> | null): { terminal?: 'gonderildi' | 'gonderilmedi' | null } {
+  if (!terminaleGiderMi(i) || kalite.has(i.id)) return { terminal: null };
+  const hal = terminalde?.get(i.id);
+  return hal === undefined ? {} : { terminal: hal ? 'gonderildi' : 'gonderilmedi' };
 }
 
 export async function adimDurumu(db: Db, emirId: number, kullanici: Kullanici | null = null): Promise<AdimDurumuCevabi> {
   const e = await s.ustEmirBul(db, emirId);
   if (e === null) throw bulunamadi(EMIR_YOK);
   const genel = await hazirlik(db, emirId);
-  const { isEmirleri, calisma, haller, tedarik, sistem: sistemler } = await sistemHesabi(db, emirId, e.durum);
+  const { isEmirleri, calisma, haller, tedarik, kalite, sistem: sistemler } = await sistemHesabi(db, emirId, e.durum);
   const idler = isEmirleri.map((i) => i.id);
+  const terminalde = await terminalHalleriCozucusu?.(db, idler) ?? null;
   const ilerleme = await emrinIlerlemesi(db, emirId, e.adet);
   const statuDefteri = await s.elleStatuDefteri(db, idler);
   const onayDefteri = await s.hazirlikOnayDefteri(db, idler);
@@ -209,7 +227,7 @@ export async function adimDurumu(db: Db, emirId: number, kullanici: Kullanici | 
       const adim = ilerleme?.adimlar[sira];
       return {
         isEmriId: i.id, opNo: i.opNo, ad: i.ad, durum: i.durum, calisma: calisma.get(i.id) ?? null, bagimlilik: i.bagimlilik,
-        fason: i.fasonFirmaId !== null, muayene: muayeneAdimiMi(i, kym), hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0,
+        fason: i.fasonFirmaId !== null, muayene: muayeneAdimiMi(i, kym), ...terminalHali(i, kalite, terminalde), hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0,
         sistemStatusu: sistem.statu,
         nedenler: [...eksikler.map((x) => elleEksikNedeni(x.madde as HazirlikMaddesi, ad(x.kisiId), uyarir)), ...sistem.nedenler],
         maddeler: [...(haller.get(i.id) ?? [])].map(([madde, h]) => ({ madde, hal: h.hal, ham: h.ham })),
@@ -482,6 +500,7 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
   if (biten) emirler.push(...(await s.bitenUstEmirler(db, { durum: 'bitti', ara: null, gizli: [...gizli] }, { sinir: MATRIS_BITEN_SAYISI, atla: 0 })).filter((e) => !e.ustKayit));
   const hesaplar = await sistemHesaplari(db, emirler);
   const idler = [...hesaplar.values()].flatMap((h) => h.isEmirleri.map((i) => i.id));
+  const terminalde = await terminalHalleriCozucusu?.(db, idler) ?? null;
   const defter = grupla(await s.elleStatuDefteri(db, idler), (x) => x.isEmriId);
   // 3738: hazırlık maddelerinin elle değeri tek toplu okumadır; madde hâlleri sistem hesabında zaten hesaplandı.
   const onayDefteri = grupla(await s.hazirlikOnayDefteri(db, idler), (x) => x.isEmriId);
@@ -522,7 +541,7 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
           sablondanFark: (opFarklari.get(i.id)?.length ?? 0) + (elleMaddeler.get(i.id) ?? 0),
           istasyon: i.istasyonId === null ? null : istasyonAdi.get(i.istasyonId) ?? null,
           makine: i.makineId === null || fason ? null : makineAdi.get(i.makineId) ?? null,
-          fason, planBaslangic: baslangiclar.get(i.id) ?? null,
+          fason, ...terminalHali(i, h.kalite, terminalde), planBaslangic: baslangiclar.get(i.id) ?? null,
           beklenen: i.durum === 'bekliyor' ? beklenenAdimlar(onculleri(i), h.isEmirleri) : [],
           tedarik: i.durum === 'tamam' || i.durum === 'iptal' ? [] : h.tedarik.get(i.id) ?? [],
           maddeler: matrisMaddeleri(h.haller.get(i.id), onayDefteri.get(i.id) ?? [], adlar),

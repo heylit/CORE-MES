@@ -666,6 +666,14 @@ export function isEmriYayinda(paketler: readonly { parca: boolean; durum: unknow
   return bakilan.length > 0 && bakilan.every((p) => !yayinlanmamis(p.durum));
 }
 
+// 5363: terminalin iş için açtığı paketler. Bölünmüş işte canlı planın her payı kendi kaydıyla, kaydı yoksa yalnız gönderilmiş bütünün yayınıyla
+// açılır (`parcaYayini`); bölmeden çıkmış payın eski kaydı okunmaz. null: kaydı olmayan, gönderilmemiş paket.
+export const acilanPaketler = <T extends { durum: unknown }>(butun: T | null, paylar: ReadonlyMap<number, T>, canliPayNolari: readonly number[]): (T | null)[] =>
+  (canliPayNolari.length === 0 ? [butun] : canliPayNolari.map((no) => paylar.get(no) ?? (butun?.durum === 'published' ? butun : null)));
+// İş, terminal bütün paketlerini başlatıyorsa gönderilmiştir; karar kayıt kapısının kuralıdır (`yayinKapali`).
+export const terminaldeMi = (paketler: readonly ({ durum: unknown; surum: unknown; yayinAni: unknown } | null)[], elleOnayli: boolean): boolean =>
+  paketler.every((p) => !yayinKapali(p === null ? { status: 'draft', version: 0, publishedAt: null } : { status: p.durum, version: p.surum, publishedAt: p.yayinAni }, elleOnayli));
+
 export const HAZIRLIK_MADDESI_ILETILERI = {
   isEmriYok: 'İş emri bulunamadı.',
   maddeYok: 'Hazırlık maddesi bulunamadı.',

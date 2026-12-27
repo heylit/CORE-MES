@@ -233,7 +233,7 @@ export const smartesTezgahiniBirak = servis.smartesTezgahiniBirak;
 // D6: terminal işi bitince SmartES'in hâlâ gösterdiği iş tezgâhına döner. Yetki denetlemez.
 export const smartesTezgahinaDon = servis.smartesTezgahinaDon;
 export { araliktakiTerminalIsi, donebilecekIsler, smartesKullanimlari } from './sorgular.ts';
-import { tezgahsizAraliklarGetir } from './sorgular.ts';
+import { acikKaliteAdimlari, tezgahsizAraliklarGetir } from './sorgular.ts';
 // 4213-2: "Sorarak geç" ile aşılan engellerin izi (Adım Durumu, Üretim akışı "Engel aşıldı").
 export { kuralGecisleriGetir as kuralGecisleri, type KuralGecisiSatiri } from './sorgular.ts';
 // 4248 G6: Üretim akışının "Engel aşıldı" kaynağı (parti ve imleçle).
@@ -1122,6 +1122,8 @@ export const olcuAletiHazirlikCozucusu = (c: HazirlikCozucusu | null): void => {
 export { tedarikCozucusuKaydet as adimTedarikCozucusu } from './adim-durumu.ts';
 // 4711: üretim lotlarının malzeme kartı basıldı mı (Etiket Merkezi verir); hazırlık listesi gösterir.
 export { malzemeKartiCozucusuKaydet as emirMalzemeKartiCozucusu } from './adim-durumu.ts';
+// 5363: iş terminalde mi (Arkon verir); Hazırlık listesi ve Adım Durumu okur.
+export { terminalHalleriCozucusuKaydet as terminalHalleriCozucusu } from './adim-durumu.ts';
 // 4668 D1: fason adımının verilmiş siparişi ve tedarikçisi (satın alma) -> Üretim akışı fason satırı önerisi.
 export { fasonSiparisCozucusuKaydet as fasonSiparisCozucusu } from './fason-siparis.ts';
 // 3249-2 a: Adım Durumu'nun "Şablona da ekle" hedefi (rota); bağı kablolama.ts kurar.
@@ -1665,6 +1667,9 @@ export async function elleOnayliMaddeler(db: Db, isEmriIdleri: readonly number[]
   const onay = await elleOnaylar(db, isEmriIdleri);
   return new Map([...onay].map(([i, m]) => [i, new Map([...m].map(([madde, x]) => [madde, x.onaylananSurum]))]));
 }
+
+// 5363: kararı bekleyen kalite adımları (emir kimlikleriyle, toplu); terminalden başlamaz, Üretim tablosu göndermeyi önermez.
+export const kararBekleyenKaliteAdimlari = (db: Db, emirIdleri: readonly number[]): Promise<Set<number>> => acikKaliteAdimlari(db, emirIdleri);
 
 // 3322 (Risk K1): Arkon kayıt kapısı da ilk başlatmada elle "hazır değil" durduran maddeyi (CNC, çizim) sorar; neden metni koyanı ve
 // kaldırılacağı yeri söyler. Yetki çağıranın işidir.
