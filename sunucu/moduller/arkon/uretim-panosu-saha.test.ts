@@ -6,6 +6,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import { isAdimlari, makineCizelgesi, type IsAdimlari, type MakineCizelgesi } from '#paylasilan/sozlesme/uretim-panosu-ayrinti.ts';
 import { uretimPanosuCevabi, type SahaBolumu, type UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 import { uygulamaSecenekleri } from '../../uygulama-secenekleri.ts';
@@ -13,6 +14,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { emirBaslat, emirDevam, emirDuraklat, emirDurdur, katil, katilimAyril, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import * as sorgular from './sorgular.ts';
 import { uretimPanosu } from './uretim-panosu.ts';
+import { isinAdimlari, makineninCizelgesi } from './uretim-panosu-ayrinti.ts';
 
 // Testlerin ortak atölyesi: işler gerçek komutlarla açılır ve başlar, anları test verir.
 const PAROLA = 'dogru-parola-1';
@@ -431,18 +433,21 @@ describe('üretim panosu: saha (gerçek PostgreSQL)', () => {
     assert.deepEqual(Object.keys(ham.saha!).sort(), ['arizaliIstasyonlar', 'istasyonlar', 'kisiler', 'makineler', 'projeler']);
   });
 
-  test('sorgu sayısı makine, iş ve kişi sayısıyla büyümez', async () => {
-    const say = (): Promise<[number, number]> => a.vt.okumaTx(async (db) => {
-      let n = 0;
-      const sayan = new Proxy(db, {
-        get: (h, ad, alici) => {
-          const d = Reflect.get(h, ad, alici) as unknown;
-          if (typeof d !== 'function') return d;
-          return (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
-        },
-      });
-      return [(await uretimPanosu(sayan, a.yonetici, SIMDI)).saha!.kisiler.length, n];
+  // Okumanın sonucu ve attığı sorgu sayısı.
+  const sayarak = <T>(oku: (db: Db) => Promise<T>): Promise<[T, number]> => a.vt.okumaTx(async (db) => {
+    let n = 0;
+    const sayan = new Proxy(db, {
+      get: (h, ad, alici) => {
+        const d = Reflect.get(h, ad, alici) as unknown;
+        if (typeof d !== 'function') return d;
+        return (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
+      },
     });
+    return [await oku(sayan), n];
+  });
+
+  test('sorgu sayısı makine, iş ve kişi sayısıyla büyümez', async () => {
+    const say = async (): Promise<[number, number]> => { const [p, n] = await sayarak((db) => uretimPanosu(db, a.yonetici, SIMDI)); return [p.saha!.kisiler.length, n]; };
     const doldur = async (): Promise<void> => {
       const y = await a.yerKur();
       const [isli, atanan] = [await operator([y.istasyonId]), await operator([])];
@@ -455,5 +460,154 @@ describe('üretim panosu: saha (gerçek PostgreSQL)', () => {
     const [kisiSonra, sonra] = await say();
     assert.equal(kisiSonra, kisiOnce + 8);
     assert.equal(sonra, once_, `${String(once_)} -> ${String(sonra)} sorgu`);
+  });
+
+  describe('ayrıntı: makinenin çizelgesi ve işin adımları', () => {
+    const tx = <T>(f: (db: Db) => Promise<T>): Promise<T> => a.tx(f);
+    const komut = (e: { id: number; isEmriId: number }, makineler: number[]) => ({
+      baslat: (an: string) => tx((db) => emirBaslat(db, a.yonetici, e.id, makineler, an, e.isEmriId)),
+      durdur: (an: string, neden = a.plansizNeden) => tx((db) => emirDurdur(db, a.yonetici, e.id, neden, an, e.isEmriId)),
+      duraklat: (an: string) => tx((db) => emirDuraklat(db, a.yonetici, e.id, an, e.isEmriId)),
+      devam: (an: string, yer = makineler) => tx((db) => emirDevam(db, a.yonetici, e.id, yer, an, e.isEmriId)),
+    });
+    const cizelge = (simdi: number, makineId: number, k: Kullanici = a.yonetici): Promise<MakineCizelgesi> => a.vt.okumaTx(async (db) => makineCizelgesi.parse(await makineninCizelgesi(db, k, makineId, simdi)));
+    const adimlar = (isEmriId: number, k: Kullanici = a.yonetici): Promise<IsAdimlari> => a.vt.okumaTx(async (db) => isAdimlari.parse(await isinAdimlari(db, k, isEmriId)));
+    // Günün dakikası; dün eksi yazılır.
+    const dk = (z: string | null): number | null => (z === null ? null : (Date.parse(z) - tesisGunBasi(GUN)) / 60_000);
+    const oku = (c: MakineCizelgesi) => ({ seritler: c.seritler.map((s) => [s.hal, dk(s.bas), dk(s.bit)]), duruslar: c.duruslar.map((d) => [d.hal, dk(d.bas), dk(d.bit), d.neden]) });
+
+    test('bugün iki kez durup devam eden iş: iki duruş; duraklatma turuncu; süren duruş kartla aynı; komşu makinede iz yok', async () => {
+      const y = await a.yerKur();
+      const m2 = await a.makineEkle(y, 'N');
+      const [e, komsu] = [await a.emirAc(y), await a.emirAc(y)];
+      const [k, n] = [komut(e, [y.makineId]), komut(komsu, [m2])];
+      await k.baslat(saat(480)); await n.baslat(saat(470));
+      await k.durdur(saat(540)); await k.devam(saat(570));
+      await k.durdur(saat(600), a.planliNeden); await k.devam(saat(615));
+      await k.duraklat(saat(660)); await k.devam(saat(670));
+      await k.durdur(saat(700));
+      const c = oku(await cizelge(SIMDI, y.makineId));
+      assert.deepEqual(c.duruslar, [['durdu', 540, 570, 'ORN takım bekliyor'], ['planli-durus', 600, 615, 'ORN mola'], ['durakli', 660, 670, null], ['durdu', 700, null, 'ORN takım bekliyor']]);
+      assert.deepEqual(c.seritler, [
+        ['calisti', 480, 540], ['durdu', 540, 570], ['calisti', 570, 600], ['planli-durus', 600, 615], ['calisti', 615, 660], ['durakli', 660, 670], ['calisti', 670, 700], ['durdu', 700, OGLE],
+      ]);
+      assert.deepEqual(oku(await cizelge(SIMDI, m2)), { seritler: [['calisti', 470, OGLE]], duruslar: [] }, 'komşu makine durmadı');
+      const d = a.durumu(await a.panoAt(SIMDI), y.makineId);
+      assert.deepEqual([d.durum, dk(d.beri), d.neden], ['durdu', 700, 'ORN takım bekliyor'], 'kart ile aynı hâl, başlangıç ve neden');
+      // Neden sonradan düzeltilir.
+      const olay = await a.ekle("SELECT id FROM uretim_olayi WHERE is_emri_id = $1 AND olay = 'durdur' ORDER BY zaman LIMIT 1", [e.isEmriId]);
+      await a.sahip.sorgu("INSERT INTO uretim_olayi_duzeltmesi (olay_id, durus_nedeni_id, yazan_kisi_id, gerekce) VALUES ($1, $2, $3, 'ORN')", [olay, a.planliNeden, a.yonetici.id]);
+      assert.deepEqual(oku(await cizelge(SIMDI, y.makineId)).duruslar[0], ['planli-durus', 540, 570, 'ORN mola']);
+    });
+
+    test('duruş, makinede başka iş başlayınca ve iş yalnız öteki makinede devam edince biter', async () => {
+      const y = await a.yerKur();
+      const m2 = await a.makineEkle(y, 'N');
+      const [iki, e, f] = [await a.emirAc(y), await a.emirAc(y), await a.emirAc(y)];
+      const k = komut(iki, [y.makineId, m2]);
+      await k.baslat(saat(400)); await k.durdur(saat(420)); await k.devam(saat(430), [m2]);
+      assert.deepEqual(oku(await cizelge(SIMDI, y.makineId)), { seritler: [['calisti', 400, 420], ['durdu', 420, 430]], duruslar: [['durdu', 420, 430, 'ORN takım bekliyor']] });
+      const [ilk, sonraki] = [komut(e, [y.makineId]), komut(f, [y.makineId])];
+      await ilk.baslat(saat(480)); await ilk.durdur(saat(500)); await sonraki.baslat(saat(520));
+      assert.deepEqual(oku(await cizelge(SIMDI, y.makineId)).seritler.slice(2), [['calisti', 480, 500], ['durdu', 500, 520], ['calisti', 520, OGLE]]);
+    });
+
+    test('dün 23.40 duruşu 00.30 okumasında gerçek saatiyle; kart aynı başlangıcı verir', async () => {
+      const y = await a.yerKur();
+      const k = komut(await a.emirAc(y), [y.makineId]);
+      await k.baslat(saat(-300)); await k.durdur(saat(-20));
+      const c = await cizelge(Date.parse(saat(30)), y.makineId);
+      assert.deepEqual([dk(c.bas), oku(c)], [0, { seritler: [['durdu', 0, 30]], duruslar: [['durdu', -20, null, 'ORN takım bekliyor']] }]);
+      assert.equal(dk(a.durumu(await a.panoAt(Date.parse(saat(30))), y.makineId).beri), -20);
+    });
+
+    test('gece vardiyası sürerken eksen dünden başlar', async () => {
+      const m = await a.merkezKur();
+      const y = await a.yerKur(m);
+      await a.merkezVardiyasi(m, await a.vardiyaKur('22:00', '06:00'));
+      const k = komut(await a.emirAc(y), [y.makineId]);
+      await k.baslat(saat(-90));
+      const c = await cizelge(Date.parse(saat(30)), y.makineId);
+      assert.deepEqual([dk(c.bas), oku(c).seritler], [-120, [['calisti', -90, 30]]]);
+    });
+
+    test('açık işi olmayan arızalı makinede arıza çizilir, kaydın içeriği gelmez; kaydı olmayan makine boş çizelge verir', async () => {
+      const [elle, belgeli, bos] = [await a.yerKur(), await a.yerKur(), await a.yerKur()];
+      await a.makineHali(elle.makineId, 'bakim', once(45));
+      await a.arizaBelgesi('ups-c1', { st: belgeli.kod, title: 'ORN gizli başlık', openedAt: Date.parse(once(70)), openedBy: 'ORN gizli kişi' });
+      assert.deepEqual(oku(await cizelge(SIMDI, elle.makineId)).duruslar, [['bakim', OGLE - 45, null, null]]);
+      const c = await cizelge(SIMDI, belgeli.makineId);
+      assert.deepEqual([oku(c).duruslar, JSON.stringify(c).includes('gizli')], [[['ariza', OGLE - 70, null, null]], false]);
+      assert.deepEqual(oku(await cizelge(SIMDI, bos.makineId)), { seritler: [], duruslar: [] });
+    });
+
+    test('planlanan iş: bölünmüş işte makinenin kendi payının saati; öteki makineninki gelmez', async () => {
+      const y = await a.yerKur();
+      const m2 = await a.makineEkle(y, 'N');
+      const [duz, bolunmus] = [await a.emirAc(y), await a.emirAc(y)];
+      const yaz = (e: { isEmriId: number }, bas: number, bit: number) => a.sahip.sorgu('INSERT INTO plan_yerlesimi (is_emri_id, makine_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, $3, $4, $5)', [e.isEmriId, y.makineId, saat(bas), saat(bit), a.yonetici.id]);
+      await yaz(duz, 690, 760); await yaz(bolunmus, 760, 1000);
+      for (const [no, makineId, bas, bit] of [[1, y.makineId, 760, 800], [2, m2, 780, 1000]] as const) {
+        await a.sahip.sorgu('INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis) VALUES ($1, $2, 10, $3, $4, $5)', [bolunmus.isEmriId, no, makineId, saat(bas), saat(bit)]);
+      }
+      const plan = async (m: number) => (await cizelge(SIMDI, m)).planlar.map((p) => [p.isEmriId, dk(p.bas), dk(p.bit)]);
+      assert.deepEqual(await plan(y.makineId), [[duz.isEmriId, OGLE, 760], [bolunmus.isEmriId, 760, 800]]);
+      assert.deepEqual(await plan(m2), [[bolunmus.isEmriId, 780, 1000]]);
+    });
+
+    test('adımlar: iptal adım gelmez, fasonda gönderilen ve dönen sayılır, biten adımın hedefi uydurulmaz; kişi adı yoktur', async () => {
+      const y = await a.yerKur();
+      const e = await a.emirAc(y);
+      await a.baslat(e, y);
+      await a.sayimYaz(e, y, 'saglam', 4, once(10));
+      const c = await adimlar(e.isEmriId);
+      assert.deepEqual(c.adimlar, [{ isEmriId: e.isEmriId, opNo: 10, ad: 'Freze', yer: y.makineKodu, fason: false, durum: 'calisiyor', biten: 4, adet: 20 }]);
+      const adim = (sira: number, ek: { fason?: boolean }) => a.ekle(
+        `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, ad, operasyon_tipi_id, istasyon_id, fason_firmasiz, durum, ayar_suresi_dk, birim_sure_dk)
+         SELECT uretim_emri_id, $2::int, $2::int * 10, 'ORN adım', operasyon_tipi_id, CASE WHEN $3 THEN NULL ELSE istasyon_id END, $3, $4, CASE WHEN NOT $3 THEN 0 END, CASE WHEN NOT $3 THEN 1 END FROM uretim_emirleri_is_emri WHERE id = $1 RETURNING id`,
+        [e.isEmriId, sira, ek.fason === true, 'bekliyor']);
+      const [fason, iptal] = [await adim(2, { fason: true }), await adim(3, {})];
+      await a.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [iptal]);
+      for (const [yon, adet] of [['gidis', 9], ['donus', 6]] as const) {
+        await a.sahip.sorgu(`INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, zaman, kisi_id) VALUES ($1, $2, $3, $5, now(), $4)`, [fason, yon, adet, a.yonetici.id, yon === 'donus' ? 0 : null]);
+      }
+      const d = await adimlar(e.isEmriId);
+      assert.deepEqual(d.adimlar.map((x) => [x.opNo, x.yer, x.fason, x.biten, x.adet]), [[10, y.makineKodu, false, 4, 20], [20, null, true, 6, 9]]);
+      assert.deepEqual(Object.keys(d.adimlar[0]!).sort(), ['ad', 'adet', 'biten', 'durum', 'fason', 'isEmriId', 'opNo', 'yer']);
+      assert.equal(JSON.stringify(d).includes(a.yonetici.ad), false);
+      await a.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', bitis = now(), saglam_adet = 4 WHERE id = $1", [e.isEmriId]);
+      assert.deepEqual((await adimlar(e.isEmriId)).adimlar.map((x) => [x.opNo, x.durum, x.biten, x.adet]), [[10, 'tamam', 4, null], [20, 'bekliyor', 6, 9]], 'ayrıntı açıkken biten iş de okunur');
+    });
+
+    test('uçlar: kapsam dışı, pasif ve olmayan 404; sayı olmayan kimlik 400; operatör 403; oturumsuz 401', async () => {
+      const [ic, dis] = [await a.yerKur(), await a.yerKur(await a.merkezKur())];
+      const [e, f] = [await a.emirAc(ic), await a.emirAc(dis)];
+      const amir = await a.kisiKur('ayrinti_amiri', ['arkon.amir', 'sayfa.arkon']);
+      await a.kapsamla(amir, a.merkez);
+      const op = await operator([ic.istasyonId]);
+      const durum = async (cerez: string, yol: string) => (await a.cagir(cerez, `/arkon/uretim-panosu/${yol}`)).statusCode;
+      const [m, i] = [(id: number | string) => `makineler/${String(id)}`, (id: number | string) => `isler/${String(id)}`];
+      assert.deepEqual([await durum(amir.cerez, m(ic.makineId)), await durum(amir.cerez, i(e.isEmriId))], [200, 200]);
+      const [mDis, iDis] = [await a.cagir(amir.cerez, `/arkon/uretim-panosu/${m(dis.makineId)}`), await a.cagir(amir.cerez, `/arkon/uretim-panosu/${i(f.isEmriId)}`)];
+      const [mYok, iYok] = [await a.cagir(amir.cerez, `/arkon/uretim-panosu/${m(999_999)}`), await a.cagir(amir.cerez, `/arkon/uretim-panosu/${i(999_999)}`)];
+      const ileti = (r: typeof mDis) => [r.statusCode, r.json<{ hata: { mesaj: string } }>().hata?.mesaj ?? r.body.replace(/"istekKimligi":"[^"]*"/, '')];
+      assert.deepEqual([ileti(mDis), ileti(iDis)], [ileti(mYok), ileti(iYok)], 'kapsam dışı olanla olmayan aynı cevabı alır');
+      assert.deepEqual([mDis.statusCode, iDis.statusCode, mDis.body.includes(dis.kod)], [404, 404, false]);
+      assert.deepEqual([await durum(a.cerez, m('x')), await durum(a.cerez, i('x'))], [400, 400]);
+      assert.deepEqual([await durum(op.cerez, m(ic.makineId)), await durum(op.cerez, i(e.isEmriId))], [403, 403]);
+      assert.deepEqual([await durum('', m(ic.makineId)), await durum('', i(e.isEmriId))], [401, 401]);
+      await a.sahip.sorgu('UPDATE makine SET aktif = false WHERE id = $1', [ic.makineId]);
+      assert.equal(await durum(a.cerez, m(ic.makineId)), 404, 'pasif makine');
+    });
+
+    test('sorgu sayısı duruş ve iş sayısıyla büyümez', async () => {
+      const y = await a.yerKur();
+      const k = komut(await a.emirAc(y), [y.makineId]);
+      await k.baslat(saat(480)); await k.durdur(saat(490)); await k.devam(saat(495));
+      const [c1, n1] = await sayarak((db) => makineninCizelgesi(db, a.yonetici, y.makineId, SIMDI));
+      for (const d of [500, 520, 540]) { await k.durdur(saat(d)); await k.devam(saat(d + 5)); }
+      const [c2, n2] = await sayarak((db) => makineninCizelgesi(db, a.yonetici, y.makineId, SIMDI));
+      assert.deepEqual([c1.duruslar.length, c2.duruslar.length, n2], [1, 4, n1]);
+    });
   });
 });
