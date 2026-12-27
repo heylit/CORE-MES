@@ -14,6 +14,7 @@ const ILK: [string, Olay[], string][] = [
   ['önce 2 hurda, sonra 1 sağlam', ONCE, '20/15 15/20 15/20 30/5 35/0'],
   ['tekrar adımında 1 sağlam, 2 hurda', TEKRAR, '25/20 30/15 20/15 20/15 35/0'],
   ['1 sağlam, 1 hurda, sağlam geri alınır', GERI, '25/20 20/20 25/15'],
+  ['tekrar adımında 1 sağlam, 2 hurda, sağlam geri alınır', [['S', 1], ['B'], ['S', 1], ['H', 2], ['S', -1]], '25/20 30/15 20/15 20/15'],
   ['kolda tek sayımla 4 hurda', [['KH', 4]], '20/5'],
   ['kolun tekrar adımında 4 hurda', [['KS', 3], ['KB'], ['KH', 4]], '25/20 20/5'],
 ];
