@@ -40,7 +40,7 @@ import * as etiket from './sorgular/etiket/sorgular.ts';
 import * as akis from './uretim-akisi.ts';
 import { uretimLotuKunyesi, type UretimLotuKunyesi } from './servis/uretim-lotu.ts';
 import { akistan, yururluktekiRevizyonlar } from './servis/ortak.ts';
-import { cozumKapsamiKaydet, cozumKapsaminda, type CozumKapsami } from './servis/adim-okumasi.ts';
+import { cozumKapsamiKaydet, cozumKapsaminda, type CozumKapsami, emirOzetiniTazele } from './servis/adim-okumasi.ts';
 
 // Malzeme başına stok: toplam, kullanılabilir (raf, kabul, depo zemini) ve üretim çıkış alanında bekleyen. Miktarlar numeric metin.
 // Stoğu olmayan malzeme haritada yoktur (sıfır uydurulmaz).
@@ -364,6 +364,7 @@ export const uretimSayimiYansit = async (db: Db, g: servis.UretimSayimiYansimasi
 // Aynısı, sayım cevabına giden uyarıyla (kart #157): dinleyici dönüş alınca kablolama buna geçer; o zamana kadar uyarı yalnız harekette.
 export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimasi): Promise<{ uyari: string | null }> =>
   cozumKapsaminda(db, () => akistan(db, 'terminal', async () => {
+    await emirOzetiniTazele(db, g.uretimEmriId);
     const dusulen = await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId);
     const sonuc = await donenAyrilansiz(db, dusulen, () => servis.uretimSayimiYansit(db, g));
     await sayimdanSonraHurdayiDus(db, g.kisiId, g.uretimEmriId);
@@ -422,7 +423,10 @@ export const hurdaSayimiYansit = async (db: Db, g: servis.HurdaSayimiYansimasi):
 // Aynısı, sayım cevabına giden uyarıyla (601 a): önceki adımın parçası istasyonda yoksa eksiye düşüldüğü söylenir (sağlam sayımdaki gibi).
 export const hurdaSayimiYansitUyarili = (db: Db, g: servis.HurdaSayimiYansimasi): Promise<{ uyari: string | null }> =>
   cozumKapsaminda(db, () => akistan(db, 'terminal', async () => {
+    if (g.isEmriId !== null) await emirOzetiniTazele(db, g.uretimEmriId);
     const sonuc = await servis.hurdaSayimiYansit(db, { ...g, fazlasi: fazlayiKabuldenDus });
+    // Adımsız hurda stokta hareket yazmaz; yeri değişecek hurda da yoktur.
+    if (g.isEmriId === null) return sonuc;
     await gelenAyrilaniniIndir(db, await reworkHurdalariniYerlestir(db, g.kisiId, g.uretimEmriId));
     await sayimdanSonraHurdayiDus(db, g.kisiId, g.uretimEmriId);
     return sonuc;

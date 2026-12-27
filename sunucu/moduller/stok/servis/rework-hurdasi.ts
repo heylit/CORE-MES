@@ -5,10 +5,10 @@ import {
   adimGirenSiniri,
   bolunmeAileleri,
   parcayiUsttenAlanKollar,
-  uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { emirOzeti } from './adim-okumasi.ts';
 import { type AdimBilgisi, adimBilgileri, adimBilgisi, adimStatusu, oncekiSayilan } from './adim-plani.ts';
 import { ayrilaniIndir as satirAyrilaniniIndir, cikar, enAz, gelenHal, geriAl, kalanSatirlar, yazim } from './hurda-takasi.ts';
 import { hatalininAdimi } from './hurda-yansimasi.ts';
@@ -54,7 +54,7 @@ async function dondugu(db: Db, malzemeNo: number, uretimEmriId: number, isEmriId
 }
 // Adımda o parça yokken sayılan hurda gelen hâlden istenmez: sayım, yanında duran kabul edilmiş parça varken "yetmiyor" diye durmasın.
 export async function fazlayiKabuldenDus(db: Db, y: UretimYazimi, isEmriId: number, fark: bigint, miktar: bigint): Promise<bigint> {
-  const emir = await uretimEmriOzeti(db, y.uretimEmriId);
+  const emir = await emirOzeti(db, y.uretimEmriId);
   if (emir === null || emir.malzemeNo === null) return 0n;
   const yer = await dondugu(db, emir.malzemeNo, y.uretimEmriId, isEmriId, await adimBilgisi(db, isEmriId));
   if (yer === null) return 0n;
@@ -71,10 +71,10 @@ export async function fazlayiKabuldenDus(db: Db, y: UretimYazimi, isEmriId: numb
 // Dönen, gelen hâlden yeniden düşülen paydır: sağlam azalınca oraya dönen parçayla ayrılanı da geri gelir (donenAyrilansiz).
 export async function reworkHurdalariniYerlestir(db: Db, kisiId: number, uretimEmriId: number): Promise<GelendenDusulen[]> {
   const dusulen: GelendenDusulen[] = [];
+  const emir = await emirOzeti(db, uretimEmriId);
+  if (emir === null || emir.malzemeNo === null || !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(emir.durum)) return dusulen;
   const hepsi = await sorgular.reworkHurdalari(db, uretimEmriId);
   if (hepsi.length === 0) return dusulen;
-  const emir = await uretimEmriOzeti(db, uretimEmriId);
-  if (emir === null || emir.malzemeNo === null || !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(emir.durum)) return dusulen;
   const bilgiler = await adimBilgileri(db, [...new Set(hepsi.map((h) => h.isEmriId))]);
   let isler: number[] | null = null;
   for (const [isEmriId, ham] of bilgiler) {
