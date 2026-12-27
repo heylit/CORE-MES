@@ -239,6 +239,46 @@ describe('Sistem Ayarları: kaydedilmemiş değer', () => {
     await waitFor(() => { expect(yazilan).toEqual([false]); });
   });
 
+  it('arama sonucunda yazılan değer aynı bölümün adresine gidilirken de sorulur', async () => {
+    ac();
+    await kutu();
+    fireEvent.change(arama(), { target: { value: 'enlem' } });
+    await yazdir('41');
+    fireEvent.click(screen.getByRole('link', { name: 'Enlem ayarı' }));
+    expect(soru()?.textContent).toContain('Kaydedilmedi: Fabrika enlemi.');
+    fireEvent.click(screen.getByRole('button', { name: 'Burada kal' }));
+    expect([(await kutu()).value, arama().value]).toEqual(['41', 'enlem']);
+  });
+
+  it('"Değiştirilenler" listesine geçerken yazılanı sorar', async () => {
+    ac(undefined, { ayarlar: [{ ...ENLEM, varsayilan: 39 }, DORT_GOZ] });
+    await yazdir('41');
+    fireEvent.click(screen.getByRole('button', { name: 'Değiştirilenler (1)' }));
+    expect(soru()?.textContent).toContain('Kaydedilmedi: Fabrika enlemi.');
+    fireEvent.click(screen.getByRole('button', { name: 'Burada kal' }));
+    expect((await kutu()).value).toBe('41');
+    expect(screen.queryByRole('region', { name: 'Arama sonuçları' })).toBeNull();
+  });
+
+  it('adresle gidilen ayar gizli kalmaz: ana anahtarı kapalıyken de, Gelişmiş ikinci gidişte kapalıyken de görünür', async () => {
+    const ANA: Ayar = { anahtar: 'kabuk.karsilama', baslik: 'Karşılama', aciklama: 'A', tur: 'boolean', deger: false };
+    const SAAT: Ayar = { anahtar: 'kabuk.gece-baslangic', baslik: 'Gece başlangıcı', aciklama: 'A', tur: 'sayi', deger: 20, enAz: 0, enCok: 23, ondalik: 0 };
+    ac(undefined, { ayarlar: [ANA, SAAT], ilk: '/ayarlar?ayar=kabuk.gece-baslangic' });
+    await screen.findByRole('textbox', { name: SAAT.baslik });
+    fireEvent.click(screen.getByRole('button', { name: /^Gelişmiş/ }));
+    expect(screen.queryByRole('textbox', { name: SAAT.baslik })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Sistem Ayarları' }));
+    await screen.findByRole('textbox', { name: SAAT.baslik });
+  });
+
+  it('eski adres geçmişte iz bırakmaz: tek Geri önceki sayfaya döner', async () => {
+    ac(undefined, { ilk: '/ayarlar?sekme=onay' });
+    await screen.findByRole('switch', { name: DORT_GOZ.baslik });
+    await waitFor(() => { expect(window.location.search).toContain('bolum=onay'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Geri' }));
+    await screen.findByText('Başka sayfa');
+  });
+
   // Sekmesi adresten okunan sayfada sorgu değişimi de kutuları kaldırır; ötekinde kutular yerinde kaldığından sorulmaz.
   it.each([[true, true], [false, false]])('aynı sayfanın sorgusu değişirken: adrese bağlı %s ise sorar %s', (adreseBagli, sorar) => {
     function Kutu() { useKaydedilmemis('Deneme kutusu', true); return null; }

@@ -70,6 +70,20 @@ describe('Değiştirilenler ve varsayılana dönüş', () => {
     expect(yazi('atama-disi')).toMatch(/^Değiştirilmiş, varsayılanı: Uyarır( Varsayılana dön)?$/);
   });
 
+  it('başka ekranda değişen ayar listede durur, varsayılana buradan döndürülmez', async () => {
+    kur([KDV, { ...HIZMET, degistirenEkran: 'Deneme ekranı' }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Değiştirilenler (2)' }));
+    expect(satirlar()).toEqual(['logo.kdv-orani', 'logo.hizmet-kdv-orani']);
+    expect(within(sonuclar()).getAllByRole('button', { name: /varsayılana dön$/ }).map((d) => d.getAttribute('aria-label'))).toEqual(['Deneme KDV: varsayılana dön']);
+  });
+
+  it('değer boşken boşun anlamı açıklama açılmadan okunur', async () => {
+    const aciklama = `${'Uzun deneme açıklaması. '.repeat(8)}Boş bırakılırsa genel oran geçer.`;
+    kur([KDV, { ...HIZMET, deger: null, aciklama }], '/ayarlar?ayar=logo.hizmet-kdv-orani');
+    await waitFor(() => { expect(satirlar()).toContain('logo.hizmet-kdv-orani'); });
+    expect(document.querySelector('[data-ayar="logo.hizmet-kdv-orani"] .tc-ayd-aciklama b')?.textContent?.trim()).toBe('Boş bırakılırsa genel oran geçer.');
+  });
+
   it('hiçbiri değişmemişse düğme çıkmaz', async () => {
     kur([AYNI, BILINMEYEN], '/ayarlar?bolum=uretim');
     await screen.findByRole('region', { name: 'Üretim ve plan' });
