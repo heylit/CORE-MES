@@ -82,6 +82,24 @@ test('arama günlük sözcükle bulur, sonuçtan ayarın yerine götürür ve sa
   expect(ag.hatalar).toEqual([]);
 });
 
+// Genel arama (Ctrl K): ayar başka sayfadan da, Sistem Ayarları açıkken de satırına götürür.
+test('genel aramadan ayara gidilir; sayfa açıkken ikinci ayar da satırını gösterir', async ({ page, ag, ac }) => {
+  await ac('/stok');
+  const bul = async (yazi: string, sonuc: RegExp) => {
+    await page.keyboard.press('Control+k');
+    await page.getByRole('combobox', { name: 'Ara ya da kayıt gir' }).fill(yazi);
+    await page.getByRole('listbox', { name: 'Arama sonuçları' }).getByRole('option', { name: sonuc }).first().click();
+  };
+  await bul('günün sözü', /Günün sözü/);
+  await expect(page).toHaveURL(/\/ayarlar\?ayar=kabuk\.karsilama-soz/);
+  await expect(page.locator('[data-ayar^="kabuk.karsilama-soz"]')).toBeInViewport();
+  await bul('hizmet kdv', /hizmet KDV/i);
+  await expect(page).toHaveURL(/\/ayarlar\?ayar=logo\.hizmet-kdv-orani$/);
+  await expect(page.locator('[data-ayar="logo.hizmet-kdv-orani"]')).toBeInViewport();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
 test('eski adresler yeni yerini açar', async ({ page, ag, ac }) => {
   for (const [eski, yeni] of [
     ['/ayarlar?sekme=yedek', /\?bolum=bakim&konu=yedekler$/], ['/ayarlar?sekme=moduller&modul=stok', /\?bolum=stok&konu=raf$/],
