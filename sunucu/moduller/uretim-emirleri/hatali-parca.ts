@@ -38,6 +38,8 @@ import type { HataliKaydiSatiri, IsEmriSatiri } from './sorgular.ts';
 export interface KarantinaIstegi {
   uretimEmriId: number; ustEmirId: number | null; isEmriId: number; istasyonId: number; kisiId: number; adet: number;
   refakatPartisiId: number | null; adimKartlari: number[]; hataliKaydiId: number; lotSorulur: boolean;
+  // Kararı bekleyen parçanın işi: kol açıldıysa kol.
+  hedefEmirId: number;
 }
 export type KarantinaCozucusu = (db: Db, g: KarantinaIstegi) => Promise<{ lot: { id: number; lotNo: string } | null; saglam: { id: number; lotNo: string } | null; uyari: string | null }>;
 let karantinaCozucusu: KarantinaCozucusu | null = null;
@@ -271,7 +273,7 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
   }
   const karantina = karantinaCozucusu === null ? { lot: null, saglam: null, uyari: null } : await karantinaCozucusu(db, {
     uretimEmriId: emirId, ustEmirId: e.ustEmirId, isEmriId: adim.id, istasyonId: adim.istasyonId, kisiId, adet: g.adet, refakatPartisiId: g.refakatPartisiId ?? null,
-    adimKartlari: await s.adimSayimKartlari(db, adim.id), hataliKaydiId: kayitId, lotSorulur: g.lotSorulur === true,
+    adimKartlari: await s.adimSayimKartlari(db, adim.id), hataliKaydiId: kayitId, lotSorulur: g.lotSorulur === true, hedefEmirId,
   });
   // Soru en sonda: lot sorusu ve bütün retler önce gelir, reddedilecek kayıt için neden yazdırılmaz. Red işlemin tamamını geri alır.
   if (sayilmayanAdet > 0 && acik !== undefined) {
@@ -331,7 +333,7 @@ export async function hataliKaydiKilitle(db: Db, kayitId: number): Promise<void>
 
 // 5349: kaliteye teslimin bilmesi gereken. hedefIstasyonId kalite adımının istasyonudur; pasifse, kalite istasyonu değilse ya da adım istasyonsuz
 // doğduysa bugünkü tek kalite istasyonu, birden çoksa null (kişi seçer). Kayıt ve emirleri çağıranın işleminde kilitli kalır.
-export interface HataliTeslimBilgisi { uretimEmriId: number; isEmriId: number; adet: number; istasyonId: number | null; hedefIstasyonId: number | null; kaliteIstasyonlari: { id: number; ad: string }[] }
+export interface HataliTeslimBilgisi { uretimEmriId: number; hedefEmirId: number; isEmriId: number; adet: number; istasyonId: number | null; hedefIstasyonId: number | null; kaliteIstasyonlari: { id: number; ad: string }[] }
 export async function hataliTeslimeKilitle(db: Db, kayitId: number): Promise<HataliTeslimBilgisi> {
   await hataliKaydiKilitle(db, kayitId);
   const kayit = (await s.hataliKaydiBul(db, kayitId))!;
@@ -341,7 +343,7 @@ export async function hataliTeslimeKilitle(db: Db, kayitId: number): Promise<Hat
   const adiminki = (await s.isEmriBul(db, kayit.kaliteIsEmriId))?.istasyonId ?? null;
   const tek = kaliteIstasyonlari.length === 1 ? kaliteIstasyonlari[0]!.id : null;
   return {
-    uretimEmriId: kayit.uretimEmriId, isEmriId: kayit.isEmriId, adet: kayit.adet, istasyonId: (await s.isEmriBul(db, kayit.isEmriId))?.istasyonId ?? null,
+    uretimEmriId: kayit.uretimEmriId, hedefEmirId: kayit.hedefEmirId, isEmriId: kayit.isEmriId, adet: kayit.adet, istasyonId: (await s.isEmriBul(db, kayit.isEmriId))?.istasyonId ?? null,
     hedefIstasyonId: kaliteIstasyonlari.find((i) => i.id === adiminki)?.id ?? tek, kaliteIstasyonlari,
   };
 }

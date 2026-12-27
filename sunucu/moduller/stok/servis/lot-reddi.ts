@@ -142,7 +142,7 @@ export const LOT_REDDI_NCR_LOT = 'Lotta açık uygunsuzluk (NCR) var; kabul edil
 // Lot reddiyle red olmuş parça satırlardan sırayla kararın kalitesine geçer. dokunulmaz: red kalacak pay (ayrılan hatalılar). ncr: açık
 // uygunsuzluk yüzünden aranan miktar tamamlanamadı.
 async function redKalksin(
-  db: Db, g: { kisiId: number; uretimEmriId: number; konum: number; hedef: 'serbest' | 'sartli'; aciklama: string },
+  db: Db, g: { kisiId: number; uretimEmriId: number; konum: number; hedef: 'serbest' | 'sartli'; aciklama: string; payKendi?: number },
   yerler: readonly Yer[], oku: () => Promise<LotReddiKalani[]>, dokunulmaz: readonly Yer[] = [],
 ): Promise<{ plan: ReturnType<typeof lotReddiDagit<LotReddiKalani>>; ncr: boolean }> {
   const adaylar = await oku();
@@ -155,7 +155,7 @@ async function redKalksin(
     const plan = lotReddiDagit(yerler, lotReddindenDus((await oku()).filter((x) => kilitli.has(satirAnahtari(x))), dokunulmaz));
     for (const x of plan.flatMap((p) => p.alinan)) {
       await kaliteDegistir(db, g.kisiId, {
-        malzemeId: x.malzemeId, konumId: g.konum, partiId: x.partiId, statuId: x.statuId, kaynak: 'red', hedef: g.hedef, miktar: x.alinan, uretimEmriId: g.uretimEmriId, aciklama: g.aciklama,
+        malzemeId: x.malzemeId, konumId: g.konum, partiId: x.partiId, statuId: x.statuId, kaynak: 'red', hedef: g.hedef, miktar: x.alinan, uretimEmriId: g.uretimEmriId, aciklama: g.aciklama, ...(g.payKendi === undefined ? {} : { payKendi: g.payKendi }),
       });
     }
     return { plan, ncr: ncr.size > 0 && plan.some(({ yer, alinan }) => alinan.reduce((t, x) => t + x.alinan, 0n) < yer.miktar) };
@@ -176,9 +176,9 @@ export async function lotReddiniKaldir(
   const emirler = [g.uretimEmriId, ...await adimParcasininEmirleri(db, g.uretimEmriId, g.isEmriId)];
   const kayit = (await ayrilanHatalilar(db, emir.malzemeNo, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, konum, emirler })).find((x) => x.kayitId === g.hataliKaydiId);
   const yerler: Yer[] = (kayit?.yerler ?? []).filter((y) => y.red > 0n).map((y) => ({ ...y, miktar: y.red }));
-  if (yerler.length === 0) return null;
+  if (kayit === undefined || yerler.length === 0) return null;
   const malzemeler = [...new Set(yerler.map((y) => y.malzemeId))];
-  const { ncr } = await redKalksin(db, { ...g, konum, aciklama: `${sorgular.LOT_REDDI_KALKTI} · hatalı parça kararı · emir ${emir.emirNo}` }, yerler,
+  const { ncr } = await redKalksin(db, { ...g, konum, payKendi: kayit.hedefEmirId, aciklama: `${sorgular.LOT_REDDI_KALKTI} · hatalı parça kararı · emir ${emir.emirNo}` }, yerler,
     () => sorgular.lotReddiKalanlari(db, konum, malzemeler, emirler));
   return ncr ? LOT_REDDI_NCR : null;
 }

@@ -1140,12 +1140,12 @@ export const BIRIM_KILITLEMEYEN_TABLOLAR: readonly string[] = [
   'geometri_kalibrasyon_disarida', 'kalite_merkezi_numune_plani', 'kalite_merkezi_resim',
   'malzeme_alternatif_kosulu', 'malzeme_esdeger_bagi', 'malzeme_katalog_karti', 'malzeme_secili_alternatif',
   'proses_nc_aparati', 'proses_nc_takimi', 'proses_pfmea', 'recete_rota_statu_karti', 'rota_kopya_istegi',
-  'satin_alma_ihtiyac_izi', 'satin_alma_tedarik_termini', 'stok_artan_istegi', 'toplantilar_ilgili', 'uretim_emirleri_ders',
+  'satin_alma_ihtiyac_izi', 'satin_alma_tedarik_termini', 'stok_artan_istegi', 'stok_pay_acilis', 'toplantilar_ilgili', 'uretim_emirleri_ders',
 ];
 
 // Modül okuyucusunun numarasıyla adlandırdığı tablolar; okuyucu cevap verdiyse "diğer kayıtlar"da ikinci kez yazılmaz.
 const OKUYUCU_TABLOLARI: Readonly<Record<string, readonly string[]>> = {
-  'Stok': ['stok_hareketi'],
+  'Stok': ['stok_hareketi', 'stok_pay', 'stok_pay_devri'],
   'Üretim emirleri': ['uretim_emri', 'uretim_emirleri_is_emri', 'uretim_emirleri_is_emri_bileseni'],
   'Reçete-rota': ['recete_rota_adim_bagi', 'recete_rota_giren_statusu'],
   'Rota': ['rota_tanimi', 'rota_revizyonu', 'rota_op_numarasi', 'rota_patlatma', 'rota_bileseni'],

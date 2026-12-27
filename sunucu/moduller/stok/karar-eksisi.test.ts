@@ -424,17 +424,19 @@ for (const paket of ['karar', 'urun'] as const) for (const bolum of [0, 1]) desc
       const alan = await kisi('yonetici');
       let s = 0;
       await tx(async (db) => {
-        const sayan = new Proxy(db, { get: (h, ad, alici) => {
-          const d = Reflect.get(h, ad, alici) as unknown;
-          return typeof d !== 'function' ? d : (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') s += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
-        } });
-        await teslimAl(sayan, alan, t.id, { surum: t.surum, alinan: '8' });
+        // İşlemin nesnesi değişmez: parça sahibinin kaydı kayıt noktası açar, sarılmış db işlem sayılmaz.
+        for (const ad of ['sorgu', 'tek'] as const) {
+          const asil = db[ad].bind(db) as (...x: unknown[]) => Promise<unknown>;
+          Object.assign(db, { [ad]: (...x: unknown[]) => { s += 1; return asil(...x); } });
+        }
+        await teslimAl(db, alan, t.id, { surum: t.surum, alinan: '8' });
       });
       return s;
     };
     const [yok, bir, bes] = [await olc(0, 'red'), await olc(1, 'red'), await olc(5, 'red')];
     // Ailede hatalı kol da varken gelen parçanın payı bir kez okunur (20 okuma); kayıt sayısıyla büyümediğini aşağıdaki eşitlik ölçer.
-    assert.ok(bir <= yok + 1 + 20, `${String(yok)} ${String(bir)}`);
+    // Parçanın sahibi de değişir: kayıt noktası açılır, devir yazılır, nokta bırakılır (3).
+    assert.ok(bir <= yok + 1 + 20 + 3, `${String(yok)} ${String(bir)}`);
     assert.equal(bes, bir);
     const [birEksi, besEksi] = [await olc(1, 'kabul'), await olc(5, 'kabul')];
     assert.equal(besEksi - birEksi, 4 * 3, `${String(birEksi)} ${String(besEksi)}`);

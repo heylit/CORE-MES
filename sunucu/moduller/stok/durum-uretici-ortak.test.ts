@@ -1,8 +1,13 @@
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { HataKodu } from '#paylasilan/hata.ts';
+import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { emirBaslat, emirBitir, emirSayim, hataliKarariVer, kararliSayimiSonuclandir, testAcilisKontrolModeli, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { DalAdimi, Dizi } from './elle-payi-ortak.test.ts';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
+import { binde, bindenMetin, emirlereBol } from './kurallar.ts';
+import { paylaraBol } from './servis/kol-emri.ts';
+import { bakiyeDegistir, hareket } from './servis/ortak.ts';
+import * as sorgular from './sorgular.ts';
 
 // 5154: stok durum üreteci. Tohumdan iş türü ve işlem sırası üretir, sırayı gerçek sunucuda koşar, her işlemden sonra kendi parça sayımıyla
 // (ürünün sorgularından okunmaz) stoku karşılaştırır. Yapı (emir, adım, kimlik) üründen okunur; adetler yalnız buradaki modelindir.
@@ -374,12 +379,17 @@ export function durumUreticiOrtami(ad: string, gozcu?: (g: { kokler: number[]; i
     const ilkAcik = (e: MEmir): MAdim | undefined => e.adimlar.find(adimAcik);
 
     const fasonAlinabilir = (): [MEmir, MAdim][] => hepsi().filter(([e, a]) => a.fason && hazir(e, a));
+    // Fasondan kabul alanına dönen parça istasyona taşınır; hareketi, rafa yerleştirmedeki gibi, orada parçası duran işlerin adına yazılır.
     const istasyonaAl = async (): Promise<void> => {
-      for (const b of await sorgu<{ id: number; s: number | null; q: string; m: string }>("SELECT b.id, b.statu_id AS s, b.kalite_durumu AS q, b.miktar::text AS m FROM stok_bakiye b JOIN stok_konum kn ON kn.id = b.konum_id WHERE kn.kod LIKE '%KABUL' AND b.malzeme_id = $1 AND b.miktar <> 0", [k.ham])) {
-        const hedef = (await sorgu<{ id: number }>("SELECT id FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id IS NOT DISTINCT FROM $3 AND parti_id IS NULL AND kalite_durumu = $5 AND id <> $4", [k.ham, k.konum, b.s, b.id, b.q]))[0];
-        if (!hedef) await sorgu('UPDATE stok_bakiye SET konum_id = $2 WHERE id = $1', [b.id, k.konum]);
-        else { await sorgu('UPDATE stok_bakiye SET miktar = miktar + $2::numeric WHERE id = $1', [hedef.id, b.m]); await sorgu('DELETE FROM stok_bakiye WHERE id = $1', [b.id]); }
-      }
+      for (const b of await sorgu<{ konum: number; s: number | null; q: KaliteDurumu; m: string }>("SELECT b.konum_id AS konum, b.statu_id AS s, b.kalite_durumu AS q, b.miktar::text AS m FROM stok_bakiye b JOIN stok_konum kn ON kn.id = b.konum_id WHERE kn.kod LIKE '%KABUL' AND b.malzeme_id = $1 AND b.miktar > 0 ORDER BY b.id", [k.ham])) await t.tx(async (db) => {
+        const yer = { malzemeId: k.ham, partiId: null, statuId: b.s, kaliteDurumu: b.q };
+        for (const p of emirlereBol(binde(b.m), [...await paylaraBol(db, await sorgular.yerdekiEmirNetleri(db, { ...yer, konumId: b.konum }))].map(([uretimEmriId, net]) => ({ uretimEmriId, net })))) await sorgular.hareketYaz(db, hareket({
+          tur: 'transfer', malzemeId: k.ham, miktar: bindenMetin(p.miktar), kisiId: t.kim('yonetici').id, partiId: null, partiSecimi: null, kaynakKonumId: b.konum, hedefKonumId: k.konum, kaynakStatuId: b.s, hedefStatuId: b.s,
+          kaynakKaliteDurumu: b.q, hedefKaliteDurumu: b.q, uretimEmriId: p.uretimEmriId, aciklama: null,
+        }));
+        await bakiyeDegistir(db, { ...yer, konumId: b.konum, fark: -binde(b.m) });
+        await bakiyeDegistir(db, { ...yer, konumId: k.konum, fark: binde(b.m) });
+      });
     };
     const isi = (a: MAdim): FasonIsi => ({ ...x, isEmriId: a.ie });
 

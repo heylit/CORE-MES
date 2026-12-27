@@ -133,9 +133,9 @@ describe('stok: başka işin eksisi altında duran kendi parçası (gerçek Post
     const x = await ortak(2, 3);
     // A'nın yoldaki lotu depodan çıkmış gibi: statünün toplamı C'nin örtülü parçası kadar eksik kalır.
     await o().sahip.tx(async (db) => {
-      await db.sorgu('ALTER TABLE stok_bakiye DISABLE TRIGGER USER');
+      await db.sorgu('ALTER TABLE stok_bakiye DISABLE TRIGGER stok_bakiye_defter_topla, DISABLE TRIGGER stok_bakiye_degisiklik, DISABLE TRIGGER stok_bakiye_defter_esit');
       await db.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND parti_id = $3', [yer.hm, statu.get(10), x.a.e.parti]);
-      await db.sorgu('ALTER TABLE stok_bakiye ENABLE TRIGGER USER');
+      await db.sorgu('ALTER TABLE stok_bakiye ENABLE TRIGGER stok_bakiye_defter_topla, ENABLE TRIGGER stok_bakiye_degisiklik, ENABLE TRIGGER stok_bakiye_defter_esit');
     });
     await basla(x.c.e.id);
     await durdurarak(() => say(x.c.e.id, 3));

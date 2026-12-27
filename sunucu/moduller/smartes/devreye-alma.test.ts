@@ -543,13 +543,15 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     // OP20 25 fazla sayılınca önündeki 40'ın 25'i fazladır; biri başka yere alınmışsa düşülemez.
     const f = await al('ORN-Y3B', await duzUrun('ORN-DZ-Y3'), DUZ);
     await ilerlet(f, [100, 85, 20]);
-    await o().sahip.sorgu("UPDATE stok_bakiye b SET miktar = 15 FROM stok_parti p WHERE p.id = b.parti_id AND p.uretim_emri_id = $1 AND b.konum_id = (SELECT id FROM stok_konum WHERE istasyon_id = $2)", [f.id, istasyon.b]);
+    const araMiktar = (miktar: number) => o().sahip.sorgu('UPDATE stok_bakiye b SET miktar = $3 FROM stok_parti p WHERE p.id = b.parti_id AND p.uretim_emri_id = $1 AND b.konum_id = (SELECT id FROM stok_konum WHERE istasyon_id = $2)', [f.id, istasyon.b, miktar]);
+    await araMiktar(15);
     const g = await govde(f, { girdiler: `${String(adimi(f, 10))}:${String(hammadde)}:0`, hammadde: null });
     const once2 = await yazilanlar();
     const r2 = await gonder(f, g);
     assert.equal(r2.statusCode, 409);
     assert.match(r2.body, /OP 20 · .*CORE stoğunda 10 .*eksik/);
     assert.deepEqual(await yazilanlar(), once2);
+    await araMiktar(40);
   });
 
   test('fazla ara parça emirli çıkıştır: üretime sarf sayılmaz, emrin sarfına ve olağan fişine girmez; eksik parça aynı yazımda girer', async () => {

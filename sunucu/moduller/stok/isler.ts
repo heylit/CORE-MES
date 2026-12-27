@@ -1,5 +1,6 @@
 import { isTanimi } from '#cekirdek/zamanlayici.ts';
 import { geceIsKarsilastirmasi } from './gece-karsilastirma.ts';
+import { parcaSahibiIsi } from './pay-gece.ts';
 import { bolumDeposuIsi, geceDefterKarsilastirmasi, rafKodGecisiIsi, suresiDolanTeslimleriIptal, donenlerinEksisiniKapat } from './servis.ts';
 
 // Yolda süresi (Soru 133): süresi dolan teslim dakikada bir iptal olur; ayar boşsa iş bir şey yapmaz.
@@ -14,4 +15,6 @@ export const isler = [
   isTanimi({ ad: 'stok-defter-karsilastirma', aralikMs: 3_600_000, calis: async (db) => { await geceDefterKarsilastirmasi(db); } }),
   // 5202: gece günü başına bir kez hesaplar; sonuç bellekte olduğundan yeniden başlayan sunucu beklemeden hesaplar.
   isTanimi({ ad: 'stok-is-karsilastirma', aralikMs: 300_000, ilkGecikmeMs: 120_000, txDisi: (vt) => geceIsKarsilastirmasi(vt) }),
+  // 5247: durum satırı ayardan kurulur, gece karşılaştırılır, kaydı kapalı malzemeler açılır.
+  isTanimi({ ad: 'stok-parca-sahibi', aralikMs: 300_000, ilkGecikmeMs: 30_000, txDisi: (vt, gunluk) => parcaSahibiIsi(vt, gunluk) }),
 ];
