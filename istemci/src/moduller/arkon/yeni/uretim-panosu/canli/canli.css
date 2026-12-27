@@ -103,7 +103,7 @@ html.tc-ay-tv .tc-cn .tc-ay-baglanti { display: inline-flex; }
 .tc-cn[data-sik] .tc-cn-bant { gap: var(--b-1); padding: var(--pay-ince) var(--b-2); font-size: var(--yazi-xs); }
 .tc-cn[data-sik] .tc-cn-ust { margin-block-start: var(--b-1); }
 .tc-cn[data-sik] .tc-cn-kod { font-size: var(--yazi-m); }
-.tc-cn[data-sik] .tc-cn-ust:has(.tc-cn-isaret:not([title])) { flex-wrap: wrap; row-gap: 0; }
+.tc-cn[data-sik] .tc-cn-ust:has(.tc-cn-isaret) { flex-wrap: wrap; row-gap: 0; }
 .tc-cn[data-sik] .tc-cn-isaret:not([title]) { margin-inline-start: 0; }
 .tc-cn[data-sik] .tc-cn-bant > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tc-cn[data-sik] .tc-cn-bant > .tc-cn-bant-not { flex: 1 1 0; }
@@ -173,13 +173,13 @@ html.tc-ay-tv .tc-cn .tc-ay-baglanti { display: inline-flex; }
 .tc-cn-ay-kisi > span:last-child { display: grid; }
 .tc-cn-ay-kisi b { font-size: var(--yazi-l); }
 .tc-cn-ay-kisi small { color: var(--ton); font-size: var(--yazi-s); font-weight: 600; }
-.tc-cn-ay-is { display: grid; gap: var(--b-5); padding: var(--b-4); border: 1px solid var(--edge2); border-radius: var(--yari-2); }
+.tc-cn-ay-is { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-5); padding: var(--b-4); border: 1px solid var(--edge2); border-radius: var(--yari-2); }
 .tc-cn-ay-yer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-cn-ay-yer > button { display: inline-flex; align-items: baseline; gap: var(--b-2); min-block-size: var(--dugme-boy); padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--yazi-l); cursor: pointer; }
 .tc-cn-ay-yer > button:hover b { text-decoration: underline; }
 .tc-cn-ay-yer small { color: var(--muted); font-size: var(--yazi-s); }
 .tc-cn-ay-yer .tc-simge { align-self: center; }
-.tc-cn-ay-yer > .tc-cn-bant { border-radius: var(--yari-tam); }
+.tc-cn-ay-yer > .tc-cn-bant { max-inline-size: 100%; border-radius: var(--yari-tam); }
 
 /* Çizelge */
 .tc-cn-cizelge { display: grid; gap: var(--b-2); min-width: 0; }
@@ -235,6 +235,8 @@ html.tc-ay-tv .tc-cn .tc-ay-baglanti { display: inline-flex; }
   .tc-cn-adimlar li > .tc-cn-adim-no { grid-row: 1 / span 2; }
   .tc-cn-adimlar li > small:last-child { grid-area: 1 / 3 / span 2; }
   .tc-cn-adimlar li + li::before { display: none; }
-  .tc-cn-eksen i:nth-child(even) { display: none; }
+  .tc-cn-eksen i:is(:nth-child(even), [data-yakin]) { display: none; }
   .tc-cn-ay-is { padding: var(--b-3); }
+  .tc-cn-ay-bas { flex-direction: column-reverse; align-items: stretch; }
+  .tc-cn-gezin { justify-content: flex-end; }
 }

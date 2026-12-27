@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { kalabalikCevap, ornekAdimlar, ornekCizelge } from './canli-ornek.ts';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
@@ -20,7 +20,13 @@ const kartTasmasi = (page: Page) => page.locator('.tc-cn-kart').evaluateAll((l) 
   return [...k.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > s.right + 1 || r.bottom > s.bottom + 1); }).map((e) => `${k.getAttribute('aria-label')?.slice(0, 20) ?? ''}: ${e.className}`);
 }));
 
-test('duvar ve ayrıntı taşmaz; geniş, sık ve koyu temada', async ({ page, ac, ag }) => {
+// Pencerenin içinde sağa taşan parça: pencere kendisi kaydığı için sayfanın taşması bunu göstermez.
+const icTasmasi = (p: Locator) => p.locator('.tc-cn-ay').evaluate((a) => {
+  const sag = a.getBoundingClientRect().right + 1;
+  return [...a.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > sag; }).map((e) => String(e.getAttribute('class') ?? e.tagName));
+});
+
+test('duvar ve ayrıntı taşmaz, geniş ve sık düzende', async ({ page, ac, ag }) => {
   const b = await duvar(page, ac);
   const genis = page.viewportSize()!.width;
   // 1048 ve 985: 1280'in yakınlaştırılmış hâlleri.
@@ -39,9 +45,11 @@ test('duvar ve ayrıntı taşmaz; geniş, sık ve koyu temada', async ({ page, a
   await expect(p.getByRole('region', { name: 'İş emrinin adımları' }).getByRole('listitem')).toHaveCount(5);
   await expect(p.getByRole('region', { name: 'Bugünün çizelgesi' })).toContainText('sürüyor');
   expect((await tasmaOlc(page)).belge, 'pencerede yatay taşma').toBeLessThanOrEqual(0);
-  expect(await p.locator('.tc-cn-ay').evaluate((e) => e.scrollWidth - e.clientWidth), 'ayrıntının içi').toBeLessThanOrEqual(1);
+  expect(await icTasmasi(p), 'makine ayrıntısının içi').toEqual([]);
   await p.getByRole('button', { name: /ORN Kişi 3/ }).click();
-  await expect(page.getByRole('dialog', { name: 'ORN Kişi 3' }).getByText('Çizelge makineye aittir')).toBeVisible();
+  const k = page.getByRole('dialog', { name: 'ORN Kişi 3' });
+  await expect(k.getByText('Çizelge makineye aittir')).toBeVisible();
+  expect(await icTasmasi(k), 'kişi ayrıntısının içi').toEqual([]);
   expect((await tasmaOlc(page)).belge, 'kişi penceresinde yatay taşma').toBeLessThanOrEqual(0);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);

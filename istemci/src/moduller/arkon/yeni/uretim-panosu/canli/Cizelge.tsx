@@ -25,7 +25,7 @@ export function Cizelge({ satirlar, isler, suren, simdi, ac }: { satirlar: reado
   const tek = satirlar.length === 1;
   return (
     <div className="tc-cn-cizelge">
-      <div className="tc-cn-eksen" aria-hidden="true">{saatler.filter((s) => Math.abs(x(s) - x(simdi)) > 5).map((s) => <i key={s} ref={nokta(s)}>{saati(s)}</i>)}</div>
+      <div className="tc-cn-eksen" aria-hidden="true">{saatler.filter((s) => Math.abs(x(s) - x(simdi)) > 5).map((s) => <i key={s} ref={nokta(s)} data-yakin={Math.abs(x(s) - x(simdi)) < 13 || undefined}>{saati(s)}</i>)}</div>
       {satirlar.map(({ anahtar, kod, c }) => (
         <div key={anahtar} className="tc-cn-serit" data-tek={tek || undefined}>
           {tek ? null : <button type="button" className="tc-cn-serit-ad" onClick={() => ac(anahtar)}>{kod}</button>}
