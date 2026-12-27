@@ -29,7 +29,7 @@ export function useUretimPanosu(): UseQueryResult<UretimPanosuCevabi> {
     });
     return () => { birak(); if (bekleyen !== null) window.clearTimeout(bekleyen); };
   }, [depo, onbellek]);
-  return useQuery({ queryKey: URETIM_PANOSU, queryFn: () => api.get<UretimPanosuCevabi>('/arkon/uretim-panosu'), refetchInterval: 30_000, refetchOnWindowFocus: true });
+  return useQuery({ queryKey: URETIM_PANOSU, queryFn: () => api.get<UretimPanosuCevabi>('/arkon/uretim-panosu'), refetchInterval: 30_000, refetchOnWindowFocus: true, refetchOnMount: 'always' });
 }
 
 // Yarının hedefi yalnız seçilince okunur; gün tesis saatiyledir. Hesap Günlük hedef ucununkidir.

@@ -307,6 +307,13 @@ function kartlarSorgusu(istemci: ReturnType<typeof useQueryClient>): KatalogKart
   return istemci.getQueriesData<KatalogKarti[]>({ queryKey: [...MALZEMELER_YENI, 'kartlar'] }).flatMap(([, v]) => v ?? []);
 }
 
+// `zamanAsimiMs`: sırayla çok kart yazan ekran cevapsız istekte takılı kalmasın.
+export function kartGonder(id: string, kayit: KartKaydi, ozet: KartOzeti, surum: number | null, zamanAsimiMs?: number): Promise<KatalogKartiKaydetCevabi> {
+  // 1247 d: GKK ayarı kartın kaydında durur; sunucu sütununa özetle gider (yazılmamışsa türün varsayılanı).
+  const gkk = typeof kayit.com.gkk === 'boolean' ? { gkk_gerekli: kayit.com.gkk } : {};
+  return api.post<KatalogKartiKaydetCevabi>(`/malzeme-katalogu-kartlari/${yolParcasi(id)}/kaydet`, { kayit, ozet: { ...ozetGovdesi(ozet), ...gkk }, surum }, zamanAsimiMs === undefined ? {} : { zamanAsimiMs });
+}
+
 // Kartın son okunan sürümü veri katmanındadır; parça sürüm taşımaz. Başkası arada yazmışsa sunucu 409 verir.
 export function useKartKaydet() {
   const istemci = useQueryClient();
@@ -314,9 +321,7 @@ export function useKartKaydet() {
     mutationFn: async ({ kayit, ozet }: { kayit: KartKaydi; ozet: KartOzeti }) => {
       const id = String(kayit.id ?? '');
       const surum = kartlarSorgusu(istemci).find((k) => k.kimlik === id)?.surum ?? null;
-      // 1247 d: GKK ayarı kartın kaydında durur; sunucu sütununa özetle gider (yazılmamışsa türün varsayılanı).
-      const gkk = typeof kayit.com.gkk === 'boolean' ? { gkk_gerekli: kayit.com.gkk } : {};
-      const c = await api.post<KatalogKartiKaydetCevabi>(`/malzeme-katalogu-kartlari/${yolParcasi(id)}/kaydet`, { kayit, ozet: { ...ozetGovdesi(ozet), ...gkk }, surum });
+      const c = await kartGonder(id, kayit, ozet, surum);
       return { id: c.id, stok_kodu: c.stok_kodu };
     },
     onSettled: () => istemci.invalidateQueries({ queryKey: [...MALZEMELER_YENI, 'kartlar'] }),

@@ -8,6 +8,7 @@ import { Arsiv } from './arsiv/index.tsx';
 import { Katalog } from './katalog/index.tsx';
 import { Kilavuz } from './kilavuz/index.tsx';
 import { YeniKart } from './sihirbaz/index.tsx';
+import { TopluEkle } from './toplu/index.tsx';
 import type { KatalogOrtami } from './tipler.ts';
 import type { MalzemeYetkisi } from './yetki.ts';
 
@@ -37,7 +38,7 @@ export interface EkranOzellikleri {
   git: Gezinti;
 }
 
-export type Bolum = 'katalog' | 'kart' | 'arsiv' | 'alternatif' | 'ayarlar' | 'logo' | 'kilavuz';
+export type Bolum = 'katalog' | 'kart' | 'toplu' | 'arsiv' | 'alternatif' | 'ayarlar' | 'logo' | 'kilavuz';
 
 export interface BolumTanimi {
   anahtar: Bolum;
@@ -53,6 +54,7 @@ export interface BolumTanimi {
 // Logo gönderimi prototipte yoktur, kabuğun kendi sayfasıdır (kart #232); sekmede aynı sayfa değişmeden açılır (497/6 a).
 export const BOLUMLER: readonly BolumTanimi[] = [
   { anahtar: 'kart', baslik: 'Yeni kart', simge: 'plus', yol: 'yeni', ekran: YeniKart, gorur: (y) => y.yaz },
+  { anahtar: 'toplu', baslik: 'Toplu ekle', simge: 'grid', yol: 'toplu', ekran: TopluEkle, gorur: (y) => y.yaz },
   { anahtar: 'katalog', baslik: 'Katalog', simge: 'list', yol: '', ekran: Katalog, gorur: (y) => y.oku },
   // Arşiv (2114c): silinen kartları okuyan görür; geri getirme ve kalıcı silme düğmeleri yalnız onaycıda.
   { anahtar: 'arsiv', baslik: 'Arşiv', simge: 'box', yol: 'arsiv', ekran: Arsiv, gorur: (y) => y.oku },

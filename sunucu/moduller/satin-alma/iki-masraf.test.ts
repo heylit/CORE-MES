@@ -163,13 +163,15 @@ describe('satin-alma iki masraf 5259 (gerçek PostgreSQL)', () => {
   });
 
   test('fiyat görmeyen kutuyu boş görür; kaydı saklananı değiştirmez', async () => {
-    const o = await degerlendirmede();
+    // Cevabın her yerinde aranır: rastgele kimliklerde ve saatte geçemeyecek bir tutar gerekir.
+    const o = await degerlendirmede({ baskaMasraf: '48713.29' });
+    assert.equal((await vtdeki(o)).toplam, '48883.2900');
     const goruntu = await oku(o.t.id, c.plan);
     assert.ok(goruntu, 'planlama talebi görür');
     assert.deepEqual([teklifi(goruntu, o.a).digerMasraf, teklifi(goruntu, o.a).baskaMasraf], [null, null]);
-    assert.ok(!JSON.stringify(goruntu).includes('120'), 'masraf başka alanda da görünmez');
+    assert.doesNotMatch(JSON.stringify(goruntu), /48[.,]?(?:713|883)[.,]29/, 'masraf ve onu içeren toplam başka alanda da görünmez');
     await kaydet(goruntu, { notlar: 'ORN planlama notu' }, c.plan);
-    assert.deepEqual(kutular(await oku(o.t.id), o.a), ['50', '120']);
+    assert.deepEqual(kutular(await oku(o.t.id), o.a), ['50', '48713.29']);
   });
 
   test('toplam üç yerde aynı: veritabanı, sunucunun hesabı ve kararın tutarı; bölünmüş kararda da (rastgele)', async () => {

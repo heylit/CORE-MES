@@ -187,6 +187,17 @@ describe('koruma denetimi (3851)', () => {
     assert.equal(veriHatalari(eklenen, []).length, 2);
     assert.equal(veriHatalari(eklenen, [{ dosya: 'izinli.ts', kural: 'K4', kart: '3851', neden: 'deneme' }]).length, 1);
   });
+  // Büyük silmede git, yerinde duran satırı silinmiş ve yeniden eklenmiş gösterebilir (4994).
+  test('dosyanın içinde yer değiştiren satır yeni veri sayılmaz; fazladan kopyası, değişmişi ve başka dosyaya taşınanı sayılır', () => {
+    const veri = p('ali', '@', 'firma.com.tr');
+    const bul = (...satirlar: string[]): number => veriHatalari(eklenenSatirlar(['--- a/k.json', '+++ b/k.json', '@@ -1 +1 @@', ...satirlar].join('\n')), []).length;
+    assert.equal(bul(`+${veri}`, '-x', `-${veri}`), 0);
+    assert.equal(bul(`+${veri}`, '-x', `-${veri}`, `+${veri}`), 1);
+    assert.equal(bul(`-${veri}`, `+${veri} `), 1);
+    assert.equal(bul(`-${veri}`, '--- a/y.json', '+++ b/y.json', `+${veri}`), 1);
+    const baslik = p('"par', 'ola":');
+    assert.equal(bul(`+${baslik}`, `+  "${p('Gizli', 'Deger', '42!')}"`, '-x', `-${baslik}`), 1, 'başlığı taşınıp altına yeni değer yazılan parola');
+  });
   test('izin listesi kart no ve neden ister; depodaki liste geçerli', () => {
     assert.throws(() => izinCoz('{"satirlar":[{"dosya":"a","kural":"K4","kart":"","neden":"x"}]}'));
     assert.doesNotThrow(() => izinOku());

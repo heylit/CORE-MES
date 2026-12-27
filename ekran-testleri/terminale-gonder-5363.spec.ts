@@ -4,7 +4,8 @@ import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 // 5363: hazırlık maddeleri kapalı türde iş tablodan gönderilir, geri çekilir ve toplu seçilir; Hazırlık listesi aynı şeyi söyler.
 // Test kendi Stoğa üretim emrini açar ve gerçek uçla gönderir. Şablon ortaktır, başka test ona bakar: maddeler yalnız bu sayfanın
-// okumasında kapatılır, işin terminaldeki yeri sunucudan geldiği gibi kalır.
+// okumasında kapatılır, işin terminaldeki yeri sunucudan geldiği gibi kalır. Veritabanı ortaktır: gönderilen her iş
+// denemenin sonunda geri çekilir, yoksa o istasyonun terminalinde kalır.
 interface Rotalar { rotalar: { id: number; standart: boolean }[]; revizyonlar: { id: number; rotaId: number; durum: string }[] }
 interface Pano { isler: { isEmriId: number; emirId: number; emirNo: string; opNo: number; istasyonId: number | null }[] }
 type Oku<T> = (yol: string) => Promise<T>;
@@ -60,6 +61,12 @@ async function pencereyiOnayla(page: Page, gonder: RegExp): Promise<void> {
   await expect(p).toHaveCount(0, { timeout: 20_000 });
 }
 
+async function geriCek(page: Page, t: Locator, ad: string): Promise<void> {
+  await t.getByRole('button', { name: `Geri çek: ${ad}` }).click();
+  await page.getByRole('dialog', { name: /geri çek/i }).getByRole('button', { name: /geri çek/i }).last().click();
+  await expect(t.getByRole('button', { name: `Gönder: ${ad}` })).toBeVisible({ timeout: 20_000 });
+}
+
 test('hazırlığı kapalı iş satırdan gönderilir ve geri çekilir; Hazırlık listesi aynı şeyi söyler', async ({ page, ac, ag }) => {
   const { emirNo, isler } = await emirAc(page);
   const ad = `${emirNo} OP ${String(isler[0]!.opNo)}`;
@@ -85,10 +92,7 @@ test('hazırlığı kapalı iş satırdan gönderilir ve geri çekilir; Hazırl�
   await listede('Başlamaya hazır');
 
   t = await tabloAc(page, ac, emirNo);
-  await t.getByRole('button', { name: `Geri çek: ${ad}` }).click();
-  const geri = page.getByRole('dialog', { name: /geri çek/i });
-  await geri.getByRole('button', { name: /geri çek/i }).last().click();
-  await expect(t.getByRole('button', { name: `Gönder: ${ad}` })).toBeVisible({ timeout: 20_000 });
+  await geriCek(page, t, ad);
   await listede('Terminale gönder');
   expect(ag.hatalar).toEqual([]);
 });
@@ -129,9 +133,10 @@ test('"Toplu seç" menü açılmadan görünür; hazırlığı kapalı iki iş b
 
 test('pencere açıkken başkası gönderirse iş ikinci kez gönderilmez, atlandığı söylenir', async ({ page, ac, context, ag }) => {
   const { emirNo, isler } = await emirAc(page);
+  const ad = `${emirNo} OP ${String(isler[0]!.opNo)}`;
   await maddeleriKapat(page);
   const t = await tabloAc(page, ac, emirNo);
-  await t.getByRole('button', { name: `Gönder: ${emirNo} OP ${String(isler[0]!.opNo)}` }).click();
+  await t.getByRole('button', { name: `Gönder: ${ad}` }).click();
   const p = pencere(page);
   await p.getByRole('checkbox').first().check();
 
@@ -147,4 +152,6 @@ test('pencere açıkken başkası gönderirse iş ikinci kez gönderilmez, atlan
   await expect(page.getByRole('status').filter({ hasText: '1 iş atlandı' })).toBeVisible();
   await expect(p).toHaveCount(0);
   expect(ag.yazmalar.filter((y) => y.includes('/pkgs/')), 'paket ikinci kez yazılmaz').toEqual([]);
+  // Atlanan işten sonra ekran o işin paket sayfasındadır.
+  await geriCek(page, await tabloAc(page, ac, emirNo), ad);
 });

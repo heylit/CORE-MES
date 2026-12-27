@@ -1,0 +1,25 @@
+.tc-mt { display: grid; gap: var(--b-2); min-inline-size: 0; }
+.tc-mt > * { min-inline-size: 0; }
+.tc-mt-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); }
+.tc-mt-bas > h2 { margin: 0; font-size: var(--yazi-l); }
+.tc-mt-bosluk { flex: 1; }
+.tc-mt-not { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-mt-not[data-uyari] { color: var(--uyari-ink); font-weight: 600; }
+.tc-mt-bag { display: inline-flex; align-items: center; gap: var(--b-1); min-block-size: var(--dugme-boy); padding: 0; border: 0; background: none; color: var(--hazard-ink); font: inherit; font-size: var(--yazi-s); font-weight: 600; cursor: pointer; }
+.tc-mt-bag:hover { text-decoration: underline; }
+.tc-mt-sonuc { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid color-mix(in srgb, var(--run) 40%, transparent); border-radius: var(--yari-2); background: color-mix(in srgb, var(--run) 8%, var(--panel-solid)); font-size: var(--yazi-s); }
+.tc-mt-sonuc > svg { color: var(--run); }
+.tc-mt-kontrol { display: flex; align-items: center; block-size: 100%; gap: var(--b-1); max-inline-size: 100%; font-size: var(--yazi-xs); font-weight: 600; }
+.tc-mt-kontrol > svg { flex: none; }
+.tc-mt-kontrol > :last-child { overflow: hidden; text-overflow: ellipsis; }
+.tc-mt-kontrol:is([data-tur='hazir'], [data-tur='kayitli']) { color: var(--run); }
+.tc-mt-kontrol:is([data-tur='uyari'], [data-tur='eksik']) { color: var(--uyari-ink); }
+.tc-mt-kontrol:is([data-tur='hata'], [data-tur='ayni']) { color: var(--stop); }
+.tc-mt-kontrol > button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.tc-mt-bekleyen { display: inline-flex; align-items: center; gap: var(--b-1); padding: 0; border: 0; background: none; color: var(--uyari-ink); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.tc-mt-pencere { margin: 0 0 var(--b-3); }
+@media (max-width: 767px) {
+  .tc-mt-not:not([data-uyari]) { display: none; }
+  .tc-mt-sonuc { padding: var(--b-1) var(--b-2); }
+  .tc-mt-sonuc > .tc-mt-bosluk { display: none; }
+}

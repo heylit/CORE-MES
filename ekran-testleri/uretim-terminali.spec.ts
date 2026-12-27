@@ -1,13 +1,18 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
 // Kaynak: kayit/uretim-terminali/akislar.md A0 (operatör açar), A2 adım 1 (yönetici istasyon seçer).
 // Bilinen yanlış davranışlar (360 taşması) burada sınanmaz: degisecek.spec.ts.
+
+// Boş istasyon burada kurulur: yan yana koşan denemeler ortak veritabanında aynı istasyona iş gönderebilir.
+const istasyonuBosalt = (page: Page) => page.route((u) => u.pathname === '/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: [] } }));
 
 // Eski çerçeve kalktı (1418, karar 1392 a): davranış yeni ekranda sınanır; kişi menüsünde görünüm geçişi yoktur.
 test.describe('operatör', () => {
   test.use({ hesap: 'ornek.operator1' });
 
   test('kendi istasyonunda açılır; iş yokken sayım tuşu yok; Özetim açılır', async ({ page, ag, ac }, bilgi) => {
+    await istasyonuBosalt(page);
     await ac('/uretim-terminali');
     const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
     // Makine ataması istasyon yetkisi sayılır (#1433): operatör 1 ORN-TORNA-1 ile açılır. Genişte terminal şeridi (istasyon,
@@ -32,6 +37,7 @@ test.describe('operatör', () => {
   // A0.3, T5 (uçtan uca test raporu 2026-10-25): iş yokken hedef uydurulmaz; sayaç ve iş tuşu çizilmez.
   test('A0.3: istasyonda iş yokken "İşi Başlat" ve sayaç yok', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'telefonda ve dik tablette iş yokken İşi Başlat çizilmez');
+    await istasyonuBosalt(page);
     await ac('/uretim-terminali');
     const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
     await expect(terminal.getByText('Bu istasyonda iş yok').first()).toBeVisible();

@@ -52,7 +52,8 @@ describe('Şimdi satırından sınır dışı parça (4870 T2)', () => {
     expect(liste.textContent).toContain('Ölçü sınır dışı · Ø8');
     fireEvent.click(within(liste).getAllByRole('button', { name: 'Parçayı ayır' })[0]!);
     const p = within(await screen.findByRole('dialog', { name: 'Hatalı parça' }));
-    expect(p.getAllByText(/Ø20: 20,3/)).toHaveLength(2);
+    expect(p.getByText(/Ø20: 20,3/)).toBeTruthy();
+    expect((p.getByRole('textbox', { name: 'Not' }) as HTMLInputElement).value).toContain('Ø20: 20,3');
     expect(screen.queryByRole('dialog', { name: /^Yapılacaklar/ })).toBeNull();
     fireEvent.click(p.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.click(p.getByRole('button', { name: /Kaliteye ayır/ }));

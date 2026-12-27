@@ -31,6 +31,7 @@ export const SIMGELER = {
   "chart": "M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6",
   "gauge": "M4.5 17a8.5 8.5 0 1 1 15 0M12 13l4-5",
   "next": "M5 5l9 7-9 7zM18 5v14",
+  "forward": "M4 12h16m-6-6l6 6-6 6",
   "rotate": "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6",
   "tool": "M4 20l7-7M13.5 4.5l6 6-3 3-6-6zM10 11l3 3",
   "bell": "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
@@ -116,6 +117,12 @@ export const SIMGELER = {
   "supurge": "M12 2.5V11M8 11h8l1.5 4h-11zM6.5 15L5 21.5h14L17.5 15M10 18v3.5M14 18v3.5",
   "talas": "M2.5 15c0-9 7-9 7 0 0 5-4 5-4 0 0-9 8-9 8 0 0 5-4 5-4 0 0-9 8-9 8 0 0 5-4 5-4 0 0-9 8-8 8 1",
   "cami": "M5.5 21v-7.5a6.5 6.5 0 0 1 13 0V21M12 7V3.5M10 21v-4a2 2 0 0 1 4 0v4M2.5 21V9M21.5 21V9M1.5 21h21",
+  "takim-boyu": "M8 3h6v5H8zM9 8v11l2 2 2-2V8M9 12l4-1.5M9 16l4-1.5M19 3v18M17 5l2-2 2 2M17 19l2 2 2-2",
+  "kirik-takim": "M8.5 3h7v4h-7zM9.5 7v5l2.5-1.5 2.5 2V7M9.5 16l2.5-1.5 2.5 2V19L12 21.5 9.5 19zM17.5 12h3M3.5 12h3",
+  "offset": "M4 20V4M4 20h16M4 13h9M13 13v7M16.5 5v5M14 7.5h5M8 7.5h3",
+  "sifir-noktasi": "M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM12 1.5v21M1.5 12h21M12 7.5A4.5 4.5 0 0 1 16.5 12M7.5 12a4.5 4.5 0 0 0 4.5 4.5",
+  "catlak": "M4 5h16v14H4zM13 5l-3 4.5 4 2.5-3.5 3L12 19",
+  "cekic": "M4 4h10l3 3v2H4zM8.5 9h3v5h-3zM15 20l2-3M19.5 20.5L21 18M11 20.5L10 17.5",
 } as const;
 
 export type SimgeAdi = keyof typeof SIMGELER;
