@@ -8,7 +8,7 @@ import type { SureOnerileriCevabi } from '#paylasilan/sozlesme/proses-sure-oneri
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { OnRotaTekTablo } from './OnRotaTekTablo.tsx';
-import { acikFormSinavi, baskaYerSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
+import { acikFormSinavi, baskaYerSinavi, baskasiYazarkenKaydet, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
@@ -443,3 +443,11 @@ acikFormSinavi('Tek tabloda operasyon', {
   gorur: () => { expect(hucre('OP 30', 'Standart').textContent).toContain('ORN başkasının standardı'); },
 });
 baskaYerSinavi('Tek tabloda madde', { ac: () => tekAc({ ...YENI_ROTA, operasyonlar: [ON_ROTA.operasyonlar[0]!] }, YENI_MADDELER), yaz: () => { tekHucre('Madde 1', 'Notlar', 'ORN benim notum'); }, kaydet: tekKaydet });
+
+it('Tek tabloda iki liste birden yazılırken yalnız operasyonlar değişmişse eski sürüm gider; madde listesinin yeni sürümü onu örtmez', async () => {
+  const d = await tekAc({ ...YENI_ROTA, operasyonlar: ON_ROTA.operasyonlar.map((o) => (o.opNo === 30 ? { ...o, standart: 'ORN başkasının standardı' } : o)) }, YENI_MADDELER);
+  tekHucre('OP 10', 'Ayar \\(dk\\)', '45');
+  tekHucre('Madde 1', 'Notlar', 'ORN benim notum');
+  expect(await baskasiYazarkenKaydet('arkada yenilendi', d, tekKaydet)).toEqual([409]);
+  expect(d.istekler[0]?.surum).toBe(ON_ROTA.surum);
+});
