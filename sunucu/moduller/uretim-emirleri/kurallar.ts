@@ -2547,6 +2547,32 @@ export function adetOnculleri<T extends { id?: number; sira: number }>(
   return onceki === undefined ? [] : [onceki];
 }
 
+// Adımın öncülleri, onların öncülleri ve baştan beri hepsi (kendisi hariç).
+export function butunOnculler(adimlar: readonly { id: number; sira: number; onculler?: readonly { id: number }[] | null }[], adim: { sira: number; onculler?: readonly { id: number }[] | null }): Set<number> {
+  const sonuc = new Set<number>();
+  const kuyruk = adetOnculleri(adimlar, adim);
+  for (let a = kuyruk.pop(); a !== undefined; a = kuyruk.pop()) {
+    if (sonuc.has(a.id)) continue;
+    sonuc.add(a.id);
+    kuyruk.push(...adetOnculleri(adimlar, a));
+  }
+  return sonuc;
+}
+
+// 5381: hatalı parçanın kolunu bekleyerek yarım kalan fason. Kol fasondan önce ayrılmış ve fason başladığında kapanmamışsa fasonun dönen
+// parçası sonraki adıma girer. Kolun bugünkü hâline bakılmaz: katılması, hurda olması ya da başka adıma alınması girmiş adedi geri çekmez.
+export function kolBekleyenFason(
+  adimlar: readonly { id: number; sira: number; onculler?: readonly { id: number }[] | null }[],
+  fason: { sira: number; baslama: string | null; onculler?: readonly { id: number }[] | null }, kollar: readonly { isEmriId: number; kapandi: string | null }[],
+): boolean {
+  if (fason.baslama === null) return false;
+  const basladi = Date.parse(fason.baslama);
+  const beklenen = kollar.filter((k) => k.kapandi === null || Date.parse(k.kapandi) > basladi);
+  if (beklenen.length === 0) return false;
+  const onceki = butunOnculler(adimlar, fason);
+  return beklenen.some((k) => onceki.has(k.isEmriId));
+}
+
 // 4669: kısmi fasonda kolun ana emre katıldığı adım: bu adımdan çıkan bütün yolların geçtiği ilk adım. Düz rotada sıradaki adımdır.
 // Dallı rotada sıradaki adım başka dalın olabilir (o dala kol hiç girmez) ya da adım çatallanır (kol iki dalı da taşır, dallar
 // birleşince katılır); yoksa birleşen adım öncüllerinden birini eksik görür (Risk D1 notu). Sıra topolojiktir: adayı geçen bir bağ

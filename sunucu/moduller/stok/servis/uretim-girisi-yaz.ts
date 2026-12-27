@@ -58,7 +58,7 @@ export async function uretimGirisiniKontrolEt(db: Db, kullanici: Kullanici, g: U
     const kisi = await kisiAdlari(db, x.dusulen.map((k) => k.kisiId));
     const lot = await lotAdlari(db, x.dusulen);
     cevap = {
-      engeller: x.engeller, uyarilar: [...new Set(x.uyarilar)], yenidenAcilan: x.yenidenAcilan,
+      engeller: x.engeller, uyarilar: [...new Set(x.uyarilar)], yenidenAcilan: x.yenidenAcilan, bekleyen: x.bekleyen,
       dusulen: x.dusulen.map((k) => ({
         isEmriId: k.isEmriId, tur: k.tur, kisi: kisi.get(k.kisiId) ?? `#${String(k.kisiId)}`, zaman: k.zaman,
         lot: k.refakatPartisiId === null ? null : lot.get(k.refakatPartisiId) ?? null, eski: k.eski, yeni: k.yeni,
@@ -80,5 +80,5 @@ export async function uretimGirisiniKaydet(db: Db, kullanici: Kullanici, { onayl
   const x = await yaz(db, kullanici, g, await donusBelgeleri(db, g));
   const yeni = yeniEngeller(onaylanan, x.engeller);
   if (yeni.length > 0) throw cakisma(YENI_ENGEL, { yeniEngeller: yeni });
-  return { yazilan: x.yazilan, uyarilar: [...new Set(x.uyarilar)] };
+  return { yazilan: x.yazilan, bitirilen: x.bitirilen.length, uyarilar: [...new Set(x.uyarilar)] };
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { adimDurumlari, firmada, GELEN_FARKLI, islenen, kalan, KONTROL_NEDENI, sorunMu, suzgectenGecer, type DurumluEmir } from './uretim-girisi-kurallar.ts';
+import { adimDurumlari, bitirilmediMi, firmada, GELEN_FARKLI, islenen, kalan, KONTROL_NEDENI, sorunMu, suzgectenGecer, type DurumluEmir } from './uretim-girisi-kurallar.ts';
 
 type Adim = Parameters<typeof adimDurumlari>[0][number];
 const ADET = 100;
@@ -201,5 +201,18 @@ describe('4770 üretim girişi: sorun kuralları', () => {
     assert.equal(suzgectenGecer('kalan', emir([bitti[0]!, { ...bitti[1]!, saglam: 99 }])), true);
     assert.deepEqual([suzgectenGecer('fason', emir(bitti)), suzgectenGecer('fason', bilgi), suzgectenGecer('smartes', bilgi), suzgectenGecer('smartes', emir([], true)), suzgectenGecer('hepsi', emir([]))],
       [true, false, false, true, true]);
+  });
+
+  test('5381: bitirilmedi, gelenin hepsi yazılmış açık operasyondur; kilitli, sayaçlı ya da planlamanın partisini bekleyen değildir', () => {
+    const op = (ek: Partial<Parameters<typeof bitirilmediMi>[0]> = {}): Parameters<typeof bitirilmediMi>[0] => ({ ...zincir({ gelen: 9, saglam: 8, hurda: 1 })[0]!, kilit: null, smartes: false, katilacak: null, ...ek });
+    const acik = { saglam: null, hurda: null };
+    assert.equal(bitirilmediMi(op(), null), true);
+    assert.equal(bitirilmediMi(op({ katilacak: { adet: 1, metin: '', planlama: false } }), null), true, 'hatalı parça karardayken de');
+    for (const ek of [{ saglam: 7 }, { durum: 'tamam' }, { durum: 'bekliyor' }, { gelen: 0, saglam: null, hurda: null }, { kontrol: true }, { smartes: true }, { kilit: 'x' }, { katilacak: { adet: 1, metin: '', planlama: true } }] as const) {
+      assert.equal(bitirilmediMi(op(ek), null), false, JSON.stringify(ek));
+    }
+    const fason = (ek: Partial<Parameters<typeof bitirilmediMi>[0]> = {}) => op({ fason: true, giden: 9, ...ek });
+    assert.deepEqual([bitirilmediMi(fason(), acik), bitirilmediMi(fason({ saglam: 7 }), acik), bitirilmediMi(fason({ giden: 8, saglam: 7 }), acik)], [true, false, false]);
+    assert.deepEqual([bitirilmediMi(fason(), null), bitirilmediMi(fason(), { ...acik, saglam: 'kalite kararı' })], [false, false]);
   });
 });

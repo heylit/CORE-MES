@@ -321,6 +321,17 @@ export function kardeseAyrilanHatalilar(db: Db, isEmriIdleri: readonly number[])
       GROUP BY h.is_emri_id`, [[...isEmriIdleri]]);
 }
 
+// 5381: emirlerden kola ayrılmış hatalı parçaların ayrıldığı adım ve kolun kapandığı an (açık kolda null). Geri alınmış kayıt da döner:
+// kolu bekleyerek yarım kalan fason, kayıt sonradan geri alınınca da onu beklemiştir.
+export interface AyrilanKol { emirId: number; isEmriId: number; kapandi: string | null }
+export function ayrilanHataliKollar(db: Db, emirIdleri: readonly number[]): Promise<AyrilanKol[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT h.uretim_emri_id AS "emirId", h.is_emri_id AS "isEmriId", ${NULLU_ISO('COALESCE(k.iptal, k.bitis)')} AS kapandi
+       FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emri k ON k.id = h.hedef_emir_id
+      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.hedef_emir_id <> h.uretim_emri_id ORDER BY h.id`, [[...emirIdleri]]);
+}
+
 // 4823: adımda hatalı ayrılıp kararı bekleyen ya da reworke giden, kolu (ya da emrin kendisi) açık parça: kararı lot kararı değil kendi kararıdır.
 export interface AyrilanHatali { id: number; hedefEmirId: number; adet: number; kararli: boolean; zaman: string }
 export const adimdaAyrilanHatalilar = (db: Db, isEmriId: number): Promise<AyrilanHatali[]> =>

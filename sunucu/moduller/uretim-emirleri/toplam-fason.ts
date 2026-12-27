@@ -9,7 +9,7 @@ import { fasonBaglami, fasonGidisiKaydet, fasonTamamla, islemDenetle, oncekiAdim
 import { canliGidisler, fasonAcigi, fasonGidisAsimi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import {
-  acikKalacak, donusErken, FASON_KAPATMA_YETKISI, firmadaYetmez, gidenBulunamadi, gidenEnAz, gidenSiniri, gidisAzalisi, gundeFirmada, kalitedeBekler, kontrolEklenir, TOPLAM_DONUS_KALICI,
+  donusErken, FASON_KAPATMA_YETKISI, firmadaYetmez, gidenBulunamadi, gidenEnAz, gidenSiniri, gidisAzalisi, gundeFirmada, kalitedeBekler, kontrolEklenir, TOPLAM_DONUS_KALICI,
   TOPLAM_SEVKIYAT, TOPLAM_YALNIZ_HASARLI,
 } from './toplam-kurallar.ts';
 
@@ -44,13 +44,16 @@ export async function gideniAzalt(db: Db, kullanici: Kullanici, d: FasonDegisimi
 }
 
 // Önce gidiş, sonra dönüş; parçanın hepsi dönmüşse ve kararı kalite vermiyorsa operasyon da kapanır, sonraki operasyon aynı kayıtta yazılabilir.
-export async function fasonArtir(db: Db, kullanici: Kullanici, d: FasonDegisimi, tarih: string | null, bag: FasonBaglari): Promise<{ uyarilar: string[] }> {
+// kapansin false: dönen yazılır, kapanışa çağıran karar verir. acikKaldi: kapanışın reddi.
+export async function fasonArtir(
+  db: Db, kullanici: Kullanici, d: FasonDegisimi, tarih: string | null, bag: FasonBaglari, kapansin: boolean,
+): Promise<{ uyarilar: string[]; acikKaldi: string | null }> {
   const { giden, saglam, hurda } = d.fark;
   const uyarilar: string[] = [];
   const an = await kayitAni(db, tarih);
   const donusVar = saglam > 0 || hurda > 0;
   if (giden > 0) uyarilar.push(...await gonder(db, kullanici, d, an, donusVar || tarih !== null));
-  if (!donusVar) return { uyarilar };
+  if (!donusVar) return { uyarilar, acikKaldi: null };
   if (saglam <= 0) throw cakisma(TOPLAM_YALNIZ_HASARLI);
   const once = await fasonBaglami(db, d.emirId, d.isEmriId);
   const firmada = Math.max(0, fasonAcigi(once.durum));
@@ -60,12 +63,8 @@ export async function fasonArtir(db: Db, kullanici: Kullanici, d: FasonDegisimi,
   if (saglam + Math.max(0, hurda) > yazilabilir) throw dogrulama(donusErken(yazilabilir), 'tarih');
   uyarilar.push(...await bag.donusYaz({ emirId: d.emirId, isEmriId: d.isEmriId, opNo: d.opNo, saglam, hasarli: Math.max(0, hurda), an, siparisSatirId: d.siparisSatirId }));
   uyarilar.push(TOPLAM_DONUS_KALICI);
-  if (once.yol.malKabul !== 'adet-hasar') return { uyarilar: [...uyarilar, kalitedeBekler(d.opNo)] };
-  if (saglam + Math.max(0, hurda) === firmada) {
-    const neden = await kapat(db, kullanici, d);
-    if (neden !== null) uyarilar.push(acikKalacak(d.opNo, neden));
-  }
-  return { uyarilar };
+  if (once.yol.malKabul !== 'adet-hasar') return { uyarilar: [...uyarilar, kalitedeBekler(d.opNo)], acikKaldi: null };
+  return { uyarilar, acikKaldi: kapansin && saglam + Math.max(0, hurda) === firmada ? await kapat(db, kullanici, d) : null };
 }
 
 async function kayitAni(db: Db, tarih: string | null): Promise<string> {

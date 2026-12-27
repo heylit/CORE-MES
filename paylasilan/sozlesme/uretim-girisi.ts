@@ -50,6 +50,10 @@ export const uretimGirisiOperasyonu = z.strictObject({
   hasarliKilidi: z.string().nullable(),
   // SmartES'in saydığı operasyonda CORE'un SmartES'ten farkı olarak yazılmış, SmartES'e girilmesi beklenen net sağlam ve hurda; yoksa null.
   acikTelafi: z.strictObject({ saglam: SAYI, hurda: SAYI }).nullable(),
+  // 5381: bu operasyonda katılacak parçalar ve ne bekledikleri; sorun değildir, girişi engellemez.
+  katilacak: z.strictObject({ adet: SAYI, metin: z.string() }).nullable(),
+  // Gelenin hepsi yazılmış, operasyon açık: adet değiştirmeden bitirilebilir.
+  bitirilmedi: z.boolean(),
 });
 export const uretimGirisiEmri = z.strictObject({
   emirId: KIMLIK,
@@ -106,7 +110,11 @@ export const uretimGirisiKontrolGovdesi = z.strictObject({
     siparisSatirId: KIMLIK.optional(), hedefKonumId: KIMLIK.optional(),
     // SmartES'in saydığı operasyonda fark SmartES'e sonra girilecek mi, hiç girilmeyecek mi; hazır seçim yoktur, gerekiyorsa sorulur.
     telafi: z.enum(TELAFI_KIPLERI).optional(),
-  }).refine((o) => HUCRE_TURLERI.some((t) => o[t] !== undefined), { message: 'Toplam yazın.' })).min(1).max(URETIM_GIRISI_EN_COK_DEGISIKLIK),
+    // true: gelenin hepsi yazılınca operasyonu bitir; false: açık bırak. Verilmezse kural karar verir: hatalı parça beklenmiyorsa biter.
+    // Yalnız bitirmek için görülen toplamlar değişmeden gelir (eski = yeni): kişi görmediği sayıyla bitirmesin.
+    bitir: z.boolean().optional(),
+  }).refine((o) => HUCRE_TURLERI.some((t) => o[t] !== undefined), { message: 'Toplam yazın.' })
+    .refine((o) => o.bitir !== true || (o.saglam !== undefined && o.hurda !== undefined), { message: 'Bitirirken görülen toplamların hepsi gelir.', path: ['bitir'] })).min(1).max(URETIM_GIRISI_EN_COK_DEGISIKLIK),
   // Sağlam ya da hurda artışında zorunlu; fasonda sorulmaz.
   operatorId: KIMLIK.nullable(),
   // Tesis günü; boşsa kayıt anı.
@@ -127,6 +135,8 @@ export const uretimGirisiKontrolCevabi = z.strictObject({
   })),
   // Bitmişken açılıp yeniden biten operasyonlar.
   yenidenAcilan: z.array(KIMLIK),
+  // Gelenin hepsi yazılıyor ama hatalı parçanın katılması bekleniyor: kendiliğinden bitmez. bitirilebilir: kişi beklemeden bitirebilir.
+  bekleyen: z.array(z.strictObject({ isEmriId: KIMLIK, opNo: SAYI, adet: SAYI, metin: z.string(), bitirilebilir: z.boolean() })),
   // Emrin operasyonlarının kayıttan önceki ve sonraki hâli; yalnız değişen operasyonlar.
   operasyonlar: z.array(z.strictObject({
     emirId: KIMLIK, emirNo: z.string(), parca: z.string().nullable(), isEmriId: KIMLIK, opNo: SAYI, ad: z.string(),
@@ -142,7 +152,7 @@ export const uretimGirisiSecimi = z.discriminatedUnion('tur', [
   z.strictObject({ tur: z.literal('yer'), isEmriId: KIMLIK }),
   z.strictObject({ tur: z.literal('telafi'), isEmriId: KIMLIK }),
 ]);
-export const uretimGirisiKaydetCevabi = z.strictObject({ yazilan: SAYI, uyarilar: z.array(z.string()) });
+export const uretimGirisiKaydetCevabi = z.strictObject({ yazilan: SAYI, bitirilen: SAYI, uyarilar: z.array(z.string()) });
 
 export type UretimGirisiKontrolGirdisi = z.output<typeof uretimGirisiKontrolGovdesi>;
 export type UretimGirisiKaydetGirdisi = z.output<typeof uretimGirisiKaydetGovdesi>;
