@@ -48,7 +48,10 @@ export const stokOzeti = z.object({
   gruplar: z.array(z.object({ grup: z.enum(STOK_GRUPLARI), miktar })),
 });
 
-export const gelecekSatiri = z.object({ siparisNo: z.string(), tarih: tarihSemasi.nullable(), miktar, birim: z.string() });
+// Tedarikçi adı yalnız mal kabul yapana ve satın almayı okuyana gider (2890 kuralı); öteki kişide alan cevapta hiç yoktur.
+export const gelecekSatiri = z.object({
+  siparisNo: z.string(), tarih: tarihSemasi.nullable(), miktar, birim: z.string(), tedarikciAdi: z.string().nullable().optional(),
+});
 
 export const partiSatiri = z.object({
   partiId: z.number().int(), lotNo: z.string(), tedarikciPartiNo: z.string().nullable(), kayitZamani: zamanSemasi, acikNcr: z.boolean(),
@@ -69,11 +72,44 @@ export const malzeme360Cevabi = z.object({
   // Bakiyesi olmayan kartta null.
   stok: stokOzeti.nullable(),
   gelecek: z.array(gelecekSatiri),
+  tedarikciGorunur: z.boolean(),
   partiler: z.array(partiSatiri),
   paraGorunur: z.boolean(),
   para: fiyatBilgisi.nullable(),
 });
 
+// "Gidecek" (ayrı uç: hesap bütün açık işleri açar, sayfa beklemez). İhtiyaç ve eksik Planlama'nın MRP hesabıdır (/plan/mrp-ihtiyaci
+// ile aynı sayı) ve yalnız plan.planlama-oku taşıyana gider; ayrılan sayfayı açan herkese. Bilinmeyen null'dur.
+export const IHTIYAC_DURUMLARI = ['okundu', 'yetki-yok', 'okunamadi'] as const;
+export const gidecekSatiri = z.object({
+  emirId: KIMLIK, emirNo: z.string().nullable(),
+  // Tüketimin tesis günü; işin adımı planda değilse null.
+  gun: tarihSemasi.nullable(),
+  // Verilmiş miktar düşülmüştür; yalnız ayrılanı olan işte ve ihtiyacı göremeyende null.
+  verilecek: miktar.nullable(),
+  // İşe ayrılmış, henüz işlenmemiş miktar; ayrılanı yoksa null.
+  ayrilan: miktar.nullable(),
+  // İhtiyacı doğuran alt ürünlerin kodu; doğrudan ihtiyaçta boş.
+  urunler: z.array(z.string()),
+});
+export const ihtiyacOzeti = z.object({
+  verilecek: miktar,
+  serbest: miktar.nullable(), siparis: miktar.nullable(), fasonda: miktar.nullable(),
+  // Kritik seviye payı eksiğin içindedir. Stok kaydı yoksa ya da stok ya da satın alma okunamıyorsa null.
+  eksik: miktar.nullable(), kritikPayi: miktar.nullable(), eksikTarihi: tarihSemasi.nullable(),
+});
+export const gidecekCevabi = z.object({
+  ihtiyacDurumu: z.enum(IHTIYAC_DURUMLARI),
+  // Okundu ve null: açık işlerin bu malzemeye ihtiyacı yok.
+  ihtiyac: ihtiyacOzeti.nullable(),
+  // Malzemesi tanımsız olduğu için hesaba girmeyen açık iş sayısı; ihtiyaç okunmadıysa null.
+  hesapsizIs: z.number().int().nonnegative().nullable(),
+  satirlar: z.array(gidecekSatiri),
+});
+
+export type GidecekCevabi = z.output<typeof gidecekCevabi>;
+export type GidecekSatiri = z.output<typeof gidecekSatiri>;
+export type IhtiyacOzeti = z.output<typeof ihtiyacOzeti>;
 export type MalzemeAramaCevabi = z.output<typeof malzemeAramaCevabi>;
 export type MalzemeAramaSatiri = z.output<typeof malzemeAramaSatiri>;
 export type Malzeme360Cevabi = z.output<typeof malzeme360Cevabi>;
