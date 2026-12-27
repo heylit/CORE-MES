@@ -9,6 +9,7 @@ import { dosyaOzeti } from './dosya.ts';
 export const IC_DENETIM_DURUMLARI = ['planli', 'suruyor', 'bitti', 'iptal'] as const;
 export const CEVAP_SONUCLARI = ['uygun', 'uygun_degil', 'gozlem', 'bakilmadi'] as const;
 export const BULGU_SEVIYELERI = ['minor', 'major'] as const;
+export const DOF_BAGI_DURUMLARI = ['acik', 'kapali', 'silinmis'] as const;
 export const AZAMI_GORULEN = 2000;
 export const AZAMI_NEDEN = 500;
 export const AZAMI_CEVAP_FOTOGRAFI = 10;
@@ -91,6 +92,8 @@ export const icDenetimCevabi = icDenetimSatiri.extend({
       sorumlu: kisi.nullable(),
       takipTarihi: tarihSemasi.nullable(),
       seviye: z.enum(BULGU_SEVIYELERI).nullable(),
+      // Bulgunun Kalite Merkezi'ndeki DÖF'ü; bu bağdan önce bitmiş denetimde ve biten kadar null. Kimlik yalnız Kalite kaydını görebilene gelir.
+      dof: z.object({ durum: z.enum(DOF_BAGI_DURUMLARI), no: z.string().nullable(), kimlik: z.string().nullable() }).nullable(),
       cevaplayan: kisi,
       zaman: zamanSemasi,
       surum: surumSemasi,

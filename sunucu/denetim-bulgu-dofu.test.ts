@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { SoruListesiCevabi } from '#paylasilan/sozlesme/denetim-sorulari.ts';
+import type { IcDenetimCevabi } from '#paylasilan/sozlesme/ic-denetimler.ts';
+import { kablola } from './kablolama.ts';
+import { denetimYaz } from './moduller/denetim/disari.ts';
+import { tekrarDeposu } from './moduller/istek-kimligi/disari.ts';
+import { acikDofler } from './moduller/kalite-merkezi/disari.ts';
+import * as kalite from './moduller/kalite-merkezi/servis.ts';
+import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from './moduller/kisiler/disari.ts';
+import { kimlikCozucu } from './moduller/oturum/disari.ts';
+
+const PAROLA = 'dogru-parola-1';
+const YOL = '/denetim-hazirlik/ic-denetimler';
+const TERMIN = '2099-01-10';
+type DofGovdesi = Record<string, unknown> & { no: string; durum: string };
+
+// 4881 D3a: bulgudan DÖF'e uzanan yol gerçek Kalite Merkezi, kişiler ve bildirimle.
+describe('denetim bulgusu DÖF açar (gerçek PostgreSQL, gerçek bağlar)', () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  let yoneticiId = 0;
+  let bolumNo = 0;
+  const kisiler = new Map<string, { id: number; cerez: string }>();
+  const vt = (): TestVeritabani['vt'] => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
+    return ortam.vt;
+  };
+  const k = (ad: string) => { const x = kisiler.get(ad); if (!x) throw new Error(ad); return x; };
+  async function kisiAc(kullaniciAdi: string, islemler: string[], ad = `Deneme ${kullaniciAdi}`): Promise<void> {
+    const rol = (await vt().tek<{ id: number }>('INSERT INTO rol (kod, ad) VALUES ($1, $1) RETURNING id', [`test_${kullaniciAdi}`]))!.id;
+    for (const i of islemler) await vt().sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [rol, i]);
+    const id = await vt().tx(async (db) => {
+      const yeni = await yoneticiOlustur(db, { ad, kullaniciAdi, parola: PAROLA });
+      for (const r of (await rolAta(db, yoneticiId, yeni, rol)).roller) if (r.id !== rol) await rolAl(db, yoneticiId, yeni, r.id);
+      return yeni;
+    });
+    const c = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
+    kisiler.set(kullaniciAdi, { id, cerez: String(c.headers['set-cookie']).split(';')[0] ?? '' });
+  }
+  const istek = async <T>(method: 'GET' | 'POST', yol: string, govde?: object, kim = 'denetci'): Promise<T> => {
+    const c = await app.inject({ method, url: `/api${yol}`, headers: { cookie: k(kim).cerez, 'istek-kimligi': crypto.randomUUID() }, ...(govde ? { payload: govde } : {}) });
+    assert.equal(c.statusCode, 200, `${method} ${yol}: ${c.body}`);
+    return c.json<T>();
+  };
+  const oku = (id: number, kim = 'denetci') => istek<IcDenetimCevabi>('GET', `${YOL}/${String(id)}`, undefined, kim);
+  async function listeAc(sorular: string[], maddeler = [{ belge: 'iso9001', madde: '8.4' }]): Promise<number> {
+    const L = '/denetim-hazirlik/soru-listeleri';
+    const l = await istek<SoruListesiCevabi>('POST', L, { ad: `Örnek ${crypto.randomUUID()}`, departmanNo: null });
+    const t = await istek<SoruListesiCevabi>('POST', `${L}/${String(l.id)}/taslak`, { surum: l.surum, sorular: sorular.map((metin) => ({ metin, maddeler })) });
+    await istek('POST', `${L}/${String(l.id)}/yayimla`, { surum: t.surum });
+    return l.id;
+  }
+  async function cevapliDenetim(listeId: number, sorumlu: string, ek: object = {}): Promise<IcDenetimCevabi> {
+    const p = await istek<IcDenetimCevabi>('POST', YOL, { departmanNo: bolumNo, listeId, denetciId: k('denetci').id, planTarihi: '2030-03-10' });
+    const d = await istek<IcDenetimCevabi>('POST', `${YOL}/${String(p.id)}/baslat`, { surum: p.surum });
+    for (const s of d.sorular) {
+      await istek('POST', `${YOL}/${String(d.id)}/cevapla`, {
+        soruId: s.id, sonuc: 'uygun_degil', gorulen: 'Örnek kayıt eksikti', bakilmamaNedeni: null, sorumluId: k(sorumlu).id, takipTarihi: TERMIN, seviye: 'minor', surum: 0, ...ek,
+      });
+    }
+    return d;
+  }
+  const bitir = (id: number) => istek<IcDenetimCevabi>('POST', `${YOL}/${String(id)}/bitir`);
+  const bitmis = async (sorumlu: string, sorular = ['Örnek soru'], ek: object = {}) => bitir((await cevapliDenetim(await listeAc(sorular), sorumlu, ek)).id);
+  const dof = (no: string) => vt().tek<{ kimlik: string; govde: DofGovdesi; surum: number }>(
+    "SELECT kimlik, govde, surum::int FROM kalite_merkezi_belge WHERE koleksiyon = 'capa' AND govde ->> 'no' = $1", [no]);
+  const dofu = async (d: IcDenetimCevabi, i = 0) => (await dof(d.sorular[i]?.cevap?.dof?.no ?? ''))!;
+  const yaz = async (kayit: { kimlik: string; govde: DofGovdesi; surum: number }, ek: object, onay = false) => vt().tx(async (db) => {
+    const kim = (await kullaniciYukle(db, yoneticiId))!;
+    return (onay ? kalite.onayla : kalite.yaz)(db, kim, 'capa', kayit.kimlik, { ...kayit.govde, ...ek }, kayit.surum);
+  });
+  const KAPANIS = { durum: 'Kapalı', adim: 8, kokNeden: 'Örnek neden', etkinlik: 'Etkin' };
+  const bildirimler = (kim: string, kimlik: string) => vt().sorgu<{ tur: string; yol: string | null; metin: string }>(
+    `SELECT tur, yol, metin FROM bildirim_kaydi WHERE kisi_id = $1 AND strpos(tekil_anahtar, $2) > 0 AND yapildi IS NULL AND arsivlendi IS NULL ORDER BY id`, [k(kim).id, kimlik]);
+
+  before(async () => {
+    kablola();
+    ortam = await testVeritabaniKur('denetim_bulgu_dofu');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    await kisiAc('denetci', ['denetim-hazirlik.oku', 'denetim-hazirlik.yaz']);
+    await kisiAc('kalitegoren', ['denetim-hazirlik.oku', 'kalite-merkezi.oku']);
+    await kisiAc('ustabir', [], 'Örnek Adaş');
+    await kisiAc('ustaiki', [], 'Örnek Adaş');
+    bolumNo = (await ortam.vt.tek<{ no: number }>("INSERT INTO ik_departman (kimlik, ad, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ('orn-1', 'Örnek Bölüm', $1, $1) RETURNING no", [yoneticiId]))!.no;
+  });
+  after(async () => { await app?.close(); await ortam?.kaldir(); });
+
+  test('K1, K6, K13, T-f: Kalite izni olmayan denetçi bitirir; DÖF tam metin, doğru kişi ve terminle açılır, bağlantıyı yalnız Kalite izni olan görür', async () => {
+    const metin = `Örnek ${'s'.repeat(490)}`;
+    const gorulen = `Örnek ${'g'.repeat(1990)}`;
+    const b = await bitmis('ustaiki', [metin], { gorulen, seviye: 'major' });
+    const d = await dofu(b);
+    assert.match(d.govde.no, /^DOF-\d{4}-\d{4}$/);
+    const { baslik, sorumlu, sorumluKisi, termin, durum, kaynakAnahtari, kaynakMadde, kaynakSeviye, kaynakAciklama } = d.govde;
+    assert.deepEqual({ baslik, sorumlu, sorumluKisi, termin, durum, kaynakAnahtari, kaynakMadde, kaynakSeviye, kaynakAciklama }, {
+      baslik: `8.4 ${metin}`, sorumlu: 'Örnek Adaş', sorumluKisi: { id: k('ustaiki').id, ad: 'Örnek Adaş' }, termin: TERMIN, durum: 'Açık',
+      kaynakAnahtari: `${b.no}|${String(b.sorular[0]?.id)}`, kaynakMadde: '8.4', kaynakSeviye: 'major', kaynakAciklama: gorulen,
+    });
+    assert.deepEqual(b.sorular[0]?.cevap?.dof, { durum: 'acik', no: d.govde.no, kimlik: null });
+    assert.deepEqual((await oku(b.id, 'kalitegoren')).sorular[0]?.cevap?.dof, { durum: 'acik', no: d.govde.no, kimlik: d.kimlik });
+    assert.deepEqual((await acikDofler(vt())).filter((x) => x.kimlik === d.kimlik).map((x) => [x.termin, x.sorumluId]), [[TERMIN, k('ustaiki').id]]);
+  });
+
+  test('K10, T-i: 12 bulgu 12 ardışık numara; aynı soru başka denetimde ayrı DÖF', async () => {
+    const liste = await listeAc(Array.from({ length: 12 }, (_, i) => `Örnek soru ${String(i + 1)}`));
+    const [bir, iki] = [await bitir((await cevapliDenetim(liste, 'ustabir')).id), await bitir((await cevapliDenetim(liste, 'ustabir')).id)];
+    const nolar = [bir, iki].flatMap((d) => d.sorular.map((s) => Number(s.cevap?.dof?.no?.slice(-4))));
+    assert.deepEqual(nolar, Array.from({ length: 24 }, (_, i) => (nolar[0] ?? NaN) + i));
+  });
+
+  test('sorumluya görev: Kalite göreni sayfaya bağlanır, görmeyene yalnız metin; DÖF kapanınca ve sorumlu değişince görev kalkar', async () => {
+    const a = await dofu(await bitmis('ustabir'));
+    assert.deepEqual((await bildirimler('ustabir', a.kimlik)).map((x) => [x.tur, x.yol]), [['kalite-merkezi.dof-verildi', null]]);
+    assert.deepEqual(await bildirimler('ustaiki', a.kimlik), [], 'aynı adlı öteki kişiye gitmez');
+    await yaz(a, KAPANIS, true);
+    assert.deepEqual(await bildirimler('ustabir', a.kimlik), []);
+
+    const b = await dofu(await bitmis('kalitegoren'));
+    assert.deepEqual((await bildirimler('kalitegoren', b.kimlik)).map((x) => x.yol), ['/kalite-merkezi/dof']);
+    await yaz(b, { sorumlu: 'Örnek Başka' });
+    assert.deepEqual(await bildirimler('kalitegoren', b.kimlik), []);
+    assert.equal((await acikDofler(vt())).find((x) => x.kimlik === b.kimlik)?.sorumluId, null, 'adı elle değişen DÖF eski kişiye bağlı kalmaz');
+  });
+
+  test('K7, K11, K18, T-e, T-h: denetim sayfası DÖF\'ün güncel durumunu, cevap ilk kararı gösterir; eski denetimin cevabı boş kalır', async () => {
+    const b = await bitmis('ustabir', ['Örnek kapanan', 'Örnek silinen']);
+    const durum = async (i: number) => { const { durum: d, no } = (await oku(b.id)).sorular[i]!.cevap!.dof!; return [d, no]; };
+    const sil = (x: { kimlik: string; surum: number }) => vt().tx(async (db) => kalite.sil(db, (await kullaniciYukle(db, yoneticiId))!, 'capa', x.kimlik, x.surum));
+    const ilk = await dofu(b);
+    await yaz(ilk, { termin: '2099-02-10', sorumlu: 'Örnek Başka' });
+    const cevap = (await oku(b.id)).sorular[0]!.cevap!;
+    assert.deepEqual([cevap.takipTarihi, cevap.sorumlu?.id], [TERMIN, k('ustabir').id]);
+    await yaz(await dofu(b), KAPANIS, true);
+    assert.deepEqual(await durum(0), ['kapali', ilk.govde.no]);
+    const kapali = (await dof(ilk.govde.no))!;
+    for (const is of [() => yaz(kapali, { durum: 'Açık' }), () => yaz(kapali, { durum: 'Açık' }, true), () => sil(kapali)]) {
+      await assert.rejects(is(), { kod: 'CAKISMA' }, 'kapanmış DÖF yeniden açılmaz, silinmez');
+    }
+    const silinen = await dofu(b, 1);
+    await sil(silinen);
+    assert.deepEqual(await durum(1), ['silinmis', null]);
+    assert.deepEqual(await bildirimler('ustabir', silinen.kimlik), []);
+    // DÖF bağından önce bitmiş denetim: bitmiş denetimin cevabı değişmediğinden tetik yalnız bu satır için kapatılır.
+    await ortam!.sahip.sorgu('ALTER TABLE denetim_hazirlik_cevap DISABLE TRIGGER USER');
+    await ortam!.sahip.sorgu('UPDATE denetim_hazirlik_cevap SET dof_kimlik = NULL WHERE dof_kimlik = $1', [silinen.kimlik]);
+    await ortam!.sahip.sorgu('ALTER TABLE denetim_hazirlik_cevap ENABLE TRIGGER USER');
+    assert.equal((await oku(b.id)).sorular[1]?.cevap?.dof, null);
+  });
+
+  test('K12: sorumlunun hesabı kapanmışsa denetim yine biter, adı DÖF\'te durur', async () => {
+    await kisiAc('ayrilan', [], 'Örnek Ayrılan');
+    const d = await cevapliDenetim(await listeAc(['Örnek ayrılan sorusu']), 'ayrilan');
+    await ortam!.sahip.sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [k('ayrilan').id]);
+    assert.equal((await dofu(await bitir(d.id))).govde.sorumlu, 'Örnek Ayrılan');
+  });
+
+  test('K17: aynı kimlikle elle açılmış yabancı kayıt bulgunun DÖF\'ü sayılmaz; denetim bitmez, kayıt değişmez', async () => {
+    const d = await cevapliDenetim(await listeAc(['Örnek yabancı kayıt']), 'ustabir');
+    const kimlik = `capa-${createHash('sha256').update(`denetim-hazirlik\n${d.no}|${String(d.sorular[0]!.id)}`).digest('hex').slice(0, 40)}`;
+    const { surum } = await vt().tx(async (db) => kalite.yaz(db, (await kullaniciYukle(db, yoneticiId))!, 'capa', kimlik, { no: 'ORN-DOF-ELLE', durum: 'Açık' }, null));
+    const c = await app.inject({ method: 'POST', url: `/api${YOL}/${String(d.id)}/bitir`, headers: { cookie: k('denetci').cerez, 'istek-kimligi': crypto.randomUUID() } });
+    assert.equal(c.statusCode, 409, c.body);
+    assert.equal((await oku(d.id)).durum, 'suruyor');
+    assert.equal((await dof('ORN-DOF-ELLE'))?.surum, surum);
+  });
+});
