@@ -102,6 +102,7 @@ export function KilitPenceresi({ islem, ay, finans, eksikler, sonrakiKilitli, ka
         )}
         {duzenliler.length > 0 && <p>Ödenmemiş {String(duzenliler.length)} düzenli ödeme var ({duzenliler.join(', ')}). Kilitlenince bu ay için ödendi yazılamaz.</p>}
         {kilitleme && bekleyen > 0 && <p>Bu aya tarihli {String(bekleyen)} onay talebi bekliyor. Kilitlenince uygulanamaz.</p>}
+        {kilitleme && talepler.isError && <p>Bekleyen onay talepleri okunamadı.</p>}
         {!kilitleme && sonrakiKilitli !== null && <p>{ymLong(sonrakiKilitli)} kilitli kaldıkça bütçe, faiz ve sabit kıymet kaydı bu ayda yine değişmez.</p>}
         {gerekceli && (
           <CokSatir
