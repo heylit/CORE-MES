@@ -120,4 +120,10 @@ export const SIMGE_ADLARI: Record<SimgeAdi, string> = {
   supurge: 'Süpürge',
   talas: 'Talaş',
   cami: 'Cami',
+  'takim-boyu': 'Takım boyu',
+  'kirik-takim': 'Kırık takım',
+  offset: 'Offset',
+  'sifir-noktasi': 'Parça sıfırı',
+  catlak: 'Çatlak',
+  cekic: 'Çekiç',
 };

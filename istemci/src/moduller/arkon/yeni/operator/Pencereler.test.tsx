@@ -128,9 +128,19 @@ describe('Duruş nedeni penceresi (696)', () => {
       expect(kayit).toEqual([]);
       fireEvent.click(screen.getByRole('button', { name: 'Gruplar' }));
       expect(grup()).toBeTruthy();
+      kilitBitsin(); fireEvent.click(grup());
+      fireEvent(window, new Event('resize'));
+      fireEvent.click(screen.getByRole('button', { name: 'Gruplar' }));
+      expect(grup(), 'grup açıkken ekran dönerse de geri dönüş gruplaradır').toBeTruthy();
       kilitBitsin(); fireEvent.click(grup()); kilitBitsin(); fireEvent.click(neden());
       expect(kayit).toEqual(['D-03']);
     } finally { geri(); }
+  });
+  it('5342: ekip çağıran neden çağrıyı her ekranda yazar; yalnız önerinin gerekçesi dar ekranda gizlenir', () => {
+    const cagiran = [{ code: 'D-02', l: 'Makine arızası', cat: 'u', durum: 'durdu', team: 'bakim', after: 0 }] as unknown as DurusNedeni[];
+    render(<DurusPenceresi istasyon="ORN-1" nedenler={cagiran} oneriler={[{ code: 'D-02', why: 'ORN gerekçe' }]} otomatikCagri kapat={() => {}} kaydet={() => {}} />);
+    expect(screen.getByText('ORN gerekçe').dataset['gerekce']).toBe('');
+    expect(screen.getByText(/hemen çağrılır/).dataset['gerekce']).toBeUndefined();
   });
 });
 
@@ -207,21 +217,47 @@ describe('Hatalı parça (1034)', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Parça sayıldı mı?' })).toBeNull();
   });
 
-  it('4870 T2: sık nedenler önde ve hiçbiri önseçili değil; diğerlerinden de seçilir; pencere açıkken gelen sayım yer değiştirmez', () => {
+  it('4870 T2, 5354: bütün nedenler tek sayfada, sık seçilen işaretli ama hiçbiri önseçili değil; pencere açıkken gelen sayım işareti değiştirmez', () => {
     yerel.yaz('lastScrap', 'TK');
     const giden: HataliGirdisi[] = [];
     const pencere = (sayim: { kod: string; kayit: number }[] | null) =>
       <HataliPenceresi nedenler={nedenler} sayim={sayim} yukleniyor={false} kapat={() => {}} kaydet={(g) => giden.push(g)} />;
     const { rerender } = render(pencere([{ kod: 'OL', kayit: 5 }]));
     const adlar = () => screen.getAllByRole('radio').map((b) => b.querySelector('b')?.textContent);
-    expect(adlar()).toEqual(['Ölçü dışı']);
+    const sik = () => screen.getAllByRole('radio').filter((b) => b.hasAttribute('data-sik')).map((b) => b.querySelector('b')?.textContent);
+    expect([adlar(), sik()]).toEqual([['Takım kırılması', 'Ölçü dışı'], ['Ölçü dışı']]);
     expect(screen.queryByRole('radio', { checked: true })).toBeNull();
     rerender(pencere([{ kod: 'TK', kayit: 50 }]));
-    expect(adlar()).toEqual(['Ölçü dışı']);
-    fireEvent.click(screen.getByRole('button', { name: 'Diğer nedenler (1)' }));
+    expect(sik()).toEqual(['Ölçü dışı']);
     fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.click(screen.getByRole('button', { name: /Kaliteye ayır/ }));
     expect(giden.map((g) => g.kod)).toEqual(['TK']);
+  });
+
+  it('5354: adet artı ve eksiyle değişir, sınırda durur; benzer iki neden ayraçtaki sahibiyle ayrılır, ad değişmez', () => {
+    const giden: HataliGirdisi[] = [];
+    const L = [{ code: 'H-13', l: 'ORN Boy Ayarlama (Takımhane)' }, { code: 'H-14', l: 'ORN Boy Ayarlama (Operatör)' }] as ScrapReason[];
+    render(<HataliPenceresi nedenler={L} enCok={2} yukleniyor={false} kapat={() => {}} kaydet={(g) => giden.push(g)} />);
+    expect(screen.getAllByRole('radio').map((b) => b.textContent)).toEqual(['ORN Boy Ayarlama (Takımhane)', 'ORN Boy Ayarlama (Operatör)']);
+    expect((screen.getByRole('button', { name: 'Hatalı adedi azalt' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Hatalı adedi artır' }));
+    expect((screen.getByRole('button', { name: 'Hatalı adedi artır' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: 'ORN Boy Ayarlama (Operatör)' }));
+    fireEvent.click(screen.getByRole('button', { name: /Kaliteye ayır/ }));
+    expect(giden).toEqual([{ kod: 'H-14', adet: 2, aciklama: null }]);
+  });
+
+  it('5354: lot sorulunca nedenlerin yerine açılır, seçilen neden yazar; "Neden" ile geri dönülüp değiştirilir', () => {
+    const giden: HataliGirdisi[] = [];
+    render(<HataliPenceresi nedenler={nedenler} lotlar={[{ id: 5, lotNo: 'UL-2600001', kalan: 3 }, { id: 6, lotNo: 'UL-2600002', kalan: 3 }]} ilk={{ kod: 'TK', adet: 1, aciklama: null }} yukleniyor={false} kapat={() => {}} kaydet={(g) => giden.push(g)} />);
+    expect(screen.queryByRole('radiogroup', { name: 'Hata nedeni' })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('Takım kırılması');
+    fireEvent.click(screen.getByRole('radio', { name: /UL-2600002/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Neden' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Ölçü dışı' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lot seç' }));
+    fireEvent.click(screen.getByRole('button', { name: /Kaliteye ayır/ }));
+    expect(giden).toEqual([{ kod: 'OL', adet: 1, aciklama: null, lotId: 6 }]);
   });
 
   it('4870: sınır dışı ölçüyle açılınca ölçü notta hazırdır, son seçilen neden önseçilmez', () => {

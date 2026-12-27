@@ -385,8 +385,6 @@ describe('4694 toplu girişteki hatalının lotu', () => {
   it('toplu girişteki hatalının lotu belli değilse Hatalı parça penceresi girilen neden ve adetle açılır', async () => {
     const { istekler, gecisler } = kur({ [HEDEF]: 'sor' }, 20);
     const hatali = lotSoranUc();
-    const gorunur: (string | null)[] = [];
-    Element.prototype.scrollIntoView = function kaydir(this: Element) { gorunur.push(this.textContent); };
     await baslat(istekler);
     const g = await topluGrup();
     fireEvent.change(g.getByLabelText('Toplu hatalı'), { target: { value: '3' } });
@@ -394,9 +392,8 @@ describe('4694 toplu girişteki hatalının lotu', () => {
     fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
     const lotlu = await hataliPenceresi();
     expect((within(lotlu).getByLabelText('Hatalı adet') as HTMLInputElement).value).toBe('3');
-    expect(within(lotlu).getByRole('radio', { name: /Takım kırılması/ }).getAttribute('aria-checked')).toBe('true');
+    expect(within(lotlu).getByRole('alert').textContent).toMatch(/Hatalı parça hangi lottan\?.*Takım kırılması/);
     expect(within(lotlu).getByRole('radio', { name: /ORN-L-7/ })).toBeTruthy();
-    expect(gorunur).toContainEqual(expect.stringContaining('Hatalı parça hangi lottan?'));
     expect(hatali).toHaveLength(1);
     expect(gecisler).toEqual([]);
   }, 60000);
