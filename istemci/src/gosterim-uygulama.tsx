@@ -1,6 +1,4 @@
-import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
 import './ortak/tasarim/tokens.css';
 import './ortak/tasarim/fonts.css';
 import './ortak/tasarim/temel.css';
@@ -33,6 +31,7 @@ export async function baslat(yalitim: Yalitim, { ad, bolum, profil }: { ad: stri
   parcalariKur();
   const kok = document.getElementById('kok');
   if (kok === null) throw new Error('#kok bulunamadı');
-  const Yonlendirici = ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={[tanim.yol]}>{children}</MemoryRouter>;
-  createRoot(kok).render(<HataSiniri mesaj="Gösterim açılamadı"><App yonlendirici={Yonlendirici} /></HataSiniri>);
+  // Sayfalar adresi yönlendiriciden de tarayıcıdan da okur: çerçevenin kendi adresi anlatılan sayfa olur (geçmişi yalitim.ts tutar).
+  window.history.replaceState(null, '', tanim.yol);
+  createRoot(kok).render(<HataSiniri mesaj="Gösterim açılamadı"><App /></HataSiniri>);
 }
