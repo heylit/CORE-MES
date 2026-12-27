@@ -103,10 +103,11 @@ export async function malzemeKartiEngelleri(db: Db, idler: readonly number[]): P
   const sonuc = new Map<number, MalzemeKartiEngeli>();
   const lotlar = (await sorgular.refakatPartileriBul(db, [...new Set(idler)])).filter((l) => l.uretimLotNo !== null);
   const haller = await kartHalleri(db, lotlar.filter(acikLotMu));
+  const hatalilar = await etiketSorgulari.lotlarinHataliKayitlari(db, lotlar.map((l) => l.id));
   for (const l of lotlar) {
     const h = haller.get(l.id);
     const neden = l.birlestigiRefakatPartisiId !== null ? 'başka lota birleşti' : l.durum !== 'acik' ? 'iptal edildi' : h !== undefined && 'engel' in h ? h.engel : null;
-    if (neden !== null) sonuc.set(l.id, { no: l.uretimLotNo!, neden, hataliKaydiId: neden === KART_HATALI_LOT ? await etiketSorgulari.lotunHataliKaydi(db, l.id) : null });
+    if (neden !== null) sonuc.set(l.id, { no: l.uretimLotNo!, neden, hataliKaydiId: neden === KART_HATALI_LOT ? hatalilar.get(l.id) ?? null : null });
   }
   return sonuc;
 }
