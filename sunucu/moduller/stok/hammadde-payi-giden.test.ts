@@ -44,9 +44,10 @@ describe('stok: istasyondan giden hammaddenin payı (gerçek PostgreSQL)', { tim
   const yola = (e: Emir, miktar: number, g: { kimin?: Emir | null; lot?: Lot } = {}) => gonder(e, miktar, {
     ...g.lot, statuId: null, kaynak: { istasyonId: yer.depo.id }, hedef: { istasyonId: e.ist.id }, ...(g.kimin === undefined ? {} : { uretimEmriId: g.kimin?.id ?? null }) });
   const getir = async (e: Emir, miktar: number, g: { kimin?: Emir | null; lot?: Lot } = {}): Promise<void> => alindi(await yola(e, miktar, g), miktar);
-  // İstasyondan çıkan: kimin adıyla (null: işsiz) ve nereye.
+  // İstasyondan çıkan: kimin adıyla (null: işsiz) ve nereye. İstasyonun işine getirileni başkasına gönderen, sorulanı onaylamıştır (5279).
   const cikar = (e: Emir, miktar: number, kimin: Emir | null, hedef: number, lot: Lot = {}) => gonder(e, miktar, {
-    ...lot, statuId: null, kaynak: { istasyonId: e.ist.id }, hedef: { istasyonId: hedef }, uretimEmriId: kimin?.id ?? null });
+    ...lot, statuId: null, kaynak: { istasyonId: e.ist.id }, hedef: { istasyonId: hedef }, uretimEmriId: kimin?.id ?? null,
+    ...(kimin?.id === e.id ? {} : { baskaIsOnayi: [{ uretimEmriId: e.id, miktar: String(miktar) }] }) });
   // İşlerin istasyondaki payı ve ortak: [paylar, ortak]. null: satırda başka işin payı yok.
   const paylar = (l: Emir[], lot: Lot = {}): Promise<[number, number | null][]> => tx(async (db) => {
     const p = await hamPaylariniOku(db, l.map((e) => ({ malzemeId: yer.hm, emirler: [e.id] })));

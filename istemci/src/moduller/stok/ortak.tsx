@@ -12,6 +12,7 @@ import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '..
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BelirsizMiktarHatasi, belirsizMiktarVar, miktarMetni } from './gorunum.ts';
+import { BaskaIsPenceresi, baskaIsBilgisi, baskaIsOnayla, type BaskaIsSorusu } from './BaskaIsOnayi.tsx';
 import { KartOnayiPenceresi, kartOnayiBilgisi } from './KartOnayi.tsx';
 import type { KartOnayi } from './KartOnayi.tsx';
 import { KabulAsimiPenceresi, kabulAsimiBilgisi } from '../../ortak/arayuz/KabulAsimi.tsx';
@@ -153,6 +154,7 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
   const sktOnaylayabilir = useIslem('stok.skt-onayla');
   const [asim, setAsim] = useState<{ govde: G; asimlar: readonly KabulAsimi[] } | null>(null);
   const [miktarSorusu, setMiktarSorusu] = useState<{ govde: G; satirlar: readonly OlagandisiMiktar[] } | null>(null);
+  const [baskaIs, setBaskaIs] = useState<{ govde: G; soru: BaskaIsSorusu } | null>(null);
   const komut = useMutation({
     onMutate: eskiHatayiKapat,
     mutationFn: (govde: G) => (belirsizMiktarVar(govde) ? Promise.reject(new BelirsizMiktarHatasi()) : gonder(govde)),
@@ -164,6 +166,7 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       setSkt(null);
       setAsim(null);
       setMiktarSorusu(null);
+      setBaskaIs(null);
       const fazla = fasonFazlasiSonucu((cevap as Partial<MalKabulCevabi> | null | undefined)?.fasonFazlalari);
       if (basarili !== null && sessiz?.() !== true) bildir('tamam', fazla === null ? basarili : `${basarili} ${fazla}`);
       for (const u of kabulUyarilari(cevap)) bildir('uyari', u);
@@ -179,10 +182,13 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       if (kalemler) { setOnay(null); setAsim(null); setMiktarSorusu(null); setFasonFazlasi({ govde, kalemler }); return; }
       // Onaylı kabulün sonucu bilinmiyorsa (bağlantı koptu) pencere açık kalır: yeniden basış aynı gövdeyi aynı kimlikle gönderir, kabul iki
       // kez yazılmaz.
-      if (('asimOnayi' in govde || 'miktarOnayi' in govde || fasonFazlasiOnayliMi(govde)) && yenidenDenenebilirMi(hata)) { hataBildirimi.current = bildir('hata', hataIletisi(hata, KAYDEDILEMEDI)); return; }
+      if (('asimOnayi' in govde || 'miktarOnayi' in govde || 'baskaIsOnayi' in govde || fasonFazlasiOnayliMi(govde)) && yenidenDenenebilirMi(hata)) { hataBildirimi.current = bildir('hata', hataIletisi(hata, KAYDEDILEMEDI)); return; }
       setAsim(null);
       setMiktarSorusu(null);
       setFasonFazlasi(null);
+      const baskasinin = baskaIsBilgisi(hata);
+      if (baskasinin) { setOnay(null); setKartOnayi(null); setEmirSecimi(null); setSkt(null); setBaskaIs({ govde, soru: baskasinin }); return; }
+      setBaskaIs(null);
       const kart = kartOnayiBilgisi(hata);
       if (kart) { setKartOnayi({ govde, bilgi: kart }); return; }
       setKartOnayi(null);
@@ -254,9 +260,15 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
     <OlagandisiMiktarPenceresi satirlar={miktarSorusu?.satirlar ?? null} yukleniyor={komut.isPending}
       onayla={(miktarOnayi) => { if (miktarSorusu) komut.mutate({ ...miktarSorusu.govde, miktarOnayi }); }} vazgec={() => { setMiktarSorusu(null); komut.reset(); }} />
   );
+  const baskaIsPenceresi = (
+    <BaskaIsPenceresi acik={baskaIs !== null} eylem={baskaIs?.soru.eylem} yukleniyor={komut.isPending} vazgec={() => { setBaskaIs(null); komut.reset(); }}
+      onayla={() => { if (baskaIs) komut.mutate({ ...baskaIs.govde, baskaIsOnayi: baskaIsOnayla(baskaIs.soru.isler) }); }}>
+      <p>{baskaIs?.soru.metin}</p>
+    </BaskaIsPenceresi>
+  );
   return {
     komut, soruBekliyor: asim !== null || miktarSorusu !== null || fasonFazlasi !== null,
-    onayPenceresi: <>{onayPenceresi}{kartPenceresi}{fasonFazlasiPenceresi}{emirSecimiPenceresi}{sktPenceresi}{asimPenceresi}{miktarPenceresi}</>,
+    onayPenceresi: <>{onayPenceresi}{kartPenceresi}{fasonFazlasiPenceresi}{emirSecimiPenceresi}{sktPenceresi}{asimPenceresi}{miktarPenceresi}{baskaIsPenceresi}</>,
   };
 }
 

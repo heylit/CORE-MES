@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { OnayPenceresi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
+import { baskaIsBilgisi } from './BaskaIsOnayi.tsx';
 import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
 import { kontrolFarki, type KontrolIsi } from './kontrol-kurallar.ts';
 import { hataMetni, ikinciOnayMi } from './ortak.tsx';
@@ -141,7 +142,7 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, yarida, ust, 
       } catch (h) {
         if (ikinciOnayMi(h) && gosterilen.length === 1) { digerPencere = true; break; }
         if (yenidenDenenebilirMi(h)) belirsizler.current.set(komutu(x), acik.kimlikler.get(x.anahtar)!); else belirsizler.current.delete(komutu(x));
-        yeni.set(x.anahtar, ikinciOnayMi(h) ? { durum: 'red', metin: 'Onay istiyor; kendi kartından yapın.' }
+        yeni.set(x.anahtar, ikinciOnayMi(h) ? { durum: 'red', metin: `${baskaIsBilgisi(h) === null ? '' : `${hataMetni(h)} `}Onay istiyor; kendi kartından yapın.` }
           : yenidenDenenebilirMi(h) ? { durum: 'belirsiz', metin: SONUC_BILINMIYOR } : { durum: 'red', metin: hataMetni(h) });
       }
       setSonuclar(new Map(yeni));

@@ -164,6 +164,24 @@ describe('4868 depocu: Bırak', () => {
     await waitFor(() => expect(yazilan(istekler, '/stok/sepet/gonder')).toHaveLength(1));
   });
 
+  it('5279: başka iş için getirilmişse sorar; onaylanınca aynı satır onayla gider ve sonucu söylenir', async () => {
+    const neden = "Bu malzemenin 40'ı UE-ORN-71 için getirildi. Gönderirseniz o iş eksik kalır.";
+    const { istekler, panel } = await ac({ istekler: [arabada(1, 50)] }, {
+      'POST /stok/sepet/gonder': (g) => ((g as { satirlar: { baskaIsOnayi?: unknown }[] }).satirlar[0]!.baskaIsOnayi === undefined
+        ? json(200, { teslimler: [], kalanlar: [{ satirId: 50, neden, baskaIs: [{ uretimEmriId: 71, emirNo: 'UE-ORN-71', miktar: '40', birim: 'adet' }] }] })
+        : json(200, { teslimler: [{ satirId: 50, teslimNo: 'TS-9' }], kalanlar: [] })),
+    });
+    fireEvent.click(await within(panel).findByRole('button', { name: /^ORN Torna: arabadaki/ }));
+    await kontrolKutusu();
+    await onayla();
+    const soru = await screen.findByRole('dialog', { name: 'Başka iş için getirildi' });
+    expect(within(soru).getByText(neden)).toBeTruthy();
+    fireEvent.click(within(soru).getByRole('button', { name: 'Yine de gönder' }));
+    await yazdi('1 kalem bırakıldı, yolda.');
+    const [ilk, ikinci] = yazilan(istekler, '/stok/sepet/gonder') as { satirlar: object[] }[];
+    expect(ikinci).toEqual({ ...ilk, satirlar: [{ ...ilk!.satirlar[0], baskaIsOnayi: [{ uretimEmriId: 71, miktar: '40' }] }] });
+  });
+
   it('azı bırakılır, kalanı arabada kalır; fazlası yazılamaz', async () => {
     const { istekler, panel } = await ac({ istekler: [arabada(1, 50)] });
     fireEvent.click(await within(panel).findByRole('button', { name: /^ORN Torna: arabadaki/ }));

@@ -46,6 +46,7 @@ import {
   kartGerekir,
   kartLotuSec,
   kartPayliSatir,
+  notuBasa,
   partiSec,
   planaSayilirMi,
   refakatEtiketi,
@@ -84,6 +85,7 @@ import {
   teslimdenAlanKollariKilitle,
   yoldaykenSayilaniKapat,
 } from './eksi-kapat.ts';
+import { baskaIsiSorarak, baskaIstenEksilen, type BaskaIsSorusu } from './baska-is-payi.ts';
 import { bakiyeDegistir, belgeNo, hareket, korumali, siraliKilitle, teslimYaz } from './ortak.ts';
 import {
   istisnayiTekLotaBagla,
@@ -187,7 +189,8 @@ export async function kartsizAlmaEngeli(db: Db, t: { uretimEmriId: number | null
 // Teslim et: stok yazılmaz, kayıt "yolda" açılır; parça olduğu statü ve partiyle gider. Aynı kaynak kimliği ikinci teslim açmaz.
 // bolunenParca: bölünen teslimin ilkinden sonraki parçası; isteğin yoldaki teslimi o bölmenin önceki parçasıdır, yeni teslimi engellemez.
 // takimhane: Takımhane'nin kendi komutudur; refakat kartı emirdeki parçanın malzemesini izler; takımhane takımı emre bağlı gitse de parça malzemesi değildir, kart açmaz.
-export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi, bolunenParca = false, takimhane = false): Promise<TeslimCevabi> {
+// soru (5279): kişinin elle gönderimi başka işin hammaddesini de alıyorsa buraya yazılır; içeriden yazılan teslimde null'dır, sorulmaz.
+export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi, bolunenParca = false, takimhane = false, soru: BaskaIsSorusu | null = null): Promise<TeslimCevabi> {
   const kaynakKimligi = `kisi:${k.id}:${g.kaynakKimligi}`.slice(0, 120);
   const onceki = await sorgular.teslimKaynaktan(db, kaynakKimligi);
   if (onceki) return teslimOku(db, onceki.id);
@@ -240,7 +243,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     if (p.tur === 'secim-gerekli') {
       // 1229 a: miktar partilere en eskiden bölünür (eksiden çevrilen lotsuz parça lotlu parçayla birlikte gider).
       const istekEmri = g.uretimEmriId != null || g.istekId == null ? null : (await sorgular.istekBul(db, Number(g.istekId)))?.uretimEmriId ?? null;
-      return bolunmusTeslim(db, k, istekEmri === null ? g : { ...g, uretimEmriId: istekEmri }, kaynak, statuId, kalite, takimhane);
+      return bolunmusTeslim(db, k, istekEmri === null ? g : { ...g, uretimEmriId: istekEmri }, kaynak, statuId, kalite, takimhane, soru);
     }
     partiId = p.partiId;
   }
@@ -323,6 +326,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     // Kilidi beklerken eksi başka teslimle kapanmış olabilir.
     if (kapaliEksisine && await eksiyeGider() === 'kapatmaz') throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
     await kartPayiDenetimi?.();
+    const baskasinin = await baskaIstenEksilen(db, soru, { malzemeId, konumId: kaynak, partiId, statuId, kaliteDurumu: kalite, miktar: binde(g.miktar), uretimEmriId, hedefKonumId: hedef });
     // D5: lotun bir kısmı gidiyorsa giden kısım aynı işlemde yeni lot olur; teslim yeni lotun partisiyle açılır.
     if (lotGonderimi === 'bolme') {
       bolunen = await lotuBol(db, k.id, refakat!, { malzemeId, partiId: lotPartisi!, konumId: kaynak, statuId, kalite, miktar: binde(g.miktar) });
@@ -338,7 +342,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     if (kartKarari?.zorunlu === true && acilan === null && await sorgular.acikRefakatPartisi(db, uretimEmriId!, partiId!) === null) throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
     return teslimYaz(db, {
       no: await belgeNo(db, 'stok.teslim-no', 'stok_teslim'), kaynakKimligi, malzemeId, miktar: g.miktar, partiId, statuId, kaliteDurumu: kalite, kaynakKonumId: kaynak, hedefKonumId: hedef,
-      uretimEmriId, istekId, aciklama: birak ? (aciklama === null ? birakmaNotu(alici !== null) : `${birakmaNotu(alici !== null)} · ${aciklama}`).slice(0, 200) : aciklama,
+      uretimEmriId, istekId, aciklama: notuBasa(baskasinin, birak ? (aciklama === null ? birakmaNotu(alici !== null) : `${birakmaNotu(alici !== null)} · ${aciklama}`).slice(0, 200) : aciklama),
       gonderenKisiId: k.id, aliciKisiId: alici?.kisiId ?? null, itirazSonu: birak ? await birakmaItirazSuresi(db, hedef, kaynak) : null,
       ...(isEmriId === undefined ? {} : { isEmriId }),
     });
@@ -370,6 +374,9 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
   } else await teslimYoldaBildir(db, k.id, id);
   return kartliCevap(await teslimOku(db, id), acilan);
 }
+// Kişinin elle gönderimi. Üretim akışından düzeltme (`akis`) adımın çıktısını taşır, sorulmaz.
+export const elleGonder = (db: Db, k: Kullanici, g: TeslimGonderGovdesi): Promise<TeslimCevabi> =>
+  baskaIsiSorarak(db, g.baskaIsOnayi, 'gonder', (soru) => teslimGonder(db, k, g, false, false, g.akis === undefined ? soru : null));
 // 3619: yoldaki teslimi alacak taraf, teslimi gerçekten alabilenlerdir (teslim-al ucu stok.istek, teslimAlaniDenetle kapsam ya da
 // stok.transfer ister): alıcı kişi belliyse yalnız o; hedef istasyonsa ona bugün atanmış, iş merkezi kapsamı tutan ve stok.istek taşıyanlar;
 // hedef depoysa stok.istek ve stok.transfer taşıyanlar. Depo dalında yönetici rolünü taşıyan alınmaz: yönetici bütün işlemleri taşıdığı
@@ -407,7 +414,7 @@ export const yoldaGoreviniKapat = (db: Db, t: TeslimHam): Promise<number> => bil
 const kartliCevap = (c: TeslimCevabi, acilan: AcilanKart | null): TeslimCevabi => (acilan === null ? c : { ...c, acilanKartlar: [acilan] });
 // Bölünen teslimin her parçası kendi partisiyle ayrı kayıttır; kaynak kimliği parça sırasıyla türetilir, aynı istek ikinci kez gelirse
 // ilk parçadan tanınır ve aynı kayıtlar döner.
-async function bolunmusTeslim(db: Db, k: Kullanici, g: TeslimGonderGovdesi, kaynak: number, statuId: number | null, kalite: KaliteDurumu, takimhane: boolean): Promise<TeslimCevabi> {
+async function bolunmusTeslim(db: Db, k: Kullanici, g: TeslimGonderGovdesi, kaynak: number, statuId: number | null, kalite: KaliteDurumu, takimhane: boolean, soru: BaskaIsSorusu | null): Promise<TeslimCevabi> {
   const parcaKimligi = (i: number) => `${g.kaynakKimligi}:${String(i + 1)}`;
   const teslimler: TeslimCevabi['teslim'][] = [];
   for (let i = 0, t = await sorgular.teslimKaynaktan(db, `kisi:${k.id}:${parcaKimligi(0)}`.slice(0, 120)); t; i += 1, t = await sorgular.teslimKaynaktan(db, `kisi:${k.id}:${parcaKimligi(i)}`.slice(0, 120))) {
@@ -428,7 +435,7 @@ async function bolunmusTeslim(db: Db, k: Kullanici, g: TeslimGonderGovdesi, kayn
   }
   const acilanKartlar: AcilanKart[] = [];
   for (const [i, p] of bolme.entries()) {
-    const c = await teslimGonder(db, k, { ...g, kaynakKimligi: parcaKimligi(i), partiId: p.partiId, miktar: bindenMetin(p.miktar) }, i > 0, takimhane);
+    const c = await teslimGonder(db, k, { ...g, kaynakKimligi: parcaKimligi(i), partiId: p.partiId, miktar: bindenMetin(p.miktar) }, i > 0, takimhane, soru);
     teslimler.push(c.teslim);
     acilanKartlar.push(...(c.acilanKartlar ?? []));
   }

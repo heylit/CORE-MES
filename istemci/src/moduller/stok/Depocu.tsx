@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
-import type { GoturulecekCevabi, GoturulecekIstek, SepetCevabi, SepetEkleGovdesi, SepetSatiri, SepetTeslimEtCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { BaskaIsOnayi, GoturulecekCevabi, GoturulecekIstek, SepetCevabi, SepetEkleGovdesi, SepetSatiri, SepetTeslimEtCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { AcilirBolum, AramaKutusu, Dugme, DurumKutusu, KodOkuyucu, okutmaSesi, Pencere, Rozet, useBildirim, useOkutmaGecmisi, type KomutIsleyici, type OkutmaTonu, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { AgHatasi, ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -71,11 +71,13 @@ export function DepoIsleri({ gorunum, kutu, komut, alt }: { gorunum: 'goturulece
   const sessiz = () => true;
   const al = useStokKomutu((g: SepetEkleGovdesi) => korumaliPost<SepetCevabi>('/stok/sepet/satir-ekle', g), null, undefined, sessiz);
   const cikar = useStokKomutu((g: { id: number }) => api.post<SepetCevabi>(`/stok/sepet/satirlar/${String(g.id)}/sil`, {}), 'Arabadan çıkarıldı.');
-  const birak = useStokKomutu(async (g: { satirId: number; miktar: string; kaynakKimligi: string }) => {
-    const c = await korumaliPost<SepetTeslimEtCevabi>('/stok/sepet/gonder', { satirlar: [{ satirId: g.satirId, miktar: g.miktar }], kaynakKimligi: g.kaynakKimligi });
+  const birak = useStokKomutu(async ({ satirId, miktar, kaynakKimligi, baskaIsOnayi }: { satirId: number; miktar: string; kaynakKimligi: string; baskaIsOnayi?: BaskaIsOnayi }) => {
+    const c = await korumaliPost<SepetTeslimEtCevabi>('/stok/sepet/gonder', { satirlar: [{ satirId, miktar, ...(baskaIsOnayi === undefined ? {} : { baskaIsOnayi }) }], kaynakKimligi });
     const kalan = c.kalanlar[0];
-    if (kalan) throw new ApiHatasi(409, { kod: 'CAKISMA', mesaj: kalan.neden });
+    if (kalan) throw new ApiHatasi(409, kalan.baskaIs === undefined ? { kod: 'CAKISMA', mesaj: kalan.neden } : { kod: 'ONAY_GEREKLI', mesaj: kalan.neden, ayrinti: { eylem: 'gonder', baskaIs: kalan.baskaIs } });
     kartGidiyor(c.acilanKartlar);
+    // Onay penceresinden gönderilende kutu kapanmıştır; sonucu söyleyecek başka yer yoktur.
+    if (baskaIsOnayi !== undefined) bildir('tamam', '1 kalem bırakıldı, yolda.');
   }, null, undefined, sessiz);
   const degistir = useStokKomutu((g: { id: number; miktar: string }) => api.post(`/stok/sepet/satirlar/${String(g.id)}/degistir`, { miktar: g.miktar }), null, undefined, sessiz);
   const devral = useStokKomutu((g: { id: number; kisiId: number }) => korumaliPost<SepetCevabi>(`/stok/sepet/satirlar/${String(g.id)}/devral`, { kisiId: g.kisiId }), null, undefined, sessiz);
