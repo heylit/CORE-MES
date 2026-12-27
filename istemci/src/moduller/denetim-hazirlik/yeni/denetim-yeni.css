@@ -37,4 +37,6 @@
 @media print {
   body.tc-dhy-yazdiriliyor > :not(.tc-dhy-yazdirma-alani) { display: none; }
   body.tc-dhy-yazdiriliyor > .tc-dhy-yazdirma-alani { display: block; }
+  /* Ekran boyu gövde kâğıtta sona boş sayfa ekler. */
+  body.tc-dhy-yazdiriliyor { min-block-size: 0; block-size: auto; background: Canvas; }
 }

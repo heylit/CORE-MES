@@ -25,12 +25,12 @@ export function Rapor({ d, firma }: { d: IcDenetimCevabi; firma: string }) {
       <h2>Bulgular</h2>
       {bulgular.length === 0 ? <p>Uygun olmayan bulgu yok.</p> : (
         <table aria-label="Bulgular">
-          <thead><tr><th scope="col">Soru</th><th scope="col">Bulgu</th><th scope="col">Madde</th><th scope="col">Seviye</th><th scope="col">Sorumlu</th><th scope="col">Takip tarihi</th><th scope="col">DÖF</th></tr></thead>
+          <thead><tr><th scope="col" className="tc-dhv-rapor-dar">Soru</th><th scope="col">Bulgu</th><th scope="col">Madde</th><th scope="col" className="tc-dhv-rapor-dar">Seviye</th><th scope="col">Sorumlu</th><th scope="col" className="tc-dhv-rapor-dar">Takip tarihi</th><th scope="col" className="tc-dhv-rapor-dar">DÖF</th></tr></thead>
           <tbody>
             {bulgular.map(({ s, c, no }) => (
               <tr key={s.id}>
-                <td>{no}</td><td>{c.gorulen}</td><td>{maddeMetni(s.maddeler)}</td><td>{seviye(c.seviye)}</td><td>{c.sorumlu?.ad}</td>
-                <td>{c.takipTarihi ? gunMetni(c.takipTarihi) : ''}</td><td>{c.dof ? [c.dof.no, DOF_DURUMU[c.dof.durum]].filter(Boolean).join(', ') : ''}</td>
+                <td className="tc-dhv-rapor-dar">{no}</td><td>{c.gorulen}</td><td>{maddeMetni(s.maddeler)}</td><td className="tc-dhv-rapor-dar">{seviye(c.seviye)}</td><td>{c.sorumlu?.ad}</td>
+                <td className="tc-dhv-rapor-dar">{c.takipTarihi ? gunMetni(c.takipTarihi) : ''}</td><td className="tc-dhv-rapor-dar">{c.dof ? [c.dof.no, DOF_DURUMU[c.dof.durum]].filter(Boolean).join(', ') : ''}</td>
               </tr>
             ))}
           </tbody>
@@ -38,11 +38,11 @@ export function Rapor({ d, firma }: { d: IcDenetimCevabi; firma: string }) {
       )}
       <h2>Sorular ve cevaplar</h2>
       <table aria-label="Sorular ve cevaplar">
-        <thead><tr><th scope="col">No</th><th scope="col">Soru</th><th scope="col">Madde</th><th scope="col">Sonuç</th><th scope="col">Açıklama</th></tr></thead>
+        <thead><tr><th scope="col" className="tc-dhv-rapor-dar">No</th><th scope="col">Soru</th><th scope="col">Madde</th><th scope="col" className="tc-dhv-rapor-dar">Sonuç</th><th scope="col">Açıklama</th></tr></thead>
         <tbody>
           {d.sorular.map((s, i) => (
             <tr key={s.id}>
-              <td>{i + 1}</td><td>{s.metin}</td><td>{maddeMetni(s.maddeler)}</td><td>{s.cevap ? sonucBilgisi(s.cevap.sonuc).ad : 'Cevap yok'}</td>
+              <td className="tc-dhv-rapor-dar">{i + 1}</td><td>{s.metin}</td><td>{maddeMetni(s.maddeler)}</td><td className="tc-dhv-rapor-dar">{s.cevap ? sonucBilgisi(s.cevap.sonuc).ad : 'Cevap yok'}</td>
               <td>{s.cevap?.gorulen ?? s.cevap?.bakilmamaNedeni ?? ''}</td>
             </tr>
           ))}
