@@ -69,6 +69,8 @@
 .tc-hp-adet > label > span { text-align: center; }
 .tc-hp-olcu b { color: var(--stop); }
 .tc-hp-ust label:focus-within { outline: var(--cizgi-kalin) solid var(--hazard); }
+/* Odak çizgisi kutunundur; içindeki alan ikincisini çizmez. */
+.tc-hp-ust input:focus-visible { outline: none; }
 .tc-hp-lot { display: grid; align-content: start; gap: var(--b-3); overflow: auto; padding: var(--b-4) var(--b-3); }
 .tc-hp-lot :is(h3, p) { margin: 0; }
 @media (max-width: 767px) {

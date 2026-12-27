@@ -6,7 +6,7 @@ import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-o
 // 5339: hedefte duran hatalı parça sağlam çıkmaz; büyük tuş, iş akışı, toplu giriş ve bitirme aynı "hedef doldu" kuralına bakar.
 // Paket ve adlar uydurmadır.
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); Reflect.deleteProperty(window, 'innerWidth'); });
 
 const ISTASYONLU: Deneme = { ...OPERATOR, istasyon: 'IST-1' };
 const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
@@ -15,16 +15,16 @@ const HEDEF_ASIMI = 'uretim-emirleri.terminal-hedef-asimi', EKSIK_BITIRME = 'ure
 const HEDEF_DOLDU = /^Hedef doldu, işi bitir/;
 
 interface Kurulum {
-  no: number; hedef: number; iyi: number; tmi?: Record<string, unknown>; kipler?: Record<string, string>; pay?: number;
+  no: number; hedef: number; iyi: number; tmi?: Record<string, unknown>; kipler?: Record<string, string>; pay?: number; opType?: string;
   // Kayıttan sonra sunucunun paketi; yoksa paket eski kalır.
   sonra?: { hedef: number; tmi: Record<string, unknown> };
   geriAlinca?: { hedef: number; tmi: Record<string, unknown> };
 }
-function kur({ no, hedef, iyi, tmi = {}, kipler = {}, pay, sonra, geriAlinca }: Kurulum) {
+function kur({ no, hedef, iyi, tmi = {}, kipler = {}, pay, opType = 'cnc', sonra, geriAlinca }: Kurulum) {
   const id = `tmi-ie-${String(no)}${pay === undefined ? '' : `-p${String(pay)}`}`, emirNo = `UE-DENEME-${String(no)}`;
   const h = { surum: 1, hedef, iyi, tmi: { hatali: 0, ...tmi } as Record<string, unknown>, okunmaz: false, hatali: [] as unknown[], okuma: 0, iptal: 0, sonra };
   const paket = () => ({
-    id, no: emirNo, opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
+    id, no: emirNo, opType, st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
     target: h.hedef, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '', plan: [], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
     status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: { emirId: no, isEmriId: no, opNo: 10, saglam: h.iyi, ...h.tmi },
   });
@@ -204,9 +204,30 @@ describe('5339 hatalı ayrılınca hedef dolar', () => {
       if (kip === 'durdur') return;
       fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
       if (kip === 'gec') expect(g.getByRole('alert').textContent).toContain('Hedef 10, bu girişle 1 adet fazla olur.');
-      else expect((await screen.findByRole('dialog', { name: 'Hedef adede ulaşıldı' }, { timeout: 10000 })).textContent).toContain('Bu girişle 1 adet fazla olur');
+      else {
+        const p = await screen.findByRole('dialog', { name: 'Hedef adede ulaşıldı' }, { timeout: 10000 });
+        expect(p.textContent).toContain('Bu girişle 1 adet fazla olur');
+        fireEvent.click(within(p).getByRole('button', { name: 'Kalan 4 adedi yaz' }));
+        await waitFor(() => { expect(h.iyi).toBe(10); }, { timeout: 10000 });
+      }
     }, 60000);
   }
+
+  // Kabul, kalite ve SmartES sayımlı işte sayımı sayaç yürütmez; hedefleri hatalıyla değişmez.
+  it.each([
+    ['sayaçla sayılan işte hatalı düşülmüş hedefi', 520, {}, 'cnc', '10 / 10'],
+    ['SmartES sayımlı işte tam hedefi', 521, { sayimKaynagi: 'smartes' }, 'cnc', '10 / 11'],
+    ['kalite işinde tam hedefi', 522, {}, 'kalite', '10 / 11'],
+  ])('telefonda alttaki iş çubuğu %s yazar', async (_ad, no, tmi, opType, yazi) => {
+    Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
+    kur({ no, hedef: 11, iyi: 10, pay: 1, opType, tmi: { hatali: 1, paydaHatali: 1, ...tmi } });
+    arkonAc('/uretim-terminali');
+    const gezinme = within(await screen.findByRole('navigation', { name: 'Terminal görünümleri' }, { timeout: 10000 }));
+    await waitFor(() => { expect(document.body.textContent).toContain('Op 10 · Torna'); }, { timeout: 10000 });
+    fireEvent.click(gezinme.getByRole('button', { name: /^Sıradaki/ }));
+    const cubuk = await screen.findByRole('group', { name: 'Şimdiki iş' }, { timeout: 10000 });
+    expect(cubuk.querySelector('small')?.textContent).toMatch(new RegExp(`^${yazi} · `));
+  }, 60000);
 
   it('hatalı toplamı bilinmeyen işte bugünkü kural sürer', async () => {
     const h = kur({ no: 508, hedef: 11, iyi: 10, tmi: { hatali: undefined } });

@@ -137,7 +137,7 @@ const ISLER_DUGMESI = /^(İşler|Sıradaki)\s*\d*$/;
 // Geniş ekranda liste yan panelde kart, dar ekranda pencerede tablo satırıdır. İş zaten ekrandaysa dokunulmaz, "zaten ekranda" döner.
 export async function listedenSec(sayfa: Page, ne: string, metinler: readonly (string | RegExp)[]): Promise<'secildi' | 'zaten ekranda'> {
   await tikla('Sıradaki', dugme(sayfa, ISLER_DUGMESI));
-  let satir = sayfa.locator('.tc-ay1-is').or(sayfa.getByRole('dialog').locator('tbody tr'));
+  let satir = sayfa.locator('.tc-sk').or(sayfa.getByRole('dialog').locator('tbody tr'));
   for (const m of metinler) satir = satir.filter({ hasText: m });
   const o = await bekleGorunsun(ne, satir);
   if (await o.getAttribute('aria-pressed') === 'true') return 'zaten ekranda';

@@ -208,7 +208,7 @@ export function HataliPenceresi({ nedenler, sayim = null, yukleniyor, kapat, kay
             </div>
           </div>
         ) : (
-          <NedenSayfasi ad="Hata nedeni" gruplar={gruplar.map((x) => ({ ...x, nedenler: x.nedenler.map(karo) }))} ust={sik.map(karo)} grup={grup} grupSec={grupYaz} secili={kod} sec={kodYaz}
+          <NedenSayfasi ad="Hata nedeni" gruplar={gruplar.map((x) => ({ ...x, nedenler: x.nedenler.map(karo) }))} ust={sik.slice(0, 4).map(karo)} grup={grup} grupSec={grupYaz} secili={kod} sec={kodYaz}
             sigmaAnahtari={`${String(sayilmis === null)}|${String(olcu === null)}|${String(uyari === null)}`} />
         )}
       </div>

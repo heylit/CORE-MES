@@ -12,10 +12,10 @@ const paket = (n: number) => ({
 
 // Beş parçada bir ölçü: iş sürerken Şimdi satırı ölçüyü ister.
 const NUMUNELI = { plan: [{ id: 1, nom: 'Ø40', tol: '±0.05', min: 39.95, max: 40.05, tool: 'Kumpas', m: 'man', x: 0, y: 0 }], samp: [{ id: 'n1', when: 'every', n: 5, who: ['op'], items: [1] }] };
-type Ek = Partial<Pick<ReturnType<typeof paket>, 'note' | 'mc' | 'part' | 'partNo' | 'proje'>> & Partial<typeof NUMUNELI> & { sonuc?: { state: string; good: number }; ikinciParca?: string };
-async function ac(page: Page, git: (yol: string) => Promise<void>, buyuk = false, { sonuc, ikinciParca, ...ek }: Ek = {}): Promise<void> {
+type Ek = Partial<Pick<ReturnType<typeof paket>, 'note' | 'mc' | 'part' | 'partNo' | 'proje'>> & Partial<typeof NUMUNELI> & { sonuc?: { state: string; good: number }; ikinciParca?: string; ikinciMakine?: string };
+async function ac(page: Page, git: (yol: string) => Promise<void>, buyuk = false, { sonuc, ikinciParca, ikinciMakine, ...ek }: Ek = {}): Promise<void> {
   const t = String(Date.now());
-  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: { ...paket(n), ...ek, ...(n === 2 && ikinciParca !== undefined ? { part: ikinciParca } : {}), id: `${t}-${String(n)}` } })) } }));
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: { ...paket(n), ...ek, ...(n === 2 && ikinciParca !== undefined ? { part: ikinciParca } : {}), ...(n === 2 && ikinciMakine !== undefined ? { mc: ikinciMakine } : {}), id: `${t}-${String(n)}` } })) } }));
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
   // İlk işin kaydı (durum ve iyi adet) tarayıcıda uydurulur: sunucu emir bağı olmayan pakete sayım yazmaz.
   if (sonuc) {
@@ -75,6 +75,8 @@ async function ilkEkranda(page: Page, oge: ReturnType<Page['locator']>): Promise
   expect(k!.y + k!.height).toBeLessThanOrEqual((alt?.y ?? page.viewportSize()!.height) + 1);
 }
 
+const satirSayisi = (e: Element) => { const c = getComputedStyle(e); return e.getBoundingClientRect().height / (parseFloat(c.lineHeight) || parseFloat(c.fontSize) * 1.2); };
+
 test.describe('telefon', () => {
   test.beforeEach(({}, bilgi) => { test.skip(bilgi.project.name !== 'g360', 'telefon düzeni'); });
 
@@ -120,19 +122,14 @@ test.describe('telefon', () => {
     await expect(mini).toHaveCount(0);
   });
 
-  // Arayüz tur 2 (b2): %130 yazıda İşler kartında istasyon ve makine kodu tireden bölünmez (tek satır, gerekirse makine adı alta iner).
-  test('%130 yazıda İşler kartında kodlar tireden bölünmez', async ({ page, ac: git }) => {
+  test('%130 yazıda Sıradaki listesinde makine ve emir kodu bölünmez, taşmaz', async ({ page, ac: git }) => {
     await ac(page, git, true);
     await gezinme(page).getByRole('button', { name: 'Sıradaki' }).click();
-    const yer = page.locator('.tc-ay1-is-yer').first();
-    await expect(yer).toBeVisible();
-    const bolunen = await yer.locator(':scope > span').evaluateAll((l) => l.flatMap((sp) => [...sp.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => {
-      const r = document.createRange(); r.selectNodeContents(n);
-      return { kod: n.textContent, satir: new Set([...r.getClientRects()].filter((k) => k.width > 1).map((k) => Math.round(k.y / 4))).size };
-    })).filter((x) => x.satir > 1));
-    expect(bolunen).toEqual([]);
-    const tasan = await yer.evaluate((y) => y.scrollWidth > y.clientWidth + 1);
-    expect(tasan).toBe(false);
+    const kodlar = page.locator('.tc-sk-grup > b, .tc-sk-emir');
+    await expect(kodlar.first()).toBeVisible();
+    expect(Math.max(...await kodlar.evaluateAll((l) => l.map((e) => e.getClientRects().length)))).toBe(1);
+    for (const k of await kodlar.all()) expect(await k.evaluate(satirSayisi)).toBeLessThan(2);
+    expect(await page.locator('.tc-sk').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
   });
 
   for (const buyuk of [false, true]) test(`içerik alt bölgenin üstünde biter (en alta kaydırınca son öğe görünür)${buyuk ? ', %130 yazı' : ''}`, async ({ page, ac: git }) => {
@@ -323,16 +320,15 @@ test.describe('tam ekran iş (sürüm 3)', () => {
 
   // Gözden geçirme 09.12: uzun adlı iş kartı kısa kalır (parça adı en çok iki satır, ayrıntılar tek satır); Aktif iş başlığının alt satırı düz yazı, en çok iki satır.
   const UZUN_IS: Ek = { part: 'ORN FLANŞ GÖVDESİ ÇİFT TARAFLI YATAK KAPAĞI SAĞ UZUN', partNo: 'ORN-MM-000012345-ALT-B', proje: 'ORN-PROJE-UZUN-ADLI-MUSTERI-SIPARISI-7', sonuc: { state: 'running', good: 12 } };
-  const satirSayisi = (e: Element) => { const c = getComputedStyle(e); return e.getBoundingClientRect().height / (parseFloat(c.lineHeight) || parseFloat(c.fontSize) * 1.2); };
   test('%130 yazıda uzun adlı iş kartında parça adı en çok iki satır, ayrıntılar tek satır', async ({ page, ac: git }) => {
     await ac(page, git, true, UZUN_IS);
     await gezinme(page).getByRole('button', { name: 'Sıradaki' }).click();
-    const kart = page.locator('.tc-ay1-is').first();
+    const kart = page.locator('.tc-sk').first();
     await expect(kart).toBeVisible();
-    expect(await kart.locator('.tc-ay1-is-parca').evaluate(satirSayisi)).toBeLessThanOrEqual(2.2);
-    const ayrinti = await kart.locator('.tc-ay1-is-ayrinti > span').evaluateAll((l) => l.map((e) => ({ y: (e.textContent ?? '').slice(0, 12), h: e.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(e).fontSize) })));
+    expect(await kart.locator('.tc-sk-ad > b').evaluate(satirSayisi)).toBeLessThanOrEqual(2.2);
+    const ayrinti = await kart.locator('.tc-sk-emir, .tc-sk-olgu > span').evaluateAll((l) => l.map((e) => ({ y: (e.textContent ?? '').slice(0, 12), h: e.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(e).fontSize) })));
     for (const a of ayrinti) expect(a.h, JSON.stringify(a)).toBeLessThan(a.fs * 2);
-    await expect(kart.locator('.tc-ay1-is-ayrinti > span', { hasText: 'ORN-PROJE' })).toHaveCSS('text-overflow', 'ellipsis');
+    await expect(kart.locator('.tc-sk-op')).toHaveCSS('text-overflow', 'ellipsis');
   });
 
   test('İş ayrıntısı Aktif iş: başlık altındaki parça ve kod satırı düz yazı, en çok iki satır; Kimlik tam yazar', async ({ page, ac: git }, bilgi) => {
@@ -349,21 +345,16 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     await expect(pencere.getByText('ORN FLANŞ GÖVDESİ ÇİFT TARAFLI YATAK KAPAĞI SAĞ UZUN', { exact: true })).toBeVisible();
   });
 
-  // Arayüz K3 biçim 1-4: İşler kartında makine kodu simgesiyle tek satır (üç nokta); kısaltılmış şeritte ok; Aktif iş satırında ayıraç satır sonunda kalmaz;
+  // Arayüz K3 biçim 1-4: uzun makine kodu tek satır (üç nokta); kısaltılmış şeritte ok; Aktif iş satırında ayıraç satır sonunda kalmaz;
   // kısa ekranda şerit gizliyken ünlem durum hapında kalır.
-  test('%130 yazıda İşler kartında uzun makine kodu simgesiyle aynı satırda, üç noktayla biter', async ({ page, ac: git }) => {
-    await ac(page, git, true, { ...UZUN_IS, mc: 'ORN-CNC-TORNA-T12-YATAY' });
+  test('%130 yazıda Sıradaki listesinde uzun makine kodu tek satırda, üç noktayla biter', async ({ page, ac: git }) => {
+    await ac(page, git, true, { ...UZUN_IS, mc: 'ORN-CNC-TORNA-T12-YATAY-ISLEME-MERKEZI-02', ikinciMakine: 'ORN-CNC-T1' });
     await gezinme(page).getByRole('button', { name: 'Sıradaki' }).click();
-    const kod = page.locator('.tc-ay1-is').first().locator('.tc-ay1-is-yer-kod');
-    await expect(kod).toHaveText('ORN-CNC-TORNA-T12-YATAY');
-    const o = await kod.evaluate((e) => {
-      const k = e.getBoundingClientRect(), simge = e.parentElement!.querySelector('svg')!.getBoundingClientRect(), kart = e.closest('.tc-ay1-is')!.getBoundingClientRect();
-      return { uc: getComputedStyle(e).textOverflow, satir: k.height / parseFloat(getComputedStyle(e).fontSize), ayniSatir: Math.abs((k.top + k.bottom) / 2 - (simge.top + simge.bottom) / 2), pay: kart.right - k.right };
-    });
-    expect(o.uc).toBe('ellipsis');
-    expect(o.satir, JSON.stringify(o)).toBeLessThan(2);
-    expect(o.ayniSatir, JSON.stringify(o)).toBeLessThan(6);
-    expect(o.pay, JSON.stringify(o)).toBeGreaterThanOrEqual(8);
+    const kod = page.locator('.tc-sk').first().locator('.tc-sk-makine');
+    await expect(kod).toHaveText('ORN-CNC-TORNA-T12-YATAY-ISLEME-MERKEZI-02');
+    expect(await kod.evaluate((e) => getComputedStyle(e).textOverflow)).toBe('ellipsis');
+    expect(await kod.evaluate(satirSayisi)).toBeLessThan(2);
+    expect(await kod.evaluate((e) => e.closest('.tc-sk')!.getBoundingClientRect().right - e.getBoundingClientRect().right)).toBeGreaterThanOrEqual(8);
   });
 
   test('uzun notun kartı en çok dört satır; tamamı ipucunda, kapat düğmesi kartın içinde', async ({ page, ac: git }) => {
