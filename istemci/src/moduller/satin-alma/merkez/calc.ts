@@ -1,6 +1,6 @@
 import { onayiKalkti, sonTalepOnayi } from "./talep-onayi.ts";
 import { vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
-import type { KayitIzi } from "#paylasilan/kayit-izi.ts";
+import type { KayitIzi, KayitOnayi } from "#paylasilan/kayit-izi.ts";
 import type { OnaysizTedarikci, SiparisGrubuOzeti, SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisDegerlendirmesi } from "#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts";
 import { TALEP_STATU_ADLARI } from "#paylasilan/sozlesme/talep-statu-sabitleri.ts";
@@ -764,6 +764,8 @@ export interface SiparisSatiri {
   degerlendirme: SiparisDegerlendirmesi | null;
   /** 5047: siparişi açan ve son düzenleyen; onaylanmış kararda null. */
   iz: KayitIzi | null;
+  /** Kararın ve sipariş değişikliklerinin yürürlükteki onayları, yeniden eskiye. */
+  onaylar: readonly KayitOnayi[];
   onaysizTedarikci: OnaysizTedarikci | null;
 }
 /** Verilmiş her sipariş bir satır. Geciken ve "bu hafta" tanımları iş kutusuyla aynıdır (2425): bitmemiş teslim, termin bugünden önce
@@ -812,6 +814,7 @@ export function siparisListesi(bugun: string = todayStr()): SiparisSatiri[] {
       teslimVar: teslim !== "" || hatlar.some((l) => (l.received ?? 0) !== 0 || (l.iade ?? 0) > 0),
       degerlendirme: onaylandi ? null : o.degerlendirme,
       iz: onaylandi ? null : S.siparisIzleri?.get(`${r.id}:${o.qid}`) ?? null,
+      onaylar: r.siparisOnaylari?.find((x) => x.teklifId === o.qid)?.onaylar ?? [],
       onaysizTedarikci: onaylandi ? null : o.onaysizTedarikci,
     };
   }));

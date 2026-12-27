@@ -57,7 +57,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import { fasonYolu } from '#paylasilan/fason-kontrol.ts';
 import { iadeDusumu, iadeSonucu, type IadeLotu } from '#paylasilan/iade-beklentisi.ts';
 import {
-  IADE_ILETILERI, iadeBeklemeEngeli, teslimKaydiVarMi, ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, formKalemiKilitliMi, basamakEsigiReddi, teklifIstegiKalemReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozu, talepOnayiVekaletDortGozu, talepStatusu, tamTalepStatusu, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararGecerliOnayliMi, kayitsizFirmaReddi, kayitsizTeklifler, firmaBaglamaReddi, kararOnayliMi, talepFisiGiderMi,
+  IADE_ILETILERI, iadeBeklemeEngeli, teslimKaydiVarMi, ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, formKalemiKilitliMi, basamakEsigiReddi, teklifIstegiKalemReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozu, talepOnayiVekaletDortGozu, talepStatusu, tamTalepStatusu, onayKisisiIzleri, talebinOnaylari, siparisOnaylari, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararGecerliOnayliMi, kayitsizFirmaReddi, kayitsizTeklifler, firmaBaglamaReddi, kararOnayliMi, talepFisiGiderMi,
   KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, onaysizKartReddi, satinAlinabilirKartReddi, satinAlmaAdimiDegisti, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logodanIptalEngeli, logodanAlinanKayitReddi, logodanAlinanSiparisReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
   fasonPlanGunleri, type FasonPlanGunleri, fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, uygulananKartReddi, type KalemBagi, type KalemEmirHali, emirIptaliGosterilirMi, emirleKapatilirMi, baskasininTalebi, kalemGeleni, musteriTerminli, surecIzni, talepOlaylari, sebepSec, talepSebebi, teklifOzeti,
   fasonKirilimlari, fasonSureOrnekleri, fasonSuresiTahmini, fasonTerminUyumu, talepEdenDurumu, talepEdenGovdeDurumu, talepEdenGorunumu, avansAsimi, gerceklesenKosul, planGerceklesenFarki, talepKartiReddi, tamGorurMu, fiyatGorurMu, fiyatsizAyar, fiyatsizGorunum, talasFiyatiGorurMu, teklifKuru, teslimDurumu, gkkKalitesi, gkkSonucu, odemePlaniHedefi, varsayilanOdemePlani,
@@ -339,7 +339,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
       cizimSayisi: cizimSayilari.get(talepCizimiKaydi(t.id)) ?? 0, rfqNo: t.rfqNo,
       logodanAlindi: talepLogodanMi(t.logoBagli, grup(a.hareketler, t.id), grup(a.siparisler, t.id)),
     };
-  }).map((t) => ({ ...t, statu: talepStatusu(t) }));
+  }).map((t) => ({ ...t, statu: talepStatusu(t), siparisOnaylari: siparisOnaylari(t) }));
 }
 
 // 2611 a: talepteki projelerin kodu ve adı (projeler modülünden); bulunamayan proje haritada yoktur, çıktıda null olur (kod uydurulmaz). Proje sayısı küçüktür; bütün liste tek sorguyla okunur.
@@ -838,7 +838,7 @@ export async function taleplerim(db: Db, k: Kullanici, sinir: number, kapsam: 'b
       const b = { ...musteriTerminli(taban[i]!, musteriTerminleri), ...duzenlemeler.get(t.id),
         statu: tamTalepStatusu(t, t.birlesme == null ? undefined : birlesenler.get(t.birlesme.talepId)), ...talepEkAlanlari(t, gorunenler[i]!, k, birlesenler, baglar, dortGoz), proje: projeler.get(t.id) ?? null,
         inceleme: incelemeler.get(t.id) ?? null, ...(sayilar.has(t.id) ? { sayi: sayilar.get(t.id)! } : {}) };
-      return { ...(b.benim ? b : baskasininTalebi(b, k.islemler)), iz: izler[i]! };
+      return { ...(b.benim ? b : baskasininTalebi(b, k.islemler)), iz: izler[i]!, onaylar: talebinOnaylari(t.talepOnaylari ?? []) };
     }),
     toplam: satirlar.length,
   };

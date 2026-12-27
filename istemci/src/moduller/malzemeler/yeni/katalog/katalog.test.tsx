@@ -647,10 +647,26 @@ describe('4520 a: sade katalog tablosu', () => {
     await screen.findByText('HM-IZ-00001');
     expect(within(tablo()).getByTitle('Düzenleyen: ORN Düzenleyen, 20.10.2026 09:00')).toBeTruthy();
     const adlar = within(tablo()).getAllByRole('columnheader').map((h) => h.getAttribute('aria-label') ?? h.textContent?.trim());
-    expect(adlar.at(-1)).toBe('Açan / düzenleyen');
+    expect(adlar.slice(-2)).toEqual(['Açan / düzenleyen', 'Onaylayan']);
     const kodlar = () => [...tablo().querySelectorAll('tbody .tc-tk-kod')].map((h) => h.textContent);
     fireEvent.click(within(tablo()).getByRole('button', { name: /^Açan \/ düzenleyen(?! sütunu)/ }));
     expect(kodlar()).toEqual(['HM-IZ-00002', 'HM-IZ-00001']);
+  });
+
+  test('5047: Onaylayan ada göre iki yönde sıralanır, onaysız kart hep sondadır', async () => {
+    const onayli = (kimlik: string, no: number, kod: string, ad: string | null) => ({
+      ...satir(kimlik, no, ornekKayit(kimlik, kod, `Deneme ${kimlik}`)), onaylar: ad === null ? [] : [{ ad, zaman: '2026-10-20T09:00:00+03:00', vekaleten: null, ne: null }],
+    });
+    kur(OKUYAN, kartlar(onayli('m1', 1, 'HM-ON-00001', null), onayli('m2', 2, 'HM-ON-00002', 'ORN Zeki'), onayli('m3', 3, 'HM-ON-00003', 'ORN Ali')));
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-ON-00001');
+    const kodlar = () => [...tablo().querySelectorAll('tbody .tc-tk-kod')].map((h) => h.textContent);
+    const baslik = () => within(tablo()).getByRole('button', { name: /^Onaylayan(?! sütunu)/ });
+    fireEvent.click(baslik());
+    expect(kodlar()).toEqual(['HM-ON-00003', 'HM-ON-00002', 'HM-ON-00001']);
+    fireEvent.click(baslik());
+    expect(kodlar()).toEqual(['HM-ON-00002', 'HM-ON-00003', 'HM-ON-00001']);
+    expect(within(tablo()).getByText('ORN Zeki')).toBeTruthy();
   });
 
   test('kayıtlı kişisel gruplama ve sütun tercihi korunur', async () => {

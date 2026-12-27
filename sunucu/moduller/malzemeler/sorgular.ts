@@ -41,10 +41,15 @@ const LISTEDEKILER = `(${DEGISENLER} OR no = ANY($2::int[]))`;
 
 export function katalogKartlari(
   db: Db, sonra: string | null, gizli: readonly number[], d: Dilim,
-): Promise<{ kimlik: string; no: number; kayit: Record<string, unknown> | null; surum: number; acanId: number; acilis: string; duzenleyenId: number; duzenleme: string }[]> {
+): Promise<{
+  kimlik: string; no: number; kayit: Record<string, unknown> | null; surum: number; acanId: number; acilis: string; duzenleyenId: number; duzenleme: string;
+  onayDurumu: string; gonderenId: number | null; onaylayanId: number | null; onaylama: string | null; damga: unknown;
+}[]> {
   return db.sorgu(
     `SELECT kimlik, no, CASE WHEN onay_durumu = 'iptal' OR no = ANY($2::int[]) THEN NULL ELSE kayit END AS kayit, surum,
-            acan_kisi_id AS "acanId", ${zamanMetni('acilma')} AS acilis, guncelleyen_kisi_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme
+            acan_kisi_id AS "acanId", ${zamanMetni('acilma')} AS acilis, guncelleyen_kisi_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme,
+            onay_durumu AS "onayDurumu", gonderen_kisi_id AS "gonderenId", onaylayan_kisi_id AS "onaylayanId", ${zamanMetni('onaylama')} AS onaylama,
+            kayit #> '{onay,onay}' AS damga
        FROM malzeme_katalog_karti WHERE ${LISTEDEKILER} ORDER BY no LIMIT $3 OFFSET $4`,
     [sonra, [...gizli], d.sinir, d.atla],
   );
