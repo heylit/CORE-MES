@@ -5,7 +5,7 @@ import {
 import { sayi } from '../bicim.ts';
 import { doluSatir } from './bekleyen.ts';
 import {
-  adimAdi, adimCarpani, adimSuresi, catalFarki, ciktiAdaylari, ciktiEngeli, dalHatasi, disKontrolMu, fasonMu, icerideMi, islemSuresiBos, istasyonBos, kontrolOperasyonuMu, REV_DURUMU, terminBos,
+  acikRevizyon, adimAdi, adimCarpani, adimSuresi, catalFarki, ciktiAdaylari, ciktiEngeli, dalHatasi, disKontrolMu, fasonMu, icerideMi, islemSuresiBos, istasyonBos, kontrolOperasyonuMu, REV_DURUMU, terminBos,
   topluTasi, turKisa, type Adim, type Dugum,
 } from './kurallar.ts';
 import { tercihOku, tercihYaz, type RotaEkrani } from './ortak.tsx';
@@ -15,6 +15,7 @@ import {
   type ParcaHali, type ParcaSonucu, type TabloParcasi, type TabloSatiri,
 } from './rotaTablosu.ts';
 import { DIS_KONTROL_METNI, FASON_METNI, opMetni, tabloKatalogu, yerMetni } from './tabloCozum.ts';
+import { duzenlemeAcar } from '../yetki.ts';
 import { atlananParcalar, olayiCevir } from './tabloOlayi.ts';
 import { TABLO_SUTUNLARI, sutunEnleri, takimSutunlari, type TabloTakimi } from './tabloSutunlari.ts';
 import { sureMetni } from './SureSeridi.tsx';
@@ -479,6 +480,9 @@ export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk,
         geriAl={duzen.donebilir(urunler, 'geri') ? () => { duzen.geriAlSon(urunler, 'geri'); } : null} yinele={duzen.donebilir(urunler, 'ileri') ? () => { duzen.geriAlSon(urunler, 'ileri'); } : null}
         mesaj={mesaj} bildir={bildir} etkinDegisti={etkinDegisti} enler={enler} enDegisti={(x) => { setEnler(x); tercihYaz('tablo-enler', JSON.stringify(x)); }} aracEki={aracEki} ozet={ozet} kol={kol}
       />
+      {!duzen.mesgul && duzen.adimlar(kok.id).length === 0 && duzenlemeAcar(r.yetki, acikRevizyon(duzen.revler(kok.id)) !== null) && (
+        <p className="tc-rr1-ipucu">Rotası yok. Satırlara yaz, Excel&apos;den yapıştır ya da <button type="button" className="tc-ht-bag" onClick={() => { r.urundenAc(kok.id); }}>şablondan ya da benzer üründen başla</button></p>
+      )}
       <OnayPenceresi acik={onay !== null} baslik={onay && onay.ortak.length > 0 ? 'Başka ürünlerde de kullanılan parça değişsin mi?' : onay && onay.taslak.length > 0 ? `${String(onay.taslak.length)} parçada taslak açılsın mı?` : 'Dalın yeri değişsin mi?'}
         onayMetni="Değiştir" vazgec={() => { setOnay(null); kol.current?.odakla(); }} onayla={() => { const o = onay; setOnay(null); if (o) { for (const id of o.ortak) sorulan.current.add(id); isle(o.istek, true); } kol.current?.odakla(); }}>
         {onay && onay.ortak.length > 0 && <><p>Değişiklik, parçanın yeni revizyonu yürürlüğe girince bu ürünlere de geçer:</p><ul>{onay.ortak.map((id) => <li key={id}><b>{kod(id)}</b>: {baskaKullanan(id).map(kod).join(', ')}</li>)}</ul></>}

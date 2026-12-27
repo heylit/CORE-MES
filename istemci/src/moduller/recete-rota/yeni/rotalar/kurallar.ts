@@ -150,6 +150,17 @@ export function birlesebilenDallar(liste: readonly Adim[], i: number): string[] 
 export const dalYaz = (a: Adim, dal: string | null): Adim => ({
   ...a, dal, birlesen: adimBirlesen(a).filter((d) => d !== dal), ...(dal === null && a.adetCarpani != null ? { adetCarpani: null } : {}),
 });
+// Dalın çarpanı tektir: başka dala geçen adım o dalın çarpanını alır. Dalda başka adım yoksa kendi çarpanı kalır.
+export const dalaGecir = (adimlar: readonly Adim[], a: Adim, dal: string | null): Adim => {
+  const es = dal === null ? undefined : adimlar.find((x) => x.id !== a.id && adimDali(x) === dal);
+  return { ...dalYaz(a, dal), ...(es ? { adetCarpani: es.adetCarpani ?? null } : {}) };
+};
+// Son adımı da başka dala geçen dal kalmaz; birleşme işareti de kalkar (yoksa "dalın adımı yok" hatası çıkar).
+export const dalDegistir = (adimlar: readonly Adim[], adimId: string, dal: string | null): Adim[] => {
+  const sonra = adimlar.map((a) => (a.id === adimId ? dalaGecir(adimlar, a, dal) : a));
+  const kalkan = adimlar.flatMap((a) => adimDali(a) ?? []).filter((d) => !sonra.some((a) => adimDali(a) === d));
+  return sonra.map((a) => kalkan.reduce((b, d) => (adimBirlesen(b).includes(d) ? birlesenYaz(b, d, false) : b), a));
+};
 export const adimCarpani = (a: Pick<Adim, 'adetCarpani'>): number => a.adetCarpani ?? 1;
 export const carpanYaz = (a: Adim, v: number | null): Adim => ({ ...a, adetCarpani: v === null || v <= 1 ? null : Math.min(1000, Math.round(v)) });
 export const birlesenYaz = (a: Adim, d: string, sec: boolean): Adim => ({

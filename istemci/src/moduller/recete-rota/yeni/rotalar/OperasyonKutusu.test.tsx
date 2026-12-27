@@ -160,6 +160,27 @@ describe('5358 operasyon kutusu ve temel satır', () => {
     expect(within(bolge).queryByRole('dialog')).toBeNull();
   }, 30000);
 
+  it('hatta taşınan karta, silinince komşu karta odak kalır: ikinci taşıma ve Ctrl+Z klavyeden işler', async () => {
+    kur();
+    const bolge = await ac();
+    // Taşınan adımların numarası sıradan yazılır; kart kimliğiyle izlenir.
+    const kartlar = () => [...hat(bolge).querySelectorAll<HTMLElement>('[data-hk]')].map((x) => x.dataset.hk);
+    const odakta = (key: string, ek = {}) => { fireEvent.keyDown(document.activeElement ?? document.body, { key, ...ek }); };
+    const kart10 = within(hat(bolge)).getByRole('button', { name: 'OP 10 Tornalama' });
+    kart10.focus();
+    fireEvent.click(kart10);
+    odakta('ArrowRight', { altKey: true, shiftKey: true });
+    await waitFor(() => { expect(kartlar()).toEqual(['o20', 'o10', 'o30']); }, BEKLE);
+    odakta('ArrowRight', { altKey: true, shiftKey: true });
+    await waitFor(() => { expect(kartlar()).toEqual(['o20', 'o30', 'o10']); }, BEKLE);
+    // Son adım silinince odak önündekinedir.
+    odakta('Delete');
+    await waitFor(() => { expect(kartlar()).toEqual(['o20', 'o30']); }, BEKLE);
+    expect((document.activeElement as HTMLElement).dataset.hk).toBe('o30');
+    odakta('z', { ctrlKey: true });
+    await waitFor(() => { expect(kartlar()).toEqual(['o20', 'o30', 'o10']); }, BEKLE);
+  }, 30000);
+
   it('listeden satır bir adım kartının üstüne sürüklenip bırakılınca o adımın ardına eklenir', async () => {
     const k = kur();
     const bolge = await ac();
@@ -252,6 +273,24 @@ describe('5358 operasyon kutusu ve temel satır', () => {
     expect(adlar()).toEqual(['Çinko kaplama', 'Çinko nikel kaplama']);
     fireEvent.click(grup);
     expect(adlar()).toHaveLength(3);
+  }, 30000);
+
+  it('1110 a: gruplama iş merkezine çevrilir, istasyonu olmayan "İstasyonsuz" altındadır; seçim yeniden açılışta kalır', async () => {
+    // Aynı operasyon grubunda biri istasyonlu, biri istasyonsuz: iki gruplama ayrı sonuç verir.
+    const d = kaplamali();
+    sunucuKur(YONETICI, { durum: { ...d, opdefs: [...d.opdefs, { ...d.opdefs[0]!, id: '26', code: 'ELI', abbr: 'EL', name: 'El işi', stationId: null }] } });
+    let bolge = await ac();
+    listeAc(bolge);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Gruplama' })).getByRole('button', { name: 'İş merkezi' }));
+    const merkezler = () => within(screen.getByRole('group', { name: 'İş merkezi' })).getAllByRole('button').map((x) => x.textContent);
+    expect(merkezler()).toEqual(['IM1 Talaşlı imalat', 'İstasyonsuz']);
+    expect(adlar()).toEqual(['Tornalama', 'Çinko kaplama', 'Çinko nikel kaplama', 'El işi']);
+    fireEvent.click(screen.getByRole('button', { name: 'IM1 Talaşlı imalat' }));
+    expect(adlar()).toEqual(['Tornalama']);
+    cleanup();
+    bolge = await ac();
+    listeAc(bolge);
+    expect(merkezler()).toEqual(['IM1 Talaşlı imalat', 'İstasyonsuz']);
   }, 30000);
 
   it('yer düğmesi başa, sona ve yeni dala ekletir; son adımdan dal ayrılmaz, nedeni yazar', async () => {

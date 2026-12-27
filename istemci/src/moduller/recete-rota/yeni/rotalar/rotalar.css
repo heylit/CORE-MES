@@ -150,6 +150,7 @@
 }
 .tc-rr1-opl { inline-size: min(calc(var(--b-6) * 15), calc(100vw - 2 * var(--b-2))); max-block-size: min(var(--ekran-boy-60), var(--tc-acilir-sigar, var(--ekran-boy-60))); }
 .tc-rr1-opl p { margin: 0; padding-inline: var(--b-1); }
+.tc-rr1-opl > .tc-rr1-seg { align-self: start; flex: none; }
 .tc-rr1-opl-bilgi { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-rr1-opl-bilgi b { color: var(--ink); }
 .tc-rr1-opl-gruplar { display: flex; flex-wrap: wrap; gap: var(--b-1); }
@@ -524,6 +525,7 @@
 .tc-rr1-hatli-ic { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-2); align-items: start; }
 .tc-rr1-hatli-ic > *, .tc-rr1-hatli-kap > * { min-width: 0; }
 .tc-rr1-hatli-kap { display: contents; }
+.tc-rr1-hatli:not(.tc-rr1-tabloda) > .tc-rr1-hatli-ic > .tc-rr1-insp { scroll-margin-block-start: var(--ekran-boy-40); }
 @container rr1-hatli (min-width: 1200px) {
   .tc-rr1-hatli-ic[data-panel] { grid-template-columns: minmax(0, 1fr) calc(var(--b-6) * 13); }
   .tc-rr1-hatli-ic[data-panel] > .tc-rr1-hatli-kap > .tc-rr1-ss { grid-column: 1 / -1; }

@@ -6,7 +6,7 @@ import { miktar as miktarMetni, sayi, YOK } from '../bicim.ts';
 import {
   operasyonKodu, adimYeriBasligi, adimYeriYaz, girisVarsayilani,
   seritKomsusu, seritteKaydir, adimBirlesen, adimCarpani, adimDali, adimGuncelle, adimOnculleri, adimSurukle, akisKarti, bagimlilikYaz, BAGIMLILIK_SIRASI, birlesebilenDallar, birlesenYaz,
-  adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, CEVRIMDE_PARCA_EN_COK, makineCevrimi, makineCevrimiYaz, cevrimToplami, DAL_HARFLERI, dalBilgileri, dalCarpaniYaz, dalEtiketi, dalYaz, kollariBirlestir, serbestDal, fasonaCevir, fasonMu,
+  adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, CEVRIMDE_PARCA_EN_COK, makineCevrimi, makineCevrimiYaz, cevrimToplami, DAL_HARFLERI, dalBilgileri, dalCarpaniYaz, dalDegistir, dalEtiketi, kollariBirlestir, serbestDal, fasonaCevir, fasonMu,
   girenTekrarIletisi, girenTekrari, hazirlikBolumu, hazirlikYaz, istasyonYaz, kartBasligi, katalogaDon, katalogdanFarkli, kucuk, malzemeMaliyetiSonucu, operasyonYaz, rotaEksikleri,
   beklemeYaz, birimliSure, ikiKezKontrolUyarisi, disKontroleCevir, disKontrolMu, sirali, statuNo, sureYaz, tasinanMalzeme, tuketilenAdimlar, TUR_ADI, turKisa,
   type Adim, type Malzeme, type EksikAlani,
@@ -235,19 +235,6 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   const [kDegisenAdim, kDegisenAdimYaz] = useState<string | null>(null);
   // 4631: ayarcı yeni işaretlenen adımda süre yazılırken eksik bandı çıkmaz; alan terk edilince (ya da başka adıma geçince) görünür.
   const [ayarYazilan, ayarYazilanYaz] = useState<string | null>(null);
-  // Dar ekranda ayrıntı hattın altındadır: başlığı görünmüyorsa sayfa, şerit, hat ve başlık birlikte görünecek kadar kayar. Geniş ekranda
-  // panel hattın yanındadır. Operasyon kutusuna art arda yazılırken sayfa kaymaz, kutu gözden kaçmaz.
-  const hatli = r.hatli;
-  useEffect(() => {
-    if (!hatli || document.activeElement?.closest('.tc-rr1-opk')) return;
-    const el = document.getElementById('tc-rr1-duzen');
-    if (!el || typeof el.scrollIntoView !== 'function') return;
-    const k = el.getBoundingClientRect();
-    if (k.top >= 0 && k.top < window.innerHeight * 0.6) return;
-    const serit = document.querySelector<HTMLElement>('.tc-rr1-ss');
-    if (serit && k.top >= 0) { serit.scrollIntoView({ block: 'start' }); return; }
-    el.scrollIntoView({ block: k.height < window.innerHeight ? 'end' : 'start' });
-  }, [hatli]);
   const istek = r.alanIstegi !== null && r.alanIstegi.adimId === a?.id ? r.alanIstegi.alan : null;
   const sekmeSec = sekme.sec;
   const gidildi = r.alanaGidildi;
@@ -614,7 +601,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
         <Bolme baslik="Dal" ek="tc-rr1-dalbox">
           <SecimAlani etiket="Bu adımın dalı" deger={adimDali(a) ?? ''} kapali={!duzen} bos="Ana hat"
             secenekler={[...new Set([...DAL_HARFLERI, ...(adimDali(a) ? [adimDali(a) ?? ''] : [])])].map((d) => ({ deger: d, baslik: `Dal ${d}` }))}
-            yaz={(v) => { yaz((x) => dalYaz(x, v || null), 'Dal değişti'); }} />
+            yaz={(v) => { dz.degistir(s.urunId, (l) => dalDegistir(l, a.id, v || null), 'Dal değişti'); }} />
           {kendiDali && <p className="tc-rr1-ipucu" data-parca="dal-etiketi">{dalEtiketi(kendiDali)}</p>}
           {kendiDali && (
             <SayiAlani etiket={`Dal ${kendiDali.dal}: 1 mamul için adet`} deger={kendiDali.carpan ?? adimCarpani(a)} kapali={!duzen} birim="adet"
@@ -918,6 +905,22 @@ function BosPanel({ r }: { r: RotaEkrani }) {
   );
 }
 
+// Dar kapta düzenleme alanı hattın altında açılır: başlığı görünmüyorsa sayfa önce şerit, hat ve başlık birlikte görünecek kadar kayar; hat buna
+// uzunsa alan yaklaşır ve hattın alt kısmı ekranda kalır (scroll-margin). Operasyon kutusuna art arda yazılırken sayfa kaymaz, kutu gözden kaçmaz.
+// Panelin ilk çocuğudur: içeriğin kendi kaydırması (eksik alana gitme) bundan sonra çalışır ve geçerli olur.
+function GorunureKaydir() {
+  useEffect(() => {
+    if (document.activeElement?.closest('.tc-rr1-opk')) return;
+    const el = document.getElementById('tc-rr1-duzen');
+    if (!el || typeof el.scrollIntoView !== 'function') return;
+    const gorunur = () => { const { top } = el.getBoundingClientRect(); return top >= 0 && top < window.innerHeight * 0.6; };
+    if (gorunur()) return;
+    if (el.getBoundingClientRect().top >= 0) document.querySelector<HTMLElement>('.tc-rr1-ss')?.scrollIntoView({ block: 'start' });
+    if (!gorunur()) el.scrollIntoView({ block: 'start' });
+  }, []);
+  return null;
+}
+
 export function DuzenlemePaneli({ r, acik, kapat }: { r: RotaEkrani; acik: boolean; kapat: () => void }) {
   const s = r.secim;
   const icerik = (() => {
@@ -934,6 +937,7 @@ export function DuzenlemePaneli({ r, acik, kapat }: { r: RotaEkrani; acik: boole
   })();
   return (
     <aside id="tc-rr1-duzen" className={`tc-rr1-insp${s && acik ? '' : ' tc-rr1-kapali'}`} aria-label="Düzenleme paneli">
+      {r.hatli && s && <GorunureKaydir key={[s.tur, 'urunId' in s ? s.urunId : '', 'adimId' in s ? r.duzen.satirKimligi(s.urunId, s.adimId) : ''].join('|')} />}
       {icerik}
     </aside>
   );

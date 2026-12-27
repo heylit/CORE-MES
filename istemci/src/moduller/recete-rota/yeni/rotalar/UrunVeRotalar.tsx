@@ -215,6 +215,13 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     return true;
   };
 
+  // Silinen ya da yeri değişen kart odağı düşürür; odak verilmezse Ctrl+Z ve ikinci taşıma sayfaya gider, işlemez.
+  const kapsayici = useRef<HTMLDivElement>(null);
+  const [odakKarti, setOdakKarti] = useState<{ adimId: string } | null>(null);
+  useEffect(() => {
+    if (odakKarti !== null) kapsayici.current?.querySelector<HTMLElement>(`[data-hk="${odakKarti.adimId}"]`)?.focus();
+  }, [odakKarti]);
+
   const tus = (e: KeyboardEvent<HTMLDivElement>) => {
     // Esc önce düzenleme alanını kapatır; tam ekran ancak ondan sonra kapanır. Hatta odak seçili adımın kartına döner, yoksa ok tuşları işlemezdi.
     if (e.key === 'Escape' && !e.defaultPrevented && (tabloda ? panelAcik : hatPaneli) && !(e.target as HTMLElement).closest('[role="dialog"]')) {
@@ -242,8 +249,12 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     // 4523: Delete seçili adımı siler; geri alma bildirimde ve Ctrl+Z'dedir (soru sorulmaz).
     if (e.key === 'Delete' && !e.altKey && !e.ctrlKey && !e.metaKey && secim?.tur === 'adim') {
       e.preventDefault();
-      const a = duzen.adimlar(secim.urunId).find((x) => x.id === secim.adimId);
+      const l = sirali(duzen.adimlar(secim.urunId));
+      const i = l.findIndex((x) => x.id === secim.adimId);
+      const a = l[i];
       if (!a || !duzen.adimiSil(secim.urunId, a)) return;
+      const komsu = l[i + 1] ?? l[i - 1];
+      if (hatli && komsu) setOdakKarti({ adimId: komsu.id });
       const urunId = secim.urunId;
       secimYaz(null);
       bildir('bilgi', `OP ${String(statuNo(a))} ${duzen.opAdi(a.opId) ?? ''} silindi.`, { eylem: { etiket: 'Geri al', yap: () => { duzen.geriAl(urunId, 'geri'); } } });
@@ -258,7 +269,9 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     const i = l.findIndex((x) => x.id === secim.adimId);
     const komsu = l[i + (geri ? -1 : 1)];
     if (!komsu) return;
-    if (e.shiftKey && hatli) duzen.tasi(secim.urunId, (x) => seritteKaydir(x, secim.adimId, geri ? -1 : 1), 'Adım taşındı');
+    if (e.shiftKey && hatli) {
+      if (duzen.tasi(secim.urunId, (x) => seritteKaydir(x, secim.adimId, geri ? -1 : 1), 'Adım taşındı')) setOdakKarti({ adimId: secim.adimId });
+    }
     else if (e.shiftKey) duzen.tasi(secim.urunId, (x) => adimSurukle(x, secim.adimId, komsu.id), 'Adım taşındı');
     else setSecim({ ...secim, adimId: komsu.id, seq: komsu.seq });
   };
@@ -351,7 +364,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     </>
   );
   return (
-    <div className={`tc-rr1${tamEkran ? ' tc-rr1-tam' : ''}`} data-parca="R1" onKeyDown={tus}>
+    <div className={`tc-rr1${tamEkran ? ' tc-rr1-tam' : ''}`} data-parca="R1" ref={kapsayici} onKeyDown={tus}>
       {pencereler}
       {(liste || !revCubuguVar || tamEkran) && (
       <div className="tc-rr1-top">
@@ -377,7 +390,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
         gec={() => { const id = gecilecek; setGecilecek(null); duzen.bekleyeniBirak(agac); if (id !== null) kokDegis(id); }} />
       <OnayPenceresi
         acik={duzen.tasimaOnayi !== null} baslik="Dalın yeri değişsin mi?" onayMetni="Taşı" vazgec={() => { duzen.tasimaKarari(false); }}
-        onayla={() => { duzen.tasimaKarari(true); }}
+        onayla={() => { duzen.tasimaKarari(true); if (hatli && secim?.tur === 'adim') setOdakKarti({ adimId: secim.adimId }); }}
       >
         <p>Bu taşıma dalın çatallandığı ya da birleştiği adımı değiştirir:</p>
         <ul>{duzen.tasimaOnayi?.farklar.map((f) => <li key={f}>{f}</li>)}</ul>

@@ -271,6 +271,33 @@ test('5358 operasyon kutusu ve sure seridi: sigar, adima dokununca hat o adima k
   expect(kapat.x + kapat.width).toBeLessThanOrEqual(p.x + p.width);
 });
 
+// Alan hattin altinda acilir; menuden acilinca basligi ve ilk satirlari ekranda olmali, yoksa dokunus karsiliksiz gorunur.
+test('5358 hatta acilan duzenleme alani ekranda gorunur: urun karti, yeni rota ve adim', async ({ page, ac }) => {
+  await page.setViewportSize({ width: Math.min(page.viewportSize()?.width ?? 0, 1200), height: 560 });
+  await ac('/recete-rota/schema');
+  const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
+  await expect(sema.locator('[data-hk]').first()).toBeVisible({ timeout: 30_000 });
+  await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Yatay hat' }).click();
+  const panel = sema.getByRole('complementary', { name: 'Düzenleme paneli' });
+  const gorunur = async () => {
+    await expect(panel).toBeVisible();
+    // Baslik ve ilk satir (120 px) alttaki telefon menusunun ustunde kalir.
+    await expect.poll(async () => (await kutu(panel)).y + 120, { timeout: 5_000 }).toBeLessThanOrEqual(560 - 64);
+    expect((await kutu(panel)).y).toBeGreaterThanOrEqual(0);
+  };
+  const basa = () => sema.locator('[data-parca="R1"]').evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
+  for (const ad of ['Ürün kartı ve rota özeti', 'Yeni ürün rotası']) {
+    await sema.getByRole('button', { name: 'Rota işlemleri' }).click();
+    await page.getByRole('menuitem', { name: ad }).click();
+    await gorunur();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await basa();
+  }
+  await sema.locator('[data-hk]').first().click();
+  await gorunur();
+});
+
 // Genis ekranda duzenleme alani hattin yaninda dardir; bes sekme de kaydirmadan gorunur.
 test('5358 1600 genislikte yandaki panelin bes sekmesi de gorunur', async ({ page, ac }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 1280, 'yandaki panel yalniz genis ekranda');
