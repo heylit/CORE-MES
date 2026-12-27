@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { renameSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -73,16 +73,26 @@ export function sureleriSec(toplamlar: ReadonlyMap<string, number>, dosyaSureler
   return Object.fromEntries([...birlesik].map(([d, ms]) => [d, Math.round(ms)]));
 }
 
+// Yazarken kesilen süreç yarım JSON bırakmasın: yarım dosya bütün parçaların süre birleşimini düşürürdü.
+function sureDosyasiYaz(hedef: string, sureler: Record<string, number>): void {
+  writeFileSync(`${hedef}.yazilan`, `${JSON.stringify(sureler)}\n`);
+  renameSync(`${hedef}.yazilan`, hedef);
+}
+
 export default async function* raporla(olaylar: AsyncIterable<Olay>): AsyncGenerator<string> {
   const toplamlar = new Map<string, number>();
   const dosyaSureleri = new Map<string, number>();
+  const hedef = process.env['TMIV2_TEST_SURE_DOSYASI']?.trim();
   for await (const olay of olaylar) {
     if (olay.type === 'test:pass' || olay.type === 'test:fail') sureEkle(toplamlar, olay.data as BitenVeri);
-    if (olay.type === 'test:complete' && dosyaOlayiMi(olay.data as BitenVeri)) dosyaSuresiYaz(dosyaSureleri, olay.data as BitenVeri);
+    if (olay.type === 'test:complete' && dosyaOlayiMi(olay.data as BitenVeri)) {
+      dosyaSuresiYaz(dosyaSureleri, olay.data as BitenVeri);
+      // Parça süre sınırında kesilirse biten dosyaların ölçüsü kalsın; süren dosya yazılmaz, yarım toplam onu hafif gösterirdi (5308).
+      if (hedef) sureDosyasiYaz(hedef, sureleriSec(new Map(), dosyaSureleri));
+    }
     if (olay.type !== 'test:fail') continue;
     const satir = hataSatiri(olay.data as KirmiziVeri);
     if (satir !== null) yield satir;
   }
-  const hedef = process.env['TMIV2_TEST_SURE_DOSYASI']?.trim();
-  if (hedef) writeFileSync(hedef, `${JSON.stringify(sureleriSec(toplamlar, dosyaSureleri), null, 0)}\n`);
+  if (hedef) sureDosyasiYaz(hedef, sureleriSec(toplamlar, dosyaSureleri));
 }
