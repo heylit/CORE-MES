@@ -129,7 +129,10 @@ export async function adimTasinani(
 // Gelen parça öncülün çıktısıdır (statüsüz, bir adet) ya da öncülün taşıdığı malzemenin öncül statüsündeki hâli; adedi dal çarpanı oranıyla
 // (1360): adımın bir adedine öncülden oran kadar parça gelir.
 export interface GelenParca { opNo: number; malzemeId: number; statuId: number | null; miktar: string; bolen?: number; oran?: GelenOrani; miras?: MirasParca }
-interface DalliTasima { kaynak: TasimaKaynagi; tasinan: ReceteGirdisi | null; gelenler: GelenParca[] }
+// 5348: adıma gelen parçanın geride bulunabileceği hâller, en yakını önce. Çıktı ya da girdi statüsüzdür (null) ve parçanın yolu orada başlar.
+// Statü satırı açılmamış adım listede yoktur: o hâlde stok olamaz.
+export interface GelenYolu { malzemeId: number; miktar: bigint; haller: (number | null)[] }
+interface DalliTasima { kaynak: TasimaKaynagi; tasinan: ReceteGirdisi | null; gelenler: GelenParca[]; yollar: (adet: bigint) => Promise<GelenYolu[]> }
 export async function dalliTasima(
   db: Db, malzemeNo: number, bilgi: AdimBilgisi, uretimEmriId: number,
 ): Promise<DalliTasima | null> {
@@ -175,7 +178,43 @@ export async function dalliTasima(
   const mirasi = (opNo: number): { miras?: MirasParca } => { const m = parcaMirasi(zincir, opNo, (x) => ciktililar.has(x)); return m === undefined ? {} : { miras: m }; };
   const gelenler = (await Promise.all(oncul.map(parca))).filter((p): p is GelenParca => p !== null && !acilmamis.has(p.opNo))
     .map((p) => ({ ...p, ...mirasi(p.opNo), oran: gelenOrani(zincir.find((a) => a.opNo === p.opNo) ?? {}, adim) }));
-  return { kaynak, tasinan: await tasinanOf(bilgi.opNo), gelenler };
+  const yollar = async (adet: bigint): Promise<GelenYolu[]> => {
+    const sonuc: GelenYolu[] = [];
+    for (const ilkOp of oncul) {
+      const p = await parca(ilkOp);
+      if (p === null) continue;
+      const haller: (number | null)[] = [];
+      for (let op: number | null = ilkOp; op !== null;) {
+        if (await cikti(op) !== null) { haller.push(null); break; }
+        const s = await statu(op);
+        if (!acilmamis.has(op)) haller.push(s);
+        const k = tasimaKaynagi(zincir, op);
+        if (k?.tur === 'ilk') haller.push(null);
+        op = k?.tur === 'oncul' ? k.opNo : null;
+      }
+      const m = oranliGirdi(p, gelenOrani(adimi(ilkOp), adimi(bilgi.opNo)));
+      sonuc.push({ malzemeId: p.malzemeId, miktar: adetMiktari(adet, m.miktar, m.bolen), haller });
+    }
+    return sonuc;
+  };
+  return { kaynak, tasinan: await tasinanOf(bilgi.opNo), gelenler, yollar };
+}
+// 5348: adet kadar parçayı bu adıma getiren yollar; ilk adımda ve parça taşımayan adımda boş.
+export async function adimGelenYollari(db: Db, uretimEmriId: number, isEmriId: number, adet: number): Promise<GelenYolu[]> {
+  const malzemeNo = (await adimOkumasi.emirOzeti(db, uretimEmriId))?.malzemeNo ?? null;
+  const bilgi = await adimBilgisi(db, isEmriId);
+  if (malzemeNo === null || bilgi === null) return [];
+  const dalli = await dalliTasima(db, malzemeNo, bilgi, uretimEmriId);
+  if (dalli !== null) return dalli.yollar(BigInt(adet) * 1000n);
+  const { tasinan, cikti } = await adimTasinani(db, malzemeNo, bilgi, uretimEmriId);
+  if (tasinan === null || bilgi.oncekiOpNolari.length === 0) return [];
+  const haller: (number | null)[] = [];
+  for (const op of [...bilgi.oncekiOpNolari].reverse()) {
+    if (await cikti(op) !== null) break;
+    const s = tasinanStatusu === null ? null : await tasinanStatusu(db, { malzemeNo, opNo: op, uretimEmriId });
+    if (s !== 'acilmamis') haller.push(s);
+  }
+  return [{ malzemeId: tasinan.malzemeNo, miktar: adetMiktari(BigInt(adet) * 1000n, tasinan.miktar, tasinan.bolen), haller: [...haller, null] }];
 }
 export async function adimPlaniKur(
   db: Db, uretimEmriId: number, malzemeNo: number, statuId: number | null, bilgi: AdimBilgisi, adet: bigint, onceki = 0n,

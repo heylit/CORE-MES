@@ -1483,6 +1483,38 @@ export function uretimEtiketiAdedi(sepetteki: string, acikEtiketli: string, iste
   if (kalan <= 0n || m <= 0n || m > kalan) return { hata: URETIM_ETIKETI_KALANI(bindenMetin(kalan)) };
   return { miktar: m };
 }
+// 5348: etiketli parça satırdan teslimsiz de çıkar (aynı istasyonda sonraki adımda işlenir, hurda olur, taşınır); çıkan parça etiketin açık
+// payından düşer, yoksa sonradan sayılan etiketsiz parça onun yerine sayılıp kâğıtsız kalırdı. Çıkan, o anda basılmış etiketlerin en
+// eskisinden düşer; sığmayan sonrakine geçer. Yanılırsa bir etiket fazla basılır. Emirsiz çıkış (sayım eksiği) her işin etiketinden düşer.
+// Sayım geri alınınca parça gittiği satırdan ters yönde döner: dönüş, aynı yere en son çıkanı siler. Yeni sayılan parçanın çıkışı olmadığından
+// payı açmaz.
+export interface EtiketCikisi { emirId: number | null; an: number; miktar: bigint; karsi: string | null; donus: boolean }
+function donusleriDus(hareketler: readonly EtiketCikisi[]): EtiketCikisi[] {
+  const cikislar: EtiketCikisi[] = [];
+  for (const h of [...hareketler].sort((a, b) => a.an - b.an)) {
+    if (!h.donus) { cikislar.push({ ...h }); continue; }
+    let kalan = h.miktar;
+    for (const c of cikislar.filter((x) => x.karsi !== null && x.karsi === h.karsi && x.emirId === h.emirId).reverse()) {
+      const m = c.miktar < kalan ? c.miktar : kalan;
+      c.miktar -= m;
+      kalan -= m;
+    }
+  }
+  return cikislar;
+}
+export function yerindeCikanlariDus<T extends { emirId: number; an: number; acik: bigint }>(etiketler: readonly T[], hareketler: readonly EtiketCikisi[]): T[] {
+  const sonuc = etiketler.map((e) => ({ ...e }));
+  for (const c of donusleriDus(hareketler)) {
+    let kalan = c.miktar;
+    for (const e of sonuc) {
+      if (e.acik <= 0n || e.an >= c.an || (c.emirId !== null && c.emirId !== e.emirId)) continue;
+      const m = e.acik < kalan ? e.acik : kalan;
+      e.acik -= m;
+      kalan -= m;
+    }
+  }
+  return sonuc;
+}
 // 4570 D3: teslim satırın açık etiketli payından önce düşer; pay en eski etiketten dağıtılır. Döner: etiket -> bağlanan (binde) ve etiketsiz kalan.
 export function etiketPayiDagit(teslim: bigint, acik: readonly { etiketId: number; acik: bigint }[]): { baglar: { etiketId: number; miktar: bigint }[]; etiketsiz: bigint } {
   const baglar: { etiketId: number; miktar: bigint }[] = [];

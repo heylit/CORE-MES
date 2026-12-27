@@ -848,6 +848,8 @@ describe('EM-30 (2223-1 a): bekleyen etiketler', () => {
       [3, '2026-11-07T09:30:00.000Z'], [4, '2026-11-07T09:30:00.000Z'], [5, '2026-11-07T09:00:00.000Z']], 'son ayrılmadan önceki basım geçersizdir');
     const sonra = '2026-11-07T10:00:00.000Z';
     assert.deepEqual(bekleyen([[3, sonra], [4, sonra], [5, sonra]]), []);
+    const haller = hataliEtiketHalleri(kayitlar, bas, new Map([[3, '2026-11-07T09:15:00.000Z'], [4, sonra]]), new Map([[3, sonra]]));
+    assert.deepEqual([...haller], [[3, 'basilmadi'], [4, 'basildi'], [5, 'bekliyor']], 'D5: bölünmeden önceki kâğıt "basılmayacak" denince basılmış sayılmaz');
   });
 
   test('sıra yeniden eskiye; aynı anda tür ve kimlik', () => {

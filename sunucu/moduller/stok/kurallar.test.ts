@@ -4,7 +4,7 @@ import { baskaIsMetni, baskaIsNotu, notuBasa, onaydanCokMu, sayiyaIyelik, enAzGe
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
-  sonrakiIstasyon, ciktininSonrakiYeri, kolunSonrakiYeri, hammaddeninSonrakiYeri, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
+  sonrakiIstasyon, ciktininSonrakiYeri, kolunSonrakiYeri, hammaddeninSonrakiYeri, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, yerindeCikanlariDus, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, eksiKapanisiCikisNotu, eksiKapanisiEngeli, eksiKapanisiMi, donenKapanisEngeli, donenTeslimEngeli, eksiKapanisiNotu, geriAlmaEngeli, sayilmisTeslimEngeli, teslimdenEksilen, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
@@ -706,6 +706,25 @@ describe('4570 teslimsiz üretim etiketi', () => {
     assert.equal(etiketsizKalan('399', '399'), 0n);
     assert.equal(etiketsizKalan('100', '150'), 0n, 'etiketi fazla: kalan eksiye inmez');
   });
+  test('5348: yerinde çıkan parça o anda basılmış en eski etiketten düşer, sığmayan sonrakine geçer; başka işin çıkışı düşmez', () => {
+    const e = (an: number, acik: bigint, emirId = 1) => ({ an, acik, emirId });
+    const c = (an: number, miktar: bigint, emirId: number | null = 1) => ({ an, miktar, emirId, karsi: 'OP20', donus: false });
+    const d = (an: number, miktar: bigint, karsi = 'OP20') => ({ ...c(an, miktar), karsi, donus: true });
+    const kalan = (l: Parameters<typeof yerindeCikanlariDus>[0], x: Parameters<typeof yerindeCikanlariDus>[1]) => yerindeCikanlariDus(l, x).map((y) => y.acik);
+    assert.deepEqual(kalan([e(10, 7n)], [c(20, 4n)]), [3n]);
+    assert.deepEqual(kalan([e(10, 5n), e(11, 2n)], [c(20, 6n)]), [0n, 1n], 'P4, E5');
+    assert.deepEqual(kalan([e(10, 5n), e(30, 2n)], [c(20, 6n)]), [0n, 2n], 'E9: sonradan basılan etiket eski çıkışı taşımaz');
+    assert.deepEqual(kalan([e(10, 5n)], [c(9, 4n), c(10, 4n)]), [5n], 'P5: önceki ve aynı andaki çıkış');
+    assert.deepEqual(kalan([e(10, 5n), e(11, 5n, 2)], [c(20, 4n, 2)]), [5n, 1n], 'P11');
+    assert.deepEqual(kalan([e(10, 5n), e(11, 5n, 2)], [c(20, 6n, null)]), [0n, 4n], 'E4: emirsiz çıkış bir kez düşer');
+    assert.deepEqual(kalan([e(10, 5n), e(30, 5n)], [c(40, 2n), c(20, 5n)]), [0n, 3n], 'çıkışlar zaman sırasıyla');
+    assert.deepEqual(kalan([e(10, 7n)], [c(20, 4n), d(30, 3n)]), [6n], 'P3');
+    assert.deepEqual(kalan([e(10, 7n)], [d(15, 3n), c(20, 4n), d(30, 3n, 'hammadde')]), [3n], 'E1: yeni sayılan ve çıkıştan önce gelen payı açmaz');
+    assert.deepEqual(kalan([e(10, 7n)], [c(20, 4n), d(30, 6n)]), [7n], 'çıkandan fazla dönen, payı etiketin üstüne çıkarmaz');
+    assert.deepEqual(kalan([e(10, 7n)], [c(20, 4n), d(30, 6n), c(40, 7n)]), [0n], 'fazla dönen sonraki çıkışı eksiltmez');
+    assert.deepEqual(kalan([e(10, -2n), e(11, 3n)], [c(20, 3n)]), [-2n, 0n], 'payı biten etiket atlanır, sonrakinden fazlası düşmez');
+  });
+
   test('adet: verilmezse kalanın tamamı; kalanı aşan, sıfır ya da kalan yoksa ileti', () => {
     assert.deepEqual(uretimEtiketiAdedi('399', '150', undefined), { miktar: 249000n });
     assert.deepEqual(uretimEtiketiAdedi('399', '150', '100'), { miktar: 100000n });
