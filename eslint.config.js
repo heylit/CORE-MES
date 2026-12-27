@@ -8,6 +8,7 @@ const ZODSUZ = [
   'atolye-sabitleri',
   'bakim-isleri',
   'denetim-adlari',
+  'denetim-dofu',
   'durum-gecis',
   'ekran-yollari',
   'etiket-kodu',

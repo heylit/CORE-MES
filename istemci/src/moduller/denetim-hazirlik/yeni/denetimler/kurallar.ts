@@ -75,6 +75,10 @@ export function siradakiCevapsiz(sorular: readonly { cevap: unknown }[], i: numb
   return null;
 }
 
+// Geçmiş takip tarihiyle DÖF açılmaz (sunucu da reddeder): denetim bitmeden düzeltilecek soruların sırası.
+export const tarihiGecenler = (sorular: readonly IcDenetimSorusu[], bugun: string): number[] =>
+  sorular.flatMap((s, i) => (s.cevap?.sonuc === 'uygun_degil' && (s.cevap.takipTarihi ?? '') < bugun ? [i + 1] : []));
+
 export const hepsiCevapli = (d: Pick<IcDenetimSatiri, 'durum' | 'soruSayisi' | 'cevapSayisi'>): boolean => d.durum === 'suruyor' && d.cevapSayisi === d.soruSayisi;
 
 export function denetimRozeti(d: Pick<IcDenetimSatiri, 'durum' | 'planTarihi' | 'soruSayisi' | 'cevapSayisi' | 'uygunDegil'>, bugun: string): { ton: RozetTonu; metin: string } {

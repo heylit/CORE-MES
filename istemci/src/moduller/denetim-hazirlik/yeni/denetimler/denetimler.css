@@ -38,6 +38,7 @@
 .tc-dhv-numaralar button[data-sonuc='bakilmadi'] { color: var(--muted); }
 .tc-dhv .tc-dhv-hata { color: color-mix(in srgb, var(--stop) 70%, var(--ink)); }
 .tc-dhv-ozet { display: grid; gap: var(--b-1); justify-items: start; }
+.tc-dhv-dof { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-dhv-okuma { display: grid; gap: var(--b-4); padding-inline-start: var(--b-5); }
 .tc-dhv-okuma li > * { display: block; }
 .tc-dhv-okuma li > .tc-dhv-ozet { display: grid; margin-block-start: var(--b-2); }
