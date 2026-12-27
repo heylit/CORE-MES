@@ -7,6 +7,7 @@ import { emirBitir, emirSayim, kararliSayimiSonuclandir } from '../uretim-emirle
 import { kilitteBekleyenler } from '../../test-ortak.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 import { olcumAyirmasiOrtami } from './olcum-ayirmasi-ortak.test.ts';
+import { kaliteDegistir } from './servis/hareket.ts';
 
 describe('sayı azaltmada parçanın kalitesi (5345; gerçek PostgreSQL)', () => {
   const {
@@ -122,6 +123,15 @@ describe('sayı azaltmada parçanın kalitesi (5345; gerçek PostgreSQL)', () =>
     await gonder(e, 5, { kaliteDurumu: 'karar_bekliyor' });
     await dus(e.id, 4);
     assert.deepEqual([await parcalar(e), await sayimlar(e.id)], [{ bekleyen: [5, 0], red: [6, 0], serbest: [0, 0] }, { s: 0, b: 5, r: 6 }]);
+  });
+  test('E2: karar beklerken kalitesi elle değiştirilmiş parça da azaltılır, reddedilmiş parça yerinde kalır', async () => {
+    const e = await redli(5);
+    const y = await kisi('yonetici');
+    await tx((db) => kaliteDegistir(db, y.id, {
+      malzemeId: yer.hm, konumId: e.ist.konum, partiId: e.parti, statuId: statu.get(10)!, kaynak: 'karar_bekliyor', hedef: 'serbest', miktar: 5000n, uretimEmriId: e.id, aciklama: 'ORN düzeltme',
+    }));
+    await bekleyenSay(e.id, -5);
+    assert.deepEqual([await parcalar(e), await sayimlar(e.id)], [{ bekleyen: [0, 0], red: [6, 0], serbest: [0, 0] }, { s: 0, b: 0, r: 6 }]);
   });
   test('K4: ayrılan parça yokken azaltma kendi kalitesinden düşer', async () => {
     const e = await redli(5);
@@ -254,6 +264,44 @@ describe('sayı azaltmada parçanın kalitesi (5345; gerçek PostgreSQL)', () =>
     await gonder({ ...e, ist: yer.freze }, 5, { statuId: statu.get(20)!, hedef: { istasyonId: yer.depo.id }, kaliteDurumu: 'karar_bekliyor' });
     await assert.rejects(bekleyenSay(e.id, -1), /^\w*:? ?OP 20: /u);
     assert.equal(await red20(), 3);
+    await denge();
+  });
+  test('K10: emre katılmış kolun reddedilmiş parçası da emrin sayılmış parçasıdır, geri alınmaz', async () => {
+    await yeniFreze();
+    const e = await emirAc(20);
+    await op10(e, 20);
+    await alindi(await gonder(e, 20), 20);
+    const kol = await kolAyir(e.id, 8);
+    await basla(kol);
+    await bekleyenSay(kol, 3);
+    await karar(kol, 'ret');
+    await say(kol, 5);
+    await bitir(kol);
+    assert.equal((await o().vt.tek<{ k: number | null }>('SELECT birlestigi_emir_id AS k FROM uretim_emri WHERE id = $1', [kol]))?.k, e.id);
+    await basla(e.id);
+    await say(e.id, 5);
+    await alindi(await gonder({ ...e, ist: yer.freze }, 10, { statuId: statu.get(20)!, hedef: { istasyonId: yer.depo.id } }), 10);
+    const red20 = async () => (await o().vt.tek<{ m: number }>("SELECT COALESCE(sum(miktar), 0)::float AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND kalite_durumu = 'red'", [yer.hm, statu.get(20)]))!.m;
+    assert.equal(await red20(), 3);
+    await assert.rejects(dus(e.id, 1), /OP 20: 5 adet bu istasyondan ayrıldı/u);
+    assert.equal(await red20(), 3);
+  });
+  test('K8: kolun kendi adıyla götürdüğü bekleyen parça üst işin payından düşer, komşu kolun parçası yerine geçmez', async () => {
+    await yeniFreze();
+    const e = await emirAc(20);
+    await op10(e, 20);
+    await alindi(await gonder(e, 20), 20);
+    const goturen = await kolAyir(e.id, 4);
+    const komsu = await kolAyir(e.id, 8);
+    await basla(komsu);
+    await bekleyenSay(komsu, 4);
+    await basla(e.id);
+    await bekleyenSay(e.id, 3);
+    await karar(e.id, 'ret');
+    await bekleyenSay(e.id, 5);
+    await gonder({ ...e, id: goturen, ist: yer.freze }, 2, { statuId: statu.get(20)!, hedef: { istasyonId: yer.depo.id }, kaliteDurumu: 'karar_bekliyor' });
+    await assert.rejects(bekleyenSay(e.id, -4), /OP 20: /u);
+    await bekleyenSay(e.id, -3);
     await denge();
   });
   test('K6: adım bitişindeki uzlaştırma durmaz, uyarır ve reddedilmiş parçayı çevirmez', async () => {
