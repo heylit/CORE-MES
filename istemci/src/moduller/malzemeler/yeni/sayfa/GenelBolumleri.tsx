@@ -7,6 +7,7 @@ import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { KucukResimKutusu, useKucukResimler } from '../../../cizimler/disari.ts';
 import type { SayfaSekmesi } from './MalzemeSayfasi.tsx';
+import { AlisFiyatlari } from './IzBolumleri.tsx';
 import { GENEL_SIPARIS, useAcikSiparisOkumasi, useEmirOkumasi, useIzOkumasi, useRotaOkumasi, useStokOkumasi } from './okumalar.ts';
 import { birimli, gelecekOzeti, iseAyrilanlar, neredeOzeti, sayi, uretimdekiler, type EksikAlan } from './sayilar.ts';
 
@@ -22,6 +23,8 @@ export interface KartGorunumu {
   emirGorur: boolean;
   siparisGorur: boolean;
   yerYazar: boolean;
+  // Stok Merkezi'ni açabilen lot izine bağlantıyla gider.
+  stokAcar: boolean;
   // Tesis günü ('GGGG-AA-GG').
   bugun: string;
   yol: (s: SayfaSekmesi) => string;
@@ -160,11 +163,17 @@ function Ayrilan({ g, basliksiz }: { g: KartGorunumu; basliksiz: boolean }) {
   );
 }
 
+// Alış fiyatları künyenin Ticari bölümünde durur; cevapta fiyat yoksa (finans yetkisi) hiç çizilmez.
+export function AlisBolumu({ g, kgSatiri }: { g: KartGorunumu; kgSatiri: boolean }) {
+  const iz = useIzOkumasi(g.no, g.izGorur);
+  return <Okunan okuma={iz} hata="Alış fiyatları okunamadı">{(v) => (v.para === null ? null : <AlisFiyatlari para={v.para} birim={g.birim} kgSatiri={kgSatiri} />)}</Okunan>;
+}
+
 function GelecekVeAyrilan({ g }: { g: KartGorunumu }) {
   return (
     <Bolum
       baslik={g.izGorur && g.stokGorur ? 'Gelecek ve ayrılan' : g.izGorur ? 'Gelecek' : 'İşlere ayrılan'}
-      sag={g.izGorur && <GitBaglantisi to={`/malzeme-izi/${String(g.no)}`}>Yetecek mi</GitBaglantisi>}
+      sag={g.izGorur && <GitBaglantisi to={`${g.yol('stok')}#ayrilan`}>Yetecek mi</GitBaglantisi>}
     >
       {g.izGorur && <Gelecek g={g} />}
       {g.stokGorur && <Ayrilan g={g} basliksiz={!g.izGorur} />}

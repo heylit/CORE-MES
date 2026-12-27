@@ -33,6 +33,8 @@ interface Ozellikler {
   logoStokuBurada?: boolean;
   // Kartın canlı bölümleri (stok, sipariş, üretim); künyenin üstünde durur.
   canli?: ReactNode;
+  // Alış fiyatları; Ticari bölümünün altında, o bölüm yoksa kendi bölümünde.
+  alis?: ReactNode;
 }
 
 // 4520 a: föy bölümleri sekmelere ayrılır. Teknik sekme: eşdeğerler, teknik ve ek özellikler; gerisi (tanım, form ve ölçüler,
@@ -56,7 +58,7 @@ function bolumDuzenle(kart: KatalogKarti, yetki: MalzemeYetkisi, b: KuralBaglami
 // Malzeme sayfasının Genel sekmesi (3839 a; 4520 a sekmelere bölündü): birleştirilmiş ve mükerrer uyarısı, talep, canlı bölümler, föyün
 // tanım, ölçü (kesit çizimiyle) ve ticari bölümleri, Logo'ya gönderim ve demirbaş; en altta kaydı açan, düzenleyen ve onaylayan. Kod, ad ve tür sayfa başlığındadır; föy başı tekrar çizilmez.
 export function KartBilgisi({
-  kart, kartlar, yetki, b, git, kgFiyati, mesgul, ac, talepIslemi, birlestir, logoStokuBurada = false, canli,
+  kart, kartlar, yetki, b, git, kgFiyati, mesgul, ac, talepIslemi, birlestir, logoStokuBurada = false, canli, alis = null,
 }: Ozellikler) {
   const x = kart.kayit;
   const kayitlar = kartlar.map((k) => k.kayit);
@@ -65,6 +67,8 @@ export function KartBilgisi({
   const hizmet = x.tur === 'hizmet';
   const kilitli = K.pasifKilitli(x, b);
   const logoNedeni = useLogoRozetleri('malzeme', [kart.no]).durum(kart.no)?.neden;
+  const foy = K.foyVerisi(x, b);
+  const ticariVar = foy.bolumler.some((f) => f.baslik === 'Ticari');
   const onaylayan = K.onayDurum(x, b) === 'aktif' ? onayBilgisi(x, b) : '';
   return (
     <div className="tc-mk-kart-bilgisi">
@@ -89,10 +93,11 @@ export function KartBilgisi({
       {canli}
       <div className="tc-ms-kunye">
         <Foy
-          veri={K.foyVerisi(x, b)} {...(kgFiyati !== undefined ? { kgFiyati } : {})} kgFiyatiKilitli={!yetki.kgFiyatiOkur}
+          veri={foy} {...(kgFiyati !== undefined ? { kgFiyati } : {})} kgFiyatiKilitli={!yetki.kgFiyatiOkur}
           suz={(baslik) => !teknikMi(baslik)} basliksiz duzenle={bolumDuzenle(kart, yetki, b, git)} bolumAdi={bolumAdi}
-          ek={(baslik) => (x.tur === 'hammadde' && baslik === 'Form ve ölçüler' ? <aside className="tc-ms-kesit" aria-label="Kesit çizimi"><KartKesiti x={x} b={b} /></aside> : null)}
+          ek={(baslik) => (x.tur === 'hammadde' && baslik === 'Form ve ölçüler' ? <aside className="tc-ms-kesit" aria-label="Kesit çizimi"><KartKesiti x={x} b={b} /></aside> : baslik === 'Ticari' ? alis : null)}
         />
+        {!ticariVar && alis && <section className="tc-foy-bolum" aria-label="Alış">{alis}</section>}
       </div>
       {logoStokuBurada && !hizmet && x.com.kod && <LogoBolumu kod={x.com.kod} birim={x.com.birim ?? ''} />}
       {!hizmet && <LogoyaGonderBolumu kimlik={kart.kimlik} yazar={yetki.yaz} />}

@@ -280,6 +280,11 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     yeniEkranAc(`${KOK}?no=12`);
     await sayfa();
     expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/kart/m2');
+    expect(screen.getByTestId('arama').textContent).toBe('');
+    cleanup();
+    yeniEkranAc(`${KOK}?no=12&sekme=dosyalar`);
+    await sayfa();
+    expect([screen.getByTestId('adres').textContent, screen.getByTestId('arama').textContent]).toEqual(['/malzemeler/kart/m2', '?sekme=dosyalar']);
     cleanup();
     kur(OKUYAN, kartlar(satir('m2', 12, onayda('m2', 'HM-B', 3))));
     yeniEkranAc(`${KOK}?no=1`);

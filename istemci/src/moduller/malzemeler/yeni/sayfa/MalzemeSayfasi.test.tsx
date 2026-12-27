@@ -113,24 +113,20 @@ describe('3839 malzeme sayfası: sekmeler ve yetki', () => {
     expect(sekmeAdlari()).toEqual(['Genel', 'Dosyalar']);
   });
 
-  test('Malzeme 360 düğmesi sayfanın yetkisiyle çıkar ve o malzemeyi açar; hizmet kartında yok', async () => {
-    sunucuKur(HEPSI);
-    yeniEkranAc('/malzemeler/kart/mornek1');
-    await sayfa();
-    expect(screen.queryByRole('button', { name: 'Malzeme 360' })).toBeNull();
-    cleanup();
-    const izli: Kullanici = { ...HEPSI, id: 24, islemler: [...HEPSI.islemler, 'sayfa.malzeme-izi'] };
+  test('Stok ve ihtiyaç sekmesi stok ya da gelecek okumasından biri olana çıkar; ayrı Malzeme 360 düğmesi yok, hizmet kartında sekme yok', async () => {
+    const izli: Kullanici = { ...OKUYAN, id: 24, islemler: [...OKUYAN.islemler, 'sayfa.malzeme-izi'] };
     sunucuKur(izli);
     yeniEkranAc('/malzemeler/kart/mornek1');
-    fireEvent.click(await screen.findByRole('button', { name: 'Malzeme 360' }));
-    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/malzeme-izi/1'));
+    await sayfa();
+    expect(sekmeAdlari()).toContain('Stok ve ihtiyaç');
+    expect(screen.queryByRole('button', { name: 'Malzeme 360' })).toBeNull();
     cleanup();
     sunucuKur(izli, {
       'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: [{ kimlik: 'h1', no: 9, kayit: ornekKayit('h1', 'HZ-ISL-00001', 'Örnek hizmet', 'hizmet'), surum: 1 }], toplam: 1 }),
     });
     yeniEkranAc('/malzemeler/kart/h1');
     await sayfa();
-    expect(screen.queryByRole('button', { name: 'Malzeme 360' })).toBeNull();
+    expect(sekmeAdlari()).not.toContain('Stok ve ihtiyaç');
   });
 
   test('görmediği sekmenin adresi Genel açar ve nedenini yazar; olmayan sekme de', async () => {

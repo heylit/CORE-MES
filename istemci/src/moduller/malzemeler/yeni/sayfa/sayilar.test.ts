@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { GelecekSatiri } from '#paylasilan/sozlesme/malzeme-izi.ts';
 import type { BakiyeSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { ayrilanOzeti, ayrilmamisMetni, eksikAlanlar, gelecekOzeti, neredeOzeti, uretimdekiler } from './sayilar.ts';
+import { ayrilanOzeti, ayrilmamisMetni, eksikAlanlar, gelecekOzeti, gelecekToplamlari, neredeOzeti, uretimdekiler } from './sayilar.ts';
 
 type Stok = Parameters<typeof ayrilanOzeti>[0];
 const stok = (serbest: string, rezerveler: [number | null, number, string][]): Stok => ({
@@ -35,6 +35,11 @@ describe('5369 gelecek', () => {
     const o = gelecekOzeti([gelen('1', 'kg', '2027-02-01'), gelen('1', 'kg'), gelen('1', 'kg', ilk)], 'kg', '2026-12-27');
     expect([o.ilk, o.gecikti]).toEqual([ilk, gecikti]);
   });
+});
+
+test('5369 gelecek toplamı birim başına ayrıdır, kartın birimi önce; ondalık artık yazılmaz', () => {
+  expect(gelecekToplamlari([gelen('3', 'boy'), gelen('0.1', 'KG'), gelen('0.2', 'kg'), gelen('2', 'Boy ')], 'kg')).toEqual(['0,3 kg', '5 boy']);
+  expect(gelecekToplamlari([], 'kg')).toEqual([]);
 });
 
 test('5369 üretimde: planlı ve başlamış işler; taslak, biten ve partilere dağıtılmış ana iş toplama girmez', () => {

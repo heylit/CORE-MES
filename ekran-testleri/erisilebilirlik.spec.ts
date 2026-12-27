@@ -7,7 +7,7 @@ import { expect, test } from './ortak.ts';
 const SAYFALAR = [
   '/', '/uretim-emirleri', '/uretim-terminali', '/arkon', '/cnc-kurulum', '/geometri', '/markalama', '/atolye', '/akis',
   '/oee', '/projeler', '/takvim', '/plan', '/vardiya', '/siparisler', '/sevkiyat', '/taleplerim', '/stok',
-  '/malzemeler', '/malzeme-izi', '/etiket-merkezi', '/satin-alma', '/kalite-merkezi', '/kalibrasyon', '/denetim-hazirlik',
+  '/malzemeler', '/etiket-merkezi', '/satin-alma', '/kalite-merkezi', '/kalibrasyon', '/denetim-hazirlik',
   '/degisiklik-yonetimi', '/recete-rota', '/istasyonlar', '/durus-nedenleri', '/personel', '/musteri-tedarikci', '/cizimler',
   '/profil', '/ik-islemlerim', '/denetim', '/finans', '/ik', '/sistem', '/idari-isler', '/nizamiye', '/ortak-dosyalar',
   '/geri-bildirim', '/smartes', '/ayarlar',

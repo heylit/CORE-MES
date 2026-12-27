@@ -437,7 +437,7 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `sevkiyat` | Sevkiyat | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` |
 | `muhasebe_finans` | Muhasebe ve Finans | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` `logo.giden-oku` |
 
-### Malzeme 360 (`malzeme-izi`)
+### Malzeme kartı: gelecek ve partiler (`malzeme-izi`)
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|

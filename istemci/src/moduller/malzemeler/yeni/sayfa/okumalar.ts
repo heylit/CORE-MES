@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { Malzeme360Cevabi } from '#paylasilan/sozlesme/malzeme-izi.ts';
+import type { GidecekCevabi, Malzeme360Cevabi } from '#paylasilan/sozlesme/malzeme-izi.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { SiparisListesiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { MalzemeAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -18,6 +18,10 @@ export const useStokOkumasi = (no: number, acik = true) =>
 
 export const useIzOkumasi = (no: number, acik = true) =>
   useQuery({ queryKey: anahtar('iz', no), enabled: acik, queryFn: () => api.get<Malzeme360Cevabi>(`/malzeme-izi/malzemeler/${String(no)}`) });
+
+// Ayrı uç: hesap bütün açık işleri açar, yalnız Stok ve ihtiyaç sekmesi ister.
+export const useGidecekOkumasi = (no: number) =>
+  useQuery({ queryKey: anahtar('gidecek', no), queryFn: () => api.get<GidecekCevabi>(`/malzeme-izi/malzemeler/${String(no)}/gidecek`) });
 
 export const useRotaOkumasi = (no: number, acik = true) =>
   useQuery({ queryKey: anahtar('rota', no), enabled: acik, queryFn: () => api.get<UrunRevizyonlariCevabi>(`/rota/urunler/${String(no)}`) });

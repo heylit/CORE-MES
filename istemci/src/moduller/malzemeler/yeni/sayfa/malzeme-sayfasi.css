@@ -15,6 +15,15 @@
 .tc-ms-sayilar + .tc-ms-not { margin-block-start: var(--b-2); }
 .tc-ms-sayilar dt { font-size: var(--yazi-xs); color: var(--muted); }
 .tc-ms-sayilar dd { margin: 0; font-weight: 700; }
+/* Toplamın hâli: grup adı ve miktar tek rozette; dar kutuda uzun ad kırılır, taşmaz. */
+.tc-ms-hal { display: grid; gap: var(--b-1); margin-block-start: var(--b-3); }
+.tc-ms-hal ul { display: flex; flex-wrap: wrap; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
+.tc-ms-hal li { min-width: 0; }
+.tc-ms-hal .tc-rozet { max-inline-size: 100%; white-space: normal; }
+.tc-ms-tablo-ustu { margin-block-end: var(--b-3); }
+.tc-ms-iki { display: inline-flex; flex-direction: column; min-inline-size: 0; }
+.tc-ms-iki small { color: var(--muted); font-size: var(--yazi-s); font-weight: 400; }
+.tc-ms-bag { color: var(--done); font-weight: 600; }
 /* 4359: silinemeyen kartın kullanıldığı yerler; dar ekranda örnekler alt satıra iner. */
 .tc-ms-kullanim { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
 .tc-ms-kullanim > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-2); min-width: 0; }
@@ -87,6 +96,8 @@
 .tc-ms-kunye .tc-foy-bolum { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); padding-block-start: var(--b-3); border-block-start: var(--cizgi-ince) solid var(--edge); }
 .tc-ms-kesit { max-inline-size: 20rem; margin-block-start: var(--b-3); }
 .tc-ms-kesit:empty { display: none; }
+.tc-foy-bolum > .tc-ms-alis { margin-block-start: var(--b-1); }
+.tc-ms-alis small { display: block; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-ms-iz { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-4); padding-block-start: var(--b-3); border-block-start: var(--cizgi-ince) solid var(--edge); }
 
 /* Sayıdan ya da "daha" bağından gelince bölüm başlığı üstte görünür. */

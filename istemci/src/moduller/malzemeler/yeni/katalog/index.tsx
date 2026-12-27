@@ -314,14 +314,15 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   // Karttan dönünce liste bırakılan yerde açılır: basılan kartın satırı görünür yere gelir. Düzen genişliğe göre değiştiği için kaydırma
   // miktarı değil satır saklanır.
   const donulen = donus?.acilan;
-  const satirVar = sayfaSatirlari.some((k) => k.kimlik === donulen);
-  const donulenGosterildi = useRef(false);
+  const hazir = kartlarSorgusu.isSuccess;
+  const donulenArandi = useRef(false);
   useEffect(() => {
-    if (!satirVar || donulenGosterildi.current) return;
-    donulenGosterildi.current = true;
-    const satir = [...document.querySelectorAll<HTMLElement>('tr[data-satir]')].find((e) => e.dataset['satir'] === donulen);
+    if (!hazir || donulenArandi.current) return;
+    // Bir kez aranır: satır listede yoksa istek düşer, sonradan süzgeçle gelen satıra sayfa kendiliğinden kaymaz.
+    donulenArandi.current = true;
+    const satir = donulen === undefined ? undefined : [...document.querySelectorAll<HTMLElement>('tr[data-satir]')].find((e) => e.dataset['satir'] === donulen);
     return satir && yerineIn(satir, satir.parentElement, 'center');
-  }, [satirVar, donulen]);
+  }, [hazir, donulen]);
   // Üst baştaki "QR okut" katalogu `?qr=1` ile açar; pencere açılınca adres temizlenir.
   const qrIstendi = adres.get('qr') !== null;
   useEffect(() => {
@@ -408,9 +409,12 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   }
   if (kartlarSorgusu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (kartlarSorgusu.isError) return <DurumKutusu durum="hata" yenile={() => void kartlarSorgusu.refetch()} />;
-  // Başka modül kartın numarasını bilir, katalog kimliğini bilmez (Reçete ve Rota'daki "Malzeme kartını aç").
+  // Başka modül kartın numarasını bilir, katalog kimliğini bilmez (Reçete ve Rota'daki "Malzeme kartını aç", Stok'taki "Malzeme kartı", eski Malzeme 360 adresi).
   const nodanKart = kartlar.find((k) => String(k.no) === adres.get('no'));
-  if (nodanKart) return <Navigate replace to={`/malzemeler/kart/${encodeURIComponent(nodanKart.kimlik)}`} />;
+  if (nodanKart) {
+    const sekme = adres.get('sekme');
+    return <Navigate replace to={`/malzemeler/kart/${encodeURIComponent(nodanKart.kimlik)}${sekme ? `?${new URLSearchParams({ sekme }).toString()}` : ''}`} />;
+  }
 
   const gorunenKayitlar = liste.map((k) => k.kayit);
   // Yeni sekmede görünmeyen sütunun süzgeci de kalkar: görünmeyen süzgeç listeyi sessizce daraltmaz.

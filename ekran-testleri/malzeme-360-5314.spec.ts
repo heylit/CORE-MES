@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
-// 5314: Malzeme 360'a stoktan ve karttan geçilir; "Gidecek" bölümünün eksiği MRP listesindekidir. Yalnız okuma adımları; miktarlar
+// 5314, 5369: malzemenin geleceği ve gideceği kartın Stok ve ihtiyaç sekmesindedir, stoktan ve eski Malzeme 360 adresinden oraya
+// gidilir; "Gidecek" bölümünün eksiği MRP listesindekidir. Yalnız okuma adımları; miktarlar
 // örnek veriyi değiştiren öteki dosyalardan etkilenmesin diye sunucunun cevabıyla karşılaştırılır.
 const tasma = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const oku = async <T>(page: Page, yol: string): Promise<T> => (await page.request.get(`/api${yol}`)).json() as Promise<T>;
@@ -15,15 +16,16 @@ async function kartNo(page: Page): Promise<number> {
 async function stoktanAc(page: Page, ac: (yol: string) => Promise<unknown>): Promise<number> {
   const no = await kartNo(page);
   await ac(`/stok/malzemeler/${no}`);
-  await page.getByRole('main').getByRole('link', { name: 'Malzeme 360', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/malzeme-izi/${no}$`));
+  await page.getByRole('main').getByRole('link', { name: 'Malzeme kartı', exact: true }).click();
+  await expect(page).toHaveURL(SEKME);
   return no;
 }
+const SEKME = /\/malzemeler\/kart\/ornek-cubuk\?sekme=stok$/;
 const isler = (page: Page) => page.getByRole('table', { name: 'Malzemenin gideceği işler' });
 
 test.describe('müdür', () => {
   test.use({ hesap: 'ornek.mudur' });
-  test('stoktan ve karttan Malzeme 360 açılır; eksik MRP listesindekiyle aynıdır, iş emrini açar', async ({ page, ag, ac }) => {
+  test('stoktan kartın sekmesi açılır; eksik MRP listesindekiyle aynıdır, iş emrini açar; eski adres aynı yere gider', async ({ page, ag, ac }) => {
     const no = await stoktanAc(page, ac);
     await expect(isler(page)).toBeVisible();
     await expect(page.getByText(/^Bütün açık işlere .* verilecek/)).toBeVisible();
@@ -33,13 +35,17 @@ test.describe('müdür', () => {
     expect([Number(g.ihtiyac?.verilecek), Number(g.ihtiyac?.eksik)]).toEqual([mrp!.brut, mrp!.net]);
     await expect(page.getByText(mrp!.net! > 0 ? /^Eksik [\d.,]+ kg$/ : 'Eksik yok')).toBeVisible();
     expect(await tasma(page)).toBeLessThanOrEqual(0);
-    await page.getByRole('button', { name: 'Malzeme kartı' }).click();
-    // Telefonda başlıkta yer yoktur; geçiş kartın menüsündedir.
-    if (page.viewportSize()!.width < 768) await page.getByRole('main').getByRole('button', { name: /diğer işlemler$/ }).click();
-    await page.getByRole(page.viewportSize()!.width < 768 ? 'menuitem' : 'button', { name: 'Malzeme 360', exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/malzeme-izi/${no}$`));
     await isler(page).getByRole('link', { name: /^MM-ORN-/ }).first().click();
     await expect(page).toHaveURL(/\/uretim-emirleri\/\d+/);
+    await page.goBack();
+    await expect(isler(page)).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/stok/malzemeler/${no}$`));
+    await ac(`/malzeme-izi/${no}`);
+    await expect(page).toHaveURL(SEKME);
+    await expect(isler(page)).toBeVisible();
+    await ac('/malzeme-izi');
+    await expect(page.getByRole('searchbox', { name: 'Katalogda ara' })).toBeVisible();
     expect(ag.hatalar).toEqual([]);
   });
 });

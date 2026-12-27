@@ -298,6 +298,26 @@ describe('5369 önceki ve sonraki kart', () => {
     expect(((await screen.findByRole('searchbox', { name: 'Katalogda ara' })) as HTMLInputElement).value).toBe('HM-ORN');
   });
 
+  test('karttan dönünce liste bir kez basılan kartın satırına iner; sonraki aramada sayfa kendiliğinden kaymaz', async () => {
+    const inenler: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function in_(this: Element) { inenler.push(this.getAttribute('data-satir')); };
+    try {
+      sunucuKur(OKUYAN, UC);
+      yeniEkranAc('/malzemeler');
+      fireEvent.click(await screen.findByText('HM-ORN-3'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Malzeme Kataloğu' }));
+      const arama = await screen.findByRole('searchbox', { name: 'Katalogda ara' });
+      await waitFor(() => { expect(inenler).toEqual(['k3']); });
+      for (const metin of ['SF-ORN', '']) {
+        fireEvent.change(arama, { target: { value: metin } });
+        await waitFor(() => { expect(screen.queryByText('HM-ORN-3') === null).toBe(metin !== ''); });
+      }
+      expect(inenler).toEqual(['k3']);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
   test('okla geçilen kartta önceki kartın sayısı görünmez, önceki kartın geç gelen cevabı da yazılmaz', async () => {
     let birinci: (r: Response) => void = () => undefined;
     let ikinci: (r: Response) => void = () => undefined;

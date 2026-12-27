@@ -29,7 +29,8 @@ test.describe('yönetici', () => {
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     await sayilar.filter({ hasText: 'İşlere ayrılan' }).click();
     await expect(page).toHaveURL(/\?sekme=stok#ayrilan$/);
-    await expect(s.getByRole('heading', { name: 'İşlere ayrılan' })).toBeInViewport();
+    await expect(s.getByRole('heading', { name: 'Gidecek' })).toBeInViewport();
+    for (const ad of ['Elde', 'Gelecek', 'Bakiye satırları', 'Kalite ve son partiler', 'Son hareketler']) await expect(s.getByRole('heading', { name: ad, exact: true })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'sekmede yatay taşma').toBeLessThanOrEqual(0);
     expect(ag.hatalar).toEqual([]);
   });

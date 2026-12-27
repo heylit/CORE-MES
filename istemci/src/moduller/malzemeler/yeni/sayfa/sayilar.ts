@@ -44,6 +44,19 @@ export function gelecekOzeti(gelecek: readonly GelecekSatiri[], kartBirimi: stri
   };
 }
 
+// Gelen miktar her birim için ayrı toplanır, kartın birimi önce: satır alış birimiyle gelir, katsayısı burada bilinmez.
+export function gelecekToplamlari(gelecek: readonly GelecekSatiri[], kartBirimi: string | null | undefined): string[] {
+  const birimler = new Map<string, { birim: string; satirlar: GelecekSatiri[] }>();
+  for (const g of gelecek) {
+    const k = birimAnahtari(g.birim);
+    const v = birimler.get(k) ?? { birim: g.birim.trim(), satirlar: [] };
+    v.satirlar.push(g);
+    birimler.set(k, v);
+  }
+  const once = birimAnahtari(kartBirimi);
+  return [...birimler].sort(([a], [b]) => Number(b === once) - Number(a === once)).map(([k, v]) => birimli(topla(v.satirlar), k === once ? kartBirimi : v.birim));
+}
+
 // Üretimde: planlı ve başlamış işler. Partilere dağıtılmış ana iş üretmez, adedi partilerindedir.
 export function uretimdekiler<E extends Pick<AdimliEmirOzeti, 'durum' | 'ustKayit' | 'adet'>>(emirler: readonly E[]): { isler: E[]; adet: number; taslak: number } {
   const isler = emirler.filter((e) => (e.durum === 'planli' || e.durum === 'basladi') && ilerlemeyeGirer(e));

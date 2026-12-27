@@ -24,7 +24,7 @@ import { useKuralBaglami } from '../kurallar/index.ts';
 import { YENI_KOK, type EkranOzellikleri } from '../sekmeler.ts';
 import { useStokOkur } from '../stok-miktari.tsx';
 import { bolumAdimi } from '../sihirbaz/acilis.ts';
-import { EksikBilgi, GenelBolumleri, type KartGorunumu } from './GenelBolumleri.tsx';
+import { AlisBolumu, EksikBilgi, GenelBolumleri, type KartGorunumu } from './GenelBolumleri.tsx';
 import { eksikAlanlar } from './sayilar.ts';
 import { SayiSeridi } from './SayiSeridi.tsx';
 import { useBirimSistemi } from '../tercihler.ts';
@@ -136,7 +136,7 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
   const uretilen = x.tur === 'mamul' || x.tur === 'yarimamul';
   const durum = K.onayDurum(x, b);
   const g: KartGorunumu = {
-    no: kart.no, kod: x.com.kod ?? '', birim: x.com.birim ?? '', uretilen, stokGorur, izGorur,
+    no: kart.no, kod: x.com.kod ?? '', birim: x.com.birim ?? '', uretilen, stokGorur, izGorur, stokAcar: oturum.var('sayfa.stok'),
     rotaGorur: uretilen && uretimOkur.rota, emirGorur: uretilen && uretimOkur.emir, siparisGorur: !hizmet && satisOkur,
     yerYazar: oturum.var('stok.malzeme-ayari'), bugun: tesisSaati(Date.now()).slice(0, 10), yol: (s) => malzemeSayfasiYolu(kart.kimlik, s),
   };
@@ -155,6 +155,7 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
           kart={kart} kartlar={kartlar} yetki={yetki} b={b} git={git} kgFiyati={kgFiyatlari ? kgFiyatlari.get(kart.kimlik) ?? null : undefined}
           mesgul={islem.mesgul} ac={ac} talepIslemi={(k, i, n) => { void islem.talepIslemi(k, i, n).then((kilit) => { if (kilit) pencereYaz({ tur: 'birim', kilit }); }); }}
           birlestir={(l) => pencereYaz({ tur: 'birlestir', kimlikler: l })} logoStokuBurada={!stokGorur}
+          alis={izGorur && oturum.var('finans.oku') ? <AlisBolumu g={g} kgSatiri={!(yetki.kgFiyatiOkur && x.tur === 'hammadde')} /> : null}
           canli={(
             <>
               <EksikBilgi eksik={eksik} tamamla={yazar ? tamamla : null} />
@@ -221,10 +222,8 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
     { tablo: 'malzeme_alternatif_seti_niteligi', anahtar: { ana_no: kart.no } },
     { tablo: 'malzeme_secili_alternatif', anahtar: { ana_no: kart.no } },
   ];
-  const izeGit = () => { void yonlendir(`/malzeme-izi/${String(kart.no)}`); };
   const eylemler: MenuOgesi[] = [
-    // Telefonda başlık satırına oklar, menü ve Düzenle sığar; Geçmiş ile Malzeme 360 menüye iner.
-    ...(telefon && izGorur ? [{ anahtar: 'iz', baslik: 'Malzeme 360', simge: 'target' as const, sec: izeGit }] : []),
+    // Telefonda başlık satırına oklar, menü ve Düzenle sığar; Geçmiş menüye iner.
     ...(telefon && oturum.var('denetim.oku') ? [{ anahtar: 'gecmis', baslik: 'Geçmiş', simge: 'clock' as const, sec: () => { void yonlendir(gecmisAdresi(gecmisKayitlari)); } }] : []),
     ...(yetki.yaz ? [{ anahtar: 'kopyala', baslik: 'Kopyala', simge: 'kopya' as const, sec: () => { git.yeniKart({ kopya: kart.kimlik }); } }] : []),
     ...(!hizmet && yetki.etiketMerkezi ? [{ anahtar: 'etiket', baslik: "Etiket Merkezi'nde bas", simge: 'printer' as const, sec: () => { git.etiketMerkezi([kart.no]); } }] : []),
@@ -252,7 +251,6 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
         ek={(
           <>
             {komsu && <Oklar komsu={komsu} git={(k) => { void yonlendir(malzemeSayfasiYolu(k, secili.anahtar), { replace: true }); }} />}
-            {izGorur && !telefon && <Dugme simge="target" onClick={izeGit}>Malzeme 360</Dugme>}
             {!telefon && <GecmisDugmesi kayitlar={gecmisKayitlari} />}
           </>
         )}

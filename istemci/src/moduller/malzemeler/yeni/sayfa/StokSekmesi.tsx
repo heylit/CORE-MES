@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import type { GelecekSatiri } from '#paylasilan/sozlesme/malzeme-izi.ts';
+import type { GelecekSatiri, Malzeme360Cevabi } from '#paylasilan/sozlesme/malzeme-izi.ts';
 import type { BakiyeSatiri, MalzemeAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { DurumKutusu, GitBaglantisi, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
@@ -8,8 +8,10 @@ import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { yerineIn } from '../ortak/yerine-in.ts';
 import { STOK_METNI } from '../stok-miktari.tsx';
 import { HAREKET_ADI, type KartGorunumu } from './GenelBolumleri.tsx';
+import { Gidecek } from './Gidecek.tsx';
+import { SonPartiler, ToplaminHali } from './IzBolumleri.tsx';
 import { useIzOkumasi, useStokOkumasi } from './okumalar.ts';
-import { ayrilanOzeti, birimli, iseAyrilanlar, sayi } from './sayilar.ts';
+import { ayrilanOzeti, birimli, gelecekToplamlari, iseAyrilanlar, sayi } from './sayilar.ts';
 
 type Hareket = MalzemeAyrintiCevabi['sonHareketler'][number];
 type Durum = MalzemeAyrintiCevabi['satir']['durum'];
@@ -45,7 +47,7 @@ const gelecekSutunlari = (tedarikciGorunur: boolean, bugun: string): readonly Su
   { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (g) => <strong>{birimli(g.miktar, g.birim)}</strong> },
 ];
 
-// Malzeme sayfasının Stok ve ihtiyaç sekmesi: stok modülünün malzeme ayrıntısı ve beklenen siparişler, salt okunur. Ekran burada durur
+// Malzeme sayfasının Stok ve ihtiyaç sekmesi: elde ne var, ne geliyor, nereye gidecek, son partiler ve hareketler; salt okunur. Ekran burada durur
 // (modül kat kuralı: malzemeler başka modülün ekranını ithal etmez), veri ve yetki kendi modülünün ucundadır; işlemler Stok Merkezi'nde.
 export function StokSekmesi({ g }: { g: KartGorunumu }) {
   const stok = useStokOkumasi(g.no, g.stokGorur);
@@ -64,39 +66,63 @@ export function StokSekmesi({ g }: { g: KartGorunumu }) {
     <>
       {g.stokGorur && (stok.isPending ? <DurumKutusu durum="yukleniyor" />
         : stok.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(stok.error, 'Stok okunamadı')} yenile={() => void stok.refetch()} />
-        : <Elde v={stok.data} no={g.no} />)}
+        : <Elde v={stok.data} no={g.no} hal={iz.data?.stok ?? null} />)}
+      {!g.stokGorur && iz.data && <EldeOzeti stok={iz.data.stok} birim={g.birim} />}
       {g.izGorur && (
         <div id="gelecek" className="tc-ms-hedef">
-          <Kart baslik="Gelecek" simge="truck" sag={<GitBaglantisi to={`/malzeme-izi/${String(g.no)}`}>Yetecek mi</GitBaglantisi>}>
+          <Kart baslik="Gelecek" simge="truck">
+            {iz.data && iz.data.gelecek.length > 0 && <p className="tc-ms-not tc-ms-tablo-ustu">{`Toplam ${gelecekToplamlari(iz.data.gelecek, g.birim).join(', ')}.`}</p>}
             {iz.isPending ? <DurumKutusu durum="yukleniyor" />
               : iz.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(iz.error, 'Gelecek siparişler okunamadı')} yenile={() => void iz.refetch()} />
               : <Tablo etiket="Gelecek" sutunlar={gelecekSutunlari(iz.data.tedarikciGorunur, g.bugun)} satirlar={iz.data.gelecek.map((s, sira) => ({ ...s, sira }))} satirAnahtari={(s) => s.sira} bosMesaj="Açık satın alma siparişi yok." />}
           </Kart>
         </div>
       )}
-      {stok.data && (
-        <>
-          <div id="ayrilan" className="tc-ms-hedef">
+      {(g.izGorur || stok.data) && (
+        <div id="ayrilan" className="tc-ms-hedef">
+          {g.izGorur ? <Gidecek malzemeId={g.no} birim={g.birim} /> : stok.data && (
             <Kart baslik="İşlere ayrılan" simge="route">
               <Tablo etiket="İşlere ayrılan" sutunlar={REZERVE_SUTUNLARI} satirlar={iseAyrilanlar(stok.data.rezerveler)} satirAnahtari={(r) => r.uretimEmriId} bosMesaj="Hiçbir açık işe ayrılmamış." />
             </Kart>
-          </div>
-          <Kart
-            baslik="Bakiye satırları" simge="layers"
-            {...(g.kod !== '' ? { sag: <GitBaglantisi to={`/atolye?${new URLSearchParams({ ara: g.kod }).toString()}`}>Depoda göster</GitBaglantisi> } : {})}
-          >
-            <Tablo etiket="Bakiye satırları" sutunlar={BAKIYE_SUTUNLARI} satirlar={stok.data.bakiyeler} satirAnahtari={(b) => b.id} bosMesaj="Bu malzemenin stoğu yok." />
-          </Kart>
-          <Kart baslik="Son hareketler" simge="clock" sag={<GitBaglantisi to={`/stok/hareketler?malzemeId=${String(g.no)}`}>Bütün hareketler</GitBaglantisi>}>
-            <Tablo etiket="Son hareketler" sutunlar={HAREKET_SUTUNLARI} satirlar={stok.data.sonHareketler} satirAnahtari={(h) => h.id} bosMesaj="Hareket yok." />
-          </Kart>
-        </>
+          )}
+        </div>
+      )}
+      {stok.data && (
+        <Kart
+          baslik="Bakiye satırları" simge="layers"
+          {...(g.kod !== '' ? { sag: <GitBaglantisi to={`/atolye?${new URLSearchParams({ ara: g.kod }).toString()}`}>Depoda göster</GitBaglantisi> } : {})}
+        >
+          <Tablo etiket="Bakiye satırları" sutunlar={BAKIYE_SUTUNLARI} satirlar={stok.data.bakiyeler} satirAnahtari={(b) => b.id} bosMesaj="Bu malzemenin stoğu yok." />
+        </Kart>
+      )}
+      {iz.data && <SonPartiler no={g.no} partiler={iz.data.partiler} stokAcar={g.stokAcar} />}
+      {stok.data && (
+        <Kart baslik="Son hareketler" simge="clock" sag={<GitBaglantisi to={`/stok/hareketler?malzemeId=${String(g.no)}`}>Bütün hareketler</GitBaglantisi>}>
+          <Tablo etiket="Son hareketler" sutunlar={HAREKET_SUTUNLARI} satirlar={stok.data.sonHareketler} satirAnahtari={(h) => h.id} bosMesaj="Hareket yok." />
+        </Kart>
       )}
     </>
   );
 }
 
-function Elde({ v, no }: { v: MalzemeAyrintiCevabi; no: number }) {
+// Stok okuması olmayana 360 okumasının toplamı yeter; ayrılan ve bakiye satırları stok yetkisiyledir.
+function EldeOzeti({ stok, birim }: { stok: Malzeme360Cevabi['stok']; birim: string }) {
+  return (
+    <Kart baslik="Elde" simge="box">
+      {stok === null ? <p className="tc-ms-not">Bu kartın stok bakiyesi yok.</p> : (
+        <>
+          <dl className="tc-ms-sayilar">
+            <div><dt>Stokta serbest</dt><dd>{birimli(stok.serbest, birim)}</dd></div>
+            <div><dt>Toplam</dt><dd>{birimli(stok.toplam, birim)}</dd></div>
+          </dl>
+          <ToplaminHali stok={stok} birim={birim} />
+        </>
+      )}
+    </Kart>
+  );
+}
+
+function Elde({ v, no, hal }: { v: MalzemeAyrintiCevabi; no: number; hal: Malzeme360Cevabi['stok'] }) {
   const s = v.satir;
   const o = ayrilanOzeti(v);
   const d = DURUM[s.durum];
@@ -114,6 +140,7 @@ function Elde({ v, no }: { v: MalzemeAyrintiCevabi; no: number }) {
         <div><dt>Durum</dt><dd><Rozet ton={d.ton}>{d.ad}</Rozet></dd></div>
       </dl>
       <p className="tc-ms-not">{STOK_METNI.serbest}</p>
+      {hal && <ToplaminHali stok={hal} birim={s.birim} />}
     </Kart>
   );
 }
