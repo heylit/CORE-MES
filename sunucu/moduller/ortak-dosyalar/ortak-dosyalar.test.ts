@@ -164,20 +164,20 @@ describe('ortak dosyalar (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await gonder(sayfasiz, '/ortak-dosyalar/klasorler', { ustId: ortak.id, ad: 'X' })).statusCode, 403);
   });
 
-  test('OD-17 göçle var olan her yönetici olmayan rol sayfayı alır; yetki-ver yalnız yönetici rolünde kalır', async () => {
+  test('OD-17 göçle var olan yönetici olmayan rollerden yalnız operatör sayfayı almaz (5357); yetki-ver yalnız yönetici rolünde kalır', async () => {
     const eksik = await vt().sorgu<{ kod: string }>(
       `SELECT r.kod FROM rol r
         WHERE NOT r.yonetici AND r.kod NOT LIKE 'deneme\\_%'
           AND NOT EXISTS (SELECT 1 FROM rol_islemi ri WHERE ri.rol_id = r.id AND ri.islem = 'sayfa.ortak-dosyalar')`,
     );
-    assert.deepEqual(eksik, []);
-    // Göçün kurduğu roller onaylı matristeki rollerdir; matris de her role sayfayı verir, yetki-ver'i hiçbirine vermez.
+    assert.deepEqual(eksik, [{ kod: 'operator' }]);
+    // Göçün kurduğu roller onaylı matristeki rollerdir; matris de aynı rollere sayfayı verir, yetki-ver'i hiçbirine vermez.
     const roller = await vt().sorgu<{ kod: string }>("SELECT kod FROM rol WHERE NOT yonetici AND kod NOT LIKE 'deneme\\_%' ORDER BY kod");
     assert.ok(roller.length > 0);
     assert.deepEqual(roller.map((r) => r.kod), Object.keys(ROL_MATRISI).sort());
     for (const [kod, rol] of Object.entries(ROL_MATRISI)) {
       const islemler: readonly string[] = rol.islemler;
-      assert.equal(islemler.includes('sayfa.ortak-dosyalar'), true, kod);
+      assert.equal(islemler.includes('sayfa.ortak-dosyalar'), kod !== 'operator', kod);
       assert.equal(islemler.includes('ortak-dosyalar.yetki-ver'), false, kod);
     }
     const yetkiVeren = await vt().sorgu("SELECT 1 FROM rol_islemi WHERE islem = 'ortak-dosyalar.yetki-ver'");

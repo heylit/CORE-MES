@@ -1,3 +1,4 @@
+import type { Islem } from '#paylasilan/islemler.ts';
 import type { AyniDosyaYeri, DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
 import { AZAMI_AD, KLASOR_DUZEYLERI } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import type { KlasorDuzeyi, VerilenDuzey } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
@@ -23,6 +24,7 @@ export const ILETILER = {
   musteriDegil: 'Seçilen firma müşteri değil; yalnız müşteri ya da ikisi türündeki firma seçilir.',
   projeYok: 'Proje bulunamadı.',
   projeMusteriUyusmuyor: 'Seçilen proje bu müşterinin değil.',
+  secimYetkisiYok: 'Müşteri ve proje seçme yetkiniz yok; dosyayı müşteri ve proje seçmeden yükleyin.',
   silmeArsivde: 'Yalnız arşivdeki dosya kalıcı silinir; önce arşive kaldırın.',
   silmeAdUyusmuyor: 'Yazılan ad dosyanın adıyla aynı değil.',
   silmeDortGozAcik: 'Dört göz açık: kalıcı silme için istek açın; başka bir kişi onaylar.',
@@ -47,6 +49,9 @@ export const ILETILER = {
   kapaliAlan: 'Kapatılmış alan türe eklenemez.',
   alanTuruDegismez: 'Kullanılan alanın türü değiştirilemez; yeni alan açın.',
 } as const;
+
+// OD-40 (5357): müşteri ve projeyi, projeleri okuyabilen seçer; seçim listeleri ve yükleme aynı kuralı kullanır.
+export const musteriProjeSecebilir = (k: { islemler: readonly Islem[] }): boolean => k.islemler.includes('projeler.oku');
 
 // OD-30 (3443 a, 1): müşteri yalnız müşteri ya da ikisi türündeki firmadır; proje varsa firması seçilen müşteriyle aynıdır.
 export const musteriTuruMu = (tur: string): boolean => tur === 'musteri' || tur === 'ikisi';

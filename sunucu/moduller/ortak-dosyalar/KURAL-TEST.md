@@ -21,7 +21,7 @@ Test adları başlığın başıdır.
 | OD-14 Yetki değişikliği hemen geçer | `OD-14 ...` | aynı test: özel yetkiyle gizlenen klasör 404 |
 | OD-15 Son eklenenler yalnız görünenler | `OD-15 ...` | aynı test: gizli klasörün dosyası yok |
 | OD-16 Geçmiş ve denetim izi | `OD-16 ...` | - |
-| OD-17 Sayfa bütün rollere (karar 2067-3 b), yetki-ver yalnız yönetici | `OD-17 ...` | göç satırı silinirse kırmızı |
+| OD-17 Sayfa operatör dışındaki bütün rollere (kararlar 2067-3 b, 5357 a), yetki-ver yalnız yönetici | `OD-17 ...` | göç satırı silinirse kırmızı |
 | OD-18 Dosya adının uzantısı içerikten bulunan türle uyuşur (`.bat` adlı metin, `.exe` adlı PDF reddedilir) | `OD-18 ...` | aynı test: uzantısız ad 400, ret sonrası kayıt kalmaz |
 
 ## Kayda bağlı klasörler (kart 3288; ADR 0030 eki)
@@ -62,12 +62,14 @@ Test adları başlığın başıdır.
 | AD-3/4/5 Bilinmeyen içerik boş; uyarı yüklemeyi engellemez; arşivdeki dosya yok, arşivdeki belge "Arşivde" | `AD-3`, `AD-4`, `AD-5`; ekran `aynı dosya uyarısı (3468-1)` | bozuk özet 400 |
 | OD-39 Seçici eki (3571): başka modül kişinin kendi düzeyiyle okur; görünmeyen klasör, arşivdeki dosya, olmayan sürüm ve sayfa işlemi olmayan kişi null; dar klasör (yönetici olmayan bir rol göremiyor) işaretli | `ortak-dosyalar.test.ts` `OD-39` | görünmeyen klasördeki dosya null; her rolün gördüğü klasör dar değil |
 | OD-39b Kayıt klasörü seçicisi (3829 dilim 4b): kayda bağlı klasör ve görünür, arşivde olmayan alt klasörlerinin etkin dosyaları kişinin düzeyiyle; görmediği alt klasör adıyla da dönmez; klasör yoksa ya da görmüyorsa null | `siparisler/rfq-belgeleri.test.ts` `SIP-RFQ-11`, `SIP-RFQ-12` | CAM RFQ klasörünü görür, Anlaşmalar'ı görmez |
+| OD-40 Müşteri ve projeyi, projeleri okuyabilen seçer (5357): iki seçim ucu ve serbest klasöre yükleme; yetki kimlik okunmadan denetlenir | `secim-yetkisi.test.ts` (23 rol, iki rollü kişi, özel rol, yükleme, kayda bağlı klasör); ekran `KaliciSilme.test.tsx` "projeleri okuyamayan" | 403, kimlik ne olursa olsun aynı ileti; seçici çizilmez, istek atılmaz |
+| OD-41 Sayfa göçü (5357 a): yalnız `operator` kodlu rolün tek satırı kalkar | `secim-yetkisi.test.ts` "sayfa göçü" | satır yokken hatasız; başka rolün satırı durur |
 | FS-1 Göç (4102-5 b): `form-sablonlari` kimliksiz, `form-bolumu` kimlikli; başka tür yok | `form-sablonlari.test.ts` `FS-1` | kısıt ihlali |
 | FS-2/3 Kök ve bölüm klasörü ilk yayında sistemce açılır; kök özel düzeyli (kalite yönetir), bölüm miras alır; aynı ad yeni sürüm; üst düzeyde aynı adlı kişi klasörü varken kök açılmaz | `FS-2`, `FS-3` | 409 iletisi, ikinci yayında yeni klasör yok |
-| FS-4/5/8 Kitle (karar b): satırı olmayan rol görür, ekleyemez; kalite ekler ve yönetir; yönetici yönetir; satır yükseltir, görmenin altına indirmez | `FS-4`, `FS-5`, `kurallar.test.ts` `FS-8` | operatör yüklemesi 403 |
+| FS-4/5/8 Kitle (karar b): satırı olmayan rol görür, ekleyemez; kalite ekler ve yönetir; yönetici yönetir; satır yükseltir, görmenin altına indirmez; sayfa işlemi olmayan rol klasörü görmez (5357) | `FS-4`, `FS-5`, `kurallar.test.ts` `FS-8` | satırı olmayan rolün yüklemesi 403 |
 | FS-6 Sistem yüklemesi düzeye takılmaz; içerik çağıranın olmalı | `FS-6` | başkasının özeti reddedilir, klasör de açılmaz |
 | FS-7 Bölüm adı değişince klasör adı izler; çakışma bölüm kaydını durdurmaz | `FS-7` | çakışmada `{ tamam: false }` |
-| FS-9 Seçicide form ağacı dar değil (her rol görür) | `form-sablonlari.test.ts` `FS-9` | kural kaldırılınca dar=true |
+| FS-9 Seçicide form ağacı dar değil (sayfayı açan her rol görür) | `form-sablonlari.test.ts` `FS-9` | kural kaldırılınca dar=true |
 | SA-1 Göç: anahtar yalnız talep klasöründe, kök tektir; açılamayan tablosu anahtar ya da kimlik taşır | `satin-alma-klasoru.test.ts` `SA-1` | kısıt kaldırılınca ikinci kök girer |
 | SA-0 Üst düzeyde aynı adlı kişi klasörü varken kök açılmaz, satın alma işlemi sürer | `SA-0` | 409 iletisi yerine klasör açılır |
 | SA-2 Kök ve talep klasörü ilk yazmada açılır; eşzamanlı yazma tek klasör | `SA-2`, `SA-2b` | ikinci talep klasörü |

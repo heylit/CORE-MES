@@ -577,7 +577,6 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `kalite` | Kalite | `sayfa.ortak-dosyalar` | - |
 | `cam` | CAM | `sayfa.ortak-dosyalar` | - |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.ortak-dosyalar` | - |
-| `operator` | Operatör | `sayfa.ortak-dosyalar` | - |
 | `markalama_gorevlisi` | Markalama Görevlisi | `sayfa.ortak-dosyalar` | - |
 | `bakim` | Bakım | `sayfa.ortak-dosyalar` | - |
 | `satin_alma` | Satın Alma | `sayfa.ortak-dosyalar` | - |

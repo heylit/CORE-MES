@@ -4,7 +4,7 @@ import {
 } from '#paylasilan/sozlesme/dis-kaynak.ts';
 import * as servis from './servis.ts';
 
-// 4886 D4b. Mevzuatı formları okuyan herkes görür; kaydı ve kontrolü prosedür hazırlayan yazar.
+// 4886 D4b. Mevzuatı formları okuyan herkes, müşteri şartnamesini `gorulenTurler` kuralındaki kişi görür (5357); kaydı ve kontrolü prosedür hazırlayan yazar.
 const OKU = 'belge-merkezi.yonetim-oku';
 const YAZ = 'belge-merkezi.yonetim-yaz';
 

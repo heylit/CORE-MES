@@ -11,7 +11,7 @@ const TABLET: readonly Boy[] = ['tablet-dik', 'tablet-yan'];
 // Rolün gerçekten açtığı sayfalar. `bilgisayar`: düzenleme için geniş ekran isteyen sayfalar, telefon boyunda ölçülmez (4867 kart 1 a).
 interface RolSayfalari { hesap: Hesap; telefon: readonly string[]; bilgisayar: readonly string[] }
 export const SAYFALAR: readonly RolSayfalari[] = [
-  { hesap: 'ornek.operator1', telefon: ['/', '/uretim-terminali', '/proje-gorevlerim', '/formlar', '/profil', '/bildirim-merkezi', '/ik-islemlerim', '/idari-isler', '/ortak-dosyalar'], bilgisayar: ['/arkon'] },
+  { hesap: 'ornek.operator1', telefon: ['/', '/uretim-terminali', '/proje-gorevlerim', '/formlar', '/profil', '/bildirim-merkezi', '/ik-islemlerim', '/idari-isler'], bilgisayar: ['/arkon'] },
   { hesap: 'ornek.depo', telefon: ['/stok', '/stok/mal-kabul', '/stok/okut', '/stok/malzemeler', '/stok/depo', '/stok/uretim-lotlari', '/stok/uretim-emri-isleri', '/stok?pencere=istekler', '/stok?pencere=sayim', '/sevkiyat', '/takimhane', '/malzemeler'], bilgisayar: ['/etiket-merkezi', '/logo-irsaliyeleri'] },
   { hesap: 'ornek.mudur', telefon: ['/', '/onaylar', '/satin-alma/onaylar', '/uretim-emirleri', '/uretim-emirleri/hazirlik-listesi', '/oee', '/akis', '/istasyonlar', '/istasyonlar/personel', '/istasyonlar/yetkinlik', '/atolye', '/pano', '/finans', '/toplantilar'], bilgisayar: ['/plan', '/vardiya', '/istasyonlar?suzgec=makine', '/finans/firmalar', '/personel', '/nizamiye', '/denetim'] },
   { hesap: 'ornek.kalite', telefon: ['/', '/kalite-merkezi', '/kalite-merkezi/giris', '/kalite-merkezi/uygunsuzluklar', '/kalibrasyon'], bilgisayar: ['/denetim-hazirlik', '/markalama', '/proses', '/cizimler'] },

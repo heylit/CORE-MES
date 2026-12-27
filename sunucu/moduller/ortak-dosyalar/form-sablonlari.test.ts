@@ -28,6 +28,7 @@ describe('form şablonları klasörü (4102-5; gerçek PostgreSQL, gerçek giri�
   let kalite: Oturum;
   let depo: Oturum;
   let operator: Oturum;
+  let vardiya: Oturum;
   let sayac = 0;
 
   const vt = (): TestVeritabani['vt'] => {
@@ -86,6 +87,7 @@ describe('form şablonları klasörü (4102-5; gerçek PostgreSQL, gerçek giri�
     kalite = await girisYap('kalite');
     depo = await girisYap('depo');
     operator = await girisYap('operator');
+    vardiya = await girisYap('vardiya_sorumlusu');
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
@@ -132,16 +134,18 @@ describe('form şablonları klasörü (4102-5; gerçek PostgreSQL, gerçek giri�
   test('FS-4 kitle (karar b): satırı olmayan rol görür ama ekleyemez; kalite ekler ve yönetir; yönetici yönetir', async () => {
     const bolum = await kaynakli('form-bolumu', 41);
     const yol = `/ortak-dosyalar/klasorler/${bolum?.id ?? 0}/dosyalar`;
-    for (const [o, beklenen] of [[operator, 'gorur'], [depo, 'gorur'], [kalite, 'yonetir'], [yonetici, 'yonetir']] as const) {
+    for (const [o, beklenen] of [[vardiya, 'gorur'], [depo, 'gorur'], [kalite, 'yonetir'], [yonetici, 'yonetir']] as const) {
       const c = await oku(o, yol);
       assert.equal(c.statusCode, 200, c.body);
       const d = c.json<DosyalarCevabi>();
       assert.equal(d.klasor.duzey, beklenen);
       assert.equal(d.dosyalar.length, 1);
     }
-    assert.ok((await klasorler(operator)).some((k) => k.kaynak?.tur === 'form-sablonlari'));
-    const ozet = await icerikGonder(operator);
-    assert.equal((await gonder(operator, `/ortak-dosyalar/klasorler/${bolum?.id ?? 0}/yukle`, { ad: 'ORN-elle.pdf', ozet })).statusCode, 403);
+    assert.ok((await klasorler(vardiya)).some((k) => k.kaynak?.tur === 'form-sablonlari'));
+    // 5357: sayfa işlemi olmayan rol klasörü de görmez.
+    assert.equal((await oku(operator, yol)).statusCode, 403);
+    const ozet = await icerikGonder(vardiya);
+    assert.equal((await gonder(vardiya, `/ortak-dosyalar/klasorler/${bolum?.id ?? 0}/yukle`, { ad: 'ORN-elle.pdf', ozet })).statusCode, 403);
     const kOzet = await icerikGonder(kalite);
     assert.equal((await gonder(kalite, `/ortak-dosyalar/klasorler/${bolum?.id ?? 0}/yukle`, { ad: 'ORN-kalite-ek.pdf', ozet: kOzet })).statusCode, 200);
   });
@@ -155,7 +159,7 @@ describe('form şablonları klasörü (4102-5; gerçek PostgreSQL, gerçek giri�
     await vt().sorgu("INSERT INTO ortak_dosyalar_yetki (klasor_id, rol_id, duzey) VALUES ($1, $2, 'ekler')", [kok?.id ?? 0, depoRol?.id ?? 0]);
     assert.equal((await oku(kalite, yol)).json<DosyalarCevabi>().klasor.duzey, 'gorur');
     assert.equal((await oku(depo, yol)).json<DosyalarCevabi>().klasor.duzey, 'ekler');
-    assert.equal((await oku(operator, yol)).json<DosyalarCevabi>().klasor.duzey, 'gorur');
+    assert.equal((await oku(vardiya, yol)).json<DosyalarCevabi>().klasor.duzey, 'gorur');
   });
 
   test('FS-6 sistem yüklemesi düzeye takılmaz ama içerik çağıranın olmalı: başkasının gönderdiği özet reddedilir, hiçbir şey kalmaz', async () => {
@@ -186,7 +190,7 @@ describe('form şablonları klasörü (4102-5; gerçek PostgreSQL, gerçek giri�
   test('FS-9 seçicide form ağacı dar değildir: satırı olmayan rol de gördüğü için "talebi gören herkes görür" uyarısı çıkmaz', async () => {
     const kok = await kaynakli('form-sablonlari', null);
     const bolum = await kaynakli('form-bolumu', 41);
-    const k = await kisi(operator);
+    const k = await kisi(vardiya);
     const liste = await vt().tx((db) => kisininSecebildigiKlasorler(db, k));
     assert.ok(liste);
     const dar = new Map(liste.map((x) => [x.id, x.dar]));

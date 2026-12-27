@@ -53,15 +53,15 @@ export const uclar = [
     yontem: 'GET', yol: '/ortak-dosyalar/arsiv', yetki: SAYFA, sorgu: arsivSorgusu, cevap: arsivCevabi,
     isle: async ({ db, kullanici, sorgu }) => ({ ...await arsiv(db, kullanici, sorgu.onayBekleyen), silmeDortGoz: await dortGozAcikMi(db) }),
   }),
-  // Yükleme penceresinin müşteri ve proje seçicisi (3443 a, 1 ve 10). Firma ve proje adları sayfayı açan herkese listelenir:
-  // seçim yükleyenin işidir ve klasör adları zaten bu adlardır (Risk bakışında; VARSAYIM).
+  // Yükleme penceresinin ve Son eklenenler süzgecinin müşteri ve proje seçicisi (3443 a, 1 ve 10). Sayfanın yanında projeleri okuma
+  // hakkı ister (5357); servis denetler, çünkü uç tanımı iki işlemi birlikte isteyemez.
   uc({
     yontem: 'GET', yol: '/ortak-dosyalar/secim/musteriler', yetki: SAYFA, sorgu: musteriSecimSorgusu, cevap: secimCevabi,
-    isle: ({ db, sorgu }) => musteriSecimi(db, sorgu),
+    isle: ({ db, kullanici, sorgu }) => musteriSecimi(db, kullanici, sorgu),
   }),
   uc({
     yontem: 'GET', yol: '/ortak-dosyalar/secim/projeler', yetki: SAYFA, sorgu: projeSecimSorgusu, cevap: secimCevabi,
-    isle: ({ db, sorgu }) => projeSecimi(db, sorgu),
+    isle: ({ db, kullanici, sorgu }) => projeSecimi(db, kullanici, sorgu),
   }),
   uc({
     yontem: 'GET', yol: '/ortak-dosyalar/klasorler/:klasorId/dosyalar/:dosyaId/surumler', yetki: SAYFA, parametre: dosyaParametresi,

@@ -1,8 +1,9 @@
 import type { Db } from '#cekirdek/db.ts';
-import { dogrulama } from '#cekirdek/hata.ts';
+import { dogrulama, yetkiYok } from '#cekirdek/hata.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
 import { SECIM_SAYFA_BOYU } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import type { SecimCevabi } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
-import { ILETILER, secimReddi } from './kurallar.ts';
+import { ILETILER, musteriProjeSecebilir, secimReddi } from './kurallar.ts';
 
 // Dosyanın müşterisi ve projesi (kart 3443, 3443 a). Ortak Dosyalar firma ve proje modüllerini ithal etmez (alt kattadır); okuyan
 // karşılıklar sunucu/kablolama.ts'te kaynakların `disari.ts`'inden bağlanır. Bağlı değilse adlar gelmez, seçim listesi boş döner.
@@ -37,6 +38,11 @@ export async function adlariOku(
       return id === null || p === undefined ? null : { id, kod: p.kod, ad: p.ad };
     },
   };
+}
+
+// OD-40: seçim hakkı, gönderilen kimlik okunmadan önce denetlenir; cevap kimliğe göre değişmez.
+export function secimHakkiIste(kullanici: Kullanici): void {
+  if (!musteriProjeSecebilir(kullanici)) throw yetkiYok(ILETILER.secimYetkisiYok);
 }
 
 // Yükleyenin seçimi doğrulanır (OD-30): firma müşteri olmalı, proje o müşterinin olmalı; müşteri boş, proje seçiliyse projenin
@@ -76,12 +82,14 @@ const sayfala = (satirlar: readonly { id: number; kod: string | null; ad: string
   };
 };
 
-export async function musteriSecimi(db: Db, g: { q: string; sayfa: number }): Promise<SecimCevabi> {
+export async function musteriSecimi(db: Db, kullanici: Kullanici, g: { q: string; sayfa: number }): Promise<SecimCevabi> {
+  secimHakkiIste(kullanici);
   if (kaynak === null) return { sonuclar: [], dahaVar: false };
   return sayfala(await kaynak.musteriAra(db, g.q, g.sayfa * SECIM_SAYFA_BOYU + 1), g.sayfa);
 }
 
-export async function projeSecimi(db: Db, g: { q: string; sayfa: number; firmaId?: number | undefined }): Promise<SecimCevabi> {
+export async function projeSecimi(db: Db, kullanici: Kullanici, g: { q: string; sayfa: number; firmaId?: number | undefined }): Promise<SecimCevabi> {
+  secimHakkiIste(kullanici);
   if (kaynak === null) return { sonuclar: [], dahaVar: false };
   const projeler = await kaynak.projeAra(db, g.q, g.firmaId ?? null, g.sayfa * SECIM_SAYFA_BOYU + 1);
   const firmaIdleri = [...new Set(projeler.flatMap((p) => (p.firmaId === null ? [] : [p.firmaId])))];
