@@ -120,6 +120,8 @@ export interface HurdaSayimiYansimasi {
   uretimEmriId: number; isEmriId: number | null; istasyonId: number; kisiId: number; hurdaNedeniId: number; fark: string; refakatPartisiId?: number | null;
   kaliteKarariLotu?: true;
   parcaninAdimi?: ParcaninAdimi;
+  // Rework ve tekrar adımında orada olmayan parçanın hurdası (5334): kabul edilmiş parçadan düşer, düşülen miktar döner.
+  fazlasi?: (db: Db, y: UretimYazimi, isEmriId: number, fark: bigint, miktar: bigint) => Promise<bigint>;
 }
 export const SAYIM_ACIKLAMASI = 'Üretim sayımı';
 export type HurdaYansimasi = Omit<HurdaSayimiYansimasi, 'hurdaNedeniId'>;

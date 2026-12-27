@@ -10,12 +10,12 @@ import { adimHedefleri, adimSayilanlari, sifirdan } from './miras.ts';
 import { acikRezerveler, cikislariGeriAl, kullanilabilirStatu, rezerveDegistir } from './rezerve.ts';
 import type { UretimYazimi } from './yazim-tipleri.ts';
 
-const enAz = (...a: bigint[]): bigint => a.reduce((x, y) => (y < x ? y : x));
+export const enAz = (...a: bigint[]): bigint => a.reduce((x, y) => (y < x ? y : x));
 const toplam = (l: readonly { net: string }[]): bigint => l.reduce((t, x) => t + binde(x.net), 0n);
-type Adim = { malzemeId: number; statuId: number; birim: bigint; opNo: number };
+type Adim = { malzemeId: number; statuId: number | null; birim: bigint; opNo: number };
 
 // Hurdanın parçasının adıma geldiği hâl; ilk adımda hammaddenin kendisidir.
-async function gelenHal(db: Db, h: sorgular.AileHurdasi): Promise<Adim | null> {
+export async function gelenHal(db: Db, h: sorgular.AileHurdasi): Promise<Adim | null> {
   const ham = (await adimBilgileri(db, [h.isEmriId])).get(h.isEmriId);
   const emir = await uretimEmriOzeti(db, h.uretimEmriId);
   if (ham === undefined || emir === null || emir.malzemeNo === null) return null;
@@ -23,12 +23,12 @@ async function gelenHal(db: Db, h: sorgular.AileHurdasi): Promise<Adim | null> {
   const { parcalar } = await adimaGelenParcalar(db, emir.malzemeNo, bilgi, h.uretimEmriId, null);
   const p = parcalar.find((x) => x.malzemeId === h.malzemeId);
   const statuId = p?.statuler[0] ?? null;
-  return p === undefined || statuId === null ? null : { malzemeId: h.malzemeId, statuId, birim: birikimliMiktar(1000n, 0n, p.miktar, p.bolen, p.oran), opNo: bilgi.yerineOpNo ?? bilgi.opNo };
+  return p === undefined ? null : { malzemeId: h.malzemeId, statuId, birim: birikimliMiktar(1000n, 0n, p.miktar, p.bolen, p.oran), opNo: bilgi.yerineOpNo ?? bilgi.opNo };
 }
-const yazim = (h: sorgular.AileHurdasi, kisiId: number): UretimYazimi => ({
+export const yazim = (h: sorgular.AileHurdasi, kisiId: number): UretimYazimi => ({
   uretimEmriId: h.uretimEmriId, isEmriId: h.isEmriId, kisiId, konumId: h.konumId, malzemeId: h.malzemeId, aciklama: h.aciklama.replace(sorgular.HURDA_TAKASI, ''),
 });
-async function cikar(db: Db, y: UretimYazimi, a: { konumId: number; partiId: number | null; statuId: number | null; miktar: bigint; eksi?: true }): Promise<void> {
+export async function cikar(db: Db, y: UretimYazimi, a: { konumId: number; partiId: number | null; statuId: number | null; miktar: bigint; eksi?: true }): Promise<void> {
   await sorgular.hareketYaz(db, hareket({
     tur: 'cikis', malzemeId: y.malzemeId, miktar: bindenMetin(a.miktar), kisiId: y.kisiId, partiId: a.partiId, partiSecimi: a.partiId === null ? null : 'en_eski', kaynakKonumId: a.konumId,
     kaynakStatuId: a.statuId, kaynakKaliteDurumu: 'serbest', onayliEksi: a.eksi === true, cikisNedeni: 'fire', uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, aciklama: y.aciklama,
@@ -36,15 +36,25 @@ async function cikar(db: Db, y: UretimYazimi, a: { konumId: number; partiId: num
   await bakiyeDegistir(db, { malzemeId: y.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: a.statuId, kaliteDurumu: 'serbest', fark: -a.miktar });
 }
 // Kapalı işe ayrılan yazılmaz: dönen parça serbesttir.
-async function geriAl(db: Db, y: UretimYazimi, h: sorgular.AileHurdasi, miktar: bigint): Promise<void> {
+export async function geriAl(db: Db, y: UretimYazimi, h: sorgular.AileHurdasi, miktar: bigint): Promise<void> {
   await cikislariGeriAl(db, y, h.malzemeId, [h], miktar, 'fire');
   await rezerveDegistir(db, { malzemeId: h.malzemeId, statuId: h.statuId, uretimEmriId: h.uretimEmriId, fark: -miktar });
 }
 
+// Alınan parça işin ayrılanından gitmiştir; ayrılanı aşan pay serbestten alınmıştır.
+export async function ayrilaniIndir(db: Db, malzemeId: number, statuId: number, emirler: readonly number[], alinan: bigint): Promise<void> {
+  const ayrili = (await sorgular.rezerveler(db, [malzemeId])).filter((r) => r.statuId === statuId).reduce((t, r) => t + binde(r.miktar), 0n);
+  let fazla = enAz(alinan, ayrili - binde(await sorgular.statuToplami(db, malzemeId, statuId)));
+  for (const uretimEmriId of new Set(emirler)) {
+    if (fazla <= 0n) break;
+    fazla -= binde(await sorgular.rezerveAzalt(db, { malzemeId, statuId, uretimEmriId, miktar: bindenMetin(fazla) }));
+  }
+}
+
 // Ailenin hâldeki parçası yer ve lot başına; yoldaki daha gelmemiştir, başka işlemin eksisi satırda görünür.
-async function kalanSatirlar(db: Db, h: sorgular.AileHurdasi, statuId: number, emirler: readonly number[]): Promise<{ konumId: number; partiId: number | null; net: bigint }[]> {
+export async function kalanSatirlar(db: Db, malzemeId: number, statuId: number, emirler: readonly number[]): Promise<{ konumId: number; partiId: number | null; net: bigint }[]> {
   const yerler = new Map<string, { konumId: number; partiId: number | null; net: bigint }>();
-  for (const n of await sorgular.emirlerinSatirNetleri(db, [h.malzemeId], emirler)) {
+  for (const n of await sorgular.emirlerinSatirNetleri(db, [malzemeId], emirler)) {
     if (n.statuId !== statuId) continue;
     const k = `${String(n.konumId)}/${String(n.partiId)}`, y = yerler.get(k) ?? { konumId: n.konumId, partiId: n.partiId, net: 0n };
     yerler.set(k, { ...y, net: y.net + binde(n.net) - binde(n.yolda) });
@@ -52,14 +62,14 @@ async function kalanSatirlar(db: Db, h: sorgular.AileHurdasi, statuId: number, e
   return [...yerler.values()].filter((y) => y.net !== 0n);
 }
 
-interface TakasAdayi { h: sorgular.AileHurdasi; adim: Adim }
+interface TakasAdayi { h: sorgular.AileHurdasi; adim: Adim & { statuId: number } }
 // Takasın bütün satırları tek sırayla kilitlenir. Biten işin ayrılanı silinmeden önce çağrılır: gönderme de önce bakiyeyi, sonra ayrılanı kilitler (4940).
 export async function takasiKilitle(db: Db, uretimEmriId: number): Promise<{ emirler: number[]; adaylar: TakasAdayi[] }> {
   const emirler = (await bolunmeAilesi(db, uretimEmriId)).map((x) => x.emirId);
   if (emirler.length === 1) return { emirler, adaylar: [] };
   const oku = async (): Promise<TakasAdayi[]> => {
     const l: TakasAdayi[] = [];
-    for (const h of await sorgular.ailedenHurdalar(db, emirler, false)) { const adim = await gelenHal(db, h); if (adim !== null) l.push({ h, adim }); }
+    for (const h of await sorgular.ailedenHurdalar(db, emirler, false)) { const adim = await gelenHal(db, h); if (adim !== null && adim.statuId !== null) l.push({ h, adim: { ...adim, statuId: adim.statuId } }); }
     return l;
   };
   const ilk = await oku();
@@ -67,7 +77,7 @@ export async function takasiKilitle(db: Db, uretimEmriId: number): Promise<{ emi
   const satirlar: Parameters<typeof siraliKilitle>[1][] = [];
   for (const { h, adim } of ilk) {
     satirlar.push({ malzemeId: h.malzemeId, konumId: h.konumId, partiId: h.partiId, statuId: h.statuId, kaliteDurumu: h.kaliteDurumu });
-    for (const n of await kalanSatirlar(db, h, adim.statuId, emirler)) satirlar.push({ malzemeId: h.malzemeId, konumId: n.konumId, partiId: n.partiId, statuId: adim.statuId });
+    for (const n of await kalanSatirlar(db, h.malzemeId, adim.statuId, emirler)) satirlar.push({ malzemeId: h.malzemeId, konumId: n.konumId, partiId: n.partiId, statuId: adim.statuId });
   }
   await siraliKilitle(db, ...satirlar);
   // Kilit beklenirken başka işlem aynı hurdayı ya da parçayı almış olabilir.
@@ -81,7 +91,7 @@ export async function hurdayiKardestenDus(db: Db, kisiId: number, uretimEmriId: 
   const ozetler = await uretimEmriOzetleri(db, emirler);
   if ([...ozetler.values()].some((e) => !e.ustKayit && !e.arsiv && (ACIK_EMIR_DURUMLARI as readonly string[]).includes(e.durum))) return;
   for (const { h, adim } of adaylar) {
-    const satirlar = await kalanSatirlar(db, h, adim.statuId, emirler);
+    const satirlar = await kalanSatirlar(db, h.malzemeId, adim.statuId, emirler);
     const sayilmis = await sorgular.sayilanKonumlar(db, { malzemeId: h.malzemeId, konumlar: [h.konumId, ...satirlar.map((n) => n.konumId)], hareketId: h.id });
     if (sayilmis.includes(h.konumId)) continue;
     const alinacak = satirlar.filter((n) => n.net > 0n && !sayilmis.includes(n.konumId));
@@ -105,13 +115,7 @@ export async function hurdayiKardestenDus(db: Db, kisiId: number, uretimEmriId: 
     for (const x of secilen) {
       await cikar(db, { ...y, aciklama: y.aciklama + sorgular.HURDA_TAKASI }, { ...x, statuId: adim.statuId });
     }
-    // Ayrılanı aşan pay serbestten alınmıştır.
-    const satirToplami = binde(await sorgular.statuToplami(db, h.malzemeId, adim.statuId));
-    let fazla = (await sorgular.rezerveler(db, [h.malzemeId])).filter((r) => r.statuId === adim.statuId).reduce((t, r) => t + binde(r.miktar), 0n) - satirToplami;
-    for (const emir of [h.uretimEmriId, ...emirler]) {
-      if (fazla <= 0n) break;
-      fazla -= binde(await sorgular.rezerveAzalt(db, { malzemeId: h.malzemeId, statuId: adim.statuId, uretimEmriId: emir, miktar: bindenMetin(fazla) }));
-    }
+    await ayrilaniIndir(db, h.malzemeId, adim.statuId, [h.uretimEmriId, ...emirler], alinan);
   }
 }
 
@@ -123,8 +127,8 @@ export async function kardesinHurdasiniGeriVer(db: Db, kisiId: number, uretimEmr
   const kalanlar = new Map<string, bigint>();
   for (const h of await sorgular.ailedenHurdalar(db, emirler, true)) {
     if (h.uretimEmriId === uretimEmriId) continue;
-    const adim = await gelenHal(db, h), ham = await sorgular.takastanDonenHammadde(db, h);
-    if (adim === null || ham === null) continue;
+    const adim = await gelenHal(db, h), ham = await sorgular.tasinanHurdaninYeri(db, h, null);
+    if (adim === null || adim.statuId === null || ham === null) continue;
     const anahtar = `${String(h.malzemeId)}/${String(adim.statuId)}`;
     if (!kalanlar.has(anahtar)) {
       const [hedef] = await adimHedefleri(db, [uretimEmriId], adim.opNo);
