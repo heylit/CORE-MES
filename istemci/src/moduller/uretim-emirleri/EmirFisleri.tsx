@@ -5,6 +5,7 @@ import type { EmirFisKarti, EmirFisKartiCevabi, EmirFisleriCevabi, HareketYazani
 import { DevreyeDuzeltYuvasi, devreyeFisleriVarMi, DevreyeFisleriYuvasi, Dugme, DurumKutusu, Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ondalik } from '../../ortak/veri/csv.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { fasondanNotlari, lotNotlari, MrpNotlu, serbestNotlari } from '../plan/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -63,7 +64,7 @@ const SUTUNLAR: Sutun<EmirHareketi>[] = [
     csv: (h) => `${h.malzemeKod ?? ''} ${h.malzemeAd ?? ''}`.trim(),
   },
   { anahtar: 'lot', baslik: 'Lot', mono: true, kirilmaz: true, hucre: (h) => h.partiEtiketi ?? '—' },
-  { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (h) => miktarMetni(h.miktar, h.birim), csv: (h) => h.miktar },
+  { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (h) => miktarMetni(h.miktar, h.birim), csv: (h) => ondalik(h.miktar) },
   { anahtar: 'konum', baslik: 'Konum / not', hucre: konumMetni },
   { anahtar: 'adim', baslik: 'Adım', kirilmaz: true, hucre: (h) => (h.opNo === null ? '—' : `OP${String(h.opNo)}`) },
   { anahtar: 'kaynak', baslik: 'Kaynak', hucre: (h) => <Rozet ton={KAYNAK[h.kaynak].ton} gorunum="cizgi">{KAYNAK[h.kaynak].ad}</Rozet>, csv: (h) => KAYNAK[h.kaynak].ad },

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ATLAMA_METNI, TOPLU_EK_ONAY_ESIGI, ADIM_NOTU_EN_COK } from '#paylasilan/sozlesme/adim-matrisi-kurali.ts';
 import type { AdimMatrisiCevabi, AdimStatusu, ElleYazilanStatu, HazirlikMaddesi, StatuTopluCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Secim, Simge, TabloYanCubuk } from '../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { ELLE_YAZILIR, STATU } from './adim-durumu.ts';
@@ -76,7 +77,9 @@ export function AdimMatrisi() {
     queryKey: anahtarlar.adimMatrisi(biten),
     queryFn: () => api.get<AdimMatrisiCevabi>(`/adimli-emirler/adim-matrisi${biten ? '?biten=1' : ''}`),
   });
-  const [suz, suzYaz] = useState<Suzgec>(BOS_SUZGEC);
+  const [arama, aramaYaz] = useAdresAramasi('adim-ara');
+  const [secim, suzYaz] = useState<Suzgec>(BOS_SUZGEC);
+  const suz = useMemo(() => ({ ...secim, arama }), [secim, arama]);
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(new Set());
   const [aktif, aktifYaz] = useState<string | null>(null);
   const [coklu, cokluYaz] = useState(false);
@@ -449,7 +452,7 @@ export function AdimMatrisi() {
       </div>
       {mercek === 'tek' && <TekMaddeBari madde={madde} maddeSec={maddeSec} eksikSayisi={eksikKalemler.length} yazabilir={yazabilir} eksikleriOnayla={eksikleriOnayla} eksikleriSec={eksikleriSec} />}
       <div className="tc-am-ust">
-        <Girdi etiket="Ara" type="search" placeholder="Emir no, ürün" value={suz.arama} onChange={(o) => { suzYaz({ ...suz, arama: o.target.value }); }} />
+        <Girdi etiket="Ara" type="search" placeholder="Emir no, ürün" value={arama} onChange={(o) => { aramaYaz(o.target.value); }} />
         <div className="tc-am-suzgec" hidden={genislik === 'dar' && !suzgecAcik}>
         <Secim etiket="Statü" bosSecenek="Tüm statüler" value={suz.statu} onChange={(o) => { suzYaz({ ...suz, statu: o.target.value as AdimStatusu | '' }); }}
           secenekler={lejant.map((x) => ({ deger: x, baslik: statuAdi(x) }))} />

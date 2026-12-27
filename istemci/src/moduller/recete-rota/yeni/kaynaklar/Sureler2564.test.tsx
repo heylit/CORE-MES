@@ -210,4 +210,15 @@ describe('4097 Süreler ortak ızgara', () => {
     expect(['operasyon', 'kaynak', 't-islem', 'g-islem'].map(gizli)).toEqual([false, false, false, false]);
     expect(op10.querySelector('td[data-sutun="rev"]')).toBeNull();
   });
+
+  it('ürün ararken bölüm yeniden kurulmaz: kutu odağını yitirmez, arama durur (5237)', async () => {
+    sunucuKur(YONETICI, { durum: durum() });
+    rrAc('/recete-rota/sureler');
+    const kutu = await screen.findByRole<HTMLInputElement>('searchbox', { name: 'Ürün ara' });
+    kutu.focus();
+    for (const metin of ['f', 'fl']) fireEvent.change(kutu, { target: { value: metin } });
+    expect(kutu.isConnected).toBe(true);
+    expect(document.activeElement).toBe(kutu);
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Ürün ara' }).value).toBe('fl');
+  });
 });

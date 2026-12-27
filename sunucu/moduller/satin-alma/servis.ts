@@ -71,6 +71,7 @@ import { SIPARIS_GRUBU_ILETILERI, ertelemeNotuMetni, ihtiyacKaymaBildirimleri, i
 import { PROJE_CIZIMI_EN_COK, projeCizimiMi, talepProjesi, alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import { gecerliBirimFiyat, type EmirSatinAlmaDurumu, type FasonSiparisTarihi, type GecerliBirimFiyat } from './kurallar.ts';
 import { SIPARIS_ILETILERI, oneriHareketi, oneriKosuluEskiMi, siparisDuzeniKur, siparisHareketi, siparisOnayiGerekirMi, type SiparisDuzeni, type SiparisKosulu } from './siparis-kurallar.ts';
+import { MASRAF_TASINDI, masrafTasindiMi, onayliTeklifReddi, siparisListesiReddi } from './onayli-teklif-kurallar.ts';
 import { DEGISIKLIK_ILETILERI, degisiklikHareketi, degisiklikOnayNedenleri, siparisDegisikligiKur, type DegisecekSiparis, type SiparisDegisikligiPlani } from './siparis-kurallar.ts';
 import { birimDepartmanlari, butceKullanimi, butceSatirlari, degerlendir, esitVadeOrtami, gerekenBasamak, kalemHarcamalari, kararTutari, tedarikciBasarimi, teklifHesabi, type ButceSatiri } from './hesap-kurallar.ts';
 import { SIPARIS_DUZENLEME_ILETILERI, iptalIziUyarisi, siparisDuzenlemeReddi, siparisDuzenlemeUyarilari, type SiparisDuzenlemeOlgusu } from './kurallar.ts';
@@ -280,7 +281,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
       siparisOzellikleri: kopyalar.filter((c) => c.talepId === t.id).map((c) => ({ kalemId: c.kalemId, teklifId: c.teklifId, ...kopyaOzelligi(c.ayrinti) })),
       teklifIstekleri: grup(a.istekler, t.id).map(at),
       teklifler: grup(a.teklifler, t.id).map((q) => ({
-        ...at(q), kur: sade(q.kur), iskontoYuzdesi: sade(q.iskontoYuzdesi), nakliye: sade(q.nakliye), digerMasraf: sade(q.digerMasraf),
+        ...at(q), kur: sade(q.kur), iskontoYuzdesi: sade(q.iskontoYuzdesi), nakliye: sade(q.nakliye), digerMasraf: sade(q.digerMasraf), baskaMasraf: sade(q.baskaMasraf ?? null),
         avansYuzdesi: sade(q.avansYuzdesi), ilkToplam: sade(q.ilkToplam),
         fiyatlar: a.fiyatlar.filter((f) => f.talepId === t.id && f.teklifId === q.id).map((f) => ({
           kalemId: f.kalemId, birimFiyat: sade(f.birimFiyat), iskontoYuzdesi: sade(f.iskontoYuzdesi), terminGun: f.terminGun, enAzMiktar: sade(f.enAzMiktar),
@@ -755,6 +756,7 @@ export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: F
   }
   // B-002: açılış taslaktan geçiştir; onaya ve siparişe açılışta geçilmez.
   if (!gecisVarMi('taslak', gelen.durum)) throw gecersiz(ILETILER.acilisDurumu);
+  if (!secenek.talepOnayisiz && (gelen.karar?.siparisler ?? []).length > 0) throw gecersiz(ILETILER.onaysizSiparis);
   const esikRed = basamakEsigiReddi(gelen);
   if (esikRed !== null) throw gecersiz(esikRed);
   istekKalemleriniDenetle(gelen, null);
@@ -2170,6 +2172,9 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
     const logodaki = grupLogodaki.find((x) => degisen.includes(x.teklifId));
     if (logodaki !== undefined) throw gecersiz(SIPARIS_GRUBU_ILETILERI.uyeLogoda(logodaki.no, logodaki.grupNo));
   }
+  // 5270: özgül redler (Logo, irsaliye, grup, siparişli kalem) önce söylenir; komutların (sipariş ver, değiştir, düzenlemeye aç) kendi kuralı vardır.
+  const teklifRed = siparisDuzeni === undefined ? onayliTeklifReddi(eski, temel) ?? siparisListesiReddi(eski, temel) : null;
+  if (teklifRed !== null) throw gecersiz(teklifRed);
   const gelislerOnce = await gelisOncesi(db, id), taahhutOnce = await oncekiTaahhut(db, id);
   await surumluGuncelle({
     guncelle: () => s.talepGuncelle(db, yazilacak, talepEden, surum),
@@ -2292,6 +2297,7 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   if ((yazilacak.durum === 'iptal') !== (eski.durum === 'iptal')) await satinAlmaTalebiArsivle(db, k.id, id, yazilacak.durum === 'iptal');
   const eskiHareketler = new Set(eski.hareketler.map((h) => h.id));
   for (const h of yeni.hareketler.filter((x) => !eskiHareketler.has(x.id))) await s.hareketEkle(db, id, h.id, h.metin, k.id);
+  if (masrafTasindiMi(eski, temel)) await s.hareketEkle(db, id, randomUUID(), MASRAF_TASINDI, k.id);
   const sonra = (await talepOku(db, id))!;
   // 4509: iptal ve iptalden dönüş değerlendirme görevini kapatır ya da yeniden açar.
   if (sonra.durum !== eski.durum) await degerlendirmeGorevleriniEsitle(db, sonra, bekleyenSiparisler(eski));
@@ -4957,7 +4963,7 @@ export async function parcaliOnayaGonder(db: Db, k: Kullanici, id: string, g: Pa
 
 // 2611 a, 2637 a, 2638 (Veri 2): emir ve proje tutarı ile genel gider oranı aynı dağılımdan (satirYolu) okunur. Kart türü malzeme
 // kartından (malzemeOzetleri pasif ve iptal kartı da döner; bulunamayan kartın yolu bilinmiyor), emrin projesi üretim emrinden gelir.
-export interface DagitilmisSiparis { talepId: string; teklifId: string; paraBirimi: string; dagilim: SiparisDagilimi; satirlar: (s.YolSatiri & { yol: SatirYolu })[]; girdiler: DagilimSatiri[]; masraf: number }
+export interface DagitilmisSiparis { talepId: string; teklifId: string; paraBirimi: string; dagilim: SiparisDagilimi; satirlar: (s.YolSatiri & { yol: SatirYolu })[]; girdiler: DagilimSatiri[]; masraf: number; baskaMasraf: number }
 export async function dagitilmisSiparisler(db: Db, f: s.YolFiltresi): Promise<DagitilmisSiparis[]> {
   return yollariDagit(db, await s.siparisYolSatirlari(db, f));
 }
@@ -4978,8 +4984,8 @@ export async function yollariDagit(db: Db, satirlar: readonly s.YolSatiri[]): Pr
       emirId: r.emirId, emirProjeli: r.emirId !== null && projeliEmirler.has(r.emirId), projeId: r.projeId,
       mal: Number(r.mal), miktar: Number(r.miktar), teslim: Number(r.teslim),
     }));
-    const dagilim = siparisDagilimi(girdiler, Number(ilk.masraf));
-    return { talepId: ilk.talepId, teklifId: ilk.teklifId, paraBirimi: ilk.paraBirimi, dagilim, satirlar: l.map((r, i) => ({ ...r, yol: satirYolu(girdiler[i]!) })), girdiler, masraf: Number(ilk.masraf) };
+    const masraf = Number(ilk.masraf), baskaMasraf = Number(ilk.baskaMasraf), dagilim = siparisDagilimi(girdiler, masraf, baskaMasraf);
+    return { talepId: ilk.talepId, teklifId: ilk.teklifId, paraBirimi: ilk.paraBirimi, dagilim, satirlar: l.map((r, i) => ({ ...r, yol: satirYolu(girdiler[i]!) })), girdiler, masraf, baskaMasraf };
   });
 }
 function hedefTutarlari(siparisler: readonly DagitilmisSiparis[], yol: 'emir' | 'proje', istenen: ReadonlySet<number>): Map<number, { tutar: string; paraBirimi: string }[]> {

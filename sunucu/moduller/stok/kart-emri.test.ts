@@ -13,7 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 
 // 4704: okutma cevabı kartın emrini, adımlarını ve okutanın yapacağı adımı taşır; yalnız emrin bir adımı okutanın istasyonundaysa.
 // Veriler uydurmadır (ORN-).
@@ -142,9 +142,9 @@ describe('stok: okutulan kartın emri (gerçek PostgreSQL)', { timeout: 240_000 
     assert.ok(g);
     // Fiyat, firma, sipariş, proje ve termin taşınmaz.
     assert.deepEqual(Object.keys(g).sort(), ['adet', 'adimlar', 'durum', 'engel', 'hedefAdimlar', 'kartAdedi', 'parcaAd', 'parcaNo', 'revizyon', 'uretimEmriId']);
-    assert.deepEqual(Object.keys(g.adimlar[0]!).sort(), ['ad', 'baslatilabilir', 'biten', 'calisma', 'durum', 'fason', 'hatali', 'hedef', 'isEmriId', 'istasyon', 'opNo']);
+    assert.deepEqual(Object.keys(g.adimlar[0]!).sort(), ['ad', 'baslatilabilir', 'biten', 'calisma', 'durum', 'fason', 'hatali', 'hedef', 'isEmriId', 'istasyon', 'kalan', 'opNo']);
     assert.deepEqual([g.uretimEmriId, g.adet, g.engel], [e, 10, null]);
-    assert.deepEqual(g.adimlar.map((a) => [a.opNo, a.istasyon?.id, a.hedef, a.biten, a.hatali, a.baslatilabilir, a.calisma]), [[10, k.a.id, 10, 0, 0, true, null], [20, k.b.id, 10, 0, 0, false, null]]);
+    assert.deepEqual(g.adimlar.map((a) => [a.opNo, a.istasyon?.id, a.hedef, a.biten, a.hatali, a.kalan, a.baslatilabilir, a.calisma]), [[10, k.a.id, 10, 0, 0, 10, true, null], [20, k.b.id, 10, 0, 0, 10, false, null]]);
     assert.deepEqual(g.hedefAdimlar, [g.adimlar[0]!.isEmriId]);
 
     assert.equal(await kartEmri(await kisitli(await istasyon()), `RP:${String(r.id)}`), undefined, 'emrin hiçbir adımı onun istasyonunda değil');
@@ -165,6 +165,42 @@ describe('stok: okutulan kartın emri (gerçek PostgreSQL)', { timeout: 240_000 
     assert.ok(bir!.calisma?.an, 'ne zamandan beri');
     assert.equal(iki!.calisma, null);
     assert.deepEqual(g.hedefAdimlar, [bir!.isEmriId]);
+  });
+
+  test('5253: kola ayrılan hatalı kalandan bir kez düşer; adım bitince kalan sıfırdır', async () => {
+    const k = await kurulum('40');
+    const e = await emir(k);
+    const r = await kartAc(e, k.lotNo);
+    await al(await gonder(k, r.id, '10', { istasyonId: k.a.id }));
+    const hurdaNedeniId = await ekle("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('KE-H', 'ORN neden', 903) RETURNING id");
+    const uretici = await kisi('yonetici');
+    const say = (adet: number) => o().vt.tx((db) => emirSayim(db, uretici, e, sayimGovdesi.parse({ tur: 'saglam', adet, refakatPartisiId: r.id }), { ilkParca: 'gerekmez' }));
+    const sayilar = async () => { const a = (await kartEmri('operator', `RP:${String(r.id)}`))!.adimlar[0]!; return [a.hedef, a.biten, a.hatali, a.kalan]; };
+    await o().vt.tx((db) => emirBaslat(db, uretici, e, undefined, undefined, undefined, { refakatPartisiId: r.id, gerekce: null }));
+    await say(6);
+    assert.deepEqual(await sayilar(), [10, 6, 0, 4]);
+    const [adim] = (await kartEmri('operator', `RP:${String(r.id)}`))!.adimlar;
+    tamam(await istek('yonetici', 'POST', `/uretim-emirleri/${String(e)}/hatali`, { hurdaNedeniKodu: 'KE-H', adet: 1, isEmriId: adim!.isEmriId }));
+    assert.deepEqual(await sayilar(), [9, 6, 1, 3]);
+    // 521 2 b: hurda sayımı kalanı azaltmaz.
+    await o().vt.tx((db) => emirSayim(db, uretici, e, sayimGovdesi.parse({ tur: 'hurda', adet: 1, hurdaNedeniId, refakatPartisiId: r.id }), { ilkParca: 'gerekmez' }));
+    assert.equal((await sayilar())[3], 3);
+    await say(3);
+    assert.equal((await sayilar())[3], 0);
+  });
+
+  test('5253: adedi dolmadan bitirilen adımda kalan sıfırdır', async () => {
+    const k = await kurulum('40');
+    const e = await emir(k);
+    const r = await kartAc(e, k.lotNo);
+    await al(await gonder(k, r.id, '10', { istasyonId: k.a.id }));
+    const uretici = await kisi('yonetici');
+    const oku = async () => { const a = (await kartEmri('operator', `RP:${String(r.id)}`))!.adimlar[0]!; return [a.durum === 'tamam', a.hedef, a.biten, a.kalan]; };
+    await o().vt.tx((db) => emirBaslat(db, uretici, e, undefined, undefined, undefined, { refakatPartisiId: r.id, gerekce: null }));
+    await o().vt.tx((db) => emirSayim(db, uretici, e, sayimGovdesi.parse({ tur: 'saglam', adet: 6, refakatPartisiId: r.id }), { ilkParca: 'gerekmez' }));
+    assert.deepEqual(await oku(), [false, 10, 6, 4]);
+    await o().vt.tx((db) => emirBitir(db, uretici, e, undefined));
+    assert.deepEqual(await oku(), [true, 10, 6, 0]);
   });
 
   test('aynı anda açılabilen iki adım aynı istasyondaysa ikisi de gelir', async () => {

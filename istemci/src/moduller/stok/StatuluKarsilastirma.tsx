@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import type { StatuluKarsilastirmaCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { DurumKutusu, Kart, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, ApiHatasi } from '../../ortak/veri/api.ts';
+import { ondalik } from '../../ortak/veri/csv.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
 import { farkBuyuklugu, farkiYok, NEDEN_METNI, statuMetni, type KarsilastirmaSatiri } from './karsilastirma.ts';
@@ -26,15 +27,15 @@ const SUTUNLAR: readonly Sutun<KarsilastirmaSatiri>[] = [
     hucre: (s) => <div>{statuMetni(s)}{s.urunKod !== null && s.urunKod !== s.malzemeKod && <small className="tc-stok-karsi-alt">{s.urunKod} için</small>}</div>,
   },
   {
-    anahtar: 'fark', baslik: 'Fark', hizala: 'sag', siraDegeri: farkBuyuklugu, kartta: true, csv: (s) => s.fark,
+    anahtar: 'fark', baslik: 'Fark', hizala: 'sag', siraDegeri: farkBuyuklugu, kartta: true, csv: (s) => ondalik(s.fark),
     hucre: (s) => (s.fark === null ? '—' : farkiYok(s) ? '0' : <strong className="tc-stok-karsi-fark">{farkMetni(s.fark)}</strong>),
   },
   {
-    anahtar: 'depoda', baslik: 'Depoda', hizala: 'sag', kartta: true, csv: (s) => s.depoda,
+    anahtar: 'depoda', baslik: 'Depoda', hizala: 'sag', kartta: true, csv: (s) => ondalik(s.depoda),
     hucre: (s) => <div>{miktarMetni(s.depoda)}{Number(s.kararBekleyen ?? 0) > 0 && <small className="tc-stok-karsi-alt">{miktarMetni(s.kararBekleyen)} karar bekliyor</small>}{s.elleVerilen !== null && <small className="tc-stok-karsi-alt">{[miktarMetni(s.elleVerilen), s.birim].filter(Boolean).join(' ')} elle verildi</small>}</div>,
   },
   {
-    anahtar: 'emirlere', baslik: 'Emirlere göre', hizala: 'sag', kartta: true, csv: (s) => s.emirlere,
+    anahtar: 'emirlere', baslik: 'Emirlere göre', hizala: 'sag', kartta: true, csv: (s) => ondalik(s.emirlere),
     hucre: (s) => <div>{miktarMetni(s.emirlere)}{s.neden !== null && <small className="tc-stok-karsi-alt">{NEDEN_METNI[s.neden]}</small>}</div>,
   },
   { anahtar: 'birim', baslik: 'Birim', kartta: true, hucre: (s) => s.birim ?? '—' },

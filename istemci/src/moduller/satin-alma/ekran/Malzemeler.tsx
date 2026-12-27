@@ -101,7 +101,7 @@ export function Malzemeler() {
             etiket: 'Kategori', secili: V.mcat, sec: (v) => degistir(() => { V.mcat = v; }),
             secenekler: [{ deger: '', baslik: 'Tüm kategoriler' }, ...kategoriler.map((k) => ({ deger: k, baslik: k }))],
           },
-          sag: izgara.araclar,
+          ...izgara.arac,
         }}
       />
     </div>

@@ -156,7 +156,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       ...(q.fiyatlar.some((f) => f.alternatif) ? { alternatives: Object.fromEntries(q.fiyatlar.filter((f) => f.alternatif).map((f) => [f.kalemId, f.alternatif!])) } : {}),
       ...(q.fiyatlar.some((f) => f.alternatifSonucu) ? { altResults: Object.fromEntries(q.fiyatlar.filter((f) => f.alternatifSonucu).map((f) => [f.kalemId, f.alternatifSonucu!])) } : {}),
       ...(q.fiyatlar.some((f) => f.basamaklar?.length) ? { tiers: Object.fromEntries(q.fiyatlar.filter((f) => f.basamaklar?.length).map((f) => [f.kalemId, f.basamaklar!.map((b) => ({ min: Number(b.esik), price: Number(b.birimFiyat) }))])) } : {}),
-      discountPct: Number(q.iskontoYuzdesi), shipping: Number(q.nakliye), otherCost: Number(q.digerMasraf), deliveryTerm: q.teslimSekli,
+      discountPct: Number(q.iskontoYuzdesi), shipping: Number(q.nakliye), otherCost: Number(q.digerMasraf), thirdPartyCost: sayi(q.baskaMasraf ?? null), deliveryTerm: q.teslimSekli,
       deliveryIncluded: q.nakliyeDahil, leadDays: q.terminGun, payDays: q.vadeGun, advancePct: Number(q.avansYuzdesi), ...(q.odemeYontemi !== undefined ? { payMethod: q.odemeYontemi } : {}), warrantyMonths: q.garantiAy,
       compliant: q.teknikUygun, note: q.notlar, ...(q.ilkToplam !== null ? { firstTotal: Number(q.ilkToplam) } : {}), revisions: q.revizyon,
       ...(q.kaynak === 'siparis' ? { source: 'siparis' as const } : {}),
@@ -262,7 +262,7 @@ export function talepSunucuya(r: PurchaseRequest): TalepGovdesi {
     teklifler: (r.quotes ?? []).map((q) => ({
       id: q.id, firmaId: q.supplierId ? Number(q.supplierId) : null, tedarikciAdi: q.supplierName ?? '', teklifTarihi: q.date, gecerlilik: tarihN(q.validUntil),
       paraBirimi: q.currency, kur: q.currency === 'TRY' ? null : ondN(q.fxRate, 6), iskontoYuzdesi: ond(q.discountPct || 0, 3), nakliye: ond(q.shipping || 0),
-      digerMasraf: ond(q.otherCost || 0), teslimSekli: q.deliveryTerm ?? '', nakliyeDahil: q.deliveryIncluded, terminGun: q.leadDays, vadeGun: q.payDays || 0,
+      digerMasraf: ond(q.otherCost || 0), baskaMasraf: ondN(q.thirdPartyCost ?? null), teslimSekli: q.deliveryTerm ?? '', nakliyeDahil: q.deliveryIncluded, terminGun: q.leadDays, vadeGun: q.payDays || 0,
       avansYuzdesi: ond(q.advancePct || 0, 3), ...('payMethod' in q ? { odemeYontemi: q.payMethod ?? null } : {}), garantiAy: q.warrantyMonths, teknikUygun: q.compliant, notlar: q.note ?? '',
       ilkToplam: ondN(q.firstTotal ?? null), revizyon: q.revisions ?? 0,
       // Kaynak sunucunundur ama geri gönderilmezse satın alma izi farklı çıkar ve onaylayanın kaydı 403 alır.

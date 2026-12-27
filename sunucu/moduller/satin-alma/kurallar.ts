@@ -581,6 +581,8 @@ export function kalemAyrintisiniKoru<T extends Pick<TalepYazimi, 'teklifler'>>(e
       ...q,
       // Ödeme yöntemini bilmeyen ekran kaydedince saklanan yöntem silinmez; null siler.
       odemeYontemi: q.odemeYontemi !== undefined ? q.odemeYontemi : eskiTeklif.get(q.id)?.odemeYontemi ?? null,
+      // Başkasına ödenen masraf bir kez bilinince boşa dönmez: boş, "kime ödendiği bilinmiyor" demektir.
+      baskaMasraf: q.baskaMasraf ?? eskiTeklif.get(q.id)?.baskaMasraf ?? null,
       fiyatlar: q.fiyatlar.map((f) => {
         const o = eskiler.get(`${q.id}/${f.kalemId}`);
         // Basamakları bilmeyen ekran (gönderilmeyen alan) kaydedince kademeli fiyat silinmez; boş liste siler.
@@ -810,7 +812,7 @@ type FiyatsizAlanlar = {
 };
 export function fiyatsizGorunum<T extends FiyatsizAlanlar>(t: T, kisiId: number): T {
   const teklifler = t.teklifler.map((q) => ({
-    ...q, iskontoYuzdesi: null, nakliye: null, digerMasraf: null, kur: null, ilkToplam: null, notlar: '', fiyatlar: [],
+    ...q, iskontoYuzdesi: null, nakliye: null, digerMasraf: null, baskaMasraf: null, kur: null, ilkToplam: null, notlar: '', fiyatlar: [],
   }));
   return {
     ...t,
@@ -2871,11 +2873,12 @@ export function satirYolu(r: YolGirdisi): SatirYolu {
 
 // Bir siparişin dağılımı. Emir ve proje yolunda değer gerçekleşen değerdir: hizmet teslim oranıyla (gerceklesenPay), kartsız satır teslim
 // kaydı olamadığı için sipariş tutarıyla (2611 varsayım 7). Masraf satırın sipariş malı payı kadardır ve o hedefte değer varsa girer
-// (2611 N2). Genel gider oranı (genelGiderOrani) Finans'ın belge tutarıyla çarptığı orandır. Mal 0 ise oran tanımsızdır: null (Veri 1); yolu
+// (2611 N2); başkasına ödenen masraf da o hedefin maliyetidir. Genel gider oranı (genelGiderOrani) Finans'ın belge tutarıyla çarptığı
+// orandır, tedarikçinin belgesinde başkasına ödenen yoktur. Mal 0 ise oran tanımsızdır: null (Veri 1); yolu
 // bilinmeyen satır varsa oran bilinemez: null. Stok yolunun masraf payı hiçbir hedefe verilmez (Maliyet N4, ayrı iş).
 export interface DagilimSatiri extends YolGirdisi { mal: number; miktar: number; teslim: number }
 export interface SiparisDagilimi { hedefler: { yol: 'emir' | 'proje'; hedefId: number; deger: number }[]; genelGiderOrani: number | null }
-export function siparisDagilimi(satirlar: readonly DagilimSatiri[], masraf: number): SiparisDagilimi {
+export function siparisDagilimi(satirlar: readonly DagilimSatiri[], masraf: number, baskaMasraf = 0): SiparisDagilimi {
   const teslimVar = satirlar.some((x) => x.teslim > 0);
   const tumMal = satirlar.reduce((t, x) => t + x.mal, 0);
   const hedefler = new Map<string, { yol: 'emir' | 'proje'; hedefId: number; deger: number; pay: number }>();
@@ -2886,7 +2889,7 @@ export function siparisDagilimi(satirlar: readonly DagilimSatiri[], masraf: numb
     const a = `${yol}/${hedefId}`;
     const h = hedefler.get(a) ?? { yol, hedefId, deger: 0, pay: 0 };
     h.deger += x.kartTuru === null ? x.mal : gerceklesenPay(x.mal, 0, x.miktar > 0 ? x.teslim / x.miktar : 0, teslimVar);
-    h.pay += tumMal > 0 ? masraf * x.mal / tumMal : 0;
+    h.pay += tumMal > 0 ? (masraf + baskaMasraf) * x.mal / tumMal : 0;
     hedefler.set(a, h);
   }
   return {

@@ -285,7 +285,9 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         </span>
       );
     }
-    return h.fiyat === null ? <span className="sa-tt-bos">–</span> : <span className="sa-tt-sayi">{money(h.fiyat * Number(k.qty), h.paraBirimi ?? 'TRY')}</span>;
+    if (h.tutar === null) return <span className="sa-tt-bos">–</span>;
+    const tutar = <span className="sa-tt-sayi">{money(h.tutar, h.paraBirimi ?? 'TRY')}</span>;
+    return h.enAz === null ? tutar : <span className="sa-tt-hucre">{tutar}<small>{`en az ${numIn(h.enAz)} ${k.unit}`}</small></span>;
   };
   const sartHucresi = (sart: SartSatiri, firmaId: string, ilk: boolean) => {
     const f = firmalar.find((y) => y.firmaId === firmaId)!;
@@ -514,7 +516,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         alt={<>
           <Dugme onClick={() => { gecisFirmaYaz(null); }}>Girişe dön</Dugme>
           <Dugme tur="tehlike" onClick={() => { const f = gecisFirma; gecisFirmaYaz(null); if (f) giris.ac(f); }}>Kaydetmeden geç</Dugme>
-          <Dugme tur="birincil" simge="check" onClick={() => { const f = gecisFirma; gecisFirmaYaz(null); if (f && giris.kaydet()) giris.ac(f); }}>Kaydet ve geç</Dugme>
+          <Dugme tur="birincil" simge="check" disabled={giris.kilit !== null} onClick={() => { const f = gecisFirma; gecisFirmaYaz(null); if (f && giris.kaydet()) giris.ac(f); }}>Kaydet ve geç</Dugme>
         </>}>
         <p>{`${firmaAdi(giris.firmaId)} teklifinde kaydedilmemiş değişiklik var. ${firmaAdi(gecisFirma)} teklifine geçilecek.`}</p>
       </Pencere>

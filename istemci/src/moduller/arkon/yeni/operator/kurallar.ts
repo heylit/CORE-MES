@@ -10,6 +10,7 @@ import type { MakineDurumu } from '../../../../ortak/arayuz/index.ts';
 import type { OpType } from '../hazirlik/tipler.ts';
 import { oeeHesapla, type DurumOlayi, type OeeOrtami, type OeeSonucu, type SayimKaydi } from '../cekirdek/oee.ts';
 import type { AnlikVardiya } from '../cekirdek/vardiya.ts';
+import type { TerminalOeeCevabi } from '#paylasilan/sozlesme/rapor.ts';
 import { cevrimSuresiSn, uretimHedefi, type UretimHedefi } from '#paylasilan/uretim-hedefi.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { istasyonPaketleri, planOnce, sahaAtamasi, yedekSira, yedekSirayaGore } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
@@ -833,39 +834,99 @@ export const cagriIletisiHaliYaz = <C extends { msgs: CagriIletisi[] }>(c: C | n
 
 /* ── vardiya hesabı (shiftCalc): kullanılabilirlik, performans, kalite ── */
 export interface VardiyaVerisi { ev: readonly DurumOlayi[]; cn: readonly SayimKaydi[]; sh: AnlikVardiya }
-export type VardiyaHesabi = OeeSonucu & { sh: AnlikVardiya; plannedCycle: number | null; expected: number | null };
+// sureDk: kullanılabilirliğin iki süresi; oran okunmadıysa null.
+export type VardiyaHesabi = OeeSonucu & {
+  sh: AnlikVardiya; sureDk: { calisma: number; planli: number | null } | null;
+  // Planlı sürede bu işlerden çıkması gereken adet, yuvarlanmaz (yüzde OEE ile aynı çıkar); bilinmiyorsa null. cevrimMs: vardiyanın ortalama planlı çevrimi.
+  expected: number | null; cevrimMs: number | null;
+  // Terminal defterinde bu vardiyada neti olan iş var mı; elle ve SmartES'ten girilen sayım defterde yoktur.
+  sayimDefterde: boolean;
+  // Oranı sunucu verir (okunmamış olsa da); sunucusuz ön izlemede terminal hesaplar. okunuyor: ilk cevap daha gelmedi.
+  sunucudan: boolean; okunuyor: boolean; vardiyasiz: boolean;
+};
+// Vardiyada yapılan işlerin planlı çevrimi, net iyi adetle ağırlıklı (sunucunun OEE'si de sağlamı kendi işinin çevrimiyle çarpar). İş pakettir:
+// aynı emrin iki adımı aynı numarayı taşır. Hatalıya ayrılan sayım eksi satırdır ve çevrim taşımaz: işin çevrimi artı satırlarından, neti
+// hepsinden gelir. Neti olan bir işin çevrimi yoksa ortalama da bilinmez.
+export function ortalamaPlanliCevrim(cn: readonly SayimKaydi[]): { cevrimMs: number | null; sayimDefterde: boolean } {
+  const isler = new Map<string, { net: number; adet: number; sure: number }>();
+  for (const x of cn) {
+    if (x.kind !== 'good') continue;
+    const anahtar = x.pkgId ?? x.orderNo ?? '';
+    const i = isler.get(anahtar) ?? { net: 0, adet: 0, sure: 0 };
+    i.net += x.delta;
+    if (x.delta > 0 && x.planMs) { i.adet += x.delta; i.sure += x.delta * x.planMs; }
+    isler.set(anahtar, i);
+  }
+  const yapilan = [...isler.values()].filter((i) => i.net > 0);
+  const sayimDefterde = yapilan.length > 0;
+  if (!sayimDefterde || yapilan.some((i) => i.adet === 0)) return { cevrimMs: null, sayimDefterde };
+  return { cevrimMs: yapilan.reduce((a, i) => a + i.net * i.sure / i.adet, 0) / yapilan.reduce((a, i) => a + i.net, 0), sayimDefterde };
+}
+const beklenenAdet = (planliMs: number | null, cevrimMs: number | null): number | null => (planliMs && cevrimMs ? planliMs / cevrimMs : null);
 export function vardiyaHesabi(d: VardiyaVerisi, simdi: number, ortam: OeeOrtami): VardiyaHesabi {
   const sh = d.sh;
   const son = Math.max(sh.s + 1, Math.min(simdi, sh.e));
   const c = oeeHesapla({ ev: d.ev, cn: d.cn, from: sh.s, to: son, windows: anlikPencereler(sh) }, ortam);
-  const planli = d.cn.find((x) => x.planMs);
-  const plannedCycle = planli ? planli.planMs ?? null : null;
-  return { ...c, sh, plannedCycle, expected: plannedCycle && !sh.tanimsiz ? Math.floor(c.planned / plannedCycle) : null };
+  const { cevrimMs, sayimDefterde } = ortalamaPlanliCevrim(d.cn);
+  return {
+    ...c, sh, cevrimMs, sayimDefterde, sunucudan: false, okunuyor: false, vardiyasiz: false, sureDk: { calisma: c.run / 60000, planli: c.planned / 60000 },
+    expected: sh.tanimsiz ? null : beklenenAdet(c.planned, cevrimMs),
+  };
 }
-export const yuzde = yuzdeMetni;
+// 5251: oranlar, çalışma ve planlı süre sunucununkidir (OEE sayfasıyla aynı hesap). Cevap yoksa (okunmadı: null, daha gelmedi: undefined) oran da
+// beklenen adet de bilinmez; terminalin kendi hesabı yerine geçmez. Durum çizgisi ve duruşlar terminal günlüğünden kalır.
+export function sunucuOraniniYaz(h: VardiyaHesabi, o: TerminalOeeCevabi | null | undefined): VardiyaHesabi {
+  if (!o) return { ...h, A: null, P: null, Q: null, oee: null, sureDk: null, expected: null, sunucudan: true, okunuyor: o === undefined };
+  return {
+    ...h, sunucudan: true, vardiyasiz: o.vardiyasiz, A: o.kullanilabilirlik, P: o.performans, Q: o.kalite, oee: o.oee, good: o.saglam, has: h.has || o.saglam !== 0 || o.hurda !== 0,
+    // Yapılanla karşılaştırılan beklenen adet de sunucunun planlı süresinden.
+    expected: beklenenAdet(o.planliDk === null ? null : o.planliDk * 60000, h.cevrimMs),
+    sureDk: { calisma: o.calismaDk, planli: o.planliDk },
+  };
+}
+// Beklenen adedin neden bilinmediği. Neden ekrandaki sayıya uyar: iyi adet sunucudandır, terminalin defterinde olmayan sayımı da içerir.
+export function hedefsizlikNedeni(c: VardiyaHesabi): string | null {
+  if (c.expected !== null) return null;
+  if (c.sh.tanimsiz) return 'Vardiya tanımsız';
+  if (c.sureDk === null) return c.okunuyor ? 'Planlı süre okunuyor' : 'Planlı süre okunmadı';
+  if (!c.sureDk.planli) return 'Planlı süre yok';
+  if (c.good <= 0) return 'Bu vardiyada iyi parça yok';
+  return c.sayimDefterde ? 'İşin planlı çevrimi bilinmiyor' : 'Sayımlar terminalden girilmemiş; hedef hesaplanamıyor';
+}
+// Terminalde yüzde işareti sayının önündedir (%89).
+export const yuzde = (v: number | null | undefined): string => yuzdeMetni(v).replace(/^(<?)(\d+)%$/, '$1%$2');
 
 // Vardiya özeti penceresinin sayıları (shiftStats). Ölçüm ve hatalı sayıları bu açılıştaki ekrandan, gerisi vardiyanın kayıtlarındandır.
 // 1190: TMI işinde Hatalı girişi hurda sayımına yazılmaz (1188), bu yüzden hatalı adedi ayrı gelir; TMI dışı işte alan yoktur.
 export interface VardiyaOzetGirdisi {
   kisi: string; istasyon: string; cevrim: number; olcumUygun: number; olcumRed: number;
-  cagriSureleri: readonly number[]; cagriAcik: boolean; nedenAdi: (kod: string) => string; hatali?: number | null;
+  cagriSureleri: readonly number[]; cagriAcik: boolean; nedenAdi: (kod: string) => string; hatali?: number | null; sunucu?: SunucuKalitesi;
 }
+// Sunucunun kalite oranı (0-1) ve hurda ile kalite reddinin toplamı (okunmadıysa null): kutudaki kalite başlıktakiyle aynıdır. Karar bekleyen
+// hatalı orana girmez, yanında yazılır. Alan yoksa (sunucusuz ön izleme) kutu kendi sayılarından hesaplar.
+export interface SunucuKalitesi { kalite: number | null; kayip: number | null; kararBekleyen: number | null }
 export interface VardiyaOzeti {
   title: string; machine: string; good: number; scrap: number; best: number | string; std: number | string; mOk: number; mNok: number;
-  stopMin: number; stops: number; topReason: string | null; calls: number; callAvg: string; goal: number; headline: string; hatali?: number | null;
+  stopMin: number; stops: number; topReason: string | null; calls: number; callAvg: string; headline: string;
+  // goal: vardiyanın beklenen adedi; null ise hedefsiz nedenini yazar.
+  goal: number | null; hedefsiz: string | null; hatali?: number | null;
+  sunucu?: SunucuKalitesi;
 }
 export function vardiyaOzeti(c: VardiyaHesabi, g: VardiyaOzetGirdisi): VardiyaOzeti {
   const good = c.good;
   const ort = g.cagriSureleri.length ? `${Math.round(g.cagriSureleri.reduce((a, x) => a + x, 0) / g.cagriSureleri.length / 1000)} sn` : '';
   const headline = c.sh.tanimsiz ? 'Vardiya tanımsız; OEE hesaplanmadı.'
+    : c.vardiyasiz ? 'Bu makinenin iş merkezine vardiya girilmemiş; OEE hesaplanmaz.'
+    : c.sureDk === null ? (c.okunuyor ? 'OEE okunuyor.' : 'OEE okunmadı.')
     : !c.has ? 'Bu vardiyada henüz üretim kaydı yok.'
     : c.oee != null ? `OEE ${yuzde(c.oee)} · kullanılabilirlik ${yuzde(c.A)}, performans ${yuzde(c.P && Math.min(1, c.P))}, kalite ${yuzde(c.Q)}.`
+    : c.sureDk.calisma === 0 ? 'Vardiya içinde çalışma kaydı yok; OEE hesaplanmadı.'
     : 'Kayıtlar toplanıyor.';
   return {
     title: `Vardiya özeti · ${g.kisi.split(' ')[0] ?? ''}`, machine: g.istasyon, good, scrap: c.scrap, best: c.best ? Math.round(c.best / 1000) : '—',
     std: g.cevrim || '—', mOk: g.olcumUygun, mNok: g.olcumRed, stopMin: Math.round(c.stopMs / 60000), stops: c.stops,
     topReason: c.topReason ? g.nedenAdi(c.topReason) : null, calls: g.cagriSureleri.length + (g.cagriAcik ? 1 : 0), callAvg: ort,
-    goal: c.expected || Math.max(1, good), headline, ...(g.hatali === undefined ? {} : { hatali: g.hatali }),
+    goal: c.expected, hedefsiz: hedefsizlikNedeni(c), headline, ...(g.hatali === undefined ? {} : { hatali: g.hatali }), ...(g.sunucu === undefined ? {} : { sunucu: g.sunucu }),
   };
 }
 

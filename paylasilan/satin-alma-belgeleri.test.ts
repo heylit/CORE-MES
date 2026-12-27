@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  GENEL_TEKLIF_FORMU_BASLIGI, ILK_ISTEK_FORMU_SABLONU, istekFormunuReferansaUyarla, istekMetniDoldur, TEKLIF_TALEBI_REFERANSI, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, siparisEmriToplami, siparisSatirTutari, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiGirdisi,
+  belgeMasrafi, GENEL_TEKLIF_FORMU_BASLIGI, ILK_ISTEK_FORMU_SABLONU, istekFormunuReferansaUyarla, istekMetniDoldur, TEKLIF_TALEBI_REFERANSI, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, siparisEmriToplami, siparisSatirTutari, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiGirdisi,
 } from './satin-alma-belgeleri.ts';
 import { belgeToplami } from './finans-motor/kdv.ts';
 
@@ -17,8 +17,12 @@ const SIPARIS: SiparisEmriGirdisi = {
     { ad: 'ORN-MIL-20', kod: 'Ø20', ek: [], miktar: 3, birim: 'adet', net: 0.335, teslim: '2026-12-05' },
     { ad: 'ORN-PUL-8', kod: '', ek: ['Parça: ORN-P1 rev. B'], miktar: 1, birim: 'kg', net: 0.335, teslim: '' },
   ],
-  nakliye: null, kdvOrani: 20, onaylayan: { ad: 'Örnek Müdür', tarih: '20.11.2026', saat: '10:15' },
+  nakliye: null, digerMasraf: null, kdvOrani: 20, onaylayan: { ad: 'Örnek Müdür', tarih: '20.11.2026', saat: '10:15' },
 };
+
+// Kâğıdın toplam satırlarının etiketleri, sırayla.
+const satirEtiketleri = (kagit: ReturnType<typeof siparisEmriKagidi>): string[] =>
+  [...JSON.stringify(kagit).matchAll(/"etiket":"(Nakliye|Diğer masraf|Ara toplam|KDV|Genel toplam)"/g)].map((m) => m[1]!);
 
 describe('satın alma belge modeli (4425 E5)', () => {
   test('5257: tutar satırda kuruşa yuvarlanır, KDV ara toplamdan bir kez hesaplanır (finansla aynı)', () => {
@@ -32,13 +36,13 @@ describe('satın alma belge modeli (4425 E5)', () => {
   test('5257: KDV her ara toplamda finansın KDV kuralıyla aynı; kalem kalem yuvarlansa ayrışırdı', () => {
     const kalem = (miktar: number, net: number) => ({ ad: 'ORN', kod: '', ek: [], miktar, birim: 'adet', net, teslim: '' });
     // Üç kalem 0,04, %18: kalem kalem 0,03; ara toplamdan 0,12 x %18 = 0,0216 -> 0,02.
-    assert.deepEqual(siparisEmriToplami({ kalemler: [kalem(1, 0.04), kalem(1, 0.04), kalem(1, 0.04)], nakliye: null, kdvOrani: 18 }), { satirlar: [{ tutar: 0.04 }, { tutar: 0.04 }, { tutar: 0.04 }], ara: 0.12, kdv: 0.02, genel: 0.14 });
+    assert.deepEqual(siparisEmriToplami({ kalemler: [kalem(1, 0.04), kalem(1, 0.04), kalem(1, 0.04)], nakliye: null, digerMasraf: null, kdvOrani: 18 }), { satirlar: [{ tutar: 0.04 }, { tutar: 0.04 }, { tutar: 0.04 }], ara: 0.12, kdv: 0.02, genel: 0.14 });
     let tohum = 5257;
     const rast = (n: number) => { tohum = (tohum * 48271) % 2147483647; return tohum % n; };
     for (let i = 0; i < 2000; i += 1) {
       const kalemler = Array.from({ length: 1 + rast(12) }, () => kalem((1 + rast(50_000)) / 1000, (1 + rast(9_999_999)) / 10_000));
       const oran = [1, 10, 18, 20][rast(4)]!;
-      const t = siparisEmriToplami({ kalemler, nakliye: rast(2) === 0 ? null : rast(100_000) / 100, kdvOrani: oran });
+      const t = siparisEmriToplami({ kalemler, nakliye: rast(2) === 0 ? null : rast(100_000) / 100, digerMasraf: rast(2) === 0 ? null : rast(100_000) / 100, kdvOrani: oran });
       const b = belgeToplami(t.ara!, oran);
       assert.deepEqual([t.kdv, t.genel], [Number(b.kdv), Number(b.toplam)]);
     }
@@ -49,6 +53,20 @@ describe('satın alma belge modeli (4425 E5)', () => {
     assert.equal(siparisSatirTutari(8.575, 1), 8.58);
     assert.equal(siparisSatirTutari(100.35 * (1 - 0.1), 1), 90.32);
     assert.equal(siparisSatirTutari(0.333, 3), 1);
+    assert.equal(siparisSatirTutari(4.6 * (1 - 0.125), 7), 28.18);
+    // Milyonun üstünde yarım kuruşa çok yakın gerçek kesir yukarı atılmaz: 12.743.025,364999...
+    assert.equal(siparisSatirTutari(5713.613, 2230.292), 12743025.36);
+    assert.equal(siparisSatirTutari(1000000.005, 1), 1000000.01);
+  });
+
+  test('5259: tedarikçiye ödenen masraf ara toplama girer, KDV ondan hesaplanır; kâğıtta nakliyenin altında yazar, yoksa satırı yoktur', () => {
+    const g = { ...SIPARIS, nakliye: 40, digerMasraf: 50 };
+    assert.deepEqual([siparisEmriToplami(g).ara, siparisEmriToplami(g).kdv, siparisEmriToplami(g).genel], [91.35, 18.27, 109.62]);
+    const etiketler = (x: SiparisEmriGirdisi) => satirEtiketleri(siparisEmriKagidi(x, AYAR, null));
+    assert.deepEqual(etiketler(g), ['Nakliye', 'Diğer masraf', 'Ara toplam', 'KDV', 'Genel toplam']);
+    assert.deepEqual(etiketler(SIPARIS), ['Ara toplam', 'KDV', 'Genel toplam']);
+    // Başkasına ödenen boşsa kayıt eskidir: tutarın kime ödendiği bilinmez, belgeye yazılmaz.
+    assert.deepEqual([belgeMasrafi(50, '120'), belgeMasrafi(50, '0'), belgeMasrafi(50, 0), belgeMasrafi(50, null), belgeMasrafi(50, undefined), belgeMasrafi(0, '120'), belgeMasrafi(null, '0')], [50, 50, 50, null, null, null, null]);
   });
 
   test('fiyatı ya da miktarı olmayan kalem varsa toplam boş; KDV oranı yoksa KDV ve genel toplam boş', () => {

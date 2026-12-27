@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { beklentiTuttuMu, dokun, dugmeAdi, hedefiBul } from './surucu.ts';
+import { beklentiTuttuMu, dokun, dugmeAdi, goster, hedefiBul, yaz } from './surucu.ts';
 
 // jsdom öğeleri ölçmez: görünür sayılanın kutusu vardır, `hidden` olanın yoktur.
 beforeEach(() => {
@@ -45,4 +45,31 @@ it('dokunuş gerçek parmak gibi bas, bırak ve tıkla olaylarını sırayla ver
   for (const ad of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) d.addEventListener(ad, () => { olaylar.push(ad); });
   dokun(d);
   expect(olaylar).toEqual(['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
+});
+
+it('yazı alanı etiketinin başıyla bulunur; yazılan değeri ekran girişten gelmiş gibi alır', () => {
+  ciz('<label for="m">Sayılan miktar <i>*</i></label><input id="m" value="30"><label>İrsaliye no <input disabled></label><input aria-label="Ara"><label>Gerekçe <textarea></textarea></label>');
+  expect(hedefiBul(document, { alan: 'İrsaliye no' })).toHaveLength(0);
+  expect(hedefiBul(document, { alan: 'Ara' })).toHaveLength(1);
+  const e = hedefiBul(document, { alan: 'Sayılan miktar' })[0] as HTMLInputElement;
+  const gelen: string[] = [];
+  document.body.addEventListener('input', (o) => { gelen.push((o.target as HTMLInputElement).value); });
+  yaz(e, '28');
+  yaz(hedefiBul(document, { alan: 'Gerekçe' })[0] as HTMLTextAreaElement, 'Çap büyük');
+  expect(gelen).toEqual(['28', 'Çap büyük']);
+  expect(beklentiTuttuMu(document, { alan: 'Sayılan miktar', deger: '28' })).toBe(true);
+  expect(beklentiTuttuMu(document, { alan: 'Sayılan miktar', deger: '30' })).toBe(false);
+});
+
+it('açılan menünün kenarında yarım kalan hedef kaydırılır; bütünüyle görünen ve kutudan uzun olan kaydırılmaz', () => {
+  ciz('<main style="overflow-y: auto" data-kutu="0 140"><div role="menu" style="position: fixed; overflow-y: auto" data-kutu="100 200"><p id="tam" data-kutu="110 150"></p><p id="yarim" data-kutu="160 210"></p><p id="uzun" data-kutu="90 230"></p></div></main>');
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function kutu(this: HTMLElement) {
+    const [ust = 0, alt = 0] = (this.dataset['kutu'] ?? '').split(' ').map(Number);
+    return new DOMRect(0, ust, 10, alt - ust);
+  });
+  document.elementFromPoint = () => null;
+  const kaydirilan: string[] = [];
+  Element.prototype.scrollIntoView = function kaydir(this: Element) { kaydirilan.push(this.id); };
+  for (const p of document.querySelectorAll('p')) goster(p);
+  expect(kaydirilan).toEqual(['yarim']);
 });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dugme, Girdi, Pencere } from '../../../../ortak/arayuz/index.ts';
 import type { Is } from './tipler.ts';
 
@@ -13,7 +13,15 @@ export const listedekiIsler = (isler: readonly Is[], yazilan: string): { ayni: b
   if (a.length < ARAMA_EN_AZ) return { ayni: false, siralar: [] };
   const uyan = isler.flatMap((x, i) => (!x.empty && x.state !== 'done' && [x.no, x.pkg?.partNo].some((n) => typeof n === 'string' && sade(n).includes(a)) ? [i] : []));
   const ayni = uyan.filter((i) => sade(isler[i]!.no) === a);
-  return ayni.length ? { ayni: true, siralar: ayni } : { ayni: false, siralar: uyan };
+  if (ayni.length) return { ayni: true, siralar: ayni };
+  // En yakını önce: numarası yazılanla başlayıp orada ayrılan (12 yazılınca 12/1), yazılanla başlayan (120), ötekiler; eşitte kısa olan.
+  const sirasi = (i: number): [number, number] => { const no = sade(isler[i]!.no); return [!no.startsWith(a) ? 2 : /^[\p{L}\p{N}]/u.test(no.slice(a.length)) ? 1 : 0, no.length]; };
+  return { ayni: false, siralar: uyan.toSorted((x, y) => { const [a1, a2] = sirasi(x), [b1, b2] = sirasi(y); return a1 - b1 || a2 - b2 || x - y; }) };
+};
+const YAZILAN_IS = 3;
+const isAdlari = (isler: readonly Is[], siralar: readonly number[]): string => {
+  const kalan = siralar.length - YAZILAN_IS;
+  return siralar.slice(0, YAZILAN_IS).map((i) => [isler[i]!.no, isler[i]!.op?.split(' · ')[0]].filter(Boolean).join(' ')).join(', ') + (kalan > 0 ? ` ve ${String(kalan)} iş daha` : '');
 };
 export const isimYokNotu = (yazilan: string): string => ['İşim listede yok', yazilan.trim().slice(0, EN_COK)].filter(Boolean).join(' · ');
 
@@ -25,7 +33,10 @@ export function IsimYokPenceresi({ isler, kapat, ac, bildir }: { isler: readonly
   const [no, noYaz] = useState('');
   const { ayni, siralar } = listedekiIsler(isler, no);
   const tek = siralar.length === 1 ? isler[siralar[0]!]! : null;
-  const bilgi = tek ? `${ayni ? 'Listede var' : 'Benzer iş'}: ${[tek.no, tek.part].filter(Boolean).join(', ')}` : siralar.length > 1 ? `${ayni ? 'Listede var' : 'Benzer işler'}: ${siralar.map((i) => [isler[i]!.no, isler[i]!.op?.split(' · ')[0]].filter(Boolean).join(' ')).join(', ')}` : null;
+  const bilgi = tek ? `${ayni ? 'Listede var' : 'Benzer iş'}: ${[tek.no, tek.part].filter(Boolean).join(', ')}` : siralar.length > 1 ? `${ayni ? 'Listede var' : 'Benzer işler'}: ${isAdlari(isler, siralar)}` : null;
+  const durum = useRef<HTMLParagraphElement>(null);
+  // Yatık telefonda gövdeye alandan başka bir iki satır sığar: bulunan iş görünmezse listede olan iş yok diye bildirilir.
+  useEffect(() => { if (bilgi !== null) durum.current?.scrollIntoView?.({ block: 'nearest' }); }, [bilgi]);
   const haber = () => { bildir(isimYokNotu(no)); };
   return (
     <Pencere acik kapat={kapat} baslik="İşim listede yok" alt={<>
@@ -35,8 +46,8 @@ export function IsimYokPenceresi({ isler, kapat, ac, bildir }: { isler: readonly
       {tek ? <Dugme tur={ayni ? 'birincil' : 'ikincil'} simge="chev-right" onClick={() => { ac(siralar[0]!); }}>{`${tek.no} işini aç`}</Dugme> : null}
     </>}>
       <div className="tc-ay1-isim-yok-alan">
-        <Girdi etiket="İş emri ya da parça no (biliyorsan)" ipucu="Vardiya amirinin ekranına ve telefonuna düşer." value={no} onChange={(e) => { noYaz(e.target.value); }} maxLength={EN_COK} autoComplete="off" />
-        <p role="status">{bilgi}</p>
+        <Girdi etiket="İş emri ya da parça no (biliyorsan)" ipucu={bilgi === null ? 'Vardiya amirinin ekranına ve telefonuna düşer.' : undefined} value={no} onChange={(e) => { noYaz(e.target.value); }} maxLength={EN_COK} autoComplete="off" />
+        <p ref={durum} role="status">{bilgi}</p>
       </div>
     </Pencere>
   );

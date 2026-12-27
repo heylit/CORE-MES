@@ -60,6 +60,10 @@ export const BOZMALAR: readonly Bozma[] = [
   { no: 'B29', kural: 'K21', yol: 'dizi', dunya: 'finans', dosya: 'sunucu/moduller/finans/servis.ts', ne: 'Karşılıksız çekin tahsilatı iptal edilmez (FNS-25)', sonra: "case 'karsiliksiz':", bul: 'for (const o of odemeler) await', yerine: "for (const o of odemeler) if (o.yontem === 'ciro') await" },
   { no: 'B30', kural: 'K21', yol: 'dizi', dunya: 'finans', dosya: 'sunucu/moduller/finans/servis.ts', ne: 'Aynı güne bölünen ödeme ikinci kişinin onayından kaçar (3673)', sonra: 'async function gunToplami(', bul: 'await sorgular.gununOdemeleri(db, firmaId, tarih)', yerine: '[]' },
   { no: 'B31', kural: 'K21', yol: 'kesinti', dunya: 'finans', dosya: 'sunucu/moduller/finans/servis.ts', ne: 'Aynı anda girilen iki ödeme birbirini görmeden onay sınırını aşar', sonra: 'async function firmaGunuKilitle(', bul: 'if (firmaId === null) return;', yerine: 'if (firmaId === null || gunler.length > 0) return;' },
+  { no: 'B32', kural: 'K22', yol: 'dizi', dunya: 'depo', dosya: 'sunucu/moduller/stok/servis/teslim.ts', ne: 'İstasyonun eksik aldığı isteğin kalanı açılmaz', sonra: 'export async function kalaniAc(', bul: 'if (miktar === null ||', yerine: 'if (miktar !== null ||' },
+  { no: 'B33', kural: 'K22', yol: 'dizi', dunya: 'depo', dosya: 'sunucu/moduller/stok/kurallar.ts', ne: 'Tamamı yoldaki istek ikinci kez gönderilir (4746)', sonra: 'export function istekliTeslimEngeli(', bul: 'teslim.kalan <= 0n', yerine: 'teslim.kalan <= -1000000n' },
+  { no: 'B34', kural: 'K22', yol: 'dizi', dunya: 'depo', dosya: 'sunucu/moduller/stok/servis/uretim.ts', ne: 'Malı alınan istek depocunun listesinde açık kalır', sonra: 'async function istegiTeslimlerleKapat(', bul: 'if (binde(t.yolda) > 0n ||', yerine: 'if (binde(t.yolda) >= 0n ||' },
+  { no: 'B35', kural: 'K22', yol: 'kesinti', dunya: 'depo', dosya: 'sunucu/moduller/stok/servis/uretim.ts', ne: 'İstek kilitlenmez; aynı anda iki depocu aynı isteği gönderir (STK-H3)', sonra: '// İstek kilitlenir: aynı isteğe', bul: 'istekBul(db, istekId, true)', yerine: 'istekBul(db, istekId)' },
 ];
 
 // Bozulmuş metin; yer bulunamazsa null (kod değişmiş, bozma eskimiş).

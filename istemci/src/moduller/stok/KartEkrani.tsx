@@ -8,7 +8,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar, miktarMetni } from './gorunum.ts';
 import { eldekiMalzeme, malzemeYetiyor, malzemeYetmesi, TESLIM_KUTUSU, useIsMalzemeleri } from './is-malzeme-durumu.ts';
 import { useIstasyonSepetleri } from './IstasyonSepetleri.tsx';
-import { adetToplami, gelenMetni, girenAdet, kalanAdet, kartHali, kartinSatiri, parcaGirdileri, terminalAdresi, yerMetni, type KartAdimi, type KartEkranCevabi, type KartEylemi, type KartHali } from './kart-ekrani-kurallar.ts';
+import { adetToplami, gelenMetni, cubukToplami, girenAdet, kartHali, kartinSatiri, parcaGirdileri, terminalAdresi, yerMetni, type KartAdimi, type KartEkranCevabi, type KartEylemi, type KartHali } from './kart-ekrani-kurallar.ts';
 import { useKartGonder } from './kart-gonder.ts';
 import { useKontrol } from './kontrol.tsx';
 import { kaliteAdi, korumaliPost, useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
@@ -223,8 +223,8 @@ function GecenSure({ an }: { an: string }) {
 }
 
 function Sayilar({ a, giren, cikan, bekleyen }: { a: KartAdimi; giren: number | null; cikan: number | null; bekleyen: number }) {
-  const kalan = kalanAdet(a);
-  const pay = (n: number): string => `${String(a.hedef > 0 ? Math.min(100, (100 * n) / a.hedef) : 0)}%`;
+  const kalan = a.kalan, toplam = cubukToplami(a);
+  const pay = (n: number): string => `${String(toplam > 0 ? Math.min(100, (100 * n) / toplam) : 0)}%`;
   const hucre = (ad: string, n: number | null, ton?: 'iyi' | 'hata') => <div data-ton={ton}><dt>{ad}</dt><dd>{n ?? '—'}</dd></div>;
   return (
     <div className="tc-ke-sayilar">

@@ -5,6 +5,7 @@ import type {
 } from '#paylasilan/sozlesme/profil.ts';
 import { DurumKutusu, Girdi, Kart, Rozet, Sayfalama, Secim, Simge } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GeriBildirimAyrintisi } from './GeriBildirimAyrintisi.tsx';
 import { DURUM_ADI, DURUM_TONU, DURUMLAR, KONU_ADI, KONULAR, TUR_ADI, TUR_TONU, TURLER, zamanMetni } from './gorunum.ts';
@@ -18,7 +19,7 @@ export function GeriBildirimMerkezi() {
   const [tur, turYaz] = useState('');
   const [konu, konuYaz] = useState('');
   const [kategori, kategoriYaz] = useState('');
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [secili, seciliYaz] = useState<number | null>(null);
 
   const q = new URLSearchParams({ sayfa: String(sayfa) });

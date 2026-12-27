@@ -59,11 +59,10 @@ export function kartHali(k: {
 
 // Giren: adıma alınmış parça. Elde istasyondaki girdinin kaç adede yettiğidir; işten fazla malzeme Giren'i hedefin üstüne çıkarmaz.
 // Elde bilinmiyorsa ve adımda daha parça bekleniyorsa bilinmez (null).
-export function girenAdet(a: Pick<KartAdimi, 'hedef' | 'biten' | 'hatali' | 'durum'>, elde: number | null): number | null {
+export function girenAdet(a: Pick<KartAdimi, 'biten' | 'hatali' | 'kalan'>, elde: number | null): number | null {
   const islenen = a.biten + a.hatali;
-  const kalan = a.durum === 'tamam' ? 0 : Math.max(0, a.hedef - islenen);
-  if (kalan === 0) return islenen;
-  return elde === null ? null : islenen + Math.min(elde, kalan);
+  if (a.kalan === 0) return islenen;
+  return elde === null ? null : islenen + Math.min(elde, a.kalan);
 }
 // Giren'i belirleyen girdi: önceki adımın parçası; yoksa kartın kendi malzemesi; o da yoksa hepsi. Yan malzemenin (cıvata, helicoil)
 // eksiği gelen parçayı az göstermez, malzeme satırında yazar.
@@ -73,7 +72,8 @@ export function parcaGirdileri<T extends { malzemeId: number; tasinan: boolean }
   const kartin = malzemeler.filter((m) => m.malzemeId === kartMalzemesi);
   return kartin.length > 0 ? kartin : [...malzemeler];
 }
-export const kalanAdet = (a: Pick<KartAdimi, 'hedef' | 'biten' | 'hatali'>): number => Math.max(0, a.hedef - a.biten - a.hatali);
+// Çubuğun tamamı: kola ayrılan hatalı hedeften düşmüştür, çubukta ayrı renkle yer tutar.
+export const cubukToplami = (a: Pick<KartAdimi, 'hedef' | 'biten' | 'hatali' | 'kalan'>): number => Math.max(a.hedef, a.biten + a.hatali + a.kalan);
 
 // Kartın burada üretilen, gönderilebilir satırı. Kart lota bağlıysa yalnız kartın lotları (kartın kendi lotu ve satırlarındakiler).
 export function kartinSatiri<T extends Pick<IstasyonSepetiSatiri, 'uretimEmriId' | 'partiId'>>(satirlar: readonly T[], emirId: number, partiler: ReadonlySet<number> | null): T[] {

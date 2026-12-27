@@ -5,7 +5,7 @@ import '../merkez/store.ts';
 import { S, V } from '../merkez/store.ts';
 import { SIPARIS_PENCERESI, siparisDuzenleAc, siparisVerAc, siparisVerilecekMi } from '../merkez/siparis-penceresi.ts';
 import { merkezAc } from '../merkez/bagla.ts';
-import { taslagiBirak } from '../merkez/siparis-satirlari.ts';
+import { firmaSec, taslagiBirak, taslak } from '../merkez/siparis-satirlari.ts';
 import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, reactYaz, talepYuklendi, testOturumuYaz } from '../merkez/test-ekrani.ts';
 
 // 4467: sipariş, talebin adım adım sayfasında değil, bulunulan sayfanın üstünde pencerede verilir; alanlar Sipariş Emri düzenindedir.
@@ -96,6 +96,62 @@ async function bagla(gonderilen: unknown[] = [], once?: () => void, talep: Talep
 const pencere = () => document.querySelector<HTMLElement>('[role="dialog"]');
 
 describe('4467 sipariş penceresi', () => {
+  it('5259: tedarikçiye ödenen masraf özette yazar ve toplama girer; başkasına ödenen yazmaz, eski kayıtta masraf satırı yoktur', async () => {
+    let alt = '';
+    const ozet = async (digerMasraf: string, baskaMasraf: string | null, genel: string) => {
+      const { kapat } = await bagla([], undefined, { ...TALEP, teklifler: [{ ...TALEP.teklifler[0]!, digerMasraf, baskaMasraf }] });
+      siparisVerAc(TALEP.id);
+      await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain(genel));
+      const satirlar = [...pencere()!.querySelectorAll('.sa-sv-toplam dt')].map((x) => [x.textContent, x.nextElementSibling!.textContent]);
+      alt = pencere()!.querySelector('.sa-sv-ozet')!.textContent!;
+      kapat(); document.body.innerHTML = '';
+      return satirlar.filter(([ad]) => ad !== 'TL karşılığı (KDV hariç)').map(([ad, t]) => `${ad!.trim()}: ${t!.replace(/[^\d.,]/g, '')}`);
+    };
+    // Mal 10 x 10 + 4 x 5 = 120, nakliye 40, KDV %20.
+    expect(await ozet('50', '120', '252,00')).toEqual(['Nakliye: 40,00', 'Diğer masraf: 50,00', 'Ara toplam: 210,00', 'KDV %20: 42,00', 'Genel toplam: 252,00']);
+    // Onay tutarı bütün maliyettir (330 x kur 34); farkın nedeni yanında yazar.
+    expect(alt).toMatch(/11\.220.*11\.220.*KDV hariç, başkasına ödenen masraf dahil$/);
+    expect(await ozet('170', null, '192,00')).toEqual(['Nakliye: 40,00', 'Ara toplam: 160,00', 'KDV %20: 32,00', 'Genel toplam: 192,00']);
+    expect(alt).toMatch(/KDV hariç$/);
+  });
+
+  it('5259: sipariş kararda olmayan firmaya verilirse onaylı tutarın başkasına ödeneni içerdiği yine yazar', async () => {
+    const [a] = TALEP.teklifler, baska = '00000000-0000-4000-8000-0000005259b1';
+    await bagla([], undefined, { ...TALEP, teklifler: [{ ...a!, digerMasraf: '50', baskaMasraf: '120' }, { ...a!, id: baska, firmaId: 4, tedarikciAdi: 'ORN Öteki', digerMasraf: '0', baskaMasraf: '0' }] });
+    const r = S.requests[TALEP.id]!, t = taslak(r);
+    for (const x of t.pays) firmaSec(r, t, x.id, `q:${baska}`);
+    siparisVerAc(TALEP.id);
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-ozet')?.textContent).toMatch(/11\.220.*5\.440/));
+    expect(pencere()!.querySelector('.sa-sv-ozet')!.textContent).toMatch(/başkasına ödenen masraf dahil$/);
+  });
+
+  it('5260: kademeli kalemin tutarı ve toplamı miktarın kademesinden; kutuda taban fiyat kalır, taban gönderilir', async () => {
+    const gonderilen: unknown[] = [];
+    const teklif = TALEP.teklifler[0]!;
+    const talep: Talep = { ...TALEP, teklifler: [{ ...teklif, avansYuzdesi: '0', fiyatlar: [
+      { kalemId: K1, birimFiyat: '10', basamaklar: [{ esik: '5', birimFiyat: '8' }, { esik: '20', birimFiyat: '6' }] }, { kalemId: K2, birimFiyat: '5' }] }] };
+    const { kapat } = await bagla(gonderilen, undefined, talep);
+    siparisVerAc(TALEP.id);
+    // 10 x 8 + 4 x 5 + 40 nakliye = 140; KDV %20 = 28; genel 168.
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('168,00'));
+    const p = pencere()!;
+    const miktar = p.querySelector<HTMLInputElement>('input[aria-label="ORN-MIL-20 miktarı"]') ?? p.querySelector<HTMLInputElement>('input[id$="-qty"]')!;
+    const fiyat = document.getElementById(miktar.id.replace('-qty', '-price')) as HTMLInputElement;
+    expect(fiyat.value).toBe('10');
+    expect(fiyat.parentElement?.textContent).toMatch(/5\+ \S+: 8/);
+    // Sunucu kademeli kalemin fiyatını değiştirmez; kutu yalnız onda kilitlidir.
+    expect(fiyat.disabled).toBe(true);
+    expect([...p.querySelectorAll<HTMLInputElement>('input[id$="-price"]')].map((x) => x.disabled)).toEqual([true, false]);
+    reactYaz(miktar, '20');
+    // 20 x 6 + 20 + 40 = 180; genel 216.
+    await vi.waitFor(() => expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('216,00'));
+    reactYaz(miktar, '4');
+    // Eşiğin altında taban: 40 + 20 + 40 = 100; genel 120.
+    await vi.waitFor(() => expect(p.querySelector('.sa-sv-toplam')?.textContent).toContain('120,00'));
+    expect(fiyat.parentElement?.textContent).not.toContain('+');
+    taslagiBirak(TALEP.id);
+    kapat();
+  });
   it('Siparişi ver sayfadan çıkmadan pencereyi açar: para birimi, ödeme, nakliye, KDV ve toplam teklif para biriminde', async () => {
     const { kapat } = await bagla();
     siparisVerAc(TALEP.id);
@@ -225,6 +281,34 @@ describe('4467 sipariş penceresi', () => {
     kapat();
   });
 
+  it('5260: en az miktarı olan kalemin tutarı en az miktarla hesaplanır, notta yazar', async () => {
+    const teklif = TALEP.teklifler[0]!;
+    const talep: Talep = { ...TALEP, teklifler: [{ ...teklif, avansYuzdesi: '0', fiyatlar: [{ kalemId: K1, birimFiyat: '10', enAzMiktar: '15' }, { kalemId: K2, birimFiyat: '5' }] }] };
+    const { kapat } = await bagla([], undefined, talep);
+    siparisVerAc(TALEP.id);
+    // 15 x 10 + 4 x 5 + 40 nakliye = 210; KDV %20 = 42; genel 252 (10 adetle 192 olurdu).
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('252,00'));
+    expect(pencere()!.textContent).toContain('en az 15 adet');
+    taslagiBirak(TALEP.id);
+    kapat();
+  });
+  it('5260: Siparişi düzenle penceresinde yalnız kademeli kalemin fiyat kutusu kilitlidir', async () => {
+    const talep: Talep = { ...TALEP, durum: 'siparis_verildi', teklifler: [{ ...TALEP.teklifler[0]!, iskontoYuzdesi: '5', fiyatlar: [
+      { kalemId: K1, birimFiyat: '10', basamaklar: [{ esik: '5', birimFiyat: '8' }] }, { kalemId: K2, birimFiyat: '5' }] }],
+    karar: { ...TALEP.karar!, siparisler: [{ teklifId: QA, no: 'SP-ORN-5260', siparisNo: '', siparisTarihi: '2026-12-07', beklenenTeslim: '2026-12-20', vadeBaslangici: 'teslim', teslimDurumu: 'bekleniyor', kalite: null, logo: null,
+      satirlar: [{ id: 61, kalemId: K1, miktar: '10', birim: 'adet', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null },
+        { id: 62, kalemId: K2, miktar: '4', birim: 'kg', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null }] }] } };
+    const { kapat } = await bagla([], undefined, talep);
+    siparisDuzenleAc(talep.id, QA);
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('SP-ORN-5260'));
+    const kutular = [...pencere()!.querySelectorAll<HTMLInputElement>('input[aria-label$=" birim fiyat"]')];
+    expect(kutular.map((x) => x.disabled)).toEqual([true, false]);
+    // 5263: satır tutarı teklifin %5 iskontosuyla: 10 x 8 = 80 -> 76; 4 x 5 = 20 -> 19.
+    const satirlar = kutular.map((x) => x.closest('tr, li, [role="row"]')?.textContent ?? '');
+    expect(satirlar[0]).toContain('76,00');
+    expect(satirlar[1]).toContain('19,00');
+    kapat();
+  });
   it('Siparişi düzenle aynı düzende üstte pencere: miktar değişir, gerekçesiz kaydetmez, gerekçeyle siparis-degistir gönderir', async () => {
     const VERILMIS: Talep = { ...TALEP, durum: 'siparis_verildi', karar: { ...TALEP.karar!, siparisler: [{ teklifId: QA, no: 'SP-ORN-4467', siparisNo: '', siparisTarihi: '2026-12-07',
       beklenenTeslim: '2026-12-20', vadeBaslangici: 'teslim', teslimDurumu: 'bekleniyor', kalite: null, logo: null,
@@ -311,6 +395,30 @@ describe('4467 sipariş penceresi', () => {
     butceyiAsar = false;
     taslagiBirak(TALEP.id);
     kapat();
+  });
+
+  it('4947: sunucu gerekçe isteyince odak gerekçe alanındadır; bekleyen işler alan çizilmeden önce çalışsa da', async () => {
+    butceyiAsar = true;
+    const { kapat } = await bagla();
+    siparisVerAc(TALEP.id);
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('KDV %20'));
+    // Yavaş makinedeki sıra: süresiz bekletilen iş, React yeni alanı çizmeden çalışır.
+    const gercek = globalThis.setTimeout;
+    const sira = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((is: () => void, ms?: number) => { if (ms) return gercek(is, ms); is(); return 0; }) as unknown as typeof setTimeout);
+    try {
+      bas(dugmesi(pencere()!, 'Siparişi ver')!);
+      await vi.waitFor(() => expect(pencere()?.querySelector('[name="sv-gerekce"]')).not.toBeNull());
+      await vi.waitFor(() => expect(document.activeElement?.getAttribute('name')).toBe('sv-gerekce'));
+      // Boş gerekçeyle yeniden basılınca da odak alana döner.
+      dugmesi(pencere()!, 'Vazgeç')!.focus();
+      bas(dugmesi(pencere()!, 'Onaya gönder')!);
+      await vi.waitFor(() => expect(document.activeElement?.getAttribute('name')).toBe('sv-gerekce'));
+    } finally {
+      sira.mockRestore();
+      butceyiAsar = false;
+      taslagiBirak(TALEP.id);
+      kapat();
+    }
   });
 
   it('Siparişi düzenle: değişiklik yoksa kapanmaz; üst bilgi kaydedilir; sunucu reddinde pencere açık kalır; miktar artışı Onaya gönder; Logo irsaliyeli sipariş kilitli', async () => {

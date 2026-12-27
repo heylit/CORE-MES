@@ -21,7 +21,7 @@ import {
   duraklatmaIhlali, durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, hurdaToplamIhlali, HURDA_NEDENI_YOK, katilimUyarisi, katilmaIhlali, makineDoluIhlali, elleAralikCakismasi, saglamToplamIhlali,
   adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, sahipReddiMetni, tezgahKaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
-  MAKINEDE_SMARTES_ISI, ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
+  MAKINEDE_SMARTES_ISI, ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksikleri, adimKalani, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
   bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
   KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, adimIlerlemeleri, emirIlerlemesi, ILERLEME_ESASI, katilanKollar,
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
@@ -32,7 +32,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
 import { hurdaTabaniniKoru } from './hurda-tabani.ts';
-import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimAciklari, adimaGiren, birlesmeAdimiBiterMi, emirdenGiren, kolAdimiBaslarMi, kolSonuysaKatil, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, oncekiAdim, ustuOnceKilitle } from './is-emri-servis.ts';
+import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimAciklari, adimaGiren, birlesmeAdimiBiterMi, emirdenGiren, kolAdimiBaslarMi, kolSonuysaKatil, parcasizKoluKes, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, oncekiAdim, ustuOnceKilitle } from './is-emri-servis.ts';
 import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, sayimLotuBagli, stokUzlastir } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
@@ -48,8 +48,9 @@ import { adimBittiBildir, adimYenidenAcildiBildir, ayirmayiGeriVer, type AyirmaS
 import { ustKaydiAc, ustKaydiKapat } from './ust-kayit.ts';
 import { kararBekleyeniLotlaraDagit, lotSiniriniDenetle, yetenLot } from './lot-siniri.ts';
 import type { SayimTuru } from './lot-siniri-kurallar.ts';
+import { hataliKolKararlari } from './sorgular/kapanis/sorgular.ts';
 import * as sorgular from './sorgular.ts';
-import { bitisiGeriAlIhlali, GERI_AL_AYIRMA, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
+import { bitisiGeriAlIhlali, GERI_AL_AYIRMA, GERI_AL_HURDAYLA_KAPANDI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
 import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla, yerineAcilaniSoyle } from './smartes-kaynagi.ts';
 import { surenBeklemeler } from './bekleme-kademe.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
@@ -915,6 +916,8 @@ export async function kartEmri(db: Db, emirId: number): Promise<KartEmri | null>
     const a = satirlar.find((x) => x.id === i.id);
     calismalar.set(i.id, { durum: calismaDurumu(a?.sonOlay ?? null), an: son?.zaman ?? i.baslama });
   }
+  // 521 2 b: sayımla girilen hurda, terminaldeki gibi kalanı azaltmaz.
+  const sayaclar = new Map((await sorgular.adimSayaclariGetir(db, satirlar.map((a) => a.id))).map((x) => [x.isEmriId, { ...x, hurda: 0 }]));
   const adlar = await adlariAl(db);
   const rev = (await listeParcaRevizyonlari(db, [e.id])).get(e.id)?.parcaRevizyonu ?? null;
   return {
@@ -923,7 +926,8 @@ export async function kartEmri(db: Db, emirId: number): Promise<KartEmri | null>
       const s = sayilar.get(a.id);
       return s === undefined ? [] : [{
         isEmriId: a.id, opNo: a.opNo, ad: a.ad, istasyon: a.istasyonId === null ? null : adli(adlar.istasyon, a.istasyonId, 'İstasyon'),
-        fason: fason.has(a.id), durum: a.durum, hedef: s.hedef, biten: s.yapilan, hatali: a.hatali, baslatilabilir: baslar.has(a.id),
+        fason: fason.has(a.id), durum: a.durum, hedef: s.hedef, biten: s.yapilan, hatali: a.hatali,
+        kalan: a.durum === 'tamam' ? 0 : adimKalani(s.hedef, sayaclar.get(a.id)), baslatilabilir: baslar.has(a.id),
         calisma: calismalar.get(a.id) ?? null,
       }];
     }),
@@ -1501,6 +1505,7 @@ export async function emirBitir(
     await adimBittiBildir(db, { isEmriId: calisan.id, uretimEmriId: id, kisiId });
     // 4514 b: bitişte adım ve sonrakiler stokla uzlaşır (ayar değişiminden sonra sayımsız biten adımın kalanı).
     uyarilar.push(...await stokUzlastir(db, { uretimEmriId: id, kisiId, istasyonId }, calisan.sira - 1));
+    await parcasizKoluKes(db, id, calisan.id);
     const guncel = await sorgular.isEmirleriGetir(db, [id]);
     // Terminalde çalışan başka adım: emir başlamış kalır, istasyonu en küçük sıralı çalışan adıma geçer.
     const suren = guncel.filter((i) => i.durum === 'calisiyor' && !fasonMu(i) && i.istasyonId !== null).sort((a, b) => a.sira - b.sira)[0];
@@ -1547,6 +1552,8 @@ export async function bitisiGeriAl(
   const sayac = await sayaclar(db, id, adim.id);
   const hedef = await emirdenGiren(db, emir, hepsi, adim);
   const smartesten = kayitKaynaklari.has(db);
+  // Hurdayla kapanan hatalı kolun sonraki adımları kalkmıştır (5166); açılsa parça tekrar adımını görmeden sağlam sayılırdı.
+  if ((emir.durum === 'bitti' || emir.durum === 'iptal') && adim.durum === 'tamam' && (adim.saglamAdet ?? 0) === 0 && (await hataliKolKararlari(db, [id])).length > 0) throw cakisma(GERI_AL_HURDAYLA_KAPANDI);
   const ihlal = bitisiGeriAlIhlali({ durum: emir.durum, arsiv: ust?.arsiv ?? false }, adim,
     smartesten ? null : { hedef, sayilan: sayac.saglam + sayac.kararBekliyor },
     emir.durum === 'bitti' ? await geriAlinanKapanis(db, id, emir.bitis, hepsi, adim) : null);

@@ -88,7 +88,7 @@ export function Oynatici({ tanim, bolum: ilkBolum, cihazProfili, tarif, kapat, i
   const h = olcu.hedef;
   const yeri = etkin && h !== null ? balonYeri({
     ekran: { en: olcu.en, boy: olcu.boy }, balonBoy: olcu.balonBoy, hedef: h, bak: olcu.bak,
-    capa: adim.eylem !== undefined && adim.sonraki !== undefined ? olcu.bak[0] : undefined,
+    capa: adim.eylem !== undefined && adim.eylem !== 'yaz' && adim.sonraki !== undefined ? olcu.bak[0] : undefined,
   }) : null;
   const gecen = adimSuresi(adim) * o.oran + bolum.adimlar.slice(0, yer.adim).reduce((t, a) => t + adimSuresi(a), 0);
   const okunan = o.hal === 'adim' ? adim.metin : o.hal === 'kart' ? `Bölüm ${String(yer.bolum + 1)}: ${bolum.baslik}` : o.hal === 'bitti' ? tanim.bitis : o.hal === 'hata' ? 'Gösterim burada durdu.' : '';
@@ -142,7 +142,7 @@ export function Oynatici({ tanim, bolum: ilkBolum, cihazProfili, tarif, kapat, i
           <button type="button" className="tc-gst-oynat" aria-label={calar ? 'Duraklat' : 'Oynat'} onClick={oynatDurdur} data-ilk-odak><Simge ad={calar ? 'pause' : 'play'} /></button>
           <button type="button" aria-label="Sonraki adım" onClick={ileri}><Simge ad="next" /></button>
           <span className="tc-gst-ornek">Örnek<em>, kayıt yazılmaz</em></span>
-          <div className="tc-gst-ad"><b>{bolum.baslik}</b><span><i>{yer.bolum + 1}. bölüm</i> <i>adım {yer.adim + 1}/{bolum.adimlar.length}</i></span></div>
+          <div className="tc-gst-ad"><b>{bolum.baslik}</b><span><i>{yer.bolum + 1}. bölüm</i> <i><em>adım </em>{yer.adim + 1}/{bolum.adimlar.length}</i></span></div>
           <button type="button" className="tc-gst-hiz" onClick={o.hizDegistir} aria-label={`Hız ${String(o.hiz).replace('.', ',')}`}>{String(o.hiz).replace('.', ',')}×</button>
           <button type="button" aria-label="Kapat" onClick={kapat}><Simge ad="x" /></button>
         </div>

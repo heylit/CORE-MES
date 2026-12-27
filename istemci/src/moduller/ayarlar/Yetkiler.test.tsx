@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { RolIslemleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
@@ -29,7 +30,7 @@ function ac(durum = 200, islemler: Islem[] = [], degistirme: (govde: { islem: st
   }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData<Kullanici>(ortakAnahtarlar.oturum, { id: 1, ad: 'Deneme', islemler });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><Yetkiler /></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><Yetkiler /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   return gonderilenler;
 }
 

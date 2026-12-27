@@ -48,7 +48,7 @@ describe('Yükleme sayfası (4085 a)', () => {
 
   it('onaysız planda yükleme başlamaz', async () => {
     kur(DEPOCU, false);
-    expect(await screen.findByText(/yükleme plan onaylanınca başlar/)).toBeTruthy();
+    expect(await screen.findByText(/yükleme araç onaylanınca başlar/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Yüklendi +1' })).toBeNull();
   });
 
@@ -74,15 +74,12 @@ describe('Yükleme sayfası (4085 a)', () => {
   });
 });
 
-describe('Sevkiyat ikinci menüsü (4085 a)', () => {
+describe('Sevkiyat ikinci menüsü (4085 a, 5104)', () => {
   const SEVKIYAT_IKINCI_MENU = IKINCI_MENU_TANIMLARI.find((m) => m.kok === '/sevkiyat')!;
   const gorunen = (islemler: readonly string[]) =>
-    menuMaddeleri(ikinciMenuyuSuz(SEVKIYAT_IKINCI_MENU, islemler) ?? { ...SEVKIYAT_IKINCI_MENU, gruplar: [] }).map((m) => m.anahtar);
-  it('planlama ve tanımlar sayfayı görene açık; Yükleme yalnız depo çıkışı olana', () => {
-    expect(gorunen(['sayfa.sevkiyat', 'sevkiyat.oku'])).toEqual(['tum-isler', 'gunluk', 'tek-rota', 'noktalar', 'araclar', 'kontrol-listesi']);
-    expect(gorunen(['sayfa.sevkiyat', 'sevkiyat.oku', 'stok.cikis'])).toEqual(['tum-isler', 'gunluk', 'tek-rota', 'yukleme', 'noktalar', 'araclar', 'kontrol-listesi']);
-  });
-  it('gruplar satın almadaki gibi ayrı: Planlama, Depo, Tanımlar', () => {
-    expect(SEVKIYAT_IKINCI_MENU.gruplar.map((g) => g.baslik)).toEqual(['Planlama', 'Depo', 'Tanımlar']);
+    menuMaddeleri(ikinciMenuyuSuz(SEVKIYAT_IKINCI_MENU, islemler) ?? { ...SEVKIYAT_IKINCI_MENU, gruplar: [] }).filter((m) => m.gizli !== true).map((m) => m.anahtar);
+  it('şeritte üç sekme durur; Yükleme yalnız depo çıkışı olana', () => {
+    expect(gorunen(['sayfa.sevkiyat', 'sevkiyat.oku'])).toEqual(['tum-isler', 'gunluk']);
+    expect(gorunen(['sayfa.sevkiyat', 'sevkiyat.oku', 'stok.cikis'])).toEqual(['tum-isler', 'gunluk', 'yukleme']);
   });
 });

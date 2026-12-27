@@ -4,6 +4,7 @@ import {
 } from '../../../../ortak/arayuz/index.ts';
 import { useForm } from '../../../../ortak/veri/form.ts';
 import { useSayfaKomutlari } from '../../../../ortak/rota/sayfa-komutlari.ts';
+import { useAramaliSuzgec } from '../../../../ortak/veri/adres-aramasi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { adSoyad, tarih, YOK } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
@@ -23,7 +24,7 @@ export function BesSayfasi(o: IkEkranOzellikleri) {
   const { depo, yetki, git } = o;
   const gun = tesisGunu(Date.now());
   const okuma = useBes();
-  const [suzgec, suzgecYaz] = useState<BesSuzgeci>({ ara: '', durum: '', ayrilanlar: false });
+  const [suzgec, suzgecYaz] = useAramaliSuzgec<BesSuzgeci>({ ara: '', durum: '', ayrilanlar: false });
   const [form, formYaz] = useState<{ personel: string; tur: BesTuru | '' } | null>(null);
   const [secili, seciliYaz] = useState<string | null>(null);
   const yazabilir = yetki.ucretYaz;

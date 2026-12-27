@@ -165,8 +165,7 @@ export function Teklifler() {
           // 4547: durum çipleri sayısıyla (Talepler gibi).
           suzgec: { etiket: 'Durum', secili: durum, sec: (d) => { durumYaz(d as Durum); },
             secenekler: DURUMLAR.map(([k, l, f]) => ({ deger: k, baslik: `${l} ${String(hepsi.filter(f).length)}` })) },
-          ...(izgara.gorunumKaydet ? { gorunumKaydet: izgara.gorunumKaydet } : {}),
-          sag: izgara.araclar,
+          ...izgara.arac,
         }} />
       {(() => {
         const r = belge ? S.requests[belge.talepId] : undefined;

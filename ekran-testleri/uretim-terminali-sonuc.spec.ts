@@ -1,5 +1,5 @@
 import { expect, test, yazi130 } from './ortak.ts';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 // 4870 T5: operatör sıranın nedenini ve bildirdiğinin sonucunu terminalde görür. Paket, karar, çağrı ve adlar tarayıcıda uydurulur (ORN-
 // sentetik); sunucuya yazma gitmez.
@@ -21,8 +21,12 @@ const kayit = (id: number, adet: number, karar: string | null, dk: number) => ({
   kararKisi: karar ? { id: 6, ad: 'Örnek Kaliteci' } : null, kararZamani: karar ? new Date().toISOString() : null, kararNotu: karar ? 'Delik çapı üst sınırın üzerinde, parça kurtarılamaz' : null, ncrKimlik: null, arsivde: false,
 });
 
+// Ertesi günün başlangıcı günüyle yazılır ve satır uzar; testin sonucu koştuğu saate bağlı kalmasın diye başlangıç bugün içinde kalır (İstanbul UTC+3).
+// saat-serbest: yalnız gece yarısına kalan süre için; saatin değeri ölçülmez.
+const gunSonunaDk = (): number => 1440 - Math.floor(((Date.now() + 180 * 60_000) % 86_400_000) / 60_000);
+
 async function terminal(page: Page, ayar: { okur?: boolean } = {}): Promise<void> {
-  const isler = [is(1, plan(1, -30)), is(2, plan(2, 60)), is(3, plan(null))];
+  const isler = [is(1, plan(1, -30)), is(2, plan(2, Math.min(60, gunSonunaDk() - 1))), is(3, plan(null))];
   const an = Date.now() - 1000;
   // Operatör kendi yetkisiyle okur; yetkisiz hâl oturumdan işlem çıkarılarak denenir.
   if (ayar.okur === false) {
@@ -53,6 +57,9 @@ async function terminal(page: Page, ayar: { okur?: boolean } = {}): Promise<void
 const acSekme = async (page: Page, ad: RegExp) => { await expect(page.getByText('ORN yataklı flanş').filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 }); await page.getByRole('navigation', { name: /^(Terminal görünümleri|Açılır sekmeler)$/ }).filter({ visible: true }).getByRole('button', { name: ad }).click(); };
 const tasan = (page: Page, secici: string) => page.locator(secici).evaluateAll((l) => l.filter((e) => (e as HTMLElement).offsetParent !== null)
   .filter((e) => { const r = e.getBoundingClientRect(); return r.right > window.innerWidth + 0.5 || e.scrollWidth > e.clientWidth + 1; }).map((e) => (e.textContent ?? '').trim()));
+
+// Her öğenin yazısı kaç satıra indi.
+const satirSayilari = (l: Locator) => l.evaluateAll((l) => l.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].filter((k) => k.width > 1).map((k) => Math.round(k.top / 4))).size; }));
 
 test.describe('sıranın nedeni ve bildirilenin sonucu', () => {
   test.use({ hesap: 'ornek.operator1' });
@@ -124,11 +131,22 @@ test.describe('sıranın nedeni ve bildirilenin sonucu', () => {
     await expect(nedenler.filter({ hasText: /Planda 2\./ }).first()).toBeVisible({ timeout: 20_000 });
     await expect(nedenler.filter({ hasText: 'Planda yok' }).first()).toBeVisible();
     expect(await tasan(page, '.tc-ay1-is-neden')).toEqual([]);
-    const satir = await nedenler.evaluateAll((l) => l.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].filter((k) => k.width > 1).map((k) => Math.round(k.top / 4))).size; }));
-    expect(Math.max(...satir)).toBe(1);
+    expect(Math.max(...await satirSayilari(nedenler))).toBe(1);
     const suzgec = page.getByRole('tablist', { name: 'İş listesi süzgeci' });
     expect(await suzgec.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0);
     expect(ag.hatalar).toEqual([]);
+  });
+
+  test('başka gün başlayacak işin nedeni de tek satırdır: iki haneli sıra, uzun ay adı', async ({ page, ac }) => {
+    await terminal(page);
+    const isler = [is(1, plan(1, -30)), is(2, { ...plan(12), planSaati: { baslangic: '2099-08-28T17:08:00Z', bitis: '2099-08-28T18:08:00Z' } })];
+    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: isler.map((p) => ({ kimlik: p.id, surum: 1, govde: p })) } }));
+    await ac('/uretim-terminali');
+    await acSekme(page, /^Sıradaki/);
+    const neden = page.locator('.tc-ay1-is-neden').filter({ visible: true, hasText: 'Planda 12.' });
+    await expect(neden).toHaveText(/ağu/i, { timeout: 20_000 });
+    expect(await satirSayilari(neden)).toEqual([1]);
+    expect(await tasan(page, '.tc-ay1-is-neden')).toEqual([]);
   });
 
   test('yan tablette (1024x768) İş ayrıntısı\'nın İşler tablosu da sıranın nedenini yazar', async ({ page, ac, ag }, bilgi) => {

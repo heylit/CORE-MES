@@ -5,6 +5,7 @@ import type { DevreyeListeCevabi, DevreyeListeSatiri } from '#paylasilan/sozlesm
 import { AramaKutusu, DurumKutusu, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
+import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { YOK, sayiMetni } from './gosterim.ts';
 import './smartes.css';
@@ -32,7 +33,7 @@ const SUTUNLAR: readonly Sutun<DevreyeListeSatiri>[] = [
 export function DevreyeAlma() {
   const [sayfa, sayfaYaz] = useState(1);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi();
   const [aranan, arananYaz] = useState('');
   useEffect(() => {
     const t = setTimeout(() => { arananYaz(ara.trim()); }, ARAMA_ARALIGI_MS);

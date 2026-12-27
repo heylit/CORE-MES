@@ -67,9 +67,9 @@ function enEskiMetni(sevk: StokPanoVerisi['sevk'], is: DepoSevkSatiri['is'], met
   return zamanlar[0] === undefined ? metin : `en eskisi ${gecenSure(zamanlar[0], Date.now())}`;
 }
 
-// Düzeltilecek: eksi bakiye, defter farkı ve Logo'ya gidemeyen hareket; üçü de stoğun doğruluğunu bozar.
+// Düzeltilecek: eksi bakiye, defter ve iş farkı, Logo'ya gidemeyen hareket; hepsi stoğun doğruluğunu bozar.
 const duzeltilecek = (k: StokPanoVerisi['kutu']) =>
-  k === undefined || k === null ? k : toplam(k.eksiBakiye, k.defterFarki ?? null, k.logoHatasi);
+  k === undefined || k === null ? k : toplam(k.eksiBakiye, k.defterFarki ?? null, k.isStokFarki ?? null, k.logoHatasi);
 
 function SevkeCikacak({ v }: { v: StokPanoVerisi }) {
   return <MiniPanoKutucugu baslik="Sevke çıkacak" simge="truck" sayi={sevkSayisi(v.sevk, 'cikis')} altMetin={enEskiMetni(v.sevk, 'cikis', 'son çıkış bekliyor')} ton="uyari" yol="/stok/depo-sevk" />;

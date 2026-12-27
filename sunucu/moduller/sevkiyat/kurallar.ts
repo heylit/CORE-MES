@@ -2,6 +2,7 @@
 // Algoritma dosyaları (yol-agi.ts, cozucu.ts) kural sabitlerini buradan alır.
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { DEPOSUZ_ELLE_TURLERI } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { Arac, ElleTuru, GunPlaniCevabi, HaftaDurumu, HaftaPlani, KalemKaynagi, KalemYonu, SevkiyatIsiDurumu, Tasima, TekRotaCevabi, TumIsAsamasi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { RotaOgesi } from './cozucu.ts';
 import { sadelestir } from './arama.ts';
@@ -183,7 +184,7 @@ export function rotalariTamamla(rotalar: readonly PlanRotasiGirdisi[], isler: re
 // 5104 Araca ver: işin bu günün aracına girmesini engelleyen neden; engel yoksa null.
 export function aracaVermeEngeli(is: { durum: string; tarih: string; iptalEdildi: boolean } | null, tarih: string): string | null {
   if (is === null || is.iptalEdildi) return 'İş bulunamadı ya da iptal edilmiş; listeyi yenileyin.';
-  if (is.durum === 'yolda') return 'Bu işin aracı onaylı; önce onayı kaldırın.';
+  if (is.durum === 'yolda') return 'Bu işin aracı onaylı; önce aracın onayını kaldırın.';
   if (is.durum === 'tamamlandi') return 'Bu iş tamamlanmış; araca verilmez.';
   if (is.durum === 'planlandi' && is.tarih > tarih) return 'Bu iş ileri bir günün aracında; önce o günün aracından alın.';
   return null;
@@ -298,6 +299,12 @@ export function onayliPlanIletisi(ne: 'Araç' | 'Nokta', tarihler: readonly stri
   return `${ne} onaylı planda kullanılıyor (${liste}); önce o günün onayını kaldırın.`;
 }
 
+// Fabrikadan tek yön yol: km ile süre birlikte yazılır, fabrikanın kendisine yazılmaz.
+export function elleYolIhlali(tur: string, y: { elleKilometre: number | null; elleDakika: number | null }): KuralIhlali | null {
+  if ((y.elleKilometre === null) !== (y.elleDakika === null)) return { alan: y.elleKilometre === null ? 'elleKilometre' : 'elleDakika', ileti: 'Km ve süre birlikte yazılır; ikisini de yazın ya da ikisini de boş bırakın.' };
+  if (tur === 'fabrika' && y.elleKilometre !== null) return { alan: 'elleKilometre', ileti: 'Km ve süre fabrikadan ölçülür; fabrikanın kendisine yazılmaz.' };
+  return null;
+}
 // İşin noktası var, aktif ve fabrika değil.
 export function isNoktasiIhlali(alan: string, nokta: { tur: string; aktif: boolean } | null): KuralIhlali | null {
   if (!nokta || !nokta.aktif) return { alan, ileti: 'Seçilen nokta bulunamadı ya da pasif.' };
@@ -310,7 +317,7 @@ export const plandanCikarilmali = (onceki: { tarih: string; tur: string }, yeni:
 // Ekranın gördüğü sürüm (plan yoksa null) güncel sürümle aynı olmalı; değilse başkası arada yazmıştır.
 export const surumGuncel = (guncelSurum: number | null, gorulenSurum: number | null): boolean => guncelSurum === gorulenSurum;
 
-// Onaylı plan değişmez; değiştirmek için önce onay kaldırılır.
+// Onaylı araç değişmez; değiştirmek için önce onayı kaldırılır.
 export const planDegistirilebilir = (onaylandi: unknown): boolean => onaylandi === null;
 
 // Kural ihlali (geç kalma, kapasite, al-bırak sırası, müsaitlik, sefer sınırı) olan plan onaylanamaz; bekleyen iş kalabilir.
@@ -332,8 +339,47 @@ export function onayEngelleri(
   return engel;
 }
 
-// İptal edilen iş onaylı planda olamaz; taslak plandaysa plandan çıkar.
-export const isDegistirilebilir = (planOnayli: boolean): boolean => !planOnayli;
+// Onay şoförsüz, pasif şoförlü ve aynı şoförü saatleri çakışan iki araca yazan planı durdurur; biri biterken öteki başlıyorsa çakışma değildir.
+export interface SeferSoforu { aracAdi: string; sofor: { id: number; ad: string; aktif: boolean } | null; cikis: number; donus: number }
+// yalniz verilirse öteki araçların eksiği sayılmaz: bir araç, başkası eksik ya da yolda diye onaysız ya da şoförsüz kalmaz.
+export function soforEngelleri(seferler: readonly SeferSoforu[], yalniz?: ReadonlySet<string>): string[] {
+  const ilgili = (s: SeferSoforu) => yalniz === undefined || yalniz.has(s.aracAdi);
+  // Şoförsüz araçlar tek satırdır: her yeni gün böyle başlar, araç başına satır iş tablosunu ekrandan iter. Hangisi olduğu araç kartında yazar.
+  const soforsuz = seferler.filter((s) => s.sofor === null && ilgili(s));
+  const engel: string[] = soforsuz.length === 0 ? [] : [soforsuz.length === 1 ? `${soforsuz[0]!.aracAdi}: şoför seçilmedi.` : `${String(soforsuz.length)} araçta şoför seçilmedi.`];
+  seferler.forEach((s, i) => {
+    if (s.sofor === null) return;
+    if (!s.sofor.aktif && ilgili(s)) engel.push(`${s.aracAdi}: ${s.sofor.ad} artık pasif; başka şoför seçin.`);
+    for (const o of seferler.slice(i + 1)) {
+      if (o.sofor?.id === s.sofor.id && s.cikis < o.donus && o.cikis < s.donus && (ilgili(s) || ilgili(o))) engel.push(`${s.sofor.ad} aynı saatlerde iki araçta: ${s.aracAdi} ve ${o.aracAdi}.`);
+    }
+  });
+  return engel;
+}
+// Yola çıkış: onaylı araç, şoförü belli, gidecek yükü depodan çıkmış; bir kez.
+export function yolaCikisEngeli(k: { onayli: boolean; isVar: boolean; soforVar: boolean; yolda: boolean; depoBekleyen: number }): string | null {
+  if (!k.onayli) return 'Araç onaylanmadan yola çıkamaz.';
+  if (!k.isVar) return 'Araçta iş yok.';
+  if (k.yolda) return 'Araç zaten yolda.';
+  if (!k.soforVar) return 'Önce şoför seçin.';
+  return k.depoBekleyen > 0 ? `Gidecek ${String(k.depoBekleyen)} kalem depodan çıkmadı; önce depo çıkışı yapılır.` : null;
+}
+// Yeni sefer araç dönünce açılır: yola çıkmış ve bütün işlerinin sonucu girilmiş olmalı.
+export function yeniSeferEngeli(s: { yolda: boolean; sonucsuz: number }): string | null {
+  if (!s.yolda) return 'Araç yola çıkmadı; yeni sefer araç dönünce açılır.';
+  return s.sonucsuz > 0 ? `Araçta sonucu girilmemiş ${String(s.sonucsuz)} iş var; yeni sefer hepsinin sonucu girilince açılır.` : null;
+}
+// Yeni seferin önerilen çıkışı: hesaplanan dönüş geçtiyse şimdiki saat, beş dakikaya yukarı yuvarlanır; araç daha yoldaysa ya da müsait saat bittiyse boş.
+export function yeniSeferCikisi(simdi: number, donus: number, arac: { musaitBaslangic: string; musaitBitis: string }): string | null {
+  const dakika = Math.ceil(simdi / 5) * 5;
+  if (dakika <= donus || dakika >= 24 * 60) return null;
+  const saat = `${String(Math.floor(dakika / 60)).padStart(2, '0')}:${String(dakika % 60).padStart(2, '0')}`;
+  return cikisSaatiIhlali(saat, arac) === null ? saat : null;
+}
+export function cikisSaatiIhlali(cikis: string, arac: { musaitBaslangic: string; musaitBitis: string }): string | null {
+  return cikis < arac.musaitBaslangic || cikis >= arac.musaitBitis ? `Çıkış saati aracın müsait saatleri içinde olmalı (${arac.musaitBaslangic}-${arac.musaitBitis}).` : null;
+}
+
 
 // Tek rota: en çok 9 durak; al-bırak çiftinin iki ucu da listede olmalı ve aynı çift numarası bir kez alış, bir kez bırakış olmalı.
 export interface TekRotaDuragiGirdisi { noktaId: number; durakSuresiDakika: number | null; rol: 'al' | 'birak' | null; cift: number | null }
@@ -378,6 +424,9 @@ export function durumGecisiIhlali(onceki: IsDurumu, hedef: IstenenDurum, sonuclu
   return onceki === 'havuzda' || onceki === 'tamamlandi' ? null : 'İş başka bir plana alınmış; sonuç geri alınamaz.';
 }
 // Teslim ya da yapılamadı sonucu planın gününden önce girilmez: ileri tarihli onaylı plandaki araç henüz yola çıkmamıştır.
+export const YOLA_CIKMADAN_SONUC = 'Araç yola çıkmadan sonuç girilmez; önce araçta "Yola çıktı" işaretlenir.';
+export const yoldaOlmayanSonucIhlali = (hedef: IstenenDurum, aracYolda: boolean): string | null =>
+  ((hedef === 'tamamlandi' || hedef === 'yapilamadi') && !aracYolda ? YOLA_CIKMADAN_SONUC : null);
 export function ileriSonucIhlali(hedef: IstenenDurum, yoldakiPlanIleri: boolean): string | null {
   return (hedef === 'tamamlandi' || hedef === 'yapilamadi') && yoldakiPlanIleri
     ? 'Plan ileri bir güne ait; teslim sonucu planın gününde girilir.' : null;
@@ -508,10 +557,13 @@ export function tumIsAsamasi(k: AsamaGirdisi): TumIsAsamasi {
 export interface GorunenGirdi {
   asama: TumIsAsamasi; yon: KalemYonu; tasima: Tasima | null; kalemli: boolean;
   is: { durum: IsDurumu; yapilamadiSayisi: number } | null;
+  // İşin aracı yola çıktı ve işin sonucu daha yazılmadı.
+  aracYolda: boolean;
 }
 export function sevkiyatIsiDurumu(k: GorunenGirdi): { durum: SevkiyatIsiDurumu; aractaKaldi: boolean } {
   const sade = (durum: SevkiyatIsiDurumu) => ({ durum, aractaKaldi: false });
   const aracli = k.is !== null && k.tasima !== 'firma';
+  if (aracli && k.aracYolda && k.is!.durum === 'yolda') return sade('yolda');
   if (k.asama === 'tamamlandi') {
     if (!aracli || !k.kalemli || k.yon === 'gelis' || k.is!.durum === 'tamamlandi') return sade('tamamlandi');
     return { durum: 'yuklendi', aractaKaldi: k.is!.yapilamadiSayisi > 0 && k.is!.durum !== 'yolda' };
@@ -588,11 +640,12 @@ const HAZIR_DEGIL = 'Kalem hazır değil: fason önceki adım, ürün bütün ad
 const ERKEN_YETKISIZ = 'Hazır olmayan kalemi erken çıkışa yalnız sevkiyat sorumlusu ya da yönetici verir.';
 
 // Tetik (Sevk et / Al): işin bütün kalemleri çıkabilir olmalı; dönüş, gidişi depodan çıkmadan alınmaz.
-export interface TetikKalemi { hazir: boolean; erken: boolean; gidisCikti: boolean | null }
+export interface TetikKalemi { hazir: boolean; erken: boolean; gidisCikti: boolean | null; deposuz?: boolean }
 export function tetikIhlali(is: { durum: IsDurumu; tetiklendi: boolean }, kalemler: readonly TetikKalemi[]): string | null {
   if (is.tetiklendi) return 'Bu iş zaten tetiklendi.';
   if (is.durum === 'tamamlandi') return 'Tamamlanmış iş tetiklenmez.';
   if (kalemler.length === 0) return 'İşte serbest bırakılmış kalem yok; tetik yalnız Tüm işler kalemi taşıyan işte verilir.';
+  if (kalemler.some((k) => k.deposuz)) return 'Bu işin depo hareketi yok; sonucu girilince kapanır.';
   if (kalemler.some((k) => !k.hazir && !k.erken)) return 'İşte hazır olmayan kalem var; hazır olunca ya da erken çıkışla tetiklenir.';
   if (kalemler.some((k) => k.gidisCikti === false)) return 'Gidiş henüz depodan çıkmadı; dönüş alınamaz.';
   return null;
@@ -601,21 +654,41 @@ export const tetikGeriAlIhlali = (is: { tetiklendi: boolean }, depoYapildi: bool
   !is.tetiklendi ? 'Bu iş tetiklenmemiş.' : depoYapildi ? 'Depo çıkışı ya da kabulü yapılmış iş geri alınmaz; önce depoda geri alın.' : null;
 // Taşıma depo yapmadan değişir. Tetiklenmiş işin kalemi önce tetiği geri alır; firma taşımasında bırakma tetik sayılır, depo
 // başlamadıysa (kısmi kabul yok) sevkiyata geri alınabilir.
-export function tasimaIhlali(k: { asama: TumIsAsamasi; tasima: Tasima | null; depoBasladi: boolean }, yeni: Tasima): string | null {
+export function tasimaIhlali(k: { asama: TumIsAsamasi; tasima: Tasima | null; depoBasladi: boolean; deposuz?: boolean }, yeni: Tasima): string | null {
   if (k.tasima === yeni) return null;
+  if (k.deposuz) return DEPOSUZ_TASIMA;
   if (k.asama === 'tamamlandi' || k.depoBasladi) return 'Depo yapmış kalemin taşıması değişmez.';
   if (k.asama === 'depoda' && k.tasima !== 'firma') return 'Depoda bekleyen kalemin taşıması değişmez; önce tetiği geri alın.';
   if (k.asama === 'hazir' || k.asama === 'hazir-degil') return 'Taşıma serbest bırakılırken seçilir.';
   return null;
 }
 
+// Siparişsiz malzeme alma, evrak ve araç bakımının depo hareketi yoktur (5104 K16); firma taşımasını kapatan yalnız depo olduğundan araçla yapılır.
+export const deposuzMu = (k: { elleTuru: ElleTuru | null }): boolean => k.elleTuru !== null && DEPOSUZ_ELLE_TURLERI.includes(k.elleTuru);
+export const DEPOSUZ_TASIMA = 'Malzeme alma, evrak ve araç işi bizim araçla yapılır; firma getirecekse bu işe gerek yok.';
 // Elle iş (958 a): iade dönüşsüzdür, dönüş yalnız gidişte açılır ve gidişten önce olamaz.
-export function elleKalemIhlalleri(g: { tur: Exclude<ElleTuru, 'fason'>; yon: KalemYonu; istenenTarih: string; donusTarihi: string | null }): KuralIhlali[] {
+export function elleKalemIhlalleri(g: {
+  tur: Exclude<ElleTuru, 'fason'>; yon: KalemYonu; istenenTarih: string; donusTarihi: string | null; firmaId: number | null; yerMetni: string | null; tasima: Tasima;
+}): KuralIhlali[] {
+  if (g.firmaId === null && g.yerMetni === null) return [{ alan: 'firmaId', ileti: 'Firmayı seçin ya da adresi yazın.' }];
+  if (g.firmaId !== null && g.yerMetni !== null) return [{ alan: 'yerMetni', ileti: 'Kayıtlı firma seçildi; ayrıca adres yazılmaz.' }];
+  if (g.tur === 'malzeme' && g.yon === 'gidis') return [{ alan: 'yon', ileti: 'Malzeme alma geliş işidir.' }];
+  if (g.tur === 'arac' && g.yon === 'gelis') return [{ alan: 'yon', ileti: 'Araç bakımı gidiş işidir.' }];
+  if (deposuzMu({ elleTuru: g.tur })) {
+    if (g.tasima === 'firma') return [{ alan: 'tasima', ileti: DEPOSUZ_TASIMA }];
+    if (g.donusTarihi !== null) return [{ alan: 'donusTarihi', ileti: 'Bu türde dönüş açılmaz; gerekirse ikinci iş girin.' }];
+  }
   if (g.donusTarihi === null) return [];
   if (g.tur === 'iade') return [{ alan: 'donusTarihi', ileti: 'İade dönüşsüzdür.' }];
   if (g.yon === 'gelis') return [{ alan: 'donusTarihi', ileti: 'Dönüş yalnız gidişte açılır.' }];
   if (g.donusTarihi < g.istenenTarih) return [{ alan: 'donusTarihi', ileti: 'Dönüş günü gidişten önce olamaz.' }];
   return [];
+}
+
+export function yerIsaretlemeIhlali(k: { yerMetni: string | null; noktaId: number | null; isId: number | null; depoZamani: string | null }): string | null {
+  if (k.yerMetni === null) return 'Bu işin yeri kayıtlı firmadır; konumu Noktalar sayfasında verilir.';
+  if (k.noktaId !== null || k.isId !== null) return 'Bu işin yeri işaretlenmiş; değişecekse Noktalar sayfasında düzeltin.';
+  return k.depoZamani !== null ? 'Depodan çıkmış işin yeri işaretlenmez.' : null;
 }
 
 // Aday (kalemi olmayan kaynak). Fason adımı sırası gelmiş ve gidecek parça varsa hazırdır; emir bitince ürün kalemi kendiliğinden açılır,
@@ -811,7 +884,9 @@ export const isYonu = (tur: IsTuru): KalemYonu => (tur === 'alim' ? 'gelis' : 'g
 export function kalemsizIsDurumu(durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi'): HaftaDurumu {
   return durum === 'havuzda' ? 'planda' : durum === 'planlandi' ? 'aracta' : durum;
 }
-export const gunPlaniDurumu = (p: { var: boolean; onayli: boolean }): HaftaPlani => (!p.var ? 'yok' : p.onayli ? 'onayli' : 'taslak');
+// Gün, işi olan seferlerin hepsi onaylıysa onaylıdır; biri taslaksa güne hâlâ iş eklenir.
+export const gunPlaniDurumu = (p: { eskiOnayli: boolean; seferSayisi: number; onayliSefer: number } | undefined): HaftaPlani =>
+  (p === undefined ? 'yok' : p.eskiOnayli || (p.seferSayisi > 0 && p.onayliSefer === p.seferSayisi) ? 'onayli' : 'taslak');
 
 // 4819: sevk kalemi takvim satırının (takvimsizde kalemin) kalanını aşarsa yazılmadan önce sorulur (fazla-sevk.ts).
 // isteki: kaleme bağlı sayılan sevk kalemleri (yazılan dahil); takvimId sipariş kaleminin satırı ya da ürün kaleminde emrin

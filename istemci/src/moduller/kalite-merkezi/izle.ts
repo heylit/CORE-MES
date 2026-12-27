@@ -1,0 +1,50 @@
+import type { Beklenti, GosterimTanimi } from '../../ortak/gosterim/tipler.ts';
+
+// Hatalı parçanın kararı: bir kısmı hurda, kalanı rework.
+const kapali: Beklenti = { pencere: 0 };
+const acik: Beklenti = { pencere: 1 };
+const PANEL = '[role="dialog"]', ALT = '.tc-km1-panel-alt-metin';
+const etkisi = (icerir: string): Beklenti => ({ secici: ALT, icerir });
+const secili = (icerir: string): Beklenti => ({ secici: '.tc-gsecim-dugme-secili', icerir });
+const OZET = '.tc-km1-bugun .tc-sbaslik-alt', ADET = 'Karar verilecek adet';
+
+export const gosterimler: readonly GosterimTanimi[] = [
+  {
+    ad: 'kalite-karari',
+    yol: '/kalite-merkezi',
+    islemler: ['kalite-merkezi.onayla'],
+    baslik: 'Hatalı parçaya karar verme',
+    bitis: 'Beş hatalı parçanın ikisi hurdaya, üçü yeniden işlemeye gitti.',
+    gercekUyari: [],
+    hazir: [{ secici: 'h1, h2', icerir: 'Kalite işleri' }],
+    bolumler: [
+      {
+        baslik: 'Bir kısmını hurdaya ayır',
+        adimlar: [
+          { metin: 'Operatör 5 parçayı hatalı ayırdı, iş buraya düştü. Karar ver’e dokunun.', hedef: { dugme: 'Karar ver', tam: true }, eylem: 'dokun', sonuc: [acik, { secici: PANEL, icerir: '5 adet, Ölçü dışı' }] },
+          { metin: 'Hangi parça, neden hatalı ve kim ayırdı burada yazar.', hedef: { secici: '.tc-km1-panel dl', pencere: true } },
+          { metin: 'İkisi kurtulmaz. Önce onlara karar verelim, adedi yazın: 2.', hedef: { alan: ADET, pencere: true }, eylem: 'yaz', deger: '2', sonuc: [acik, { alan: ADET, deger: '2' }, { secici: PANEL, icerir: '3 adet karar bekler' }] },
+          { metin: 'Karar için Hurda’ya dokunun.', hedef: { dugme: 'Hurda', pencere: true }, eylem: 'dokun', sonuc: [acik, secili('Hurda')] },
+          { metin: 'Hatanın ağırlığını siz seçersiniz. Bu örnekte Majör.', hedef: { dugme: 'Majör', pencere: true }, eylem: 'dokun', sonuc: [acik, secili('Majör'), etkisi('2 adet emirden eksilir')] },
+          { metin: 'Karar geri alınamaz. Sonucu burada yazar, önce okuyun.', hedef: { secici: ALT, pencere: true } },
+          { metin: 'Doğruysa Hurda: 2 adet düğmesine dokunun.', bak: [{ secici: ALT, pencere: true }], hedef: { dugme: 'Hurda: 2 adet', tam: true, pencere: true }, eylem: 'dokun', sonuc: [acik, { secici: PANEL, icerir: '3 adet karar bekliyor' }] },
+          { metin: 'Uygunsuzluk kaydı kendiliğinden açıldı. Kalan 3 parça sizi bekler.', hedef: { secici: '.tc-km1-son', pencere: true } },
+          { metin: 'Kalanı sonra da yapabilirsiniz. Sağ üstteki çarpıya (Kapat) dokunun.', hedef: { dugme: 'Kapat', tam: true, pencere: true }, eylem: 'dokun', sonuc: [kapali] },
+        ],
+        son: [kapali],
+      },
+      {
+        baslik: 'Kalanı yeniden işlemeye gönder',
+        adimlar: [
+          { metin: 'Kalan 3 parça listede durur. Karar ver’e dokunun.', hedef: { dugme: 'Karar ver', tam: true }, eylem: 'dokun', sonuc: [acik, { secici: PANEL, icerir: '3 adet, Ölçü dışı' }] },
+          { metin: 'Parça düzelebilir: Rework’e dokunun.', hedef: { dugme: 'Rework', pencere: true }, eylem: 'dokun', sonuc: [acik, secili('Rework')] },
+          { metin: 'Ağırlığı seçin. Bu örnekte Minör.', hedef: { dugme: 'Minör', pencere: true }, eylem: 'dokun', sonuc: [acik, secili('Minör'), etkisi('3 adet yeniden işlemeye döner')] },
+          { metin: 'Ne yapılacağını kısaca yazın: Çapı düşür.', hedef: { alan: 'Gerekçe', pencere: true }, eylem: 'yaz', deger: 'Çapı düşür', sonuc: [acik, { alan: 'Gerekçe', deger: 'Çapı düşür' }] },
+          { metin: 'Rework: 3 adet düğmesine dokunun.', bak: [{ secici: ALT, pencere: true }], hedef: { dugme: 'Rework: 3 adet', tam: true, pencere: true }, eylem: 'dokun', sonuc: [kapali, { secici: '.tc-bildirim-mesaj', icerir: '3 adet reworke gönderildi' }] },
+          { metin: 'İş listeden düştü. Bekleyen başka iş varsa sıradaki kendiliğinden açılır.', hedef: { secici: OZET } },
+        ],
+        son: [kapali],
+      },
+    ],
+  },
+];

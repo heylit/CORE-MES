@@ -48,7 +48,7 @@ const alarm = (onem: 'orta' | 'kritik') => alarmKarari({
 const guvenlik = (o: Partial<OzetCevabi> = {}, kararlar: ReturnType<typeof alarm>[] = []): Kaynaklar['guvenlik'] =>
   ({ hal: 'var', veri: { ozet: { ...OZET, ...o }, kararlar, alarmToplam: kararlar.length, alarmGorunen: kararlar.length } });
 const dakika = { istek: { p95Ms: 120 } } as NonNullable<Kaynaklar['sonDakika']>;
-const DENETIM: DefterFarklariCevabi = { karsilastirma: { id: 1, zaman: T, farkSayisi: 0 }, farklar: [], stokSatiri: 40 };
+const DENETIM: DefterFarklariCevabi = { isler: null, karsilastirma: { id: 1, zaman: T, farkSayisi: 0 }, farklar: [], stokSatiri: 40 };
 const KOSU: RobotSonucuCevabi['kosular'][number] = { ad: 'robot', commit: 'abcdef1', bitis: T, karar: 'gecti', gecti: 9, dustu: 0, araSira: 0, denenmedi: 0, biten: 1, beklenen: 1, dusenler: [], dusenAdim: 0, buSurum: true };
 const ROBOT: RobotSonucuCevabi = { hal: 'var', calisan: 'abcdef1234', kosular: [KOSU] };
 const stok = (o: Partial<DefterFarklariCevabi> = {}, kurulumAn: string | null = null): Kaynaklar['stok'] => ({ hal: 'var', veri: { denetim: { ...DENETIM, ...o }, kurulumAn } });

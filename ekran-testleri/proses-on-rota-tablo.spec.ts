@@ -36,7 +36,8 @@ test.describe('ön rota yazan, üst tablo', () => {
       expect((kutu?.x ?? 0) + 1, 'giriş sabit sütunun altında').toBeGreaterThanOrEqual((sabit?.x ?? 0) + (sabit?.width ?? 0));
       await giris.fill('ORN-42CrMo4');
       await page.keyboard.press('Enter');
-      await expect(page).toHaveURL(/\/proses\/on-rota$/);
+      // Enter satırı açmaz (adrese parça gelmez); arama adreste kalır.
+      await expect(page).toHaveURL(/\/proses\/on-rota\?ara=[^&]+$/);
       const istek = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/proses\/on-rotalar\/\d+\/kaydet$/.test(r.url()));
       await page.getByRole('button', { name: 'Kaydet (1 parça)' }).click();
       const r = await istek;

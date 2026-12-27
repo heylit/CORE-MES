@@ -7,6 +7,7 @@ import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { ErpKoduDoldurCevabi, ErpKoduOzetiCevabi, LogoGecisCevabi, LogoKarsiligi, LogoTopluCevabi, LogoyaGonderCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { csvSatirlari, sayfaVer } from '../../ortak/veri/csv-test-ortak.ts';
+import { LogoGecisi } from './LogoGecisi.tsx';
 import { LogoMalzemeGecisi } from './LogoMalzemeGecisi.tsx';
 import { LogodanGelenler } from './LogodanGelenler.tsx';
 
@@ -67,6 +68,7 @@ function sunucuKur(kullanici: Kullanici, liste: LogoGecisCevabi | ((yol: string)
     }
     if (yol === '/malzeme-birimleri') return json(200, { birimler: [{ kod: 'kg', aktif: true }, { kod: 'adet', aktif: true }] });
     if (yol === '/malzeme-logo-gecisi/erp-kodlari') return json(200, { bos: 12 } satisfies ErpKoduOzetiCevabi);
+    if (yol.startsWith('/musteri-tedarikci/logo-cari/liste?')) istekler.push({ yol, govde: null });
     if (secenek?.method !== 'POST') return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
     istekler.push({ yol, govde });
     if (yol.startsWith('/malzeme-logo-gecisi/toplu-')) {
@@ -109,6 +111,18 @@ const satir = (metin: string) => screen.getByText(metin).closest('tr')!;
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('LogoMalzemeGecisi (3068 a; satır işlemleri 2116)', () => {
+  it('5237: Malzemeler\'de yazılan arama Cariler sekmesine taşınmaz; geri gelince yerindedir', async () => {
+    const istekler = sunucuKur({ ...YAZAN, islemler: [...YAZAN.islemler, 'musteri-tedarikci.yaz'] });
+    ac(<LogoGecisi />);
+    await screen.findByText(/Stoğu olanlar/);
+    fireEvent.change(screen.getByLabelText('Ara'), { target: { value: 'ORN-MALZEME' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Cariler' }));
+    await waitFor(() => { expect(istekler.some((i) => i.yol.startsWith('/musteri-tedarikci/logo-cari/liste?'))).toBe(true); });
+    expect(istekler.filter((i) => i.yol.startsWith('/musteri-tedarikci/logo-cari/liste?') && i.yol.includes('ORN-MALZEME'))).toEqual([]);
+    fireEvent.click(screen.getByRole('tab', { name: 'Malzemeler' }));
+    expect(((await screen.findByLabelText('Ara')) as HTMLInputElement).value).toBe('ORN-MALZEME');
+  });
+
   it('3316 Test T2: satırda Logo türü yazar; CORE karşılığı farklı adlıysa "(CORE: <tür>)" eki çıkar, aynı adlıysa çıkmaz', async () => {
     sunucuKur(YAZAN, LISTE, [...KARSILIKLAR, { cesit: 'tur', tmiDegeri: 'sarf', logoDegeri: '13' }]);
     ac();

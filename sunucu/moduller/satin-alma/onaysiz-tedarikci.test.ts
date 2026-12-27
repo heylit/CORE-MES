@@ -13,6 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { ILETILER, siparisSecimIzi } from './kurallar.ts';
+import { ONAYLI_TEKLIF_ILETILERI } from './onayli-teklif-kurallar.ts';
 import { TD_DURUMLARI } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 
 // 4921 (4872 madde 17 a): onaylı olmayan ya da değerlendirmesi olmayan tedarikçiye sipariş gerekçeyle verilir; gerekçe değişmez kayıttır.
@@ -248,7 +249,11 @@ describe('satin-alma onaylı olmayan tedarikçi 4921 (gerçek PostgreSQL)', () =
     const r = tamam<Talep>(await siparisVer(c.sa, o.t, [baslik(o.a, { tedarikciGerekcesi: 'ORN yalnız A' })], paylar(o)));
     assert.equal(r.karar!.siparisler[0]!.onaysizTedarikci!.gerekce, 'ORN yalnız A');
     const g = govde(r);
-    const yeni = tamam<Talep>(await kaydet(c.sa, { ...g, teklifler: g.teklifler.map((q) => (q.id === o.a ? { ...q, firmaId: firmaB, tedarikciAdi: 'ORN Tedarik B' } : q)) }));
+    const red = await kaydet(c.sa, { ...g, teklifler: g.teklifler.map((q) => (q.id === o.a ? { ...q, firmaId: firmaB, tedarikciAdi: 'ORN Tedarik B' } : q)) });
+    assert.deepEqual([red.statusCode, (red.json() as { mesaj: string }).mesaj], [422, ONAYLI_TEKLIF_ILETILERI.sipariste], '5270: siparişteki firma talep kaydıyla değişmez');
+    // Firması siparişteyken değişmiş eski kayıt.
+    await ortam!.sahip.sorgu("UPDATE satin_alma_teklif SET firma_id = $2, tedarikci_adi = 'ORN Tedarik B' WHERE id = $1", [o.a, firmaB]);
+    const yeni = await talepOku(c.sa, o.t.id);
     assert.deepEqual([yeni.teklifler.find((q) => q.id === o.a)!.firmaId, yeni.karar!.siparisler[0]!.onaysizTedarikci], [firmaB, null]);
     assert.deepEqual((await kayitlar(o.t.id)).map((x) => [x.firma, x.gerekce]), [[firmaA, 'ORN yalnız A']]);
   });

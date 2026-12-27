@@ -15,17 +15,20 @@ const gelen = { id: 81, no: 'TS-000081', malzemeId: 901, malzemeAd: 'ORN çubuk 
 export const parca = { malzemeId: 905, kod: 'ORN-PRC-4', ad: 'ORN burç', partiId: 5, partiEtiketi: 'ORN-L5', statuId: 2, miktar: '4.000', yolda: '0', uretimEmriId: EMIR, emirNo: 'ORN-UE-009908', urunAd: 'ORN burç', getiren: null, gelis: null, koken: 'uretim',
   sonraki: { istasyonId: 12, kod: 'ORN-FREZE-1', ad: 'ORN Freze', opNo: 20 }, sonrakiYok: null, sonrakiAdim: null, kaliteDurumu: 'serbest' };
 
+// Önceki istasyonda bekleyen, çubuk girdisinin malzemesi olan parça.
+export const oncekinde = { ...parca, malzemeId: 901, kod: null, ad: 'ORN çubuk Ø50', partiId: null, partiEtiketi: null, statuId: null, miktar: '5.000', sonraki: null, kaynak: { id: 13, kod: 'ORN-TESTERE-1', ad: 'ORN Testere' } };
+
 // Sahte stok: alınan, istenen ve gönderilen sonraki okumaya yansır.
 export interface SahteKayit { yazilan: string[]; okunan: string[]; olaylar: { state?: string }[] }
 export interface SahteHal {
   // Çalışan işte bir dakikadır 4 parça sayılmıştır; başlamamış işte kayıt yoktur.
   durum?: 'queued' | 'running'; iyi?: number;
-  gelen?: boolean; cikan?: object[]; eksik?: boolean; maddeler?: object[]; stokBozuk?: boolean;
+  gelen?: boolean; bekleyen?: object[]; cikan?: object[]; eksik?: boolean; maddeler?: object[]; stokBozuk?: boolean;
   // Aynı istasyonun ek işleri: paketin farkı ve işin hâli.
   digerleri?: readonly { ek: { no: string } & Record<string, unknown>; durum?: 'queued' | 'setup' | 'running' | 'paused' }[];
 }
 export async function sahteTerminal(page: Page, ek: object = {}, hal: SahteHal = {}): Promise<SahteKayit> {
-  const { durum = 'running', iyi = 4, eksik = true, maddeler = [], stokBozuk = false, digerleri = [] } = hal;
+  const { durum = 'running', iyi = 4, eksik = true, maddeler = [], stokBozuk = false, bekleyen = [], digerleri = [] } = hal;
   const id = `ekran-malzeme-${test.info().testId}-${String(Date.now())}`;
   const isler = [{ govde: { ...paket, id, ...ek }, durum: durum as string, iyi }, ...digerleri.map((d, i) => ({
     govde: { ...paket, id: `${id}-${String(i)}`, seq: i + 2, tmi: { emirId: EMIR + i + 1, isEmriId: 99801 + i, opNo: 10 }, ...d.ek }, durum: d.durum ?? 'queued', iyi: d.durum ? 3 : 0,
@@ -60,8 +63,8 @@ export async function sahteTerminal(page: Page, ek: object = {}, hal: SahteHal =
         case 'teslim-kutusu': return r.fulfill({ json: { gelenler, gonderdiklerim: [], isteklerim: [], istasyonlar: [YERI], hedefIstasyonlar: [], depoKonumlari: [], araAlanlar: [] } });
         case 'teslim-kutusu/is-malzemeleri': return r.fulfill({ json: { isler: [{ uretimEmriId: EMIR, emirNo: 'ORN-UE-009908', opNo: 10, adimAd: 'Tornalama', urunAd: 'ORN burç', urunKod: null, calisiyor: true, siradaki: true, kalanAdet: 26, malzemeler }] } });
         case 'teslim-kutusu/sepet': return r.fulfill({ json: { istasyon: YERI, emirler: [], satirlar: cikan } });
-        case 'teslim-kutusu/sepet/gelecek': return r.fulfill({ json: { satirlar: [] } });
-        case 'teslim-kutusu/istasyon-sepetleri': return r.fulfill({ json: { istasyon: YERI, gelen: { bekleyen: [], yolda: gelenler }, cikan, edilen: [] } });
+        case 'teslim-kutusu/sepet/gelecek': return r.fulfill({ json: { satirlar: bekleyen } });
+        case 'teslim-kutusu/istasyon-sepetleri': return r.fulfill({ json: { istasyon: YERI, gelen: { bekleyen, yolda: gelenler }, cikan, edilen: [] } });
         default: return r.fallback();
       }
     }

@@ -1,0 +1,27 @@
+{
+  "tohum": 61022, "surum": "8f37fba96", "kart": "5246", "kural": "K5", "yer": "emir 3, HM-BNZ-00001, IST-7, statü OP 10", "bitir": true,
+  "dizi": [
+    {"islem":"emir-bol","secim":[793,217,747,688]},
+    {"islem":"baslat","secim":[709,339,97,526]},
+    {"islem":"baslat","secim":[310,372,628,394]},
+    {"islem":"bitir","secim":[76,578,924,301]},
+    {"islem":"baslat","secim":[189,751,388,964]},
+    {"islem":"bitir","secim":[152,332,694,454]},
+    {"islem":"baslat","secim":[95,594,464,835]},
+    {"islem":"bitir","secim":[102,338,271,191]},
+    {"islem":"emir-birlestir","secim":[116,504,580,876]},
+    {"islem":"mal-kabul","secim":[56,995,388,466]},
+    {"islem":"mal-kabul","secim":[139,536,100,939]},
+    {"islem":"baslat","secim":[663,560,674,121]},
+    {"islem":"bitir","secim":[925,973,594,369]},
+    {"islem":"baslat","secim":[985,145,855,383]},
+    {"islem":"refakat-ac","secim":[396,461,581,662]},
+    {"islem":"baslat","secim":[847,685,864,62]},
+    {"islem":"emir-bol","secim":[863,922,202,323]},
+    {"islem":"say-saglam","secim":[910,473,11,990]},
+    {"islem":"emir-bol","secim":[885,817,168,457]},
+    {"islem":"say-geri","secim":[767,823,425,457]},
+    {"islem":"say-saglam","secim":[247,705,156,863]},
+    {"islem":"teslim-gonder","secim":[460,568,8,356]}
+  ]
+}

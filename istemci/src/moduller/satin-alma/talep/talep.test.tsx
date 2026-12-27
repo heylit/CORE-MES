@@ -45,7 +45,7 @@ let kartListesi: MalzemeSecenekleriCevabi = KARTLAR;
 
 interface Cagri { yol: string; govde: unknown; kimlik: string | undefined }
 // ag.kopuk: hızlı açma isteği cevapsız kalır (sunucuya ulaşılamaz).
-function sunucuKur(ag = { kopuk: false }): Cagri[] {
+function sunucuKur(ag: { kopuk: boolean; acilan?: Partial<Talebim> } = { kopuk: false }): Cagri[] {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -58,7 +58,7 @@ function sunucuKur(ag = { kopuk: false }): Cagri[] {
     if (yol === '/satin-alma-on-talepleri/geri-al') return json(200, { tamam: true });
     if (yol === '/satin-alma-talepleri/hizli-ac') {
       if (ag.kopuk) throw new TypeError('Failed to fetch');
-      return json(200, talep(1, { no: 'ST-2026-042' }));
+      return json(200, talep(1, { no: 'ST-2026-042', ...ag.acilan }));
     }
     if (yol.startsWith('/satin-alma-taleplerim?')) {
       const sinir = Number(new URL(yol, 'http://x').searchParams.get('sinir'));
@@ -123,6 +123,20 @@ const adiylaYaz = () => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); onListe = ON_TALEPLER; kartListesi = KARTLAR; });
 
 describe('Ana sayfadan talep (#375)', () => {
+  it('5284: onay bekleyen talep açılınca satın almaya düştü denmez; onay istemeyen talepte bugünkü yazı', async () => {
+    for (const [acilan, yazi] of [[{ durum: 'talep_onayda' }, 'ST-2026-042 açıldı; talep onayı bekliyor.'], [{ durum: 'taslak' }, 'ST-2026-042 açıldı; satın almaya düştü.']] as const) {
+      sunucuKur({ kopuk: false, acilan });
+      sar(<TalepAc />);
+      adiylaYaz();
+      fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'Deneme serbest' } });
+      fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
+      fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '2' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+      expect((await screen.findByText(/^ST-2026-042 açıldı/)).textContent).toBe(yazi);
+      cleanup();
+    }
+  });
+
   it('3462 a: kalem başına termin ve emir; yalnız varsayılandan farklı olan kalem gövdede taşır', async () => {
     const cagrilar = sunucuKur();
     sar(<TalepAc />);

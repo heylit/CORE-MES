@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Dugme, Girdi, OnayPenceresi, Secim, Tablo, type Sutun } from '../../../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../../../ortak/veri/adres-aramasi.ts';
 import { gecerliAileSinif, type Duzen } from '../duzen.ts';
 import type { Aile, Kalite } from '../kaynak.ts';
 import {
@@ -71,7 +72,7 @@ function KaliteFormu({ d, aile, sinif, g }: { d: Duzen; aile: string; sinif: str
 }
 
 export function Kaliteler({ d }: { d: Duzen }) {
-  const [ara, araYaz] = useState('');
+  const [ara, araYaz] = useAdresAramasi('kalite-ara');
   const [silinecek, silinecekYaz] = useState<string | null>(null);
   const { aile, sinif } = gecerliAileSinif(d);
   const F = d.t.FAMS[aile] as Aile;

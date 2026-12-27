@@ -1,6 +1,6 @@
 // Sevkiyat işleri tablosunun saf görünüm hesapları (5104): gün çipi, durum ve iş türü adı, depo ve kalem metinleri. Aşama ve görünen
 // durum sunucudandır; burada yalnız gösterilir.
-import type { IsGovdesi, KalemKaynagi, KalemYonu, SevkiyatIsi, SevkiyatIsiDurumu, SonYazanYeri, Tasima } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { IsGovdesi, KalemKaynagi, KalemYonu, SevkiyatIsi, SevkiyatIsiDurumu, SonYazanYeri, Tasima, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { gunKaydir, miktarMetni, sayiMetni, tarihMetni } from './bicim.ts';
@@ -23,7 +23,10 @@ export const KAYNAK: Record<KalemKaynagi, { tur: string; sahip: string; islem: s
   alim: { tur: 'Malzeme alma', sahip: 'Satın alma', islem: 'satin-alma.yaz' },
   elle: { tur: 'Elle iş', sahip: 'Sevkiyat', islem: 'sevkiyat.is-yaz' },
 };
-const ELLE_ADI = { numune: 'Numune', tamir: 'Tamir', kalibrasyon: 'Kalibrasyon', iade: 'İade', diger: 'Diğer iş', fason: 'Fason' } as const;
+const ELLE_ADI = { numune: 'Numune', tamir: 'Tamir', kalibrasyon: 'Kalibrasyon', iade: 'İade', diger: 'Diğer iş', fason: 'Fason', malzeme: 'Malzeme alma', evrak: 'Evrak', arac: 'Araç bakımı' } as const;
+// Siparişsiz malzeme alma, evrak ve araç bakımı depodan geçmez, sonucu girilince kapanır. Evrak ve araç işinde taşınan mal yoktur: irsaliye, kontrol listesi ve koli etiketi sorulmaz.
+export const malsizMi = (r: Pick<TumIsSatiri, 'elleTuru'>): boolean => r.elleTuru === 'evrak' || r.elleTuru === 'arac';
+export const deposuzMu = (r: Pick<TumIsSatiri, 'elleTuru'>): boolean => r.elleTuru === 'malzeme' || malsizMi(r);
 export const isTuru = (r: SevkiyatIsi): string => (r.elleTuru ? ELLE_ADI[r.elleTuru] : KAYNAK[r.kaynak].tur);
 
 export const parcaAdi = (r: SevkiyatIsi): string => r.malzemeAd ?? (r.malzemeNo === null ? (r.aciklama ?? '—') : `Malzeme ${r.malzemeNo}`);
@@ -38,20 +41,27 @@ export const saatAraligi = (r: SevkiyatIsi): string | null => {
 };
 export const kilogramMetni = (r: SevkiyatIsi): string | null => (r.kilogram === null ? null : `${sayiMetni(r.kilogram)} kg`);
 export const paletMetni = (r: SevkiyatIsi): string | null => (r.palet === null ? null : `${r.palet} palet${r.paletOrtak ? ' (ortak)' : ''}`);
-export const noktasiz = (r: SevkiyatIsi): boolean => !bitti(r) && r.firmaId !== null && r.noktaId === null && r.yer === null && r.tasima !== 'firma';
+export const noktasiz = (r: SevkiyatIsi): boolean => !bitti(r) && (r.firmaId !== null || adresliMi(r)) && r.noktaId === null && r.yer === null && r.tasima !== 'firma';
+// Firması kayıtlı olmayan işin adresi elle yazılmıştır; yeri haritada işaretlenince araca verilir.
+const adresliMi = (r: SevkiyatIsi): boolean => r.kaynak === 'elle' && r.kalemId !== null && r.firmaId === null;
+export const yeriIsaretlenecek = (r: SevkiyatIsi): boolean => noktasiz(r) && adresliMi(r);
 
 export const adayMi = (r: SevkiyatIsi): boolean => r.asama === 'hazir' || r.asama === 'hazir-degil';
 // Yüklü iş bitmiş sayılmaz: depodan çıktı ama teslimi yazılmadı.
 export const bitti = (r: SevkiyatIsi): boolean => r.durum === 'tamamlandi';
 // Anın tesis günü; UTC metni kesilirse gece yarısından sonraki üç saat dünün işi görünür.
-const tesisGunu = (iso: string): string => tarihSaatMetni(iso).slice(0, 10).split('.').reverse().join('-');
+export const tesisGunu = (iso: string): string => tarihSaatMetni(iso).slice(0, 10).split('.').reverse().join('-');
 // Satırın günü: işin günü, yoksa kaynağın hazır olma ya da istenen günü; kapanmışta depo günü. Hiçbiri yoksa tarihsiz.
 export function gunu(r: SevkiyatIsi): string | null {
   if (r.is) return r.is.tarih;
   if (r.asama === 'tamamlandi' && r.depo?.zaman) return tesisGunu(r.depo.zaman);
   return r.hazirTarihi ?? r.istenenTarih;
 }
-export function geciktiMi(r: SevkiyatIsi, bugun: string): boolean {
+// Sevkiyata verilmiş, istenen günü geçmiş ve yola çıkmamış iş; araca ileri bir gün için verilmiş olsa da gecikmiştir.
+const istenenGunuGecti = (r: SevkiyatIsi, bugun: string): boolean =>
+  !bitti(r) && r.is !== null && (r.is.durum === 'havuzda' || r.is.durum === 'planlandi') && r.istenenTarih !== null && r.istenenTarih < bugun;
+export const geciktiMi = (r: SevkiyatIsi, bugun: string): boolean => gunuGecti(r, bugun) || istenenGunuGecti(r, bugun);
+function gunuGecti(r: SevkiyatIsi, bugun: string): boolean {
   if (adayMi(r)) return r.asama === 'hazir' && r.istenenTarih !== null && r.istenenTarih < bugun;
   const g = gunu(r);
   return !bitti(r) && r.asama !== 'bekliyor' && g !== null && g < bugun;
@@ -61,7 +71,7 @@ export const gecKalacakMi = (r: SevkiyatIsi): boolean =>
   r.asama === 'hazir-degil' && r.hazirTarihi !== null && r.istenenTarih !== null && r.hazirTarihi > r.istenenTarih;
 
 export type GunCipi = 'geciken' | 'bugun' | 'yarin' | 'hepsi' | 'fazla';
-// Bugün: günü bugün olanlar, gecikenler, araçta kalan yük ve günü gelmiş ya da tarihi olmayan bekleyen işler. Hazır olmayan kalemin günü
+// Bugün: günü bugün olanlar, günü geçenler, araçta kalan yük ve günü gelmiş ya da tarihi olmayan bekleyen işler. Hazır olmayan kalemin günü
 // tahmindir, geçmişse bugünün işi sayılmaz.
 export function cipte(r: SevkiyatIsi, cip: GunCipi, bugun: string, aralik: readonly [string, string]): boolean {
   const g = gunu(r);
@@ -69,12 +79,12 @@ export function cipte(r: SevkiyatIsi, cip: GunCipi, bugun: string, aralik: reado
     case 'geciken': return geciktiMi(r, bugun);
     case 'bugun':
       if (bitti(r)) return g === bugun;
-      if (geciktiMi(r, bugun) || r.aractaKaldi || g === bugun) return true;
+      if (gunuGecti(r, bugun) || r.aractaKaldi || g === bugun) return true;
       return r.asama !== 'hazir-degil' && (g === null || g < bugun);
     case 'yarin': return g === gunKaydir(bugun, 1);
     // 4827: tamamlanmış sevkte de görünür, hata çoğunlukla ondadır.
     case 'fazla': return r.fazla?.durum === 'acik';
-    case 'hepsi': return g === null || (g >= aralik[0] && g <= aralik[1]) || geciktiMi(r, bugun) || r.asama === 'hazir' || r.asama === 'depoda' || r.durum === 'yuklendi';
+    case 'hepsi': return g === null || (g >= aralik[0] && g <= aralik[1]) || geciktiMi(r, bugun) || r.asama === 'hazir' || r.asama === 'depoda' || r.durum === 'yuklendi' || r.durum === 'yolda';
   }
 }
 // Günün aracına kendiliğinden dağıtılacak iş: bugünde günü gelmiş ve tarihsiz işler de vardır, ileri günde yalnız o günün işleri.
@@ -84,7 +94,7 @@ export const cipSayisi = (satirlar: readonly SevkiyatIsi[], cip: GunCipi, bugun:
   satirlar.filter((r) => cipte(r, cip, bugun, aralik) && (cip === 'fazla' || r.durum !== 'tamamlandi')).length;
 
 const DURUM_SIRASI: Record<SevkiyatIsiDurumu, number> = {
-  yuklendi: 0, onayli: 1, aracta: 2, depoda: 3, 'arac-bekliyor': 4, hazir: 5, bekliyor: 6, 'hazir-degil': 7, tamamlandi: 8,
+  yolda: 0, yuklendi: 1, onayli: 2, aracta: 3, depoda: 4, 'arac-bekliyor': 5, hazir: 6, bekliyor: 7, 'hazir-degil': 8, tamamlandi: 9,
 };
 // Önce geciken, sonra gün, aynı günde elde olan iş; biten iş en altta.
 export function isleriSirala(satirlar: readonly SevkiyatIsi[], bugun: string): SevkiyatIsi[] {
@@ -101,9 +111,10 @@ export function durumRozeti(r: SevkiyatIsi): { ad: string; ton: RozetTonu; cizgi
     case 'bekliyor': return { ad: 'Hazır olunca', ton: 'pasif', cizgi: true };
     case 'hazir': return { ad: 'Sevkiyata hazır', ton: 'tamam' };
     case 'arac-bekliyor': return { ad: 'Araç bekliyor', ton: 'uyari' };
-    case 'aracta': return { ad: 'Araçta', ton: 'bilgi' };
+    case 'aracta': return { ad: 'Araca verildi', ton: 'bilgi' };
     case 'onayli': return { ad: 'Onaylı', ton: 'bilgi' };
     case 'yuklendi': return r.aractaKaldi ? { ad: 'Araçta kaldı', ton: 'hata' } : { ad: 'Yüklendi', ton: 'bilgi' };
+    case 'yolda': return { ad: 'Yolda', ton: 'tamam' };
     case 'depoda': return { ad: r.yon === 'gelis' ? 'Depo kabulü bekliyor' : 'Depo çıkışı bekliyor', ton: 'uyari' };
     case 'tamamlandi': return { ad: r.tasima === 'firma' ? (r.yon === 'gelis' ? 'Firma getirdi' : 'Firma aldı') : 'Tamamlandı', ton: 'tamam' };
   }
@@ -117,7 +128,7 @@ export function gunAdi(iso: string | null, bugun: string): string {
 // Günün altındaki tek satır: gecikme, istenen gün ya da saat aralığı.
 export function gunNotu(r: SevkiyatIsi, bugun: string): string | null {
   const g = gunu(r), ref = adayMi(r) ? r.istenenTarih : g;
-  if (geciktiMi(r, bugun) && ref !== null) return ref < bugun ? `${-fark(ref, bugun)} gün gecikti` : null;
+  if (geciktiMi(r, bugun) && ref !== null && ref < bugun) return `${-fark(ref, bugun)} gün gecikti`;
   if (gecKalacakMi(r)) return `istenen ${kisaTarih(r.istenenTarih!)} (+${fark(r.hazirTarihi!, r.istenenTarih!)} gün)`;
   return r.istenenTarih !== null && r.istenenTarih !== g ? `istenen ${kisaTarih(r.istenenTarih)}` : null;
 }
@@ -129,7 +140,8 @@ export const gidisCiktiMi = (r: SevkiyatIsi): boolean => r.ilerleme !== GIDIS_CI
 // Depo hareketi (944, 943 a): gidiş son çıkışla, geliş kabulle biter. Firma taşımasında da depo hareketi yapılır.
 export function depoMetni(r: SevkiyatIsi): string {
   const kapali = r.asama === 'tamamlandi';
-  if (r.kalemId === null && r.is !== null) return 'Depo hareketi yok';
+  if (r.elleTuru === 'malzeme') return 'Depo hareketi yok; stoğa girecekse mal kabulden siparişsiz girilir';
+  if (deposuzMu(r) || (r.kalemId === null && r.is !== null)) return 'Depo hareketi yok';
   if (r.yon === 'gidis') {
     if (kapali) return r.kaynak === 'fason' ? `Çıktı, ${r.firmaAd ?? 'firma'} konumunda` : r.kaynak === 'elle' ? 'Çıktı' : 'Çıktı, stoktan düştü';
     return r.asama === 'depoda' ? 'Depo çıkışı bekliyor' : 'Çıkacak';
@@ -150,7 +162,7 @@ export function serbestKapaliNedeni(r: SevkiyatIsi): string | null {
 }
 // Taşıma, kalem depoya düşene kadar seçilir; firmanın taşıdığı kalemde yalnız hazır olmayı beklerken değişir.
 export const tasimaSecilir = (r: SevkiyatIsi): boolean =>
-  r.kalemId !== null && !adayMi(r) && (r.asama === 'bekliyor' || (r.tasima !== 'firma' && r.asama !== 'depoda' && r.asama !== 'tamamlandi'));
+  r.kalemId !== null && !adayMi(r) && !deposuzMu(r) && (r.asama === 'bekliyor' || (r.tasima !== 'firma' && r.asama !== 'depoda' && r.asama !== 'tamamlandi'));
 
 // 4085 a: araç bekleyen kalem doğrudan güne alınır (Hazırla adımının "güne ekle"siyle aynı uç; yük bilinmez ve boş kalır,
 // planlayıcı paleti durakta girer). Noktası olmayan, araç beklemeyen ya da kalemsiz satır alınmaz.
@@ -168,8 +180,8 @@ export function guneAlGovdesi(r: SevkiyatIsi, tarih: string): IsGovdesi | null {
 // Kalemin yolu: biten, sıradaki ve sonraki adımlar.
 export function yolAdimlari(r: SevkiyatIsi): { ad: string; alt?: string; durum: 'tamam' | 'simdi' | 'sonra' }[] {
   const ilk: Record<KalemKaynagi, string> = { urun: 'Üretim emri biter', fason: 'Önceki adım biter', 'fason-donus': 'Fason firması adımı bitirir', alim: 'Satın alma siparişi verilir', elle: 'İş elle girilir', siparis: 'Satış siparişi onaylanır' };
-  const aday = adayMi(r), firma = r.tasima === 'firma', kapali = r.asama === 'tamamlandi', kalemsiz = r.kalemId === null && r.is !== null;
-  const aractaMi = r.durum === 'aracta' || r.durum === 'onayli' || r.durum === 'yuklendi' || r.durum === 'depoda' || r.durum === 'tamamlandi';
+  const aday = adayMi(r), firma = r.tasima === 'firma', kapali = r.asama === 'tamamlandi', kalemsiz = r.kalemId === null && r.is !== null, depoYok = kalemsiz || deposuzMu(r);
+  const aractaMi = r.durum === 'aracta' || r.durum === 'onayli' || r.durum === 'yuklendi' || r.durum === 'yolda' || r.durum === 'depoda' || r.durum === 'tamamlandi';
   const adimlar: { ad: string; alt?: string | undefined; bitti: boolean }[] = kalemsiz ? [{ ad: 'İş elle girilir', bitti: true }] : [
     { ad: ilk[r.kaynak], alt: r.asama === 'hazir-degil' && gunu(r) ? `Tahmini ${tarihMetni(gunu(r)!)}` : undefined, bitti: r.asama !== 'hazir-degil' && r.asama !== 'bekliyor' },
     { ad: 'Sevke gönderilir', alt: aday ? `${KAYNAK[r.kaynak].sahip} ya da sevkiyat` : undefined, bitti: !aday },
@@ -177,12 +189,12 @@ export function yolAdimlari(r: SevkiyatIsi): { ad: string; alt?: string; durum: 
   if (!gidisCiktiMi(r)) adimlar.push({ ad: 'Gidişin depo çıkışı', bitti: false });
   if (!firma) {
     adimlar.push({ ad: 'Araca verilir', bitti: aractaMi });
-    adimlar.push({ ad: 'Plan onaylanır', alt: kalemsiz ? undefined : 'iş depoya düşer', bitti: aractaMi && r.durum !== 'aracta' });
+    adimlar.push({ ad: 'Araç onaylanır', alt: depoYok ? undefined : 'iş depoya düşer', bitti: aractaMi && r.durum !== 'aracta' });
   }
-  const depo = kalemsiz ? null : r.yon === 'gidis'
+  const depo = depoYok ? null : r.yon === 'gidis'
     ? { ad: 'Depo çıkışı', alt: r.kaynak === 'fason' ? 'stok fason firmasının konumuna geçer' : r.kaynak === 'elle' ? undefined : 'stoktan düşer', bitti: kapali }
     : { ad: 'Depo kabulü', alt: r.kaynak === 'fason-donus' ? 'sarf, fire ve üretimden giriş; adım biter' : 'giriş fişi', bitti: kapali };
-  const teslim = { ad: r.yon === 'gidis' ? 'Teslim edilir' : 'Alınır', bitti: r.durum === 'tamamlandi' || r.durum === 'depoda' };
+  const teslim = { ad: r.elleTuru === 'arac' ? 'Bakım yapılır' : r.yon === 'gidis' ? 'Teslim edilir' : 'Alınır', bitti: r.durum === 'tamamlandi' || r.durum === 'depoda' };
   if (r.yon === 'gidis') { if (depo) adimlar.push(depo); if (!firma) adimlar.push(teslim); } else { if (!firma) adimlar.push(teslim); if (depo) adimlar.push(depo); }
   const simdi = adimlar.findIndex((a) => !a.bitti);
   return adimlar.map(({ ad, alt, bitti: b }, i) => ({ ad, ...(alt === undefined ? {} : { alt }), durum: b ? 'tamam' : i === simdi ? 'simdi' : 'sonra' }));

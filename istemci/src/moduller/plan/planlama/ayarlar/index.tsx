@@ -1,6 +1,7 @@
-import { Suspense, lazy, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AramaKutusu, DurumKutusu, Simge } from '../../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { ayarYolu, type AyarYeri, type PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import { Sayfa, useGenis } from '../ortak/sayfa/Sayfa.tsx';
 import type { BolumAnahtari } from './bolumler.ts';
@@ -28,7 +29,7 @@ const EKRANLAR: Readonly<Record<AyarYeri, Ekran>> = {
 };
 
 export function AyarlarVeRaporlar(o: PlanlamaEkranOzellikleri) {
-  const [sorgu] = useSearchParams(); const genis = useGenis('(min-width: 900px)'); const [ara, araYaz] = useState('');
+  const [sorgu] = useSearchParams(); const genis = useGenis('(min-width: 900px)'); const [ara, araYaz] = useAdresAramasi('ayar-ara');
   const istenen = yerOku(sorgu.get('yer')); const yer = istenen ?? (genis ? YER_GRUPLARI[0]!.yerler[0]! : null);
   const { islemVar } = o.yetki; const acik = yer !== null && (yer.islem === undefined || islemVar(yer.islem));
   const gruplar = yerListesi(islemVar, ara); const kap = useRef<HTMLDivElement>(null);

@@ -394,7 +394,7 @@ export function Kabuk({
     () => rehberMaddeleri({ sayfalar, menuler: ikinciMenuler, islemler, rehberler }),
     [sayfalar, ikinciMenuler, islemler, rehberler],
   );
-  const izlenebilir = useMemo(() => gorunenGosterimler(gosterimler, sayfalar, islemler), [gosterimler, sayfalar, islemler]);
+  const izlenebilir = useMemo(() => gorunenGosterimler(gosterimler, sayfalar, islemler, konum.pathname), [gosterimler, sayfalar, islemler, konum.pathname]);
   const tanitimBitti = useCallback(() => {
     tanitimYaz(false);
     davetYaz(false);
