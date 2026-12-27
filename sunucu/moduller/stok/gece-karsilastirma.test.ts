@@ -13,9 +13,9 @@ describe('5202 gece iş ve stok karşılaştırması (gerçek PostgreSQL)', () =
   const bak = async (...idler: number[]): Promise<AileSonucu[]> => o().vt.okumaTx((db) => aileleriKarsilastir(db, idler));
   const farklar = async (id: number) => (await bak(id))[0]!.farklar.map((f) => [f.malzemeId, f.statuId, Number(f.gereken) / 1000, Number(f.yazilan) / 1000, f.sonradanSayildi]);
   const tetiksiz = (sql: string, p: unknown[]): Promise<void> => o().sahip.tx(async (db) => {
-    await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
+    await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER stok_hareketi_degismez');
     await db.sorgu(sql, p);
-    await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
+    await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER stok_hareketi_degismez');
   });
   // Hammaddeyi ilk adımın çıktısına çeviren tek hareket: miktarı bozulunca iki yer birden ayrışır.
   const hamHareketi = async (k: Dizi, ek: string): Promise<void> => tetiksiz(

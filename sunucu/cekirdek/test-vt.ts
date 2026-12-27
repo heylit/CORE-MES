@@ -7,6 +7,7 @@ import type { Ayar, GocAyari } from './ayar.ts';
 import { veritabaniAc } from './db.ts';
 import type { Db, Veritabani, VeritabaniSecenegi } from './db.ts';
 import { gocleriUygula } from './goc.ts';
+import { elleYazilaniIzle, payKaydiniAc, payKaydiniDenetle } from './test-pay.ts';
 
 const GOC_KLASORU = fileURLToPath(new URL('../gocler/', import.meta.url));
 
@@ -278,13 +279,21 @@ async function sablondanKur(onek: string, k: Kurucu): Promise<TestVeritabani> {
   };
 }
 
-// Her test dosyası kendi şemasında, bütün göçler uygulanmış boş bir veritabanıyla çalışır.
-export async function testVeritabaniKur(onek: string): Promise<TestVeritabani> {
+// Her test dosyası kendi şemasında, bütün göçler uygulanmış boş bir veritabanıyla çalışır. elleStok: stok tablolarını elle yazan dosya, parça sahibi kaydı
+// açılmaz ve denetlenmez.
+export async function testVeritabaniKur(onek: string, secenek: { elleStok?: true } = {}): Promise<TestVeritabani> {
   const kurucu = kurucuOku();
-  if (kurucu) return sablondanKur(onek, kurucu);
-  const ortam = await testSemasiAc(onek);
-  await gocleriUygula(ortam.ayar, GOC_KLASORU, { sema: ortam.sema });
-  return ortam;
+  const ortam = kurucu ? await sablondanKur(onek, kurucu) : await testSemasiAc(onek);
+  if (!kurucu) await gocleriUygula(ortam.ayar, GOC_KLASORU, { sema: ortam.sema });
+  if (secenek.elleStok === true) return ortam;
+  await elleYazilaniIzle(ortam.sahip);
+  await payKaydiniAc(ortam.vt);
+  return {
+    ...ortam,
+    async kaldir(): Promise<void> {
+      try { await payKaydiniDenetle(ortam.sahip); } finally { await ortam.kaldir(); }
+    },
+  };
 }
 
 interface Tohum {
@@ -353,6 +362,8 @@ export async function sifirlamaHazirla(
       await islemSonu?.(db);
     });
   return async () => {
+    // Fark bir önceki testindir; şema yine de sıfırlanır, yoksa sonrakiler de düşerdi.
+    const payHatasi = await payKaydiniDenetle(sahip).then(() => null, (hata: unknown) => ({ hata }));
     // Küçük tablolarda DELETE, TRUNCATE'ten ucuzdur (TRUNCATE her tablo ve dizin için yeni dosya açar). Çocuk önce silinir.
     for (const k of kumele([...silinecek].reverse(), SIFIRLAMA_KUMESI)) {
       await kume(k, async (db) => {
@@ -375,5 +386,6 @@ export async function sifirlamaHazirla(
         for (const d of k) await db.sorgu('SELECT setval($1::regclass, $2::bigint, $3)', [d.ad, d.deger ?? d.baslangic, d.deger !== null]);
       });
     }
+    if (payHatasi !== null) throw payHatasi.hata;
   };
 }

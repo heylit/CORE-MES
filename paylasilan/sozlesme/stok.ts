@@ -2705,8 +2705,33 @@ export const kararIzi = z.object({
   sahipler: z.array(z.object({ emirId: z.number().int(), emirNo: z.string() })),
 });
 export type KararIzi = z.output<typeof kararIzi>;
+// 5247: yarı mamul stokta parçanın hangi işin olduğu. Ekranın bugünkü hesabı ile yazılı kaydın gece karşılaştırması; 'farkli' dışındaki farkların nedeni bilinir.
+export const PARCA_SAHIBI_SINIFLARI = ['farkli', 'eksi', 'belirsiz', 'sahipsiz', 'aile', 'yer'] as const;
+export type ParcaSahibiSinifi = typeof PARCA_SAHIBI_SINIFLARI[number];
+export const PARCA_SAHIBI_KAPANISLARI = ['kilit', 'hata', 'silme', 'eski-geri-alma', 'acilmadi'] as const;
+export type ParcaSahibiKapanisi = typeof PARCA_SAHIBI_KAPANISLARI[number];
+// toplam: işlerin payı stoktaki miktarı tutmuyor. hareket: açılış ve sonraki hareketler kaydı vermiyor. issiz: silinmiş işe yazılı. hesap: hesap tamamlanamadı.
+export const PARCA_SAHIBI_HATALARI = ['toplam', 'hareket', 'issiz', 'hesap'] as const;
+export type ParcaSahibiHatasi = typeof PARCA_SAHIBI_HATALARI[number];
+export const parcaSahibiFarki = z.object({
+  sinif: z.enum(PARCA_SAHIBI_SINIFLARI), malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
+  statuId: z.number().int(), konumId: z.number().int(), konumKod: z.string().nullable(), partiId: z.number().int().nullable(), lotNo: z.string().nullable(),
+  // null: hiçbir işin değil.
+  emirId: z.number().int().nullable(), emirNo: z.string().nullable(), ekranda: ondalikMetinSemasi, kayitta: ondalikMetinSemasi,
+});
+export type ParcaSahibiFarki = z.output<typeof parcaSahibiFarki>;
+// zaman ve guncel isStokKarsilastirmasi'ndaki gibidir. bakilan, ayni ve siniflar stok satırı sayar; kapali ve hatali malzeme sayar.
+export const parcaSahibiKarsilastirmasi = z.object({
+  zaman: zamanSemasi.nullable(), guncel: z.boolean(), bakilan: z.number().int(), ayni: z.number().int(), siniflar: z.record(z.enum(PARCA_SAHIBI_SINIFLARI), z.number().int()),
+  // kapali: karşılaştırma anında kaydı kapalı olanlar. acilamayan: gece yeniden açılamayıp kapalı kalanlar; null: bu gece daha açılmadı.
+  kapali: z.record(z.enum(PARCA_SAHIBI_KAPANISLARI), z.number().int()), acilamayan: z.number().int().nullable(), farkSayisi: z.number().int(), farklar: z.array(parcaSahibiFarki),
+  hatalar: z.array(z.object({ malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), neden: z.enum(PARCA_SAHIBI_HATALARI) })), hataSayisi: z.number().int(),
+});
+export type ParcaSahibiKarsilastirmasi = z.output<typeof parcaSahibiKarsilastirmasi>;
 export const defterFarklariCevabi = z.object({
   kararIzleri: z.array(kararIzi),
+  // null: ayar kapalı (stok.parca-sahibi).
+  parcaSahibi: parcaSahibiKarsilastirmasi.nullable(),
   // null: ayar kapalı (stok.gece-is-karsilastirmasi).
   isler: isStokKarsilastirmasi.nullable(),
   karsilastirma: z.object({ id: z.number().int(), zaman: z.string(), farkSayisi: z.number().int() }).nullable(),

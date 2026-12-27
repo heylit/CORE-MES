@@ -62,6 +62,8 @@ export interface EmirBolunduOlayi {
   adet: number;
   kisiId: number;
   ayrildigiIsEmriId?: number;
+  // Kol hatalı parça için açıldı.
+  hatali?: true;
 }
 
 // 5022: "Ayrı ilerler" deyince ana işin kalan adımları kola kopyalanır; katılma planı kurulunca (geri) kol onları yeniden bırakır. Stok, yalnız

@@ -19,8 +19,8 @@ const YENI = new Date(SIMDI - 1000).toISOString();
 const FARK: DefterFarklariCevabi['farklar'][number] = {
   malzemeId: 7, malzemeAd: 'Deneme çubuk', konumId: 3, konumKod: 'A-03', partiId: 12, lotNo: 'L-7', statuId: null, kaliteDurumu: 'serbest', bakiye: '120.000', defter: '118.500',
 };
-const FARKLI: DefterFarklariCevabi = { kararIzleri: [], isler: null, karsilastirma: { id: 1, zaman: T, farkSayisi: 1 }, farklar: [FARK], stokSatiri: 4812 };
-const TEMIZ: DefterFarklariCevabi = { kararIzleri: [], isler: null, karsilastirma: { id: 2, zaman: YENI, farkSayisi: 0 }, farklar: [], stokSatiri: 4812 };
+const FARKLI: DefterFarklariCevabi = { kararIzleri: [], isler: null, parcaSahibi: null, karsilastirma: { id: 1, zaman: T, farkSayisi: 1 }, farklar: [FARK], stokSatiri: 4812 };
+const TEMIZ: DefterFarklariCevabi = { kararIzleri: [], isler: null, parcaSahibi: null, karsilastirma: { id: 2, zaman: YENI, farkSayisi: 0 }, farklar: [], stokSatiri: 4812 };
 const KOSU: RobotSonucuCevabi['kosular'][number] = { ad: 'robot', commit: 'abcdef1', bitis: T, karar: 'gecti', gecti: 146, dustu: 0, araSira: 0, denenmedi: 0, biten: 1, beklenen: 1, dusenler: [], dusenAdim: 0, buSurum: true };
 const ROBOT: RobotSonucuCevabi = { hal: 'var', calisan: 'abcdef1234', kosular: [KOSU] };
 const SURUMLER: SurumlerCevabi = { calisan: 'abcdef1234', geriGelen: 0, duzelen: 0, satirlar: [{ commit: 'abcdef1234', yayin: null, ilkAcilis: T, yeniSorun: 0 }] };

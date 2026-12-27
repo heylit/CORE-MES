@@ -411,7 +411,7 @@ async function eksiHaklari(db: Db, malzemeId: number, statuId: number, talepler:
 }
 // Açık emirlerin malzemelerdeki payı; hiçbir emrin ayrılanı ya da açık eksisi yoksa null. toplamlar: emrin statüdeki bütün payı (kendi lotu
 // ve şartlı parçası dahil) ve duran açık eksisi. gizliler: lotsuz satırın örtülen miktarı buradan alınır. sartliMalzemeler: şartlı parçasının emirleri ayrıca okunacak malzemeler.
-async function emirPaylari(db: Db, malzemeler: readonly number[], sartliMalzemeler: Iterable<number> = [], defter?: ArtanDefteri, gizliler: readonly GizliSatir[] = []): Promise<EmirPaylari | null> {
+export async function emirPaylari(db: Db, malzemeler: readonly number[], sartliMalzemeler: Iterable<number> = [], defter?: ArtanDefteri, gizliler: readonly GizliSatir[] = []): Promise<EmirPaylari | null> {
   const kayitli = (await sorgular.rezerveler(db, malzemeler)).filter((r) => r.statuId !== null && binde(r.miktar) > 0n);
   const lotsuzlar = await lotsuzEksiler(db, malzemeler);
   const eksililer = lotsuzlar.flatMap(({ malzemeId, statuId, eksiler }) => [...eksiler.keys()].map((uretimEmriId) => ({ malzemeId, statuId: statuId!, uretimEmriId })));

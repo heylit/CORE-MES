@@ -36,6 +36,7 @@ import {
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { biraktigiPay } from './birakilan-parca.ts';
+import { bostakiPayiAyir, isPayiniDevret } from './pay.ts';
 import { lotsuzAcik } from './eksi-kapat.ts';
 import { hamBekleyenler } from './verilen.ts';
 import { bakiyeDegistir, hareket, kilitliEksik, korumali, siraliKilitle } from './ortak.ts';
@@ -294,6 +295,7 @@ export async function rezerveEt(db: Db, kisiId: number, g: RezerveEtKomutu): Pro
     await artandanAyrilmasin(db, malzemeId, statuId, miktar, (istenen) => kullanilabilirStatu(db, malzemeId, statuId, null, istenen));
     await sorgular.rezerveArtir(db, { malzemeId, statuId, uretimEmriId, miktar: bindenMetin(miktar) });
     await sorgular.rezerveKaydiYaz(db, { malzemeId, statuId, uretimEmriId, tur: 'ayir', miktar: bindenMetin(miktar), neden: null, kisiId });
+    await bostakiPayiAyir(db, { malzemeId, statuId, uretimEmriId, miktar, kisiId });
   });
   return rezerveListesi(db, malzemeId);
 }
@@ -309,6 +311,7 @@ export async function rezerveKaldir(db: Db, kisiId: number, g: RezerveKaldirKomu
     if (miktar > mevcut) throw dogrulama(`Bu emre ayrılan ${bindenMetin(mevcut)}; daha fazlası kaldırılamaz.`, 'miktar');
     await sorgular.rezerveAzalt(db, { malzemeId, statuId, uretimEmriId, miktar: bindenMetin(miktar) });
     await sorgular.rezerveKaydiYaz(db, { malzemeId, statuId, uretimEmriId, tur: 'kaldir', miktar: bindenMetin(miktar), neden: g.neden, kisiId });
+    await isPayiniDevret(db, { malzemeId, statuId, kaynakId: uretimEmriId, hedefId: null, miktar, neden: 'kaldir', kisiId });
   });
   return rezerveListesi(db, malzemeId);
 }

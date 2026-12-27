@@ -198,7 +198,7 @@ export async function statuDegistir(db: Db, kisiId: number, g: StatuDegistirKomu
 // Arkon'dur; stok yalnız hareketi yazar. Yolda teslime ayrılan miktar değişmez.
 export interface KaliteDegisimi {
   malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaynak: KaliteDurumu; hedef: KaliteDurumu; miktar: bigint;
-  uretimEmriId: number | null; aciklama: string;
+  uretimEmriId: number | null; aciklama: string; payKendi?: number;
 }
 export async function kaliteDegistir(db: Db, kisiId: number, d: KaliteDegisimi): Promise<number> {
   const anahtar = { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.statuId };
@@ -211,6 +211,7 @@ export async function kaliteDegistir(db: Db, kisiId: number, d: KaliteDegisimi):
   const id = await sorgular.hareketYaz(db, hareket({
     tur: 'transfer', malzemeId: d.malzemeId, miktar, kisiId, partiId: d.partiId, partiSecimi: d.partiId === null ? null : 'kisi', kaynakKonumId: d.konumId, hedefKonumId: d.konumId,
     kaynakStatuId: d.statuId, hedefStatuId: d.statuId, kaynakKaliteDurumu: d.kaynak, hedefKaliteDurumu: d.hedef, uretimEmriId: d.uretimEmriId, aciklama: d.aciklama,
+    ...(d.payKendi === undefined ? {} : { payKendi: d.payKendi }),
   }));
   await bakiyeDegistir(db, { ...anahtar, kaliteDurumu: d.kaynak, fark: -d.miktar, yerindeKaliyor: true });
   await bakiyeDegistir(db, { ...anahtar, kaliteDurumu: d.hedef, fark: d.miktar, ilkGiris: b?.ilkGiris ?? null });

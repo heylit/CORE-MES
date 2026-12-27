@@ -746,7 +746,7 @@ async function usttenGetir(db: Db, y: Getirme, z: ElleZinciri, ust: ElleZinciri,
   const nolar = await emirNolari(db, [ust.uretimEmriId, z.uretimEmriId]);
   const no = (id: number): string | number => nolar.get(id) ?? id;
   await ayrilaniDevret(db, {
-    malzemeId: z.malzemeId, statuId: havuz, miktar: lotToplami(lotlar), kaynakId: ust.uretimEmriId, hedefId: z.uretimEmriId, kisiId: y.kisiId, neden: `Kola ayrıldı: ${no(ust.uretimEmriId)} -> ${no(z.uretimEmriId)}`,
+    malzemeId: z.malzemeId, statuId: havuz, miktar: lotToplami(lotlar), kaynakId: ust.uretimEmriId, hedefId: z.uretimEmriId, kisiId: y.kisiId, payNedeni: 'ustten', neden: `Kola ayrıldı: ${no(ust.uretimEmriId)} -> ${no(z.uretimEmriId)}`,
   });
   return lotlar;
 }

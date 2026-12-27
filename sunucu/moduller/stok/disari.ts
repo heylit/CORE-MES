@@ -910,3 +910,5 @@ export const defterFarkiSayisi = async (db: Db): Promise<number> => (await sorgu
 
 // 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
 export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';
+
+export { parcaSahibiAyariDegisti } from './pay-gece.ts';
