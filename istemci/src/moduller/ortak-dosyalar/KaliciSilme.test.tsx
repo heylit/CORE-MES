@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { ArsivCevabi, DosyalarCevabi, Klasor, KlasorlerCevabi, OrtakDosya, SecimCevabi } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
+import type { Islem } from '#paylasilan/islemler.ts';
+import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OrtakDosyalar, type Gorunum } from './OrtakDosyalar.tsx';
 
@@ -24,13 +26,16 @@ const json = (durum: number, govde: unknown) => new Response(durum === 204 ? nul
 
 interface Cagri { yol: string; yontem: string; govde: unknown }
 
-function sunucuKur(o: { arsiv?: OrtakDosya[]; dortGoz?: boolean } = {}) {
+const SECER: readonly Islem[] = ['sayfa.ortak-dosyalar', 'projeler.oku'];
+function sunucuKur(o: { arsiv?: OrtakDosya[]; dortGoz?: boolean; islemler?: readonly Islem[] } = {}) {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const tam = adres.replace('/api', '');
     const [yol = '', arama = ''] = tam.split('?');
     const yontem = secenek?.method ?? 'GET';
     cagrilar.push({ yol: tam, yontem, govde: typeof secenek?.body === 'string' ? JSON.parse(secenek.body) : undefined });
+    if (yol === '/oturum') return json(200, { kullanici: { id: 1, ad: 'Deneme', islemler: [...(o.islemler ?? SECER)] } } satisfies OturumCevabi);
+    if (yol === '/ortak-dosyalar/son-eklenenler') return json(200, { dosyalar: [] });
     if (yol === '/ortak-dosyalar/klasorler') return json(200, { klasorler: [ORTAK], yonetici: false, arsivSayisi: 0 } satisfies KlasorlerCevabi);
     if (yol === '/ortak-dosyalar/klasorler/1/dosyalar') {
       return json(200, { klasor: ORTAK, altKlasorler: [], dosyalar: [], adOnerisi: null, kayitSecimi: null } satisfies DosyalarCevabi);
@@ -70,7 +75,7 @@ const dosyaSec = (dosyalar: File[]) => {
   fireEvent.change(girdi, { target: { files: dosyalar } });
 };
 async function secimYap(etiket: RegExp, secenek: RegExp) {
-  fireEvent.click(screen.getByRole('button', { name: etiket }));
+  fireEvent.click(await screen.findByRole('button', { name: etiket }));
   fireEvent.click(await screen.findByRole('option', { name: secenek }));
 }
 
@@ -118,6 +123,34 @@ describe('yüklemede müşteri ve proje (kart 3443)', () => {
     expect(cagrilar.filter((c) => c.yontem === 'POST').map((c) => c.govde)).toEqual([
       { ad: 'ORN-a.pdf', ozet: 'a'.repeat(64), firmaId: 7 }, { ad: 'ORN-b.pdf', ozet: 'a'.repeat(64), firmaId: 7 },
     ]);
+  });
+
+  it('projeleri okuyamayan kişide seçici çizilmez, istek atılmaz; dosya seçimsiz yüklenir', async () => {
+    const cagrilar = sunucuKur({ islemler: ['sayfa.ortak-dosyalar'] });
+    ciz();
+    await screen.findByRole('button', { name: /Dosya yükle/ });
+    await waitFor(() => expect(cagrilar.some((c) => c.yol === '/oturum')).toBe(true));
+    dosyaSec([dosyaAc('ORN-a.pdf'), dosyaAc('ORN-b.pdf')]);
+    const pencere = await screen.findByRole('dialog', { name: /Dosya yükle · 2 dosya/ });
+    expect(within(pencere).getByText('Dosyalar kendi adlarıyla yüklenir.')).toBeTruthy();
+    expect(within(pencere).queryByText(/Müşteri|Proje/)).toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: /^Yükle$/ }));
+    await waitFor(() => expect(cagrilar.filter((c) => c.yontem === 'POST')).toHaveLength(2));
+    expect(cagrilar.find((c) => c.yontem === 'POST')?.govde).toEqual({ ad: 'ORN-a.pdf', ozet: 'a'.repeat(64) });
+    expect(cagrilar.some((c) => c.yol.includes('/secim/'))).toBe(false);
+  });
+
+  it('Son eklenenler: müşteri ve proje süzgeci yalnız projeleri okuyabilende', async () => {
+    sunucuKur();
+    ciz('son');
+    expect(await screen.findByRole('button', { name: /^Müşteri/ })).toBeTruthy();
+    cleanup();
+    const cagrilar = sunucuKur({ islemler: ['sayfa.ortak-dosyalar'] });
+    ciz('son');
+    expect(await screen.findByText('Henüz dosya yok.')).toBeTruthy();
+    await waitFor(() => expect(cagrilar.some((c) => c.yol === '/oturum')).toBe(true));
+    expect(screen.queryByRole('button', { name: /^Müşteri|^Proje/ })).toBeNull();
+    expect(cagrilar.some((c) => c.yol.includes('/secim/'))).toBe(false);
   });
 });
 

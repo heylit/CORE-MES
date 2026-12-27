@@ -15,6 +15,7 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useKorumaliKomut, useTekGonderim } from '../../ortak/veri/korumali-komut.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { Ayarlar } from './Ayarlar.tsx';
 import { HAZIR_LISTE_TANIMLARI, HazirListeGorunumu, HazirMenu } from './HazirListeler.tsx';
@@ -456,6 +457,9 @@ function oneriAdi(o: { onek: string; altKlasor: string | null }, dosyaAdi: strin
   return `${[o.onek, o.altKlasor].filter(Boolean).join('_')}_r1${uzanti}`;
 }
 
+// 5357: müşteri ve projeyi, projeleri okuyabilen seçer; ötekilerde seçici çizilmez ve dosya seçimsiz yüklenir.
+const useMusteriSecer = (): boolean => useYetki().var('projeler.oku');
+
 // Müşteri ve proje seçicisi (3443 a, 1): müşteri yalnız müşteri ve ikisi türü firmalar; proje seçilen müşteriye göre süzülür.
 // Müşteri değişince proje temizlenir; önce proje seçilirse müşterisi dolar. Sunucu her yüklemede yeniden denetler.
 function MusteriProjeSecimi({ musteri, proje, degistir, bosEtiket }: {
@@ -505,6 +509,7 @@ function YuklemePenceresi({ dosyalar, oneri, kayitli, kapat, yukle }: {
   const [musteri, musteriYaz] = useState<SeciliKayit | null>(null);
   const [proje, projeYaz] = useState<SeciliKayit | null>(null);
   const [temizlendi, temizlendiYaz] = useState(false);
+  const musteriSecer = useMusteriSecer();
   const tanim = useBelgeTurleri();
   const [taslak, taslakYaz] = useState<BilgiTaslagi>(BOS_TASLAK);
   const eksik = tanim.data === undefined ? [] : eksikZorunlu(taslak, tanim.data);
@@ -545,6 +550,8 @@ function YuklemePenceresi({ dosyalar, oneri, kayitli, kapat, yukle }: {
           <p className="tc-od-ipucu">
             {`Müşteri ve proje klasörün kaydından yazılır: ${[kayitli.firma?.ad, projeMetni(kayitli.proje)].filter(Boolean).join(' · ') || 'kayıt bulunamadı'}.`}
           </p>
+        ) : !musteriSecer ? (
+          tek === null && <p className="tc-od-ipucu">Dosyalar kendi adlarıyla yüklenir.</p>
         ) : (
           <>
             {tek === null && <p className="tc-od-ipucu">{`Dosyalar kendi adlarıyla yüklenir; seçim ${dosyalar.length} dosyanın hepsine uygulanır.`}</p>}
@@ -765,6 +772,7 @@ const sorgu = (s: Record<string, string | number | null>): string => {
 };
 
 function SonEklenenler({ ara, klasorler }: { ara: string; klasorler: readonly Klasor[] }) {
+  const musteriSecer = useMusteriSecer();
   const [musteri, musteriYaz] = useState<SeciliKayit | null>(null);
   const [proje, projeYaz] = useState<SeciliKayit | null>(null);
   const firmaId = musteri?.id ?? null;
@@ -778,10 +786,12 @@ function SonEklenenler({ ara, klasorler }: { ara: string; klasorler: readonly Kl
   const yukleme = useYukleme();
   return (
     <div>
-      <div className="tc-od-arac tc-od-suzgecler">
-        <MusteriProjeSecimi musteri={musteri} proje={proje} bosEtiket degistir={(m, p) => { musteriYaz(m); projeYaz(p); }} />
-        {(firmaId !== null || projeId !== null) && <Dugme simge="x" onClick={() => { musteriYaz(null); projeYaz(null); }}>Temizle</Dugme>}
-      </div>
+      {musteriSecer && (
+        <div className="tc-od-arac tc-od-suzgecler">
+          <MusteriProjeSecimi musteri={musteri} proje={proje} bosEtiket degistir={(m, p) => { musteriYaz(m); projeYaz(p); }} />
+          {(firmaId !== null || projeId !== null) && <Dugme simge="x" onClick={() => { musteriYaz(null); projeYaz(null); }}>Temizle</Dugme>}
+        </div>
+      )}
       {q.isPending && <DurumKutusu durum="yukleniyor" />}
       {q.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Son eklenenler okunamadı')} />}
       {yukleme.ilerlemePaneli}

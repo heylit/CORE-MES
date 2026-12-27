@@ -29,11 +29,12 @@ export async function kaynakKilitle(db: Db, id: number): Promise<KaynakSatiri | 
   if ((await db.tek('SELECT 1 AS var FROM belge_merkezi_dis_kaynak WHERE id = $1 FOR UPDATE', [id])) === null) return null;
   return kaynak(db, id);
 }
-export function ara(db: Db, s: { sade: string; icinde: string; bas: string; sinir: number }): Promise<KaynakSatiri[]> {
+// Tür süzgeci sınırdan öncedir: görünmeyen kayıt, görünenin yerini almaz.
+export function ara(db: Db, s: { turler: readonly DisKaynakTuru[]; sade: string; icinde: string; bas: string; sinir: number }): Promise<KaynakSatiri[]> {
   return db.sorgu<KaynakSatiri>(
-    `${KAYNAK} WHERE k.kaldirildi IS NULL AND (public.arama_sade(k.numara) LIKE $2 OR public.arama_sade(k.ad) LIKE $2)
+    `${KAYNAK} WHERE k.kaldirildi IS NULL AND k.tur = ANY($5::text[]) AND (public.arama_sade(k.numara) LIKE $2 OR public.arama_sade(k.ad) LIKE $2)
       ORDER BY coalesce(public.arama_sade(k.numara) = $1, false) DESC, coalesce(public.arama_sade(k.numara) LIKE $3, false) DESC, k.ad, k.id LIMIT $4`,
-    [s.sade, s.icinde, s.bas, s.sinir],
+    [s.sade, s.icinde, s.bas, s.sinir, s.turler],
   );
 }
 

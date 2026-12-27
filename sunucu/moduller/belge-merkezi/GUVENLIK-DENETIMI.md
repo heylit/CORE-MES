@@ -39,7 +39,7 @@ Aynı okuma ve hazırlama işlemleri; ayrı yayımlama yoktur. Sunucu bağlantı
 
 | Uç | İşlem | Sunucudaki kurallar | Test |
 |---|---|---|---|
-| GET /dis-kaynaklar, /:id | yonetim-oku | kısıtlı kayıt yoktur, okuyan hepsini görür | `dis-kaynak/dis-kaynak.test.ts` "herkes okur" |
+| GET /dis-kaynaklar, /:id | yonetim-oku | müşteri şartnamesi yalnız projeleri okuyabilene ve hazırlayana, yetkisize 404 (CZ-52); öteki türler okuyan herkese | `dis-kaynak/dis-kaynak.test.ts` "herkes okur", `CZ-52` |
 | POST /dis-kaynaklar, /:id/bilgi, /kontrol, /etki, /kaldir | yonetim-yaz | CZ-37, CZ-38, CZ-39; görülen sürüm (409); kaldırılan kayıt yazılmaz (409) | `dis-kaynak/dis-kaynak.test.ts` "herkes okur", "madde 10", "madde 11", "madde 17" |
 
 ## Veri kapsamı

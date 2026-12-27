@@ -34,7 +34,7 @@ describe('kayda bağlı klasörler (kart 3288; gerçek PostgreSQL, gerçek giri�
   let yonetici: Oturum;
   let satis: Oturum;
   let depo: Oturum;
-  let operator: Oturum;
+  let satirsiz: Oturum;
   let sayac = 0;
 
   const vt = (): TestVeritabani['vt'] => {
@@ -73,7 +73,7 @@ describe('kayda bağlı klasörler (kart 3288; gerçek PostgreSQL, gerçek giri�
     yonetici = { cerez: String(c.headers['set-cookie']).split(';')[0] ?? '', id: ilkId };
     satis = await girisYap('satis');
     depo = await girisYap('depo');
-    operator = await girisYap('operator');
+    satirsiz = await girisYap('vardiya_sorumlusu');
   });
   after(async () => { kayitKaynagiKaydet(null); await app?.close(); await ortam?.kaldir(); });
 
@@ -124,7 +124,7 @@ describe('kayda bağlı klasörler (kart 3288; gerçek PostgreSQL, gerçek giri�
     const yazilan = Object.fromEntries(y.satirlar.map((s) => [kodlar.get(s.rolId), s.duzey]));
     assert.deepEqual(yazilan, KOK_DUZEYLERI);
     assert.ok((await klasorler(satis)).some((k) => k.id === kok.id && k.duzey === 'yonetir' && k.kaynak?.tur === 'kok'));
-    assert.ok(!(await klasorler(operator)).some((k) => k.id === kok.id));
+    assert.ok(!(await klasorler(satirsiz)).some((k) => k.id === kok.id));
   });
 
   test('KK-8 yeniden dene: kök açıldıktan sonra açılamayan kayıt klasörünü alır, satır kalkar', async () => {
@@ -163,14 +163,14 @@ describe('kayda bağlı klasörler (kart 3288; gerçek PostgreSQL, gerçek giri�
     assert.equal((await kaynakli('proje', 5003))?.ust_id, fp?.id);
   });
 
-  test('KK-5 yükleme adı önerisi en yakın sipariş numarası ve alt klasör adıdır; miras düzeyle satış yükler, depo görür, operatör görmez', async () => {
+  test('KK-5 yükleme adı önerisi en yakın sipariş numarası ve alt klasör adıdır; miras düzeyle satış yükler, depo görür, satırı olmayan rol görmez', async () => {
     const sp = await kaynakli('siparis', S1.id);
     const cizim = await vt().tek<{ id: number }>("SELECT id FROM ortak_dosyalar_klasor WHERE ust_id = $1 AND ad = 'Çizim ve model'", [sp?.id ?? 0]);
     const d = (await oku(satis, `/ortak-dosyalar/klasorler/${cizim?.id ?? 0}/dosyalar`)).json<DosyalarCevabi>();
     assert.deepEqual(d.adOnerisi, { onek: 'SS-2026-0412', altKlasor: 'Çizim-ve-model' });
     assert.equal(d.klasor.duzey, 'yonetir');
     assert.equal((await oku(depo, `/ortak-dosyalar/klasorler/${cizim?.id ?? 0}/dosyalar`)).json<DosyalarCevabi>().klasor.duzey, 'gorur');
-    assert.equal((await oku(operator, `/ortak-dosyalar/klasorler/${cizim?.id ?? 0}/dosyalar`)).statusCode, 404);
+    assert.equal((await oku(satirsiz, `/ortak-dosyalar/klasorler/${cizim?.id ?? 0}/dosyalar`)).statusCode, 404);
   });
 
   test('KK-10 kayıt bağlantısı: görebilen klasör kimliğini alır; göremeyen ve klasörü olmayan 200 ile null alır', async () => {
@@ -180,7 +180,7 @@ describe('kayda bağlı klasörler (kart 3288; gerçek PostgreSQL, gerçek giri�
       return c.json<{ klasorId: number | null }>().klasorId;
     };
     assert.equal(await klasorId(depo, `/ortak-dosyalar/kayit/siparis/${S1.id}`), (await kaynakli('siparis', S1.id))?.id);
-    assert.equal(await klasorId(operator, `/ortak-dosyalar/kayit/siparis/${S1.id}`), null);
+    assert.equal(await klasorId(satirsiz, `/ortak-dosyalar/kayit/siparis/${S1.id}`), null);
     assert.equal(await klasorId(yonetici, '/ortak-dosyalar/kayit/siparis/999999'), null);
   });
 

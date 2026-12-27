@@ -69,3 +69,33 @@ test.describe('kayıt ekranında Klasör bağlantısı, yönetici olmayan hesap'
     expect(ag.yazmalar).toEqual([]);
   });
 });
+
+// 5357: müşteri ve proje süzgeci projeleri okuyabilende çizilir; sayfa operatör rolünde yoktur.
+test.describe('Son eklenenler, projeleri okuyan hesap', () => {
+  test.use({ hesap: 'ornek.planlama' });
+  test('müşteri ve proje süzgeci çizilir', async ({ page, ag, ac }) => {
+    await ac('/ortak-dosyalar/son-eklenenler');
+    await expect(page.getByText('Müşteri: tümü')).toBeVisible();
+    await expect(page.getByText('Proje: tümü')).toBeVisible();
+    expect(ag.hatalar).toEqual([]);
+  });
+});
+test.describe('Son eklenenler, projeleri okumayan hesap', () => {
+  test.use({ hesap: 'ornek.vardiya' });
+  test('süzgeç çizilmez, liste açılır, ağ hatası yok, sayfa yatay taşmaz', async ({ page, ag, ac }) => {
+    await ac('/ortak-dosyalar/son-eklenenler');
+    await expect(page.getByLabel('Dosya ara')).toBeVisible();
+    await expect(page.getByText('Son eklenenler', { exact: true }).last()).toBeVisible();
+    await expect(page.getByText(/^(Müşteri|Proje): tümü$/)).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    expect(ag.hatalar).toEqual([]);
+  });
+});
+test.describe('Ortak Dosyalar, operatör hesabı', () => {
+  test.use({ hesap: 'ornek.operator1' });
+  test('adres açılınca yetki iletisi görünür, dosya listesi çizilmez', async ({ page, ac }) => {
+    await ac('/ortak-dosyalar');
+    await expect(page.getByText('Bu sayfayı görme yetkiniz yok.')).toBeVisible();
+    await expect(page.getByLabel('Bu klasörde ara')).toHaveCount(0);
+  });
+});

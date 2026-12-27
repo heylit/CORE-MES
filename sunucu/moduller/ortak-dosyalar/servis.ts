@@ -17,7 +17,7 @@ import {
   formAgacindaMi, formSablonlariDuzeyi, kaynakAgacindaMi, SATIN_ALMA_FIYAT_ISLEMLERI, SATIN_ALMA_KOK_KAYNAGI, kayitSecimiCoz, uzantiUyarMi, yetkiKaynagi,
 } from './kurallar.ts';
 import { bilgiHazirla, bilgileriKur } from './belge-turleri.ts';
-import { adlariOku, kayitKimlikleri, secimDogrula } from './musteri-proje.ts';
+import { adlariOku, kayitKimlikleri, secimDogrula, secimHakkiIste } from './musteri-proje.ts';
 import type { KlasorDugumu } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
@@ -258,11 +258,13 @@ export async function yukle(
 ): Promise<OrtakDosya> {
   const g = await gorunumKur(db, kullanici);
   klasorIste(g, klasorId, 'ekler');
+  const kayitli = kayitSecimiCoz(klasorZinciri(g, klasorId));
+  // Kayda bağlı klasörde gönderilen seçim zaten kullanılmaz; ret yalnız serbest klasördedir.
+  if (kayitli === null && ((girdi.firmaId ?? null) !== null || (girdi.projeId ?? null) !== null)) secimHakkiIste(kullanici);
   await s.klasorKilitle(db, klasorId);
-  const { dosyaId, yeni } = await dosyaYaz(db, kullanici, klasorId, girdi, async () => {
-    const kayitli = kayitSecimiCoz(klasorZinciri(g, klasorId));
-    return kayitli === null ? secimDogrula(db, { firmaId: girdi.firmaId ?? null, projeId: girdi.projeId ?? null }) : kayitKimlikleri(db, kayitli);
-  }, denetimEki);
+  const { dosyaId, yeni } = await dosyaYaz(db, kullanici, klasorId, girdi, () => (
+    kayitli === null ? secimDogrula(db, { firmaId: girdi.firmaId ?? null, projeId: girdi.projeId ?? null }) : kayitKimlikleri(db, kayitli)
+  ), denetimEki);
   // Belge türü ve alanlar yalnız dosya açılırken yazılır (4179 a); yeni sürüm türü değiştirmez.
   if (yeni && girdi.bilgi !== undefined) {
     const b = await bilgiHazirla(db, kullanici, null, girdi.bilgi);
