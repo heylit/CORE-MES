@@ -76,6 +76,7 @@ import { akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorgular.ts';
 import { adimRotaYerleri } from './rota-yeri.ts';
 import { kartKalanlari, kartPayiniDenetle, numarasizLotluKart } from './kart-payi.ts';
 import { lotuEmriyle, lotunEmriniKilitle } from './kol-emri.ts';
+import { sayimdanSonraHurdayiDus } from './hurda-takasi.ts';
 import {
   alinandanYerineKoy,
   eksiKapanisiHazirla,
@@ -577,6 +578,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
   // 5208: eksik alınan lotlu teslimin kaynakta kalanı boşta kalır.
   const kapanabilir = t.partiId === null ? t.statuId !== null : binde(miktar) < binde(t.miktar);
   if (kapanabilir && t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, kisiId, t.uretimEmriId, t.malzemeId);
+  if (t.uretimEmriId !== null) await sayimdanSonraHurdayiDus(db, kisiId, t.uretimEmriId);
 }
 // İstek, teslimlerinin sonuncusu kapanınca alınanların toplamıyla kapanır; kalanı yeni istek olur. Tek teslimde bu o teslimin alınanıdır;
 // bölünen teslimde (1229 a) parçalar ayrı alınır, yolda parça kaldıkça istek açık kalır. Hiçbir parça alınmadıysa istek açık kalır
@@ -612,6 +614,7 @@ export async function teslimReddet(db: Db, k: Kullanici, id: number, g: TeslimRe
   await yoldaGoreviniKapat(db, t);
   // 5208: parça yoldayken sayılan adımın eksisi, geri dönen lotlu parçayla kapanır. Lotsuz ürün geri dönünce kapanmaz: ürün ilerleyince kapanır (4748).
   if (t.partiId !== null && t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, k.id, t.uretimEmriId, t.malzemeId);
+  if (t.uretimEmriId !== null) await sayimdanSonraHurdayiDus(db, k.id, t.uretimEmriId);
   const o = await malzemeOzeti(db, t.malzemeId);
   await bildirimGonder(db, {
     tur: 'stok.teslim-reddedildi', kayitNo: t.no, baslik: `${t.no}: ${malzemeAdi(o)} reddedildi`.slice(0, 200),
@@ -633,5 +636,6 @@ export async function teslimIptal(db: Db, k: Kullanici, id: number, g: { surum: 
   await yoldaGoreviniKapat(db, t);
   // 5208: parça yoldayken sayılan adımın eksisi, geri dönen lotlu parçayla kapanır. Lotsuz ürün geri dönünce kapanmaz: ürün ilerleyince kapanır (4748).
   if (t.partiId !== null && t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, k.id, t.uretimEmriId, t.malzemeId);
+  if (t.uretimEmriId !== null) await sayimdanSonraHurdayiDus(db, k.id, t.uretimEmriId);
   return teslimOku(db, id);
 }
