@@ -3,6 +3,7 @@ import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { soruSemasi } from './denetim-sorulari.ts';
 import { dosyaOzeti } from './dosya.ts';
+import { kademeSemasi } from './denetim-plani.ts';
 
 // İç denetimin yürütülmesi (4881 D2b): planlanır, başlar (yayındaki sorulara bağlanır), soru soru cevaplanır, biter ya da iptal edilir.
 
@@ -76,7 +77,7 @@ export const icDenetimlerCevabi = z.object({
   // Yalnız kullanılan ve yayında sürümü olan listeler.
   listeler: z.array(z.object({ id: z.number().int(), ad: z.string(), departmanNo: z.number().int().nullable() })),
   // Denetim'e yazabilen etkin kişiler; departmanı bilinmeyen kişide null.
-  denetciler: z.array(kisi.extend({ departmanNo: z.number().int().nullable() })),
+  denetciler: z.array(kisi.extend({ departmanNo: z.number().int().nullable(), kademe: kademeSemasi.nullable() })),
 });
 export const icDenetimCevabi = icDenetimSatiri.extend({
   bitiren: kisi.nullable(),

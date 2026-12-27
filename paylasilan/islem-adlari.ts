@@ -72,6 +72,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'denetim.govde-oku': 'Denetim kaydında ayrıntıyı görme',
   'denetim-hazirlik.oku': 'Denetimleri görme',
   'denetim-hazirlik.yaz': 'Denetimleri düzenleme',
+  'denetim-hazirlik.plan-onayla': 'Yıllık denetim planını onaylama',
   'denetim-hazirlik.yonet': 'Denetim sayfasını ilk kurma',
   'durus-nedenleri.yaz': 'Duruş ve hurda nedenlerini düzenleme',
   'etiket-merkezi.bas': 'Etiket basma',

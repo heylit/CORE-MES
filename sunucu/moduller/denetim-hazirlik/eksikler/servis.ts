@@ -6,6 +6,7 @@ import type { EksiklerCevabi, EksikSatiri } from '#paylasilan/sozlesme/denetim-h
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { aletlerVeKayitlari } from '../../kalibrasyon/disari.ts';
 import { aktarilmayanlar, belgeDenetimiKayitlari } from '../belge-denetimleri/servis.ts';
+import { planEksikleri } from '../denetim-plani/servis.ts';
 import { icDenetimOzetleri } from '../ic-denetimler/servis.ts';
 import * as sorgular from '../sorgular.ts';
 import { eksikKaynagi } from './kaynaklar.ts';
@@ -13,6 +14,7 @@ import {
   belgeDurumlari, defterKur, defterSatirlari, faaliyetSatirlari, gorulemeyenler, kalibrasyonSatirlari, kopyalanamayanSatirlari, okunamadiSatiri, tedarikciSatirlari, uygunsuzlukSatirlari,
 } from './kurallar.ts';
 import type { DenetimDefteri, KaynakAdi, TedarikciGirdisi } from './kurallar.ts';
+import { planSatirlari } from './plan-kurallari.ts';
 
 async function tedarikciler(db: Db): Promise<TedarikciGirdisi[]> {
   const firmalar = (await eksikKaynagi('firmalar')(db)).filter((f) => f.aktif && (f.tur === 'tedarikci' || f.tur === 'ikisi'));
@@ -42,7 +44,7 @@ export async function eksikler(db: Db, kullanici: Kullanici, gunluk: Gunluk, bug
   await kaynak('defter', async () => {
     const eskiler = await aktarilmayanlar(db);
     defter = defterKur(eskiler ?? [], await belgeDenetimiKayitlari(db), await icDenetimOzetleri(db), bugun);
-    return [...defterSatirlari(defter, bugun), ...(eskiler === null ? [okunamadiSatiri('eski')] : kopyalanamayanSatirlari(eskiler))];
+    return [...defterSatirlari(defter, bugun), ...planSatirlari(await planEksikleri(db, bugun), bugun), ...(eskiler === null ? [okunamadiSatiri('eski')] : kopyalanamayanSatirlari(eskiler))];
   });
   satirlar.push(...gorulemeyenler());
   const sira = (s: EksikSatiri): number => EKSIK_DURUMLARI.indexOf(s.durum);

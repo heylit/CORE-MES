@@ -27,11 +27,13 @@ function sunucu(ilk: IcDenetimCevabi | null = PLANLI, yazabilir = true, depo?: D
   const gidenler: { yol: string; govde: unknown }[] = [];
   const liste = (): IcDenetimlerCevabi => ({
     bugun: '2030-01-15', denetimler: d ? [d] : [], departmanlar: [{ no: 3, ad: 'Örnek Satın Alma' }, { no: 4, ad: 'Örnek Depo' }],
-    listeler: [{ id: 7, ad: 'Örnek liste', departmanNo: 3 }], denetciler: [{ ...BEN, departmanNo: 4 }, { ...BASKASI, departmanNo: 3 }],
+    listeler: [{ id: 7, ad: 'Örnek liste', departmanNo: 3 }], denetciler: [{ ...BEN, departmanNo: 4, kademe: null }, { ...BASKASI, departmanNo: 3, kademe: null }],
   });
   const tamam = (y: IcDenetimCevabi) => { d = { ...y, cevapSayisi: y.sorular.filter((s) => s.cevap).length }; return { durum: 200, govde: d }; };
   const cakisma = (neden: string, mesaj: string) => ({ durum: 409, govde: { kod: 'CAKISMA', mesaj, ayrinti: { neden } } });
   sahteSunucu({ ...(depo ? { depo } : {}), yazabilir, kullanici: yazabilir ? YONETICI : { ...YONETICI, islemler: ['sayfa.denetim-hazirlik', 'denetim-hazirlik.oku'] }, ek: (yontem, yol, g) => {
+    if (yol === '/denetim-hazirlik/denetim-planlari') return { durum: 200, govde: { bugun: '2030-01-15', planlar: [] } };
+    if (yol === '/denetim-hazirlik/denetci-kademeleri') return { durum: 200, govde: { bugun: '2030-01-15', kisiler: [], kademeler: [] } };
     if (!yol.startsWith(YOL)) return null;
     if (yontem === 'GET') return { durum: 200, govde: yol === YOL ? liste() : d };
     gidenler.push({ yol: yol.slice(YOL.length), govde: g });
@@ -63,11 +65,11 @@ describe('İç denetimler', () => {
     const pencere = await screen.findByRole('dialog', { name: 'Denetim planla' });
     yaz(/^Bölüm/, '3');
     expect(screen.getByLabelText<HTMLSelectElement>(/^Soru listesi/).value).toBe('7');
-    expect([...screen.getByLabelText<HTMLSelectElement>(/^Denetçi/).options].map((o) => o.text)).toEqual(['Seçiniz', 'Deneme Yönetici']);
+    expect([...screen.getByLabelText<HTMLSelectElement>(/^Denetçi/, { selector: 'select' }).options].map((o) => o.text)).toEqual(['Seçiniz', 'Deneme Yönetici (kademe yazılmamış)']);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     expect(await screen.findByText('Denetçi seçin.')).toBeTruthy();
     expect(s.gidenler).toEqual([]);
-    yaz(/^Denetçi/, '5');
+    yaz(/^Denetçi(?!ler)/, '5');
     yaz(/^Plan tarihi/, '2030-01-20');
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     expect(await screen.findByRole('button', { name: /^Örnek Satın Alma.*D-11/ })).toBeTruthy();

@@ -9,6 +9,7 @@
 .tc-dhv-dugmeler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-dhv-liste { list-style: none; padding: 0; }
 .tc-dhv-liste li { display: grid; gap: var(--b-2); padding-block: var(--b-3); border-block-end: var(--cizgi-ince) solid var(--edge); }
+.tc-dhv-liste li.tc-dhv-kademe { display: grid; }
 .tc-dhv-liste li:last-child { border-block-end: 0; }
 .tc-dhv-satir {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--b-2); inline-size: 100%; min-block-size: var(--dokunma);
@@ -17,6 +18,11 @@
 .tc-dhv-satir > .tc-rozet { grid-row: 2; grid-column: 1; justify-self: start; }
 .tc-dhv-satir > :last-child { grid-row: 1 / span 2; grid-column: 2; }
 .tc-dhv-ad { display: grid; gap: var(--b-1); min-inline-size: 0; overflow-wrap: anywhere; }
+.tc-dhv-plan > .tc-dugme { justify-self: start; }
+@media (min-width: 600px) {
+  .tc-dhv-liste li.tc-dhv-plan, .tc-dhv-plan { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--b-2); }
+}
+.tc-dhv h3 { margin: 0; font-size: var(--yazi-m); }
 .tc-dhv-soru:focus { outline: none; }
 .tc-dhv-soru { font-size: var(--yazi-l); font-weight: 600; }
 .tc-dhv-sonuclar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
