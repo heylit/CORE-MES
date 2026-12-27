@@ -60,6 +60,8 @@ const OTURUM_UCLARI: Readonly<Record<string, Beyan>> = {
   'GET /plan/surum': { sahiplik: 'yok' },
   'GET /planli-duruslar': { sahiplik: 'yok' },
   'GET /profil': { sahiplik: 'kendi' },
+  // Kişi yalnız kendi kayıtlı liste görünümünü okur, kaydeder, siler ve taşır; gönderilen kişi numarası oturumdakinden ayrıysa reddedilir (5240).
+  'GET /profil/liste-gorunumleri': { sahiplik: 'kendi', test: ['profil/liste-gorunumu.test.ts', 'PRF-15: ekrandaki kişi oturumdakinden ayrıysa'] },
   'GET /profil/menu': { sahiplik: 'kendi' },
   'GET /profil/mini-pano': { sahiplik: 'kendi' },
   'GET /profil/tema': { sahiplik: 'kendi' },
@@ -93,6 +95,9 @@ const OTURUM_UCLARI: Readonly<Record<string, Beyan>> = {
   'POST /ik/personel/:kimlik/iletisim': { sahiplik: 'kendi', test: ['ik/ik.test.ts', 'IK-14:'] },
   'POST /oturum/nabiz': { sahiplik: 'kendi' },
   'POST /profil/geri-bildirim-gonder': { sahiplik: 'kendi' },
+  'POST /profil/liste-gorunumu-kaydet': { sahiplik: 'kendi', test: ['profil/liste-gorunumu.test.ts', 'PRF-15: ekrandaki kişi oturumdakinden ayrıysa'] },
+  'POST /profil/liste-gorunumu-sil': { sahiplik: 'kendi', test: ['profil/liste-gorunumu.test.ts', 'PRF-15: ekrandaki kişi oturumdakinden ayrıysa'] },
+  'POST /profil/liste-gorunumu-tasi': { sahiplik: 'kendi', test: ['profil/liste-gorunumu.test.ts', 'PRF-15: ekrandaki kişi oturumdakinden ayrıysa'] },
   'POST /profil/menu-sec': { sahiplik: 'kendi' },
   'POST /profil/mini-pano-sec': { sahiplik: 'kendi' },
   'POST /profil/tema-sec': { sahiplik: 'kendi' },

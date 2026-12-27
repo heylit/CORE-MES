@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  anaKayitHatasi, acabildigiSayfalar, bilinmeyenMenuSayfalari, gelenBildirimTuru, menuCevabiYap, kapanisBildirilir, kategoriSecilebilir, kayitDurumu, mesaiToplami, miniPanoCevabiYap, ortanca, ozetAylari, profilAraliklari, temaCevabiYap, YONETIM_IMZASI,
+  anaKayitHatasi, acabildigiSayfalar, bilinmeyenMenuSayfalari, gelenBildirimTuru, gorunumDegeriMi, gorunumSiniri, tasinanGorunumAdi, menuCevabiYap, kapanisBildirilir, kategoriSecilebilir, kayitDurumu, mesaiToplami, miniPanoCevabiYap, ortanca, ozetAylari, profilAraliklari, telefondaAcikListeMi, temaCevabiYap, YONETIM_IMZASI,
   yanitImzasi, yanitSonrasiDurum,
 } from './kurallar.ts';
 
@@ -50,6 +50,35 @@ describe('profil kuralları', () => {
     const bilinen = new Set(['/stok', '/kuyruk']);
     assert.deepEqual(bilinmeyenMenuSayfalari(['/stok', '/yok', '/kuyruk'], bilinen), ['/yok']);
     assert.deepEqual(bilinmeyenMenuSayfalari([], bilinen), []);
+  });
+
+  test('PRF-16: telefonda yalnız Stok ve Üretim Tablosu listelerinin görünümü okunur; bilinmeyen ad kapalıdır', () => {
+    const adlar = ['stok:kartlar', 'stok:tur:takim', 'uretim-tablosu-hazirlik', 'satin-alma-siparisler', 'stoklar', 'uretim-tablosu-hazirlik-2', 'yeni:stok:liste'];
+    assert.deepEqual(adlar.filter(telefondaAcikListeMi), ['stok:kartlar', 'stok:tur:takim', 'uretim-tablosu-hazirlik']);
+  });
+
+  test('PRF-10: önce listenin, sonra toplamın sınırı söylenir', () => {
+    assert.equal(gorunumSiniri({ liste: 11, toplam: 299 }), null);
+    assert.equal(gorunumSiniri({ liste: 12, toplam: 300 }), 'liste-dolu');
+    assert.equal(gorunumSiniri({ liste: 0, toplam: 300 }), 'toplam-dolu');
+  });
+
+  test('PRF-11: görünümün değeri yalnız nesne olabilir', () => {
+    assert.equal(gorunumDegeriMi({}), true);
+    for (const d of [null, undefined, 'a', 3, true, [], ['a']]) assert.equal(gorunumDegeriMi(d), false, JSON.stringify(d));
+  });
+
+  test('PRF-12: taşınan ad boşsa kalır, doluysa ilk boş "(n)" olur; aynı değer ailede varsa taşınmaz', () => {
+    const kume = (...a: string[]) => new Set(a);
+    assert.equal(tasinanGorunumAdi('Mil', kume(), kume()), 'Mil');
+    assert.equal(tasinanGorunumAdi('Mil', kume('Mil', 'Mil (3)'), kume()), 'Mil (2)');
+    assert.equal(tasinanGorunumAdi('Mil', kume('Mil', 'Mil (2)'), kume('Mil (2)')), null);
+    assert.equal(tasinanGorunumAdi('Mil', kume('Kol'), kume('Kol')), 'Mil');
+    const dolu = kume('Mil', ...Array.from({ length: 11 }, (_, i) => `Mil (${String(i + 2)})`));
+    assert.equal(tasinanGorunumAdi('Mil', dolu, kume()), 'Mil (13)');
+    // Kırpılan yerde ne yarım karakter ne boşluk kalır.
+    assert.equal(tasinanGorunumAdi(`${'a'.repeat(35)}\u{1F600}bcd`, kume(`${'a'.repeat(35)}\u{1F600}bcd`), kume()), `${'a'.repeat(35)} (2)`);
+    assert.equal(tasinanGorunumAdi(`${'a'.repeat(35)} bcde`, kume(`${'a'.repeat(35)} bcde`), kume()), `${'a'.repeat(35)} (2)`);
   });
 
   test('GBM-1: takip satırı olmayan kayıt yenidir; satır varsa durumu okunur', () => {

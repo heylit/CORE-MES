@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import { Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { sahteHesap } from '../../../ortak/veri/gorunum-test-ortak.ts';
 import { tabloTercihleriniSifirla, useGizliSutunlar, useTabloDuzeni } from '../../../ortak/veri/tablo-tercihi.ts';
 import { useSaIzgara } from './izgara.tsx';
 
@@ -47,7 +48,7 @@ const gorunumKaydetAc = () => {
 };
 const gorunen = () => satirlar().filter((t) => t.includes('ORN-'));
 
-afterEach(() => { cleanup(); localStorage.clear(); tabloTercihleriniSifirla(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); tabloTercihleriniSifirla(); });
 
 describe('3906 b: Satın Alma ızgarası (sütun süzgeci ve kayıtlı görünüm)', () => {
   it('başlıktaki sütun menüsünde süzgeç sütuna göre süzer, Süzgeci temizle kaldırır', () => {
@@ -60,7 +61,8 @@ describe('3906 b: Satın Alma ızgarası (sütun süzgeci ve kayıtlı görünü
     expect(gorunen()).toHaveLength(3);
   });
 
-  it('kayıtlı görünüm ekranın durumunu (arama) ve sütun süzgecini geri kurar', () => {
+  it('kayıtlı görünüm ekranın durumunu (arama) ve sütun süzgecini geri kurar', async () => {
+    sahteHesap().kur();
     render(<Kok />);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Ara' }), { target: { value: 'ORN' } });
     fireEvent.click(screen.getByRole('button', { name: 'Ad sütunu' }));
@@ -69,6 +71,7 @@ describe('3906 b: Satın Alma ızgarası (sütun süzgeci ve kayıtlı görünü
     gorunumKaydetAc();
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Borular' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await screen.findByRole('button', { name: 'Borular' });
     fireEvent.click(screen.getByRole('button', { name: 'Ad sütunu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Süzgeci temizle' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Ara' }), { target: { value: 'Levha' } });
@@ -88,13 +91,15 @@ describe('3906 b: Satın Alma ızgarası (sütun süzgeci ve kayıtlı görünü
     expect(gorunen().map((t) => t.slice(0, 5))).toEqual(['ORN-1', 'ORN-3']);
   });
 
-  it('kayıtlı görünüm gizli sütunları ve sütun düzenini de geri kurar', () => {
+  it('kayıtlı görünüm gizli sütunları ve sütun düzenini de geri kurar', async () => {
+    sahteHesap().kur();
     localStorage.setItem('tmi:tablo:sutun:deneme-3906', 'no');
     localStorage.setItem('tmi:tablo:duzen:deneme-3906', JSON.stringify({ sira: [], genislik: { ad: 240 }, sabit: {} }));
     render(<Kok />);
     gorunumKaydetAc();
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Dar' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await screen.findByRole('button', { name: 'Dar' });
     fireEvent.click(screen.getByRole('button', { name: 'Tercihleri sıfırla' }));
     expect(localStorage.getItem('tmi:tablo:sutun:deneme-3906')).toBeNull();
     expect(localStorage.getItem('tmi:tablo:duzen:deneme-3906')).toBeNull();

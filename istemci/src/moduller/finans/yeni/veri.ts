@@ -204,6 +204,7 @@ export interface FinansYetkisi {
   beyanYaz: boolean;
   butceYaz: boolean;
   butceOnayla: boolean;
+  donemAc: boolean;
 }
 export function yetkiHesapla(y: Pick<Yetki, 'var'>): FinansYetkisi {
   return {
@@ -211,7 +212,7 @@ export function yetkiHesapla(y: Pick<Yetki, 'var'>): FinansYetkisi {
     oranYaz: y.var('finans.oran-yaz'), sabitKiymet: y.var('finans.sabit-kiymet'), maliyetYaz: y.var('finans.maliyet-yaz'),
     duzenliOdeme: y.var('finans.duzenli-odeme'), ayar: y.var('finans.ayar'), kurYaz: y.var('finans.kur-yaz'),
     firmaOku: y.var('musteri-tedarikci.oku'), firmaYaz: y.var('musteri-tedarikci.yaz'), beyanYaz: y.var('finans.beyan-yaz'),
-    butceYaz: y.var('finans.butce-yaz'), butceOnayla: y.var('finans.butce-onayla'),
+    butceYaz: y.var('finans.butce-yaz'), butceOnayla: y.var('finans.butce-onayla'), donemAc: y.var('finans.donem-ac'),
   };
 }
 export function useFinansYetkisi(): FinansYetkisi {

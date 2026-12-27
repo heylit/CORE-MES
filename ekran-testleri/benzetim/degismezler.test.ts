@@ -131,6 +131,21 @@ describe('yavaş uç', () => {
     assert.deepEqual([uc(P95_EN_AZ_CAGRI - 1, 100, 9000), uc(P95_EN_AZ_CAGRI, 100, 9000), uc(1, 3000, 3000)], ['gecti', 'dustu', 'dustu'], 'az çağrıda tek yavaş çağrı düşürmez');
     assert.deepEqual([yavasUcDenetimi([]).sonuc, yavasUcDenetimi([]).gelen], ['denenmedi', 'ölçülen uç yok']);
   });
+
+  it('reddedilen çağrılar ayrı satırdır; hızlı retler yavaş ucu gizlemez, yavaş ret de görünür', () => {
+    const cagri = (gelen: string | null, sureMs: number): AdimSatiri => ({ ...satir(1, '/kuyruk', sureMs), yontem: 'POST', gelen });
+    const basarili = [2500, 2600, 4500].map((ms) => cagri('200', ms));
+    const retler = [cagri('400', 20), cagri('403', 30), cagri('409', 40), cagri('409', 50), cagri('500', 60)];
+    const s = ucSureleri([...retler, ...basarili], 1);
+    assert.deepEqual(s, [{ uc: 'POST /kuyruk', sayi: 3, p50: 2600, p95: 4500 }, { uc: 'POST /kuyruk (ret)', sayi: 5, p50: 40, p95: 60 }]);
+    assert.equal(yavasUcDenetimi(s).sonuc, 'dustu');
+    assert.equal(yavasUcDenetimi(ucSureleri([cagri('409', 3000), cagri('200', 10)], 1)).sonuc, 'dustu');
+    // Ofis senaryolarının retleri (ofis/kol.ts) koddan sonra cevabı da yazar; iki isteği birlikte ölçen adım ret sayılmaz.
+    assert.equal(yavasUcDenetimi(ucSureleri([cagri('400 {"mesaj":"ret"}', 20), cagri('200', 3000)], 1)).sonuc, 'dustu');
+    assert.deepEqual(ucSureleri([cagri('409, 200 {"mesaj":"ret"}', 1), cagri('409 + 200', 1)], 1).map((x) => x.uc), ['POST /kuyruk']);
+    // Durum kodu olmayan sonuç (sayı, metin, boş) ret sayılmaz.
+    assert.deepEqual(ucSureleri([cagri('40', 1), cagri('4000', 1), cagri('200 409', 1), cagri(null, 1)], 1).map((x) => [x.uc, x.sayi]), [['POST /kuyruk', 4]]);
+  });
 });
 
 describe('gün sonu', () => {

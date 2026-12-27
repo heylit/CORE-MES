@@ -2,6 +2,7 @@ import type { FirmaTuru } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { durumKur, kategoriKalemi, verileriHazirla, yuvarla, type FinansHamVerisi, type FirmaCekirdegi } from '#paylasilan/finans-motor/donustur.ts';
 import { kdvDahildenNet, olcekli } from '#paylasilan/finans-motor/kdv.ts';
 import { finansMotoru } from '#paylasilan/finans-motor/motor.ts';
+import { KAPANIS_MADDE_ADI, KAPANIS_MADDELERI, type FinansKapanisMaddesi } from '#paylasilan/finans-motor/kapanis.ts';
 import { BUTCE_DISI_KATEGORILER, type ButceGiderKalemi } from '#paylasilan/sozlesme/finans.ts';
 import { aylikFaizdenGunluk, gunlukFaizdenAylik } from '#paylasilan/sozlesme/finansman.ts';
 
@@ -624,3 +625,9 @@ export function duzenliFaturaEngeli(ayniAy: boolean, paraBirimi: string): string
   if (paraBirimi !== 'TRY') return 'Dövizli fatura buradan kapanmaz; "Ödeme gir" ile kurunu yazarak ödeyin.';
   return ayniAy ? null : 'Başka ayın tarihini taşıyor; bu ödemeninse "Ödeme gir" ile o faturayı ödeyin.';
 }
+
+// 5303: ay, kapanış maddeleri bitmeden yalnız gerekçeyle kilitlenir. Listeden çıkmış eski madde anahtarı sayılmaz.
+export const eksikKapanisMaddeleri = (isaretliler: readonly string[]): FinansKapanisMaddesi[] => KAPANIS_MADDELERI.filter((m) => !isaretliler.includes(m));
+export const kilitGerekcesiHatasi = (eksikler: readonly FinansKapanisMaddesi[], neden: string | undefined): string | null =>
+  eksikler.length === 0 || neden !== undefined ? null
+    : `${eksikler.length} kapanış maddesi tamamlanmadı: ${eksikler.map((m) => KAPANIS_MADDE_ADI[m]).join(', ')}. Ayı yine de kilitlemek için gerekçe yazın.`;

@@ -104,12 +104,32 @@ describe('4818: istasyon sırası üç yolda planda kalır', () => {
     for (const yol of YOLLAR) assert.deepEqual(cizelge(await kos(yol, satir, uzun)), ['O3 8-11', 'O1 11-13', 'O2 13-15'], yol);
   });
 
-  test('T2: emir sırasındaki iş uzayınca da arkadakiler kayar; ilgisiz makinedeki işin saati değişmez', async () => {
+  test('T2: emir sırasındaki iş uzayınca da arkadakiler kayar; ilgisiz makinede boşluğun ardındaki iş canlıdaki gibi öne gelir (5318)', async () => {
     const e = { ...UC, Z: '30:60' }, c = planli(e, { sira: ['O3', 'O1', 'O2'] }), k = kaydet(c, await kos('Baştan kur', c, e));
     const ops = (k['plan'] as Sonuc).ops, gec = { ...k, plan: { ...(k['plan'] as object), ops: { ...ops, 'Z.10': { ...ops['Z.10']!, S: 15, C: 16 } } } };
     const satir = { ...gec, bekleyen: [{ id: 'ORN-u', ne: 'Adım uzadı', ayrinti: '', kim: '', t: 1, isler: ['O3'], geri: [] }] };
     const s = await kos('Sıranın etkisi', satir, { ...e, O3: '10:180' });
-    assert.deepEqual([cizelge(s), cizelge(s, '300')], [['O3 8-11', 'O1 11-13', 'O2 13-15'], ['Z 15-16']]);
+    assert.deepEqual([cizelge(s), cizelge(s, '300')], [['O3 8-11', 'O1 11-13', 'O2 13-15'], ['Z 8-9']]);
+    // Yeni emir aynı güncellemeye düşünce de öyle; dondurulmuş bölgedeki iş yerinde kalır.
+    const yeni = { ...e, O3: '10:180', Y: '20:60' }, yenili = { ...satir, bekleyen: [{ ...satir.bekleyen[0]!, isler: ['O3', 'Y'] }] };
+    const y = await kos('Sıranın etkisi', yenili, yeni);
+    assert.deepEqual([cizelge(y, '300'), cizelge(y, '200')], [['Z 8-9'], ['Y 8-9']]);
+    const donuk = { ...satir, w: { ...(satir as Calisma)['w'] as object, dondurma: 8 } };
+    assert.deepEqual(cizelge(await kos('Sıranın etkisi', donuk, { ...e, O3: '10:180' }), '300'), ['Z 15-16']);
+  });
+
+  test('5318 (Risk U1): yalnız başka emir uygulanınca bekleyen sıra ve makine değişikliği plana girmez', async () => {
+    const z = { id: 'ORN-z', ne: 'Yeniden planla', ayrinti: '', kim: '', t: 1, isler: ['Z'], geri: [] };
+    const yalnizZ = async (c: Calisma, e: Emirler) => {
+      const r = await degerlendirmeYap({ calisma: { ...c, bekleyen: [...(c['bekleyen'] as object[]), z] }, kayit: kayit(e), kaynak: kaynak(), bugun: '2026-10-19', istek: { tur: 'plan-uygula', isler: ['Z'] } }, AN);
+      const s = degerlendirmeSonucu.parse(r && !('hata' in r) ? r.sonuc : r);
+      return s.tur === 'plan-uygula' ? { ops: s.plan['ops'] as Record<string, Is> } : assert.fail(s.tur);
+    };
+    const e = { ...UC, Z: '30:60' };
+    assert.deepEqual(cizelge(await yalnizZ(tasi(planli(e), 'O3.10', ['O3.10']), e)), ['O1 8-10', 'O2 10-12', 'O3 12-14']);
+    const iki = { P1: '11:120', P2: '11:120', P3: '11:120', Z: '30:60' }, c = planli(iki), once = c['plan'] as Sonuc;
+    const s = await yalnizZ(tasi(c, 'P1.10', ['P1.10'], once.ops['P1.10']!.m === '110' ? '111' : '110'), iki);
+    for (const m of ['110', '111']) assert.deepEqual(cizelge(s, m), cizelge(once, m), m);
   });
 
   test('T20: iki listede duran iş motorda da ilk listesinin makinesindedir', async () => {

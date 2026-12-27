@@ -4,7 +4,7 @@ import type { SiraKarti } from './yerlestirme.ts';
 import { yenidenPlanlanacaklar } from './yol.ts';
 
 // Baştan kur penceresinin saf kuralları (3600): kapsam, ne yerinde kalır, ne dizilir, düğmenin yazısı ve pasif nedeni.
-// Seçilmeyen siparişler yerinde kalır (sunucuda `!hepsi` kilidi); burada yalnız istenen emirlerin kimlikleri ve sayıları çıkar.
+// Seçilmeyen siparişlerin sırası korunur, saatleri kayabilir (sunucu, 5318 a); burada yalnız istenen emirlerin kimlikleri ve sayıları çıkar.
 export type BastanKurKapsami = 'tum' | 'geride' | 'secili';
 // secili: bütünüyle seçilen kartlar; seciliEmir (4211): kartı seçilmeden tek tek seçilen emirler (kartın öteki emirleri yerinde kalır).
 export interface BastanKurIstegi { kapsam: BastanKurKapsami; secili: readonly string[]; seciliEmir?: readonly string[]; kilitDiz: boolean; baslamisDiz?: boolean }

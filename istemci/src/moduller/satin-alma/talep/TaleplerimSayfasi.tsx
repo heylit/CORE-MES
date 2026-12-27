@@ -109,7 +109,7 @@ export function TaleplerimSayfasi() {
     return (
       <div className="sa-talep">
         <LogoTalepBelgesi key={logoKayitNo} logoKayitNo={logoKayitNo} talepler={liste} okunuyor={talepler.isFetching} tazele={listeyiTazele}
-          talebeGit={talebeGit} listeye={() => { adresYaz({}); }} />
+          talebeGit={talebeGit} listeye={() => { adresYaz((eski) => { const y = new URLSearchParams(eski); y.delete('logo'); return y; }); }} />
       </div>
     );
   }
@@ -123,7 +123,7 @@ export function TaleplerimSayfasi() {
       <EksikKaynaklar kaynaklar={kaynaklar} {...(gosterilecekYok ? {} : { etkisi: 'Liste eksiktir.' })} />
       {gosterilecekYok ? null : <TalepListesi talepler={liste} onTalepler={onTalepGorur ? (onTalepler.data?.onTalepler ?? []) : []} yukleniyor={talepler.isPending} gelmeyen={gelmeyenKaynaklar(kaynaklar)}
         durum={durum} durumYaz={durumYaz}
-        logo={bekleyenler.data ? { veri: bekleyenler.data, belgeAc: (b) => { adresYaz({ logo: String(b.logoKayitNo) }); }, tazele: listeyiTazele } : null}
+        logo={bekleyenler.data ? { veri: bekleyenler.data, belgeAc: (b) => { adresYaz((eski) => { const y = new URLSearchParams(eski); y.set('logo', String(b.logoKayitNo)); return y; }); }, tazele: listeyiTazele } : null}
         sec={(t) => seciliYaz(t.id)} cevir={onTalepGorur ? (l) => form.yeni(l) : null} yoksay={onTalepGorur ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />}
       {form.pencere}
       {yoksay.pencere}

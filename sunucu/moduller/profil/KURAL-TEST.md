@@ -1,6 +1,6 @@
 # Kural -> test (profil)
 
-Testler: `kurallar.test.ts` (saf), `profil.test.ts` ve `geri-bildirim-merkezi.test.ts` (gerçek PostgreSQL, gerçek giriş), `istemci/src/moduller/profil/profil.test.tsx`.
+Testler: `kurallar.test.ts` (saf), `profil.test.ts`, `liste-gorunumu.test.ts` ve `geri-bildirim-merkezi.test.ts` (gerçek PostgreSQL, gerçek giriş), `istemci/src/moduller/profil/profil.test.tsx`.
 
 | Kural | Test |
 |---|---|
@@ -19,6 +19,13 @@ Testler: `kurallar.test.ts` (saf), `profil.test.ts` ve `geri-bildirim-merkezi.te
 | PRF-7 Sık kullanılanlar kişinindir (2951): seçilen sırayla tutulur, kayıt yoksa boş ve sürüm 0; sürümle yazılır; en çok 10 sayfa | `PRF-7: kaydı olmayan kişinin ...`; `PRF-7: sık kullanılanlar oturum ister ...`; `PRF-7: sık kullanılanlar seçilen sırayla, sürümle yazılır ...`; `profil_menu_tercihi_sayfalar_sinir` kısıtı |
 | PRF-8 Seçilen her yol bilinen bir menü sayfasıdır; bilinmeyen yol reddedilir | `PRF-8: bilinmeyen menü sayfaları ayıklanır`; `PRF-8: menü gövdesi başka kişiyi seçemez ...` |
 | PRF-9 Liste kişinin açabildiği sayfalara süzülür: açamadığı sayfa kaydedilmez, yetkisi kalkan sayfa okurken dönmez; yetki modeli değişmez | `PRF-9: liste kişinin açabildiği sayfalara süzülür ...` (kural ve uç testi) |
+| PRF-10 Bir listede en çok 12, bütün listelerde en çok 300 kayıtlı görünüm (5240); iki sınırın iletisi ayrı, var olanı yenilemek sınıra takılmaz, iki cihaz aynı anda sınırı aşamaz | `PRF-10 ...` (saf); `PRF-10: listede 13. ve toplamda 301. ...`; `PRF-10: aynı anda kaydeden ikinci cihaz ...` |
+| PRF-11 Görünümün değeri nesnedir, içeriği yorumlanmaz; boyut veritabanının saklayacağı metinden ölçülür (65536 bayt) | `PRF-11 ...` (saf ve uç); `profil_liste_gorunumu_deger_sinir`, `_tablo_gecerli`, `_ad_gecerli`, `_ad_tekil` kısıtları |
+| PRF-12 Taşınan görünüm aynı değerle duruyorsa yeniden yazılmaz; ad doluysa boş ilk "(n)", 40 karaktere sığmayan ad kısalır | `PRF-12 ...` (saf ve uç) |
+| PRF-13 Taşınamayan görünüm sırası ve nedeniyle döner, ötekileri durdurmaz | `PRF-13 ...` |
+| PRF-14 Kayıtlı görünüm kişinindir: dört uç yalnız oturumdaki kişiyi okur ve yazar; aynı adla kaydetmek yerinde yeniler | `PRF-14 ...` |
+| PRF-15 Dört uç ekrandaki kişinin numarasını da ister; oturumdakinden ayrıysa 409 döner, hiçbir hesap değişmez | `PRF-15 ...`; `gorunum-sekmeleri.test.tsx` "öteki sekmede başkası girince ..." |
+| PRF-16 Telefon profilindeki cihaz yalnız okur (kaydet, sil, taşı 403) ve yalnız telefonda açık listelerin görünümünü alır: `stok:` ile başlayanlar ve `uretim-tablosu-hazirlik`; ötekine boş liste döner (ADR 0003) | `PRF-16 ...` (saf ve uç); `PRF-14, PRF-16: dört uç ...`; `telefon kapsamı ...`; `gorunum-sekmeleri.test.tsx` "Telefon profilindeki cihaz ..." |
 | GBM-1 Takip satırı olmayan kayıt yenidir | `GBM-1 ...`; `hareketler yalnız eklenir; takip kayıtsız açılmaz` |
 | GBM-2 Yanıt açık kaydı yanıtlandıya taşır; çözülmüş ve kapanmış değişmez | `GBM-2 ...`; `GBM-2/3: yanıt rol adıyla imzalanır ...` |
 | GBM-3 İmza: yönetici olmayan rollerden sıraca ilkinin adı, yoksa "Yönetim" (karar 2192-2 b) | `GBM-3 ...`; `GBM-2/3 ...` |

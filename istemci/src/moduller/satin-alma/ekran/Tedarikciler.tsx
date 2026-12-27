@@ -1,18 +1,17 @@
 import { useState } from 'react';
 import { KilitliSutunNotu, Rozet, SayfaBasligi, Tablo, YETKI_ADI, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { EMPTY_STATS, perfScore, supplierStats, type SupplierStat } from '../merkez/calc.ts';
 import { SUP_STATUS } from '../merkez/constants.ts';
-import { S, V } from '../merkez/store.ts';
+import { S } from '../merkez/store.ts';
 import type { Supplier, SupplierStatus } from '../merkez/tipler.ts';
 import { eylemCalistir, go } from '../merkez/ui.ts';
 import { fiyatKilitli, nf0, nf1, norm, parseNum, pct, short } from '../merkez/util.ts';
-import { render } from '../merkez/views.ts';
 import { useSaIzgara } from './izgara.tsx';
 
 // 3906 b: tedarikçi karnesi Malzeme Kataloğu'nun ızgarasıyla; sayılar merkezin karnesinden (supplierStats), işlemler merkezin eylemleriyle.
 interface Satir { s: Supplier; st: SupplierStat; p: number | null }
-const degistir = (f: () => void) => { f(); render(); };
 const DURUM_TONU: Record<SupplierStatus, RozetTonu> = { approved: 'tamam', trial: 'bilgi', suspended: 'hata', unregistered: 'pasif' };
 const durumAdi = (s: Supplier) => s.kaliteDurumu ?? SUP_STATUS[s.status];
 const yer = (s: Supplier) => [(s.categories || []).join(', '), s.city].filter(Boolean).join(', ');
@@ -29,11 +28,12 @@ const DEGER: Record<string, (s: Satir) => string | number> = {
 };
 
 export function Tedarikciler() {
+  const [ara, araYaz] = useAdresAramasi();
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const kilit = fiyatKilitli();
   const karne = supplierStats();
   const hepsi = Object.values(S.suppliers);
-  const q = norm(V.sq.trim());
+  const q = norm(ara.trim());
   const liste = hepsi
     .filter((s) => !q || norm([s.name, (s.categories || []).join(' '), s.contact, s.city].join(' ')).includes(q))
     .map((s): Satir => ({ s, st: karne[s.id] ?? EMPTY_STATS, p: perfScore(s.id) }))
@@ -88,9 +88,9 @@ export function Tedarikciler() {
   ];
   const sutunlar = tumSutunlar.filter((x) => !(kilit && x.anahtar === 'harcama'));
   const izgara = useSaIzgara('satin-alma-tedarikciler', sutunlar, {
-    simdiki: () => ({ sq: V.sq, siralama }),
+    simdiki: () => ({ sq: ara, siralama }),
     uygula: (d) => {
-      if (typeof d.sq === 'string') degistir(() => { V.sq = d.sq as string; });
+      if (typeof d.sq === 'string') araYaz(d.sq);
       const s = d.siralama as Partial<Siralama> | null | undefined;
       siralamaYaz(s && typeof s.alan === 'string' && (s.yon === 'artan' || s.yon === 'azalan') ? { alan: s.alan, yon: s.yon } : null);
     },
@@ -110,7 +110,7 @@ export function Tedarikciler() {
         bosMesaj={hepsi.length ? 'Bu aramaya uyan tedarikçi yok.' : 'Tedarikçi listesi boş. Firma, Müşteriler ve Tedarikçiler kaydından Tedarikçi ekle ile seçilir.'}
         siralama={siralama} siralamaDegistir={siralamaYaz}
         arac={{
-          arama: { deger: V.sq, degistir: (v) => degistir(() => { V.sq = v; }), etiket: 'Tedarikçi ara', yerTutucu: 'Firma, kategori, şehir' },
+          arama: { deger: ara, degistir: araYaz, etiket: 'Tedarikçi ara', yerTutucu: 'Firma, kategori, şehir' },
           ...izgara.arac,
         }}
       />

@@ -45,7 +45,8 @@ export { CokSatir, Girdi, IsaretKutusu, Secim, type Secenek } from './Alan.tsx';
 export { FormBolumu, FormEylemleri, FormHucre, FormIzgara, ZorunluNotu, type FormGenisligi, type FormHatasi } from './FormDuzeni.tsx';
 export { AcKapa } from './AcKapa.tsx';
 export { AsamaSeridi } from './AsamaSeridi.tsx';
-export { Pencere } from './Pencere.tsx';
+export { Pencere, YaziSorusu } from './Pencere.tsx';
+export { useYaziIzi } from './yazi-izi.ts';
 export { KodOkuyucu } from './KodOkuyucu.tsx';
 export { miktarUyarisi, useMiktardaOkutma, useMiktarKorumasi } from './miktar-okutma.ts';
 export { EtiketBilgisi, type EtiketDurumu } from './EtiketBilgisi.tsx';
@@ -53,7 +54,7 @@ export { useOkutmaGecmisi, okutmaSesi, type OkutmaGecmisi, type OkutmaKaydi, typ
 export { KOMUT_YOK, TUS_ARASI_MS, useOkuyucuKomutu, type KomutIsleyici, type KomutSonucu } from './okuyucu-komutu.ts';
 export { ParolaPenceresi } from './ParolaPenceresi.tsx';
 export { Menu, type MenuOgesi } from './Menu.tsx';
-export { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
+export { GorunumSekmeleri, GorunumSeridi } from './GorunumSekmeleri.tsx';
 export { OnayPenceresi } from './OnayPenceresi.tsx';
 export { benzerFirmaOku, useBenzerFirmaOnayi, type BenzerFirmaSonucu, type VarOlanSecimi } from './BenzerFirmaOnayi.tsx';
 export { AsimOnayi, type AsimSatiri } from './AsimOnayi.tsx';

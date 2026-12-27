@@ -112,4 +112,29 @@ describe('plan (gerçek PostgreSQL): ek mesai taslakta', () => {
     assert.ok(kaldir.senaryolar.some((x) => x.id === p.taslak!.id));
     assert.deepEqual((await planOku(p.taslak!.id)).ekMesai!.satirlar, (await planOku()).ekMesai!.satirlar, 'kaydı kaldırmak canlının ek vardiyasına döndürür');
   });
+
+  // Bölünmüş iş motorsuz dizilir: saatini bağlamın takvimi verir. Takvim, aynı yazmada eklenen ek vardiyayı görmelidir.
+  test('5301: bölünmüş iş, aynı yazmada eklenen ek vardiyanın saatlerine dizilir; yer, ek vardiya önceden yazılmış gibi aynıdır', async () => {
+    const merkez = (await tamam<{ id: number }>(c.yonetici, 'POST', '/is-merkezleri', { kod: 'EMB-IM', ad: 'Deneme bölünmüş ek mesai', aciklama: null })).id;
+    const ist = (await tamam<{ id: number }>(c.yonetici, 'POST', '/istasyonlar', { kod: 'EMB-I', ad: 'Deneme bölünmüş', isMerkeziId: merkez })).id;
+    const makine = (await tamam<{ id: number }>(c.yonetici, 'POST', '/makineler', { kod: 'EMB-M', ad: 'Deneme bölünmüş makine', istasyonId: ist })).id;
+    const vardiyaAc = async (ad: string, baslangic: string, bitis: string) =>
+      (await tamam<{ vardiyalar: { id: number; ad: string }[] }>(c.yonetici, 'POST', '/vardiyalar', { ad, baslangic, bitis, molalar: [], aktif: true })).vardiyalar.find((x) => x.ad === ad)!.id;
+    const kisa = await vardiyaAc('EMB sabah', '08:00', '12:00'), ogle = await vardiyaAc('EMB ogle', '12:00', '20:00');
+    for (let gun = 1; gun <= 7; gun++) await tamam(c.yonetici, 'POST', '/vardiya-matrisi/degistir', { isMerkeziId: merkez, gun, vardiyaId: kisa, acik: true });
+    const [is] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: makine }, ayarSuresiDk: 60, birimSureDk: 33 })], 20);
+    const p = await taslaktaOner();
+    const y0 = p.yerlesimler.find((x) => x.isEmriId === is)!;
+    const isler = [1, 2].map((no) => ({ emirNo: y0.emirNo, opNo: y0.opNo, dondurulmus: false, elle: false, parca: { no, adet: 10 } }));
+    const kuyruklar = [{ kaynak: { tur: 'makine', id: makine }, baslangic: ileriAn(1, 8).toISOString(), isler }];
+    const yerler = async (ek: { ekMesai?: unknown[] }) => {
+      const { taslak } = await planOku(p.taslak!.id);
+      await tamam(c.planlama, 'POST', '/plan/kuyruklari-yaz', { taslak: { id: taslak!.id, surum: taslak!.surum }, kuyruklar, ...ek });
+      return (await planOku(p.taslak!.id)).yerlesimler.find((x) => x.isEmriId === is)!.parcalar!.map((x) => [x.baslangic, x.bitis]);
+    };
+    const eksiz = await yerler({});
+    const ekli = await yerler({ ekMesai: [1, 2, 3].map((n) => ({ makineId: makine, gun: tesisGunu(ileriAn(n, 8)), vardiyaId: ogle })) });
+    assert.ok(Date.parse(ekli.at(-1)![1]!) < Date.parse(eksiz.at(-1)![1]!), `ek vardiya bölünmüş işi öne çeker: ${JSON.stringify({ eksiz, ekli })}`);
+    assert.deepEqual(ekli, await yerler({}), 'ek vardiya taslakta yazılıyken yeniden dizilince yer değişmez');
+  });
 });
