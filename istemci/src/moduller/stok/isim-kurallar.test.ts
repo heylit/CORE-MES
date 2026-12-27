@@ -33,6 +33,9 @@ describe('4868 İşim: malzemenin parçaları', () => {
     expect(parcalar(m({ yolda: '30.000' }))).toEqual([['Yolda', 30, null]]);
     expect(parcalar(m({ yolda: '20.000' }), { gelenler: [gelen(1, '5.000')] })).toEqual([['Geldi', 5, 'al'], ['Yolda', 15, null], ['Eksik', 10, 'iste']]);
   });
+  it('5350: başkasının işi olan gelen de istasyonun ekranında alınır, ikinci kez istenmez', () => {
+    expect(parcalar(m({ yolda: '30.000' }), { gelenler: [gelen(1, '30.000', { baskasinin: true })] })).toEqual([['Geldi', 30, 'al']]);
+  });
   it('önceki adımın parçası istenmez: orada duran alınır, kalanı önceki adımda yazar', () => {
     const onceki = { ...s({ malzemeId: 7, statuId: 1, miktar: '20.000' }), kaynak: { id: 2, kod: 'IST-2', ad: 'Torna' } };
     expect(parcalar(m({ tasinan: true }), { gelecek: [onceki] })).toEqual([['Önceki istasyonda', 20, 'cek'], ['Önceki adımda', 10, null]]);

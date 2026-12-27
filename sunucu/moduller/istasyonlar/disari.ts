@@ -219,6 +219,10 @@ export const ekiplerinUyeleri = async (db: Db, ekipIdleri: readonly number[]): P
 // Seçimde süzgeç için isMerkeziIzinliMi kullanılır.
 export const kisininIzinliIsMerkezleri = (db: Db, kisiId: number): Promise<number[]> =>
   servis.izinliIsMerkezleri(db, kisiId);
+// Toplu biçimi (5350): yalnız etkin ve girişli kişiler verilir; haritada olmayan kişinin kısıtı yoktur. kisilerinIzinliIsMerkezleri'nden farkı
+// yetkinliğin kısıta eklenmesidir (kapsam denetimi bunu okur).
+export const kisilerinKapsamKisiti = (db: Db, kisiIdler: readonly number[]): Promise<Map<number, number[]>> =>
+  servis.kisilerinKapsamKisiti(db, kisiIdler);
 
 // Operasyon tipi kataloğu (IS11), koda göre sıralı. Varsayılan yalnız aktifler; pasifler, eski kaydın tipini adıyla göstermek içindir.
 export const operasyonTipleri = (

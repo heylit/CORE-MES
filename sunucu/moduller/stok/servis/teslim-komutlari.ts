@@ -2,7 +2,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { UygulamaHatasi, bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { type Kullanici, islemVarMi } from '#cekirdek/yetki.ts';
-import { kapsamSuzgeci, kapsamdaMi } from '#cekirdek/kapsam.ts';
+import { kapsamdaMi } from '#cekirdek/kapsam.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
@@ -99,13 +99,14 @@ import {
   teslimEmriCoz,
 } from './rezerv-emri.ts';
 import {
+  atananIstasyonlar,
   banaGelenler,
   birakmaItirazSuresi,
   istenebilirKart,
   kalaniAc,
   kapsamOku,
-  kapsamdakiIstasyonlar,
   kisiKoduCoz,
+  kutununGelenleri,
   serbestDenetle,
   teslimOku,
   yerCoz,
@@ -114,12 +115,10 @@ import { adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
 import { rezerveyiAsmasin } from './rezerve.ts';
 import { istasyondakiSerbest, tasinanGirdileri } from './uretim-hazirligi.ts';
 
-// Kutunun rozet sayısı: bana gelen yoldaki teslimler.
+// Kutunun rozet sayısı: bana gelen yoldaki teslimler; başkasının işi olan sayılmaz (5350).
 export async function gelenTeslimSayisi(db: Db, k: Kullanici): Promise<number> {
-  const kapsam = await kapsamOku(db, k.id);
-  const istasyonlar = await kapsamdakiIstasyonlar(db, kapsam);
-  const sinirsiz = kapsamSuzgeci(kapsam) === null;
-  return (await sorgular.yoldakiGelenler(db, sinirsiz ? null : istasyonlar.map((i) => i.id), islemVarMi(k, 'stok.transfer')).then((l) => banaGelenler(db, k, l))).length;
+  const { gelenler, baskasinin } = await kutununGelenleri(db, k, await atananIstasyonlar(db, k.id));
+  return gelenler.length - baskasinin.size;
 }
 
 // Emre giden malzeme kartla gider (615-2 a, 633 b). Bu yol kartı kendisi açar: emir ve lotun açık kartı yoksa kart açılır (lotsuzda
