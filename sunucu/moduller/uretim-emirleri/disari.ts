@@ -380,6 +380,8 @@ export const kararBekleyenAdimlariKilitle = (db: Db, id: number, isEmriId?: numb
 // 3894: adım başına sağlam ve karar bekleyen toplamı (terminal sayacı); sayımı olmayan adım 0 ile gelir.
 export const adimSaglamlari = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> => servis.adimSaglamlari(db, isEmriIdleri);
 export const hazirligiDuranAdimlar = servis.hazirligiDuranAdimlar;
+// 5347: verilen adımlardan Hazırlık'tan (ayardan) geçmiş olanlar; terminal şeridinin Hazırlık tiki bundandır.
+export const ayariYapilanAdimlar = servis.ayariYapilanAdimlar;
 export const adimSaglamVeRedleri = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; red: number }>> => servis.adimSaglamVeRedleri(db, isEmriIdleri);
 // 5099: SmartES sayılarıyla karşılaştırılan sağlam ve hatalı; emrin açıldığı an (yoksa null).
 export const adimUretilenleri = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; hatali: number }>> => servis.adimUretilenleri(db, isEmriIdleri);

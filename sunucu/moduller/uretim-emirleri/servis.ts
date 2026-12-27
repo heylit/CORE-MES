@@ -1880,6 +1880,11 @@ export async function hazirligiDuranAdimlar(db: Db, isEmriIdleri: readonly numbe
   }));
 }
 
+// Verilen adımlardan Hazırlık'tan geçmiş olanlar; listede olup burada bulunmayan adımın ayar kaydı yoktur.
+export async function ayariYapilanAdimlar(db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> {
+  return new Set(isEmriIdleri.length === 0 ? [] : (await sorgular.ayarliAdimlariGetir(db, isEmriIdleri)).map((x) => x.isEmriId));
+}
+
 // adimSaglamlari ile aynı sağlam; red: ilk parça kararıyla sağlamdan düşen adet (SmartES onu saymış olabilir, kararı bilmez).
 export async function adimSaglamVeRedleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; red: number }>> {
   return new Map((await sorgular.adimSayaclariGetir(db, isEmriIdleri)).map((x) => [x.isEmriId, { saglam: x.saglam + x.kararBekliyor, red: x.red }]));
