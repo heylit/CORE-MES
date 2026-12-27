@@ -15,7 +15,7 @@ const OPERATOR: Hesap = 'ornek.operator1';
 export const SON_ADIM = 'yönetim belgesi günü: bütün işler kapandı';
 const YAYIMLAMA = 'belge-merkezi.yonetim-yayimla';
 
-async function pdfYukle(k: Kol, rol: Hesap, dosyaAdi: string): Promise<{ ozet: string; dosyaAdi: string }> {
+export async function pdfYukle(k: Kol, rol: Hesap, dosyaAdi: string): Promise<{ ozet: string; dosyaAdi: string }> {
   const veri = Buffer.from(`%PDF-1.4\n% ${k.b.rastgele.kod('pdf')}\n%%EOF\n`);
   const ozet = createHash('sha256').update(veri).digest('hex');
   const cevap = kayit(await k.iste(rol, 'dosya sunucuda var mı sor', 'POST', '/dosyalar/eksikler', { ozetler: [ozet] }))['eksikler'];
