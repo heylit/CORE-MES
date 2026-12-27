@@ -403,7 +403,9 @@ export async function hurdayiYaz(db: Db, g: HurdaYansimasi, duzeltme: HurdaDuzel
       if (miktar <= 0n) continue;
     }
     await korumali(async () => {
-      if (fark > 0n) await hurdaHmDus(db, y, miktar, adaylar, p.tasinan, kendiHali, p.miras === undefined ? undefined : { ...p.miras, miktar: p.miktar, ...(p.bolen === undefined ? {} : { bolen: p.bolen }), ...(p.oran === undefined ? {} : { oran: p.oran }), oncekiIstenen: await hurdadanOnceIstenen(db, g, p, onceki) }, { birim: gelenBirimi(p.miktar, p.bolen, p.oran), sayilan: onceki + fark });
+      // Yerine konan parça stoktan gerçekten çıkmıştı: üst işte karşılanmış sayılıp kabul edilmez.
+      const yerinden = duzeltme !== null && !duzeltme.eksikler.has(p.malzemeId);
+      if (fark > 0n) await hurdaHmDus(db, y, miktar, adaylar, p.tasinan, kendiHali, p.miras === undefined || yerinden ? undefined : { ...p.miras, miktar: p.miktar, ...(p.bolen === undefined ? {} : { bolen: p.bolen }), ...(p.oran === undefined ? {} : { oran: p.oran }), oncekiIstenen: await hurdadanOnceIstenen(db, g, p, onceki) }, { birim: gelenBirimi(p.miktar, p.bolen, p.oran), sayilan: onceki + fark });
       else {
         const gereken = await hurdadanOnceIstenen(db, g, p, onceki);
         const yer = p.miras !== undefined ? null : (havuzdan === null ? null : zincirinYeri(z, havuz, gereken)) ?? { malzemeId: p.malzemeId, havuz: gelen, hedef: statuId, aile: await birimi(db, g.uretimEmriId), gereken,

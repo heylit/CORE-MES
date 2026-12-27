@@ -28,6 +28,7 @@ import {
   isEmriPlanBilgileri,
   refakatKartiSayimlari,
 } from '../uretim-emirleri/disari.ts';
+import { sayimdanSonraHurdayiDus } from './servis/hurda-takasi.ts';
 import * as servis from './servis.ts';
 import { kollarinLotlari } from './servis/kol-emri.ts';
 import * as sorgular from './sorgular.ts';
@@ -360,7 +361,11 @@ export const uretimGirdiUyarisi = (db: Db, g: Parameters<typeof servis.uretimGir
 export const uretimSayimiYansit = async (db: Db, g: servis.UretimSayimiYansimasi): Promise<void> => { await uretimSayimiYansitUyarili(db, g); };
 // Aynısı, sayım cevabına giden uyarıyla (kart #157): dinleyici dönüş alınca kablolama buna geçer; o zamana kadar uyarı yalnız harekette.
 export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimasi): Promise<{ uyari: string | null }> =>
-  cozumKapsaminda(db, () => akistan(db, 'terminal', () => servis.uretimSayimiYansit(db, g)));
+  cozumKapsaminda(db, () => akistan(db, 'terminal', async () => {
+    const sonuc = await servis.uretimSayimiYansit(db, g);
+    await sayimdanSonraHurdayiDus(db, g.kisiId, g.uretimEmriId);
+    return sonuc;
+  }));
 // 4531 D3c2: SmartES emrinin açılış devri (uretim-emirleri çözücüsü; kablolama bağlar).
 export const smartesAcilisDevri = (db: Db, g: Parameters<typeof servis.smartesAcilisDevri>[1]): Promise<boolean> => akistan(db, 'terminal', () => servis.smartesAcilisDevri(db, g));
 // 4679: aynı emrin fason önünde bekleyen parçası (uretim-emirleri çözücüsü; kablolama bağlar). Akış adı konmaz: giriş Stok Merkezi'nden
@@ -409,7 +414,11 @@ export type { HurdaSayimiYansimasi } from './servis.ts';
 export const hurdaSayimiYansit = async (db: Db, g: servis.HurdaSayimiYansimasi): Promise<void> => { await hurdaSayimiYansitUyarili(db, g); };
 // Aynısı, sayım cevabına giden uyarıyla (601 a): önceki adımın parçası istasyonda yoksa eksiye düşüldüğü söylenir (sağlam sayımdaki gibi).
 export const hurdaSayimiYansitUyarili = (db: Db, g: servis.HurdaSayimiYansimasi): Promise<{ uyari: string | null }> =>
-  cozumKapsaminda(db, () => akistan(db, 'terminal', () => servis.hurdaSayimiYansit(db, g)));
+  cozumKapsaminda(db, () => akistan(db, 'terminal', async () => {
+    const sonuc = await servis.hurdaSayimiYansit(db, g);
+    await sayimdanSonraHurdayiDus(db, g.kisiId, g.uretimEmriId);
+    return sonuc;
+  }));
 // Emrin istasyondan teslim edilen miktarı (yoldaki ve alınan); istasyondan hiç teslim olmadıysa null.
 // Arkon'dan operatörün gönderdiği numune (karar 115 a, 125 a): teslim kaydı; engel değildir, yazılamazsa neden döner.
 export type { NumuneTeslimi, NumuneTeslimSonucu } from './servis.ts';

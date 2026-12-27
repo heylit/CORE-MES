@@ -58,6 +58,7 @@ import { uretimGirisi } from './giris.ts';
 import { sktBugun } from './ortak.ts';
 import { refakatKartlariniBirlestir } from './refakat.ts';
 import { isinArtanIstekleriniKapat } from './artan-istegi.ts';
+import { hurdayiKardestenDus, kardesinHurdasiniGeriVer, takasiKilitle } from './hurda-takasi.ts';
 import { adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
 import { adimdaKalanlar, artanAyrilan } from './miras.ts';
 import { acikRezerveler, kullanilabilirStatu } from './rezerve.ts';
@@ -256,12 +257,15 @@ async function emrinIstekleriniKapat(db: Db, uretimEmriId: number, kisiId: numbe
 }
 // 5219: bölünen işin artık istemediği parça, ailenin onayla fazla gönderdiğinin eksisini kapatır. Ayrılanı kalktıktan sonradır.
 export async function emirBittiYansit(db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<void> {
+  await takasiKilitle(db, olay.uretimEmriId);
   await emirKapandi(db, olay.uretimEmriId, olay.kisiId, EMIR_BITTI_NEDENI);
   await isBitinceAileninEksisiniKapat(db, olay.kisiId, olay.uretimEmriId);
+  await hurdayiKardestenDus(db, olay.kisiId, olay.uretimEmriId);
 }
 // 5098: emrin son bitişinde kalkan ayırması, açık işlere ayrılmamış serbest stok kadar geri gelir. Emir kilidi çağırandadır, ayırma kilitleri
 // malzeme sırasıyla alınır; başka işin ayrılanına dokunulmaz.
 export async function ayirmayiGeriVer(db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<'yok' | 'tam' | 'eksik'> {
+  await kardesinHurdasiniGeriVer(db, olay.kisiId, olay.uretimEmriId);
   const kalkan = await sorgular.sonBitisteKalkanAyrilan(db, olay.uretimEmriId, EMIR_BITTI_NEDENI, BITIS_GERI_ALINDI_NEDENI);
   for (const m of new Set(kalkan.map((x) => x.malzemeId))) await sorgular.rezerveKilidi(db, m);
   let eksik = false;
@@ -279,6 +283,7 @@ export async function ayirmayiGeriVer(db: Db, olay: { uretimEmriId: number; kisi
   return kalkan.length === 0 ? 'yok' : eksik ? 'eksik' : 'tam';
 }
 export async function emirIptalYansit(db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<void> {
+  await takasiKilitle(db, olay.uretimEmriId);
   // 4641 D2 (Risk D2 soru 1): kol iptal olunca kullanılmamış ayrılanı açık üst emre döner (parça üstün işidir); serbest kalsa üstün sonraki
   // sayımı eksik çıkar ya da parça başka emre kayardı. Üst kapalıysa (ya da emir kol değilse) bugünkü gibi bırakılır.
   const ustId = (await uretimEmriOzeti(db, olay.uretimEmriId))?.ustEmirId ?? null;
@@ -290,6 +295,7 @@ export async function emirIptalYansit(db: Db, olay: { uretimEmriId: number; kisi
     await ayrilaniTasi(db, olay.uretimEmriId, ust.id, olay.kisiId, 'Kol iptal');
   }
   await emirKapandi(db, olay.uretimEmriId, olay.kisiId, 'Emir iptal edildi');
+  await hurdayiKardestenDus(db, olay.kisiId, olay.uretimEmriId);
   await sorgular.emrinAcikRefakatPartileriniKapat(db, olay.uretimEmriId, olay.kisiId);
 }
 // 4641 D2 (Risk D2 kod): Hatalı -1 kolu iptal yazar (emir iptal olayı yok); bölmede kola geçen ayrılan üste döner.
