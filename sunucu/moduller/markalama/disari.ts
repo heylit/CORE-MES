@@ -22,7 +22,7 @@ export { parcaninMarkalamaSurumleri as parcaninMarkalamaTanimlari, type Markalam
 // 4944: ECO kapanışının seri kanıtı; bağı kablolama kurar, yetki denetlemez.
 export { emirSeriOzetleri, type EmirSeriOzeti } from './sorgular.ts';
 // ECO kapısı (3908): Değişiklik Yönetimi kablolamada bağlar (o modül markalamayı ithal eder).
-export { markalamaEcoKapisiKaydet, type MarkalamaEcoKapisi, type MarkalamaEcoKapisiGirdisi } from './servis.ts';
+export { markalamaEcoKapisiKaydet } from './servis.ts';
 // Hatalı markalamanın emre yazılmış hurdası; üretim emirleri sayım düzeltmesinde taban sayar (kablolama/uretim-emirleri.ts bağlar).
 export { hataliMarkaHurdalari } from './servis.ts';
 // 4961: sonradan hurdaya ayrılan parçanın sayımını ve stoğunu yazan (stok); bağı kablolama/markalama.ts kurar.

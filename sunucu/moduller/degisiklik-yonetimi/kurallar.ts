@@ -1,6 +1,6 @@
-import { ECN_BOLUMLERI, HEDEF_IS_GUNU, ecnAsilabilirMi, kapatilabilirMi, KARAR_KODLARI, MRB_KODLARI, OGE_TURU_ADLARI, TEKIL_OGE_TURLERI, mrbKarariMi, onerilenSinif } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ECN_BOLUMLERI, KURUL_BIRIMLERI, KURUL_BIRIM_ADLARI, KURUL_BIRIM_ISLEMLERI, HEDEF_IS_GUNU, ETKI_DEGERI_ADLARI, kapatilabilirMi, KARAR_KODLARI, MRB_KODLARI, OGE_TURU_ADLARI, TEKIL_OGE_TURLERI, mrbKarariMi, onerilenSinif } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
-  Aciliyet, Cevap, EcnBolumu, EmirDurumu, GorevIslemi, HatAsamasi, EtkiAnalizi, FaiTuru, Gecerlilik, KapanisKosulu, KararHedefi, KararKodu, KararModu, KosulHali, OgeTuru, Sinif,
+  Aciliyet, Cevap, EcnBolumu, EmirDurumu, GorevIslemi, HatAsamasi, EtkiAnalizi, FaiTuru, Gecerlilik, KapanisKosulu, KurulBirimi, KurulHakki, KurulHali, KurulKarari, KararHedefi, KararKodu, KararModu, KosulHali, OgeTuru, Sinif,
   BelgeUyumHali, SiniflandirmaSorusu, TalepDurumu, UyumHali,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
@@ -32,7 +32,7 @@ export function emirAdimiUygunMu(adim: keyof typeof EMIR_ADIMLARI, durum: EmirDu
   return (EMIR_ADIMLARI[adim] as readonly EmirDurumu[]).includes(durum);
 }
 
-// DY-3 (1122 a): talebi açan kişi kendi talebine CCB kararı veremez (görevler ayrılığı).
+// DY-3 (1122 a): talebi açan kişi kendi talebine kurul imzası veremez (görevler ayrılığı).
 export const kendiTalebiMi = (acanKisiId: number, kisiId: number): boolean => acanKisiId === kisiId;
 
 // DY-4: etki analizindeki ilk parça şartı sınıftan gelir.
@@ -43,14 +43,6 @@ export function faiGereksinimi(sinif: Sinif): EtkiAnalizi['fai'] {
 // DY-5: CCB onayından sonra müşteri onayı D1'de istenir; müşteri yetkisini veren bağ yoksa (null) güvenli yön seçilir, istenir.
 export const musteriOnayiIstenirMi = (sinif: Sinif, musteriOnayiGerekir: boolean | null): boolean =>
   sinif === 'D1' && musteriOnayiGerekir !== false;
-
-// Aşama 1: bölümlerin sahibi modüller bağlı değil; bilinmeyen null'dır, boş dizi uydurulmaz.
-export function etkiAnaliziKur(sinif: Sinif, zaman: string): EtkiAnalizi {
-  return {
-    zaman, ustParcalar: null, emirler: null, stok: null, sahada: null, ncProgramlari: null,
-    fai: faiGereksinimi(sinif), musteriOnayiGerekir: null, stoktakiSeri: null, mrbAdayi: null,
-  };
-}
 
 // DY-6: değiştirilebilirlik iki yönde evet değilse yeni parça numarası gerekir; yalnız tasarım sınıfında sorulur. Cevap eksikse bilinmez.
 export function yeniParcaNoGerekirMi(sinif: Sinif, eskiYeniye: Cevap | null, yeniEskiye: Cevap | null): boolean | null {
@@ -124,16 +116,16 @@ export function emirKarariOner(sinif: Sinif, gecerlilik: Gecerlilik | null, e: E
   }
   if (e.durum === 'tamamlandi') {
     return d1
-      ? { kod: 'rework', mod: 'mrb', gerekce: 'Bitmiş ürün eski konfigürasyonda. MRB rework, yedek veya hurda kararı vermeli.' }
+      ? { kod: 'rework', mod: 'mrb', gerekce: 'Bitmiş ürün eski konfigürasyonda. Uygunsuzluk kararı gerekir: yeniden işlem, yedek veya hurda.' }
       : { kod: 'islem_yok', mod: sinif === 'P1' ? 'onayli' : 'otomatik', gerekce: 'Bitmiş ürün değiştirilebilir; olduğu gibi kullanılır.' };
   }
   if (e.durum === 'fasonda') {
     return guclu
-      ? { kod: 'beklet', mod: 'mrb', gerekce: 'Parçalar fasonda. Dönüşte karantina, karar MRB’de.' }
+      ? { kod: 'beklet', mod: 'mrb', gerekce: 'Parçalar fasonda. Dönüşte karantinaya alınır, uygunsuzluk kararı verilir.' }
       : { kod: 'eskiyle_tamamla', mod: 'onayli', gerekce: 'Fasondaki parça değiştirilebilir.' };
   }
   if (e.basladi) {
-    if (d1) return { kod: 'beklet', mod: 'mrb', gerekce: 'Fiziksel parça üretildi. MRB rework, sapma, yedek veya hurda kararı vermeli.' };
+    if (d1) return { kod: 'beklet', mod: 'mrb', gerekce: 'Fiziksel parça üretildi. Uygunsuzluk kararı gerekir: yeniden işlem, sapma, yedek veya hurda.' };
     if (sinif === 'D2') return { kod: 'eskiyle_tamamla', mod: 'onayli', gerekce: 'Değiştirilebilir değişiklik; başlamış emir eski revizyonla biter.' };
     return { kod: 'kalanlari_gecir', mod: sinif === 'P1' ? 'mrb' : 'onayli', gerekce: 'Biten operasyonlar eski rotada kalır, başlamamışlar yeni rotaya geçer.' };
   }
@@ -157,12 +149,50 @@ export function stokKarariOner(sinif: Sinif): KararOnerisi {
     : { kod: 'islem_yok', mod: 'otomatik', gerekce: 'Değiştirilebilir; stok kullanılabilir.' };
 }
 
+// 4943: kararın üretim emrine etkisi. Karar verilmeden emir atölyede durur ("beklet" karar değildir, satır karar bekler).
+export type KararinEmreEtkisi = 'bekliyor' | 'hurda' | 'yeniden' | 'serbest';
+export const kararinEmreEtkisi = (verilen: KararKodu | null): KararinEmreEtkisi =>
+  verilen === null || verilen === 'beklet' ? 'bekliyor' : verilen === 'hurda' ? 'hurda' : verilen === 'yeniden_olustur' ? 'yeniden' : 'serbest';
+
 // DY-25: açık satın alma sipariş satırı (yoldaki malzeme) için öneri (1647). Değiştirilemez değişiklikte yoldaki eski revizyon yeni
 // konfigürasyona hizmet etmez: tedarikçiyle revizyon değişikliği ya da iptal MRB'de kararlaştırılır. Öteki sınıflarda olduğu gibi kullanılır.
 export function siparisKarariOner(sinif: Sinif): KararOnerisi {
   return sinif === 'D1'
-    ? { kod: 'beklet', mod: 'mrb', gerekce: 'Yoldaki malzeme eski revizyonda. Tedarikçiyle revizyon değişikliği ya da iptal MRB’de kararlaştırılmalı.' }
+    ? { kod: 'beklet', mod: 'mrb', gerekce: 'Yoldaki malzeme eski revizyonda. Tedarikçiyle revizyon değişikliği ya da iptal uygunsuzluk kararıyla belirlenmeli.' }
     : { kod: 'islem_yok', mod: 'otomatik', gerekce: 'Değiştirilebilir; yoldaki malzeme kullanılabilir.' };
+}
+
+// DY-34: kurulun gördüğü etki. Emir, stok ve yoldaki malzeme kayıttan gelir; öneriler geçerlilik bilinmeden hesaplanır. Kaynağı olmayan
+// bölüm (üst montaj, sahadaki birim, bitmiş seri, donmuş plan) null'dır, boş dizi uydurulmaz. Müşteri onayı yalnız D1'de sorulur (DY-5).
+type Malzeme = EtkiAnalizi['ustParcalar'] extends readonly (infer M)[] | null ? M : never;
+export interface EtkiVerisi {
+  emirler: readonly { uretimEmriId: number; emirNo: string; malzeme: Malzeme; revizyon: string | null; adet: number; emir: EtkilenenEmir }[];
+  stok: readonly { malzeme: Malzeme; revizyon: string | null; miktar: string; lotNo: string | null }[];
+  siparisler: NonNullable<EtkiAnalizi['siparisler']>;
+  ncProgramlari: string[] | null;
+}
+export type EtkiDegerlendirmesi = Required<Pick<EtkiAnalizi, 'maliyetEtkisi' | 'teslimatEtkisi' | 'etkiNotu'>>;
+const EMIR_HALI_ADLARI: Readonly<Record<EtkilenenEmir['durum'], string>> = {
+  planli: 'Taslak', serbest: 'Planlı', uretimde: 'Üretimde', fasonda: 'Fasonda', tamamlandi: 'Bitti',
+};
+export function etkiAnaliziKur(sinif: Sinif, zaman: string, v: EtkiVerisi, d: EtkiDegerlendirmesi): EtkiAnalizi {
+  const emirler = v.emirler.map(({ emir, ...e }) => {
+    const oneri = emirKarariOner(sinif, null, emir);
+    return { ...e, durum: EMIR_HALI_ADLARI[emir.durum], donmus: null, seriAraligi: null, onerilenKod: oneri.kod, mod: oneri.mod, gerekce: oneri.gerekce };
+  });
+  const kurula = (oneri: KararOnerisi, adet: number): number => (oneri.mod === 'mrb' ? adet : 0);
+  return {
+    zaman, ustParcalar: null, emirler, sahada: null, stoktakiSeri: null, ncProgramlari: v.ncProgramlari,
+    stok: v.stok.map((x) => ({ ...x, yer: null })), siparisler: [...v.siparisler],
+    fai: faiGereksinimi(sinif), musteriOnayiGerekir: sinif === 'D1' ? null : false,
+    mrbAdayi: emirler.filter((e) => e.mod === 'mrb').length + kurula(stokKarariOner(sinif), v.stok.length) + kurula(siparisKarariOner(sinif), v.siparisler.length),
+    ...d,
+  };
+}
+export function etkiOzeti(e: Pick<EtkiAnalizi, 'emirler' | 'stok' | 'siparisler' | 'maliyetEtkisi' | 'teslimatEtkisi'>): string {
+  const etki = (d: EtkiAnalizi['maliyetEtkisi']): string => (d === undefined ? 'bilinmiyor' : ETKI_DEGERI_ADLARI[d].toLocaleLowerCase('tr'));
+  return `Etki analizi: ${e.emirler?.length ?? 0} açık üretim emri, ${e.stok?.length ?? 0} stok kaydı, ${e.siparisler?.length ?? 0} açık satın alma satırı. `
+    + `Maliyet etkisi ${etki(e.maliyetEtkisi)}, teslimat etkisi ${etki(e.teslimatEtkisi)}.`;
 }
 
 // DY-11: hedefe uygulanabilecek kodlar. Bitmiş emirde yeniden oluşturma ve geçirme yok; başlamış emir yeniden oluşturulmaz; yeni parça numarası
@@ -196,6 +226,9 @@ export function topluUygulanirMi(k: KararDurumu): boolean {
   return k.verilenKod === null && k.onerilenKod !== 'beklet' && !mrbKarariMi(k.mod, k.onerilenKod) && k.izinliKodlar.includes(k.onerilenKod);
 }
 
+// DY-35: değişiklik yayınlanınca kendi sayfasında yayınlanmamış yeni revizyon izlenir; yayınlanmadan ve kapandıktan sonra söylenmez.
+export const yayiniIzlenirMi = (durum: EmirDurumu): boolean => durum === 'karar' || durum === 'uygulamada' || durum === 'dogrulama';
+
 // DY-14: emir kendiliğinden ilerler: bütün kararlar verilince uygulamaya, bütün ilk parça şartları onaylanınca doğrulamaya.
 export function emirIlerler(durum: EmirDurumu, kararlarTamam: boolean, faiTamam: boolean): EmirDurumu {
   let d = durum;
@@ -204,7 +237,8 @@ export function emirIlerler(durum: EmirDurumu, kararlarTamam: boolean, faiTamam:
   return d;
 }
 
-export interface KosulSonucu { durum: KosulHali; ayrinti: string | null }
+// asilabilir: tamam olmayan koşulun kanıtı artık oluşamaz, yönetici gerekçeyle aşabilir (DY-29). kayit: kapanış kaydına yazılan bütün liste.
+export interface KosulSonucu { durum: KosulHali; ayrinti: string | null; asilabilir?: boolean; kayit?: string }
 export interface KapanisGirdisi {
   kaynakBagli: boolean;
   bekleyenKarar: number;
@@ -217,7 +251,7 @@ export interface KapanisGirdisi {
 }
 
 // DY-15: kapanış koşulları. 'eksik' de 'bilinmiyor' da kapanışı durdurur (K16 a); nedeni ayrıntıda yazar.
-export function kapanisKosullari(g: KapanisGirdisi): { kosul: KapanisKosulu; durum: KosulHali; ayrinti: string | null }[] {
+export function kapanisKosullari(g: KapanisGirdisi): ({ kosul: KapanisKosulu } & KosulSonucu)[] {
   const kararDurumu: KosulHali = g.bekleyenKarar > 0 ? 'eksik' : g.kaynakBagli ? 'tamam' : 'bilinmiyor';
   return [
     { kosul: 'kararlar', durum: kararDurumu, ayrinti: g.bekleyenKarar > 0 ? `${g.bekleyenKarar} karar bekliyor.` : g.kaynakBagli ? null : 'Etkilenen emir ve stok kaynağı bağlı değil.' },
@@ -225,20 +259,40 @@ export function kapanisKosullari(g: KapanisGirdisi): { kosul: KapanisKosulu; dur
     {
       kosul: 'ecn',
       durum: g.bekleyenEcn === null ? 'bilinmiyor' : g.bekleyenEcn > 0 ? 'eksik' : 'tamam',
-      ayrinti: g.bekleyenEcn === null ? 'ECN kaydı yok.' : g.bekleyenEcn > 0 ? `${g.bekleyenEcn} bölüm uygulamayı teyit etmedi.` : null,
+      ayrinti: g.bekleyenEcn === null ? 'Bildirim kaydı yok.' : g.bekleyenEcn > 0 ? `${g.bekleyenEcn} bölüm uygulamayı teyit etmedi.` : null,
+      asilabilir: g.bekleyenEcn !== 0,
     },
     { kosul: 'uyumsuz_seri', ...g.uyumsuzSeri },
     { kosul: 'yeni_revizyonla_uretim', ...g.yeniRevizyonlaUretim },
   ];
 }
 
-// DY-29 (3832, "Kapanmaz, yönetici aşar"): koşulların hepsi tamamsa kapanır; kalan tek engel ECN ise yalnız yönetici, aşmayı açıkça
-// isteyerek (gerekçe sözleşmede zorunlu) kapatır; başka engel aşılmaz.
+// DY-29 (3832, 4944 a): koşulların hepsi tamamsa kapanır. Kalan her engel ya ECN teyidi ya da artık oluşamayacak kanıtsa (revizyonu
+// yazılmamış iş, eski çizimle süren emrin serisi) yalnız yönetici, aşmayı açıkça isteyerek (gerekçe sözleşmede zorunlu) kapatır.
+type AsmaKosulu = Pick<KosulSonucu, 'durum' | 'asilabilir'>;
+export const gerekceyleKapanirMi = (kosullar: readonly AsmaKosulu[]): boolean =>
+  !kapatilabilirMi(kosullar) && kosullar.every((k) => k.durum === 'tamam' || k.asilabilir === true);
 export type KapanisKarari = 'kapanir' | 'asarak_kapanir' | 'engel' | 'yetkisiz';
-export function kapanisKarari(kosullar: readonly { kosul: string; durum: KosulHali }[], g: { ecnAsma: boolean; yonetici: boolean }): KapanisKarari {
+export function kapanisKarari(kosullar: readonly AsmaKosulu[], g: { gerekceyle: boolean; yonetici: boolean }): KapanisKarari {
   if (kapatilabilirMi(kosullar)) return 'kapanir';
-  if (!g.ecnAsma || !ecnAsilabilirMi(kosullar)) return 'engel';
+  if (!g.gerekceyle || !gerekceyleKapanirMi(kosullar)) return 'engel';
   return g.yonetici ? 'asarak_kapanir' : 'yetkisiz';
+}
+
+// Aşılan koşullar kapanış kaydında kalır: ayrıntı sonradan yeniden hesaplanır, kayıt kapanış anını tutar.
+const ASILAN_ADLARI: Readonly<Partial<Record<KapanisKosulu, string>>> = {
+  ecn: 'bölüm teyidi', uyumsuz_seri: 'seri uygunluğu', yeni_revizyonla_uretim: 'yeni revizyonla üretim',
+};
+const GECMIS_OZETI_SINIRI = 300;
+export function asilanKosullar(kosullar: readonly ({ kosul: KapanisKosulu } & KosulSonucu)[]): { ozet: string; kayit: string } {
+  const acik = kosullar.filter((k) => k.durum !== 'tamam');
+  // Ayrıntının ilk cümlesi durumu, sonrası yapılacak işi söyler; kayda durum girer.
+  const durumu = (k: KosulSonucu) => (k.ayrinti ?? '').split('. ')[0]!.replace(/\.$/, '');
+  const ozet = `Değişiklik emri kapandı; yönetici kararıyla aşıldı: ${acik.map((k) => `${ASILAN_ADLARI[k.kosul] ?? k.kosul} (${durumu(k)})`).join(', ')}`;
+  return {
+    ozet: ozet.length <= GECMIS_OZETI_SINIRI ? ozet : `${ozet.slice(0, GECMIS_OZETI_SINIRI - 1)}…`,
+    kayit: acik.map((k) => k.kayit ?? durumu(k)).join('; '),
+  };
 }
 
 // DY-27 (3832): ECN'nin gideceği bölümler yayında değişen öğelerden ve karar hedeflerinden önerilir. Çizim tezgâhta ve ölçümde,
@@ -315,9 +369,10 @@ export function talepGorevi(durum: TalepDurumu): GorevAdimi | null {
   switch (durum) {
     case 'gonderildi': return { adim: 'Talebi sınıflandır', islem: 'degisiklik-yonetimi.siniflandir' };
     case 'analizde': return { adim: 'Etki analizini çalıştır', islem: 'degisiklik-yonetimi.siniflandir' };
-    case 'ccb_bekliyor': return { adim: 'CCB kararı ver', islem: 'degisiklik-yonetimi.ccb-karar' };
+    // Kurulun adımı birim başınadır (kurulGorevleri).
+    case 'ccb_bekliyor': return null;
     case 'musteri_onayi_bekliyor': return { adim: 'Müşteri onayını kaydet', islem: 'degisiklik-yonetimi.musteri-onayi' };
-    case 'onaylandi': return { adim: 'ECO aç', islem: 'degisiklik-yonetimi.emir-ac' };
+    case 'onaylandi': return { adim: 'Değişiklik emri aç', islem: 'degisiklik-yonetimi.emir-ac' };
     case 'emir_acildi': case 'reddedildi': case 'geri_cekildi':
     default: return null;
   }
@@ -329,21 +384,92 @@ export function emirGorevleri(e: { durum: EmirDurumu; bekleyenKarar: number; bek
     case 'acik': return [{ adim: 'Revizyon hazırlığını başlat', islem: 'degisiklik-yonetimi.revizyon-hazirla' }];
     case 'revizyon_hazirlaniyor': return [{ adim: 'Yeni revizyonları hazırla', islem: 'degisiklik-yonetimi.revizyon-hazirla' }];
     case 'yayina_hazir': return [{ adim: 'Geçerliliği belirle ve yayınla', islem: 'degisiklik-yonetimi.yayinla' }];
-    case 'dogrulama': return [{ adim: 'ECO’yu kapat', islem: 'degisiklik-yonetimi.kapat' }];
+    case 'dogrulama': return [{ adim: 'Değişiklik emrini kapat', islem: 'degisiklik-yonetimi.kapat' }];
     case 'kapandi': return [];
     case 'karar': case 'uygulamada':
     default: break;
   }
   const adimlar: GorevAdimi[] = [];
-  if (e.bekleyenKarar > 0) adimlar.push({ adim: `Disposition onayla (${e.bekleyenKarar})`, islem: 'degisiklik-yonetimi.karar-ver' });
-  if (e.bekleyenMrb > 0) adimlar.push({ adim: `MRB kararı ver (${e.bekleyenMrb})`, islem: 'degisiklik-yonetimi.mrb-karar' });
+  if (e.bekleyenKarar > 0) adimlar.push({ adim: `Etki kararlarını onayla (${e.bekleyenKarar})`, islem: 'degisiklik-yonetimi.karar-ver' });
+  if (e.bekleyenMrb > 0) adimlar.push({ adim: `Uygunsuzluk kararı ver (${e.bekleyenMrb})`, islem: 'degisiklik-yonetimi.mrb-karar' });
   if (e.bekleyenFai > 0) adimlar.push({ adim: `İlk parça kontrolünü onayla (${e.bekleyenFai})`, islem: 'degisiklik-yonetimi.fai-onayla' });
   return adimlar;
 }
 
-// DY-19: adım, işlemi olan kişinindir; talebi açana kendi talebinin CCB adımı düşmez (DY-3).
-export function benimGorevimMi(g: GorevAdimi, islemler: readonly string[], kendiTalebi: boolean): boolean {
-  return islemler.includes(g.islem) && !(kendiTalebi && g.islem === 'degisiklik-yonetimi.ccb-karar');
+// DY-19: adım, işlemi olan kişinindir.
+export const benimGorevimMi = (g: GorevAdimi, islemler: readonly string[]): boolean => islemler.includes(g.islem);
+
+/* ---------------- Değişiklik kurulu: dört birim (4952) ---------------- */
+
+export interface KurulImzasi { birim: KurulBirimi; karar: KurulKarari; kisiId: number; zaman: string; aciklama: string | null; yerine: boolean }
+export interface KurulBirimDurumu { birim: KurulBirimi; hal: KurulHali; imza: KurulImzasi | null; yetkililer: readonly number[] }
+export interface KurulKisisi { id: number; sistemYoneticisi: boolean; islemler: readonly string[] }
+
+// DY-37: birimin yetkilisi, birimin işlemini rolünden ya da kişiye verilen ek işlemden taşıyan etkin kişidir (`yetkiler` yönetici bayrağını
+// saymaz). Talebi açan ve bu talepte başka birimin imzasını vermiş kişi sayılmaz; birim adına (yerine) imza kişinin kendi hakkını tüketmez.
+export function kurulDurumu(t: {
+  acik: boolean; acanKisiId: number; imzalar: readonly KurulImzasi[]; yetkiler: ReadonlyMap<number, readonly string[]>;
+}): KurulBirimDurumu[] {
+  const imzalayan = new Set(t.imzalar.filter((i) => !i.yerine).map((i) => i.kisiId));
+  return KURUL_BIRIMLERI.map((birim) => {
+    const imza = t.imzalar.find((i) => i.birim === birim) ?? null;
+    if (imza !== null) return { birim, hal: imza.karar === 'onay' ? 'onayladi' : 'reddetti', imza, yetkililer: [] };
+    if (!t.acik) return { birim, hal: 'imzalanmadi', imza, yetkililer: [] };
+    const yetkililer = [...t.yetkiler].filter(([id, islemler]) =>
+      islemler.includes(KURUL_BIRIM_ISLEMLERI[birim]) && id !== t.acanKisiId && !imzalayan.has(id)).map(([id]) => id);
+    return { birim, hal: yetkililer.length === 0 ? 'yetkilisiz' : 'bekliyor', imza, yetkililer };
+  });
+}
+
+const YERINE_ISLEMI = 'degisiklik-yonetimi.ccb-karar' satisfies DegisiklikYonetimiIslemi;
+
+// DY-38: yetkilisi olan birimi yalnız yetkilisi imzalar; yetkilisi olmayan birim talebi kilitlemez, sistem yöneticisi onun adına imzalar.
+// İşlemin kendisi yetmez, yönetici bayrağı da istenir: ccb-karar daha önce başka bir role verilmiş olabilir.
+export function kurulHakki(s: KurulBirimDurumu, kisi: KurulKisisi, acanKisiId: number): KurulHakki | null {
+  if (kendiTalebiMi(acanKisiId, kisi.id)) return null;
+  if (s.hal === 'bekliyor') return s.yetkililer.includes(kisi.id) ? 'kendi' : null;
+  return s.hal === 'yetkilisiz' && kisi.sistemYoneticisi && kisi.islemler.includes(YERINE_ISLEMI) ? 'yerine' : null;
+}
+
+// Kurul iki konuda imzalar: değişiklik talebi ve değişiklik emri olmadan yürürlüğe giren revizyonun kaydı.
+export type KurulKonuTuru = 'talep' | 'yururluk';
+const KURUL_ILETILERI: Readonly<Record<KurulKonuTuru, { imzaladi: string; kendi: string; baskaBirim: string }>> = {
+  talep: {
+    imzaladi: 'bu talebi imzaladı', kendi: 'Görevler ayrılığı: talebi açan kişi kendi talebine kurul kararı veremez.', baskaBirim: 'Bu talepte',
+  },
+  yururluk: {
+    imzaladi: 'bu kaydı imzaladı', kendi: 'Görevler ayrılığı: revizyonu yürürlüğe alan kişi onun için kurul kararı veremez.', baskaBirim: 'Bu kayıtta',
+  },
+};
+
+// İmza neden verilemiyor: imzalı birim çakışmadır, gerisi yetkidir. Hakkı olan kişide null.
+export function kurulImzaEngeli(satirlar: readonly KurulBirimDurumu[], birim: KurulBirimi, kisi: KurulKisisi, acanKisiId: number, konu: KurulKonuTuru = 'talep'): { tur: 'cakisma' | 'yetki'; ileti: string } | null {
+  const s = satirlar.find((x) => x.birim === birim);
+  if (s === undefined) throw new Error(`Kurulda olmayan birim: ${birim}`);
+  const ad = KURUL_BIRIM_ADLARI[birim];
+  if (s.imza !== null) return { tur: 'cakisma', ileti: `${ad} ${KURUL_ILETILERI[konu].imzaladi}; birim bir kez imzalar.` };
+  if (kurulHakki(s, kisi, acanKisiId) !== null) return null;
+  if (kendiTalebiMi(acanKisiId, kisi.id)) return { tur: 'yetki', ileti: KURUL_ILETILERI[konu].kendi };
+  if (satirlar.some((x) => x.imza !== null && !x.imza.yerine && x.imza.kisiId === kisi.id)) {
+    return { tur: 'yetki', ileti: `${KURUL_ILETILERI[konu].baskaBirim} başka bir birim için imza verdiniz; bir kişi yalnız bir birimin imzasını verir.` };
+  }
+  if (s.hal === 'yetkilisiz') return { tur: 'yetki', ileti: `${ad} biriminde yetkili kişi yok; birimin yerine yalnız sistem yöneticisi imzalar.` };
+  return { tur: 'yetki', ileti: `${ad} biriminin yetkilisi var; yerine başkası imzalayamaz.` };
+}
+
+// DY-36: kurulun sonucu imzalardan sayılır: biri reddederse ret, dördü onaylarsa onay.
+export function kurulSonucu(imzalar: readonly KurulImzasi[]): KurulKarari | null {
+  if (imzalar.some((i) => i.karar === 'ret')) return 'ret';
+  return KURUL_BIRIMLERI.every((b) => imzalar.some((i) => i.birim === b)) ? 'onay' : null;
+}
+
+// Bekleyen her birim ayrı görevdir; yetkilisi olmayan birimin görevi sistem yöneticisine "adına" diye düşer.
+export function kurulGorevleri(satirlar: readonly KurulBirimDurumu[], kisi: KurulKisisi, acanKisiId: number): (GorevAdimi & { benim: boolean })[] {
+  return satirlar.filter((s) => s.hal === 'bekliyor' || s.hal === 'yetkilisiz').map((s) => ({
+    adim: s.hal === 'bekliyor' ? `Kurul imzası: ${KURUL_BIRIM_ADLARI[s.birim]}` : `Kurul imzası: ${KURUL_BIRIM_ADLARI[s.birim]} yerine`,
+    islem: s.hal === 'bekliyor' ? KURUL_BIRIM_ISLEMLERI[s.birim] : YERINE_ISLEMI,
+    benim: kurulHakki(s, kisi, acanKisiId) !== null,
+  }));
 }
 
 // Değişiklik hattının aşaması: açık talep, revizyon, yayın, karar, ilk parça, kapanış. Kapanmış emir ve kapanmış talep hatta yoktur.
@@ -423,7 +549,7 @@ function markalamaOgeSurumu(
     if (yeni !== undefined) {
       if (yeniSurum === null) yeniSurum = yeni.surum;
       else if (yeniSurum !== yeni.surum && yeniSurum !== yeni.surum + 1) {
-        return { hata: `Markalama tanımının sürümü s${yeni.surum}; ECO bu sürümü ya da kaydedilince alacağı s${yeni.surum + 1}'i taşır. Öğeyi yeniden seçin.` };
+        return { hata: `Markalama tanımının sürümü s${yeni.surum}; değişiklik emri bu sürümü ya da kaydedilince alacağı s${yeni.surum + 1}'i taşır. Öğeyi yeniden seçin.` };
       }
     }
   }

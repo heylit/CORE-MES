@@ -12,6 +12,8 @@ export interface UretimIzi {
   emirNo: string;
   malzemeNo: number;
   bitti: boolean;
+  // Sürebilir: bitmedi, iptal ya da arşiv değil.
+  acik: boolean;
   // Partilere dağıtılmış ana emir: serisi onda kalabilir, üretim kanıtı partilerindendir.
   ustKayit: boolean;
   // Rota değişikliği bu emre geçirilebilir mi: açık ve bölünmemiş emir. Emre sabitlenen çizim hiçbir emirde değişmez (3755).
@@ -22,14 +24,18 @@ export interface UretimIzi {
   cizimRevizyonId: number | null;
   // Sağlam adetle biten adımların en son başlayanının başlama anı; biten adım yoksa null.
   sonBitenBaslama: string | null;
+  // Son adımı bitmeden iptal edildi: ondan bitmiş parça çıkmamıştır.
+  yarimKaldi: boolean;
 }
 
-// Emre sabitlenen öğe (rota, parça çizimi) emrin revizyonuyla karşılaştırılır; yayından önce bitmiş iş emir sonradan yeni rotaya geçirilse
-// de eskidir. Sabitlenmeyen (NC, kontrol planı, PFMEA, markalama, model)
+// Emre sabitlenen öğe (rota, parça çizimi) emrin revizyonuyla karşılaştırılır. Yeni rota değişiklik emrinden önce yürürlüğe girmiş olabilir:
+// o rota yürürlükteyken açılan emir baştan yenidir. Rota yürürlüğe girmeden yapılan iş, emir sonradan geçirilse de eskidir. Sabitlenmeyen (NC, kontrol planı, PFMEA, markalama, model)
 // yayından sonra başlayan işte yenidir. Yeni revizyonu henüz yayınlanmamış çizimle üretim yapılamaz: hep eski.
 export type KanitOgesi =
-  | { tip: 'rota'; yeniId: number; rotaIdleri: ReadonlyMap<number, number> }
-  | { tip: 'cizim'; yeniId: number; siralar: ReadonlyMap<number, number> }
+  // yururluk: revizyonun yürürlüğe alındığı an; hiç alınmadıysa null.
+  | { tip: 'rota'; yeniId: number; rotaIdleri: ReadonlyMap<number, number>; yururluk: ReadonlyMap<number, string | null> }
+  // yayin: revizyonun yayınlandığı an.
+  | { tip: 'cizim'; yeniId: number; siralar: ReadonlyMap<number, number>; yayin: ReadonlyMap<number, string | null> }
   | { tip: 'zaman' }
   | { tip: 'yayinlanmadi' };
 
@@ -37,9 +43,15 @@ export const SABITLENEN_OGELER: readonly OgeTuru[] = ['rota', 'cizim'];
 
 export const sonraMi = (an: string, esik: string): boolean => Date.parse(an) >= Date.parse(esik);
 
-export function ogeHali(o: KanitOgesi, e: Pick<UretimIzi, 'rotaRevizyonId' | 'cizimRevizyonId'>, yayindanSonra: boolean | null): RevizyonHali {
-  // Emrin revizyonu yeni olsa da işi yayından önce yapılmışsa emir sonradan geçirilmiştir.
-  const sabitliYeni: RevizyonHali = yayindanSonra === false ? 'eski' : 'yeni';
+// Yeni rotayı ya da çizimi taşıyan emrin yayından önce yapılmış işi hangi revizyonla yapıldı. Revizyon yürürlüğe girdikten sonra ama yayından önce yapılmış
+// iş, emir daha önce açıldıysa geçişten önce de sonra da olabilir: geçiş anı kayıtlı değildir.
+function oncekiIsinRevizyonu(yururluk: string | null | undefined, e: Pick<UretimIzi, 'acilma' | 'sonBitenBaslama'>): RevizyonHali {
+  if (yururluk == null || e.sonBitenBaslama === null) return 'bilinmiyor';
+  if (sonraMi(e.acilma, yururluk)) return 'yeni';
+  return sonraMi(e.sonBitenBaslama, yururluk) ? 'bilinmiyor' : 'eski';
+}
+
+export function ogeHali(o: KanitOgesi, e: Pick<UretimIzi, 'rotaRevizyonId' | 'cizimRevizyonId' | 'acilma' | 'sonBitenBaslama'>, yayindanSonra: boolean | null): RevizyonHali {
   switch (o.tip) {
     case 'rota': {
       const kendi = e.rotaRevizyonId === null ? undefined : o.rotaIdleri.get(e.rotaRevizyonId);
@@ -47,12 +59,16 @@ export function ogeHali(o: KanitOgesi, e: Pick<UretimIzi, 'rotaRevizyonId' | 'ci
       if (e.rotaRevizyonId === null || kendi === undefined || yeni === undefined) return 'bilinmiyor';
       if (kendi !== yeni) return 'ilgisiz';
       // Aynı rotada sonradan açılan revizyon değişikliği de taşır.
-      return e.rotaRevizyonId >= o.yeniId ? sabitliYeni : 'eski';
+      if (e.rotaRevizyonId < o.yeniId) return 'eski';
+      return yayindanSonra === false ? oncekiIsinRevizyonu(o.yururluk.get(e.rotaRevizyonId), e) : 'yeni';
     }
     case 'cizim': {
       const kendi = e.cizimRevizyonId === null ? undefined : o.siralar.get(e.cizimRevizyonId);
       const yeni = o.siralar.get(o.yeniId);
-      return kendi === undefined || yeni === undefined ? 'bilinmiyor' : kendi >= yeni ? sabitliYeni : 'eski';
+      if (e.cizimRevizyonId === null || kendi === undefined || yeni === undefined) return 'bilinmiyor';
+      if (kendi < yeni) return 'eski';
+      // Sabitlenen çizim değişmez, ama çizimsiz açılan emre işi bittikten sonra da yazılabilir (3755).
+      return yayindanSonra === false ? oncekiIsinRevizyonu(o.yayin.get(e.cizimRevizyonId), e) : 'yeni';
     }
     case 'zaman': return yayindanSonra === null ? 'bilinmiyor' : yayindanSonra ? 'yeni' : 'eski';
     case 'yayinlanmadi': return 'eski';
@@ -81,10 +97,13 @@ const isSonraMi = (e: UretimIzi, yayin: string): boolean | null => (e.sonBitenBa
 // Yayından önce markalanan seri eskidir. Sonra markalananda ölçü markalama değil işin anıdır: eski işin serisi geç markalanabilir.
 export const seriIsiSonraMi = (sonra: boolean, e: UretimIzi, yayin: string): boolean | null => (sonra ? isSonraMi(e, yayin) : false);
 
+// Son ürünün içine parçası girmiş olabilecek bileşen emirleri.
+export const uretilenBilesenler = (bilesenler: readonly UretimIzi[]): UretimIzi[] => bilesenler.filter((b) => b.sonBitenBaslama !== null && !b.yarimKaldi);
+
 // Son ürünün serisinde bütün kalemler: son ürünün kendi kalemi emrinden, bileşen kalemi son ürüne bağlı bileşen emrinden okunur. Hiç
-// üretilmemiş (iptal edilmiş) bileşen emrinden parça gelmemiştir, sayılmaz; hiç kalmazsa bileşen stoktandır ve revizyonu bilinmez.
+// üretilmemiş ya da yarım kalmış (iptal edilmiş) bileşen emrinden parça gelmemiştir, sayılmaz; hiç kalmazsa bileşen stoktandır ve revizyonu bilinmez.
 export function sonUrunHali(kalemler: readonly KanitKalemi[], e: UretimIzi, bilesenler: readonly UretimIzi[], markalamaSonra: boolean, yayin: string): RevizyonHali {
-  const uretilen = bilesenler.filter((b) => b.sonBitenBaslama !== null);
+  const uretilen = uretilenBilesenler(bilesenler);
   return birlesikHal(kalemler.map((k): RevizyonHali => {
     const yeniId = k.yeniParca?.malzemeId ?? null;
     if (k.yeniParca !== null && e.malzemeNo === yeniId) return 'yeni';
@@ -99,8 +118,10 @@ export function sonUrunHali(kalemler: readonly KanitKalemi[], e: UretimIzi, bile
 // "Kalanları yeni revizyona geçir" kararı rotayı ve çizimi emre kendiliğinden geçirmez; geçirilmeyen emrin serisi uyumsuz kalır. Satır
 // yapılabilecek işi söylesin diye geçirilemeyen emir ayrılır.
 export type Gecirilmedi = 'gecirilebilir' | 'gecirilemez' | null;
-export function gecirilmedi(karar: EmirKarari | undefined, ogeler: readonly KanitOgesi[], e: UretimIzi): Gecirilmedi {
-  if (karar?.kod !== 'kalanlari_gecir') return null;
+export const gecirilmedi = (karar: EmirKarari | undefined, ogeler: readonly KanitOgesi[], e: UretimIzi): Gecirilmedi =>
+  (karar?.kod === 'kalanlari_gecir' ? eskideKalis(ogeler, e) : null);
+// Emrin eski revizyonu artık değişebilir mi: eski çizim hiçbir emirde değişmez, bölünmüş ya da bitmiş emrin rotası da değişmez.
+export function eskideKalis(ogeler: readonly KanitOgesi[], e: UretimIzi): Gecirilmedi {
   const eskide = (tip: 'rota' | 'cizim') => ogeler.some((o) => o.tip === tip && ogeHali(o, e, null) === 'eski');
   if (eskide('cizim')) return 'gecirilemez';
   return eskide('rota') ? (e.rotasiDegisir ? 'gecirilebilir' : 'gecirilemez') : null;
@@ -148,10 +169,12 @@ export function yeniBeklenir(
 }
 
 const EMIR_SINIRI = 3;
-export function emirListesi(nolar: readonly string[]): string {
+// Kapanış kaydında satır sınırı yok; liste yine de sınırlı dursun.
+const KAYIT_EMIR_SINIRI = 50;
+export function emirListesi(nolar: readonly string[], sinir: number = EMIR_SINIRI): string {
   const tekil = [...new Set(nolar)].sort((a, b) => a.localeCompare(b, 'tr'));
-  const artan = tekil.length - EMIR_SINIRI;
-  return `${tekil.slice(0, EMIR_SINIRI).join(', ')}${artan > 0 ? ` ve ${artan} emir daha` : ''}`;
+  const artan = tekil.length - sinir;
+  return `${tekil.slice(0, sinir).join(', ')}${artan > 0 ? ` ve ${artan} emir daha` : ''}`;
 }
 
 type SeriSonucu = 'uyumlu' | 'uyumsuz' | 'bilinmiyor';
@@ -159,8 +182,8 @@ type SeriSonucu = 'uyumlu' | 'uyumsuz' | 'bilinmiyor';
 // DY-31, seri geçerliliği: DY-16 kuralı emrin en küçük ve en büyük serisine uygulanır; ikisi uyuyorsa aradakiler de uyar.
 export function seriGrubuUyumu(o: SeriOzeti, hal: RevizyonHali, ilkSeri: number, sapmali: boolean): SeriSonucu {
   if (hal === 'ilgisiz') return 'uyumlu';
-  // Yayından önce markalanmış ve sınırın altındaki seri eskidir; emirde revizyon yazmasa da uyar.
-  if (hal === 'bilinmiyor' && !o.sonra && o.enBuyukSira < ilkSeri) return 'uyumlu';
+  // Yayından önce markalanmış ve sınırın altındaki seri değişiklikten öncedir; emrin revizyonu ne olursa olsun uyar.
+  if (hal !== 'eski' && !o.sonra && o.enBuyukSira < ilkSeri) return 'uyumlu';
   if (!o.malzemeSayaci && !sapmali) return 'bilinmiyor';
   const yeniRevizyonla = hal === 'bilinmiyor' ? null : hal === 'yeni';
   const haller = [o.enKucukSira, o.enBuyukSira].map((seri) => seriUyumu({ sapmali, ilkSeri, seri, yeniRevizyonla }));
@@ -173,9 +196,14 @@ export function emirSerisiUyumu(o: SeriOzeti, hal: RevizyonHali, beklenir: boole
   return hal === 'eski' ? 'uyumsuz' : 'bilinmiyor';
 }
 
-export function uyumsuzSeriKosulu(sonuclar: readonly { emirNo: string; sonuc: SeriSonucu; gecirilmedi?: Gecirilmedi }[]): KosulSonucu {
+// kilitli: serinin emri eski revizyonda ve bu artık değiştirilemez; koşul kendiliğinden tamamlanamaz, yönetici gerekçeyle aşabilir (DY-29).
+// suruyor: serinin emri ya da bileşen emri açık; bilinmeyen revizyon iş bitince ya da emre yazılınca belli olabilir, beklenir.
+export function uyumsuzSeriKosulu(sonuclar: readonly { emirNo: string; sonuc: SeriSonucu; gecirilmedi?: Gecirilmedi; kilitli?: boolean; suruyor?: boolean }[]): KosulSonucu {
   const nolar = (s: SeriSonucu) => sonuclar.filter((x) => x.sonuc === s).map((x) => x.emirNo);
   const uyumsuz = nolar('uyumsuz');
+  const bilinmeyen = nolar('bilinmiyor');
+  const beklenen = sonuclar.some((x) => x.sonuc === 'bilinmiyor' && x.suruyor === true);
+  const bilinmeyenKaydi = `Hangi revizyonla yapıldığı bilinmeyen seri: ${emirListesi(bilinmeyen, KAYIT_EMIR_SINIRI)}`;
   if (uyumsuz.length > 0) {
     const eskide = (g: Gecirilmedi) => sonuclar.filter((x) => x.sonuc === 'uyumsuz' && x.gecirilmedi === g).map((x) => x.emirNo);
     const [gecer, gecmez] = [eskide('gecirilebilir'), eskide('gecirilemez')];
@@ -183,25 +211,30 @@ export function uyumsuzSeriKosulu(sonuclar: readonly { emirNo: string; sonuc: Se
       ...(gecer.length === 0 ? [] : [` Kararı "yeni revizyona geçir" olan emrin rotası hâlâ eski (${emirListesi(gecer)}); emre yenisini geçirin.`]),
       ...(gecmez.length === 0 ? [] : [` Kararı "yeni revizyona geçir" olan emrin revizyonu artık değiştirilemez (${emirListesi(gecmez)}); kalan adedi yeni emirle üretin, eski revizyonlu seri hurdaya ayrılmadan koşul tamamlanmaz.`]),
     ].join('');
-    return { durum: 'eksik', ayrinti: `Geçerliliğe uymayan seri var: ${emirListesi(uyumsuz)}.${yol}` };
+    return {
+      durum: 'eksik', ayrinti: `Geçerliliğe uymayan seri var: ${emirListesi(uyumsuz)}.${yol}`,
+      asilabilir: !beklenen && sonuclar.every((x) => x.sonuc !== 'uyumsuz' || x.kilitli === true),
+      kayit: `Geçerliliğe uymayan seri: ${emirListesi(uyumsuz, KAYIT_EMIR_SINIRI)}${bilinmeyen.length > 0 ? `; ${bilinmeyenKaydi}` : ''}`,
+    };
   }
-  const bilinmeyen = nolar('bilinmiyor');
-  if (bilinmeyen.length > 0) return { durum: 'bilinmiyor', ayrinti: `Hangi revizyonla yapıldığı bilinmeyen seri var: ${emirListesi(bilinmeyen)}.` };
+  if (bilinmeyen.length > 0) return { durum: 'bilinmiyor', ayrinti: `Hangi revizyonla yapıldığı bilinmeyen seri var: ${emirListesi(bilinmeyen)}.`, asilabilir: !beklenen, kayit: bilinmeyenKaydi };
   return { durum: 'tamam', ayrinti: null };
 }
 
 // DY-32: seri geçerliliğinde sınırdan başlayan sağlam bir seri yeni revizyonla ve emri bitmiş olmalı.
-export function seriUretimKosulu(gruplar: readonly { ozet: SeriOzeti; hal: RevizyonHali; bitti: boolean }[], ilkSeri: number): KosulSonucu {
+export function seriUretimKosulu(gruplar: readonly { ozet: SeriOzeti; hal: RevizyonHali; bitti: boolean; suruyor?: boolean }[], ilkSeri: number): KosulSonucu {
   const adaylar = gruplar.filter((g) => g.ozet.malzemeSayaci && (g.ozet.saglamEnBuyukSira ?? 0) >= ilkSeri);
   if (adaylar.some((g) => g.hal === 'yeni' && g.bitti)) return { durum: 'tamam', ayrinti: null };
   if (adaylar.some((g) => g.hal === 'yeni')) return { durum: 'eksik', ayrinti: 'Yeni revizyonlu serinin üretim emri bitmedi.' };
-  if (adaylar.some((g) => g.hal === 'bilinmiyor')) return { durum: 'bilinmiyor', ayrinti: 'Serilerin hangi revizyonla yapıldığı kayıtlı değil.' };
+  if (adaylar.some((g) => g.hal === 'bilinmiyor')) {
+    return { durum: 'bilinmiyor', ayrinti: 'Serilerin hangi revizyonla yapıldığı kayıtlı değil.', asilabilir: !adaylar.some((g) => g.hal === 'bilinmiyor' && g.suruyor === true) };
+  }
   return { durum: 'eksik', ayrinti: `${ilkSeri} ve sonrası seri yeni revizyonla henüz markalanmadı.` };
 }
 
 // Tarih ve tüm geçerliliğinde değişikliğin en az bir parçasında yeni revizyonla biten operasyon yeter.
 export function operasyonUretimKosulu(kanitlar: readonly (boolean | null)[]): KosulSonucu {
   if (kanitlar.includes(true)) return { durum: 'tamam', ayrinti: null };
-  if (kanitlar.includes(null)) return { durum: 'bilinmiyor', ayrinti: 'Biten işlerin hangi revizyonla yapıldığı kayıtlı değil.' };
+  if (kanitlar.includes(null)) return { durum: 'bilinmiyor', ayrinti: 'Biten işlerin hangi revizyonla yapıldığı kayıtlı değil.', asilabilir: true };
   return { durum: 'eksik', ayrinti: 'Yeni revizyonla biten operasyon yok.' };
 }

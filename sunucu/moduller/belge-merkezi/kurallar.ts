@@ -318,3 +318,6 @@ export function satirOnizlemesi(
   const revizyonId = s.yayindakiRevizyonId ?? s.sonRevizyonId;
   return kareli.has(revizyonId) ? { revizyonId, taslak: s.yayindakiRevizyonId === null } : null;
 }
+
+// 4966: 3B modelin yayını bekliyor mu; revizyon durumları yeniden eskiye. Yayındakinden sonra eklenen taslak da bekler.
+export const modelYayinBekliyorMu = (aktif: boolean, durumlar: readonly RevizyonDurumu[]): boolean => aktif && durumlar[0] === 'taslak';

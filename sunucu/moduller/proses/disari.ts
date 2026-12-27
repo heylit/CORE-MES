@@ -26,7 +26,7 @@ export { pfmeaKontrolKaynagi, type PfmeaKontrolKaynagi } from './servis.ts';
 export { parcaninNcSurumleri, type NcSurumKaydi } from './sorgular.ts';
 export { pfmeaYayinlari as parcaninPfmeaYayinlari, type YayinOzetKaydi as PfmeaYayinKaydi } from './sorgular.ts';
 // ECO kapısı (3908): Değişiklik Yönetimi kablolamada bağlar.
-export { prosesEcoKapisiKaydet, type ProsesEcoKapisi, type ProsesEcoKapisiGirdisi } from './servis.ts';
+export { ncOnayiDusunceDinle, prosesEcoKapisiKaydet } from './servis.ts';
 
 // Takım önerisi (4409): Takımhane kablolamada bağlar.
 export { takimOkuyucusuKaydet, type TakimOkuyucusu } from './takim-onerisi.ts';
