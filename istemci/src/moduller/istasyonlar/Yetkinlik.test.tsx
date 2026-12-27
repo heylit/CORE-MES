@@ -294,11 +294,32 @@ describe('liste', () => {
 });
 
 describe('telefon', () => {
+  const telefonAc = (sorgu: string, kullanici = YONETICI, veri: Record<string, unknown> = {}) => {
+    vi.stubGlobal('matchMedia', (medya: string) => ({ matches: medya.includes('max-width'), media: medya, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }));
+    sunucuKur(kullanici, veri);
+    goster(<Istasyonlar />, `/istasyonlar/${sorgu}`);
+  };
+
   it('kişi başına kısa kayıt gelir; süresi dolan ayrıca yazar', async () => {
-    vi.stubGlobal('matchMedia', (sorgu: string) => ({ matches: sorgu.includes('max-width'), media: sorgu, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }));
-    sunucuKur(OKUYUCU, ile({ duzey: 4, gecerli: false }));
-    goster(<Istasyonlar />, '/istasyonlar/yetkinlik');
+    telefonAc('yetkinlik', OKUYUCU, ile({ duzey: 4, gecerli: false }));
     expect(await screen.findByText('0 istasyonda yetkin, 1 süresi doldu')).toBeTruthy();
     expect(screen.getByText(/"Ayrıntı" ile açılır/)).toBeTruthy();
+  });
+
+  it('düzenlerken yazılan her alan kartta çizilir: telefonda ulaşılamayan alan kalmaz', async () => {
+    for (const [yol, k, alanlar] of [
+      ['yetkinlik?sekme=liste', 'calisma:5-10', ['duzey', 'bitis', 'dayanak']], ['personel', 'kisi:5', ['encok']],
+      ['', 'ist:10', ['sorumlu', 'verim', 'operator']],
+    ] as const) {
+      telefonAc(yol);
+      await waitFor(() => { expect(menu('Hücrelerde düzenle')).not.toBeNull(); });
+      fireEvent.click(menu('Hücrelerde düzenle')!);
+      await satirBul(k);
+      for (const a of alanlar) {
+        expect(hucre(k, a).querySelector('button'), `${yol} ${a}`).not.toBeNull();
+        expect(hucre(k, a).hasAttribute('data-kart-gizli'), `${yol} ${a}`).toBe(false);
+      }
+      cleanup();
+    }
   });
 });

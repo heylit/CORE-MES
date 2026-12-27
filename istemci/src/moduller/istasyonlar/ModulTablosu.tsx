@@ -130,11 +130,12 @@ export function ModulTablosu<S>({
     oku: duzenle?.oku ?? (() => ''), etiket: duzenle?.etiket ?? (() => ''), kapali: duzenle?.kapali ?? (() => true),
     yaz: (a, sutun, deger) => { const s = gezilen.find((x) => satirAnahtari(x) === a); if (s !== undefined) duzenle?.yaz(s, sutun, deger); },
   });
-  const cizilen = !yazma || !duzenle ? sutunlar : sutunlar.map((s): Sutun<S> => {
+  // Telefon kartı işaretsiz tabloda yalnız ilk üç sütunu çizer; düzenlerken yazılan her alan kartta durur, yoksa o alana ulaşılamaz.
+  const cizilen = !yazma || !duzenle ? sutunlar : sutunlar.map((s, sira): Sutun<S> => {
     const d = duzenle.sutunlar.find((x) => x.anahtar === s.anahtar);
-    if (d === undefined) return s;
+    if (d === undefined) return sira < 3 ? { ...s, kartta: s.kartta ?? true } : s;
     const { kes: _kes, kirilmaz: _kirilmaz, ...kalan } = s;
-    return { ...kalan, csv: s.csv ?? ((x) => csvHucresi(s, x)), hucre: (x) => {
+    return { ...kalan, kartta: true, csv: s.csv ?? ((x) => csvHucresi(s, x)), hucre: (x) => {
       const icerik = duzenle.kapali(x, s.anahtar) ? s.hucre(x) : h.hucre(x, d, { hata: duzenle.hata(x, s.anahtar) });
       const ek = duzenle.ek?.(x, s.anahtar) ?? null;
       return ek === null ? icerik : <span className="tc-ist-ekli">{icerik}{ek}</span>;
