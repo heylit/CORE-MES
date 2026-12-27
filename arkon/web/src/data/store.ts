@@ -280,8 +280,8 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   // Kayıt yazıldı ama CORE'a işlenmedi: ret ekrana döner (sayım ise terminaldeki sayı geri alınır).
   // `bekledi`: kayıt bağlantı yokken kuyrukta beklemişti; ret kaybolmaz, kuyrukta "karar bekliyor" olarak kalır (ekran kısa bildirim yerine listeyi gösterir).
   function retleriBildir(kind: string | undefined, rows: any[], cevap: unknown, bekledi = false): void {
-    for (const { cid, ileti, tmiDurum } of logRetleri(cevap)) {
-      try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: { store: 'log_' + kind, kind, id: cid, cid, row: rows.find(x => x && x.cid === cid), msg: ileti, tmiDurum, ...(bekledi ? { bekledi } : {}) } })); } catch (x) {}
+    for (const { cid, ileti, tmiDurum, tmiHazirlik } of logRetleri(cevap)) {
+      try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: { store: 'log_' + kind, kind, id: cid, cid, row: rows.find(x => x && x.cid === cid), msg: ileti, tmiDurum, tmiHazirlik, ...(bekledi ? { bekledi } : {}) } })); } catch (x) {}
     }
   }
   // Sunucuda yazılmış ama CORE'un reddettiği sayım (3167 b): sunucu kişinin kendi kaydını güncel kurallarla yeniden dener, sonuç cevaptadır.

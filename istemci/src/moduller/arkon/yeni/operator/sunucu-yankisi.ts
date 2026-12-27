@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { ArkonDeposu } from '../veri/depo.ts';
 import { flushSync } from 'react-dom';
 import {
-  baslatmaGeriAlma, baslatmaGeriUygula, durumEsitle, durumEsitleme, durumGeriAlma, geriAlinacakIs, SAYIM_YENIDEN_YAZILDI_OLAYI, sayimGeriAlma,
+  baslatmaGeriAlma, baslatmaGeriUygula, durumEsitle, durumEsitleme, durumGeriAlma, geriAlinacakIs, gorunenHal, kayitHali, SAYIM_YENIDEN_YAZILDI_OLAYI, sayimGeriAlma,
   sayimGeriUygula, type SayimGeriAlma,
 } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { siraAnahtari } from '../../../../../../arkon/web/src/data/is-gecisi.ts';
@@ -72,7 +72,7 @@ export function useSunucuYankisi({
       const es = durumEsitleme(detay);
       if (es) {
         const a = live.current.o;
-        if (a && a.state !== es.state && geriAlinacakIs(a, { ...es, pkgId: es.pkgId ?? null, alan: 'good', fark: 0 })) autoRef.current.state = true;
+        if (a && gorunenHal(a) !== es.state && geriAlinacakIs(a, { ...es, pkgId: es.pkgId ?? null, alan: 'good', fark: 0 })) autoRef.current.state = true;
         const ikisi = es.state === 'queued' || es.state === 'setup' ? baslamadi({ ...es, pkgId: es.pkgId ?? null, alan: 'good', fark: 0 }) : null;
         islerYaz((l) => durumEsitle(l, es));
         void kurallariYenile();
@@ -93,7 +93,7 @@ export function useSunucuYankisi({
       }
       if (olay) {
         const once = (hedef && halOncesi.current.get(siraAnahtari(hedef))) ?? 'paused';
-        if (hedef?.state === olay.state && once !== olay.state) {
+        if (hedef && kayitHali(hedef) === olay.state && once !== olay.state) {
           if (live.current.o && siraAnahtari(live.current.o) === siraAnahtari(hedef)) autoRef.current.state = true;
           islerYaz((l) => durumEsitle(l, { orderNo: olay.orderNo, pkgId: olay.pkgId, state: once }));
         }
@@ -137,7 +137,7 @@ export function useSunucuYankisi({
       if (bekleyenKayit.current.has(id) || yazilanSonuc.current.has(id) || izOf(x) !== iz) return false;
       const y = uzakHal(x, r, p);
       kayitIzi.current.set(id, izOf(y));
-      autoRef.current = { state: y.state !== x.state, cnt: true };
+      autoRef.current = { state: gorunenHal(y) !== gorunenHal(x), cnt: true };
       flushSync(() => { islerYaz((l) => l.map((z) => (z.pkg?.id === id ? uzakHal(z, r, p) : z))); });
       autoRef.current = { state: false, cnt: false };
       if (ayrilanIz.current.delete(id)) sonucYazRef.current(hamIslerRef.current.find((z) => z.pkg?.id === id), 'result');

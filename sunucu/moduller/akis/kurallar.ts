@@ -151,6 +151,23 @@ export function adimAraliklari(
   return sonuc;
 }
 
+// Hazırlık duruşu (5344) akışta olay olarak okunur: durunca duruş, hazırlığa dönünce yeniden hazırlık başlar; başlatmayla kapanan duruşta
+// dönüş yoktur. Başlatmadan önce sayılmayan (geriye dönük başlatmanın sıfırladığı) duruş işlemeyi kesmesin diye verilmez.
+export function hazirlikDurusuOlaylari(
+  duruslar: readonly { isEmriId: number | null; durusNedeniId: number; istasyonId: number; kisiId: number; baslangic: string; bitis: string | null }[],
+  adimlar: readonly { id: number; baslama: string | null }[],
+): { isEmriId: number | null; zaman: string; olay: 'durdur' | 'ayar'; durusNedeniId: number | null; istasyonId: number; kisiId: number; baslatanKaynak: null }[] {
+  return duruslar.flatMap((d) => {
+    const baslama = adimlar.find((a) => a.id === d.isEmriId)?.baslama ?? null;
+    if (baslama !== null && an(d.baslangic) >= an(baslama)) return [];
+    const ortak = { isEmriId: d.isEmriId, istasyonId: d.istasyonId, kisiId: d.kisiId, baslatanKaynak: null };
+    return [
+      { ...ortak, zaman: d.baslangic, olay: 'durdur' as const, durusNedeniId: d.durusNedeniId },
+      ...(d.bitis === null || (baslama !== null && an(d.bitis) >= an(baslama)) ? [] : [{ ...ortak, zaman: d.bitis, olay: 'ayar' as const, durusNedeniId: null }]),
+    ];
+  });
+}
+
 // AKS-14 (4924): işlemenin saati OEE'nin okuduğu yer kullanım kaydıdır; olay yalnız durumu söyler. Ofisten girilen üretim aralığını
 // yalnız kullanıma yazar, bitirilmeyen adımın son olayı da aralık kapandıktan sonra sürüyor görünür. Üst üste binen kullanımlar bir kez
 // sayılır; hazırlık, duraklama ve duruş kendi adıyla kalır; kullanımlar arasındaki boşluk hiçbir bölüme yazılmaz. İlk kullanımdan önceki

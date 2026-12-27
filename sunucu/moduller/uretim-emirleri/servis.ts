@@ -19,7 +19,7 @@ import { defterIzleri } from '../denetim/disari.ts';
 import { kayitIzleri, kisiBayrakliMi, kisileriListele } from '../kisiler/disari.ts';
 import {
   ADIM_YOK, DEVAM_MAKINESI_SECILMELI, devamMakinesi, emirDisiMakineler, emirDisiMakineMetni, DEVRAL_DEGISTI, DURUSTA_SAYIM, LOTTA_HURDA, LOTTA_HURDA_UYARISI, DEVRAL_DURUMU, EKIP_DISI, EMIR_YOK, IS_EMRI_YOK, ISTASYONDA_TEK, ISTASYONSUZ_ADIM, ISTASYON_DOLU, KAPSAM_DISI, KATILIM_ACIK, KATILIM_TEK_ACIK, KATILIM_YOK, MAKINEDE_AYNI_IS, MAKINEDE_TEK, MAKINE_DOLU, MAKINE_SECILEMEZ, MAKINE_SECILMELI, TERMINAL_FASON, acmaIstasyonIhlali, fasonMu,
-  adimDegisiyorMu, adimIhlali, adimNotuIhlali, NOT_ROTASIZ, ayarIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, baslatmaYetkinlikIhlali, bitirmeIhlali, kendiligindenMakine, makineYetkinlikIhlali, calisilacakMakineler, calismaDurumu, devamIhlali,
+  adimDegisiyorMu, adimIhlali, adimNotuIhlali, NOT_ROTASIZ, AYAR_PLANLI_DEGIL, HAZIRLIK_DURMADI, HAZIRLIK_ZATEN_DURDU, ayarIhlali, hazirlikDurdurmaIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, baslatmaYetkinlikIhlali, bitirmeIhlali, kendiligindenMakine, makineYetkinlikIhlali, calisilacakMakineler, calismaDurumu, devamIhlali,
   duraklatmaIhlali, durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, hurdaToplamIhlali, HURDA_NEDENI_YOK, katilimUyarisi, katilmaIhlali, makineDoluIhlali, elleAralikCakismasi, saglamToplamIhlali,
   adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, sahipReddiMetni, tezgahKaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
@@ -1458,6 +1458,48 @@ export async function emirAyar(db: Db, kisiId: number, id: number, isEmriId?: nu
   return { ...(await emirdenCevap(db, id)), olayId };
 }
 
+// Hazırlık duruşu komutlarının ortak girişi: ayardaki gibi başlamamış iş, adım verilirse emir başlamışken de.
+async function hazirlikBaglami(db: Db, kisiId: number, id: number, isEmriId: number | undefined) {
+  const kilitli = await kilitliEmir(db, id, true, isEmriId ?? null);
+  const { adim } = await komutAdimi(db, kilitli, isEmriId);
+  const istasyonId = komutIstasyonu(kilitli, adim, isEmriId);
+  await kapsaminda(db, kisiId, yetkiIstasyonu(adim, istasyonId), { emirId: id });
+  await smartesUretiminiDenetle(db, istasyonId, adim?.makineId == null ? [] : [adim.makineId], adim?.id ?? null);
+  const durum: EmirDurumu = adim === null ? kilitli.durum : adim.durum === 'bekliyor' ? 'planli' : 'basladi';
+  return { adim, istasyonId, yetkiIstasyonId: yetkiIstasyonu(adim, istasyonId), durum: kilitli.durum === 'planli' || kilitli.durum === 'basladi' ? durum : kilitli.durum };
+}
+
+// Hazırlık sürerken duruş (5344): işin çalışma hâli değişmez, iş başlamamış kalır. Makine terminalde seçili olandır; başka istasyonun
+// makinesi yazılmaz, seçim yoksa istasyonun tek makinesi alınır, o da yoksa boş kalır.
+export async function hazirlikDurdur(
+  db: Db, kisiId: number, id: number, durusNedeniId: number, makineId: number | null, isEmriId?: number,
+): Promise<{ emir: Emir; hazirlikDurusuId: number }> {
+  const { adim, istasyonId, yetkiIstasyonId, durum } = await hazirlikBaglami(db, kisiId, id, isEmriId);
+  const ihlal = hazirlikDurdurmaIhlali(durum, await sorgular.ayarVarMi(db, id, adim?.id ?? null), (await sorgular.acikHazirlikDurusu(db, id, adim?.id ?? null)) !== null);
+  if (ihlal !== null) throw cakisma(ihlal);
+  const nedenIhlali = durusNedeniIhlali(await durusNedeniGetir(db, durusNedeniId));
+  if (nedenIhlali !== null) throw dogrulama(nedenIhlali, 'durusNedeniId');
+  const makineler = await calisirMakineler(db, yetkiIstasyonId);
+  const makine = makineId === null ? (makineler.length === 1 ? makineler[0]! : null) : makineler.includes(makineId) ? makineId : null;
+  const acilan = await sorgular.hazirlikDurusuAc(db, { emirId: id, isEmriId: adim?.id ?? null, istasyonId, makineId: makine, durusNedeniId, kisiId, an: await komutAni(db, id) });
+  if (acilan === null) throw cakisma(HAZIRLIK_ZATEN_DURDU);
+  return { ...(await emirdenCevap(db, id)), hazirlikDurusuId: acilan.id };
+}
+
+// Beklemedeki emirde hazırlığa dönülmez (ayardaki gibi); ikinci ayar olayı yazılmaz, hazırlık ilk ayardan ölçülür.
+export async function hazirlikDevam(db: Db, kisiId: number, id: number, isEmriId?: number): Promise<{ emir: Emir }> {
+  const { adim, durum } = await hazirlikBaglami(db, kisiId, id, isEmriId);
+  if (durum !== 'planli') throw cakisma(AYAR_PLANLI_DEGIL);
+  await bekletmeyiDenetle(db, id);
+  if ((await sorgular.hazirlikDurusuKapat(db, id, adim?.id ?? null, await komutAni(db, id))) === null) throw cakisma(HAZIRLIK_DURMADI);
+  return emirdenCevap(db, id);
+}
+
+export async function hazirlikHali(db: Db, id: number, isEmriId: number | null): Promise<'yok' | 'suruyor' | 'durdu'> {
+  if ((await sorgular.acikHazirlikDurusu(db, id, isEmriId)) !== null) return 'durdu';
+  return (await sorgular.ayarVarMi(db, id, isEmriId)) ? 'suruyor' : 'yok';
+}
+
 // İş emri başka emrin ise bulunamadı sayılır (yol emir kimliğini de taşır).
 export async function isEmriSureOzeti(db: Db, isEmriId: number, emirId?: number): Promise<SureOzetiCevabi> {
   const isEmri = await sorgular.isEmriBul(db, isEmriId);
@@ -1468,6 +1510,7 @@ export async function isEmriSureOzeti(db: Db, isEmriId: number, emirId?: number)
     baslama: isEmri.baslama, bitis: isEmri.bitis, simdi: await sorgular.anAl(db),
     ayarlar: olaylar.filter((o) => o.olay === 'ayar').map((o) => o.zaman),
     olaylar: olaylar.flatMap((o) => (o.olay === 'ayar' ? [] : [{ olay: o.olay, zaman: o.zaman }])),
+    hazirlikDuruslari: await sorgular.hazirlikDuruslariGetir(db, [isEmriId]),
     sayimlar, tezgahsiz: (await sorgular.tezgahsizAraliklarGetir(db, [isEmriId])).map(({ bas, bitis }) => ({ bas, bitis })),
   });
   return { isEmriId, baslama: isEmri.baslama, bitis: isEmri.bitis, ...ozet };
@@ -1823,6 +1866,14 @@ export async function adimSaglamlari(db: Db, isEmriIdleri: readonly number[]): P
   if (isEmriIdleri.length === 0) return sonuc;
   for (const x of await sorgular.adimSayaclariGetir(db, isEmriIdleri)) sonuc.set(x.isEmriId, x.saglam + x.kararBekliyor);
   return sonuc;
+}
+
+// Hazırlığı şu an durmuş adımlar: neden kodu ve duruşun başı. Listede olup burada bulunmayan adımın hazırlığı durmuş değildir.
+export async function hazirligiDuranAdimlar(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { nedenKodu: string; baslangic: string }>> {
+  const duran = isEmriIdleri.length === 0 ? [] : await sorgular.acikHazirlikDuruslariGetir(db, isEmriIdleri);
+  if (duran.length === 0) return new Map();
+  const kodlar = new Map((await durusNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n.kod]));
+  return new Map(duran.flatMap((d) => { const nedenKodu = kodlar.get(d.durusNedeniId); return nedenKodu === undefined ? [] : [[d.isEmriId, { nedenKodu, baslangic: d.baslangic }]]; }));
 }
 
 // adimSaglamlari ile aynı sağlam; red: ilk parça kararıyla sağlamdan düşen adet (SmartES onu saymış olabilir, kararı bilmez).

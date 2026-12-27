@@ -1792,6 +1792,16 @@ export function ayarIhlali(durum: EmirDurumu, ayarVar: boolean): string | null {
   return ayarVar ? AYAR_YINELENDI : null;
 }
 
+export const HAZIRLIK_BASLAMADI = 'Hazırlık başlamadı; durdurulacak bir şey yok.';
+export const HAZIRLIK_ZATEN_DURDU = 'Hazırlık zaten durdu; önce hazırlığa devam edin.';
+export const HAZIRLIK_DURMADI = 'Hazırlık durmuş değil; devam edilecek bir şey yok.';
+// Hazırlık duruşu (5344) yalnız başlamamış ve hazırlığı açılmış işte olur; çalışan işin duruşu üretim duruşudur.
+export function hazirlikDurdurmaIhlali(durum: EmirDurumu, ayarVar: boolean, durdu: boolean): string | null {
+  if (durum !== 'planli') return AYAR_PLANLI_DEGIL;
+  if (!ayarVar) return HAZIRLIK_BASLAMADI;
+  return durdu ? HAZIRLIK_ZATEN_DURDU : null;
+}
+
 // 3649: adımın son "kurulum anı": durdurulup devam ile dönülen adımda son dönüşün (durdur'dan sonraki ilk devam) zamanı; dönüş yoksa adımın
 // başladığı an. Duraklat-devam kısa moladır, dönüş sayılmaz; ama duraklatma sırasında makineyi başka iş kullandıysa (makine devri) o duraklatma
 // 'devir' olarak gelir ve durdur gibi sayılır. Plan (hazırlığın yeniden eklenmesi) ve ilk parça kapısı aynı kuralı okur.
@@ -1827,6 +1837,8 @@ export interface SureGirdisi {
   ayarlar: readonly string[];
   olaylar: readonly SureOlayi[];
   sayimlar: readonly SureSayimi[];
+  // Hazırlık sürerken durulan aralıklar; hazırlık süresinden düşülür.
+  hazirlikDuruslari?: readonly HazirlikDurusu[];
   // 4851: iş SmartES'te sürerken tezgâhının başka işte olduğu aralıklar; net süreye girmez. Bitişi boş aralık pencere sonuna kadardır.
   tezgahsiz?: readonly { bas: string; bitis: string | null }[];
 }
@@ -1875,6 +1887,12 @@ function netSure(bas: number, son: number, duruslar: readonly [number, number][]
   return Math.max(0, son - bas - kesisen);
 }
 
+export interface HazirlikDurusu { baslangic: string; bitis: string | null }
+// Hazırlığın net süresi (ms): duruşlar düşülür, üst üste binen bir kez sayılır, süren duruş aralığın sonuna kadardır. Hazırlık süresini
+// okuyan her yer (süre özeti, maliyet, akış) bunu kullanır; aralığın uçlarını okuyan verir.
+export const netHazirlikMs = (bas: number, son: number, duruslar: readonly HazirlikDurusu[]): number =>
+  netSure(bas, son, birlesikAraliklar(duruslar.map((d): [number, number] => [ms(d.baslangic), d.bitis === null ? son : ms(d.bitis)])));
+
 // Birim süre: brüt başlattan beri geçen süre ÷ (sağlam + hurda); net duraklama ve duruş düşülmüştür. Sayım yoksa null.
 // Hazırlık başlatmadan önceki son ayar ile başlatma arasıdır. Tekli dizi art arda 1'er girilen sayımların net aralığıdır:
 // ilk aralık başlatmadan ölçülür; toplu ya da düzeltme sayımı diziyi keser ve ardındaki ilk aralık sayılmaz.
@@ -1886,7 +1904,10 @@ export function isEmriSureOzeti(g: SureGirdisi): SureOzeti {
   const bas = ms(g.baslama);
   const son = ms(g.bitis ?? g.simdi);
   const oncekiAyarlar = g.ayarlar.map(ms).filter((a) => a <= bas);
-  const hazirlikDk = oncekiAyarlar.length === 0 ? null : dakika(bas - Math.max(...oncekiAyarlar));
+  // Bütünü duruş olan hazırlık ölçüm değildir: sıfır yazılsa rota süre önerisi hazırlıksız iş sanırdı.
+  const ayar = oncekiAyarlar.length === 0 ? null : Math.max(...oncekiAyarlar);
+  const netHazirlik = ayar === null ? null : netHazirlikMs(ayar, bas, g.hazirlikDuruslari ?? []);
+  const hazirlikDk = netHazirlik === null || (netHazirlik === 0 && ayar! < bas) ? null : dakika(netHazirlik);
   const duruslar = birlesikAraliklar([
     ...durusAraliklari(g.olaylar, son),
     ...(g.tezgahsiz ?? []).map((t): [number, number] => [ms(t.bas), t.bitis === null ? son : ms(t.bitis)]),

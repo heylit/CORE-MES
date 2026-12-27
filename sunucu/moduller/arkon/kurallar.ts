@@ -733,11 +733,12 @@ export function tmiAlanlariniYaz(kayitli: unknown, kaynak: unknown): unknown {
 }
 
 // Açık taslağı olmayan (bitmiş ya da plan dışı kalmış) iş emri paketinde plan durumu yoktur: kayıtlı `tmi.plan` yayın anındaki durumdur ve
-// bitmiş işte "Planlanmadı" diye takılı kalırdı. Paket `tmi.plan` taşımayınca ekran onu planla süzmez ve etiketlemez. `tmi.hal` de öyledir.
+// bitmiş işte "Planlanmadı" diye takılı kalırdı. Paket `tmi.plan` taşımayınca ekran onu planla süzmez ve etiketlemez. `tmi.hal` de öyledir;
+// `tmi.hazirlikDurusu` da: yayından sonra biten duruşu bilmez, hazırlığı durmuş gösterirdi.
 export function plansizKaynak(kayitli: unknown): unknown {
   const tmi = alanOku(kayitli, 'tmi');
-  if (!kayitMi(kayitli) || !kayitMi(tmi) || !('plan' in tmi || 'hal' in tmi)) return kayitli;
-  const { plan: _plan, hal: _hal, ...kalan } = tmi;
+  if (!kayitMi(kayitli) || !kayitMi(tmi) || !('plan' in tmi || 'hal' in tmi || 'hazirlikDurusu' in tmi)) return kayitli;
+  const { plan: _plan, hal: _hal, hazirlikDurusu: _durus, ...kalan } = tmi;
   return { ...kayitli, tmi: kalan };
 }
 
@@ -1968,7 +1969,9 @@ export type YansimaKomutu =
   // Hazırlık (Arkon `setup`) TMI'de "ayar" olayıdır: başlamamış işte yazılır, Başlat kapatır ve hazırlık süresi ondan ölçülür.
   | { komut: 'ayar' }
   | { komut: 'kuyruga-al' }
-  | { komut: 'durdur'; nedenKodu: string }
+  // Başlamamış ama hazırlığı açılmış işte hazırlık duruşudur; makineKodu ekrandaki makinedir ve yalnız orada okunur. hazirlik: ekran duruşu
+  // hazırlıkta yazdı; iş bu arada başladıysa üretim duruşuna dönüşmez.
+  | { komut: 'durdur'; nedenKodu: string; makineKodu: string | null; hazirlik: boolean }
   | { komut: 'bitir' }
   // kararBekliyor: adetin ilk parça kararı beklenirken sayılan kısmı (131 b); TMI'de sağlama değil karar bekleyene yazılır.
   // refakatPartisiId: terminalde açık refakat kartı (kart #156); yoksa null ve kartı stok sayımdan bulur.
@@ -2021,7 +2024,7 @@ function olayKomutu(satir: Readonly<Record<string, unknown>>): { komut: YansimaK
     case 'done': return { komut: { komut: 'bitir' } };
     case 'stopped': {
       const kod = kodMetni(satir['reason']);
-      return kod === null ? { neden: 'Duruş nedeni yok: CORE nedensiz duruş kabul etmez.' } : { komut: { komut: 'durdur', nedenKodu: kod } };
+      return kod === null ? { neden: 'Duruş nedeni yok: CORE nedensiz duruş kabul etmez.' } : { komut: { komut: 'durdur', nedenKodu: kod, makineKodu: kodMetni(satir['mc']), hazirlik: satir['hazirlik'] === true } };
     }
     default: return { neden: `Durum "${typeof durum === 'string' ? durum : '?'}" için CORE karşılığı yok.` };
   }
@@ -2248,6 +2251,8 @@ export const GECICI_BEKLEME = 'Geçici hata; yeniden denenecek.';
 export const KUYRUK_DEGISIKLIK_YOK = 'Emir çalışmıyordu; kuyruğa alma CORE\'da değişiklik yapmadı.';
 export const BITMIS_BITIR = 'Emir zaten bitmiş; bitirme CORE\'da değişiklik yapmadı.';
 export const HAZIRLIK_DEGISIKLIK_YOK = 'Emir başlamış ya da hazırlığı yazılmış; hazırlık CORE\'da değişiklik yapmadı.';
+// Geç gelen (internetsiz tablet) ya da eski ekrandan yazılan hazırlık duruşu: çalışan işi durdurmaz, ekran işin şimdiki hâline döner.
+export const HAZIRLIK_BITTI = 'İş bu arada başladı: hazırlık duruşu yazılmadı. Makine duruyorsa yeniden Durdur\'a basın.';
 export const SIFIR_SAYIM = 'Sayım farkı sıfır.';
 
 // "TMI'ye yazılamayanlar" listesinde varsayılan olarak gizlenen satır türleri (#199 3. tur, TA2): beklenen ya da kendiliğinden çözülecek durumlar.
@@ -3672,6 +3677,14 @@ export function saglamAlaniniEkle(govde: Record<string, unknown>, saglam: number
   if (typeof saglam !== 'number' || !Number.isSafeInteger(saglam) || saglam < 0) return govde;
   const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
   return { ...govde, tmi: { ...tmi, saglam } };
+}
+
+// Hazırlığı duran işin paketi duruşu `tmi.hazirlikDurusu` ile taşır; başka cihaz ve yenilenen sayfa "Hazırlık durdu" gösterir. `tmi.hal`
+// 'queued' kalır: alanı tanımayan eski ekran işi başlamış saymaz.
+export function hazirlikDurusuAlaniniEkle(govde: Record<string, unknown>, durus: { nedenKodu: string; baslangic: string } | undefined): Record<string, unknown> {
+  if (durus === undefined) return govde;
+  const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
+  return { ...govde, tmi: { ...tmi, hazirlikDurusu: { neden: durus.nedenKodu, at: Date.parse(durus.baslangic) } } };
 }
 
 // 1188: adımda girilen hatalı parçaların toplamı (uretim-emirleri `hataliAdet`) paketin `tmi.hatali` alanına yazılır; terminal bunu hurda
