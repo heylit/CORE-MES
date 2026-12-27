@@ -156,6 +156,20 @@ describe('KayitYazici', () => {
     expect(y.surum(ANAHTAR)).toBe(9);
   });
 
+  it('kayıt yazıldı ama takım değişimi bekliyorsa kişi bir şey yapmadan 5 sn sonra yeniden denenir; kesin cevapta durur', async () => {
+    let kez = 0;
+    const isle = vi.fn(async () => { kez += 1; return { kayit: { surum: 4 }, ...(kez === 1 ? { yenidenDene: true } : {}) }; });
+    const { y } = kur({ isle, durumAnahtari: ANAHTAR });
+    y.eylem();
+    y.degistir(ANAHTAR, '{"a":1}');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(isle).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(isle).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(isle).toHaveBeenCalledTimes(2);
+  });
+
   it('durdur sonrası yazmaz', async () => {
     const { y, istekler } = kur();
     y.eylem();
