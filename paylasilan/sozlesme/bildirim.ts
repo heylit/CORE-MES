@@ -319,6 +319,10 @@ const ELLE_TANIMLI_TURLER = {
   'kalite-merkezi.dof-termini': {
     baslik: 'Sana verilen düzeltmenin son günü', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: [], yol: '/kalite-merkezi/dof', varsayilan: { mesaj: false, eposta: false },
   },
+  // Denetim bulgusunun DÖF'ü bütün alanlarıyla tamam: Genel Müdür ya da yardımcısı kapatır. Kapanınca, silinince ya da eksiği doğunca görev kalkar.
+  'kalite-merkezi.dof-kapanis-bekliyor': {
+    baslik: 'Denetim bulgusunun düzeltmesi kapanışını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['kalite-merkezi.denetim-dofu-kapat'], yol: '/kalite-merkezi/dof', varsayilan: { mesaj: false, eposta: false },
+  },
   // Hurda ya da red kararı imzadayken telafi emri açılmıştı, karar geri döndü: emir kalır, planlama bakar.
   'kalite-merkezi.telafili-karar-dondu': {
     baslik: 'Telafi emri açılan karar geri döndü', onem: 'uyari', alanIslemler: ['uretim-emirleri.emir-ac'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },

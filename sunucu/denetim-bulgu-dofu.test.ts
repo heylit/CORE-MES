@@ -75,7 +75,18 @@ describe('denetim bulgusu DÖF açar (gerçek PostgreSQL, gerçek bağlar)', () 
     const kim = (await kullaniciYukle(db, yoneticiId))!;
     return (onay ? kalite.onayla : kalite.yaz)(db, kim, 'capa', kayit.kimlik, { ...kayit.govde, ...ek }, kayit.surum);
   });
-  const KAPANIS = { durum: 'Kapalı', adim: 8, kokNeden: 'Örnek neden', etkinlik: 'Etkin' };
+  const HAZIR = { adim: 8, kokNeden: 'Örnek neden', aksiyon: 'Örnek faaliyet', etkinlik: 'Etkin', etkinlikKanit: 'Örnek kanıt' };
+  const kapatIstegi = async (no: string, kim = 'mudur', ek: object = {}) => {
+    const { kimlik, surum } = (await dof(no))!;
+    return app.inject({
+      method: 'POST', url: `/api/kalite-merkezi/dof/${kimlik}/kapat`, headers: { cookie: k(kim).cerez, 'istek-kimligi': crypto.randomUUID() }, payload: { surum, not: null, ...ek },
+    });
+  };
+  const kapat = async (kayit: { kimlik: string; govde: DofGovdesi; surum: number }) => {
+    await yaz(kayit, HAZIR);
+    const c = await kapatIstegi(kayit.govde.no);
+    assert.equal(c.statusCode, 200, c.body);
+  };
   const bildirimler = (kim: string, kimlik: string) => vt().sorgu<{ tur: string; yol: string | null; metin: string }>(
     `SELECT tur, yol, metin FROM bildirim_kaydi WHERE kisi_id = $1 AND strpos(tekil_anahtar, $2) > 0 AND yapildi IS NULL AND arsivlendi IS NULL ORDER BY id`, [k(kim).id, kimlik]);
 
@@ -86,6 +97,8 @@ describe('denetim bulgusu DÖF açar (gerçek PostgreSQL, gerçek bağlar)', () 
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     await kisiAc('denetci', ['denetim-hazirlik.oku', 'denetim-hazirlik.yaz']);
     await kisiAc('kalitegoren', ['denetim-hazirlik.oku', 'kalite-merkezi.oku']);
+    await kisiAc('mudur', ['kalite-merkezi.oku', 'kalite-merkezi.onayla', 'kalite-merkezi.denetim-dofu-kapat']);
+    await kisiAc('kalite', ['kalite-merkezi.oku', 'kalite-merkezi.yaz', 'kalite-merkezi.onayla']);
     await kisiAc('ustabir', [], 'Örnek Adaş');
     await kisiAc('ustaiki', [], 'Örnek Adaş');
     bolumNo = (await ortam.vt.tek<{ no: number }>("INSERT INTO ik_departman (kimlik, ad, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ('orn-1', 'Örnek Bölüm', $1, $1) RETURNING no", [yoneticiId]))!.no;
@@ -119,7 +132,7 @@ describe('denetim bulgusu DÖF açar (gerçek PostgreSQL, gerçek bağlar)', () 
     const a = await dofu(await bitmis('ustabir'));
     assert.deepEqual((await bildirimler('ustabir', a.kimlik)).map((x) => [x.tur, x.yol]), [['kalite-merkezi.dof-verildi', null]]);
     assert.deepEqual(await bildirimler('ustaiki', a.kimlik), [], 'aynı adlı öteki kişiye gitmez');
-    await yaz(a, KAPANIS, true);
+    await kapat(a);
     assert.deepEqual(await bildirimler('ustabir', a.kimlik), []);
 
     const b = await dofu(await bitmis('kalitegoren'));
@@ -137,7 +150,7 @@ describe('denetim bulgusu DÖF açar (gerçek PostgreSQL, gerçek bağlar)', () 
     await yaz(ilk, { termin: '2099-02-10', sorumlu: 'Örnek Başka' });
     const cevap = (await oku(b.id)).sorular[0]!.cevap!;
     assert.deepEqual([cevap.takipTarihi, cevap.sorumlu?.id], [TERMIN, k('ustabir').id]);
-    await yaz(await dofu(b), KAPANIS, true);
+    await kapat(await dofu(b));
     assert.deepEqual(await durum(0), ['kapali', ilk.govde.no]);
     const kapali = (await dof(ilk.govde.no))!;
     for (const is of [() => yaz(kapali, { durum: 'Açık' }), () => yaz(kapali, { durum: 'Açık' }, true), () => sil(kapali)]) {
@@ -169,5 +182,82 @@ describe('denetim bulgusu DÖF açar (gerçek PostgreSQL, gerçek bağlar)', () 
     assert.equal(c.statusCode, 409, c.body);
     assert.equal((await oku(d.id)).durum, 'suruyor');
     assert.equal((await dof('ORN-DOF-ELLE'))?.surum, surum);
+  });
+
+  test('K14, K16, T-k: Kalite denetim DÖF\'ünü kapatamaz, kaynağını değiştiremez; yetkili de eksik varken kapatamaz ve eksiği adıyla görür', async () => {
+    const { govde: { no } } = await dofu(await bitmis('ustabir'));
+    const kayit = async () => (await dof(no))!;
+    const genel = async (uc: 'yaz' | 'onayla', ek: object) => {
+      const x = await kayit();
+      return app.inject({
+        method: 'POST', url: `/api/kalite-merkezi/kayitlar/capa/${x.kimlik}/${uc}`, headers: { cookie: k('kalite').cerez, 'istek-kimligi': crypto.randomUUID() },
+        payload: { govde: { ...x.govde, ...HAZIR, ...ek }, surum: x.surum },
+      });
+    };
+    const once = await kayit();
+    const c = await genel('onayla', { durum: 'Kapalı' });
+    assert.equal(c.statusCode, 403);
+    assert.match(c.body, /Genel Müdür ya da yardımcısı kapatır/);
+    assert.equal((await kapatIstegi(no, 'kalite')).statusCode, 403);
+    for (const ek of [{ kaynak: undefined }, { kaynak: 'elle' }, { kaynakAnahtari: 'x|1' }, { kaynakSeviye: 'major' }, { sorumluKisi: { id: 1, ad: 'Örnek Adaş' } }]) {
+      assert.equal((await genel('yaz', ek)).statusCode, 409, JSON.stringify(ek));
+      assert.equal((await genel('onayla', { ...ek, durum: 'Kapalı' })).statusCode, 409, JSON.stringify(ek));
+    }
+    assert.deepEqual(await kayit(), once);
+    for (const [alan, deger, ad] of [
+      ['adim', 7, '8 adımın tamamı'], ['kokNeden', ' ', 'kök neden'], ['aksiyon', '', 'yapılan faaliyet'], ['etkinlik', 'Doğrulanmadı', 'etkinlik doğrulaması "Etkin"'],
+      ['etkinlikKanit', '', 'doğrulama kanıtı (yazı ya da ek)'],
+    ] as const) {
+      await yaz(await kayit(), { ...HAZIR, [alan]: deger });
+      const y = await kapatIstegi(no);
+      assert.equal(y.statusCode, 409);
+      assert.equal(y.json<{ mesaj: string }>().mesaj, `Kapatmadan önce tamamlanacak: ${ad}.`);
+    }
+  });
+
+  test('T-l: kapatan yalnız gördüğü sürümü kapatır; iki kapatma aynı anda gelirse biri kapatır, kapatan ve notu kayda geçer', async () => {
+    const { govde: { no } } = await dofu(await bitmis('ustabir'));
+    const kayit = async () => (await dof(no))!;
+    await yaz(await kayit(), HAZIR);
+    const gorulen = await kayit();
+    await yaz(gorulen, { aksiyon: 'Örnek değişen faaliyet' });
+    assert.equal((await kapatIstegi(no, 'mudur', { surum: gorulen.surum })).statusCode, 409);
+    assert.equal((await kayit()).govde.durum, 'Açık');
+    const kodlar = (await Promise.all([kapatIstegi(no, 'mudur', { not: 'Örnek not' }), kapatIstegi(no, 'mudur', { not: 'Örnek not' })])).map((c) => c.statusCode).sort();
+    assert.deepEqual(kodlar, [200, 409]);
+    const { durum, kapatan, kapanisNotu, kapanis, aksiyon } = (await kayit()).govde;
+    assert.deepEqual([durum, kapatan, kapanisNotu, aksiyon], ['Kapalı', 'Deneme mudur', 'Örnek not', 'Örnek değişen faaliyet']);
+    assert.match(String(kapanis), /^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  test('kapanış görevi: her şey tamamlanınca kapatabilene bir kez gider, eksik doğunca kalkar, ek kanıt sayılır', async () => {
+    const { govde: { no }, kimlik } = await dofu(await bitmis('ustabir'));
+    const kayit = async () => (await dof(no))!;
+    const gorevi = async () => (await bildirimler('mudur', kimlik)).map((x) => x.tur);
+    await yaz(await kayit(), { ...HAZIR, etkinlikKanit: '' });
+    assert.deepEqual(await gorevi(), []);
+    const ek = async (is: 'yaz' | 'sil') => vt().tx(async (db) => {
+      const kim = (await kullaniciYukle(db, yoneticiId))!;
+      if (is === 'yaz') return kalite.yaz(db, kim, 'belge', 'belge-ek1', { ad: 'ornek.pdf', bagli: { col: 'capa', id: kimlik } }, null);
+      return kalite.sil(db, kim, 'belge', 'belge-ek1', (await db.tek<{ surum: number }>("SELECT surum::int FROM kalite_merkezi_belge WHERE kimlik = 'belge-ek1'"))!.surum);
+    });
+    await ek('yaz');
+    assert.deepEqual(await gorevi(), ['kalite-merkezi.dof-kapanis-bekliyor']);
+    assert.deepEqual(await bildirimler('kalite', kimlik), []);
+    await ek('sil');
+    assert.deepEqual(await gorevi(), []);
+    await yaz(await kayit(), HAZIR);
+    await yaz(await kayit(), { etkinlikKanit: 'Örnek başka kanıt' });
+    assert.equal((await gorevi()).length, 1);
+    assert.equal((await kapatIstegi(no)).statusCode, 200);
+    assert.deepEqual(await gorevi(), []);
+  });
+
+  test('denetimden gelmeyen DÖF bugünkü gibi kapanır; yeni uç onu kapatmaz', async () => {
+    const ac = async (kimlik: string, no: string) => vt().tx(async (db) => kalite.yaz(db, (await kullaniciYukle(db, yoneticiId))!, 'capa', kimlik, { no, ...HAZIR, etkinlikKanit: '', durum: 'Açık' }, null));
+    await ac('capa-orn-a', 'ORN-DOF-A');
+    assert.equal((await kapatIstegi('ORN-DOF-A')).statusCode, 409);
+    await yaz((await dof('ORN-DOF-A'))!, { durum: 'Kapalı' }, true);
+    assert.equal((await dof('ORN-DOF-A'))?.govde.durum, 'Kapalı');
   });
 });

@@ -10,6 +10,7 @@ import type { Durum as AletDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import type { HataliKarari, HataliKaydiOzeti, KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { KM_TASINAN_TEDARIKCI_ALANLARI, KM_YETKILI_SECENEKLERI, type KmKaliteBilgisiAlanlari } from '#paylasilan/sozlesme/kalite-merkezi-td-kalite-bilgisi.ts';
 import { KM_KRITIKLIKLER } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
+import { denetimDofuEksikleri, denetimDofuMu } from '#paylasilan/denetim-dofu.ts';
 import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 import { kapananForm, kapananFormMetni } from '#paylasilan/kapanan-kalite-formlari.ts';
 import { numaraKur } from '#paylasilan/numara.ts';
@@ -123,6 +124,10 @@ export const ILETILER = {
   dofKapanisAdimi: 'Kapatmak için 8 adımın tamamı işaretlenmeli.',
   dofKapanisEtkinlik: 'Etkinlik doğrulanmadan DÖF kapatılamaz.',
   dofKapanisKokNeden: 'Kök neden girilmeden DÖF kapatılamaz.',
+  dofKapatmaIzni: 'Denetim bulgusunun düzeltici faaliyetini Genel Müdür ya da yardımcısı kapatır.',
+  dofKaynakDegismez: 'Düzeltici faaliyetin denetim kaynağı değiştirilemez.',
+  dofYok: 'DÖF bulunamadı.',
+  dofDenetimdenDegil: 'Bu DÖF denetim bulgusundan açılmadı; DÖF formundan kapatılır.',
   dofTermini: 'DÖF termini açılış gününden önce olamaz.',
   ncrMrbKarari: 'MRB kararı verilmeden NCR kapatılamaz.',
   ncrOnayReferansi: 'Müşteri onaylı kararda onay referansı gerekli.',
@@ -605,6 +610,16 @@ export function dofGovdesi(i: DofAcIstegi, no: string, gun: string): Record<stri
     kaynakAciklama: metin(i.aciklama),
   };
 }
+
+// Kaynak yalnız denetimden gelir; değişirse kapatma izni ve denetim sayfasındaki durum yanlış kayda bakar.
+const DOF_KAYNAK_ALANLARI = ['kaynak', 'kaynakAnahtari', 'kaynakMadde', 'kaynakSeviye', 'kaynakAciklama', 'sorumluKisi'] as const;
+export const dofKaynagiDegisiyor = (koleksiyon: string, onceki: Record<string, unknown> | null, yeni: Record<string, unknown>): boolean =>
+  koleksiyon === DOF_KOLEKSIYONU && DOF_KAYNAK_ALANLARI.some((a) => JSON.stringify(sirali(onceki?.[a] ?? null)) !== JSON.stringify(sirali(yeni[a] ?? null)));
+export const denetimDofuKapaniyor = (koleksiyon: string, onceki: Record<string, unknown> | null, yeni: Record<string, unknown>): boolean =>
+  koleksiyon === DOF_KOLEKSIYONU && denetimDofuMu(yeni) && !kapanmisKayitMi(koleksiyon, onceki) && kapanmisKayitMi(koleksiyon, yeni);
+// Kapanışı bekleyen DÖF: açık, arşivde değil ve kapatma penceresinin istediği her şey dolu.
+export const dofKapanisaHazir = (g: Record<string, unknown>, ekVar: boolean): boolean =>
+  denetimDofuMu(g) && izlenir(DOF_KOLEKSIYONU, { kimlik: '', govde: g }) && denetimDofuEksikleri(g, ekVar).length === 0;
 
 export interface DofDurumu { kimlik: string; no: string; durum: 'Açık' | 'Kapalı'; kapanis: string | null }
 export function dofDurumu(kimlik: string, govde: Record<string, unknown>): DofDurumu {
