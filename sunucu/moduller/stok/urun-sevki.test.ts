@@ -488,13 +488,15 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     assert.deepEqual((await ikisi())[1], [b], 'red parça çıktıysa lotu yazılır');
   });
 
-  test('5313: çıkıştan önce karar bekleyen lot sayılmaz; iki lottan çıkan sevk ikisini de verir; stoğu ve lotu olmayan emir boştur', async () => {
+  test('5313: çıkıştan önce karar bekleyen lot yalnız serbest parça yetmiyorsa sayılır; iki lottan çıkan sevk ikisini de verir; stoğu ve lotu olmayan emir boştur', async () => {
     const id = await bitenEmir(6);
     const [a, b] = [await ilkLot(id), await ikinciLot(id, '4')];
     const kalem = { kalemId: 2147483001, uretimEmriId: id };
     assert.deepEqual(await etiketLotlari({ ...kalem, adet: '5' }), [a, b].toSorted());
     await kaliteYap(b, 'karar_bekliyor');
-    assert.deepEqual(await etiketLotlari({ ...kalem, adet: '10' }), [a]);
+    const emrinki = (await o().sahip.tek<{ id: number }>('SELECT id::int AS id FROM sevkiyat_bekleyen WHERE uretim_emri_id = $1', [id]))!.id;
+    assert.deepEqual(await etiketLotlari({ kalemId: emrinki, uretimEmriId: id, adet: '6' }), [a]);
+    assert.deepEqual(await etiketLotlari({ ...kalem, adet: '4' }), [a, b].toSorted(), 'iki sevk 10 adet bekliyor: eksik 4 adet kararı bekleyen lottan tamamlanabilir');
     await kaliteYap(b, 'serbest');
     const s: UrunSevkSatiri = { isId: ++isNo, uretimEmriId: id, adet: '8', firmaId: await musteriKur() };
     await gecis(s, 'planlandi', 'yolda');
