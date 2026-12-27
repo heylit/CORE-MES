@@ -41,6 +41,7 @@ import {
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { elleSarfi, firesizIhtiyac } from './elle-payi.ts';
+import { hesapKapsaminda } from './adim-okumasi.ts';
 import { type AdimBilgisi, adimBilgileri, adimBilgisi, adimGirdiPayi, adimStatusu } from './adim-plani.ts';
 import { acikRezerveler, kalanAyrilan, kullanilabilirStatu } from './rezerve.ts';
 import { type UretimYazimi, cikisToplami } from './yazim-tipleri.ts';
@@ -186,7 +187,7 @@ export async function mirastaKabulEdilen(
     const kabul = mirasEksigi({ ...await mirasHali(db, y, k.malzemeId, k.statuId, k.hedefStatuId, k.miras), oncekiIstenen: await mirastanOncekiIstenen(db, y, k.miras, k.miktar) + yazilan });
     return kabul < eksik ? kabul : eksik;
   }
-  const kabul = eksik - await duranPay(db, y, { ...k, miras: k.miras }, eksik);
+  const kabul = eksik - await hesapKapsaminda(db, () => duranPay(db, y, { ...k, miras: k.miras! }, eksik));
   if (kabul <= 0n) return 0n;
   const aile = (await bolunmeAilesi(db, y.uretimEmriId)).map((a) => a.emirId);
   const kart = await malzemeOzeti(db, k.malzemeId);

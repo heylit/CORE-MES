@@ -30,6 +30,7 @@ import {
   satirBasinaTek,
   stoklanirMi,
 } from '../kurallar.ts';
+import { hesapKapsaminda } from './adim-okumasi.ts';
 import { kapananLotStogunuTasi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { fazlaGirisleriKaldir } from './donen-fazla.ts';
@@ -492,7 +493,7 @@ async function hurdaHmDus(
     }
   };
   const yuvarlamasiz = (eksik: bigint): Promise<bigint> =>
-    yuvarlamaDisi(db, y, { malzemeId: y.malzemeId, statuId: statuAdaylari[0] ?? null, hedefStatuId: kendiHali?.kendi ?? null, birim: hurda.birim }, eksik, { akis: 'hurda', sayilan: hurda.sayilan });
+    hesapKapsaminda(db, () => yuvarlamaDisi(db, y, { malzemeId: y.malzemeId, statuId: statuAdaylari[0] ?? null, hedefStatuId: kendiHali?.kendi ?? null, birim: hurda.birim }, eksik, { akis: 'hurda', sayilan: hurda.sayilan }));
   let mirasSoruldu = miras === undefined;
   const mirassiz = async (): Promise<void> => {
     if (mirasSoruldu) return;
@@ -509,7 +510,7 @@ async function hurdaHmDus(
       await mirassiz();
       // Kardeşin adedini aşarak çektiği parça bu hurdanındır, o fazlasını geri alınca döner: yerine hammadde düşülmez.
       const adim = kalan > 0n && miras?.tur === 'ust' && mirasKalemi.statuId !== null ? await parcaninAdimBilgisi(db, y) : null;
-      if (adim !== null) kardeste = enAzi(kalan, (await kardeslerinCektigi(db, y, { malzemeId: y.malzemeId, statuId: mirasKalemi.statuId!, miras: miras! }, adim.yerineOpNo ?? adim.opNo)).asan);
+      if (adim !== null) kardeste = enAzi(kalan, (await hesapKapsaminda(db, () => kardeslerinCektigi(db, y, { malzemeId: y.malzemeId, statuId: mirasKalemi.statuId!, miras: miras! }, adim.yerineOpNo ?? adim.opNo))).asan);
     }
     await dus(statuId, kendiHali !== null && statuId === kendiHali.kendi ? kendiHaldenHurda(miktar, kalan, gelenPayi) : kalan - kardeste);
   }
