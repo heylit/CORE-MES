@@ -177,10 +177,13 @@ function KalemKarti({ emir, kalem: canliKalem }: { emir: EmirCevabi; kalem: Emir
     yazilan.current = degerler;
   };
   useEffect(() => {
-    if (yeni === null || form.gonderiliyor) return;
-    if (yazilan.current === d) yenile(yeni);
-    else if (kendiYazimi.current) al(yeni);
+    if (form.gonderiliyor) return;
+    // İşaret yalnız bu kaydındır: kalemi değiştirmeyen kayıttan sonra açık kalsaydı başkasının yazdığı kendi yazdığımız sanılırdı.
+    const kendi = kendiYazimi.current;
     kendiYazimi.current = false;
+    if (yeni === null) return;
+    if (yazilan.current === d) yenile(yeni);
+    else if (kendi) al(yeni);
   });
   // Düzenlerken cevaplardan önizlenir; kayıtlı halde sunucunun hesabı gösterilir.
   const yeniNo = tasarim ? (duzenlenir ? yeniParcaNoOnizleme(d.eskiYeniyeUyar, d.yeniEskiyeUyar) : kalem.yeniParcaNoGerekir) : false;
