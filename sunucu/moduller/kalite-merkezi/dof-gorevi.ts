@@ -12,20 +12,30 @@ const dofYolu = (kimlik: string): `/${string}` => `/kalite-merkezi/dof?ac=${enco
 const KALITE_GOREN = ['kalite-merkezi.oku', 'kalite-merkezi.yaz'] as const;
 
 // Denetim bulgusunun DÖF'ü sorumlusuna görevdir. Kalite sayfasını açamayan sorumluya bağlantı verilmez; ne görüldüğü metindedir.
-export async function dofVerildiBildir(db: Db, kullanici: Kullanici, d: { kimlik: string; no: string; baslik: string; termin: string; sorumluId: number }): Promise<void> {
+// Kaydı açan sorumlu kendine görev almaz; duran görev yenilenirken (haric null) yapan sorumlunun görevi de yazılır.
+export async function dofVerildiBildir(db: Db, haric: number | null, d: { kimlik: string; no: string; baslik: string; termin: string; sorumluId: number }): Promise<void> {
   const islemler = (await kisilerinIslemleri(db)).get(d.sorumluId);
   const gorur = KALITE_GOREN.some((i) => islemler?.includes(i) === true);
   await bildirimGonder(db, {
-    tur: VERILDI, kayitNo: d.no, baslik: `${d.no}: düzeltici faaliyet size verildi`, metin: `Son gün ${d.termin.split('-').reverse().join('.')}. ${d.baslik}`,
-    ...(gorur ? { yol: dofYolu(d.kimlik) } : {}), kaynakKimlik: d.kimlik, kisiler: [d.sorumluId], haric: kullanici.id,
+    tur: VERILDI, kayitNo: d.no, baslik: `${d.no}: düzeltici faaliyet size verildi`, metin: d.termin === '' ? d.baslik : `Son gün ${d.termin.split('-').reverse().join('.')}. ${d.baslik}`,
+    ...(gorur ? { yol: dofYolu(d.kimlik) } : {}), kaynakKimlik: d.kimlik, kisiler: [d.sorumluId], haric,
   });
 }
 
+const acikSorumlu = (g: Govde | null): number | null =>
+  g === null || kapanmisKayitMi(DOF_KOLEKSIYONU, g) || g[ARSIV_ALANI] === true ? null : dofSorumlusu(g);
+
 // DÖF kapanınca, silinince, arşivlenince ya da başka sorumluya verilince kişinin görevi ve hatırlatması kalkar. yeni null ise silmedir.
-async function sorumluGorevi(db: Db, kimlik: string, onceki: Govde | null, yeni: Govde | null): Promise<void> {
-  if (onceki === null || dofSorumlusu(onceki) === null) return;
-  if (yeni !== null && !kapanmisKayitMi(DOF_KOLEKSIYONU, yeni) && yeni[ARSIV_ALANI] !== true && dofSorumlusu(yeni) === dofSorumlusu(onceki)) return;
+// Termin değişince ya da DÖF kişiye geri verilince görev yeni günüyle yeniden düşer: eski görev yanlış günü söylerdi.
+async function sorumluGorevi(db: Db, kisiId: number, kimlik: string, onceki: Govde | null, yeni: Govde | null): Promise<void> {
+  if (onceki === null) return;
+  const simdi = acikSorumlu(yeni);
+  const ayni = simdi === acikSorumlu(onceki);
+  if (ayni && (simdi === null || String(yeni?.termin ?? '') === String(onceki.termin ?? ''))) return;
   for (const tur of [VERILDI, 'kalite-merkezi.dof-termini'] as const) await bildirimKapat(db, { tur, kaynakKimlik: kimlik });
+  if (simdi !== null && yeni !== null) {
+    await dofVerildiBildir(db, ayni ? null : kisiId, { kimlik, no: String(yeni.no ?? kimlik), baslik: String(yeni.baslik ?? ''), termin: String(yeni.termin ?? ''), sorumluId: simdi });
+  }
 }
 
 const ekliDof = (g: Govde | null): string | null => {
@@ -53,7 +63,7 @@ async function kapanisGorevi(db: Db, kullanici: Kullanici, dof: string, onceki: 
 
 export async function dofGorevleri(db: Db, kullanici: Kullanici, koleksiyon: string, kimlik: string, onceki: Govde | null, yeni: Govde | null): Promise<void> {
   if (koleksiyon === DOF_KOLEKSIYONU) {
-    await sorumluGorevi(db, kimlik, onceki, yeni);
+    await sorumluGorevi(db, kullanici.id, kimlik, onceki, yeni);
     const ek = (await bagliBelgeAdlari(db, DOF_KOLEKSIYONU, kimlik)).length;
     await kapanisGorevi(db, kullanici, kimlik, onceki, yeni, ek, ek);
     return;

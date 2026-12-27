@@ -319,6 +319,27 @@ describe('kademeli uyarı motoru (3405, gerçek PostgreSQL)', () => {
     assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_kademe_takip WHERE kaynak = $1 AND kayit = 'yeni'", [KAYNAK]))?.n, 0);
   });
 
+  test('4881: kaynağın sayfasını görmeyen sorumlu hatırlatmayı bağlantısız alır; okunmamış hatırlatma ikilenmez, son hâliyle güncellenir', async () => {
+    const yapan = await kisi('kalite', 'kalite-merkezi.oku');
+    const sorumlu = await kisi('operator');
+    const kendi = () => vt().sorgu<{ baslik: string; yol: string | null; tekil_anahtar: string }>(
+      "SELECT baslik, yol, tekil_anahtar FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = 'kalite-merkezi.dof-termini' AND yapildi IS NULL", [sorumlu.id]);
+    dofKayitlari = [];
+    await ilerlet();
+    dofKayitlari = [{ ...dof('gormeyen', '2030-01-08', [yapan.id]), gormeyenSorumlu: { kisi: sorumlu.id, tur: 'kalite-merkezi.dof-termini', kaynakKimlik: 'gormeyen' } }];
+    await ilerlet();
+    const [ilk, ...fazla] = await kendi();
+    assert.deepEqual([fazla.length, ilk?.yol, ilk?.tekil_anahtar.endsWith(':gormeyen')], [0, null, true], 'son günden bir gün önce');
+    await ilerlet();
+    assert.equal((await kendi()).length, 1, 'aynı gün ikinci çalışma yazmaz');
+    await ilerlet('2030-01-09');
+    const sonra = await kendi();
+    assert.equal(sonra.length, 1);
+    assert.notEqual(sonra[0]?.baslik, ilk?.baslik, 'gecikince başlık güncellenir');
+    dofKayitlari = [];
+    await ilerlet('2030-01-09');
+  });
+
   test('kaynak sorgusu düşerse hiçbir kayıt kapanmaz (Risk K4); kaynağı okuyamayan Gecikenlerim satırını görmez (Risk K2)', async () => {
     hata = true;
     try {

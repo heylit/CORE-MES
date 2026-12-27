@@ -142,6 +142,26 @@ describe('denetim bulgusu DÖF açar (gerçek PostgreSQL, gerçek bağlar)', () 
     assert.equal((await acikDofler(vt())).find((x) => x.kimlik === b.kimlik)?.sorumluId, null, 'adı elle değişen DÖF eski kişiye bağlı kalmaz');
   });
 
+  test('termin değişince sorumlunun görevi yeni günü söyler; yanlışlıkla başkasına yazılıp geri verilince görev geri gelir', async () => {
+    const gorevler = async (kimlik: string) => (await bildirimler('ustabir', kimlik)).filter((b) => b.tur === 'kalite-merkezi.dof-verildi').map((b) => b.metin.split('. ')[0]);
+    const ilk = await dofu(await bitmis('ustabir'));
+    await yaz(ilk, { termin: '2099-06-30' });
+    assert.deepEqual(await gorevler(ilk.kimlik), ['Son gün 30.06.2099']);
+    await yaz((await dof(ilk.govde.no))!, { kokNeden: 'Örnek neden' });
+    assert.equal((await gorevler(ilk.kimlik)).length, 1, 'başka alan görevi yenilemez');
+    await yaz((await dof(ilk.govde.no))!, { sorumlu: 'Başka Kişi' });
+    assert.deepEqual(await gorevler(ilk.kimlik), []);
+    await yaz((await dof(ilk.govde.no))!, { sorumlu: ilk.govde.sorumlu });
+    assert.deepEqual(await gorevler(ilk.kimlik), ['Son gün 30.06.2099']);
+  });
+
+  test('termini sorumlunun kendisi değiştirince görevi yeni günüyle kalır', async () => {
+    const d = await dofu(await bitmis('kalite'));
+    await vt().tx(async (db) => kalite.yaz(db, (await kullaniciYukle(db, k('kalite').id))!, 'capa', d.kimlik, { ...d.govde, termin: '2099-06-30' }, d.surum));
+    const gorevler = (await bildirimler('kalite', d.kimlik)).filter((b) => b.tur === 'kalite-merkezi.dof-verildi');
+    assert.deepEqual(gorevler.map((b) => b.metin.split('. ')[0]), ['Son gün 30.06.2099']);
+  });
+
   test('K7, K11, K18, T-e, T-h: denetim sayfası DÖF\'ün güncel durumunu, cevap ilk kararı gösterir; eski denetimin cevabı boş kalır', async () => {
     const b = await bitmis('ustabir', ['Örnek kapanan', 'Örnek silinen']);
     const durum = async (i: number) => { const { durum: d, no } = (await oku(b.id)).sorular[i]!.cevap!.dof!; return [d, no]; };
