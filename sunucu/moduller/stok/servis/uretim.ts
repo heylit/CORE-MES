@@ -1832,7 +1832,9 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
       await geriDonenAyirmayiSinirla(db, g.uretimEmriId, async () => {
         const hurda: HurdaYansimasi = { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, istasyonId: g.istasyonId, kisiId: g.kisiId, fark: '0' };
         const duzeltme = parca === undefined ? await hurdayiYerineKoy(db, hurda, -fark) : null;
-        const kararlar: KararBorclari = parca !== undefined || g.isEmriId === null || bilgi === null ? { adet: 0n, bekleyen: 0n, borclar: [] }
+        // İlk adımın girdisi hammaddedir: hatalının parçası önceki adımdan gelmediği için dönen, kararın payı değildir.
+        const gelenVar = plan.cevirme?.tasinan === true || plan.sarflar.some((x) => x.tasinan === true);
+        const kararlar: KararBorclari = parca !== undefined || g.isEmriId === null || bilgi === null || !gelenVar ? { adet: 0n, bekleyen: 0n, borclar: [] }
           : await kararBorclari(db, { ...hurda, isEmriId: g.isEmriId }, { opNo: bilgi.opNo, isEmriId: g.isEmriId, saglam: onceki, azalan: -fark });
         const { adet: borcAdedi, borclar } = kararlar;
         const kabuller = borclar.length === 0 || bilgi === null ? kararsiz : await kararKabulleri(db, y, plan, borclar, { opNo: bilgi.opNo, isEmriId: g.isEmriId, saglam: onceki, azalan: -fark });
@@ -4166,8 +4168,9 @@ export async function ustPayiniGecir(
   // İşe katılan parti ayrılanını da ona bırakmıştır: kararı sonradan verilen hatalının parçası katıldığı işin adına durur (5206).
   const katildigi = [...(await emirlerinKatildigi(db, (await parcayiBirakanEmirler(db, g.uretimEmriId)).filter((id) => id !== g.uretimEmriId))).values()].map((k) => k.emirId);
   const partininUstleri = [...new Set([...ustEmirler, ...katildigi])].filter((id) => id !== parti && id !== g.uretimEmriId);
+  // Öncülü yazılmamış rotada elle verilenin payını kolun eksiği gösterir: ayrılan partiden geçseydi pay partide kalır, kalan sayımı eksiye yazılırdı (5091).
+  if (partininUstleri.length === 0 && (parti === g.uretimEmriId || (await adimBilgisi(db, g.isEmriId))?.onculOpNolari == null)) return;
   const ustler = parti === g.uretimEmriId ? partininUstleri : [parti, ...partininUstleri];
-  if (ustler.length === 0) return;
   const kol = await uretimEmriOzeti(db, g.uretimEmriId);
   if (kol === null) return;
   await ustPayiKilidi(db, g.uretimEmriId, ustler);
