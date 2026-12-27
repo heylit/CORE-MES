@@ -1843,7 +1843,9 @@ function kilitliSiraIhlali(p, st, cx, idler) {
 /** @param {MotorDurumu} st @param {any} plan @param {any} base @param {any} opt @param {Record<string,{m:string,S:number,why?:any}>} gorulen */
 function kilideYetistir(st,plan,base,opt,gorulen){
   const cx=opt.cx,sabit=new Set([...Object.keys(st.locks||{}).filter(id=>!st.locks[id].gecici),...Object.keys(st.sabitYer||{})].filter(id=>cx.byId[id]));
-  const asan=(/** @type {any} */p)=>[...sabit].flatMap(id=>p.ops[id]?cx.byId[id].pr.filter((/** @type {any[]} */[q,t])=>p.ops[q]&&dkSayi(onculAni(p.ops[q],t))>dkSayi(p.ops[id].S)).map((/** @type {any[]} */[q,t])=>({id,q,t,ad:id+' '+q})):[]);
+  /* akışlı ardıl ilk partiyle başlar ama öncülünden önce de bitemez */
+  const gec=(/** @type {any} */q,/** @type {string} */t,/** @type {any} */r)=>dkSayi(onculAni(q,t))>dkSayi(r.S)||(t==='o'&&!q.fas&&dkSayi(q.C)>dkSayi(r.C));
+  const asan=(/** @type {any} */p)=>[...sabit].flatMap(id=>p.ops[id]?cx.byId[id].pr.filter((/** @type {any[]} */[q,t])=>p.ops[q]&&gec(p.ops[q],t,p.ops[id])).map((/** @type {any[]} */[q,t])=>({id,q,t,ad:id+' '+q})):[]);
   const bugun=asan(plan),bilinen=new Set(bugun.map(x=>x.ad));
   /** @type {Record<string,any>} */const tut={};let en=plan,enN=bugun.length,asanlar=bugun,son=plan;
   const zincir=(/** @type {string} */q)=>{if(!cx.byId[q]||tut[q])return;if(gorulen[q])tut[q]=gorulen[q];else if(!(plan.ops[q]&&plan.ops[q].fas))return;for(const [o] of cx.byId[q].pr)zincir(o);};
@@ -1856,7 +1858,7 @@ function kilideYetistir(st,plan,base,opt,gorulen){
   /** @type {Set<string>|null} */let bugunDegisen=null;/** @type {string[][]} */let yeniDegisen=[];
   for(let tur=0;tur<4&&enN>0;tur++){if(opt.buyumeSonu!=null&&Date.now()>=opt.buyumeSonu)break;
     const once=Object.keys(tut).length;
-    for(const {id,q,t} of asanlar){const r=kilitYeri(cx.byId[q],gorulen[q],cx);if(r?dkSayi(onculAni(r,t))<=dkSayi(son.ops[id].S):son.ops[q].fas)zincir(q);}
+    for(const {id,q,t} of asanlar){const r=kilitYeri(cx.byId[q],gorulen[q],cx);if(r?!gec(r,t,son.ops[id]):son.ops[q].fas)zincir(q);}
     for(const id of yeniDegisen.flat())zincir(id);
     if(tur===3)for(const id in gorulen)if(cx.byId[id])tut[id]=gorulen[id];
     if(Object.keys(tut).length===once)break;
