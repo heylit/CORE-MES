@@ -4,9 +4,9 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { HataliSonrakiYeri } from '#paylasilan/sozlesme/hatali-yeri.ts';
 import type { HataliGonderCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { istasyonlar } from '../../istasyonlar/disari.ts';
-import { type EmirAdimIstasyonu, emirAdimlari, emirlerinAdimIstasyonlari, type HataliKaydiKarari, isEmriOzeti, type KararIlerletici, reworkGonderimineKilitle } from '../../uretim-emirleri/disari.ts';
+import { araAdimKokleri, type EmirAdimIstasyonu, emirAdimlari, emirlerinAdimIstasyonlari, type HataliKaydiKarari, isEmriOzeti, type KararIlerletici, reworkGonderimineKilitle } from '../../uretim-emirleri/disari.ts';
 import { kararTeslimKimligi, kalemAnahtari, type PayKalemi, sayimdanCikan } from '../hatali-pay-kurallar.ts';
-import { adimdanSonraki, bindenMetin } from '../kurallar.ts';
+import { adimdanSonraki, bindenMetin, eklenenAdiminKoku, eklenenAdimlarsiz } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { duranPay, kaynakSatirlari, payiLotaTasi, payiYereTasi } from './hatali-pay.ts';
 import { belgeNo, siraliKilitle, teslimYaz } from './ortak.ts';
@@ -59,16 +59,23 @@ async function kabulParcasiniYerineKoy(db: Db, g: KararSonrasiIstegi): Promise<{
 type KabulYolu = Parameters<KararIlerletici['yolla']>[1];
 // Kabul edilen parça hatalı adımı geçmiştir. Kolda birleşme ileri kaydıysa ondan sonraki adımlar kolun işidir; yoksa rota, hatalı adımın emrinde sürer.
 async function sonrakiAdim(db: Db, y: KabulYolu): Promise<EmirAdimIstasyonu | null> {
-  const emirler = await emirlerinAdimIstasyonlari(db, [...new Set([y.uretimEmriId, y.hedefEmirId])]);
+  const idler = [...new Set([y.uretimEmriId, y.hedefEmirId])];
+  const emirler = await emirlerinAdimIstasyonlari(db, idler);
+  const kokler = new Map((await araAdimKokleri(db, idler)).map((k) => [k.isEmriId, k.hataliIsEmriId]));
   if (y.hedefEmirId !== y.uretimEmriId) {
-    const acik = new Set((await emirAdimlari(db, [y.hedefEmirId])).filter((a) => a.durum !== 'tamam' && a.durum !== 'iptal').map((a) => a.isEmriId));
+    const acik = new Set((await emirAdimlari(db, [y.hedefEmirId])).filter((a) => a.durum !== 'tamam' && a.durum !== 'iptal' && !kokler.has(a.isEmriId)).map((a) => a.isEmriId));
     const adim = [...emirler.get(y.hedefEmirId)?.adimlar ?? []].sort((a, b) => a.sira - b.sira).find((a) => acik.has(a.id));
     if (adim !== undefined) return adim;
   }
   const e = emirler.get(y.uretimEmriId);
-  const hatali = e?.adimlar.find((a) => a.id === y.isEmriId);
-  if (e === undefined || hatali === undefined) return null;
-  const sonraki = adimdanSonraki(e.adimlar.map((a) => ({ sira: a.sira, opNo: a.opNo, istasyonId: a.istasyon?.id ?? null, statuId: null, ugramaz: a.ugramaz, onculler: a.onculler })), hatali.opNo);
+  if (e === undefined) return null;
+  // Hatalı adımı üst emirde kalan eklenmiş adım, kolun kendi rotasıdır.
+  const burada = new Set(e.adimlar.map((a) => a.id));
+  const eklenenler = new Map([...kokler].filter(([, kok]) => burada.has(kok)));
+  const hatali = e.adimlar.find((a) => a.id === eklenenAdiminKoku(y.isEmriId, eklenenler));
+  if (hatali === undefined) return null;
+  const adimlar = eklenenAdimlarsiz(e.adimlar.map((a) => ({ id: a.id, sira: a.sira, opNo: a.opNo, istasyonId: a.istasyon?.id ?? null, statuId: null, ugramaz: a.ugramaz, onculler: a.onculler })), eklenenler);
+  const sonraki = adimdanSonraki(adimlar, hatali.opNo);
   return sonraki === null ? e.birlesme : e.adimlar.find((a) => a.opNo === sonraki.opNo) ?? null;
 }
 

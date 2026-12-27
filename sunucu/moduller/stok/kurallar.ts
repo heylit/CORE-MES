@@ -1458,6 +1458,22 @@ export function adimdanSonraki(adimlar: readonly SepetAdimi[], opNo: number): Se
   const adim = adimlar.find((a) => a.opNo === opNo);
   return adim === undefined ? null : ardil(adimlar, adim) ?? null;
 }
+// 5349: hatalı parça için eklenen kalite, rework ve tekrar adımları yalnız o parçanın yoludur; kabul edilen parça onlara uğramaz. Çıkarılan
+// adımı bekleyen, onun yerine hatalı adımı bekler. kokler: eklenen adım -> parçanın ayrıldığı adım.
+export const eklenenAdiminKoku = (isEmriId: number, kokler: ReadonlyMap<number, number>): number => {
+  let id = isEmriId;
+  for (let n = 0; n < 20; n += 1) {
+    const kok = kokler.get(id);
+    if (kok === undefined || kok === id) return id;
+    id = kok;
+  }
+  return id;
+};
+export function eklenenAdimlarsiz<T extends SepetAdimi & { id: number }>(adimlar: readonly T[], kokler: ReadonlyMap<number, number>): T[] {
+  const kokOpu = new Map(adimlar.filter((a) => kokler.has(a.id)).map((a) => [a.opNo, adimlar.find((x) => x.id === eklenenAdiminKoku(a.id, kokler))?.opNo ?? null]));
+  return adimlar.filter((a) => !kokler.has(a.id)).map((a) => (a.onculler == null ? a
+    : { ...a, onculler: [...new Set(a.onculler.flatMap((op) => { const kok = kokOpu.get(op); return kok === undefined ? [op] : kok === null || kok === a.opNo ? [] : [kok]; }))] }));
+}
 // 5115: kendi kartına çıkan ara parça statü taşımaz; hangi adımdan çıktığı kartından bilinir (ciktiOpNolari: bu kartı çıkaran adımlar). Buradan
 // çıktıysa sonraki yer o adımın ardıdır. Başka yerde çıkıp buraya geldiyse ondan sonraki buradaki adımda işlenecektir, sonraki yer onun
 // ardıdır. Kartı hiçbir adım çıkarmıyorsa ya da buradan sonrasında adım yoksa null: sonrakiIstasyon geçerlidir.

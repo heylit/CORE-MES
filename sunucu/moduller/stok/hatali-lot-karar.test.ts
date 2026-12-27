@@ -4,7 +4,7 @@ import { hataliLotOrtami, type Karar, type Kurulum, type Lot } from './hatali-lo
 
 // 5349 dilim 1: hatalı parçanın payı -H'deyken verilen her karar, pay hiç ayrılmamış gibi (eski kayıt) bir kez düşer.
 describe('stok: hatalı lotun payı kararda (gerçek PostgreSQL)', () => {
-  const { basla, bitir, bugunku, defterTutar, dusen, eskiKayitYap, hatali, karar, kaynakYaz, kur, lotStogu, o, say, stok, tasi } = hataliLotOrtami('stok_hatali_karar');
+  const { basla, bitir, bugunku, defterTutar, dusen, ekle, eskiKayitYap, hatali, karar, kaynakYaz, kur, lotStogu, o, say, stok, tasi } = hataliLotOrtami('stok_hatali_karar');
 
   // 10 parçanın 3'ü sağlam sayıldı, 1'i hatalı: OP10'da ya da OP20'de.
   async function hataliIs(statulu: boolean, op: 10 | 20, eski: boolean, adim = 3) {
@@ -103,6 +103,51 @@ describe('stok: hatalı lotun payı kararda (gerçek PostgreSQL)', () => {
       assert.deepEqual(await dusen(x), { hm1: k === 'hurda' ? 3 : 2 });
       await defterTutar(x);
     }
+  });
+
+  // Onaylı eksi: parçanın payı yerinde dururken bulunamamış demektir; sonradan başka lotun parçasıyla kapanır.
+  const eksiler = (x: Kurulum) => ekle('SELECT count(*)::int AS id FROM stok_hareketi WHERE onayli_eksi AND malzeme_id = ANY($1::int[])', [x.hmler]);
+
+  for (const sayildi of [false, true]) test(`iki hatalı birden beklerken birine hurda, sağlamlar ${sayildi ? 'sayılmış' : 'sayılmamış'}: parça kendi lotundan düşer, öteki lotun sağlamına dokunulmaz`, async () => {
+    const x = await kur({ statulu: true, adim: 3 });
+    await basla(x.e, x.lot.id);
+    await say(x.e, 10, x.lot.id);
+    await bitir(x.e);
+    // Beş parça önce gitti: OP20'de iki lot var.
+    await tasi(x, x.lot, 5, x.ist[0]!, x.ist[1]!, x.statu(10));
+    const kalan = (await o().vt.sorgu<Lot>("SELECT r.id, r.lot_no AS \"lotNo\" FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE b.konum_id = $1 AND b.miktar > 0", [x.ist[0]!.konum]))[0]!;
+    await tasi(x, kalan, 5, x.ist[0]!, x.ist[1]!, x.statu(10));
+    await basla(x.e, kalan.id);
+    const h1 = await hatali(x.e, 2, kalan);
+    const h2 = await hatali(x.e, 2, h1.lot);
+    if (sayildi) await say(x.e, 6, h2.lot.id);
+    const oteki = async (): Promise<string[]> => (await o().vt.sorgu<{ s: string }>(
+      `SELECT r.lot_no || '=' || sum(b.miktar)::float8 AS s FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+        WHERE b.malzeme_id = $1 AND b.miktar > 0 AND r.hatali_kaydi_id IS NULL GROUP BY r.lot_no ORDER BY 1`, [x.hm])).map((r) => r.s);
+    const once = await oteki();
+    await karar(h1.kayit, 'hurda');
+    assert.deepEqual(await oteki(), once);
+    assert.equal(await eksiler(x), 0);
+    assert.equal(await lotStogu(x, h2.hLot!), 'B/hm1/10/karar_bekliyor=2');
+    assert.deepEqual(await dusen(x), { hm1: 2 });
+    await defterTutar(x);
+  });
+
+  test('payı ayrılamayan hatalının parçası iki lotta: kabul ikisinden de alır', async () => {
+    const x = await kur({ statulu: true, adim: 3 });
+    await basla(x.e, x.lot.id);
+    await say(x.e, 10, x.lot.id);
+    await bitir(x.e);
+    await tasi(x, x.lot, 5, x.ist[0]!, x.ist[1]!, x.statu(10));
+    const kalan = (await o().vt.sorgu<Lot>("SELECT r.id, r.lot_no AS \"lotNo\" FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE b.konum_id = $1 AND b.miktar > 0", [x.ist[0]!.konum]))[0]!;
+    await tasi(x, kalan, 5, x.ist[0]!, x.ist[1]!, x.statu(10));
+    await basla(x.e, kalan.id);
+    const h = await hatali(x.e, 7, kalan);
+    assert.equal(await lotStogu(x, h.hLot!), '', 'kartın lotunda beş parça var');
+    await karar(h.kayit, 'kabul');
+    assert.equal(await eksiler(x), 0);
+    assert.equal(await stok(x), 'B/hm1/10/serbest=3 B/hm1/20/serbest=7');
+    await defterTutar(x);
   });
 
   test('H12 ikinci kez hatalı: rework parçası yine hatalıysa -H, -W\'den payıyla ayrılır ve hurda bir kez düşer', async () => {

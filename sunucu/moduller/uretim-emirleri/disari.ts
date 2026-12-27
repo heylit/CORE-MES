@@ -1304,6 +1304,7 @@ export {
   araAdimKokleri,
   bolunmeAileleri,
   bolunmeAilesi,
+  bekleyenHataliKollari,
   hataliKolKokleri,
   hataliKolTekrarlari,
   hurdaKararlari,

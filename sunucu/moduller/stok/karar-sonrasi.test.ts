@@ -162,6 +162,20 @@ describe('stok: kalite kararından sonra parça ilerler (gerçek PostgreSQL)', (
 
   const reworkeIste = (kayit: number, kim = 'operator') => istek<HataliGonderCevabi & Hata>(kim, 'POST', `/stok/hatali-parcalar/${kayit}/reworke-gonder`);
   const reworke = async (kayit: number): Promise<HataliGonderCevabi> => hataliGonderCevabi.parse(await tamam(reworkeIste(kayit)));
+  for (const onculler of [false, true]) {
+    test(`öteki parçanın kalite, rework ve tekrar adımları rotadayken kabul (${onculler ? 'öncül listeli' : 'düz'} rota): parça tekrara değil sıradaki adıma gider`, async () => {
+      const x = await kur({ adet: 5, adim: 2, statulu: true, onculler });
+      await basla(x.e, x.lot.id);
+      const ilk = await hatali(x.e, 2, x.lot);
+      const kalani = await hatali(x.e, 3, ilk.lot);
+      assert.equal(kalani.kol, x.e, 'işin kalanı hatalı: adımlar işin kendi rotasına eklenir');
+      const c = await karar(ilk.kayit, 'kabul');
+      const [t] = await kararTeslimleri(ilk.kayit);
+      assert.deepEqual([t?.durum, t?.miktar, t?.hedef, t?.isEmriId], ['yolda', '2', x.ist[1]!.konum, await isEmri(x, 20)], String(c.uyari));
+      await defterTutar(x);
+    });
+  }
+
   test('H12 rework: parça karantinada istasyon bekler; seçilince gönderilir, iki basış tek teslim; geri çekilince yeniden; iş bitince hammadde bir kez düşer', async () => {
     const { x, h, alanlar } = await karantinada();
     await karar(h.kayit, 'rework');

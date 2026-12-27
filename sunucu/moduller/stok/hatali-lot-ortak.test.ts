@@ -81,8 +81,9 @@ export function hataliLotOrtami(onek: string) {
     return { id, konum, makine: await ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`HLK${sira}`, 'Tezgah', id]) };
   }
 
-  // Rotanın her adımı kendi istasyonunda. statulu: adım parçaya hâl verir. girdiler: hammadde başına bir adede giden miktar.
-  interface Secenek { adet?: number; adim?: number; statulu?: boolean; girdiler?: string[]; verilen?: number }
+  // Rotanın her adımı kendi istasyonunda. statulu: adım parçaya hâl verir. girdiler: hammadde başına bir adede giden miktar. onculler: adım
+  // öncekini rota sırasıyla değil öncül listesiyle izler.
+  interface Secenek { adet?: number; adim?: number; statulu?: boolean; girdiler?: string[]; verilen?: number; onculler?: boolean }
   async function kur(g: Secenek = {}) {
     const [adet, adim, girdiler] = [g.adet ?? 10, g.adim ?? 2, g.girdiler ?? ['1']];
     const mm = await kart('mamul');
@@ -103,6 +104,7 @@ export function hataliLotOrtami(onek: string) {
       projeId, malzemeNo: mm, adet, teslim: null, kaynakRotaRevizyonId: revizyon, isEmirleri: ist.map((s, i) => ({
         sira: i + 1, opNo: (i + 1) * 10, ad: `Adım ${i + 1}`, operasyonTipiId: tip, kaynak: { tur: 'makine' as const, id: s.makine }, ayarSuresiDk: '10', birimSureDk: '1',
         terminGun: null, bagimlilik: 'bekleyen' as const, devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+        ...(g.onculler ? { dal: null, adetCarpani: null, onculler: i === 0 ? [] : [{ opNo: i * 10, tur: 'bekleyen' as const, devirAdedi: null }] } : {}),
         bilesenler: i === 0 ? hmler.map((no, n) => ({ malzemeNo: no, miktar: girdiler[n]! })) : [],
       })),
     }))).uretimEmriId;
