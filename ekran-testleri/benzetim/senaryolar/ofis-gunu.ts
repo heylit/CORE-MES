@@ -1,4 +1,5 @@
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { izin } from '../ofis/izin.ts';
 import { Yarim, bul, dizi, kayit, kisiNo, kollariKos, sayi } from '../ofis/kol.ts';
 import { senaryo } from '../senaryo.ts';
 import { gunEkle } from './finans.ts';
@@ -138,29 +139,6 @@ async function takimhane(k: Kol): Promise<void> {
   await k.iste(DEPO, 'takımı geri al', 'POST', '/takimhane/iade',
     { kartKimlik, konumKimligi: sayi(elde, 'konumKimligi'), adet: 2, durum: 'saglam', istekKimligi: r.kod('iade') });
   await k.denk(DEPO, 'iadeden sonra beşi de rafta', { raf: 5, kisi: null, toplam: 5, verilebilir: 5 }, await dagilim());
-}
-
-async function izin(k: Kol, bugun: string): Promise<void> {
-  const personel = kayit(await k.oku(OPERATOR, '/ik/ben'))['personelKimlik'];
-  if (typeof personel !== 'string') throw new Yarim('operatörün personel kartı yok');
-  // Aynı veritabanında önceki gün ya da koşu izin yazmış olabilir: sekiz hafta sonrasından başlayıp izinsiz ilk hafta alınır.
-  const alinan = dizi(await k.oku(OPERATOR, '/ik/veri'), 'kayitlar').filter((x) => x['tur'] === 'leave').map((x) => kayit(x['govde']));
-  const uzak = gunEkle(bugun, 56);
-  let pazartesi = gunEkle(uzak, 1 - (new Date(`${uzak}T00:00:00Z`).getUTCDay() || 7));
-  while (alinan.some((x) => String(x['baslangic']) <= gunEkle(pazartesi, 6) && String(x['bitis']) >= pazartesi)) pazartesi = gunEkle(pazartesi, 7);
-  // Resmi tatile izin istenmez; haftanın ilk iş günü sunucudan sorulur.
-  let gun = pazartesi;
-  while (gun < gunEkle(pazartesi, 6) && sayi(await k.oku(OPERATOR, `/ik/izin-gunu?personel=${personel}&baslangic=${gun}&bitis=${gun}`), 'isGunu') === 0) gun = gunEkle(gun, 1);
-  const kimlik = `bnz_leave_${String(k.b.gun)}_${String(k.b.kopya)}_${String(k.b.rastgele.aralik(1000, 9999))}`;
-  const kaydi = (id: string): Kayit => ({ id, kind: 'leave', empId: personel, tur: 'Mazeret izni', baslangic: gun, bitis: gun, gun: 1, durum: 'Beklemede', aciklama: 'BNZ-IZIN' });
-  const t = kayit(await k.iste(OPERATOR, 'izin iste', 'POST', `/ik/izinler/${kimlik}/talep`, { govde: kaydi(kimlik), surum: null }))['kayit'];
-  await k.red(OPERATOR, 'aynı güne ikinci izin istemeyi dene', `/ik/izinler/${kimlik}b/talep`, { govde: kaydi(`${kimlik}b`), surum: null }, /çakışan/);
-  const onay = kayit(await k.iste(MUDUR, 'izni birim sorumlusu olarak onayla', 'POST', `/ik/izinler/${kimlik}/karar`, { durum: 'Onaylandı', surum: sayi(t, 'surum'), basamak: 1 }))['kayit'];
-  await k.red(MUDUR, 'aynı onaya ikinci kez bas', `/ik/izinler/${kimlik}/karar`, { durum: 'Onaylandı', surum: sayi(onay, 'surum'), basamak: 1 }, /değiştirildi/);
-  const veri = await k.oku(OPERATOR, '/ik/veri');
-  const son = dizi(veri, 'kayitlar').find((x) => x['kimlik'] === kimlik);
-  await k.denk(OPERATOR, 'tek onayla izin kesinleşmez, ikinci onayı bekler', { durum: 'Beklemede', sirada: 2 },
-    { durum: kayit(son?.['govde'])['durum'], sirada: dizi(veri, 'izinOnaylari').find((x) => x['izin'] === kimlik)?.['sirada'] });
 }
 
 async function toplanti(k: Kol, bugun: string): Promise<void> {
