@@ -81,7 +81,7 @@
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: none; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer;
 }
 .tc-izle-ac:hover { background: var(--panel2); }
-.tc-izle-ac[aria-expanded="true"] > .tc-simge { scale: 1 -1; }
+.tc-izle-ac[aria-expanded="true"] > .tc-simge { transform: rotate(90deg); }
 .tc-izle ol { grid-column: 1 / -1; margin: 0; padding: 0; list-style: none; }
 .tc-izle li > button {
   display: flex; align-items: center; gap: var(--b-3); inline-size: 100%; min-block-size: var(--dokunma); padding: var(--b-2);
