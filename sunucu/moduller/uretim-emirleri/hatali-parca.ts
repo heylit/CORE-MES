@@ -63,7 +63,7 @@ let hataliLotlariCozucusu: HataliLotlariCozucusu | null = null;
 export function hataliLotlariCozucusuKaydet(c: HataliLotlariCozucusu | null): void { hataliLotlariCozucusu = c; }
 // 4637 D6: hatalı kaydı iptalinde -K lotu iptal olur (stok yazılmaz, kaynağa adet dönmez: -K doğarken düşmemişti; Risk D6 koşul 2).
 // Lotta karar ya da iz varsa reddeder ve bütün iptal geri alınır. Bağlanmamışsa (lotsuz kurulum) atlanır.
-export type KarantinaIptalCozucusu = (db: Db, g: { hataliKaydiId: number; kisiId: number }) => Promise<{ lot: LotOzeti | null }>;
+export type KarantinaIptalCozucusu = (db: Db, g: { hataliKaydiId: number; kisiId: number; uretimEmriId: number }) => Promise<{ lot: LotOzeti | null }>;
 let karantinaIptalCozucusu: KarantinaIptalCozucusu | null = null;
 export function karantinaIptalCozucusuKaydet(c: KarantinaIptalCozucusu | null): void { karantinaIptalCozucusu = c; }
 // 4877: kısmi kararda -K lotu bölünür: eski lot iptal olur, ayrılan ve kalan adet aynı üst lota bağlı yeni lotlarını alır. Stok yazılmaz.
@@ -694,7 +694,7 @@ export async function hataliKaydiIptal(
   if ((await s.hataliKoluIptalYaz(db, kol.id, kol.surum)) === null) throw eskiSurum();
   await kolGeriAlindiBildir(db, { uretimEmriId: kol.id, hedefEmirId: ust.id, kisiId });
   if (!(await s.hataliKaydiIptalYaz(db, kayit.id, kisiId, an))) throw cakisma(HATALI_IPTAL_EDILMIS);
-  const lot = karantinaIptalCozucusu === null ? null : (await karantinaIptalCozucusu(db, { hataliKaydiId: kayit.id, kisiId })).lot;
+  const lot = karantinaIptalCozucusu === null ? null : (await karantinaIptalCozucusu(db, { hataliKaydiId: kayit.id, kisiId, uretimEmriId: ust.id })).lot;
   await isEmirleriDegistiBildir(db, { uretimEmriId: ust.id, kisiId });
   denetimEki([{ islem: 'hatali-iptal', hataliKaydiId: kayit.id, kolEmirId: kol.id, adet: kayit.adet, karantinaLotu: lot?.lotNo ?? null }]);
   return { kayitId: kayit.id, karantinaLotu: lot };

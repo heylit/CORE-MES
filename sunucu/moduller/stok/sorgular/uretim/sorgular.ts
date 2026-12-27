@@ -1262,12 +1262,24 @@ export const ailedenHurdalar = (db: Db, emirler: readonly number[], takas: boole
         AND CASE WHEN $4 THEN h.kaynak_statu_id IS NOT NULL AND right(h.aciklama, length($3)) = $3 ELSE h.kaynak_statu_id IS NULL END
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
       ORDER BY h.id DESC`, [emirler, HURDA_ACIKLAMASI, HURDA_TAKASI, takas]);
-// Takasın geri aldığı hammadde çıkışının yeri.
-export const takastanDonenHammadde = (db: Db, h: { id: number; isEmriId: number; malzemeId: number }): Promise<{ konumId: number; partiId: number | null } | null> =>
+// Hatalı parçanın döndüğü adımda sayılan hurdanın çıkışı bu ekle yazılır; eksiz çıkış eski kuralındır, yeri değiştirilmez (5334).
+export const REWORK_HURDASI = ' · rework adımı';
+// İşin sayımdan yazılmış hurda çıkışları, eki taşıyan adımlarda; kalite kararınınkiler girmez. En yeni önce.
+export const reworkHurdalari = (db: Db, uretimEmriId: number): Promise<(AileHurdasi & { ekli: boolean })[]> =>
+  db.sorgu(
+    `WITH l AS (
+       SELECT h.id, h.is_emri_id AS "isEmriId", h.uretim_emri_id AS "uretimEmriId", h.malzeme_id AS "malzemeId", h.miktar::text AS miktar, h.kaynak_konum_id AS "konumId", h.parti_id AS "partiId",
+              h.kaynak_statu_id AS "statuId", COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu", h.onayli_eksi AS "onayliEksi", h.aciklama, strpos(h.aciklama, $3) > 0 AS ekli
+         FROM stok_hareketi h
+        WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'fire' AND h.uretim_emri_id = $1 AND h.is_emri_id IS NOT NULL AND starts_with(h.aciklama, $2) AND h.aciklama NOT LIKE '% · hatalı adım OP %'
+          AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id))
+     SELECT * FROM l WHERE EXISTS (SELECT 1 FROM l e WHERE e."isEmriId" = l."isEmriId" AND e.ekli) ORDER BY id DESC`, [uretimEmriId, HURDA_ACIKLAMASI, REWORK_HURDASI]);
+// Hurdanın yeri değişince geri alınan çıkışın yeri ve lotu.
+export const tasinanHurdaninYeri = (db: Db, h: { id: number; isEmriId: number; malzemeId: number }, statuId: number | null): Promise<{ konumId: number; partiId: number | null } | null> =>
   db.tek(
     `SELECT x.kaynak_konum_id AS "konumId", x.parti_id AS "partiId" FROM stok_hareketi g JOIN stok_hareketi x ON x.id = g.geri_alinan_id
-      WHERE g.id < $1 AND g.tur = 'geri_alma' AND x.cikis_nedeni = 'fire' AND x.is_emri_id = $2 AND x.malzeme_id = $3 AND x.kaynak_statu_id IS NULL ORDER BY g.id DESC LIMIT 1`,
-    [h.id, h.isEmriId, h.malzemeId]);
+      WHERE g.id < $1 AND g.tur = 'geri_alma' AND x.cikis_nedeni = 'fire' AND x.is_emri_id = $2 AND x.malzeme_id = $3 AND x.kaynak_statu_id IS NOT DISTINCT FROM $4::int ORDER BY g.id DESC LIMIT 1`,
+    [h.id, h.isEmriId, h.malzemeId, statuId]);
 // Hareketten sonra sayılmış ya da sayım farkı onay bekleyen konumlar.
 export const sayilanKonumlar = async (db: Db, a: { malzemeId: number; konumlar: readonly number[]; hareketId: number }): Promise<number[]> => (await db.sorgu<{ id: number }>(
   `SELECT k.id FROM stok_konum k WHERE k.id = ANY($2::int[]) AND (k.son_sayim > (SELECT zaman FROM stok_hareketi WHERE id = $3)
