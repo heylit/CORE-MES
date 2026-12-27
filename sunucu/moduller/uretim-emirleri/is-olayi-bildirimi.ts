@@ -42,7 +42,7 @@ emirBittiDinle(async (db, olay) => {
     tur: 'uretim-emirleri.emir-tamamlandi',
     kayitNo: emir.emirNo, baslik: `${emir.emirNo} tamamlandı: ${emir.parcaAd}`,
     metin: `${olay.saglamAdet} / ${emir.adet} sağlam${proje === null ? '' : `, proje ${proje}`}.`,
-    haric: olay.kisiId, kaynakKimlik: `emir:${emir.id}`, yol: '/uretim-emirleri',
+    haric: olay.kisiId, kaynakKimlik: `emir:${emir.id}`, yol: `/uretim-emirleri/${String(emir.id)}`,
     alanlar: { malzeme_kodu: emir.parcaNo, proje },
     eposta: { ayrinti: tamamlananEmirEpostasi(await emirEpostaBilgisi(db, emir, olay.kisiId), olay.saglamAdet) },
   });

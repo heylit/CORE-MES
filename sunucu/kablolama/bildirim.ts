@@ -31,7 +31,7 @@ type Sahip = (islem: Islem) => number[];
 export const kalibrasyonKademeKayitlari = (aletler: Awaited<ReturnType<typeof kalibrasyonAletleri>>, sahip: Sahip): bildirim.KademeKaydi[] => {
   const yapan = sahip('kalibrasyon.yaz');
   return aletler.flatMap((a) => (a.vade === null || a.durum === 'kullanim-disi' || a.durum === 'kayit-yok' ? [] : [{
-    kayit: `${String(a.id)}:${a.vade}`, no: a.no, baslik: `${a.no} · ${a.tur}`, yol: '/kalibrasyon' as const, sonGun: a.vade, yapanlar: yapan, yoneticiler: [],
+    kayit: `${String(a.id)}:${a.vade}`, no: a.no, baslik: `${a.no} · ${a.tur}`, yol: `/kalibrasyon?alet=${String(a.id)}` as const, sonGun: a.vade, yapanlar: yapan, yoneticiler: [],
   }]));
 };
 export const bakimKademeKayitlari = (planlar: Awaited<ReturnType<typeof arkon.periyodikBakimlar>>, sahip: Sahip): bildirim.KademeKaydi[] => {
@@ -48,7 +48,7 @@ export const siparisTerminKademeKayitlari = (kayitlar: Awaited<ReturnType<typeof
   const yazan = sahip('siparisler.yaz');
   const onaylayan = sahip('siparisler.onayla');
   return kayitlar.flatMap((k) => (k.bitti ? [] : [{
-    kayit: `${k.kimlik}:${k.tarih}`, no: k.no ?? k.kimlik, baslik: k.baslik, yol: '/siparisler' as const, sonGun: k.tarih, sahip: acanlar.get(Number(k.kimlik)) ?? null,
+    kayit: `${k.kimlik}:${k.tarih}`, no: k.no ?? k.kimlik, baslik: k.baslik, yol: `/siparisler/${encodeURIComponent(k.kimlik)}` as const, sonGun: k.tarih, sahip: acanlar.get(Number(k.kimlik)) ?? null,
     yapanlar: yazan, yoneticiler: onaylayan,
   }]));
 };
@@ -63,12 +63,12 @@ export const siparisOnayKademeKayitlari = (siparisler: Awaited<ReturnType<typeof
 // 3478: açık DÖF termini kaliteyi yazana, MRB kararı bekleyen uygunsuzluk kararı verene (onaylayan) gider; yönetici ayardaki rol.
 export const dofKademeKayitlari = (dofler: Awaited<ReturnType<typeof kaliteMerkezi.acikDofler>>, sahip: Sahip): bildirim.KademeKaydi[] => {
   const yazan = sahip('kalite-merkezi.yaz');
-  return dofler.map((d) => ({ kayit: `${d.kimlik}:${d.termin}`, no: d.no, baslik: `${d.no}: DÖF termini`, yol: '/kalite-merkezi/dof' as const, sonGun: d.termin, yapanlar: yazan, yoneticiler: [] }));
+  return dofler.map((d) => ({ kayit: `${d.kimlik}:${d.termin}`, no: d.no, baslik: `${d.no}: DÖF termini`, yol: `/kalite-merkezi/dof?ac=${encodeURIComponent(d.kimlik)}` as const, sonGun: d.termin, yapanlar: yazan, yoneticiler: [] }));
 };
 export const hataliParcaKademeKayitlari = (ncrler: Awaited<ReturnType<typeof kaliteMerkezi.kararBekleyenNcrler>>, sahip: Sahip): bildirim.KademeKaydi[] => {
   const karar = sahip('kalite-merkezi.onayla');
   return ncrler.map((n) => ({
-    kayit: `${n.kimlik}:${n.tarih}`, no: n.no, baslik: `${n.no}: karar bekliyor`, yol: '/kalite-merkezi/uygunsuzluklar' as const, baslangic: n.tarih, yapanlar: karar, yoneticiler: [],
+    kayit: `${n.kimlik}:${n.tarih}`, no: n.no, baslik: `${n.no}: karar bekliyor`, yol: `/kalite-merkezi/uygunsuzluklar?ac=${encodeURIComponent(n.kimlik)}` as const, baslangic: n.tarih, yapanlar: karar, yoneticiler: [],
   }));
 };
 // 3429-2 D: termin riskli onaylı sipariş; işi satış yazanlar yapar, onaylayanlar yönetir (siparisler.termin ile aynı alıcılar).

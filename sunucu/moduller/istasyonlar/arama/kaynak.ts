@@ -6,8 +6,6 @@ import { tesisAra } from './sorgular.ts';
 
 // Tanım listelerini okuyabilen arar (`uclar.ts` OKUMA ile aynı).
 export const OKUMA = { biri: ['sayfa.istasyonlar', ...ISTASYON_YAZMA_ISLEMLERI] } as const;
-// Kayda doğrudan açılan adres yok; sonuç kaydın bölümünü açar.
-const BOLUM = { istasyon: '/istasyonlar/is-merkezleri', makine: '/istasyonlar/makineler' } as const;
 const TUR_ADI = { istasyon: 'İstasyon', makine: 'Makine' } as const;
 
 export async function tesisKayitAra(db: Db, q: string, sinir: number): Promise<KayitAramaSonucu[]> {
@@ -15,7 +13,7 @@ export async function tesisKayitAra(db: Db, q: string, sinir: number): Promise<K
     anahtar: `${t.tur}-${t.id}`,
     baslik: `${t.kod} ${t.ad}`,
     aciklama: t.aktif ? TUR_ADI[t.tur] : `${TUR_ADI[t.tur]} · pasif`,
-    yol: BOLUM[t.tur],
+    yol: `/istasyonlar?${t.tur}=${String(t.id)}` as const,
   }));
 }
 

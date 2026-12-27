@@ -102,7 +102,7 @@ const olayAdi = (tur: BildirimTuru, a: EpostaAyrintisi | null): string =>
 // bildirimGonder'in transaction'ında: yeni açılan bildirim satırlarının e-postası kuyruğa yazılır. Ortam değişkeni yoksa kuyruk
 // tutulmaz (posta sunucusu olmayan kurulumda birikmesin); ayar kapalıysa kuyruk birikir, gönderilmez (ADR 0015 md 5).
 export async function epostaKuyrugaAl(
-  db: Db, olay: { tur: BildirimTuru; baslik: string; kayitNo: string | null; yol: string | null; eposta?: EpostaEki | undefined; epostaYok?: boolean | undefined },
+  db: Db, olay: { tur: BildirimTuru; baslik: string; kayitNo: string | null; yol: string | null; kisiYolu: (kisiId: number) => string | null; eposta?: EpostaEki | undefined; epostaYok?: boolean | undefined },
   yazilan: readonly { kisiId: number; id: number; yeni: boolean }[], islemler: ReadonlyMap<number, readonly string[]>,
 ): Promise<void> {
   if (olay.epostaYok === true || await postaAyari(db) === null) return;
@@ -123,7 +123,7 @@ export async function epostaKuyrugaAl(
     gecikmeGunu: olay.eposta?.gecikmeGunu ?? null, istasyon: olay.eposta?.istasyon ?? null,
     ...toplantiAlanlari(olay.tur, olay.eposta?.toplanti),
   };
-  const satirlar: s.YeniEposta[] = alanlar.map((y) => ({ ...ortak, yol: epostaYolu(olay.tur, yol, islemler.get(y.kisiId) ?? []), kisiId: y.kisiId, bildirimId: y.id, kademe: 0, ozet, zamani: ozetZamani }));
+  const satirlar: s.YeniEposta[] = alanlar.map((y) => ({ ...ortak, yol: epostaYolu(olay.tur, toplu?.yol ?? olay.kisiYolu(y.kisiId), islemler.get(y.kisiId) ?? []), kisiId: y.kisiId, bildirimId: y.id, kademe: 0, ozet, zamani: ozetZamani }));
   // Kademe: kaynak bildirimlerden biri yeter; zamanı gelince hâlâ açıksa kademe alıcılarına gider.
   const kaynak = yeniler[0];
   if (t.yukseltGun !== null && kaynak !== undefined) {
@@ -147,7 +147,7 @@ export async function epostaDevret(
 // ayarından, metin olayın e-posta şablonundan; "olay" yer tutucusu kuralın başlığıdır. Kural kademe açmaz. Para alanı kural
 // şablonunda geçemez (kuralGecersizligi), başlık e-postaya güvenle girer.
 export async function kuralEpostasiKuyrugaAl(
-  db: Db, olay: { tur: BildirimTuru; baslik: string; kayitNo: string | null; yol: string | null; eposta?: EpostaEki | undefined; sablonId?: number | null | undefined },
+  db: Db, olay: { tur: BildirimTuru; baslik: string; kayitNo: string | null; kisiYolu: (kisiId: number) => string | null; eposta?: EpostaEki | undefined; sablonId?: number | null | undefined },
   yazilan: readonly { kisiId: number; id: number; yeni: boolean }[], islemler: ReadonlyMap<number, readonly string[]>,
 ): Promise<void> {
   const alanlar = yazilan.filter((y) => y.yeni && kisiEpostaAlir(true, islemler.get(y.kisiId) ?? []));
@@ -157,7 +157,7 @@ export async function kuralEpostasiKuyrugaAl(
   await s.epostaKuyrugaYaz(db, alanlar.map((y) => ({
     tur: olay.tur, onem: BILDIRIM_TURLERI[olay.tur].onem, baslik: olay.baslik,
     // Kuralın alıcısından iş beklenmez: 'kural' varyantının olay şablonu yoktur, e-posta kuralın başlığı ve konunun şablonuyla gider.
-    kayitNo: olay.kayitNo, yol: epostaYolu(olay.tur, olay.yol, islemler.get(y.kisiId) ?? []), ayrinti: ayrintiHazirla({ ...olay.eposta?.ayrinti, varyant: 'kural' }),
+    kayitNo: olay.kayitNo, yol: epostaYolu(olay.tur, olay.kisiYolu(y.kisiId), islemler.get(y.kisiId) ?? []), ayrinti: ayrintiHazirla({ ...olay.eposta?.ayrinti, varyant: 'kural' }),
     gecikmeGunu: olay.eposta?.gecikmeGunu ?? null, istasyon: olay.eposta?.istasyon ?? null,
     ...toplantiAlanlari(olay.tur, olay.eposta?.toplanti),
     kisiId: y.kisiId, bildirimId: y.id, kademe: 0, ozet, zamani, sablonId: olay.sablonId ?? null,

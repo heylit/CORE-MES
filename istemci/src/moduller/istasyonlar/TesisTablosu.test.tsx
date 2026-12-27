@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { Link } from 'react-router-dom';
 import { ESKI_SURUM_ILETISI, ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { IptalOnizlemesiCevabi, IstasyonAcikIsleriCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
@@ -218,6 +219,56 @@ describe('eski adresler (5359)', () => {
       expect(adres(), eski).toBe(yeni);
       cleanup();
     }
+  });
+
+  it('5377 T5: ?makine satırı kimliğiyle işaretler; pasif ve istasyonsuz makine de bulunur, bilinmeyen kimlik adresten düşer', async () => {
+    const ilk = MAKINELER.makineler[0]!;
+    const makineler = [{ ...ilk, id: 900, kod: 'ORN-1' }, { ...ilk, id: 901, kod: 'ORN-10' }, { ...ilk, id: 902, kod: 'ORN-2', aktif: false }, { ...ilk, id: 903, kod: 'ORN-3', istasyonId: null }];
+    const isaretli = () => [...document.querySelectorAll<HTMLElement>('[data-tur~="tc-ist-hedef"]')].map((s) => s.dataset['satir']);
+    for (const [gelen, satir, sonra] of [
+      ['900', 'mak:900', '/istasyonlar?makine=900&suzgec=makine'], ['902', 'mak:902', '/istasyonlar?makine=902&suzgec=pasif-makine'], ['903', 'mak:903', '/istasyonlar?makine=903&suzgec=makine'],
+      ['999', null, '/istasyonlar'], ['ORN-1', null, '/istasyonlar'],
+    ] as const) {
+      sunucuKur(OKUYUCU, { '/makineler?pasifler=true': { makineler } });
+      goster(<Istasyonlar />, `/istasyonlar?makine=${gelen}`);
+      if (satir === null) await tablo(); else await satirBul(satir);
+      expect([adres(), isaretli()], gelen).toEqual([sonra, satir === null ? [] : [satir]]);
+      cleanup();
+    }
+    sunucuKur(OKUYUCU, { '/makineler?pasifler=true': { makineler } });
+    goster(<Istasyonlar />, '/istasyonlar?makine=900');
+    await satirBul('mak:900');
+    fireEvent.click(cip(/^Hepsi/)!);
+    expect(adres(), 'süzgeç değişince makine adresten düşer').toBe('/istasyonlar');
+  });
+
+  it('5377 E3-E5: sayfa açıkken bağlantıyla gelinen kayıt görünür; önceki arama ve süzgeç onu gizlemez, aynı bağlantıya ikinci basış da gösterir', async () => {
+    const ilk = MAKINELER.makineler[0]!;
+    sunucuKur(OKUYUCU, { '/makineler?pasifler=true': { makineler: [{ ...ilk, id: 900, kod: 'ORN-1' }, { ...ilk, id: 902, kod: 'ORN-2', aktif: false }] } });
+    goster(<>
+      <Istasyonlar />
+      {['makine=900', 'makine=902', 'istasyon=10'].map((x) => <Link key={x} to={`/istasyonlar?${x}`}>{x}</Link>)}
+    </>);
+    await satirBul('ist:10');
+    const git = (x: string) => { fireEvent.click(screen.getByRole('link', { name: x })); };
+    const gizle = async () => {
+      ara('yok böyle kayıt');
+      await waitFor(() => { expect(satirlar()).toEqual([]); });
+    };
+    const isaretli = () => [...document.querySelectorAll<HTMLElement>('[data-tur~="tc-ist-hedef"]')].map((s) => s.dataset['satir']);
+    for (const [x, satir] of [['makine=900', 'mak:900'], ['makine=900', 'mak:900'], ['makine=902', 'mak:902'], ['istasyon=10', 'ist:10'], ['istasyon=10', 'ist:10']] as const) {
+      await gizle();
+      git(x);
+      await satirBul(satir);
+      expect(isaretli(), x).toEqual([satir]);
+      expect(new URLSearchParams(adres().split('?')[1]).get('ara'), x).toBeNull();
+    }
+    // Kişinin kendi süzgeci ve araması tabloyu baştan kurmaz.
+    fireEvent.click(cip(/Makineler/)!);
+    const kutu = screen.getByLabelText('Tesis içinde ara');
+    ara('ORN');
+    await waitFor(() => { expect(adres()).toContain('ara=ORN'); });
+    expect(screen.getByLabelText('Tesis içinde ara')).toBe(kutu);
   });
 
   it('T36: ?istasyon satırı kimliğiyle işaretler, kodu benzeyeni işaretlemez; süzgeç değişince adresten düşer', async () => {

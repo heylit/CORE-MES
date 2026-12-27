@@ -151,9 +151,9 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
   });
 
   test('SAT-EP-2 (4686): seçim onayı satın almacıya sipariş görevi açar; öneri, sipariş ve iptal kapatır, öneri reddi yeniden açar; sipariş talebi açana haber verilir', async () => {
-    interface Satir { tur: string; kisiId: number; acik: boolean; baslik: string | null; kayitNo: string | null; ayrinti: Record<string, unknown> | null }
+    interface Satir { tur: string; kisiId: number; yol: string | null; acik: boolean; baslik: string | null; kayitNo: string | null; ayrinti: Record<string, unknown> | null }
     const satirlar = (talepId: string) => ortam!.sahip.sorgu<Satir>(
-      `SELECT b.tur, b.kisi_id AS "kisiId", b.yapildi IS NULL AS acik, q.baslik, q.kayit_no AS "kayitNo", q.ayrinti
+      `SELECT b.tur, b.kisi_id AS "kisiId", b.yol, b.yapildi IS NULL AS acik, q.baslik, q.kayit_no AS "kayitNo", q.ayrinti
          FROM bildirim_kaydi b LEFT JOIN bildirim_eposta_kuyrugu q ON q.bildirim_id = b.id WHERE b.tekil_anahtar LIKE '%' || $1 || '%' ORDER BY b.id`, [talepId]);
     const gorevAcik = async (talepId: string) => (await satirlar(talepId)).some((x) => x.tur === 'satin-alma.siparis-bekliyor' && x.acik);
     const kalemler = (basliklar: string[], ...m: string[][]) =>
@@ -168,7 +168,7 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
       const ortak = { sonTarih: '2026-12-30', oncelik: 'Normal', islemYapan: 'Deneme mudur', kalemler: kalemler(['Malzeme', 'Miktar'], ['10 adet'], ['4 adet']) };
       const ilk = await satirlar(t.id);
       assert.deepEqual(ilk.find((x) => x.tur === 'satin-alma.siparis-bekliyor' && x.kisiId === kisi.satinalma), {
-        tur: 'satin-alma.siparis-bekliyor', kisiId: kisi.satinalma, acik: true, baslik: 'Teklif onaylandı, sipariş bekliyor', kayitNo: t.no, ayrinti: { firma: 'ORN Tedarik A', ...ortak },
+        tur: 'satin-alma.siparis-bekliyor', kisiId: kisi.satinalma, yol: `/satin-alma/talepler?talep=${t.id}`, acik: true, baslik: 'Teklif onaylandı, sipariş bekliyor', kayitNo: t.no, ayrinti: { firma: 'ORN Tedarik A', ...ortak },
       });
       assert.equal(ilk.some((x) => x.tur === 'satin-alma.siparis-bekliyor' && x.kisiId === yoneticiId), true);
       assert.deepEqual(ilk.filter((x) => x.tur === 'satin-alma.talep-onaylandi').map((x) => [x.kisiId, x.baslik, x.ayrinti]),
@@ -182,6 +182,7 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
       const verilen = tamam<Talep>(await siparisVer(c.sa, ret, [baslik(a)], [pay(k1, a, '10', '10', { beklenenTeslim: '2026-12-01' }), pay(k2, a, '4', '5')]));
       assert.equal(await gorevAcik(t.id), false);
       const haber = (await satirlar(t.id)).filter((x) => x.tur === 'satin-alma.siparis-verildi');
+      assert.deepEqual(haber.map((x) => x.yol), [`/taleplerim?talep=${t.id}`]);
       assert.deepEqual(haber.map((x) => [x.kisiId, x.baslik, x.kayitNo, x.ayrinti]), [[kisi.talep, 'Talebin sipariş edildi', t.no, {
         firma: 'ORN Tedarik A', bagliKayit: verilen.karar!.siparisler[0]!.no, islemYapan: 'Deneme satinalma',
         kalemler: kalemler(['Malzeme', 'Miktar', 'Beklenen teslim'], ['10 adet', '01.12.2026'], ['4 adet', '05.12.2026']),

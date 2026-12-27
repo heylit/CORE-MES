@@ -155,6 +155,40 @@ describe('3639 alıcı grubu (kayda bağlı olay, gerçek PostgreSQL)', () => {
     assert.deepEqual(await satirlar(kim('bakim')), [], 'grupta olmayan başlatan almaz');
   });
 
+  test('5377: kayıttaki kişi kaydın adresini, kaydı göremeyebilen ek alıcı ve grup listeyi alır (zil ve e-posta)', async () => {
+    const eski = { ...process.env };
+    Object.assign(process.env, { TMIV2_POSTA_SUNUCUSU: '127.0.0.1:2525', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok' });
+    const yollar = (tablo: 'bildirim_kaydi' | 'bildirim_eposta_kuyrugu') => o().vt.sorgu<{ k: number; yol: string }>(`SELECT kisi_id AS k, yol FROM ${tablo} WHERE kisi_id IS NOT NULL ORDER BY kisi_id`);
+    const beklenen = [{ k: yoneticiId, yol: '/siparisler' }, { k: kim('mudur'), yol: '/siparisler/1' }];
+    try {
+      assert.equal((await istek('yonetici', 'POST', '/ayarlar/bildirim.eposta-kipi/degistir', { deger: 'kurum-ici' })).durum, 200);
+      const olay = { yol: '/siparisler', kayittakiYol: '/siparisler/1' } as const;
+      await o().sahip.sorgu('DELETE FROM bildirim_kurali');
+      await ekAlici([yoneticiId]);
+      await bosalt();
+      await gonder(olay);
+      assert.deepEqual([await yollar('bildirim_kaydi'), await yollar('bildirim_eposta_kuyrugu')], [beklenen, beklenen], 'ek alıcı');
+      await ekAlici([]);
+      await grupEkle({ kisiIdleri: [yoneticiId], eposta: true });
+      await bosalt();
+      await gonder(olay);
+      assert.deepEqual([await yollar('bildirim_kaydi'), await yollar('bildirim_eposta_kuyrugu')], [beklenen, beklenen], 'grup');
+      await assert.rejects(gonder({ yol: '/siparisler', kayittakiYol: '/stok/1' }), /türün ekranında değil/);
+      // Kendi işini kontrol edecek kişi zil almaz; Onaylar'daki kendi satırı da kaydı açar.
+      await bosalt();
+      const [ben, yedek] = [kim('mudur'), kim('bakim')];
+      await gonder({ tur: 'projeler.gorev-kontrol-bekliyor', yol: '/proje-gorevlerim', kayittakiYol: '/proje-gorevlerim/7', kisiler: [ben, yedek], haric: ben });
+      assert.deepEqual(
+        await o().vt.sorgu('SELECT kisi_id AS k, yol, kendi_gonderdi AS kendi FROM bildirim_kaydi WHERE kisi_id = ANY ($1) ORDER BY kendi_gonderdi', [[ben, yedek]]),
+        [{ k: yedek, yol: '/proje-gorevlerim/7', kendi: false }, { k: ben, yol: '/proje-gorevlerim/7', kendi: true }], 'kendi satırı',
+      );
+    } finally {
+      await o().sahip.sorgu('DELETE FROM bildirim_kurali');
+      for (const k of Object.keys(process.env)) if (!(k in eski)) Reflect.deleteProperty(process.env, k);
+      Object.assign(process.env, eski);
+    }
+  });
+
   test('grup e-postası seçilen özel şablonla kuyruğa girer; şablon silinirse olayın şablonuna döner', async () => {
     const eski = { ...process.env };
     Object.assign(process.env, { TMIV2_POSTA_SUNUCUSU: '127.0.0.1:2525', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok' });

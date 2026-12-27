@@ -696,6 +696,7 @@ async function acilisGonderiminiYaz(db: Db, k: Kullanici, t: TalepYazimi, no: st
 // 4420 E2: talep onayı satın alma onayının bildirim türlerini kullanır (alıcı ve anahtar aynı; tür varsayılan kapalı). Kaynak kimliği
 // ":talep-onayi" ile ayrılır: aynı talebin sonraki seçim onayı ayrı görevdir.
 type BildirilenTalep = Pick<TalepYazimi, 'id' | 'baslik' | 'oncelik' | 'ihtiyacTarihi' | 'kalemler' | 'uretimEmriId'> & { no: string };
+const taleplerimYolu = (id: string) => `/taleplerim?talep=${encodeURIComponent(id)}` as const;
 const talepOnayiKaynagi = (id: string) => `${id}:talep-onayi`;
 // SAT-EP-1: onay e-postasının ayrıntısı; kalem kodu karttan, işlemi yapan ve üretim emri numarası sahibinden okunur.
 async function epostaKodlari(db: Db, kalemler: readonly { katalogId: string | null }[]): Promise<Map<string, string>> {
@@ -732,7 +733,7 @@ async function oneriSonucunuBildir(db: Db, k: Kullanici, t: Pick<Talep, 'id' | '
 async function siparisVerildiBildir(db: Db, k: Kullanici, t: Talep): Promise<void> {
   const siparisler = t.karar?.siparisler ?? [];
   await bildirimGonder(db, {
-    tur: 'satin-alma.siparis-verildi', kayitNo: t.no, baslik: `Siparişi verilen talep: ${t.no}`, metin: t.baslik, yol: '/taleplerim',
+    tur: 'satin-alma.siparis-verildi', kayitNo: t.no, baslik: `Siparişi verilen talep: ${t.no}`, metin: t.baslik, yol: taleplerimYolu(t.id),
     kaynakKimlik: `${t.id}:siparis-verildi:${String(t.onaylar.length)}`, kisiler: talepSahipleri(t), haric: k.id,
     eposta: { ayrinti: siparisEpostasi({
       siparisler, kalemler: t.kalemler, firmalar: await teklifFirmalari(db, t.teklifler, siparisler.map((x) => x.teklifId)),
@@ -919,7 +920,7 @@ export async function talepIncele(db: Db, k: Kullanici, id: string): Promise<{ i
 // (6.1; açan kendisi almaz, e-postada yalnız talep no). Görev talep işleme alınınca ya da taslaktan çıkınca kapanır.
 export async function acilistaIncele<T extends { id: string; no: string }>(db: Db, k: Kullanici, t: T): Promise<T> {
   if (await isleyenMi(db, k)) await s.talepIncele(db, t.id, k.id);
-  else await bildirimGonder(db, { tur: 'satin-alma.talep-acildi', kayitNo: t.no, baslik: `${t.no}: yeni satın alma talebi`, yol: '/satin-alma/talepler', kaynakKimlik: t.id, haric: k.id });
+  else await bildirimGonder(db, { tur: 'satin-alma.talep-acildi', kayitNo: t.no, baslik: `${t.no}: yeni satın alma talebi`, yol: `/satin-alma/talepler?talep=${encodeURIComponent(t.id)}`, kaynakKimlik: t.id, haric: k.id });
   return t;
 }
 async function kalemGelenleri(db: Db, talepler: readonly Talep[]): Promise<Map<string, string | null>> {
@@ -2486,7 +2487,7 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
       tur: ret ? 'satin-alma.talep-reddedildi' : 'satin-alma.talep-onaylandi', kayitNo: eski.no,
       baslik: `${geriGonderildi ? 'Geri gönderilen' : ret ? 'Reddedilen' : 'Onaylanan'} talep: ${eski.no}`,
       metin: geriGonderildi ? `${yazilacak.baslik}. Karar satın almaya geri gönderildi.` : ret && sonOnay.notlar ? `${yazilacak.baslik}. Gerekçe: ${sonOnay.notlar}` : yazilacak.baslik,
-      yol: '/taleplerim', kaynakKimlik: `${id}:${eski.onaylar.length + yeniOnaylar.length}`,
+      yol: taleplerimYolu(id), kaynakKimlik: `${id}:${eski.onaylar.length + yeniOnaylar.length}`,
       kisiler: talepSahipleri(eski), haric: k.id, eposta: await onayEpostaEki(db, k, { varyant: 'teklif', talep: yazilacak }),
     });
     // 5046: onayda satın almacıya zaten "sipariş bekliyor" işi düşer; ret ise seçimi yapana nedeniyle gider (talep sahibi olarak alıyorsa ikinci kez değil).
@@ -3054,7 +3055,7 @@ export async function talepOnayiKarari(db: Db, k: Kullanici, id: string, g: Tale
   const ret = g.sonuc === 'ret';
   await bildirimGonder(db, {
     tur: ret ? 'satin-alma.talep-reddedildi' : 'satin-alma.talep-onaylandi', kayitNo: eski.no, baslik: `${ret ? 'Onayda reddedilen' : 'Onaylanan'} talep: ${eski.no}`,
-    metin: ret ? `${eski.baslik}. Gerekçe: ${notlar}` : `${eski.baslik}. Talep satın almaya geçti.`, yol: '/taleplerim',
+    metin: ret ? `${eski.baslik}. Gerekçe: ${notlar}` : `${eski.baslik}. Talep satın almaya geçti.`, yol: taleplerimYolu(id),
     kaynakKimlik: `${talepOnayiKaynagi(id)}:${(eski.talepOnaylari ?? []).length + 1}`,
     kisiler: talepSahipleri(eski), haric: k.id, eposta: await onayEpostaEki(db, k, { varyant: 'talep', talep: eski }),
   });
@@ -3087,7 +3088,7 @@ export async function onayiKaldir(db: Db, k: Kullanici, id: string, g: OnayiKald
   const onaylayan = (eski.talepOnaylari ?? []).filter((x) => x.tur === 'onay').at(-1)?.kisiId;
   await bildirimGonder(db, {
     tur: 'satin-alma.talep-reddedildi', kayitNo: eski.no, baslik: `Onayı kaldırılan talep: ${eski.no}`, metin: `${eski.baslik}. Gerekçe: ${g.gerekce}`,
-    yol: '/taleplerim', kaynakKimlik: `${talepOnayiKaynagi(id)}:${(eski.talepOnaylari ?? []).length + 1}`,
+    yol: taleplerimYolu(id), kaynakKimlik: `${talepOnayiKaynagi(id)}:${(eski.talepOnaylari ?? []).length + 1}`,
     kisiler: [...new Set([...talepSahipleri(eski), ...(onaylayan === undefined ? [] : [onaylayan])])], haric: k.id,
   });
   const sonra = (await talepOku(db, id))!;
@@ -5125,17 +5126,17 @@ export function satinAlmaKademeOkuyucusu(kaynak: SatinAlmaKademeKaynagi): (db: D
     const l: KademeKaydi[] = [];
     for (const t of talepler) {
       if (kaynak === 'satin-alma.talep-onay' && t.durum === 'onayda' && !t.kararOnayli) {
-        l.push({ kayit: `${t.talepId}:${t.durumAni}`, no: t.no, baslik: `${t.no}: onay bekliyor`, yol: '/satin-alma/onaylar', baslangic: t.durumGunu, sahip: t.talepEdenId,
+        l.push({ kayit: `${t.talepId}:${t.durumAni}`, no: t.no, baslik: `${t.no}: onay bekliyor`, yol: `/satin-alma/onaylar?talep=${encodeURIComponent(t.talepId)}`, baslangic: t.durumGunu, sahip: t.talepEdenId,
           yapanlar: sahip('satin-alma.onayla'), yoneticiler: yonetici });
       }
       if (kaynak === 'satin-alma.siparis-verilmedi' && t.durum === 'onayda' && t.kararOnayli && t.sonOnay !== null) {
-        l.push({ kayit: `${t.talepId}:${t.sonOnay.id}`, no: t.no, baslik: `${t.no}: onaylandı, sipariş verilmedi`, yol: '/satin-alma/talepler',
+        l.push({ kayit: `${t.talepId}:${t.sonOnay.id}`, no: t.no, baslik: `${t.no}: onaylandı, sipariş verilmedi`, yol: `/satin-alma/talepler?talep=${encodeURIComponent(t.talepId)}`,
           baslangic: t.sonOnay.gun, sahip: t.talepEdenId, yapanlar: yazan, yoneticiler: yonetici });
       }
       if (kaynak === 'satin-alma.teklif-cevapsiz' && (t.durum === 'teklif_isteniyor' || t.durum === 'degerlendirme')) {
         for (const r of t.istekler) {
           if (r.teklifVar) continue;
-          l.push({ kayit: `${t.talepId}:${String(r.firmaId)}:${r.gonderim}`, no: t.no, baslik: `${t.no}: teklif isteği cevapsız`, yol: '/satin-alma/talepler',
+          l.push({ kayit: `${t.talepId}:${String(r.firmaId)}:${r.gonderim}`, no: t.no, baslik: `${t.no}: teklif isteği cevapsız`, yol: `/satin-alma/talepler?talep=${encodeURIComponent(t.talepId)}`,
             baslangic: r.gonderim, sahip: t.talepEdenId, yapanlar: yazan, yoneticiler: yonetici });
         }
       }
@@ -5143,7 +5144,7 @@ export function satinAlmaKademeOkuyucusu(kaynak: SatinAlmaKademeKaynagi): (db: D
         for (const p of t.siparisler) {
           if (p.beklenenTeslim === null) continue;
           const no = p.siparisNo ?? t.no;
-          l.push({ kayit: `${t.talepId}:${p.teklifId}:${p.beklenenTeslim}`, no, baslik: `${no}: teslim bekleniyor`, yol: '/satin-alma/talepler',
+          l.push({ kayit: `${t.talepId}:${p.teklifId}:${p.beklenenTeslim}`, no, baslik: `${no}: teslim bekleniyor`, yol: `/satin-alma/talepler?talep=${encodeURIComponent(t.talepId)}`,
             sonGun: p.beklenenTeslim, sahip: t.talepEdenId, yapanlar: yazan, yoneticiler: yonetici });
         }
       }

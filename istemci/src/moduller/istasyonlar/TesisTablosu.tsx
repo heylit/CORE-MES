@@ -66,7 +66,7 @@ export function TesisTablosu({ v, y, yetki, sablonYazabilir, islemler }: {
   const [adres, adresYaz] = useSearchParams();
   const suzgec = tesisSuzgeci(adres.get('suzgec'));
   const makinede = suzgec.makine;
-  const hedefIstasyon = adres.get('istasyon');
+  const [hedefIstasyon, hedefMakine] = [adres.get('istasyon'), adres.get('makine')];
   const [acik, acikYaz] = useState<Acik | null>(null);
   const [toplu, topluYaz] = useState<Toplu | null>(null);
   const [deger, degerYaz] = useState('');
@@ -174,8 +174,8 @@ export function TesisTablosu({ v, y, yetki, sablonYazabilir, islemler }: {
         key={makinede ? 'makine' : 'agac'} ad="Tesis" anahtar={makinede ? 'istasyonlar-tesis-makine' : 'istasyonlar-tesis'} satirlar={satirlar}
         sutunlar={makinede ? MAKINE_SUTUNLARI : agac} satirAnahtari={anahtari} yerTutucu="İstasyon, makine, sorumlu, seri no"
         cipler={[cip(ilk), ...oteki.map(cip)]} cip={suzgec.deger} tutulan={tutulan} tutulaniBirak={() => { tutulanYaz(new Set()); }}
-        cipDegistir={(d) => { adresYaz((p) => { p.delete('istasyon'); if (d === '') p.delete('suzgec'); else p.set('suzgec', d); return p; }, { replace: true }); }}
-        hedef={hedefIstasyon === null ? undefined : `ist:${hedefIstasyon}`} grup={gruplu ? grup : undefined}
+        cipDegistir={(d) => { adresYaz((p) => { p.delete('istasyon'); p.delete('makine'); if (d === '') p.delete('suzgec'); else p.set('suzgec', d); return p; }, { replace: true }); }}
+        hedef={hedefIstasyon !== null ? `ist:${hedefIstasyon}` : hedefMakine !== null ? `mak:${hedefMakine}` : undefined} grup={gruplu ? grup : undefined}
         {...(makinede ? {} : { altSatirlar: altlari, altMetni, ayrinti: kadro })}
         iletiler={[...topluRet, ...iletiler]} secilmez={secilmez}
         eylemler={makinede ? (yetki.makine ? makineEylemleri : []) : yetki.istasyon ? istasyonEylemleri : []}

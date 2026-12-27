@@ -731,7 +731,7 @@ export const makineDurumlari = async (db: Db): Promise<MakineDurumu[]> => degist
 // Bakım ve amir işlemi olanlar duyar (bildirim türünün alıcıları); yazan kendi girdiği arızayı almaz. Aynı yazmanın transaction'ında.
 const arizaBildir = (db: Db, kullanici: Kullanici, makine: { id: number; kod: string }, aciklama: string | null): Promise<number> =>
   bildirimGonder(db, {
-    tur: 'istasyonlar.makine-durdu', kayitNo: makine.kod, baslik: `Makine durdu: ${makine.kod}`, metin: aciklama, yol: '/istasyonlar/makineler', kaynakKimlik: String(makine.id), haric: kullanici.id,
+    tur: 'istasyonlar.makine-durdu', kayitNo: makine.kod, baslik: `Makine durdu: ${makine.kod}`, metin: aciklama, yol: `/istasyonlar?makine=${String(makine.id)}`, kaynakKimlik: String(makine.id), haric: kullanici.id,
     alanlar: olayAlanlari('istasyonlar.makine-durdu', { makine: makine.kod }),
   });
 
