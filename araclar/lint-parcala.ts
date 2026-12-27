@@ -7,7 +7,7 @@ import { ESLint } from 'eslint';
 // Tek eslint süreci tip bilgili kurallar için bütün tsconfig programlarını aynı bellekte kurar ve 4 GB yığını aşar (kart #143).
 // Dosyalar parçalara bölünür, her parça kendi sürecinde koşar: CI'da paralel işler, yerelde sırayla.
 
-export const PARCA_SAYISI = 5;
+export const PARCA_SAYISI = 7;
 const YIGIN_MB = 6144;
 
 // Dosyanın tip programı: eslint.config.js'deki parserOptions.project sırasıyla, ilk kapsayan tsconfig. paylasilan iki
