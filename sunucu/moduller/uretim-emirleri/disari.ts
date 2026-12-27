@@ -1059,6 +1059,9 @@ export const isEmriKontrolListesi = isEmri.isEmriKontrolListesi;
 export const projeninIsEmirleri = isEmri.projeninIsEmirleri;
 // Emrin projesi (664): kimlik başına proje kimliği, tek sorgu; projesiz emir haritada yoktur.
 export { emirlerinProjeleri } from './emir-projeleri/sorgular.ts';
+// 5338: Üretim > Canlı'nın saha okuması. Yetki ve kapsam denetlemez, çağıran denetler.
+export { islerinKatilimlari, islerinSonKullanimlari, makinelerinSonKullanimi, sonGecerliSayimlar } from './saha/sorgular.ts';
+export type { IsKatilimi, IsKullanimi, SonKullanim, SonSayim } from './saha/sorgular.ts';
 export { emirSiparisBaglari, planAcikEmirleri } from './sorgular.ts';
 export { emirIsaretleri } from './servis.ts';
 export const isEmriSureleri = isEmri.isEmriSureleri;

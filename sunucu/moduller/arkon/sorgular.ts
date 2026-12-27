@@ -24,6 +24,11 @@ export function periyodikBakimBelgeleri(db: Db): Promise<BelgeSatiri[]> {
   return db.sorgu<BelgeSatiri>(`SELECT ${BELGE} FROM arkon_belge WHERE depo = 'maint' AND govde->>'type' = 'plan' ORDER BY kimlik`);
 }
 
+// 5338: kapanmamış arıza kayıtları, rolden bağımsız; çağıran yalnız yerini ve açılışını kullanır, içeriğini vermez.
+export function acikArizaBelgeleri(db: Db): Promise<BelgeSatiri[]> {
+  return db.sorgu<BelgeSatiri>(`SELECT ${BELGE} FROM arkon_belge WHERE depo = 'maint' AND govde->>'type' = 'ariza' AND govde->>'status' IS DISTINCT FROM 'done' ORDER BY kimlik`);
+}
+
 // Emrin paketleri: emir paketi (`tmi-ue-<id>`) ve iş emri ya da parça paketleri (gövdedeki `tmi.emirId`).
 export function emirPaketleri(db: Db, emirIdler: readonly number[]): Promise<{ emir_id: number; govde: unknown; degisti: string }[]> {
   return db.sorgu(
