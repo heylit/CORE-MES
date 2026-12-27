@@ -198,6 +198,13 @@ describe('HucreTablosu', () => {
       tus('d', { ctrlKey: true });
       expect(ozet()).toEqual([['1', 'x1=A', 'B,C', 0], ['1', 'y1=DEL', '', 0]]);
     });
+    it('seçim sonraki parçanın başlığında bitse de o parçaya yazılmaz', () => {
+      kur({ grup }, [...parca('x', '1', 'FRZ'), ...parca('o', '2', 'KNT', 'DEL')]);
+      bas(1, 1);
+      tus('ArrowDown', { shiftKey: true });
+      yapistir('A\nB\nC');
+      expect(ozet()).toEqual([['1', 'x0=A', 'B,C', 0]]);
+    });
     it('araya giren başka grubun satırı atlanır, ezilmez', () => {
       kur({ grup }, [...parca('x', '1', 'FRZ'), { ...satir('g', 'GIR'), p: 'giren' }, { ...satir('x9', 'TOR'), p: '1' }]);
       bas(1, 1);

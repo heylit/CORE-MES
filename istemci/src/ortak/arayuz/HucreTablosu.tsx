@@ -242,8 +242,10 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
     if (metin === '' || s === null) return;
     const ayni = sonKopya.current !== null && sonKopya.current.metin === metin.replace(/\r\n?/g, '\n').replace(/\n$/, '');
     const cokGrup = secimGruplari.length > 1;
-    const sonGrup = grubu(kimlikler[a.r2]!);
-    const hedefler = [...secililer, ...veriSatirlari(a.r2 + 1, grupSonu(a.r2, sonGrup)).filter((x) => grubu(x) === sonGrup)];
+    // Seçim sonraki parçanın başlığında bitebilir: metin seçilen son veri satırının parçasında kalır.
+    const son = secililer.length > 0 ? kimlikler.indexOf(secililer.at(-1)!) : a.r2;
+    const sonGrup = grubu(kimlikler[son]!);
+    const hedefler = [...secililer, ...veriSatirlari(son + 1, grupSonu(son, sonGrup)).filter((x) => grubu(x) === sonGrup)];
     const sinir = cokGrup ? 0 : typeof o.yeniSatirSiniri === 'function' ? o.yeniSatirSiniri(secimGrubu) : o.yeniSatirSiniri;
     const y = yapistirmaOlayi({
       ...ortam, metin, hedefler, sutunlar, tumSutunlar: o.tumSutunlar, basSutun: a.c1, seciliSatir: secililer.length, seciliSutun: a.c2 - a.c1 + 1,
