@@ -81,8 +81,6 @@ async function paydanFazlasi(db: Db, uretimEmriId: number, malzemeId: number, st
   const birim = [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)];
   for (const adim of emir.isEmirleri) {
     const payi = async (adet: number): Promise<bigint> => (await adimGirdiPayi(db, uretimEmriId, adim.id, adet) ?? []).filter((x) => x.malzemeId === malzemeId && x.statuId === statuId).reduce((t, x) => (x.miktar > t ? x.miktar : t), 0n);
-    // Adedi bulmak çok okur: bu hâlden hiç çekmeyen adımda bulunmaz.
-    if (await payi(1_000_000) === 0n) continue;
     const pay = await payi(Number(await adimHedefi(db, uretimEmriId, adim.opNo)) / 1000);
     if (pay === 0n) continue;
     const sayilan = [...(await adimSayilanlari(db, birim, adim.opNo)).values()].reduce((t, s) => t + s.saglam + s.hurda, 0n);
