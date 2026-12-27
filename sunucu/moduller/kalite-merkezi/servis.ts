@@ -4,6 +4,7 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import { denetimDofuEksikleri, denetimDofuMu } from '#paylasilan/denetim-dofu.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { Durum as AletDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import type { KurulKipi } from '#paylasilan/sozlesme/hatali-kurul-sabitleri.ts';
@@ -11,7 +12,7 @@ import type { HataliKarari, HataliKaydiOzeti, KaliteKarari, KapanisMaddeBilgisi 
 import { KM_GECMIS_SINIRI, KM_GIRIS_KAYIT_SINIRI, kmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import type { KmGkkTalepBilgisi, KmGirisAyrintisi, KmGirisBekleyenCevabi, KmGirisCevabi, KmGirisKayitlariCevabi, KmGirisGkkIstegi, KmGirisKaydi, KmGirisKararIstegi, KmFormOlcumu, KmHataliBekleyenCevabi, KmHataliIncelemeCevabi, KmHataliIncelemeYazisi, KmHataliKararCevabi, KmHataliKararYazisi, KmTedarikciDurumu, KmTedarikciFirmalariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import type { KmEmirKaynagi, KmGirisKarari, KmEmirKaynaklariCevabi, KmEslesmeSayimiCevabi, KmParcaKaynaklariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmDofKapatGovdesi, KmEmirKaynagi, KmGirisKarari, KmEmirKaynaklariCevabi, KmEslesmeSayimiCevabi, KmParcaKaynaklariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
 import type { Siparis } from '#paylasilan/sozlesme/siparisler.ts';
@@ -24,7 +25,7 @@ import { malzemeAra, malzemeMaliyetBilgileri, malzemeNoKoddan, malzemeOlculeri, 
 import { firmaOzeti, karneOlayiYaz, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import * as tdKaliteBilgisi from './td-kalite-bilgisi/servis.ts';
 import { KURUL_AYARLARI } from './hatali-kurul/kurallar.ts';
-import { dofGoreviniKapat, dofVerildiBildir } from './dof-gorevi.ts';
+import { dofGorevleri, dofVerildiBildir } from './dof-gorevi.ts';
 import { dofKapaninca, hataliNcrDenetle } from './hatali-kurul/ncr-kapisi.ts';
 import { ilkKurulZamanlari } from './hatali-kurul/sorgular.ts';
 import { gkkKarariBildir, gkkYapildiBildir } from './gkk-bildirimi.ts';
@@ -41,7 +42,7 @@ import {
   HATALI_NCR_KAYNAGI, bindeMetni, ncrKarantinaMiktari, HATALI_NCR_TANIM_ONEKI, kaynakEmirBagi, ncrAcikMi, ncrKapanisMaddesi, olcumKapanisMaddesi, onayAlaniVarMi, onayDegeriGecerliMi, onayDegisiklikleri, onayiGeriAlinmis, onayliFormMu, onayliFormReddi, pinsiz, sunucuOnayi,
   OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisKayitMi, kaliteSatirlari, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
 } from './kurallar.ts';
-import { TEDARIKCI_FIRMA_ALANI, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi } from './kurallar.ts';
+import { TEDARIKCI_FIRMA_ALANI, denetimDofuKapaniyor, dofKaynagiDegisiyor, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi } from './kurallar.ts';
 import { ayrilanNcrGovdesi, type AyrilanNcrGirdisi, HATALI_MRB, HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, isEmriAqlKurallari, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
@@ -150,6 +151,18 @@ const onayKisisi = (kullanici: Kullanici): { ad: string; gun: string; saat: stri
   return { ad: kullanici.ad, gun: tesisGunu(an), saat: tesisSaati(an) };
 };
 
+// 4881: denetim bulgusunun DÖF'ü gövdesiz kapanır; kapanan, saklı kaydın kapatanın gördüğü sürümüdür.
+export async function denetimDofunuKapat(db: Db, kullanici: Kullanici, kimlik: string, g: KmDofKapatGovdesi): Promise<{ surum: number }> {
+  await sorgular.yazmaKilidi(db);
+  const govde = await sorgular.kayitGovdesi(db, DOF_KOLEKSIYONU, kimlik);
+  if (govde === null) throw bulunamadi(ILETILER.dofYok);
+  if (!denetimDofuMu(govde)) throw cakisma(ILETILER.dofDenetimdenDegil);
+  const eksikler = kapanmisKayitMi(DOF_KOLEKSIYONU, govde) ? [] : denetimDofuEksikleri(govde, (await sorgular.bagliBelgeAdlari(db, DOF_KOLEKSIYONU, kimlik)).length > 0);
+  if (eksikler.length > 0) throw cakisma(`Kapatmadan önce tamamlanacak: ${eksikler.join(', ')}.`, { neden: 'dof-eksik', eksikler });
+  const kapali = { ...govde, durum: 'Kapalı', kapanis: tesisGunu(Date.now()), kapatan: kullanici.ad, ...(g.not === null ? {} : { kapanisNotu: g.not }) };
+  return kayitYaz(db, kullanici, DOF_KOLEKSIYONU, kimlik, kapali, g.surum, true, null, [], null, 'dof-kapanisi');
+}
+
 // Onaylı formun onayını geri alır: form taslağa döner, geri alan ve saati sunucudan yazılır. Beklenen sürüm kuralı yazmayla aynıdır.
 export async function onayGeriAl(db: Db, kullanici: Kullanici, kimlik: string, beklenen: number): Promise<{ surum: number }> {
   await sorgular.yazmaKilidi(db);
@@ -232,7 +245,8 @@ async function kayitYaz(
   db: Db, kullanici: Kullanici, koleksiyon: string, kimlik: string, govde: Govde, beklenen: number | null, onay: boolean,
   karantinaHedefKonumId: number | null = null, serbestMiktarlar: SerbestMiktarlar = [], kaynakEmirId: number | null = null,
   // Sunucunun kendi kurduğu gövde (Arkon lot kararı, denetim hazırlığının DÖF'ü) istemci içeriği değildir; içerik denetimi istemciden gelene.
-  istemciden = true,
+  // Denetim bulgusunun DÖF'ünü kapatan uç da istemciden içerik almaz ama kapanış koşulları koşar.
+  yazan: boolean | 'dof-kapanisi' = true,
 ): Promise<KmOnaylaCevabi> {
   await yoneticiKoleksiyonunuDenetle(db, kullanici, koleksiyon);
   if (kaynakKoleksiyonuMu(koleksiyon) && !islemVarMi(kullanici, 'kalite-merkezi.onayla')) throw yetkiYok(ILETILER.kaynakOnay);
@@ -249,6 +263,9 @@ async function kayitYaz(
   if (!kilitliArsiv && kapanmisKayitMi(koleksiyon, onceki)) throw cakisma(ILETILER.kapanmisKayit);
   if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU) await hataliNcrDenetle(db, kimlik, onceki, govde);
   if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU && !kapanmisKayitMi(koleksiyon, onceki) && kapanmisKayitMi(koleksiyon, govde)) await iadeKarariniDenetle(db, kimlik);
+  const istemciden = yazan !== false;
+  if (istemciden && dofKaynagiDegisiyor(koleksiyon, onceki, govde)) throw cakisma(ILETILER.dofKaynakDegismez);
+  if (yazan !== 'dof-kapanisi' && denetimDofuKapaniyor(koleksiyon, onceki, govde)) throw yetkiYok(ILETILER.dofKapatmaIzni);
   if (istemciden && koleksiyon === IZ_KOLEKSIYONU) govde = await izDamgala(db, kullanici, govde);
   const degisen = onayDegisiklikleri(koleksiyon, onceki, govde);
   if (!onay && degisen.length > 0) {
@@ -273,7 +290,7 @@ async function kayitYaz(
   }
   if (koleksiyon === TEDARIKCI_KOLEKSIYONU) await tdKaliteBilgisi.eskiKaydiBagla(db, kimlik, govde, kullanici.id);
   await dofKapaninca(db, koleksiyon, onceki, govde);
-  await dofGoreviniKapat(db, koleksiyon, kimlik, onceki, govde);
+  await dofGorevleri(db, kullanici, koleksiyon, kimlik, onceki, govde);
   const istek = karantinaIstegi(koleksiyon, onceki, govde);
   if (istek !== null) await karantinayaAl(db, kullanici.id, kimlik, govde, istek);
   if (!serbestBirakmaIstegi(koleksiyon, onceki, govde)) return { surum };
@@ -457,7 +474,7 @@ export async function sil(
     guncelle: () => sorgular.sil(db, koleksiyon, kimlik, kullanici.id, beklenen),
     varMi: () => sorgular.satirVarMi(db, koleksiyon, kimlik),
   });
-  await dofGoreviniKapat(db, koleksiyon, kimlik, onceki, null);
+  await dofGorevleri(db, kullanici, koleksiyon, kimlik, onceki, null);
   return { surum };
 }
 

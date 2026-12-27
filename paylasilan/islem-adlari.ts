@@ -143,6 +143,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'kalite-merkezi.kurul-kalite-yonetim': 'Hatalı parça kurulu imzası: Müdür',
   'kalite-merkezi.kurul-genel-mudur': 'Hatalı parça kurulu imzası: Genel müdür',
   'kalite-merkezi.kurul-yerine': 'Hatalı parça kurulunda yetkilisi olmayan birimin yerine imza (yalnız sistem yöneticisi)',
+  'kalite-merkezi.denetim-dofu-kapat': 'Denetim bulgusunun düzeltici faaliyetini kapatma',
   'kisiler.oku': 'Personeli görme',
   'kisiler.yaz': 'Personel ekleme ve düzenleme',
   'kisiler.rol-yonet': 'Rol verme ve yetki matrisi',
