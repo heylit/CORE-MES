@@ -9,7 +9,9 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { isAdimlari, makineCizelgesi, type IsAdimlari, type MakineCizelgesi } from '#paylasilan/sozlesme/uretim-panosu-ayrinti.ts';
 import { uretimPanosuCevabi, type SahaBolumu, type UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
+import { istasyonlarBaglari } from '../../kablolama/istasyonlar.ts';
 import { uygulamaSecenekleri } from '../../uygulama-secenekleri.ts';
+import { makineSinyaliOkuyucusuKaydet } from '../istasyonlar/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { emirBaslat, emirDevam, emirDuraklat, emirDurdur, katil, katilimAyril, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import * as sorgular from './sorgular.ts';
@@ -431,6 +433,70 @@ describe('üretim panosu: saha (gerçek PostgreSQL)', () => {
     assert.deepEqual(Object.keys(k).sort(), ['ad', 'gorev', 'hal', 'id', 'isler', 'yerler']);
     assert.deepEqual(Object.keys(k.isler[0]!).sort(), ['isEmriId', 'istasyonId', 'makineId', 'suruyor']);
     assert.deepEqual(Object.keys(ham.saha!).sort(), ['arizaliIstasyonlar', 'istasyonlar', 'kisiler', 'makineler', 'projeler']);
+  });
+
+  describe('tezgâh sinyali', () => {
+    const okuma = (cihaz: string, an: string, durum = 'calisiyor') => a.sahip.sorgu(
+      `INSERT INTO tezgah_okuma (cihaz_adi, durum, ogeler, okundu) VALUES ($1, $2, '[]', $3)
+       ON CONFLICT (cihaz_adi) DO UPDATE SET durum = EXCLUDED.durum, okundu = EXCLUDED.okundu`, [cihaz, durum, an]);
+    const esle = (cihaz: string, makineId: number) => a.sahip.sorgu('INSERT INTO tezgah_makine_esleme (cihaz_adi, makine_id, degistiren_kisi_id) VALUES ($1, $2, $3)', [cihaz, makineId, a.yonetici.id]);
+    const smartes = async (kod: string, makineId: number, no: number, an: string) => {
+      await a.sahip.sorgu("INSERT INTO smartes_esleme (tur, tmi_id, smartes_kod, guncelleyen_kisi_id) VALUES ('makine', $1, $2, $3)", [makineId, kod, a.yonetici.id]);
+      await a.sahip.sorgu("INSERT INTO smartes_makine_durumu (makine_kodu, smartes_makine_id, durum, durum_baslangic, okundu) VALUES ($1, $2, 'calisiyor', $3, $3)", [kod, no, an]);
+    };
+    const hali = async (y: Yer, k?: Kullanici): Promise<[string, boolean]> => { const p = await a.panoAt(SIMDI, k); return [a.durumu(p, y.makineId).durum, a.sahasi(p, y.makineId).tezgahCalisiyor]; };
+
+    test('açık işi olmayan makinede taze okuma "kayıtsız çalışıyor"dur; bağsız, duran ve eskimiş okuma hiçbir şey yazmaz; bir okuma kaçınca kutu değişmez', async () => {
+      const y = await a.yerKur();
+      // Okuma turu 5 saniyede birdir; iki turdan eski okuma eskimiştir.
+      const saniyeOnce = (sn: number): string => new Date(SIMDI - sn * 1000).toISOString();
+      await okuma('UPS-T1', once(0));
+      assert.deepEqual(await hali(y), ['is-yok', false], 'eşleme yok');
+      await esle('UPS-T1', y.makineId);
+      assert.deepEqual(await hali(y), ['kayitsiz', true]);
+      await okuma('UPS-T1', saniyeOnce(6));
+      assert.deepEqual(await hali(y), ['kayitsiz', true], 'bir okuma kaçtı');
+      await okuma('UPS-T1', saniyeOnce(15));
+      assert.deepEqual(await hali(y), ['is-yok', false], 'eskimiş okuma');
+      await okuma('UPS-T1', once(0), 'bekliyor');
+      assert.deepEqual(await hali(y), ['is-yok', false], 'duran tezgâh');
+    });
+
+    test('SmartES okuması da sayılır, 5 dakikadan eskisi sayılmaz', async () => {
+      const [taze, eski] = [await a.yerKur(), await a.yerKur()];
+      await smartes('UPS-S1', taze.makineId, 901, once(4));
+      await smartes('UPS-S2', eski.makineId, 902, once(6));
+      assert.deepEqual([await hali(taze), await hali(eski)], [['kayitsiz', true], ['is-yok', false]]);
+    });
+
+    test('duran iş duran kalır, tezgâhın çalıştığı ayrıca bildirilir; süren işte hâl değişmez', async () => {
+      const [duran, suren] = [await a.yerKur(), await a.yerKur()];
+      const [e, f] = [await a.emirAc(duran), await a.emirAc(suren)];
+      await a.baslat(e, duran);
+      await a.tx((db) => emirDurdur(db, a.yonetici, e.id, a.plansizNeden, undefined, e.isEmriId));
+      await a.baslat(f, suren);
+      for (const [cihaz, y] of [['UPS-T2', duran], ['UPS-T3', suren]] as const) { await okuma(cihaz, once(0)); await esle(cihaz, y.makineId); }
+      assert.deepEqual([await hali(duran), await hali(suren)], [['durdu', true], ['calisiyor', true]]);
+    });
+
+    test('kapsam: başka iş merkezinin sinyali gelmez', async () => {
+      const [ic, dis] = [await a.yerKur(), await a.yerKur(await a.merkezKur())];
+      const amir = await a.kisiKur('sinyal_amiri', ['arkon.amir', 'sayfa.arkon']);
+      await a.kapsamla(amir, a.merkez);
+      for (const [cihaz, y] of [['UPS-T4', ic], ['UPS-T5', dis]] as const) { await okuma(cihaz, once(0)); await esle(cihaz, y.makineId); }
+      const p = await a.panoAt(SIMDI, amir.kisi);
+      assert.equal(a.sahasi(p, ic.makineId).tezgahCalisiyor, true);
+      assert.equal(p.saha!.makineler.some((m) => m.makineId === dis.makineId), false);
+    });
+
+    test('okuyucu hata verirse pano sinyalsiz açılır', async () => {
+      const y = await a.yerKur();
+      await okuma('UPS-T6', once(0));
+      await esle('UPS-T6', y.makineId);
+      makineSinyaliOkuyucusuKaydet(() => Promise.reject(new Error('okuma ayarı bozuk')));
+      try { assert.deepEqual(await hali(y), ['is-yok', false]); } finally { istasyonlarBaglari().find((b) => b.ad.startsWith('tezgâh ve SmartES sinyali'))!.kur(); }
+      assert.deepEqual(await hali(y), ['kayitsiz', true]);
+    });
   });
 
   // Okumanın sonucu ve attığı sorgu sayısı.

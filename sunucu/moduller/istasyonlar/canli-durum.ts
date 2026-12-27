@@ -11,13 +11,19 @@ let sinyalOkuyucusu: MakineSinyaliOkuyucusu | null = null;
 export const makineIsiOkuyucusuKaydet = (o: MakineIsiOkuyucusu | null): void => { isOkuyucusu = o; };
 export const makineSinyaliOkuyucusuKaydet = (o: MakineSinyaliOkuyucusu | null): void => { sinyalOkuyucusu = o; };
 
+// Tezgâh bağlantısının ya da SmartES'in şu an çalışıyor okuduğu makineler; eskimiş okumayı kaynağın kendi kuralı ayıklar.
+export async function sinyalliMakineler(db: Db, simdi: Date): Promise<ReadonlySet<number>> {
+  if (sinyalOkuyucusu === null) throw new Error('Makinenin sinyal okuyucusu bağlı değil (kablolama).');
+  return new Set(await sinyalOkuyucusu(db, simdi));
+}
+
 // Aktif makine başına tek satır; açıklama yalnız elle girilen arıza ve bakımındır.
 export async function makineCanliDurumlari(db: Db, simdi: Date = new Date()): Promise<MakineCanliDurumu[]> {
   if (isOkuyucusu === null || sinyalOkuyucusu === null) throw new Error('Makinenin iş ya da sinyal okuyucusu bağlı değil (kablolama).');
   const makineler = (await sorgular.makineleriListele(db, { pasiflerDahil: false, istasyonId: null })).map((m) => m.id);
   const elle = new Map((await sorgular.makineDurumlari(db)).map((d) => [d.makineId, d]));
   const isler = await isOkuyucusu(db, makineler);
-  const sinyal = new Set(await sinyalOkuyucusu(db, simdi));
+  const sinyal = await sinyalliMakineler(db, simdi);
   return makineler.map((makineId) => {
     const girilen = elle.get(makineId);
     const durum = makineCanliDurumu({ elle: girilen?.durum ?? null, is: isler.get(makineId) ?? null, sinyal: sinyal.has(makineId) });
