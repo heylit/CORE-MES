@@ -94,6 +94,31 @@ describe('Logo\'dan cari (2118)', () => {
     expect([ekle?.yol, ekle?.govde]).toMatchObject(['/musteri-tedarikci/firmalar/ekle', { kod: null, tur: 'musteri', ad: 'Deneme Logo Cari' }]);
   });
 
+  it('elle yazılan bilgi, Logo\'da boş olan alanla silinmez', async () => {
+    const istekler = sunucuKur({ durum: 'tamam', ileti: null, cariler: [YENI] });
+    ciz(<FirmaFormu kapat={() => undefined} kaydedildi={vi.fn()} />);
+    adYaz('Deneme');
+    fireEvent.change(screen.getByLabelText('Telefon'), { target: { value: '0532 000 00 01' } });
+    fireEvent.change(screen.getByLabelText('E-posta'), { target: { value: 'orn@ornek.invalid' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Deneme Logo Cari: Bilgileri al' }, { timeout: 3000 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
+    expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ kod: 'LG.001', telefon: '0532 000 00 01', ePosta: 'orn@ornek.invalid', il: 'Deneme Il' });
+  });
+
+  it('başka cariye geçilince önceki carinin bilgisi yeni firmada kalmaz', async () => {
+    const IKINCI = { ...YENI, kod: 'LG.002', ad: 'Deneme Ikinci Cari', oneri: { ...YENI.oneri, kod: 'LG.002', ad: 'Deneme Ikinci Cari', il: null, vergiNo: null } };
+    const istekler = sunucuKur({ durum: 'tamam', ileti: null, cariler: [YENI, IKINCI] });
+    ciz(<FirmaFormu kapat={() => undefined} kaydedildi={vi.fn()} />);
+    adYaz('Deneme');
+    fireEvent.click(await screen.findByRole('button', { name: 'Deneme Logo Cari: Bilgileri al' }, { timeout: 3000 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Logo bağını bırak' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Deneme Ikinci Cari: Bilgileri al' }, { timeout: 3000 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
+    expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ kod: 'LG.002', ad: 'Deneme Ikinci Cari', il: null, vergiNo: null });
+  });
+
   it('T24 üç harften kısa adda Logo\'ya gidilmez, hızlı yazmada yalnız son hâli sorulur', async () => {
     const istekler = sunucuKur({ durum: 'tamam', ileti: null, cariler: [YENI] });
     ciz(<FirmaFormu kapat={() => undefined} kaydedildi={vi.fn()} />);

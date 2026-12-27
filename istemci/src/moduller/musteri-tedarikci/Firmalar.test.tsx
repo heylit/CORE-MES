@@ -938,6 +938,29 @@ describe('Logo CRM satış müşterisi durumu (3359 a: CRM varsa "CRM", yoksa hi
     expect(within(pencere).getByRole('button', { name: 'Değiştir' })).toBeTruthy();
   });
 
+  it('CRM seçim penceresi açıkken firma değiştiyse seçim açılıştaki sürümle gider; ikinci Kaydet de başkasınınkini ezmez', async () => {
+    crmCevabi = kodlu(['ORN-CRM-3002', 'ORN-CRM-3017'], 2, true);
+    const istekler = sunucuKur(YAZAR, () => json(409, { kod: 'CAKISMA', mesaj: 'Eski', ayrinti: { neden: ESKI_SURUM_NEDENI } } satisfies HataGovdesi));
+    const sunucu = globalThis.fetch;
+    let yenilendi = 0;
+    vi.stubGlobal('fetch', async (adres: string, secenek?: RequestInit) => {
+      if (adres !== '/api/musteri-tedarikci/firmalar/10' || yazilanlar(istekler).length === 0) return sunucu(adres, secenek);
+      yenilendi += 1;
+      return json(200, { ...AYRINTI, firma: { ...FIRMA_A, logoCrmKodu: 'ORN-CRM-3002', surum: 4 } });
+    });
+    ac('/musteri-tedarikci?firma=10');
+    const pencere = await screen.findByRole('dialog', { name: 'Ornek Musteri Ltd' });
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'CRM müşterisini seç' }));
+    const secim = await screen.findByRole('dialog', { name: 'Tekliflerde kullanılacak CRM müşterisi' });
+    fireEvent.click(within(secim).getByRole('radio', { name: 'ORN-CRM-3017' }));
+    fireEvent.click(within(secim).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yenilendi).toBe(1));
+    await within(pencere).findByText('(seçildi, tekliflerde kullanılır)');
+    fireEvent.click(within(secim).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazilanlar(istekler)).toHaveLength(2));
+    expect(yazilanlar(istekler).map((i) => (i.govde as { surum: number }).surum)).toEqual([3, 3]);
+  });
+
   it('3391-2 seçim düğmesi okuyana ve seçimi desteklemeyen yardımcıda yok; seçili kod Logo\'da bağlı değilse uyarı', async () => {
     crmCevabi = kodlu(['ORN-CRM-3002', 'ORN-CRM-3017'], 2, true);
     sunucuKur(OKUYUCU);
@@ -1028,6 +1051,16 @@ describe('Firma sınıflandırması (4466; 5360: firma formunun bölümü, tek k
     fireEvent.click(kutu(form, 'Ham madde'));
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazilanlar(istekler)).toHaveLength(1));
+  });
+
+  it('iletişim bilgisi hiç yoksa kartta başlığın altı boş kalmaz', async () => {
+    sunucuKur(OKUYUCU);
+    const sunucu = globalThis.fetch;
+    vi.stubGlobal('fetch', async (adres: string, secenek?: RequestInit) => (adres === '/api/musteri-tedarikci/firmalar/11'
+      ? json(200, { ...AYRINTI_B, firma: { ...AYRINTI_B.firma, telefon: null, ePosta: null, adres: null, ilce: null, il: null, postaKodu: null } })
+      : sunucu(adres, secenek)));
+    ac('/musteri-tedarikci?firma=11');
+    expect((await screen.findByRole('region', { name: 'İletişim' })).textContent).toContain('Telefon, e-posta ve adres yazılmamış.');
   });
 
   it('dokunulmayan sınıflandırma gönderilmez: faaliyet türü eksik tedarikçinin telefonu düzeltilebilir', async () => {

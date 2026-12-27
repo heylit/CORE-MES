@@ -61,11 +61,17 @@ function aranacakMetin(f: FirmaKaydi): string {
   }
   return m;
 }
+// Boşlukla yazılan numara tek değerdir: parça parça aranırsa "00" ile "12" her vergi numarasında ve kodda geçer.
+function numaraEslesir(f: FirmaKaydi, ara: string): boolean {
+  const ham = rakamlar(ara);
+  return telefonEslesir(f.telefon, ara) || [f.vergiNo, f.kod, ...f.eskiKodlar].some((d) => d !== null && d.replace(/\s/g, '').includes(ham));
+}
 // Yazılan sözcüklerin hepsi geçmelidir; "kaplama izmir" gibi iki ayrı alana bakan arama da bulur.
 export function firmaSuzucu(ara: string): (f: FirmaKaydi) => boolean {
   const aranan = aramaMetni(ara);
   if (aranan === null) return () => true;
   const parcalar = aranan.split(' ');
+  if (parcalar.length > 1 && NUMARA.test(ara) && rakamlar(ara).length >= 3) return (f) => numaraEslesir(f, ara) || aranacakMetin(f).includes(aranan);
   return (f) => {
     const m = aranacakMetin(f);
     return telefonEslesir(f.telefon, ara) || parcalar.every((p) => m.includes(p) || telefonEslesir(f.telefon, p));

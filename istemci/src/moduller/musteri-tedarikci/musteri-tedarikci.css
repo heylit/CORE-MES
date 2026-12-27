@@ -162,6 +162,8 @@ td .tc-mt-iliskiler, td .tc-mt-logo-bag { flex-wrap: nowrap; }
 .tc-mt-kbolum > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); min-block-size: var(--dugme-boy); }
 .tc-mt-kbolum h3 { margin: 0; font-size: var(--yazi-m); font-weight: 700; }
 .tc-mt-kopya { display: inline-flex; align-items: center; gap: var(--b-1); min-width: 0; overflow-wrap: anywhere; }
+/* Dar kartta numara bölünmez, kopyala düğmesi alta iner. */
+.tc-mt-kopya:has(> .mono) { flex-wrap: wrap; }
 .tc-mt-eksik { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-mt-gez { display: inline-flex; align-items: center; gap: var(--b-2); margin-inline-end: auto; color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
 .tc-mt-alt { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-3); min-width: 0; }

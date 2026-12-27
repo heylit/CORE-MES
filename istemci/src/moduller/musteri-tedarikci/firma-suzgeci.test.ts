@@ -67,6 +67,15 @@ describe('Firma süzgeci (5360)', () => {
     expect(bulur({ telefon: null }, '0999 111 22 33')).toBe(false);
   });
 
+  it('boşlukla yazılan numara bütün aranır: parçaları vergi no ve kodda geçen firma gelmez', () => {
+    const yabanci = { kod: 'ORN-0012', vergiNo: '4440999001', telefon: '0999 555 00 12' };
+    expect(bulur(yabanci, '0999 444 00 12')).toBe(false);
+    expect(bulur({ ...yabanci, telefon: '0999 444 00 12' }, '0999 444 00 12')).toBe(true);
+    expect(bulur({ vergiNo: '4440999001' }, '444 099 9001')).toBe(true);
+    expect(bulur({ eskiKodlar: ['120 01 007'] }, '120 01 007')).toBe(true);
+    expect(bulur({ ad: 'Ornek 34 120 Atolye' }, '34 120')).toBe(true);
+  });
+
   it('T10 adres: aktif üç değerli, tür ile aktif=false Pasif ve ilişki süzgeci verir; süzgeç değişince öteki parametreler kalır', () => {
     const oku = (m: string) => { const s = adrestenSuzgec(new URLSearchParams(m)); return [s.suzgec, s.iliski]; };
     expect(oku('')).toEqual(['hepsi', null]);

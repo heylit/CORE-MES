@@ -11,6 +11,7 @@ export const rehber: readonly SayfaRehberi[] = [
       '"Yeni firma": adı yazın, ilişkiyi seçin. Yazdıkça kayıtlı firmalar ve Logo carileri aranır; "Bilgileri al" formu doldurur.',
       'Kartta "Eksik bilgi" yazıyorsa "Tamamla" eksik alanları açar.',
       'Yalnız pasif müşterileri görmek için Pasif süzgecini seçin, İlişki sütununu "Müşteri" ile süzün.',
+      'Bir işi yapan bütün firmalar için işin adını aramaya ya da "Ne yapar, ne satar" başlığındaki metin kutusuna yazın.',
     ],
     sinirlar: [
       'Yazmak firma yazma yetkisi ister.',
