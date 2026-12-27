@@ -282,6 +282,29 @@ test('5358 operasyon kutusu ve sure seridi: sigar, adima dokununca hat o adima k
   expect(kapat.x + kapat.width).toBeLessThanOrEqual(p.x + p.width);
 });
 
+// Genis ekranda duzenleme alani hattin yaninda dardir; bes sekme de kaydirmadan gorunur.
+test('5358 1600 genislikte yandaki panelin bes sekmesi de gorunur', async ({ page, ac }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1280, 'yandaki panel yalniz genis ekranda');
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await ac('/recete-rota/schema');
+  const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
+  await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
+  await sema.locator('.tc-rr1-hk').first().click();
+  const sekmeler = sema.getByRole('tablist', { name: 'Adım bölümleri' });
+  await expect(sekmeler).toBeVisible();
+  const hat = await kutu(sema.locator('.tc-rr1-hat'));
+  const cerceve = await kutu(sekmeler);
+  expect(cerceve.x).toBeGreaterThanOrEqual(hat.x + hat.width);
+  const hepsi = await sekmeler.getByRole('tab').all();
+  expect(hepsi).toHaveLength(5);
+  for (const x of hepsi) {
+    const k = await kutu(x);
+    expect(k.x).toBeGreaterThanOrEqual(cerceve.x - 1);
+    expect(k.x + k.width).toBeLessThanOrEqual(cerceve.x + cerceve.width + 1);
+  }
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+});
+
 // 4688: liste kutunun altinda acilir (telefonda yer yoksa ustunde), kutuyu ortmez, sayfayi
 // tasirmaz, panelin ustundedir; yazinca suzulur ve bulunan satirin adi kesilmeden okunur. Hicbir sey eklenmez, taslak degismez.
 test('4688 operasyon listesi kutunun altinda acilir, aranan operasyon kaydirmadan okunur', async ({ page, ac }) => {

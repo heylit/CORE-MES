@@ -482,7 +482,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
           <>
             <p className="tc-rr1-ayr-alt">
               <small className="tc-rr1-ipucu">
-                {`Toplam hazırlık ${a.setup === null ? YOK : `${sayi(a.setup)} dk`} · parça başı süre ${sayi(cevrimToplami(a.proc, a.chg))} dk`}
+                {`Toplam hazırlık ${a.setup === null ? YOK : `${sayi(a.setup)} dk`} · parça başı süre ${a.proc === null ? YOK : `${sayi(cevrimToplami(a.proc, a.chg))} dk`}`}
                 {k > 1 && makineCevrimi(a) !== null ? ` · makine çevrimi ${sayi(makineCevrimi(a) ?? 0)} dk, ${String(k)} parça` : ''}
                 {a.beklemeDk ? ` · sonra ${birimliSure(a.beklemeDk)} bekleme (tezgâh boş)` : ''}
                 {ist ? ` · ${ist.code} verim %${sayi(ist.eff)}` : ''}
