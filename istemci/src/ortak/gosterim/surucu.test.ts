@@ -73,3 +73,21 @@ it('açılan menünün kenarında yarım kalan hedef kaydırılır; bütünüyle
   for (const p of document.querySelectorAll('p')) goster(p);
   expect(kaydirilan).toEqual(['yarim']);
 });
+
+it('ortaya kaydırılan hedefin solu yapışık sütunun altında kalırsa tablo geri kaydırılır', () => {
+  ciz('<div id="tablo" style="overflow-x: auto"><div id="sutun" style="position: sticky" data-kutu="0 120"><b>Kalem</b></div><input id="fiyat" data-kutu="99 229"></div>');
+  const tablo = document.querySelector<HTMLElement>('#tablo')!, fiyat = document.querySelector<HTMLElement>('#fiyat')!;
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function kutu(this: HTMLElement) {
+    const [sol = 0, sag = 0] = (this.dataset['kutu'] ?? '').split(' ').map(Number);
+    return new DOMRect(sol, 10, sag - sol, 20);
+  });
+  Object.defineProperties(tablo, { scrollWidth: { value: 600 }, clientWidth: { value: 328 }, scrollLeft: { value: 100, writable: true } });
+  Element.prototype.scrollIntoView = () => undefined;
+  let ustte: Element | null = tablo.querySelector('b');
+  document.elementFromPoint = () => ustte;
+  goster(fiyat);
+  expect(tablo.scrollLeft).toBe(71);
+  ustte = fiyat;
+  goster(fiyat);
+  expect(tablo.scrollLeft).toBe(71);
+});

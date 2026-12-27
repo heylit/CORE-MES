@@ -1,6 +1,7 @@
 import type { HizliAcGovdesi, MalzemeSecenekleriCevabi, Talebim, TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { LogoSeciciAramaCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { Ornek, OrnekIstegi, OrnekKur } from '../../ortak/gosterim/ornek.ts';
+import { siparisVerme } from './izle-ornek-siparis.ts';
 
 // Talep açma gösteriminin örnek atölyesi: yolda bir talep, kartı olan iki malzeme. Gönderilen talep listeye düşer.
 const KISI: Ornek['kisi'] = {
@@ -64,4 +65,4 @@ const talepAcma: OrnekKur = (bolum) => {
   return { kisi: KISI, cevapla: ({ yontem, yol, arama, govde }: OrnekIstegi) => (yontem === 'GET' ? oku(yol, arama) : yol === '/satin-alma-talepleri/hizli-ac' ? ac(govde as HizliAcGovdesi) : undefined) };
 };
 
-export const ornekler: Readonly<Record<string, OrnekKur>> = { 'talep-acma': talepAcma };
+export const ornekler: Readonly<Record<string, OrnekKur>> = { 'talep-acma': talepAcma, 'siparis-verme': siparisVerme };

@@ -43,3 +43,27 @@ it('örneğin kuralla durdurduğu komut ekrana sunucunun reddi gibi gelir', asyn
   expect(await c.json()).toEqual(govde);
   expect(pencere.tmiGosterimKayitlari).toEqual([{ yontem: 'POST', yol: '/stok/mal-kabul', govde: {}, cevap: govde, ret: true }]);
 });
+
+it('örnek ekranın gezinmesi kişinin sekme geçmişine yazılmaz; geri düğmesi örnekte kalır', async () => {
+  // jsdom, adresi about:blank olan çerçevede adres yazdırmaz; adresi ekran testi görür.
+  const asil = pencere.history.replaceState.bind(pencere.history);
+  pencere.history.replaceState = (durum: unknown) => { asil(durum, ''); };
+  yalit(pencere);
+  const once = history.length;
+  const olaylar: unknown[] = [];
+  pencere.addEventListener('popstate', (o) => { olaylar.push(o.state); });
+  pencere.history.replaceState('liste', '');
+  pencere.history.pushState('ayrinti', '');
+  pencere.history.pushState('pencere', '');
+  pencere.history.back();
+  expect(pencere.history.state).toBe('ayrinti');
+  // Geriden açılan yeni sayfa ilerideki adımı siler.
+  pencere.history.pushState('baska', '');
+  pencere.history.forward();
+  expect(pencere.history.state).toBe('baska');
+  pencere.history.go(-2);
+  pencere.history.back();
+  expect(pencere.history.state).toBe('liste');
+  await expect.poll(() => olaylar).toEqual(['ayrinti', 'liste']);
+  expect(history.length).toBe(once);
+});

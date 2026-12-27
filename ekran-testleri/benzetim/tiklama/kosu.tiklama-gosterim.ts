@@ -13,6 +13,7 @@ import { kararKur, kayitGovdesi, onayEkle, siparisKomutu, talepBul, talepOku, te
 import { alan, liste } from '../senaryolar/uretim.ts';
 import { rastgeleUret } from '../tohum.ts';
 import { gosterimiYap } from '../../gosterim-ortak.ts';
+import { TD_SORULAR } from '#paylasilan/tedarikci-degerlendirme-sorulari.ts';
 import { expect, test } from '../../ortak.ts';
 import type { Ag } from '../../ortak.ts';
 
@@ -55,19 +56,70 @@ test('Üretim Terminali gösteriminin adımları asıl sunucuda aynı sonucu ver
 const uyarla = (tanim: GosterimTanimi, adlar: readonly (readonly [string, string])[]): GosterimTanimi =>
   JSON.parse(adlar.reduce((t, [ornek, asil]) => t.replaceAll(ornek, asil), JSON.stringify(tanim))) as GosterimTanimi;
 
-// Talepten siparişe satın almanın kendi uçlarıyla: mal kabulde açık bir sipariş satırı bırakır.
-async function siparisVer({ i, r, bugun }: Kurulum, malzemeNo: number, miktar: number, tedarikci: { id: number; ad: string }): Promise<void> {
-  const id = randomUUID(), yol = `/satin-alma-talepleri/${id}`;
+type Tedarikci = { id: number; ad: string };
+const tedarikciKaydet = ({ i }: Kurulum, t: Tedarikci) => i.yaz('ornek.satinalma', '/satin-alma-tedarikcileri/kaydet', { firmaId: t.id, puan: null, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null });
+
+// Depodan açılan ve onaylanan talep: satın almada, teklif bekler.
+async function talepVer({ i, r }: Kurulum, malzemeNo: number, miktar: number) {
+  const id = randomUUID();
   await i.yaz('ornek.depo', '/satin-alma-talepleri/hizli-ac', { id, tur: 'malzeme', ihtiyacTarihi: null, aciklama: r.kod('talep'), kalemler: [{ malzemeNo, ad: '', birim: '', miktar: String(miktar), aciklama: '' }] });
-  const acilis = await i.oku('ornek.satinalma', '/satin-alma-acilis') as { kullanici: { id: number } };
-  let t = talepBul(acilis, id);
-  if (t.durum === 'talep_onayda') t = talepOku(await i.yaz('ornek.mudur', `${yol}/talep-onayi`, { sonuc: 'onay', notlar: '', surum: t.surum }));
-  const teklif = teklifKur(t, { firmaId: tedarikci.id, ad: tedarikci.ad }, r, bugun);
-  t = talepOku(await i.yaz('ornek.satinalma', `${yol}/kaydet`, kayitGovdesi(t, { durum: 'degerlendirme', teklifler: [teklif] })));
-  t = talepOku(await i.yaz('ornek.satinalma', `${yol}/kaydet`, kayitGovdesi(t, { durum: 'onayda', karar: kararKur(String(teklif['id']), acilis.kullanici.id, bugun) })));
-  t = talepOku(await i.yaz('ornek.mudur', `${yol}/kaydet`, onayEkle(t, 'onay', '')));
-  await i.yaz('ornek.satinalma', `${yol}/siparis-ver`, siparisKomutu(t, r.kod('siparis'), bugun));
+  const t = talepBul(await i.oku('ornek.satinalma', '/satin-alma-acilis'), id);
+  return t.durum === 'talep_onayda' ? talepOku(await i.yaz('ornek.mudur', `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', notlar: '', surum: t.surum })) : t;
 }
+
+async function teklifiOnaylat(kurulum: Kurulum, malzemeNo: number, miktar: number, tedarikci: Tedarikci) {
+  const { i, r, bugun } = kurulum;
+  let t = await talepVer(kurulum, malzemeNo, miktar);
+  const yol = `/satin-alma-talepleri/${t.id}/kaydet`;
+  const { kullanici } = await i.oku('ornek.satinalma', '/satin-alma-acilis') as { kullanici: { id: number } };
+  const teklif = teklifKur(t, { firmaId: tedarikci.id, ad: tedarikci.ad }, r, bugun);
+  t = talepOku(await i.yaz('ornek.satinalma', yol, kayitGovdesi(t, { durum: 'degerlendirme', teklifler: [teklif] })));
+  t = talepOku(await i.yaz('ornek.satinalma', yol, kayitGovdesi(t, { durum: 'onayda', karar: kararKur(String(teklif['id']), kullanici.id, bugun) })));
+  return talepOku(await i.yaz('ornek.mudur', yol, onayEkle(t, 'onay', '')));
+}
+
+// Mal kabulde açık bir sipariş satırı bırakır.
+async function siparisVer(kurulum: Kurulum, malzemeNo: number, miktar: number, tedarikci: Tedarikci): Promise<void> {
+  const t = await teklifiOnaylat(kurulum, malzemeNo, miktar, tedarikci);
+  await kurulum.i.yaz('ornek.satinalma', `/satin-alma-talepleri/${t.id}/siparis-ver`, siparisKomutu(t, kurulum.r.kod('siparis'), kurulum.bugun));
+}
+
+// Değerlendirmesi onaylı olmayan firmaya sipariş verirken pencere gerekçe ister; örnekteki firmalar onaylıdır.
+async function tedarikciOnayla({ i }: Kurulum, t: Tedarikci): Promise<void> {
+  const yol = '/kalite-merkezi/tedarikci-degerlendirmeleri';
+  type Degerlendirme = { id: number; surum: number };
+  const acilan = await i.yaz('ornek.satinalma', `${yol}/firma/${String(t.id)}/ac`, {}) as Degerlendirme;
+  const cevaplar = TD_SORULAR.map((s) => ({ soruNo: s.no, cevap: s.ters === true || s.belge === true ? 'hayir' : 'evet', gerekce: null, belgeKimligi: null, gecerlilikBitis: null }));
+  const { surum } = await i.yaz('ornek.satinalma', `${yol}/${String(acilan.id)}/cevaplar`, { surum: acilan.surum, cevaplar }) as Degerlendirme;
+  const giden = await i.yaz('ornek.satinalma', `${yol}/${String(acilan.id)}/gonder`, { surum }) as Degerlendirme;
+  await i.yaz('ornek.kalite', `${yol}/${String(acilan.id)}/onayla`, { surum: giden.surum });
+}
+
+test.describe('sipariş verme', () => {
+  test.use({ hesap: 'ornek.satinalma' });
+  test('sipariş verme gösteriminin adımları asıl sunucuda aynı sonucu verir', async ({ page, ac, ag, playwright }) => {
+    test.setTimeout(120_000);
+    const i = istemciAc(playwright);
+    const kurulum = { i, r: rastgeleUret(randomInt(1_000_000)), bugun: tesisGunu() };
+    const [takim, kesici] = [await firmaAc(kurulum, 'tedarikci'), await firmaAc(kurulum, 'tedarikci')];
+    for (const t of [takim, kesici]) { await tedarikciKaydet(kurulum, t); await tedarikciOnayla(kurulum, t); }
+    const [uc, eldiven] = [await kartAc(kurulum, 'hammadde'), await kartAc(kurulum, 'hammadde')];
+    const bekleyen = await talepVer(kurulum, uc.no, 10), onayli = await teklifiOnaylat(kurulum, eldiven.no, 20, kesici);
+    const { no } = talepBul(await i.oku('ornek.satinalma', '/satin-alma-acilis'), onayli.id) as unknown as { no: string };
+    await i.kapat();
+    // Turun öteki senaryolarının talepleri de aynı düğmeleri taşır.
+    await page.route('**/api/satin-alma-taleplerim*', async (r) => {
+      const cevap = await r.fetch();
+      const govde = await cevap.json() as { talepler: { id: string }[] };
+      const talepler = govde.talepler.filter((t) => t.id === bekleyen.id || t.id === onayli.id);
+      await r.fulfill({ response: cevap, json: { ...govde, talepler, toplam: talepler.length } });
+    });
+    const tanim = uyarla(talepGosterimleri[1]!, [['ORN kesici uç', uc.ad], ['ORN iş eldiveni', eldiven.ad], ['ORN-ST-002', no], ['ORN Takım', takim.ad], ['ORN Kesici', kesici.ad]]);
+    await ac(tanim.yol);
+    await gosterimiYap(page, tanim);
+    expect(ag.hatalar).toEqual([]);
+  });
+});
 
 test.describe('mal kabul', () => {
   test.use({ hesap: 'ornek.depo' });
@@ -76,7 +128,7 @@ test.describe('mal kabul', () => {
     const i = istemciAc(playwright);
     const kurulum = { i, r: rastgeleUret(randomInt(1_000_000)), bugun: tesisGunu() };
     const tedarikci = await firmaAc(kurulum, 'tedarikci');
-    await i.yaz('ornek.satinalma', '/satin-alma-tedarikcileri/kaydet', { firmaId: tedarikci.id, puan: null, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null });
+    await tedarikciKaydet(kurulum, tedarikci);
     // Örnekteki gibi: 30'luk iki açık sipariş. Hazırlığın hammaddesi kilogramla tutulur.
     const [ilk, ikinci] = [await kartAc(kurulum, 'hammadde'), await kartAc(kurulum, 'hammadde')];
     for (const kart of [ilk, ikinci]) await siparisVer(kurulum, kart.no, 30, tedarikci);
