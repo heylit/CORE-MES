@@ -112,6 +112,8 @@ describe('3D Atölyesi > Talimat (4210 A)', () => {
     await waitFor(() => { expect(adres.son).toBe('/geometri/talimat?ara=ORN-MNT'); });
     fireEvent.click(within(await screen.findByRole('list', { name: 'Parçalar' })).getAllByRole('button')[0]!);
     await waitFor(() => { expect(adres.son).toBe('/geometri/talimat?urun=7&ara=ORN-MNT'); });
+    fireEvent.click(within((await satirlar())[1]!).getByRole('button', { name: '3B stüdyo' }));
+    await waitFor(() => { expect(adres.son).toBe('/geometri/talimat?urun=7&op=20&ara=ORN-MNT'); });
     cleanup();
     const yollar = sunucuKur();
     cizdir('/geometri/talimat?urun=7&ara=ORN-MNT');

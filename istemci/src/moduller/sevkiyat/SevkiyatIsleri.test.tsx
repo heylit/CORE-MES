@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Link, MemoryRouter, useLocation } from 'react-router-dom';
+import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
@@ -49,10 +49,12 @@ function sunucuKur(kullanici: Kullanici, satirlar: SevkiyatIsi[] = SATIRLAR, { b
   }));
   return istekler;
 }
+// Genel arama ve Ctrl K gibi: aynı adrese de geçmişe yeni adımla gider.
+const Git = ({ yol, ad }: { yol: string; ad: string }) => { const git = useNavigate(); return <button type="button" onClick={() => { void git(yol); }}>{ad}</button>; };
 const Adres = () => <output data-testid="adres">{useLocation().pathname + useLocation().search}</output>;
 async function ac(adres = '/sevkiyat/tum-isler', bekle = /DENEME-|ORN-/) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[adres]}><SevkiyatIsleri /><Adres /><Link to="/sevkiyat/tum-isler?ara=DENEME-UE-14">öteki emir</Link></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[adres]}><SevkiyatIsleri /><Adres /><Link to="/sevkiyat/tum-isler?ara=DENEME-UE-14">öteki emir</Link><Git ad="emri ara" yol="/sevkiyat/tum-isler?ara=DENEME-UE-14" /><Git ad="yeni iş komutu" yol="/sevkiyat/tum-isler?elle=1" /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   await screen.findAllByText(bekle);
 }
 const adres = () => screen.getByTestId('adres').textContent;
@@ -163,6 +165,24 @@ describe('Sevkiyat işleri: liste', () => {
     fireEvent.click(cip(/^Yarın/));
     fireEvent.change(kutu(), { target: { value: '' } });
     await waitFor(() => { expect(adres()).toBe('/sevkiyat/tum-isler'); });
+    expect(secili(/^Yarın/)).toBe('true');
+  });
+
+  it('gün değiştirildikten sonra aynı emir yeniden aranınca gün yine açılır; yeni iş komutu aramayı ve günü değiştirmez (5237)', async () => {
+    sunucuKur(SEVKIYATCI);
+    await ac();
+    const git = (ad: string) => { fireEvent.click(screen.getByRole('button', { name: ad })); };
+    const secili = (ad: RegExp) => cip(ad).getAttribute('aria-pressed');
+    git('emri ara');
+    await waitFor(() => { expect(secili(/^Hepsi/)).toBe('true'); });
+    fireEvent.click(cip(/^Yarın/));
+    expect(secili(/^Yarın/)).toBe('true');
+    git('emri ara');
+    await waitFor(() => { expect(secili(/^Hepsi/)).toBe('true'); });
+    fireEvent.click(cip(/^Yarın/));
+    git('yeni iş komutu');
+    await screen.findByRole('dialog');
+    await waitFor(() => { expect(adres()).toBe('/sevkiyat/tum-isler?ara=DENEME-UE-14'); });
     expect(secili(/^Yarın/)).toBe('true');
   });
 
