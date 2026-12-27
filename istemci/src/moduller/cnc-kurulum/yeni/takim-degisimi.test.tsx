@@ -7,6 +7,7 @@ import type { BenCevabi, KayitlarCevabi, TezgahlarCevabi } from '#paylasilan/soz
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { YUKLU_DEGIL_ILETISI } from '../kopru.ts';
 import { rotalar } from '../rotalar.tsx';
+import { state } from './depo.ts';
 
 // 5322: takımı değiştirebilen ama kurulum kaydını yazamayan kişinin (Bakım) değişimi sunucuya gider. Adlar uydurmadır.
 const BAKIM: Kullanici = { id: 5, ad: 'Deneme Bakim', islemler: ['sayfa.cnc-kurulum', 'cnc-kurulum.oku', 'cnc-kurulum.takim-degistir'] };
@@ -18,7 +19,7 @@ const TEZGAHLAR: TezgahlarCevabi['tezgahlar'] = [{
 const TEZGAH = 'mk7';
 const DURUM: KayitlarCevabi['kayitlar'][number] = {
   anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', surum: 4,
-  deger: { machine: TEZGAH, tools: { [TEZGAH]: ['em6'] }, wear: { [TEZGAH]: { 0: { id: 'em6', used: 30, parts: 40, since: null } } } },
+  deger: { machine: TEZGAH, tools: { [TEZGAH]: ['em6'] }, wear: { [TEZGAH]: { 0: { id: 'em6', used: 30, parts: 40, since: null } } }, inv: { em6: { qty: 3, min: 0, loc: '', tmiStok: { malzemeId: 4, kod: 'ORN-1' } } } },
 };
 
 interface Istek { yol: string; govde: unknown; kimlik: string | null }
@@ -68,7 +69,11 @@ describe('Takım değişimi: kurulum kaydını yazamayan kişi (5322)', () => {
   it('Bakım\'ın değişimi yalnız takım ucuna bir kez gider ve kaydedildi yazar; kurulum kaydı yazılmaz', async () => {
     const yazmalar = sunucuKur({});
     ac();
+    // Yedek bu kişinin değişimiyle stoktan düşmez: kutu çıkmaz, ekrandaki adet de azalmaz.
+    await screen.findByText('Yedek stoktan ayrıca düşülür.', {}, { timeout: 10000 });
+    expect(screen.queryByLabelText('Değiştirince depodan 1 yedek düş')).toBeNull();
     await degistir();
+    expect(state.inv['em6']?.qty).toBe(3);
     await screen.findByText('Kaydedildi', {}, { timeout: 5000 });
     expect(yazmalar.map((y) => [y.yol, y.govde])).toEqual([[OLAYLAR, DEGISIM]]);
     // Bakmak ve sekme değiştirmek ne kurulum kaydını ne aynı değişimi yeniden yazar.

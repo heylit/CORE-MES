@@ -149,7 +149,7 @@ export const farktanTureyenMi = ([ust]: Alan): boolean => ust === 'inv' || ust =
 // gonderilmedi: onaylayıcının onay içermeyen değişikliği sunucuya gitmez; ekran buna "Kaydedildi" demez.
 export type KayitYazSonucu = YazCevabi & { gonderilmedi?: true };
 
-export const YUKLU_DEGIL_ILETISI = 'Takım değişimi kaydedilmedi: takım, seçili iş emrinin tamamlanmış kurulumunda bu tezgâhta görünmüyor. Ekrandaki değer geri alındı; kurulumu yapan kişiye bildirin.';
+export const YUKLU_DEGIL_ILETISI = 'Takım değişimi kaydedilmedi, değer geri alındı. Takım, seçili iş emrinin tamamlanmış kurulumunda yok; kurulumu yapana bildirin.';
 export const KENAR_ILETISI = 'Takımın kullanımı kaydedildi; kenar ve bileme sayısı kaydedilmedi. Onu kurulum kaydını yazabilen kişi girer.';
 
 // Yazma işlemi olmayan hazırlık onaylayıcısının kaydı onay ucuna gider; sunucu yalnız onay alanlarını alır. Genel kayıt ucu
@@ -162,7 +162,7 @@ export const KENAR_ILETISI = 'Takımın kullanımı kaydedildi; kenar ve bileme 
 // ucuna gider, kaydedilmeyen değişiklik söylenir.
 export function kopruKur(
   yalnizHazirlik = false, ilkDurum?: string, yenile?: (gorunum?: string) => void, takimDegistirebilir = false,
-  stokDusebilir = false, uyar?: (ileti: string) => void, yalnizTakim = false,
+  stokDusebilir = false, uyar?: (ileti: string, ton?: 'uyari') => void, yalnizTakim = false,
 ): KopruIsleyici {
   const ilk = ayristir(ilkDurum);
   let sonOnay = onayIzi(ilk);
@@ -222,7 +222,7 @@ export function kopruKur(
     }
     yazilanCepler.clear();
     if (kaybolan && !soylendi) uyar?.(YUKLU_DEGIL_ILETISI);
-    if (yenileme) uyar?.(KENAR_ILETISI);
+    if (yenileme) uyar?.(KENAR_ILETISI, 'uyari');
     // Depo adedi de yalnız ekranda düşmüştü: stoktan düşme bu kişinin yolunda yoktur.
     const inv = nesne(nesne(sonKabul)['inv']), simdikiInv = nesne(deger['inv']);
     const geri: NonNullable<YazCevabi['baskasi']> = [
