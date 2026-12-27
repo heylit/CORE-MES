@@ -161,7 +161,7 @@ describe('durus-nedenleri (gerçek PostgreSQL)', () => {
     const neden = cevap.json() as Durus;
     assert.deepEqual(
       { ...neden, id: undefined, sira: undefined },
-      { id: undefined, kod, ad: 'Deneme nedeni', simge: 'alert', kategori: 'plansiz', cagriEkibi: 'kalite', cagriGecikmeDk: 20, aktif: true, sira: undefined, surum: 1 },
+      { id: undefined, kod, ad: 'Deneme nedeni', simge: 'alert', kategori: 'plansiz', cagriEkibi: 'kalite', cagriGecikmeDk: 20, anahtar: null, aktif: true, sira: undefined, surum: 1 },
     );
     assert.equal(onceki.every((n) => n.sira < neden.sira), true);
     assert.equal((await durusListesi()).nedenler.at(-1)?.id, neden.id);

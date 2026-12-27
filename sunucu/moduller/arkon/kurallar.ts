@@ -256,7 +256,7 @@ export function tesisKur(merkezler: readonly IsMerkezi[], istasyonlar: readonly 
 export const durusNedenleriniCevir = (nedenler: readonly DurusNedeni[]) => nedenler.map((n) => ({
   code: n.kod, l: n.ad, ...(n.simge === null ? {} : { i: n.simge }), cat: n.kategori === 'planli' ? 'p' : 'u',
   ...(n.cagriEkibi === null ? {} : { team: n.cagriEkibi }), ...(n.cagriGecikmeDk === null ? {} : { after: n.cagriGecikmeDk }),
-  active: n.aktif,
+  active: n.aktif, ...(n.anahtar === null ? {} : { k: n.anahtar }),
 }));
 
 // Fason nedenleri (firmada hurda, firmadan gelmedi) yalnız fason dönüşündeki GKK adımında geçer: terminal talaşlı işte göstermesin diye işaretlenir.

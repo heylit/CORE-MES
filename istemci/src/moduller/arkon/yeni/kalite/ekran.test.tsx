@@ -61,6 +61,23 @@ describe('A4 sayfaları', () => {
     expect(within(b).getByRole('button', { name: /Yapıldı/ })).toBeTruthy();
   }, 30000);
 
+  it('5356: bakım için planlı duruşun nedeni numaradan değil anahtardan seçilir; karşılığı pasifse ya da yoksa nedensiz gider', async () => {
+    const operatorYok = { code: 'D-07', l: 'ORN Operatör eksikliği', cat: 'u', active: true }, mola = { code: 'D-09', l: 'ORN Mola', cat: 'p', active: true, k: 'mola' };
+    const bakim = { code: 'ORN-BKM', l: 'ORN Tezgâh bakımı', cat: 'p', active: true, k: 'bakim' };
+    for (const [nedenler, beklenen] of [[[operatorYok, mola, bakim], 'ORN-BKM'], [[operatorYok, mola, { ...bakim, active: false }], ''], [[operatorYok, mola, { ...bakim, cat: 'u' }], ''], [[operatorYok, mola], '']] as const) {
+      const istekler = sunucuKur(YONETICI, { belgeler: { ...belgeler, kv: [...belgeler.kv, { kimlik: 'reasons', surum: 1, govde: { v: nedenler } }] }, uclar: { 'GET /arkon/uretim-panosu': ornekCevap() } });
+      arkonAc('/arkon/bakim');
+      const b = await bakimPenceresi();
+      fireEvent.click(within(b).getByRole('button', { name: /Periyodik bakım/ }));
+      fireEvent.click(await within(b).findByRole('button', { name: 'Planlı duruş ekle' }));
+      fireEvent.submit(within(b).getByRole('form', { name: 'Bakım için planlı duruş' }));
+      await waitFor(() => { expect(within(b).queryByRole('form', { name: 'Bakım için planlı duruş' })).toBeNull(); });
+      expect(yazmalar(istekler).filter((i) => i.yol.includes('/downs/')).map((i) => (i.govde as { govde: { reason: string; title: string } }).govde)).toMatchObject([{ reason: beklenen, title: 'Bakım · Yağ değişimi' }]);
+      cleanup();
+      window.localStorage.clear();
+    }
+  }, 60000);
+
   it('4965: arıza kaydında istasyon hazır seçili gelmez, seçilmeden kaydedilmez; tek makineli istasyonda makine kendiliğinden gelir', async () => {
     const istekler = sunucuKur(BAKIM, { belgeler, uclar: { 'GET /arkon/uretim-panosu': ornekCevap() } });
     arkonAc('/arkon/bakim');
