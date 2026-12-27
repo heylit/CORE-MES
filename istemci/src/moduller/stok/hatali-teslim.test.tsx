@@ -5,6 +5,7 @@ import type { IstasyonHataliParcasi, KaliteIstasyonuSecimi } from '#paylasilan/s
 import { acEkran, json, ornekTeslim, sunucuKur, type Istek } from './test-ortak.tsx';
 import { EtiketSatiri, HataliTeslimSatiri } from './IstasyonEtiketleri.tsx';
 import { ReworkeGonder } from './ReworkeGonder.tsx';
+import { GelenTeslim } from './sepet-satirlari.tsx';
 
 // 5349: kaliteye teslim edilmemiş hatalı parça istasyonda görünür ve Etiketler penceresinden yollanır. Veriler ORN-.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -152,5 +153,22 @@ describe('5349 etiket satırı okunamayınca', () => {
     expect(screen.getByText('Okunamadı')).toBeTruthy();
     expect(screen.queryByText('Tamam')).toBeNull();
     expect((await screen.findAllByText('ORN-LOT-1-H')).length).toBe(1);
+  });
+});
+
+describe('5349 kalitenin aldığı satır', () => {
+  it('kart ve soru kutusu hatalı lotun numarasını yazar; aynı malzemenin öteki teslimi adıyla kalır', async () => {
+    sunucuKur(OPERATOR, { 'GET /stok/hatali-parcalar/karantina-alanlari': () => json(200, { alanlar: [], onerilenId: null }) });
+    const t = ornekTeslim({ malzemeAd: 'ORN flanş' });
+    acEkran(<><GelenTeslim t={{ ...t, id: 501, kaliteDurumu: 'karar_bekliyor', hataliKaydiId: 31, hataliLotNo: 'ORN-UL-0202-H' }} sade /><GelenTeslim t={{ ...t, id: 502 }} sade /></>);
+    const [hatali, saglam] = (await screen.findAllByRole('button', { name: /^Teslim al,/ }));
+    expect(screen.getByText('ORN-UL-0202-H · hatalı parça')).toBeTruthy();
+    fireEvent.click(hatali!);
+    const k = await kutu('Teslim alıyor musun?');
+    expect(k.getByRole('listitem').textContent).toContain('ORN-UL-0202-H · hatalı parça');
+    expect(k.getByText('ORN-UL-0202-H').className).toBe('tc-stok-kontrol-lot');
+    fireEvent.click(k.getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(saglam!);
+    expect((await kutu('Teslim alıyor musun?')).getByRole('listitem').textContent).toContain('ORN flanş');
   });
 });

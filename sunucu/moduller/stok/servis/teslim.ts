@@ -844,9 +844,13 @@ export async function teslimleriAdlandir(db: Db, satirlar: TeslimHam[]): Promise
   const etiketleri = (id: number) => { const b = baglar.filter((x) => x.teslimId === id); return b.length === 0 ? {} : { uretimEtiketleri: b.map((x) => ({ no: x.etiketNo, miktar: x.miktar })) }; };
   const kartla = await kartlaGidenTeslimler(db, satirlar.flatMap((t) => (t.partiId !== null && t.statuId === null ? [t.id] : [])));
   const kartiyla = (id: number) => { const k = kartla.get(id); return k === undefined ? {} : { malzemeKarti: k }; };
-  const hatalisi = (kaynakKimligi: string) => { const hataliKaydiId = hataliTeslimininKaydi(kaynakKimligi); return hataliKaydiId === null ? {} : { hataliKaydiId }; };
+  const hataliLotNolari = await sorgular.partiUretimLotNolari(db, satirlar.flatMap((t) => (t.partiId !== null && hataliTeslimininKaydi(t.kaynakKimligi) !== null ? [t.partiId] : [])));
+  const hatalisi = (t: TeslimHam) => {
+    const hataliKaydiId = hataliTeslimininKaydi(t.kaynakKimligi), hataliLotNo = t.partiId === null ? undefined : hataliLotNolari.get(t.partiId);
+    return hataliKaydiId === null ? {} : { hataliKaydiId, ...(hataliLotNo === undefined ? {} : { hataliLotNo }) };
+  };
   return satirlar.map((t) => ({
-    ...etiketleri(t.id), ...kartiyla(t.id), ...hatalisi(t.kaynakKimligi),
+    ...etiketleri(t.id), ...kartiyla(t.id), ...hatalisi(t),
     id: t.id, no: t.no, malzemeId: t.malzemeId, malzemeAd: ad.get(t.malzemeId) ?? null, miktar: t.miktar, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kaliteDurumu,
     kaynak: uc(t.kaynakKonumId), hedef: uc(t.hedefKonumId), uretimEmriId: t.uretimEmriId, istekId: t.istekId, aciklama: t.aciklama, durum: t.durum,
     alinan: t.alinan, redNedeni: t.redNedeni, gonderenAd: kisiler.get(t.gonderenKisiId) ?? null,

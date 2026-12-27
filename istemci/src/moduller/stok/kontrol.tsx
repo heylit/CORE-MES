@@ -190,7 +190,7 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, yarida, ust, 
           const ek = s?.durum === 'yazildi' || f ? undefined : satir?.(x, suruyor || s?.durum === 'belirsiz', gosterilen.length);
           return (
             <li key={x.anahtar} data-durum={s?.durum} data-engel={x.engel != null && s?.durum !== 'yazildi' ? '' : undefined}>
-              <span className="tc-stok-kontrol-ne"><strong>{x.ad}</strong>{x.is && <small>{x.is}</small>}</span>
+              <span className="tc-stok-kontrol-ne"><strong>{x.bolunmez ? <><span className="tc-stok-kontrol-lot">{x.bolunmez}</span>{x.ad.slice(x.bolunmez.length)}</> : x.ad}</strong>{x.is && <small>{x.is}</small>}</span>
               {ek?.sayi ?? <b className="tc-stok-kontrol-kac">{x.miktar}</b>}
               <span className="tc-stok-kontrol-yer">{x.nereden} <Simge ad="chev-right" boyut="k" /><span className="tc-gizli-etiket">, gideceği yer </span>{x.nereye}</span>
               {x.not && <span className={`tc-stok-kontrol-not${x.uyari ? ' tc-stok-bilgi-uyari' : ''}`}>{x.not}</span>}

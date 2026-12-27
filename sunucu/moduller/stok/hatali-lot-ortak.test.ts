@@ -81,6 +81,17 @@ export function hataliLotOrtami(onek: string) {
     return { id, konum, makine: await ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`HLK${sira}`, 'Tezgah', id]) };
   }
 
+  // Kişinin kapsamı yalnız verilen istasyonlardır; is bitince yeniden sınırsız ve hepsinde yetkindir. Yetkinlik de kapsam sayılır.
+  async function kapsamda(kim: string, ist: readonly Ist[], is: () => Promise<void>): Promise<void> {
+    const [k, idler] = [kisiler.get(kim), ist.map((i) => i.id)];
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) SELECT $1, is_merkezi_id FROM istasyon WHERE id = ANY($2::int[])', [k, idler]);
+    const kalkan = await o().sahip.sorgu<{ id: number }>('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1 AND istasyon_id <> ALL($2::int[]) RETURNING istasyon_id AS id', [k, idler]);
+    try { await is(); } finally {
+      await o().sahip.sorgu('DELETE FROM kisi_is_merkezi WHERE kisi_id = $1', [k]);
+      await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT $1, unnest($2::int[])', [k, kalkan.map((r) => r.id)]);
+    }
+  }
+
   // Rotanın her adımı kendi istasyonunda. statulu: adım parçaya hâl verir. girdiler: hammadde başına bir adede giden miktar. onculler: adım
   // öncekini rota sırasıyla değil öncül listesiyle izler.
   interface Secenek { adet?: number; adim?: number; statulu?: boolean; girdiler?: string[]; verilen?: number; onculler?: boolean }
@@ -251,7 +262,7 @@ export function hataliLotOrtami(onek: string) {
 
   const ileti = async (is: Promise<unknown>): Promise<string | null> => { try { await is; return null; } catch (h) { if (h instanceof UygulamaHatasi) return h.mesaj; throw h; } };
   return {
-    o, ekle, istek, tamam, kisi, kisiler, istasyon, kur, gonder, gonderIste, teslim, yolla, tasi, basla, say, bitir, hatali, hataliIste, bugunku, karar, kayitIptal, kaynakYaz, eskiKayitYap,
+    o, ekle, istek, tamam, kapsamda, kisi, kisiler, istasyon, kur, gonder, gonderIste, teslim, yolla, tasi, basla, say, bitir, hatali, hataliIste, bugunku, karar, kayitIptal, kaynakYaz, eskiKayitYap,
     lotStogu, stok, ayrintili, dusen, defterTutar, ileti,
   };
 }

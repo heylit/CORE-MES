@@ -395,6 +395,11 @@ export const sayimLotuSoyu = (db: Db, lotId: number, kartlar: readonly number[])
 export const lotEmirleri = (db: Db, idler: readonly number[]): Promise<{ id: number; uretimEmriId: number }[]> =>
   db.sorgu('SELECT id, uretim_emri_id AS "uretimEmriId" FROM stok_refakat_partisi WHERE id = ANY($1::int[])', [idler]);
 
+export const partiUretimLotNolari = async (db: Db, partiIdler: readonly number[]): Promise<Map<number, string>> =>
+  new Map((partiIdler.length === 0 ? [] : await db.sorgu<{ id: number; no: string }>(
+    `SELECT p.id::int AS id, r.lot_no AS no FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+      WHERE p.id = ANY($1::int[]) AND r.lot_no IS NOT NULL`, [[...partiIdler]])).map((r) => [r.id, r.no]));
+
 // ---- D7b: montajda tüketim soyu (KURGU 19, Risk D7b koşul 1-3) -------------------------------------------------------------------
 // Partilerin numaralı üretim lotu (refakat partisi lot numaralı ve açık değilse de: sarf olmuş parça lotun kendisinden çıkar).
 export const partiLotlari = async (db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> =>

@@ -3,8 +3,9 @@ import type { TeslimAlGovdesi, TeslimYeri } from '#paylasilan/sozlesme/stok.ts';
 // Kontrol kutusunun saf kuralları (4843). `imza`, kişinin gördüğü sayı ve yer dışında komutu değiştiren bilgidir (gelen teslimin miktarı gibi).
 // `uyari`: not uyarı renginde yazar. `engel`: satır bu hâliyle yazılamaz; nedeni satırda yazar, onay kapanır.
 // `hatali`: alınan hatalı parçadır; kutu, konduğu karantina alanını da sorar (5349).
+// `bolunmez`: adın başındaki lot no; dar kutuda ortasından bölünmez.
 // `hedefYer`: `nereye`nin kendisi; yer etiketi okutulunca satırı bu onaylar. Yer seçilmediyse null.
-export interface KontrolSatiri { anahtar: string; ad: string; is: string | null; miktar: string; nereden: string; nereye: string; not?: string | null; imza?: string; engel?: string | null; uyari?: boolean; hedefYer?: TeslimYeri | null; hatali?: boolean }
+export interface KontrolSatiri { anahtar: string; ad: string; is: string | null; miktar: string; nereden: string; nereye: string; not?: string | null; imza?: string; engel?: string | null; uyari?: boolean; hedefYer?: TeslimYeri | null; hatali?: boolean; bolunmez?: string | undefined }
 // `yaz` satırın kendi komutudur; kimlik kutu açılırken satıra verilir ve yeniden denemede değişmez, cevabı yitirilen yazı ikinci kez işlenmez.
 // ek: kutunun kendisinde seçilen, yalnız `hatali` satıra verilir.
 export type AlmaEki = Pick<TeslimAlGovdesi, 'karantinaKonumId'>;

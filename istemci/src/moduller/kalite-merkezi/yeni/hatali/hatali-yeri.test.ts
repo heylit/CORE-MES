@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ekli, gonderMetni } from './hatali-yeri.ts';
+import { ekli, gonderMetni, terminalYerRozeti } from './hatali-yeri.ts';
 
 describe('5349 istasyon adının eki', () => {
   it('sondaki sayı okunuşuyla uyar', () => {
@@ -14,4 +14,10 @@ describe('5349 istasyon adının eki', () => {
     expect(['Kalite Bölümü', 'CNC', 'Torna (yedek)', ''].map((a) => ekli(a, 'yonelme'))).toEqual([null, null, null, null]);
     expect([gonderMetni('Freze 2'), gonderMetni('Kalite Bölümü'), gonderMetni(null)]).toEqual(["Freze 2'ye gönder", 'Gönder: Kalite Bölümü', 'Gönder']);
   });
+});
+
+it('5349 terminalde alanın adıyla birlikte kalitede olduğu yazar', () => {
+  const y = { ad: 'Karantina 1', hedef: null, teslimNo: null, zaman: null, teslim: null };
+  expect((['karantinada', 'kalitede', 'yolda', 'istasyonda'] as const).map((durum) => terminalYerRozeti({ ...y, durum }).ad)).toEqual(['Kalitede · Karantina 1', 'Kalitede · Karantina 1', 'Kaliteye yolda', 'İstasyonda']);
+  expect(terminalYerRozeti({ ...y, ad: null, durum: 'kalitede' }).ad).toBe('Kalitede');
 });

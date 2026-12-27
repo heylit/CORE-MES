@@ -4,7 +4,7 @@ import { Dugme, GrupluSecim, Rozet, Simge, useBildirim, type RozetTonu } from '.
 import { ApiHatasi } from '../../ortak/veri/api.ts';
 import { useOlaydanBasim } from '../etiket-merkezi/disari.ts';
 import { miktarMetni } from './gorunum.ts';
-import { gonderMetni, kaliteyeVerilmedi, yerRozeti } from '../kalite-merkezi/disari.ts';
+import { gonderMetni, kaliteyeVerilmedi, terminalYerRozeti } from '../kalite-merkezi/disari.ts';
 import { KARANTINA_SORUSU } from './karantina-secimi.tsx';
 import type { KontrolIsi } from './kontrol-kurallar.ts';
 import { useKontrol } from './kontrol.tsx';
@@ -14,8 +14,9 @@ import { reworkIsi } from './ReworkeGonder.tsx';
 // 5346 D5: Etiketler penceresinin "Hatalı parçalar" bölümü. Hatalının etiketi terminalden çıkmadan basılır: cihazda yazıcı seçiliyse ona,
 // değilse tarayıcının yazdırma penceresinden. Basılmadan iş sürer; bölüm engellemez, yalnız gösterir.
 const KARAR: Record<NonNullable<IstasyonHataliParcasi['karar']>, string> = { rework: 'Rework', hurda: 'Hurda', red: 'Red', kabul: 'Kabul edildi', sartli_kabul: 'Şartlı kabul' };
+// "Basıldı" soluktur: satırda öne çıkması gereken parçanın yeridir.
 const ETIKET: Record<NonNullable<IstasyonHataliParcasi['etiket']>, { ad: string; ton: RozetTonu }> = {
-  bekliyor: { ad: 'Etiket bekliyor', ton: 'uyari' }, basildi: { ad: 'Basıldı', ton: 'tamam' }, basilmadi: { ad: 'Basılmadı', ton: 'pasif' },
+  bekliyor: { ad: 'Etiket bekliyor', ton: 'uyari' }, basildi: { ad: 'Basıldı', ton: 'pasif' }, basilmadi: { ad: 'Basılmadı', ton: 'pasif' },
 };
 export const MERKEZDE_BEKLIYOR = "Etiket Merkezi > Basılacaklar'da bekliyor";
 const adi = (h: IstasyonHataliParcasi): string => h.lotNo ?? `OP ${String(h.opNo)} hatalısı`;
@@ -41,13 +42,13 @@ function useHataliGonderimi(hatalilar: readonly IstasyonHataliParcasi[]) {
       return { ...r, yaz: async () => { await r.yaz(); bildir('tamam', `${adi(h)} yola çıktı.`); } };
     }
     return {
-      anahtar: `h${String(h.id)}`, ad: adi(h), is: h.uretimEmri.emirNo, miktar: `${miktarMetni(String(h.adet))} adet`,
+      anahtar: `h${String(h.id)}`, ad: adi(h), bolunmez: adi(h), is: h.uretimEmri.emirNo, miktar: `${miktarMetni(String(h.adet))} adet`,
       nereden: h.yer?.ad ?? 'İstasyon', nereye: 'Kalite', not: 'Hatalı parça', uyari: true,
       engel: s !== null && s.id === h.id && s.secilen === null ? s.soru : null,
       yaz: async () => {
         try {
           const c = await korumaliPost<HataliTeslimCevabi>(`/stok/hatali-parcalar/${String(h.id)}/kaliteye-teslim`, secim);
-          bildir('tamam', c.yer.durum === 'yolda' ? `${adi(h)} kaliteye yolda.` : `${adi(h)}: ${yerRozeti(c.yer).ad}.`);
+          bildir('tamam', c.yer.durum === 'yolda' ? `${adi(h)} kaliteye yolda.` : `${adi(h)}: ${terminalYerRozeti(c.yer).ad}.`);
           if (c.uyari !== null) bildir('uyari', c.uyari);
         } catch (e) { setSoru(yerSorusu(h.id, e)); throw e; }
       },
@@ -101,7 +102,7 @@ export function HataliParcalar({ hatalilar, uretimEmriId, basabilir, basildi }: 
       <ul className="tc-et-liste">
         {hatalilar.map((h) => {
           const gidis = gidisi(h);
-          const yer = h.karar !== null || h.yer === null || gidis === 'kalite' ? null : yerRozeti(h.yer);
+          const yer = h.karar !== null || h.yer === null || gidis === 'kalite' ? null : terminalYerRozeti(h.yer);
           return (
             <li key={h.id}>
               <span className="tc-et-ana">
@@ -115,8 +116,7 @@ export function HataliParcalar({ hatalilar, uretimEmriId, basabilir, basildi }: 
                 <span className="tc-et-rozetler">
                   {yer === null ? null : <Rozet ton={yer.ton}>{yer.ad}</Rozet>}
                   {h.sonraki?.durum === 'yolda' ? <Rozet ton="bilgi">Yolda{h.sonraki.hedef === null ? '' : ` · ${h.sonraki.hedef}`}</Rozet> : null}
-                  {/* Yer rozeti varken "Basıldı" geri çekilir: iki yeşil rozet aynı önemde görünürdü. */}
-                  {h.etiket === null ? null : <Rozet ton={h.etiket === 'basildi' && yer !== null ? 'pasif' : ETIKET[h.etiket].ton}>{ETIKET[h.etiket].ad}</Rozet>}
+                  {h.etiket === null ? null : <Rozet ton={ETIKET[h.etiket].ton}>{ETIKET[h.etiket].ad}</Rozet>}
                 </span>
                 <span className="tc-et-dugmeler">
                   {basabilir ? (
