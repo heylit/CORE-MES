@@ -175,9 +175,10 @@ for (const yazi of [100, 130]) {
     await tasma('taslak');
     // Şoför yazarak aranır; aracın son şoförü üstte önerilir, açıp kapatmak yazmaz (5276).
     await sofor.click();
-    await expect(page.getByRole('option')).toHaveText(['Şoför seçin', 'ORN Şoför Bson şoför', `${SOFOR.ad}o gün yok`]);
+    const secenekler = page.getByRole('listbox', { name: 'ORN Kamyonet şoförü' }).getByRole('option');
+    await expect(secenekler).toHaveText(['Şoför seçin', 'ORN Şoför Bson şoför', `${SOFOR.ad}o gün yok`]);
     await page.getByPlaceholder('Ad yazın').fill('uzun');
-    await expect(page.getByRole('option')).toHaveCount(1);
+    await expect(secenekler).toHaveCount(1);
     expect(await kutusundanTasanlar(page, '.tc-ksecici-acilir, .tc-ksecici-acilir > *, .tc-ksecici-secenek > *'), 'açık şoför listesi').toEqual([]);
     expect((await tasmaOlc(page)).belge, 'şoför listesi açıkken yatay taşma').toBeLessThanOrEqual(0);
     await page.keyboard.press('Escape');
