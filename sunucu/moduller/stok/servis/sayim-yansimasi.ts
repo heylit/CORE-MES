@@ -45,6 +45,7 @@ import { azalanGirisSatirlari } from './azalis-kalitesi.ts';
 import { kararKabulleri, uretimAdiminiGeriAl, uretimAdiminiYaz } from './adim-yazimi.ts';
 import { artanPayiGecir } from './emir-kapanisi.ts';
 import {
+  hatalininAdimi,
   type HurdaDuzeltmesi,
   donenHurdasi,
   hurdayiYaz,
@@ -137,7 +138,9 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
       }
       await geriDonenAyirmayiSinirla(db, g.uretimEmriId, async () => {
         const hurda: HurdaYansimasi = { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, istasyonId: g.istasyonId, kisiId: g.kisiId, fark: '0' };
-        const duzeltme = parca === undefined ? await hurdayiYerineKoy(db, hurda, -fark) : null;
+        // Hatalı parçanın döndüğü adımda hurdanın yeri toplamdan bulunmuştur (reworkHurdalariniYerlestir); ikinci kez taşınmaz.
+        const dondugu = parca === undefined && g.isEmriId !== null && bilgi !== null && await hatalininAdimi(db, g.isEmriId, bilgi) !== null;
+        const duzeltme = parca === undefined && !dondugu ? await hurdayiYerineKoy(db, hurda, -fark) : null;
         // İlk adımın girdisi hammaddedir: hatalının parçası önceki adımdan gelmediği için dönen, kararın payı değildir.
         const gelenVar = plan.cevirme?.tasinan === true || plan.sarflar.some((x) => x.tasinan === true);
         const kararlar: KararBorclari = parca !== undefined || g.isEmriId === null || bilgi === null || !gelenVar ? { adet: 0n, bekleyen: 0n, borclar: [] }
