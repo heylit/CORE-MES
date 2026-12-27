@@ -80,7 +80,8 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
     });
   };
   const kisileri = (k: IsinKisileri) => ({ calisanHali: k.hal, calisanlar: k.kisiler.flatMap((id) => { const ad = adlar.get(id); return ad === undefined ? [] : [{ id, ad }]; }) });
-  const planliNeden = (id: number): boolean => g.adimById.get(id)?.durusPlanli === true;
+  const planliNeden = (id: number): boolean => g.adimById.get(id)?.durusPlanli === true || g.adimById.get(id)?.hazirlikDurusu?.planli === true;
+  const hazirlikDurusBasi = (id: number): string | null => g.adimById.get(id)?.hazirlikDurusu?.baslangic ?? null;
 
   const durumlar = g.makineler.map(({ id: makineId, istasyonId }) => {
     const girilen = elle.get(makineId);
@@ -90,7 +91,7 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
     return {
       makineId, planliDurus, hal: girilen?.durum ?? 'calisir',
       ...makineDurumu({
-        acikIs: acikIs === undefined ? null : { isEmriId: acikIs, baslama: baslama(acikIs, makineId) }, isler: g.isler.filter((i) => i.makineler.includes(makineId)), planliNeden, planliDurus,
+        acikIs: acikIs === undefined ? null : { isEmriId: acikIs, baslama: baslama(acikIs, makineId) }, isler: g.isler.filter((i) => i.makineler.includes(makineId)), planliNeden, hazirlikDurusBasi, planliDurus,
         sonBitis: sonKullanim.get(makineId)?.bitis ?? null, vardiyaDisi: vardiyaDisi(istasyonId), tezgahCalisiyor: sinyalli.has(makineId), simdi: g.simdi,
         ...makineninKapanisi(girilen, kayit),
       }),
@@ -109,7 +110,7 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
     const kayit = arizalar.find((a) => a.makineId === null && a.istasyonId === istasyonId);
     const duran = isler.find((i) => i.durum === 'durdu') ?? isler[0];
     const durum = makineDurumu({
-      acikIs: suren[0] === undefined ? null : { isEmriId: suren[0], baslama: baslama(suren[0], null) }, isler, planliNeden, planliDurus: siradakiPlanliDurus(duruslari, g.simdi),
+      acikIs: suren[0] === undefined ? null : { isEmriId: suren[0], baslama: baslama(suren[0], null) }, isler, planliNeden, hazirlikDurusBasi, planliDurus: siradakiPlanliDurus(duruslari, g.simdi),
       sonBitis: duran === undefined ? null : kullanimlar.find((k) => k.isEmriId === duran.isEmriId)?.bitis ?? null,
       ariza: kayit === undefined ? null : { beri: kayit.acilis }, bakim: null, tezgahCalisiyor: false, vardiyaDisi: vardiyaDisi(istasyonId), simdi: g.simdi,
     });

@@ -149,6 +149,15 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     expect(within(ozet).getByText('OP 20 CNC freze')).toBeTruthy();
   });
 
+  it('"Şu an" kutusu hazırlıkta duran adıma "Sırada" demez, nedenini yazar (5344)', async () => {
+    const duran = { ...DURUM, adimlar: DURUM.adimlar.map((a) => (a.opNo === 20 ? { ...a, elle: null, sistemStatusu: 'durdu' as const, nedenler: ['Hazırlık durdu: ORN takım bekleme', 'NC program eksik'] } : a)) };
+    sunucuKur(OKUYUCU, { ...yollar, 'GET /adimli-emirler/5/adim-durumu': () => json(200, duran) });
+    ac(ekran, '/uretim-emirleri/5');
+    const ozet = await screen.findByRole('group', { name: 'Emrin özeti' });
+    expect(await within(ozet).findByText('Hazırlık durdu: ORN takım bekleme')).toBeTruthy();
+    expect(within(ozet).queryByText(/Sırada/)).toBeNull();
+  });
+
   it('adımın menüsü yalnız emri yazanda (iç/fason); "Adım Durumu\'nda aç" yok, aynı tablo', async () => {
     sunucuKur(OKUYUCU, yollar);
     ac(ekran, '/uretim-emirleri/5');

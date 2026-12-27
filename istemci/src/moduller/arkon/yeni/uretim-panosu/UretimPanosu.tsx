@@ -7,7 +7,7 @@ import { istasyonBul } from '../cekirdek/tesis.ts';
 import { type PaketSekmesi, TABLODAN } from '../hazirlik/HazirlikOzeti.ts';
 import { useSoyle, useTesisSecimi, useTvModu, useYerelSecim, VardiyaTanimsiz } from '../pano/ortak.tsx';
 import { useArkon, useSimdi } from '../veri/baglam.ts';
-import { BAKISLAR, baslikSatiri, dallar, kutuGorunumleri, kutuSatirlari, satirlar as satirlariKur, tesiseGore, yarinaCevir, type Bakis, type Eylem, type Gun, type Kutu, type KutuGorunumu, type Satir, type Ust } from './kurallar.ts';
+import { BAKISLAR, baslamadi, baslikSatiri, dallar, kutuGorunumleri, kutuSatirlari, satirlar as satirlariKur, tesiseGore, yarinaCevir, type Bakis, type Eylem, type Gun, type Kutu, type KutuGorunumu, type Satir, type Ust } from './kurallar.ts';
 import { haliSakla, saklananHal, type TabloHali } from './donus.ts';
 import { useHazirlikGorunumleri } from './gorunumler.tsx';
 import { secilebilirler, secimOzeti } from './secim.ts';
@@ -202,7 +202,7 @@ export function UretimPanosu() {
       </section>
       {secilen === undefined ? null : secilen.is === null
         ? <MakinePenceresi c={cevap} s={secilen} simdi={simdi} kapat={kapat} isAc={(isEmriId) => pencereYaz({ tur: 'is', isEmriId })} />
-        : <IsPenceresi c={cevap} s={secilen} kapat={kapat} geriCek={secilen.is.durum === 'bekliyor' && secilen.hazirlik?.paket === 'published' && gonderir ? () => { topluCekiliyor.current = false; geriCek.sor([secilen.is!.isEmriId]); } : null} />}
+        : <IsPenceresi c={cevap} s={secilen} kapat={kapat} geriCek={baslamadi(secilen.is) && secilen.hazirlik?.paket === 'published' && gonderir ? () => { topluCekiliyor.current = false; geriCek.sor([secilen.is!.isEmriId]); } : null} />}
       {pencere?.tur === 'bakim' ? <BakimPenceresi bakim={cevap.bakim !== null} durus={duruslar} kapat={kapat} /> : null}
       {pencere?.tur === 'sapma' && cevap.sapma !== null ? <SapmaPenceresi sapma={cevap.sapma} kapat={kapat} /> : null}
       {geriCek.pencere}

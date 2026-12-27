@@ -2,7 +2,7 @@ import type { PanoIsi, PanoMakineDurumu, SahaBolumu, UretimPanosuCevabi } from '
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { SimgeAdi } from '../../../../../ortak/tasarim/simgeler.ts';
 import { saatMetni, zamanMetni } from '../../../../../ortak/veri/zaman-metni.ts';
-import { dallar, gecenSure, planliDurusu, YERSIZ, type Ust } from '../kurallar.ts';
+import { baslamadi, dallar, gecenSure, planliDurusu, YERSIZ, type Ust } from '../kurallar.ts';
 import { DURUM } from '../sutunlar.tsx';
 
 // 5338: Üretim > Canlı'nın saf kuralları. Hâl, son sayım ve kişiler sunucudan gelir; burada yalnız gruplanır, süzülür ve yazıya çevrilir.
@@ -43,7 +43,7 @@ export function kutucuklar(c: CanliCevap, simdi: number): Kutucuk[] {
     const saha = ust.makine !== null ? makineler.get(ust.makine.id) : istasyonlar.get(ust.istasyon!.id);
     const d = ust.durum ?? istasyonlar.get(ust.istasyon?.id ?? YERSIZ) ?? HALSIZ;
     const is = d.isEmriId === null ? null : isler.get(d.isEmriId) ?? null;
-    const kuyruk = ust.isler.filter((i) => i.isEmriId !== d.isEmriId && i.durum === 'bekliyor');
+    const kuyruk = ust.isler.filter((i) => i.isEmriId !== d.isEmriId && baslamadi(i));
     const geride = d.durum === 'calisiyor' ? ust.kaynak?.planaGore ?? null : null;
     const sayimsiz = saha?.sayimsizBeri ?? null;
     const uyari = sayimsiz !== null ? 'Sayım yok' : geride !== null && geride < 0 ? `Plandan ${String(-geride)} geride` : null;

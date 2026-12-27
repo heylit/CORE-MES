@@ -281,6 +281,20 @@ describe('işlem', () => {
 
   it('bekleyen işin sıradaki adımı: eksikse hazırla, terminaldeyse geri çek; süren işte düğme yok', () => {
     expect([11, 12, 13].map((id) => satirEylemi(c, is(id), HEPSI))).toEqual([null, 'hazirla', 'geri-cek']);
+    const duran = (id: number, hazirlikDurdu?: boolean) => satirEylemi(c, { ...is(id), is: { ...is(id).is!, durum: 'durdu', ...(hazirlikDurdu === undefined ? {} : { hazirlikDurdu }) } }, HEPSI);
+    expect([12, 13].map((id) => duran(id, true)), 'hazırlığı durmuş iş başlamamıştır').toEqual(['hazirla', 'geri-cek']);
+    expect([12, 13].map((id) => duran(id)), 'başladıktan sonra duran iş').toEqual([null, null]);
+  });
+  it('5344: hazırlığı durmuş iş her paket hâlinde bekleyen işle aynı işlemi, hazırlık yazısını ve iş durumunu verir', () => {
+    const sutun = sutunlariKur(c, 'emir', Date.parse(AN)).find((x) => x.anahtar === 'isDurumu')!;
+    const madde = (malzeme: 'tamam' | 'eksik', hal: 'eksik' | 'gerekmez') => [{ madde: 'malzeme' as const, hal: malzeme }, { madde: 'yayin' as const, hal }];
+    for (const paket of [null, 'draft', 'published', 'done'] as const) for (const gonderilecek of [null, 'degisti'] as const) for (const maddeler of [[], madde('tamam', 'eksik'), madde('tamam', 'gerekmez'), madde('eksik', 'gerekmez')]) for (const planlanmadi of [false, true]) {
+      const okunan = (hal: Partial<NonNullable<Satir['is']>>) => {
+        const s = { ...is(12), is: { ...is(12).is!, ...hal }, hazirlik: { ...is(12).hazirlik!, eksik: 0, gerekli: maddeler.length, tamam: 0, paket, gonderilecek, maddeler, planlanmadi } };
+        return [satirEylemi(c, s, HEPSI), hazirlikMetni(c, s), isinDurumu(s), sutun.csv === false ? null : sutun.csv?.(s)];
+      };
+      expect(okunan({ durum: 'durdu', hazirlikDurdu: true }), JSON.stringify({ paket, gonderilecek, maddeler, planlanmadi })).toEqual(okunan({ durum: 'bekliyor' }));
+    }
   });
   // Satırlar: madde hâli, [paket yok, taslak, gönderilmiş, değişmiş, çizimsiz, bitmiş]; sonra aynısı sürerken ve duraklıyken.
   it('5363: "terminale gönderildi" maddesi şablonda kapalıyken de iş gönderilir ve geri çekilir; açıkken sonuç değişmez', () => {

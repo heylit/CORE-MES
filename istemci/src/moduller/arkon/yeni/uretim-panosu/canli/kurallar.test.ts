@@ -34,6 +34,15 @@ describe('makine kartı', () => {
   it('makinesi belli olmayan işin istasyonu kart olmaz; makinesiz istasyon olur', () => {
     expect(kutucuklar(kur(), simdi).map((k) => [k.kod, k.hal, k.grup])).toEqual([['ORN-M1', 'calisiyor', 'dikkat'], ['ORN-M2', 'ariza', 'duran'], ['ORN-M3', 'is-yok', 'bosta'], ['ORN-S3', 'is-yok', 'bosta']]);
   });
+  it('5344: makine başka işteyken hazırlığı durmuş iş sırada sayılır, başladıktan sonra duran sayılmaz', () => {
+    const say = (hal: Partial<UretimPanosuCevabi['isler'][number]>) => {
+      const c = kur();
+      const m = kutucuklar(c, simdi).find((k) => k.siradaSayisi > 0)!;
+      Object.assign(c.isler.find((i) => i.isEmriId === m.siradaki!.isEmriId)!, hal);
+      return kutu(c, m.kod).siradaSayisi - m.siradaSayisi;
+    };
+    expect([say({ durum: 'durdu', hazirlikDurdu: true }), say({ durum: 'durdu' })]).toEqual([0, -1]);
+  });
   it('uyarı: sayım yoksa o, yoksa plandan geri kalış; duran makinede geri kalış yazılmaz', () => {
     expect([kutu(kur(), 'ORN-M1').uyari, kutu(kur(), 'ORN-M1').sure]).toEqual(['Plandan 5 geride', null]);
     const k = kutu(kur({ saha: { 1: { sayimsizBeri: '2026-12-21T04:20:00.000Z' } } }), 'ORN-M1');

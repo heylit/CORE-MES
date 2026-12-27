@@ -7,6 +7,7 @@ import { fasonOzeti } from './is-emri-servis.ts';
 import { adimOnculleri, adimTuketimi, baslatilabilirAdimlar, calismaDurumu, fasonMu, grupla } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { emirBeklemeleri } from './karar-bekleyen.ts';
+import { hazirligiDuranAdimlar, type HazirligiDuranAdim } from './servis.ts';
 
 // 4705: operatörün iş panosu (Arkon) emrin bütün adımlarını tek seferde okur; sorgu sayısı emir sayısıyla büyümez. İptal adım gelmez.
 // Yetki ve kapsam denetlemez; çağıran denetler.
@@ -19,6 +20,8 @@ export interface TakipAdimOkumasi {
   bekleme: string | null;
   // Durdurulan adımın duruş nedeni planlı mı; durmuyorsa ya da nedeni bilinmiyorsa null.
   durusPlanli: boolean | null;
+  // Başlamamış adımın süren hazırlık duruşu (5344); adımın durumu 'bekliyor' kalır. makineId: duruşun yazıldığı makine, bilinmiyorsa null.
+  hazirlikDurusu: HazirligiDuranAdim | null;
   // Terminal sayacıyla aynı: sağlam ve kararı bekleyen; fasonda dönen sağlam.
   biten: number;
   // Adımda girilen bütün hatalı parça; adetten düşen kısım tuketim'dedir (kola ayrılan adet hedeften zaten düşmüştür).
@@ -37,6 +40,7 @@ export async function takipAdimlari(db: Db, emirIdleri: readonly number[]): Prom
   const bekletmeler = new Map((await emirBeklemeleri(db, idler)).map((b) => [b.uretimEmriId, b.ad]));
   const durusNedeni = new Map((await s.sonOlaylariGetir(db, idler)).flatMap((o) => (o.olay === 'durdur' && o.durusNedeniId !== null ? [[o.emirId, o.durusNedeniId] as const] : [])));
   const nedenler = new Map(durusNedeni.size === 0 ? [] : (await durusNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n]));
+  const hazirlikDuruslari = await hazirligiDuranAdimlar(db, satirlar.filter((a) => a.durum === 'bekliyor').map((a) => a.id));
   const simdi = Date.parse(await s.anAl(db));
   const sonuc = new Map<number, TakipAdimOkumasi[]>();
   for (const [emirId, hepsi] of grupla(satirlar, (a) => a.emirId)) {
@@ -51,6 +55,7 @@ export async function takipAdimlari(db: Db, emirIdleri: readonly number[]): Prom
         isEmriId: a.id, emirId, sira: a.sira, opNo: a.opNo, ad: a.ad, istasyonId: a.istasyonId, makineId: a.makineId, fason,
         durum: a.durum as TakipAdimOkumasi['durum'], calisma,
         bekleme: bekletmeler.get(emirId) ?? neden?.ad ?? null, durusPlanli: neden === undefined ? null : neden.kategori === 'planli',
+        hazirlikDurusu: hazirlikDuruslari.get(a.id) ?? null,
         biten: f === null ? a.saglam + a.kararBekliyor : f.donenSaglam, hatali: f === null ? a.hatali + a.hurda : f.donenHurda,
         tuketim: f === null ? adimTuketimi(a) : f.donenSaglam + f.donenHurda, gonderilen: f?.gonderilen ?? null,
         baslatilabilir: baslatilabilir.has(a.id), oncekiler: adimOnculleri(hepsi, a).map((o) => o.adim.id),

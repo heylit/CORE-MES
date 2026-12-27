@@ -27,7 +27,7 @@ import type { HazirlikHali, SistemStatusu } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { emirBeklemeleri } from './karar-bekleyen.ts';
 import { kymTipiId } from './is-emri-servis.ts';
-import { emirlerinIlerlemesi, emrinIlerlemesi, planBaslangiclari } from './servis.ts';
+import { emirlerinIlerlemesi, emrinIlerlemesi, hazirligiDuranAdimlar, planBaslangiclari, type HazirligiDuranAdim } from './servis.ts';
 
 // 2893 D2: açık tedarik satın almadan okunur (satın alma bu modülün üstündedir; kablolama bağlar). Bağlı değilse tedarik boştur ve
 // malzeme eksiği "malzeme" görünür.
@@ -168,13 +168,14 @@ async function sistemHesaplari(db: Db, emirler: readonly { id: number; durum: st
   const bekletmeler = new Map((await emirBeklemeleri(db, emirler.filter((e) => ACIK.has(e.durum)).map((e) => e.id))).map((b) => [b.uretimEmriId, b.ad]));
   const kalite = await s.acikKaliteAdimlari(db, idler);
   const terminalde = await terminalHalleriCozucusu?.(db, [...adimlar.values()].flat().map((i) => i.id)) ?? null;
+  const hazirlikDuruslari = await hazirligiDuranAdimlar(db, [...adimlar.values()].flat().map((i) => i.id));
   const simdi = Date.now();
-  return new Map([...adimlar].map(([id, isEmirleri]) => [id, emrinHesabi(isEmirleri, { calisma, fason, haller, tedarik, kalite, terminalde, bekletme: bekletmeler.get(id) ?? null, simdi })]));
+  return new Map([...adimlar].map(([id, isEmirleri]) => [id, emrinHesabi(isEmirleri, { calisma, fason, haller, tedarik, kalite, terminalde, bekletme: bekletmeler.get(id) ?? null, hazirlikDuruslari, simdi })]));
 }
 const elleTemeli = (x: SistemStatusu | undefined): AdimStatusu => x?.elleTemeli ?? x?.statu ?? 'diger';
 const onculleri = (i: s.IsEmriSatiri) => ({ sira: i.sira, bagimlilik: i.bagimlilik, oncul: i.onculler?.map((o) => o.id) ?? null });
-function emrinHesabi(isEmirleri: s.IsEmriSatiri[], { calisma, fason, haller, tedarik, kalite, terminalde, bekletme, simdi }:
-Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, number>; simdi: number }): SistemHesabi {
+function emrinHesabi(isEmirleri: s.IsEmriSatiri[], { calisma, fason, haller, tedarik, kalite, terminalde, bekletme, hazirlikDuruslari, simdi }:
+Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, number>; hazirlikDuruslari: ReadonlyMap<number, HazirligiDuranAdim>; simdi: number }): SistemHesabi {
   const suren = (i: s.IsEmriSatiri): number | null => {
     const b = i.durum === 'bekliyor' ? beklemeBitisi(isEmirleri, i) : null;
     return b === null || b.an <= simdi ? null : b.an;
@@ -186,6 +187,7 @@ Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, numbe
     tedarik: i.durum === 'tamam' || i.durum === 'iptal' ? [] : tedarik.get(i.id) ?? [],
     bekletme, beklemeBitisi: suren(i), kaliteKarari: kalite.has(i.id),
     gonderilmedi: terminalHali(i, kalite, terminalde).terminal === 'gonderilmedi',
+    hazirlikDurusu: hazirlikDuruslari.get(i.id)?.neden ?? null,
   })]));
   return { isEmirleri, calisma, haller, tedarik, kalite, terminalde, bekletme, sistem };
 }

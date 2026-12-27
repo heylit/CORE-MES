@@ -18,6 +18,8 @@ describe('toplu seçim kuralları (4714)', () => {
     expect(hal(s({}, { paket: 'published', gonderilecek: 'degisti' }))).toEqual([true, true, false]);
     expect(hal(s({ durum: 'calisiyor' }, { paket: 'published' }))).toEqual([false, false, false]);
     expect(hal(s({ durum: 'calisiyor' }, { paket: 'published', gonderilecek: 'degisti' }))).toEqual([true, false, false]);
+    expect(hal(s({ durum: 'durdu' }, { paket: 'published' }))).toEqual([false, false, false]);
+    expect(hal(s({ durum: 'durdu', hazirlikDurdu: true }, { paket: 'published' }))).toEqual([false, true, false]);
     expect(hal(s({ durum: 'tamam' }, { paket: 'draft' }))).toEqual([false, false, false]);
     expect(hal(s({}, { paket: 'done' }))).toEqual([false, false, false]);
     expect(hal(s({ istasyonId: null }, { paket: 'draft' }))).toEqual([false, false, true]);
@@ -35,6 +37,7 @@ describe('toplu seçim kuralları (4714)', () => {
     expect(secilemezNedeni(s({}, { paket: 'draft', terminaleGitmez: true }), YALNIZ_GONDER)).toBe('Bu iş terminale gönderilmez');
     expect(secilemezNedeni(s({ durum: 'calisiyor' }, { paket: 'published' }), HEPSI)).toBe('Başlamış iş tek tek geri çekilir');
     expect(secilemezNedeni(s({}, { paket: 'published' }), YALNIZ_DUZENLE)).toBe('İş terminalde; geri çekme yetkiniz yok');
+    expect(secilemezNedeni(s({ durum: 'durdu', hazirlikDurdu: true }, { paket: 'published' }), YALNIZ_DUZENLE)).toBe('İş terminalde; geri çekme yetkiniz yok');
   });
 
   it('kişi bakışında iki kişide görünen iş bir kez sayılır; istasyonsuz taslak gönderilecek sayısına girmez', () => {
