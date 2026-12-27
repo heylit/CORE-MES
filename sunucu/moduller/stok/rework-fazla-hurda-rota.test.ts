@@ -44,6 +44,11 @@ describe('5334 rework adımında fazla hurda, rotalar (gerçek PostgreSQL)', () 
     test(`${rota}, hatalı adım ikinci adım: ${ad}`, () => dene([{ adimlar: ROTALAR[rota] }, { ilkAdimSaglam: true }], olaylar, beklenen, haller));
   for (const [ad, olaylar, beklenen] of ELLE)
     test(`düz, 10 kg elle verilmiş: ${ad}`, () => dene([{ adimlar: ROTALAR.duz }, { elle: '10' }], olaylar, beklenen));
+  test('dalli: hurdası sayılan sağlam geri alınınca hammadde o işe ayrılı kalmaz, kol sayımını bitirir', async () => {
+    const k = await t.kurFazla({ adimlar: ROTALAR.dalli });
+    assert.equal((await t.kos(k, [['S', 1], ['B'], ['KS', 3], ['KB'], ['S', 1], ['H', 2], ['S', -1], ['KS', 3]])).join(' '), '25/20 25/20 30/15 20/15 20/15 35/0');
+    t.temiz();
+  });
   test('düz, 1,6666 kg: gram kaymaz, iş biter', () =>
     dene([{ adimlar: [{ op: 100, ham: '1.6666' }, { op: 200 }, { op: 300 }], birAdet: '1.6666', stok: '15' }], IKI, '8.333/6.667 4.999/6.667 4.999/6.667 9.999/1.667 11.666/0'));
 });
