@@ -72,9 +72,9 @@ const kesisir = (a: Kutu, b: Kutu) => a.x < b.x + b.width - 1 && b.x < a.x + a.w
 async function yaziTasmasi(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const hatalar: string[] = [];
-    for (const kutu of document.querySelectorAll<HTMLElement>('.tc-ie-sayac, .tc-sp-tup')) {
+    for (const kutu of document.querySelectorAll<HTMLElement>('.tc-ie-sayac, .tc-sp-giden')) {
       const k = kutu.getBoundingClientRect();
-      for (const y of kutu.querySelectorAll<HTMLElement>('.tc-sp-tup-ad, .tc-sp-tup-eylem, .tc-sp-tup-lejant > span, b, small')) {
+      for (const y of kutu.querySelectorAll<HTMLElement>('p, p > span, b, small')) {
         const r = y.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) continue;
         if (r.left < k.left - 1 || r.right > k.right + 1 || r.top < k.top - 1 || r.bottom > k.bottom + 1 || y.scrollWidth > y.clientWidth + 1) hatalar.push(y.textContent ?? '');
@@ -89,7 +89,7 @@ async function yaziTasmasi(page: Page): Promise<string[]> {
 // perdenin ardındadır; o zaman yalnız tüplere bakılır.
 async function ortulme(page: Page, kaydirma = true, yalniz?: string): Promise<string[]> {
   const hatalar: string[] = [];
-  const secici = kaydirma ? '.tc-ie-sayac, .tc-sp-tup' : '.tc-ie-sayac, .tc-akis button, .tc-ie-eylemler button';
+  const secici = kaydirma ? '.tc-ie-sayac, .tc-sp-giden' : '.tc-ie-sayac, .tc-akis button, .tc-ie-eylemler button';
   for (const kutu of await page.locator(yalniz ?? secici).all()) {
     if (kaydirma) await kutu.evaluate((el) => { el.scrollIntoView({ block: 'center', inline: 'nearest' }); });
     hatalar.push(...await kutu.evaluate((el) => {
@@ -105,16 +105,22 @@ async function ortulme(page: Page, kaydirma = true, yalniz?: string): Promise<st
 }
 
 async function olc(page: Page, malzemeli = true): Promise<void> {
-  const malzeme = await malzemeAc(page);
-  // Adet birimli satırlar sayılır: gelecek 6 (çubuk satırı metre), bekliyor 4, edildi 3; elde çubuğun 4 m / 0,4 m = 10 adetliği, kalan 15 işe 5 eksik.
-  const giren = malzeme.getByRole('group', { name: malzemeli ? /^Giren: elde 10 \(5 eksik\), gelecek 6$/ : /^Giren: elde okunamadı, gelecek 6$/ });
-  const cikan = malzeme.getByRole('group', { name: /^Çıkan: edildi 3, bekliyor 4$/ });
-  await expect(giren).toBeVisible({ timeout: 15_000 });
-  await expect(cikan).toBeVisible();
-  expect(kesisir((await giren.boundingBox())!, (await cikan.boundingBox())!), 'tüpler birbirine biniyor').toBe(false);
-  expect(await yaziTasmasi(page), 'yazı tüpünden taşıyor').toEqual([]);
-  expect(await ortulme(page, true, '.tc-sp-tup'), 'tüp başka öğenin altında').toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // Teslim al: istasyondaki çubuk 4 m, işe 6 m gerekir; eksiği kendi satırındadır. Teslim et: adet birimli satırlardan 3 gitti, 4 burada.
+  const malzeme = page.locator('.tc-ay1-malzeme').filter({ visible: true });
+  const tasma = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await isAdimi(page, 'al').click({ timeout: 15_000 });
+  if (malzemeli) await expect(malzeme.getByRole('list', { name: 'İşin malzemesi' })).toContainText(/burada 4 \/ 6 m.*2.*Eksik/s, { timeout: 15_000 });
+  else await expect(malzeme.getByText('Bu işin bu istasyonda malzeme girdisi yok.')).toBeVisible({ timeout: 15_000 });
+  await expect(malzeme.locator('.tc-sp-giden')).toHaveCount(0);
+  expect(await tasma()).toBeLessThanOrEqual(0);
+  await malzemeKapat(page);
+  await malzemeAc(page);
+  const giden = malzeme.locator('.tc-sp-giden');
+  await expect(giden.locator('p')).toHaveText(/Gitti\s*3\s*Burada\s*4/, { timeout: 15_000 });
+  await expect(malzeme.getByRole('list', { name: 'İşin malzemesi' })).toHaveCount(0);
+  expect(await yaziTasmasi(page), 'yazı özetinden taşıyor').toEqual([]);
+  expect(await ortulme(page, true, '.tc-sp-giden'), 'özet başka öğenin altında').toEqual([]);
+  expect(await tasma()).toBeLessThanOrEqual(0);
   await malzemeKapat(page);
   for (const id of ['al', 'et'] as const) expect((await isAdimi(page, id).boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   expect(await yaziTasmasi(page), 'yazı panelden taşıyor').toEqual([]);
@@ -126,7 +132,7 @@ test.describe('malzeme tüpleri ve sayı paneli', () => {
   test.use({ hesap: 'ornek.operator1' });
 
   for (const malzemeli of [true, false]) {
-    test(`iki tüp okunur, sayı paneli ve iş akışı örtülmez (${malzemeli ? 'malzemeli' : 'malzemesiz'})`, async ({ page, ag, ac }, bilgi) => {
+    test(`Teslim al ve Teslim et sayıları okunur, sayı paneli ve iş akışı örtülmez (${malzemeli ? 'malzemeli' : 'malzemesiz'})`, async ({ page, ag, ac }, bilgi) => {
       await kur(page, malzemeli);
       await ac('/uretim-terminali');
       await olc(page, malzemeli);
@@ -137,14 +143,14 @@ test.describe('malzeme tüpleri ve sayı paneli', () => {
   // Düzeltme tuşlu sayaçta (yönetici) 1600x1000: tüp yazıları görünür, birbirine binmez.
   test.describe('düzeltme tuşlarıyla', () => {
     test.use({ hesap: 'ornek.yonetici' });
-    test('1600x1000: tüp adları ve sayıları birbirine binmez', async ({ page, ac }, bilgi) => {
+    test('1600x1000: giden özeti ve etiket satırı birbirine binmez', async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: 1600, height: 1000 });
       await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
       await kur(page, true);
       await ac('/uretim-terminali');
       await olc(page);
-      const yazilar = await (await malzemeAc(page)).locator('.tc-sp-tup :is(.tc-sp-tup-ad, .tc-sp-tup-lejant > span):visible').evaluateAll(
+      const yazilar = await (await malzemeAc(page)).locator('.tc-sp-giden > *:visible').evaluateAll(
         (l) => l.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, t: e.textContent }; }),
       );
       for (const [i, a] of yazilar.entries()) for (const b of yazilar.slice(i + 1)) expect(kesisir(a, b), `${a.t ?? ''} / ${b.t ?? ''} biniyor`).toBe(false);
@@ -583,9 +589,8 @@ test.describe('4698 kg hammaddeli işin sayıları', () => {
     await ac('/uretim-terminali');
     await expect(isAdimi(page, 'et')).toContainText('3 hazır', { timeout: 15_000 });
     const malzeme = await malzemeAc(page);
-    await expect(malzeme.getByRole('group', { name: /^Çıkan: edildi 15, bekliyor 3/ })).toBeVisible();
+    await expect(malzeme.locator('.tc-sp-giden p')).toHaveText(/Gitti\s*15\s*Burada\s*3/);
     await expect(malzeme.getByRole('button', { name: 'Etiketler: 15 / 18 etiketli, 3 basılacak' })).toBeVisible();
-    await expect(malzeme.locator('.tc-sp-tup[data-yon="gelen"] [data-c="gelecek"] b').first()).toHaveText('—');
     expect(ag.hatalar).toEqual([]);
     // D4: Teslim et de parça sayar; 2 parça yazınca sunucuya 1 kg gider.
     const giden: unknown[] = [];
@@ -603,7 +608,7 @@ test.describe('4698 kg hammaddeli işin sayıları', () => {
 // basılan etiketler. Satır tüplere binmez, kesilmez; pencere yatay taşmaz. Toplam teslim edilen 3 + çıkan 4 adet; etiketli 3 + üretim etiketli 1.
 test.describe('4569 etiket satırı ve Etiketler penceresi', () => {
   test.use({ hesap: 'ornek.operator1' });
-  test('satır tüplerin altında, pencere basılacak ve basılanı gösterir; taşma yok', async ({ page, ag, ac }) => {
+  test('satır giden özetiyle birlikte, pencere basılacak ve basılanı gösterir; taşma yok', async ({ page, ag, ac }) => {
     await kur(page, true);
     await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: {
       gelen: { bekleyen: [], yolda: [] },
@@ -619,8 +624,8 @@ test.describe('4569 etiket satırı ve Etiketler penceresi', () => {
     const malzeme = await malzemeAc(page);
     const satir = malzeme.getByRole('button', { name: 'Etiketler: 4 / 7 etiketli, 3 basılacak' });
     await expect(satir).toBeVisible({ timeout: 15_000 });
-    const [s, tupler] = [await satir.boundingBox(), await malzeme.locator('.tc-sp-tup').evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }))];
-    for (const t of tupler) expect(s !== null && s.y >= t.y + t.height - 1, 'etiket satırı tüpün altında değil').toBe(true);
+    const [s, ozet] = [(await satir.boundingBox())!, (await malzeme.locator('.tc-sp-giden p').boundingBox())!];
+    expect(kesisir(s, ozet), 'etiket satırı özete biniyor').toBe(false);
     expect(await satir.evaluate((e) => [...e.children].filter((c) => c.scrollWidth > c.clientWidth + 1).length), 'satır yazısı kesiliyor').toBe(0);
     await satir.click();
     const pencere = page.getByRole('dialog', { name: 'Etiketler' });

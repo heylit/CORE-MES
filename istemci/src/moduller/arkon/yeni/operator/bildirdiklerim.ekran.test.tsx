@@ -65,14 +65,13 @@ describe('Bildirdiklerim (4870 T5a)', () => {
     expect(iletiler()).toHaveLength(0);
   }, 40000);
 
-  it('okunamayınca nedenini ve Yenile düğmesini, boşken boş yazısını gösterir', async () => {
+  it('okunamayınca nedenini ve Yenile düğmesini gösterir; bildirilen yoksa bölüm yer tutmaz', async () => {
     const hal = ac({ durum: 500 });
     const b = await bolum();
     expect((await b.findByRole('alert', {}, { timeout: 5000 })).textContent).toContain('Hatalı parçaların sonucu okunamadı.');
-    expect(b.queryByText('Bu işte bildirdiğin bir şey yok.')).toBeNull();
     hal.durum = 200;
     fireEvent.click(b.getByRole('button', { name: 'Yenile' }));
-    expect(await b.findByText('Bu işte bildirdiğin bir şey yok.', {}, { timeout: 5000 })).toBeTruthy();
+    await waitFor(() => { expect(screen.queryByRole('region', { name: 'Bildirdiklerim' })).toBeNull(); }, { timeout: 5000 });
   }, 40000);
 
   it.each([['yetkisi baştan yoksa istek hiç gitmez', { okur: false }, 0], ['sunucu reddederse', { durum: 403 }, 1]] as const)('hatalı parçayı görme %s: nedeni yazar, çağrılar kalır', async (_ad, ayar, enAz) => {

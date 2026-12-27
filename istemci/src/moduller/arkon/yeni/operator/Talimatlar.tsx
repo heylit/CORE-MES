@@ -155,7 +155,7 @@ export function TalimatListesi({ t, durum, kapali, adimlar, isEmriId, onizleme =
     <div className="tc-ay1-talimatlar" data-onizleme={onizleme ? '' : undefined}>
       {onizleme ? <p className="tc-ay1-tl-onizleme" role="note"><Simge ad="eye" boyut="k" />Önizleme: maddeler işaretlenmez</p> : null}
       {t.hata ? <p className="tc-ay1-hata" role="alert">{t.hata}</p> : null}
-      {medya?.hata ? <p className="tc-ay1-soluk" role="status">{medya.hata}</p> : null}
+      {medya?.hata && liste.length > 0 ? <p className="tc-ay1-soluk" role="status">{medya.hata}</p> : null}
       {isEmriId !== null && liste.length > 0 ? <MontajSahnesi isEmriId={isEmriId} adimlar={liste} /> : null}
       {liste.length === 0 && !t.hata ? <p className="tc-ay1-soluk">Bu işin talimatı yok</p> : null}
       {liste.length === 0 ? null : GRUPLAR.map((g) => {

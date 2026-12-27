@@ -16,7 +16,8 @@ const bozukDugmeler = (page: Page, yer: string) => page.locator(`${yer} button`)
 test.describe('işin malzemesi', () => {
   test.use({ hesap: 'ornek.operator1' });
 
-  test('bir gelen, iki istenen ve bir teslim edilen en çok 7 dokunuşta biter; açılışta aynı okuma iki kez istenmez', async ({ page, ac, ag }) => {
+  // Alınacak ile verilecek ayrı sayfadadır; Teslim et'e geçmek bir dokunuştur.
+  test('bir gelen, iki istenen ve bir teslim edilen en çok 8 dokunuşta biter; açılışta aynı okuma iki kez istenmez', async ({ page, ac, ag }) => {
     const kayit = await sahteTerminal(page);
     await ac('/uretim-terminali');
     let dokunus = 0;
@@ -35,10 +36,11 @@ test.describe('işin malzemesi', () => {
     await bas(kutu.getByRole('button', { name: 'İste (2)' }));
     await expect(kutu).toHaveCount(0);
     await expect(page.getByText('2 malzeme istendi.').first()).toBeVisible();
+    await bas(isAdimi(page, 'et'));
     await bas(malzeme.getByRole('button', { name: /^Teslim et: ORN burç/ }));
     await bas(kutu.getByRole('button', { name: 'Teslim et ve etiket bas' }));
     await expect.poll(() => kayit.yazilan).toEqual(['teslimler/81/teslim-al', 'teslim-kutusu/is-malzemeleri/iste', 'teslim-kutusu/is-malzemeleri/iste', 'teslimler/gonder']);
-    expect(dokunus).toBeLessThanOrEqual(7);
+    expect(dokunus).toBeLessThanOrEqual(8);
     expect(ag.hatalar).toEqual([]);
   });
 
@@ -93,19 +95,26 @@ test.describe('işin malzemesi', () => {
   }
 
   for (const [en, boy, buyuk] of [[360, 780, false], [360, 780, true], [740, 360, false], [768, 1024, false]] as const) {
-    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: Malzeme yana taşmaz, düğmeler tamdır`, async ({ page, ac }, bilgi) => {
+    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: Teslim al ve Teslim et yana taşmaz, düğmeler tamdır; her sayfa yalnız kendi satırlarını açar`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g360', 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: en, height: boy });
       if (buyuk) await yazi130(page);
       await sahteTerminal(page);
       await ac('/uretim-terminali');
-      await malzemeAc(page);
-      await expect(page.getByRole('heading', { name: 'Malzeme', exact: true })).toBeVisible();
-      for (const ad of ['Teslim et', 'İşin malzemesi']) await expect(page.getByRole('region', { name: ad, exact: true }).locator('.tc-isim-satir').first()).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-      expect(await bozukDugmeler(page, '.tc-ay1-malzeme')).toEqual([]);
-      await page.locator('.tc-ay1-geri-basligi button').click();
-      await expect(page.locator('.tc-ay1-malzeme')).toHaveCount(0);
+      for (const [adim, baslik, liste, oteki] of [['et', 'Teslim et', 'Teslim edilecek parça', 'İşin malzemesi'], ['al', 'Teslim al', 'İşin malzemesi', 'Teslim edilecek parça']] as const) {
+        await isAdimi(page, adim).click({ timeout: 15_000 });
+        const kutu = kontrolKutusu(page);
+        if (adim === 'al') { await expect(kutu).toBeVisible(); await kutu.getByRole('button', { name: 'Teslim al', exact: true }).click(); await expect(kutu).toHaveCount(0); await isAdimi(page, adim).click(); }
+        await expect(page.getByRole('heading', { name: baslik, exact: true })).toBeVisible();
+        await expect(page.getByRole('list', { name: liste }).locator('.tc-isim-satir').first()).toBeVisible();
+        // "Hazır" yeşildir; makinenin durum rengini almaz (makine durunca kırmızı olurdu).
+        if (adim === 'et') expect(await page.locator('.tc-isim-hal[data-ton="tamam"]').first().evaluate((e) => { const i = document.createElement('i'); i.style.color = 'var(--run)'; e.append(i); const ayni = getComputedStyle(i).color === getComputedStyle(e).color; i.remove(); return ayni; })).toBe(true);
+        await expect(page.getByRole('list', { name: oteki })).toHaveCount(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+        expect(await bozukDugmeler(page, '.tc-ay1-malzeme')).toEqual([]);
+        await page.locator('.tc-ay1-geri-basligi button').click();
+        await expect(page.locator('.tc-ay1-malzeme')).toHaveCount(0);
+      }
     });
   }
 

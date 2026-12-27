@@ -77,13 +77,13 @@ describe('iş akışı ekranda (5114)', () => {
   }, 40000);
 
   // Aynı istasyonda iki adımı olan işte malzeme ekrandaki adımındır; öteki adımın dolu malzemesi eksiği örtmez.
-  it.each([[10, 'Elde 20', 'uretim', /^Giren: elde 20,/], [20, '20 eksik', 'al', /^Giren: elde 0 \(20 eksik\),/]] as const)('OP %i ekrandayken Teslim al ve Giren kutusu o adımın malzemesini yazar', async (op, al, simdiki, giren) => {
+  it.each([[10, 'Elde 20', 'uretim'], [20, '20 eksik', 'al']] as const)('OP %i ekrandayken Teslim al adımı ve sayfası o adımın malzemesini yazar', async (op, al, simdiki) => {
     const p = paket(61), adimli = (opNo: number, istasyonda: string) => ({ ...isi(61, `Örnek girdi ${String(opNo)}`, istasyonda), opNo, calisiyor: opNo === 10, siradaki: opNo === 10 });
     ac({ paketler: [{ ...p, tmi: { ...p.tmi, opNo: op } }], stok: { '/uretim-emirleri/61': { adimlar: [] }, '/stok/teslim-kutusu/is-malzemeleri': { isler: [adimli(10, '20.000'), adimli(20, '0.000')] } } });
     await gelsin([al, 'Tamam', 'Başlamadı', 'Parça yok']);
     expect(document.querySelector<HTMLElement>('.tc-akis [aria-current="step"]')?.dataset['adim']).toBe(simdiki);
     await bas('al');
-    expect(await screen.findByRole('group', { name: giren }, uzun)).toBeTruthy();
+    expect(await screen.findByText(`Örnek girdi ${String(op)}`, undefined, uzun)).toBeTruthy();
   }, 40000);
 
   // Kabul 5: hangi teslimin alınacağı belirsizken onay sorulmaz, liste açılır.
