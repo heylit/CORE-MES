@@ -1,0 +1,10 @@
+{
+  "tohum": 46001, "surum": "67085fe5b", "kart": "5279", "kural": "K6", "yer": "HM-BNZ-00001, IST-7, lot LT-000007, emir 3", "bitir": false, "dunya": "depo",
+  "dizi": [
+    {"islem":"istasyondan-iste","secim":[0,0,0,0]},
+    {"islem":"istek-kabul","secim":[0,0,0,0]},
+    {"islem":"teslim-al","secim":[0,0,0,0]},
+    {"islem":"istasyondan-iste","secim":[857,88,0,0]},
+    {"islem":"istek-kabul","secim":[0,0,0,1]}
+  ]
+}
