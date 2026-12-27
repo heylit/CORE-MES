@@ -591,10 +591,13 @@ export type AnomaliIstatistikSorgusu = z.input<typeof anomaliIstatistikSorgusu>;
 export type AnomaliIstatistikCevabi = z.output<typeof anomaliIstatistikCevabi>;
 // 393 d sonrası terminalin makine seçicisi: emrin istasyonundaki makinelerden başlatmayı reddettirecek ayrımı olanlar (makine başına ilki,
 // uretim-emirleri'nin başlatma denetimiyle aynı kural). `planMakinesi` emrin başlatılacak iş emrinin makinesidir; kodlar TMI makine kodlarıdır.
-export const makineAyrimlariSorgusu = z.object({ emirId: z.coerce.number<number>().int().positive() });
+// `bozuklar`: işin istasyonunun arızalı ve bakımdaki makineleri; yalnız işi o istasyonda başlatabilen kişiye dolar. `paket` terminaldeki işin
+// kimliğidir: paralel ya da bölünmüş adımda işin istasyonu emrinkinden ayrı olabilir.
+export const makineAyrimlariSorgusu = z.object({ emirId: z.coerce.number<number>().int().positive(), paket: z.string().trim().min(1).max(200).optional() });
 export const makineAyrimlariCevabi = z.object({
   planMakinesi: z.string().nullable(),
   ayrimlar: z.array(z.object({ mc: z.string(), emirNo: z.string(), opNo: z.number().int(), baslangic: zamanSemasi })),
+  bozuklar: z.array(z.object({ mc: z.string(), durum: z.enum(['ariza', 'bakim']), aciklama: z.string().nullable() })),
 });
 export type MakineAyrimlariCevabi = z.infer<typeof makineAyrimlariCevabi>;
 // 2125-1 b: terminal çarkının "İşlerim" şeridi. Oturumdaki kişinin şu an içinde olduğu (açık katılımlı) işleri, makine başına bir satır;

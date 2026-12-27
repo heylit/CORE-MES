@@ -125,6 +125,12 @@ describe('Arkon sözleşmesi -> CORE uçları', () => {
     expect(cagrilar).toEqual([{ yontem: 'GET', yol: '/arkon/makine-ayrimlari?emirId=12' }]);
   });
 
+  it('makine ayrımları (5311): terminaldeki işin paket kimliği de geçer', async () => {
+    const { istemci, cagrilar } = istemciKur({ 'GET /arkon/makine-ayrimlari?emirId=12&paket=tmi-ie-7-p2': { planMakinesi: null, ayrimlar: [], bozuklar: [] } });
+    await cevapla(istemci, istek('GET', '/makine-ayrimlari', 'emirId=12&paket=tmi-ie-7-p2&c=c1'));
+    expect(cagrilar).toEqual([{ yontem: 'GET', yol: '/arkon/makine-ayrimlari?emirId=12&paket=tmi-ie-7-p2' }]);
+  });
+
   it('sağlık ve kişi: Arkon biçimiyle döner, kişi CORE\'dan gelir', async () => {
     const { istemci } = istemciKur({ 'GET /arkon/ben': { kisi: KISI }, 'GET /arkon/kisiler': { kisiler: [KISI] } });
     const saglik = await cevapla(istemci, istek('GET', '/health'));
