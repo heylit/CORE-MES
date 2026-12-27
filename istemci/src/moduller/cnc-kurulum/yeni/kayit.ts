@@ -236,11 +236,13 @@ export class KayitYazici {
         return;
       }
       is = this.ayar.isle('kayit-yaz', veri).then((c) => {
-        const { kayit, baskasi, gonderilmedi } = c as KayitYazSonucu;
+        const { kayit, baskasi, gonderilmedi, yenidenDene } = c as KayitYazSonucu;
         this.gonderildi = gonderilmedi !== true;
         this.surumler.set(anahtar, kayit.surum);
         if (durumMu) this.kabulEt(govde.deger, kayit, (baskasi ?? []) as { alan: Alan; deger: unknown }[]);
         this.ayar.yazildi?.(anahtar);
+        // Kayıt yazıldı ama ondan türeyen takım değişimi gidemedi: ağ hatasıyla aynı yoldan yeniden denenir.
+        if (yenidenDene === true) throw new Error('Takım değişimi bekliyor.');
       }).catch(async (h: unknown) => {
         if (!durumMu || nedeni(h) !== ALAN_CAKISMASI) throw h;
         await this.guncelKaydiAl(anahtar, govde.deger, alanlar, h);

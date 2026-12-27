@@ -131,15 +131,22 @@ export const kurulumTamamCevabi = z.object({ kurulum: kurulumDurumuSemasi });
 // Fark olarak gelir: istemcinin gördüğünden sonra üretimden gelen sayım silinmez. Sınırlar cep sınırındadır.
 const takimCebi = { cep: z.number().int().min(0).max(999), takimKimligi: z.string().min(1).max(200) };
 const kullanimFarki = z.number().finite().min(-1e9).max(1e9);
+// depodanDus: kişi değişimi onaylarken yedeğin depodan düşmesini istedi (5316). Adet istekten alınmaz: değişim başına 1'dir.
 export const takimOlaylariGovdesi = z.object({
   olaylar: z.array(z.discriminatedUnion('tur', [
-    z.object({ tur: z.literal('degisim'), ...takimCebi }),
+    z.object({ tur: z.literal('degisim'), ...takimCebi, depodanDus: z.boolean().optional() }),
     z.object({ tur: z.literal('duzeltme'), ...takimCebi, farkDk: kullanimFarki, farkAdet: kullanimFarki }),
-  ])).min(1).max(120),
+  ])).min(1).max(120)
+    .refine((l) => { const d = l.flatMap((o) => (o.tur === 'degisim' ? [o.cep] : [])); return new Set(d).size === d.length; }, 'Aynı cep aynı istekte iki kez değiştirilemez.'),
   isEmriId: gorunenEmir.isEmriId,
 });
-// yazilan: deftere giren olay sayısı (yüklü olmayan cep ve değişmeyen düzeltme yazılmaz).
-export const takimOlaylariCevabi = z.object({ yazilan: z.number().int().nonnegative() });
+// Depodan düşmesi istenen her değişimin sonucu. neden null: 1 adet düştü. mevcut: işlemden sonra kullanılabilir miktar; kalem stok
+// kartına bağlı değilse kod 'bagsiz' ve mevcut null.
+export const takimStokSonucuSemasi = z.object({
+  cep: z.number().int(), takimKimligi: z.string(), kod: z.enum(['dustu', 'bagsiz', 'yazilmadi', 'dusmedi']), neden: z.string().nullable(), mevcut: z.string().nullable(),
+});
+// yazilan: deftere giren olay sayısı (yüklü olmayan cep ve değişmeyen düzeltme yazılmaz). stok yalnız depodan düşmesi istenen değişim varsa gelir.
+export const takimOlaylariCevabi = z.object({ yazilan: z.number().int().nonnegative(), stok: z.array(takimStokSonucuSemasi).optional() });
 
 // Takım stoğu stoktadır (153 a). Prototipin kütüphane kalemi (`inv` anahtarı) malzeme kartına bağlanır (163 b); bağlı kalemin adedi
 // okurken stoğun kullanılabilir miktarıdır, kalemde `tmiStok` işaretiyle gelir. Prototipte azalan adet (takım değişimi, uç seti,
@@ -238,6 +245,7 @@ export type KurulumTamamGovdesi = z.output<typeof kurulumTamamGovdesi>;
 export type KurulumTamamCevabi = z.output<typeof kurulumTamamCevabi>;
 export type TakimOlaylariGovdesi = z.output<typeof takimOlaylariGovdesi>;
 export type TakimOlaylariCevabi = z.output<typeof takimOlaylariCevabi>;
+export type TakimStokSonucu = z.output<typeof takimStokSonucuSemasi>;
 export type StokDusGovdesi = z.output<typeof stokDusGovdesi>;
 export type StokDusCevabi = z.output<typeof stokDusCevabi>;
 export type StokKartlariSorgusu = z.output<typeof stokKartlariSorgusu>;

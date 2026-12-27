@@ -23,7 +23,7 @@ const DURUM: KayitlarCevabi['kayitlar'][number] = {
 };
 
 interface Istek { yol: string; govde: unknown; kimlik: string | null }
-function sunucuKur(yetki: Partial<BenCevabi>, olay: () => Response = () => json(200, { yazilan: 1 })): Istek[] {
+function sunucuKur(yetki: Partial<BenCevabi>, olay: () => Response = () => json(200, { yazilan: 1, stok: [{ cep: 0, takimKimligi: 'em6', kod: 'dustu', neden: null, mevcut: '2' }] })): Istek[] {
   const yazmalar: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -63,23 +63,30 @@ beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() { /* yok */
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const OLAYLAR = '/cnc-kurulum/takimlar/olaylar';
-const DEGISIM = { olaylar: [{ tur: 'degisim', cep: 0, takimKimligi: 'em6' }], isEmriId: null };
+const DEGISIM = { olaylar: [{ tur: 'degisim', cep: 0, takimKimligi: 'em6', depodanDus: true }], isEmriId: null };
 
 describe('Takım değişimi: kurulum kaydını yazamayan kişi (5322)', () => {
+  it('onaylanan değişim beklemeden gider; işaret kalkınca depodan düşme istenmez', async () => {
+    const yazmalar = sunucuKur({});
+    ac();
+    fireEvent.click(await screen.findByLabelText('Değiştirince depodan 1 yedek düş', {}, { timeout: 10000 }));
+    await degistir();
+    // Yazma beklemesi (800 ms) dolmadan.
+    await vi.waitFor(() => { expect(yazmalar.map((y) => y.govde)).toEqual([{ olaylar: [{ tur: 'degisim', cep: 0, takimKimligi: 'em6' }], isEmriId: null }]); }, { timeout: 400, interval: 20 });
+  }, 30000);
+
   it('Bakım\'ın değişimi yalnız takım ucuna bir kez gider ve kaydedildi yazar; kurulum kaydı yazılmaz', async () => {
     const yazmalar = sunucuKur({});
     ac();
-    // Yedek bu kişinin değişimiyle stoktan düşmez: kutu çıkmaz, ekrandaki adet de azalmaz.
-    await screen.findByText('Yedek stoktan ayrıca düşülür.', {}, { timeout: 10000 });
-    expect(screen.queryByLabelText('Değiştirince depodan 1 yedek düş')).toBeNull();
     await degistir();
-    expect(state.inv['em6']?.qty).toBe(3);
+    expect(state.inv['em6']?.qty).toBe(2);
     await screen.findByText('Kaydedildi', {}, { timeout: 5000 });
     expect(yazmalar.map((y) => [y.yol, y.govde])).toEqual([[OLAYLAR, DEGISIM]]);
     // Bakmak ve sekme değiştirmek ne kurulum kaydını ne aynı değişimi yeniden yazar.
     fireEvent.click(screen.getByRole('tab', { name: 'Takım analizi' }));
     await new Promise((coz) => { setTimeout(coz, 1500); });
     expect(yazmalar).toHaveLength(1);
+    expect(state.inv['em6']?.qty).toBe(2);
   }, 30000);
 
   it('takım tamamlanmış kurulumda yüklü değilse söylenir, kullanım ekranda geri gelir, "Kaydedildi" yazmaz', async () => {

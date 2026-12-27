@@ -90,8 +90,10 @@ export const uclar = [
     yontem: 'POST',
     yol: '/cnc-kurulum/takimlar/olaylar',
     // Takım değişimi ve kullanım düzeltmesi ayrı işlemdir (300 a): operatör kurulum kaydını yazmadan ömrü sıfırlar. Gövde
-    // küçüktür, deftere tam girer. Düzeltme farktır: yinelenen istek ikinci kez yazılmaz.
+    // küçüktür, deftere tam girer. Düzeltme farktır: yinelenen istek ikinci kez yazılmaz. Depodan düşmesi istenen değişim 1 adet
+    // düşer (5316); bu, stok-dus işlemi istemez: adet ve takım istekten değil deftere giren değişimden gelir.
     tekrarKorumali: true,
+    kilitlenmedeYinele: true,
     yetki: 'cnc-kurulum.takim-degistir',
     govde: takimOlaylariGovdesi,
     cevap: takimOlaylariCevabi,

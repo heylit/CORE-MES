@@ -327,7 +327,7 @@ export function sayimKullanimi(yuk: Pick<TakimYuku, 'parcaBasiDk'>, fark: number
 // yazılır). Cepte o takım yüklü değilse olay yazılmaz: ömür yalnız yüklü takımda tutulur. Aynı cebe sıradaki olaylar öncekinin
 // üstüne kurulur. Fark binde bire yuvarlanır: kayan nokta kalıntısı deftere birikmez.
 export type TakimOlayi =
-  | { tur: 'degisim'; cep: number; takimKimligi: string }
+  | { tur: 'degisim'; cep: number; takimKimligi: string; depodanDus?: boolean | undefined }
   | { tur: 'duzeltme'; cep: number; takimKimligi: string; farkDk: number; farkAdet: number };
 
 const bindeYuvarla = (n: number): number => Math.round(n * 1000) / 1000;
