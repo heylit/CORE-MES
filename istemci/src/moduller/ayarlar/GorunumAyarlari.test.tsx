@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Ayar, AyarlarCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { GorunumAyarlari } from './GorunumAyarlari.tsx';
+import { ETKILER } from '../../ortak/veri/etki.ts';
+import { PERFORMANS_ANAHTARI, performansiSifirla } from '../../ortak/veri/gorunum.ts';
+import { ETKI_ANAHTARLARI, GorunumAyarlari } from './GorunumAyarlari.tsx';
 import { ayarKategorisi } from './SistemAyarlari.tsx';
 
 const secim = (anahtar: string, deger: string, degerler: string[]): Ayar => ({
@@ -15,8 +17,7 @@ const AYARLAR: AyarlarCevabi = {
     secim('kabuk.acilis', 'yok', ['yok', 'tezgah', 'talas', 'lazer', 'cmm', 'dokum', '3b', 'rastgele']),
     secim('kabuk.gecis-hizi', 'normal', ['hizli', 'normal', 'yavas']),
     { anahtar: 'kabuk.acilis-suresi', baslik: 'S', aciklama: 'A', tur: 'sayi', deger: 2, enAz: 0.5, enCok: 5, ondalik: 1 },
-    { anahtar: 'kabuk.etki-dalga', baslik: 'Düğme dalgası', aciklama: 'A', tur: 'boolean', deger: true },
-    { anahtar: 'kabuk.etki-durdur-basili', baslik: 'Terminalde Durdur için basılı tut', aciklama: 'A', tur: 'boolean', deger: false },
+    ...ETKILER.map((e): Ayar => ({ anahtar: `kabuk.etki-${e}`, baslik: e === 'dalga' ? 'Düğme dalgası' : `Etki ${e}`, aciklama: 'A', tur: 'boolean', deger: e !== 'kopyala' })),
   ],
 };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -44,18 +45,18 @@ function kur() {
   return yazilanlar;
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); performansiSifirla(); });
 
 describe('görünüm ve hareket', () => {
   it('etkileşim (kart 2086): her etki kendi anahtarıyla açılır ya da kapanır, seçim hemen kaydedilir; etki anahtarları Genel\'e düşmez', async () => {
     const yazilanlar = kur();
     const dalga = await screen.findByRole('switch', { name: 'Düğme dalgası' });
     expect(dalga.getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('switch', { name: 'Terminalde Durdur için basılı tut' }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByRole('switch', { name: 'Etki kopyala' }).getAttribute('aria-checked')).toBe('false');
     fireEvent.click(dalga);
     await waitFor(() => expect(yazilanlar).toEqual([{ yol: '/ayarlar/kabuk.etki-dalga/degistir', govde: { deger: false, beklenen: true } }]));
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Düğme dalgası' }).getAttribute('aria-checked')).toBe('false'));
-    expect(ayarKategorisi({ anahtar: 'kabuk.etki-gantt-kayma', tur: 'boolean' })).toBe('gorunum');
+    expect(ayarKategorisi({ anahtar: 'kabuk.etki-sekme-cizgi', tur: 'boolean' })).toBe('gorunum');
   });
 
   it('kayıtlı seçim işaretli gelir; karta dokununca yeni seçim kaydedilir ve işaret ona geçer', async () => {
@@ -105,5 +106,71 @@ describe('görünüm ve hareket', () => {
     expect(ayarKategorisi({ anahtar: 'kabuk.gecis-hizi', tur: 'secim' })).toBe('gorunum');
     expect(ayarKategorisi({ anahtar: 'kabuk.acilis-suresi', tur: 'sayi' })).toBe('gorunum');
     expect(ayarKategorisi({ anahtar: 'kabuk.kurum-adi', tur: 'metin' })).toBe('genel');
+  });
+
+  describe('5367: etkileşim önizlemesi', () => {
+    const satir = (ad: string) => screen.getByRole('switch', { name: ad }).closest('li')!;
+    const sahne = (ad: string) => satir(ad).querySelector('.tc-es')!;
+    const NEDEN = /^Bu cihazda animasyonlar kapalı/;
+    const azalt = (evet: boolean) => { vi.stubGlobal('matchMedia', (sorgu: string) => ({ matches: evet && sorgu.includes('reduced-motion'), media: sorgu, addEventListener: () => undefined, removeEventListener: () => undefined })); };
+
+    it('sözleşmedeki her etki bir başlığın altında bir kez durur, sahnesi ve Dene düğmesi vardır', async () => {
+      kur();
+      await screen.findByRole('switch', { name: 'Düğme dalgası' });
+      expect([...ETKI_ANAHTARLARI].sort()).toEqual(ETKILER.map((e) => `kabuk.etki-${e}`).sort());
+      expect(['Pencere ve menü', 'Tablo ve grafik', 'Düğme ve form', 'Hız'].map((g) => within(screen.getByRole('list', { name: g })).getAllByRole('switch').length)).toEqual([5, 6, 5, 2]);
+      expect(document.querySelectorAll('.tc-es')).toHaveLength(ETKILER.length);
+      expect(screen.getAllByRole('button', { name: /^Dene: / })).toHaveLength(ETKILER.length);
+    });
+
+    it('Dene kapalı anahtarda da oynatır, her basışta baştan başlar, ayarı değiştirmez ve yalnız o satırı oynatır', async () => {
+      const yazilanlar = kur();
+      fireEvent.click(await screen.findByRole('button', { name: 'Dene: Etki kopyala' }));
+      const ilk = sahne('Etki kopyala');
+      expect(ilk.hasAttribute('data-oynar')).toBe(true);
+      expect(sahne('Düğme dalgası').hasAttribute('data-oynar')).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Dene: Etki kopyala' }));
+      expect(sahne('Etki kopyala')).not.toBe(ilk);
+      expect(satir('Etki kopyala').querySelectorAll('.tc-es')).toHaveLength(1);
+      expect(yazilanlar).toEqual([]);
+    });
+
+    it('sahne ekran okuyucuya ve klavye sırasına girmez', async () => {
+      kur();
+      await screen.findByRole('switch', { name: 'Düğme dalgası' });
+      for (const s of document.querySelectorAll('.tc-es')) {
+        expect(s.getAttribute('aria-hidden')).toBe('true');
+        expect(s.querySelector('button, a, input, [tabindex], [role], [id]')).toBeNull();
+      }
+    });
+
+    it('cihazda animasyon kapalıysa neden sayfanın ve kartın başında yazar; Dene basılan satırın altına da yazar', async () => {
+      azalt(true);
+      kur();
+      await screen.findByRole('switch', { name: 'Düğme dalgası' });
+      expect(screen.getAllByText(NEDEN)).toHaveLength(2);
+      expect(within(satir('Düğme dalgası')).queryByText(NEDEN)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Dene: Düğme dalgası' }));
+      expect(within(satir('Düğme dalgası')).getByRole('status').textContent).toMatch(NEDEN);
+      expect(screen.getAllByText(NEDEN)).toHaveLength(3);
+    });
+
+    it.each([['Windows NT 10.0; Win64', true], ['Linux; Android 14', false]])('Windows yolu yalnız Windows cihazda yazar (%s)', async (cihaz, yazar) => {
+      azalt(true);
+      vi.stubGlobal('navigator', { ...navigator, userAgent: `Mozilla/5.0 (${cihaz})` });
+      kur();
+      expect((await screen.findAllByText(NEDEN))[0]!.textContent.includes('Windows Ayarları')).toBe(yazar);
+    });
+
+    it('animasyon açıkken neden yazmaz; performans modunda yalnız üstteki uyarı çıkar', async () => {
+      azalt(false);
+      localStorage.setItem(PERFORMANS_ANAHTARI, 'acik');
+      performansiSifirla();
+      kur();
+      fireEvent.click(await screen.findByRole('button', { name: 'Dene: Düğme dalgası' }));
+      expect(screen.queryByText(NEDEN)).toBeNull();
+      expect(screen.getAllByText(/performans modu açık/)).toHaveLength(1);
+      expect(sahne('Düğme dalgası').hasAttribute('data-oynar')).toBe(true);
+    });
   });
 });

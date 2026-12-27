@@ -26,7 +26,7 @@ import { sayaclarAyniMi, useIkinciMenuSayaclari } from '../veri/ikinci-menu-saya
 import { useCihazTercihi } from '../veri/cihaz-tercihi.ts';
 import { YENI_EKRAN_GRUBU, yeniEkranAdresiMi, yeniEkranBaglantilari, yeniEkranEslesmesi } from '../rota/yeni-ekran-menusu.ts';
 import { performansOturumdaAc, usePerformans } from '../veri/gorunum.ts';
-import { hareketliEtki } from '../veri/etki.ts';
+import { hareketliEtki, useEtki, useEtkilerBilinen } from '../veri/etki.ts';
 import { ilkKezSoyle, takilmaIzle } from '../veri/takilma.ts';
 import { DERLEME, derlemeTarihi } from '../veri/surum.ts';
 import { useKurumAdi } from '../veri/kurum.ts';
@@ -423,11 +423,14 @@ export function Kabuk({
 
   // Takılma koruması (kart 2092, karar 2081-29): geçişler takılınca bu oturumda sade kipe geçilir ve bir kez söylenir.
   const [sadelesti, sadelestiYaz] = useState(false);
+  // Kurumun ayarı gelmeden ölçülmez: kapalı koruma cihazı oturum boyunca sade kipe geçirmesin.
+  const korumaAcik = useEtki('takilma-korumasi');
+  const etkilerBilinen = useEtkilerBilinen();
   useEffect(() => {
     // Hareket yoksa (kapalı, azaltılmış, ölçülemeyen ortam) koruyacak bir şey de yoktur.
-    if (performans || !hareketliEtki('takilma-korumasi')) return undefined;
+    if (performans || !etkilerBilinen || !korumaAcik || !hareketliEtki('takilma-korumasi')) return undefined;
     return takilmaIzle(() => { performansOturumdaAc(); if (ilkKezSoyle()) sadelestiYaz(true); });
-  }, [performans]);
+  }, [performans, etkilerBilinen, korumaAcik]);
 
   // Sayfa değişince içerik bir kez girer: öznitelik kaldırılıp yeniden konunca CSS animasyonu baştan oynar (hareket.css).
   const kok = useRef<HTMLDivElement>(null);

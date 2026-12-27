@@ -333,17 +333,10 @@ describe('Tablo: iskelet satırlar ve satır kaydırma (kart 2090, kararlar 2081
     expect(satir.hasAttribute('data-eylem-acik')).toBe(false);
   });
 
-  it('tablo kipinde ve etki kapatıldıysa satır kaymaz', () => {
+  it('tablo kipinde satır eylemi çizilmez', () => {
     const yap = vi.fn();
     render(<Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(s) => s.no} satirEylemi={{ etiket: () => 'Bitir', simge: 'check', yap }} />);
     expect(screen.queryByRole('button', { name: 'Bitir' })).toBeNull();
-    cleanup();
-    kartKipi();
-    document.documentElement.setAttribute('data-etki-kapali', 'satir-kaydirma');
-    render(<Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(s) => s.no} satirEylemi={{ etiket: () => 'Bitir', simge: 'check', yap }} />);
-    const satir = screen.getAllByRole('row')[1] as HTMLElement;
-    kaydir(satir, 200, 100);
-    expect(satir.hasAttribute('data-eylem-acik')).toBe(false);
   });
 });
 

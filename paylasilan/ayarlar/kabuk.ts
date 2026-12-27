@@ -189,27 +189,6 @@ export const KABUK_AYARLARI = {
     baslik: 'Düğme dalgası',
     aciklama: 'Düğmeye dokunulan yerden kısa bir dalga yayılır.',
   },
-  'kabuk.etki-gantt-yardim': {
-    modul: 'kabuk',
-    tur: 'boolean',
-    varsayilan: true,
-    baslik: 'Gantt sürükleme yardımları',
-    aciklama: 'Atölye çizelgesinde iş sürüklenirken eski yerde kesikli kutu, tezgâh ve saat ipucu, çakışma çerçevesi; iş bilgisi tema uyumlu kartta görünür.',
-  },
-  'kabuk.etki-gantt-kayma': {
-    modul: 'kabuk',
-    tur: 'boolean',
-    varsayilan: true,
-    baslik: 'Gantt kenarda kayma',
-    aciklama: 'Atölye çizelgesinde iş kenara sürüklenince çizelge o yöne kendiliğinden kayar.',
-  },
-  'kabuk.etki-durdur-basili': {
-    modul: 'kabuk',
-    tur: 'boolean',
-    varsayilan: true,
-    baslik: 'Terminalde Durdur için basılı tut',
-    aciklama: "Üretim Terminali'nde Durdur kısa süre basılı tutulunca çalışır; kapalıyken tek dokunuşla duruş nedeni penceresi açılır.",
-  },
   'kabuk.etki-pencere-kayma': {
     modul: 'kabuk',
     tur: 'boolean',
@@ -244,20 +223,6 @@ export const KABUK_AYARLARI = {
     varsayilan: true,
     baslik: 'Bildirim kayması',
     aciklama: 'Bildirim kenardan kayarak gelir; yana itilince kapanır.',
-  },
-  'kabuk.etki-hizli-artis': {
-    modul: 'kabuk',
-    tur: 'boolean',
-    varsayilan: true,
-    baslik: 'Basılı tutunca hızlanan artış',
-    aciklama: 'Artır ve azalt düğmeleri basılı tutulunca değer hızlanarak değişir; terminaldeki sayım düğmeleri bunun dışındadır.',
-  },
-  'kabuk.etki-satir-kaydirma': {
-    modul: 'kabuk',
-    tur: 'boolean',
-    varsayilan: true,
-    baslik: 'Satırı yana kaydırma',
-    aciklama: 'Telefonda liste satırı yana kaydırılınca ekranın verdiği hızlı eylem çıkar.',
   },
   'kabuk.etki-tablo-iskelet': {
     modul: 'kabuk',
@@ -299,7 +264,7 @@ export const KABUK_AYARLARI = {
     tur: 'boolean',
     varsayilan: true,
     baslik: 'Toplu işlem çubuğu',
-    aciklama: 'Tabloda satırlar seçilince altta toplu işlem çubuğu çıkar.',
+    aciklama: 'Tabloda satırlar seçilince altta toplu işlem çubuğu çıkar. Kapatılınca seçim kutuları da kalkar.',
   },
   'kabuk.etki-kisayol-yardimi': {
     modul: 'kabuk',

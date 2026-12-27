@@ -38,7 +38,7 @@ export function Dugme({
   useEffect(() => tekrarDur, []);
   const tekrarBasla = (e: PointerEvent<HTMLButtonElement>) => {
     tekrar.current.oldu = false;
-    if (!basiliTekrar || !onClick || e.button > 0 || !etkiAcik('hizli-artis')) return;
+    if (!basiliTekrar || !onClick || e.button > 0) return;
     const dugme = e.currentTarget;
     let bekle = TEKRAR_ILK_MS;
     const adim = () => {
