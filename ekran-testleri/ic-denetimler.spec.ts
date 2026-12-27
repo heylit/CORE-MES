@@ -78,5 +78,26 @@ test.describe('4881 iç denetimler', () => {
     await page.goBack();
     await expect(page.getByRole('list', { name: 'Biten ve iptal edilenler' })).toContainText(`${no} ·`);
     expect(ag.hatalar).toEqual([]);
+
+    // Kalite bulgunun DÖF'ünü görür ve düzenler ama kapatamaz; yıllık planı görür ama onaylayamaz.
+    await ac(`/denetim-hazirlik/yeni/ic-denetimler?denetim=${String(id)}`);
+    const dof = page.getByRole('list', { name: 'Sorular ve cevaplar' }).getByRole('link', { name: /^DOF-/ });
+    const dofNo = (await dof.textContent())!;
+    await dof.click();
+    await expect(page.getByRole('dialog').getByText(`İç denetim ${no}`)).toBeVisible();
+    await tasma('DÖF');
+    await page.getByRole('dialog').getByRole('button', { name: 'Vazgeç' }).click();
+    const dofSatiri = page.getByRole('row').filter({ hasText: dofNo });
+    await expect(dofSatiri.getByRole('button', { name: 'Düzenle' })).toBeVisible();
+    await expect(dofSatiri.getByRole('button', { name: "DÖF'ü kapat" })).toHaveCount(0);
+    await ac('/denetim-hazirlik/yeni/ic-denetimler');
+    const planlar = page.getByRole('list', { name: 'Yıllık planlar' });
+    await expect(planlar).toBeVisible();
+    await tasma('yıllık plan');
+    await planlar.getByRole('button', { name: /planını gör$/ }).first().click();
+    const planPenceresi = page.getByRole('dialog', { name: /iç denetim planı$/ });
+    await expect(planPenceresi.getByRole('button', { name: 'Kapat' }).first()).toBeVisible();
+    await expect(planPenceresi.getByRole('button', { name: /onayla$/ })).toHaveCount(0);
+    await tasma('plan penceresi (onaysız)');
   });
 });

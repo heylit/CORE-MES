@@ -92,16 +92,31 @@ describe('denetim bulgusunun DÖF\'ü (4881)', () => {
     const pencere = await screen.findByRole('dialog', { name: 'DOF-2030-0009 kapatılsın mı?' });
     for (const metin of ['Örnek neden', 'Örnek faaliyet', 'Etkin', 'Örnek kanıt', 'Örnek eksik kayıt', 'Majör', '8.4']) expect(within(pencere).getByText(metin)).toBeTruthy();
     expect(within(pencere).queryByRole('link', { name: /DNT/ })).toBeNull();
+    // Geri alınamayacağı, bulgudan önce okunur: küçük ekranda kaydırmadan görünen yer pencerenin başıdır.
+    const uyari = within(pencere).getByText('Kapanan kayıt değiştirilemez ve yeniden açılamaz.');
+    expect(uyari.compareDocumentPosition(within(pencere).getByText('Örnek eksik kayıt')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.change(within(pencere).getByLabelText(/^Not/), { target: { value: ' Örnek not ' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'DÖF\'ü kapat' }));
     await waitFor(() => { expect(yazmalar).toEqual([{ yol: '/kalite-merkezi/dof/c9/kapat', govde: { surum: 1, not: 'Örnek not' } }]); });
   });
 
+  it('kapatma reddedilirse pencere ve yazılan not durur, neden bildirimle de söylenir', async () => {
+    kmAc('dof', MUDUR, { capa: [BULGU] }, { ret: (yol) => yol === '/kalite-merkezi/dof/c9/kapat' });
+    fireEvent.click(within(await satir('DOF-2030-0009')).getByRole('button', { name: 'DÖF\'ü kapat' }));
+    const pencere = await screen.findByRole('dialog', { name: 'DOF-2030-0009 kapatılsın mı?' });
+    fireEvent.change(within(pencere).getByLabelText(/^Not/), { target: { value: 'Örnek not' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'DÖF\'ü kapat' }));
+    const neden = (await within(pencere).findByRole('alert')).textContent ?? '';
+    expect(neden).not.toBe('');
+    expect(screen.getAllByText(neden).length).toBeGreaterThan(1);
+    expect(within(pencere).getByLabelText<HTMLTextAreaElement>(/^Not/).value).toBe('Örnek not');
+  });
+
   it('eksik varken kapatma düğmesi çıkmaz, eksik adıyla yazar; ek kanıt sayılır', async () => {
     kmAc('dof', MUDUR, { capa: [{ ...BULGU, etkinlikKanit: '', aksiyon: '' }], belge: [{ _id: 'b1', ad: 'ornek.pdf', bagli: { col: 'capa', id: 'c9' } }] });
     fireEvent.click(within(await satir('DOF-2030-0009')).getByRole('button', { name: 'DÖF\'ü kapat' }));
-    const pencere = await screen.findByRole('dialog', { name: 'DOF-2030-0009 kapatılsın mı?' });
-    expect(within(pencere).getByText('Henüz kapatılamaz. Tamamlanacak: yapılan faaliyet.')).toBeTruthy();
+    const pencere = await screen.findByRole('dialog', { name: 'DOF-2030-0009 henüz kapatılamaz' });
+    expect(within(pencere).getByText('Tamamlanacak: yapılan faaliyet.')).toBeTruthy();
     expect(within(pencere).queryByRole('button', { name: 'DÖF\'ü kapat' })).toBeNull();
   });
 

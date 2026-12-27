@@ -251,6 +251,14 @@ export async function bagliBelgeAdlari(db: Db, koleksiyon: string, kimlik: strin
   return satirlar.map((r) => r.ad);
 }
 
+// Dosyanın ekli olduğu DÖF'lerin gövdeleri.
+export async function dosyaninDofleri(db: Db, dosyaKimligi: string): Promise<Record<string, unknown>[]> {
+  const satirlar = await db.sorgu<{ govde: Record<string, unknown> }>(
+    `SELECT d.govde FROM kalite_merkezi_belge b JOIN kalite_merkezi_belge d ON d.koleksiyon = 'capa' AND d.kimlik = b.govde->'bagli'->>'id'
+      WHERE b.koleksiyon = 'belge' AND b.govde->'bagli'->>'col' = 'capa' AND b.govde->>'assetId' = $1 AND d.govde IS NOT NULL`, [dosyaKimligi]);
+  return satirlar.map((r) => r.govde);
+}
+
 // Koleksiyonda bu numarayı taşıyan dolu kayıt var mı (ortak sayaç dolu numarayı atlar).
 export async function noVarMi(db: Db, koleksiyon: string, no: string): Promise<boolean> {
   const satir = await db.tek<{ var: boolean }>(
