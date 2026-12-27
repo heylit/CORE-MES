@@ -79,7 +79,7 @@ export function BastanKur({ m, kartlar, planYok, kilitYetkisi, baslamisYetkisi, 
       )}
     >
       <div className="tc-pyq-bk">
-        <p className="tc-pyq-bk-not">Sıra yeniden dizilir; plansız emirler de yerleşir. Seçilmeyen siparişlerin sırası korunur; boşalan yere göre saatleri kayabilir.</p>
+        <p className="tc-pyq-bk-not">Sıra yeniden dizilir; plansız emirler de yerleşir. Seçilmeyen siparişlerin sırası korunur, saatleri öne ya da geriye kayabilir.</p>
         <div role="radiogroup" aria-label="Kapsam" className="tc-pyq-bk-kapsam">
           {(['tum', 'geride', 'secili'] as const).map((k) => (
             <button
