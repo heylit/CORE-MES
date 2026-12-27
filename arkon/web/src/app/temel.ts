@@ -61,7 +61,7 @@ export const REASONS0: Reason[] = [
   { code: 'D-03', l: 'Elektrik / kontrol arızası', i: 'bolt', cat: 'u', team: 'bakim', after: 0 }, { code: 'D-04', l: 'Takım / kalıp değişimi', i: 'tool', cat: 'u' },
   { code: 'D-05', l: 'Kalite kontrol bekleniyor', i: 'search', cat: 'u', team: 'kalite', after: 10 }, { code: 'D-06', l: 'Program / CNC hatası', i: 'cpu', cat: 'u', team: 'amir', after: 15 },
   { code: 'D-11', l: 'Operatör yok', i: 'user', cat: 'u', team: 'amir', after: 10 },
-  { code: 'D-07', l: 'Planlı bakım', i: 'gauge', cat: 'p' }, { code: 'D-08', l: 'Mola / yemek', i: 'coffee', cat: 'p' },
+  { code: 'D-07', l: 'Planlı bakım', i: 'gauge', cat: 'p', k: 'bakim' }, { code: 'D-08', l: 'Mola / yemek', i: 'coffee', cat: 'p', k: 'mola' },
   { code: 'D-09', l: 'Toplantı / eğitim', i: 'user', cat: 'p' }, { code: 'D-10', l: 'İş emri yok (plan yok)', i: 'list', cat: 'p' }, { code: 'D-12', l: 'Deneme / numune üretimi', i: 'flag', cat: 'p' }
 ];
 export let REASONS: Reason[] = REASONS0;

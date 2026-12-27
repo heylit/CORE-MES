@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { gizli } from '../gizli.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { zamanSemasi } from '../zaman.ts';
@@ -43,6 +44,7 @@ export const noktaSemasi = z.object({
   // Sunucu her zaman yazar; isteğe bağlı olması alandan önce yazılmış istemci örneklerini kırmamak içindir.
   adresId: z.number().int().nullable().optional(),
   konumlar: z.array(firmaKonumuSemasi).optional(),
+  iz: kayitIziSemasi.optional(),
 });
 export const noktaGovdesi = z.object({
   ad: metinAlani(120), tur: NOKTA_TURU,
@@ -84,6 +86,7 @@ export const aracSemasi = z.object({
   kilometreMaliyeti: ondalikMetinSemasi.nullable(), saatMaliyeti: ondalikMetinSemasi.nullable(), gunlukMaliyet: ondalikMetinSemasi.nullable(),
   // finans.maliyet-oku yoksa maliyet alanları null (180, 200 a).
   varsayilanMaliyet: maliyetOranlariSemasi.nullable(), aktif: z.boolean(), surum: z.number().int(),
+  iz: kayitIziSemasi.optional(),
   // İdari İşler'deki aynı araç; boşsa bağlanmamıştır. Sunucu her zaman yazar.
   idariAracId: z.number().int().nullable().optional(),
 });

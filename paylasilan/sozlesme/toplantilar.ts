@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tesisGunu } from '../tesis-zamani.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
@@ -162,6 +163,7 @@ export const toplantiOzetiSemasi = z.object({
   ilgililer: z.array(ilgiliKayitSemasi),
   katilimciSayisi: z.number().int().nonnegative(),
   acikAksiyon: z.number().int().nonnegative(),
+  iz: kayitIziSemasi.optional(),
 });
 export type ToplantiOzeti = z.output<typeof toplantiOzetiSemasi>;
 // izinler: ekranın düğmeleri; eposta, davet e-postası şu an giderse true (seçenek yalnız o zaman görünür).

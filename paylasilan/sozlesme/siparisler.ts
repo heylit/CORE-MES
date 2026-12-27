@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { secilenFirmaKodu } from './ayarlar.ts';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
@@ -1067,6 +1068,7 @@ export const siparisBirimiSemasi = z.object({
   // Bu birimle girilmiş kalem sayısı; sıfırdan büyükse katsayı ve temel birim değişmez.
   kalemSayisi: z.number().int(),
   surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 export type SiparisBirimi = z.output<typeof siparisBirimiSemasi>;
 export const siparisBirimleriCevabi = z.object({ birimler: z.array(siparisBirimiSemasi), temelBirimler: z.array(z.string()) });
@@ -1096,6 +1098,7 @@ export const odemeSecenegiSemasi = z.object({
   aktif: z.boolean(),
   sira: z.number().int(),
   surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 export type OdemeSecenegi = z.output<typeof odemeSecenegiSemasi>;
 

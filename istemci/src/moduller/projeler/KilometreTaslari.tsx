@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import type {
   KilometreTasi, KilometreTasiEkleGovdesi, KilometreTasiGuncelleGovdesi, ProjeYonetimiCevabi, TabanYenileGovdesi,
 } from '#paylasilan/sozlesme/projeler.ts';
-import { CokSatir, Dugme, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Tablo, kayitIziSutunu, useListeKipi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { GOREV_ISLEMI, bugun, gunFarki, sapmaMetni, tarihMetni } from './gosterim.ts';
@@ -21,6 +21,7 @@ export function KilometreTaslari({ projeId, yonetim, acik }: { projeId: number; 
   const [pencere, pencereYaz] = useState<Pencereler>(null);
   const kapat = () => { pencereYaz(null); };
   const gun = bugun();
+  const kip = useListeKipi();
   const gorevSayisi = (id: number) => yonetim.gorevler.filter((g) => g.kilometreTasiId === id && g.durum !== 'iptal').length;
 
   const sutunlar: Sutun<KilometreTasi>[] = [
@@ -37,8 +38,9 @@ export function KilometreTaslari({ projeId, yonetim, acik }: { projeId: number; 
       return <span className={s !== null && s > 0 ? 'tc-prj-gec' : undefined}>{sapmaMetni(s)}</span>;
     } },
     { anahtar: 'gorev', baslik: 'Görev', mono: true, hizala: 'sag', hucre: (t) => gorevSayisi(t.id) },
+    kayitIziSutunu((t) => t.iz),
     ...(yazabilir ? [{
-      anahtar: 'islem', baslik: 'İşlem', kirilmaz: true, csv: false as const, hucre: (t: KilometreTasi) => (
+      anahtar: 'islem', baslik: 'İşlem', kirilmaz: true, sabit: 'sag' as const, csv: false as const, hucre: (t: KilometreTasi) => (
         <span className="tc-prj-gorunum">
           <Dugme simge="edit" aria-label={`${t.ad}: düzenle`} onClick={() => { pencereYaz({ tur: 'duzenle', tas: t }); }}>Düzenle</Dugme>
           <Dugme simge="clock" aria-label={`${t.ad}: taban tarihi yenile`} onClick={() => { pencereYaz({ tur: 'taban', tas: t }); }}>Taban</Dugme>
@@ -54,7 +56,7 @@ export function KilometreTaslari({ projeId, yonetim, acik }: { projeId: number; 
       sag={yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { pencereYaz({ tur: 'yeni' }); }}>Kilometre taşı ekle</Dugme>}
     >
       <Tablo
-        etiket="Projenin kilometre taşları"
+        etiket="Projenin kilometre taşları" kip={kip}
         sutunlar={sutunlar}
         satirlar={yonetim.kilometreTaslari}
         satirAnahtari={(t) => t.id}

@@ -19,6 +19,7 @@ const DURUS: PlanliDurus = {
   id: 5, surum: 3, baslik: 'Deneme bakım', durusNedeniId: null, kapsam: 'is-merkezi', isMerkeziId: 10, istasyonId: null,
   baslangic: '2026-10-12T05:00:00.000Z', bitis: '2026-10-12T07:00:00.000Z', tekrar: 'haftalik', gunler: [1, 3], tekrarBitis: null,
   aciklama: null, aktif: true, yazan: 'Deneme Planlama', yazildi: '2026-10-10T08:00:00.000Z',
+  iz: { acan: { ad: 'Örnek Açan', zaman: '2026-10-09T08:00:00.000Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-10-10T08:00:00.000Z' } },
 };
 const LISTE: PlanliDurusListeCevabi = { satirlar: [DURUS], sayfa: 1, sayfaBoyu: 50, toplam: 1 };
 
@@ -63,6 +64,14 @@ describe('Planlı duruşlar', () => {
     await waitFor(() => { expect(istenen.at(-1)).toBe('sayfa=1&sayfaBoyu=50&sirala=baslangic&yon=artan'); });
     fireEvent.click(baslik());
     await waitFor(() => { expect(istenen.at(-1)).toBe('sayfa=1&sayfaBoyu=50&sirala=baslangic&yon=azalan'); });
+  });
+
+  it('5047: açan ve son düzenleyen satırda görünür', async () => {
+    sunucuKur(IZLEYEN);
+    ac();
+    const hucre = (await screen.findByRole('table')).querySelector('td[data-baslik="Açan / düzenleyen"]');
+    expect(hucre?.textContent).toMatch(/Örnek Açan.*Örnek Düzenleyen/);
+    expect(hucre?.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir'), 'geniş ekranda karta dönmez').toBe(true);
   });
 
   it('kaydı kapsam ve haftalık günleriyle listeler; yetkisiz kişi ekleme ve silme görmez', async () => {

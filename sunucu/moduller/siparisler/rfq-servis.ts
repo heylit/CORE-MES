@@ -10,7 +10,7 @@ import type {
   Rfq, RfqAyrintisi, RfqDegerlendirmeVerisi, RfqDegerlendirmesi, RfqEkleVerisi, RfqGuncelleVerisi, RfqIptalVerisi, RfqKararVerisi, RfqListesiSuzgeci,
 } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import { firmaKoduSecimi, numaraAl } from '../ayarlar/disari.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { kayitIzleri, kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri, satisBirimleri } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaAdSirasi, firmaAra } from '../musteri-tedarikci/disari.ts';
 import {
@@ -36,12 +36,12 @@ const KISITLAR = {
 
 async function cevir(db: Db, satirlar: RfqSatiri[]): Promise<Rfq[]> {
   const firmalar = await firmaAdlari(db, satirlar.map((s) => s.firma_id));
-  const kisiler = await kisiAdlari(db, satirlar.map((s) => s.olusturan_id));
-  return satirlar.map((s) => ({
+  const izler = await kayitIzleri(db, satirlar.map((s) => ({ acanId: s.olusturan_id, acilis: s.olusturma, duzenleyenId: s.guncelleyen_id, duzenleme: s.guncelleme })));
+  return satirlar.map((s, i) => ({
     id: s.id, no: s.no, musteriRfqNo: s.musteri_rfq_no, durum: s.durum, firmaId: s.firma_id, firmaAd: firmalar.get(s.firma_id) ?? null, firmaKodu: s.firma_kodu, konu: s.konu,
     ilgiliKisi: s.ilgili_kisi, istenenTarih: s.istenen_tarih, sonTarih: s.son_tarih, paraBirimi: s.para_birimi, aciklama: s.aciklama,
     iptalNedeni: s.iptal_nedeni, oncekiDurum: s.onceki_durum, beklemeNotu: s.bekleme_notu, kalemSayisi: s.kalem_sayisi, teklifId: s.teklif_id, teklifNo: s.teklif_no,
-    olusturan: kisiler.get(s.olusturan_id) ?? null, olusturma: s.olusturma, guncelleme: s.guncelleme, surum: s.surum,
+    olusturan: izler[i]?.acan.ad ?? null, olusturma: s.olusturma, guncelleme: s.guncelleme, iz: izler[i], surum: s.surum,
   }));
 }
 

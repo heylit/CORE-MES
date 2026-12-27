@@ -1,5 +1,6 @@
 import { YERLESIMLER, YERLESIM_ADLARI, type Yerlesim } from '../etiket-sabitleri.ts';
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { KARO_TURLERI, PIKTOGRAM_ADLARI } from '../etiket-piktogramlari.ts';
 import { OZEL_OLCU_SINIRI } from '../etiket-sabitleri.ts';
 
@@ -232,6 +233,7 @@ export const yaziciSemasi = z.object({
   sade: z.boolean(),
   aktif: z.boolean(),
   surum: z.number().int(),
+  iz: kayitIziSemasi.optional(),
 });
 export type Yazici = z.infer<typeof yaziciSemasi>;
 

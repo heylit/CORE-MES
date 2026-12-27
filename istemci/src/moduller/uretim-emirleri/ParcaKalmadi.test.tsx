@@ -141,7 +141,7 @@ describe('5312 parça kalmadı: emir sayfası', () => {
       fireEvent.click(within(p).getByRole('button', { name: 'Emri kapat' }));
       await waitFor(() => { expect(istekler.find((i) => i.yol === '/adimli-emirler/1/kapat')?.govde).toEqual({ surum: 7 }); });
       expect(await screen.findByText('ORN-1 sağlamsız bitti; kapanış onayı bekliyor.')).toBeTruthy();
-      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
     });
 
     it('telafiyi açamayan kişiye yol söylenmez; telafisi açılmışsa eksik yazılmaz; öteki dalın yarı mamulü yazılır (T2, T8, T9)', async () => {

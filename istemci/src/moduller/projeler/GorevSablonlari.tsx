@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   KontrolKosulu, Sablon, SablonDayanagi, SablonEkleGovdesi, SablonGuncelleGovdesi, SablonKalemi, SablonKalemiGovdesi, SablonListesiCevabi,
 } from '#paylasilan/sozlesme/projeler.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Tablo, type Secenek, type Sutun } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Tablo, kayitIziSutunu, type Secenek, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { HazirlikAdimlari } from './HazirlikAdimlari.tsx';
 import { SuzgecAlanlari, suzgecOzeti, useOperasyonTipleri } from './Suzgec.tsx';
@@ -70,6 +70,7 @@ function SablonListesi() {
         <span className="tc-prj-soluk">Sürüm {s.surum}</span>
       </span>
     ), csv: (s) => (s.varsayilan ? 'Varsayılan' : s.etkin ? 'Etkin' : 'Kapalı') },
+    kayitIziSutunu((s) => s.iz),
   ];
   return (
     <Kart

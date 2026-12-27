@@ -66,13 +66,19 @@ describe('Toplantılar (3448)', () => {
   it('liste satırı toplantıyı açar; yazma izni yoksa "Toplantı ekle" yoktur', async () => {
     const cevap: ToplantiListesiCevabi = {
       toplantilar: [{ id: 7, baslik: 'ORN-Haftalık termin', tur: 'uretim', sablon: null, baslangic: '2026-11-21T06:30:00Z', bitis: '2026-11-21T07:15:00Z', yer: null,
-        durum: 'planlandi', duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' }, konuTuru: 'serbest', ilgililer: [], katilimciSayisi: 3, acikAksiyon: 0 }],
+        durum: 'planlandi', duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' }, konuTuru: 'serbest', ilgililer: [], katilimciSayisi: 3, acikAksiyon: 0,
+        iz: { acan: { ad: 'ORN-Düzenleyen', zaman: '2026-11-20T06:30:00Z' }, duzenleyen: { ad: 'ORN-Değiştiren', zaman: '2026-11-20T07:30:00Z' } } }],
       izinler: { yaz: false, eposta: false },
     };
     vi.stubGlobal('fetch', vi.fn(async () => json(200, cevap)));
     ac(<Toplantilar kok="/profil/toplantilarim" />);
     expect((await screen.findAllByText('ORN-Haftalık termin')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Toplantı ekle' })).toBeNull();
+    // 5047: ayrı "Düzenleyen" sütunu yok; düzenleyen, toplantıyı açandır.
+    const basliklar = screen.getAllByRole('columnheader').map((b) => b.textContent ?? '');
+    expect(basliklar.filter((b) => /düzenleyen/i.test(b))).toHaveLength(1);
+    expect(screen.getByText('ORN-Düzenleyen')).toBeTruthy();
+    expect(screen.getByText('ORN-Değiştiren')).toBeTruthy();
   });
 
   it('ana sayfa ilgili kayıt sütununu bağlantıyla, gizli kaydı "Kayıt gizli" diye gösterir; tür çipi o türde kaydı olanları bırakır (4142-3)', async () => {

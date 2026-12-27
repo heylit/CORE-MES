@@ -1,3 +1,4 @@
+import type { DurusAnahtari } from '#paylasilan/sozlesme/durus-nedenleri-sabitleri.ts';
 import { tatilleriOku, type Tatiller } from '../../../../../../arkon/web/src/data/tatil.ts';
 import { nedenKaynagi } from '../../../../../../arkon/web/src/app/neden-kaynagi.ts';
 import { VARSAYILAN_KURALLAR, YERLESIK_DURUS_NEDENLERI, YERLESIK_HURDA_NEDENLERI, nedenDurumu } from './sabitler.ts';
@@ -78,6 +79,9 @@ export async function ayarlariOku(kaynak: AyarKaynagi, onceki: ArkonAyarlari = I
 
 export const durusNedeni = (a: Pick<ArkonAyarlari, 'durusNedenleri'>, kod: string | null | undefined): DurusNedeni | null =>
   a.durusNedenleri.find((r) => r.code === kod) ?? null;
+// Ekranın kendiliğinden seçtiği neden: numara ve ad yöneticinin elinde değişir, anahtar değişmez. Pasif neden seçilmez.
+export const anahtarliNeden = (a: Pick<ArkonAyarlari, 'durusNedenleri'>, anahtar: DurusAnahtari): DurusNedeni | null =>
+  a.durusNedenleri.find((r) => r.k === anahtar && r.active !== false) ?? null;
 export const planliNedenMi = (a: Pick<ArkonAyarlari, 'durusNedenleri'>, kod: string | null | undefined): boolean => durusNedeni(a, kod)?.cat === 'p';
 export const hurdaNedeni = (a: Pick<ArkonAyarlari, 'hurdaNedenleri'>, kod: string | null | undefined): ScrapReason | null =>
   a.hurdaNedenleri.find((r) => r.code === kod) ?? null;

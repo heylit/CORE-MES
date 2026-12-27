@@ -3,6 +3,7 @@
  * formla aynı; kod ve CSS alınmadı. Kurum adı, logo, doküman no, revizyon ve gizlilik ayardan gelir; boş ayar boş hücre basar, uydurulmaz.
  * Bütün metin esc'den geçer (yazdırma penceresine betik girmez).
  */
+import { kalemSartnameAyrintilari } from "#paylasilan/satin-alma-belgeleri.ts";
 import { esc } from "./util.ts";
 
 /** Üst bant ve alt bilgi alanları; boş metin boş hücredir. */
@@ -28,6 +29,9 @@ export const bilgi = (l: readonly (readonly [string, string])[]): string =>
 /** Kalın ilk satır, altında düz satırlar; boş satır basılmaz. */
 export const satirlar = (ilk: string, alt: readonly string[]): string =>
   `<div class="ekf-b">${esc(ilk)}</div>${alt.filter((x) => x.trim() !== "").map((x) => `<div>${esc(x)}</div>`).join("")}`;
+/** 5314: fason kalemlerin şartname ayrıntısı, kalem tablosunun altında; metin sunucu PDF'iyle ortaktır. Şartname yoksa boş metin. */
+export const sartnameAyrintilari = (kalemler: Parameters<typeof kalemSartnameAyrintilari>[0]): string =>
+  kalemSartnameAyrintilari(kalemler).map((s) => `<div class="ekf-giris"><div class="ekf-b">${esc(s.baslik)}</div>${s.satirlar.map((x) => `<div>${esc(x)}</div>`).join("")}</div>`).join("");
 /** Alt bilgi: gizlilik ve kurumun uyarı metni. */
 export const altBilgi = (a: BelgeBandi): string =>
   a.gizlilik || a.uyari ? `<div class="ekf-alt"><div class="ekf-ho">${esc(a.gizlilik)}</div><div class="ekf-uy">${esc(a.uyari)}</div></div>` : "";

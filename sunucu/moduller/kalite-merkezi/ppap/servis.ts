@@ -13,7 +13,7 @@ import { KM_YETERLILIK_OLCUM_SINIRI } from '#paylasilan/sozlesme/kalite-merkezi-
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import type { z } from 'zod';
 import { aletlerVeKayitlari } from '../../kalibrasyon/disari.ts';
-import { kisiAdlari, kisiGorevi } from '../../kisiler/disari.ts';
+import { izleriEkle, kisiAdlari, kisiGorevi } from '../../kisiler/disari.ts';
 import { firmaAdlari, firmaAra, firmaOzeti } from '../../musteri-tedarikci/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emrinPartiBelgeleri, emrinPartileri, partiKimlikleri } from '../../stok/disari.ts';
@@ -68,7 +68,8 @@ async function ozetler(db: Db, satirlar: readonly sorgular.DosyaSatiri[]): Promi
 }
 
 export async function liste(db: Db, malzemeNo: number | null): Promise<PpapListeCevabi> {
-  return { dosyalar: await ozetler(db, await sorgular.dosyalar(db, malzemeNo)) };
+  const dosyalar = await ozetler(db, await sorgular.dosyalar(db, malzemeNo));
+  return { dosyalar: await izleriEkle(db, dosyalar, await sorgular.dosyaIzleri(db, dosyalar.map((d) => d.id))) };
 }
 
 // 3975-2: APQP sekmesi parçanın en yeni PPAP dosyasını gösterir (açık ya da kapalı); dosya yoksa null.

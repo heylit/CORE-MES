@@ -117,3 +117,5 @@ VARSAYIM: yoksayma ve geri alma sürümsüzdür (kayıt yalnız eklenir ya da si
 - `belgeler/:tur/gonder` başarılı gönderimden sonra aynı kaydı yapar; reddedilen gönderim yazmaz (`belge-epostasi-uc.test.ts` "T1", "4450"). `ek-bagla` proformayı aynı klasöre yazar; ekten kaldırılan proforma klasörde kalır (`satin-alma.test.ts` 3404).
 - Ortak Dosyalar yazma hatası satın alma işlemini durdurmaz (Uyarıyla geç): gönder ve taslakta belge üretimi dahil bütün kayıt ara noktadadır, beklenmeyen hata da açılamayan satırına düşer (`belge-epostasi-uc.test.ts` "4517 Risk 2"). Yazılamayan belgenin içeriği bağlı kalır, sahipsiz temizliği silmez ("4517 Risk 1").
 
+## Fason kalemin şartnamesi (5314)
+- `kalemBaglari[].fason.sartnameler` iş emrine sabitlenen şartnamenin tedarikçi belgesine basılan metnidir; `satin-alma.oku` taşıyan talep verisinde görür, belgeyi `satin-alma.yaz` üretir. Yalnız kendi talebini görene gitmez (`talepEdenGorunumu`, `kurallar.test.ts` 2429-ekran b; `belge-pdf-uc.test.ts` "5314"). Terminal notu, değişiklik notu, müşteri ve müşteri belge no bu alana hiç girmez (`kalem-sartnamesi-kurallar.ts`).

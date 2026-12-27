@@ -685,8 +685,11 @@ export const kalemBagiCikisSemasi = z.object({
   fason: z.object({
     isEmriId: z.number().int(), uretimEmriId: z.number().int().nullable(), emirNo: z.string().nullable(), opNo: z.number().int().nullable(),
     adim: z.string().nullable(), firmaId: z.number().int().nullable(), firmaAdi: z.string().nullable(),
+    // 5314: iş emrine sabitlenen şartnameler, tedarikçi belgesine basılacak metinle; şartnamesiz adımda ve talep edende alan gelmez.
+    sartnameler: z.array(z.object({ ad: z.string(), ayrinti: z.array(z.string()) })).optional(),
   }).nullable(),
 });
+export type KalemSartnamesi = NonNullable<NonNullable<z.output<typeof kalemBagiCikisSemasi>['fason']>['sartnameler']>[number];
 export type KalemBagiCikisi = z.output<typeof kalemBagiCikisSemasi>;
 // 2414 a: birleştirilmiş kaynak talep, birleşik talebi gösterir; birleşik talep kaynaklarını alt dal olarak taşır. Yalnız çıkışta.
 export const birlesmeSemasi = z.object({ talepId: uuid, no: z.string(), durum: z.enum(TALEP_DURUMLARI) });

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { FirmaKodlariCevabi, FirmaKodu } from '#paylasilan/sozlesme/ayarlar.ts';
+import type { FirmaKodlariCevabi, FirmaKoduSatiri } from '#paylasilan/sozlesme/ayarlar.ts';
 import { Secim } from '../arayuz/index.ts';
 import { api } from './api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -8,7 +8,7 @@ import { anahtarlar } from './anahtarlar.ts';
 const TAZE_SURE = 5 * 60 * 1000;
 
 export interface FirmaKodlari {
-  readonly kodlar: readonly FirmaKodu[];
+  readonly kodlar: readonly FirmaKoduSatiri[];
   // Varsayılan kod; liste boşsa null. Yeni kaydın seçimi bununla dolu gelir.
   readonly varsayilan: string | null;
   readonly yuklendi: boolean;
