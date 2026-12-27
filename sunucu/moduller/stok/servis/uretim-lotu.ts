@@ -19,6 +19,7 @@ import {
 import { artanIstekleriniUzlastir } from './artan-istegi.ts';
 import { dusumDenetle } from './hareket.ts';
 import { adimdakiParcaPayi, kaynakSatirlari, payAyir, payBol, payGeriKoy, payReddet, payiLotaTasi, type DonenPay } from './hatali-pay.ts';
+import { acikHataliTeslimleriKapat, hataliyiYenidenYolla } from './kaliteye-teslim.ts';
 import { katildigiEmir, lotuEmriyle, lotunEmriniKilitle } from './kol-emri.ts';
 import { ayrilanAdet } from './lot-adedi.ts';
 import { adlar, bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, partiRevizyonu, siraliKilitle, uretimPartisi } from './ortak.ts';
@@ -204,23 +205,25 @@ export async function sepetteDogur(
 // o konumdadır; araya giren düşüm varsa komut 409 ile döner.
 // D5: bölmede statü ve kalite korunur (verilmezse hazırlıktaki gibi statüsüz, serbest).
 export async function lotaDevret(db: Db, kisiId: number, d: ({ lotNo: string } | { aciklama: string }) & {
-  malzemeId: number; konumId: number; kaynakParti: number; hedefParti: number; miktar: string; uretimEmriId: number; statuId?: number | null; kalite?: KaliteDurumu; hedefKalite?: KaliteDurumu;
+  malzemeId: number; konumId: number; hedefKonumId?: number; kaynakParti: number; hedefParti: number; miktar: string; uretimEmriId: number; statuId?: number | null;
+  kalite?: KaliteDurumu; hedefKalite?: KaliteDurumu;
 }): Promise<number> {
   const statuId = d.statuId ?? null;
+  const hedefKonumId = d.hedefKonumId ?? d.konumId;
   const kalite = d.kalite ?? 'serbest';
   const hedefKalite = d.hedefKalite ?? kalite;
   await siraliKilitle(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.kaynakParti, statuId, kaliteDurumu: kalite },
-    { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.hedefParti, statuId, kaliteDurumu: hedefKalite });
+    { malzemeId: d.malzemeId, konumId: hedefKonumId, partiId: d.hedefParti, statuId, kaliteDurumu: hedefKalite });
   const b = await sorgular.bakiyeKilitle(db, d.malzemeId, d.konumId, d.kaynakParti, statuId, kalite);
   dusumDenetle(b?.miktar ?? '0', d.miktar, false);
   const id = await sorgular.hareketYaz(db, hareket({
-    tur: 'transfer', malzemeId: d.malzemeId, miktar: d.miktar, kisiId, partiId: d.kaynakParti, partiSecimi: 'kisi', hedefPartiId: d.hedefParti,
-    kaynakKonumId: d.konumId, hedefKonumId: d.konumId, uretimEmriId: d.uretimEmriId, aciklama: 'aciklama' in d ? d.aciklama : `Üretim lotu ${d.lotNo}`,
+    tur: 'transfer', malzemeId: d.malzemeId, miktar: d.miktar, kisiId, partiId: d.kaynakParti, partiSecimi: 'kisi', ...(d.hedefParti === d.kaynakParti ? {} : { hedefPartiId: d.hedefParti }),
+    kaynakKonumId: d.konumId, hedefKonumId, uretimEmriId: d.uretimEmriId, aciklama: 'aciklama' in d ? d.aciklama : `Üretim lotu ${d.lotNo}`,
     ...(d.kalite === undefined ? {} : { kaynakStatuId: statuId, hedefStatuId: statuId, kaynakKaliteDurumu: kalite, hedefKaliteDurumu: hedefKalite }),
   }));
   const fark = binde(d.miktar);
   await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.kaynakParti, statuId, kaliteDurumu: kalite, fark: -fark });
-  await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.hedefParti, statuId, kaliteDurumu: hedefKalite, fark, ilkGiris: b?.ilkGiris ?? null });
+  await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: hedefKonumId, partiId: d.hedefParti, statuId, kaliteDurumu: hedefKalite, fark, ilkGiris: b?.ilkGiris ?? null });
   return id;
 }
 
@@ -503,6 +506,8 @@ export async function kapananLotStogunuTasi(db: Db, kisiId: number, uretimEmriId
 // geri alınmaz (numara yeniden verilmez). Kararlı ya da izli -K reddedilir: bütün iptal geri alınır.
 export const KARANTINA_IPTAL_EDILEMEZ = (lotNo: string): string => `${lotNo} lotunda kalite kararı ya da hareket var; hatalı kaydı kaliteden düzeltilir.`;
 export const KARANTINA_BOLUNEMEZ = (lotNo: string): string => `${lotNo} lotunda karar ya da hareket var; bütün adede tek karar verilir.`;
+const KARAR_VERILDI = 'Kalite kararı verildi';
+const KARAR_BOLDU = 'Kalite kararı parçayı böldü';
 export async function karantinaIptal(db: Db, g: { hataliKaydiId: number; kisiId: number }): Promise<{ lot: { id: number; lotNo: string } | null }> {
   const kId = await sorgular.karantinaLotuBul(db, g.hataliKaydiId);
   if (kId === null) return { lot: null };
@@ -528,6 +533,7 @@ export async function karantinaBol(db: Db, g: { hataliKaydiId: number; ayrilanKa
   const kokId = await sorgular.lotunKoku(db, k.id);
   if (ustId === null || kokId === null) throw cakisma(KARANTINA_BOLUNEMEZ(k.uretimLotNo));
   await sorgular.refakatPartisiBul(db, ustId, true);
+  const yoldaki = await acikHataliTeslimleriKapat(db, g.kisiId, g.hataliKaydiId, KARAR_BOLDU);
   await sorgular.karantinaBaginiCoz(db, k.id);
   const yeni: { id: number; lotNo: string; uretimEmriId: number; adet: number }[] = [];
   for (const [kayitId, adet] of [[g.ayrilanKayitId, g.ayrilan], [g.hataliKaydiId, g.kalan]] as const) {
@@ -544,6 +550,8 @@ export async function karantinaBol(db: Db, g: { hataliKaydiId: number; ayrilanKa
     yeni.push({ id, lotNo, uretimEmriId: k.uretimEmriId, adet });
   }
   await payBol(db, g.kisiId, k.id, yeni[0]!, yeni[1]!);
+  await hataliyiYenidenYolla(db, yoldaki, g.ayrilanKayitId, yeni[0]!);
+  await hataliyiYenidenYolla(db, yoldaki, g.hataliKaydiId, yeni[1]!);
   if ((await sorgular.refakatPartisiIptal(db, k.id, k.surum, g.kisiId)) === null) throw cakisma(KARANTINA_BOLUNEMEZ(k.uretimLotNo));
 }
 
@@ -589,6 +597,7 @@ async function karantinaLotuKarari(db: Db, g: KarantinaKarariIstegi, redKalkar: 
     if (ayni.length === 1) kId = ayni[0]!;
     else return (await sorgular.bagsizKarantinaLotlari(db, emirler, g.adet, null)).length === 0 ? yok : { ...yok, uyari: KARANTINA_BAGSIZ };
   }
+  await acikHataliTeslimleriKapat(db, g.kisiId, g.hataliKaydiId, KARAR_VERILDI);
   const k = await lotKilitle(db, kId);
   if (k === null || k.uretimLotNo === null || !karantinaLotuMu(k.uretimLotNo)) return yok;
   if (k.kaliteKarari !== null) throw cakisma(`${k.uretimLotNo} lotunun kalite kararı verilmiş (${KALITE_KARARI_ADI[k.kaliteKarari] ?? k.kaliteKarari}).`);
@@ -601,7 +610,7 @@ async function karantinaLotuKarari(db: Db, g: KarantinaKarariIstegi, redKalkar: 
   if (g.karar === 'rework' && kaynak !== null) await sorgular.refakatPartisiBul(db, kaynak.id, true);
   let donen: DonenPay[] = [];
   if (g.karar === 'red') await payReddet(db, g.kisiId, { id: k.id, lotNo: k.uretimLotNo, uretimEmriId: k.uretimEmriId });
-  else donen = await kaynagaDon(db, g.kisiId, k.id);
+  else donen = await kaynagaDon(db, g.kisiId, k.id, g.parcaninAdimi?.istasyonId ?? null);
   if (k.adet !== g.adet) {
     await denetimYaz(db, {
       kisiId: g.kisiId, yontem: 'POST', yol: '/stok/uretim-lotlari/kalite-karari', parametre: {}, modul: 'stok',
@@ -662,19 +671,19 @@ async function reworkPayiTasi(db: Db, g: KarantinaKarariIstegi, l: { kId: number
   return null;
 }
 // Hatalı lotunun ayrıldığı lot: karantina soyunun üstü (tek); numarası sonradan değiştiyse bugünkü lotu (hatalı parçanın girdisi ondadır).
-async function karantinaKaynagi(db: Db, kId: number): Promise<LotOzeti | null> {
+export async function karantinaKaynagi(db: Db, kId: number): Promise<LotOzeti | null> {
   const ust = (await sorgular.lotUstleri(db, [kId]))[0];
   const r = ust === undefined ? null : await sorgular.etkinRefakatPartisiBul(db, ust.ust);
   return r === null || r.uretimLotNo === null ? null : { id: r.id, lotNo: r.uretimLotNo };
 }
 
-// Ayrılan pay kaynak lotun bugünkü numarasına döner; payı ayrılmamış lotta hareket yazılmaz.
-async function kaynagaDon(db: Db, kisiId: number, kId: number): Promise<DonenPay[]> {
+// Ayrılan pay kaynak lotun bugünkü numarasına döner; payı ayrılmamış lotta hareket yazılmaz. istasyonId: kararın düşümünü yazacağı istasyon.
+async function kaynagaDon(db: Db, kisiId: number, kId: number, istasyonId: number | null = null): Promise<DonenPay[]> {
   const ust = (await sorgular.lotUstleri(db, [kId]))[0];
   const kaynak = ust === undefined ? null : await sorgular.etkinRefakatPartisiBul(db, ust.ust);
   if (kaynak === null || kaynak.uretimLotNo === null) return [];
   await sorgular.refakatPartisiBul(db, kaynak.id, true);
-  return payGeriKoy(db, kisiId, kId, { id: kaynak.id, lotNo: kaynak.uretimLotNo, uretimEmriId: kaynak.uretimEmriId, malzemeId: kaynak.malzemeId });
+  return payGeriKoy(db, kisiId, kId, { id: kaynak.id, lotNo: kaynak.uretimLotNo, uretimEmriId: kaynak.uretimEmriId, malzemeId: kaynak.malzemeId }, istasyonId === null ? null : await sorgular.istasyonKonumu(db, istasyonId));
 }
 
 // ---- D5c2: sayım üretim lotunda mı (KURGU T8; Risk D5c2 koşul 2) -------------------------------------------------------------------

@@ -44,6 +44,7 @@ import { konumunAcikEtiketleri } from './etiket-payi.ts';
 import { istasyondakiHatalilar } from './hatali-parcalar.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
+import { hataliTeslimininKaydi } from '../hatali-pay-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { elleVerilebilirMi } from './elle-payi.ts';
 import { hareketinAkisTeslimi } from '../sorgular/uretim-akisi/sorgular.ts';
@@ -832,7 +833,7 @@ export async function toplamaHedefiGoster(db: Db, toplamaId: number) {
   if (h === null || h.istasyonId === null) return h;
   return { ...h, kod: (await istasyonKodlari(db, [h.istasyonId])).get(h.istasyonId) ?? h.kod };
 }
-async function teslimleriAdlandir(db: Db, satirlar: TeslimHam[]): Promise<Teslim[]> {
+export async function teslimleriAdlandir(db: Db, satirlar: TeslimHam[]): Promise<Teslim[]> {
   const ad = await adlar(db, satirlar.map((t) => t.malzemeId));
   const sureDk = satirlar.some((t) => t.durum === 'yolda') ? await sistemAyariOku(db, 'stok.yolda-suresi-dk') : null;
   const uclar = new Map((await sorgular.teslimUclari(db, [...new Set(satirlar.flatMap((t) => [t.kaynakKonumId, t.hedefKonumId]))])).map((u) => [u.konumId, u]));
@@ -843,8 +844,9 @@ async function teslimleriAdlandir(db: Db, satirlar: TeslimHam[]): Promise<Teslim
   const etiketleri = (id: number) => { const b = baglar.filter((x) => x.teslimId === id); return b.length === 0 ? {} : { uretimEtiketleri: b.map((x) => ({ no: x.etiketNo, miktar: x.miktar })) }; };
   const kartla = await kartlaGidenTeslimler(db, satirlar.flatMap((t) => (t.partiId !== null && t.statuId === null ? [t.id] : [])));
   const kartiyla = (id: number) => { const k = kartla.get(id); return k === undefined ? {} : { malzemeKarti: k }; };
+  const hatalisi = (kaynakKimligi: string) => { const hataliKaydiId = hataliTeslimininKaydi(kaynakKimligi); return hataliKaydiId === null ? {} : { hataliKaydiId }; };
   return satirlar.map((t) => ({
-    ...etiketleri(t.id), ...kartiyla(t.id),
+    ...etiketleri(t.id), ...kartiyla(t.id), ...hatalisi(t.kaynakKimligi),
     id: t.id, no: t.no, malzemeId: t.malzemeId, malzemeAd: ad.get(t.malzemeId) ?? null, miktar: t.miktar, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kaliteDurumu,
     kaynak: uc(t.kaynakKonumId), hedef: uc(t.hedefKonumId), uretimEmriId: t.uretimEmriId, istekId: t.istekId, aciklama: t.aciklama, durum: t.durum,
     alinan: t.alinan, redNedeni: t.redNedeni, gonderenAd: kisiler.get(t.gonderenKisiId) ?? null,

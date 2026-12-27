@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import { hataliLotOrtami, type Kurulum, type Lot } from './hatali-lot-ortak.test.ts';
+import { kaliteyeTeslimEt, teslimAl, teslimReddet } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
 // 5349: -H'nin stoğu emrin kullanılacak, gidecek ya da gelecek parçası sayılmaz. Her okuma üç hâlde koşar: olduğu gibi, -H'nin satırı hiç yokken ve
 // -H işaretsizken. İlk ikisi aynı olmalıdır; üçüncüsü farklı çıkmıyorsa sahne o okumayı ölçmüyordur.
 describe('stok: hatalı lotun stoğu öteki okumalarda görünmez (gerçek PostgreSQL)', () => {
-  const { basla, bitir, ekle, hatali, karar, kur, o, say, tasi } = hataliLotOrtami('stok_hatali_gorunmez');
+  const { basla, bitir, ekle, hatali, istasyon, karar, kisi, kur, o, say, tasi } = hataliLotOrtami('stok_hatali_gorunmez');
 
   type Yer = 'istasyon' | 'karantina' | 'raf';
   interface Sahne { x: Kurulum; konum: number; statu: number | null; kayit: number }
@@ -41,6 +42,23 @@ describe('stok: hatalı lotun stoğu öteki okumalarda görünmez (gerçek Postg
   const HAREKETLER: Record<string, (db: Db, s: Sahne) => Promise<{ partiId: number | null }[]>> = {
     'işlerin istasyondaki neti': (db, s) => sorgular.emirlerinIstasyonNetleri(db, [s.x.e]),
     'kalitenin neti': (db, s) => sorgular.kaliteNetleri(db, s.x.hm, s.statu, KB),
+  };
+
+  // Teslimden okuyanlar: -H'nin kaliteye giden teslimi emrin gelen, giden ya da beklenen malzemesi değildir. Sahne, okumanın teslimsiz hâlini
+  // teslimi başka bir teslim gibi (kimliği değişmiş) gösteren hâliyle karşılaştırır.
+  const TESLIMLER: Record<string, (db: Db, s: Sahne & { hedef: number; hedefIst: number }) => Promise<unknown>> = {
+    'istasyondan giden, hâl başına': (db, s) => sorgular.konumdanEmirTeslimleri(db, s.konum, s.x.e),
+    'istasyondan giden listesi': async (db, s) => (await sorgular.konumdanEmirTeslimListesi(db, s.konum, s.x.e, 50)).map((t) => t.id),
+    'istasyona yoldaki': (db, s) => sorgular.istasyonlaraYoldaki(db, [s.hedefIst]),
+    'istasyonlardan çıkan': (db, s) => sorgular.istasyonlardanEmirTeslimleri(db, [s.x.e]),
+    'basılacak malzeme etiketi': (db) => sorgular.etiketTeslimleri(db, '2000-01-01T00:00:00Z'),
+    'istasyondan teslim edilen toplam': (db, s) => sorgular.konumdanTeslimEdilen(db, s.konum, s.x.e),
+    'gelecek hammadde': (db, s) => sorgular.emrinGelecekHammaddesi(db, { malzemeId: s.x.hm, konumId: s.hedef, uretimEmriId: s.x.e }),
+    'net teslim': (db, s) => sorgular.emrinNetTeslimi(db, s.x.e, [s.x.hm]),
+    'teslim alınan': (db, s) => sorgular.emirlerinTeslimAlinani(db, [s.x.e]),
+    'emrin teslimleri': (db, s) => sorgular.emirTeslimleri(db, [s.x.e], []),
+    'kaynağında kalan': (db) => sorgular.kaynagindaKalanTeslimler(db, 10),
+    'eksi satırın beklediği teslim': (db, s) => sorgular.parcaninBekleyenTeslimiVarMi(db, { malzemeId: s.x.hm, konumId: s.konum, partiId: null, statuId: s.statu, kaliteDurumu: 'serbest', emirler: [s.x.e] }),
   };
 
   const geriAl = Symbol('geri al');
@@ -92,6 +110,34 @@ describe('stok: hatalı lotun stoğu öteki okumalarda görünmez (gerçek Postg
       }
       // Sevk satırı yalnız son hâldeki (statüsüz) parçayı, istasyon hâli yalnız hâl veren rotayı okur.
       assert.deepEqual(olcmeyen, statulu ? ['malzemenin sevk satırları'] : ['gönderilecek işin istasyondaki hâli']);
+    });
+  }
+
+  for (const statulu of [false, true]) {
+    test(`H9 ${statulu ? 'hâl veren' : 'hâl vermeyen'} rota: kaliteye giden teslim yoldayken, alınınca ve reddedilince teslim okumalarında görünmez`, async () => {
+      const s = await sahneKur(statulu, false);
+      const y = await kisi('yonetici');
+      const parti = await ekle('SELECT id::int FROM stok_parti WHERE refakat_partisi_id = $1', [s.hLot.id]);
+      const kalite = await istasyon();
+      await o().sahip.sorgu("UPDATE istasyon SET tip = 'kalite' WHERE id = $1", [kalite.id]);
+      const olculen = new Set<string>();
+      for (const durum of ['yolda', 'teslim', 'red'] as const) {
+        for (const [ad, oku] of Object.entries(TESLIMLER)) {
+          const uc = (hazirla: (db: Db) => Promise<unknown>) => denemede(async (db) => { await hazirla(db); return oku(db, { ...s, hedef: kalite.konum, hedefIst: kalite.id }); });
+          const gonder = async (db: Db): Promise<void> => {
+            const [t] = (await kaliteyeTeslimEt(db, y, s.kayit, { hedefIstasyonId: kalite.id })).teslimler;
+            if (durum === 'teslim') await teslimAl(db, y, t!.id, { surum: t!.surum, alinan: t!.miktar });
+            if (durum === 'red') await teslimReddet(db, y, t!.id, { surum: t!.surum, neden: 'ORN' });
+          };
+          const yokken = await uc(() => Promise.resolve());
+          assert.deepEqual(await uc(gonder), yokken, `${ad} (${durum})`);
+          const baska = await uc(async (db) => { await gonder(db); await db.sorgu("UPDATE stok_teslim SET kaynak_kimligi = 'kisi:0:' || id WHERE parti_id = $1", [parti]); });
+          try { assert.notDeepEqual(baska, yokken); } catch { continue; }
+          olculen.add(ad);
+        }
+      }
+      // Hammadde beklentisi yalnız hâlsiz parçayı okur; hâlsiz parça lotun kartıyla gittiği için etiketi zaten beklemez.
+      assert.deepEqual(Object.keys(TESLIMLER).filter((ad) => !olculen.has(ad)), statulu ? ['gelecek hammadde'] : ['basılacak malzeme etiketi']);
     });
   }
 });

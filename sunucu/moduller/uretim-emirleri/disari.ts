@@ -1334,6 +1334,8 @@ export {
   stokYansimasiDinle,
 } from './sayim-olayi.ts';
 export { hataliLotlariCozucusuKaydet, type HataliLotlariCozucusu } from './hatali-parca.ts';
+// 5349: hatalı parçanın kaliteye teslimi stoktadır; kayıt bilgisini buradan alır, kilidini, geri alma engelini ve yerini buraya bağlar.
+export { type HataliTeslimBilgisi, hataliIptalEngeliKaydet, hataliTeslimKilidiKaydet, hataliTeslimeKilitle, hataliYerleriCozucusuKaydet } from './hatali-parca.ts';
 export { fasonGkkReddiCozucusuKaydet, type FasonGkkReddiCozucusu } from './telafi.ts';
 export {
   type KarantinaCozucusu,
