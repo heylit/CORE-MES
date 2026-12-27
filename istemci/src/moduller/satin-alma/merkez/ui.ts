@@ -1756,7 +1756,7 @@ ACTIONS["order-invoices"] = (el, r) => {
   if (!os.length) { toast("Siparişte tedarikçi yok."); return; }
   faturaSiparisi = { talepId: r.id, teklifId: os[0]!.qid };
   openModal(`<div class="mh"><h2>Siparişin faturaları</h2></div><div class="mb"><p class="small muted">Fatura Finans sayfasında girilir; burada siparişin tedarikçisinin alış faturası siparişe bağlanır. Başka siparişe bağlı fatura önce oradan kaldırılır.</p>
-    ${os.length > 1 ? `<label class="f"><span>Sipariş</span><select id="fi-order">${os.map(o => `<option value="${o.qid}">${esc(supName(o.q))}${siparisEtiketi(o) ? `, ${esc(siparisEtiketi(o))}` : ""}</option>`).join("")}</select></label>` : `<p><b>${esc(supName(os[0]!.q))}</b>${siparisEtiketi(os[0]!) ? `, ${esc(siparisEtiketi(os[0]!))}` : ""}</p>`}
+    ${os.length > 1 ? `<label class="f"><span>Sipariş</span><select id="fi-order" data-yazi-degil>${os.map(o => `<option value="${o.qid}">${esc(supName(o.q))}${siparisEtiketi(o) ? `, ${esc(siparisEtiketi(o))}` : ""}</option>`).join("")}</select></label>` : `<p><b>${esc(supName(os[0]!.q))}</b>${siparisEtiketi(os[0]!) ? `, ${esc(siparisEtiketi(os[0]!))}` : ""}</p>`}
     <div id="fi-list"></div></div>
     <div class="mf"><button class="btn ghost" data-act="close">Kapat</button></div>`, "wide");
   void faturalariYukle();
