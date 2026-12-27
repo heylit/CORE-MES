@@ -5,6 +5,7 @@ import type { BakiyeSatiri, MalzemeAyrintiCevabi } from '#paylasilan/sozlesme/st
 import { DurumKutusu, GitBaglantisi, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
+import { yerineIn } from '../ortak/yerine-in.ts';
 import { STOK_METNI } from '../stok-miktari.tsx';
 import { HAREKET_ADI, type KartGorunumu } from './GenelBolumleri.tsx';
 import { useIzOkumasi, useStokOkumasi } from './okumalar.ts';
@@ -44,28 +45,21 @@ const gelecekSutunlari = (tedarikciGorunur: boolean, bugun: string): readonly Su
   { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (g) => <strong>{birimli(g.miktar, g.birim)}</strong> },
 ];
 
-const YERLESME_MS = 600;
-
 // Malzeme sayfasının Stok ve ihtiyaç sekmesi: stok modülünün malzeme ayrıntısı ve beklenen siparişler, salt okunur. Ekran burada durur
 // (modül kat kuralı: malzemeler başka modülün ekranını ithal etmez), veri ve yetki kendi modülünün ucundadır; işlemler Stok Merkezi'nde.
 export function StokSekmesi({ g }: { g: KartGorunumu }) {
   const stok = useStokOkumasi(g.no, g.stokGorur);
   const iz = useIzOkumasi(g.no, g.izGorur);
-  // Üstteki sayı ve Genel'deki "daha" bağları kendi bölümüne iner; bölümün yeri ancak okumalar bitince bellidir.
-  const hedef = useLocation().hash.slice(1);
+  // Üstteki sayı ve Genel'deki "daha" bağları kendi bölümüne iner; bölümün yeri ancak okumalar bitince bellidir. Aynı bağa yeniden
+  // basınca adres değişmez, yalnız gezinme anahtarı değişir.
+  const { hash, key: gezinme } = useLocation();
+  const hedef = hash.slice(1);
   const oturdu = !(g.stokGorur && stok.isPending) && !(g.izGorur && iz.isPending);
   useEffect(() => {
     const e = oturdu && hedef !== '' ? document.getElementById(hedef) : null;
     if (e === null) return;
-    const hedefeIn = () => { e.scrollIntoView?.({ block: 'start' }); };
-    hedefeIn();
-    // Dar ekranda tablolar ilk çizimden sonra kart düzenine geçip uzar; üstteki bölüm büyüyünce hedef yeniden bulunur.
-    if (typeof ResizeObserver === 'undefined' || e.parentElement === null) return;
-    const izle = new ResizeObserver(hedefeIn);
-    izle.observe(e.parentElement);
-    const t = setTimeout(() => { izle.disconnect(); }, YERLESME_MS);
-    return () => { clearTimeout(t); izle.disconnect(); };
-  }, [hedef, oturdu]);
+    return yerineIn(e, e.parentElement, 'start');
+  }, [hedef, gezinme, oturdu]);
   return (
     <>
       {g.stokGorur && (stok.isPending ? <DurumKutusu durum="yukleniyor" />

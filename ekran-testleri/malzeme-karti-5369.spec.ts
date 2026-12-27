@@ -57,6 +57,28 @@ test.describe('yönetici', () => {
     await expect(page.getByRole('button', { name: 'Sonraki kart' })).toHaveCount(0);
     expect(ag.hatalar).toEqual([]);
   });
+
+  test('kaydırılmış listeden açılan kart başından görünür, listeye dönünce basılan satır ekrandadır; odak basılan okta kalır', async ({ page, ag, ac }) => {
+    await ac('/malzemeler');
+    const satirlar = page.locator('tr[data-satir]');
+    await expect(satirlar.nth(15)).toBeVisible();
+    const satir = page.locator(`tr[data-satir="${(await satirlar.nth(15).getAttribute('data-satir')) ?? ''}"]`);
+    await satir.evaluate((e) => { e.scrollIntoView({ block: 'center' }); });
+    await satir.getByText(/^ORNEK /).first().click();
+    if (page.viewportSize()!.width >= 1200) await page.getByRole('complementary', { name: 'Kart özeti' }).getByRole('button', { name: 'Kartı aç' }).click();
+    const s = kartSayfasi(page);
+    await expect(s.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
+    await expect(s.getByRole('group', { name: 'Kısa durum' })).toBeInViewport({ ratio: 1 });
+    const adres = page.url();
+    await s.getByRole('button', { name: 'Sonraki kart' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).not.toHaveURL(adres);
+    await expect(s.getByRole('button', { name: 'Sonraki kart' })).toBeFocused();
+    await expect(s.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
+    await s.getByRole('button', { name: 'Malzeme Kataloğu', exact: true }).click();
+    await expect(satir).toBeInViewport();
+    expect(ag.hatalar).toEqual([]);
+  });
 });
 
 // Görmediği bilginin isteği atılmaz: hiçbir hesapta kart açılışı ve görünen sekmeler yetki reddi almaz.

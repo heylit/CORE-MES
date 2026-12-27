@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { katalogaDonuluyor, katalogDurumunuAl, katalogDurumunuSakla, kartKomsulari } from './donus.ts';
+import { basilanOkuAl, katalogaDonuluyor, katalogDurumunuAl, katalogDurumunuSakla, kartKomsulari, okaBasildi } from './donus.ts';
 
-const DURUM = { ara: 'C45', sec: {}, sayfa: 3, siralama: null } as unknown as Parameters<typeof katalogDurumunuSakla>[0];
+const DURUM = { ara: 'C45', sec: {}, sayfa: 3, siralama: null, acilan: 'a' } as unknown as Parameters<typeof katalogDurumunuSakla>[0];
 const hepsi = () => true;
 
 describe('5369 önceki ve sonraki kart', () => {
@@ -22,5 +22,9 @@ describe('5369 önceki ve sonraki kart', () => {
     expect(katalogDurumunuAl()).toEqual(DURUM);
     expect(katalogDurumunuAl()).toBeNull();
     expect(kartKomsulari('a', hepsi)?.onceki).toBe('c');
+  });
+  test('basılan ok yeni kurulan ekrana bir kez verilir', () => {
+    okaBasildi('sonraki');
+    expect([basilanOkuAl(), basilanOkuAl()]).toEqual(['sonraki', null]);
   });
 });

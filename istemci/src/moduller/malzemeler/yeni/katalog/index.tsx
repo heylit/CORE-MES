@@ -27,6 +27,7 @@ import { ETIKET_SECIM_SINIRI } from '../../gorunumler.ts';
 import { ExcelPenceresi } from './ExcelPenceresi.tsx';
 import { Karsilastirma } from './Karsilastirma.tsx';
 import { katalogDurumunuAl, katalogDurumunuSakla } from './donus.ts';
+import { yerineIn } from '../ortak/yerine-in.ts';
 import { useKartIslemleri } from './kart-islemleri.ts';
 import {
   fasetDegerleri, karsilastirilabilir, metinListesi, secimiBuda, suzulmus, topluOnaylanabilir, type FiltreSecimi,
@@ -308,6 +309,17 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
     if (ilkCizim.current) { ilkCizim.current = false; return; }
     sayfaYaz(1);
   }, [ara, sec, gruplama, siralama, sutunSuzgeci]);
+  // Karttan dönünce liste bırakılan yerde açılır: basılan kartın satırı görünür yere gelir. Düzen genişliğe göre değiştiği için kaydırma
+  // miktarı değil satır saklanır.
+  const donulen = donus?.acilan;
+  const satirVar = sayfaSatirlari.some((k) => k.kimlik === donulen);
+  const donulenGosterildi = useRef(false);
+  useEffect(() => {
+    if (!satirVar || donulenGosterildi.current) return;
+    donulenGosterildi.current = true;
+    const satir = [...document.querySelectorAll<HTMLElement>('tr[data-satir]')].find((e) => e.dataset['satir'] === donulen);
+    return satir && yerineIn(satir, satir.parentElement, 'center');
+  }, [satirVar, donulen]);
   // Üst baştaki "QR okut" katalogu `?qr=1` ile açar; pencere açılınca adres temizlenir.
   const qrIstendi = adres.get('qr') !== null;
   useEffect(() => {
@@ -332,7 +344,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   // Eski föy bağlantısı (`?kart=`, e-postadaki Onayla/Reddet dahil) malzeme sayfasına yönlenir (3839 a).
   const eskiKart = adres.get('kart');
   const kartAc = (kimlik: string) => {
-    katalogDurumunuSakla({ ara, sec, sayfa, siralama }, liste.map((k) => k.kimlik));
+    katalogDurumunuSakla({ ara, sec, sayfa, siralama, acilan: kimlik }, liste.map((k) => k.kimlik));
     void yonlendir(`/malzemeler/kart/${encodeURIComponent(kimlik)}`);
   };
 

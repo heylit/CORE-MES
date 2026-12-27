@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type MutableRefObject } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { adrestekiOnayEylemi, ONAY_EYLEMI_PARAMETRESI } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import { DurumKutusu, Dugme, Kopyala, LogoRozeti, OnayPenceresi, Pencere, SayfaBasligi, Sekmeler, useLogoRozetleri, type MenuOgesi, type Sekme } from '../../../../ortak/arayuz/index.ts';
+import { icerikBasinaKaydir } from '../../../../ortak/arayuz/icerik-basi.ts';
 import { useTelefon } from '../../../../ortak/arayuz/telefon.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
@@ -9,7 +10,7 @@ import { gecmisAdresi, GecmisDugmesi } from '../../../denetim/disari.ts';
 import { MalzemeDegisiklikleri } from '../../../degisiklik-yonetimi/disari.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { Birlestir } from '../katalog/Birlestir.tsx';
-import { kartKomsulari, katalogaDonuluyor, type KartKomsulari } from '../katalog/donus.ts';
+import { basilanOkuAl, kartKomsulari, katalogaDonuluyor, okaBasildi, type KartKomsulari, type OkYonu } from '../katalog/donus.ts';
 import { useKartIslemleri } from '../katalog/kart-islemleri.ts';
 import { KartAlternatifSekmesi, KartBilgisi, KartDosyalari, KartTeknik, teknikBolumuVar } from '../katalog/KartBilgisi.tsx';
 import { LogoBolumu } from '../katalog/LogoBolumu.tsx';
@@ -70,7 +71,6 @@ export function MalzemeSayfasi({ ortam, yetki, git }: EkranOzellikleri) {
   const b = useKuralBaglami({ ortam, kartlar, kisi, birim, yetki });
   const kart = kartlar.find((k) => k.kimlik === kimlik);
   const yonlendir = useNavigate();
-  const okOdagi = useRef<OkYonu | null>(null);
   const geri = { etiket: 'Malzeme Kataloğu', yap: () => { void yonlendir(`${YENI_KOK}${katalogaDonuluyor()}`); } };
 
   if (kartlarSorgusu.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -83,23 +83,22 @@ export function MalzemeSayfasi({ ortam, yetki, git }: EkranOzellikleri) {
       </section>
     );
   }
-  return <Sayfa key={kart.kimlik} kart={kart} kartlar={kartlar} b={b} yetki={yetki} git={git} geri={geri} okOdagi={okOdagi} />;
+  return <Sayfa key={kart.kimlik} kart={kart} kartlar={kartlar} b={b} yetki={yetki} git={git} geri={geri} />;
 }
 
-type OkYonu = 'onceki' | 'sonraki';
-
-// Kart değişince sayfa baştan kurulur; klavyeyle gezenin odağı bastığı okta kalsın diye son yön üstte tutulur.
-function Oklar({ komsu, git, odak }: { komsu: KartKomsulari; git: (kimlik: string) => void; odak: MutableRefObject<OkYonu | null> }) {
+function Oklar({ komsu, git }: { komsu: KartKomsulari; git: (kimlik: string) => void }) {
   const kutu = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    const yon = odak.current;
-    odak.current = null;
-    if (yon !== null) kutu.current?.querySelector<HTMLButtonElement>(`[data-yon="${yon}"]`)?.focus({ preventScroll: true });
-  }, [odak]);
+    const yon = basilanOkuAl();
+    if (yon === null) return;
+    // Uçtaki kartta basılan ok kapalıdır; odak öteki okta kalır.
+    const bul = (y: OkYonu) => kutu.current?.querySelector<HTMLButtonElement>(`[data-yon="${y}"]:not(:disabled)`);
+    (bul(yon) ?? bul(yon === 'onceki' ? 'sonraki' : 'onceki'))?.focus({ preventScroll: true });
+  }, []);
   const ok = (yon: OkYonu, hedef: string | null, ad: string) => (
     <Dugme
       simge={yon === 'onceki' ? 'chev-left' : 'chev-right'} aria-label={ad} title={ad} data-yon={yon} disabled={hedef === null}
-      onClick={() => { if (hedef !== null) { odak.current = yon; git(hedef); } }}
+      onClick={() => { if (hedef !== null) { okaBasildi(yon); git(hedef); } }}
     />
   );
   return (
@@ -111,8 +110,8 @@ function Oklar({ komsu, git, odak }: { komsu: KartKomsulari; git: (kimlik: strin
   );
 }
 
-function Sayfa({ kart, kartlar, b, yetki, git, geri, okOdagi }: Pick<EkranOzellikleri, 'yetki' | 'git'> & {
-  kart: KatalogKarti; kartlar: readonly KatalogKarti[]; b: ReturnType<typeof useKuralBaglami>; geri: { etiket: string; yap: () => void }; okOdagi: MutableRefObject<OkYonu | null>;
+function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'yetki' | 'git'> & {
+  kart: KatalogKarti; kartlar: readonly KatalogKarti[]; b: ReturnType<typeof useKuralBaglami>; geri: { etiket: string; yap: () => void };
 }) {
   const yonlendir = useNavigate();
   const [adres, adresYaz] = useSearchParams();
@@ -201,6 +200,10 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri, okOdagi }: Pick<EkranOzelli
     return y;
   }, { replace: true });
 
+  // Kaydırılmış listeden ya da önceki karttan gelince kart başından açılır; adresteki bölüme inişi o bölüm kendisi yapar.
+  const ilkBolum = useRef(useLocation().hash);
+  useEffect(() => { if (ilkBolum.current === '') icerikBasinaKaydir(); }, []);
+
   // E-postadaki Onayla / Reddet (3431 a): düğme görünür alana alınır; yalnız gerekçe penceresi açan Reddet odak alır (tek Enter onaylamasın).
   const eylem = adrestekiOnayEylemi(adres);
   useEffect(() => {
@@ -248,7 +251,7 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri, okOdagi }: Pick<EkranOzelli
         eylemler={eylemler}
         ek={(
           <>
-            {komsu && <Oklar komsu={komsu} odak={okOdagi} git={(k) => { void yonlendir(malzemeSayfasiYolu(k, secili.anahtar), { replace: true }); }} />}
+            {komsu && <Oklar komsu={komsu} git={(k) => { void yonlendir(malzemeSayfasiYolu(k, secili.anahtar), { replace: true }); }} />}
             {izGorur && !telefon && <Dugme simge="target" onClick={izeGit}>Malzeme 360</Dugme>}
             {!telefon && <GecmisDugmesi kayitlar={gecmisKayitlari} />}
           </>

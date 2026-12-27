@@ -24,7 +24,8 @@
 .tc-ms-birim-kilidi > p { margin: 0; }
 .tc-ms-kullanim-not { color: var(--muted); font-size: var(--yazi-s); }
 
-/* Başlık: kod, durum ve Logo aynı satırda, tür altında. 1023 ve altında ad iki satıra, eylemler adın altına iner. */
+/* Başlık: uzun ad iki satıra iner; kod, durum ve Logo aynı satırda, tür altında. 1023 ve altında eylemler adın altına iner. */
+.tc-ms > .tc-sbaslik .tc-sbaslik-metin { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 .tc-ms-kimlik { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); }
 .tc-ms-kod { display: inline-flex; align-items: center; gap: var(--b-1); }
 .tc-ms-mono { font-family: var(--font-mono); overflow-wrap: anywhere; }
@@ -33,7 +34,6 @@
 @media (max-width: 1023px) {
   .tc-ms > .tc-sbaslik { flex-wrap: wrap; align-items: flex-start; gap: var(--b-2); }
   .tc-ms > .tc-sbaslik > .tc-sbaslik-bas { flex: 1 1 100%; }
-  .tc-ms > .tc-sbaslik .tc-sbaslik-metin { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
   .tc-ms > .tc-sbaslik .tc-sbaslik-alt { white-space: normal; }
 }
 @media (max-width: 767px) {
