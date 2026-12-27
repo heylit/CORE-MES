@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import type { WidgetSecGovdesi, WidgetTercihiCevabi } from '#paylasilan/sozlesme
 import type { SiparisOzetiCevabi, TerminDagilimiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { HesapMaddesiBaglami, type HesapMaddesiDurumu } from '../../ortak/rota/ust-eylemler.ts';
+import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { depoBelleginiSifirla } from '../../ortak/veri/tercih-deposu.ts';
 import { WIDGET_EYLEMI, WidgetEylemi } from './widget-tercihi.tsx';
 
@@ -115,6 +116,44 @@ describe('widget paneli', () => {
     await waitFor(() => { expect(tercih.genis).toContain('siparisler-aylik-olcu'); });
     expect(yazilan.map((y) => y.surum)).toEqual(yazilan.map((_, i) => i));
     expect(tercih.secim).toEqual(['siparisler-aylik-olcu', 'siparisler-termin-grafik']);
+  });
+
+  it('ilk cevap gelince ikinci basış ekranda geri gitmez; üçüncü basış ikincinin üstüne yazılır', async () => {
+    const birak: (() => void)[] = [];
+    const beklet = () => { yazmaBekler = new Promise<void>((r) => { birak.push(r); }); };
+    beklet();
+    ac();
+    const p = await seridiAc();
+    duzenle(p);
+    fireEvent.click(within(p).getByRole('button', { name: 'Bu ay sipariş: öne al' }));
+    await waitFor(() => { expect(yazilan).toHaveLength(1); });
+    fireEvent.click(within(p).getByRole('button', { name: 'Bugün dikkat: çıkar' }));
+    await waitFor(() => { expect(adlar(p)).not.toContain('Bugün dikkat'); });
+    beklet();
+    birak[0]?.();
+    await waitFor(() => { expect(yazilan).toHaveLength(2); });
+    // Ekranın yeniden çizilmesine süre verilir: eski hâl gelecekse şimdi gelirdi.
+    await act(async () => { await new Promise((r) => { setTimeout(r, 30); }); });
+    expect(adlar(p)).not.toContain('Bugün dikkat');
+    fireEvent.click(within(p).getByRole('button', { name: 'Bu ay sipariş: genişlet' }));
+    yazmaBekler = Promise.resolve();
+    birak[1]?.();
+    await waitFor(() => { expect(tercih.surum).toBe(3); });
+    expect(tercih.secim).toEqual(['siparisler-aylik-olcu', 'siparisler-termin-grafik']);
+  });
+
+  it('kapalı sayfanın widget\'ı ve tuşu çizilmez, ucu istenmez', async () => {
+    tercih = { secim: ['stok-kritik-olcu', 'siparisler-aylik-olcu'], tuslar: ['siparis-yeni', 'teklif-yeni'], genis: [], surum: 1 };
+    const kisi = satisci({ islemler: [...SATIS, 'sayfa.stok'] as Kullanici['islemler'] });
+    const { istemci } = ac(kisi, '/profil');
+    const p = await seridiAc();
+    expect(adlar(p)).toEqual(['Kritik stok', 'Bu ay sipariş']);
+    expect(within(p).getByRole('group', { name: 'Pratik tuşlar' }).querySelectorAll('a')).toHaveLength(2);
+    istekler = [];
+    act(() => { istemci.setQueryData(anahtarlar.kapaliSayfalar, { kapali: ['/stok', '/siparisler'] }); });
+    await waitFor(() => { expect(adlar(p)).not.toContain('Kritik stok'); });
+    expect(within(p).queryByRole('group', { name: 'Pratik tuşlar' })).toBeNull();
+    expect(istekler.filter((i) => i.startsWith('/stok'))).toEqual([]);
   });
 
   it('başka cihazda değişen seçim ezilmez: güncel hâli gelir ve söylenir (T4)', async () => {

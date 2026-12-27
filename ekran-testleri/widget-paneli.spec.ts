@@ -50,12 +50,24 @@ test.describe('panel', () => {
     test.skip(bilgi.project.name !== 'g1280', 'bir kez ölçülür');
     await ac('/uretim-emirleri');
     await panelAc(page);
-    const bas = (await panel(page).getByRole('heading', { name: 'Widget paneli' }).boundingBox())!;
-    await page.mouse.move(bas.x + 60, bas.y + 8);
-    await page.mouse.down();
-    await page.mouse.move(1200, 200, { steps: 6 });
-    await page.mouse.up();
-    expect((await panel(page).boundingBox())!.x).toBeGreaterThan(800);
+    // Panel alttan bağlıdır: içeriği gelirken büyür, başlığı yukarı kayar. Boyu durulmadan ölçülen başlık yerinde olmaz.
+    let sonBoy = 0;
+    await expect.poll(async () => { const once = sonBoy; sonBoy = (await panel(page).boundingBox())!.height; return sonBoy === once; }, { intervals: [300] }).toBe(true);
+    const surukle = async (x: number) => {
+      const bas = (await panel(page).getByRole('heading', { name: 'Widget paneli' }).boundingBox())!;
+      await page.mouse.move(bas.x + 60, bas.y + 8);
+      await page.mouse.down();
+      await page.mouse.move(x, 200, { steps: 6 });
+      await page.mouse.up();
+    };
+    const solu = async () => (await panel(page).boundingBox())!.x;
+    await surukle(1200);
+    await expect.poll(solu).toBeGreaterThan(800);
+    // İkinci sürükleme de taşır: ilkinde başlığın yazısı seçili kalırsa tarayıcı paneli değil yazıyı sürükler.
+    await surukle(500);
+    await expect.poll(solu).toBeLessThan(500);
+    await surukle(1200);
+    await expect.poll(solu).toBeGreaterThan(800);
     await page.setViewportSize({ width: 985, height: 600 });
     await expect.poll(() => yerinde(page)).toEqual({ ekranda: true, altMenuyuOrtuyor: false, yatayKayan: [] });
   });
