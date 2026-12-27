@@ -41,14 +41,14 @@ test('Depo ve konumlar: Konumlar sekmesinde fason görünümünde "Fason kutusu 
   expect(ag.hatalar).toEqual([]);
 });
 
-// 4006, 4604: Stok ayarları (Sistem Ayarları > Stok) kart başındaki uzun düğmeler 360'ta ve %130 yazıya denk 277 px'te sayfayı yana taşırıyordu.
+// 4006, 4604: Stok ayarları (Sistem Ayarları > Stok ve malzeme) kart başındaki uzun düğmeler 360'ta ve %130 yazıya denk 277 px'te sayfayı yana taşırıyordu.
 test('Ayarlar: telefonda ve %130 genişlikte sayfa, içerik alanı ve kartlar yana taşmaz, düğme satırdan geniş değil', async ({ page, ag, ac }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, 'yalnız telefon genişliği');
   for (const en of [360, 277]) {
     await page.setViewportSize({ width: en, height: 700 });
     await ac('/stok/ayarlar');
     await expect(page.getByRole('heading', { name: 'Fabrika Haritası eşlemesi' })).toBeVisible();
-    await expect(page).toHaveURL(/\/ayarlar\?sekme=moduller&modul=stok/);
+    await expect(page).toHaveURL(/\/ayarlar\?bolum=stok&konu=raf$/);
     const olcum = await page.evaluate(() => ({
       belge: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       icerik: ((e) => (e ? e.scrollWidth - e.clientWidth : 0))(document.querySelector('.tc-kabuk-icerik')),

@@ -5,11 +5,12 @@ export const rehber: readonly SayfaRehberi[] = [
     yol: '/ayarlar',
     ozet: 'Kurum logosu, sayfa açma-kapama, onay ve numara kuralları, bağlantılar, yetkiler, yedek ve güncelleme.',
     nasil: [
-      'Sekmeler: Genel, Sayfalar, Onay kuralları, Numara kuralları, Bağlantılar, Modül ayarları, Güncelleme, Yedekler.',
-      'Genel sekmesinde "Logo yükle" ile kurum logosunu değiştirin; ayarları "Kaydet" ile kaydedin.',
-      'Yedekler\'de "Şimdi yedek al"; Güncelleme\'de "Paket yükle" ile .tmip paketini yükleyip "Uygula".',
-      'Yetkiler ve Sayfa yetkileri sekmelerinde rol ya da kişi seçip işlemleri açın, kapatın.',
-      'Yetkiler sekmesinde "Rol ekle" ile var olan rolden kopya ya da boş rol açın; açtığınız rolü seçince "Düzenle" ve "Sil" gelir.',
+      'Ayarlar solda 14 bölümdedir; bölümü seçin, konunun başlığına basıp açın. Telefonda önce bölüm listesi gelir.',
+      'Yerini bilmediğiniz ayarı üstteki arama kutusuna kendi sözcüğünüzle yazın: "yedek", "kdv", "sessiz saat".',
+      'Anahtarlar basınca kaydeder; yazı ve sayılarda çıkan "Kaydet" düğmesine basın. "Varsayılana dön" ilk değeri geri getirir.',
+      '"Değiştirilenler" varsayılanından farklı ayarları tek listede gösterir.',
+      'Bakım bölümünde "Şimdi yedek al"; Güncelleme konusunda "Paket yükle" ile .tmip paketini yükleyip "Uygula".',
+      'Yetki ve güvenlik bölümünde rol ya da kişi seçip işlemleri açın, kapatın; "Rol ekle" ile yeni rol açın.',
     ],
     sinirlar: [
       'Yetki değişikliğini yalnız tam yetkili rol yapabilir.',

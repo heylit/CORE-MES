@@ -37,6 +37,9 @@ export const ArkonBaglamiKaynagi = createContext<ArkonBaglami | null>(null);
 // açıkken 1024'lük tablette alan 900'den dardır. Kökün dışında (önizleme penceresi) değer yoktur, parça kendi kararını verir.
 export const ArkonDarAlanKaynagi = createContext<boolean | null>(null);
 
+// Ayarlar ekranı Sistem Ayarları'ndaki konunun içinde mi: orada yalnız o konunun kartları çizilir, bant ve sekmeler çizilmez.
+export const ArkonAyarParcasiKaynagi = createContext(false);
+
 export function useArkon(): ArkonBaglami {
   const b = useContext(ArkonBaglamiKaynagi);
   if (b === null) throw new Error('useArkon yalnız yeni Arkon ekranının içinde kullanılır.');

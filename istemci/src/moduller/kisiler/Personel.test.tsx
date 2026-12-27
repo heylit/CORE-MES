@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
@@ -55,6 +55,12 @@ function Gecis({ yol }: { yol: string }) {
   return <button type="button" onClick={() => { void git(yol); }}>öteki kişi</button>;
 }
 
+// Sistem Ayarları'nın yetki yeri: adres bölümü ve konuyu birlikte söylemeli.
+function YetkiYeri() {
+  const [sorgu] = useSearchParams();
+  return <p>{sorgu.get('bolum') === 'yetki' && sorgu.get('konu') === 'roller' ? 'Yetkiler sayfası' : 'başka ayar'}</p>;
+}
+
 function ac(adres = '/personel', oteki?: string) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -64,7 +70,7 @@ function ac(adres = '/personel', oteki?: string) {
           {oteki === undefined ? null : <Gecis yol={oteki} />}
           <Routes>
             <Route path="/personel" element={<Personel />} />
-            <Route path="/ayarlar/yetkiler" element={<p>Yetkiler sayfası</p>} />
+            <Route path="/ayarlar" element={<YetkiYeri />} />
           </Routes>
         </BildirimSaglayici>
       </MemoryRouter>
@@ -434,7 +440,7 @@ describe('Personel', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 
-    it('KIS-8: eski ?gorunum=matris bağlantısı rol yöneteni Ayarlar > Yetkiler\'e götürür; ötekinde liste kalır', async () => {
+    it('KIS-8: eski ?gorunum=matris bağlantısı rol yöneteni Ayarlar > Yetki ve güvenlik bölümüne götürür; ötekinde liste kalır', async () => {
       sunucuKur({ kullanici: YONETICI });
       ac('/personel?gorunum=matris');
       expect(await screen.findByText('Yetkiler sayfası')).toBeTruthy();

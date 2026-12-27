@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   EPOSTA_ALT_BILGI_EN_UZUN, EPOSTA_ALT_SATIR_EN_UZUN, EPOSTA_BASLIK_EN_UZUN, EPOSTA_DUGME_EN_UZUN, EPOSTA_DUGME_RENKLERI, EPOSTA_DUGME_RENK_ADLARI, EPOSTA_SATIR_ADI_EN_UZUN, EPOSTA_UST_BANT_EN_UZUN, EPOSTA_VARSAYILAN_ALT_SATIR, type EpostaDugmeRengi, type EpostaDuzeni, EPOSTA_GOVDE_EN_UZUN, EPOSTA_KIP_ADLARI, EPOSTA_KONU_ADLARI,
@@ -19,7 +19,8 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { useKurallar } from './BildirimKurallari.tsx';
-import type { AyarListesiEki } from './SistemAyarlari.tsx';
+import { AyarListesi } from './AyarListesi.tsx';
+import { KaydedilmemisKorumasi } from './kaydedilmemis.tsx';
 import { BelgeEpostasi } from './BelgeEpostasi.tsx';
 import { ANAHTAR, SIMGE } from './eposta-ortak.ts';
 import { KurulumBilgisi } from './KurulumBilgisi.tsx';
@@ -44,12 +45,15 @@ const SIMGE_ADI: Record<EpostaSimgesi, string> = {
 
 const zaman = (deger: string) => new Date(deger).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 
-export function EpostaAyarlari({ bolum, gonderimAyarlari, belgeAyarlari }: {
-  bolum: EpostaBolumu; gonderimAyarlari: (ek: AyarListesiEki) => ReactNode; belgeAyarlari?: (ek: AyarListesiEki) => ReactNode;
-}) {
-  if (bolum === 'sablonlar') return <EpostaSablonlari />;
-  if (bolum === 'belge') return <BelgeEpostasi ayarlar={belgeAyarlari ?? (() => null)} />;
-  return bolum === 'sunucu' ? <Sunucu gonderimAyarlari={gonderimAyarlari} /> : <Defter />;
+// Bildirim Merkezi > Ayarlar > E-posta (3405-4 a): ayar satırları Sistem Ayarları'ndakilerin aynısıdır.
+export function EpostaSayfasi({ bolum }: { bolum: EpostaBolumu }) {
+  return (
+    <div className="tc-ayar-sayfa">
+      <KaydedilmemisKorumasi adreseBagli>
+        {bolum === 'sablonlar' ? <EpostaSablonlari /> : bolum === 'belge' ? <BelgeEpostasi /> : bolum === 'sunucu' ? <Sunucu /> : <Defter />}
+      </KaydedilmemisKorumasi>
+    </div>
+  );
 }
 
 // --- Sunucu -------------------------------------------------------------------------------------------------------------
@@ -66,9 +70,8 @@ function KilitliSatir({ baslik, deger, aciklama = 'Bilgi işlem sunucuya yazar; 
   );
 }
 
-function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) => ReactNode }) {
+function Sunucu() {
   const { bildir } = useBildirim();
-  const istemci = useQueryClient();
   const durum = useQuery({ queryKey: ANAHTAR.durum, queryFn: () => api.get<EpostaDurumuCevabi>('/bildirimler/eposta/durum') });
   const deneme = useMutation({
     mutationFn: () => api.post<EpostaDenemeCevabi>('/bildirimler/eposta/deneme', {}, { kayitDegil: true }),
@@ -131,24 +134,7 @@ function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) =
           Kişilerin posta hesabı şifreleme anahtarı: TMIV2_POSTA_HESAP_ANAHTARI.
         </KurulumBilgisi>
       </Kart>
-      {gonderimAyarlari({
-        // Açmak kuyruğu hemen gönderir; dış servise geçmek ve ayrıntıyı oradan göndermek içeriği firma dışına çıkarır: üçü de önce onay ister.
-        onayMetni: (anahtar, deger) => {
-          if (anahtar === 'bildirim.eposta' && deger === true) {
-            return hazir
-              ? `Gönderimi aç: kuyruktaki ${String(d.kuyrukta)} e-posta ${EPOSTA_KIP_ADLARI[d.kip]} üzerinden hemen gidecek.`
-              : `Gönderimi aç: ${EPOSTA_KIP_ADLARI[d.kip]} adresi sunucuda tanımlanınca e-postalar gitmeye başlar.`;
-          }
-          if (anahtar === 'bildirim.eposta-kipi' && deger === 'dis-servis' && d.kip !== 'dis-servis') {
-            return `E-postalar bundan sonra ${EPOSTA_KIP_ADLARI['dis-servis']} üzerinden, firma dışındaki sunucudan gidecek.${d.ayarAcik ? ` Gönderim açık; kuyruktaki ${String(d.kuyrukta)} e-posta da bu yoldan gider.` : ''}`;
-          }
-          if (anahtar === 'bildirim.eposta-dis-ayrinti' && deger === true) {
-            return 'E-postalar dış posta servisinden giderken tedarikçi, müşteri ve malzeme adları firma dışındaki sunucudan geçecek.';
-          }
-          return null;
-        },
-        kaydedilince: () => { void istemci.invalidateQueries({ queryKey: ANAHTAR.durum }); },
-      })}
+      <AyarListesi baslik="Gönderim ayarları" sec={(a) => a.startsWith('bildirim.eposta')} />
     </>
   );
 }

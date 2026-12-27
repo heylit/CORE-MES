@@ -1,15 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ComponentProps } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import type { Islem } from '#paylasilan/islemler.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
+import type { Ayar, AyarlarCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import type {
   EpostaDefterCevabi, EpostaDurumuCevabi, EpostaSablonDegistirGovdesi, EpostaSablonlariCevabi, EpostaTetikleyicileriCevabi,
 } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { EpostaAyarlari, EpostaSablonlari } from './EpostaAyarlari.tsx';
+import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
+import { EpostaSablonlari, EpostaSayfasi, type EpostaBolumu } from './EpostaAyarlari.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
+const AYRINTI: Ayar = { anahtar: 'bildirim.eposta-dis-ayrinti', baslik: 'Dış serviste ayrıntı', aciklama: 'A', tur: 'boolean', deger: false };
 const DURUM = {
   ortam: 'hazir', ayarAcik: false, kip: 'kurum-ici', adres: '10.0.0.25:25', guvenlik: 'starttls', alanAdlari: ['ornek.local'], gonderen: 'mes@ornek.local',
   kuyrukta: 3, son24Gonderilen: 12, son24Hata: 1, epostasizKisi: 2, sonGonderim: '2026-11-17T09:00:00.000+03:00',
@@ -77,6 +82,7 @@ function sunucuKur(kurumLogosu: string | null = null, defter: EpostaDefterCevabi
     if (yol === '/kurum-logosu') return json(200, { logo: kurumLogosu });
     if (yol === '/bildirimler/eposta/tetikleyiciler') return json(200, TETIK);
     if (yol.startsWith('/bildirimler/eposta/olay-sablonlari/onizle')) return json(200, { konu: '[CORE MES] ORN', html: '<!doctype html><p>ORN</p>' });
+    if (yol === '/ayarlar') return json(200, { ayarlar: [AYRINTI, { ...AYRINTI, anahtar: 'bildirim.belge-epostasi', baslik: 'Belge e-postası' }] } satisfies AyarlarCevabi);
     if (yol === '/bildirimler/eposta/sablonlar') return json(200, SABLONLAR);
     if (yol.startsWith('/bildirimler/eposta/defter')) return json(200, { ...defter, sayfa: Number(new URL(yol, 'http://x').searchParams.get('sayfa')) });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
@@ -84,11 +90,13 @@ function sunucuKur(kurumLogosu: string | null = null, defter: EpostaDefterCevabi
   return { yazilanlar, okunanlar };
 }
 
-function ac({ bolum = 'sunucu', gonderimAyarlari = () => <p>Gönderim ayarları listesi</p> }: Partial<ComponentProps<typeof EpostaAyarlari>> = {}) {
+const YONETIR: Islem[] = ['ayarlar.yaz', 'bildirim.eposta-yonet'];
+function ac(bolum: EpostaBolumu = 'sunucu') {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  istemci.setQueryData<Kullanici>(ortakAnahtarlar.oturum, { id: 1, ad: 'Deneme', islemler: YONETIR });
   render(
     <QueryClientProvider client={istemci}>
-      <BildirimSaglayici><EpostaAyarlari bolum={bolum} gonderimAyarlari={gonderimAyarlari} /></BildirimSaglayici>
+      <BildirimSaglayici><MemoryRouter><EpostaSayfasi bolum={bolum} /></MemoryRouter></BildirimSaglayici>
     </QueryClientProvider>,
   );
 }
@@ -114,17 +122,10 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
     expect(screen.getByText('STARTTLS')).toBeTruthy();
     expect(screen.getByText('mes@ornek.local')).toBeTruthy();
     expect(screen.getByText(/kuyrukta bekler/)).toBeTruthy();
-    expect(screen.getByText('Gönderim ayarları listesi')).toBeTruthy();
+    expect(await screen.findByRole('switch', { name: AYRINTI.baslik })).toBeTruthy();
+    // Başka ayar bu karta karışmaz.
+    expect(screen.queryByRole('switch', { name: 'Belge e-postası' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: /Sunucu adresi/ })).toBeNull();
-  });
-
-  it('4686: ayrıntıyı dış posta servisine açmak onay ister, kapatmak istemez', async () => {
-    sunucuKur();
-    ac({ gonderimAyarlari: ({ onayMetni }) => (
-      <ul>{[true, false].map((d) => <li key={String(d)}>{`${String(d)}: ${onayMetni?.('bildirim.eposta-dis-ayrinti', d) ?? 'onaysız'}`}</li>)}</ul>
-    ) });
-    expect(await screen.findByText(/^true: .*firma dışındaki sunucudan geçecek/)).toBeTruthy();
-    expect(screen.getByText('false: onaysız')).toBeTruthy();
   });
 
   it('deneme e-postası ve sınama uçlarını çağırır, sonucu bildirir', async () => {
@@ -286,7 +287,7 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
 
   it('4814: sütun başlığı sırayı sunucuya sorar; ikinci sayfadan birinciye döner, ikinci basış yönü çevirir', async () => {
     const { okunanlar } = sunucuKur(null, { ...DEFTER, toplam: 120 });
-    ac({ bolum: 'defter' });
+    ac('defter');
     await screen.findAllByText('ORN-TLP-0042');
     const son = () => okunanlar.filter((y) => y.startsWith('/bildirimler/eposta/defter')).at(-1);
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
@@ -300,7 +301,7 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
 
   it('defter sonuçları ve nedenleri gösterir; süzgeç sunucuya gider', async () => {
     const { okunanlar } = sunucuKur();
-    ac({ bolum: 'defter' });
+    ac('defter');
     expect(await screen.findAllByText('ORN-TLP-0042')).not.toHaveLength(0);
     expect(screen.getAllByText('İK\'da iş e-postası yok')).not.toHaveLength(0);
     fireEvent.click(within(screen.getByRole('group', { name: 'Sonuç' })).getByRole('button', { name: 'Atlandı' }));

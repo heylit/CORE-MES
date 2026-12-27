@@ -2,14 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router-dom';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { Ayar, AyarlarCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { AyrilmaKorumasi, SayfaGezinmesi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { KaydedilmemisKorumasi, useKaydedilmemis } from './kaydedilmemis.tsx';
-import { SistemAyarlari, sayiSiniri } from './SistemAyarlari.tsx';
+import { sayiSiniri } from './AyarSatiri.tsx';
+import { SistemAyarlari } from './SistemAyarlari.tsx';
 
 const ENLEM: Ayar = { anahtar: 'sevkiyat.fabrika-enlem', baslik: 'Fabrika enlemi', aciklama: 'A', tur: 'sayi', deger: 40, enAz: -90, enCok: 90, ondalik: 6 };
-const DORT_GOZ: Ayar = { anahtar: 'deneme.dort-goz', baslik: 'Deneme dört göz', aciklama: 'A', tur: 'boolean', deger: false };
+const DORT_GOZ: Ayar = { anahtar: 'malzemeler.dort-goz', baslik: 'Deneme dört göz', aciklama: 'A', tur: 'boolean', deger: false };
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
@@ -18,7 +21,7 @@ function GeriDugmesi() {
   return <button type="button" onClick={() => { void gezin(-1); }}>Geri</button>;
 }
 
-function ac(yazma?: (deger: unknown) => Response | Promise<Response>) {
+function ac(yazma?: (deger: unknown) => Response | Promise<Response>, { ayarlar = [ENLEM, DORT_GOZ], ilk = '/ayarlar' }: { ayarlar?: Ayar[]; ilk?: string } = {}) {
   const yazilan: unknown[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek: { method?: string; body?: string } = {}) => {
     const yol = adres.replace('/api', '');
@@ -27,18 +30,21 @@ function ac(yazma?: (deger: unknown) => Response | Promise<Response>) {
       yazilan.push(deger);
       return yazma ? yazma(deger) : json(200, { ...ENLEM, deger });
     }
-    if (yol === '/ayarlar') return json(200, { ayarlar: [ENLEM, DORT_GOZ] } satisfies AyarlarCevabi);
+    if (yol === '/ayarlar') return json(200, { ayarlar } satisfies AyarlarCevabi);
     if (yol === '/kurum-logosu') return json(200, { logo: null });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  istemci.setQueryData<Kullanici>(ortakAnahtarlar.oturum, { id: 1, ad: 'Deneme', islemler: ['ayarlar.yaz'] });
   window.history.pushState(null, '', '/baslangic');
   render(
     <QueryClientProvider client={istemci}>
       <BildirimSaglayici>
         <BrowserRouter>
           <AyrilmaKorumasi />
-          <Link to="/ayarlar">Sistem Ayarları</Link>
+          <Link to={ilk}>Sistem Ayarları</Link>
+          <Link to="/ayarlar?ayar=malzemeler.dort-goz">Dört göz ayarı</Link>
+          <Link to="/ayarlar?ayar=sevkiyat.fabrika-enlem">Enlem ayarı</Link>
           <Link to="/siparisler">Siparişler</Link>
           <GeriDugmesi />
           <Routes>
@@ -57,24 +63,27 @@ const kutu = () => screen.findByRole<HTMLInputElement>('textbox', { name: 'Fabri
 const yazdir = async (deger: string) => { fireEvent.change(await kutu(), { target: { value: deger } }); };
 const satir = async () => within((await kutu()).closest('li') as HTMLElement);
 const soru = () => screen.queryByRole('dialog', { name: 'Kaydedilmemiş değişiklik var' });
-const sekme = (ad: string) => screen.getByRole('tab', { name: ad });
+const bolum = (ad: string) => within(screen.getByRole('navigation', { name: 'Ayar bölümleri' })).getByRole('button', { name: ad });
+const arama = () => screen.getByRole<HTMLInputElement>('searchbox', { name: 'Ayar ara' });
+const seciliBolum = () => screen.getByRole('navigation', { name: 'Ayar bölümleri' }).querySelector('[aria-current]')?.textContent;
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Sistem Ayarları: kaydedilmemiş değer', () => {
-  it('sekme değişirken sorar; "Burada kal" yazılanı korur, "Kaydetmeden geç" sekmeyi değiştirir', async () => {
+  it('bölüm değişirken sorar; "Burada kal" yazılanı korur, "Kaydetmeden geç" bölümü değiştirir ve bir daha sormaz', async () => {
     const yazilan = ac();
     await yazdir('40,5');
-    fireEvent.click(sekme('Onay kuralları'));
+    fireEvent.click(bolum('Onaylar'));
     expect(soru()?.textContent).toContain('Kaydedilmedi: Fabrika enlemi.');
     fireEvent.click(screen.getByRole('button', { name: 'Burada kal' }));
     expect(soru()).toBeNull();
     expect((await kutu()).value).toBe('40,5');
-    expect(sekme('Genel').getAttribute('aria-selected')).toBe('true');
+    expect(bolum('Firma ve görünüm').getAttribute('aria-current')).toBe('page');
 
-    fireEvent.click(sekme('Onay kuralları'));
+    fireEvent.click(bolum('Onaylar'));
     fireEvent.click(screen.getByRole('button', { name: 'Kaydetmeden geç' }));
     await screen.findByRole('switch', { name: 'Deneme dört göz' });
+    expect(soru()).toBeNull();
     expect(yazilan).toEqual([]);
   });
 
@@ -82,13 +91,13 @@ describe('Sistem Ayarları: kaydedilmemiş değer', () => {
     const yazilan = ac();
     await yazdir('41');
     await yazdir('40,0');
-    fireEvent.click(sekme('Onay kuralları'));
+    fireEvent.click(bolum('Onaylar'));
     expect(soru()).toBeNull();
-    fireEvent.click(sekme('Genel'));
+    fireEvent.click(bolum('Firma ve görünüm'));
     await yazdir('41');
     fireEvent.click((await satir()).getByRole('button', { name: 'Kaydet' }));
     await screen.findByText('Ayar kaydedildi.');
-    fireEvent.click(sekme('Onay kuralları'));
+    fireEvent.click(bolum('Onaylar'));
     expect(soru()).toBeNull();
     expect(yazilan).toEqual([41]);
   });
@@ -96,7 +105,7 @@ describe('Sistem Ayarları: kaydedilmemiş değer', () => {
   it('okunamayan değer yazılıyken de sorar', async () => {
     ac();
     await yazdir('kırk');
-    fireEvent.click(sekme('Onay kuralları'));
+    fireEvent.click(bolum('Onaylar'));
     expect(soru()).not.toBeNull();
   });
 
@@ -115,6 +124,97 @@ describe('Sistem Ayarları: kaydedilmemiş değer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Geri' }));
     await kutu();
     expect(soru()).toBeNull();
+  });
+
+  // Test T-1: sayfa açıkken gelinen adres (Ctrl K, bildirim), gerçek tarayıcı geçmişiyle.
+  it('sayfa açıkken basılan ayar adresi bölümü değiştirir ve satırı işaretler; geri ve ileri tuşu aynı yerlere döner', async () => {
+    ac();
+    await kutu();
+    fireEvent.click(screen.getByRole('link', { name: 'Dört göz ayarı' }));
+    expect((await screen.findByRole('switch', { name: 'Deneme dört göz' })).closest('li')?.getAttribute('data-vurgu')).toBe('true');
+    fireEvent.click(screen.getByRole('link', { name: 'Enlem ayarı' }));
+    expect((await kutu()).closest('li')?.getAttribute('data-vurgu')).toBe('true');
+    window.history.back();
+    await screen.findByRole('switch', { name: 'Deneme dört göz' });
+    expect(seciliBolum()).toBe('Onaylar');
+    window.history.forward();
+    await kutu();
+    expect(seciliBolum()).toBe('Firma ve görünüm');
+  });
+
+  it('yazılmış değer varken basılan ayar adresi sorar; "Burada kal" bölümü, adresi ve değeri bırakır', async () => {
+    ac();
+    await yazdir('41');
+    fireEvent.click(screen.getByRole('link', { name: 'Dört göz ayarı' }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Burada kal' }));
+    expect([window.location.search, seciliBolum(), (await kutu()).value]).toEqual(['', 'Firma ve görünüm', '41']);
+    // Aynı bölümün içindeki adres kutuyu yerinde bırakır: sormadan gider.
+    fireEvent.click(screen.getByRole('link', { name: 'Enlem ayarı' }));
+    expect(soru()).toBeNull();
+    expect((await kutu()).value).toBe('41');
+  });
+
+  // Test T-2: kutuyu kaldıran yolların her biri. Yazılan ya yerinde durur ya sorulur.
+  it('aramaya yazmak sorar; "Burada kal" deyince arama boş, yazılan yerinde kalır; "Kaydetmeden geç" aramayı açar', async () => {
+    ac();
+    await yazdir('41');
+    fireEvent.change(arama(), { target: { value: 'dört göz' } });
+    expect(soru()?.textContent).toContain('Kaydedilmedi: Fabrika enlemi.');
+    fireEvent.click(screen.getByRole('button', { name: 'Burada kal' }));
+    expect([arama().value, (await kutu()).value]).toEqual(['', '41']);
+    fireEvent.change(arama(), { target: { value: 'dört göz' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydetmeden geç' }));
+    expect(await screen.findByRole('switch', { name: 'Deneme dört göz' })).toBeTruthy();
+    expect(arama().value).toBe('dört göz');
+  });
+
+  it('arama sonucunda yazılan değer, arama değişirken ve sonuçtan konuya giderken sorulur', async () => {
+    ac();
+    await kutu();
+    fireEvent.change(arama(), { target: { value: 'enlem' } });
+    await yazdir('41');
+    fireEvent.change(arama(), { target: { value: 'boylam' } });
+    expect(soru()).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Burada kal' }));
+    expect([arama().value, (await kutu()).value]).toEqual(['enlem', '41']);
+    fireEvent.click(screen.getByRole('button', { name: 'Firma ve görünüm › Firma bilgileri' }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydetmeden geç' }));
+    await waitFor(() => { expect(arama().value).toBe(''); });
+    expect(soru()).toBeNull();
+    expect((await kutu()).value).toBe('40');
+  });
+
+  it('konuyu kapatmak yalnız o konuda yazılanı sorar', async () => {
+    ac();
+    await yazdir('41');
+    fireEvent.click(screen.getByRole('button', { name: /^Menüde görünen sayfalar/ }));
+    expect(soru()).toBeNull();
+    const baslik = screen.getByRole('button', { name: /^Firma bilgileri/ });
+    fireEvent.click(baslik);
+    expect(soru()?.textContent).toContain('Kaydedilmedi: Fabrika enlemi.');
+    fireEvent.click(screen.getByRole('button', { name: 'Burada kal' }));
+    expect(baslik.getAttribute('aria-expanded')).toBe('true');
+    expect((await kutu()).value).toBe('41');
+  });
+
+  it('Gelişmiş\'i kapatmak ve ana anahtarı kapatmak altında yazılanı sorar; "Burada kal" anahtarı yazmaz', async () => {
+    const ANA: Ayar = { anahtar: 'kabuk.karsilama', baslik: 'Karşılama', aciklama: 'A', tur: 'boolean', deger: true };
+    const SAAT: Ayar = { anahtar: 'kabuk.gece-baslangic', baslik: 'Gece başlangıcı', aciklama: 'A', tur: 'sayi', deger: 20, enAz: 0, enCok: 23, ondalik: 0 };
+    const yazilan = ac((deger) => json(200, { ...ANA, deger }), { ayarlar: [ANA, SAAT], ilk: '/ayarlar?ayar=kabuk.gece-baslangic' });
+    const saat = () => screen.findByRole<HTMLInputElement>('textbox', { name: SAAT.baslik });
+    fireEvent.change(await saat(), { target: { value: '21' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Gelişmiş/ }));
+    expect(soru()?.textContent).toContain('Kaydedilmedi: Gece başlangıcı.');
+    fireEvent.click(screen.getByRole('button', { name: 'Burada kal' }));
+    fireEvent.click(screen.getByRole('switch', { name: ANA.baslik }));
+    expect(soru()?.textContent).toContain('Kaydedilmedi: Gece başlangıcı.');
+    fireEvent.click(screen.getByRole('button', { name: 'Burada kal' }));
+    expect([(await saat()).value, yazilan]).toEqual(['21', []]);
+    fireEvent.click(screen.getByRole('switch', { name: ANA.baslik }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydetmeden geç' }));
+    await waitFor(() => { expect(yazilan).toEqual([false]); });
   });
 
   // Sekmesi adresten okunan sayfada sorgu değişimi de kutuları kaldırır; ötekinde kutular yerinde kaldığından sorulmaz.

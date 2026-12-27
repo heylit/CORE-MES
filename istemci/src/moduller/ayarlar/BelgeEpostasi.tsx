@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -12,27 +12,22 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle } from '../../ortak/veri/dosya-aktarimi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { useAyrilma, useKaydedilmemis } from './kaydedilmemis.tsx';
-import type { AyarListesiEki } from './SistemAyarlari.tsx';
+import { AyarListesi } from './AyarListesi.tsx';
+import { BELGE_ANAHTARI } from './eposta-ortak.ts';
 import './eposta.css';
 
 // 4425: satın alma belgelerinin (Teklif Talep Formu, Sipariş Emri) e-postası kişinin kendi hesabıyla gider. Bu sekmede özellik anahtarı,
 // kişi hesapları (parola hiçbir zaman görünmez) ve belge şablonları (konu, metin, varsayılan CC, sabit ekler) durur.
-export const BELGE_ANAHTARI = {
-  hesaplar: ['ayarlar', 'eposta', 'belge', 'hesaplar'] as const,
-  sablonlar: ['ayarlar', 'eposta', 'belge', 'sablonlar'] as const,
-};
-
 export function Adres({ a }: { a: string }) {
   const i = a.indexOf('@');
   return i < 0 ? <>{a}</> : <>{a.slice(0, i + 1)}<wbr />{a.slice(i + 1)}</>;
 }
 const zaman = (deger: string) => new Date(deger).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 
-export function BelgeEpostasi({ ayarlar }: { ayarlar: (ek: AyarListesiEki) => ReactNode }) {
-  const istemci = useQueryClient();
+export function BelgeEpostasi() {
   return (
     <div className="tc-belge-eposta">
-      {ayarlar({ kaydedilince: () => { void istemci.invalidateQueries({ queryKey: BELGE_ANAHTARI.hesaplar }); } })}
+      <AyarListesi baslik="Belge e-postası" sec={(a) => a === 'bildirim.belge-epostasi'} />
       <PostaHesaplari />
       <Sablonlar />
     </div>
