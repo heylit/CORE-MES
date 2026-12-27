@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Link } from 'react-router-dom';
 import type { CevapGovdesi, CevapSonucu, FotografEkleGovdesi, FotografKaldirGovdesi, IcDenetimCevabi, IcDenetimSorusu } from '#paylasilan/sozlesme/ic-denetimler.ts';
 import { eskiSurumMu } from '#paylasilan/hata.ts';
 import { AramaliSecim, Bant, CokSatir, Dugme, Girdi, Ilerleme, Kart, OnayPenceresi, Rozet, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
@@ -9,7 +10,7 @@ import { useKorumaliKomut, useTekGonderim } from '../../../../ortak/veri/korumal
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { useDenetim } from '../baglam.tsx';
 import { maddeMetni } from '../sorular/kurallar.ts';
-import { bosForm, cevaptanForm, govde, gunMetni, hatalari, SEVIYELER, siradakiCevapsiz, SONUCLAR, sonucBilgisi, taslaklariOku, taslaklariSakla, UC, taslaksiz, type CevapFormu, type Taslaklar } from './kurallar.ts';
+import { bosForm, cevaptanForm, govde, gunMetni, hatalari, SEVIYELER, siradakiCevapsiz, SONUCLAR, sonucBilgisi, tarihiGecenler, taslaklariOku, taslaklariSakla, UC, taslaksiz, type CevapFormu, type Taslaklar } from './kurallar.ts';
 
 type Cevap = NonNullable<IcDenetimSorusu['cevap']>;
 interface Ozellikler { d: IcDenetimCevabi; bugun: string; yazar: boolean; yazildi: (d: IcDenetimCevabi) => void; yenile: () => Promise<IcDenetimCevabi | undefined> }
@@ -31,6 +32,16 @@ function Fotograflar({ denetimId, soruId, liste, kaldir }: { denetimId: number; 
   );
 }
 
+function DofDurumu({ dof }: { dof: NonNullable<Cevap['dof']> }) {
+  if (dof.durum === 'silinmis') return <p>Düzeltici faaliyetin kaydı silinmiş.</p>;
+  return (
+    <p className="tc-dhv-dof">
+      <span>Düzeltici faaliyet: {dof.kimlik === null ? dof.no : <Link to={`/kalite-merkezi/dof?ac=${encodeURIComponent(dof.kimlik)}`}>{dof.no}</Link>}</span>
+      <Rozet ton={dof.durum === 'kapali' ? 'tamam' : 'uyari'}>{dof.durum === 'kapali' ? 'Kapalı' : 'Açık'}</Rozet>
+    </p>
+  );
+}
+
 function CevapOzeti({ c }: { c: Cevap }) {
   const s = sonucBilgisi(c.sonuc);
   return (
@@ -39,6 +50,7 @@ function CevapOzeti({ c }: { c: Cevap }) {
       {c.gorulen && <p>{c.gorulen}</p>}
       {c.bakilmamaNedeni && <p>{`Neden bakılmadı: ${c.bakilmamaNedeni}`}</p>}
       {c.sorumlu && c.takipTarihi && <p>{`Sorumlu: ${c.sorumlu.ad} · Takip: ${gunMetni(c.takipTarihi)}`}</p>}
+      {c.dof && <DofDurumu dof={c.dof} />}
       <small>{`${c.cevaplayan.ad}, ${gunMetni(c.zaman)}`}</small>
     </div>
   );
@@ -194,7 +206,10 @@ function SoruKarti({ d, i, bugun, taslak, taslakYaz, yazildi, yenile, kapandi, g
                   <AramaliSecim etiket="Sorumlu" secenekler={kisiler.map((k) => ({ deger: String(k.id), baslik: k.ad }))} deger={f.sorumluId} sec={(sorumluId) => { degistir({ sorumluId }); }} />
                   {h.sorumluId && <small className="tc-dhv-hata" role="alert">{h.sorumluId}</small>}
                 </div>
-                <Girdi etiket="Takip tarihi" type="date" required value={f.takipTarihi} hata={h.takipTarihi} onChange={(e) => { degistir({ takipTarihi: e.target.value }); }} />
+                <Girdi
+                  etiket="Takip tarihi" type="date" required value={f.takipTarihi} hata={h.takipTarihi}
+                  ipucu={f.takipTarihi !== '' && f.takipTarihi < bugun ? 'Bu tarih geçmiş; denetim bu tarihle bitirilemez.' : undefined}
+                  onChange={(e) => { degistir({ takipTarihi: e.target.value }); }} />
                 <Secim etiket="Seviye" secenekler={SEVIYELER} value={f.seviye} onChange={(e) => { degistir({ seviye: e.target.value as CevapFormu['seviye'] }); }} />
               </div>
             )}
@@ -269,6 +284,7 @@ export function Yurutme({ d, bugun, yazar, yazildi, yenile }: Ozellikler) {
     );
   }
   const cevapsiz = d.sorular.filter((s) => s.cevap === null).length;
+  const gecmis = tarihiGecenler(d.sorular, bugun);
   const s = d.sorular[i];
   const say = (sonuc: CevapSonucu) => d.sorular.filter((x) => x.cevap?.sonuc === sonuc).length;
   return (
@@ -295,15 +311,16 @@ export function Yurutme({ d, bugun, yazar, yazildi, yenile }: Ozellikler) {
             ))}
           </div>
           <div className="tc-dhv-dugmeler">
-            <Dugme tur={cevapsiz === 0 ? 'birincil' : 'ikincil'} simge="check" disabled={cevapsiz > 0 || taslakSayisi > 0} onClick={() => { onayYaz(true); }}>Denetimi bitir</Dugme>
+            <Dugme tur={cevapsiz === 0 ? 'birincil' : 'ikincil'} simge="check" disabled={cevapsiz > 0 || taslakSayisi > 0 || gecmis.length > 0} onClick={() => { onayYaz(true); }}>Denetimi bitir</Dugme>
             {cevapsiz > 0 ? <small className="tc-dhv-not">{`${String(cevapsiz)} soru cevapsız`}</small> : taslakSayisi > 0 && <small className="tc-dhv-not">Kaydedilmemiş cevap var</small>}
+            {gecmis.length > 0 && <small className="tc-dhv-not">{`Takip tarihi geçmiş, ileri alın: soru ${gecmis.join(', ')}`}</small>}
           </div>
         </div>
       </Kart>
       <OnayPenceresi acik={onay} baslik="Denetimi bitir" onayMetni="Bitir" yukleniyor={bitir.isPending} onayla={() => { bitir.mutate(); }} vazgec={() => { onayYaz(false); }}>
         <p>{`${SONUCLAR.map((x) => `${x.ad}: ${String(say(x.anahtar))}`).join(', ')}.`}</p>
         <p>Bitince cevaplar ve fotoğraflar değiştirilemez, denetim yeniden açılamaz.</p>
-        {say('uygun_degil') > 0 && <p>&quot;Uygun değil&quot; cevapları Kalite&apos;ye kendiliğinden gitmez; Kalite Merkezi&apos;nde uygunsuzluk açın.</p>}
+        {say('uygun_degil') > 0 && <p><b>{`${String(say('uygun_degil'))} düzeltici faaliyet açılacak`}</b>; her biri sorumlusuna takip tarihiyle görev olarak gider.</p>}
       </OnayPenceresi>
     </>
   );

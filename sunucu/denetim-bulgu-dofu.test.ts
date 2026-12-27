@@ -136,7 +136,7 @@ describe('denetim bulgusu DÖF açar (gerçek PostgreSQL, gerçek bağlar)', () 
     assert.deepEqual(await bildirimler('ustabir', a.kimlik), []);
 
     const b = await dofu(await bitmis('kalitegoren'));
-    assert.deepEqual((await bildirimler('kalitegoren', b.kimlik)).map((x) => x.yol), ['/kalite-merkezi/dof']);
+    assert.deepEqual((await bildirimler('kalitegoren', b.kimlik)).map((x) => x.yol), [`/kalite-merkezi/dof?ac=${b.kimlik}`]);
     await yaz(b, { sorumlu: 'Örnek Başka' });
     assert.deepEqual(await bildirimler('kalitegoren', b.kimlik), []);
     assert.equal((await acikDofler(vt())).find((x) => x.kimlik === b.kimlik)?.sorumluId, null, 'adı elle değişen DÖF eski kişiye bağlı kalmaz');

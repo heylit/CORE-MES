@@ -132,7 +132,7 @@ function DenetimAyrintisi({ id, geri, liste }: { id: number; geri: () => void; l
     <div className="tc-dhv-dugmeler">
       {d.durum === 'planli' && yazar && <Dugme tur="birincil" simge="play" yukleniyor={baslat.isPending} onClick={() => { baslat.mutate(d.surum); }}>Başlat</Dugme>}
       <Dugme simge="edit" onClick={() => { pencereYaz('duzenle'); }}>{d.durum === 'planli' ? 'Planı düzenle' : 'Denetçiyi değiştir'}</Dugme>
-      <Dugme simge="x" onClick={() => { pencereYaz('iptal'); }}>İptal et</Dugme>
+      <Dugme tur="tehlike" simge="x" onClick={() => { pencereYaz('iptal'); }}>İptal et</Dugme>
     </div>
   );
   return (
@@ -182,7 +182,6 @@ export function IcDenetimler() {
   const { bildir } = useBildirim();
   // Açık denetim adreste durur: tarayıcının geri tuşu listeye döner, bağlantı paylaşılır.
   const [adres, adresYaz] = useSearchParams();
-  const secili = /^[1-9]\d{0,8}$/.test(adres.get('denetim') ?? '') ? Number(adres.get('denetim')) : null;
   const ac = (id: number | null) => { adresYaz(id === null ? {} : { denetim: String(id) }); };
   const [yeni, yeniYaz] = useState(false);
   const sorgu = useQuery({ queryKey: ANAHTAR, queryFn: () => api.get<IcDenetimlerCevabi>(UC) });
@@ -198,6 +197,9 @@ export function IcDenetimler() {
       : <DurumKutusu durum="yukleniyor" />;
   }
   const liste = sorgu.data;
+  // Kalite'deki DÖF denetimin yalnız numarasını bilir; adres kimlikle de numarayla da açar.
+  const aranan = adres.get('denetim') ?? '';
+  const secili = /^[1-9]\d{0,8}$/.test(aranan) ? Number(aranan) : liste.denetimler.find((d) => d.no === aranan)?.id ?? null;
   if (secili !== null) return <div className="tc-dhv"><DenetimAyrintisi key={secili} id={secili} geri={() => { ac(null); }} liste={liste} /></div>;
   // Kişi kendi bölümünü yürütemez; satırda başlatma düğmesi çıkmaz, ayrıntıda nedeni yazar.
   const kendiBolumum = liste.denetciler.find((k) => k.id === ben?.id)?.departmanNo ?? null;

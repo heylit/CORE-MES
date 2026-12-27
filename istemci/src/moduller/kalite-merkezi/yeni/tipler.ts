@@ -20,6 +20,7 @@ export interface Ncr extends KmKayit {
 export interface Dof extends KmKayit {
   no?: string; ncrRef?: string; acilis?: string; termin?: string; baslik?: string; sorumlu?: string; tur?: string; yontem?: string;
   adim?: number; durum?: string; kokNeden?: string; aksiyon?: string; etkinlik?: string; etkinlikKanit?: string;
+  kapatan?: string; kapanisNotu?: string; kaynak?: string; kaynakAnahtari?: string; kaynakMadde?: string; kaynakSeviye?: string; kaynakAciklama?: string;
 }
 
 export interface Karakteristik {

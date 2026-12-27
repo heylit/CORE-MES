@@ -8,6 +8,7 @@ import { bagliBelgeAdlari, kayitGovdesi } from './sorgular.ts';
 type Govde = Record<string, unknown>;
 const VERILDI = 'kalite-merkezi.dof-verildi';
 const KAPANIS = 'kalite-merkezi.dof-kapanis-bekliyor';
+const dofYolu = (kimlik: string): `/${string}` => `/kalite-merkezi/dof?ac=${encodeURIComponent(kimlik)}`;
 const KALITE_GOREN = ['kalite-merkezi.oku', 'kalite-merkezi.yaz'] as const;
 
 // Denetim bulgusunun DÖF'ü sorumlusuna görevdir. Kalite sayfasını açamayan sorumluya bağlantı verilmez; ne görüldüğü metindedir.
@@ -16,7 +17,7 @@ export async function dofVerildiBildir(db: Db, kullanici: Kullanici, d: { kimlik
   const gorur = KALITE_GOREN.some((i) => islemler?.includes(i) === true);
   await bildirimGonder(db, {
     tur: VERILDI, kayitNo: d.no, baslik: `${d.no}: düzeltici faaliyet size verildi`, metin: `Son gün ${d.termin.split('-').reverse().join('.')}. ${d.baslik}`,
-    ...(gorur ? { yol: '/kalite-merkezi/dof' as const } : {}), kaynakKimlik: d.kimlik, kisiler: [d.sorumluId], haric: kullanici.id,
+    ...(gorur ? { yol: dofYolu(d.kimlik) } : {}), kaynakKimlik: d.kimlik, kisiler: [d.sorumluId], haric: kullanici.id,
   });
 }
 
@@ -40,7 +41,7 @@ async function kapanisGorevi(db: Db, kullanici: Kullanici, dof: string, onceki: 
   } else if (!once) {
     const no = String(yeni.no ?? dof);
     await bildirimGonder(db, {
-      tur: KAPANIS, kayitNo: no, baslik: `${no}: düzeltici faaliyet kapanışını bekliyor`, metin: String(yeni.baslik ?? ''), yol: '/kalite-merkezi/dof', kaynakKimlik: dof, haric: kullanici.id,
+      tur: KAPANIS, kayitNo: no, baslik: `${no}: düzeltici faaliyet kapanışını bekliyor`, metin: String(yeni.baslik ?? ''), yol: dofYolu(dof), kaynakKimlik: dof, haric: kullanici.id,
     });
   }
 }
