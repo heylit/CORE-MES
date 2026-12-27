@@ -107,8 +107,7 @@ const degisken = (ad: string, deger: string) => (el: HTMLElement | null) => { el
 // Hücrenin içindeki yazının kesilmemiş eni, dolgusuyla (piksel).
 function icEn(h: HTMLElement): number {
   let en = 0;
-  for (const n of h.childNodes) {
-    if (n instanceof HTMLElement && n.matches('.tc-ht-tutamak, .tc-ht-boy')) continue;
+  for (const n of h.querySelector('.tc-ht-ic')?.childNodes ?? []) {
     const r = document.createRange();
     r.selectNode(n);
     en += Math.max(r.getBoundingClientRect().width, n instanceof HTMLElement ? n.scrollWidth : 0);
@@ -540,7 +539,7 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
             <th className="tc-ht-kose" onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); odakla(); alanSec(0, kimlikler.length - 1, 0, sutunlar.length - 1); }}><span className="tc-gizli-etiket">Hepsini seç</span></th>
             {sutunlar.map((x, c) => { const sol = sabitSol(c); return (
               <th key={x.anahtar} ref={sol === null ? undefined : degisken('--ht-sol', rem(sol))} role="columnheader" scope="col" data-c={c} data-sabit={sol === null ? undefined : ''} data-sag={x.sag ? '' : undefined}
-                data-secili={c >= a.c1 && c <= a.c2 ? '' : undefined} title={x.ipucu}>{x.baslik}<span className="tc-ht-boy" title="Çekince genişler, çift tıklayınca yazıya sığar" onPointerDown={(e) => { boyutla(x.anahtar, e); }} onDoubleClick={() => { sigdirSutun(c); }} /></th>
+                data-secili={c >= a.c1 && c <= a.c2 ? '' : undefined} title={x.ipucu}><span className="tc-ht-ic">{x.baslik}</span><span className="tc-ht-boy" title="Çekince genişler, çift tıklayınca yazıya sığar" onPointerDown={(e) => { boyutla(x.anahtar, e); }} onDoubleClick={() => { sigdirSutun(c); }} /></th>
             ); })}
           </tr></thead>
           <tbody>
@@ -563,7 +562,7 @@ export function HucreTablosu<T>(o: HucreTablosuOzellikleri<T>) {
                         data-dolacak={cekilen !== null && r > a.r2 && r <= cekilen && c >= a.c1 && c <= a.c2 ? '' : undefined}>
                         {yaziliyor ? <HucreGirisi ad={`${x.baslik}, satır ${String(r + 1)}`} metin={duzen.metin} sayi={x.sayi === true} oneriler={oneriler} etkin={duzen.etkin}
                           yaz={(m) => { duzenYaz({ ...duzen, metin: m, oynandi: true, etkin: 0 }); }} tus={duzenTusu} cik={() => { bitir('kal', { isaretli: false }); }} sec={(m) => { bitir('alt', { secilen: m }); }} />
-                          : x.ciz?.(t) ?? (ornek === null ? metin : <span className="tc-ht-ornek">{ornek}</span>)}
+                          : <span className="tc-ht-ic">{x.ciz?.(t) ?? (ornek === null ? metin : <span className="tc-ht-ornek">{ornek}</span>)}</span>}
                         {yazabilir && r === a.r2 && c === a.c2 && ic && duzen === null && !butunSatir && <i className="tc-ht-tutamak" title="Aşağı çekince doldurur" />}
                       </td>
                     ); })}
