@@ -117,6 +117,8 @@ function kancalariKur(): void {
   onAfterRender(() => {
     if (!etkin) return;
     if (etkin.gomulu) { gomuluAdresi(etkin, etkin.gomulu); return; }
+    // Kişi başka sayfaya geçti ama bu ekran daha kalkmadı: o arada gelen kayıt cevabının çizimi kişiyi geri getirmesin.
+    if (window.location.pathname !== etkin.yol) return;
     const b = bekleyenSiparis;
     if (b !== null && S.ready && (S.requests[b.talep] || S.ver !== b.ver)) {
       bekleyenSiparis = null;
