@@ -115,7 +115,8 @@ export type ZamYontemi = 'yuzde' | 'sabit' | 'min';
 export const ZAM_NEDENLERI = ['Yıllık zam', 'Enflasyon farkı', 'Asgari ücret artışı', 'Terfi', 'Performans', 'Görev değişikliği', 'Düzeltme'] as const;
 
 export function yeniUcret(mevcut: number, yontem: ZamYontemi, deger: number, yuvarla: number): number {
-  const yuvar = (g: number) => (yuvarla ? Math.ceil(g / yuvarla) * yuvarla : kurus(g));
+  // Önce kuruşa çekilir: 50.000 × 1,1 bellekte 55.000,00000000001'dir, doğrudan yukarı yuvarlanırsa 55.100 olur.
+  const yuvar = (g: number) => (yuvarla ? Math.ceil(kurus(g) / yuvarla) * yuvarla : kurus(g));
   if (yontem === 'yuzde') return yuvar(mevcut * (1 + deger / 100));
   if (yontem === 'sabit') return yuvar(mevcut + deger);
   return Math.max(mevcut, deger);

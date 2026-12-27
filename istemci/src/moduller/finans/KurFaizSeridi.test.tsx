@@ -297,3 +297,64 @@ describe('Kur formu açıkken kuru başkası düzeltir', () => {
     expect(istekler.map((x) => x.govde.paraBirimi)).toEqual(['USD', 'EUR', 'EUR']);
   });
 });
+
+describe('Kurlardan biri yazılıp öteki kalınca aynı formda sürdürülür (5378)', () => {
+  type Gonderilen = { paraBirimi: string; alis: number; satis: number; surum?: number };
+  // Sunucu gibi: bugünün kuru varsa sürüm tutmalıdır, ikinci kez eklenmez. `reddet`: kuralla reddedilen para birimi.
+  const canliSunucu = () => {
+    const d = { ozet: OZET, istek: 0, reddet: 'EUR' };
+    const koy = (p: string, alis: number, satis: number) => {
+      d.ozet = { ...d.ozet, kurlar: d.ozet.kurlar.map((k) => (k.paraBirimi !== p ? k
+        : { ...k, tarih: d.ozet.bugun, alis: alis.toFixed(6), satis: satis.toFixed(6), surum: k.tarih === d.ozet.bugun ? k.surum + 1 : 1 })) };
+    };
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      const yol = adres.replace('/api', '');
+      if (yol === '/oturum') return json(200, { kullanici: { id: 9, ad: 'Deneme', islemler: ['finans.kur-yaz'] } });
+      if (yol === '/finans/oran-ozeti') return json(200, d.ozet);
+      if (secenek?.method !== 'POST') return json(200, { kurlar: [], faizler: [] });
+      const g = JSON.parse(String(secenek.body)) as Gonderilen;
+      const k = d.ozet.kurlar.find((x) => x.paraBirimi === g.paraBirimi)!;
+      const bugunku = k.tarih === d.ozet.bugun;
+      d.istek += 1;
+      if (d.reddet === g.paraBirimi) return json(400, { kod: 'DOGRULAMA', mesaj: 'Kur reddedildi.' });
+      if (yol.endsWith('/ekle') ? bugunku : !bugunku || g.surum !== k.surum) return json(409, { kod: 'CAKISMA', mesaj: ESKI_SURUM_ILETISI });
+      koy(g.paraBirimi, g.alis, g.satis);
+      return json(200, {});
+    }));
+    return { d, koy, satis: (p: string) => Number(d.ozet.kurlar.find((k) => k.paraBirimi === p)?.satis) };
+  };
+  const yazKur = (ad: string, deger: string) => { fireEvent.change(screen.getByLabelText(ad), { target: { value: deger } }); };
+  const kaydet = async (d: { istek: number }, beklenen: number) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Kurları kaydet' }));
+    await waitFor(() => { expect(d.istek).toBe(beklenen); });
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Kurları kaydet' })?.hasAttribute('disabled') ?? false).toBe(false); });
+  };
+  // USD yazılır, EUR reddedilir; form açık kalır.
+  const yarimYaz = async () => {
+    const s = canliSunucu();
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /^USD/ }));
+    yazKur('USD satış', '41,9'); yazKur('EUR alış', '45,5'); yazKur('EUR satış', '45,6');
+    await kaydet(s.d, 2);
+    await waitFor(() => { expect(document.querySelector('[data-kfs="kur-USD"]')?.textContent).toContain('41,9'); });
+    s.d.reddet = '';
+    return s;
+  };
+
+  it('yazılan kur aynı formda bir daha düzeltilebilir; kendi yazdığı çakışma sayılmaz', async () => {
+    const { d, satis } = await yarimYaz();
+    yazKur('USD satış', '41,95');
+    await kaydet(d, 4);
+    expect([satis('USD'), satis('EUR')]).toEqual([41.95, 45.6]);
+  });
+
+  it('yazılan kuru sonra başkası düzelttiyse yeniden yazmak onunkini silmez', async () => {
+    const { d, koy, satis } = await yarimYaz();
+    koy('USD', 42, 42.5);
+    yazKur('USD satış', '41,95');
+    await kaydet(d, 3);
+    await kaydet(d, 4);
+    expect(satis('USD')).toBe(42.5);
+    expect(screen.getByRole('button', { name: 'Kaydı yenile' })).toBeTruthy();
+  });
+});
