@@ -40,6 +40,7 @@ import { hurdaLotuMu, islenmisLotMetni, kaliteLotu, kaliteLotuEngeli, KURUL_SECE
 import { baskaIsiSorarak, baskaIstenEksilen, type BaskaIsSorusu } from './baska-is-payi.ts';
 import { birakanaGore } from './birakilan-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
+import { istasyondakiHatalilar } from './hatali-parcalar.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
@@ -1592,7 +1593,8 @@ export async function istasyonEtiketleri(db: Db, k: Kullanici, istasyonId: numbe
   if (!ist) throw bulunamadi('İstasyon bulunamadı.');
   kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
   const konumId = await sorgular.istasyonKonumu(db, ist.id);
-  if (konumId === null) return { etiketler: [] };
+  const hataliParcalar = await istasyondakiHatalilar(db, ist.id, uretimEmriId);
+  if (konumId === null) return { etiketler: [], hataliParcalar };
   const ue = await sorgular.konumEmirUretimEtiketleri(db, konumId, uretimEmriId, ISTASYON_ETIKETI_EN_COK);
   const ts = await teslimleriAdlandir(db, await sorgular.konumdanEmirTeslimListesi(db, konumId, uretimEmriId, ISTASYON_ETIKETI_EN_COK));
   const kisiler = await kisiAdlari(db, [...new Set(ue.map((e) => e.kisiId))]);
@@ -1616,10 +1618,10 @@ export async function istasyonEtiketleri(db: Db, k: Kullanici, istasyonId: numbe
   // ama rework lotu (-W) kolun emrindedir: lot varsa liste döner; lotsuz emrin cevabı bugünkü gibi kalır.
   const lotlar = (await sorgular.istasyonLotKartlari(db, konumId, [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)], ISTASYON_ETIKETI_EN_COK))
     .filter((l) => !hurdaLotuMu(l.lotNo));
-  if (lotlar.length === 0 && !(await sorgular.emirLotAkisinda(db, uretimEmriId))) return { etiketler: etiketler.slice(0, ISTASYON_ETIKETI_EN_COK) };
+  if (lotlar.length === 0 && !(await sorgular.emirLotAkisinda(db, uretimEmriId))) return { etiketler: etiketler.slice(0, ISTASYON_ETIKETI_EN_COK), hataliParcalar };
   const acanlar = await kisiAdlari(db, [...new Set(lotlar.map((l) => l.kisiId))]);
   return {
-    etiketler: etiketler.slice(0, ISTASYON_ETIKETI_EN_COK),
+    etiketler: etiketler.slice(0, ISTASYON_ETIKETI_EN_COK), hataliParcalar,
     lotKartlari: lotlar.map((l) => ({ id: l.id, lotNo: l.lotNo, miktar: l.miktar, zaman: l.zaman, kisiAd: acanlar.get(l.kisiId) ?? null })),
   };
 }

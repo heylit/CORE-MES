@@ -8,6 +8,7 @@ export const rehber: readonly SayfaRehberi[] = [
       'Basılacaklar listesinden etikete dokunun, önizlemesine bakın ve "Bas" deyin; aynı türün hepsi "Hepsini bas" ile gider.',
       '"Seçerek bas" sekmesinde türü seçin (raf, yer, makine yeri, malzeme kodu, depodaki malzeme), basılacakları işaretleyin ve "Bas" deyin. "Yalnız hiç basılmayanlar" işaretliyse basılmış olanlar gizlenir.',
       'Listede olmayan kayıt için kutuya numarayı yazın ya da "Okut" ile kodu okutun. Okutmak yalnız bulur, basmaz.',
+      'Hatalı parçanın lotuna malzeme kartı basılmaz; "Hatalı parça etiketini aç" doğru etikete götürür.',
       'Yazıcı bu cihazda ölçü başına bir kez seçilir ("Yazıcılar" ya da "Değiştir").',
       'Etiket yazıcıdan çıkmadıysa "Çıkmadı" deyin; kayıt Basılacaklar\'a döner. Toplu basımda bütün baskı geri alınır, tek tek ayrılmaz.',
       'Yeni yazıcıda önce Yazıcılar sayfasından "Deneme bas" ile deneme etiketi basın.',

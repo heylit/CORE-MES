@@ -98,10 +98,10 @@ export function hataliKaydiBul(db: Db, id: number, kilit = false): Promise<Hatal
 
 // 5346: iptal edilmemiş hatalı kayıtlarının girdisini hesaplamak için gerekenler; çok kaydı tek seferde verir. girdiIsEmriId: parçanın
 // malzemesini sayacak adım; rework adımı malzeme düşmez, orada bulunan hatalının malzemesi yeniden işleneceği adımındır.
-export interface HataliGirdiKaydi { id: number; uretimEmriId: number; isEmriId: number; girdiIsEmriId: number; adet: number; karar: string | null }
+export interface HataliGirdiKaydi { id: number; uretimEmriId: number; isEmriId: number; girdiIsEmriId: number; adet: number; sayilmayanAdet: number | null; karar: string | null }
 export const hataliGirdiKayitlari = (db: Db, idler: readonly number[]): Promise<HataliGirdiKaydi[]> =>
   idler.length === 0 ? Promise.resolve([]) : db.sorgu(
-    `SELECT k.id, k.uretim_emri_id AS "uretimEmriId", k.is_emri_id AS "isEmriId", COALESCE(${REWORKUN_TEKRARI('i')}, i.id) AS "girdiIsEmriId", k.adet, k.karar
+    `SELECT k.id, k.uretim_emri_id AS "uretimEmriId", k.is_emri_id AS "isEmriId", COALESCE(${REWORKUN_TEKRARI('i')}, i.id) AS "girdiIsEmriId", k.adet, k.sayilmayan_adet AS "sayilmayanAdet", k.karar
        FROM uretim_emirleri_hatali_kaydi k JOIN uretim_emirleri_is_emri i ON i.id = k.is_emri_id
       WHERE k.id = ANY($1::int[]) AND k.iptal_zamani IS NULL ORDER BY k.id`, [[...idler]]);
 

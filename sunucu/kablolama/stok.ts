@@ -33,5 +33,6 @@ export function stokBaglari(): Bag[] {
     bag('logo ambar stok aynası -> stok açılış sayımı farkı (4596)', stok.acilisLogoAynaCozucusu, logo.logoAmbarStokAynasi),
     bag('etiket basımı -> stok açılış sayımı basılmamış etiket (4596 M10)', stok.acilisBasimCozucusu, etiketMerkezi.acilisBasilmisSatirlar),
     bag('etiket basımı -> stok üretim lotunun malzeme kartı basıldı mı (4706)', stok.malzemeKartiBasimCozucusu, etiketMerkezi.kartiBasilmisLotlar),
+    bag('etiket basımı -> stok terminaldeki hatalı parçanın etiketi basıldı mı (5346)', stok.hataliEtiketHaliCozucusu, etiketMerkezi.hataliParcaEtiketHalleri),
   ];
 }

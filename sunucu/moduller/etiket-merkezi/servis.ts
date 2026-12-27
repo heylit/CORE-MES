@@ -5,10 +5,12 @@ import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import {
-  AZ_ONCE_DAKIKA, COZUNURLUKLER, DOSYA_UZANTILARI, EN_COK_ADET, SABLON_TURU_ADLARI, YAZICI_DILLERI, YAZICI_DILI_ADLARI, type AzOnceAyrintisi, type BasCevabi, type BasGovdesi, type Basilmayan, type BaskilarCevabi, type AtlaCevabi, type AtlaGovdesi, type CikmadiCevabi, type CikmadiGovdesi, type BekleyenlerCevabi, type CiktiCevabi, type EtiketlerCevabi, type CiktiSecenekleri, type DogrudanBaski, type IndirCevabi, type YazdirCevabi, type YazdirGovdesi,
+  AZ_ONCE_DAKIKA, COZUNURLUKLER, DOSYA_UZANTILARI, EN_COK_ADET, SABLON_TURU_ADLARI, YAZICI_DILLERI, YAZICI_DILI_ADLARI, type AzOnceAyrintisi, type BasCevabi, type BasGovdesi, type Basilmayan, type BasilmayanAyrintisi, type BaskilarCevabi, type AtlaCevabi, type AtlaGovdesi, type CikmadiCevabi, type CikmadiGovdesi, type BekleyenlerCevabi, type CiktiCevabi, type EtiketlerCevabi, type CiktiSecenekleri, type DogrudanBaski, type IndirCevabi, type YazdirCevabi, type YazdirGovdesi,
   type KayitCiktiCevabi, type KayitSecimi, type KayitTuru, type RaflarCevabi,
   type OnizlemeOgesi, type OzelOlcu, type OzelOlcuBilgisi, type Sablon, type SablonListesiOgesi, type SablonlarCevabi, type Yazici, type YaziciAcGovdesi, type YaziciGuncelleGovdesi, type YazicilarCevabi,
 } from '#paylasilan/sozlesme/etiket-merkezi.ts';
+import type { HataliEtiketHali } from '#paylasilan/sozlesme/stok.ts';
+import type { HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { defterIzleri } from '../denetim/disari.ts';
 import { izleriEkle, kisiAdlari } from '../kisiler/disari.ts';
@@ -22,7 +24,7 @@ import { emirlerinParcaRevizyonlari, emirNolari, hataliKaydi, hataliKayitlari, r
 import { yaziciAgiOku } from './ag.ts';
 import { tcpGonder, type Gonderici } from './gonderici.ts';
 import {
-  BEKLEYEN_GUN, basimIzi, basimSayilirMi, cikmadiIsaretlenebilir, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti, malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri, sonra,
+  BEKLEYEN_GUN, basilmamaIletisi, basimIzi, basimSayilirMi, cikmadiIsaretlenebilir, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, hataliEtiketHalleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti, malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri, sonra,
 } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import {
@@ -471,16 +473,21 @@ async function azOnceDenetle(db: Db, g: Pick<BasGovdesi, 'kayit' | 'azOnceSor'>,
 // Seçilip basılmayan kayıt sessizce düşmez: numarası ve nedeni cevapta döner.
 async function basilmayanlar(db: Db, tur: KayitTuru | undefined, eksikler: readonly number[]): Promise<Basilmayan[]> {
   if (eksikler.length === 0) return [];
-  const bilinen = tur === 'malzeme-karti' || tur === 'refakat-partisi' ? await malzemeKartiEngelleri(db, eksikler)
+  const bilinen: ReadonlyMap<number, { no: string; neden: string; hataliKaydiId?: number | null }> = tur === 'malzeme-karti' || tur === 'refakat-partisi' ? await malzemeKartiEngelleri(db, eksikler)
     : tur === 'teslim' ? new Map((await teslimEtiketleri(db, eksikler)).map((t) => [t.id, { no: t.no, neden: 'iptal edildi' }]))
-    : new Map<number, { no: string; neden: string }>();
-  return eksikler.map((id) => { const b = bilinen.get(id); return { id, baslik: b?.no ?? null, neden: b?.neden ?? 'bulunamadı' }; });
+    : new Map();
+  return eksikler.map((id) => {
+    const b = bilinen.get(id);
+    return { id, baslik: b?.no ?? null, neden: b?.neden ?? 'bulunamadı', ...(b?.hataliKaydiId == null ? {} : { hataliKaydiId: b.hataliKaydiId }) };
+  });
 }
 
 // 5346: seçilen lot kartlarının hiçbiri basılamıyorsa neden yazılır: hatalı parçanın lotunda operatör basacağı doğru etiketi okur.
 async function hicbiriBasilmaz(db: Db, tur: KayitTuru, eksikler: readonly number[]): Promise<UygulamaHatasi> {
   const nedenli = tur !== 'malzeme-karti' && tur !== 'refakat-partisi' ? [] : (await basilmayanlar(db, tur, eksikler)).filter((b) => b.baslik !== null);
-  return bulunamadi(nedenli.length === 0 ? 'Seçilen kayıtlar bulunamadı.' : nedenli.map((b) => `${b.baslik!} ${b.neden}.`).join(' '));
+  if (nedenli.length === 0) return bulunamadi('Seçilen kayıtlar bulunamadı.');
+  const ayrinti: BasilmayanAyrintisi = { basilmayanlar: nedenli };
+  return new UygulamaHatasi('BULUNAMADI', basilmamaIletisi(nedenli), { ayrinti });
 }
 
 // Gönderim sonucu her durumda deftere yazılır; ulaşılamayan yazıcı hata değil "hata" sonuçlu kayıttır (ileti adres taşımaz).
@@ -755,6 +762,12 @@ export async function emirlerinMalzemeKartlari(db: Db, emirIdler: readonly numbe
     if (kart === 'basilmaz') return [];
     return [{ uretimEmriId: v.uretimEmriId, lotNo: v.uretimLotNo, basilacak: k.hal === 'bekliyor' && kart !== 'etiketli' ? { tur: k.tur, id: k.id } : null }];
   });
+}
+
+// 5346 D5: hatalı kayıtların etiket hali; kural ve gün sınırı Basılacaklar'ınkidir. Yetki denetlemez.
+export async function hataliParcaEtiketHalleri(db: Db, kayitlar: readonly HataliKaydiOzeti[], simdi: Date = new Date()): Promise<Map<number, HataliEtiketHali>> {
+  const idler = kayitlar.map((k) => k.id);
+  return hataliEtiketHalleri(kayitlar, bekleyenBaslangici(simdi), await sonBasimlar(db, 'hatali-parca', idler), await sonAtlamalar(db, 'hatali-parca', idler));
 }
 
 // 4706: üretim lotlarından kâğıdı en az bir kez basılmış olanlar: malzeme kartı ya da isteyenin bastığı refakat kartı (stok kablolamayla okur).

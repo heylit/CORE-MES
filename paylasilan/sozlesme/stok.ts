@@ -12,7 +12,7 @@ import { dosyaOzeti } from './dosya.ts';
 import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
 import { fazlaSevkOnayi, IS_DURUMU, KALEM_KAYNAGI, TASIMA } from './sevkiyat.ts';
 import { kontrolDoldurma } from './sevkiyat-kontrol.ts';
-import { kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
+import { HATALI_KARARLARI, kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
 
 // ---- Sabitler -------------------------------------------------------------------------------------------------
 // Kart türleri malzemelerin sözleşmesinden okunur (sahibi malzemeler); stok kopya tutmaz.
@@ -2185,6 +2185,10 @@ export type IstasyonSepetleriCevabi = z.output<typeof istasyonSepetleriCevabi>;
 // durum: üretim etiketinin açık payı varsa sepette; payı yoldaki teslime bağlıysa yolda; ötekiler teslim. Red ve iptal edilen teslim listede yok.
 export const ISTASYON_ETIKETI_DURUMLARI = ['sepette', 'yolda', 'teslim'] as const;
 export const ISTASYON_ETIKETI_EN_COK = 200;
+// 5346 D5: hatalı parça etiketinin hali Basılacaklar listesiyle aynıdır. bekliyor: o listededir; basildi: son ayrılma ya da karardan sonra
+// basıldı; basilmadi: basılmadı ama listede de değil (basılmayacak dendi ya da listenin gün sınırından eski).
+export const HATALI_ETIKET_HALLERI = ['bekliyor', 'basildi', 'basilmadi'] as const;
+export type HataliEtiketHali = (typeof HATALI_ETIKET_HALLERI)[number];
 export const istasyonEtiketleriCevabi = z.object({
   etiketler: z.array(z.object({
     tur: z.enum(['uretim-etiketi', 'teslim']), id: z.number().int(), no: z.string(), miktar: ondalikMetinSemasi, zaman: zamanSemasi,
@@ -2193,7 +2197,14 @@ export const istasyonEtiketleriCevabi = z.object({
   // 4620 D8: lotlu emirde istasyonda stoğu olan açık lot kartları (emrin ve ona katılmış kolların; birleşmiş, iptal ve -H yok), yeni önce.
   // miktar: lotun kart malzemesindeki bu istasyondaki bakiyesi. Yeniden basım POST /stok/uretim-lotlari/:id/yeniden-bas ile.
   lotKartlari: z.array(z.object({ id: z.number().int(), lotNo: z.string(), miktar: ondalikMetinSemasi, zaman: zamanSemasi, kisiAd: z.string().nullable() })).optional(),
+  // 5346 D5: emrin ve ona katılmış kolların bu istasyonda ayrılan hatalı parçaları; geri alınan ve kabul edilip hattına dönen yoktur. Etiketi
+  // bekleyen önce, sonra yeni önce. id: hatalı kaydı (etiketin kaydı); lotNo: ayrı lotu yoksa null; etiket: baskı defteri okunamazsa null.
+  hataliParcalar: z.array(z.object({
+    id: z.number().int(), lotNo: z.string().nullable(), opNo: z.number().int(), adet: z.number().int().positive(), neden: z.string(),
+    karar: z.enum(HATALI_KARARLARI).nullable(), zaman: zamanSemasi, etiket: z.enum(HATALI_ETIKET_HALLERI).nullable(),
+  })).optional(),
 });
+export type IstasyonHataliParcasi = NonNullable<z.output<typeof istasyonEtiketleriCevabi>['hataliParcalar']>[number];
 export type IstasyonEtiketleriCevabi = z.output<typeof istasyonEtiketleriCevabi>;
 export const sepettenCekGovdesi = z.object({
   istasyonId: kimlik, kaynakIstasyonId: kimlik, malzemeId: kimlik, partiId: buyukKimlik.nullable(), statuId: kimlik.nullable(), miktar: miktarSemasi,

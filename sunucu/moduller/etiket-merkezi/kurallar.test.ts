@@ -9,7 +9,7 @@ import { KOD_KENAR_MODUL, SABLON_TURLERI, SATIR_ARALIGI, type Sablon } from '#pa
 import { yaziciAgiOku } from './ag.ts';
 import { seritEni } from './kod-yaz.ts';
 import { KOD_ALTI_EN_KUCUK_YAZI, KOD_MODUL_EN_AZ_MM, YAZI_EN_AZ_MM, enKucukOlcu, kopyaDegerleri, okunurluk, olcekle, kodAltiYeri, kodModulu } from './kurallar.ts';
-import { BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri, uretimEtiketiDegerleri } from './kurallar.ts';
+import { basilmamaIletisi, BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, hataliEtiketHalleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri, uretimEtiketiDegerleri } from './kurallar.ts';
 import { malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri, alanDegeri, baskiEngeli, dogrudanBaskiDurumu, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, kayitSablonTuru, malzemeDegerleri, metinGenisligi, noktaya, rafDegerleri, refakatDegerleri, refakatPartisiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, kodDikdortgenleri, sablonHatalari, sadelestir, SATIR_BASI, satirlaraBol, sigdirilmisYazi, yerlesim } from './kurallar.ts';
 import { BUYUK_KODLU_TABANLAR, DAR_BASMA_ILETISI, basimIzi, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
@@ -809,6 +809,30 @@ describe('EM-30 (2223-1 a): bekleyen etiketler', () => {
     assert.deepEqual(hataliBekleyenleri([{ ...red, karar: 'sartli_kabul' }], bas, new Map()), []);
     assert.deepEqual(hataliBekleyenleri([{ ...h, zaman: '2026-10-01T00:00:00.000Z' }], bas, new Map()), [], 'aralık dışı');
     assert.deepEqual(hataliBekleyenleri([h], bas, new Map(), new Map([[3, '2026-11-07T08:00:00.000Z']])), []);
+  });
+
+  test('5346: hiçbiri basılamayan seçimde üç neden tam, kalanı sayıyla yazılır', () => {
+    const l = (n: number) => Array.from({ length: n }, (_, i) => ({ baslik: `ORN-${String(i + 1)}`, neden: 'için stok yok' }));
+    assert.equal(basilmamaIletisi(l(3)), 'ORN-1 için stok yok. ORN-2 için stok yok. ORN-3 için stok yok.');
+    assert.equal(basilmamaIletisi(l(12)), 'ORN-1 için stok yok. ORN-2 için stok yok. ORN-3 için stok yok. 9 kayıt daha basılamıyor.');
+  });
+
+  test('5346 D5: hatalı etiketinin hali Basılacaklar ile aynıdır; eski ya da "basılmayacak" denen kayıt basılmış sayılmaz', () => {
+    const h = {
+      id: 3, uretimEmri: { id: 1, emirNo: 'UE-000001', parcaNo: 'X', parcaAd: 'Y' }, isEmri: { id: 2, opNo: 20, ad: 'Freze' },
+      hurdaNedeni: { id: 1, kod: 'H', ad: 'Çapak' }, adet: 2, zaman: '2026-11-07T08:00:00.000Z', karar: null, kararZamani: null,
+    };
+    const hal = (x: { zaman?: string; karar?: 'hurda' | 'kabul'; kararZamani?: string } = {}, basim?: string, atlama?: string) =>
+      hataliEtiketHalleri([{ ...h, ...x }], '2026-10-08T12:00:00.000Z', new Map(basim ? [[3, basim]] : []), new Map(atlama ? [[3, atlama]] : [])).get(3);
+    const [dokuz, on, onbir] = ['2026-11-07T09:00:00.000Z', '2026-11-07T10:00:00.000Z', '2026-11-07T11:00:00.000Z'];
+    assert.equal(hal(), 'bekliyor');
+    assert.equal(hal({}, dokuz), 'basildi');
+    assert.equal(hal({}, undefined, dokuz), 'basilmadi');
+    assert.equal(hal({ zaman: '2026-10-01T00:00:00.000Z' }), 'basilmadi', 'gün sınırından eski');
+    assert.equal(hal({ zaman: '2026-10-01T00:00:00.000Z' }, '2026-10-01T00:05:00.000Z'), 'basildi');
+    assert.equal(hal({ karar: 'hurda', kararZamani: on }, dokuz), 'bekliyor', 'karardan önceki kâğıt geçersizdir');
+    assert.equal(hal({ karar: 'hurda', kararZamani: on }, onbir), 'basildi');
+    assert.equal(hal({ karar: 'kabul', kararZamani: on }, dokuz), 'basilmadi');
   });
 
   test('4877: partinin bir kısmına karar verilince iki parçanın da etiketi yeniden bekler, kabul edilen dahil', () => {

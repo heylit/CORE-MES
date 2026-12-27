@@ -771,6 +771,8 @@ export {
   uretimEtiketleri,
 } from './servis/teslim-etiketi.ts';
 export { hataliParcaLotuMu } from './malzeme-karti-kurallar.ts';
+// 5346 D5: terminaldeki hatalı parçanın etiketi basıldı mı (Etiket Merkezi).
+export { hataliEtiketHaliCozucusuKaydet as hataliEtiketHaliCozucusu, type HataliEtiketHaliCozucusu } from './servis/hatali-parcalar.ts';
 // 4706: üretim lotunun malzeme kartı ve kâğıdının basıldığını söyleyen çözücü (Etiket Merkezi).
 export {
   type MalzemeKarti,

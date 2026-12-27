@@ -3,7 +3,7 @@ import type { MalzemeTuru } from '#paylasilan/sozlesme/stok.ts';
 import { istasyonAdlari } from '../../istasyonlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { hataliGirdiKayitlari, isEmriPlanBilgileri } from '../../uretim-emirleri/disari.ts';
+import { hataliGirdileri, isEmriPlanBilgileri } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, ilkAcikAdim, parcaninCiktigiAdim, teslimAdimiBul, teslimEtiketAdimlari, type TeslimRotaAdimi } from '../kurallar.ts';
 import { etiketKarsiliyor, girdiKalemleri, hataliPayiLottaMi, hataliPayiniDus, KART_HATALI_LOT, KART_PARCA_KALMADI, KART_STOK_YOK, kartLotEngeli, kartSatiri, type HataliPayi, type LotSatiri } from '../malzeme-karti-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -77,18 +77,20 @@ async function kartHalleri(db: Db, lotlar: readonly RefakatPartisiHam[]): Promis
 async function hataliPaylari(db: Db, lotIdler: readonly number[]): Promise<Map<number, HataliPayi[]>> {
   const sonuc = new Map<number, HataliPayi[]>();
   const baglar = await etiketSorgulari.lotlarinHatalilari(db, lotIdler);
-  const kayitlar = new Map((await hataliGirdiKayitlari(db, [...new Set(baglar.map((b) => b.hataliKaydiId))])).filter((k) => hataliPayiLottaMi(k.karar)).map((k) => [k.id, k]));
+  const kayitlar = new Map((await hataliGirdileri(db, [...new Set(baglar.map((b) => b.hataliKaydiId))])).filter((k) => hataliPayiLottaMi(k.karar)).map((k) => [k.id, k]));
   if (kayitlar.size === 0) return sonuc;
   const planlar = await isEmriPlanBilgileri(db, [...new Set([...kayitlar.values()].map((k) => k.isEmriId))]);
   const konumlar = new Map((await sorgular.istasyonKonumlari(db, [...new Set([...planlar.values()].flatMap((p) => (p.istasyonId === null ? [] : [p.istasyonId])))])).map((k) => [k.istasyonId, k.konumId]));
   return topluOkumaKapsaminda(db, async () => {
-    await adimlariHazirla(db, [...new Set([...kayitlar.values()].map((k) => k.girdiIsEmriId))]);
+    await adimlariHazirla(db, [...new Set([...kayitlar.values()].flatMap((k) => k.girdiler.map((g) => g.isEmriId)))]);
     for (const b of baglar) {
       const k = kayitlar.get(b.hataliKaydiId);
       if (k === undefined) continue;
       const konumId = konumlar.get(planlar.get(k.isEmriId)?.istasyonId ?? 0) ?? null;
-      const pay = girdiKalemleri(await adimGirdiPayi(db, k.uretimEmriId, k.girdiIsEmriId, k.adet) ?? []);
-      sonuc.set(b.lotId, [...sonuc.get(b.lotId) ?? [], ...pay.map((p) => ({ ...p, konumId, adet: k.adet }))]);
+      for (const g of k.girdiler) {
+        const pay = girdiKalemleri(await adimGirdiPayi(db, k.uretimEmriId, g.isEmriId, g.adet) ?? []);
+        sonuc.set(b.lotId, [...sonuc.get(b.lotId) ?? [], ...pay.map((p) => ({ ...p, konumId, adet: g.adet }))]);
+      }
     }
     return sonuc;
   });

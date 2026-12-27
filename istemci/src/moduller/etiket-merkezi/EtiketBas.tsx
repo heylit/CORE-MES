@@ -15,6 +15,7 @@ import { olcuYazicilari, tasarimAnahtari, turOlcusu, turunOlculeri } from './cih
 import { useCikmadi } from './cikmadi.tsx';
 import { useGecikmeli } from './gecikmeli.ts';
 import { BAS_ISLEMI } from './HizliBas.tsx';
+import { HataliEtiketiAc } from './HataliEtiketiAc.tsx';
 import { KAYIT_BASLIKLARI, kayitSablonTuru, kayitSecimiOku, secimSiniri } from './kayit-secimi.ts';
 import { basilanSatirlari, bekleyenSatiri, bulunanSatiri, cikacakEtiket, kisaZaman, turlereAyir, type Satir, type Secili } from './satirlar.ts';
 import { listedekiKayit, SECILEBILIR, secilebilirMi, SecimListesi, useSecim } from './SecerekBas.tsx';
@@ -154,7 +155,7 @@ function Sayfa() {
     if (c.durum === 'sor') { setSoru({ is, azOnce: c.azOnce }); return; }
     setAyrinti(false);
     if (c.durum === 'belirsiz') { setSonuc({ ton: 'uyari', is, belirsiz: true, metin: 'Etiket çıktı mı bilinmiyor, yazıcıya bakın. Çıkmadıysa yeniden deneyin; çıktıysa ikinci etiket çıkmaz.' }); return; }
-    if (c.durum === 'gitmedi') { setSonuc({ ton: 'hata', is, metin: gitmediMetni(is, c.neden) }); return; }
+    if (c.durum === 'gitmedi') { setSonuc({ ton: 'hata', is, metin: gitmediMetni(is, c.neden), basilmayanlar: c.basilmayanlar ?? [] }); return; }
     // Sunucu bulamadığı kaydın numarasını bilmez; işaretlenen kaydınki listeden bilinir.
     const kayitTuru = is.basim.kayit?.tur ?? '';
     const basilmayanlar = c.basilmayanlar.map((b) => { const no = is.secimden && b.baslik === null ? secimi.baslik(kayitTuru, b.id) : null; return no === null ? b : { ...b, baslik: no, neden: 'bulunamadı ya da kapatıldı' }; });
@@ -196,6 +197,8 @@ function Sayfa() {
     if (kalan.length === 0) { setElle(null); setAyrinti(false); if (is.secimden) bildir('bilgi', 'Hiçbiri basılmadı; seçilenlerin hepsi az önce basılmıştı.'); return; }
     await calistir({ ...is, secililer: kalan, basim: { ...is.basim, kayit: { ...is.basim.kayit!, idler: kalan.flatMap((s) => s.idler) } } });
   };
+  // Adres değişince sayfa o etiketle baştan kurulur.
+  const hataliAc = (id: number) => setAdres({ tur: 'hatali-parca', id: String(id) });
   const cikmadi = async (baskiId: number, secimden = false) => {
     try { await isaretle(baskiId, 'cikmadi'); setSonuc(null); bildir('tamam', secimden ? 'Çıkmadı olarak yazıldı; kayıtlar bu basımda basılmamış sayılır.' : "Çıkmadı olarak yazıldı; etiket Basılacaklar'a döndü."); } catch (h) { bildir('hata', hataIletisi(h, 'İşaretlenemedi; yeniden deneyin.')); }
   };
@@ -266,7 +269,8 @@ function Sayfa() {
     <Bant ton={sonuc.ton} eylem={eylem}>
       {sonuc.metin}
       {sonuc.ton === 'tamam' && kayitlar(sonuc.is) > 1 && ` Çıkmadı derseniz ${String(kayitlar(sonuc.is))} kaydın hepsi basılmamış sayılır.`}
-      {(sonuc.basilmayanlar?.length ?? 0) > 0 && <ul className="tc-etk-basilmayan">{sonuc.basilmayanlar!.map((b) => <li key={b.id}>{`Basılmadı: ${b.baslik ?? `kayıt ${String(b.id)}`}, ${b.neden}.`}</li>)}</ul>}
+      {sonuc.ton === 'tamam' && (sonuc.basilmayanlar?.length ?? 0) > 0 && <ul className="tc-etk-basilmayan">{sonuc.basilmayanlar!.map((b) => <li key={b.id}>{`Basılmadı: ${b.baslik ?? `kayıt ${String(b.id)}`} ${b.neden}.`}</li>)}</ul>}
+      <HataliEtiketiAc basilmayanlar={sonuc.basilmayanlar ?? []} ac={hataliAc} />
     </Bant>
   );
 
@@ -291,7 +295,7 @@ function Sayfa() {
   }
   const panel = secim && (
     <SeciliEtiket key={`${secim.anahtar}-${olcu}-${yazici ? `${String(yazici.yaziciId)}-${JSON.stringify(yazici.olcu ?? null)}` : ''}`} secili={secim.secili} basabilir={basabilir} basiyor={basiyor}
-      yazici={yaziciPencerede ? yaziciSatiri : null} bas={(i) => { if (secerek && (i.etiketSayisi ?? 0) > SORU_ESIGI && olcuYazicilari()[i.olcu]) setCokOnay(i); else basla([i.secili], i); }} atla={secim.secili.bekleyen ? () => { void basilmayacak(secim.secili); } : null} />
+      yazici={yaziciPencerede ? yaziciSatiri : null} bas={(i) => { if (secerek && (i.etiketSayisi ?? 0) > SORU_ESIGI && olcuYazicilari()[i.olcu]) setCokOnay(i); else basla([i.secili], i); }} hataliAc={hataliAc} atla={secim.secili.bekleyen ? () => { void basilmayacak(secim.secili); } : null} />
   );
   const malKabul = soru?.is.basim.kayit?.tur === 'mal-kabul';
   const birden = soru !== null && kayitlar(soru.is) > soru.azOnce.length;

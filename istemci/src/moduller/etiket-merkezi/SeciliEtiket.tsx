@@ -6,8 +6,10 @@ import { Dugme, DurumKutusu, Girdi, Rozet, Secim } from '../../ortak/arayuz/inde
 import { api } from '../../ortak/veri/api.ts';
 import { a4Duzeni } from './a4.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { basilmayanlariOku } from './basim.tsx';
 import { olcuYazicilari, tasarimAnahtari, turOlcusu, turOlcusuKaydet, turunOlculeri } from './cihaz-yazicisi.ts';
 import { useGecikmeli } from './gecikmeli.ts';
+import { HataliEtiketiAc } from './HataliEtiketiAc.tsx';
 import { KAYIT_BASLIKLARI, kayitSablonTuru } from './kayit-secimi.ts';
 import { Onizleme } from './Onizleme.tsx';
 import { olcuYazisi } from './ozel-olcu.ts';
@@ -34,8 +36,8 @@ function Adet({ etiket, deger, yaz }: { etiket: string; deger: string; yaz: (m: 
 export interface BasIstegi { secili: Secili; olcu: EtiketOlcusu; adet: number; etiketSayisi?: number; a4Sayfa?: number; koli: { sayi: number; ici: number | null } | null }
 
 // Seçili etiketin gerçek önizlemesi ve basım ayarları. Önizleme yazıcıya gidenle aynı yerleşimdir; ölçü bu cihazdaki yazıcıdan gelir.
-export function SeciliEtiket({ secili, basabilir, basiyor, bas, atla, yazici = null }: {
-  secili: Secili; basabilir: boolean; basiyor: boolean; bas: (i: BasIstegi) => void; atla: (() => void) | null; yazici?: ReactNode;
+export function SeciliEtiket({ secili, basabilir, basiyor, bas, atla, hataliAc, yazici = null }: {
+  secili: Secili; basabilir: boolean; basiyor: boolean; bas: (i: BasIstegi) => void; atla: (() => void) | null; hataliAc: (kayitId: number) => void; yazici?: ReactNode;
 }) {
   const tur = kayitSablonTuru(secili.tur);
   const [olcu, setOlcu] = useState(() => turOlcusu(tur));
@@ -73,16 +75,19 @@ export function SeciliEtiket({ secili, basabilir, basiyor, bas, atla, yazici = n
   const a4Sayfa = a4?.duzen && n !== null ? Math.ceil(n / a4.duzen.sayi) : null;
   const fazla = n !== null && n > EN_COK_ADET;
   const coklu = secili.idler.length > 1;
+  // Hatalı parçanın lotunda basılacak kart yoktur: adet ve Bas yerine yalnız doğru etiketi açan düğme durur.
+  const hatalilar = c.isError ? basilmayanlariOku(c.error).filter((b) => b.hataliKaydiId !== undefined) : [];
   const yeniden = secili.bekleyen === null && secili.adet !== null;
   return (
     <div className="tc-etk-secili">
       {c.isPending && <DurumKutusu durum="yukleniyor" />}
       {c.isError && <DurumKutusu durum="hata" hata={c.error} yenile={() => { void c.refetch(); }} />}
+      {hatalilar.length > 0 && <HataliEtiketiAc birincil basilmayanlar={hatalilar} ac={hataliAc} />}
       {c.data && !c.isError && <div className="tc-etk-kagit-alani"><Onizleme cikti={c.data} /></div>}
       <p className="tc-etk-not"><strong className="tc-etk-no">{baslik}</strong> {KAYIT_BASLIKLARI[secili.tur]}{(c.data?.kayitlar.length ?? 0) > 1 && ` · ${String(c.data?.kayitlar.length)} etiket, görünen ilki`}</p>
       {c.data && c.data.eksikler.length > 0 && <p className="tc-etk-not" role="status"><Rozet ton="uyari">{`${String(c.data.eksikler.length)} kayıt bulunamadı`}</Rozet> Bunlar basılmaz.</p>}
       {c.data?.kodEksik && <p className="tc-etk-not" role="status"><Rozet ton="hata">Kod eksik</Rozet> {`Koda sığmayan alan: ${c.data.kodEksik}.`}</p>}
-      {basabilir && (<>
+      {basabilir && hatalilar.length === 0 && (<>
         {olculer.length > 1 && (
           <Secim etiket="Etiket ölçüsü" value={olcu} onChange={(e) => { const o = e.target.value as EtiketOlcusu; setOlcu(o); turOlcusuKaydet(tur, o); }}
             secenekler={olculer.map((o) => ({ deger: o, baslik: `${o} · ${yazicilar[o]?.yaziciAd ?? 'yazıcı seçilmedi'}` }))} />

@@ -27,8 +27,8 @@ const HEPSI = ['sayfa.etiket-merkezi', 'etiket-merkezi.oku', 'etiket-merkezi.bas
 const json = (v: unknown, durum = 200) => new Response(JSON.stringify(v), { status: durum });
 interface Post { yol: string; govde: Record<string, unknown>; kimlik: string | null }
 
-function kur({ adres = '/etiket-merkezi', islemler = HEPSI, bekleyenler = BEKLEYENLER, baskilar = [baski(1)], bul = {}, dar = false, bas = () => json({ baskiId: 77, sonuc: 'gonderildi', ileti: null, etiketSayisi: 1 }) }: {
-  adres?: string; islemler?: string[]; bekleyenler?: Bekleyen[]; baskilar?: Baski[]; bul?: Record<string, BulCevabi>; dar?: boolean; bas?: (n: number, govde: Record<string, unknown>) => Response | Promise<Response>;
+function kur({ adres = '/etiket-merkezi', islemler = HEPSI, bekleyenler = BEKLEYENLER, baskilar = [baski(1)], bul = {}, dar = false, cikti, bas = () => json({ baskiId: 77, sonuc: 'gonderildi', ileti: null, etiketSayisi: 1 }) }: {
+  adres?: string; islemler?: string[]; bekleyenler?: Bekleyen[]; baskilar?: Baski[]; bul?: Record<string, BulCevabi>; dar?: boolean; cikti?: (tur: string) => Response | null; bas?: (n: number, govde: Record<string, unknown>) => Response | Promise<Response>;
 } = {}) {
   const postlar: Post[] = [];
   let liste = bekleyenler;
@@ -50,6 +50,8 @@ function kur({ adres = '/etiket-merkezi', islemler = HEPSI, bekleyenler = BEKLEY
     if (yol === '/etiket-merkezi/bul') return json(bul[url.searchParams.get('q') ?? ''] ?? { kayitlar: [], neden: null });
     const m = /\/sablonlar\/([^/]+)\/kayit-cikti$/.exec(yol);
     if (m) {
+      const ozel = cikti?.(url.searchParams.get('tur')!) ?? null;
+      if (ozel !== null) return ozel;
       const idler = url.searchParams.get('id')!.split(',').map(Number);
       const koli = Number(url.searchParams.get('koliSayisi') ?? 1);
       const c: KayitCiktiCevabi = {
@@ -212,9 +214,35 @@ describe('sonuç', () => {
   it('basılmayan kayıt nedeniyle yazılır; "Çıkmadı" defteri işaretler', async () => {
     const { postlar } = kur({ bas: () => json({ baskiId: 77, sonuc: 'gonderildi', ileti: null, basilmayanlar: [{ id: 12, baslik: 'TS-000012', neden: 'iptal edildi' }] }) });
     await tikla('Teslim etiketi: hepsini bas');
-    expect(await screen.findByText('Basılmadı: TS-000012, iptal edildi.')).toBeTruthy();
+    expect(await screen.findByText('Basılmadı: TS-000012 iptal edildi.')).toBeTruthy();
     await tikla('Çıkmadı');
     await waitFor(() => expect(postlar.at(-1)).toMatchObject({ yol: '/etiket-merkezi/baskilar/77/cikmadi', govde: { neden: 'cikmadi' } }));
+  });
+
+  it('5346: hatalı parçanın lotuna kart istenince iletinin yanındaki düğme hatalı parça etiketini açar', async () => {
+    const hatali = { id: 7, baslik: 'ORN-LOT-1-H', neden: 'hatalı parça; hatalı parça etiketini basın', hataliKaydiId: 31 };
+    const yok = () => json({ kod: 'BULUNAMADI', mesaj: 'ORN-LOT-1-H hatalı parça; hatalı parça etiketini basın.', ayrinti: { basilmayanlar: [hatali] } }, 404);
+    kur({ adres: '/etiket-merkezi?tur=malzeme-karti&id=7', cikti: (tur) => (tur === 'malzeme-karti' ? yok() : null) });
+    await screen.findByRole('button', { name: 'Hatalı parça etiketini aç' });
+    const secili = () => within(screen.getByRole('complementary', { name: 'Seçili etiket' }));
+    expect([secili().queryByLabelText('Adet'), secili().queryByRole('button', { name: /^Bas/ })]).toEqual([null, null]);
+    await tikla('Hatalı parça etiketini aç');
+    expect(await screen.findByText('NO-31')).toBeTruthy();
+    expect(secili().getByRole('button', { name: /^Bas/ })).toBeTruthy();
+    expect(within(screen.getByRole('complementary', { name: 'Seçili etiket' })).getByText('Hatalı parça', { exact: false })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hatalı parça etiketini aç' })).toBeNull();
+    cleanup();
+    kur({ bas: () => json({ baskiId: 77, sonuc: 'gonderildi', ileti: null, etiketSayisi: 1, basilmayanlar: [hatali, { ...hatali, id: 8, baslik: 'ORN-LOT-2-H', hataliKaydiId: 32 }, { id: 9, baslik: 'ORN-LOT-3', neden: 'için stok yok' }] }) });
+    await tikla('TS-000011 bas');
+    expect(await screen.findByRole('button', { name: 'ORN-LOT-1-H hatalı etiketini aç' })).toBeTruthy();
+    await tikla('ORN-LOT-2-H hatalı etiketini aç');
+    expect(await screen.findByText('NO-32')).toBeTruthy();
+    cleanup();
+    kur({ bas: yok });
+    await tikla('TS-000011 bas');
+    expect((await screen.findAllByText(/hatalı parça etiketini basın/)).length).toBe(1);
+    await tikla('Hatalı parça etiketini aç');
+    expect(await screen.findByText('NO-31')).toBeTruthy();
   });
 
   it('komut dosyası yolunda "gönderildi" denmez', async () => {

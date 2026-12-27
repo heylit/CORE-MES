@@ -9,6 +9,7 @@ export const rehber: readonly SayfaRehberi[] = [
       'Hedef dolunca aynı büyük tuş "Hedef doldu, işi bitir" olur: basılı tutun, sonra "Etiket bas ve teslim et".',
       'Malzeme kartını ya da etiketini okutunca yoldaki malzeme alınır ve o işin adımı açılır. Malzeme istasyondaysa iş kart okutmadan da başlar; aynı malzemeden iki lot varsa hangisi olduğu sorulur.',
       'Parça saymak için "İyi +1"; hatalı çıkan parça için "Hatalı" (nedeni sorulur); çok adet için "Toplu giriş".',
+      'Hatalı parçanın kırmızı etiketi çıkmadıysa "Etiketler" penceresindeki "Hatalı parçalar" bölümünden "Hatalı etiketini yazdır"a basın.',
       'Makine durunca "Durdur"a, sonra nedene dokunun; hemen kaydedilir, yanlışsa bildirimden "Geri al". Makine çalışınca "Devam et".',
       'Yardım için zil düğmesiyle "Andon çağrısı" açın; çözülünce "Çözüldü · kapat".',
       'Vardiya sonunda sağ üstteki adınıza dokunun: "Vardiya özeti ve devir" > "Vardiyayı devret".',

@@ -348,7 +348,7 @@ describe('Seçerek bas: sonuç', () => {
     kur({ bas: () => gonderildi(1, { basilmayanlar: [{ id: 2, baslik: null, neden: 'bulunamadı' }] }) });
     await isaretle('R-001', 'R-002');
     await tikla('Bas · 2 etiket');
-    expect(await screen.findByText('Basılmadı: R-002, bulunamadı ya da kapatıldı.')).toBeTruthy();
+    expect(await screen.findByText('Basılmadı: R-002 bulunamadı ya da kapatıldı.')).toBeTruthy();
   });
 
   it('seçilenlerin hiçbiri kalmadıysa Bas kapalıdır, nedeni yazılır', async () => {

@@ -1,4 +1,6 @@
 // 5346: üretim lotunun malzeme kartı hangi lota basılır ve kaç adet yazar. Saf; veritabanı ve saat yok.
+import type { HataliEtiketHali, IstasyonHataliParcasi } from '#paylasilan/sozlesme/stok.ts';
+import type { HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hurdaLotuMu, karantinaLotuMu } from './uretim-lotu-kurallar.ts';
 
 // Hatalı parçanın kâğıdı hatalı parça etiketidir; lotu (-H, eski -K ve -H1) malzeme kartı istemez. Rework lotu (-W) kartla yürür.
@@ -57,4 +59,16 @@ export function etiketKarsiliyor(satirlar: readonly { malzemeId: number; opNo: n
   if (satirlar.length === 0 || satirlar.some((s) => s.malzemeId !== e.malzemeId || s.opNo === null || s.opNo < e.opNo)) return false;
   const cikan = e.yeniIslenen > 0n && e.yeniIslenen > e.islenmisFarki ? e.yeniIslenen - e.islenmisFarki : 0n;
   return e.miktar >= satirlar.reduce((t, s) => t + s.miktar, 0n) + cikan;
+}
+
+// 5346 D5: terminalde görünen hatalı parçalar. Kabul edilen parça hattına dönmüştür, etiketi beklemiyorsa listede yoktur. Etiketi bekleyen
+// önce, sonra yeni önce.
+export function istasyonHatalilari(
+  kayitlar: readonly HataliKaydiOzeti[], adimIdler: ReadonlySet<number>, haller: ReadonlyMap<number, HataliEtiketHali>,
+): IstasyonHataliParcasi[] {
+  return kayitlar.flatMap((k): IstasyonHataliParcasi[] => {
+    const etiket = haller.get(k.id) ?? null;
+    if (!adimIdler.has(k.isEmri.id) || ((k.karar === 'kabul' || k.karar === 'sartli_kabul') && etiket !== 'bekliyor')) return [];
+    return [{ id: k.id, lotNo: k.lot?.karantina ?? null, opNo: k.isEmri.opNo, adet: k.adet, neden: k.hurdaNedeni.ad, karar: k.karar, zaman: k.zaman, etiket }];
+  }).sort((a, b) => Number(b.etiket === 'bekliyor') - Number(a.etiket === 'bekliyor') || Date.parse(b.zaman) - Date.parse(a.zaman) || b.id - a.id);
 }

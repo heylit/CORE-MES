@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { komutBaytlari } from '#paylasilan/etiket-sabitleri.ts';
-import type { AzOnceAyrintisi, BasCevabi, Basilmayan, IndirCevabi, KayitSecimi, YazdirCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
+import type { AzOnceAyrintisi, BasCevabi, Basilmayan, BasilmayanAyrintisi, IndirCevabi, KayitSecimi, YazdirCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { AgHatasi, api, ApiHatasi, hataIletisi, IstekKesildi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -10,13 +10,15 @@ import type { OlcuYazicisi } from './cihaz-yazicisi.ts';
 import { useCikmadi } from './cikmadi.tsx';
 import { baskiyiKur, BaskiSayfalari } from './Yazdir.tsx';
 import { eslesmisYazici, usbHatasi, usbyeGonder } from './web-usb.ts';
+// Yazdırma sayfasının baskı kuralları: basımı çağıran ekran Etiket Merkezi olmayabilir.
+import './etiket-merkezi.css';
 
 // kayit yoksa yazıcı denemesidir (örnek değerli).
 export interface Basim { sablonAnahtar: string; adet: number; kayit?: KayitSecimi; yazici: OlcuYazicisi }
 export type AzOnceBasilan = AzOnceAyrintisi['azOnce'][number];
 export type BasimCevabi =
   | { durum: 'gitti'; baskiId: number; etiketSayisi: number | null; basilmayanlar: Basilmayan[] }
-  | { durum: 'gitmedi'; neden: string }
+  | { durum: 'gitmedi'; neden: string; basilmayanlar?: Basilmayan[] }
   // Yazıcıya gidip gitmediği bilinmiyor (süre doldu, bağlantı koptu): yeniden deneme aynı istek kimliğiyle gider, ikinci etiket çıkmaz.
   | { durum: 'belirsiz' }
   | { durum: 'sor'; azOnce: AzOnceBasilan[] };
@@ -34,6 +36,12 @@ const azOnceOku = (h: unknown): AzOnceBasilan[] | null => {
   const a = h.govde.ayrinti as Partial<AzOnceAyrintisi> | undefined;
   return Array.isArray(a?.azOnce) ? a.azOnce : null;
 };
+
+// Seçilenlerin hiçbiri basılamadıysa sunucunun saydığı kayıtlar (5346).
+export function basilmayanlariOku(h: unknown): Basilmayan[] {
+  const b = h instanceof ApiHatasi ? (h.govde.ayrinti as Partial<BasilmayanAyrintisi> | undefined)?.basilmayanlar : undefined;
+  return Array.isArray(b) ? b : [];
+}
 
 // 4871: Etiket Merkezi'nin tek basım yolu. Dört yazıcı türü aynı cevabı verir; yetki, sınır ve defter her yolda sunucudadır.
 // sor: kayıt az önce basıldıysa sunucu basmaz, ekran kişiye sorar.
@@ -75,7 +83,7 @@ export function useBasim() {
       const c = await gonder(b, sor).catch((h: unknown): BasimCevabi => {
         if (h instanceof AgHatasi || h instanceof IstekKesildi) return { durum: 'belirsiz' };
         const azOnce = azOnceOku(h);
-        return azOnce ? { durum: 'sor', azOnce } : { durum: 'gitmedi', neden: hataIletisi(h, 'Yazıcı hata verdi.') };
+        return azOnce ? { durum: 'sor', azOnce } : { durum: 'gitmedi', neden: hataIletisi(h, 'Yazıcı hata verdi.'), basilmayanlar: basilmayanlariOku(h) };
       });
       if (c.durum !== 'belirsiz') kimlik.current = null;
       return c;
