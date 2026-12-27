@@ -5,6 +5,7 @@ import { S, V, persistUndoable, scheduleRender, UNDO } from './store.ts';
 import { acikPencereOku, openModal, toast } from './ui.ts';
 import { YENILEME_MS, acilisOku, ayrintidanDon, hedefAdres, merkezAc, merkezAdresi, merkeziBagla, sayfaYolu } from './bagla.ts';
 import { go } from './ui.ts';
+import { render } from './views.ts';
 import { ekranliBagla } from './test-ekrani.ts';
 import { SIPARIS_PENCERESI, siparisVerKapat } from './siparis-penceresi.ts';
 
@@ -239,6 +240,23 @@ describe('Merkez bağlama', () => {
     document.body.append(kok);
     kapat = merkeziBagla(kok, { rol: 'buyer', sayfa: 'rfqs', yol: '/satin-alma/teklifler', git });
     expect([V.page, V.id]).toEqual(['request', ILK]);
+    kapat();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('menüden başka sayfaya geçilirken gelen çizim kişiyi açık talebe geri döndürmez', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    window.history.replaceState(null, '', `/satin-alma/teklifler?talep=${ILK}`);
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, acilis([talep(ILK, 'ST-2026-001')]))));
+    const git = vi.fn();
+    const kok = document.createElement('div');
+    document.body.append(kok);
+    const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'rfqs', yol: '/satin-alma/teklifler', git });
+    await vi.waitFor(() => expect(S.requests[ILK]).toBeDefined());
+    git.mockClear();
+    window.history.replaceState(null, '', '/satin-alma/talepler');
+    render();
+    expect(git).not.toHaveBeenCalled();
     kapat();
     window.history.replaceState(null, '', '/');
   });
