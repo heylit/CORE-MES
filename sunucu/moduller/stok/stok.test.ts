@@ -544,8 +544,8 @@ describe('stok (gerçek PostgreSQL)', () => {
     const yok = 2147483000;
     assert.deepEqual([...(await oku([p, yok]))], [
       [p, [
-        { konumId: krn, statuId: null, kaliteDurumu: 'red', kullanilabilir: '6', karantinaKonumuMu: true },
-        { konumId: kabul, statuId: null, kaliteDurumu: 'red', kullanilabilir: '3', karantinaKonumuMu: false },
+        { konumId: krn, statuId: null, kaliteDurumu: 'red', kullanilabilir: '6', ayrilan: '0', karantinaKonumuMu: true },
+        { konumId: kabul, statuId: null, kaliteDurumu: 'red', kullanilabilir: '3', ayrilan: '1', karantinaKonumuMu: false },
       ]],
       [yok, []],
     ]);

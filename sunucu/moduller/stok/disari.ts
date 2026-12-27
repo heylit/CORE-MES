@@ -77,7 +77,7 @@ export const lotunEmri = async (db: Db, lotNo: string): Promise<number | null> =
 export const partiKaliteDurumuYap = (db: Db, kisiId: number, g: Parameters<typeof servis.partiKaliteDurumuYap>[2]) =>
   akistan(db, 'kalite', () => servis.partiKaliteDurumuYap(db, kisiId, g));
 // Denetim #15: karantinadaki partiyi serbest bırakma yalnız Kalite Merkezi'nin kararıyla; yetkiyi çağıran korur.
-// 320 a: partilerin red bakiyeleri (karantinada ve yerinde), yoldaki ayrılan düşülmüş; önce karantina konumları. Salt okur.
+// 320 a: partilerin red bakiyeleri (karantinada ve yerinde), yoldaki teslime ayrılan düşülmüş ve ayrıca `ayrilan`; önce karantina konumları. Salt okur.
 export const partilerinRedBakiyeleri = (db: Db, partiIdler: readonly number[]) => servis.partilerinRedBakiyeleri(db, partiIdler);
 // KM-11 a (kart 1848): NCR'nin parça nosu partinin malzemesiyle eşlenir; yetki denetlemez.
 export const partilerinMalzemeleri = (db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> => servis.partilerinMalzemeleri(db, partiIdler);

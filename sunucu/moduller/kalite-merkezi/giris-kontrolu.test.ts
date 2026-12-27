@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { kmGirisBekleyenCevabi, kmGirisCevabi, kmGirisKayitlariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { kmGirisBekleyenCevabi, kmGirisCevabi, kmGirisKayitlariCevabi, kmKarantinaSorusu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KmGirisKaydi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { GKK_STANDART_SABLONLARI, gkkIskeleti } from '#paylasilan/gkk-sablonlari.ts';
 import { malKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -159,6 +159,30 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     assert.deepEqual(await bakiye(k.partiId), { 'kabul:serbest': '7.000', 'karantina:red': '3.000' });
     assert.equal((await istek('kaliteci', 'POST', yol, { kabul: '0', hatali: '3' })).statusCode, 409);
     assert.ok((await bekleyenler()).some((x) => x.malKabulSatirId === k.malKabulSatirId && x.durum === 'karar_bekliyor'));
+  });
+
+  test('5380 uygunsuzluk "Tamir" ile kapanınca lotun GKK bekleyen bölümü karantinada kalır, GKK kararı sonra yazılır', async () => {
+    const k = await kabulEt(await kart('hammadde'), '10');
+    const lot = (await o().vt.tek<{ no: string }>('SELECT lot_no AS no FROM stok_parti WHERE id = $1', [k.partiId]))!.no;
+    const govde = { no: 'ORN-NCR-GKK', durum: 'Açık', lot, emir: '', miktar: 3 };
+    const acik = await istek('yonetici', 'POST', '/kalite-merkezi/kayitlar/ncr/ncr-gkk-bekleyen/yaz', { govde, surum: null });
+    assert.equal(acik.statusCode, 200, acik.body);
+    assert.deepEqual(await bakiye(k.partiId), { 'karantina:karar_bekliyor': '7.000', 'karantina:red': '3.000' });
+
+    const kapat = (ek: object) => istek('yonetici', 'POST', '/kalite-merkezi/kayitlar/ncr/ncr-gkk-bekleyen/onayla', { govde: { ...govde, durum: 'Kapalı', mrb: 'Tamir (müşteri onaylı)', mrbGerekce: 'Müşteri onayı MO-1' }, surum: acik.json().surum, ...ek });
+    const soru = await kapat({});
+    assert.equal(soru.statusCode, 409, soru.body);
+    const serbestMiktarlar = kmKarantinaSorusu.parse(soru.json().ayrinti).karantinaPartileri.map((p) => ({ partiId: p.partiId, miktar: p.redMiktar }));
+    assert.deepEqual(serbestMiktarlar, [{ partiId: k.partiId, miktar: '3' }], 'bekleyen 7 sorulmaz');
+    // Mal kabulde doğrudan karantinaya giren lotun eski yeri yoktur; konum ayrıca istenir.
+    const konumsuz = await kapat({ serbestMiktarlar });
+    assert.equal(konumsuz.statusCode, 422, konumsuz.body);
+    const kabul = (await o().sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'kabul' AND aktif ORDER BY id LIMIT 1"))!.id;
+    const r = await kapat({ serbestMiktarlar, karantinaHedefKonumId: kabul });
+    assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual(await bakiye(k.partiId), { 'kabul:serbest': '3.000', 'karantina:karar_bekliyor': '7.000' });
+    assert.equal((await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${k.malKabulSatirId}/gkk`, { kabul: '7', hatali: '0' })).statusCode, 200);
+    assert.deepEqual(await bakiye(k.partiId), { 'kabul:serbest': '10.000' });
   });
 
   test('karar: GKK\'sız ya da hatalısız satırda 409; şartlı kabul şart ister; red NCR açar ve tedarikçiye iade çıkışı yazar', async () => {

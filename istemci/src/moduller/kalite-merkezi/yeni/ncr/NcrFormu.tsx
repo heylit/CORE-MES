@@ -9,9 +9,9 @@ import { CIDDIYET, HATA, KAPALI, KAYNAK, MRB, MRB_KARAR_BEKLIYOR, NCR_DURUM } fr
 import type { Ncr } from '../tipler.ts';
 import { siradakiNo, useKmKomutu, yeniKimlik, type KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
-import { birakilacakPartiler, konumGerekli, useKarantinaSorulari, type SerbestMiktarlar } from './KarantinaSorulari.tsx';
+import { useKarantinaSorulari } from './KarantinaSorulari.tsx';
 import { NcrBelgesi } from './NcrBelgesi.tsx';
-import { birakanKapanis, ncrSorunlari, yetkiGereken } from './ncr-kurallari.ts';
+import { ncrSorunlari, yetkiGereken } from './ncr-kurallari.ts';
 
 // Kapama ve MRB kararı kalite mühendisinindir: yetkisi olmayana bu seçenekler gösterilmez (kayıttaki değer korunur).
 function secenekler(liste: readonly string[], izinli: boolean, sinirli: readonly string[], mevcut: string | undefined): string[] {
@@ -81,31 +81,17 @@ export function NcrFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
 
   const kaydet = async (d: FormVerisi) => {
     const kayit = { ...(rec ?? {}), ...d, _id: rid } as Ncr;
-    if (yetkiGereken(kayit, rec) && !yetki.kapat) { bildir('hata', 'Kapama ve MRB kararı kalite mühendisi yetkisi ister.'); return; }
+    if (yetkiGereken(kayit, rec) && !yetki.kapat) { bildir('hata', 'Kapama ve MRB kararı kalite mühendisi yetkisi ister.'); return false; }
     const sorun = ncrSorunlari(kayit)[0];
-    if (sorun) { bildir('hata', `${sorun.metin}.`); return; }
-    let serbest: SerbestMiktarlar | undefined;
-    if (birakanKapanis(kayit) && rec?.durum !== KAPALI) {
-      const partiler = await birakilacakPartiler(rid);
-      if (partiler.length) {
-        const s = await sorular.miktarSor(partiler);
-        if (s === null) { bildir('hata', 'Kapanış gönderilmedi.'); return; }
-        serbest = s;
-      }
-    }
-    const secenek = serbest?.length ? { serbestMiktarlar: serbest } : {};
-    let sonuc: { uyari?: string };
-    try {
-      sonuc = await komut.kaydet('ncr', kayit, secenek);
-    } catch (e) {
-      if (!konumGerekli(e)) throw e;
-      const konum = await sorular.konumSor(e.sunucuIletisi ?? '');
-      if (konum === null) throw e;
-      sonuc = await komut.kaydet('ncr', kayit, { ...secenek, karantinaHedefKonumId: konum });
-    }
+    if (sorun) { bildir('hata', `${sorun.metin}.`); return false; }
+    // Soru penceresi açıkken ekran yenilenir: cevap da ilk isteğin sürümüyle gider ki arada başkasının yazdığı ezilmesin.
+    const surum = komut.beklenenSurum('ncr', rid);
+    const sonuc = await sorular.sor((cevap) => komut.kaydet('ncr', kayit, { ...cevap, surum }));
+    if (sonuc === null) { bildir('hata', 'Kapanış gönderilmedi.'); return false; }
     if (sonuc.uyari) bildir('hata', sonuc.uyari);
     bildir('tamam', rec ? 'NCR güncellendi' : 'NCR kaydedildi');
     kapat();
+    return true;
   };
 
   return (

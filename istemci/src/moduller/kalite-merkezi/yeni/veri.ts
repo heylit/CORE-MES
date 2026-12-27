@@ -159,6 +159,8 @@ const parca = (p: string): string => encodeURIComponent(p);
 export interface KaydetSecenegi {
   karantinaHedefKonumId?: number;
   serbestMiktarlar?: KmOnaylaGovdesi['serbestMiktarlar'];
+  // Beklenen sürüm; verilmezse ekranın okuduğu son sürüm.
+  surum?: number | null;
   // İz işlemi verilmezse oluşturma ya da değişiklik; verilen gerekçe ize yazılır.
   izIslemi?: string;
   gerekce?: string;
@@ -168,6 +170,8 @@ export interface IzOlayi { islem: string; col: string; id: string; no?: string; 
 
 export interface KmKomutu {
   kaydet: <K extends KmKoleksiyonu>(kol: K, kayit: Partial<KmKoleksiyonTipleri[K]>, secenek?: KaydetSecenegi) => Promise<{ kimlik: string; uyari?: string }>;
+  // Ekranın okuduğu son sürüm; yeni ya da silinmiş kayıtta null.
+  beklenenSurum: (kol: KmKoleksiyonu, kimlik: string) => number | null;
   sil: (kol: KmKoleksiyonu, kimlik: string) => Promise<void>;
   onayGeriAl: (kimlik: string) => Promise<void>;
   ayarKaydet: (ayarlar: KmAyarlari) => Promise<void>;
@@ -231,7 +235,7 @@ export function useKmKomutu(rol = ''): KmKomutu {
 
     async function govdeYaz(kol: string, id: string, govde: Govde, secenek: KaydetSecenegi = {}): Promise<KmOnaylaCevabi> {
       const yol = `/kalite-merkezi/kayitlar/${parca(kol)}/${parca(id)}`;
-      const istek: KmYazGovdesi = { govde, surum: d.beklenen(kol, id) };
+      const istek: KmYazGovdesi = { govde, surum: secenek.surum === undefined ? d.beklenen(kol, id) : secenek.surum };
       const onayla = (): Promise<KmOnaylaCevabi> => {
         const onay: KmOnaylaGovdesi = {
           ...istek,
@@ -285,6 +289,7 @@ export function useKmKomutu(rol = ''): KmKomutu {
         void yenile();
         return { kimlik: id, ...(uyari === undefined ? {} : { uyari }) };
       },
+      beklenenSurum: (kol, id) => d.beklenen(kol, id),
       async sil(kol, id) {
         const once = d.govde(kol, id);
         const istek: KmSilGovdesi = { surum: d.beklenen(kol, id) };

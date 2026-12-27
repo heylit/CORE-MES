@@ -92,6 +92,7 @@ export const ILETILER = {
   serbestMiktarParti: 'Serbest bırakılan miktar bu NCR\'nin bırakabileceği bir partiye ait değil.',
   serbestMiktarSifir: 'Serbest bırakılan miktar sıfırdan büyük olmalı.',
   serbestMiktarAsim: 'Serbest bırakılan miktar partinin kullanılabilir red miktarını aşıyor.',
+  serbestMiktarGerekli: 'Kaç parçanın serbest bırakılacağı bildirilmedi, uygunsuzluk kapatılmadı. Sayfayı yenileyip yeniden kapatın.',
   sayimdaBulunanBirakildi: 'Serbest bırakılan lotta sayımda bulunan parça da vardı; o parçayı denetleyin.',
   karantinadaSayim: 'Parti karantinada kaldı: duran red parça sayımda bulunmuş, bu uygunsuzluğa bağlı değil; ayrıca karar verin.',
   karantinadaAcikNcr: 'Parti karantinada kaldı: başka açık NCR tutuyor.',
@@ -472,6 +473,19 @@ const bindenMetin = (b: bigint): string => {
 };
 export const redToplami = (bakiyeler: readonly RedBakiyesi[]): string =>
   bindenMetin(bakiyeler.reduce((t, b) => t + binde(b.kullanilabilir), 0n));
+
+// 5380: bırakılabilecek redi olan her lotun miktarı bildirilmelidir; biri eksikse hepsi sorulur, bildirilmeyen lot bütünüyle bırakılmaz.
+// Redinin hepsi yoldaki teslime ayrılmış lotta sorulacak miktar yoktur. Soru gerekmiyorsa boş.
+export function sorulacakLotlar<L extends { partiId: number; redMiktar: string }>(lotlar: readonly L[], bildirilen: ReadonlySet<number>): L[] {
+  const birakilabilen = lotlar.filter((l) => binde(l.redMiktar) > 0n);
+  return birakilabilen.every((l) => bildirilen.has(l.partiId)) ? [] : birakilabilen;
+}
+export const ayniMiktarMi = (a: string, b: string): boolean => binde(a) === binde(b);
+// Yoldaki teslime ayrılan red bırakılamaz ve kapanıştan sonra red kalır; uyarısı lotu ve miktarı söyler. Ayrılan yoksa null.
+export function ayrilanRedUyarisi(lotAdi: string, bakiyeler: readonly { ayrilan: string }[]): string | null {
+  const ayrilan = bakiyeler.reduce((t, b) => t + binde(b.ayrilan), 0n);
+  return ayrilan > 0n ? `Lot ${lotAdi}: yoldaki teslime ayrılmış ${bindenMetin(ayrilan)} red parça bırakılamadı, red kaldı.` : null;
+}
 
 export function serbestBirakmaPlani(
   bakiyeler: readonly RedBakiyesi[], miktar: string,
