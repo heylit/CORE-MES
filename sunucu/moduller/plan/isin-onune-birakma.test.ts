@@ -20,8 +20,8 @@ async function hesapla(a: Atolye, istek: { tur: 'plan-kur' } | { tur: 'plan-uygu
   assert.ok(r && !('hata' in r), JSON.stringify(r));
   return (r.sonuc as unknown as { plan: Plan }).plan;
 }
-async function kur(tohum: number): Promise<{ a: Atolye; c: Calisma; ops: Record<string, Is> }> {
-  const a = atolyeKur(tohum, {}), plan = await hesapla(a, { tur: 'plan-kur' }), g = planGirdisi(a);
+async function kur(tohum: number, akisli = false, kapali: string[] = []): Promise<{ a: Atolye; c: Calisma; ops: Record<string, Is> }> {
+  const a0 = atolyeKur(tohum, {}, akisli), a = { ...a0, calisma: { ...a0.calisma, kapali } } as Atolye, plan = await hesapla(a, { tur: 'plan-kur' }), g = planGirdisi(a);
   assert.ok(g);
   return { a, c: { ...g.S, plan: { ...plan, dataVer: g.S['dataVer'] } } as unknown as Calisma, ops: plan.ops };
 }
@@ -65,6 +65,29 @@ describe('işi başka emrin işinin önüne bırakma (5324 a)', () => {
       }
     }
     assert.ok(deneme >= 30 && atlayacak >= 10, `${String(deneme)} taşıma, ${String(atlayacak)} zincir`);
+  });
+
+  // Akışlı bağda (ortulu) motor ardılı öncülün bitişinden kendi son partisi kadar sonra bitirir; kayan yer bunu sağlamazsa iş yerinde tutulmaz ve sona düşer.
+  test('akışlı bağlı adımlarda da kayan iş önizlemedeki yerinden geç kalmaz, sıra bozulmaz', async () => {
+    let deneme = 0;
+    const gec: string[] = [], ters: string[] = [];
+    for (let tohum = 5000; tohum < 5012; tohum += 1) {
+      const { a, c, ops } = await kur(tohum, true, ['personel']), r = rastgele(tohum + 11);
+      const l = Object.values(ops).filter((o) => !o.fas).sort((p, q) => p.S - q.S);
+      for (let n = 0, m = 0; n < 4 && m < 60; m += 1) {
+        const x = l[Math.floor(r() * l.length)]!, tezgah = l.filter((y) => y.m === x.m && y.job !== x.job && y.S >= SIMDI);
+        const y = tezgah[Math.floor(r() * tezgah.length)];
+        if (y === undefined || Math.abs(tezgah.indexOf(y) - tezgah.filter((q) => q.S < x.S).length) > 3) continue;
+        const t = tasimaHesabi(c, SIMDI, { isId: x.id, tezgah: y.m, baslangic: y.S });
+        if (!t.gecerli || !t.isler.some((i) => i.tur === 'kayan')) continue;
+        n += 1; deneme += 1;
+        const p = await uygula(a, tasi(c, x, y)), ad = `${String(tohum)} ${x.id} > ${y.id}`;
+        for (const i of t.isler) if (p.ops[i.isId]!.S > i.S + DK) gec.push(`${ad}: ${i.isId} ${(p.ops[i.isId]!.S - i.S).toFixed(1)} saat`);
+        ters.push(...tersDonen(l.filter((o) => o.job !== x.job), p.ops).filter((k) => { const v = k.split('/')[1]!; return p.ops[v]!.S > ops[v]!.S - DK; }).map((k) => `${ad}: ${k}`));
+      }
+    }
+    assert.ok(deneme >= 30, String(deneme));
+    assert.deepEqual([gec, ters], [[], []]);
   });
 
   test('taşınan emrin yerinde duran öteki adımı da sona düşmez', async () => {

@@ -214,6 +214,10 @@ describe('yeri alınan iş ve arkasındakiler sırasıyla kayar (5324 a)', () =>
     // Akışlı bağda sonraki adım öncülden önce bitmez.
     const akisli = tasimaItmesi(girdi({ ...dolu({ 'E2.10': { lot: 1 } }), 'E2.20': { m: 'M2', S: 13, d: 2 } }, { 'E2.20': [['E2.10', 'o']] }), 'E1.10', 'M1', 10);
     assert.deepEqual(ozet(akisli)['E2.20'], ['M2', 15, 'kayan']);
+    // Motor ardılı öncülün bitişinden kendi son partisi kadar sonra bitirir: E2.10 17'de biter, son parti 1 sa, E2.20 18'de bitecek yere geçer.
+    const kur: Record<string, Kur> = { ...dolu({ 'E2.10': { lot: 1 } }), 'E2.20': { m: 'M2', S: 15, d: 2 } };
+    const sonlu = girdi(kur, { 'E2.20': [['E2.10', 'o']] }, { yer: (id, _m, t) => { const k = kur[id]!; return { S: t, C: t + k.d, lot1: t + (k.lot ?? k.d), son: 1 }; } });
+    assert.deepEqual(ozet(tasimaItmesi(sonlu, 'E1.10', 'M1', 10))['E2.20'], ['M2', 16, 'kayan']);
   });
   test('kayan işin sonraki adımı yerinden oynamıyorsa taşımanın tamamı yapılmaz; nedeni ve çaresi söylenir', () => {
     const g = girdi({ ...dolu(), 'E2.20': { m: 'M2', S: 14, d: 2 } }, { 'E2.20': [['E2.10', 'b']] });
