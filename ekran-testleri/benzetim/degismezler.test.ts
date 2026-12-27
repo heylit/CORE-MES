@@ -140,6 +140,9 @@ describe('yavaş uç', () => {
     assert.deepEqual(s, [{ uc: 'POST /kuyruk', sayi: 3, p50: 2600, p95: 4500 }, { uc: 'POST /kuyruk (ret)', sayi: 5, p50: 40, p95: 60 }]);
     assert.equal(yavasUcDenetimi(s).sonuc, 'dustu');
     assert.equal(yavasUcDenetimi(ucSureleri([cagri('409', 3000), cagri('200', 10)], 1)).sonuc, 'dustu');
+    // Ofis senaryolarının retleri (ofis/kol.ts) koddan sonra cevabı da yazar; iki isteği birlikte ölçen adım ret sayılmaz.
+    assert.equal(yavasUcDenetimi(ucSureleri([cagri('400 {"mesaj":"ret"}', 20), cagri('200', 3000)], 1)).sonuc, 'dustu');
+    assert.deepEqual(ucSureleri([cagri('409, 200 {"mesaj":"ret"}', 1), cagri('409 + 200', 1)], 1).map((x) => x.uc), ['POST /kuyruk']);
     // Durum kodu olmayan sonuç (sayı, metin, boş) ret sayılmaz.
     assert.deepEqual(ucSureleri([cagri('40', 1), cagri('4000', 1), cagri('200 409', 1), cagri(null, 1)], 1).map((x) => [x.uc, x.sayi]), [['POST /kuyruk', 4]]);
   });
