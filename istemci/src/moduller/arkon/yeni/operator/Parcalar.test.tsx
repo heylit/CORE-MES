@@ -83,12 +83,12 @@ describe('Sayaç kadranı kalan ve boş istasyon', () => {
   });
   it('3583: üç sabit yuva her durumda çizilir; olmayan düğme pasif ve yerinde kalır; Resim bu satırda yok', () => {
     const adlar = (durum: string) => { const r = render(<DurumDugmeleri durum={durum} eylem={() => {}} erken={() => {}} />); const l = r.getAllByRole('button').map((x) => `${x.querySelector('.tc-orb-etiket')?.textContent ?? ''}${(x as HTMLButtonElement).disabled ? '*' : ''}`); cleanup(); return l; };
-    expect(adlar('queued')).toEqual(['İşi Başlat', 'Hazırlık', 'Bitir*']);
+    expect(adlar('queued')).toEqual(['İşi Başlat', 'Hazırlık', 'İşi bitir*']);
     // 4649 a: Duraklat yok; ara yuva yerinde kalır, kapalı Hazırlık.
-    expect(adlar('running')).toEqual(['Durdur', 'Hazırlık*', 'Bitir']);
-    expect(adlar('paused')).toEqual(['Devam Et', 'Hazırlık*', 'Bitir']);
-    expect(adlar('stopped')).toEqual(['Yeniden Başlat', 'Hazırlık*', 'Bitir']);
-    expect(adlar('done')).toEqual(['Sıradaki İş', 'Hazırlık*', 'Bitir*']);
+    expect(adlar('running')).toEqual(['Durdur', 'Hazırlık*', 'İşi bitir']);
+    expect(adlar('paused')).toEqual(['Devam Et', 'Hazırlık*', 'İşi bitir']);
+    expect(adlar('stopped')).toEqual(['Yeniden Başlat', 'Hazırlık*', 'İşi bitir']);
+    expect(adlar('done')).toEqual(['Sıradaki İş', 'Hazırlık*', 'İşi bitir*']);
   });
   it('4637 F2 a: genişte Durdur Bitir gibi basılı tutulur; kısa dokunuş durdurmaz, basılı tutma iletisi verir', () => {
     const eylemler: string[] = [];

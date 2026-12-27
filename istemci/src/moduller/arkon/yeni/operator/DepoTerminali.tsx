@@ -4,6 +4,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { sayi } from '../cekirdek/bicim.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { GecenSure } from './DurumSuresi.tsx';
+import { ISI_BITIR } from './kurallar.ts';
 import { SayacKadrani, SayimTuslari, type CevrimOlcer, type SayimTusu } from './Parcalar.tsx';
 import type { Is } from './tipler.ts';
 
@@ -60,7 +61,7 @@ export interface DepoYuvasi {
 // Durum düğmeleri üretimdekinin aynısıdır; Duraklat ve Bitir basılı tutulur (2000 b). Durdur depo işinde neden sormaz (VARSAYIM).
 interface DepoDugmesi { eylem: 'start' | 'stop' | 'pause' | 'resume' | 'finish'; simge: SimgeAdi; etiket: string; ton: MakineDurumu; ana?: boolean; tut?: boolean; kapali?: true }
 export function depoDugmeleri(durum: DepoDurumu, basla: string): DepoDugmesi[] {
-  const bitir: DepoDugmesi = { eylem: 'finish', simge: 'flag', etiket: 'Bitir', ton: 'bitti', tut: true };
+  const bitir: DepoDugmesi = { eylem: 'finish', simge: 'flag', etiket: ISI_BITIR, ton: 'bitti', tut: true };
   if (durum === 'queued') return [{ eylem: 'start', simge: 'play', etiket: basla, ton: 'calisiyor', ana: true }];
   if (durum === 'running') return [{ eylem: 'stop', simge: 'stop', etiket: 'Durdur', ton: 'durdu', ana: true }, { eylem: 'pause', simge: 'pause', etiket: 'Duraklat', ton: 'durakli', tut: true }, bitir];
   if (durum === 'paused') return [{ eylem: 'stop', simge: 'stop', etiket: 'Durdur', ton: 'durdu' }, { eylem: 'resume', simge: 'play', etiket: 'Devam Et', ton: 'calisiyor', ana: true }, bitir];
@@ -72,7 +73,7 @@ export type DepoYuvaAdi = 'ana' | 'ara' | 'bitir';
 export function sabitDepoDugmeleri(durum: DepoDurumu, basla: string): (DepoDugmesi & { yuva: DepoYuvaAdi })[] {
   const l = depoDugmeleri(durum, basla);
   const ana: DepoDugmesi = l.find((d) => d.ana) ?? { eylem: 'start', simge: 'play', etiket: basla, ton: 'calisiyor', ana: true, kapali: true };
-  const bitir: DepoDugmesi = l.find((d) => d.eylem === 'finish') ?? { eylem: 'finish', simge: 'flag', etiket: 'Bitir', ton: 'bitti', tut: true, kapali: true };
+  const bitir: DepoDugmesi = l.find((d) => d.eylem === 'finish') ?? { eylem: 'finish', simge: 'flag', etiket: ISI_BITIR, ton: 'bitti', tut: true, kapali: true };
   const ara: DepoDugmesi = l.find((d) => d !== ana && d.eylem !== 'finish') ?? { eylem: 'pause', simge: 'pause', etiket: 'Duraklat', ton: 'durakli', tut: true, kapali: true };
   return [{ ...ana, yuva: 'ana' }, { ...ara, yuva: 'ara' }, { ...bitir, yuva: 'bitir' }];
 }

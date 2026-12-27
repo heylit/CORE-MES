@@ -3872,7 +3872,8 @@ export async function emirlerinAdimAdetleri(
 
 // 4732: bitmiş adım plan listesinde yoktur; işleyeceği adet aynı kuralla buradan okunur (isEmriId -> adet). Adımın bütünü hatalıysa parça
 // kola ayrılmaz ve emrin adedi düşmez: o adet burada düşer, adımın hedefi kola ayrılandaki gibi sağlam çıkabilecek adettir.
-export async function bitmisAdimHedefleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> {
+export const bitmisAdimHedefleri = (db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> => adimHedefleri(db, emirIdleri, (i) => i.durum === 'tamam');
+export async function adimHedefleri(db: Db, emirIdleri: readonly number[], uyar: (i: IsEmriSatiri) => boolean): Promise<Map<number, number>> {
   const idler = [...new Set(emirIdleri)];
   if (idler.length === 0) return new Map();
   const adetler = new Map((await s.ustEmirlerBul(db, idler)).map((e) => [e.id, e.adet]));
@@ -3880,7 +3881,7 @@ export async function bitmisAdimHedefleri(db: Db, emirIdleri: readonly number[])
   const hedefler = await emirlerinAdimAdetleri(db, adetler, butun);
   const emirdeKalan = new Map((await s.emirdeKalanHataliAdetleri(db, [...adetler.keys()])).map((x) => [x.isEmriId, x.adet]));
   return new Map(butun.flatMap((i) => {
-    const h = i.durum === 'tamam' ? hedefler.get(i.uretimEmriId)?.get(i.sira) : undefined;
+    const h = uyar(i) ? hedefler.get(i.uretimEmriId)?.get(i.sira) : undefined;
     return h === undefined ? [] : [[i.id, Math.max(0, h - (emirdeKalan.get(i.id) ?? 0))] as const];
   }));
 }

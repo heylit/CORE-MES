@@ -187,12 +187,12 @@ describe('600 a: kalite istasyonu', () => {
 describe('telefon eylem çubuğu (618, 3583)', () => {
   it('üç yuva her durumda çubuktadır: ana eylem, Durdur ya da Hazırlık (yoksa kapalı Hazırlık), ve Bitir (4160, 4649 a)', () => {
     const etiketler = (d: string) => cubukDugmeleri(d).map((x) => x.etiket);
-    expect(etiketler('queued')).toEqual(['İşi Başlat', 'Hazırlık', 'Bitir']);
-    expect(etiketler('setup')).toEqual(['Üretime Geç', 'Hazırlık', 'Bitir']);
-    expect(etiketler('running')).toEqual(['Durdur', 'Hazırlık', 'Bitir']);
-    expect(etiketler('paused')).toEqual(['Devam Et', 'Hazırlık', 'Bitir']);
-    expect(etiketler('stopped')).toEqual(['Yeniden Başlat', 'Hazırlık', 'Bitir']);
-    expect(etiketler('done')).toEqual(['Sıradaki İş', 'Hazırlık', 'Bitir']);
+    expect(etiketler('queued')).toEqual(['İşi Başlat', 'Hazırlık', 'İşi bitir']);
+    expect(etiketler('setup')).toEqual(['Üretime Geç', 'Hazırlık', 'İşi bitir']);
+    expect(etiketler('running')).toEqual(['Durdur', 'Hazırlık', 'İşi bitir']);
+    expect(etiketler('paused')).toEqual(['Devam Et', 'Hazırlık', 'İşi bitir']);
+    expect(etiketler('stopped')).toEqual(['Yeniden Başlat', 'Hazırlık', 'İşi bitir']);
+    expect(etiketler('done')).toEqual(['Sıradaki İş', 'Hazırlık', 'İşi bitir']);
     // 4160: çubukta yalnız Bitir basılı tutulur; öteki yuvalar dokunuşla çalışır.
     for (const d of ['queued', 'setup', 'running', 'paused', 'stopped', 'done']) expect(cubukDugmeleri(d).map((x) => !!x.tut)).toEqual([false, false, true]);
   });

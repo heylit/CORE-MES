@@ -33,13 +33,15 @@ export const gitmemisKayitVar = (kuyruk: readonly { tur: string; satir: Record<s
 export function uzakHal(x: Is, belge: Result | null | undefined, p: Pkg | null | undefined): Is {
   const r = p && belge ? gercekSonuc(belge, p) : belge;
   const tmi = (p as { tmi?: object } | null | undefined)?.tmi;
-  const pkg = x.pkg && tmi !== undefined ? ({ ...x.pkg, tmi } as Pkg) : x.pkg;
+  // Hatalı toplamı ile hedef birlikte gelir: biri eski kalırsa ayrılan parça yeniden "kaldı" görünür.
+  const target = x.pkg && tmi !== undefined && typeof p?.target === 'number' ? p.target : x.target;
+  const pkg = x.pkg && tmi !== undefined ? ({ ...x.pkg, tmi, target } as Pkg) : x.pkg;
   const saglam = sunucuSaglami(p) ?? 0;
   const hal = coreHali(r, p);
-  if (!r) return { ...x, pkg, good: Math.max(x.good, saglam), ...(hal === null ? null : { state: hal }) } as Is;
+  if (!r) return { ...x, pkg, target, good: Math.max(x.good, saglam), ...(hal === null ? null : { state: hal }) } as Is;
   const { state, good, scrap, acks, toolsAt, sr, kart } = sonucAlanlari(r);
   return {
-    ...x, pkg, state: tmiBitti(pkg as Parameters<typeof tmiBitti>[0]) ? 'done' : hal ?? state, good: Math.max(good, saglam), scrap, acks, toolsAt: { ...x.toolsAt, ...toolsAt }, sr,
+    ...x, pkg, target, state: tmiBitti(pkg as Parameters<typeof tmiBitti>[0]) ? 'done' : hal ?? state, good: Math.max(good, saglam), scrap, acks, toolsAt: { ...x.toolsAt, ...toolsAt }, sr,
     ...(kart === (x.kart ?? null) ? null : { kart, kartSistemden: false }),
   } as Is;
 }

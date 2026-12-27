@@ -56,7 +56,7 @@ describe('kişi güvencesi (3392 a madde 7)', () => {
   it('aynı kişinin kartı devam ettirir, başka kişinin kartı pencereyi kapatır; Vazgeç kayıt yapmaz', () => {
     const devam = vi.fn(); const kapat = vi.fn();
     render(<KartIstePenceresi eylem="finish" kisiId={7} kisiAdi="ORN Operatör" devam={devam} kapat={kapat} />);
-    expect(screen.getByText('Bitir için kartını okut')).toBeTruthy();
+    expect(screen.getByText('İşi bitir için kartını okut')).toBeTruthy();
     act(() => { for (const f of [...dinleyiciler]) f({ id: 8 } as Kullanici); });
     expect(devam).not.toHaveBeenCalled();
     expect(kapat).toHaveBeenCalledTimes(1);

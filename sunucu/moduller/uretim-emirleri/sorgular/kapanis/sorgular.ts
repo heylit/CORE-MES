@@ -382,11 +382,12 @@ export const hataliKolKokleri = (db: Db, emirIdleri: readonly number[]): Promise
         WHERE h.iptal_zamani IS NULL AND (h.karar IS NULL OR h.karar = 'rework') AND z.derinlik < 20)
      SELECT DISTINCT ON (emir) emir AS "emirId", kok AS "kokEmirId", bekleyen::text AS bekleyen FROM z WHERE derinlik > 0 ORDER BY emir, derinlik DESC`, [[...emirIdleri]]);
 
-// 4823: adımdan kola ayrılan hatalı, ayıran kişi ve makine başına (kararından bağımsız); bölünmüş işte payın hatalısı bundan bulunur.
-export const adimdanKolaAyrilanlar = (db: Db, isEmriId: number): Promise<{ kisiId: number; makineId: number | null; adet: number }[]> =>
+// 4823: adımda ayrılan hatalı, ayıran kişi ve makine başına (kararından ve kola ayrılıp ayrılmadığından bağımsız); payın hatalısı bundan bulunur.
+export const adimHatalilari = (db: Db, isEmriIdleri: readonly number[]): Promise<{ emirId: number; isEmriId: number; kisiId: number; makineId: number | null; adet: number }[]> =>
   db.sorgu(
-    `SELECT kisi_id AS "kisiId", makine_id AS "makineId", sum(adet)::int AS adet FROM uretim_emirleri_hatali_kaydi
-      WHERE is_emri_id = $1 AND iptal_zamani IS NULL AND hedef_emir_id <> uretim_emri_id GROUP BY kisi_id, makine_id`, [isEmriId]);
+    `SELECT uretim_emri_id AS "emirId", is_emri_id AS "isEmriId", kisi_id AS "kisiId", makine_id AS "makineId", sum(adet)::int AS adet
+       FROM uretim_emirleri_hatali_kaydi WHERE is_emri_id = ANY($1::int[]) AND iptal_zamani IS NULL
+      GROUP BY uretim_emri_id, is_emri_id, kisi_id, makine_id`, [[...isEmriIdleri]]);
 
 // 4748: önceki adımın parçasını bu emirden alan kollar ve o adımları: kolun ilk adımı, bölünen adımın işidir (adimKokleri'nin tersi). Aynı adımdan
 // yeniden bölünen kol da girer; katılmış ya da kapanmış kol da kendi adına yazdığı kaydı taşır.

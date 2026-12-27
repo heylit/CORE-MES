@@ -26,7 +26,7 @@ const is = (ek: Partial<Is> = {}, tmi: Record<string, unknown> = {}): Is => ({
 function ciz(ek: Partial<AktifIsBilgisi> = {}) {
   const bilgi: AktifIsBilgisi = {
     is: is({ hazirlik: { x: 3, y: 5 } }), durum: <span>Çalışıyor</span>, adim: { sira: 5, toplam: 9 }, yer: { istasyon: 'ORN-TORNA-1', makine: 'ORN-CNC-01', makineAd: 'ORN Freze' },
-    operator: 'ORN Operatör', hatali: 2, sonCevrim: 32_000, ilk: { acik: false, sayilan: 0 }, since: SIMDI - 30 * 60_000, simdi: SIMDI, ...ek,
+    operator: 'ORN Operatör', hatali: 2, kalan: 70, toplam: 100, sonCevrim: 32_000, ilk: { acik: false, sayilan: 0 }, since: SIMDI - 30 * 60_000, simdi: SIMDI, ...ek,
   };
   render(<AktifIs bilgi={bilgi} />);
 }
@@ -41,12 +41,12 @@ describe('Aktif iş formu (4240 D2)', () => {
     expect(deger('Adım türü')).toBe('Rota adımı');
     expect(deger('Öncelik')).toBe('Normal');
     expect(deger('Hatalı')).toBe('2');
-    expect(deger('Kalan')).toBe('72');
+    expect(deger('Kalan')).toBe('70');
     expect(deger('Çevrim (plan)')).toBe('30 sn');
     expect(deger('Son çevrim')).toBe('32 sn');
     expect(deger('Ayar süresi')).toBe('25 dk');
     expect(deger('Bu duruma geçti')).toBe(zamanMetni(new Date(SIMDI - 30 * 60_000).toISOString()));
-    expect(deger('Plana göre bitiş')).toBe(zamanMetni(new Date(SIMDI + 72 * 30_000).toISOString()));
+    expect(deger('Plana göre bitiş')).toBe(zamanMetni(new Date(SIMDI + 70 * 30_000).toISOString()));
     expect(deger('Termin')).toBe('09.12.2026');
     expect(deger('Makine')).toBe('ORN-CNC-01 · ORN Freze');
     expect(deger('Plan sırası')).toBe('2. sıra · ORN-CNC-01');

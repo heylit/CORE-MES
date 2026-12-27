@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { sayi, sure } from '../cekirdek/bicim.ts';
 import type { Plant } from '../cekirdek/tipler.ts';
-import { CAGRI_ASAMALARI, ilkParcaKalemleri, ilkParcaKapisi, kontrolTakvimi, siradakiGorev, simgeSec, tonAdi } from './kurallar.ts';
+import { CAGRI_ASAMALARI, ISI_BITIR, ilkParcaKalemleri, ilkParcaKapisi, kontrolTakvimi, siradakiGorev, simgeSec, tonAdi } from './kurallar.ts';
 import type { IlkParcaDurumu, Is, Pkg } from './tipler.ts';
 import { KALITE_MERKEZI_RET_UYARISI } from '../../../../../../arkon/web/src/data/ilk-parca.ts';
 
@@ -140,7 +140,7 @@ describe('A1 kurallar eski hesaplarla aynı', () => {
         const D = kontrolTakvimi(o, SIMDI, VARDIYA_BASI);
         const yeni = siradakiGorev(o, D, sira, ilk, SIMDI);
         const eski = O.nextTask(o, O.dueControls(o, SIMDI), sira, ilk);
-        const cevir = (g: Record<string, unknown> | null) => (g ? { ...g, tone: tonAdi(g['tone'] as string), icon: simgeSec(g['icon'] as string) } : null);
+        const cevir = (g: Record<string, unknown> | null) => (g ? { ...g, tone: tonAdi(g['tone'] as string), icon: simgeSec(g['icon'] as string), btn: g['btn'] === 'Bitir' ? ISI_BITIR : g['btn'] } : null);
         expect(yeni).toEqual(cevir(eski));
         if (yeni) basliklar.add(yeni.t.split(' · ')[0]!);
       }

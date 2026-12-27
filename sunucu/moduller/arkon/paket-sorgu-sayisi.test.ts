@@ -4,7 +4,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
-import { hataliAdimToplamlari, hataliKayitlari } from '../uretim-emirleri/disari.ts';
+import { hataliAdimToplamlari, hataliKayitlari, payHatalilari, planPaylariCozucusu } from '../uretim-emirleri/disari.ts';
 
 // 2216 İP-1: Arkon paket listesi adımların hatalı toplamını emir başına liste okumasıyla değil toplu okumayla alır. Toplu sonuç liste
 // okumasından kurulan toplamla aynıdır (kendi emrinin kaydı sayılır, hedef emir olarak gelen kayıt sayılmaz, sınıra ulaşan emir bilinmez)
@@ -89,5 +89,22 @@ describe('arkon paket listesi hatalı toplamı toplu okunur (gerçek PostgreSQL)
       return n;
     });
     assert.equal(await say([emir.get('a')!]), await say([...emir.values()]));
+  });
+
+  test('5339: bölünmüş adımların pay hatalısı da toplu okunur: sorgu sayısı adım sayısıyla büyümez', async () => {
+    const paylar = [{ no: 1, adet: 5, makineId: null, kisiId: 1 }, { no: 2, adet: 5, makineId: null, kisiId: 2 }];
+    planPaylariCozucusu((_db, idler) => Promise.resolve(new Map(idler.map((id) => [id, paylar]))));
+    try {
+      const say = async (idler: number[]): Promise<number> => o().vt.okumaTx(async (db) => {
+        let n = 0;
+        const d: Db = { sorgu: (q, p) => { n += 1; return db.sorgu(q, p); }, tek: (q, p) => { n += 1; return db.tek(q, p); } };
+        await payHatalilari(d, idler);
+        return n;
+      });
+      assert.equal(await say([adim.get('a10')!]), await say([...adim.values()]));
+      assert.equal(await say([]), 0);
+    } finally {
+      planPaylariCozucusu(null);
+    }
   });
 });

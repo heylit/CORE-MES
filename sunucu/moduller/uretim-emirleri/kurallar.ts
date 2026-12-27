@@ -3361,6 +3361,28 @@ export function payIlerlemesi(paylar: readonly PlanPayi[], kisiSaglami: Readonly
   });
 }
 
+// 5339: bölünmüş adımda payın hatalısı. Makinesi yazılı kayıt makinenin payınındır, makinesiz kayıt kişinin payının: aynı parça iki paydan
+// düşmez. Plandaki pay hatalıyla küçülmez; payda duran, payların toplamının adımın bugünkü hedefini aştığı kadardır: plan payı sonradan
+// küçülttüyse parça ikinci kez düşülmez. sahipsiz: hiçbir payın sahibi olmadığı hatalı (plan payı başka makineye aldıysa).
+export interface PayHatalisi { no: number; hatali: number; payda: number }
+export interface AdimPayHatalilari { paylar: PayHatalisi[]; sahipsiz: number }
+export function payHatalilariBul(
+  paylar: readonly PlanPayi[], kayitlar: readonly { kisiId: number; makineId: number | null; adet: number }[], adimHedefi: number,
+): AdimPayHatalilari {
+  const [kisi, makine] = [new Map<number, number>(), new Map<number, number>()];
+  for (const k of kayitlar) {
+    const [m, id] = k.makineId === null ? [kisi, k.kisiId] as const : [makine, k.makineId] as const;
+    m.set(id, (m.get(id) ?? 0) + k.adet);
+  }
+  let dusulecek = Math.max(0, paylar.reduce((t, p) => t + p.adet, 0) - adimHedefi);
+  const sonuc = payIlerlemesi(paylar, kisi, makine).map((p) => {
+    const hatali = p.sayilan ?? 0, payda = Math.min(hatali, dusulecek);
+    dusulecek -= payda;
+    return { no: p.no, hatali, payda };
+  });
+  return { paylar: sonuc, sahipsiz: kayitlar.reduce((t, k) => t + k.adet, 0) - sonuc.reduce((t, p) => t + p.hatali, 0) };
+}
+
 // 2009 b: sayımın makinesi. İstenen makine adımda açık olmalıdır. İstenmezse kişinin adımda açtığı tek makine; kişinin açtığı makine
 // yoksa ve planda kişi payı varsa sayım elle yapılan paydır (makinesiz); yoksa adımdaki tek açık makine (ekip makinenin işini sayar).
 // Seçilemezse null: makine uydurulmaz.

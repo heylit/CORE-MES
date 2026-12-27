@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bitirmeEksigi, eksikBittiMi, hataliNedenleri, hataliUstSiniri, hedefteDuranHatali, sayilmamisAdet } from './kurallar.ts';
+import { bitirmeEksigi, eksikBittiMi, isinToplamAdedi, hataliNedenleri, hataliNotu, hataliUstSiniri, hedefteDuranHatali, iyiHedefi, sayilmamisAdet } from './kurallar.ts';
 
 // Hatalı parça penceresinin süzgeci ve üst sınırı. Neden adları uydurmadır.
 describe('hatalı parça nedenleri ve adet sınırı', () => {
@@ -33,5 +33,39 @@ describe('hatalı parça nedenleri ve adet sınırı', () => {
     expect(is(5, 1, 0, 'tmi-ie-9-p1')).toEqual([0, 0, 0, false]);
     expect(is(6, 1, 0, 'tmi-ie-9-p1')).toEqual([1, 1, 1, true]);
     expect(hedefteDuranHatali({ id: 'tmi-ie-9' }, { sunucu: null, gonderilen: 1 })).toBeNull();
+  });
+
+  // 5339: iyi + hatalı + kalan her zaman toplamı verir; hedef hatalıyı düşmeden önce de sonra da.
+  it('işin toplam adedi hatalının hedeften düşmesiyle değişmez', () => {
+    const adetler = (target: number, hatali: number, gonderilen = 0) => {
+      const pkg = { id: 'tmi-ie-9', opType: 'cnc', tmi: { isEmriId: 9, hatali } };
+      const is = { state: 'running', target, good: 9, scrap: 0, pkg } as never;
+      const h = hedefteDuranHatali(pkg, { sunucu: hatali, gonderilen });
+      return [hatali + gonderilen, sayilmamisAdet(is, h), isinToplamAdedi(is, hatali + gonderilen, h)];
+    };
+    expect(adetler(11, 0)).toEqual([0, 2, 11]);
+    expect(adetler(11, 0, 2), 'yeni ayrıldı, paket okunmadı').toEqual([2, 0, 11]);
+    expect(adetler(9, 2), 'paket okundu').toEqual([2, 0, 11]);
+  });
+
+  // 5339: bölünmüş işin partisinde yalnız o partinin hatalısı düşer; sunucu yazmadıysa adımın toplamı.
+  it('partinin hedefte duran hatalısı kendi payındandır', () => {
+    const pkg = (tmi: object, id = 'tmi-ie-9-p1') => ({ id, tmi });
+    expect(hedefteDuranHatali(pkg({ paydaHatali: 0 }), { sunucu: 1, gonderilen: 0 })).toBe(0);
+    expect(hedefteDuranHatali(pkg({ paydaHatali: 1 }), { sunucu: 3, gonderilen: 2 })).toBe(3);
+    expect(hedefteDuranHatali(pkg({}), { sunucu: 1, gonderilen: 0 })).toBe(1);
+    expect(hedefteDuranHatali(pkg({ paydaHatali: 1 }, 'tmi-ie-9'), { sunucu: 1, gonderilen: 0 }), 'bölünmemiş işte hedef düşmüştür').toBe(0);
+  });
+
+  it('sağlam hedefi hedefte duran hatalıyı düşer; bilinmiyorsa hedefin kendisidir, eksiye inmez', () => {
+    expect([iyiHedefi({ target: 11 }, 1), iyiHedefi({ target: 11 }, null), iyiHedefi({ target: 11 }, undefined), iyiHedefi({ target: 2 }, 3)]).toEqual([10, 11, 11, 0]);
+  });
+
+  it('sayacın altındaki yazı: dolunca dağılım, partisi bilinmeyen hatalı her zaman', () => {
+    const n = (iyi: number, hatali: number | null, hedefDolu: boolean, tmi: object = {}) => hataliNotu({ iyi, hatali, hedefDolu, pkg: { tmi } });
+    expect(n(10, 1, true)).toBe('10 sağlam + 1 hatalı · tamam');
+    expect(n(0, 2, true)).toBe('2 parçanın hepsi hatalı');
+    expect([n(9, 1, false), n(11, 0, true), n(11, null, true)]).toEqual([null, null, null]);
+    expect(n(4, 1, false, { sahipsizHatali: 1 })).toBe('1 hatalının partisi belli değil');
   });
 });

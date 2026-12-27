@@ -269,7 +269,7 @@ describe('4754 sayım gönderilmeden terminal yeniden açılınca', () => {
   it('belge ekrandan gerideyken bekleyen sağlam ve hurda, basılmadan önce ekranda görünen sayının üstüne eklenir', async () => {
     const { h, istekler } = kur();
     const belge = (good: number, scrap: number) => ({ id: ID, no: 'UE-DENEME-72', good, scrap, state: 'running', at: 1 });
-    const hurda = () => document.querySelector('.tc-ie-olculer > :nth-child(2)')?.textContent;
+    const hurda = () => document.querySelector('.tc-ie-adetler > [data-tur="hatali"]')?.textContent;
     const terminaliAc = async () => { arkonAc('/uretim-terminali'); expect(await screen.findByRole('heading', { name: /UE-DENEME-72/ }, ARA)).toBeTruthy(); await bekle(500); };
     h.coresuz = true;
     h.sonuc = belge(13, 4);

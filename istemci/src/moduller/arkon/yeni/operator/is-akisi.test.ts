@@ -7,7 +7,7 @@ const pay = (adet: number | null, satir = 1) => ({ satir, adet });
 const ozet = (ek: Partial<IsinMalzemeOzeti> = {}, liste: 'okundu' | 'okunuyor' | 'okunamadi' = 'okundu'): IsinMalzemesi => ({
   hal: 'okundu', ozet: { girdi: 1, gelen: YOK, elde: 30, eksik: 0, bekleyen: null, hazir: YOK, fason: YOK, burada: YOK, belirsiz: YOK, kalite: YOK, edilen: 0, ...ek }, liste,
 });
-const girdi = (ek: Partial<AkisGirdisi> = {}): AkisGirdisi => ({ durum: 'running', iyi: 3, hedef: 30, hazirlik: { hal: 'okundu', eksik: 0 }, uretimAcik: true, malzeme: ozet(), ...ek });
+const girdi = (ek: Partial<AkisGirdisi> = {}): AkisGirdisi => ({ durum: 'running', iyi: 3, hedef: 30, kalan: Math.max(0, (ek.hedef ?? 30) - (ek.iyi ?? 3)), hazirlik: { hal: 'okundu', eksik: 0 }, uretimAcik: true, malzeme: ozet(), ...ek });
 const karar = (ek: Partial<AkisGirdisi>) => {
   const l = akisKarari(girdi(ek));
   expect(l.map((a) => a.ad)).toEqual(['Teslim al', 'Hazırlık', 'Üretim', 'Teslim et']);
@@ -56,12 +56,12 @@ describe('adımların durum yazısı', () => {
     ['hazırlıkta', { durum: 'setup' }, 'Başlamadı', 'sonra'],
     ['durdu', { durum: 'stopped' }, 'Durdu', 'simdi'],
     ['ara verildi', { durum: 'paused' }, 'Ara verildi', 'simdi'],
-    ['sürüyor', {}, '3 / 30', 'simdi'],
-    ['hedefsiz', { hedef: 0 }, '3', 'simdi'],
+    ['sürüyor', {}, '27 kaldı', 'simdi'],
+    ['hedefsiz', { hedef: 0 }, '3 iyi', 'simdi'],
     ['hedef dolu, parça yok', { iyi: 30 }, 'Bitirin', 'simdi'],
-    ['hedef dolu, hazır parça var', { iyi: 30, malzeme: ozet({ hazir: pay(30) }) }, '30 / 30', 'sonra'],
-    ['hedef dolu, teslim okunamadı', { iyi: 30, malzeme: { hal: 'okunamadi' } }, '30 / 30', 'simdi'],
-    ['hedef dolu, teslim okunuyor', { iyi: 30, malzeme: { hal: 'okunuyor' } }, '30 / 30', 'simdi'],
+    ['hedef dolu, hazır parça var', { iyi: 30, malzeme: ozet({ hazir: pay(30) }) }, 'Sayıldı', 'sonra'],
+    ['hedef dolu, teslim okunamadı', { iyi: 30, malzeme: { hal: 'okunamadi' } }, 'Sayıldı', 'simdi'],
+    ['hedef dolu, teslim okunuyor', { iyi: 30, malzeme: { hal: 'okunuyor' } }, 'Sayıldı', 'simdi'],
   ])('Üretim: %s', (_ad, ek, yazi, hal) => { const { uretim } = karar(ek); expect([uretim.yazi, uretim.hal]).toEqual([yazi, hal]); });
 
   it.each<[string, Partial<AkisGirdisi>, string, string]>([

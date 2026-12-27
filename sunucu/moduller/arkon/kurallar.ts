@@ -1,3 +1,4 @@
+import type { AdimPayHatalilari } from '../uretim-emirleri/disari.ts';
 import { arkonBelgeAlanlari } from '#paylasilan/sozlesme/arkon.ts';
 import type { ANOMALI_DONEM_ADLARI, ArkonDeposu, ArkonKayitTuru, ArkonRolu, MerkezDurumu, OzetDonemi } from '#paylasilan/sozlesme/arkon.ts';
 import type { CagriEkibi, DurusNedeni, HurdaNedeni } from '#paylasilan/sozlesme/durus-nedenleri.ts';
@@ -3679,6 +3680,17 @@ export function hataliAlaniniEkle(govde: Record<string, unknown>, hataliAdet: nu
   if (typeof hataliAdet !== 'number' || !Number.isSafeInteger(hataliAdet) || hataliAdet < 0) return govde;
   const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
   return { ...govde, tmi: { ...tmi, hatali: hataliAdet } };
+}
+
+// 5339: bölünmüş işin parçası adımın değil kendi payının hatalısını taşır. paydaHatali parçanın hedefinin içinde duran hatalıdır (plandaki
+// adet hatalıyla düşmez), terminal kalanı ondan bulur. Sahibi bulunamayan hatalı hiçbir parçaya yazılmaz, adedi ayrı söylenir. Payı plandan
+// kalkmış parçanın kayıtlı sayısı kalır, o sayıda olmayan hatalı sahipsizdir.
+export function parcaHatalisiEkle(govde: Record<string, unknown>, parcaNo: number, h: AdimPayHatalilari | undefined): Record<string, unknown> {
+  if (h === undefined) return govde;
+  const pay = h.paylar.find((p) => p.no === parcaNo);
+  const { sahipsizHatali: _eski, ...tmi } = kayitMi(govde['tmi']) ? govde['tmi'] : {};
+  const sahipsiz = pay === undefined && typeof tmi['hatali'] === 'number' ? h.sahipsiz - tmi['hatali'] : h.sahipsiz;
+  return { ...govde, tmi: { ...tmi, ...(pay === undefined ? {} : { hatali: pay.hatali, paydaHatali: pay.payda }), ...(sahipsiz > 0 ? { sahipsizHatali: sahipsiz } : {}) } };
 }
 
 // 4816: son lot kararı ret olan pakette lotun yeniden sunulacak adedi ve o adedin planı. onceki, adedin hesaplandığı ret kaydıdır: terminal

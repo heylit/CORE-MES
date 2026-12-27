@@ -165,13 +165,13 @@ describe('iş akışı ekranda (5114)', () => {
   it('çalışan işte Hazırlık talimatı açar, Üretim işe döner; sayı aynıdır, Başlat çerçevelenmez', async () => {
     boy(360, 780);
     const istekler = ac({ paketler: [paket(61)], durum: 'running', iyi: 3, stok: { '/uretim-emirleri/61': { adimlar: [] } } });
-    await waitFor(() => { expect(yazilar()[2]).toBe('3 / 20'); }, uzun);
+    await waitFor(() => { expect(yazilar()[2]).toBe('17 kaldı'); }, uzun);
     await bas('hazirlik');
     expect(await screen.findByRole('heading', { name: 'Talimat ve hazırlık' }, uzun)).toBeTruthy();
     expect(adim('hazirlik')?.dataset['acik']).toBe('');
     await bas('uretim');
     expect(await screen.findByRole('group', { name: 'İş eylemleri' }, uzun)).toBeTruthy();
-    expect([yazilar()[2], document.querySelector('[data-basla-isigi]'), istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle')]).toEqual(['3 / 20', null, []]);
+    expect([yazilar()[2], document.querySelector('[data-basla-isigi]'), istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle')]).toEqual(['17 kaldı', null, []]);
   }, 40000);
 
   // Malzemesi eksik (elde 12, gereken 20) ya da yeten (20) iş; önceki istasyonda 5 parça bekler. Şerit ile basınca açılan yer aynı kurala bakar.
