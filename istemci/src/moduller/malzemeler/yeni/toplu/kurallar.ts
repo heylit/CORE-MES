@@ -15,6 +15,8 @@ export interface TopluSatir {
   h: Partial<Record<Alan, string>>;
   // Aynı malzemeye rağmen ayrı kart açma nedeni; satırın kimliğini belirleyen alan değişince düşer.
   gerekce?: string;
+  // Neden, adı farklı aynı çeşit için yazıldı; sonradan adı da aynı olan bir malzeme çıkarsa ona sayılmaz.
+  gerekceAd?: true;
   // Kartın kimliği ilk kayıt isteğinden önce verilir ve değişmez: cevabı kaybolan istek yinelenince ikinci kart açılmaz.
   kart?: string;
   ret?: string;
@@ -69,7 +71,7 @@ export function hucreYaz(s: TopluSatir, alan: Alan, metin: string): TopluSatir {
   const h = { ...s.h };
   if (metin.trim() === '') delete h[alan]; else h[alan] = metin.trim();
   const y: TopluSatir = { ...kalan, h };
-  if (KIMLIK_ALANLARI.has(alan)) delete y.gerekce;
+  if (KIMLIK_ALANLARI.has(alan)) { delete y.gerekce; delete y.gerekceAd; }
   // Sunucuda başka içerikle duran kartın satırı düzenlense de o kart değişmez; nedeni kalkmaz.
   if (s.farkli && s.ret !== undefined) y.ret = s.ret;
   return y;
@@ -212,8 +214,10 @@ export function kuralSorunu(c: Pick<Cozum, 'tur'>, s: TopluSatir, hatalar: reado
 // Tedarikçi denetimi satırın sonucuna sonradan eklenir: arama sunucudan gelir, satırın öteki denetimini bekletmez.
 export function tedarikciIsle(x: Sonuc, s: TopluSatir, e: FirmaEslesmesi | undefined): Sonuc {
   const ad = s.h.ted?.trim() ?? '';
-  if (ad === '' || e === undefined || e.durum === 'bulundu' || !(x.tur === 'hazir' || x.tur === 'uyari') || !('com.ted' in (x.plan?.r ?? {}))) return x;
-  if (e.durum === 'araniyor') return { ...x, tur: 'eksik', kisa: 'Tedarikçi aranıyor', neden: `"${ad}" firma kartlarında aranıyor`, hucre: 'ted' };
+  if (ad === '' || e === undefined || e.durum === 'bulundu' || !('com.ted' in (x.plan?.r ?? {}))) return x;
+  // Reddedilen satır da aramayı bekler: firmasız giderse sunucudaki kartından farklı sayılırdı.
+  if (e.durum === 'araniyor' && (x.tur === 'hazir' || x.tur === 'uyari' || (x.tur === 'hata' && s.ret !== undefined && !s.farkli))) return { ...x, tur: 'eksik', kisa: 'Tedarikçi aranıyor', neden: `"${ad}" firma kartlarında aranıyor`, hucre: 'ted' };
+  if (!(x.tur === 'hazir' || x.tur === 'uyari')) return x;
   const neden = e.durum !== 'yok' ? `"${ad}" firma kartlarında aranamadı; ad yazı olarak kalır, firmaya bağlanmaz`
     : `"${ad}" adında tek bir tedarikçi firma bulunamadı; ad yazı olarak kalır, firmaya bağlanmaz${e.adaylar.length > 0 ? `. Yakın: ${e.adaylar.slice(0, 3).map((f) => f.ad).join(', ')}` : ''}`;
   return { ...x, tur: 'uyari', kisa: x.tur === 'hazir' ? 'Tedarikçi bağlanmadı' : x.kisa, neden: x.neden === '' ? neden : `${x.neden}. ${neden}`, hucre: 'ted' };

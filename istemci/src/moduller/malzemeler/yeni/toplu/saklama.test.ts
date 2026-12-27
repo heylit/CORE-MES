@@ -6,8 +6,8 @@ afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
 
 describe('toplu ekleme: yarım tablo', () => {
   it('yazılan satır kimliği, gerekçesi ve reddiyle geri gelir; boş ve kaydedilen satır saklanmaz', () => {
-    expect(tabloSakla(7, [satir({ metin: 'ORN 1' }, { kart: 't1', ret: 'cevap yok', gerekce: 'ORN gerekçe' }), satir({}), satir({ metin: 'ORN 2' }, { kod: 'ORN-2' })])).toBe(true);
-    expect(tabloOku(7)).toMatchObject([{ h: { metin: 'ORN 1' }, kart: 't1', ret: 'cevap yok', gerekce: 'ORN gerekçe' }]);
+    expect(tabloSakla(7, [satir({ metin: 'ORN 1' }, { kart: 't1', ret: 'cevap yok', gerekce: 'ORN gerekçe', gerekceAd: true }), satir({}), satir({ metin: 'ORN 2' }, { kod: 'ORN-2' })])).toBe(true);
+    expect(tabloOku(7)).toMatchObject([{ h: { metin: 'ORN 1' }, kart: 't1', ret: 'cevap yok', gerekce: 'ORN gerekçe', gerekceAd: true }]);
     tabloSakla(7, [satir({})]);
     expect(localStorage.length).toBe(0);
   });

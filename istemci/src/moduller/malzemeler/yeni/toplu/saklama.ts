@@ -12,13 +12,13 @@ export const NABIZ_MS = 20_000;
 const tabloAnahtari = (kisiId: number) => `${ON_EK}${String(kisiId)}`;
 export const sekmeAnahtari = (kisiId: number) => `${ON_EK}sekme-${String(kisiId)}`;
 
-type SakliSatir = Pick<TopluSatir, 'h' | 'gerekce' | 'kart' | 'ret' | 'farkli'>;
+type SakliSatir = Pick<TopluSatir, 'h' | 'gerekce' | 'gerekceAd' | 'kart' | 'ret' | 'farkli'>;
 interface Sakli { surum: number; t: number; satirlar: SakliSatir[] }
 
 const nesneMi = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const metinYaDaYok = (v: unknown): boolean => v === undefined || typeof v === 'string';
 const satirMi = (v: unknown): v is SakliSatir => nesneMi(v) && nesneMi(v['h']) && Object.entries(v['h']).every(([k, x]) => k in SUTUNLAR && typeof x === 'string')
-  && metinYaDaYok(v['gerekce']) && metinYaDaYok(v['kart']) && metinYaDaYok(v['ret']) && (v['farkli'] === undefined || v['farkli'] === true);
+  && metinYaDaYok(v['gerekce']) && metinYaDaYok(v['kart']) && metinYaDaYok(v['ret']) && (v['farkli'] === undefined || v['farkli'] === true) && (v['gerekceAd'] === undefined || v['gerekceAd'] === true);
 function coz(ham: string | null, simdi: number): Sakli | null {
   if (ham === null) return null;
   try {
@@ -45,7 +45,7 @@ export function tabloOku(kisiId: number, simdi = Date.now()): TopluSatir[] {
 // Yazılamazsa (depo kapalı ya da dolu) false; tablo yine çalışır.
 export function tabloSakla(kisiId: number, satirlar: readonly TopluSatir[], simdi = Date.now()): boolean {
   const l = satirlar.filter((s) => s.kod === undefined && doluMu(s)).map((s): SakliSatir => ({
-    h: s.h, ...(s.gerekce === undefined ? {} : { gerekce: s.gerekce }), ...(s.kart === undefined ? {} : { kart: s.kart }), ...(s.ret === undefined ? {} : { ret: s.ret }), ...(s.farkli ? { farkli: true } : {}),
+    h: s.h, ...(s.gerekce === undefined ? {} : { gerekce: s.gerekce }), ...(s.gerekceAd ? { gerekceAd: true } : {}), ...(s.kart === undefined ? {} : { kart: s.kart }), ...(s.ret === undefined ? {} : { ret: s.ret }), ...(s.farkli ? { farkli: true } : {}),
   }));
   try {
     if (l.length === 0) localStorage.removeItem(tabloAnahtari(kisiId));

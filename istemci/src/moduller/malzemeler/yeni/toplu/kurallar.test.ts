@@ -80,6 +80,18 @@ describe('toplu ekleme: satır denetimi', () => {
     expect(hucreYaz(s, 'birim', 'boy').ret).toBeUndefined();
     expect(hucreYaz({ ...s, farkli: true }, 'metin', 'x')).toMatchObject({ ret: 'olmadı', farkli: true });
   });
+  it('adı farklı çeşit için yazılan neden, öteki satırın adı sonradan aynı olunca sayılmaz; aynı adlı olan önce söylenir', () => {
+    const uc = (metin: string, ek: Partial<TopluSatir> = {}) => satir({ tur: 'Sarf', metin, kat: 'Kesici takım', cesit: 'Parmak freze' }, ek);
+    const neden = { gerekce: 'ORN çapları farklı', gerekceAd: true as const };
+    const [a, y, son] = [uc('ORN uç A'), uc('ORN uç B', neden), uc('ORN uç B')];
+    expect(bak(a, y).map((x) => x.tur)).toEqual(['hazir', 'uyari']);
+    const l = [hucreYaz(a, 'metin', 'ORN uç B'), y];
+    const s = bak(...l);
+    expect([s[1]!.tur, s[1]!.adFarkli, kaydedilirMi(y, s[1])]).toEqual(['ayni', false, false]);
+    expect(bak(l[0]!, uc('ORN uç B', { gerekce: 'ORN ayrı izlenecek' }))[1]!.tur).toBe('uyari');
+    expect(bak(a, y, son)[2]).toMatchObject({ tur: 'ayni', kisa: 'Aynısı: 2. satır' });
+    expect(hucreYaz(y, 'metin', 'x')).not.toHaveProperty('gerekceAd');
+  });
   it('kartı sunucuda farklı duran satır düzenlense de yeniden gönderilmez', () => {
     const s = satir({ metin: '6082 Ø40x3000' }, { kart: 't1', ret: 'farklı', farkli: true });
     const x = bak(s)[0]!;
@@ -134,6 +146,11 @@ describe('toplu ekleme: tablo ve kart', () => {
     expect(iki).toMatchObject({ tur: 'uyari', kisa: 'Tedarikçi bağlanmadı' });
     expect(kaydedilirMi(s, iki)).toBe(true);
     expect(tedarikciIsle(x, s, { durum: 'bulundu', firma: f(1, 'ORN Çelik') })).toBe(x);
+    // Cevabı kaybolan satır firmasız gitse sunucudaki kartından farklı görünürdü.
+    const ret = { ...s, kart: 't1', ret: 'cevap yok' };
+    const y = bak(ret)[0]!;
+    expect(kaydedilirMi(ret, tedarikciIsle(y, ret, { durum: 'araniyor' }))).toBe(false);
+    expect(tedarikciIsle(y, ret, firmaEsle('orn çelik', []))).toBe(y);
   });
 });
 

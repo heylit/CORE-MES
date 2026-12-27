@@ -225,7 +225,7 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
             sonuc={soruSonucu} kapat={() => { soruYaz(null); }}
             cikar={() => { soruYaz(null); satirIste('sil', [soruSatiri.id]); }}
             oteki={otekiAdFarkli.length}
-            yineDeEkle={(gerekce, otekilere) => { soruYaz(null); t.yaz(satirlar.map((s) => { if (s.id !== soruSatiri.id && !(otekilere && otekiAdFarkli.includes(s))) return s; const { ret: _ret, ...kalan } = s; return { ...kalan, gerekce }; })); }}
+            yineDeEkle={(gerekce, otekilere) => { soruYaz(null); t.yaz(satirlar.map((s) => { if (s.id !== soruSatiri.id && !(otekilere && otekiAdFarkli.includes(s))) return s; const { ret: _ret, gerekceAd: _ad, ...kalan } = s; return { ...kalan, gerekce, ...(soruSonucu.adFarkli ? { gerekceAd: true as const } : {}) }; })); }}
           />
         )}
       </div>

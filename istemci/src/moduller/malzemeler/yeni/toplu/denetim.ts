@@ -83,13 +83,14 @@ export class Denetim {
       if (x.kayit === null) { sonuc.set(s.id, s.farkli ? { ...x.taban, tur: 'hata', kisa: 'Kartı farklı', neden: s.ret ?? '', hucre: null } : x.taban); return; }
       // Kartı açılmış ama cevabı kaybolmuş satır kendi kartını "aynısı" saymaz; karar kayıtta verilir.
       const kendi = s.kart === undefined ? null : this.kartlar.find((k) => k.id === s.kart)?.com.kod ?? null;
-      const bulunan = [...x.katalogdaAyni.filter((k) => k.yer !== kendi), ...this.tablodaAyni(x, oncekiler)];
+      const bulunan = [...x.katalogdaAyni.filter((k) => k.yer !== kendi), ...this.tablodaAyni(x, oncekiler)].sort((p, q) => Number(p.adFarkli) - Number(q.adFarkli));
       const ayni = bulunan.map((y) => y.yer);
       const adFarkli = bulunan.length > 0 && bulunan.every((y) => y.adFarkli);
+      const nedenli = s.gerekce !== undefined && (adFarkli || !s.gerekceAd);
       oncekiler.push({ sira: i + 1, id: s.id, k: x });
       const t = { ...x.taban, ayni, adFarkli };
       if (s.farkli) sonuc.set(s.id, { ...t, tur: 'hata', kisa: 'Kartı farklı', neden: s.ret ?? '', hucre: null });
-      else if (ayni.length > 0 && s.gerekce === undefined) sonuc.set(s.id, { ...t, tur: 'ayni', kisa: `${adFarkli ? 'Çeşidi aynı' : 'Aynısı'}: ${ayni[0]!}`, neden: adFarkli ? `Kategorisi ve çeşidi aynı, adı farklı malzeme var: ${yerler(ayni)}` : `Aynı malzeme zaten var: ${yerler(ayni)}` });
+      else if (ayni.length > 0 && !nedenli) sonuc.set(s.id, { ...t, tur: 'ayni', kisa: `${adFarkli ? 'Çeşidi aynı' : 'Aynısı'}: ${ayni[0]!}`, neden: adFarkli ? `Kategorisi ve çeşidi aynı, adı farklı malzeme var: ${yerler(ayni)}` : `Aynı malzeme zaten var: ${yerler(ayni)}` });
       else if (s.ret !== undefined) sonuc.set(s.id, { ...t, tur: 'hata', kisa: 'Kaydedilmedi', neden: s.ret });
       else if (ayni.length > 0) sonuc.set(s.id, { ...t, tur: 'uyari', kisa: 'Hazır, uyarılı', neden: `${adFarkli ? 'Çeşidi aynı' : 'Aynısı var'} (${yerler(ayni)}); gerekçe: ${s.gerekce ?? ''}` });
       else sonuc.set(s.id, t);

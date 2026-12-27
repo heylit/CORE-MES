@@ -40,20 +40,22 @@ async function temizle(page: Page, l: readonly Kart[]): Promise<void> {
 }
 const izi = (genislik: string) => `ORN${genislik.slice(1)}${randomUUID().slice(0, 6).toUpperCase()}`;
 
-// Üç genişlik aynı anda koşar; her biri kendi çeşidini ekler ki biri ötekinin kartına "aynısı" demesin.
+// Üç genişlik aynı anda koşar; her biri kendi çeşidini ve çapını ekler ki biri ötekinin kartına "aynısı" demesin.
 const CESIT: Readonly<Record<string, string>> = { g360: 'Parmak freze', g768: 'Matkap', g1280: 'Rayba' };
-const liste = (iz: string, cesit: string): string => [
-  'Malzeme türü\tMalzeme / ad\tKategori / tip\tÇeşit\tBirim',
+const CAP: Readonly<Record<string, number>> = { g360: 100, g768: 200, g1280: 300 };
+const liste = (iz: string, genislik: string): string => [
+  'Malzeme türü\tMalzeme / ad\tKategori / tip\tÇeşit\tBirim\tERP kodu',
   `Mamul\t${iz} gövde\t\t\tadet`, `Yarı mamul\t${iz} taslak parça\tTornalanmış parça\t\tadet`,
-  `Sarf\t${iz} freze 8\tKesici takım\t${cesit}\tadet`, `Sarf\t${iz} freze 10\tKesici takım\t${cesit}\tadet`,
-  `Hammadde\t6082 T6 Ø${String(100 + Number.parseInt(iz.slice(-4), 16) % 300)}x3000\t\t\t`,
+  `Sarf\t${iz} freze 8\tKesici takım\t${CESIT[genislik]!}\tadet`, `Sarf\t${iz} freze 10\tKesici takım\t${CESIT[genislik]!}\tadet`,
+  // Hammaddenin adı kuraldan gelir; izi ERP kodundadır ki sondaki temizlik onu da bulsun.
+  `Hammadde\t6082 T6 Ø${String(CAP[genislik]! + Number.parseInt(iz.slice(-4), 16) % 100)}x3000\t\t\t\t${iz}`,
 ].join('\n');
 
 test('karışık liste bir kerede yapışır, taslak kart olur; yeni kart reddedilmiş görünmez', async ({ page, ag, ac }, bilgi) => {
   const iz = izi(bilgi.project.name);
   await ac('/malzemeler');
   await page.getByRole('button', { name: 'Toplu ekle' }).click();
-  await yapistir(page, 0, 'Malzeme türü', liste(iz, CESIT[bilgi.project.name]!));
+  await yapistir(page, 0, 'Malzeme türü', liste(iz, bilgi.project.name));
   // Aynı çeşidin ikinci malzemesi ve bu veritabanında duran bir öncekiler sorulur; neden bir kez yazılır.
   await page.getByRole('button', { name: /satır bekliyor/ }).click();
   await page.getByRole('button', { name: 'Çıkar ya da yine de ekle' }).click();
@@ -66,7 +68,7 @@ test('karışık liste bir kerede yapışır, taslak kart olur; yeni kart redded
   await expect(page.getByText('5 malzeme taslağa düştü.')).toBeVisible();
   const l = await kartlar(page, iz);
   try {
-    expect(l.map((k) => k.kayit!.onay)).toEqual(Array.from({ length: 4 }, () => ({ durum: 'taslak' })));
+    expect(l.map((k) => k.kayit!.onay)).toEqual(Array.from({ length: 5 }, () => ({ durum: 'taslak' })));
     expect(l.every((k) => (k.kayit!.com.kod ?? '') !== '')).toBe(true);
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     await page.getByRole('button', { name: 'Katalogda göster' }).click();
