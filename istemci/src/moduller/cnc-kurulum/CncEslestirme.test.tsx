@@ -197,7 +197,7 @@ describe('Çizim Merkezi CNC makineleri eşleştirmesi (kart #1196, #1238)', () 
     expect(screen.getByRole('button', { name: '1 makineyi eşleştir' })).toBeTruthy();
     const not = await within(ozel).findByRole('note');
     expect(not.textContent).toContain('İstasyonlar ekranında bu makineye istasyon seçin');
-    expect(within(not).getByRole('link', { name: 'İstasyonlar' }).getAttribute('href')).toBe('/istasyonlar/is-merkezleri');
+    expect(within(not).getByRole('link', { name: 'İstasyonlar' }).getAttribute('href')).toBe('/istasyonlar');
     // İstasyonu olan satırda açıklama yoktur.
     fireEvent.click(within(dmu).getByRole('checkbox'));
     expect(within(dmu).queryByRole('note')).toBeNull();

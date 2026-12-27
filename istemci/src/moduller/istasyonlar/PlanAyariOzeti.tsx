@@ -6,7 +6,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { degisimMetni } from './etiketler.ts';
 import { operatorMetni } from './tesis.ts';
 
-// Plan ayarı İş merkezleri ve istasyonlar satırında yazılır; pencerede yalnız okunur. Satırı olmayan istasyonu plan verim %100, operatör 1 sayar.
+// Plan ayarı Tesis tablosunda "Düzenle" ile yazılır; pencerede yalnız okunur. Satırı olmayan istasyonu plan verim %100, operatör 1 sayar.
 export function PlanAyariOzeti({ istasyonId }: { istasyonId: number }) {
   const ayarlar = useQuery({ queryKey: anahtarlar.planAyarlari, queryFn: () => api.get<PlanAyarlariCevabi>('/istasyon-plan-ayarlari') });
   if (ayarlar.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -22,7 +22,7 @@ export function PlanAyariOzeti({ istasyonId }: { istasyonId: number }) {
         <dd>{ayar ? operatorMetni(Number(ayar.operatorIhtiyaci)) : '1 operatör/makine (varsayılan)'}</dd>
         {ayar && (<><dt>Son değişiklik</dt><dd>{degisimMetni(ayar.degistiren.ad, ayar.degisme)}</dd></>)}
       </dl>
-      <p className="tc-ist-ipucu">İş merkezleri ve istasyonlar satırında değiştirilir.</p>
+      <p className="tc-ist-ipucu">Tesis tablosunda "Düzenle" ile değiştirilir.</p>
     </section>
   );
 }

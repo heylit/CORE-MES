@@ -266,3 +266,24 @@
 .tc-ist-plan-notu { padding: var(--b-2) var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel-solid); }
 .tc-ist-plan-notu > summary { min-block-size: var(--dokunma); align-content: center; font-weight: 700; cursor: pointer; }
 .tc-ist-plan-notu > ol { display: flex; flex-direction: column; gap: var(--b-1); margin: 0 0 var(--b-2); padding-inline-start: var(--b-5); color: var(--muted); font-size: var(--yazi-s); }
+
+/* Modülün bölümleri tek tablo kalıbından çizilir (`ModulTablosu`). */
+.tc-ist-modul-tablo { display: grid; gap: var(--b-3); min-inline-size: 0; }
+.tc-ist-modul-tablo > * { min-inline-size: 0; }
+.tc-ist-ileti { margin: 0; }
+/* Grup sayısı başlıkta birimiyle yazar ("5 istasyon"); birimsiz sayı yinelenmez. */
+.tc-ist-modul-tablo .tc-tablo-grup-sayi { display: none; }
+.tc-ist-grup-bilgi { color: var(--muted); font-size: var(--yazi-s); font-weight: 400; }
+.tc-ist-grup-duzenle { min-inline-size: 0; padding-inline: var(--b-1); }
+@media (max-width: 768px) { .tc-ist-grup-duzenle { flex: none; min-inline-size: var(--dokunma); min-block-size: var(--dokunma); } }
+.tc-ist-rozetler { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+/* Dört eksik iki satıra iner; tek sütun uzayıp satırı şişirmez. */
+.tc-ist-eksik { max-inline-size: calc(var(--b-6) * 5.5); }
+/* Adresle gelinen istasyon ve aramaya uyan makine satırı. */
+.tc-ist-modul-tablo tr[data-tur~='tc-ist-hedef'] > td:first-child { box-shadow: inset var(--b-1) 0 0 var(--hazard); }
+.tc-ist-modul-tablo tr[data-tur~='tc-ist-uyan'] > td:first-child { box-shadow: inset var(--b-1) 0 0 var(--done); }
+.tc-ist-kadro { display: grid; gap: var(--b-2); margin: 0; padding: var(--b-2) var(--b-3); }
+.tc-ist-kadro > div { display: grid; grid-template-columns: calc(var(--b-6) * 3) minmax(0, 1fr); gap: var(--b-2); align-items: baseline; }
+.tc-ist-kadro dt { color: var(--muted); font-size: var(--yazi-xs); font-weight: 700; }
+.tc-ist-kadro dd { display: flex; flex-wrap: wrap; gap: var(--b-1); margin: 0; }
+@media (max-width: 767px) { .tc-ist-kadro > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
