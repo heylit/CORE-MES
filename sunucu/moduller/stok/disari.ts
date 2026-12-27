@@ -395,6 +395,11 @@ export const karantinaBol = (db: Db, g: Parameters<typeof servis.karantinaBol>[1
 export const karantinaKarari = (db: Db, g: servis.KarantinaKarariIstegi): ReturnType<typeof servis.karantinaKarari> => akistan(db, 'kalite', () => servis.karantinaKarari(db, g));
 // İlk parça kararı (131 b): emrin karar bekleyen parçası serbest ya da red olur.
 export const kaliteKarariYansit = (db: Db, g: servis.KaliteKarariYansimasi): Promise<void> => akistan(db, 'kalite', () => servis.kaliteKarariYansit(db, g));
+// 4877 D3c: sınır dışı ölçümde emrin ayrılabilir parçası (salt okunur) ve yerinde kalite değişimi; sayımın eşi Kalite Merkezi'nde, aynı işlemdedir.
+export type { AyrilabilirParca } from './servis.ts';
+export const ayrilanBekleyenPartiMi = (db: Db, partiId: number): Promise<boolean> => servis.ayrilanBekleyenPartiMi(db, partiId);
+export const ayrilabilirParca = (db: Db, g: servis.OlcumAyirmasiIstegi, kalite?: KaliteDurumu): ReturnType<typeof servis.ayrilabilirParca> => servis.ayrilabilirParca(db, g, kalite);
+export const parcaKalitesiniCevir = (db: Db, g: servis.ParcaKalitesiIstegi): ReturnType<typeof servis.parcaKalitesiniCevir> => akistan(db, 'kalite', () => servis.parcaKalitesiniCevir(db, g));
 // Hurda sayımının girdisi: hurdaya ayrılan parçanın HM'si istasyondaki emrin stoğundan fire çıkışıyla düşer; eksi fark geri alır. Yetki denetlemez.
 export type { HurdaSayimiYansimasi } from './servis.ts';
 export const hurdaSayimiYansit = async (db: Db, g: servis.HurdaSayimiYansimasi): Promise<void> => { await hurdaSayimiYansitUyarili(db, g); };

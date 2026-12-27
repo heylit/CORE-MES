@@ -228,6 +228,8 @@ export async function partiKaliteDurumuYap(db: Db, kisiId: number, g: {
   enCok?: string;
   // 4825: karantinada giriş kontrolünü bekleyen fason dönüşü olduğu gibi kalır.
   fasonBekleyeniKalsin?: boolean;
+  // Karar bekleyen bakiye olduğu gibi kalsın mı; satırlar kilitlendikten sonra sorulur, arada ayrılan parça kaçmaz.
+  kararBekleyenKalsin?: () => Promise<boolean>;
 }): Promise<{ konumId: number; statuId: number | null; kaynak: KaliteDurumu; miktar: string; hareketId: number }[]> {
   const sonuc: { konumId: number; statuId: number | null; kaynak: KaliteDurumu; miktar: string; hareketId: number }[] = [];
   const bakiyeler = await sorgular.partininBakiyeleri(db, g.partiId, g.hedef);
@@ -244,10 +246,12 @@ export async function partiKaliteDurumuYap(db: Db, kisiId: number, g: {
   const satirlar = istenen?.map((x) => x.s) ?? bakiyeler;
   await siraliKilitle(db, ...satirlar.flatMap((s) => [s, { ...s, kaliteDurumu: g.hedef }].map((x) => ({ ...x, partiId: g.partiId }))));
   const plan: { s: (typeof bakiyeler)[number]; miktar: bigint }[] = [];
+  const bekleyenKalir = satirlar.some((s) => s.kaliteDurumu === 'karar_bekliyor') && (await g.kararBekleyenKalsin?.()) === true;
   if (g.enCok !== undefined && istenen) throw gecersiz('Satır ve en çok miktar birlikte verilmez.');
   let kalan = g.enCok === undefined ? null : binde(g.enCok);
   if (kalan !== null && kalan <= 0n) throw gecersiz('Kalitesi değişecek miktar sıfırdan büyük olmalı.');
   for (const [i, s] of satirlar.entries()) {
+    if (bekleyenKalir && s.kaliteDurumu === 'karar_bekliyor') continue;
     const b = await sorgular.bakiyeKilitle(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu);
     const eldeki = binde(b?.miktar ?? '0') - binde(await sorgular.yoldaAyrilan(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu));
     let miktar = istenen ? istenen[i]!.miktar : eldeki - (g.fasonBekleyeniKalsin === true ? await fasonBekleyeni(db, g.partiId, s) : 0n);

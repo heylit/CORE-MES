@@ -31,7 +31,7 @@ import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri }
 import { gkkTalepBilgileri, iadeBeklentileri, iadeHazirla, siparisSatirlari, type GkkTalepBilgisi } from '../satin-alma/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { fasonDonusunuIsle, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri, partilerinSayimdaBulunanRedi, iadeSatirlari, partilerinIadeSatirlari } from '../stok/disari.ts';
+import { ayrilanBekleyenPartiMi, fasonDonusunuIsle, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri, partilerinSayimdaBulunanRedi, iadeSatirlari, partilerinIadeSatirlari } from '../stok/disari.ts';
 import {
   acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri, fasonEmriniKilitle,
 } from '../uretim-emirleri/disari.ts';
@@ -41,7 +41,7 @@ import {
   OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisKayitMi, kaliteSatirlari, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
 } from './kurallar.ts';
 import { TEDARIKCI_FIRMA_ALANI, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi } from './kurallar.ts';
-import { HATALI_MRB, HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
+import { ayrilanNcrGovdesi, type AyrilanNcrGirdisi, HATALI_MRB, HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, isEmriAqlKurallari, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
@@ -364,7 +364,15 @@ async function karantinadanSerbestBirak(
     if (bulunan !== undefined) kalanlar.add(ILETILER.sayimdaBulunanBirakildi);
     if (miktar === undefined) {
       kontrolsuz = (await karantinadanBirak(db, kisiId, { partiId, hedefKonumId, aciklama, fasonDonusu: true })).some((t) => t.fason?.kontrolsuz === true) || kontrolsuz;
-      await partiKaliteDurumuYap(db, kisiId, { partiId, hedef: 'serbest', aciklama, fasonBekleyeniKalsin: true });
+      await partiKaliteDurumuYap(db, kisiId, {
+        partiId, hedef: 'serbest', aciklama, fasonBekleyeniKalsin: true,
+        // Uygunsuzluk ayrılanın yalnız reddedilenini kapatır; ötekinin kararı Kalite işleri'nde ayrıca verilir.
+        kararBekleyenKalsin: async () => {
+          const kalir = await ayrilanBekleyenPartiMi(db, partiId);
+          if (kalir) kalanlar.add(ILETILER.ayrilanBeklemede);
+          return kalir;
+        },
+      });
       continue;
     }
     // 320 a: yalnız verilen miktar serbest olur; önce karantina konumundan çıkar, kalanı yerinde duran redden çevrilir.
@@ -1089,6 +1097,19 @@ export async function numuneKarariVer(
   }, no, kullanici.ad, tesisGunu(Date.now()));
   await kayitYaz(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, kimlik, govde, null, false, null, [], numune.uretimEmriId, false);
   return { numune, ncr: { kimlik, no } };
+}
+
+// 4877: ayrılmış parçanın reddi; kalite hareketleri kaydın karantina defterine yazılır ki kapanan kayıt aynı parçayı serbest bırakabilsin.
+export async function ayrilanNcrAc(
+  db: Db, kullanici: Kullanici, g: Omit<AyrilanNcrGirdisi, 'emir'> & { kimlik: string; uretimEmriId: number; hareketIdler: readonly number[] },
+): Promise<{ kimlik: string; no: string }> {
+  const emir = await uretimEmriOzeti(db, g.uretimEmriId);
+  const parca = emir?.malzemeNo == null ? undefined : (await malzemeOzetleri(db, [emir.malzemeNo])).get(emir.malzemeNo);
+  const no = await yeniNcrNo(db);
+  const govde = ayrilanNcrGovdesi({ ...g, emir: emir === null ? null : { emirNo: emir.emirNo, parcaNo: parca?.kod ?? '', parcaAd: parca?.ad ?? '' } }, no, kullanici.ad, tesisGunu(Date.now()));
+  await kayitYaz(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, g.kimlik, govde, null, false, null, [], g.uretimEmriId, false);
+  for (const id of g.hareketIdler) await sorgular.karantinaYaz(db, g.kimlik, id, kullanici.id);
+  return { kimlik: g.kimlik, no };
 }
 
 // Kaynak anahtarı başına DÖF'ün durumu; DÖF'ü açılmamış ya da silinmiş anahtar haritada yoktur. Yetki denetlemez.

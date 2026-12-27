@@ -271,6 +271,7 @@ export async function adimDurumuTerminal(db: Db, emirId: number): Promise<AdimDu
   const d = await adimDurumu(db, emirId);
   const bekletme = await emrinBekletmesi(db, emirId, d.durum);
   const yer = await adimYerleri(db, emirId);
+  const ayrilan = new Map((await s.adimKararSayaclariGetir(db, [emirId])).map((x) => [x.isEmriId, x.ayrilan]));
   return {
     emirId, bekletme,
     adimlar: d.adimlar.map((a) => ({
@@ -278,6 +279,7 @@ export async function adimDurumuTerminal(db: Db, emirId: number): Promise<AdimDu
       tedarik: TEDARIK_GORUNEN.has(a.elle?.statu ?? a.sistemStatusu) ? a.tedarik : [],
       istasyon: yer.get(a.isEmriId)?.istasyon ?? null, istasyonId: yer.get(a.isEmriId)?.istasyonId ?? null, makine: a.fason ? null : yer.get(a.isEmriId)?.makine ?? null, fason: a.fason,
       hedef: a.hedef, yapilan: a.yapilan, beklemeBitisi: yer.get(a.isEmriId)?.beklemeBitisi ?? null,
+      ayrilan: ayrilan.get(a.isEmriId) ?? 0,
     })),
   };
 }

@@ -7,6 +7,7 @@ import {
   URETIM_AKISI_EMIRSIZ, URETIM_AKISI_SUZULEN_SUTUNLAR,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import type { UretimAkisiSuzulenSutun } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import { kararOlayiMi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { GECIS_KURALI_ADI, OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { HazirlikMaddesi, KapanisMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { aramaMetni } from './kurallar.ts';
@@ -17,7 +18,7 @@ import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 
 export type KaynakTuru =
   | 'baslat' | 'bitir' | 'duraklat' | 'durdur' | 'devam' | 'ayar'
-  | 'saglam' | 'hurda' | 'duzeltme' | 'kalite_onay' | 'kalite_red' | 'ret';
+  | 'saglam' | 'hurda' | 'duzeltme' | 'kalite_onay' | 'kalite_red' | 'kalite_ayirma' | 'ret';
 
 export interface AdliKimlik { id: number; ad: string }
 
@@ -58,6 +59,7 @@ export interface SahiplikIletileri { smartes: string; terminal: string }
 const ISLEM_ADLARI: Readonly<Record<Exclude<KaynakTuru, 'ret'>, string>> = {
   baslat: 'Başlatıldı', bitir: 'Çalışma', duraklat: 'Duraklatıldı', durdur: 'Durduruldu', devam: 'Devam edildi', ayar: 'Ayar',
   saglam: 'Sağlam sayım', hurda: 'Hurda', duzeltme: 'Sayım düzeltmesi', kalite_onay: 'Kalite onayı', kalite_red: 'Kalite reddi',
+  kalite_ayirma: 'Kaliteye ayrıldı',
 };
 
 // Reddedilen komutun adı yolundan: ilk eşleşen parça (yol kalıbıdır, kimlik taşımaz). Tanınmayan komut genel adla görünür.
@@ -143,7 +145,7 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
   const bitis = tur === 'bitir' ? k.zaman : null;
   // 4276: süren adımın öteki satırları (duraklatma, devam, sayım) adımın başlama anını gösterir; başlatma satırı aralık dışında kalsa da.
   const baslangic = tur === 'bitir' ? k.baslangic : tur === 'baslat' ? k.zaman : k.adimBaslama ?? null;
-  const saglamTuru = tur === 'saglam' || tur === 'duzeltme' || tur === 'kalite_onay' || tur === 'bitir';
+  const saglamTuru = tur === 'saglam' || tur === 'duzeltme' || tur === 'kalite_onay' || tur === 'kalite_ayirma' || tur === 'bitir';
   const hurdaTuru = tur === 'hurda' || tur === 'kalite_red';
   const gecmis = k.kaynak === 'gecmis';
   const notr = k.notrNedeni != null && (tur === 'saglam' || tur === 'hurda');
@@ -152,7 +154,7 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
     .filter((x): x is string => x !== null && x !== '');
   return {
     ...ortak,
-    asama: tur === 'kalite_onay' || tur === 'kalite_red' ? 'kalite' : 'uretim',
+    asama: kararOlayiMi(tur) ? 'kalite' : 'uretim',
     islem: ISLEM_ADLARI[tur],
     baslangic, bitis, sureDk: sureDakika(baslangic, bitis),
     saglam: saglamTuru ? k.adet : null,

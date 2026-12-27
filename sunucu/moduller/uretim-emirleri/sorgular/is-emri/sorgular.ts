@@ -776,11 +776,11 @@ export async function stogaYansiyanYaz(db: Db, isEmriId: number, yansiyan: numbe
   await db.sorgu('UPDATE uretim_emirleri_is_emri SET stoga_yansiyan = $2 WHERE id = $1', [isEmriId, yansiyan]);
 }
 
-// 4514 b: sayımsız uzlaştırmanın kartı ve kalite durumu: adımın son sağlam akışı sayımınınki.
+// 4514 b: sayımsız uzlaştırmanın kartı ve kalite durumu: adımın son sağlam akışı sayımınınki. Ayırmanın ve kararının satırı sayım değildir.
 export function adimSonSaglamSayimi(db: Db, isEmriId: number): Promise<{ refakatPartisiId: number | null; kararBekliyor: boolean } | null> {
   return db.tek<{ refakatPartisiId: number | null; kararBekliyor: boolean }>(
     `SELECT refakat_partisi_id AS "refakatPartisiId", tur = 'karar_bekliyor' AS "kararBekliyor" FROM uretim_sayimi
-      WHERE is_emri_id = $1 AND tur IN ('saglam', 'karar_bekliyor') AND adet > 0 ORDER BY id DESC LIMIT 1`,
+      WHERE is_emri_id = $1 AND tur IN ('saglam', 'karar_bekliyor') AND adet > 0 AND (ayirma_id IS NULL OR NOT duzeltme) ORDER BY id DESC LIMIT 1`,
     [isEmriId],
   );
 }
