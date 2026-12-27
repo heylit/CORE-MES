@@ -8,7 +8,7 @@ import { EMIR_YOK, acikEmirIhlali, arsivIhlali, arsivUyarilari } from './kuralla
 import { kararSayaclari } from './servis.ts';
 import * as s from './sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
-import { iptaldeUstuKilitle } from './is-emri-servis.ts';
+import { iptaldeUstuKilitle, iptalKolunAdediniDus } from './is-emri-servis.ts';
 import { smartesYazariyla } from './smartes-kaynagi.ts';
 import { smartesKapanisEngeli } from './smartes-kapanis.ts';
 import { acikCalismalar, enIleriSaglam, fasondaKalanlar } from './sorgular/arsiv/sorgular.ts';
@@ -91,6 +91,7 @@ export async function arsivle(db: Db, kullanici: Pick<Kullanici, 'id'>, e: UstEm
     if (kol === null || (await s.ustIptalYaz(db, kolId, kol.surum)) === null) throw eskiSurum();
     await emirIptalBildir(db, { uretimEmriId: kolId, kisiId: kullanici.id });
   }
+  await iptalKolunAdediniDus(db, e);
   if (kapanis) await s.kapanisAc(db, id);
   await ustKaydiKapat(db, id);
 }

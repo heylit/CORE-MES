@@ -23,7 +23,7 @@ export {
 export {
   type UstEmirSatiri, ustEmirler, adimliOzetGruplari, bitenUstEmirSay, bitenUstEmirler, ustEmirBul, ustEmirlerBul, type UstEmirYazisi, ustEmirEkle, besleyenEmirler,
   type DugumSatiri, dugumleriGetir, zincirDugumleriGetir, emrinPatlatmasi, emirNoVarMi, emirIdleri, kolSayisi, planaAlYaz, adetYaz, dagitimYaz, ustKaydinPartileri, ustKaydiKapanisYaz, partisiBaslamisUstKayitlar, type AltPartiSatiri, altPartilerGetir,
-  kontrolListesiGetir, ustIptalYaz, hataliKoluIptalYaz, birlesenPartiyiKapat, kolKatildi, adetEkle, birlesmePlaniYaz, bolunmeSiralariniYaz, kollariKilitle, birlesmePlaniKaldir, emirSurumunuArtir, surumArtir, type BirlesenKolSatiri,
+  kontrolListesiGetir, ustIptalYaz, hataliKoluIptalYaz, birlesenPartiyiKapat, kolKatildi, parcaKolunuMamuleCevir, adimdaKatilmisKollar, vazgecilenKollar, adetEkle, birlesmePlaniYaz, bolunmeSiralariniYaz, kollariKilitle, birlesmePlaniKaldir, emirSurumunuArtir, surumArtir, type BirlesenKolSatiri,
   birlesenKollarGetir, emirlereBirlesenKollar, birlesmisKolKimlikleri, birlesmeBaglari, birlesmisKollar, katildigiEmirler, ustEmirVarMi, planBilgisiYaz, teslimBagla, bagliTeslimleriKaydir, takvimTeslimleriniKaydir, takvimBagla, emrinTakvimSatiri, emirSiparisBaglari, emreBagliTakvimSatirlari, satirlarinEmirleri, terminKararlari, terminKarariYaz, teslimYaz, teslimElleYaz, type SatirEmriSatiri, oncelikYaz, oncelikDegisimiEkle, adetDegisimiEkle, adetDegisimleri, isEmrininUstEmriniPaylas, type AdetDegisimiSatiri, emirTuruYaz, parcaRevizyonuYaz, turDegisimiEkle, emirIstasyonuYaz, emirKaynakRevizyonuYaz, sonrakiIsEmrineGec,
   fasonlaBitir, emirDurumlariGetir, ihtiyaciBitenEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, satirlarinAcikAdetleri, emirNolariGetir, type EtkilenenEmirSatiri, malzemelerinAcikEmirleriGetir, type KonfigurasyonEmriSatiri, malzemeninSonEmirleriGetir,
 } from './sorgular/ust-emir/sorgular.ts';
@@ -48,7 +48,7 @@ export {
   planlanacakIsEmirleriGetir, type DisIsliEmir, disIsliEmirler, type IsEmriYazisi, isEmriEkle, onculleriSil, onculleriYaz, isaretliListeVar, bekleyenIsEmriniGuncelle, bekleyenIsEmriniSil, bekleyenIsEmrininAdiminiSil,
   isEmriEkAciklamasiYaz, isEmriSirasiYaz, adayEkle, bilesenEkle, type BilesenIkamesi, type IkameKarti, bilesenIkameleri, ikameAdayBilesenleri, bilesenIkamesiYaz, bilesenIkamesiKaldir, emirSurumuArttir, type AdaySatiri, adaylariGetir, bilesenleriGetir, tekrarlarinAsillari, hataliAdimlarinAsilOpNosu, isEmriKaynagiYaz, adaySil,
   type UretimYeriYazisi, uretimYeriYaz, type UretimYeriDegisimiSatiri, uretimYeriDegisimleriGetir, uretimYeriDegisimiEkle, fasonFirmasiniBosalt, kisiAdimiIstasyonunuYaz,
-  isEmriBaslat, isEmriBitir, emrinSurenIsEmirleriniIptalEt, acikKontrolAdimlari, acikDisKontrolAdimlari, type FasonHareketiSatiri, fasonHareketleriGetir, fasonAktarimiEkle, fasonIsEmirleri, type FasonIsEmri, fasonHareketiBul, fasonHareketiEkle,
+  isEmriBaslat, isEmriBitir, bosAdimiBitir, emrinSurenIsEmirleriniIptalEt, acikKontrolAdimlari, acikDisKontrolAdimlari, type FasonHareketiSatiri, fasonHareketleriGetir, fasonAktarimiEkle, fasonIsEmirleri, type FasonIsEmri, fasonHareketiBul, fasonHareketiEkle,
   fasonFazlaBildirimiEkle, fasonFazlaBildirimleri, fasonFazlaKabulleriEkle, fasonFazlaKayitlari, type FasonFazlaKaydi,
 } from './sorgular/is-emri/sorgular.ts';
 export {

@@ -203,9 +203,11 @@ describe('4770 D1 stok: üretim girişi tablosu (gerçek PostgreSQL)', () => {
     await sayim(e, e.adimlar[0]!, 'saglam', 10);
     const l = await oplar(e.id);
     assert.deepEqual(l.map((x) => [x.denetlenmedi, x.sorun?.tur ?? null]), [[null, null], ['kontrol operasyonu', null], [null, null]]);
-    // Ana emrin 50 sağlamından 30'u ikinci operasyonda kola gider; ana emirde 60 sayılsa da birinciye eksik yazılmaz.
+    // Ana emrin 50 sağlamından 30'u ikinci operasyonda kola gider; ana emirde 60 sayılsa da birinciye eksik yazılmaz. Birinciyi kolun 30'u da
+    // ana emirde geçer: adedi 70'e inen emrin ilk operasyonuna 100 girer.
     const [ana, kol] = [await emir([{}, {}]), await emir([{}], 30)];
     await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $1, bolunme_sira = 2 WHERE id = $2', [ana.id, kol.id]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET adet = 70 WHERE id = $1', [ana.id]);
     await sayim(ana, ana.adimlar[0]!, 'saglam', 50);
     await sayim(ana, ana.adimlar[1]!, 'saglam', 60);
     const k = await oplar(ana.id);
