@@ -219,7 +219,7 @@ export function yuzdelik(sureler: readonly number[], p: number): number | null {
 }
 
 // Reddedilen istek işi yapmadan döner; başarılı çağrılarla birlikte sayılırsa ortancayı düşürür ve yavaş ucu gizler.
-const reddedildi = (a: AdimSatiri): boolean => a.gelen !== null && /^[45]\d\d$/.test(a.gelen);
+const reddedildi = (a: AdimSatiri): boolean => a.gelen !== null && /^[45]\d\d(?:$| \{)/.test(a.gelen);
 
 export interface UcSuresi { uc: string; sayi: number; p50: number; p95: number }
 
