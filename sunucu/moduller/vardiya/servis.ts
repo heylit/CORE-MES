@@ -27,7 +27,7 @@ import {
   kapasiteKaynaklari, kisininIzinliIsMerkezleri, makineGetir, makineKisiAtamalari,
 } from '../istasyonlar/disari.ts';
 import {
-  aralik, araliklardanCikar, araliklarCakisir, atamaPayi, birlestir, fazlaMesaiDakikaAraligi, vardiyaDakikaAraligi, ayrildiMi, fazlaMesaiKisiHatasi, onayliIzinGunleri, durusAraliklari, durusHatasi, durusuDuzenle, fazlaMesaiHatasi, fazlaMesaiUyanlar, fazlaMesaiVardiyasi, gecmisMi, gunFarki, gunNetDakikasi, gunNetDakikasiEk, gununCalismaAraliklari, gununMolaAraliklari, izinliKisim, gununSonDakikasi, gununVardiyalari, haftaKopyasi, kaynagaUyanlar, kisiTakvimiGorunur, topluMatris,
+  aralik, araliklardanCikar, araliklarCakisir, atamaPayi, birlestir, fazlaMesaiDakikaAraligi, vardiyaDakikaAraligi, ayrildiMi, fazlaMesaiKisiHatasi, onayliIzinGunleri, durusAraliklari, durusHatasi, durusuDuzenle, fazlaMesaiHatasi, fazlaMesaiUyanlar, fazlaMesaiVardiyasi, gecmisMi, gunFarki, gunNetDakikasi, gunNetDakikasiEk, gununCalismaAraliklari, gununMolaAraliklari, izinliKisim, gununSonDakikasi, gununVardiyaSaatleri, gununVardiyalari, haftaKopyasi, kaynagaUyanlar, kisiTakvimiGorunur, topluMatris,
   isGunleriniSec, isGunuBagi, kisininIstasyonu, molaDenetle, netDakika, netSureHatasi, sonCalismaGunu, takvimAraliklari, takvimGunleriniBirlestir, tarihEkle, vardiyaKadrosu as kadroHesapla,
   donemFarki, duzeltmeleriUygula, duzenDonemleri, duzeniPaketle, gununDuzeni, ileriAdimlar, ileriDonemlerleUzat, oncekiyleTamamla,
 } from './kurallar.ts';
@@ -566,9 +566,11 @@ async function yetkinlikIstasyonlari(db: Db, liste: readonly { id: number; aktif
 }
 
 export interface BasladigiGun { araliklar: TakvimAraligi[]; molalar: TakvimAraligi[]; bitis: string | null }
-interface TakvimHesabi { takvim: KaynakTakvimi; basladigiGunler: BasladigiGun[] }
+// vardiyalar: molayla ve duruşla bölünmemiş saatleri.
+type BasladigiGunHesabi = BasladigiGun & { vardiyalar: TakvimAraligi[] };
+interface TakvimHesabi { takvim: KaynakTakvimi; basladigiGunler: BasladigiGunHesabi[] }
 // Girdisi aynı kaynakların paylaştığı kısım; aynı nesne birden çok kaynağın cevabındadır, okuyan değiştirmez.
-interface OrtakGunler extends Pick<KaynakTakvimi, 'gunler' | 'araliklar'> { basladigiGunler: BasladigiGun[] }
+interface OrtakGunler extends Pick<KaynakTakvimi, 'gunler' | 'araliklar'> { basladigiGunler: BasladigiGunHesabi[] }
 interface OrtakHesap { ortakDakikalar: readonly number[]; kur: (anlar: readonly string[]) => OrtakGunler }
 
 // basladigiGunSayisi: ilk kaç günün, o gün başlayan vardiyalarının net aralıkları ve bitişi de çevrilsin (günlük mesai ve Arkon gün kaydı
@@ -720,21 +722,22 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
     const dakikalar = araliklardanCikar(takvimAraliklari(aralik.baslangic, gunSayisi, hepsiniVer, gunTarihi), durusDakikalari);
     const gunluk = Array.from({ length: basladigiGunSayisi }, (_, i) => {
       const vardiyasi = hepsiniVer(tarihEkle(aralik.baslangic, i));
-      return { araliklar: gununCalismaAraliklari(i, vardiyasi, durusDakikalari), molalar: gununMolaAraliklari(i, vardiyasi), son: gununSonDakikasi(i, vardiyasi) };
+      return { araliklar: gununCalismaAraliklari(i, vardiyasi, durusDakikalari), molalar: gununMolaAraliklari(i, vardiyasi), vardiyalar: gununVardiyaSaatleri(i, vardiyasi), son: gununSonDakikasi(i, vardiyasi) };
     });
     const ortakDakikalar = [
       ...dakikalar.flatMap((a) => [a.bas, a.bit]),
-      ...gunluk.flatMap((g) => [...g.araliklar.flatMap((a) => [a.bas, a.bit]), ...g.molalar.flatMap((a) => [a.bas, a.bit]), ...(g.son === null ? [] : [g.son])]),
+      ...gunluk.flatMap((g) => [...g.araliklar.flatMap((a) => [a.bas, a.bit]), ...g.molalar.flatMap((a) => [a.bas, a.bit]), ...g.vardiyalar.flatMap((a) => [a.bas, a.bit]), ...(g.son === null ? [] : [g.son])]),
     ];
     const kur = (anlar: readonly string[]): OrtakGunler => {
       const cevir = (i: number): TakvimAraligi => ({ baslangic: anlar[2 * i]!, bitis: anlar[2 * i + 1]! });
       let sira = 2 * dakikalar.length;
-      const basladigiGunler = gunluk.map((g): BasladigiGun => {
+      const basladigiGunler = gunluk.map((g): BasladigiGunHesabi => {
         const al = () => { sira += 2; return { baslangic: anlar[sira - 2]!, bitis: anlar[sira - 1]! }; };
         const araliklar = g.araliklar.map(al);
         const molalar = g.molalar.map(al);
+        const vardiyalar = g.vardiyalar.map(al);
         const bitis = g.son === null ? null : anlar[sira++]!;
-        return { araliklar, molalar, bitis };
+        return { araliklar, molalar, vardiyalar, bitis };
       });
       return {
         basladigiGunler,
@@ -810,7 +813,7 @@ export async function basladigiGunTakvimi(db: Db, kaynak: TakvimKaynagi, tarih: 
 export async function basladigiGunTakvimleri(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi): Promise<Map<string, Map<string, BasladigiGun> | null>> {
   const gunSayisi = gunFarki(aralik.baslangic, aralik.bitis);
   const hesaplar = await takvimleriHesapla(db, kaynaklar, aralik, Math.max(gunSayisi, 0));
-  return new Map([...hesaplar].map(([k, h]) => [k, h === null ? null : new Map(h.basladigiGunler.map((g, i) => [tarihEkle(aralik.baslangic, i), g]))]));
+  return new Map([...hesaplar].map(([k, h]) => [k, h === null ? null : new Map(h.basladigiGunler.map(({ vardiyalar: _, ...g }, i) => [tarihEkle(aralik.baslangic, i), g]))]));
 }
 
 // Üretim > Canlı (5338): kaynağın verilen andaki vardiyası, düzene göre; planlı duruş vardiyayı bölmez, mola vardiyanın içindedir.
@@ -835,6 +838,14 @@ export async function andakiVardiyalar(db: Db, kaynaklar: readonly TakvimKaynagi
       izinli: k.tur === 'kisi' && izinler.get(k.id)?.get(gun) === 1,
     }];
   }));
+}
+
+// Makine çizelgesinin ekseni (5338): istasyonun dün ve bugün başlayan vardiyalarının saatleri, başlama sırasıyla. Mola ve planlı duruş bölmez.
+export async function vardiyaSaatleri(db: Db, istasyonId: number, simdi: number): Promise<TakvimAraligi[]> {
+  const bugun = tesisGunu(simdi);
+  const kaynak: TakvimKaynagi = { tur: 'istasyon', id: istasyonId };
+  const h = (await takvimleriHesapla(db, [kaynak], { baslangic: tarihEkle(bugun, -1), bitis: bugun }, 2, true)).get(takvimAnahtari(kaynak));
+  return h?.basladigiGunler.flatMap((g) => g.vardiyalar) ?? [];
 }
 
 // Günlük mesai: vardiya personeli (istasyona atanmış kişiler) ve her birinin o gün başlayan vardiyaları tek okumada. İki gün okunur:

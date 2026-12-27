@@ -30,7 +30,7 @@ export type { KadroSatiri } from './kurallar.ts';
 // Toplu sürüm (`basladigiGunTakvimleri`) kişi x gün okumasını tek hesap turunda yapar.
 export { basladigiGunTakvimi, basladigiGunTakvimleri } from './servis.ts';
 export type { BasladigiGun } from './servis.ts';
-export { andakiVardiyalar } from './servis.ts';
+export { andakiVardiyalar, vardiyaSaatleri } from './servis.ts';
 export type { AndakiVardiya } from './servis.ts';
 export type { Vardiya } from '#paylasilan/sozlesme/vardiya.ts';
 export type { KaynakTakvimi } from '#paylasilan/sozlesme/vardiya.ts';

@@ -10,7 +10,7 @@ import {
 } from '../uretim-emirleri/disari.ts';
 import { andakiVardiyalar, takvimAnahtari, type IstasyonDurusu, type MakineDurusu } from '../vardiya/disari.ts';
 import * as sorgular from './sorgular.ts';
-import { bakimBolumuKur, durusAraligi, makineDurumu, siradakiPlanliDurus, type DurumSonucu, type PanoYerleri } from './uretim-panosu-kurallar.ts';
+import { bakimBolumuKur, durusAraligi, makineDurumu, makineninKapanisi, siradakiPlanliDurus, type DurumSonucu, type PanoYerleri } from './uretim-panosu-kurallar.ts';
 import { isinKisileri, kisiSatirlari, makinedekiKisiler, sayimsizBeri, type IsinKisileri, type KisiGirdisi } from './uretim-panosu-saha-kurallar.ts';
 
 type Is = Omit<PanoIsi, 'dikkat'>;
@@ -82,8 +82,7 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
       ...makineDurumu({
         acikIs: acikIs === undefined ? null : { isEmriId: acikIs, baslama: baslama(acikIs, makineId) }, isler: g.isler.filter((i) => i.makineler.includes(makineId)), planliNeden, planliDurus,
         sonBitis: sonKullanim.get(makineId)?.bitis ?? null, vardiyaDisi: vardiyaDisi(istasyonId), tezgahCalisiyor: false, simdi: g.simdi,
-        ariza: girilen?.durum === 'ariza' ? { beri: girilen.degisme } : kayit === undefined ? null : { beri: kayit.acilis },
-        bakim: girilen?.durum === 'bakim' ? { beri: girilen.degisme } : null,
+        ...makineninKapanisi(girilen, kayit),
       }),
     };
   });

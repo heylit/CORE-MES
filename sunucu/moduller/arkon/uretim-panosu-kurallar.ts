@@ -65,6 +65,12 @@ export function makineDurumu(g: DurumGirdisi): DurumSonucu {
   return { durum: 'is-yok', isEmriId: null, neden: null, beri: g.sonBitis };
 }
 
+// Makinenin elle girilen hâli kayıttan önce gelir; arıza kaydı açık makine, hâli değiştirilmemişse de arızalıdır.
+export const makineninKapanisi = (girilen: { durum: string; degisme: string } | undefined, kayit: { acilis: string | null } | undefined): Pick<DurumGirdisi, 'ariza' | 'bakim'> => ({
+  ariza: girilen?.durum === 'ariza' ? { beri: girilen.degisme } : kayit === undefined ? null : { beri: kayit.acilis },
+  bakim: girilen?.durum === 'bakim' ? { beri: girilen.degisme } : null,
+});
+
 // "GGGG-AA-GG SS:DD" tesis duvar saatinden an. Süren ya da bir gün içinde başlayacak ilk duruş.
 const duvarAni = (d: string): number => {
   const [gun = '', saat = ''] = d.split(' ');

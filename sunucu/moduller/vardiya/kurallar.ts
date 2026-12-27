@@ -283,6 +283,10 @@ export function gununSonDakikasi(gunSirasi: number, vardiyalar: readonly Pick<Va
   return Math.max(...vardiyalar.map((v) => dakika(v.baslangic) + aralik(v.baslangic, v.bitis))) + gunSirasi * GUN_DK;
 }
 
+// O gün (gün sırası, ilk gün 0) başlayan vardiyaların saatleri, bölünmeden; gece vardiyası 24:00'ı geçer.
+export const gununVardiyaSaatleri = (gunSirasi: number, vardiyalar: readonly Pick<VardiyaTanimi, 'baslangic' | 'bitis'>[]): DakikaAraligi[] =>
+  vardiyalar.map((v) => { const bas = dakika(v.baslangic) + gunSirasi * GUN_DK; return { bas, bit: bas + aralik(v.baslangic, v.bitis) }; }).sort((a, b) => a.bas - b.bas);
+
 // VR-01, VR-15: o gün (gün sırası, ilk gün 0) başlayan vardiyaların net dakikası, planlı duruşlar düşülmüş. Örtüşen vardiyaların aynı
 // dakikası bir kez sayılır: gün dakikası takvim aralıklarıyla aynı süreyi verir (iki ekip aynı tezgahı aynı dakikada iki kez çalıştıramaz).
 export function gunNetDakikasi(gunSirasi: number, vardiyalar: readonly Pick<VardiyaTanimi, 'baslangic' | 'bitis' | 'molalar'>[], duruslar: readonly DakikaAraligi[]): number {

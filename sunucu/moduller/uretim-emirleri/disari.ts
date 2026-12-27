@@ -90,7 +90,7 @@ import {
   kisininGunlukIsEmirleriGetir,
   kisininHurdalariGetir,
   kisininIsEmirleriGetir,
-  makineDuruslariGetir,
+  makineAralariniGetir,
   makineIsAraliklariGetir,
   makineIsDurumlariGetir,
   makineKullanimAraliklariGetir,
@@ -126,6 +126,7 @@ import type {
   IstasyonSayimAniSatiri,
   KisiAcikIsSatiri,
   KisiIsEmriSatiri,
+  MakineAraSatiri,
   MakineDurusSatiri,
   MakinedekiIsSatiri,
   SayimKirilimi,
@@ -1578,9 +1579,12 @@ export async function istasyonDurusSureleri(db: Db, istasyonIdleri: readonly num
 export async function makineDuruslari(db: Db, makineIdleri: readonly number[], baslangic: string, bitis: string): Promise<Map<number, MakineDurusSatiri[]>> {
   const sonuc = new Map<number, MakineDurusSatiri[]>();
   if (makineIdleri.length === 0) return sonuc;
-  for (const d of await makineDuruslariGetir(db, makineIdleri, baslangic, bitis)) sonuc.set(d.id, [...(sonuc.get(d.id) ?? []), d]);
+  for (const d of await makineAralariniGetir(db, 'durdur', makineIdleri, baslangic, bitis)) sonuc.set(d.id, [...(sonuc.get(d.id) ?? []), d]);
   return sonuc;
 }
+// 5338: makinenin duraklatmaları, duruşlarla aynı kuralla; duruş süresine girmez.
+export const makineDuraklatmalari = (db: Db, makineId: number, baslangic: string, bitis: string): Promise<MakineAraSatiri[]> =>
+  makineAralariniGetir(db, 'duraklat', [makineId], baslangic, bitis);
 // Üretim panosu (4714): istasyonların plansız duruş aralıkları, pencereye kırpılmış. Yetki denetlemez, çağıran korur.
 export const plansizDurusAraliklari = async (db: Db, istasyonIdleri: readonly number[], baslangic: string, bitis: string): Promise<{ istasyonId: number; baslangic: string; bitis: string }[]> =>
   (istasyonIdleri.length === 0 ? [] : plansizDurusAraliklariGetir(db, istasyonIdleri, baslangic, bitis));
