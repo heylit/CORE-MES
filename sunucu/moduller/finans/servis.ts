@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { bulunamadi, dogrulama, eskiSurum, gecersiz, UygulamaHatasi } from '#cekirdek/hata.ts';
-import { islemKilidiAl } from '#cekirdek/kilit.ts';
+import { islemKilidiAl, ortakIslemKilidiAl } from '#cekirdek/kilit.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { KisitEslemesi } from '#cekirdek/kisit.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
@@ -37,7 +37,7 @@ import { makineGetir, makineler } from '../istasyonlar/disari.ts';
 import type {
   iptalGovdesi, onayAyariGovdesi, onayTalepGovdesi, onayliBosGovdesi, onayliSurumGovdesi,
   belgeDuzeltGovdesi, belgeEkleGovdesi, butceGovdesi, cekDuzeltGovdesi, cekEkleGovdesi, dagitGovdesi,
-  duzenliOdemeGovdesi, duzenliOdendiGovdesi, donemAcGovdesi, donemKilitleGovdesi, esitleGovdesi, hesapEkleGovdesi, kapanisGovdesi, faizEkleGovdesi, genelGiderOraniEkleGovdesi, kdvOraniEkleGovdesi, kdvOraniKapatGovdesi, kurFaizTopluGovdesi,
+  duzenliOdemeGovdesi, duzenliOdendiGovdesi, donemAcGovdesi, donemKilitleGovdesi, donemKilitleriCevabi, esitleGovdesi, hesapEkleGovdesi, kapanisGovdesi, faizEkleGovdesi, genelGiderOraniEkleGovdesi, kdvOraniEkleGovdesi, kdvOraniKapatGovdesi, kurFaizTopluGovdesi,
   kurCiftiGovdesi, kurCiftiGuncelleGovdesi, oranEkleGovdesi, oranTopluGovdesi, maliyetYazGovdesi, mahsupEkleGovdesi, sabitKiymetEkleGovdesi, sabitKiymetGuncelleGovdesi, sabitKiymetPasifGovdesi, odemeEkleGovdesi, oneriDurumuGovdesi, topluAktarGovdesi, virmanEkleGovdesi,
 } from '#paylasilan/sozlesme/finans.ts';
 import { cakisma } from '#cekirdek/hata.ts';
@@ -46,7 +46,7 @@ import {
   caprazKurHatasi, defterFarki, duzenliFaturaEngeli, gecerliKdvOranlari, genelKdvOrani, hesapPasifHatasi, kdvDahildenNet, kdvOraniGecerliMi, mahsupTutarlari,
   genelGiderSaatBasi, maliyetYazimi, amortismanPlani, ayEkle, aylikAmortisman, birikmisAmortisman, beklenenOdemeKorumasi, gunEkle, yaklasanSiparisTahmini,
 } from './kurallar.ts';
-import { birimiKoru, butceAlaniHatasi, butceAlaniOlurMu, butceninTamaminiGorurMu } from './kurallar.ts';
+import { birimiKoru, butceAlaniHatasi, butceAlaniOlurMu, butceninTamaminiGorurMu, eksikKapanisMaddeleri, kilitGerekcesiHatasi } from './kurallar.ts';
 import type { AmortismanGirdisi, ButceAlanlari, MaliyetTuru } from './kurallar.ts';
 import type { CekKomutu, DagitimIstegi, DefterSatiri } from './kurallar.ts';
 
@@ -1127,23 +1127,37 @@ export async function oneriDurumu(db: Db, k: Kullanici, g: G<typeof oneriDurumuG
   return { bulguKimligi: g.bulguKimligi };
 }
 // 3672: dönem kilidi. Kilit yalnız tamamlanmış (geçmiş) aya konur; açma gerekçelidir ve deftere yazılır.
+// Kilitleme ve açma tek sıradadır, madde işaretleme onlarla sıraya girer. Ad bütün aylar için tektir: sonraki aylara bakan denetim de aynı adı bekler.
+const DONEM_KILIDI = 'finans-donem-kilidi';
 export async function donemKilitle(db: Db, k: Kullanici, g: G<typeof donemKilitleGovdesi>, bugun: string, ek: DefterEki): Promise<{ donem: string; kilitli: boolean }> {
   if (g.donem >= bugun.slice(0, 7)) throw gecersiz('Yalnız tamamlanmış (geçmiş) bir dönem kilitlenir.');
+  await islemKilidiAl(db, DONEM_KILIDI);
   if (await sorgular.donemKilitliMi(db, g.donem)) throw gecersiz('Bu dönem zaten kilitli.');
-  await sorgular.donemKilidiYaz(db, g.donem, 'kilitle', null, k.id);
-  farkYaz(ek, [`donem:${g.donem}`, { kilitli: false }, { kilitli: true }]);
+  const eksikMaddeler = eksikKapanisMaddeleri(await sorgular.isaretliKapanisMaddeleri(db, g.donem));
+  const hata = kilitGerekcesiHatasi(eksikMaddeler, g.neden);
+  if (hata) throw gecersiz(hata);
+  await sorgular.donemKilidiYaz(db, g.donem, 'kilitle', g.neden ?? null, k.id);
+  farkYaz(ek, [`donem:${g.donem}`, { kilitli: false }, { kilitli: true, kilitlemeNedeni: g.neden ?? null, eksikMaddeler }]);
   return { donem: g.donem, kilitli: true };
 }
 export async function donemAc(db: Db, k: Kullanici, g: G<typeof donemAcGovdesi>, ek: DefterEki): Promise<{ donem: string; kilitli: boolean }> {
+  await islemKilidiAl(db, DONEM_KILIDI);
   if (!(await sorgular.donemKilitliMi(db, g.donem))) throw gecersiz('Bu dönem kilitli değil.');
   await sorgular.donemKilidiYaz(db, g.donem, 'ac', g.neden, k.id);
   farkYaz(ek, [`donem:${g.donem}`, { kilitli: true }, { kilitli: false, acmaNedeni: g.neden }]);
   return { donem: g.donem, kilitli: false };
 }
-export async function donemKilitleri(db: Db): Promise<{ kilitliDonemler: string[]; gecmis: Awaited<ReturnType<typeof sorgular.donemKilidiGecmisi>> }> {
-  return { kilitliDonemler: await sorgular.kilitliDonemler(db), gecmis: await sorgular.donemKilidiGecmisi(db) };
+export async function donemKilitleri(db: Db, bugun: string): Promise<G<typeof donemKilitleriCevabi>> {
+  const gecmis = await sorgular.donemKilidiGecmisi(db);
+  const adlar = await kisiAdlari(db, gecmis.map((s) => s.kisiId));
+  return { bugun, kilitliDonemler: await sorgular.kilitliDonemler(db), gecmis: gecmis.map((s) => ({ ...s, kisiAdi: adlar.get(s.kisiId) ?? null })) };
 }
-export async function kapanisIsaretle(db: Db, k: Kullanici, g: G<typeof kapanisGovdesi>) { await sorgular.kapanisYaz(db, g.donem, g.madde, g.isaretli, k.id); return g; }
+export async function kapanisIsaretle(db: Db, k: Kullanici, g: G<typeof kapanisGovdesi>) {
+  await ortakIslemKilidiAl(db, DONEM_KILIDI);
+  if (await sorgular.donemKilitliMi(db, g.donem)) throw gecersiz('Bu ay kilitli; kapanış maddesi değişmez. Düzeltme gerekirse ayı yönetici açar.');
+  await sorgular.kapanisYaz(db, g.donem, g.madde, g.isaretli, k.id);
+  return g;
+}
 
 // ---- Günlük sağlık skoru (1456 b): zamanlayıcı yazar, ekran yalnız okur ----
 // Girdi ekranın okuduğu veridir: aynı listeler, aynı sıra, uçların cevap şemasından ve JSON'dan geçmiş biçimde (ekranla aynı sayı).

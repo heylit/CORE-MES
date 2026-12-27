@@ -17,6 +17,7 @@ const ZODSUZ = [
   'fason-kontrol',
   'fazla-miktari',
   'finans-motor/donustur',
+  'finans-motor/kapanis',
   'finans-motor/kdv',
   'finans-motor/motor',
   'firma-kodu',

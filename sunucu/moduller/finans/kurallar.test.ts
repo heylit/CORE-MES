@@ -8,6 +8,8 @@ import {
   asiyorMu, belgeDuzeltmeHatasi, cekGecisiHatasi, dagitimHesapla, firmaEsle, firmaYonaUygunMu, geriAlinanDurum, hesapAcilisHatasi,
   hesapPasifHatasi, kdvOraniGecerliMi, mahsupTutarlari,
 } from './kurallar.ts';
+import { eksikKapanisMaddeleri, kilitGerekcesiHatasi } from './kurallar.ts';
+import { KAPANIS_MADDELERI } from '#paylasilan/finans-motor/kapanis.ts';
 import { DEFTER_DEGER_BAYT_SINIRI, DEFTER_SATIR_SINIRI, caprazKurHatasi, defterFarki, kdvDahildenNet } from './kurallar.ts';
 import { amortismanPlani, ayEkle, ayFarki, aylikAmortisman, birikmisAmortisman } from './kurallar.ts';
 import type { AmortismanGirdisi } from './kurallar.ts';
@@ -405,4 +407,14 @@ test('esikKuru (3945): eşik girilen ve kayıtlı alış kurundan büyük olanla
   assert.equal(onayGerekliMi('1000.00', null), true, 'kur yoksa eşik aşılmış sayılır');
   assert.equal(onayGerekliMi(null, null), false, 'eşik yoksa onay yok');
   assert.equal(onayGerekliMi('1000.00', '999.99'), false);
+});
+
+test('ay kilidi: eksik madde sayılır, listeden çıkmış anahtar sayılmaz; eksik varken gerekçe istenir ve maddeler adıyla yazar (5303)', () => {
+  assert.deepEqual(eksikKapanisMaddeleri([]), [...KAPANIS_MADDELERI]);
+  assert.deepEqual(eksikKapanisMaddeleri([...KAPANIS_MADDELERI]), []);
+  const eksik = eksikKapanisMaddeleri([...KAPANIS_MADDELERI.filter((m) => m !== 'stok' && m !== 'cari'), 'eski_madde']);
+  assert.deepEqual(eksik, ['cari', 'stok']);
+  assert.equal(kilitGerekcesiHatasi(eksik, undefined), '2 kapanış maddesi tamamlanmadı: Cari hesap mutabakatı, Stok sayımı veya kontrolü. Ayı yine de kilitlemek için gerekçe yazın.');
+  assert.equal(kilitGerekcesiHatasi(eksik, 'Sayım ocakta'), null);
+  assert.equal(kilitGerekcesiHatasi([], undefined), null);
 });
