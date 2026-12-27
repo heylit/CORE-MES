@@ -536,6 +536,17 @@ describe('üretim panosu: saha (gerçek PostgreSQL)', () => {
       assert.equal(await sessizMi(y), false);
     });
 
+    test('vardiyası biten istasyonda işi açık kalsa da yazılmaz; vardiya içinde yazılır', async () => {
+      const m = await a.merkezKur();
+      await a.merkezVardiyasi(m, await a.vardiyaKur('08:00', '17:00'));
+      const y = await isli(a.yerKur(m));
+      const cihaz = await bagla(y);
+      const gun = (dk: number) => Date.parse(saat(dk));
+      await a.tx((db) => terminalHaberiYaz(db, a.yonetici, cihaz, gun(15 * 60)));
+      const yazdi = async (dk: number) => (await a.panoAt(gun(dk))).saha!.sessizIstasyonlar.includes(y.istasyonId);
+      assert.deepEqual([await yazdi(16 * 60), await yazdi(17 * 60 + 30)], [true, false]);
+    });
+
     test('başka istasyona bağlanan tablet eski istasyonu susturmaz; başka iş merkezinin istasyonu gelmez', async () => {
       const [ilk, sonra, dis] = [await isli(), await isli(), await isli(a.yerKur(await a.merkezKur()))];
       const cihaz = await bagla(ilk);
