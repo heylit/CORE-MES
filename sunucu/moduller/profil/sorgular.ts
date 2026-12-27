@@ -325,6 +325,30 @@ export function miniPanoGuncelle(db: Db, kisiId: number, kapali: readonly string
   );
 }
 
+export interface WidgetTercihiSatiri { secim: string[] | null; tuslar: string[] | null; genis: string[]; surum: number }
+
+export function widgetTercihiOku(db: Db, kisiId: number): Promise<WidgetTercihiSatiri | null> {
+  return db.tek<WidgetTercihiSatiri>('SELECT secim, tuslar, genis, surum FROM profil_widget_tercihi WHERE kisi_id = $1', [kisiId]);
+}
+
+// İlk seçim: aynı anda gelen ikinci ilk seçim satır açmaz, null döner (sürüm çakışması).
+export function widgetTercihiEkle(db: Db, kisiId: number, t: Omit<WidgetTercihiSatiri, 'surum'>): Promise<WidgetTercihiSatiri | null> {
+  return db.tek<WidgetTercihiSatiri>(
+    `INSERT INTO profil_widget_tercihi (kisi_id, secim, tuslar, genis) VALUES ($1, $2, $3, $4) ON CONFLICT (kisi_id) DO NOTHING
+      RETURNING secim, tuslar, genis, surum`,
+    [kisiId, t.secim, t.tuslar, t.genis],
+  );
+}
+
+// Okunan sürüm tutmazsa satır değişmez, null döner.
+export function widgetTercihiGuncelle(db: Db, kisiId: number, t: WidgetTercihiSatiri): Promise<WidgetTercihiSatiri | null> {
+  return db.tek<WidgetTercihiSatiri>(
+    `UPDATE profil_widget_tercihi SET secim = $2, tuslar = $3, genis = $4, surum = surum + 1, guncellendi = now()
+      WHERE kisi_id = $1 AND surum = $5 RETURNING secim, tuslar, genis, surum`,
+    [kisiId, t.secim, t.tuslar, t.genis, t.surum],
+  );
+}
+
 export interface MenuTercihiSatiri { sayfalar: string[]; surum: number }
 
 export function menuTercihiOku(db: Db, kisiId: number): Promise<MenuTercihiSatiri | null> {
