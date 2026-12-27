@@ -18,6 +18,10 @@ export interface RolGorunumu {
   // Rol panosu kaynakları (kart 1585). Dolu liste rolü yeni düzene geçirir ve eski iş, uyarı, özet kartlarını kaldırır (1594 a):
   // rol yalnız işinin bütün kaynakları hazır olunca listeye girer (1590 a dalgası). Verilmezse boş: rol bugünkü kart panosunda kalır.
   kaynaklar?: readonly string[];
+  // Widget panelinin hazır dizilimi (kart 5371): kaynak anahtarları sırayla. Boş liste: panel bu rolde hiç çizilmez. Verilmezse rolün kaynaklarından kurulur.
+  widgetlar?: readonly string[];
+  // Pratik tuşların komut anahtarları: ilk dördü hazır, kalanı eklenebilir; yetkisi olmayanın yerine sıradaki gelir.
+  tuslar?: readonly string[];
 }
 
 const KISISEL = '/ik-islemlerim';
@@ -242,6 +246,11 @@ export function etkinGorunum(roller: readonly string[] | undefined): EtkinGorunu
     kaynaklar: new Set((gorunumler as RolGorunumu[]).flatMap((g) => g.kaynaklar ?? [])),
   };
 }
+
+// Widget panelinin hazır dizilimi için rollerin görünümleri, sırayla. Yöneticinin kendi listesi yoktur (tam görünüm); panelde müdürün
+// dizilimiyle başlar. Listesiz öteki rol burada düşer.
+export const widgetGorunumleri = (roller: readonly string[] | undefined): readonly RolGorunumu[] =>
+  (roller ?? []).flatMap((r) => ROL_GORUNUMLERI[r === YONETICI_ROLU ? 'mudur' : r] ?? []);
 
 // Listesi olmayan şerit herkese açıktır; listesi olan yalnız o rollerde ve yöneticide görünür. Rol bilgisi yoksa görünmez:
 // "yalnız" kararı belirsiz durumda gevşemesin.

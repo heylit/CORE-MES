@@ -22,6 +22,8 @@ export const isKalemiSemasi = z.object({
   eylem: z.string().min(1),
   // Kalem yönlendirme şeridine çıkarsa "neden şimdi" cümlesi; yoksa ayrıntı yazılır.
   neden: z.string().nullable(),
+  // Başlıktaki kayıt sayısı: aynı kalemi sayı olarak gösteren yer (pratik tuşun köşesi) metinden okumaz. Tek kayıtlık kalemde verilmez.
+  adet: z.number().int().nonnegative().optional(),
 });
 export type IsKalemi = z.infer<typeof isKalemiSemasi>;
 
