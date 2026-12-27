@@ -124,7 +124,8 @@ export async function sahaOkumasi(db: Db, kullanici: Kullanici, g: SahaGirdisi):
   const projeleri = await emirlerinProjeleri(db, g.isler.map((i) => i.emirId));
   const projeler = await projeKodAdlari(db, [...projeleri.values()]);
   const projeAdiAcik = islemVarMi(kullanici, 'projeler.oku');
-  const sessizIstasyonlar = await terminaliSusanIstasyonlar(db, new Set(baslayan.map((i) => i.istasyonId).filter((id) => id !== null)), g.simdi);
+  // Vardiyası bitmiş istasyonda tabletin susması beklenir: iş ertesi güne açık kalır, gece bütün istasyonlar yazılmasın.
+  const sessizIstasyonlar = await terminaliSusanIstasyonlar(db, new Set(baslayan.flatMap((i) => (i.istasyonId === null || vardiyaDisi(i.istasyonId) ? [] : [i.istasyonId]))), g.simdi);
   return {
     durumlar,
     saha: {
