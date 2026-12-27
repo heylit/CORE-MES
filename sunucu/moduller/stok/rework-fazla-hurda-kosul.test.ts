@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { fazlaHurdaOrtami, ROTALAR } from './rework-fazla-hurda-ortak.test.ts';
+import { bakiyeDegistir, hareket } from './servis/ortak.ts';
+import { hareketYaz } from './sorgular.ts';
 
 describe('5334 fazla hurdanın yeri ne zaman değişir, ne zaman değişmez (gerçek PostgreSQL)', () => {
   const t = fazlaHurdaOrtami('stok_rework_kosul');
@@ -127,4 +129,25 @@ describe('5334 fazla hurdanın yeri ne zaman değişir, ne zaman değişmez (ger
     assert.equal(await t.bak(k.ham), '25/15');
     t.temiz();
   });
+  // Kabul edilmiş ya da gelen hâlde kimseye ayrılmamış 20 kg: işin değildir, başka iş alabilir.
+  for (const [ad, ilkAdimSaglam, kabul] of [['ilk adım, kabul edilmiş hâlde', false, true], ['ikinci adım, kabul edilmiş hâlde', true, true], ['ikinci adım, gelen hâlde', true, false]] as const) {
+    test(`sahipsiz parça varken sağlam geri alınıp yeniden sayılınca işin ayrılanı büyümez: ${ad}`, async () => {
+      const k = await t.kurFazla({ adimlar: duz }, { ilkAdimSaglam });
+      const { sahip } = t.o();
+      const l = await sahip.sorgu<{ konumId: number; statuId: number }>('SELECT konum_id AS "konumId", statu_id AS "statuId" FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NOT NULL ORDER BY miktar', [k.ham]);
+      const { konumId, statuId } = l.at(kabul ? -1 : 0)!;
+      await t.tx(async (db) => {
+        await hareketYaz(db, hareket({ tur: 'giris', girisKaynagi: 'mal_kabul', malzemeId: k.ham, partiId: null, partiSecimi: null, miktar: '20', kisiId: t.kim('yonetici').id, hedefKonumId: konumId, hedefStatuId: statuId, hedefKaliteDurumu: 'serbest' }));
+        await bakiyeDegistir(db, { malzemeId: k.ham, konumId, partiId: null, statuId, kaliteDurumu: 'serbest', fark: 20_000n });
+      });
+      const ayrilan = async (): Promise<number[]> => (await sahip.sorgu<{ m: number }>('SELECT miktar::float8 AS m FROM stok_rezerve WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND statu_id IS NOT NULL AND miktar <> 0 ORDER BY 1', [k.ham, k.id])).map((x) => x.m);
+      await t.kos(k, [['S', 1], ['B'], ['S', 1], ['H', 1], ['KH', 2]]);
+      assert.deepEqual(await ayrilan(), [25]);
+      for (let i = 0; i < 3; i += 1) for (const adet of [-1, 1]) {
+        await t.sayimYaz(k.id, adet);
+        assert.deepEqual(await ayrilan(), [25], `${String(i + 1)}. tur, ${String(adet)}`);
+      }
+      t.temiz();
+    });
+  }
 });
