@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { ornekHamVeri } from '../ornek-ham-veri.ts';
 import { finansiKur } from '../veri.ts';
 import { sum } from '../motor.ts';
+import { KAPANIS_MADDE_ADI } from '#paylasilan/finans-motor/kapanis.ts';
+import type { OnayTalebi } from '#paylasilan/sozlesme/finans.ts';
 import {
-  aracDegerleri, basabas, bilancoGovdesi, ilgiliSekme, ilkKapanisAyi, KAPANIS_MADDELERI, kapanisAylari, kapanisIlerlemesi, kredi, gelirCsvSatirlari, gelirTablosu,
-  modelVar, oneriGovdesi, skorDurumu, yatirim,
+  aracDegerleri, basabas, bekleyenTalepSayisi, bilancoGovdesi, eksikMaddeler, eskiAylar, ilgiliSekme, ilkKapanisAyi, KAPANIS_MADDELERI, kapanisAylari, kapanisIlerlemesi, kayitliAylar, kredi, gelirCsvSatirlari, gelirTablosu,
+  modelVar, odenmemisDuzenliler, oneriGovdesi, skorDurumu, yatirim,
 } from './hesap.ts';
 
 const BUGUN = '2026-10-23';
@@ -79,6 +81,32 @@ describe('raporlar: saf hesaplar', () => {
     expect(KAPANIS_MADDELERI).toHaveLength(10);
     expect(kapanisIlerlemesi({ banka: true, kasa: false, yok: true })).toBe(1);
     expect(kapanisIlerlemesi(undefined)).toBe(0);
+  });
+
+  it('ay kilidi: ekranın maddeleri sunucununkiyle aynı sıra ve addadır; eksikler adıyla döner', () => {
+    expect(KAPANIS_MADDELERI.map(([k, ad]) => [k, ad])).toEqual(Object.entries(KAPANIS_MADDE_ADI));
+    expect(eksikMaddeler(Object.fromEntries(KAPANIS_MADDELERI.map(([k]) => [k, k !== 'stok' && k !== 'cari'])))).toEqual(['Cari hesap mutabakatı', 'Stok sayımı veya kontrolü']);
+    expect(eksikMaddeler(undefined)).toHaveLength(10);
+  });
+
+  it('eski aylar: şeritteki üç ay ve yinelenen girmez, yeni ay üsttedir; yıl dönümünde de', () => {
+    expect(eskiAylar('2026-10-23', ['2026-05', '2026-08', '2026-07', '2026-05', '2026-10', '2027-01'])).toEqual(['2026-07', '2026-05']);
+    expect(eskiAylar('2026-01-02', ['2025-11', '2025-10', '2025-12'])).toEqual(['2025-10']);
+    expect(kayitliAylar({ belgeler: [{ belgeTarihi: '2026-05-31' }], odemeler: [{ tarih: '2026-04-01' }] } as unknown as Parameters<typeof kayitliAylar>[0])).toEqual(['2026-05', '2026-04']);
+  });
+
+  it('kilitlenince ödendi yazılamayacak düzenli ödeme: tanımı sonra açılan ve pasif olan sayılmaz', () => {
+    const ham = ornekHamVeri(), kira = ham.duzenliOdemeler[0]!;
+    ham.duzenliOdemeler = [{ ...kira, olusturma: '2026-08-20T07:00:00.000Z' }, { ...kira, id: 9, ad: 'Sonradan', olusturma: '2026-09-01T07:00:00.000Z' }, ...ham.duzenliOdemeler.slice(1)];
+    const f = finansiKur(ham, BUGUN);
+    expect(odenmemisDuzenliler(f, '2026-07')).toEqual([]);
+    expect(odenmemisDuzenliler(f, '2026-08')).toEqual(['Kira']);
+    expect(odenmemisDuzenliler(f, '2026-09')).toContain('Sonradan');
+  });
+
+  it('bekleyen talep: yalnız o aya tarihli, bekleyen ya da onaylanıp uygulanmamış olan sayılır', () => {
+    const t = (durum: string, tarih?: string) => ({ durum, ayrinti: { tarih } }) as unknown as OnayTalebi;
+    expect(bekleyenTalepSayisi([t('bekliyor', '2026-09-30'), t('onaylandi', '2026-09-01'), t('uygulandi', '2026-09-01'), t('bekliyor', '2026-10-01'), t('bekliyor')], '2026-09')).toBe(2);
   });
 });
 

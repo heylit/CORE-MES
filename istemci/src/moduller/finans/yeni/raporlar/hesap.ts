@@ -1,9 +1,11 @@
 import type { z } from 'zod';
-import type { ayarGuncelleGovdesi } from '#paylasilan/sozlesme/finans.ts';
+import { KAPANIS_MADDE_ADI } from '#paylasilan/finans-motor/kapanis.ts';
+import type { ayarGuncelleGovdesi, OnayTalebi } from '#paylasilan/sozlesme/finans.ts';
 import type { MakineDurumu, RozetTonu } from '../../../../ortak/arayuz/index.ts';
-import type { FinansAyari } from '../donustur.ts';
+import type { FinansAyari, FinansHamVerisi } from '../donustur.ts';
 import { AMORT, CATS, irr, isPnl, npv, PNL_GIDER, sum, ymAdd, ymLong, type Bilanco, type Derece, type FinansMotoru } from '../motor.ts';
 import type { SekmeAnahtari } from '../sekmeler.ts';
+import type { FinansVerisi } from '../veri.ts';
 
 // Raporlar bölümünün saf hesapları (prototipte VIEWS.durum, gelirtab, arac, aysonu, karne). Ekran yalnız bunları çizer.
 
@@ -198,16 +200,16 @@ export const sonUcAyAkisi = (motor: FinansMotoru): number => sum(motor.completeM
 /* ---------- Ay sonu kapanışı ---------- */
 // Madde anahtarları sunucudaki kapanış kaydının `madde` alanıdır; sıra ve metin prototiptekidir (CLOSE_ITEMS).
 export const KAPANIS_MADDELERI: readonly [string, string, string][] = [
-  ['banka', 'Banka mutabakatı', 'Banka ekstresi ile kayıtlardaki bakiye eşleşiyor mu?'],
-  ['kasa', 'Kasa sayımı', 'Fiziki nakit ile kasa kaydı aynı mı?'],
-  ['cari', 'Cari hesap mutabakatı', 'Büyük müşteri ve tedarikçilerle bakiye teyidi (BA/BS formlarıyla tutarlılık)'],
-  ['fatura', 'Eksik fatura kontrolü', 'E-fatura ve e-arşiv dahil tüm faturalar kaydedildi mi?'],
-  ['cek', 'Çek ve senet portföy kontrolü', 'Vadesi gelenler tahsile verildi mi, durumlar güncel mi?'],
-  ['stok', 'Stok sayımı veya kontrolü', 'Kayıttaki stok ile depodaki stok tutarlı mı?'],
-  ['bordro', 'Bordro ve SGK', 'Maaş, SGK ve stopaj tutarları muhasebeye iletildi mi?'],
-  ['kdv', 'KDV ön kontrolü', 'Hesaplanan ve indirilecek KDV mali müşavirin hesabıyla uyumlu mu?'],
-  ['butce', 'Bütçe karşılaştırması', 'Aşılan kalemlerin nedeni not edildi mi?'],
-  ['danisman', 'Danışman bulgularının gözden geçirilmesi', 'Açık kritik bulgular için sorumlu ve tarih belirlendi mi?'],
+  ['banka', KAPANIS_MADDE_ADI.banka, 'Banka ekstresi ile kayıtlardaki bakiye eşleşiyor mu?'],
+  ['kasa', KAPANIS_MADDE_ADI.kasa, 'Fiziki nakit ile kasa kaydı aynı mı?'],
+  ['cari', KAPANIS_MADDE_ADI.cari, 'Büyük müşteri ve tedarikçilerle bakiye teyidi (BA/BS formlarıyla tutarlılık)'],
+  ['fatura', KAPANIS_MADDE_ADI.fatura, 'E-fatura ve e-arşiv dahil tüm faturalar kaydedildi mi?'],
+  ['cek', KAPANIS_MADDE_ADI.cek, 'Vadesi gelenler tahsile verildi mi, durumlar güncel mi?'],
+  ['stok', KAPANIS_MADDE_ADI.stok, 'Kayıttaki stok ile depodaki stok tutarlı mı?'],
+  ['bordro', KAPANIS_MADDE_ADI.bordro, 'Maaş, SGK ve stopaj tutarları muhasebeye iletildi mi?'],
+  ['kdv', KAPANIS_MADDE_ADI.kdv, 'Hesaplanan ve indirilecek KDV mali müşavirin hesabıyla uyumlu mu?'],
+  ['butce', KAPANIS_MADDE_ADI.butce, 'Aşılan kalemlerin nedeni not edildi mi?'],
+  ['danisman', KAPANIS_MADDE_ADI.danisman, 'Açık kritik bulgular için sorumlu ve tarih belirlendi mi?'],
 ];
 export const KAPANIS_UCU = '/finans/kapanis/isaretle';
 
@@ -215,3 +217,22 @@ export const KAPANIS_UCU = '/finans/kapanis/isaretle';
 export const kapanisAylari = (bugun: string): string[] => [0, -1, -2].map((k) => ymAdd(bugun.slice(0, 7), k));
 export const ilkKapanisAyi = (bugun: string): string => (Number(bugun.slice(8, 10)) <= 15 ? ymAdd(bugun.slice(0, 7), -1) : bugun.slice(0, 7));
 export const kapanisIlerlemesi = (isaretli: Record<string, boolean> | undefined): number => KAPANIS_MADDELERI.filter(([k]) => isaretli?.[k]).length;
+
+export const eksikMaddeler = (isaretli: Record<string, boolean> | undefined): string[] => KAPANIS_MADDELERI.filter(([k]) => !isaretli?.[k]).map(([, ad]) => ad);
+
+// Şeritten çıkmış aylar (yeni üstte): kilitli olanlar, kilit geçmişi olanlar ve kaydı olup hiç kilitlenmemiş olanlar.
+export const eskiAylar = (bugun: string, aylar: Iterable<string>): string[] => {
+  const enEski = kapanisAylari(bugun).at(-1) ?? '';
+  return [...new Set(aylar)].filter((a) => a < enEski).sort().reverse();
+};
+export const kayitliAylar = (ham: Pick<FinansHamVerisi, 'belgeler' | 'odemeler'>): string[] =>
+  [...ham.belgeler.map((b) => b.belgeTarihi), ...ham.odemeler.map((o) => o.tarih)].map((t) => t.slice(0, 7));
+
+// Kilitlenince o ay için bir daha "ödendi" yazılamayan düzenli ödemeler. Tanımı o aydan sonra açılan ödeme sayılmaz.
+export const odenmemisDuzenliler = ({ V, motor }: Pick<FinansVerisi, 'V' | 'motor'>, ay: string): string[] => {
+  const acilis = new Map(V.duzenliOdemeler.map((d) => [d.id, d.olusturma.slice(0, 7)]));
+  return motor.durum.recurring
+    .filter((r) => r._duzenliId !== undefined && (acilis.get(r._duzenliId) ?? '') <= ay && motor.duzenliKaydi(r, ay) === undefined).map((r) => r.name);
+};
+export const bekleyenTalepSayisi = (talepler: readonly OnayTalebi[], ay: string): number =>
+  talepler.filter((t) => (t.durum === 'bekliyor' || t.durum === 'onaylandi') && t.ayrinti.tarih?.startsWith(ay) === true).length;

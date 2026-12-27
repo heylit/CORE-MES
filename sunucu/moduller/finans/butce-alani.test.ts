@@ -211,7 +211,7 @@ describe('4947 madde 22: gider belgesinde birim ve bütçe kalemi (gerçek Postg
   // Sonda: kilit öteki testlerin tarihine dokunmasın diye eylüle konur.
   test('kilitli dönemin belgesinde birim ve kalem de değişmez', async () => {
     const b = tamam(await ekle({ belgeTarihi: '2026-09-10', butceBirimNo: birim })).belge;
-    tamam(await yaz('/finans/donem-kilitle', { donem: '2026-09' }));
+    tamam(await yaz('/finans/donem-kilitle', { donem: '2026-09', neden: 'deneme' }));
     const c = await duzelt(b, { butceBirimNo: oteki });
     assert.notEqual(c.durum, 200);
     assert.match(JSON.stringify(c.govde), /kilitli|Kilitli/);
