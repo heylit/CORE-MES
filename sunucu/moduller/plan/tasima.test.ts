@@ -51,21 +51,24 @@ describe('taşıma hesabı motorun takvimiyle (2790)', () => {
     assert.deepEqual(ozet(r), { 'S1.10': ['T1', 34, 36, 'tasinan'], 'S1.20': ['T2', 36, 38, 'itilen'] });
   });
 
-  test('TH-11 (3414-3): başka siparişin işinin önüne bırakılan iş onu arkaya iter; içine ya da arkasına bırakılan iş arkasındaki boşluğa oturur', () => {
-    // S2.10 T2'de salı 09:00-11:00 (33-35). S1.20 onun başına bırakılır: S2.10 arkaya, 11:00-13:00'e itilir.
+  test('TH-11 (3414-3): başka siparişin işinin önüne bırakılan iş onu arkaya kaydırır; içine ya da arkasına bırakılan iş arkasındaki boşluğa oturur', () => {
+    // S2.10 T2'de salı 09:00-11:00 (33-35). S1.20 onun başına bırakılır: S2.10 arkaya, 11:00-13:00'e kayar.
     const c = calisma('b', { 'S1.10': op('S1', 'T1', 8), 'S1.20': op('S1', 'T2', 10), 'S2.10': op('S2', 'T2', 33) });
     const one = tasimaHesabi(c, 8, { isId: 'S1.20', tezgah: 'T2', baslangic: 33 });
-    assert.deepEqual(ozet(one), { 'S1.20': ['T2', 33, 35, 'tasinan'], 'S2.10': ['T2', 35, 37, 'itilen'] });
-    assert.match(one.ileti!, /başka siparişin 1 işi arkaya itildi/);
+    assert.deepEqual(ozet(one), { 'S1.20': ['T2', 33, 35, 'tasinan'], 'S2.10': ['T2', 35, 37, 'kayan'] });
+    assert.match(one.ileti!, /başka siparişlerin 1 işi arkaya kaydı/);
     // İçine bırakılır (10:00): S2.10 oynamaz, S1.20 arkasındaki boşluğa (11:00) oturur.
     const ic = tasimaHesabi(c, 8, { isId: 'S1.20', tezgah: 'T2', baslangic: 34 });
     assert.deepEqual(ozet(ic), { 'S1.20': ['T2', 35, 37, 'tasinan'] });
     assert.match(ic.ileti!, /dolu yerin arkasındaki boşluğa/);
     // Önünden başlayıp üstüne taşan iş de öne bırakılmış sayılır.
-    assert.deepEqual(ozet(tasimaHesabi(c, 8, { isId: 'S1.20', tezgah: 'T2', baslangic: 32 })), { 'S1.20': ['T2', 32, 34, 'tasinan'], 'S2.10': ['T2', 34, 36, 'itilen'] });
-    // Başlamış iş itilmez: önüne bırakılan iş arkasına oturur.
+    assert.deepEqual(ozet(tasimaHesabi(c, 8, { isId: 'S1.20', tezgah: 'T2', baslangic: 32 })), { 'S1.20': ['T2', 32, 34, 'tasinan'], 'S2.10': ['T2', 34, 36, 'kayan'] });
+    // Başlamış ya da elle kilitli iş kaymaz: önüne bırakılan iş arkasına oturur. Motorun geçici kilidi elle kilit değildir.
     const bas = calisma('b', { 'S1.10': op('S1', 'T1', 8), 'S1.20': op('S1', 'T2', 10), 'S2.10': op('S2', 'T2', 33, { act: 1 }) });
     assert.deepEqual(ozet(tasimaHesabi(bas, 8, { isId: 'S1.20', tezgah: 'T2', baslangic: 33 })), { 'S1.20': ['T2', 35, 37, 'tasinan'] });
+    const kilitle = (l: Record<string, unknown>) => tasimaHesabi({ ...c, locks: { 'S2.10': { m: 'T2', S: 33, ...l } } }, 8, { isId: 'S1.20', tezgah: 'T2', baslangic: 33 });
+    assert.deepEqual(ozet(kilitle({})), { 'S1.20': ['T2', 35, 37, 'tasinan'] });
+    assert.deepEqual(ozet(kilitle({ gecici: 1 })), { 'S1.20': ['T2', 33, 35, 'tasinan'], 'S2.10': ['T2', 35, 37, 'kayan'] });
   });
 
   test('TH-16 (4836): öncül ve ardıl birlikte kayar; ardıl istenen saatte öncülden önce kalıyorsa onun bitişine oturur, öncül geri çekilmez', () => {
@@ -89,6 +92,22 @@ describe('taşıma hesabı motorun takvimiyle (2790)', () => {
     const r = isleriKaydir(c, [{ isId: 'S1.20', tezgah: 'T2', baslangic: 11 }, { isId: 'S2.10', tezgah: 'T2', baslangic: 13 }], KISI, tasimaHesabi);
     assert.ok('deger' in r, JSON.stringify(r));
     assert.deepEqual(r.deger.locks, { 'S1.20': { m: 'T2', S: 11 }, 'S2.10': { m: 'T2', S: 13 } });
+  });
+
+  test('5324 a: birlikte taşınan işlerin kaydırdığı başka işler tek satırda, son yerleriyle durur; kendisi de taşınan iş kilitlidir', () => {
+    const KISI = { kim: 'Deneme Planlamaci', sayfa: 'Planlama atölyesi', t: Date.parse(planAni('2026-01-05', 8)) };
+    const c = calisma('b', { 'S1.10': op('S1', 'T1', 8), 'S1.20': op('S1', 'T2', 10), 'S2.10': op('S2', 'T2', 12) }, { locks: { 'S1.10': { m: 'T1', S: 8 }, 'S1.20': { m: 'T2', S: 10 } } });
+    const satir = (adimlar: { isId: string; tezgah: string; baslangic: number }[]) => {
+      const r = isleriKaydir(c, adimlar, KISI, tasimaHesabi);
+      assert.ok('deger' in r, JSON.stringify(r));
+      const [b] = r.deger.bekleyen as { isler: string[]; kayan?: unknown }[];
+      return [r.deger.locks, b?.isler, b?.kayan];
+    };
+    // S1.20 11:00'e gelince S2.10 13:00'e kayar; kendisi de 13:00'e taşınınca kayan değil kilitlidir.
+    assert.deepEqual(satir([{ isId: 'S1.10', tezgah: 'T1', baslangic: 9 }, { isId: 'S1.20', tezgah: 'T2', baslangic: 11 }]),
+      [{ 'S1.10': { m: 'T1', S: 9 }, 'S1.20': { m: 'T2', S: 11 } }, ['S1', 'S2'], { 'S2.10': { m: 'T2', S: 13 } }]);
+    assert.deepEqual(satir([{ isId: 'S1.20', tezgah: 'T2', baslangic: 11 }, { isId: 'S2.10', tezgah: 'T2', baslangic: 13 }]),
+      [{ 'S1.10': { m: 'T1', S: 8 }, 'S1.20': { m: 'T2', S: 11 }, 'S2.10': { m: 'T2', S: 13 } }, ['S2', 'S1'], undefined]);
   });
 
   test('TH-18 (4836): tutarlı öneri aynen yazılır: kısa iş ileri kayan uzun işin eski yerine oturur (Risk K1)', () => {
@@ -242,12 +261,12 @@ describe('taşıma hesabı motorun takvimiyle (2790)', () => {
     assert.deepEqual(ozet(sayimsiz)['S1.10'], ['T1', 12, 14, 'tasinan']);
     assert.match(sayimsiz.ileti!, /kalan adet yeni yerine planlandı/);
   });
-  test('TH-16 (3488 a): planda yeri olmayan (yerleşmeyen) adım elle verilen tezgâha ve saate taşınır; önündeki başka siparişin işi itilir', () => {
-    // S2.10 yerleşmedi (plan.fail). T2'de salı 09:00'a (33) bırakılır; orada S1.20 (33-35) başka siparişin işidir, arkaya itilir.
+  test('TH-16 (3488 a): planda yeri olmayan (yerleşmeyen) adım elle verilen tezgâha ve saate taşınır; önündeki başka siparişin işi arkaya kayar', () => {
+    // S2.10 yerleşmedi (plan.fail). T2'de salı 09:00'a (33) bırakılır; orada S1.20 (33-35) başka siparişin işidir, arkaya kayar.
     const c = { ...calisma('b', { 'S1.10': op('S1', 'T1', 8), 'S1.20': op('S1', 'T2', 33) }), plan: { dataVer: 1, ops: { 'S1.10': op('S1', 'T1', 8), 'S1.20': op('S1', 'T2', 33) }, fail: ['S2.10'] } };
     const r = tasimaHesabi(c, 8, { isId: 'S2.10', tezgah: 'T2', baslangic: 33 });
     assert.equal(r.gecerli, true, r.ileti ?? '');
-    assert.deepEqual(ozet(r), { 'S2.10': ['T2', 33, 35, 'tasinan'], 'S1.20': ['T2', 35, 37, 'itilen'] });
+    assert.deepEqual(ozet(r), { 'S2.10': ['T2', 33, 35, 'tasinan'], 'S1.20': ['T2', 35, 37, 'kayan'] });
     // Adıma uygun olmayan tezgâh (S2.10 yalnız T2'de yapılır) itme hesabının nedeniyle reddedilir.
     const uygunsuz = tasimaHesabi(c, 8, { isId: 'S2.10', tezgah: 'T1', baslangic: 33 });
     assert.equal(uygunsuz.gecerli, false);

@@ -106,6 +106,8 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   const ops = {};
   const frz = st.now + (st.w.dondurma || 0);
   const sira = new Set();
+  /* 5299: kuyruktaki işin planlamacının gördüğü yeri; motor onu yalnız kilitli işin öncülünü yetiştirmek için kullanır (engine.js kilideYetistir) */
+  const gorulen = {};
   /* 168 b: vardiyası tanımsız tezgâhın işi yerleşmez ama komutu durdurmaz; plan uyarıyla boş bırakır */
   const vardiyasiz = [];
   /* 4869: yerleşmeyen bu iş bitmiş sayılmaz; ardılı onu bekler (981 a-1). İşlem kimliği -> tezgâh */
@@ -125,6 +127,8 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
     if (takvimsiz(m)) { vardiyasiz.push(a); yersiz[id] = m; return; }
     const S = frz + 1 + yerSirasi[mi][i] * 1e-6;
     ops[id] = { id, job: cx.byId[id].job, m, S, C: S + 1e-7 };
+    const an = (q.baslangiclar || [])[i], saat = an ? tmiSaat(D, an) : null;
+    if (saat != null && isFinite(saat)) gorulen[id] = { m, S: saat };
     sira.add(id);
   }));
   /* B-2482-11: aday tezgâhlı kuyruksuz ek adım kuyruk işi gibi okunur (sunucu yerini yazar): tabanda ilk adayının sonundadır; sabit kip
@@ -164,6 +168,7 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   }
   for (const id in yeri) { const y = Object.assign({}, yeri[id], { lot1: Math.min(yeri[id].C, lotu[id]) }); if (y.S < st.now - 1e-9) st.gercek[id] = y; else sabitYer[id] = y; }
   st.sabitYer = sabitYer;
+  if (Object.keys(gorulen).length) st.gorulen = gorulen;
   st.yersiz = yersiz;
   /* istekte geçmeyen adım: şimdi bitmiş; motor onu yalnız ardılının öncülü olarak görür. Fason adım ise (CA-2) öncülünden sonra döner:
      kuyruktaki ardılı onu bekler. */

@@ -8,7 +8,7 @@ import {
 import type { KokpitModeli } from './kurallar.ts';
 import type { SiraKarti } from './yerlestirme.ts';
 
-// Baştan kur penceresi (3600, seçenek B): önce kapsam, sonra neyin yerinde kaldığı, onaydan önce etki. Seçilmeyen siparişler yerinde kalır.
+// Baştan kur penceresi (3600, seçenek B): önce kapsam, sonra neyin yerinde kaldığı, onaydan önce etki. Seçilmeyen siparişlerin sırası korunur, saatleri kayabilir (5318 a).
 // Elle kilitli işler varsayılan olarak dizilir ve kilitleri onayda kalkar (Geri al getirir). Başlamış işin kalanı yalnız yönetici anahtarıyla
 // ve ikinci onay penceresinden sonra dizilir (Karar 1 b); anahtar kapalıyken başlamış iş yerinde kalır.
 export interface BastanKurOnayi { isler: string[]; kilitKaldir: boolean; baslamisDiz: boolean; ileti: string }
@@ -79,7 +79,7 @@ export function BastanKur({ m, kartlar, planYok, kilitYetkisi, baslamisYetkisi, 
       )}
     >
       <div className="tc-pyq-bk">
-        <p className="tc-pyq-bk-not">Sıra yeniden dizilir; plansız emirler de yerleşir. Seçilmeyen siparişler yerinde kalır.</p>
+        <p className="tc-pyq-bk-not">Sıra yeniden dizilir; plansız emirler de yerleşir. Seçilmeyen siparişlerin sırası korunur, saatleri öne ya da geriye kayabilir.</p>
         <div role="radiogroup" aria-label="Kapsam" className="tc-pyq-bk-kapsam">
           {(['tum', 'geride', 'secili'] as const).map((k) => (
             <button

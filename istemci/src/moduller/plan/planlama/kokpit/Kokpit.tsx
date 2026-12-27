@@ -105,8 +105,8 @@ const MOTOR_TAHTASI_NOTU = 'Planın okunur tahtası, haritası ve özeti';
 // 3B görünümü three'yi getirir; Planlama açılırken değil, 3B seçilince yüklenir.
 const Kokpit3B = lazy(async () => ({ default: (await import('./Kokpit3B.tsx')).Kokpit3B }));
 // 4402: Plan menüsünün üç fiili aynı kalıpla anlatılır: ne zaman kullanılır, neyi değiştirir, neyi korur (kullanıcının metni).
-const GUNCELLE_NOTU = 'Yeni emir, adet, süre, rota ya da bitiş kaydı geldiğinde. Değişenler işlenir; tezgâh sırası korunur, kilitli ve başlamış iş yerinde kalır.';
-const PLANSIZ_NOTU = 'Yeri olmayan emirler boşluklara yerleşir; öteki işler oynamaz.';
+const GUNCELLE_NOTU = 'Yeni emir, adet, süre, rota ya da bitiş kaydı geldiğinde. Değişenler işlenir; tezgâh sırası korunur, saatler kayabilir; kilitli ve başlamış iş yerinde kalır.';
+const PLANSIZ_NOTU = 'Yeri olmayan emirler boşluklara yerleşir; öteki işlerin sırası korunur, saatleri kayabilir.';
 const BASTAN_NOTU = 'Kişi, tezgâh ya da öncelik değiştiğinde ya da sıra da yeniden kurulsun istendiğinde. Kapsamı ve kilitleri pencerede seçersiniz.';
 
 export function Kokpit(o: PlanlamaEkranOzellikleri) {

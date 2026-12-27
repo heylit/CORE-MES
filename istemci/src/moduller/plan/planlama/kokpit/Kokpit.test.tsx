@@ -1679,12 +1679,12 @@ describe('Kokpit', () => {
     expect(is(komsu!).hasAttribute('data-gecikir')).toBe(true);
     const ipucu = document.querySelector('.tc-pyq-ipucu')!;
     expect(ipucu.textContent).toMatch(/termini .* gecikir/);
-    expect(ipucu.textContent).toMatch(/aynı tezgâhta 1 iş arkaya itilir/);
+    expect(ipucu.textContent).toMatch(/1 iş arkaya kayar/);
     // 3663: aynı cümle sürükleme panosunda da yazar; sunucu cevabı geldiği için "sunucu doğruladı" etiketi.
     const pano = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="surukle"]')!;
     expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).toBeNull();
     expect(pano.getAttribute('aria-hidden')).toBe('true');
-    expect(pano.querySelector('[data-pano="etki"]')?.textContent).toMatch(/aynı tezgâhta 1 iş arkaya itilir.*termini .* gecikir.*sunucu doğruladı/);
+    expect(pano.querySelector('[data-pano="etki"]')?.textContent).toMatch(/1 iş arkaya kayar.*termini .* gecikir.*sunucu doğruladı/);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(document.querySelector('.tc-pyq-pano[data-kip="surukle"]')).toBeNull();
     expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).toBeNull();
@@ -1919,7 +1919,7 @@ describe('Kokpit', () => {
     expect(g.emirler).toEqual([{ no: 'ORN-1', termin: 12 }]);
     // Saat 24'ten küçükse bugün (21.11 Cum), değilse ertesi gün (22.11 Cmt).
     const zaman = (t: number) => (t < 24 ? `21.11 Cum ${String(t).padStart(2, '0')}:00` : `22.11 Cmt ${String(t - 24).padStart(2, '0')}:00`);
-    expect(etkiCumlesi({ kayan: { a: 1, b: 2, c: -1 }, geciken: g }, zaman, 8)).toBe(' · aynı tezgâhta 2 iş arkaya itilir · 1 iş öne çekilir · ORN-1 termini 12:00, gecikir');
+    expect(etkiCumlesi({ kayan: { a: 1, b: 2, c: -1 }, geciken: g }, zaman, 8)).toBe(' · 2 iş arkaya kayar · 1 iş öne çekilir · ORN-1 termini 12:00, gecikir');
     const uc = { isler: new Set(['a']), emirler: [{ no: 'ORN-1', termin: 12 }, { no: 'ORN-2', termin: 30 }, { no: 'ORN-3', termin: 40 }] };
     expect(etkiCumlesi({ kayan: {}, geciken: uc }, zaman, 8)).toBe(' · ORN-1 termini 12:00, gecikir; ORN-2 termini Cmt 06:00, gecikir; +1 emir daha gecikir');
     expect(onayCumlesi('S1', 'T-01', 'Sal 06:00', -2)).toBe('S1 · T-01, Sal 06:00 (2 sa erken)');

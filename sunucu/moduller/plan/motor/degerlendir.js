@@ -525,11 +525,11 @@ function ilkYerlestirme(st, cx, ms, taban = null) {
 /* 5294: canlıya alma, planı başlangıç sırasıyla yeniden dizer. Öncelikle ya da aramayla dizilen iş, kendisinden sonra yerleşen işin kullandığı
    kişiyi bir dilim fazla beklemiş ya da elle kilitli ardılına yaslanmış olabilir; yeniden dizilince öne gelir ve canlıda Kokpit'tekinden erken
    başlar. Kurulan plan bu yüzden canlının dizeceği biçimiyle verilir. Yer değişince başlangıç sırası da değişebilir: hiçbir iş oynamayana kadar
-   dizilir. Yeniden dizme yerleşmeyen işi ya da kilitli adımdan sonra biten öncülü artırıyorsa son plan kalır. */
+   dizilir. Kilide yetişen öncül canlıdaki gibi yerinde tutulur (5299, kilideYetistir). Yeniden dizme yerleşmeyen işi ya da kilitli adımdan sonra biten öncülü artırıyorsa son plan kalır. */
 /** @param {any} p @param {MotorDurumu} st @param {Derleme} cx */
 function canliSirasiyla(p, st, cx) {
   for (let tur = 0; tur < 8; tur++) {
-    const y = schedule(st, 'sabit', p, { cx });
+    const y = kilideYetistir(st, schedule(st, 'sabit', p, { cx }), p, { cx }, Object.fromEntries(Object.values(p.ops).filter(r => !r.fas && !r.done && !r.act).map(r => [r.id, r])));
     if ((y.fail || []).length > (p.fail || []).length || kilitliSiraIhlali(y, st, cx) > kilitliSiraIhlali(p, st, cx)) return p;
     if (Object.keys(y.ops).every(id => p.ops[id] && Math.abs(y.ops[id].S - p.ops[id].S) < 1 / 3600)) return p;
     p = y;
@@ -614,7 +614,7 @@ function tutulamayaniOnar(p, st, cx, free = false) {
 }
 
 /* Bekleyen değişikliği uygula (755 a; sayfanın eski 'onar' kipi): kayıtlı plan taban ve başvurudur. Etkilenmeyen siparişin işleri o
-   plandaki yerinde geçici kilitlenir; yalnız etkilenen siparişlerin işleri yeniden dizilir ('*': hepsi). Kilitli ve donuk işler yerinde.
+   plandaki yerinde geçici kilitlenir; hesapta yalnız etkilenen siparişlerin işleri yeniden dizilir ('*': hepsi). Kilitli ve donuk işler yerinde.
    Yerinde tutulamayan iş (öncülü o saatte bitmiyor ya da tezgâhında başka iş sürüyor) etkilenmeyen emirde de yeniden dizilir
    (yerindeTutarakCoz); plan sıraya aykırı ve çakışan iş taşımaz. */
 /* 3539: tezgâhın takvimini ya da atölye olayını değiştiren bekleyen satırı (olay, duruş, ek mesai) emri yeniden planlama isteği değildir;
@@ -625,10 +625,28 @@ function acikIstek(isler) {
   const l = Array.isArray(S.bekleyen) ? S.bekleyen.filter(b => b && Array.isArray(b.isler)) : [];
   if (!l.length) return new Set(isler);
   const istekDisi = b => Array.isArray(b.geri) && b.geri.length > 0 && b.geri.every(g => g && Array.isArray(g.yol) && ISTEK_DISI_YOL.has(g.yol[0]));
-  return new Set(l.filter(b => !istekDisi(b)).flatMap(b => b.isler));
+  return new Set(l.filter(b => !istekDisi(b)).flatMap(b => { const k = kayanEmirler(b); return b.isler.filter(j => !k.has(j)); }));
+}
+/* 5324 a: elle taşımanın kaydırdığı başka emirlerin işleri bekleyen satırında yeni yerleriyle durur (kayan), kilitleri yoktur. İstenen
+   satırların kaymaları tabandaki yerin yerine geçer: iş yeni yerinde tutulur, arama onu ve emrinin öteki adımlarını taşımaz. Taşınan emrin
+   öteki adımları da yerinde tutulur (yerinde): serbest kalsalar tezgâhta boşluk bulamayınca sona düşerlerdi. Başka bir satırla ayrıca istenen
+   emir bugünkü gibi yeniden dizilir. ops: kaymalar işlenmiş taban; emir: yalnız kaydığı için istenen emirler. */
+const kayanEmirler = b => new Set(Object.keys(b.kayan && typeof b.kayan === 'object' ? b.kayan : {}).map(id => S.plan.ops[id] && S.plan.ops[id].job));
+/** @param {string[]} isler */
+function kayanTaban(isler) {
+  const hepsi = isler.includes('*'), ops = { ...S.plan.ops }, yer = {}, emir = new Set(), tasinan = new Set(), asil = new Set();
+  for (const b of Array.isArray(S.bekleyen) ? S.bekleyen : []) {
+    if (!b || !Array.isArray(b.isler) || !(hepsi || b.isler.every(j => isler.includes(j)))) continue;
+    const k = kayanEmirler(b);
+    for (const j of b.isler) (k.has(j) ? emir : k.size ? tasinan : asil).add(j);
+    if (k.size) for (const [id, y] of Object.entries(b.kayan)) if (ops[id] && !ops[id].act && !ops[id].done && isFinite(y.S)) yer[id] = { m: String(y.m), S: y.S };
+  }
+  for (const id in yer) ops[id] = { ...ops[id], ...yer[id], C: yer[id].S + (ops[id].C - ops[id].S) };
+  const yalniz = l => new Set([...l].filter(j => !asil.has(j)));
+  return { ops, yer, emir: new Set([...yalniz(emir)].filter(j => !tasinan.has(j))), yerinde: yalniz(tasinan) };
 }
 /* 3600: "kilitsiz" işaretli bekleyen satırın emirlerinde (ya da '*') dizme denge bölgesinin geçici kilidini tutmaz; elle kilit komut anında
-   çalışmadan kalkmıştır, burada yalnız dengeKilit'in koyduğu geçici kilit düşer. Seçilmeyen emirler `!hepsi` kilidiyle yerinde kalır. */
+   çalışmadan kalkmıştır, burada yalnız dengeKilit'in koyduğu geçici kilit düşer. Seçilmeyen emirler hesapta `!hepsi` kilidiyle yerinde kalır; saatleri sonra canliyaGore ile kayabilir. */
 function kilitsizEmirler() {
   const l = Array.isArray(S.bekleyen) ? S.bekleyen.filter(b => b && b.kilitsiz === true && Array.isArray(b.isler)) : [];
   return new Set(l.flatMap(b => b.isler));
@@ -658,33 +676,71 @@ function planUygula(isler) {
   const Y = yeniEmirler(), hepsi = isler.includes('*');
   const yeni = [...Y].filter(j => hepsi || isler.includes(j)), oteki = hepsi ? ['*'] : isler.filter(j => !Y.has(j));
   const ms = (+S.w.sure || 10) * 1000;
-  if (!yeni.length || !oteki.length) { const u = uygulaHesabi(isler, ms); return { plan: { ...planKaydi(u.cur, u.st, u.ref), ilk: u.ilk, dataVer: S.dataVer, ...(u.bastan ? { bastan: u.bastan } : {}) } }; }
+  if (!yeni.length || !oteki.length) { const u = canliyaGore(uygulaHesabi(isler, ms)); return { plan: { ...planKaydi(u.cur, u.st, u.ref), ilk: u.ilk, dataVer: S.dataVer, ...(u.bastan ? { bastan: u.bastan } : {}) } }; }
   const D0 = S.D, plan0 = S.plan, cx0 = DG_CX;
   let a;
   try { S.D = { ...D0, siparisler: D0.siparisler.filter(s => !Y.has(s.id)) }; DG_CX = null; a = uygulaHesabi(oteki, ms / 2); } finally { S.D = D0; DG_CX = cx0; }
   const ops = {}; for (const id in a.cur.ops) ops[id] = { ...opKaydi(a.cur.ops[id]), ...payKaydi(a.cx.byId[id]) };
   let b;
-  try { S.plan = { ...plan0, ops, fail: a.cur.fail || [] }; b = uygulaHesabi(yeni, ms / 2); } finally { S.plan = plan0; }
+  try { S.plan = { ...plan0, ops, fail: a.cur.fail || [] }; b = canliyaGore(uygulaHesabi(yeni, ms / 2)); } finally { S.plan = plan0; }
   return { plan: { ...planKaydi(b.cur, b.st, { ops: plan0.ops }), ilk: a.ilk, dataVer: S.dataVer, ...(a.bastan ? { bastan: { ...a.bastan, yeni: yeni.filter(j => Object.values(b.cur.ops).some(r => r.job === j)).length } } : {}) } };
+}
+/* 5318 a: uygulanan plan da canlının dizeceği biçimiyle verilir (canliSirasiyla). Yalnız bu hesap için yerinde tutulan işin geçici kilidi
+   (yerinde) canlıda yoktur; sırasını korur ama boşalan yere öne gelir ya da ortak kişiyi bekleyip geri kalabilir. Elle kilit, başlamış iş ve
+   dondurulmuş bölge yerinde kalır. Uygulanan emrin elle sırası hesapta dayatılmıştır; siraKur burada kapalıdır, yoksa uygulanmamış
+   başka emrin bekleyen sırası da plana girerdi. */
+/** @template {{cur: any, st: MotorDurumu, cx: Derleme, bastan: any}} T @param {T} u @returns {T} */
+function canliyaGore(u) {
+  const st = { ...u.st, siraKur: 0, locks: Object.fromEntries(Object.entries(u.st.locks || {}).filter(([, l]) => !l.yerinde)) };
+  const cx = compile(st);
+  const cur = canliSirasiyla(u.cur, st, cx);
+  return { ...u, st, cx, cur, ...(u.bastan ? { bastan: { ...u.bastan, sonra: evaluate(cur, st, null, true).late } } : {}) };
 }
 /* 4818: istenen emrin elle sıradaki işi (istasyon ya da emir sırası) tezgâhında uzar ya da kayarsa arkasındakiler de kayar. Onların geçici
    kilidi kalkar; yoksa öndeki iş yerine sığmaz, kilitlilerin arkasına düşer ve elle sıra bozulurdu. Elle kilit durur. */
-/** @param {MotorDurumu} st @param {Set<string>} etk */
-function elleSiraArkasi(st, etk) {
-  const iy = st.istYer || {}, sr = st.sira || {}, ilk = {}, ops = Object.values(S.plan.ops).filter(r => !r.fas && !r.done && isFinite(r.S));
+/** @param {MotorDurumu} st @param {Set<string>} etk @param {Record<string, any>} taban */
+function elleSiraArkasi(st, etk, taban) {
+  const iy = st.istYer || {}, sr = st.sira || {}, ilk = {}, ops = Object.values(taban).filter(r => !r.fas && !r.done && isFinite(r.S));
   for (const r of ops) if (etk.has(r.job) && ((iy[r.id] && iy[r.id].m === r.m) || Object.hasOwn(sr, r.job))) ilk[r.m] = Math.min(ilk[r.m] ?? Infinity, r.S);
   for (const r of ops) if (r.S > (ilk[r.m] ?? Infinity) && st.locks[r.id] && st.locks[r.id].gecici) delete st.locks[r.id];
 }
-/* Uygulamanın hesabı (755 a): kayıtlı plan (S.plan) taban ve başvurudur. */
+/* 5332: istenmeyen emrin başlaması da bitişi de geçmiş, başlamamış işi eski yerinde kilitlenemez (motor geçmişe kilit kabul etmez). Öteki işler
+   yerinde kilitli kalırsa bütün tezgâhın arkasındaki ilk boşluğa düşer. O iş şimdiye alınır: tezgâhında (kişinin el tezgâhları tek
+   kaynaktır) ondan sonrakilerin ve sonraki adımlarının geçici kilidi kalkar, dizme sırayı tabandan alır.
+   Dönen: kilidi kalkan işler; ilk dizmeden sonra yeni yerlerinde kilitlenirler. */
+/** @param {MotorDurumu} st @param {Derleme} cx @param {Record<string, any>} taban @returns {string[]} */
+function gecmisArkasi(st, cx, taban) {
+  const g = st.gercek || {}, l = Object.values(taban).filter(r => !r.fas && !r.done && isFinite(r.S)).sort((x, y) => x.S - y.S);
+  const kuyruk = l.filter(r => st.locks[r.id] && st.locks[r.id].yerinde && !r.act && !(g[r.id] && g[r.id].S != null) && r.S < st.now - 1e-9 && r.C <= st.now + 1e-9);
+  const tez = {}, ard = {}, acilan = new Set();
+  for (const r of l) { const k = tekIsKaynagi(cx, r.m); (tez[k] = tez[k] || []).push(r); }
+  for (const o of cx.ops) for (const [p] of o.pr) (ard[p] = ard[p] || []).push(o.id);
+  /* Fason adımın kilidi olmaz; kayma onun arkasındaki adıma geçer, yoksa o adım eski yerinde kalır, sonra tek başına açılıp tezgâhın arkasına düşerdi. */
+  const sonraki = id => (ard[id] || []).filter(a => taban[a]).flatMap(a => taban[a].fas ? sonraki(a) : [a]);
+  /* Elle kilitli adımın öncülü arkadan itilmez: kilit yerinden oynamadığı için sonraki adım öncülünden önce başlardı. */
+  const kilitOnu = new Set(), zorunlu = new Set(kuyruk.map(r => r.id)), bak = Object.keys(st.locks).filter(id => !st.locks[id].gecici && cx.byId[id]);
+  for (let id = bak.pop(); id; id = bak.pop()) for (const [p] of cx.byId[id].pr) if (!kilitOnu.has(p)) { kilitOnu.add(p); bak.push(p); }
+  for (const id of zorunlu) for (const x of ard[id] || []) zorunlu.add(x);
+  for (let r = kuyruk.shift(); r; r = kuyruk.shift()) {
+    if (acilan.has(r.id) || !st.locks[r.id] || !st.locks[r.id].yerinde) continue;
+    if (!zorunlu.has(r.id) && kilitOnu.has(r.id)) continue;
+    delete st.locks[r.id]; acilan.add(r.id);
+    for (const s of tez[tekIsKaynagi(cx, r.m)]) if (s.S > r.S) kuyruk.push(s);
+    for (const a of sonraki(r.id)) kuyruk.push(taban[a]);
+  }
+  return [...acilan];
+}
+/* Uygulamanın hesabı (755 a): kayıtlı plan (S.plan) taban ve başvurudur; taban elle taşımanın kaymalarını da taşır (kayanTaban). */
 /** @param {string[]} isler @param {number} ms */
 function uygulaHesabi(isler, ms) {
-  const hepsi = isler.includes('*'), etk = new Set(isler);
+  const hepsi = isler.includes('*'), K = kayanTaban(isler), etk = new Set(isler.filter(j => !K.emir.has(j)));
   const acik = acikIstek(isler), acikHepsi = acik.has('*');
   const st = stHazirla(dengeKilit(stOf())); const var_ = new Set(st.D.siparisler.map(s => s.id));
   const ks = kilitsizEmirler();
   if (ks.size) for (const r of Object.values(S.plan.ops)) if ((ks.has('*') || ks.has(r.job)) && st.locks[r.id] && st.locks[r.id].gecici) delete st.locks[r.id];
-  if (!hepsi) for (const r of Object.values(S.plan.ops)) if (!etk.has(r.job) && var_.has(r.job) && !st.locks[r.id] && !r.fas && !r.done && isFinite(r.S)) st.locks[r.id] = { m: r.m, S: r.S, gecici: 1, yerinde: 1 };
-  if (!hepsi) elleSiraArkasi(st, etk);
+  for (const id in K.yer) if (st.locks[id] && st.locks[id].gecici) st.locks[id] = { ...st.locks[id], ...K.yer[id] };
+  if (!hepsi) for (const r of Object.values(K.ops)) if ((!etk.has(r.job) || (K.yerinde.has(r.job) && r.S >= st.now)) && var_.has(r.job) && !st.locks[r.id] && !r.fas && !r.done && isFinite(r.S)) st.locks[r.id] = { m: r.m, S: r.S, gecici: 1, yerinde: 1 };
+  if (!hepsi) elleSiraArkasi(st, etk, K.ops);
   /* 3335-2b: istenen emirlerin geride kalan işleri (başlaması geçmiş, başlamamış, bitmemiş, fason ve elle kilitli olmayan) şimdiden sonraya
      yeniden dizilir. Motor böyle işi kendiliğinden yerinde tutar (çalışıyor sayar); yeniden planlama kişinin açık isteğidir. Başvuru
      planından da çıkar: değişiklik bütçesi işi eski yerine geri çekmesin. İstenmeyen emirlerin geride işleri yerinde kalır. */
@@ -700,7 +756,9 @@ function uygulaHesabi(isler, ms) {
   if (gerideVar) { const ej = new Set(Object.keys(geride).map(id => S.plan.ops[id].job)); for (const r of Object.values(S.plan.ops)) if (ej.has(r.job) && st.locks[r.id] && st.locks[r.id].gecici) delete st.locks[r.id]; }
   donukEmirleriKur(st, S.plan, geride); st.siraKur = 1;
   const cx = compile(st); const t0 = Date.now();
-  let cur = yerindeTutarakCoz(st, cx, { ops: S.plan.ops, fail: [] }, geride); slack(cur, cx);
+  const acilan = hepsi ? [] : gecmisArkasi(st, cx, K.ops);
+  let cur = yerindeTutarakCoz(st, cx, { ops: K.ops, fail: [] }, geride); slack(cur, cx);
+  for (const id of acilan) if (cur.ops[id] && !st.locks[id]) st.locks[id] = { m: cur.ops[id].m, S: cur.ops[id].S, gecici: 1, yerinde: 1 };
   takvimYokla(cur, cx);
   delete st.geride;
   const ref = { ops: Object.keys(geride).length ? Object.fromEntries(Object.entries(S.plan.ops).filter(([id]) => !geride[id])) : S.plan.ops };

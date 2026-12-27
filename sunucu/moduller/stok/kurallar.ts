@@ -2151,6 +2151,72 @@ export function kaynaklardanAl<T extends { serbest: string }>(kaynaklar: readonl
   }
   return alinan;
 }
+// Kalite kararının çevireceği satırlar. Aynı parçadan iki iş birden karar bekleyebilir; satırdaki (yer ve lot) pay, işin oraya giren eksi
+// çıkanıdır (net). yurutulen, netin harcama ve kalite değişimi dışındaki kısmıdır: bir satırda eksiyse iş oradan getirmediği parçayı kendi
+// adıyla götürmüştür, başka satırdaki payının o kadarı emanettir; yoldaki (netten düşülmüş) henüz hiçbir satıra varmadığından sayılmaz. Önce işin emanet olmayan payı alınır. Sonra payı yerinden eksilmişse
+// o kadarı, yalnız oradan taşınarak varılan satırlarda aranır (sahipsiz duran ya da götürende emanet olan). Öteki işlerin payına ve aynı
+// yerlere varmış kendi kayıplarına kalacak parçaya geçilmez; bulunamayan kalan çevrilmez.
+type StokSatiri = { konumId: number; partiId: number | null };
+export type KararSatiri = StokSatiri & { miktar: string; serbest: string };
+export type KararNeti = StokSatiri & { uretimEmriId: number; net: string; yurutulen: string; yolda: string; yerinde: boolean };
+export type KararTasimasi = StokSatiri & { hedefKonumId: number; hedefPartiId: number | null; uretimEmriId: number | null };
+export function kararPayi<T extends KararSatiri>(
+  satirlar: readonly T[], netler: readonly KararNeti[], tasimalar: readonly KararTasimasi[], uretimEmriId: number, istenen: bigint,
+): (T & { alinan: bigint })[] {
+  const topla = <X>(l: readonly X[], f: (x: X) => bigint): bigint => l.reduce((t, x) => t + f(x), 0n);
+  const yer = (x: StokSatiri): string => `${String(x.konumId)}:${String(x.partiId)}`;
+  const payi = (n: KararNeti): bigint => sifirdan(binde(n.net));
+  const goturulen = (l: readonly KararNeti[]): bigint => topla(l, (n) => sifirdan(-binde(n.yurutulen) - binde(n.yolda)));
+  const kendi = netler.filter((n) => n.uretimEmriId === uretimEmriId);
+  const oteki = netler.filter((n) => n.uretimEmriId !== uretimEmriId);
+  const pay = (l: readonly KararNeti[], y: string): bigint => topla(l.filter((n) => yer(n) === y), payi);
+  const duran = new Map(satirlar.map((s) => [yer(s), binde(s.miktar) - topla(netler.filter((n) => yer(n) === yer(s)), (n) => binde(n.yolda))]));
+  const eksik = (l: readonly KararNeti[], y: string): bigint => sifirdan(pay(l, y) - (duran.get(y) ?? 0n));
+
+  const alinan = new Map<T, bigint>();
+  let kalan = istenen;
+  const al = (s: T, enCok: bigint): bigint => {
+    const m = sifirdan(enAzi(kalan, enAzi(enCok, binde(s.serbest) - (alinan.get(s) ?? 0n))));
+    alinan.set(s, (alinan.get(s) ?? 0n) + m);
+    kalan -= m;
+    return m;
+  };
+
+  // Birden çok satırda payı varsa önce kendi ürettiği ve parçası eksilmemiş satır: eksilmiş ortak satırda duran, öteki işinki olabilir.
+  const emanet = goturulen(kendi);
+  const geride = (s: T): number =>
+    (eksik(netler, yer(s)) > 0n ? 2 : 0) + (emanet > 0n && !kendi.some((n) => yer(n) === yer(s) && n.yerinde) ? 1 : 0);
+  let hak = topla(kendi, payi) - emanet;
+  for (const s of [...satirlar].sort((a, b) => geride(a) - geride(b))) hak -= al(s, enAzi(hak, pay(kendi, yer(s))));
+
+  const baskasiyla = tasimalar.filter((t) => t.uretimEmriId !== uretimEmriId).map((t) => [yer(t), yer({ konumId: t.hedefKonumId, partiId: t.hedefPartiId })] as const);
+  const varilan = (baslangic: readonly string[]): Set<string> => {
+    const v = new Set(baslangic);
+    for (const y of v) for (const [nereden, nereye] of baskasiyla) if (nereden === y) v.add(nereye);
+    return v;
+  };
+  const yerler = [...new Set(netler.map(yer))];
+  const kaybolan = yerler.filter((y) => eksik(kendi, y) > 0n);
+  const aranan = varilan(kaybolan);
+  // Daha önce kararla ya da harcamayla başka satırda bulunan parça yeniden kayıp sayılmaz.
+  const bulunan = (l: readonly KararNeti[]): bigint =>
+    enAzi(topla(l, (n) => sifirdan(-binde(n.net) - sifirdan(-binde(n.yurutulen)))), topla(l.filter((n) => eksik(netler, yer(n)) > 0n), payi));
+  const isler = [...new Set(oteki.map((n) => n.uretimEmriId))].map((id) => oteki.filter((n) => n.uretimEmriId === id));
+  const otekiKayip = sifirdan(topla(yerler.filter((y) => [...varilan([y])].some((v) => aranan.has(v))), (y) => eksik(netler, y) - eksik(kendi, y)) - topla(isler, bulunan));
+  const emanetler = new Map(oteki.map((n) => [n.uretimEmriId, goturulen(oteki.filter((x) => x.uretimEmriId === n.uretimEmriId))]));
+  const bos = satirlar.map((s) => {
+    if (!aranan.has(yer(s))) return 0n;
+    const sahipli = topla(oteki.filter((n) => yer(n) === yer(s)), (n) => {
+      const verilen = enAzi(emanetler.get(n.uretimEmriId)!, payi(n));
+      emanetler.set(n.uretimEmriId, emanetler.get(n.uretimEmriId)! - verilen);
+      return payi(n) - verilen;
+    });
+    return sifirdan(binde(s.serbest) - sahipli - pay(kendi, yer(s)));
+  });
+  let kayip = enAzi(sifirdan(topla(kaybolan, (y) => eksik(kendi, y)) - bulunan(kendi)), topla(bos, (m) => m) - otekiKayip);
+  satirlar.forEach((s, i) => { kayip -= al(s, enAzi(kayip, bos[i]!)); });
+  return satirlar.flatMap((s) => ((alinan.get(s) ?? 0n) > 0n ? [{ ...s, alinan: alinan.get(s)! }] : []));
+}
 
 // Sayımın girdisi kaynak sırasıyla alınır; serbest olmayan (karar bekleyen, red) istasyondaki parça rezerve dışıdır ve uyarıyla
 // kullanılır (135), serbestten yalnız emrin kullanabileceği kadarı (serbestHakki) alınır. kendi (5059): işin kendi payı; hak hâlin toplamından
